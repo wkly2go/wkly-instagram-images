@@ -808,3 +808,14 @@ html:not([data-theme="dark"]) .ast-fab svg { width: 20px; height: 20px; color: #
   border: 1px solid color-mix(in srgb, #ff3d9a 70%, #fff); box-shadow: 0 0 6px rgba(255, 61, 154, .35), 0 6px 18px rgba(30, 34, 42, .14); white-space: normal; }
 .icon-tip[hidden] { display: none; }
 html[data-theme="dark"] .icon-tip { background: #1f2a24; color: #eef3ef; }
+/* 새로 만들기: no + image, the list unfolds downward in place (2026-11-28) */
+html:not([data-theme="dark"]) .profile .new-btn:is(#_, .new-btn) svg.new-plus { display: none; }
+html.side-rail .profile .new-btn svg.new-plus { display: inline-block !important; }
+.new-fold { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .28s ease, opacity .2s ease, margin-top .28s ease; margin-top: 0; }
+.new-fold.open { grid-template-rows: 1fr; opacity: 1; margin-top: 8px; }
+.new-fold > .new-pop { min-height: 0; overflow: hidden; }
+html:not(.side-rail) .new-fold > .new-pop.new-pop { position: static; left: auto; right: auto; top: auto; width: auto; box-shadow: none !important; }
+.new-fold:not(.open) > .new-pop { border-color: transparent !important; padding-top: 0; padding-bottom: 0; }
+html.side-rail .new-fold { display: block; }
+html.side-rail .new-fold:not(.open) { display: none; }
+@media (prefers-reduced-motion: reduce) { .new-fold { transition: none; } }
