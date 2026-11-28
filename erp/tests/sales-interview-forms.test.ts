@@ -79,7 +79,7 @@ test('the question bank lives in the admin-only menu, and only admins can change
   assert.match(sql, /as restrictive for update to authenticated\s+using \(\(select public\.is_admin\(\)\)\)/)
   const shell = readFileSync(new URL('../src/components/Shell.tsx', import.meta.url), 'utf8')
   assert.match(shell, /key: 'interviewQuestions', label: '인터뷰 질문 은행', path: '\/interview-questions', admin: true/)
-  assert.match(shell, /label: '관리자 전용', tabs: \[[^\]]*'interviewQuestions'/)
+  assert.match(shell, /label: '관리자 전용',(?: icon: \w+,)? tabs: \[[^\]]*'interviewQuestions'/)
   assert.doesNotMatch(readFileSync(new URL('../src/components/SalesInterviews.tsx', import.meta.url), 'utf8'), /질문 은행'\]/)
 })
 
