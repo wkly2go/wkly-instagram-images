@@ -1,3 +1,4 @@
+import { inQuickWindow } from '../lib/pip'
 import { useEffect, useState } from 'react'
 import { Smartphone, X } from 'lucide-react'
 
@@ -65,7 +66,7 @@ export function InstallCard() {
     window.addEventListener('beforeinstallprompt', on)
     return () => window.removeEventListener('beforeinstallprompt', on)
   }, [])
-  if (hidden || standalone) return null
+  if (hidden || standalone || inQuickWindow()) return null
   const close = () => {
     try {
       localStorage.setItem(KEY, '1')
@@ -138,7 +139,7 @@ export function MobileAppBar() {
   const ipad = /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1
   const ios = ipad || /iPhone|iPad/i.test(navigator.userAgent)
   const samsung = /SamsungBrowser/i.test(navigator.userAgent)
-  if (hidden || standalone) return null
+  if (hidden || standalone || inQuickWindow()) return null
   const close = () => {
     try {
       localStorage.setItem(KEY, '1')

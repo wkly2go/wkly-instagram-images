@@ -819,3 +819,6 @@ html:not(.side-rail) .new-fold > .new-pop.new-pop { position: static; left: auto
 html.side-rail .new-fold { display: block; }
 html.side-rail .new-fold:not(.open) { display: none; }
 @media (prefers-reduced-motion: reduce) { .new-fold { transition: none; } }
+/* 대표 '라운드 최소화시켜' (새로 만들기) */
+html:not([data-theme="dark"]) .profile .new-btn:is(#_, .new-btn), html:not([data-theme="dark"]) .profile .new-btn:is(#_, .new-btn):hover { border-radius: 4px !important; }
+.new-fold > .new-pop { border-radius: 4px !important; }
