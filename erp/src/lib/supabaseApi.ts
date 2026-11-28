@@ -412,6 +412,12 @@ export function createSupabaseApi(url: string, key: string): Api {
       const r = must(await sb.rpc('my_assistant_settings', { p_name: patch?.name ?? null, p_instructions: patch?.instructions ?? null })) as { agent_id: string; name: string; instructions: string | null }
       return { ...r, instructions: r.instructions ?? '' }
     },
+    async assistantPermissions() {
+      return must(await sb.from('assistant_permissions').select('capability, status, reason')) as { capability: string; status: '요청' | '허용' | '거절'; reason: string }[]
+    },
+    async decideAssistantPermission(capability, allow) {
+      must(await sb.rpc('assistant_permission_decide', { p_capability: capability, p_allow: allow }))
+    },
     async openDm(otherId) {
       return must(await sb.rpc('chat_open_dm', { p_other: otherId })) as string
     },

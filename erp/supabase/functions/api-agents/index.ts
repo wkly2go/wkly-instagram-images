@@ -40,6 +40,12 @@ const INTRANET_TOOL_DESCRIPTION = 'Call one intranet RPC. The access token is ad
 const intranetSchema = (rpcs: string[]) => ({ type: 'object', properties: { fn: { type: 'string', enum: rpcs }, args: { type: 'object', description: 'RPC parameters without p_token' } }, required: ['fn', 'args'] })
 const systemText = (agent: Agent) => `${BASE_RULES}\n\n# Your job: ${agent.name} (${agent.code})\n${agent.instructions}`
 const kickoff = () => `지금 한국 시각 ${new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 16).replace('T', ' ')}. 지시대로 이번 회차 일을 하세요.`
+/** 대표 비서를 거쳐 온 지시가 있으면 이번 회차에만 덧붙인다 (지침 · 도구 범위는 그대로) */
+const runNote = new Map<string, string>()
+const kickoffFor = (runId: string) => {
+  const note = runNote.get(runId)
+  return note ? `${kickoff()}\n\n[이번 회차 지시 — 대표가 개인 비서를 통해 맡김]\n${note}\n\n이 지시를 이번 회차의 주된 일로 삼되, 위 규칙과 도구 범위는 그대로 지킵니다. 결과는 마지막 답에 요약합니다.` : kickoff()
+}
 
 async function token(): Promise<string> {
   const { data, error } = await sb.rpc('api_agent_secret')
@@ -86,14 +92,14 @@ async function callIntranet(agent: Agent, tok: string, raw: unknown): Promise<{ 
 }
 
 /** 예전 방식 — Messages API 로 이 함수가 직접 도구 반복을 돎 (console_agent_id 가 없는 에이전트) */
-async function runMessages(client: Anthropic, agent: Agent, tok: string, started: number, usage: Usage, out: Outcome) {
+async function runMessages(client: Anthropic, agent: Agent, tok: string, started: number, usage: Usage, out: Outcome, runId = '') {
   const tools: Anthropic.Messages.ToolUnion[] = []
   if (agent.web_search && agent.web_max > 0) tools.push({ type: 'web_search_20260209', name: 'web_search', max_uses: agent.web_max, user_location: { type: 'approximate', country: 'KR', timezone: 'Asia/Seoul' } } as never)
   if (agent.rpcs.length) {
     tools.push({ name: 'intranet', description: INTRANET_TOOL_DESCRIPTION, input_schema: intranetSchema(agent.rpcs), cache_control: { type: 'ephemeral' } } as Anthropic.Messages.Tool)
   }
   const system: Anthropic.Messages.TextBlockParam[] = [{ type: 'text', text: systemText(agent), cache_control: { type: 'ephemeral' } }]
-  const messages: Anthropic.Messages.MessageParam[] = [{ role: 'user', content: kickoff() }]
+  const messages: Anthropic.Messages.MessageParam[] = [{ role: 'user', content: kickoffFor(runId) }]
   for (let step = 0; step < MAX_STEPS; step++) {
     if (Date.now() - started > RUN_MS) throw new Error('시간 초과 (5분 30초)')
     const params = { model: agent.model, max_tokens: 16000, system, tools, messages, output_config: { effort: agent.effort } }
@@ -202,7 +208,7 @@ async function runSession(client: Anthropic, agent: Agent, consoleAgentId: strin
     try { stream.controller.abort() } catch { /* 이미 닫힘 */ }
   }, Math.max(1000, RUN_MS - (Date.now() - started)))
   try {
-    await client.beta.sessions.events.send(session.id, { events: [{ type: 'user.message', content: [{ type: 'text', text: kickoff() }] }] })
+    await client.beta.sessions.events.send(session.id, { events: [{ type: 'user.message', content: [{ type: 'text', text: kickoffFor(runId) }] }] })
     for (let attempt = 0; attempt < 4 && !end && !timedOut; attempt++) {
       try {
         if (attempt > 0) {
@@ -255,7 +261,7 @@ async function runAgent(agent: Agent, runId: string, slot: string) {
     const client = new Anthropic({ apiKey })
     const tok = await token()
     if (agent.console_agent_id && agent.console_env_id) await runSession(client, agent, agent.console_agent_id, agent.console_env_id, tok, runId, slot, started, usage, out)
-    else await runMessages(client, agent, tok, started, usage, out)
+    else await runMessages(client, agent, tok, started, usage, out, runId)
   } catch (e) {
     if (isCreditError(e)) {
       status = '한도 초과'
@@ -272,8 +278,22 @@ async function runAgent(agent: Agent, runId: string, slot: string) {
     web_searches: usage.web, tool_calls: out.toolCalls, usd, result: out.result || null, error,
   }).eq('id', runId)
   await sb.from('api_agents').update({ last_run_at: new Date().toISOString(), last_status: status, last_summary: (error ?? out.result).slice(0, 300) }).eq('id', agent.id)
+  runNote.delete(runId)
+  await reportBack(agent, runId, status, error ?? out.result)
   if (status === '실패') await notifyCeo(`[API 에이전트] ${agent.name} 실행 실패`, error ?? '')
   if (status === '한도 초과') await notifyCeoOncePerDay('[API 에이전트] 무료 크레딧 소진', CREDIT_OUT)
+}
+
+/** 비서를 거쳐 맡긴 실행이면 결과를 그 1:1 대화에 비서 이름으로 남긴다 (비서 글이라 다시 답하지 않음) */
+async function reportBack(agent: Agent, runId: string, status: string, text: string) {
+  try {
+    const { data: r } = await sb.from('api_agent_runs').select('reply_room, reply_as').eq('id', runId).maybeSingle()
+    if (!r?.reply_room || !r.reply_as) return
+    const head = status === '완료' ? `[에이전트 결과] ${agent.name} — 끝났습니다.` : `[에이전트 결과] ${agent.name} — ${status}`
+    await sb.from('chat_messages').insert({ room_id: r.reply_room, user_id: r.reply_as, content: `${head}\n\n${(text || '(남긴 글이 없습니다)').slice(0, 3500)}` })
+  } catch (e) {
+    console.error('api-agents reportBack', e)
+  }
 }
 
 async function start(agent: Agent, slot: string): Promise<string | null> {
@@ -314,6 +334,23 @@ Deno.serve(async req => {
       // @ts-ignore EdgeRuntime 은 Supabase 서버 함수에만 있음
       EdgeRuntime.waitUntil(Promise.allSettled(jobs))
       return json({ ok: true, started: jobs.length }, 202)
+    }
+    // 대표 비서가 맡긴 실행 (agent-chat 이 예약 열쇠로 부름 · 권한 확인은 agent-chat 이 함)
+    if (action === 'assist_run') {
+      const { data: want } = await sb.rpc('gdrive_secret_get', { p_name: 'GDRIVE_SYNC_KEY' })
+      if (!want || req.headers.get('x-sync-key') !== want) return json({ error: '열쇠가 맞지 않습니다.' }, 403)
+      const { data: a } = await sb.from('api_agents').select('*').eq('code', String(body.code ?? '')).maybeSingle()
+      if (!a) return json({ error: '에이전트를 찾지 못했습니다.' }, 404)
+      const { data: busy } = await sb.from('api_agent_runs').select('id').eq('agent_id', (a as Agent).id).is('finished_at', null).gte('started_at', new Date(Date.now() - 10 * 60_000).toISOString()).limit(1)
+      if (busy?.length) return json({ error: '그 에이전트가 지금 다른 회차를 실행 중입니다. 끝난 뒤 다시 맡겨 주세요.' }, 409)
+      const id = await start(a as Agent, 'manual')
+      if (!id) return json({ error: '이번 달 한도에 닿았거나 무료 크레딧 기간이 끝나 시작하지 못했습니다.' }, 409)
+      const note = String(body.note ?? '').slice(0, 2000)
+      await sb.from('api_agent_runs').update({ note: note || null, requested_by: body.requested_by ?? null, reply_room: body.reply_room ?? null, reply_as: body.reply_as ?? null }).eq('id', id)
+      if (note) runNote.set(id, note)
+      // @ts-ignore EdgeRuntime 은 Supabase 서버 함수에만 있음
+      EdgeRuntime.waitUntil(runAgent(a as Agent, id, 'manual'))
+      return json({ ok: true, run_id: id }, 202)
     }
     // 관리자 수동 실행
     const auth = req.headers.get('authorization') ?? ''

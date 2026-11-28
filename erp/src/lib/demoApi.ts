@@ -212,6 +212,9 @@ const U = {
   pm: '00000000-0000-4000-8000-000000000006',
 }
 
+/** 체험 모드의 비서 권한 (브라우저를 닫으면 사라짐) */
+let demoPowers: { capability: string; status: '요청' | '허용' | '거절'; reason: string }[] = []
+
 export const DEMO_USERS = [
   { id: U.admin, email: 'admin@thewklyn.com', label: '관리자 (대표)' },
   { id: U.haneul, email: 'haneul@thewklyn.com', label: '김하늘 (매니저)' },
@@ -1125,6 +1128,12 @@ export function createDemoApi(): Api {
       persist()
       emit('chat_rooms')
       return { agent_id: agent.id, room_id: room.id }
+    },
+    async assistantPermissions() {
+      return demoPowers
+    },
+    async decideAssistantPermission(capability, allow) {
+      demoPowers = [...demoPowers.filter(p => p.capability !== capability), { capability, status: allow ? '허용' : '거절', reason: '' }]
     },
     async assistantSettings(patch) {
       const { agent_id } = await this.openMyAssistant()

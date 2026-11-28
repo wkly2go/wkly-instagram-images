@@ -268,6 +268,9 @@ export interface Api extends SalesStrategyApi, SalesApi, GrowthApi, SalesReportA
   openMyAssistant(): Promise<{ agent_id: string; room_id: string }>
   /** 내 비서 이름 · 지침 읽기(인자 없음) · 고치기 — 주인만 */
   assistantSettings(patch?: { name?: string; instructions?: string }): Promise<{ agent_id: string; name: string; instructions: string }>
+  /** 내 비서 권한 (2026-11-28): 비서가 요청한 것 · 내가 허용한 것. 허용 · 회수는 주인만 화면에서 */
+  assistantPermissions(): Promise<{ capability: string; status: '요청' | '허용' | '거절'; reason: string }[]>
+  decideAssistantPermission(capability: string, allow: boolean): Promise<void>
   listMessages(roomId: string, limit?: number): Promise<ChatMessage[]>
   /** parentId 가 있으면 그 메시지의 스레드 답글 */
   sendMessage(roomId: string, content: string, parentId?: number | null): Promise<ChatMessage>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Settings } from 'lucide-react'
 import { friendlyError } from '../lib/api'
 import { useApp } from '../lib/app'
@@ -81,6 +81,7 @@ export function AssistantSettingsModal({ onClose }: { onClose: () => void }) {
             </button>
           ))}
         </div>
+        <AssistantPermissions />
         {error && (
           <p className="asst-set-err" role="alert">
             {error}
@@ -91,12 +92,64 @@ export function AssistantSettingsModal({ onClose }: { onClose: () => void }) {
   )
 }
 
+/** 비서가 쓸 수 있는 권한 — 주인이 여기서 허용해야만 켜진다 (대화에서 말로는 안 켜짐) */
+const CAPS: { key: string; label: string; note: string }[] = [
+  { key: 'agents', label: 'Console 에이전트에게 바로 지시', note: '트렌드 · 광고 · 개발 접수 등 에이전트에게 지금 일을 맡기고 결과를 대화로 받습니다. 발송 · 게시 · 결제는 어떤 에이전트도 못 합니다.' },
+  { key: 'pc_view', label: '내 PC 화면 · 열린 창 보기', note: 'PC 프로그램이 켜져 있을 때만. (PC 연결 기능 준비 중)' },
+  { key: 'pc_files', label: '내 PC 폴더 · 파일 읽기', note: 'PC 프로그램이 켜져 있을 때만. (PC 연결 기능 준비 중)' },
+  { key: 'pc_control', label: '내 PC 조작', note: '파일 · 앱 · 주소 열기, 명령 실행. 허용해도 PC 에서 매번 확인 창이 뜹니다. (PC 연결 기능 준비 중)' },
+]
+
+function AssistantPermissions() {
+  const { api, toast } = useApp()
+  const [rows, setRows] = useState<{ capability: string; status: string; reason: string }[] | null>(null)
+  const [busy, setBusy] = useState('')
+  const load = useCallback(() => {
+    api.assistantPermissions().then(setRows).catch(() => setRows([]))
+  }, [api])
+  useEffect(load, [load])
+  const decide = async (key: string, allow: boolean) => {
+    setBusy(key)
+    try {
+      await api.decideAssistantPermission(key, allow)
+      toast(allow ? '허용했습니다. 다음 대화부터 비서가 쓸 수 있습니다.' : '권한을 거두었습니다.')
+      load()
+    } catch (e) {
+      toast(friendlyError(e))
+    } finally {
+      setBusy('')
+    }
+  }
+  return (
+    <div className="asst-perm" data-no-fold>
+      <strong>권한</strong>
+      <p className="asst-set-note">여기서 허용한 것만 비서가 쓸 수 있습니다. 대화에서 말로 허락해도 켜지지 않으며, 언제든 거둘 수 있습니다.</p>
+      {CAPS.map(c => {
+        const row = rows?.find(r => r.capability === c.key)
+        const on = row?.status === '허용'
+        return (
+          <div key={c.key} className={`asst-perm-row${row?.status === '요청' ? ' ask' : ''}`}>
+            <div>
+              <span className="asst-perm-name">{c.label}</span>
+              {row?.status === '요청' && <span className="badge">비서가 요청함</span>}
+              <span className="asst-perm-note">{row?.status === '요청' && row.reason ? row.reason : c.note}</span>
+            </div>
+            <Button kind={on ? 'ghost' : 'blue'} size="sm" disabled={!rows || busy === c.key} onClick={() => decide(c.key, !on)}>
+              {on ? '허용됨 · 거두기' : '허용'}
+            </Button>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 /** '내 비서' 버튼 옆 설정 버튼 */
 export function AssistantSettingsButton({ className = 'icon-btn sm' }: { className?: string }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(() => typeof location !== 'undefined' && new URLSearchParams(location.search).get('assistant') === 'permissions')
   return (
     <>
-      <button type="button" className={className} onClick={() => setOpen(true)} aria-label="내 비서 설정" title="내 비서 이름 · 지침 바꾸기">
+      <button type="button" className={className} onClick={() => setOpen(true)} aria-label="내 비서 설정" title="내 비서 이름 · 지침 · 권한">
         <Settings size={13} aria-hidden="true" />
       </button>
       {open && <AssistantSettingsModal onClose={() => setOpen(false)} />}

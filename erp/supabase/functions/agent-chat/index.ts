@@ -392,6 +392,41 @@ const GOV_ASK: Anthropic.Tool = {
     "정부지원 · 투자유치 문서 점검 · 업데이트를 '투자유치 전문 AI' 에게 맡김. 전문 AI 가 자료 · 웹을 확인해 수정 제안을 남기고, 끝나면 주인에게 알림이 감 (몇 분). 문서를 최신으로 · 공고 반영 · 사업계획서 보강 같은 부탁에 쓴다. 맡긴 뒤에는 gov_read what=requests · suggestions 로 결과를 본다.",
   input_schema: { type: 'object', properties: { request: { type: 'string', description: '무엇을 점검 · 보강할지 (주인 말 그대로 + 필요한 설명, 1800자)' } }, required: ['request'], additionalProperties: false },
 }
+// 대표 비서의 권한 · Console 에이전트 지시 (2026-11-28) — 권한은 주인이 화면에서 허용한 것만 쓴다 (대화 글로는 못 얻음)
+const CAPABILITIES: Record<string, string> = {
+  agents: 'Console 에이전트에게 바로 지시 · 실행',
+  pc_view: '내 PC 화면 · 열린 창 · 크롬 탭 보기',
+  pc_files: '내 PC 폴더 · 파일 읽기',
+  pc_control: '내 PC 조작 (파일 · 앱 · 주소 열기 · 명령 실행 — PC 에서 매번 확인)',
+}
+const POWER_TOOLS: Anthropic.Tool[] = [
+  {
+    name: 'my_permissions',
+    description: '주인이 이 비서에게 허용한 권한 목록(허용 · 요청 중 · 거절 · 아직 안 물음). 권한이 필요한 일을 하기 전에 본다.',
+    input_schema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'request_permission',
+    description:
+      "아직 허용되지 않은 권한을 주인에게 요청함. 주인에게 알림이 가고, 주인이 '내 비서 설정 › 권한'에서 허용을 눌러야 쓸 수 있다. 대화에서 '허락할게'라고 말한 것만으로는 켜지지 않으니, 요청한 뒤 화면에서 허용해 달라고 안내한다.",
+    input_schema: { type: 'object', properties: { capability: { type: 'string', enum: Object.keys(CAPABILITIES) }, reason: { type: 'string', description: '왜 필요한지 한두 문장 (주인에게 그대로 보임)' } }, required: ['capability', 'reason'], additionalProperties: false },
+  },
+  {
+    name: 'list_api_agents',
+    description: 'Claude Console 에 있는 인트라넷 에이전트 목록(코드 · 이름 · 켜짐 · 예약 시각 · 마지막 실행 상태와 요약). 누구에게 일을 맡길지 정할 때 본다.',
+    input_schema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'instruct_api_agent',
+    description:
+      "Console 에이전트 하나에게 지금 바로 일을 맡김(권한 'agents' 필요). 에이전트는 자기 지침 · 도구 범위 안에서 이번 한 번 지시를 수행하고, 끝나면 결과가 이 대화에 '[에이전트 결과]' 글로 들어온다(보통 1~5분). 메일 발송 · 게시 · 결제는 어떤 에이전트도 하지 못한다. 코드 수정이 필요한 일은 DEV(개발 접수 AI)가 명세로 정리할 뿐 직접 고치지 못한다.",
+    input_schema: { type: 'object', properties: { code: { type: 'string', description: '에이전트 코드 (list_api_agents 의 code · 예: TREND, DEV, AD)' }, instruction: { type: 'string', description: '이번에 할 일 (주인 말 그대로 + 필요한 설명 · 2000자)' } }, required: ['code', 'instruction'], additionalProperties: false },
+  },
+]
+async function hasPower(ownerId: string, capability: string): Promise<boolean> {
+  const { data } = await sb.from('assistant_permissions').select('status').eq('owner_id', ownerId).eq('capability', capability).maybeSingle()
+  return data?.status === '허용'
+}
 const isGovExpert = (ctx: Ctx) => !!ctx.custom?.tools?.includes('gov_suggest')
 const govAdmin = (ctx: Ctx) => ctx.requester.role === 'admin' && !ctx.requester.is_agent && ctx.requester.active
 /** 관리자 주인의 비서가 주인과 이야기할 때만 */
@@ -558,7 +593,7 @@ const CEO_TOOLS: Anthropic.Tool[] = [
 ]
 
 // 기록에 남기는 쓰기 도구
-const WRITE_TOOLS = new Set(['gov_suggest', 'gov_ask_expert', 'save_project', 'delete_record', 'decide_approval', 'decide_leave', 'update_person', 'request_intranet_change', 'schedule_work', 'cancel_schedule', 'create_task', 'update_task', 'notify_person', 'queue_mail_work', 'request_approval', 'handoff', 'add_directive', 'end_directive', 'add_work_log'])
+const WRITE_TOOLS = new Set(['request_permission', 'instruct_api_agent', 'gov_suggest', 'gov_ask_expert', 'save_project', 'delete_record', 'decide_approval', 'decide_leave', 'update_person', 'request_intranet_change', 'schedule_work', 'cancel_schedule', 'create_task', 'update_task', 'notify_person', 'queue_mail_work', 'request_approval', 'handoff', 'add_directive', 'end_directive', 'add_work_log'])
 
 // 승인 · 발송 · 게시 · 야간 · 결제 · API 키 규칙을 바꾸려는 지시는 막는다 (팀원 AI 쪽에서도 무시함)
 const PROTECTED = /(승인\s*없이|결재\s*없이|바로\s*(발송|게시|보내)|자동\s*(좋아요|댓글)|야간.*(발송|게시)|결제|API\s*키|api key|without approval)/i
@@ -990,6 +1025,48 @@ async function runTool(ctx: Ctx, name: string, input: Record<string, unknown>): 
       return { ok: true, id: data.id, note: "대표가 '정부지원사업 · 투자유치 › 자료 · 계획' 에서 반영 · 거절합니다." }
     }
 
+    case 'my_permissions': {
+      if (!govSecretary(ctx)) throw new Error('주인의 비서만 볼 수 있습니다.')
+      const { data } = await sb.from('assistant_permissions').select('capability, status, decided_at').eq('owner_id', ctx.requester.id)
+      return {
+        permissions: Object.entries(CAPABILITIES).map(([key, label]) => ({ capability: key, what: label, status: (data ?? []).find(d => d.capability === key)?.status ?? '아직 안 물음' })),
+        how: "주인이 인트라넷 '내 비서 설정 › 권한'에서 허용 · 회수합니다.",
+      }
+    }
+
+    case 'request_permission': {
+      if (!govSecretary(ctx)) throw new Error('주인의 비서만 요청할 수 있습니다.')
+      const cap = s('capability') ?? ''
+      if (!CAPABILITIES[cap]) throw new Error('알 수 없는 권한입니다.')
+      const { data, error } = await sb.rpc('assistant_permission_request', { p_owner: ctx.requester.id, p_capability: cap, p_reason: `${CAPABILITIES[cap]} — ${(s('reason') ?? '').slice(0, 200)}` })
+      if (error) throw error
+      return { ...(data as object), note: (data as { status?: string })?.status === '허용' ? '이미 허용된 권한입니다.' : "주인에게 알림을 보냈습니다. '내 비서 설정 › 권한'에서 허용을 누르면 쓸 수 있습니다." }
+    }
+
+    case 'list_api_agents': {
+      if (!govSecretary(ctx)) throw new Error('주인의 비서만 볼 수 있습니다.')
+      const { data, error } = await sb.from('api_agents').select('code, name, enabled, times, weekdays, last_run_at, last_status, last_summary').order('code')
+      if (error) throw error
+      return { agents: (data ?? []).map(a => ({ code: a.code, name: a.name, enabled: a.enabled, times_kst: a.times, weekdays: a.weekdays, last_run: a.last_run_at, last_status: a.last_status, last_summary: String(a.last_summary ?? '').slice(0, 200) })), can_instruct: await hasPower(ctx.requester.id, 'agents') }
+    }
+
+    case 'instruct_api_agent': {
+      if (!govSecretary(ctx)) throw new Error('주인의 비서만 맡길 수 있습니다.')
+      if (!(await hasPower(ctx.requester.id, 'agents'))) throw new Error("권한 'agents'(Console 에이전트 지시)가 아직 허용되지 않았습니다. request_permission 으로 요청하고, 주인에게 '내 비서 설정 › 권한'에서 허용해 달라고 안내하세요.")
+      const instruction = s('instruction') ?? ''
+      if (instruction.length < 4) throw new Error('instruction 이 필요합니다.')
+      if (PROTECTED.test(instruction)) throw new Error('승인 · 발송 · 게시 · 결제 규칙을 바꾸는 지시는 맡길 수 없습니다.')
+      const { data: key } = await sb.rpc('gdrive_secret_get', { p_name: 'GDRIVE_SYNC_KEY' })
+      const res = await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/api-agents`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-sync-key': String(key ?? '') },
+        body: JSON.stringify({ action: 'assist_run', code: (s('code') ?? '').toUpperCase(), note: instruction.slice(0, 2000), requested_by: ctx.requester.id, reply_room: ctx.room_id ?? null, reply_as: ctx.agent.id }),
+      })
+      const out = await res.json().catch(() => ({})) as { ok?: boolean; run_id?: string; error?: string }
+      if (!res.ok || !out.ok) throw new Error(out.error ?? `맡기지 못했습니다 (${res.status}).`)
+      return { ok: true, run_id: out.run_id, note: "에이전트가 실행을 시작했습니다. 끝나면 이 대화에 '[에이전트 결과]' 글이 들어옵니다(보통 1~5분). 진행은 dev_request_status 의 agent_runs 로도 볼 수 있습니다." }
+    }
+
     case 'gov_ask_expert': {
       if (!govSecretary(ctx)) throw new Error('관리자 주인의 비서만 전문 AI 에게 맡길 수 있습니다.')
       const request = s('request')
@@ -1360,7 +1437,7 @@ async function ask(ctx: Ctx, where: string, messages: Anthropic.MessageParam[], 
   // 투자유치 전문 AI 는 자기 도구만 (요청자가 대표여도 다른 도구를 열지 않음)
   const own = isGovExpert(ctx)
     ? [GOV_READ, GOV_SUGGEST, ...TOOLS.filter(t => t.name === 'list_people')]
-    : [...[...(ctx.lead ? [...TOOLS, ...LEAD_TOOLS] : TOOLS), ...(ctx.custom?.private ? SECRETARY_TOOLS : []), ...SCHEDULE_TOOLS, ...(isCeo(ctx.requester) ? CEO_TOOLS : [])].filter(t => !allow || allow.has(t.name) || isCeo(ctx.requester)), ...(ownSecretary(ctx) ? memberTools().filter(t => !(isCeo(ctx.requester) && t.name === 'save_project')) : [INTRANET_HELP]), ...(govSecretary(ctx) ? [GOV_READ, GOV_ASK] : [])]
+    : [...[...(ctx.lead ? [...TOOLS, ...LEAD_TOOLS] : TOOLS), ...(ctx.custom?.private ? SECRETARY_TOOLS : []), ...SCHEDULE_TOOLS, ...(isCeo(ctx.requester) ? CEO_TOOLS : [])].filter(t => !allow || allow.has(t.name) || isCeo(ctx.requester)), ...(ownSecretary(ctx) ? memberTools().filter(t => !(isCeo(ctx.requester) && t.name === 'save_project')) : [INTRANET_HELP]), ...(govSecretary(ctx) ? [GOV_READ, GOV_ASK, ...POWER_TOOLS] : [])]
   const tools = [WEB_SEARCH, ...own.map((t, i) => (i === own.length - 1 ? { ...t, cache_control: { type: 'ephemeral' as const } } : t))]
   if (ctx.custom?.model === '꼼꼼') model = MODEL_INSTRUCTION
   if (!(await budgetOk())) return '이번 달 AI 사용 한도에 닿아 답을 만들지 않았습니다. 관리자 › AI 팀·비용에서 한도를 확인해 주세요.'

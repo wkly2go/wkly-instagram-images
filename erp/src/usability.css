@@ -224,6 +224,13 @@
 .asst-set-ex { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: var(--fs-cap); color: var(--ink-3, #667); }
 .asst-set-ex button { border: 1px solid var(--line, #dedede); background: none; padding: 3px 8px; font: inherit; cursor: pointer; color: inherit; }
 .asst-set-ex button:hover:not(:disabled) { border-color: currentColor; }
+.asst-perm { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--fx-stroke, var(--line)); }
+.asst-perm-row { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 8px 10px; border: 1px solid var(--fx-stroke, var(--line)); border-radius: 6px; }
+.asst-perm-row.ask { border-color: var(--fx-stroke-strong, currentColor); }
+.asst-perm-row > div { display: grid; gap: 2px; min-width: 0; }
+.asst-perm-name { font-weight: 600; }
+.asst-perm-note { color: var(--tx-sub); font-size: var(--fs-body); }
+.asst-perm-row .btn { flex: none; }
 .asst-set-err { margin: 0; color: var(--red, #c62828); font-size: var(--fs-sm); }
 
 /* 아이콘 크기 공통 (대표 지시 2026-11-16 '아이콘의 크기 작게 · 전체 공통사항')
