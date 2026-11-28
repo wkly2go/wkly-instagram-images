@@ -867,3 +867,40 @@ html:not(.side-rail):not([data-theme="dark"]) .app-page .profile .side-tools .qu
 html:not(.side-rail) .app-page .profile .side-tools:is(#_, .side-tools) { grid-template-columns: auto minmax(0, 1fr); }
 html:not(.side-rail) .app-page .profile .side-tools .quick-btn:is(#_, .quick-btn) { min-width: 0; overflow: hidden; text-overflow: ellipsis; display: block; line-height: 32px; text-align: center; }
 html:not(.side-rail) .app-page .profile .side-tools a.quick-btn:is(#_, .quick-btn) { display: inline-flex; align-items: center; gap: 4px; padding: 0 10px; }
+/* 2026-11-28 대표 '모두 동일한 디자인으로 수정해' (reference: soft white tiles, plain dark icon, one label): every control in the
+   left panel is the same raised tile — 새로 만들기 · menu groups · 출근 확인 · 사용법 · 빠른 창. No inner icon box, no coloured edge;
+   the pink light shows only on hover and on the open / selected tile. */
+html:not([data-theme="dark"]) { --tile-face: #f1f1f1; --tile-up: -3px -3px 7px #fff, 3px 4px 9px rgba(0, 0, 0, .15); --tile-in: inset 2px 2px 5px rgba(0, 0, 0, .13), inset -2px -2px 5px #fff; }
+html:not(.side-rail):not([data-theme="dark"]) .app-page .profile :is(.new-btn, .side-group-label, .today-ok, .side-tools .quick-btn):is(#_, #_, .new-btn, .side-group-label, .today-ok, .quick-btn),
+html:not(.side-rail):not([data-theme="dark"]) .app-page .profile .today-is select:is(#_, #_, select) {
+  height: 44px; border-radius: 8px !important; border: 1px solid rgba(255, 255, 255, .95) !important; background: var(--tile-face) !important; background-image: none !important;
+  box-shadow: var(--tile-up) !important; color: #33363c !important; font-size: var(--fs-sub); font-weight: 400; }
+html:not(.side-rail):not([data-theme="dark"]) .app-page .profile :is(.new-btn, .side-group-label, .today-ok, .side-tools .quick-btn):is(#_, #_, .new-btn, .side-group-label, .today-ok, .quick-btn):hover { box-shadow: var(--tile-up), var(--neon-leak) !important; }
+html:not(.side-rail):not([data-theme="dark"]) .app-page .profile :is(.new-btn[aria-expanded="true"], .side-nav-group:not(.shut) > .side-group-label, .new-btn:active, .today-ok:active, .side-tools .quick-btn:active):is(#_, #_, .new-btn, .side-group-label, .today-ok, .quick-btn) { box-shadow: var(--tile-in) !important; }
+html:not(.side-rail):not([data-theme="dark"]) .app-page .profile .side-nav-group.has-on > .side-group-label:is(#_, #_, .side-group-label) { border-color: rgba(255, 255, 255, .95) !important; }
+/* same inner layout: plain icon · label · arrow */
+html:not(.side-rail):not([data-theme="dark"]) .app-page .profile :is(.new-btn, .side-group-label):is(#_, #_, .new-btn, .side-group-label) { display: flex; align-items: center; justify-content: flex-start; gap: 12px; width: 100%; padding: 0 12px 0 14px !important; margin: 0 !important; text-align: left; }
+html:not(.side-rail):not([data-theme="dark"]) .app-page .side-group-ico:is(#_, .side-group-ico) { width: 22px; height: 22px; border-radius: 0; background: none; box-shadow: none; color: #33363c; }
+html:not(.side-rail):not([data-theme="dark"]) .app-page .profile :is(.side-group-ico, .new-btn) svg:is(#_, svg) { width: 20px; height: 20px; background: none; stroke-width: 1.7; color: #33363c; }
+html:not(.side-rail):not([data-theme="dark"]) .profile .new-btn:is(#_, #_, .new-btn) svg.new-plus { display: inline-block; flex: none; }
+html:not(.side-rail) .app-page .profile .side-nav:is(#_, #_, .side-nav) { gap: 8px; border: 0; padding: 8px 0; }
+html:not(.side-rail) .app-page .profile .new-btn { margin-bottom: 0; }
+/* lower controls: same tile, centred text */
+html:not(.side-rail):not([data-theme="dark"]) .app-page .profile .today-is:is(#_, #_, .today-is) { gap: 8px; border-top: 0 !important; padding-top: 8px !important; }
+html:not(.side-rail):not([data-theme="dark"]) .app-page .profile .today-ok:is(#_, #_, .today-ok) { padding: 0 16px; }
+html:not(.side-rail):not([data-theme="dark"]) .app-page .profile .side-tools:is(#_, #_, .side-tools) { gap: 8px; margin-top: 8px; }
+html:not(.side-rail):not([data-theme="dark"]) .app-page .profile .side-tools .quick-btn:is(#_, #_, .quick-btn) { line-height: 42px; font-size: var(--fs-body); }
+html:not(.side-rail):not([data-theme="dark"]) .app-page .profile .new-btn:is(#_, #_, .new-btn) svg.new-plus:is(#_, svg) { background: none !important; box-shadow: none !important; border-radius: 0; width: 20px; height: 20px; }
+html:not(.side-rail):not([data-theme="dark"]) .app-page .profile :is(.new-btn, .side-group-label):is(#_, #_, .new-btn, .side-group-label) { gap: 9px; padding: 0 8px 0 11px !important; font-size: var(--fs-body); }
+html:not(.side-rail) .app-page .profile .today-is:is(#_, #_, .today-is) { margin-bottom: 8px; }
+html:not(.side-rail):not([data-theme="dark"]) .app-page .profile .today-is select:is(#_, #_, select) { font-size: var(--fs-body); padding-left: 10px; }
+/* 2026-11-28 대표 '아이콘들 디자인 적용해' (reference: soft round raised buttons with a dark glyph): every icon-only button is a round
+   tile of the same face as the left-panel tiles; pressed / on = sunk; the pink light only on hover and on. Replaces the white square. */
+html:not([data-theme="dark"]) :is(.icon-btn, .ast-icon, .md-ours):is(#_, #_, .icon-btn, .ast-icon, .md-ours) {
+  border-radius: 50% !important; border: 1px solid rgba(255, 255, 255, .95) !important; background: var(--tile-face) !important; background-image: none !important;
+  box-shadow: -2px -2px 5px #fff, 2px 3px 6px rgba(0, 0, 0, .16) !important; color: #33363c !important; animation: none; transform: none; }
+html:not([data-theme="dark"]) :is(.icon-btn, .ast-icon, .md-ours):is(#_, #_, .icon-btn, .ast-icon, .md-ours) svg { color: #33363c; stroke-width: 1.8; }
+html:not([data-theme="dark"]) :is(.icon-btn, .ast-icon, .md-ours):is(#_, #_, .icon-btn, .ast-icon, .md-ours):hover { box-shadow: -2px -2px 5px #fff, 2px 3px 6px rgba(0, 0, 0, .16), var(--neon-leak) !important; }
+html:not([data-theme="dark"]) :is(.icon-btn, .ast-icon, .md-ours):is(#_, #_, .icon-btn, .ast-icon, .md-ours):is(:active, .on, [aria-pressed="true"]) { box-shadow: var(--tile-in), var(--neon-leak) !important; }
+html:not([data-theme="dark"]) :is(.icon-btn, .ast-icon):is(#_, #_, .icon-btn, .ast-icon):disabled { box-shadow: none !important; opacity: .45; }
+html:not(.side-rail) .app-page .profile .side-tools:is(#_, #_, .side-tools) { grid-template-columns: 1fr; }
