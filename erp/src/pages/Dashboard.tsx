@@ -42,7 +42,7 @@ export default function Dashboard() {
 
   return (
     <Shell active="home">
-      <div className="dash dash-one" data-no-fold>
+      <div className="dash dash-one dash-paper" data-no-fold>
         <header className="dash-head">
           <div>
             <h1>{me.name}님, {hello}</h1>
@@ -87,6 +87,7 @@ export default function Dashboard() {
                 <span className="dfl-legend"><i className="k-done" />끝낸 일<i className="k-due" />마감 예정<i className="k-late" />지연</span>
               </div>
               <div className="dfl-chart" role="img" aria-label="지난 2주 끝낸 일과 앞으로 2주 마감 예정">
+                <b className="dfl-tick t-top">{flowMax}</b><b className="dfl-tick t-mid">{Math.round(flowMax / 2)}</b><b className="dfl-tick t-zero">0</b>
                 {flow.map(d => {
                   const pct = (v: number) => (v > 0 ? `${Math.max(4, (v / flowMax) * 100)}%` : '0')
                   const sum = d.done + d.late + d.due
@@ -110,20 +111,20 @@ export default function Dashboard() {
             <div className="dash-body dfl-body">
               {load.length === 0 && <p className="dash-empty">{loading ? '불러오는 중…' : '팀원이 없습니다.'}</p>}
               {load.length > 0 && (
-                <div className="dfl-legend dfl-legend-r"><i className="k-done" />진행<i className="k-late" />지연</div>
+                <div className="dfl-legend dfl-legend-r"><i className="k-due" />지연 없음<i className="k-done" />지연 있음<i className="k-late" />절반 이상</div>
               )}
-              <div className="dld">
-                {load.slice(0, 8).map(r => (
-                  <div key={r.id} className="dld-row" title={`${r.name} · 안 끝난 일 ${r.open}${r.late ? ` · 지연 ${r.late}` : ''}`}>
-                    <span className="dld-name">{r.name}{r.id === me.id ? <small>나</small> : null}</span>
-                    <span className="dld-track">
-                      {r.open - r.late > 0 && <i className="k-done" style={{ width: `${((r.open - r.late) / maxLoad) * 100}%` }} />}
-                      {r.late > 0 && <i className="k-late" style={{ width: `${(r.late / maxLoad) * 100}%` }} />}
-                    </span>
-                    <b className="dld-n">{r.open}</b>
-                    <span className={`dld-late${r.late ? '' : ' none'}`}>{r.late ? `지연 ${r.late}` : '지연 없음'}</span>
-                  </div>
-                ))}
+              <div className="dbb">
+                {load.slice(0, 8).map(r => {
+                  const d = Math.round(22 + 34 * Math.sqrt(r.open / maxLoad))
+                  const tone = r.late === 0 ? 'k-due' : r.late * 2 >= r.open ? 'k-late' : 'k-done'
+                  return (
+                    <div key={r.id} className="dbb-item" title={`${r.name} · 안 끝난 일 ${r.open}${r.late ? ` · 지연 ${r.late}` : ''}`}>
+                      <i className={`dbb-dot ${tone}`} style={{ width: d, height: d }}>{r.open}</i>
+                      <span className="dbb-name">{r.name}{r.id === me.id ? ' · 나' : ''}</span>
+                      <span className="dbb-sub">{r.late ? `지연 ${r.late}` : ""}</span>
+                    </div>
+                  )
+                })}
               </div>
             </div>
           </section>
