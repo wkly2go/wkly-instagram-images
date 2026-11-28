@@ -6,6 +6,7 @@ import { createDemoAcctApi } from './acctApi'
 import { createDemoCollabApi } from './collabApi'
 import { createDemoBoardApi } from './boardApi'
 import { createDemoFigmaApi } from './figmaApi'
+import { createDemoBoardAiApi } from './boardAiApi'
 import { createDemoAdAutopilotApi } from './adAutopilotApi'
 import { createDemoVideoEditsApi } from './videoEditsApi'
 import { createDemoApiAgentsApi } from './apiAgentsApi'
@@ -698,6 +699,7 @@ export function createDemoApi(): Api {
     ...createDemoCollabApi(),
     ...createDemoBoardApi(),
     ...createDemoFigmaApi(),
+    ...createDemoBoardAiApi(),
     ...createDemoAdAutopilotApi(),
     ...createDemoVideoEditsApi(),
     ...createDemoApiAgentsApi(),

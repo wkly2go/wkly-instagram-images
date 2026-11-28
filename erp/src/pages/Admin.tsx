@@ -1,5 +1,6 @@
 import { useDesktopOnly } from '../lib/attendance'
 import { AdminFigmaKey } from '../components/AdminFigmaKey'
+import { AdminBoardAi } from '../components/AdminBoardAi'
 import { Fragment, useState } from 'react'
 import { Pencil } from 'lucide-react'
 import { useAction, useApp, useAsync } from '../lib/app'
@@ -72,6 +73,7 @@ export default function Admin() {
       </div>
       {error && <div className="err">{error}</div>}
       <AdminFigmaKey />
+      <AdminBoardAi />
       <AdminReports />
       <CapabilityBoard />
       <SystemStatus overview={data.overview} />

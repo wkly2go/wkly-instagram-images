@@ -168,6 +168,9 @@ export function createDemoBoardApi(): BoardApi {
 function memoryBoardApi(): BoardApi {
   const boards = new Map<string, { board: ProjectBoard; scene: BoardScene }>()
   const now = () => new Date().toISOString()
+  // 시험 도구가 넣어 둔 그림(AI 연결이 만든 요소가 편집기에서 제대로 그려지는지 확인용)
+  const fx = (globalThis as { __WKLY_BOARD_FIXTURE?: BoardScene }).__WKLY_BOARD_FIXTURE
+  if (fx) boards.set('harness-ai', { board: { id: 'harness-ai', project_id: null, title: '[시험] AI 가 그린 보드', version: 1, created_by: null, updated_by: null, created_at: now(), updated_at: now() }, scene: fx })
   return {
     async listBoards(projectId) { return [...boards.values()].filter(b => !b.board.is_template && b.board.project_id === projectId).map(b => ({ ...b.board, count: b.scene.elements.length })) },
     async listBoardTemplates() { return [...boards.values()].filter(b => b.board.is_template).map(b => ({ ...b.board, count: b.scene.elements.length })) },
