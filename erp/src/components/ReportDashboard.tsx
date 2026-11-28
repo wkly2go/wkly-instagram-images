@@ -43,18 +43,6 @@ export function ReportDashboard({ mode }: { mode: 'report' | 'research' }) {
   const lastM = items.filter(x => ym(x.at) === addMonth(month, -1)).length
   const trend = months.map(m => ({ m, n: items.filter(x => ym(x.at) === m).length }))
   const tMax = Math.max(1, ...trend.map(t => t.n))
-  const count = (list: typeof items, key: (x: (typeof items)[number]) => string | null) => {
-    const mm = new Map<string, number>()
-    for (const x of list) {
-      const k = key(x)
-      if (k) mm.set(k, (mm.get(k) ?? 0) + 1)
-    }
-    return [...mm].sort((a, b) => b[1] - a[1]).slice(0, 6)
-  }
-  const kinds = count(thisM, x => x.kind)
-  const kMax = Math.max(1, ...kinds.map(k => k[1]))
-  const writers = count(thisM, x => x.by)
-  const wMax = Math.max(1, ...writers.map(w => w[1]))
   const waiting = items.filter(x => x.status === '대기').sort((a, b) => a.at.localeCompare(b.at))
   const isReport = mode === 'report'
   const home = isReport ? '/approvals' : '/research'
@@ -62,112 +50,37 @@ export function ReportDashboard({ mode }: { mode: 'report' | 'research' }) {
 
   if (loading) return <section className="rd card t-cap">{word} 현황 불러오는 중…</section>
 
+  // 2026-11-29 대표 '큰 의미가 있는지 모르겠어 · 크기 줄여서 간결하게': 숫자는 한 줄, 그래프는 작은 막대 여섯 개, 아래에는 처리할 것만
+  const list = (isReport ? waiting : [...items].sort((a, b) => b.at.localeCompare(a.at))).slice(0, 3)
+  const n = (v: number, warn = false) => <b className={warn && v > 0 ? 'rdc-warn' : undefined}>{v}</b>
   return (
-    <section className="rd col gap-10" aria-label={`${word} 현황`}>
-      <div className="ledger-kpis four">
-        <div className="ledger-kpi in">
-          <span className="t-cap">이번 달 {isReport ? '보고' : '리서치 자료'}</span>
-          <b>{thisM.length}건</b>
-          <span className="t-meta">지난달 {lastM}건</span>
-        </div>
+    <section className="rdc" aria-label={`${word} 현황`} data-no-fold>
+      <div className="rdc-line">
+        <span className="rdc-name">{word} 현황</span>
+        <span>이번 달 {n(thisM.length)}건 <i>지난달 {lastM}</i></span>
         {isReport ? (
           <>
-            <Link to="/approvals" className={`ledger-kpi rd-kpi ${waiting.length ? 'out' : ''}`}>
-              <span className="t-cap">결재 대기</span>
-              <b>{waiting.length}건</b>
-              <span className="t-meta">{waiting[0] ? `가장 오래된 것 ${days(waiting[0].at)}일 전` : '모두 처리됨'}</span>
-            </Link>
-            <div className="ledger-kpi net">
-              <span className="t-cap">이번 달 승인</span>
-              <b>{thisM.filter(x => x.status === '승인').length}건</b>
-              <span className="t-meta">반려 {thisM.filter(x => x.status === '반려').length}건</span>
-            </div>
-            <div className="ledger-kpi">
-              <span className="t-cap">누적 보고</span>
-              <b>{items.length}건</b>
-              <span className="t-meta">업무 · 일일 보고</span>
-            </div>
+            <Link to="/approvals" className="rdc-link">결재 대기 {n(waiting.length, true)}건{waiting[0] ? <i>가장 오래된 것 {days(waiting[0].at)}일 전</i> : null}</Link>
+            <span>승인 {n(thisM.filter(x => x.status === '승인').length)} · 반려 {n(thisM.filter(x => x.status === '반려').length)}</span>
           </>
         ) : (
           <>
-            <div className="ledger-kpi net">
-              <span className="t-cap">이번 달 거래처 리서치 보고서</span>
-              <b>{thisM.filter(x => x.kind === '거래처 리포트').length}건</b>
-              <span className="t-meta">누적 {items.filter(x => x.kind === '거래처 리포트').length}건</span>
-            </div>
-            <div className={`ledger-kpi ${items.some(x => x.status === '새 자료') ? 'out' : ''}`}>
-              <span className="t-cap">아직 검토 안 한 새 자료</span>
-              <b>{items.filter(x => x.status === '새 자료').length}건</b>
-              <span className="t-meta">검토 완료 {items.filter(x => x.status === '검토 완료').length}건</span>
-            </div>
-            <div className="ledger-kpi">
-              <span className="t-cap">누적 리서치</span>
-              <b>{items.length}건</b>
-              <span className="t-meta">활용 {items.filter(x => x.status === '활용').length}건</span>
-            </div>
+            <span>거래처 리포트 {n(thisM.filter(x => x.kind === '거래처 리포트').length)}건</span>
+            <span>새 자료 {n(items.filter(x => x.status === '새 자료').length, true)}건</span>
           </>
         )}
+        <span>누적 {n(items.length)}건</span>
+        <span className="rdc-spark" role="img" aria-label={`최근 6개월 ${trend.map(t => `${Number(t.m.slice(5))}월 ${t.n}건`).join(' · ')}`} title={trend.map(t => `${Number(t.m.slice(5))}월 ${t.n}건`).join(' · ')}>
+          {trend.map(t => <i key={t.m} className={t.m === month ? 'cur' : undefined} style={{ height: `${Math.max(8, (t.n / tMax) * 100)}%` }} />)}
+        </span>
       </div>
-
-      <div className="rd-grid">
-        <section className="rd-box" aria-label="최근 6개월 작성">
-          <b className="t-cap">최근 6개월 {word}</b>
-          <div className="rd-bars">
-            {trend.map(t => (
-              <div key={t.m} className={`rd-month${t.m === month ? ' cur' : ''}`} title={`${t.m} · ${word} ${t.n}건`}>
-                <div className="bar-pair">
-                  <i className={isReport ? 'in' : 'net'} style={{ height: `${(t.n / tMax) * 100}%` }} />
-                </div>
-                <span>{Number(t.m.slice(5))}월</span>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <section className="rd-box" aria-label="이번 달 종류별">
-          <b className="t-cap">이번 달 {word} 종류별</b>
-          {kinds.length === 0 && <span className="t-meta">아직 없음</span>}
-          {kinds.map(([k, v]) => (
-            <Link key={k} to={isReport ? `/approvals?kind=${encodeURIComponent(k)}` : home} className="ledger-cat">
-              <span className="truncate">{k}</span>
-              <span className="meter">
-                <i className="in" style={{ width: `${(v / kMax) * 100}%` }} />
-              </span>
-              <span className="t-meta">{v}건</span>
-            </Link>
-          ))}
-        </section>
-
-        <section className="rd-box" aria-label="이번 달 작성자">
-          <b className="t-cap">이번 달 작성자 (사람 · AI)</b>
-          {writers.length === 0 && <span className="t-meta">아직 없음</span>}
-          {writers.map(([id, v]) => (
-            <div key={id} className="ledger-cat">
-              <span className="truncate">
-                {profileName(id)}
-                {profileOf(id)?.is_agent ? <span className="rd-ai">AI</span> : null}
-              </span>
-              <span className="meter">
-                <i className="net" style={{ width: `${(v / wMax) * 100}%` }} />
-              </span>
-              <span className="t-meta">{v}건</span>
-            </div>
-          ))}
-        </section>
-
-        <section className="rd-box" aria-label={isReport ? '결재 대기' : '최근 리서치'}>
-          <b className="t-cap">{isReport ? '결재 대기' : '최근 리서치'}</b>
-          {(isReport ? waiting : [...items].sort((a, b) => b.at.localeCompare(a.at))).length === 0 && <span className="t-meta">{isReport ? '대기 중인 보고가 없습니다.' : '아직 없음'}</span>}
-          {(isReport ? waiting : [...items].sort((a, b) => b.at.localeCompare(a.at))).slice(0, 5).map(x => (
-            <Link key={x.id} to={isReport ? `/approvals?id=${x.id}` : home} className="rd-wait">
-              <span className="truncate">{isReport ? x.title : `[${x.kind}] ${x.title}`}</span>
-              <span className="t-meta">
-                {x.by ? profileName(x.by) : x.src || '자동 수집'} · {days(x.at)}일 전
-              </span>
-            </Link>
-          ))}
-        </section>
-      </div>
+      {list.map(x => (
+        <Link key={x.id} to={isReport ? `/approvals?id=${x.id}` : home} className="rdc-row">
+          <span className="rdc-tag">{isReport ? '대기' : x.kind}</span>
+          <span className="truncate">{x.title}</span>
+          <i>{x.by ? profileName(x.by) : x.src || '자동 수집'}{x.by && profileOf(x.by)?.is_agent ? ' (AI)' : ''} · {days(x.at)}일 전</i>
+        </Link>
+      ))}
     </section>
   )
 }

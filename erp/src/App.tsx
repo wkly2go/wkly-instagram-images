@@ -51,6 +51,7 @@ const InterviewQuestions = lazy(() => import('./pages/InterviewQuestions'))
 const Gov = lazy(() => import('./pages/Gov'))
 const Board = lazy(() => import('./pages/Board'))
 const Boards = lazy(() => import('./pages/Boards'))
+const Company = lazy(() => import('./pages/Company'))
 
 const PAGES: Record<string, React.ComponentType> = {
   '/': Dashboard,
@@ -72,6 +73,7 @@ const PAGES: Record<string, React.ComponentType> = {
   '/site': Site,
   '/board': Board,
   '/boards': Boards,
+  '/company': Company,
   '/design': Design,
   '/design-orders': Design,
   '/design-cards': Design,
