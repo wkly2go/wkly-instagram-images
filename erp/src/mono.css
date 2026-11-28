@@ -795,3 +795,16 @@ html:not([data-theme="dark"]) .profile .new-btn:is(#_, .new-btn):hover { box-sha
   html:not([data-theme="dark"]) .ast-fab:is(#_, .ast-fab) { border-radius: 4px !important; background: #fff !important; border: 1px solid var(--neon-line) !important; box-shadow: var(--neo-raise), var(--neon-leak) !important; }
 }
 .md-cap { box-shadow: -3px -3px 6px #fff, 3px 3px 7px rgba(0, 0, 0, .14), 0 6px 14px -8px color-mix(in srgb, #ff3d9a 55%, transparent); }
+/* 2026-11-28 대표 '내 비서는 원래대로 오른쪽 아래로 · 상부에 있는 건 삭제': the bottom-right assistant button is back on every
+   screen size, as a white square with the pink neon stroke */
+@media (min-width: 1025px) { .ast-fab { display: inline-flex !important; } }
+html:not([data-theme="dark"]) .ast-fab:is(#_, .ast-fab), html:not([data-theme="dark"]) .ast-fab:is(#_, .ast-fab):hover { width: 46px; height: 46px; padding: 0 !important; justify-content: center; align-items: center; font-size: 0; gap: 0; border-radius: 4px !important; background: #fff !important; border: 1px solid var(--neon-line) !important; box-shadow: var(--neo-raise), var(--neon-leak) !important; animation: none; }
+html:not([data-theme="dark"]) .ast-fab:is(#_, .ast-fab):hover { box-shadow: var(--neo-raise), var(--neon-leak-strong) !important; }
+html:not([data-theme="dark"]) .ast-fab:is(#_, .ast-fab).on { box-shadow: var(--neo-press), var(--neon-leak) !important; }
+html:not([data-theme="dark"]) .ast-fab span { display: none; }
+html:not([data-theme="dark"]) .ast-fab svg { width: 20px; height: 20px; color: #5d6573; }
+/* 아이콘 설명 말풍선 (lib/iconTips.ts) — white card, thin pink neon edge */
+.icon-tip { position: fixed; z-index: 10000; max-width: 280px; padding: 6px 9px; border-radius: 4px; background: #fff; color: #2d333c; font-size: var(--fs-body); line-height: 1.4; pointer-events: none;
+  border: 1px solid color-mix(in srgb, #ff3d9a 70%, #fff); box-shadow: 0 0 6px rgba(255, 61, 154, .35), 0 6px 18px rgba(30, 34, 42, .14); white-space: normal; }
+.icon-tip[hidden] { display: none; }
+html[data-theme="dark"] .icon-tip { background: #1f2a24; color: #eef3ef; }

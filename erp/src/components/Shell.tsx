@@ -27,7 +27,7 @@ import { inQuickWindow } from '../lib/pip'
 import { Link, useRouter } from '../lib/router'
 import { TODAY_STATUSES, type TodayStatus } from '../lib/types'
 import { Presence, toneOf } from './ui'
-import { askQuickRoom, countedUnread, rememberRoomLevels, useChatTick } from '../lib/chat'
+import { countedUnread, rememberRoomLevels, useChatTick } from '../lib/chat'
 import { DockTodo } from './DockTodo'
 import { TopbarEvent } from './TopbarEvent'
 import { AssistantSettingsButton } from './AssistantSettings'
@@ -116,7 +116,7 @@ const MAIN_TABS: TabKey[] = ['home', 'my', 'approvals', 'chat', 'projects', 'sit
 const SHORT: Partial<Record<TabKey, string>> = { my: '내 업무', approvals: '보고서', site: '현장' }
 const NAV_SHUT_KEY = 'wkly-side-groups-shut'
 const NAV_GROUPS: { label: string; tabs: TabKey[] }[] = [
-  { label: '업무', tabs: ['home', 'my', 'reportTemplates', 'approvals', 'projects'] },
+  { label: '업무', tabs: ['my', 'reportTemplates', 'approvals', 'projects'] },
   // 설계·견적 (인테리어 디자인 자동화) — 별도 묶음으로 세분화 (대표 지시 2026-11-15)
   { label: '설계·견적', tabs: ['site', 'design', 'designOrders', 'designCards', 'designPrices', 'ilwi', 'designVendors', 'designMaterials', 'designLearn'] },
   { label: '협업·자료', tabs: ['chat', 'drive', 'boards', 'team'] },
@@ -223,7 +223,7 @@ const DOCK_W_KEY = 'wkly-chat-dock-w'
 const DOCK_MIN = 260
 const DOCK_MAX = 720
 function ChatDock() {
-  const { api, version, bump, toast } = useApp()
+  const { api, version } = useApp()
   const chatTick = useChatTick()
   const { data: rooms } = useAsync(() => api.listRooms(), [version, chatTick], [] as ChatRoomSummary[])
   const unread = rooms.reduce((s, r) => s + countedUnread(r), 0)
@@ -259,6 +259,27 @@ function ChatDock() {
       return 340
     }
   })
+  // 2026-11-28 대표 '각 기기의 사이즈에 맞춰 화면 사이즈가 변하도록': in media mode the dock takes the chosen device's width
+  const [mediaDevice, setMediaDevice] = useState<string>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('wkly-media-device') ?? '"iphone"') || 'iphone'
+    } catch {
+      return 'iphone'
+    }
+  })
+  const [viewW, setViewW] = useState(() => window.innerWidth)
+  useEffect(() => {
+    const onDevice = (e: Event) => setMediaDevice(String((e as CustomEvent).detail ?? 'iphone'))
+    const onResize = () => setViewW(window.innerWidth)
+    window.addEventListener('wkly-media-device', onDevice)
+    window.addEventListener('resize', onResize)
+    return () => {
+      window.removeEventListener('wkly-media-device', onDevice)
+      window.removeEventListener('resize', onResize)
+    }
+  }, [])
+  const MEDIA_W: Record<string, number> = { iphone: 380, ipad: 640, mac: 920 }
+  const shownWidth = media ? Math.max(DOCK_MIN, Math.min(MEDIA_W[mediaDevice] ?? 380, Math.round(viewW * 0.6))) : width
   const startResize = (e: ReactPointerEvent<HTMLDivElement>) => {
     e.preventDefault()
     const x0 = e.clientX
@@ -291,17 +312,6 @@ function ChatDock() {
       /* 무시 */
     }
   }
-  const openAssistant = async () => {
-    try {
-      const { room_id } = await api.openMyAssistant()
-      bump()
-      // 방 목록이 새로 읽힌 뒤 그 방을 고르게 함
-      window.setTimeout(() => askQuickRoom(room_id), 400)
-      askQuickRoom(room_id)
-    } catch (e) {
-      toast(friendlyError(e))
-    }
-  }
   const toggle = () => {
     setOpen(o => {
       try {
@@ -320,22 +330,15 @@ function ChatDock() {
           {unread > 0 && <span className="side-n">{unread > 99 ? '99+' : unread}</span>}
           <span className="chat-dock-vert">채팅</span>
         </button>
-        <button type="button" className="ast-icon chat-dock-ast" onClick={() => { toggle(); void openAssistant() }} aria-label="내 비서" title="내 비서 열기">
-          <Bot size={16} aria-hidden="true" />
-        </button>
       </aside>
     )
   return (
-    <aside className="chat-dock" aria-label="채팅" style={{ width }}>
+    <aside className={`chat-dock${media ? ' media' : ''}`} aria-label="채팅" style={{ width: shownWidth }}>
       <div className="chat-dock-h">
         <MessageCircle size={15} aria-hidden="true" />
         <b>채팅</b>
         {unread > 0 && <span className="side-n">{unread > 99 ? '99+' : unread}</span>}
         <span className="grow" />
-        {/* 2026-11-28 대표 지시 '아래 내 비서는 없애고 상부에 있는 거 아이콘으로 · 그림자 네온으로 빛나게 · 반응형' */}
-        <button type="button" className="ast-icon" onClick={openAssistant} aria-label="내 비서" title="내 비서 — 나만 보는 개인 AI 비서 · 할 일 · 일정 · 업무 일지 · 주간 보고 초안">
-          <Bot size={16} aria-hidden="true" />
-        </button>
         <button type="button" className={`ast-icon md-toggle${media ? ' on' : ''}`} onClick={flipMedia} aria-pressed={media} aria-label={media ? '채팅으로 돌아가기' : '영상 보기'} title={media ? '채팅으로 돌아가기' : '영상 보기 — 유튜브 · 인스타그램 · 틱톡'}>
           {media ? <MessageCircle size={16} aria-hidden="true" /> : <MonitorPlay size={16} aria-hidden="true" />}
         </button>
@@ -365,7 +368,7 @@ function ChatDock() {
           </ErrorBoundary>
         </div>
       )}
-      <div
+      {!media && <div
         className="chat-dock-resize"
         role="separator"
         aria-orientation="vertical"
@@ -381,7 +384,7 @@ function ChatDock() {
           if (e.key === 'ArrowLeft') nudge(-20)
           if (e.key === 'ArrowRight') nudge(20)
         }}
-      />
+      />}
     </aside>
   )
 }
