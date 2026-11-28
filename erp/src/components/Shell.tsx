@@ -3,6 +3,7 @@ import { useMyAgents } from './AgentDesk'
 import { MobileAppBar, TopAppButton } from './InstallCard'
 import { useTheme } from '../lib/theme'
 import { menuColor } from '../lib/menuColors'
+import { startPcBridge } from '../lib/pcBridge'
 import { PencilRuler, Truck, Inbox, Calculator, Sigma, Building2, Layers, GraduationCap, Ruler, BookOpen, Bookmark, Bot, ListTodo, Plus, Search, Briefcase, HardDrive, ChevronDown, ChevronLeft, PenLine, ChevronRight, CircleHelp, PanelLeftClose, PanelLeftOpen, ClipboardCheck, FolderKanban, Home, Library, Megaphone, MessageCircle, MoreHorizontal, Settings, Users, UserRound, Landmark, FileQuestion, HandCoins, type LucideIcon } from 'lucide-react'
 import { accessSource, isDesktopApp } from '../lib/desktop'
 import { useAttendance } from '../lib/attendance'
@@ -826,7 +827,9 @@ function OneBox() {
 }
 
 export function ShellFrame({ children, initial }: { children: ReactNode; initial?: ShellState }) {
-  const { api } = useApp()
+  const { api, me } = useApp()
+  // 내 비서 ↔ 이 PC: PC 프로그램 안에서만 켜짐 (브라우저 · 휴대폰에서는 아무 일도 안 함)
+  useEffect(() => startPcBridge(api, me.id), [api, me.id])
   const { path } = useRouter()
   const summary = useSummary()
   const [{ active, flush }, setState] = useState<ShellState>(initial ?? { active: 'home', flush: false })

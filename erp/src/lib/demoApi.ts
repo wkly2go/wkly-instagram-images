@@ -1129,6 +1129,12 @@ export function createDemoApi(): Api {
       emit('chat_rooms')
       return { agent_id: agent.id, room_id: room.id }
     },
+    async listPcCommands() {
+      return []
+    },
+    async finishPcCommand() {
+      return false
+    },
     async assistantPermissions() {
       return demoPowers
     },
