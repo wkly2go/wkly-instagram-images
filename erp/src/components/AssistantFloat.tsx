@@ -104,9 +104,9 @@ export function AssistantFloat({ pageLabel }: { pageLabel: string }) {
           )}
         </div>
       )}
-      <button type="button" className={`ast-fab${open ? ' on' : ''}`} onClick={() => void toggle()} aria-expanded={open} title="AI 비서와 대화하며 일하기 (보고 있는 화면을 함께 봅니다)">
+      <button type="button" className={`ast-fab${open ? ' on' : ''}`} onClick={() => void toggle()} aria-expanded={open} title="내 비서에게 업무 지시 (보고 있는 화면을 함께 봅니다)">
         <Bot size={15} aria-hidden="true" />
-        <span>비서</span>
+        <span>내 비서 업무 지시</span>
       </button>
     </>
   )

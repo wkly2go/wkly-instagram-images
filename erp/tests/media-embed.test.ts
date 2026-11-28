@@ -32,3 +32,21 @@ test('device fits the space without growing', () => {
   assert.equal(fitScale('iphone', 2000, 2000), 1)
   assert.ok(Math.abs(fitScale('mac', 294, 600) - 0.2) < 0.001)
 })
+
+import { mergePopular, viewsLabel } from '../src/lib/mediaEmbed.ts'
+test('mergePopular: Korea list first, shorts before long videos, research links after, no duplicates', () => {
+  const rows = [
+    { platform: 'youtube', url: 'https://www.youtube.com/watch?v=AAAAAAAAAAA', title: 'long', channel: 'c', views: 10, is_short: false },
+    { platform: 'youtube', url: 'https://www.youtube.com/shorts/BBBBBBBBBBB', title: 'short', channel: 'c', views: 20, is_short: true },
+    { platform: 'tiktok', url: 'https://www.tiktok.com/@a/video/1234567890123', title: 't', channel: 'a', views: null, is_short: true },
+    { platform: 'instagram', url: 'https://example.com/x', title: 'bad', channel: '', views: null },
+  ]
+  const out = mergePopular(rows, 'see https://youtu.be/BBBBBBBBBBB and https://www.instagram.com/reel/Cabcdef123/')
+  assert.deepEqual(out.map(m => `${m.platform}:${m.id}`), ['youtube:BBBBBBBBBBB', 'tiktok:1234567890123', 'youtube:AAAAAAAAAAA', 'instagram:Cabcdef123'])
+  assert.equal(out[0].title, 'short')
+})
+test('viewsLabel', () => {
+  assert.equal(viewsLabel(5400), '5,400')
+  assert.equal(viewsLabel(12345678), '1,235만')
+  assert.equal(viewsLabel(250000000), '2.5억')
+})

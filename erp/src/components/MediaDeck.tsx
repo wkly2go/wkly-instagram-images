@@ -3,13 +3,14 @@
 // white body, dark screen with a status line, speaker grille, and a key pad (two large keys, two small).
 // Videos play only through each platform's own embed player. Nothing is saved on the server; recent links stay in this browser.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ChevronDown, ChevronUp, Wifi } from 'lucide-react'
+import { BatteryFull, ChevronDown, ChevronUp, Signal, Wifi } from 'lucide-react'
 import './MediaDeck.css'
 import { useApp } from '../lib/app'
-import { DEVICES, fitScale, mediaInText, PLATFORM_LABEL, type Device, type Media, type Platform } from '../lib/mediaEmbed'
+import { DEVICES, fitScale, mergePopular, PLATFORM_LABEL, viewsLabel, type Device, type Media, type Platform } from '../lib/mediaEmbed'
 
 const KEYS: Platform[] = ['youtube', 'instagram', 'tiktok']
 const TAB_KEY = 'wkly-media-tab'
+const FEED_NAME: Record<Platform, string> = { youtube: 'Shorts', instagram: 'Reels', tiktok: 'TikTok' }
 const clock = () => new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })
 
 /**
@@ -52,9 +53,17 @@ export default function MediaDeck() {
     let alive = true
     void (async () => {
       try {
-        const list = (await api.listResearch()).filter(r => ['트렌드·밈', '트렌드'].includes(String(r.kind))).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 4)
-        const bodies = await Promise.all(list.map(r => api.getResearch(r.id)))
-        if (alive) setAll(mediaInText(bodies.map(b => `${b?.source_url ?? ''}\n${b?.body ?? ''}`).join('\n'), 60))
+        // 2026-11-28 대표 '우리 리서치만 보여주는 게 아니고 우리나라에서 인기 있는 것들로': the Korea popular list first
+        // (YouTube chart · weekly Korean shorts · Instagram / TikTok picks), then links found in our trend research.
+        const [popular, research] = await Promise.all([
+          api.listPopularMedia().catch(() => []),
+          (async () => {
+            const list = (await api.listResearch()).filter(r => ['트렌드·밈', '트렌드'].includes(String(r.kind))).sort((x, y) => y.created_at.localeCompare(x.created_at)).slice(0, 4)
+            const bodies = await Promise.all(list.map(r => api.getResearch(r.id)))
+            return bodies.map(body => `${body?.source_url ?? ''}\n${body?.body ?? ''}`).join('\n')
+          })().catch(() => ''),
+        ])
+        if (alive) setAll(mergePopular(popular, research, 120))
       } catch {
         if (alive) setAll([])
       }
@@ -100,17 +109,16 @@ export default function MediaDeck() {
     >
       <div className="md-body">
         <div className="md-area" ref={area}>
-          <div className="md-screen" style={{ width: sw, height: sh }}>
+          <div className="md-screen" style={{ width: sw, height: sh, borderRadius: Math.round(52 * scale) }}>
             <div className="md-inner" style={{ width: spec.w, height: spec.h, transform: `scale(${scale})` }}>
-              <div className="md-status">
-                <span>{time}</span>
-                <span className="md-live">
-                  <i aria-hidden="true" />
-                  {PLATFORM_LABEL[tab]} 인기
+              <div className="md-status" aria-hidden="true">
+                <span className="md-time">{time}</span>
+                <span className="md-island" />
+                <span className="md-sys">
+                  <Signal size={17} />
+                  <Wifi size={17} />
+                  <BatteryFull size={24} />
                 </span>
-                <span className="grow" />
-                {items.length > 0 && <span className="md-size">{Math.min(at, items.length - 1) + 1} / {items.length}</span>}
-                <Wifi size={12} aria-hidden="true" />
               </div>
               {now ? (
                 <div className="md-frame">
@@ -122,6 +130,17 @@ export default function MediaDeck() {
                     allowFullScreen
                     referrerPolicy="strict-origin-when-cross-origin"
                   />
+                  <div className="md-cap-top">
+                    <b>{FEED_NAME[tab]}</b>
+                    <span>한국 인기 · {Math.min(at, items.length - 1) + 1} / {items.length}</span>
+                  </div>
+                  {(now.title || now.channel) && (
+                    <div className="md-cap-bottom">
+                      {now.channel && <b>@{now.channel}</b>}
+                      {now.title && <p>{now.title}</p>}
+                      {now.views != null && <span>조회 {viewsLabel(now.views)}</span>}
+                    </div>
+                  )}
                   <div
                     className="md-rail"
                     onWheel={e => {
@@ -137,14 +156,12 @@ export default function MediaDeck() {
                 </div>
               ) : (
                 <div className="md-home">
-                  <p className="md-empty">{all === null ? '인기 영상을 불러오는 중…' : `${PLATFORM_LABEL[tab]} 인기 영상이 아직 없습니다. 트렌드 · 밈 리서치에 영상 주소가 쌓이면 여기에 나옵니다.`}</p>
+                  <p className="md-empty">{all === null ? '인기 영상을 불러오는 중…' : `${PLATFORM_LABEL[tab]} 한국 인기 영상을 아직 받지 못했습니다. 하루 두 번 자동으로 채워집니다.`}</p>
                 </div>
               )}
+              <span className="md-homebar" aria-hidden="true" />
             </div>
           </div>
-        </div>
-        <div className="md-mid">
-          <span className="md-grille" aria-hidden="true" />
         </div>
         <div className="md-keys">
           {KEYS.map(k => (

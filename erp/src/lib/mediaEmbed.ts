@@ -2,7 +2,7 @@
 // Turns a pasted link into an official embed address. Only the platforms' own embed players are used.
 
 export type Platform = 'youtube' | 'instagram' | 'tiktok'
-export type Media = { platform: Platform; id: string; url: string; embed: string; thumb: string | null; title?: string }
+export type Media = { platform: Platform; id: string; url: string; embed: string; thumb: string | null; title?: string; channel?: string; views?: number | null }
 
 export const PLATFORM_LABEL: Record<Platform, string> = { youtube: 'YouTube', instagram: 'Instagram', tiktok: 'TikTok' }
 
@@ -77,4 +77,34 @@ export function fitScale(device: Device, boxW: number, boxH: number): number {
   const d = DEVICES[device]
   if (boxW <= 0 || boxH <= 0) return 1
   return Math.min(1, boxW / d.w, boxH / d.h)
+}
+
+
+export type PopularRow = { platform: string; url: string; title: string; channel: string; views: number | null; is_short?: boolean }
+
+/** Korea popular list first (shorts before long videos, order kept), then links from our research text; no duplicates. */
+export function mergePopular(rows: PopularRow[], researchText: string, limit = 120): Media[] {
+  const out: Media[] = []
+  const seen = new Set<string>()
+  const push = (m: Media | null) => {
+    if (!m || out.length >= limit) return
+    const key = `${m.platform}:${m.id}`
+    if (seen.has(key)) return
+    seen.add(key)
+    out.push(m)
+  }
+  const sorted = [...rows.filter(r => r.is_short !== false), ...rows.filter(r => r.is_short === false)]
+  for (const r of sorted) {
+    const m = parseMedia(r.url)
+    if (m && m.platform === r.platform) push({ ...m, title: r.title || undefined, channel: r.channel || undefined, views: r.views })
+  }
+  for (const m of mediaInText(researchText, limit)) push(m)
+  return out
+}
+
+/** 12345678 → '1,235만', 5400 → '5,400' */
+export function viewsLabel(n: number): string {
+  if (n >= 100_000_000) return `${(n / 100_000_000).toFixed(1).replace(/\.0$/, '')}억`
+  if (n >= 10_000) return `${Math.round(n / 10_000).toLocaleString('ko-KR')}만`
+  return n.toLocaleString('ko-KR')
 }

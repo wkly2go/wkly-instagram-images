@@ -2017,6 +2017,9 @@ export function createDemoApi(): Api {
       emit('agent_tokens')
     },
 
+    async listPopularMedia() {
+      return []
+    },
     async listResearch() {
       requireMe()
       return clone([...store.research_items].sort((a, b) => b.created_at.localeCompare(a.created_at)).map(researchSummary))
