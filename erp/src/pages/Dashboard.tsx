@@ -8,7 +8,6 @@ import { byDivision, dashKpis, dayFlow, nearDeadlines, teamLoad, weekAhead } fro
 import { Link } from '../lib/router'
 import { DIVISIONS, type ApprovalSummary, type Project, type Task } from '../lib/types'
 import { Shell } from '../components/Shell'
-import { ProjectCards } from '../components/ProjectCards'
 import { SectionHead } from '../components/ui'
 import './Dashboard.css'
 
@@ -35,18 +34,17 @@ export default function Dashboard() {
   const divs = byDivision(data.projects)
   const maxDiv = Math.max(1, ...divs.map(d => d.total))
   const week = weekAhead(data.tasks, data.projects, today)
-  const near = nearDeadlines(data.tasks, data.projects, today, 7)
+  const near = nearDeadlines(data.tasks, data.projects, today, 5)
   const flow = dayFlow(data.tasks, today)
   const flowMax = Math.max(ROWS, ...flow.map(d => d.done + d.due + d.late))
   const cell = (n: number) => Math.round((n / flowMax) * ROWS)
-  const active = data.projects.filter(p => p.status === '진행').sort((a, b) => (a.end_date ?? '9').localeCompare(b.end_date ?? '9'))
   const projName = (id?: string | null) => { const p = data.projects.find(x => x.id === id); return p ? p.code ?? p.name : '' }
   const hour = Number(new Intl.DateTimeFormat('en-US', { hour: 'numeric', hour12: false, timeZone: 'Asia/Seoul' }).format(new Date()))
   const hello = hour < 11 ? '좋은 아침입니다' : hour < 17 ? '좋은 오후입니다' : '오늘도 수고 많으셨습니다'
 
   return (
     <Shell active="home">
-      <div className="dash">
+      <div className="dash dash-one" data-no-fold>
         <header className="dash-head">
           <div>
             <h1>{me.name}님, {hello}</h1>
@@ -112,64 +110,42 @@ export default function Dashboard() {
             <SectionHead title="팀원별 업무량" right={<Link to="/projects?view=tasks">전체 ›</Link>} />
             <div className="dash-body">
               {load.length === 0 && <p className="dash-empty">{loading ? '불러오는 중…' : '팀원이 없습니다.'}</p>}
-              <div className="dash-vbars">
-                {load.slice(0, 8).map(r => (
-                  <div key={r.id} className="dash-vbar" title={`${r.name} · 안 끝난 일 ${r.open}${r.late ? ` · 지연 ${r.late}` : ''}`}>
-                    <span className="dash-vbar-n">{r.open}</span>
-                    <span className="dash-vbar-track">
-                      {r.late > 0 && <i className="s-late" style={{ height: `${(r.late / maxLoad) * 100}%` }} />}
-                      <i className="s-active" style={{ height: `${((r.open - r.late) / maxLoad) * 100}%` }} />
-                    </span>
-                    <span className="dash-vbar-name">{r.name}{r.id === me.id ? '·나' : ''}</span>
-                  </div>
-                ))}
-              </div>
+              {load.slice(0, 8).map(r => (
+                <div key={r.id} className="dash-bar-row dash-load" title={`${r.name} · 안 끝난 일 ${r.open}${r.late ? ` · 지연 ${r.late}` : ''}`}>
+                  <span className="dash-bar-name">{r.name}{r.id === me.id ? ' · 나' : ''}</span>
+                  <span className="dash-bar" style={{ width: `${r.open ? Math.max(4, (r.open / maxLoad) * 100) : 0}%` }}>
+                    {r.open - r.late > 0 && <i className="s-active" style={{ flex: r.open - r.late }} />}
+                    {r.late > 0 && <i className="s-late" style={{ flex: r.late }} />}
+                  </span>
+                  <span className="dash-bar-n"><b>{r.open}</b>{r.late ? ` · 지연 ${r.late}` : ''}</span>
+                </div>
+              ))}
             </div>
           </section>
         </div>
 
-        <section className="dash-card" aria-label="마감이 가까운 프로젝트">
-          <SectionHead title="마감이 가까운 프로젝트" right={<Link to="/projects?view=list">전체 보기 ›</Link>} />
-          <div className="dash-body dash-table-wrap">
-            {near.length === 0 ? <p className="dash-empty">{loading ? '불러오는 중…' : '끝나는 날이 정해진 진행 프로젝트가 없습니다.'}</p> : (
-              <table className="dash-table">
-                <thead><tr><th>연번</th><th>프로젝트</th><th>구분</th><th>마감</th><th>진행</th><th>남은 일</th><th>상태</th></tr></thead>
-                <tbody>
-                  {near.map(p => (
-                    <tr key={p.id}>
-                      <td className="mono">{p.code || '—'}</td>
-                      <td><Link to={`/projects?id=${p.id}`} className="dash-table-name">{p.name}</Link></td>
-                      <td>{DIVISIONS[p.div].label}</td>
-                      <td><span className={`dash-d${p.daysLeft < 0 ? ' late' : p.daysLeft <= 7 ? ' soon' : ''}`}>{p.daysLeft < 0 ? `${-p.daysLeft}일 지남` : p.daysLeft === 0 ? '오늘' : `D-${p.daysLeft}`}</span></td>
-                      <td><span className="dash-prog" aria-label={`진행 ${p.progress}%`}><i style={{ width: `${p.progress}%` }} /></span><span className="mono dash-pct">{p.progress}%</span></td>
-                      <td className="mono">{p.openTasks}</td>
-                      <td>{p.lateTasks ? <span className="dash-pill bad">지연 {p.lateTasks}</span> : p.daysLeft < 0 ? <span className="dash-pill bad">기한 지남</span> : <span className="dash-pill ok">정상</span>}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-        </section>
-
         <div className="dash-grid wide-left">
-          <section className="dash-card" aria-label="앞으로 7일">
-            <SectionHead title="앞으로 7일" right={<Link to="/projects?view=calendar">달력으로 ›</Link>} />
-            <div className="dash-body">
-              <div className="dash-week">
-                {week.map(d => (
-                  <div key={d.date} className={`dash-day${d.date === today ? ' is-today' : ''}${[0, 6].includes(dow(d.date)) ? ' is-rest' : ''}`}>
-                    <div className="dash-day-h"><b>{Number(d.date.slice(8))}</b> {WEEKDAY[dow(d.date)]}</div>
-                    {d.items.slice(0, 3).map(it => (
-                      <Link key={it.id} to={it.kind === 'task' ? `/projects?view=tasks&task=${it.id}` : `/projects?id=${it.projectId}`} className={`dash-ev e-${it.kind}`} title={`${it.title}${it.kind === 'task' && projName(it.projectId) ? ` · ${projName(it.projectId)}` : ''}`}>
-                        {it.kind === 'end' ? '마감 · ' : it.kind === 'start' ? '시작 · ' : ''}{it.title}
-                      </Link>
+          <section className="dash-card" aria-label="마감이 가까운 프로젝트">
+            <SectionHead title="마감이 가까운 프로젝트" right={<Link to="/projects?view=list">전체 보기 ›</Link>} />
+            <div className="dash-body dash-table-wrap">
+              {near.length === 0 ? <p className="dash-empty">{loading ? '불러오는 중…' : '끝나는 날이 정해진 진행 프로젝트가 없습니다.'}</p> : (
+                <table className="dash-table">
+                  <thead><tr><th>연번</th><th>프로젝트</th><th>구분</th><th>마감</th><th>진행</th><th>남은 일</th><th>상태</th></tr></thead>
+                  <tbody>
+                    {near.map(p => (
+                      <tr key={p.id}>
+                        <td className="mono">{p.code || '—'}</td>
+                        <td><Link to={`/projects?id=${p.id}`} className="dash-table-name">{p.name}</Link></td>
+                        <td>{DIVISIONS[p.div].label}</td>
+                        <td><span className={`dash-d${p.daysLeft < 0 ? ' late' : p.daysLeft <= 7 ? ' soon' : ''}`}>{p.daysLeft < 0 ? `${-p.daysLeft}일 지남` : p.daysLeft === 0 ? '오늘' : `D-${p.daysLeft}`}</span></td>
+                        <td><span className="dash-prog" aria-label={`진행 ${p.progress}%`}><i style={{ width: `${p.progress}%` }} /></span><span className="mono dash-pct">{p.progress}%</span></td>
+                        <td className="mono">{p.openTasks}</td>
+                        <td>{p.lateTasks ? <span className="dash-pill bad">지연 {p.lateTasks}</span> : p.daysLeft < 0 ? <span className="dash-pill bad">기한 지남</span> : <span className="dash-pill ok">정상</span>}</td>
+                      </tr>
                     ))}
-                    {d.items.length > 3 && <span className="dash-more">외 {d.items.length - 3}건</span>}
-                    {!d.items.length && <span className="dash-more">—</span>}
-                  </div>
-                ))}
-              </div>
+                  </tbody>
+                </table>
+              )}
             </div>
           </section>
           <section className="dash-card" aria-label="구분별 프로젝트">
@@ -192,12 +168,25 @@ export default function Dashboard() {
           </section>
         </div>
 
-        {active.length > 0 && (
-          <section className="section" aria-label="진행 프로젝트">
-            <SectionHead title="진행 프로젝트" count={active.length} right={<Link to="/projects?view=list">전체 보기 ›</Link>} />
-            <ProjectCards projects={active} tasks={data.tasks} scroll limit={12} />
-          </section>
-        )}
+        <section className="dash-card" aria-label="앞으로 7일">
+          <SectionHead title="앞으로 7일" right={<Link to="/projects?view=calendar">달력으로 ›</Link>} />
+          <div className="dash-body">
+            <div className="dash-week">
+              {week.map(d => (
+                <div key={d.date} className={`dash-day${d.date === today ? ' is-today' : ''}${[0, 6].includes(dow(d.date)) ? ' is-rest' : ''}`}>
+                  <div className="dash-day-h"><b>{Number(d.date.slice(8))}</b> {WEEKDAY[dow(d.date)]}</div>
+                  {d.items.slice(0, 2).map(it => (
+                    <Link key={it.id} to={it.kind === 'task' ? `/projects?view=tasks&task=${it.id}` : `/projects?id=${it.projectId}`} className={`dash-ev e-${it.kind}`} title={`${it.title}${it.kind === 'task' && projName(it.projectId) ? ` · ${projName(it.projectId)}` : ''}`}>
+                      {it.kind === 'end' ? '마감 · ' : it.kind === 'start' ? '시작 · ' : ''}{it.title}
+                    </Link>
+                  ))}
+                  {d.items.length > 2 && <span className="dash-more">외 {d.items.length - 2}건</span>}
+                  {!d.items.length && <span className="dash-more">—</span>}
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
       </div>
     </Shell>
   )

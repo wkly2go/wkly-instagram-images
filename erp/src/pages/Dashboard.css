@@ -129,3 +129,58 @@ html[data-theme=dark] :is(.dash-body, .dash-kpi-l, .dash-kpi b, .dash-spark, .da
 .dash-vbar-track i.late, .dash-pill.bad::before { background: #ff8a73; }
 .dash-vbar-track i.s-late { background: linear-gradient(180deg, #ffb09c, #ff8a73); }
 .dash-vbar-track i.s-active { background: linear-gradient(180deg, color-mix(in srgb, var(--v9-accent) 72%, #fff), var(--v9-accent)); }
+/* 2026-11-28 대표 '간결하게 디자인 변경해': flat and small — thin flow strips instead of big blocks, one line per teammate,
+   no gradients or inner shadows, tighter card padding. */
+.dash-card .dash-body { padding-top: 10px; padding-bottom: 12px; }
+.dash-flow-top { margin-bottom: 8px; }
+.dash-flow-top b { font-size: var(--fs-title); }
+.dash-flow { gap: 3px; padding: 0; background: none; border-radius: 0; }
+.dash-flow-col { gap: 2px; }
+.dash-flow-col i, .dash-flow-col.is-today i:not([class]), .dash-flow-col.is-today i[class=''] { aspect-ratio: auto; height: 5px; max-height: none; border-radius: 2px; background: #e9ebef; box-shadow: none; }
+.dash-flow-col i.f-done, .dash-legend i.f-done { background: var(--v9-ink, #5a5f69); box-shadow: none; }
+.dash-flow-col i.f-due, .dash-legend i.f-due, .dash-flow-col.is-today i.f-due { background: #b9bdc6; box-shadow: none; }
+.dash-flow-col i.f-late, .dash-legend i.f-late { background: #ef8f7c; box-shadow: none; }
+.dash-flow-col span { margin-top: 2px; font-size: 12px; }
+.dash-flow-col.is-today span { color: var(--tx-title); }
+.dash-load.dash-bar-row { grid-template-columns: 72px minmax(0, 1fr) 96px; padding: 5px 0; }
+.dash-load .dash-bar { height: 8px; }
+.dash-load .dash-bar i { border-radius: 2px; background-image: none; }
+.dash-load .dash-bar i.s-active { background: var(--v9-ink, #5a5f69); }
+.dash-load .dash-bar i.s-late { background: #ef8f7c; }
+.dash-load .dash-bar-n { text-align: right; }
+/* 대표 '한 페이지로 모두 표현 가능하도록': everything on one screen — small number tiles, two columns kept down to 640px,
+   five deadline rows, one row of seven days. The project photo cards live on the Projects page. */
+.dash-one { gap: 10px; }
+.dash-one .dash-head h1 { font-size: var(--fs-title); margin: 0; }
+.dash-one .dash-kpis { gap: 8px; }
+.dash-one .dash-kpi { min-height: 0; }
+.dash-one .dash-kpi-l { padding: 7px 10px 0; }
+.dash-one .dash-kpi b { font-size: var(--fs-title); line-height: 1.2; }
+.dash-one .dash-kpi-foot { padding: 2px 10px 6px; }
+.dash-one .dash-kpi-ic { display: none; }
+.dash-one .dash-grid { gap: 10px; }
+.dash-one .dash-card .section-head, .dash-one .dash-card > header { padding-top: 8px; padding-bottom: 6px; min-height: 0; }
+.dash-one .dash-table th, .dash-one .dash-table td { padding-top: 5px; padding-bottom: 5px; }
+.dash-one .dash-week { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.dash-one .dash-day { padding: 6px; min-height: 0; }
+.dash-one .dash-bar-row { padding: 4px 0; }
+@container dash (max-width: 900px) {
+  .dash-one .dash-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .dash-one .dash-grid, .dash-one .dash-grid.wide-left { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
+}
+@container dash (max-width: 640px) {
+  .dash-one .dash-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dash-one .dash-grid, .dash-one .dash-grid.wide-left { grid-template-columns: minmax(0, 1fr); }
+  .dash-one .dash-week { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.dash-one .dash-kpi { grid-template-columns: auto 1fr; grid-template-areas: 'label num' 'foot foot'; padding: 8px 12px; align-items: baseline; column-gap: 8px; border-radius: 8px; }
+.dash-one .dash-kpi-l { padding: 0; background: none; }
+.dash-one .dash-kpi b { text-align: right; padding: 0; font-size: var(--fs-title); }
+.dash-one .dash-kpi-foot { padding: 2px 0 0; border: 0; }
+.dash-one .dash-card { padding: 4px 6px 6px; border-radius: 8px; }
+.dash-one .dash-card > :first-child { padding: 4px 6px; min-height: 0; }
+.dash-one .dash-card .section-h { margin: 0; padding: 4px 6px; }
+.dash-one .dash-card .dash-body { padding: 8px 10px; border-radius: 6px; }
+.dash-one .dash-ev { white-space: nowrap; text-overflow: ellipsis; display: block; -webkit-line-clamp: unset; }
+.dash-one .dash-day-h { margin-bottom: 2px; }
+.dash-one .dash-legend { margin-bottom: 4px; }
