@@ -168,3 +168,12 @@
 .md-ours.on { box-shadow: 0 0 10px rgba(255, 61, 154, .8), 0 0 24px rgba(255, 61, 154, .4); }
 .md-mine iframe { background: #fff; }
 .md-photo { width: 100%; height: 100%; object-fit: contain; background: #000; display: block; user-select: none; }
+/* our own files shown without a platform player: photo slides and video files */
+.md-native { position: absolute; inset: 0; background: #000; }
+.md-native video { width: 100%; height: 100%; object-fit: contain; background: #000; display: block; }
+.md-side { position: absolute; top: 90px; bottom: 150px; width: 34%; border: 0; background: none; cursor: pointer; }
+.md-side.prev { left: 0; } .md-side.next { right: 0; }
+.md-side:disabled { cursor: default; }
+.md-dots { position: absolute; left: 0; right: 0; bottom: 96px; display: flex; justify-content: center; gap: 5px; pointer-events: none; }
+.md-dots i { width: 6px; height: 6px; border-radius: 50%; background: rgba(255, 255, 255, .45); }
+.md-dots i.on { background: #fff; }

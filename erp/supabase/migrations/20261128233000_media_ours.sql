@@ -6,3 +6,5 @@ alter table public.media_popular add column if not exists media_url text;
 alter table public.media_popular add column if not exists thumb_url text;
 alter table public.media_popular add column if not exists media_kind text;
 -- function private.media_ours_tick() and cron 'media_ours' (37 */3 * * *) were created directly on production; see CLAUDE.md.
+-- same night: every slide of a photo post (children) is kept so the screen can show them without Instagram's player
+alter table public.media_popular add column if not exists media_set jsonb;

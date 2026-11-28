@@ -69,7 +69,18 @@ test('our own posts stay out of the popular feed and never get a way out', () =>
     { platform: 'instagram', url: 'https://www.instagram.com/reel/Czzzzzz999/', title: 'pop', channel: 'y', views: null, is_short: true, source: '웹 검색' },
   ], '')
   assert.deepEqual(oursFeed(all, 'instagram').map(m => m.id), ['Cabcdef123'])
-  assert.equal(oursFeed(all, 'instagram')[0].image, 'https://cdn.example/a.jpg')
+  assert.deepEqual(oursFeed(all, 'instagram')[0].slides, [{ kind: 'image', url: 'https://cdn.example/a.jpg' }])
   assert.deepEqual(phoneFeed(all, 'instagram').map(m => m.id), ['Czzzzzz999'])
   assert.ok(!/popups|top-navigation/.test(EMBED_SANDBOX))
+})
+
+import { oursBlocked } from '../src/lib/mediaEmbed.ts'
+test('our reels without a file are left out and counted; photo posts keep every slide', () => {
+  const all = mergePopular([
+    { platform: 'instagram', url: 'https://www.instagram.com/reel/Cblocked001/', title: '', channel: '', views: null, is_short: true, source: OURS_SOURCE, media_kind: 'video' },
+    { platform: 'instagram', url: 'https://www.instagram.com/p/Cslides0002/', title: '', channel: '', views: null, is_short: false, source: OURS_SOURCE, media_url: 'https://cdn.example/1.jpg', media_kind: 'image', media_set: [{ kind: 'image', url: 'https://cdn.example/1.jpg' }, { kind: 'video', url: 'https://cdn.example/2.mp4' }, { kind: 'image', url: 'javascript:alert(1)' }] },
+  ], '')
+  assert.equal(oursBlocked(all, 'instagram'), 1)
+  assert.deepEqual(oursFeed(all, 'instagram').map(m => m.id), ['Cslides0002'])
+  assert.deepEqual(oursFeed(all, 'instagram')[0].slides, [{ kind: 'image', url: 'https://cdn.example/1.jpg' }, { kind: 'video', url: 'https://cdn.example/2.mp4' }])
 })

@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { BatteryFull, ChevronDown, ChevronUp, Flame, Signal, UserRound, Wifi } from 'lucide-react'
 import './MediaDeck.css'
 import { useApp } from '../lib/app'
-import { DEVICES, fitScale, EMBED_SANDBOX, mergePopular, OUR_ACCOUNTS, oursFeed, phoneFeed, PLATFORM_LABEL, viewsLabel, type Device, type Media, type Platform } from '../lib/mediaEmbed'
+import { DEVICES, fitScale, EMBED_SANDBOX, mergePopular, OUR_ACCOUNTS, oursBlocked, oursFeed, phoneFeed, PLATFORM_LABEL, viewsLabel, type Device, type Media, type Platform } from '../lib/mediaEmbed'
 
 const KEYS: Platform[] = ['youtube', 'instagram', 'tiktok']
 const TAB_KEY = 'wkly-media-tab'
@@ -33,6 +33,7 @@ export default function MediaDeck() {
   })
   const [at, setAt] = useState(0)
   const [mine, setMine] = useState(false)
+  const [slide, setSlide] = useState(0)
   const [time, setTime] = useState(clock())
   const area = useRef<HTMLDivElement>(null)
   const [box, setBox] = useState({ w: 300, h: 500 })
@@ -76,10 +77,14 @@ export default function MediaDeck() {
 
   const items = mine ? oursFeed(all ?? [], tab) : phoneFeed(all ?? [], tab)
   const now = items[Math.min(at, items.length - 1)] ?? null
-  const move = (d: number) => setAt(i => Math.max(0, Math.min(items.length - 1, i + d)))
+  const move = (d: number) => { setSlide(0); setAt(i => Math.max(0, Math.min(items.length - 1, i + d))) }
+  const slides = now?.slides ?? null
+  const shown = slides ? slides[Math.min(slide, slides.length - 1)] : null
+  const blocked = mine ? oursBlocked(all ?? [], tab) : 0
   const pick = (p: Platform) => {
     setTab(p)
     setAt(0)
+    setSlide(0)
     setMine(false)
     try {
       localStorage.setItem(TAB_KEY, p)
@@ -123,13 +128,26 @@ export default function MediaDeck() {
                   <BatteryFull size={24} />
                 </span>
               </div>
-              <button type="button" className={`md-ours${mine ? ' on' : ''}`} onClick={() => { setMine(v => !v); setAt(0) }} aria-pressed={mine} title={mine ? `${PLATFORM_LABEL[tab]} 한국 인기 영상으로` : `우리 ${PLATFORM_LABEL[tab]} 계정 보기${ours ? ` — ${ours.name}` : ''}`}>
+              <button type="button" className={`md-ours${mine ? ' on' : ''}`} onClick={() => { setMine(v => !v); setAt(0); setSlide(0) }} aria-pressed={mine} title={mine ? `${PLATFORM_LABEL[tab]} 한국 인기 영상으로` : `우리 ${PLATFORM_LABEL[tab]} 계정 보기${ours ? ` — ${ours.name}` : ''}`}>
                 {mine ? <Flame size={20} /> : <UserRound size={20} />}
               </button>
               {now ? (
                 <div className="md-frame">
-                  {now.image ? (
-                    <img className="md-photo" key={`img:${now.id}`} src={now.image} alt={now.title ?? ''} referrerPolicy="no-referrer" draggable={false} />
+                  {shown && slides ? (
+                    <div className="md-native">
+                      {shown.kind === 'video' ? (
+                        <video key={shown.url} src={shown.url} autoPlay loop playsInline controls controlsList="nodownload noremoteplayback" disablePictureInPicture />
+                      ) : (
+                        <img className="md-photo" key={shown.url} src={shown.url} alt={now.title ?? ''} referrerPolicy="no-referrer" draggable={false} />
+                      )}
+                      {slides.length > 1 && (
+                        <>
+                          <button type="button" className="md-side prev" onClick={() => setSlide(i => Math.max(0, i - 1))} disabled={slide <= 0} title="앞 장" aria-label="앞 장" />
+                          <button type="button" className="md-side next" onClick={() => setSlide(i => Math.min(slides.length - 1, i + 1))} disabled={slide >= slides.length - 1} title="다음 장" aria-label="다음 장" />
+                          <span className="md-dots" aria-hidden="true">{slides.map((_, i) => <i key={i} className={i === Math.min(slide, slides.length - 1) ? 'on' : ''} />)}</span>
+                        </>
+                      )}
+                    </div>
                   ) : (
                   <iframe
                     key={`${now.platform}:${now.id}`}
@@ -144,6 +162,7 @@ export default function MediaDeck() {
                   <div className="md-cap-top">
                     <b>{FEED_NAME[tab]}</b>
                     <span>{mine ? `우리 계정${ours ? ` ${ours.name}` : ''}` : '한국 인기'} · {Math.min(at, items.length - 1) + 1} / {items.length}</span>
+                    {blocked > 0 && <span>릴스 {blocked}편은 음원 때문에 인스타그램 밖에서 재생이 막혀 뺐습니다</span>}
                   </div>
                   {(now.title || now.channel) && (
                     <div className="md-cap-bottom">
