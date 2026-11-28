@@ -678,11 +678,7 @@ function ProfilePanel({ summary, active }: { summary: Summary; active: TabKey })
         <Link to="/help" className="quick-btn" title="사용법" style={{ textDecoration: 'none' }}>
           <CircleHelp size={14} /> 사용법
         </Link>
-        {inQuickWindow() ? (
-          <Link to="/quick" className="quick-btn" style={{ textDecoration: 'none' }}>
-            빠른 창으로
-          </Link>
-        ) : (
+        {inQuickWindow() ? null : (
           <button type="button" className="quick-btn pc-only" onClick={() => openQuick('window')} title="작은 독립 창. 전체 창을 닫아도 계속 쓸 수 있습니다.">
             빠른 창 띄우기
           </button>
