@@ -2,7 +2,8 @@
 // Turns a pasted link into an official embed address. Only the platforms' own embed players are used.
 
 export type Platform = 'youtube' | 'instagram' | 'tiktok'
-export type Media = { platform: Platform; id: string; url: string; embed: string; thumb: string | null; title?: string; channel?: string; views?: number | null; short?: boolean; ours?: boolean; image?: string }
+export type Media = { platform: Platform; id: string; url: string; embed: string; thumb: string | null; title?: string; channel?: string; views?: number | null; short?: boolean; ours?: boolean; slides?: Slide[]; blocked?: boolean }
+export type Slide = { kind: 'image' | 'video'; url: string }
 
 export const PLATFORM_LABEL: Record<Platform, string> = { youtube: 'YouTube', instagram: 'Instagram', tiktok: 'TikTok' }
 
@@ -80,14 +81,28 @@ export function fitScale(device: Device, boxW: number, boxH: number): number {
 }
 
 
-export type PopularRow = { platform: string; url: string; title: string; channel: string; views: number | null; is_short?: boolean; source?: string | null; media_url?: string | null; media_kind?: string | null }
+export type PopularRow = { platform: string; url: string; title: string; channel: string; views: number | null; is_short?: boolean; source?: string | null; media_url?: string | null; media_kind?: string | null; media_set?: { kind: string; url: string }[] | null }
 
 /** media_popular.source of rows collected from our own accounts (private.media_ours_tick). */
 export const OURS_SOURCE = '우리 계정'
 
+/** Files we can show ourselves (no player from the platform): every slide of a photo post, or the video file when the platform gives one. */
+export function slidesOf(r: PopularRow): Slide[] | undefined {
+  const ok = (u: unknown): u is string => typeof u === 'string' && /^https:\/\//.test(u)
+  const set = (r.media_set ?? []).filter(x => x && ok(x.url)).map(x => ({ kind: x.kind === 'video' ? 'video' as const : 'image' as const, url: x.url }))
+  if (set.length > 0) return set.slice(0, 20)
+  if (ok(r.media_url)) return [{ kind: r.media_kind === 'video' ? 'video' : 'image', url: r.media_url }]
+  return undefined
+}
+
+/** Our Instagram reels that Instagram will not let play anywhere but Instagram (licensed music: no file, and its player only links out). */
+export function oursBlocked(all: Media[], platform: Platform): number {
+  return all.filter(m => m.platform === platform && m.ours && m.blocked).length
+}
+
 /** Our own posts for one platform, newest first — shown inside the phone, never as a link out. */
 export function oursFeed(all: Media[], platform: Platform): Media[] {
-  return all.filter(m => m.platform === platform && m.ours)
+  return all.filter(m => m.platform === platform && m.ours && !m.blocked)
 }
 
 /** iframe sandbox for every embedded player: scripts and playback only — no pop-ups, no new tabs, no leaving the intranet
@@ -111,7 +126,7 @@ export function mergePopular(rows: PopularRow[], researchText: string, limit = 1
   const sorted = [...own, ...pop.filter(r => r.is_short !== false), ...pop.filter(r => r.is_short === false)]
   for (const r of sorted) {
     const m = parseMedia(r.url)
-    if (m && m.platform === r.platform) push({ ...m, title: r.title || undefined, channel: r.channel || undefined, views: r.views, short: r.is_short !== false, ours: r.source === OURS_SOURCE, image: r.media_kind === 'image' && r.media_url ? r.media_url : undefined })
+    if (m && m.platform === r.platform) push({ ...m, title: r.title || undefined, channel: r.channel || undefined, views: r.views, short: r.is_short !== false, ours: r.source === OURS_SOURCE, slides: slidesOf(r), blocked: r.source === OURS_SOURCE && m.platform === 'instagram' && !slidesOf(r) })
   }
   for (const m of mediaInText(researchText, limit)) push({ ...m, short: m.platform !== 'youtube' })
   return out
