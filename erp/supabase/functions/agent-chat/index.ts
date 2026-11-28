@@ -608,12 +608,41 @@ const CEO_TOOLS: Anthropic.Tool[] = [
     description: '예전에 접수된 개발 요청의 진행 상태와 API 에이전트의 최근 실행 기록을 읽음(읽기만 · 새 개발 요청은 받지 않음). 요청마다 접수 시각 · 상태(대기/진행/완료/보류) · 고친 시각 · 처리 결과가 나온다.',
     input_schema: { type: 'object', properties: { status: { type: 'string', enum: ['대기', '진행', '완료', '보류', '전체'] }, days: { type: 'number', description: '며칠 치 (기본 7 · 최대 60)' } }, additionalProperties: false },
   },
+  {
+    name: 'list_subscriptions',
+    description: '회사 자료실의 프로그램 구독 목록(이름 · 회사 · 요금제 · 주기 · 다음 결제일 · 계정 · 결제 수단 · 쓰는 사람 · 메모)을 읽음. 금액은 대화 · 알림에 옮겨 적지 않는다.',
+    input_schema: { type: 'object', properties: { query: { type: 'string', description: '이름에 든 낱말 (비우면 전체)' } }, additionalProperties: false },
+  },
+  {
+    name: 'save_subscription',
+    description: '프로그램 구독을 회사 자료실에 등록하거나 고침(id 가 있으면 고치기). 결제 · 주문 메일(search_mail · read_mail)에서 확인한 값만 넣고, 모르는 칸은 비운다. 비밀번호 · 카드번호는 어느 칸에도 넣지 않는다. 지우기는 없음(해지는 active false).',
+    input_schema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        name: { type: 'string' },
+        company: { type: 'string', enum: ['공통', '아트리어', '더위클리'] },
+        plan: { type: 'string' },
+        amount: { type: 'number', description: '한 번 결제 금액 (모르면 0)' },
+        currency: { type: 'string', enum: ['KRW', 'USD'] },
+        cycle: { type: 'string', enum: ['월', '연', '기타'] },
+        renew_on: { type: 'string', description: '다음 결제일 YYYY-MM-DD' },
+        account: { type: 'string', description: '로그인 메일' },
+        pay_with: { type: 'string', description: '결제 수단 이름만 (카드번호 금지)' },
+        used_by: { type: 'string', description: '쓰는 사람 · 좌석' },
+        url: { type: 'string' },
+        active: { type: 'boolean' },
+        memo: { type: 'string', description: '주문번호 · 근거 메일 등' },
+      },
+      additionalProperties: false,
+    },
+  },
 ]
 
 const NO_DEV_WORK = '개발 업무는 비서가 맡지 않습니다(2026-11-29 대표 규칙). 개발 세션에 직접 지시해 주세요.'
 
 // 기록에 남기는 쓰기 도구
-const WRITE_TOOLS = new Set(['grant_permission', 'pc_command', 'request_permission', 'instruct_api_agent', 'gov_suggest', 'gov_ask_expert', 'save_project', 'delete_record', 'decide_approval', 'decide_leave', 'update_person', 'request_intranet_change', 'schedule_work', 'cancel_schedule', 'create_task', 'update_task', 'notify_person', 'queue_mail_work', 'request_approval', 'handoff', 'add_directive', 'end_directive', 'add_work_log'])
+const WRITE_TOOLS = new Set(['save_subscription', 'grant_permission', 'pc_command', 'request_permission', 'instruct_api_agent', 'gov_suggest', 'gov_ask_expert', 'save_project', 'delete_record', 'decide_approval', 'decide_leave', 'update_person', 'request_intranet_change', 'schedule_work', 'cancel_schedule', 'create_task', 'update_task', 'notify_person', 'queue_mail_work', 'request_approval', 'handoff', 'add_directive', 'end_directive', 'add_work_log'])
 
 // 승인 · 발송 · 게시 · 야간 · 결제 · API 키 규칙을 바꾸려는 지시는 막는다 (팀원 AI 쪽에서도 무시함)
 const PROTECTED = /(승인\s*없이|결재\s*없이|바로\s*(발송|게시|보내)|자동\s*(좋아요|댓글)|야간.*(발송|게시)|결제|API\s*키|api key|without approval)/i
@@ -746,6 +775,37 @@ async function runTool(ctx: Ctx, name: string, input: Record<string, unknown>): 
         requests: (reqs.data ?? []).map(r => ({ id: r.id, received: r.created_at, status: r.status, updated: r.updated_at, request: String(r.content ?? '').slice(0, 200), result: r.result ?? null, pr_url: r.pr_url ?? null })),
         agent_runs: runs.error ? [] : (runs.data ?? []).map(r => ({ agent: (r.api_agents as { name?: string } | null)?.name ?? r.agent_id, started: r.started_at, finished: r.finished_at, status: r.status, error: r.error ? String(r.error).slice(0, 200) : null })),
       }
+    }
+
+    case 'list_subscriptions': {
+      const w = s('query')
+      let q = sb.from('company_subscriptions').select('id, name, company, plan, amount, currency, cycle, renew_on, account, pay_with, used_by, url, memo, active').order('name').limit(80)
+      if (w) q = q.ilike('name', `%${w.replace(/[%_,]/g, ' ')}%`)
+      const { data, error } = await q
+      if (error) throw error
+      return { subscriptions: data ?? [], open: '/company', note: '금액은 대화 · 알림에 옮겨 적지 않습니다.' }
+    }
+
+    case 'save_subscription': {
+      const patch: Record<string, unknown> = {}
+      for (const k of ['name', 'company', 'plan', 'currency', 'cycle', 'account', 'pay_with', 'used_by', 'url', 'memo']) if (s(k) !== undefined) patch[k] = (s(k) ?? '').slice(0, k === 'memo' ? 1000 : 200)
+      if (s('renew_on') !== undefined) patch.renew_on = s('renew_on') || null
+      if (input.amount !== undefined && input.amount !== null && Number.isFinite(Number(input.amount))) patch.amount = Math.max(0, Number(input.amount))
+      if (typeof input.active === 'boolean') patch.active = input.active
+      const text = Object.values(patch).filter(v => typeof v === 'string').join(' ')
+      if (/(비밀번호|password|passwd)\s*[:=]/i.test(text) || /\b\d{4}[- ]\d{4}[- ]\d{4}[- ]\d{4}\b/.test(text) || /\b\d{6}-[1-4]\d{6}\b/.test(text)) throw new Error('비밀번호 · 카드번호 · 주민번호는 저장하지 않습니다.')
+      const id = s('id')
+      if (id) {
+        if (!Object.keys(patch).length) throw new Error('바꿀 내용이 없습니다.')
+        const { data, error } = await sb.from('company_subscriptions').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', id).select('id, name').maybeSingle()
+        if (error) throw error
+        if (!data) throw new Error('그 구독을 찾지 못했습니다.')
+        return { ok: true, id: data.id, name: data.name, changed: Object.keys(patch), open: '/company' }
+      }
+      if (!patch.name) throw new Error('name 이 필요합니다.')
+      const { data, error } = await sb.from('company_subscriptions').insert({ ...patch, created_by: ctx.requester.id }).select('id, name').single()
+      if (error) throw error
+      return { ok: true, id: data.id, name: data.name, open: '/company' }
     }
 
     // 2026-11-29 대표 지시 '내비서에게 개발업무는 안시키는걸로': 비서는 개발 요청을 받지도 넘기지도 않는다

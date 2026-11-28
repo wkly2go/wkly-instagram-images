@@ -72,10 +72,32 @@ const preconnectApi = (): Plugin => ({
   },
 })
 
+// 화이트보드 프레임(슬라이드) 테두리를 사각으로 (2026-11-29 대표 '출력용으로 사각으로해'): Excalidraw 가 프레임을 모서리 반지름 8 로 그리고
+// 그 값을 밖에서 바꿀 길이 없어, 묶을 때 라이브러리의 그 한 값만 0 으로 바꾼다 (화면 · PNG · PDF · PPT 모두)
+const SQUARE_RE = /radius:\s*8,(\s*)nameOffsetY/
+const squareFrames = (): Plugin => ({
+  name: 'wkly-square-frames',
+  enforce: 'pre',
+  transform(code, id) {
+    if (!id.includes('@excalidraw/excalidraw') || !SQUARE_RE.test(code)) return null
+    return { code: code.replace(SQUARE_RE, 'radius:0,$1nameOffsetY'), map: null }
+  },
+})
+const squareFramesDev = {
+  name: 'wkly-square-frames',
+  setup(build: { onLoad: (o: { filter: RegExp }, cb: (a: { path: string }) => { contents: string; loader: 'js' } | undefined) => void }) {
+    build.onLoad({ filter: /@excalidraw[\\/]excalidraw[\\/]dist[\\/].*\.js$/ }, a => {
+      const code = readFileSync(a.path, 'utf8')
+      return SQUARE_RE.test(code) ? { contents: code.replace(SQUARE_RE, 'radius:0,$1nameOffsetY'), loader: 'js' } : undefined
+    })
+  },
+}
+
 export default defineConfig(({ mode }) => {
   process.env.WKLY_BUILD_MODE = mode
   return {
-    plugins: [react(), versionFile(), preconnectApi()],
+    plugins: [react(), versionFile(), preconnectApi(), squareFrames()],
+    optimizeDeps: { esbuildOptions: { plugins: [squareFramesDev as never] } },
     define: { __BUILD_ID__: JSON.stringify(BUILD_ID), __DESKTOP_VERSION__: JSON.stringify(DESKTOP_VERSION) },
     build: {
       rollupOptions: {

@@ -7,6 +7,7 @@ export interface ApiAgent {
   id: string; code: string; name: string; group_name: string; model: string; effort: string
   instructions: string; rpcs: string[]; web_search: boolean; web_max: number; times: string[]; weekdays: number[] | null
   enabled: boolean; last_run_at: string | null; last_status: string | null; last_summary: string | null
+  menu?: string | null; owner_id?: string | null
 }
 export interface ApiAgentRun {
   id: string; agent_id: string; slot: string | null; started_at: string; finished_at: string | null; status: string

@@ -11,7 +11,7 @@ const S_TONE: Record<string, Tone> = { 완료: 'acid', 실패: 'red', '실행 �
 const usd = (n: number) => `$${Number(n).toFixed(2)}`
 
 export function ApiAgents() {
-  const { api, toast } = useApp()
+  const { api, toast, profiles } = useApp()
   const [tick, setTick] = useState(0)
   const [busy, setBusy] = useState<string | null>(null)
   const [open, setOpen] = useState<string | null>(null)
@@ -36,6 +36,7 @@ export function ApiAgents() {
       <thead><tr><th>에이전트</th><th>일정</th><th>모델</th><th>도구</th><th>마지막 실행</th><th /></tr></thead>
       <tbody>{agents.map(a => <tr key={a.id} className={a.enabled ? '' : 'off'}>
         <td><button type="button" className="link" onClick={() => setOpen(open === a.id ? null : a.id)}>{a.name}</button><div className="tx-sub">{a.group_name} · {a.code}</div>
+          <div className="tx-sub">담당 메뉴 {a.menu || '—'} · 담당 {profiles.find(p => p.id === a.owner_id)?.name ?? '대표'}</div>
           {open === a.id && <pre className="api-instr">{a.instructions}</pre>}</td>
         <td>{scheduleLabel(a)}</td>
         <td>{MODEL_LABEL[a.model] ?? a.model}</td>
