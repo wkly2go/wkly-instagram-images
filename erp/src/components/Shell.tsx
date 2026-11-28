@@ -269,7 +269,7 @@ function ChatDock() {
   }, [])
   // 2026-11-28 대표 '화면을 줄일 수 있게 · 아이폰 사이즈에 화면을 맞춰': the dock is as wide as the tallest iPhone screen that
   // fits (reported by the deck); dragging the edge makes it narrower and the screen shrinks with it, never wider than that
-  const MEDIA_CHROME = 12
+  const MEDIA_CHROME = 44
   const [mediaMax, setMediaMax] = useState(() => Math.round((window.innerHeight - 223) * 393 / 852))
   useEffect(() => {
     const onFit = (e: Event) => {

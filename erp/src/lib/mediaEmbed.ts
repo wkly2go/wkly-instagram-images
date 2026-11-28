@@ -2,7 +2,7 @@
 // Turns a pasted link into an official embed address. Only the platforms' own embed players are used.
 
 export type Platform = 'youtube' | 'instagram' | 'tiktok'
-export type Media = { platform: Platform; id: string; url: string; embed: string; thumb: string | null; title?: string; channel?: string; views?: number | null }
+export type Media = { platform: Platform; id: string; url: string; embed: string; thumb: string | null; title?: string; channel?: string; views?: number | null; short?: boolean }
 
 export const PLATFORM_LABEL: Record<Platform, string> = { youtube: 'YouTube', instagram: 'Instagram', tiktok: 'TikTok' }
 
@@ -96,10 +96,17 @@ export function mergePopular(rows: PopularRow[], researchText: string, limit = 1
   const sorted = [...rows.filter(r => r.is_short !== false), ...rows.filter(r => r.is_short === false)]
   for (const r of sorted) {
     const m = parseMedia(r.url)
-    if (m && m.platform === r.platform) push({ ...m, title: r.title || undefined, channel: r.channel || undefined, views: r.views })
+    if (m && m.platform === r.platform) push({ ...m, title: r.title || undefined, channel: r.channel || undefined, views: r.views, short: r.is_short !== false })
   }
-  for (const m of mediaInText(researchText, limit)) push(m)
+  for (const m of mediaInText(researchText, limit)) push({ ...m, short: m.platform !== 'youtube' })
   return out
+}
+
+/** Phone feed for one platform: vertical short videos only when there are any (쇼츠 · 릴스 중심), otherwise whatever we have. */
+export function phoneFeed(all: Media[], platform: Platform): Media[] {
+  const mine = all.filter(m => m.platform === platform)
+  const shorts = mine.filter(m => m.short)
+  return shorts.length > 0 ? shorts : mine
 }
 
 /** 12345678 → '1,235만', 5400 → '5,400' */
@@ -107,4 +114,13 @@ export function viewsLabel(n: number): string {
   if (n >= 100_000_000) return `${(n / 100_000_000).toFixed(1).replace(/\.0$/, '')}억`
   if (n >= 10_000) return `${Math.round(n / 10_000).toLocaleString('ko-KR')}만`
   return n.toLocaleString('ko-KR')
+}
+
+
+/** Our own channels, shown inside the phone screen (2026-11-28 대표 '우리 계정으로 바로 연결되는 아이콘'). Official embed pages only.
+ *  TikTok stays empty until the company handle is known — never guess a handle. */
+export const OUR_ACCOUNTS: Record<Platform, { name: string; embed: string } | null> = {
+  youtube: { name: '@WKLY-MAGAZINE', embed: 'https://www.youtube-nocookie.com/embed/videoseries?list=UUITLe5OTpW8s3Y9iAmDYqEw&playsinline=1&rel=0' },
+  instagram: { name: '@theweekly_magazine', embed: 'https://www.instagram.com/theweekly_magazine/embed/' },
+  tiktok: null,
 }
