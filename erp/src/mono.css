@@ -904,3 +904,12 @@ html:not([data-theme="dark"]) :is(.icon-btn, .ast-icon, .md-ours):is(#_, #_, .ic
 html:not([data-theme="dark"]) :is(.icon-btn, .ast-icon, .md-ours):is(#_, #_, .icon-btn, .ast-icon, .md-ours):is(:active, .on, [aria-pressed="true"]) { box-shadow: var(--tile-in), var(--neon-leak) !important; }
 html:not([data-theme="dark"]) :is(.icon-btn, .ast-icon):is(#_, #_, .icon-btn, .ast-icon):disabled { box-shadow: none !important; opacity: .45; }
 html:not(.side-rail) .app-page .profile .side-tools:is(#_, #_, .side-tools) { grid-template-columns: 1fr; }
+/* 대표 '간격을 동일하게 만들어': one 8px step between every block and tile of the left panel — no extra margins or paddings.
+   (:is(#_, .x) counts as one id however many #_ it lists, so the selector is chained twice to outrank the earlier rules.) */
+html:not(.side-rail) .app-page .profile:is(#_, .profile):is(#_, .profile) { gap: 8px; }
+html:not(.side-rail) .app-page .profile .side-nav:is(#_, .side-nav):is(#_, .side-nav) { padding: 0 !important; margin: 0 !important; gap: 8px; }
+html:not(.side-rail) .app-page .profile :is(.new-menu, .today-is, .today-rec, .status-msg, .side-tools):is(#_, .new-menu, .today-is, .today-rec, .status-msg, .side-tools):is(#_, .new-menu, .today-is, .today-rec, .status-msg, .side-tools) { margin: 0 !important; padding-top: 0 !important; padding-bottom: 0 !important; }
+html:not(.side-rail) .app-page .profile .new-menu .new-btn:is(#_, .new-btn):is(#_, .new-btn) { margin: 0 !important; }
+html:not(.side-rail) .app-page .profile .new-menu > .new-fold:not(.open) > .new-pop:is(#_, .new-pop):is(#_, .new-pop) { padding: 0 !important; border-width: 0 !important; }
+html:not(.side-rail) .app-page .profile .side-tools:is(#_, .side-tools):is(#_, .side-tools) { gap: 8px; }
+html:not(.side-rail) .app-page .profile .new-menu > .new-fold:not(.open) { height: 0; overflow: hidden; }
