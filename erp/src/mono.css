@@ -938,3 +938,24 @@ html:not(.side-rail) .app-page .profile :is(.today-rec, .status-msg):is(#_, .tod
    spilled over the 8px gaps (uneven spacing, text under the next tile). Nothing shrinks now — the column scrolls instead. */
 html:not(.side-rail) .app-page .profile > *:is(#_, #_, *) { flex: none; margin-top: 0; margin-bottom: 0; }
 html:not(.side-rail) .app-page .profile :is(.side-nav, .today-is, .side-tools):is(#_, #_, *) { padding-top: 0 !important; padding-bottom: 0 !important; }
+
+/* 2026-11-29 대표 '투명하게 비어있는 공간 채워넣어' (project panel): the sticky project header left the panel's own padding uncovered, so
+   the page scrolled through a see-through strip above and beside it. The header now reaches the panel edges. */
+.detail-body > .proj-detail > .proj-sticky:is(#_, .proj-sticky) { top: -10px; margin: -10px -12px 0; padding: 10px 12px 0; background: var(--nm-face); }
+
+/* 2026-11-29 대표 '인트라넷의 모든 텍스트와 색상을 동일하게 모든 인트라넷에 적용해' (reference: the grayscale home dashboard).
+   One palette everywhere: ink #3d4047 for titles · key numbers · bars, mid gray #8a8f99, light gray #c9cdd4; red only for late / warning.
+   The per-menu accent colour and the pink light are retired — every screen uses the same gray ink. Big numbers use the mono face. */
+html:not([data-theme="dark"]) {
+  --v9-accent: #3d4047 !important; --v9-accent-tint: #e6e8ec; --tx-title: #2f3238; --tx-body: #3d4047; --tx-sub: #6b7079; --tx-key: #3d4047; --gray: #6b7079;
+  --ink-strong: #3d4047; --ink-mid: #8a8f99; --ink-soft: #c9cdd4;
+  --neon-pink: #8a8f99; --neon-line: #9aa0ab;
+  --neon-leak: 0 0 0 1px #9aa0ab; --neon-leak-strong: 0 0 0 1px #3d4047; --neon-glow: none;
+  --fx-key: 0 6px 14px -12px rgba(61, 64, 71, .55); --nm-neon-sm: 0 4px 10px -8px rgba(61, 64, 71, .5); --nm-neon: 0 6px 14px -10px rgba(61, 64, 71, .5); --ast-neon: 0 6px 14px -8px rgba(61, 64, 71, .45);
+}
+/* number cards: same ink, mono digits; only the warning one stays red */
+html:not([data-theme="dark"]) :is(.ledger-kpi, .stat, .kpi, .home-kpi, .right-kpi, .gov-tile, .sales-pipe-step) :is(b, strong, .num):is(#_, b, strong, .num) { font-family: var(--mono); letter-spacing: -0.03em; }
+html:not([data-theme="dark"]) .ledger-kpi:not(.out) b:is(#_, b) { color: var(--tx-title); }
+html:not([data-theme="dark"]) .ledger-kpi:is(.in, .net):is(#_, .ledger-kpi) { border-left-color: var(--ink-strong); }
+html:not([data-theme="dark"]) :is(.meter i, .bar-pair i, .rdc-spark i.cur):not(.late, .out, .warn):is(#_, i) { background: var(--ink-strong); }
+html:not([data-theme="dark"]) :is(a, .link):not(.btn, .chip, .side-item):is(#_, a, .link):hover { color: var(--tx-title); }
