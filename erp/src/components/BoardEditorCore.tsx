@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Excalidraw, exportToBlob, exportToSvg } from '@excalidraw/excalidraw'
 import '@excalidraw/excalidraw/index.css'
 import { convertToExcalidrawElements } from '@excalidraw/excalidraw'
-import { ArrowLeft, Frame, LayoutPanelTop, ChevronDown, ChevronUp, Copy, Download, FileDown, FileUp, Figma, Map as MapIcon, Maximize2, Minimize2, Plus, Presentation, Upload, Users, X } from 'lucide-react'
+import { ArrowLeft, Frame, LayoutPanelTop, ChevronDown, ChevronUp, Copy, Download, FileDown, FileUp, Figma, Map as MapIcon, Maximize2, Minimize2, Plus, Presentation, Upload, Users, X, AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, AlignHorizontalSpaceAround, AlignVerticalSpaceAround } from 'lucide-react'
 import { Link } from '../lib/router'
 import { boardFilePath, boardTitle, mergeElements, pool, saveDelay, sceneForSave, sceneSignature, type BoardElement, type BoardFileRef, type BoardScene } from '../lib/board'
 import type { BoardApi, BoardLive, BoardPeer, ProjectBoard } from '../lib/boardApi'
@@ -16,6 +16,7 @@ import { collaboratorsOf, type CursorPeer, type CursorRoom } from '../lib/boardC
 import { imagesToPdf } from '../lib/imagePdf'
 import { figmaToSkeleton, placeTexts, type FigmaContent } from '../lib/figmaToBoard'
 import { BoardMinimap, type MinimapSize, type MinimapSource } from './BoardMinimap'
+import { FONT_SIZES, alignTo, boxOf, distribute, editable, fontSizeOf, moveTo, resizeTo, setFontSize, type Align, type PEl } from '../lib/boardProps'
 import { FRAME_FILLS, FRAME_SIZES, FRAME_STROKES, bgFields, frameColors, frameOfSelection, isFrame, isSection, resizeFrames, sizeKey, tidyPages, nextSectionFill, nextSectionName, sectionBox, setFrameColors, syncFrameBgs, wrapInFrame, type FEl } from '../lib/boardFrames'
 import { nextPagePlace, pageLabel, pageList, PAGE_GAP, PAGE_ROW, PAGE_SIZES, type PageBox, type PageKind } from '../lib/boardPages'
 import { BOARD_FONT, installBoardFonts, svgFontsForFigma } from '../lib/boardFonts'
@@ -87,6 +88,9 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
   const ex = useRef<ExApi | null>(null)
   const [selFrame, setSelFrame] = useState<string | null>(null)
   const selFrameRef = useRef<string | null>(null)
+  // 속성 줄: 고른 요소(프레임 제외)의 id 와 그 자리 · 크기 · 글자 크기를 한 줄 글로 — 바뀔 때만 다시 그림
+  const [sel, setSel] = useState<{ ids: string[]; key: string }>({ ids: [], key: '' })
+  const selKey = useRef('')
   const [paintTick, setPaintTick] = useState(0)
   const version = useRef(1)
   const savedSig = useRef('')
@@ -274,6 +278,10 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
     const ids = Object.keys(app?.selectedElementIds ?? {}).filter(k => app?.selectedElementIds?.[k])
     const fid = frameOfSelection(elements as FEl[], ids)
     if (fid !== selFrameRef.current) { selFrameRef.current = fid; setSelFrame(fid) }
+    const picked = ids.length ? editable(elements as PEl[], ids) : []
+    const pb = boxOf(picked)
+    const key = pb ? `${picked.map(e => e.id).join()}|${Math.round(pb.x)},${Math.round(pb.y)},${Math.round(pb.width)},${Math.round(pb.height)}|${fontSizeOf(elements as PEl[], ids) ?? ''}` : ''
+    if (key !== selKey.current) { selKey.current = key; setSel({ ids: picked.map(e => e.id), key }) }
     if (state === '불러오는 중' || readOnly) return
     // Excalidraw 는 마우스 이동 · 확대 · 고르기에도 부름 → 요소 배열이 그대로면 바로 지나가고, 버전 합이 같아도 지나감(요소 8천 개에서 글자 해시를 매번 돌리지 않게)
     if (elements === lastEls.current) return
@@ -431,6 +439,15 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
     if (all) x.scrollToContent(undefined, { fitToContent: true, animate: true })
     setPaintTick(t => t + 1)
   }
+  /** 속성 줄: 고른 요소를 숫자로 고침 (자리 · 크기 · 글자 크기 · 맞춤 · 같은 간격) */
+  const editSel = (fn: (els: readonly PEl[], ids: readonly string[]) => readonly PEl[]) => {
+    const x = ex.current
+    if (!x || readOnly || !sel.ids.length) return
+    const els = x.getSceneElementsIncludingDeleted() as never as PEl[]
+    const next = fn(els, sel.ids)
+    if (next !== els) x.updateScene({ elements: next as never })
+  }
+
   /** 페이지를 가지런히: 지금 순서대로 한 줄 5장 · 같은 간격 */
   const tidy = () => {
     const x = ex.current
@@ -598,6 +615,44 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
             <span className="board-pages-label">선</span>
             {FRAME_STROKES.map(c => sw('stroke', c))}
             <input type="color" className="board-sw-pick" value={/^#[0-9a-f]{6}$/i.test(cur.stroke) ? cur.stroke : '#1e1e1e'} title="선 색 직접 고르기" aria-label="선 색 직접 고르기" onChange={e => paintFrame({ stroke: e.target.value })} />
+          </div>
+        )
+      })()}
+      {sel.ids.length > 0 && !readOnly && (() => {
+        const all = (ex.current?.getSceneElements() ?? []) as never as PEl[]
+        const b = boxOf(editable(all, sel.ids))
+        if (!b) return null
+        const fr = selFrame ? all.find(e => e.id === selFrame) : undefined          // 프레임 안이면 그 프레임 왼쪽 위가 0,0 (피그마와 같음)
+        const ox = fr ? fr.x : 0, oy = fr ? fr.y : 0
+        const fs = fontSizeOf(all, sel.ids)
+        const num = (label: string, title: string, v: number, on: (n: number) => void, min?: number) => (
+          <label className="board-prop" title={title}><span>{label}</span>
+            <input key={`${label}${sel.key}`} type="number" defaultValue={Math.round(v)} min={min} step={1} aria-label={title}
+              onBlur={e => { const n = Number(e.target.value); if (e.target.value !== '' && Number.isFinite(n) && Math.round(n) !== Math.round(v)) on(n) }}
+              onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); e.stopPropagation() }} /></label>
+        )
+        const al = (how: Align, title: string, icon: JSX.Element) => <button key={how} type="button" className="icon-btn" title={title} aria-label={title} disabled={sel.ids.length < 2 && !fr}
+          onClick={() => editSel((els, ids) => alignTo(els, ids, how, fr ? { x: fr.x, y: fr.y, width: fr.width, height: fr.height } : null))}>{icon}</button>
+        return (
+          <div className="board-props" role="group" aria-label="고른 요소 속성">
+            {num('X', fr ? '가로 자리 (프레임 왼쪽에서)' : '가로 자리', b.x - ox, n => editSel((els, ids) => moveTo(els, ids, { x: n + ox })))}
+            {num('Y', fr ? '세로 자리 (프레임 위에서)' : '세로 자리', b.y - oy, n => editSel((els, ids) => moveTo(els, ids, { y: n + oy })))}
+            {num('W', '가로 크기', b.width, n => editSel((els, ids) => resizeTo(els, ids, { width: n })), 1)}
+            {num('H', '세로 크기', b.height, n => editSel((els, ids) => resizeTo(els, ids, { height: n })), 1)}
+            {fs !== undefined && <label className="board-prop board-prop-font" title="글자 크기 (6 ~ 400)"><span>글자</span>
+              <input key={`fs${sel.key}`} type="number" list="board-font-sizes" defaultValue={fs ?? ''} placeholder={fs === null ? '여러 값' : ''} min={6} max={400} step={1} aria-label="글자 크기"
+                onBlur={e => { const n = Number(e.target.value); if (e.target.value !== '' && n > 0 && n !== fs) editSel((els, ids) => setFontSize(els, ids, n)) }}
+                onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); e.stopPropagation() }} />
+              <datalist id="board-font-sizes">{FONT_SIZES.map(n => <option key={n} value={n} />)}</datalist></label>}
+            <span className="board-props-sep" aria-hidden="true" />
+            {al('left', fr && sel.ids.length < 2 ? '프레임 왼쪽에 맞춤' : '왼쪽 맞춤', <AlignStartVertical size={14} />)}
+            {al('center', fr && sel.ids.length < 2 ? '프레임 가로 가운데' : '가로 가운데 맞춤', <AlignCenterVertical size={14} />)}
+            {al('right', fr && sel.ids.length < 2 ? '프레임 오른쪽에 맞춤' : '오른쪽 맞춤', <AlignEndVertical size={14} />)}
+            {al('top', fr && sel.ids.length < 2 ? '프레임 위에 맞춤' : '위 맞춤', <AlignStartHorizontal size={14} />)}
+            {al('middle', fr && sel.ids.length < 2 ? '프레임 세로 가운데' : '세로 가운데 맞춤', <AlignCenterHorizontal size={14} />)}
+            {al('bottom', fr && sel.ids.length < 2 ? '프레임 아래에 맞춤' : '아래 맞춤', <AlignEndHorizontal size={14} />)}
+            <button type="button" className="icon-btn" title="가로로 같은 간격 (3개 이상)" aria-label="가로로 같은 간격" disabled={sel.ids.length < 3} onClick={() => editSel((els, ids) => distribute(els, ids, 'h'))}><AlignHorizontalSpaceAround size={14} /></button>
+            <button type="button" className="icon-btn" title="세로로 같은 간격 (3개 이상)" aria-label="세로로 같은 간격" disabled={sel.ids.length < 3} onClick={() => editSel((els, ids) => distribute(els, ids, 'v'))}><AlignVerticalSpaceAround size={14} /></button>
           </div>
         )
       })()}

@@ -113,3 +113,12 @@ button.pboards-item { padding-right: 120px; }
 .board-make select, .board-frame-colors select { height: 28px; }
 .board-size-in { width: 76px; height: 28px; padding: 0 6px; }
 .board-frame-colors { row-gap: 8px; padding: 8px 2px 0; }
+
+/* 속성 줄 (2026-11-29 · 피그마처럼 숫자로 고치기) — 고른 요소가 있을 때만 */
+.board-props { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 2px 0; }
+.board-prop { display: inline-flex; align-items: center; gap: 4px; }
+.board-prop > span { color: var(--tx-sub); font-size: var(--fs-body); min-width: 14px; }
+.board-prop input { width: 72px; height: 28px; padding: 0 6px; font-family: var(--mono, inherit); }
+.board-prop-font input { width: 64px; }
+.board-props-sep { width: 1px; height: 20px; background: var(--fx-stroke, #b3b8c2); margin: 0 4px; }
+.board-props .icon-btn:disabled { opacity: .35; cursor: default; }
