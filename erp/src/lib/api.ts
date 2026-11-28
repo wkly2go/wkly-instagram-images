@@ -268,6 +268,9 @@ export interface Api extends SalesStrategyApi, SalesApi, GrowthApi, SalesReportA
   openMyAssistant(): Promise<{ agent_id: string; room_id: string }>
   /** 내 비서 이름 · 지침 읽기(인자 없음) · 고치기 — 주인만 */
   assistantSettings(patch?: { name?: string; instructions?: string }): Promise<{ agent_id: string; name: string; instructions: string }>
+  /** 내 비서가 이 PC 에 보낸 요청 가운데 아직 기다리는 것 · 처리 결과 적기 (PC 프로그램에서만 씀) */
+  listPcCommands(): Promise<{ id: string; kind: string; args: Record<string, unknown>; room_id: string | null; created_at: string }[]>
+  finishPcCommand(id: string, status: '완료' | '거절' | '실패'): Promise<boolean>
   /** 내 비서 권한 (2026-11-28): 비서가 요청한 것 · 내가 허용한 것. 허용 · 회수는 주인만 화면에서 */
   assistantPermissions(): Promise<{ capability: string; status: '요청' | '허용' | '거절'; reason: string }[]>
   decideAssistantPermission(capability: string, allow: boolean): Promise<void>

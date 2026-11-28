@@ -23,6 +23,8 @@ export interface DesktopBridge {
   updateState?(): { ready: boolean; version: string | null }
   onUpdate?(cb: (st: { ready: boolean; version: string | null }) => void): () => void
   installUpdate?(): void
+  /** v1.30+: 내 비서의 PC 요청을 이 컴퓨터에서 실행 (PC 가 허용을 물음) */
+  pcRun?(cmd: { kind: string; args: Record<string, unknown> }): Promise<{ ok: boolean; text?: string; image?: string; denied?: boolean }>
 }
 
 declare global {

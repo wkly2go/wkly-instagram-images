@@ -97,6 +97,13 @@ function start() {
     maybeInstallUpdate()
   })
   setupSearchView()
+  // 내 비서 ↔ 이 PC: 인트라넷 주소의 화면에서 온 요청만 받는다
+  ipcMain.handle('pc-run', async (e, cmd) => {
+    let from = ''
+    try { from = new URL(e.senderFrame?.url || '').origin } catch { /* 주소를 모르면 거절 */ }
+    if (from !== ORIGIN || !loggedIn) return { ok: false, text: '인트라넷에 로그인한 화면에서만 쓸 수 있습니다.' }
+    return require('./pc-bridge').run(win, cmd)
+  })
   ipcMain.on('app-info', e => {
     e.returnValue = { version: app.getVersion(), platform: process.platform, origin: ORIGIN, deviceId: deviceId() }
   })

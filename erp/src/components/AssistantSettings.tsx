@@ -95,9 +95,9 @@ export function AssistantSettingsModal({ onClose }: { onClose: () => void }) {
 /** 비서가 쓸 수 있는 권한 — 주인이 여기서 허용해야만 켜진다 (대화에서 말로는 안 켜짐) */
 const CAPS: { key: string; label: string; note: string }[] = [
   { key: 'agents', label: 'Console 에이전트에게 바로 지시', note: '트렌드 · 광고 · 개발 접수 등 에이전트에게 지금 일을 맡기고 결과를 대화로 받습니다. 발송 · 게시 · 결제는 어떤 에이전트도 못 합니다.' },
-  { key: 'pc_view', label: '내 PC 화면 · 열린 창 보기', note: 'PC 프로그램이 켜져 있을 때만. (PC 연결 기능 준비 중)' },
-  { key: 'pc_files', label: '내 PC 폴더 · 파일 읽기', note: 'PC 프로그램이 켜져 있을 때만. (PC 연결 기능 준비 중)' },
-  { key: 'pc_control', label: '내 PC 조작', note: '파일 · 앱 · 주소 열기, 명령 실행. 허용해도 PC 에서 매번 확인 창이 뜹니다. (PC 연결 기능 준비 중)' },
+  { key: 'pc_view', label: '내 PC 화면 · 열린 창 보기', note: '화면 캡처 · 열린 창 · 크롬 탭 목록. PC 프로그램(1.30 이상)이 켜져 있을 때만 됩니다.' },
+  { key: 'pc_files', label: '내 PC 폴더 · 파일 읽기', note: '홈 폴더 안의 폴더 목록 · 글 파일 · 사진. 열쇠 · 비밀 값이 든 곳은 읽지 않습니다.' },
+  { key: 'pc_control', label: '내 PC 조작', note: '파일 · 폴더 · 주소 열기, 명령 실행. 명령 실행은 PC 에서 매번 명령 글을 보여 주고 묻습니다.' },
 ]
 
 function AssistantPermissions() {
@@ -123,7 +123,7 @@ function AssistantPermissions() {
   return (
     <div className="asst-perm" data-no-fold>
       <strong>권한</strong>
-      <p className="asst-set-note">여기서 허용한 것만 비서가 쓸 수 있습니다. 대화에서 말로 허락해도 켜지지 않으며, 언제든 거둘 수 있습니다.</p>
+      <p className="asst-set-note">비서와의 대화에서 '○○ 권한 허용해'라고 말하거나 여기서 눌러 켭니다. 언제든 거둘 수 있습니다.</p>
       {CAPS.map(c => {
         const row = rows?.find(r => r.capability === c.key)
         const on = row?.status === '허용'

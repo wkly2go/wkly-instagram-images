@@ -412,6 +412,13 @@ export function createSupabaseApi(url: string, key: string): Api {
       const r = must(await sb.rpc('my_assistant_settings', { p_name: patch?.name ?? null, p_instructions: patch?.instructions ?? null })) as { agent_id: string; name: string; instructions: string | null }
       return { ...r, instructions: r.instructions ?? '' }
     },
+    async listPcCommands() {
+      const since = new Date(Date.now() - 10 * 60_000).toISOString()
+      return must(await sb.from('pc_commands').select('id, kind, args, room_id, created_at').eq('status', '대기').gte('created_at', since).order('created_at').limit(5)) as { id: string; kind: string; args: Record<string, unknown>; room_id: string | null; created_at: string }[]
+    },
+    async finishPcCommand(id, status) {
+      return !!must(await sb.rpc('pc_command_finish', { p_id: id, p_status: status }))
+    },
     async assistantPermissions() {
       return must(await sb.from('assistant_permissions').select('capability, status, reason')) as { capability: string; status: '요청' | '허용' | '거절'; reason: string }[]
     },

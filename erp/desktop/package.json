@@ -1,7 +1,7 @@
 {
   "name": "wkly-intranet",
   "productName": "WKLY Intranet",
-  "version": "1.29.0",
+  "version": "1.30.0",
   "description": "THE WKLY 사내 인트라넷 PC 프로그램",
   "author": "THE WKLY <info@thewklyn.com>",
   "homepage": "https://wkly-erp.pages.dev",
@@ -30,6 +30,7 @@
     "files": [
       "main.js",
       "update-feed.js",
+      "pc-bridge.js",
       "preload.js",
       "offline.html",
       "build/icon.png",
@@ -81,7 +82,8 @@
       "gatekeeperAssess": false,
       "artifactName": "WKLY-Intranet.${ext}",
       "extendInfo": {
-        "NSMicrophoneUsageDescription": "회의록 AI가 회의를 녹음할 때 마이크를 사용합니다."
+        "NSMicrophoneUsageDescription": "회의록 AI가 회의를 녹음할 때 마이크를 사용합니다.",
+        "NSAppleEventsUsageDescription": "내 비서가 요청하면 크롬에 열린 탭 목록을 읽습니다."
       }
     },
     "dmg": {
