@@ -11,11 +11,12 @@ export const PAGE_GAP = 120
 /** 한 줄에 놓는 페이지 수 (넘으면 아랫줄로) */
 export const PAGE_ROW = 5
 
-export interface PageBox { id: string; x: number; y: number; width: number; height: number; name?: string | null; type: string; isDeleted?: boolean }
+export interface PageBox { id: string; x: number; y: number; width: number; height: number; name?: string | null; type: string; isDeleted?: boolean; customData?: Record<string, unknown> | null }
 
 /** 페이지 목록: 위 → 아래, 왼쪽 → 오른쪽 (PDF · PPT 쪽 순서와 같음) */
 export function pageList<T extends PageBox>(els: readonly T[]): T[] {
-  return els.filter(e => !e.isDeleted && (e.type === 'frame' || e.type === 'magicframe')).sort((a, b) => a.y - b.y || a.x - b.x)
+  // 섹션(색 구역)은 페이지가 아님 — PDF · PPT 한 장으로 세지 않는다
+  return els.filter(e => !e.isDeleted && (e.type === 'frame' || e.type === 'magicframe') && !e.customData?.section).sort((a, b) => a.y - b.y || a.x - b.x)
 }
 
 /** 새 페이지를 놓을 자리: 마지막 페이지 오른쪽 · 한 줄이 차면 그 줄 아래 첫 칸 · 페이지가 없으면 다른 요소 오른쪽(없으면 0,0) */

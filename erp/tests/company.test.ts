@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { daysLeft, docPath, docsFilter, money, monthlyTotals, subProblem, type CompanyDoc, type CompanySub } from '../src/lib/companyApi.ts'
+import { daysLeft, docPath, docsFilter, money, monthlyTotals, subProblem, type CompanyDoc, type CompanySub } from '../src/lib/companyRules.ts'
 
 const sub = (o: Partial<CompanySub>): CompanySub => ({ id: 'x', name: 'A', company: '공통', plan: '', amount: 0, currency: 'KRW', cycle: '월', renew_on: null, account: '', pay_with: '', used_by: '', url: '', memo: '', active: true, updated_at: '', ...o })
 

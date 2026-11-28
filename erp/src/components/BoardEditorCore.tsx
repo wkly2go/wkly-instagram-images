@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Excalidraw, exportToBlob, exportToSvg } from '@excalidraw/excalidraw'
 import '@excalidraw/excalidraw/index.css'
 import { convertToExcalidrawElements } from '@excalidraw/excalidraw'
-import { ArrowLeft, ChevronDown, ChevronUp, Copy, Download, FileDown, FileUp, Figma, Map as MapIcon, Maximize2, Minimize2, Plus, Presentation, Upload, Users, X } from 'lucide-react'
+import { ArrowLeft, Frame, LayoutPanelTop, ChevronDown, ChevronUp, Copy, Download, FileDown, FileUp, Figma, Map as MapIcon, Maximize2, Minimize2, Plus, Presentation, Upload, Users, X } from 'lucide-react'
 import { Link } from '../lib/router'
 import { boardFilePath, boardTitle, mergeElements, pool, saveDelay, sceneForSave, sceneSignature, type BoardElement, type BoardFileRef, type BoardScene } from '../lib/board'
 import type { BoardApi, BoardLive, BoardPeer, ProjectBoard } from '../lib/boardApi'
@@ -16,6 +16,7 @@ import { collaboratorsOf, type CursorPeer, type CursorRoom } from '../lib/boardC
 import { imagesToPdf } from '../lib/imagePdf'
 import { figmaToSkeleton, placeTexts, type FigmaContent } from '../lib/figmaToBoard'
 import { BoardMinimap, type MinimapSize, type MinimapSource } from './BoardMinimap'
+import { FRAME_FILLS, FRAME_STROKES, bgFields, frameColors, isFrame, nextSectionFill, nextSectionName, sectionBox, setFrameColors, syncFrameBgs, wrapInFrame, type FEl } from '../lib/boardFrames'
 import { nextPagePlace, pageLabel, pageList, PAGE_SIZES, type PageBox, type PageKind } from '../lib/boardPages'
 import { BOARD_FONT, installBoardFonts, svgFontsForFigma } from '../lib/boardFonts'
 import '../pages/Board.css'
@@ -84,6 +85,9 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
   const [peers, setPeers] = useState<BoardPeer[]>([])
   const [title, setTitle] = useState('')
   const ex = useRef<ExApi | null>(null)
+  const [selFrame, setSelFrame] = useState<string | null>(null)
+  const selFrameRef = useRef<string | null>(null)
+  const [paintTick, setPaintTick] = useState(0)
   const version = useRef(1)
   const savedSig = useRef('')
   const fileRefs = useRef<Record<string, BoardFileRef>>({})
@@ -265,7 +269,12 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
 
   const lastEls = useRef<readonly unknown[] | null>(null)
   const lastSum = useRef(-1)
-  const onChange = useCallback((elements: readonly unknown[]) => {
+  const onChange = useCallback((elements: readonly unknown[], app?: { selectedElementIds?: Record<string, boolean> }) => {
+    // 고른 것이 프레임 하나면 색 고르기 칸을 보여 줌 (2026-11-29 대표 '슬라이드 내부 와 스트로크 색상을 바꿀수있게')
+    const ids = Object.keys(app?.selectedElementIds ?? {}).filter(k => app?.selectedElementIds?.[k])
+    const one = ids.length === 1 ? (elements as FEl[]).find(e => e.id === ids[0]) : undefined
+    const fid = one && isFrame(one) ? one.id : null
+    if (fid !== selFrameRef.current) { selFrameRef.current = fid; setSelFrame(fid) }
     if (state === '불러오는 중' || readOnly) return
     // Excalidraw 는 마우스 이동 · 확대 · 고르기에도 부름 → 요소 배열이 그대로면 바로 지나가고, 버전 합이 같아도 지나감(요소 8천 개에서 글자 해시를 매번 돌리지 않게)
     if (elements === lastEls.current) return
@@ -274,6 +283,9 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
     for (const e of elements as BoardElement[]) sum += e.version
     if (sum === lastSum.current) return
     lastSum.current = sum
+    // 프레임 바탕(채움 · 선 색)은 프레임 크기 · 자리를 따라감 — 어긋났을 때만 한 번 고쳐 넣음(고친 뒤 다시 불려도 바뀔 게 없어 멈춤)
+    const synced = syncFrameBgs(elements as FEl[])
+    if (synced !== elements) { ex.current?.updateScene({ elements: synced as never }); return }
     if (sceneSignature(elements as BoardElement[]) === savedSig.current) return
     setState(s => (s === '저장 중' ? s : '고치는 중'))
     schedule()
@@ -374,6 +386,40 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
     const t = window.setInterval(tick, 600)
     return () => window.clearInterval(t)
   }, [initial])
+
+  /** 프레임 도구: 끌어서 원하는 크기의 프레임을 그림 (안에 넣은 것은 프레임과 함께 움직이고 PDF · PPT 한 장이 됨) */
+  const drawFrame = () => {
+    const x = ex.current
+    if (!x || readOnly) return
+    x.setActiveTool({ type: 'frame' } as never)
+    toast('보드 위를 끌어서 프레임을 그리세요. 프레임 이름을 두 번 누르면 이름을 바꿀 수 있습니다.')
+  }
+  const newRect = (fields: ReturnType<typeof bgFields>) => {
+    const [r] = convertToExcalidrawElements([{ type: 'rectangle', x: fields.x, y: fields.y, width: fields.width, height: fields.height }] as never) as never as FEl[]
+    return { ...r, ...fields } as FEl
+  }
+  /** 섹션: 고른 것들을 감싸는 이름 있는 색 구역 (고른 것이 없으면 화면 가운데에 빈 구역) */
+  const addSection = () => {
+    const x = ex.current
+    if (!x || readOnly) return
+    const all = x.getSceneElementsIncludingDeleted() as never as FEl[]
+    const app = x.getAppState()
+    const picked = all.filter(e => (app.selectedElementIds as Record<string, boolean>)[e.id] && !e.isDeleted)
+    const zoom = app.zoom.value
+    const box = sectionBox(picked, { x: app.width / 2 / zoom - app.scrollX, y: app.height / 2 / zoom - app.scrollY })
+    const [f] = convertToExcalidrawElements([{ type: 'frame', ...box, name: nextSectionName(all), children: [] }] as never) as never as FEl[]
+    const frame = { ...f, customData: { section: true } } as FEl
+    const bg = newRect(bgFields(frame, { fill: nextSectionFill(all), stroke: 'transparent' }))
+    x.updateScene({ elements: wrapInFrame(all, frame, bg, picked.map(e => e.id)) as never })
+    x.scrollToContent([frame] as never, { fitToContent: true, animate: true })
+  }
+  /** 고른 프레임 · 슬라이드 · 섹션의 채움 · 선 색 */
+  const paintFrame = (c: { fill?: string; stroke?: string }) => {
+    const x = ex.current
+    if (!x || readOnly || !selFrame) return
+    x.updateScene({ elements: setFrameColors(x.getSceneElementsIncludingDeleted() as never as FEl[], selFrame, c, newRect) as never })
+    setPaintTick(t => t + 1)
+  }
 
   /** 페이지(슬라이드 · A4) 한 장 추가 → 그 페이지로 이동 */
   const addPage = (kind: PageKind) => {
@@ -491,10 +537,31 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
         <input className="board-title" value={title} maxLength={60} aria-label="보드 이름" onChange={e => setTitle(e.target.value)} onBlur={() => void rename()} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} disabled={!board || guest} />
         <span className={`board-state s-${state.replace(/\s/g, '')}`} role="status">{state}</span>
         {(!guest || others.length > 0) && <span className="board-peers" title={others.map(p => p.name).join(', ')}><Users size={13} /> {others.length ? `${others.map(p => p.name).join(' · ')} 함께 보는 중` : '혼자 보는 중'}</span>}
+        {!readOnly && <>
+          <button type="button" className="btn btn-outline btn-sm" onClick={drawFrame} title="프레임 그리기 — 끌어서 원하는 크기로 (PDF · PPT 한 장이 됨)"><Frame size={13} /> 프레임</button>
+          <button type="button" className="btn btn-outline btn-sm" onClick={addSection} title="섹션 — 고른 것들을 이름 있는 색 구역으로 묶음 (고른 것이 없으면 빈 구역)"><LayoutPanelTop size={13} /> 섹션</button>
+        </>}
         <button type="button" className={`btn btn-outline btn-sm board-toolsbtn${toolsOn ? ' on' : ''}`} onClick={() => toggleTools(!toolsOn)} aria-expanded={toolsOn} title={toolsOn ? '도구 줄 · 전체 보기 지도 접기' : '페이지 · 내보내기 · 피그마 · 전체 보기 지도 펼치기'}>{toolsOn ? <ChevronUp size={13} /> : <ChevronDown size={13} />} 도구</button>
         <button type="button" className="icon-btn board-full" onClick={() => void toggleFull()} title={full ? '전체 화면 끝 (Esc)' : '전체 화면'} aria-label={full ? '전체 화면 끝' : '전체 화면'}>{full ? <Minimize2 size={14} /> : <Maximize2 size={14} />}</button>
         {embedded && onClose && <button type="button" className="icon-btn" onClick={onClose} title="보드 닫기" aria-label="보드 닫기"><X size={14} /></button>}
       </div>
+      {selFrame && !readOnly && (() => {
+        const cur = frameColors((ex.current?.getSceneElements() ?? []) as never as FEl[], selFrame)
+        const sw = (kind: 'fill' | 'stroke', c: string) => (
+          <button key={c} type="button" className={`board-sw${cur[kind] === c ? ' on' : ''}${c === 'transparent' ? ' none' : ''}`} style={c === 'transparent' ? undefined : { background: c }}
+            title={c === 'transparent' ? '없음' : c} aria-label={`${kind === 'fill' ? '내부' : '선'} 색 ${c === 'transparent' ? '없음' : c}`} aria-pressed={cur[kind] === c} onClick={() => paintFrame({ [kind]: c })} />
+        )
+        return (
+          <div className="board-frame-colors" role="group" aria-label="고른 프레임 색" data-tick={paintTick}>
+            <span className="board-pages-label">내부</span>
+            {FRAME_FILLS.map(c => sw('fill', c))}
+            <input type="color" className="board-sw-pick" value={/^#[0-9a-f]{6}$/i.test(cur.fill) ? cur.fill : '#ffffff'} title="내부 색 직접 고르기" aria-label="내부 색 직접 고르기" onChange={e => paintFrame({ fill: e.target.value })} />
+            <span className="board-pages-label">선</span>
+            {FRAME_STROKES.map(c => sw('stroke', c))}
+            <input type="color" className="board-sw-pick" value={/^#[0-9a-f]{6}$/i.test(cur.stroke) ? cur.stroke : '#1e1e1e'} title="선 색 직접 고르기" aria-label="선 색 직접 고르기" onChange={e => paintFrame({ stroke: e.target.value })} />
+          </div>
+        )
+      })()}
       {toolsOn && <div className="board-pages" role="group" aria-label="페이지 · 도구">
         <span className="board-pages-label">페이지</span>
         {pages.map((p, i) => <button key={p.id} type="button" className="board-page-chip" onClick={() => goPage(p.id)} title={`${pageLabel(p, i)} 로 이동`}><i>{i + 1}</i>{pageLabel(p, i)}</button>)}
@@ -530,7 +597,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
           <Excalidraw
             excalidrawAPI={a => { ex.current = a; void installBoardFonts() }}
             initialData={{ elements: initial.elements as never, files: Object.fromEntries(initial.files.map(f => [f.id, f])) as never, appState: { viewBackgroundColor: '#ffffff', currentItemFontFamily: BOARD_FONT.regular }, scrollToContent: true }}
-            onChange={els => onChange(els)}
+            onChange={(els, app) => onChange(els, app as never)}
             onPointerUpdate={p => room.current?.move(p.pointer.x, p.pointer.y)}
             langCode="ko-KR"
             theme="light"
