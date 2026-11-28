@@ -50,3 +50,14 @@ test('viewsLabel', () => {
   assert.equal(viewsLabel(12345678), '1,235만')
   assert.equal(viewsLabel(250000000), '2.5억')
 })
+
+import { phoneFeed } from '../src/lib/mediaEmbed.ts'
+test('phoneFeed: shorts only when there are any', () => {
+  const all = mergePopular([
+    { platform: 'youtube', url: 'https://www.youtube.com/watch?v=AAAAAAAAAAA', title: '', channel: '', views: 1, is_short: false },
+    { platform: 'youtube', url: 'https://www.youtube.com/shorts/BBBBBBBBBBB', title: '', channel: '', views: 1, is_short: true },
+  ], 'https://youtu.be/CCCCCCCCCCC https://www.tiktok.com/@a/video/1234567890123')
+  assert.deepEqual(phoneFeed(all, 'youtube').map(m => m.id), ['BBBBBBBBBBB'])
+  assert.deepEqual(phoneFeed(all, 'tiktok').map(m => m.id), ['1234567890123'])
+  assert.deepEqual(phoneFeed(mergePopular([], 'https://youtu.be/CCCCCCCCCCC'), 'youtube').map(m => m.id), ['CCCCCCCCCCC'])
+})
