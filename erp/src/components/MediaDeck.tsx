@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { BatteryFull, ChevronDown, ChevronUp, Flame, Signal, UserRound, Wifi } from 'lucide-react'
 import './MediaDeck.css'
 import { useApp } from '../lib/app'
-import { DEVICES, fitScale, mergePopular, OUR_ACCOUNTS, phoneFeed, PLATFORM_LABEL, viewsLabel, type Device, type Media, type Platform } from '../lib/mediaEmbed'
+import { DEVICES, fitScale, EMBED_SANDBOX, mergePopular, OUR_ACCOUNTS, oursFeed, phoneFeed, PLATFORM_LABEL, viewsLabel, type Device, type Media, type Platform } from '../lib/mediaEmbed'
 
 const KEYS: Platform[] = ['youtube', 'instagram', 'tiktok']
 const TAB_KEY = 'wkly-media-tab'
@@ -74,7 +74,7 @@ export default function MediaDeck() {
     }
   }, [api])
 
-  const items = phoneFeed(all ?? [], tab)
+  const items = mine ? oursFeed(all ?? [], tab) : phoneFeed(all ?? [], tab)
   const now = items[Math.min(at, items.length - 1)] ?? null
   const move = (d: number) => setAt(i => Math.max(0, Math.min(items.length - 1, i + d)))
   const pick = (p: Platform) => {
@@ -123,32 +123,27 @@ export default function MediaDeck() {
                   <BatteryFull size={24} />
                 </span>
               </div>
-              <button type="button" className={`md-ours${mine ? ' on' : ''}`} onClick={() => setMine(v => !v)} aria-pressed={mine} title={mine ? `${PLATFORM_LABEL[tab]} 한국 인기 영상으로` : `우리 ${PLATFORM_LABEL[tab]} 계정 보기${ours ? ` — ${ours.name}` : ''}`}>
+              <button type="button" className={`md-ours${mine ? ' on' : ''}`} onClick={() => { setMine(v => !v); setAt(0) }} aria-pressed={mine} title={mine ? `${PLATFORM_LABEL[tab]} 한국 인기 영상으로` : `우리 ${PLATFORM_LABEL[tab]} 계정 보기${ours ? ` — ${ours.name}` : ''}`}>
                 {mine ? <Flame size={20} /> : <UserRound size={20} />}
               </button>
-              {mine ? (
-                ours ? (
-                  <div className="md-frame md-mine">
-                    <iframe key={`ours:${tab}`} src={ours.embed} title={`우리 ${PLATFORM_LABEL[tab]} 계정 ${ours.name}`} allow="autoplay; encrypted-media; picture-in-picture; fullscreen; clipboard-write" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />
-                  </div>
-                ) : (
-                  <div className="md-home">
-                    <p className="md-empty">우리 {PLATFORM_LABEL[tab]} 계정 주소가 아직 등록되지 않았습니다. 계정 이름을 알려 주시면 연결합니다.</p>
-                  </div>
-                )
-              ) : now ? (
+              {now ? (
                 <div className="md-frame">
+                  {now.image ? (
+                    <img className="md-photo" key={`img:${now.id}`} src={now.image} alt={now.title ?? ''} referrerPolicy="no-referrer" draggable={false} />
+                  ) : (
                   <iframe
                     key={`${now.platform}:${now.id}`}
                     src={src}
                     title={`${PLATFORM_LABEL[now.platform]} 인기 영상 ${at + 1}`}
                     allow="autoplay; encrypted-media; picture-in-picture; fullscreen; clipboard-write"
                     allowFullScreen
+                    sandbox={EMBED_SANDBOX}
                     referrerPolicy="strict-origin-when-cross-origin"
                   />
+                  )}
                   <div className="md-cap-top">
                     <b>{FEED_NAME[tab]}</b>
-                    <span>한국 인기 · {Math.min(at, items.length - 1) + 1} / {items.length}</span>
+                    <span>{mine ? `우리 계정${ours ? ` ${ours.name}` : ''}` : '한국 인기'} · {Math.min(at, items.length - 1) + 1} / {items.length}</span>
                   </div>
                   {(now.title || now.channel) && (
                     <div className="md-cap-bottom">
@@ -172,7 +167,7 @@ export default function MediaDeck() {
                 </div>
               ) : (
                 <div className="md-home">
-                  <p className="md-empty">{all === null ? '인기 영상을 불러오는 중…' : `${PLATFORM_LABEL[tab]} 한국 인기 영상을 아직 받지 못했습니다. 하루 두 번 자동으로 채워집니다.`}</p>
+                  <p className="md-empty">{all === null ? '영상을 불러오는 중…' : mine ? (ours ? `우리 ${PLATFORM_LABEL[tab]} 게시물을 아직 받지 못했습니다. 3시간마다 자동으로 채워집니다.` : `우리 ${PLATFORM_LABEL[tab]} 계정이 아직 등록되지 않았습니다. 계정 이름을 알려 주시면 연결합니다.`) : `${PLATFORM_LABEL[tab]} 한국 인기 영상을 아직 받지 못했습니다. 하루 두 번 자동으로 채워집니다.`}</p>
                 </div>
               )}
               <span className="md-homebar" aria-hidden="true" />
