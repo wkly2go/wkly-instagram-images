@@ -56,3 +56,21 @@ test('the server checks the key first and keeps write tools from read-only keys'
   assert.match(sql, /revoke all on function public\.board_ai_key_check\(text\)[^;]+from public, anon, authenticated/)
   assert.doesNotMatch(sql, /token text|values \([^)]*\bt\b,/)
 })
+
+test('board address or bare id both resolve to the id', async () => {
+  const { boardIdOf, pages, view } = await import('../supabase/functions/board-mcp/elements.ts')
+  const id = 'ccd6f519-1b38-4d4b-9acd-b5a316fa579c'
+  assert.equal(boardIdOf(id), id)
+  assert.equal(boardIdOf(`https://wkly-erp.pages.dev/board?id=${id.toUpperCase()}`), id)
+  assert.equal(boardIdOf('https://wkly-erp.pages.dev/boards'), null)
+  assert.equal(boardIdOf(42), null)
+  const base = { x: 0, y: 0, width: 10, height: 10, version: 1, versionNonce: 1 }
+  const els = [
+    { ...base, id: 'f1', type: 'frame' },
+    { ...base, id: 's1', type: 'frame', customData: { section: true } },
+    { ...base, id: 'bg', type: 'rectangle', frameId: 'f1', customData: { frameBg: true } },
+    { ...base, id: 'r1', type: 'rectangle', frameId: 'f1' },
+  ]
+  assert.deepEqual(pages(els).map(e => e.id), ['f1'])
+  assert.ok(!JSON.stringify(view({ elements: els, files: {} } as never)).includes('"bg"'))
+})

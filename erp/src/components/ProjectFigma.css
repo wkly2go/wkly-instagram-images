@@ -9,7 +9,7 @@
 .pfig-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .pfig-title { font-weight: 600; color: var(--tx-title); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pfig-meta { color: var(--tx-sub); }
-.pfig-err { color: #b42318; }
+.pfig-err { color: var(--red); }
 .pfig-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: auto; }
 .pfig-actions a.btn { display: inline-flex; align-items: center; gap: 4px; text-decoration: none; }
 .pfig-embed { margin-top: 8px; }

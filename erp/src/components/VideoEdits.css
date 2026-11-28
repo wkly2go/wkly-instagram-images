@@ -3,7 +3,7 @@
 .ve-card { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
 .ve-worker { margin: 0; padding: 9px 12px; border-radius: 8px; font-size: var(--fs-body); border: 1px solid var(--v8-line); }
 .ve-worker.on { background: #f2f2f2; border-color: #dbdbdb; color: var(--tx-key); }
-.ve-worker.off, .ve-worker.never { background: #fff8e6; border-color: #f0dfae; color: #6b5200; }
+.ve-worker.off, .ve-worker.never { background: #fff8e6; border-color: var(--ink-soft); color: var(--tx-sub); }
 .ve-note { margin: 0; color: var(--tx-sub); }
 .ve-link { border: 0; background: none; padding: 0; color: var(--tx-key); text-decoration: underline; cursor: pointer; font: inherit; }
 .ve-field { display: flex; flex-direction: column; gap: 6px; }
@@ -32,12 +32,12 @@
 .ve-status { padding: 2px 9px; border-radius: 999px; background: #ededed; color: var(--tx-sub); white-space: nowrap; }
 .ve-job.s-완료 .ve-status { background: #ebebeb; color: var(--tx-key); }
 .ve-job.s-편집중 .ve-status { background: var(--v9-accent-tint); color: var(--v9-accent); }
-.ve-job.s-대기 .ve-status { background: #fff3d1; color: #6b5200; }
-.ve-job.s-실패 .ve-status { background: #fde8e6; color: #a3261b; }
+.ve-job.s-대기 .ve-status { background: var(--v9-accent-tint); color: var(--tx-sub); }
+.ve-job.s-실패 .ve-status { background: #fde8e6; color: var(--red); }
 .ve-job.on .ve-job-head { border-bottom: 1px solid var(--v8-line); }
 .ve-job-body { padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
 .ve-meta { margin: 0; color: var(--tx-sub); overflow-wrap: anywhere; }
-.ve-error { margin: 0; color: #a3261b; }
+.ve-error { margin: 0; color: var(--red); }
 .ve-video { width: min(100%, 300px); aspect-ratio: 9 / 16; background: #f0f0f0; border-radius: 10px; }
 @media (max-width: 640px) {
   .ve-card { padding: 12px; }

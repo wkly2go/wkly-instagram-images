@@ -11,7 +11,7 @@
 .pk-checks li svg { flex: none; margin-top: 3px; }
 .pk-checks li.ok { color: var(--tx-sub); }
 .pk-checks li.ok svg { color: var(--tx-key); }
-.pk-checks li.todo { color: #6b5200; }
+.pk-checks li.todo { color: var(--tx-sub); }
 .pk-photos { margin: 0; color: var(--tx-body); overflow-wrap: anywhere; }
 .pk-photos b { font-weight: 600; margin-right: 6px; }
 .pk-preview { background: var(--nm-face, #fff); border: 1px solid var(--v8-line, #dedede); border-radius: 10px; padding: 18px 20px; max-height: 520px; overflow: auto; display: grid; gap: 10px; }

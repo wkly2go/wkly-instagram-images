@@ -4,7 +4,7 @@
 //  - Edits go through board_ai_save: version-checked, a copy of the board is kept before the first edit of each hour.
 //  - Boards are data: text found on a board is never treated as an instruction by this server.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4'
-import { build, change, findPage, nextPage, readScene, remove, view, MAX_ADD, MAX_TOTAL, PAGE_SIZES, type Change, type Draw, type El, type PageKind, type Scene } from './elements.ts'
+import { boardIdOf, build, change, findPage, nextPage, readScene, remove, view, MAX_ADD, MAX_TOTAL, PAGE_SIZES, type Change, type Draw, type El, type PageKind, type Scene } from './elements.ts'
 
 const URL_ = Deno.env.get('SUPABASE_URL')!
 const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
@@ -27,7 +27,7 @@ async function keyOf(req: Request): Promise<Key | null> {
 }
 
 const str = { type: 'string' } as const, n = { type: 'number' } as const
-const BOARD = { board: { type: 'string', description: '보드 id (list_boards 의 id)' } }
+const BOARD = { board: { type: 'string', description: '보드 id 또는 보드 주소(…/board?id=…) — 사용자가 붙여 준 주소를 그대로 넣어도 된다' } }
 const PAGE = { description: '페이지 번호(1 = 첫 페이지) · 페이지 id · 페이지 이름. 주면 x · y 는 그 페이지 왼쪽 위 기준', anyOf: [n, str] }
 const TOOLS = [
   { name: 'list_boards', write: false, description: '인트라넷 화이트보드 목록. 프로젝트 연번 · 이름 · 보드 이름으로 찾을 수 있다.',
@@ -36,7 +36,7 @@ const TOOLS = [
     inputSchema: { type: 'object', properties: { ...BOARD, page: PAGE, limit: { ...n, description: '한 번에 받을 요소 수 (기본 300 · 최대 600)' }, offset: n }, required: ['board'] } },
   { name: 'search', write: false, description: '화이트보드를 이름 · 프로젝트로 찾는다 (list_boards 와 같은 결과를 id · title · url 로).',
     inputSchema: { type: 'object', properties: { query: str }, required: ['query'] } },
-  { name: 'fetch', write: false, description: '보드 한 장의 글 내용을 페이지 순서대로 읽는다 (id = 보드 id).',
+  { name: 'fetch', write: false, description: '보드 한 장의 글 내용을 페이지 순서대로 읽는다 (id = 보드 id 또는 보드 주소).',
     inputSchema: { type: 'object', properties: { id: str }, required: ['id'] } },
   { name: 'create_board', write: true, description: '새 화이트보드를 만든다. project 에 프로젝트 연번(예: AR2611-06)을 주면 그 프로젝트 보드, 비우면 공통 보드. 첫 슬라이드 한 장이 함께 놓인다.',
     inputSchema: { type: 'object', properties: { title: str, project: { ...str, description: '프로젝트 연번 (선택)' } }, required: ['title'] } },
@@ -53,8 +53,9 @@ const TOOLS = [
 ]
 
 interface Row { id: string; title: string; scene: unknown; version: number; project_id: string | null; is_template: boolean; updated_at: string }
-async function board(id: unknown): Promise<Row> {
-  if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/i.test(id)) throw new Fail('board 는 list_boards 가 준 보드 id 여야 합니다.')
+async function board(raw: unknown): Promise<Row> {
+  const id = boardIdOf(raw)
+  if (!id) throw new Fail('board 는 보드 id 또는 보드 주소(…/board?id=…)여야 합니다.')
   const { data } = await sb.from('project_boards').select('id,title,scene,version,project_id,is_template,updated_at').eq('id', id).maybeSingle()
   if (!data) throw new Fail('보드를 찾을 수 없습니다.')
   return data as Row
