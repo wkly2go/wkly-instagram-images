@@ -493,9 +493,11 @@ function NewMenu({ onExpand }: { onExpand: () => void }) {
   return (
     <div className="new-menu" ref={ref}>
       <button type="button" ref={trigger} className="new-btn" onClick={() => { if (!open) onExpand(); setOpen(o => !o) }} aria-expanded={open} aria-haspopup="menu" aria-controls={open ? menuId : undefined}>
-        <Plus size={15} /> 새로 만들기
+        <Plus size={15} className="new-plus" /> 새로 만들기
       </button>
-      {open && (
+      {/* 2026-11-28 대표 '+ 이미지는 삭제하고 새로 만들기를 클릭하면 아래로 확장하면서 기능들이 나오게': the list unfolds
+          in place below the button (pushes the menu down) instead of floating over it */}
+      <div className={`new-fold${open ? ' open' : ''}`} aria-hidden={!open}>
         <div id={menuId} className="new-pop" role="menu" aria-label="새 업무 만들기" onKeyDown={event => {
           if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
           event.preventDefault()
@@ -509,6 +511,7 @@ function NewMenu({ onExpand }: { onExpand: () => void }) {
               key={label}
               type="button"
               role="menuitem"
+              tabIndex={open ? 0 : -1}
               onClick={() => {
                 setOpen(false)
                 run()
@@ -518,7 +521,7 @@ function NewMenu({ onExpand }: { onExpand: () => void }) {
             </button>
           ))}
         </div>
-      )}
+      </div>
       {task && <AssignTaskModal onClose={() => setTask(false)} />}
     </div>
   )
