@@ -1,0 +1,80 @@
+// 화이트보드 프레임 · 섹션 (2026-11-29 대표 '프레임과 섹션 기능을 만들어' · '슬라이드 내부 와 스트로크 색상을 바꿀수있게')
+//  - Excalidraw 프레임에는 채움 · 선 색이 없다 → 프레임마다 '바탕 사각형' 한 장을 프레임 안 맨 아래에 두고 크기를 늘 맞춘다
+//  - 섹션 = 이름 있는 색 구역: customData.section 이 붙은 프레임 + 바탕. 페이지(PDF · PPT 한 장)로는 세지 않는다
+//  - 순수 규칙 (시험 tests/board-frames.test.ts)
+export interface FEl { id: string; type?: string; x: number; y: number; width: number; height: number; version: number; versionNonce: number; isDeleted?: boolean; frameId?: string | null; customData?: Record<string, unknown> | null; [k: string]: unknown }
+
+export const FRAME_FILLS = ['#ffffff', '#f4f4f2', '#fff3bf', '#ffe3ec', '#dbeafe', '#dcfce7', 'transparent'] as const
+export const FRAME_STROKES = ['transparent', '#1e1e1e', '#8a8f99', '#e03131', '#1971c2', '#2f9e44', '#f08c00'] as const
+export const SECTION_FILLS = ['#f1f3f5', '#fff3bf', '#dbeafe', '#ffe3ec', '#dcfce7', '#ede9fe'] as const
+
+export const isFrame = (e: { type?: string; isDeleted?: boolean }) => !e.isDeleted && (e.type === 'frame' || e.type === 'magicframe')
+export const isSection = (e: FEl) => isFrame(e) && !!e.customData?.section
+export const isFrameBg = (e: FEl) => !!e.customData?.frameBg
+export const frameBg = (els: readonly FEl[], frameId: string) => els.find(e => !e.isDeleted && isFrameBg(e) && e.frameId === frameId) ?? null
+export function frameColors(els: readonly FEl[], frameId: string): { fill: string; stroke: string } {
+  const bg = frameBg(els, frameId)
+  return { fill: String(bg?.backgroundColor ?? 'transparent'), stroke: String(bg?.strokeColor ?? 'transparent') }
+}
+const bump = <T extends FEl>(e: T, patch: Partial<FEl>, now: number): T => ({ ...e, ...patch, version: e.version + 1, versionNonce: Math.floor(Math.random() * 2_000_000_000) + 1, updated: now })
+const near = (a: number, b: number) => Math.abs(a - b) < 0.5
+
+/** 바탕 사각형에 넣을 값 (새로 만들 때 · 색 바꿀 때) */
+export const bgFields = (frame: FEl, c: { fill: string; stroke: string }) => ({
+  x: frame.x, y: frame.y, width: frame.width, height: frame.height, angle: 0, frameId: frame.id, locked: true,
+  backgroundColor: c.fill, strokeColor: c.stroke, fillStyle: 'solid', strokeWidth: 4, strokeStyle: 'solid', roughness: 0, roundness: null, opacity: 100,
+  customData: { frameBg: true },
+})
+
+/** 바탕을 프레임에 맞춤: 크기 · 자리 따라가기, 프레임이 없어진 바탕 · 한 프레임의 둘째 바탕 지우기, 바탕은 배열 맨 앞(가장 아래). 바뀐 게 없으면 받은 배열 그대로 */
+export function syncFrameBgs<T extends FEl>(els: readonly T[], now = Date.now()): readonly T[] {
+  if (!els.some(isFrameBg)) return els
+  const frames = new Map(els.filter(isFrame).map(f => [f.id, f]))
+  const seen = new Set<string>()
+  let changed = false
+  const next = els.map(e => {
+    if (e.isDeleted || !isFrameBg(e)) return e
+    const f = e.frameId ? frames.get(e.frameId) : undefined
+    if (!f || seen.has(f.id)) { changed = true; return bump(e, { isDeleted: true }, now) }
+    seen.add(f.id)
+    if (near(e.x, f.x) && near(e.y, f.y) && near(e.width, f.width) && near(e.height, f.height) && e.locked === true) return e
+    changed = true
+    return bump(e, { x: f.x, y: f.y, width: f.width, height: f.height, locked: true }, now)
+  })
+  // 바탕이 다른 요소 위로 올라와 있으면 맨 앞으로
+  const firstOther = next.findIndex(e => !e.isDeleted && !isFrameBg(e))
+  const misplaced = firstOther >= 0 && next.some((e, i) => i > firstOther && !e.isDeleted && isFrameBg(e))
+  if (!changed && !misplaced) return els
+  if (!misplaced) return next
+  const bgs = next.filter(e => !e.isDeleted && isFrameBg(e)).map(e => bump({ ...e, index: null }, {}, now))
+  return [...bgs, ...next.filter(e => e.isDeleted || !isFrameBg(e))]
+}
+
+/** 색 바꾸기: 바탕이 있으면 고치고, 없으면 make 로 만든 사각형을 맨 앞에 넣음 */
+export function setFrameColors<T extends FEl>(els: readonly T[], frameId: string, c: { fill?: string; stroke?: string }, make: (fields: ReturnType<typeof bgFields>) => T, now = Date.now()): readonly T[] {
+  const frame = els.find(e => e.id === frameId && isFrame(e))
+  if (!frame) return els
+  const cur = frameColors(els, frameId)
+  const want = { fill: c.fill ?? cur.fill, stroke: c.stroke ?? cur.stroke }
+  const bg = frameBg(els, frameId)
+  if (bg) return els.map(e => (e.id === bg.id ? bump(e, { backgroundColor: want.fill, strokeColor: want.stroke }, now) : e))
+  if (want.fill === 'transparent' && want.stroke === 'transparent') return els
+  return [make(bgFields(frame, want)), ...els]
+}
+
+/** 고른 요소들을 감싸는 구역 (없으면 화면 가운데 800×600) */
+export function sectionBox(picked: readonly FEl[], center: { x: number; y: number }, pad = 48): { x: number; y: number; width: number; height: number } {
+  const live = picked.filter(e => !e.isDeleted && !isFrame(e) && !isFrameBg(e))
+  if (!live.length) return { x: Math.round(center.x - 400), y: Math.round(center.y - 300), width: 800, height: 600 }
+  const x1 = Math.min(...live.map(e => e.x)), y1 = Math.min(...live.map(e => e.y))
+  const x2 = Math.max(...live.map(e => e.x + e.width)), y2 = Math.max(...live.map(e => e.y + e.height))
+  return { x: Math.round(x1 - pad), y: Math.round(y1 - pad), width: Math.round(x2 - x1 + pad * 2), height: Math.round(y2 - y1 + pad * 2) }
+}
+export const nextSectionName = (els: readonly FEl[]) => `섹션 ${els.filter(isSection).length + 1}`
+export const nextSectionFill = (els: readonly FEl[]) => SECTION_FILLS[els.filter(isSection).length % SECTION_FILLS.length]
+/** 고른 요소를 구역 안으로: frameId 를 붙이고 프레임은 배열 끝에 (Excalidraw 는 프레임 안 요소가 프레임보다 앞에 와야 함) */
+export function wrapInFrame<T extends FEl>(els: readonly T[], frame: T, bg: T, pickedIds: readonly string[], now = Date.now()): T[] {
+  const set = new Set(pickedIds)
+  const inside = els.map(e => (set.has(e.id) && !e.isDeleted && !isFrame(e) && !isFrameBg(e) && !e.frameId ? bump(e, { frameId: frame.id }, now) : e))
+  return [bg, ...inside, frame]
+}

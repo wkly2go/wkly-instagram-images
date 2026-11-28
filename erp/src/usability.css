@@ -135,7 +135,6 @@
 
 /* 마우스를 올리지 않아도 주요 자료 작업을 발견하고 키보드 위치를 알아볼 수 있다. */
 :where(.main) .drive-acts { opacity: .75; }
-.main .drive-row-wrap:hover .drive-acts, .main .drive-acts:focus-within { opacity: 1; }
 .main .log:focus-within .del, .main .ledger-table tr:focus-within .row-actions .icon-btn { opacity: 1; }
 :is(.main, .dialog, .detail-body) :is(button, a, input, select, textarea, summary):focus-visible {
   outline: 2px solid var(--blue);

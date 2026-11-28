@@ -1,0 +1,30 @@
+/* 회사 자료실 — 평평한 면 + 옅은 선 (토큰만) */
+.company-drop { padding: 10px 12px; border: 1px dashed var(--fx-stroke); border-radius: 6px; color: var(--tx-sub); font-size: var(--fs-body); }
+.company-drop.over { border-color: var(--v9-ink); color: var(--tx-body); background: var(--nm-flat, transparent); }
+.company-filter { align-items: center; margin: 10px 0 4px; }
+.company-sep { width: 1px; height: 18px; background: var(--v8-line); }
+.company-q { flex: 1; min-width: 160px; max-width: 280px; margin-left: auto; }
+.company-group { margin-top: 12px; }
+.company-group-name { font-size: var(--fs-sub); font-weight: 600; color: var(--tx-title); margin-bottom: 4px; }
+.company-group-name i, .company-table i, .company-sum i { font-style: normal; font-weight: 400; color: var(--tx-sub); margin-left: 6px; }
+.company-table { width: 100%; }
+.company-table td, .company-table th { white-space: nowrap; }
+.company-table .c-title { white-space: normal; width: 44%; }
+.company-table .c-memo { white-space: normal; min-width: 140px; color: var(--tx-sub); }
+.company-table .c-act { width: 1%; text-align: right; }
+.company-table .num { font-variant-numeric: tabular-nums; }
+.company-table i.soon { color: var(--red); }
+.company-table tr.ended td { color: var(--tx-sub); }
+.company-file { padding: 0; border: 0; background: none; color: var(--tx-title); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.company-file:hover { text-decoration: underline; }
+.company-lock { display: inline-flex; align-items: center; gap: 3px; margin-left: 8px; padding: 0 6px; border: 1px solid var(--fx-stroke); border-radius: 4px; color: var(--tx-sub); }
+.company-sum { margin: 0 0 8px; font-size: var(--fs-body); }
+.company-sum b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.company-scroll { overflow-x: auto; }
+.company-table.subs { min-width: 860px; }
+.company-form { display: grid; gap: 10px; }
+.company-form.two { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.company-form .field { display: grid; gap: 4px; }
+.company-switch { display: flex; align-items: center; gap: 8px; }
+.company-table.subs .c-title { white-space: nowrap; width: auto; }
+.company-table.subs .c-title i { display: block; margin-left: 0; }

@@ -78,3 +78,15 @@ test('the PC program only serves the logged-in intranet page, stays inside the h
   const runPart = bridge.slice(bridge.indexOf("if (kind === 'run')"))
   assert.ok(runPart.indexOf('await ask(') < runPart.indexOf('exec(command'), 'asks before running')
 })
+
+test('the assistant does not take development work', () => {
+  const defs = chat.slice(chat.indexOf('const CEO_TOOLS'), chat.indexOf('const WRITE_TOOLS'))
+  assert.doesNotMatch(defs, /name: 'request_intranet_change'/)
+  const body = chat.slice(chat.indexOf("case 'request_intranet_change'"), chat.indexOf("case 'my_briefing'"))
+  assert.match(body, /ok: false/)
+  assert.doesNotMatch(body, /dev_requests/)
+  assert.doesNotMatch(chat, /request_intranet_change 로/)
+  assert.match(chat.slice(chat.indexOf('function secretaryPrompt')), /개발 업무는 맡지 않는다/)
+  const agent = chat.slice(chat.indexOf("case 'instruct_api_agent'"), chat.indexOf("case 'gov_ask_expert'"))
+  assert.match(agent, /=== 'DEV'\) throw new Error\(NO_DEV_WORK\)/)
+})

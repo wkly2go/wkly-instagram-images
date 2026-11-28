@@ -1,0 +1,244 @@
+// 회사 자료실 /company (2026-11-29 대표 '프로그램 구독정보 와 회사 자료, 양식을 저장 페이지를 만들어')
+//  - 자료 · 양식: 팀원 모두 보고 올림 ('관리자만 보기'로 올린 파일은 관리자에게만)
+//  - 프로그램 구독: 관리자만 (요금 · 결제일 · 계정 · 비밀번호는 넣지 않음)
+import { useRef, useState } from 'react'
+import { Download, Lock, Pencil, Plus, Trash2, Upload } from 'lucide-react'
+import { useApp, useAsync } from '../lib/app'
+import { todayKey } from '../lib/date'
+import { useRouter } from '../lib/router'
+import { COMPANIES, CYCLES, DOC_CATEGORIES, DOC_KINDS, MAX_FILE, daysLeft, docsFilter, fileSize, money, monthlyTotals, subProblem,
+  type CompanyDoc, type CompanyDocInput, type CompanyName, type CompanySub, type CompanySubInput, type DocKind } from '../lib/companyApi'
+import { Chip, Empty, Modal, SectionHead } from '../components/ui'
+import './Company.css'
+
+const day = (s: string | null) => (s ? `${s.slice(5, 7)}/${s.slice(8, 10)}` : '–')
+const BLANK_SUB: CompanySubInput = { name: '', company: '공통', plan: '', amount: 0, currency: 'KRW', cycle: '월', renew_on: null, account: '', pay_with: '', used_by: '', url: '', memo: '', active: true }
+
+export default function CompanyPage() {
+  const { me } = useApp()
+  const admin = me.role === 'admin'
+  const { query, navigate } = useRouter()
+  const tab = query.get('tab') === 'subs' && admin ? 'subs' : 'docs'
+  return (
+    <div className="col gap-12 company-page">
+      {admin && (
+        <div className="row gap-6" role="tablist" aria-label="회사 자료실">
+          <Chip active={tab === 'docs'} onClick={() => navigate('/company')}>회사 자료 · 양식</Chip>
+          <Chip active={tab === 'subs'} onClick={() => navigate('/company?tab=subs')}>프로그램 구독</Chip>
+        </div>
+      )}
+      {tab === 'subs' ? <Subs /> : <Docs admin={admin} />}
+    </div>
+  )
+}
+
+function Docs({ admin }: { admin: boolean }) {
+  const { api, version, bump, toast, me, profileName } = useApp()
+  const docs = useAsync<CompanyDoc[]>(() => api.listCompanyDocs(), [api, version], [])
+  const [kind, setKind] = useState<DocKind | '전체'>('전체')
+  const [company, setCompany] = useState<CompanyName | '전체'>('전체')
+  const [q, setQ] = useState('')
+  const [picked, setPicked] = useState<File[] | null>(null)
+  const [edit, setEdit] = useState<CompanyDoc | null>(null)
+  const [over, setOver] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
+  const list = docsFilter(docs.data, { kind, company, q })
+  const groups = new Map<string, CompanyDoc[]>()
+  for (const d of list) { const k = `${d.kind} · ${d.category || '분류 없음'}`; groups.set(k, [...(groups.get(k) ?? []), d]) }
+
+  const take = (files: FileList | File[] | null) => {
+    const arr = [...(files ?? [])]
+    if (!arr.length) return
+    const big = arr.find(f => f.size > MAX_FILE)
+    if (big) { toast(`'${big.name}' 은 50MB 를 넘어 올릴 수 없습니다.`); return }
+    setPicked(arr.slice(0, 20))
+  }
+  const download = async (d: CompanyDoc) => {
+    try {
+      const url = URL.createObjectURL(await api.companyDocBlob(d))
+      const a = document.createElement('a'); a.href = url; a.download = d.file_name; a.click()
+      setTimeout(() => URL.revokeObjectURL(url), 30_000)
+    } catch (e) { toast(e instanceof Error ? e.message : '받지 못했습니다.') }
+  }
+  const remove = async (d: CompanyDoc) => {
+    if (!window.confirm(`'${d.title}' 을 지울까요? 파일도 함께 지워지고 되돌릴 수 없습니다.`)) return
+    try { await api.deleteCompanyDoc(d); toast('지웠습니다.'); bump() } catch (e) { toast(e instanceof Error ? e.message : '지우지 못했습니다.') }
+  }
+
+  return (
+    <section className="section" aria-label="회사 자료 · 양식" data-no-fold>
+      <SectionHead title="회사 자료 · 양식" count={docs.data.length ? String(docs.data.length) : undefined}
+        right={<button type="button" className="btn btn-blue btn-sm" title="파일 올리기" onClick={() => input.current?.click()}><Upload size={13} /> 파일 올리기</button>} />
+      <input ref={input} type="file" multiple hidden onChange={e => { take(e.target.files); e.target.value = '' }} />
+      <div className={`company-drop${over ? ' over' : ''}`} onDragOver={e => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
+        onDrop={e => { e.preventDefault(); setOver(false); take(e.dataTransfer.files) }}>
+        사업자등록증 · 회사 소개서 · 견적서 양식 같은 파일을 여기에 끌어다 놓으세요. 한 번 올려 두면 모두가 여기서 받습니다. (파일 하나 50MB 까지)
+      </div>
+      <div className="row gap-6 wrap company-filter">
+        {(['전체', ...DOC_KINDS] as const).map(k => <Chip key={k} active={kind === k} onClick={() => setKind(k)}>{k}</Chip>)}
+        <span className="company-sep" aria-hidden="true" />
+        {(['전체', ...COMPANIES] as const).map(c => <Chip key={c} active={company === c} onClick={() => setCompany(c)}>{c === '전체' ? '모든 회사' : c}</Chip>)}
+        <input className="input company-q" value={q} placeholder="이름 · 분류로 찾기" aria-label="자료 찾기" onChange={e => setQ(e.target.value)} />
+      </div>
+      {docs.error ? <Empty>불러오지 못했습니다. {docs.error}</Empty> : docs.loading ? <Empty>불러오는 중</Empty>
+        : !list.length ? <Empty>{docs.data.length ? '맞는 자료가 없습니다.' : '아직 올린 자료가 없습니다. 자주 찾는 회사 서류와 양식부터 올려 보세요.'}</Empty>
+        : [...groups].map(([name, rows]) => (
+          <div key={name} className="company-group">
+            <div className="company-group-name">{name} <i>{rows.length}</i></div>
+            <table className="table pay-grid company-table">
+              <tbody>
+                {rows.map(d => (
+                  <tr key={d.id}>
+                    <td className="c-title"><button type="button" className="company-file" title={`${d.file_name} 내려받기`} onClick={() => void download(d)}>{d.title}</button>
+                      {d.admin_only && <span className="company-lock" title="관리자만 볼 수 있는 파일"><Lock size={11} /> 관리자만</span>}
+                      {d.note && <i>{d.note}</i>}</td>
+                    <td className="c-co">{d.company}</td>
+                    <td className="c-file">{d.file_name.split('.').pop()?.toUpperCase()} · {fileSize(d.file_size)}</td>
+                    <td className="c-by">{d.created_by ? profileName(d.created_by) : '–'} · {day(d.created_at.slice(0, 10))}</td>
+                    <td className="c-act">
+                      <button type="button" className="icon-btn" title="내려받기" aria-label={`${d.title} 내려받기`} onClick={() => void download(d)}><Download size={14} /></button>
+                      {(admin || d.created_by === me.id) && <>
+                        <button type="button" className="icon-btn" title="이름 · 분류 고치기" aria-label={`${d.title} 고치기`} onClick={() => setEdit(d)}><Pencil size={14} /></button>
+                        <button type="button" className="icon-btn" title="지우기" aria-label={`${d.title} 지우기`} onClick={() => void remove(d)}><Trash2 size={14} /></button>
+                      </>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ))}
+      {picked && <DocForm files={picked} admin={admin} onClose={() => setPicked(null)} />}
+      {edit && <DocForm doc={edit} admin={admin} onClose={() => setEdit(null)} />}
+    </section>
+  )
+}
+
+function DocForm({ files, doc, admin, onClose }: { files?: File[]; doc?: CompanyDoc; admin: boolean; onClose: () => void }) {
+  const { api, bump, toast } = useApp()
+  const one = files?.length === 1
+  const [v, setV] = useState<CompanyDocInput>(doc
+    ? { kind: doc.kind, category: doc.category, company: doc.company, title: doc.title, note: doc.note, admin_only: doc.admin_only }
+    : { kind: '자료', category: '', company: '공통', title: one ? files![0].name.replace(/\.[^.]+$/, '') : '', note: '', admin_only: false })
+  const [busy, setBusy] = useState(false)
+  const set = <K extends keyof CompanyDocInput>(k: K, x: CompanyDocInput[K]) => setV(p => ({ ...p, [k]: x }))
+  const save = async () => {
+    setBusy(true)
+    try {
+      if (doc) await api.updateCompanyDoc(doc.id, v)
+      else for (const f of files ?? []) await api.addCompanyDoc(f, { ...v, title: one ? v.title : f.name.replace(/\.[^.]+$/, '') })
+      toast(doc ? '고쳤습니다.' : `${files?.length ?? 0}개를 올렸습니다.`); bump(); onClose()
+    } catch (e) { toast(e instanceof Error ? e.message : '저장하지 못했습니다.'); bump() } finally { setBusy(false) }
+  }
+  return (
+    <Modal title={doc ? '자료 고치기' : `파일 ${files?.length ?? 0}개 올리기`} onClose={onClose}
+      actions={<button type="button" className="btn btn-blue" disabled={busy || (!!doc && !v.title.trim())} onClick={() => void save()}>{busy ? '저장 중' : doc ? '저장' : '올리기'}</button>}>
+      <div className="company-form">
+        {!doc && <p className="t-cap">{files!.slice(0, 4).map(f => f.name).join(' · ')}{files!.length > 4 ? ` 외 ${files!.length - 4}개` : ''}</p>}
+        <div className="row gap-6">{DOC_KINDS.map(k => <Chip key={k} active={v.kind === k} onClick={() => set('kind', k)}>{k}</Chip>)}</div>
+        <label className="field"><span>분류</span>
+          <input className="input" list="company-cats" value={v.category} maxLength={30} placeholder="고르거나 직접 적기" onChange={e => set('category', e.target.value)} />
+          <datalist id="company-cats">{DOC_CATEGORIES[v.kind].map(c => <option key={c} value={c} />)}</datalist>
+        </label>
+        <label className="field"><span>회사</span>
+          <select className="input" value={v.company} onChange={e => set('company', e.target.value as CompanyName)}>{COMPANIES.map(c => <option key={c}>{c}</option>)}</select>
+        </label>
+        {(doc || one) && <label className="field"><span>이름</span><input className="input" value={v.title} maxLength={120} onChange={e => set('title', e.target.value)} /></label>}
+        <label className="field"><span>메모</span><input className="input" value={v.note} maxLength={200} placeholder="예: 2026년 갱신본 · 제출용" onChange={e => set('note', e.target.value)} /></label>
+        {admin && !doc && (
+          <label className="company-switch"><input type="checkbox" className="nm-switch" checked={v.admin_only} onChange={e => set('admin_only', e.target.checked)} />
+            <span>관리자만 보기 {v.admin_only ? '— 팀원에게는 보이지 않습니다' : '— 꺼 두면 팀원 모두가 봅니다'}</span></label>
+        )}
+      </div>
+    </Modal>
+  )
+}
+
+function Subs() {
+  const { api, version } = useApp()
+  const subs = useAsync<CompanySub[]>(() => api.listCompanySubs(), [api, version], [])
+  const [edit, setEdit] = useState<CompanySub | 'new' | null>(null)
+  const today = todayKey()
+  const t = monthlyTotals(subs.data)
+  const live = subs.data.filter(s => s.active), ended = subs.data.filter(s => !s.active)
+  const row = (s: CompanySub) => {
+    const left = daysLeft(s.renew_on, today)
+    return (
+      <tr key={s.id} className={s.active ? undefined : 'ended'}>
+        <td className="c-title"><button type="button" className="company-file" title="고치기" onClick={() => setEdit(s)}>{s.name}</button>{s.plan && <i>{s.plan}</i>}</td>
+        <td>{s.company}</td>
+        <td className="num">{money(s.amount, s.currency)} <i>/ {s.cycle}</i></td>
+        <td>{s.active ? <>{day(s.renew_on)} {left != null && <i className={left <= 7 ? 'soon' : undefined}>{left === 0 ? '오늘' : left > 0 ? `${left}일 뒤` : `${-left}일 지남`}</i>}</> : '해지함'}</td>
+        <td>{s.account || '–'}</td>
+        <td>{s.pay_with || '–'}</td>
+        <td>{s.used_by || '–'}</td>
+        <td className="c-memo">{s.memo}</td>
+      </tr>
+    )
+  }
+  return (
+    <section className="section" aria-label="프로그램 구독" data-no-fold>
+      <SectionHead title="프로그램 구독" count={t.active ? String(t.active) : undefined}
+        right={<button type="button" className="btn btn-blue btn-sm" title="구독 추가" onClick={() => setEdit('new')}><Plus size={13} /> 구독 추가</button>} />
+      <p className="company-sum">
+        쓰는 중 <b>{t.active}</b>개 · 한 달 <b>{money(t.KRW, 'KRW')}</b>{t.USD > 0 && <> + <b>{money(t.USD, 'USD')}</b></>}
+        <i> (1년이면 {money(t.yearlyKRW, 'KRW')}{t.yearlyUSD > 0 && <> + {money(t.yearlyUSD, 'USD')}</>} · 연 구독은 12로 나눠 셈{t.other ? ` · 주기 '기타' ${t.other}개는 합계에서 뺌` : ''})</i>
+      </p>
+      {subs.error ? <Empty>불러오지 못했습니다. {subs.error}</Empty> : subs.loading ? <Empty>불러오는 중</Empty>
+        : !subs.data.length ? <Empty>아직 적은 구독이 없습니다. 쓰고 있는 프로그램을 하나씩 넣어 두면 갱신 3일 전에 알려 드립니다.</Empty> : (
+          <div className="company-scroll">
+            <table className="table pay-grid company-table subs">
+              <thead><tr><th>프로그램</th><th>회사</th><th>금액</th><th>다음 결제</th><th>계정</th><th>결제 수단</th><th>쓰는 사람</th><th>메모</th></tr></thead>
+              <tbody>{live.map(row)}{ended.map(row)}</tbody>
+            </table>
+          </div>
+        )}
+      <p className="t-cap">관리자만 보는 칸입니다. 비밀번호와 카드 번호 전체는 적지 않습니다. 갱신일이 지나면 다음 회차로 저절로 넘어가고, 갱신 3일 전(연 구독은 14일 전에도) 관리자에게 알림이 갑니다.</p>
+      {edit && <SubForm sub={edit === 'new' ? null : edit} onClose={() => setEdit(null)} />}
+    </section>
+  )
+}
+
+function SubForm({ sub, onClose }: { sub: CompanySub | null; onClose: () => void }) {
+  const { api, bump, toast } = useApp()
+  const [v, setV] = useState<CompanySubInput>(sub ? { ...BLANK_SUB, ...sub } : BLANK_SUB)
+  const [amount, setAmount] = useState(sub ? String(sub.amount) : '')
+  const [busy, setBusy] = useState(false)
+  const set = <K extends keyof CompanySubInput>(k: K, x: CompanySubInput[K]) => setV(p => ({ ...p, [k]: x }))
+  const next: CompanySubInput = { ...v, amount: Number(amount.replace(/,/g, '')) || 0 }
+  const bad = subProblem(next)
+  const save = async () => {
+    setBusy(true)
+    try {
+      const { id: _i, updated_at: _u, ...clean } = next as CompanySubInput & { id?: string; updated_at?: string }
+      await api.saveCompanySub(sub?.id ?? null, clean); toast('저장했습니다.'); bump(); onClose()
+    } catch (e) { toast(e instanceof Error ? e.message : '저장하지 못했습니다.') } finally { setBusy(false) }
+  }
+  const text = (k: 'name' | 'plan' | 'account' | 'pay_with' | 'used_by' | 'memo', label: string, ph: string, max = 80) => (
+    <label className="field"><span>{label}</span><input className="input" value={v[k]} maxLength={max} placeholder={ph} onChange={e => set(k, e.target.value)} /></label>
+  )
+  return (
+    <Modal title={sub ? '구독 고치기' : '구독 추가'} onClose={onClose}
+      actions={<button type="button" className="btn btn-blue" disabled={busy || !!bad} onClick={() => void save()}>{busy ? '저장 중' : '저장'}</button>}>
+      <div className="company-form two">
+        {text('name', '프로그램', '예: 피그마')}
+        {text('plan', '요금제', '예: 프로페셔널 3명')}
+        <label className="field"><span>회사</span><select className="input" value={v.company} onChange={e => set('company', e.target.value as CompanyName)}>{COMPANIES.map(c => <option key={c}>{c}</option>)}</select></label>
+        <label className="field"><span>금액</span>
+          <span className="row gap-6">
+            <input className="input" inputMode="decimal" value={amount} placeholder="0" onChange={e => setAmount(e.target.value.replace(/[^0-9.,]/g, ''))} />
+            <select className="input" aria-label="통화" value={v.currency} onChange={e => set('currency', e.target.value as 'KRW' | 'USD')}><option value="KRW">원</option><option value="USD">달러</option></select>
+            <select className="input" aria-label="결제 주기" value={v.cycle} onChange={e => set('cycle', e.target.value as CompanySub['cycle'])}>{CYCLES.map(c => <option key={c} value={c}>{c === '기타' ? '기타' : `${c}마다`}</option>)}</select>
+          </span>
+        </label>
+        <label className="field"><span>다음 결제일</span><input className="input" type="date" value={v.renew_on ?? ''} onChange={e => set('renew_on', e.target.value || null)} /></label>
+        {text('account', '계정 (아이디)', '예: info@… · 비밀번호는 적지 않음')}
+        {text('pay_with', '결제 수단', '예: 법인카드 끝 1234')}
+        {text('used_by', '쓰는 사람', '예: 디자인팀 3명')}
+        {text('memo', '메모', '예: 연 결제로 바꾸면 할인', 200)}
+        <label className="company-switch"><input type="checkbox" className="nm-switch" checked={v.active} onChange={e => set('active', e.target.checked)} /><span>{v.active ? '쓰는 중' : '해지함 — 합계 · 알림에서 빠집니다'}</span></label>
+      </div>
+      {bad && (v.name || amount) && <p className="t-red">{bad}</p>}
+    </Modal>
+  )
+}

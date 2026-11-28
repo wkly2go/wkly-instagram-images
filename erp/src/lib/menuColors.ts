@@ -10,6 +10,7 @@ export const MENU_COLORS: Record<string, string> = {
   projects: '#2f6fed',
   drive: '#1a9a4b',
   boards: '#c2409b',
+  company: '#7a6a2f',
   team: '#0c8a94',
   site: '#a8730a',
   design: '#5a55e6',

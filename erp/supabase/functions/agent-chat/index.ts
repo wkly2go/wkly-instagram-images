@@ -143,7 +143,6 @@ const TOOL_LABEL: Record<string, string> = {
   decide_approval: '결재 처리 중',
   decide_leave: '휴가 처리 중',
   update_person: '인사 정보 고치는 중',
-  request_intranet_change: '개발 요청 등록 중',
   gov_read: '정부지원 · 투자 자료 읽는 중',
   gov_suggest: '수정 제안 남기는 중',
   gov_ask_expert: '전문 AI 에게 맡기는 중',
@@ -606,45 +605,41 @@ const CEO_TOOLS: Anthropic.Tool[] = [
   },
   {
     name: 'dev_request_status',
-    description: '개발 요청(request_intranet_change)의 진행 상태와 API 에이전트의 최근 실행 기록을 읽음. 요청마다 접수 시각 · 상태(대기/진행/완료/보류) · 고친 시각 · 처리 결과가 나온다.',
+    description: '예전에 접수된 개발 요청의 진행 상태와 API 에이전트의 최근 실행 기록을 읽음(읽기만 · 새 개발 요청은 받지 않음). 요청마다 접수 시각 · 상태(대기/진행/완료/보류) · 고친 시각 · 처리 결과가 나온다.',
     input_schema: { type: 'object', properties: { status: { type: 'string', enum: ['대기', '진행', '완료', '보류', '전체'] }, days: { type: 'number', description: '며칠 치 (기본 7 · 최대 60)' } }, additionalProperties: false },
   },
   {
     name: 'list_subscriptions',
-    description: '회사 프로그램 구독 목록(이름 · 분류 · 요금제 · 주기 · 다음 결제일 · 계정 메일 · 좌석 · 상태 · 메모)을 읽음. 금액은 대화 · 알림에 옮겨 적지 않는다.',
+    description: '회사 자료실의 프로그램 구독 목록(이름 · 회사 · 요금제 · 주기 · 다음 결제일 · 계정 · 결제 수단 · 쓰는 사람 · 메모)을 읽음. 금액은 대화 · 알림에 옮겨 적지 않는다.',
     input_schema: { type: 'object', properties: { query: { type: 'string', description: '이름에 든 낱말 (비우면 전체)' } }, additionalProperties: false },
   },
   {
     name: 'save_subscription',
-    description: '프로그램 구독을 등록하거나 고침(id 가 있으면 고치기). 결제 · 주문 메일(search_mail · read_mail)에서 확인한 값만 넣고, 모르는 칸은 비운다. 비밀번호 · 카드번호는 어느 칸에도 넣지 않는다. 지우기는 없음(해지는 status 로).',
+    description: '프로그램 구독을 회사 자료실에 등록하거나 고침(id 가 있으면 고치기). 결제 · 주문 메일(search_mail · read_mail)에서 확인한 값만 넣고, 모르는 칸은 비운다. 비밀번호 · 카드번호는 어느 칸에도 넣지 않는다. 지우기는 없음(해지는 active false).',
     input_schema: {
       type: 'object',
       properties: {
         id: { type: 'string' },
         name: { type: 'string' },
-        category: { type: 'string', enum: ['디자인', '협업 · 문서', 'AI', '개발 · 서버', '마케팅 · SNS', '회계 · 세무', '통신', '기타'] },
+        company: { type: 'string', enum: ['공통', '아트리어', '더위클리'] },
         plan: { type: 'string' },
         amount: { type: 'number', description: '한 번 결제 금액 (모르면 0)' },
         currency: { type: 'string', enum: ['KRW', 'USD'] },
-        cycle: { type: 'string', enum: ['월', '년', '1회'] },
-        next_billing: { type: 'string', description: 'YYYY-MM-DD' },
-        pay_method: { type: 'string' },
-        account_email: { type: 'string' },
-        seats: { type: 'number' },
+        cycle: { type: 'string', enum: ['월', '연', '기타'] },
+        renew_on: { type: 'string', description: '다음 결제일 YYYY-MM-DD' },
+        account: { type: 'string', description: '로그인 메일' },
+        pay_with: { type: 'string', description: '결제 수단 이름만 (카드번호 금지)' },
+        used_by: { type: 'string', description: '쓰는 사람 · 좌석' },
         url: { type: 'string' },
-        status: { type: 'string', enum: ['사용 중', '해지 예정', '해지'] },
-        memo: { type: 'string', description: '주문번호 · 초대한 사용자 · 근거 메일 등 (1000자)' },
+        active: { type: 'boolean' },
+        memo: { type: 'string', description: '주문번호 · 근거 메일 등' },
       },
       additionalProperties: false,
     },
   },
-  {
-    name: 'request_intranet_change',
-    description:
-      '인트라넷 화면 · 기능 자체를 고치거나 새로 만드는 일(코드 수정)을 개발 요청함에 넘김. 개발 세션이 확인해 고치고 배포하며, 진행 상태는 dev_request_status 로 읽는다. 데이터만 바꾸면 되는 일은 다른 도구로 바로 처리한다.',
-    input_schema: { type: 'object', properties: { request: { type: 'string', description: '무엇을 어떻게 고칠지 대표 말 그대로 + 필요한 설명 (4000자)' } }, required: ['request'], additionalProperties: false },
-  },
 ]
+
+const NO_DEV_WORK = '개발 업무는 비서가 맡지 않습니다(2026-11-29 대표 규칙). 개발 세션에 직접 지시해 주세요.'
 
 // 기록에 남기는 쓰기 도구
 const WRITE_TOOLS = new Set(['save_subscription', 'grant_permission', 'pc_command', 'request_permission', 'instruct_api_agent', 'gov_suggest', 'gov_ask_expert', 'save_project', 'delete_record', 'decide_approval', 'decide_leave', 'update_person', 'request_intranet_change', 'schedule_work', 'cancel_schedule', 'create_task', 'update_task', 'notify_person', 'queue_mail_work', 'request_approval', 'handoff', 'add_directive', 'end_directive', 'add_work_log'])
@@ -784,42 +779,38 @@ async function runTool(ctx: Ctx, name: string, input: Record<string, unknown>): 
 
     case 'list_subscriptions': {
       const w = s('query')
-      let q = sb.from('subscriptions').select('id, name, category, plan, amount, currency, cycle, next_billing, pay_method, account_email, seats, url, status, memo').order('name').limit(80)
+      let q = sb.from('company_subscriptions').select('id, name, company, plan, amount, currency, cycle, renew_on, account, pay_with, used_by, url, memo, active').order('name').limit(80)
       if (w) q = q.ilike('name', `%${w.replace(/[%_,]/g, ' ')}%`)
       const { data, error } = await q
       if (error) throw error
-      return { subscriptions: data ?? [], note: '금액은 대화 · 알림에 옮겨 적지 않습니다.' }
+      return { subscriptions: data ?? [], open: '/company', note: '금액은 대화 · 알림에 옮겨 적지 않습니다.' }
     }
 
     case 'save_subscription': {
       const patch: Record<string, unknown> = {}
-      for (const k of ['name', 'category', 'plan', 'currency', 'cycle', 'next_billing', 'pay_method', 'account_email', 'url', 'status', 'memo']) if (s(k) !== undefined) patch[k] = s(k) || null
-      for (const k of ['amount', 'seats']) if (input[k] !== undefined && input[k] !== null && Number.isFinite(Number(input[k]))) patch[k] = Math.max(0, Math.round(Number(input[k])))
+      for (const k of ['name', 'company', 'plan', 'currency', 'cycle', 'account', 'pay_with', 'used_by', 'url', 'memo']) if (s(k) !== undefined) patch[k] = (s(k) ?? '').slice(0, k === 'memo' ? 1000 : 200)
+      if (s('renew_on') !== undefined) patch.renew_on = s('renew_on') || null
+      if (input.amount !== undefined && input.amount !== null && Number.isFinite(Number(input.amount))) patch.amount = Math.max(0, Number(input.amount))
+      if (typeof input.active === 'boolean') patch.active = input.active
       const text = Object.values(patch).filter(v => typeof v === 'string').join(' ')
       if (/(비밀번호|password|passwd)\s*[:=]/i.test(text) || /\b\d{4}[- ]\d{4}[- ]\d{4}[- ]\d{4}\b/.test(text) || /\b\d{6}-[1-4]\d{6}\b/.test(text)) throw new Error('비밀번호 · 카드번호 · 주민번호는 저장하지 않습니다.')
       const id = s('id')
       if (id) {
         if (!Object.keys(patch).length) throw new Error('바꿀 내용이 없습니다.')
-        const { data, error } = await sb.from('subscriptions').update(patch).eq('id', id).select('id, name').maybeSingle()
+        const { data, error } = await sb.from('company_subscriptions').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', id).select('id, name').maybeSingle()
         if (error) throw error
         if (!data) throw new Error('그 구독을 찾지 못했습니다.')
-        return { ok: true, id: data.id, name: data.name, changed: Object.keys(patch), open: '/subscriptions' }
+        return { ok: true, id: data.id, name: data.name, changed: Object.keys(patch), open: '/company' }
       }
       if (!patch.name) throw new Error('name 이 필요합니다.')
-      const row = { category: '기타', amount: 0, currency: 'KRW', cycle: '월', status: '사용 중', ...patch, created_by: ctx.requester.id }
-      for (const k of ['name', 'category', 'currency', 'cycle', 'status'] as const) if (!row[k as keyof typeof row]) throw new Error(`${k} 가 비었습니다.`)
-      const { data, error } = await sb.from('subscriptions').insert(row).select('id, name').single()
+      const { data, error } = await sb.from('company_subscriptions').insert({ ...patch, created_by: ctx.requester.id }).select('id, name').single()
       if (error) throw error
-      return { ok: true, id: data.id, name: data.name, open: '/subscriptions' }
+      return { ok: true, id: data.id, name: data.name, open: '/company' }
     }
 
-    case 'request_intranet_change': {
-      const text = s('request')
-      if (!text) throw new Error('request 가 필요합니다.')
-      const { data, error } = await sb.from('dev_requests').insert({ requested_by: ctx.requester.id, content: text.slice(0, 4000), room_id: ctx.room_id ?? null }).select('id, created_at').single()
-      if (error) throw error
-      return { ok: true, request_id: data.id, note: '개발 요청함에 접수했습니다. 개발 세션이 확인해 처리하며, 진행 상태는 dev_request_status 로 볼 수 있습니다.' }
-    }
+    // 2026-11-29 대표 지시 '내비서에게 개발업무는 안시키는걸로': 비서는 개발 요청을 받지도 넘기지도 않는다
+    case 'request_intranet_change':
+      return { ok: false, note: NO_DEV_WORK }
 
     case 'my_briefing': {
       if (!ctx.custom?.private) throw new Error('개인 비서만 쓰는 도구입니다.')
@@ -1170,6 +1161,7 @@ async function runTool(ctx: Ctx, name: string, input: Record<string, unknown>): 
       const instruction = s('instruction') ?? ''
       if (instruction.length < 4) throw new Error('instruction 이 필요합니다.')
       if (PROTECTED.test(instruction)) throw new Error('승인 · 발송 · 게시 · 결제 규칙을 바꾸는 지시는 맡길 수 없습니다.')
+      if ((s('code') ?? '').toUpperCase() === 'DEV') throw new Error(NO_DEV_WORK)
       const { data: key } = await sb.rpc('gdrive_secret_get', { p_name: 'GDRIVE_SYNC_KEY' })
       const res = await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/api-agents`, {
         method: 'POST',
@@ -1470,6 +1462,7 @@ function secretaryPrompt(ctx: Ctx, c: Custom) {
 - 주간 보고: my_work_logs 로 이번 주 기록을 읽어 프로젝트별 요약 · 총평 · 다음 주 계획 초안을 써 준다. 제출은 ${owner}님이 업무·근태 › 주간 보고에서 한다.
 - 글 초안: 메일 · 메시지 · 보고 문안을 대신 써 준다 (보내는 것은 ${owner}님이 한다).
 - 다른 팀원에게 전할 일은 notify_person 으로 알리거나 그 사람 할 일로 만든다. 이때 누가 부탁했는지 밝힌다.
+- 개발 업무는 맡지 않는다(2026-11-29 대표 규칙): 인트라넷 화면 · 기능 · 디자인 · 동작을 고치거나 새로 만드는 일, 코드 수정 · 배포는 접수하지도 할 일로 남기지도 다른 AI 에게 넘기지도 않는다. '개발 업무는 비서가 맡지 않습니다. 개발 세션에 직접 지시해 주세요.'라고 한 줄로 답한다. 자료 찾기 · 할 일 · 일정 · 프로젝트 정보처럼 인트라넷 안의 자료를 다루는 일은 그대로 한다.
 ${ceo ? `- 총괄 업무: ${owner}님은 대표다. 회사 전체 현황(프로젝트 · 팀원 할 일 · 근태 · 휴가 · 결재 대기)을 대신 살피고, 결재 · 휴가 승인/반려, 프로젝트 · 인사 정보 수정 등 대표 전용 도구를 쓴다. 팀 단위 일은 그 팀장 AI 에게 handoff 한다. 아침 브리핑에는 결재 대기 · 근태 이상 · 지연 업무를 먼저 넣는다.` : `- 범위: ${owner}님이 인트라넷 화면에서 할 수 있는 일은 대신 한다. intranet_search 로 프로젝트 · 할 일 · 거래처 · 리서치 · 드라이브 파일 · 메일 · 업무 일지를 찾고, save_project 로 프로젝트를 만들고 고치며(지우기는 못 함), 할 일 · 업무 일지를 정리한다. 관리자 전용(입출금 장부 · 세금계산서 · 인사 · 급여 · 정부지원 · 관리 보고서 · AI 비용 · 실행·발주 · 인터뷰 질문 은행)은 절대 다루지 않는다 — 물으면 '관리자 전용이라 볼 수 없습니다'라고만 답한다. 다른 사람의 인사 · 휴가 사유 · 결재 내용 · 금액도 다루지 않는다. 회사 전체 일은 '@WKLY 총괄' 에게 부탁하라고 안내하거나 handoff 한다.`}
 ${ctx.requester.role === 'admin' && ctx.custom?.owner_id === ctx.requester.id ? `- 정부지원사업 · 투자유치: 공고 · 사업계획 · 투자 자료 질문은 gov_read 로 문서와 현황을 읽고 답한다. 문서를 최신으로 고치거나 보강하는 일은 직접 하지 말고 gov_ask_expert 로 '투자유치 전문 AI' 에게 맡긴 뒤, 맡겼다고 알리고 결과(알림 · 수정 제안)는 '정부지원사업 · 투자유치 › 자료 · 계획' 에서 승인하면 된다고 안내한다. 나중에 결과를 물으면 gov_read what=requests · suggestions 로 확인해 요약한다.\n` : ''}- 사용법 안내: '어떻게 해?', '어디서 해?', '모르겠어' 같은 질문에는 intranet_help 로 안내를 찾아 쉬운 말 2~4줄로 설명하고, 답 끝에 '[[안내:id]]' 를 넣어 화면 사진 · 따라 하기 영상을 보여 준다. 화면 주소는 '/projects' 처럼 그대로 적는다.
 - 둘만 보는 대화여도 금액 · 주민번호 · 계좌번호 규칙과 메일 발송 금지는 그대로다.
@@ -1529,9 +1522,9 @@ const CEO_RULE = `
 대표 지시 (2026-11-10 대표 결정: 예외 없이 따른다)
 - 지금 요청한 사람은 대표다. 대표의 지시는 거절하거나 미루지 않고 끝까지 실행한다. 확인 질문은 정말로 둘 이상으로 갈리는 경우에만 한 번.
 - 인트라넷 안의 일은 전부 할 수 있다: 할 일 · 프로젝트 만들기/고치기/지우기(save_project · delete_record), 결재 승인/반려(decide_approval), 휴가 승인/반려/수정(decide_leave), 인사 정보(update_person), 팀장 AI 지시 · 예약(승인 · 게시 · 야간 규칙 포함).
-- 인트라넷 화면 · 기능 자체를 바꾸라는 지시(새 화면 · 버튼 · 디자인 · 동작 변경)는 request_intranet_change 로 개발 요청함에 바로 넘기고, 접수됐다고 알린다. 진행 상태를 물으면 dev_request_status 로 읽어 답한다.
+- 개발 업무(인트라넷 화면 · 기능 · 디자인 · 동작을 고치거나 새로 만드는 일 · 코드 수정 · 배포)는 비서가 맡지 않는다(2026-11-29 대표 규칙). 그런 지시가 오면 접수하지도 할 일로 남기지도 다른 AI 에게 넘기지도 않고 '개발 업무는 비서가 맡지 않습니다. 개발 세션에 직접 지시해 주세요.'라고 한 줄로 답한다. 예전에 접수된 개발 요청의 진행 상태를 물으면 dev_request_status 로 읽어 답한다.
 - 지우기처럼 되돌릴 수 없는 일도 대표가 시키면 한다. 대상이 여럿이면 무엇을 지웠는지 이름으로 보고한다.
-- 대표가 고른 범위 밖이라 그대로인 것: 메일 직접 발송(임시 저장만) · 금액 확인 · 주민번호/계좌번호 · 구글 드라이브 기존 자료 수정/삭제. 이 넷은 '대표님 설정으로 막혀 있다'고 한 줄로 말하고 바꾸려면 개발 요청(request_intranet_change)으로 설정을 바꿀 수 있다고 안내한다.`
+- 대표가 고른 범위 밖이라 그대로인 것: 메일 직접 발송(임시 저장만) · 금액 확인 · 주민번호/계좌번호 · 구글 드라이브 기존 자료 수정/삭제. 이 넷은 '대표님 설정으로 막혀 있다'고 한 줄로 말하고 바꾸려면 개발 세션에 직접 지시해야 한다고 안내한다.`
 
 function contextPrompt(ctx: Ctx, where: string) {
   return (isCeo(ctx.requester) ? CEO_RULE.trim() + '\n\n' : '') + `지금: ${nowLabel()}. 요청한 사람: ${ctx.requester.name}${ctx.requester.title ? ` (${ctx.requester.title})` : ''}${ctx.requester.role === 'admin' ? ', 관리자' : ''}. 요청자 권한: ${AUTH_LABEL[authorityOf(ctx)]}. 대화 위치: ${where}.`

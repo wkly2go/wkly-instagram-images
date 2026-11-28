@@ -1,7 +1,7 @@
 /**
  * 모든 카드 접기 (대표 지시 2026-11-28 '모든 카드는 접을 수 있게 만들고 기본은 접은 상태야' · 범위 확인: 인트라넷 전체 카드)
- *  - 제목 줄(.section-h 등)이 있는 묶음은 제목만 보이고, 제목을 누르면 펼쳐짐 · 다시 누르면 접힘
- *  - 펼친 것은 이 브라우저에 기억(localStorage wkly-card-open · 화면 주소 + 제목) → 다음에 열어도 펼쳐져 있음
+ *  - 2026-11-29 대표 '전부 접은거 열어' → 기본은 펼친 상태. 제목 줄(.section-h 등)을 누르면 접히고 다시 누르면 펼쳐짐
+ *  - 접은 것만 이 브라우저에 기억(localStorage wkly-card-shut · 화면 주소 + 제목) → 다음에 열어도 접혀 있음 (예전 wkly-card-open 은 안 씀)
  *  - 알림 · 링크로 특정 항목을 열 때(주소에 id 등)는 그 화면에서 접지 않음 — 찾는 것이 가려지지 않게
  *  - React 가 그린 요소에는 data-* 표시만 붙임(요소를 넣거나 빼지 않음) · 모양은 mono.css [data-fold-head]
  */
@@ -9,7 +9,7 @@ const HEAD = '.section-h, .section-head, .sec-head, .week-day-h, .dash-card > :f
 const SKIP = '.modal, .dialog, .modal-col, .scrim, .board-page, .ast-panel, .chat-dock, .profile, .weekly-print, [data-no-fold]'
 /** 제목 줄이 없는 묶음(숫자 카드 줄 · 오른쪽 일정 칸): 묶음 위에 이름 띠를 CSS 로 그려 그것을 눌러 접고 폄 */
 const GROUPS: [string, string][] = [['.dash-kpis, .kpis, .home-kpis, .ledger-kpis, .weekly-kpis', '숫자 요약'], ['.right-sched', '일정']]
-const KEY = 'wkly-card-open'
+const KEY = 'wkly-card-shut'
 /** 주소에 이런 값이 있으면 특정 항목을 여는 길 → 접지 않음 */
 const DIRECT = /[?&](id|inquiry|interview|item|task|project|open|room|thread|week|user)=/
 
@@ -73,14 +73,14 @@ function scan() {
   // start folded too; other direct links (a specific inquiry, task, room …) still open unfolded
   const search = location.pathname === '/projects' ? location.search.replace(/([?&])id=[^&]*/g, '$1') : location.search
   const direct = DIRECT.test(search)
-  const open = load()
+  const shut = load()
   const path = location.pathname + (new URLSearchParams(location.search).get('tab') ? `?tab=${new URLSearchParams(location.search).get('tab')}` : '')
   for (const [sel, label] of GROUPS) roots.forEach(root => root.querySelectorAll<HTMLElement>(sel).forEach((g, i) => {
     if (skipped(g) || g.parentElement?.closest('[data-fold-group]')) return
     const key = cardKey(path, `${label} ${i + 1}`)
     g.dataset.foldKey = key
     g.dataset.foldLabel = label
-    if (g.dataset.foldGroup === undefined) g.dataset.foldGroup = direct || open[key] ? '0' : '1'
+    if (g.dataset.foldGroup === undefined) g.dataset.foldGroup = !direct && shut[key] ? '1' : '0'
   }))
   roots.forEach(main => main.querySelectorAll<HTMLElement>(HEAD).forEach(head => {
     if (skipped(head)) return
@@ -88,7 +88,7 @@ function scan() {
     if (!title) return
     const key = cardKey(path, title)
     head.dataset.foldKey = key
-    const want = direct ? false : !open[key]
+    const want = direct ? false : !!shut[key]
     // 이미 같은 상태면 형제 표시만 다시 맞춤 (새로 그려진 줄이 있을 수 있음)
     apply(head, head.dataset.foldHead === undefined ? want : head.dataset.foldHead === '1')
   }))
@@ -107,7 +107,7 @@ export function startFoldCards() {
   const toggle = (head: HTMLElement) => {
     const folded = head.dataset.foldHead !== '1'
     apply(head, folded)
-    if (head.dataset.foldKey) save(setOpen(load(), head.dataset.foldKey, !folded))
+    if (head.dataset.foldKey) save(setOpen(load(), head.dataset.foldKey, folded))
   }
   document.addEventListener('click', e => {
     const t = e.target as HTMLElement | null
@@ -115,7 +115,7 @@ export function startFoldCards() {
     if (t?.dataset.foldGroup !== undefined && e.target === t) {
       const folded = t.dataset.foldGroup !== '1'
       t.dataset.foldGroup = folded ? '1' : '0'
-      if (t.dataset.foldKey) save(setOpen(load(), t.dataset.foldKey, !folded))
+      if (t.dataset.foldKey) save(setOpen(load(), t.dataset.foldKey, folded))
       return
     }
     const head = t?.closest<HTMLElement>('[data-fold-head]')
