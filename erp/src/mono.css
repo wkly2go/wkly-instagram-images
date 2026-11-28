@@ -842,3 +842,28 @@ html:not(.side-rail) .side-nav-group.shut .side-item { visibility: hidden; }
 html.side-rail .side-group-ico, html.side-rail .side-group-chev { display: none; }
 @media (prefers-reduced-motion: reduce) { .side-group-fold { transition: none; } }
 .app-page .side-group-label > .grow { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+/* 2026-11-28 대표 '채팅과 sns로 수정해': the chat column header is a two-way switch */
+.dock-seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 6px; border: 1px solid var(--fx-stroke); background: #eceef1; }
+.dock-seg button { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 12px; border: 0; border-radius: 4px; background: transparent; color: #5d6573; font: inherit; font-size: var(--fs-body); cursor: pointer; white-space: nowrap; }
+.dock-seg button.on { background: #fff; color: var(--v9-ink); font-weight: 600; box-shadow: 0 0 0 1px var(--neon-line), var(--neon-leak); }
+/* 대표 '내 비서 업무 지시로 수정해': the corner button carries its name */
+html:not([data-theme="dark"]) .ast-fab:is(#_, .ast-fab), html:not([data-theme="dark"]) .ast-fab:is(#_, .ast-fab):hover { width: auto; height: 42px; padding: 0 14px !important; gap: 8px; font-size: var(--fs-body); color: var(--v9-ink); }
+html:not([data-theme="dark"]) .ast-fab:is(#_, .ast-fab) span { display: inline; font-weight: 600; white-space: nowrap; }
+html:not([data-theme="dark"]) .ast-fab svg { width: 18px; height: 18px; }
+/* 대표 '간격이 너무 넓어': menu tiles sit close together */
+html:not(.side-rail) .app-page .profile .side-nav:is(#_, .side-nav) { gap: 4px; }
+html:not(.side-rail) .app-page .side-nav-group:is(#_, .side-nav-group) { gap: 0; margin: 0 !important; padding: 0 !important; }
+html:not(.side-rail):not([data-theme="dark"]) .app-page .side-group-label:is(#_, .side-group-label) { margin: 0 !important; height: 40px; }
+/* 대표 '디자인 수정해' (2026-11-28): the lower part of the left panel — no boxes inside boxes; controls share one height and corner */
+html:not(.side-rail):not([data-theme="dark"]) .app-page .profile :is(.today-is, .side-tools):is(#_, .today-is, .side-tools) { border: 0 !important; box-shadow: none !important; background: none !important; padding: 0 !important; border-radius: 0 !important; }
+html:not(.side-rail) .app-page .profile .today-is:is(#_, .today-is) { display: flex; align-items: center; gap: 6px; margin-top: 8px; padding-top: 10px !important; border-top: 1px solid var(--fx-stroke) !important; }
+html:not(.side-rail) .app-page .profile .today-is > .t-meta { display: none; }
+html:not(.side-rail):not([data-theme="dark"]) .app-page .profile .today-is select:is(#_, select) { flex: 1; min-width: 0; height: 34px; border-radius: 4px !important; border: 1px solid var(--fx-stroke) !important; background-color: #fff !important; box-shadow: none !important; }
+html:not(.side-rail):not([data-theme="dark"]) .app-page .profile .today-ok:is(#_, .today-ok) { flex: none; height: 34px; padding: 0 14px; border-radius: 4px !important; border: 1px solid var(--neon-line) !important; background: #fff !important; color: var(--v9-ink) !important; font-weight: 600; box-shadow: var(--neon-leak) !important; }
+html:not(.side-rail) .app-page .profile .status-msg { color: var(--tx-sub); line-height: 1.5; padding: 2px 0; }
+html:not(.side-rail) .app-page .profile .side-tools:is(#_, .side-tools) { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+html:not(.side-rail):not([data-theme="dark"]) .app-page .profile .side-tools .quick-btn:is(#_, .quick-btn) { justify-content: center; height: 34px; padding: 0 6px; border-radius: 4px !important; border: 1px solid var(--fx-stroke) !important; background: #fff !important; box-shadow: none !important; white-space: nowrap; font-size: var(--fs-body); }
+html:not(.side-rail) .app-page .profile .side-tools:is(#_, .side-tools) { grid-template-columns: auto minmax(0, 1fr); }
+html:not(.side-rail) .app-page .profile .side-tools .quick-btn:is(#_, .quick-btn) { min-width: 0; overflow: hidden; text-overflow: ellipsis; display: block; line-height: 32px; text-align: center; }
+html:not(.side-rail) .app-page .profile .side-tools a.quick-btn:is(#_, .quick-btn) { display: inline-flex; align-items: center; gap: 4px; padding: 0 10px; }

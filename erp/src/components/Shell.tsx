@@ -3,7 +3,7 @@ import { useMyAgents } from './AgentDesk'
 import { MobileAppBar, TopAppButton } from './InstallCard'
 import { useTheme } from '../lib/theme'
 import { menuColor } from '../lib/menuColors'
-import { PencilRuler, Truck, Inbox, Calculator, Sigma, Building2, Layers, GraduationCap, Ruler, BookOpen, Bookmark, Bot, MonitorPlay, ListTodo, Plus, Search, Briefcase, HardDrive, ChevronDown, ChevronLeft, PenLine, ChevronRight, CircleHelp, PanelLeftClose, PanelLeftOpen, ClipboardCheck, FolderKanban, Home, Library, Megaphone, MessageCircle, MoreHorizontal, Settings, Users, UserRound, Landmark, FileQuestion, HandCoins, type LucideIcon } from 'lucide-react'
+import { PencilRuler, Truck, Inbox, Calculator, Sigma, Building2, Layers, GraduationCap, Ruler, BookOpen, Bookmark, Bot, ListTodo, Plus, Search, Briefcase, HardDrive, ChevronDown, ChevronLeft, PenLine, ChevronRight, CircleHelp, PanelLeftClose, PanelLeftOpen, ClipboardCheck, FolderKanban, Home, Library, Megaphone, MessageCircle, MoreHorizontal, Settings, Users, UserRound, Landmark, FileQuestion, HandCoins, type LucideIcon } from 'lucide-react'
 import { accessSource, isDesktopApp } from '../lib/desktop'
 import { useAttendance } from '../lib/attendance'
 import { AssignTaskModal } from './AssignTask'
@@ -346,13 +346,16 @@ function ChatDock() {
   return (
     <aside className={`chat-dock${media ? ' media' : ''}`} aria-label="채팅" style={{ width: shownWidth }}>
       <div className="chat-dock-h">
-        <MessageCircle size={15} aria-hidden="true" />
-        <b>채팅</b>
-        {unread > 0 && <span className="side-n">{unread > 99 ? '99+' : unread}</span>}
+        <div className="dock-seg" role="tablist" aria-label="채팅 · SNS">
+          <button type="button" role="tab" aria-selected={!media} className={media ? '' : 'on'} onClick={() => { if (media) flipMedia() }} title="채팅 보기">
+            채팅
+            {unread > 0 && <span className="side-n">{unread > 99 ? '99+' : unread}</span>}
+          </button>
+          <button type="button" role="tab" aria-selected={media} className={media ? 'on' : ''} onClick={() => { if (!media) flipMedia() }} title="SNS 인기 영상 보기 — 유튜브 · 인스타그램 · 틱톡">
+            SNS
+          </button>
+        </div>
         <span className="grow" />
-        <button type="button" className={`ast-icon md-toggle${media ? ' on' : ''}`} onClick={flipMedia} aria-pressed={media} aria-label={media ? '채팅으로 돌아가기' : '영상 보기'} title={media ? '채팅으로 돌아가기' : '영상 보기 — 유튜브 · 인스타그램 · 틱톡'}>
-          {media ? <MessageCircle size={16} aria-hidden="true" /> : <MonitorPlay size={16} aria-hidden="true" />}
-        </button>
         <AssistantSettingsButton />
         <Link to="/chat" className="chat-dock-full" title="방 만들기 · 나중에 보기 · 스레드는 전체 화면에서">
           전체 화면
