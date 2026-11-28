@@ -1,0 +1,58 @@
+import { strict as assert } from 'node:assert'
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+import { build, change, color, findPage, nextPage, remove, view, wrap, type El } from '../supabase/functions/board-mcp/elements.ts'
+
+const NEED = ['id', 'type', 'x', 'y', 'width', 'height', 'angle', 'strokeColor', 'backgroundColor', 'fillStyle', 'strokeWidth', 'strokeStyle', 'roughness', 'opacity', 'groupIds', 'frameId', 'roundness', 'seed', 'version', 'versionNonce', 'isDeleted', 'boundElements', 'updated', 'link', 'locked']
+
+test('every built element carries the full stored field set', () => {
+  const page = nextPage([], 'slide')
+  const all = [page, ...build({ type: 'rect', x: 10, y: 10, text: '안녕' }, [page]), ...build({ type: 'text', x: 0, y: 0, text: 'a' }, []), ...build({ type: 'arrow', x: 0, y: 0, x2: 100, y2: 50 }, []), ...build({ type: 'note', x: 0, y: 0, text: '메모' }, [])]
+  for (const e of all) for (const k of NEED) assert.ok(k in e, `${e.type} lacks ${k}`)
+  const t = all.find(e => e.type === 'text')!
+  for (const k of ['text', 'originalText', 'fontSize', 'fontFamily', 'textAlign', 'verticalAlign', 'containerId', 'autoResize', 'lineHeight']) assert.ok(k in t)
+  const a = all.find(e => e.type === 'arrow')!
+  assert.deepEqual(a.points, [[0, 0], [100, 50]])
+  assert.equal(a.endArrowhead, 'arrow')
+})
+
+test('page coordinates are relative to the page and elements join it', () => {
+  const p1 = nextPage([], 'slide'), p2 = nextPage([p1], 'slide')
+  assert.equal(p2.x, 1920 + 120)
+  const [r, label] = build({ type: 'rect', x: 100, y: 200, w: 400, h: 100, text: '제목', page: 2 }, [p1, p2])
+  assert.equal(r.x, p2.x + 100); assert.equal(r.frameId, p2.id)
+  assert.equal(label.frameId, p2.id); assert.deepEqual(label.groupIds, r.groupIds)
+  assert.ok(label.y > r.y && label.y + label.height < r.y + r.height)
+  assert.equal(findPage([p1, p2], p2.id)?.id, p2.id)
+  assert.throws(() => build({ type: 'rect', x: 0, y: 0, page: 9 }, [p1, p2]), /page/)
+  const v = view({ elements: [p1, p2, r, label], files: {} })
+  assert.equal(v.pages.length, 2); assert.equal(v.elements[0].page, 2); assert.equal(v.elements[0].x, 100)
+  assert.equal(view({ elements: [p1, p2, r, label], files: {} }, { page: 1 }).total, 0)
+})
+
+test('edits bump the version so open editors take them, removal is a mark', () => {
+  const [t] = build({ type: 'text', x: 0, y: 0, text: '가나다', w: 300 }, [])
+  const c = change([t], [{ id: t.id, text: '아주 긴 글 '.repeat(30), x: 50 }, { id: 'none', x: 1 }])
+  assert.equal(c.elements[0].version, 2); assert.equal(c.elements[0].x, 50); assert.deepEqual(c.missing, ['none'])
+  assert.ok(String(c.elements[0].text).includes('\n')); assert.equal(c.elements[0].width, 300)
+  const p = nextPage([], 'slide'); const [r] = build({ type: 'rect', x: 0, y: 0, page: 1 }, [p])
+  const out = remove([p, r], [p.id])
+  assert.equal(out.elements[0].isDeleted, true); assert.equal(out.elements[1].frameId, null); assert.equal(out.elements[1].isDeleted, false)
+})
+
+test('only plain colours pass and long words wrap', () => {
+  assert.equal(color('#FF3D9A', '#000'), '#ff3d9a'); assert.equal(color('url(x)', '#000'), '#000'); assert.equal(color('transparent', '#000'), 'transparent')
+  assert.ok(wrap('가'.repeat(40), 20, 200).length >= 4)
+  assert.deepEqual(wrap('a\nb', 20, 200), ['a', 'b'])
+})
+
+test('the server checks the key first and keeps write tools from read-only keys', () => {
+  const src = readFileSync(new URL('../supabase/functions/board-mcp/index.ts', import.meta.url), 'utf8')
+  assert.ok(src.indexOf('const key = await keyOf(req)') < src.indexOf('await req.json()'))
+  assert.match(src, /tool\.write && !key\.can_write/)
+  assert.match(src, /board_ai_save/)
+  assert.doesNotMatch(src, /\.delete\(\)/)
+  const sql = readFileSync(new URL('../supabase/migrations/20261129010000_board_ai_connector.sql', import.meta.url), 'utf8')
+  assert.match(sql, /revoke all on function public\.board_ai_key_check\(text\)[^;]+from public, anon, authenticated/)
+  assert.doesNotMatch(sql, /token text|values \([^)]*\bt\b,/)
+})
