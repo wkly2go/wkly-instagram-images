@@ -27,6 +27,12 @@ const store = (k: string, v: unknown) => {
   }
 }
 
+const GO = [
+  { key: 'youtube', label: 'YouTube', mark: '▶', url: 'https://www.youtube.com/' },
+  { key: 'instagram', label: 'Instagram', mark: '◎', url: 'https://www.instagram.com/' },
+  { key: 'tiktok', label: 'TikTok', mark: '♪', url: 'https://www.tiktok.com/' },
+] as const
+
 const clock = () => new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })
 
 export default function MediaDeck() {
@@ -103,9 +109,16 @@ export default function MediaDeck() {
   const pick = (d: Device) => {
     setDevice(d)
     store(DEVICE_KEY, d)
+    window.dispatchEvent(new CustomEvent('wkly-media-device', { detail: d }))
   }
 
   const spec = DEVICES[device]
+  const goSite = (url: string) => {
+    const w = Math.min(spec.w, window.screen.availWidth - 40)
+    const h = Math.min(spec.h, window.screen.availHeight - 60)
+    const win = window.open(url, 'wkly-media-site', `popup=yes,width=${w},height=${h},left=${Math.max(0, window.screenX + 80)},top=${Math.max(0, window.screenY + 60)}`)
+    if (!win) window.open(url, '_blank', 'noopener')
+  }
   // 2026-11-28 대표 '각 기기의 사이즈에 맞게 화면이 반응하도록': the screen keeps the chosen device's shape, as large as the
   // space allows, and everything inside is laid out at that device's real size, then scaled down to fit
   const scale = fitScale(device, box.w, box.h)
@@ -151,6 +164,16 @@ export default function MediaDeck() {
                   <input className="md-input" value={text} onChange={e => setText(e.target.value)} placeholder="유튜브 · 인스타그램 · 틱톡 주소 붙여 넣기" aria-label="영상 주소" />
                   <button type="submit">열기</button>
                 </form>
+                {/* 2026-11-28 대표 '유튜브와 틱톡 인스타그램으로 바로 연결할 수 있도록 버튼': the sites' own pages cannot play inside
+                    the intranet, so each button opens the site in a window the size of the chosen device */}
+                <div className="md-go">
+                  {GO.map(g => (
+                    <button key={g.key} type="button" className={`md-go-btn ${g.key}`} onClick={() => goSite(g.url)} title={`${g.label} 바로 열기 (${spec.label} 크기 창)`}>
+                      <span className="md-go-mark" aria-hidden="true">{g.mark}</span>
+                      {g.label}
+                    </button>
+                  ))}
+                </div>
                 {recent.length > 0 && <MediaList title="최근 본 것" items={recent} onPlay={play} />}
                 <MediaList title="지금 뜨는 영상" items={trend ?? []} onPlay={play} empty={trend === null ? '불러오는 중…' : '트렌드 · 밈 리서치에 영상 주소가 아직 없습니다.'} />
               </div>
