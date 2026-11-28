@@ -2,7 +2,7 @@
 // Turns a pasted link into an official embed address. Only the platforms' own embed players are used.
 
 export type Platform = 'youtube' | 'instagram' | 'tiktok'
-export type Media = { platform: Platform; id: string; url: string; embed: string; thumb: string | null; title?: string; channel?: string; views?: number | null; short?: boolean }
+export type Media = { platform: Platform; id: string; url: string; embed: string; thumb: string | null; title?: string; channel?: string; views?: number | null; short?: boolean; ours?: boolean; image?: string }
 
 export const PLATFORM_LABEL: Record<Platform, string> = { youtube: 'YouTube', instagram: 'Instagram', tiktok: 'TikTok' }
 
@@ -80,7 +80,19 @@ export function fitScale(device: Device, boxW: number, boxH: number): number {
 }
 
 
-export type PopularRow = { platform: string; url: string; title: string; channel: string; views: number | null; is_short?: boolean }
+export type PopularRow = { platform: string; url: string; title: string; channel: string; views: number | null; is_short?: boolean; source?: string | null; media_url?: string | null; media_kind?: string | null }
+
+/** media_popular.source of rows collected from our own accounts (private.media_ours_tick). */
+export const OURS_SOURCE = '우리 계정'
+
+/** Our own posts for one platform, newest first — shown inside the phone, never as a link out. */
+export function oursFeed(all: Media[], platform: Platform): Media[] {
+  return all.filter(m => m.platform === platform && m.ours)
+}
+
+/** iframe sandbox for every embedded player: scripts and playback only — no pop-ups, no new tabs, no leaving the intranet
+ *  (2026-11-28 대표 '외부 링크로 연결 절대 하지 마'). */
+export const EMBED_SANDBOX = 'allow-scripts allow-same-origin allow-presentation'
 
 /** Korea popular list first (shorts before long videos, order kept), then links from our research text; no duplicates. */
 export function mergePopular(rows: PopularRow[], researchText: string, limit = 120): Media[] {
@@ -93,10 +105,13 @@ export function mergePopular(rows: PopularRow[], researchText: string, limit = 1
     seen.add(key)
     out.push(m)
   }
-  const sorted = [...rows.filter(r => r.is_short !== false), ...rows.filter(r => r.is_short === false)]
+  // our own posts keep their newest-first order; the popular list puts shorts first
+  const own = rows.filter(r => r.source === OURS_SOURCE)
+  const pop = rows.filter(r => r.source !== OURS_SOURCE)
+  const sorted = [...own, ...pop.filter(r => r.is_short !== false), ...pop.filter(r => r.is_short === false)]
   for (const r of sorted) {
     const m = parseMedia(r.url)
-    if (m && m.platform === r.platform) push({ ...m, title: r.title || undefined, channel: r.channel || undefined, views: r.views, short: r.is_short !== false })
+    if (m && m.platform === r.platform) push({ ...m, title: r.title || undefined, channel: r.channel || undefined, views: r.views, short: r.is_short !== false, ours: r.source === OURS_SOURCE, image: r.media_kind === 'image' && r.media_url ? r.media_url : undefined })
   }
   for (const m of mediaInText(researchText, limit)) push({ ...m, short: m.platform !== 'youtube' })
   return out
@@ -104,7 +119,7 @@ export function mergePopular(rows: PopularRow[], researchText: string, limit = 1
 
 /** Phone feed for one platform: vertical short videos only when there are any (쇼츠 · 릴스 중심), otherwise whatever we have. */
 export function phoneFeed(all: Media[], platform: Platform): Media[] {
-  const mine = all.filter(m => m.platform === platform)
+  const mine = all.filter(m => m.platform === platform && !m.ours)
   const shorts = mine.filter(m => m.short)
   return shorts.length > 0 ? shorts : mine
 }
@@ -117,10 +132,9 @@ export function viewsLabel(n: number): string {
 }
 
 
-/** Our own channels, shown inside the phone screen (2026-11-28 대표 '우리 계정으로 바로 연결되는 아이콘'). Official embed pages only.
- *  TikTok stays empty until the company handle is known — never guess a handle. */
-export const OUR_ACCOUNTS: Record<Platform, { name: string; embed: string } | null> = {
-  youtube: { name: '@WKLY-MAGAZINE', embed: 'https://www.youtube-nocookie.com/embed/videoseries?list=UUITLe5OTpW8s3Y9iAmDYqEw&playsinline=1&rel=0' },
-  instagram: { name: '@theweekly_magazine', embed: 'https://www.instagram.com/theweekly_magazine/embed/' },
+/** Our own account names, for labels only. TikTok stays empty until the company handle is known — never guess a handle. */
+export const OUR_ACCOUNTS: Record<Platform, { name: string } | null> = {
+  youtube: { name: '@WKLY-MAGAZINE' },
+  instagram: { name: '@theweekly_magazine' },
   tiktok: null,
 }
