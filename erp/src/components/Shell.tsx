@@ -114,15 +114,15 @@ const ICONS: Record<TabKey, LucideIcon> = {
 }
 const MAIN_TABS: TabKey[] = ['home', 'my', 'approvals', 'chat', 'projects', 'site']
 const SHORT: Partial<Record<TabKey, string>> = { my: '내 업무', approvals: '보고서', site: '현장' }
-const NAV_SHUT_KEY = 'wkly-side-groups-shut'
-const NAV_GROUPS: { label: string; tabs: TabKey[] }[] = [
-  { label: '업무', tabs: ['my', 'reportTemplates', 'approvals', 'projects'] },
+const NAV_SHUT_KEY = 'wkly-side-groups-open'
+const NAV_GROUPS: { label: string; icon?: LucideIcon; tabs: TabKey[] }[] = [
+  { label: '업무', icon: Briefcase, tabs: ['my', 'reportTemplates', 'approvals', 'projects'] },
   // 설계·견적 (인테리어 디자인 자동화) — 별도 묶음으로 세분화 (대표 지시 2026-11-15)
-  { label: '설계·견적', tabs: ['site', 'design', 'designOrders', 'designCards', 'designPrices', 'ilwi', 'designVendors', 'designMaterials', 'designLearn'] },
-  { label: '협업·자료', tabs: ['chat', 'drive', 'boards', 'team'] },
-  { label: '운영', tabs: ['sales', 'leads', 'ads'] },
+  { label: '설계·견적', icon: PencilRuler, tabs: ['site', 'design', 'designOrders', 'designCards', 'designPrices', 'ilwi', 'designVendors', 'designMaterials', 'designLearn'] },
+  { label: '협업·자료', icon: Users, tabs: ['chat', 'drive', 'boards', 'team'] },
+  { label: '운영', icon: Megaphone, tabs: ['sales', 'leads', 'ads'] },
   // AI 팀·비용은 관리 묶음으로 (대표 지시 2026-11-16) — 팀원에게는 이 묶음에 AI 팀·비용만 보이므로 이름을 '관리'로 보여 줌
-  { label: '관리자 전용', tabs: ['agents', 'ledger', 'interviewQuestions', 'gov', 'admin'] },
+  { label: '관리자 전용', icon: Settings, tabs: ['agents', 'ledger', 'interviewQuestions', 'gov', 'admin'] },
 ]
 
 export interface Summary {
@@ -434,13 +434,18 @@ function SideNav({ active, summary, onExpand }: { active: TabKey; summary: Summa
       {NAV_GROUPS.map(group => {
         const items = group.tabs.map(key => tabs.find(t => t.key === key)).filter((t): t is typeof tabs[number] => !!t)
         if (!items.length) return null
-        const closed = shut.includes(group.label)
+        // 2026-11-28 대표 '메뉴들을 아이콘으로 만들고 기본 아이콘을 누르면 확장되는 방식': each group is one raised icon tile,
+        // closed until pressed (the list in `shut` now holds the groups the user opened)
+        const closed = !shut.includes(group.label)
+        const GroupIcon = group.icon ?? ChevronDown
         const hidden = closed ? items.filter(t => t.key !== 'projects').reduce((a, t) => a + count(t.key), 0) : 0
-        return <div className={`side-nav-group${closed ? ' shut' : ''}`} key={group.label}>
+        return <div className={`side-nav-group${closed ? ' shut' : ''}${items.some(t => t.key === active) ? ' has-on' : ''}`} key={group.label}>
           <button type="button" className="side-group-label" onClick={() => toggleGroup(group.label)} aria-expanded={!closed} title={closed ? `${group.label} 펼치기` : `${group.label} 접기`}>
-            <ChevronDown size={12} aria-hidden="true" /><span className="grow">{group.label === '관리자 전용' && me.role !== 'admin' ? '관리' : group.label}</span>
+            <span className="side-group-ico" aria-hidden="true"><GroupIcon size={16} /></span><span className="grow">{group.label === '관리자 전용' && me.role !== 'admin' ? '관리' : group.label}</span>
             {hidden > 0 && <span className="side-n">{hidden > 99 ? '99+' : hidden}</span>}
+            <ChevronDown size={13} className="side-group-chev" aria-hidden="true" />
           </button>
+          <div className="side-group-fold"><div className="side-group-items">
           {items.map(t => {
             const Icon = ICONS[t.key]
             const n = count(t.key)
@@ -454,6 +459,7 @@ function SideNav({ active, summary, onExpand }: { active: TabKey; summary: Summa
               {n > 0 && <span className={`side-n ${t.key === 'projects' ? 'soft' : ''}`} aria-label={`${t.key === 'approvals' ? '처리할 보고서' : t.key === 'chat' ? '안 읽은 메시지' : '내 할 일'} ${n}개`}>{n > 99 ? '99+' : n}</span>}
             </a>
           })}
+          </div></div>
         </div>
       })}
       {!!summary.saved && !summary.countsError && (
