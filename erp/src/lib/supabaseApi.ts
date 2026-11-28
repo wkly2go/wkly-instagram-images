@@ -979,8 +979,11 @@ export function createSupabaseApi(url: string, key: string): Api {
 
     async listPopularMedia() {
       const since = new Date(Date.now() - 6 * 86400_000).toISOString().slice(0, 10)
-      const { data, error } = await sb.from('media_popular').select('platform, url, title, channel, views, is_short').gte('seen_on', since).order('seen_on', { ascending: false }).order('rank').limit(240)
-      return error ? [] : (data ?? [])
+      const { data, error } = await sb.from('media_popular').select('platform, url, title, channel, views, is_short, source, media_url, media_kind').gte('seen_on', since).order('seen_on', { ascending: false }).order('rank').limit(360)
+      if (!error) return data ?? []
+      // before the extra columns exist
+      const old = await sb.from('media_popular').select('platform, url, title, channel, views, is_short').gte('seen_on', since).order('seen_on', { ascending: false }).order('rank').limit(240)
+      return old.error ? [] : (old.data ?? [])
     },
     async listResearch() {
       return reads.run('research:list', async () => must(await sb.from('research_items').select(RESEARCH_LIST_COLUMNS).order('created_at', { ascending: false }).limit(500)) as unknown as ResearchSummary[])

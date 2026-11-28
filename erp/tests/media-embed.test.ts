@@ -50,3 +50,26 @@ test('viewsLabel', () => {
   assert.equal(viewsLabel(12345678), '1,235만')
   assert.equal(viewsLabel(250000000), '2.5억')
 })
+
+import { phoneFeed } from '../src/lib/mediaEmbed.ts'
+test('phoneFeed: shorts only when there are any', () => {
+  const all = mergePopular([
+    { platform: 'youtube', url: 'https://www.youtube.com/watch?v=AAAAAAAAAAA', title: '', channel: '', views: 1, is_short: false },
+    { platform: 'youtube', url: 'https://www.youtube.com/shorts/BBBBBBBBBBB', title: '', channel: '', views: 1, is_short: true },
+  ], 'https://youtu.be/CCCCCCCCCCC https://www.tiktok.com/@a/video/1234567890123')
+  assert.deepEqual(phoneFeed(all, 'youtube').map(m => m.id), ['BBBBBBBBBBB'])
+  assert.deepEqual(phoneFeed(all, 'tiktok').map(m => m.id), ['1234567890123'])
+  assert.deepEqual(phoneFeed(mergePopular([], 'https://youtu.be/CCCCCCCCCCC'), 'youtube').map(m => m.id), ['CCCCCCCCCCC'])
+})
+
+import { oursFeed, EMBED_SANDBOX, OURS_SOURCE } from '../src/lib/mediaEmbed.ts'
+test('our own posts stay out of the popular feed and never get a way out', () => {
+  const all = mergePopular([
+    { platform: 'instagram', url: 'https://www.instagram.com/p/Cabcdef123/', title: 'ours', channel: 'x', views: null, is_short: false, source: OURS_SOURCE, media_url: 'https://cdn.example/a.jpg', media_kind: 'image' },
+    { platform: 'instagram', url: 'https://www.instagram.com/reel/Czzzzzz999/', title: 'pop', channel: 'y', views: null, is_short: true, source: '웹 검색' },
+  ], '')
+  assert.deepEqual(oursFeed(all, 'instagram').map(m => m.id), ['Cabcdef123'])
+  assert.equal(oursFeed(all, 'instagram')[0].image, 'https://cdn.example/a.jpg')
+  assert.deepEqual(phoneFeed(all, 'instagram').map(m => m.id), ['Czzzzzz999'])
+  assert.ok(!/popups|top-navigation/.test(EMBED_SANDBOX))
+})

@@ -2,7 +2,7 @@
 // Turns a pasted link into an official embed address. Only the platforms' own embed players are used.
 
 export type Platform = 'youtube' | 'instagram' | 'tiktok'
-export type Media = { platform: Platform; id: string; url: string; embed: string; thumb: string | null; title?: string; channel?: string; views?: number | null }
+export type Media = { platform: Platform; id: string; url: string; embed: string; thumb: string | null; title?: string; channel?: string; views?: number | null; short?: boolean; ours?: boolean; image?: string }
 
 export const PLATFORM_LABEL: Record<Platform, string> = { youtube: 'YouTube', instagram: 'Instagram', tiktok: 'TikTok' }
 
@@ -80,7 +80,19 @@ export function fitScale(device: Device, boxW: number, boxH: number): number {
 }
 
 
-export type PopularRow = { platform: string; url: string; title: string; channel: string; views: number | null; is_short?: boolean }
+export type PopularRow = { platform: string; url: string; title: string; channel: string; views: number | null; is_short?: boolean; source?: string | null; media_url?: string | null; media_kind?: string | null }
+
+/** media_popular.source of rows collected from our own accounts (private.media_ours_tick). */
+export const OURS_SOURCE = '우리 계정'
+
+/** Our own posts for one platform, newest first — shown inside the phone, never as a link out. */
+export function oursFeed(all: Media[], platform: Platform): Media[] {
+  return all.filter(m => m.platform === platform && m.ours)
+}
+
+/** iframe sandbox for every embedded player: scripts and playback only — no pop-ups, no new tabs, no leaving the intranet
+ *  (2026-11-28 대표 '외부 링크로 연결 절대 하지 마'). */
+export const EMBED_SANDBOX = 'allow-scripts allow-same-origin allow-presentation'
 
 /** Korea popular list first (shorts before long videos, order kept), then links from our research text; no duplicates. */
 export function mergePopular(rows: PopularRow[], researchText: string, limit = 120): Media[] {
@@ -93,13 +105,23 @@ export function mergePopular(rows: PopularRow[], researchText: string, limit = 1
     seen.add(key)
     out.push(m)
   }
-  const sorted = [...rows.filter(r => r.is_short !== false), ...rows.filter(r => r.is_short === false)]
+  // our own posts keep their newest-first order; the popular list puts shorts first
+  const own = rows.filter(r => r.source === OURS_SOURCE)
+  const pop = rows.filter(r => r.source !== OURS_SOURCE)
+  const sorted = [...own, ...pop.filter(r => r.is_short !== false), ...pop.filter(r => r.is_short === false)]
   for (const r of sorted) {
     const m = parseMedia(r.url)
-    if (m && m.platform === r.platform) push({ ...m, title: r.title || undefined, channel: r.channel || undefined, views: r.views })
+    if (m && m.platform === r.platform) push({ ...m, title: r.title || undefined, channel: r.channel || undefined, views: r.views, short: r.is_short !== false, ours: r.source === OURS_SOURCE, image: r.media_kind === 'image' && r.media_url ? r.media_url : undefined })
   }
-  for (const m of mediaInText(researchText, limit)) push(m)
+  for (const m of mediaInText(researchText, limit)) push({ ...m, short: m.platform !== 'youtube' })
   return out
+}
+
+/** Phone feed for one platform: vertical short videos only when there are any (쇼츠 · 릴스 중심), otherwise whatever we have. */
+export function phoneFeed(all: Media[], platform: Platform): Media[] {
+  const mine = all.filter(m => m.platform === platform && !m.ours)
+  const shorts = mine.filter(m => m.short)
+  return shorts.length > 0 ? shorts : mine
 }
 
 /** 12345678 → '1,235만', 5400 → '5,400' */
@@ -107,4 +129,12 @@ export function viewsLabel(n: number): string {
   if (n >= 100_000_000) return `${(n / 100_000_000).toFixed(1).replace(/\.0$/, '')}억`
   if (n >= 10_000) return `${Math.round(n / 10_000).toLocaleString('ko-KR')}만`
   return n.toLocaleString('ko-KR')
+}
+
+
+/** Our own account names, for labels only. TikTok stays empty until the company handle is known — never guess a handle. */
+export const OUR_ACCOUNTS: Record<Platform, { name: string } | null> = {
+  youtube: { name: '@WKLY-MAGAZINE' },
+  instagram: { name: '@theweekly_magazine' },
+  tiktok: null,
 }

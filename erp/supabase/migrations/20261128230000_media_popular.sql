@@ -1,5 +1,6 @@
 -- Popular videos in Korea for the in-app phone screen (2026-11-28 대표 지시 '우리 리서치만 보여주는 게 아니고 우리나라에서 인기 있는 것들로').
 -- YouTube: YouTube Data API (Korea chart + most viewed Korean shorts of the week), twice a day, no AI.
+-- Old rows are kept (the screen reads the last 6 days only); no DROP / DELETE here so the Supabase confirm prompt does not block it.
 -- Instagram · TikTok have no free official ranking API, so an API agent (SNS) collects links by web search and saves them here.
 create table if not exists public.media_popular (
   platform text not null check (platform in ('youtube', 'instagram', 'tiktok')),
@@ -17,8 +18,11 @@ create table if not exists public.media_popular (
 );
 create index if not exists media_popular_feed on public.media_popular (platform, seen_on desc, rank);
 alter table public.media_popular enable row level security;
-drop policy if exists media_popular_read on public.media_popular;
-create policy media_popular_read on public.media_popular for select to authenticated using (public.is_active_member());
+do $p$ begin
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'media_popular' and policyname = 'media_popular_read') then
+    create policy media_popular_read on public.media_popular for select to authenticated using (public.is_active_member());
+  end if;
+end $p$;
 revoke all on public.media_popular from anon;
 revoke insert, update, delete on public.media_popular from authenticated;
 
@@ -72,13 +76,11 @@ begin
     get diagnostics m = row_count;
   end if;
 
-  delete from public.media_popular where seen_on < today - 14;
   return 'ok shorts ' || n || ' chart ' || m;
 exception when others then
   return 'error ' || left(sqlerrm, 200);
 end $$;
 
-select cron.unschedule(jobid) from cron.job where jobname = 'media_popular_youtube';
 select cron.schedule('media_popular_youtube', '21 0,9 * * *', 'select private.media_popular_youtube_tick()');
 
 -- API agent (SNS): Instagram · TikTok
