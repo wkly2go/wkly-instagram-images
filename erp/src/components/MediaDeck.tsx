@@ -3,13 +3,12 @@
 // white body, dark screen with a status line, speaker grille, and a key pad (two large keys, two small).
 // Videos play only through each platform's own embed player. Nothing is saved on the server; recent links stay in this browser.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ExternalLink, RotateCw, Wifi } from 'lucide-react'
+import { Wifi } from 'lucide-react'
 import './MediaDeck.css'
 import { useApp } from '../lib/app'
 import { DEVICES, fitScale, mediaInText, parseMedia, PLATFORM_LABEL, type Device, type Media } from '../lib/mediaEmbed'
 
 const RECENT_KEY = 'wkly-media-recent'
-const DEVICE_KEY = 'wkly-media-device'
 
 const load = <T,>(k: string, d: T): T => {
   try {
@@ -37,14 +36,13 @@ const clock = () => new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', mi
 
 export default function MediaDeck() {
   const { api, toast } = useApp()
-  const [device, setDevice] = useState<Device>(() => {
-    const d = load<string>(DEVICE_KEY, 'iphone')
-    return d in DEVICES ? (d as Device) : 'iphone'
-  })
+  // 2026-11-28 대표 '아이패드와 맥북은 삭제해': iPhone only
+  const device: Device = 'iphone'
   const [now, setNow] = useState<Media | null>(null)
   const [recent, setRecent] = useState<Media[]>(() => load<Media[]>(RECENT_KEY, []).filter(m => m && m.embed))
   const [trend, setTrend] = useState<Media[] | null>(null)
   const [text, setText] = useState('')
+  const [tab, setTab] = useState<Media['platform'] | null>(null)
   const [reload, setReload] = useState(0)
   const [time, setTime] = useState(clock())
   const area = useRef<HTMLDivElement>(null)
@@ -106,11 +104,6 @@ export default function MediaDeck() {
     setNow(null)
     window.setTimeout(() => document.querySelector<HTMLInputElement>('.md-input')?.focus(), 0)
   }
-  const pick = (d: Device) => {
-    setDevice(d)
-    store(DEVICE_KEY, d)
-    window.dispatchEvent(new CustomEvent('wkly-media-device', { detail: d }))
-  }
 
   const spec = DEVICES[device]
   const goSite = (url: string) => {
@@ -122,6 +115,11 @@ export default function MediaDeck() {
   // 2026-11-28 대표 '각 기기의 사이즈에 맞게 화면이 반응하도록': the screen keeps the chosen device's shape, as large as the
   // space allows, and everything inside is laid out at that device's real size, then scaled down to fit
   const scale = fitScale(device, box.w, box.h)
+  // tell the dock the widest this screen can be at the height available (the dock never needs to be wider)
+  useEffect(() => {
+    if (box.h <= 0) return
+    window.dispatchEvent(new CustomEvent('wkly-media-fit', { detail: Math.round(Math.min(spec.w, (box.h * spec.w) / spec.h)) }))
+  }, [box.h, spec.w, spec.h])
   const sw = Math.round(spec.w * scale)
   const sh = Math.round(spec.h * scale)
 
@@ -164,47 +162,40 @@ export default function MediaDeck() {
                   <input className="md-input" value={text} onChange={e => setText(e.target.value)} placeholder="유튜브 · 인스타그램 · 틱톡 주소 붙여 넣기" aria-label="영상 주소" />
                   <button type="submit">열기</button>
                 </form>
-                {/* 2026-11-28 대표 '유튜브와 틱톡 인스타그램으로 바로 연결할 수 있도록 버튼': the sites' own pages cannot play inside
-                    the intranet, so each button opens the site in a window the size of the chosen device */}
-                <div className="md-go">
-                  {GO.map(g => (
-                    <button key={g.key} type="button" className={`md-go-btn ${g.key}`} onClick={() => goSite(g.url)} title={`${g.label} 바로 열기 (${spec.label} 크기 창)`}>
-                      <span className="md-go-mark" aria-hidden="true">{g.mark}</span>
-                      {g.label}
-                    </button>
-                  ))}
-                </div>
-                {recent.length > 0 && <MediaList title="최근 본 것" items={recent} onPlay={play} />}
-                <MediaList title="지금 뜨는 영상" items={trend ?? []} onPlay={play} empty={trend === null ? '불러오는 중…' : '트렌드 · 밈 리서치에 영상 주소가 아직 없습니다.'} />
+                {tab ? (
+                  <>
+                    <MediaList title={`${PLATFORM_LABEL[tab]} · 지금 뜨는 것`} items={(trend ?? []).filter(m => m.platform === tab)} onPlay={play} empty={trend === null ? '불러오는 중…' : `트렌드 · 밈 리서치에 ${PLATFORM_LABEL[tab]} 주소가 아직 없습니다. 게시물 주소를 붙여 넣으면 여기서 바로 봅니다.`} />
+                    {recent.some(m => m.platform === tab) && <MediaList title="최근 본 것" items={recent.filter(m => m.platform === tab)} onPlay={play} />}
+                    <button type="button" className="md-site" onClick={() => goSite(GO.find(g => g.key === tab)!.url)}>{PLATFORM_LABEL[tab]} 사이트 전체는 새 창으로 열기</button>
+                  </>
+                ) : (
+                  <>
+                    {recent.length > 0 && <MediaList title="최근 본 것" items={recent} onPlay={play} />}
+                    <MediaList title="지금 뜨는 영상" items={trend ?? []} onPlay={play} empty={trend === null ? '불러오는 중…' : '트렌드 · 밈 리서치에 영상 주소가 아직 없습니다.'} />
+                  </>
+                )}
               </div>
             )}
             </div>
           </div>
         </div>
         <div className="md-mid">
-          <div className="md-switch" role="radiogroup" aria-label="화면 크기">
-            {(Object.keys(DEVICES) as Device[]).map(d => (
-              <button key={d} type="button" role="radio" aria-checked={device === d} className={device === d ? 'on' : ''} onClick={() => pick(d)}>
-                {DEVICES[d].label}
-              </button>
-            ))}
-          </div>
           <span className="md-grille" aria-hidden="true" />
         </div>
+        {/* 2026-11-28 대표 '틱톡 · 유튜브 · 인스타그램 아이콘을 아래에 · 인트라넷에서 화면을 볼 수 있도록': platform keys open that
+            platform's videos inside the intranet screen (the sites' own home pages refuse to be shown inside another site) */}
         <div className="md-keys">
-          <button type="button" className="md-key big" onClick={() => void paste()} title="복사한 주소를 바로 열기">
-            <span className="md-cap"><i className="md-rec" /></span>
-            <small>붙여넣기</small>
+          {GO.map(g => (
+            <button key={g.key} type="button" className={`md-key big md-plat ${g.key}${tab === g.key && !now ? ' on' : ''}`} onClick={() => { setNow(null); setTab(g.key) }} title={`${g.label} 영상을 이 화면에서 보기`}>
+              <span className="md-cap"><span className="md-go-mark" aria-hidden="true">{g.mark}</span></span>
+              <small>{g.label}</small>
+            </button>
+          ))}
+          <button type="button" className="md-key" onClick={() => void paste()} title="복사한 주소를 바로 열기">
+            <span className="md-cap sm"><i className="md-rec" /></span>
           </button>
-          <button type="button" className="md-key big" onClick={() => setNow(null)} title="멈추고 목록으로" disabled={!now}>
-            <span className="md-cap"><i className="md-stop" /></span>
-            <small>정지</small>
-          </button>
-          <button type="button" className="md-key" onClick={() => now && window.open(now.url, '_blank', 'noopener')} title="원래 사이트에서 열기" disabled={!now}>
-            <span className="md-cap sm"><ExternalLink size={13} /></span>
-          </button>
-          <button type="button" className="md-key" onClick={() => setReload(r => r + 1)} title="다시 불러오기" disabled={!now}>
-            <span className="md-cap sm"><RotateCw size={13} /></span>
+          <button type="button" className="md-key" onClick={() => { setNow(null); setTab(null) }} title="멈추고 처음 화면으로" disabled={!now && !tab}>
+            <span className="md-cap sm"><i className="md-stop" /></span>
           </button>
         </div>
       </div>

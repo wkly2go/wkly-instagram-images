@@ -259,43 +259,54 @@ function ChatDock() {
       return 340
     }
   })
-  // 2026-11-28 대표 '각 기기의 사이즈에 맞춰 화면 사이즈가 변하도록': in media mode the dock takes the chosen device's width
-  const [mediaDevice, setMediaDevice] = useState<string>(() => {
+  // 2026-11-28 대표 '아이폰을 선택하면 화면 박스 크기가 자동으로 줄어들어 기기에 최적화된 사이즈로': in media mode the dock
+  // takes exactly the width an iPhone screen needs at the height available (393:852), so no side margin is left
+  const [viewH, setViewH] = useState(() => window.innerHeight)
+  useEffect(() => {
+    const onResize = () => setViewH(window.innerHeight)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+  // 2026-11-28 대표 '화면을 줄일 수 있게 · 아이폰 사이즈에 화면을 맞춰': the dock is as wide as the tallest iPhone screen that
+  // fits (reported by the deck); dragging the edge makes it narrower and the screen shrinks with it, never wider than that
+  const MEDIA_CHROME = 12
+  const [mediaMax, setMediaMax] = useState(() => Math.round((window.innerHeight - 223) * 393 / 852))
+  useEffect(() => {
+    const onFit = (e: Event) => {
+      const v = Number((e as CustomEvent).detail ?? 0)
+      if (v > 0) setMediaMax(v)
+    }
+    window.addEventListener('wkly-media-fit', onFit)
+    return () => window.removeEventListener('wkly-media-fit', onFit)
+  }, [])
+  const [mediaUser, setMediaUser] = useState<number | null>(() => {
     try {
-      return JSON.parse(localStorage.getItem('wkly-media-device') ?? '"iphone"') || 'iphone'
+      const v = Number(localStorage.getItem('wkly-media-w'))
+      return v > 0 ? v : null
     } catch {
-      return 'iphone'
+      return null
     }
   })
-  const [viewW, setViewW] = useState(() => window.innerWidth)
-  useEffect(() => {
-    const onDevice = (e: Event) => setMediaDevice(String((e as CustomEvent).detail ?? 'iphone'))
-    const onResize = () => setViewW(window.innerWidth)
-    window.addEventListener('wkly-media-device', onDevice)
-    window.addEventListener('resize', onResize)
-    return () => {
-      window.removeEventListener('wkly-media-device', onDevice)
-      window.removeEventListener('resize', onResize)
-    }
-  }, [])
-  const MEDIA_W: Record<string, number> = { iphone: 380, ipad: 640, mac: 920 }
-  const shownWidth = media ? Math.max(DOCK_MIN, Math.min(MEDIA_W[mediaDevice] ?? 380, Math.round(viewW * 0.6))) : width
+  const mediaAuto = Math.max(DOCK_MIN, Math.min(480, mediaMax + MEDIA_CHROME))
+  const shownWidth = media ? Math.min(mediaAuto, Math.max(DOCK_MIN, mediaUser ?? mediaAuto)) : width
+  void viewH
   const startResize = (e: ReactPointerEvent<HTMLDivElement>) => {
     e.preventDefault()
     const x0 = e.clientX
-    const w0 = width
+    const w0 = shownWidth
     let w = w0
     document.body.classList.add('dock-resizing')
     const move = (ev: PointerEvent) => {
-      w = Math.max(DOCK_MIN, Math.min(DOCK_MAX, w0 + ev.clientX - x0))
-      setWidth(w)
+      w = Math.max(DOCK_MIN, Math.min(media ? mediaAuto : DOCK_MAX, w0 + ev.clientX - x0))
+      if (media) setMediaUser(w)
+      else setWidth(w)
     }
     const up = () => {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
       document.body.classList.remove('dock-resizing')
       try {
-        localStorage.setItem(DOCK_W_KEY, String(Math.round(w)))
+        localStorage.setItem(media ? 'wkly-media-w' : DOCK_W_KEY, String(Math.round(w)))
       } catch {
         /* 저장 못 해도 이번엔 그대로 */
       }
@@ -368,7 +379,7 @@ function ChatDock() {
           </ErrorBoundary>
         </div>
       )}
-      {!media && <div
+      {<div
         className="chat-dock-resize"
         role="separator"
         aria-orientation="vertical"
@@ -379,7 +390,7 @@ function ChatDock() {
         tabIndex={0}
         title="끌어서 폭 조절 · 두 번 누르면 처음 폭"
         onPointerDown={startResize}
-        onDoubleClick={() => nudge(340 - width)}
+        onDoubleClick={() => (media ? (setMediaUser(null), localStorage.removeItem('wkly-media-w')) : nudge(340 - width))}
         onKeyDown={e => {
           if (e.key === 'ArrowLeft') nudge(-20)
           if (e.key === 'ArrowRight') nudge(20)
