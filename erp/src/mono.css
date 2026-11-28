@@ -913,3 +913,8 @@ html:not(.side-rail) .app-page .profile .new-menu .new-btn:is(#_, .new-btn):is(#
 html:not(.side-rail) .app-page .profile .new-menu > .new-fold:not(.open) > .new-pop:is(#_, .new-pop):is(#_, .new-pop) { padding: 0 !important; border-width: 0 !important; }
 html:not(.side-rail) .app-page .profile .side-tools:is(#_, .side-tools):is(#_, .side-tools) { gap: 8px; }
 html:not(.side-rail) .app-page .profile .new-menu > .new-fold:not(.open) { height: 0; overflow: hidden; }
+/* 대표 '간격 동일하게 수정하라고 했어': the empty 한마디 line was drawn in a colour too light to see, leaving a blank block
+   under the attendance text. It is now a readable line, and an empty one takes no room. */
+html:not(.side-rail):not([data-theme="dark"]) .app-page .profile .status-msg .t-muted { color: var(--tx-sub) !important; opacity: 1; }
+html:not(.side-rail) .app-page .profile .status-msg:empty { display: none; }
+html:not(.side-rail) .app-page .profile :is(.today-rec, .status-msg):is(#_, .today-rec, .status-msg):is(#_, .today-rec, .status-msg) { line-height: 1.45; min-height: 0; }
