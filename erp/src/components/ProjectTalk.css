@@ -10,9 +10,9 @@ a.ptalk-row:hover { background: var(--nm-face, #f8f8f8); }
 .ptalk-src { padding: 0 8px; border-radius: 999px !important; background: #eeeeee; color: #585858; white-space: nowrap; }
 .ptalk-src.s-인트라넷 { background: var(--v8-tint); color: var(--v8-green); }
 .ptalk-src.s-슬랙 { background: #eeeeee; color: #141414; }
-.ptalk-src.s-카톡 { background: #fbf0c9; color: #6b5200; }
+.ptalk-src.s-카톡 { background: var(--v9-accent-tint); color: var(--tx-sub); }
 .ptalk-src.s-메일 { background: var(--v9-accent-tint); color: var(--v9-accent); }
-.ptalk-src.s-협업방 { background: #fde8e4; color: #8a2c1f; }
+.ptalk-src.s-협업방 { background: #fde8e4; color: var(--red); }
 .ptalk-time { color: var(--tx-sub); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ptalk-who { font-weight: 600; white-space: nowrap; max-width: 12em; overflow: hidden; text-overflow: ellipsis; }
 .ptalk-body { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }

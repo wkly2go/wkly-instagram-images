@@ -23,7 +23,7 @@ button.mf-kpi:focus-visible { outline: 2px solid var(--tx-key); outline-offset: 
 .mf-kpi-note { color: var(--tx-sub); min-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mf-kpi-note em { font-style: normal; display: inline-flex; align-items: center; gap: 2px; padding: 1px 6px; border-radius: 999px; font-variant-numeric: tabular-nums; }
 .mf-kpi-note em.up { color: #3c3c3c; background: #ebebeb; }
-.mf-kpi-note em.down { color: #a2332a; background: #fbe9e6; }
+.mf-kpi-note em.down { color: var(--red); background: #fbe9e6; }
 
 .mf-chart { width: 100%; height: auto; display: block; }
 .mf-grid { stroke: #eaeaea; stroke-width: 1; }
@@ -36,8 +36,8 @@ button.mf-kpi:focus-visible { outline: 2px solid var(--tx-key); outline-offset: 
 
 .mf-todos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .mf-todos a { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: #fff8e6; color: var(--tx-body); text-decoration: none; }
-.mf-todos a:hover { background: #fff1cc; }
-.mf-tag { padding: 2px 8px; border-radius: 999px; background: var(--nm-face, #fff); color: #6b5200; font-weight: 600; white-space: nowrap; }
+.mf-todos a:hover { background: var(--v9-accent-tint); }
+.mf-tag { padding: 2px 8px; border-radius: 999px; background: var(--nm-face, #fff); color: var(--tx-sub); font-weight: 600; white-space: nowrap; }
 
 .mf-bars { display: flex; flex-direction: column; gap: 4px; }
 .mf-bars-head { display: flex; justify-content: space-between; color: var(--tx-sub); padding: 0 8px 4px; }
@@ -72,7 +72,7 @@ button.mf-kpi:focus-visible { outline: 2px solid var(--tx-key); outline-offset: 
 .mf-post:hover { box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08); }
 .mf-post-ch { color: var(--tx-sub); display: inline-flex; align-items: center; gap: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mf-post-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-.mf-post-st { align-self: flex-start; white-space: nowrap; padding: 1px 7px; border-radius: 999px; background: #fff3d1; color: #6b5200; }
+.mf-post-st { align-self: flex-start; white-space: nowrap; padding: 1px 7px; border-radius: 999px; background: var(--v9-accent-tint); color: var(--tx-sub); }
 .mf-post-st.done { background: #ebebeb; color: #3c3c3c; }
 
 .mf-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
@@ -81,7 +81,7 @@ button.mf-kpi:focus-visible { outline: 2px solid var(--tx-key); outline-offset: 
 .mf-step-head b { font-weight: 600; white-space: nowrap; }
 .mf-no { flex: none; width: 22px; height: 22px; border-radius: 999px; background: #e4e4e4; color: var(--tx-sub); display: inline-flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
 .mf-step.ok .mf-no { background: #e3e3e3; color: var(--tx-key); }
-.mf-step.todo .mf-no { background: #ffe9ad; color: #6b5200; }
+.mf-step.todo .mf-no { background: var(--ink-soft); color: var(--tx-sub); }
 .mf-step p { margin: 0; color: var(--tx-body); overflow-wrap: anywhere; }
 .mf-go { margin-top: auto; padding-top: 6px; color: var(--tx-key); text-decoration: none; display: inline-flex; align-items: center; gap: 4px; min-height: 28px; }
 .mf-go:hover { text-decoration: underline; }
@@ -111,9 +111,9 @@ html[data-theme="dark"] .mf-todos a, html[data-theme="dark"] .mf-kpi.on, html[da
 .mf-cal-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .mf-cal-nav { display: inline-flex; gap: 4px; }
 .mf-day.past .mf-day-head b { color: var(--tx-sub); }
-.mf-post.planned { border-left-color: #d8a200; }
+.mf-post.planned { border-left-color: var(--ink-mid); }
 .mf-post-tags { display: flex; flex-wrap: wrap; gap: 4px; }
-.mf-post-st.plan { background: var(--nm-face, #fff); color: #6b5200; box-shadow: inset 0 0 0 1px #e8cf7a; }
+.mf-post-st.plan { background: var(--nm-face, #fff); color: var(--tx-sub); box-shadow: inset 0 0 0 1px var(--ink-soft); }
 .mf-h5 { margin: 0 0 6px; font-size: var(--fs-body); font-weight: 600; display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
 .mf-h5 small { font-weight: 400; color: var(--tx-sub); font-size: var(--fs-body); }
 .mf-plan ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }

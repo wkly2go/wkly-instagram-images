@@ -8,9 +8,9 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Excalidraw, exportToBlob, exportToSvg } from '@excalidraw/excalidraw'
 import '@excalidraw/excalidraw/index.css'
 import { convertToExcalidrawElements } from '@excalidraw/excalidraw'
-import { ArrowLeft, Frame, LayoutPanelTop, ChevronDown, ChevronUp, Copy, Download, FileDown, FileUp, Figma, Map as MapIcon, Maximize2, Minimize2, Plus, Presentation, Upload, Users, X, AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, AlignHorizontalSpaceAround, AlignVerticalSpaceAround } from 'lucide-react'
+import { ArrowLeft, Frame, LayoutPanelTop, ChevronDown, ChevronUp, Copy, Download, FileDown, FileUp, Figma, Link2, Map as MapIcon, Maximize2, Minimize2, Plus, Presentation, Upload, Users, X, AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, AlignHorizontalSpaceAround, AlignVerticalSpaceAround } from 'lucide-react'
 import { Link } from '../lib/router'
-import { boardFilePath, boardTitle, mergeElements, pool, saveDelay, sceneForSave, sceneSignature, type BoardElement, type BoardFileRef, type BoardScene } from '../lib/board'
+import { boardFilePath, boardLink, boardTitle, copyText, mergeElements, pool, saveDelay, sceneForSave, sceneSignature, type BoardElement, type BoardFileRef, type BoardScene } from '../lib/board'
 import type { BoardApi, BoardLive, BoardPeer, ProjectBoard } from '../lib/boardApi'
 import { collaboratorsOf, type CursorPeer, type CursorRoom } from '../lib/boardCursors'
 import { imagesToPdf } from '../lib/imagePdf'
@@ -297,6 +297,11 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
     setState(s => (s === '저장 중' ? s : '고치는 중'))
     schedule()
   }, [schedule, state, readOnly])
+
+  const copyLink = async () => {
+    if (!board) return
+    toast(await copyText(boardLink(board.id, window.location.origin)) ? '보드 주소를 복사했습니다.' : '복사하지 못했습니다. 주소 창의 주소를 직접 복사해 주세요.')
+  }
 
   const rename = async () => {
     const t = boardTitle(title)
@@ -586,6 +591,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
           </span>
         </>}
         <button type="button" className={`btn btn-outline btn-sm board-toolsbtn${toolsOn ? ' on' : ''}`} onClick={() => toggleTools(!toolsOn)} aria-expanded={toolsOn} title={toolsOn ? '도구 줄 · 전체 보기 지도 접기' : '페이지 · 내보내기 · 피그마 · 전체 보기 지도 펼치기'}>{toolsOn ? <ChevronUp size={13} /> : <ChevronDown size={13} />} 도구</button>
+        {!guest && board && <button type="button" className="btn btn-outline btn-sm board-linkbtn" onClick={() => void copyLink()} title="이 보드 주소 복사 — AI 에게 붙여 주면 이 보드를 찾아 고칩니다"><Link2 size={13} /> 주소 복사</button>}
         <button type="button" className="icon-btn board-full" onClick={() => void toggleFull()} title={full ? '전체 화면 끝 (Esc)' : '전체 화면'} aria-label={full ? '전체 화면 끝' : '전체 화면'}>{full ? <Minimize2 size={14} /> : <Maximize2 size={14} />}</button>
         {embedded && onClose && <button type="button" className="icon-btn" onClick={onClose} title="보드 닫기" aria-label="보드 닫기"><X size={14} /></button>}
       </div>

@@ -107,3 +107,21 @@ export function minimapScroll(px: number, py: number, fit: { scale: number; ox: 
   const sx = (px - fit.ox) / fit.scale, sy = (py - fit.oy) / fit.scale
   return { scrollX: view.w / 2 - sx, scrollY: view.h / 2 - sy }
 }
+
+/** Address of a board that people (and AI connectors) can paste: `<origin>/board?id=<id>`. */
+export const boardLink = (id: string, origin: string) => `${origin.replace(/\/+$/, '')}/board?id=${id}`
+
+/** Board id from a pasted address or a bare id; null when there is none. */
+export function boardIdFromLink(text: string): string | null {
+  const m = String(text ?? '').match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i)
+  return m ? m[0].toLowerCase() : null
+}
+
+/** Copies text; false when the browser refuses (old browser, no permission). */
+export async function copyText(text: string): Promise<boolean> {
+  try { await navigator.clipboard.writeText(text); return true } catch { /* fall through */ }
+  try {
+    const t = document.createElement('textarea'); t.value = text; t.style.position = 'fixed'; t.style.opacity = '0'
+    document.body.appendChild(t); t.select(); const ok = document.execCommand('copy'); t.remove(); return ok
+  } catch { return false }
+}

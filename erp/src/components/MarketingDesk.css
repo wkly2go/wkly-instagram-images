@@ -19,9 +19,9 @@
 .marketing-desk .md-note { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 11px 12px; border: 1px solid var(--line); background: var(--paper); font-size: var(--fs-cap); color: var(--gray); }
 .marketing-desk .md-note > span:last-child { margin-left: auto; }
 .marketing-desk .md-note-dot { flex: none; width: 6px; height: 6px; background: var(--green); }
-.marketing-desk .md-error { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; padding: 13px 15px; border: 1px solid #e8beb9; border-left: 3px solid var(--red); background: #fff7f5; margin-top: 12px; font-size: var(--fs-sm); }
+.marketing-desk .md-error { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; padding: 13px 15px; border: 1px solid #e9c4bc; border-left: 3px solid var(--red); background: #fff7f5; margin-top: 12px; font-size: var(--fs-sm); }
 .marketing-desk .md-error p { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
-.marketing-desk .md-error strong { color: #a72c27; }
+.marketing-desk .md-error strong { color: var(--red); }
 .marketing-desk .md-library { margin-top: 12px; border: 1px solid var(--line); background: var(--white); }
 .marketing-desk .md-library-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .marketing-desk .md-heading { display: flex; align-items: center; gap: 8px; }
@@ -56,7 +56,7 @@
 .marketing-desk .md-editor-head > div { display: flex; gap: 8px; align-items: center; min-width: 0; }
 .marketing-desk .md-editor-head h3 { overflow-wrap: anywhere; }
 .marketing-desk .md-save-state { display: inline-flex; align-items: center; gap: 5px; color: var(--gray); font-size: var(--fs-cap); }
-.marketing-desk .md-save-state.unsaved { color: #946420; }
+.marketing-desk .md-save-state.unsaved { color: var(--tx-sub); }
 .marketing-desk .md-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .marketing-desk .md-steps button { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 43px; padding: 9px 5px; border: none; border-bottom: 3px solid transparent; background: var(--paper); color: var(--gray); font: 700 var(--fs-sm)/1.4 var(--font); }
 .marketing-desk .md-steps button + button { border-left: 1px solid var(--line); }
@@ -95,7 +95,7 @@
 .marketing-desk .md-asset strong { font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--blue); }
 .marketing-desk .md-asset .md-actions { justify-content: space-between; }
 .marketing-desk .md-image-empty { flex-direction: column; color: var(--gray); font-size: var(--fs-cap); }
-.marketing-desk .md-review-note { padding: 11px 13px; border: 1px solid #e4d5ac; background: #fffbee; font-size: var(--fs-sm); color: #785c24; margin-bottom: 12px; line-height: 1.6; }
+.marketing-desk .md-review-note { padding: 11px 13px; border: 1px solid var(--ink-soft); background: #fffbee; font-size: var(--fs-sm); color: var(--tx-sub); margin-bottom: 12px; line-height: 1.6; }
 .marketing-desk .md-review-note p { font-size: var(--fs-cap); margin-top: 4px; }
 .marketing-desk .md-reviews { display: flex; flex-direction: column; border: 1px solid var(--line); }
 .marketing-desk .md-review { display: flex; align-items: flex-start; gap: 10px; padding: 14px 12px; background: var(--white); }
@@ -106,8 +106,8 @@
 .marketing-desk .md-handoff-section { padding: 0 16px 18px; }
 .marketing-desk .md-needs { font-size: var(--fs-sm); padding: 12px 14px; background: var(--paper); border: 1px solid var(--line); margin-bottom: 12px; }
 .marketing-desk .md-needs ul, .marketing-desk .md-warning ul { padding-left: 19px; margin: 8px 0 0; display: flex; flex-direction: column; gap: 4px; }
-.marketing-desk .md-warning { padding: 11px 13px; border: 1px solid #e4d5ac; background: #fffbee; font-size: var(--fs-cap); color: #785c24; margin-bottom: 12px; line-height: 1.6; }
-.marketing-desk .md-warning-text { color: #8c651c; font-size: var(--fs-cap); }
+.marketing-desk .md-warning { padding: 11px 13px; border: 1px solid var(--ink-soft); background: #fffbee; font-size: var(--fs-cap); color: var(--tx-sub); margin-bottom: 12px; line-height: 1.6; }
+.marketing-desk .md-warning-text { color: var(--tx-sub); font-size: var(--fs-cap); }
 .marketing-desk .md-utm { padding: 12px 0; }
 .marketing-desk .md-utm code { display: block; font: 400 var(--fs-cap)/1.65 var(--mono); overflow-wrap: anywhere; background: var(--paper); padding: 10px; border: 1px solid var(--line); margin: 8px 0 4px; }
 .marketing-desk .md-handoff { padding: 14px; border: 1px solid #c1c1c1; background: var(--nm-face, #f5f5f5); display: flex; flex-direction: column; gap: 12px; }
@@ -293,7 +293,7 @@
 .acm-prev { margin: 0; display: grid; gap: 4px; }
 .acm-prev canvas { height: 220px; width: auto; max-width: 100%; border-radius: 6px; box-shadow: 0 1px 4px rgba(20, 30, 25, .12); background: var(--nm-face, #fff); }
 .acm-prev figcaption { font-size: var(--fs-body); color: var(--v8-sub, #525252); }
-.acm-error { color: var(--red, #c0392b); margin: 0; }
+.acm-error { color: var(--red, var(--red)); margin: 0; }
 .acm-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 @media (max-width: 640px) { .acm-prev canvas { height: 160px; } }
 
@@ -306,9 +306,9 @@
 .marketing-desk .md-plan-draft small { color: var(--tx-sub, #585858); }
 .marketing-desk .md-variant-angle { align-self: flex-start; padding: 1px 8px; border-radius: 999px !important; background: var(--v8-tint, var(--v8-tint)); color: var(--v8-green, var(--v8-green)); font-weight: 600; }
 .marketing-desk .md-variant-proof { color: var(--tx-sub, #585858); }
-.marketing-desk .md-copy-check { margin: 0 0 15px; padding: 10px 12px 10px 28px; border-radius: 10px !important; background: #fff8ea; border: 1px solid #f0dfb5; display: grid; gap: 4px; }
-.marketing-desk .md-copy-check li.error { color: var(--red, #c0392b); font-weight: 600; }
-.marketing-desk .md-copy-check li.warn { color: #7a5600; }
+.marketing-desk .md-copy-check { margin: 0 0 15px; padding: 10px 12px 10px 28px; border-radius: 10px !important; background: #fff8ea; border: 1px solid var(--ink-soft); display: grid; gap: 4px; }
+.marketing-desk .md-copy-check li.error { color: var(--red, var(--red)); font-weight: 600; }
+.marketing-desk .md-copy-check li.warn { color: var(--tx-sub); }
 .marketing-desk .md-copy-ok { margin: 0 0 15px; color: var(--v8-green, var(--v8-green)); display: flex; align-items: center; gap: 4px; }
 @media (max-width: 640px) { .marketing-desk .md-plan-draft dl > div { grid-template-columns: 1fr; gap: 2px; } }
 

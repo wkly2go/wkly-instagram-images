@@ -3,8 +3,8 @@
 .sales-iv > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; cursor: pointer; }
 .sales-iv > summary b { font-size: var(--fs-sub); }
 .sales-iv > summary span { color: var(--gray); }
-.sales-iv > summary span.hot { color: #a5281b; font-weight: 600; }
-.sales-iv > summary span.warn { color: #7a5b00; font-weight: 600; }
+.sales-iv > summary span.hot { color: var(--red); font-weight: 600; }
+.sales-iv > summary span.warn { color: var(--tx-sub); font-weight: 600; }
 .sales-iv > summary small { flex-basis: 100%; color: var(--gray); }
 .sales-iv[open] > summary { margin-bottom: 10px; }
 .sales-iv-note { margin: 8px 0; color: var(--gray); line-height: 1.6; }
@@ -20,15 +20,15 @@
 .sales-iv-row .what { flex: 1 1 0; min-width: 0; color: var(--gray); }
 .sales-iv .tag { flex: none; padding: 1px 8px; border-radius: 999px; background: #eeeeee; color: #585858; white-space: nowrap; }
 .sales-iv .tag.ok { background: var(--v8-tint); color: var(--v8-green); font-weight: 600; }
-.sales-iv .tag.hot { background: #fde8e4; color: #a5281b; font-weight: 600; }
-.sales-iv .tag.soon, .sales-iv .tag.warn { background: #fbf0c9; color: #7a5b00; font-weight: 600; }
+.sales-iv .tag.hot { background: #fde8e4; color: var(--red); font-weight: 600; }
+.sales-iv .tag.soon, .sales-iv .tag.warn { background: var(--v9-accent-tint); color: var(--tx-sub); font-weight: 600; }
 .sales-iv .tag.sales { margin-left: 6px; background: var(--v9-accent-tint); color: var(--v9-accent); font-weight: 600; }
 
 .iv-stage { flex: none; min-width: 74px; padding: 1px 8px; border-radius: 6px; text-align: center; font-weight: 600; white-space: nowrap; background: #eeeeee; color: #585858; }
 .iv-stage.go { background: var(--v9-accent-tint); color: var(--v9-accent); }
 .iv-stage.ok { background: var(--v8-tint); color: var(--v8-green); }
 .iv-stage.done { background: #e4e4e4; color: #424242; }
-.iv-stage.warn { background: #fbf0c9; color: #7a5b00; }
+.iv-stage.warn { background: var(--v9-accent-tint); color: var(--tx-sub); }
 .iv-stage.off { background: #f0f0f0; color: #8a8f8b; font-weight: 400; }
 
 .sales-iv-part + .sales-iv-part { margin-top: 14px; }
@@ -38,7 +38,7 @@
 .sales-iv-cal { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin-top: 4px; }
 .sales-iv-cal > .sales-iv-note { grid-column: 1 / -1; margin-bottom: 0; }
 .sales-iv-cal .day { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: var(--white); }
-.sales-iv-cal .day.clash { border-color: #e6c54a; background: #fffaea; }
+.sales-iv-cal .day.clash { border-color: var(--ink-mid); background: #fffaea; }
 .sales-iv-cal .day.past { opacity: 0.75; }
 .sales-iv-cal .day.today { border-color: var(--v8-green); box-shadow: inset 0 0 0 1px var(--v8-green); }
 .sales-iv-cal .day.undated { grid-column: 1 / -1; }
@@ -57,7 +57,7 @@
 
 .sales-iv-sales table td { vertical-align: top; line-height: 1.6; }
 .sales-iv-sales .linkish { padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: inherit; text-align: left; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
-.sales-iv-sales .hint { color: #7a5b00; }
+.sales-iv-sales .hint { color: var(--tx-sub); }
 
 .sales-iv-edit { padding: 8px 4px 14px 82px; }
 .sales-iv-edit.new { margin: 10px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--nm-face, #f8f8f8); }
@@ -71,7 +71,7 @@
 .sales-iv-flow li span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sales-iv-flow li.done { border-top-color: #a8a8a8; background: #f4f4f4; color: var(--v8-green); }
 .sales-iv-flow li.now { border-top-color: var(--v8-green); background: var(--v8-green); color: #fff; }
-.sales-iv-flow li.side { background: #7a5b00; border-top-color: #7a5b00; }
+.sales-iv-flow li.side { background: var(--ink-strong); border-top-color: var(--ink-strong); }
 .sales-iv-sec { margin-top: 8px; padding: 8px 10px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--white); }
 .sales-iv-sec > h4 { margin: 0 0 6px; font-size: var(--fs-body); font-weight: 600; color: var(--v8-green); }
 .sales-iv-edit .grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 10px; }
@@ -135,7 +135,7 @@ a.sales-iv-row { text-decoration: none; }
 .sales-iv-form-qs .head > .input:first-of-type { flex: 1 1 220px; min-width: 0; font-weight: 600; }
 .sales-iv-form-qs .head select.input { flex: 0 1 150px; }
 .sales-iv-form-qs .head label { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
-.sales-iv-form-problems { margin: 0; padding: 8px 12px 8px 28px; border-radius: 8px; background: #fbf0c9; color: #7a5b00; line-height: 1.6; }
+.sales-iv-form-problems { margin: 0; padding: 8px 12px 8px 28px; border-radius: 8px; background: var(--v9-accent-tint); color: var(--tx-sub); line-height: 1.6; }
 .sales-iv-form-preview { padding: 16px; border-radius: 12px; background: var(--v8-bg); border: 1px solid var(--line); }
 .sales-iv-form-preview h4 { margin: 0 0 8px; font-size: var(--fs-title); font-weight: 700; }
 .sales-iv-form-preview > p { margin: 0 0 10px; line-height: 1.7; }

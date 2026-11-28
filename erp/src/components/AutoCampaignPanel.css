@@ -12,7 +12,7 @@
 .auto-camp-run small, .auto-camp-note { color: var(--tx-sub); }
 .auto-camp-log { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; color: var(--tx-body); }
 .auto-camp-log li { display: flex; align-items: center; gap: 6px; }
-.auto-camp-err { color: #b42318; margin: 0; }
+.auto-camp-err { color: var(--red); margin: 0; }
 .auto-camp-result { display: grid; gap: 12px; }
 .auto-camp-cards { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
 .auto-camp-cards img { width: 168px; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); flex: none; }
@@ -49,7 +49,7 @@ html[data-theme="dark"] .auto-camp-pick-list button, html[data-theme="dark"] .au
 .auto-camp-reel-help { grid-column: 1 / -1; color: var(--tx-sub); font-size: var(--fs-body); }
 .auto-camp-reel-empty { margin: 0; color: var(--tx-sub); }
 .auto-camp-reel-done { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; padding: 8px 12px; border-radius: 10px; background: var(--v8-tint); color: var(--tx-title); }
-.auto-camp-reel-done.fail { background: #fdecea; color: #b42318; }
+.auto-camp-reel-done.fail { background: #fdecea; color: var(--red); }
 @container (max-width: 640px) { .auto-camp-reel-grid { grid-template-columns: 1fr 1fr; } .auto-camp-reel-grid .grow { grid-column: 1 / -1; } }
 html[data-theme="dark"] .auto-camp-reel-done { background: #15291c; color: var(--ink); }
 

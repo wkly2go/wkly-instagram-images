@@ -959,3 +959,10 @@ html:not([data-theme="dark"]) .ledger-kpi:not(.out) b:is(#_, b) { color: var(--t
 html:not([data-theme="dark"]) .ledger-kpi:is(.in, .net):is(#_, .ledger-kpi) { border-left-color: var(--ink-strong); }
 html:not([data-theme="dark"]) :is(.meter i, .bar-pair i, .rdc-spark i.cur):not(.late, .out, .warn):is(#_, i) { background: var(--ink-strong); }
 html:not([data-theme="dark"]) :is(a, .link):not(.btn, .chip, .side-item):is(#_, a, .link):hover { color: var(--tx-title); }
+
+/* 2026-11-29 one palette, leftovers: a single red for late / warning (was five different reds and a pink), amber and the
+   Sunday red go gray, code text uses the shared mono face. Hard-coded coloured values in the other stylesheets now point at these tokens. */
+html:not([data-theme="dark"]) { --red: #c8442f; --alert: #c8442f; --danger: #c8442f; }
+html:not([data-theme="dark"]) :is(.mini-cal-grid .day.sun, .bigcal .day.sun .n, .bigcal .dow.sun, .bigcal .dow:first-child, .cal-dow .sun):is(#_, *) { color: var(--tx-sub); }
+html:not([data-theme="dark"]) .badge.red:is(#_, .badge) { background: #f6e9e6; color: var(--red); }
+html:not([data-theme="dark"]) .app-page :is(code, kbd, pre, samp) { font-family: var(--mono); }

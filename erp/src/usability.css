@@ -230,7 +230,7 @@
 .asst-perm-name { font-weight: 600; }
 .asst-perm-note { color: var(--tx-sub); font-size: var(--fs-body); }
 .asst-perm-row .btn { flex: none; }
-.asst-set-err { margin: 0; color: var(--red, #c62828); font-size: var(--fs-sm); }
+.asst-set-err { margin: 0; color: var(--red, var(--red)); font-size: var(--fs-sm); }
 
 /* 아이콘 크기 공통 (대표 지시 2026-11-16 '아이콘의 크기 작게 · 전체 공통사항')
    코드에 적힌 크기와 상관없이 한 단계씩 작게. 누르는 칸(버튼) 크기는 그대로라 누르기는 같음.

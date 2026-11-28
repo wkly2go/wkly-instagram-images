@@ -172,7 +172,7 @@
 
 /* 물가 기준(조달청) 대비 판매 단가 차이 */
 .design-ref-gap { color: var(--tx-sub, #585858); font-weight: 400; }
-.design-ref-gap.far { color: #b3412f; font-weight: 600; }
+.design-ref-gap.far { color: var(--red); font-weight: 600; }
 
 /* ── 작업 환경 (2026-11-17 대표 지시 '작업 환경을 개선해야 해') ── */
 /* 넓게 보기: 설계 프로젝트가 열려 있을 때만 html[data-design-wide] 가 붙는다 (DesignWorkspace.tsx 가 달고 뗌).

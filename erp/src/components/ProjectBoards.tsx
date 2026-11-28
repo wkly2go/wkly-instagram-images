@@ -2,10 +2,11 @@
 // 2026-11-27 대표 지시: '바로 아래로 열리게 · 전체화면 아이콘은 별도로' → 보드를 누르면 목록 바로 아래에 열림(편집기는 열 때만 불러옴)
 //   '모든 프로젝트에서 공통으로' → 공통 보드(프로젝트 없음) · 템플릿에서 새 보드 · 다른 프로젝트 · 공통으로 복사 · 템플릿으로 저장
 import { lazy, Suspense, useState } from 'react'
-import { Copy, LayoutTemplate, Maximize2, PenLine, Plus, Trash2 } from 'lucide-react'
+import { Copy, LayoutTemplate, Link2, Maximize2, PenLine, Plus, Trash2 } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
 import { relativeLabel } from '../lib/date'
 import { Link } from '../lib/router'
+import { boardLink, copyText } from '../lib/board'
 import type { ProjectBoard } from '../lib/boardApi'
 import type { Project } from '../lib/types'
 import { ask } from './Ask'
@@ -75,6 +76,7 @@ export function BoardsSection({ projectId, title, newTitle, compact = false }: {
               <span className="pboards-tools">
                 <button type="button" className="icon-btn" title="다른 프로젝트 · 공통으로 복사" aria-label={`${b.title} 복사`} onClick={() => setTarget({ board: b, mode: 'copy' })}><Copy size={13} /></button>
                 <button type="button" className="icon-btn" title="템플릿으로 저장" aria-label={`${b.title} 템플릿으로 저장`} onClick={() => setTarget({ board: b, mode: 'template' })}><LayoutTemplate size={13} /></button>
+                <button type="button" className="icon-btn" title="보드 주소 복사 (AI 에게 붙여 주기)" aria-label={`${b.title} 주소 복사`} onClick={() => void copyText(boardLink(b.id, window.location.origin)).then(ok => toast(ok ? '보드 주소를 복사했습니다.' : '복사하지 못했습니다.'))}><Link2 size={13} /></button>
                 <Link to={`/board?id=${b.id}`} className="icon-btn" title="넓은 화면으로 열기" aria-label={`${b.title} 넓은 화면으로 열기`}><Maximize2 size={13} /></Link>
                 {(b.created_by === me.id || me.role === 'admin') && (
                   <button type="button" className="icon-btn" title="보드 지우기" aria-label={`${b.title} 지우기`} onClick={() => void remove(b)}><Trash2 size={13} /></button>
