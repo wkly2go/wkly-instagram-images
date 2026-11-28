@@ -42,3 +42,25 @@ test('a section wraps what was picked and is not counted as a page', () => {
   const page = el('p', { type: 'frame' })
   assert.deepEqual(pageList([frame, page] as never).map((p: { id: string }) => p.id), ['p'])
 })
+
+test('frames resize to a snapped size and the backing follows; pages line up in a regular grid with their contents', async () => {
+  const { resizeFrames, tidyPages, frameOfSelection, snapSize, sizeKey } = await import('../src/lib/boardFrames.ts')
+  assert.equal(snapSize(1083), 1080); assert.equal(snapSize(3), 100); assert.equal(sizeKey(1920, 1080), '16:9'); assert.equal(sizeKey(1000, 1000), '')
+  const f1 = el('f1', { type: 'frame', x: 0, y: 0, width: 1920, height: 1080 })
+  const f2 = el('f2', { type: 'frame', x: 2500, y: 37, width: 1920, height: 1080 })
+  const sec = el('s', { type: 'frame', x: 9000, y: 9000, width: 800, height: 600, customData: { section: true } })
+  const inside = el('t', { x: 2600, y: 100, frameId: 'f2' })
+  let els = setFrameColors([inside, f1, f2, sec], 'f1', { fill: '#ffffff' }, make) as FEl[]
+  const same = resizeFrames(els, ['f1'], 1920, 1080)
+  assert.equal(same, els)
+  els = resizeFrames(els, ['f1', 'f2'], 1083, 1352) as FEl[]
+  assert.equal(els.find(e => e.id === 'f1')!.width, 1080); assert.equal(els.find(e => e.id === 'f2')!.height, 1350)
+  assert.equal(els.find(e => e.customData?.frameBg)!.width, 1080)
+  const tidy = tidyPages(els, 5, 120) as FEl[]
+  const t2 = tidy.find(e => e.id === 'f2')!
+  assert.equal(t2.x, 1080 + 120); assert.equal(t2.y, 0)
+  assert.equal(tidy.find(e => e.id === 't')!.x, 2600 + (1200 - 2500)); assert.equal(tidy.find(e => e.id === 't')!.y, 100 - 37)
+  assert.equal(tidy.find(e => e.id === 's')!.x, 9000)                    // sections stay where they are
+  assert.equal(tidyPages(tidy, 5, 120), tidy)                            // already tidy → same array
+  assert.equal(frameOfSelection(tidy, ['f1']), 'f1'); assert.equal(frameOfSelection(tidy, ['t']), 'f2'); assert.equal(frameOfSelection(tidy, ['t', 'f1']), null); assert.equal(frameOfSelection(tidy, []), null)
+})

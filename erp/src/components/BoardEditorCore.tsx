@@ -16,8 +16,8 @@ import { collaboratorsOf, type CursorPeer, type CursorRoom } from '../lib/boardC
 import { imagesToPdf } from '../lib/imagePdf'
 import { figmaToSkeleton, placeTexts, type FigmaContent } from '../lib/figmaToBoard'
 import { BoardMinimap, type MinimapSize, type MinimapSource } from './BoardMinimap'
-import { FRAME_FILLS, FRAME_STROKES, bgFields, frameColors, isFrame, nextSectionFill, nextSectionName, sectionBox, setFrameColors, syncFrameBgs, wrapInFrame, type FEl } from '../lib/boardFrames'
-import { nextPagePlace, pageLabel, pageList, PAGE_SIZES, type PageBox, type PageKind } from '../lib/boardPages'
+import { FRAME_FILLS, FRAME_SIZES, FRAME_STROKES, bgFields, frameColors, frameOfSelection, isFrame, isSection, resizeFrames, sizeKey, tidyPages, nextSectionFill, nextSectionName, sectionBox, setFrameColors, syncFrameBgs, wrapInFrame, type FEl } from '../lib/boardFrames'
+import { nextPagePlace, pageLabel, pageList, PAGE_GAP, PAGE_ROW, PAGE_SIZES, type PageBox, type PageKind } from '../lib/boardPages'
 import { BOARD_FONT, installBoardFonts, svgFontsForFigma } from '../lib/boardFonts'
 import '../pages/Board.css'
 
@@ -272,8 +272,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
   const onChange = useCallback((elements: readonly unknown[], app?: { selectedElementIds?: Record<string, boolean> }) => {
     // 고른 것이 프레임 하나면 색 고르기 칸을 보여 줌 (2026-11-29 대표 '슬라이드 내부 와 스트로크 색상을 바꿀수있게')
     const ids = Object.keys(app?.selectedElementIds ?? {}).filter(k => app?.selectedElementIds?.[k])
-    const one = ids.length === 1 ? (elements as FEl[]).find(e => e.id === ids[0]) : undefined
-    const fid = one && isFrame(one) ? one.id : null
+    const fid = frameOfSelection(elements as FEl[], ids)
     if (fid !== selFrameRef.current) { selFrameRef.current = fid; setSelFrame(fid) }
     if (state === '불러오는 중' || readOnly) return
     // Excalidraw 는 마우스 이동 · 확대 · 고르기에도 부름 → 요소 배열이 그대로면 바로 지나가고, 버전 합이 같아도 지나감(요소 8천 개에서 글자 해시를 매번 돌리지 않게)
@@ -421,6 +420,28 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
     setPaintTick(t => t + 1)
   }
 
+  /** 고른 프레임 크기 바꾸기 (10px 단위) · all 이면 모든 페이지(섹션 제외)를 같은 크기로 */
+  const sizeFrame = (w: number, h: number, all = false) => {
+    const x = ex.current
+    if (!x || readOnly || !selFrame) return
+    const els = x.getSceneElementsIncludingDeleted() as never as FEl[]
+    const ids = all ? els.filter(e => isFrame(e) && !isSection(e)).map(e => e.id) : [selFrame]
+    const next = resizeFrames(els, ids, w, h)
+    if (next !== els) x.updateScene({ elements: (all ? tidyPages(next, PAGE_ROW, PAGE_GAP) : next) as never })
+    if (all) x.scrollToContent(undefined, { fitToContent: true, animate: true })
+    setPaintTick(t => t + 1)
+  }
+  /** 페이지를 가지런히: 지금 순서대로 한 줄 5장 · 같은 간격 */
+  const tidy = () => {
+    const x = ex.current
+    if (!x || readOnly) return
+    const els = x.getSceneElementsIncludingDeleted() as never as FEl[]
+    const next = tidyPages(els, PAGE_ROW, PAGE_GAP)
+    if (next === els) { toast('이미 가지런합니다.'); return }
+    x.updateScene({ elements: next as never })
+    x.scrollToContent(undefined, { fitToContent: true, animate: true })
+  }
+
   /** 페이지(슬라이드 · A4) 한 장 추가 → 그 페이지로 이동 */
   const addPage = (kind: PageKind) => {
     const x = ex.current
@@ -441,7 +462,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
     if (!x || busy) return
     const els = x.getSceneElements()
     const frames = pageList(els as never as PageBox[])
-    if (!frames.length) { toast('페이지가 없습니다. 위 ‘슬라이드 추가’로 페이지를 만든 뒤 내보내 주세요.'); return }
+    if (!frames.length) { toast('페이지가 없습니다. 위 ‘슬라이드’ 단추로 페이지를 만든 뒤 내보내 주세요.'); return }
     setBusy('PPT 만드는 중')
     try {
       const { buildPptx } = await import('../lib/pptxExport')
@@ -538,8 +559,14 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
         <span className={`board-state s-${state.replace(/\s/g, '')}`} role="status">{state}</span>
         {(!guest || others.length > 0) && <span className="board-peers" title={others.map(p => p.name).join(', ')}><Users size={13} /> {others.length ? `${others.map(p => p.name).join(' · ')} 함께 보는 중` : '혼자 보는 중'}</span>}
         {!readOnly && <>
+          <span className="board-make" role="group" aria-label="만들기">
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => addPage(pageKind)} disabled={!board} title="정해진 크기의 페이지 한 장을 마지막 페이지 옆에 놓음 (PDF · PPT 한 장)"><Plus size={13} /> {PAGE_SIZES[pageKind].name === 'A4' ? '페이지' : '슬라이드'}</button>
+          <select value={pageKind} onChange={e => setPageKind(e.target.value as PageKind)} aria-label="새 페이지 크기" title="새 페이지 크기">
+            {(Object.keys(PAGE_SIZES) as PageKind[]).map(k => <option key={k} value={k}>{PAGE_SIZES[k].label}</option>)}
+          </select>
           <button type="button" className="btn btn-outline btn-sm" onClick={drawFrame} title="프레임 그리기 — 끌어서 원하는 크기로 (PDF · PPT 한 장이 됨)"><Frame size={13} /> 프레임</button>
           <button type="button" className="btn btn-outline btn-sm" onClick={addSection} title="섹션 — 고른 것들을 이름 있는 색 구역으로 묶음 (고른 것이 없으면 빈 구역)"><LayoutPanelTop size={13} /> 섹션</button>
+          </span>
         </>}
         <button type="button" className={`btn btn-outline btn-sm board-toolsbtn${toolsOn ? ' on' : ''}`} onClick={() => toggleTools(!toolsOn)} aria-expanded={toolsOn} title={toolsOn ? '도구 줄 · 전체 보기 지도 접기' : '페이지 · 내보내기 · 피그마 · 전체 보기 지도 펼치기'}>{toolsOn ? <ChevronUp size={13} /> : <ChevronDown size={13} />} 도구</button>
         <button type="button" className="icon-btn board-full" onClick={() => void toggleFull()} title={full ? '전체 화면 끝 (Esc)' : '전체 화면'} aria-label={full ? '전체 화면 끝' : '전체 화면'}>{full ? <Minimize2 size={14} /> : <Maximize2 size={14} />}</button>
@@ -551,9 +578,21 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
           <button key={c} type="button" className={`board-sw${cur[kind] === c ? ' on' : ''}${c === 'transparent' ? ' none' : ''}`} style={c === 'transparent' ? undefined : { background: c }}
             title={c === 'transparent' ? '없음' : c} aria-label={`${kind === 'fill' ? '내부' : '선'} 색 ${c === 'transparent' ? '없음' : c}`} aria-pressed={cur[kind] === c} onClick={() => paintFrame({ [kind]: c })} />
         )
+        const fr = ((ex.current?.getSceneElements() ?? []) as never as FEl[]).find(e => e.id === selFrame)
+        const fw = Math.round(fr?.width ?? 0), fh = Math.round(fr?.height ?? 0)
+        const section = !!fr && isSection(fr)
         return (
-          <div className="board-frame-colors" role="group" aria-label="고른 프레임 색" data-tick={paintTick}>
-            <span className="board-pages-label">내부</span>
+          <div className="board-frame-colors" role="group" aria-label="고른 프레임 배경 · 크기" data-tick={paintTick}>
+            <span className="board-pages-label">{section ? '섹션' : '슬라이드'} 크기</span>
+            <select value={sizeKey(fw, fh)} aria-label="크기 고르기" onChange={e => { const z = FRAME_SIZES.find(v => v.key === e.target.value); if (z) sizeFrame(z.w, z.h) }}>
+              <option value="">직접 {fw}×{fh}</option>
+              {FRAME_SIZES.map(z => <option key={z.key} value={z.key}>{z.label} {z.w}×{z.h}</option>)}
+            </select>
+            <input key={`w${selFrame}${fw}`} type="number" className="board-size-in" defaultValue={fw} min={100} max={8000} step={10} aria-label="가로" title="가로 (10 단위)" onBlur={e => sizeFrame(Number(e.target.value), fh)} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
+            <span aria-hidden="true">×</span>
+            <input key={`h${selFrame}${fh}`} type="number" className="board-size-in" defaultValue={fh} min={100} max={8000} step={10} aria-label="세로" title="세로 (10 단위)" onBlur={e => sizeFrame(fw, Number(e.target.value))} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
+            {!section && pages.length > 1 && <button type="button" className="btn btn-outline btn-sm" onClick={() => sizeFrame(fw, fh, true)} title="모든 페이지를 이 크기로 맞추고 가지런히 놓음">모든 페이지에 적용</button>}
+            <span className="board-pages-label">배경</span>
             {FRAME_FILLS.map(c => sw('fill', c))}
             <input type="color" className="board-sw-pick" value={/^#[0-9a-f]{6}$/i.test(cur.fill) ? cur.fill : '#ffffff'} title="내부 색 직접 고르기" aria-label="내부 색 직접 고르기" onChange={e => paintFrame({ fill: e.target.value })} />
             <span className="board-pages-label">선</span>
@@ -567,10 +606,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
         {pages.map((p, i) => <button key={p.id} type="button" className="board-page-chip" onClick={() => goPage(p.id)} title={`${pageLabel(p, i)} 로 이동`}><i>{i + 1}</i>{pageLabel(p, i)}</button>)}
         {!pages.length && <span className="board-pages-empty">아직 없음 — 페이지를 만들면 PDF · PPT 가 페이지마다 한 장으로 나옵니다</span>}
         {!readOnly && <>
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => addPage(pageKind)} disabled={!board}><Plus size={13} /> {PAGE_SIZES[pageKind].name === 'A4' ? '페이지 추가' : '슬라이드 추가'}</button>
-          <select value={pageKind} onChange={e => setPageKind(e.target.value as PageKind)} aria-label="페이지 크기">
-            {(Object.keys(PAGE_SIZES) as PageKind[]).map(k => <option key={k} value={k}>{PAGE_SIZES[k].label}</option>)}
-          </select>
+          <button type="button" className="btn btn-outline btn-sm" onClick={tidy} disabled={!board || pages.length < 2} title="페이지를 지금 순서대로 한 줄 5장 · 같은 간격으로 가지런히 (안의 것도 함께 옮김)">가지런히 정렬</button>
           <button type="button" className="btn btn-outline btn-sm" onClick={() => pptIn.current?.click()} disabled={!board || !!busy} title="파워포인트(.pptx) 슬라이드를 페이지로 — 글 · 도형 · 사진을 고칠 수 있는 요소로"><FileUp size={13} /> {busy === 'PPT 읽는 중' ? busy : 'PPT 불러오기'}</button>
         </>}
         <span className="board-pages-gap" />

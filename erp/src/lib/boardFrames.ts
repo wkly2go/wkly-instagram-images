@@ -78,3 +78,64 @@ export function wrapInFrame<T extends FEl>(els: readonly T[], frame: T, bg: T, p
   const inside = els.map(e => (set.has(e.id) && !e.isDeleted && !isFrame(e) && !isFrameBg(e) && !e.frameId ? bump(e, { frameId: frame.id }, now) : e))
   return [bg, ...inside, frame]
 }
+
+// ── 크기 · 자리 규칙 (2026-11-29 대표 '사이즈를 정해서 규칙적으로 수정할 수 있게 · 사용하기 편하게 위치지정')
+export const FRAME_SIZES = [
+  { key: '16:9', label: '슬라이드 16:9', w: 1920, h: 1080 },
+  { key: '4:3', label: '슬라이드 4:3', w: 1440, h: 1080 },
+  { key: 'a4l', label: 'A4 가로', w: 1123, h: 794 },
+  { key: 'a4p', label: 'A4 세로', w: 794, h: 1123 },
+  { key: '1:1', label: '정사각 1:1', w: 1080, h: 1080 },
+  { key: '4:5', label: '세로 4:5', w: 1080, h: 1350 },
+  { key: '9:16', label: '세로 9:16', w: 1080, h: 1920 },
+] as const
+export const SIZE_STEP = 10
+/** 크기는 10px 단위 · 100 ~ 8000 */
+export const snapSize = (n: number) => Math.min(8000, Math.max(100, Math.round((Number(n) || 0) / SIZE_STEP) * SIZE_STEP))
+export const sizeKey = (w: number, h: number) => FRAME_SIZES.find(s => near(s.w, w) && near(s.h, h))?.key ?? ''
+
+/** 프레임 크기 바꾸기 (왼쪽 위 자리는 그대로 · 안의 것은 그대로 · 바탕은 syncFrameBgs 가 따라감) */
+export function resizeFrames<T extends FEl>(els: readonly T[], ids: readonly string[], w: number, h: number, now = Date.now()): readonly T[] {
+  const set = new Set(ids), W = snapSize(w), H = snapSize(h)
+  let changed = false
+  const next = els.map(e => {
+    if (!set.has(e.id) || !isFrame(e) || (near(e.width, W) && near(e.height, H))) return e
+    changed = true
+    return bump(e, { width: W, height: H }, now)
+  })
+  return changed ? syncFrameBgs(next, now) : els
+}
+
+/** 페이지(섹션 아닌 프레임)를 가지런히: 지금 순서(위 → 아래 · 왼쪽 → 오른쪽)대로 한 줄 perRow 장 · 사이 gap · 안의 것도 함께 옮김 */
+export function tidyPages<T extends FEl>(els: readonly T[], perRow = 5, gap = 120, now = Date.now()): readonly T[] {
+  const pages = els.filter(e => isFrame(e) && !isSection(e)).sort((a, b) => a.y - b.y || a.x - b.x)
+  if (!pages.length) return els
+  const x0 = Math.round(Math.min(...pages.map(p => p.x))), y0 = Math.round(Math.min(...pages.map(p => p.y)))
+  const move = new Map<string, { dx: number; dy: number }>()
+  let y = y0
+  for (let i = 0; i < pages.length; i += perRow) {
+    const row = pages.slice(i, i + perRow)
+    let x = x0
+    for (const p of row) {
+      const dx = x - p.x, dy = y - p.y
+      if (!near(dx, 0) || !near(dy, 0)) move.set(p.id, { dx, dy })
+      x += p.width + gap
+    }
+    y += Math.max(...row.map(p => p.height)) + gap
+  }
+  if (!move.size) return els
+  return els.map(e => {
+    const m = move.get(e.id) ?? (e.frameId ? move.get(e.frameId) : undefined)
+    return m && !e.isDeleted ? bump(e, { x: e.x + m.dx, y: e.y + m.dy }, now) : e
+  })
+}
+
+/** 색 · 크기 줄을 보여 줄 프레임: 고른 것이 프레임 하나면 그것, 고른 것들이 모두 한 프레임 안이면 그 프레임 */
+export function frameOfSelection(els: readonly FEl[], ids: readonly string[]): string | null {
+  if (!ids.length) return null
+  const picked = els.filter(e => ids.includes(e.id) && !e.isDeleted)
+  if (picked.length === 1 && isFrame(picked[0])) return picked[0].id
+  const fids = new Set(picked.map(e => (isFrame(e) ? '' : e.frameId ?? '')))
+  const only = fids.size === 1 ? [...fids][0] : ''
+  return only && els.some(e => e.id === only && isFrame(e)) ? only : null
+}
