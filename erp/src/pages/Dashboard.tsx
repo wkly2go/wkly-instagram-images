@@ -13,7 +13,6 @@ import './Dashboard.css'
 
 const WEEKDAY = ['일', '월', '화', '수', '목', '금', '토']
 const dow = (key: string) => new Date(`${key}T00:00:00`).getDay()
-const ROWS = 8
 
 export default function Dashboard() {
   const { api, me, version, profiles } = useApp()
@@ -36,8 +35,7 @@ export default function Dashboard() {
   const week = weekAhead(data.tasks, data.projects, today)
   const near = nearDeadlines(data.tasks, data.projects, today, 5)
   const flow = dayFlow(data.tasks, today)
-  const flowMax = Math.max(ROWS, ...flow.map(d => d.done + d.due + d.late))
-  const cell = (n: number) => Math.round((n / flowMax) * ROWS)
+  const flowMax = Math.max(4, ...flow.map(d => d.done + d.due + d.late))
   const projName = (id?: string | null) => { const p = data.projects.find(x => x.id === id); return p ? p.code ?? p.name : '' }
   const hour = Number(new Intl.DateTimeFormat('en-US', { hour: 'numeric', hour12: false, timeZone: 'Asia/Seoul' }).format(new Date()))
   const hello = hour < 11 ? '좋은 아침입니다' : hour < 17 ? '좋은 오후입니다' : '오늘도 수고 많으셨습니다'
@@ -79,26 +77,27 @@ export default function Dashboard() {
         </div>
 
         <div className="dash-grid wide-left">
-          <section className="dash-card" aria-label="업무 흐름">
+          <section className="dash-card dfl-card" aria-label="업무 흐름">
             <SectionHead title="업무 흐름" right={<Link to="/projects?view=tasks">할 일 보기 ›</Link>} />
-            <div className="dash-body">
-              <div className="dash-flow-top">
-                <span className="lbl">지난 2주 끝낸 일</span><b>{flow.filter(d => d.date <= today).reduce((n, d) => n + d.done, 0)}</b>
+            <div className="dash-body dfl-body">
+              <div className="dfl-top">
+                <span className="dfl-stat"><b>{flow.filter(d => d.date <= today).reduce((n, d) => n + d.done, 0)}</b>지난 2주 끝낸 일</span>
+                <span className="dfl-stat"><b>{flow.filter(d => d.date >= today).reduce((n, d) => n + d.due, 0)}</b>앞으로 2주 마감</span>
                 <span className="grow" />
-                <span className="dash-legend"><i className="f-done" />끝낸 일 <i className="f-due" />마감 예정 <i className="f-late" />지연</span>
+                <span className="dfl-legend"><i className="k-done" />끝낸 일<i className="k-due" />마감 예정<i className="k-late" />지연</span>
               </div>
-              <div className="dash-flow" role="img" aria-label="지난 2주 끝낸 일과 앞으로 2주 마감 예정">
+              <div className="dfl-chart" role="img" aria-label="지난 2주 끝낸 일과 앞으로 2주 마감 예정">
                 {flow.map(d => {
-                  const a = cell(d.done), b = cell(d.due), c = cell(d.late)
-                  const need = (n: number, v: number) => (v > 0 && n === 0 ? 1 : n)
-                  const na = need(a, d.done), nb = need(b, d.due), nc = need(c, d.late)
+                  const pct = (v: number) => (v > 0 ? `${Math.max(4, (v / flowMax) * 100)}%` : '0')
+                  const sum = d.done + d.late + d.due
                   return (
-                    <div key={d.date} className={`dash-flow-col${d.date === today ? ' is-today' : ''}`} title={`${d.date.slice(5)} · 끝낸 일 ${d.done} · 마감 예정 ${d.due}${d.late ? ` · 지연 ${d.late}` : ''}`}>
-                      {Array.from({ length: ROWS }, (_, r) => {
-                        const i = ROWS - 1 - r
-                        const cls = i < na ? 'f-done' : i < na + nc ? 'f-late' : i < na + nc + nb ? 'f-due' : ''
-                        return <i key={r} className={cls} />
-                      })}
+                    <div key={d.date} className={`dfl-col${d.date === today ? ' is-today' : ''}${dow(d.date) === 1 ? ' is-week' : ''}`} title={`${d.date.slice(5)} · 끝낸 일 ${d.done} · 마감 예정 ${d.due}${d.late ? ` · 지연 ${d.late}` : ''}`}>
+                      <div className="dfl-stack">
+                        {sum > 0 && <em>{sum}</em>}
+                        {d.due > 0 && <i className="k-due" style={{ height: pct(d.due) }} />}
+                        {d.late > 0 && <i className="k-late" style={{ height: pct(d.late) }} />}
+                        {d.done > 0 && <i className="k-done" style={{ height: pct(d.done) }} />}
+                      </div>
                       <span>{d.date === today ? '오늘' : dow(d.date) === 1 ? d.date.slice(5).replace('-', '.') : ''}</span>
                     </div>
                   )
@@ -106,20 +105,26 @@ export default function Dashboard() {
               </div>
             </div>
           </section>
-          <section className="dash-card" aria-label="팀원별 업무량">
+          <section className="dash-card dfl-card" aria-label="팀원별 업무량">
             <SectionHead title="팀원별 업무량" right={<Link to="/projects?view=tasks">전체 ›</Link>} />
-            <div className="dash-body">
+            <div className="dash-body dfl-body">
               {load.length === 0 && <p className="dash-empty">{loading ? '불러오는 중…' : '팀원이 없습니다.'}</p>}
-              {load.slice(0, 8).map(r => (
-                <div key={r.id} className="dash-bar-row dash-load" title={`${r.name} · 안 끝난 일 ${r.open}${r.late ? ` · 지연 ${r.late}` : ''}`}>
-                  <span className="dash-bar-name">{r.name}{r.id === me.id ? ' · 나' : ''}</span>
-                  <span className="dash-bar" style={{ width: `${r.open ? Math.max(4, (r.open / maxLoad) * 100) : 0}%` }}>
-                    {r.open - r.late > 0 && <i className="s-active" style={{ flex: r.open - r.late }} />}
-                    {r.late > 0 && <i className="s-late" style={{ flex: r.late }} />}
-                  </span>
-                  <span className="dash-bar-n"><b>{r.open}</b>{r.late ? ` · 지연 ${r.late}` : ''}</span>
-                </div>
-              ))}
+              {load.length > 0 && (
+                <div className="dfl-legend dfl-legend-r"><i className="k-done" />진행<i className="k-late" />지연</div>
+              )}
+              <div className="dld">
+                {load.slice(0, 8).map(r => (
+                  <div key={r.id} className="dld-row" title={`${r.name} · 안 끝난 일 ${r.open}${r.late ? ` · 지연 ${r.late}` : ''}`}>
+                    <span className="dld-name">{r.name}{r.id === me.id ? <small>나</small> : null}</span>
+                    <span className="dld-track">
+                      {r.open - r.late > 0 && <i className="k-done" style={{ width: `${((r.open - r.late) / maxLoad) * 100}%` }} />}
+                      {r.late > 0 && <i className="k-late" style={{ width: `${(r.late / maxLoad) * 100}%` }} />}
+                    </span>
+                    <b className="dld-n">{r.open}</b>
+                    <span className={`dld-late${r.late ? '' : ' none'}`}>{r.late ? `지연 ${r.late}` : '지연 없음'}</span>
+                  </div>
+                ))}
+              </div>
             </div>
           </section>
         </div>
