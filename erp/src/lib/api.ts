@@ -446,6 +446,8 @@ export interface Api extends SalesStrategyApi, SalesApi, GrowthApi, SalesReportA
   revokeAgentToken(id: string): Promise<void>
 
   // 자료실
+  /** Popular videos in Korea (table media_popular · newest day first). Empty when the table is not there yet. */
+  listPopularMedia(): Promise<{ platform: string; url: string; title: string; channel: string; views: number | null; is_short: boolean }[]>
   listResearch(): Promise<ResearchSummary[]>
   getResearch(id: string): Promise<ResearchItem | null>
   findResearchBodies(words: string[]): Promise<ResearchBodyMatch[]>

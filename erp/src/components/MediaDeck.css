@@ -132,3 +132,30 @@
 .md-rail button:hover:not(:disabled) { border-color: #ff3d9a; box-shadow: 0 0 10px rgba(255, 61, 154, .7); }
 .md-rail button:disabled { opacity: .3; cursor: default; }
 .md-inner .md-home { justify-content: center; align-items: center; text-align: center; }
+
+/* 아이폰과 같은 화면 (2026-11-28 대표 '화면은 아이폰과 동일하게 만들어'): no recorder body — a phone with the island, system
+   icons and the home bar; the video fills the screen and the feed captions sit on top like a shorts app. */
+.md-body { background: none; border: 0; box-shadow: none; padding: 6px 4px 4px; gap: 8px; border-radius: 0; }
+.md-screen { border: 0; background: #000; background-image: none; box-shadow: 0 0 0 2px #3a3a3c, 0 0 0 4px #c9c9ce, 0 0 0 5px #8e8e93, 0 14px 28px -14px rgba(0, 0, 0, .45); }
+.md-area { padding: 5px; }
+.md-inner { position: relative; font-family: -apple-system, "SF Pro Text", Pretendard, system-ui, sans-serif; }
+.md-inner .md-status { position: absolute; inset: 0 0 auto 0; z-index: 3; height: 54px; padding: 0 30px 0 38px; display: flex; align-items: center; justify-content: space-between; color: #fff; font-family: inherit; letter-spacing: 0; pointer-events: none; }
+.md-time { font-size: 17px; font-weight: 600; }
+.md-island { position: absolute; left: 50%; top: 11px; width: 124px; height: 36px; margin-left: -62px; border-radius: 20px; background: #000; }
+.md-sys { display: inline-flex; align-items: center; gap: 6px; }
+.md-sys svg { stroke-width: 2.2; }
+.md-inner .md-frame, .md-inner .md-home { position: absolute; inset: 54px 0 0 0; }
+.md-inner .md-home { color: #a1a1a6; padding: 0 36px 60px; }
+.md-homebar { position: absolute; left: 50%; bottom: 8px; z-index: 4; width: 136px; height: 5px; margin-left: -68px; border-radius: 3px; background: rgba(255, 255, 255, .92); pointer-events: none; }
+.md-cap-top { position: absolute; left: 16px; top: 10px; z-index: 2; display: flex; flex-direction: column; gap: 2px; color: #fff; text-shadow: 0 1px 4px rgba(0, 0, 0, .7); pointer-events: none; }
+.md-cap-top b { font-size: 22px; font-weight: 700; }
+.md-cap-top span { font-size: 12px; opacity: .85; }
+.md-cap-bottom { position: absolute; left: 16px; right: 76px; bottom: 30px; z-index: 2; display: flex; flex-direction: column; gap: 4px; color: #fff; text-shadow: 0 1px 4px rgba(0, 0, 0, .8); pointer-events: none; }
+.md-cap-bottom b { font-size: 15px; font-weight: 600; }
+.md-cap-bottom p { margin: 0; font-size: 14px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.md-cap-bottom span { font-size: 12px; opacity: .85; }
+.md-rail { top: auto; bottom: 110px; transform: none; }
+.md-keys { background: none; padding: 0; gap: 6px; height: 36px; }
+.md-key.big.md-plat { border: 1px solid var(--fx-stroke, #b3b8c2); border-radius: 4px; background: #fff; }
+.md-inner { flex: none; }
+.md-island { box-shadow: 0 0 0 1px rgba(255, 255, 255, .08); background: #0b0b0c; }
