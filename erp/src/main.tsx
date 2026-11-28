@@ -13,6 +13,7 @@ import './mono.css'
 import { startStackTables } from './lib/stackTables'
 import { startFoldLong } from './lib/foldLong'
 import { startFoldCards } from './lib/foldCards'
+import { startIconTips } from './lib/iconTips'
 
 const start = () =>
   createRoot(document.getElementById('root')!).render(
@@ -56,4 +57,5 @@ if (!guest) {
   startStackTables()
   startFoldLong()
   startFoldCards()
+  startIconTips()
 }

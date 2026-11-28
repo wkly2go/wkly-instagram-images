@@ -13,6 +13,8 @@ import { api, AppProvider } from './lib/app'
 import { friendlyError } from './lib/api'
 import { openPipWindow, openQuickPopup, supportsPip } from './lib/pip'
 import { normalizePath, useRouter } from './lib/router'
+import { QUICK_WINDOW, inQuickWindow } from './lib/pip'
+import { startAsPhone } from './lib/asPhone'
 import type { Profile } from './lib/types'
 import Home from './pages/Home'
 import Dashboard from './pages/Dashboard'
@@ -163,6 +165,17 @@ export default function App() {
     poller.setEnabled(true)
     return () => { poller.stop(); document.removeEventListener('visibilitychange', poller.visibilityChanged) }
   }, [userId])
+
+  // 2026-11-28 대표 '빠른 창은 핸드폰 버전과 동일하게': the quick window (380px · PC app keeps it on top because it opens at
+  // /quick) now shows the regular intranet, which at that width is the phone layout
+  useEffect(() => {
+    if (path !== '/quick') return
+    window.name = QUICK_WINDOW
+    navigate('/my', { replace: true })
+  }, [path, navigate])
+  useEffect(() => {
+    if (inQuickWindow() && !document.getElementById('as-phone')) startAsPhone()
+  }, [path, navigate])
 
   // 예전·외부 링크(알림 링크 등)를 화면 주소로
   useEffect(() => {

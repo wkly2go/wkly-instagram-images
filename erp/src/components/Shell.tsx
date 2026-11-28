@@ -3,7 +3,7 @@ import { useMyAgents } from './AgentDesk'
 import { MobileAppBar, TopAppButton } from './InstallCard'
 import { useTheme } from '../lib/theme'
 import { menuColor } from '../lib/menuColors'
-import { PencilRuler, Truck, Inbox, Calculator, Sigma, Building2, Layers, GraduationCap, Ruler, BookOpen, Bookmark, Bot, ListTodo, Plus, Search, Briefcase, HardDrive, ChevronDown, ChevronLeft, PenLine, ChevronRight, CircleHelp, PanelLeftClose, PanelLeftOpen, ClipboardCheck, FolderKanban, Home, Library, Megaphone, MessageCircle, MoreHorizontal, Settings, Users, UserRound, Landmark, FileQuestion, HandCoins, type LucideIcon } from 'lucide-react'
+import { PencilRuler, Truck, Inbox, Calculator, Sigma, Building2, Layers, GraduationCap, Ruler, BookOpen, Bookmark, Bot, MonitorPlay, ListTodo, Plus, Search, Briefcase, HardDrive, ChevronDown, ChevronLeft, PenLine, ChevronRight, CircleHelp, PanelLeftClose, PanelLeftOpen, ClipboardCheck, FolderKanban, Home, Library, Megaphone, MessageCircle, MoreHorizontal, Settings, Users, UserRound, Landmark, FileQuestion, HandCoins, type LucideIcon } from 'lucide-react'
 import { accessSource, isDesktopApp } from '../lib/desktop'
 import { useAttendance } from '../lib/attendance'
 import { AssignTaskModal } from './AssignTask'
@@ -21,13 +21,13 @@ const mountWebSlot = (el: HTMLDivElement | null) => {
 }
 import { useApp, useAsync, initial } from '../lib/app'
 import { friendlyError } from '../lib/api'
-import { addDays, addMonths, manwon, monthGrid, todayKey } from '../lib/date'
+import { addDays, addMonths, monthGrid, todayKey } from '../lib/date'
 import { squareThumb } from '../lib/image'
 import { inQuickWindow } from '../lib/pip'
 import { Link, useRouter } from '../lib/router'
 import { TODAY_STATUSES, type TodayStatus } from '../lib/types'
 import { Presence, toneOf } from './ui'
-import { askQuickRoom, countedUnread, rememberRoomLevels, useChatTick } from '../lib/chat'
+import { countedUnread, rememberRoomLevels, useChatTick } from '../lib/chat'
 import { DockTodo } from './DockTodo'
 import { TopbarEvent } from './TopbarEvent'
 import { AssistantSettingsButton } from './AssistantSettings'
@@ -37,6 +37,7 @@ import './ShellUsability.css'
 
 // 왼쪽 채팅 칸 안의 대화 부품 · 비서 창은 본 화면이 뜬 뒤 따로 불러온다 (첫 화면 묶음을 가볍게 · 2026-11-19 성능)
 const QuickChat = lazy(() => import('../pages/Quick').then(m => ({ default: m.QuickChat })))
+const MediaDeck = lazy(() => import('./MediaDeck'))
 const AssistantFloat = lazy(() => import('./AssistantFloat').then(m => ({ default: m.AssistantFloat })))
 
 export type TabKey = 'design' | 'designOrders' | 'designCards' | 'designPrices' | 'ilwi' | 'designVendors' | 'designMaterials' | 'designLearn' | 'tenders' | 'leads' | 'sales' | 'home' | 'my' | 'reportTemplates' | 'approvals' | 'chat' | 'work' | 'projects' | 'clients' | 'library' | 'drive' | 'boards' | 'team' | 'site' | 'agents' | 'ads' | 'ledger' | 'interviewQuestions' | 'gov' | 'admin'
@@ -113,15 +114,15 @@ const ICONS: Record<TabKey, LucideIcon> = {
 }
 const MAIN_TABS: TabKey[] = ['home', 'my', 'approvals', 'chat', 'projects', 'site']
 const SHORT: Partial<Record<TabKey, string>> = { my: '내 업무', approvals: '보고서', site: '현장' }
-const NAV_SHUT_KEY = 'wkly-side-groups-shut'
-const NAV_GROUPS: { label: string; tabs: TabKey[] }[] = [
-  { label: '업무', tabs: ['home', 'my', 'reportTemplates', 'approvals', 'projects'] },
+const NAV_SHUT_KEY = 'wkly-side-groups-open'
+const NAV_GROUPS: { label: string; icon?: LucideIcon; tabs: TabKey[] }[] = [
+  { label: '업무', icon: Briefcase, tabs: ['my', 'reportTemplates', 'approvals', 'projects'] },
   // 설계·견적 (인테리어 디자인 자동화) — 별도 묶음으로 세분화 (대표 지시 2026-11-15)
-  { label: '설계·견적', tabs: ['site', 'design', 'designOrders', 'designCards', 'designPrices', 'ilwi', 'designVendors', 'designMaterials', 'designLearn'] },
-  { label: '협업·자료', tabs: ['chat', 'drive', 'boards', 'team'] },
-  { label: '운영', tabs: ['sales', 'leads', 'ads'] },
+  { label: '설계·견적', icon: PencilRuler, tabs: ['site', 'design', 'designOrders', 'designCards', 'designPrices', 'ilwi', 'designVendors', 'designMaterials', 'designLearn'] },
+  { label: '협업·자료', icon: Users, tabs: ['chat', 'drive', 'boards', 'team'] },
+  { label: '운영', icon: Megaphone, tabs: ['sales', 'leads', 'ads'] },
   // AI 팀·비용은 관리 묶음으로 (대표 지시 2026-11-16) — 팀원에게는 이 묶음에 AI 팀·비용만 보이므로 이름을 '관리'로 보여 줌
-  { label: '관리자 전용', tabs: ['agents', 'ledger', 'interviewQuestions', 'gov', 'admin'] },
+  { label: '관리자 전용', icon: Settings, tabs: ['agents', 'ledger', 'interviewQuestions', 'gov', 'admin'] },
 ]
 
 export interface Summary {
@@ -222,10 +223,26 @@ const DOCK_W_KEY = 'wkly-chat-dock-w'
 const DOCK_MIN = 260
 const DOCK_MAX = 720
 function ChatDock() {
-  const { api, version, bump, toast } = useApp()
+  const { api, version } = useApp()
   const chatTick = useChatTick()
   const { data: rooms } = useAsync(() => api.listRooms(), [version, chatTick], [] as ChatRoomSummary[])
   const unread = rooms.reduce((s, r) => s + countedUnread(r), 0)
+  // 2026-11-28 대표 지시 '채팅방 자리에 유튜브 · 인스타그램 · 틱톡을 볼 수 있는 화면': the dock body shows chat or the media deck
+  const [media, setMedia] = useState(() => {
+    try {
+      return localStorage.getItem('wkly-dock-media') === '1'
+    } catch {
+      return false
+    }
+  })
+  const flipMedia = () => setMedia(m => {
+    try {
+      localStorage.setItem('wkly-dock-media', m ? '0' : '1')
+    } catch {
+      /* 저장 못 해도 화면은 그대로 */
+    }
+    return !m
+  })
   const [open, setOpen] = useState(() => {
     try {
       return localStorage.getItem(DOCK_KEY) !== 'closed'
@@ -242,22 +259,54 @@ function ChatDock() {
       return 340
     }
   })
+  // 2026-11-28 대표 '아이폰을 선택하면 화면 박스 크기가 자동으로 줄어들어 기기에 최적화된 사이즈로': in media mode the dock
+  // takes exactly the width an iPhone screen needs at the height available (393:852), so no side margin is left
+  const [viewH, setViewH] = useState(() => window.innerHeight)
+  useEffect(() => {
+    const onResize = () => setViewH(window.innerHeight)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+  // 2026-11-28 대표 '화면을 줄일 수 있게 · 아이폰 사이즈에 화면을 맞춰': the dock is as wide as the tallest iPhone screen that
+  // fits (reported by the deck); dragging the edge makes it narrower and the screen shrinks with it, never wider than that
+  const MEDIA_CHROME = 12
+  const [mediaMax, setMediaMax] = useState(() => Math.round((window.innerHeight - 223) * 393 / 852))
+  useEffect(() => {
+    const onFit = (e: Event) => {
+      const v = Number((e as CustomEvent).detail ?? 0)
+      if (v > 0) setMediaMax(v)
+    }
+    window.addEventListener('wkly-media-fit', onFit)
+    return () => window.removeEventListener('wkly-media-fit', onFit)
+  }, [])
+  const [mediaUser, setMediaUser] = useState<number | null>(() => {
+    try {
+      const v = Number(localStorage.getItem('wkly-media-w'))
+      return v > 0 ? v : null
+    } catch {
+      return null
+    }
+  })
+  const mediaAuto = Math.max(DOCK_MIN, Math.min(480, mediaMax + MEDIA_CHROME))
+  const shownWidth = media ? Math.min(mediaAuto, Math.max(DOCK_MIN, mediaUser ?? mediaAuto)) : width
+  void viewH
   const startResize = (e: ReactPointerEvent<HTMLDivElement>) => {
     e.preventDefault()
     const x0 = e.clientX
-    const w0 = width
+    const w0 = shownWidth
     let w = w0
     document.body.classList.add('dock-resizing')
     const move = (ev: PointerEvent) => {
-      w = Math.max(DOCK_MIN, Math.min(DOCK_MAX, w0 + ev.clientX - x0))
-      setWidth(w)
+      w = Math.max(DOCK_MIN, Math.min(media ? mediaAuto : DOCK_MAX, w0 + ev.clientX - x0))
+      if (media) setMediaUser(w)
+      else setWidth(w)
     }
     const up = () => {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
       document.body.classList.remove('dock-resizing')
       try {
-        localStorage.setItem(DOCK_W_KEY, String(Math.round(w)))
+        localStorage.setItem(media ? 'wkly-media-w' : DOCK_W_KEY, String(Math.round(w)))
       } catch {
         /* 저장 못 해도 이번엔 그대로 */
       }
@@ -272,17 +321,6 @@ function ChatDock() {
       localStorage.setItem(DOCK_W_KEY, String(w))
     } catch {
       /* 무시 */
-    }
-  }
-  const openAssistant = async () => {
-    try {
-      const { room_id } = await api.openMyAssistant()
-      bump()
-      // 방 목록이 새로 읽힌 뒤 그 방을 고르게 함
-      window.setTimeout(() => askQuickRoom(room_id), 400)
-      askQuickRoom(room_id)
-    } catch (e) {
-      toast(friendlyError(e))
     }
   }
   const toggle = () => {
@@ -306,14 +344,14 @@ function ChatDock() {
       </aside>
     )
   return (
-    <aside className="chat-dock" aria-label="채팅" style={{ width }}>
+    <aside className={`chat-dock${media ? ' media' : ''}`} aria-label="채팅" style={{ width: shownWidth }}>
       <div className="chat-dock-h">
         <MessageCircle size={15} aria-hidden="true" />
         <b>채팅</b>
         {unread > 0 && <span className="side-n">{unread > 99 ? '99+' : unread}</span>}
         <span className="grow" />
-        <button type="button" className="chat-dock-full chat-dock-sec" onClick={openAssistant} title="나만 보는 개인 AI 비서 · 할 일 · 일정 · 업무 일지 · 주간 보고 초안">
-          <Bot size={13} aria-hidden="true" /> 내 비서
+        <button type="button" className={`ast-icon md-toggle${media ? ' on' : ''}`} onClick={flipMedia} aria-pressed={media} aria-label={media ? '채팅으로 돌아가기' : '영상 보기'} title={media ? '채팅으로 돌아가기' : '영상 보기 — 유튜브 · 인스타그램 · 틱톡'}>
+          {media ? <MessageCircle size={16} aria-hidden="true" /> : <MonitorPlay size={16} aria-hidden="true" />}
         </button>
         <AssistantSettingsButton />
         <Link to="/chat" className="chat-dock-full" title="방 만들기 · 나중에 보기 · 스레드는 전체 화면에서">
@@ -323,15 +361,25 @@ function ChatDock() {
           <ChevronLeft size={15} />
         </button>
       </div>
-      <DockTodo calendar={<MiniCalendar />} />
-      <div className="quick q2 chat-dock-in">
-        <ErrorBoundary area="채팅">
-          <Suspense fallback={<span className="t-cap" style={{ padding: 12 }}>대화 불러오는 중…</span>}>
-            <QuickChat rooms={rooms} />
-          </Suspense>
-        </ErrorBoundary>
-      </div>
-      <div
+      {!media && <DockTodo calendar={<MiniCalendar />} />}
+      {media ? (
+        <div className="chat-dock-in md-host">
+          <ErrorBoundary area="영상 보기">
+            <Suspense fallback={<span className="t-cap" style={{ padding: 12 }}>화면 불러오는 중…</span>}>
+              <MediaDeck />
+            </Suspense>
+          </ErrorBoundary>
+        </div>
+      ) : (
+        <div className="quick q2 chat-dock-in">
+          <ErrorBoundary area="채팅">
+            <Suspense fallback={<span className="t-cap" style={{ padding: 12 }}>대화 불러오는 중…</span>}>
+              <QuickChat rooms={rooms} />
+            </Suspense>
+          </ErrorBoundary>
+        </div>
+      )}
+      {<div
         className="chat-dock-resize"
         role="separator"
         aria-orientation="vertical"
@@ -342,12 +390,12 @@ function ChatDock() {
         tabIndex={0}
         title="끌어서 폭 조절 · 두 번 누르면 처음 폭"
         onPointerDown={startResize}
-        onDoubleClick={() => nudge(340 - width)}
+        onDoubleClick={() => (media ? (setMediaUser(null), localStorage.removeItem('wkly-media-w')) : nudge(340 - width))}
         onKeyDown={e => {
           if (e.key === 'ArrowLeft') nudge(-20)
           if (e.key === 'ArrowRight') nudge(20)
         }}
-      />
+      />}
     </aside>
   )
 }
@@ -386,13 +434,18 @@ function SideNav({ active, summary, onExpand }: { active: TabKey; summary: Summa
       {NAV_GROUPS.map(group => {
         const items = group.tabs.map(key => tabs.find(t => t.key === key)).filter((t): t is typeof tabs[number] => !!t)
         if (!items.length) return null
-        const closed = shut.includes(group.label)
+        // 2026-11-28 대표 '메뉴들을 아이콘으로 만들고 기본 아이콘을 누르면 확장되는 방식': each group is one raised icon tile,
+        // closed until pressed (the list in `shut` now holds the groups the user opened)
+        const closed = !shut.includes(group.label)
+        const GroupIcon = group.icon ?? ChevronDown
         const hidden = closed ? items.filter(t => t.key !== 'projects').reduce((a, t) => a + count(t.key), 0) : 0
-        return <div className={`side-nav-group${closed ? ' shut' : ''}`} key={group.label}>
+        return <div className={`side-nav-group${closed ? ' shut' : ''}${items.some(t => t.key === active) ? ' has-on' : ''}`} key={group.label}>
           <button type="button" className="side-group-label" onClick={() => toggleGroup(group.label)} aria-expanded={!closed} title={closed ? `${group.label} 펼치기` : `${group.label} 접기`}>
-            <ChevronDown size={12} aria-hidden="true" /><span className="grow">{group.label === '관리자 전용' && me.role !== 'admin' ? '관리' : group.label}</span>
+            <span className="side-group-ico" aria-hidden="true"><GroupIcon size={16} /></span><span className="grow">{group.label === '관리자 전용' && me.role !== 'admin' ? '관리' : group.label}</span>
             {hidden > 0 && <span className="side-n">{hidden > 99 ? '99+' : hidden}</span>}
+            <ChevronDown size={13} className="side-group-chev" aria-hidden="true" />
           </button>
+          <div className="side-group-fold"><div className="side-group-items">
           {items.map(t => {
             const Icon = ICONS[t.key]
             const n = count(t.key)
@@ -406,6 +459,7 @@ function SideNav({ active, summary, onExpand }: { active: TabKey; summary: Summa
               {n > 0 && <span className={`side-n ${t.key === 'projects' ? 'soft' : ''}`} aria-label={`${t.key === 'approvals' ? '처리할 보고서' : t.key === 'chat' ? '안 읽은 메시지' : '내 할 일'} ${n}개`}>{n > 99 ? '99+' : n}</span>}
             </a>
           })}
+          </div></div>
         </div>
       })}
       {!!summary.saved && !summary.countsError && (
@@ -456,9 +510,11 @@ function NewMenu({ onExpand }: { onExpand: () => void }) {
   return (
     <div className="new-menu" ref={ref}>
       <button type="button" ref={trigger} className="new-btn" onClick={() => { if (!open) onExpand(); setOpen(o => !o) }} aria-expanded={open} aria-haspopup="menu" aria-controls={open ? menuId : undefined}>
-        <Plus size={15} /> 새로 만들기
+        <Plus size={15} className="new-plus" /> 새로 만들기
       </button>
-      {open && (
+      {/* 2026-11-28 대표 '+ 이미지는 삭제하고 새로 만들기를 클릭하면 아래로 확장하면서 기능들이 나오게': the list unfolds
+          in place below the button (pushes the menu down) instead of floating over it */}
+      <div className={`new-fold${open ? ' open' : ''}`} aria-hidden={!open}>
         <div id={menuId} className="new-pop" role="menu" aria-label="새 업무 만들기" onKeyDown={event => {
           if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
           event.preventDefault()
@@ -472,6 +528,7 @@ function NewMenu({ onExpand }: { onExpand: () => void }) {
               key={label}
               type="button"
               role="menuitem"
+              tabIndex={open ? 0 : -1}
               onClick={() => {
                 setOpen(false)
                 run()
@@ -481,7 +538,7 @@ function NewMenu({ onExpand }: { onExpand: () => void }) {
             </button>
           ))}
         </div>
-      )}
+      </div>
       {task && <AssignTaskModal onClose={() => setTask(false)} />}
     </div>
   )
@@ -627,72 +684,13 @@ function ProfilePanel({ summary, active }: { summary: Summary; active: TabKey })
         <Link to="/help" className="quick-btn" title="사용법" style={{ textDecoration: 'none' }}>
           <CircleHelp size={14} /> 사용법
         </Link>
-        {inQuickWindow() ? (
-          <Link to="/quick" className="quick-btn" style={{ textDecoration: 'none' }}>
-            빠른 창으로
-          </Link>
-        ) : (
+        {inQuickWindow() ? null : (
           <button type="button" className="quick-btn pc-only" onClick={() => openQuick('window')} title="작은 독립 창. 전체 창을 닫아도 계속 쓸 수 있습니다.">
             빠른 창 띄우기
           </button>
         )}
       </div>
-      {/* 사이드바 아래 빈 곳에 오늘 브리핑 (대표 지시 2026-11-01 "이곳에도 정보를 전달할 수 있도록") */}
-      <SideBrief />
     </aside>
-  )
-}
-
-/** 오늘 브리핑: 내 할 일(지연 · 오늘 · 이번 주) · 다음 일정 · (관리자) 이번 주 지급 · 수금 연체 — 누르면 해당 화면 */
-function SideBrief() {
-  const { api, me, version } = useApp()
-  const today = todayKey()
-  const week = addDays(today, 7)
-  const [expanded, setExpanded] = useState(true)
-  const { data } = useAsync(
-    async () => {
-      const [tasks, payments] = await Promise.all([api.listTasks().catch(() => []), me.role === 'admin' ? api.listPayments().catch(() => []) : Promise.resolve([])])
-      return { tasks, payments }
-    },
-    [version, me.id],
-    { tasks: [] as Awaited<ReturnType<typeof api.listTasks>>, payments: [] as Awaited<ReturnType<typeof api.listPayments>> },
-  )
-  const mine = data.tasks.filter(t => t.assignee_id === me.id && t.status !== '완료')
-  const late = mine.filter(t => t.due_date && t.due_date < today)
-  const todayN = mine.filter(t => t.due_date === today)
-  const weekN = mine.filter(t => t.due_date && t.due_date > today && t.due_date <= week)
-  const next = [...mine].filter(t => t.due_date && t.due_date >= today).sort((a, b) => (a.due_date ?? '').localeCompare(b.due_date ?? ''))[0]
-  const open = (p: { status: string; is_estimate: boolean }) => p.status !== '완료' && p.status !== '취소' && !p.is_estimate
-  const payWeek = data.payments.filter(p => p.direction === '지급' && open(p) && p.due_date && p.due_date >= today && p.due_date <= week)
-  const lateIn = data.payments.filter(p => p.direction === '수금' && open(p) && p.due_date && p.due_date < today)
-  const man = (n: number) => manwon(n) // 반올림 없이 (대표 지시 2026-11-06)
-  const rows: { label: string; value: string; to: string; tone?: 'red' | 'yellow' }[] = [
-    { label: '지연된 내 할 일', value: `${late.length}건`, to: '/projects?view=mine', tone: late.length ? 'red' : undefined },
-    { label: '오늘 마감', value: `${todayN.length}건`, to: '/projects?view=mine', tone: todayN.length ? 'yellow' : undefined },
-    { label: '이번 주 마감', value: `${weekN.length}건`, to: '/projects?view=mine' },
-  ]
-  if (me.role === 'admin') {
-    rows.push({ label: '7일 안 지급', value: payWeek.length ? `${payWeek.length}건 · ${man(payWeek.reduce((n, p) => n + p.amount, 0))}` : '없음', to: '/projects?view=payments&sub=run' })
-    rows.push({ label: '수금 연체', value: lateIn.length ? `${lateIn.length}건 · ${man(lateIn.reduce((n, p) => n + p.amount, 0))}` : '없음', to: '/projects?view=payments&sub=check', tone: lateIn.length ? 'red' : undefined })
-  }
-  return (
-    <details className="side-brief" aria-label="오늘 브리핑" open={expanded} onToggle={event => setExpanded(event.currentTarget.open)}>
-      <summary className="sb-title">오늘 브리핑<ChevronDown size={14} aria-hidden="true" /></summary>
-      {rows.map(r => (
-        <Link key={r.label} to={r.to} className={`sb-row${r.tone ? ` ${r.tone}` : ''}`}>
-          <span>{r.label}</span>
-          <em>{r.value}</em>
-        </Link>
-      ))}
-      {next && (
-        <Link to={next.project_id ? `/projects?id=${next.project_id}` : '/projects?view=mine'} className="sb-next" title={next.title}>
-          <span>다음 일정</span>
-          <b>
-            {next.due_date === today ? '오늘' : next.due_date!.slice(5).replace('-', '.')} {next.title}
-          </b>
-        </Link>
-      )}
-    </details>
   )
 }
 

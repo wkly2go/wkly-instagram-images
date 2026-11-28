@@ -1,0 +1,159 @@
+// 영상 보기 칸 (2026-11-28 대표 지시 '채팅방 자리에 유튜브와 인스타그램 틱톡을 볼 수 있는 첨부 파일과 같은 디자인의 화면 ·
+// 화면 크기는 아이폰 · 아이패드 크기와 맥북 13인치로 변경할 수 있는 스위치'). The look follows the reference device the CEO sent:
+// white body, dark screen with a status line, speaker grille, and a key pad (two large keys, two small).
+// Videos play only through each platform's own embed player. Nothing is saved on the server; recent links stay in this browser.
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { ChevronDown, ChevronUp, Wifi } from 'lucide-react'
+import './MediaDeck.css'
+import { useApp } from '../lib/app'
+import { DEVICES, fitScale, mediaInText, PLATFORM_LABEL, type Device, type Media, type Platform } from '../lib/mediaEmbed'
+
+const KEYS: Platform[] = ['youtube', 'instagram', 'tiktok']
+const TAB_KEY = 'wkly-media-tab'
+const clock = () => new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })
+
+/**
+ * 2026-11-28 대표 '모든 sns는 우리 인트라넷에서 볼 수 있도록 · 다른 크롬에서 열리게 만들지 마 · 최고 인기 있는 컨텐츠만 ·
+ * 릴스와 쇼츠를 핸드폰으로 보는 것 같은 구성': one video fills the phone screen; ▲ ▼ (or the arrow keys · mouse wheel on the
+ * rail) move through the popular list like swiping a shorts feed. Nothing opens a new window. The list is the popular
+ * videos already collected in the 트렌드 · 밈 research (YouTube popular ranking · TikTok / Instagram picks).
+ */
+export default function MediaDeck() {
+  const { api } = useApp()
+  const device: Device = 'iphone'
+  const [all, setAll] = useState<Media[] | null>(null)
+  const [tab, setTab] = useState<Platform>(() => {
+    try {
+      const v = localStorage.getItem(TAB_KEY) as Platform | null
+      return v && KEYS.includes(v) ? v : 'youtube'
+    } catch {
+      return 'youtube'
+    }
+  })
+  const [at, setAt] = useState(0)
+  const [time, setTime] = useState(clock())
+  const area = useRef<HTMLDivElement>(null)
+  const [box, setBox] = useState({ w: 300, h: 500 })
+
+  useEffect(() => {
+    const t = window.setInterval(() => setTime(clock()), 30_000)
+    return () => window.clearInterval(t)
+  }, [])
+
+  useLayoutEffect(() => {
+    const el = area.current
+    if (!el) return
+    const ro = new ResizeObserver(([e]) => setBox({ w: e.contentRect.width, h: e.contentRect.height }))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
+  useEffect(() => {
+    let alive = true
+    void (async () => {
+      try {
+        const list = (await api.listResearch()).filter(r => ['트렌드·밈', '트렌드'].includes(String(r.kind))).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 4)
+        const bodies = await Promise.all(list.map(r => api.getResearch(r.id)))
+        if (alive) setAll(mediaInText(bodies.map(b => `${b?.source_url ?? ''}\n${b?.body ?? ''}`).join('\n'), 60))
+      } catch {
+        if (alive) setAll([])
+      }
+    })()
+    return () => {
+      alive = false
+    }
+  }, [api])
+
+  const items = (all ?? []).filter(m => m.platform === tab)
+  const now = items[Math.min(at, items.length - 1)] ?? null
+  const move = (d: number) => setAt(i => Math.max(0, Math.min(items.length - 1, i + d)))
+  const pick = (p: Platform) => {
+    setTab(p)
+    setAt(0)
+    try {
+      localStorage.setItem(TAB_KEY, p)
+    } catch {
+      /* 저장 못 해도 화면은 그대로 */
+    }
+  }
+  const wheelAt = useRef(0)
+
+  const spec = DEVICES[device]
+  const scale = fitScale(device, box.w, box.h)
+  useEffect(() => {
+    if (box.h <= 0) return
+    window.dispatchEvent(new CustomEvent('wkly-media-fit', { detail: Math.round(Math.min(spec.w, (box.h * spec.w) / spec.h)) }))
+  }, [box.h, spec.w, spec.h])
+  const sw = Math.round(spec.w * scale)
+  const sh = Math.round(spec.h * scale)
+  // shorts-style playback: start by itself; YouTube needs these flags, the other players start on their own or on a tap
+  const src = now ? (now.platform === 'youtube' ? `${now.embed}&autoplay=1&loop=1&playlist=${now.id}` : now.embed) : ''
+
+  return (
+    <div
+      className="md-deck"
+      tabIndex={0}
+      onKeyDown={e => {
+        if (e.key === 'ArrowDown') { e.preventDefault(); move(1) }
+        if (e.key === 'ArrowUp') { e.preventDefault(); move(-1) }
+      }}
+    >
+      <div className="md-body">
+        <div className="md-area" ref={area}>
+          <div className="md-screen" style={{ width: sw, height: sh }}>
+            <div className="md-inner" style={{ width: spec.w, height: spec.h, transform: `scale(${scale})` }}>
+              <div className="md-status">
+                <span>{time}</span>
+                <span className="md-live">
+                  <i aria-hidden="true" />
+                  {PLATFORM_LABEL[tab]} 인기
+                </span>
+                <span className="grow" />
+                {items.length > 0 && <span className="md-size">{Math.min(at, items.length - 1) + 1} / {items.length}</span>}
+                <Wifi size={12} aria-hidden="true" />
+              </div>
+              {now ? (
+                <div className="md-frame">
+                  <iframe
+                    key={`${now.platform}:${now.id}`}
+                    src={src}
+                    title={`${PLATFORM_LABEL[now.platform]} 인기 영상 ${at + 1}`}
+                    allow="autoplay; encrypted-media; picture-in-picture; fullscreen; clipboard-write"
+                    allowFullScreen
+                    referrerPolicy="strict-origin-when-cross-origin"
+                  />
+                  <div
+                    className="md-rail"
+                    onWheel={e => {
+                      const t = Date.now()
+                      if (t - wheelAt.current < 350 || Math.abs(e.deltaY) < 8) return
+                      wheelAt.current = t
+                      move(e.deltaY > 0 ? 1 : -1)
+                    }}
+                  >
+                    <button type="button" onClick={() => move(-1)} disabled={at <= 0} title="이전 영상" aria-label="이전 영상"><ChevronUp size={22} /></button>
+                    <button type="button" onClick={() => move(1)} disabled={at >= items.length - 1} title="다음 영상" aria-label="다음 영상"><ChevronDown size={22} /></button>
+                  </div>
+                </div>
+              ) : (
+                <div className="md-home">
+                  <p className="md-empty">{all === null ? '인기 영상을 불러오는 중…' : `${PLATFORM_LABEL[tab]} 인기 영상이 아직 없습니다. 트렌드 · 밈 리서치에 영상 주소가 쌓이면 여기에 나옵니다.`}</p>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+        <div className="md-mid">
+          <span className="md-grille" aria-hidden="true" />
+        </div>
+        <div className="md-keys">
+          {KEYS.map(k => (
+            <button key={k} type="button" className={`md-key big md-plat ${k}${tab === k ? ' on' : ''}`} onClick={() => pick(k)} title={`${PLATFORM_LABEL[k]} 인기 영상 보기`}>
+              {PLATFORM_LABEL[k]}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}

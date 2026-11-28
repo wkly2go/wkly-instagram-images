@@ -681,4 +681,164 @@ html:not([data-theme="dark"]) .app-page :is(.box, .stat, .kpi, .card, .div-card,
 html:not([data-theme="dark"]) .app-page :is(.div-card, .proj-group) > .board-wrap { border: 1px solid var(--fx-stroke) !important; }
 html:not([data-theme="dark"]) { --v8-line: #c4c8d0; --v8-line-2: #b3b8c2; }
 html:not([data-theme="dark"]) .app-page :is(.btn, .btn-sm, .btn-blue, .btn-ghost, .quick-btn, .icon-btn, .chip, .dock-fold, .tab, .view-tab, .web-tab) { border-color: var(--fx-stroke) !important; }
-html:not([data-theme="dark"]) .app-page :is(.ins-card, .ins-cash, .today-is, .side-brief, .mini-cal, .side-tools) { border: 1px solid var(--fx-stroke) !important; }
+html:not([data-theme="dark"]) .app-page :is(.ins-card, .ins-cash, .today-is, .mini-cal, .side-tools) { border: 1px solid var(--fx-stroke) !important; }
+
+/* 2026-11-28 대표 지시 '말풍선 스트로크 넣어': every chat bubble (dock, chat page, quick window) gets a 1px stroke.
+   .quick.q2 .bubble set border:0 !important, so this rule needs higher specificity. Card bubbles stay frameless. */
+html:not([data-theme="dark"]) .bubble.bubble.bubble:not(.has-card) { border: 1px solid var(--fx-stroke) !important; }
+html:not([data-theme="dark"]) :is(.bubble.bubble.bubble.mine, .msg.mine .bubble.bubble.bubble):not(.has-card) { border-color: var(--v9-ink) !important; }
+
+/* 2026-11-28 대표 지시 '프로젝트 목록을 접어놓고 문의와 진행을 구분해줘': chat dock room picker with foldable groups */
+.q2-pick-wrap { position: absolute; inset: 0; }
+.q2-pick-hit { position: absolute; inset: 0; width: 100%; height: 100%; background: none; border: 0; cursor: pointer; }
+.q2-pick { position: absolute; top: calc(100% + 4px); left: -1px; right: -1px; z-index: 40; max-height: min(70vh, 560px); overflow: auto; padding: 4px; background: var(--nm-face, #fff); border: 1px solid var(--fx-stroke); border-radius: 6px; box-shadow: 0 8px 24px rgba(20, 22, 28, .12); }
+.q2-pick-group + .q2-pick-group { border-top: 1px solid var(--v8-line, #e4e4e4); }
+.q2-pick-head { display: flex; align-items: center; gap: 6px; width: 100%; padding: 7px 6px; background: none; border: 0; cursor: pointer; color: var(--tx-sub); font-size: var(--fs-body); font-weight: 600; text-align: left; }
+.q2-pick-head svg { flex: none; transition: transform .15s; }
+.q2-pick-head svg.shut { transform: rotate(-90deg); }
+.q2-pick-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.q2-pick-count { flex: none; color: var(--tx-sub); font-weight: 400; }
+.q2-pick-item { display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 8px 6px 24px; background: none; border: 0; border-radius: 4px; cursor: pointer; color: var(--tx-body); font-size: var(--fs-body); text-align: left; }
+.q2-pick-item:hover { background: var(--nm-flat, #f1f1ef); }
+.q2-pick-item.on { background: var(--nm-flat, #f1f1ef); font-weight: 600; }
+.q2-pick-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 2026-11-28 대표 지시 '아래에 있는 내 비서는 없애고 상부에 있는 거 아이콘으로 · 그림자 네온으로 빛나게 · 반응형':
+   the assistant is one glowing icon at the top of the chat dock. The floating bottom button is gone wherever the dock shows
+   (wide screens); on narrow screens and phones, where the dock is hidden, the same icon floats in its place. */
+.ast-icon { display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0; flex: none; border-radius: 8px; border: 1px solid var(--fx-stroke-strong, #8f95a1); background: var(--nm-face, #fff); color: var(--v9-ink); cursor: pointer;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--v9-accent) 25%, transparent), 0 4px 14px -2px color-mix(in srgb, var(--v9-accent) 65%, transparent), 0 0 22px -4px color-mix(in srgb, var(--v9-accent) 70%, transparent);
+  animation: ast-glow 3.2s ease-in-out infinite; transition: transform .15s; }
+.ast-icon:hover { transform: translateY(-1px); box-shadow: 0 0 0 1px color-mix(in srgb, var(--v9-accent) 45%, transparent), 0 6px 20px -2px color-mix(in srgb, var(--v9-accent) 80%, transparent), 0 0 30px -2px color-mix(in srgb, var(--v9-accent) 85%, transparent); }
+.ast-icon:focus-visible { outline: 2px solid var(--v9-accent); outline-offset: 2px; }
+.ast-icon svg { color: var(--v9-ink); }
+@keyframes ast-glow { 50% { box-shadow: 0 0 0 1px color-mix(in srgb, var(--v9-accent) 35%, transparent), 0 5px 18px -2px color-mix(in srgb, var(--v9-accent) 80%, transparent), 0 0 30px -2px color-mix(in srgb, var(--v9-accent) 80%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .ast-icon { animation: none; } }
+.chat-dock.closed .chat-dock-ast { margin: 10px auto 0; }
+/* the floating bottom button: gone where the chat dock exists (≥1025px), a round glowing icon below that */
+@media (min-width: 1025px) { .ast-fab { display: none !important; } }
+@media (max-width: 1024px) {
+  html:not([data-theme="dark"]) .ast-fab, html:not([data-theme="dark"]) .ast-fab:hover, html:not([data-theme="dark"]) .ast-fab.on { width: 46px; height: 46px; padding: 0 !important; justify-content: center; font-size: 0; gap: 0; border-radius: 12px !important; background: var(--nm-face) !important; border: 1px solid var(--fx-stroke-strong) !important;
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--v9-accent) 25%, transparent), 0 6px 18px -2px color-mix(in srgb, var(--v9-accent) 70%, transparent), 0 0 28px -4px color-mix(in srgb, var(--v9-accent) 75%, transparent) !important; animation: ast-glow 3.2s ease-in-out infinite; }
+  html:not([data-theme="dark"]) .ast-fab span { display: none; }
+  html:not([data-theme="dark"]) .ast-fab svg { width: 20px; height: 20px; color: var(--v9-ink); }
+}
+/* same day, 대표 '아이콘 디자인에 사용해' (neumorphism reference): soft raised tile — light top-left, soft shadow bottom-right —
+   with the menu colour glowing underneath; pressed (inset) while clicked. Used by the assistant icon everywhere. */
+:root { --ast-raise: -4px -4px 9px rgba(255, 255, 255, .95), 5px 5px 12px rgba(150, 160, 178, .55); --ast-press: inset 3px 3px 6px rgba(150, 160, 178, .55), inset -3px -3px 6px rgba(255, 255, 255, .95); --ast-neon: 0 8px 20px -6px color-mix(in srgb, var(--v9-accent) 70%, transparent); }
+@keyframes ast-glow2 { 50% { box-shadow: var(--ast-raise), 0 10px 26px -4px color-mix(in srgb, var(--v9-accent) 85%, transparent); } }
+html:not([data-theme="dark"]) .ast-icon { width: 32px; height: 32px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .7); background: linear-gradient(145deg, #f7f8fa, #e6e8ec); box-shadow: var(--ast-raise), var(--ast-neon); animation: ast-glow2 3.2s ease-in-out infinite; }
+html:not([data-theme="dark"]) .ast-icon:hover { transform: none; box-shadow: var(--ast-raise), 0 10px 26px -4px color-mix(in srgb, var(--v9-accent) 90%, transparent); }
+html:not([data-theme="dark"]) .ast-icon:active { box-shadow: var(--ast-press); animation: none; }
+html:not([data-theme="dark"]) .ast-icon svg { color: #5d6573; stroke-width: 1.6; }
+@media (max-width: 1024px) {
+  html:not([data-theme="dark"]) .ast-fab, html:not([data-theme="dark"]) .ast-fab:hover, html:not([data-theme="dark"]) .ast-fab.on { border-radius: 14px !important; border: 1px solid rgba(255, 255, 255, .7) !important; background: linear-gradient(145deg, #f7f8fa, #e6e8ec) !important; box-shadow: var(--ast-raise), var(--ast-neon) !important; animation: ast-glow2 3.2s ease-in-out infinite; }
+  html:not([data-theme="dark"]) .ast-fab:active, html:not([data-theme="dark"]) .ast-fab.on { box-shadow: var(--ast-press) !important; animation: none; }
+  html:not([data-theme="dark"]) .ast-fab svg { color: #5d6573; stroke-width: 1.6; }
+}
+
+/* 2026-11-28 대표 '첨부한 오른쪽 아이콘들처럼 만들어' (neumorphism reference · round raised icons) +
+   '네온은 선명하게 스트로크에서 빛이 새어 나오는 형태로': soft raised light face, the icon sits in its own raised circle,
+   and the neon is a crisp menu-colour stroke whose light bleeds outward. */
+:root {
+  --neo-face: linear-gradient(145deg, #f8f9fb, #e5e8ed);
+  --neo-raise: -5px -5px 11px rgba(255, 255, 255, .95), 6px 6px 14px rgba(146, 156, 175, .5);
+  --neo-raise-sm: -3px -3px 6px rgba(255, 255, 255, .95), 3px 3px 7px rgba(146, 156, 175, .5);
+  --neo-press: inset 3px 3px 7px rgba(146, 156, 175, .5), inset -3px -3px 7px rgba(255, 255, 255, .95);
+  --neon-line: color-mix(in srgb, var(--v9-accent) 85%, #fff);
+  --neon-leak: 0 0 0 1px color-mix(in srgb, var(--v9-accent) 70%, transparent), 0 0 6px 0 color-mix(in srgb, var(--v9-accent) 75%, transparent), 0 0 16px 2px color-mix(in srgb, var(--v9-accent) 40%, transparent);
+}
+html:not([data-theme="dark"]) .profile .new-btn:is(#_, .new-btn),
+html:not([data-theme="dark"]) .profile .new-btn:is(#_, .new-btn):hover {
+  background: var(--neo-face) !important; color: #3d4450 !important; font-weight: 600; letter-spacing: -.01em;
+  border: 1px solid var(--neon-line) !important; border-radius: 14px !important;
+  box-shadow: var(--neo-raise), var(--neon-leak) !important; transition: box-shadow .2s, transform .15s;
+}
+html:not([data-theme="dark"]) .profile .new-btn:is(#_, .new-btn):hover { transform: translateY(-1px); box-shadow: var(--neo-raise), 0 0 0 1px var(--v9-accent), 0 0 9px 1px color-mix(in srgb, var(--v9-accent) 85%, transparent), 0 0 22px 4px color-mix(in srgb, var(--v9-accent) 45%, transparent) !important; }
+html:not([data-theme="dark"]) .profile .new-btn:is(#_, .new-btn):active { transform: none; box-shadow: var(--neo-press), var(--neon-leak) !important; }
+html:not([data-theme="dark"]) .profile .new-btn:is(#_, .new-btn) svg {
+  width: 26px; height: 26px; padding: 5px; box-sizing: border-box; border-radius: 50%; color: #5d6573; stroke-width: 1.8;
+  background: var(--neo-face); box-shadow: var(--neo-raise-sm);
+}
+/* the same crisp leaking stroke on the round assistant / media icons */
+html:not([data-theme="dark"]) .ast-icon { border-radius: 50% !important; border: 1px solid var(--neon-line) !important; background: var(--neo-face) !important; box-shadow: var(--neo-raise-sm), var(--neon-leak) !important; animation: none; }
+html:not([data-theme="dark"]) .ast-icon:hover { box-shadow: var(--neo-raise-sm), 0 0 0 1px var(--v9-accent), 0 0 9px 1px color-mix(in srgb, var(--v9-accent) 85%, transparent), 0 0 20px 3px color-mix(in srgb, var(--v9-accent) 45%, transparent) !important; }
+html:not([data-theme="dark"]) .ast-icon:active, html:not([data-theme="dark"]) .ast-icon.on { box-shadow: var(--neo-press), var(--neon-leak) !important; }
+@media (max-width: 1024px) {
+  html:not([data-theme="dark"]) .ast-fab, html:not([data-theme="dark"]) .ast-fab:hover { border-radius: 50% !important; border: 1px solid var(--neon-line) !important; background: var(--neo-face) !important; box-shadow: var(--neo-raise), var(--neon-leak) !important; animation: none; }
+}
+/* 2026-11-28 대표 '아이콘의 엣지 라운드는 최소 사이즈로 만들고 백색으로 해': icons are white squares with a 4px corner */
+html:not([data-theme="dark"]) .ast-icon:is(#_, .ast-icon) { border-radius: 4px !important; background: #fff !important; }
+html:not([data-theme="dark"]) .profile .new-btn:is(#_, .new-btn) svg { border-radius: 4px; background: #fff; }
+@media (max-width: 1024px) {
+  html:not([data-theme="dark"]) .ast-fab:is(#_, .ast-fab) { border-radius: 4px !important; background: #fff !important; }
+}
+
+/* 2026-11-28 대표 '사각 아이콘으로 변경하고 우리 네온은 핑크야': the company neon is one fixed pink, whatever the menu colour.
+   Every glow token points to it; icons are white squares (4px corner). */
+html:not([data-theme="dark"]) {
+  --neon-pink: #ff3d9a;
+  --neon-line: color-mix(in srgb, var(--neon-pink) 88%, #fff);
+  --neon-leak: 0 0 0 1px color-mix(in srgb, var(--neon-pink) 70%, transparent), 0 0 6px 0 color-mix(in srgb, var(--neon-pink) 75%, transparent), 0 0 16px 2px color-mix(in srgb, var(--neon-pink) 40%, transparent);
+  --neon-leak-strong: 0 0 0 1px var(--neon-pink), 0 0 9px 1px color-mix(in srgb, var(--neon-pink) 85%, transparent), 0 0 22px 4px color-mix(in srgb, var(--neon-pink) 45%, transparent);
+  --ast-neon: 0 8px 20px -6px color-mix(in srgb, var(--neon-pink) 70%, transparent);
+  --fx-key: 0 8px 22px -12px color-mix(in srgb, var(--neon-pink) 60%, transparent);
+  --nm-neon-sm: 0 5px 14px -6px color-mix(in srgb, var(--neon-pink) 55%, transparent);
+  --nm-neon: 0 8px 22px -10px color-mix(in srgb, var(--neon-pink) 65%, transparent);
+}
+html:not([data-theme="dark"]) .ast-icon:is(#_, .ast-icon) { border-radius: 4px !important; background: #fff !important; border: 1px solid var(--neon-line) !important; box-shadow: var(--neo-raise-sm), var(--neon-leak) !important; }
+html:not([data-theme="dark"]) .ast-icon:is(#_, .ast-icon):hover { box-shadow: var(--neo-raise-sm), var(--neon-leak-strong) !important; }
+html:not([data-theme="dark"]) .ast-icon:is(#_, .ast-icon):is(:active, .on) { box-shadow: var(--neo-press), var(--neon-leak) !important; }
+html:not([data-theme="dark"]) .profile .new-btn:is(#_, .new-btn) { border-color: var(--neon-line) !important; box-shadow: var(--neo-raise), var(--neon-leak) !important; }
+html:not([data-theme="dark"]) .profile .new-btn:is(#_, .new-btn):hover { box-shadow: var(--neo-raise), var(--neon-leak-strong) !important; }
+@media (max-width: 1024px) {
+  html:not([data-theme="dark"]) .ast-fab:is(#_, .ast-fab) { border-radius: 4px !important; background: #fff !important; border: 1px solid var(--neon-line) !important; box-shadow: var(--neo-raise), var(--neon-leak) !important; }
+}
+.md-cap { box-shadow: -3px -3px 6px #fff, 3px 3px 7px rgba(0, 0, 0, .14), 0 6px 14px -8px color-mix(in srgb, #ff3d9a 55%, transparent); }
+/* 2026-11-28 대표 '내 비서는 원래대로 오른쪽 아래로 · 상부에 있는 건 삭제': the bottom-right assistant button is back on every
+   screen size, as a white square with the pink neon stroke */
+@media (min-width: 1025px) { .ast-fab { display: inline-flex !important; } }
+html:not([data-theme="dark"]) .ast-fab:is(#_, .ast-fab), html:not([data-theme="dark"]) .ast-fab:is(#_, .ast-fab):hover { width: 46px; height: 46px; padding: 0 !important; justify-content: center; align-items: center; font-size: 0; gap: 0; border-radius: 4px !important; background: #fff !important; border: 1px solid var(--neon-line) !important; box-shadow: var(--neo-raise), var(--neon-leak) !important; animation: none; }
+html:not([data-theme="dark"]) .ast-fab:is(#_, .ast-fab):hover { box-shadow: var(--neo-raise), var(--neon-leak-strong) !important; }
+html:not([data-theme="dark"]) .ast-fab:is(#_, .ast-fab).on { box-shadow: var(--neo-press), var(--neon-leak) !important; }
+html:not([data-theme="dark"]) .ast-fab span { display: none; }
+html:not([data-theme="dark"]) .ast-fab svg { width: 20px; height: 20px; color: #5d6573; }
+/* 아이콘 설명 말풍선 (lib/iconTips.ts) — white card, thin pink neon edge */
+.icon-tip { position: fixed; z-index: 10000; max-width: 280px; padding: 6px 9px; border-radius: 4px; background: #fff; color: #2d333c; font-size: var(--fs-body); line-height: 1.4; pointer-events: none;
+  border: 1px solid color-mix(in srgb, #ff3d9a 70%, #fff); box-shadow: 0 0 6px rgba(255, 61, 154, .35), 0 6px 18px rgba(30, 34, 42, .14); white-space: normal; }
+.icon-tip[hidden] { display: none; }
+html[data-theme="dark"] .icon-tip { background: #1f2a24; color: #eef3ef; }
+/* 새로 만들기: no + image, the list unfolds downward in place (2026-11-28) */
+html:not([data-theme="dark"]) .profile .new-btn:is(#_, .new-btn) svg.new-plus { display: none; }
+html.side-rail .profile .new-btn svg.new-plus { display: inline-block !important; }
+.new-fold { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .28s ease, opacity .2s ease, margin-top .28s ease; margin-top: 0; }
+.new-fold.open { grid-template-rows: 1fr; opacity: 1; margin-top: 8px; }
+.new-fold > .new-pop { min-height: 0; overflow: hidden; }
+html:not(.side-rail) .new-fold > .new-pop.new-pop { position: static; left: auto; right: auto; top: auto; width: auto; box-shadow: none !important; }
+.new-fold:not(.open) > .new-pop { border-color: transparent !important; padding-top: 0; padding-bottom: 0; }
+html.side-rail .new-fold { display: block; }
+html.side-rail .new-fold:not(.open) { display: none; }
+@media (prefers-reduced-motion: reduce) { .new-fold { transition: none; } }
+/* 대표 '라운드 최소화시켜' (새로 만들기) */
+html:not([data-theme="dark"]) .profile .new-btn:is(#_, .new-btn), html:not([data-theme="dark"]) .profile .new-btn:is(#_, .new-btn):hover { border-radius: 4px !important; }
+.new-fold > .new-pop { border-radius: 4px !important; }
+
+/* 2026-11-28 대표 '메뉴들을 (뉴모피즘 참고 그림의) 아이콘으로 만들고 기본 아이콘을 누르면 확장되는 방식':
+   each menu group is a raised tile (white square icon + name); pressing it unfolds its menu rows below. */
+html:not(.side-rail):not([data-theme="dark"]) .app-page .side-nav-group { margin-top: 8px; }
+html:not(.side-rail):not([data-theme="dark"]) .app-page .side-group-label:is(#_, .side-group-label) { display: flex; align-items: center; gap: 10px; width: 100%; height: 44px; padding: 0 10px 0 7px; border-radius: 4px !important; border: 1px solid rgba(255, 255, 255, .8) !important; background: var(--neo-face) !important; box-shadow: var(--neo-raise-sm) !important; color: #3d4450 !important; font-size: var(--fs-body); font-weight: 600; letter-spacing: 0; cursor: pointer; text-align: left; transition: box-shadow .2s; }
+html:not(.side-rail):not([data-theme="dark"]) .app-page .side-group-label:hover { box-shadow: var(--neo-raise-sm), var(--neon-leak) !important; }
+html:not(.side-rail):not([data-theme="dark"]) .app-page .side-nav-group:not(.shut) > .side-group-label { box-shadow: var(--neo-press) !important; }
+html:not(.side-rail):not([data-theme="dark"]) .app-page .side-nav-group.has-on > .side-group-label { border-color: var(--neon-line) !important; }
+.side-group-ico { display: grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: 4px; background: #fff; color: #5d6573; box-shadow: -2px -2px 5px rgba(255, 255, 255, .95), 2px 2px 6px rgba(146, 156, 175, .45); }
+.side-group-ico svg { transform: none !important; }
+.side-group-chev { flex: none; color: #8a909b; transition: transform .25s; }
+.app-page .side-nav-group.shut > .side-group-label > svg.side-group-chev { transform: rotate(-90deg); }
+.side-group-fold { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .28s ease, opacity .2s ease; }
+.side-group-items { min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+html:not(.side-rail) .side-nav-group.shut > .side-group-fold { grid-template-rows: 0fr; opacity: 0; }
+html:not(.side-rail) .side-nav-group:not(.shut) > .side-group-fold { margin-top: 6px; }
+html:not(.side-rail) .side-nav-group.shut .side-item { visibility: hidden; }
+html.side-rail .side-group-ico, html.side-rail .side-group-chev { display: none; }
+@media (prefers-reduced-motion: reduce) { .side-group-fold { transition: none; } }
+.app-page .side-group-label > .grow { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }

@@ -58,21 +58,32 @@ function apply(head: HTMLElement, folded: boolean) {
   }
 }
 
+/** Skipped areas (side windows, dialogs …) — except inside a screen that opted in with data-fold-root (project detail). */
+function skipped(el: Element): boolean {
+  const s = el.closest(SKIP)
+  if (!s) return false
+  const root = el.closest('[data-fold-root]')
+  return !(root && s.contains(root) && !el.closest('[data-no-fold]'))
+}
+
 function scan() {
-  const roots = [...document.querySelectorAll<HTMLElement>('.app-page .main, .app-page .web-panel')]
+  const roots = [...document.querySelectorAll<HTMLElement>('.app-page .main, .app-page .web-panel, [data-fold-root]')]
   if (!roots.length) return
-  const direct = DIRECT.test(location.search)
+  // 2026-11-28 대표 '접어 놓는 것을 기본 설정으로' (프로젝트 화면): a project opened by its id is an ordinary screen, so its cards
+  // start folded too; other direct links (a specific inquiry, task, room …) still open unfolded
+  const search = location.pathname === '/projects' ? location.search.replace(/([?&])id=[^&]*/g, '$1') : location.search
+  const direct = DIRECT.test(search)
   const open = load()
   const path = location.pathname + (new URLSearchParams(location.search).get('tab') ? `?tab=${new URLSearchParams(location.search).get('tab')}` : '')
   for (const [sel, label] of GROUPS) roots.forEach(root => root.querySelectorAll<HTMLElement>(sel).forEach((g, i) => {
-    if (g.closest(SKIP) || g.parentElement?.closest('[data-fold-group]')) return
+    if (skipped(g) || g.parentElement?.closest('[data-fold-group]')) return
     const key = cardKey(path, `${label} ${i + 1}`)
     g.dataset.foldKey = key
     g.dataset.foldLabel = label
     if (g.dataset.foldGroup === undefined) g.dataset.foldGroup = direct || open[key] ? '0' : '1'
   }))
   roots.forEach(main => main.querySelectorAll<HTMLElement>(HEAD).forEach(head => {
-    if (head.closest(SKIP)) return
+    if (skipped(head)) return
     const title = titleOf(head)
     if (!title) return
     const key = cardKey(path, title)
