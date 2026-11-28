@@ -822,3 +822,23 @@ html.side-rail .new-fold:not(.open) { display: none; }
 /* 대표 '라운드 최소화시켜' (새로 만들기) */
 html:not([data-theme="dark"]) .profile .new-btn:is(#_, .new-btn), html:not([data-theme="dark"]) .profile .new-btn:is(#_, .new-btn):hover { border-radius: 4px !important; }
 .new-fold > .new-pop { border-radius: 4px !important; }
+
+/* 2026-11-28 대표 '메뉴들을 (뉴모피즘 참고 그림의) 아이콘으로 만들고 기본 아이콘을 누르면 확장되는 방식':
+   each menu group is a raised tile (white square icon + name); pressing it unfolds its menu rows below. */
+html:not(.side-rail):not([data-theme="dark"]) .app-page .side-nav-group { margin-top: 8px; }
+html:not(.side-rail):not([data-theme="dark"]) .app-page .side-group-label:is(#_, .side-group-label) { display: flex; align-items: center; gap: 10px; width: 100%; height: 44px; padding: 0 10px 0 7px; border-radius: 4px !important; border: 1px solid rgba(255, 255, 255, .8) !important; background: var(--neo-face) !important; box-shadow: var(--neo-raise-sm) !important; color: #3d4450 !important; font-size: var(--fs-body); font-weight: 600; letter-spacing: 0; cursor: pointer; text-align: left; transition: box-shadow .2s; }
+html:not(.side-rail):not([data-theme="dark"]) .app-page .side-group-label:hover { box-shadow: var(--neo-raise-sm), var(--neon-leak) !important; }
+html:not(.side-rail):not([data-theme="dark"]) .app-page .side-nav-group:not(.shut) > .side-group-label { box-shadow: var(--neo-press) !important; }
+html:not(.side-rail):not([data-theme="dark"]) .app-page .side-nav-group.has-on > .side-group-label { border-color: var(--neon-line) !important; }
+.side-group-ico { display: grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: 4px; background: #fff; color: #5d6573; box-shadow: -2px -2px 5px rgba(255, 255, 255, .95), 2px 2px 6px rgba(146, 156, 175, .45); }
+.side-group-ico svg { transform: none !important; }
+.side-group-chev { flex: none; color: #8a909b; transition: transform .25s; }
+.app-page .side-nav-group.shut > .side-group-label > svg.side-group-chev { transform: rotate(-90deg); }
+.side-group-fold { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .28s ease, opacity .2s ease; }
+.side-group-items { min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+html:not(.side-rail) .side-nav-group.shut > .side-group-fold { grid-template-rows: 0fr; opacity: 0; }
+html:not(.side-rail) .side-nav-group:not(.shut) > .side-group-fold { margin-top: 6px; }
+html:not(.side-rail) .side-nav-group.shut .side-item { visibility: hidden; }
+html.side-rail .side-group-ico, html.side-rail .side-group-chev { display: none; }
+@media (prefers-reduced-motion: reduce) { .side-group-fold { transition: none; } }
+.app-page .side-group-label > .grow { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }

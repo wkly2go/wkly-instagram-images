@@ -24,7 +24,6 @@ import { ProjectBrief } from '../components/ProjectBrief'
 import { KakaoSection } from '../components/KakaoSection'
 import { CollabSection } from '../components/CollabSection'
 import { ProjectBoards } from '../components/ProjectBoards'
-import { ProjectFigma } from '../components/ProjectFigma'
 import { ProjectClientLink } from '../components/ProjectClientLink'
 import { ProjectMails } from '../components/ProjectMails'
 import { ProjectTalk } from '../components/ProjectTalk'
@@ -642,7 +641,7 @@ function ProjectDetail({ project: p, data, onEdit, onBack, panel = false }: { pr
   }
 
   return (
-    <div className="proj-detail">
+    <div className="proj-detail" data-fold-root="">
       <div className="proj-sticky">
       <div className="row wrap proj-head">
         <button type="button" className="icon-btn" onClick={onBack} aria-label="목록으로">
@@ -766,6 +765,9 @@ function ProjectDetail({ project: p, data, onEdit, onBack, panel = false }: { pr
       </div>
       {/* 표지 사진 (2026-11-17 Houzz Pro 식 · 드라이브 사진에서 자동) */}
       <ProjectCoverBanner key={p.id} project={p} />
+      {/* 2026-11-28 대표 '(피그잼 · 피그마 칸) 삭제하고 화이트보드를 상단으로': the whiteboard is the first section; the Figma section
+          is gone from this screen (linked Figma files stay in the DB and still feed the whiteboard's 피그마 불러오기) */}
+      <ProjectBoards project={p} />
       {/* 순서 (대표 지시 2026-10-31): ① 할 일 · 프로젝트 개요 · 입출금 알람 (한 줄) ② 재무 ③ 프로젝트 일정 ④ 협력업체 관리 ⑤ 현장 작업일지 */}
       {/* 현장 브리핑: 기입된 자료로 자동 분석 · 해석, [보고서]로 전체 펼침 (대표 지시 2026-10-31) */}
       <ProjectBrief project={p} />
@@ -821,9 +823,6 @@ function ProjectDetail({ project: p, data, onEdit, onBack, panel = false }: { pr
       <ProjectTalk project={p} tools={{ 슬랙: <SlackSection project={p} />, 카톡: <KakaoSection project={p} />, 메일: <ProjectMails project={p} toolsOnly /> }} />
       {/* 외부 협업방: 발주처 · 협력사가 로그인 없이 링크로 이 방 하나만 (로드맵 2단계 · 2026-11-17) */}
       {/* 협업 화이트보드: 프로젝트마다 여러 장 · 함께 그리기 (로드맵 3단계 · 2026-11-20) */}
-      <ProjectBoards project={p} />
-      {/* 피그잼 · 피그마: 편집은 피그잼에서, 보관 · 제출용 PDF 는 인트라넷에서 (2026-11-20) */}
-      <ProjectFigma project={p} />
       <CollabSection project={p} />
       {/* 이 프로젝트의 결재 · 보고: 올린 결재가 있을 때만 (대표 지시 2026-10-31 빈 칸 삭제) */}
       {extra.approvals.length > 0 && <SectionHead title="결재 · 보고" count={String(extra.approvals.length)} right={<Link to="/approvals">보고서 결제 ›</Link>} />}
