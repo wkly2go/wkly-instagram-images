@@ -9,6 +9,7 @@ import { createSupabaseCollabApi } from './collabApi'
 import { createSupabaseBoardApi } from './boardApi'
 import { createSupabaseFigmaApi } from './figmaApi'
 import { createSupabaseBoardAiApi } from './boardAiApi'
+import { createSupabaseCompanyApi } from './companyApi'
 import { createSupabaseAdAutopilotApi } from './adAutopilotApi'
 import { createSupabaseVideoEditsApi } from './videoEditsApi'
 import { createSupabaseApiAgentsApi } from './apiAgentsApi'
@@ -233,6 +234,7 @@ export function createSupabaseApi(url: string, key: string): Api {
     ...createSupabaseBoardApi(sb),
     ...createSupabaseFigmaApi(sb),
     ...createSupabaseBoardAiApi(sb),
+    ...createSupabaseCompanyApi(sb),
     ...createSupabaseAdAutopilotApi(sb),
     ...createSupabaseVideoEditsApi(sb),
     ...createSupabaseApiAgentsApi(sb),

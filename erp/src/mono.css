@@ -709,9 +709,6 @@ html:not([data-theme="dark"]) :is(.bubble.bubble.bubble.mine, .msg.mine .bubble.
 .ast-icon { display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0; flex: none; border-radius: 8px; border: 1px solid var(--fx-stroke-strong, #8f95a1); background: var(--nm-face, #fff); color: var(--v9-ink); cursor: pointer;
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--v9-accent) 25%, transparent), 0 4px 14px -2px color-mix(in srgb, var(--v9-accent) 65%, transparent), 0 0 22px -4px color-mix(in srgb, var(--v9-accent) 70%, transparent);
   animation: ast-glow 3.2s ease-in-out infinite; transition: transform .15s; }
-.ast-icon:hover { transform: translateY(-1px); box-shadow: 0 0 0 1px color-mix(in srgb, var(--v9-accent) 45%, transparent), 0 6px 20px -2px color-mix(in srgb, var(--v9-accent) 80%, transparent), 0 0 30px -2px color-mix(in srgb, var(--v9-accent) 85%, transparent); }
-.ast-icon:focus-visible { outline: 2px solid var(--v9-accent); outline-offset: 2px; }
-.ast-icon svg { color: var(--v9-ink); }
 @keyframes ast-glow { 50% { box-shadow: 0 0 0 1px color-mix(in srgb, var(--v9-accent) 35%, transparent), 0 5px 18px -2px color-mix(in srgb, var(--v9-accent) 80%, transparent), 0 0 30px -2px color-mix(in srgb, var(--v9-accent) 80%, transparent); } }
 @media (prefers-reduced-motion: reduce) { .ast-icon { animation: none; } }
 .chat-dock.closed .chat-dock-ast { margin: 10px auto 0; }
@@ -918,3 +915,26 @@ html:not(.side-rail) .app-page .profile .new-menu > .new-fold:not(.open) { heigh
 html:not(.side-rail):not([data-theme="dark"]) .app-page .profile .status-msg .t-muted { color: var(--tx-sub) !important; opacity: 1; }
 html:not(.side-rail) .app-page .profile .status-msg:empty { display: none; }
 html:not(.side-rail) .app-page .profile :is(.today-rec, .status-msg):is(#_, .today-rec, .status-msg):is(#_, .today-rec, .status-msg) { line-height: 1.45; min-height: 0; }
+
+/* 보고 · 리서치 현황 간결하게 (2026-11-29 대표 '인포그래픽 크기 줄여서 간결하게') */
+.rdc { display: flex; flex-direction: column; margin-bottom: 8px; border: 1px solid var(--fx-stroke); border-radius: 6px; background: var(--nm-face); }
+.rdc-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; padding: 8px 12px; font-size: var(--fs-body); color: var(--tx-body); }
+.rdc-line b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.rdc-line i, .rdc-row i { font-style: normal; color: var(--tx-sub); margin-left: 4px; }
+.rdc-name { font-weight: 600; color: var(--tx-title); }
+.rdc-warn { color: var(--red); }
+.rdc-link { color: inherit; text-decoration: none; }
+.rdc-link:hover { text-decoration: underline; }
+.rdc-spark { display: inline-flex; align-items: flex-end; gap: 2px; height: 18px; margin-left: auto; }
+.rdc-spark i { width: 5px; margin: 0; background: var(--v8-line); }
+.rdc-spark i.cur { background: var(--v9-ink); }
+.rdc-row { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-top: 1px solid var(--v8-line); color: inherit; text-decoration: none; font-size: var(--fs-body); }
+.rdc-row:hover { background: var(--nm-flat, rgba(0, 0, 0, .03)); }
+.rdc-row .truncate { flex: 1; min-width: 0; }
+.rdc-row i { white-space: nowrap; }
+.rdc-tag { flex: none; padding: 0 6px; border: 1px solid var(--fx-stroke); border-radius: 4px; color: var(--tx-sub); }
+
+/* 2026-11-29 대표 '간격이나 크기를 동일하게 만들어' (left column): on a short window the blocks were allowed to shrink, so the 44px tiles
+   spilled over the 8px gaps (uneven spacing, text under the next tile). Nothing shrinks now — the column scrolls instead. */
+html:not(.side-rail) .app-page .profile > *:is(#_, #_, *) { flex: none; margin-top: 0; margin-bottom: 0; }
+html:not(.side-rail) .app-page .profile :is(.side-nav, .today-is, .side-tools):is(#_, #_, *) { padding-top: 0 !important; padding-bottom: 0 !important; }
