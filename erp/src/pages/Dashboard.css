@@ -184,3 +184,42 @@ html[data-theme=dark] :is(.dash-body, .dash-kpi-l, .dash-kpi b, .dash-spark, .da
 .dash-one .dash-ev { white-space: nowrap; text-overflow: ellipsis; display: block; -webkit-line-clamp: unset; }
 .dash-one .dash-day-h { margin-bottom: 2px; }
 .dash-one .dash-legend { margin-bottom: 4px; }
+
+/* 업무 흐름 · 팀원별 업무량 (2026-11-28 다시 그림 — 막대 그래프 · 먹색 / 연회색 / 회사 핑크) */
+.dfl-card { display: flex; flex-direction: column; }
+.dfl-card .dfl-body { flex: 1; display: flex; flex-direction: column; min-height: 0; padding: 10px 12px 8px !important; background: none !important; }
+.dfl-top { display: flex; align-items: flex-end; gap: 18px; flex-wrap: wrap; }
+.dfl-top .grow { flex: 1; }
+.dfl-stat { display: flex; align-items: baseline; gap: 6px; font-size: var(--fs-body); color: var(--tx-sub); }
+.dfl-stat b { font-family: var(--mono); font-size: var(--t-num, 24px); font-weight: 600; letter-spacing: -0.03em; color: var(--tx-title); line-height: 1; }
+.dfl-legend { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-body); color: var(--tx-sub); }
+.dfl-legend i { width: 8px; height: 8px; border-radius: 50%; margin-left: 9px; }
+.dfl-legend i:first-child { margin-left: 0; }
+.dfl-legend-r { align-self: flex-end; margin-bottom: 4px; }
+.dfl-card i.k-done { background: var(--v9-ink, #5a5f69); }
+.dfl-card i.k-due { background: #cfd3da; }
+.dfl-card i.k-late { background: var(--neon-pink, #ff3d9a); }
+.dfl-chart { flex: 1; min-height: 132px; margin-top: 10px; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
+.dfl-col { display: flex; flex-direction: column; min-width: 0; position: relative; }
+.dfl-col.is-week::before { content: ''; position: absolute; left: -2px; top: 0; bottom: 20px; border-left: 1px dashed var(--v8-line, #c4c8d0); }
+.dfl-stack { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 1px; border-bottom: 1px solid var(--fx-stroke, #b3b8c2); }
+.dfl-stack i { display: block; width: 68%; max-width: 22px; min-height: 3px; }
+.dfl-stack i:first-of-type { border-radius: 3px 3px 0 0; }
+.dfl-stack em { font-style: normal; font-family: var(--mono); font-size: 11px; line-height: 1.3; color: var(--tx-sub); }
+.dfl-col > span { height: 20px; line-height: 20px; font-family: var(--mono); font-size: 12px; color: var(--tx-sub); white-space: nowrap; text-align: center; overflow: visible; }
+.dfl-col.is-today { background: color-mix(in srgb, var(--neon-pink, #ff3d9a) 7%, transparent); border-radius: 4px 4px 0 0; }
+.dfl-col.is-today .dfl-stack { border-bottom: 2px solid var(--neon-pink, #ff3d9a); }
+.dfl-col.is-today > span { color: var(--tx-title); font-weight: 600; font-family: inherit; }
+.dld { flex: 1; display: flex; flex-direction: column; justify-content: space-around; min-height: 0; }
+.dld-row { display: grid; grid-template-columns: 64px minmax(0, 1fr) 28px 62px; align-items: center; gap: 8px; padding: 4px 0; font-size: var(--fs-body); }
+.dld-name { color: var(--tx-body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dld-name small { margin-left: 4px; padding: 0 4px; border: 1px solid var(--fx-stroke, #b3b8c2); border-radius: 3px; font-size: 11px; color: var(--tx-sub); }
+.dld-track { display: flex; gap: 2px; height: 10px; background: #e6e8ec; border-radius: 5px; overflow: hidden; }
+.dld-track i { display: block; height: 100%; min-width: 3px; }
+.dld-n { font-family: var(--mono); font-weight: 600; color: var(--tx-title); text-align: right; }
+.dld-late { font-size: 12px; color: var(--neon-pink, #ff3d9a); white-space: nowrap; text-align: right; }
+.dld-late.none { color: var(--tx-sub); opacity: .6; }
+@container dash (max-width: 620px) { .dfl-stack em { display: none; } .dfl-chart { gap: 2px; } }
+.dfl-chart { gap: 0; min-height: 112px; }
+.dfl-top { gap: 6px 18px; } .dfl-top .dfl-legend { margin-left: auto; }
+.dld-row { grid-template-columns: 82px minmax(0, 1fr) 24px 62px; }
