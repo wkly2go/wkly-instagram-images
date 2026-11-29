@@ -3,7 +3,7 @@
 // 읽기만. 열쇠 값은 보여 주지 않음 — 금고에 들어 있는지만.
 import { useState } from 'react'
 import { useApp, useAsync } from '../lib/app'
-import { API_CATALOG, apiState, monthTotal, unlistedSecrets, usd, usedPct, type ConsoleOverview } from '../lib/adminConsole'
+import { API_CATALOG, apiState, estimatedBalance, isAdminKey, monthTotal, unlistedSecrets, usd, usedPct, type ConsoleCostState, type ConsoleOverview } from '../lib/adminConsole'
 import { SectionHead } from './ui'
 import './AdminConsole.css'
 
@@ -29,6 +29,57 @@ export function AdminConsole() {
 export function ClaudeConsole() {
   const data = useOverview()
   return data ? <Parts data={data} show="ai" /> : <p className="t-cap">Claude Console 기록은 운영 계정의 관리자에게만 보입니다.</p>
+}
+/** Console 실제 비용: 관리자용 열쇠를 한 번 넣으면 하루 네 번 자동으로 받음 (열쇠는 금고에만 · 다시 보여 주지 않음) */
+function ConsoleCostBox({ data }: { data: ConsoleOverview }) {
+  const { api, version, bump, toast } = useApp()
+  const st = useAsync<ConsoleCostState | null>(() => api.anthropicConsoleCost().catch(() => null), [api, version], null).data
+  const [val, setVal] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [edit, setEdit] = useState(false)
+  if (!st) return null
+  const cost = st.cost
+  const credit = data.billing.credit
+  const est = estimatedBalance(credit?.balance_usd, credit?.balance_as_of, cost)
+  const run = async (fn: () => Promise<{ ok?: boolean; error?: string }>, done: string) => {
+    setBusy(true)
+    try { const r = await fn(); toast(r.ok ? done : `Console 에서 받지 못했습니다: ${r.error ?? '알 수 없음'}`); setVal(''); setEdit(false); bump() }
+    catch (e) { toast(e instanceof Error ? e.message : '처리하지 못했습니다.') } finally { setBusy(false) }
+  }
+  return (
+    <div className="acon-key">
+      <h4>Console 실제 비용 {st.has_key && <small>열쇠 넣음 {day(st.key_set_at ?? undefined)}</small>}</h4>
+      {st.has_key && cost?.ok && (
+        <dl>
+          <dt>이번 달 ({cost.month})</dt><dd>{usd(cost.month_usd)} <small>{when(cost.synced_at ?? null)} 받음</small></dd>
+          <dt>지난달</dt><dd>{usd(cost.prev_month_usd)}</dd>
+          {est != null && <><dt>어림 잔액</dt><dd>{usd(est)} <small>{day(credit?.balance_as_of)} 기록 잔액 − 그 뒤 쓴 금액</small></dd></>}
+        </dl>
+      )}
+      {st.has_key && cost && !cost.ok && <p className="acon-note">마지막 시도 실패: {cost.error} — 열쇠가 만료 · 삭제됐으면 새 열쇠로 바꿔 넣어 주세요.</p>}
+      {(!st.has_key || edit) ? (
+        <>
+          <ol className="acon-steps">
+            <li><a href="https://platform.claude.com/settings/admin-keys" target="_blank" rel="noreferrer">Claude Console › 설정 › Admin keys</a> 를 엽니다.</li>
+            <li>‘Create admin key’ → 이름 <b>wkly-intranet</b> → 만들기. 한 번만 보이는 열쇠를 복사합니다.</li>
+            <li>아래 칸에 붙여 넣고 ‘저장’. 끝입니다 — 그 뒤로는 하루 네 번 자동으로 받습니다.</li>
+          </ol>
+          <div className="acon-keyrow">
+            <input className="input" type="password" autoComplete="off" spellCheck={false} placeholder="sk-ant-admin… 붙여 넣기" value={val} onChange={e => setVal(e.target.value)} aria-label="Claude Console 관리자용 열쇠" />
+            <button type="button" className="btn btn-blue btn-sm" disabled={busy || !isAdminKey(val)} onClick={() => void run(() => api.setAnthropicAdminKey(val.trim()), '열쇠를 넣고 비용을 받았습니다.')}>{busy ? '확인 중' : '저장'}</button>
+            {edit && <button type="button" className="btn btn-outline btn-sm" onClick={() => { setEdit(false); setVal('') }}>취소</button>}
+          </div>
+          {val && !isAdminKey(val) && <p className="acon-note">관리자용 열쇠는 sk-ant-admin 으로 시작합니다. 일반 API 열쇠(sk-ant-api…)는 넣지 마세요.</p>}
+          <p className="acon-note">열쇠는 금고에만 들어가고 화면 · 기록에 다시 나오지 않습니다. 인트라넷은 이 열쇠로 비용 보고만 읽습니다. 이 열쇠 자체는 Console 관리 권한 전체를 가지므로 다른 곳에 붙여 넣지 마세요. Admin keys 메뉴는 Console 조직의 관리자에게만 보입니다. 잔액 · 청구서는 Console 이 API 로 주지 않아 비용만 실제 값입니다.</p>
+        </>
+      ) : (
+        <p className="acon-keyrow">
+          <button type="button" className="btn btn-outline btn-sm" disabled={busy} onClick={() => void run(() => api.refreshAnthropicCost(), 'Console 비용을 다시 받았습니다.')}>{busy ? '받는 중' : '지금 다시 받기'}</button>
+          <button type="button" className="btn btn-outline btn-sm" onClick={() => setEdit(true)}>열쇠 바꾸기</button>
+        </p>
+      )}
+    </div>
+  )
 }
 function Parts({ data, show }: { data: ConsoleOverview; show: 'admin' | 'ai' }) {
   const [tab, setTab] = useState<Tab>('agents')
@@ -115,6 +166,7 @@ function Parts({ data, show }: { data: ConsoleOverview; show: 'admin' | 'ai' }) 
               <ul className="acon-grants">{(credit?.grants ?? []).map(g => (
                 <li key={g.name}><b>{g.name}</b><span>{g.left_usd != null ? `${usd(g.left_usd)} / ${usd(g.total_usd)}` : ''}</span><span className="sub">{g.expires_at ? `${day(g.expires_at)} 까지${g.assumed ? ' (자동 넘김)' : ''}` : ''}</span></li>
               ))}</ul>
+              <ConsoleCostBox data={data} />
               <p className="acon-note">잔액 · 결제 금액은 일반 API 열쇠로 읽을 수 없어, Console 결제 화면에서 본 값을 기록한 것입니다. 사용액은 호출마다 토큰으로 계산한 값이라 Console 청구와 조금 다를 수 있습니다.</p>
             </div>
             <div className="acon-side">

@@ -41,3 +41,9 @@
 .acon-days span:last-child i { background: var(--ink-strong); }
 .acon-days em { position: absolute; bottom: -16px; font-style: normal; font-size: 10px; color: var(--tx-sub); font-family: var(--mono); }
 .acon-side .acon-table { margin-top: 20px; }
+.acon-key { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--fx-stroke); border-radius: 6px; }
+.acon-key h4 { margin: 0 0 6px; font-size: var(--fs-sub); font-weight: 600; color: var(--tx-title); }
+.acon-key h4 small { font-size: 12px; font-weight: 400; color: var(--tx-sub); margin-left: 6px; }
+.acon-steps { margin: 0 0 8px; padding-left: 18px; font-size: var(--fs-body); color: var(--tx-body); line-height: 1.6; }
+.acon-keyrow { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 0; }
+.acon-keyrow .input { flex: 1 1 220px; min-width: 0; }

@@ -64,3 +64,15 @@ test('frames resize to a snapped size and the backing follows; pages line up in 
   assert.equal(tidyPages(tidy, 5, 120), tidy)                            // already tidy → same array
   assert.equal(frameOfSelection(tidy, ['f1']), 'f1'); assert.equal(frameOfSelection(tidy, ['t']), 'f2'); assert.equal(frameOfSelection(tidy, ['t', 'f1']), null); assert.equal(frameOfSelection(tidy, []), null)
 })
+
+test('슬라이드 기본 흰 바탕: 바탕 없던 페이지에만 · 섹션 · 이미 정한 페이지는 그대로', async () => {
+  const { whiteSlides } = await import('../src/lib/boardFrames.ts')
+  const f = (id: string, more: Record<string, unknown> = {}) => ({ id, type: 'frame', x: 0, y: 0, width: 1920, height: 1080, version: 1, versionNonce: 1, ...more })
+  const make = (fields: Record<string, unknown>) => ({ id: `bg-${fields.frameId}`, type: 'rectangle', version: 1, versionNonce: 1, ...fields }) as never
+  const els = [f('p1'), f('sec', { customData: { section: true } }), f('p2'), { id: 'b2', type: 'rectangle', x: 0, y: 0, width: 1920, height: 1080, version: 1, versionNonce: 1, frameId: 'p2', backgroundColor: 'transparent', customData: { frameBg: true } }]
+  const out = whiteSlides(els as never, make) as { id: string; backgroundColor?: string; frameId?: string }[]
+  assert.equal(out.length, 5)
+  assert.equal(out[0].id, 'bg-p1')
+  assert.equal(out[0].backgroundColor, '#ffffff')
+  assert.equal(whiteSlides(out as never, make), out)   // 두 번째는 바꿀 것 없음
+})

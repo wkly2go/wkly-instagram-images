@@ -32,7 +32,26 @@ export interface ConsoleOverview {
     cron_failed_24h: number; cron_jobs: number; db_mb: number; subs: { currency: string; monthly: number }[]; subs_n: number
   }
 }
-export interface AdminConsoleApi { adminConsoleOverview(): Promise<ConsoleOverview | null> }
+/** Claude Console 이 알려 준 실제 비용 (관리자용 열쇠로 하루 네 번 받음) */
+export interface ConsoleCost { ok?: boolean; error?: string; tried_at?: string; synced_at?: string; month?: string; month_usd?: number; prev_month_usd?: number; days?: { day: string; usd: number }[] }
+export interface ConsoleCostState { has_key: boolean; key_set_at: string | null; cost: ConsoleCost | null }
+export interface AdminConsoleApi {
+  adminConsoleOverview(): Promise<ConsoleOverview | null>
+  anthropicConsoleCost(): Promise<ConsoleCostState | null>
+  /** 관리자용 열쇠를 금고에 넣고 바로 한 번 받아 봄 (열쇠는 다시 보여 주지 않음) */
+  setAnthropicAdminKey(value: string): Promise<ConsoleCost>
+  refreshAnthropicCost(): Promise<ConsoleCost>
+}
+/** 관리자용 열쇠 모양인지 (일반 API 열쇠 sk-ant-api… 는 거절) */
+export const isAdminKey = (v: string) => /^sk-ant-admin[0-9A-Za-z_-]{20,300}$/.test(v.trim())
+/** 잔액을 기록한 날 뒤로 쓴 금액을 빼서 어림한 잔액 — 기록한 달 안에서만 (달이 바뀌면 충전이 섞여 어림 못 함) */
+export function estimatedBalance(balance: number | undefined, asOf: string | undefined, cost: ConsoleCost | null, now = new Date()): number | null {
+  if (balance == null || !asOf || !cost?.ok || !cost.days) return null
+  const d0 = asOf.slice(0, 10)
+  if (d0.slice(0, 7) !== now.toISOString().slice(0, 7)) return null
+  const spent = cost.days.filter(d => d.day > d0).reduce((a, d) => a + d.usd, 0)
+  return Math.max(0, Math.round((balance - spent) * 100) / 100)
+}
 
 export interface ApiEntry {
   /** 서비스 이름 */ name: string

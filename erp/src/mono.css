@@ -966,3 +966,33 @@ html:not([data-theme="dark"]) { --red: #c8442f; --alert: #c8442f; --danger: #c84
 html:not([data-theme="dark"]) :is(.mini-cal-grid .day.sun, .bigcal .day.sun .n, .bigcal .dow.sun, .bigcal .dow:first-child, .cal-dow .sun):is(#_, *) { color: var(--tx-sub); }
 html:not([data-theme="dark"]) .badge.red:is(#_, .badge) { background: #f6e9e6; color: var(--red); }
 html:not([data-theme="dark"]) .app-page :is(code, kbd, pre, samp) { font-family: var(--mono); }
+
+/* 2026-11-29 대표 '사내 인트라넷 문구는 삭제하고 로고가 살아 있는 것 같은 효과 · 자비스 같은 느낌':
+   the logo breathes, a band of light runs across the letters, and the small square (top right of the mark) beats like a status light.
+   Grays only; quicker while the pointer is on it; still for people who ask for reduced motion. */
+html:not([data-theme="dark"]) .topbar .top-logo { position: relative; isolation: isolate; }
+html:not([data-theme="dark"]) .topbar .top-logo .logo-ink { animation: logo-breathe 4.8s ease-in-out infinite; }
+html:not([data-theme="dark"]) .topbar .top-logo::before {
+  content: ""; position: absolute; inset: 2px 0; pointer-events: none; z-index: 1;
+  background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, .9) 50%, transparent 62%) no-repeat;
+  background-size: 260% 100%;
+  -webkit-mask: url(/wkly-logo-black.svg) center / 100% 100% no-repeat; mask: url(/wkly-logo-black.svg) center / 100% 100% no-repeat;
+  animation: logo-scan 5.6s cubic-bezier(.4, 0, .2, 1) infinite;
+}
+html:not([data-theme="dark"]) .topbar .top-logo::after {
+  content: ""; position: absolute; top: 2px; right: 0; width: 5.8%; aspect-ratio: 1; pointer-events: none; z-index: 2;
+  background: var(--ink-mid); animation: logo-beat 2.4s ease-out infinite;
+}
+html:not([data-theme="dark"]) .topbar .top-logo:hover::before { animation-duration: 1.6s; }
+html:not([data-theme="dark"]) .topbar .top-logo:hover::after { animation-duration: 1s; }
+@keyframes logo-breathe { 0%, 100% { opacity: 1; } 50% { opacity: .8; } }
+@keyframes logo-scan { 0%, 35% { background-position: 130% 0; } 75%, 100% { background-position: -30% 0; } }
+@keyframes logo-beat {
+  0% { opacity: .95; box-shadow: 0 0 0 0 color-mix(in srgb, var(--ink-mid) 60%, transparent); }
+  70% { opacity: .35; box-shadow: 0 0 0 7px transparent; }
+  100% { opacity: .95; box-shadow: 0 0 0 0 transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-theme="dark"]) .topbar .top-logo .logo-ink, html:not([data-theme="dark"]) .topbar .top-logo::before, html:not([data-theme="dark"]) .topbar .top-logo::after { animation: none; }
+  html:not([data-theme="dark"]) .topbar .top-logo::before { display: none; }
+}
