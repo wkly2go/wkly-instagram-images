@@ -64,7 +64,12 @@ export default function MediaDeck({ chat, unread = 0 }: { chat?: ReactNode; unre
     return () => ro.disconnect()
   }, [])
 
+  // videos are fetched only once a video app is opened — the dock is always the phone now, so home · chat must stay free
+  const wantVideos = app !== 'home' && app !== 'chat'
+  const asked = useRef(false)
   useEffect(() => {
+    if (!wantVideos || asked.current) return
+    asked.current = true
     let alive = true
     void (async () => {
       try {
@@ -85,8 +90,9 @@ export default function MediaDeck({ chat, unread = 0 }: { chat?: ReactNode; unre
     })()
     return () => {
       alive = false
+      asked.current = false
     }
-  }, [api])
+  }, [api, wantVideos])
 
   const items = mine ? oursFeed(all ?? [], tab) : phoneFeed(all ?? [], tab)
   const now = items[Math.min(at, items.length - 1)] ?? null
