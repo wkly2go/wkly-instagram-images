@@ -163,3 +163,6 @@ html[data-board-full] .app-page .topbar { display: none !important; }
 /* 전체 보기 지도: 캔버스 위쪽 끝에 붙임 · 단추를 눌렀을 때만 (기본 꺼짐) */
 .board-canvas.fig .board-map { top: 0; right: 0; border-radius: 0 0 0 6px; border-top: 0; border-right: 0; box-shadow: none; }
 .board-canvas.fig.fig-sel .board-map { right: 256px; border-right: 1px solid var(--line); border-radius: 0 0 6px 6px; }
+/* 2026-11-29 대표 '이렇게 두꺼운 것들은 엷게해': thin strokes for the icons in the properties panel and board header */
+.board-ppanel svg.lucide, .board-bar svg.lucide, .board-pages svg.lucide, .board-make svg.lucide { stroke-width: 1.1; }
+.board-ppanel .icon-btn { color: var(--tx-sub); }

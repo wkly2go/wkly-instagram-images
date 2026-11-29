@@ -29,7 +29,6 @@ import { Link, useRouter } from '../lib/router'
 import { TODAY_STATUSES, type TodayStatus } from '../lib/types'
 import { Presence, toneOf } from './ui'
 import { countedUnread, rememberRoomLevels, useChatTick } from '../lib/chat'
-import { DockTodo } from './DockTodo'
 import { TopbarEvent } from './TopbarEvent'
 import { AssistantSettingsButton } from './AssistantSettings'
 import { ErrorBoundary } from './ErrorBoundary'
@@ -231,21 +230,8 @@ function ChatDock() {
   const { data: rooms } = useAsync(() => api.listRooms(), [version, chatTick], [] as ChatRoomSummary[])
   const unread = rooms.reduce((s, r) => s + countedUnread(r), 0)
   // 2026-11-28 대표 지시 '채팅방 자리에 유튜브 · 인스타그램 · 틱톡을 볼 수 있는 화면': the dock body shows chat or the media deck
-  const [media, setMedia] = useState(() => {
-    try {
-      return localStorage.getItem('wkly-dock-media') === '1'
-    } catch {
-      return false
-    }
-  })
-  const flipMedia = () => setMedia(m => {
-    try {
-      localStorage.setItem('wkly-dock-media', m ? '0' : '1')
-    } catch {
-      /* 저장 못 해도 화면은 그대로 */
-    }
-    return !m
-  })
+  // 2026-11-29 대표 '상부 채팅와 sns는 필요없어졌어': the dock is always the iPhone screen (chat is one of its apps)
+  const media = true
   const [open, setOpen] = useState(() => {
     try {
       return localStorage.getItem(DOCK_KEY) !== 'closed'
@@ -349,15 +335,7 @@ function ChatDock() {
   return (
     <aside className={`chat-dock${media ? ' media' : ''}`} aria-label="채팅" style={{ width: shownWidth }}>
       <div className="chat-dock-h">
-        <div className="dock-seg" role="tablist" aria-label="채팅 · SNS">
-          <button type="button" role="tab" aria-selected={!media} className={media ? '' : 'on'} onClick={() => { if (media) flipMedia() }} title="채팅 보기">
-            채팅
-            {unread > 0 && <span className="side-n">{unread > 99 ? '99+' : unread}</span>}
-          </button>
-          <button type="button" role="tab" aria-selected={media} className={media ? 'on' : ''} onClick={() => { if (!media) flipMedia() }} title="아이폰 화면 — 채팅 · 유튜브 · 인스타그램 · 틱톡 앱">
-            아이폰
-          </button>
-        </div>
+        <b>아이폰</b>
         <span className="grow" />
         <AssistantSettingsButton />
         <Link to="/chat" className="chat-dock-full" title="방 만들기 · 나중에 보기 · 스레드는 전체 화면에서">
@@ -367,8 +345,7 @@ function ChatDock() {
           <ChevronLeft size={15} />
         </button>
       </div>
-      {!media && <DockTodo calendar={<MiniCalendar />} />}
-      {media ? (
+      {
         <div className="chat-dock-in md-host">
           <ErrorBoundary area="영상 보기">
             <Suspense fallback={<span className="t-cap" style={{ padding: 12 }}>화면 불러오는 중…</span>}>
@@ -382,15 +359,7 @@ function ChatDock() {
             </Suspense>
           </ErrorBoundary>
         </div>
-      ) : (
-        <div className="quick q2 chat-dock-in">
-          <ErrorBoundary area="채팅">
-            <Suspense fallback={<span className="t-cap" style={{ padding: 12 }}>대화 불러오는 중…</span>}>
-              <QuickChat rooms={rooms} />
-            </Suspense>
-          </ErrorBoundary>
-        </div>
-      )}
+      }
       {<div
         className="chat-dock-resize"
         role="separator"
