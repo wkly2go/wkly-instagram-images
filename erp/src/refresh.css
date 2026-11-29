@@ -715,3 +715,5 @@ td > .task-inline-sel, td .task-inline-sel:only-child { min-width: 76px; }
 .pay-grid td { vertical-align: top; }
 .admin-keys th { width: 160px; text-align: left; color: var(--tx-sub); font-weight: 400; background: #f6f6f6; }
 .admin-keys td { white-space: normal; }
+.task-ai-input .icon-btn { flex: none; align-self: center; }
+.task-ai-att { display: inline-flex; align-items: center; gap: 4px; margin-right: 6px; color: var(--tx-sub); }
