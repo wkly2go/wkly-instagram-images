@@ -36,6 +36,8 @@ export interface BoardApi {
   /** 모든 보드 (공통 화이트보드 화면 · 프로젝트별로 묶어 보기) */
   listAllBoards(): Promise<ProjectBoard[]>
   getBoard(id: string): Promise<{ board: ProjectBoard; scene: BoardScene } | null>
+  /** 지금 서버 버전만 (가벼운 확인 · 실시간 방송을 못 받았을 때 대비) */
+  boardVersion?(id: string): Promise<number | null>
   createBoard(projectId: string | null, title: string): Promise<ProjectBoard>
   /** 보드 복사 → 새 보드 id (대상 프로젝트 없으면 공통 · template 이면 템플릿으로 저장) */
   copyBoard(srcId: string, target: { projectId: string | null; title: string; template?: boolean }): Promise<string>
@@ -92,6 +94,10 @@ export function createSupabaseBoardApi(sb: SupabaseClient): BoardApi {
       if (!r.data) return null
       const { scene, ...board } = r.data as ProjectBoard & { scene: unknown }
       return { board, scene: readScene(scene) }
+    },
+    async boardVersion(id) {
+      const r = await sb.from('project_boards').select('version').eq('id', id).maybeSingle()
+      return r.error || !r.data ? null : Number((r.data as { version: number }).version)
     },
     async createBoard(projectId, title) {
       const { data: u } = await sb.auth.getUser()
@@ -171,6 +177,7 @@ function memoryBoardApi(): BoardApi {
   // 시험 도구가 넣어 둔 그림(AI 연결이 만든 요소가 편집기에서 제대로 그려지는지 확인용)
   const fx = (globalThis as { __WKLY_BOARD_FIXTURE?: BoardScene }).__WKLY_BOARD_FIXTURE
   if (fx) boards.set('harness-ai', { board: { id: 'harness-ai', project_id: null, title: '[시험] AI 가 그린 보드', version: 1, created_by: null, updated_by: null, created_at: now(), updated_at: now() }, scene: fx })
+  ;(globalThis as { __WKLY_BOARD_OUTSIDE_SAVE?: (id: string, scene: BoardScene) => void }).__WKLY_BOARD_OUTSIDE_SAVE = (id, scene) => { const b = boards.get(id); if (b) { b.scene = scene; b.board = { ...b.board, version: b.board.version + 1 } } }
   return {
     async listBoards(projectId) { return [...boards.values()].filter(b => !b.board.is_template && b.board.project_id === projectId).map(b => ({ ...b.board, count: b.scene.elements.length })) },
     async listBoardTemplates() { return [...boards.values()].filter(b => b.board.is_template).map(b => ({ ...b.board, count: b.scene.elements.length })) },
@@ -181,6 +188,7 @@ function memoryBoardApi(): BoardApi {
       boards.set(board.id, { board, scene: src ? JSON.parse(JSON.stringify(src.scene)) : { elements: [], files: {} } })
       return board.id
     },
+    async boardVersion(id) { return boards.get(id)?.board.version ?? null },
     async getBoard(id) { const b = boards.get(id); return b ? { board: { ...b.board, live_key: 'f'.repeat(64) }, scene: b.scene } : null },
     // 화면 확인용: 지어낸 [시험] 상대 커서 두 개가 천천히 움직임
     watchCursors(_k, _who, on) {
