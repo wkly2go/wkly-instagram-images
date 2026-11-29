@@ -230,3 +230,14 @@ html:not([data-theme="dark"]) .dash.dash-one.dash-paper.dash-paper.dash-paper .d
 html:not([data-theme="dark"]) .dash.dash-one.dash-paper.dash-paper.dash-paper .dash-bar-row { border-bottom: 1px solid #e3e5e9; }
 html:not([data-theme="dark"]) .dash.dash-one.dash-paper.dash-paper.dash-paper :is(.dash-kpi, .dash-day, .dash-card):is(:first-child, .is-today, .today, :hover) { box-shadow: none !important; filter: none !important; }
 html:not([data-theme="dark"]) .dash.dash-one.dash-paper.dash-paper.dash-paper .dash-day:is(.is-today, .today) .dash-day-h { border-bottom: 2px solid #3d4047; }
+
+/* 2026-11-29 업무·근태 대시보드 (TeamDashboard) — same paper look; only what the home page has no rule for */
+.dash-paper .dash-kpi b small { font-size: var(--fs-sub); font-weight: 400; color: var(--tx-sub); }
+.dash-paper .dash-kpi.is-bad b { color: var(--red); }
+.dash-paper .td-table .td-title { margin-left: 6px; color: var(--tx-sub); }
+.dash-paper .td-table td, .dash-paper .td-table th { white-space: nowrap; }
+.dash-paper span.dash-ev { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dash-paper .dash-table-wrap { overflow-x: auto; }
+@media (max-width: 640px) {
+  html:not([data-theme="dark"]) .dash.dash-one.dash-paper.dash-paper.dash-paper .dash-kpi:nth-child(odd) { border-left: 0 !important; padding-left: 0 !important; }
+}
