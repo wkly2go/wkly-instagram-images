@@ -321,6 +321,8 @@ export interface Contact {
   phone: string | null
   email: string | null
   memo: string | null
+  /** 구분 (lib/contactKinds.ts) — 비어 있으면 화면이 짐작 */
+  kind?: string | null
   is_primary: boolean
   created_at: string
 }
