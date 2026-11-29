@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Bot, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { useApp } from '../lib/app'
 import { friendlyError } from '../lib/api'
 import { useRouter } from '../lib/router'
@@ -78,7 +78,7 @@ export function AssistantFloat({ pageLabel }: { pageLabel: string }) {
       {open && (
         <div className="ast-panel" role="dialog" aria-label={`${name}와 대화`}>
           <div className="ast-head">
-            <Bot size={14} aria-hidden="true" />
+            <span className="ast-mark-sm" aria-hidden="true"><AstMark /></span>
             <b className="grow truncate">{name}</b>
             <button type="button" className="icon-btn sm" onClick={() => setOpen(false)} aria-label="비서 창 닫기" title="닫기">
               <X size={14} />
@@ -105,12 +105,21 @@ export function AssistantFloat({ pageLabel }: { pageLabel: string }) {
         </div>
       )}
       <button type="button" className={`ast-fab${open ? ' on' : ''}`} onClick={() => void toggle()} aria-expanded={open} title="내 비서에게 업무 지시 (보고 있는 화면을 함께 봅니다)">
-        {/* 2026-11-29 대표 '우리 로고를 활용해서 내비서의 아이콘 디자인을 완성': the W mark inside a glass orb (paper.css .ast-orb) */}
-        <span className="ast-orb" aria-hidden="true">
-          <svg viewBox="0 0 48 48" fill="#fff"><path d="M40.5 6h-6v6h6V6Z" /><path d="M7.5 15h33v13.5l-9.75 12L24 27l-6.75 13.5-9.75-12V15Z" /></svg>
-        </span>
+        {/* 2026-11-29 대표 '비서를 WKLY 로고를 활용해서 디자인해봐': the logo's own W (same path as wkly-logo-black.svg)
+            is the assistant, and the logo's small square is its status light (paper.css .ast-mark) */}
+        <span className="ast-orb" aria-hidden="true"><AstMark /></span>
         <span>내 비서 업무 지시</span>
       </button>
     </>
+  )
+}
+
+/** The assistant's face: the W of the WKLY logo with the logo's square as a light. Drawn from the logo file's own paths. */
+function AstMark() {
+  return (
+    <svg className="ast-mark" viewBox="-4 -4 110.75 109.03">
+      <path className="ast-w" d="M0 21.8728V66.8172L30.9093 101.029L52.9679 76.6859L42.006 60.4076L43.9914 59.0186L72.2972 101.029L102.752 67.7858V21.8728H0Z" />
+      <rect className="ast-dot" x="84.26" y="0" width="18.49" height="18.49" />
+    </svg>
   )
 }

@@ -41,15 +41,17 @@ html[data-topbar-event]:not([data-theme="dark"]) .tb-event svg { color: var(--se
 
 /* 내 비서 단추: 우리 로고(W)를 품은 유리 구슬 + 무지개 빛 띠 · 가장자리를 도는 빛 */
 @property --orb-a { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
-html:not([data-theme="dark"]) .ast-fab:is(#_, .ast-fab) { border: 0 !important; border-radius: 999px !important; padding: 5px 16px 5px 5px !important; gap: 9px; background: var(--nm-face) !important; color: var(--tx-title) !important; animation: none !important; box-shadow: -8px 0 22px -6px color-mix(in srgb, #ff7a3d 55%, transparent), 8px 0 22px -6px color-mix(in srgb, #4d7dff 55%, transparent), 0 2px 8px rgba(20, 22, 28, .12) !important; }
+html:not([data-theme="dark"]) .ast-fab:is(#_, .ast-fab):is(.ast-fab, :hover, .on) { border: 0 !important; border-radius: 999px !important; padding: 5px 16px 5px 5px !important; gap: 9px; background: var(--nm-face) !important; color: var(--tx-title) !important; animation: none !important; box-shadow: -8px 0 22px -6px color-mix(in srgb, #ff7a3d 55%, transparent), 8px 0 22px -6px color-mix(in srgb, #4d7dff 55%, transparent), 0 2px 8px rgba(20, 22, 28, .12) !important; }
 html:not([data-theme="dark"]) .ast-fab::before { content: "" !important; position: absolute; inset: -1.5px; border-radius: inherit; padding: 1.5px; pointer-events: none; z-index: -1; background: conic-gradient(from var(--orb-a), #ff7a3d, #ff3d9a, #9a5cff, #4d7dff, #7af0e0, #fff, #ff7a3d) !important; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); animation: orb-turn 5s linear infinite !important; }
 html:not([data-theme="dark"]) .ast-fab:hover::before { animation-duration: 1.6s !important; }
 @keyframes orb-turn { to { --orb-a: 360deg; } }
-.ast-orb { position: relative; flex: none; width: 34px; height: 34px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: radial-gradient(120% 90% at 50% 108%, #f4f5f7 0 22%, #b9bec8 46%, transparent 62%), radial-gradient(90% 70% at 50% 0%, #4a4e57, #17181c 70%); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .35), inset 0 -3px 6px rgba(255, 255, 255, .35), 0 1px 3px rgba(20, 22, 28, .35); }
-.ast-orb::before { content: ""; position: absolute; left: -30%; right: -30%; top: 44%; height: 16%; border-radius: 50%; background: linear-gradient(90deg, transparent, #ffd9b0 22%, #fff 45%, #b9e6ff 62%, #c9b6ff 78%, transparent); filter: blur(1.6px); transform: rotate(-9deg); animation: orb-wave 6s ease-in-out infinite; }
-.ast-orb svg { position: relative; width: 17px; height: 17px; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .45)) !important; }
-@keyframes orb-wave { 0%, 100% { transform: rotate(-9deg) translateY(0); opacity: .9; } 50% { transform: rotate(7deg) translateY(3px); opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .ast-orb::before, html:not([data-theme="dark"]) .ast-fab::before, html:not([data-theme="dark"]) .topbar .top-logo .logo-ink { animation: none !important; } }
+.ast-orb:is(#_, .ast-orb):is(#_, .ast-orb) { position: relative; flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(160deg, #fff, var(--nm-face) 60%); box-shadow: inset 0 0 0 1px var(--fx-stroke), inset 0 -4px 6px rgba(20, 22, 28, .06); }
+html:not([data-theme="dark"]) .ast-fab svg.ast-mark:is(#_, .ast-mark), .ast-mark { width: 24px; height: 24px; overflow: visible; filter: none; }
+.ast-mark .ast-w { fill: #111; }
+.ast-mark .ast-dot { fill: var(--season-a); filter: drop-shadow(0 0 3px var(--season-a)) !important; }
+.ast-fab:hover .ast-dot, .ast-fab.on .ast-dot { fill: var(--season-b); filter: drop-shadow(0 0 5px var(--season-b)) !important; }
+.ast-mark-sm { display: inline-grid; } .ast-mark-sm .ast-mark { width: 15px; height: 15px; }
+@media (prefers-reduced-motion: reduce) { html:not([data-theme="dark"]) .ast-fab::before, html:not([data-theme="dark"]) .topbar .top-logo .logo-ink { animation: none !important; } }
 @media (max-width: 640px) { html:not([data-theme="dark"]) .ast-fab:is(#_, .ast-fab) { padding: 5px !important; } }
 /* 상자로 그리던 묶음(홈 인사 칸 · 프로젝트 묶음 · 숫자 요약 칸)도 같은 지면 꼴로 */
 html:not([data-theme="dark"]) .app-page.app-page :is(.home-hero, details.proj-group, .hero-kpis, .home-kpis) { box-shadow: none !important; border-radius: 0 !important; background: none !important; border: 0 !important; border-top: 2px solid var(--ink-strong) !important; padding: 8px 0 6px !important; }
