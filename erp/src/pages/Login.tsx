@@ -49,7 +49,7 @@ export default function Login() {
         <div className="inner">
           <LogoTile />
           <h1 className="t-title" style={{ textAlign: 'center' }}>
-            THE WKLY 사내 인트라넷
+            WKLY DESK
           </h1>
           <p className="t-small" style={{ textAlign: 'center', margin: 0 }}>
             {api.mode === 'demo' ? '체험 모드입니다. 아래 계정 중 하나로 들어가 보세요.' : '회사에서 받은 계정으로 입장하세요.'}

@@ -102,3 +102,85 @@ export function distribute<T extends PEl>(els: readonly T[], ids: readonly strin
   if (!move.size) return els
   return els.map(e => { const d = move.get(e.id) ?? (e.containerId ? move.get(e.containerId) : undefined); return d !== undefined && !e.isDeleted ? bump(e, axis === 'h' ? { x: e.x + d } : { y: e.y + d }, now) : e })
 }
+
+// ── 피그마식 속성 패널 (2026-11-29 대표 '피그마와 동일한 사용자 환경') ─────────────────────────
+/** 고른 것들의 한 값 — 모두 같으면 그 값, 다르면 null(여러 값), 해당 요소가 없으면 undefined */
+const same = <V,>(vals: V[]): V | null | undefined => (vals.length === 0 ? undefined : vals.every(v => v === vals[0]) ? vals[0] : null)
+const textsOf = <T extends PEl>(els: readonly T[], ids: readonly string[]): T[] => { const s = withBound(els, editable(els, ids)); return els.filter(e => s.has(e.id) && e.type === 'text' && !e.isDeleted) }
+const ROUNDABLE = new Set(['rectangle', 'diamond', 'image'])
+export interface StyleRead {
+  opacity: number | null | undefined
+  /** 모서리 반경 px — 둥글릴 수 있는 도형이 없으면 undefined */
+  radius: number | null | undefined
+  fill: string | null | undefined
+  stroke: string | null | undefined
+  strokeWidth: number | null | undefined
+  fontFamily: number | null | undefined
+  lineHeight: number | null | undefined
+  textAlign: string | null | undefined
+  textColor: string | null | undefined
+  /** 글만 골랐는지 (채우기 = 글자 색) */
+  onlyText: boolean
+}
+export function styleOf(els: readonly PEl[], ids: readonly string[]): StyleRead {
+  const picked = editable(els, ids)
+  const shapes = picked.filter(e => e.type !== 'text')
+  const texts = textsOf(els, ids)
+  // Excalidraw's default rounding (no value) is a quarter of the short side, capped at 32
+  const radiusOf = (e: PEl) => { const r = e.roundness as { value?: number } | null | undefined; return !r ? 0 : Math.round(r.value ?? Math.min(32, Math.min(e.width, e.height) * 0.25)) }
+  return {
+    opacity: same(picked.map(e => Math.round(Number(e.opacity ?? 100)))),
+    radius: same(shapes.filter(e => ROUNDABLE.has(String(e.type))).map(radiusOf)),
+    fill: same(shapes.filter(e => e.type !== 'arrow' && e.type !== 'line').map(e => String(e.backgroundColor ?? 'transparent'))),
+    stroke: same(shapes.map(e => String(e.strokeColor ?? '#1e1e1e'))),
+    strokeWidth: same(shapes.map(e => Number(e.strokeWidth ?? 2))),
+    fontFamily: same(texts.map(e => Number(e.fontFamily ?? 2))),
+    lineHeight: same(texts.map(e => Math.round(Number(e.lineHeight ?? 1.25) * 100) / 100)),
+    textAlign: same(texts.map(e => String(e.textAlign ?? 'left'))),
+    textColor: same(texts.map(e => String(e.strokeColor ?? '#1e1e1e'))),
+    onlyText: picked.length > 0 && shapes.length === 0,
+  }
+}
+export const isColor = (v: string) => /^#[0-9a-f]{6}$/i.test(v) || v === 'transparent'
+/** 도형 값 바꾸기: 불투명도(모든 요소 · 안의 글 포함) · 채움 · 선 색 · 선 굵기 · 모서리 반경(0 = 각짐) */
+export function setShapeStyle<T extends PEl>(els: readonly T[], ids: readonly string[], p: { opacity?: number; fill?: string; stroke?: string; strokeWidth?: number; radius?: number }, now = Date.now()): readonly T[] {
+  const picked = new Set(editable(els, ids).map(e => e.id))
+  const bound = withBound(els, els.filter(e => picked.has(e.id)))
+  let changed = false
+  const next = els.map(e => {
+    if (e.isDeleted || !bound.has(e.id)) return e
+    const patch: Partial<PEl> = {}
+    if (p.opacity !== undefined) patch.opacity = Math.min(100, Math.max(0, Math.round(p.opacity)))
+    if (picked.has(e.id) && e.type !== 'text') {
+      if (p.fill !== undefined && isColor(p.fill) && e.type !== 'arrow' && e.type !== 'line') patch.backgroundColor = p.fill
+      if (p.stroke !== undefined && isColor(p.stroke)) patch.strokeColor = p.stroke
+      if (p.strokeWidth !== undefined) patch.strokeWidth = Math.min(40, Math.max(0.5, p.strokeWidth))
+      if (p.radius !== undefined && ROUNDABLE.has(String(e.type))) patch.roundness = p.radius <= 0 ? null : { type: 3, value: Math.min(Math.round(p.radius), Math.round(Math.min(e.width, e.height) / 2)) }
+    }
+    const keys = Object.keys(patch) as (keyof PEl)[]
+    if (!keys.length || keys.every(k => JSON.stringify(e[k]) === JSON.stringify(patch[k]))) return e
+    changed = true
+    return bump(e, patch, now)
+  })
+  return changed ? next : els
+}
+/** 글 값 바꾸기: 글꼴 · 행간(높이를 같은 비율로) · 정렬 · 글자 색 — 고른 글과 고른 도형 안의 글 */
+export function setTextStyle<T extends PEl>(els: readonly T[], ids: readonly string[], p: { fontFamily?: number; lineHeight?: number; textAlign?: 'left' | 'center' | 'right'; color?: string }, now = Date.now()): readonly T[] {
+  const s = new Set(textsOf(els, ids).map(e => e.id))
+  let changed = false
+  const next = els.map(e => {
+    if (!s.has(e.id)) return e
+    const patch: Partial<PEl> = {}
+    if (p.fontFamily !== undefined && Number(e.fontFamily) !== p.fontFamily) patch.fontFamily = p.fontFamily
+    if (p.lineHeight !== undefined) {
+      const old = Number(e.lineHeight) || 1.25, want = Math.min(4, Math.max(0.8, p.lineHeight))
+      if (Math.abs(old - want) > 0.004) { patch.lineHeight = want; patch.height = e.height * (want / old) }
+    }
+    if (p.textAlign !== undefined && e.textAlign !== p.textAlign) patch.textAlign = p.textAlign
+    if (p.color !== undefined && isColor(p.color) && p.color !== 'transparent' && e.strokeColor !== p.color) patch.strokeColor = p.color
+    if (!Object.keys(patch).length) return e
+    changed = true
+    return bump(e, patch, now)
+  })
+  return changed ? next : els
+}

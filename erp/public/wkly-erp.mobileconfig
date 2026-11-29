@@ -77,11 +77,11 @@
 			<key>IsRemovable</key>
 			<true/>
 			<key>Label</key>
-			<string>WKLY ERP</string>
+			<string>WKLY DESK</string>
 			<key>PayloadDescription</key>
-			<string>홈 화면에 THE WKLY 사내 인트라넷 앱 아이콘을 만듭니다.</string>
+			<string>홈 화면에 WKLY DESK 앱 아이콘을 만듭니다.</string>
 			<key>PayloadDisplayName</key>
-			<string>WKLY ERP 앱</string>
+			<string>WKLY DESK 앱</string>
 			<key>PayloadIdentifier</key>
 			<string>com.thewkly.erp.webclip</string>
 			<key>PayloadType</key>
@@ -97,9 +97,9 @@
 		</dict>
 	</array>
 	<key>PayloadDescription</key>
-	<string>설치하면 홈 화면에 WKLY ERP 앱이 생깁니다. 앱은 회사 인트라넷(wkly-erp.pages.dev)을 전체 화면으로 엽니다. 다른 설정은 바꾸지 않습니다.</string>
+	<string>설치하면 홈 화면에 WKLY DESK 앱이 생깁니다. 앱은 회사 인트라넷(wkly-erp.pages.dev)을 전체 화면으로 엽니다. 다른 설정은 바꾸지 않습니다.</string>
 	<key>PayloadDisplayName</key>
-	<string>THE WKLY 사내 인트라넷</string>
+	<string>WKLY DESK</string>
 	<key>PayloadIdentifier</key>
 	<string>com.thewkly.erp.profile</string>
 	<key>PayloadOrganization</key>

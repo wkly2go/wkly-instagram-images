@@ -131,7 +131,7 @@ function createWindow() {
     height: 860,
     minWidth: 420,
     minHeight: 560,
-    title: 'WKLY 인트라넷',
+    title: 'WKLY DESK',
     icon: ICON,
     backgroundColor: '#FFFFFF', // 야간(다크) 모드 연동 안 함 (2026-10-28)
     autoHideMenuBar: true,
@@ -156,7 +156,7 @@ function createWindow() {
     win.hide()
     if (!hiddenHintShown && tray && process.platform === 'win32') {
       hiddenHintShown = true
-      tray.displayBalloon({ title: 'WKLY 인트라넷', content: '인트라넷은 계속 실행 중입니다. 오른쪽 아래 아이콘을 누르면 다시 열립니다.', iconType: 'info' })
+      tray.displayBalloon({ title: 'WKLY DESK', content: '인트라넷은 계속 실행 중입니다. 오른쪽 아래 아이콘을 누르면 다시 열립니다.', iconType: 'info' })
     }
   })
   // 윈도우 시스템 종료 · 로그아웃
@@ -253,7 +253,7 @@ function createTray() {
   const img = nativeImage.createFromPath(path.join(__dirname, 'build', isMac ? 'trayTemplate.png' : 'tray.png'))
   if (isMac) img.setTemplateImage(true)
   tray = new Tray(img)
-  tray.setToolTip('WKLY 인트라넷')
+  tray.setToolTip('WKLY DESK')
   tray.on('click', () => showWindow())
   updateTrayMenu()
 }
@@ -377,7 +377,7 @@ function ensureInApplications() {
       buttons: ['응용 프로그램 폴더로 옮기기', '나중에'],
       defaultId: 0,
       cancelId: 1,
-      message: 'WKLY 인트라넷을 응용 프로그램 폴더로 옮길까요?',
+      message: 'WKLY DESK 를 응용 프로그램 폴더로 옮길까요?',
       detail: '지금 위치에서는 새 버전이 자동으로 설치되지 않습니다. 옮기면 다시 실행되고, 이후로는 자동 업데이트됩니다.',
     })
     if (r === 0) {

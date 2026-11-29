@@ -65,7 +65,8 @@ export function BoardsSection({ projectId, title, newTitle, compact = false }: {
           </span>
         } />
       {!loading && data.length === 0 && <p className="pboards-note">{projectId ? '아이디어 · 동선 · 도면 위 메모를 팀원과 함께 그리는 판입니다. 사진을 붙이고 화살표 · 메모를 남기면 자동으로 저장됩니다.' : '어느 프로젝트에도 묶이지 않은 회사 공통 보드입니다. 모든 프로젝트 화면 · 화이트보드 메뉴에서 함께 열어 씁니다.'}</p>}
-      {data.length > 0 && (
+      {/* 보드를 열면 목록은 치움 — 닫으면 다시 보임 (2026-11-29 대표 지시) */}
+      {data.length > 0 && !openId && (
         <ul className="pboards-list">
           {data.map(b => (
             <li key={b.id} className={`pboards-row${openId === b.id ? ' open' : ''}`}>

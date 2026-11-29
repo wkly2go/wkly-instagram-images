@@ -1,0 +1,96 @@
+// 화이트보드 오른쪽 속성 패널 — 피그마 차례 그대로: 정렬 · 위치 · 레이아웃 · 외형 · 글씨체 · 채우기 · 외곽선
+// (2026-11-29 대표 '피그마와 동일한 사용자 환경을 만들어' · 계산은 lib/boardProps.ts)
+import { AlignCenter, AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignLeft, AlignRight, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround, SlidersHorizontal } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { BOARD_FONT } from '../lib/boardFonts'
+import { FONT_SIZES, alignTo, boxOf, distribute, editable, fontSizeOf, isColor, moveTo, resizeTo, setFontSize, setShapeStyle, setTextStyle, styleOf, type Align, type PEl } from '../lib/boardProps'
+
+type Edit = (fn: (els: readonly PEl[], ids: readonly string[]) => readonly PEl[]) => void
+const FAMILIES: { id: number; name: string }[] = [
+  { id: BOARD_FONT.regular, name: 'Pretendard' }, { id: BOARD_FONT.display, name: 'Gmarket Sans' }, { id: 5, name: '손글씨 (Excalifont)' }, { id: 6, name: 'Nunito' }, { id: 8, name: 'Comic Shanns (코드)' },
+]
+const hex = (v: string | null | undefined) => (v && /^#[0-9a-f]{6}$/i.test(v) ? v : '#ffffff')
+
+export function BoardPropsPanel({ all, ids, selKey, frame, edit, more, onMore }: { all: readonly PEl[]; ids: readonly string[]; selKey: string; frame: PEl | undefined; edit: Edit; more: boolean; onMore: () => void }) {
+  const b = boxOf(editable(all, ids))
+  if (!b) return null
+  const ox = frame ? frame.x : 0, oy = frame ? frame.y : 0          // 프레임 안이면 프레임 왼쪽 위가 0,0 (피그마와 같음)
+  const fs = fontSizeOf(all, ids)
+  const st = styleOf(all, ids)
+  const bold = st.fontFamily === BOARD_FONT.bold
+  const stop = (e: React.KeyboardEvent) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); e.stopPropagation() }
+  const num = (label: string, title: string, v: number | null | undefined, on: (n: number) => void, o: { min?: number; max?: number; step?: number; unit?: string; list?: string } = {}) => (
+    <label className="bpp-field" title={title}><span>{label}</span>
+      <input key={`${title}${selKey}${v ?? 'x'}`} type="number" defaultValue={v == null ? '' : v} placeholder={v === null ? '여러 값' : ''} min={o.min} max={o.max} step={o.step ?? 1} list={o.list} aria-label={title}
+        onBlur={e => { const n = Number(e.target.value); if (e.target.value !== '' && Number.isFinite(n) && n !== v) on(n) }} onKeyDown={stop} />
+      {o.unit && <i>{o.unit}</i>}</label>
+  )
+  const color = (title: string, v: string | null | undefined, on: (c: string) => void, none = true) => (
+    <div className="bpp-color">
+      <input type="color" value={hex(v)} title={`${title} 고르기`} aria-label={`${title} 고르기`} onChange={e => on(e.target.value)} />
+      <input key={`${title}${selKey}${v ?? 'x'}`} className="bpp-hex" defaultValue={v == null ? '' : v === 'transparent' ? '' : v.replace('#', '').toUpperCase()} placeholder={v === null ? '여러 값' : '없음'} maxLength={7} spellCheck={false} aria-label={`${title} 색 값`}
+        onBlur={e => { const t = e.target.value.trim().replace(/^#/, ''); const c = t === '' ? 'transparent' : `#${t.toLowerCase()}`; if (c !== v && isColor(c) && (none || c !== 'transparent')) on(c) }} onKeyDown={stop} />
+      {none && <button type="button" className="bpp-none" title={`${title} 없음`} onClick={() => on('transparent')}>없음</button>}
+    </div>
+  )
+  const al = (how: Align, title: string, icon: ReactNode) => <button key={how} type="button" className="icon-btn" title={title} aria-label={title} disabled={ids.length < 2 && !frame}
+    onClick={() => edit((els, s) => alignTo(els, s, how, frame ? { x: frame.x, y: frame.y, width: frame.width, height: frame.height } : null))}>{icon}</button>
+  const one = !!frame && ids.length < 2
+  const sec = (title: string, body: ReactNode) => <section className="bpp-sec"><h5>{title}</h5>{body}</section>
+  return (
+    <aside className="board-ppanel" aria-label="고른 요소 속성" onPointerDown={e => e.stopPropagation()} onWheel={e => e.stopPropagation()}>
+      {sec('정렬', <div className="bpp-row bpp-icons">
+        {al('left', one ? '프레임 왼쪽에 맞춤' : '왼쪽 맞춤', <AlignStartVertical size={14} />)}
+        {al('center', one ? '프레임 가로 가운데' : '가로 가운데 맞춤', <AlignCenterVertical size={14} />)}
+        {al('right', one ? '프레임 오른쪽에 맞춤' : '오른쪽 맞춤', <AlignEndVertical size={14} />)}
+        {al('top', one ? '프레임 위에 맞춤' : '위 맞춤', <AlignStartHorizontal size={14} />)}
+        {al('middle', one ? '프레임 세로 가운데' : '세로 가운데 맞춤', <AlignCenterHorizontal size={14} />)}
+        {al('bottom', one ? '프레임 아래에 맞춤' : '아래 맞춤', <AlignEndHorizontal size={14} />)}
+        <button type="button" className="icon-btn" title="가로로 같은 간격 (3개 이상)" aria-label="가로로 같은 간격" disabled={ids.length < 3} onClick={() => edit((els, s) => distribute(els, s, 'h'))}><AlignHorizontalSpaceAround size={14} /></button>
+        <button type="button" className="icon-btn" title="세로로 같은 간격 (3개 이상)" aria-label="세로로 같은 간격" disabled={ids.length < 3} onClick={() => edit((els, s) => distribute(els, s, 'v'))}><AlignVerticalSpaceAround size={14} /></button>
+      </div>)}
+      {sec('위치', <div className="bpp-row">
+        {num('X', frame ? '가로 자리 (프레임 왼쪽에서)' : '가로 자리', Math.round(b.x - ox), n => edit((els, s) => moveTo(els, s, { x: n + ox })))}
+        {num('Y', frame ? '세로 자리 (프레임 위에서)' : '세로 자리', Math.round(b.y - oy), n => edit((els, s) => moveTo(els, s, { y: n + oy })))}
+      </div>)}
+      {sec('레이아웃', <div className="bpp-row">
+        {num('W', '가로 크기', Math.round(b.width), n => edit((els, s) => resizeTo(els, s, { width: n })), { min: 1 })}
+        {num('H', '세로 크기', Math.round(b.height), n => edit((els, s) => resizeTo(els, s, { height: n })), { min: 1 })}
+      </div>)}
+      {sec('외형', <div className="bpp-row">
+        {num('불투명도', '불투명도 (0 ~ 100)', st.opacity, n => edit((els, s) => setShapeStyle(els, s, { opacity: n })), { min: 0, max: 100, unit: '%' })}
+        {st.radius !== undefined && num('모서리', '모서리 반경 (0 = 각짐)', st.radius, n => edit((els, s) => setShapeStyle(els, s, { radius: n })), { min: 0 })}
+      </div>)}
+      {fs !== undefined && sec('글씨체', <>
+        <select className="bpp-select" aria-label="글꼴" value={st.fontFamily == null ? '' : String(bold ? BOARD_FONT.regular : st.fontFamily)} onChange={e => edit((els, s) => setTextStyle(els, s, { fontFamily: Number(e.target.value) }))}>
+          {st.fontFamily === null && <option value="">여러 글꼴</option>}
+          {FAMILIES.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
+        </select>
+        <div className="bpp-row">
+          <select className="bpp-select" aria-label="굵기" value={bold ? 'b' : 'r'} disabled={st.fontFamily !== BOARD_FONT.regular && !bold} title="굵기 (Pretendard 만)"
+            onChange={e => edit((els, s) => setTextStyle(els, s, { fontFamily: e.target.value === 'b' ? BOARD_FONT.bold : BOARD_FONT.regular }))}>
+            <option value="r">Regular</option><option value="b">Bold</option>
+          </select>
+          {num('크기', '글자 크기 (6 ~ 400)', fs, n => edit((els, s) => setFontSize(els, s, n)), { min: 6, max: 400, list: 'board-font-sizes' })}
+          <datalist id="board-font-sizes">{FONT_SIZES.map(n => <option key={n} value={n} />)}</datalist>
+        </div>
+        <div className="bpp-row">
+          {num('행간', '행간 (글자 크기의 %)', st.lineHeight == null ? st.lineHeight : Math.round(st.lineHeight * 100), n => edit((els, s) => setTextStyle(els, s, { lineHeight: n / 100 })), { min: 80, max: 400, step: 5, unit: '%' })}
+          <span className="bpp-icons">
+            {([['left', '왼쪽 정렬', <AlignLeft size={14} key="l" />], ['center', '가운데 정렬', <AlignCenter size={14} key="c" />], ['right', '오른쪽 정렬', <AlignRight size={14} key="r" />]] as const).map(([how, title, icon]) => (
+              <button key={how} type="button" className={`icon-btn${st.textAlign === how ? ' on' : ''}`} title={title} aria-label={title} aria-pressed={st.textAlign === how} onClick={() => edit((els, s) => setTextStyle(els, s, { textAlign: how }))}>{icon}</button>
+            ))}
+          </span>
+        </div>
+        <h6>글자 색</h6>
+        {color('글자', st.textColor, c => edit((els, s) => setTextStyle(els, s, { color: c })), false)}
+      </>)}
+      {st.fill !== undefined && sec('채우기', color('채우기', st.fill, c => edit((els, s) => setShapeStyle(els, s, { fill: c }))))}
+      {st.stroke !== undefined && sec('외곽선', <>
+        {color('외곽선', st.stroke, c => edit((els, s) => setShapeStyle(els, s, { stroke: c })))}
+        <div className="bpp-row">{num('굵기', '선 굵기', st.strokeWidth, n => edit((els, s) => setShapeStyle(els, s, { strokeWidth: n })), { min: 0.5, max: 40, step: 0.5 })}</div>
+      </>)}
+      <button type="button" className={`bpp-more${more ? ' on' : ''}`} onClick={onMore} aria-pressed={more} title="선 모양 · 화살표 머리 · 겹친 순서 · 링크 같은 나머지 값은 왼쪽 세부 패널에서"><SlidersHorizontal size={13} /> 세부 스타일 {more ? '닫기' : '열기'}</button>
+    </aside>
+  )
+}

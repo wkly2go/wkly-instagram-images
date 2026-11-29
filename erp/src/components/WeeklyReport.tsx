@@ -442,7 +442,7 @@ export function WeeklyReportPane() {
           <div className="wp-box">{(own ? summary : report?.summary) || ' '}</div>
           <h2>{doneThisWeek.length > 0 ? 4 : 3}. 다음 주 계획</h2>
           <div className="wp-box">{(own ? plan : report?.next_plan) || ' '}</div>
-          <p className="wp-foot">더위클리 사내 인트라넷 · 주간 보고 · 출력 {today.replace(/-/g, '.')}</p>
+          <p className="wp-foot">WKLY DESK · 주간 보고 · 출력 {today.replace(/-/g, '.')}</p>
         </div>,
         document.body,
       )}

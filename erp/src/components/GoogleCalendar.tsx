@@ -19,7 +19,7 @@ export function googleEventLink(t: Pick<Task, 'title' | 'start_date' | 'due_date
     action: 'TEMPLATE',
     text: t.title,
     dates: `${d(s)}/${d(addDays(e >= s ? e : s, 1))}`,
-    details: [extra, t.memo, 'THE WKLY 사내 인트라넷'].filter(Boolean).join('\n'),
+    details: [extra, t.memo, 'WKLY DESK'].filter(Boolean).join('\n'),
     ctz: 'Asia/Seoul',
   })
   return `https://calendar.google.com/calendar/render?${q}`
