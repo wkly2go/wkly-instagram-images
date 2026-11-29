@@ -716,3 +716,6 @@ td > .task-inline-sel, td .task-inline-sel:only-child { min-width: 76px; }
 .admin-keys td { white-space: normal; }
 .task-ai-input .icon-btn { flex: none; align-self: center; }
 .task-ai-att { display: inline-flex; align-items: center; gap: 4px; margin-right: 6px; color: var(--tx-sub); }
+.asst-notes { display: grid; gap: 6px; margin: 12px 0; }
+.asst-note-row { display: flex; gap: 8px; align-items: center; }
+.asst-note-row > span, .asst-note-row > .input { flex: 1; min-width: 0; }

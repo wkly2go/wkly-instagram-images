@@ -5,7 +5,7 @@ import { test } from 'node:test'
 const chat = readFileSync(new URL('../supabase/functions/agent-chat/index.ts', import.meta.url), 'utf8')
 const runner = readFileSync(new URL('../supabase/functions/api-agents/index.ts', import.meta.url), 'utf8')
 const sql = readFileSync(new URL('../supabase/migrations/20261128231000_assistant_powers.sql', import.meta.url), 'utf8')
-const ui = readFileSync(new URL('../src/components/AssistantSettings.tsx', import.meta.url), 'utf8')
+const ui = readFileSync(new URL('../src/components/AssistantSettingsModal.tsx', import.meta.url), 'utf8')
 
 test('a capability is checked on the server before an agent is instructed', () => {
   const body = chat.slice(chat.indexOf("case 'instruct_api_agent'"), chat.indexOf("case 'gov_ask_expert'"))
