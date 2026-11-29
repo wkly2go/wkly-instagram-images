@@ -244,11 +244,17 @@ html:not([data-theme="dark"]) .md-inner:is(#_, .md-inner) .md-chatapp :is(textar
 
 /* 홈 화면 브리핑: 날씨 + 오늘 일정 (2026-11-29) */
 .md-brief { display: grid; gap: 12px; margin: 18px 0 auto; color: #f2f3f5; }
-.md-brief-w { margin: 0; display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 12px; padding: 12px 14px; border-radius: 16px; background: rgba(255, 255, 255, .1); }
-.md-brief .md-brief-w :is(b, em), .md-brief .md-brief-l > span:not(:only-child) { color: #f2f3f5 !important; }
-.md-brief-w b { grid-row: span 2; font: 600 40px/1 var(--mono, ui-monospace, monospace); }
-.md-brief-w span { font-size: 15px; color: #d7dae0; }
-.md-brief-w em { font-style: normal; font-size: 15px; font-weight: 600; }
+.md-wx { display: flex; justify-content: space-between; align-items: stretch; padding: 16px 18px; border-radius: 22px; color: #fff !important; background: linear-gradient(180deg, #2f6fd6, #6aa8ee); }
+.md-wx-night { background: linear-gradient(180deg, #0f1c3f, #33477d); }
+.md-wx-gray { background: linear-gradient(180deg, #5d6b7e, #8f9cab); }
+.md-wx-rain { background: linear-gradient(180deg, #3d4d63, #6f8198); }
+.md-wx-snow { background: linear-gradient(180deg, #6c7f99, #a9b8cb); }
+.md-wx :is(span, b, svg) { color: #fff !important; }
+.md-wx-l { display: grid; align-content: space-between; gap: 6px; }
+.md-wx-city { font-size: 17px; font-weight: 600; }
+.md-wx-now { font: 300 62px/1 -apple-system, "SF Pro Display", Pretendard, sans-serif; letter-spacing: -.02em; }
+.md-wx-r { display: grid; justify-items: end; align-content: space-between; gap: 3px; font-size: 14.5px; font-weight: 500; text-align: right; }
+.md-wx-tip { opacity: .9; }
 .md-brief-a { display: grid; gap: 7px; padding: 12px 14px; border-radius: 16px; background: rgba(255, 255, 255, .1); color: inherit; text-decoration: none; }
 .md-brief-a strong { display: flex; justify-content: space-between; font-size: 15px; color: #d7dae0; font-weight: 600; }
 .md-brief-a strong i { font-style: normal; color: #ff8f7c; }
@@ -256,3 +262,11 @@ html:not([data-theme="dark"]) .md-inner:is(#_, .md-inner) .md-chatapp :is(textar
 .md-brief-l time { font: 500 15px/1.5 var(--mono, ui-monospace, monospace); color: #aeb3bd; }
 .md-brief-l > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .md-brief-l > span:only-child { grid-column: 1 / -1; color: #aeb3bd; }
+
+/* 영상 앱 수가 바뀌어도 한 줄을 고르게 (2026-11-29) */
+.md-inner .md-dock { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; }
+.md-inner .md-tools { row-gap: 12px; }
+
+/* 2026-11-29 대표 '아이콘들을 상단으로 이동시켜': shortcuts sit right under the briefing · the app row stays at the bottom */
+.md-inner .md-brief { margin-bottom: 0; }
+.md-inner .md-tools { margin-top: 18px; margin-bottom: auto; }

@@ -49,6 +49,20 @@ export function parseWeather(json: unknown): Weather | null {
   return { now: Math.round(now), hi: Math.round(hi), lo: Math.round(lo), rain: rain == null ? null : Math.round(rain), label: weatherLabel(code), tip }
 }
 
+/** 기상청 단기예보(서버 RPC phone_weather) 값 → 화면 값. 모양이 안 맞으면 null */
+export function fromKma(json: unknown): Weather | null {
+  const j = json as Record<string, unknown> | null
+  if (!j || j.source !== 'kma') return null
+  const n = (v: unknown) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v))
+  const now = n(j.now), hi = n(j.hi), lo = n(j.lo)
+  if (now == null || hi == null || lo == null) return null
+  const pty = String(j.pty ?? '0'), sky = String(j.sky ?? '')
+  const label = pty === '1' ? '비' : pty === '2' ? '비 또는 눈' : pty === '3' ? '눈' : pty === '4' ? '소나기' : sky === '1' ? '맑음' : sky === '3' ? '구름 많음' : sky === '4' ? '흐림' : '날씨 정보 없음'
+  const rain = n(j.rain)
+  const tip = j.snow === true ? '눈 소식이 있습니다' : j.wet === true || (rain ?? 0) >= 60 ? '우산을 챙기세요' : lo <= -5 ? '많이 춥습니다' : hi >= 33 ? '많이 덥습니다' : ''
+  return { now: Math.round(now), hi: Math.round(hi), lo: Math.round(lo), rain: rain == null ? null : Math.round(rain), label, tip }
+}
+
 export interface BriefTask { id: string; title: string; assignee_id: string | null; due_date: string | null; start_date?: string | null; status: string }
 export interface BriefEvent { id: string; title: string; start_date: string; end_date: string; start_time: string | null; done?: boolean }
 export interface BriefLine { key: string; time: string; title: string; kind: '일정' | '마감' | '진행' }

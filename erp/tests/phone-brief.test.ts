@@ -31,3 +31,13 @@ test('agenda: my events by time, then what is due today, late counted apart', ()
   assert.equal(a.late, 1)
   assert.equal(todayAgenda(tasks, events, 'me', '2026-11-29', 2).more, 2)
 })
+
+import { fromKma } from '../src/lib/phoneBrief.ts'
+test('weather: the weather-agency value from the server', () => {
+  assert.deepEqual(fromKma({ source: 'kma', now: '3', hi: '8.0', lo: '-1.0', sky: '4', pty: '0', rain: 30, wet: false, snow: false }), { now: 3, hi: 8, lo: -1, rain: 30, label: '흐림', tip: '' })
+  assert.equal(fromKma({ source: 'kma', now: '1', hi: '2', lo: '-3', sky: '4', pty: '3', snow: true })?.tip, '눈 소식이 있습니다')
+  assert.equal(fromKma({ source: 'kma', now: '1', hi: '2', lo: '0', pty: '1', wet: true })?.label, '비')
+  assert.equal(fromKma(null), null)
+  assert.equal(fromKma({ source: 'kma', now: '1' }), null)
+  assert.equal(fromKma({ now: 1, hi: 2, lo: 0 }), null)
+})

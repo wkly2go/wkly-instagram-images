@@ -3,7 +3,7 @@
 // white body, dark screen with a status line, speaker grille, and a key pad (two large keys, two small).
 // Videos play only through each platform's own embed player. Nothing is saved on the server; recent links stay in this browser.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { BatteryFull, Camera, ChevronDown, ChevronLeft, ChevronUp, Flame, Maximize2, MessageCircle, Music2, PanelLeftClose, Play, Signal, UserRound, Wifi } from 'lucide-react'
+import { BatteryFull, CalendarDays, Camera, ClipboardCheck, FolderKanban, ListChecks, ChevronDown, ChevronLeft, ChevronUp, Flame, Maximize2, MessageCircle, Music2, PanelLeftClose, Play, Signal, UserRound, Wifi } from 'lucide-react'
 import './MediaDeck.css'
 import { useApp } from '../lib/app'
 import { PhoneBrief } from './PhoneBrief'
@@ -23,6 +23,13 @@ const APPS: { key: Exclude<PhoneApp, 'home'>; label: string; icon: ReactNode }[]
   { key: 'youtube', label: 'YouTube', icon: <Play size={30} /> },
   { key: 'instagram', label: 'Instagram', icon: <Camera size={30} /> },
   { key: 'tiktok', label: 'TikTok', icon: <Music2 size={30} /> },
+]
+/** 일반 기능 — 늘 보임 (영상 앱이 빠져도 홈 화면이 비지 않게) */
+const GENERAL: { to: string; label: string; icon: ReactNode }[] = [
+  { to: '/my', label: '내 업무', icon: <ListChecks size={26} /> },
+  { to: '/projects', label: '프로젝트', icon: <FolderKanban size={26} /> },
+  { to: '/approvals', label: '보고서', icon: <ClipboardCheck size={26} /> },
+  { to: '/projects?view=calendar', label: '일정', icon: <CalendarDays size={26} /> },
 ]
 const today = () => new Date().toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' })
 const clock = () => new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })
@@ -96,6 +103,22 @@ export default function MediaDeck({ chat, unread = 0, settings, fullTo, onFold }
       asked.current = false
     }
   }, [api, wantVideos])
+
+  // 2026-11-29 대표 '인기컨텐츠를 못 불러오면 제외시키고 채팅과 일반 기능을 노출시켜': the home screen asks once for
+  // the popular list (one read) and shows a video app only when it has something to play.
+  const [light, setLight] = useState<Media[] | null>(null)
+  useEffect(() => {
+    let alive = true
+    api.listPopularMedia().then(list => { if (alive) setLight(mergePopular(list, '', 120)) }).catch(() => { if (alive) setLight([]) })
+    return () => { alive = false }
+  }, [api])
+  const known = all ?? light
+  const has = (k: PhoneApp) => k === 'chat' ? !!chat : !known ? false : k === 'hot' ? mixedFeed(known).length > 0 : phoneFeed(known, k as Platform).length > 0 || oursFeed(known, k as Platform).length > 0
+  const apps = APPS.filter(a => has(a.key))
+  useEffect(() => {
+    if (known && app !== 'home' && app !== 'chat' && !has(app)) setApp('home')
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [known, app])
 
   const hot = app === 'hot'
   const items = hot ? mixedFeed(all ?? []) : mine ? oursFeed(all ?? [], tab) : phoneFeed(all ?? [], tab)
@@ -187,12 +210,15 @@ export default function MediaDeck({ chat, unread = 0, settings, fullTo, onFold }
                   <PhoneBrief />
                   {/* 2026-11-29 대표 '아이폰 상단의 아이템들을 삭제하고 아이폰 안에 넣어': what used to sit above the phone */}
                   <div className="md-tools" role="group" aria-label="도구">
+                    {GENERAL.map(g => (
+                      <Link key={g.to} to={g.to} className="md-appicon md-tool" title={`${g.label} 열기`}><span className="md-appglyph">{g.icon}</span><em>{g.label}</em></Link>
+                    ))}
                     {settings && <span className="md-appicon md-tool">{settings}<em>비서 설정</em></span>}
                     {fullTo && <Link to={fullTo} className="md-appicon md-tool" title="방 만들기 · 나중에 보기 · 스레드는 전체 화면에서"><span className="md-appglyph"><Maximize2 size={24} /></span><em>채팅 크게</em></Link>}
                     {onFold && <button type="button" className="md-appicon md-tool" onClick={onFold} title="아이폰 칸 접기" aria-label="아이폰 칸 접기"><span className="md-appglyph"><PanelLeftClose size={24} /></span><em>접기</em></button>}
                   </div>
                   <div className="md-dock" role="group" aria-label="앱">
-                    {APPS.filter(a => a.key !== 'chat' || chat).map(a => (
+                    {apps.map(a => (
                       <button key={a.key} type="button" className="md-appicon" onClick={() => open(a.key)} title={`${a.label} 열기`}>
                         <span className="md-appglyph">{a.icon}{a.key === 'chat' && unread > 0 && <i className="md-badge">{unread > 99 ? '99+' : unread}</i>}</span>
                         <em>{a.label}</em>

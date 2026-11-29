@@ -736,6 +736,10 @@ export function createSupabaseApi(url: string, key: string): Api {
       for (let i = 0; i < rows.length; i += 20)
         await Promise.all(rows.slice(i, i + 20).map(async r => must(await sb.from('tax_invoices').update({ settled: r.settled, ledger_ids: r.ledger_ids, settle_how: r.settle_how, settled_at: at }).eq('id', r.id))))
     },
+    async phoneWeather() {
+      const r = await sb.rpc('phone_weather')
+      return r.error ? null : r.data
+    },
     async listPersonalEvents() {
       const { data, error } = await sb.from('personal_events').select('*').order('start_date')
       return error ? [] : (data as PersonalEvent[]) // 0100 미적용이면 빈 목록

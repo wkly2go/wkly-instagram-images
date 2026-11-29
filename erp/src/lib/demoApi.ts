@@ -1617,6 +1617,9 @@ export function createDemoApi(): Api {
       }
       persist()
     },
+    async phoneWeather() {
+      return null
+    },
     async listPersonalEvents() {
       const self = requireMe()
       return clone((store.personalEvents ?? []).filter(e => e.user_id === self).sort((a, b) => a.start_date.localeCompare(b.start_date)))
