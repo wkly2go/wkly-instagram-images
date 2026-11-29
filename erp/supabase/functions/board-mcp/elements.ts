@@ -254,3 +254,33 @@ export function boardIdOf(input: unknown): string | null {
   const m = typeof input === 'string' ? input.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i) : null
   return m ? m[0].toLowerCase() : null
 }
+
+/** a connection limited to some projects may only touch boards of those projects (null = every board) */
+export function allowedBoard(projectId: string | null | undefined, projects: readonly string[] | null | undefined): boolean {
+  return !projects || (!!projectId && projects.includes(projectId))
+}
+
+/** Added elements that partly cover something already on the same page — a hint for the model, not an error.
+ *  One sitting wholly inside the other (text on a card) is taken as intended. */
+export function overlapsOf(els: readonly El[], addedIds: readonly string[]): { id: string; over: string }[] {
+  const flat = (e: El) => e.type !== 'frame' && e.type !== 'magicframe' && e.type !== 'arrow' && e.type !== 'line' && !e.isDeleted && !(e.customData as { frameBg?: unknown } | undefined)?.frameBg
+  const live = els.filter(flat)
+  const added = new Set(addedIds)
+  const group = (e: El) => (e.groupIds as string[] | undefined)?.[0] ?? null
+  const out: { id: string; over: string }[] = []
+  for (const a of live) {
+    if (!added.has(a.id)) continue
+    for (const b of live) {
+      if (b.id === a.id || (added.has(b.id) && b.id < a.id)) continue
+      if ((a.frameId ?? null) !== (b.frameId ?? null)) continue
+      if (group(a) && group(a) === group(b)) continue
+      const w = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x), h = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y)
+      if (w <= 0 || h <= 0) continue
+      const small = Math.min(a.width * a.height, b.width * b.height)
+      if (small <= 0 || w * h < small * 0.2 || w * h >= small * 0.98) continue
+      out.push({ id: a.id, over: b.id })
+      if (out.length >= 20) return out
+    }
+  }
+  return out
+}

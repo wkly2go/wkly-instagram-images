@@ -28,3 +28,14 @@ test('server function is admin-only, read-only and never returns secret values',
   assert.ok(!/decrypted_secret|vault\.decrypted/.test(sql))
   assert.ok(!/\b(insert|update|delete)\s/i.test(sql.replace(/--.*$/gm, '')))
 })
+
+test('관리자용 열쇠 모양 · 어림 잔액', async () => {
+  const { isAdminKey, estimatedBalance } = await import('../src/lib/adminConsole.ts')
+  assert.equal(isAdminKey('sk-ant-admin01-' + 'a'.repeat(40)), true)
+  assert.equal(isAdminKey('sk-ant-api03-' + 'a'.repeat(40)), false)
+  assert.equal(isAdminKey(''), false)
+  const cost = { ok: true, days: [{ day: '2026-11-27', usd: 5 }, { day: '2026-11-28', usd: 2.5 }, { day: '2026-11-29', usd: 1 }] }
+  assert.equal(estimatedBalance(100, '2026-11-27T03:00:00Z', cost, new Date('2026-11-29T05:00:00Z')), 96.5)
+  assert.equal(estimatedBalance(100, '2026-10-27T03:00:00Z', cost, new Date('2026-11-29T05:00:00Z')), null)   // 달이 바뀌면 어림 안 함
+  assert.equal(estimatedBalance(100, '2026-11-27T03:00:00Z', { ok: false }, new Date('2026-11-29T05:00:00Z')), null)
+})

@@ -418,14 +418,15 @@ function SideNav({ active, summary, onExpand }: { active: TabKey; summary: Summa
   const [shut, setShut] = useState<string[]>(() => {
     try {
       const v = JSON.parse(localStorage.getItem(NAV_SHUT_KEY) ?? '[]')
-      return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
+      return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(-1) : []
     } catch {
       return []
     }
   })
   const toggleGroup = (label: string) =>
     setShut(prev => {
-      const next = prev.includes(label) ? prev.filter(x => x !== label) : [...prev, label]
+      // 2026-11-29 대표 '탭을 누르면 다른 탭은 자동으로 접히게': one group open at a time
+      const next = prev.includes(label) ? [] : [label]
       try {
         localStorage.setItem(NAV_SHUT_KEY, JSON.stringify(next))
       } catch {
@@ -857,7 +858,6 @@ export function ShellFrame({ children, initial }: { children: ReactNode; initial
                 <img className="logo-white" src="/wkly-logo-white.svg" alt="WKLY" width={76} height={24} />
                 <img className="logo-ink" src="/wkly-logo-black.svg" alt="" aria-hidden="true" width={76} height={24} />
               </Link>
-              <span className="site-title">사내 인트라넷</span>
               <span className="site-url t-meta">{window.location.host}</span>
               {api.mode === 'demo' && <span className="mode-badge" title="Supabase 연결 전 체험 모드. 데이터는 이 브라우저에만 저장됩니다.">DEMO</span>}
               {/* 기념일 · 이벤트에 맞춰 위쪽 바 장식 · 인사말 (2026-11-16) */}

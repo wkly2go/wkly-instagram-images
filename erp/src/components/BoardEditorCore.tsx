@@ -17,7 +17,7 @@ import { imagesToPdf } from '../lib/imagePdf'
 import { figmaToSkeleton, placeTexts, type FigmaContent } from '../lib/figmaToBoard'
 import { BoardMinimap, type MinimapSize, type MinimapSource } from './BoardMinimap'
 import { FONT_SIZES, alignTo, boxOf, distribute, editable, fontSizeOf, moveTo, resizeTo, setFontSize, type Align, type PEl } from '../lib/boardProps'
-import { FRAME_FILLS, FRAME_SIZES, FRAME_STROKES, bgFields, frameColors, frameOfSelection, isFrame, isSection, resizeFrames, sizeKey, tidyPages, nextSectionFill, nextSectionName, sectionBox, setFrameColors, syncFrameBgs, wrapInFrame, type FEl } from '../lib/boardFrames'
+import { FRAME_FILLS, FRAME_SIZES, FRAME_STROKES, bgFields, frameColors, frameOfSelection, isFrame, isSection, resizeFrames, sizeKey, tidyPages, nextSectionFill, nextSectionName, sectionBox, setFrameColors, syncFrameBgs, whiteSlides, wrapInFrame, type FEl } from '../lib/boardFrames'
 import { nextPagePlace, pageLabel, pageList, PAGE_GAP, PAGE_ROW, PAGE_SIZES, type PageBox, type PageKind } from '../lib/boardPages'
 import { BOARD_FONT, installBoardFonts, svgFontsForFigma } from '../lib/boardFonts'
 import '../pages/Board.css'
@@ -44,7 +44,7 @@ const blobToDataURL = (b: Blob) => new Promise<string>((ok, no) => { const r = n
 
 export interface FigmaPicked { fileId: string; name: string; w: number; h: number; mime: string; dataURL: string }
 /** 편집기가 쓰는 것만 (팀원 = 인트라넷 API · 외부인 = 협업방 서버 함수) */
-export type BoardSource = Pick<BoardApi, 'getBoard' | 'boardVersion' | 'saveBoard' | 'uploadBoardFile' | 'downloadBoardFile' | 'watchBoard' | 'watchCursors' | 'renameBoard'>
+export type BoardSource = Pick<BoardApi, 'getBoard' | 'boardVersion' | 'boardPulse' | 'putBoardPreview' | 'saveBoard' | 'uploadBoardFile' | 'downloadBoardFile' | 'watchBoard' | 'watchCursors' | 'renameBoard'>
 export interface BoardEditorCoreProps {
   id: string
   embedded?: boolean
@@ -252,6 +252,19 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
   }, [api, board, me.id, me.name, mergeRemote])
 
   // 방송을 못 받아도(연결 끊김 · AI 연결이 고침) 바로 보이게: 화면이 보일 때 4초마다 서버 버전만 확인
+  // AI 연결(view_board)이 그림을 달라고 하면 지금 화면을 JPEG 로 그려 올림 · 보드를 열 때 그림이 낡았으면 한 번
+  const previewFor = useRef('')
+  const previewOpen = useRef(false)
+  const drawPreview = useCallback(async (boardId: string, page: string | null) => {
+    const x = ex.current
+    if (!x || !api.putBoardPreview) return
+    const els = x.getSceneElements()
+    if (!els.length) return
+    const frame = page ? els.find(e => e.id === page && e.type === 'frame') : undefined
+    const blob = await exportToBlob({ elements: els, appState: { ...x.getAppState(), exportBackground: true, viewBackgroundColor: '#ffffff' }, files: x.getFiles(), mimeType: 'image/jpeg', quality: 0.8, exportPadding: frame ? 0 : 24, maxWidthOrHeight: 1600, ...(frame ? { exportingFrame: frame } : {}) } as never)
+    await api.putBoardPreview(boardId, blob, version.current, frame ? frame.id : null)
+  }, [api])
+
   useEffect(() => {
     if (!board || !api.boardVersion) return
     let busy = false
@@ -260,16 +273,27 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
       busy = true
       void (async () => {
         try {
-          const v = await api.boardVersion!(board.id)
+          const p = api.boardPulse ? await api.boardPulse(board.id) : null
+          const v = p ? p.version : await api.boardVersion!(board.id)
           if (v !== null && v > version.current) {
             const got = await api.getBoard(board.id).catch(() => null)
             if (got && got.board.version > version.current) await mergeRemote(got.scene, got.board.version)
+          }
+          if (p && api.putBoardPreview && !readOnly && !guest) {
+            const at = p.want?.at ?? ''
+            const asked = !!at && at !== previewFor.current && Date.now() - +new Date(at) < 300_000 && (!p.previewAt || +new Date(p.previewAt) < +new Date(at))
+            const stale = !previewOpen.current && (p.previewVersion ?? -1) < p.version
+            if (asked || stale) {
+              previewFor.current = at
+              previewOpen.current = true
+              await drawPreview(board.id, asked ? p.want!.page : null)
+            }
           }
         } catch { /* next round */ } finally { busy = false }
       })()
     }, 4_000)
     return () => window.clearInterval(t)
-  }, [api, board, mergeRemote])
+  }, [api, board, mergeRemote, drawPreview, readOnly, guest])
 
   // 실시간 커서: 같은 보드를 연 팀원 · 외부인의 마우스 위치 (방송만 · 저장 없음) + 상대가 저장하면 바로 합침
   const liveKey = board?.live_key
@@ -325,7 +349,8 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
     if (sum === lastSum.current) return
     lastSum.current = sum
     // 프레임 바탕(채움 · 선 색)은 프레임 크기 · 자리를 따라감 — 어긋났을 때만 한 번 고쳐 넣음(고친 뒤 다시 불려도 바뀔 게 없어 멈춤)
-    const synced = syncFrameBgs(elements as FEl[])
+    // 슬라이드는 기본으로 흰 바탕 (바탕이 한 번도 없던 페이지에만)
+    const synced = syncFrameBgs(whiteSlides(elements as FEl[], newRect as never))
     if (synced !== elements) { ex.current?.updateScene({ elements: synced as never }); return }
     if (sceneSignature(elements as BoardElement[]) === savedSig.current) return
     setState(s => (s === '저장 중' ? s : '고치는 중'))

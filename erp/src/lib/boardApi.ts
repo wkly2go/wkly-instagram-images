@@ -24,6 +24,7 @@ export interface ProjectBoard {
   /** 요소 수 (목록에서만 · 지운 것 제외) */
   count?: number
 }
+export interface BoardPulse { version: number; want: { at: string; page: string | null } | null; previewAt: string | null; previewVersion: number | null }
 export type BoardSaveResult = { ok: true; version: number } | { ok: false; version: number; scene: BoardScene; updated_by_name: string }
 export interface BoardPeer { id: string; name: string }
 export interface BoardLive { saved(version: number): void; close(): void }
@@ -38,6 +39,10 @@ export interface BoardApi {
   getBoard(id: string): Promise<{ board: ProjectBoard; scene: BoardScene } | null>
   /** 지금 서버 버전만 (가벼운 확인 · 실시간 방송을 못 받았을 때 대비) */
   boardVersion?(id: string): Promise<number | null>
+  /** 버전 + AI 연결이 그림을 달라고 했는지 (view_board) */
+  boardPulse?(id: string): Promise<BoardPulse | null>
+  /** 보드 그림(JPEG)을 올려 AI 연결이 볼 수 있게 함 — page 는 그 페이지만 그렸을 때 프레임 id */
+  putBoardPreview?(id: string, blob: Blob, version: number, page: string | null): Promise<void>
   createBoard(projectId: string | null, title: string): Promise<ProjectBoard>
   /** 보드 복사 → 새 보드 id (대상 프로젝트 없으면 공통 · template 이면 템플릿으로 저장) */
   copyBoard(srcId: string, target: { projectId: string | null; title: string; template?: boolean }): Promise<string>
@@ -118,6 +123,18 @@ export function createSupabaseBoardApi(sb: SupabaseClient): BoardApi {
       fail(r.error)
       const d = r.data as { ok: boolean; version: number; scene?: unknown; updated_by_name?: string }
       return d.ok ? { ok: true, version: d.version } : { ok: false, version: d.version, scene: readScene(d.scene), updated_by_name: d.updated_by_name || '팀원' }
+    },
+    async boardPulse(id) {
+      const r = await sb.from('project_boards').select('version,preview_want,preview_at,preview_version').eq('id', id).maybeSingle()
+      if (r.error || !r.data) return null
+      const d = r.data as { version: number; preview_want: { at?: string; page?: string | null } | null; preview_at: string | null; preview_version: number | null }
+      return { version: Number(d.version), want: d.preview_want?.at ? { at: d.preview_want.at, page: d.preview_want.page ?? null } : null, previewAt: d.preview_at, previewVersion: d.preview_version }
+    },
+    async putBoardPreview(id, blob, version, page) {
+      const path = `${id}/preview-${Date.now().toString(36)}.jpg`
+      const up = await sb.storage.from('project-boards').upload(path, blob, { contentType: 'image/jpeg', upsert: false })
+      if (up.error) throw new ApiError(up.error.message)
+      fail((await sb.rpc('board_preview_put', { p_id: id, p_path: path, p_version: version, p_page: page })).error)
     },
     async uploadBoardFile(path, blob) {
       const r = await sb.storage.from('project-boards').upload(path, blob, { contentType: blob.type || 'image/png', upsert: false })
