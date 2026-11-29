@@ -3,20 +3,22 @@
 // white body, dark screen with a status line, speaker grille, and a key pad (two large keys, two small).
 // Videos play only through each platform's own embed player. Nothing is saved on the server; recent links stay in this browser.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { BatteryFull, Camera, ChevronDown, ChevronLeft, ChevronUp, Flame, MessageCircle, Music2, Play, Signal, UserRound, Wifi } from 'lucide-react'
+import { BatteryFull, Camera, ChevronDown, ChevronLeft, ChevronUp, Flame, Maximize2, MessageCircle, Music2, PanelLeftClose, Play, Signal, UserRound, Wifi } from 'lucide-react'
 import './MediaDeck.css'
 import { useApp } from '../lib/app'
+import { Link } from '../lib/router'
 import { QUICK_OPEN_ROOM } from '../lib/chat'
-import { DEVICES, fitScale, EMBED_SANDBOX, mergePopular, OUR_ACCOUNTS, oursBlocked, oursFeed, phoneFeed, PLATFORM_LABEL, viewsLabel, type Device, type Media, type Platform } from '../lib/mediaEmbed'
+import { DEVICES, fitScale, EMBED_SANDBOX, mergePopular, mixedFeed, OUR_ACCOUNTS, oursBlocked, oursFeed, phoneFeed, PLATFORM_LABEL, viewsLabel, type Device, type Media, type Platform } from '../lib/mediaEmbed'
 
 const KEYS: Platform[] = ['youtube', 'instagram', 'tiktok']
 const TAB_KEY = 'wkly-media-tab'
 const FEED_NAME: Record<Platform, string> = { youtube: 'Shorts', instagram: 'Reels', tiktok: 'TikTok' }
 // 아이폰처럼: 홈 화면의 앱을 눌러 열고, 아래 홈 막대를 누르거나 위로 밀면 홈으로 (2026-11-29 대표 '실제 아이폰을 사용하는 것 같은 화면 구성과 기능')
-type PhoneApp = 'home' | 'chat' | Platform
+type PhoneApp = 'home' | 'chat' | 'hot' | Platform
 const APP_KEY = 'wkly-phone-app'
 const APPS: { key: Exclude<PhoneApp, 'home'>; label: string; icon: ReactNode }[] = [
   { key: 'chat', label: '채팅', icon: <MessageCircle size={30} /> },
+  { key: 'hot', label: '인기 모음', icon: <Flame size={30} /> },
   { key: 'youtube', label: 'YouTube', icon: <Play size={30} /> },
   { key: 'instagram', label: 'Instagram', icon: <Camera size={30} /> },
   { key: 'tiktok', label: 'TikTok', icon: <Music2 size={30} /> },
@@ -30,7 +32,7 @@ const clock = () => new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', mi
  * rail) move through the popular list like swiping a shorts feed. Nothing opens a new window. The list is the popular
  * videos already collected in the 트렌드 · 밈 research (YouTube popular ranking · TikTok / Instagram picks).
  */
-export default function MediaDeck({ chat, unread = 0 }: { chat?: ReactNode; unread?: number }) {
+export default function MediaDeck({ chat, unread = 0, settings, fullTo, onFold }: { chat?: ReactNode; unread?: number; settings?: ReactNode; fullTo?: string; onFold?: () => void }) {
   const { api } = useApp()
   const [app, setApp] = useState<PhoneApp>(() => { try { const v = localStorage.getItem(APP_KEY) as PhoneApp | null; return v && (v === 'home' || APPS.some(a => a.key === v)) ? v : 'home' } catch { return 'home' } })
   const dragY = useRef<number | null>(null)
@@ -94,7 +96,8 @@ export default function MediaDeck({ chat, unread = 0 }: { chat?: ReactNode; unre
     }
   }, [api, wantVideos])
 
-  const items = mine ? oursFeed(all ?? [], tab) : phoneFeed(all ?? [], tab)
+  const hot = app === 'hot'
+  const items = hot ? mixedFeed(all ?? []) : mine ? oursFeed(all ?? [], tab) : phoneFeed(all ?? [], tab)
   const now = items[Math.min(at, items.length - 1)] ?? null
   const move = (d: number) => { setSlide(0); setAt(i => Math.max(0, Math.min(items.length - 1, i + d))) }
   const slides = now?.slides ?? null
@@ -114,7 +117,7 @@ export default function MediaDeck({ chat, unread = 0 }: { chat?: ReactNode; unre
   // 2026-11-29 대표 '전단계로 돌아가기가 없어 만들고': the steps taken so far, so the back button returns one step
   const trail = useRef<PhoneApp[]>([])
   const show = (a: PhoneApp) => {
-    if (a !== 'home' && a !== 'chat') pick(a)
+    if (a === 'hot') { setAt(0); setSlide(0); setMine(false) } else if (a !== 'home' && a !== 'chat') pick(a)
     setApp(a)
     try { localStorage.setItem(APP_KEY, a) } catch { /* 저장 못 해도 화면은 그대로 */ }
   }
@@ -179,6 +182,12 @@ export default function MediaDeck({ chat, unread = 0 }: { chat?: ReactNode; unre
               {app === 'home' && (
                 <div className="md-springboard">
                   <div className="md-widget" aria-hidden="true"><span>{today()}</span><b>{time}</b></div>
+                  {/* 2026-11-29 대표 '아이폰 상단의 아이템들을 삭제하고 아이폰 안에 넣어': what used to sit above the phone */}
+                  <div className="md-tools" role="group" aria-label="도구">
+                    {settings && <span className="md-appicon md-tool">{settings}<em>비서 설정</em></span>}
+                    {fullTo && <Link to={fullTo} className="md-appicon md-tool" title="방 만들기 · 나중에 보기 · 스레드는 전체 화면에서"><span className="md-appglyph"><Maximize2 size={24} /></span><em>채팅 크게</em></Link>}
+                    {onFold && <button type="button" className="md-appicon md-tool" onClick={onFold} title="아이폰 칸 접기" aria-label="아이폰 칸 접기"><span className="md-appglyph"><PanelLeftClose size={24} /></span><em>접기</em></button>}
+                  </div>
                   <div className="md-dock" role="group" aria-label="앱">
                     {APPS.filter(a => a.key !== 'chat' || chat).map(a => (
                       <button key={a.key} type="button" className="md-appicon" onClick={() => open(a.key)} title={`${a.label} 열기`}>
@@ -190,7 +199,7 @@ export default function MediaDeck({ chat, unread = 0 }: { chat?: ReactNode; unre
                 </div>
               )}
               {app === 'chat' && <div className="md-chatapp quick q2">{chat}</div>}
-              {video && <button type="button" className={`md-ours${mine ? ' on' : ''}`} onClick={() => { setMine(v => !v); setAt(0); setSlide(0) }} aria-pressed={mine} title={mine ? `${PLATFORM_LABEL[tab]} 한국 인기 영상으로` : `우리 ${PLATFORM_LABEL[tab]} 계정 보기${ours ? ` — ${ours.name}` : ''}`}>
+              {video && !hot && <button type="button" className={`md-ours${mine ? ' on' : ''}`} onClick={() => { setMine(v => !v); setAt(0); setSlide(0) }} aria-pressed={mine} title={mine ? `${PLATFORM_LABEL[tab]} 한국 인기 영상으로` : `우리 ${PLATFORM_LABEL[tab]} 계정 보기${ours ? ` — ${ours.name}` : ''}`}>
                 {mine ? <Flame size={20} /> : <UserRound size={20} />}
               </button>}
               {!video ? null : now ? (
@@ -222,8 +231,8 @@ export default function MediaDeck({ chat, unread = 0 }: { chat?: ReactNode; unre
                   />
                   )}
                   <div className="md-cap-top">
-                    <b>{FEED_NAME[tab]}</b>
-                    <span>{mine ? `우리 계정${ours ? ` ${ours.name}` : ''}` : '한국 인기'} · {Math.min(at, items.length - 1) + 1} / {items.length}</span>
+                    <b>{hot ? `인기 모음 · ${FEED_NAME[now.platform]}` : FEED_NAME[tab]}</b>
+                    <span>{hot ? '한국 인기' : mine ? `우리 계정${ours ? ` ${ours.name}` : ''}` : '한국 인기'} · {Math.min(at, items.length - 1) + 1} / {items.length}</span>
                     {blocked > 0 && <span>릴스 {blocked}편은 음원 때문에 인스타그램 밖에서 재생이 막혀 뺐습니다</span>}
                   </div>
                   {(now.title || now.channel) && (

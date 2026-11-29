@@ -139,6 +139,15 @@ export function phoneFeed(all: Media[], platform: Platform): Media[] {
   return shorts.length > 0 ? shorts : mine
 }
 
+/** 2026-11-29 대표 '다양한 sns의 최신 인기 게시물': every platform's popular short videos in one feed, taken in turn
+ *  (YouTube → Instagram → TikTok → …) so no single platform fills the first screens. */
+export function mixedFeed(all: Media[]): Media[] {
+  const lists = (['youtube', 'instagram', 'tiktok'] as Platform[]).map(p => phoneFeed(all, p))
+  const out: Media[] = []
+  for (let i = 0; i < Math.max(0, ...lists.map(l => l.length)); i++) for (const l of lists) if (l[i]) out.push(l[i])
+  return out
+}
+
 /** 12345678 → '1,235만', 5400 → '5,400' */
 export function viewsLabel(n: number): string {
   if (n >= 100_000_000) return `${(n / 100_000_000).toFixed(1).replace(/\.0$/, '')}억`

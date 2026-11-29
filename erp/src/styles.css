@@ -4057,8 +4057,6 @@ html[data-theme="dark"] .section-h > .t-bodyb { color: var(--pink) !important; }
 .chat-dock-resize:focus-visible { outline: none; }
 body.dock-resizing { cursor: col-resize; user-select: none; }
 body.dock-resizing iframe { pointer-events: none; }
-.chat-dock-h { display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 8px 0 12px; background: var(--white); border-bottom: 1px solid var(--line); color: var(--blue); flex: none; }
-.chat-dock-h b { font-size: var(--fs-sub); }
 .chat-dock-full { font-size: var(--fs-cap); color: var(--gray); text-decoration: none; padding: 4px 6px; }
 .chat-dock-full:hover { color: var(--blue); text-decoration: underline; }
 .chat-dock-in { flex: 1; min-height: 0; height: auto; }
@@ -4111,12 +4109,6 @@ body.dock-resizing iframe { pointer-events: none; }
 
 /* 채팅 칸 테두리 · 머리줄 그린 (2026-11-10) */
 .chat-dock { border: 3px solid var(--blue); border-right: 0; background: #f6f6f6; }
-.chat-dock-h { background: var(--blue); color: #fff; border-bottom: 0; }
-.chat-dock-h .icon-btn { color: #fff; }
-.chat-dock-h .icon-btn:hover { background: rgba(255,255,255,.14); }
-.chat-dock-h .chat-dock-full { color: rgba(255,255,255,.85); }
-.chat-dock-h .chat-dock-full:hover { color: #fff; }
-.chat-dock-h .side-n { background: var(--pink); color: #fff; }
 .chat-dock.closed { border: 3px solid var(--blue); border-right: 1px solid var(--pink); }
 .myproj-h { flex-wrap: wrap; row-gap: 4px; }
 .myproj-h b, .myproj-h .t-cap { white-space: nowrap; }

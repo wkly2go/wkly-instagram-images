@@ -20,6 +20,8 @@ export interface BoardCol<T> {
   hideNarrow?: boolean
   /** 아주 좁은 칸(440px 아래 · 채팅 칸과 옆 창이 함께 열렸을 때)에서 숨김 */
   hideTight?: boolean
+  /** hidden when the table's container is narrower than 860px (chat dock open, side panel) */
+  hideMid?: boolean
 }
 
 export function Board<T>({ rows, cols, rowKey, onRow, selectedId, numbered = true, empty, className = '', rowClass, compact, expand }: {
@@ -44,14 +46,14 @@ export function Board<T>({ rows, cols, rowKey, onRow, selectedId, numbered = tru
         <colgroup>
           {numbered && <col className="hide-tight" style={{ width: 44 }} />}
           {cols.map(c => (
-            <col key={c.key} className={[c.hideNarrow && 'hide-narrow', c.hideTight && 'hide-tight'].filter(Boolean).join(' ') || undefined} style={c.width ? { width: c.width } : undefined} />
+            <col key={c.key} className={[c.hideNarrow && 'hide-narrow', c.hideTight && 'hide-tight', c.hideMid && 'hide-mid'].filter(Boolean).join(' ') || undefined} style={c.width ? { width: c.width } : undefined} />
           ))}
         </colgroup>
         <thead>
           <tr>
             {numbered && <th className="center hide-tight">번호</th>}
             {cols.map(c => (
-              <th key={c.key} className={`${c.kind ?? ''}${c.hideNarrow ? ' hide-narrow' : ''}${c.hideTight ? ' hide-tight' : ''}`}>
+              <th key={c.key} className={`${c.kind ?? ''}${c.hideNarrow ? ' hide-narrow' : ''}${c.hideTight ? ' hide-tight' : ''}${c.hideMid ? ' hide-mid' : ''}`}>
                 {c.label}
               </th>
             ))}
@@ -72,7 +74,7 @@ export function Board<T>({ rows, cols, rowKey, onRow, selectedId, numbered = tru
               >
                 {numbered && <td className="center num-col hide-tight">{total - i}</td>}
                 {cols.map(c => (
-                  <td key={c.key} className={`${c.kind ?? ''}${c.hideNarrow ? ' hide-narrow' : ''}${c.hideTight ? ' hide-tight' : ''}`} data-label={typeof c.label === 'string' ? c.label : undefined}>
+                  <td key={c.key} className={`${c.kind ?? ''}${c.hideNarrow ? ' hide-narrow' : ''}${c.hideTight ? ' hide-tight' : ''}${c.hideMid ? ' hide-mid' : ''}`} data-label={typeof c.label === 'string' ? c.label : undefined}>
                     {c.cell(r, i)}
                   </td>
                 ))}

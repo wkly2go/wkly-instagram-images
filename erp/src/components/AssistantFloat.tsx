@@ -105,7 +105,10 @@ export function AssistantFloat({ pageLabel }: { pageLabel: string }) {
         </div>
       )}
       <button type="button" className={`ast-fab${open ? ' on' : ''}`} onClick={() => void toggle()} aria-expanded={open} title="내 비서에게 업무 지시 (보고 있는 화면을 함께 봅니다)">
-        <Bot size={15} aria-hidden="true" />
+        {/* 2026-11-29 대표 '우리 로고를 활용해서 내비서의 아이콘 디자인을 완성': the W mark inside a glass orb (paper.css .ast-orb) */}
+        <span className="ast-orb" aria-hidden="true">
+          <svg viewBox="0 0 48 48" fill="#fff"><path d="M40.5 6h-6v6h6V6Z" /><path d="M7.5 15h33v13.5l-9.75 12L24 27l-6.75 13.5-9.75-12V15Z" /></svg>
+        </span>
         <span>내 비서 업무 지시</span>
       </button>
     </>

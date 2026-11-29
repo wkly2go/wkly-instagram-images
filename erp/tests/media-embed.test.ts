@@ -84,3 +84,9 @@ test('our reels without a file are left out and counted; photo posts keep every 
   assert.deepEqual(oursFeed(all, 'instagram').map(m => m.id), ['Cslides0002'])
   assert.deepEqual(oursFeed(all, 'instagram')[0].slides, [{ kind: 'image', url: 'https://cdn.example/1.jpg' }, { kind: 'video', url: 'https://cdn.example/2.mp4' }])
 })
+
+test('the mixed feed takes each platform in turn', async () => {
+  const { mixedFeed } = await import('../src/lib/mediaEmbed.ts')
+  const m = (platform: string, id: string) => ({ platform, id, url: '', embed: '', thumb: null, short: true }) as never
+  assert.deepEqual(mixedFeed([m('youtube', 'y1'), m('youtube', 'y2'), m('tiktok', 't1'), m('instagram', 'i1')]).map(x => (x as { id: string }).id), ['y1', 'i1', 't1', 'y2'])
+})
