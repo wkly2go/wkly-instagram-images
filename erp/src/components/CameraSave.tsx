@@ -1,0 +1,96 @@
+// 2026-11-29 대표 '하단에 카메라를 넣고 사진을 찍으면 … 이 폴더에 자동저장되고 자동 분류 되도록':
+// the phone's bottom-menu camera. Shots go straight to the 취재 자료 drive folder as <YYMMDD>_<분류>/원본 and are
+// logged in field_uploads (same record the 취재 자료 upload writes). Classification = the project screen being
+// viewed → the project picked last time → '<이름> 현장 사진'. Loaded only after the first shot.
+import { useEffect, useRef, useState } from 'react'
+import { Camera, Check, X } from 'lucide-react'
+import { useApp, useAsync } from '../lib/app'
+import { ensureDriveFolder, folderUrl, uploadLarge } from '../lib/gdrive'
+import { CAMERA_PROJECT_KEY, cameraFileName, cameraFolder, cameraLabel, projectFromUrl } from '../lib/cameraSave'
+import type { Project } from '../lib/types'
+import { ProjectOptions } from './ProjectOptions'
+
+type Step = { state: 'saving' | 'done' | 'fail'; text: string }
+
+export default function CameraSave({ shots, onMore, onClose }: { shots: File[]; onMore: () => void; onClose: () => void }) {
+  const { api, me, toast, bump } = useApp()
+  const { data: projects } = useAsync(() => api.listProjects(), [], [] as Project[])
+  const [project, setProject] = useState(() => {
+    try {
+      return projectFromUrl(window.location.pathname, window.location.search) ?? localStorage.getItem(CAMERA_PROJECT_KEY) ?? ''
+    } catch {
+      return ''
+    }
+  })
+  const [step, setStep] = useState<Step>({ state: 'saving', text: '저장 준비 중…' })
+  const [saved, setSaved] = useState(0)
+  const seen = useRef<File[] | null>(null)
+  const projectRef = useRef(project)
+  projectRef.current = project
+  const projectsRef = useRef(projects)
+  projectsRef.current = projects
+
+  useEffect(() => {
+    if (!shots.length || seen.current === shots) return
+    seen.current = shots
+    let alive = true
+    void (async () => {
+      setStep({ state: 'saving', text: `사진 ${shots.length}장 저장 중…` })
+      const done: { id: string; name: string; mime: string; size: number }[] = []
+      try {
+        const [tok, root] = await Promise.all([api.driveAccessToken(), api.fieldUploadFolder()])
+        if (!tok?.token || !root) throw new Error('회사 구글 드라이브가 연결되지 않았습니다.')
+        const now = Date.now()
+        const p = projectsRef.current.find(x => x.id === projectRef.current) ?? null
+        const label = cameraLabel(p, me.name)
+        const name = cameraFolder(now, label)
+        const shoot = await ensureDriveFolder(tok.token, name, root)
+        const orig = await ensureDriveFolder(tok.token, '원본', shoot)
+        for (let i = 0; i < shots.length; i++) {
+          const f = new File([shots[i]], cameraFileName(shots[i].lastModified || now, shots[i].name, i), { type: shots[i].type || 'image/jpeg' })
+          const g = await uploadLarge(tok.token, f, orig, (x: { name: string; mime: string; size: number; parent: string }) => api.fieldUploadSession(x))
+          done.push({ id: g.id, name: f.name, mime: f.type, size: f.size })
+        }
+        await api.saveFieldUpload({ shot_on: new Date(now + 9 * 3600_000).toISOString().slice(0, 10), place: null, memo: '휴대폰 카메라', project_id: p?.id ?? null, folder_id: shoot, folder_url: folderUrl(shoot), files: done })
+        if (!alive) return
+        setSaved(n => n + done.length)
+        setStep({ state: 'done', text: `${name} 에 저장했습니다` })
+        bump()
+      } catch (e) {
+        if (!alive) return
+        setStep({ state: 'fail', text: `${done.length ? `${done.length}장까지 저장 · ` : ''}${e instanceof Error ? e.message : '저장하지 못했습니다.'}` })
+        toast('사진을 저장하지 못했습니다. 다시 찍어 주세요.')
+      }
+    })()
+    return () => {
+      alive = false
+    }
+  }, [shots])
+
+  const pick = (id: string) => {
+    setProject(id)
+    try {
+      localStorage.setItem(CAMERA_PROJECT_KEY, id)
+    } catch {
+      /* 저장 못 해도 이번 화면에서는 적용 */
+    }
+  }
+
+  return (
+    <div className="cam-sheet" role="dialog" aria-label="사진 저장">
+      <div className="cam-row">
+        <span className={`cam-state ${step.state}`}>{step.state === 'done' ? <Check size={15} /> : <Camera size={15} />}</span>
+        <span className="cam-text">{step.text}{saved > shots.length ? ` · 지금까지 ${saved}장` : ''}</span>
+        <button type="button" className="icon-btn sm" onClick={onClose} title="닫기" aria-label="닫기"><X size={14} /></button>
+      </div>
+      <div className="cam-row">
+        <label className="cam-label" htmlFor="cam-project">다음 사진 분류</label>
+        <select id="cam-project" className="select" value={project} onChange={e => pick(e.target.value)}>
+          <option value="">프로젝트 없음 (현장 사진)</option>
+          <ProjectOptions projects={projects} />
+        </select>
+        <button type="button" className="btn btn-blue" onClick={onMore} disabled={step.state === 'saving'}>한 장 더</button>
+      </div>
+    </div>
+  )
+}

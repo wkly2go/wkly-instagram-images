@@ -203,3 +203,10 @@
 .md-inner.md-app-home .md-homebar, .md-inner.md-app-chat .md-homebar { background-color: rgba(47, 50, 56, .85); }
 @keyframes md-open { from { transform: scale(.9); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .md-springboard, .md-chatapp, .md-inner.md-app-video .md-frame, .md-inner.md-app-video .md-home { animation: none; } }
+
+/* 2026-11-29 back one step — sits left of the clock in the status row */
+.md-back { position: absolute; left: 8px; top: 14px; z-index: 5; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--fx-stroke); border-radius: 6px; background: var(--nm-face); color: var(--tx-title); cursor: pointer; }
+.md-inner .md-back ~ .md-status, .md-inner:has(.md-back) .md-status { padding-left: 46px; }
+/* 2026-11-29 대표 '채팅 글자 크기를 키워': the phone screen is drawn scaled down, so the chat app uses larger type steps */
+.md-chatapp { --t-body: 17.5px; --t-em: 19px; --t-title: 21px; --fs-cap: var(--t-body); --fs-sm: var(--t-body); --fs-small: var(--t-body); --fs-body: var(--t-body); --fs-sub: var(--t-em); --fs-title: var(--t-title); font-size: var(--t-body); }
+.md-chatapp :is(.textarea, .input, .msg-text, .bubble) { font-size: var(--t-body); }

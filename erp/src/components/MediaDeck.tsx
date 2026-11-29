@@ -3,9 +3,10 @@
 // white body, dark screen with a status line, speaker grille, and a key pad (two large keys, two small).
 // Videos play only through each platform's own embed player. Nothing is saved on the server; recent links stay in this browser.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { BatteryFull, Camera, ChevronDown, ChevronUp, Flame, MessageCircle, Music2, Play, Signal, UserRound, Wifi } from 'lucide-react'
+import { BatteryFull, Camera, ChevronDown, ChevronLeft, ChevronUp, Flame, MessageCircle, Music2, Play, Signal, UserRound, Wifi } from 'lucide-react'
 import './MediaDeck.css'
 import { useApp } from '../lib/app'
+import { QUICK_OPEN_ROOM } from '../lib/chat'
 import { DEVICES, fitScale, EMBED_SANDBOX, mergePopular, OUR_ACCOUNTS, oursBlocked, oursFeed, phoneFeed, PLATFORM_LABEL, viewsLabel, type Device, type Media, type Platform } from '../lib/mediaEmbed'
 
 const KEYS: Platform[] = ['youtube', 'instagram', 'tiktok']
@@ -63,7 +64,12 @@ export default function MediaDeck({ chat, unread = 0 }: { chat?: ReactNode; unre
     return () => ro.disconnect()
   }, [])
 
+  // videos are fetched only once a video app is opened — the dock is always the phone now, so home · chat must stay free
+  const wantVideos = app !== 'home' && app !== 'chat'
+  const asked = useRef(false)
   useEffect(() => {
+    if (!wantVideos || asked.current) return
+    asked.current = true
     let alive = true
     void (async () => {
       try {
@@ -84,8 +90,9 @@ export default function MediaDeck({ chat, unread = 0 }: { chat?: ReactNode; unre
     })()
     return () => {
       alive = false
+      asked.current = false
     }
-  }, [api])
+  }, [api, wantVideos])
 
   const items = mine ? oursFeed(all ?? [], tab) : phoneFeed(all ?? [], tab)
   const now = items[Math.min(at, items.length - 1)] ?? null
@@ -104,11 +111,29 @@ export default function MediaDeck({ chat, unread = 0 }: { chat?: ReactNode; unre
       /* 저장 못 해도 화면은 그대로 */
     }
   }
-  const open = (a: PhoneApp) => {
+  // 2026-11-29 대표 '전단계로 돌아가기가 없어 만들고': the steps taken so far, so the back button returns one step
+  const trail = useRef<PhoneApp[]>([])
+  const show = (a: PhoneApp) => {
     if (a !== 'home' && a !== 'chat') pick(a)
     setApp(a)
     try { localStorage.setItem(APP_KEY, a) } catch { /* 저장 못 해도 화면은 그대로 */ }
   }
+  const open = (a: PhoneApp) => {
+    if (a === app) return
+    if (a === 'home') trail.current = []
+    else trail.current = [...trail.current.filter(x => x !== a), app].slice(-8)
+    show(a)
+  }
+  const back = () => show(trail.current.pop() ?? 'home')
+  // '내 비서' 등 바깥에서 방을 열어 달라고 하면 채팅 앱을 띄운다 (방 고르기는 QuickChat 이 받음)
+  const openRef = useRef(open)
+  openRef.current = open
+  useEffect(() => {
+    if (!chat) return
+    const on = () => openRef.current('chat')
+    window.addEventListener(QUICK_OPEN_ROOM, on)
+    return () => window.removeEventListener(QUICK_OPEN_ROOM, on)
+  }, [!!chat])
   const video = app !== 'home' && app !== 'chat'
   const wheelAt = useRef(0)
   const ours = OUR_ACCOUNTS[tab]
@@ -146,6 +171,11 @@ export default function MediaDeck({ chat, unread = 0 }: { chat?: ReactNode; unre
                   <BatteryFull size={24} />
                 </span>
               </div>
+              {app !== 'home' && (
+                <button type="button" className="md-back" onClick={back} title="전 단계로 돌아가기" aria-label="전 단계로 돌아가기">
+                  <ChevronLeft size={20} />
+                </button>
+              )}
               {app === 'home' && (
                 <div className="md-springboard">
                   <div className="md-widget" aria-hidden="true"><span>{today()}</span><b>{time}</b></div>
