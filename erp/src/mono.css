@@ -1073,3 +1073,5 @@ html:not([data-theme="dark"]) .ast-fab:hover::before { animation-duration: 1.2s;
 .mcam-shutter:disabled { opacity: .4; }
 .mcam-shutter:active span { transform: scale(.92); }
 .mcam-res { font-weight: 400; color: var(--tx-sub); font-size: var(--fs-body); }
+
+.cam-more { flex: 1 1 0; min-height: 44px; }

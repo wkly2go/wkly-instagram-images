@@ -904,7 +904,8 @@ function MobileNav({ active, summary }: { active: TabKey; summary: Summary }) {
   // 2026-11-29 대표 '하단에 카메라를 넣고': the phone camera opens straight away; shots are saved to the drive folder by CameraSave
   const camera = useRef<HTMLInputElement>(null)
   const [shots, setShots] = useState<File[] | null>(null)
-  // 연속 촬영 (2026-11-29 대표 '여러 장을 한 번에 찍어서 저장'): 화면 안 카메라로 여러 장 → 한 번에 저장. 못 켜면 그 화면에서 기본 카메라로
+  // 2026-11-29 대표 '카메라의 성능을 전부 사용할 수 있도록 카메라 원본 ui ux를 사용': '촬영' opens the phone's own camera app
+  // (zoom · lenses · HDR). The in-page burst camera stays as a second choice on the save sheet.
   const [burst, setBurst] = useState(false)
   return (
     <>
@@ -923,7 +924,7 @@ function MobileNav({ active, summary }: { active: TabKey; summary: Summary }) {
       {shots && (
         <ErrorBoundary area="사진 저장">
           <Suspense fallback={null}>
-            <CameraSave shots={shots} onMore={() => setBurst(true)} onClose={() => setShots(null)} />
+            <CameraSave shots={shots} onMore={() => camera.current?.click()} onBurst={() => setBurst(true)} onClose={() => setShots(null)} />
           </Suspense>
         </ErrorBoundary>
       )}
@@ -941,7 +942,7 @@ function MobileNav({ active, summary }: { active: TabKey; summary: Summary }) {
               </Link>
             )
           })}
-        <button type="button" className="m-cam" onClick={() => setBurst(true)} title="여러 장을 이어서 찍어 드라이브에 저장">
+        <button type="button" className="m-cam" onClick={() => camera.current?.click()} title="휴대폰 카메라로 찍어 드라이브에 저장">
           <Camera size={20} aria-hidden="true" />
           촬영
         </button>

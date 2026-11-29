@@ -12,7 +12,7 @@ import { ProjectOptions } from './ProjectOptions'
 
 type Step = { state: 'saving' | 'done' | 'fail'; text: string }
 
-export default function CameraSave({ shots, onMore, onClose }: { shots: File[]; onMore: () => void; onClose: () => void }) {
+export default function CameraSave({ shots, onMore, onBurst, onClose }: { shots: File[]; onMore: () => void; onBurst?: () => void; onClose: () => void }) {
   const { api, me, toast, bump } = useApp()
   const { data: projects } = useAsync(() => api.listProjects(), [], [] as Project[])
   const [project, setProject] = useState(() => {
@@ -27,6 +27,7 @@ export default function CameraSave({ shots, onMore, onClose }: { shots: File[]; 
   const seen = useRef<File[] | null>(null)
   const projectRef = useRef(project)
   projectRef.current = project
+  const chain = useRef<Promise<void>>(Promise.resolve())
   const projectsRef = useRef(projects)
   projectsRef.current = projects
 
@@ -34,7 +35,10 @@ export default function CameraSave({ shots, onMore, onClose }: { shots: File[]; 
     if (!shots.length || seen.current === shots) return
     seen.current = shots
     let alive = true
-    void (async () => {
+    // batches are saved one after another: the next shot can be taken while the last one is still uploading
+    const before = chain.current
+    chain.current = (async () => {
+      await before.catch(() => undefined)
       setStep({ state: 'saving', text: `사진 ${shots.length}장 저장 중…` })
       const done: { id: string; name: string; mime: string; size: number }[] = []
       try {
@@ -52,12 +56,10 @@ export default function CameraSave({ shots, onMore, onClose }: { shots: File[]; 
           done.push({ id: g.id, name: f.name, mime: f.type, size: f.size })
         }
         await api.saveFieldUpload({ shot_on: new Date(now + 9 * 3600_000).toISOString().slice(0, 10), place: null, memo: '휴대폰 카메라', project_id: p?.id ?? null, folder_id: shoot, folder_url: folderUrl(shoot), files: done })
-        if (!alive) return
         setSaved(n => n + done.length)
-        setStep({ state: 'done', text: `${name} 에 저장했습니다` })
         bump()
+        if (alive) setStep({ state: 'done', text: `${name} 에 저장했습니다` })
       } catch (e) {
-        if (!alive) return
         setStep({ state: 'fail', text: `${done.length ? `${done.length}장까지 저장 · ` : ''}${e instanceof Error ? e.message : '저장하지 못했습니다.'}` })
         toast('사진을 저장하지 못했습니다. 다시 찍어 주세요.')
       }
@@ -89,7 +91,10 @@ export default function CameraSave({ shots, onMore, onClose }: { shots: File[]; 
           <option value="">프로젝트 없음 (현장 사진)</option>
           <ProjectOptions projects={projects} />
         </select>
-        <button type="button" className="btn btn-blue" onClick={onMore} disabled={step.state === 'saving'}>한 장 더</button>
+      </div>
+      <div className="cam-row">
+        <button type="button" className="btn btn-primary cam-more" onClick={onMore} title="휴대폰 카메라로 한 장 더 (저장은 뒤에서 이어집니다)">다음 사진 찍기</button>
+        {onBurst && <button type="button" className="btn" onClick={onBurst} title="화면 안 카메라로 여러 장을 이어서 찍기 (화질은 기본 카메라보다 낮을 수 있음)">연속 촬영</button>}
       </div>
     </div>
   )
