@@ -125,7 +125,7 @@ const NAV_GROUPS: { label: string; icon?: LucideIcon; tabs: TabKey[] }[] = [
   { label: '협업·자료', icon: Users, tabs: ['chat', 'drive', 'boards', 'company', 'team'] },
   { label: '운영', icon: Megaphone, tabs: ['sales', 'leads', 'ads'] },
   // AI 팀·비용은 관리 묶음으로 (대표 지시 2026-11-16) — 팀원에게는 이 묶음에 AI 팀·비용만 보이므로 이름을 '관리'로 보여 줌
-  { label: '관리자 전용', icon: Settings, tabs: ['agents', 'ledger', 'interviewQuestions', 'gov', 'admin'] },
+  { label: '관리자 전용', icon: Settings, tabs: ['agents', 'ledger', 'gov', 'admin'] },
 ]
 
 export interface Summary {

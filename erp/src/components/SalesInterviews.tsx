@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { InterviewCompare } from './InterviewCompare'
 import { InterviewFormPanel } from './InterviewFormPanel'
+import { InterviewQuestionBank } from './InterviewQuestionBank'
 import { useApp, useAsync } from '../lib/app'
 import { dateTimeLabel } from '../lib/date'
 import { inquiryMailUrl } from '../lib/inquiryThreads'
@@ -20,8 +21,8 @@ import './SalesInterviews.css'
  * 구글 시트 '인터뷰피드 발송현황'의 탭을 그대로 화면으로: 진행 현황(답변 온 브랜드) · 업로드 일정 · 발송 전체 · 인터뷰 답(로우 데이터) · 영업 정보(1차 가공)
  * 연락처 메일로 오간 메일 · 첨부는 서버가 10분마다 확인(private.sales_interview_mail_tick). 메일은 보내지 않는다. 규칙은 lib/interviews.ts
  */
-type View = 'active' | 'compare' | 'schedule' | 'all' | 'answers' | 'sales'
-const VIEWS: [View, string][] = [['active', '진행 현황'], ['compare', '한 화면 · 비교'], ['schedule', '업로드 일정'], ['all', '발송 전체'], ['answers', '인터뷰 답'], ['sales', '영업 정보']]
+type View = 'active' | 'compare' | 'schedule' | 'all' | 'answers' | 'sales' | 'bank'
+const VIEWS: [View, string][] = [['active', '진행 현황'], ['compare', '한 화면 · 비교'], ['schedule', '업로드 일정'], ['all', '발송 전체'], ['answers', '인터뷰 답'], ['sales', '영업 정보'], ['bank', '질문 은행']]
 const CLOSED: InterviewStage[] = ['답장 없음', '불가', '보류']
 const FILTERS: [string, (s: InterviewStage) => boolean][] = [
   ['전체', () => true],
@@ -34,7 +35,7 @@ const FILTERS: [string, (s: InterviewStage) => boolean][] = [
 type FileLink = Pick<MailFile, 'id' | 'name' | 'drive_url' | 'sent_at' | 'thread_id' | 'kind'>
 
 export function SalesInterviews() {
-  const { api } = useApp()
+  const { api, me } = useApp()
   const { query } = useRouter()
   const state = useAsync(() => api.listInterviews(), [api], [] as SalesInterview[])
   const [view, setView] = useState<View>('active')
@@ -109,7 +110,13 @@ export function SalesInterviews() {
         <Button size="sm" disabled={open === 'new'} onClick={() => { setOpen('new'); setPinned(true) }}>+ 섭외 추가</Button>
       </div>
       {open === 'new' && <Editor row={null} onSaved={saved => { replace(saved); focusRow(saved.id, [saved, ...rows]) }} onClose={() => setOpen(null)} />}
-      {state.loading ? <p role="status">서면 인터뷰를 불러오고 있습니다.</p> : view === 'active' ? (
+      {view === 'bank' ? (
+        // 질문 은행 (2026-11-29 대표 '인터뷰은행을 이 페이지에 넣어' — 예전 관리자 전용 메뉴에서 옮김 · 고치기는 여전히 관리자만)
+        <>
+          <p className="sales-iv-note">서면 인터뷰지에 들어가는 질문 문안입니다. 여기서 고친 글은 다음에 만드는 인터뷰지부터 쓰입니다{me.role === 'admin' ? '.' : ' (넣기 · 고치기는 관리자만).'}</p>
+          <InterviewQuestionBank />
+        </>
+      ) : state.loading ? <p role="status">서면 인터뷰를 불러오고 있습니다.</p> : view === 'active' ? (
         <>
           <p className="sales-iv-note">참여하기로 한 브랜드입니다. 업로드 예정일 순이며, 자료 수령 예정일이 지나면 빨갛게 보입니다.</p>
           {active.length ? <ul className="sales-iv-list">{active.map(r => row(r, 'active'))}</ul> : <p className="sales-iv-note">진행 중인 인터뷰가 없습니다.</p>}
