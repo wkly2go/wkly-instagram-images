@@ -1,0 +1,43 @@
+/* 관리 › 작은 대시보드 · Claude Console · 사용 중인 API — 작은 스케일, 선으로만 나눔 */
+.adash { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); border-top: 2px solid var(--ink-strong); border-bottom: 1px solid var(--fx-stroke); margin: 8px 0 12px; }
+.adash > div { padding: 8px 10px; border-left: 1px solid var(--fx-stroke); min-width: 0; display: grid; gap: 1px; }
+.adash > div:first-child { border-left: 0; }
+.adash span, .adash i { font-size: 12px; color: var(--tx-sub); font-style: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.adash b { font-family: var(--mono); font-size: 20px; font-weight: 600; color: var(--tx-title); letter-spacing: -0.03em; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.adash b.sm { font-size: 14px; line-height: 1.65; }
+.adash b small { font-size: 12px; font-weight: 400; color: var(--tx-sub); }
+.adash .warn b { color: var(--red); }
+@container (max-width: 760px) { .adash { grid-template-columns: repeat(4, minmax(0, 1fr)); } .adash > div:nth-child(5) { border-left: 0; } .adash > div:nth-child(n+5) { border-top: 1px solid var(--fx-stroke); } }
+@media (max-width: 700px) { .adash { grid-template-columns: repeat(2, minmax(0, 1fr)); } .adash > div:nth-child(odd) { border-left: 0; } .adash > div:nth-child(n+3) { border-top: 1px solid var(--fx-stroke); } }
+.acon-seg { margin: 4px 0 8px; }
+.acon-scroll { overflow-x: auto; }
+.acon-table { width: 100%; border-collapse: collapse; font-size: var(--fs-body); }
+.acon-table th, .acon-table td { padding: 5px 8px; text-align: left; border-bottom: 1px solid var(--fx-stroke); white-space: nowrap; vertical-align: top; }
+.acon-table th { font-weight: 600; color: var(--tx-sub); font-size: 12px; }
+.acon-table td.sub, .acon-table .sub { color: var(--tx-sub); }
+.acon-table td.sub { white-space: normal; min-width: 150px; }
+.acon-table .num { text-align: right; }
+.acon-table .mono { font-family: var(--mono); font-size: 12px; }
+.acon-table .red, .acon-table em.red { color: var(--red); }
+.acon-table em { font-style: normal; color: var(--tx-sub); font-size: 12px; }
+.acon-table tr.off td { color: var(--tx-sub); }
+.acon-table.tight td, .acon-table.tight th { padding: 3px 6px; }
+.acon-note { margin: 8px 0 0; font-size: 12px; color: var(--tx-sub); line-height: 1.5; }
+.acon-usage { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 18px; }
+@media (max-width: 900px) { .acon-usage { grid-template-columns: 1fr; } }
+.acon-bill dl { display: grid; grid-template-columns: max-content 1fr; gap: 5px 14px; margin: 0; font-size: var(--fs-body); }
+.acon-bill dt { color: var(--tx-sub); white-space: nowrap; }
+.acon-bill dd { margin: 0; color: var(--tx-title); font-variant-numeric: tabular-nums; }
+.acon-bill dd small { font-size: 12px; color: var(--tx-sub); margin-left: 6px; }
+.acon-meter { height: 6px; background: var(--v9-accent-tint); margin: 10px 0 4px; }
+.acon-meter i { display: block; height: 100%; background: var(--ink-strong); }
+.acon-grants { list-style: none; margin: 8px 0 0; padding: 0; font-size: var(--fs-body); }
+.acon-grants li { display: flex; gap: 12px; padding: 4px 0; border-bottom: 1px solid var(--fx-stroke); }
+.acon-grants b { font-weight: 600; flex: 1; }
+.acon-grants span { font-family: var(--mono); font-size: 12px; }
+.acon-days { display: flex; align-items: flex-end; gap: 3px; height: 74px; margin-bottom: 8px; border-bottom: 1px solid var(--fx-stroke); }
+.acon-days span { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; position: relative; }
+.acon-days i { display: block; width: 100%; background: var(--ink-mid); }
+.acon-days span:last-child i { background: var(--ink-strong); }
+.acon-days em { position: absolute; bottom: -16px; font-style: normal; font-size: 10px; color: var(--tx-sub); font-family: var(--mono); }
+.acon-side .acon-table { margin-top: 20px; }

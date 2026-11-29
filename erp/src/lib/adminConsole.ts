@@ -1,0 +1,81 @@
+// 관리 › 작은 대시보드 · Claude Console · 사용 중인 API (2026-11-29 대표 지시)
+// 순수 규칙: 서버가 준 금고 '이름' 목록과 아래 표를 맞춰 연결 상태를 정함. 열쇠 값은 어디에도 없음.
+export interface ConsoleAgent {
+  code: string; name: string; group: string | null; menu: string | null; model: string; enabled: boolean
+  times: string[] | null; weekdays: number[] | null; web_max: number | null; skills: number
+  console: boolean; console_agent_id: string | null; console_env_id: string | null; owner: string | null
+  last_run_at: string | null; last_status: string | null; runs: number; usd: number; failed: number
+}
+export interface ConsoleSession {
+  id: string; code: string; name: string; started_at: string; finished_at: string | null; status: string; model: string
+  tokens_in: number; tokens_out: number; web: number; tools: number; usd: number | null; session_id: string | null; by_hand: boolean; error: string
+}
+export interface ConsoleGrant { name: string; left_usd?: number; total_usd?: number; expires_at?: string; assumed?: boolean }
+export interface ConsoleOverview {
+  at: string; month_start: string
+  agents: ConsoleAgent[]; sessions: ConsoleSession[]
+  usage: {
+    agents_usd: number; agents_runs: number; other_usd: number; other_calls: number
+    by_source: { source: string; model: string; calls: number; usd: number; tokens_in: number; tokens_out: number }[]
+    by_model: { model: string; runs: number; usd: number }[]
+    days: { day: string; usd: number }[]
+  }
+  billing: {
+    credit: { balance_usd?: number; balance_as_of?: string; monthly_credit_usd?: number; paid_allowed?: boolean; renews_monthly?: boolean; grants?: ConsoleGrant[]
+      console?: { org_month_used_usd?: number; org_month_limit_usd?: number; org_month_resets?: string; seen?: string } } | null
+    agent_budget: { monthly_usd?: number } | null
+    month_cap: number | null
+  }
+  secrets: string[]
+  dash: {
+    members: number; ai_members: number; agents_on: number; agents_all: number; runs_24h: number; runs_failed_24h: number
+    cron_failed_24h: number; cron_jobs: number; db_mb: number; subs: { currency: string; monthly: number }[]; subs_n: number
+  }
+}
+export interface AdminConsoleApi { adminConsoleOverview(): Promise<ConsoleOverview | null> }
+
+export interface ApiEntry {
+  /** 서비스 이름 */ name: string
+  /** 어디에 쓰나 */ use: string
+  /** 금고 이름 (하나라도 없으면 '열쇠 없음') · 빈 배열 = 서버 함수 비밀이라 DB 에서 확인 못 함 */ keys: string[]
+  /** 요금 */ cost: '무료' | '크레딧' | '종량'
+  /** 열쇠 넣는 곳 */ where: string
+}
+/** 인트라넷이 부르는 바깥 서비스 전부. 새 연결을 만들면 여기에도 한 줄. */
+export const API_CATALOG: ApiEntry[] = [
+  { name: 'Anthropic (Claude Console)', use: 'API 에이전트 · 내 비서 · 광고/콘텐츠 글 · 영상 편집 지시서 · 회의록', keys: [], cost: '크레딧', where: '서버 함수 비밀 ANTHROPIC_API_KEY' },
+  { name: 'Google Drive · Gmail', use: '프로젝트 폴더 · 수신방 · 메일 색인 · 문서 미리보기', keys: ['GOOGLE_CLIENT_SECRET', 'GOOGLE_DRIVE_REFRESH_TOKEN'], cost: '무료', where: '금고' },
+  { name: 'YouTube Data API', use: '인기 영상 · 경쟁사 채널 · 우리 계정 영상', keys: ['YOUTUBE_API_KEY'], cost: '무료', where: '금고' },
+  { name: 'Instagram (Meta)', use: '게시 · DM · 우리 계정 글 · 토큰 자동 갱신', keys: ['INSTAGRAM_ACCESS_TOKEN', 'INSTAGRAM_APP_SECRET'], cost: '무료', where: '영업 › Instagram DM 연결' },
+  { name: 'Meta 광고', use: '광고 자동 운영 · 광고 만들기', keys: ['META_ADS_TOKEN'], cost: '종량', where: '광고 › 자동 운영' },
+  { name: '네이버 검색광고', use: '광고 자동 운영 (네이버)', keys: ['NAVER_SEARCHAD_KEY', 'NAVER_SEARCHAD_SECRET'], cost: '종량', where: '광고 › 자동 운영' },
+  { name: 'Figma', use: '피그마 불러오기 · 제출용 PDF', keys: ['FIGMA_TOKEN'], cost: '무료', where: '관리 › 피그마 열쇠' },
+  { name: 'Slack', use: '프로젝트 슬랙 대화 가져오기', keys: ['SLACK_BOT_TOKEN'], cost: '무료', where: '프로젝트 화면' },
+  { name: '공공데이터포털 (data.go.kr)', use: '나라장터 · 물가 기준 · K-Startup · 기업마당 · 공휴일', keys: ['DATA_GO_KR_KEY'], cost: '무료', where: '금고' },
+  { name: '도로명주소 (juso.go.kr)', use: '주소 찾기 · 좌표', keys: ['JUSO_SEARCH_KEY', 'JUSO_COORD_KEY'], cost: '무료', where: '금고' },
+  { name: '네이버 클라우드 지도', use: '지도 · 길 찾기', keys: ['NCP_APIGW_API_KEY_ID', 'NCP_APIGW_API_KEY'], cost: '무료', where: '금고' },
+  { name: '통계청 KOSIS', use: '상권 · 통계 자료', keys: ['KOSIS_KEY'], cost: '무료', where: '금고' },
+  { name: '서울 열린데이터', use: '서울 상권 · 유동 인구', keys: ['SEOUL_DATA_KEY'], cost: '무료', where: '금고' },
+  { name: 'Google Gemini', use: '구글 검색 근거 (꺼 둠 · 크레딧 소진)', keys: ['GEMINI_API_KEY'], cost: '종량', where: '금고' },
+  { name: 'Supabase', use: 'DB · 로그인 · 파일 · 서버 함수 · 예약 작업', keys: [], cost: '종량', where: 'Supabase 대시보드' },
+  { name: 'Cloudflare Pages', use: '인트라넷 화면 배포', keys: [], cost: '무료', where: 'Cloudflare 대시보드' },
+  { name: 'GitHub', use: '저장소 · 자동 검사 · PC/안드로이드 앱 빌드', keys: [], cost: '무료', where: 'GitHub' },
+]
+export type ApiState = '연결됨' | '열쇠 없음' | '확인 불가'
+export function apiState(e: ApiEntry, secrets: readonly string[]): ApiState {
+  if (!e.keys.length) return '확인 불가'
+  const have = new Set(secrets.map(s => s.trim()))
+  return e.keys.every(k => have.has(k)) ? '연결됨' : '열쇠 없음'
+}
+/** 표에 없는 금고 이름 (새로 넣었는데 목록에 안 적은 것을 알아채려고) */
+export function unlistedSecrets(secrets: readonly string[], catalog: readonly ApiEntry[] = API_CATALOG): string[] {
+  const known = new Set(catalog.flatMap(e => e.keys))
+  const inner = /^(API_AGENT_TOKEN|GDRIVE_SYNC_KEY|WKLY_EDGE_ANON_KEY|ANDROID_KEYSTORE_.*|INSTAGRAM_VERIFY_TOKEN|DATA_GO_KR|JUSO_.*)$/
+  return secrets.map(s => s.trim()).filter(s => s && !known.has(s) && !inner.test(s))
+}
+export const usd = (n: number | null | undefined) => `$${(Number(n) || 0).toFixed(2)}`
+/** 이번 달 계산 사용액과 한도 → 0~100 */
+export const usedPct = (used: number, limit: number | null | undefined) => (limit && limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0)
+/** 기록한 잔액에서 그 뒤 계산 사용액을 뺀 어림 잔액 (기록일 뒤 사용액을 모르면 null) */
+export function monthTotal(o: Pick<ConsoleOverview, 'usage'>): number { return Math.round(((o.usage.agents_usd || 0) + (o.usage.other_usd || 0)) * 100) / 100 }
+
