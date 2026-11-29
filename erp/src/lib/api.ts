@@ -374,6 +374,8 @@ export interface Api extends SalesStrategyApi, SalesApi, GrowthApi, SalesReportA
   importTaxInvoiceSummaries(rows: Omit<TaxInvoiceSummary, 'id' | 'uploaded_at'>[]): Promise<number>
   saveTaxSettlement(rows: { id: string; settled: number; ledger_ids: number[] | null; settle_how: string | null }[]): Promise<void>
   /** 캘린더 개인 일정 (본인 것만) */
+  /** 아이폰 홈 화면 날씨 (기상청 · 서버가 받아 둔 오늘 값 · 없으면 null) */
+  phoneWeather(): Promise<unknown>
   listPersonalEvents(): Promise<PersonalEvent[]>
   savePersonalEvent(e: Partial<PersonalEvent> & Pick<PersonalEvent, 'title' | 'start_date' | 'end_date'>): Promise<PersonalEvent>
   deletePersonalEvent(id: string): Promise<void>
