@@ -56,7 +56,7 @@
 .gov-ov-dl { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .gov-ov-agent { margin: 0; }
 .gov-ask { gap: 8px; }
-.gov-chip-n { display: inline-block; min-width: 18px; margin-left: 6px; padding: 0 5px; border-radius: 9px; background: #c0392b; color: #fff; font-size: 12px; line-height: 18px; text-align: center; }
+.gov-chip-n { display: inline-block; min-width: 18px; margin-left: 6px; padding: 0 5px; border-radius: 9px; background: var(--red); color: #fff; font-size: 12px; line-height: 18px; text-align: center; }
 .gov-sugs { display: grid; gap: 10px; padding: 12px 14px; background: var(--nm-face, #f5f5f5); border-left: 3px solid var(--tx-key, var(--v8-green)); border-radius: 10px; }
 .gov-sugs h3 { margin: 0; font-size: var(--fs-sub); }
 .gov-sug { display: grid; gap: 8px; padding: 12px; background: var(--nm-face, #fff); border: 1px solid var(--v8-line-2, #dcdcdc); border-radius: 10px; }

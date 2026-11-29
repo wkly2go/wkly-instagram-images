@@ -7,6 +7,7 @@ import { createDemoCollabApi } from './collabApi'
 import { createDemoBoardApi } from './boardApi'
 import { createDemoFigmaApi } from './figmaApi'
 import { createDemoBoardAiApi } from './boardAiApi'
+import { createDemoAdminConsoleApi } from './adminConsoleApi'
 import { createDemoCompanyApi } from './companyApi'
 import { createDemoAdAutopilotApi } from './adAutopilotApi'
 import { createDemoVideoEditsApi } from './videoEditsApi'
@@ -701,6 +702,7 @@ export function createDemoApi(): Api {
     ...createDemoBoardApi(),
     ...createDemoFigmaApi(),
     ...createDemoBoardAiApi(),
+    ...createDemoAdminConsoleApi(),
     ...createDemoCompanyApi(),
     ...createDemoAdAutopilotApi(),
     ...createDemoVideoEditsApi(),
@@ -1139,6 +1141,9 @@ export function createDemoApi(): Api {
     async finishPcCommand() {
       return false
     },
+    async assistantNotes() { return [] },
+    async addAssistantNote() { throw new ApiError('업무 노트는 운영 계정에서만 씁니다.') },
+    async removeAssistantNote() {},
     async assistantPermissions() {
       return demoPowers
     },

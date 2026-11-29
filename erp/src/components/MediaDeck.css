@@ -9,7 +9,7 @@
 .md-status { flex: none; height: 28px; display: flex; align-items: center; gap: 10px; padding: 0 12px; font: 400 11px/1 var(--mono, ui-monospace, monospace); letter-spacing: .04em; color: #cfcfcf; }
 .md-status .grow { flex: 1; }
 .md-live { display: inline-flex; align-items: center; gap: 6px; text-transform: uppercase; color: #bdbdbd; }
-.md-live i { width: 6px; height: 6px; border-radius: 50%; background: #e2463b; box-shadow: 0 0 6px #e2463b; }
+.md-live i { width: 6px; height: 6px; border-radius: 50%; background: var(--red); box-shadow: 0 0 6px var(--red); }
 .md-size { color: #8f8f8f; }
 .md-frame { transform-origin: 0 0; flex: none; }
 .md-frame iframe { width: 100%; height: 100%; border: 0; display: block; background: #000; }
@@ -23,7 +23,7 @@
 .md-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
 .md-item { position: relative; aspect-ratio: 16 / 9; padding: 0; border: 1px solid #2c2c2c; border-radius: 8px; overflow: hidden; background: #1b1b1b; cursor: pointer; }
 .md-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.md-item:hover { border-color: #e2463b; }
+.md-item:hover { border-color: var(--red); }
 .md-ph { display: grid; place-items: center; width: 100%; height: 100%; color: #cfcfcf; font-size: var(--fs-body); }
 .md-ph.instagram { background: linear-gradient(135deg, #2a2a2a, #1a1a1a); }
 .md-tag { position: absolute; left: 5px; bottom: 5px; padding: 2px 5px; border-radius: 4px; background: rgba(0, 0, 0, .7); color: #fff; font: 400 10px/1.2 var(--mono, ui-monospace, monospace); }
@@ -39,9 +39,9 @@
 .md-key:disabled { cursor: default; opacity: .55; }
 .md-key:active:not(:disabled) .md-cap { box-shadow: inset 3px 3px 7px rgba(0, 0, 0, .16), inset -3px -3px 7px #fff; }
 .md-cap { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: linear-gradient(145deg, #f7f7f7, #dedede);
-  box-shadow: -5px -5px 10px #fff, 6px 6px 12px rgba(0, 0, 0, .14), 0 10px 22px -10px color-mix(in srgb, var(--v9-accent, #1f4dff) 55%, transparent); }
+  box-shadow: -5px -5px 10px #fff, 6px 6px 12px rgba(0, 0, 0, .14), 0 10px 22px -10px color-mix(in srgb, var(--v9-accent, var(--ink-mid)) 55%, transparent); }
 .md-cap.sm { width: 32px; height: 32px; }
-.md-rec { width: 16px; height: 16px; border-radius: 50%; background: #d36464; box-shadow: 0 0 8px rgba(211, 100, 100, .6); }
+.md-rec { width: 16px; height: 16px; border-radius: 50%; background: var(--red); box-shadow: 0 0 8px rgba(211, 100, 100, .6); }
 .md-stop { width: 14px; height: 14px; border-radius: 2px; background: #8d8d8d; }
 .md-toggle.on svg { color: var(--v9-ink); }
 .md-status > * { white-space: nowrap; }
@@ -78,7 +78,7 @@
 .md-stop { width: 11px; height: 11px; }
 /* 대표 '아래 아이콘은 크기 줄여' */
 .md-keys { height: clamp(54px, 8vh, 70px); }
-.md-cap { width: 28px; height: 28px; box-shadow: -3px -3px 6px #fff, 3px 3px 7px rgba(0, 0, 0, .14), 0 6px 14px -8px color-mix(in srgb, var(--v9-accent, #1f4dff) 55%, transparent); }
+.md-cap { width: 28px; height: 28px; box-shadow: -3px -3px 6px #fff, 3px 3px 7px rgba(0, 0, 0, .14), 0 6px 14px -8px color-mix(in srgb, var(--v9-accent, var(--ink-mid)) 55%, transparent); }
 .md-cap.sm { width: 20px; height: 20px; }
 .md-cap.sm svg { width: 11px; height: 11px; }
 .md-rec { width: 9px; height: 9px; }
@@ -104,23 +104,23 @@
 .md-go { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .md-go-btn { display: flex; align-items: center; justify-content: center; gap: 8px; height: 52px; border-radius: 4px; border: 1px solid #3a3a3a; background: #1d1d1d; color: #f2f2f2; font-size: 15px; font-weight: 600; cursor: pointer;
   box-shadow: 0 0 0 1px rgba(255, 61, 154, .0); transition: box-shadow .2s, border-color .2s; }
-.md-go-btn:hover { border-color: #ff3d9a; box-shadow: 0 0 8px rgba(255, 61, 154, .6), 0 0 18px rgba(255, 61, 154, .3); }
+.md-go-btn:hover { border-color: var(--ink-mid); box-shadow: 0 0 8px rgba(255, 61, 154, .6), 0 0 18px rgba(255, 61, 154, .3); }
 .md-go-mark { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 4px; font-size: 13px; color: #fff; }
-.md-go-btn.youtube .md-go-mark { background: #ff0033; }
-.md-go-btn.instagram .md-go-mark { background: linear-gradient(45deg, #f9ce34, #ee2a7b 55%, #6228d7); }
-.md-go-btn.tiktok .md-go-mark { background: #111; box-shadow: -1.5px 0 0 #25f4ee, 1.5px 0 0 #fe2c55; }
+.md-go-btn.youtube .md-go-mark { background: var(--red); }
+.md-go-btn.instagram .md-go-mark { background: linear-gradient(45deg, var(--ink-mid), var(--ink-mid) 55%, var(--ink-mid)); }
+.md-go-btn.tiktok .md-go-mark { background: #111; box-shadow: -1.5px 0 0 var(--ink-mid), 1.5px 0 0 var(--red); }
 /* platform keys at the bottom (2026-11-28) */
 .md-keys { grid-template-columns: 1fr 1fr 1fr .7fr; height: clamp(62px, 9vh, 80px); }
 .md-key.big.md-plat { flex-direction: column; gap: 3px; }
 .md-plat .md-cap { width: 30px; height: 30px; }
 .md-plat .md-go-mark { width: 22px; height: 22px; font-size: 12px; }
-.md-plat.youtube .md-go-mark { background: #ff0033; }
-.md-plat.instagram .md-go-mark { background: linear-gradient(45deg, #f9ce34, #ee2a7b 55%, #6228d7); }
-.md-plat.tiktok .md-go-mark { background: #111; box-shadow: -1.5px 0 0 #25f4ee, 1.5px 0 0 #fe2c55; }
+.md-plat.youtube .md-go-mark { background: var(--red); }
+.md-plat.instagram .md-go-mark { background: linear-gradient(45deg, var(--ink-mid), var(--ink-mid) 55%, var(--ink-mid)); }
+.md-plat.tiktok .md-go-mark { background: #111; box-shadow: -1.5px 0 0 var(--ink-mid), 1.5px 0 0 var(--red); }
 .md-plat small { font-size: 11px; color: #5d6573; }
-.md-plat.on { background: #fff; box-shadow: inset 0 0 0 1px #ff3d9a, 0 0 10px rgba(255, 61, 154, .45); }
+.md-plat.on { background: #fff; box-shadow: inset 0 0 0 1px var(--ink-mid), 0 0 10px rgba(255, 61, 154, .45); }
 .md-site { align-self: flex-start; height: 38px; padding: 0 14px; border-radius: 4px; border: 1px solid #3a3a3a; background: #1d1d1d; color: #ddd; font-size: 14px; cursor: pointer; }
-.md-site:hover { border-color: #ff3d9a; box-shadow: 0 0 8px rgba(255, 61, 154, .5); }
+.md-site:hover { border-color: var(--ink-mid); box-shadow: 0 0 8px rgba(255, 61, 154, .5); }
 /* 대표 '로고는 삭제해 미니멀하게 · 끝의 두 개 버튼은 삭제해': three plain text keys */
 .md-keys { grid-template-columns: 1fr 1fr 1fr; grid-template-rows: 1fr; height: 44px; }
 .md-key.big.md-plat { grid-row: auto; flex-direction: row; font-size: 13px; font-weight: 600; color: #4a515c; letter-spacing: -.01em; }
@@ -129,7 +129,7 @@
 .md-frame { position: relative; }
 .md-rail { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 14px; padding: 10px 0; }
 .md-rail button { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .35); background: rgba(20, 20, 20, .55); color: #fff; cursor: pointer; backdrop-filter: blur(6px); }
-.md-rail button:hover:not(:disabled) { border-color: #ff3d9a; box-shadow: 0 0 10px rgba(255, 61, 154, .7); }
+.md-rail button:hover:not(:disabled) { border-color: var(--ink-mid); box-shadow: 0 0 10px rgba(255, 61, 154, .7); }
 .md-rail button:disabled { opacity: .3; cursor: default; }
 .md-inner .md-home { justify-content: center; align-items: center; text-align: center; }
 
@@ -164,7 +164,7 @@
 .md-keys { min-width: 0; }
 .md-key.big.md-plat { min-width: 0; overflow: hidden; }
 /* 우리 계정 단추: white square, thin pink edge that leaks light (icon rule) */
-.md-ours { position: absolute; right: 14px; top: 62px; z-index: 3; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 4px; border: 1px solid #ff3d9a; background: #fff; color: #5a5f69; cursor: pointer; box-shadow: 0 0 8px rgba(255, 61, 154, .55), 0 0 18px rgba(255, 61, 154, .25); }
+.md-ours { position: absolute; right: 14px; top: 62px; z-index: 3; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 4px; border: 1px solid var(--ink-mid); background: #fff; color: #5a5f69; cursor: pointer; box-shadow: 0 0 8px rgba(255, 61, 154, .55), 0 0 18px rgba(255, 61, 154, .25); }
 .md-ours.on { box-shadow: 0 0 10px rgba(255, 61, 154, .8), 0 0 24px rgba(255, 61, 154, .4); }
 .md-mine iframe { background: #fff; }
 .md-photo { width: 100%; height: 100%; object-fit: contain; background: #000; display: block; user-select: none; }
@@ -177,3 +177,36 @@
 .md-dots { position: absolute; left: 0; right: 0; bottom: 96px; display: flex; justify-content: center; gap: 5px; pointer-events: none; }
 .md-dots i { width: 6px; height: 6px; border-radius: 50%; background: rgba(255, 255, 255, .45); }
 .md-dots i.on { background: #fff; }
+
+/* ── 아이폰처럼 (2026-11-29 대표 '실제 아이폰을 사용하는 것 같은 화면 구성과 기능'): 홈 화면 · 앱 열기 · 홈 막대 ──
+   상표 그림은 쓰지 않고 뜻이 통하는 기호만. 움직임은 앱을 열 때(사람이 눌렀을 때) 한 번뿐. */
+.md-inner.md-app-home, .md-inner.md-app-chat { background: linear-gradient(165deg, #f4f5f7, #dfe2e7 60%, #cfd3da); color: var(--tx-title); }
+.md-inner.md-app-chat { background: var(--nm-face, #f4f5f7); }
+.md-inner.md-app-home .md-status, .md-inner.md-app-chat .md-status { color: var(--tx-title); }
+.md-springboard { position: absolute; inset: 54px 0 0; display: flex; flex-direction: column; justify-content: space-between; padding: 26px 22px 34px; animation: md-open .22s ease-out; }
+.md-widget { display: grid; gap: 2px; text-align: center; color: var(--tx-title); }
+.md-widget span { font-size: 17px; color: var(--tx-sub); }
+.md-widget b { font: 600 84px/1 var(--mono, ui-monospace, monospace); letter-spacing: -.02em; }
+.md-dock { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; padding: 16px 14px 12px; border-radius: 30px; background: rgba(255, 255, 255, .55); border: 1px solid rgba(255, 255, 255, .8); }
+.md-appicon { display: grid; justify-items: center; gap: 6px; padding: 0; border: 0; background: none; cursor: pointer; color: var(--tx-title); }
+.md-appicon em { font-style: normal; font-size: 12px; color: var(--tx-body); }
+.md-appglyph { position: relative; width: 62px; height: 62px; display: grid; place-items: center; border-radius: 15px; background: var(--ink-strong, #3d4047); color: #fff; border: 1px solid rgba(0, 0, 0, .12); transition: transform .12s ease; }
+.md-appicon:active .md-appglyph { transform: scale(.92); }
+.md-appicon:focus-visible .md-appglyph { outline: 2px solid var(--tx-title); outline-offset: 2px; }
+.md-badge { position: absolute; top: -6px; right: -6px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--red); color: #fff; font: 600 12px/20px var(--mono, monospace); font-style: normal; text-align: center; }
+.md-inner .md-chatapp.quick.q2 { position: absolute; inset: 54px 0 22px; width: auto; height: auto; min-height: 0; max-height: none; }
+.md-chatapp { position: absolute; inset: 54px 0 22px; display: flex; flex-direction: column; min-height: 0; overflow: hidden; animation: md-open .22s ease-out; font-size: 15px; }
+.md-chatapp > * { min-height: 0; flex: 1; }
+.md-inner.md-app-video .md-frame, .md-inner.md-app-video .md-home { animation: md-open .22s ease-out; }
+.md-homebar { pointer-events: auto; border: 0; padding: 0; cursor: pointer; background-clip: content-box; box-sizing: content-box; padding-block: 9px; bottom: -1px; touch-action: none; }
+.md-homebar:disabled { cursor: default; }
+.md-inner.md-app-home .md-homebar, .md-inner.md-app-chat .md-homebar { background-color: rgba(47, 50, 56, .85); }
+@keyframes md-open { from { transform: scale(.9); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .md-springboard, .md-chatapp, .md-inner.md-app-video .md-frame, .md-inner.md-app-video .md-home { animation: none; } }
+
+/* 2026-11-29 back one step — sits left of the clock in the status row */
+.md-back { position: absolute; left: 8px; top: 14px; z-index: 5; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--fx-stroke); border-radius: 6px; background: var(--nm-face); color: var(--tx-title); cursor: pointer; }
+.md-inner .md-back ~ .md-status, .md-inner:has(.md-back) .md-status { padding-left: 46px; }
+/* 2026-11-29 대표 '채팅 글자 크기를 키워': the phone screen is drawn scaled down, so the chat app uses larger type steps */
+.md-chatapp { --t-body: 17.5px; --t-em: 19px; --t-title: 21px; --fs-cap: var(--t-body); --fs-sm: var(--t-body); --fs-small: var(--t-body); --fs-body: var(--t-body); --fs-sub: var(--t-em); --fs-title: var(--t-title); font-size: var(--t-body); }
+.md-chatapp :is(.textarea, .input, .msg-text, .bubble) { font-size: var(--t-body); }

@@ -50,6 +50,15 @@ export function syncFrameBgs<T extends FEl>(els: readonly T[], now = Date.now())
   return [...bgs, ...next.filter(e => e.isDeleted || !isFrameBg(e))]
 }
 
+/** 슬라이드 기본 사양 = 흰 바탕 (2026-11-29 대표 지시): 바탕이 한 번도 없던 페이지(섹션 제외)에 흰 바탕을 깔아 줌.
+ *  색을 '없음'으로 고른 페이지 · 바탕을 지운 페이지는 바탕 요소가 남아 있으므로 다시 깔지 않음. 깔 것이 없으면 받은 배열 그대로 */
+export function whiteSlides<T extends FEl>(els: readonly T[], make: (fields: ReturnType<typeof bgFields>) => T): readonly T[] {
+  const has = new Set(els.filter(isFrameBg).map(e => e.frameId))
+  const bare = els.filter(f => isFrame(f) && !isSection(f) && !has.has(f.id))
+  if (!bare.length) return els
+  return [...bare.map(f => make(bgFields(f, { fill: '#ffffff', stroke: 'transparent' }))), ...els]
+}
+
 /** 색 바꾸기: 바탕이 있으면 고치고, 없으면 make 로 만든 사각형을 맨 앞에 넣음 */
 export function setFrameColors<T extends FEl>(els: readonly T[], frameId: string, c: { fill?: string; stroke?: string }, make: (fields: ReturnType<typeof bgFields>) => T, now = Date.now()): readonly T[] {
   const frame = els.find(e => e.id === frameId && isFrame(e))

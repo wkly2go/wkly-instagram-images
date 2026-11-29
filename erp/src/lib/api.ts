@@ -10,6 +10,7 @@ import type { CollabApi } from './collabApi'
 import type { BoardApi } from './boardApi'
 import type { FigmaApi } from './figmaApi'
 import type { BoardAiApi } from './boardAiApi'
+import type { AdminConsoleApi } from './adminConsole'
 import type { CompanyApi } from './companyApi'
 import type { AdAutopilotApi } from './adAutopilotApi'
 import type { VideoEditsApi } from './videoEditsApi'
@@ -191,7 +192,7 @@ export type AgentDraft = { agent_id: string; seq: number; text: string; status: 
  * - supabaseApi: 실제 운영 (Supabase)
  * - demoApi: 환경변수가 없을 때 브라우저 저장소로 동작하는 체험판
  */
-export interface Api extends SalesStrategyApi, SalesApi, GrowthApi, SalesReportApi, DesignApi, IlwiApi, GovApi, AcctApi, CollabApi, BoardApi, FigmaApi, BoardAiApi, CompanyApi, AdAutopilotApi, VideoEditsApi, CompetitorApi, ApiAgentsApi {
+export interface Api extends SalesStrategyApi, SalesApi, GrowthApi, SalesReportApi, DesignApi, IlwiApi, GovApi, AcctApi, CollabApi, BoardApi, FigmaApi, BoardAiApi, AdminConsoleApi, CompanyApi, AdAutopilotApi, VideoEditsApi, CompetitorApi, ApiAgentsApi {
   mode: 'supabase' | 'demo'
 
   // 인증
@@ -274,6 +275,10 @@ export interface Api extends SalesStrategyApi, SalesApi, GrowthApi, SalesReportA
   listPcCommands(): Promise<{ id: string; kind: string; args: Record<string, unknown>; room_id: string | null; created_at: string }[]>
   finishPcCommand(id: string, status: '완료' | '거절' | '실패'): Promise<boolean>
   /** 내 비서 권한 (2026-11-28): 비서가 요청한 것 · 내가 허용한 것. 허용 · 회수는 주인만 화면에서 */
+  /** 내 비서 업무 노트 (비서가 배운 것 · 주인만 봄) */
+  assistantNotes(): Promise<{ id: string; note: string; created_at: string }[]>
+  addAssistantNote(note: string): Promise<void>
+  removeAssistantNote(id: string): Promise<void>
   assistantPermissions(): Promise<{ capability: string; status: '요청' | '허용' | '거절'; reason: string }[]>
   decideAssistantPermission(capability: string, allow: boolean): Promise<void>
   listMessages(roomId: string, limit?: number): Promise<ChatMessage[]>

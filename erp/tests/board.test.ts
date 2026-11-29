@@ -83,3 +83,11 @@ test('전체 보기 지도: 요소와 지금 화면이 모두 지도 안에 들�
   // 요소가 없어도 화면 범위로 그림
   assert.deepEqual(minimapFit([], view, 208, 136).bounds, { x: 0, y: 0, w: 1000, h: 600 })
 })
+
+test('board link round trip', async () => {
+  const { boardLink, boardIdFromLink } = await import('../src/lib/board.ts')
+  const id = 'ccd6f519-1b38-4d4b-9acd-b5a316fa579c'
+  assert.equal(boardLink(id, 'https://wkly-erp.pages.dev/'), `https://wkly-erp.pages.dev/board?id=${id}`)
+  assert.equal(boardIdFromLink(boardLink(id, 'https://x.y')), id)
+  assert.equal(boardIdFromLink('nothing'), null)
+})

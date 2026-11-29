@@ -94,7 +94,7 @@ function textEl(text: string, x: number, y: number, size: number, o: { width?: n
 }
 
 export function pages(els: readonly El[]): El[] {
-  return els.filter(e => !e.isDeleted && (e.type === 'frame' || e.type === 'magicframe')).sort((a, b) => a.y - b.y || a.x - b.x)
+  return els.filter(e => !e.isDeleted && (e.type === 'frame' || e.type === 'magicframe') && !(e.customData as { section?: unknown } | undefined)?.section).sort((a, b) => a.y - b.y || a.x - b.x)
 }
 /** a page given by number (1 = first), id or name */
 export function findPage(els: readonly El[], ref: unknown): El | null {
@@ -222,7 +222,8 @@ export function remove(els: El[], ids: string[], now = Date.now()): { elements: 
 const r1 = (n: number) => Math.round(n * 10) / 10
 /** what the model reads: pages, then elements with page-relative positions */
 export function view(scene: Scene, o: { page?: unknown; limit?: number; offset?: number } = {}) {
-  const els = scene.elements.filter(e => !e.isDeleted)
+  // frame backing rectangles are plumbing of the editor, not content
+  const els = scene.elements.filter(e => !e.isDeleted && !(e.customData as { frameBg?: unknown } | undefined)?.frameBg)
   const list = pages(els)
   const only = o.page != null && o.page !== '' ? findPage(els, o.page) : null
   if (o.page != null && o.page !== '' && !only) throw new Error(`page '${o.page}' 를 찾을 수 없습니다.`)
@@ -246,4 +247,40 @@ export function view(scene: Scene, o: { page?: unknown; limit?: number; offset?:
     pages: list.map((p, i) => ({ page: i + 1, id: p.id, name: p.name ?? null, w: r1(p.width), h: r1(p.height), elements: els.filter(e => e.frameId === p.id).length })),
     total: body.length, offset, returned: items.length, more: offset + items.length < body.length, elements: items,
   }
+}
+
+/** Board id from a bare id or a pasted board address (…/board?id=<id>); null when there is none. */
+export function boardIdOf(input: unknown): string | null {
+  const m = typeof input === 'string' ? input.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i) : null
+  return m ? m[0].toLowerCase() : null
+}
+
+/** a connection limited to some projects may only touch boards of those projects (null = every board) */
+export function allowedBoard(projectId: string | null | undefined, projects: readonly string[] | null | undefined): boolean {
+  return !projects || (!!projectId && projects.includes(projectId))
+}
+
+/** Added elements that partly cover something already on the same page — a hint for the model, not an error.
+ *  One sitting wholly inside the other (text on a card) is taken as intended. */
+export function overlapsOf(els: readonly El[], addedIds: readonly string[]): { id: string; over: string }[] {
+  const flat = (e: El) => e.type !== 'frame' && e.type !== 'magicframe' && e.type !== 'arrow' && e.type !== 'line' && !e.isDeleted && !(e.customData as { frameBg?: unknown } | undefined)?.frameBg
+  const live = els.filter(flat)
+  const added = new Set(addedIds)
+  const group = (e: El) => (e.groupIds as string[] | undefined)?.[0] ?? null
+  const out: { id: string; over: string }[] = []
+  for (const a of live) {
+    if (!added.has(a.id)) continue
+    for (const b of live) {
+      if (b.id === a.id || (added.has(b.id) && b.id < a.id)) continue
+      if ((a.frameId ?? null) !== (b.frameId ?? null)) continue
+      if (group(a) && group(a) === group(b)) continue
+      const w = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x), h = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y)
+      if (w <= 0 || h <= 0) continue
+      const small = Math.min(a.width * a.height, b.width * b.height)
+      if (small <= 0 || w * h < small * 0.2 || w * h >= small * 0.98) continue
+      out.push({ id: a.id, over: b.id })
+      if (out.length >= 20) return out
+    }
+  }
+  return out
 }

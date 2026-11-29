@@ -32,7 +32,9 @@
 
 /* 프로젝트 화면 안에서 바로 열기 · 전체 화면 · 피그마 불러오기 (2026-11-27) */
 .board-page.embedded { height: min(76vh, 820px); min-height: 460px; margin-top: 10px; position: relative; }
-.board-page.is-full { height: 100vh; min-height: 0; padding: 10px 12px; background: var(--v8-bg, var(--v8-bg)); margin: 0; }
+/* 넓게 펼치기: 창에 붙박이 · 왼쪽 메뉴 오른쪽부터(left 는 편집기가 잰 값) · 메뉴를 숨기면 창 전체 */
+.board-page.is-full { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 48; height: auto; min-height: 0; padding: 10px 12px; background: var(--v8-bg); margin: 0; border-left: 1px solid var(--fx-stroke); transition: left .18s ease, top .18s ease; }
+html[data-board-max] .app-page .topbar, html[data-board-max] .app-page aside.profile, html[data-board-max] .ast-fab { display: none !important; }
 .board-page .board-full { margin-left: 2px; }
 .pboards-row.open .pboards-item { border-color: var(--tx-key); box-shadow: inset 0 0 0 1px var(--tx-key); background: var(--nm-face, #f5f5f5); }
 .pboards-full { position: absolute; top: 6px; right: 34px; }
@@ -122,3 +124,45 @@ button.pboards-item { padding-right: 120px; }
 .board-prop-font input { width: 64px; }
 .board-props-sep { width: 1px; height: 20px; background: var(--fx-stroke, #b3b8c2); margin: 0 4px; }
 .board-props .icon-btn:disabled { opacity: .35; cursor: default; }
+
+/* ── 피그마식 화면 (2026-11-29 대표 '피그마와 동일한 사용자 환경') ──
+   도구 막대는 아래 가운데 · 속성은 오른쪽 패널 · Excalidraw 의 왼쪽 세부 패널은 '세부 스타일'로 열 때만 · 라이브러리 단추는 왼쪽 메뉴 안으로 */
+html[data-board-full] .app-page .topbar { display: none !important; }
+.board-canvas.fig { position: relative; }
+.board-canvas.fig .excalidraw .FixedSideContainer_side_top { bottom: var(--editor-container-padding, 16px); }
+.board-canvas.fig .excalidraw .App-menu_top { height: 100%; align-items: start; }
+.board-canvas.fig .excalidraw .shapes-section > div { position: static !important; }
+.board-canvas.fig .excalidraw .App-toolbar-container { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); width: max-content; max-width: calc(100% - 300px); pointer-events: none; }
+.board-canvas.fig .excalidraw .App-toolbar-container > * { pointer-events: auto; }
+.board-canvas.fig .excalidraw .HintViewer { display: none; }
+.board-canvas.fig .excalidraw .sidebar-trigger.default-sidebar-trigger { display: none; }
+.board-canvas.fig:not(.fig-more) .excalidraw .App-menu__left { display: none; }
+.board-ppanel { position: absolute; top: 12px; right: 12px; bottom: 12px; width: 232px; z-index: 5; overflow-y: auto; background: var(--nm-face); border: 1px solid var(--fx-stroke); border-radius: 6px; padding: 4px 12px 12px; font-size: var(--fs-body); color: var(--tx-body); }
+.bpp-sec { padding: 10px 0; border-bottom: 1px solid var(--v8-line); display: grid; gap: 6px; }
+.bpp-sec h5 { margin: 0; font-size: var(--fs-body); font-weight: 600; color: var(--tx-title); }
+.bpp-sec h6 { margin: 4px 0 0; font-size: 12px; font-weight: 400; color: var(--tx-sub); }
+.bpp-row { display: flex; gap: 6px; align-items: center; }
+.bpp-icons { display: flex; flex-wrap: wrap; gap: 2px; }
+.bpp-icons .icon-btn { width: 26px; height: 26px; }
+.bpp-icons .icon-btn:disabled { opacity: .35; cursor: default; }
+.bpp-icons .icon-btn.on { background: var(--v9-accent-tint); border-color: var(--fx-stroke-strong); }
+.bpp-field { flex: 1 1 0; min-width: 0; box-sizing: border-box; overflow: hidden; display: flex; align-items: center; gap: 4px; height: 28px; padding: 0 6px; border: 1px solid var(--fx-stroke); border-radius: 6px; background: var(--nm-field, transparent); }
+.bpp-field > span { color: var(--tx-sub); font-size: 12px; white-space: nowrap; }
+.bpp-field > i { color: var(--tx-sub); font-size: 12px; font-style: normal; }
+.bpp-field input, .bpp-field input:focus { border: 0 !important; box-shadow: none !important; border-radius: 0; background: transparent !important; outline: 0 !important; }
+.bpp-field input { flex: 1 1 0; min-width: 0; width: 0; box-sizing: border-box; border: 0; background: transparent; padding: 0; height: 26px; font-family: var(--mono, inherit); font-size: var(--fs-body); color: var(--tx-title); outline: none; -moz-appearance: textfield; }
+.bpp-field input::-webkit-outer-spin-button, .bpp-field input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.bpp-field:focus-within { border-color: var(--fx-stroke-strong); }
+.bpp-select { flex: 1 1 0; min-width: 0; width: 100%; height: 28px; padding: 0 6px; border: 1px solid var(--fx-stroke); border-radius: 6px; background: transparent; font-size: var(--fs-body); color: var(--tx-title); }
+.bpp-color { display: flex; gap: 6px; align-items: center; }
+.bpp-color input[type="color"] { width: 28px; height: 28px; padding: 0; border: 1px solid var(--fx-stroke); border-radius: 6px; background: none; cursor: pointer; }
+.bpp-hex { flex: 1 1 0; min-width: 0; width: 0; box-sizing: border-box; height: 28px; padding: 0 6px; border: 1px solid var(--fx-stroke); border-radius: 6px; background: transparent; font-family: var(--mono, inherit); font-size: var(--fs-body); color: var(--tx-title); }
+.bpp-none { height: 28px; padding: 0 8px; border: 1px solid var(--fx-stroke); border-radius: 6px; background: transparent; font-size: 12px; color: var(--tx-sub); cursor: pointer; }
+.bpp-more { margin-top: 10px; width: 100%; height: 28px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--fx-stroke); border-radius: 6px; background: transparent; font-size: 12px; color: var(--tx-sub); cursor: pointer; }
+.bpp-more.on { background: var(--v9-accent-tint); color: var(--tx-title); }
+/* 전체 보기 지도: 캔버스 위쪽 끝에 붙임 · 단추를 눌렀을 때만 (기본 꺼짐) */
+.board-canvas.fig .board-map { top: 0; right: 0; border-radius: 0 0 0 6px; border-top: 0; border-right: 0; box-shadow: none; }
+.board-canvas.fig.fig-sel .board-map { right: 256px; border-right: 1px solid var(--line); border-radius: 0 0 6px 6px; }
+/* 2026-11-29 대표 '이렇게 두꺼운 것들은 엷게해': thin strokes for the icons in the properties panel and board header */
+.board-ppanel svg.lucide, .board-bar svg.lucide, .board-pages svg.lucide, .board-make svg.lucide { stroke-width: 1.1; }
+.board-ppanel .icon-btn { color: var(--tx-sub); }

@@ -360,8 +360,6 @@ html:not([data-theme="dark"]) :is(.badge.red, .badge.late, .tag.red) { backgroun
 /* 홈 그래프: 끝낸 일 = 먹색, 마감 예정 = 회색, 지연 = 산호색 하나 — 빛만 메뉴 색 */
 html:not([data-theme="dark"]) :is(.dash-flow-col i.f-done, .dash-legend i.f-done, .dash-vbar-track i.s-active) { background: linear-gradient(160deg, #737882, var(--v9-ink)); box-shadow: 1px 2px 5px -1px color-mix(in srgb, var(--v9-accent) 75%, transparent); }
 html:not([data-theme="dark"]) :is(.dash-flow-col i.f-due, .dash-legend i.f-due) { background: #b9bec9; box-shadow: none; }
-html:not([data-theme="dark"]) .dash-flow-col.is-today i.f-due { background: linear-gradient(160deg, #737882, var(--v9-ink)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--v9-accent) 30%, transparent), 2px 4px 12px color-mix(in srgb, var(--v9-accent) 80%, transparent); }
-html:not([data-theme="dark"]) .dash-flow-col.is-today span { color: var(--v9-ink); }
 
 /* 휴대폰 (2026-11-28 대표 '휴대폰 화면도 볼록 오목 디자인으로'): 아래 메뉴 = 떠 있는 판, 고른 칸 = 눌린 홈 + 메뉴 색 빛 */
 @media (max-width: 760px) {
@@ -422,7 +420,6 @@ html:not([data-theme="dark"]) .board-wrap { box-shadow: none; border: 1px solid 
 html:not([data-theme="dark"]) .dash-body { box-shadow: none; background: transparent; }
 html:not([data-theme="dark"]) :is(.week-item, .dash-ev, .dash-d, .chat-day) { background: var(--nm-flat); box-shadow: none; }
 html:not([data-theme="dark"]) :is(.meter, .pc-bar, .dash-prog, .dash-vbar-track) { background: var(--nm-flat); box-shadow: none; }
-html:not([data-theme="dark"]) .dash-flow-col i:not([class]), html:not([data-theme="dark"]) .dash-flow-col i[class=''] { background: var(--nm-flat); box-shadow: none; }
 html:not([data-theme="dark"]) :is(.badge.red, .badge.late, .tag.red) { box-shadow: none; }
 html:not([data-theme="dark"]) .app-page .profile :is(.side-n, .side-item .count), html:not([data-theme="dark"]) .section-head .count, html:not([data-theme="dark"]) .side-n { box-shadow: none !important; }
 html:not([data-theme="dark"]) .app-page .profile .mini-cal { box-shadow: none; border: 0 !important; background: transparent !important; }
@@ -540,7 +537,6 @@ html:not([data-theme="dark"]) :is(.section-head, .sec-head)::before { box-shadow
 html:not([data-theme="dark"]) .dash-flow-col i, html:not([data-theme="dark"]) .dash-legend i, html:not([data-theme="dark"]) .dash-vbar-track i { box-shadow: none !important; background-image: none !important; }
 html:not([data-theme="dark"]) :is(.dash-flow-col i.f-done, .dash-legend i.f-done, .dash-vbar-track i.s-active, .dash-flow-col.is-today i.f-due) { background: var(--v9-ink) !important; }
 html:not([data-theme="dark"]) :is(.dash-flow-col i.f-late, .dash-legend i.f-late, .dash-vbar-track i.s-late) { background: #f09a86 !important; }
-html:not([data-theme="dark"]) .dash-flow-col.is-today span { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 /* 채팅 손잡이 · 비서 단추: 그림자 없이 선으로 */
 html:not([data-theme="dark"]) .chat-dock.closed .chat-dock-open, html:not([data-theme="dark"]) .chat-dock.closed .chat-dock-open:hover { box-shadow: var(--nm-up-sm) !important; }
 html:not([data-theme="dark"]) .ast-fab, html:not([data-theme="dark"]) .ast-fab:hover, html:not([data-theme="dark"]) .ast-fab.on { background: var(--nm-face) !important; -webkit-backdrop-filter: none; backdrop-filter: none; border: 1px solid transparent !important; box-shadow: var(--nm-up) !important; border-radius: 999px !important; }
@@ -959,3 +955,103 @@ html:not([data-theme="dark"]) .ledger-kpi:not(.out) b:is(#_, b) { color: var(--t
 html:not([data-theme="dark"]) .ledger-kpi:is(.in, .net):is(#_, .ledger-kpi) { border-left-color: var(--ink-strong); }
 html:not([data-theme="dark"]) :is(.meter i, .bar-pair i, .rdc-spark i.cur):not(.late, .out, .warn):is(#_, i) { background: var(--ink-strong); }
 html:not([data-theme="dark"]) :is(a, .link):not(.btn, .chip, .side-item):is(#_, a, .link):hover { color: var(--tx-title); }
+
+/* 2026-11-29 one palette, leftovers: a single red for late / warning (was five different reds and a pink), amber and the
+   Sunday red go gray, code text uses the shared mono face. Hard-coded coloured values in the other stylesheets now point at these tokens. */
+html:not([data-theme="dark"]) { --red: #c8442f; --alert: #c8442f; --danger: #c8442f; }
+html:not([data-theme="dark"]) :is(.mini-cal-grid .day.sun, .bigcal .day.sun .n, .bigcal .dow.sun, .bigcal .dow:first-child, .cal-dow .sun):is(#_, *) { color: var(--tx-sub); }
+html:not([data-theme="dark"]) .badge.red:is(#_, .badge) { background: #f6e9e6; color: var(--red); }
+html:not([data-theme="dark"]) .app-page :is(code, kbd, pre, samp) { font-family: var(--mono); }
+
+/* 2026-11-29 대표 '사내 인트라넷 문구는 삭제하고 로고가 살아 있는 것 같은 효과 · 자비스 같은 느낌':
+   the logo breathes, a band of light runs across the letters, and the small square (top right of the mark) beats like a status light.
+   Grays only; quicker while the pointer is on it; still for people who ask for reduced motion. */
+html:not([data-theme="dark"]) .topbar .top-logo { position: relative; isolation: isolate; }
+html:not([data-theme="dark"]) .topbar .top-logo .logo-ink { animation: logo-breathe 4.8s ease-in-out infinite; }
+html:not([data-theme="dark"]) .topbar .top-logo::before {
+  content: ""; position: absolute; inset: 2px 0; pointer-events: none; z-index: 1;
+  background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, .9) 50%, transparent 62%) no-repeat;
+  background-size: 260% 100%;
+  -webkit-mask: url(/wkly-logo-black.svg) center / 100% 100% no-repeat; mask: url(/wkly-logo-black.svg) center / 100% 100% no-repeat;
+  animation: logo-scan 5.6s cubic-bezier(.4, 0, .2, 1) infinite;
+}
+html:not([data-theme="dark"]) .topbar .top-logo::after {
+  content: ""; position: absolute; top: 2px; right: 0; width: 5.8%; aspect-ratio: 1; pointer-events: none; z-index: 2;
+  background: var(--ink-mid); animation: logo-beat 2.4s ease-out infinite;
+}
+html:not([data-theme="dark"]) .topbar .top-logo:hover::before { animation-duration: 1.6s; }
+html:not([data-theme="dark"]) .topbar .top-logo:hover::after { animation-duration: 1s; }
+@keyframes logo-breathe { 0%, 100% { opacity: 1; } 50% { opacity: .8; } }
+@keyframes logo-scan { 0%, 35% { background-position: 130% 0; } 75%, 100% { background-position: -30% 0; } }
+@keyframes logo-beat {
+  0% { opacity: .95; box-shadow: 0 0 0 0 color-mix(in srgb, var(--ink-mid) 60%, transparent); }
+  70% { opacity: .35; box-shadow: 0 0 0 7px transparent; }
+  100% { opacity: .95; box-shadow: 0 0 0 0 transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-theme="dark"]) .topbar .top-logo .logo-ink, html:not([data-theme="dark"]) .topbar .top-logo::before, html:not([data-theme="dark"]) .topbar .top-logo::after { animation: none; }
+  html:not([data-theme="dark"]) .topbar .top-logo::before { display: none; }
+}
+
+/* ── 2026-11-29 대표 '모바일버전의 사용성을 높여 불필요한 여백을 확 줄이고 가독성 높게' — phone layout: tighter boxes, two-column facts,
+   and the bottom-menu camera sheet. Keep these at the end: they override the earlier phone rules. */
+@media (max-width: 640px) {
+  .app-page main.main { padding: 0 8px 16px !important; }
+  .app-page .section { padding: 10px !important; }
+  .app-page .section.home-tasks { margin: 0 -8px !important; }
+  .app-page .home-hero { padding: 10px !important; gap: 8px !important; margin-top: 6px !important; }
+  .app-page .home-kpis { grid-template-columns: 1fr 1fr !important; gap: 6px !important; }
+  .app-page .home-kpi { padding: 8px 10px !important; gap: 2px 8px !important; }
+  .app-page .col.gap-10 { gap: 6px !important; }
+  /* task cards: title + checkbox on the first line, facts two to a line */
+  .task-board table.board tbody tr:not(.board-expand) { row-gap: 3px !important; column-gap: 8px !important; padding: 9px 6px !important; }
+  .task-board table.board tbody td.title { flex: 1 1 calc(100% - 40px) !important; width: auto !important; min-width: 0; }
+  .task-board table.board tbody td:has(input[type="checkbox"]) { order: -2; flex: none !important; }
+  .task-board table.board tbody td:not(.title):not(.num-col):not(:has(input[type="checkbox"])) { flex: 0 0 calc(50% - 4px) !important; min-width: 0; }
+  .task-board table.board tbody td:not(.title):not(.num-col)[data-label]:not([data-label=''])::before { width: 44px !important; }
+  .task-board table.board tbody td :is(select, .select) { height: 28px !important; min-height: 28px !important; padding: 0 6px !important; max-width: 100%; }
+  .task-board table.board tbody td:has(.icon-btn) { flex: 0 0 100% !important; justify-content: flex-end !important; margin-top: -4px; }
+  /* the assistant button shrinks to its icon so it stops covering the list */
+  .ast-fab { width: 44px !important; min-width: 0 !important; padding: 0 !important; justify-content: center; font-size: 0 !important; gap: 0 !important; }
+  .ast-fab svg { width: 20px; height: 20px; }
+}
+.cam-sheet { position: fixed; left: 8px; right: 8px; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); z-index: 60; display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--fx-stroke-strong); border-radius: 8px; background: var(--nm-face); box-shadow: var(--fx-card); }
+.cam-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.cam-row .select { flex: 1 1 0; min-width: 0; }
+.cam-text { flex: 1 1 0; min-width: 0; font-size: var(--fs-body); color: var(--tx-title); overflow-wrap: anywhere; }
+.cam-label { flex: none; font-size: var(--fs-body); color: var(--tx-sub); }
+.cam-state { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border: 1px solid var(--fx-stroke); border-radius: 6px; color: var(--tx-body); }
+.cam-state.fail { color: var(--red); border-color: var(--red); }
+
+/* ── 2026-11-29 대표 '내비서와 로고를 자비스와 같이 스트로크에 네온 효과가 반짝이거나 움직이거나 숨쉬는 듯한 효과':
+   the company neon (pink) is used here only — as light on the outline of the logo and of the assistant button.
+   The logo outline breathes and flickers once per cycle; a short arc of light travels round the assistant button's edge.
+   Still for people who ask for reduced motion. Change the colour in --jv alone. */
+@property --jv-a { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+html:not([data-theme="dark"]) { --jv: #ff3d9a; }
+html:not([data-theme="dark"]) .topbar .top-logo .logo-ink { animation: logo-breathe 4.8s ease-in-out infinite, jv-outline 4.8s ease-in-out infinite; }
+html:not([data-theme="dark"]) .topbar .top-logo::before { background-image: linear-gradient(105deg, transparent 38%, color-mix(in srgb, var(--jv) 55%, #fff) 50%, transparent 62%); }
+html:not([data-theme="dark"]) .topbar .top-logo::after { background: var(--jv); }
+@keyframes jv-outline {
+  0%, 100% { filter: drop-shadow(0 0 .5px var(--jv)) drop-shadow(0 0 2px color-mix(in srgb, var(--jv) 45%, transparent)); }
+  46% { filter: drop-shadow(0 0 1px var(--jv)) drop-shadow(0 0 7px color-mix(in srgb, var(--jv) 80%, transparent)); }
+  50% { filter: drop-shadow(0 0 .5px var(--jv)) drop-shadow(0 0 1px color-mix(in srgb, var(--jv) 30%, transparent)); }
+  54% { filter: drop-shadow(0 0 1px var(--jv)) drop-shadow(0 0 8px color-mix(in srgb, var(--jv) 85%, transparent)); }
+}
+html:not([data-theme="dark"]) .ast-fab:is(#_, .ast-fab) { position: fixed; isolation: isolate; border-color: color-mix(in srgb, var(--jv) 55%, var(--fx-stroke)) !important; animation: jv-breathe 3.6s ease-in-out infinite; }
+html:not([data-theme="dark"]) .ast-fab::before {
+  content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 2px; pointer-events: none; z-index: 1;
+  background: conic-gradient(from var(--jv-a), transparent 0 72%, var(--jv) 88%, #fff 94%, transparent 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  animation: jv-orbit 3.2s linear infinite;
+}
+html:not([data-theme="dark"]) .ast-fab svg { filter: drop-shadow(0 0 3px color-mix(in srgb, var(--jv) 70%, transparent)); }
+html:not([data-theme="dark"]) .ast-fab:hover::before { animation-duration: 1.2s; }
+@keyframes jv-orbit { to { --jv-a: 360deg; } }
+@keyframes jv-breathe {
+  0%, 100% { box-shadow: 0 0 3px color-mix(in srgb, var(--jv) 35%, transparent), 0 0 10px color-mix(in srgb, var(--jv) 15%, transparent); }
+  50% { box-shadow: 0 0 6px color-mix(in srgb, var(--jv) 70%, transparent), 0 0 20px color-mix(in srgb, var(--jv) 35%, transparent); }
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-theme="dark"]) .topbar .top-logo .logo-ink, html:not([data-theme="dark"]) .ast-fab:is(#_, .ast-fab), html:not([data-theme="dark"]) .ast-fab::before { animation: none; }
+}

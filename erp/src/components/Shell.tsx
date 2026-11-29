@@ -4,7 +4,7 @@ import { MobileAppBar, TopAppButton } from './InstallCard'
 import { useTheme } from '../lib/theme'
 import { menuColor } from '../lib/menuColors'
 import { startPcBridge } from '../lib/pcBridge'
-import { FolderArchive, PencilRuler, Truck, Inbox, Calculator, Sigma, Building2, Layers, GraduationCap, Ruler, BookOpen, Bookmark, Bot, ListTodo, Plus, Search, Briefcase, HardDrive, ChevronDown, ChevronLeft, PenLine, ChevronRight, CircleHelp, PanelLeftClose, PanelLeftOpen, ClipboardCheck, FolderKanban, Home, Library, Megaphone, MessageCircle, MoreHorizontal, Settings, Users, UserRound, Landmark, FileQuestion, HandCoins, type LucideIcon } from 'lucide-react'
+import { Camera, FolderArchive, PencilRuler, Truck, Inbox, Calculator, Sigma, Building2, Layers, GraduationCap, Ruler, BookOpen, Bookmark, Bot, ListTodo, Plus, Search, Briefcase, HardDrive, ChevronDown, ChevronLeft, PenLine, ChevronRight, CircleHelp, PanelLeftClose, PanelLeftOpen, ClipboardCheck, FolderKanban, Home, Library, Megaphone, MessageCircle, MoreHorizontal, Settings, Users, UserRound, Landmark, FileQuestion, HandCoins, type LucideIcon } from 'lucide-react'
 import { accessSource, isDesktopApp } from '../lib/desktop'
 import { useAttendance } from '../lib/attendance'
 import { AssignTaskModal } from './AssignTask'
@@ -29,7 +29,6 @@ import { Link, useRouter } from '../lib/router'
 import { TODAY_STATUSES, type TodayStatus } from '../lib/types'
 import { Presence, toneOf } from './ui'
 import { countedUnread, rememberRoomLevels, useChatTick } from '../lib/chat'
-import { DockTodo } from './DockTodo'
 import { TopbarEvent } from './TopbarEvent'
 import { AssistantSettingsButton } from './AssistantSettings'
 import { ErrorBoundary } from './ErrorBoundary'
@@ -39,6 +38,7 @@ import './ShellUsability.css'
 // 왼쪽 채팅 칸 안의 대화 부품 · 비서 창은 본 화면이 뜬 뒤 따로 불러온다 (첫 화면 묶음을 가볍게 · 2026-11-19 성능)
 const QuickChat = lazy(() => import('../pages/Quick').then(m => ({ default: m.QuickChat })))
 const MediaDeck = lazy(() => import('./MediaDeck'))
+const CameraSave = lazy(() => import('./CameraSave'))
 const AssistantFloat = lazy(() => import('./AssistantFloat').then(m => ({ default: m.AssistantFloat })))
 
 export type TabKey = 'design' | 'designOrders' | 'designCards' | 'designPrices' | 'ilwi' | 'designVendors' | 'designMaterials' | 'designLearn' | 'tenders' | 'leads' | 'sales' | 'home' | 'my' | 'reportTemplates' | 'approvals' | 'chat' | 'work' | 'projects' | 'clients' | 'library' | 'drive' | 'boards' | 'company' | 'team' | 'site' | 'agents' | 'ads' | 'ledger' | 'interviewQuestions' | 'gov' | 'admin'
@@ -125,7 +125,7 @@ const NAV_GROUPS: { label: string; icon?: LucideIcon; tabs: TabKey[] }[] = [
   { label: '협업·자료', icon: Users, tabs: ['chat', 'drive', 'boards', 'company', 'team'] },
   { label: '운영', icon: Megaphone, tabs: ['sales', 'leads', 'ads'] },
   // AI 팀·비용은 관리 묶음으로 (대표 지시 2026-11-16) — 팀원에게는 이 묶음에 AI 팀·비용만 보이므로 이름을 '관리'로 보여 줌
-  { label: '관리자 전용', icon: Settings, tabs: ['agents', 'ledger', 'interviewQuestions', 'gov', 'admin'] },
+  { label: '관리자 전용', icon: Settings, tabs: ['agents', 'ledger', 'gov', 'admin'] },
 ]
 
 export interface Summary {
@@ -231,21 +231,8 @@ function ChatDock() {
   const { data: rooms } = useAsync(() => api.listRooms(), [version, chatTick], [] as ChatRoomSummary[])
   const unread = rooms.reduce((s, r) => s + countedUnread(r), 0)
   // 2026-11-28 대표 지시 '채팅방 자리에 유튜브 · 인스타그램 · 틱톡을 볼 수 있는 화면': the dock body shows chat or the media deck
-  const [media, setMedia] = useState(() => {
-    try {
-      return localStorage.getItem('wkly-dock-media') === '1'
-    } catch {
-      return false
-    }
-  })
-  const flipMedia = () => setMedia(m => {
-    try {
-      localStorage.setItem('wkly-dock-media', m ? '0' : '1')
-    } catch {
-      /* 저장 못 해도 화면은 그대로 */
-    }
-    return !m
-  })
+  // 2026-11-29 대표 '상부 채팅와 sns는 필요없어졌어': the dock is always the iPhone screen (chat is one of its apps)
+  const media = true
   const [open, setOpen] = useState(() => {
     try {
       return localStorage.getItem(DOCK_KEY) !== 'closed'
@@ -349,15 +336,7 @@ function ChatDock() {
   return (
     <aside className={`chat-dock${media ? ' media' : ''}`} aria-label="채팅" style={{ width: shownWidth }}>
       <div className="chat-dock-h">
-        <div className="dock-seg" role="tablist" aria-label="채팅 · SNS">
-          <button type="button" role="tab" aria-selected={!media} className={media ? '' : 'on'} onClick={() => { if (media) flipMedia() }} title="채팅 보기">
-            채팅
-            {unread > 0 && <span className="side-n">{unread > 99 ? '99+' : unread}</span>}
-          </button>
-          <button type="button" role="tab" aria-selected={media} className={media ? 'on' : ''} onClick={() => { if (!media) flipMedia() }} title="SNS 인기 영상 보기 — 유튜브 · 인스타그램 · 틱톡">
-            SNS
-          </button>
-        </div>
+        <b>아이폰</b>
         <span className="grow" />
         <AssistantSettingsButton />
         <Link to="/chat" className="chat-dock-full" title="방 만들기 · 나중에 보기 · 스레드는 전체 화면에서">
@@ -367,24 +346,21 @@ function ChatDock() {
           <ChevronLeft size={15} />
         </button>
       </div>
-      {!media && <DockTodo calendar={<MiniCalendar />} />}
-      {media ? (
+      {
         <div className="chat-dock-in md-host">
           <ErrorBoundary area="영상 보기">
             <Suspense fallback={<span className="t-cap" style={{ padding: 12 }}>화면 불러오는 중…</span>}>
-              <MediaDeck />
+              <MediaDeck unread={unread} chat={
+                <ErrorBoundary area="채팅">
+                  <Suspense fallback={<span className="t-cap" style={{ padding: 12 }}>대화 불러오는 중…</span>}>
+                    <QuickChat rooms={rooms} />
+                  </Suspense>
+                </ErrorBoundary>
+              } />
             </Suspense>
           </ErrorBoundary>
         </div>
-      ) : (
-        <div className="quick q2 chat-dock-in">
-          <ErrorBoundary area="채팅">
-            <Suspense fallback={<span className="t-cap" style={{ padding: 12 }}>대화 불러오는 중…</span>}>
-              <QuickChat rooms={rooms} />
-            </Suspense>
-          </ErrorBoundary>
-        </div>
-      )}
+      }
       {<div
         className="chat-dock-resize"
         role="separator"
@@ -418,14 +394,15 @@ function SideNav({ active, summary, onExpand }: { active: TabKey; summary: Summa
   const [shut, setShut] = useState<string[]>(() => {
     try {
       const v = JSON.parse(localStorage.getItem(NAV_SHUT_KEY) ?? '[]')
-      return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
+      return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(-1) : []
     } catch {
       return []
     }
   })
   const toggleGroup = (label: string) =>
     setShut(prev => {
-      const next = prev.includes(label) ? prev.filter(x => x !== label) : [...prev, label]
+      // 2026-11-29 대표 '탭을 누르면 다른 탭은 자동으로 접히게': one group open at a time
+      const next = prev.includes(label) ? [] : [label]
       try {
         localStorage.setItem(NAV_SHUT_KEY, JSON.stringify(next))
       } catch {
@@ -857,7 +834,6 @@ export function ShellFrame({ children, initial }: { children: ReactNode; initial
                 <img className="logo-white" src="/wkly-logo-white.svg" alt="WKLY" width={76} height={24} />
                 <img className="logo-ink" src="/wkly-logo-black.svg" alt="" aria-hidden="true" width={76} height={24} />
               </Link>
-              <span className="site-title">사내 인트라넷</span>
               <span className="site-url t-meta">{window.location.host}</span>
               {api.mode === 'demo' && <span className="mode-badge" title="Supabase 연결 전 체험 모드. 데이터는 이 브라우저에만 저장됩니다.">DEMO</span>}
               {/* 기념일 · 이벤트에 맞춰 위쪽 바 장식 · 인사말 (2026-11-16) */}
@@ -918,8 +894,23 @@ function MobileNav({ active, summary }: { active: TabKey; summary: Summary }) {
   const rest = tabs.filter(t => !MAIN_TABS.includes(t.key))
   const dotOf = (k: TabKey) => (k === 'approvals' && !summary.countsError ? summary.pendingToDecide : k === 'chat' ? summary.unread : 0)
   const restActive = rest.some(t => t.key === active)
+  // 2026-11-29 대표 '하단에 카메라를 넣고': the phone camera opens straight away; shots are saved to the drive folder by CameraSave
+  const camera = useRef<HTMLInputElement>(null)
+  const [shots, setShots] = useState<File[] | null>(null)
   return (
     <>
+      <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={e => {
+        const list = Array.from(e.target.files ?? []).filter(f => f.type.startsWith('image/') || !f.type)
+        e.target.value = ''
+        if (list.length) setShots(list)
+      }} />
+      {shots && (
+        <ErrorBoundary area="사진 저장">
+          <Suspense fallback={null}>
+            <CameraSave shots={shots} onMore={() => camera.current?.click()} onClose={() => setShots(null)} />
+          </Suspense>
+        </ErrorBoundary>
+      )}
       <nav className="m-nav" aria-label="메뉴">
         {tabs
           .filter(t => MAIN_TABS.includes(t.key))
@@ -934,6 +925,10 @@ function MobileNav({ active, summary }: { active: TabKey; summary: Summary }) {
               </Link>
             )
           })}
+        <button type="button" className="m-cam" onClick={() => camera.current?.click()} title="사진 찍어 드라이브에 저장">
+          <Camera size={20} aria-hidden="true" />
+          촬영
+        </button>
         <button type="button" className={restActive || more ? 'on' : ''} onClick={() => setMore(v => !v)} aria-expanded={more}>
           <MoreHorizontal size={20} aria-hidden="true" />
           {restActive ? (SHORT[active] ?? TABS.find(t => t.key === active)?.label) : '더보기'}

@@ -56,3 +56,42 @@ test('the server checks the key first and keeps write tools from read-only keys'
   assert.match(sql, /revoke all on function public\.board_ai_key_check\(text\)[^;]+from public, anon, authenticated/)
   assert.doesNotMatch(sql, /token text|values \([^)]*\bt\b,/)
 })
+
+test('board address or bare id both resolve to the id', async () => {
+  const { boardIdOf, pages, view } = await import('../supabase/functions/board-mcp/elements.ts')
+  const id = 'ccd6f519-1b38-4d4b-9acd-b5a316fa579c'
+  assert.equal(boardIdOf(id), id)
+  assert.equal(boardIdOf(`https://wkly-erp.pages.dev/board?id=${id.toUpperCase()}`), id)
+  assert.equal(boardIdOf('https://wkly-erp.pages.dev/boards'), null)
+  assert.equal(boardIdOf(42), null)
+  const base = { x: 0, y: 0, width: 10, height: 10, version: 1, versionNonce: 1 }
+  const els = [
+    { ...base, id: 'f1', type: 'frame' },
+    { ...base, id: 's1', type: 'frame', customData: { section: true } },
+    { ...base, id: 'bg', type: 'rectangle', frameId: 'f1', customData: { frameBg: true } },
+    { ...base, id: 'r1', type: 'rectangle', frameId: 'f1' },
+  ]
+  assert.deepEqual(pages(els).map(e => e.id), ['f1'])
+  assert.ok(!JSON.stringify(view({ elements: els, files: {} } as never)).includes('"bg"'))
+})
+
+test('연결 범위: 고른 프로젝트의 보드만', async () => {
+  const { allowedBoard } = await import('../supabase/functions/board-mcp/elements.ts')
+  assert.equal(allowedBoard('p1', null), true)
+  assert.equal(allowedBoard(null, null), true)
+  assert.equal(allowedBoard('p1', ['p1']), true)
+  assert.equal(allowedBoard('p2', ['p1']), false)
+  assert.equal(allowedBoard(null, ['p1']), false)   // 공통 보드는 범위 밖
+})
+
+test('겹침 알림: 일부 겹침만 알리고, 안에 든 것 · 같은 묶음 · 다른 페이지는 넘어감', async () => {
+  const { overlapsOf } = await import('../supabase/functions/board-mcp/elements.ts')
+  const el = (id: string, x: number, y: number, w: number, h: number, more: Record<string, unknown> = {}) => ({ id, type: 'rectangle', x, y, width: w, height: h, version: 1, versionNonce: 1, ...more })
+  const base = [el('old', 0, 0, 200, 100)]
+  assert.deepEqual(overlapsOf([...base, el('n1', 100, 30, 200, 100)], ['n1']), [{ id: 'n1', over: 'old' }])
+  assert.deepEqual(overlapsOf([...base, el('n2', 20, 20, 50, 30)], ['n2']), [])            // 카드 안의 글
+  assert.deepEqual(overlapsOf([...base, el('n3', 400, 0, 100, 100)], ['n3']), [])           // 안 겹침
+  assert.deepEqual(overlapsOf([...base, el('n4', 100, 30, 200, 100, { frameId: 'f1' })], ['n4']), [])   // 다른 페이지
+  assert.deepEqual(overlapsOf([el('a', 0, 0, 200, 100, { groupIds: ['g'] }), el('b', 100, 30, 200, 100, { groupIds: ['g'] })], ['a', 'b']), [])
+  assert.deepEqual(overlapsOf([...base, el('gone', 100, 30, 200, 100, { isDeleted: true })], ['gone']), [])
+})

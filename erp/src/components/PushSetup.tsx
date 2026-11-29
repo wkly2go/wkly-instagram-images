@@ -18,16 +18,16 @@ export function AutoStartGuide() {
         </li>
       ) : (
         <li>
-          주소창에 <code>chrome://apps</code> 입력 › <b>WKLY ERP</b> 아이콘 오른쪽 클릭 › <b>로그인할 때 앱 시작</b>(Start app when you sign in) 체크
+          주소창에 <code>chrome://apps</code> 입력 › <b>WKLY DESK</b> 아이콘 오른쪽 클릭 › <b>로그인할 때 앱 시작</b>(Start app when you sign in) 체크
         </li>
       )}
       {isMac ? (
         <li>
-          위 메뉴가 없으면: <b>시스템 설정 › 일반 › 로그인 항목</b> › <b>+</b> › <b>응용 프로그램 › Chrome 앱 › WKLY ERP</b> 추가
+          위 메뉴가 없으면: <b>시스템 설정 › 일반 › 로그인 항목</b> › <b>+</b> › <b>응용 프로그램 › Chrome 앱 › WKLY DESK</b> 추가
         </li>
       ) : (
         <li>
-          위 메뉴가 없으면: <b>Win + R</b> › <code>shell:startup</code> 입력 › 열린 폴더에 바탕화면의 <b>WKLY ERP</b> 바로가기를 복사
+          위 메뉴가 없으면: <b>Win + R</b> › <code>shell:startup</code> 입력 › 열린 폴더에 바탕화면의 <b>WKLY DESK</b> 바로가기를 복사
         </li>
       )}
       <li>컴퓨터를 켜면 인트라넷이 열리고, 로그인돼 있지 않으면 로그인 화면이 먼저 나옵니다. 처음 접속한 시각이 출근으로 기록됩니다.</li>

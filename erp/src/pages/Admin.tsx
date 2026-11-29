@@ -1,6 +1,6 @@
 import { useDesktopOnly } from '../lib/attendance'
 import { AdminFigmaKey } from '../components/AdminFigmaKey'
-import { AdminBoardAi } from '../components/AdminBoardAi'
+import { AdminConsole } from '../components/AdminConsole'
 import { Fragment, useState } from 'react'
 import { Pencil } from 'lucide-react'
 import { useAction, useApp, useAsync } from '../lib/app'
@@ -72,8 +72,8 @@ export default function Admin() {
         <span className="t-cap">{lastBackup ? `마지막 백업 ${shortDate(lastBackup)}` : '백업 기록 없음'}</span>
       </div>
       {error && <div className="err">{error}</div>}
+      <AdminConsole />
       <AdminFigmaKey />
-      <AdminBoardAi />
       <AdminReports />
       <CapabilityBoard />
       <SystemStatus overview={data.overview} />

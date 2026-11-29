@@ -79,8 +79,9 @@ test('the question bank lives in the admin-only menu, and only admins can change
   assert.match(sql, /as restrictive for update to authenticated\s+using \(\(select public\.is_admin\(\)\)\)/)
   const shell = readFileSync(new URL('../src/components/Shell.tsx', import.meta.url), 'utf8')
   assert.match(shell, /key: 'interviewQuestions', label: '인터뷰 질문 은행', path: '\/interview-questions', admin: true/)
-  assert.match(shell, /label: '관리자 전용',(?: icon: \w+,)? tabs: \[[^\]]*'interviewQuestions'/)
-  assert.doesNotMatch(readFileSync(new URL('../src/components/SalesInterviews.tsx', import.meta.url), 'utf8'), /질문 은행'\]/)
+  // 2026-11-29: the bank moved into the written-interview page as a tab; the admin-group menu line is gone (the address still works)
+  assert.doesNotMatch(shell, /label: '관리자 전용',(?: icon: \w+,)? tabs: \[[^\]]*'interviewQuestions'/)
+  assert.match(readFileSync(new URL('../src/components/SalesInterviews.tsx', import.meta.url), 'utf8'), /\['bank', '질문 은행'\]/)
 })
 
 test('brand uploads: storage path stays inside the form token folder and uses only safe characters', async () => {
