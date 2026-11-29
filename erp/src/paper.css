@@ -80,11 +80,10 @@ html .app-page .profile .new-menu > .new-fold > .new-pop:is(#_, .new-pop):is(#_,
 .app-page main.main .section-h { flex-wrap: wrap; }
 
 /* 2026-11-29 대표 '로고를 누르면 아이콘이 커지면서 채팅창으로 변하는 효과': the pressed mark grows out of the button corner into the panel */
-.ast-panel { transform-origin: 100% 100%; animation: ast-grow .34s cubic-bezier(.2, .9, .25, 1.05) both; }
-body:has(.modal-col) .ast-panel { transform-origin: 0 100%; }
-.ast-panel::before { content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none; border-radius: inherit; background: var(--nm-face) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 103 101'%3E%3Cpath d='M0 21.9v44.9L30.9 101 53 76.7 42 60.4l2-1.4L72.3 101l30.5-33.2V21.9H0Z' fill='%23111'/%3E%3Cpath d='M84.3 0h18.5v18.5H84.3z' fill='%23c8102e'/%3E%3C/svg%3E") center / 26% auto no-repeat; animation: ast-mark-out .34s ease-out both; }
-@keyframes ast-grow { from { transform: scale(.08); border-radius: 999px; opacity: .5; } 60% { opacity: 1; } to { transform: none; } }
-@keyframes ast-mark-out { 0%, 35% { opacity: 1; } 100% { opacity: 0; } }
+.ast-panel { animation: ast-grow .36s cubic-bezier(.2, .85, .25, 1) both; }
+body:has(.modal-col) .ast-panel { animation-name: ast-grow-l; }
+@keyframes ast-grow { from { clip-path: inset(calc(100% - 46px) 0 0 calc(100% - 200px) round 23px); transform: translateY(50px); } to { clip-path: inset(0 round 6px); transform: none; } }
+@keyframes ast-grow-l { from { clip-path: inset(calc(100% - 46px) calc(100% - 200px) 0 0 round 23px); transform: translateY(50px); } to { clip-path: inset(0 round 6px); transform: none; } }
 html:not([data-theme="dark"]) .ast-fab.on:is(#_, .ast-fab) { transform: scale(.82); opacity: .55; transition: transform .2s, opacity .2s; }
 
 /* 2026-11-29 대표 '경계선을 더 명확하게 만들어': left-column tiles get a clear stroke instead of a white hairline */
