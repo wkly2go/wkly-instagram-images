@@ -1,5 +1,5 @@
 import { UserPic } from '../components/UserPic'
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { AttendanceRulesPanel, CheckInCard, CheckinTag, MonthSummary, OfficeNetworkPanel, useCheckins, WorkPlanSection } from '../components/CheckIn'
 import { useAction, useApp, useAsync } from '../lib/app'
 import { addDays, minutesLabel, shortDate, timeLabel, todayKey } from '../lib/date'
@@ -17,8 +17,11 @@ import { WeeklyReportPane } from '../components/WeeklyReport'
 import { Badge, Button, Chip, Field, KindBadge, Linkify, SectionHead, StatusBadge, TodayBadge } from '../components/ui'
 import { AssignTaskButton } from '../components/AssignTask'
 
-type Tab = 'work' | 'weekly' | 'attendance' | 'leave' | 'me'
+// 2026-11-29 대표 '업무근태에 대시보드 만들어': '현황' is the first tab and the landing view of /team (업무 = ?tab=work)
+const TeamDashboard = lazy(() => import('../components/TeamDashboard'))
+type Tab = 'dash' | 'work' | 'weekly' | 'attendance' | 'leave' | 'me'
 const TABS: [Tab, string][] = [
+  ['dash', '현황'],
   ['work', '업무'],
   ['weekly', '주간 보고'],
   ['attendance', '근태'],
@@ -31,7 +34,7 @@ export default function Team() {
   const { me, profiles } = useApp()
   const today = todayKey()
   const { query, path, navigate } = useRouter()
-  const tab = (TABS.some(([k]) => k === query.get('tab')) ? query.get('tab') : 'work') as Tab
+  const tab = (TABS.some(([k]) => k === query.get('tab')) ? query.get('tab') : 'dash') as Tab
   const personId = query.get('user')
   const person = personId ? profiles.find(p => p.id === personId) ?? null : null
   const goPerson = (id: string | null) => navigate(withQuery(path, query, { user: id }), { replace: true })
@@ -41,7 +44,7 @@ export default function Team() {
   const tabChips = (
     <div className="chips team-tabs" role="tablist" aria-label="업무·근태 메뉴">
       {TABS.map(([k, l]) => (
-        <Chip key={k} active={tab === k} onClick={() => navigate(withQuery('/team', query, { tab: k === 'work' ? null : k, user: null }))}>
+        <Chip key={k} active={tab === k} onClick={() => navigate(withQuery('/team', query, { tab: k === 'dash' ? null : k, user: null }))}>
           {l}
         </Chip>
       ))}
@@ -91,6 +94,7 @@ export default function Team() {
       ) : (
         <>
           {tabChips}
+          {tab === 'dash' && <Suspense fallback={null}><TeamDashboard /></Suspense>}
           {tab === 'weekly' && <WeeklyReportPane />}
           {tab === 'leave' && <LeaveSection />}
           {tab === 'me' && (
