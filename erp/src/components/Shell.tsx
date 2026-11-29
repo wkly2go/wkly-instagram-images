@@ -814,6 +814,12 @@ export function ShellFrame({ children, initial }: { children: ReactNode; initial
   const summary = useSummary()
   const [{ active, flush }, setState] = useState<ShellState>(initial ?? { active: 'home', flush: false })
   const set = useCallback((s: ShellState) => setState(o => (o.active === s.active && o.flush === s.flush ? o : s)), [])
+  // 2026-11-29 대표 '탭 스위치가 작동 안되는거 있어': pages that never call <Shell active> (화이트보드 · 회사 자료실) left the
+  // previous menu row lit. The address decides the lit row whenever it is exactly a menu's own address.
+  useLayoutEffect(() => {
+    const t = TABS.find(x => x.path === path)
+    if (t) setState(o => (o.active === t.key ? o : { ...o, active: t.key }))
+  }, [path])
   // 메뉴마다 다른 강조색: 지금 화면의 색을 --v9-accent 로 (mono.css 의 빛 · 연한 바탕이 이 값에서 계산됨)
   useEffect(() => {
     document.documentElement.style.setProperty('--v9-accent', menuColor(active))
