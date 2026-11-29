@@ -121,10 +121,11 @@ const SHORT: Partial<Record<TabKey, string>> = { my: '내 업무', approvals: '�
 const NAV_SHUT_KEY = 'wkly-side-groups-open'
 const NAV_GROUPS: { label: string; icon?: LucideIcon; tabs: TabKey[] }[] = [
   { label: '업무', icon: Briefcase, tabs: ['my', 'reportTemplates', 'approvals', 'projects'] },
+  { label: '협업·자료', icon: Users, tabs: ['chat', 'drive', 'boards', 'company', 'team'] },
+  // 2026-11-29 대표 '마케팅으로 변경해' · '설계 견적을 관리 위로 이동시켜'
+  { label: '마케팅', icon: Megaphone, tabs: ['sales', 'leads', 'ads'] },
   // 설계·견적 (인테리어 디자인 자동화) — 별도 묶음으로 세분화 (대표 지시 2026-11-15)
   { label: '설계·견적', icon: PencilRuler, tabs: ['site', 'design', 'designOrders', 'designCards', 'designPrices', 'ilwi', 'designVendors', 'designMaterials', 'designLearn'] },
-  { label: '협업·자료', icon: Users, tabs: ['chat', 'drive', 'boards', 'company', 'team'] },
-  { label: '운영', icon: Megaphone, tabs: ['sales', 'leads', 'ads'] },
   // AI 팀·비용은 관리 묶음으로 (대표 지시 2026-11-16) — 팀원에게는 이 묶음에 AI 팀·비용만 보이므로 이름을 '관리'로 보여 줌
   { label: '관리자 전용', icon: Settings, tabs: ['agents', 'ledger', 'gov', 'admin'] },
 ]
@@ -336,22 +337,11 @@ function ChatDock() {
     )
   return (
     <aside className={`chat-dock${media ? ' media' : ''}`} aria-label="채팅" style={{ width: shownWidth }}>
-      <div className="chat-dock-h">
-        <b>아이폰</b>
-        <span className="grow" />
-        <AssistantSettingsButton />
-        <Link to="/chat" className="chat-dock-full" title="방 만들기 · 나중에 보기 · 스레드는 전체 화면에서">
-          전체 화면
-        </Link>
-        <button type="button" className="icon-btn sm dock-fold" onClick={toggle} aria-label="채팅 접기" title="채팅 접기">
-          <ChevronLeft size={15} />
-        </button>
-      </div>
       {
         <div className="chat-dock-in md-host">
           <ErrorBoundary area="영상 보기">
             <Suspense fallback={<span className="t-cap" style={{ padding: 12 }}>화면 불러오는 중…</span>}>
-              <MediaDeck unread={unread} chat={
+              <MediaDeck unread={unread} onFold={toggle} fullTo="/chat" settings={<AssistantSettingsButton className="md-appglyph md-glyphbtn" />} chat={
                 <ErrorBoundary area="채팅">
                   <Suspense fallback={<span className="t-cap" style={{ padding: 12 }}>대화 불러오는 중…</span>}>
                     <QuickChat rooms={rooms} />

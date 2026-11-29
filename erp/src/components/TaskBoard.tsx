@@ -96,6 +96,7 @@ export function TaskBoard({ list, late, projects, onStatus, onEdit, onDelete }: 
     },
     {
       key: 'start',
+      hideMid: true,
       label: '시작일',
       width: 78,
       cell: t => (
@@ -148,6 +149,7 @@ export function TaskBoard({ list, late, projects, onStatus, onEdit, onDelete }: 
     },
     {
       key: 'assignee',
+      hideMid: true,
       label: '담당',
       width: 96,
       cell: t => (
@@ -159,8 +161,8 @@ export function TaskBoard({ list, late, projects, onStatus, onEdit, onDelete }: 
       ),
     },
     // 완료일 (대표 지시 2026-11-18 '완료일까지 표시해') — 완료로 바꾼 날을 서버가 기록(tasks.completed_at)
-    { key: 'doneAt', label: '완료일', width: 80, cell: t => (t.status === '완료' && t.completed_at ? <span className="t-meta t-green" title={`${shortDate(toDateKey(t.completed_at))} ${timeLabel(t.completed_at)} 완료`}>{shortDate(toDateKey(t.completed_at))} {weekday(toDateKey(t.completed_at))}</span> : '-') },
-    { key: 'alarm', label: '알람', width: 104, hideNarrow: true, cell: t => (t.remind_at && t.status !== '완료' ? <span className="t-meta">{alarmLabel(t.remind_at)}</span> : '-') },
+    { key: 'doneAt', label: '완료일', width: 80, hideMid: true, cell: t => (t.status === '완료' && t.completed_at ? <span className="t-meta t-green" title={`${shortDate(toDateKey(t.completed_at))} ${timeLabel(t.completed_at)} 완료`}>{shortDate(toDateKey(t.completed_at))} {weekday(toDateKey(t.completed_at))}</span> : '-') },
+    { key: 'alarm', label: '알람', width: 104, hideNarrow: true, hideMid: true, cell: t => (t.remind_at && t.status !== '완료' ? <span className="t-meta">{alarmLabel(t.remind_at)}</span> : '-') },
     {
       key: 'act',
       label: '',

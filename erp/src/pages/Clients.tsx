@@ -505,11 +505,24 @@ function ClientForm({ client, onClose, onSaved }: { client: Client | null; onClo
   )
 }
 
+type PeopleSort = 'name' | 'company' | 'cat' | 'new'
+const PEOPLE_SORTS: [PeopleSort, string][] = [['name', '이름순'], ['company', '회사순'], ['cat', '구분순'], ['new', '등록순']]
+
 /** 거래처 담당자를 사람 기준으로 모아 보기 · 검색 (이름 · 회사 · 직함 · 전화 · 이메일 · 메모) — 거래처 목록과 같은 구성 */
 function PeopleList({ contacts, clients, selectedId, onSelect }: { contacts: Contact[]; clients: Client[]; selectedId: string | null; onSelect: (id: string) => void }) {
   const [q, setQ] = useState('')
   const [cat, setCat] = useState<ClientCategory | null>(null)
   const [adding, setAdding] = useState(false)
+  // 2026-11-29 대표 '연락망은 sorting할 수 있도록 버튼을 만들어': pick a key, press it again to reverse
+  const [sort, setSort] = useState<{ key: PeopleSort; desc: boolean }>(() => {
+    try { const v = JSON.parse(localStorage.getItem('wkly-people-sort') ?? ''); if (PEOPLE_SORTS.some(([k]) => k === v.key)) return { key: v.key, desc: !!v.desc } } catch { /* first visit */ }
+    return { key: 'name', desc: false }
+  })
+  const pickSort = (key: PeopleSort) => {
+    const next = { key, desc: sort.key === key ? !sort.desc : false }
+    setSort(next)
+    try { localStorage.setItem('wkly-people-sort', JSON.stringify(next)) } catch { /* private mode */ }
+  }
   const byId = useMemo(() => new Map(clients.map(c => [c.id, c])), [clients])
   // 거래처와 같은 구분: 사람이 속한 회사(거래처)의 구분을 따름
   const catOf = (x: Contact): ClientCategory => byId.get(x.client_id)?.category ?? '기타'
@@ -522,7 +535,15 @@ function PeopleList({ contacts, clients, selectedId, onSelect }: { contacts: Con
       const hay = [x.name, x.title, x.email, x.phone, x.memo, byId.get(x.client_id)?.name].filter(Boolean).join(' ').toLowerCase()
       return words.every(w => hay.includes(w)) || (digits.length >= 3 && (x.phone ?? '').replace(/\D/g, '').includes(digits))
     })
-    .sort((a, b) => a.name.localeCompare(b.name, 'ko'))
+    .sort((a, b) => {
+      const co = (x: Contact) => byId.get(x.client_id)?.name ?? ''
+      const by =
+        sort.key === 'company' ? co(a).localeCompare(co(b), 'ko')
+        : sort.key === 'cat' ? CLIENT_CATEGORIES.indexOf(catOf(a)) - CLIENT_CATEGORIES.indexOf(catOf(b))
+        : sort.key === 'new' ? b.created_at.localeCompare(a.created_at)
+        : 0
+      return (by || a.name.localeCompare(b.name, 'ko')) * (sort.desc ? -1 : 1)
+    })
   return (
     <>
       <div className="pane-head">
@@ -543,6 +564,13 @@ function PeopleList({ contacts, clients, selectedId, onSelect }: { contacts: Con
           {CLIENT_CATEGORIES.map(c => (
             <Chip key={c} active={cat === c} onClick={() => setCat(c)}>
               {clientCatLabel(c)} {contacts.filter(x => catOf(x) === c).length}
+            </Chip>
+          ))}
+        </div>
+        <div className="chips people-sort" role="group" aria-label="정렬">
+          {PEOPLE_SORTS.map(([k, label]) => (
+            <Chip key={k} active={sort.key === k} onClick={() => pickSort(k)}>
+              {label}{sort.key === k ? (sort.desc ? ' ↓' : ' ↑') : ''}
             </Chip>
           ))}
         </div>

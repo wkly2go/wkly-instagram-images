@@ -213,8 +213,6 @@
 
 /* 채팅 칸 '내 비서' 버튼 (2026-11-16) */
 .chat-dock-sec { display: inline-flex; align-items: center; gap: 3px; border: 0; background: none; cursor: pointer; font-family: inherit; font-weight: 600; }
-.chat-dock-h .icon-btn.sm { color: rgba(255,255,255,.85); }
-.chat-dock-h .icon-btn.sm:hover { color: #fff; background: rgba(255,255,255,.12); }
 
 /* 내 비서 설정 (이름 · 지침) */
 .asst-set { display: grid; gap: 12px; }

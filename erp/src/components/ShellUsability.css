@@ -43,7 +43,6 @@
 .app-page .topbar .one-box-hint { flex: none; font-size: var(--fs-cap); opacity: .8; }
 .app-page .topbar .one-box kbd { flex: none; color: inherit; border-color: currentColor; border-radius: 0; opacity: .85; font: 400 var(--fs-cap)/1.5 var(--mono); padding: 1px 5px; }
 .app-page .topbar .one-box:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; background: var(--white); color: var(--blue); }
-.app-page .chat-dock-h .icon-btn { min-width: 28px; min-height: 28px; }
 .app-page .chat-dock-resize:focus-visible::after { content: ''; position: absolute; top: 35%; bottom: 35%; left: 2px; width: 6px; background: var(--pink); }
 @media (min-width: 900px) {
   html:not(.side-rail) .app-page .body > .profile { width: 176px; padding: 10px 8px; gap: 8px; }
