@@ -1075,3 +1075,9 @@ html:not([data-theme="dark"]) .ast-fab:hover::before { animation-duration: 1.2s;
 .mcam-res { font-weight: 400; color: var(--tx-sub); font-size: var(--fs-body); }
 
 .cam-more { flex: 1 1 0; min-height: 44px; }
+
+/* 2026-11-29 대표 '사진과 영상을 찍어서 저장하게': the 촬영 button asks 사진 | 영상 just above the bottom menu */
+.cam-pick-scrim { position: fixed; inset: 0; z-index: 60; }
+.cam-pick { position: fixed; left: 10px; right: 10px; bottom: calc(66px + env(safe-area-inset-bottom, 0px)); display: flex; gap: 8px; padding: 8px; background: var(--nm-face); border: 1px solid var(--fx-stroke); border-radius: 6px; }
+.cam-pick .btn { flex: 1 1 0; min-height: 48px; justify-content: center; gap: 6px; }
+.cam-more { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }

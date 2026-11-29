@@ -604,8 +604,8 @@ button.kpi:hover, a.kpi:hover { border-color: var(--blue); }
 .guide-steps code { font: 700 var(--fs-cap) var(--mono); background: var(--white); border: 1px solid var(--line); padding: 0 4px; border-radius: 4px; color: var(--blue); }
 
 /* 이름 위 로고 (흰 로고 + 시리즈 블루 바탕만 허용) */
-.profile-logo { display: block; line-height: 0; border-radius: 6px; overflow: hidden; width: 160px; max-width: 100%; }
-.profile-logo img { width: 160px; max-width: 100%; height: auto; display: block; }
+.profile-logo { display: block; line-height: 0; width: 132px; max-width: 100%; margin: 6px 0 4px; }
+.profile-logo img { width: 132px; max-width: 100%; height: auto; display: block; }
 
 /* ---------- 새 버전 알림 띠 (자동 업데이트) ---------- */
 .update-bar { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 100; display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 16px; border-radius: 999px; background: var(--blue); color: var(--white); font-size: var(--fs-sm); font-weight: 600; box-shadow: 0 4px 14px rgba(11, 90, 36, 0.3); max-width: calc(100% - 32px); }
