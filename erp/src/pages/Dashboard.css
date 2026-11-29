@@ -28,7 +28,6 @@
 
 /* 업무 흐름: 점 격자 */
 .dash-flow-col i.f-done { background: var(--v9-ink, #5a5f69); } .dash-flow-col i.f-due { background: #a9a9a5; } .dash-flow-col i.f-late { background: var(--red); }
-.dash-flow-col.is-today i:not([class]), .dash-flow-col.is-today i[class=''] { background: var(--v9-accent-tint, #e9eeff); }
 
 /* 팀원 세로 막대 */
 
@@ -99,13 +98,11 @@ html[data-theme=dark] :is(.dash-body, .dash-kpi-l, .dash-kpi b, .dash-spark, .da
 .dash-flow-col i.f-done, .dash-legend i.f-done { background: linear-gradient(160deg, color-mix(in srgb, var(--v9-accent) 72%, #fff), var(--v9-accent)); box-shadow: 1px 2px 4px color-mix(in srgb, var(--v9-accent) 40%, transparent); }
 .dash-flow-col i.f-due, .dash-legend i.f-due { background: color-mix(in srgb, var(--v9-accent) 30%, #fff); box-shadow: 1px 2px 4px color-mix(in srgb, var(--v9-accent) 18%, transparent); }
 .dash-flow-col i.f-late, .dash-legend i.f-late { background: linear-gradient(160deg, #e9c4bc, #e9c4bc); box-shadow: 1px 2px 4px rgba(255, 138, 115, .4); }
-.dash-flow-col.is-today i:not([class]), .dash-flow-col.is-today i[class=''] { background: color-mix(in srgb, var(--v9-accent) 9%, #eef0f4); }
 .dash-legend i { width: 10px; height: 10px; border-radius: 3px; }
 .dash-vbar-track i.late, .dash-pill.bad::before { background: #e9c4bc; }
 /* 2026-11-28 대표 '간결하게 디자인 변경해': flat and small — thin flow strips instead of big blocks, one line per teammate,
    no gradients or inner shadows, tighter card padding. */
 .dash-card .dash-body { padding-top: 10px; padding-bottom: 12px; }
-.dash-flow-col i, .dash-flow-col.is-today i:not([class]), .dash-flow-col.is-today i[class=''] { aspect-ratio: auto; height: 5px; max-height: none; border-radius: 2px; background: #e9ebef; box-shadow: none; }
 .dash-flow-col i.f-done, .dash-legend i.f-done { background: var(--v9-ink, #5a5f69); box-shadow: none; }
 .dash-flow-col i.f-due, .dash-legend i.f-due, .dash-flow-col.is-today i.f-due { background: #b9bdc6; box-shadow: none; }
 .dash-flow-col i.f-late, .dash-legend i.f-late { background: var(--red); box-shadow: none; }

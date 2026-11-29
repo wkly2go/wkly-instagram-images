@@ -1,5 +1,5 @@
 import { useMemo, useRef, useEffect, useState } from 'react'
-import { Bot, CornerDownLeft, NotebookPen } from 'lucide-react'
+import { Bot, CornerDownLeft, ImagePlus, NotebookPen } from 'lucide-react'
 import { useRoomMessages } from '../lib/chat'
 import { Linkify } from './ui'
 
@@ -20,7 +20,19 @@ export function TaskAssistant(props: { roomId: string; agentId: string; name: st
  * context: 보낼 때마다 붙이는 화면 · 업무 정보 (함수면 보내는 순간에 읽음)
  */
 export function AssistantChat({ roomId, agentId, name, context, onMemo, quick, hint, useLabel, placeholder, className = '' }: { roomId: string; agentId: string; name: string; context: string | (() => string); onMemo?: (text: string) => void; quick: string[]; hint: string; useLabel?: string; placeholder?: string; className?: string }) {
-  const { messages, drafts, send } = useRoomMessages(roomId)
+  const { messages, drafts, send, sendFile } = useRoomMessages(roomId)
+  // 캡처 붙여넣기(Ctrl+V) · 사진 고르기 · 끌어다 놓기 → 비서 대화방에 올림 (비서가 최근 사진을 읽음 · 2026-11-29 대표 지시)
+  const [attached, setAttached] = useState(0)
+  const fileIn = useRef<HTMLInputElement>(null)
+  const addFiles = async (files: File[]) => {
+    const imgs = files.filter(f => f.type.startsWith('image/')).slice(0, 4)
+    if (!imgs.length || sending) return
+    setSending(true)
+    let n = 0
+    for (const f of imgs) { if (await sendFile(f)) n++; else break }
+    setSending(false)
+    if (n) setAttached(v => v + n)
+  }
   const [since] = useState(() => Date.now() - 2000)
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
@@ -40,7 +52,7 @@ export function AssistantChat({ roomId, agentId, name, context, onMemo, quick, h
     const ctx = typeof context === 'function' ? context() : context
     const ok = await send(`${ctx}${ASK_MARK}${question}`)
     setSending(false)
-    if (ok) setText('')
+    if (ok) { setText(''); setAttached(0) }
   }
 
   return (
@@ -65,6 +77,7 @@ export function AssistantChat({ roomId, agentId, name, context, onMemo, quick, h
             return (
               <div key={m.id} className={`task-ai-msg${mine ? ' mine' : ''}${m.pending ? ' pending' : ''}`}>
                 <div className="task-ai-bubble">
+                  {m.attachment && <span className="task-ai-att"><ImagePlus size={12} aria-hidden="true" /> {m.attachment.name || '사진'}</span>}
                   <Linkify text={body} />
                 </div>
                 {!mine && onMemo && (
@@ -83,6 +96,7 @@ export function AssistantChat({ roomId, agentId, name, context, onMemo, quick, h
           {waiting && !draft && <div className="task-ai-wait t-cap">{name}이(가) 확인하고 있어요…</div>}
         </div>
       )}
+      {attached > 0 && <p className="task-ai-wait t-cap">사진 {attached}장 올림 — 할 일을 적고 ‘묻기’</p>}
       <form
         className="task-ai-input"
         onSubmit={e => {
@@ -90,7 +104,12 @@ export function AssistantChat({ roomId, agentId, name, context, onMemo, quick, h
           void ask(text)
         }}
       >
-        <input className="input" value={text} onChange={e => setText(e.target.value)} placeholder={placeholder ?? `${name}에게 이 업무에 대해 물어보세요 (예: 법무사에 보낼 서류 목록 정리해 줘)`} maxLength={1000} />
+        <input ref={fileIn} type="file" accept="image/*" multiple hidden onChange={e => { const f = [...(e.target.files ?? [])]; e.target.value = ''; void addFiles(f) }} />
+        <button type="button" className="icon-btn" disabled={sending} onClick={() => fileIn.current?.click()} title="사진 · 캡처 넣기 (Ctrl+V 도 됨)"><ImagePlus size={14} /></button>
+        <input className="input" value={text} onChange={e => setText(e.target.value)}
+          onPaste={e => { const d = e.clipboardData; if (![...(d?.items ?? [])].some(i => i.kind === 'file')) return; e.preventDefault(); const files = [...(d.items ?? [])].filter(i => i.kind === 'file').map(i => i.getAsFile()).filter((f): f is File => !!f); void addFiles(files) }}
+          onDragOver={e => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault() }}
+          onDrop={e => { const f = [...(e.dataTransfer?.files ?? [])]; if (f.length) { e.preventDefault(); void addFiles(f) } }} placeholder={placeholder ?? `${name}에게 이 업무에 대해 물어보세요 (예: 법무사에 보낼 서류 목록 정리해 줘)`} maxLength={1000} />
         <button type="submit" className="btn btn-blue" disabled={!text.trim() || sending} aria-label="보내기">
           <CornerDownLeft size={13} aria-hidden="true" /> 묻기
         </button>
