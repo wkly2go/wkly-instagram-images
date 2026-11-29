@@ -28,3 +28,35 @@
 .company-switch { display: flex; align-items: center; gap: 8px; }
 .company-table.subs .c-title { white-space: nowrap; width: auto; }
 .company-table.subs .c-title i { display: block; margin-left: 0; }
+
+/* 2026-11-29 프로그램 구독 표: 두 줄 고정 높이 · 칸 폭 고정 · 긴 글은 한 줄에서 자름(전체는 말풍선 · 고치기 창) */
+.subs-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.subs-chips span { padding: 2px 8px; border: 1px solid var(--fx-stroke); border-radius: 4px; color: var(--tx-sub); font-size: var(--fs-body); }
+.subs-chips b { margin-left: 4px; font-weight: 600; color: var(--tx-title); font-family: var(--mono); }
+.subs-chips .warn, .subs-chips .warn b { color: var(--red); border-color: var(--red); }
+.subs-wrap { container-type: inline-size; border: 1px solid var(--fx-stroke); border-radius: 6px; }
+.subs-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: var(--fs-body); }
+.subs-table th { padding: 6px 10px; text-align: left; font-weight: 400; color: var(--tx-sub); background: var(--nm-flat, transparent); border-bottom: 1px solid var(--fx-stroke); white-space: nowrap; }
+.subs-table td { padding: 6px 10px; vertical-align: middle; border-bottom: 1px solid var(--v8-line); border-left: 1px solid var(--v8-line); overflow: hidden; }
+.subs-table td:first-child, .subs-table th:first-child { border-left: 0; }
+.subs-table tbody tr:last-child td { border-bottom: 0; }
+.subs-table tbody tr { cursor: pointer; }
+.subs-table tbody tr:hover td { background: var(--v9-accent-tint, transparent); }
+.subs-table td > *, .subs-table td { white-space: nowrap; text-overflow: ellipsis; }
+.subs-table td > div, .subs-table td > span, .subs-table td > b { display: block; overflow: hidden; text-overflow: ellipsis; line-height: 1.35; }
+.subs-table td > span { color: var(--tx-sub); }
+.subs-table b { font-weight: 600; color: var(--tx-title); }
+.subs-table i { font-style: normal; color: var(--tx-sub); margin-left: 6px; }
+.subs-table .s-due { width: 92px; }
+.subs-table .s-due b { font-family: var(--mono); }
+.subs-table .s-due b.near { color: var(--tx-body); }
+.subs-table .s-due b.soon { color: var(--red); }
+.subs-table .s-co { width: 78px; }
+.subs-table .s-amt { width: 156px; text-align: right; }
+.subs-table td.s-amt b { font-family: var(--mono); }
+.subs-table td.s-amt b.none { font-family: inherit; font-weight: 400; color: var(--tx-sub); }
+.subs-table .s-acct { width: 21%; }
+.subs-table .s-who { width: 14%; }
+.subs-table tr.ended td, .subs-table tr.ended b { color: var(--tx-sub); }
+@container (max-width: 900px) { .subs-table .s-who { display: none; } .subs-table .s-acct { width: 26%; } }
+@container (max-width: 640px) { .subs-table .s-acct, .subs-table .s-co { display: none; } .subs-table .s-amt { width: 112px; } .subs-table .s-due { width: 70px; } .subs-table th, .subs-table td { padding: 6px 8px; } }

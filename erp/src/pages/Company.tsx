@@ -161,21 +161,28 @@ function Subs() {
   const today = todayKey()
   const t = monthlyTotals(subs.data)
   const live = subs.data.filter(s => s.active), ended = subs.data.filter(s => !s.active)
+  // 2026-11-29 대표 '테이블 고도화 · 한눈에 식별 · 여백 금지': one compact two-line row per subscription — the long memo used to sit
+  // in a narrow last column and stretch every row to hundreds of px. The memo now rides under the name on one clipped line.
+  const dueText = (left: number | null) => (left == null ? '날짜 없음' : left === 0 ? '오늘' : left > 0 ? `D-${left}` : `${-left}일 지남`)
   const row = (s: CompanySub) => {
     const left = daysLeft(s.renew_on, today)
+    const perMonth = s.amount > 0 && s.cycle === '연' ? money(Math.round((s.amount / 12) * 100) / 100, s.currency) : ''
     return (
-      <tr key={s.id} className={s.active ? undefined : 'ended'}>
-        <td className="c-title"><button type="button" className="company-file" title="고치기" onClick={() => setEdit(s)}>{s.name}</button>{s.plan && <i>{s.plan}</i>}</td>
-        <td>{s.company}</td>
-        <td className="num">{money(s.amount, s.currency)} <i>/ {s.cycle}</i></td>
-        <td>{s.active ? <>{day(s.renew_on)} {left != null && <i className={left <= 7 ? 'soon' : undefined}>{left === 0 ? '오늘' : left > 0 ? `${left}일 뒤` : `${-left}일 지남`}</i>}</> : '해지함'}</td>
-        <td>{s.account || '–'}</td>
-        <td>{s.pay_with || '–'}</td>
-        <td>{s.used_by || '–'}</td>
-        <td className="c-memo">{s.memo}</td>
+      <tr key={s.id} className={s.active ? undefined : 'ended'} onClick={() => setEdit(s)} title="눌러서 고치기">
+        <td className="s-due">{s.active
+          ? <><b className={left != null && left <= 7 ? 'soon' : left != null && left <= 30 ? 'near' : undefined}>{dueText(left)}</b><span>{day(s.renew_on)}</span></>
+          : <><b>해지</b><span>–</span></>}</td>
+        <td className="s-name"><div><b>{s.name}</b>{s.plan && <i>{s.plan}</i>}</div><span title={s.memo || undefined}>{s.memo || '메모 없음'}</span></td>
+        <td className="s-co">{s.company}</td>
+        <td className="s-amt num">{s.amount > 0 ? <><b>{money(s.amount, s.currency)}</b><span>{s.cycle === '기타' ? '주기 기타' : `${s.cycle}마다`}{perMonth && ` · 월 ${perMonth}`}</span></> : <><b className="none">금액 미입력</b><span>{s.cycle === '기타' ? '주기 기타' : `${s.cycle}마다`}</span></>}</td>
+        <td className="s-acct"><div title={s.account || undefined}>{s.account || '계정 미입력'}</div><span title={s.pay_with || undefined}>{s.pay_with || '결제 수단 미입력'}</span></td>
+        <td className="s-who" title={s.used_by || undefined}>{s.used_by || '–'}</td>
       </tr>
     )
   }
+  const soon = live.filter(s => { const l = daysLeft(s.renew_on, today); return l != null && l <= 7 }).length
+  const month = live.filter(s => { const l = daysLeft(s.renew_on, today); return l != null && l <= 30 }).length
+  const blank = live.filter(s => !(s.amount > 0)).length
   return (
     <section className="section" aria-label="프로그램 구독" data-no-fold>
       <SectionHead title="프로그램 구독" count={t.active ? String(t.active) : undefined}
@@ -186,12 +193,20 @@ function Subs() {
       </p>
       {subs.error ? <Empty>불러오지 못했습니다. {subs.error}</Empty> : subs.loading ? <Empty>불러오는 중</Empty>
         : !subs.data.length ? <Empty>아직 적은 구독이 없습니다. 쓰고 있는 프로그램을 하나씩 넣어 두면 갱신 3일 전에 알려 드립니다.</Empty> : (
-          <div className="company-scroll">
-            <table className="table pay-grid company-table subs">
-              <thead><tr><th>프로그램</th><th>회사</th><th>금액</th><th>다음 결제</th><th>계정</th><th>결제 수단</th><th>쓰는 사람</th><th>메모</th></tr></thead>
-              <tbody>{live.map(row)}{ended.map(row)}</tbody>
-            </table>
-          </div>
+          <>
+            <div className="subs-chips">
+              <span className={soon ? 'warn' : undefined}>7일 안 결제 <b>{soon}</b></span>
+              <span>30일 안 결제 <b>{month}</b></span>
+              <span className={blank ? 'warn' : undefined}>금액 미입력 <b>{blank}</b></span>
+              {ended.length > 0 && <span>해지 <b>{ended.length}</b></span>}
+            </div>
+            <div className="company-scroll subs-wrap">
+              <table className="subs-table">
+                <thead><tr><th className="s-due">다음 결제</th><th>프로그램 · 메모</th><th className="s-co">회사</th><th className="s-amt">금액</th><th className="s-acct">계정 · 결제 수단</th><th className="s-who">쓰는 사람</th></tr></thead>
+                <tbody>{live.map(row)}{ended.map(row)}</tbody>
+              </table>
+            </div>
+          </>
         )}
       <p className="t-cap">관리자만 보는 칸입니다. 비밀번호와 카드 번호 전체는 적지 않습니다. 갱신일이 지나면 다음 회차로 저절로 넘어가고, 갱신 3일 전(연 구독은 14일 전에도) 관리자에게 알림이 갑니다.</p>
       {edit && <SubForm sub={edit === 'new' ? null : edit} onClose={() => setEdit(null)} />}
