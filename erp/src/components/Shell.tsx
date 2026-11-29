@@ -4,7 +4,7 @@ import { MobileAppBar, TopAppButton } from './InstallCard'
 import { useTheme } from '../lib/theme'
 import { menuColor } from '../lib/menuColors'
 import { startPcBridge } from '../lib/pcBridge'
-import { Camera, FolderArchive, PencilRuler, Truck, Inbox, Calculator, Sigma, Building2, Layers, GraduationCap, Ruler, BookOpen, Bookmark, Bot, ListTodo, Plus, Search, Briefcase, HardDrive, ChevronDown, ChevronLeft, PenLine, ChevronRight, CircleHelp, PanelLeftClose, PanelLeftOpen, ClipboardCheck, FolderKanban, Home, Library, Megaphone, MessageCircle, MoreHorizontal, Settings, Users, UserRound, Landmark, FileQuestion, HandCoins, type LucideIcon } from 'lucide-react'
+import { Camera, Video, FolderArchive, PencilRuler, Truck, Inbox, Calculator, Sigma, Building2, Layers, GraduationCap, Ruler, BookOpen, Bookmark, Bot, ListTodo, Plus, Search, Briefcase, HardDrive, ChevronDown, ChevronLeft, PenLine, ChevronRight, CircleHelp, PanelLeftClose, PanelLeftOpen, ClipboardCheck, FolderKanban, Home, Library, Megaphone, MessageCircle, MoreHorizontal, Settings, Users, UserRound, Landmark, FileQuestion, HandCoins, type LucideIcon } from 'lucide-react'
 import { accessSource, isDesktopApp } from '../lib/desktop'
 import { useAttendance } from '../lib/attendance'
 import { AssignTaskModal } from './AssignTask'
@@ -771,11 +771,11 @@ function MiniCalendar() {
   )
 }
 
-/** 로고: 흰 로고는 시리즈 블루 위에서만 (로고 규정 허용 조합). 로그인 카드 위에 씀 */
+/** 로그인 · 내려받기 카드 위 로고 — 2026-11-29 대표 '모바일 버전 로고 업데이트해': the blue tile was the last old logo; now the same black mark as the top bar */
 export function LogoTile() {
   return (
     <Link to="/" className="profile-logo" aria-label="THE WKLY 홈" style={{ alignSelf: 'center' }}>
-      <img src="/logo-on-series.svg" alt="WKLY" width={120} height={54} />
+      <img src="/wkly-logo-black.svg" alt="WKLY" width={120} height={38} />
     </Link>
   )
 }
@@ -907,6 +907,8 @@ function MobileNav({ active, summary }: { active: TabKey; summary: Summary }) {
   // 2026-11-29 대표 '카메라의 성능을 전부 사용할 수 있도록 카메라 원본 ui ux를 사용': '촬영' opens the phone's own camera app
   // (zoom · lenses · HDR). The in-page burst camera stays as a second choice on the save sheet.
   const [burst, setBurst] = useState(false)
+  const camcorder = useRef<HTMLInputElement>(null)
+  const [camPick, setCamPick] = useState(false)
   return (
     <>
       {burst && (
@@ -921,10 +923,24 @@ function MobileNav({ active, summary }: { active: TabKey; summary: Summary }) {
         e.target.value = ''
         if (list.length) { setBurst(false); setShots(list) }
       }} />
+      {/* 2026-11-29 대표 '사진과 영상을 찍어서 저장하게': the phone's own camcorder; the clip goes to the same drive folder */}
+      <input ref={camcorder} type="file" accept="video/*" capture="environment" hidden onChange={e => {
+        const list = Array.from(e.target.files ?? []).filter(f => f.type.startsWith('video/') || !f.type)
+        e.target.value = ''
+        if (list.length) { setBurst(false); setShots(list) }
+      }} />
+      {camPick && (
+        <div className="cam-pick-scrim" onClick={() => setCamPick(false)}>
+          <div className="cam-pick" role="dialog" aria-label="촬영 고르기" onClick={e => e.stopPropagation()}>
+            <button type="button" className="btn btn-primary" onClick={() => { setCamPick(false); camera.current?.click() }} title="휴대폰 카메라로 사진 찍기"><Camera size={16} aria-hidden="true" /> 사진</button>
+            <button type="button" className="btn btn-primary" onClick={() => { setCamPick(false); camcorder.current?.click() }} title="휴대폰 카메라로 영상 찍기"><Video size={16} aria-hidden="true" /> 영상</button>
+          </div>
+        </div>
+      )}
       {shots && (
-        <ErrorBoundary area="사진 저장">
+        <ErrorBoundary area="사진 · 영상 저장">
           <Suspense fallback={null}>
-            <CameraSave shots={shots} onMore={() => camera.current?.click()} onBurst={() => setBurst(true)} onClose={() => setShots(null)} />
+            <CameraSave shots={shots} onMore={() => camera.current?.click()} onVideo={() => camcorder.current?.click()} onBurst={() => setBurst(true)} onClose={() => setShots(null)} />
           </Suspense>
         </ErrorBoundary>
       )}
@@ -942,7 +958,7 @@ function MobileNav({ active, summary }: { active: TabKey; summary: Summary }) {
               </Link>
             )
           })}
-        <button type="button" className="m-cam" onClick={() => camera.current?.click()} title="휴대폰 카메라로 찍어 드라이브에 저장">
+        <button type="button" className={`m-cam${camPick ? ' on' : ''}`} onClick={() => setCamPick(v => !v)} aria-expanded={camPick} title="휴대폰 카메라로 사진 · 영상을 찍어 드라이브에 저장">
           <Camera size={20} aria-hidden="true" />
           촬영
         </button>

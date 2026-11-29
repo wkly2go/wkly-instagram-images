@@ -15,9 +15,22 @@ export function cameraFolder(ms: number, label: string): string {
   return `${kst(ms).slice(2, 10).replace(/-/g, '')}_${label}`
 }
 
-export function cameraFileName(ms: number, original: string, index = 0): string {
+/** extension for a clip whose name has none (phone camcorders sometimes hand over 'blob') */
+const VIDEO_EXT: Record<string, string> = { 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm', 'video/3gpp': '3gp', 'video/x-matroska': 'mkv' }
+
+export const isVideo = (f: { type: string; name: string }) => f.type.startsWith('video/') || (!f.type && /\.(mp4|mov|m4v|webm|3gp|mkv)$/i.test(f.name))
+
+/** '사진 2장' · '영상 1개' · '사진 2장 · 영상 1개' */
+export function shotCount(files: { type: string; name: string }[]): string {
+  const v = files.filter(isVideo).length
+  const p = files.length - v
+  return [p ? `사진 ${p}장` : '', v ? `영상 ${v}개` : ''].filter(Boolean).join(' · ')
+}
+
+export function cameraFileName(ms: number, original: string, index = 0, mime = ''): string {
   const iso = kst(ms)
-  const ext = (/\.([A-Za-z0-9]{2,5})$/.exec(original)?.[1] ?? 'jpg').toLowerCase()
+  const base = mime.split(';')[0].trim().toLowerCase()
+  const ext = (/\.([A-Za-z0-9]{2,5})$/.exec(original)?.[1] ?? VIDEO_EXT[base] ?? (base.startsWith('video/') ? 'mp4' : 'jpg')).toLowerCase()
   return `${iso.slice(2, 10).replace(/-/g, '')}_${iso.slice(11, 19).replace(/:/g, '')}${index ? `_${index + 1}` : ''}.${ext}`
 }
 
