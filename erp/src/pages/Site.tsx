@@ -13,6 +13,7 @@ import { ProjectOptions } from '../components/ProjectOptions'
 import { createPortal } from 'react-dom'
 import { Camera, Check, ImagePlus, ListChecks, MapPin, Trash2, Upload, X } from 'lucide-react'
 import { Shell } from '../components/Shell'
+import { ShootButton } from '../components/ShootButton'
 import { SiteSurveySection } from '../components/SiteSurvey'
 import { Button, SectionHead } from '../components/ui'
 import { useAction, useApp, useAsync } from '../lib/app'
@@ -253,7 +254,7 @@ export function SiteBody({ projectId }: { projectId?: string }) {
 function useUpload(project: Project, after?: (shots: SiteShot[]) => void) {
   const { api } = useApp()
   const { busy, run } = useAction()
-  const upload = (files: FileList | null) =>
+  const upload = (files: FileList | File[] | null) =>
     files?.length &&
     run(async () => {
       const out: SiteShot[] = []
@@ -306,10 +307,9 @@ function PhotoTab({ project, projects }: { project: Project; projects: Project[]
   return (
     <section className="section">
       <div className="site-upload">
-        <label className={`btn btn-blue site-cam ${busy ? 'disabled' : ''}`}>
+        <ShootButton className="btn btn-blue site-cam" disabled={busy} onFiles={files => upload(files)}>
           <Camera size={18} /> 사진 찍기
-          <input type="file" accept="image/*" capture="environment" hidden disabled={busy} onChange={e => (upload(e.target.files), (e.target.value = ''))} />
-        </label>
+        </ShootButton>
         <label className={`btn btn-outline ${busy ? 'disabled' : ''}`}>
           <ImagePlus size={18} /> 앨범에서
           <input type="file" accept="image/*" multiple hidden disabled={busy} onChange={e => (upload(e.target.files), (e.target.value = ''))} />
@@ -576,10 +576,9 @@ function PlanTab({ project, projects }: { project: Project; projects: Project[] 
           <Upload size={18} /> 도면 올리기
           <input type="file" accept="image/*" hidden disabled={busy} onChange={e => (addPlan(e.target.files), (e.target.value = ''))} />
         </label>
-        <label className={`btn btn-outline ${shotBusy ? 'disabled' : ''}`}>
+        <ShootButton className="btn btn-outline" disabled={shotBusy} onFiles={files => uploadShots(files)}>
           <Camera size={18} /> 찍어서 배치
-          <input type="file" accept="image/*" capture="environment" hidden disabled={shotBusy} onChange={e => (uploadShots(e.target.files), (e.target.value = ''))} />
-        </label>
+        </ShootButton>
       </div>
       <span className="t-cap">도면은 이미지(JPG · PNG)로 올립니다. PDF 도면은 화면 캡처나 이미지로 저장해 올려 주세요.</span>
       {data.plans.length > 0 && (movingPlan ? (

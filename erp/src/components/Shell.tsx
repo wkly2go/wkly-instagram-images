@@ -39,6 +39,7 @@ import './ShellUsability.css'
 const QuickChat = lazy(() => import('../pages/Quick').then(m => ({ default: m.QuickChat })))
 const MediaDeck = lazy(() => import('./MediaDeck'))
 const CameraSave = lazy(() => import('./CameraSave'))
+const MultiCamera = lazy(() => import('./MultiCamera'))
 const AssistantFloat = lazy(() => import('./AssistantFloat').then(m => ({ default: m.AssistantFloat })))
 
 export type TabKey = 'design' | 'designOrders' | 'designCards' | 'designPrices' | 'ilwi' | 'designVendors' | 'designMaterials' | 'designLearn' | 'tenders' | 'leads' | 'sales' | 'home' | 'my' | 'reportTemplates' | 'approvals' | 'chat' | 'work' | 'projects' | 'clients' | 'library' | 'drive' | 'boards' | 'company' | 'team' | 'site' | 'agents' | 'ads' | 'ledger' | 'interviewQuestions' | 'gov' | 'admin'
@@ -897,17 +898,26 @@ function MobileNav({ active, summary }: { active: TabKey; summary: Summary }) {
   // 2026-11-29 대표 '하단에 카메라를 넣고': the phone camera opens straight away; shots are saved to the drive folder by CameraSave
   const camera = useRef<HTMLInputElement>(null)
   const [shots, setShots] = useState<File[] | null>(null)
+  // 연속 촬영 (2026-11-29 대표 '여러 장을 한 번에 찍어서 저장'): 화면 안 카메라로 여러 장 → 한 번에 저장. 못 켜면 그 화면에서 기본 카메라로
+  const [burst, setBurst] = useState(false)
   return (
     <>
+      {burst && (
+        <ErrorBoundary area="연속 촬영">
+          <Suspense fallback={null}>
+            <MultiCamera onCancel={() => setBurst(false)} onNative={() => camera.current?.click()} onDone={files => { setBurst(false); setShots(files) }} />
+          </Suspense>
+        </ErrorBoundary>
+      )}
       <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={e => {
         const list = Array.from(e.target.files ?? []).filter(f => f.type.startsWith('image/') || !f.type)
         e.target.value = ''
-        if (list.length) setShots(list)
+        if (list.length) { setBurst(false); setShots(list) }
       }} />
       {shots && (
         <ErrorBoundary area="사진 저장">
           <Suspense fallback={null}>
-            <CameraSave shots={shots} onMore={() => camera.current?.click()} onClose={() => setShots(null)} />
+            <CameraSave shots={shots} onMore={() => setBurst(true)} onClose={() => setShots(null)} />
           </Suspense>
         </ErrorBoundary>
       )}
@@ -925,7 +935,7 @@ function MobileNav({ active, summary }: { active: TabKey; summary: Summary }) {
               </Link>
             )
           })}
-        <button type="button" className="m-cam" onClick={() => camera.current?.click()} title="사진 찍어 드라이브에 저장">
+        <button type="button" className="m-cam" onClick={() => setBurst(true)} title="여러 장을 이어서 찍어 드라이브에 저장">
           <Camera size={20} aria-hidden="true" />
           촬영
         </button>
