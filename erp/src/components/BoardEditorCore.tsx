@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Excalidraw, exportToBlob, exportToSvg } from '@excalidraw/excalidraw'
 import '@excalidraw/excalidraw/index.css'
 import { convertToExcalidrawElements } from '@excalidraw/excalidraw'
-import { ArrowLeft, Frame, LayoutPanelTop, ChevronDown, ChevronUp, Copy, Download, FileDown, FileUp, Figma, Link2, Map as MapIcon, Maximize2, Minimize2, Plus, Presentation, Upload, Users, X, AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, AlignHorizontalSpaceAround, AlignVerticalSpaceAround } from 'lucide-react'
+import { ArrowLeft, Frame, LayoutPanelTop, ChevronDown, ChevronUp, Copy, Download, FileDown, FileUp, Figma, Link2, Map as MapIcon, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, Plus, Presentation, Upload, Users, X, AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, AlignHorizontalSpaceAround, AlignVerticalSpaceAround } from 'lucide-react'
 import { Link } from '../lib/router'
 import { boardFilePath, boardLink, boardTitle, copyText, mergeElements, pool, saveDelay, sceneForSave, sceneSignature, type BoardElement, type BoardFileRef, type BoardScene } from '../lib/board'
 import type { BoardApi, BoardLive, BoardPeer, ProjectBoard } from '../lib/boardApi'
@@ -101,18 +101,32 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
   const room = useRef<CursorRoom | null>(null)
   const [cursors, setCursors] = useState<CursorPeer[]>([])
 
-  // 전체 화면 (브라우저 전체 화면 · Esc 로 나옴)
+  // 넓게 펼치기: 왼쪽 메뉴는 그대로 두고 그 오른쪽을 모두 씀 · '메뉴 숨기기'를 누르면 창 전체 (Esc 는 그리기 도구가 쓰므로 단추로만 나옴)
+  // (예전엔 브라우저 전체 화면이라 메뉴까지 사라졌음 — 2026-11-29 대표 '왼쪽 기본 네비게이션은 고정시키고 확장 · 숨김 버튼으로 최대 사이즈')
+  const [navHidden, setNavHidden] = useState(() => { try { return localStorage.getItem('wkly-board-nav-hidden') === '1' } catch { return false } })
+  const [navEdge, setNavEdge] = useState(0)
+  const [topEdge, setTopEdge] = useState(0)
   useEffect(() => {
-    const on = () => setFull(document.fullscreenElement === wrap.current)
-    document.addEventListener('fullscreenchange', on)
-    return () => document.removeEventListener('fullscreenchange', on)
-  }, [])
-  const toggleFull = async () => {
-    try {
-      if (document.fullscreenElement) await document.exitFullscreen()
-      else await wrap.current?.requestFullscreen()
-    } catch { toast('이 브라우저에서는 전체 화면을 쓸 수 없습니다.') }
-  }
+    if (!full) return
+    const measure = () => {
+      const r = document.querySelector('.app-page aside.profile')?.getBoundingClientRect()
+      setNavEdge(r && r.width > 40 && r.right < window.innerWidth * 0.5 ? Math.round(r.right) : 0)
+      const t = document.querySelector('.app-page .topbar')?.getBoundingClientRect()
+      setTopEdge(t && t.height > 20 && t.bottom < window.innerHeight * 0.3 ? Math.round(t.bottom) : 0)
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [full])
+  const toggleFull = () => setFull(f => !f)
+  const toggleNav = () => setNavHidden(h => { try { localStorage.setItem('wkly-board-nav-hidden', h ? '0' : '1') } catch { /* 저장 못 해도 동작 */ } return !h })
+  const maxed = full && navHidden
+  // 메뉴를 숨기면 위쪽 바 · 왼쪽 메뉴를 아예 치움(겹쳐 덮지 않음 — 위쪽 바가 더 위 층이라 눌림을 가로챔)
+  useEffect(() => {
+    if (!maxed) return
+    document.documentElement.setAttribute('data-board-max', '1')
+    return () => document.documentElement.removeAttribute('data-board-max')
+  }, [maxed])
 
   /** 보관함 사진 → Excalidraw 파일 (이미 화면에 있는 것은 건너뜀) */
   const loadFiles = useCallback(async (refs: Record<string, BoardFileRef>, have: Set<string>) => {
@@ -594,7 +608,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
   // 접속 표시(팀원끼리) + 커서가 보이는 사람(팀원 · 외부인)
   const others = [...new Map([...peers, ...cursors].filter(p => p.id !== me.id).map(p => [p.id, p.name])).entries()].map(([id, name]) => ({ id, name }))
   return (
-    <div className={`board-page${embedded ? ' embedded' : ''}${full ? ' is-full' : ''}`} ref={wrap}>
+    <div className={`board-page${embedded ? ' embedded' : ''}${full ? ' is-full' : ''}`} ref={wrap} style={full ? { left: maxed ? 0 : navEdge, top: maxed ? 0 : topEdge } : undefined}>
       <div className="board-bar">
         {!embedded && (board?.project_id ? <Link to={`/projects?id=${board.project_id}`} className="board-back" title="프로젝트로"><ArrowLeft size={14} /> 프로젝트</Link> : <Link to="/boards" className="board-back" title="화이트보드 목록으로"><ArrowLeft size={14} /> 화이트보드</Link>)}
         <input className="board-title" value={title} maxLength={60} aria-label="보드 이름" onChange={e => setTitle(e.target.value)} onBlur={() => void rename()} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} disabled={!board || guest} />
@@ -612,7 +626,8 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
         </>}
         <button type="button" className={`btn btn-outline btn-sm board-toolsbtn${toolsOn ? ' on' : ''}`} onClick={() => toggleTools(!toolsOn)} aria-expanded={toolsOn} title={toolsOn ? '도구 줄 · 전체 보기 지도 접기' : '페이지 · 내보내기 · 피그마 · 전체 보기 지도 펼치기'}>{toolsOn ? <ChevronUp size={13} /> : <ChevronDown size={13} />} 도구</button>
         {!guest && board && <button type="button" className="btn btn-outline btn-sm board-linkbtn" onClick={() => void copyLink()} title="이 보드 주소 복사 — AI 에게 붙여 주면 이 보드를 찾아 고칩니다"><Link2 size={13} /> 주소 복사</button>}
-        <button type="button" className="icon-btn board-full" onClick={() => void toggleFull()} title={full ? '전체 화면 끝 (Esc)' : '전체 화면'} aria-label={full ? '전체 화면 끝' : '전체 화면'}>{full ? <Minimize2 size={14} /> : <Maximize2 size={14} />}</button>
+        {full && (navEdge > 0 || navHidden) && <button type="button" className="icon-btn board-navbtn" onClick={toggleNav} title={navHidden ? '왼쪽 메뉴 보이기' : '왼쪽 메뉴 숨기기 (최대 크기)'} aria-label={navHidden ? '왼쪽 메뉴 보이기' : '왼쪽 메뉴 숨기기'} aria-pressed={navHidden}>{navHidden ? <PanelLeftOpen size={14} /> : <PanelLeftClose size={14} />}</button>}
+        <button type="button" className="icon-btn board-full" onClick={toggleFull} title={full ? '넓게 펼치기 끝' : '넓게 펼치기 (왼쪽 메뉴는 그대로)'} aria-label={full ? '넓게 펼치기 끝' : '넓게 펼치기'}>{full ? <Minimize2 size={14} /> : <Maximize2 size={14} />}</button>
         {embedded && onClose && <button type="button" className="icon-btn" onClick={onClose} title="보드 닫기" aria-label="보드 닫기"><X size={14} /></button>}
       </div>
       {selFrame && !readOnly && (() => {
