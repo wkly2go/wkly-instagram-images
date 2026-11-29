@@ -1141,6 +1141,9 @@ export function createDemoApi(): Api {
     async finishPcCommand() {
       return false
     },
+    async assistantNotes() { return [] },
+    async addAssistantNote() { throw new ApiError('업무 노트는 운영 계정에서만 씁니다.') },
+    async removeAssistantNote() {},
     async assistantPermissions() {
       return demoPowers
     },

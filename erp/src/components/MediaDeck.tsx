@@ -2,8 +2,8 @@
 // 화면 크기는 아이폰 · 아이패드 크기와 맥북 13인치로 변경할 수 있는 스위치'). The look follows the reference device the CEO sent:
 // white body, dark screen with a status line, speaker grille, and a key pad (two large keys, two small).
 // Videos play only through each platform's own embed player. Nothing is saved on the server; recent links stay in this browser.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { BatteryFull, ChevronDown, ChevronUp, Flame, Signal, UserRound, Wifi } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { BatteryFull, Camera, ChevronDown, ChevronUp, Flame, MessageCircle, Music2, Play, Signal, UserRound, Wifi } from 'lucide-react'
 import './MediaDeck.css'
 import { useApp } from '../lib/app'
 import { DEVICES, fitScale, EMBED_SANDBOX, mergePopular, OUR_ACCOUNTS, oursBlocked, oursFeed, phoneFeed, PLATFORM_LABEL, viewsLabel, type Device, type Media, type Platform } from '../lib/mediaEmbed'
@@ -11,6 +11,16 @@ import { DEVICES, fitScale, EMBED_SANDBOX, mergePopular, OUR_ACCOUNTS, oursBlock
 const KEYS: Platform[] = ['youtube', 'instagram', 'tiktok']
 const TAB_KEY = 'wkly-media-tab'
 const FEED_NAME: Record<Platform, string> = { youtube: 'Shorts', instagram: 'Reels', tiktok: 'TikTok' }
+// 아이폰처럼: 홈 화면의 앱을 눌러 열고, 아래 홈 막대를 누르거나 위로 밀면 홈으로 (2026-11-29 대표 '실제 아이폰을 사용하는 것 같은 화면 구성과 기능')
+type PhoneApp = 'home' | 'chat' | Platform
+const APP_KEY = 'wkly-phone-app'
+const APPS: { key: Exclude<PhoneApp, 'home'>; label: string; icon: ReactNode }[] = [
+  { key: 'chat', label: '채팅', icon: <MessageCircle size={30} /> },
+  { key: 'youtube', label: 'YouTube', icon: <Play size={30} /> },
+  { key: 'instagram', label: 'Instagram', icon: <Camera size={30} /> },
+  { key: 'tiktok', label: 'TikTok', icon: <Music2 size={30} /> },
+]
+const today = () => new Date().toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' })
 const clock = () => new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })
 
 /**
@@ -19,8 +29,10 @@ const clock = () => new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', mi
  * rail) move through the popular list like swiping a shorts feed. Nothing opens a new window. The list is the popular
  * videos already collected in the 트렌드 · 밈 research (YouTube popular ranking · TikTok / Instagram picks).
  */
-export default function MediaDeck() {
+export default function MediaDeck({ chat, unread = 0 }: { chat?: ReactNode; unread?: number }) {
   const { api } = useApp()
+  const [app, setApp] = useState<PhoneApp>(() => { try { const v = localStorage.getItem(APP_KEY) as PhoneApp | null; return v && (v === 'home' || APPS.some(a => a.key === v)) ? v : 'home' } catch { return 'home' } })
+  const dragY = useRef<number | null>(null)
   const device: Device = 'iphone'
   const [all, setAll] = useState<Media[] | null>(null)
   const [tab, setTab] = useState<Platform>(() => {
@@ -92,6 +104,12 @@ export default function MediaDeck() {
       /* 저장 못 해도 화면은 그대로 */
     }
   }
+  const open = (a: PhoneApp) => {
+    if (a !== 'home' && a !== 'chat') pick(a)
+    setApp(a)
+    try { localStorage.setItem(APP_KEY, a) } catch { /* 저장 못 해도 화면은 그대로 */ }
+  }
+  const video = app !== 'home' && app !== 'chat'
   const wheelAt = useRef(0)
   const ours = OUR_ACCOUNTS[tab]
 
@@ -118,7 +136,7 @@ export default function MediaDeck() {
       <div className="md-body">
         <div className="md-area" ref={area}>
           <div className="md-screen" style={{ width: sw, height: sh, borderRadius: Math.round(52 * scale) }}>
-            <div className="md-inner" style={{ width: spec.w, height: spec.h, transform: `scale(${scale})` }}>
+            <div className={`md-inner md-app-${video ? 'video' : app}`} style={{ width: spec.w, height: spec.h, transform: `scale(${scale})` }}>
               <div className="md-status" aria-hidden="true">
                 <span className="md-time">{time}</span>
                 <span className="md-island" />
@@ -128,10 +146,24 @@ export default function MediaDeck() {
                   <BatteryFull size={24} />
                 </span>
               </div>
-              <button type="button" className={`md-ours${mine ? ' on' : ''}`} onClick={() => { setMine(v => !v); setAt(0); setSlide(0) }} aria-pressed={mine} title={mine ? `${PLATFORM_LABEL[tab]} 한국 인기 영상으로` : `우리 ${PLATFORM_LABEL[tab]} 계정 보기${ours ? ` — ${ours.name}` : ''}`}>
+              {app === 'home' && (
+                <div className="md-springboard">
+                  <div className="md-widget" aria-hidden="true"><span>{today()}</span><b>{time}</b></div>
+                  <div className="md-dock" role="group" aria-label="앱">
+                    {APPS.filter(a => a.key !== 'chat' || chat).map(a => (
+                      <button key={a.key} type="button" className="md-appicon" onClick={() => open(a.key)} title={`${a.label} 열기`}>
+                        <span className="md-appglyph">{a.icon}{a.key === 'chat' && unread > 0 && <i className="md-badge">{unread > 99 ? '99+' : unread}</i>}</span>
+                        <em>{a.label}</em>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {app === 'chat' && <div className="md-chatapp quick q2">{chat}</div>}
+              {video && <button type="button" className={`md-ours${mine ? ' on' : ''}`} onClick={() => { setMine(v => !v); setAt(0); setSlide(0) }} aria-pressed={mine} title={mine ? `${PLATFORM_LABEL[tab]} 한국 인기 영상으로` : `우리 ${PLATFORM_LABEL[tab]} 계정 보기${ours ? ` — ${ours.name}` : ''}`}>
                 {mine ? <Flame size={20} /> : <UserRound size={20} />}
-              </button>
-              {now ? (
+              </button>}
+              {!video ? null : now ? (
                 <div className="md-frame">
                   {shown && slides ? (
                     <div className="md-native">
@@ -189,16 +221,11 @@ export default function MediaDeck() {
                   <p className="md-empty">{all === null ? '영상을 불러오는 중…' : mine ? (ours ? `우리 ${PLATFORM_LABEL[tab]} 게시물을 아직 받지 못했습니다. 3시간마다 자동으로 채워집니다.` : `우리 ${PLATFORM_LABEL[tab]} 계정이 아직 등록되지 않았습니다. 계정 이름을 알려 주시면 연결합니다.`) : `${PLATFORM_LABEL[tab]} 한국 인기 영상을 아직 받지 못했습니다. 하루 두 번 자동으로 채워집니다.`}</p>
                 </div>
               )}
-              <span className="md-homebar" aria-hidden="true" />
+              <button type="button" className="md-homebar" disabled={app === 'home'} onClick={() => open('home')} title="홈 화면으로 (누르거나 위로 밀기)" aria-label="홈 화면으로"
+                onPointerDown={e => { dragY.current = e.clientY; (e.target as HTMLElement).setPointerCapture?.(e.pointerId) }}
+                onPointerUp={e => { if (dragY.current !== null && dragY.current - e.clientY > 24) open('home'); dragY.current = null }} />
             </div>
           </div>
-        </div>
-        <div className="md-keys">
-          {KEYS.map(k => (
-            <button key={k} type="button" className={`md-key big md-plat ${k}${tab === k ? ' on' : ''}`} onClick={() => pick(k)} title={`${PLATFORM_LABEL[k]} 인기 영상 보기`}>
-              {PLATFORM_LABEL[k]}
-            </button>
-          ))}
         </div>
       </div>
     </div>

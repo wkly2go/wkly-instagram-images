@@ -177,3 +177,29 @@
 .md-dots { position: absolute; left: 0; right: 0; bottom: 96px; display: flex; justify-content: center; gap: 5px; pointer-events: none; }
 .md-dots i { width: 6px; height: 6px; border-radius: 50%; background: rgba(255, 255, 255, .45); }
 .md-dots i.on { background: #fff; }
+
+/* ── 아이폰처럼 (2026-11-29 대표 '실제 아이폰을 사용하는 것 같은 화면 구성과 기능'): 홈 화면 · 앱 열기 · 홈 막대 ──
+   상표 그림은 쓰지 않고 뜻이 통하는 기호만. 움직임은 앱을 열 때(사람이 눌렀을 때) 한 번뿐. */
+.md-inner.md-app-home, .md-inner.md-app-chat { background: linear-gradient(165deg, #f4f5f7, #dfe2e7 60%, #cfd3da); color: var(--tx-title); }
+.md-inner.md-app-chat { background: var(--nm-face, #f4f5f7); }
+.md-inner.md-app-home .md-status, .md-inner.md-app-chat .md-status { color: var(--tx-title); }
+.md-springboard { position: absolute; inset: 54px 0 0; display: flex; flex-direction: column; justify-content: space-between; padding: 26px 22px 34px; animation: md-open .22s ease-out; }
+.md-widget { display: grid; gap: 2px; text-align: center; color: var(--tx-title); }
+.md-widget span { font-size: 17px; color: var(--tx-sub); }
+.md-widget b { font: 600 84px/1 var(--mono, ui-monospace, monospace); letter-spacing: -.02em; }
+.md-dock { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; padding: 16px 14px 12px; border-radius: 30px; background: rgba(255, 255, 255, .55); border: 1px solid rgba(255, 255, 255, .8); }
+.md-appicon { display: grid; justify-items: center; gap: 6px; padding: 0; border: 0; background: none; cursor: pointer; color: var(--tx-title); }
+.md-appicon em { font-style: normal; font-size: 12px; color: var(--tx-body); }
+.md-appglyph { position: relative; width: 62px; height: 62px; display: grid; place-items: center; border-radius: 15px; background: var(--ink-strong, #3d4047); color: #fff; border: 1px solid rgba(0, 0, 0, .12); transition: transform .12s ease; }
+.md-appicon:active .md-appglyph { transform: scale(.92); }
+.md-appicon:focus-visible .md-appglyph { outline: 2px solid var(--tx-title); outline-offset: 2px; }
+.md-badge { position: absolute; top: -6px; right: -6px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--red); color: #fff; font: 600 12px/20px var(--mono, monospace); font-style: normal; text-align: center; }
+.md-inner .md-chatapp.quick.q2 { position: absolute; inset: 54px 0 22px; width: auto; height: auto; min-height: 0; max-height: none; }
+.md-chatapp { position: absolute; inset: 54px 0 22px; display: flex; flex-direction: column; min-height: 0; overflow: hidden; animation: md-open .22s ease-out; font-size: 15px; }
+.md-chatapp > * { min-height: 0; flex: 1; }
+.md-inner.md-app-video .md-frame, .md-inner.md-app-video .md-home { animation: md-open .22s ease-out; }
+.md-homebar { pointer-events: auto; border: 0; padding: 0; cursor: pointer; background-clip: content-box; box-sizing: content-box; padding-block: 9px; bottom: -1px; touch-action: none; }
+.md-homebar:disabled { cursor: default; }
+.md-inner.md-app-home .md-homebar, .md-inner.md-app-chat .md-homebar { background-color: rgba(47, 50, 56, .85); }
+@keyframes md-open { from { transform: scale(.9); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .md-springboard, .md-chatapp, .md-inner.md-app-video .md-frame, .md-inner.md-app-video .md-home { animation: none; } }

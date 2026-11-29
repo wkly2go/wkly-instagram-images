@@ -275,6 +275,10 @@ export interface Api extends SalesStrategyApi, SalesApi, GrowthApi, SalesReportA
   listPcCommands(): Promise<{ id: string; kind: string; args: Record<string, unknown>; room_id: string | null; created_at: string }[]>
   finishPcCommand(id: string, status: '완료' | '거절' | '실패'): Promise<boolean>
   /** 내 비서 권한 (2026-11-28): 비서가 요청한 것 · 내가 허용한 것. 허용 · 회수는 주인만 화면에서 */
+  /** 내 비서 업무 노트 (비서가 배운 것 · 주인만 봄) */
+  assistantNotes(): Promise<{ id: string; note: string; created_at: string }[]>
+  addAssistantNote(note: string): Promise<void>
+  removeAssistantNote(id: string): Promise<void>
   assistantPermissions(): Promise<{ capability: string; status: '요청' | '허용' | '거절'; reason: string }[]>
   decideAssistantPermission(capability: string, allow: boolean): Promise<void>
   listMessages(roomId: string, limit?: number): Promise<ChatMessage[]>

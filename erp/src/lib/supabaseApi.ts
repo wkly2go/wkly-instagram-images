@@ -425,6 +425,16 @@ export function createSupabaseApi(url: string, key: string): Api {
     async finishPcCommand(id, status) {
       return !!must(await sb.rpc('pc_command_finish', { p_id: id, p_status: status }))
     },
+    async assistantNotes() {
+      return must(await sb.from('assistant_notes').select('id, note, created_at').order('created_at')) as { id: string; note: string; created_at: string }[]
+    },
+    async addAssistantNote(note) {
+      const { data } = await sb.auth.getUser()
+      must(await sb.from('assistant_notes').insert({ owner_id: data.user?.id, note }))
+    },
+    async removeAssistantNote(id) {
+      must(await sb.from('assistant_notes').delete().eq('id', id))
+    },
     async assistantPermissions() {
       return must(await sb.from('assistant_permissions').select('capability, status, reason')) as { capability: string; status: '요청' | '허용' | '거절'; reason: string }[]
     },

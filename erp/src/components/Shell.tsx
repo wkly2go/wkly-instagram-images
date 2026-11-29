@@ -354,8 +354,8 @@ function ChatDock() {
             채팅
             {unread > 0 && <span className="side-n">{unread > 99 ? '99+' : unread}</span>}
           </button>
-          <button type="button" role="tab" aria-selected={media} className={media ? 'on' : ''} onClick={() => { if (!media) flipMedia() }} title="SNS 인기 영상 보기 — 유튜브 · 인스타그램 · 틱톡">
-            SNS
+          <button type="button" role="tab" aria-selected={media} className={media ? 'on' : ''} onClick={() => { if (!media) flipMedia() }} title="아이폰 화면 — 채팅 · 유튜브 · 인스타그램 · 틱톡 앱">
+            아이폰
           </button>
         </div>
         <span className="grow" />
@@ -372,7 +372,13 @@ function ChatDock() {
         <div className="chat-dock-in md-host">
           <ErrorBoundary area="영상 보기">
             <Suspense fallback={<span className="t-cap" style={{ padding: 12 }}>화면 불러오는 중…</span>}>
-              <MediaDeck />
+              <MediaDeck unread={unread} chat={
+                <ErrorBoundary area="채팅">
+                  <Suspense fallback={<span className="t-cap" style={{ padding: 12 }}>대화 불러오는 중…</span>}>
+                    <QuickChat rooms={rooms} />
+                  </Suspense>
+                </ErrorBoundary>
+              } />
             </Suspense>
           </ErrorBoundary>
         </div>
