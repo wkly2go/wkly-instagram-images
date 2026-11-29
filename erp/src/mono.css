@@ -1072,3 +1072,4 @@ html:not([data-theme="dark"]) .ast-fab:hover::before { animation-duration: 1.2s;
 .mcam-shutter span { width: 52px; height: 52px; border-radius: 50%; background: var(--ink-strong, #3d4047); }
 .mcam-shutter:disabled { opacity: .4; }
 .mcam-shutter:active span { transform: scale(.92); }
+.mcam-res { font-weight: 400; color: var(--tx-sub); font-size: var(--fs-body); }

@@ -13,6 +13,7 @@ export default function MultiCamera({ onDone, onCancel, onNative, doneLabel = '�
   const [error, setError] = useState('')
   const [shots, setShots] = useState<Shot[]>([])
   const [busy, setBusy] = useState(false)
+  const [res, setRes] = useState('')            // 마지막으로 찍힌 사진 크기 (화질 확인용)
   const shotsRef = useRef<Shot[]>([])
   shotsRef.current = shots
 
@@ -23,6 +24,16 @@ export default function MultiCamera({ onDone, onCancel, onNative, doneLabel = '�
         if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error('none'), { name: 'Unsupported' })
         const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 } } })
         if (!alive) { s.getTracks().forEach(t => t.stop()); return }
+        // 화질: 카메라가 낼 수 있는 가장 큰 해상도로 올리고(기기마다 다름) 초점 · 노출은 계속 맞추게 함
+        const track = s.getVideoTracks()[0]
+        try {
+          const cap = (track.getCapabilities?.() ?? {}) as { width?: { max?: number }; height?: { max?: number }; focusMode?: string[]; exposureMode?: string[]; whiteBalanceMode?: string[] }
+          const adv: Record<string, unknown> = {}
+          if (cap.focusMode?.includes('continuous')) adv.focusMode = 'continuous'
+          if (cap.exposureMode?.includes('continuous')) adv.exposureMode = 'continuous'
+          if (cap.whiteBalanceMode?.includes('continuous')) adv.whiteBalanceMode = 'continuous'
+          await track.applyConstraints({ ...(cap.width?.max && cap.height?.max ? { width: { ideal: cap.width.max }, height: { ideal: cap.height.max } } : {}), ...(Object.keys(adv).length ? { advanced: [adv as MediaTrackConstraintSet] } : {}) })
+        } catch { /* 못 올려도 처음 받은 해상도로 찍음 */ }
         stream.current = s
         if (video.current) { video.current.srcObject = s; await video.current.play().catch(() => {}) }
         setReady(true)
@@ -45,17 +56,25 @@ export default function MultiCamera({ onDone, onCancel, onNative, doneLabel = '�
     try {
       let blob: Blob | null = null
       const track = stream.current?.getVideoTracks()[0]
-      const IC = (window as unknown as { ImageCapture?: new (t: MediaStreamTrack) => { takePhoto: () => Promise<Blob> } }).ImageCapture
-      if (track && IC) blob = await new IC(track).takePhoto().catch(() => null)     // 안드로이드 크롬: 센서 전체 해상도
+      type Shooter = { takePhoto: (o?: { imageWidth?: number; imageHeight?: number }) => Promise<Blob>; getPhotoCapabilities?: () => Promise<{ imageWidth?: { max?: number }; imageHeight?: { max?: number } }> }
+      const IC = (window as unknown as { ImageCapture?: new (t: MediaStreamTrack) => Shooter }).ImageCapture
+      if (track && IC) {                                                             // 안드로이드 크롬: 영상 화면이 아니라 사진 센서 전체 해상도
+        const ic = new IC(track)
+        const pc = await ic.getPhotoCapabilities?.().catch(() => null)
+        const big = pc?.imageWidth?.max && pc?.imageHeight?.max ? { imageWidth: pc.imageWidth.max, imageHeight: pc.imageHeight.max } : undefined
+        blob = await ic.takePhoto(big).catch(() => ic.takePhoto().catch(() => null))
+      }
       if (!blob) {
         const c = document.createElement('canvas')
         c.width = v.videoWidth; c.height = v.videoHeight
-        c.getContext('2d')?.drawImage(v, 0, 0, c.width, c.height)
-        blob = await new Promise<Blob | null>(r => c.toBlob(r, 'image/jpeg', 0.92))
+        const g = c.getContext('2d')
+        if (g) { g.imageSmoothingQuality = 'high'; g.drawImage(v, 0, 0, c.width, c.height) }
+        blob = await new Promise<Blob | null>(r => c.toBlob(r, 'image/jpeg', 0.97))
       }
       if (blob) {
         const now = Date.now()
         const file = new File([blob], shotName(now, shots.length), { type: 'image/jpeg', lastModified: now })
+        void createImageBitmap(blob).then(b => { setRes(`${b.width}×${b.height}`); b.close() }).catch(() => {})
         setShots(list => [...list, { file, url: URL.createObjectURL(file) }])
         if (navigator.vibrate) navigator.vibrate(20)
       }
@@ -70,7 +89,7 @@ export default function MultiCamera({ onDone, onCancel, onNative, doneLabel = '�
     <div className="mcam" role="dialog" aria-label="연속 촬영" aria-modal="true">
       <div className="mcam-top">
         <button type="button" className="btn btn-outline btn-sm" onClick={onCancel}><X size={14} /> 닫기</button>
-        <span className="mcam-count" role="status">{shots.length}장{full ? ` · 한 번에 ${MAX_SHOTS}장까지` : ''}</span>
+        <span className="mcam-count" role="status">{shots.length}장{full ? ` · 한 번에 ${MAX_SHOTS}장까지` : ''}{res ? <small className="mcam-res"> · {res}</small> : null}</span>
         <button type="button" className="btn btn-primary btn-sm" disabled={!shots.length} onClick={() => onDone(shots.map(s => s.file))}><Check size={14} /> {shots.length ? `${shots.length}장 ${doneLabel}` : doneLabel}</button>
       </div>
       <div className="mcam-view">
