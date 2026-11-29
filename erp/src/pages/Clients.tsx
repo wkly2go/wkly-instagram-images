@@ -1,4 +1,5 @@
 import { CompanySwitch, CompanyTag } from '../components/CompanySwitch'
+import { CONTACT_KINDS, contactKind, type ContactKind } from '../lib/contactKinds'
 import { ListTextarea } from '../components/ListTextarea'
 import { COMPANIES, COMPANY_KEYS, companyOfInvoice, companyOfProject, useCompany, type CompanyKey } from '../lib/company'
 import { useResearchBodyMatches } from '../lib/researchSearch'
@@ -512,6 +513,7 @@ const PEOPLE_SORTS: [PeopleSort, string][] = [['name', '이름순'], ['company',
 function PeopleList({ contacts, clients, selectedId, onSelect }: { contacts: Contact[]; clients: Client[]; selectedId: string | null; onSelect: (id: string) => void }) {
   const [q, setQ] = useState('')
   const [cat, setCat] = useState<ClientCategory | null>(null)
+  const [kind, setKind] = useState<ContactKind | null>(null)
   const [adding, setAdding] = useState(false)
   // 2026-11-29 대표 '연락망은 sorting할 수 있도록 버튼을 만들어': pick a key, press it again to reverse
   const [sort, setSort] = useState<{ key: PeopleSort; desc: boolean }>(() => {
@@ -526,11 +528,14 @@ function PeopleList({ contacts, clients, selectedId, onSelect }: { contacts: Con
   const byId = useMemo(() => new Map(clients.map(c => [c.id, c])), [clients])
   // 거래처와 같은 구분: 사람이 속한 회사(거래처)의 구분을 따름
   const catOf = (x: Contact): ClientCategory => byId.get(x.client_id)?.category ?? '기타'
+  // 2026-11-29 대표 '연락처를 마케터, 협력사, 회사운영 이런식으로 다양하게 구분': 사람 구분 (고른 값 우선 · 없으면 짐작)
+  const kindOf = (x: Contact): ContactKind => contactKind(x, byId.get(x.client_id))
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
   const digits = q.replace(/\D/g, '')
   const list = contacts
     .filter(x => {
       if (cat && catOf(x) !== cat) return false
+      if (kind && kindOf(x) !== kind) return false
       if (!words.length) return true
       const hay = [x.name, x.title, x.email, x.phone, x.memo, byId.get(x.client_id)?.name].filter(Boolean).join(' ').toLowerCase()
       return words.every(w => hay.includes(w)) || (digits.length >= 3 && (x.phone ?? '').replace(/\D/g, '').includes(digits))
@@ -539,7 +544,7 @@ function PeopleList({ contacts, clients, selectedId, onSelect }: { contacts: Con
       const co = (x: Contact) => byId.get(x.client_id)?.name ?? ''
       const by =
         sort.key === 'company' ? co(a).localeCompare(co(b), 'ko')
-        : sort.key === 'cat' ? CLIENT_CATEGORIES.indexOf(catOf(a)) - CLIENT_CATEGORIES.indexOf(catOf(b))
+        : sort.key === 'cat' ? CONTACT_KINDS.indexOf(kindOf(a)) - CONTACT_KINDS.indexOf(kindOf(b))
         : sort.key === 'new' ? b.created_at.localeCompare(a.created_at)
         : 0
       return (by || a.name.localeCompare(b.name, 'ko')) * (sort.desc ? -1 : 1)
@@ -567,6 +572,19 @@ function PeopleList({ contacts, clients, selectedId, onSelect }: { contacts: Con
             </Chip>
           ))}
         </div>
+        <div className="chips people-kinds" role="group" aria-label="사람 구분">
+          <Chip active={!kind} onClick={() => setKind(null)}>
+            모든 구분
+          </Chip>
+          {CONTACT_KINDS.map(k => {
+            const n = contacts.filter(x => kindOf(x) === k && (!cat || catOf(x) === cat)).length
+            return n || kind === k ? (
+              <Chip key={k} active={kind === k} onClick={() => setKind(kind === k ? null : k)}>
+                {k} {n}
+              </Chip>
+            ) : null
+          })}
+        </div>
         <div className="chips people-sort" role="group" aria-label="정렬">
           {PEOPLE_SORTS.map(([k, label]) => (
             <Chip key={k} active={sort.key === k} onClick={() => pickSort(k)}>
@@ -584,7 +602,7 @@ function PeopleList({ contacts, clients, selectedId, onSelect }: { contacts: Con
                 {x.title ? ` ${x.title}` : ''}
               </span>
               <span className="t-cap truncate">
-                {clientCatLabel(catOf(x))}
+                {kindOf(x)}
                 {byId.get(x.client_id)?.name ? ` · ${byId.get(x.client_id)!.name}` : ''}
                 {x.phone ? ` · ${x.phone}` : ''}
               </span>
@@ -736,6 +754,14 @@ function ContactForm({ clientId, contact, others, onClose, clients }: { clientId
         </Field>
         <Field label="직함">
           <input className="input" value={f.title ?? ''} onChange={e => set({ title: e.target.value || null })} />
+        </Field>
+        <Field label="구분">
+          <select className="input" value={f.kind ?? ''} onChange={e => set({ kind: e.target.value || null })}>
+            <option value="">자동 ({contactKind({ ...f, kind: null }, clients?.find(c => c.id === f.client_id))})</option>
+            {CONTACT_KINDS.map(k => (
+              <option key={k} value={k}>{k}</option>
+            ))}
+          </select>
         </Field>
         <Field label="전화">
           <input className="input" type="tel" value={f.phone ?? ''} onChange={e => set({ phone: e.target.value || null })} />
