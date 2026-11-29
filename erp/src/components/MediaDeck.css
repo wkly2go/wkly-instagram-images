@@ -270,3 +270,9 @@ html:not([data-theme="dark"]) .md-inner:is(#_, .md-inner) .md-chatapp :is(textar
 /* 2026-11-29 대표 '아이콘들을 상단으로 이동시켜': shortcuts sit right under the briefing · the app row stays at the bottom */
 .md-inner .md-brief { margin-bottom: 0; }
 .md-inner .md-tools { margin-top: 18px; margin-bottom: auto; }
+
+/* 2026-11-29 대표 '버블의 색을 밝게해서 가독성을 높여': light bubbles with dark text on the black phone screen */
+html:not([data-theme="dark"]) .md-inner:is(#_, .md-inner) .md-chatapp :is(.bubble, .msg-bubble, .msg .body) { background: #e9e9eb !important; color: #111214 !important; border-color: #e9e9eb !important; }
+html:not([data-theme="dark"]) .md-inner:is(#_, .md-inner) .md-chatapp .msg.mine :is(.bubble, .msg-bubble, .body) { background: #fff !important; color: #111214 !important; border-color: #fff !important; }
+html:not([data-theme="dark"]) .md-inner:is(#_, .md-inner) .md-chatapp :is(.bubble, .msg-bubble, .msg .body) :is(b, strong, h1, h2, h3, h4, p, li, span, em, small) { color: #111214 !important; }
+html:not([data-theme="dark"]) .md-inner:is(#_, .md-inner) .md-chatapp :is(.bubble, .msg-bubble, .msg .body) a { color: #1d4ed8 !important; }
