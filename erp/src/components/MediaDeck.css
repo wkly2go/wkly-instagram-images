@@ -210,3 +210,28 @@
 /* 2026-11-29 대표 '채팅 글자 크기를 키워': the phone screen is drawn scaled down, so the chat app uses larger type steps */
 .md-chatapp { --t-body: 17.5px; --t-em: 19px; --t-title: 21px; --fs-cap: var(--t-body); --fs-sm: var(--t-body); --fs-small: var(--t-body); --fs-body: var(--t-body); --fs-sub: var(--t-em); --fs-title: var(--t-title); font-size: var(--t-body); }
 .md-chatapp :is(.textarea, .input, .msg-text, .bubble) { font-size: var(--t-body); }
+
+/* ── 2026-11-29 대표 '여백 남기지말고 아이폰 화면은 검정으로': the phone fills the dock, and its home · chat screens are black.
+   The black is inside the phone only (대표가 직접 시킨 예외 — the intranet itself stays light). */
+.md-body { padding: 0; gap: 0; }
+.md-area { padding: 5px; }
+.md-inner.md-app-home, .md-inner.md-app-chat { background: #000; color: #f2f2f4;
+  --nm-face: #000; --nm-flat: #1c1c1e; --nm-field: #1c1c1e; --white: #1c1c1e; --v8-card: #1c1c1e; --v8-line: #3a3a3e; --v8-ink: #f2f2f4;
+  --tx-title: #f2f2f4; --tx-body: #e6e6ea; --tx-sub: #a3a6ad; --gray: #a3a6ad; --fx-stroke: #3a3a3e; --fx-stroke-strong: #5a5d66;
+  --ink-strong: #e6e6ea; --ink-mid: #8f939b; --ink-soft: #3a3a3e; --v9-ink: #e6e6ea; --v9-accent-tint: #2c2c2e; }
+.md-inner.md-app-home .md-status, .md-inner.md-app-chat .md-status { color: #f2f2f4; }
+.md-inner.md-app-home .md-homebar, .md-inner.md-app-chat .md-homebar { background-color: rgba(255, 255, 255, .92); }
+.md-inner .md-back { background: #1c1c1e; border-color: #3a3a3e; color: #f2f2f4; }
+.md-inner .md-dock { background: rgba(255, 255, 255, .12); border-color: rgba(255, 255, 255, .18); }
+.md-inner .md-appglyph { background: #2c2c2e; border-color: #3a3a3e; }
+.md-inner .md-chatapp, .md-inner .md-chatapp :is(.quick-head, .q2-head, .quick-body, .quick-composer, .q2-rooms, .q2-top, .room-pick, .msg-list) { background: #000 !important; color: #e6e6ea !important; border-color: #3a3a3e !important; box-shadow: none !important; }
+.md-inner .md-chatapp :is(.bubble, .msg-bubble, .msg .body, .textarea, .input, .select, select, .icon-btn, .btn, .chip, .msg-date, .day-sep) { background: #1c1c1e !important; color: #e6e6ea !important; border-color: #3a3a3e !important; box-shadow: none !important; }
+.md-inner .md-chatapp .msg.mine :is(.bubble, .msg-bubble, .body) { background: #3a3a3e !important; color: #fff !important; }
+.md-inner .md-chatapp :is(b, strong, h1, h2, h3, h4, p, li, span, a, label, small, em, .t-cap) { color: inherit !important; }
+.md-inner .md-chatapp ::placeholder { color: #8f939b !important; }
+.md-inner .md-chatapp svg { color: #c9ccd3; }
+html:not([data-theme="dark"]) .md-inner .md-chatapp.quick.q2 :is(textarea, .textarea, .send-btn, .icon-btn, .q2-badge, .side-n, .avatar, .q2-room-head, .q2-room-head *) { background: #1c1c1e !important; color: #f2f2f4 !important; border-color: #3a3a3e !important; box-shadow: none !important; }
+html:not([data-theme="dark"]) .md-inner .md-chatapp.quick.q2 :is(.q2-room-head, .q2-room-head *):not(.q2-badge):not(.side-n) { background: transparent !important; }
+html:not([data-theme="dark"]) .md-inner .md-chatapp.quick.q2 :is(.q2-room, .q2-pick, .q2-pick-head, .q2-pick button, .quick-msgs, .msg-meta, .msg-name) { background: #000 !important; color: #f2f2f4 !important; border-color: #3a3a3e !important; }
+html:not([data-theme="dark"]) .md-inner .md-chatapp.quick.q2 .q2-badge { background: #f2f2f4 !important; color: #000 !important; }
+html:not([data-theme="dark"]) .md-inner:is(#_, .md-inner) .md-chatapp :is(textarea, .textarea, .icon-btn, .send-btn) { background: #1c1c1e !important; background-color: #1c1c1e !important; color: #f2f2f4 !important; border-color: #3a3a3e !important; box-shadow: none !important; }
