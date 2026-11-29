@@ -56,7 +56,7 @@ interface Row { id: string; title: string; scene: unknown; version: number; proj
 async function board(raw: unknown): Promise<Row> {
   const id = boardIdOf(raw)
   if (!id) throw new Fail('board 는 보드 id 또는 보드 주소(…/board?id=…)여야 합니다.')
-  const { data } = await sb.from('project_boards').select('id,title,scene,version,project_id,is_template,updated_at').eq('id', id).maybeSingle()
+  const { data } = await sb.from('project_boards').select('id,title,scene,version,project_id,is_template,updated_at,live_key').eq('id', id).maybeSingle()
   if (!data) throw new Fail('보드를 찾을 수 없습니다.')
   return data as Row
 }
@@ -86,7 +86,11 @@ async function edit(key: Key, id: unknown, fn: (s: Scene) => { scene: Scene; out
     if (!r.ok) continue
     await fetch(`${URL_}/realtime/v1/api/broadcast`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SERVICE, Authorization: `Bearer ${SERVICE}` },
-      body: JSON.stringify({ messages: [{ topic: `board:${b.id}`, event: 'saved', private: true, payload: { id: `ai:${key.id}`, name: `AI · ${key.name}`, version: r.version } }] }),
+      // two topics: the staff-only one, and the open per-board one the cursor room listens on (no login needed to receive)
+      body: JSON.stringify({ messages: [
+        { topic: `board:${b.id}`, event: 'saved', private: true, payload: { id: `ai:${key.id}`, name: `AI · ${key.name}`, version: r.version } },
+        ...(typeof (b as { live_key?: unknown }).live_key === 'string' ? [{ topic: `bl-${(b as { live_key?: string }).live_key}`, event: 'saved', payload: { id: `ai:${key.id}`, version: r.version } }] : []),
+      ] }),
     }).catch(() => undefined)
     return { ok: true, board: b.id, version: r.version, url: link(b.id), ...out }
   }

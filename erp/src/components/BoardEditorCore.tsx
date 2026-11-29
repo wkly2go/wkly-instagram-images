@@ -44,7 +44,7 @@ const blobToDataURL = (b: Blob) => new Promise<string>((ok, no) => { const r = n
 
 export interface FigmaPicked { fileId: string; name: string; w: number; h: number; mime: string; dataURL: string }
 /** 편집기가 쓰는 것만 (팀원 = 인트라넷 API · 외부인 = 협업방 서버 함수) */
-export type BoardSource = Pick<BoardApi, 'getBoard' | 'saveBoard' | 'uploadBoardFile' | 'downloadBoardFile' | 'watchBoard' | 'watchCursors' | 'renameBoard'>
+export type BoardSource = Pick<BoardApi, 'getBoard' | 'boardVersion' | 'saveBoard' | 'uploadBoardFile' | 'downloadBoardFile' | 'watchBoard' | 'watchCursors' | 'renameBoard'>
 export interface BoardEditorCoreProps {
   id: string
   embedded?: boolean
@@ -236,6 +236,26 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
     live.current = l
     return () => { l.close(); live.current = null }
   }, [api, board, me.id, me.name, mergeRemote])
+
+  // 방송을 못 받아도(연결 끊김 · AI 연결이 고침) 바로 보이게: 화면이 보일 때 4초마다 서버 버전만 확인
+  useEffect(() => {
+    if (!board || !api.boardVersion) return
+    let busy = false
+    const t = window.setInterval(() => {
+      if (busy || document.hidden || saving.current) return
+      busy = true
+      void (async () => {
+        try {
+          const v = await api.boardVersion!(board.id)
+          if (v !== null && v > version.current) {
+            const got = await api.getBoard(board.id).catch(() => null)
+            if (got && got.board.version > version.current) await mergeRemote(got.scene, got.board.version)
+          }
+        } catch { /* next round */ } finally { busy = false }
+      })()
+    }, 4_000)
+    return () => window.clearInterval(t)
+  }, [api, board, mergeRemote])
 
   // 실시간 커서: 같은 보드를 연 팀원 · 외부인의 마우스 위치 (방송만 · 저장 없음) + 상대가 저장하면 바로 합침
   const liveKey = board?.live_key
