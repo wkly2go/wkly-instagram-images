@@ -249,7 +249,9 @@ function enforceLoginState() {
 
 function createTray() {
   // 알림 영역 아이콘: 크기에 맞춘 파일(윈도우 16 · 맥 18, 고해상도 화면은 @2x 를 저절로 씀) → 크게 보이거나 흐려지지 않음
-  const img = nativeImage.createFromPath(path.join(__dirname, 'build', isMac ? 'tray-mac.png' : 'tray.png'))
+  // mac menu bar: the mark alone, no box (template image — macOS tints it for a light or dark bar); windows keeps the boxed icon
+  const img = nativeImage.createFromPath(path.join(__dirname, 'build', isMac ? 'trayTemplate.png' : 'tray.png'))
+  if (isMac) img.setTemplateImage(true)
   tray = new Tray(img)
   tray.setToolTip('WKLY 인트라넷')
   tray.on('click', () => showWindow())
