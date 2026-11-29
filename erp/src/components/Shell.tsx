@@ -4,7 +4,7 @@ import { MobileAppBar, TopAppButton } from './InstallCard'
 import { useTheme } from '../lib/theme'
 import { menuColor } from '../lib/menuColors'
 import { startPcBridge } from '../lib/pcBridge'
-import { FolderArchive, PencilRuler, Truck, Inbox, Calculator, Sigma, Building2, Layers, GraduationCap, Ruler, BookOpen, Bookmark, Bot, ListTodo, Plus, Search, Briefcase, HardDrive, ChevronDown, ChevronLeft, PenLine, ChevronRight, CircleHelp, PanelLeftClose, PanelLeftOpen, ClipboardCheck, FolderKanban, Home, Library, Megaphone, MessageCircle, MoreHorizontal, Settings, Users, UserRound, Landmark, FileQuestion, HandCoins, type LucideIcon } from 'lucide-react'
+import { Camera, FolderArchive, PencilRuler, Truck, Inbox, Calculator, Sigma, Building2, Layers, GraduationCap, Ruler, BookOpen, Bookmark, Bot, ListTodo, Plus, Search, Briefcase, HardDrive, ChevronDown, ChevronLeft, PenLine, ChevronRight, CircleHelp, PanelLeftClose, PanelLeftOpen, ClipboardCheck, FolderKanban, Home, Library, Megaphone, MessageCircle, MoreHorizontal, Settings, Users, UserRound, Landmark, FileQuestion, HandCoins, type LucideIcon } from 'lucide-react'
 import { accessSource, isDesktopApp } from '../lib/desktop'
 import { useAttendance } from '../lib/attendance'
 import { AssignTaskModal } from './AssignTask'
@@ -38,6 +38,7 @@ import './ShellUsability.css'
 // 왼쪽 채팅 칸 안의 대화 부품 · 비서 창은 본 화면이 뜬 뒤 따로 불러온다 (첫 화면 묶음을 가볍게 · 2026-11-19 성능)
 const QuickChat = lazy(() => import('../pages/Quick').then(m => ({ default: m.QuickChat })))
 const MediaDeck = lazy(() => import('./MediaDeck'))
+const CameraSave = lazy(() => import('./CameraSave'))
 const AssistantFloat = lazy(() => import('./AssistantFloat').then(m => ({ default: m.AssistantFloat })))
 
 export type TabKey = 'design' | 'designOrders' | 'designCards' | 'designPrices' | 'ilwi' | 'designVendors' | 'designMaterials' | 'designLearn' | 'tenders' | 'leads' | 'sales' | 'home' | 'my' | 'reportTemplates' | 'approvals' | 'chat' | 'work' | 'projects' | 'clients' | 'library' | 'drive' | 'boards' | 'company' | 'team' | 'site' | 'agents' | 'ads' | 'ledger' | 'interviewQuestions' | 'gov' | 'admin'
@@ -893,8 +894,23 @@ function MobileNav({ active, summary }: { active: TabKey; summary: Summary }) {
   const rest = tabs.filter(t => !MAIN_TABS.includes(t.key))
   const dotOf = (k: TabKey) => (k === 'approvals' && !summary.countsError ? summary.pendingToDecide : k === 'chat' ? summary.unread : 0)
   const restActive = rest.some(t => t.key === active)
+  // 2026-11-29 대표 '하단에 카메라를 넣고': the phone camera opens straight away; shots are saved to the drive folder by CameraSave
+  const camera = useRef<HTMLInputElement>(null)
+  const [shots, setShots] = useState<File[] | null>(null)
   return (
     <>
+      <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={e => {
+        const list = Array.from(e.target.files ?? []).filter(f => f.type.startsWith('image/') || !f.type)
+        e.target.value = ''
+        if (list.length) setShots(list)
+      }} />
+      {shots && (
+        <ErrorBoundary area="사진 저장">
+          <Suspense fallback={null}>
+            <CameraSave shots={shots} onMore={() => camera.current?.click()} onClose={() => setShots(null)} />
+          </Suspense>
+        </ErrorBoundary>
+      )}
       <nav className="m-nav" aria-label="메뉴">
         {tabs
           .filter(t => MAIN_TABS.includes(t.key))
@@ -909,6 +925,10 @@ function MobileNav({ active, summary }: { active: TabKey; summary: Summary }) {
               </Link>
             )
           })}
+        <button type="button" className="m-cam" onClick={() => camera.current?.click()} title="사진 찍어 드라이브에 저장">
+          <Camera size={20} aria-hidden="true" />
+          촬영
+        </button>
         <button type="button" className={restActive || more ? 'on' : ''} onClick={() => setMore(v => !v)} aria-expanded={more}>
           <MoreHorizontal size={20} aria-hidden="true" />
           {restActive ? (SHORT[active] ?? TABS.find(t => t.key === active)?.label) : '더보기'}
