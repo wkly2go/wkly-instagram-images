@@ -5,18 +5,19 @@
 //  - 2026-11-27 외부 협업: 이 파일은 로그인 화면(useApp)에 기대지 않음 — 팀원은 BoardEditor.tsx 가, 외부인은 GuestBoards.tsx 가 api · 나 · 알림을 넘겨 줌
 //  - PNG 내려받기. 이 화면을 열면 채팅 칸 · 오른쪽 일정 칸을 숨겨 넓게 씀
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Excalidraw, exportToBlob, exportToSvg } from '@excalidraw/excalidraw'
+import { Excalidraw, MainMenu, exportToBlob, exportToSvg } from '@excalidraw/excalidraw'
 import '@excalidraw/excalidraw/index.css'
 import { convertToExcalidrawElements } from '@excalidraw/excalidraw'
-import { ArrowLeft, Frame, LayoutPanelTop, ChevronDown, ChevronUp, Copy, Download, FileDown, FileUp, Figma, Link2, Map as MapIcon, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, Plus, Presentation, Upload, Users, X, AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, AlignHorizontalSpaceAround, AlignVerticalSpaceAround } from 'lucide-react'
+import { ArrowLeft, LibraryBig, Frame, LayoutPanelTop, ChevronDown, ChevronUp, Copy, Download, FileDown, FileUp, Figma, Link2, Map as MapIcon, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, Plus, Presentation, Upload, Users, X } from 'lucide-react'
 import { Link } from '../lib/router'
 import { boardFilePath, boardLink, boardTitle, copyText, mergeElements, pool, saveDelay, sceneForSave, sceneSignature, type BoardElement, type BoardFileRef, type BoardScene } from '../lib/board'
 import type { BoardApi, BoardLive, BoardPeer, ProjectBoard } from '../lib/boardApi'
 import { collaboratorsOf, type CursorPeer, type CursorRoom } from '../lib/boardCursors'
 import { imagesToPdf } from '../lib/imagePdf'
 import { figmaToSkeleton, placeTexts, type FigmaContent } from '../lib/figmaToBoard'
+import { BoardPropsPanel } from './BoardPropsPanel'
 import { BoardMinimap, type MinimapSize, type MinimapSource } from './BoardMinimap'
-import { FONT_SIZES, alignTo, boxOf, distribute, editable, fontSizeOf, moveTo, resizeTo, setFontSize, type Align, type PEl } from '../lib/boardProps'
+import { type PEl, boxOf, editable, fontSizeOf } from '../lib/boardProps'
 import { FRAME_FILLS, FRAME_SIZES, FRAME_STROKES, bgFields, frameColors, frameOfSelection, isFrame, isSection, resizeFrames, sizeKey, tidyPages, nextSectionFill, nextSectionName, sectionBox, setFrameColors, syncFrameBgs, whiteSlides, wrapInFrame, type FEl } from '../lib/boardFrames'
 import { nextPagePlace, pageLabel, pageList, PAGE_GAP, PAGE_ROW, PAGE_SIZES, type PageBox, type PageKind } from '../lib/boardPages'
 import { BOARD_FONT, installBoardFonts, svgFontsForFigma } from '../lib/boardFonts'
@@ -64,13 +65,15 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
   const wrap = useRef<HTMLDivElement>(null)
   const [full, setFull] = useState(false)
   const [figmaOpen, setFigmaOpen] = useState(false)
+  // 피그마식 화면: 오른쪽 속성 패널이 기본 · Excalidraw 의 왼쪽 세부 패널은 '세부 스타일'로 열 때만
+  const [moreStyle, setMoreStyle] = useState(false)
   const [toFigma, setToFigma] = useState(false)
   // 전체 보기 지도 (켜고 끈 것은 이 브라우저에 기억 · 기본 켬)
   // 도구 줄(페이지 · 내보내기 · 피그마 · 전체 보기 지도)은 접어 둘 수 있음 — 기본은 접힘 (2026-11-28 대표 지시)
   const [toolsOn, setToolsOn] = useState(() => { try { return localStorage.getItem('wkly-board-tools') === '1' } catch { return false } })
   const toggleTools = (on: boolean) => { setToolsOn(on); try { localStorage.setItem('wkly-board-tools', on ? '1' : '0') } catch { /* 저장 못 해도 동작 */ } }
-  const [mapOn, setMapOn] = useState(() => { try { return localStorage.getItem('wkly-board-map') !== '0' } catch { return true } })
-  const toggleMap = (on: boolean) => { setMapOn(on); try { localStorage.setItem('wkly-board-map', on ? '1' : '0') } catch { /* 저장 못 해도 그대로 */ } }
+  const [mapOn, setMapOn] = useState(() => { try { return localStorage.getItem('wkly-board-map2') === '1' } catch { return false } })
+  const toggleMap = (on: boolean) => { setMapOn(on); try { localStorage.setItem('wkly-board-map2', on ? '1' : '0') } catch { /* 저장 못 해도 그대로 */ } }
   const [mapSize, setMapSize] = useState<MinimapSize>(() => { try { return localStorage.getItem('wkly-board-map-size') === 'large' ? 'large' : 'small' } catch { return 'small' } })
   const sizeMap = (v: MinimapSize) => { setMapSize(v); try { localStorage.setItem('wkly-board-map-size', v) } catch { /* 그대로 */ } }
   // 페이지 줄: 프레임 목록 (0.6초마다 바뀐 때만)
@@ -103,23 +106,21 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
 
   // 넓게 펼치기: 왼쪽 메뉴는 그대로 두고 그 오른쪽을 모두 씀 · '메뉴 숨기기'를 누르면 창 전체 (Esc 는 그리기 도구가 쓰므로 단추로만 나옴)
   // (예전엔 브라우저 전체 화면이라 메뉴까지 사라졌음 — 2026-11-29 대표 '왼쪽 기본 네비게이션은 고정시키고 확장 · 숨김 버튼으로 최대 사이즈')
-  const [navHidden, setNavHidden] = useState(() => { try { return localStorage.getItem('wkly-board-nav-hidden') === '1' } catch { return false } })
+  const [navHidden, setNavHidden] = useState(() => { try { return localStorage.getItem('wkly-board-nav-shown') !== '1' } catch { return true } })
   const [navEdge, setNavEdge] = useState(0)
-  const [topEdge, setTopEdge] = useState(0)
   useEffect(() => {
     if (!full) return
     const measure = () => {
       const r = document.querySelector('.app-page aside.profile')?.getBoundingClientRect()
       setNavEdge(r && r.width > 40 && r.right < window.innerWidth * 0.5 ? Math.round(r.right) : 0)
-      const t = document.querySelector('.app-page .topbar')?.getBoundingClientRect()
-      setTopEdge(t && t.height > 20 && t.bottom < window.innerHeight * 0.3 ? Math.round(t.bottom) : 0)
     }
     measure()
+    const raf = requestAnimationFrame(measure)   // after the menu is put back
     window.addEventListener('resize', measure)
-    return () => window.removeEventListener('resize', measure)
-  }, [full])
+    return () => { cancelAnimationFrame(raf); window.removeEventListener('resize', measure) }
+  }, [full, navHidden])
   const toggleFull = () => setFull(f => !f)
-  const toggleNav = () => setNavHidden(h => { try { localStorage.setItem('wkly-board-nav-hidden', h ? '0' : '1') } catch { /* 저장 못 해도 동작 */ } return !h })
+  const toggleNav = () => setNavHidden(h => { try { localStorage.setItem('wkly-board-nav-shown', h ? '1' : '0') } catch { /* 저장 못 해도 동작 */ } return !h })
   const maxed = full && navHidden
   // 메뉴를 숨기면 위쪽 바 · 왼쪽 메뉴를 아예 치움(겹쳐 덮지 않음 — 위쪽 바가 더 위 층이라 눌림을 가로챔)
   useEffect(() => {
@@ -127,6 +128,12 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
     document.documentElement.setAttribute('data-board-max', '1')
     return () => document.documentElement.removeAttribute('data-board-max')
   }, [maxed])
+  // 펼친 동안 위쪽 바는 늘 치움 → 왼쪽 메뉴를 열면 화면 맨 위부터 붙음 (2026-11-29 대표 '상부 끝에 붙이고 버튼을 누를 때만')
+  useEffect(() => {
+    if (!full) return
+    document.documentElement.setAttribute('data-board-full', '1')
+    return () => document.documentElement.removeAttribute('data-board-full')
+  }, [full])
 
   /** 보관함 사진 → Excalidraw 파일 (이미 화면에 있는 것은 건너뜀) */
   const loadFiles = useCallback(async (refs: Record<string, BoardFileRef>, have: Set<string>) => {
@@ -633,7 +640,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
   // 접속 표시(팀원끼리) + 커서가 보이는 사람(팀원 · 외부인)
   const others = [...new Map([...peers, ...cursors].filter(p => p.id !== me.id).map(p => [p.id, p.name])).entries()].map(([id, name]) => ({ id, name }))
   return (
-    <div className={`board-page${embedded ? ' embedded' : ''}${full ? ' is-full' : ''}`} ref={wrap} style={full ? { left: maxed ? 0 : navEdge, top: maxed ? 0 : topEdge } : undefined}>
+    <div className={`board-page${embedded ? ' embedded' : ''}${full ? ' is-full' : ''}`} ref={wrap} style={full ? { left: maxed ? 0 : navEdge, top: 0 } : undefined}>
       <div className="board-bar">
         {!embedded && (board?.project_id ? <Link to={`/projects?id=${board.project_id}`} className="board-back" title="프로젝트로"><ArrowLeft size={14} /> 프로젝트</Link> : <Link to="/boards" className="board-back" title="화이트보드 목록으로"><ArrowLeft size={14} /> 화이트보드</Link>)}
         <input className="board-title" value={title} maxLength={60} aria-label="보드 이름" onChange={e => setTitle(e.target.value)} onBlur={() => void rename()} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} disabled={!board || guest} />
@@ -651,6 +658,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
         </>}
         <button type="button" className={`btn btn-outline btn-sm board-toolsbtn${toolsOn ? ' on' : ''}`} onClick={() => toggleTools(!toolsOn)} aria-expanded={toolsOn} title={toolsOn ? '도구 줄 · 전체 보기 지도 접기' : '페이지 · 내보내기 · 피그마 · 전체 보기 지도 펼치기'}>{toolsOn ? <ChevronUp size={13} /> : <ChevronDown size={13} />} 도구</button>
         {!guest && board && <button type="button" className="btn btn-outline btn-sm board-linkbtn" onClick={() => void copyLink()} title="이 보드 주소 복사 — AI 에게 붙여 주면 이 보드를 찾아 고칩니다"><Link2 size={13} /> 주소 복사</button>}
+        {board && <button type="button" className={`icon-btn board-mapbtn${mapOn ? ' on' : ''}`} onClick={() => toggleMap(!mapOn)} title={mapOn ? '전체 보기 지도 숨기기' : '전체 보기 지도 — 보드 전체에서 지금 위치를 보고 눌러서 이동'} aria-label="전체 보기 지도" aria-pressed={mapOn}><MapIcon size={14} /></button>}
         {full && (navEdge > 0 || navHidden) && <button type="button" className="icon-btn board-navbtn" onClick={toggleNav} title={navHidden ? '왼쪽 메뉴 보이기' : '왼쪽 메뉴 숨기기 (최대 크기)'} aria-label={navHidden ? '왼쪽 메뉴 보이기' : '왼쪽 메뉴 숨기기'} aria-pressed={navHidden}>{navHidden ? <PanelLeftOpen size={14} /> : <PanelLeftClose size={14} />}</button>}
         <button type="button" className="icon-btn board-full" onClick={toggleFull} title={full ? '넓게 펼치기 끝' : '넓게 펼치기 (왼쪽 메뉴는 그대로)'} aria-label={full ? '넓게 펼치기 끝' : '넓게 펼치기'}>{full ? <Minimize2 size={14} /> : <Maximize2 size={14} />}</button>
         {embedded && onClose && <button type="button" className="icon-btn" onClick={onClose} title="보드 닫기" aria-label="보드 닫기"><X size={14} /></button>}
@@ -684,44 +692,6 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
           </div>
         )
       })()}
-      {sel.ids.length > 0 && !readOnly && (() => {
-        const all = (ex.current?.getSceneElements() ?? []) as never as PEl[]
-        const b = boxOf(editable(all, sel.ids))
-        if (!b) return null
-        const fr = selFrame ? all.find(e => e.id === selFrame) : undefined          // 프레임 안이면 그 프레임 왼쪽 위가 0,0 (피그마와 같음)
-        const ox = fr ? fr.x : 0, oy = fr ? fr.y : 0
-        const fs = fontSizeOf(all, sel.ids)
-        const num = (label: string, title: string, v: number, on: (n: number) => void, min?: number) => (
-          <label className="board-prop" title={title}><span>{label}</span>
-            <input key={`${label}${sel.key}`} type="number" defaultValue={Math.round(v)} min={min} step={1} aria-label={title}
-              onBlur={e => { const n = Number(e.target.value); if (e.target.value !== '' && Number.isFinite(n) && Math.round(n) !== Math.round(v)) on(n) }}
-              onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); e.stopPropagation() }} /></label>
-        )
-        const al = (how: Align, title: string, icon: JSX.Element) => <button key={how} type="button" className="icon-btn" title={title} aria-label={title} disabled={sel.ids.length < 2 && !fr}
-          onClick={() => editSel((els, ids) => alignTo(els, ids, how, fr ? { x: fr.x, y: fr.y, width: fr.width, height: fr.height } : null))}>{icon}</button>
-        return (
-          <div className="board-props" role="group" aria-label="고른 요소 속성">
-            {num('X', fr ? '가로 자리 (프레임 왼쪽에서)' : '가로 자리', b.x - ox, n => editSel((els, ids) => moveTo(els, ids, { x: n + ox })))}
-            {num('Y', fr ? '세로 자리 (프레임 위에서)' : '세로 자리', b.y - oy, n => editSel((els, ids) => moveTo(els, ids, { y: n + oy })))}
-            {num('W', '가로 크기', b.width, n => editSel((els, ids) => resizeTo(els, ids, { width: n })), 1)}
-            {num('H', '세로 크기', b.height, n => editSel((els, ids) => resizeTo(els, ids, { height: n })), 1)}
-            {fs !== undefined && <label className="board-prop board-prop-font" title="글자 크기 (6 ~ 400)"><span>글자</span>
-              <input key={`fs${sel.key}`} type="number" list="board-font-sizes" defaultValue={fs ?? ''} placeholder={fs === null ? '여러 값' : ''} min={6} max={400} step={1} aria-label="글자 크기"
-                onBlur={e => { const n = Number(e.target.value); if (e.target.value !== '' && n > 0 && n !== fs) editSel((els, ids) => setFontSize(els, ids, n)) }}
-                onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); e.stopPropagation() }} />
-              <datalist id="board-font-sizes">{FONT_SIZES.map(n => <option key={n} value={n} />)}</datalist></label>}
-            <span className="board-props-sep" aria-hidden="true" />
-            {al('left', fr && sel.ids.length < 2 ? '프레임 왼쪽에 맞춤' : '왼쪽 맞춤', <AlignStartVertical size={14} />)}
-            {al('center', fr && sel.ids.length < 2 ? '프레임 가로 가운데' : '가로 가운데 맞춤', <AlignCenterVertical size={14} />)}
-            {al('right', fr && sel.ids.length < 2 ? '프레임 오른쪽에 맞춤' : '오른쪽 맞춤', <AlignEndVertical size={14} />)}
-            {al('top', fr && sel.ids.length < 2 ? '프레임 위에 맞춤' : '위 맞춤', <AlignStartHorizontal size={14} />)}
-            {al('middle', fr && sel.ids.length < 2 ? '프레임 세로 가운데' : '세로 가운데 맞춤', <AlignCenterHorizontal size={14} />)}
-            {al('bottom', fr && sel.ids.length < 2 ? '프레임 아래에 맞춤' : '아래 맞춤', <AlignEndHorizontal size={14} />)}
-            <button type="button" className="icon-btn" title="가로로 같은 간격 (3개 이상)" aria-label="가로로 같은 간격" disabled={sel.ids.length < 3} onClick={() => editSel((els, ids) => distribute(els, ids, 'h'))}><AlignHorizontalSpaceAround size={14} /></button>
-            <button type="button" className="icon-btn" title="세로로 같은 간격 (3개 이상)" aria-label="세로로 같은 간격" disabled={sel.ids.length < 3} onClick={() => editSel((els, ids) => distribute(els, ids, 'v'))}><AlignVerticalSpaceAround size={14} /></button>
-          </div>
-        )
-      })()}
       {toolsOn && <div className="board-pages" role="group" aria-label="페이지 · 도구">
         <span className="board-pages-label">페이지</span>
         {pages.map((p, i) => <button key={p.id} type="button" className="board-page-chip" onClick={() => goPage(p.id)} title={`${pageLabel(p, i)} 로 이동`}><i>{i + 1}</i>{pageLabel(p, i)}</button>)}
@@ -745,11 +715,10 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
         <button type="button" className="btn btn-outline btn-sm" onClick={() => void downloadPng()} disabled={!board}><Download size={13} /> PNG</button>
         <button type="button" className="btn btn-outline btn-sm" onClick={() => void downloadPdf()} disabled={!board} title="프레임마다 한 쪽 (프레임이 없으면 보드 전체 한 쪽)"><FileDown size={13} /> PDF</button>
         <button type="button" className="btn btn-outline btn-sm" onClick={() => void downloadPptx()} disabled={!board || !!busy} title="페이지마다 슬라이드 한 장 · 글은 파워포인트에서 고칠 수 있음"><Presentation size={13} /> {busy === 'PPT 만드는 중' ? busy : 'PPT'}</button>
-        <button type="button" className={`icon-btn board-mapbtn${mapOn ? ' on' : ''}`} onClick={() => toggleMap(!mapOn)} title={mapOn ? '전체 보기 지도 숨기기' : '전체 보기 지도 — 보드 전체에서 지금 위치를 보고 눌러서 이동'} aria-label="전체 보기 지도" aria-pressed={mapOn}><MapIcon size={14} /></button>
       </div>}
       <input ref={pptIn} type="file" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation" hidden onChange={e => void importPptx(e.target.files?.[0])} />
       {figmaOpen && board && figma?.({ projectId: board.project_id, onClose: () => setFigmaOpen(false), onPick: p => { setFigmaOpen(false); addFigma(p) }, onContent: c => { setFigmaOpen(false); void addFigmaContent(c) } })}
-      <div className="board-canvas">
+      <div className={`board-canvas fig${moreStyle ? " fig-more" : ""}${sel.ids.length > 0 && !readOnly ? " fig-sel" : ""}`}>
         {initial ? (
           <Excalidraw
             excalidrawAPI={a => { ex.current = a; void installBoardFonts() }}
@@ -761,9 +730,24 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
             isCollaborating={others.length > 0}
             viewModeEnabled={readOnly}
             UIOptions={{ canvasActions: { saveToActiveFile: false, toggleTheme: false } }}
-          />
+          >
+            {/* 라이브러리는 오른쪽 위 단추 대신 왼쪽 메뉴 안에 (2026-11-29 대표 지시) */}
+            <MainMenu>
+              <MainMenu.Item icon={<LibraryBig size={14} />} onSelect={() => ex.current?.toggleSidebar({ name: 'default', tab: 'library' })}>라이브러리</MainMenu.Item>
+              <MainMenu.Separator />
+              <MainMenu.DefaultItems.LoadScene />
+              <MainMenu.DefaultItems.Export />
+              <MainMenu.DefaultItems.SaveAsImage />
+              <MainMenu.DefaultItems.SearchMenu />
+              <MainMenu.DefaultItems.Help />
+              <MainMenu.DefaultItems.ClearCanvas />
+              <MainMenu.Separator />
+              <MainMenu.DefaultItems.ChangeCanvasBackground />
+            </MainMenu>
+          </Excalidraw>
         ) : <p className="board-msg" role="status">보드를 불러오는 중입니다.</p>}
-        {initial && mapOn && toolsOn && <BoardMinimap source={mapSource} onHide={() => toggleMap(false)} size={mapSize} onSize={sizeMap} />}
+        {initial && !readOnly && sel.ids.length > 0 && <BoardPropsPanel all={(ex.current?.getSceneElements() ?? []) as never as PEl[]} ids={sel.ids} selKey={`${sel.key}:${paintTick}`} frame={selFrame ? ((ex.current?.getSceneElements() ?? []) as never as PEl[]).find(e => e.id === selFrame) : undefined} edit={fn => { editSel(fn); setPaintTick(t => t + 1) }} more={moreStyle} onMore={() => setMoreStyle(v => !v)} />}
+        {initial && mapOn && <BoardMinimap source={mapSource} onHide={() => toggleMap(false)} size={mapSize} onSize={sizeMap} />}
       </div>
     </div>
   )

@@ -18,7 +18,7 @@ android {
         manifestPlaceholders = [
             hostName    : 'wkly-erp.pages.dev',
             defaultUrl  : 'https://wkly-erp.pages.dev/',
-            launcherName: 'WKLY ERP',
+            launcherName: 'WKLY DESK',
         ]
     }
 
