@@ -13,7 +13,7 @@
     "test:design": "node --experimental-strip-types --test tests/design-cost.test.ts tests/design-autolink.test.ts tests/design-board.test.ts tests/design-drawings.test.ts tests/design-library.test.ts tests/design-plan-editor.test.ts tests/design-plan-real.test.ts tests/design-plan.test.ts tests/design-price-refs.test.ts tests/design-spec-sync.test.ts tests/ilwi.test.ts",
     "test:accounting": "node --experimental-strip-types --test tests/accounting.test.ts",
     "test:site": "node --experimental-strip-types --test tests/site-preview.test.ts",
-    "test:tasks": "node --experimental-strip-types --test tests/task-worklog.test.ts tests/guides.test.ts tests/home-team-tasks.test.ts tests/drive-folder-import.test.ts tests/screen-text.test.ts tests/camera-save.test.ts tests/team-dash.test.ts tests/contact-kinds.test.ts",
+    "test:tasks": "node --experimental-strip-types --test tests/task-worklog.test.ts tests/guides.test.ts tests/home-team-tasks.test.ts tests/drive-folder-import.test.ts tests/screen-text.test.ts tests/camera-save.test.ts tests/team-dash.test.ts tests/contact-kinds.test.ts tests/phone-brief.test.ts",
     "test:covers": "node --experimental-strip-types --test tests/project-cover.test.ts",
     "test:kakao": "node --experimental-strip-types --test tests/kakao.test.ts",
     "test:collab": "node --experimental-strip-types --test tests/collab-page.test.ts tests/collab-board.test.ts tests/board-cursors.test.ts",

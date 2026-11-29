@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { BatteryFull, Camera, ChevronDown, ChevronLeft, ChevronUp, Flame, Maximize2, MessageCircle, Music2, PanelLeftClose, Play, Signal, UserRound, Wifi } from 'lucide-react'
 import './MediaDeck.css'
 import { useApp } from '../lib/app'
+import { PhoneBrief } from './PhoneBrief'
 import { Link } from '../lib/router'
 import { QUICK_OPEN_ROOM } from '../lib/chat'
 import { DEVICES, fitScale, EMBED_SANDBOX, mergePopular, mixedFeed, OUR_ACCOUNTS, oursBlocked, oursFeed, phoneFeed, PLATFORM_LABEL, viewsLabel, type Device, type Media, type Platform } from '../lib/mediaEmbed'
@@ -182,6 +183,8 @@ export default function MediaDeck({ chat, unread = 0, settings, fullTo, onFold }
               {app === 'home' && (
                 <div className="md-springboard">
                   <div className="md-widget" aria-hidden="true"><span>{today()}</span><b>{time}</b></div>
+                  {/* 2026-11-29 대표 '아이폰에 오늘의 날씨와 오늘의 일정을 브리핑 자료로 노출시켜' */}
+                  <PhoneBrief />
                   {/* 2026-11-29 대표 '아이폰 상단의 아이템들을 삭제하고 아이폰 안에 넣어': what used to sit above the phone */}
                   <div className="md-tools" role="group" aria-label="도구">
                     {settings && <span className="md-appicon md-tool">{settings}<em>비서 설정</em></span>}
