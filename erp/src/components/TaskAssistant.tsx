@@ -2,7 +2,6 @@ import { useMemo, useRef, useEffect, useState } from 'react'
 import { Bot, CornerDownLeft, ImagePlus, NotebookPen } from 'lucide-react'
 import { useRoomMessages } from '../lib/chat'
 import { Linkify } from './ui'
-import { pastedFiles } from './ChatMessages'
 
 /**
  * 업무 창 안의 비서 대화 칸 (대표 지시 2026-11-16 '여기에 비서 넣어' — 업무 고치기 창 아래 빈 칸)
@@ -97,7 +96,7 @@ export function AssistantChat({ roomId, agentId, name, context, onMemo, quick, h
           {waiting && !draft && <div className="task-ai-wait t-cap">{name}이(가) 확인하고 있어요…</div>}
         </div>
       )}
-      {attached > 0 && <p className="task-ai-wait t-cap">사진 {attached}장을 올렸습니다 — 무엇을 할지 적고 ‘묻기’를 누르면 비서가 사진을 보고 답합니다.</p>}
+      {attached > 0 && <p className="task-ai-wait t-cap">사진 {attached}장 올림 — 할 일을 적고 ‘묻기’</p>}
       <form
         className="task-ai-input"
         onSubmit={e => {
@@ -106,9 +105,9 @@ export function AssistantChat({ roomId, agentId, name, context, onMemo, quick, h
         }}
       >
         <input ref={fileIn} type="file" accept="image/*" multiple hidden onChange={e => { const f = [...(e.target.files ?? [])]; e.target.value = ''; void addFiles(f) }} />
-        <button type="button" className="icon-btn" disabled={sending} onClick={() => fileIn.current?.click()} title="사진 · 캡처 넣기 (입력 칸에 Ctrl+V 로 붙여넣어도 됩니다)" aria-label="사진 · 캡처 넣기"><ImagePlus size={14} /></button>
+        <button type="button" className="icon-btn" disabled={sending} onClick={() => fileIn.current?.click()} title="사진 · 캡처 넣기 (Ctrl+V 도 됨)"><ImagePlus size={14} /></button>
         <input className="input" value={text} onChange={e => setText(e.target.value)}
-          onPaste={e => { const f = pastedFiles(e.clipboardData); if (f.length) { e.preventDefault(); void addFiles(f) } }}
+          onPaste={e => { const d = e.clipboardData; if (![...(d?.items ?? [])].some(i => i.kind === 'file')) return; e.preventDefault(); const files = [...(d.items ?? [])].filter(i => i.kind === 'file').map(i => i.getAsFile()).filter((f): f is File => !!f); void addFiles(files) }}
           onDragOver={e => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault() }}
           onDrop={e => { const f = [...(e.dataTransfer?.files ?? [])]; if (f.length) { e.preventDefault(); void addFiles(f) } }} placeholder={placeholder ?? `${name}에게 이 업무에 대해 물어보세요 (예: 법무사에 보낼 서류 목록 정리해 줘)`} maxLength={1000} />
         <button type="submit" className="btn btn-blue" disabled={!text.trim() || sending} aria-label="보내기">

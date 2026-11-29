@@ -67,7 +67,6 @@ html:not([data-theme="dark"]) .book, html:not([data-theme="dark"]) .inner, html:
 html:not([data-theme="dark"]) .app-page .topbar { background: #fff !important; border-bottom: 1px solid var(--v8-line); box-shadow: none; min-height: 52px; padding: 8px 16px; }
 html:not([data-theme="dark"]) .top-logo .logo-white { display: none; }
 html:not([data-theme="dark"]) .top-logo .logo-ink { display: block; filter: none; }
-html:not([data-theme="dark"]) .topbar .site-title { color: var(--v8-ink); font-weight: 600; }
 html:not([data-theme="dark"]) .topbar .mode-badge { background: var(--v8-tint); color: var(--v8-green); border: 0; }
 html:not([data-theme="dark"]) .topbar :is(.top-ai, .one-box) { background: var(--v8-bg); border: 1px solid transparent; color: var(--v8-sub); }
 html:not([data-theme="dark"]) .topbar :is(.top-ai, .one-box):hover { border-color: var(--v8-line-2); background: #fff; }

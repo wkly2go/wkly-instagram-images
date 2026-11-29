@@ -360,8 +360,6 @@ html:not([data-theme="dark"]) :is(.badge.red, .badge.late, .tag.red) { backgroun
 /* 홈 그래프: 끝낸 일 = 먹색, 마감 예정 = 회색, 지연 = 산호색 하나 — 빛만 메뉴 색 */
 html:not([data-theme="dark"]) :is(.dash-flow-col i.f-done, .dash-legend i.f-done, .dash-vbar-track i.s-active) { background: linear-gradient(160deg, #737882, var(--v9-ink)); box-shadow: 1px 2px 5px -1px color-mix(in srgb, var(--v9-accent) 75%, transparent); }
 html:not([data-theme="dark"]) :is(.dash-flow-col i.f-due, .dash-legend i.f-due) { background: #b9bec9; box-shadow: none; }
-html:not([data-theme="dark"]) .dash-flow-col.is-today i.f-due { background: linear-gradient(160deg, #737882, var(--v9-ink)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--v9-accent) 30%, transparent), 2px 4px 12px color-mix(in srgb, var(--v9-accent) 80%, transparent); }
-html:not([data-theme="dark"]) .dash-flow-col.is-today span { color: var(--v9-ink); }
 
 /* 휴대폰 (2026-11-28 대표 '휴대폰 화면도 볼록 오목 디자인으로'): 아래 메뉴 = 떠 있는 판, 고른 칸 = 눌린 홈 + 메뉴 색 빛 */
 @media (max-width: 760px) {
@@ -422,7 +420,6 @@ html:not([data-theme="dark"]) .board-wrap { box-shadow: none; border: 1px solid 
 html:not([data-theme="dark"]) .dash-body { box-shadow: none; background: transparent; }
 html:not([data-theme="dark"]) :is(.week-item, .dash-ev, .dash-d, .chat-day) { background: var(--nm-flat); box-shadow: none; }
 html:not([data-theme="dark"]) :is(.meter, .pc-bar, .dash-prog, .dash-vbar-track) { background: var(--nm-flat); box-shadow: none; }
-html:not([data-theme="dark"]) .dash-flow-col i:not([class]), html:not([data-theme="dark"]) .dash-flow-col i[class=''] { background: var(--nm-flat); box-shadow: none; }
 html:not([data-theme="dark"]) :is(.badge.red, .badge.late, .tag.red) { box-shadow: none; }
 html:not([data-theme="dark"]) .app-page .profile :is(.side-n, .side-item .count), html:not([data-theme="dark"]) .section-head .count, html:not([data-theme="dark"]) .side-n { box-shadow: none !important; }
 html:not([data-theme="dark"]) .app-page .profile .mini-cal { box-shadow: none; border: 0 !important; background: transparent !important; }
@@ -540,7 +537,6 @@ html:not([data-theme="dark"]) :is(.section-head, .sec-head)::before { box-shadow
 html:not([data-theme="dark"]) .dash-flow-col i, html:not([data-theme="dark"]) .dash-legend i, html:not([data-theme="dark"]) .dash-vbar-track i { box-shadow: none !important; background-image: none !important; }
 html:not([data-theme="dark"]) :is(.dash-flow-col i.f-done, .dash-legend i.f-done, .dash-vbar-track i.s-active, .dash-flow-col.is-today i.f-due) { background: var(--v9-ink) !important; }
 html:not([data-theme="dark"]) :is(.dash-flow-col i.f-late, .dash-legend i.f-late, .dash-vbar-track i.s-late) { background: #f09a86 !important; }
-html:not([data-theme="dark"]) .dash-flow-col.is-today span { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 /* 채팅 손잡이 · 비서 단추: 그림자 없이 선으로 */
 html:not([data-theme="dark"]) .chat-dock.closed .chat-dock-open, html:not([data-theme="dark"]) .chat-dock.closed .chat-dock-open:hover { box-shadow: var(--nm-up-sm) !important; }
 html:not([data-theme="dark"]) .ast-fab, html:not([data-theme="dark"]) .ast-fab:hover, html:not([data-theme="dark"]) .ast-fab.on { background: var(--nm-face) !important; -webkit-backdrop-filter: none; backdrop-filter: none; border: 1px solid transparent !important; box-shadow: var(--nm-up) !important; border-radius: 999px !important; }

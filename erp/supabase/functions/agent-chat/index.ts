@@ -136,6 +136,7 @@ const TOOL_LABEL: Record<string, string> = {
   web_search: '웹 검색 중',
   my_briefing: '오늘 일 정리 중',
   add_work_log: '업무 일지 적는 중',
+  update_work_log: '업무 일지 고치는 중',
   my_work_logs: '업무 일지 읽는 중',
   save_project: '프로젝트 저장 중',
   delete_record: '지우는 중',
@@ -342,8 +343,25 @@ const SECRETARY_TOOLS: Anthropic.Tool[] = [
     },
   },
   {
+    name: 'update_work_log',
+    description: "주인의 업무 일지 한 줄을 고친다 (id 는 my_work_logs 의 id). 프로젝트 연결 바꾸기(project_id — list_projects 의 id, 'none' 이면 프로젝트 없음) · 글 · 날짜 · 종류 고치기 · 중복 기록 지우기(delete: true). 주인의 기록만 고칠 수 있다. 지우기는 주인이 그 기록을 지우라고 했을 때만 쓴다. 여러 줄이면 한 줄씩 부른다.",
+    input_schema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        project_id: { type: 'string', description: "프로젝트 id, 또는 'none'" },
+        content: { type: 'string' },
+        date: { type: 'string', description: 'YYYY-MM-DD (오늘까지)' },
+        kind: { type: 'string', enum: ['업무', '미팅', '전화', '메신저', '기타'] },
+        delete: { type: 'boolean' },
+      },
+      required: ['id'],
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'my_work_logs',
-    description: '주인의 업무 일지 읽기 (기간). 주간 보고 초안 · 지난 일 확인에 쓴다. 기본은 이번 주 월요일부터 오늘.',
+    description: '주인의 업무 일지 읽기 (기간 · 줄마다 id). 주간 보고 초안 · 지난 일 확인 · update_work_log 로 고칠 줄 찾기에 쓴다. 기본은 이번 주 월요일부터 오늘.',
     input_schema: { type: 'object', properties: { from: { type: 'string', description: 'YYYY-MM-DD' }, to: { type: 'string', description: 'YYYY-MM-DD' } }, additionalProperties: false },
   },
 ]
@@ -642,7 +660,7 @@ const CEO_TOOLS: Anthropic.Tool[] = [
 const NO_DEV_WORK = '개발 업무는 비서가 맡지 않습니다(2026-11-29 대표 규칙). 개발 세션에 직접 지시해 주세요.'
 
 // 기록에 남기는 쓰기 도구
-const WRITE_TOOLS = new Set(['save_subscription', 'grant_permission', 'pc_command', 'request_permission', 'instruct_api_agent', 'gov_suggest', 'gov_ask_expert', 'save_project', 'delete_record', 'decide_approval', 'decide_leave', 'update_person', 'request_intranet_change', 'schedule_work', 'cancel_schedule', 'create_task', 'update_task', 'notify_person', 'queue_mail_work', 'request_approval', 'handoff', 'add_directive', 'end_directive', 'add_work_log'])
+const WRITE_TOOLS = new Set(['save_subscription', 'grant_permission', 'pc_command', 'request_permission', 'instruct_api_agent', 'gov_suggest', 'gov_ask_expert', 'save_project', 'delete_record', 'decide_approval', 'decide_leave', 'update_person', 'request_intranet_change', 'schedule_work', 'cancel_schedule', 'create_task', 'update_task', 'notify_person', 'queue_mail_work', 'request_approval', 'handoff', 'add_directive', 'end_directive', 'add_work_log', 'update_work_log'])
 
 // 승인 · 발송 · 게시 · 야간 · 결제 · API 키 규칙을 바꾸려는 지시는 막는다 (팀원 AI 쪽에서도 무시함)
 const PROTECTED = /(승인\s*없이|결재\s*없이|바로\s*(발송|게시|보내)|자동\s*(좋아요|댓글)|야간.*(발송|게시)|결제|API\s*키|api key|without approval)/i
@@ -866,6 +884,35 @@ async function runTool(ctx: Ctx, name: string, input: Record<string, unknown>): 
       return { ok: true, log: data }
     }
 
+    case 'update_work_log': {
+      if (!ownSecretary(ctx)) throw new Error('개인 비서가 주인과 이야기할 때만 쓰는 도구입니다.')
+      const id = s('id')
+      if (!id) throw new Error('id 가 필요합니다. my_work_logs 로 확인하세요.')
+      const { data: cur } = await sb.from('work_logs').select('id, user_id, log_date, content, project_id').eq('id', id).maybeSingle()
+      if (!cur || cur.user_id !== ctx.requester.id) throw new Error('주인의 업무 일지에서 그 기록을 찾지 못했습니다.')
+      if (input.delete === true) {
+        const { error } = await sb.from('work_logs').delete().eq('id', cur.id).eq('user_id', ctx.requester.id)
+        if (error) throw error
+        return { ok: true, deleted: { date: cur.log_date, content: String(cur.content).slice(0, 120) } }
+      }
+      const patch: Record<string, unknown> = {}
+      if (s('project_id')) {
+        if (s('project_id') === 'none') { patch.project_id = null; patch.client_id = null }
+        else {
+          const { data: p } = await sb.from('projects').select('id, client_id').eq('id', s('project_id')!).maybeSingle()
+          if (!p) throw new Error('그 프로젝트를 찾지 못했습니다. list_projects 로 id 를 확인하세요.')
+          patch.project_id = p.id; patch.client_id = p.client_id
+        }
+      }
+      if (s('content')) patch.content = s('content')!.slice(0, 2000)
+      if (s('date')) { if (!isDate(s('date')!) || s('date')! > todayKst()) throw new Error('날짜는 오늘까지의 YYYY-MM-DD 입니다.'); patch.log_date = s('date') }
+      if (s('kind')) patch.kind = s('kind')
+      if (!Object.keys(patch).length) throw new Error('바꿀 값이 없습니다.')
+      const { data, error } = await sb.from('work_logs').update(patch).eq('id', cur.id).eq('user_id', ctx.requester.id).select('id, log_date, kind, content, project_id').single()
+      if (error) throw error
+      return { ok: true, log: data }
+    }
+
     case 'my_work_logs': {
       if (!ctx.custom?.private) throw new Error('개인 비서만 쓰는 도구입니다.')
       const dow = (kst().getUTCDay() + 6) % 7
@@ -873,12 +920,12 @@ async function runTool(ctx: Ctx, name: string, input: Record<string, unknown>): 
       const to = s('to') ?? todayKst()
       if (!isDate(from) || !isDate(to)) throw new Error('날짜는 YYYY-MM-DD 형식입니다.')
       const [{ data, error }, { data: projects }] = await Promise.all([
-        sb.from('work_logs').select('log_date, kind, content, project_id, minutes').eq('user_id', ctx.requester.id).gte('log_date', from).lte('log_date', to).order('log_date').limit(300),
+        sb.from('work_logs').select('id, log_date, kind, content, project_id, minutes').eq('user_id', ctx.requester.id).gte('log_date', from).lte('log_date', to).order('log_date').limit(300),
         sb.from('projects').select('id, code, name'),
       ])
       if (error) throw error
       const pn = new Map((projects ?? []).map(p => [p.id, `${p.code ? p.code + ' ' : ''}${p.name}`]))
-      return (data ?? []).map(l => ({ date: l.log_date, kind: l.kind, project: l.project_id ? pn.get(l.project_id) ?? null : null, minutes: l.minutes, content: l.content.slice(0, 600) }))
+      return (data ?? []).map(l => ({ id: String(l.id), date: l.log_date, kind: l.kind, project: l.project_id ? pn.get(l.project_id) ?? null : null, minutes: l.minutes, content: l.content.slice(0, 600) }))
     }
 
     case 'list_people':
@@ -1458,6 +1505,7 @@ function secretaryPrompt(ctx: Ctx, c: Custom) {
 하는 일
 - 하루 정리: '오늘 뭐 해야 해', '정리해 줘' 같은 말에는 my_briefing 으로 확인해 지연 → 오늘 → 이번 주 순으로 짧게 알려 주고, 먼저 할 일 한두 가지를 권한다.
 - 할 일 · 일정 · 알람: ${owner}님의 할 일을 만들고 고친다 (create_task · update_task, 담당은 ${owner}님). 알람은 remind_at 으로 건다. '내일 3시에 알려 줘' 처럼 그때 네가 할 일은 schedule_work 로 예약하고 notify_person 으로 ${owner}님에게 알린다.
+- 업무 일지: 이미 적은 기록의 프로젝트 · 글 · 날짜는 update_work_log 로 고친다(my_work_logs 로 id 확인 · 지우기는 ${owner}님이 지우라고 한 기록만).
 - 업무 일지: '○○ 했어, 기록해 줘' 는 add_work_log 로 바로 적는다. 프로젝트가 분명하면 연결한다. 기록 없는 날은 물어서 채운다.
 - 주간 보고: my_work_logs 로 이번 주 기록을 읽어 프로젝트별 요약 · 총평 · 다음 주 계획 초안을 써 준다. 제출은 ${owner}님이 업무·근태 › 주간 보고에서 한다.
 - 글 초안: 메일 · 메시지 · 보고 문안을 대신 써 준다 (보내는 것은 ${owner}님이 한다).
