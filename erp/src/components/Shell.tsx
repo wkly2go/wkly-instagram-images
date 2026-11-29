@@ -123,11 +123,11 @@ const NAV_GROUPS: { label: string; icon?: LucideIcon; tabs: TabKey[] }[] = [
   { label: '업무', icon: Briefcase, tabs: ['my', 'reportTemplates', 'approvals', 'projects'] },
   { label: '협업·자료', icon: Users, tabs: ['chat', 'drive', 'boards', 'company', 'team'] },
   // 2026-11-29 대표 '마케팅으로 변경해' · '설계 견적을 관리 위로 이동시켜'
-  { label: '마케팅', icon: Megaphone, tabs: ['sales', 'leads', 'ads'] },
+  { label: '마케팅', icon: Megaphone, tabs: ['sales', 'leads', 'ads', 'gov'] }, // 정부지원사업은 마케팅 묶음 (2026-11-29 대표 지시 · 여전히 관리자에게만 보임)
   // 설계·견적 (인테리어 디자인 자동화) — 별도 묶음으로 세분화 (대표 지시 2026-11-15)
   { label: '설계·견적', icon: PencilRuler, tabs: ['site', 'design', 'designOrders', 'designCards', 'designPrices', 'ilwi', 'designVendors', 'designMaterials', 'designLearn'] },
   // AI 팀·비용은 관리 묶음으로 (대표 지시 2026-11-16) — 팀원에게는 이 묶음에 AI 팀·비용만 보이므로 이름을 '관리'로 보여 줌
-  { label: '관리자 전용', icon: Settings, tabs: ['agents', 'ledger', 'gov', 'admin'] },
+  { label: '관리자 전용', icon: Settings, tabs: ['agents', 'ledger', 'admin'] },
 ]
 
 export interface Summary {
