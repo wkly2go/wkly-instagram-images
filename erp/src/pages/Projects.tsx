@@ -343,7 +343,7 @@ function ProjectBoard({ list, data, loading, onOpen }: { list: Project[]; data: 
         </>
       ),
     },
-    { key: 'code', label: '연번', width: 92, cell: p => (
+    { key: 'code', label: '연번', width: 106, cell: p => (
         <span className="t-mono row" style={{ gap: 4 }} title={DIVISIONS[projectBrand(p)].full}>
           <i className="div-dot" style={{ background: DIVISIONS[projectBrand(p)].color }} />
           {p.code ?? '-'}
@@ -390,7 +390,7 @@ function ProjectBoard({ list, data, loading, onOpen }: { list: Project[]; data: 
     {
       key: 'status',
       label: '상태',
-      width: 76,
+      width: 96,
       cell: p => (
         <select
           className="div-select"
