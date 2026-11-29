@@ -100,7 +100,7 @@ async function edit(key: Key, id: unknown, fn: (s: Scene) => { scene: Scene; out
 async function call(key: Key, name: string, a: Record<string, unknown>): Promise<unknown> {
   const tool = TOOLS.find(t => t.name === name)
   if (!tool) throw new Fail(`'${name}' 도구는 없습니다.`)
-  if (tool.write && !key.can_write) throw new Fail('이 연결은 읽기 전용입니다. 고치려면 인트라넷 'AI 팀·비용 › Claude Console · 연결'에서 쓰기 연결을 만들어 주세요.')
+  if (tool.write && !key.can_write) throw new Fail('이 연결은 읽기 전용입니다. 고치려면 인트라넷 AI 팀·비용 › Claude Console · 연결에서 쓰기 연결을 만들어 주세요.')
   switch (name) {
     case 'list_boards': return { boards: await listBoards(String(a.query ?? '')) }
     case 'search': return { results: (await listBoards(String(a.query ?? ''))).map(b => ({ id: b.id, title: `${b.title} — ${b.project}`, url: b.url })) }
