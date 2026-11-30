@@ -2863,6 +2863,8 @@ input[type='radio'] { border-radius: 50% !important; }
 .vf-stage > b { font-size: var(--fs-sm); color: #242424; }
 .vf-stage.done { border-color: var(--blue); box-shadow: inset 4px 0 0 var(--blue); }
 .vf-stage .vs-inv { display: inline-flex !important; gap: 5px; align-items: center; border: 0 !important; padding: 0 !important; font-size: var(--fs-sm); }
+.vs-year { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; }
+.vf-stage .vs-copy-prev { text-align: center; }
 .vf-stage .vs-vat-mode { width: 100%; max-width: 100%; min-width: 0; height: 28px; padding: 0 6px; font-size: var(--fs-sm); }
 .vf-addmid { border: 1px dashed var(--line); background: var(--white); color: var(--blue); font: inherit; font-weight: 600; cursor: pointer; min-height: 60px; }
 .vf-addmid:hover { border-color: var(--blue); }

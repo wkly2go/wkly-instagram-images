@@ -6,6 +6,7 @@
 //   매출(수금)의 계약금은 프로젝트 계약(project_finances)
 //   노란 칸에 바로 적으면 저장 · 결제일자를 넣으면 그 단계는 완료 · 금액을 지우면 그 단계는 취소(지우지 않음)
 //   입금 예정일 (2026-11-06): 단계마다 금액과 결제일 사이 · 결제(payments)의 기존 예정일 칸(due_date)에 저장 · 위 요약 줄의 'MM.DD 예정' 과 같은 값
+import { byMonth, monthKey, monthStage, shiftDate, shiftMonth } from '../lib/monthlyPay'
 import { VAT_MODES, loadVatModes, saveVatMode, vatFromInput, vatInputValue, vatModeOf, vatSwitch, type VatMode } from '../lib/vatMode'
 import { Fragment, useMemo, useState } from 'react'
 import { Copy, Plus } from 'lucide-react'
@@ -43,6 +44,8 @@ interface Vendor {
   pre?: Payment
   mids: Payment[]
   bal?: Payment
+  /** 경영업무(월별) 보기: 'YYYY-MM' → 그 달 결제 */
+  months: Record<string, Payment>
   contract: number | null
   paid: number
 }
@@ -69,11 +72,12 @@ function slot(items: Payment[]) {
   return { pre, mids: mids.sort((a, b) => a.n - b.n).map(m => m.p), bal }
 }
 
-export function VendorSheet({ projectId, payments, all, lines, finance, onOpen }: { projectId: string; payments: Payment[]; all: Payment[]; lines: BudgetLine[]; finance: ProjectFinance | undefined; onOpen: (p: Payment) => void }) {
+export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, monthly = false }: { projectId: string; payments: Payment[]; all: Payment[]; lines: BudgetLine[]; finance: ProjectFinance | undefined; onOpen: (p: Payment) => void; monthly?: boolean }) {
   const { api, toast } = useApp()
   const { busy, run } = useAction()
   const today = todayKey()
   const [extraMid, setExtraMid] = useState(0)
+  const [year, setYear] = useState(() => Number(todayKey().slice(0, 4)))
   // 아직 금액이 없는 단계 카드의 '부가세 포함' 고른 값 (금액을 넣을 때 씀)
   const [vatPick, setVatPick] = useState<Record<string, VatMode>>({})
   // 저장된 결제의 '포함 / 별도' 고른 값 (자료는 같고 금액 칸에 보이는 숫자만 다름 · 이 브라우저에 기억)
@@ -120,6 +124,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen }
         items,
         line,
         ...s,
+        months: byMonth(items, live),
         // 매출은 부가세 별도(공급가) · 매입은 부가세 포함으로 보여 주고 받음 (저장은 공급가) — 2026-11-02
         contract: dir === '수금' ? (finance?.contract_amount ?? null) : line?.contract_amount != null ? Math.round(line.contract_amount * 1.1) : null,
         paid: liveItems.filter(isDone).reduce((n, p) => n + (dir === '수금' ? p.amount - (p.vat ?? 0) : p.amount), 0),
@@ -128,14 +133,54 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen }
     // 계약만 있고 아직 결제가 없는 업체
     for (const l of lines) {
       if (!l.payee || usedLines.has(l.id)) continue
-      out.push({ key: `line|${l.id}`, dir: '지급', payee: l.payee, category: l.category, title: l.item ?? l.category, contractType: null, bank: null, account: null, holder: null, invoice: null, items: [], line: l, mids: [], contract: l.contract_amount != null ? Math.round(l.contract_amount * 1.1) : null, paid: 0 })
+      out.push({ key: `line|${l.id}`, dir: '지급', payee: l.payee, category: l.category, title: l.item ?? l.category, contractType: null, bank: null, account: null, holder: null, invoice: null, items: [], line: l, mids: [], months: {}, contract: l.contract_amount != null ? Math.round(l.contract_amount * 1.1) : null, paid: 0 })
     }
     return out.sort((a, b) => (a.dir === b.dir ? (a.category ?? '').localeCompare(b.category ?? '', 'ko') || a.payee.localeCompare(b.payee, 'ko') : a.dir === '수금' ? -1 : 1))
   }, [payments, lines, finance])
 
   const midCols = Math.max(1, ...vendors.map(v => v.mids.length)) + extraMid
-  const stages = [{ key: 'pre', label: '선금' }, ...Array.from({ length: midCols }, (_, i) => ({ key: `mid${i}`, label: `중도금 ${i + 1}차` })), { key: 'bal', label: '잔금' }]
-  const pick = (v: Vendor, k: string) => (k === 'pre' ? v.pre : k === 'bal' ? v.bal : v.mids[Number(k.slice(3))])
+  const stages: { key: string; label: string; short?: string }[] = monthly
+    ? Array.from({ length: 12 }, (_, i) => ({ key: monthKey(year, i + 1), label: monthStage(monthKey(year, i + 1)), short: `${i + 1}월` }))
+    : [{ key: 'pre', label: '선금' }, ...Array.from({ length: midCols }, (_, i) => ({ key: `mid${i}`, label: `중도금 ${i + 1}차` })), { key: 'bal', label: '잔금' }]
+  const pick = (v: Vendor, k: string) => (monthly ? v.months[k] : k === 'pre' ? v.pre : k === 'bal' ? v.bal : v.mids[Number(k.slice(3))])
+  /** 월별 칸의 새 결제 요청일: 이번 달이면 오늘, 아니면 그달 1일 */
+  const stageDate = (label: string) => {
+    const m = /(\d{4})년 (\d{1,2})월/.exec(label)
+    if (!m) return today
+    const k = monthKey(Number(m[1]), Number(m[2]))
+    return k === today.slice(0, 7) ? today : `${k}-01`
+  }
+  /** 지난달과 같게 넣기 (정기 입출금) */
+  const copyPrev = (v: Vendor, key: string) => {
+    const prev = v.months[shiftMonth(key, -1)]
+    if (!prev) return
+    void run(
+      async () => {
+        const saved = await api.savePayment({
+          project_id: projectId,
+          direction: prev.direction,
+          payee: prev.payee,
+          client_id: prev.client_id ?? null,
+          category: prev.category,
+          title: prev.title,
+          contract_type: prev.contract_type,
+          bank_name: prev.bank_name,
+          account_no: prev.account_no,
+          account_holder: prev.account_holder,
+          amount: prev.amount,
+          vat: prev.vat ?? 0,
+          stage: monthStage(key),
+          requested_date: stageDate(monthStage(key)),
+          due_date: prev.due_date ? shiftDate(prev.due_date, 1) : null,
+          status: '예정',
+          tax_invoice: prev.tax_invoice === '발행' ? '미발행' : prev.tax_invoice,
+          budget_line_id: prev.budget_line_id ?? null,
+        })
+        if (saved?.id && vatSaved[prev.id]) rememberMode(saved.id, vatSaved[prev.id])
+      },
+      `${v.payee} ${monthStage(key)}을(를) 지난달과 같게 넣었습니다.`,
+    )
+  }
 
   const categories = useMemo(() => withSalesCategory([...new Set([...all.map(p => p.category), ...lines.map(l => l.category)].filter((c): c is string => !!c))].sort((a, b) => a.localeCompare(b, 'ko'))), [all, lines])
   const payees = useMemo(() => [...new Set(all.map(p => p.payee?.trim()).filter((c): c is string => !!c))].sort((a, b) => a.localeCompare(b, 'ko')), [all])
@@ -209,7 +254,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen }
           amount: split.amount,
           vat: split.vat,
           stage: label,
-          requested_date: today,
+          requested_date: monthly ? stageDate(label) : today,
           status: '예정',
           tax_invoice: v.contractType && v.contractType !== '세금계산서' && v.contractType !== '계산서' ? '해당 없음' : '미발행',
           budget_line_id: v.line?.id ?? null,
@@ -254,7 +299,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen }
           account_holder: d.holder.trim() || null,
           amount,
           vat: vatOf(amount, type),
-          stage: '선금',
+          stage: monthly ? monthStage(today.slice(0, 7)) : '선금',
           requested_date: d.preReq || today,
           status: '예정',
           tax_invoice: d.contractType && d.contractType !== '세금계산서' && d.contractType !== '계산서' ? '해당 없음' : '미발행',
@@ -327,6 +372,14 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen }
         ))}
       </datalist>
       {/* 숫자가 겹치지 않게 (대표 지시 2026-11-27 '숫자가 겹치는거 절대 금지 · 가로 세로 선') — 단계 칸은 120px 아래로 줄이지 않고, 넘치면 가로로 밀어 봄 */}
+      {monthly && (
+        <div className="vs-year">
+          <button type="button" className="icon-btn" onClick={() => setYear(y => y - 1)} title="지난해" aria-label="지난해">‹</button>
+          <b>{year}년</b>
+          <button type="button" className="icon-btn" onClick={() => setYear(y => y + 1)} title="다음 해" aria-label="다음 해">›</button>
+          <span className="t-cap">경영업무는 매달 정기 입출금이라 월별 칸으로 봅니다 · 빈 달은 '지난달과 같게'로 채웁니다</span>
+        </div>
+      )}
       <div className="vendor-scroll">
       <table className="vendor-sum" style={{ minWidth: 64 + 300 + 120 + 110 + stages.length * 120 + 28 }}>
         <colgroup>
@@ -347,7 +400,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen }
             <th>진행</th>
             {stages.map(s => (
               <th key={s.key} className="num">
-                {s.label}
+                {s.short ?? s.label}
               </th>
             ))}
             <th />
@@ -497,6 +550,11 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen }
                                   ))}
                                 </select>
                                 {cur && (cur.vat ?? 0) > 0 && <span className="t-cap vs-vat-sum">공급가 {money(supplyOf(cur))} · 부가세 {money(cur.vat)}<br />합계 <b>{money(cur.amount)}원</b></span>}
+                                {monthly && !cur && v.months[shiftMonth(s.key, -1)] && (
+                                  <button type="button" className="link-btn t-cap vs-copy-prev" onClick={() => copyPrev(v, s.key)} disabled={busy}>
+                                    지난달과 같게 {money(v.months[shiftMonth(s.key, -1)].amount)}원
+                                  </button>
+                                )}
                                 {field('입금 예정일', <input className="input" type="date" defaultValue={cur?.due_date ?? ''} disabled={!cur} onChange={e => cur && saveStage(v, s.label, cur, { due_date: e.target.value || null })} title={cur ? '입금(지급) 예정일 · 날짜를 고르면 바로 저장' : '금액을 먼저 넣어 주세요'} aria-label={`${s.label} 입금 예정일`} />)}
                                 {field('결제일', <input className="input" type="date" defaultValue={cur?.paid_date ?? ''} disabled={!cur} onChange={e => cur && saveStage(v, s.label, cur, { paid_date: e.target.value || null })} title={cur ? '넣으면 결제 완료' : '금액을 먼저 넣어 주세요'} />)}
                                 <label className={`vs-inv${cur ? '' : ' off'}`}>
@@ -506,9 +564,11 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen }
                               </div>
                             )
                           })}
-                          <button type="button" className="vf-addmid" onClick={() => setExtraMid(n => n + 1)}>
-                            <Plus size={12} /> 중도금
-                          </button>
+                          {!monthly && (
+                            <button type="button" className="vf-addmid" onClick={() => setExtraMid(n => n + 1)}>
+                              <Plus size={12} /> 중도금
+                            </button>
+                          )}
                         </div>
                         <div className="vf-foot">
                           <span className="t-cap">자동 저장</span>
@@ -604,7 +664,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen }
               </select>,
             )}
             {field('계약금', <input className="input num" inputMode="numeric" value={d.contract ? parseMoney(d.contract).toLocaleString('ko-KR') : ''} onChange={e => setD({ ...d, contract: e.target.value })} onKeyDown={enter} disabled={d.dir === '수금'} />)}
-            {field('선금', <input className="input num" inputMode="numeric" value={d.pre ? parseMoney(d.pre).toLocaleString('ko-KR') : ''} onChange={e => setD({ ...d, pre: e.target.value })} onKeyDown={enter} />)}
+            {field(monthly ? '이번 달 금액' : '선금', <input className="input num" inputMode="numeric" value={d.pre ? parseMoney(d.pre).toLocaleString('ko-KR') : ''} onChange={e => setD({ ...d, pre: e.target.value })} onKeyDown={enter} />)}
             {field('은행', <input className="input" value={d.bank} onChange={e => setD({ ...d, bank: e.target.value })} onKeyDown={enter} />)}
             {field('계좌번호', <input className="input mono" value={d.account} onChange={e => setD({ ...d, account: e.target.value })} onKeyDown={enter} />)}
             {field('예금주', <input className="input" value={d.holder} onChange={e => setD({ ...d, holder: e.target.value })} onKeyDown={enter} />)}
