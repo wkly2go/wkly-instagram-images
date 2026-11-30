@@ -241,3 +241,12 @@ html:not([data-theme="dark"]) .dash.dash-one.dash-paper.dash-paper.dash-paper .d
 @media (max-width: 640px) {
   html:not([data-theme="dark"]) .dash.dash-one.dash-paper.dash-paper.dash-paper .dash-kpi:nth-child(odd) { border-left: 0 !important; padding-left: 0 !important; }
 }
+/* 팀원 요청 (2026-11-30) */
+.dash-asks td { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dash-asks .dash-ask-kind { width: 60px; color: var(--tx-sub); }
+.dash-asks .dash-ask-who { width: 56px; }
+.dash-asks td:nth-child(3) { max-width: 0; width: auto; }
+.dash-asks .dash-ask-at { width: 52px; text-overflow: clip; text-align: right; color: var(--tx-sub); }
+.dash-asks { table-layout: fixed; width: 100%; }
+.dash-stack { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.dash-asks td { padding-top: 5px; padding-bottom: 5px; }

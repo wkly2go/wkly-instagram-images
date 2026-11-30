@@ -156,7 +156,8 @@ export function AssistantFloat({ pageLabel }: { pageLabel: string }) {
   if (path.startsWith('/chat')) return null
   const name = assistant ? profiles.find(p => p.id === assistant.agent_id)?.name ?? `${me.name} 비서` : '내 비서'
 
-  const startResize = (e: ReactPointerEvent<HTMLDivElement>) => {
+  // 2026-11-30 대표 '크기 키우는 아이콘 없어도 될거 같아 · 테두리 잡고 크기 변경': invisible grab strips on the window edge
+  const startResize = (e: ReactPointerEvent<HTMLDivElement>, mode: 'w' | 'h' | 'wh' = 'wh') => {
     const panel = e.currentTarget.parentElement
     if (!panel) return
     e.preventDefault()
@@ -169,7 +170,7 @@ export function AssistantFloat({ pageLabel }: { pageLabel: string }) {
     const move = (ev: PointerEvent) => {
       const dx = ev.clientX - start.x
       const dy = ev.clientY - start.y
-      last = clampSize({ w: start.w + (leftAnchored ? dx : -dx), h: start.h + (atTop ? dy : -dy) })
+      last = clampSize({ w: mode === 'h' ? start.w : start.w + (leftAnchored ? dx : -dx), h: mode === 'w' ? start.h : start.h + (atTop ? dy : -dy) })
       setSize(last)
     }
     const up = () => {
@@ -205,16 +206,19 @@ export function AssistantFloat({ pageLabel }: { pageLabel: string }) {
           aria-label={`${name}와 대화`}
           style={{ ...(size ? { '--ast-w': `${clampSize(size).w}px`, '--ast-h': `${clampSize(size).h}px` } : tab !== 'ast' ? { '--ast-w': '420px', '--ast-h': `${Math.min(620, window.innerHeight - 120)}px` } : {}), ...(slot ? { '--ast-top': `${top}px`, '--ast-right': `${left}px` } : {}) } as CSSProperties}
         >
-          <div
-            className="ast-resize"
-            onPointerDown={startResize}
-            onDoubleClick={() => {
-              setSize(null)
-              saveSize(null)
-            }}
-            title="끌어서 창 크기 바꾸기 · 두 번 누르면 기본 크기"
-            aria-hidden="true"
-          />
+          {(['w', 'h', 'wh'] as const).map(m => (
+            <div
+              key={m}
+              className={`ast-edge ast-edge-${m}`}
+              onPointerDown={e => startResize(e, m)}
+              onDoubleClick={() => {
+                setSize(null)
+                saveSize(null)
+              }}
+              title="테두리를 끌어 창 크기 바꾸기 · 두 번 누르면 기본 크기"
+              aria-hidden="true"
+            />
+          ))}
           <div className="ast-head">
             <span className="ast-mark-sm" title={name}><AstMark /></span>
             <b className="truncate">{name}</b>

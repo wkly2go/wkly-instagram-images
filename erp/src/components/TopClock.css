@@ -1,0 +1,9 @@
+.top-clock { display: none; }
+@media (min-width: 1100px) {
+  .top-clock { display: inline-flex; align-items: center; gap: 10px; height: 36px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--fx-stroke); border-radius: 8px; background: var(--nm-face); color: var(--tx-body); font-size: var(--fs-body); white-space: nowrap; flex: none; }
+  .top-clock-wx { display: inline-flex; align-items: center; gap: 5px; padding-right: 10px; border-right: 1px solid var(--fx-stroke); }
+  .top-clock-wx b { font-family: var(--mono, ui-monospace, monospace); font-weight: 600; color: var(--tx-title); }
+  .top-clock-date { color: var(--tx-sub); }
+  .top-clock-time { font-family: var(--mono, ui-monospace, monospace); font-weight: 600; color: var(--tx-title); }
+}
+.topbar .top-clock { order: 2; }
