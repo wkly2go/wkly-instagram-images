@@ -89,7 +89,15 @@ body:has(.modal-col) .ast-panel { animation-name: ast-grow-l; }
 /* 2026-11-29 대표 '경계선을 더 명확하게 만들어': left-column tiles get a clear stroke instead of a white hairline */
 html:not(.side-rail):not([data-theme="dark"]) .app-page .profile :is(.new-btn, .side-group-label, .today-ok, .side-tools .quick-btn, .today-is select, .mini-cal):is(#_, #_, .new-btn, .side-group-label, .today-ok, .quick-btn, select, .mini-cal):is(#_, :not(#_)) { border: 1px solid var(--fx-stroke-strong) !important; }
 /* 2026-11-30 대표 '내비서가 크게 확장해서 채팅방으로 변하게': the assistant opens as a full chat room */
-@media (min-width: 641px) { .ast-panel:is(#_, .ast-panel) { width: min(360px, calc(100vw - 36px)); height: min(300px, calc(100vh - 88px)); max-height: none; bottom: 18px; } }
+@media (min-width: 641px) { .ast-panel:is(#_, .ast-panel) { width: var(--ast-w, min(360px, calc(100vw - 36px))); height: var(--ast-h, min(300px, calc(100vh - 88px))); max-height: none; bottom: 18px; } }
+.ast-resize { position: absolute; top: 0; left: 0; width: 22px; height: 22px; z-index: 4; cursor: nwse-resize; touch-action: none; }
+body:has(.modal-col) .ast-resize { left: auto; right: 0; cursor: nesw-resize; }
+.ast-resize::after { content: ""; position: absolute; top: 9px; left: 9px; width: 8px; height: 8px; border-top: 2px solid var(--ink-mid); border-left: 2px solid var(--ink-mid); border-radius: 2px 0 0 0; opacity: .55; }
+body:has(.modal-col) .ast-resize::after { left: auto; right: 9px; border-left: 0; border-right: 2px solid var(--ink-mid); border-radius: 0 2px 0 0; }
+.ast-resize:hover::after { opacity: 1; }
+html[data-ast-resizing] { cursor: nwse-resize; user-select: none; }
+html[data-ast-resizing] .ast-panel { animation: none !important; }
+@media (max-width: 640px) { .ast-resize { display: none; } }
 .ast-panel .ast-chat .task-ai-list { order: 1; font-size: var(--fs-sub); }
 .ast-panel .ast-chat > :not(.task-ai-list, .task-ai-h) { order: 2; }
 .ast-panel .ast-chat .task-ai-quick { margin-top: auto; }

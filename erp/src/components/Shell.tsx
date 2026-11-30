@@ -279,7 +279,8 @@ function ChatDock() {
       return null
     }
   })
-  const mediaAuto = Math.max(DOCK_MIN, Math.min(480, mediaMax + MEDIA_CHROME))
+  // 2026-11-30 대표 '아이폰 사이즈를 줄여': the phone column is at most 380px (was 480) — still narrower by dragging
+  const mediaAuto = Math.max(DOCK_MIN, Math.min(380, mediaMax + MEDIA_CHROME))
   const shownWidth = media ? Math.min(mediaAuto, Math.max(DOCK_MIN, mediaUser ?? mediaAuto)) : width
   void viewH
   const startResize = (e: ReactPointerEvent<HTMLDivElement>) => {

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
 import { X } from 'lucide-react'
 import { useApp } from '../lib/app'
 import { friendlyError } from '../lib/api'
@@ -13,6 +13,30 @@ import { AssistantChat } from './TaskAssistant'
  */
 const QUICK = ['이 화면 요약해 줘', '여기서 내가 할 일 정리해 줘', '이 내용으로 할 일 만들어 줘', '다음에 할 일 제안해 줘']
 const MAX = 2200
+
+/** 비서 창 크기 (대표 지시 2026-11-30 '채팅창 늘릴 수 있게' · 기본은 작은 창 360×300 · 모서리를 끌어 늘림 · 두 번 누르면 기본) */
+const SIZE_KEY = 'wkly-ast-size'
+type Size = { w: number; h: number }
+const clampSize = (s: Size): Size => ({
+  w: Math.round(Math.min(Math.max(s.w, 300), Math.min(1100, window.innerWidth - 36))),
+  h: Math.round(Math.min(Math.max(s.h, 240), window.innerHeight - 88)),
+})
+function loadSize(): Size | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(SIZE_KEY) || 'null') as Size | null
+    return v && v.w > 0 && v.h > 0 ? v : null
+  } catch {
+    return null
+  }
+}
+function saveSize(s: Size | null) {
+  try {
+    if (s) localStorage.setItem(SIZE_KEY, JSON.stringify(s))
+    else localStorage.removeItem(SIZE_KEY)
+  } catch {
+    /* storage may be unavailable */
+  }
+}
 
 function squeeze(t: string): string {
   return t.replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim()
@@ -56,9 +80,35 @@ export function AssistantFloat({ pageLabel }: { pageLabel: string }) {
   const { api, me, profiles, toast } = useApp()
   const { path } = useRouter()
   const [open, setOpen] = useState(false)
+  const [size, setSize] = useState<Size | null>(() => loadSize())
   const [assistant, setAssistant] = useState<{ agent_id: string; room_id: string } | null>(null)
   if (path.startsWith('/chat')) return null
   const name = assistant ? profiles.find(p => p.id === assistant.agent_id)?.name ?? `${me.name} 비서` : '내 비서'
+
+  const startResize = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const panel = e.currentTarget.parentElement
+    if (!panel) return
+    e.preventDefault()
+    const box = panel.getBoundingClientRect()
+    // 창이 오른쪽에 붙어 있으면 왼쪽 위 모서리, 왼쪽에 붙어 있으면(옆 창이 열림) 오른쪽 위 모서리를 끌어 늘림
+    const leftAnchored = box.left < window.innerWidth / 2
+    const start = { x: e.clientX, y: e.clientY, w: box.width, h: box.height }
+    let last: Size = { w: box.width, h: box.height }
+    const move = (ev: PointerEvent) => {
+      const dx = ev.clientX - start.x
+      last = clampSize({ w: start.w + (leftAnchored ? dx : -dx), h: start.h - (ev.clientY - start.y) })
+      setSize(last)
+    }
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      document.documentElement.removeAttribute('data-ast-resizing')
+      saveSize(last)
+    }
+    document.documentElement.setAttribute('data-ast-resizing', '')
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
 
   const toggle = async () => {
     if (open) return setOpen(false)
@@ -76,7 +126,22 @@ export function AssistantFloat({ pageLabel }: { pageLabel: string }) {
   return (
     <>
       {open && (
-        <div className="ast-panel" role="dialog" aria-label={`${name}와 대화`}>
+        <div
+          className="ast-panel"
+          role="dialog"
+          aria-label={`${name}와 대화`}
+          style={size ? ({ '--ast-w': `${clampSize(size).w}px`, '--ast-h': `${clampSize(size).h}px` } as CSSProperties) : undefined}
+        >
+          <div
+            className="ast-resize"
+            onPointerDown={startResize}
+            onDoubleClick={() => {
+              setSize(null)
+              saveSize(null)
+            }}
+            title="끌어서 창 크기 바꾸기 · 두 번 누르면 기본 크기"
+            aria-hidden="true"
+          />
           <div className="ast-head">
             <span className="ast-mark-sm" aria-hidden="true"><AstMark /></span>
             <b className="grow truncate">{name}</b>
