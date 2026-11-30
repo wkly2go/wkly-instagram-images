@@ -4,7 +4,7 @@ import { MobileAppBar, TopAppButton } from './InstallCard'
 import { useTheme } from '../lib/theme'
 import { menuColor } from '../lib/menuColors'
 import { startPcBridge } from '../lib/pcBridge'
-import { Camera, FolderArchive, PencilRuler, Truck, Inbox, Calculator, Sigma, Building2, Layers, GraduationCap, Ruler, BookOpen, Bookmark, Bot, ListTodo, Plus, Search, Briefcase, HardDrive, ChevronDown, ChevronLeft, PenLine, ChevronRight, CircleHelp, PanelLeftClose, PanelLeftOpen, ClipboardCheck, FolderKanban, Home, Library, Megaphone, MessageCircle, MoreHorizontal, Settings, Users, UserRound, Landmark, FileQuestion, HandCoins, type LucideIcon } from 'lucide-react'
+import { Camera, Video, FolderArchive, PencilRuler, Truck, Inbox, Calculator, Sigma, Building2, Layers, GraduationCap, Ruler, BookOpen, Bookmark, Bot, ListTodo, Plus, Search, Briefcase, HardDrive, ChevronDown, ChevronLeft, PenLine, ChevronRight, CircleHelp, PanelLeftClose, PanelLeftOpen, ClipboardCheck, FolderKanban, Home, Library, Megaphone, MessageCircle, MoreHorizontal, Settings, Users, UserRound, Landmark, FileQuestion, HandCoins, type LucideIcon } from 'lucide-react'
 import { accessSource, isDesktopApp } from '../lib/desktop'
 import { useAttendance } from '../lib/attendance'
 import { AssignTaskModal } from './AssignTask'
@@ -121,12 +121,13 @@ const SHORT: Partial<Record<TabKey, string>> = { my: '내 업무', approvals: '�
 const NAV_SHUT_KEY = 'wkly-side-groups-open'
 const NAV_GROUPS: { label: string; icon?: LucideIcon; tabs: TabKey[] }[] = [
   { label: '업무', icon: Briefcase, tabs: ['my', 'reportTemplates', 'approvals', 'projects'] },
+  { label: '협업·자료', icon: Users, tabs: ['chat', 'drive', 'boards', 'company', 'team'] },
+  // 2026-11-29 대표 '마케팅으로 변경해' · '설계 견적을 관리 위로 이동시켜'
+  { label: '마케팅', icon: Megaphone, tabs: ['sales', 'leads', 'ads', 'gov'] }, // 정부지원사업은 마케팅 묶음 (2026-11-29 대표 지시 · 여전히 관리자에게만 보임)
   // 설계·견적 (인테리어 디자인 자동화) — 별도 묶음으로 세분화 (대표 지시 2026-11-15)
   { label: '설계·견적', icon: PencilRuler, tabs: ['site', 'design', 'designOrders', 'designCards', 'designPrices', 'ilwi', 'designVendors', 'designMaterials', 'designLearn'] },
-  { label: '협업·자료', icon: Users, tabs: ['chat', 'drive', 'boards', 'company', 'team'] },
-  { label: '운영', icon: Megaphone, tabs: ['sales', 'leads', 'ads'] },
   // AI 팀·비용은 관리 묶음으로 (대표 지시 2026-11-16) — 팀원에게는 이 묶음에 AI 팀·비용만 보이므로 이름을 '관리'로 보여 줌
-  { label: '관리자 전용', icon: Settings, tabs: ['agents', 'ledger', 'gov', 'admin'] },
+  { label: '관리자 전용', icon: Settings, tabs: ['agents', 'ledger', 'admin'] },
 ]
 
 export interface Summary {
@@ -336,22 +337,11 @@ function ChatDock() {
     )
   return (
     <aside className={`chat-dock${media ? ' media' : ''}`} aria-label="채팅" style={{ width: shownWidth }}>
-      <div className="chat-dock-h">
-        <b>아이폰</b>
-        <span className="grow" />
-        <AssistantSettingsButton />
-        <Link to="/chat" className="chat-dock-full" title="방 만들기 · 나중에 보기 · 스레드는 전체 화면에서">
-          전체 화면
-        </Link>
-        <button type="button" className="icon-btn sm dock-fold" onClick={toggle} aria-label="채팅 접기" title="채팅 접기">
-          <ChevronLeft size={15} />
-        </button>
-      </div>
       {
         <div className="chat-dock-in md-host">
           <ErrorBoundary area="영상 보기">
             <Suspense fallback={<span className="t-cap" style={{ padding: 12 }}>화면 불러오는 중…</span>}>
-              <MediaDeck unread={unread} chat={
+              <MediaDeck unread={unread} onFold={toggle} fullTo="/chat" settings={<AssistantSettingsButton className="md-appglyph md-glyphbtn" />} chat={
                 <ErrorBoundary area="채팅">
                   <Suspense fallback={<span className="t-cap" style={{ padding: 12 }}>대화 불러오는 중…</span>}>
                     <QuickChat rooms={rooms} />
@@ -771,11 +761,11 @@ function MiniCalendar() {
   )
 }
 
-/** 로고: 흰 로고는 시리즈 블루 위에서만 (로고 규정 허용 조합). 로그인 카드 위에 씀 */
+/** 로그인 · 내려받기 카드 위 로고 — 2026-11-29 대표 '모바일 버전 로고 업데이트해': the blue tile was the last old logo; now the same black mark as the top bar */
 export function LogoTile() {
   return (
     <Link to="/" className="profile-logo" aria-label="THE WKLY 홈" style={{ alignSelf: 'center' }}>
-      <img src="/logo-on-series.svg" alt="WKLY" width={120} height={54} />
+      <img src="/wkly-logo-black.svg" alt="WKLY" width={120} height={38} />
     </Link>
   )
 }
@@ -814,6 +804,12 @@ export function ShellFrame({ children, initial }: { children: ReactNode; initial
   const summary = useSummary()
   const [{ active, flush }, setState] = useState<ShellState>(initial ?? { active: 'home', flush: false })
   const set = useCallback((s: ShellState) => setState(o => (o.active === s.active && o.flush === s.flush ? o : s)), [])
+  // 2026-11-29 대표 '탭 스위치가 작동 안되는거 있어': pages that never call <Shell active> (화이트보드 · 회사 자료실) left the
+  // previous menu row lit. The address decides the lit row whenever it is exactly a menu's own address.
+  useLayoutEffect(() => {
+    const t = TABS.find(x => x.path === path)
+    if (t) setState(o => (o.active === t.key ? o : { ...o, active: t.key }))
+  }, [path])
   // 메뉴마다 다른 강조색: 지금 화면의 색을 --v9-accent 로 (mono.css 의 빛 · 연한 바탕이 이 값에서 계산됨)
   useEffect(() => {
     document.documentElement.style.setProperty('--v9-accent', menuColor(active))
@@ -898,8 +894,11 @@ function MobileNav({ active, summary }: { active: TabKey; summary: Summary }) {
   // 2026-11-29 대표 '하단에 카메라를 넣고': the phone camera opens straight away; shots are saved to the drive folder by CameraSave
   const camera = useRef<HTMLInputElement>(null)
   const [shots, setShots] = useState<File[] | null>(null)
-  // 연속 촬영 (2026-11-29 대표 '여러 장을 한 번에 찍어서 저장'): 화면 안 카메라로 여러 장 → 한 번에 저장. 못 켜면 그 화면에서 기본 카메라로
+  // 2026-11-29 대표 '카메라의 성능을 전부 사용할 수 있도록 카메라 원본 ui ux를 사용': '촬영' opens the phone's own camera app
+  // (zoom · lenses · HDR). The in-page burst camera stays as a second choice on the save sheet.
   const [burst, setBurst] = useState(false)
+  const camcorder = useRef<HTMLInputElement>(null)
+  const [camPick, setCamPick] = useState(false)
   return (
     <>
       {burst && (
@@ -914,10 +913,24 @@ function MobileNav({ active, summary }: { active: TabKey; summary: Summary }) {
         e.target.value = ''
         if (list.length) { setBurst(false); setShots(list) }
       }} />
+      {/* 2026-11-29 대표 '사진과 영상을 찍어서 저장하게': the phone's own camcorder; the clip goes to the same drive folder */}
+      <input ref={camcorder} type="file" accept="video/*" capture="environment" hidden onChange={e => {
+        const list = Array.from(e.target.files ?? []).filter(f => f.type.startsWith('video/') || !f.type)
+        e.target.value = ''
+        if (list.length) { setBurst(false); setShots(list) }
+      }} />
+      {camPick && (
+        <div className="cam-pick-scrim" onClick={() => setCamPick(false)}>
+          <div className="cam-pick" role="dialog" aria-label="촬영 고르기" onClick={e => e.stopPropagation()}>
+            <button type="button" className="btn btn-primary" onClick={() => { setCamPick(false); camera.current?.click() }} title="휴대폰 카메라로 사진 찍기"><Camera size={16} aria-hidden="true" /> 사진</button>
+            <button type="button" className="btn btn-primary" onClick={() => { setCamPick(false); camcorder.current?.click() }} title="휴대폰 카메라로 영상 찍기"><Video size={16} aria-hidden="true" /> 영상</button>
+          </div>
+        </div>
+      )}
       {shots && (
-        <ErrorBoundary area="사진 저장">
+        <ErrorBoundary area="사진 · 영상 저장">
           <Suspense fallback={null}>
-            <CameraSave shots={shots} onMore={() => setBurst(true)} onClose={() => setShots(null)} />
+            <CameraSave shots={shots} onMore={() => camera.current?.click()} onVideo={() => camcorder.current?.click()} onBurst={() => setBurst(true)} onClose={() => setShots(null)} />
           </Suspense>
         </ErrorBoundary>
       )}
@@ -935,7 +948,7 @@ function MobileNav({ active, summary }: { active: TabKey; summary: Summary }) {
               </Link>
             )
           })}
-        <button type="button" className="m-cam" onClick={() => setBurst(true)} title="여러 장을 이어서 찍어 드라이브에 저장">
+        <button type="button" className={`m-cam${camPick ? ' on' : ''}`} onClick={() => setCamPick(v => !v)} aria-expanded={camPick} title="휴대폰 카메라로 사진 · 영상을 찍어 드라이브에 저장">
           <Camera size={20} aria-hidden="true" />
           촬영
         </button>

@@ -32,7 +32,6 @@
 .md-switch button { height: 24px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: #9c9c9c; font: 400 11px/1 var(--mono, ui-monospace, monospace); cursor: pointer; white-space: nowrap; }
 .md-switch button.on { background: #f3f3f3; color: #141414; }
 .md-grille { flex: 1; min-width: 20px; height: 22px; background: radial-gradient(circle, #9a9a9a 1px, transparent 1.4px) 0 0 / 5px 5px; opacity: .8; }
-.md-keys { flex: none; display: grid; grid-template-columns: 1fr 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 3px; padding: 3px; border-radius: 12px; background: #1a1a1a; height: clamp(110px, 22vh, 160px); }
 .md-key { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border: 0; border-radius: 9px; background: linear-gradient(160deg, #f1f1f1, #e2e2e2); cursor: pointer; color: #555; }
 .md-key.big { grid-row: span 2; }
 .md-key small { font-size: 11px; color: #7a7a7a; }
@@ -69,7 +68,6 @@
 .md-mid { gap: 6px; }
 .md-switch button { height: 22px; padding: 0 7px; }
 .md-grille { height: 16px; }
-.md-keys { height: clamp(78px, 13vh, 110px); gap: 2px; padding: 2px; border-radius: 10px; }
 .md-key { border-radius: 8px; gap: 2px; }
 .md-key.big { flex-direction: row; gap: 8px; }
 .md-cap { width: 40px; height: 40px; }
@@ -77,7 +75,6 @@
 .md-rec { width: 13px; height: 13px; }
 .md-stop { width: 11px; height: 11px; }
 /* 대표 '아래 아이콘은 크기 줄여' */
-.md-keys { height: clamp(54px, 8vh, 70px); }
 .md-cap { width: 28px; height: 28px; box-shadow: -3px -3px 6px #fff, 3px 3px 7px rgba(0, 0, 0, .14), 0 6px 14px -8px color-mix(in srgb, var(--v9-accent, var(--ink-mid)) 55%, transparent); }
 .md-cap.sm { width: 20px; height: 20px; }
 .md-cap.sm svg { width: 11px; height: 11px; }
@@ -110,7 +107,6 @@
 .md-go-btn.instagram .md-go-mark { background: linear-gradient(45deg, var(--ink-mid), var(--ink-mid) 55%, var(--ink-mid)); }
 .md-go-btn.tiktok .md-go-mark { background: #111; box-shadow: -1.5px 0 0 var(--ink-mid), 1.5px 0 0 var(--red); }
 /* platform keys at the bottom (2026-11-28) */
-.md-keys { grid-template-columns: 1fr 1fr 1fr .7fr; height: clamp(62px, 9vh, 80px); }
 .md-key.big.md-plat { flex-direction: column; gap: 3px; }
 .md-plat .md-cap { width: 30px; height: 30px; }
 .md-plat .md-go-mark { width: 22px; height: 22px; font-size: 12px; }
@@ -122,7 +118,6 @@
 .md-site { align-self: flex-start; height: 38px; padding: 0 14px; border-radius: 4px; border: 1px solid #3a3a3a; background: #1d1d1d; color: #ddd; font-size: 14px; cursor: pointer; }
 .md-site:hover { border-color: var(--ink-mid); box-shadow: 0 0 8px rgba(255, 61, 154, .5); }
 /* 대표 '로고는 삭제해 미니멀하게 · 끝의 두 개 버튼은 삭제해': three plain text keys */
-.md-keys { grid-template-columns: 1fr 1fr 1fr; grid-template-rows: 1fr; height: 44px; }
 .md-key.big.md-plat { grid-row: auto; flex-direction: row; font-size: 13px; font-weight: 600; color: #4a515c; letter-spacing: -.01em; }
 /* 인기 영상 피드 (2026-11-28): one video fills the screen, ▲ ▼ rail on the right like a shorts feed */
 .md-deck:focus { outline: none; }
@@ -155,13 +150,11 @@
 .md-cap-bottom p { margin: 0; font-size: 14px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .md-cap-bottom span { font-size: 12px; opacity: .85; }
 .md-rail { top: auto; bottom: 110px; transform: none; }
-.md-keys { background: none; padding: 0; gap: 6px; height: 36px; }
 .md-key.big.md-plat { border: 1px solid var(--fx-stroke, #b3b8c2); border-radius: 4px; background: #fff; }
 .md-inner { flex: none; }
 .md-island { box-shadow: 0 0 0 1px rgba(255, 255, 255, .08); background: #0b0b0c; }
 /* 대표 '오른쪽 여백이 더 필요하고': the phone and the keys keep clear of the column edge */
 .md-body { padding: 6px 14px 6px 10px; }
-.md-keys { min-width: 0; }
 .md-key.big.md-plat { min-width: 0; overflow: hidden; }
 /* 우리 계정 단추: white square, thin pink edge that leaks light (icon rule) */
 .md-ours { position: absolute; right: 14px; top: 62px; z-index: 3; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 4px; border: 1px solid var(--ink-mid); background: #fff; color: #5a5f69; cursor: pointer; box-shadow: 0 0 8px rgba(255, 61, 154, .55), 0 0 18px rgba(255, 61, 154, .25); }
@@ -210,3 +203,76 @@
 /* 2026-11-29 대표 '채팅 글자 크기를 키워': the phone screen is drawn scaled down, so the chat app uses larger type steps */
 .md-chatapp { --t-body: 17.5px; --t-em: 19px; --t-title: 21px; --fs-cap: var(--t-body); --fs-sm: var(--t-body); --fs-small: var(--t-body); --fs-body: var(--t-body); --fs-sub: var(--t-em); --fs-title: var(--t-title); font-size: var(--t-body); }
 .md-chatapp :is(.textarea, .input, .msg-text, .bubble) { font-size: var(--t-body); }
+
+/* ── 2026-11-29 대표 '여백 남기지말고 아이폰 화면은 검정으로': the phone fills the dock, and its home · chat screens are black.
+   The black is inside the phone only (대표가 직접 시킨 예외 — the intranet itself stays light). */
+.md-body { padding: 0; gap: 0; }
+.md-area { padding: 5px; }
+.md-inner.md-app-home, .md-inner.md-app-chat { background: #000; color: #f2f2f4;
+  --nm-face: #000; --nm-flat: #1c1c1e; --nm-field: #1c1c1e; --white: #1c1c1e; --v8-card: #1c1c1e; --v8-line: #3a3a3e; --v8-ink: #f2f2f4;
+  --tx-title: #f2f2f4; --tx-body: #e6e6ea; --tx-sub: #a3a6ad; --gray: #a3a6ad; --fx-stroke: #3a3a3e; --fx-stroke-strong: #5a5d66;
+  --ink-strong: #e6e6ea; --ink-mid: #8f939b; --ink-soft: #3a3a3e; --v9-ink: #e6e6ea; --v9-accent-tint: #2c2c2e; }
+.md-inner.md-app-home .md-status, .md-inner.md-app-chat .md-status { color: #f2f2f4; }
+.md-inner.md-app-home .md-homebar, .md-inner.md-app-chat .md-homebar { background-color: rgba(255, 255, 255, .92); }
+.md-inner .md-back { background: #1c1c1e; border-color: #3a3a3e; color: #f2f2f4; }
+.md-inner .md-dock { background: rgba(255, 255, 255, .12); border-color: rgba(255, 255, 255, .18); }
+.md-inner .md-appglyph { background: #2c2c2e; border-color: #3a3a3e; }
+.md-inner .md-chatapp, .md-inner .md-chatapp :is(.quick-head, .q2-head, .quick-body, .quick-composer, .q2-rooms, .q2-top, .room-pick, .msg-list) { background: #000 !important; color: #e6e6ea !important; border-color: #3a3a3e !important; box-shadow: none !important; }
+.md-inner .md-chatapp :is(.bubble, .msg-bubble, .msg .body, .textarea, .input, .select, select, .icon-btn, .btn, .chip, .msg-date, .day-sep) { background: #1c1c1e !important; color: #e6e6ea !important; border-color: #3a3a3e !important; box-shadow: none !important; }
+.md-inner .md-chatapp .msg.mine :is(.bubble, .msg-bubble, .body) { background: #3a3a3e !important; color: #fff !important; }
+.md-inner .md-chatapp :is(b, strong, h1, h2, h3, h4, p, li, span, a, label, small, em, .t-cap) { color: inherit !important; }
+.md-inner .md-chatapp ::placeholder { color: #8f939b !important; }
+.md-inner .md-chatapp svg { color: #c9ccd3; }
+html:not([data-theme="dark"]) .md-inner .md-chatapp.quick.q2 :is(textarea, .textarea, .send-btn, .icon-btn, .q2-badge, .side-n, .avatar, .q2-room-head, .q2-room-head *) { background: #1c1c1e !important; color: #f2f2f4 !important; border-color: #3a3a3e !important; box-shadow: none !important; }
+html:not([data-theme="dark"]) .md-inner .md-chatapp.quick.q2 :is(.q2-room-head, .q2-room-head *):not(.q2-badge):not(.side-n) { background: transparent !important; }
+html:not([data-theme="dark"]) .md-inner .md-chatapp.quick.q2 :is(.q2-room, .q2-pick, .q2-pick-head, .q2-pick button, .quick-msgs, .msg-meta, .msg-name) { background: #000 !important; color: #f2f2f4 !important; border-color: #3a3a3e !important; }
+html:not([data-theme="dark"]) .md-inner .md-chatapp.quick.q2 .q2-badge { background: #f2f2f4 !important; color: #000 !important; }
+html:not([data-theme="dark"]) .md-inner:is(#_, .md-inner) .md-chatapp :is(textarea, .textarea, .icon-btn, .send-btn) { background: #1c1c1e !important; background-color: #1c1c1e !important; color: #f2f2f4 !important; border-color: #3a3a3e !important; box-shadow: none !important; }
+
+/* 2026-11-29 대표 '아이폰 상단의 아이템들을 삭제하고 아이폰 안에 넣어': the dock header is gone; its three controls are
+   small apps on the home screen, and the app row holds five apps (채팅 · 인기 모음 · YouTube · Instagram · TikTok) */
+.md-tools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; padding: 0 14px; margin-top: auto; margin-bottom: 18px; }
+.md-tool { text-decoration: none; }
+.md-tool .md-appglyph { width: 54px; height: 54px; }
+.md-glyphbtn { padding: 0; cursor: pointer; }
+.md-glyphbtn svg { width: 24px; height: 24px; }
+.md-inner .md-dock { grid-template-columns: repeat(5, 1fr); gap: 8px; padding: 14px 10px 10px; }
+.md-inner .md-dock .md-appglyph { width: 56px; height: 56px; }
+.md-inner .md-dock .md-appicon em { font-size: 11px; white-space: nowrap; }
+.md-inner .md-tool em { color: #c8c8cc; }
+.md-springboard { justify-content: flex-start; }
+
+/* 홈 화면 브리핑: 날씨 + 오늘 일정 (2026-11-29) */
+.md-brief { display: grid; gap: 12px; margin: 18px 0 auto; color: #f2f3f5; }
+.md-wx { display: flex; justify-content: space-between; align-items: stretch; padding: 16px 18px; border-radius: 22px; color: #fff !important; background: linear-gradient(180deg, #2f6fd6, #6aa8ee); }
+.md-wx-night { background: linear-gradient(180deg, #0f1c3f, #33477d); }
+.md-wx-gray { background: linear-gradient(180deg, #5d6b7e, #8f9cab); }
+.md-wx-rain { background: linear-gradient(180deg, #3d4d63, #6f8198); }
+.md-wx-snow { background: linear-gradient(180deg, #6c7f99, #a9b8cb); }
+.md-wx :is(span, b, svg) { color: #fff !important; }
+.md-wx-l { display: grid; align-content: space-between; gap: 6px; }
+.md-wx-city { font-size: 17px; font-weight: 600; }
+.md-wx-now { font: 300 62px/1 -apple-system, "SF Pro Display", Pretendard, sans-serif; letter-spacing: -.02em; }
+.md-wx-r { display: grid; justify-items: end; align-content: space-between; gap: 3px; font-size: 14.5px; font-weight: 500; text-align: right; }
+.md-wx-tip { opacity: .9; }
+.md-brief-a { display: grid; gap: 7px; padding: 12px 14px; border-radius: 16px; background: rgba(255, 255, 255, .1); color: inherit; text-decoration: none; }
+.md-brief-a strong { display: flex; justify-content: space-between; font-size: 15px; color: #d7dae0; font-weight: 600; }
+.md-brief-a strong i { font-style: normal; color: #ff8f7c; }
+.md-brief-l { display: grid; grid-template-columns: 52px 1fr; gap: 8px; font-size: 17px; min-width: 0; }
+.md-brief-l time { font: 500 15px/1.5 var(--mono, ui-monospace, monospace); color: #aeb3bd; }
+.md-brief-l > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.md-brief-l > span:only-child { grid-column: 1 / -1; color: #aeb3bd; }
+
+/* 영상 앱 수가 바뀌어도 한 줄을 고르게 (2026-11-29) */
+.md-inner .md-dock { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; }
+.md-inner .md-tools { row-gap: 12px; }
+
+/* 2026-11-29 대표 '아이콘들을 상단으로 이동시켜': shortcuts sit right under the briefing · the app row stays at the bottom */
+.md-inner .md-brief { margin-bottom: 0; }
+.md-inner .md-tools { margin-top: 18px; margin-bottom: auto; }
+
+/* 2026-11-30 대표 '버블 밝게' -> '너무 밝아' -> '글라스형태로 수정해': glass bubbles (translucent, blurred, light rim) on the black phone screen */
+html:not([data-theme="dark"]) .md-inner:is(#_, .md-inner) .md-chatapp :is(.bubble, .msg-bubble, .msg .body) { background: linear-gradient(145deg, rgba(255, 255, 255, .22), rgba(255, 255, 255, .08)) !important; -webkit-backdrop-filter: blur(14px) saturate(160%); backdrop-filter: blur(14px) saturate(160%); color: #f6f6f8 !important; border: 1px solid rgba(255, 255, 255, .3) !important; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28) !important; }
+html:not([data-theme="dark"]) .md-inner:is(#_, .md-inner) .md-chatapp .msg.mine :is(.bubble, .msg-bubble, .body) { background: linear-gradient(145deg, rgba(255, 255, 255, .36), rgba(255, 255, 255, .16)) !important; color: #fff !important; border-color: rgba(255, 255, 255, .42) !important; }
+html:not([data-theme="dark"]) .md-inner:is(#_, .md-inner) .md-chatapp :is(.bubble, .msg-bubble, .msg .body) :is(b, strong, h1, h2, h3, h4, p, li, span, em, small) { color: inherit !important; }
+html:not([data-theme="dark"]) .md-inner:is(#_, .md-inner) .md-chatapp :is(.bubble, .msg-bubble, .msg .body) a { color: #cfe0ff !important; }

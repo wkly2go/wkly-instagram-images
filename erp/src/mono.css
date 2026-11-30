@@ -837,9 +837,6 @@ html.side-rail .side-group-ico, html.side-rail .side-group-chev { display: none;
 .app-page .side-group-label > .grow { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 
 /* 2026-11-28 대표 '채팅과 sns로 수정해': the chat column header is a two-way switch */
-.dock-seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 6px; border: 1px solid var(--fx-stroke); background: #eceef1; }
-.dock-seg button { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 12px; border: 0; border-radius: 4px; background: transparent; color: #5d6573; font: inherit; font-size: var(--fs-body); cursor: pointer; white-space: nowrap; }
-.dock-seg button.on { background: #fff; color: var(--v9-ink); font-weight: 600; box-shadow: 0 0 0 1px var(--neon-line), var(--neon-leak); }
 /* 대표 '내 비서 업무 지시로 수정해': the corner button carries its name */
 html:not([data-theme="dark"]) .ast-fab:is(#_, .ast-fab), html:not([data-theme="dark"]) .ast-fab:is(#_, .ast-fab):hover { width: auto; height: 42px; padding: 0 14px !important; gap: 8px; font-size: var(--fs-body); color: var(--v9-ink); }
 html:not([data-theme="dark"]) .ast-fab:is(#_, .ast-fab) span { display: inline; font-weight: 600; white-space: nowrap; }
@@ -967,31 +964,6 @@ html:not([data-theme="dark"]) .app-page :is(code, kbd, pre, samp) { font-family:
    the logo breathes, a band of light runs across the letters, and the small square (top right of the mark) beats like a status light.
    Grays only; quicker while the pointer is on it; still for people who ask for reduced motion. */
 html:not([data-theme="dark"]) .topbar .top-logo { position: relative; isolation: isolate; }
-html:not([data-theme="dark"]) .topbar .top-logo .logo-ink { animation: logo-breathe 4.8s ease-in-out infinite; }
-html:not([data-theme="dark"]) .topbar .top-logo::before {
-  content: ""; position: absolute; inset: 2px 0; pointer-events: none; z-index: 1;
-  background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, .9) 50%, transparent 62%) no-repeat;
-  background-size: 260% 100%;
-  -webkit-mask: url(/wkly-logo-black.svg) center / 100% 100% no-repeat; mask: url(/wkly-logo-black.svg) center / 100% 100% no-repeat;
-  animation: logo-scan 5.6s cubic-bezier(.4, 0, .2, 1) infinite;
-}
-html:not([data-theme="dark"]) .topbar .top-logo::after {
-  content: ""; position: absolute; top: 2px; right: 0; width: 5.8%; aspect-ratio: 1; pointer-events: none; z-index: 2;
-  background: var(--ink-mid); animation: logo-beat 2.4s ease-out infinite;
-}
-html:not([data-theme="dark"]) .topbar .top-logo:hover::before { animation-duration: 1.6s; }
-html:not([data-theme="dark"]) .topbar .top-logo:hover::after { animation-duration: 1s; }
-@keyframes logo-breathe { 0%, 100% { opacity: 1; } 50% { opacity: .8; } }
-@keyframes logo-scan { 0%, 35% { background-position: 130% 0; } 75%, 100% { background-position: -30% 0; } }
-@keyframes logo-beat {
-  0% { opacity: .95; box-shadow: 0 0 0 0 color-mix(in srgb, var(--ink-mid) 60%, transparent); }
-  70% { opacity: .35; box-shadow: 0 0 0 7px transparent; }
-  100% { opacity: .95; box-shadow: 0 0 0 0 transparent; }
-}
-@media (prefers-reduced-motion: reduce) {
-  html:not([data-theme="dark"]) .topbar .top-logo .logo-ink, html:not([data-theme="dark"]) .topbar .top-logo::before, html:not([data-theme="dark"]) .topbar .top-logo::after { animation: none; }
-  html:not([data-theme="dark"]) .topbar .top-logo::before { display: none; }
-}
 
 /* ── 2026-11-29 대표 '모바일버전의 사용성을 높여 불필요한 여백을 확 줄이고 가독성 높게' — phone layout: tighter boxes, two-column facts,
    and the bottom-menu camera sheet. Keep these at the end: they override the earlier phone rules. */
@@ -1029,15 +1001,6 @@ html:not([data-theme="dark"]) .topbar .top-logo:hover::after { animation-duratio
    Still for people who ask for reduced motion. Change the colour in --jv alone. */
 @property --jv-a { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
 html:not([data-theme="dark"]) { --jv: #ff3d9a; }
-html:not([data-theme="dark"]) .topbar .top-logo .logo-ink { animation: logo-breathe 4.8s ease-in-out infinite, jv-outline 4.8s ease-in-out infinite; }
-html:not([data-theme="dark"]) .topbar .top-logo::before { background-image: linear-gradient(105deg, transparent 38%, color-mix(in srgb, var(--jv) 55%, #fff) 50%, transparent 62%); }
-html:not([data-theme="dark"]) .topbar .top-logo::after { background: var(--jv); }
-@keyframes jv-outline {
-  0%, 100% { filter: drop-shadow(0 0 .5px var(--jv)) drop-shadow(0 0 2px color-mix(in srgb, var(--jv) 45%, transparent)); }
-  46% { filter: drop-shadow(0 0 1px var(--jv)) drop-shadow(0 0 7px color-mix(in srgb, var(--jv) 80%, transparent)); }
-  50% { filter: drop-shadow(0 0 .5px var(--jv)) drop-shadow(0 0 1px color-mix(in srgb, var(--jv) 30%, transparent)); }
-  54% { filter: drop-shadow(0 0 1px var(--jv)) drop-shadow(0 0 8px color-mix(in srgb, var(--jv) 85%, transparent)); }
-}
 html:not([data-theme="dark"]) .ast-fab:is(#_, .ast-fab) { position: fixed; isolation: isolate; border-color: color-mix(in srgb, var(--jv) 55%, var(--fx-stroke)) !important; animation: jv-breathe 3.6s ease-in-out infinite; }
 html:not([data-theme="dark"]) .ast-fab::before {
   content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 2px; pointer-events: none; z-index: 1;
@@ -1073,3 +1036,17 @@ html:not([data-theme="dark"]) .ast-fab:hover::before { animation-duration: 1.2s;
 .mcam-shutter:disabled { opacity: .4; }
 .mcam-shutter:active span { transform: scale(.92); }
 .mcam-res { font-weight: 400; color: var(--tx-sub); font-size: var(--fs-body); }
+
+.cam-more { flex: 1 1 0; min-height: 44px; }
+
+/* 2026-11-29 대표 '사진과 영상을 찍어서 저장하게': the 촬영 button asks 사진 | 영상 just above the bottom menu */
+.cam-pick-scrim { position: fixed; inset: 0; z-index: 60; }
+.cam-pick { position: fixed; left: 10px; right: 10px; bottom: calc(66px + env(safe-area-inset-bottom, 0px)); display: flex; gap: 8px; padding: 8px; background: var(--nm-face); border: 1px solid var(--fx-stroke); border-radius: 6px; }
+.cam-pick .btn { flex: 1 1 0; min-height: 48px; justify-content: center; gap: 6px; }
+.cam-more { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+
+/* 2026-11-29 대표 '아이콘이 잘리지 않게 반응형으로': the status select in board tables was wider than its 76px column
+   (min-width + arrow padding), so the arrow was cut at the table edge. It now always fits its cell. */
+.board td .div-select { min-width: 0; max-width: 100%; box-sizing: border-box; text-overflow: ellipsis; }
+.board td:has(> .div-select) { overflow: hidden; }
+@container (max-width: 440px) { .board td:has(> .div-select), .board th:last-child { padding-right: 8px; } }

@@ -217,3 +217,33 @@ details[open] > summary > .ads-details-chevron { transform: rotate(180deg); }
 .adteam-how > summary { cursor: pointer; font-weight: 600; }
 .adteam-how[open] > summary { margin-bottom: 10px; }
 .adteam-how .adteam-list { margin-top: 12px; }
+
+/* 2026-11-30 대표 '홈과 같은 색과 폰트 크기 디자인을 사용해': same paper look as the home dashboard — no boxes, shadows or rounded corners, ink rules and gray tokens only */
+html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) :is(.ads-nav, .ads-subnav, .ads-filters, .ads-segment, .ads-inline-status, .ads-empty, .ads-load-state, .ads-attention, .ads-disclosure) { background: transparent !important; box-shadow: none !important; border-radius: 0 !important; }
+html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-eyebrow { color: var(--tx-sub) !important; font-family: var(--mono); font-weight: 400; }
+html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-heading h1 { color: var(--tx-title) !important; font-size: var(--fs-title) !important; font-weight: 700; margin: 2px 0 3px; }
+html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) :is(.ads-heading p, .ads-help, .ads-data-meta, .ads-date-range span, .ads-empty p) { color: var(--tx-sub) !important; font-size: var(--fs-body) !important; }
+html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-nav { gap: 0 !important; padding: 0 !important; border: 0 !important; border-top: 2px solid var(--ink-strong) !important; border-bottom: 1px solid var(--v8-line) !important; }
+html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-nav button { min-height: 40px; border: 0 !important; border-left: 1px solid var(--v8-line) !important; border-bottom: 2px solid transparent !important; border-radius: 0 !important; background: transparent !important; box-shadow: none !important; color: var(--tx-sub) !important; font-size: var(--fs-body) !important; font-weight: 400; }
+html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-nav button:first-child { border-left: 0 !important; }
+html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-nav button:is(.active, :hover) { color: var(--tx-title) !important; }
+html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-nav button.active { border-bottom-color: var(--ink-strong) !important; font-weight: 700; }
+html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-nav button svg { color: inherit !important; }
+html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-subnav { gap: 0 16px; margin-top: -6px; padding-bottom: 0; border-bottom: 1px solid var(--v8-line) !important; }
+html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-subnav button { min-height: 32px; padding: 6px 0; border: 0 !important; border-bottom: 2px solid transparent !important; border-radius: 0 !important; background: transparent !important; box-shadow: none !important; color: var(--tx-sub) !important; font-size: var(--fs-body) !important; font-weight: 400; }
+html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-subnav button.active { border-bottom-color: var(--ink-strong) !important; color: var(--tx-title) !important; font-weight: 700; }
+html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-filters { padding: 8px 0 !important; border: 0 !important; border-top: 2px solid var(--ink-strong) !important; border-bottom: 1px solid var(--v8-line) !important; }
+html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-filter-label { color: var(--tx-sub); font-size: var(--fs-body); }
+html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-date-range strong { color: var(--tx-title) !important; font-family: var(--mono); font-size: var(--fs-sub); }
+html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-segment { gap: 0 !important; padding: 0 !important; border: 1px solid var(--v8-line) !important; }
+html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-segment button { min-height: 30px; border-radius: 0 !important; border-left: 1px solid var(--v8-line) !important; font-size: var(--fs-body) !important; }
+html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-segment button:first-child { border-left: 0 !important; }
+html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-segment button:is(.active, .on) { background: var(--ink-strong) !important; color: var(--nm-face) !important; box-shadow: none !important; }
+html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) :is(.ads-inline-status, .ads-load-state) { padding: 8px 0 !important; border: 0 !important; border-top: 1px solid var(--v8-line) !important; border-bottom: 1px solid var(--v8-line) !important; color: var(--tx-body); font-size: var(--fs-body) !important; }
+html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-inline-status.ads-stale { border-top: 2px solid var(--red) !important; }
+html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-inline-status.ads-stale > svg { color: var(--red); }
+html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-empty { align-items: flex-start; gap: 6px; padding: 14px 0 !important; text-align: left; border: 0 !important; border-top: 2px solid var(--ink-strong) !important; border-bottom: 1px solid var(--v8-line) !important; }
+html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-empty > svg { padding: 0; background: transparent !important; color: var(--ink-mid) !important; }
+html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-empty h2 { color: var(--tx-title) !important; font-size: var(--fs-sub) !important; font-weight: 700; }
+html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-empty-actions { justify-content: flex-start; }
+html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-subnav { border-top: 0 !important; border-left: 0 !important; border-right: 0 !important; padding-inline: 0 !important; }

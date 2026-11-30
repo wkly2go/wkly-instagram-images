@@ -1,0 +1,95 @@
+/* 2026-11-29 대표 '홈 화면과 같이 모든 페이지를 대시보드로 · 테이블과 카드가 필요한 페이지는 여백을 최소화 · 강조항목은 더 진하게 ·
+   로고는 검정 + 테두리 효과 · 상단은 시즌 대표 색 · 내 비서 아이콘은 우리 로고로'. Loaded last (main.tsx).
+   The home dashboard's paper look (bold top rule, thin lines, no boxes or shadows) for every screen. */
+html:not([data-theme="dark"]) { --tx-title: #1b1d21; --ink-strong: #26292e; }
+html:not([data-theme="dark"]) .app-page.app-page :is(.section, .panel, .panel-dash) { box-shadow: none !important; border-radius: 0 !important; background: none !important; border: 0 !important; border-top: 2px solid var(--ink-strong) !important; padding: 0 !important; margin-top: 10px; gap: 6px; }
+html:not([data-theme="dark"]) .app-page.app-page :is(.section, .panel) > :is(.section-head, .section-h, .sec-head):first-child { padding: 6px 0 5px !important; margin: 0 !important; border: 0 !important; border-bottom: 1px solid var(--v8-line) !important; background: none !important; box-shadow: none !important; border-radius: 0 !important; }
+html:not([data-theme="dark"]) .app-page.app-page :is(.section-head, .section-h, .sec-head)::before { display: none !important; }
+html:not([data-theme="dark"]) .app-page.app-page :is(.section-head, .section-h, .sec-head) :is(h2, h3, .section-title, b):first-child { font-weight: 700; color: var(--tx-title); }
+html:not([data-theme="dark"]) .app-page.app-page .kpis { gap: 0 !important; border-top: 2px solid var(--ink-strong); border-bottom: 1px solid var(--v8-line); background: none !important; box-shadow: none !important; border-radius: 0 !important; padding: 0 !important; }
+html:not([data-theme="dark"]) .app-page.app-page .kpis > .kpi { box-shadow: none !important; background: none !important; border-radius: 0 !important; border: 0 !important; border-left: 1px solid var(--v8-line) !important; padding: 7px 12px !important; }
+html:not([data-theme="dark"]) .app-page.app-page .kpis > .kpi:first-child { border-left: 0 !important; padding-left: 0 !important; }
+html:not([data-theme="dark"]) .app-page.app-page .kpi :is(b, strong, .kpi-v, .num) { font-family: var(--mono); font-weight: 700; color: var(--tx-title) !important; }
+html:not([data-theme="dark"]) .app-page.app-page .card { box-shadow: none !important; border-radius: 2px !important; }
+/* 강조 항목: 큰 숫자 · 이름 · 표 첫 칸은 가장 진하게 */
+html:not([data-theme="dark"]) .app-page.app-page :is(.dash-kpi b, .dash-kpi-l, .dash-table-name, .dfl-stat b, .board td.title b, .board td.title .t-smallb, .subs-table b, .t-title, .t-bodyb) { color: var(--tx-title) !important; }
+html:not([data-theme="dark"]) .app-page.app-page :is(.dash-kpi b, .dfl-stat b) { font-weight: 700 !important; }
+html:not([data-theme="dark"]) .app-page.app-page .dash.dash-paper :is(.dash-card, .dash-kpis) { border-top-color: var(--ink-strong) !important; }
+
+/* 로고: 늘 검정 — 글자 위를 훑던 빛은 없애고 윤곽에만 빛 (시즌 색) */
+html:not([data-theme="dark"]) { --season-a: #ff3d9a; --season-b: #7a5cff; --jv: var(--season-a); }
+html:not([data-theme="dark"]) .topbar .top-logo .logo-ink { opacity: 1 !important; animation: none !important; filter: none !important; }
+html[data-topbar-event="christmas"] { --season-a: #c8102e; --season-b: #0f7a3d; }
+html[data-topbar-event="newyear"], html[data-topbar-event="yearend"] { --season-a: #c9972b; --season-b: #1d2f6f; }
+html[data-topbar-event="seollal"] { --season-a: #d0343c; --season-b: #2f5fb3; }
+html[data-topbar-event="chuseok"] { --season-a: #d98a1c; --season-b: #7a4a1e; }
+html[data-topbar-event="birthday"] { --season-a: #ff5fa2; --season-b: #ffb41f; }
+html[data-topbar-event="anniversary"] { --season-a: #ff3d9a; --season-b: #7a5cff; }
+html[data-topbar-event="holiday"] { --season-a: #cd2e3a; --season-b: #0047a0; }
+html:not([data-theme="dark"]) .app-page .topbar { background: linear-gradient(90deg, color-mix(in srgb, var(--season-a) 20%, var(--nm-face)), color-mix(in srgb, var(--season-a) 6%, var(--nm-face)) 34%, color-mix(in srgb, var(--season-b) 8%, var(--nm-face)) 66%, color-mix(in srgb, var(--season-b) 24%, var(--nm-face))) !important; border-bottom: 2px solid color-mix(in srgb, var(--season-a) 55%, var(--season-b)) !important; }
+html[data-topbar-event]:not([data-theme="dark"]) .tb-deco { background: none !important; }
+html[data-topbar-event]:not([data-theme="dark"]) .tb-deco::after { height: 4px !important; background: repeating-linear-gradient(135deg, var(--season-a) 0 14px, #fff 14px 20px, var(--season-b) 20px 34px, #fff 34px 40px) !important; }
+html[data-topbar-event]:not([data-theme="dark"]) .tb-event { background: color-mix(in srgb, var(--season-a) 10%, var(--nm-face)) !important; color: var(--tx-title) !important; border: 1px solid color-mix(in srgb, var(--season-a) 45%, var(--fx-stroke)) !important; }
+html[data-topbar-event]:not([data-theme="dark"]) .tb-event svg { color: var(--season-b); }
+
+/* 내 비서 단추: 우리 로고(W)를 품은 유리 구슬 + 무지개 빛 띠 · 가장자리를 도는 빛 */
+@property --orb-a { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+html:not([data-theme="dark"]) .ast-fab:is(#_, .ast-fab):is(.ast-fab, :hover, .on) { border: 0 !important; border-radius: 999px !important; padding: 5px 16px 5px 5px !important; gap: 9px; background: var(--nm-face) !important; color: var(--tx-title) !important; animation: none !important; box-shadow: -8px 0 22px -6px color-mix(in srgb, #ff7a3d 55%, transparent), 8px 0 22px -6px color-mix(in srgb, #4d7dff 55%, transparent), 0 2px 8px rgba(20, 22, 28, .12) !important; }
+html:not([data-theme="dark"]) .ast-fab::before { content: "" !important; position: absolute; inset: -1.5px; border-radius: inherit; padding: 1.5px; pointer-events: none; z-index: -1; background: conic-gradient(from var(--orb-a), #ff7a3d, #ff3d9a, #9a5cff, #4d7dff, #7af0e0, #fff, #ff7a3d) !important; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); animation: orb-turn 5s linear infinite !important; }
+html:not([data-theme="dark"]) .ast-fab:hover::before { animation-duration: 1.6s !important; }
+@keyframes orb-turn { to { --orb-a: 360deg; } }
+.ast-orb:is(#_, .ast-orb):is(#_, .ast-orb) { position: relative; flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(160deg, #fff, var(--nm-face) 60%); box-shadow: inset 0 0 0 1px var(--fx-stroke), inset 0 -4px 6px rgba(20, 22, 28, .06); }
+html:not([data-theme="dark"]) .ast-fab svg.ast-mark:is(#_, .ast-mark), .ast-mark { width: 24px; height: 24px; overflow: visible; filter: none; }
+.ast-mark .ast-w { fill: #111; }
+.ast-mark .ast-dot { fill: var(--season-a); filter: drop-shadow(0 0 3px var(--season-a)) !important; }
+.ast-fab:hover .ast-dot, .ast-fab.on .ast-dot { fill: var(--season-b); filter: drop-shadow(0 0 5px var(--season-b)) !important; }
+.ast-mark-sm { display: inline-grid; } .ast-mark-sm .ast-mark { width: 15px; height: 15px; }
+@media (prefers-reduced-motion: reduce) { html:not([data-theme="dark"]) .ast-fab::before, .ast-panel { animation: none !important; } }
+@media (max-width: 640px) { html:not([data-theme="dark"]) .ast-fab:is(#_, .ast-fab) { padding: 5px !important; } }
+/* 상자로 그리던 묶음(홈 인사 칸 · 프로젝트 묶음 · 숫자 요약 칸)도 같은 지면 꼴로 */
+html:not([data-theme="dark"]) .app-page.app-page :is(.home-hero, details.proj-group, .hero-kpis, .home-kpis) { box-shadow: none !important; border-radius: 0 !important; background: none !important; border: 0 !important; border-top: 2px solid var(--ink-strong) !important; padding: 8px 0 6px !important; }
+html:not([data-theme="dark"]) .app-page.app-page details.proj-group > summary { padding: 0 0 5px !important; border-bottom: 1px solid var(--v8-line); font-weight: 700; color: var(--tx-title) !important; }
+html:not([data-theme="dark"]) .app-page.app-page details.proj-group > summary * { color: var(--tx-title) !important; }
+html:not([data-theme="dark"]) .app-page.app-page :is(.hero-kpi, .home-kpi) { box-shadow: none !important; border-radius: 0 !important; background: none !important; border: 0 !important; border-left: 1px solid var(--v8-line) !important; }
+html:not([data-theme="dark"]) .app-page.app-page :is(.hero-kpi, .home-kpi):first-child { border-left: 0 !important; padding-left: 0 !important; }
+html:not([data-theme="dark"]) .app-page.app-page :is(.hero-kpi, .home-kpi) b { font-family: var(--mono); font-weight: 700; color: var(--tx-title) !important; }
+/* 여백 최소: 본문 판 안쪽 · 묶음 사이 */
+@media (min-width: 641px) { html:not([data-theme="dark"]) .app-page.app-page main.main:not(.flush) { padding: 10px 14px !important; } }
+html:not([data-theme="dark"]) .app-page.app-page .board { box-shadow: none !important; border-radius: 0 !important; }
+
+/* 2026-11-29 대표 '박스 지워': the unfolded '새로 만들기' list has no frame */
+html .app-page .profile .new-menu > .new-fold > .new-pop:is(#_, .new-pop):is(#_, .new-pop):is(#_, .new-pop) { border: 0 !important; box-shadow: none !important; background: transparent !important; border-radius: 0 !important; }
+
+/* remaining framed blocks inside pages: flat, ruled on top, tight */
+.app-page.app-page main.main :is(.board-wrap, section.div-card, section.rdc, section.sales-pipe, aside.sales-development, details.sales-iv, article.sales-strategy-desk, section.sales-desk-chat, .table-wrap, .checkin-card, .explorer, .company-drop) {
+  box-shadow: none !important; border-radius: 0 !important; background: transparent !important;
+  border: 0 !important; border-top: 1px solid var(--ink-soft) !important;
+}
+.app-page.app-page main.main :is(section.div-card, section.sales-pipe, article.sales-strategy-desk) { border-top: 2px solid var(--ink-strong) !important; margin-bottom: 10px; }
+
+/* 2026-11-29 대표 '모든 페이지와 모든 아이템들은 반응형으로': fit, don't scroll sideways */
+@container (max-width: 860px) {
+  .board .hide-mid { display: none; }
+  .task-board .board { min-width: 0 !important; width: 100%; }
+}
+@media (max-width: 640px) {
+  .app-page main.main :is(.section, section.rdc, section.col) { margin-left: 0 !important; margin-right: 0 !important; max-width: 100%; }
+}
+.app-page main.main :is(img, video, canvas, svg:not(.lucide), table, pre, select, input, textarea) { max-width: 100%; }
+.app-page main.main :is(.row, .chips, .section-h) { min-width: 0; }
+.app-page main.main .section-h { flex-wrap: wrap; }
+
+/* 2026-11-29 대표 '로고를 누르면 아이콘이 커지면서 채팅창으로 변하는 효과': the pressed mark grows out of the button corner into the panel */
+.ast-panel { animation: ast-grow .36s cubic-bezier(.2, .85, .25, 1) both; }
+body:has(.modal-col) .ast-panel { animation-name: ast-grow-l; }
+@keyframes ast-grow { from { clip-path: inset(calc(100% - 46px) 0 0 calc(100% - 200px) round 23px); transform: translateY(50px); } to { clip-path: inset(0 round 6px); transform: none; } }
+@keyframes ast-grow-l { from { clip-path: inset(calc(100% - 46px) calc(100% - 200px) 0 0 round 23px); transform: translateY(50px); } to { clip-path: inset(0 round 6px); transform: none; } }
+html:not([data-theme="dark"]) .ast-fab.on:is(#_, .ast-fab) { transform: scale(.82); opacity: .55; transition: transform .2s, opacity .2s; }
+
+/* 2026-11-29 대표 '경계선을 더 명확하게 만들어': left-column tiles get a clear stroke instead of a white hairline */
+html:not(.side-rail):not([data-theme="dark"]) .app-page .profile :is(.new-btn, .side-group-label, .today-ok, .side-tools .quick-btn, .today-is select, .mini-cal):is(#_, #_, .new-btn, .side-group-label, .today-ok, .quick-btn, select, .mini-cal):is(#_, :not(#_)) { border: 1px solid var(--fx-stroke-strong) !important; }
+/* 2026-11-30 대표 '내비서가 크게 확장해서 채팅방으로 변하게': the assistant opens as a full chat room */
+@media (min-width: 641px) { .ast-panel:is(#_, .ast-panel) { width: min(560px, calc(100vw - 36px)); height: calc(100vh - 150px); max-height: 860px; } }
+.ast-panel .ast-chat .task-ai-list { order: 1; font-size: var(--fs-sub); }
+.ast-panel .ast-chat > :not(.task-ai-list, .task-ai-h) { order: 2; }
+.ast-panel .ast-chat .task-ai-quick { margin-top: auto; }

@@ -57,7 +57,7 @@ export function createDemoCompanyApi(): CompanyApi {
   if (import.meta.env?.DEV && import.meta.env?.VITE_COMPANY_HARNESS === '1') {
     const at = '2026-11-20T03:00:00Z'
     const sub = (name: string, company: CompanyName, plan: string, amount: number, currency: 'KRW' | 'USD', cycle: CompanySub['cycle'], renew_on: string | null, used_by: string, active = true): CompanySub =>
-      ({ id: name, name, company, plan, amount, currency, cycle, renew_on, account: 'sample@example.com', pay_with: '법인카드 끝 0000', used_by, url: '', memo: '', active, updated_at: at })
+      ({ id: name, name, company, plan, amount, currency, cycle, renew_on, account: 'sample@example.com', pay_with: '법인카드 끝 0000', used_by, url: '', memo: name.includes('문서') ? '[시험] 긴 메모 — 연 결제로 바꾸면 할인 · 좌석 수는 분기마다 확인 · 담당자가 바뀌면 관리자 계정도 옮길 것 · 영수증은 매달 5일 메일로 옴' : '', active, updated_at: at })
     const doc = (title: string, kind: DocKind, category: string, company: CompanyName, file: string, size: number, admin_only = false): CompanyDoc =>
       ({ id: title, kind, category, company, title, note: '', file_path: `${admin_only ? 'admin' : 'team'}/x`, file_name: file, file_size: size, mime: '', admin_only, created_by: null, created_at: at })
     const subs = [sub('[시험] 디자인 도구', '아트리어', '팀 3명', 45, 'USD', '월', '2026-12-02', '디자인팀'), sub('[시험] 문서 · 메일', '공통', '비즈니스 6명', 86400, 'KRW', '월', '2026-12-10', '모두'),
