@@ -90,3 +90,10 @@ test('the assistant does not take development work', () => {
   const agent = chat.slice(chat.indexOf("case 'instruct_api_agent'"), chat.indexOf("case 'gov_ask_expert'"))
   assert.match(agent, /=== 'DEV'\) throw new Error\(NO_DEV_WORK\)/)
 })
+
+test('금액: 대표와 대표 비서의 1:1 에서만 적을 수 있다 (2026-11-30)', () => {
+  const src = readFileSync(new URL('../supabase/functions/agent-chat/index.ts', import.meta.url), 'utf8')
+  assert.match(src, /const moneyOk = \(ctx: Ctx\) => isCeo\(ctx\.requester\) && !!ctx\.custom\?\.private && ctx\.custom\.owner_id === ctx\.requester\.id/)
+  assert.match(src, /알림 제목, 다른 사람에게 가는 알림 · 할 일, 여러 사람이 보는 방에는 금액을 쓰지 않는다/)
+  assert.match(src, /금액 · 단가 · 마진율은 답이나 할 일에 쓰지 않는다/) // everyone else keeps the old rule
+})
