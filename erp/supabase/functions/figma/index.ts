@@ -205,7 +205,9 @@ async function boardImport(tk: string, body: Record<string, unknown>) {
   const board = String(body.board_id ?? '')
   const stamp = String(body.stamp ?? '').replace(/[^0-9a-z]/gi, '').slice(0, 12)
   const key = typeof body.url === 'string' ? parseFigmaUrl(body.url)?.key : typeof body.file_key === 'string' && /^[0-9a-zA-Z]{22,128}$/.test(body.file_key) ? body.file_key : null
-  const ids = cleanNodeIds(body.node_ids).slice(0, 8)
+  // loose = 슬라이드 밖에 낱개로 놓인 사진 · 글 · 선 (프레임으로 감싸지 않고 그 요소 자체를 넣음)
+  const loose = body.loose === true
+  const ids = cleanNodeIds(body.node_ids).slice(0, loose ? 24 : 8)
   if (!/^[0-9a-f-]{36}$/.test(board) || !stamp || !key || !ids.length) throw new Fail('board_id · stamp · url(또는 file_key) · node_ids 가 필요합니다.')
   const ox = Number(body.ox) || 0, oy = Number(body.oy) || 0
   const read = async () => {
@@ -221,7 +223,7 @@ async function boardImport(tk: string, body: Record<string, unknown>) {
   const done: string[] = [], already: string[] = [], failed: string[] = []
   let missing = 0, truncated = 0
   for (const id of ids) {
-    if (have.has(elId(stamp, id))) { already.push(id); continue }
+    if (!loose && have.has(elId(stamp, id))) { already.push(id); continue }
     if (Date.now() > deadline) break
     const r = await fetch(`https://api.figma.com/v1/files/${key}/nodes?ids=${encodeURIComponent(id)}&geometry=omit`, { headers: { 'X-Figma-Token': tk } })
     if (r.status === 429) throw new Fail('피그마 요청이 많아 잠시 막혔습니다. 몇 분 뒤 다시 해 주세요.', 429)
@@ -229,16 +231,23 @@ async function boardImport(tk: string, body: Record<string, unknown>) {
     let doc: FNode | undefined
     { const j = await r.json() as { nodes?: Record<string, { document?: FNode } | null> }; doc = j.nodes?.[id]?.document }
     if (!doc) { failed.push(id); continue }
-    const flat = flattenFrame(doc, 2500)
+    const flat = loose
+      ? (f => ({ truncated: f.truncated, els: f.els.filter(e => e.kind !== 'frame').map(e => ({ ...e, frame: undefined })) }))(flattenFrame({ id: `${id}:wrap`, type: 'FRAME', fills: [], absoluteBoundingBox: doc.absoluteBoundingBox, children: [doc] } as FNode, 2500))
+      : flattenFrame(doc, 2500)
     doc = undefined
     if (flat.truncated) truncated++
     // 그림(사진 칠은 JPG · 아이콘 · 로고는 PNG)은 받는 대로 보관함에 올리고 버림
     const got = new Set<string>()
     const rasters = flat.els.filter(e => e.kind === 'raster').slice(0, 60)
     for (const g of [{ fmt: 'jpg', mime: 'image/jpeg', list: rasters.filter(e => e.photo) }, { fmt: 'png', mime: 'image/png', list: rasters.filter(e => !e.photo) }]) {
-      for (let i = 0; i < g.list.length; i += 20) {
-        const part = g.list.slice(i, i + 20)
-        const ok = await figma<{ images?: Record<string, string | null> }>(tk, `images/${key}?ids=${encodeURIComponent(part.map(p => p.id).join(','))}&format=${g.fmt}&scale=1`).catch(() => null)
+      // 아주 큰 그림(긴 변 4,000px 넘음)은 한 장씩 줄여서 받음 — 원래 크기로는 파일이 너무 커서 못 받음
+      const big = (e: FlatEl) => Math.max(e.w, e.h) > 4000
+      const parts: { list: FlatEl[]; scale: number }[] = []
+      const small = g.list.filter(e => !big(e))
+      for (let i = 0; i < small.length; i += 20) parts.push({ list: small.slice(i, i + 20), scale: 1 })
+      for (const e of g.list.filter(big)) parts.push({ list: [e], scale: Math.round((4000 / Math.max(e.w, e.h)) * 100) / 100 })
+      for (const { list: part, scale } of parts) {
+        const ok = await figma<{ images?: Record<string, string | null> }>(tk, `images/${key}?ids=${encodeURIComponent(part.map(p => p.id).join(','))}&format=${g.fmt}&scale=${scale}`).catch(() => null)
         for (const p of part) {
           const u = ok?.images?.[p.id]
           const res = u ? await fetch(u).catch(() => null) : null
