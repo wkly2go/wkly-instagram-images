@@ -1,3 +1,4 @@
+import { isOpsProject } from '../lib/monthlyPay'
 import { useState, type ReactNode } from 'react'
 import { useAction, useApp, useAsync } from '../lib/app'
 import { manwon, todayKey } from '../lib/date'
@@ -80,7 +81,7 @@ export function FinancePanel({ project, clients, projects, viz, part }: { projec
         </Link>
       </div>
       <ContractGoal project={project} finance={data.finance} />
-      <VendorSheet projectId={project.id} payments={data.payments} all={data.all} lines={data.lines} finance={data.finance} onOpen={p => setForm(p)} />
+      <VendorSheet monthly={isOpsProject(project.code)} projectId={project.id} payments={data.payments} all={data.all} lines={data.lines} finance={data.finance} onOpen={p => setForm(p)} />
       {form && <PaymentForm key={form.id} payment={form} preset={{ project_id: project.id }} projects={projects} clients={clients} payments={data.all} lines={data.lines} lockProject onClose={() => setForm(null)} />}
     </section>
   )

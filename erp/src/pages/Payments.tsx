@@ -1,3 +1,4 @@
+import { isOpsProject } from '../lib/monthlyPay'
 import { CompanySwitch } from '../components/CompanySwitch'
 import { companyOfProject, useCompany } from '../lib/company'
 import { useEffect, useMemo, useState } from 'react'
@@ -270,7 +271,7 @@ function Register({ data, projects, clients }: { data: PayData; projects: Projec
       {inProject && layout === 'vendor' ? (
         <div>
           {projects.find(p => p.id === inProject) && <ContractGoal project={projects.find(p => p.id === inProject)!} finance={data.finances.find(f => f.project_id === inProject)} />}
-          <VendorSheet projectId={inProject} payments={data.payments.filter(p => p.project_id === inProject)} all={data.payments} lines={data.lines.filter(l => l.project_id === inProject)} finance={data.finances.find(f => f.project_id === inProject)} onOpen={p => setForm(p)} />
+          <VendorSheet monthly={isOpsProject(projects.find(p => p.id === inProject)?.code)} projectId={inProject} payments={data.payments.filter(p => p.project_id === inProject)} all={data.payments} lines={data.lines.filter(l => l.project_id === inProject)} finance={data.finances.find(f => f.project_id === inProject)} onOpen={p => setForm(p)} />
         </div>
       ) : inProject && layout === 'sheet' ? (
         <div>
