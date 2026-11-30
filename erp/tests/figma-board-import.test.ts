@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { elId, fileId, filePath, flatToBoard, fontId, textLines } from '../supabase/functions/figma/toBoard.ts'
+import { elId, fileId, filePath, flatToBoard, fontId, isTurned, textLines } from '../supabase/functions/figma/toBoard.ts'
 import type { FlatEl } from '../supabase/functions/figma/parse.ts'
 
 const els: FlatEl[] = [
@@ -68,4 +68,15 @@ test('같은 꼬리표면 같은 번호 · 파일 경로는 보드 폴더 안', 
   assert.equal(filePath('b-1', fileId('ab12', '1:4'), 'image/jpeg'), 'b-1/figma-ab12-1_4.jpg')
   assert.equal(filePath('b-1', fileId('ab12', '1:5'), 'image/png'), 'b-1/figma-ab12-1_5.png')
   assert.deepEqual(run().elements.map(e => e.id), run().elements.map(e => e.id))
+})
+
+test('세로로 돌려 쓴 치수 글은 글자마다 줄을 나누지 않고 한 줄로 돌려 놓는다', () => {
+  assert.equal(isTurned('2440', 40, 48, 192), true)
+  assert.equal(isTurned('6500', 40, 106, 48), false)
+  assert.equal(isTurned('1', 24, 15, 29), false)
+  const { elements } = flatToBoard([{ id: '2:1', kind: 'text', x: 500, y: 100, w: 48, h: 192, text: '2440', fontSize: 40, lineHeight: 1.2 }], { ox: 0, oy: 0, stamp: 's', now: 1, has: () => false })
+  const t = elements[0]
+  assert.equal(t.text, '2440')
+  assert.ok(Math.abs((t.angle as number) - Math.PI * 1.5) < 1e-9)
+  assert.ok(Math.abs(t.x + t.width / 2 - 524) < 0.01 && Math.abs(t.y + t.height / 2 - 196) < 0.01)
 })

@@ -38,6 +38,11 @@ export function textLines(text: string, size: number, lineHeight: number, w: num
   return wrapped.length > own.length ? wrapped : own
 }
 
+/** 세로로 돌려 쓴 한 줄 글인가 (상자가 한 줄 높이만큼 좁고, 글 길이만큼 길다) */
+export function isTurned(text: string, size: number, w: number, h: number): boolean {
+  return text.length > 1 && !text.includes('\n') && w <= size * 1.6 && h >= w * 1.8 && h >= textWidth(text, size) * 0.7
+}
+
 /**
  * 평평한 요소 → 보드 요소. 좌표는 피그마 절대 좌표에서 (ox, oy)를 뺀 값.
  * has = 그림 파일을 받은 요소 번호. 못 받은 그림은 점선 상자로 자리만.
@@ -62,6 +67,16 @@ export function flatToBoard(els: FlatEl[], o: { ox: number; oy: number; stamp: s
       })
     } else if (e.kind === 'text') {
       const size = e.fontSize ?? 16, lh = e.lineHeight ?? 1.25, raw = e.text ?? ''
+      // 세로로 돌려 쓴 글(치수 숫자 등): 피그마 상자가 글자 한 줄 폭보다 좁고 길다 → 한 줄로 두고 90도 돌려 같은 자리에
+      if (isTurned(raw, size, e.w, e.h)) {
+        const w = Math.max(e.h, textWidth(raw, size)) + size * 0.4, h = Math.ceil(size * lh)
+        out.push({
+          ...base(id, 'text', x + e.w / 2 - w / 2, y + e.h / 2 - h / 2, w, h, frame, o.now), angle: (Math.PI * 3) / 2, opacity: op(e.opacity), strokeColor: e.color ?? '#141414',
+          text: raw, originalText: raw, fontSize: size, fontFamily: fontId(e.font, e.weight), textAlign: 'center', verticalAlign: 'top',
+          containerId: null, autoResize: false, lineHeight: lh,
+        })
+        continue
+      }
       const lines = textLines(raw, size, lh, e.w, e.h)
       // 글꼴이 달라 조금 넓게 그려져도 줄이 넘어가지 않게 상자에 여유(정렬 방향은 지킴)
       const need = Math.max(...lines.map(l => textWidth(l, size)))
