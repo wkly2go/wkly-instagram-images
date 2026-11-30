@@ -99,7 +99,7 @@ export function AssistantFloat({ pageLabel }: { pageLabel: string }) {
     const place = () => {
       const r = ((slot.firstElementChild as HTMLElement | null) ?? slot).getBoundingClientRect()
       setTop(Math.round(r.bottom + 8))
-      setLeft(Math.round(r.left))
+      setLeft(Math.round(window.innerWidth - r.right))
     }
     place()
     window.addEventListener('resize', place)
@@ -156,7 +156,7 @@ export function AssistantFloat({ pageLabel }: { pageLabel: string }) {
           className={`ast-panel${slot ? ' at-top' : ''}`}
           role="dialog"
           aria-label={`${name}와 대화`}
-          style={{ ...(size ? { '--ast-w': `${clampSize(size).w}px`, '--ast-h': `${clampSize(size).h}px` } : {}), ...(slot ? { '--ast-top': `${top}px`, '--ast-left': `${left}px` } : {}) } as CSSProperties}
+          style={{ ...(size ? { '--ast-w': `${clampSize(size).w}px`, '--ast-h': `${clampSize(size).h}px` } : {}), ...(slot ? { '--ast-top': `${top}px`, '--ast-right': `${left}px` } : {}) } as CSSProperties}
         >
           <div
             className="ast-resize"

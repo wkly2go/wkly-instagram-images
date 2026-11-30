@@ -849,13 +849,13 @@ export function ShellFrame({ children, initial }: { children: ReactNode; initial
               <span className="grow" />
               {/* 검색창은 오른쪽 (2026-10-29) */}
               <OneBox />
-              {/* 2026-11-30 대표 '내비서 위치 상단으로 이동시켜': the assistant button lives here on PC (AssistantFloat portals into it) */}
-              <span id="ast-slot" className="ast-slot" />
               {/* 휴대폰 앱 받기: 검색창 옆 (PC) */}
               <TopAppButton />
               <NotificationBell />
               {/* 오른쪽 위 아이콘들은 '보기' 펼침 메뉴 하나로 (2026-10-28) */}
               <TopMenu showDownload={!isDesktopApp()} />
+              {/* 2026-11-30 대표 '내비서 위치 상단으로' → '오른쪽 끝으로': the assistant button sits at the right end of the top bar on PC (AssistantFloat portals into it) */}
+              <span id="ast-slot" className="ast-slot" />
             </header>
             {/* 휴대폰 홈 맨 위: 앱 다운로드 한 줄 (PC 는 홈 본문 맨 위 QR 칸) */}
             {(active === 'home' || active === 'my') && <MobileAppBar />}
