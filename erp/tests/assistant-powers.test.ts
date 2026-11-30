@@ -97,3 +97,10 @@ test('금액: 대표와 대표 비서의 1:1 에서만 적을 수 있다 (2026-1
   assert.match(src, /알림 제목, 다른 사람에게 가는 알림 · 할 일, 여러 사람이 보는 방에는 금액을 쓰지 않는다/)
   assert.match(src, /금액 · 단가 · 마진율은 답이나 할 일에 쓰지 않는다/) // everyone else keeps the old rule
 })
+
+test('경영업무 입출금: 대표 비서만 결제 대장에 적고 회사별 경영업무 프로젝트로 간다 (2026-11-30)', () => {
+  assert.match(chat, /case 'list_payments':\n    case 'save_payment': \{\n      if \(!moneyOk\(ctx\)\) throw/)
+  assert.match(chat, /c === '더위클리' \? 'TW0000' : c === '아트리어' \? 'AR0000'/)
+  assert.match(chat, /mode === '별도' \? Math\.round\(raw \* 1\.1\) : raw/)
+  assert.ok(chat.includes("'save_payment', "))
+})

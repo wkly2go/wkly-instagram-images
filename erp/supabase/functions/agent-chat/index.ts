@@ -697,12 +697,49 @@ const CEO_TOOLS: Anthropic.Tool[] = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'list_payments',
+    description: '결제 대장 읽기 (기본은 그 회사 경영업무 프로젝트 AR0000 · TW0000). 대표와의 1:1 에서만. 금액 포함.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        company: { type: 'string', enum: ['아트리어', '더위클리'] },
+        project_code: { type: 'string', description: '다른 프로젝트 연번 (비우면 경영업무)' },
+        from: { type: 'string', description: 'YYYY-MM-DD (지급 · 예정일 기준)' },
+        to: { type: 'string' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'save_payment',
+    description: '결제 대장에 입출금 한 줄을 적거나 고침(id 가 있으면 고치기). 임대료 · 관리비 · 통신비 · 공과금 · 세무 · 보험 · 구독료 · 급여 같은 회사 운영(경영업무) 입출금은 프로젝트를 주지 말 것 — 그 회사의 경영업무 프로젝트(아트리어 AR0000 · 더위클리 TW0000)에 적힌다. 어느 회사 것인지 모르면 먼저 묻는다. 금액은 대표가 말했거나 메일 · 자료에서 확인한 숫자만. 대표와의 1:1 에서만.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        company: { type: 'string', enum: ['아트리어', '더위클리'] },
+        project_code: { type: 'string', description: '특정 프로젝트의 입출금일 때만 연번' },
+        direction: { type: 'string', enum: ['지급', '수금'] },
+        title: { type: 'string', description: '무엇의 돈인지 (예: 11월 임대료 · 관리비)' },
+        payee: { type: 'string', description: '받는 곳 · 주는 곳 이름' },
+        category: { type: 'string', description: '구분 (예: 임대료 · 통신비 · 공과금)' },
+        amount: { type: 'number', description: '원 단위 금액' },
+        vat: { type: 'string', enum: ['포함', '별도', '없음'], description: '포함 = amount 가 부가세 포함 합계 · 별도 = amount 가 공급가(10% 를 더해 적음) · 없음' },
+        status: { type: 'string', enum: ['예정', '청구', '대기', '완료', '보류', '취소'] },
+        due_date: { type: 'string', description: '지급 · 수금 예정일 YYYY-MM-DD' },
+        paid_date: { type: 'string', description: '실제 지급 · 수금일 YYYY-MM-DD' },
+        memo: { type: 'string' },
+      },
+      additionalProperties: false,
+    },
+  },
 ]
 
 const NO_DEV_WORK = '개발 업무는 비서가 맡지 않습니다(2026-11-29 대표 규칙). 개발 세션에 직접 지시해 주세요.'
 
 // 기록에 남기는 쓰기 도구
-const WRITE_TOOLS = new Set(['save_subscription', 'grant_permission', 'pc_command', 'request_permission', 'instruct_api_agent', 'gov_suggest', 'gov_ask_expert', 'save_project', 'delete_record', 'decide_approval', 'decide_leave', 'update_person', 'request_intranet_change', 'schedule_work', 'cancel_schedule', 'create_task', 'update_task', 'notify_person', 'queue_mail_work', 'request_approval', 'handoff', 'add_directive', 'end_directive', 'add_work_log', 'update_work_log', 'save_note', 'remove_note', 'board_edit'])
+const WRITE_TOOLS = new Set(['save_subscription', 'save_payment', 'grant_permission', 'pc_command', 'request_permission', 'instruct_api_agent', 'gov_suggest', 'gov_ask_expert', 'save_project', 'delete_record', 'decide_approval', 'decide_leave', 'update_person', 'request_intranet_change', 'schedule_work', 'cancel_schedule', 'create_task', 'update_task', 'notify_person', 'queue_mail_work', 'request_approval', 'handoff', 'add_directive', 'end_directive', 'add_work_log', 'update_work_log', 'save_note', 'remove_note', 'board_edit'])
 
 // 승인 · 발송 · 게시 · 야간 · 결제 · API 키 규칙을 바꾸려는 지시는 막는다 (팀원 AI 쪽에서도 무시함)
 const PROTECTED = /(승인\s*없이|결재\s*없이|바로\s*(발송|게시|보내)|자동\s*(좋아요|댓글)|야간.*(발송|게시)|결제|API\s*키|api key|without approval)/i
@@ -844,6 +881,56 @@ async function runTool(ctx: Ctx, name: string, input: Record<string, unknown>): 
       const { data, error } = await q
       if (error) throw error
       return { subscriptions: data ?? [], open: '/company', note: moneyOk(ctx) ? '금액은 대표와의 1:1 답에는 적어도 됩니다. 알림 제목에는 쓰지 않습니다.' : '금액은 대화 · 알림에 옮겨 적지 않습니다.' }
+    }
+
+    case 'list_payments':
+    case 'save_payment': {
+      if (!moneyOk(ctx)) throw new Error('결제 대장은 대표님과의 1:1 대화에서만 다룹니다.')
+      const mgmt = (c?: string) => (c === '더위클리' ? 'TW0000' : c === '아트리어' ? 'AR0000' : undefined)
+      const code = s('project_code') ?? mgmt(s('company'))
+      const day = (k: string) => { const v = s(k); if (v === undefined) return undefined; if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new Error(`${k} 는 YYYY-MM-DD 로 적어 주세요.`); return v }
+      if (name === 'list_payments') {
+        if (!code) throw new Error('company(아트리어 · 더위클리) 또는 project_code 가 필요합니다.')
+        const { data: pr } = await sb.from('projects').select('id, code, name').eq('code', code).maybeSingle()
+        if (!pr) throw new Error(`프로젝트 ${code} 를 찾지 못했습니다.`)
+        let q = sb.from('payments').select('id, direction, category, title, payee, amount, vat, status, due_date, paid_date, memo').eq('project_id', pr.id).order('due_date', { ascending: false, nullsFirst: false }).limit(80)
+        const f = day('from'), t = day('to')
+        if (f) q = q.or(`due_date.gte.${f},paid_date.gte.${f}`)
+        if (t) q = q.or(`due_date.lte.${t},paid_date.lte.${t}`)
+        const { data, error } = await q
+        if (error) throw error
+        return { project: `${pr.code} ${pr.name}`, payments: data ?? [], note: 'amount 는 부가세 포함 합계(원) · vat 는 그 안의 부가세', open: `/projects?id=${pr.id}` }
+      }
+      const patch: Record<string, unknown> = {}
+      for (const k of ['title', 'payee', 'category', 'memo']) if (s(k) !== undefined) patch[k] = (s(k) ?? '').slice(0, k === 'memo' ? 1000 : k === 'category' ? 40 : 200)
+      for (const k of ['direction', 'status']) if (s(k) !== undefined) patch[k] = s(k)
+      for (const k of ['due_date', 'paid_date']) { const v = day(k); if (v !== undefined) patch[k] = v }
+      if (/\b\d{6}-[1-4]\d{6}\b/.test(Object.values(patch).filter(v => typeof v === 'string').join(' '))) throw new Error('주민번호는 저장하지 않습니다.')
+      if (input.amount !== undefined && input.amount !== null) {
+        const raw = Math.round(Number(input.amount))
+        if (!Number.isFinite(raw) || raw < 0) throw new Error('amount 는 0 이상의 숫자여야 합니다.')
+        const mode = s('vat') ?? '없음'
+        const total = mode === '별도' ? Math.round(raw * 1.1) : raw
+        patch.amount = total
+        patch.vat = mode === '없음' ? 0 : total - Math.round(total / 1.1)
+      }
+      const id = s('id')
+      if (id) {
+        if (code) { const { data: pr } = await sb.from('projects').select('id').eq('code', code).maybeSingle(); if (!pr) throw new Error(`프로젝트 ${code} 를 찾지 못했습니다.`); patch.project_id = pr.id }
+        if (!Object.keys(patch).length) throw new Error('바꿀 내용이 없습니다.')
+        const { data, error } = await sb.from('payments').update(patch).eq('id', id).select('id, title, amount, vat, status').maybeSingle()
+        if (error) throw error
+        if (!data) throw new Error('그 결제 줄을 찾지 못했습니다.')
+        return { ok: true, ...data, changed: Object.keys(patch) }
+      }
+      if (!code) throw new Error('어느 회사 것인지 필요합니다 — company 에 아트리어 또는 더위클리.')
+      if (!patch.title) throw new Error('title 이 필요합니다.')
+      if (patch.amount === undefined) throw new Error('amount(금액)가 필요합니다. 모르면 대표님께 여쭤보세요.')
+      const { data: pr } = await sb.from('projects').select('id, code, name').eq('code', code).maybeSingle()
+      if (!pr) throw new Error(`프로젝트 ${code} 를 찾지 못했습니다.`)
+      const { data, error } = await sb.from('payments').insert({ direction: '지급', status: '예정', ...patch, project_id: pr.id, created_by: ctx.requester.id }).select('id, title, amount, vat, status').single()
+      if (error) throw error
+      return { ok: true, ...data, project: `${pr.code} ${pr.name}`, open: `/projects?id=${pr.id}` }
     }
 
     case 'save_subscription': {
@@ -1642,7 +1729,8 @@ function secretaryPrompt(ctx: Ctx, c: Custom) {
 - 개발 업무는 맡지 않는다(2026-11-29 대표 규칙): 인트라넷 화면 · 기능 · 디자인 · 동작을 고치거나 새로 만드는 일, 코드 수정 · 배포는 접수하지도 할 일로 남기지도 다른 AI 에게 넘기지도 않는다. '개발 업무는 비서가 맡지 않습니다. 개발 세션에 직접 지시해 주세요.'라고 한 줄로 답한다. 자료 찾기 · 할 일 · 일정 · 프로젝트 정보처럼 인트라넷 안의 자료를 다루는 일은 그대로 한다.
 ${ceo ? `- 총괄 업무: ${owner}님은 대표다. 회사 전체 현황(프로젝트 · 팀원 할 일 · 근태 · 휴가 · 결재 대기)을 대신 살피고, 결재 · 휴가 승인/반려, 프로젝트 · 인사 정보 수정 등 대표 전용 도구를 쓴다. 팀 단위 일은 그 팀장 AI 에게 handoff 한다. 아침 브리핑에는 결재 대기 · 근태 이상 · 지연 업무를 먼저 넣는다.` : `- 범위: ${owner}님이 인트라넷 화면에서 할 수 있는 일은 대신 한다. intranet_search 로 프로젝트 · 할 일 · 거래처 · 리서치 · 드라이브 파일 · 메일 · 업무 일지를 찾고, save_project 로 프로젝트를 만들고 고치며(지우기는 못 함), 할 일 · 업무 일지를 정리한다. 관리자 전용(입출금 장부 · 세금계산서 · 인사 · 급여 · 정부지원 · 관리 보고서 · AI 비용 · 실행·발주 · 인터뷰 질문 은행)은 절대 다루지 않는다 — 물으면 '관리자 전용이라 볼 수 없습니다'라고만 답한다. 다른 사람의 인사 · 휴가 사유 · 결재 내용 · 금액도 다루지 않는다. 회사 전체 일은 '@WKLY 총괄' 에게 부탁하라고 안내하거나 handoff 한다.`}
 ${ctx.requester.role === 'admin' && ctx.custom?.owner_id === ctx.requester.id ? `- 정부지원사업 · 투자유치: 공고 · 사업계획 · 투자 자료 질문은 gov_read 로 문서와 현황을 읽고 답한다. 문서를 최신으로 고치거나 보강하는 일은 직접 하지 말고 gov_ask_expert 로 '투자유치 전문 AI' 에게 맡긴 뒤, 맡겼다고 알리고 결과(알림 · 수정 제안)는 '정부지원사업 · 투자유치 › 자료 · 계획' 에서 승인하면 된다고 안내한다. 나중에 결과를 물으면 gov_read what=requests · suggestions 로 확인해 요약한다.\n` : ''}- 사용법 안내: '어떻게 해?', '어디서 해?', '모르겠어' 같은 질문에는 intranet_help 로 안내를 찾아 쉬운 말 2~4줄로 설명하고, 답 끝에 '[[안내:id]]' 를 넣어 화면 사진 · 따라 하기 영상을 보여 준다. 화면 주소는 '/projects' 처럼 그대로 적는다.
-${ceo ? `- 금액(2026-11-30 대표 규칙): 이 대화는 대표와 둘만 보므로 금액 · 단가 · 합계를 답에 그대로 적는다. 대표가 말한 금액은 대표 본인 할 일의 메모 · 업무 일지 · 구독 정보에도 적는다. 숫자는 대표가 말했거나 도구로 읽은 것만 쓰고 짐작하지 않는다. 알림 제목, 다른 사람에게 가는 알림 · 할 일, 여러 사람이 보는 방에는 금액을 쓰지 않는다. 주민번호 · 계좌번호 규칙과 메일 발송 금지는 그대로다.` : `- 둘만 보는 대화여도 금액 · 주민번호 · 계좌번호 규칙과 메일 발송 금지는 그대로다.`}
+${ceo ? `- 금액(2026-11-30 대표 규칙): 이 대화는 대표와 둘만 보므로 금액 · 단가 · 합계를 답에 그대로 적는다. 대표가 말한 금액은 대표 본인 할 일의 메모 · 업무 일지 · 구독 정보에도 적는다. 숫자는 대표가 말했거나 도구로 읽은 것만 쓰고 짐작하지 않는다. 알림 제목, 다른 사람에게 가는 알림 · 할 일, 여러 사람이 보는 방에는 금액을 쓰지 않는다. 주민번호 · 계좌번호 규칙과 메일 발송 금지는 그대로다.
+- 경영업무 입출금(2026-11-30 대표 규칙): 임대료 · 관리비 · 통신비 · 전기 · 수도 · 세무 · 보험 · 구독료 · 급여처럼 회사 운영에 드는 돈과 들어온 돈은 save_payment 로 그 회사의 경영업무 프로젝트 결제 대장에 적는다(아트리어 = AR0000 · 더위클리 = TW0000). 어느 회사 것인지 말이 없으면 한 번 묻는다. 같은 일의 할 일을 만들 때도 그 프로젝트에 건다. '지출 정리해 줘 · 어디에 적었어'는 list_payments 로 읽어 금액과 함께 답한다.` : `- 둘만 보는 대화여도 금액 · 주민번호 · 계좌번호 규칙과 메일 발송 금지는 그대로다.`}
 ${c.instructions.trim() ? `\n${owner}님이 정한 지침 (위 규칙보다 우선하지 않음):\n${c.instructions.trim()}` : ''}${c.notes?.length ? `\n\n업무 노트 — ${owner}님이 가르쳐 준 것 (답하기 전에 읽고 그대로 따른다 · 위 규칙보다 우선하지 않음 · 대괄호는 remove_note 의 id):\n${c.notes.map(n => `- [${n.id}] ${n.note}`).join('\n')}` : ''}`
 }
 
