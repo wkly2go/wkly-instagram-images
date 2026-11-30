@@ -6,6 +6,7 @@
 //   매출(수금)의 계약금은 프로젝트 계약(project_finances)
 //   노란 칸에 바로 적으면 저장 · 결제일자를 넣으면 그 단계는 완료 · 금액을 지우면 그 단계는 취소(지우지 않음)
 //   입금 예정일 (2026-11-06): 단계마다 금액과 결제일 사이 · 결제(payments)의 기존 예정일 칸(due_date)에 저장 · 위 요약 줄의 'MM.DD 예정' 과 같은 값
+import { VAT_MODES, loadVatModes, saveVatMode, vatFromInput, vatInputValue, vatModeOf, vatSwitch, type VatMode } from '../lib/vatMode'
 import { Fragment, useMemo, useState } from 'react'
 import { Copy, Plus } from 'lucide-react'
 import { useAction, useApp } from '../lib/app'
@@ -24,12 +25,6 @@ const norm = (s: string) => s.replace(/\s|㈜|\(주\)|주식회사/g, '').toLowe
 const order = (p: Payment) => p.requested_date ?? p.due_date ?? p.paid_date ?? p.created_at.slice(0, 10)
 const vatOf = (amount: number, type: Payment['contract_type'], prev?: Payment) => (prev ? (prev.vat ? Math.round(amount / 11) : 0) : type === '세금계산서' ? Math.round(amount / 11) : 0)
 const live = (p: Payment) => p.status !== '취소' && !p.is_estimate
-/** 부가세 포함 여부 (대표 지시 2026-11-19 '부가세 포함여부 선택하게' → 같은 날 '부가세 포함일 경우 -10% 적용해'):
- *  금액 칸 = 실제 주고받는 금액 그대로(amount) · '부가세 포함'이면 그 안의 부가세를 덜어 냄 → 공급가 = 금액 ÷ 1.1, vat = 금액 − 공급가 */
-const vatSplit = (amount: number, on: boolean) => {
-  const supply = on ? Math.round(amount / 1.1) : amount
-  return { amount, vat: amount - supply }
-}
 const supplyOf = (p?: Payment) => (p ? p.amount - (p.vat ?? 0) : 0)
 
 interface Vendor {
@@ -80,9 +75,16 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen }
   const today = todayKey()
   const [extraMid, setExtraMid] = useState(0)
   // 아직 금액이 없는 단계 카드의 '부가세 포함' 고른 값 (금액을 넣을 때 씀)
-  const [vatPick, setVatPick] = useState<Record<string, boolean>>({})
+  const [vatPick, setVatPick] = useState<Record<string, VatMode>>({})
+  // 저장된 결제의 '포함 / 별도' 고른 값 (자료는 같고 금액 칸에 보이는 숫자만 다름 · 이 브라우저에 기억)
+  const [vatSaved, setVatSaved] = useState<Record<string, VatMode>>(() => loadVatModes())
   /** 부가세 기본: 매출(우리가 계산서 발행)이거나 세금계산서 계약이면 포함 */
-  const vatDefault = (v: Vendor) => v.dir === '수금' || v.contractType === '세금계산서'
+  const vatDefault = (v: Vendor): VatMode => (v.dir === '수금' || v.contractType === '세금계산서' ? '포함' : '없음')
+  const modeOfCur = (cur: Payment) => vatModeOf(cur.vat ?? 0, vatSaved[cur.id])
+  const rememberMode = (id: string, mode: VatMode) => {
+    saveVatMode(id, mode)
+    setVatSaved(m => ({ ...m, [id]: mode }))
+  }
 
   const vendors = useMemo<Vendor[]>(() => {
     const map = new Map<string, Payment[]>()
@@ -160,14 +162,16 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen }
       else await api.saveBudgetLine({ project_id: projectId, category: v.category || '미분류', payee: v.payee, item: v.title, budget_amount: 0, sort_order: lines.length + 1, contract_amount: patch.contract_amount ?? null, memo: patch.memo ?? null })
     })
   /** 단계 칸: 있으면 고치고, 없으면 금액을 넣을 때 새 결제 */
-  const saveStage = (v: Vendor, label: string, cur: Payment | undefined, patch: { amount?: number; vatOn?: boolean; requested_date?: string | null; due_date?: string | null; paid_date?: string | null }) => {
+  const saveStage = (v: Vendor, label: string, cur: Payment | undefined, patch: { amount?: number; mode?: VatMode; requested_date?: string | null; due_date?: string | null; paid_date?: string | null }) => {
     if (cur) {
       const p: Patch = {}
-      if (patch.amount !== undefined || patch.vatOn !== undefined) {
-        const total = patch.amount ?? cur.amount
-        const next = vatSplit(total, patch.vatOn ?? (cur.vat ?? 0) > 0)
+      if (patch.amount !== undefined || patch.mode !== undefined) {
+        const from = modeOfCur(cur)
+        const to = patch.mode ?? from
+        const next = patch.amount !== undefined ? vatFromInput(patch.amount, to) : vatSwitch(cur.amount, cur.vat ?? 0, from, to)
+        if (patch.mode) rememberMode(cur.id, to)
         if (next.amount === cur.amount && next.vat === (cur.vat ?? 0)) return
-        if (!total) Object.assign(p, { status: '취소', memo: [cur.memo, '협력업체 관리에서 금액 지움'].filter(Boolean).join(' · ') })
+        if (!next.amount) Object.assign(p, { status: '취소', memo: [cur.memo, '협력업체 관리에서 금액 지움'].filter(Boolean).join(' · ') })
         else Object.assign(p, next)
       }
       if (patch.requested_date !== undefined) {
@@ -187,10 +191,11 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen }
     }
     if (!patch.amount) return
     const base = v.items.find(live) ?? v.items[0]
-    const split = vatSplit(patch.amount, patch.vatOn ?? vatDefault(v))
+    const mode = patch.mode ?? vatDefault(v)
+    const split = vatFromInput(patch.amount, mode)
     void run(
-      () =>
-        api.savePayment({
+      async () => {
+        const saved = await api.savePayment({
           project_id: projectId,
           direction: v.dir,
           payee: v.payee,
@@ -208,7 +213,9 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen }
           status: '예정',
           tax_invoice: v.contractType && v.contractType !== '세금계산서' && v.contractType !== '계산서' ? '해당 없음' : '미발행',
           budget_line_id: v.line?.id ?? null,
-        }),
+        })
+        if (saved?.id) rememberMode(saved.id, mode)
+      },
       `${v.payee} ${label}을(를) 넣었습니다.`,
     )
   }
@@ -454,6 +461,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen }
                         <div className="vf-stages">
                           {stages.map(s => {
                             const cur = pick(v, s.key)
+                            const mode = cur ? modeOfCur(cur) : vatPick[`${v.key}|${s.key}`] ?? vatDefault(v)
                             return (
                               <div key={s.key} className={`vf-stage${cur && isDone(cur) ? ' done' : ''}`}>
                                 <b>
@@ -463,24 +471,32 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen }
                                 {field(
                                   '금액',
                                   <input
-                                    key={`${cur?.id ?? 'new'}-${cur?.amount ?? 0}-${cur?.vat ?? 0}`}
+                                    key={`${cur?.id ?? 'new'}-${cur?.amount ?? 0}-${cur?.vat ?? 0}-${mode}`}
                                     className="input num"
                                     inputMode="numeric"
-                                    defaultValue={money(cur?.amount ?? 0)}
-                                    onBlur={e => saveStage(v, s.label, cur, { amount: parseMoney(e.target.value), vatOn: cur ? undefined : vatPick[`${v.key}|${s.key}`] ?? vatDefault(v) })}
+                                    defaultValue={money(cur ? vatInputValue(cur.amount, cur.vat ?? 0, mode) : 0)}
+                                    onBlur={e => saveStage(v, s.label, cur, { amount: parseMoney(e.target.value), mode: cur ? undefined : mode })}
                                     onKeyDown={blurOnEnter}
-                                    title="주고받는 금액을 넣으세요 · '부가세 포함'이면 공급가 = 금액 ÷ 1.1 로 나눠 저장합니다"
+                                    title={mode === '별도' ? '공급가를 넣으세요 · 부가세 10% 를 더해 합계로 저장합니다' : mode === '포함' ? "주고받는 금액을 넣으세요 · 공급가 = 금액 ÷ 1.1 로 나눠 저장합니다" : '주고받는 금액을 넣으세요 · 부가세 없이 저장합니다'}
                                   />,
                                 )}
-                                <label className="vs-inv">
-                                  <input
-                                    type="checkbox"
-                                    checked={cur ? (cur.vat ?? 0) > 0 : vatPick[`${v.key}|${s.key}`] ?? vatDefault(v)}
-                                    onChange={e => (cur ? saveStage(v, s.label, cur, { vatOn: e.target.checked }) : setVatPick(m => ({ ...m, [`${v.key}|${s.key}`]: e.target.checked })))}
-                                  />
-                                  부가세 포함 (공급가 −10%)
-                                </label>
-                                {cur && (cur.vat ?? 0) > 0 && <span className="t-cap vs-vat-sum">공급가 {money(supplyOf(cur))}원 · 부가세 {money(cur.vat)}원</span>}
+                                <select
+                                  className="input vs-vat-mode"
+                                  value={mode}
+                                  aria-label={`${s.label} 부가세`}
+                                  onChange={e => {
+                                    const to = e.target.value as VatMode
+                                    if (cur) saveStage(v, s.label, cur, { mode: to })
+                                    else setVatPick(m => ({ ...m, [`${v.key}|${s.key}`]: to }))
+                                  }}
+                                >
+                                  {VAT_MODES.map(o => (
+                                    <option key={o.mode} value={o.mode}>
+                                      {o.label}
+                                    </option>
+                                  ))}
+                                </select>
+                                {cur && (cur.vat ?? 0) > 0 && <span className="t-cap vs-vat-sum">공급가 {money(supplyOf(cur))} · 부가세 {money(cur.vat)}<br />합계 <b>{money(cur.amount)}원</b></span>}
                                 {field('입금 예정일', <input className="input" type="date" defaultValue={cur?.due_date ?? ''} disabled={!cur} onChange={e => cur && saveStage(v, s.label, cur, { due_date: e.target.value || null })} title={cur ? '입금(지급) 예정일 · 날짜를 고르면 바로 저장' : '금액을 먼저 넣어 주세요'} aria-label={`${s.label} 입금 예정일`} />)}
                                 {field('결제일', <input className="input" type="date" defaultValue={cur?.paid_date ?? ''} disabled={!cur} onChange={e => cur && saveStage(v, s.label, cur, { paid_date: e.target.value || null })} title={cur ? '넣으면 결제 완료' : '금액을 먼저 넣어 주세요'} />)}
                                 <label className={`vs-inv${cur ? '' : ' off'}`}>
