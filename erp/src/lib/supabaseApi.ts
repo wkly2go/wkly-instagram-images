@@ -8,6 +8,7 @@ import { createSupabaseAcctApi } from './acctApi'
 import { createSupabaseCollabApi } from './collabApi'
 import { createSupabaseBoardApi } from './boardApi'
 import { createSupabaseFigmaApi } from './figmaApi'
+import { createSupabaseNaverMailApi } from './naverMailApi'
 import { createSupabaseBoardAiApi } from './boardAiApi'
 import { createSupabaseAdminConsoleApi } from './adminConsoleApi'
 import { createSupabaseCompanyApi } from './companyApi'
@@ -234,6 +235,7 @@ export function createSupabaseApi(url: string, key: string): Api {
     ...createSupabaseCollabApi(sb),
     ...createSupabaseBoardApi(sb),
     ...createSupabaseFigmaApi(sb),
+    ...createSupabaseNaverMailApi(sb),
     ...createSupabaseBoardAiApi(sb),
     ...createSupabaseAdminConsoleApi(sb),
     ...createSupabaseCompanyApi(sb),
