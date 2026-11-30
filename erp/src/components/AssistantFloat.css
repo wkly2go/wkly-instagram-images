@@ -20,3 +20,38 @@ html[data-ast-resizing] .ast-panel { animation: none !important; }
   .ast-panel.at-top .ast-resize::after, body:has(.modal-col) .ast-panel.at-top .ast-resize::after { top: auto; bottom: 9px; left: 9px; right: auto; border-top: 0; border-right: 0; border-left: 2px solid var(--ink-mid); border-bottom: 2px solid var(--ink-mid); border-radius: 0 0 0 2px; }
 }
 @keyframes ast-grow-t { from { clip-path: inset(0 0 calc(100% - 36px) calc(100% - 180px) round 18px); } to { clip-path: inset(0 round 28px); } }
+/* 2026-11-30 대표 '아이폰 삭제하고 내비서와 통합해': tabs in the assistant window (비서 · 채팅 · 오늘 · SNS) */
+.ast-head { gap: 6px; }
+.ast-tabs { display: flex; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.ast-tabs button { position: relative; flex: none; border: 0; background: none; padding: 4px 8px; font: inherit; font-size: var(--fs-body); color: var(--tx-sub); border-bottom: 2px solid transparent; cursor: pointer; }
+.ast-tabs button.on { color: var(--tx-title); font-weight: 600; border-bottom-color: var(--ink-strong); }
+.ast-badge { display: inline-block; min-width: 16px; height: 16px; padding: 0 4px; margin-left: 4px; border-radius: 8px; background: var(--red); color: var(--nm-face, #fff); font-size: 11px; font-style: normal; line-height: 16px; text-align: center; vertical-align: 1px; }
+.ast-tabbody { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
+.ast-tabbody.quick { padding: 0; }
+.ast-tabbody > .phone-brief, .ast-tabbody > :not(.quick-chat):first-child { padding: 8px 10px; }
+.ast-sns { display: flex; flex-direction: column; gap: 8px; min-height: 0; flex: 1; outline: none; }
+.ast-sns-feeds { display: flex; gap: 4px; flex-wrap: wrap; }
+.ast-sns-stage { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr auto; grid-template-rows: 1fr auto; gap: 6px; }
+.ast-sns-player { min-height: 0; display: flex; justify-content: center; }
+.ast-sns-player iframe { height: 100%; aspect-ratio: 9 / 16; max-width: 100%; border: 1px solid var(--fx-stroke); border-radius: 6px; background: var(--ink-soft); }
+.ast-sns-side { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
+.ast-sns-cap { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ast-sns-empty { padding: 16px; }
+/* today briefing (PhoneBrief) on the light assistant window — gray tokens only, no iPhone gradients */
+.ast-tabbody .md-brief { display: grid; gap: 10px; padding: 10px; color: var(--tx-body); }
+.ast-tabbody .md-wx { display: flex; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--fx-stroke); border-radius: 6px; background: var(--nm-face); color: var(--tx-body); text-decoration: none; }
+.ast-tabbody .md-wx :is(span, b, svg) { color: var(--tx-body); }
+.ast-tabbody .md-wx-l, .ast-tabbody .md-wx-r { display: grid; align-content: space-between; gap: 4px; }
+.ast-tabbody .md-wx-r { justify-items: end; text-align: right; color: var(--tx-sub); }
+.ast-tabbody .md-wx-city { font-size: var(--fs-body); font-weight: 600; color: var(--tx-title); }
+.ast-tabbody .md-wx-now { font: 600 var(--fs-title)/1.1 var(--mono, ui-monospace, monospace); color: var(--tx-title); }
+.ast-tabbody .md-wx-tip { color: var(--tx-sub); }
+.ast-tabbody .md-brief-a { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--fx-stroke); border-radius: 6px; color: inherit; text-decoration: none; }
+.ast-tabbody .md-brief-a strong { display: flex; justify-content: space-between; color: var(--tx-title); font-weight: 600; }
+.ast-tabbody .md-brief-a strong i { font-style: normal; color: var(--red); }
+.ast-tabbody .md-brief-l { display: grid; grid-template-columns: 48px 1fr; gap: 8px; min-width: 0; }
+.ast-tabbody .md-brief-l time { font-family: var(--mono, ui-monospace, monospace); color: var(--tx-sub); }
+.ast-tabbody .md-brief-l > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ast-tabbody .md-brief-l > span:only-child { grid-column: 1 / -1; color: var(--tx-sub); }
+/* keep the tabs readable at the small default width: the name shows only as the mark's tooltip */
+.ast-head > b.truncate { display: none; }
