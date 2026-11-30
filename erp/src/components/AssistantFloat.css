@@ -55,3 +55,29 @@ html[data-ast-resizing] .ast-panel { animation: none !important; }
 .ast-tabbody .md-brief-l > span:only-child { grid-column: 1 / -1; color: var(--tx-sub); }
 /* keep the tabs readable at the small default width: the name shows only as the mark's tooltip */
 .ast-head > b.truncate { display: none; }
+/* 2026-11-30 대표 '내부 구분을 확실하게 · 아이콘 스트로크가 너무 두꺼워': clear head / tabs / body / input separation, thin icon lines */
+html:not([data-theme="dark"]) .ast-panel .ast-head:is(#_, #_, .ast-head) { padding: 10px 14px 8px; border-bottom: 1px solid var(--fx-stroke-strong); background: var(--nm-face); }
+.ast-panel .ast-head .icon-btn:is(#_, #_, .icon-btn) { box-shadow: none; width: 26px; height: 26px; border-radius: 6px; border: 1px solid var(--fx-stroke); background: var(--nm-face); }
+.ast-panel .ast-head .icon-btn:is(#_, #_, .icon-btn) svg { width: 15px !important; height: 15px !important; }
+.ast-tabs { gap: 0; border: 1px solid var(--fx-stroke-strong); border-radius: 6px; overflow: hidden; flex: 0 1 auto; margin-right: auto; }
+.ast-tabs button { padding: 3px 10px; border-bottom: 0; border-left: 1px solid var(--fx-stroke); }
+.ast-tabs button:first-child { border-left: 0; }
+.ast-tabs button.on:is(#_, button) { background: var(--ink-strong); color: var(--nm-face); border-bottom: 0; }
+.ast-tabs button.on .ast-badge { background: var(--nm-face); color: var(--red); }
+.ast-panel .ast-chat .task-ai-quick { border-top: 1px solid var(--fx-stroke); padding-top: 8px; }
+.ast-panel .ast-chat .task-ai-input { border-top: 1px solid var(--fx-stroke); padding-top: 8px; }
+.ast-tabbody { border-top: 0; }
+.ast-sns-feeds { padding-bottom: 8px; border-bottom: 1px solid var(--fx-stroke); }
+.ast-sns-cap { padding-top: 6px; border-top: 1px solid var(--fx-stroke); }
+.ast-sns-player { position: relative; }
+.ast-sns-wheel { position: absolute; inset: 0; z-index: 2; cursor: ns-resize; background: transparent; border: 0; padding: 0; }
+.ast-sns-meta { display: flex; justify-content: space-between; gap: 8px; color: var(--tx-sub); }
+/* edge grab strips replace the corner icon (2026-11-30) — at-top panel: left edge = width, bottom edge = height, bottom-left corner = both */
+.ast-panel .ast-resize { display: none !important; }
+.ast-edge { position: absolute; z-index: 5; touch-action: none; background: transparent; }
+.ast-edge-w { top: 18px; bottom: 18px; left: 0; width: 7px; cursor: ew-resize; }
+.ast-edge-h { left: 18px; right: 18px; bottom: 0; height: 7px; cursor: ns-resize; }
+.ast-edge-wh { left: 0; bottom: 0; width: 18px; height: 18px; cursor: nesw-resize; }
+.ast-edge:hover { background: color-mix(in srgb, var(--ink-mid) 18%, transparent); }
+@media (max-width: 640px) { .ast-edge { display: none; } }
+.ast-sns-stage { grid-template-columns: 1fr; }

@@ -86,3 +86,28 @@ export function dayFlow(tasks: readonly (DashTask & { completed_at?: string | nu
 }
 /** 작은 막대용: 값들을 0~1 로 (모두 0 이면 0) */
 export const sparkOf = (values: readonly number[]) => { const m = Math.max(0, ...values); return values.map(v => (m ? v / m : 0)) }
+
+/** 2026-11-30 대표 '사람 팀원의 요청사항들도 대시보드에 포함시켜': what people (not AI) are waiting on — reports for sign-off,
+ *  leave and outside-work requests, and tasks a person handed to me that are still open. Newest first. */
+export type TeamRequest = { kind: '결재' | '휴가' | '근무' | '업무 지시'; id: string; who: string; title: string; at: string; to: string }
+export function teamRequests(
+  input: {
+    approvals: readonly { id: string; title: string; status: string; requested_by: string | null; created_at: string }[]
+    leave: readonly { id: string; profile_id: string; kind: string; start_date: string; days: number; status: string; created_at?: string }[]
+    plans: readonly { id: string; user_id: string; day: string; kind: string; status: string; created_at?: string }[]
+    tasks: readonly { id: string; title: string; status: string; assignee_id: string | null; created_by: string | null; created_at: string; due_date: string | null }[]
+  },
+  people: readonly { id: string; name: string }[],
+  meId: string,
+  limit = 8,
+): { rows: TeamRequest[]; total: number } {
+  const name = new Map(people.map(p => [p.id, p.name]))
+  const human = (id: string | null | undefined): id is string => !!id && name.has(id)
+  const rows: TeamRequest[] = []
+  for (const a of input.approvals) if (a.status === '대기' && human(a.requested_by) && a.requested_by !== meId) rows.push({ kind: '결재', id: a.id, who: name.get(a.requested_by)!, title: a.title, at: a.created_at, to: `/approvals?id=${a.id}` })
+  for (const l of input.leave) if (l.status === '신청' && human(l.profile_id) && l.profile_id !== meId) rows.push({ kind: '휴가', id: l.id, who: name.get(l.profile_id)!, title: `${l.kind} ${l.start_date.slice(5).replace('-', '.')} · ${l.days}일`, at: l.created_at ?? l.start_date, to: '/team' })
+  for (const p of input.plans) if (p.status === '대기' && human(p.user_id) && p.user_id !== meId) rows.push({ kind: '근무', id: p.id, who: name.get(p.user_id)!, title: `${p.kind} ${p.day.slice(5).replace('-', '.')}`, at: p.created_at ?? p.day, to: '/team' })
+  for (const t of input.tasks) if (t.status !== '완료' && t.assignee_id === meId && human(t.created_by) && t.created_by !== meId) rows.push({ kind: '업무 지시', id: t.id, who: name.get(t.created_by)!, title: t.title, at: t.created_at, to: "/my" })
+  rows.sort((x, y) => y.at.localeCompare(x.at))
+  return { rows: rows.slice(0, limit), total: rows.length }
+}

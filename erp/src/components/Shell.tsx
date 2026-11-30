@@ -36,6 +36,7 @@ import './ShellUsability.css'
 // 왼쪽 채팅 칸 안의 대화 부품 · 비서 창은 본 화면이 뜬 뒤 따로 불러온다 (첫 화면 묶음을 가볍게 · 2026-11-19 성능)
 const CameraSave = lazy(() => import('./CameraSave'))
 const MultiCamera = lazy(() => import('./MultiCamera'))
+const TopClock = lazy(() => import('./TopClock'))
 const AssistantFloat = lazy(() => import('./AssistantFloat').then(m => ({ default: m.AssistantFloat })))
 
 export type TabKey = 'design' | 'designOrders' | 'designCards' | 'designPrices' | 'ilwi' | 'designVendors' | 'designMaterials' | 'designLearn' | 'tenders' | 'leads' | 'sales' | 'home' | 'my' | 'reportTemplates' | 'approvals' | 'chat' | 'work' | 'projects' | 'clients' | 'library' | 'drive' | 'boards' | 'company' | 'team' | 'site' | 'agents' | 'ads' | 'ledger' | 'interviewQuestions' | 'gov' | 'admin'
@@ -687,6 +688,8 @@ export function ShellFrame({ children, initial }: { children: ReactNode; initial
                 </button>
               </span>
               <span className="grow" />
+              {/* 2026-11-30 대표 '상단 네비게이션에 날씨도 연동시키고 시간도 연동시켜' */}
+              <ErrorBoundary area="날씨 · 시계"><Suspense fallback={null}><TopClock /></Suspense></ErrorBoundary>
               {/* 검색창은 오른쪽 (2026-10-29) */}
               <OneBox />
               {/* 휴대폰 앱 받기: 검색창 옆 (PC) */}
