@@ -1,0 +1,20 @@
+/* Assistant panel resize · top-bar placement — loaded with the lazy AssistantFloat chunk (keeps the first-load CSS small) */
+.ast-resize { position: absolute; top: 0; left: 0; width: 22px; height: 22px; z-index: 4; cursor: nwse-resize; touch-action: none; }
+body:has(.modal-col) .ast-resize { left: auto; right: 0; cursor: nesw-resize; }
+.ast-resize::after { content: ""; position: absolute; top: 9px; left: 9px; width: 8px; height: 8px; border-top: 2px solid var(--ink-mid); border-left: 2px solid var(--ink-mid); border-radius: 2px 0 0 0; opacity: .55; }
+body:has(.modal-col) .ast-resize::after { left: auto; right: 9px; border-left: 0; border-right: 2px solid var(--ink-mid); border-radius: 0 2px 0 0; }
+.ast-resize:hover::after { opacity: 1; }
+html[data-ast-resizing] { cursor: nwse-resize; user-select: none; }
+html[data-ast-resizing] .ast-panel { animation: none !important; }
+@media (max-width: 640px) { .ast-resize { display: none; } }
+/* 2026-11-30 대표 '내비서 위치 상단으로 이동시켜': PC button in the top bar · panel opens below it (resize corner bottom-left) */
+.ast-slot { display: contents; }
+@media (min-width: 641px) {
+  html:not([data-theme="dark"]) .ast-fab.in-top:is(#_, .ast-fab) { position: relative; inset: auto; right: auto; bottom: auto; height: 36px; padding: 3px 14px 3px 3px !important; flex: none; opacity: 1; pointer-events: auto; }
+  .ast-fab.in-top .ast-orb { width: 30px !important; height: 30px !important; }
+  .ast-panel.at-top:is(#_, .ast-panel) { top: var(--ast-top, 64px); bottom: auto !important; left: var(--ast-left, 18px) !important; right: auto !important; animation-name: ast-grow-t; }
+  body:has(.modal-col) .ast-panel.at-top:is(#_, .ast-panel) { animation-name: ast-grow-t; }
+  .ast-panel.at-top .ast-resize, body:has(.modal-col) .ast-panel.at-top .ast-resize { top: auto; bottom: 0; left: auto; right: 0; cursor: nwse-resize; }
+  .ast-panel.at-top .ast-resize::after, body:has(.modal-col) .ast-panel.at-top .ast-resize::after { top: auto; bottom: 9px; right: 9px; left: auto; border-top: 0; border-left: 0; border-right: 2px solid var(--ink-mid); border-bottom: 2px solid var(--ink-mid); border-radius: 0 0 2px 0; }
+}
+@keyframes ast-grow-t { from { clip-path: inset(0 calc(100% - 180px) calc(100% - 36px) 0 round 18px); } to { clip-path: inset(0 round 28px); } }

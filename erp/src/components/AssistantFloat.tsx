@@ -1,10 +1,12 @@
-import { useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
 import { X } from 'lucide-react'
+import { createPortal } from 'react-dom'
 import { useApp } from '../lib/app'
 import { friendlyError } from '../lib/api'
 import { useRouter } from '../lib/router'
 import { dropSelectLists } from '../lib/screenText'
 import { AssistantChat } from './TaskAssistant'
+import './AssistantFloat.css'
 
 /**
  * 모든 화면의 AI 비서 창 (대표 지시 2026-11-16 'ai 비서와 채팅하면서 업무할 수 있게 모든 창에 붙여줘')
@@ -81,6 +83,28 @@ export function AssistantFloat({ pageLabel }: { pageLabel: string }) {
   const { path } = useRouter()
   const [open, setOpen] = useState(false)
   const [size, setSize] = useState<Size | null>(() => loadSize())
+  // 2026-11-30 대표 '내비서 위치 상단으로': on PC the button sits in the top bar slot and the panel opens below it
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
+  const [top, setTop] = useState(0)
+  const [left, setLeft] = useState(0)
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 641px)')
+    const pick = () => setSlot(mq.matches ? document.getElementById('ast-slot') : null)
+    pick()
+    mq.addEventListener('change', pick)
+    return () => mq.removeEventListener('change', pick)
+  }, [])
+  useEffect(() => {
+    if (!open || !slot) return
+    const place = () => {
+      const r = ((slot.firstElementChild as HTMLElement | null) ?? slot).getBoundingClientRect()
+      setTop(Math.round(r.bottom + 8))
+      setLeft(Math.round(r.left))
+    }
+    place()
+    window.addEventListener('resize', place)
+    return () => window.removeEventListener('resize', place)
+  }, [open, slot])
   const [assistant, setAssistant] = useState<{ agent_id: string; room_id: string } | null>(null)
   if (path.startsWith('/chat')) return null
   const name = assistant ? profiles.find(p => p.id === assistant.agent_id)?.name ?? `${me.name} 비서` : '내 비서'
@@ -92,11 +116,13 @@ export function AssistantFloat({ pageLabel }: { pageLabel: string }) {
     const box = panel.getBoundingClientRect()
     // 창이 오른쪽에 붙어 있으면 왼쪽 위 모서리, 왼쪽에 붙어 있으면(옆 창이 열림) 오른쪽 위 모서리를 끌어 늘림
     const leftAnchored = box.left < window.innerWidth / 2
+    const atTop = !!slot
     const start = { x: e.clientX, y: e.clientY, w: box.width, h: box.height }
     let last: Size = { w: box.width, h: box.height }
     const move = (ev: PointerEvent) => {
       const dx = ev.clientX - start.x
-      last = clampSize({ w: start.w + (leftAnchored ? dx : -dx), h: start.h - (ev.clientY - start.y) })
+      const dy = ev.clientY - start.y
+      last = clampSize({ w: start.w + (leftAnchored ? dx : -dx), h: start.h + (atTop ? dy : -dy) })
       setSize(last)
     }
     const up = () => {
@@ -127,10 +153,10 @@ export function AssistantFloat({ pageLabel }: { pageLabel: string }) {
     <>
       {open && (
         <div
-          className="ast-panel"
+          className={`ast-panel${slot ? ' at-top' : ''}`}
           role="dialog"
           aria-label={`${name}와 대화`}
-          style={size ? ({ '--ast-w': `${clampSize(size).w}px`, '--ast-h': `${clampSize(size).h}px` } as CSSProperties) : undefined}
+          style={{ ...(size ? { '--ast-w': `${clampSize(size).w}px`, '--ast-h': `${clampSize(size).h}px` } : {}), ...(slot ? { '--ast-top': `${top}px`, '--ast-left': `${left}px` } : {}) } as CSSProperties}
         >
           <div
             className="ast-resize"
@@ -169,12 +195,17 @@ export function AssistantFloat({ pageLabel }: { pageLabel: string }) {
           )}
         </div>
       )}
-      <button type="button" className={`ast-fab${open ? ' on' : ''}`} onClick={() => void toggle()} aria-expanded={open} title="내 비서에게 업무 지시 (보고 있는 화면을 함께 봅니다)">
-        {/* 2026-11-29 대표 '비서를 WKLY 로고를 활용해서 디자인해봐': the logo's own W (same path as wkly-logo-black.svg)
-            is the assistant, and the logo's small square is its status light (paper.css .ast-mark) */}
-        <span className="ast-orb" aria-hidden="true"><AstMark /></span>
-        <span>내 비서 업무 지시</span>
-      </button>
+      {(() => {
+        const fab = (
+          <button type="button" className={`ast-fab${open ? ' on' : ''}${slot ? ' in-top' : ''}`} onClick={() => void toggle()} aria-expanded={open} title="내 비서에게 업무 지시 (보고 있는 화면을 함께 봅니다)">
+            {/* 2026-11-29 대표 '비서를 WKLY 로고를 활용해서 디자인해봐': the logo's own W (same path as wkly-logo-black.svg)
+                is the assistant, and the logo's small square is its status light (paper.css .ast-mark) */}
+            <span className="ast-orb" aria-hidden="true"><AstMark /></span>
+            <span>내 비서 업무 지시</span>
+          </button>
+        )
+        return slot ? createPortal(fab, slot) : fab
+      })()}
     </>
   )
 }
