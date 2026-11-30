@@ -1456,7 +1456,8 @@ export interface MailFile {
  *  [연번 프로젝트명] 제목  → 답장(Re:)에도 그대로 남아 자동 분류 · 드라이브 저장이 정확해짐 */
 export const mailSubjectPrefix = (p: { code?: string | null; name: string }) => `[${[p.code, p.name].filter(Boolean).join(' ')}] `
 export const gmailComposeUrl = (subject: string) => `https://mail.google.com/mail/?view=cm&fs=1&su=${encodeURIComponent(subject)}`
-export const gmailThreadUrl = (threadId: string) => `https://mail.google.com/mail/u/0/#all/${threadId}`
+// 네이버 메일함에서 가져온 대화(thread 'naver-…')는 지메일에 없으므로 네이버 메일로 (2026-11-30)
+export const gmailThreadUrl = (threadId: string) => threadId.startsWith('naver-') ? 'https://mail.naver.com/' : `https://mail.google.com/mail/u/0/#all/${threadId}`
 
 /** 슬랙 채널 ↔ 프로젝트 연결 (0088) */
 export interface SlackLink {

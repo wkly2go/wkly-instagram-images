@@ -6,6 +6,7 @@ import { createDemoAcctApi } from './acctApi'
 import { createDemoCollabApi } from './collabApi'
 import { createDemoBoardApi } from './boardApi'
 import { createDemoFigmaApi } from './figmaApi'
+import { createDemoNaverMailApi } from './naverMailApi'
 import { createDemoBoardAiApi } from './boardAiApi'
 import { createDemoAdminConsoleApi } from './adminConsoleApi'
 import { createDemoCompanyApi } from './companyApi'
@@ -701,6 +702,7 @@ export function createDemoApi(): Api {
     ...createDemoCollabApi(),
     ...createDemoBoardApi(),
     ...createDemoFigmaApi(),
+    ...createDemoNaverMailApi(),
     ...createDemoBoardAiApi(),
     ...createDemoAdminConsoleApi(),
     ...createDemoCompanyApi(),

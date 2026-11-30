@@ -1,6 +1,6 @@
 // 프로젝트 '대화' 모아 보기 (2026-11-19 대표 지시 '개선해' · 기획 '메신저 협업 단순화') — 인트라넷 채팅 · 슬랙 · 카톡 · 메일 · 외부 협업방을 한 줄로
 // 서버 함수 project_timeline(부르는 사람 권한 그대로) 가 출처마다 최근 글을 모아 시간순으로 준다.
-const gmailThreadUrl = (threadId: string) => `https://mail.google.com/mail/u/0/#all/${threadId}` // types.ts 와 같은 주소 (시험에서 바로 읽게 따로 둠)
+const gmailThreadUrl = (threadId: string) => threadId.startsWith('naver-') ? 'https://mail.naver.com/' : `https://mail.google.com/mail/u/0/#all/${threadId}` // types.ts 와 같은 주소 (시험에서 바로 읽게 따로 둠)
 
 export const TIMELINE_SOURCES = ['인트라넷', '슬랙', '카톡', '메일', '협업방'] as const
 export type TimelineSource = (typeof TIMELINE_SOURCES)[number]

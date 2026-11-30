@@ -1,5 +1,6 @@
 import { useDesktopOnly } from '../lib/attendance'
 import { AdminFigmaKey } from '../components/AdminFigmaKey'
+import { AdminNaverMail } from '../components/AdminNaverMail'
 import { AdminConsole } from '../components/AdminConsole'
 import { Fragment, useState } from 'react'
 import { Pencil } from 'lucide-react'
@@ -74,6 +75,7 @@ export default function Admin() {
       {error && <div className="err">{error}</div>}
       <AdminConsole />
       <AdminFigmaKey />
+      <AdminNaverMail />
       <AdminReports />
       <CapabilityBoard />
       <SystemStatus overview={data.overview} />
