@@ -4,10 +4,13 @@
 //    · content(프레임 안 글 · 도형 · 선 · 사진을 수정 가능한 요소로 · 2026-11-27 대표 '모든 컨텐츠를 불러와서 수정할 수 있게')
 //    · outline(피그마 주소만으로 프레임 목록 · 2026-11-27 대표 '피그마 링크에 있는 자료를 모두 불러오고') — content 도 주소(url)로 받음 · 프로젝트 연결 없이
 //  - 예약(x-sync-key = 금고 GDRIVE_SYNC_KEY): tick — 30분마다 바뀐 보드만 다시 읽음
+//    · board_import(같은 열쇠 · 2026-11-30 대표 '이 피그마를 우리 화이트보드에 넣어줘'): 피그마 프레임을 서버가 바로 화이트보드에 넣음
+//      (글 · 도형은 고칠 수 있는 요소 · 사진은 보관함 project-boards · 한 번에 8개 · 100초 · 이미 넣은 프레임은 건너뜀)
 //  - 피그마는 읽기만 (금고 FIGMA_TOKEN · 개인 접근 토큰 · 읽기 권한). 보드 내용은 바꾸지 않음
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.117.3'
 import { PDFDocument } from 'npm:pdf-lib@1.17.1'
 import { cleanNodeIds, expandSections, flattenFrame, framesOf, parseFigmaUrl, textOf, type FlatEl, type FNode } from './parse.ts'
+import { fileId, filePath, flatToBoard, elId, type BoardEl, type BoardFile } from './toBoard.ts'
 
 const URL_ = Deno.env.get('SUPABASE_URL')!
 const ANON = Deno.env.get('SUPABASE_ANON_KEY')!
@@ -197,6 +200,81 @@ async function frameContent(tk: string, row: Row, ids: string[]) {
   return { frames, images, skipped }
 }
 
+/** 피그마 프레임을 서버가 바로 화이트보드에 넣음 (예약 열쇠로만). 좌표 = 피그마 절대 좌표 − (ox, oy) */
+async function boardImport(tk: string, body: Record<string, unknown>) {
+  const board = String(body.board_id ?? '')
+  const stamp = String(body.stamp ?? '').replace(/[^0-9a-z]/gi, '').slice(0, 12)
+  const key = typeof body.url === 'string' ? parseFigmaUrl(body.url)?.key : typeof body.file_key === 'string' && /^[0-9a-zA-Z]{22,128}$/.test(body.file_key) ? body.file_key : null
+  const ids = cleanNodeIds(body.node_ids).slice(0, 8)
+  if (!/^[0-9a-f-]{36}$/.test(board) || !stamp || !key || !ids.length) throw new Fail('board_id · stamp · url(또는 file_key) · node_ids 가 필요합니다.')
+  const ox = Number(body.ox) || 0, oy = Number(body.oy) || 0
+  const read = async () => {
+    const r = await sb.from('project_boards').select('version,scene').eq('id', board).maybeSingle()
+    if (!r.data) throw new Fail('보드를 찾을 수 없습니다.', 404)
+    const sc = (r.data.scene ?? {}) as { elements?: BoardEl[]; files?: Record<string, BoardFile>; background?: string }
+    return { version: r.data.version as number, elements: Array.isArray(sc.elements) ? sc.elements : [], files: sc.files ?? {}, background: sc.background }
+  }
+  const have = new Set((await read()).elements.filter(e => !e.isDeleted).map(e => e.id))
+  const deadline = Date.now() + 100_000
+  const now = Date.now()
+  const add: BoardEl[] = [], files: Record<string, BoardFile> = {}
+  const done: string[] = [], already: string[] = [], failed: string[] = []
+  let missing = 0, truncated = 0
+  for (const id of ids) {
+    if (have.has(elId(stamp, id))) { already.push(id); continue }
+    if (Date.now() > deadline) break
+    const r = await fetch(`https://api.figma.com/v1/files/${key}/nodes?ids=${encodeURIComponent(id)}&geometry=omit`, { headers: { 'X-Figma-Token': tk } })
+    if (r.status === 429) throw new Fail('피그마 요청이 많아 잠시 막혔습니다. 몇 분 뒤 다시 해 주세요.', 429)
+    if (!r.ok) { failed.push(id); continue }
+    let doc: FNode | undefined
+    { const j = await r.json() as { nodes?: Record<string, { document?: FNode } | null> }; doc = j.nodes?.[id]?.document }
+    if (!doc) { failed.push(id); continue }
+    const flat = flattenFrame(doc, 2500)
+    doc = undefined
+    if (flat.truncated) truncated++
+    // 그림(사진 칠은 JPG · 아이콘 · 로고는 PNG)은 받는 대로 보관함에 올리고 버림
+    const got = new Set<string>()
+    const rasters = flat.els.filter(e => e.kind === 'raster').slice(0, 60)
+    for (const g of [{ fmt: 'jpg', mime: 'image/jpeg', list: rasters.filter(e => e.photo) }, { fmt: 'png', mime: 'image/png', list: rasters.filter(e => !e.photo) }]) {
+      for (let i = 0; i < g.list.length; i += 20) {
+        const part = g.list.slice(i, i + 20)
+        const ok = await figma<{ images?: Record<string, string | null> }>(tk, `images/${key}?ids=${encodeURIComponent(part.map(p => p.id).join(','))}&format=${g.fmt}&scale=1`).catch(() => null)
+        for (const p of part) {
+          const u = ok?.images?.[p.id]
+          const res = u ? await fetch(u).catch(() => null) : null
+          if (!res?.ok) continue
+          const bytes = new Uint8Array(await res.arrayBuffer())
+          if (bytes.length > 8 * 1024 * 1024) continue
+          const fid = fileId(stamp, p.id), path = filePath(board, fid, g.mime)
+          const up = await sb.storage.from('project-boards').upload(path, bytes, { contentType: g.mime, upsert: true })
+          if (up.error) continue
+          got.add(p.id)
+          files[fid] = { id: fid, mimeType: g.mime, path, created: now + Object.keys(files).length }
+        }
+      }
+    }
+    const made = flatToBoard(flat.els, { ox, oy, stamp, now, has: x => got.has(x) })
+    missing += made.missing
+    add.push(...made.elements)
+    done.push(id)
+  }
+  let version = 0
+  if (add.length) {
+    let saved = false
+    for (let t = 0; t < 4 && !saved; t++) {
+      const cur = await read()
+      const keep = new Set(cur.elements.map(e => e.id))
+      const scene = { elements: [...cur.elements, ...add.filter(e => !keep.has(e.id))], files: { ...cur.files, ...files }, ...(cur.background ? { background: cur.background } : {}) }
+      const up = await sb.from('project_boards').update({ scene, version: cur.version + 1, updated_by: null, guest_editor: '피그마 가져오기', updated_at: new Date().toISOString() }).eq('id', board).eq('version', cur.version).select('version')
+      if (up.error) throw new Fail(`보드를 저장하지 못했습니다: ${up.error.message}`, 500)
+      if (up.data?.length) { saved = true; version = up.data[0].version as number }
+    }
+    if (!saved) throw new Fail('다른 사람이 계속 고치는 중이라 저장하지 못했습니다. 다시 해 주세요.', 409)
+  }
+  const left = ids.filter(id => !done.includes(id) && !already.includes(id) && !failed.includes(id))
+  return { done, already, failed, left, added: add.length, images: Object.keys(files).length, missing, truncated, version }
+}
+
 async function member(authorization: string | null): Promise<{ id: string; admin: boolean }> {
   if (!authorization) throw new Fail('로그인이 필요합니다.', 401)
   const c: SupabaseClient = createClient(URL_, ANON, { global: { headers: { Authorization: authorization } }, auth: { persistSession: false, autoRefreshToken: false } })
@@ -230,6 +308,11 @@ Deno.serve(async req => {
         }
       }
       return json({ ok: true, changed, failed })
+    }
+    if (action === 'board_import') {
+      const { data: want } = await sb.rpc('gdrive_secret_get', { p_name: 'GDRIVE_SYNC_KEY' })
+      if (!want || req.headers.get('x-sync-key') !== want) return json({ error: '열쇠가 맞지 않습니다.' }, 403)
+      return json({ ok: true, ...(await boardImport(await token(), body)) })
     }
     const me = await member(req.headers.get('authorization'))
     if (action === 'status') {
