@@ -101,7 +101,7 @@ export function Payments({ projects: allProjects, clients }: { projects: Project
   )
 }
 
-type StatusFilter = 'open' | 'done' | 'estimate' | 'all'
+type StatusFilter = 'open' | 'late' | 'done' | 'estimate' | 'all'
 
 function Register({ data, projects, clients }: { data: PayData; projects: Project[]; clients: Client[] }) {
   const { api, me } = useApp()
@@ -131,6 +131,7 @@ function Register({ data, projects, clients }: { data: PayData; projects: Projec
       if (dir && p.direction !== dir) return false
       if (cat && p.category !== cat) return false
       if (st === 'open' && !isOpen(p)) return false
+      if (st === 'late' && !(isOpen(p) && (p.due_date ?? p.requested_date ?? '9') < today)) return false
       if (st === 'done' && !isDone(p)) return false
       if (st === 'estimate' && !p.is_estimate) return false
       if (words.length) {
@@ -139,8 +140,8 @@ function Register({ data, projects, clients }: { data: PayData; projects: Projec
       }
       return true
     })
-    const key = (p: Payment) => (st === 'open' ? p.due_date ?? '9999' : p.paid_date ?? p.due_date ?? p.requested_date ?? '')
-    return list.sort((a, b) => (st === 'open' ? key(a).localeCompare(key(b)) : key(b).localeCompare(key(a))))
+    const key = (p: Payment) => (st === 'open' || st === 'late' ? p.due_date ?? '9999' : p.paid_date ?? p.due_date ?? p.requested_date ?? '')
+    return list.sort((a, b) => (st === 'open' || st === 'late' ? key(a).localeCompare(key(b)) : key(b).localeCompare(key(a))))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data.payments, projectId, dir, cat, st, q, projects])
 
@@ -226,6 +227,7 @@ function Register({ data, projects, clients }: { data: PayData; projects: Projec
           {([
             ['all', '전체'],
             ['open', '미결제'],
+            ['late', '날짜 지남'],
             ['done', '완료'],
             ['estimate', '예상 비용'],
           ] as const).map(([k, label]) => (

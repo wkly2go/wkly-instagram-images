@@ -66,6 +66,13 @@ export function DashInsights({
   const net4 = weeks.reduce((n, w) => n + w.net, 0)
   const worst = weeks.reduce((a, w) => (w.net < a.net ? w : a), weeks[0])
 
+  // 밀린 건이 한 프로젝트에만 있으면 그 프로젝트로, 아니면 결제 대장의 '날짜 지남' 목록으로 (대표 지시 2026-12-01)
+  const lateTo = (list: Payment[], name: string | null) => {
+    const ids = [...new Set(list.map(p => p.project_id).filter(Boolean))]
+    if (ids.length === 1 && list.every(p => p.project_id)) return `/projects?id=${ids[0]}`
+    const dir = list[0]?.direction ?? '수금'
+    return `/payments?dir=${encodeURIComponent(dir)}&st=late${name ? `&q=${encodeURIComponent(name)}` : ''}`
+  }
   const out: Insight[] = []
   out.push({
     key: 'cash',
@@ -96,7 +103,7 @@ export function DashInsights({
       title: '밀린 미수금',
       value: manwon(lateInSum),
       detail: `30일 이내 ${manwon(a30)} · 31~60일 ${manwon(a60)} · 60일 넘음 ${manwon(a61)} · 가장 큰 곳 ${top[0]} ${manwon(top[1])}`,
-      to: '/payments?sub=check',
+      to: lateTo(lateIn, null),
     })
   }
   if (lateOut.length)
@@ -107,7 +114,7 @@ export function DashInsights({
       title: '지급일 지난 미지급',
       value: `${lateOut.length}건 · ${manwon(lateOutSum)}`,
       detail: `가장 오래된 건 ${days(lateOut.map(p => dateOf(p)!).sort()[0], today)}일 지남 · 거래처 신뢰와 직결`,
-      to: '/payments?sub=run',
+      to: lateTo(lateOut, null),
     })
 
   // 3) 마진 미달
