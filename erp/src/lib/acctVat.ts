@@ -5,7 +5,7 @@
 import type { CompanyKey } from './company.ts'
 import { companyOfInvoice } from './company.ts'
 import type { LedgerEntry, TaxInvoice, TaxInvoiceSummary } from './types'
-import { daysBetween, sumOf, vatIn } from './acct.ts'
+import { sumOf, vatIn } from './acct.ts'
 
 export type VatFiling = '예정신고' | '예정고지'
 export type VatPeriod = {
@@ -290,6 +290,3 @@ export function summaryChecks(invoices: TaxInvoice[], sums: TaxInvoiceSummary[],
   }
   return out.sort((a, b) => a.from.localeCompare(b.from) || a.direction.localeCompare(b.direction))
 }
-
-/** 기한까지 남은 날 표시용 */
-export const daysToDue = (due: string | null, today: string) => (due ? daysBetween(today, due) : null)

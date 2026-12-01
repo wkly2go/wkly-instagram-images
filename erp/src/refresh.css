@@ -45,8 +45,7 @@ html:not([data-theme="dark"]), html:not([data-theme="dark"]) body { background: 
 
 /* ---------- 글꼴: 숫자도 본문 글꼴의 고정폭 숫자 (코딩 글꼴은 코드 · 단축키만) ---------- */
 body { font-family: var(--font); font-feature-settings: 'tnum' 1; letter-spacing: -0.1px; }
-.t-meta, .fin-num, .mflow-val, .mflow-grid dd, .rp-task em, .rp-dday, .side-n, .badge, .brief-nums td, .proj-overview > span,
-.board td.num, .pay-sheet .ps-in.num, .vendor-sheet .vs-rate, .pviz-dday, .proj-code, .mini-cal-title, .m-ver {
+.t-meta, .fin-num, .rp-task em, .rp-dday, .side-n, .badge, .brief-nums td, .proj-overview > span, .board td.num, .pay-sheet .ps-in.num, .pviz-dday, .proj-code, .mini-cal-title, .m-ver {
   font-family: var(--font) !important; font-variant-numeric: tabular-nums; letter-spacing: -0.2px;
 }
 
@@ -111,8 +110,6 @@ html:not([data-theme="dark"]) .app-page .profile .mini-cal-grid .day.today, html
 /* ---------- 채팅 칸: 흰 카드 (핑크 구분선 유지) ---------- */
 html:not([data-theme="dark"]) .chat-dock { background: #f9f9f9; border-color: var(--v8-line); }
 /* 흰 머리줄에서 버튼이 흰 글자로 남아 안 보이던 것 (대표 지시 2026-11-16 '채팅창을 접을 수 있게'): 내 비서 · 설정 · 전체 화면 · 접기 */
-html:not([data-theme="dark"]) .chat-dock-h :is(.chat-dock-full, .icon-btn, .icon-btn.sm) { color: var(--v8-ink); }
-html:not([data-theme="dark"]) .chat-dock-h :is(.chat-dock-full, .icon-btn, .icon-btn.sm):hover { color: var(--v8-green); background: var(--v8-tint); }
 html:not([data-theme="dark"]) .dock-todo { border-bottom: 1px solid var(--v8-line); }
 html:not([data-theme="dark"]) .dock-todo-h { background: var(--v8-tint); color: var(--v8-green); }
 html:not([data-theme="dark"]) .bubble { border-color: var(--v8-line); }
@@ -464,7 +461,7 @@ html:not([data-theme="dark"]) .sales-strategy-desk, html:not([data-theme="dark"]
    ================================================================================ */
 @media (pointer: coarse) {
   .btn, .chip, .seg button, .tab, .view-tab, .top-menu-btn, .rp-quiet, .home-focus-row { min-height: 44px; }
-  .btn.btn-sm, .chip.chip-sm { min-height: 40px; }
+  .btn.btn-sm { min-height: 40px; }
   .input, .select { min-height: 44px; }
   .icon-btn { min-width: 40px; min-height: 40px; }
   .app-page .profile .side-item { min-height: 44px; }
@@ -646,10 +643,6 @@ td > .task-inline-sel, td .task-inline-sel:only-child { min-width: 76px; }
 .api-agents button.link { background: none; border: 0; padding: 0; color: var(--tx-key); font-weight: 600; cursor: pointer; }
 
 /* 홈 팀원별 할 일 (2026-11-25) */
-.home-team-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
-.home-team-chips .home-team-n { margin-left: 4px; font-weight: 600; }
-.home-team-chips .home-team-late { margin-left: 6px; color: var(--red); }
-.home-team-chips .chip.active .home-team-late { color: #f6e9e6; }
 .task-ordered { display: flex; flex-direction: column; gap: 4px; }
 .task-ordered > span:first-child { font-weight: 600; color: var(--tx-sub); }
 

@@ -164,5 +164,3 @@ export const MANUAL: Record<string, ManualPage> = {
     tip: '승인한 묶음만 발송됩니다. 승인 전에는 아무것도 나가지 않습니다.',
   },
 }
-
-export const manualFor = (key: string): ManualPage | undefined => MANUAL[key]

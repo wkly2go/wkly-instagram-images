@@ -2,7 +2,6 @@
 export const IG_CAPTION_MAX = 2200
 export const IG_HASHTAG_MAX = 30
 export const IG_MENTION_MAX = 20
-export const IG_IMAGE_MAX = 10
 
 export function igHashtags(tags: string): string[] {
   const seen = new Set<string>()

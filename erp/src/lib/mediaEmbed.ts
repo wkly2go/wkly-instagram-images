@@ -156,9 +156,3 @@ export function viewsLabel(n: number): string {
 }
 
 
-/** Our own account names, for labels only. TikTok stays empty until the company handle is known — never guess a handle. */
-export const OUR_ACCOUNTS: Record<Platform, { name: string } | null> = {
-  youtube: { name: '@WKLY-MAGAZINE' },
-  instagram: { name: '@theweekly_magazine' },
-  tiktok: null,
-}

@@ -16,9 +16,3 @@ export function cameraErrorText(name: string | undefined): string {
   if (name === 'NotReadableError') return '다른 앱이 카메라를 쓰고 있습니다. 그 앱을 닫고 다시 열거나, 아래 기본 카메라로 찍어 주세요.'
   return '이 브라우저에서는 연속 촬영을 쓸 수 없습니다. 아래 기본 카메라로 찍어 주세요.'
 }
-/** FileList 처럼 넘겨야 하는 곳에 File 배열을 넘기기 */
-export function asFileList(files: File[]): FileList {
-  const dt = new DataTransfer()
-  for (const f of files) dt.items.add(f)
-  return dt.files
-}

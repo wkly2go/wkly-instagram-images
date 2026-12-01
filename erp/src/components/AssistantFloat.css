@@ -1,12 +1,6 @@
 /* Assistant panel resize · top-bar placement — loaded with the lazy AssistantFloat chunk (keeps the first-load CSS small) */
-.ast-resize { position: absolute; top: 0; left: 0; width: 22px; height: 22px; z-index: 4; cursor: nwse-resize; touch-action: none; }
-body:has(.modal-col) .ast-resize { left: auto; right: 0; cursor: nesw-resize; }
-.ast-resize::after { content: ""; position: absolute; top: 9px; left: 9px; width: 8px; height: 8px; border-top: 2px solid var(--ink-mid); border-left: 2px solid var(--ink-mid); border-radius: 2px 0 0 0; opacity: .55; }
-body:has(.modal-col) .ast-resize::after { left: auto; right: 9px; border-left: 0; border-right: 2px solid var(--ink-mid); border-radius: 0 2px 0 0; }
-.ast-resize:hover::after { opacity: 1; }
 html[data-ast-resizing] { cursor: nwse-resize; user-select: none; }
 html[data-ast-resizing] .ast-panel { animation: none !important; }
-@media (max-width: 640px) { .ast-resize { display: none; } }
 /* 2026-11-30 대표 '내비서 위치 상단으로 이동시켜': PC button in the top bar · panel opens below it (resize corner bottom-left) */
 .ast-slot { display: contents; }
 /* the top bar orders its items with CSS order (grow 1 … bell 6): keep the assistant last, at the right end */
@@ -16,8 +10,6 @@ html[data-ast-resizing] .ast-panel { animation: none !important; }
   .ast-fab.in-top .ast-orb { width: 30px !important; height: 30px !important; }
   .ast-panel.at-top:is(#_, .ast-panel) { top: var(--ast-top, 64px); bottom: auto !important; right: var(--ast-right, 18px) !important; left: auto !important; animation-name: ast-grow-t; }
   body:has(.modal-col) .ast-panel.at-top:is(#_, .ast-panel) { animation-name: ast-grow-t; }
-  .ast-panel.at-top .ast-resize, body:has(.modal-col) .ast-panel.at-top .ast-resize { top: auto; bottom: 0; left: 0; right: auto; cursor: nesw-resize; }
-  .ast-panel.at-top .ast-resize::after, body:has(.modal-col) .ast-panel.at-top .ast-resize::after { top: auto; bottom: 9px; left: 9px; right: auto; border-top: 0; border-right: 0; border-left: 2px solid var(--ink-mid); border-bottom: 2px solid var(--ink-mid); border-radius: 0 0 0 2px; }
 }
 @keyframes ast-grow-t { from { clip-path: inset(0 0 calc(100% - 36px) calc(100% - 180px) round 18px); } to { clip-path: inset(0 round 28px); } }
 /* 2026-11-30 대표 '아이폰 삭제하고 내비서와 통합해': tabs in the assistant window (비서 · 채팅 · 오늘 · SNS) */
@@ -28,13 +20,12 @@ html[data-ast-resizing] .ast-panel { animation: none !important; }
 .ast-badge { display: inline-block; min-width: 16px; height: 16px; padding: 0 4px; margin-left: 4px; border-radius: 8px; background: var(--red); color: var(--nm-face, #fff); font-size: 11px; font-style: normal; line-height: 16px; text-align: center; vertical-align: 1px; }
 .ast-tabbody { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
 .ast-tabbody.quick { padding: 0; }
-.ast-tabbody > .phone-brief, .ast-tabbody > :not(.quick-chat):first-child { padding: 8px 10px; }
+.ast-tabbody > :not(.quick-chat):first-child { padding: 8px 10px; }
 .ast-sns { display: flex; flex-direction: column; gap: 8px; min-height: 0; flex: 1; outline: none; }
 .ast-sns-feeds { display: flex; gap: 4px; flex-wrap: wrap; }
 .ast-sns-stage { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr auto; grid-template-rows: 1fr auto; gap: 6px; }
 .ast-sns-player { min-height: 0; display: flex; justify-content: center; }
 .ast-sns-player iframe { height: 100%; aspect-ratio: 9 / 16; max-width: 100%; border: 1px solid var(--fx-stroke); border-radius: 6px; background: var(--ink-soft); }
-.ast-sns-side { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
 .ast-sns-cap { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ast-sns-empty { padding: 16px; }
 /* today briefing (PhoneBrief) on the light assistant window — gray tokens only, no iPhone gradients */
@@ -73,7 +64,6 @@ html:not([data-theme="dark"]) .ast-panel .ast-head:is(#_, #_, .ast-head) { paddi
 .ast-sns-wheel { position: absolute; inset: 0; z-index: 2; cursor: ns-resize; background: transparent; border: 0; padding: 0; }
 .ast-sns-meta { display: flex; justify-content: space-between; gap: 8px; color: var(--tx-sub); }
 /* edge grab strips replace the corner icon (2026-11-30) — at-top panel: left edge = width, bottom edge = height, bottom-left corner = both */
-.ast-panel .ast-resize { display: none !important; }
 .ast-edge { position: absolute; z-index: 5; touch-action: none; background: transparent; }
 .ast-edge-w { top: 18px; bottom: 18px; left: 0; width: 7px; cursor: ew-resize; }
 .ast-edge-h { left: 18px; right: 18px; bottom: 0; height: 7px; cursor: ns-resize; }
