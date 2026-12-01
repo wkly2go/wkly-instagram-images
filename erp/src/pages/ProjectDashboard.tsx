@@ -527,7 +527,6 @@ function BudgetAlerts({ projects, fin }: { projects: Project[]; fin: FinData }) 
   )
 }
 
-const KIND_TONE: Record<string, Tone> = { 클라이언트: 'outline', 협력사: 'paper', 기타: 'paper' }
 
 function Vendors({ payments, clients, today }: { payments: Payment[]; clients: Client[]; today: string }) {
   const rows = vendorSummary(payments, clients, today).slice(0, 8)
@@ -540,39 +539,24 @@ function Vendors({ payments, clients, today }: { payments: Payment[]; clients: C
       {rows.length === 0 ? (
         <Empty>결제 내역이 없습니다.</Empty>
       ) : (
-        <div className="table-wrap">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>업체</th>
-                <th>구분</th>
-                <th className="num">받을 돈</th>
-                <th className="num">받은 돈</th>
-                <th className="num">줄 돈</th>
-                <th className="num">준 돈</th>
-                <th className="num">연체</th>
-                <th className="num">다음 예정</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map(r => (
-                <tr key={r.key}>
-                  <td className="max">
-                    <Link to={`/projects?view=payments&q=${encodeURIComponent(r.name)}`} className="strong truncate" style={{ display: 'block' }} title={r.name}>
-                      {r.name}
-                    </Link>
-                  </td>
-                  <td>{r.kind ? <Badge tone={KIND_TONE[r.kind]}>{r.kind}</Badge> : <span className="t-cap">업체·개인</span>}</td>
-                  <td className="num">{r.receivable ? manwon(r.receivable) : '–'}</td>
-                  <td className="num">{r.received ? manwon(r.received) : '–'}</td>
-                  <td className="num">{r.payable ? manwon(r.payable) : '–'}</td>
-                  <td className="num">{r.paid ? manwon(r.paid) : '–'}</td>
-                  <td className="num">{r.overdue ? <Badge tone="red">{r.overdue}건</Badge> : '–'}</td>
-                  <td className="num">{r.next ? shortDate(r.next) : '–'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="vsum-list" style={{ display: 'flex', flexDirection: 'column' }}>
+          {rows.map(r => (
+            <Link key={r.key} to={`/projects?view=payments&q=${encodeURIComponent(r.name)}`} className="vsum-row" title={r.name} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', columnGap: 10, rowGap: 2, padding: '8px 2px', borderBottom: '1px solid var(--fx-stroke)', color: 'inherit', textDecoration: 'none' }}>
+              <span className="vsum-name strong truncate">{r.name}</span>
+              <span className="vsum-amt mono" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', whiteSpace: 'nowrap', gridRow: 'span 2', justifyContent: 'center' }}>
+                {r.receivable ? <span>받을 {manwon(r.receivable)}</span> : null}
+                {r.payable ? <span>줄 {manwon(r.payable)}</span> : null}
+                {!r.receivable && !r.payable ? <span className="t-cap">정산 끝</span> : null}
+              </span>
+              <span className="vsum-meta t-cap" style={{ color: 'var(--tx-sub)' }}>
+                {r.kind ?? '업체'}
+                {r.received ? ` · 받은 ${manwon(r.received)}` : ''}
+                {r.paid ? ` · 준 ${manwon(r.paid)}` : ''}
+                {r.next ? ` · 다음 ${shortDate(r.next)}` : ''}
+                {r.overdue ? <b className="vsum-late" style={{ color: 'var(--red)' }}> · 연체 {r.overdue}건</b> : null}
+              </span>
+            </Link>
+          ))}
         </div>
       )}
     </section>
