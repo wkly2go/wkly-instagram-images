@@ -1,4 +1,4 @@
-import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type ReactNode } from 'react'
 import { useMyAgents } from './AgentDesk'
 import { MobileAppBar, TopAppButton } from './InstallCard'
 import { useTheme } from '../lib/theme'
@@ -30,16 +30,13 @@ import { TODAY_STATUSES, type TodayStatus } from '../lib/types'
 import { Presence, toneOf } from './ui'
 import { countedUnread, rememberRoomLevels, useChatTick } from '../lib/chat'
 import { TopbarEvent } from './TopbarEvent'
-import { AssistantSettingsButton } from './AssistantSettings'
 import { ErrorBoundary } from './ErrorBoundary'
-import type { ChatRoomSummary } from '../lib/types'
 import './ShellUsability.css'
 
 // 왼쪽 채팅 칸 안의 대화 부품 · 비서 창은 본 화면이 뜬 뒤 따로 불러온다 (첫 화면 묶음을 가볍게 · 2026-11-19 성능)
-const QuickChat = lazy(() => import('../pages/Quick').then(m => ({ default: m.QuickChat })))
-const MediaDeck = lazy(() => import('./MediaDeck'))
 const CameraSave = lazy(() => import('./CameraSave'))
 const MultiCamera = lazy(() => import('./MultiCamera'))
+const TopClock = lazy(() => import('./TopClock'))
 const AssistantFloat = lazy(() => import('./AssistantFloat').then(m => ({ default: m.AssistantFloat })))
 
 export type TabKey = 'design' | 'designOrders' | 'designCards' | 'designPrices' | 'ilwi' | 'designVendors' | 'designMaterials' | 'designLearn' | 'tenders' | 'leads' | 'sales' | 'home' | 'my' | 'reportTemplates' | 'approvals' | 'chat' | 'work' | 'projects' | 'clients' | 'library' | 'drive' | 'boards' | 'company' | 'team' | 'site' | 'agents' | 'ads' | 'ledger' | 'interviewQuestions' | 'gov' | 'admin'
@@ -215,161 +212,6 @@ function PhotoBox() {
         </button>
       )}
     </div>
-  )
-}
-
-/**
- * 채팅 고정 칸 (대표 지시 2026-11-10 "채팅을 별도의 탭으로 하지 말고 고정 · 왼쪽 현재 위치가 적합")
- *  - 왼쪽 메뉴 바로 옆에 방 고르기 + 대화 + 입력창이 늘 붙어 있음 (PC) · 휴대폰은 아래 메뉴 '채팅' 그대로
- *  - 접기(◀)를 누르면 얇은 줄로 줄어듦 (안 읽은 수만) · 방 만들기 · 나중에 보기 등은 '전체 화면'
- */
-const DOCK_KEY = 'wkly-chat-dock'
-const DOCK_W_KEY = 'wkly-chat-dock-w'
-const DOCK_MIN = 260
-const DOCK_MAX = 720
-function ChatDock() {
-  const { api, version } = useApp()
-  const chatTick = useChatTick()
-  const { data: rooms } = useAsync(() => api.listRooms(), [version, chatTick], [] as ChatRoomSummary[])
-  const unread = rooms.reduce((s, r) => s + countedUnread(r), 0)
-  // 2026-11-28 대표 지시 '채팅방 자리에 유튜브 · 인스타그램 · 틱톡을 볼 수 있는 화면': the dock body shows chat or the media deck
-  // 2026-11-29 대표 '상부 채팅와 sns는 필요없어졌어': the dock is always the iPhone screen (chat is one of its apps)
-  const media = true
-  const [open, setOpen] = useState(() => {
-    try {
-      return localStorage.getItem(DOCK_KEY) !== 'closed'
-    } catch {
-      return true
-    }
-  })
-  // 폭 조절 (대표 지시 2026-11-10 "폭 조절 가능하게 · 구분선은 핑크"): 오른쪽 핑크 선을 끌어서 260~720px
-  const [width, setWidth] = useState(() => {
-    try {
-      const v = Number(localStorage.getItem(DOCK_W_KEY))
-      return v >= DOCK_MIN && v <= DOCK_MAX ? v : 340
-    } catch {
-      return 340
-    }
-  })
-  // 2026-11-28 대표 '아이폰을 선택하면 화면 박스 크기가 자동으로 줄어들어 기기에 최적화된 사이즈로': in media mode the dock
-  // takes exactly the width an iPhone screen needs at the height available (393:852), so no side margin is left
-  const [viewH, setViewH] = useState(() => window.innerHeight)
-  useEffect(() => {
-    const onResize = () => setViewH(window.innerHeight)
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
-  }, [])
-  // 2026-11-28 대표 '화면을 줄일 수 있게 · 아이폰 사이즈에 화면을 맞춰': the dock is as wide as the tallest iPhone screen that
-  // fits (reported by the deck); dragging the edge makes it narrower and the screen shrinks with it, never wider than that
-  const MEDIA_CHROME = 44
-  const [mediaMax, setMediaMax] = useState(() => Math.round((window.innerHeight - 223) * 393 / 852))
-  useEffect(() => {
-    const onFit = (e: Event) => {
-      const v = Number((e as CustomEvent).detail ?? 0)
-      if (v > 0) setMediaMax(v)
-    }
-    window.addEventListener('wkly-media-fit', onFit)
-    return () => window.removeEventListener('wkly-media-fit', onFit)
-  }, [])
-  const [mediaUser, setMediaUser] = useState<number | null>(() => {
-    try {
-      const v = Number(localStorage.getItem('wkly-media-w'))
-      return v > 0 ? v : null
-    } catch {
-      return null
-    }
-  })
-  const mediaAuto = Math.max(DOCK_MIN, Math.min(480, mediaMax + MEDIA_CHROME))
-  const shownWidth = media ? Math.min(mediaAuto, Math.max(DOCK_MIN, mediaUser ?? mediaAuto)) : width
-  void viewH
-  const startResize = (e: ReactPointerEvent<HTMLDivElement>) => {
-    e.preventDefault()
-    const x0 = e.clientX
-    const w0 = shownWidth
-    let w = w0
-    document.body.classList.add('dock-resizing')
-    const move = (ev: PointerEvent) => {
-      w = Math.max(DOCK_MIN, Math.min(media ? mediaAuto : DOCK_MAX, w0 + ev.clientX - x0))
-      if (media) setMediaUser(w)
-      else setWidth(w)
-    }
-    const up = () => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      document.body.classList.remove('dock-resizing')
-      try {
-        localStorage.setItem(media ? 'wkly-media-w' : DOCK_W_KEY, String(Math.round(w)))
-      } catch {
-        /* 저장 못 해도 이번엔 그대로 */
-      }
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
-  }
-  const nudge = (d: number) => {
-    const w = Math.max(DOCK_MIN, Math.min(DOCK_MAX, width + d))
-    setWidth(w)
-    try {
-      localStorage.setItem(DOCK_W_KEY, String(w))
-    } catch {
-      /* 무시 */
-    }
-  }
-  const toggle = () => {
-    setOpen(o => {
-      try {
-        localStorage.setItem(DOCK_KEY, o ? 'closed' : 'open')
-      } catch {
-        /* 저장 못 해도 화면은 그대로 */
-      }
-      return !o
-    })
-  }
-  if (!open)
-    return (
-      <aside className="chat-dock closed" aria-label="채팅 (접힘)">
-        <button type="button" className="chat-dock-open" onClick={toggle} title="채팅 펼치기">
-          <MessageCircle size={16} aria-hidden="true" />
-          {unread > 0 && <span className="side-n">{unread > 99 ? '99+' : unread}</span>}
-          <span className="chat-dock-vert">채팅</span>
-        </button>
-      </aside>
-    )
-  return (
-    <aside className={`chat-dock${media ? ' media' : ''}`} aria-label="채팅" style={{ width: shownWidth }}>
-      {
-        <div className="chat-dock-in md-host">
-          <ErrorBoundary area="영상 보기">
-            <Suspense fallback={<span className="t-cap" style={{ padding: 12 }}>화면 불러오는 중…</span>}>
-              <MediaDeck unread={unread} onFold={toggle} fullTo="/chat" settings={<AssistantSettingsButton className="md-appglyph md-glyphbtn" />} chat={
-                <ErrorBoundary area="채팅">
-                  <Suspense fallback={<span className="t-cap" style={{ padding: 12 }}>대화 불러오는 중…</span>}>
-                    <QuickChat rooms={rooms} />
-                  </Suspense>
-                </ErrorBoundary>
-              } />
-            </Suspense>
-          </ErrorBoundary>
-        </div>
-      }
-      {<div
-        className="chat-dock-resize"
-        role="separator"
-        aria-orientation="vertical"
-        aria-label="채팅 칸 폭 조절"
-        aria-valuemin={DOCK_MIN}
-        aria-valuemax={DOCK_MAX}
-        aria-valuenow={Math.round(width)}
-        tabIndex={0}
-        title="끌어서 폭 조절 · 두 번 누르면 처음 폭"
-        onPointerDown={startResize}
-        onDoubleClick={() => (media ? (setMediaUser(null), localStorage.removeItem('wkly-media-w')) : nudge(340 - width))}
-        onKeyDown={e => {
-          if (e.key === 'ArrowLeft') nudge(-20)
-          if (e.key === 'ArrowRight') nudge(20)
-        }}
-      />}
-    </aside>
   )
 }
 
@@ -846,6 +688,8 @@ export function ShellFrame({ children, initial }: { children: ReactNode; initial
                 </button>
               </span>
               <span className="grow" />
+              {/* 2026-11-30 대표 '상단 네비게이션에 날씨도 연동시키고 시간도 연동시켜' */}
+              <ErrorBoundary area="날씨 · 시계"><Suspense fallback={null}><TopClock /></Suspense></ErrorBoundary>
               {/* 검색창은 오른쪽 (2026-10-29) */}
               <OneBox />
               {/* 휴대폰 앱 받기: 검색창 옆 (PC) */}
@@ -853,12 +697,14 @@ export function ShellFrame({ children, initial }: { children: ReactNode; initial
               <NotificationBell />
               {/* 오른쪽 위 아이콘들은 '보기' 펼침 메뉴 하나로 (2026-10-28) */}
               <TopMenu showDownload={!isDesktopApp()} />
+              {/* 2026-11-30 대표 '내비서 위치 상단으로' → '오른쪽 끝으로': the assistant button sits at the right end of the top bar on PC (AssistantFloat portals into it) */}
+              <span id="ast-slot" className="ast-slot" />
             </header>
             {/* 휴대폰 홈 맨 위: 앱 다운로드 한 줄 (PC 는 홈 본문 맨 위 QR 칸) */}
             {(active === 'home' || active === 'my') && <MobileAppBar />}
             <div className="body" ref={mountWebSlot}>
               <ProfilePanel summary={summary} active={active} />
-              {active !== 'chat' && <ChatDock />}
+              {/* 2026-11-30 대표 '아이폰 삭제하고 내비서와 통합해': the left iPhone column is gone — chat · briefing · SNS live in the assistant window, the main area takes the width */}
               <main id="wkly-main" ref={mainRef} tabIndex={-1} aria-label={`${TABS.find(t => t.key === active)?.label ?? '업무'} 본문`} className={`main ${flush ? 'flush' : ''}`}>
                 {/* 화면이 바뀔 때만 가운데 내용이 살짝 나타남 (같은 화면 안 탭 · 검색 이동은 그대로) */}
                 <div className="main-view" key={path}>

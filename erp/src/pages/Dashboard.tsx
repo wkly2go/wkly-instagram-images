@@ -3,10 +3,10 @@
 //  - 개인 일은 '개인 업무'(/my). 여기는 회사 전체를 읽기만 · 계산은 lib/dashboard.ts (AI 없음 · 이미 받던 할 일 · 프로젝트 · 결재만)
 import { AlarmClock, ArrowUpRight, CalendarClock, FileCheck2, FolderKanban } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
-import { dateLabel, todayKey } from '../lib/date'
-import { byDivision, dashKpis, dayFlow, nearDeadlines, teamLoad, weekAhead } from '../lib/dashboard'
+import { addDays, dateLabel, todayKey } from '../lib/date'
+import { byDivision, dashKpis, dayFlow, nearDeadlines, teamLoad, teamRequests, weekAhead } from '../lib/dashboard'
 import { Link } from '../lib/router'
-import { DIVISIONS, type ApprovalSummary, type Project, type Task } from '../lib/types'
+import { DIVISIONS, type ApprovalSummary, type LeaveRecord, type Project, type Task, type WorkPlan } from '../lib/types'
 import { Shell } from '../components/Shell'
 import { SectionHead } from '../components/ui'
 import './Dashboard.css'
@@ -19,15 +19,20 @@ export default function Dashboard() {
   const today = todayKey()
   const { data, loading } = useAsync(
     async () => {
-      const [approvals, tasks, projects] = await Promise.all([api.listApprovals(), api.listTasks(), api.listProjects()])
-      return { approvals, tasks, projects }
+      const [approvals, tasks, projects, leave, plans] = await Promise.all([
+        api.listApprovals(), api.listTasks(), api.listProjects(),
+        // people's own requests (leave · outside work) — readable only where RLS allows, empty otherwise
+        api.listLeave().catch(() => [] as LeaveRecord[]), api.listWorkPlans(addDays(today, -31)).catch(() => [] as WorkPlan[]),
+      ])
+      return { approvals, tasks, projects, leave, plans }
     },
     [version, today],
-    { approvals: [] as ApprovalSummary[], tasks: [] as Task[], projects: [] as Project[] },
+    { approvals: [] as ApprovalSummary[], tasks: [] as Task[], projects: [] as Project[], leave: [] as LeaveRecord[], plans: [] as WorkPlan[] },
   )
   const k = dashKpis(data.tasks, data.projects, today)
   const waitingList = data.approvals.filter(a => a.status === '대기')
   const people = profiles.filter(p => !p.is_agent && p.active !== false)
+  const asks = teamRequests({ approvals: data.approvals, leave: data.leave, plans: data.plans, tasks: data.tasks }, people, me.id, 4)
   const load = teamLoad(data.tasks, people, today)
   const maxLoad = Math.max(1, ...load.map(r => r.open))
   const divs = byDivision(data.projects)
@@ -154,24 +159,46 @@ export default function Dashboard() {
               )}
             </div>
           </section>
-          <section className="dash-card" aria-label="구분별 프로젝트">
-            <SectionHead title="구분별 프로젝트" right={<Link to="/projects?view=list">전체 ›</Link>} />
-            <div className="dash-body">
-              <div className="dash-legend"><i className="s-active" />진행 <i className="s-inq" />문의 <i className="s-done" />완료 <i className="s-other" />그 밖</div>
-              {divs.map(d => (
-                <div key={d.div} className="dash-bar-row">
-                  <span className="dash-bar-name">{DIVISIONS[d.div].label}</span>
-                  <span className="dash-bar" style={{ width: `${d.total ? Math.max(4, (d.total / maxDiv) * 100) : 0}%` }} title={`진행 ${d.active} · 문의 ${d.inquiry} · 완료 ${d.done} · 그 밖 ${d.other}`}>
-                    {d.active > 0 && <i className="s-active" style={{ flex: d.active }} />}
-                    {d.inquiry > 0 && <i className="s-inq" style={{ flex: d.inquiry }} />}
-                    {d.done > 0 && <i className="s-done" style={{ flex: d.done }} />}
-                    {d.other > 0 && <i className="s-other" style={{ flex: d.other }} />}
-                  </span>
-                  <span className="dash-bar-n"><b>{d.active}</b> / {d.total}</span>
-                </div>
-              ))}
-            </div>
-          </section>
+          <div className="dash-stack">
+            <section className="dash-card" aria-label="구분별 프로젝트">
+              <SectionHead title="구분별 프로젝트" right={<Link to="/projects?view=list">전체 ›</Link>} />
+              <div className="dash-body">
+                <div className="dash-legend"><i className="s-active" />진행 <i className="s-inq" />문의 <i className="s-done" />완료 <i className="s-other" />그 밖</div>
+                {divs.map(d => (
+                  <div key={d.div} className="dash-bar-row">
+                    <span className="dash-bar-name">{DIVISIONS[d.div].label}</span>
+                    <span className="dash-bar" style={{ width: `${d.total ? Math.max(4, (d.total / maxDiv) * 100) : 0}%` }} title={`진행 ${d.active} · 문의 ${d.inquiry} · 완료 ${d.done} · 그 밖 ${d.other}`}>
+                      {d.active > 0 && <i className="s-active" style={{ flex: d.active }} />}
+                      {d.inquiry > 0 && <i className="s-inq" style={{ flex: d.inquiry }} />}
+                      {d.done > 0 && <i className="s-done" style={{ flex: d.done }} />}
+                      {d.other > 0 && <i className="s-other" style={{ flex: d.other }} />}
+                    </span>
+                    <span className="dash-bar-n"><b>{d.active}</b> / {d.total}</span>
+                  </div>
+                ))}
+              </div>
+            </section>
+            {/* 2026-11-30 대표 '사람 팀원의 요청사항들도 대시보드에 포함시켜' */}
+            <section className="dash-card" aria-label="팀원 요청">
+              <SectionHead title={`팀원 요청 ${asks.total}건`} right={<Link to="/approvals">결재함 ›</Link>} />
+              <div className="dash-body dash-table-wrap">
+                {asks.rows.length === 0 ? <p className="dash-empty">{loading ? '불러오는 중…' : '기다리는 팀원 요청이 없습니다.'}</p> : (
+                  <table className="dash-table dash-asks">
+                    <tbody>
+                      {asks.rows.map(r => (
+                        <tr key={`${r.kind}:${r.id}`}>
+                          <td className="dash-ask-kind">{r.kind}</td>
+                          <td className="dash-ask-who">{r.who}</td>
+                          <td><Link to={r.to} className="dash-table-name">{r.title}</Link></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+                {asks.total > asks.rows.length && <span className="dash-more">외 {asks.total - asks.rows.length}건</span>}
+              </div>
+            </section>
+          </div>
         </div>
 
         <section className="dash-card" aria-label="앞으로 7일">

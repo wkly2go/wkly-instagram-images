@@ -80,16 +80,45 @@ html .app-page .profile .new-menu > .new-fold > .new-pop:is(#_, .new-pop):is(#_,
 .app-page main.main .section-h { flex-wrap: wrap; }
 
 /* 2026-11-29 대표 '로고를 누르면 아이콘이 커지면서 채팅창으로 변하는 효과': the pressed mark grows out of the button corner into the panel */
-.ast-panel { animation: ast-grow .36s cubic-bezier(.2, .85, .25, 1) both; }
+.ast-panel { animation: ast-grow .38s cubic-bezier(.2, .85, .25, 1) backwards; }
 body:has(.modal-col) .ast-panel { animation-name: ast-grow-l; }
-@keyframes ast-grow { from { clip-path: inset(calc(100% - 46px) 0 0 calc(100% - 200px) round 23px); transform: translateY(50px); } to { clip-path: inset(0 round 6px); transform: none; } }
-@keyframes ast-grow-l { from { clip-path: inset(calc(100% - 46px) calc(100% - 200px) 0 0 round 23px); transform: translateY(50px); } to { clip-path: inset(0 round 6px); transform: none; } }
-html:not([data-theme="dark"]) .ast-fab.on:is(#_, .ast-fab) { transform: scale(.82); opacity: .55; transition: transform .2s, opacity .2s; }
+@keyframes ast-grow { from { clip-path: inset(calc(100% - 46px) 0 0 calc(100% - 200px) round 23px); } to { clip-path: inset(0 round 28px); } }
+@keyframes ast-grow-l { from { clip-path: inset(calc(100% - 46px) calc(100% - 200px) 0 0 round 23px); } to { clip-path: inset(0 round 28px); } }
+@media (min-width: 641px) { html:not([data-theme="dark"]) .ast-fab.on:is(#_, .ast-fab) { opacity: 0; pointer-events: none; } }
 
 /* 2026-11-29 대표 '경계선을 더 명확하게 만들어': left-column tiles get a clear stroke instead of a white hairline */
 html:not(.side-rail):not([data-theme="dark"]) .app-page .profile :is(.new-btn, .side-group-label, .today-ok, .side-tools .quick-btn, .today-is select, .mini-cal):is(#_, #_, .new-btn, .side-group-label, .today-ok, .quick-btn, select, .mini-cal):is(#_, :not(#_)) { border: 1px solid var(--fx-stroke-strong) !important; }
 /* 2026-11-30 대표 '내비서가 크게 확장해서 채팅방으로 변하게': the assistant opens as a full chat room */
-@media (min-width: 641px) { .ast-panel:is(#_, .ast-panel) { width: min(820px, calc(100vw - 36px)); height: calc(100vh - 138px); max-height: none; } }
+@media (min-width: 641px) { .ast-panel:is(#_, .ast-panel) { width: var(--ast-w, min(360px, calc(100vw - 36px))); height: var(--ast-h, min(300px, calc(100vh - 88px))); max-height: none; bottom: 18px; } }
+
 .ast-panel .ast-chat .task-ai-list { order: 1; font-size: var(--fs-sub); }
 .ast-panel .ast-chat > :not(.task-ai-list, .task-ai-h) { order: 2; }
 .ast-panel .ast-chat .task-ai-quick { margin-top: auto; }
+/* 2026-11-30 대표 '내비서가 이모양을 유지하면서 채팅창으로 변하게': the open panel keeps the pill's look (round corners, iridescent rim, soft colour glow) */
+html:not([data-theme="dark"]) .ast-panel:is(#_, .ast-panel) { border: 0 !important; border-radius: 28px !important; overflow: hidden; background: var(--nm-face) !important; box-shadow: -10px 0 28px -8px color-mix(in srgb, #ff7a3d 45%, transparent), 10px 0 28px -8px color-mix(in srgb, #4d7dff 45%, transparent), 0 12px 30px -12px color-mix(in srgb, #9a5cff 45%, transparent) !important; }
+html:not([data-theme="dark"]) .ast-panel::before { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 2px; pointer-events: none; z-index: 3; background: conic-gradient(from var(--orb-a), #ff7a3d, #ff3d9a, #9a5cff, #4d7dff, #7af0e0, #fff, #ff7a3d); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.ast-panel .ast-head { padding: 12px 16px 4px; } .ast-panel .ast-chat { padding: 2px 14px 14px; gap: 6px; }
+@media (min-width: 641px) { .ast-panel .ast-chat .task-ai-quick { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .ast-panel .ast-chat .task-ai-quick .chip { flex: none; } }
+
+/* 2026-11-30 대표 '아이콘의 스트로크가 너무 두꺼워서 식별이 안돼': thinner icon lines everywhere (was 1.5–2.1) */
+html:not([data-theme="dark"]) svg.lucide:is(#_, svg), html:not([data-theme="dark"]) .app-page .profile .side-item > svg:is(#_, svg), html:not([data-theme="dark"]) .m-nav svg:is(#_, svg) { stroke-width: 1.25 !important; }
+/* 2026-11-30 대표 '수평정렬하고 아이콘의 크기를 동일하게': every top-bar control 36px tall on one centre line, icons 16px */
+@media (min-width: 641px) {
+  html:not([data-theme="dark"]) .topbar:is(#_, .topbar) { align-items: center; }
+  html:not([data-theme="dark"]) .topbar :is(.tb-event, .one-box, .top-app > .quick-btn, .bell > .quick-btn, .top-menu-btn, .main-nav > .icon-btn):is(#_, #_, *) { height: 36px; min-height: 36px; box-sizing: border-box; border-radius: 8px; margin-top: 0; margin-bottom: 0; align-self: center; display: inline-flex; align-items: center; }
+  html:not([data-theme="dark"]) .topbar :is(.bell > .quick-btn, .main-nav > .icon-btn):is(#_, #_, *) { width: 36px; min-width: 36px; padding: 0; justify-content: center; }
+  html:not([data-theme="dark"]) .topbar .main-nav:is(#_, *) { display: inline-flex; gap: 6px; align-items: center; }
+  html:not([data-theme="dark"]) .topbar :is(.tb-event, .one-box, .top-app, .bell, .top-menu-btn, .main-nav) svg.lucide:is(#_, #_, svg) { width: 16px !important; height: 16px !important; }
+  html:not([data-theme="dark"]) .topbar .ast-fab.in-top .ast-orb:is(#_, #_, span) { width: 28px !important; height: 28px !important; }
+}
+/* 2026-11-30 대표 '오류 수정해': the first '새로 만들기' item got a thick dark focus ring when the list opened — a thin line instead */
+html:not([data-theme="dark"]) .app-page .new-pop [role="menuitem"]:is(:focus, :focus-visible):is(#_, #_, button) { outline: 1px solid var(--fx-stroke-strong) !important; outline-offset: -1px; box-shadow: none !important; border-color: transparent !important; background: var(--v9-accent-tint, transparent) !important; border-radius: 4px; }
+html:not([data-theme="dark"]) .topbar .top-menu-btn:is(#_, #_, button) { white-space: nowrap; flex: none; }
+/* 2026-12-01 대표 '할일의 텍스트가 다 보이게': 할 일 표 제목 · 아래 줄은 말줄임 없이 줄 바꿈 */
+.task-board .board td.title { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
+.task-board .board td.title :is(.t-smallb, .task-inline-title, .cell-sub) { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; overflow-wrap: anywhere; word-break: keep-all; }
+/* fixed columns take ~890px; below 1140px hide the mid columns so the title keeps room to read */
+@container (max-width: 1140px) {
+  .task-board .board .hide-mid { display: none; }
+  .task-board .board { min-width: 0 !important; width: 100%; }
+}

@@ -8,6 +8,7 @@ import { createSupabaseAcctApi } from './acctApi'
 import { createSupabaseCollabApi } from './collabApi'
 import { createSupabaseBoardApi } from './boardApi'
 import { createSupabaseFigmaApi } from './figmaApi'
+import { createSupabaseNaverMailApi } from './naverMailApi'
 import { createSupabaseBoardAiApi } from './boardAiApi'
 import { createSupabaseAdminConsoleApi } from './adminConsoleApi'
 import { createSupabaseCompanyApi } from './companyApi'
@@ -234,6 +235,7 @@ export function createSupabaseApi(url: string, key: string): Api {
     ...createSupabaseCollabApi(sb),
     ...createSupabaseBoardApi(sb),
     ...createSupabaseFigmaApi(sb),
+    ...createSupabaseNaverMailApi(sb),
     ...createSupabaseBoardAiApi(sb),
     ...createSupabaseAdminConsoleApi(sb),
     ...createSupabaseCompanyApi(sb),
@@ -1006,7 +1008,7 @@ export function createSupabaseApi(url: string, key: string): Api {
 
     async listPopularMedia() {
       const since = new Date(Date.now() - 6 * 86400_000).toISOString().slice(0, 10)
-      const { data, error } = await sb.from('media_popular').select('platform, url, title, channel, views, is_short, source, media_url, media_kind, media_set').gte('seen_on', since).order('seen_on', { ascending: false }).order('rank').limit(360)
+      const { data, error } = await sb.from('media_popular').select('platform, url, title, channel, views, is_short, source, media_url, media_kind, media_set').gte('seen_on', since).order('updated_at', { ascending: false }).order('rank').limit(360)
       if (!error) return data ?? []
       // before the extra columns exist
       const old = await sb.from('media_popular').select('platform, url, title, channel, views, is_short').gte('seen_on', since).order('seen_on', { ascending: false }).order('rank').limit(240)

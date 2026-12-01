@@ -104,3 +104,13 @@ test('경영업무 입출금: 대표 비서만 결제 대장에 적고 회사별
   assert.match(chat, /mode === '별도' \? Math\.round\(raw \* 1\.1\) : raw/)
   assert.ok(chat.includes("'save_payment', "))
 })
+
+test("CEO's own assistant: accounts and amounts open, mail only as a draft, ID numbers still blocked", () => {
+  const draft = chat.slice(chat.indexOf("case 'save_mail_draft'"), chat.indexOf("case 'queue_mail_work'"))
+  assert.match(draft, /if \(!moneyOk\(ctx\)\)/)
+  assert.match(draft, /users\/me\/drafts/)
+  assert.doesNotMatch(draft, /messages\/send/)
+  assert.match(chat, /CEO_RULE\.replace\(\/- 대표가 고른 범위 밖이라/)
+  assert.match(chat, /'title', 'payee', 'category', 'memo', 'bank_name', 'account_no'/)
+  assert.match(chat, /주민번호는 저장하지 않습니다/)
+})

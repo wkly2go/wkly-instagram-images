@@ -198,6 +198,12 @@ export default function MediaDeck({ chat, unread = 0, settings, fullTo, onFold }
                   <BatteryFull size={24} />
                 </span>
               </div>
+              {/* 2026-11-30 대표 '창 축소하는 버튼을 넣어줘': always-visible fold button (top right, every app) */}
+              {onFold && (
+                <button type="button" className="md-fold" onClick={onFold} title="아이폰 칸 접기" aria-label="아이폰 칸 접기">
+                  <PanelLeftClose size={18} />
+                </button>
+              )}
               {app !== 'home' && (
                 <button type="button" className="md-back" onClick={back} title="전 단계로 돌아가기" aria-label="전 단계로 돌아가기">
                   <ChevronLeft size={20} />

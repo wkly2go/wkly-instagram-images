@@ -21,7 +21,8 @@ test('every page, the quick window, the app root and both public pages sit insid
   // 뒤에서 따로 불러오는 칸(채팅 · 오른쪽 일정 · 비서 · 통합 검색 · 업체 상세)도 저마다 막이 안에 — 조각 파일을 못 받아도 그 칸만 안내
   assert.match(app, /<ErrorBoundary area="통합 검색"><CommandPaletteHost \/><\/ErrorBoundary>/)
   const shell = read('../src/components/Shell.tsx')
-  assert.match(shell, /<ErrorBoundary area="채팅">\s*<Suspense[\s\S]*?<QuickChat/)
+  // 2026-11-30 the chat moved from the left iPhone column into the assistant window's tabs
+  assert.match(read('../src/components/AssistantFloat.tsx'), /<ErrorBoundary area=\{[^}]*\}>\s*<Suspense[\s\S]*?<QuickChat/)
   assert.match(shell, /<ErrorBoundary area="비서">\s*<Suspense[\s\S]*?<AssistantFloat/)
   assert.match(read('../src/components/WebSearch.tsx'), /<ErrorBoundary area="일정"><Suspense fallback=\{null\}><RightSchedule \/>/)
   assert.match(read('../src/components/RightSchedule.tsx'), /<ErrorBoundary area="업체 상세">\s*<Suspense[\s\S]*?<ClientDetail/)

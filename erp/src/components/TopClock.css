@@ -1,0 +1,26 @@
+.top-clock { display: none; }
+@media (min-width: 1100px) {
+  .top-clock { display: inline-flex; align-items: center; gap: 10px; height: 36px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--fx-stroke); border-radius: 8px; background: var(--nm-face); color: var(--tx-body); font-size: var(--fs-body); white-space: nowrap; flex: none; }
+  .top-clock-wx { display: inline-flex; align-items: center; gap: 5px; padding-right: 10px; border-right: 1px solid var(--fx-stroke); }
+  .top-clock-wx b { font-family: var(--mono, ui-monospace, monospace); font-weight: 600; color: var(--tx-title); }
+  .top-clock-date { color: var(--tx-sub); }
+  .top-clock-time { font-family: var(--mono, ui-monospace, monospace); font-weight: 600; color: var(--tx-title); }
+}
+.topbar .top-clock { order: 2; }
+
+/* 2026-12-01 대표 '박스와 아이콘 형태에 대한 통일성' — 위쪽 바의 모든 칸 · 단추를 같은 상자로:
+   높이 36 · 모서리 8 · 선 1px(--fx-stroke) · 같은 면 · 그림자 없음 · 아이콘 16. 비서 단추의 색 테(대표 예외)는 모서리만 맞춤.
+   (이 파일은 위쪽 바와 함께 늘 불러옴 · 첫 화면 묶음 한도 때문에 여기에 둠) */
+.topbar :is(.icon-btn, .quick-btn, .top-menu-btn, .top-ai.one-box, .tb-event):is(#_, *) {
+  height: 36px !important; min-height: 36px !important; box-sizing: border-box; border-radius: 8px !important;
+  border: 1px solid var(--fx-stroke) !important; background: var(--nm-face) !important; box-shadow: none !important;
+}
+.topbar .main-nav .icon-btn:is(#_, *), .topbar .bell .quick-btn:is(#_, *) { width: 36px; min-width: 36px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.topbar :is(.icon-btn, .quick-btn, .top-menu-btn, .top-ai.one-box):is(#_, *):hover { border-color: var(--fx-stroke-strong) !important; box-shadow: none !important; }
+.topbar .tb-event:is(#_, *) { color: var(--tx-body) !important; padding: 0 8px 0 12px !important; }
+.topbar .tb-event-x:is(#_, *) { border-radius: 6px; }
+.topbar .main-nav:is(#_, *) { gap: 6px; }
+.topbar .top-ai.one-box kbd:is(#_, *) { border-radius: 6px; }
+html:not([data-theme="dark"]) .topbar .ast-fab.in-top:is(#_, .ast-fab):is(.ast-fab, :hover, .on) { border-radius: 8px !important; }
+.topbar .ast-fab.in-top .ast-orb:is(#_, *) { border-radius: 6px !important; }
+.topbar :is(.icon-btn, .quick-btn, .top-menu-btn, .top-ai, .tb-event, .ast-fab) svg { width: 16px; height: 16px; }

@@ -1,10 +1,38 @@
-import { useState } from 'react'
-import { X } from 'lucide-react'
-import { useApp } from '../lib/app'
+import { lazy, Suspense, useEffect, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
+import { Maximize2, X } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import { useApp, useAsync } from '../lib/app'
 import { friendlyError } from '../lib/api'
-import { useRouter } from '../lib/router'
+import { Link, useRouter } from '../lib/router'
+import { countedUnread, QUICK_OPEN_ROOM, useChatTick } from '../lib/chat'
+import type { ChatRoomSummary } from '../lib/types'
+import { ErrorBoundary } from './ErrorBoundary'
+import { AssistantSettingsButton } from './AssistantSettings'
 import { dropSelectLists } from '../lib/screenText'
 import { AssistantChat } from './TaskAssistant'
+import './AssistantFloat.css'
+
+// 2026-11-30 대표 '아이폰 삭제하고 내비서와 통합해 · 내비서는 현제 위치에 고정 · 아이폰만 빠지고 오른쪽 대시보드가 확장':
+// what the left iPhone column held (chat · today briefing · SNS popular videos) now lives in tabs of this window.
+const QuickChat = lazy(() => import('../pages/Quick').then(m => ({ default: m.QuickChat })))
+const PhoneBrief = lazy(() => import('./PhoneBrief').then(m => ({ default: m.PhoneBrief })))
+const AssistantSns = lazy(() => import('./AssistantSns'))
+type Tab = 'ast' | 'chat' | 'brief' | 'sns'
+const TAB_KEY = 'wkly-ast-tab'
+const TABS: { key: Tab; label: string }[] = [
+  { key: 'ast', label: '비서' },
+  { key: 'chat', label: '채팅' },
+  { key: 'brief', label: '오늘' },
+  { key: 'sns', label: 'SNS' },
+]
+function loadTab(): Tab {
+  try {
+    const v = localStorage.getItem(TAB_KEY) as Tab | null
+    return v && TABS.some(t => t.key === v) ? v : 'ast'
+  } catch {
+    return 'ast'
+  }
+}
 
 /**
  * 모든 화면의 AI 비서 창 (대표 지시 2026-11-16 'ai 비서와 채팅하면서 업무할 수 있게 모든 창에 붙여줘')
@@ -13,6 +41,30 @@ import { AssistantChat } from './TaskAssistant'
  */
 const QUICK = ['이 화면 요약해 줘', '여기서 내가 할 일 정리해 줘', '이 내용으로 할 일 만들어 줘', '다음에 할 일 제안해 줘']
 const MAX = 2200
+
+/** 비서 창 크기 (대표 지시 2026-11-30 '채팅창 늘릴 수 있게' · 기본은 작은 창 360×300 · 모서리를 끌어 늘림 · 두 번 누르면 기본) */
+const SIZE_KEY = 'wkly-ast-size'
+type Size = { w: number; h: number }
+const clampSize = (s: Size): Size => ({
+  w: Math.round(Math.min(Math.max(s.w, 300), Math.min(1100, window.innerWidth - 36))),
+  h: Math.round(Math.min(Math.max(s.h, 240), window.innerHeight - 88)),
+})
+function loadSize(): Size | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(SIZE_KEY) || 'null') as Size | null
+    return v && v.w > 0 && v.h > 0 ? v : null
+  } catch {
+    return null
+  }
+}
+function saveSize(s: Size | null) {
+  try {
+    if (s) localStorage.setItem(SIZE_KEY, JSON.stringify(s))
+    else localStorage.removeItem(SIZE_KEY)
+  } catch {
+    /* storage may be unavailable */
+  }
+}
 
 function squeeze(t: string): string {
   return t.replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim()
@@ -53,12 +105,84 @@ export function screenContext(pageLabel: string, url: string): string {
 }
 
 export function AssistantFloat({ pageLabel }: { pageLabel: string }) {
-  const { api, me, profiles, toast } = useApp()
+  const { api, me, profiles, toast, version } = useApp()
   const { path } = useRouter()
   const [open, setOpen] = useState(false)
+  const [size, setSize] = useState<Size | null>(() => loadSize())
+  // 2026-11-30 대표 '내비서 위치 상단으로': on PC the button sits in the top bar slot and the panel opens below it
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
+  const [top, setTop] = useState(0)
+  const [left, setLeft] = useState(0)
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 641px)')
+    const pick = () => setSlot(mq.matches ? document.getElementById('ast-slot') : null)
+    pick()
+    mq.addEventListener('change', pick)
+    return () => mq.removeEventListener('change', pick)
+  }, [])
+  useEffect(() => {
+    if (!open || !slot) return
+    const place = () => {
+      const r = ((slot.firstElementChild as HTMLElement | null) ?? slot).getBoundingClientRect()
+      setTop(Math.round(r.bottom + 8))
+      setLeft(Math.round(window.innerWidth - r.right))
+    }
+    place()
+    window.addEventListener('resize', place)
+    return () => window.removeEventListener('resize', place)
+  }, [open, slot])
   const [assistant, setAssistant] = useState<{ agent_id: string; room_id: string } | null>(null)
+  const [tab, setTabState] = useState<Tab>(() => loadTab())
+  const setTab = (t: Tab) => {
+    setTabState(t)
+    try {
+      localStorage.setItem(TAB_KEY, t)
+    } catch {
+      /* storage may be unavailable */
+    }
+  }
+  const chatTick = useChatTick()
+  const { data: rooms } = useAsync(() => api.listRooms(), [version, chatTick], [] as ChatRoomSummary[])
+  const unread = rooms.reduce((s, r) => s + countedUnread(r), 0)
+  // a room asked for from elsewhere (QuickChat takes the room id itself) opens this window on the chat tab
+  useEffect(() => {
+    const on = () => {
+      setTab('chat')
+      setOpen(true)
+    }
+    window.addEventListener(QUICK_OPEN_ROOM, on)
+    return () => window.removeEventListener(QUICK_OPEN_ROOM, on)
+  }, [])
   if (path.startsWith('/chat')) return null
   const name = assistant ? profiles.find(p => p.id === assistant.agent_id)?.name ?? `${me.name} 비서` : '내 비서'
+
+  // 2026-11-30 대표 '크기 키우는 아이콘 없어도 될거 같아 · 테두리 잡고 크기 변경': invisible grab strips on the window edge
+  const startResize = (e: ReactPointerEvent<HTMLDivElement>, mode: 'w' | 'h' | 'wh' = 'wh') => {
+    const panel = e.currentTarget.parentElement
+    if (!panel) return
+    e.preventDefault()
+    const box = panel.getBoundingClientRect()
+    // 창이 오른쪽에 붙어 있으면 왼쪽 위 모서리, 왼쪽에 붙어 있으면(옆 창이 열림) 오른쪽 위 모서리를 끌어 늘림
+    const leftAnchored = box.left < window.innerWidth / 2
+    const atTop = !!slot
+    const start = { x: e.clientX, y: e.clientY, w: box.width, h: box.height }
+    let last: Size = { w: box.width, h: box.height }
+    const move = (ev: PointerEvent) => {
+      const dx = ev.clientX - start.x
+      const dy = ev.clientY - start.y
+      last = clampSize({ w: mode === 'h' ? start.w : start.w + (leftAnchored ? dx : -dx), h: mode === 'w' ? start.h : start.h + (atTop ? dy : -dy) })
+      setSize(last)
+    }
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      document.documentElement.removeAttribute('data-ast-resizing')
+      saveSize(last)
+    }
+    document.documentElement.setAttribute('data-ast-resizing', '')
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
 
   const toggle = async () => {
     if (open) return setOpen(false)
@@ -76,15 +200,53 @@ export function AssistantFloat({ pageLabel }: { pageLabel: string }) {
   return (
     <>
       {open && (
-        <div className="ast-panel" role="dialog" aria-label={`${name}와 대화`}>
+        <div
+          className={`ast-panel${slot ? ' at-top' : ''}`}
+          role="dialog"
+          aria-label={`${name}와 대화`}
+          style={{ ...(size ? { '--ast-w': `${clampSize(size).w}px`, '--ast-h': `${clampSize(size).h}px` } : tab !== 'ast' ? { '--ast-w': '420px', '--ast-h': `${Math.min(620, window.innerHeight - 120)}px` } : {}), ...(slot ? { '--ast-top': `${top}px`, '--ast-right': `${left}px` } : {}) } as CSSProperties}
+        >
+          {(['w', 'h', 'wh'] as const).map(m => (
+            <div
+              key={m}
+              className={`ast-edge ast-edge-${m}`}
+              onPointerDown={e => startResize(e, m)}
+              onDoubleClick={() => {
+                setSize(null)
+                saveSize(null)
+              }}
+              title="테두리를 끌어 창 크기 바꾸기 · 두 번 누르면 기본 크기"
+              aria-hidden="true"
+            />
+          ))}
           <div className="ast-head">
-            <span className="ast-mark-sm" aria-hidden="true"><AstMark /></span>
-            <b className="grow truncate">{name}</b>
+            <span className="ast-mark-sm" title={name}><AstMark /></span>
+            <b className="truncate">{name}</b>
+            <div className="ast-tabs grow" role="tablist" aria-label="비서 창 보기">
+              {TABS.map(t => (
+                <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} className={tab === t.key ? 'on' : ''} onClick={() => setTab(t.key)}>
+                  {t.label}
+                  {t.key === 'chat' && unread > 0 && <i className="ast-badge">{unread > 99 ? '99+' : unread}</i>}
+                </button>
+              ))}
+            </div>
+            <AssistantSettingsButton className="icon-btn sm" />
+            <Link to="/chat" className="icon-btn sm" title="채팅 전체 화면 (방 만들기 · 스레드)" aria-label="채팅 전체 화면">
+              <Maximize2 size={13} />
+            </Link>
             <button type="button" className="icon-btn sm" onClick={() => setOpen(false)} aria-label="비서 창 닫기" title="닫기">
               <X size={14} />
             </button>
           </div>
-          {assistant ? (
+          {tab !== 'ast' ? (
+            <div className={`ast-tabbody${tab === 'chat' ? ' quick q2' : ''}`}>
+              <ErrorBoundary area={TABS.find(t => t.key === tab)?.label ?? '비서'}>
+                <Suspense fallback={<span className="t-cap ast-loading">불러오는 중…</span>}>
+                  {tab === 'chat' ? <QuickChat rooms={rooms} /> : tab === 'brief' ? <PhoneBrief /> : <AssistantSns />}
+                </Suspense>
+              </ErrorBoundary>
+            </div>
+          ) : assistant ? (
             <AssistantChat
               className="ast-chat"
               roomId={assistant.room_id}
@@ -104,12 +266,18 @@ export function AssistantFloat({ pageLabel }: { pageLabel: string }) {
           )}
         </div>
       )}
-      <button type="button" className={`ast-fab${open ? ' on' : ''}`} onClick={() => void toggle()} aria-expanded={open} title="내 비서에게 업무 지시 (보고 있는 화면을 함께 봅니다)">
-        {/* 2026-11-29 대표 '비서를 WKLY 로고를 활용해서 디자인해봐': the logo's own W (same path as wkly-logo-black.svg)
-            is the assistant, and the logo's small square is its status light (paper.css .ast-mark) */}
-        <span className="ast-orb" aria-hidden="true"><AstMark /></span>
-        <span>내 비서 업무 지시</span>
-      </button>
+      {(() => {
+        const fab = (
+          <button type="button" className={`ast-fab${open ? ' on' : ''}${slot ? ' in-top' : ''}`} onClick={() => void toggle()} aria-expanded={open} title="내 비서에게 업무 지시 (보고 있는 화면을 함께 봅니다)">
+            {/* 2026-11-29 대표 '비서를 WKLY 로고를 활용해서 디자인해봐': the logo's own W (same path as wkly-logo-black.svg)
+                is the assistant, and the logo's small square is its status light (paper.css .ast-mark) */}
+            <span className="ast-orb" aria-hidden="true"><AstMark /></span>
+            <span>내 비서 업무 지시</span>
+            {unread > 0 && !open && <i className="ast-badge" title={`안 읽은 채팅 ${unread}개`}>{unread > 99 ? '99+' : unread}</i>}
+          </button>
+        )
+        return slot ? createPortal(fab, slot) : fab
+      })()}
     </>
   )
 }

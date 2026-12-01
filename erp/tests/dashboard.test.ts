@@ -53,3 +53,24 @@ test('업무 흐름 · 작은 막대', () => {
   assert.deepEqual(sparkOf([0, 2, 4]), [0, 0.5, 1])
   assert.deepEqual(sparkOf([0, 0]), [0, 0])
 })
+
+test('team requests: only people (not AI or me), only waiting items, newest first', async () => {
+  const { teamRequests } = await import('../src/lib/dashboard.ts')
+  const people = [{ id: 'me', name: '대표' }, { id: 'a', name: '김' }, { id: 'b', name: '이' }]
+  const r = teamRequests({
+    approvals: [
+      { id: '1', title: '견적 결재', status: '대기', requested_by: 'a', created_at: '2026-11-30T01:00:00Z' },
+      { id: '2', title: 'AI 보고', status: '대기', requested_by: 'bot', created_at: '2026-11-30T02:00:00Z' },
+      { id: '3', title: '끝난 것', status: '승인', requested_by: 'a', created_at: '2026-11-30T03:00:00Z' },
+    ],
+    leave: [{ id: 'l', profile_id: 'b', kind: '연차', start_date: '2026-12-03', days: 1, status: '신청', created_at: '2026-11-30T04:00:00Z' }],
+    plans: [{ id: 'p', user_id: 'me', day: '2026-12-01', kind: '외근', status: '대기' }],
+    tasks: [
+      { id: 't', title: '자료 봐 주세요', status: '할 일', assignee_id: 'me', created_by: 'b', created_at: '2026-11-29T00:00:00Z', due_date: null },
+      { id: 'u', title: '내가 만든 것', status: '할 일', assignee_id: 'me', created_by: 'me', created_at: '2026-11-30T05:00:00Z', due_date: null },
+    ],
+  }, people, 'me')
+  assert.deepEqual(r.rows.map(x => `${x.kind}:${x.id}`), ['휴가:l', '결재:1', '업무 지시:t'])
+  assert.equal(r.total, 3)
+  assert.equal(r.rows[0].who, '이')
+})
