@@ -114,3 +114,11 @@ html:not([data-theme="dark"]) svg.lucide:is(#_, svg), html:not([data-theme="dark
 /* 2026-11-30 대표 '오류 수정해': the first '새로 만들기' item got a thick dark focus ring when the list opened — a thin line instead */
 html:not([data-theme="dark"]) .app-page .new-pop [role="menuitem"]:is(:focus, :focus-visible):is(#_, #_, button) { outline: 1px solid var(--fx-stroke-strong) !important; outline-offset: -1px; box-shadow: none !important; border-color: transparent !important; background: var(--v9-accent-tint, transparent) !important; border-radius: 4px; }
 html:not([data-theme="dark"]) .topbar .top-menu-btn:is(#_, #_, button) { white-space: nowrap; flex: none; }
+/* 2026-12-01 대표 '할일의 텍스트가 다 보이게': 할 일 표 제목 · 아래 줄은 말줄임 없이 줄 바꿈 */
+.task-board .board td.title { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
+.task-board .board td.title :is(.t-smallb, .task-inline-title, .cell-sub) { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; overflow-wrap: anywhere; word-break: keep-all; }
+/* fixed columns take ~890px; below 1140px hide the mid columns so the title keeps room to read */
+@container (max-width: 1140px) {
+  .task-board .board .hide-mid { display: none; }
+  .task-board .board { min-width: 0 !important; width: 100%; }
+}
