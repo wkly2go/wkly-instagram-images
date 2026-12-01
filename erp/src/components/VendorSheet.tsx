@@ -8,8 +8,8 @@
 //   입금 예정일 (2026-11-06): 단계마다 금액과 결제일 사이 · 결제(payments)의 기존 예정일 칸(due_date)에 저장 · 위 요약 줄의 'MM.DD 예정' 과 같은 값
 import { byMonth, monthKey, monthStage, shiftDate, shiftMonth } from '../lib/monthlyPay'
 import { VAT_MODES, loadVatModes, saveVatMode, vatFromInput, vatInputValue, vatModeOf, vatSwitch, type VatMode } from '../lib/vatMode'
-import { Fragment, useMemo, useState } from 'react'
-import { Copy, Plus, X } from 'lucide-react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { ChevronLeft, ChevronRight, Copy, Plus, X } from 'lucide-react'
 import { useAction, useApp } from '../lib/app'
 import { manwon, todayKey } from '../lib/date'
 import { categoryForDirection, isDone, withSalesCategory } from '../lib/finance'
@@ -75,6 +75,7 @@ function slot(items: Payment[]) {
 export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, monthly = false }: { projectId: string; payments: Payment[]; all: Payment[]; lines: BudgetLine[]; finance: ProjectFinance | undefined; onOpen: (p: Payment) => void; monthly?: boolean }) {
   const { api, toast } = useApp()
   const { busy, run } = useAction()
+  const scrollRef = useRef<HTMLDivElement>(null)
   const today = todayKey()
   // 업체마다 따로 더한 빈 중도금 칸 수 (2026-12-01 대표 '불필요한 중도금 삭제하게' — 예전엔 한 업체에서 칸을 더하면 모든 업체 카드에 빈 칸이 생김)
   const [extraMid, setExtraMid] = useState<Record<string, number>>({})
@@ -394,7 +395,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
           <span className="t-cap">경영업무는 매달 정기 입출금이라 월별 칸으로 봅니다 · 빈 달은 '지난달과 같게'로 채웁니다</span>
         </div>
       )}
-      <div className="vendor-scroll">
+      <div className="vendor-scroll" ref={scrollRef}>
       <table className="vendor-sum" style={{ minWidth: 64 + 300 + 120 + 110 + stages.length * 120 + 28 }}>
         <colgroup>
           <col style={{ width: 64 }} />
@@ -637,16 +638,16 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                 <td className="num mono">{contract ? manwon(contract) : '–'}</td>
                 {/* 지급(완료) · 미결제 따로 (대표 지시 2026-11-06 "미결제는 지급과 별도로 구분") */}
                 <td className="t-cap mono"><div className="vs-split vs-split-l">
-                  <span className="vs-done">{dir === '지급' ? '지급' : '수금'} {manwon(done) || '0'}</span>
-                  {all - done > 0 ? <span className="vs-total-left">{dir === '지급' ? '미결제' : '미수'} {manwon(all - done)}</span> : null}
+                  <span className="vs-done">{dir === '지급' ? '지급' : '수금'}<br />{manwon(done) || '0'}</span>
+                  {all - done > 0 ? <span className="vs-total-left">{dir === '지급' ? '미결제' : '미수'}<br />{manwon(all - done)}</span> : null}
                 </div></td>
                 {totals.map((t, i) => (
                   <td key={stages[i].key} className="num">
                     {t.all ? (
                       <span className="vs-amt vs-split">
                         {manwon(t.all)}
-                        {t.done ? <em className="vs-done">{dir === '지급' ? '지급' : '수금'} {manwon(t.done)}</em> : null}
-                        {t.all > t.done ? <em className="vs-total-left">{dir === '지급' ? '미결제' : '미수'} {manwon(t.all - t.done)}</em> : null}
+                        {t.done ? <em className="vs-done">{dir === '지급' ? '지급' : '수금'}<br />{manwon(t.done)}</em> : null}
+                        {t.all > t.done ? <em className="vs-total-left">{dir === '지급' ? '미결제' : '미수'}<br />{manwon(t.all - t.done)}</em> : null}
                       </span>
                     ) : (
                       <span className="vs-empty">–</span>
@@ -660,6 +661,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
         </tfoot>
       </table>
       </div>
+      <HScrollSlider target={scrollRef} />
       {adding ? (
         <div className="vf vf-new">
           <div className="vf-grid">
@@ -704,6 +706,31 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
           <Plus size={13} /> 업체 추가
         </button>
       )}
+    </div>
+  )
+}
+
+/** 가로로 넓은 표 아래 붙는 슬라이드 (2026-12-01 대표 '슬라이드를 넣어줘' — 맥은 스크롤 막대가 숨어 있어 오른쪽 칸이 안 보였음) */
+function HScrollSlider({ target }: { target: React.RefObject<HTMLDivElement | null> }) {
+  const [st, setSt] = useState({ x: 0, max: 0, view: 0 })
+  useEffect(() => {
+    const el = target.current
+    if (!el) return
+    const read = () => setSt({ x: el.scrollLeft, max: Math.max(0, el.scrollWidth - el.clientWidth), view: el.clientWidth })
+    read()
+    el.addEventListener('scroll', read, { passive: true })
+    const ro = new ResizeObserver(read)
+    ro.observe(el)
+    if (el.firstElementChild) ro.observe(el.firstElementChild)
+    return () => { el.removeEventListener('scroll', read); ro.disconnect() }
+  }, [target])
+  if (st.max < 4) return null
+  const go = (x: number) => target.current?.scrollTo({ left: Math.max(0, Math.min(st.max, x)), behavior: 'smooth' })
+  return (
+    <div style={{ position: 'sticky', bottom: 0, zIndex: 3, display: 'flex', alignItems: 'center', gap: 8, padding: '6px 4px', background: 'var(--nm-face)', borderTop: '1px solid var(--fx-stroke)' }}>
+      <button type="button" className="icon-btn sm" onClick={() => go(st.x - st.view * 0.8)} disabled={st.x <= 0} title="왼쪽으로" aria-label="표 왼쪽으로"><ChevronLeft size={14} /></button>
+      <input type="range" min={0} max={st.max} value={st.x} onChange={e => { const v = Number(e.target.value); if (target.current) target.current.scrollLeft = v }} aria-label="표 가로 위치" style={{ flex: 1, accentColor: 'var(--ink-strong)' }} />
+      <button type="button" className="icon-btn sm" onClick={() => go(st.x + st.view * 0.8)} disabled={st.x >= st.max - 1} title="오른쪽으로" aria-label="표 오른쪽으로"><ChevronRight size={14} /></button>
     </div>
   )
 }
