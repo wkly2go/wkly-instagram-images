@@ -8,8 +8,6 @@ export interface BoardElement { id: string; version: number; versionNonce: numbe
 export interface BoardFileRef { id: string; mimeType: string; path: string; created: number }
 export interface BoardScene { elements: BoardElement[]; files: Record<string, BoardFileRef>; background?: string }
 
-export const EMPTY_SCENE: BoardScene = { elements: [], files: {} }
-
 /** DB 에서 읽은 값을 안전하게 그림 자료로 (모양이 틀린 줄은 버림) */
 export function readScene(raw: unknown): BoardScene {
   const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>

@@ -171,14 +171,7 @@ details[open] > summary > .ads-details-chevron { transform: rotate(180deg); }
 .adteam-role .adteam-out { margin-top: auto; padding-top: 6px; border-top: 1px dashed var(--line); }
 .adteam-role .adteam-out b { color: var(--blue); margin-right: 4px; }
 .adteam-code { align-self: flex-start; font-size: var(--fs-cap); font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--blue-tint); color: var(--blue); }
-.adteam-table td:first-child { white-space: nowrap; font-weight: 600; }
-.adteam-table td:nth-child(2) { white-space: nowrap; }
-.adteam-table tr.gate td { background: #fffbea; }
-.adteam-gate { margin-left: 8px; font-size: var(--fs-cap); font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--pink); color: #fff; white-space: nowrap; }
 .adteam-note { margin: 8px 0 0; font-size: var(--fs-sm); color: var(--gray); line-height: 1.6; }
-.adteam-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; }
-.adteam-steps { margin: 0; padding-left: 20px; display: grid; gap: 6px; line-height: 1.55; }
-.adteam-steps span { display: block; font-size: var(--fs-cap); color: var(--gray); }
 
 /* 광고 운영팀 현황판 (2026-11-17): 이번 주 진행 · 결재 · 수치 올리기 · 판정표 */
 .adteam-state.live { background: #f2f2f2; border-color: #d9d9d9; }

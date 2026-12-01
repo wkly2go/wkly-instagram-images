@@ -66,19 +66,12 @@
 .acct-check-card details > summary { cursor: pointer; color: var(--tx-key, var(--v8-green)); }
 
 /* 자금 계획 막대 */
-.acct-bars { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.acct-bar { display: grid; gap: 4px; padding: 12px 14px; background: var(--v8-card, #fff); border: 1px solid var(--v8-line-2, #dcdcdc); border-radius: 10px; }
-.acct-bar > b { font-size: var(--fs-title); font-weight: 700; font-variant-numeric: tabular-nums; color: var(--tx-title, #191919); }
-.acct-range { position: relative; height: 8px; border-radius: 999px; background: #e7e7e7; overflow: hidden; }
-.acct-range > i { position: absolute; top: 0; bottom: 0; background: #c8c8c8; }
-.acct-range > i.exp { width: 3px; background: var(--tx-key, var(--v8-green)); }
 
 .acct-q { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
 .acct-q li { overflow-wrap: anywhere; }
 
 @media (max-width: 900px) {
   .acct-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .acct-bars { grid-template-columns: 1fr; }
   .acct-ev { grid-template-columns: 84px minmax(0, 1fr); }
   .acct-ev > .acct-ev-body { grid-column: 1 / -1; }
   .acct-ev > .acct-ev-d, .acct-ev > .acct-ev-act { grid-column: auto; }

@@ -101,7 +101,6 @@ export function hashTags(tags: string): string {
 }
 
 export interface PublishCheck { ok: boolean; label: string }
-export const PUBLISH_CHANNELS = ['네이버 블로그', '홈페이지'] as const
 const RULES: Record<string, { title: [number, number]; body: number }> = {
   '네이버 블로그': { title: [15, 40], body: 1500 },
   홈페이지: { title: [8, 50], body: 400 },

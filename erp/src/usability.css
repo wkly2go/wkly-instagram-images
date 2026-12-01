@@ -134,7 +134,6 @@
 .dialog:focus { outline: none; }
 
 /* 마우스를 올리지 않아도 주요 자료 작업을 발견하고 키보드 위치를 알아볼 수 있다. */
-:where(.main) .drive-acts { opacity: .75; }
 .main .log:focus-within .del, .main .ledger-table tr:focus-within .row-actions .icon-btn { opacity: 1; }
 :is(.main, .dialog, .detail-body) :is(button, a, input, select, textarea, summary):focus-visible {
   outline: 2px solid var(--blue);
@@ -212,7 +211,6 @@
 .alarm-input > .alarm-preset { flex: 0 1 150px; min-width: 110px; }
 
 /* 채팅 칸 '내 비서' 버튼 (2026-11-16) */
-.chat-dock-sec { display: inline-flex; align-items: center; gap: 3px; border: 0; background: none; cursor: pointer; font-family: inherit; font-weight: 600; }
 
 /* 내 비서 설정 (이름 · 지침) */
 .asst-set { display: grid; gap: 12px; }
@@ -268,7 +266,7 @@ svg.lucide { stroke-width: 2; shape-rendering: geometricPrecision; }
 :root { --cal-mine: var(--v9-accent); --cal-mine-tint: var(--v9-accent-tint); }
 .cal-item.c-mine { background: var(--cal-mine); color: #fff; }
 .mini-cal-grid .day i.mine, .m-dots i.c-mine { background: var(--cal-mine); }
-.week-task.mine, .wk-task.mine { border-left-color: var(--cal-mine); }
+.wk-task.mine { border-left-color: var(--cal-mine); }
 .wk-span.mine { border-left-color: var(--cal-mine); background: var(--cal-mine-tint); }
 @media (min-width: 641px) {
   .bigcal .day { min-height: 0; padding: 6px 5px 5px; gap: 3px; }

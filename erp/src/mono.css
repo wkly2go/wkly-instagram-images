@@ -179,8 +179,6 @@ html:not([data-theme="dark"]) .ai-ava { background: var(--v9-accent-tint); color
 html:not([data-theme="dark"]) .pane-list.chat-list { border-right-color: var(--v8-line); }
 html:not([data-theme="dark"]) .app-page .body > .chat-dock { border-right-color: var(--v8-line); }
 html:not([data-theme="dark"]) :is(.kpi, .stat, .div-card, .ad-pcard, .org-dept, .right-kpi, .rd-kpi, .board, .board-wrap) { border-top-color: var(--v8-line) !important; }
-html:not([data-theme="dark"]) .chat-dock-resize::before { background: var(--v8-line-2); }
-html:not([data-theme="dark"]) .chat-dock-resize:hover::before { background: var(--v9-accent); box-shadow: 2px 0 10px color-mix(in srgb, var(--v9-accent) 50%, transparent); }
 html:not([data-theme="dark"]) select { border-color: var(--v8-line-2) !important; }
 html:not([data-theme="dark"]) :is(.ads-period, .seg, .period, [role="tablist"]) > button:is(.on, .active, [aria-selected="true"], [aria-pressed="true"]):not(.tab):not(.view-tab) { background: var(--v9-accent-tint); border-color: transparent; color: var(--v9-ink); }
 
@@ -382,9 +380,6 @@ html:not([data-theme="dark"]) .app-page .profile .side-item > svg { background: 
 html:not([data-theme="dark"]) .app-page .profile .side-item.on > svg { background: var(--nm-face); color: var(--v9-ink); box-shadow: var(--nm-in-sm), 0 0 0 1.5px color-mix(in srgb, var(--mc, var(--v9-accent)) 45%, transparent); }
 /* 접힌 채팅 칸 = 왼쪽 판에서 튀어나온 짧은 손잡이 */
 html:not([data-theme="dark"]) .app-page .body > .chat-dock.closed { align-self: flex-start; width: 46px; margin: 64px 0 0 -4px; padding: 0; background: transparent; border: 0 !important; box-shadow: none; border-radius: 0 !important; overflow: visible; }
-html:not([data-theme="dark"]) .chat-dock.closed .chat-dock-open { flex: none; width: 100%; gap: 6px; padding: 12px 0 14px; background: var(--nm-face); color: var(--v9-ink); border: 1px solid rgba(255, 255, 255, .8); border-left: 0; border-radius: 0 12px 12px 0; box-shadow: 5px 5px 12px var(--nm-lo), 2px -4px 10px var(--nm-hi); }
-html:not([data-theme="dark"]) .chat-dock.closed .chat-dock-open:hover { background: var(--nm-face); box-shadow: 5px 5px 12px var(--nm-lo), 2px -4px 10px var(--nm-hi), var(--nm-neon-sm); }
-html:not([data-theme="dark"]) .chat-dock.closed .chat-dock-open svg { width: 18px; height: 18px; color: var(--v9-ink); }
 /* 비서 단추 = 양각 유리 */
 html:not([data-theme="dark"]) .ast-fab, html:not([data-theme="dark"]) .ast-fab:hover, html:not([data-theme="dark"]) .ast-fab.on { background: linear-gradient(145deg, rgba(255, 255, 255, .72), rgba(255, 255, 255, .28)) !important; color: var(--v9-ink) !important; border: 1px solid rgba(255, 255, 255, .9) !important; border-radius: 14px !important; -webkit-backdrop-filter: blur(14px) saturate(170%); backdrop-filter: blur(14px) saturate(170%); box-shadow: 6px 8px 18px rgba(120, 128, 148, .45), -4px -4px 12px rgba(255, 255, 255, .9), inset 1px 1px 0 rgba(255, 255, 255, .9), inset -1px -1px 0 rgba(160, 168, 186, .25), var(--nm-neon-sm) !important; font-weight: 600; }
 html:not([data-theme="dark"]) .ast-fab svg { color: var(--v9-ink); }
@@ -463,7 +458,6 @@ html:not([data-theme="dark"]) .dash-kpi.is-key .dash-kpi-ic { background: var(--
 html:not([data-theme="dark"]) svg.lucide { filter: none; }
 
 /* 휴대폰 맞춤 (2026-11-28 대표 '휴대폰 화면도 확인해서 맞춰') */
-html:not([data-theme="dark"]) .rd-month .bar-pair i.in { background: var(--v9-ink); }
 @media (max-width: 760px) {
   /* 아래 메뉴: 글자가 잘리지 않게 작게 · 간격 줄임 */
   html:not([data-theme="dark"]) .m-nav { gap: 0; padding-left: 2px; padding-right: 2px; }
@@ -489,9 +483,6 @@ html:not([data-theme="dark"]) .rd-month .bar-pair i.in { background: var(--v9-in
 html:not([data-theme="dark"]) svg.lucide, html:not([data-theme="dark"]) .app-page .profile .side-item > svg, html:not([data-theme="dark"]) .m-nav svg { stroke-width: 1.5 !important; }
 /* 접힌 채팅 손잡이: 먹색으로 또렷하게 · 왼쪽 판에 붙어 있음 */
 html:not([data-theme="dark"]) .app-page .body > .chat-dock.closed { width: 44px; margin-left: -2px; }
-html:not([data-theme="dark"]) .chat-dock.closed .chat-dock-open { background: var(--v9-ink) !important; color: #fff !important; border: 0; box-shadow: 4px 5px 12px var(--nm-lo), var(--nm-neon-sm); transition: width .2s ease, padding .2s ease, box-shadow .2s ease; }
-html:not([data-theme="dark"]) .chat-dock.closed .chat-dock-open :is(svg, span, .chat-dock-vert) { color: #fff !important; }
-html:not([data-theme="dark"]) .chat-dock.closed .chat-dock-open:hover { background: #6b707a !important; width: calc(100% + 8px); box-shadow: 4px 5px 12px var(--nm-lo), var(--nm-neon); }
 /* 펼칠 때: 왼쪽에서 늘어남 */
 @keyframes dock-grow { from { clip-path: inset(0 100% 0 0); opacity: .4; } to { clip-path: inset(0 0 0 0); opacity: 1; } }
 html:not([data-theme="dark"]) .app-page .body > .chat-dock:not(.closed) { animation: dock-grow .28s ease-out both; transform-origin: left center; border-left: 3px solid var(--v9-ink) !important; }
@@ -534,11 +525,10 @@ html:not([data-theme="dark"]) :is(.chip.active, .chip.on, .ads-subnav button.act
 html:not([data-theme="dark"]) :is(.ads-segment, .seg, .right-tabs) button:is(.active, .on) { box-shadow: var(--nm-up-sm) !important; border: 1px solid transparent !important; }
 html:not([data-theme="dark"]) .app-page .profile .side-item.on { background: var(--nm-flat); border-color: transparent; }
 html:not([data-theme="dark"]) :is(.section-head, .sec-head)::before { box-shadow: none; }
-html:not([data-theme="dark"]) .dash-flow-col i, html:not([data-theme="dark"]) .dash-legend i, html:not([data-theme="dark"]) .dash-vbar-track i { box-shadow: none !important; background-image: none !important; }
+html:not([data-theme="dark"]) .dash-legend i { box-shadow: none !important; background-image: none !important; }
 html:not([data-theme="dark"]) :is(.dash-flow-col i.f-done, .dash-legend i.f-done, .dash-vbar-track i.s-active, .dash-flow-col.is-today i.f-due) { background: var(--v9-ink) !important; }
 html:not([data-theme="dark"]) :is(.dash-flow-col i.f-late, .dash-legend i.f-late, .dash-vbar-track i.s-late) { background: #f09a86 !important; }
 /* 채팅 손잡이 · 비서 단추: 그림자 없이 선으로 */
-html:not([data-theme="dark"]) .chat-dock.closed .chat-dock-open, html:not([data-theme="dark"]) .chat-dock.closed .chat-dock-open:hover { box-shadow: var(--nm-up-sm) !important; }
 html:not([data-theme="dark"]) .ast-fab, html:not([data-theme="dark"]) .ast-fab:hover, html:not([data-theme="dark"]) .ast-fab.on { background: var(--nm-face) !important; -webkit-backdrop-filter: none; backdrop-filter: none; border: 1px solid transparent !important; box-shadow: var(--nm-up) !important; border-radius: 999px !important; }
 html:not([data-theme="dark"]) .ast-panel { background: var(--nm-face); -webkit-backdrop-filter: none; backdrop-filter: none; border: 1px solid var(--v8-line-2); box-shadow: var(--v8-shadow-pop) !important; }
 html:not([data-theme="dark"]) :is(.dialog, .modal, .top-menu-pop) { box-shadow: var(--v8-shadow-pop) !important; border: 1px solid var(--v8-line-2); }
@@ -667,8 +657,6 @@ html:not([data-theme="dark"]) .app-page :is(.main, .web-panel, .chat-dock, .prof
   html:not([data-theme="dark"]) .app-page .body > .chat-dock:not(.closed) { border-top-left-radius: 0 !important; border-bottom-left-radius: 0 !important; }
 }
 /* 채팅 칸 오른쪽 끝 선이 두 줄로 보이던 것(대표 '왜 두줄이야?'): 판 테두리와 폭 조절 손잡이 선이 겹침 → 손잡이 선은 올리거나 끌 때만 보임 */
-html:not([data-theme="dark"]) .chat-dock-resize::before { background: transparent !important; box-shadow: none !important; }
-html:not([data-theme="dark"]) .chat-dock-resize:hover::before, html:not([data-theme="dark"]) .chat-dock-resize:focus-visible::before, html:not([data-theme="dark"]) body.dock-resizing .chat-dock-resize::before { background: var(--v9-ink) !important; }
 html:not([data-theme="dark"]) .app-page .body > .chat-dock:not(.closed) { padding-right: 0 !important; }
 
 /* 2026-11-28 대표 '카드나 메뉴들의 박스는 경계를 확실하게': 선을 한 단계 짙게 — 카드 · 메뉴 묶음 · 버튼 · 칩 · 입력 칸 공통 */
@@ -702,12 +690,7 @@ html:not([data-theme="dark"]) :is(.bubble.bubble.bubble.mine, .msg.mine .bubble.
 /* 2026-11-28 대표 지시 '아래에 있는 내 비서는 없애고 상부에 있는 거 아이콘으로 · 그림자 네온으로 빛나게 · 반응형':
    the assistant is one glowing icon at the top of the chat dock. The floating bottom button is gone wherever the dock shows
    (wide screens); on narrow screens and phones, where the dock is hidden, the same icon floats in its place. */
-.ast-icon { display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0; flex: none; border-radius: 8px; border: 1px solid var(--fx-stroke-strong, #8f95a1); background: var(--nm-face, #fff); color: var(--v9-ink); cursor: pointer;
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--v9-accent) 25%, transparent), 0 4px 14px -2px color-mix(in srgb, var(--v9-accent) 65%, transparent), 0 0 22px -4px color-mix(in srgb, var(--v9-accent) 70%, transparent);
-  animation: ast-glow 3.2s ease-in-out infinite; transition: transform .15s; }
 @keyframes ast-glow { 50% { box-shadow: 0 0 0 1px color-mix(in srgb, var(--v9-accent) 35%, transparent), 0 5px 18px -2px color-mix(in srgb, var(--v9-accent) 80%, transparent), 0 0 30px -2px color-mix(in srgb, var(--v9-accent) 80%, transparent); } }
-@media (prefers-reduced-motion: reduce) { .ast-icon { animation: none; } }
-.chat-dock.closed .chat-dock-ast { margin: 10px auto 0; }
 /* the floating bottom button: gone where the chat dock exists (≥1025px), a round glowing icon below that */
 @media (min-width: 1025px) { .ast-fab { display: none !important; } }
 @media (max-width: 1024px) {
@@ -720,10 +703,6 @@ html:not([data-theme="dark"]) :is(.bubble.bubble.bubble.mine, .msg.mine .bubble.
    with the menu colour glowing underneath; pressed (inset) while clicked. Used by the assistant icon everywhere. */
 :root { --ast-raise: -4px -4px 9px rgba(255, 255, 255, .95), 5px 5px 12px rgba(150, 160, 178, .55); --ast-press: inset 3px 3px 6px rgba(150, 160, 178, .55), inset -3px -3px 6px rgba(255, 255, 255, .95); --ast-neon: 0 8px 20px -6px color-mix(in srgb, var(--v9-accent) 70%, transparent); }
 @keyframes ast-glow2 { 50% { box-shadow: var(--ast-raise), 0 10px 26px -4px color-mix(in srgb, var(--v9-accent) 85%, transparent); } }
-html:not([data-theme="dark"]) .ast-icon { width: 32px; height: 32px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .7); background: linear-gradient(145deg, #f7f8fa, #e6e8ec); box-shadow: var(--ast-raise), var(--ast-neon); animation: ast-glow2 3.2s ease-in-out infinite; }
-html:not([data-theme="dark"]) .ast-icon:hover { transform: none; box-shadow: var(--ast-raise), 0 10px 26px -4px color-mix(in srgb, var(--v9-accent) 90%, transparent); }
-html:not([data-theme="dark"]) .ast-icon:active { box-shadow: var(--ast-press); animation: none; }
-html:not([data-theme="dark"]) .ast-icon svg { color: #5d6573; stroke-width: 1.6; }
 @media (max-width: 1024px) {
   html:not([data-theme="dark"]) .ast-fab, html:not([data-theme="dark"]) .ast-fab:hover, html:not([data-theme="dark"]) .ast-fab.on { border-radius: 14px !important; border: 1px solid rgba(255, 255, 255, .7) !important; background: linear-gradient(145deg, #f7f8fa, #e6e8ec) !important; box-shadow: var(--ast-raise), var(--ast-neon) !important; animation: ast-glow2 3.2s ease-in-out infinite; }
   html:not([data-theme="dark"]) .ast-fab:active, html:not([data-theme="dark"]) .ast-fab.on { box-shadow: var(--ast-press) !important; animation: none; }
@@ -754,14 +733,10 @@ html:not([data-theme="dark"]) .profile .new-btn:is(#_, .new-btn) svg {
   background: var(--neo-face); box-shadow: var(--neo-raise-sm);
 }
 /* the same crisp leaking stroke on the round assistant / media icons */
-html:not([data-theme="dark"]) .ast-icon { border-radius: 50% !important; border: 1px solid var(--neon-line) !important; background: var(--neo-face) !important; box-shadow: var(--neo-raise-sm), var(--neon-leak) !important; animation: none; }
-html:not([data-theme="dark"]) .ast-icon:hover { box-shadow: var(--neo-raise-sm), 0 0 0 1px var(--v9-accent), 0 0 9px 1px color-mix(in srgb, var(--v9-accent) 85%, transparent), 0 0 20px 3px color-mix(in srgb, var(--v9-accent) 45%, transparent) !important; }
-html:not([data-theme="dark"]) .ast-icon:active, html:not([data-theme="dark"]) .ast-icon.on { box-shadow: var(--neo-press), var(--neon-leak) !important; }
 @media (max-width: 1024px) {
   html:not([data-theme="dark"]) .ast-fab, html:not([data-theme="dark"]) .ast-fab:hover { border-radius: 50% !important; border: 1px solid var(--neon-line) !important; background: var(--neo-face) !important; box-shadow: var(--neo-raise), var(--neon-leak) !important; animation: none; }
 }
 /* 2026-11-28 대표 '아이콘의 엣지 라운드는 최소 사이즈로 만들고 백색으로 해': icons are white squares with a 4px corner */
-html:not([data-theme="dark"]) .ast-icon:is(#_, .ast-icon) { border-radius: 4px !important; background: #fff !important; }
 html:not([data-theme="dark"]) .profile .new-btn:is(#_, .new-btn) svg { border-radius: 4px; background: #fff; }
 @media (max-width: 1024px) {
   html:not([data-theme="dark"]) .ast-fab:is(#_, .ast-fab) { border-radius: 4px !important; background: #fff !important; }
@@ -779,15 +754,11 @@ html:not([data-theme="dark"]) {
   --nm-neon-sm: 0 5px 14px -6px color-mix(in srgb, var(--neon-pink) 55%, transparent);
   --nm-neon: 0 8px 22px -10px color-mix(in srgb, var(--neon-pink) 65%, transparent);
 }
-html:not([data-theme="dark"]) .ast-icon:is(#_, .ast-icon) { border-radius: 4px !important; background: #fff !important; border: 1px solid var(--neon-line) !important; box-shadow: var(--neo-raise-sm), var(--neon-leak) !important; }
-html:not([data-theme="dark"]) .ast-icon:is(#_, .ast-icon):hover { box-shadow: var(--neo-raise-sm), var(--neon-leak-strong) !important; }
-html:not([data-theme="dark"]) .ast-icon:is(#_, .ast-icon):is(:active, .on) { box-shadow: var(--neo-press), var(--neon-leak) !important; }
 html:not([data-theme="dark"]) .profile .new-btn:is(#_, .new-btn) { border-color: var(--neon-line) !important; box-shadow: var(--neo-raise), var(--neon-leak) !important; }
 html:not([data-theme="dark"]) .profile .new-btn:is(#_, .new-btn):hover { box-shadow: var(--neo-raise), var(--neon-leak-strong) !important; }
 @media (max-width: 1024px) {
   html:not([data-theme="dark"]) .ast-fab:is(#_, .ast-fab) { border-radius: 4px !important; background: #fff !important; border: 1px solid var(--neon-line) !important; box-shadow: var(--neo-raise), var(--neon-leak) !important; }
 }
-.md-cap { box-shadow: -3px -3px 6px #fff, 3px 3px 7px rgba(0, 0, 0, .14), 0 6px 14px -8px color-mix(in srgb, #ff3d9a 55%, transparent); }
 /* 2026-11-28 대표 '내 비서는 원래대로 오른쪽 아래로 · 상부에 있는 건 삭제': the bottom-right assistant button is back on every
    screen size, as a white square with the pink neon stroke */
 @media (min-width: 1025px) { .ast-fab { display: inline-flex !important; } }

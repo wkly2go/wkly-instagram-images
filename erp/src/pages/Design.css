@@ -1,12 +1,6 @@
 /* 설계·견적 (2026-11-15) — 밝은 기본, 사각 모서리 · 토큰만 사용 */
 .design-page { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .design-head { display: flex; flex-direction: column; gap: 2px; }
-.design-split { display: grid; grid-template-columns: minmax(200px, 260px) minmax(0, 1fr); gap: 16px; align-items: start; }
-.design-list { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.design-item { display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 8px 10px; background: var(--white); border: 1px solid var(--line); border-left: 3px solid transparent; color: inherit; font: inherit; cursor: pointer; min-width: 0; }
-.design-item b { color: var(--blue); font-size: var(--fs-body); overflow-wrap: anywhere; }
-.design-item:hover { background: var(--paper); }
-.design-item.on { border-left-color: var(--pink); background: var(--paper); }
 .design-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .design-form { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--line); background: var(--paper); }
 .design-form .row > * { flex: 1; }
@@ -48,7 +42,6 @@
 .design-know summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .design-know pre { margin: 8px 0 0; font: var(--fs-sm)/1.6 var(--mono); color: var(--gray); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 360px; overflow: auto; }
 @media (max-width: 760px) {
-  .design-split { grid-template-columns: minmax(0, 1fr); }
   .design-gantt-scale { padding: 0; }
   .design-gantt-row { grid-template-columns: minmax(0, 1fr) auto; }
   .design-gantt-track { grid-column: 1 / -1; order: 3; }
@@ -117,18 +110,10 @@
 
 /* 평면 · 3D 모델링 */
 .design-plan-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.design-plan-h { display: inline-flex; gap: 5px; align-items: center; font-size: var(--fs-cap); color: var(--gray); white-space: nowrap; }
-.design-plan-h .input { width: 64px; text-align: right; }
-.design-plan-split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 8px; }
-.design-plan-svg { width: 100%; aspect-ratio: 1 / 0.62; background: var(--white); border: 1px solid var(--line); touch-action: none; user-select: none; cursor: default; }
-.design-plan-svg.tool-wall, .design-plan-svg.tool-newwall, .design-plan-svg.tool-item, .design-plan-svg.tool-door, .design-plan-svg.tool-window { cursor: crosshair; }
-.design-plan-svg text { font-family: var(--mono); pointer-events: none; }
-.design-plan-svg .design-plan-item { cursor: move; }
 .design-plan-3d { min-height: 260px; height: 100%; border: 1px solid var(--line); background: var(--paper); display: grid; place-items: center; overflow: hidden; }
 .design-plan-3d canvas { display: block; }
-.design-plan-sel { color: var(--blue); align-self: center; padding-right: 6px; }
 .design-plan-qty { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
-@media (max-width: 900px) { .design-plan-split { grid-template-columns: minmax(0, 1fr); } .design-plan-3d { height: 280px; } }
+@media (max-width: 900px) { .design-plan-3d { height: 280px; } }
 
 .design-work.wide { grid-template-columns: minmax(0, 1fr); }
 
