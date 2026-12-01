@@ -9,7 +9,7 @@
 import { byMonth, monthKey, monthStage, shiftDate, shiftMonth } from '../lib/monthlyPay'
 import { VAT_MODES, loadVatModes, saveVatMode, vatFromInput, vatInputValue, vatModeOf, vatSwitch, type VatMode } from '../lib/vatMode'
 import { Fragment, useMemo, useState } from 'react'
-import { Copy, Plus } from 'lucide-react'
+import { Copy, Plus, X } from 'lucide-react'
 import { useAction, useApp } from '../lib/app'
 import { manwon, todayKey } from '../lib/date'
 import { categoryForDirection, isDone, withSalesCategory } from '../lib/finance'
@@ -76,7 +76,8 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
   const { api, toast } = useApp()
   const { busy, run } = useAction()
   const today = todayKey()
-  const [extraMid, setExtraMid] = useState(0)
+  // 업체마다 따로 더한 빈 중도금 칸 수 (2026-12-01 대표 '불필요한 중도금 삭제하게' — 예전엔 한 업체에서 칸을 더하면 모든 업체 카드에 빈 칸이 생김)
+  const [extraMid, setExtraMid] = useState<Record<string, number>>({})
   const [year, setYear] = useState(() => Number(todayKey().slice(0, 4)))
   // 아직 금액이 없는 단계 카드의 '부가세 포함' 고른 값 (금액을 넣을 때 씀)
   const [vatPick, setVatPick] = useState<Record<string, VatMode>>({})
@@ -138,10 +139,23 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
     return out.sort((a, b) => (a.dir === b.dir ? (a.category ?? '').localeCompare(b.category ?? '', 'ko') || a.payee.localeCompare(b.payee, 'ko') : a.dir === '수금' ? -1 : 1))
   }, [payments, lines, finance])
 
-  const midCols = Math.max(1, ...vendors.map(v => v.mids.length)) + extraMid
+  const midCols = Math.max(1, ...vendors.map(v => v.mids.length))
   const stages: { key: string; label: string; short?: string }[] = monthly
     ? Array.from({ length: 12 }, (_, i) => ({ key: monthKey(year, i + 1), label: monthStage(monthKey(year, i + 1)), short: `${i + 1}월` }))
     : [{ key: 'pre', label: '선금' }, ...Array.from({ length: midCols }, (_, i) => ({ key: `mid${i}`, label: `중도금 ${i + 1}차` })), { key: 'bal', label: '잔금' }]
+  /** 업체 카드의 칸: 그 업체에 실제로 있는 중도금 수(없으면 1) + 그 업체에서 더한 빈 칸 */
+  const stagesOf = (v: Vendor) =>
+    monthly ? stages : [{ key: 'pre', label: '선금' }, ...Array.from({ length: Math.max(1, v.mids.length) + (extraMid[v.key] ?? 0) }, (_, i) => ({ key: `mid${i}`, label: `중도금 ${i + 1}차` })), { key: 'bal', label: '잔금' }]
+  /** 중도금 칸 지우기: 빈 칸은 그냥 치우고, 결제가 있으면 확인 뒤 그 결제를 지움 */
+  const dropMid = (v: Vendor, idx: number) => {
+    const cur = v.mids[idx]
+    if (!cur) {
+      setExtraMid(m => ({ ...m, [v.key]: Math.max(0, (m[v.key] ?? 0) - 1) }))
+      return
+    }
+    if (!window.confirm(`${v.payee} · 중도금 ${idx + 1}차 (${money(cur.amount)}원)를 지울까요? 되돌릴 수 없습니다.`)) return
+    void run(() => api.deletePayment(cur.id))
+  }
   const pick = (v: Vendor, k: string) => (monthly ? v.months[k] : k === 'pre' ? v.pre : k === 'bal' ? v.bal : v.mids[Number(k.slice(3))])
   /** 월별 칸의 새 결제 요청일: 이번 달이면 오늘, 아니면 그달 1일 */
   const stageDate = (label: string) => {
@@ -512,7 +526,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                         </div>
                         {v.dir === '수금' && <TaxInfo projectId={projectId} payee={v.payee} />}
                         <div className="vf-stages">
-                          {stages.map(s => {
+                          {stagesOf(v).map(s => {
                             const cur = pick(v, s.key)
                             const mode = cur ? modeOfCur(cur) : vatPick[`${v.key}|${s.key}`] ?? vatDefault(v)
                             return (
@@ -520,6 +534,11 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                                 <b>
                                   {s.label}
                                   {cur && isDone(cur) && <span className="vf-done">결제 완료</span>}
+                                  {!monthly && s.key.startsWith('mid') && (cur || Number(s.key.slice(3)) > 0) && (
+                                    <button type="button" className="icon-btn sm" style={{ float: 'right', width: 22, height: 22, minHeight: 22, padding: 0 }} onClick={() => dropMid(v, Number(s.key.slice(3)))} title={cur ? '이 중도금 지우기 (결제도 지워짐)' : '빈 중도금 칸 지우기'} aria-label={`${s.label} 지우기`}>
+                                      <X size={12} />
+                                    </button>
+                                  )}
                                 </b>
                                 {field(
                                   '금액',
@@ -565,7 +584,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                             )
                           })}
                           {!monthly && (
-                            <button type="button" className="vf-addmid" onClick={() => setExtraMid(n => n + 1)}>
+                            <button type="button" className="vf-addmid" onClick={() => setExtraMid(m => ({ ...m, [v.key]: (m[v.key] ?? 0) + 1 }))}>
                               <Plus size={12} /> 중도금
                             </button>
                           )}
