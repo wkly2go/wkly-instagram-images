@@ -462,7 +462,12 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                       {[v.category, v.title !== v.payee ? v.title : null, v.contractType].filter(Boolean).join(' · ')}
                     </span>
                   </td>
-                  <td className="num mono">{v.contract ? manwon(v.contract) : <span className="vs-empty">–</span>}</td>
+                  <td className="num mono">{v.contract ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 1, whiteSpace: 'nowrap' }}>
+                      <span>계약 {manwon(v.contract)}</span>
+                      <span className="t-cap" style={v.contract - v.paid > 0 ? undefined : { color: 'var(--tx-sub)' }}>잔금 {manwon(Math.max(0, v.contract - v.paid)) || '0'}</span>
+                    </div>
+                  ) : <span className="vs-empty">–</span>}</td>
                   <td>
                     <span className="vs-prog" title={rate != null ? `${rate}% ${v.dir === '수금' ? '수금' : '지급'}` : ''}>
                       <i style={{ width: `${Math.min(100, rate ?? 0)}%` }} />
@@ -581,6 +586,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                                   <input type="checkbox" defaultChecked={cur?.tax_invoice === '발행'} disabled={!cur} onChange={e => cur && void run(() => api.savePayment({ id: cur.id, tax_invoice: e.target.checked ? '발행' : '미발행', tax_invoice_date: e.target.checked ? cur.tax_invoice_date ?? todayKey() : null }), e.target.checked ? `${v.payee} ${s.label} 계산서 ${v.dir === '수금' ? '발행' : '받음'}으로 표시했습니다.` : '계산서 표시를 지웠습니다.')} />
                                   계산서 {v.dir === '수금' ? '발행' : '받음'}
                                 </label>
+                                {field('메모', <textarea className="input" rows={2} defaultValue={cur?.memo ?? ''} disabled={!cur} placeholder={cur ? '메모' : '금액을 넣으면 적을 수 있습니다'} style={{ resize: 'vertical', minHeight: 44, fontFamily: 'inherit' }} onBlur={e => { const m = e.target.value.trim() || null; if (cur && m !== (cur.memo ?? null)) void run(() => api.savePayment({ id: cur.id, memo: m })) }} />)}
                               </div>
                             )
                           })}
@@ -635,7 +641,12 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                   <b>{dir === '지급' ? '매입 합계' : '매출 합계'}</b>
                   <span className="t-cap"> {vs.length}곳 · 총 {manwon(all) || '0'}</span>
                 </td>
-                <td className="num mono">{contract ? manwon(contract) : '–'}</td>
+                <td className="num mono">{contract ? (
+                  <div className="vs-split vs-split-l">
+                    <span>계약 {manwon(contract)}</span>
+                    <span className="t-cap">잔금 {manwon(Math.max(0, contract - vs.reduce((n, v) => n + (v.contract ? Math.min(v.paid, v.contract) : 0), 0))) || '0'}</span>
+                  </div>
+                ) : '–'}</td>
                 {/* 지급(완료) · 미결제 따로 (대표 지시 2026-11-06 "미결제는 지급과 별도로 구분") */}
                 <td className="t-cap mono"><div className="vs-split vs-split-l">
                   <span className="vs-done">{dir === '지급' ? '지급' : '수금'}<br />{manwon(done) || '0'}</span>
