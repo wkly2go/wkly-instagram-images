@@ -7,6 +7,7 @@ import { Link } from '../lib/router'
 import type { BudgetLine, Client, Payment, Project, ProjectFinance } from '../lib/types'
 import { Meter } from './charts'
 import { PaymentForm, parseMoney } from './PaymentForm'
+import { ProjectDocs } from './ProjectDocs'
 import { VendorSheet } from './VendorSheet'
 import { Help } from './ui'
 
@@ -81,7 +82,7 @@ export function FinancePanel({ project, clients, projects, viz, part }: { projec
         </Link>
       </div>
       <ContractGoal project={project} finance={data.finance} />
-      <VendorSheet monthly={isOpsProject(project.code)} projectId={project.id} payments={data.payments} all={data.all} lines={data.lines} finance={data.finance} onOpen={p => setForm(p)} />
+      <VendorSheet client={clients.find(c => c.id === project.client_id) ?? null} monthly={isOpsProject(project.code)} projectId={project.id} payments={data.payments} all={data.all} lines={data.lines} finance={data.finance} onOpen={p => setForm(p)} />
       {form && <PaymentForm key={form.id} payment={form} preset={{ project_id: project.id }} projects={projects} clients={clients} payments={data.all} lines={data.lines} lockProject onClose={() => setForm(null)} />}
     </section>
   )
@@ -175,6 +176,7 @@ export function ContractGoal({ project, finance }: { project: Project; finance: 
         <span>메모</span>
         <input className="ps-in" defaultValue={finance?.memo ?? ''} onBlur={e => save({ memo: e.target.value.trim() || null })} onKeyDown={e => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} aria-label="계약 메모" />
       </label>
+      <ProjectDocs projectId={project.id} />
     </div>
   )
 }

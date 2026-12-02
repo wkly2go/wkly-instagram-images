@@ -2766,6 +2766,11 @@ export function createDemoApi(): Api {
       throw new Error('체험 모드에서는 드라이브에 올릴 수 없습니다.')
     },
     async inboxUploadDone() {},
+    async listProjectDocs() {
+      return []
+    },
+    async addProjectDoc() {},
+    async removeProjectDoc() {},
     async fieldUploadSession() {
       return null
     },
