@@ -78,6 +78,7 @@ export function TaxInfo({ projectId, payee }: { projectId: string; payee: string
       if (!g.id) throw new Error('올린 뒤 파일 정보를 받지 못했습니다.')
       await api.inboxUploadDone(projectId, { file_id: g.id, folder_id: s.folder_id, kind: s.kind, name: file.name })
       await api.saveProject({ id: data.project.id, contract_file_url: g.webViewLink ?? `https://drive.google.com/file/d/${g.id}/view`, contract_file_name: file.name } as Partial<Project> as Project)
+      await api.addProjectDoc({ project_id: data.project.id, kind: '계약서', name: file.name, url: g.webViewLink ?? `https://drive.google.com/file/d/${g.id}/view` }).catch(() => undefined)
       bump()
       toast('계약서를 올렸습니다.')
     } catch (e) {

@@ -1625,6 +1625,19 @@ export function createSupabaseApi(url: string, key: string): Api {
       const { data, error } = await sb.functions.invoke('drive-upload', { body: { mode: 'inbox_done', project_id: projectId, ...f } })
       if (error || (data as { error?: string } | null)?.error) throw new ApiError((data as { error?: string } | null)?.error ?? '수신방 기록에 실패했습니다.')
     },
+    async listProjectDocs(projectId) {
+      const { data, error } = await sb.from('project_docs').select('*').eq('project_id', projectId).order('created_at', { ascending: false })
+      if (error) throw new ApiError(error.message)
+      return data ?? []
+    },
+    async addProjectDoc(row) {
+      const { error } = await sb.from('project_docs').insert(row)
+      if (error) throw new ApiError(error.message)
+    },
+    async removeProjectDoc(id) {
+      const { error } = await sb.from('project_docs').delete().eq('id', id)
+      if (error) throw new ApiError(error.message)
+    },
     async fieldUploadSession(f) {
       const { data, error } = await sb.functions.invoke('drive-upload', { body: { ...f, origin: window.location.origin } })
       return error ? null : ((data as { url?: string })?.url ?? null)

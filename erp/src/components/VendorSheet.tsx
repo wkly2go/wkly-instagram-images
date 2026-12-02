@@ -12,7 +12,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Copy, Plus, X } from 'lucide-react'
 import { useAction, useApp } from '../lib/app'
 import { manwon, todayKey } from '../lib/date'
-import { categoryForDirection, isDone, withSalesCategory } from '../lib/finance'
+import { SALES_CATEGORY, categoryForDirection, isDone, withSalesCategory } from '../lib/finance'
 import { CONTRACT_TYPES, type BudgetLine, type Payment, type ProjectFinance } from '../lib/types'
 import { Button } from './ui'
 import { openVendor } from './RightSchedule'
@@ -72,7 +72,7 @@ function slot(items: Payment[]) {
   return { pre, mids: mids.sort((a, b) => a.n - b.n).map(m => m.p), bal }
 }
 
-export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, monthly = false }: { projectId: string; payments: Payment[]; all: Payment[]; lines: BudgetLine[]; finance: ProjectFinance | undefined; onOpen: (p: Payment) => void; monthly?: boolean }) {
+export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, monthly = false, client }: { projectId: string; payments: Payment[]; all: Payment[]; lines: BudgetLine[]; finance: ProjectFinance | undefined; onOpen: (p: Payment) => void; monthly?: boolean; client?: { id: string; name: string } | null }) {
   const { api, toast } = useApp()
   const { busy, run } = useAction()
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -137,8 +137,12 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
       if (!l.payee || usedLines.has(l.id)) continue
       out.push({ key: `line|${l.id}`, dir: '지급', payee: l.payee, category: l.category, title: l.item ?? l.category, contractType: null, bank: null, account: null, holder: null, invoice: null, items: [], line: l, mids: [], months: {}, contract: l.contract_amount != null ? Math.round(l.contract_amount * 1.1) : null, paid: 0 })
     }
+    // 발주처(매출) 줄은 기본으로 둠 (2026-12-02 대표 '발주처와 계약관계와 입출금에 관한 내용이 기본 값으로') — 수금 결제가 아직 없어도
+    //  발주처 이름 · 매출 계약 금액 · 선금/중도금/잔금 입금 칸이 보이고, 칸에 금액을 넣으면 그때 결제 한 줄이 생김. 경영업무(월별)는 제외
+    if (!monthly && !out.some(v => v.dir === '수금'))
+      out.push({ key: 'default|수금', dir: '수금', payee: client?.name?.trim() || '발주처', category: SALES_CATEGORY, title: '매출', contractType: '세금계산서', bank: null, account: null, holder: null, invoice: null, items: [], line: undefined, mids: [], months: {}, contract: finance?.contract_amount ?? null, paid: 0 })
     return out.sort((a, b) => (a.dir === b.dir ? (a.category ?? '').localeCompare(b.category ?? '', 'ko') || a.payee.localeCompare(b.payee, 'ko') : a.dir === '수금' ? -1 : 1))
-  }, [payments, lines, finance])
+  }, [payments, lines, finance, monthly, client?.name])
 
   const midCols = Math.max(1, ...vendors.map(v => v.mids.length))
   const stages: { key: string; label: string; short?: string }[] = monthly
@@ -259,7 +263,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
           project_id: projectId,
           direction: v.dir,
           payee: v.payee,
-          client_id: base?.client_id ?? null,
+          client_id: base?.client_id ?? (v.dir === '수금' ? (client?.id ?? null) : null),
           category: v.category,
           title: v.title || v.payee,
           contract_type: v.contractType,
