@@ -790,7 +790,7 @@ html:not([data-theme="dark"]) .profile .new-btn:is(#_, .new-btn), html:not([data
 /* 2026-11-28 대표 '메뉴들을 (뉴모피즘 참고 그림의) 아이콘으로 만들고 기본 아이콘을 누르면 확장되는 방식':
    each menu group is a raised tile (white square icon + name); pressing it unfolds its menu rows below. */
 html:not(.side-rail):not([data-theme="dark"]) .app-page .side-nav-group { margin-top: 8px; }
-html:not(.side-rail):not([data-theme="dark"]) .app-page .side-group-label:is(#_, .side-group-label) { display: flex; align-items: center; gap: 10px; width: 100%; height: 44px; padding: 0 10px 0 7px; border-radius: 4px !important; border: 1px solid rgba(255, 255, 255, .8) !important; background: var(--neo-face) !important; box-shadow: var(--neo-raise-sm) !important; color: #3d4450 !important; font-size: var(--fs-body); font-weight: 600; letter-spacing: 0; cursor: pointer; text-align: left; transition: box-shadow .2s; }
+html:not(.side-rail):not([data-theme="dark"]) .app-page .side-group-label:is(#_, .side-group-label) { display: flex; align-items: center; gap: 10px; width: 100%; height: 34px; padding: 0 10px 0 7px; border-radius: 4px !important; border: 1px solid rgba(255, 255, 255, .8) !important; background: var(--neo-face) !important; box-shadow: var(--neo-raise-sm) !important; color: #3d4450 !important; font-size: var(--fs-body); font-weight: 600; letter-spacing: 0; cursor: pointer; text-align: left; transition: box-shadow .2s; }
 html:not(.side-rail):not([data-theme="dark"]) .app-page .side-group-label:hover { box-shadow: var(--neo-raise-sm), var(--neon-leak) !important; }
 html:not(.side-rail):not([data-theme="dark"]) .app-page .side-nav-group:not(.shut) > .side-group-label { box-shadow: var(--neo-press) !important; }
 html:not(.side-rail):not([data-theme="dark"]) .app-page .side-nav-group.has-on > .side-group-label { border-color: var(--neon-line) !important; }
@@ -826,7 +826,7 @@ html:not(.side-rail) .app-page .profile .status-msg { color: var(--tx-sub); line
 html:not(.side-rail) .app-page .profile .side-tools:is(#_, .side-tools) { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
 html:not(.side-rail):not([data-theme="dark"]) .app-page .profile .side-tools .quick-btn:is(#_, .quick-btn) { justify-content: center; height: 34px; padding: 0 6px; border-radius: 4px !important; border: 1px solid var(--fx-stroke) !important; background: #fff !important; box-shadow: none !important; white-space: nowrap; font-size: var(--fs-body); }
 html:not(.side-rail) .app-page .profile .side-tools:is(#_, .side-tools) { grid-template-columns: auto minmax(0, 1fr); }
-html:not(.side-rail) .app-page .profile .side-tools .quick-btn:is(#_, .quick-btn) { min-width: 0; overflow: hidden; text-overflow: ellipsis; display: block; line-height: 32px; text-align: center; }
+html:not(.side-rail) .app-page .profile .side-tools .quick-btn:is(#_, .quick-btn) { min-width: 0; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; justify-content: center; line-height: 1.2; }
 html:not(.side-rail) .app-page .profile .side-tools a.quick-btn:is(#_, .quick-btn) { display: inline-flex; align-items: center; gap: 4px; padding: 0 10px; }
 /* 2026-11-28 대표 '모두 동일한 디자인으로 수정해' (reference: soft white tiles, plain dark icon, one label): every control in the
    left panel is the same raised tile — 새로 만들기 · menu groups · 출근 확인 · 사용법 · 빠른 창. No inner icon box, no coloured edge;
@@ -834,22 +834,22 @@ html:not(.side-rail) .app-page .profile .side-tools a.quick-btn:is(#_, .quick-bt
 html:not([data-theme="dark"]) { --tile-face: #f1f1f1; --tile-up: -3px -3px 7px #fff, 3px 4px 9px rgba(0, 0, 0, .15); --tile-in: inset 2px 2px 5px rgba(0, 0, 0, .13), inset -2px -2px 5px #fff; }
 html:not(.side-rail):not([data-theme="dark"]) .app-page .profile :is(.new-btn, .side-group-label, .today-ok, .side-tools .quick-btn):is(#_, #_, .new-btn, .side-group-label, .today-ok, .quick-btn),
 html:not(.side-rail):not([data-theme="dark"]) .app-page .profile .today-is select:is(#_, #_, select) {
-  height: 44px; border-radius: 8px !important; border: 1px solid rgba(255, 255, 255, .95) !important; background: var(--tile-face) !important; background-image: none !important;
-  box-shadow: var(--tile-up) !important; color: #33363c !important; font-size: var(--fs-sub); font-weight: 400; }
+  height: 34px; border-radius: 8px !important; border: 1px solid rgba(255, 255, 255, .95) !important; background: var(--tile-face) !important; background-image: none !important;
+  box-shadow: var(--tile-up) !important; color: #33363c !important; font-size: var(--fs-body); font-weight: 400; }
 html:not(.side-rail):not([data-theme="dark"]) .app-page .profile :is(.new-btn, .side-group-label, .today-ok, .side-tools .quick-btn):is(#_, #_, .new-btn, .side-group-label, .today-ok, .quick-btn):hover { box-shadow: var(--tile-up), var(--neon-leak) !important; }
 html:not(.side-rail):not([data-theme="dark"]) .app-page .profile :is(.new-btn[aria-expanded="true"], .side-nav-group:not(.shut) > .side-group-label, .new-btn:active, .today-ok:active, .side-tools .quick-btn:active):is(#_, #_, .new-btn, .side-group-label, .today-ok, .quick-btn) { box-shadow: var(--tile-in) !important; }
 html:not(.side-rail):not([data-theme="dark"]) .app-page .profile .side-nav-group.has-on > .side-group-label:is(#_, #_, .side-group-label) { border-color: rgba(255, 255, 255, .95) !important; }
 /* same inner layout: plain icon · label · arrow */
-html:not(.side-rail):not([data-theme="dark"]) .app-page .profile :is(.new-btn, .side-group-label):is(#_, #_, .new-btn, .side-group-label) { display: flex; align-items: center; justify-content: flex-start; gap: 12px; width: 100%; padding: 0 12px 0 14px !important; margin: 0 !important; text-align: left; }
-html:not(.side-rail):not([data-theme="dark"]) .app-page .side-group-ico:is(#_, .side-group-ico) { width: 22px; height: 22px; border-radius: 0; background: none; box-shadow: none; color: #33363c; }
-html:not(.side-rail):not([data-theme="dark"]) .app-page .profile :is(.side-group-ico, .new-btn) svg:is(#_, svg) { width: 20px; height: 20px; background: none; stroke-width: 1.7; color: #33363c; }
+html:not(.side-rail):not([data-theme="dark"]) .app-page .profile :is(.new-btn, .side-group-label):is(#_, #_, .new-btn, .side-group-label) { display: flex; align-items: center; justify-content: flex-start; gap: 9px; width: 100%; padding: 0 9px 0 10px !important; margin: 0 !important; text-align: left; }
+html:not(.side-rail):not([data-theme="dark"]) .app-page .side-group-ico:is(#_, .side-group-ico) { width: 18px; height: 18px; border-radius: 0; background: none; box-shadow: none; color: #33363c; }
+html:not(.side-rail):not([data-theme="dark"]) .app-page .profile :is(.side-group-ico, .new-btn) svg:is(#_, svg) { width: 16px; height: 16px; background: none; stroke-width: 1.7; color: #33363c; }
 html:not(.side-rail):not([data-theme="dark"]) .profile .new-btn:is(#_, #_, .new-btn) svg.new-plus { display: inline-block; flex: none; }
-html:not(.side-rail) .app-page .profile .side-nav:is(#_, #_, .side-nav) { gap: 8px; border: 0; padding: 8px 0; }
+html:not(.side-rail) .app-page .profile .side-nav:is(#_, #_, .side-nav) { gap: 5px; border: 0; padding: 8px 0; }
 html:not(.side-rail) .app-page .profile .new-btn { margin-bottom: 0; }
 /* lower controls: same tile, centred text */
-html:not(.side-rail):not([data-theme="dark"]) .app-page .profile .today-is:is(#_, #_, .today-is) { gap: 8px; border-top: 0 !important; padding-top: 8px !important; }
+html:not(.side-rail):not([data-theme="dark"]) .app-page .profile .today-is:is(#_, #_, .today-is) { gap: 5px; border-top: 0 !important; padding-top: 5px !important; }
 html:not(.side-rail):not([data-theme="dark"]) .app-page .profile .today-ok:is(#_, #_, .today-ok) { padding: 0 16px; }
-html:not(.side-rail):not([data-theme="dark"]) .app-page .profile .side-tools:is(#_, #_, .side-tools) { gap: 8px; margin-top: 8px; }
+html:not(.side-rail):not([data-theme="dark"]) .app-page .profile .side-tools:is(#_, #_, .side-tools) { gap: 5px; margin-top: 5px; }
 html:not(.side-rail):not([data-theme="dark"]) .app-page .profile .side-tools .quick-btn:is(#_, #_, .quick-btn) { line-height: 42px; font-size: var(--fs-body); }
 html:not(.side-rail):not([data-theme="dark"]) .app-page .profile .new-btn:is(#_, #_, .new-btn) svg.new-plus:is(#_, svg) { background: none !important; box-shadow: none !important; border-radius: 0; width: 20px; height: 20px; }
 html:not(.side-rail):not([data-theme="dark"]) .app-page .profile :is(.new-btn, .side-group-label):is(#_, #_, .new-btn, .side-group-label) { gap: 9px; padding: 0 8px 0 11px !important; font-size: var(--fs-body); }
@@ -867,12 +867,12 @@ html:not([data-theme="dark"]) :is(.icon-btn, .ast-icon):is(#_, #_, .icon-btn, .a
 html:not(.side-rail) .app-page .profile .side-tools:is(#_, #_, .side-tools) { grid-template-columns: 1fr; }
 /* 대표 '간격을 동일하게 만들어': one 8px step between every block and tile of the left panel — no extra margins or paddings.
    (:is(#_, .x) counts as one id however many #_ it lists, so the selector is chained twice to outrank the earlier rules.) */
-html:not(.side-rail) .app-page .profile:is(#_, .profile):is(#_, .profile) { gap: 8px; }
-html:not(.side-rail) .app-page .profile .side-nav:is(#_, .side-nav):is(#_, .side-nav) { padding: 0 !important; margin: 0 !important; gap: 8px; }
+html:not(.side-rail) .app-page .profile:is(#_, .profile):is(#_, .profile) { gap: 5px; }
+html:not(.side-rail) .app-page .profile .side-nav:is(#_, .side-nav):is(#_, .side-nav) { padding: 0 !important; margin: 0 !important; gap: 5px; }
 html:not(.side-rail) .app-page .profile :is(.new-menu, .today-is, .today-rec, .status-msg, .side-tools):is(#_, .new-menu, .today-is, .today-rec, .status-msg, .side-tools):is(#_, .new-menu, .today-is, .today-rec, .status-msg, .side-tools) { margin: 0 !important; padding-top: 0 !important; padding-bottom: 0 !important; }
 html:not(.side-rail) .app-page .profile .new-menu .new-btn:is(#_, .new-btn):is(#_, .new-btn) { margin: 0 !important; }
 html:not(.side-rail) .app-page .profile .new-menu > .new-fold:not(.open) > .new-pop:is(#_, .new-pop):is(#_, .new-pop) { padding: 0 !important; border-width: 0 !important; }
-html:not(.side-rail) .app-page .profile .side-tools:is(#_, .side-tools):is(#_, .side-tools) { gap: 8px; }
+html:not(.side-rail) .app-page .profile .side-tools:is(#_, .side-tools):is(#_, .side-tools) { gap: 5px; }
 html:not(.side-rail) .app-page .profile .new-menu > .new-fold:not(.open) { height: 0; overflow: hidden; }
 /* 대표 '간격 동일하게 수정하라고 했어': the empty 한마디 line was drawn in a colour too light to see, leaving a blank block
    under the attendance text. It is now a readable line, and an empty one takes no room. */

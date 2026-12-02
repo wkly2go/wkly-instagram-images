@@ -32,6 +32,22 @@ function writeSeen(userId: string, n: number) {
 const canNotify = () => typeof window !== 'undefined' && 'Notification' in window
 
 /** 상단 종: 알림함 + PC 알림 + 알람 시각 확인 */
+// 알림을 누르면 가야 할 화면 — 예전 알림은 주소가 뭉뚱그려져(/ · /tasks · /payments) 있어 제목으로 바로잡는다.
+export function notifPath(n: { link?: string | null; title: string }): string | null {
+  const l = n.link ?? ''
+  const t = n.title
+  if (l === '/payments' && t.startsWith('기한 지난 결제')) return '/payments?st=late'
+  if (!l && t.includes('홈페이지 새 ')) return '/sales'
+  if (l === '/tasks') return '/my'
+  if (l === '/') {
+    if (t.startsWith('재무 확인')) return '/payments?st=late'
+    if (t.startsWith('출근 기록')) return '/team?tab=attendance'
+    if (t.startsWith('AI 지시 완료')) return '/agents'
+    if (/기한 초과|지연 할 일|오늘 요약|마감 점검/.test(t)) return '/my'
+  }
+  return l ? normalizePath(l) : null
+}
+
 export function NotificationBell() {
   const { api, me } = useApp()
   const { navigate } = useRouter()
@@ -109,7 +125,7 @@ export function NotificationBell() {
           const pc = new Notification(`[${n.kind}] ${n.title}`, { body: n.body ?? undefined, tag: `wkly-${n.id}`, icon: '/icon-192.png' })
           pc.onclick = () => {
             window.focus()
-            if (n.link) navigate(normalizePath(n.link))
+            { const to = notifPath(n); if (to) navigate(to) }
             pc.close()
           }
         } catch {
@@ -139,7 +155,7 @@ export function NotificationBell() {
       await api.markNotificationsRead([n.id]).catch(() => undefined)
       setTick(t => t + 1)
     }
-    if (n.link) navigate(normalizePath(n.link))
+    { const to = notifPath(n); if (to) navigate(to) }
   }
   const readAll = async () => {
     await api.markNotificationsRead('all').catch(() => undefined)
