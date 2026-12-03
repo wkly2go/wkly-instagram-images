@@ -25,7 +25,7 @@ import { searchSupabaseProspectingClients } from './prospectingClientSearch'
 import type { ApprovalSummary, ResearchSummary } from './types'
 import { createSupabaseMarketingApi } from './marketingApi'
 import { readNavigationCounts } from './navigationCounts'
-import { createPendingReads } from './pendingReads'
+import { createBurstKey, createPendingReads } from './pendingReads'
 import { createSignedUrlCache } from './signedUrlCache'
 import { resolveUploadedRecord } from './uploadRecord'
 import { removeStoredObject } from './storageRemoval'
@@ -148,6 +148,7 @@ export function createSupabaseApi(url: string, key: string): Api {
     auth: { persistSession: true, autoRefreshToken: true },
   })
   const reads = createPendingReads()
+  const roomsKey = createBurstKey('chat_rooms')
   const signedUrls = createSignedUrlCache()
   let activeUserId: string | null = null
   let profileAccess: string | undefined
@@ -368,11 +369,14 @@ export function createSupabaseApi(url: string, key: string): Api {
 
     async listRooms() {
       // v3 는 알림 단계 · 멘션 수까지, v2 는 1:1 대화 멤버(members)까지. 아직 없는 DB 면 예전 함수로
-      const v3 = await sb.rpc('chat_room_summaries_v3')
-      if (!v3.error) return v3.data as ChatRoomSummary[]
-      const v2 = await sb.rpc('chat_room_summaries_v2')
-      if (!v2.error) return v2.data as ChatRoomSummary[]
-      return must(await sb.rpc('chat_room_summaries')) as ChatRoomSummary[]
+      // 같은 신호로 메뉴 숫자 · 채팅 칸 · 비서 창 · 홈이 한꺼번에 부르므로 한 요청을 함께 씀 (2026-12-03)
+      return reads.run(roomsKey(), async () => {
+        const v3 = await sb.rpc('chat_room_summaries_v3')
+        if (!v3.error) return v3.data as ChatRoomSummary[]
+        const v2 = await sb.rpc('chat_room_summaries_v2')
+        if (!v2.error) return v2.data as ChatRoomSummary[]
+        return must(await sb.rpc('chat_room_summaries')) as ChatRoomSummary[]
+      })
     },
     async listSaved() {
       return must(await sb.from('saved_items').select('*').is('done_at', null).order('created_at', { ascending: false }).limit(200)) as SavedItem[]
