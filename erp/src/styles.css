@@ -4273,3 +4273,10 @@ tr.lg-review td:first-child { box-shadow: inset 3px 0 0 var(--ink-mid); }
   .vf-stage .vs-vat-mode { flex: 1 1 112px; }
 }
 .vs-contract { display: flex; flex-direction: column; gap: 1px; white-space: nowrap; }
+
+/* 업체 견적서 바로 보기 (2026-12-03 대표 지시) — 업체 이름 옆 '견적' 버튼 · 펼친 칸의 견적서 줄 */
+.vs-est { display: inline-flex; align-items: center; gap: 3px; flex: none; padding: 0 6px; border: 1px solid var(--blue); background: var(--white, #fff); color: var(--blue); font: 700 var(--fs-cap)/1.6 inherit; cursor: pointer; white-space: nowrap; }
+.vs-est:hover { background: var(--blue); color: #fff; }
+.vf-est { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 0; }
+.vf-est > b { flex: 0 0 96px; font-size: var(--fs-sm); }
+.vf-est .link-btn { display: inline-flex; align-items: center; gap: 4px; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
