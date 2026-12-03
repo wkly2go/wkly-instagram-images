@@ -400,14 +400,15 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
         </div>
       )}
       <div className="vendor-scroll" ref={scrollRef}>
-      <table className="vendor-sum" style={{ minWidth: 64 + 300 + 120 + 110 + stages.length * 120 + 28 }}>
+      <table className="vendor-sum" style={{ minWidth: 64 + 300 + 210 + 160 + stages.length * 160 + 28 }}>
         <colgroup>
           <col style={{ width: 64 }} />
           <col style={{ width: 300 }} />
-          <col style={{ width: 120 }} />
-          <col style={{ width: 110 }} />
+          {/* 계약 · 잔금이 한 줄에 다 보이는 폭 (2026-12-03 대표 지시 '글자 가독가능하게') */}
+          <col style={{ width: 210 }} />
+          <col style={{ width: 160 }} />
           {stages.map(s => (
-            <col key={s.key} style={{ width: 120 }} />
+            <col key={s.key} style={{ width: 160 }} />
           ))}
           <col style={{ width: 28 }} />
         </colgroup>
@@ -466,10 +467,10 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                       {[v.category, v.title !== v.payee ? v.title : null, v.contractType].filter(Boolean).join(' · ')}
                     </span>
                   </td>
-                  <td className="num mono">{v.contract ? (
+                  <td className="num">{v.contract ? (
                     <div className="vs-contract">
                       <span>계약 {manwon(v.contract)}</span>
-                      <span className="t-cap" style={v.contract - v.paid > 0 ? undefined : { color: 'var(--tx-sub)' }}>잔금 {manwon(Math.max(0, v.contract - v.paid)) || '0'}</span>
+                      <span className={`vs-remain${v.contract - v.paid > 0 ? '' : ' zero'}`}>잔금 {manwon(Math.max(0, v.contract - v.paid)) || '0'}</span>
                     </div>
                   ) : <span className="vs-empty">–</span>}</td>
                   <td>
