@@ -1021,3 +1021,12 @@ html:not([data-theme="dark"]) .ast-fab:hover::before { animation-duration: 1.2s;
 .board td .div-select { min-width: 0; max-width: 100%; box-sizing: border-box; text-overflow: ellipsis; }
 .board td:has(> .div-select) { overflow: hidden; }
 @container (max-width: 440px) { .board td:has(> .div-select), .board th:last-child { padding-right: 8px; } }
+
+/* 글자를 더 진하게 (2026-12-03 대표 지시 '글자를 더 진하게') — 밝은 화면에서 제목 · 본문 · 보조 글 색을 한 단계씩 진하게.
+   강조 색 · 막대 · 테두리는 그대로 두고 글자 색만 바꾼다. 어두운 화면은 건드리지 않음 */
+html:not([data-theme="dark"]) {
+  --tx-title: #1c1e22; --tx-body: #2a2d33; --tx-sub: #4f545c; --gray: #4f545c;
+  --v8-ink: #1c1e22; --v8-text: #2a2d33; --v8-sub: #4f545c; --ink-mid: #6b7079;
+}
+html:not([data-theme="dark"]) :is(.input, .select, .textarea)::placeholder { color: #7d828b; opacity: 1; }
+html:not([data-theme="dark"]) :is(.input, .select, .textarea):disabled { color: #4f545c; -webkit-text-fill-color: #4f545c; opacity: 1; }
