@@ -467,7 +467,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                     </span>
                   </td>
                   <td className="num mono">{v.contract ? (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 1, whiteSpace: 'nowrap' }}>
+                    <div className="vs-contract">
                       <span>계약 {manwon(v.contract)}</span>
                       <span className="t-cap" style={v.contract - v.paid > 0 ? undefined : { color: 'var(--tx-sub)' }}>잔금 {manwon(Math.max(0, v.contract - v.paid)) || '0'}</span>
                     </div>
@@ -653,16 +653,16 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                 ) : '–'}</td>
                 {/* 지급(완료) · 미결제 따로 (대표 지시 2026-11-06 "미결제는 지급과 별도로 구분") */}
                 <td className="t-cap mono"><div className="vs-split vs-split-l">
-                  <span className="vs-done">{dir === '지급' ? '지급' : '수금'}<br />{manwon(done) || '0'}</span>
-                  {all - done > 0 ? <span className="vs-total-left">{dir === '지급' ? '미결제' : '미수'}<br />{manwon(all - done)}</span> : null}
+                  <span className="vs-done">{dir === '지급' ? '지급' : '수금'}{' '}{manwon(done) || '0'}</span>
+                  {all - done > 0 ? <span className="vs-total-left">{dir === '지급' ? '미결제' : '미수'}{' '}{manwon(all - done)}</span> : null}
                 </div></td>
                 {totals.map((t, i) => (
                   <td key={stages[i].key} className="num">
                     {t.all ? (
                       <span className="vs-amt vs-split">
                         {manwon(t.all)}
-                        {t.done ? <em className="vs-done">{dir === '지급' ? '지급' : '수금'}<br />{manwon(t.done)}</em> : null}
-                        {t.all > t.done ? <em className="vs-total-left">{dir === '지급' ? '미결제' : '미수'}<br />{manwon(t.all - t.done)}</em> : null}
+                        {t.done ? <em className="vs-done">{dir === '지급' ? '지급' : '수금'}{' '}{manwon(t.done)}</em> : null}
+                        {t.all > t.done ? <em className="vs-total-left">{dir === '지급' ? '미결제' : '미수'}{' '}{manwon(t.all - t.done)}</em> : null}
                       </span>
                     ) : (
                       <span className="vs-empty">–</span>
