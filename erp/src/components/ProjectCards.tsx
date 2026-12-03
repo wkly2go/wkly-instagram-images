@@ -55,17 +55,4 @@ export function ProjectCards({ projects, tasks, scroll = false, limit }: { proje
   )
 }
 
-/** 프로젝트 상세 맨 위 표지 사진 (2026-11-17 Houzz Pro 식) — 대표 사진이 있을 때만 · 드라이브에서 자동으로 고른 사진의 미리보기 */
-export function ProjectCoverBanner({ project }: { project: Project }) {
-  const { api } = useApp()
-  const covers = useAsync(() => api.projectCovers().catch(() => ({})), [], {} as Record<string, string>)
-  const [broken, setBroken] = useState(false)
-  const url = covers.data[project.id]
-  if (!url || broken) return null
-  return (
-    <figure className="proj-cover" style={{ ['--div' as string]: DIVISIONS[projectBrand(project)].color }}>
-      <img src={url} alt={`${project.name} 대표 사진`} loading="lazy" decoding="async" onError={() => setBroken(true)} />
-      <figcaption className="t-cap">대표 사진 · 드라이브 프로젝트 폴더에서 자동으로 고름</figcaption>
-    </figure>
-  )
-}
+// 프로젝트 상세 맨 위 표지 사진 띠는 2026-12-03 대표 지시('이거 삭제해')로 뺌 — 카드 목록의 대표 사진은 그대로
