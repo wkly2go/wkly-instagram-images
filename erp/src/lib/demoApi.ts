@@ -2766,8 +2766,9 @@ export function createDemoApi(): Api {
       throw new Error('체험 모드에서는 드라이브에 올릴 수 없습니다.')
     },
     async inboxUploadDone() {},
-    async listProjectDocs() {
-      return []
+    async listProjectDocs(projectId) {
+      // 체험 모드: 업체 견적서 바로 보기 화면을 볼 수 있게 보기 한 건
+      return [{ id: 'demo-estimate-1', project_id: projectId, kind: '견적서' as const, name: '[그린테이블] 그린테이블_견적서_1차.pdf', url: 'https://example.com/demo-estimate.pdf', created_by: null, created_at: '2026-12-01T02:00:00.000Z' }]
     },
     async addProjectDoc() {},
     async removeProjectDoc() {},
