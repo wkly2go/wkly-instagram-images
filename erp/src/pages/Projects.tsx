@@ -34,7 +34,7 @@ import { Gantt, MonthCalendar, SentTasks, TaskAssignModal, WeekView } from './Sc
 import { OverdueCleanup, PendingReports, useWorkReports } from '../components/WorkReports'
 import { ask } from '../components/Ask'
 import { TaskDetailPage } from '../components/TaskDetailPage'
-import { ProjectCards, ProjectCoverBanner } from '../components/ProjectCards'
+import { ProjectCards } from '../components/ProjectCards'
 import { NEXT_TASK_STATUS, TaskBoard, alarmLabel } from '../components/TaskBoard'
 
 interface Data {
@@ -764,7 +764,6 @@ function ProjectDetail({ project: p, data, onEdit, onBack, panel = false }: { pr
       </nav>
       </div>
       {/* 표지 사진 (2026-11-17 Houzz Pro 식 · 드라이브 사진에서 자동) */}
-      <ProjectCoverBanner key={p.id} project={p} />
       {/* 2026-11-28 대표 '(피그잼 · 피그마 칸) 삭제하고 화이트보드를 상단으로': the whiteboard is the first section; the Figma section
           is gone from this screen (linked Figma files stay in the DB and still feed the whiteboard's 피그마 불러오기) */}
       <ProjectBoards project={p} />
