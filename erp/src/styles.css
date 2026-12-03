@@ -4249,3 +4249,27 @@ tr.lg-review td:first-child { box-shadow: inset 3px 0 0 var(--ink-mid); }
 @media (max-width: 760px) { .sales-pipe-row { grid-template-columns: repeat(4, minmax(0, 1fr)); } .sales-pipe-row li::before { display: none; } }
 /* 문서를 못 받았을 때 (2026-11-21 · 구글로 보내지 않고 인트라넷 안에서 다시 시도 · 내려받기) */
 .doc-full-fail { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 24px; text-align: center; }
+
+/* 협력업체 관리 펼친 칸: 빈 여백 없이 한 줄로 · 좁으면 줄바꿈 (2026-12-03 대표 지시 '여백 만들지 말고 한 줄로 · 반응형')
+   - 업체 정보 칸은 폭을 나눠 가져 한 줄을 꽉 채움 (비고도 같은 줄)
+   - 선금 · 중도금 · 잔금은 세로 카드 대신 단계마다 가로 한 줄 */
+.vf-grid { display: flex; flex-wrap: wrap; gap: 8px 10px; }
+.vf-grid > .vf-field { flex: 1 1 120px; }
+.vf-grid > .vf-field.wide { flex: 2 1 200px; grid-column: auto; }
+.vf-stages { display: flex; flex-direction: column; gap: 6px; }
+.vf-stage { flex-direction: row; flex-wrap: wrap; align-items: flex-end; gap: 6px 10px; padding: 6px 10px; }
+.vf-stage > b { flex: 0 0 96px; min-height: 32px; display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.vf-stage > .vf-field { flex: 1 1 130px; }
+.vf-stage > .vf-field:last-child { flex: 3 1 220px; }
+.vf-stage > .vf-field textarea.input { height: 32px; min-height: 32px !important; padding-top: 6px; padding-bottom: 6px; }
+.vf-stage .vs-vat-mode { flex: 0 0 112px; width: auto; height: 32px; }
+.vf-stage .vs-inv { flex: none; min-height: 32px; white-space: nowrap; }
+.vf-stage .vs-vat-sum { flex: 0 1 auto; align-self: center; }
+.vf-stage .vs-copy-prev { flex: none; min-height: 32px; }
+.vf-addmid { min-height: 36px; }
+@media (max-width: 760px) {
+  .vf-stage > b { flex-basis: 100%; min-height: 0; }
+  .vf-stage > .vf-field { flex-basis: 120px; }
+  .vf-stage .vs-vat-mode { flex: 1 1 112px; }
+}
+.vs-contract { display: flex; flex-direction: column; gap: 1px; white-space: nowrap; }
