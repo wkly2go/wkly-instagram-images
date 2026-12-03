@@ -636,7 +636,43 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                                     </option>
                                   ))}
                                 </select>
-                                {cur && (cur.vat ?? 0) > 0 && <span className="t-cap vs-vat-sum">공급가 {money(supplyOf(cur))} · 부가세 {money(cur.vat)}<br />합계 <b>{money(cur.amount)}원</b></span>}
+                                {/* 모든 매입 · 매출 단계에 부가세 항목 (2026-12-03 대표 지시 '모든 매입매출에는 부가세항목을 넣어')
+                                    공급가 · 부가세 · 합계를 늘 보여 주고, 부가세는 계산서 금액과 다르면 직접 고칠 수 있음 (합계는 그대로 · 공급가가 바뀜) */}
+                                <div className="vf-vat">
+                                  <label className="vf-field">
+                                    <span>공급가</span>
+                                    <input className="input num" value={cur ? money(supplyOf(cur)) : ''} readOnly tabIndex={-1} placeholder="–" aria-label={`${s.label} 공급가`} />
+                                  </label>
+                                  <label className="vf-field">
+                                    <span>부가세</span>
+                                    <input
+                                      key={`${cur?.id ?? 'new'}-${cur?.amount ?? 0}-${cur?.vat ?? 0}`}
+                                      className="input num"
+                                      inputMode="numeric"
+                                      defaultValue={cur ? money(cur.vat ?? 0) || '0' : ''}
+                                      disabled={!cur}
+                                      placeholder="–"
+                                      aria-label={`${s.label} 부가세`}
+                                      title={cur ? '자동 계산 · 계산서의 부가세와 다르면 직접 고치세요 (합계는 그대로)' : '금액을 먼저 넣어 주세요'}
+                                      onBlur={e => {
+                                        if (!cur) return
+                                        const n = parseMoney(e.target.value)
+                                        if (n === (cur.vat ?? 0)) return
+                                        if (n < 0 || n >= cur.amount) {
+                                          toast('부가세는 0 이상이고 합계보다 작아야 합니다.')
+                                          e.target.value = money(cur.vat ?? 0) || '0'
+                                          return
+                                        }
+                                        void run(() => api.savePayment({ id: cur.id, vat: n }), `${v.payee} ${s.label} 부가세를 고쳤습니다.`)
+                                      }}
+                                      onKeyDown={blurOnEnter}
+                                    />
+                                  </label>
+                                  <label className="vf-field">
+                                    <span>합계</span>
+                                    <input className="input num" value={cur ? money(cur.amount) : ''} readOnly tabIndex={-1} placeholder="–" aria-label={`${s.label} 합계`} style={{ fontWeight: 700 }} />
+                                  </label>
+                                </div>
                                 {monthly && !cur && v.months[shiftMonth(s.key, -1)] && (
                                   <button type="button" className="link-btn t-cap vs-copy-prev" onClick={() => copyPrev(v, s.key)} disabled={busy}>
                                     지난달과 같게 {money(v.months[shiftMonth(s.key, -1)].amount)}원
