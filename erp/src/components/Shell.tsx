@@ -414,6 +414,41 @@ function ProfilePanel({ summary, active }: { summary: Summary; active: TabKey })
     }
   }
 
+  // 인트라넷에 들어오면 바로 출근 (대표 지시 2026-12-03 '로그인하면 출근으로 변경해')
+  //  - 오늘 출근 확인이 아직 없을 때 하루 한 번만 · 휴가 · 외근 · 재택으로 둔 날은 건드리지 않음
+  //  - 휴대폰은 예전처럼 직접 확인 (밖에서 열어도 출근이 되면 안 되므로 · 휴대폰 출근은 승인 절차가 따로 있음)
+  const autoPunched = useRef(false)
+  const attRef = useRef(att)
+  attRef.current = att
+  const statusRef = useRef(me.today_status)
+  statusRef.current = me.today_status
+  useEffect(() => {
+    if (accessSource() === 'mobile') return
+    // 근태 기록을 불러올 시간을 조금 준 뒤, 그때도 출근 확인이 없으면 넣음
+    const t = window.setTimeout(() => {
+      if (autoPunched.current || attRef.current?.checkin_at) return
+      if (statusRef.current === '휴가' || statusRef.current === '외근' || statusRef.current === '재택') return
+      const key = `wkly-auto-punch-${me.id}`
+      const day = todayKey()
+      try {
+        if (localStorage.getItem(key) === day) return
+        localStorage.setItem(key, day)
+      } catch {
+        /* 저장을 못 해도 이번 한 번은 진행 */
+      }
+      autoPunched.current = true
+      void api
+        .punchAttendance('출근', accessSource())
+        .then(r => {
+          toast(`출근 확인 · ${hm(r.at) ?? ''} (들어오면 자동)`)
+          bump()
+        })
+        .catch(() => undefined)
+    }, 4000)
+    return () => window.clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [me.id])
+
   const save = async (patch: { today_status?: TodayStatus; status_message?: string | null }) => {
     try {
       await api.updateProfile(me.id, patch)
@@ -453,7 +488,7 @@ function ProfilePanel({ summary, active }: { summary: Summary; active: TabKey })
         </button>
       </div>
       <span className="today-rec t-meta">
-        {att?.checkin_at ? `출근 확인 ${hm(att.checkin_at)}${att.kind && att.kind !== '출근' ? ` · ${att.kind}` : ''}${att.checkout_at ? ` · 퇴근 ${hm(att.checkout_at)}` : ''}` : '오늘 출근 확인 전 — 고르고 확인을 눌러 주세요'}
+        {att?.checkin_at ? `출근 확인 ${hm(att.checkin_at)}${att.kind && att.kind !== '출근' ? ` · ${att.kind}` : ''}${att.checkout_at ? ` · 퇴근 ${hm(att.checkout_at)}` : ''}` : '오늘 출근 확인 전 — PC 로 들어오면 자동, 휴대폰은 확인을 눌러 주세요'}
       </span>
       {editing ? (
         <div className="status-msg">
