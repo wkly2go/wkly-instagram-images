@@ -12,11 +12,12 @@ import { uploadLarge } from '../lib/gdrive'
 import type { ProjectDoc } from '../lib/api'
 import type { Client, Project } from '../lib/types'
 import { openLink } from './WebSearch'
+import { clientEstimates } from '../lib/vendorDocs'
 
 const norm = (s: string) => s.replace(/\s|㈜|\(주\)|주식회사/g, '').toLowerCase()
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-export function TaxInfo({ projectId, payee }: { projectId: string; payee: string }) {
+export function TaxInfo({ projectId, payee, vendorNames = [] }: { projectId: string; payee: string; vendorNames?: string[] }) {
   const { api, version, bump, toast } = useApp()
   const { busy, run } = useAction()
   const { data } = useAsync(
@@ -36,7 +37,8 @@ export function TaxInfo({ projectId, payee }: { projectId: string; payee: string
   const [eup, setEup] = useState<number | null>(null)
   const [edrag, setEdrag] = useState(false)
   const epick = useRef<HTMLInputElement>(null)
-  const estimates = data.docs.filter(d => d.kind === '견적서')
+  // 매입 업체가 준 견적서('[업체명] …')는 업체 줄에서 따로 보이므로 여기서는 뺌
+  const estimates = clientEstimates(data.docs, vendorNames)
   const client = data.clients.find(c => c.id === data.project?.client_id) ?? data.clients.find(c => norm(c.name) === norm(payee))
 
   /** 거래처가 없으면 만들고 프로젝트에 연결 */
