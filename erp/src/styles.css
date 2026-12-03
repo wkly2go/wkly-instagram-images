@@ -4280,3 +4280,34 @@ tr.lg-review td:first-child { box-shadow: inset 3px 0 0 var(--ink-mid); }
 .vf-est { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 0; }
 .vf-est > b { flex: 0 0 96px; font-size: var(--fs-sm); }
 .vf-est .link-btn { display: inline-flex; align-items: center; gap: 4px; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 단계별 입력 칸(선금 · 중도금 · 잔금)을 카드로 (2026-12-03 대표 지시 '카드형태로 수정해')
+   - 단계마다 카드 한 장, 화면 폭에 맞춰 옆으로 나란히 · 좁으면 아래로
+   - 카드 안: 머리(단계 · 결제 완료) / 금액 · 부가세 / 공급가 · 합계 / 예정일 · 결제일 / 계산서 / 메모 */
+.vf-stages { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; align-items: stretch; }
+.vf-stage { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 10px; align-items: end; align-content: start; padding: 0 12px 12px; border: 1px solid var(--line); border-top: 3px solid var(--tx-sub, #4f545c); border-radius: 8px; background: var(--white); box-shadow: 0 1px 2px rgba(0, 0, 0, .05); }
+.vf-stage.done { border-color: var(--line); border-top-color: var(--blue); background: var(--white); }
+.vf-stage > * { grid-column: 1 / -1; min-width: 0; }
+.vf-stage > b { flex: none; display: flex; align-items: center; justify-content: flex-start; gap: 8px; min-height: 36px; margin: 0 -12px; padding: 0 12px; border-bottom: 1px solid var(--line); font-size: var(--fs-body); color: var(--tx-title, #1c1e22); }
+.vf-stage > b .icon-btn { margin-left: auto; float: none !important; }
+.vf-stage > b .vf-done { margin-left: 0; color: var(--blue); font-weight: 700; }
+.vf-stage > .vf-field { flex: none; grid-column: auto; }
+.vf-stage > .vf-field:last-child { grid-column: 1 / -1; }
+.vf-stage > .vf-field textarea.input { height: 52px; min-height: 52px !important; }
+.vf-stage .vs-vat-mode { grid-column: auto; flex: none; width: 100%; height: 32px; }
+.vf-stage .vs-vat-sum { align-self: start; }
+.vf-stage .vs-vat-sum br { display: none; }
+.vf-stage .vs-vat-sum b { margin-left: 6px; }
+.vf-stage .vs-inv { min-height: 24px; }
+.vf-stage .vs-copy-prev { text-align: left; min-height: 0; }
+.vf-addmid { min-height: 120px; border-radius: 8px; }
+@media (max-width: 760px) {
+  .vf-stages { grid-template-columns: 1fr; }
+  .vf-stage > b { flex-basis: auto; min-height: 36px; }
+  .vf-addmid { min-height: 44px; }
+}
+.vf-stage .vf-vat { display: grid; grid-template-columns: 1fr; gap: 4px; padding: 6px 8px; border: 1px solid var(--line, #e3e5e8); border-radius: 6px; }
+.vf-stage .vf-vat .vf-field { flex-direction: row; align-items: center; gap: 8px; }
+.vf-stage .vf-vat .vf-field > span { flex: 0 0 52px; text-align: left; }
+.vf-stage .vf-vat .vf-field .input { flex: 1 1 auto; height: 28px; }
+.vf-stage .vf-vat .input[readonly] { background: var(--paper, #f6f6f6); color: var(--tx-body, #2a2d33); }
