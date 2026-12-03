@@ -147,7 +147,41 @@ export default function App() {
       // 앱 전체를 새로 고치지 않고 채팅 숫자 · 방 목록만 (2026-10-26 채팅 속도)
       pokeChat()
     })
-    const offChanges = api.subscribeChanges(['approvals', 'profiles'], bump)
+    // 속도 (2026-12-03 대표 '전체가 느려요'): 예전에는 팀원 한 명의 상태 · 출근 확인(profiles)이나 결재 한 건이 바뀔 때마다
+    //  열려 있는 모든 화면이 같은 순간에 전체 자료를 다시 불러와 서버가 몰렸음(한 번에 200건 넘게 · 건당 3~5초).
+    //  - profiles 가 바뀌면 팀원 목록만 다시 (전체 새로 고침 없음)
+    //  - approvals 가 바뀌면 잠깐 모았다가 화면마다 조금씩 다른 때에 한 번만 · 안 보이는 탭은 다시 볼 때
+    let profTimer = 0
+    let bumpTimer = 0
+    let pendingBump = false
+    const jitter = (base: number, spread: number) => base + Math.random() * spread
+    const reloadProfilesSoon = () => {
+      window.clearTimeout(profTimer)
+      profTimer = window.setTimeout(() => void api.listProfiles().then(setProfiles).catch(() => undefined), jitter(600, 1800))
+    }
+    const bumpSoon = () => {
+      if (document.hidden) {
+        pendingBump = true
+        return
+      }
+      window.clearTimeout(bumpTimer)
+      bumpTimer = window.setTimeout(bump, jitter(1500, 3500))
+    }
+    const onVisible = () => {
+      if (document.hidden || !pendingBump) return
+      pendingBump = false
+      bumpSoon()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    const offProfiles = api.subscribeChanges(['profiles'], reloadProfilesSoon)
+    const offApprovals = api.subscribeChanges(['approvals'], bumpSoon)
+    const offChanges = () => {
+      offProfiles()
+      offApprovals()
+      document.removeEventListener('visibilitychange', onVisible)
+      window.clearTimeout(profTimer)
+      window.clearTimeout(bumpTimer)
+    }
     return () => {
       offMsg()
       offChanges()
