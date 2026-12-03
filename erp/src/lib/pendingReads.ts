@@ -31,3 +31,21 @@ export function createPendingReads() {
     },
   }
 }
+
+/**
+ * 같은 순간에 몰린 호출만 한 요청으로 묶는 열쇠 (2026-12-03 채팅방 요약이 한 화면에서 여러 번 불리던 것)
+ *  - 첫 호출 뒤 windowMs 안에 온 호출은 같은 열쇠 → 진행 중 요청을 함께 씀
+ *  - 그 뒤 호출은 새 열쇠 → 새로 불러옴 (새 메시지 뒤 오래된 응답을 돌려쓰지 않음)
+ */
+export function createBurstKey(prefix: string, windowMs = 150, now: () => number = () => Date.now()) {
+  let startedAt = -Infinity
+  let n = 0
+  return () => {
+    const t = now()
+    if (t - startedAt > windowMs) {
+      startedAt = t
+      n++
+    }
+    return `${prefix}:${n}`
+  }
+}
