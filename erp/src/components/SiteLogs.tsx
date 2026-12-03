@@ -1,10 +1,10 @@
 import { DocContent } from './DocFullText'
-import { DayReport, SiteEntryBar } from './SiteDaily'
+import { DayReport, SiteEntryBar, isSiteExpense } from './SiteDaily'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { Camera, ExternalLink, Pencil, Printer, Trash2, X } from 'lucide-react'
 import { useAction, useApp, useAsync } from '../lib/app'
 import { shortDate, weekday } from '../lib/date'
-import { SITE_SIGNERS, SITE_TRADES, type Client, type MaterialMove, type Project, type SiteLabor, type SiteLog, type SiteMaterial, type SiteSigner } from '../lib/types'
+import { SITE_SIGNERS, SITE_TRADES, type Client, type MaterialMove, type Payment, type Project, type SiteLabor, type SiteLog, type SiteMaterial, type SiteSigner } from '../lib/types'
 import { Board } from './Board'
 import { Button, Help, SectionHead } from './ui'
 import { ask } from './Ask'
@@ -29,6 +29,9 @@ export function SiteLogsSection({ project, always, clients = [] }: { project: Pr
   const { api, version } = useApp()
   const { data: logs } = useAsync(() => api.listSiteLogs(project.id), [project.id, version], [] as SiteLog[])
   const { data: moves } = useAsync(() => api.listMaterialMoves(project.id).catch(() => [] as MaterialMove[]), [project.id, version], [] as MaterialMove[])
+  // 작업일지에서 적은 경비 · 구매 (지급 중 메모가 '[현장 경비]'로 시작하는 것)
+  const { data: expenses } = useAsync(() => api.listPayments({ projectId: project.id }).then(list => list.filter(isSiteExpense)).catch(() => [] as Payment[]), [project.id, version], [] as Payment[])
+  const expOf = (d: string) => expenses.filter(p => p.paid_date === d && p.status !== '취소').reduce((n, p) => n + p.amount, 0)
   const [editId, setEditId] = useState<string | null>(null)
   // 별도 화면 대신 그 줄 바로 아래로 펼쳐서 작성 · 보기 (대표 지시 2026-10-31 "이 화면에서 작성, 아래로 펼쳐지는 형태로")
   const [openId, setOpenId] = useState<string | null>(null)
@@ -42,7 +45,7 @@ export function SiteLogsSection({ project, always, clients = [] }: { project: Pr
       <SectionHead
         title="현장 작업일지"
         count={logs.length ? `${logs.length}장` : undefined}
-        right={<Help text="작업 · 인원 · 자재 입고/출고/반품 · 특이사항을 한 건씩 기록하면 날짜별 보고서로 묶입니다. 날짜 줄을 누르면 그날 보고서가 아래로 펼쳐집니다(결재 · 인쇄)." />}
+        right={<Help text="작업 · 인원 · 자재 입고/출고/반품 · 경비 · 구매(구매물품 · 운영비 · 교통비 · 식대 등) · 특이사항을 한 건씩 기록하면 날짜별 보고서로 묶입니다. 날짜 줄을 누르면 그날 보고서가 아래로 펼쳐집니다(결재 · 인쇄)." />}
       />
       <SiteEntryBar project={project} logs={logs} clients={clients} moves={moves} />
       <Board<SiteLog>
@@ -57,7 +60,7 @@ export function SiteLogsSection({ project, always, clients = [] }: { project: Pr
           editId === l.id ? (
             <SiteLogSheet key={l.id + l.updated_at} log={l} all={logs} project={project} onClose={() => (setEditId(null), setOpenId(l.id))} />
           ) : openId === l.id ? (
-            <DayReport project={project} log={l} moves={moves} onEdit={() => (setOpenId(null), setEditId(l.id))} />
+            <DayReport project={project} log={l} moves={moves} expenses={expenses} onEdit={() => (setOpenId(null), setEditId(l.id))} />
           ) : previewId === l.id ? (
             <DrivePreview key={l.id} log={l} onEdit={() => (setPreviewId(null), setEditId(l.id))} onClose={() => setPreviewId(null)} />
           ) : null
@@ -74,6 +77,7 @@ export function SiteLogsSection({ project, always, clients = [] }: { project: Pr
           },
           { key: 'crew', label: '인원(주/야)', width: 80, kind: 'num', cell: l => `${l.labor.reduce((n, x) => n + (x.day || 0), 0)} / ${l.labor.reduce((n, x) => n + (x.night || 0), 0)}` },
           { key: 'mat', label: '자재', width: 90, kind: 'num', cell: l => won(matOf(l.log_date) + l.materials.reduce((n, m) => n + (m.amount || 0), 0)) },
+          { key: 'exp', label: '경비', width: 90, kind: 'num', cell: l => won(expOf(l.log_date)) },
           {
             key: 'drive',
             label: '드라이브',
