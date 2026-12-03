@@ -9,14 +9,17 @@
 import { byMonth, monthKey, monthStage, shiftDate, shiftMonth } from '../lib/monthlyPay'
 import { VAT_MODES, loadVatModes, saveVatMode, vatFromInput, vatInputValue, vatModeOf, vatSwitch, type VatMode } from '../lib/vatMode'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Copy, Plus, X } from 'lucide-react'
-import { useAction, useApp } from '../lib/app'
+import { ChevronLeft, ChevronRight, Copy, FileText, Plus, Upload, X } from 'lucide-react'
+import { useAction, useApp, useAsync } from '../lib/app'
+import type { ProjectDoc } from '../lib/api'
+import { uploadLarge } from '../lib/gdrive'
+import { clientEstimates, docLabel, vendorDocName, vendorEstimates } from '../lib/vendorDocs'
 import { manwon, todayKey } from '../lib/date'
 import { SALES_CATEGORY, categoryForDirection, isDone, withSalesCategory } from '../lib/finance'
 import { CONTRACT_TYPES, type BudgetLine, type Payment, type ProjectFinance } from '../lib/types'
 import { Button } from './ui'
 import { openVendor } from './RightSchedule'
-import { showPanel } from './WebSearch'
+import { openLink, showPanel } from './WebSearch'
 import { TaxInfo } from './TaxInfo'
 
 type Patch = Partial<Payment>
@@ -73,9 +76,33 @@ function slot(items: Payment[]) {
 }
 
 export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, monthly = false, client }: { projectId: string; payments: Payment[]; all: Payment[]; lines: BudgetLine[]; finance: ProjectFinance | undefined; onOpen: (p: Payment) => void; monthly?: boolean; client?: { id: string; name: string } | null }) {
-  const { api, toast } = useApp()
+  const { api, toast, version } = useApp()
   const { busy, run } = useAction()
   const scrollRef = useRef<HTMLDivElement>(null)
+  // 업체 견적서 (2026-12-03 대표 지시 '업체 견적 바로 볼 수 있도록 만들어'): 업체 줄의 '견적' 버튼으로 바로 열기 · 펼친 칸에서 올리기
+  const [docTick, setDocTick] = useState(0)
+  const { data: docs } = useAsync(() => api.listProjectDocs(projectId).catch(() => [] as ProjectDoc[]), [projectId, version, docTick], [] as ProjectDoc[])
+  const estPick = useRef<HTMLInputElement>(null)
+  const estFor = useRef<string | null>(null)
+  const [estUp, setEstUp] = useState<{ payee: string; ratio: number } | null>(null)
+  const uploadVendorEstimate = async (payee: string | null, file: File | undefined) => {
+    if (!payee || !file || estUp) return
+    try {
+      setEstUp({ payee, ratio: 0 })
+      const mime = file.type || 'application/octet-stream'
+      const s = await api.inboxUploadStart(projectId, { name: file.name, mime, size: file.size })
+      const g = await uploadLarge('', file, s.folder_id, async () => s.url, r => setEstUp({ payee, ratio: r }))
+      if (!g.id) throw new Error('올린 뒤 파일 정보를 받지 못했습니다.')
+      await api.inboxUploadDone(projectId, { file_id: g.id, folder_id: s.folder_id, kind: s.kind, name: file.name })
+      await api.addProjectDoc({ project_id: projectId, kind: '견적서', name: vendorDocName(payee, file.name), url: g.webViewLink ?? `https://drive.google.com/file/d/${g.id}/view` })
+      setDocTick(t => t + 1)
+      toast(`${payee} 견적서를 올렸습니다.`)
+    } catch (e) {
+      toast(e instanceof Error ? e.message : '견적서를 올리지 못했습니다.')
+    } finally {
+      setEstUp(null)
+    }
+  }
   const today = todayKey()
   // 업체마다 따로 더한 빈 중도금 칸 수 (2026-12-01 대표 '불필요한 중도금 삭제하게' — 예전엔 한 업체에서 칸을 더하면 모든 업체 카드에 빈 칸이 생김)
   const [extraMid, setExtraMid] = useState<Record<string, number>>({})
@@ -399,6 +426,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
           <span className="t-cap">경영업무는 매달 정기 입출금이라 월별 칸으로 봅니다 · 빈 달은 '지난달과 같게'로 채웁니다</span>
         </div>
       )}
+      <input ref={estPick} type="file" hidden accept=".pdf,image/*,.xls,.xlsx,.doc,.docx,.hwp,.hwpx" onChange={e => (void uploadVendorEstimate(estFor.current, e.target.files?.[0]), (e.target.value = ''))} />
       <div className="vendor-scroll" ref={scrollRef}>
       <table className="vendor-sum" style={{ minWidth: 64 + 300 + 210 + 160 + stages.length * 160 + 28 }}>
         <colgroup>
@@ -431,6 +459,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
             const rate = v.contract ? Math.round((v.paid / v.contract) * 100) : null
             const open = openKey === v.key
             const rowKey = `${v.key}:${v.items.map(p => p.updated_at).join()}:${v.line?.updated_at ?? ''}`
+            const est = v.dir === '수금' ? clientEstimates(docs, vendors.filter(x => x.dir !== '수금').map(x => x.payee)) : vendorEstimates(docs, v.payee)
             return (
               <Fragment key={rowKey}>
                 <tr className={`vs-row${open ? ' open' : ''}`} onClick={() => setOpenKey(open ? null : v.key)}>
@@ -459,6 +488,11 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                           {/* 예금주는 업체 이름과 다를 때만 (같으면 마우스를 올리면 보임) */}
                           {[v.bank, v.account, v.holder && !norm(v.holder).includes(norm(v.payee)) && !norm(v.payee).includes(norm(v.holder)) ? `(${v.holder})` : null].filter(Boolean).join(' ')}
                           <Copy size={11} />
+                        </button>
+                      )}
+                      {est[0] && (
+                        <button type="button" className="vs-est" title={`견적서 열기 — ${docLabel(est[0].name)}${est.length > 1 ? ` (외 ${est.length - 1}개는 줄을 펼치면 보임)` : ''}`} onClick={e => (e.stopPropagation(), openLink(est[0].url))}>
+                          <FileText size={11} /> 견적{est.length > 1 ? ` ${est.length}` : ''}
                         </button>
                       )}
                     </span>
@@ -535,7 +569,30 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                             true,
                           )}
                         </div>
-                        {v.dir === '수금' && <TaxInfo projectId={projectId} payee={v.payee} />}
+                        {v.dir === '수금' && <TaxInfo projectId={projectId} payee={v.payee} vendorNames={vendors.filter(x => x.dir !== '수금').map(x => x.payee)} />}
+                        {v.dir !== '수금' && (
+                          <div
+                            className="vf-est"
+                            onDragOver={e => {
+                              if ([...e.dataTransfer.types].includes('Files')) e.preventDefault()
+                            }}
+                            onDrop={e => {
+                              e.preventDefault()
+                              void uploadVendorEstimate(v.payee, e.dataTransfer.files[0])
+                            }}
+                          >
+                            <b>견적서</b>
+                            {est.length === 0 && <span className="t-cap">아직 없습니다 · 올리면 업체 줄의 '견적' 버튼으로 바로 열립니다</span>}
+                            {est.map(d => (
+                              <button key={d.id} type="button" className="link-btn" onClick={() => openLink(d.url)} title={`열기 · ${d.created_at.slice(0, 10)}`}>
+                                <FileText size={13} /> {docLabel(d.name)}
+                              </button>
+                            ))}
+                            <button type="button" className="btn btn-outline btn-sm" disabled={estUp != null} onClick={() => ((estFor.current = v.payee), estPick.current?.click())}>
+                              <Upload size={12} /> {estUp?.payee === v.payee ? `올리는 중 ${Math.round(estUp.ratio * 100)}%` : '견적서 올리기 (끌어다 놓기)'}
+                            </button>
+                          </div>
+                        )}
                         <div className="vf-stages">
                           {stagesOf(v).map(s => {
                             const cur = pick(v, s.key)
@@ -579,7 +636,43 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                                     </option>
                                   ))}
                                 </select>
-                                {cur && (cur.vat ?? 0) > 0 && <span className="t-cap vs-vat-sum">공급가 {money(supplyOf(cur))} · 부가세 {money(cur.vat)}<br />합계 <b>{money(cur.amount)}원</b></span>}
+                                {/* 모든 매입 · 매출 단계에 부가세 항목 (2026-12-03 대표 지시 '모든 매입매출에는 부가세항목을 넣어')
+                                    공급가 · 부가세 · 합계를 늘 보여 주고, 부가세는 계산서 금액과 다르면 직접 고칠 수 있음 (합계는 그대로 · 공급가가 바뀜) */}
+                                <div className="vf-vat">
+                                  <label className="vf-field">
+                                    <span>공급가</span>
+                                    <input className="input num" value={cur ? money(supplyOf(cur)) : ''} readOnly tabIndex={-1} placeholder="–" aria-label={`${s.label} 공급가`} />
+                                  </label>
+                                  <label className="vf-field">
+                                    <span>부가세</span>
+                                    <input
+                                      key={`${cur?.id ?? 'new'}-${cur?.amount ?? 0}-${cur?.vat ?? 0}`}
+                                      className="input num"
+                                      inputMode="numeric"
+                                      defaultValue={cur ? money(cur.vat ?? 0) || '0' : ''}
+                                      disabled={!cur}
+                                      placeholder="–"
+                                      aria-label={`${s.label} 부가세`}
+                                      title={cur ? '자동 계산 · 계산서의 부가세와 다르면 직접 고치세요 (합계는 그대로)' : '금액을 먼저 넣어 주세요'}
+                                      onBlur={e => {
+                                        if (!cur) return
+                                        const n = parseMoney(e.target.value)
+                                        if (n === (cur.vat ?? 0)) return
+                                        if (n < 0 || n >= cur.amount) {
+                                          toast('부가세는 0 이상이고 합계보다 작아야 합니다.')
+                                          e.target.value = money(cur.vat ?? 0) || '0'
+                                          return
+                                        }
+                                        void run(() => api.savePayment({ id: cur.id, vat: n }), `${v.payee} ${s.label} 부가세를 고쳤습니다.`)
+                                      }}
+                                      onKeyDown={blurOnEnter}
+                                    />
+                                  </label>
+                                  <label className="vf-field">
+                                    <span>합계</span>
+                                    <input className="input num" value={cur ? money(cur.amount) : ''} readOnly tabIndex={-1} placeholder="–" aria-label={`${s.label} 합계`} style={{ fontWeight: 700 }} />
+                                  </label>
+                                </div>
                                 {monthly && !cur && v.months[shiftMonth(s.key, -1)] && (
                                   <button type="button" className="link-btn t-cap vs-copy-prev" onClick={() => copyPrev(v, s.key)} disabled={busy}>
                                     지난달과 같게 {money(v.months[shiftMonth(s.key, -1)].amount)}원
