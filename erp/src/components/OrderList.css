@@ -1,0 +1,34 @@
+/* 현장 발주 리스트 (2026-12-03) — 계약서 · 견적서 칸 아래 한 줄 전체. 표는 이 칸 안에서만 좌우 · 위아래 스크롤 */
+.order-list { flex: 1 1 100%; width: 100%; max-width: 100%; min-width: 0; overflow: hidden; display: flex; flex-direction: column; gap: 6px; }
+.ol-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.ol-toggle { display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding: 4px 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-align: left; flex: 1 1 240px; }
+.ol-toggle .tx-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ol-filter { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); }
+.ol-filter select { height: 30px; min-width: 110px; }
+.ol-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: var(--fs-cap); }
+.ol-chip { display: inline-block; width: 12px; height: 12px; margin-left: 6px; border: 1px solid var(--fx-stroke, #d9dce1); }
+.ol-chip.ok, .ol-row.ok td { background: #e6f1e3; }
+.ol-chip.guess, .ol-row.guess td { background: #fdf3d6; }
+.ol-scroll { overflow: auto; max-width: 100%; max-height: min(70vh, 720px); border: 1px solid var(--fx-stroke, #d9dce1); background: #fff; }
+.ol-table { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; font-size: var(--fs-sm); color: var(--tx-body, #2a2d33); }
+.ol-table th { position: sticky; top: 0; z-index: 1; padding: 6px 8px; background: #3d4148; color: #fff; font-weight: 600; white-space: nowrap; text-align: center; border-right: 1px solid #565b63; }
+.ol-table td { padding: 2px 4px; border-bottom: 1px solid var(--fx-stroke, #e3e5e8); border-right: 1px solid var(--fx-stroke, #eceef1); background: #fff; white-space: nowrap; vertical-align: middle; }
+.ol-table td.n { text-align: right; padding: 2px 8px; font-variant-numeric: tabular-nums; }
+.ol-table td.c { text-align: center; }
+.ol-table input.ol-in, .ol-table select.ol-in { width: 100%; box-shadow: none; min-width: 0; height: 28px; padding: 0 6px; border: 1px solid transparent !important; border-radius: 3px !important; background: transparent !important; color: inherit; font: inherit; text-overflow: ellipsis; }
+.ol-table input.ol-in:hover, .ol-table select.ol-in:hover { border-color: var(--fx-stroke, #d9dce1) !important; }
+.ol-table input.ol-in:focus, .ol-table select.ol-in:focus { border-color: var(--ink-strong, #2a2d33) !important; background: #fff !important; outline: none; }
+.ol-table input.ol-num { text-align: right; font-variant-numeric: tabular-nums; }
+.ol-table .w-sec { width: 190px; } .ol-table .w-code { width: 70px; } .ol-table .w-item { width: 230px; } .ol-table .w-spec { width: 300px; }
+.ol-table .w-unit { width: 56px; } .ol-table .w-qty { width: 64px; } .ol-table .w-won { width: 104px; } .ol-table .w-src { width: 118px; }
+.ol-table .w-vendor { width: 120px; } .ol-table .w-note { width: 280px; }
+.ol-table td[class^='w-'] .ol-table input.ol-in, .ol-table select.ol-in { width: 100%; box-shadow: none; }
+.ol-table .w-sec .ol-in { width: 182px; } .ol-table .w-code .ol-in { width: 62px; } .ol-table .w-item .ol-in { width: 222px; } .ol-table .w-spec .ol-in { width: 292px; }
+.ol-table .w-unit .ol-in { width: 48px; text-align: center; } .ol-table .w-qty .ol-in { width: 56px; } .ol-table .w-won .ol-in { width: 96px; } .ol-table .w-src .ol-in { width: 110px; }
+.ol-table .w-vendor .ol-in { width: 112px; } .ol-table .w-note .ol-in { width: 272px; }
+.ol-row.done td { color: var(--tx-sub, #6b7078); }
+.ol-sub td, .ol-total td { padding: 5px 8px; font-weight: 700; background: #f1f2f4; }
+.ol-total td { position: sticky; bottom: 0; background: #e4e6ea; border-top: 2px solid #3d4148; }
+.ol-x { display: inline-flex; padding: 3px; border: 0; background: none; color: var(--tx-sub); cursor: pointer; }
+.ol-x:hover { color: var(--red, #c0392b); }
+@media (pointer: coarse) { .ol-in { height: 34px; } }

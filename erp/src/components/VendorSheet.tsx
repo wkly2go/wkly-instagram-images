@@ -12,6 +12,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Copy, FileText, Plus, Upload, X } from 'lucide-react'
 import { useAction, useApp, useAsync } from '../lib/app'
 import type { ProjectDoc } from '../lib/api'
+import { saveOrderList } from '../lib/orderListFile'
 import { uploadLarge } from '../lib/gdrive'
 import { clientEstimates, docLabel, vendorDocName, vendorEstimates } from '../lib/vendorDocs'
 import { manwon, todayKey } from '../lib/date'
@@ -76,7 +77,7 @@ function slot(items: Payment[]) {
 }
 
 export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, monthly = false, client }: { projectId: string; payments: Payment[]; all: Payment[]; lines: BudgetLine[]; finance: ProjectFinance | undefined; onOpen: (p: Payment) => void; monthly?: boolean; client?: { id: string; name: string } | null }) {
-  const { api, toast, version } = useApp()
+  const { api, toast, version, bump } = useApp()
   const { busy, run } = useAction()
   const scrollRef = useRef<HTMLDivElement>(null)
   // 업체 견적서 (2026-12-03 대표 지시 '업체 견적 바로 볼 수 있도록 만들어'): 업체 줄의 '견적' 버튼으로 바로 열기 · 펼친 칸에서 올리기
@@ -94,9 +95,12 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
       const g = await uploadLarge('', file, s.folder_id, async () => s.url, r => setEstUp({ payee, ratio: r }))
       if (!g.id) throw new Error('올린 뒤 파일 정보를 받지 못했습니다.')
       await api.inboxUploadDone(projectId, { file_id: g.id, folder_id: s.folder_id, kind: s.kind, name: file.name })
-      await api.addProjectDoc({ project_id: projectId, kind: '견적서', name: vendorDocName(payee, file.name), url: g.webViewLink ?? `https://drive.google.com/file/d/${g.id}/view` })
+      const docId = await api.addProjectDoc({ project_id: projectId, kind: '견적서', name: vendorDocName(payee, file.name), url: g.webViewLink ?? `https://drive.google.com/file/d/${g.id}/view` })
+      // 업체 견적서의 품목 줄 = 실행 원가 · 발주처는 그 업체 → 현장 발주 리스트에 넣음 (2026-12-03)
+      const note = await saveOrderList(api, projectId, docId, file, payee)
       setDocTick(t => t + 1)
-      toast(`${payee} 견적서를 올렸습니다.`)
+      bump()
+      toast(`${payee} 견적서를 올렸습니다.${note}`)
     } catch (e) {
       toast(e instanceof Error ? e.message : '견적서를 올리지 못했습니다.')
     } finally {

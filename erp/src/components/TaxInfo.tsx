@@ -10,6 +10,7 @@ import { FileText, Upload } from 'lucide-react'
 import { useAction, useApp, useAsync } from '../lib/app'
 import { uploadLarge } from '../lib/gdrive'
 import type { ProjectDoc } from '../lib/api'
+import { saveOrderList } from '../lib/orderListFile'
 import type { Client, Project } from '../lib/types'
 import { openLink } from './WebSearch'
 import { clientEstimates } from '../lib/vendorDocs'
@@ -106,9 +107,10 @@ export function TaxInfo({ projectId, payee, vendorNames = [] }: { projectId: str
       const g = await uploadLarge('', file, s.folder_id, async () => s.url, r => setEup(r))
       if (!g.id) throw new Error('올린 뒤 파일 정보를 받지 못했습니다.')
       await api.inboxUploadDone(projectId, { file_id: g.id, folder_id: s.folder_id, kind: s.kind, name: file.name })
-      await api.addProjectDoc({ project_id: projectId, kind: '견적서', name: file.name, url: g.webViewLink ?? `https://drive.google.com/file/d/${g.id}/view` })
+      const docId = await api.addProjectDoc({ project_id: projectId, kind: '견적서', name: file.name, url: g.webViewLink ?? `https://drive.google.com/file/d/${g.id}/view` })
+      const note = await saveOrderList(api, projectId, docId, file)
       bump()
-      toast('견적서를 올렸습니다.')
+      toast(`견적서를 올렸습니다.${note}`)
     } catch (e) {
       toast(e instanceof Error ? e.message : '견적서를 올리지 못했습니다.')
     } finally {

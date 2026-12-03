@@ -1,5 +1,5 @@
 /* 계약서 · 견적서 보관 칸 (2026-12-02) — 매출 계약 줄 아래 한 줄 */
-.proj-docs { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px 10px; }
+.proj-docs { flex: 1 1 100%; min-width: 0; max-width: 100%; display: flex; flex-wrap: wrap; gap: 6px 10px; }
 .proj-docs-box { flex: 1 1 320px; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 4px 8px; border: 1px dashed var(--fx-stroke); border-radius: 6px; }
 .proj-docs-box.drag { border-color: var(--ink-strong); background: var(--v9-accent-tint); }
 .proj-docs-file { display: inline-flex; align-items: center; gap: 2px; min-width: 0; max-width: 100%; }
