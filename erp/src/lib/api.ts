@@ -628,8 +628,15 @@ export interface Api extends SalesStrategyApi, SalesApi, GrowthApi, SalesReportA
   inboxUploadDone(projectId: string, f: { file_id: string; folder_id: string; kind: string; name: string }): Promise<void>
   /** 프로젝트 계약서 · 견적서 (파일은 드라이브 수신방 · 여기는 이름 · 주소) */
   listProjectDocs(projectId: string): Promise<ProjectDoc[]>
-  addProjectDoc(row: { project_id: string; kind: ProjectDoc['kind']; name: string; url: string }): Promise<void>
+  /** 저장한 문서 id 를 돌려줌 (체험 모드는 null) */
+  addProjectDoc(row: { project_id: string; kind: ProjectDoc['kind']; name: string; url: string }): Promise<string | null>
   removeProjectDoc(id: string): Promise<void>
+  /** 현장 발주 리스트 (견적서를 올리면 자동으로 채워짐 · project_order_lines) */
+  listOrderLines(projectId: string): Promise<OrderLine[]>
+  /** 견적서 한 건에서 읽은 줄로 바꿔 넣음 (같은 견적서의 예전 줄은 지움) */
+  replaceOrderLines(projectId: string, docId: string, rows: import('./orderList').OrderRow[]): Promise<void>
+  saveOrderLine(row: Partial<OrderLine> & ({ id: string } | { project_id: string; item: string })): Promise<void>
+  removeOrderLine(id: string): Promise<void>
   /** 취재 자료 올리기: 올릴 드라이브 폴더 id · 최근 올린 묶음 · 묶음 저장(같은 폴더면 파일만 더함) */
   fieldUploadFolder(): Promise<string | null>
   listFieldUploads(limit?: number): Promise<FieldUpload[]>
@@ -685,6 +692,15 @@ export function friendlyError(e: unknown): string {
   if (/Failed to fetch|NetworkError/i.test(msg)) return '네트워크 연결을 확인해 주세요.'
   if (/brand_contacts_email|email.*already/i.test(msg)) return '이미 등록된 이메일입니다.'
   return msg
+}
+
+export interface OrderLine extends Omit<import('./orderList').OrderRow, never> {
+  id: string
+  project_id: string
+  doc_id: string | null
+  sort: number
+  ordered_at: string | null
+  created_at: string
 }
 
 export interface ProjectDoc {

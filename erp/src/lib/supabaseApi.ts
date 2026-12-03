@@ -35,7 +35,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { startMeetingProcessing } from './meetingProgress'
 import { isHiddenName, isReferencePath } from './gdrive'
 import type { FieldUpload, KakaoImport, KakaoMessage, MailFile, SlackChannel, SlackLink, SlackMessage, LedgerStatus, MailItem, MaterialItem, MaterialMove, MaterialStockRow } from './types'
-import { ApiError, CHAT_FILE_MAX, EXCHANGE_FILE_MAX, groupIps, type AgentDraft, type Api, type DriveEnsureResult, type DriveFolder, type DriveStatus, type ImportResult } from './api'
+import { ApiError, CHAT_FILE_MAX, EXCHANGE_FILE_MAX, groupIps, type AgentDraft, type Api, type DriveEnsureResult, type DriveFolder, type DriveStatus, type ImportResult, type OrderLine } from './api'
 import { desktop } from './desktop'
 import type {
   SavedItem,
@@ -1635,11 +1635,36 @@ export function createSupabaseApi(url: string, key: string): Api {
       return data ?? []
     },
     async addProjectDoc(row) {
-      const { error } = await sb.from('project_docs').insert(row)
+      const { data, error } = await sb.from('project_docs').insert(row).select('id').single()
       if (error) throw new ApiError(error.message)
+      return (data as { id: string } | null)?.id ?? null
     },
     async removeProjectDoc(id) {
       const { error } = await sb.from('project_docs').delete().eq('id', id)
+      if (error) throw new ApiError(error.message)
+    },
+    async listOrderLines(projectId) {
+      const { data, error } = await sb.from('project_order_lines').select('*').eq('project_id', projectId).order('created_at').order('sort').limit(2000)
+      if (error) throw new ApiError(error.message)
+      return (data ?? []).map(r => ({ ...r, qty: r.qty == null ? null : Number(r.qty), est_price: r.est_price == null ? null : Number(r.est_price), est_amount: r.est_amount == null ? null : Number(r.est_amount), cost_price: r.cost_price == null ? null : Number(r.cost_price) }))
+    },
+    async replaceOrderLines(projectId, docId, rows) {
+      const del = await sb.from('project_order_lines').delete().eq('doc_id', docId)
+      if (del.error) throw new ApiError(del.error.message)
+      const all = rows.slice(0, 1500).map((r, i) => ({ ...r, project_id: projectId, doc_id: docId, sort: i }))
+      for (let i = 0; i < all.length; i += 300) {
+        const { error } = await sb.from('project_order_lines').insert(all.slice(i, i + 300))
+        if (error) throw new ApiError(error.message)
+      }
+    },
+    async saveOrderLine(row) {
+      const { id, created_at: _c, ...rest } = row as Partial<OrderLine> & { id?: string }
+      void _c
+      const { error } = id ? await sb.from('project_order_lines').update(rest).eq('id', id) : await sb.from('project_order_lines').insert(rest)
+      if (error) throw new ApiError(error.message)
+    },
+    async removeOrderLine(id) {
+      const { error } = await sb.from('project_order_lines').delete().eq('id', id)
       if (error) throw new ApiError(error.message)
     },
     async fieldUploadSession(f) {
