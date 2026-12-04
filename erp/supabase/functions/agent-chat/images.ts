@@ -41,3 +41,52 @@ export function attachmentNote(a: Att): string {
   if (!a?.path) return ''
   return isImage(a) ? ` [사진: ${a.name ?? '사진'}]` : ` [파일: ${a.name ?? '파일'}]`
 }
+
+// 2026-12-04 대표 '내비서와 파일 공유할 수 있게 만들어' — 사진 말고 PDF · 엑셀 · 워드 · 글 파일도 비서가 읽음
+export const MAX_FILES = 3
+export const MAX_FILE_BYTES = 4_500_000
+export type FileKind = 'pdf' | 'sheet' | 'docx' | 'text'
+
+/** 비서가 읽을 수 있는 파일인지 (형식 · 이름으로) */
+export function fileKind(a: Att): FileKind | null {
+  if (!a?.path || isImage(a)) return null
+  const t = String(a.type ?? '').toLowerCase()
+  const n = String(a.name ?? '').toLowerCase()
+  if (t === 'application/pdf' || n.endsWith('.pdf')) return 'pdf'
+  if (/\.(xlsx|xls|csv)$/.test(n) || t.includes('spreadsheet') || t === 'text/csv' || t === 'application/vnd.ms-excel') return 'sheet'
+  if (n.endsWith('.docx') || t.includes('wordprocessingml')) return 'docx'
+  if (t.startsWith('text/') || t === 'application/json' || /\.(txt|md|json|log)$/.test(n)) return 'text'
+  return null
+}
+
+/** 요청한 사람이 방금(30분 안) 올린 파일 — 최신 MAX_FILES 개. 너무 크거나 못 읽는 형식은 skipped 로 이름만 */
+export function pickFiles(rows: Row[], requesterId: string, answeredAt: string): { files: { path: string; name: string; kind: FileKind }[]; skipped: string[] } {
+  const end = Date.parse(answeredAt)
+  const files: { path: string; name: string; kind: FileKind; at: string }[] = []
+  const skipped: string[] = []
+  for (const r of rows) {
+    const a = r.attachment ?? null
+    if (r.user_id !== requesterId || !a?.path || isImage(a)) continue
+    const t = Date.parse(r.created_at)
+    if (!(t <= end + 1000 && end - t <= IMAGE_WINDOW_MS)) continue
+    const kind = fileKind(a)
+    const name = a.name ?? '파일'
+    if (!kind) skipped.push(`${name} (읽을 수 없는 형식)`)
+    else if ((a.size ?? 0) > MAX_FILE_BYTES) skipped.push(`${name} (4.5MB 넘음)`)
+    else files.push({ path: a.path, name, kind, at: r.created_at })
+  }
+  files.sort((x, y) => x.at.localeCompare(y.at))
+  return { files: files.slice(-MAX_FILES).map(({ at: _at, ...f }) => f), skipped }
+}
+
+/** 워드(docx) 본문 XML → 글 (문단마다 한 줄) */
+export function docxText(xml: string): string {
+  return xml
+    .replace(/<w:tab\/>/g, '\t')
+    .replace(/<w:br[^>]*\/>/g, '\n')
+    .replace(/<\/w:p>/g, '\n')
+    .replace(/<\/w:tc>/g, ' | ')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&')
+    .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
+}

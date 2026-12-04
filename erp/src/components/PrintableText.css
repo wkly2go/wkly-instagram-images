@@ -1,0 +1,2 @@
+.print-doc-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.print-doc-row .btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
