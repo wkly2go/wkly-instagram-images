@@ -101,7 +101,7 @@ export function OrderList({ projectId, tick, docs }: { projectId: string; tick: 
           {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
           <ClipboardList size={14} aria-hidden="true" />
           <b>현장 발주 리스트</b>
-          <span className="tx-sub">{rows.length ? `${rows.length}줄 · 발주 ${rows.filter(r => r.ordered_at).length}/${rows.length}` : '견적서(엑셀 · PDF)를 올리면 자동으로 만들어집니다'}</span>
+          <span className="tx-sub">{rows.length ? `${rows.length}줄 · 발주 ${rows.filter(r => r.ordered_at).length}/${rows.length}` : '견적서(엑셀 · PDF · 스캔 · 사진)를 올리면 자동으로 만들어집니다'}</span>
         </button>
         {open && rows.length > 0 && (
           <label className="ol-filter">

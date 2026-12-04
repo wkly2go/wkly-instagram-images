@@ -108,7 +108,7 @@ export function TaxInfo({ projectId, payee, vendorNames = [] }: { projectId: str
       if (!g.id) throw new Error('올린 뒤 파일 정보를 받지 못했습니다.')
       await api.inboxUploadDone(projectId, { file_id: g.id, folder_id: s.folder_id, kind: s.kind, name: file.name })
       const docId = await api.addProjectDoc({ project_id: projectId, kind: '견적서', name: file.name, url: g.webViewLink ?? `https://drive.google.com/file/d/${g.id}/view` })
-      const note = await saveOrderList(api, projectId, docId, file)
+      const note = await saveOrderList(api, projectId, docId, file, null, toast)
       bump()
       toast(`견적서를 올렸습니다.${note}`)
     } catch (e) {

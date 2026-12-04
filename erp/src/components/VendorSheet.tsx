@@ -97,7 +97,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
       await api.inboxUploadDone(projectId, { file_id: g.id, folder_id: s.folder_id, kind: s.kind, name: file.name })
       const docId = await api.addProjectDoc({ project_id: projectId, kind: '견적서', name: vendorDocName(payee, file.name), url: g.webViewLink ?? `https://drive.google.com/file/d/${g.id}/view` })
       // 업체 견적서의 품목 줄 = 실행 원가 · 발주처는 그 업체 → 현장 발주 리스트에 넣음 (2026-12-03)
-      const note = await saveOrderList(api, projectId, docId, file, payee)
+      const note = await saveOrderList(api, projectId, docId, file, payee, toast)
       setDocTick(t => t + 1)
       bump()
       toast(`${payee} 견적서를 올렸습니다.${note}`)
