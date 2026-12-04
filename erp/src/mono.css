@@ -69,7 +69,7 @@ html:not([data-theme="dark"]) {
 html:not([data-theme="dark"]) .top-logo .logo-ink, html:not([data-theme="dark"]) .profile-logo img { filter: brightness(0) !important; opacity: .86; }
 
 /* ---------- 카드: 얇은 선 · 그림자 거의 없이 ---------- */
-html:not([data-theme="dark"]) :is(.box, .stat, .kpi, .card, .home-kpi, .today-card, .checkin-card, .brief, .rd-box) { border-color: var(--v8-line); box-shadow: var(--v8-shadow); }
+html:not([data-theme="dark"]) :is(.box, .stat, .kpi, .card, .home-kpi, .checkin-card, .brief) { border-color: var(--v8-line); box-shadow: var(--v8-shadow); }
 
 /* ---------- 버튼 ---------- */
 html:not([data-theme="dark"]) :is(.btn-primary, .new-btn, .today-ok) { background: linear-gradient(180deg, color-mix(in srgb, var(--v9-accent) 80%, #fff), var(--v9-accent)) !important; border-color: transparent !important; color: #fff !important; box-shadow: var(--glow-1); transition: box-shadow .18s, transform .05s; }
@@ -102,7 +102,7 @@ html:not([data-theme="dark"]) :is(.table, .board, .pay-grid) thead th { backgrou
 html:not([data-theme="dark"]) :is(.table, .board) tbody tr:hover { background: #f7f7f5; }
 
 /* ---------- 진행 막대 · 미터 ---------- */
-html:not([data-theme="dark"]) :is(.meter > *, .pc-bar > i, .dash-prog i, .g-bar) { background-color: var(--v9-ink); }
+html:not([data-theme="dark"]) :is(.meter > *, .dash-prog i, .g-bar) { background-color: var(--v9-ink); }
 
 /* ---------- 섹션 제목 앞 막대: 네온 ---------- */
 html:not([data-theme="dark"]) .section-head::before, html:not([data-theme="dark"]) .sec-head::before { background: var(--v9-accent); box-shadow: 3px 0 10px color-mix(in srgb, var(--v9-accent) 70%, transparent); }
@@ -115,7 +115,7 @@ html:not([data-theme="dark"]) .topbar :is(.top-ai, .one-box) svg { color: var(--
 html:not([data-theme="dark"]) .bubble.mine, html:not([data-theme="dark"]) .msg.mine .bubble { background: var(--v9-ink); color: #fff; }
 
 /* ---------- 달력 오늘 · 고른 날 ---------- */
-html:not([data-theme="dark"]) :is(.mini-cal .today, .mini-cal-day.today, .cal-today) { box-shadow: var(--neon-glow); }
+html:not([data-theme="dark"]) :is(.mini-cal .today) { box-shadow: var(--neon-glow); }
 
 /* 비서 단추 · 채팅 칸 구분선도 모노톤 */
 html:not([data-theme="dark"]) .ast-fab { background: var(--v9-ink) !important; color: #fff !important; box-shadow: var(--neon-glow) !important; }
@@ -123,7 +123,7 @@ html:not([data-theme="dark"]) .ast-fab svg { color: #fff; }
 html:not([data-theme="dark"]) :is(.bell .count, .m-dot, .q2-badge) { background: var(--v9-accent) !important; color: #fff !important; box-shadow: var(--glow-1) !important; }
 
 /* 카드에 마우스를 올리면 빛이 새어 나옴 (누를 수 있는 카드만) */
-html:not([data-theme="dark"]) :is(a.home-kpi, a.dash-kpi, .pc-card, a.dash-near, .pboards-item, .proj-card):hover { box-shadow: var(--glow-2); border-color: transparent; }
+html:not([data-theme="dark"]) :is(a.home-kpi, a.dash-kpi, .pboards-item, .proj-card):hover { box-shadow: var(--glow-2); border-color: transparent; }
 html:not([data-theme="dark"]) :is(.chip.active, .chip.on) { box-shadow: var(--glow-1) !important; }
 html:not([data-theme="dark"]) .cal-item.c-mine, html:not([data-theme="dark"]) .mini-cal .today { box-shadow: var(--glow-1); }
 html:not([data-theme="dark"]) .dialog, html:not([data-theme="dark"]) .modal { box-shadow: var(--v8-shadow-pop), var(--glow-1); }
@@ -134,8 +134,8 @@ html:not([data-theme="dark"]) .dialog, html:not([data-theme="dark"]) .modal { bo
    - 누르고 올릴 때 천천히 바뀜(0.2초) · 창 뒤는 뿌옇게
    ================================================================================ */
 html:not([data-theme="dark"]) :is(.btn, .chip, .tab, .icon-btn, .quick-btn, .side-item, .input, .select, .textarea, input, select, textarea) { transition: background-color .2s ease, border-color .2s ease, box-shadow .25s ease, color .2s ease; }
-html:not([data-theme="dark"]) :is(a.home-kpi, a.dash-kpi, .pc-card, a.dash-near, .pboards-item, .proj-card, .dash-card) { transition: box-shadow .3s ease, transform .3s ease, border-color .3s ease; }
-html:not([data-theme="dark"]) :is(a.home-kpi, a.dash-kpi, .pc-card, .pboards-item, .proj-card):hover { transform: translateY(-2px); }
+html:not([data-theme="dark"]) :is(a.home-kpi, a.dash-kpi, .pboards-item, .proj-card, .dash-card) { transition: box-shadow .3s ease, transform .3s ease, border-color .3s ease; }
+html:not([data-theme="dark"]) :is(a.home-kpi, a.dash-kpi, .pboards-item, .proj-card):hover { transform: translateY(-2px); }
 html:not([data-theme="dark"]) :is(.btn, .chip):active { transform: scale(.98); }
 html:not([data-theme="dark"]) :is(.btn-outline, .btn-ghost, .chip):not(.active):not(.on) { border-color: var(--v8-line-2); }
 html:not([data-theme="dark"]) :is(.input, .select, .textarea, input[type="text"], input[type="search"], input[type="date"], input[type="number"], select, textarea) { border-color: var(--v8-line-2); }
@@ -150,8 +150,8 @@ html:not([data-theme="dark"]) .side-n { background: var(--v9-accent-tint); color
 html:not([data-theme="dark"]) :is(.btn-blue, .btn-yellow, .send-btn):not(:disabled) { background: var(--v9-accent-tint); border-color: transparent; color: color-mix(in srgb, var(--v9-accent) 86%, #000); font-weight: 600; }
 html:not([data-theme="dark"]) :is(.btn-blue, .btn-yellow, .send-btn):not(:disabled) svg { color: currentColor; }
 html:not([data-theme="dark"]) :is(.btn-blue, .btn-yellow, .send-btn):not(:disabled):hover { background: linear-gradient(180deg, color-mix(in srgb, var(--v9-accent) 80%, #fff), var(--v9-accent)); border-color: transparent; color: #fff; box-shadow: var(--glow-1); }
-html:not([data-theme="dark"]) .avatar:is(.c1, .c2, .c3, .c4, .c5, .c6) { background: #e6e6e3; border-color: transparent; color: var(--v9-ink); }
-html:not([data-theme="dark"]) .avatar:is(.c2, .c5) { background: var(--v9-accent-tint); }
+html:not([data-theme="dark"]) .avatar:is(.c1, .c2, .c3, .c4) { background: #e6e6e3; border-color: transparent; color: var(--v9-ink); }
+html:not([data-theme="dark"]) .avatar:is(.c2) { background: var(--v9-accent-tint); }
 html:not([data-theme="dark"]) .topbar .mode-badge { background: #e6e6e3; color: var(--v9-ink); }
 html:not([data-theme="dark"]) :is(.mini-cal .day.today, .week-day.today .week-day-h .dd) { background: linear-gradient(180deg, color-mix(in srgb, var(--v9-accent) 80%, #fff), var(--v9-accent)); color: #fff; border-color: transparent; box-shadow: var(--glow-1); }
 html:not([data-theme="dark"]) .week-day { border-radius: 10px; border-color: var(--v8-line); }
@@ -163,7 +163,7 @@ html:not([data-theme="dark"]) :is(.seg button, .right-tabs button, .tag, .badge,
 html:not([data-theme="dark"]) :is(.btn, .icon-btn, .quick-btn, .input, .select, .textarea, select, textarea, input[type="text"], input[type="search"], input[type="date"], input[type="number"]) { border-radius: var(--v8-r-ctl); }
 html:not([data-theme="dark"]) button.day.today { background: linear-gradient(180deg, color-mix(in srgb, var(--v9-accent) 80%, #fff), var(--v9-accent)); color: #fff; border-color: transparent; border-radius: 8px; box-shadow: var(--glow-1); }
 html:not([data-theme="dark"]) :is(button[class*="mf-"].on, button[class*="sg-"].on, .myproj-st, .myproj-n, .team-person.active) { background: var(--v9-accent-tint); border-color: transparent; color: var(--v9-ink); }
-html:not([data-theme="dark"]) :is(.myproj-div, .myproj-own, .myproj-done, .assign-chip, .rd-ai, button[class*="mf-"], button[class*="sg-"]) { border-color: var(--v8-line-2); border-radius: 8px; }
+html:not([data-theme="dark"]) :is(.myproj-div, .myproj-own, .myproj-done, .assign-chip, button[class*="mf-"], button[class*="sg-"]) { border-color: var(--v8-line-2); border-radius: 8px; }
 html:not([data-theme="dark"]) .dash-ev.e-start { background: var(--v9-accent-tint); color: var(--v9-ink); }
 html:not([data-theme="dark"]) .dash-ev.e-end { box-shadow: inset 0 0 0 1px var(--v8-line-2); }
 /* 굵고 짙은 테 → 옅은 선 · 연한 파랑 */
@@ -178,7 +178,7 @@ html:not([data-theme="dark"]) :is(.view-tab.on, .tab.on, .tab.active) { border-b
 html:not([data-theme="dark"]) .ai-ava { background: var(--v9-accent-tint); color: var(--v9-ink); }
 html:not([data-theme="dark"]) .pane-list.chat-list { border-right-color: var(--v8-line); }
 html:not([data-theme="dark"]) .app-page .body > .chat-dock { border-right-color: var(--v8-line); }
-html:not([data-theme="dark"]) :is(.kpi, .stat, .div-card, .ad-pcard, .org-dept, .right-kpi, .rd-kpi, .board, .board-wrap) { border-top-color: var(--v8-line) !important; }
+html:not([data-theme="dark"]) :is(.kpi, .stat, .div-card, .ad-pcard, .org-dept, .board, .board-wrap) { border-top-color: var(--v8-line) !important; }
 html:not([data-theme="dark"]) select { border-color: var(--v8-line-2) !important; }
 html:not([data-theme="dark"]) :is(.ads-period, .seg, .period, [role="tablist"]) > button:is(.on, .active, [aria-selected="true"], [aria-pressed="true"]):not(.tab):not(.view-tab) { background: var(--v9-accent-tint); border-color: transparent; color: var(--v9-ink); }
 
@@ -188,7 +188,7 @@ html:not([data-theme="dark"]) :is(.ads-period, .seg, .period, [role="tablist"]) 
    - 바탕은 한 단계 짙게, 카드는 흰 바탕 + 또렷한 1px 선 + 옅은 그림자 → 카드끼리 경계가 분명
    - 왼쪽 메뉴 아이콘은 메뉴 색의 작은 칸 안에
    ================================================================================ */
-html:not([data-theme="dark"]) :is(.box, .stat, .kpi, .card, .home-kpi, .today-card, .checkin-card, .brief, .rd-box, .pc-card, .proj-card, .pboards-item, .week-day, .div-card, .ad-pcard) { background: #fff; border: 1px solid var(--v8-line) !important; box-shadow: 0 1px 2px rgba(20, 22, 30, .05); }
+html:not([data-theme="dark"]) :is(.box, .stat, .kpi, .card, .home-kpi, .checkin-card, .brief, .proj-card, .pboards-item, .week-day, .div-card, .ad-pcard) { background: #fff; border: 1px solid var(--v8-line) !important; box-shadow: 0 1px 2px rgba(20, 22, 30, .05); }
 html:not([data-theme="dark"]) .week-day.today { border-color: var(--v9-accent) !important; }
 html:not([data-theme="dark"]) :is(.table, .board, .pay-grid) :is(th, td) { border-bottom-color: var(--v8-line); }
 html:not([data-theme="dark"]) .app-page :is(.main, .web-panel, .chat-dock) { border: 1px solid var(--v8-line); }
@@ -232,15 +232,15 @@ html:not([data-theme="dark"]) {
 html:not([data-theme="dark"]) body, html:not([data-theme="dark"]) .app-page { background: var(--nm-bg); }
 html:not([data-theme="dark"]) .app-page .topbar { background: var(--nm-bg); box-shadow: 0 6px 14px -8px var(--nm-lo); }
 html:not([data-theme="dark"]) .app-page :is(.main, .web-panel, .chat-dock) { background: var(--nm-face); border: 1px solid rgba(255, 255, 255, .7); box-shadow: var(--nm-up); }
-html:not([data-theme="dark"]) :is(.chat-dock-h, .right-sched, .right-tabs) { background: transparent; }
+html:not([data-theme="dark"]) :is(.right-sched, .right-tabs) { background: transparent; }
 /* 떠 있는 카드 */
-html:not([data-theme="dark"]) :is(.box, .stat, .kpi, .card, .home-kpi, .today-card, .checkin-card, .brief, .rd-box, .pc-card, .proj-card, .pboards-item, .week-day, .div-card, .ad-pcard, .dash-kpi, .dash-card, .mini-cal, .home-hero) { background: var(--nm-face) !important; border: 1px solid rgba(255, 255, 255, .7) !important; box-shadow: var(--nm-up-sm); }
-html:not([data-theme="dark"]) :is(.dash-kpi-l, .dash-kpi b, .dash-spark) { background: transparent; }
+html:not([data-theme="dark"]) :is(.box, .stat, .kpi, .card, .home-kpi, .checkin-card, .brief, .proj-card, .pboards-item, .week-day, .div-card, .ad-pcard, .dash-kpi, .dash-card, .mini-cal, .home-hero) { background: var(--nm-face) !important; border: 1px solid rgba(255, 255, 255, .7) !important; box-shadow: var(--nm-up-sm); }
+html:not([data-theme="dark"]) :is(.dash-kpi-l, .dash-kpi b) { background: transparent; }
 html:not([data-theme="dark"]) .dash-body { background: var(--nm-face); border: 0; box-shadow: var(--nm-in-sm); }
-html:not([data-theme="dark"]) :is(a.home-kpi, a.dash-kpi, .pc-card, .pboards-item, .proj-card):hover { box-shadow: var(--nm-up); border-color: rgba(255, 255, 255, .7) !important; }
+html:not([data-theme="dark"]) :is(a.home-kpi, a.dash-kpi, .pboards-item, .proj-card):hover { box-shadow: var(--nm-up); border-color: rgba(255, 255, 255, .7) !important; }
 html:not([data-theme="dark"]) :is(.dash-kpi.is-key, .week-day.today) { border-color: rgba(255, 255, 255, .7) !important; box-shadow: var(--nm-up-sm), 8px 10px 26px -10px color-mix(in srgb, var(--v9-accent) 55%, transparent); }
 /* 버튼: 떠 있다가 누르면 들어감 */
-html:not([data-theme="dark"]) :is(.btn, .icon-btn, .quick-btn, .chip, .ads-nav button.active, .dock-fold) { box-shadow: var(--nm-up-sm); border-color: rgba(255, 255, 255, .7) !important; }
+html:not([data-theme="dark"]) :is(.btn, .icon-btn, .quick-btn, .chip, .ads-nav button.active) { box-shadow: var(--nm-up-sm); border-color: rgba(255, 255, 255, .7) !important; }
 html:not([data-theme="dark"]) :is(.btn-outline, .btn-ghost, .icon-btn, .quick-btn, .chip):not(.active):not(.on) { background: var(--nm-face); color: var(--v9-ink); }
 html:not([data-theme="dark"]) :is(.btn, .icon-btn, .quick-btn, .chip):active { box-shadow: var(--nm-in-sm); transform: none; }
 html:not([data-theme="dark"]) :is(.btn-outline, .btn-ghost):hover:not(:disabled) { background: var(--nm-face); color: var(--v9-accent); }
@@ -261,7 +261,7 @@ html:not([data-theme="dark"]) .app-page .profile .side-item.on > svg { backgroun
 html:not([data-theme="dark"]) :is(.table, .board, .pay-grid) thead th { background: transparent; }
 html:not([data-theme="dark"]) :is(.table, .board) tbody tr:hover { background: #e4e7ed; }
 html:not([data-theme="dark"]) :is(.week-item, .dash-ev, .dash-d) { background: var(--nm-face); box-shadow: var(--nm-in-sm); }
-html:not([data-theme="dark"]) :is(.meter, .pc-bar, .dash-prog) { background: var(--nm-face); box-shadow: var(--nm-in-sm); }
+html:not([data-theme="dark"]) :is(.meter, .dash-prog) { background: var(--nm-face); box-shadow: var(--nm-in-sm); }
 html:not([data-theme="dark"]) :is(.dialog, .modal, .top-menu-pop) { background: var(--nm-face); border: 1px solid rgba(255, 255, 255, .7); box-shadow: 14px 14px 34px var(--nm-lo), -10px -10px 28px var(--nm-hi); }
 html:not([data-theme="dark"]) .scrim { background: rgba(232, 234, 239, .6); }
 
@@ -289,7 +289,7 @@ html:not([data-theme="dark"]) .app-page .profile .mini-cal { box-shadow: var(--n
 
 /* 나머지 화면도 볼록 · 오목 (2026-11-28 대표 '나머지 화면들도 모두 볼록 오목 디자인으로 · 모서리 라운드 좀 더 각지게')
    - 흰 바탕(--white · --v8-card · CSS 의 #fff 바탕)은 모두 --nm-face · 테두리 있는 묶음 칸은 떠 있는 모양 · 모서리 카드 10 / 버튼 7 */
-html:not([data-theme="dark"]) :is(.board-wrap, .guide-card, .sales-pipe-step, .gov-tile, .ledger-kpi, .weekly-box, .form-grid, .bigcal, .explorer, .web-setting, .myproj-card, .weekly-kpis, .office-net, .site-tabs, .survey-empty, .sales-development, .sales-iv, .sales-strategy-desk, .sales-settings, .sales-bid-qualifications, .growth-empty, .growth-ai, .auto-camp, .md-library, .ai-ins, .design-add, .design-block, .sales-pipe, .section, .panel, .tile, .list-card, .rd-kpi, .ai-card, .note, details.box) { background: var(--nm-face); border: 1px solid rgba(255, 255, 255, .7); border-radius: var(--v8-r-card); box-shadow: var(--nm-up-sm); }
+html:not([data-theme="dark"]) :is(.board-wrap, .guide-card, .sales-pipe-step, .gov-tile, .ledger-kpi, .weekly-box, .form-grid, .bigcal, .explorer, .web-setting, .myproj-card, .weekly-kpis, .office-net, .site-tabs, .survey-empty, .sales-development, .sales-iv, .sales-strategy-desk, .sales-settings, .sales-bid-qualifications, .growth-empty, .growth-ai, .auto-camp, .md-library, .ai-ins, .design-add, .design-block, .sales-pipe, .section, .panel, .tile, .ai-card, .note, details.box) { background: var(--nm-face); border: 1px solid rgba(255, 255, 255, .7); border-radius: var(--v8-r-card); box-shadow: var(--nm-up-sm); }
 html:not([data-theme="dark"]) .note { border-left: 3px solid color-mix(in srgb, var(--v9-accent) 35%, #fff); }
 html:not([data-theme="dark"]) .bubble { border-color: rgba(255, 255, 255, .7); box-shadow: var(--nm-up-sm); border-radius: var(--r-bubble); }
 html:not([data-theme="dark"]) :is(.bubble.mine, .msg.mine .bubble) { box-shadow: 3px 3px 7px var(--nm-lo); }
@@ -298,11 +298,11 @@ html:not([data-theme="dark"]) button.item:is(.active, .on) { background: var(--n
 html:not([data-theme="dark"]) :is(.table, .board, .pay-grid) { background: transparent; }
 html:not([data-theme="dark"]) :is(.table, .board) tbody tr { background: transparent; }
 /* 모서리 각지게: 알약 · 원 대신 작은 둥근 모서리 */
-html:not([data-theme="dark"]) :is(.chip, .tag, .badge, .tb-event, .topbar .mode-badge, .seg button, .right-tabs button, .ads-segment button, .ads-subnav button, .myproj-div, .myproj-own, .myproj-done, .assign-chip, .rd-ai, .side-item) { border-radius: 7px !important; }
+html:not([data-theme="dark"]) :is(.chip, .tag, .badge, .tb-event, .topbar .mode-badge, .seg button, .right-tabs button, .ads-segment button, .ads-subnav button, .myproj-div, .myproj-own, .myproj-done, .assign-chip, .side-item) { border-radius: 7px !important; }
 html:not([data-theme="dark"]) :is(.ads-segment, .seg, .right-tabs) { border-radius: 9px !important; }
 html:not([data-theme="dark"]) :is(.avatar, .ai-ava) { border-radius: 9px !important; }
 html:not([data-theme="dark"]) :is(.btn, .icon-btn, .quick-btn, .new-btn, .input, .select, .textarea, select, textarea, input[type="text"], input[type="search"], input[type="date"], input[type="number"], input[type="password"], input[type="email"]) { border-radius: var(--v8-r-ctl) !important; }
-html:not([data-theme="dark"]) :is(.box, .stat, .kpi, .card, .home-kpi, .today-card, .checkin-card, .brief, .rd-box, .pc-card, .proj-card, .pboards-item, .week-day, .div-card, .ad-pcard, .mini-cal, .home-hero) { border-radius: var(--v8-r-card) !important; }
+html:not([data-theme="dark"]) :is(.box, .stat, .kpi, .card, .home-kpi, .checkin-card, .brief, .proj-card, .pboards-item, .week-day, .div-card, .ad-pcard, .mini-cal, .home-hero) { border-radius: var(--v8-r-card) !important; }
 html:not([data-theme="dark"]) .app-page :is(.main, .web-panel, .chat-dock, .profile) { border-radius: 12px !important; }
 html:not([data-theme="dark"]) .week-item { border-radius: 6px; }
 
@@ -348,16 +348,16 @@ html:not([data-theme="dark"]) :is(button.day.today, .week-day.today .week-day-h 
 /* 떠 있는 것의 그림자에 메뉴 색이 번짐: 고른 메뉴 줄 · 오늘 · 가장 중요한 카드 · 올린 카드 · 본문 판 */
 html:not([data-theme="dark"]) .app-page .profile .side-item.on { box-shadow: var(--nm-up-sm), 4px 6px 14px -5px color-mix(in srgb, var(--mc, var(--v9-accent)) 70%, transparent); }
 html:not([data-theme="dark"]) :is(.dash-kpi.is-key, .week-day.today, .dash-day.is-today) { box-shadow: var(--nm-up-sm), var(--nm-neon); }
-html:not([data-theme="dark"]) :is(a.home-kpi, a.dash-kpi, .pc-card, .pboards-item, .proj-card, .sales-pipe-step, .gov-tile, .ai-card):hover { box-shadow: var(--nm-up), var(--nm-neon); }
+html:not([data-theme="dark"]) :is(a.home-kpi, a.dash-kpi, .pboards-item, .proj-card, .sales-pipe-step, .gov-tile, .ai-card):hover { box-shadow: var(--nm-up), var(--nm-neon); }
 html:not([data-theme="dark"]) .app-page .main { box-shadow: var(--nm-up), 0 24px 60px -36px color-mix(in srgb, var(--v9-accent) 85%, transparent); }
 html:not([data-theme="dark"]) :is(.input, .select, .textarea, input, select, textarea):focus { box-shadow: var(--nm-in-sm), 0 0 0 2px color-mix(in srgb, var(--v9-accent) 30%, transparent), var(--nm-neon-sm) !important; }
 html:not([data-theme="dark"]) .ast-fab { box-shadow: var(--nm-up-sm), var(--nm-neon) !important; }
 /* 색 글자 · 색 배지 줄이기: 노랑 · 주황 · 분홍 배지는 회색, 빨강은 글자만 */
-html:not([data-theme="dark"]) :is(.badge, .tag, .pill):not(.red):not(.late):not(.bad) { background: #e1e4ea; color: var(--v9-ink); border-color: transparent; }
+html:not([data-theme="dark"]) :is(.badge, .tag):not(.red):not(.late):not(.bad) { background: #e1e4ea; color: var(--v9-ink); border-color: transparent; }
 html:not([data-theme="dark"]) :is(.badge.red, .badge.late, .tag.red) { background: var(--nm-face); color: #c8442f; box-shadow: var(--nm-in-sm); border-color: transparent; }
 /* 홈 그래프: 끝낸 일 = 먹색, 마감 예정 = 회색, 지연 = 산호색 하나 — 빛만 메뉴 색 */
-html:not([data-theme="dark"]) :is(.dash-flow-col i.f-done, .dash-legend i.f-done, .dash-vbar-track i.s-active) { background: linear-gradient(160deg, #737882, var(--v9-ink)); box-shadow: 1px 2px 5px -1px color-mix(in srgb, var(--v9-accent) 75%, transparent); }
-html:not([data-theme="dark"]) :is(.dash-flow-col i.f-due, .dash-legend i.f-due) { background: #b9bec9; box-shadow: none; }
+html:not([data-theme="dark"]) :is(.dash-legend i.f-done) { background: linear-gradient(160deg, #737882, var(--v9-ink)); box-shadow: 1px 2px 5px -1px color-mix(in srgb, var(--v9-accent) 75%, transparent); }
+html:not([data-theme="dark"]) :is(.dash-legend i.f-due) { background: #b9bec9; box-shadow: none; }
 
 /* 휴대폰 (2026-11-28 대표 '휴대폰 화면도 볼록 오목 디자인으로'): 아래 메뉴 = 떠 있는 판, 고른 칸 = 눌린 홈 + 메뉴 색 빛 */
 @media (max-width: 760px) {
@@ -371,7 +371,7 @@ html:not([data-theme="dark"]) :is(.dash-flow-col i.f-due, .dash-legend i.f-due) 
   html:not([data-theme="dark"]) .m-more-grid > a.on { box-shadow: var(--nm-in-sm), var(--nm-neon-sm); }
   html:not([data-theme="dark"]) .app-page :is(.main, .web-panel) { border-radius: 0 !important; box-shadow: none; border: 0; background: var(--nm-bg); }
   html:not([data-theme="dark"]) .app-page .topbar { background: var(--nm-face); box-shadow: 0 6px 14px -8px var(--nm-lo); }
-  html:not([data-theme="dark"]) :is(.box, .stat, .kpi, .card, .home-kpi, .today-card, .checkin-card, .brief, .rd-box, .pc-card, .proj-card, .dash-kpi, .dash-card) { box-shadow: 4px 4px 10px var(--nm-lo), -4px -4px 10px var(--nm-hi); }
+  html:not([data-theme="dark"]) :is(.box, .stat, .kpi, .card, .home-kpi, .checkin-card, .brief, .proj-card, .dash-kpi, .dash-card) { box-shadow: 4px 4px 10px var(--nm-lo), -4px -4px 10px var(--nm-hi); }
 }
 
 /* 2026-11-28 대표 '아이콘 오목으로 · 채팅 접힌 칸은 높이를 내려 왼쪽에서 돌출 · 비서는 양각 유리' */
@@ -386,10 +386,10 @@ html:not([data-theme="dark"]) .ast-fab svg { color: var(--v9-ink); }
 html:not([data-theme="dark"]) .ast-panel { background: linear-gradient(145deg, rgba(255, 255, 255, .82), rgba(243, 244, 247, .7)); -webkit-backdrop-filter: blur(18px) saturate(170%); backdrop-filter: blur(18px) saturate(170%); border: 1px solid rgba(255, 255, 255, .9); box-shadow: 14px 16px 36px var(--nm-lo), -8px -8px 22px var(--nm-hi); border-radius: 14px; }
 /* 채팅: 방 목록은 눌린 홈, 고른 방은 떠 있는 줄, 입력 칸은 눌린 홈, 말풍선은 떠 있음 */
 html:not([data-theme="dark"]) .pane-list.chat-list { background: var(--nm-face); box-shadow: inset -3px 0 6px -3px var(--nm-lo); border-right: 0; }
-html:not([data-theme="dark"]) :is(.pane-list.chat-list, .chat-dock-in) :is(a.item, button.item, .q2-room) { background: transparent; border-color: transparent; border-radius: 9px; }
-html:not([data-theme="dark"]) :is(.pane-list.chat-list, .chat-dock-in) :is(a.item, button.item, .q2-room):is(.active, .on) { background: var(--nm-face); box-shadow: var(--nm-up-sm), var(--nm-neon-sm); border-left-color: transparent; }
-html:not([data-theme="dark"]) :is(.quick-composer, .chat-composer, .composer) { background: var(--nm-face); border: 0; border-radius: 12px; box-shadow: var(--nm-in-sm); }
-html:not([data-theme="dark"]) :is(.quick-composer, .chat-composer, .composer) :is(textarea, input[type="text"]) { background: transparent; box-shadow: none !important; }
+html:not([data-theme="dark"]) :is(.pane-list.chat-list) :is(a.item, button.item, .q2-room) { background: transparent; border-color: transparent; border-radius: 9px; }
+html:not([data-theme="dark"]) :is(.pane-list.chat-list) :is(a.item, button.item, .q2-room):is(.active, .on) { background: var(--nm-face); box-shadow: var(--nm-up-sm), var(--nm-neon-sm); border-left-color: transparent; }
+html:not([data-theme="dark"]) :is(.quick-composer, .composer) { background: var(--nm-face); border: 0; border-radius: 12px; box-shadow: var(--nm-in-sm); }
+html:not([data-theme="dark"]) :is(.quick-composer, .composer) :is(textarea, input[type="text"]) { background: transparent; box-shadow: none !important; }
 html:not([data-theme="dark"]) .chat-day { background: var(--nm-face); box-shadow: var(--nm-in-sm); border-radius: 7px; }
 
 /* ================================================================================
@@ -402,7 +402,7 @@ html:not([data-theme="dark"]) { --nm-flat: #e6e9ee; --nm-field: #f8f9fb; }
 html:not([data-theme="dark"]) :is(.input, .select, .textarea, input[type="text"], input[type="search"], input[type="date"], input[type="number"], input[type="password"], input[type="email"], select, textarea) { background: var(--nm-field); border: 1px solid var(--v8-line-2) !important; box-shadow: none; }
 html:not([data-theme="dark"]) :is(.input, .select, .textarea, input, select, textarea):focus { border-color: var(--v9-ink) !important; box-shadow: 0 0 0 3px color-mix(in srgb, var(--v9-accent) 22%, transparent) !important; }
 /* 작은 버튼 · 칩: 평평 */
-html:not([data-theme="dark"]) :is(.btn-outline, .btn-ghost, .icon-btn, .quick-btn, .chip, .dock-fold, .btn-blue, .btn-yellow, .send-btn):not(.btn-primary):not(.new-btn) { background: var(--nm-field); border: 1px solid var(--v8-line-2) !important; box-shadow: none !important; }
+html:not([data-theme="dark"]) :is(.btn-outline, .btn-ghost, .icon-btn, .quick-btn, .chip, .btn-blue, .btn-yellow, .send-btn):not(.btn-primary):not(.new-btn) { background: var(--nm-field); border: 1px solid var(--v8-line-2) !important; box-shadow: none !important; }
 html:not([data-theme="dark"]) :is(.btn-outline, .btn-ghost, .icon-btn, .quick-btn, .chip, .btn-blue, .btn-yellow, .send-btn):not(.btn-primary):not(.new-btn):hover:not(:disabled) { background: #fff; border-color: var(--v9-ink) !important; box-shadow: none !important; }
 html:not([data-theme="dark"]) :is(.btn, .icon-btn, .quick-btn, .chip):active { box-shadow: none; }
 html:not([data-theme="dark"]) :is(.chip.active, .chip.on, .ads-subnav button.active) { background: var(--v9-ink) !important; color: #fff !important; border-color: var(--v9-ink) !important; box-shadow: none !important; }
@@ -410,11 +410,11 @@ html:not([data-theme="dark"]) :is(.chip.active, .chip.on, .ads-subnav button.act
 html:not([data-theme="dark"]) :is(.ads-segment, .seg, .right-tabs, .ads-nav) { background: var(--nm-flat); box-shadow: none; }
 html:not([data-theme="dark"]) :is(.ads-segment, .seg, .right-tabs) button:is(.active, .on), html:not([data-theme="dark"]) .ads-nav button.active { box-shadow: 0 1px 2px rgba(120, 128, 148, .35) !important; }
 /* 카드 안의 카드 · 표 묶음 · 줄: 평평 */
-html:not([data-theme="dark"]) :is(.box, .stat, .kpi, .card, .dash-card, .section, .panel, .week-day, .sales-pipe, .weekly-box, details.box, .main) :is(.box, .stat, .kpi, .card, .board-wrap, .guide-card, .form-grid, .note, .section, .panel, .tile, .list-card, .sales-pipe-step, .ledger-kpi, .rd-kpi, .myproj-card, .ai-card, .gov-tile, .dash-day, .week-day) { box-shadow: none; border: 1px solid var(--v8-line) !important; }
+html:not([data-theme="dark"]) :is(.box, .stat, .kpi, .card, .dash-card, .section, .panel, .week-day, .sales-pipe, .weekly-box, details.box, .main) :is(.box, .stat, .kpi, .card, .board-wrap, .guide-card, .form-grid, .note, .section, .panel, .tile, .sales-pipe-step, .ledger-kpi, .myproj-card, .ai-card, .gov-tile, .dash-day, .week-day) { box-shadow: none; border: 1px solid var(--v8-line) !important; }
 html:not([data-theme="dark"]) .board-wrap { box-shadow: none; border: 1px solid var(--v8-line); background: var(--nm-field); }
 html:not([data-theme="dark"]) .dash-body { box-shadow: none; background: transparent; }
 html:not([data-theme="dark"]) :is(.week-item, .dash-ev, .dash-d, .chat-day) { background: var(--nm-flat); box-shadow: none; }
-html:not([data-theme="dark"]) :is(.meter, .pc-bar, .dash-prog, .dash-vbar-track) { background: var(--nm-flat); box-shadow: none; }
+html:not([data-theme="dark"]) :is(.meter, .dash-prog) { background: var(--nm-flat); box-shadow: none; }
 html:not([data-theme="dark"]) :is(.badge.red, .badge.late, .tag.red) { box-shadow: none; }
 html:not([data-theme="dark"]) .app-page .profile :is(.side-n, .side-item .count), html:not([data-theme="dark"]) .section-head .count, html:not([data-theme="dark"]) .side-n { box-shadow: none !important; }
 html:not([data-theme="dark"]) .app-page .profile .mini-cal { box-shadow: none; border: 0 !important; background: transparent !important; }
@@ -422,8 +422,8 @@ html:not([data-theme="dark"]) .dash-kpi-ic { box-shadow: none; background: var(-
 html:not([data-theme="dark"]) .dash-kpi.is-key .dash-kpi-ic { background: var(--v9-ink); box-shadow: var(--nm-neon-sm); }
 /* 채팅: 목록 · 입력 칸 평평 */
 html:not([data-theme="dark"]) .pane-list.chat-list { box-shadow: none; border-right: 1px solid var(--v8-line); }
-html:not([data-theme="dark"]) :is(.pane-list.chat-list, .chat-dock-in) :is(a.item, button.item, .q2-room):is(.active, .on) { background: var(--nm-flat); box-shadow: none; }
-html:not([data-theme="dark"]) :is(.quick-composer, .chat-composer, .composer) { background: var(--nm-field); border: 1px solid var(--v8-line-2); box-shadow: none; }
+html:not([data-theme="dark"]) :is(.pane-list.chat-list) :is(a.item, button.item, .q2-room):is(.active, .on) { background: var(--nm-flat); box-shadow: none; }
+html:not([data-theme="dark"]) :is(.quick-composer, .composer) { background: var(--nm-field); border: 1px solid var(--v8-line-2); box-shadow: none; }
 html:not([data-theme="dark"]) .bubble { box-shadow: none; border: 1px solid var(--v8-line); background: var(--nm-field); }
 html:not([data-theme="dark"]) :is(.bubble.mine, .msg.mine .bubble) { box-shadow: none; border-color: transparent; }
 html:not([data-theme="dark"]) button.item:is(.active, .on) { box-shadow: none; background: var(--nm-flat); }
@@ -451,7 +451,7 @@ html:not([data-theme="dark"]) button.item:is(.active, .on) { box-shadow: none; b
 /* 아이콘은 평평하게 (2026-11-28 대표 '아이콘들 양각 효과 없애 전체 공통이야'): 아이콘 · 아이콘 칸에는 그림자 · 볼록 · 오목을 주지 않는다 */
 html:not([data-theme="dark"]) .app-page .profile .side-item > svg,
 html:not([data-theme="dark"]) .app-page .profile .side-item.on > svg { background: transparent; box-shadow: none; padding: 2px; color: var(--v9-ink); }
-html:not([data-theme="dark"]) :is(.icon-btn, .quick-btn, .dock-fold, .ins-icon, .home-kpi-tile, .dash-kpi-ic, .ai-ava, .avatar),
+html:not([data-theme="dark"]) :is(.icon-btn, .quick-btn, .ins-icon, .home-kpi-tile, .dash-kpi-ic, .ai-ava, .avatar),
 html:not([data-theme="dark"]) .dash-kpi.is-key .dash-kpi-ic { box-shadow: var(--nm-icon) !important; }
 html:not([data-theme="dark"]) :is(.ins-icon, .home-kpi-tile, .dash-kpi-ic) { background: var(--nm-flat) !important; }
 html:not([data-theme="dark"]) .dash-kpi.is-key .dash-kpi-ic { background: var(--v9-ink) !important; }
@@ -475,7 +475,7 @@ html:not([data-theme="dark"]) svg.lucide { filter: none; }
   html:not([data-theme="dark"]) .ads-subnav { display: flex !important; flex-wrap: nowrap; overflow-x: auto; }
   html:not([data-theme="dark"]) .ads-subnav button { flex: none; }
   /* 카드 그림자 줄이기: 좁은 화면에서는 옅게 */
-  html:not([data-theme="dark"]) :is(.box, .stat, .kpi, .card, .home-kpi, .today-card, .checkin-card, .brief, .rd-box, .pc-card, .proj-card, .dash-kpi, .dash-card, .section, .sales-pipe) { box-shadow: 2px 3px 8px var(--nm-lo), -2px -2px 6px var(--nm-hi); }
+  html:not([data-theme="dark"]) :is(.box, .stat, .kpi, .card, .home-kpi, .checkin-card, .brief, .proj-card, .dash-kpi, .dash-card, .section, .sales-pipe) { box-shadow: 2px 3px 8px var(--nm-lo), -2px -2px 6px var(--nm-hi); }
 }
 
 /* 2026-11-28 대표 '분명히 구분되게 만들고 왼쪽에서 늘어나게 · 선이 너무 굵어 얇게' */
@@ -518,8 +518,8 @@ html:not([data-theme="dark"]) {
 html:not([data-theme="dark"]) .app-page *, html:not([data-theme="dark"]) .app-page *::before, html:not([data-theme="dark"]) .app-page *::after { text-shadow: none; }
 html:not([data-theme="dark"]) .app-page :is(.main, .web-panel, .chat-dock, .profile) { box-shadow: var(--nm-up) !important; border: 1px solid var(--fx-stroke) !important; }
 html:not([data-theme="dark"]) .app-page .topbar { box-shadow: none !important; border-bottom: 1px solid var(--v8-line) !important; }
-html:not([data-theme="dark"]) :is(.box, .stat, .kpi, .card, .home-kpi, .today-card, .checkin-card, .brief, .rd-box, .pc-card, .proj-card, .pboards-item, .week-day, .div-card, .ad-pcard, .dash-kpi, .dash-card, .dash-day, .mini-cal, .home-hero, .board-wrap, .guide-card, .sales-pipe-step, .gov-tile, .ledger-kpi, .weekly-box, .form-grid, .bigcal, .explorer, .web-setting, .myproj-card, .weekly-kpis, .office-net, .site-tabs, .survey-empty, .sales-development, .sales-iv, .sales-strategy-desk, .sales-settings, .sales-bid-qualifications, .growth-empty, .growth-ai, .auto-camp, .md-library, .ai-ins, .design-add, .design-block, .sales-pipe, .section, .panel, .tile, .list-card, .rd-kpi, .ai-card, .note, details.box, .bubble) { box-shadow: var(--nm-up-sm) !important; border: 1px solid var(--fx-stroke) !important; transform: none !important; }
-html:not([data-theme="dark"]) :is(a.home-kpi, a.dash-kpi, .pc-card, .pboards-item, .proj-card, .sales-pipe-step, .gov-tile, .ai-card):hover { box-shadow: var(--nm-up), var(--fx-key) !important; border-color: transparent !important; transform: none !important; }
+html:not([data-theme="dark"]) :is(.box, .stat, .kpi, .card, .home-kpi, .checkin-card, .brief, .proj-card, .pboards-item, .week-day, .div-card, .ad-pcard, .dash-kpi, .dash-card, .dash-day, .mini-cal, .home-hero, .board-wrap, .guide-card, .sales-pipe-step, .gov-tile, .ledger-kpi, .weekly-box, .form-grid, .bigcal, .explorer, .web-setting, .myproj-card, .weekly-kpis, .office-net, .site-tabs, .survey-empty, .sales-development, .sales-iv, .sales-strategy-desk, .sales-settings, .sales-bid-qualifications, .growth-empty, .growth-ai, .auto-camp, .md-library, .ai-ins, .design-add, .design-block, .sales-pipe, .section, .panel, .tile, .ai-card, .note, details.box, .bubble) { box-shadow: var(--nm-up-sm) !important; border: 1px solid var(--fx-stroke) !important; transform: none !important; }
+html:not([data-theme="dark"]) :is(a.home-kpi, a.dash-kpi, .pboards-item, .proj-card, .sales-pipe-step, .gov-tile, .ai-card):hover { box-shadow: var(--nm-up), var(--fx-key) !important; border-color: transparent !important; transform: none !important; }
 html:not([data-theme="dark"]) :is(.dash-kpi.is-key, .week-day.today, .dash-day.is-today) { box-shadow: var(--nm-up-sm), var(--fx-key) !important; border-color: transparent !important; }
 html:not([data-theme="dark"]) :is(.chip.active, .chip.on, .ads-subnav button.active, .ads-nav button.active, .tab.on, .tab.active, .view-tab.on, .count, .q2-badge, .m-dot, .view-tab-n, .bell .count, button.day.today, .week-day-h .dd, .side-item.on) { box-shadow: var(--nm-in-sm) !important; }
 html:not([data-theme="dark"]) :is(.ads-segment, .seg, .right-tabs) button:is(.active, .on) { box-shadow: var(--nm-up-sm) !important; border: 1px solid transparent !important; }
@@ -527,7 +527,7 @@ html:not([data-theme="dark"]) .app-page .profile .side-item.on { background: var
 html:not([data-theme="dark"]) :is(.section-head, .sec-head)::before { box-shadow: none; }
 html:not([data-theme="dark"]) .dash-legend i { box-shadow: none !important; background-image: none !important; }
 html:not([data-theme="dark"]) :is(.dash-flow-col i.f-done, .dash-legend i.f-done, .dash-vbar-track i.s-active, .dash-flow-col.is-today i.f-due) { background: var(--v9-ink) !important; }
-html:not([data-theme="dark"]) :is(.dash-flow-col i.f-late, .dash-legend i.f-late, .dash-vbar-track i.s-late) { background: #f09a86 !important; }
+html:not([data-theme="dark"]) :is(.dash-legend i.f-late) { background: #f09a86 !important; }
 /* 채팅 손잡이 · 비서 단추: 그림자 없이 선으로 */
 html:not([data-theme="dark"]) .ast-fab, html:not([data-theme="dark"]) .ast-fab:hover, html:not([data-theme="dark"]) .ast-fab.on { background: var(--nm-face) !important; -webkit-backdrop-filter: none; backdrop-filter: none; border: 1px solid transparent !important; box-shadow: var(--nm-up) !important; border-radius: 999px !important; }
 html:not([data-theme="dark"]) .ast-panel { background: var(--nm-face); -webkit-backdrop-filter: none; backdrop-filter: none; border: 1px solid var(--v8-line-2); box-shadow: var(--v8-shadow-pop) !important; }
@@ -550,9 +550,9 @@ html:not([data-theme="dark"]) .top-logo .logo-ink { filter: none !important; opa
    ================================================================================ */
 html:not([data-theme="dark"]) body, html:not([data-theme="dark"]) .app-page, html:not([data-theme="dark"]) .app-page .body { background: var(--nm-bg) !important; }
 html:not([data-theme="dark"]) .app-page :is(.main, .web-panel, .chat-dock, .profile) { border-radius: var(--r-panel) !important; background: var(--nm-face) !important; }
-html:not([data-theme="dark"]) :is(.box, .stat, .kpi, .card, .home-kpi, .today-card, .checkin-card, .brief, .rd-box, .pc-card, .proj-card, .pboards-item, .week-day, .div-card, .ad-pcard, .dash-kpi, .dash-card, .dash-day, .mini-cal, .home-hero, .guide-card, .sales-pipe-step, .gov-tile, .ledger-kpi, .weekly-box, .myproj-card, .sales-pipe, .section, .panel, .tile, .list-card, .rd-kpi, .ai-card, .note, .bubble, .dialog, .modal, .ast-panel, .top-menu-pop) { border-radius: var(--v8-r-card) !important; background-color: var(--nm-face); }
+html:not([data-theme="dark"]) :is(.box, .stat, .kpi, .card, .home-kpi, .checkin-card, .brief, .proj-card, .pboards-item, .week-day, .div-card, .ad-pcard, .dash-kpi, .dash-card, .dash-day, .mini-cal, .home-hero, .guide-card, .sales-pipe-step, .gov-tile, .ledger-kpi, .weekly-box, .myproj-card, .sales-pipe, .section, .panel, .tile, .ai-card, .note, .bubble, .dialog, .modal, .ast-panel, .top-menu-pop) { border-radius: var(--v8-r-card) !important; background-color: var(--nm-face); }
 /* 버튼: 떠 있는 알약 · 누르면 눌림 · 못 누르면 평평 */
-html:not([data-theme="dark"]) .app-page :is(.btn, .btn-sm, .btn-blue, .btn-ghost, .quick-btn, .icon-btn, .chip, .new-btn, .btn-primary, .today-ok, .dock-fold) { border-radius: 999px !important; border-color: transparent !important; box-shadow: var(--nm-up-sm) !important; background-color: var(--nm-face); transition: box-shadow .15s ease; }
+html:not([data-theme="dark"]) .app-page :is(.btn, .btn-sm, .btn-blue, .btn-ghost, .quick-btn, .icon-btn, .chip, .new-btn, .btn-primary, .today-ok) { border-radius: 999px !important; border-color: transparent !important; box-shadow: var(--nm-up-sm) !important; background-color: var(--nm-face); transition: box-shadow .15s ease; }
 html:not([data-theme="dark"]) .app-page :is(.btn, .btn-sm, .btn-blue, .btn-ghost, .quick-btn, .icon-btn, .chip, .new-btn, .btn-primary, .today-ok):active,
 html:not([data-theme="dark"]) .app-page :is(.chip.active, .chip.on, .tab.on, .tab.active, .view-tab.on) { box-shadow: var(--nm-in-sm) !important; }
 html:not([data-theme="dark"]) .app-page :is(.btn, .btn-sm, .btn-blue, .btn-ghost, .quick-btn, .icon-btn, .chip, .new-btn, .btn-primary):disabled { box-shadow: none !important; opacity: .55; }
@@ -588,14 +588,14 @@ html:not([data-theme="dark"]) .app-page :is(.ads-segment, .seg, .right-tabs, .ad
 html:not([data-theme="dark"]) .app-page :is(.ads-segment, .seg, .right-tabs, .ads-nav, .ads-subnav) button:is(.active, .on) { background: #fff !important; box-shadow: 0 1px 3px rgba(90, 95, 105, .35) !important; }
 html:not([data-theme="dark"]) .app-page :is(.dash-flow, .dash-flow-grid, .rd-month, .chart-box) { background: var(--nm-flat); border-radius: var(--v8-r-ctl) !important; }
 /* 채팅 입력처럼 여러 줄이 되는 칸은 알약 대신 둥근 네모 */
-html:not([data-theme="dark"]) .app-page :is(.chat-input, .q2-input, .composer) :is(input, textarea), html:not([data-theme="dark"]) .app-page textarea { border-radius: var(--v8-r-ctl) !important; }
+html:not([data-theme="dark"]) .app-page :is(.composer) :is(input, textarea), html:not([data-theme="dark"]) .app-page textarea { border-radius: var(--v8-r-ctl) !important; }
 html:not([data-theme="dark"]) .app-page :is(.ads-segment, .seg, .right-tabs, .ads-nav, .ads-subnav) { border-radius: 14px !important; }
 html:not([data-theme="dark"]) .app-page :is(.ads-segment, .seg, .right-tabs, .ads-nav, .ads-subnav) button { border-radius: 10px !important; }
 
 /* 2026-11-28 대표 '아이콘 라운드 최소화하고 상하 사이즈도 줄여' (결제 화면 칩 줄): 칩 · 버튼 · 입력 칸은 알약 대신 작은 모서리(6px) · 높이를 낮춤 */
-html:not([data-theme="dark"]) .app-page :is(.btn, .btn-sm, .btn-blue, .btn-ghost, .quick-btn, .icon-btn, .chip, .new-btn, .btn-primary, .today-ok, .dock-fold, .tab, .view-tab) { border-radius: 6px !important; }
+html:not([data-theme="dark"]) .app-page :is(.btn, .btn-sm, .btn-blue, .btn-ghost, .quick-btn, .icon-btn, .chip, .new-btn, .btn-primary, .today-ok, .tab, .view-tab) { border-radius: 6px !important; }
 html:not([data-theme="dark"]) .app-page :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]), select, .search, .q2-input):not(.excalidraw *) { border-radius: 6px !important; }
-html:not([data-theme="dark"]) .app-page textarea:not(.excalidraw *), html:not([data-theme="dark"]) .app-page :is(.chat-input, .q2-input, .composer) :is(input, textarea) { border-radius: 6px !important; }
+html:not([data-theme="dark"]) .app-page textarea:not(.excalidraw *), html:not([data-theme="dark"]) .app-page :is(.composer) :is(input, textarea) { border-radius: 6px !important; }
 html:not([data-theme="dark"]) .app-page :is(.ads-segment, .seg, .right-tabs, .ads-nav, .ads-subnav) { border-radius: 8px !important; padding: 3px; }
 html:not([data-theme="dark"]) .app-page :is(.ads-segment, .seg, .right-tabs, .ads-nav, .ads-subnav) button { border-radius: 5px !important; }
 html:not([data-theme="dark"]) :is(.ins-icon, .home-kpi-tile, .dash-kpi-ic, .ai-ava, .avatar) { border-radius: 6px !important; }
@@ -616,14 +616,14 @@ html:not([data-theme="dark"]) .app-page .chat-dock textarea, html:not([data-them
 
 /* 선(스트로크) 넣기 (2026-11-28 대표 '스트로크를 넣어'): 판 · 카드 · 버튼 · 칩 · 입력 칸 · 구간 고르기에 옅은 선 한 줄 — 그림자와 함께 씀 */
 html:not([data-theme="dark"]) { --fx-stroke: #cfd2d8; --fx-stroke-strong: #b4b8c0; }
-html:not([data-theme="dark"]) .app-page :is(.btn, .btn-sm, .btn-blue, .btn-ghost, .quick-btn, .icon-btn, .chip, .dock-fold, .tab, .view-tab) { border: 1px solid var(--fx-stroke) !important; }
+html:not([data-theme="dark"]) .app-page :is(.btn, .btn-sm, .btn-blue, .btn-ghost, .quick-btn, .icon-btn, .chip, .tab, .view-tab) { border: 1px solid var(--fx-stroke) !important; }
 html:not([data-theme="dark"]) .app-page :is(.btn-primary, .new-btn, .today-ok, .btn.primary):not(:disabled) { border: 1px solid var(--fx-stroke-strong) !important; }
 html:not([data-theme="dark"]) .app-page :is(.chip.active, .chip.on, .tab.on, .tab.active, .view-tab.on) { border-color: var(--fx-stroke-strong) !important; }
 html:not([data-theme="dark"]) .app-page :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]), select, textarea, .search, .q2-input):not(.excalidraw *) { border: 1px solid var(--fx-stroke) !important; }
 html:not([data-theme="dark"]) .app-page :is(.ads-segment, .seg, .right-tabs, .ads-nav, .ads-subnav, .dock-mode) { border: 1px solid var(--fx-stroke) !important; }
 html:not([data-theme="dark"]) .app-page :is(.ads-segment, .seg, .right-tabs, .ads-nav, .ads-subnav) button:is(.active, .on) { border: 1px solid var(--fx-stroke) !important; }
 html:not([data-theme="dark"]) :is(.ins-icon, .home-kpi-tile, .dash-kpi-ic, .ai-ava, .avatar) { border: 1px solid var(--fx-stroke); }
-html:not([data-theme="dark"]) :is(a.home-kpi, a.dash-kpi, .pc-card, .pboards-item, .proj-card, .sales-pipe-step, .gov-tile, .ai-card):hover, html:not([data-theme="dark"]) :is(.dash-kpi.is-key, .week-day.today, .dash-day.is-today) { border-color: var(--fx-stroke-strong) !important; }
+html:not([data-theme="dark"]) :is(a.home-kpi, a.dash-kpi, .pboards-item, .proj-card, .sales-pipe-step, .gov-tile, .ai-card):hover, html:not([data-theme="dark"]) :is(.dash-kpi.is-key, .week-day.today, .dash-day.is-today) { border-color: var(--fx-stroke-strong) !important; }
 html:not([data-theme="dark"]) .app-page .profile .side-item.on { border: 1px solid var(--fx-stroke) !important; }
 html:not([data-theme="dark"]) :is(.ast-fab, .ast-fab:hover, .ast-fab.on) { border: 1px solid var(--fx-stroke) !important; }
 html:not([data-theme="dark"]) .app-page :is(table, .table-wrap) { border: 1px solid var(--fx-stroke); }
@@ -661,10 +661,10 @@ html:not([data-theme="dark"]) .app-page .body > .chat-dock:not(.closed) { paddin
 
 /* 2026-11-28 대표 '카드나 메뉴들의 박스는 경계를 확실하게': 선을 한 단계 짙게 — 카드 · 메뉴 묶음 · 버튼 · 칩 · 입력 칸 공통 */
 html:not([data-theme="dark"]) { --fx-stroke: #b3b8c2; --fx-stroke-strong: #8f95a1; }
-html:not([data-theme="dark"]) .app-page :is(.box, .stat, .kpi, .card, .div-card, .dash-card, .dash-kpi, .home-kpi, .section, .panel, .proj-group, details.box, .board-wrap, .mini-cal, .side-group, .right-kpi, .org-dept, .ad-pcard, .pc-card, .proj-card) { border: 1px solid var(--fx-stroke) !important; }
+html:not([data-theme="dark"]) .app-page :is(.box, .stat, .kpi, .card, .div-card, .dash-card, .dash-kpi, .home-kpi, .section, .panel, .proj-group, details.box, .board-wrap, .mini-cal, .org-dept, .ad-pcard, .proj-card) { border: 1px solid var(--fx-stroke) !important; }
 html:not([data-theme="dark"]) .app-page :is(.div-card, .proj-group) > .board-wrap { border: 1px solid var(--fx-stroke) !important; }
 html:not([data-theme="dark"]) { --v8-line: #c4c8d0; --v8-line-2: #b3b8c2; }
-html:not([data-theme="dark"]) .app-page :is(.btn, .btn-sm, .btn-blue, .btn-ghost, .quick-btn, .icon-btn, .chip, .dock-fold, .tab, .view-tab, .web-tab) { border-color: var(--fx-stroke) !important; }
+html:not([data-theme="dark"]) .app-page :is(.btn, .btn-sm, .btn-blue, .btn-ghost, .quick-btn, .icon-btn, .chip, .tab, .view-tab, .web-tab) { border-color: var(--fx-stroke) !important; }
 html:not([data-theme="dark"]) .app-page :is(.ins-card, .ins-cash, .today-is, .mini-cal, .side-tools) { border: 1px solid var(--fx-stroke) !important; }
 
 /* 2026-11-28 대표 지시 '말풍선 스트로크 넣어': every chat bubble (dock, chat page, quick window) gets a 1px stroke.
@@ -857,13 +857,13 @@ html:not(.side-rail) .app-page .profile .today-is:is(#_, #_, .today-is) { margin
 html:not(.side-rail):not([data-theme="dark"]) .app-page .profile .today-is select:is(#_, #_, select) { font-size: var(--fs-body); padding-left: 10px; }
 /* 2026-11-28 대표 '아이콘들 디자인 적용해' (reference: soft round raised buttons with a dark glyph): every icon-only button is a round
    tile of the same face as the left-panel tiles; pressed / on = sunk; the pink light only on hover and on. Replaces the white square. */
-html:not([data-theme="dark"]) :is(.icon-btn, .ast-icon, .md-ours):is(#_, #_, .icon-btn, .ast-icon, .md-ours) {
+html:not([data-theme="dark"]) :is(.icon-btn):is(#_, #_, .icon-btn) {
   border-radius: 50% !important; border: 1px solid rgba(255, 255, 255, .95) !important; background: var(--tile-face) !important; background-image: none !important;
   box-shadow: -2px -2px 5px #fff, 2px 3px 6px rgba(0, 0, 0, .16) !important; color: #33363c !important; animation: none; transform: none; }
-html:not([data-theme="dark"]) :is(.icon-btn, .ast-icon, .md-ours):is(#_, #_, .icon-btn, .ast-icon, .md-ours) svg { color: #33363c; stroke-width: 1.8; }
-html:not([data-theme="dark"]) :is(.icon-btn, .ast-icon, .md-ours):is(#_, #_, .icon-btn, .ast-icon, .md-ours):hover { box-shadow: -2px -2px 5px #fff, 2px 3px 6px rgba(0, 0, 0, .16), var(--neon-leak) !important; }
-html:not([data-theme="dark"]) :is(.icon-btn, .ast-icon, .md-ours):is(#_, #_, .icon-btn, .ast-icon, .md-ours):is(:active, .on, [aria-pressed="true"]) { box-shadow: var(--tile-in), var(--neon-leak) !important; }
-html:not([data-theme="dark"]) :is(.icon-btn, .ast-icon):is(#_, #_, .icon-btn, .ast-icon):disabled { box-shadow: none !important; opacity: .45; }
+html:not([data-theme="dark"]) :is(.icon-btn):is(#_, #_, .icon-btn) svg { color: #33363c; stroke-width: 1.8; }
+html:not([data-theme="dark"]) :is(.icon-btn):is(#_, #_, .icon-btn):hover { box-shadow: -2px -2px 5px #fff, 2px 3px 6px rgba(0, 0, 0, .16), var(--neon-leak) !important; }
+html:not([data-theme="dark"]) :is(.icon-btn):is(#_, #_, .icon-btn):is(:active, .on, [aria-pressed="true"]) { box-shadow: var(--tile-in), var(--neon-leak) !important; }
+html:not([data-theme="dark"]) :is(.icon-btn):is(#_, #_, .icon-btn):disabled { box-shadow: none !important; opacity: .45; }
 html:not(.side-rail) .app-page .profile .side-tools:is(#_, #_, .side-tools) { grid-template-columns: 1fr; }
 /* 대표 '간격을 동일하게 만들어': one 8px step between every block and tile of the left panel — no extra margins or paddings.
    (:is(#_, .x) counts as one id however many #_ it lists, so the selector is chained twice to outrank the earlier rules.) */
@@ -918,7 +918,7 @@ html:not([data-theme="dark"]) {
   --fx-key: 0 6px 14px -12px rgba(61, 64, 71, .55); --nm-neon-sm: 0 4px 10px -8px rgba(61, 64, 71, .5); --nm-neon: 0 6px 14px -10px rgba(61, 64, 71, .5); --ast-neon: 0 6px 14px -8px rgba(61, 64, 71, .45);
 }
 /* number cards: same ink, mono digits; only the warning one stays red */
-html:not([data-theme="dark"]) :is(.ledger-kpi, .stat, .kpi, .home-kpi, .right-kpi, .gov-tile, .sales-pipe-step) :is(b, strong, .num):is(#_, b, strong, .num) { font-family: var(--mono); letter-spacing: -0.03em; }
+html:not([data-theme="dark"]) :is(.ledger-kpi, .stat, .kpi, .home-kpi, .gov-tile, .sales-pipe-step) :is(b, strong, .num):is(#_, b, strong, .num) { font-family: var(--mono); letter-spacing: -0.03em; }
 html:not([data-theme="dark"]) .ledger-kpi:not(.out) b:is(#_, b) { color: var(--tx-title); }
 html:not([data-theme="dark"]) .ledger-kpi:is(.in, .net):is(#_, .ledger-kpi) { border-left-color: var(--ink-strong); }
 html:not([data-theme="dark"]) :is(.meter i, .bar-pair i, .rdc-spark i.cur):not(.late, .out, .warn):is(#_, i) { background: var(--ink-strong); }
@@ -927,7 +927,7 @@ html:not([data-theme="dark"]) :is(a, .link):not(.btn, .chip, .side-item):is(#_, 
 /* 2026-11-29 one palette, leftovers: a single red for late / warning (was five different reds and a pink), amber and the
    Sunday red go gray, code text uses the shared mono face. Hard-coded coloured values in the other stylesheets now point at these tokens. */
 html:not([data-theme="dark"]) { --red: #c8442f; --alert: #c8442f; --danger: #c8442f; }
-html:not([data-theme="dark"]) :is(.mini-cal-grid .day.sun, .bigcal .day.sun .n, .bigcal .dow.sun, .bigcal .dow:first-child, .cal-dow .sun):is(#_, *) { color: var(--tx-sub); }
+html:not([data-theme="dark"]) :is(.mini-cal-grid .day.sun, .bigcal .day.sun .n, .bigcal .dow.sun, .bigcal .dow:first-child):is(#_, *) { color: var(--tx-sub); }
 html:not([data-theme="dark"]) .badge.red:is(#_, .badge) { background: #f6e9e6; color: var(--red); }
 html:not([data-theme="dark"]) .app-page :is(code, kbd, pre, samp) { font-family: var(--mono); }
 

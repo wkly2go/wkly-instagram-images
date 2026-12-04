@@ -4262,7 +4262,6 @@ tr.lg-review td:first-child { box-shadow: inset 3px 0 0 var(--ink-mid); }
 .vf-stage > .vf-field textarea.input { height: 32px; min-height: 32px !important; padding-top: 6px; padding-bottom: 6px; }
 .vf-stage .vs-vat-mode { flex: 0 0 112px; width: auto; height: 32px; }
 .vf-stage .vs-inv { flex: none; min-height: 32px; white-space: nowrap; }
-.vf-stage .vs-vat-sum { flex: 0 1 auto; align-self: center; }
 .vf-stage .vs-copy-prev { flex: none; min-height: 32px; }
 .vf-addmid { min-height: 36px; }
 @media (max-width: 760px) {
@@ -4293,9 +4292,6 @@ tr.lg-review td:first-child { box-shadow: inset 3px 0 0 var(--ink-mid); }
 .vf-stage > .vf-field:last-child { grid-column: 1 / -1; }
 .vf-stage > .vf-field textarea.input { height: 52px; min-height: 52px !important; }
 .vf-stage .vs-vat-mode { grid-column: auto; flex: none; width: 100%; height: 32px; }
-.vf-stage .vs-vat-sum { align-self: start; }
-.vf-stage .vs-vat-sum br { display: none; }
-.vf-stage .vs-vat-sum b { margin-left: 6px; }
 .vf-stage .vs-inv { min-height: 24px; }
 .vf-stage .vs-copy-prev { text-align: left; min-height: 0; }
 .vf-addmid { min-height: 120px; border-radius: 8px; }
