@@ -77,3 +77,40 @@ test('num and margin', () => {
   const s = orderSums([{ qty: 2, est_amount: 1000, cost_price: 400 }, { qty: 1, est_amount: 500, cost_price: null }])
   assert.deepEqual([s.est, s.cost, s.profit, s.margin], [1500, 800, 200, 0.2])
 })
+
+test('ocr words become cells by position and numbers are repaired', async () => {
+  const { wordsToLines, fixOcrNumber } = await import('../src/lib/ocrLines.ts')
+  assert.equal(fixOcrNumber('1.210.000'), '1,210,000')
+  assert.equal(fixOcrNumber('1,210, 000원'), '1,210,000')
+  assert.equal(fixOcrNumber('W4,840 × H2,440'), 'W4,840 × H2,440')
+  assert.equal(fixOcrNumber('3'), '3')
+  const w = (text: string, x0: number, y0: number, x1 = x0 + text.length * 14) => ({ text, x0, y0, x1, y1: y0 + 24 })
+  const lines = wordsToLines([
+    w('가벽', 100, 200), w('제작', 136, 201), w('|', 300, 200), w('식', 400, 202), w('2', 520, 199), w('500.000', 640, 200), w('1,000,', 860, 201), w('000', 950, 201),
+    w('쇼케이스', 100, 250), w('개', 400, 251), w('7', 520, 250), w('440,000', 640, 250), w('3,080,000', 860, 250),
+  ])
+  assert.deepEqual(lines, [['가벽 제작', '식', '2', '500,000', '1,000,000'], ['쇼케이스', '개', '7', '440,000', '3,080,000']])
+  assert.deepEqual(orderRowsFromLines(lines, true).map(r => [r.item, r.unit, r.qty, r.est_amount]), [['가벽 제작', '식', 2, 1000000], ['쇼케이스', '개', 7, 3080000]])
+})
+
+test('loose mode keeps a line with one misread digit but not phone numbers or totals', () => {
+  const rows = orderRowsFromLines([
+    ['전화', '02', '1234', '5678'],
+    ['1', '인포데스크', '개', '1', '1,626,000', '1,626,000'],
+    ['2', '포디움', '개', '3', '408,000', '1,218,000'],
+    ['3', '출장 설치', '품', '16', '4,480,000'],
+    ['합계', '7,324,000', '7,324,000'],
+  ], true)
+  assert.deepEqual(rows.map(r => [r.item, r.qty, r.est_price, r.est_amount]), [['인포데스크', 1, 1626000, 1626000], ['포디움', 3, 408000, 1218000], ['출장 설치', 16, 280000, 4480000]])
+  assert.match(rows[1].note ?? '', /금액 확인 필요/)
+  assert.equal(rows[0].note, null)
+})
+
+test('ocr leftovers: bracketed numbers and a stray token before the item name', async () => {
+  const { fixOcrNumber } = await import('../src/lib/ocrLines.ts')
+  assert.equal(fixOcrNumber('1]'), '1')
+  assert.equal(fixOcrNumber('|1.200.000'), '1,200,000')
+  const [r] = orderRowsFromLines([['5 스테인 도장', '목재 전체', '식', '1', '1,200,000', '1,200,000']], true)
+  assert.deepEqual([r.item, r.qty, r.est_amount, r.note], ['스테인 도장', 1, 1200000, null])
+  assert.equal(orderRowsFromLines([['공급자: 남영공사'], ['가벽', '식', '2', '500,000', '1,000,000']])[0].section, null)
+})
