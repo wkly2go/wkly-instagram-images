@@ -81,10 +81,34 @@ export function printDocHtml(title: string, text: string, meta: string): string 
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${esc(t)}</title><style>${STYLE}</style></head><body><h1>${esc(t)}</h1><div class="meta">${esc(meta)}</div>${printBodyHtml(rest)}</body></html>`
 }
 
+const metaLine = (by: string) => {
+  const d = new Date()
+  return `${by} · ${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`
+}
+
+/** PC 프로그램이면 인쇄 창 없이 기본 프린터로 — 보냈으면 true, 못 보냈으면(브라우저 · 예전 버전 · 프린터 없음) false */
+async function sendToPrinter(job: { html?: string; bytes?: ArrayBuffer; type?: string; name?: string }): Promise<boolean> {
+  const now = window.wklyDesktop?.printNow
+  if (!now) return false
+  try { return (await now(job)).ok } catch { return false }
+}
+
+/** 바로 출력 (2026-12-04 대표 '따로 허락 받지 말고 바로 출력해') — PC 프로그램은 기본 프린터로 'sent', 그 밖은 인쇄 창을 바로 엶 'dialog' */
+export async function printTextNow(title: string, text: string, by = 'WKLY DESK'): Promise<'sent' | 'dialog'> {
+  if (await sendToPrinter({ html: printDocHtml(title, text, metaLine(by)), name: title })) return 'sent'
+  printText(title, text, by)
+  return 'dialog'
+}
+
+export async function printBlobNow(blob: Blob, name = ''): Promise<'sent' | 'dialog'> {
+  if (window.wklyDesktop?.printNow && blob.size <= 40 * 1024 * 1024 && (await sendToPrinter({ bytes: await blob.arrayBuffer(), type: blob.type, name }))) return 'sent'
+  printBlob(blob)
+  return 'dialog'
+}
+
 /** 인쇄 창 열기 — 숨긴 틀에 문서를 넣고 그 틀만 인쇄 (화면은 그대로) */
 export function printText(title: string, text: string, by = 'WKLY DESK') {
-  const d = new Date()
-  const meta = `${by} · ${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`
+  const meta = metaLine(by)
   const frame = document.createElement('iframe')
   frame.setAttribute('aria-hidden', 'true')
   frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'

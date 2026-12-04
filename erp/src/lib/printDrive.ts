@@ -2,12 +2,12 @@
 //  회사 계정 서버 토큰으로 파일을 받아 이 브라우저에서만 인쇄. 구글 문서류는 PDF 로 바꿔서. 워드 · 한글 등은 내려받기.
 import type { Api } from './api'
 import { driveIdOf, serverDriveToken } from './gdrive'
-import { printBlob } from './printDoc'
+import { printBlob, printBlobNow } from './printDoc'
 
 const GOOGLE = /^application\/vnd\.google-apps\.(document|spreadsheet|presentation|drawing)$/
 
-/** 인쇄했으면 'printed', 인쇄할 수 없는 형식이라 내려받았으면 'saved' */
-export async function printDriveFile(api: Pick<Api, 'driveAccessToken'>, url: string, name: string): Promise<'printed' | 'saved'> {
+/** 인쇄 창을 열었으면 'printed', 프린터로 바로 보냈으면 'sent'(now 일 때 PC 프로그램), 인쇄할 수 없는 형식이라 내려받았으면 'saved' */
+export async function printDriveFile(api: Pick<Api, 'driveAccessToken'>, url: string, name: string, now = false): Promise<'printed' | 'sent' | 'saved'> {
   const id = driveIdOf(url)
   if (!id) throw new Error('드라이브 파일 주소가 아닙니다.')
   const token = await serverDriveToken(() => api.driveAccessToken()).catch(() => null)
@@ -24,16 +24,20 @@ export async function printDriveFile(api: Pick<Api, 'driveAccessToken'>, url: st
   const raw = await r.blob()
   const type = asPdf ? 'application/pdf' : meta.mimeType
   if (type === 'application/pdf' || type.startsWith('image/')) {
-    printBlob(new Blob([raw], { type }))
+    const blob = new Blob([raw], { type })
+    if (now) return (await printBlobNow(blob, meta.name ?? name)) === 'sent' ? 'sent' : 'printed'
+    printBlob(blob)
     return 'printed'
   }
   // 워드(docx)는 본문 글을 꺼내 문서로 인쇄 (서식 · 표 모양은 단순해짐)
   if (type.includes('wordprocessingml') || /\.docx$/i.test(meta.name ?? name)) {
-    const [{ unzipSync, strFromU8 }, { printText }] = await Promise.all([import('fflate'), import('./printDoc')])
+    const [{ unzipSync, strFromU8 }, { printText, printTextNow }] = await Promise.all([import('fflate'), import('./printDoc')])
     const xml = unzipSync(new Uint8Array(await raw.arrayBuffer()), { filter: f => f.name === 'word/document.xml' })['word/document.xml']
     if (xml) {
       const text = strFromU8(xml).replace(/<w:tab\/>/g, '\t').replace(/<w:br[^>]*\/>/g, '\n').replace(/<\/w:p>/g, '\n').replace(/<\/w:tc>/g, ' | ').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&').replace(/\n{3,}/g, '\n\n').trim()
-      printText((meta.name ?? name).replace(/\.docx$/i, ''), text)
+      const title = (meta.name ?? name).replace(/\.docx$/i, '')
+      if (now) return (await printTextNow(title, text)) === 'sent' ? 'sent' : 'printed'
+      printText(title, text)
       return 'printed'
     }
   }
