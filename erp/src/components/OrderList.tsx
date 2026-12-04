@@ -134,7 +134,12 @@ export function OrderList({ projectId, tick, docs }: { projectId: string; tick: 
                   const sub = orderSums(g.rows)
                   return (
                     <Fragment key={`${g.section}-${gi}`}>
-                      {g.rows.map(r => {
+                      <tr className="ol-group">
+                        <td />
+                        <td colSpan={7}><b>{g.section || '구분 없음'}</b> <span>{g.rows.length}줄</span></td>
+                        <td colSpan={10} />
+                      </tr>
+                      {g.rows.map((r, ri) => {
                         const c = costAmount(r)
                         const profit = r.est_amount != null && c != null ? r.est_amount - c : null
                         const m = profit != null && r.est_amount ? profit / r.est_amount : null
@@ -142,14 +147,14 @@ export function OrderList({ projectId, tick, docs }: { projectId: string; tick: 
                         return (
                           <tr key={r.id} className={`ol-row${tone}${r.ordered_at ? ' done' : ''}`} title={docName(r.doc_id) ? `출처: ${docName(r.doc_id)}` : undefined}>
                             <td className="c">{rows.indexOf(r) + 1}</td>
-                            <td className="w-sec">{text(r, 'section', '구분')}</td>
+                            <td className={`w-sec${ri > 0 ? ' same' : ''}`}>{text(r, 'section', '구분')}</td>
                             <td className="w-code">{text(r, 'code', '코드')}</td>
                             <td className="w-item">{text(r, 'item', '품명')}</td>
                             <td className="w-spec">{text(r, 'spec', '규격')}</td>
                             <td className="w-unit">{text(r, 'unit', '단위')}</td>
                             <td className="w-qty">{number(r, 'qty', '수량')}</td>
                             <td className="w-won">{number(r, 'est_price', '견적 단가')}</td>
-                            <td className="n">{won(r.est_amount)}</td>
+                            <td className="n sum">{won(r.est_amount)}</td>
                             <td className="w-won">{number(r, 'cost_price', '실행 단가')}</td>
                             <td className="n">{won(c)}</td>
                             <td className="n">{won(profit)}</td>
