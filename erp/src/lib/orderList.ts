@@ -29,6 +29,8 @@ export function num(c: GridCell): number | null {
   return Number(s)
 }
 const TOTAL = /소\s*계|합\s*계|총\s*계|총\s*액|부가\s*세|VAT|공급\s*가\s*액|견적\s*금액|^계$/i
+/** 견적서 머리말 · 꼬리말 — 구분 제목으로 보지 않음 */
+const NOT_SECTION = /견\s*적\s*서|공급|사업자|전화|주소|대표|귀하|귀중|담당|[:：]|\d{4}|^[^가-힣]*$/
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n) : s)
 const orNull = (s: string, n = 300) => (s ? clip(s, n) : null)
 
@@ -116,12 +118,18 @@ export function orderRowsFromSheets(sheets: GridCell[][][]): OrderRow[] {
   return best
 }
 
-/** PDF 줄(칸이 어긋남) → 품목 줄: 수량 × 단가 = 금액이 맞는 숫자 셋이 있는 줄만 */
-export function orderRowsFromLines(lines: string[][]): OrderRow[] {
+/**
+ * PDF 줄(칸이 어긋남) → 품목 줄: 수량 × 단가 = 금액이 맞는 숫자 셋이 있는 줄만.
+ * loose(글자 인식 결과): 숫자 하나가 잘못 읽혀 곱이 안 맞아도, 줄 끝이 금액처럼 생겼으면 받음
+ *  - 끝 두 숫자가 같음 = 수량 1 (단가 = 금액) · 작은 수 + 금액 = 수량 + 금액 (단가는 나눠서)
+ */
+export function orderRowsFromLines(lines: string[][], loose = false): OrderRow[] {
   const out: OrderRow[] = []
   let lastSection: string | null = null
   for (const raw of lines) {
     const cells = raw.map(text).filter(Boolean)
+    // 글자 인식: 품명 앞에 붙은 번호 · 선 자국('5 ' · 'h ')은 뗌
+    if (loose && cells.length) cells[0] = cells[0].replace(/^(?:[A-Za-z0-9]{1,2}|[^0-9A-Za-z가-힣]+)\s+(?=.*[가-힣]{2})/, '') || cells[0]
     if (!cells.length) continue
     const nums = cells.map(num)
     let at = -1
@@ -132,8 +140,33 @@ export function orderRowsFromLines(lines: string[][]): OrderRow[] {
         break
       }
     }
+    if (at < 0 && loose && !TOTAL.test(cells.join(' ')) && /[가-힣A-Za-z]{2}/.test(cells[0] + (cells[1] ?? ''))) {
+      // 줄 끝의 숫자들 (뒤에 붙은 비고 글자는 건너뜀)
+      let end = cells.length - 1
+      while (end > 0 && nums[end] == null) end--
+      const a = nums[end], b = end > 0 ? nums[end - 1] : null, c = end > 1 ? nums[end - 2] : null
+      const money = (n: number | null): n is number => n != null && n >= 1000 && n % 10 === 0
+      let q: number | null = null, p: number | null = null, first = -1
+      if (money(a) && b != null) {
+        if (money(b) && c != null && c > 0 && c < 100000) { q = c; p = b; first = end - 2 } // 셋 다 있는데 한 자리가 틀림 → 금액을 믿음
+        else if (b === a) { q = 1; p = a; first = end - 1 }
+        else if (b > 0 && b < 1000) { q = b; p = Math.round(a / b); first = end - 1 }
+      }
+      if (q != null && p != null && first > 0) {
+        let before = cells.slice(0, first)
+        if (before.length > 1 && /^\d{1,3}$/.test(before[0])) before = before.slice(1)
+        if (before.length && num(before[0]) == null) {
+          let unit: string | null = null
+          if (before.length > 1 && before[before.length - 1].length <= 3 && num(before[before.length - 1]) == null) unit = before.pop() ?? null
+          out.push({ section: lastSection, code: null, item: clip(before[0], 300), spec: orNull(before.slice(1).join(' · '), 500), unit, qty: q, est_price: p, est_amount: a as number,
+            cost_price: null, cost_source: null, vendor_name: null, note: orNull(['글자 인식 · 금액 확인 필요', ...cells.slice(end + 1)].join(' '), 500) })
+          continue
+        }
+      }
+    }
     if (at < 0) {
-      if (cells.length <= 2 && nums.every(n => n == null) && cells[0].length <= 40 && !TOTAL.test(cells.join(' '))) lastSection = cells.join(' ')
+      const head = cells.join(' ')
+      if (cells.length <= 2 && nums.every(n => n == null) && head.length <= 30 && !TOTAL.test(head) && !NOT_SECTION.test(head)) lastSection = head
       continue
     }
     let before = cells.slice(0, at)
