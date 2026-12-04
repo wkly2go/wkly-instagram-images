@@ -36,7 +36,7 @@ export function ProjectDocs({ projectId }: { projectId: string }) {
         await api.inboxUploadDone(projectId, { file_id: g.id, folder_id: s.folder_id, kind: s.kind, name: file.name })
         const docId = await api.addProjectDoc({ project_id: projectId, kind, name: file.name, url: g.webViewLink ?? `https://drive.google.com/file/d/${g.id}/view` })
         // 견적서는 품목 줄을 읽어 현장 발주 리스트로도 저장 (2026-12-03)
-        if (kind === '견적서') note += await saveOrderList(api, projectId, docId, file)
+        if (kind === '견적서') note += await saveOrderList(api, projectId, docId, file, null, toast)
       }
       toast(`${kind}를 저장했습니다.${note}`)
     } catch (e) {
