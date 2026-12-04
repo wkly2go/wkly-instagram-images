@@ -15,6 +15,7 @@ export type DrivePlan =
   | { kind: 'sheet' } // Google Sheets → xlsx export → every sheet as rows
   | { kind: 'xlsx' } // uploaded Excel → every sheet as rows
   | { kind: 'docx' } // uploaded Word → body text
+  | { kind: 'hwp' } // 한글 hwp · hwpx → body text
   | { kind: 'text' } // plain text, csv, json, markdown, html
   | { kind: 'pdf' } // sent to the model as a document
   | { kind: 'image' } // sent to the model as an image
@@ -42,7 +43,8 @@ export function drivePlan(mime: string, name: string, size: number): DrivePlan {
   if (IMAGE.includes(m)) return size > MAX_IMAGE_BYTES ? { kind: 'none', why: '사진이 너무 큽니다 (3.5MB 넘음).' } : { kind: 'image' }
   if (m.startsWith('text/') || m === 'application/json' || ['csv', 'txt', 'md', 'json', 'tsv'].includes(ext)) return { kind: 'text' }
   if (m.includes('wordprocessingml') || ext === 'docx') return size > MAX_SHEET_BYTES ? { kind: 'none', why: '워드 파일이 너무 큽니다 (8MB 넘음).' } : { kind: 'docx' }
-  return { kind: 'none', why: '한글(hwp) · 예전 워드(doc) · 압축 등은 아직 열 수 없습니다. PDF 로 저장해 주세요.' }
+  if (m.includes('hwp') || ext === 'hwp' || ext === 'hwpx') return size > MAX_SHEET_BYTES ? { kind: 'none', why: '한글 파일이 너무 큽니다 (8MB 넘음).' } : { kind: 'hwp' }
+  return { kind: 'none', why: '예전 워드(doc) · 압축 등은 아직 열 수 없습니다. PDF 로 저장해 주세요.' }
 }
 
 /** Rows of one sheet as compact tab-separated text, empty rows dropped. */

@@ -45,7 +45,7 @@ export function attachmentNote(a: Att): string {
 // 2026-12-04 대표 '내비서와 파일 공유할 수 있게 만들어' — 사진 말고 PDF · 엑셀 · 워드 · 글 파일도 비서가 읽음
 export const MAX_FILES = 3
 export const MAX_FILE_BYTES = 4_500_000
-export type FileKind = 'pdf' | 'sheet' | 'docx' | 'text'
+export type FileKind = 'pdf' | 'sheet' | 'docx' | 'hwp' | 'text'
 
 /** 비서가 읽을 수 있는 파일인지 (형식 · 이름으로) */
 export function fileKind(a: Att): FileKind | null {
@@ -55,6 +55,7 @@ export function fileKind(a: Att): FileKind | null {
   if (t === 'application/pdf' || n.endsWith('.pdf')) return 'pdf'
   if (/\.(xlsx|xls|csv)$/.test(n) || t.includes('spreadsheet') || t === 'text/csv' || t === 'application/vnd.ms-excel') return 'sheet'
   if (n.endsWith('.docx') || t.includes('wordprocessingml')) return 'docx'
+  if (/\.hwpx?$/.test(n) || t.includes('hwp')) return 'hwp'
   if (t.startsWith('text/') || t === 'application/json' || /\.(txt|md|json|log)$/.test(n)) return 'text'
   return null
 }
