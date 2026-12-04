@@ -23,7 +23,7 @@ test('each file type is read the right way, and large or unknown files are decli
   assert.equal(drivePlan('application/pdf', 'big.pdf', 9_000_000).kind, 'none')
   assert.equal(drivePlan('image/jpeg', '영수증.jpg', 500_000).kind, 'image')
   assert.equal(drivePlan('text/csv', '통장.csv', 100).kind, 'text')
-  assert.equal(drivePlan('application/x-hwp', '공문.hwp', 100).kind, 'none')
+  assert.equal(drivePlan('application/x-hwp', '공문.hwp', 100).kind, 'hwp')
   assert.equal(drivePlan('application/vnd.google-apps.folder', 'f', 0).kind, 'folder')
 })
 
