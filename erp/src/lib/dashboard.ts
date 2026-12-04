@@ -14,7 +14,7 @@ export function dashKpis(tasks: readonly (DashTask & { completed_at?: string | n
   const weekEnd = addDays(today, 6), weekAgo = addDays(today, -6)
   return {
     active: projects.filter(p => p.status === '진행').length,
-    inquiry: projects.filter(p => p.status === '문의').length,
+    inquiry: projects.filter(p => p.status === '문의' || p.status === '견적 제출').length,
     dueToday: open.filter(t => t.due_date === today).length,
     late: open.filter(t => !!t.due_date && t.due_date < today).length,
     week: open.filter(t => !!t.due_date && t.due_date >= today && t.due_date <= weekEnd).length,
@@ -28,7 +28,7 @@ export function byDivision(projects: readonly DashProject[]): DivRow[] {
   return (['AR', 'TW', 'RS'] as Div[]).map(div => {
     const list = projects.filter(p => divOf(p) === div)
     const n = (s: string) => list.filter(p => p.status === s).length
-    const active = n('진행'), inquiry = n('문의'), done = n('완료')
+    const active = n('진행'), inquiry = n('문의') + n('견적 제출'), done = n('완료')
     return { div, active, inquiry, done, other: list.length - active - inquiry - done, total: list.length }
   })
 }

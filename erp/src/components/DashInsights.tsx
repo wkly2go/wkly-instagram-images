@@ -206,7 +206,7 @@ export function DashInsights({
   }
 
   // 7) 영업 파이프라인
-  const plan = projects.filter(p => p.status === '문의')
+  const plan = projects.filter(p => p.status === '문의' || p.status === '견적 제출')
   if (plan.length) {
     const planSum = plan.reduce((n, p) => n + (money.get(p.id)?.contract ?? 0), 0)
     out.push({
