@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { guessTitle, printBodyHtml, printDocHtml } from '../src/lib/printDoc.ts'
 import { cleanForPrint } from '../src/lib/printTokens.ts'
-import { docxText, fileKind, pickFiles } from '../supabase/functions/agent-chat/images.ts'
+import { drivePlan } from '../supabase/functions/agent-chat/drive.ts'
+import { docxText, fileKind, folderName, pickFiles, pickShared } from '../supabase/functions/agent-chat/images.ts'
 
 // 비서 출력 · 파일 공유 (2026-12-04 대표 지시)
 test('출력 표시를 떼고 제목 · 파일을 돌려준다', () => {
@@ -37,4 +38,23 @@ test('비서 지침 · 도구 · 화면이 이어져 있다', () => {
   assert.ok(fn.includes('...shared.blocks'))
   const ui = readFileSync(new URL('../src/components/TaskAssistant.tsx', import.meta.url), 'utf8')
   assert.ok(ui.includes('{...dropProps}') && !ui.includes('accept="image/*"'))
+})
+
+test('대화에 올린 파일을 이름으로 고른다 — 하루 안 · 본인 것 · 가장 최근', () => {
+  const now = Date.parse('2026-12-04T03:00:00Z')
+  const row = (user_id: string, name: string, created_at: string) => ({ user_id, created_at, attachment: { path: `r/${name}`, name, type: 'application/pdf', size: 10 } })
+  const rows = [row('me', '포켓몬 계약서 v1.pdf', '2026-12-04T01:00:00Z'), row('me', '포켓몬 계약서 최종.pdf', '2026-12-04T02:00:00Z'), row('you', '남의 계약서.pdf', '2026-12-04T02:30:00Z'), row('me', '지난주 견적.pdf', '2026-11-28T02:00:00Z')]
+  assert.equal(pickShared(rows, 'me', now)?.name, '포켓몬 계약서 최종.pdf')
+  assert.equal(pickShared(rows, 'me', now, '계약서 v1')?.name, '포켓몬 계약서 v1.pdf')
+  assert.equal(pickShared(rows, 'me', now, '견적'), null)
+  assert.equal(folderName('AR2610-11 포켓몬: 화석/박물관'), 'AR2610-11 포켓몬· 화석·박물관')
+  const fn = readFileSync(new URL('../supabase/functions/agent-chat/index.ts', import.meta.url), 'utf8')
+  assert.ok(fn.includes('chat_file') && fn.includes('driveInboxUpload('))
+  assert.ok(!/files\/\$\{[^}]+\}[^`]*method: 'DELETE'/.test(fn))
+})
+
+test('드라이브의 워드 파일을 읽는다', () => {
+  assert.equal(drivePlan('application/vnd.openxmlformats-officedocument.wordprocessingml.document', '계약서.docx', 50_000).kind, 'docx')
+  assert.equal(drivePlan('application/octet-stream', '계약서.docx', 50_000).kind, 'docx')
+  assert.equal(drivePlan('application/x-hwp', '계약서.hwp', 50_000).kind, 'none')
 })

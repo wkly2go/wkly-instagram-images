@@ -27,6 +27,16 @@ export async function printDriveFile(api: Pick<Api, 'driveAccessToken'>, url: st
     printBlob(new Blob([raw], { type }))
     return 'printed'
   }
+  // 워드(docx)는 본문 글을 꺼내 문서로 인쇄 (서식 · 표 모양은 단순해짐)
+  if (type.includes('wordprocessingml') || /\.docx$/i.test(meta.name ?? name)) {
+    const [{ unzipSync, strFromU8 }, { printText }] = await Promise.all([import('fflate'), import('./printDoc')])
+    const xml = unzipSync(new Uint8Array(await raw.arrayBuffer()), { filter: f => f.name === 'word/document.xml' })['word/document.xml']
+    if (xml) {
+      const text = strFromU8(xml).replace(/<w:tab\/>/g, '\t').replace(/<w:br[^>]*\/>/g, '\n').replace(/<\/w:p>/g, '\n').replace(/<\/w:tc>/g, ' | ').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&').replace(/\n{3,}/g, '\n\n').trim()
+      printText((meta.name ?? name).replace(/\.docx$/i, ''), text)
+      return 'printed'
+    }
+  }
   const a = document.createElement('a')
   a.href = URL.createObjectURL(raw)
   a.download = meta.name ?? name

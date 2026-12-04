@@ -90,3 +90,19 @@ export function docxText(xml: string): string {
     .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&')
     .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
 }
+
+// 2026-12-04 대표 '채팅에 올린 파일도 계약서 칸에 바로 저장되게' — 대화방에 올린 파일을 이름으로 고름
+export const SHARE_WINDOW_MS = 24 * 3600_000
+export const MAX_SAVE_BYTES = 30_000_000
+/** 요청한 사람이 하루 안에 이 방에 올린 파일 중 하나. want 가 있으면 이름에 그 글이 든 가장 최근 것, 없으면 가장 최근 것 */
+export function pickShared(rows: Row[], requesterId: string, now: number, want?: string): { path: string; name: string; type: string; size: number } | null {
+  const key = (want ?? '').toLowerCase().replace(/\s+/g, '')
+  const list = rows
+    .filter(r => r.user_id === requesterId && !!r.attachment?.path && now - Date.parse(r.created_at) <= SHARE_WINDOW_MS)
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+  const hit = list.find(r => !key || String(r.attachment?.name ?? '').toLowerCase().replace(/\s+/g, '').includes(key))
+  const a = hit?.attachment
+  return a?.path ? { path: a.path, name: a.name ?? '파일', type: String(a.type ?? '') || 'application/octet-stream', size: a.size ?? 0 } : null
+}
+/** 드라이브 폴더 이름으로 쓸 수 없는 글자를 바꿈 (drive-upload 와 같은 규칙) */
+export const folderName = (s: string, n = 70) => s.replace(/[\\/:*?"<>|\r\n\t]+/g, '·').replace(/\s+/g, ' ').trim().slice(0, n) || '이름 없음'
