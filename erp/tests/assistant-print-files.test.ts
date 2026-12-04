@@ -102,3 +102,41 @@ test('한글(hwpx) 본문을 읽는다', () => {
   assert.equal(fileKind({ path: 'x', name: '공문.hwp', type: '' }), 'hwp')
   assert.equal(fileKind({ path: 'x', name: '공문.hwpx', type: '' }), 'hwp')
 })
+
+// 2026-12-04 대표 '출력할 때는 따로 허락 받지 말고 바로 출력해'
+import { shouldAutoPrint, addPrintLog, AUTO_MAX_IN_WINDOW } from '../src/lib/autoPrint.ts'
+import { createRequire } from 'node:module'
+import { readFileSync as readSrc } from 'node:fs'
+
+test('바로 출력: 방금 온 답만 · 같은 답은 한 번만 · 10분에 6번까지', () => {
+  const now = 1_800_000_000_000
+  assert.equal(shouldAutoPrint([], 'a', now - 5_000, now), true)
+  assert.equal(shouldAutoPrint([], 'a', now - 5 * 60_000, now), false, '예전 답(다시 열었을 때)은 저절로 출력하지 않는다')
+  assert.equal(shouldAutoPrint([], '', now, now), false)
+  assert.equal(shouldAutoPrint([], 'a', Number.NaN, now), false)
+  let log = addPrintLog([], 'a', now)
+  assert.equal(shouldAutoPrint(log, 'a', now, now), false, '같은 답은 한 번만')
+  for (let i = 0; i < AUTO_MAX_IN_WINDOW; i++) log = addPrintLog(log, `m${i}`, now)
+  assert.equal(shouldAutoPrint(log, 'z', now, now), false, '짧은 시간에 너무 많이는 안 함')
+  assert.equal(shouldAutoPrint(log, 'z', now + 11 * 60_000, now + 11 * 60_000), true)
+})
+
+test('바로 출력: PC 프로그램 길 고르기 · 화면 연결', () => {
+  // electron 없이 planOf 만 읽기 위해 require 를 가로챔
+  const src = readSrc(new URL('../desktop/print-now.js', import.meta.url), 'utf8')
+  const mod = { exports: {} as { planOf: (job: unknown, platform: string) => { how: string } } }
+  const req = createRequire(import.meta.url)
+  new Function('module', 'require', src)(mod, (n: string) => (n === 'electron' ? {} : req(n)))
+  const { planOf } = mod.exports
+  assert.equal(planOf({ html: '<p>a</p>' }, 'darwin').how, 'html')
+  assert.equal(planOf({ bytes: new ArrayBuffer(10), type: 'application/pdf' }, 'darwin').how, 'lp')
+  assert.equal(planOf({ bytes: new ArrayBuffer(10), type: 'application/pdf' }, 'win32').how, 'none')
+  assert.equal(planOf({ bytes: new ArrayBuffer(10), type: 'image/png' }, 'win32').how, 'image')
+  assert.equal(planOf({ bytes: new ArrayBuffer(10), type: 'application/x-msdownload' }, 'darwin').how, 'none')
+  assert.equal(planOf({}, 'darwin').how, 'none')
+  assert.match(src, /javascript: false/, '출력용 숨긴 창은 스크립트를 돌리지 않는다')
+  const main = readSrc(new URL('../desktop/main.js', import.meta.url), 'utf8')
+  assert.match(main, /print-now'[\s\S]{0,300}from !== ORIGIN \|\| !loggedIn/, '인트라넷에 로그인한 화면의 요청만 받는다')
+  const ui = readSrc(new URL('../src/components/TaskAssistant.tsx', import.meta.url), 'utf8')
+  assert.match(ui, /auto=\{m\.pending \? undefined/, '비서 창만 바로 출력 (일반 채팅은 단추)')
+})

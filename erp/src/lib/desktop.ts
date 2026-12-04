@@ -25,6 +25,8 @@ export interface DesktopBridge {
   installUpdate?(): void
   /** v1.30+: 내 비서의 PC 요청을 이 컴퓨터에서 실행 (PC 가 허용을 물음) */
   pcRun?(cmd: { kind: string; args: Record<string, unknown> }): Promise<{ ok: boolean; text?: string; image?: string; denied?: boolean }>
+  /** v1.31+: 인쇄 창 없이 이 컴퓨터의 기본 프린터로 바로 출력 (문서 HTML 또는 PDF · 사진 파일) */
+  printNow?(job: { html?: string; bytes?: ArrayBuffer; type?: string; name?: string }): Promise<{ ok: boolean; text?: string }>
 }
 
 declare global {

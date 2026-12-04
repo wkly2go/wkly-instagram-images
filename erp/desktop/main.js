@@ -104,6 +104,13 @@ function start() {
     if (from !== ORIGIN || !loggedIn) return { ok: false, text: '인트라넷에 로그인한 화면에서만 쓸 수 있습니다.' }
     return require('./pc-bridge').run(win, cmd)
   })
+  // 내 비서의 출력: 인쇄 창 없이 기본 프린터로 (대표 '따로 허락 받지 말고 바로 출력해')
+  ipcMain.handle('print-now', async (e, job) => {
+    let from = ''
+    try { from = new URL(e.senderFrame?.url || '').origin } catch { /* 주소를 모르면 거절 */ }
+    if (from !== ORIGIN || !loggedIn) return { ok: false, text: '인트라넷에 로그인한 화면에서만 쓸 수 있습니다.' }
+    try { return await require('./print-now').printNow(job) } catch (err) { return { ok: false, text: String(err && err.message || err) } }
+  })
   ipcMain.on('app-info', e => {
     e.returnValue = { version: app.getVersion(), platform: process.platform, origin: ORIGIN, deviceId: deviceId() }
   })

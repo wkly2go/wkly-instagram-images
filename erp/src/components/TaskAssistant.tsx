@@ -87,7 +87,7 @@ export function AssistantChat({ roomId, agentId, name, context, onMemo, quick, h
               <div key={m.id} className={`task-ai-msg${mine ? ' mine' : ''}${m.pending ? ' pending' : ''}`}>
                 <div className="task-ai-bubble">
                   {m.attachment && <span className="task-ai-att"><Paperclip size={12} aria-hidden="true" /> {m.attachment.name || '파일'}</span>}
-                  {mine ? <Linkify text={body} /> : <Suspense fallback={<Linkify text={body.replace(/\[\[(?:파일)?출력[^\]\n]*\]\]/g, '').trim()} />}><PrintableText text={body} always>{clean => <Linkify text={clean} />}</PrintableText></Suspense>}
+                  {mine ? <Linkify text={body} /> : <Suspense fallback={<Linkify text={body.replace(/\[\[(?:파일)?출력[^\]\n]*\]\]/g, '').trim()} />}><PrintableText text={body} always auto={m.pending ? undefined : { id: String(m.id), at: m.created_at }}>{clean => <Linkify text={clean} />}</PrintableText></Suspense>}
                 </div>
                 {!mine && onMemo && (
                   <button type="button" className="task-ai-use" onClick={() => onMemo(body)} title="이 답을 아래 메모에 덧붙이기 (저장을 눌러야 반영)">

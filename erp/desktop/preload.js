@@ -11,6 +11,8 @@ if (location.origin === info.origin) {
     setAuth: loggedIn => ipcRenderer.send('auth-state', !!loggedIn),
     /** v1.30+: 내 비서가 이 PC 를 보고 · 읽고 · 여는 요청 (PC 에서 허용을 물음) */
     pcRun: cmd => ipcRenderer.invoke('pc-run', cmd),
+    /** v1.31+: 인쇄 창 없이 기본 프린터로 바로 출력 (비서의 출력 · 문서 HTML 또는 PDF · 사진) */
+    printNow: job => ipcRenderer.invoke('print-now', job),
     /** 오른쪽 검색 창: 인트라넷 화면 안 지정한 칸(rect, CSS 픽셀)에 웹 페이지(구글 등)를 띄움 */
     searchOpen: (url, rect) => ipcRenderer.send('search-open', { url: String(url), rect }),
     searchBounds: rect => ipcRenderer.send('search-bounds', rect),
