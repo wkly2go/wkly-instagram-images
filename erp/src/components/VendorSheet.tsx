@@ -441,7 +441,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
           <span className="t-cap">경영업무는 매달 정기 입출금이라 월별 칸으로 봅니다 · 빈 달은 '지난달과 같게'로 채웁니다</span>
         </div>
       )}
-      <input ref={estPick} type="file" hidden accept=".pdf,image/*,.xls,.xlsx,.doc,.docx,.hwp,.hwpx" onChange={e => (void uploadVendorEstimate(estFor.current, e.target.files?.[0]), (e.target.value = ''))} />
+      <input ref={estPick} type="file" hidden accept=".pdf,image/*,.heic,.heif,.doc,.docx,.hwp,.hwpx,.xls,.xlsx,.xlsm,.xlsb,.ods,.csv,.tsv,.txt,.zip" onChange={e => (void uploadVendorEstimate(estFor.current, e.target.files?.[0]), (e.target.value = ''))} />
       <div className="vendor-scroll" ref={scrollRef}>
       <table className="vendor-sum" style={{ minWidth: 64 + 300 + 210 + 160 + stages.length * 160 + 28 }}>
         <colgroup>

@@ -1,5 +1,5 @@
 // 현장 발주 리스트 (2026-12-03 대표 '견적서를 저장하면 표로 자동 저장되도록' · '현장 발주리스트로 만들어')
-//  - 견적서(엑셀 · PDF)를 올리면 품목 줄이 여기 쌓임. 모양은 회사 '실행집행 내역서' 그대로:
+//  - 견적서(엑셀 · PDF · 한글 · 워드 · 사진 · 압축)를 올리면 품목 줄이 여기 쌓임. 모양은 회사 '실행집행 내역서' 그대로:
 //    No · 구분 · 업체명 · 품명 · 규격 · 단위 · 수량 · 견적 단가/금액 · 조정 금액 · 실행 단가/금액 · 이익 · 마진율 · 원가 출처 · 근거 · 발주
 //    (2026-12-04 대표: '코드' → '업체명' · '발주처' 칸 삭제 · '조정 금액' = 협의로 조정한 줄 합계 · 넣으면 이익 · 마진율이 이 금액 기준)
 //  - 업체명 · 조정 금액 · 실행 단가 · 원가 출처 · 근거는 칸에서 바로 고침(칸에서 나가면 저장) · '발주'를 체크하면 발주한 날이 남음
@@ -102,7 +102,7 @@ export function OrderList({ projectId, tick, docs }: { projectId: string; tick: 
           {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
           <ClipboardList size={14} aria-hidden="true" />
           <b>현장 발주 리스트</b>
-          <span className="tx-sub">{rows.length ? `${rows.length}줄 · 발주 ${rows.filter(r => r.ordered_at).length}/${rows.length}` : '견적서(엑셀 · PDF · 스캔 · 사진)를 올리면 자동으로 만들어집니다'}</span>
+          <span className="tx-sub">{rows.length ? `${rows.length}줄 · 발주 ${rows.filter(r => r.ordered_at).length}/${rows.length}` : '견적서(엑셀 · PDF · 한글 · 워드 · 사진 · 압축 파일)를 올리면 자동으로 만들어집니다'}</span>
         </button>
         {open && rows.length > 0 && (
           <label className="ol-filter">

@@ -184,6 +184,15 @@ export function orderRowsFromLines(lines: string[][], loose = false): OrderRow[]
   return out
 }
 
+/** 발주 리스트로 읽는 견적서 파일 (2026-12-04 '모든 파일') */
+export const ORDER_LIST_FILE = /\.(xlsx?|xlsm|xlsb|ods|csv|tsv|txt|pdf|hwpx?|docx?|zip|jpe?g|png|webp|gif|bmp|avif|tiff?|heic|heif)$/i
+
+/** 표(한글 · 워드 · 글 파일)에서 나온 줄 · 칸 → 품목 줄: 머리 줄이 있는 표로 먼저 읽고, 곱이 맞는 줄 찾기와 견주어 많이 읽힌 쪽 */
+export function orderRowsFromTable(lines: string[][]): OrderRow[] {
+  const a = orderRowsFromSheets([lines]), b = orderRowsFromLines(lines)
+  return b.length > a.length ? b : a
+}
+
 /** 업체에게 받은 견적서: 그 금액이 곧 실행 원가 · 발주처는 그 업체 */
 export function asVendorRows(rows: OrderRow[], vendor: string): OrderRow[] {
   return rows.map(r => ({ ...r, cost_price: r.cost_price ?? r.est_price, est_price: null, est_amount: null, cost_source: r.cost_source ?? '업체견적', vendor_name: vendor.trim() || r.vendor_name }))
