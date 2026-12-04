@@ -4,9 +4,9 @@ import { GUIDE_TOKEN_RE, guideById } from '../lib/guides'
 import { CardView } from './ChatCards'
 import { Linkify } from './ui'
 import { chatBlocks } from '../lib/chatText'
-import { useEffect, useRef, useState, type DragEvent } from 'react'
+import { useEffect, useRef, useState, type DragEvent, Suspense, lazy } from 'react'
 import { createPortal } from 'react-dom'
-import { Bookmark, Check, Download, FileText, FolderInput, Loader2, Copy, MessageSquare, MessageSquareQuote, Paperclip, Pencil, Send, SmilePlus, Trash2, X } from 'lucide-react'
+import { Bookmark, Check, Download, FileText, FolderInput, Loader2, Copy, MessageSquare, MessageSquareQuote, Paperclip, Pencil, Printer, Send, SmilePlus, Trash2, X } from 'lucide-react'
 import { Link } from '../lib/router'
 import { projectPickItems } from './ProjectOptions'
 import type { Project } from '../lib/types'
@@ -334,6 +334,11 @@ export function MessageList({ messages, reads = [], members, onRemove, onEdit, o
                       <Copy size={13} />
                     </button>
                   )}
+                  {!!m.content && !m.attachment?.card && (
+                    <button type="button" className="icon-btn sm del" onClick={() => void Promise.all([import('../lib/printDoc'), import('../lib/printTokens')]).then(([d, t]) => { const c = t.cleanForPrint(m.content); d.printText(c.title ?? '', c.text) })} aria-label="출력" title="이 글 출력 · PDF 로 저장">
+                      <Printer size={13} />
+                    </button>
+                  )}
                   <button type="button" className="icon-btn sm del" onClick={() => setLaterId(laterId === m.id ? null : m.id)} aria-label="나중에 보기" title="나중에 보기 (다시 알림)">
                     <Bookmark size={13} />
                   </button>
@@ -492,7 +497,18 @@ export function MessageList({ messages, reads = [], members, onRemove, onEdit, o
 
 /** 맨 앞의 '> ' 줄은 인용(고른 부분)으로 보여 줌 */
 /** 비서가 보낸 사용 안내 '[[안내:id]]' 는 글에서 빼고 아래에 카드로 */
+// 출력 단추 부품은 따로 불러옴(첫 화면 묶음 한도) — 불러오는 동안은 표시만 뗀 글
+const PrintableText = lazy(() => import('./PrintableText').then(m => ({ default: m.PrintableText })))
+const stripPrint = (text: string) => text.replace(/\[\[(?:파일)?출력[^\]\n]*\]\]/g, '').trim()
 function QuotedText({ text }: { text: string }) {
+  if (!text.includes('출력')) return <QuotedGuides text={text} />
+  return (
+    <Suspense fallback={<QuotedGuides text={stripPrint(text)} />}>
+      <PrintableText text={text}>{clean => <QuotedGuides text={clean} />}</PrintableText>
+    </Suspense>
+  )
+}
+function QuotedGuides({ text }: { text: string }) {
   const ids = [...text.matchAll(GUIDE_TOKEN_RE)].map(m => m[1]).filter((id, i, a) => a.indexOf(id) === i)
   if (!ids.length) return <QuotedPlain text={text} />
   const guides = ids.map(guideById).filter((g): g is NonNullable<ReturnType<typeof guideById>> => !!g).slice(0, 3)
