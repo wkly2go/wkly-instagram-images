@@ -1,0 +1,5 @@
+/* 업체별 결제 표 — 단계 칸의 계산서 발행 표시 (2026-12-04 대표 '계산서 발행 유무 확인') · 첫 화면 묶음 한도 때문에 refresh.css 가 아닌 여기 */
+.vendor-scroll .vs-tax { display: inline-block; margin-top: 2px; padding: 0 5px; border: 1px dashed var(--fx-stroke-strong); border-radius: 3px; background: none; color: var(--tx-sub); font: 400 var(--fs-body)/1.5 var(--font); white-space: nowrap; cursor: pointer; }
+.vendor-scroll .vs-tax.on { border-style: solid; border-color: var(--ink-strong); color: var(--tx-title); font-weight: 600; }
+.vendor-scroll .vs-tax.on::before { content: '✓ '; }
+.vendor-scroll .vs-tax.miss { border-color: var(--red); color: var(--red); }

@@ -6,6 +6,7 @@
 //   매출(수금)의 계약금은 프로젝트 계약(project_finances)
 //   노란 칸에 바로 적으면 저장 · 결제일자를 넣으면 그 단계는 완료 · 금액을 지우면 그 단계는 취소(지우지 않음)
 //   입금 예정일 (2026-11-06): 단계마다 금액과 결제일 사이 · 결제(payments)의 기존 예정일 칸(due_date)에 저장 · 위 요약 줄의 'MM.DD 예정' 과 같은 값
+import './VendorSheet.css'
 import { byMonth, monthKey, monthStage, shiftDate, shiftMonth } from '../lib/monthlyPay'
 import { VAT_MODES, loadVatModes, saveVatMode, vatFromInput, vatInputValue, vatModeOf, vatSwitch, type VatMode } from '../lib/vatMode'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
@@ -395,8 +396,18 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                   : cur.due_date
                     ? `${cur.due_date.slice(5).replace('-', '.')} 예정`
                     : '예정'}
-            {cur.tax_invoice === '발행' ? ' 계' : ''}
           </em>
+          {(cur.tax_invoice === '발행' || cur.tax_invoice === '미발행') && (
+            <button type="button" className={`vs-tax${cur.tax_invoice === '발행' ? ' on' : isDone(cur) ? ' miss' : ''}`} disabled={busy}
+              title={cur.tax_invoice === '발행' ? `계산서 ${v.dir === '수금' ? '발행' : '받음'}${cur.tax_invoice_date ? ` ${cur.tax_invoice_date}` : ''} · 누르면 표시를 지움` : `계산서 ${v.dir === '수금' ? '미발행' : '아직 못 받음'} · ${v.dir === '수금' ? '발행' : '받았으'}면 누르세요`}
+              onClick={e => {
+                e.stopPropagation()
+                const on = cur.tax_invoice !== '발행'
+                void run(() => api.savePayment({ id: cur.id, tax_invoice: on ? '발행' : '미발행', tax_invoice_date: on ? cur.tax_invoice_date ?? todayKey() : null }), on ? `${v.payee} ${label} 계산서 ${v.dir === '수금' ? '발행' : '받음'}으로 표시했습니다.` : '계산서 표시를 지웠습니다.')
+              }}>
+              {cur.tax_invoice === '발행' ? `계산서 ${v.dir === '수금' ? '발행' : '받음'}` : `계산서 ${v.dir === '수금' ? '미발행' : '미수취'}`}
+            </button>
+          )}
         </span>
         <label className={`vs-pay${isDone(cur) ? ' on' : ''}`} onClick={e => e.stopPropagation()} title={isDone(cur) ? '완료 표시 지우기' : `${v.dir === '수금' ? '입금' : '지급'}했으면 체크 → 처리 완료`}>
           <input type="checkbox" checked={isDone(cur)} disabled={busy} onChange={e => togglePaid(v, label, cur, e.target.checked)} aria-label={`${v.payee} ${label} ${v.dir === '수금' ? '입금' : '지급'} 완료`} />

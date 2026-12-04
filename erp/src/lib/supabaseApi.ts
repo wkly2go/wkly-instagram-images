@@ -1646,7 +1646,7 @@ export function createSupabaseApi(url: string, key: string): Api {
     async listOrderLines(projectId) {
       const { data, error } = await sb.from('project_order_lines').select('*').eq('project_id', projectId).order('created_at').order('sort').limit(2000)
       if (error) throw new ApiError(error.message)
-      return (data ?? []).map(r => ({ ...r, qty: r.qty == null ? null : Number(r.qty), est_price: r.est_price == null ? null : Number(r.est_price), est_amount: r.est_amount == null ? null : Number(r.est_amount), cost_price: r.cost_price == null ? null : Number(r.cost_price) }))
+      return (data ?? []).map(r => ({ ...r, qty: r.qty == null ? null : Number(r.qty), est_price: r.est_price == null ? null : Number(r.est_price), est_amount: r.est_amount == null ? null : Number(r.est_amount), cost_price: r.cost_price == null ? null : Number(r.cost_price), adj_amount: r.adj_amount == null ? null : Number(r.adj_amount) }))
     },
     async replaceOrderLines(projectId, docId, rows) {
       const del = await sb.from('project_order_lines').delete().eq('doc_id', docId)
