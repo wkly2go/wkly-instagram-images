@@ -87,7 +87,7 @@
 .main .row > .view-tabs { flex: 1 1 300px; }
 
 /* 오른쪽 결과·채팅 칸 때문에 실제 본문 폭이 줄어도 검색과 필터를 숨기지 않는다. */
-.main :is(.proj-tools, .ledger-head, .lib-filters) { flex-wrap: wrap; gap: 6px; }
+.main :is(.proj-tools, .ledger-head) { flex-wrap: wrap; gap: 6px; }
 .main .proj-tools .proj-search { flex: 1 1 220px; min-width: min(160px, 100%); max-width: 100%; }
 .main .proj-filters { row-gap: 8px; }
 .main .filter-group { min-width: 0; max-width: 100%; flex-wrap: wrap; overflow: visible; }
