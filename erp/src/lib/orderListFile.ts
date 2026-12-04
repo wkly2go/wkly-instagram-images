@@ -1,26 +1,69 @@
 // 견적서 파일 → 현장 발주 리스트 줄 (엑셀 · PDF 읽기 도구는 올릴 때만 불러옴)
 //  스캔 PDF · 사진(jpg · png)은 글자 인식으로 읽음 (2026-12-04 · lib/pdfOcr.ts)
-import { asVendorRows, orderRowsFromLines, orderRowsFromSheets, type GridCell, type OrderRow } from './orderList'
+//  2026-12-04 대표 '견적서에 모든파일을 다 읽을 수 있게만들어' · '이미지파일도 읽어서 문서화시켜':
+//   한글(hwp · hwpx) · 워드(docx) 표 · 글 파일 · 엑셀 계열(xlsm · xlsb · ods · tsv) · 압축(zip 안의 파일들) · 사진(gif · bmp · avif 포함)
+import { asVendorRows, orderRowsFromLines, orderRowsFromSheets, orderRowsFromTable, ORDER_LIST_FILE, type GridCell, type OrderRow } from './orderList'
 
-export const ORDER_LIST_FILE = /\.(xlsx?|csv|pdf|jpe?g|png|webp)$/i
+export { ORDER_LIST_FILE }
 
-export async function orderRowsFromFile(file: File, vendor?: string | null, say?: (msg: string) => void): Promise<OrderRow[]> {
-  if (!ORDER_LIST_FILE.test(file.name)) return []
-  const data = await file.arrayBuffer()
-  let rows: OrderRow[]
-  if (/\.(jpe?g|png|webp)$/i.test(file.name)) rows = orderRowsFromLines(await (await import('./pdfOcr')).ocrLines(file, say), true)
-  else if (/\.pdf$/i.test(file.name)) {
+const IMAGE = /\.(jpe?g|png|webp|gif|bmp|avif|tiff?|heic|heif)$/i
+const SHEET = /\.(xlsx?|xlsm|xlsb|ods|csv|tsv)$/i
+async function rowsOf(name: string, data: ArrayBuffer, file: File | null, say?: (msg: string) => void, depth = 0): Promise<OrderRow[]> {
+  const blob = () => file ?? new File([data], name)
+  if (IMAGE.test(name)) {
+    if (/\.(heic|heif|tiff?)$/i.test(name) && !(await createImageBitmap(blob()).then(b => (b.close(), true), () => false))) throw new Error('이 브라우저가 열 수 없는 사진 형식입니다 — JPG · PNG 로 바꿔 올려 주세요')
+    return orderRowsFromLines(await (await import('./pdfOcr')).ocrLines(blob(), say), true)
+  }
+  if (/\.pdf$/i.test(name)) {
     // 글자가 든 PDF 는 그대로, 글자가 없거나(스캔) 품목 줄이 안 나오면 글자 인식으로 다시
-    rows = await (await import('./pdfGrid')).pdfLines(data, file.name).then(l => orderRowsFromLines(l), e => {
+    const rows = await (await import('./pdfGrid')).pdfLines(data, name).then(l => orderRowsFromLines(l), e => {
       if (/비밀번호/.test(e instanceof Error ? e.message : '')) throw e
       return [] as OrderRow[]
     })
-    if (!rows.length) rows = orderRowsFromLines(await (await import('./pdfOcr')).ocrLines(file, say), true)
-  } else {
+    return rows.length ? rows : orderRowsFromLines(await (await import('./pdfOcr')).ocrLines(blob(), say), true)
+  }
+  if (/\.hwpx?$/i.test(name)) {
+    const [X, ff, { hwpLines }] = await Promise.all([import('xlsx'), import('fflate'), import('../../supabase/functions/agent-chat/hwpCore.ts')])
+    type Deps = Parameters<typeof hwpLines>[1]
+    const got = hwpLines(new Uint8Array(data), { CFB: X.CFB as unknown as Deps['CFB'], inflateSync: ff.inflateSync, unzipSync: ff.unzipSync as Deps['unzipSync'] })
+    if ('why' in got) throw new Error(got.why)
+    return orderRowsFromTable(got.lines)
+  }
+  if (/\.docx$/i.test(name)) {
+    const [ff, { xmlTableLines }] = await Promise.all([import('fflate'), import('../../supabase/functions/agent-chat/hwpCore.ts')])
+    const xml = ff.unzipSync(new Uint8Array(data), { filter: f => f.name === 'word/document.xml' })['word/document.xml']
+    if (!xml) throw new Error('워드 본문을 찾지 못했습니다')
+    return orderRowsFromTable(xmlTableLines(new TextDecoder().decode(xml), 'w'))
+  }
+  if (/\.doc$/i.test(name)) throw new Error('예전 워드(.doc)는 표를 읽지 못합니다 — docx 나 PDF 로 저장해 올려 주세요')
+  if (/\.txt$/i.test(name)) {
+    const u = new Uint8Array(data)
+    let text = new TextDecoder('utf-8').decode(u)
+    if (text.includes('\ufffd')) text = new TextDecoder('euc-kr').decode(u)
+    return orderRowsFromTable(text.split(/\r?\n/).map(l => l.split(/\t|\s{2,}|\s*\|\s*/).map(c => c.trim()).filter(Boolean)).filter(l => l.length))
+  }
+  if (/\.zip$/i.test(name)) {
+    if (depth) return []
+    const ff = await import('fflate')
+    const inside = ff.unzipSync(new Uint8Array(data), { filter: f => ORDER_LIST_FILE.test(f.name) && !/\.zip$/i.test(f.name) && !/(^|\/)(\.|__MACOSX)/.test(f.name) && f.originalSize < 40_000_000 })
+    const out: OrderRow[] = []
+    for (const n of Object.keys(inside).sort().slice(0, 20)) {
+      const b = inside[n]
+      out.push(...(await rowsOf(n, b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, null, say, 1).catch(() => [])))
+    }
+    return out
+  }
+  if (SHEET.test(name)) {
     const XLSX = await import('xlsx')
     const wb = XLSX.read(data, { type: 'array', cellDates: false })
-    rows = orderRowsFromSheets(wb.SheetNames.map(n => XLSX.utils.sheet_to_json<GridCell[]>(wb.Sheets[n], { header: 1, raw: true, defval: null })))
+    return orderRowsFromSheets(wb.SheetNames.map(n => XLSX.utils.sheet_to_json<GridCell[]>(wb.Sheets[n], { header: 1, raw: true, defval: null })))
   }
+  return []
+}
+
+export async function orderRowsFromFile(file: File, vendor?: string | null, say?: (msg: string) => void): Promise<OrderRow[]> {
+  if (!ORDER_LIST_FILE.test(file.name)) return []
+  const rows = await rowsOf(file.name, await file.arrayBuffer(), file, say)
   return vendor ? asVendorRows(rows, vendor) : rows
 }
 
@@ -30,7 +73,7 @@ export async function saveOrderList(
   projectId: string, docId: string | null | void, file: File, vendor?: string | null, say?: (msg: string) => void,
 ): Promise<string> {
   if (!docId) return ''
-  if (!ORDER_LIST_FILE.test(file.name)) return ' 발주 리스트는 엑셀 · PDF · 사진 견적서만 자동으로 만들어집니다.'
+  if (!ORDER_LIST_FILE.test(file.name)) return ' 발주 리스트는 엑셀 · PDF · 한글 · 워드 · 사진 · 압축 파일 견적서에서 자동으로 만들어집니다.'
   try {
     let scanned = false
     const rows = await orderRowsFromFile(file, vendor, msg => ((scanned = true), say?.(msg)))

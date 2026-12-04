@@ -1,7 +1,7 @@
 // 프로젝트 계약서 · 견적서 보관 (2026-12-02 대표 '계약서와 견적서 저장공간 만들어')
 //  - 협력업체 관리 위 '매출 계약' 줄 아래. 종류마다 여러 개 · 끌어다 놓거나 골라서 올림
 //  - 파일은 드라이브 수신방(프로젝트 폴더)에 저장하고 표 project_docs 에는 이름 · 주소만 둠
-//  - 견적서(엑셀 · PDF)는 올릴 때 품목 줄을 읽어 아래 '현장 발주 리스트' 표로도 저장 (2026-12-03)
+//  - 견적서(엑셀 · PDF · 한글 · 워드 · 사진 · 압축)는 올릴 때 품목 줄을 읽어 아래 '현장 발주 리스트' 표로도 저장 (2026-12-03)
 //  - 열기는 인트라넷 창 안에서, 빼기는 올린 사람 · 관리자 (드라이브 파일은 지우지 않음)
 import { useRef, useState } from 'react'
 import { FileText, Upload, X } from 'lucide-react'
@@ -101,7 +101,7 @@ export function ProjectDocs({ projectId }: { projectId: string }) {
         )
       })}
       <OrderList projectId={projectId} tick={tick} docs={data} />
-      <input ref={pick} type="file" hidden multiple accept=".pdf,image/*,.doc,.docx,.hwp,.hwpx,.xls,.xlsx" onChange={e => (void upload(want.current, [...(e.target.files ?? [])]), (e.target.value = ''))} />
+      <input ref={pick} type="file" hidden multiple accept=".pdf,image/*,.heic,.heif,.doc,.docx,.hwp,.hwpx,.xls,.xlsx,.xlsm,.xlsb,.ods,.csv,.tsv,.txt,.zip" onChange={e => (void upload(want.current, [...(e.target.files ?? [])]), (e.target.value = ''))} />
     </div>
   )
 }
