@@ -5,7 +5,7 @@ import { guessTitle, printBodyHtml, printDocHtml } from '../src/lib/printDoc.ts'
 import { cleanForPrint } from '../src/lib/printTokens.ts'
 import XLSX from 'xlsx'
 import { deflateSync, inflateSync, unzipSync, zipSync, strToU8 } from 'fflate'
-import { hwpRead, hwpSectionText, hwpxText } from '../supabase/functions/agent-chat/hwp.ts'
+import { hwpRead, hwpSectionText, hwpxText } from '../supabase/functions/agent-chat/hwpCore.ts'
 import { drivePlan } from '../supabase/functions/agent-chat/drive.ts'
 import { docxText, fileKind, folderName, pickFiles, pickShared } from '../supabase/functions/agent-chat/images.ts'
 

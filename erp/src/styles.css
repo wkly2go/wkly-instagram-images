@@ -3990,8 +3990,6 @@ html[data-theme="dark"] .section-h > .t-bodyb { color: var(--pink) !important; }
 .chat-dock.closed { width: 40px; background: var(--white); }
 @media (max-width: 1024px) { .chat-dock { display: none; } }
 @media (pointer: coarse) and (max-width: 1024px) { .chat-dock { display: none; } }
-/* 채팅 칸이 보이는 넓은 화면에서는 왼쪽 메뉴의 '채팅' 줄을 숨김 (좁은 화면에선 메뉴로) */
-@media (min-width: 1025px) { .side-item.side-chat { display: none; } }
 /* 그날 일정 목록: 완료 체크 · 개인 일정으로 (2026-11-10) */
 .cal-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .cal-row-check { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--blue); cursor: pointer; }

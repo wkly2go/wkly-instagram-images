@@ -1,5 +1,5 @@
 // 드라이브 파일 출력 (2026-12-04 · 비서의 '[[파일출력:주소|이름]]' 단추)
-//  회사 계정 서버 토큰으로 파일을 받아 이 브라우저에서만 인쇄. 구글 문서류는 PDF 로 바꿔서. 워드 · 한글 등은 내려받기.
+//  회사 계정 서버 토큰으로 파일을 받아 이 브라우저에서만 인쇄. 구글 문서류는 PDF 로 바꿔서. 워드(docx) · 한글(hwp · hwpx)은 본문 글을 꺼내 문서로 인쇄. 그 밖은 내려받기.
 import type { Api } from './api'
 import { driveIdOf, serverDriveToken } from './gdrive'
 import { printBlob, printBlobNow } from './printDoc'
@@ -36,6 +36,21 @@ export async function printDriveFile(api: Pick<Api, 'driveAccessToken'>, url: st
     if (xml) {
       const text = strFromU8(xml).replace(/<w:tab\/>/g, '\t').replace(/<w:br[^>]*\/>/g, '\n').replace(/<\/w:p>/g, '\n').replace(/<\/w:tc>/g, ' | ').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&').replace(/\n{3,}/g, '\n\n').trim()
       const title = (meta.name ?? name).replace(/\.docx$/i, '')
+      if (now) return (await printTextNow(title, text)) === 'sent' ? 'sent' : 'printed'
+      printText(title, text)
+      return 'printed'
+    }
+  }
+  // 한글(hwp · hwpx)은 본문 글을 꺼내 문서로 인쇄 (비서가 읽는 것과 같은 규칙 · 표 모양 · 그림 · 서식은 빠짐)
+  if (/hwp/i.test(type) || /\.hwpx?$/i.test(meta.name ?? name)) {
+    const [X, ff, { hwpRead }, { printText, printTextNow }] = await Promise.all([import('xlsx'), import('fflate'), import('../../supabase/functions/agent-chat/hwpCore.ts'), import('./printDoc')])
+    type Deps = Parameters<typeof hwpRead>[1]
+    const CFB = ((X as { CFB?: unknown }).CFB ?? (X as { default?: { CFB?: unknown } }).default?.CFB) as Deps['CFB']
+    let got: ReturnType<typeof hwpRead> | null = null
+    try { got = hwpRead(new Uint8Array(await raw.arrayBuffer()), { CFB, inflateSync: ff.inflateSync, unzipSync: ff.unzipSync as Deps['unzipSync'] }) } catch { got = null }
+    if (got && 'text' in got) {
+      const title = (meta.name ?? name).replace(/\.hwpx?$/i, '')
+      const text = got.note ? `${got.text}\n\n(${got.note})` : got.text
       if (now) return (await printTextNow(title, text)) === 'sent' ? 'sent' : 'printed'
       printText(title, text)
       return 'printed'

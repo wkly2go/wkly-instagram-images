@@ -53,9 +53,6 @@
   html.side-rail .app-page .profile .new-btn { width: 38px; min-height: 36px; padding: 0; font-size: 0; }
   html.side-rail .app-page .profile .side-item .side-n { min-width: 15px; height: 15px; line-height: 15px; padding: 0 3px; }
 }
-@media (min-width: 1025px) {
-  .app-page .profile .side-item.side-chat { display: none; }
-}
 @media (max-width: 1180px) { .app-page .topbar .one-box-hint { display: none; } }
 @media (max-width: 900px) { .app-page .topbar .one-box kbd { display: none; } }
 @media (pointer: coarse) and (max-width: 1024px) {
