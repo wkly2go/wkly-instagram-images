@@ -106,3 +106,19 @@ test('응답 배열의 정렬과 중첩 편집이 다른 화면이나 원본 응
   assert.notEqual(two, source)
   assert.notEqual(two[0].details, source[0].details)
 })
+
+test('burst key groups calls made together and starts a new request afterwards', async () => {
+  const { createBurstKey } = await import('../src/lib/pendingReads.ts')
+  let t = 1000
+  const key = createBurstKey('rooms', 150, () => t)
+  const a = key()
+  t += 5
+  assert.equal(key(), a)
+  t += 140
+  assert.equal(key(), a)
+  t += 20
+  const b = key()
+  assert.notEqual(b, a)
+  t += 1
+  assert.equal(key(), b)
+})

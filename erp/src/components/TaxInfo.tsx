@@ -3,27 +3,31 @@
 //  - 거래처(발주처)에 저장: 사업자등록번호 · 세금계산서 메일 · 사업자등록증 파일 → 다른 프로젝트에서도 같은 거래처면 그대로 보임
 //  - 거래처가 없으면 업체명으로 거래처를 만들고 이 프로젝트에 연결
 //  - 사업자등록증은 끌어다 놓거나 골라서 올림 → 수신방/날짜/프로젝트/분류 에 저장
+//  - 견적서(2026-12-03 대표 지시 '견적서도 포함해')는 프로젝트 문서(project_docs · 종류 '견적서')에 저장 → 위쪽 '견적서' 보관 칸과 같은 목록
 //  - 계약서(2026-11-19 대표 지시 '계약서도 저장하게')는 프로젝트마다 → projects.contract_file_url · 같은 수신방 방식
 import { useRef, useState } from 'react'
 import { FileText, Upload } from 'lucide-react'
 import { useAction, useApp, useAsync } from '../lib/app'
 import { uploadLarge } from '../lib/gdrive'
+import type { ProjectDoc } from '../lib/api'
+import { saveOrderList } from '../lib/orderListFile'
 import type { Client, Project } from '../lib/types'
 import { openLink } from './WebSearch'
+import { clientEstimates } from '../lib/vendorDocs'
 
 const norm = (s: string) => s.replace(/\s|㈜|\(주\)|주식회사/g, '').toLowerCase()
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-export function TaxInfo({ projectId, payee }: { projectId: string; payee: string }) {
+export function TaxInfo({ projectId, payee, vendorNames = [] }: { projectId: string; payee: string; vendorNames?: string[] }) {
   const { api, version, bump, toast } = useApp()
   const { busy, run } = useAction()
   const { data } = useAsync(
     async () => {
-      const [clients, projects] = await Promise.all([api.listClients(), api.listProjects()])
-      return { clients, project: projects.find(p => p.id === projectId) ?? null }
+      const [clients, projects, docs] = await Promise.all([api.listClients(), api.listProjects(), api.listProjectDocs(projectId).catch(() => [] as ProjectDoc[])])
+      return { clients, project: projects.find(p => p.id === projectId) ?? null, docs }
     },
     [projectId, version],
-    { clients: [] as Client[], project: null as Project | null },
+    { clients: [] as Client[], project: null as Project | null, docs: [] as ProjectDoc[] },
   )
   const [up, setUp] = useState<number | null>(null)
   const [drag, setDrag] = useState(false)
@@ -31,6 +35,11 @@ export function TaxInfo({ projectId, payee }: { projectId: string; payee: string
   const [cup, setCup] = useState<number | null>(null)
   const [cdrag, setCdrag] = useState(false)
   const cpick = useRef<HTMLInputElement>(null)
+  const [eup, setEup] = useState<number | null>(null)
+  const [edrag, setEdrag] = useState(false)
+  const epick = useRef<HTMLInputElement>(null)
+  // 매입 업체가 준 견적서('[업체명] …')는 업체 줄에서 따로 보이므로 여기서는 뺌
+  const estimates = clientEstimates(data.docs, vendorNames)
   const client = data.clients.find(c => c.id === data.project?.client_id) ?? data.clients.find(c => norm(c.name) === norm(payee))
 
   /** 거래처가 없으면 만들고 프로젝트에 연결 */
@@ -85,6 +94,27 @@ export function TaxInfo({ projectId, payee }: { projectId: string; payee: string
       toast(e instanceof Error ? e.message : '계약서를 올리지 못했습니다.')
     } finally {
       setCup(null)
+    }
+  }
+
+  /** 견적서: 이 프로젝트의 문서 목록에 추가 (여러 번 올리면 모두 남고 가장 최근 것을 보여 줌) */
+  const uploadEstimate = async (file: File | undefined) => {
+    if (!file || eup != null) return
+    try {
+      setEup(0)
+      const mime = file.type || 'application/octet-stream'
+      const s = await api.inboxUploadStart(projectId, { name: file.name, mime, size: file.size })
+      const g = await uploadLarge('', file, s.folder_id, async () => s.url, r => setEup(r))
+      if (!g.id) throw new Error('올린 뒤 파일 정보를 받지 못했습니다.')
+      await api.inboxUploadDone(projectId, { file_id: g.id, folder_id: s.folder_id, kind: s.kind, name: file.name })
+      const docId = await api.addProjectDoc({ project_id: projectId, kind: '견적서', name: file.name, url: g.webViewLink ?? `https://drive.google.com/file/d/${g.id}/view` })
+      const note = await saveOrderList(api, projectId, docId, file, null, toast)
+      bump()
+      toast(`견적서를 올렸습니다.${note}`)
+    } catch (e) {
+      toast(e instanceof Error ? e.message : '견적서를 올리지 못했습니다.')
+    } finally {
+      setEup(null)
     }
   }
 
@@ -177,6 +207,33 @@ export function TaxInfo({ projectId, payee }: { projectId: string; payee: string
               <Upload size={12} /> {cup != null ? `올리는 중 ${Math.round(cup * 100)}%` : data.project?.contract_file_url ? '다시 올리기' : '올리기 (끌어다 놓기)'}
             </button>
             <input ref={cpick} type="file" hidden accept=".pdf,image/*,.doc,.docx,.hwp,.hwpx" onChange={e => (void uploadContract(e.target.files?.[0]), (e.target.value = ''))} />
+          </div>
+        </div>
+        <div className="label">
+          <span>견적서{estimates.length > 1 ? ` (${estimates.length}개 · 최근 것)` : ''}</span>
+          <div
+            className={`tax-drop${edrag ? ' on' : ''}`}
+            onDragOver={e => {
+              if (![...e.dataTransfer.types].includes('Files')) return
+              e.preventDefault()
+              setEdrag(true)
+            }}
+            onDragLeave={() => setEdrag(false)}
+            onDrop={e => {
+              e.preventDefault()
+              setEdrag(false)
+              void uploadEstimate(e.dataTransfer.files[0])
+            }}
+          >
+            {estimates[0] && (
+              <button type="button" className="link-btn" onClick={() => openLink(estimates[0].url)} title="열기">
+                <FileText size={13} /> {estimates[0].name}
+              </button>
+            )}
+            <button type="button" className="btn btn-outline btn-sm" disabled={busy || eup != null} onClick={() => epick.current?.click()}>
+              <Upload size={12} /> {eup != null ? `올리는 중 ${Math.round(eup * 100)}%` : estimates.length ? '추가로 올리기' : '올리기 (끌어다 놓기)'}
+            </button>
+            <input ref={epick} type="file" hidden accept=".pdf,image/*,.xls,.xlsx,.doc,.docx,.hwp,.hwpx" onChange={e => (void uploadEstimate(e.target.files?.[0]), (e.target.value = ''))} />
           </div>
         </div>
       </div>

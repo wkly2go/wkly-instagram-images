@@ -23,7 +23,7 @@ import { createDemoMarketingApi } from './marketingApi'
 import { desktop } from './desktop'
 import { DEMO_INTERVIEW_QUESTIONS, type BankQuestion, type InterviewForm } from './interviewForms'
 import type { MaterialMove, MaterialStockRow, SalesInterview, SlackLink, SlackMessage } from './types'
-import { ApiError, groupIps, type Api, type DriveFolder, type ImportResult, type MessageEvent } from './api'
+import { ApiError, groupIps, type Api, type DriveFolder, type ImportResult, type MessageEvent, type OrderLine } from './api'
 import { addDays, nextMonday, toDateKey, todayKey } from './date'
 import { DEFAULT_REPORT_BODY } from './reports'
 import { isTaskLogText, taskLogText } from './taskLog'
@@ -2766,11 +2766,30 @@ export function createDemoApi(): Api {
       throw new Error('체험 모드에서는 드라이브에 올릴 수 없습니다.')
     },
     async inboxUploadDone() {},
-    async listProjectDocs() {
-      return []
+    async listProjectDocs(projectId) {
+      // 체험 모드: 업체 견적서 바로 보기 화면을 볼 수 있게 보기 한 건
+      return [{ id: 'demo-estimate-1', project_id: projectId, kind: '견적서' as const, name: '[그린테이블] 그린테이블_견적서_1차.pdf', url: 'https://example.com/demo-estimate.pdf', created_by: null, created_at: '2026-12-01T02:00:00.000Z' }]
     },
-    async addProjectDoc() {},
+    async addProjectDoc() {
+      return null
+    },
     async removeProjectDoc() {},
+    async listOrderLines(projectId) {
+      return [...demoOrderLines(projectId)]
+    },
+    async replaceOrderLines() {},
+    async saveOrderLine(row) {
+      const r = row as Partial<OrderLine> & { id?: string; project_id?: string }
+      const list = demoOrderLines(r.project_id ?? demoOrderProject)
+      const at = list.findIndex(x => x.id === r.id)
+      if (at >= 0) list[at] = { ...list[at], ...r }
+      else list.push({ section: null, code: null, item: '', spec: null, unit: null, qty: null, est_price: null, est_amount: null, cost_price: null, cost_source: null, vendor_name: null, note: null, doc_id: null, sort: list.length, ordered_at: null, created_at: new Date().toISOString(), project_id: demoOrderProject, ...r, id: `demo-order-${list.length + 1}` })
+    },
+    async removeOrderLine(id) {
+      const list = demoOrderLines(demoOrderProject)
+      const at = list.findIndex(x => x.id === id)
+      if (at >= 0) list.splice(at, 1)
+    },
     async fieldUploadSession() {
       return null
     },
@@ -2882,4 +2901,27 @@ export function resetDemo() {
   } catch {
     /* noop */
   }
+}
+
+// 체험 모드: 현장 발주 리스트 보기 (견적서에서 읽은 것처럼 보이는 몇 줄 · 메모리에만)
+let demoOrderProject = ''
+let demoOrderRows: OrderLine[] | null = null
+function demoOrderLines(projectId: string): OrderLine[] {
+  if (!demoOrderRows || (projectId && projectId !== demoOrderProject)) {
+    demoOrderProject = projectId
+    const mk = (i: number, section: string, code: string, item: string, spec: string, unit: string, qty: number, est: number, cost: number | null, source: string | null, vendor: string | null, note: string | null): OrderLine => ({
+      id: `demo-order-${i}`, project_id: projectId, doc_id: 'demo-estimate-0', sort: i, section, code, item, spec, unit, qty, est_price: est, est_amount: Math.round(est * qty), cost_price: cost, cost_source: source, vendor_name: vendor, note, ordered_at: i === 1 ? '2026-12-02T01:00:00.000Z' : null, created_at: '2026-12-01T02:00:00.000Z',
+    })
+    demoOrderRows = [
+      mk(1, 'B. 특수미장', 'B-01', 'MD존 크랙월 [미장]', '34m² · EPS 커팅 · 메쉬 + 압착 미장 · Gray', 'm²', 34, 308000, 227647, '업체견적', '머드웍스', '머드웍스 11/27 Section A'),
+      mk(2, 'B. 특수미장', 'B-02', 'MD존 크랙월 [개미굴 텍스처]', '크랙월 쇼케이스 니치 내부 · 10m²', 'm²', 10, 325000, 240000, '업체견적', '머드웍스', '머드웍스 11/27 Section B'),
+      mk(3, 'B. 특수미장', 'B-04', '입구 좌측 암석 [미장]', '3,900 × 650 × H1,500 · 약 11m²', 'm²', 11, 230000, 170000, '업체조사', '머드웍스', 'm² 단가 준용 · 견적 범위 밖'),
+      mk(4, 'C. 간판', 'C-01', '입구 [조명형 간판]', 'MD SHOP · 1,400 × 220 · 일체형 채널', '개', 1, 1210000, 894000, '가정', '그린테이블', '견적 대기 · 기존 단가 + 1.1'),
+      mk(5, 'C. 간판', 'C-05', '카운터 가벽 + 인포데스크 [3D 로고]', '1,200 × 350 × D100', '개', 1, 1624000, null, null, null, null),
+      mk(6, 'D. 목공 [가벽 · 집기]', 'D-01', 'MD존 크랙월 [목공 구조]', 'L14,000 × H2,440 × T600~800', '식', 1, 3788000, 2800000, '업체견적', '남영공사', '남영공사 11/26 2차'),
+      mk(7, 'D. 목공 [가벽 · 집기]', 'D-19', '목공 공통 [출장 · 현장 설치]', '가구 목공 출장 설치 · 마감 8인 × 2일', '품', 16, 379000, 280000, '업체견적', '남영공사', '출장 설치 품 단가 280,000 × 16품'),
+      mk(8, 'E. 아크릴 [쇼케이스 · 거울]', 'E-01', 'MD존 크랙월 [아크릴 쇼케이스]', '740 × 240 × H400 · 투명 5T', '개', 7, 440000, 400000, '업체조사', null, '아크릴 견적 대기'),
+    ]
+  }
+  return demoOrderRows
 }

@@ -1,12 +1,15 @@
 // 프로젝트 계약서 · 견적서 보관 (2026-12-02 대표 '계약서와 견적서 저장공간 만들어')
 //  - 협력업체 관리 위 '매출 계약' 줄 아래. 종류마다 여러 개 · 끌어다 놓거나 골라서 올림
 //  - 파일은 드라이브 수신방(프로젝트 폴더)에 저장하고 표 project_docs 에는 이름 · 주소만 둠
+//  - 견적서(엑셀 · PDF)는 올릴 때 품목 줄을 읽어 아래 '현장 발주 리스트' 표로도 저장 (2026-12-03)
 //  - 열기는 인트라넷 창 안에서, 빼기는 올린 사람 · 관리자 (드라이브 파일은 지우지 않음)
 import { useRef, useState } from 'react'
 import { FileText, Upload, X } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
 import type { ProjectDoc } from '../lib/api'
 import { uploadLarge } from '../lib/gdrive'
+import { saveOrderList } from '../lib/orderListFile'
+import { OrderList } from './OrderList'
 import { openLink } from './WebSearch'
 import './ProjectDocs.css'
 
@@ -23,6 +26,7 @@ export function ProjectDocs({ projectId }: { projectId: string }) {
 
   const upload = async (kind: ProjectDoc['kind'], files: File[]) => {
     if (!files.length || up) return
+    let note = ''
     try {
       for (const file of files.slice(0, 10)) {
         setUp({ kind, ratio: 0 })
@@ -30,9 +34,11 @@ export function ProjectDocs({ projectId }: { projectId: string }) {
         const g = await uploadLarge('', file, s.folder_id, async () => s.url, r => setUp({ kind, ratio: r }))
         if (!g.id) throw new Error('올린 뒤 파일 정보를 받지 못했습니다.')
         await api.inboxUploadDone(projectId, { file_id: g.id, folder_id: s.folder_id, kind: s.kind, name: file.name })
-        await api.addProjectDoc({ project_id: projectId, kind, name: file.name, url: g.webViewLink ?? `https://drive.google.com/file/d/${g.id}/view` })
+        const docId = await api.addProjectDoc({ project_id: projectId, kind, name: file.name, url: g.webViewLink ?? `https://drive.google.com/file/d/${g.id}/view` })
+        // 견적서는 품목 줄을 읽어 현장 발주 리스트로도 저장 (2026-12-03)
+        if (kind === '견적서') note += await saveOrderList(api, projectId, docId, file, null, toast)
       }
-      toast(`${kind}를 저장했습니다.`)
+      toast(`${kind}를 저장했습니다.${note}`)
     } catch (e) {
       toast(e instanceof Error ? e.message : `${kind}를 올리지 못했습니다.`)
     } finally {
@@ -94,6 +100,7 @@ export function ProjectDocs({ projectId }: { projectId: string }) {
           </div>
         )
       })}
+      <OrderList projectId={projectId} tick={tick} docs={data} />
       <input ref={pick} type="file" hidden multiple accept=".pdf,image/*,.doc,.docx,.hwp,.hwpx,.xls,.xlsx" onChange={e => (void upload(want.current, [...(e.target.files ?? [])]), (e.target.value = ''))} />
     </div>
   )

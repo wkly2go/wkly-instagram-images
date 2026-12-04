@@ -25,7 +25,7 @@ import { searchSupabaseProspectingClients } from './prospectingClientSearch'
 import type { ApprovalSummary, ResearchSummary } from './types'
 import { createSupabaseMarketingApi } from './marketingApi'
 import { readNavigationCounts } from './navigationCounts'
-import { createPendingReads } from './pendingReads'
+import { createBurstKey, createPendingReads } from './pendingReads'
 import { createSignedUrlCache } from './signedUrlCache'
 import { resolveUploadedRecord } from './uploadRecord'
 import { removeStoredObject } from './storageRemoval'
@@ -35,7 +35,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { startMeetingProcessing } from './meetingProgress'
 import { isHiddenName, isReferencePath } from './gdrive'
 import type { FieldUpload, KakaoImport, KakaoMessage, MailFile, SlackChannel, SlackLink, SlackMessage, LedgerStatus, MailItem, MaterialItem, MaterialMove, MaterialStockRow } from './types'
-import { ApiError, CHAT_FILE_MAX, EXCHANGE_FILE_MAX, groupIps, type AgentDraft, type Api, type DriveEnsureResult, type DriveFolder, type DriveStatus, type ImportResult } from './api'
+import { ApiError, CHAT_FILE_MAX, EXCHANGE_FILE_MAX, groupIps, type AgentDraft, type Api, type DriveEnsureResult, type DriveFolder, type DriveStatus, type ImportResult, type OrderLine } from './api'
 import { desktop } from './desktop'
 import type {
   SavedItem,
@@ -148,6 +148,7 @@ export function createSupabaseApi(url: string, key: string): Api {
     auth: { persistSession: true, autoRefreshToken: true },
   })
   const reads = createPendingReads()
+  const roomsKey = createBurstKey('chat_rooms')
   const signedUrls = createSignedUrlCache()
   let activeUserId: string | null = null
   let profileAccess: string | undefined
@@ -368,11 +369,14 @@ export function createSupabaseApi(url: string, key: string): Api {
 
     async listRooms() {
       // v3 는 알림 단계 · 멘션 수까지, v2 는 1:1 대화 멤버(members)까지. 아직 없는 DB 면 예전 함수로
-      const v3 = await sb.rpc('chat_room_summaries_v3')
-      if (!v3.error) return v3.data as ChatRoomSummary[]
-      const v2 = await sb.rpc('chat_room_summaries_v2')
-      if (!v2.error) return v2.data as ChatRoomSummary[]
-      return must(await sb.rpc('chat_room_summaries')) as ChatRoomSummary[]
+      // 같은 신호로 메뉴 숫자 · 채팅 칸 · 비서 창 · 홈이 한꺼번에 부르므로 한 요청을 함께 씀 (2026-12-03)
+      return reads.run(roomsKey(), async () => {
+        const v3 = await sb.rpc('chat_room_summaries_v3')
+        if (!v3.error) return v3.data as ChatRoomSummary[]
+        const v2 = await sb.rpc('chat_room_summaries_v2')
+        if (!v2.error) return v2.data as ChatRoomSummary[]
+        return must(await sb.rpc('chat_room_summaries')) as ChatRoomSummary[]
+      })
     },
     async listSaved() {
       return must(await sb.from('saved_items').select('*').is('done_at', null).order('created_at', { ascending: false }).limit(200)) as SavedItem[]
@@ -1631,11 +1635,36 @@ export function createSupabaseApi(url: string, key: string): Api {
       return data ?? []
     },
     async addProjectDoc(row) {
-      const { error } = await sb.from('project_docs').insert(row)
+      const { data, error } = await sb.from('project_docs').insert(row).select('id').single()
       if (error) throw new ApiError(error.message)
+      return (data as { id: string } | null)?.id ?? null
     },
     async removeProjectDoc(id) {
       const { error } = await sb.from('project_docs').delete().eq('id', id)
+      if (error) throw new ApiError(error.message)
+    },
+    async listOrderLines(projectId) {
+      const { data, error } = await sb.from('project_order_lines').select('*').eq('project_id', projectId).order('created_at').order('sort').limit(2000)
+      if (error) throw new ApiError(error.message)
+      return (data ?? []).map(r => ({ ...r, qty: r.qty == null ? null : Number(r.qty), est_price: r.est_price == null ? null : Number(r.est_price), est_amount: r.est_amount == null ? null : Number(r.est_amount), cost_price: r.cost_price == null ? null : Number(r.cost_price) }))
+    },
+    async replaceOrderLines(projectId, docId, rows) {
+      const del = await sb.from('project_order_lines').delete().eq('doc_id', docId)
+      if (del.error) throw new ApiError(del.error.message)
+      const all = rows.slice(0, 1500).map((r, i) => ({ ...r, project_id: projectId, doc_id: docId, sort: i }))
+      for (let i = 0; i < all.length; i += 300) {
+        const { error } = await sb.from('project_order_lines').insert(all.slice(i, i + 300))
+        if (error) throw new ApiError(error.message)
+      }
+    },
+    async saveOrderLine(row) {
+      const { id, created_at: _c, ...rest } = row as Partial<OrderLine> & { id?: string }
+      void _c
+      const { error } = id ? await sb.from('project_order_lines').update(rest).eq('id', id) : await sb.from('project_order_lines').insert(rest)
+      if (error) throw new ApiError(error.message)
+    },
+    async removeOrderLine(id) {
+      const { error } = await sb.from('project_order_lines').delete().eq('id', id)
       if (error) throw new ApiError(error.message)
     },
     async fieldUploadSession(f) {
