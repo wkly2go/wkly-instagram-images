@@ -140,3 +140,11 @@ test('바로 출력: PC 프로그램 길 고르기 · 화면 연결', () => {
   const ui = readSrc(new URL('../src/components/TaskAssistant.tsx', import.meta.url), 'utf8')
   assert.match(ui, /auto=\{m\.pending \? undefined/, '비서 창만 바로 출력 (일반 채팅은 단추)')
 })
+
+test('한글 파일 출력: 화면도 비서와 같은 읽기 규칙을 쓴다', () => {
+  const drive = readSrc(new URL('../src/lib/printDrive.ts', import.meta.url), 'utf8')
+  assert.match(drive, /agent-chat\/hwpCore\.ts/, '화면의 한글 인쇄는 hwpCore 를 누를 때 불러온다')
+  assert.match(drive, /\\\.hwpx\?\$/, 'hwp · hwpx 둘 다')
+  const core = readSrc(new URL('../supabase/functions/agent-chat/hwpCore.ts', import.meta.url), 'utf8')
+  assert.doesNotMatch(core, /npm:|Deno\./, 'hwpCore 는 브라우저에서도 도는 순수 규칙만 (서버용 불러오기는 hwp.ts)')
+})
