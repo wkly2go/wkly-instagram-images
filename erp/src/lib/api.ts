@@ -701,6 +701,8 @@ export interface OrderLine extends Omit<import('./orderList').OrderRow, never> {
   sort: number
   ordered_at: string | null
   created_at: string
+  /** 조정 금액 — 견적 금액을 협의로 조정한 값(줄 합계). 있으면 이익 · 마진율은 이 금액 기준 */
+  adj_amount?: number | null
 }
 
 export interface ProjectDoc {

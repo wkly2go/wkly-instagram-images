@@ -742,3 +742,4 @@ td > .task-inline-sel, td .task-inline-sel:only-child { min-width: 76px; }
 .vendor-scroll .vendor-sum tfoot .vs-split.vs-split-l { justify-content: flex-start; }
 .vendor-scroll .vendor-sum tfoot .vs-split { white-space: normal; word-break: keep-all; }
 .vendor-scroll .vendor-sum tfoot .vs-split > * { min-width: 0; }
+
