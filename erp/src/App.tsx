@@ -51,6 +51,7 @@ const InterviewQuestions = lazy(() => import('./pages/InterviewQuestions'))
 const Gov = lazy(() => import('./pages/Gov'))
 const Board = lazy(() => import('./pages/Board'))
 const Boards = lazy(() => import('./pages/Boards'))
+const OrderListPage = lazy(() => import('./pages/OrderListPage'))
 const Company = lazy(() => import('./pages/Company'))
 
 const PAGES: Record<string, React.ComponentType> = {
@@ -73,6 +74,7 @@ const PAGES: Record<string, React.ComponentType> = {
   '/site': Site,
   '/board': Board,
   '/boards': Boards,
+  '/order-list': OrderListPage,
   '/company': Company,
   '/design': Design,
   '/design-orders': Design,
