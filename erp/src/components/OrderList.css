@@ -19,11 +19,11 @@
 .ol-table input.ol-in:hover, .ol-table select.ol-in:hover { border-color: var(--fx-stroke, #d9dce1) !important; }
 .ol-table input.ol-in:focus, .ol-table select.ol-in:focus { border-color: var(--ink-strong, #2a2d33) !important; background: #fff !important; outline: none; }
 .ol-table input.ol-num { text-align: right; font-variant-numeric: tabular-nums; }
-.ol-table .w-sec { width: 130px; } .ol-table .w-code { width: 70px; } .ol-table .w-item { width: 210px; } .ol-table .w-spec { width: 190px; }
+.ol-table .w-sec { width: 130px; } .ol-table .w-item { width: 210px; } .ol-table .w-spec { width: 190px; }
 .ol-table .w-unit { width: 56px; } .ol-table .w-qty { width: 64px; } .ol-table .w-won { width: 104px; } .ol-table .w-src { width: 118px; }
 .ol-table .w-vendor { width: 120px; } .ol-table .w-note { width: 200px; }
 .ol-table td[class^='w-'] .ol-table input.ol-in, .ol-table select.ol-in { width: 100%; box-shadow: none; }
-.ol-table .w-sec .ol-in { width: 122px; } .ol-table .w-code .ol-in { width: 62px; } .ol-table .w-item .ol-in { width: 202px; } .ol-table .w-spec .ol-in { width: 182px; }
+.ol-table .w-sec .ol-in { width: 122px; } .ol-table .w-item .ol-in { width: 202px; } .ol-table .w-spec .ol-in { width: 182px; }
 .ol-table .w-unit .ol-in { width: 48px; text-align: center; } .ol-table .w-qty .ol-in { width: 56px; } .ol-table .w-won .ol-in { width: 96px; } .ol-table .w-src .ol-in { width: 110px; }
 .ol-table .w-vendor .ol-in { width: 112px; } .ol-table .w-note .ol-in { width: 192px; }
 .ol-row.done td { color: var(--tx-sub, #6b7078); }

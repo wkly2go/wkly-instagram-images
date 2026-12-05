@@ -63,7 +63,7 @@
 @container dash (max-width: 900px) { .dash-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .dash-grid, .dash-grid.wide-left { grid-template-columns: minmax(0, 1fr); } }
 @container dash (max-width: 620px) { .dash-week { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 html[data-theme=dark] :is(.dash-card, .dash-kpi) { background: transparent; }
-html[data-theme=dark] :is(.dash-body, .dash-kpi-l, .dash-kpi b, .dash-spark, .dash-day, .dash-pill) { background: var(--card, #17231d); }
+html[data-theme=dark] :is(.dash-body, .dash-kpi-l, .dash-kpi b, .dash-day, .dash-pill) { background: var(--card, #17231d); }
 
 /* 부드럽게 (2026-11-28): 테 대신 옅은 그림자 · 더 둥글게 */
 .dash-kpi, .dash-card { border-color: transparent; border-radius: 18px; padding: 5px; box-shadow: var(--v8-shadow, none); }

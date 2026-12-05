@@ -51,12 +51,12 @@ body { font-family: var(--font); font-feature-settings: 'tnum' 1; letter-spacing
 
 /* ---------- 모서리: 사각(v7) → 카드 12 · 버튼 · 입력 8 · 태그 둥근 알약 ---------- */
 :is(.box, .stat, .kpi, .card, .dialog, .modal, .notif-panel, .pick-list, .new-pop, .proj-group, .web-panel .pviz-card,
-  .right-pitem, .rd-box, .brief, .checkin-card, .bigcal, .sales-strategy-desk, .sales-desk-chat, .sales-development,
-  .lgf-upload, .lgf-other, .today-card, details.box, .proj-detail > .section, .proj-detail > .col) { border-radius: var(--v8-r-card) !important; }
+  .right-pitem, .brief, .checkin-card, .bigcal, .sales-strategy-desk, .sales-desk-chat, .sales-development,
+  .lgf-upload, .lgf-other, details.box, .proj-detail > .section, .proj-detail > .col) { border-radius: var(--v8-r-card) !important; }
 :is(.btn, .input, .select, .textarea, input[type="text"], input[type="search"], input[type="date"], input[type="number"], select, textarea,
   .icon-btn, .quick-btn, .new-btn, .one-box, .top-ai, .web-search, .tab, .side-item, .new-pop button, .item, .today-ok,
-  .wk-head, .wk-span, .week-task, .cal-item, .g-bar, .dock-todo-h, .pick-chosen, .instr-res, .bubble, kbd) { border-radius: var(--v8-r-ctl) !important; }
-:is(.badge, .chip, .side-n, .board-count, .brief-chip, .mode-badge, .seg, .seg button, .meter, .meter > *, .avatar, .rd-ai) { border-radius: 999px !important; }
+  .wk-head, .wk-span, .cal-item, .g-bar, .dock-todo-h, .pick-chosen, .instr-res, .bubble, kbd) { border-radius: var(--v8-r-ctl) !important; }
+:is(.badge, .chip, .side-n, .board-count, .brief-chip, .mode-badge, .seg, .seg button, .meter, .meter > *, .avatar) { border-radius: 999px !important; }
 .mini-cal-grid .day { border-radius: 6px !important; }
 .mini-cal-grid .day i, input[type="radio"] { border-radius: 50% !important; }
 .section-h { border-radius: 0 !important; }
@@ -208,7 +208,7 @@ html[data-theme="dark"] .app-page .main { border-radius: var(--v8-r-card) !impor
   .app-page .profile .side-nav { flex-direction: column; flex-wrap: nowrap; flex-basis: auto; }
   .app-page .profile .side-item { border: 0 !important; background: transparent; }
   html:not([data-theme="dark"]) .app-page .profile .side-item.on { background: #fff; }
-  .app-page .profile :is(.mini-cal, .my-counts, .status-msg, .new-menu) { flex-basis: auto; }
+  .app-page .profile :is(.mini-cal, .status-msg, .new-menu) { flex-basis: auto; }
   .app-page .body > .main { flex: 1 1 auto; min-width: 0; }
 }
 
@@ -527,12 +527,6 @@ html[data-theme="dark"] .home-proj-cover.empty { background: color-mix(in srgb, 
 html[data-theme="dark"] .home-proj-mono { color: var(--ink); opacity: .45; }
 html[data-theme="dark"] .home-proj-cover :is(.home-proj-div, .home-proj-d) { background: rgba(21, 41, 28, .92); }
 @media (prefers-reduced-motion: reduce) { .home-proj-cover img { transition: none; } }
-.proj-cover { position: relative; margin: 10px 0 4px; height: 168px; border-radius: var(--v8-r-card) !important; overflow: hidden; background: #e6e6e6; border: 1px solid var(--v8-line); }
-.proj-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.proj-cover::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--div, var(--v8-green)); }
-.proj-cover figcaption { position: absolute; right: 10px; bottom: 8px; padding: 2px 9px; border-radius: 999px !important; background: rgba(255, 255, 255, .92); color: var(--v8-sub); }
-@media (max-width: 640px) { .proj-cover { height: 132px; } }
-html[data-theme="dark"] .proj-cover figcaption { background: rgba(21, 41, 28, .9); color: var(--ink); }
 
 /* 홈 숫자 카드 아이콘 타일 (2026-11-17 Houzz Pro 식 · 연한 색 네모 안 작은 선 아이콘) — 카드: 왼쪽 타일 · 오른쪽 이름 / 숫자 / 설명 */
 .home-kpi { display: grid; grid-template-columns: 30px minmax(0, 1fr); grid-template-rows: auto auto auto; column-gap: 10px; row-gap: 1px; align-items: center; }

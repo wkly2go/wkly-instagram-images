@@ -9,7 +9,7 @@ html:not([data-theme="dark"]) .app-page.app-page :is(.section-head, .section-h, 
 html:not([data-theme="dark"]) .app-page.app-page .kpis { gap: 0 !important; border-top: 2px solid var(--ink-strong); border-bottom: 1px solid var(--v8-line); background: none !important; box-shadow: none !important; border-radius: 0 !important; padding: 0 !important; }
 html:not([data-theme="dark"]) .app-page.app-page .kpis > .kpi { box-shadow: none !important; background: none !important; border-radius: 0 !important; border: 0 !important; border-left: 1px solid var(--v8-line) !important; padding: 7px 12px !important; }
 html:not([data-theme="dark"]) .app-page.app-page .kpis > .kpi:first-child { border-left: 0 !important; padding-left: 0 !important; }
-html:not([data-theme="dark"]) .app-page.app-page .kpi :is(b, strong, .kpi-v, .num) { font-family: var(--mono); font-weight: 700; color: var(--tx-title) !important; }
+html:not([data-theme="dark"]) .app-page.app-page .kpi :is(b, strong, .num) { font-family: var(--mono); font-weight: 700; color: var(--tx-title) !important; }
 html:not([data-theme="dark"]) .app-page.app-page .card { box-shadow: none !important; border-radius: 2px !important; }
 /* 강조 항목: 큰 숫자 · 이름 · 표 첫 칸은 가장 진하게 */
 html:not([data-theme="dark"]) .app-page.app-page :is(.dash-kpi b, .dash-kpi-l, .dash-table-name, .dfl-stat b, .board td.title b, .board td.title .t-smallb, .subs-table b, .t-title, .t-bodyb) { color: var(--tx-title) !important; }
@@ -47,12 +47,12 @@ html:not([data-theme="dark"]) .ast-fab svg.ast-mark:is(#_, .ast-mark), .ast-mark
 @media (prefers-reduced-motion: reduce) { html:not([data-theme="dark"]) .ast-fab::before, .ast-panel { animation: none !important; } }
 @media (max-width: 640px) { html:not([data-theme="dark"]) .ast-fab:is(#_, .ast-fab) { padding: 5px !important; } }
 /* 상자로 그리던 묶음(홈 인사 칸 · 프로젝트 묶음 · 숫자 요약 칸)도 같은 지면 꼴로 */
-html:not([data-theme="dark"]) .app-page.app-page :is(.home-hero, details.proj-group, .hero-kpis, .home-kpis) { box-shadow: none !important; border-radius: 0 !important; background: none !important; border: 0 !important; border-top: 2px solid var(--ink-strong) !important; padding: 8px 0 6px !important; }
+html:not([data-theme="dark"]) .app-page.app-page :is(.home-hero, details.proj-group, .home-kpis) { box-shadow: none !important; border-radius: 0 !important; background: none !important; border: 0 !important; border-top: 2px solid var(--ink-strong) !important; padding: 8px 0 6px !important; }
 html:not([data-theme="dark"]) .app-page.app-page details.proj-group > summary { padding: 0 0 5px !important; border-bottom: 1px solid var(--v8-line); font-weight: 700; color: var(--tx-title) !important; }
 html:not([data-theme="dark"]) .app-page.app-page details.proj-group > summary * { color: var(--tx-title) !important; }
-html:not([data-theme="dark"]) .app-page.app-page :is(.hero-kpi, .home-kpi) { box-shadow: none !important; border-radius: 0 !important; background: none !important; border: 0 !important; border-left: 1px solid var(--v8-line) !important; }
-html:not([data-theme="dark"]) .app-page.app-page :is(.hero-kpi, .home-kpi):first-child { border-left: 0 !important; padding-left: 0 !important; }
-html:not([data-theme="dark"]) .app-page.app-page :is(.hero-kpi, .home-kpi) b { font-family: var(--mono); font-weight: 700; color: var(--tx-title) !important; }
+html:not([data-theme="dark"]) .app-page.app-page :is(.home-kpi) { box-shadow: none !important; border-radius: 0 !important; background: none !important; border: 0 !important; border-left: 1px solid var(--v8-line) !important; }
+html:not([data-theme="dark"]) .app-page.app-page :is(.home-kpi):first-child { border-left: 0 !important; padding-left: 0 !important; }
+html:not([data-theme="dark"]) .app-page.app-page :is(.home-kpi) b { font-family: var(--mono); font-weight: 700; color: var(--tx-title) !important; }
 /* 여백 최소: 본문 판 안쪽 · 묶음 사이 */
 @media (min-width: 641px) { html:not([data-theme="dark"]) .app-page.app-page main.main:not(.flush) { padding: 10px 14px !important; } }
 html:not([data-theme="dark"]) .app-page.app-page .board { box-shadow: none !important; border-radius: 0 !important; }
