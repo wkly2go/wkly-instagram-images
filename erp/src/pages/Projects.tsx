@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { AlarmInput } from '../components/AlarmInput'
-import { ChevronDown, AlarmClock, ArrowLeft, Building2, CalendarDays, CalendarRange, GanttChart, LayoutDashboard, ListChecks, Network, Repeat, Users, Wallet, Plus, CheckCircle2, CircleSlash, FolderOpen, Search, Mail, Copy } from 'lucide-react'
+import { ChevronDown, AlarmClock, ArrowLeft, Building2, CalendarDays, CalendarRange, GanttChart, LayoutDashboard, ListChecks, Network, Users, Wallet, Plus, CheckCircle2, CircleSlash, FolderOpen, Search, Mail, Copy } from 'lucide-react'
 import { ProjectMaterials } from '../components/ProjectMaterials'
 import { SiteBody } from './Site'
 import { SiteLogsSection } from '../components/SiteLogs'
@@ -29,7 +29,6 @@ import { ProjectMails } from '../components/ProjectMails'
 import { ProjectTalk } from '../components/ProjectTalk'
 import { ProjectDashboard } from './ProjectDashboard'
 import { Payments } from './Payments'
-import { Subscriptions } from './Subscriptions'
 import { Gantt, MonthCalendar, SentTasks, TaskAssignModal, WeekView } from './Schedule'
 import { OverdueCleanup, PendingReports, useWorkReports } from '../components/WorkReports'
 import { ask } from '../components/Ask'
@@ -149,7 +148,6 @@ export default function Projects() {
     { key: 'mine', label: '내 할 일', icon: <ListChecks size={I} /> },
     { key: 'tasks', label: '팀 할 일', icon: <Users size={I} /> },
     { key: 'payments', label: '결제 대장', icon: <Wallet size={I} /> },
-    { key: 'subs', label: '구독료', icon: <Repeat size={I} /> },
   ]
   const activeTab = tabs.some(t => t.key === view) ? view : null
   const payFocus = view === 'payments' && !!query.get('project') && query.get('project') !== 'none'
@@ -166,7 +164,7 @@ export default function Projects() {
         <button type="button" className="icon-btn" onClick={() => navigate('/clients')} title="거래처 · 연락처" aria-label="거래처 · 연락처">
           <Building2 size={16} />
         </button>
-        {view !== 'payments' && view !== 'schedule' && view !== 'subs' && (
+        {view !== 'payments' && view !== 'schedule' && (
           <Button kind="ghost" size="sm" onClick={() => setAssigning(true)} title="팀원에게 업무 지시">
             <ListChecks size={14} /> 업무 지시
           </Button>
@@ -188,8 +186,6 @@ export default function Projects() {
         <Payments projects={data.projects} clients={data.clients} />
       ) : view === 'org' ? (
         <OrgSection />
-      ) : view === 'subs' ? (
-        <Subscriptions />
       ) : view === 'schedule' ? (
         <Gantt projects={data.projects} tasks={data.tasks} />
       ) : view === 'week' ? (
