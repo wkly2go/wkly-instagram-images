@@ -5,8 +5,9 @@
 //  - 업체명 · 조정 금액 · 실행 단가 · 원가 출처 · 근거는 칸에서 바로 고침(칸에서 나가면 저장) · '발주'를 체크하면 발주한 날이 남음
 //  - 초록 줄 = 업체 견적 적용 · 노란 줄 = 가정(견적 없음 · 회신 대기) · 마진율 15% 미만은 빨강
 import { Fragment, useMemo, useState } from 'react'
-import { ChevronDown, ChevronRight, ClipboardList, Plus, X } from 'lucide-react'
+import { ClipboardList, ExternalLink, Plus, X } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
+import { Link } from '../lib/router'
 import type { OrderLine, ProjectDoc } from '../lib/api'
 import { costAmount, saleAmount, orderSums } from '../lib/orderList'
 import './OrderList.css'
@@ -14,19 +15,13 @@ import './OrderList.css'
 const SOURCES = ['업체견적', '업체견적 준용', '업체조사', '가정']
 const won = (n: number | null | undefined) => (n == null ? '' : Math.round(n).toLocaleString('ko-KR'))
 const pct = (m: number | null) => (m == null ? '' : `${(m * 100).toFixed(1)}%`)
-const KEY = 'wkly-order-list'
 
-export function OrderList({ projectId, tick, docs }: { projectId: string; tick: number; docs: ProjectDoc[] }) {
+// page = 따로 여는 화면(/order-list?project=) · 프로젝트 화면에서는 한 줄 요약 + '열기'만 (2026-12-05 대표 지시 '별도의 페이지에서 열리게')
+export function OrderList({ projectId, tick, docs, page = false }: { projectId: string; tick: number; docs: ProjectDoc[]; page?: boolean }) {
   const { api, toast, version } = useApp()
   const [mine, setMine] = useState(0)
   const { data: rows } = useAsync(() => api.listOrderLines(projectId).catch(() => [] as OrderLine[]), [projectId, version, tick, mine], [] as OrderLine[])
-  const [open, setOpen] = useState(() => {
-    try {
-      return localStorage.getItem(KEY) !== 'closed'
-    } catch {
-      return true
-    }
-  })
+  const open = true
   const [vendor, setVendor] = useState('')
   const vendors = useMemo(() => [...new Set(rows.map(r => r.vendor_name?.trim()).filter((v): v is string => !!v))].sort((a, b) => a.localeCompare(b, 'ko')), [rows])
   const shown = vendor === '미정' ? rows.filter(r => !r.vendor_name?.trim()) : vendor ? rows.filter(r => r.vendor_name?.trim() === vendor) : rows
@@ -66,15 +61,6 @@ export function OrderList({ projectId, tick, docs }: { projectId: string; tick: 
     await api.removeOrderLine(r.id).catch(e => toast(e instanceof Error ? e.message : '지우지 못했습니다.'))
     setMine(t => t + 1)
   }
-  const toggle = () =>
-    setOpen(o => {
-      try {
-        localStorage.setItem(KEY, o ? 'closed' : 'open')
-      } catch {
-        /* 저장 못 해도 화면은 그대로 */
-      }
-      return !o
-    })
   const text = (r: OrderLine, k: 'item' | 'spec' | 'vendor_name' | 'note' | 'section' | 'code' | 'unit', label: string) => (
     <input className="ol-in" defaultValue={r[k] ?? ''} key={`${r.id}-${k}-${r[k] ?? ''}`} aria-label={`${r.item} ${label}`} title={r[k] ?? ''}
       onBlur={e => void save(r, { [k]: e.target.value.trim() || (k === 'item' ? r.item : null) })} onKeyDown={e => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
@@ -95,15 +81,27 @@ export function OrderList({ projectId, tick, docs }: { projectId: string; tick: 
       onKeyDown={e => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
   )
 
-  return (
-    <section className="order-list" aria-label="현장 발주 리스트">
-      <div className="ol-head">
-        <button type="button" className="ol-toggle" onClick={toggle} aria-expanded={open}>
-          {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+  const summary = rows.length ? `${rows.length}줄 · 발주 ${rows.filter(r => r.ordered_at).length}/${rows.length}` : '견적서(엑셀 · PDF · 한글 · 워드 · 사진 · 압축 파일)를 올리면 자동으로 만들어집니다'
+  if (!page)
+    return (
+      <section className="order-list ol-brief" aria-label="현장 발주 리스트">
+        <Link to={`/order-list?project=${projectId}`} className="ol-open" title="현장 발주 리스트를 따로 넓은 화면에서 열기">
           <ClipboardList size={14} aria-hidden="true" />
           <b>현장 발주 리스트</b>
-          <span className="tx-sub">{rows.length ? `${rows.length}줄 · 발주 ${rows.filter(r => r.ordered_at).length}/${rows.length}` : '견적서(엑셀 · PDF · 한글 · 워드 · 사진 · 압축 파일)를 올리면 자동으로 만들어집니다'}</span>
-        </button>
+          <span className="tx-sub">{summary}</span>
+          {rows.length > 0 && total.est > 0 && <span className="tx-sub">견적 {won(total.est)}원</span>}
+          <span className="ol-open-go">열기 <ExternalLink size={12} aria-hidden="true" /></span>
+        </Link>
+      </section>
+    )
+  return (
+    <section className="order-list ol-page" aria-label="현장 발주 리스트">
+      <div className="ol-head">
+        <div className="ol-toggle">
+          <ClipboardList size={14} aria-hidden="true" />
+          <b>현장 발주 리스트</b>
+          <span className="tx-sub">{summary}</span>
+        </div>
         {open && rows.length > 0 && (
           <label className="ol-filter">
             <span>업체명</span>
