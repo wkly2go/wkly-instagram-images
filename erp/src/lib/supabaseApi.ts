@@ -1172,6 +1172,12 @@ export function createSupabaseApi(url: string, key: string): Api {
       const r = await sb.from('seo_checks').select('*').order('checked_on', { ascending: false }).limit(1000)
       return must(r) as SeoCheck[]
     },
+    async seoAutoCheckNow() {
+      const r = must(await sb.rpc('seo_auto_check_now')) as { new_posts?: number; checked?: number; problems?: number }
+      // 질문 순위는 검색 노출 AI(API 에이전트 SEO)가 뒤에서 잰다 — 못 맡겨도 서버 점검 결과는 그대로
+      const agent = await sb.functions.invoke('api-agents', { body: { action: 'run', code: 'SEO' } }).then(x => !x.error && !x.data?.error, () => false)
+      return { new_posts: r.new_posts ?? 0, checked: r.checked ?? 0, problems: r.problems ?? 0, agent }
+    },
     async listReportTemplates() {
       const r = await sb.from('report_templates').select('*').order('is_default', { ascending: false }).order('updated_at', { ascending: false })
       return r.error ? [] : (r.data as ReportTemplate[])

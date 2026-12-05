@@ -514,6 +514,8 @@ export interface Api extends SalesStrategyApi, SalesApi, GrowthApi, SalesReportA
   listAdReports(): Promise<AdReport[]>
   /** 검색 노출 점검 (SEO · AEO · GEO) 최근 측정값 */
   listSeoChecks(): Promise<SeoCheck[]>
+  /** 검색 노출 지금 자동 점검 (관리자): 서버가 홈페이지를 읽어 기술 항목 · 새 게시물을 재고, 검색 노출 AI 실행을 맡김 */
+  seoAutoCheckNow(): Promise<{ new_posts: number; checked: number; problems: number; agent: boolean }>
   listReportTemplates(): Promise<ReportTemplate[]>
   saveReportTemplate(t: Draft<ReportTemplate>): Promise<ReportTemplate>
   deleteReportTemplate(id: string): Promise<void>
