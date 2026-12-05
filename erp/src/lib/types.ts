@@ -330,10 +330,10 @@ export interface Contact {
 export const PROJECT_CATEGORIES = ['팝업', '캠페인', '콘텐츠', '설계', '기타'] as const
 export type ProjectCategory = (typeof PROJECT_CATEGORIES)[number]
 /** NIC = Not In Contract (계약 전) */
-// '견적 진행' (2026-12-05 대표 '견적중 버튼 만들어' → '견적 진행') = 문의 다음 · 견적 제출 앞 · 열린 프로젝트
+// '제안서 작성' (2026-12-05 대표 '견적중 버튼 만들어' → '견적 진행' → 같은 날 '제안서 작성으로 변경해') = 문의 다음 · 견적 제출 앞 · 열린 프로젝트
 // '견적 제출' (2026-12-04 대표 지시 '견적 제출 항목 만들어') = 문의 다음 · 진행 앞 · 열린 프로젝트(대화방 유지 · 고르기 목록에 보임)
 // 상담협의 (2026-11-18 추가 → 2026-11-19 대표 지시 '문의와 상담협의를 합쳐'로 '문의'에 합침 · DB 트리거가 '상담협의'를 '문의'로 바꿔 저장) · '기획' 상태는 '문의'로 이름 바꿈 (2026-11-19 대표 지시 '기획을 문의로 변경해')
-export const PROJECT_STATUSES = ['문의', '견적 진행', '견적 제출', '진행', 'NIC', '완료', '보류'] as const
+export const PROJECT_STATUSES = ['문의', '제안서 작성', '견적 제출', '진행', 'NIC', '완료', '보류'] as const
 export type ProjectStatus = (typeof PROJECT_STATUSES)[number]
 
 export interface Project {
@@ -1620,6 +1620,6 @@ export interface CollabDriveFile {
   guest_id: string | null
 }
 
-// 열린 프로젝트(문의 · 견적 진행 · 견적 제출 · 진행) — 열린 상태 목록을 새로 쓸 때 이것을 쓸 것
-const OPEN_PROJECT = new Set<string>(['문의', '견적 진행', '견적 제출', '진행'])
+// 열린 프로젝트(문의 · 제안서 작성 · 견적 제출 · 진행) — 열린 상태 목록을 새로 쓸 때 이것을 쓸 것
+const OPEN_PROJECT = new Set<string>(['문의', '제안서 작성', '견적 제출', '진행'])
 export const isOpenProject = (p: { status: string }) => OPEN_PROJECT.has(p.status)
