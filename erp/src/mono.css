@@ -177,7 +177,6 @@ html:not([data-theme="dark"]) .ai-card.on { box-shadow: var(--glow-1); border-co
 html:not([data-theme="dark"]) :is(.view-tab.on, .tab.on, .tab.active) { border-bottom-color: var(--v9-accent); }
 html:not([data-theme="dark"]) .ai-ava { background: var(--v9-accent-tint); color: var(--v9-ink); }
 html:not([data-theme="dark"]) .pane-list.chat-list { border-right-color: var(--v8-line); }
-html:not([data-theme="dark"]) .app-page .body > .chat-dock { border-right-color: var(--v8-line); }
 html:not([data-theme="dark"]) :is(.kpi, .stat, .div-card, .ad-pcard, .org-dept, .board, .board-wrap) { border-top-color: var(--v8-line) !important; }
 html:not([data-theme="dark"]) select { border-color: var(--v8-line-2) !important; }
 html:not([data-theme="dark"]) :is(.ads-period, .seg, .period, [role="tablist"]) > button:is(.on, .active, [aria-selected="true"], [aria-pressed="true"]):not(.tab):not(.view-tab) { background: var(--v9-accent-tint); border-color: transparent; color: var(--v9-ink); }
@@ -191,7 +190,6 @@ html:not([data-theme="dark"]) :is(.ads-period, .seg, .period, [role="tablist"]) 
 html:not([data-theme="dark"]) :is(.box, .stat, .kpi, .card, .home-kpi, .checkin-card, .brief, .proj-card, .pboards-item, .week-day, .div-card, .ad-pcard) { background: #fff; border: 1px solid var(--v8-line) !important; box-shadow: 0 1px 2px rgba(20, 22, 30, .05); }
 html:not([data-theme="dark"]) .week-day.today { border-color: var(--v9-accent) !important; }
 html:not([data-theme="dark"]) :is(.table, .board, .pay-grid) :is(th, td) { border-bottom-color: var(--v8-line); }
-html:not([data-theme="dark"]) .app-page :is(.main, .web-panel, .chat-dock) { border: 1px solid var(--v8-line); }
 html:not([data-theme="dark"]) .app-page .topbar { box-shadow: 0 1px 0 var(--v8-line-2); background: #fff; }
 /* 왼쪽 메뉴: 아이콘 칸 = 메뉴 색 */
 html:not([data-theme="dark"]) .app-page .profile .side-item > svg { box-sizing: content-box; padding: 4px; border-radius: 7px; background: color-mix(in srgb, var(--mc, var(--v9-accent)) 13%, #fff); color: var(--mc, var(--v9-accent)); stroke-width: 2.2; }
@@ -231,7 +229,6 @@ html:not([data-theme="dark"]) {
 }
 html:not([data-theme="dark"]) body, html:not([data-theme="dark"]) .app-page { background: var(--nm-bg); }
 html:not([data-theme="dark"]) .app-page .topbar { background: var(--nm-bg); box-shadow: 0 6px 14px -8px var(--nm-lo); }
-html:not([data-theme="dark"]) .app-page :is(.main, .web-panel, .chat-dock) { background: var(--nm-face); border: 1px solid rgba(255, 255, 255, .7); box-shadow: var(--nm-up); }
 html:not([data-theme="dark"]) :is(.right-sched, .right-tabs) { background: transparent; }
 /* 떠 있는 카드 */
 html:not([data-theme="dark"]) :is(.box, .stat, .kpi, .card, .home-kpi, .checkin-card, .brief, .proj-card, .pboards-item, .week-day, .div-card, .ad-pcard, .dash-kpi, .dash-card, .mini-cal, .home-hero) { background: var(--nm-face) !important; border: 1px solid rgba(255, 255, 255, .7) !important; box-shadow: var(--nm-up-sm); }
@@ -303,7 +300,6 @@ html:not([data-theme="dark"]) :is(.ads-segment, .seg, .right-tabs) { border-radi
 html:not([data-theme="dark"]) :is(.avatar, .ai-ava) { border-radius: 9px !important; }
 html:not([data-theme="dark"]) :is(.btn, .icon-btn, .quick-btn, .new-btn, .input, .select, .textarea, select, textarea, input[type="text"], input[type="search"], input[type="date"], input[type="number"], input[type="password"], input[type="email"]) { border-radius: var(--v8-r-ctl) !important; }
 html:not([data-theme="dark"]) :is(.box, .stat, .kpi, .card, .home-kpi, .checkin-card, .brief, .proj-card, .pboards-item, .week-day, .div-card, .ad-pcard, .mini-cal, .home-hero) { border-radius: var(--v8-r-card) !important; }
-html:not([data-theme="dark"]) .app-page :is(.main, .web-panel, .chat-dock, .profile) { border-radius: 12px !important; }
 html:not([data-theme="dark"]) .week-item { border-radius: 6px; }
 
 /* 왼쪽 메뉴는 모노톤 (2026-11-28 대표 '이거는 모노톤으로 수정해'): 아이콘 · 고른 줄 · 숫자 칸 모두 먹색 · 회색 — 메뉴 색은 그 화면 안(주 버튼 · 고른 것)에서만 */
@@ -378,8 +374,6 @@ html:not([data-theme="dark"]) :is(.dash-legend i.f-due) { background: #b9bec9; b
 /* 왼쪽 메뉴 아이콘 = 오목(눌린 홈) */
 html:not([data-theme="dark"]) .app-page .profile .side-item > svg { background: var(--nm-face); box-shadow: var(--nm-in-sm); }
 html:not([data-theme="dark"]) .app-page .profile .side-item.on > svg { background: var(--nm-face); color: var(--v9-ink); box-shadow: var(--nm-in-sm), 0 0 0 1.5px color-mix(in srgb, var(--mc, var(--v9-accent)) 45%, transparent); }
-/* 접힌 채팅 칸 = 왼쪽 판에서 튀어나온 짧은 손잡이 */
-html:not([data-theme="dark"]) .app-page .body > .chat-dock.closed { align-self: flex-start; width: 46px; margin: 64px 0 0 -4px; padding: 0; background: transparent; border: 0 !important; box-shadow: none; border-radius: 0 !important; overflow: visible; }
 /* 비서 단추 = 양각 유리 */
 html:not([data-theme="dark"]) .ast-fab, html:not([data-theme="dark"]) .ast-fab:hover, html:not([data-theme="dark"]) .ast-fab.on { background: linear-gradient(145deg, rgba(255, 255, 255, .72), rgba(255, 255, 255, .28)) !important; color: var(--v9-ink) !important; border: 1px solid rgba(255, 255, 255, .9) !important; border-radius: 14px !important; -webkit-backdrop-filter: blur(14px) saturate(170%); backdrop-filter: blur(14px) saturate(170%); box-shadow: 6px 8px 18px rgba(120, 128, 148, .45), -4px -4px 12px rgba(255, 255, 255, .9), inset 1px 1px 0 rgba(255, 255, 255, .9), inset -1px -1px 0 rgba(160, 168, 186, .25), var(--nm-neon-sm) !important; font-weight: 600; }
 html:not([data-theme="dark"]) .ast-fab svg { color: var(--v9-ink); }
@@ -481,12 +475,8 @@ html:not([data-theme="dark"]) svg.lucide { filter: none; }
 /* 2026-11-28 대표 '분명히 구분되게 만들고 왼쪽에서 늘어나게 · 선이 너무 굵어 얇게' */
 /* 아이콘 선은 얇게 (전체 공통) */
 html:not([data-theme="dark"]) svg.lucide, html:not([data-theme="dark"]) .app-page .profile .side-item > svg, html:not([data-theme="dark"]) .m-nav svg { stroke-width: 1.5 !important; }
-/* 접힌 채팅 손잡이: 먹색으로 또렷하게 · 왼쪽 판에 붙어 있음 */
-html:not([data-theme="dark"]) .app-page .body > .chat-dock.closed { width: 44px; margin-left: -2px; }
 /* 펼칠 때: 왼쪽에서 늘어남 */
 @keyframes dock-grow { from { clip-path: inset(0 100% 0 0); opacity: .4; } to { clip-path: inset(0 0 0 0); opacity: 1; } }
-html:not([data-theme="dark"]) .app-page .body > .chat-dock:not(.closed) { animation: dock-grow .28s ease-out both; transform-origin: left center; border-left: 3px solid var(--v9-ink) !important; }
-@media (prefers-reduced-motion: reduce) { .app-page .body > .chat-dock:not(.closed) { animation: none !important; } }
 
 /* 검정은 더 연한 오프 블랙으로 (2026-11-28 대표 '검정색은 좀더 오프색으로 변경해') */
 html:not([data-theme="dark"]) {
@@ -516,7 +506,6 @@ html:not([data-theme="dark"]) {
   --nm-neon-sm: 0 5px 14px -6px color-mix(in srgb, var(--v9-accent) 55%, transparent);
 }
 html:not([data-theme="dark"]) .app-page *, html:not([data-theme="dark"]) .app-page *::before, html:not([data-theme="dark"]) .app-page *::after { text-shadow: none; }
-html:not([data-theme="dark"]) .app-page :is(.main, .web-panel, .chat-dock, .profile) { box-shadow: var(--nm-up) !important; border: 1px solid var(--fx-stroke) !important; }
 html:not([data-theme="dark"]) .app-page .topbar { box-shadow: none !important; border-bottom: 1px solid var(--v8-line) !important; }
 html:not([data-theme="dark"]) :is(.box, .stat, .kpi, .card, .home-kpi, .checkin-card, .brief, .proj-card, .pboards-item, .week-day, .div-card, .ad-pcard, .dash-kpi, .dash-card, .dash-day, .mini-cal, .home-hero, .board-wrap, .guide-card, .sales-pipe-step, .gov-tile, .ledger-kpi, .weekly-box, .form-grid, .bigcal, .explorer, .web-setting, .myproj-card, .weekly-kpis, .office-net, .site-tabs, .survey-empty, .sales-development, .sales-iv, .sales-strategy-desk, .sales-settings, .sales-bid-qualifications, .growth-empty, .growth-ai, .auto-camp, .md-library, .ai-ins, .design-add, .design-block, .sales-pipe, .section, .panel, .tile, .ai-card, .note, details.box, .bubble) { box-shadow: var(--nm-up-sm) !important; border: 1px solid var(--fx-stroke) !important; transform: none !important; }
 html:not([data-theme="dark"]) :is(a.home-kpi, a.dash-kpi, .pboards-item, .proj-card, .sales-pipe-step, .gov-tile, .ai-card):hover { box-shadow: var(--nm-up), var(--fx-key) !important; border-color: transparent !important; transform: none !important; }
@@ -533,7 +522,6 @@ html:not([data-theme="dark"]) .ast-fab, html:not([data-theme="dark"]) .ast-fab:h
 html:not([data-theme="dark"]) .ast-panel { background: var(--nm-face); -webkit-backdrop-filter: none; backdrop-filter: none; border: 1px solid var(--v8-line-2); box-shadow: var(--v8-shadow-pop) !important; }
 html:not([data-theme="dark"]) :is(.dialog, .modal, .top-menu-pop) { box-shadow: var(--v8-shadow-pop) !important; border: 1px solid var(--v8-line-2); }
 html:not([data-theme="dark"]) .scrim { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(60, 66, 80, .28); }
-html:not([data-theme="dark"]) .app-page .body > .chat-dock:not(.closed) { animation-duration: .18s; }
 /* 주 버튼만 옅은 빛 */
 html:not([data-theme="dark"]) :is(.btn-primary, .new-btn, .today-ok, .btn.primary):not(:disabled), html:not([data-theme="dark"]) .app-page .profile :is(.new-btn, .btn-primary) { box-shadow: var(--nm-neon-sm) !important; }
 html:not([data-theme="dark"]) :is(.btn-primary, .new-btn, .today-ok, .btn.primary):not(:disabled):hover { box-shadow: var(--nm-neon-sm) !important; }
@@ -549,7 +537,6 @@ html:not([data-theme="dark"]) .top-logo .logo-ink { filter: none !important; opa
    - 아이콘 칸은 아주 옅게만(--nm-icon)
    ================================================================================ */
 html:not([data-theme="dark"]) body, html:not([data-theme="dark"]) .app-page, html:not([data-theme="dark"]) .app-page .body { background: var(--nm-bg) !important; }
-html:not([data-theme="dark"]) .app-page :is(.main, .web-panel, .chat-dock, .profile) { border-radius: var(--r-panel) !important; background: var(--nm-face) !important; }
 html:not([data-theme="dark"]) :is(.box, .stat, .kpi, .card, .home-kpi, .checkin-card, .brief, .proj-card, .pboards-item, .week-day, .div-card, .ad-pcard, .dash-kpi, .dash-card, .dash-day, .mini-cal, .home-hero, .guide-card, .sales-pipe-step, .gov-tile, .ledger-kpi, .weekly-box, .myproj-card, .sales-pipe, .section, .panel, .tile, .ai-card, .note, .bubble, .dialog, .modal, .ast-panel, .top-menu-pop) { border-radius: var(--v8-r-card) !important; background-color: var(--nm-face); }
 /* 버튼: 떠 있는 알약 · 누르면 눌림 · 못 누르면 평평 */
 html:not([data-theme="dark"]) .app-page :is(.btn, .btn-sm, .btn-blue, .btn-ghost, .quick-btn, .icon-btn, .chip, .new-btn, .btn-primary, .today-ok) { border-radius: 999px !important; border-color: transparent !important; box-shadow: var(--nm-up-sm) !important; background-color: var(--nm-face); transition: box-shadow .15s ease; }
@@ -611,8 +598,7 @@ html:not([data-theme="dark"]) .app-page :is(.btn-sm, .quick-btn) { padding-top: 
 html:not([data-theme="dark"]) .app-page :is(.ads-segment, .seg, .right-tabs, .ads-nav, .ads-subnav) button:is(.active, .on), html:not([data-theme="dark"]) .app-page :is(.ads-segment, .seg, .right-tabs, .ads-nav, .ads-subnav) button:is(.active, .on) * { color: var(--tx-title) !important; }
 /* 남은 알약 모양 정리(채팅 칸 보기 고르기 · 입력 칸) */
 html:not([data-theme="dark"]) .app-page .dock-mode { border-radius: 8px !important; }
-html:not([data-theme="dark"]) .app-page .dock-mode button { border-radius: 5px !important; }
-html:not([data-theme="dark"]) .app-page .chat-dock textarea, html:not([data-theme="dark"]) .app-page textarea.textarea { border-radius: 6px !important; }
+html:not([data-theme="dark"]) .app-page .dock-mode button { border-radius: 5px !important; } html:not([data-theme="dark"]) .app-page textarea.textarea { border-radius: 6px !important; }
 
 /* 선(스트로크) 넣기 (2026-11-28 대표 '스트로크를 넣어'): 판 · 카드 · 버튼 · 칩 · 입력 칸 · 구간 고르기에 옅은 선 한 줄 — 그림자와 함께 씀 */
 html:not([data-theme="dark"]) { --fx-stroke: #cfd2d8; --fx-stroke-strong: #b4b8c0; }
@@ -639,25 +625,14 @@ html:not([data-theme="dark"]) .app-page :is(input:not([type="checkbox"]):not([ty
 html:not([data-theme="dark"]) .top-logo .logo-ink, html:not([data-theme="dark"]) .profile-logo img { filter: none !important; opacity: 1 !important; }
 
 /* 2026-11-28 대표 '라운드 없애고 채팅은 왼쪽에서 나오는 방식인데 펼쳐지면 하나로 보이게': 큰 판은 모서리 0 · 카드는 6px · 펼친 채팅 칸은 왼쪽 메뉴 판과 붙어 한 판으로 */
-html:not([data-theme="dark"]) { --r-panel: 0px; --v8-r-card: 6px; --r-book: 6px; --r-inner: 6px; --r-bubble: 6px; --v8-r-ctl: 6px; }
-html:not([data-theme="dark"]) .app-page :is(.main, .web-panel, .chat-dock, .profile), html:not([data-theme="dark"]) .app-page .body > :is(.web-slot, .detail-slot) > * { border-radius: 0 !important; }
+html:not([data-theme="dark"]) { --r-panel: 0px; --v8-r-card: 6px; --r-book: 6px; --r-inner: 6px; --r-bubble: 6px; --v8-r-ctl: 6px; } html:not([data-theme="dark"]) .app-page .body > :is(.web-slot, .detail-slot) > * { border-radius: 0 !important; }
 html:not([data-theme="dark"]) .app-page .profile :is(.icon-btn, button) { border-radius: 6px !important; }
-@media (min-width: 1025px) {
-  html:not([data-theme="dark"]) .app-page .body:has(> .chat-dock:not(.closed)) > .profile { border-right-color: transparent !important; box-shadow: none !important; clip-path: none; }
-  html:not([data-theme="dark"]) .app-page .body > .chat-dock:not(.closed) { margin-left: -1px !important; border-left: 0 !important; background: var(--nm-face) !important; box-shadow: none !important; }
-  html:not([data-theme="dark"]) .app-page .body:has(> .chat-dock:not(.closed)) > .profile, html:not([data-theme="dark"]) .app-page .body > .chat-dock:not(.closed) { filter: none; }
-}
 
 /* 2026-11-28 대표 '왼쪽 하단도 올려서 여백 만들고 라운드 조금만 줘': 왼쪽 메뉴 판이 아래 끝까지 닿던 것(min-height 100%)을 고쳐 아래 10px 여백 · 큰 판 모서리는 조금만(6px) */
-html:not([data-theme="dark"]) { --r-panel: 6px; }
-html:not([data-theme="dark"]) .app-page :is(.main, .web-panel, .chat-dock, .profile), html:not([data-theme="dark"]) .app-page .body > :is(.web-slot, .detail-slot) > * { border-radius: 6px !important; }
+html:not([data-theme="dark"]) { --r-panel: 6px; } html:not([data-theme="dark"]) .app-page .body > :is(.web-slot, .detail-slot) > * { border-radius: 6px !important; }
 @media (min-width: 1025px) {
   html:not([data-theme="dark"]) .app-page .body > .profile { min-height: 0 !important; height: calc(100% - 20px) !important; }
-  html:not([data-theme="dark"]) .app-page .body:has(> .chat-dock:not(.closed)) > .profile { border-top-right-radius: 0 !important; border-bottom-right-radius: 0 !important; }
-  html:not([data-theme="dark"]) .app-page .body > .chat-dock:not(.closed) { border-top-left-radius: 0 !important; border-bottom-left-radius: 0 !important; }
 }
-/* 채팅 칸 오른쪽 끝 선이 두 줄로 보이던 것(대표 '왜 두줄이야?'): 판 테두리와 폭 조절 손잡이 선이 겹침 → 손잡이 선은 올리거나 끌 때만 보임 */
-html:not([data-theme="dark"]) .app-page .body > .chat-dock:not(.closed) { padding-right: 0 !important; }
 
 /* 2026-11-28 대표 '카드나 메뉴들의 박스는 경계를 확실하게': 선을 한 단계 짙게 — 카드 · 메뉴 묶음 · 버튼 · 칩 · 입력 칸 공통 */
 html:not([data-theme="dark"]) { --fx-stroke: #b3b8c2; --fx-stroke-strong: #8f95a1; }

@@ -8,6 +8,7 @@
 //   - 목록 미리보기: 올릴 때 미리보기를 만들지 못한 사진(예전 사진 · 아이폰 · 사파리에서 올린 사진 등)은
 //     화면에 보일 때 한 번 만들어 저장소에 넣음 (useSignedUrl · lib/imagePreview.ts)
 //   - 치수 선 · 점: 어느 화면에서나 예전의 절반. 글자는 절반이되 휴대폰에서는 8px 아래로 줄이지 않음 (MarkLayer · lib/siteMarks.ts)
+import { isOpenProject } from '../lib/types'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ProjectOptions } from '../components/ProjectOptions'
 import { createPortal } from 'react-dom'
@@ -177,7 +178,7 @@ export function Site() {
 export function SiteBody({ projectId }: { projectId?: string }) {
   const { api, version } = useApp()
   const { data: projects } = useAsync(() => api.listProjects(), [version], [] as Project[])
-  const active = useMemo(() => projects.filter(p => p.status === '진행' || p.status === '문의' || p.status === '견적 제출').sort((a, b) => (b.code ?? '').localeCompare(a.code ?? '')), [projects])
+  const active = useMemo(() => projects.filter(p => isOpenProject(p)).sort((a, b) => (b.code ?? '').localeCompare(a.code ?? '')), [projects])
   const [pid, setPid] = useState<string | null>(readLast())
   const project = projectId ? projects.find(p => p.id === projectId) ?? null : projects.find(p => p.id === pid) ?? active[0] ?? null
   // 체크리스트가 맨 앞 · 기본 (대표 지시 2026-11-04 "현장 실측에 체크리스트도") · 마지막에 본 탭 기억

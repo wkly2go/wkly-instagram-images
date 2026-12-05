@@ -1,3 +1,4 @@
+import { isOpenProject } from '../lib/types'
 import { CalendarClock, FileCheck2, FolderKanban, MessageCircle } from 'lucide-react'
 import { countedUnread } from '../lib/chat'
 import { useApp, useAsync } from '../lib/app'
@@ -36,7 +37,7 @@ export default function Home() {
   const toDecide = data.approvals.filter(a => a.status === '대기' && a.can_decide && (a.requested_by !== me.id || me.role === 'admin'))
   const mine = data.approvals.filter(a => a.requested_by === me.id).slice(0, 4)
   const open = data.tasks.filter(t => t.status !== '완료')
-  const myProjects = data.projects.filter(p => p.owner_id === me.id && (p.status === '진행' || p.status === '문의' || p.status === '견적 제출')).length
+  const myProjects = data.projects.filter(p => p.owner_id === me.id && isOpenProject(p)).length
   const unreadRooms = data.rooms.filter(r => countedUnread(r) > 0)
 
   const myOpen = open.filter(t => t.assignee_id === me.id)
