@@ -1,3 +1,4 @@
+import { isOpenProject } from '../lib/types'
 import { useEffect, useMemo, useState } from 'react'
 import { ListTextarea } from '../components/ListTextarea'
 import { ProjectOptions } from '../components/ProjectOptions'
@@ -272,7 +273,7 @@ export function Gantt({ projects, tasks }: { projects: Project[]; tasks: Task[] 
   const { profileName } = useApp()
   const { query, path, navigate } = useRouter()
   const today = todayKey()
-  const active = projects.filter(p => p.status === '진행' || p.status === '문의' || p.status === '견적 제출' || p.status === 'NIC')
+  const active = projects.filter(p => isOpenProject(p) || p.status === 'NIC')
   const projectId = query.get('project') ?? 'all'
   const project = projects.find(p => p.id === projectId) ?? null
   const [editing, setEditing] = useState<Task | 'new' | null>(null)
@@ -347,7 +348,7 @@ export function Gantt({ projects, tasks }: { projects: Project[]; tasks: Task[] 
           aria-label="프로젝트 고르기"
         >
           <option value="all">전체 프로젝트 ({active.length})</option>
-          {(['진행', '견적 제출', '문의', 'NIC'] as const).map(st => {
+          {(['진행', '견적 제출', '견적 진행', '문의', 'NIC'] as const).map(st => {
             const list = active.filter(p => p.status === st)
             return list.length ? (
               <optgroup key={st} label={st === 'NIC' ? `NIC (계약 전) ${list.length}` : `${st} ${list.length}`}>

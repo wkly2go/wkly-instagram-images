@@ -2,6 +2,7 @@
 //   "인터넷 창은 삭제하고 주간 일정표 위치에 프로젝트 스케줄을 이동시켜서 둘 중 하나 선택할 수 있게")
 //   - 프로젝트를 열어 둔 동안: 그 프로젝트 일정(타임라인 · 한 줄 일정 넣기 · 일지로 편집)
 //   - 프로젝트를 열지 않았을 때: 진행 · 기획 중 프로젝트들의 기간 · 다가오는 일정 목록 (누르면 그 프로젝트로)
+import { isOpenProject } from '../lib/types'
 import { lazy, Suspense, useState, useSyncExternalStore } from 'react'
 import { ChevronDown, X } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
@@ -130,7 +131,7 @@ function AllProjects({ projects, tasks, onOpen }: { projects: Project[]; tasks: 
   }
   const today = todayKey()
   const until = addDays(today, 14)
-  const list = projects.filter(p => p.status === '진행' || p.status === '문의' || p.status === '견적 제출')
+  const list = projects.filter(p => isOpenProject(p))
   if (!list.length) return <span className="t-cap">진행 중인 프로젝트가 없습니다.</span>
   const rows = list.map(p => {
     const mine = tasks.filter(t => t.project_id === p.id && t.status !== '완료' && t.due_date)

@@ -56,3 +56,12 @@ export function sheetText(name: string, rows: unknown[][], limit: number): strin
   const body = lines.join('\n')
   return `[시트 ${name}] ${lines.length}줄\n${body.length > limit ? `${body.slice(0, limit)}\n… (잘림)` : body}`
 }
+
+/** 프로젝트 폴더 안 하위 폴더 경로 → 폴더 이름 목록 (2026-12-05 대표 '저장할 수 있게 만들어'). '/' 로 나누고 . · .. · 빈 칸 · 따옴표 문제 글자는 뺌 · 6단계 · 이름 80자 */
+export function subPath(v: string | undefined | null): string[] {
+  return String(v ?? '')
+    .split(/[\/\\>›]+/)
+    .map(x => x.replace(/[\u0000-\u001f]/g, '').trim().slice(0, 80))
+    .filter(x => x && x !== '.' && x !== '..')
+    .slice(0, 6)
+}

@@ -106,9 +106,6 @@ html:not([data-theme="dark"]) .profile .side-n.soft { background: #e6e6e6; color
 .app-page .profile .side-item .side-n { padding: 0 6px; font-weight: 600; }
 html:not([data-theme="dark"]) .app-page .profile .side-item.sub { border-top-color: var(--v8-line-2); }
 html:not([data-theme="dark"]) .app-page .profile .mini-cal-grid .day.today, html:not([data-theme="dark"]) .app-page .profile .mini-cal-grid .day.on { background: var(--v8-green); color: #fff; }
-
-/* ---------- 채팅 칸: 흰 카드 (핑크 구분선 유지) ---------- */
-html:not([data-theme="dark"]) .chat-dock { background: #f9f9f9; border-color: var(--v8-line); }
 /* 흰 머리줄에서 버튼이 흰 글자로 남아 안 보이던 것 (대표 지시 2026-11-16 '채팅창을 접을 수 있게'): 내 비서 · 설정 · 전체 화면 · 접기 */
 html:not([data-theme="dark"]) .dock-todo { border-bottom: 1px solid var(--v8-line); }
 html:not([data-theme="dark"]) .dock-todo-h { background: var(--v8-tint); color: var(--v8-green); }
