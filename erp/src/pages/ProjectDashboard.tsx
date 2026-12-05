@@ -99,7 +99,7 @@ function AdminKpis({ projects, fin, money, today }: { projects: Project[]; fin: 
         <span className="t-cap">진행 프로젝트</span>
         <span className="v">{count('진행')}</span>
         <span className="sub">
-          문의 {count('문의')} · 견적 진행 {count('견적 진행')} · 견적 제출 {count('견적 제출')} · NIC {count('NIC')} · 보류 {count('보류')}
+          문의 {count('문의')} · 제안서 작성 {count('제안서 작성')} · 견적 제출 {count('견적 제출')} · NIC {count('NIC')} · 보류 {count('보류')}
         </span>
       </button>
       <div className="kpi">
@@ -163,7 +163,7 @@ function MemberKpis({ projects, tasks, today }: { projects: Project[]; tasks: Ta
   )
 }
 
-const STATUS_COLOR: Record<Project['status'], string> = { 진행: 'var(--blue)', 문의: 'var(--green)', '견적 진행': 'var(--ink-soft)', '견적 제출': 'var(--ink-mid)', NIC: 'var(--red)', 완료: 'var(--pink)', 보류: 'var(--gray)' }
+const STATUS_COLOR: Record<Project['status'], string> = { 진행: 'var(--blue)', 문의: 'var(--green)', '제안서 작성': 'var(--ink-soft)', '견적 제출': 'var(--ink-mid)', NIC: 'var(--red)', 완료: 'var(--pink)', 보류: 'var(--gray)' }
 
 /** 수주 현황: 상태별 프로젝트 수 + (관리자) 월별 수주액 = 프로젝트 시작 월 기준 계약액(공급가) */
 function Orders({ projects, money, today, admin }: { projects: Project[]; money: Map<string, ReturnType<typeof projectMoney>>; today: string; admin: boolean }) {
@@ -184,7 +184,7 @@ function Orders({ projects, money, today, admin }: { projects: Project[]; money:
         <span className="t-bodyb">수주 현황</span>
         <span className="cap">{admin ? '수주액 = 프로젝트 시작 월의 계약액 (부가세 포함)' : '상태별 프로젝트 수'}</span>
       </div>
-      <StackBar label="상태별 프로젝트" parts={(['진행', '견적 제출', '견적 진행', '문의', 'NIC', '완료', '보류'] as const).map(s => ({ key: s, label: s, value: projects.filter(p => p.status === s).length, color: STATUS_COLOR[s] }))} />
+      <StackBar label="상태별 프로젝트" parts={(['진행', '견적 제출', '제안서 작성', '문의', 'NIC', '완료', '보류'] as const).map(s => ({ key: s, label: s, value: projects.filter(p => p.status === s).length, color: STATUS_COLOR[s] }))} />
       {admin && (
         <>
           <div className="row wrap gap-12">
@@ -386,7 +386,7 @@ function OwnerProgress({ projects, tasks, money, today }: { projects: Project[];
 
 function Profitability({ projects, money }: { projects: Project[]; money: Map<string, ReturnType<typeof projectMoney>> }) {
   const { profileName } = useApp()
-  const order: Record<Project['status'], number> = { 진행: 0, '견적 제출': 1, '견적 진행': 2, 문의: 3, NIC: 4, 완료: 5, 보류: 6 }
+  const order: Record<Project['status'], number> = { 진행: 0, '견적 제출': 1, '제안서 작성': 2, 문의: 3, NIC: 4, 완료: 5, 보류: 6 }
   const rows = projects
     .filter(p => money.get(p.id)?.contract != null && p.status !== '보류' && p.status !== 'NIC')
     .sort((a, b) => order[a.status] - order[b.status] || (a.end_date ?? '').localeCompare(b.end_date ?? ''))

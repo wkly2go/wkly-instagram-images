@@ -26,7 +26,7 @@ export function rankCoverPhotos(topic: string, brand: MarketingBrand, projects: 
   const picks: (CoverPick & { at: number })[] = []
   for (const p of projects) {
     const url = covers[p.id]
-    if (!url || p.division === 'RS' || p.status === '문의' || p.status === '견적 진행' || p.status === '견적 제출' || p.status === 'NIC') continue
+    if (!url || p.division === 'RS' || p.status === '문의' || p.status === '제안서 작성' || p.status === '견적 제출' || p.status === 'NIC') continue
     const hay = `${p.name} ${p.location ?? ''} ${p.description ?? ''}`.toLowerCase()
     const hits = words.filter(w => hay.includes(w))
     const reasons = hits.length ? [`'${hits.slice(0, 3).join(' · ')}' 일치`] : []

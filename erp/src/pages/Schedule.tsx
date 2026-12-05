@@ -348,7 +348,7 @@ export function Gantt({ projects, tasks }: { projects: Project[]; tasks: Task[] 
           aria-label="프로젝트 고르기"
         >
           <option value="all">전체 프로젝트 ({active.length})</option>
-          {(['진행', '견적 제출', '견적 진행', '문의', 'NIC'] as const).map(st => {
+          {(['진행', '견적 제출', '제안서 작성', '문의', 'NIC'] as const).map(st => {
             const list = active.filter(p => p.status === st)
             return list.length ? (
               <optgroup key={st} label={st === 'NIC' ? `NIC (계약 전) ${list.length}` : `${st} ${list.length}`}>
