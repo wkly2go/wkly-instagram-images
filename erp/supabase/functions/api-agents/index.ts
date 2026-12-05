@@ -361,8 +361,16 @@ Deno.serve(async req => {
     if (action === 'run') {
       const { data: a } = await sb.from('api_agents').select('*').eq('code', String(body.code ?? '')).maybeSingle()
       if (!a) return json({ error: '에이전트를 찾지 못했습니다.' }, 404)
+      const { data: busy } = await sb.from('api_agent_runs').select('id').eq('agent_id', (a as Agent).id).is('finished_at', null).gte('started_at', new Date(Date.now() - 10 * 60_000).toISOString()).limit(1)
+      if (busy?.length) return json({ error: '그 에이전트가 지금 다른 회차를 실행 중입니다. 몇 분 뒤 다시 눌러 주세요.' }, 409)
       const id = await start(a as Agent, 'manual')
       if (!id) return json({ error: '이번 달 한도에 닿았거나 무료 크레딧 기간이 끝나 시작하지 못했습니다.' }, 409)
+      // 화면 단추가 넘긴 이번 회차 지시 (예: 검색 노출 '자동 개선')
+      const note = String(body.note ?? '').slice(0, 2000)
+      if (note) {
+        await sb.from('api_agent_runs').update({ note, requested_by: u.user.id }).eq('id', id)
+        runNote.set(id, note)
+      }
       // @ts-ignore EdgeRuntime 은 Supabase 서버 함수에만 있음
       EdgeRuntime.waitUntil(runAgent(a as Agent, id, 'manual'))
       return json({ ok: true, run_id: id }, 202)

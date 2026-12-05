@@ -1178,6 +1178,18 @@ export function createSupabaseApi(url: string, key: string): Api {
       const agent = await sb.functions.invoke('api-agents', { body: { action: 'run', code: 'SEO' } }).then(x => !x.error && !x.data?.error, () => false)
       return { new_posts: r.new_posts ?? 0, checked: r.checked ?? 0, problems: r.problems ?? 0, agent }
     },
+    async seoAutoImprove(note) {
+      const r = await sb.functions.invoke('api-agents', { body: { action: 'run', code: 'SEO', note } })
+      if (r.error) {
+        const msg = await (r.error as { context?: Response }).context?.json?.().then((j: { error?: string }) => j.error, () => null)
+        throw new ApiError(msg || '검색 노출 AI 에게 맡기지 못했습니다.')
+      }
+      if (r.data?.error) throw new ApiError(String(r.data.error))
+    },
+    async seoImprovePlans() {
+      const r = await sb.from('agent_reports').select('id,report_date,run_at,title,summary,body').eq('job_name', 'SEO 검색 노출').like('title', '검색 노출 개선안%').order('run_at', { ascending: false }).limit(3)
+      return r.error ? [] : (r.data ?? [])
+    },
     async listReportTemplates() {
       const r = await sb.from('report_templates').select('*').order('is_default', { ascending: false }).order('updated_at', { ascending: false })
       return r.error ? [] : (r.data as ReportTemplate[])
