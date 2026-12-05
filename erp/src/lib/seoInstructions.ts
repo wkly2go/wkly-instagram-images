@@ -55,3 +55,22 @@ export function improveInstruction(t: SeoTarget, action: string, max = INSTRUCTI
     max,
   )
 }
+
+/**
+ * '자동 개선' 지시문 (검색 노출 AI 의 이번 회차 지시 · api-agents run note · 2,000자).
+ * 미흡 · 주의 항목마다 그대로 붙여 넣어 쓸 개선안(문안)을 만들어 agent_seo_save 의 mode 'improve' 로 저장하게 한다.
+ * 홈페이지는 고치지 않는다(아임웹 자동 수정 API 없음) — 사람이 붙여 넣는다.
+ */
+export function autoImproveNote(targets: SeoTarget[], max = 2000): string {
+  const head =
+    "[자동 개선] 아래 미흡 · 주의 항목마다 사람이 아임웹에 그대로 붙여 넣을 수 있는 개선안을 만드세요. 측정은 하지 말고 agent_seo_context 로 현재 값을 확인한 뒤, 필요한 만큼만 웹 검색하세요.\n" +
+    "항목마다: ■ 항목 이름 → 문제 한 줄 → 고칠 곳(페이지 주소 · 메뉴) → 붙여 넣을 문안(메타 제목 60자 · 설명 150자 · H1 · FAQ 질문/답 · 첫 문단 · llms.txt 등 그 항목에 맞는 것) → 확인 방법.\n" +
+    "숫자 · 실적은 근거가 있는 것만, 없으면 [확인 필요]. 저장은 agent_seo_save 에 {\"mode\":\"improve\",\"summary\":…,\"body\":…} 로 (seo_checks 는 건드리지 않음).\n\n항목:\n"
+  let out = head
+  for (const t of targets) {
+    const line = `- [${t.kind}] ${clip(t.item, 70)} (${t.status})${t.note ? ' — ' + clip(t.note.replace(/\s+/g, ' '), 110) : ''}\n`
+    if (out.length + line.length > max - 20) { out += `- 외 ${targets.length - targets.indexOf(t)}개 (context 에서 확인)\n`; break }
+    out += line
+  }
+  return out.slice(0, max)
+}

@@ -2216,6 +2216,8 @@ export function createDemoApi(): Api {
       return clone(store.seo_checks ?? []).sort((a, b) => b.checked_on.localeCompare(a.checked_on))
     },
     async seoAutoCheckNow() { throw new ApiError('체험 모드에서는 홈페이지를 점검할 수 없습니다.') },
+    async seoAutoImprove() { throw new ApiError('체험 모드에서는 검색 노출 AI 에게 맡길 수 없습니다.') },
+    async seoImprovePlans() { return [] },
     async listReportTemplates() {
       if (!store.report_templates) {
         store.report_templates = [{ id: uid(), name: '거래처 리서치 보고서 (기본)', body: DEFAULT_REPORT_BODY, is_default: true, created_by: null, created_at: now(), updated_at: now() }]

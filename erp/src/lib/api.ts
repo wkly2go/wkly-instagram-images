@@ -516,6 +516,10 @@ export interface Api extends SalesStrategyApi, SalesApi, GrowthApi, SalesReportA
   listSeoChecks(): Promise<SeoCheck[]>
   /** 검색 노출 지금 자동 점검 (관리자): 서버가 홈페이지를 읽어 기술 항목 · 새 게시물을 재고, 검색 노출 AI 실행을 맡김 */
   seoAutoCheckNow(): Promise<{ new_posts: number; checked: number; problems: number; agent: boolean }>
+  /** 자동 개선: 검색 노출 AI 에게 이번 회차 지시(note)로 개선안 작성을 맡김 (관리자) */
+  seoAutoImprove(note: string): Promise<void>
+  /** 검색 노출 AI 가 만든 개선안 (최근 3개) */
+  seoImprovePlans(): Promise<{ id: string; report_date: string; run_at: string | null; title: string; summary: string | null; body: string | null }[]>
   listReportTemplates(): Promise<ReportTemplate[]>
   saveReportTemplate(t: Draft<ReportTemplate>): Promise<ReportTemplate>
   deleteReportTemplate(id: string): Promise<void>

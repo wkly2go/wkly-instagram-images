@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { RefreshCw, Wrench } from 'lucide-react'
+import { RefreshCw, Sparkles, Wrench } from 'lucide-react'
 import { useApp } from '../lib/app'
 import { addDays, shortDate, todayKey } from '../lib/date'
-import { improveInstruction, remeasureInstructions, type SeoTarget } from '../lib/seoInstructions'
+import { autoImproveNote, improveInstruction, remeasureInstructions, type SeoTarget } from '../lib/seoInstructions'
 import { seoAction, seoRecommendations } from '../lib/seoRecommendations'
 import { SEO_KINDS, type SeoCheck, type SeoKind, type SeoStatus } from '../lib/types'
 import { Board, BoardHead, type BoardCol } from './Board'
+import { ReportBody } from './Reports'
 import { Badge, Chip, Linkify, type Tone } from './ui'
 
 /** 검색 노출 점검 — 세 가지 엔진별로 무엇을 재는지와 최근 측정값 */
@@ -104,6 +105,25 @@ export function SeoPanel({ checks }: { checks: SeoCheck[] }) {
       setAsking(null)
     }
   }
+  // 자동 개선 (2026-12-05 대표 지시 '자동 개선 버튼 만들어'): 지금 보이는 미흡 · 주의 항목을 한 번에 검색 노출 AI 에게 넘겨
+  //  붙여 넣을 문안까지 만든 개선안을 받음 — 누를 때만 만들고(예약 · AI 가 스스로 만들지 않음) 홈페이지는 사람이 고친다.
+  const [plans, setPlans] = useState<Awaited<ReturnType<typeof api.seoImprovePlans>>>([])
+  const [planOpen, setPlanOpen] = useState(false)
+  useEffect(() => { let live = true; void api.seoImprovePlans().then(p => { if (live) setPlans(p) }, () => {}); return () => { live = false } }, [api, checks])
+  const weak = SEO_KINDS.flatMap(k => rowsFor(k).filter(r => r.cur && (r.cur.status === '미흡' || r.cur.status === '주의')).map(r => target(k, r)))
+    .sort((a, b) => Number(a.status === '주의') - Number(b.status === '주의'))
+  const autoImprove = async () => {
+    if (asking || !weak.length) return
+    setAsking('improve')
+    try {
+      await api.seoAutoImprove(autoImproveNote(weak))
+      toast(`검색 노출 AI 가 ${weak.length}개 항목의 개선안을 만드는 중입니다 · 몇 분 뒤 아래 '개선안'에 나옵니다`)
+    } catch (e) {
+      toast(e instanceof Error ? e.message : '맡기지 못했습니다.')
+    } finally {
+      setAsking(null)
+    }
+  }
   const improve = (k: SeoKind, r: Row) => {
     const t = target(k, r)
     return t.status === '미측정'
@@ -192,9 +212,21 @@ export function SeoPanel({ checks }: { checks: SeoCheck[] }) {
             <RefreshCw size={13} className={asking === 'auto' ? 'spin' : undefined} /> 지금 자동 점검
           </button>
         )}
+        {isAdmin && (
+          <button type="button" className="btn btn-blue btn-sm" onClick={() => void autoImprove()} disabled={!!asking || !weak.length} title="지금 보이는 미흡 · 주의 항목마다 아임웹에 붙여 넣을 문안(메타 제목 · 설명 · H1 · FAQ · 첫 문단 등)을 검색 노출 AI 가 만들어 개선안으로 남깁니다. 홈페이지는 직접 고치지 않습니다.">
+            {asking === 'improve' ? <RefreshCw size={13} className="spin" /> : <Sparkles size={13} />} 자동 개선{weak.length ? ` (${weak.length})` : ''}
+          </button>
+        )}
         <span className="t-cap">{latest ? `최근 측정 ${shortDate(latest)}${prevDate ? ` · 이전 ${shortDate(prevDate)}` : ''} · 매일 06시 자동 점검` : '아직 측정 전 · 매일 06시 자동 점검'}</span>
       </div>
       <p className="t-cap">점수는 등록된 측정값의 평균이며 실제 검색 순위나 AI 인용률이 아닙니다. GEO를 위한 별도 마크업만으로 노출이 보장되지 않습니다. 기술 항목(메타 · 구조화 데이터 · 크롤러 · 새 게시물)은 서버가, 질문 순위는 검색 노출 AI 가 매일 아침 자동으로 재고, 미흡 · 주의 항목에는 ‘개선: …’을 함께 적습니다. 항목 줄을 누르면 전체 내용이 펼쳐집니다.</p>
+      {plans[0] && (
+        <details className="growth-ai seo-plan" open={planOpen} onToggle={e => setPlanOpen((e.target as HTMLDetailsElement).open)}>
+          <summary>개선안 · {shortDate(plans[0].report_date)}{plans[0].summary ? ` — ${plans[0].summary.slice(0, 80)}` : ''}</summary>
+          <p className="t-cap">검색 노출 AI 가 만든 붙여 넣기용 초안입니다. 아임웹에서 사람이 고친 뒤 다음 날 자동 점검이 다시 잽니다.</p>
+          {planOpen && <ReportBody body={plans[0].body ?? ''} />}
+        </details>
+      )}
       <details className="growth-ai"><summary>등록된 측정값으로 개선 우선순위 자동 정리</summary><p>최근 14일 측정·원문 URL을 확인할 수 있는 미흡 항목을 먼저 표시합니다. 실제 페이지 수정은 별도 검토 후 진행합니다.</p><ol>{seoRecommendations(checks.filter(c=>kinds.includes(c.kind)),todayKey()).map(c=><li key={c.kind+c.item}><strong>[{c.kind}] {c.item}</strong> — {c.reason}<p>{c.action}</p>{lead&&<button type="button" className="btn btn-outline btn-sm" disabled={!!asking} onClick={()=>void send(c.kind+':'+c.item,c.priority===2?remeasureInstructions([c]):[improveInstruction(c,c.action)],`${lead.name}에게 '${c.item}' ${c.priority===2?'다시 측정':'개선'}을 지시했습니다.`)}>{c.priority===2?'다시 측정 지시':'개선 초안 지시'}</button>}</li>)}</ol>{checks.length===0&&<p>측정값이 없어 우선순위를 판단하지 않았습니다.</p>}</details>
       <div className="kpis">
         {SEO_KINDS.map(k => {

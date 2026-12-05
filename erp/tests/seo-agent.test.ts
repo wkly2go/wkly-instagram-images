@@ -67,3 +67,27 @@ test('자동 점검: 매일 06:07 KST 한 번 · 정각을 피하고 DB 가 바�
   assert.match(auto, /cron\.schedule\('seo_auto_check', '7 21 \* \* \*'/)
   assert.match(auto, /private\.db_calm\(\)/)
 })
+
+// 자동 개선 (2026-12-05 대표 지시 '자동 개선 버튼 만들어'): 개선안 보고만 남기고 측정표는 안 건드림
+const improveSql = readFileSync(new URL('../supabase/migrations/20261205110000_seo_improve_mode.sql', import.meta.url), 'utf8')
+test('자동 개선 회차는 개선안 보고만 저장하고 측정표 · 알림 전에 끝난다', () => {
+  const branch = improveSql.slice(improveSql.indexOf("if p->>'mode' = 'improve'"), improveSql.indexOf('end if;\n  if jsonb_typeof'))
+  assert.ok(branch.includes("'검색 노출 개선안 · '"))
+  assert.ok(!branch.includes('seo_checks') && !branch.includes('notify'))
+  assert.ok(branch.indexOf('return') > 0)
+  assert.ok(improveSql.includes('revoke all on function public.agent_seo_save(text, jsonb) from public, anon, authenticated'))
+})
+
+test('자동 개선 지시문은 2,000자 안에 미흡 항목을 담고 넘치면 나머지 수를 적는다', async () => {
+  const { autoImproveNote } = await import('../src/lib/seoInstructions.ts')
+  const one = autoImproveNote([{ kind: 'SEO', item: '[SEO] H1', status: '주의', note: '개선: 홈 H1 0개' }])
+  assert.ok(one.startsWith('[자동 개선]') && one.includes('"mode":"improve"') && one.includes('[SEO] H1'))
+  const many = autoImproveNote(Array.from({ length: 60 }, (_, i) => ({ kind: 'AEO' as const, item: `Q${i} 질문 `.repeat(5), status: '미흡', note: '개선: '.repeat(30) })))
+  assert.ok(many.length <= 2000 && /외 \d+개/.test(many))
+})
+
+test('관리자 수동 실행은 이번 회차 지시(note)를 받는다', () => {
+  const fn = readFileSync(new URL('../supabase/functions/api-agents/index.ts', import.meta.url), 'utf8')
+  const run = fn.slice(fn.indexOf("if (action === 'run')"))
+  assert.ok(run.includes("String(body.note ?? '').slice(0, 2000)") && run.includes('runNote.set(id, note)'))
+})
