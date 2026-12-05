@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { RefreshCw, Wrench } from 'lucide-react'
 import { useApp } from '../lib/app'
-import { shortDate, todayKey } from '../lib/date'
+import { addDays, shortDate, todayKey } from '../lib/date'
 import { improveInstruction, remeasureInstructions, type SeoTarget } from '../lib/seoInstructions'
 import { seoAction, seoRecommendations } from '../lib/seoRecommendations'
 import { SEO_KINDS, type SeoCheck, type SeoKind, type SeoStatus } from '../lib/types'
@@ -32,7 +32,8 @@ const KIND_INFO: Record<SeoKind, { title: string; desc: string; tone: Tone; item
 const STATUS_TONE: Record<SeoStatus, Tone> = { 양호: 'green', 주의: 'yellow', 미흡: 'red', 미측정: 'gray' }
 
 export function SeoPanel({ checks }: { checks: SeoCheck[] }) {
-  const { api, profiles, toast } = useApp()
+  const { api, profiles, toast, me, bump } = useApp()
+  const isAdmin = me?.role === 'admin'
   /** 지시를 보내는 중인 대상 ('all' 또는 '종류:항목') */
   const [asking, setAsking] = useState<string | null>(null)
   /** 펼쳐 본 줄 ('종류:항목') */
@@ -52,10 +53,13 @@ export function SeoPanel({ checks }: { checks: SeoCheck[] }) {
   const latest = dates[0] ?? null
   const prevDate = dates[1] ?? null
   const kinds = kind === '전체' ? SEO_KINDS : [kind]
-  // 항목별 최신값 (카탈로그 항목은 측정 전이면 '미측정'으로)
-  const rowsFor = (k: SeoKind) => {
+  // 항목별 최신값. 측정값이 있으면 요즘(가장 최근 측정일에서 7일 안) 잰 항목만 — 예전에 한 번 적고 끊긴 줄이 '미측정 · 미흡'으로 쌓이지 않게
+  //  (2026-12-05 대표 지시 '미측정 미흡 항목 자동으로 점검'). 측정이 한 번도 없을 때만 기본 항목 목록을 보여 준다.
+  const [old, setOld] = useState(false)
+  const freshFrom = latest ? addDays(latest, -7) : null
+  const rowsAll = (k: SeoKind) => {
     const measured = checks.filter(c => c.kind === k)
-    const names = [...new Set([...KIND_INFO[k].items, ...measured.map(c => c.item)])]
+    const names = [...new Set(measured.length ? measured.map(c => c.item) : KIND_INFO[k].items)]
     return names.map(item => {
       const hist = measured.filter(c => c.item === item).sort((a, b) => b.checked_on.localeCompare(a.checked_on))
       const cur = hist[0] ?? null
@@ -63,6 +67,9 @@ export function SeoPanel({ checks }: { checks: SeoCheck[] }) {
       return { item, cur, prev }
     })
   }
+  const isFresh = (r: { cur: SeoCheck | null }) => !r.cur || !freshFrom || r.cur.checked_on >= freshFrom
+  const rowsFor = (k: SeoKind) => rowsAll(k).filter(r => old || isFresh(r))
+  const staleCount = (kinds as SeoKind[]).reduce<number>((n, k) => n + rowsAll(k).filter(r => !isFresh(r)).length, 0)
   type Row = ReturnType<typeof rowsFor>[number]
   const avg = (k: SeoKind) => {
     const sc = rowsFor(k).map(r => r.cur?.score).filter((n): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 100)
@@ -79,6 +86,20 @@ export function SeoPanel({ checks }: { checks: SeoCheck[] }) {
       toast(done)
     } catch (e) {
       toast(e instanceof Error ? e.message : '지시하지 못했습니다.')
+    } finally {
+      setAsking(null)
+    }
+  }
+  /** 지금 자동 점검: 서버가 홈페이지를 바로 읽고(기술 항목 · 새 게시물) → 검색 노출 AI 에게 질문 순위 측정을 맡김 */
+  const checkNow = async () => {
+    if (asking) return
+    setAsking('auto')
+    try {
+      const r = await api.seoAutoCheckNow()
+      bump()
+      toast(`홈페이지 점검 완료 · 새 글 ${r.new_posts}개 · 게시물 ${r.checked}개 확인${r.agent ? ' · 질문 순위는 검색 노출 AI 가 재는 중(몇 분 뒤 반영)' : ''}`)
+    } catch (e) {
+      toast(e instanceof Error ? e.message : '점검하지 못했습니다.')
     } finally {
       setAsking(null)
     }
@@ -161,22 +182,19 @@ export function SeoPanel({ checks }: { checks: SeoCheck[] }) {
           ))}
         </div>
         <span className="grow" />
-        {(() => {
-          // 미측정 · 미흡 다시 측정 (대표 지시 2026-11-11): 마케팅팀장 AI 에게 지시 → 바로 확인할 수 있는 건 지금, 나머지는 측정 담당 AI 의 다음 실행에서
-          const weak = kinds.flatMap(k => rowsFor(k).filter(r => !r.cur || r.cur.status === '미측정' || r.cur.status === '미흡').map(r => target(k, r)))
-          if (!weak.length || !lead) return null
-          // 지시 한 건은 2000자까지라 항목이 많으면 여러 건으로 나눠 보낸다 (2026-11-13 · 글자 수 제한 오류 수정)
-          const texts = remeasureInstructions(weak)
-          const ask = () => send('all', texts, `${lead.name}에게 ${weak.length}개 항목 다시 측정을 지시했습니다${texts.length > 1 ? ` (지시 ${texts.length}건으로 나눔)` : ''}. 결과는 알림 · AI 지시 기록으로 옵니다.`)
-          return (
-            <button type="button" className="btn btn-outline btn-sm" onClick={() => void ask()} disabled={!!asking} title={`${lead.name} AI 에게 다시 측정 지시`}>
-              <RefreshCw size={13} className={asking === 'all' ? 'spin' : undefined} /> 미측정 · 미흡 다시 측정 ({weak.length})
-            </button>
-          )
-        })()}
-        <span className="t-cap">{latest ? `최근 측정 ${shortDate(latest)}${prevDate ? ` · 이전 ${shortDate(prevDate)}` : ''} · 예약 실행·실측 여부는 별도 확인` : '아직 측정 전 · 예약 실행·실측 여부는 별도 확인해 기록합니다'}</span>
+        {staleCount > 0 && (
+          <button type="button" className="btn btn-outline btn-sm" onClick={() => setOld(o => !o)} title="7일 넘게 다시 재지 않은 예전 항목">
+            {old ? '예전 항목 숨기기' : `예전 항목 ${staleCount}개 보기`}
+          </button>
+        )}
+        {isAdmin && (
+          <button type="button" className="btn btn-outline btn-sm" onClick={() => void checkNow()} disabled={!!asking} title="두 홈페이지를 지금 다시 읽어 기술 항목 · 새 게시물을 점검하고, 검색 노출 AI 에게 질문 순위 측정을 맡깁니다">
+            <RefreshCw size={13} className={asking === 'auto' ? 'spin' : undefined} /> 지금 자동 점검
+          </button>
+        )}
+        <span className="t-cap">{latest ? `최근 측정 ${shortDate(latest)}${prevDate ? ` · 이전 ${shortDate(prevDate)}` : ''} · 매일 06시 자동 점검` : '아직 측정 전 · 매일 06시 자동 점검'}</span>
       </div>
-      <p className="t-cap">점수는 등록된 측정값의 평균이며 실제 검색 순위나 AI 인용률이 아닙니다. GEO를 위한 별도 마크업만으로 노출이 보장되지 않습니다. 항목 줄을 누르면 전체 내용과 개선 방향이 펼쳐지고, ‘개선’ 버튼으로 AI 팀원에게 개선 초안을 바로 지시할 수 있습니다.</p>
+      <p className="t-cap">점수는 등록된 측정값의 평균이며 실제 검색 순위나 AI 인용률이 아닙니다. GEO를 위한 별도 마크업만으로 노출이 보장되지 않습니다. 기술 항목(메타 · 구조화 데이터 · 크롤러 · 새 게시물)은 서버가, 질문 순위는 검색 노출 AI 가 매일 아침 자동으로 재고, 미흡 · 주의 항목에는 ‘개선: …’을 함께 적습니다. 항목 줄을 누르면 전체 내용이 펼쳐집니다.</p>
       <details className="growth-ai"><summary>등록된 측정값으로 개선 우선순위 자동 정리</summary><p>최근 14일 측정·원문 URL을 확인할 수 있는 미흡 항목을 먼저 표시합니다. 실제 페이지 수정은 별도 검토 후 진행합니다.</p><ol>{seoRecommendations(checks.filter(c=>kinds.includes(c.kind)),todayKey()).map(c=><li key={c.kind+c.item}><strong>[{c.kind}] {c.item}</strong> — {c.reason}<p>{c.action}</p>{lead&&<button type="button" className="btn btn-outline btn-sm" disabled={!!asking} onClick={()=>void send(c.kind+':'+c.item,c.priority===2?remeasureInstructions([c]):[improveInstruction(c,c.action)],`${lead.name}에게 '${c.item}' ${c.priority===2?'다시 측정':'개선'}을 지시했습니다.`)}>{c.priority===2?'다시 측정 지시':'개선 초안 지시'}</button>}</li>)}</ol>{checks.length===0&&<p>측정값이 없어 우선순위를 판단하지 않았습니다.</p>}</details>
       <div className="kpis">
         {SEO_KINDS.map(k => {
