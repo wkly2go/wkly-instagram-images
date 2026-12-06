@@ -62,26 +62,26 @@
 .main .chips[role="tablist"]:not(.one-line) > .chip { min-height: 36px; height: auto; padding: 7px 8px; line-height: 1.4; }
 .main .chips[role="tablist"]:not(.one-line) > .chip.active { background: var(--blue-tint); }
 
-/* 프로젝트·승인·장부의 화면 탭도 본문이 좁아지면 다음 줄에 표시한다. */
+/* 화면 탭은 작게 한 줄 (2026-12-06 대표 지시 "사이즈 줄여") — 좁으면 옆으로 밀어 봄 */
 .main .view-tabs {
   min-width: 0;
   max-width: 100%;
-  flex-wrap: wrap;
-  overflow: visible;
+  flex-wrap: nowrap;
+  overflow-x: auto;
   margin: 0;
-  padding: 0 0 4px;
-  gap: 4px;
+  padding: 0 0 3px;
+  gap: 3px;
 }
 .main .view-tabs > .view-tab {
   min-width: 0;
-  max-width: 100%;
-  min-height: 38px;
-  height: auto;
-  padding: 8px 10px;
-  white-space: normal;
-  text-align: left;
-  line-height: 1.4;
+  min-height: 28px;
+  height: 28px;
+  padding: 0 8px;
+  gap: 4px;
+  white-space: nowrap;
+  line-height: 1;
 }
+.main .view-tabs > .view-tab svg { width: 13px; height: 13px; }
 .main .view-tabs > .view-tab :is(svg, .view-tab-n) { flex-shrink: 0; }
 .main .row:has(> .view-tabs) { flex-wrap: wrap; }
 .main .row > .view-tabs { flex: 1 1 300px; }
