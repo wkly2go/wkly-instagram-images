@@ -226,7 +226,7 @@ const TOOLS: Anthropic.Tool[] = [
   },
   {
     name: 'list_projects',
-    description: '프로젝트 목록 (이름 · 상태 · 기간 · 거래처 · 담당). 금액은 없음.',
+    description: '프로젝트 목록 (연번 · 구분 · 이름 · 상태 · 기간 · 거래처 · 담당 · 드라이브 폴더). 금액은 없음. 드라이브 폴더와 대조할 때는 연번(code)과 drive_folder 로 맞춘다.',
     input_schema: { type: 'object', properties: { include_done: { type: 'boolean' } }, additionalProperties: false },
   },
   {
@@ -587,7 +587,7 @@ const SCHEDULE_TOOLS: Anthropic.Tool[] = [
 // ---------------------------------------------------------------------
 // 대표 전용 도구 (2026-11-10 대표 지시 "대표의 지시에 예외 없이 따르게 · 인트라넷 안 일 전부 · 인트라넷 수정도")
 //   요청자가 대표(관리자 · 직함 '대표')일 때만 붙는다. 다른 사람이 부탁하면 도구 자체가 없다.
-//   그대로 막아 두는 것: 메일 발송 · 금액 · 주민번호/계좌번호 · 드라이브 기존 자료 수정/삭제 (대표가 고른 범위 밖)
+//   그대로 막아 두는 것: 메일 발송 · 금액 · 주민번호/계좌번호 · 드라이브 완전 삭제 (대표가 고른 범위 밖)
 // ---------------------------------------------------------------------
 const PROJECT_STATUS = ['문의', '제안서 작성', '견적 제출', '진행', 'NIC', '완료', '보류']
 const PROJECT_CATEGORY = ['팝업', '캠페인', '콘텐츠', '설계', '기타']
@@ -758,6 +758,33 @@ const CEO_TOOLS: Anthropic.Tool[] = [
     input_schema: { type: 'object', properties: { project_code: { type: 'string', description: '프로젝트 연번 (예: AR2611-13)' }, file: { type: 'string', description: '드라이브 파일 id 또는 주소(/drive?file=… 포함)' }, chat_file: { type: 'string', description: "대화에 올린 파일 — 이름 일부, 가장 최근 것이면 'latest'" }, folder: { type: 'string', description: "프로젝트 폴더 안 하위 폴더 경로 (예: '01.협의자료/02.참고자료') · 없으면 프로젝트 폴더 바로 아래" }, name: { type: 'string', description: '저장할 이름 (없으면 원래 이름)' } }, required: ['project_code'], additionalProperties: false },
   },
   {
+    name: 'organize_drive',
+    description: "회사 구글 드라이브 정리 — 대표와의 1:1 에서만. action: move = 파일 · 폴더(id)를 다른 폴더(to)로 옮김(to_path 로 그 아래 하위 폴더 · 없으면 만듦) / rename = 이름 바꾸기(name) / trash = 휴지통으로(완전 삭제는 하지 않음 · 30일 안에 드라이브 휴지통에서 되살릴 수 있음) / restore = 휴지통에서 되살림 / make_folder = to 폴더 아래 새 폴더(name). 대표가 정리 · 옮기기 · 이름 바꾸기 · 지우기를 시키면 '할 수 없다'고 하지 말고 이 도구로 바로 한다. 여러 개는 items 에 한 번에(30개까지). 먼저 read_drive_file 로 목록을 보고 id 를 정확히 고른다. 프로젝트에 연결된 폴더를 옮기거나 이름을 바꿔도 연결은 id 라 그대로다. 결과의 undo 를 대표에게 짧게 알린다(되돌리려면 같은 도구로 반대로).",
+    input_schema: {
+      type: 'object',
+      properties: {
+        items: {
+          type: 'array',
+          maxItems: 30,
+          items: {
+            type: 'object',
+            properties: {
+              action: { type: 'string', enum: ['move', 'rename', 'trash', 'restore', 'make_folder'] },
+              id: { type: 'string', description: '파일 · 폴더 id 또는 드라이브 주소 (make_folder 는 비움)' },
+              to: { type: 'string', description: 'move · make_folder: 넣을 폴더 id 또는 주소' },
+              to_path: { type: 'string', description: "move: to 아래 하위 폴더 경로 (예: 'AR0000 NIC')" },
+              name: { type: 'string', description: 'rename · make_folder: 새 이름' },
+            },
+            required: ['action'],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ['items'],
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'save_project_doc',
     description: "프로젝트의 계약서 · 견적서 보관 칸(프로젝트 › 협력업체 관리 위)에 드라이브 파일을 넣거나(file) 목록을 본다(file 없이). 대표와의 1:1 에서만. 드라이브에 이미 있는 파일(file)은 가리키기만 하고(옮기거나 고치지 않음), 대화에 올린 파일(chat_file)은 드라이브 수신방/날짜/프로젝트/계약서·견적서 폴더에 새로 올린 뒤 넣는다. 파일은 read_drive_file(query) · intranet_search files · search_mail 첨부에서 찾은 id 나 주소. '계약서 저장해'라고 하면 어느 건인지 한 건으로 좁혀지면 묻지 말고 바로 넣는다.",
     input_schema: { type: 'object', properties: { project_code: { type: 'string', description: '프로젝트 연번 (예: AR2610-11)' }, kind: { type: 'string', enum: ['계약서', '견적서'] }, file: { type: 'string', description: '드라이브 파일 id 또는 주소 (없으면 목록만)' }, chat_file: { type: 'string', description: "대화에 올린(끌어다 놓은) 파일을 넣을 때 — 파일 이름의 일부, 가장 최근 것이면 'latest'. 드라이브 수신방에 올린 뒤 보관 칸에 넣는다" }, name: { type: 'string', description: '보일 이름 (없으면 파일 이름)' } }, required: ['project_code'], additionalProperties: false },
@@ -783,7 +810,7 @@ const CEO_TOOLS: Anthropic.Tool[] = [
 const NO_DEV_WORK = '개발 업무는 비서가 맡지 않습니다(2026-11-29 대표 규칙). 개발 세션에 직접 지시해 주세요.'
 
 // 기록에 남기는 쓰기 도구
-const WRITE_TOOLS = new Set(['save_subscription', 'save_payment', 'grant_permission', 'pc_command', 'request_permission', 'instruct_api_agent', 'gov_suggest', 'gov_ask_expert', 'save_project', 'delete_record', 'decide_approval', 'decide_leave', 'update_person', 'request_intranet_change', 'schedule_work', 'cancel_schedule', 'create_task', 'update_task', 'notify_person', 'queue_mail_work', 'request_approval', 'handoff', 'add_directive', 'end_directive', 'add_work_log', 'update_work_log', 'save_note', 'remove_note', 'board_edit'])
+const WRITE_TOOLS = new Set(['organize_drive', 'save_subscription', 'save_payment', 'grant_permission', 'pc_command', 'request_permission', 'instruct_api_agent', 'gov_suggest', 'gov_ask_expert', 'save_project', 'delete_record', 'decide_approval', 'decide_leave', 'update_person', 'request_intranet_change', 'schedule_work', 'cancel_schedule', 'create_task', 'update_task', 'notify_person', 'queue_mail_work', 'request_approval', 'handoff', 'add_directive', 'end_directive', 'add_work_log', 'update_work_log', 'save_note', 'remove_note', 'board_edit'])
 
 // 승인 · 발송 · 게시 · 야간 · 결제 · API 키 규칙을 바꾸려는 지시는 막는다 (팀원 AI 쪽에서도 무시함)
 const PROTECTED = /(승인\s*없이|결재\s*없이|바로\s*(발송|게시|보내)|자동\s*(좋아요|댓글)|야간.*(발송|게시)|결제|API\s*키|api key|without approval)/i
@@ -1243,11 +1270,11 @@ async function runTool(ctx: Ctx, name: string, input: Record<string, unknown>): 
     }
 
     case 'list_projects': {
-      let q = sb.from('projects').select('id, name, status, category, start_date, end_date, location, owner_id, clients(name)').order('start_date', { ascending: false, nullsFirst: false }).limit(60)
+      let q = sb.from('projects').select('id, code, division, name, status, category, start_date, end_date, location, owner_id, drive_url, clients(name)').order('code', { ascending: false, nullsFirst: false }).limit(300)
       if (!input.include_done) q = q.neq('status', '완료')
       const { data, error } = await q
       if (error) throw error
-      return (data ?? []).map((p: Record<string, unknown>) => ({ ...p, owner: nameOf(ctx, p.owner_id as string | null), client: (p.clients as { name?: string } | null)?.name ?? null, clients: undefined }))
+      return (data ?? []).map((p: Record<string, unknown>) => ({ ...p, drive_folder: driveIdOf((p.drive_url as string | null) ?? undefined), drive_url: undefined, owner: nameOf(ctx, p.owner_id as string | null), client: (p.clients as { name?: string } | null)?.name ?? null, clients: undefined }))
     }
 
     case 'list_leave': {
@@ -1643,6 +1670,17 @@ async function runTool(ctx: Ctx, name: string, input: Record<string, unknown>): 
       return { found: list.files ?? [], hint: '열 파일의 id 를 다시 read_drive_file 에 넣는다.' }
     }
 
+    case 'organize_drive': {
+      if (!moneyOk(ctx)) throw new Error('드라이브 정리는 대표님과의 1:1 대화에서만 합니다.')
+      const items = (Array.isArray(input.items) ? input.items : []).slice(0, 30) as Record<string, unknown>[]
+      if (!items.length) throw new Error('items 가 비었습니다.')
+      const done: unknown[] = []
+      for (const it of items) {
+        try { done.push({ ok: true, ...(await driveOrganize(it)) }) } catch (e) { done.push({ ok: false, action: it.action, id: it.id, error: (e as Error).message }) }
+      }
+      return { results: done, note: '완전 삭제는 하지 않았다(휴지통만). undo 로 되돌릴 수 있다.' }
+    }
+
     case 'save_to_project_folder': {
       if (!ownSecretary(ctx)) throw new Error('프로젝트 폴더 저장은 비서와 주인의 1:1 대화에서만 합니다.')
       const { data: pr } = await sb.from('projects').select('id, code, name, drive_url').eq('code', (s('project_code') ?? '').trim()).maybeSingle()
@@ -1915,6 +1953,58 @@ async function driveSaveToFolder(root: string, folders: string[], fid: string | 
   return { id, name, url: `https://drive.google.com/file/d/${id}/view`, open: `/drive?file=${id}` }
 }
 
+/** 드라이브 정리 한 건 — 옮기기 · 이름 바꾸기 · 휴지통 · 되살리기 · 새 폴더 (완전 삭제 없음 · 2026-12-06 대표 '가능하게 만들어') */
+async function driveOrganize(it: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const token = await gAccess()
+  const FOLDER = 'application/vnd.google-apps.folder'
+  const str = (k: string) => (typeof it[k] === 'string' && (it[k] as string).trim()) ? (it[k] as string).trim() : undefined
+  const gd = async <T>(path: string, init?: RequestInit): Promise<T> => {
+    const r = await fetch(`https://www.googleapis.com/drive/v3/${path}`, { ...init, headers: { ...(init?.headers ?? {}), Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' } })
+    if (r.status === 404) throw new Error('그 파일이나 폴더를 찾지 못했습니다.')
+    if (!r.ok) throw new Error(r.status === 403 ? "이 파일을 바꿀 권한이 없습니다(회사 계정이 편집자가 아님) 또는 드라이브 연결을 '다시 연결'해야 합니다." : `드라이브 오류 ${r.status}`)
+    return (await r.json()) as T
+  }
+  const action = str('action')
+  const cleanName = (v?: string) => (v ?? '').replace(/[\\/]/g, ' ').trim().slice(0, 200)
+  if (action === 'make_folder') {
+    const to = driveIdOf(str('to')); const name = cleanName(str('name'))
+    if (!to || !name) throw new Error('make_folder 는 to(폴더)와 name 이 필요합니다.')
+    const f = await gd<{ id: string; name: string }>('files?fields=id,name&supportsAllDrives=true', { method: 'POST', body: JSON.stringify({ name, mimeType: FOLDER, parents: [to] }) })
+    return { action, made: f, undo: { action: 'trash', id: f.id } }
+  }
+  const id = driveIdOf(str('id'))
+  if (!id) throw new Error('id(파일 · 폴더 id 또는 주소)가 필요합니다.')
+  const meta = await gd<{ id: string; name: string; parents?: string[]; trashed?: boolean; mimeType?: string }>(`files/${id}?fields=id,name,parents,trashed,mimeType&supportsAllDrives=true`)
+  if (action === 'rename') {
+    const name = cleanName(str('name'))
+    if (!name) throw new Error('rename 은 name 이 필요합니다.')
+    await gd(`files/${id}?fields=id&supportsAllDrives=true`, { method: 'PATCH', body: JSON.stringify({ name }) })
+    return { action, id, from: meta.name, to: name, undo: { action: 'rename', id, name: meta.name } }
+  }
+  if (action === 'trash' || action === 'restore') {
+    await gd(`files/${id}?fields=id&supportsAllDrives=true`, { method: 'PATCH', body: JSON.stringify({ trashed: action === 'trash' }) })
+    return { action, id, name: meta.name, undo: { action: action === 'trash' ? 'restore' : 'trash', id } }
+  }
+  if (action === 'move') {
+    const to0 = driveIdOf(str('to'))
+    if (!to0) throw new Error('move 는 to(옮길 폴더)가 필요합니다.')
+    let to: string = to0
+    if (to === id) throw new Error('자기 자신 안으로는 옮길 수 없습니다.')
+    for (const n of subPath(str('to_path'))) {
+      const q = `name = '${n.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}' and mimeType = '${FOLDER}' and trashed = false and '${to}' in parents`
+      const f: { files?: { id: string }[] } = await gd<{ files?: { id: string }[] }>(`files?${new URLSearchParams({ q, fields: 'files(id)', pageSize: '1', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' })}`)
+      to = f.files?.[0]?.id ?? (await gd<{ id: string }>('files?fields=id&supportsAllDrives=true', { method: 'POST', body: JSON.stringify({ name: n, mimeType: FOLDER, parents: [to] }) })).id
+    }
+    const prev = meta.parents ?? []
+    const params = new URLSearchParams({ addParents: to, fields: 'id,parents', supportsAllDrives: 'true' })
+    const rem = prev.filter(p => p !== to)
+    if (rem.length) params.set('removeParents', rem.join(','))
+    await gd(`files/${id}?${params}`, { method: 'PATCH', body: '{}' })
+    return { action, id, name: meta.name, to, undo: { action: 'move', id, to: prev[0] } }
+  }
+  throw new Error('action 은 move · rename · trash · restore · make_folder 중 하나입니다.')
+}
+
 async function driveFetch(path: string): Promise<Response> {
   const token = await gAccess()
   const r = await fetch(`https://www.googleapis.com/drive/v3/${path}`, { headers: { Authorization: `Bearer ${token}` } })
@@ -2130,7 +2220,7 @@ const CEO_RULE = `
 - 지우기처럼 되돌릴 수 없는 일도 대표가 시키면 한다. 대상이 여럿이면 무엇을 지웠는지 이름으로 보고한다.
 - 대표가 고른 범위 밖이라 그대로인 것: 메일 직접 발송(임시 저장만) · 금액 확인 · 주민번호/계좌번호 · 구글 드라이브 기존 자료 수정/삭제. 이것들은 '대표님 설정으로 막혀 있다'고 한 줄로 말하고 바꾸려면 개발 세션에 직접 지시해야 한다고 안내한다.`
 
-// 대표 본인 비서와의 1:1 (2026-12-01 대표 '비서는 대표가 요청하는 사항을 모두 실행하도록') — 막는 것은 주민번호 · 비밀번호 · 카드 번호 · 드라이브 기존 자료 수정/삭제 · 직접 발송뿐
+// 대표 본인 비서와의 1:1 (2026-12-01 대표 '비서는 대표가 요청하는 사항을 모두 실행하도록') — 막는 것은 주민번호 · 비밀번호 · 카드 번호 · 드라이브 완전 삭제(정리는 organize_drive · 휴지통까지) · 직접 발송뿐
 // 경리 업무 방식 (대표 지시 2026-12-01 '인트라넷이 경리업무를 할 수 있도록 스킬과 능력을 만들어줘')
 const ACCOUNTING_SKILL = `
 
@@ -2141,7 +2231,8 @@ const ACCOUNTING_SKILL = `
 - 세무 일정: tax 로 다가오는 기한(부가세 · 원천세 · 4대보험 · 지급명세서)과 준비물을 알려 준다. 세무 판단(공제 여부 · 신고 방법)은 '세무대리인 확인 필요'로 표시한다.
 - 숫자는 도구가 준 값만 쓴다 · 합계는 직접 더해 확인 · 근거가 다르면 [확인 필요]로 적고 어느 쪽이 맞는지 묻는다.
 - 두 회사(아트리어 AR · 더위클리 TW) 돈을 섞지 않는다. 회사 운영 입출금은 AR0000 · TW0000 경영업무 프로젝트에 적는다.`
-const CEO_OWN_LIMITS = `- 그대로인 것은 셋뿐: 메일 직접 발송(대신 save_mail_draft 로 임시 저장까지 하고 '보내기만 눌러 주세요'라고 알린다) · 주민번호 · 비밀번호 · 카드 번호 전체 저장 · 구글 드라이브 기존 자료 수정/삭제(대신 새 파일 · 할 일로 · 읽기는 read_drive_file 로 언제든). 금액 · 계좌번호 · 연락처는 막지 않는다 — 대표가 묻거나 시키면 그대로 읽고 답하고 적는다. '규칙상 못 한다'로 답을 끝내지 않는다.`
+const CEO_OWN_LIMITS = `- 드라이브 정리(옮기기 · 이름 바꾸기 · 휴지통 · 새 폴더)는 organize_drive 로 바로 한다 — '기존 폴더의 이동 · 이름 변경 · 삭제는 할 수 없다'고 답하지 않는다. 먼저 read_drive_file 로 목록을 보고, 대표가 시킨 범위만 바꾸고, 바꾼 것 · 되돌리는 법을 짧게 보고한다. 대표가 '정리해'처럼 넓게 말하면 바꿀 목록을 먼저 보여 주고 한 번 확인받은 뒤 한다.
+- 그대로인 것은 셋뿐: 메일 직접 발송(대신 save_mail_draft 로 임시 저장까지 하고 '보내기만 눌러 주세요'라고 알린다) · 주민번호 · 비밀번호 · 카드 번호 전체 저장 · 드라이브 파일의 '완전 삭제'(지우기는 organize_drive trash = 휴지통까지만 · 옮기기 · 이름 바꾸기 · 새 폴더는 organize_drive 로 바로 한다). 금액 · 계좌번호 · 연락처는 막지 않는다 — 대표가 묻거나 시키면 그대로 읽고 답하고 적는다. '규칙상 못 한다'로 답을 끝내지 않는다.`
 
 function contextPrompt(ctx: Ctx, where: string) {
   return (isCeo(ctx.requester) ? (moneyOk(ctx) ? CEO_RULE.replace(/- 대표가 고른 범위 밖이라[^\n]*/, CEO_OWN_LIMITS) + ACCOUNTING_SKILL : CEO_RULE).trim() + '\n\n' : '') + `지금: ${nowLabel()}. 요청한 사람: ${ctx.requester.name}${ctx.requester.title ? ` (${ctx.requester.title})` : ''}${ctx.requester.role === 'admin' ? ', 관리자' : ''}. 요청자 권한: ${AUTH_LABEL[authorityOf(ctx)]}. 대화 위치: ${where}.`
