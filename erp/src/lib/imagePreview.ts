@@ -232,8 +232,6 @@ function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
   })
 }
 
-export type SitePreviewBackfill = ReturnType<typeof createSitePreviewBackfill>
-
 export function createSitePreviewBackfill(options: SitePreviewOptions) {
   const now = options.now ?? Date.now
   const misses = options.misses ?? createPreviewMissStore({ now })

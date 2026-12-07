@@ -22,6 +22,13 @@ export function addDays(key: string, n: number): string {
   return dt.toISOString().slice(0, 10)
 }
 
+/** 그 날이 든 주의 월요일 (YYYY-MM-DD) */
+export function mondayOf(key: string): string {
+  const [y, m, d] = key.split('-').map(Number)
+  const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay()
+  return addDays(key, -((dow + 6) % 7))
+}
+
 /** 차주 월요일: 월요일 요청은 7일 뒤, 일요일 요청은 다음 날 */
 export function nextMonday(key: string): string {
   const [y, m, d] = key.split('-').map(Number)

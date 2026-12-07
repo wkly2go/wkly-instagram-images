@@ -1140,7 +1140,6 @@ html[data-theme="dark"] :is(.item.active, .pane-list .item.active, .bubble.mine,
 .proj-group > .board-wrap { border: 0; border-radius: 0 0 var(--r-panel) var(--r-panel); }
 
 /* 오른쪽 칸: 프로젝트 자료 ↔ 인터넷 */
-.web-panel.is-project .web-bar { display: none; }
 /* 넓은 화면은 오른쪽 칸에 자료가 나오므로 가운데의 중복 자료는 숨김 */
 @media (min-width: 900px) { .proj-inline-materials { display: none !important; } }
 
@@ -3796,7 +3795,6 @@ html[data-theme="dark"] .bigcal .day.m-day.picked .n { color: #13261a; }
 .quick.q2 .chat-body { margin: 0 -12px; padding: 12px 14px; background: transparent; }
 .quick.q2 .bubble { border: 0 !important; border-radius: 4px 14px 14px 14px; background: var(--nm-face, #fff); box-shadow: 0 1px 2px rgba(20, 40, 25, .07), 0 0 0 1px rgba(20, 40, 25, .04); padding: 9px 13px; line-height: 1.5; }
 .quick.q2 .bubble.mine { border-radius: 14px 4px 14px 14px; background: color-mix(in srgb, var(--blue) 12%, #fff); box-shadow: none; }
-.quick.q2 .msg-date { background: transparent; border: 0; color: #8f8f8f; font-size: var(--fs-cap); }
 .quick.q2 .quick-composer { align-items: center; gap: 6px; padding: 6px; margin: 0 -4px -4px; background: var(--nm-face, #fff); border: 1px solid #e3e3e3; border-radius: 14px; box-shadow: 0 2px 8px rgba(20, 40, 25, .06); }
 .quick.q2 .quick-composer:focus-within { border-color: color-mix(in srgb, var(--blue) 45%, #e3e3e3); }
 .quick.q2 .quick-composer .textarea { border: 0 !important; background: transparent; box-shadow: none; padding: 8px 6px; min-height: 36px; }
