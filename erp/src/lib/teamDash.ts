@@ -1,6 +1,6 @@
 // 업무·근태 대시보드 계산 (2026-11-29 대표 '인트라넷 홈과 같은 디자인으로 업무근태에 대시보드 만들어') — 순수 규칙 · AI 없음
 // 이미 있는 자료(근태 · 외근/재택 신청 · 휴가 · 업무 일지 · 할 일)만 셈 · 시험 tests/team-dash.test.ts
-import { addDays } from './date.ts'
+import { addDays, mondayOf } from './date.ts'
 
 export interface TdPerson { id: string; name: string; title?: string | null }
 export interface TdAttendance { user_id: string; day: string; first_at: string; kind?: string | null }
@@ -81,7 +81,4 @@ export function aheadWeek(people: readonly TdPerson[], plans: readonly TdPlan[],
 }
 
 /** 그 주 월요일 (YYYY-MM-DD) */
-export function mondayOf(day: string): string {
-  const d = new Date(`${day}T00:00:00Z`).getUTCDay()
-  return addDays(day, d === 0 ? -6 : 1 - d)
-}
+export { mondayOf }
