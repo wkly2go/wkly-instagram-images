@@ -50,7 +50,7 @@ body { font-family: var(--font); font-feature-settings: 'tnum' 1; letter-spacing
 }
 
 /* ---------- 모서리: 사각(v7) → 카드 12 · 버튼 · 입력 8 · 태그 둥근 알약 ---------- */
-:is(.box, .stat, .kpi, .card, .dialog, .modal, .notif-panel, .pick-list, .new-pop, .proj-group, .web-panel .pviz-card,
+:is(.box, .kpi, .card, .dialog, .modal, .notif-panel, .pick-list, .new-pop, .proj-group, .web-panel .pviz-card,
   .right-pitem, .brief, .checkin-card, .bigcal, .sales-strategy-desk, .sales-desk-chat, .sales-development,
   .lgf-upload, .lgf-other, details.box, .proj-detail > .section, .proj-detail > .col) { border-radius: var(--v8-r-card) !important; }
 :is(.btn, .input, .select, .textarea, input[type="text"], input[type="search"], input[type="date"], input[type="number"], select, textarea,
@@ -121,8 +121,7 @@ html:not([data-theme="dark"]) .section-h .btn { background: #fff; color: var(--v
 html:not([data-theme="dark"]) .t-title { color: var(--v8-ink); font-weight: 600; letter-spacing: -0.4px; }
 
 /* ---------- 카드 · 숫자 상자 ---------- */
-html:not([data-theme="dark"]) :is(.box, .stat) { background: #fff; border: 1px solid var(--v8-line); box-shadow: 0 1px 2px rgba(31, 42, 36, .04); }
-html:not([data-theme="dark"]) .stat { border-left: 1px solid var(--v8-line); }
+html:not([data-theme="dark"]) :is(.box) { background: #fff; border: 1px solid var(--v8-line); box-shadow: 0 1px 2px rgba(31, 42, 36, .04); }
 html:not([data-theme="dark"]) .kpi { background: #fff; border-color: var(--v8-line); border-top-width: 3px; box-shadow: 0 1px 2px rgba(31, 42, 36, .04); padding: 12px 14px; }
 html:not([data-theme="dark"]) .kpi:hover { box-shadow: var(--v8-shadow); }
 html:not([data-theme="dark"]) :is(.box, .kpi, .checkin-card, .office-net, .rules-row) { border-color: var(--v8-line); }

@@ -292,7 +292,6 @@ a:hover { text-decoration: underline; }
 .section-h { display: flex; align-items: center; gap: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 .section-h .more { margin-left: auto; font-size: var(--fs-cap); color: var(--gray); }
 .section-h .more:hover { color: var(--blue); }
-.stat { background: var(--paper); border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .box { background: var(--paper); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; }
 .panel { background: var(--white); border: 1px solid var(--line); padding: 10px 12px; }
@@ -496,10 +495,6 @@ button.kpi:hover, a.kpi:hover { border-color: var(--blue); }
 .kpis > .kpi:nth-child(4n + 2) { border-top-color: var(--green); }
 .kpis > .kpi:nth-child(4n + 3) { border-top-color: var(--pink); }
 .kpis > .kpi:nth-child(4n + 4) { border-top-color: var(--acid); }
-.stat { border-left: 4px solid var(--blue); }
-.stats > .stat:nth-child(4n + 2) { border-left-color: var(--green); }
-.stats > .stat:nth-child(4n + 3) { border-left-color: var(--pink); }
-.stats > .stat:nth-child(4n + 4) { border-left-color: var(--acid); }
 .badge.green { background: var(--green); color: var(--white); }
 .avatar.c1 { background: var(--blue); color: var(--white); border-color: var(--blue); }
 .avatar.c2 { background: var(--green); color: var(--white); border-color: var(--green); }
@@ -2913,7 +2908,7 @@ body { color: var(--ink); }
 .drive-drop.on { outline: 2px dashed var(--blue); outline-offset: 2px; }
 
 /* 굵기 3단계 (2026-11-01): 본문 400 · 칩/표 머리 600 · 제목/강조 700 — 800 은 화면 제목과 큰 숫자에만 */
-.t-title, .t-num, .proj-detail .proj-head .t-title, .lstats-kpi b, .fin-num, .kpi .v, .stat .v, span.v { font-weight: 700; }
+.t-title, .t-num, .proj-detail .proj-head .t-title, .lstats-kpi b, .fin-num, .kpi .v, span.v { font-weight: 700; }
 
 /* 프로젝트 일정 = 할 일 + 일정 하나로 (2026-11-01) */
 .sched-item { display: flex; align-items: flex-start; gap: 6px; padding: 6px 0; border-bottom: 1px solid var(--line); }
@@ -3246,7 +3241,6 @@ body, .book, .inner { background: var(--page-bg); }
   /* 줄 목록은 좌우 끝까지 선 */
   .main-view > .col > .item-row, .item-row { padding: 10px 0; }
   .stats { gap: 8px; }
-  .stat { text-align: left; align-items: flex-start; }
   /* 홈 위 칸: 왼쪽 정렬 */
   .profile .me-row { justify-content: flex-start; align-self: stretch; }
   .profile .me-row .side-fold { margin-left: auto; }
@@ -3339,13 +3333,13 @@ body, .book, .inner { background: var(--page-bg); }
 /* ---------------------------------------------------------------- 숫자 칸(라벨 · 숫자 · 설명): 휴대폰에서는 위아래로 쌓지 않고 한 줄 가로 (라벨 왼쪽 · 숫자 오른쪽) */
 @media (max-width: 640px) {
   .stats, .fin-tiles, .kpis, .kpis.kpis-4 { display: flex !important; flex-direction: column; gap: 0 !important; border-top: 1px solid var(--line); }
-  .stat, .fin-tile, .kpi {
+  .fin-tile, .kpi {
     display: grid !important; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 12px; row-gap: 2px; align-items: center;
     width: 100%; min-height: 56px; padding: 10px 0 !important; margin: 0; border: 0 !important; border-bottom: 1px solid var(--line) !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; text-align: left;
   }
-  .stat > :first-child, .fin-tile > :first-child, .kpi > :first-child { grid-column: 1; grid-row: 1; font-size: var(--fs-body); font-weight: 600; color: var(--m-ink); }
-  .stat > .t-num, .fin-tile > .fin-num, .kpi > .v { grid-column: 2; grid-row: 1 / span 2; font-size: var(--fs-num); text-align: right; line-height: 1.1; }
-  .stat > :nth-child(n + 3), .fin-tile > .t-cap:last-child:not(:first-child), .kpi > .sub { grid-column: 1; grid-row: 2; font-size: var(--fs-cap); color: var(--gray); font-weight: 400; }
+  .fin-tile > :first-child, .kpi > :first-child { grid-column: 1; grid-row: 1; font-size: var(--fs-body); font-weight: 600; color: var(--m-ink); }
+  .fin-tile > .fin-num, .kpi > .v { grid-column: 2; grid-row: 1 / span 2; font-size: var(--fs-num); text-align: right; line-height: 1.1; }
+  .fin-tile > .t-cap:last-child:not(:first-child), .kpi > .sub { grid-column: 1; grid-row: 2; font-size: var(--fs-cap); color: var(--gray); font-weight: 400; }
   .fin-tile > .meter, .fin-tile > [role='meter'], .fin-tile > .bar { grid-column: 1 / -1; }
 }
 /* 체크리스트 한 줄: 항목 글을 넓게, 치수는 그 아래 줄 */
@@ -3377,7 +3371,7 @@ body, .book, .inner { background: var(--page-bg); }
   .board tbody td { border-bottom-color: #ececec; }
   .item, .item-row { border-bottom-color: #ececec; }
   .stats, .fin-tiles, .kpis, .kpis.kpis-4 { border-top: 0; }
-  .stat, .fin-tile, .kpi { border-bottom-color: #ececec !important; }
+  .fin-tile, .kpi { border-bottom-color: #ececec !important; }
   .proj-sticky { border-bottom: 1px solid var(--m-soft); box-shadow: 0 2px 0 var(--m-band); }
   .pane-head { border-bottom: 1px solid var(--m-soft) !important; }
   .view-tabs { border-bottom-color: var(--m-soft); }
@@ -3761,7 +3755,7 @@ html[data-theme="dark"] .bigcal .day.m-day.picked .n { color: #13261a; }
 .quick-zoom button + button { border-left: 1px solid var(--line); }
 .quick-zoom button:hover:not(:disabled) { background: var(--blue-tint); }
 .quick-zoom button:disabled { color: var(--gray); opacity: .45; cursor: default; }
-.quick .bubble, .quick .msg-text, .quick .chat-body { font-size: var(--fs-body); }
+.quick .bubble, .quick .chat-body { font-size: var(--fs-body); }
 
 /* ---------------------------------------------------------------- 빠른 창 새 디자인 (대표 지시 2026-11-06 "빠른 창 디자인 세련되게")
    얇은 흰 머리줄 · 밑줄 탭 · 테두리 없는 본문 · 부드러운 말풍선 · 한 줄로 정리된 입력칸 */
