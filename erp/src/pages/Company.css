@@ -10,7 +10,6 @@
 .company-table { width: 100%; }
 .company-table td, .company-table th { white-space: nowrap; }
 .company-table .c-title { white-space: normal; width: 44%; }
-.company-table .c-memo { white-space: normal; min-width: 140px; color: var(--tx-sub); }
 .company-table .c-act { width: 1%; text-align: right; }
 .company-table .num { font-variant-numeric: tabular-nums; }
 .company-table i.soon { color: var(--red); }

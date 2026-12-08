@@ -5,7 +5,7 @@ import { ProjectOptions } from '../components/ProjectOptions'
 import { TextLinks } from '../components/ui'
 import { Bot, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { useAction, useApp, useAsync } from '../lib/app'
-import { addDays, addMonths, monthGrid, shortDate, toDateKey, todayKey, weekday, periodLabel } from '../lib/date'
+import { addDays, addMonths, mondayOf, monthGrid, shortDate, toDateKey, todayKey, weekday, periodLabel } from '../lib/date'
 import { Link, useRouter, withQuery } from '../lib/router'
 import { TASK_STATUSES, type LeaveRecord, type PersonalEvent, type Project, type Task, type TaskStatus } from '../lib/types'
 import { Badge, Button, Chip, Empty, Field, Modal, StatusBadge } from '../components/ui'
@@ -16,10 +16,6 @@ import { ask } from '../components/Ask'
 const DAY = 86_400_000
 const ms = (key: string) => Date.parse(`${key}T00:00:00Z`)
 /** 그 주 월요일 */
-export function mondayOf(key: string): string {
-  const dow = new Date(ms(key)).getUTCDay()
-  return addDays(key, -((dow + 6) % 7))
-}
 const weeksBetween = (a: string, b: string) => Math.round((ms(b) - ms(a)) / (7 * DAY))
 
 /** 업무 기간: 시작일이 없으면 마감일 하루, 마감일이 없으면 시작일 하루 */
