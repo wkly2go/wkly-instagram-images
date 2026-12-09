@@ -93,17 +93,11 @@ html[data-theme=dark] :is(.dash-body, .dash-kpi-l, .dash-kpi b, .dash-day, .dash
 .dash-kpi-ic { border-radius: 10px; } .dash-pill, .dash-d { border-radius: 6px; }
 
 /* 업무 흐름 색 (2026-11-28 대표 '이거 색 이쁘게 바꿔'): 끝낸 일 = 메뉴 색 · 마감 예정 = 같은 색의 연한 톤 · 지연 = 부드러운 산호색 · 빈 칸 = 눌린 홈 */
-.dash-legend i.f-done { background: linear-gradient(160deg, color-mix(in srgb, var(--v9-accent) 72%, #fff), var(--v9-accent)); box-shadow: 1px 2px 4px color-mix(in srgb, var(--v9-accent) 40%, transparent); }
-.dash-legend i.f-due { background: color-mix(in srgb, var(--v9-accent) 30%, #fff); box-shadow: 1px 2px 4px color-mix(in srgb, var(--v9-accent) 18%, transparent); }
-.dash-legend i.f-late { background: linear-gradient(160deg, #e9c4bc, #e9c4bc); box-shadow: 1px 2px 4px rgba(255, 138, 115, .4); }
 .dash-legend i { width: 10px; height: 10px; border-radius: 3px; }
 .dash-pill.bad::before { background: #e9c4bc; }
 /* 2026-11-28 대표 '간결하게 디자인 변경해': flat and small — thin flow strips instead of big blocks, one line per teammate,
    no gradients or inner shadows, tighter card padding. */
 .dash-card .dash-body { padding-top: 10px; padding-bottom: 12px; }
-.dash-legend i.f-done { background: var(--v9-ink, #5a5f69); box-shadow: none; }
-.dash-legend i.f-due { background: #b9bdc6; box-shadow: none; }
-.dash-legend i.f-late { background: var(--red); box-shadow: none; }
 /* 대표 '한 페이지로 모두 표현 가능하도록': everything on one screen — small number tiles, two columns kept down to 640px,
    five deadline rows, one row of seven days. The project photo cards live on the Projects page. */
 .dash-one { gap: 10px; }

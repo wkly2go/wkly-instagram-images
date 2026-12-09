@@ -1,13 +1,9 @@
 import { isOpenProject } from './types'
-import { addDays } from './date'
+import { addDays, mondayOf } from './date'
 import { DIVISION_KEYS, projectBrand, type Division, type LeaveRecord, type Project, type Task, type WorkLog } from './types'
 
 /** 주간 보고의 한 주: 월요일 ~ 일요일 */
-export function mondayOf(key: string): string {
-  const [y, m, d] = key.split('-').map(Number)
-  const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay()
-  return addDays(key, -((dow + 6) % 7))
-}
+export { mondayOf }
 export const weekDays = (monday: string) => Array.from({ length: 7 }, (_, i) => addDays(monday, i))
 
 export interface ProjectLogs { project: Project | null; logs: WorkLog[]; minutes: number }
