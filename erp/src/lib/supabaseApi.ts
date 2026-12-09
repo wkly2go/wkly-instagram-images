@@ -1632,8 +1632,10 @@ export function createSupabaseApi(url: string, key: string): Api {
       const { data } = await sb.from('app_settings').select('value').eq('key', 'field_upload_folder').maybeSingle()
       return typeof data?.value === 'string' ? data.value : null
     },
-    async listFieldUploads(limit = 20) {
-      const { data, error } = await sb.from('field_uploads').select('*').order('created_at', { ascending: false }).limit(limit)
+    async listFieldUploads(limit = 20, projectId) {
+      let q = sb.from('field_uploads').select('*').order('created_at', { ascending: false }).limit(limit)
+      if (projectId) q = q.eq('project_id', projectId)
+      const { data, error } = await q
       if (error) throw new ApiError(error.message)
       return data as FieldUpload[]
     },

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { AlarmInput } from '../components/AlarmInput'
 import { ChevronDown, AlarmClock, ArrowLeft, Building2, CalendarDays, CalendarRange, GanttChart, LayoutDashboard, ListChecks, Network, Users, Wallet, Plus, CheckCircle2, CircleSlash, FolderOpen, Search, Mail, Copy } from 'lucide-react'
 import { ProjectMaterials } from '../components/ProjectMaterials'
@@ -24,6 +24,8 @@ import { ProjectBrief } from '../components/ProjectBrief'
 import { KakaoSection } from '../components/KakaoSection'
 import { CollabSection } from '../components/CollabSection'
 import { ProjectBoards } from '../components/ProjectBoards'
+// 현장 사진 · 영상 (2026-12-09 대표 지시 '현장사진 자료 인트라넷에서 확인 가능하게' · 열 때만 불러옴)
+const ProjectFieldPhotos = lazy(() => import('../components/FieldPhotos'))
 import { ProjectClientLink } from '../components/ProjectClientLink'
 import { ProjectMails } from '../components/ProjectMails'
 import { ProjectTalk } from '../components/ProjectTalk'
@@ -763,6 +765,9 @@ function ProjectDetail({ project: p, data, onEdit, onBack, panel = false }: { pr
       {/* 2026-11-28 대표 '(피그잼 · 피그마 칸) 삭제하고 화이트보드를 상단으로': the whiteboard is the first section; the Figma section
           is gone from this screen (linked Figma files stay in the DB and still feed the whiteboard's 피그마 불러오기) */}
       <ProjectBoards project={p} />
+      <Suspense fallback={null}>
+        <ProjectFieldPhotos projectId={p.id} />
+      </Suspense>
       {/* 순서 (대표 지시 2026-10-31): ① 할 일 · 프로젝트 개요 · 입출금 알람 (한 줄) ② 재무 ③ 프로젝트 일정 ④ 협력업체 관리 ⑤ 현장 작업일지 */}
       {/* 현장 브리핑: 기입된 자료로 자동 분석 · 해석, [보고서]로 전체 펼침 (대표 지시 2026-10-31) */}
       <ProjectBrief project={p} />
