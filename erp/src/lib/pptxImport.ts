@@ -5,7 +5,7 @@
 //  - 브라우저 안에서만 읽음(서버로 보내지 않음). 순수 규칙 — 시험 tests/pptx-import.test.ts
 import type { FigmaContent, FlatEl } from './figmaToBoard.ts'
 
-export interface XNode { tag: string; attrs: Record<string, string>; kids: XNode[]; text: string }
+interface XNode { tag: string; attrs: Record<string, string>; kids: XNode[]; text: string }
 const ENT: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
 const unent = (s: string) => s.replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (m, e: string) => e[0] === '#' ? String.fromCodePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)) : ENT[e] ?? m)
 
@@ -38,9 +38,9 @@ function find(n: XNode | undefined, tag: string): XNode | undefined {
   return undefined
 }
 
-export const PPTX_MAX_SLIDES = 100
-export const PPTX_MAX_ELEMENTS = 6000
-export const PPTX_MAX_IMAGE = 6_000_000
+const PPTX_MAX_SLIDES = 100
+const PPTX_MAX_ELEMENTS = 6000
+const PPTX_MAX_IMAGE = 6_000_000
 const EMU = 9525
 const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' }
 
@@ -139,7 +139,7 @@ interface Tf { sx: number; sy: number; dx: number; dy: number }
 const ID: Tf = { sx: 1, sy: 1, dx: 0, dy: 0 }
 const num = (v: string | undefined) => Number(v) || 0
 
-export interface PptxResult extends FigmaContent { slides: number; width: number; height: number; missingImages: number }
+interface PptxResult extends FigmaContent { slides: number; width: number; height: number; missingImages: number }
 
 /** 풀어 놓은 pptx(경로 → 내용)를 보드 요소로. target = 슬라이드를 놓을 폭(px) */
 export function pptxToContent(files: Record<string, Uint8Array>, target = 1920, gap = 120): PptxResult {

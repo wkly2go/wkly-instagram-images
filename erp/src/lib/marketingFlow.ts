@@ -1,7 +1,7 @@
 // 마케팅 자동화 한 화면 흐름의 순수 규칙 (2026-11-27 대표 지시 '마케팅 자동화 프로그램 · 자동화 기획서를 바탕으로 제작')
 //  분석 → 제작 → 승인 · 배포 → 광고 → 문의 → 수주. 숫자는 DB 함수 marketing_flow() 가 한 번에 준다 (AI 없음)
 //  원칙(같은 날 대표 지시): 제작은 사람이 원할 때만 · CRM 은 고객 요청 · 문의가 있을 때만 → 이 화면은 스스로 만들거나 보내지 않고 '지금 할 일'만 알려 준다
-export type Counts = Record<string, number>
+type Counts = Record<string, number>
 export interface MarketingFlow {
   at: string
   analyze: { competitor_posts_7d: number; competitors: number; research_7d: Counts; latest_trend: { id: string; title: string; at: string } | null }
@@ -12,8 +12,8 @@ export interface MarketingFlow {
   deals: { linked_90d: number; by_status: Counts }
   by_campaign: { campaign: string; source: string; inquiries: number; direct: number; projects: number; won: number }[]
 }
-export type StepTone = 'ok' | 'todo' | 'idle'
-export interface FlowStep { key: string; title: string; lines: string[]; todo: string | null; tone: StepTone; link: string; linkLabel: string }
+type StepTone = 'ok' | 'todo' | 'idle'
+interface FlowStep { key: string; title: string; lines: string[]; todo: string | null; tone: StepTone; link: string; linkLabel: string }
 
 const sum = (c: Counts | undefined) => Object.values(c ?? {}).reduce((a, b) => a + Number(b || 0), 0)
 const n = (c: Counts | undefined, k: string) => Number(c?.[k] ?? 0)
@@ -71,7 +71,7 @@ export interface FlowTrend {
   week_start: string
   week: WeekItem[]
 }
-export interface WeekItem { id: string; type: 'content' | 'video'; title: string; status: string; at: string; channels: string[] }
+interface WeekItem { id: string; type: 'content' | 'video'; title: string; status: string; at: string; channels: string[] }
 export interface Kpi { key: string; label: string; value: string; delta: number | null; note: string }
 
 /** 앞 30일과 견준 변화(%). 앞 기간이 0이면 견줄 수 없으므로 null */
@@ -113,7 +113,7 @@ export function shareWidths(values: number[]): number[] {
 }
 
 const DAY_NAMES = ['월', '화', '수', '목', '금', '토', '일']
-export interface WeekDay { date: string; name: string; day: number; today: boolean; items: WeekItem[] }
+interface WeekDay { date: string; name: string; day: number; today: boolean; items: WeekItem[] }
 
 /** 이번 주 월~일 일곱 칸. 항목은 한국 날짜 기준으로 그날 칸에 */
 export function weekDays(t: Pick<FlowTrend, 'week_start' | 'week'>, nowMs: number): WeekDay[] {
@@ -129,7 +129,7 @@ export function weekDays(t: Pick<FlowTrend, 'week_start' | 'week'>, nowMs: numbe
 // ── 주간 달력 (게시 예정일) — DB 함수 marketing_calendar(p_start) · 표 growth_schedule ──
 export interface CalItem { id: string; type: 'content' | 'video'; title: string; status: string; day: string; planned: boolean; channels: string[] }
 export interface MarketingCalendar { week_start: string; items: CalItem[]; unplanned: { id: string; title: string; status: string }[] }
-export interface CalDay { date: string; name: string; day: number; today: boolean; past: boolean; items: CalItem[] }
+interface CalDay { date: string; name: string; day: number; today: boolean; past: boolean; items: CalItem[] }
 
 /** 한 주 일곱 칸 — 예정일이 있으면 그날, 없으면 고친 날 칸에 */
 export function calendarDays(c: MarketingCalendar, nowMs: number): CalDay[] {

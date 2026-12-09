@@ -2,12 +2,12 @@
 // 홈 = 회사 전체를 보는 대시보드, 개인 일은 '개인 업무'(/my)로 나눔
 import { addDays } from './date.ts'
 
-export interface DashTask { id: string; title: string; project_id: string | null; assignee_id: string | null; due_date: string | null; start_date?: string | null; status: string }
-export interface DashProject { id: string; name: string; code?: string | null; status: string; division?: string | null; start_date: string | null; end_date: string | null }
-export type Div = 'AR' | 'TW' | 'RS'
+interface DashTask { id: string; title: string; project_id: string | null; assignee_id: string | null; due_date: string | null; start_date?: string | null; status: string }
+interface DashProject { id: string; name: string; code?: string | null; status: string; division?: string | null; start_date: string | null; end_date: string | null }
+type Div = 'AR' | 'TW' | 'RS'
 export const divOf = (p: Pick<DashProject, 'code' | 'division'>): Div => (p.division as Div | undefined) ?? (p.code?.startsWith('TW') ? 'TW' : p.code?.startsWith('RS') ? 'RS' : 'AR')
 
-export interface DashKpis { active: number; inquiry: number; dueToday: number; late: number; week: number; doneWeek: number }
+interface DashKpis { active: number; inquiry: number; dueToday: number; late: number; week: number; doneWeek: number }
 /** 숫자 띠: 진행 · 문의 프로젝트 · 오늘 마감 · 지연 · 7일 안 마감 · 지난 7일 끝낸 일 */
 export function dashKpis(tasks: readonly (DashTask & { completed_at?: string | null })[], projects: readonly DashProject[], today: string): DashKpis {
   const open = tasks.filter(t => t.status !== '완료')
@@ -22,7 +22,7 @@ export function dashKpis(tasks: readonly (DashTask & { completed_at?: string | n
   }
 }
 
-export interface DivRow { div: Div; active: number; inquiry: number; done: number; other: number; total: number }
+interface DivRow { div: Div; active: number; inquiry: number; done: number; other: number; total: number }
 /** 구분별 프로젝트 수 (진행 · 문의 · 완료 · 그 밖) */
 export function byDivision(projects: readonly DashProject[]): DivRow[] {
   return (['AR', 'TW', 'RS'] as Div[]).map(div => {
@@ -33,7 +33,7 @@ export function byDivision(projects: readonly DashProject[]): DivRow[] {
   })
 }
 
-export interface LoadRow { id: string; name: string; open: number; late: number; today: number }
+interface LoadRow { id: string; name: string; open: number; late: number; today: number }
 /** 팀원별 업무량: 안 끝난 일 · 지연 · 오늘 마감 (많은 순 · 일 없는 사람도 보임) */
 export function teamLoad(tasks: readonly DashTask[], people: readonly { id: string; name: string }[], today: string): LoadRow[] {
   return people.map(p => {
@@ -42,7 +42,7 @@ export function teamLoad(tasks: readonly DashTask[], people: readonly { id: stri
   }).sort((a, b) => b.open - a.open || a.name.localeCompare(b.name, 'ko'))
 }
 
-export interface DayCell { date: string; items: { id: string; kind: 'task' | 'start' | 'end'; title: string; late?: boolean; projectId?: string | null }[] }
+interface DayCell { date: string; items: { id: string; kind: 'task' | 'start' | 'end'; title: string; late?: boolean; projectId?: string | null }[] }
 /** 오늘부터 7일: 마감인 할 일 · 시작하는 프로젝트 · 끝나는 프로젝트 */
 export function weekAhead(tasks: readonly DashTask[], projects: readonly DashProject[], today: string, days = 7): DayCell[] {
   return Array.from({ length: days }, (_, i) => {
@@ -58,7 +58,7 @@ export function weekAhead(tasks: readonly DashTask[], projects: readonly DashPro
   })
 }
 
-export interface DeadlineRow { id: string; name: string; code: string; div: Div; daysLeft: number; progress: number; openTasks: number; lateTasks: number }
+interface DeadlineRow { id: string; name: string; code: string; div: Div; daysLeft: number; progress: number; openTasks: number; lateTasks: number }
 /** 마감이 가까운 진행 프로젝트 (끝나는 날 순 · 지난 것도 보임) — 진행률은 할 일 완료 비율 */
 export function nearDeadlines(tasks: readonly DashTask[], projects: readonly DashProject[], today: string, limit = 6): DeadlineRow[] {
   const day = (a: string, b: string) => Math.round((Date.parse(a) - Date.parse(b)) / 86_400_000)
@@ -69,7 +69,7 @@ export function nearDeadlines(tasks: readonly DashTask[], projects: readonly Das
   })
 }
 
-export interface FlowDay { date: string; done: number; due: number; late: number }
+interface FlowDay { date: string; done: number; due: number; late: number }
 /** 업무 흐름: 지난 back 일 ~ 앞으로 ahead 일. done = 그날 끝낸 일 · due = 그날 마감인 안 끝난 일(지난 날이면 late 로) */
 export function dayFlow(tasks: readonly (DashTask & { completed_at?: string | null })[], today: string, back = 13, ahead = 14): FlowDay[] {
   const out: FlowDay[] = []
@@ -89,7 +89,7 @@ export const sparkOf = (values: readonly number[]) => { const m = Math.max(0, ..
 
 /** 2026-11-30 대표 '사람 팀원의 요청사항들도 대시보드에 포함시켜': what people (not AI) are waiting on — reports for sign-off,
  *  leave and outside-work requests, and tasks a person handed to me that are still open. Newest first. */
-export type TeamRequest = { kind: '결재' | '휴가' | '근무' | '업무 지시'; id: string; who: string; title: string; at: string; to: string }
+type TeamRequest = { kind: '결재' | '휴가' | '근무' | '업무 지시'; id: string; who: string; title: string; at: string; to: string }
 export function teamRequests(
   input: {
     approvals: readonly { id: string; title: string; status: string; requested_by: string | null; created_at: string }[]

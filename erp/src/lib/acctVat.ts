@@ -7,8 +7,8 @@ import { companyOfInvoice } from './company.ts'
 import type { LedgerEntry, TaxInvoice, TaxInvoiceSummary } from './types'
 import { sumOf, vatIn } from './acct.ts'
 
-export type VatFiling = '예정신고' | '예정고지'
-export type VatPeriod = {
+type VatFiling = '예정신고' | '예정고지'
+type VatPeriod = {
   key: string // 'vat:2026-Q4' — 세무 일정 task_key 와 같음
   year: number
   q: 1 | 2 | 3 | 4
@@ -91,7 +91,7 @@ export function classifyPurchase(row: Pick<LedgerEntry, 'counterparty' | 'memo' 
   return { cls: '공제 후보', reason: '일반 과세 사업자 매입으로 가정 (간이과세자 · 면세 사업자면 공제 안 됨)' }
 }
 
-export type PurchaseLine = {
+type PurchaseLine = {
   id: number
   date: string
   who: string
@@ -107,7 +107,7 @@ export type PurchaseLine = {
 }
 
 /** 장부에서 카드 · 현금영수증 매입을 모아 분류 (세금계산서와 짝지어진 줄 · 이체는 뺌) */
-export function purchaseLines(ledger: LedgerEntry[], from: string, to: string, linkedIds: Set<number>): PurchaseLine[] {
+function purchaseLines(ledger: LedgerEntry[], from: string, to: string, linkedIds: Set<number>): PurchaseLine[] {
   const out: PurchaseLine[] = []
   for (const r of ledger) {
     if (r.entry_date < from || r.entry_date > to || r.is_transfer || linkedIds.has(r.id)) continue
@@ -128,7 +128,7 @@ export function purchaseLines(ledger: LedgerEntry[], from: string, to: string, l
 // ---------- 세금계산서 ----------
 const TI_NONDEDUCT_RE = /(승용|리스|렌트|주유|골프|접대|선물|상품권|화환)/i
 
-export type InvoiceSide = {
+type InvoiceSide = {
   count: number
   supply: number
   vat: number
@@ -159,7 +159,7 @@ function side(list: TaxInvoice[], buy: boolean): InvoiceSide {
 }
 
 /** 계산서가 없는 매출 입금 (공급 시기 · 계산서 발행 확인 필요 — 신고 누락 위험) */
-export type UninvoicedSale = { id: number; date: string; who: string; amount: number; vat: number; category: string }
+type UninvoicedSale = { id: number; date: string; who: string; amount: number; vat: number; category: string }
 
 export type VatPrep = {
   company: CompanyKey | 'all'
@@ -251,7 +251,7 @@ export function vatPrep(input: {
 }
 
 // ---------- 홈택스 합계표 대조 ----------
-export type SummaryCheck = {
+type SummaryCheck = {
   direction: '매출' | '매입'
   from: string
   to: string

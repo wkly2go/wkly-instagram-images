@@ -1,7 +1,7 @@
 /** 캠페인 기획·검토·전달 자료. 광고 매체에 제출하거나 비용을 집행하지 않는다. */
 export type MarketingBrand = 'wkly' | 'arterior'
-export type MarketingPlatform = 'meta' | 'naver' | 'google'
-export type MarketingGoal = 'leads' | 'traffic' | 'awareness'
+type MarketingPlatform = 'meta' | 'naver' | 'google'
+type MarketingGoal = 'leads' | 'traffic' | 'awareness'
 
 export interface MarketingCampaign {
   id: string
@@ -115,7 +115,7 @@ export function defaultMarketingCampaign(brand: MarketingBrand = 'wkly'): Market
   return { ...campaign, ...generateMarketingCopy(campaign) }
 }
 
-export interface MarketingValidation { errors: string[]; warnings: string[]; ready: boolean }
+interface MarketingValidation { errors: string[]; warnings: string[]; ready: boolean }
 
 export function validateMarketingCampaign(
   campaign: MarketingCampaign,
@@ -268,14 +268,14 @@ export function buildMarketingHandoffText(campaign: MarketingCampaign, assets: r
   ].join('\n')
 }
 
-export interface MarketingBackupAsset {
+interface MarketingBackupAsset {
   sourceId: string
   name: string
   mime: string
   size: number
   bytes: Uint8Array<ArrayBuffer>
 }
-export interface MarketingBackupImport {
+interface MarketingBackupImport {
   campaigns: { sourceId: string; campaign: MarketingCampaign; assets: MarketingBackupAsset[] }[]
   warnings: string[]
 }

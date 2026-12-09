@@ -7,7 +7,7 @@ import type { Api } from './api'
  */
 const ON_KEY = 'wkly-erp-push-on'
 
-export const pushSupported = () =>
+const pushSupported = () =>
   typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && window.isSecureContext
 
 /** 이 브라우저에서 푸시를 받고 있는지 (켜져 있으면 화면 안 PC 알림은 중복이라 띄우지 않음) */
@@ -48,7 +48,7 @@ async function save(api: Api, sub: PushSubscription) {
 }
 
 /** 알림 켜기: 권한 요청 → 구독 → 서버 저장 */
-export async function enablePush(api: Api): Promise<void> {
+async function enablePush(api: Api): Promise<void> {
   if (!pushSupported()) throw new Error('이 브라우저는 PC 푸시 알림을 지원하지 않습니다. 크롬이나 엣지에서 열어 주세요.')
   const key = await api.pushPublicKey()
   if (!key) throw new Error('체험 모드에서는 PC 푸시 알림을 쓸 수 없습니다.')
@@ -67,7 +67,7 @@ export async function enablePush(api: Api): Promise<void> {
   setPushOn(true)
 }
 
-export async function disablePush(api: Api): Promise<void> {
+async function disablePush(api: Api): Promise<void> {
   setPushOn(false)
   if (!pushSupported()) return
   const reg = await navigator.serviceWorker.getRegistration('/')
@@ -78,7 +78,7 @@ export async function disablePush(api: Api): Promise<void> {
 }
 
 /** 로그인할 때마다 구독 주인을 현재 사람으로 맞춤 (같은 PC 를 여럿이 쓰는 경우 포함) */
-export async function syncPush(api: Api): Promise<boolean> {
+async function syncPush(api: Api): Promise<boolean> {
   if (!pushSupported() || Notification.permission !== 'granted') return false
   const reg = await navigator.serviceWorker.getRegistration('/')
   const sub = await reg?.pushManager.getSubscription()
@@ -91,7 +91,7 @@ export async function syncPush(api: Api): Promise<boolean> {
   return true
 }
 
-export type PushState = 'unsupported' | 'demo' | 'off' | 'on' | 'denied'
+type PushState = 'unsupported' | 'demo' | 'off' | 'on' | 'denied'
 
 /** 알림 켜기 버튼용 상태 */
 export function usePush(api: Api) {
@@ -146,7 +146,7 @@ if (typeof window !== 'undefined') {
     listeners.forEach(f => f())
   })
 }
-export const isInstalledApp = () => typeof window !== 'undefined' && window.matchMedia('(display-mode: standalone)').matches
+const isInstalledApp = () => typeof window !== 'undefined' && window.matchMedia('(display-mode: standalone)').matches
 
 export function useInstall() {
   const [, setTick] = useState(0)

@@ -1,14 +1,14 @@
 import {COMPANY_LIMITS,SALES_SKILLS,SALES_SKILLS_DRAFT,playbookText,type MethodLearning,type SalesMethod} from './salesCompany.ts'
 import type {SalesExecutionApi,SalesContactEvidence} from './salesExecution'
 export interface StrategySource { id: string; name: string; source: string; evidence: string; source_url: string; source_updated_at: string | null }
-export interface StrategyStep { action: string; output: string; day: number }
+interface StrategyStep { action: string; output: string; day: number }
 export interface StrategyPreparation {research: string; proposal: string; contact_draft: string; checks: string[]}
-export interface StrategyHistory {title:string;category:string;status?:string;feedback?:string;result?:string}
+interface StrategyHistory {title:string;category:string;status?:string;feedback?:string;result?:string}
 export interface StrategyPlan {
   title: string; category: string; customer: string; opportunity: string; offer: string; why_now: string; approach: string;
   effect: string; resources: string; stop_rule: string; first_message: string; evidence_ids: string[]; questions: string[]; metrics: string[]; steps: StrategyStep[];
 }
-export interface StrategyTarget {source_id:string;name:string;kind:string;source:string;source_url:string;company_id:string|null;company:string;person_id:string|null;person:string;email:string;email_origin:string;status:string;next_action:string;outreach_ready:boolean}
+interface StrategyTarget {source_id:string;name:string;kind:string;source:string;source_url:string;company_id:string|null;company:string;person_id:string|null;person:string;email:string;email_origin:string;status:string;next_action:string;outreach_ready:boolean}
 export interface SalesStrategy {
   id: string; report_date: string; status: '기획 중' | '승인 대기' | '승인' | '수정 요청' | '보류' | '생성 실패';
   plan: StrategyPlan | null; sources: StrategySource[]; source_status: {source: string; status: string; source_at: string | null; note: string}[];
@@ -57,10 +57,10 @@ export interface SalesStrategyApi extends SalesExecutionApi {
   /** 인스타그램 다시 연결: 로그인 주소(15분 · 한 번) */
   instagramOauthStart(): Promise<string>;
 }
-export interface SalesOpsStep {step: string; label: string; last_ok: string|null; consecutive_fails: number; last_error: string|null}
-export interface SalesOpsProblem {step: string; label: string; expected: number; ok: number; fails: number}
-export interface SalesOpsStatus {streak: number; today: {day: string; healthy: boolean; problems: SalesOpsProblem[]; checked_at: string}|null; days: {day: string; healthy: boolean; final: boolean; partial: boolean; problems: number}[]; steps: SalesOpsStep[]}
-export interface InstagramStatus {token: boolean; app_secret: boolean; token_error?: string|null; expires_at?: string|null; verify_token: string|null; inbound: number; people: number; open_windows: number; last_inbound: string|null; sent: number}
+interface SalesOpsStep {step: string; label: string; last_ok: string|null; consecutive_fails: number; last_error: string|null}
+interface SalesOpsProblem {step: string; label: string; expected: number; ok: number; fails: number}
+interface SalesOpsStatus {streak: number; today: {day: string; healthy: boolean; problems: SalesOpsProblem[]; checked_at: string}|null; days: {day: string; healthy: boolean; final: boolean; partial: boolean; problems: number}[]; steps: SalesOpsStep[]}
+interface InstagramStatus {token: boolean; app_secret: boolean; token_error?: string|null; expires_at?: string|null; verify_token: string|null; inbound: number; people: number; open_windows: number; last_inbound: string|null; sent: number}
 export type RecipientScope='미정'|'거래·문의'|'공개 창구 포함'
 export interface AdAudienceRow {email: string; phone: string; segment: string}
 /** Google Ads Customer Match upload: English headers and E.164 phones. No Country column: Google accepts it only together with first name, last name and postcode (confirmed on upload 2026-11-16). */
@@ -173,7 +173,7 @@ export function parseStrategyPlan(text: string, sources: StrategySource[]): Stra
   return p
 }
 
-export interface SalesEventBrands { scope: string; brand_total: number; events: { id: string; title: string; state: 'no_page' | 'waiting' | 'reading' | 'retry' | 'complete' | 'partial' | 'blocked' | 'unavailable' | 'no_list'; note: string; brands: { id: string; name: string; role: 'participant' | 'sponsor' | null; known_client: boolean }[] }[] }
+interface SalesEventBrands { scope: string; brand_total: number; events: { id: string; title: string; state: 'no_page' | 'waiting' | 'reading' | 'retry' | 'complete' | 'partial' | 'blocked' | 'unavailable' | 'no_list'; note: string; brands: { id: string; name: string; role: 'participant' | 'sponsor' | null; known_client: boolean }[] }[] }
 /** One status line for the planning page: counts only, no raw data. */
 export function eventBrandSummary(o: SalesEventBrands): string {
   const found = o.events.filter(e => e.brands.length).length, hidden = o.events.filter(e => e.state === 'no_list').length, waiting = o.events.filter(e => ['waiting', 'reading', 'retry'].includes(e.state)).length, none = o.events.filter(e => e.state === 'no_page').length
