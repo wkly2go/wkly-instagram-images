@@ -5,7 +5,7 @@
 //    날짜 = 파일의 촬영(수정) 날짜 중 가장 이른 날, 장소가 없으면 'YYMMDD_<이름> 취재'
 //  - 기록: field_uploads (폴더 1곳 = 1줄, 같은 날 · 같은 장소면 같은 폴더에 더함)
 //  - 에이전트(콘텐츠 제작 팀)는 status='새 자료' 를 읽어 분류 · 기획에 쓰고 결과를 agent_note 에 남김 → 아래 목록에 보임
-import { useMemo, useRef, useState } from 'react'
+import { Fragment, lazy, Suspense, useMemo, useRef, useState } from 'react'
 import { ProjectOptions } from './ProjectOptions'
 import { Camera, ExternalLink, UploadCloud } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
@@ -14,6 +14,9 @@ import type { FieldUpload as Upload } from '../lib/types'
 import { useExplorerToken } from './DriveExplorer'
 import { useDriveToken } from './DriveFiles'
 import { Badge, Button } from './ui'
+
+// 현장 사진 격자 (2026-12-09 · 누를 때만 불러옴)
+const FieldPhotoGrid = lazy(() => import('./FieldPhotos').then(m => ({ default: m.FieldPhotoGrid })))
 
 const kst = (ms: number) => new Date(ms + 9 * 3600_000)
 const ymd = (ms: number) => kst(ms).toISOString().slice(0, 10)
@@ -35,6 +38,7 @@ export function FieldUploadBox() {
   const [memo, setMemo] = useState('')
   const [project, setProject] = useState('')
   const [more, setMore] = useState(false)
+  const [viewing, setViewing] = useState<string | null>(null)
   const [drag, setDrag] = useState(false)
   const [prog, setProg] = useState<{ done: number; total: number; ratio: number } | null>(null)
 
@@ -160,7 +164,8 @@ export function FieldUploadBox() {
             </thead>
             <tbody>
               {recent.map(u => (
-                <tr key={u.id}>
+                <Fragment key={u.id}>
+                <tr>
                   <td className="max">
                     <span className="strong">
                       {yymmdd(u.shot_on)} {u.place ?? `${profileName(u.uploaded_by)} 취재`}
@@ -175,11 +180,22 @@ export function FieldUploadBox() {
                     {u.agent_note && <span className="t-cap" style={{ display: 'block' }}>{u.agent_note}</span>}
                   </td>
                   <td>
-                    <a className="t-cap" href={u.folder_url} target="_blank" rel="noreferrer">
-                      열기 <ExternalLink size={11} />
-                    </a>
+                    {/* 드라이브로 보내지 않고 인트라넷 안에서 사진 · 영상 보기 (2026-12-09) */}
+                    <button type="button" className="t-cap link-btn" onClick={() => setViewing(v => (v === u.id ? null : u.id))} aria-expanded={viewing === u.id}>
+                      {viewing === u.id ? '접기' : '보기'}
+                    </button>
                   </td>
                 </tr>
+                {viewing === u.id && (
+                  <tr>
+                    <td colSpan={5}>
+                      <Suspense fallback={<span className="t-cap">불러오는 중…</span>}>
+                        <FieldPhotoGrid upload={u} />
+                      </Suspense>
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
               ))}
             </tbody>
           </table>

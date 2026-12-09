@@ -1,0 +1,20 @@
+/* 현장 사진 보기 (FieldPhotos.tsx · 열 때만 불러옴) — 색은 토큰만 */
+.fp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 6px; padding: 6px 0 10px; }
+.fp-thumb { position: relative; aspect-ratio: 1; padding: 0; border: 1px solid var(--fx-stroke); border-radius: 6px; overflow: hidden; background: var(--nm-face); cursor: pointer; }
+.fp-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fp-thumb:hover { border-color: var(--fx-stroke-strong); }
+.fp-ph { display: flex; width: 100%; height: 100%; align-items: center; justify-content: center; color: var(--tx-sub); }
+.fp-play { position: absolute; right: 6px; bottom: 6px; display: flex; padding: 4px; border-radius: 999px; background: var(--ink-strong); color: var(--nm-face); }
+.fp-group + .fp-group { border-top: 1px solid var(--fx-stroke); }
+.fp-head { display: flex; width: 100%; gap: 8px; align-items: center; padding: 8px 2px; border: 0; background: none; text-align: left; cursor: pointer; color: var(--tx-body); font: inherit; }
+.fp-viewer { position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; background: color-mix(in srgb, var(--nm-face) 97%, transparent); }
+.fp-bar { display: flex; gap: 8px; align-items: center; padding: 8px 12px; background: var(--nm-face); border-bottom: 1px solid var(--fx-stroke); }
+.fp-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 12px; }
+.fp-stage img, .fp-stage video { max-width: 100%; max-height: 100%; object-fit: contain; }
+.fp-nav { position: absolute; top: 50%; transform: translateY(-50%); display: flex; padding: 10px; border: 1px solid var(--fx-stroke); border-radius: 999px; background: var(--nm-face); color: var(--tx-body); cursor: pointer; }
+.fp-nav.prev { left: 12px; }
+.fp-nav.next { right: 12px; }
+@media (max-width: 640px) {
+  .fp-grid { grid-template-columns: repeat(3, 1fr); gap: 4px; }
+  .fp-nav { padding: 6px; }
+}
