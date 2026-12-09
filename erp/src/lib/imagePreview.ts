@@ -19,7 +19,7 @@ export const sitePreviewPath = (path: string): string | null =>
 
 const PREVIEW_TYPES = /^image\/(jpeg|png|webp|avif|gif)$/
 const PREVIEW_TYPES_COMPATIBLE = /^image\/(jpeg|png|webp|avif|gif|heic|heif)$/
-export type PreviewOptions = {
+type PreviewOptions = {
   /** 현장 사진용: WebP 로 저장하지 못하는 브라우저(아이폰 · 사파리)에서는 JPEG 로 만들고, HEIC 도 브라우저가 읽을 수 있으면 만든다 */
   compatible?: boolean
 }
@@ -29,7 +29,7 @@ export type PreviewOptions = {
  * - unsupported: 이 브라우저가 읽지 못하는 사진(형식 · 깨진 파일) → 오래(7일) 기억해 원본을 다시 받지 않는다
  * - transient: 시간 초과 · 캔버스 · 저장 형식 문제처럼 잠깐의 문제 → 잠시(10분) 뒤 다시 시도한다
  */
-export type PreviewFailure = 'unsupported' | 'transient'
+type PreviewFailure = 'unsupported' | 'transient'
 const failureOf = new WeakMap<Blob, PreviewFailure>()
 let lastFailure: PreviewFailure | null = null
 /** 그 사진(없으면 마지막으로 만든 사진)의 미리보기를 만들지 못한 까닭. 만들었거나 모르면 null */
@@ -95,7 +95,7 @@ export async function makeImagePreview(file: Blob, options: PreviewOptions = {})
 //     그다음부터는 누구에게나 작은 미리보기만 내려간다 (서버 작업 · 비용 없음).
 
 type KeyValueStore = { getItem(key: string): string | null; setItem(key: string, value: string): void }
-export type PreviewMissStore = { has(path: string): boolean; add(path: string): void; remove(path: string): void }
+type PreviewMissStore = { has(path: string): boolean; add(path: string): void; remove(path: string): void }
 export const PREVIEW_MISS_KEY = 'wkly-site-preview-miss'
 export const PREVIEW_MISS_RETRY_MS = 7 * 24 * 60 * 60 * 1000
 export const PREVIEW_MISS_MAX = 300
@@ -167,12 +167,12 @@ export function createPreviewMissStore(options: { storage?: KeyValueStore | null
 type SignedItem = { path?: string | null; signedUrl?: string | null; error?: string | null }
 type StorageFailure = { message?: string; status?: number; statusCode?: string | number; error?: string }
 /** Supabase 저장소(버킷) 기능 가운데 미리보기에 쓰는 것만 */
-export type PreviewBucket = {
+type PreviewBucket = {
   createSignedUrl(path: string, expiresIn: number): PromiseLike<{ data: { signedUrl: string } | null; error: unknown }>
   createSignedUrls(paths: string[], expiresIn: number): PromiseLike<{ data: SignedItem[] | null; error: unknown }>
   upload(path: string, body: Blob, options: { contentType: string; upsert: boolean }): PromiseLike<{ error: StorageFailure | null }>
 }
-export type SitePreviewOptions = {
+type SitePreviewOptions = {
   bucket(): PreviewBucket
   /** 서명 주소 캐시: 같은 경로를 동시에 · 다시 열어도 한 번만 서명한다 (실패는 캐시에 남기지 않음) */
   signed(path: string, load: () => Promise<string>): Promise<string>

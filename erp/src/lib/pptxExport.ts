@@ -2,12 +2,12 @@
 //  - 페이지(프레임)마다 슬라이드 한 장. 글은 파워포인트에서 고칠 수 있는 글 상자로, 나머지(도형 · 선 · 사진)는 그 쪽 그림 한 장으로
 //  - 슬라이드 크기는 첫 페이지 비율 (폭 13.333인치) · 크기가 다른 페이지는 가운데에 맞춰 넣음
 //  - 자리 계산은 순수 규칙(시험 tests/pptx-export.test.ts) · 파일 만들기는 pptxgenjs(MIT · 내보낼 때만 불러옴)
-export const PPT_W_IN = 13.333
+const PPT_W_IN = 13.333
 
-export interface PptFrame { x: number; y: number; width: number; height: number }
-export interface PptTextEl { x: number; y: number; width: number; height: number; text: string; fontSize: number; fontFamily?: number; textAlign?: string; strokeColor?: string; angle?: number; opacity?: number }
-export interface PptText { text: string; x: number; y: number; w: number; h: number; fontSize: number; color: string; align: 'left' | 'center' | 'right'; bold: boolean; rotate: number }
-export interface PptFit { scale: number; ox: number; oy: number; w: number; h: number }
+interface PptFrame { x: number; y: number; width: number; height: number }
+interface PptTextEl { x: number; y: number; width: number; height: number; text: string; fontSize: number; fontFamily?: number; textAlign?: string; strokeColor?: string; angle?: number; opacity?: number }
+interface PptText { text: string; x: number; y: number; w: number; h: number; fontSize: number; color: string; align: 'left' | 'center' | 'right'; bold: boolean; rotate: number }
+interface PptFit { scale: number; ox: number; oy: number; w: number; h: number }
 
 /** 페이지를 슬라이드 안에 맞춤 (인치) */
 export function pptFit(frame: PptFrame, slideW: number, slideH: number): PptFit {
@@ -46,7 +46,7 @@ export function pptTexts(frame: PptFrame, texts: readonly PptTextEl[], fit: PptF
   return out
 }
 
-export interface PptSlide { image: string; frame: PptFrame; texts: PptTextEl[] }
+interface PptSlide { image: string; frame: PptFrame; texts: PptTextEl[] }
 /** 슬라이드 묶음 → .pptx (Blob) */
 export async function buildPptx(slides: PptSlide[], title: string): Promise<Blob> {
   if (!slides.length) throw new Error('내보낼 페이지가 없습니다.')

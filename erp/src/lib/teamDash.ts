@@ -2,14 +2,14 @@
 // 이미 있는 자료(근태 · 외근/재택 신청 · 휴가 · 업무 일지 · 할 일)만 셈 · 시험 tests/team-dash.test.ts
 import { addDays, mondayOf } from './date.ts'
 
-export interface TdPerson { id: string; name: string; title?: string | null }
-export interface TdAttendance { user_id: string; day: string; first_at: string; kind?: string | null }
-export interface TdPlan { user_id: string; day: string; kind: string; status: string }
-export interface TdLeave { profile_id: string; kind: string; start_date: string; end_date: string; status: string }
-export interface TdLog { user_id: string | null; log_date: string; minutes?: number | null }
-export interface TdTask { assignee_id: string | null; due_date: string | null; status: string }
+interface TdPerson { id: string; name: string; title?: string | null }
+interface TdAttendance { user_id: string; day: string; first_at: string; kind?: string | null }
+interface TdPlan { user_id: string; day: string; kind: string; status: string }
+interface TdLeave { profile_id: string; kind: string; start_date: string; end_date: string; status: string }
+interface TdLog { user_id: string | null; log_date: string; minutes?: number | null }
+interface TdTask { assignee_id: string | null; due_date: string | null; status: string }
 
-export type TdState = '출근' | '외근' | '재택' | '현장 직출' | '휴가' | '미출근'
+type TdState = '출근' | '외근' | '재택' | '현장 직출' | '휴가' | '미출근'
 const OUT = ['외근', '재택', '현장 직출']
 const onLeave = (leave: readonly TdLeave[], id: string, day: string) => leave.find(l => l.profile_id === id && l.status === '승인' && l.start_date <= day && day <= l.end_date)
 const planOf = (plans: readonly TdPlan[], id: string, day: string) => plans.find(p => p.user_id === id && p.day === day && p.status === '승인')
@@ -23,7 +23,7 @@ export function stateOf(id: string, day: string, att: readonly TdAttendance[], p
   return a ? '출근' : '미출근'
 }
 
-export interface TdRow { id: string; name: string; title: string; state: TdState; firstAt: string | null; logs: number; minutes: number; open: number; late: number }
+interface TdRow { id: string; name: string; title: string; state: TdState; firstAt: string | null; logs: number; minutes: number; open: number; late: number }
 /** 오늘 팀원 한 줄씩: 상태 · 출근 시각 · 오늘 일지 · 남은 할 일 · 지연. 미출근 → 지연 많은 순 */
 export function todayRows(people: readonly TdPerson[], att: readonly TdAttendance[], plans: readonly TdPlan[], leave: readonly TdLeave[], logs: readonly TdLog[], tasks: readonly TdTask[], today: string): TdRow[] {
   const rank: Record<TdState, number> = { 미출근: 0, 휴가: 1, 외근: 2, '현장 직출': 2, 재택: 2, 출근: 3 }
@@ -39,7 +39,7 @@ export function todayRows(people: readonly TdPerson[], att: readonly TdAttendanc
   }).sort((a, b) => rank[a.state] - rank[b.state] || b.late - a.late || a.name.localeCompare(b.name, 'ko'))
 }
 
-export interface TdKpis { total: number; present: number; out: number; leave: number; absent: number; logged: number; pending: number }
+interface TdKpis { total: number; present: number; out: number; leave: number; absent: number; logged: number; pending: number }
 export function teamKpis(rows: readonly TdRow[], plans: readonly TdPlan[], leave: readonly TdLeave[]): TdKpis {
   const n = (...s: TdState[]) => rows.filter(r => s.includes(r.state)).length
   return {
@@ -49,7 +49,7 @@ export function teamKpis(rows: readonly TdRow[], plans: readonly TdPlan[], leave
   }
 }
 
-export interface TdDay { date: string; office: number; out: number; leave: number }
+interface TdDay { date: string; office: number; out: number; leave: number }
 /** 지난 14일(오늘 포함) 날마다 사무실 출근 · 외근/재택 · 휴가 인원 */
 export function attendanceFlow(people: readonly TdPerson[], att: readonly TdAttendance[], plans: readonly TdPlan[], leave: readonly TdLeave[], today: string, days = 14): TdDay[] {
   return Array.from({ length: days }, (_, i) => addDays(today, i - days + 1)).map(date => {
@@ -58,7 +58,7 @@ export function attendanceFlow(people: readonly TdPerson[], att: readonly TdAtte
   })
 }
 
-export interface TdLogRow { id: string; name: string; count: number; minutes: number; days: number }
+interface TdLogRow { id: string; name: string; count: number; minutes: number; days: number }
 /** 이번 주(월~오늘) 업무 일지: 사람마다 건수 · 시간 · 적은 날 수 */
 export function weekLogs(people: readonly TdPerson[], logs: readonly TdLog[], weekStart: string, today: string): TdLogRow[] {
   return people.map(p => {
@@ -67,7 +67,7 @@ export function weekLogs(people: readonly TdPerson[], logs: readonly TdLog[], we
   }).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'ko'))
 }
 
-export interface TdAhead { date: string; items: { who: string; label: string; pending: boolean }[] }
+interface TdAhead { date: string; items: { who: string; label: string; pending: boolean }[] }
 /** 앞으로 7일: 휴가 · 외근/재택/현장 직출 (승인 + 대기) */
 export function aheadWeek(people: readonly TdPerson[], plans: readonly TdPlan[], leave: readonly TdLeave[], today: string): TdAhead[] {
   const name = (id: string) => people.find(p => p.id === id)?.name ?? ''
