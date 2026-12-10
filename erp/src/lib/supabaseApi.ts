@@ -1663,6 +1663,17 @@ export function createSupabaseApi(url: string, key: string): Api {
       const { error } = await sb.from('project_docs').delete().eq('id', id)
       if (error) throw new ApiError(error.message)
     },
+    async listPayeeBankbooks() {
+      const { data, error } = await sb.from('payee_book').select('payee_key, bankbook_url, bankbook_name').not('bankbook_url', 'is', null).limit(2000)
+      if (error) throw new ApiError(error.message)
+      const out: Record<string, { url: string; name: string | null }> = {}
+      for (const r of (data ?? []) as { payee_key: string; bankbook_url: string; bankbook_name: string | null }[]) out[r.payee_key] = { url: r.bankbook_url, name: r.bankbook_name }
+      return out
+    },
+    async setPayeeBankbook(payee, url, name) {
+      const { error } = await sb.rpc('payee_bankbook_set', { p_payee: payee, p_url: url, p_name: name })
+      if (error) throw new ApiError(error.message)
+    },
     async listOrderLines(projectId) {
       const { data, error } = await sb.from('project_order_lines').select('*').eq('project_id', projectId).order('created_at').order('sort').limit(2000)
       if (error) throw new ApiError(error.message)

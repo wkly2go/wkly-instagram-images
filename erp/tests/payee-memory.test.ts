@@ -28,3 +28,10 @@ test('매출(수금) 줄의 공사구분 · 계약 형태는 매입에 옮기지
   const m = payeeMemory([p({ payee: '사바', direction: '수금', category: '광고주', contract_type: '세금계산서' })], '사바')
   assert.equal(m.category, undefined)
 })
+
+test('payeeKey 는 DB private.payee_key 와 같은 규칙 (통장사본 찾기)', async () => {
+  const { payeeKey } = await import('../src/lib/payeeMemory.ts')
+  assert.equal(payeeKey('(주) 이미지 칼라'), '이미지칼라')
+  assert.equal(payeeKey('㈜ABC 주식회사'), 'abc')
+  assert.equal(payeeKey(null), '')
+})
