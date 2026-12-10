@@ -5,6 +5,7 @@ import { TextLinks } from './ui'
 import { useAction, useApp } from '../lib/app'
 import { manwon, nextMonday, shortDate, todayKey, weekday } from '../lib/date'
 import { maskAccount, sameName } from '../lib/finance'
+import { payeeMemory } from '../lib/payeeMemory'
 import { CONTRACT_TYPES, LABOR_TYPES, PAYMENT_STAGES, PAYMENT_STATUSES, type BudgetLine, type Client, type ContractType, type Payment, type Project } from '../lib/types'
 import { Button, Field, Modal } from './ui'
 import { ask } from './Ask'
@@ -90,9 +91,23 @@ export function PaymentForm({
     setVatIncluded(taxed)
     set({ contract_type: t, tax_invoice: noInvoice ? '해당 없음' : f.tax_invoice === '해당 없음' ? '미발행' : f.tax_invoice, vat: taxed ? Math.round((f.amount ?? 0) / 11) : 0 })
   }
+  // 협력업체 기억 (대표 지시 2026-12-10): 업체 이름을 넣으면 예전 결제의 계좌 · 공사구분을 빈 칸에 바로 채움
+  const [filled, setFilled] = useState('')
   const setPayee = (name: string) => {
     const c = clients.find(x => x.name === name.trim()) ?? clients.find(x => sameName(x.name, name))
-    set({ payee: name || null, client_id: c ? c.id : f.client_id && clients.find(x => x.id === f.client_id)?.name !== name ? null : f.client_id })
+    const patch: Partial<Payment> = { payee: name || null, client_id: c ? c.id : f.client_id && clients.find(x => x.id === f.client_id)?.name !== name ? null : f.client_id }
+    const m = payeeMemory(payments, name, f.id)
+    const got: string[] = []
+    if (!f.account_no && m.account_no) {
+      Object.assign(patch, { bank_name: f.bank_name || m.bank_name, account_no: m.account_no, account_holder: f.account_holder || m.account_holder })
+      got.push('계좌')
+    }
+    if (!f.category && m.category && f.direction !== '수금') {
+      patch.category = m.category
+      got.push('공사구분')
+    }
+    setFilled(got.length ? `${got.join(' · ')}를 예전 결제에서 채웠습니다` : '')
+    set(patch)
   }
   const autoDue = isPay && !f.due_date && f.requested_date ? nextMonday(f.requested_date) : null
 
@@ -259,7 +274,7 @@ export function PaymentForm({
         {isPay && (
           <section className="pf-sec">
             <div className="row">
-              <span className="pf-label grow">입금 계좌</span>
+              <span className="pf-label grow">입금 계좌{filled && <span className="t-cap t-sub"> · {filled}</span>}</span>
               {lastAccount && (
                 <Button kind="outline" size="sm" onClick={() => set({ bank_name: lastAccount.bank_name, account_no: lastAccount.account_no, account_holder: lastAccount.account_holder })}>
                   지난 계좌 사용 ({lastAccount.bank_name} {maskAccount(lastAccount.account_no)})
