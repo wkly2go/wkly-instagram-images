@@ -14,6 +14,8 @@ export interface FlatEl {
   font?: string; weight?: number
   name?: string; frame?: string
   points?: [number, number][]
+  /** 잠금 (PDF 쪽 바탕 그림) */
+  locked?: boolean
 }
 export interface FigmaContent {
   frames: { id: string; els: FlatEl[]; truncated: boolean }[]
@@ -44,7 +46,7 @@ export function figmaToSkeleton(c: FigmaContent, at: { x: number; y: number }, s
   const now = Date.now()
   for (const e of all) {
     if (e.kind === 'frame') continue
-    const base = { id: sid(e.id), x: e.x + dx, y: e.y + dy, opacity: op(e.opacity) }
+    const base = { id: sid(e.id), x: e.x + dx, y: e.y + dy, opacity: op(e.opacity), ...(e.locked ? { locked: true } : {}) }
     let el: Record<string, unknown> | null = null
     if (e.kind === 'rect' || e.kind === 'ellipse') {
       el = {
