@@ -4,9 +4,9 @@
 //  잇는 규칙: 콘텐츠는 저장할 때 붙는 꼬리표 이름(campaignSlug(제목)), 광고는 캠페인 번호(추적 링크) 또는 캠페인 제목에서 만든 이름(메타 광고 주소).
 import { campaignSlug } from './utmLinks.ts'
 
-export interface TagRow { campaign: string; source: string; inquiries: number; direct: number; projects: number; won: number; last_at: string; project_ids?: string[] }
+interface TagRow { campaign: string; source: string; inquiries: number; direct: number; projects: number; won: number; last_at: string; project_ids?: string[] }
 /** 문의와 이어진 프로젝트 (amount = 프로젝트 화면의 매출 계약 금액 · 비어 있으면 null · quoted = 인트라넷 견적이 있음) */
-export interface LinkedProject { id: string; status: string; amount: number | null; quoted: boolean }
+interface LinkedProject { id: string; status: string; amount: number | null; quoted: boolean }
 export interface CreativeSource {
   days: number
   tags: TagRow[]
@@ -16,8 +16,8 @@ export interface CreativeSource {
   contents: { id: string; title: string; status: string; updated_at: string; channels: { channel: string; status: string; url: string }[] }[]
   campaigns: { id: string; title: string; platform: string; status: string }[]
 }
-export type CreativeKind = '콘텐츠' | '광고' | '꼬리표'
-export interface CreativeRow {
+type CreativeKind = '콘텐츠' | '광고' | '꼬리표'
+interface CreativeRow {
   key: string; kind: CreativeKind; title: string; link: string | null
   /** 게시한 채널 (콘텐츠) · 매체 (광고) */
   placed: string[]
@@ -27,7 +27,7 @@ export interface CreativeRow {
   money: Money
 }
 export interface Money { projects: number; quoted: number; wonProjects: number; wonAmount: number; wonPriced: number }
-export interface CreativeReport {
+interface CreativeReport {
   rows: CreativeRow[]
   /** 꼬리표가 붙은 문의 합계와 그중 소재와 이어진 건수 */
   tagged: number; matched: number
@@ -39,10 +39,10 @@ export interface CreativeReport {
   days: number
 }
 
-export const WON_STATUSES = ['진행', '완료']
+const WON_STATUSES = ['진행', '완료']
 
 /** 프로젝트 번호 묶음 → 견적 · 수주 · 금액 (같은 번호는 한 번만 · 목록에 없는 번호는 프로젝트 수에만) */
-export function moneyFor(ids: Iterable<string>, projects: LinkedProject[] | undefined): Money {
+function moneyFor(ids: Iterable<string>, projects: LinkedProject[] | undefined): Money {
   const byId = new Map((projects ?? []).map(p => [p.id, p]))
   const m: Money = { projects: 0, quoted: 0, wonProjects: 0, wonAmount: 0, wonPriced: 0 }
   for (const id of new Set(ids)) {

@@ -1,6 +1,6 @@
 // DB 스키마(supabase/migrations)와 1:1로 맞춘 타입
 
-export type Role = 'admin' | 'member'
+type Role = 'admin' | 'member'
 
 export const TODAY_STATUSES = ['출근', '외근', '미팅', '재택', '휴가', '퇴근'] as const
 export type TodayStatus = (typeof TODAY_STATUSES)[number]
@@ -50,7 +50,7 @@ export interface HrRecord {
 
 export const LEAVE_KINDS = ['연차', '반차', '병가', '경조사', '기타'] as const
 export type LeaveKind = (typeof LEAVE_KINDS)[number]
-export type LeaveStatus = '신청' | '승인' | '반려'
+type LeaveStatus = '신청' | '승인' | '반려'
 
 /** 휴가: 본인 신청 → 관리자 승인. 연차 · 반차만 연차에서 차감 */
 export interface LeaveRecord {
@@ -270,7 +270,7 @@ export interface AttendanceMonthRow {
   leave_days: number
   absent_days: number
 }
-export const CHECKIN_KINDS = ['출근', '외근', '재택', '현장 직출'] as const
+const CHECKIN_KINDS = ['출근', '외근', '재택', '현장 직출'] as const
 export type CheckinKind = (typeof CHECKIN_KINDS)[number]
 /** 휴대폰 출근 체크 (위치는 본인 · 관리자만) */
 export interface AttendanceCheckin {
@@ -328,7 +328,7 @@ export interface Contact {
 }
 
 export const PROJECT_CATEGORIES = ['팝업', '캠페인', '콘텐츠', '설계', '기타'] as const
-export type ProjectCategory = (typeof PROJECT_CATEGORIES)[number]
+type ProjectCategory = (typeof PROJECT_CATEGORIES)[number]
 /** NIC = Not In Contract (계약 전) */
 // '제안서 작성' (2026-12-05 대표 '견적중 버튼 만들어' → '견적 진행' → 같은 날 '제안서 작성으로 변경해') = 문의 다음 · 견적 제출 앞 · 열린 프로젝트
 // '견적 제출' (2026-12-04 대표 지시 '견적 제출 항목 만들어') = 문의 다음 · 진행 앞 · 열린 프로젝트(대화방 유지 · 고르기 목록에 보임)
@@ -599,16 +599,16 @@ export function approvalKindOf(title: string): (typeof APPROVAL_KINDS)[number] {
   return '기타'
 }
 export type ApprovalKind = (typeof APPROVAL_KINDS)[number]
-export const APPROVAL_STATUSES = ['대기', '승인', '반려', '취소'] as const
+const APPROVAL_STATUSES = ['대기', '승인', '반려', '취소'] as const
 export type ApprovalStatus = (typeof APPROVAL_STATUSES)[number]
 
-export interface MailPayload {
+interface MailPayload {
   to?: string
   subject?: string
   body?: string
 }
 
-export interface ReportPayload {
+interface ReportPayload {
   date?: string
   user_id?: string
 }
@@ -677,8 +677,8 @@ export interface ProjectFinance {
   updated_at: string
 }
 
-export const PAYMENT_DIRECTIONS = ['수금', '지급'] as const
-export type PaymentDirection = (typeof PAYMENT_DIRECTIONS)[number]
+const PAYMENT_DIRECTIONS = ['수금', '지급'] as const
+type PaymentDirection = (typeof PAYMENT_DIRECTIONS)[number]
 /** 예정(요청) → 대기 → 완료 / 보류 / 취소. 청구는 수금(계산서 발행 후 입금 대기)용 */
 export const PAYMENT_STATUSES = ['예정', '청구', '대기', '완료', '보류', '취소'] as const
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number]
@@ -694,12 +694,12 @@ export type TaxInvoiceState = (typeof TAX_INVOICE_STATES)[number]
 export const PAYMENT_STAGES = ['계약금', '선금', '중도금', '잔금', '추가', '환불'] as const
 
 /** 구독 서비스 · 프로그램 (구독료 관리) */
-export const SUB_CATEGORIES = ['디자인', '협업 · 문서', 'AI', '개발 · 서버', '마케팅 · SNS', '회계 · 세무', '통신', '기타'] as const
-export type SubCategory = (typeof SUB_CATEGORIES)[number]
-export const SUB_CYCLES = ['월', '년', '1회'] as const
-export type SubCycle = (typeof SUB_CYCLES)[number]
-export const SUB_STATUSES = ['사용 중', '해지 예정', '해지'] as const
-export type SubStatus = (typeof SUB_STATUSES)[number]
+const SUB_CATEGORIES = ['디자인', '협업 · 문서', 'AI', '개발 · 서버', '마케팅 · SNS', '회계 · 세무', '통신', '기타'] as const
+type SubCategory = (typeof SUB_CATEGORIES)[number]
+const SUB_CYCLES = ['월', '년', '1회'] as const
+type SubCycle = (typeof SUB_CYCLES)[number]
+const SUB_STATUSES = ['사용 중', '해지 예정', '해지'] as const
+type SubStatus = (typeof SUB_STATUSES)[number]
 /** 전자세금계산서 (홈택스 목록 엑셀 가져오기 · 관리자 전용) */
 export interface TaxInvoice {
   id: string
@@ -858,7 +858,7 @@ export interface AdminOverview {
 
 // ---------- 자료실 ----------
 export const RESEARCH_KINDS = ['거래처 리포트', '팝업', '브랜드', '트렌드', '경쟁사', '인터뷰', '기타'] as const
-export type ResearchKind = (typeof RESEARCH_KINDS)[number]
+type ResearchKind = (typeof RESEARCH_KINDS)[number]
 export const RESEARCH_STATUSES = ['새 자료', '검토 완료', '활용', '보관'] as const
 export type ResearchStatus = (typeof RESEARCH_STATUSES)[number]
 
@@ -898,9 +898,9 @@ export interface ReportTemplate {
 }
 
 export const CONTACT_SOURCES = ['공식 홈페이지', '보도자료', '명함·미팅', '받은 메일', '소개', '에이전트 리서치', '기타'] as const
-export type ContactSource = (typeof CONTACT_SOURCES)[number]
+type ContactSource = (typeof CONTACT_SOURCES)[number]
 export const LEAD_STATUSES = ['신규', '연락함', '회신', '미팅', '거래 전환', '보류'] as const
-export type LeadStatus = (typeof LEAD_STATUSES)[number]
+type LeadStatus = (typeof LEAD_STATUSES)[number]
 
 export interface BrandContact {
   id: string
@@ -954,7 +954,7 @@ export interface AgentToken {
   revoked_at: string | null
 }
 
-export const NOTIFICATION_KINDS = ['할 일', '알람', '승인', '일일 보고', '멘션', '시스템', '결제'] as const
+const NOTIFICATION_KINDS = ['할 일', '알람', '승인', '일일 보고', '멘션', '시스템', '결제'] as const
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number]
 
 export interface AppNotification {
@@ -973,7 +973,7 @@ export type Draft<T> = Partial<T>
 
 // ---------- Claude AI 에이전트 · 광고 ----------
 export const AGENT_VERDICTS = ['완료', '변동 없음', '일부 실패', '실패', '미실행', '진행 중'] as const
-export type AgentVerdict = (typeof AGENT_VERDICTS)[number]
+type AgentVerdict = (typeof AGENT_VERDICTS)[number]
 export interface AgentJob {
   trigger_id: string
   name: string
@@ -1005,7 +1005,7 @@ export interface AgentReport {
   link: string | null
   created_at: string
 }
-export const AGENT_ACTIONS = ['지금 실행', '일시정지', '재개', '시간 변경', '지시 수정'] as const
+const AGENT_ACTIONS = ['지금 실행', '일시정지', '재개', '시간 변경', '지시 수정'] as const
 export type AgentAction = (typeof AGENT_ACTIONS)[number]
 export interface AgentJobRequest {
   id: string
@@ -1075,8 +1075,8 @@ export interface AdCampaign {
   flags: string | null
   checked_at: string
 }
-export const AD_SIDES = ['우리', '경쟁사', '해외'] as const
-export type AdSide = (typeof AD_SIDES)[number]
+const AD_SIDES = ['우리', '경쟁사', '해외'] as const
+type AdSide = (typeof AD_SIDES)[number]
 export interface AdCreative {
   id: string
   side: AdSide
@@ -1100,7 +1100,7 @@ export interface AdCreative {
 }
 export const SEO_KINDS = ['SEO', 'AEO', 'GEO'] as const
 export type SeoKind = (typeof SEO_KINDS)[number]
-export const SEO_STATUSES = ['양호', '주의', '미흡', '미측정'] as const
+const SEO_STATUSES = ['양호', '주의', '미흡', '미측정'] as const
 export type SeoStatus = (typeof SEO_STATUSES)[number]
 /** 검색 노출 점검 항목 측정값 (0031) */
 export interface SeoCheck {
@@ -1115,7 +1115,7 @@ export interface SeoCheck {
   source: string | null
   updated_at: string
 }
-export const AD_REPORT_KINDS = ['일일 보고', '경쟁사 분석', '해외 사례'] as const
+const AD_REPORT_KINDS = ['일일 보고', '경쟁사 분석', '해외 사례'] as const
 export type AdReportKind = (typeof AD_REPORT_KINDS)[number]
 export interface AdReport {
   id: string
@@ -1151,7 +1151,7 @@ export interface SiteMaterial {
   amount: number
   vendor: string
 }
-export interface SitePhoto {
+interface SitePhoto {
   label: string
   /** 링크 사진(드라이브 등) 또는 업로드 사진의 서명 링크 (드라이브 저장 작업이 내려받음) */
   url: string
@@ -1352,8 +1352,8 @@ export interface LedgerStatus {
 }
 
 // ---------- 자재 입출고 (0068) ----------
-export const MATERIAL_MOVE_KINDS = ['입고', '출고', '반품'] as const
-export type MaterialMoveKind = (typeof MATERIAL_MOVE_KINDS)[number]
+const MATERIAL_MOVE_KINDS = ['입고', '출고', '반품'] as const
+type MaterialMoveKind = (typeof MATERIAL_MOVE_KINDS)[number]
 /** 증빙: 세금계산서 · 카드 · 현금영수증은 부가세 10% 포함, 간이영수증 · 현금은 부가세 없음 */
 export const EVIDENCE_KINDS = ['세금계산서', '카드', '현금영수증', '간이영수증', '현금'] as const
 export type EvidenceKind = (typeof EVIDENCE_KINDS)[number]
@@ -1474,7 +1474,7 @@ export interface SlackLink {
   /** 마지막 가져오기에서 막힌 이유 (없으면 정상) */
   last_error?: string | null
 }
-export interface SlackFile {
+interface SlackFile {
   name: string
   mime: string
   size: number

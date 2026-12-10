@@ -37,7 +37,7 @@ export interface Money {
 /** 프로젝트 하나의 돈 흐름. payments·lines 는 그 프로젝트 것만 넘긴다. */
 /** 금액 기준 (대표 지시 2026-11-02 "매출은 부가세 별도로"): 매출(계약 · 수금)은 부가세 별도(공급가), 매입(지급)은 부가세 포함으로 보여 줌.
  *  마진은 양쪽 모두 공급가로 계산 (매출 공급가 − 매입 공급가). 계약 · 예산은 공급가로 저장돼 있음 */
-export const VAT_INCL = (supplyAmount: number) => Math.round(supplyAmount * 1.1)
+const VAT_INCL = (supplyAmount: number) => Math.round(supplyAmount * 1.1)
 export function projectMoney(fin: ProjectFinance | undefined, payments: Payment[], lines: BudgetLine[], today: string): Money {
   const inflow = payments.filter(p => p.direction === '수금' && !p.is_estimate && p.status !== '취소')
   const outflow = payments.filter(isCost)
@@ -76,7 +76,7 @@ export function projectMoney(fin: ProjectFinance | undefined, payments: Payment[
   }
 }
 
-export interface CategoryRow {
+interface CategoryRow {
   category: string
   /** 이 공사 구분의 예산 줄 (업체별로 여러 줄일 수 있음) */
   lines: BudgetLine[]
@@ -126,7 +126,7 @@ function row(category: string, lines: BudgetLine[], payee: string | null, budget
   return { category, lines, payee, budget, contract, done, open, estimate, spent, over: Math.max(0, spent - budget), rate: budget > 0 ? (spent / budget) * 100 : null }
 }
 
-export interface VendorRow {
+interface VendorRow {
   key: string
   name: string
   clientId: string | null
@@ -179,7 +179,7 @@ export function upcomingPayments(payments: Payment[], today: string, days = 14):
   return payments.filter(p => isOpen(p) && p.due_date && p.due_date <= until).sort((a, b) => (a.due_date ?? '').localeCompare(b.due_date ?? ''))
 }
 
-export interface AdvanceGroup {
+interface AdvanceGroup {
   by: string
   items: Payment[]
   total: number
@@ -197,7 +197,7 @@ export const isLabor = (p: Payment) => p.direction === '지급' && p.status !== 
 /** 인력업체(세금계산서 받는 업체) 지급분: 개인 노무비와 세무 처리가 다름 */
 export const isAgency = (p: Payment) => isLabor(p) && p.contract_type != null && !LABOR_TYPES.includes(p.contract_type as never)
 
-export interface LaborMonth {
+interface LaborMonth {
   month: string
   people: number
   total: number
@@ -242,7 +242,7 @@ export function runMonday(today: string): string {
   return new Date(Date.UTC(y, m - 1, d)).getUTCDay() === 1 ? today : nextMonday(today)
 }
 
-export interface RunGroup {
+interface RunGroup {
   key: string
   holder: string
   bank: string | null
@@ -273,7 +273,7 @@ export function paymentRun(payments: Payment[], date: string): { groups: RunGrou
   }
 }
 
-export interface PaymentCheck {
+interface PaymentCheck {
   key: string
   title: string
   why: string
@@ -314,7 +314,7 @@ export function paymentChecks(payments: Payment[], lines: BudgetLine[], projects
 }
 
 /** 업체(받는 사람)별 계약 · 지급 진행 (공급가액). 대표 지시 2026-10-29 "계약이 된 건지, 몇 프로 지급했는지, 남은 금액이 얼마인지" */
-export interface ContractRow {
+interface ContractRow {
   key: string
   projectId: string | null
   payee: string
@@ -383,7 +383,7 @@ export function contractRows(payments: Payment[], lines: BudgetLine[]): Contract
 }
 
 /** 노무비 사람별 합계 */
-export interface LaborPerson {
+interface LaborPerson {
   key: string
   name: string
   types: string[]
