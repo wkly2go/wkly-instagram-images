@@ -18,6 +18,7 @@ import { uploadLarge } from '../lib/gdrive'
 import { clientEstimates, docLabel, vendorDocName, vendorEstimates } from '../lib/vendorDocs'
 import { manwon, todayKey } from '../lib/date'
 import { SALES_CATEGORY, categoryForDirection, isDone, withSalesCategory } from '../lib/finance'
+import { payeeMemory } from '../lib/payeeMemory'
 import { CONTRACT_TYPES, type BudgetLine, type Payment, type ProjectFinance } from '../lib/types'
 import { Button } from './ui'
 import { openVendor } from './RightSchedule'
@@ -320,9 +321,8 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
   const blank = { dir: '지급' as Payment['direction'], category: '', payee: '', title: '', contractType: '' as string, bank: '', account: '', holder: '', contract: '', pre: '', preReq: today, invoice: '미발행' as Payment['tax_invoice'], memo: '' }
   const [d, setD] = useState(blank)
   const remember = (name: string) => {
-    const prev = [...all].filter(p => p.payee?.trim() === name.trim()).sort((a, b) => b.created_at.localeCompare(a.created_at))
-    const acc = prev.find(p => p.account_no)
-    setD(x => ({ ...x, bank: x.bank || acc?.bank_name || '', account: x.account || acc?.account_no || '', holder: x.holder || acc?.account_holder || '', contractType: x.contractType || prev[0]?.contract_type || '', category: x.category || prev[0]?.category || '' }))
+    const m = payeeMemory(all, name)
+    setD(x => ({ ...x, bank: x.bank || m.bank_name || '', account: x.account || m.account_no || '', holder: x.holder || m.account_holder || '', contractType: x.contractType || m.contract_type || '', category: x.category || m.category || '' }))
   }
   const add = async () => {
     const payee = d.payee.trim()
@@ -797,7 +797,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
               </select>,
             )}
             {field('공사구분', <input className="input" list="vs-cat" value={d.category} onChange={e => setD({ ...d, category: e.target.value })} onKeyDown={enter} />)}
-            {field('업체명', <input className="input" list="vs-payee" value={d.payee} onChange={e => setD({ ...d, payee: e.target.value })} onBlur={e => remember(e.target.value)} onKeyDown={enter} autoFocus />)}
+            {field('업체명', <input className="input" list="vs-payee" value={d.payee} onChange={e => { setD({ ...d, payee: e.target.value }); if (payees.includes(e.target.value)) remember(e.target.value) }} onBlur={e => remember(e.target.value)} onKeyDown={enter} autoFocus />)}
             {field('항목', <input className="input" value={d.title} onChange={e => setD({ ...d, title: e.target.value })} onKeyDown={enter} />, true)}
             {field(
               '계약형태',

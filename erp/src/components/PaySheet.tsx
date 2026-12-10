@@ -9,6 +9,7 @@ import { MoreHorizontal, Plus } from 'lucide-react'
 import { useAction, useApp } from '../lib/app'
 import { todayKey } from '../lib/date'
 import { categoryForDirection, isOverdue, supply, withSalesCategory } from '../lib/finance'
+import { payeeMemory } from '../lib/payeeMemory'
 import { CONTRACT_TYPES, PAYMENT_STATUSES, TAX_INVOICE_STATES, type Payment } from '../lib/types'
 import { Button } from './ui'
 
@@ -23,17 +24,8 @@ const autoVat = (amount: number, type: Payment['contract_type']) => (type === '�
 
 type Patch = Partial<Payment>
 
-/** 같은 업체의 가장 최근 결제에서 계좌 · 계약형태 · 공사구분 */
-const remember = (all: Payment[], payee: string): Patch => {
-  const name = payee.trim()
-  if (!name) return {}
-  const prev = [...all].filter(p => p.payee?.trim() === name).sort((a, b) => b.created_at.localeCompare(a.created_at))
-  const acc = prev.find(p => p.account_no)
-  const out: Patch = {}
-  if (acc) Object.assign(out, { bank_name: acc.bank_name, account_no: acc.account_no, account_holder: acc.account_holder })
-  if (prev[0]) Object.assign(out, { contract_type: prev[0].contract_type, category: prev[0].category, client_id: prev[0].client_id })
-  return out
-}
+/** 같은 업체의 가장 최근 결제에서 계좌 · 계약형태 · 공사구분 (이름이 조금 달라도 · lib/finance payeeMemory) */
+const remember = (all: Payment[], payee: string): Patch => payeeMemory(all, payee)
 
 export function PaySheet({ rows, all, projectId, sel, setSel, onOpen }: { rows: Payment[]; all: Payment[]; projectId: string; sel: Set<string>; setSel: (s: Set<string>) => void; onOpen: (p: Payment) => void }) {
   const { api } = useApp()
