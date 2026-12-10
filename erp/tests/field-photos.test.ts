@@ -22,3 +22,20 @@ test('labels and urls', () => {
   assert.equal(stepIndex(0, -1, 3), 2)
   assert.equal(stepIndex(2, 1, 3), 0)
 })
+
+test('siteFolders groups drive site photos by folder (NFD paths too)', async () => {
+  const { siteFolders, needsThumbView } = await import('../src/lib/fieldPhotos.ts')
+  const nfd = '03.현장일보/01.현장사진/20261016'.normalize('NFD')
+  const rows = [
+    { id: 'a1xxxxxxxx', name: 'IMG_2.HEIC', mime_type: 'image/heif', path: nfd, size: 1, modified_at: '2026-10-16' },
+    { id: 'a2xxxxxxxx', name: 'IMG_1.JPG', mime_type: 'image/jpeg', path: '03.현장일보/01.현장사진/20261016', size: 1, modified_at: '2026-10-17' },
+    { id: 'b1xxxxxxxx', name: 'x.jpg', mime_type: 'image/jpeg', path: '03.현장일보/04.준공사진', size: 1, modified_at: '2026-12-01' },
+    { id: 'c1xxxxxxxx', name: 'plan.jpg', mime_type: 'image/jpeg', path: '02.도면', size: 1, modified_at: '2026-12-05' },
+    { id: 'd1xxxxxxxx', name: 'memo.pdf', mime_type: 'application/pdf', path: '03.현장일보/01.현장사진', size: 1, modified_at: '2026-12-05' },
+  ]
+  const g = siteFolders(rows)
+  assert.deepEqual(g.map(x => x.label), ['03.현장일보 › 04.준공사진', '01.현장사진 › 20261016'])
+  assert.deepEqual(g[1].files.map(f => f.name), ['IMG_1.JPG', 'IMG_2.HEIC'])
+  assert.equal(needsThumbView('image/heif', 'a'), true)
+  assert.equal(needsThumbView('image/jpeg', 'a.jpg'), false)
+})

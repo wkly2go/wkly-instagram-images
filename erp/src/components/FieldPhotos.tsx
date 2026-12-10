@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom'
 import { ChevronLeft, ChevronRight, Play, X } from 'lucide-react'
 import { useApp } from '../lib/app'
 import { serverDriveToken } from '../lib/gdrive'
-import { fieldCountLabel, fieldKind, fieldMediaUrl, fieldThumbMetaUrl, stepIndex, thumbSized, viewableFiles, type FieldFile } from '../lib/fieldPhotos'
+import { fieldCountLabel, fieldKind, fieldMediaUrl, fieldThumbMetaUrl, needsThumbView, siteFolders, stepIndex, thumbSized, viewableFiles, type FieldFile, type SiteFolder } from '../lib/fieldPhotos'
 import type { FieldUpload } from '../lib/types'
 import { DriveDownload } from './DrivePreview'
 import './FieldPhotos.css'
@@ -87,6 +87,24 @@ function Thumb({ file, token, onOpen }: { file: FieldFile; token: string; onOpen
   )
 }
 
+// 아이폰 HEIC 는 브라우저가 원본을 못 그려서 드라이브가 만든 큰 썸네일(긴 변 2,400px)로 보여 줌
+function BigThumb({ file, token }: { file: FieldFile; token: string }) {
+  const [src, setSrc] = useState<string | null | undefined>(undefined)
+  useEffect(() => {
+    let alive = true
+    void fetch(fieldThumbMetaUrl(file.id), { headers: { Authorization: `Bearer ${token}` } })
+      .then(r => (r.ok ? (r.json() as Promise<{ thumbnailLink?: string }>) : null))
+      .catch(() => null)
+      .then(j => alive && setSrc(j?.thumbnailLink ? thumbSized(j.thumbnailLink, 2400) : null))
+    return () => {
+      alive = false
+    }
+  }, [file.id, token])
+  if (src === undefined) return <span className="t-cap">불러오는 중…</span>
+  if (!src) return <span className="t-cap">이 사진(HEIC)은 미리보기를 만들지 못했습니다. 내려받아 보세요.</span>
+  return <img src={src} alt={file.name} referrerPolicy="no-referrer" />
+}
+
 function Viewer({ files, at, token, onClose }: { files: FieldFile[]; at: number; token: string; onClose: () => void }) {
   const [i, setI] = useState(at)
   const f = files[i]
@@ -102,6 +120,7 @@ function Viewer({ files, at, token, onClose }: { files: FieldFile[]; at: number;
   }, [go, onClose])
   if (!f) return null
   const src = fieldMediaUrl(f.id, token)
+  const heic = fieldKind(f.mime) === 'image' && needsThumbView(f.mime, f.name)
   // 화면 전체에 띄움 (본문 칸 안에 갇히지 않게 body 로)
   return createPortal(
     <div className="fp-viewer" role="dialog" aria-label="현장 사진 보기" onClick={onClose}>
@@ -115,7 +134,7 @@ function Viewer({ files, at, token, onClose }: { files: FieldFile[]; at: number;
         </button>
       </div>
       <div className="fp-stage" onClick={e => e.stopPropagation()}>
-        {fieldKind(f.mime) === 'video' ? <video key={f.id} src={src} controls autoPlay playsInline /> : <img key={f.id} src={src} alt={f.name} referrerPolicy="no-referrer" />}
+        {fieldKind(f.mime) === 'video' ? <video key={f.id} src={src} controls autoPlay playsInline /> : heic ? <BigThumb key={f.id} file={f} token={token} /> : <img key={f.id} src={src} alt={f.name} referrerPolicy="no-referrer" />}
       </div>
       {files.length > 1 && (
         <>
@@ -133,10 +152,10 @@ function Viewer({ files, at, token, onClose }: { files: FieldFile[]; at: number;
 }
 
 /** 묶음 하나의 사진 · 영상 격자 */
-export function FieldPhotoGrid({ upload }: { upload: FieldUpload }) {
+export function FieldPhotoGrid({ upload, list }: { upload?: FieldUpload; list?: FieldFile[] }) {
   const token = useToken()
   const [open, setOpen] = useState<number | null>(null)
-  const files = viewableFiles(upload.files ?? [])
+  const files = list ?? viewableFiles(upload?.files ?? [])
   if (!files.length) return <div className="t-cap">볼 수 있는 사진 · 영상이 없습니다.</div>
   if (token === undefined) return <div className="t-cap">불러오는 중…</div>
   if (!token) return <div className="t-cap">회사 구글 계정 연결을 확인하지 못했습니다.</div>
@@ -156,29 +175,32 @@ export function FieldPhotoGrid({ upload }: { upload: FieldUpload }) {
 export default function ProjectFieldPhotos({ projectId }: { projectId: string }) {
   const { api, profileName, version } = useApp()
   const [rows, setRows] = useState<FieldUpload[] | null>(null)
+  const [folders, setFolders] = useState<SiteFolder[]>([])
   const [shown, setShown] = useState<string | null>(null)
   useEffect(() => {
     let alive = true
-    void api
-      .listFieldUploads(30, projectId)
-      .catch(() => [] as FieldUpload[])
-      .then(r => {
-        if (!alive) return
-        setRows(r)
-        setShown(s => s ?? r[0]?.id ?? null)
-      })
+    void Promise.all([
+      api.listFieldUploads(30, projectId).catch(() => [] as FieldUpload[]),
+      // 프로젝트 드라이브 폴더 안 '현장사진 · 준공사진 · 실측' 폴더의 사진도 (드라이브 색인 · 5분마다 갱신)
+      api.listDriveIndex(projectId).then(siteFolders).catch(() => [] as SiteFolder[]),
+    ]).then(([r, f]) => {
+      if (!alive) return
+      setRows(r)
+      setFolders(f)
+      setShown(s => s ?? (r[0] ? r[0].id : f[0] ? `d:${f[0].path}` : null))
+    })
     return () => {
       alive = false
     }
   }, [api, projectId, version])
-  if (!rows?.length) return null
-  const total = rows.reduce((n, r) => n + viewableFiles(r.files ?? []).length, 0)
+  if (!rows || (!rows.length && !folders.length)) return null
+  const total = rows.reduce((n, r) => n + viewableFiles(r.files ?? []).length, 0) + folders.reduce((n, f) => n + f.files.length, 0)
   return (
     <section className="section fp-sec" aria-label="현장 사진">
       <div className="section-h">
         <span className="t-bodyb">현장 사진 · 영상</span>
         <span className="t-cap">
-          {rows.length}묶음 · {total}개 · 휴대폰 촬영 · 취재 자료에서 자동
+          {rows.length + folders.length}묶음 · {total}개 · 휴대폰 촬영 · 프로젝트 드라이브 현장 폴더에서 자동
         </span>
       </div>
       {rows.map(r => (
@@ -193,6 +215,19 @@ export default function ProjectFieldPhotos({ projectId }: { projectId: string })
           {shown === r.id && <FieldPhotoGrid upload={r} />}
         </div>
       ))}
+      {folders.map(f => {
+        const key = `d:${f.path}`
+        return (
+          <div key={key} className="fp-group">
+            <button type="button" className="fp-head" onClick={() => setShown(s => (s === key ? null : key))} aria-expanded={shown === key} title={f.path}>
+              <span className="strong">{f.label}</span>
+              <span className="t-cap grow">드라이브 · {fieldCountLabel(f.files)}</span>
+              <span className="t-cap">{shown === key ? '접기' : '보기'}</span>
+            </button>
+            {shown === key && <FieldPhotoGrid list={f.files} />}
+          </div>
+        )
+      })}
     </section>
   )
 }

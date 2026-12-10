@@ -34,3 +34,42 @@ export function fieldCountLabel(files: FieldFile[]): string {
 
 /** 앞 · 뒤로 넘기기 (끝에서 돌아감) */
 export const stepIndex = (i: number, d: number, n: number) => (n ? (i + d + n) % n : 0)
+
+// ── 프로젝트 드라이브 폴더의 현장 사진 (2026-12-10 대표 '인트라넷에서 현장사진을 바로 볼 수 있도록 만들어')
+// 현장 사진은 대부분 프로젝트 폴더 '03.현장일보/01.현장사진/…' · '04.준공사진' 등에 직접 들어가 있다(drive_index · 이미 5분마다 색인).
+type IndexLike = { id: string; name: string; mime_type: string | null; path: string | null; size: number | null; modified_at?: string | null }
+
+export interface SiteFolder {
+  /** 프로젝트 폴더 기준 폴더 경로 (NFC) */
+  path: string
+  /** 화면에 보일 이름 — 마지막 두 칸 ('01.현장사진 › 20261016') */
+  label: string
+  files: FieldFile[]
+  /** 가장 최근에 바뀐 시각 (폴더 정렬용) */
+  latest: string
+}
+
+const SITE_RE = /현장|준공|실측|시공/
+
+/** 현장 사진 폴더인가 — 경로 칸 중 하나에 현장 · 준공 · 실측 · 시공이 들어 있으면 (맥 한글 이름 NFD 도 맞춤) */
+export const isSiteFolder = (path: string | null) => !!path && SITE_RE.test(path.normalize('NFC'))
+
+/** 브라우저가 원본을 못 그리는 사진(아이폰 HEIC) — 크게 볼 때도 드라이브 썸네일(큰 크기)로 */
+export const needsThumbView = (mime: string, name: string) => /image\/hei[cf]/i.test(mime) || /\.hei[cf]$/i.test(name)
+
+/** 드라이브 색인에서 현장 사진 · 영상만 폴더별로 (최근 폴더 먼저 · 폴더 안은 이름 순 = 찍은 순) */
+export function siteFolders(rows: IndexLike[]): SiteFolder[] {
+  const by = new Map<string, SiteFolder>()
+  for (const r of rows) {
+    const mime = r.mime_type ?? ''
+    if (fieldKind(mime) === 'other' || !isSiteFolder(r.path)) continue
+    const path = (r.path ?? '').normalize('NFC')
+    const g = by.get(path) ?? { path, label: path.split('/').slice(-2).join(' › '), files: [], latest: '' }
+    g.files.push({ id: r.id, name: r.name.normalize('NFC'), mime, size: r.size ?? 0 })
+    if ((r.modified_at ?? '') > g.latest) g.latest = r.modified_at ?? ''
+    by.set(path, g)
+  }
+  return [...by.values()]
+    .map(g => ({ ...g, files: viewableFiles(g.files) }))
+    .sort((a, b) => b.latest.localeCompare(a.latest) || b.path.localeCompare(a.path))
+}
