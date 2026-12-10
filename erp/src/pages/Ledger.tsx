@@ -1,6 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { BarChart3, CalendarClock, FolderInput, Landmark, PieChart, Receipt, ChevronLeft, ChevronRight, Download, KeyRound, Lock, Pencil, Search, Trash2, Wallet, X } from 'lucide-react'
-import { CompareView, RecurringView } from '../components/LedgerViews'
+import { CompareView, RecurringView, comma, digits, monthEnd } from '../components/LedgerViews'
 import { InvoiceView } from '../components/LedgerInvoice'
 import { LedgerStats } from '../components/LedgerStats'
 import { LedgerFolder, useLedgerAutoImport } from '../components/LedgerFolder'
@@ -121,12 +121,6 @@ function LockGate({ status, onOpened }: { status: LedgerStatus; onOpened: () => 
 
 type Draft = { id?: number; direction: LedgerDirection; entry_date: string; amount: string; category: string; counterparty: string; method: LedgerMethod; memo: string }
 const emptyDraft = (d: LedgerDirection = '출금', date = todayKey()): Draft => ({ direction: d, entry_date: date, amount: '', category: LEDGER_CATEGORIES[d][0], counterparty: '', method: '계좌', memo: '' })
-const digits = (s: string) => s.replace(/[^\d]/g, '')
-const comma = (s: string) => (digits(s) ? Number(digits(s)).toLocaleString('ko-KR') : '')
-const monthEnd = (m: string) => {
-  const [y, mo] = m.split('-').map(Number)
-  return `${m}-${String(new Date(y, mo, 0).getDate()).padStart(2, '0')}`
-}
 
 function LedgerBoard({ onLock, onExpired }: { onLock: () => void; onExpired: () => void }) {
   const { api, toast, profileName } = useApp()

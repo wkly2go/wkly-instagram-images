@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Search, X } from 'lucide-react'
 import { useApp } from '../lib/app'
+import { useWidth } from '../lib/useWidth'
 import { addMonths, manwon, todayKey, won } from '../lib/date'
 import { LEDGER_CATEGORIES, LEDGER_METHODS, type LedgerEntry, type LedgerMethod } from '../lib/types'
 import { shortMan } from './charts'
@@ -26,18 +27,6 @@ const monthsBetween = (from: string, to: string) => {
 }
 const pct = (a: number, b: number) => (b ? Math.round(((a - b) / Math.abs(b)) * 1000) / 10 : null)
 
-function useWidth<T extends HTMLElement>() {
-  const ref = useRef<T>(null)
-  const [w, setW] = useState(480)
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const ro = new ResizeObserver(([e]) => setW(Math.max(260, Math.round(e.contentRect.width))))
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
-  return [ref, w] as const
-}
 function niceMax(v: number): number {
   if (v <= 0) return 1_000_000
   const p = 10 ** Math.floor(Math.log10(v))
@@ -368,7 +357,7 @@ function Kpi({ label, value, ch, vs, good, tone }: { label: string; value: numbe
 
 /** 월별 분류 누적 막대: 축 하나, 범례, 마우스를 올리면 분류별 값 */
 function StackMonthly({ series, data, label }: { series: { key: string; label: string; color: string }[]; data: { month: string; v: Record<string, number> }[]; label: string }) {
-  const [ref, width] = useWidth<HTMLDivElement>()
+  const [ref, width] = useWidth<HTMLDivElement>(480, 260)
   const [hover, setHover] = useState<number | null>(null)
   const height = 220
   const left = 44
@@ -453,7 +442,7 @@ function roundTop(x: number, y: number, w: number, h: number, r = 4): string {
 
 /** 올해(진한 선) vs 전년 같은 달(옅은 선) + 기간 평균(점선), 십자선 + 값 */
 function LineCompare({ months, cur, prev }: { months: string[]; cur: number[]; prev: number[] | null }) {
-  const [ref, width] = useWidth<HTMLDivElement>()
+  const [ref, width] = useWidth<HTMLDivElement>(480, 260)
   const [hover, setHover] = useState<number | null>(null)
   const height = 244
   const left = 48
