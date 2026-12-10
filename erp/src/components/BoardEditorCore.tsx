@@ -80,6 +80,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
   const [pages, setPages] = useState<PageBox[]>([])
   const [pageKind, setPageKind] = useState<PageKind>('slide')
   const pptIn = useRef<HTMLInputElement>(null)
+  const pdfIn = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState('')
   const mapSource = useCallback(() => ex.current as unknown as MinimapSource | null, [])
   const [board, setBoard] = useState<ProjectBoard | null>(null)
@@ -587,6 +588,18 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
     } catch (e) { toast(e instanceof Error ? e.message : 'PPT 를 읽지 못했습니다.') } finally { setBusy(''); if (pptIn.current) pptIn.current.value = '' }
   }
 
+  /** PDF 불러오기: 쪽마다 슬라이드 한 장 · 그 쪽 그림을 바탕으로 깔아 둠(잠금) → 위에 글 · 도형을 얹어 고침 (이 브라우저 안에서 읽음) */
+  const importPdf = async (file: File | undefined) => {
+    if (!file || busy) return
+    setBusy('PDF 읽는 중')
+    try {
+      const { readPdfFile } = await import('../lib/pdfImport')
+      const base = pageList((ex.current?.getSceneElements() ?? []) as never as PageBox[]).length
+      const c = await readPdfFile(file, i => `슬라이드 ${base + i + 1}`, (n, t) => setBusy(`PDF 읽는 중 ${n}/${t}`))
+      await addFigmaContent(c, `PDF ${c.pages}쪽을 슬라이드로 불러왔습니다.${c.total > c.pages ? ` (앞 ${c.pages}쪽만 — 한 번에 ${c.pages}쪽까지)` : ''} 쪽 그림은 바탕으로 잠가 두었으니 그 위에 글 · 도형을 얹어 고치세요.`)
+    } catch (e) { toast(e instanceof Error ? e.message : 'PDF 를 읽지 못했습니다.') } finally { setBusy(''); if (pdfIn.current) pdfIn.current.value = '' }
+  }
+
   /** 피그마 프레임 그림을 보드 오른쪽 빈 곳에 나란히 붙임 */
   const addFigma = (picked: FigmaPicked[]) => {
     const x = ex.current
@@ -699,6 +712,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
         {!readOnly && <>
           <button type="button" className="btn btn-outline btn-sm" onClick={tidy} disabled={!board || pages.length < 2} title="페이지를 지금 순서대로 한 줄 5장 · 같은 간격으로 가지런히 (안의 것도 함께 옮김)">가지런히 정렬</button>
           <button type="button" className="btn btn-outline btn-sm" onClick={() => pptIn.current?.click()} disabled={!board || !!busy} title="파워포인트(.pptx) 슬라이드를 페이지로 — 글 · 도형 · 사진을 고칠 수 있는 요소로"><FileUp size={13} /> {busy === 'PPT 읽는 중' ? busy : 'PPT 불러오기'}</button>
+          <button type="button" className="btn btn-outline btn-sm" onClick={() => pdfIn.current?.click()} disabled={!board || !!busy} title="PDF 쪽마다 슬라이드 한 장 — 쪽 그림을 바탕으로 깔고 그 위에 글 · 도형을 얹어 고침"><FileUp size={13} /> {busy.startsWith('PDF 읽는 중') ? busy : 'PDF 불러오기'}</button>
         </>}
         <span className="board-pages-gap" />
         {figma && !readOnly && <button type="button" className="btn btn-outline btn-sm" onClick={() => setFigmaOpen(true)} disabled={!board} title="피그마 주소나 연결한 파일의 프레임을 수정 가능한 요소로 불러오기"><Figma size={13} /> 피그마 불러오기</button>}
@@ -717,6 +731,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
         <button type="button" className="btn btn-outline btn-sm" onClick={() => void downloadPptx()} disabled={!board || !!busy} title="페이지마다 슬라이드 한 장 · 글은 파워포인트에서 고칠 수 있음"><Presentation size={13} /> {busy === 'PPT 만드는 중' ? busy : 'PPT'}</button>
       </div>}
       <input ref={pptIn} type="file" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation" hidden onChange={e => void importPptx(e.target.files?.[0])} />
+      <input ref={pdfIn} type="file" accept=".pdf,application/pdf" hidden onChange={e => void importPdf(e.target.files?.[0])} />
       {figmaOpen && board && figma?.({ projectId: board.project_id, onClose: () => setFigmaOpen(false), onPick: p => { setFigmaOpen(false); addFigma(p) }, onContent: c => { setFigmaOpen(false); void addFigmaContent(c) } })}
       <div className={`board-canvas fig${moreStyle ? " fig-more" : ""}${sel.ids.length > 0 && !readOnly ? " fig-sel" : ""}`}>
         {initial ? (
