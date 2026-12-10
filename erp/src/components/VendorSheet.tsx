@@ -18,7 +18,7 @@ import { uploadLarge } from '../lib/gdrive'
 import { clientEstimates, docLabel, vendorDocName, vendorEstimates } from '../lib/vendorDocs'
 import { manwon, todayKey } from '../lib/date'
 import { SALES_CATEGORY, categoryForDirection, isDone, withSalesCategory } from '../lib/finance'
-import { payeeMemory } from '../lib/payeeMemory'
+import { payeeKey, payeeMemory } from '../lib/payeeMemory'
 import { CONTRACT_TYPES, type BudgetLine, type Payment, type ProjectFinance } from '../lib/types'
 import { Button } from './ui'
 import { openVendor } from './RightSchedule'
@@ -107,6 +107,29 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
       toast(e instanceof Error ? e.message : '견적서를 올리지 못했습니다.')
     } finally {
       setEstUp(null)
+    }
+  }
+  // 통장사본 (2026-12-10 대표 '이미지칼라 통장사본 인트라넷에 넣어'): 업체 기억(payee_book)에 드라이브 파일 주소 — 모든 프로젝트의 그 업체 줄에서 '통장'으로 열림
+  const { data: bankbooks } = useAsync(() => api.listPayeeBankbooks().catch(() => ({}) as Record<string, { url: string; name: string | null }>), [version, docTick], {} as Record<string, { url: string; name: string | null }>)
+  const bbPick = useRef<HTMLInputElement>(null)
+  const bbFor = useRef<string | null>(null)
+  const [bbUp, setBbUp] = useState<{ payee: string; ratio: number } | null>(null)
+  const uploadBankbook = async (payee: string | null, file: File | undefined) => {
+    if (!payee || !file || bbUp) return
+    try {
+      setBbUp({ payee, ratio: 0 })
+      const mime = file.type || 'application/octet-stream'
+      const s = await api.inboxUploadStart(projectId, { name: file.name, mime, size: file.size })
+      const g = await uploadLarge('', file, s.folder_id, async () => s.url, r => setBbUp({ payee, ratio: r }))
+      if (!g.id) throw new Error('올린 뒤 파일 정보를 받지 못했습니다.')
+      await api.inboxUploadDone(projectId, { file_id: g.id, folder_id: s.folder_id, kind: s.kind, name: file.name })
+      await api.setPayeeBankbook(payee, g.webViewLink ?? `https://drive.google.com/file/d/${g.id}/view`, vendorDocName(payee, file.name))
+      setDocTick(t => t + 1)
+      toast(`${payee} 통장사본을 넣었습니다. 모든 프로젝트의 이 업체 줄에서 '통장'으로 열립니다.`)
+    } catch (e) {
+      toast(e instanceof Error ? e.message : '통장사본을 올리지 못했습니다.')
+    } finally {
+      setBbUp(null)
     }
   }
   const today = todayKey()
@@ -441,6 +464,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
           <span className="t-cap">경영업무는 매달 정기 입출금이라 월별 칸으로 봅니다 · 빈 달은 '지난달과 같게'로 채웁니다</span>
         </div>
       )}
+      <input ref={bbPick} type="file" hidden accept=".pdf,image/*,.heic,.heif" onChange={e => (void uploadBankbook(bbFor.current, e.target.files?.[0]), (e.target.value = ''))} />
       <input ref={estPick} type="file" hidden accept=".pdf,image/*,.heic,.heif,.doc,.docx,.hwp,.hwpx,.xls,.xlsx,.xlsm,.xlsb,.ods,.csv,.tsv,.txt,.zip" onChange={e => (void uploadVendorEstimate(estFor.current, e.target.files?.[0]), (e.target.value = ''))} />
       <div className="vendor-scroll" ref={scrollRef}>
       <table className="vendor-sum" style={{ minWidth: 64 + 300 + 210 + 160 + stages.length * 160 + 28 }}>
@@ -503,6 +527,11 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                           {/* 예금주는 업체 이름과 다를 때만 (같으면 마우스를 올리면 보임) */}
                           {[v.bank, v.account, v.holder && !norm(v.holder).includes(norm(v.payee)) && !norm(v.payee).includes(norm(v.holder)) ? `(${v.holder})` : null].filter(Boolean).join(' ')}
                           <Copy size={11} />
+                        </button>
+                      )}
+                      {bankbooks[payeeKey(v.payee)] && (
+                        <button type="button" className="vs-est" title={`통장사본 열기 — ${docLabel(bankbooks[payeeKey(v.payee)].name ?? '통장사본')}`} onClick={e => (e.stopPropagation(), openLink(bankbooks[payeeKey(v.payee)].url))}>
+                          <FileText size={11} /> 통장
                         </button>
                       )}
                       {est[0] && (
@@ -585,6 +614,30 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                           )}
                         </div>
                         {v.dir === '수금' && <TaxInfo projectId={projectId} payee={v.payee} vendorNames={vendors.filter(x => x.dir !== '수금').map(x => x.payee)} />}
+                        {v.dir !== '수금' && (
+                          <div
+                            className="vf-est"
+                            onDragOver={e => {
+                              if ([...e.dataTransfer.types].includes('Files')) e.preventDefault()
+                            }}
+                            onDrop={e => {
+                              e.preventDefault()
+                              void uploadBankbook(v.payee, e.dataTransfer.files[0])
+                            }}
+                          >
+                            <b>통장사본</b>
+                            {bankbooks[payeeKey(v.payee)] ? (
+                              <button type="button" className="link-btn" onClick={() => openLink(bankbooks[payeeKey(v.payee)].url)} title="열기 · 모든 프로젝트의 이 업체에 같이 쓰임">
+                                <FileText size={13} /> {docLabel(bankbooks[payeeKey(v.payee)].name ?? '통장사본')}
+                              </button>
+                            ) : (
+                              <span className="t-cap">아직 없습니다 · 한 번 올리면 모든 프로젝트의 이 업체 줄에서 '통장'으로 열립니다</span>
+                            )}
+                            <button type="button" className="btn btn-outline btn-sm" disabled={bbUp != null} onClick={() => ((bbFor.current = v.payee), bbPick.current?.click())}>
+                              <Upload size={12} /> {bbUp?.payee === v.payee ? `올리는 중 ${Math.round(bbUp.ratio * 100)}%` : bankbooks[payeeKey(v.payee)] ? '바꾸기' : '통장사본 올리기 (끌어다 놓기)'}
+                            </button>
+                          </div>
+                        )}
                         {v.dir !== '수금' && (
                           <div
                             className="vf-est"

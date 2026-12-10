@@ -2777,6 +2777,11 @@ export function createDemoApi(): Api {
       return null
     },
     async removeProjectDoc() {},
+    async listPayeeBankbooks() {
+      // 체험 모드: 업체 줄 '통장' 단추를 볼 수 있게 보기 한 건
+      return { 그린테이블: { url: 'https://example.com/demo-bankbook.jpg', name: '그린테이블_통장사본.jpg' } }
+    },
+    async setPayeeBankbook() {},
     async listOrderLines(projectId) {
       return [...demoOrderLines(projectId)]
     },

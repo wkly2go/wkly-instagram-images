@@ -2,6 +2,8 @@
 import type { Payment } from './types.ts'
 
 const norm = (s: string) => s.replace(/\s|㈜|\(주\)|주식회사/g, '').toLowerCase()
+/** 업체 기억의 키 — DB private.payee_key 와 같은 규칙 */
+export const payeeKey = (s: string | null | undefined) => (s ? norm(s) : '')
 const samePayee = (a: string | null | undefined, b: string | null | undefined) => !!a && !!b && norm(a) === norm(b)
 
 /** 협력업체 기억 (대표 지시 2026-12-10 '계좌번호등 기본 사항들은 기억해서 자동 입력')
