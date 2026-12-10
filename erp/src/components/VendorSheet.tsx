@@ -385,8 +385,8 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
     ) : (
       <span className="vs-cell">
         <span className={`vs-amt${isDone(cur) ? ' done' : isToday(cur) ? ' today' : isLate(cur) ? ' late' : ''}`} title={[cur.stage, cur.paid_date ? `결제 ${cur.paid_date}` : '미결제', cur.tax_invoice === '발행' ? '계산서 발행' : cur.tax_invoice === '미발행' ? '계산서 미발행' : ''].filter(Boolean).join(' · ')}>
-          {manwon(cur.amount)}
-          <em>
+          <b className="vs-money">{manwon(cur.amount)}</b>
+          <em className="vs-day">
             {isDone(cur)
               ? (cur.paid_date ?? '').slice(5).replace('-', '.')
               : isToday(cur)
@@ -518,8 +518,8 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                   </td>
                   <td className="num">{v.contract ? (
                     <div className="vs-contract">
-                      <span>계약 {manwon(v.contract)}</span>
-                      <span className={`vs-remain${v.contract - v.paid > 0 ? '' : ' zero'}`}>잔금 {manwon(Math.max(0, v.contract - v.paid)) || '0'}</span>
+                      <span>계약 <b className="vs-money">{manwon(v.contract)}</b></span>
+                      <span className={`vs-remain${v.contract - v.paid > 0 ? '' : ' zero'}`}>잔금 <b className="vs-money">{manwon(Math.max(0, v.contract - v.paid)) || '0'}</b></span>
                     </div>
                   ) : <span className="vs-empty">–</span>}</td>
                   <td>
@@ -756,22 +756,22 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                 </td>
                 <td className="num mono">{contract ? (
                   <div className="vs-split vs-split-l">
-                    <span>계약 {manwon(contract)}</span>
-                    <span className="t-cap">잔금 {manwon(Math.max(0, contract - vs.reduce((n, v) => n + (v.contract ? Math.min(v.paid, v.contract) : 0), 0))) || '0'}</span>
+                    <span>계약 <b className="vs-money">{manwon(contract)}</b></span>
+                    <span className="t-cap">잔금 <b className="vs-money">{manwon(Math.max(0, contract - vs.reduce((n, v) => n + (v.contract ? Math.min(v.paid, v.contract) : 0), 0))) || '0'}</b></span>
                   </div>
                 ) : '–'}</td>
                 {/* 지급(완료) · 미결제 따로 (대표 지시 2026-11-06 "미결제는 지급과 별도로 구분") */}
                 <td className="t-cap mono"><div className="vs-split vs-split-l">
-                  <span className="vs-done">{dir === '지급' ? '지급' : '수금'}{' '}{manwon(done) || '0'}</span>
-                  {all - done > 0 ? <span className="vs-total-left">{dir === '지급' ? '미결제' : '미수'}{' '}{manwon(all - done)}</span> : null}
+                  <span className="vs-done">{dir === '지급' ? '지급' : '수금'}{' '}<b className="vs-money">{manwon(done) || '0'}</b></span>
+                  {all - done > 0 ? <span className="vs-total-left">{dir === '지급' ? '미결제' : '미수'}{' '}<b className="vs-money">{manwon(all - done)}</b></span> : null}
                 </div></td>
                 {totals.map((t, i) => (
                   <td key={stages[i].key} className="num">
                     {t.all ? (
                       <span className="vs-amt vs-split">
-                        {manwon(t.all)}
-                        {t.done ? <em className="vs-done">{dir === '지급' ? '지급' : '수금'}{' '}{manwon(t.done)}</em> : null}
-                        {t.all > t.done ? <em className="vs-total-left">{dir === '지급' ? '미결제' : '미수'}{' '}{manwon(t.all - t.done)}</em> : null}
+                        <b className="vs-money">{manwon(t.all)}</b>
+                        {t.done ? <em className="vs-done">{dir === '지급' ? '지급' : '수금'}{' '}<b className="vs-money">{manwon(t.done)}</b></em> : null}
+                        {t.all > t.done ? <em className="vs-total-left">{dir === '지급' ? '미결제' : '미수'}{' '}<b className="vs-money">{manwon(t.all - t.done)}</b></em> : null}
                       </span>
                     ) : (
                       <span className="vs-empty">–</span>
