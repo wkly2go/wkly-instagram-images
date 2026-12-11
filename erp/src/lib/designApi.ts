@@ -1,8 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ApiError } from './api'
 import type { PlanGeometry } from './designPlan'
-import { validLibraryData, type LibraryEntry, type LibraryFinish, type LibraryFixture, type LibraryKind } from './designLibrary'
-import { readBoard } from './designBoard'
+import type { LibraryEntry, LibraryFinish, LibraryFixture, LibraryKind } from './designLibrary'
 import type {
   CostLine, DesignApi, DesignRender, ModelVersion, ProposalSection, ProposalTemplateSection, SpecItem, DesignCard, DesignDocument, DesignJob, PoLine, PurchaseOrder, DesignMaterial, DesignProject, DesignTrade, DesignVendor, Estimate, EstimateLine,
   G2bClass, G2bItem, Knowledge, Placement, PriceRef, PriceRefMatch, PriceRefSuggestion, ScheduleTask, UnitCost, UnitPrice,
@@ -303,12 +302,14 @@ export function createSupabaseDesignApi(sb: SupabaseClient): DesignApi {
     async listPlanLibrary() {
       const r = await sb.from('design_plan_library').select('id,kind,group_name,name,data,created_by,created_at').order('created_at', { ascending: false }).limit(500)
       fail(r.error)
+      const { validLibraryData } = await import('./designLibrary')
       return ((r.data ?? []) as { id: string; kind: LibraryKind; group_name: string; name: string; data: unknown; created_by: string | null; created_at: string }[])
         .filter(x => validLibraryData(x.kind, x.data))
         .map(x => ({ id: x.id, kind: x.kind, group: x.group_name, name: x.name, data: x.data as LibraryFinish | LibraryFixture, builtin: false, created_by: x.created_by, created_at: x.created_at }))
     },
     async savePlanLibrary(entry) {
       if (!entry.name.trim()) throw new ApiError('이름을 적어 주세요.')
+      const { validLibraryData } = await import('./designLibrary')
       if (!validLibraryData(entry.kind, entry.data)) throw new ApiError('저장할 내용을 확인해 주세요.')
       const r = await sb.from('design_plan_library').insert({ kind: entry.kind, group_name: entry.group.trim() || '내 저장', name: entry.name.trim().slice(0, 80), data: entry.data }).select('id,kind,group_name,name,data,created_by,created_at').single()
       fail(r.error)
@@ -341,7 +342,7 @@ export function createSupabaseDesignApi(sb: SupabaseClient): DesignApi {
     async getProposalBoard(projectId) {
       const r = await sb.from('design_proposal_boards').select('data,updated_at,updated_by').eq('project_id', projectId).maybeSingle()
       fail(r.error)
-      const board = r.data ? readBoard(r.data.data) : null
+      const board = r.data ? (await import('./designBoard')).readBoard(r.data.data) : null
       return board ? { board, updated_at: r.data!.updated_at as string, updated_by: (r.data!.updated_by as string | null) ?? null } : null
     },
     async saveProposalBoard(projectId, board) {
