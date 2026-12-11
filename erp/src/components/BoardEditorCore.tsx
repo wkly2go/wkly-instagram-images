@@ -20,6 +20,8 @@ import { BoardMinimap, type MinimapSize, type MinimapSource } from './BoardMinim
 import { type PEl, boxOf, editable, fontSizeOf } from '../lib/boardProps'
 import { FRAME_FILLS, FRAME_SIZES, FRAME_STROKES, bgFields, frameColors, frameOfSelection, isFrame, isSection, resizeFrames, sizeKey, tidyPages, nextSectionFill, nextSectionName, sectionBox, setFrameColors, syncFrameBgs, whiteSlides, wrapInFrame, type FEl } from '../lib/boardFrames'
 import { nextPagePlace, pageLabel, pageList, PAGE_GAP, PAGE_ROW, PAGE_SIZES, type PageBox, type PageKind } from '../lib/boardPages'
+import { takeBoardFiles } from '../lib/boardHandoff'
+import { docxParts, pageTexts, sheetsOf } from '../lib/slideExport'
 import { BOARD_FONT, installBoardFonts, svgFontsForFigma } from '../lib/boardFonts'
 import { arrangeSlides, cloneSlide, documentToSlides, imageSlide, moveAfter, placeSlides, removeSlide, shiftOrder, slidesToContent, type SEl, type SlideSpec } from '../lib/slideMaker'
 import { fileTitle, readSlideImage, readSlideText, sizeLabel, slideFileKind } from '../lib/slideFiles'
@@ -728,6 +730,50 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
     } catch (e) { toast(e instanceof Error ? e.message : '파일을 슬라이드로 만들지 못했습니다.') } finally { setBusy(''); if (anyIn.current) anyIn.current.value = '' }
   }
 
+  // 다른 화면(드라이브 파일 보기)에서 '화이트보드에서 열기'로 맡긴 파일: 편집기가 뜨면 슬라이드로 넣음
+  const importRef = useRef(importFiles)
+  importRef.current = importFiles
+  useEffect(() => {
+    if (!board?.id || readOnly) return
+    const files = takeBoardFiles(board.id)
+    if (!files.length) return
+    let tries = 0
+    const t = window.setInterval(() => {
+      if (ex.current) { window.clearInterval(t); window.setTimeout(() => void importRef.current(files), 400) }
+      else if (++tries > 60) window.clearInterval(t)
+    }, 250)
+    return () => window.clearInterval(t)
+  }, [board?.id, readOnly])
+
+  /** 워드 · 엑셀 내보내기: 슬라이드의 글을 읽는 순서대로 (도형 · 사진은 PPT · PDF 로) */
+  const downloadDoc = async (kind: 'docx' | 'xlsx') => {
+    const x = ex.current
+    if (!x || busy) return
+    const els = x.getSceneElements()
+    const pages = pageTexts(els as never, pageList(els as never as PageBox[])).filter(p => p.lines.length)
+    if (!pages.length) { toast('내보낼 글이 없습니다. 슬라이드에 글을 넣은 뒤 내보내 주세요.'); return }
+    setBusy(kind === 'docx' ? '워드 만드는 중' : '엑셀 만드는 중')
+    try {
+      let blob: Blob
+      if (kind === 'docx') {
+        const { zipSync, strToU8 } = await import('fflate')
+        const parts = docxParts(pages)
+        blob = new Blob([zipSync(Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, strToU8(v)]))) as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' })
+      } else {
+        const X = await import('xlsx')
+        const wb = X.utils.book_new()
+        for (const s of sheetsOf(pages)) X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(s.rows), s.name)
+        blob = new Blob([X.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+      }
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(blob)
+      a.download = `${boardTitle(title)}.${kind}`
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000)
+      toast(kind === 'docx' ? `슬라이드 ${pages.length}장의 글을 워드 파일로 내려받았습니다. 한글에서도 열립니다.` : '슬라이드의 글을 엑셀 파일로 내려받았습니다 (슬라이드마다 시트 · ‘|’ 로 나눈 줄은 칸으로).')
+    } catch (e) { toast(e instanceof Error ? e.message : '파일을 만들지 못했습니다.') } finally { setBusy('') }
+  }
+
   /** PPT 내보내기: 페이지마다 슬라이드 한 장 — 글은 고칠 수 있는 글 상자, 나머지는 그림 */
   const downloadPptx = async () => {
     const x = ex.current
@@ -933,6 +979,8 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
         <button type="button" className="btn btn-outline btn-sm" onClick={() => void downloadPng()} disabled={!board}><Download size={13} /> PNG</button>
         <button type="button" className="btn btn-outline btn-sm" onClick={() => void downloadPdf()} disabled={!board} title="프레임마다 한 쪽 (프레임이 없으면 보드 전체 한 쪽)"><FileDown size={13} /> PDF</button>
         <button type="button" className="btn btn-outline btn-sm" onClick={() => void downloadPptx()} disabled={!board || !!busy} title="페이지마다 슬라이드 한 장 · 글은 파워포인트에서 고칠 수 있음"><Presentation size={13} /> {busy === 'PPT 만드는 중' ? busy : 'PPT'}</button>
+        <button type="button" className="btn btn-outline btn-sm" onClick={() => void downloadDoc('docx')} disabled={!board || !!busy} title="슬라이드의 글을 워드(docx)로 · 한글에서도 열림 · 도형 · 사진은 빠짐"><FileDown size={13} /> {busy === '워드 만드는 중' ? busy : '워드'}</button>
+        <button type="button" className="btn btn-outline btn-sm" onClick={() => void downloadDoc('xlsx')} disabled={!board || !!busy} title="슬라이드마다 시트 한 장 · ‘|’ 로 나눈 줄은 칸으로"><FileDown size={13} /> {busy === '엑셀 만드는 중' ? busy : '엑셀'}</button>
       </div>}
       <input ref={pptIn} type="file" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation" hidden onChange={e => void importPptx(e.target.files?.[0])} />
       <input ref={pdfIn} type="file" accept=".pdf,application/pdf" hidden onChange={e => void importPdf(e.target.files?.[0])} />

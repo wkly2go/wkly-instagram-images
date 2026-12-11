@@ -4,6 +4,8 @@
 //  - PDF · 사진 · 영상 · 소리 · 글: 원본 그대로 / 구글 문서 · 시트 · 슬라이드: PDF 로 바꿔서
 //  - 워드 · 엑셀 · 한글 등이나 60MB 넘는 파일: 인트라넷 안에서 내려받기 (2026-11-21 대표 지시 '구글로 보내지 말고 인트라넷에서' · 구글 미리보기 틀 없앰)
 import { useEffect, useState } from 'react'
+import { useRouter } from '../lib/router'
+import { driveFetchPlan, giveBoardFiles } from '../lib/boardHandoff'
 import { useApp } from '../lib/app'
 import { driveIdOf, serverDriveToken } from '../lib/gdrive'
 
@@ -99,6 +101,37 @@ export function DriveDownload({ url, name = '문서' }: { url: string; name?: st
     }
   }
   return <button type="button" className="btn btn-outline btn-sm" disabled={busy} onClick={() => void run()}>{busy ? '받는 중…' : '내려받기'}</button>
+}
+
+/** 드라이브 파일을 화이트보드에서 열기: 새 보드를 만들고 파일을 슬라이드로 넣음 (워드 · 엑셀 · PPT · 한글 · PDF · 사진 · 원본 파일은 안 바뀜) */
+export function OpenInBoard({ url, name = '문서', projectId = null }: { url: string; name?: string; projectId?: string | null }) {
+  const { api, toast } = useApp()
+  const { navigate: go } = useRouter()
+  const [busy, setBusy] = useState(false)
+  const run = async () => {
+    setBusy(true)
+    try {
+      const id = driveIdOf(url)
+      const token = id ? await serverDriveToken(() => api.driveAccessToken()).catch(() => null) : null
+      if (!id || !token) throw new Error('회사 구글 연결을 확인하지 못했습니다.')
+      const h = { Authorization: `Bearer ${token}` }
+      const meta = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?fields=mimeType,name,size&supportsAllDrives=true`, { headers: h }).then(r => (r.ok ? r.json() : null)) as { mimeType: string; name?: string; size?: string } | null
+      if (!meta) throw new Error('회사 계정에 이 파일을 볼 권한이 없습니다.')
+      if (Number(meta.size ?? 0) > MAX) throw new Error('파일이 커서(60MB 넘음) 화이트보드에서 열 수 없습니다.')
+      const plan = driveFetchPlan(id, meta.mimeType, meta.name ?? name)
+      const r = await fetch(plan.url, { headers: h })
+      if (!r.ok) throw new Error('파일을 받지 못했습니다.')
+      const file = new File([await r.blob()], plan.name, { type: plan.type })
+      const board = await api.createBoard(projectId, plan.name.replace(/\.[a-z0-9]+$/i, '').slice(0, 60) || '문서')
+      giveBoardFiles(board.id, [file])
+      go(`/board?id=${board.id}`)
+    } catch (e) {
+      toast(e instanceof Error ? e.message : '화이트보드에서 열지 못했습니다.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return <button type="button" className="btn btn-outline btn-sm" disabled={busy} onClick={() => void run()} title="새 화이트보드에 슬라이드로 넣어 고치고 내보냅니다 (원본 파일은 그대로)">{busy ? '여는 중…' : '화이트보드에서 열기'}</button>
 }
 
 /** 받아 둔 파일을 이름 그대로 내려받기 */

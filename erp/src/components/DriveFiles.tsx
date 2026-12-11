@@ -42,7 +42,7 @@ import {
   type GFile,
 } from "../lib/gdrive";
 import { openLink } from "./WebSearch";
-import { DrivePreview, saveBlob, type DriveBlob } from "./DrivePreview";
+import { OpenInBoard, DrivePreview, saveBlob, type DriveBlob } from "./DrivePreview";
 import { Button, Empty, Modal, SectionHead } from "./ui";
 import { ask } from "./Ask";
 
@@ -899,6 +899,7 @@ function FileViewer({ url, name, onClose }: { url: string; name: string; onClose
           <button type="button" className="btn btn-outline btn-sm" onClick={() => openLink(url)}>
             <ExternalLink size={12} /> 새 창
           </button>
+          {id && <OpenInBoard url={url} name={name} />}
           {got ? (
             <button type="button" className="btn btn-outline btn-sm" onClick={() => saveBlob(got)}>
               내려받기
