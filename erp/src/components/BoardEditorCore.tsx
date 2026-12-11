@@ -21,6 +21,10 @@ import { type PEl, boxOf, editable, fontSizeOf } from '../lib/boardProps'
 import { FRAME_FILLS, FRAME_SIZES, FRAME_STROKES, bgFields, frameColors, frameOfSelection, isFrame, isSection, resizeFrames, sizeKey, tidyPages, nextSectionFill, nextSectionName, sectionBox, setFrameColors, syncFrameBgs, whiteSlides, wrapInFrame, type FEl } from '../lib/boardFrames'
 import { nextPagePlace, pageLabel, pageList, PAGE_GAP, PAGE_ROW, PAGE_SIZES, type PageBox, type PageKind } from '../lib/boardPages'
 import { BOARD_FONT, installBoardFonts, svgFontsForFigma } from '../lib/boardFonts'
+import { arrangeSlides, cloneSlide, documentToSlides, imageSlide, moveAfter, placeSlides, removeSlide, shiftOrder, slidesToContent, type SEl, type SlideSpec } from '../lib/slideMaker'
+import { fileTitle, readSlideImage, readSlideText, sizeLabel, slideFileKind } from '../lib/slideFiles'
+import { SlideInsert } from './SlideInsert'
+import { SlidePanel, SlidePresent } from './SlidePanel'
 import '../pages/Board.css'
 
 type ExApi = Parameters<NonNullable<React.ComponentProps<typeof Excalidraw>['excalidrawAPI']>>[0]
@@ -81,6 +85,13 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
   const [pageKind, setPageKind] = useState<PageKind>('slide')
   const pptIn = useRef<HTMLInputElement>(null)
   const pdfIn = useRef<HTMLInputElement>(null)
+  // 슬라이드 (2026-12-11 대표 '회의 기록 · 어떤 파일도 슬라이드로 · 텍스트 입력을 쉽게 · ppt 와 같은 기능')
+  const anyIn = useRef<HTMLInputElement>(null)
+  const [slidesOn, setSlidesOn] = useState(() => { try { return localStorage.getItem('wkly-board-slides') !== '0' } catch { return true } })
+  const toggleSlides = (on: boolean) => { setSlidesOn(on); try { localStorage.setItem('wkly-board-slides', on ? '1' : '0') } catch { /* 그대로 */ } }
+  const [insertOpen, setInsertOpen] = useState(false)
+  const [present, setPresent] = useState<number | null>(null)
+  const lastPage = useRef<string | null>(null)
   const [busy, setBusy] = useState('')
   const mapSource = useCallback(() => ex.current as unknown as MinimapSource | null, [])
   const [board, setBoard] = useState<ProjectBoard | null>(null)
@@ -457,8 +468,11 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
     const tick = () => {
       const x = ex.current
       if (!x || document.visibilityState !== 'visible') return
-      const list = pageList(x.getSceneElements() as never as PageBox[])
-      const next = list.map(p => `${p.id}:${p.name ?? ''}:${Math.round(p.x)}:${Math.round(p.y)}`).join('|')
+      const all = x.getSceneElements()
+      const rev = new Map<string, number>()
+      for (const e of all) { const f = (e as { frameId?: string | null }).frameId; if (f) rev.set(f, (rev.get(f) ?? 0) + e.version) }
+      const list = pageList(all as never as PageBox[]).map(p => ({ ...p, rev: (rev.get(p.id) ?? 0) + (p as { version?: number }).version! }))
+      const next = list.map(p => `${p.id}:${p.name ?? ''}:${Math.round(p.x)}:${Math.round(p.y)}:${p.rev}`).join('|')
       if (next !== sig) { sig = next; setPages(list) }
     }
     tick()
@@ -542,7 +556,176 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
   const goPage = (id: string) => {
     const x = ex.current
     const el = x?.getSceneElements().find(e => e.id === id)
+    lastPage.current = id
     if (x && el) x.scrollToContent(el as never, { fitToContent: true, animate: true })
+  }
+
+  // ── 슬라이드 (PPT 처럼) ──
+  /** 지금 슬라이드: 고른 슬라이드 → 마지막으로 간 슬라이드 → 화면 가운데에 가장 가까운 슬라이드 */
+  const currentPage = (): string | null => {
+    const x = ex.current
+    if (!x) return null
+    const list = pageList(x.getSceneElements() as never as PageBox[])
+    if (!list.length) return null
+    if (selFrameRef.current && list.some(p => p.id === selFrameRef.current)) return selFrameRef.current
+    if (lastPage.current && list.some(p => p.id === lastPage.current)) return lastPage.current
+    const a = x.getAppState(), z = a.zoom.value
+    const cx = a.width / 2 / z - a.scrollX, cy = a.height / 2 / z - a.scrollY
+    return list.reduce((best, p) => (Math.hypot(p.x + p.width / 2 - cx, p.y + p.height / 2 - cy) < Math.hypot(best.x + best.width / 2 - cx, best.y + best.height / 2 - cy) ? p : best)).id
+  }
+  /** 평평한 내용을 그 좌표 그대로 보드에 놓음 → 놓은 요소 */
+  const placeContent = async (c: FigmaContent) => {
+    const x = ex.current
+    if (!x) return []
+    await installBoardFonts()
+    const flat = c.frames.flatMap(f => f.els)
+    if (!flat.length) return []
+    const out = figmaToSkeleton(c, { x: Math.min(...flat.map(e => e.x)), y: Math.min(...flat.map(e => e.y)) })
+    if (out.files.length) x.addFiles(out.files as never)
+    const added = placeTexts(convertToExcalidrawElements(out.skeleton as never, { regenerateIds: false } as never) as never, out.textBoxes) as never as ReturnType<typeof convertToExcalidrawElements>
+    x.updateScene({ elements: [...x.getSceneElementsIncludingDeleted(), ...added] as never })
+    return added
+  }
+  /** 새로 놓은 슬라이드를 '지금 슬라이드 뒤'로 옮기고 첫 장의 첫 글 상자를 골라 둠(Enter 로 바로 고침) */
+  const settleNew = (beforeIds: string[], newIds: string[], afterId: string | null) => {
+    const x = ex.current
+    if (!x || !newIds.length) return
+    if (afterId && beforeIds[beforeIds.length - 1] !== afterId) {
+      let order = [...beforeIds, ...newIds]
+      let prev = afterId
+      for (const id of newIds) { order = moveAfter(order, id, prev); prev = id }
+      const next = arrangeSlides(x.getSceneElementsIncludingDeleted() as never as SEl[], order)
+      x.updateScene({ elements: next as never })
+    }
+    const els = x.getSceneElements()
+    const first = els.find(e => e.id === newIds[0])
+    const txt = els.find(e => e.type === 'text' && (e as { frameId?: string | null }).frameId === newIds[0])
+    lastPage.current = newIds[0]
+    if (txt) x.updateScene({ appState: { selectedElementIds: { [txt.id]: true } } as never })
+    if (first) x.scrollToContent(first as never, { fitToContent: true, animate: true })
+  }
+  /** 틀 · 개요로 만든 슬라이드 넣기 */
+  const insertSlides = async (specs: SlideSpec[], kind: PageKind, after: 'current' | 'end', quiet = false) => {
+    const x = ex.current
+    if (!x || readOnly || !specs.length) return 0
+    const before = pageList(x.getSceneElements() as never as PageBox[]).map(p => p.id)
+    const afterId = after === 'current' ? currentPage() : null
+    const added = await placeContent(slidesToContent(specs, x.getSceneElements() as never as PageBox[], kind))
+    const newIds = pageList(added as never as PageBox[]).map(p => p.id)
+    settleNew(before, newIds, afterId)
+    setInsertOpen(false)
+    if (!quiet) toast(`슬라이드 ${newIds.length}장을 넣었습니다. 글 상자를 두 번 누르거나 Enter 를 누르면 바로 고칩니다.`)
+    return newIds.length
+  }
+  /** 지금 슬라이드에 글 상자 하나 (골라 둠 → Enter 로 바로 입력) */
+  const addTextBox = () => {
+    const x = ex.current
+    const pid = currentPage()
+    const page = pid ? x?.getSceneElements().find(e => e.id === pid) : null
+    if (!x || !page || readOnly) { toast('먼저 슬라이드를 만들어 주세요.'); return }
+    const s = page.height / 1080
+    const n = x.getSceneElements().filter(e => e.type === 'text' && (e as { frameId?: string | null }).frameId === pid).length
+    const [t] = convertToExcalidrawElements([{ type: 'text', x: page.x + page.width * 0.08, y: page.y + page.height * (0.3 + (n % 5) * 0.1), text: '글을 입력하세요', fontSize: Math.round(36 * s), fontFamily: BOARD_FONT.regular, strokeColor: '#141414' }] as never)
+    x.updateScene({ elements: [...x.getSceneElementsIncludingDeleted(), { ...t, frameId: pid }] as never, appState: { selectedElementIds: { [t.id]: true } } as never })
+    toast('글 상자를 넣었습니다. Enter 를 누르면 바로 고칩니다.')
+  }
+  const reorder = (id: string, by: -1 | 1) => {
+    const x = ex.current
+    if (!x || readOnly) return
+    const order = pageList(x.getSceneElements() as never as PageBox[]).map(p => p.id)
+    x.updateScene({ elements: arrangeSlides(x.getSceneElementsIncludingDeleted() as never as SEl[], shiftOrder(order, id, by)) as never })
+    goPage(id)
+  }
+  const duplicatePage = (id: string) => {
+    const x = ex.current
+    if (!x || readOnly) return
+    const els = x.getSceneElements() as never as SEl[]
+    const src = els.find(e => e.id === id)
+    if (!src) return
+    const before = pageList(els as never as PageBox[]).map(p => p.id)
+    const [spot] = placeSlides(els as never as PageBox[], 1, 'slide')
+    const copies = cloneSlide(els, id, spot.x - src.x, spot.y - src.y, () => `sl${Math.random().toString(36).slice(2, 12)}`, `${String(src.name || '슬라이드').slice(0, 40)} 복사`)
+    if (!copies.length) return
+    x.updateScene({ elements: [...x.getSceneElementsIncludingDeleted(), ...copies] as never })
+    const nid = copies[copies.length - 1].id
+    const order = moveAfter([...before, nid], nid, id)
+    x.updateScene({ elements: arrangeSlides(x.getSceneElementsIncludingDeleted() as never as SEl[], order) as never })
+    goPage(nid)
+  }
+  const deletePage = (id: string) => {
+    const x = ex.current
+    if (!x || readOnly) return
+    const list = pageList(x.getSceneElements() as never as PageBox[])
+    const i = list.findIndex(p => p.id === id)
+    if (!window.confirm(`${i + 1}번 슬라이드와 그 안의 글 · 그림을 지울까요?`)) return
+    x.updateScene({ elements: removeSlide(x.getSceneElementsIncludingDeleted() as never as SEl[], id) as never })
+    const rest = list.filter(p => p.id !== id)
+    if (rest.length) goPage(rest[Math.min(i, rest.length - 1)].id)
+  }
+  /** 슬라이드 그림 (미리보기 · 발표) */
+  const slideImage = useCallback(async (id: string, width: number) => {
+    const x = ex.current
+    const els = x?.getSceneElements()
+    const frame = els?.find(e => e.id === id)
+    if (!x || !els || !frame) return null
+    const blob = await exportToBlob({ elements: els, appState: { ...x.getAppState(), exportBackground: true, viewBackgroundColor: '#ffffff', exportScale: Math.max(0.05, Math.min(2, width / Math.max(1, frame.width))) }, files: x.getFiles(), mimeType: 'image/jpeg', quality: 0.8, exportPadding: 0, exportingFrame: frame } as never)
+    return URL.createObjectURL(blob)
+  }, [])
+  const thumbOf = useCallback((id: string) => slideImage(id, 320), [slideImage])
+  const presentList = useRef<string[]>([])
+  const renderPresent = useCallback((i: number) => { const id = presentList.current[i]; return id ? slideImage(id, Math.min(3840, window.screen.width * (window.devicePixelRatio || 1))) : Promise.resolve(null) }, [slideImage])
+  const closePresent = useCallback(() => setPresent(null), [])
+  const startPresent = (from: number) => {
+    presentList.current = pages.map(p => p.id)
+    if (presentList.current.length) setPresent(Math.min(from, presentList.current.length - 1))
+  }
+
+  /** 어떤 파일이든 슬라이드로: PDF · PPT 는 기존 길 · 사진은 한 장씩 · 문서 · 표 · 글은 글 장으로 · 그 밖은 파일 정보 한 장 */
+  const importFiles = async (list: File[]) => {
+    const x = ex.current
+    if (!x || readOnly || busy || !list.length) return
+    const files = list.slice(0, 20)
+    let made = 0
+    const notes: string[] = []
+    try {
+      const images: File[] = []
+      const flushImages = async () => {
+        if (!images.length) return
+        const got: { img: NonNullable<Awaited<ReturnType<typeof readSlideImage>>>; name: string }[] = []
+        for (const f of images.splice(0)) {
+          setBusy(`사진 읽는 중 ${got.length + 1}`)
+          const img = await readSlideImage(f)
+          if (img) got.push({ img, name: f.name })
+          else { notes.push(`${f.name}(이 브라우저가 못 여는 사진)`); made += await insertSlides([{ layout: 'title', fields: { title: f.name, subtitle: `사진 · ${sizeLabel(f.size)} — 이 브라우저에서 열 수 없는 형식입니다` } }], 'slide', 'end', true) }
+        }
+        if (!got.length) return
+        const before = pageList(x.getSceneElements() as never as PageBox[]).map(p => p.id)
+        const spots = placeSlides(x.getSceneElements() as never as PageBox[], got.length, 'slide')
+        const stamp = Date.now().toString(36)
+        const frames = got.map((g, i) => imageSlide(g.img, g.name, spots[i], `im-${stamp}-${i}`))
+        const added = await placeContent({ frames: frames.map(({ image: _i, ...f }) => f), images: Object.fromEntries(frames.map(f => f.image)), skipped: 0 })
+        const ids = pageList(added as never as PageBox[]).map(p => p.id)
+        settleNew(before, ids, null)
+        made += ids.length
+      }
+      for (const f of files) {
+        const kind = slideFileKind(f.name, f.type)
+        if (kind === 'image') { images.push(f); continue }
+        await flushImages()
+        if (kind === 'pdf') { const n = await pdfInto(f); made += n; continue }
+        if (kind === 'pptx') { const n = await pptxInto(f); made += n; continue }
+        if (kind === 'docx' || kind === 'hwp' || kind === 'text' || kind === 'sheet') {
+          setBusy(`${f.name.slice(0, 14)} 읽는 중`)
+          const text = await readSlideText(f, kind)
+          if (text != null && text.trim()) { made += await insertSlides(documentToSlides(fileTitle(f.name), text), 'slide', 'end', true); continue }
+          notes.push(`${f.name}(글을 못 읽음)`)
+        }
+        const ext = /\.([a-z0-9]+)$/i.exec(f.name)?.[1]?.toUpperCase() ?? '파일'
+        made += await insertSlides([{ layout: 'title', fields: { title: f.name, subtitle: `${ext} · ${sizeLabel(f.size)} — 이 형식은 내용을 슬라이드로 보여 줄 수 없습니다` } }], 'slide', 'end', true)
+      }
+      await flushImages()
+      toast(`파일 ${files.length}개로 슬라이드 ${made}장을 만들었습니다.${list.length > 20 ? ' (한 번에 20개까지)' : ''}${notes.length ? ` 내용을 못 읽은 것: ${notes.slice(0, 3).join(', ')}` : ''}`)
+    } catch (e) { toast(e instanceof Error ? e.message : '파일을 슬라이드로 만들지 못했습니다.') } finally { setBusy(''); if (anyIn.current) anyIn.current.value = '' }
   }
 
   /** PPT 내보내기: 페이지마다 슬라이드 한 장 — 글은 고칠 수 있는 글 상자, 나머지는 그림 */
@@ -574,6 +757,24 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
   }
 
   /** PPT 불러오기: 슬라이드마다 페이지 하나 · 글 · 도형 · 사진을 고칠 수 있는 요소로 (이 브라우저 안에서 읽음) */
+  const pptxInto = async (file: File) => {
+    setBusy('PPT 읽는 중')
+    const { readPptxFile } = await import('../lib/pptxImport')
+    const c = await readPptxFile(file)
+    const base = pageList((ex.current?.getSceneElements() ?? []) as never as PageBox[]).length
+    let n = 0
+    for (const f of c.frames) for (const e of f.els) if (e.kind === 'frame') e.name = `슬라이드 ${base + ++n}`
+    await addFigmaContent(c, '')
+    return c.slides
+  }
+  const pdfInto = async (file: File) => {
+    setBusy('PDF 읽는 중')
+    const { readPdfFile } = await import('../lib/pdfImport')
+    const base = pageList((ex.current?.getSceneElements() ?? []) as never as PageBox[]).length
+    const c = await readPdfFile(file, i => `슬라이드 ${base + i + 1}`, (n, t) => setBusy(`PDF 읽는 중 ${n}/${t}`))
+    await addFigmaContent(c, '')
+    return c.pages
+  }
   const importPptx = async (file: File | undefined) => {
     if (!file || busy) return
     setBusy('PPT 읽는 중')
@@ -629,7 +830,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
     await installBoardFonts() // 글 폭을 우리 글꼴로 재도록
     const els = x.getSceneElements()
     // PPT 는 아래 빈 줄에(페이지 줄이 이어지게) · 피그마는 오른쪽 빈 곳에
-    const at = done
+    const at = done !== undefined
       ? { x: els.length ? Math.min(...els.map(e => e.x)) : 0, y: els.length ? Math.max(...els.map(e => e.y + e.height)) + 120 : 0 }
       : { x: els.length ? Math.max(...els.map(e => e.x + e.width)) + 120 : 0, y: els.length ? Math.min(...els.map(e => e.y)) : 0 }
     const out = figmaToSkeleton(c, at)
@@ -640,7 +841,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
     x.scrollToContent(added as never, { fitToContent: true })
     const cut = c.frames.some(f => f.truncated)
     const miss = out.rasterMissing
-    if (done) { toast(done); return }
+    if (done !== undefined) { if (done) toast(done); return }
     toast(`피그마 요소 ${out.count}개를 붙였습니다. 글 · 도형을 눌러 바로 고칠 수 있습니다.${cut ? ' (요소가 많아 일부만)' : ''}${miss ? ` 그림 ${miss}개는 자리만 표시했습니다.` : ''}`)
   }
 
@@ -661,14 +862,17 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
         {(!guest || others.length > 0) && <span className="board-peers" title={others.map(p => p.name).join(', ')}><Users size={13} /> {others.length ? `${others.map(p => p.name).join(' · ')} 함께 보는 중` : '혼자 보는 중'}</span>}
         {!readOnly && <>
           <span className="board-make" role="group" aria-label="만들기">
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => addPage(pageKind)} disabled={!board} title="정해진 크기의 페이지 한 장을 마지막 페이지 옆에 놓음 (PDF · PPT 한 장)"><Plus size={13} /> {PAGE_SIZES[pageKind].name === 'A4' ? '페이지' : '슬라이드'}</button>
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => setInsertOpen(v => !v)} disabled={!board} aria-expanded={insertOpen} title="틀(회의록 · 제목 + 본문 · 두 칸 …)을 골라 글을 적고 슬라이드로 넣기 · 개요를 붙여 넣으면 여러 장"><Plus size={13} /> 슬라이드 넣기</button>
+          <button type="button" className="btn btn-outline btn-sm" onClick={() => addPage(pageKind)} disabled={!board} title="빈 페이지 한 장을 마지막 페이지 옆에 놓음 (PDF · PPT 한 장)">빈 {PAGE_SIZES[pageKind].name === 'A4' ? '페이지' : '슬라이드'}</button>
           <select value={pageKind} onChange={e => setPageKind(e.target.value as PageKind)} aria-label="새 페이지 크기" title="새 페이지 크기">
             {(Object.keys(PAGE_SIZES) as PageKind[]).map(k => <option key={k} value={k}>{PAGE_SIZES[k].label}</option>)}
           </select>
+          <button type="button" className="btn btn-outline btn-sm" onClick={() => anyIn.current?.click()} disabled={!board || !!busy} title="어떤 파일이든 슬라이드로 — PDF · PPT · 사진 · 워드 · 한글 · 엑셀 · 글 (여러 개 · 보드에 끌어다 놓아도 됨)"><FileUp size={13} /> {busy || '파일 넣기'}</button>
           <button type="button" className="btn btn-outline btn-sm" onClick={drawFrame} title="프레임 그리기 — 끌어서 원하는 크기로 (PDF · PPT 한 장이 됨)"><Frame size={13} /> 프레임</button>
           <button type="button" className="btn btn-outline btn-sm" onClick={addSection} title="섹션 — 고른 것들을 이름 있는 색 구역으로 묶음 (고른 것이 없으면 빈 구역)"><LayoutPanelTop size={13} /> 섹션</button>
           </span>
         </>}
+        <button type="button" className={`btn btn-outline btn-sm board-slidesbtn${slidesOn ? ' on' : ''}`} onClick={() => toggleSlides(!slidesOn)} aria-pressed={slidesOn} title={slidesOn ? '슬라이드 목록 닫기' : '슬라이드 목록 — 순서 · 복제 · 지우기 · 발표 (파워포인트 왼쪽 칸처럼)'}><Presentation size={13} /> 슬라이드 {pages.length || ''}</button>
         <button type="button" className={`btn btn-outline btn-sm board-toolsbtn${toolsOn ? ' on' : ''}`} onClick={() => toggleTools(!toolsOn)} aria-expanded={toolsOn} title={toolsOn ? '도구 줄 · 전체 보기 지도 접기' : '페이지 · 내보내기 · 피그마 · 전체 보기 지도 펼치기'}>{toolsOn ? <ChevronUp size={13} /> : <ChevronDown size={13} />} 도구</button>
         {!guest && board && <button type="button" className="btn btn-outline btn-sm board-linkbtn" onClick={() => void copyLink()} title="이 보드 주소 복사 — AI 에게 붙여 주면 이 보드를 찾아 고칩니다"><Link2 size={13} /> 주소 복사</button>}
         {board && <button type="button" className={`icon-btn board-mapbtn${mapOn ? ' on' : ''}`} onClick={() => toggleMap(!mapOn)} title={mapOn ? '전체 보기 지도 숨기기' : '전체 보기 지도 — 보드 전체에서 지금 위치를 보고 눌러서 이동'} aria-label="전체 보기 지도" aria-pressed={mapOn}><MapIcon size={14} /></button>}
@@ -732,8 +936,21 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
       </div>}
       <input ref={pptIn} type="file" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation" hidden onChange={e => void importPptx(e.target.files?.[0])} />
       <input ref={pdfIn} type="file" accept=".pdf,application/pdf" hidden onChange={e => void importPdf(e.target.files?.[0])} />
+      <input ref={anyIn} type="file" multiple hidden onChange={e => void importFiles([...(e.target.files ?? [])])} />
+      {insertOpen && !readOnly && <SlideInsert defaultKind={pageKind} hasCurrent={pages.length > 0} onClose={() => setInsertOpen(false)} onInsert={(specs, kind, after) => void insertSlides(specs, kind, after)} />}
+      {present !== null && <SlidePresent count={presentList.current.length} start={present} render={renderPresent} onClose={closePresent} />}
       {figmaOpen && board && figma?.({ projectId: board.project_id, onClose: () => setFigmaOpen(false), onPick: p => { setFigmaOpen(false); addFigma(p) }, onContent: c => { setFigmaOpen(false); void addFigmaContent(c) } })}
-      <div className={`board-canvas fig${moreStyle ? " fig-more" : ""}${sel.ids.length > 0 && !readOnly ? " fig-sel" : ""}`}>
+      <div className={`board-canvas fig${moreStyle ? " fig-more" : ""}${sel.ids.length > 0 && !readOnly ? " fig-sel" : ""}${slidesOn && initial ? " has-slides" : ""}`}
+        onDropCapture={e => {
+          // 보드에 파일을 끌어다 놓으면 슬라이드로 (사진만 놓을 때는 그 자리에 그림으로 — 원래 동작)
+          const files = [...(e.dataTransfer?.files ?? [])]
+          if (readOnly || !files.length || files.every(f => slideFileKind(f.name, f.type) === 'image')) return
+          e.preventDefault(); e.stopPropagation()
+          void importFiles(files)
+        }}>
+        {initial && slidesOn && <SlidePanel pages={pages} current={selFrame && pages.some(p => p.id === selFrame) ? selFrame : lastPage.current} readOnly={readOnly} busy={busy}
+          onGo={goPage} onMove={reorder} onDuplicate={duplicatePage} onDelete={deletePage} onNew={() => setInsertOpen(true)} onText={addTextBox}
+          onFiles={() => anyIn.current?.click()} onPresent={startPresent} onClose={() => toggleSlides(false)} thumb={thumbOf} />}
         {initial ? (
           <Excalidraw
             excalidrawAPI={a => { ex.current = a; void installBoardFonts() }}
