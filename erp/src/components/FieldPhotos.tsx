@@ -101,8 +101,35 @@ function BigThumb({ file, token }: { file: FieldFile; token: string }) {
     }
   }, [file.id, token])
   if (src === undefined) return <span className="t-cap">불러오는 중…</span>
-  if (!src) return <span className="t-cap">이 사진(HEIC)은 미리보기를 만들지 못했습니다. 내려받아 보세요.</span>
+  if (!src) return <span className="t-cap">이 사진은 미리보기를 만들지 못했습니다. 내려받아 보세요.</span>
   return <img src={src} alt={file.name} referrerPolicy="no-referrer" />
+}
+
+// 크게 보기: 원본을 회사 계정 열쇠(머리말)로 받아 이 브라우저 안에서 보여 줌 — 주소에 열쇠를 붙인 <img> 는 드라이브가 거절해 깨진 그림이 떴음(2026-12-11)
+// 못 받으면(HEIC · 너무 큰 파일 등) 드라이브가 만든 큰 썸네일로
+function FullImage({ file, token, thumbOnly }: { file: FieldFile; token: string; thumbOnly: boolean }) {
+  const [src, setSrc] = useState<string | null | undefined>(thumbOnly ? null : undefined)
+  useEffect(() => {
+    if (thumbOnly) return
+    let alive = true
+    let made = ''
+    void fetch(fieldMediaUrl(file.id, '').replace(/&access_token=$/, ''), { headers: { Authorization: `Bearer ${token}` } })
+      .then(r => (r.ok ? r.blob() : null))
+      .catch(() => null)
+      .then(b => {
+        if (!alive) return
+        if (!b || !b.size) return setSrc(null)
+        made = URL.createObjectURL(b)
+        setSrc(made)
+      })
+    return () => {
+      alive = false
+      if (made) URL.revokeObjectURL(made)
+    }
+  }, [file.id, token, thumbOnly])
+  if (src === undefined) return <span className="t-cap">불러오는 중…</span>
+  if (!src) return <BigThumb file={file} token={token} />
+  return <img src={src} alt={file.name} onError={() => setSrc(null)} />
 }
 
 function Viewer({ files, at, token, onClose }: { files: FieldFile[]; at: number; token: string; onClose: () => void }) {
@@ -134,7 +161,7 @@ function Viewer({ files, at, token, onClose }: { files: FieldFile[]; at: number;
         </button>
       </div>
       <div className="fp-stage" onClick={e => e.stopPropagation()}>
-        {fieldKind(f.mime) === 'video' ? <video key={f.id} src={src} controls autoPlay playsInline /> : heic ? <BigThumb key={f.id} file={f} token={token} /> : <img key={f.id} src={src} alt={f.name} referrerPolicy="no-referrer" />}
+        {fieldKind(f.mime) === 'video' ? <video key={f.id} src={src} controls autoPlay playsInline /> : <FullImage key={f.id} file={f} token={token} thumbOnly={heic} />}
       </div>
       {files.length > 1 && (
         <>

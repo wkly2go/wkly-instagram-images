@@ -64,3 +64,24 @@ test('드라이브에서 받기: 구글 문서 · 시트 · 슬라이드는 워�
   assert.equal(takeBoardFiles('b1').length, 1)
   assert.equal(takeBoardFiles('b1').length, 0)
 })
+
+test('한글(hwpx): 틀의 본문만 바꾼 파일을 다시 읽으면 같은 글 · 쪽 설정 유지 · mimetype 맨 앞 무압축', async () => {
+  const { readFileSync } = await import('node:fs')
+  const { hwpxSection, hwpxPreview } = await import('../src/lib/slideExport.ts')
+  const { hwpxLines } = await import('./helpers/hwpxRead.ts')
+  const pages = [{ name: 's', title: '회의록 · 하이브', lines: ['회의록 · 하이브', '· 포토월 위치 확정', '· 견적 & <재검토>'] }, { name: 's2', title: '둘째 장', lines: ['둘째 장', '본문 한 줄'] }]
+  const parts = unzipSync(new Uint8Array(readFileSync(new URL('../public/templates/blank.hwpx', import.meta.url))))
+  const sec = hwpxSection(strFromU8(parts['Contents/section0.xml']), pages)
+  assert.ok(sec.includes('<hp:secPr') && sec.includes('<hp:pagePr'), '쪽 설정 유지')
+  assert.equal(sec.match(/pageBreak="1"/g)?.length, 1)
+  assert.ok(!sec.includes('linesegarray'))
+  assert.deepEqual(hwpxLines(sec), ['회의록 · 하이브', '· 포토월 위치 확정', '· 견적 & <재검토>', '둘째 장', '본문 한 줄'])
+  parts['Contents/section0.xml'] = strToU8(sec)
+  parts['Preview/PrvText.txt'] = strToU8(hwpxPreview(pages))
+  const { mimetype, ...others } = parts
+  const zip = zipSync({ mimetype: [mimetype, { level: 0 }], ...others })
+  assert.equal(strFromU8(zip.slice(30, 38)), 'mimetype')
+  assert.equal(zip[8] | (zip[9] << 8), 0, '무압축')
+  assert.equal(strFromU8(unzipSync(zip).mimetype), 'application/hwp+zip')
+  assert.equal(hwpxSection('<x/>', pages), '<x/>', '틀이 다르면 그대로')
+})
