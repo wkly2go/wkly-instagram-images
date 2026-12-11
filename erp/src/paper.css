@@ -122,3 +122,19 @@ html:not([data-theme="dark"]) .topbar .top-menu-btn:is(#_, #_, button) { white-s
   .task-board .board .hide-mid { display: none; }
   .task-board .board { min-width: 0 !important; width: 100%; }
 }
+
+/* 옆으로 미는 표 금지 (2026-12-11 대표 '다른 표들도 스크롤 없이 한 화면에') — 표는 늘 칸 폭 안, 글은 칸 안에서 줄 바꿈 */
+:is(#_, .table-wrap, .board-wrap, .pay-sheet-wrap, .report-table-wrap, .dash-table-wrap, .vendor-list) { overflow-x: visible; }
+:is(#_, .table-wrap, .board-wrap, .pay-sheet-wrap, .report-table-wrap, .dash-table-wrap) table { width: 100%; min-width: 0; max-width: 100%; }
+:is(#_, .table-wrap, .board-wrap, .pay-sheet-wrap, .report-table-wrap, .dash-table-wrap) :is(th, td) { min-width: 0 !important; white-space: normal; overflow-wrap: anywhere; word-break: keep-all; }
+:is(#_, .table-wrap, .board-wrap, .report-table-wrap, .dash-table-wrap) td.num { overflow-wrap: normal; }
+:is(#_, .table-wrap, .board-wrap, .dash-table-wrap) td :is(.row, .truncate) { flex-wrap: wrap; white-space: normal; }
+:is(#_, .table-wrap, .board-wrap) td.max { max-width: none; }
+:is(#_, .table-wrap) td :is(select, textarea, input:not([type="checkbox"], [type="radio"])) { min-width: 48px; max-width: 100%; width: 100% !important; }
+:is(#_, .progress-table) { table-layout: auto; min-width: 0; width: 100%; }
+:is(#_, .board-wrap) .board.compact { table-layout: auto; }
+:is(#_, .table-wrap) table:is(.progress-table, :has(th:nth-child(12))) :is(th, td) { padding-left: 4px; padding-right: 4px; }
+:is(#_, .table-wrap) td .meter { min-width: 20px; }
+:is(#_, .table-wrap) td input[type="date"] { min-width: 0; padding-left: 2px; padding-right: 0; }
+.table-wrap { container-type: inline-size; }
+@container (max-width: 420px) { :is(#_, .table-wrap) :is(th, td) { padding-left: 3px; padding-right: 3px; overflow-wrap: anywhere; } :is(#_, .table-wrap) td.num { overflow-wrap: anywhere; } }

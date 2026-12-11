@@ -205,9 +205,13 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
   }, [payments, lines, finance, monthly, client?.name])
 
   const midCols = Math.max(1, ...vendors.map(v => v.mids.length))
+  // 중도금은 마지막 차수만 보이고 나머지는 접어 둠 (2026-12-11 대표 '선금과 잔금만 고정하고 중도금은 최종만 노출하고 접어놔')
+  const [midsOpen, setMidsOpen] = useState(false)
   const stages: { key: string; label: string; short?: string }[] = monthly
     ? Array.from({ length: 12 }, (_, i) => ({ key: monthKey(year, i + 1), label: monthStage(monthKey(year, i + 1)), short: `${i + 1}월` }))
-    : [{ key: 'pre', label: '선금' }, ...Array.from({ length: midCols }, (_, i) => ({ key: `mid${i}`, label: `중도금 ${i + 1}차` })), { key: 'bal', label: '잔금' }]
+    : midsOpen
+      ? [{ key: 'pre', label: '선금' }, ...Array.from({ length: midCols }, (_, i) => ({ key: `mid${i}`, label: `중도금 ${i + 1}차` })), { key: 'bal', label: '잔금' }]
+      : [{ key: 'pre', label: '선금' }, { key: 'midLast', label: '중도금' }, { key: 'bal', label: '잔금' }]
   // 중도금 단계 글('중도금 n차')을 입금 일정 순서에 맞춰 고쳐 적음 — 결제 대장 등 다른 화면에서도 같은 차수로 보이게 (같은 것은 한 번만)
   const renamed = useRef(new Set<string>())
   useEffect(() => {
@@ -232,7 +236,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
     if (!window.confirm(`${v.payee} · 중도금 ${idx + 1}차 (${money(cur.amount)}원)를 지울까요? 되돌릴 수 없습니다.`)) return
     void run(() => api.deletePayment(cur.id))
   }
-  const pick = (v: Vendor, k: string) => (monthly ? v.months[k] : k === 'pre' ? v.pre : k === 'bal' ? v.bal : v.mids[Number(k.slice(3))])
+  const pick = (v: Vendor, k: string) => (monthly ? v.months[k] : k === 'pre' ? v.pre : k === 'bal' ? v.bal : k === 'midLast' ? v.mids[v.mids.length - 1] : v.mids[Number(k.slice(3))])
   /** 월별 칸의 새 결제 요청일: 이번 달이면 오늘, 아니면 그달 1일 */
   const stageDate = (label: string) => {
     const m = /(\d{4})년 (\d{1,2})월/.exec(label)
@@ -500,6 +504,11 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
             {stages.map(s => (
               <th key={s.key} className="num">
                 {s.short ?? s.label}
+                {!monthly && midCols > 1 && (s.key === 'midLast' || s.key === 'mid0') && (
+                  <button type="button" className="vs-midfold" onClick={() => setMidsOpen(o => !o)} title={midsOpen ? '중도금을 마지막 차수만 보이게 접기' : `중도금 ${midCols}차까지 모두 펼치기`}>
+                    {midsOpen ? '접기' : `최종만 · 펼치기`}
+                  </button>
+                )}
               </th>
             ))}
             <th />
@@ -574,7 +583,8 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                     const st = !cur ? '' : isDone(cur) ? ' st-done' : isToday(cur) ? ' st-today' : isLate(cur) ? ' st-late' : ' st-plan'
                     return (
                       <td key={s.key} className={`num${st}`}>
-                        {stageSum(v, s.label, cur)}
+                        {s.key === 'midLast' && v.mids.length > 1 && <em className="vs-midn">{v.mids.length}차 · 앞 {v.mids.length - 1}건 접음</em>}
+                        {stageSum(v, s.key === 'midLast' ? `중도금 ${v.mids.length}차` : s.label, cur)}
                       </td>
                     )
                   })}
@@ -806,7 +816,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
             const vs = vendors.filter(v => v.dir === dir)
             if (!vs.length) return null
             const stageTotal = (k: string) => {
-              const list = vs.map(v => pick(v, k)).filter((p): p is Payment => !!p)
+              const list = (k === 'midLast' ? vs.flatMap(v => v.mids) : vs.map(v => pick(v, k))).filter((p): p is Payment => !!p)
               return { all: list.reduce((n, p) => n + p.amount, 0), done: list.filter(isDone).reduce((n, p) => n + p.amount, 0) }
             }
             const totals = stages.map(st => stageTotal(st.key))

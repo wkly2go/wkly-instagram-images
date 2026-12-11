@@ -662,27 +662,6 @@ td > .task-inline-sel, td .task-inline-sel:only-child { min-width: 76px; }
 .bubble.mine .chat-rich .cr-item::before { background: currentColor; }
 .bubble.mine .chat-rich .cr-item.num::before { background: none; color: inherit; }
 
-/* 업체별 결제 표: 숫자 겹침 금지 · 가로 세로 선 (2026-11-27 대표 지시) */
-.vendor-scroll { overflow-x: auto; border: 1px solid #dadada; border-radius: 8px; background: var(--nm-face, #fff); }
-.vendor-scroll .vendor-sum { width: 100%; border-collapse: collapse; }
-.vendor-scroll .vendor-sum th, .vendor-scroll .vendor-sum td { border: 1px solid #e3e3e3; }
-.vendor-scroll .vendor-sum thead th { border-bottom: 2px solid var(--blue); background: #f6f6f6; text-align: center; white-space: nowrap; }
-.vendor-scroll .vendor-sum tr > :first-child { border-left: 0; }
-.vendor-scroll .vendor-sum tr > :last-child { border-right: 0; }
-.vendor-scroll .vendor-sum td.num { overflow: hidden; vertical-align: top; padding: 8px 8px; }
-.vendor-scroll .vs-cell { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; width: 100%; min-width: 0; }
-.vendor-scroll .vs-amt { max-width: 100%; align-items: flex-end; }
-.vendor-scroll .vs-amt, .vendor-scroll .vs-amt em { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; text-align: right; }
-.vendor-scroll .vs-amt { display: flex; flex-direction: column; }
-.vendor-scroll .vs-empty { color: #c4c4c4; }
-.vendor-scroll .vendor-sum tr.vs-edit > td { white-space: normal; }
-.vendor-scroll td.vs-who { display: table-cell; vertical-align: top; }
-.vendor-scroll td.vs-who > span { display: flex; }
-.vendor-scroll td.vs-who > .t-cap { display: block; margin-top: 2px; }
-.vendor-scroll .vendor-sum td { vertical-align: top; }
-.vendor-scroll .vendor-sum td:first-child { text-align: center; }
-.vendor-scroll .vs-prog { display: block; width: 100%; margin: 4px 0 4px; }
-.vendor-scroll .vs-prog + .t-cap { display: block; white-space: nowrap; }
 
 /* 결제 화면 공통 표 모양 (2026-11-27 대표 '결제 표 모양 공통' · 업체별 결제 표와 같은 원칙): 모든 칸 가로 세로 선 · 숫자는 한 줄 · 넘치면 표를 옆으로 밀어 봄 */
 .table-wrap:has(> .pay-grid) { overflow-x: auto; border: 1px solid #dadada; border-radius: 8px; background: var(--nm-face, #fff); }
@@ -701,35 +680,5 @@ td > .task-inline-sel, td .task-inline-sel:only-child { min-width: 76px; }
 .asst-note-row { display: flex; gap: 8px; align-items: center; }
 .asst-note-row > span, .asst-note-row > .input { flex: 1; min-width: 0; }
 
-/* 협력업체 관리 표: 업체마다 한 줄 (2026-12-03 대표 지시 '한 줄로 만들어') — 넓은 화면에서만, 좁으면 예전처럼 위아래로 */
-@media (min-width: 900px) {
-  .vendor-scroll td.vs-who { vertical-align: middle; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .vendor-scroll td.vs-who > span.vs-name-row { display: inline-flex; flex-wrap: nowrap; vertical-align: middle; }
-  .vendor-scroll td.vs-who > .t-cap { display: inline; margin: 0 0 0 8px; vertical-align: middle; }
-  .vendor-scroll .vs-contract { flex-direction: row; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; gap: 2px 10px; }
-  .vendor-scroll .vs-prog { display: inline-block; width: calc(100% - 52px); max-width: 90px; margin: 0 6px 0 0; vertical-align: middle; }
-  .vendor-scroll .vs-prog + .t-cap { display: inline; vertical-align: middle; }
-  .vendor-scroll .vs-cell { flex-direction: row; flex-wrap: nowrap; align-items: center; justify-content: flex-end; gap: 8px; }
-  .vendor-scroll .vs-amt { flex-direction: row; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; gap: 0 6px; }
-  .vendor-scroll .vendor-sum tfoot .vs-split { flex-direction: row; align-items: baseline; gap: 8px; }
-  .vendor-scroll .vendor-sum tfoot .vs-split:not(.vs-split-l) { justify-content: flex-end; }
-  .vendor-scroll .vendor-sum tbody td, .vendor-scroll .vendor-sum tfoot td { vertical-align: middle; }
-}
 
-/* 협력업체 표 계약금 칸: 글자가 잘리거나 흐리지 않게 (2026-12-03 대표 지시 '글자 가독가능하게 만들어')
-   - 칸이 좁으면 가리지 않고 아래 줄로 넘김 · 계약은 굵게, 잔금은 남아 있으면 진하게 · 0 이면 옅게 */
-.vendor-scroll .vendor-sum td.num:has(> .vs-contract) { overflow: visible; }
-.vendor-scroll .vs-contract { font-variant-numeric: tabular-nums; font-size: var(--fs-sm); color: var(--tx-title, #1c1e22); align-items: flex-end; }
-.vendor-scroll .vs-contract > span:first-child { font-weight: 700; }
-.vendor-scroll .vs-contract .vs-remain { font-weight: 600; color: var(--tx-body, #2a2d33); }
-.vendor-scroll .vs-contract .vs-remain.zero { font-weight: 400; color: var(--tx-sub, #4f545c); }
-.vendor-scroll .vendor-sum td.num { overflow: visible; }
-.vendor-scroll .vs-cell > .vs-amt { flex: 0 1 auto; min-width: 0; }
-.vendor-scroll .vs-amt, .vendor-scroll .vs-amt em { overflow: visible; text-overflow: clip; }
-.vendor-scroll .vs-amt em { color: var(--tx-sub, #4f545c); }
-.vendor-scroll .vendor-sum tfoot td { color: var(--tx-body, #2a2d33); }
-.vendor-scroll .vendor-sum tfoot .vs-split { flex-wrap: wrap; justify-content: flex-end; }
-.vendor-scroll .vendor-sum tfoot .vs-split.vs-split-l { justify-content: flex-start; }
-.vendor-scroll .vendor-sum tfoot .vs-split { white-space: normal; word-break: keep-all; }
-.vendor-scroll .vendor-sum tfoot .vs-split > * { min-width: 0; }
 
