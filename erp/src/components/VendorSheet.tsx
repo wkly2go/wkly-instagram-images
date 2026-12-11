@@ -10,8 +10,9 @@ import './VendorSheet.css'
 import { byMonth, monthKey, monthStage, shiftDate, shiftMonth } from '../lib/monthlyPay'
 import { VAT_MODES, loadVatModes, saveVatMode, vatFromInput, vatInputValue, vatModeOf, vatSwitch, type VatMode } from '../lib/vatMode'
 import { midRenames, sortMids } from '../lib/midOrder'
+import { vendorContract } from '../lib/vendorContract'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Copy, FileText, Plus, Upload, X } from 'lucide-react'
+import { Copy, FileText, Plus, Upload, X } from 'lucide-react'
 import { useAction, useApp, useAsync } from '../lib/app'
 import type { ProjectDoc } from '../lib/api'
 import { saveOrderList } from '../lib/orderListFile'
@@ -83,7 +84,6 @@ function slot(items: Payment[]) {
 export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, monthly = false, client }: { projectId: string; payments: Payment[]; all: Payment[]; lines: BudgetLine[]; finance: ProjectFinance | undefined; onOpen: (p: Payment) => void; monthly?: boolean; client?: { id: string; name: string } | null }) {
   const { api, toast, version, bump } = useApp()
   const { busy, run } = useAction()
-  const scrollRef = useRef<HTMLDivElement>(null)
   // 업체 견적서 (2026-12-03 대표 지시 '업체 견적 바로 볼 수 있도록 만들어'): 업체 줄의 '견적' 버튼으로 바로 열기 · 펼친 칸에서 올리기
   const [docTick, setDocTick] = useState(0)
   const { data: docs } = useAsync(() => api.listProjectDocs(projectId).catch(() => [] as ProjectDoc[]), [projectId, version, docTick], [] as ProjectDoc[])
@@ -160,6 +160,8 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
     }
     const out: Vendor[] = []
     const usedLines = new Set<string>()
+    // 발주처(매출)가 여러 곳이면 프로젝트 전체 계약을 줄마다 되풀이하지 않음 (lib/vendorContract.ts)
+    const salesVendors = [...map.keys()].filter(k => k.startsWith('수금|')).length
     for (const [key, items] of map) {
       const first = items.find(live) ?? items[0]
       const dir = first.direction
@@ -186,7 +188,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
         ...s,
         months: byMonth(items, live),
         // 매출은 부가세 별도(공급가) · 매입은 부가세 포함으로 보여 주고 받음 (저장은 공급가) — 2026-11-02
-        contract: dir === '수금' ? (finance?.contract_amount ?? null) : line?.contract_amount != null ? Math.round(line.contract_amount * 1.1) : null,
+        contract: vendorContract({ dir, salesVendors, projectContract: finance?.contract_amount, lineContract: line?.contract_amount, items: liveItems }),
         paid: liveItems.filter(isDone).reduce((n, p) => n + (dir === '수금' ? p.amount - (p.vat ?? 0) : p.amount), 0),
       })
     }
@@ -479,18 +481,15 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
       )}
       <input ref={bbPick} type="file" hidden accept=".pdf,image/*,.heic,.heif" onChange={e => (void uploadBankbook(bbFor.current, e.target.files?.[0]), (e.target.value = ''))} />
       <input ref={estPick} type="file" hidden accept=".pdf,image/*,.heic,.heif,.doc,.docx,.hwp,.hwpx,.xls,.xlsx,.xlsm,.xlsb,.ods,.csv,.tsv,.txt,.zip" onChange={e => (void uploadVendorEstimate(estFor.current, e.target.files?.[0]), (e.target.value = ''))} />
-      <div className="vendor-scroll" ref={scrollRef}>
-      <table className="vendor-sum" style={{ minWidth: 64 + 300 + 210 + 160 + stages.length * 160 + 28 }}>
+      <div className="vendor-scroll">
+      {/* 옆으로 밀지 않음 (2026-12-11 대표 '스크롤로 이동하는 형태는 만들지마 · 항상 전체가 한 페이지에') — 칸 폭은 비율, 좁으면 칸 안에서 줄 바꿈 */}
+      <table className={`vendor-sum${stages.length > 6 ? ' vs-dense' : ''}`}>
         <colgroup>
-          <col style={{ width: 64 }} />
-          <col style={{ width: 300 }} />
-          {/* 계약 · 잔금이 한 줄에 다 보이는 폭 (2026-12-03 대표 지시 '글자 가독가능하게') */}
-          <col style={{ width: 210 }} />
-          <col style={{ width: 160 }} />
-          {stages.map(s => (
-            <col key={s.key} style={{ width: 160 }} />
-          ))}
-          <col style={{ width: 28 }} />
+          {(() => {
+            const w = [56, 240, 150, 100, ...stages.map(() => 130), 24]
+            const sum = w.reduce((a, b) => a + b, 0)
+            return w.map((x, k) => <col key={k} style={{ width: `${((x / sum) * 100).toFixed(3)}%` }} />)
+          })()}
         </colgroup>
         <thead>
           <tr>
@@ -514,7 +513,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
             const est = v.dir === '수금' ? clientEstimates(docs, vendors.filter(x => x.dir !== '수금').map(x => x.payee)) : vendorEstimates(docs, v.payee)
             return (
               <Fragment key={rowKey}>
-                <tr className={`vs-row${open ? ' open' : ''}`} onClick={() => setOpenKey(open ? null : v.key)}>
+                <tr className={`vs-row ${v.dir === '수금' ? 'vs-in' : 'vs-out'}${open ? ' open' : ''}`} onClick={() => setOpenKey(open ? null : v.key)}>
                   <td>
                     <span className={`vs-dir ${v.dir === '수금' ? 'in' : 'out'}`}>{v.dir === '수금' ? '매출' : '매입'}</span>
                   </td>
@@ -560,7 +559,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                   </td>
                   <td className="num">{v.contract ? (
                     <div className="vs-contract">
-                      <span>계약 <b className="vs-money">{manwon(v.contract)}</b></span>
+                      <span title={v.dir === '수금' ? '부가세 별도(공급가)' : '부가세 포함'}>계약 <b className="vs-money">{manwon(v.contract)}</b></span>
                       <span className={`vs-remain${v.contract - v.paid > 0 ? '' : ' zero'}`}>잔금 <b className="vs-money">{manwon(Math.max(0, v.contract - v.paid)) || '0'}</b></span>
                     </div>
                   ) : <span className="vs-empty">–</span>}</td>
@@ -582,7 +581,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                   <td className="vs-caret">{open ? '▴' : '▾'}</td>
                 </tr>
                 {open && (
-                  <tr className="vs-edit">
+                  <tr className={`vs-edit ${v.dir === '수금' ? 'vs-in' : 'vs-out'}`}>
                     <td colSpan={5 + stages.length}>
                       <div className="vf">
                         <div className="vf-grid">
@@ -815,7 +814,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
             const done = totals.reduce((n, t) => n + t.done, 0)
             const contract = vs.reduce((n, v) => n + (v.contract ?? 0), 0)
             return (
-              <tr key={dir} className="vs-total">
+              <tr key={dir} className={`vs-total ${dir === '수금' ? 'vs-in' : 'vs-out'}`}>
                 <td colSpan={2}>
                   <b>{dir === '지급' ? '매입 합계' : '매출 합계'}</b>
                   <span className="t-cap"> {vs.length}곳 · 총 {manwon(all) || '0'}</span>
@@ -851,7 +850,6 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
         </tfoot>
       </table>
       </div>
-      <HScrollSlider target={scrollRef} />
       {adding ? (
         <div className="vf vf-new">
           <div className="vf-grid">
@@ -900,27 +898,3 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
   )
 }
 
-/** 가로로 넓은 표 아래 붙는 슬라이드 (2026-12-01 대표 '슬라이드를 넣어줘' — 맥은 스크롤 막대가 숨어 있어 오른쪽 칸이 안 보였음) */
-function HScrollSlider({ target }: { target: React.RefObject<HTMLDivElement | null> }) {
-  const [st, setSt] = useState({ x: 0, max: 0, view: 0 })
-  useEffect(() => {
-    const el = target.current
-    if (!el) return
-    const read = () => setSt({ x: el.scrollLeft, max: Math.max(0, el.scrollWidth - el.clientWidth), view: el.clientWidth })
-    read()
-    el.addEventListener('scroll', read, { passive: true })
-    const ro = new ResizeObserver(read)
-    ro.observe(el)
-    if (el.firstElementChild) ro.observe(el.firstElementChild)
-    return () => { el.removeEventListener('scroll', read); ro.disconnect() }
-  }, [target])
-  if (st.max < 4) return null
-  const go = (x: number) => target.current?.scrollTo({ left: Math.max(0, Math.min(st.max, x)), behavior: 'smooth' })
-  return (
-    <div style={{ position: 'sticky', bottom: 0, zIndex: 3, display: 'flex', alignItems: 'center', gap: 8, padding: '6px 4px', background: 'var(--nm-face)', borderTop: '1px solid var(--fx-stroke)' }}>
-      <button type="button" className="icon-btn sm" onClick={() => go(st.x - st.view * 0.8)} disabled={st.x <= 0} title="왼쪽으로" aria-label="표 왼쪽으로"><ChevronLeft size={14} /></button>
-      <input type="range" min={0} max={st.max} value={st.x} onChange={e => { const v = Number(e.target.value); if (target.current) target.current.scrollLeft = v }} aria-label="표 가로 위치" style={{ flex: 1, accentColor: 'var(--ink-strong)' }} />
-      <button type="button" className="icon-btn sm" onClick={() => go(st.x + st.view * 0.8)} disabled={st.x >= st.max - 1} title="오른쪽으로" aria-label="표 오른쪽으로"><ChevronRight size={14} /></button>
-    </div>
-  )
-}
