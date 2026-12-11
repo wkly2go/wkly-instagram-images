@@ -6,7 +6,7 @@
  */
 import { desktop } from './desktop'
 
-export const DRIVE_SCOPES = 'https://www.googleapis.com/auth/drive'
+const DRIVE_SCOPES = 'https://www.googleapis.com/auth/drive'
 export const FOLDER_MIME = 'application/vnd.google-apps.folder'
 const TOKEN_KEY = 'wkly-gdrive-token'
 
@@ -130,7 +130,7 @@ export async function googleConnectCode(clientId: string): Promise<string> {
 
 /** 한 번 로그인한 PC: 토큰이 끝나면 다음 클릭(사용자 동작이라 창이 막히지 않음) 때 조용히 다시 받음 */
 let renewArmed = false
-export function scheduleRenew() {
+function scheduleRenew() {
   if (typeof window === 'undefined' || renewArmed) return
   let saved: { clientId: string; email: string | null } | null = null
   try {
@@ -162,7 +162,7 @@ export function scheduleRenew() {
 }
 if (typeof window !== 'undefined') window.setTimeout(scheduleRenew, 1500)
 
-export function googleLogout() {
+function googleLogout() {
   const t = readToken()
   if (t) (window as unknown as { google?: Gis }).google?.accounts.oauth2.revoke(t)
   try {
@@ -299,11 +299,11 @@ export const YEAR_RE = /^#\d{4}$/
 export const ROOT_RE = /^#(ARTERIOR|WKLY)_\d{4}$/
 
 const yearOf = (p: { start_date?: string | null; created_at?: string }) => (p.start_date ?? p.created_at ?? new Date().toISOString()).slice(0, 4)
-export function projectRootName(p: { division?: string | null; code?: string | null; start_date?: string | null; created_at?: string }): string {
+function projectRootName(p: { division?: string | null; code?: string | null; start_date?: string | null; created_at?: string }): string {
   const div = p.division ?? p.code?.slice(0, 2) ?? 'AR'
   return `#${div === 'AR' ? 'ARTERIOR' : 'WKLY'}_${yearOf(p)}`
 }
-export const projectFolderName = (p: { code?: string | null; name: string }) => (p.code ? `${p.code}_${p.name}` : p.name).replace(/[\\/]/g, '·').trim()
+const projectFolderName = (p: { code?: string | null; name: string }) => (p.code ? `${p.code}_${p.name}` : p.name).replace(/[\\/]/g, '·').trim()
 export const folderUrl = (id: string) => `https://drive.google.com/drive/folders/${id}`
 
 const q = (s: string) => s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")

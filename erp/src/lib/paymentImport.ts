@@ -6,16 +6,16 @@ import { nextMonday } from './date'
 import { colLetter, excelSerialToDate } from './xlsx'
 import type { Cell, XlsxSheet } from './xlsx'
 
-export type SheetFormat = 'register' | 'installments' | 'labor' | 'unknown'
+type SheetFormat = 'register' | 'installments' | 'labor' | 'unknown'
 
-export interface ImportIssue {
+interface ImportIssue {
   level: 'info' | 'warn'
   /** 엑셀 행 번호 (1부터) */
   row?: number
   message: string
 }
 
-export interface ImportRow {
+interface ImportRow {
   /** 엑셀 행 번호 (1부터). 분할 지급은 같은 행에서 여러 줄이 나온다 */
   row: number
   payment: Draft<Payment>
@@ -49,7 +49,7 @@ type ExistingPayment = Pick<Payment, 'id' | 'payee' | 'amount' | 'requested_date
 // 형식 판별
 
 /** headerRow: 머리글이 있는 엑셀 행 번호 (1부터) */
-export function detectFormat(sheet: XlsxSheet): { format: SheetFormat; headerRow: number | null } {
+function detectFormat(sheet: XlsxSheet): { format: SheetFormat; headerRow: number | null } {
   const limit = Math.min(sheet.rows.length, 40)
   for (let i = 0; i < limit; i++) {
     const hs = (sheet.rows[i] ?? []).map(normHeader).filter(Boolean)

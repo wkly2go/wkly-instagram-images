@@ -27,10 +27,10 @@ export interface AutoInput {
 }
 
 /** 이미 쓴 우리 글 한 편 (콘텐츠 id · 제목 · 본문) */
-export interface SourceArticle { id: string; title: string; body: string }
+interface SourceArticle { id: string; title: string; body: string }
 
 /** 카드뉴스 한 장 (인스타그램 캐러셀) */
-export interface CardSlide { title: string; body: string }
+interface CardSlide { title: string; body: string }
 
 export interface AutoResult {
   title: string
@@ -49,7 +49,7 @@ export interface AutoResult {
   slides: CardSlide[]
 }
 
-export const AUTO_BRAND_LABEL: Record<MarketingBrand, string> = { wkly: '더위클리 (팝업 · 공간 대관 · 매거진)', arterior: '아트리어 (인테리어 · 공간 디자인 · 시공)' }
+const AUTO_BRAND_LABEL: Record<MarketingBrand, string> = { wkly: '더위클리 (팝업 · 공간 대관 · 매거진)', arterior: '아트리어 (인테리어 · 공간 디자인 · 시공)' }
 export const AUTO_DEFAULT_LINK: Record<MarketingBrand, string> = { wkly: 'https://www.thewklyn.com/', arterior: 'https://arteriors.co.kr/' }
 
 const clip = (s: unknown, n: number) => (typeof s === 'string' ? s.replace(/\r/g, '').trim().slice(0, n) : '')
@@ -169,7 +169,7 @@ export function autoContentDraft(base: GrowthDraft, input: AutoInput, r: AutoRes
 
 /** 릴스 편집도 함께 요청 (2026-11-27 · 사람이 촬영 폴더를 골랐을 때만) — 캠페인과 같은 말로 자막이 나가도록 지시를 만든다.
  *  자막은 14자 안팎이라 문장을 그대로 넣지 않고 '무엇을 말하는 영상인지'만 넘긴다. 게시는 사람이 한다. */
-export interface AutoReelOption { folder: string; template: VideoTemplate; seconds: number }
+interface AutoReelOption { folder: string; template: VideoTemplate; seconds: number }
 export function autoReelRequest(r: AutoResult, opt: AutoReelOption): VideoEditInput {
   const points = r.slides.map(s => s.title).filter(Boolean).slice(0, 5)
   const instructions = [

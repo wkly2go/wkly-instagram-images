@@ -11,14 +11,14 @@
 //  8) 늦게 받은 계산서: 이름이 맞는 거래가 발행 200일 전까지 있으면 (한 번 또는 두 번 합)
 //  9) 여러 번 합계: 카드 2 ~ 3번(광고비처럼 월말 정산 · 이름 앞 두 글자) · 통장 3번(같은 상대)이 남은 돈과 같음
 // 10) 끝전 차이: 남은 돈이 계산서의 1% 이하이면서 20만 원 이하 (끝자리 떼고 보냄 · 수수료)
-export interface SettleInvoice {
+interface SettleInvoice {
   id: string
   direction: '매출' | '매입'
   write_date: string
   partner_name: string | null
   total: number
 }
-export interface SettleRow {
+interface SettleRow {
   id: number
   entry_date: string
   direction: '입금' | '출금'
@@ -28,7 +28,7 @@ export interface SettleRow {
   counterparty: string | null
   memo: string | null
 }
-export interface Settlement {
+interface Settlement {
   settled: number
   ledger_ids: number[]
   how: string[]
@@ -38,9 +38,9 @@ const day = (s: string) => Math.round(Date.parse(`${s}T00:00:00Z`) / 864e5)
 // 계산서 이름 ↔ 통장 · 카드에 찍히는 이름 (케이티 → KT 등)
 const ALIAS: [RegExp, string][] = [[/케이티/g, 'kt'], [/엘지유플러스/g, 'lg유플러스'], [/에스케이텔레콤/g, 'skt']]
 const norm = (s: string) => ALIAS.reduce((t, [re, to]) => t.replace(re, to), s.toLowerCase().replace(/\(주\)|（주）|주식회사|㈜|\s/g, ''))
-export const partnerKey = (s: string | null) => norm((s ?? '').replace(/[(（][^)）]*[)）]/g, '')).slice(0, 4)
+const partnerKey = (s: string | null) => norm((s ?? '').replace(/[(（][^)）]*[)）]/g, '')).slice(0, 4)
 
-export function settleInvoices(invoices: SettleInvoice[], rows: SettleRow[], staff: string[] = []): Map<string, Settlement> {
+function settleInvoices(invoices: SettleInvoice[], rows: SettleRow[], staff: string[] = []): Map<string, Settlement> {
   const staffSet = new Set(staff)
   const iv = invoices
     .filter(i => i.total)

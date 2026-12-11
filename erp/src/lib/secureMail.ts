@@ -32,7 +32,7 @@ export function decodeBytes(bytes: Uint8Array, charset?: string): string {
   return u.includes('�') ? (tryDec('euc-kr') ?? u) : u
 }
 
-export const isVestMail = (html: string) => /VestMail/i.test(html) || (/doAction/.test(html) && /s\[0\]\s*=\s*"/.test(html))
+const isVestMail = (html: string) => /VestMail/i.test(html) || (/doAction/.test(html) && /s\[0\]\s*=\s*"/.test(html))
 
 // ---------- 메일 원본(.eml) 풀기 ----------
 interface MimePart {
@@ -60,7 +60,7 @@ function decodeBody(body: string, enc: string): Uint8Array {
   if (/quoted-printable/i.test(enc)) return toBytes(body.replace(/=\r?\n/g, '').replace(/=([0-9A-F]{2})/gi, (_, h: string) => String.fromCharCode(parseInt(h, 16))))
   return toBytes(body)
 }
-export function mimeParts(raw: string, depth = 0): MimePart[] {
+function mimeParts(raw: string, depth = 0): MimePart[] {
   const sep = raw.search(/\r?\n\r?\n/)
   if (sep < 0 || depth > 6) return []
   const h = headerMap(raw.slice(0, sep))
@@ -87,7 +87,7 @@ export function mimeParts(raw: string, depth = 0): MimePart[] {
 
 // ---------- 보안메일 풀기 (격리된 틀 안에서 명세서 자체 코드 실행) ----------
 type VmResult = { html?: string; blob?: Blob; name?: string }
-export function openVestMail(html: string, password: string, timeoutMs = 90_000): Promise<VmResult> {
+function openVestMail(html: string, password: string, timeoutMs = 90_000): Promise<VmResult> {
   return new Promise((resolve, reject) => {
     const token = Math.random().toString(36).slice(2)
     const js = (v: string) => JSON.stringify(v).replace(/</g, '\\u003c')
@@ -128,7 +128,7 @@ window.__vmGo=1;window.doAction()}catch(e){send({type:'error',text:String(e)})}}
 }
 
 /** 풀린 명세서 HTML → 장부 표 */
-export function htmlGrids(html: string): Grid[] {
+function htmlGrids(html: string): Grid[] {
   const dom = new DOMParser().parseFromString(html, 'text/html')
   dom.querySelectorAll('script,style,noscript').forEach(n => n.remove())
   const clean = (s: string | null) => (s ?? '').replace(/[\u0000-\u001f ]/g, ' ').replace(/\s+/g, ' ').trim()

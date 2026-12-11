@@ -9,8 +9,8 @@ import type { LedgerEntry, TaxInvoice } from './types'
 import type { CloseSnapshot, MonthClose } from './acct.ts'
 import { lastBalanceRow, monthRange, orderDay, sumOf } from './acct.ts'
 
-export type ChainBreak = { account: string; id: number; date: string; expected: number; actual: number; diff: number }
-export type ChainResult = { account: string; rows: number; breaks: ChainBreak[] }
+type ChainBreak = { account: string; id: number; date: string; expected: number; actual: number; diff: number }
+type ChainResult = { account: string; rows: number; breaks: ChainBreak[] }
 
 /**
  * 통장 잔액 이어짐: 같은 날 안의 순서는 장부 번호로 알 수 없으므로(은행 파일은 최근 것이 위), 앞 잔액에서 이어지는 줄을 찾아 차례로 붙인다.
@@ -35,9 +35,9 @@ export function balanceChain(rows: LedgerEntry[], account: string, month: string
 
 /** 적격증빙이 없어도 되는 지출 (급여 · 세금 · 이자 · 보험 · 이체) */
 const EVIDENCE_EXEMPT = ['인건비', '세금 · 공과금', '이자 · 금융비용', '보험료', '카드대금', '내 통장 이체', '대표 가지급 · 가수']
-export const EVIDENCE_LIMIT = 30_000
+const EVIDENCE_LIMIT = 30_000
 
-export type CloseCheck = {
+type CloseCheck = {
   key: string
   title: string
   ok: boolean
@@ -47,7 +47,7 @@ export type CloseCheck = {
   rows: LedgerEntry[]
 }
 
-export type CloseReport = {
+type CloseReport = {
   month: string
   rows: number
   inflow: number

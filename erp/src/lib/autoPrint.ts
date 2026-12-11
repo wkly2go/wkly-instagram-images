@@ -1,10 +1,10 @@
 // 비서 답의 출력 표시를 받자마자 출력 (2026-12-04 대표 '출력할 때는 따로 허락 받지 말고 바로 출력해')
 //  같은 답은 한 번만 · 방금 온 답만 · 짧은 시간에 너무 많이는 안 함 (기록은 이 브라우저에만)
 
-export interface PrintLog { id: string; t: number }
+interface PrintLog { id: string; t: number }
 
-export const AUTO_FRESH_MS = 90_000
-export const AUTO_WINDOW_MS = 10 * 60_000
+const AUTO_FRESH_MS = 90_000
+const AUTO_WINDOW_MS = 10 * 60_000
 export const AUTO_MAX_IN_WINDOW = 6
 const KEY = 'wkly-auto-printed'
 
@@ -20,7 +20,7 @@ export function addPrintLog(log: PrintLog[], id: string, now: number): PrintLog[
   return [...log.filter(l => l.id !== id), { id, t: now }].slice(-40)
 }
 
-export function readPrintLog(): PrintLog[] {
+function readPrintLog(): PrintLog[] {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? '[]') as unknown
     return Array.isArray(v) ? v.filter((l): l is PrintLog => !!l && typeof (l as PrintLog).id === 'string' && typeof (l as PrintLog).t === 'number') : []
