@@ -38,7 +38,7 @@ async function refreshCovers(deadline: number, max = 4) {
   ])
   type Cover = { drive_id: string; path: string; source: string; updated_at: string }
   const have = new Map((covers ?? []).map(c => [c.project_id as string, c as Cover]))
-  const active = (s: string) => s === '진행' || s === '문의' || s === '제안서 작성' || s === '견적 제출'
+  const active = (s: string) => s === '진행' || s === '문의' || s === '제안 · 견적'
   const stale = (c: Cover) => c.source === 'auto' && Date.now() - Date.parse(c.updated_at) > 3 * 864e5
   const todo = ((projs ?? []) as { id: string; status: string }[])
     .filter(p => !have.has(p.id) || stale(have.get(p.id)!))

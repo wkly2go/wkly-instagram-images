@@ -73,3 +73,10 @@ export function siteFolders(rows: IndexLike[]): SiteFolder[] {
     .map(g => ({ ...g, files: viewableFiles(g.files) }))
     .sort((a, b) => b.latest.localeCompare(a.latest) || b.path.localeCompare(a.path))
 }
+
+/** 브라우저가 재생할 때 쓸 형식 이름 — 아이폰 .mov(video/quicktime)는 그 이름으로 주면 크롬이 거절해서 mp4 로 알려 줌(속은 같은 H.264/HEVC) */
+export const playableType = (mime: string) => (!mime || mime === 'video/quicktime' || mime === 'video/x-m4v' ? 'video/mp4' : mime)
+
+/** 서비스 워커가 열쇠를 붙여 이어 받는 주소 (같은 주소 안 · 열쇠는 주소에 없음) */
+export const streamUrl = (id: string, mime: string, size: number) =>
+  `/__drive-media/${encodeURIComponent(id)}?type=${encodeURIComponent(playableType(mime))}${size > 0 ? `&size=${size}` : ''}`

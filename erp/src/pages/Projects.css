@@ -1,0 +1,22 @@
+/* 프로젝트 화면 위쪽 단추 줄 (2026-12-11 대표 '아이콘 사이즈 동일하게 더작게'):
+   화면 고르기 · 검색 · 거래처 · 업무 지시 · 새 프로젝트 · 상태/회사 거르기 · 표/카드 · 정렬을 모두 같은 높이(26px)로 */
+:is(#_, .view-tabs:has(+ .proj-tools)) .view-tab,
+:is(#_, .proj-tools) :is(.btn, .icon-btn),
+:is(#_, .proj-tools) .search input,
+:is(#_, .proj-filters) :is(.seg, .sort-select) { height: 26px; min-height: 26px; box-sizing: border-box; }
+:is(#_, .view-tabs:has(+ .proj-tools)) .view-tab,
+:is(#_, .proj-tools) .btn { padding-block: 0; padding-inline: 9px; display: inline-flex; align-items: center; gap: 5px; }
+:is(#_, .proj-tools) .icon-btn { width: 26px; min-width: 26px; padding: 0; border-radius: 6px; }
+:is(#_, .proj-tools) .search input { padding-block: 0; }
+:is(#_, .proj-filters) .seg { padding: 2px; align-items: center; }
+:is(#_, .proj-filters) .seg > button { height: 20px; min-height: 20px; padding-block: 0; padding-inline: 8px; display: inline-flex; align-items: center; gap: 4px; }
+:is(#_, .proj-filters) .sort-select { padding-block: 0; }
+:is(#_, .view-tabs:has(+ .proj-tools), .proj-tools) svg.lucide { width: 13px; height: 13px; }
+@media (pointer: coarse) {
+  :is(#_, .view-tabs:has(+ .proj-tools)) .view-tab,
+  :is(#_, .proj-tools) :is(.btn, .icon-btn),
+  :is(#_, .proj-tools) .search input,
+  :is(#_, .proj-filters) :is(.seg, .sort-select) { height: 32px; min-height: 32px; }
+  :is(#_, .proj-tools) .icon-btn { width: 32px; min-width: 32px; }
+  :is(#_, .proj-filters) .seg > button { height: 26px; min-height: 26px; }
+}
