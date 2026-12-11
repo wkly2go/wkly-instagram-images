@@ -2,6 +2,11 @@ import { DOWNLOADS, desktop } from '../lib/desktop'
 import { Link } from '../lib/router'
 import { LogoTile } from '../components/Shell'
 
+const INSTALL_LINE = {
+  mac: `curl -fsSL ${window.location.origin}/install-mac.sh | bash`,
+  windows: `irm ${window.location.origin}/install-win.ps1 | iex`,
+}
+
 const isMac = typeof navigator !== 'undefined' && /Macintosh|Mac OS X/.test(navigator.userAgent)
 
 /** PC 설치 프로그램 내려받기 (로그인 전에도 열림) */
@@ -47,6 +52,32 @@ export default function Download() {
                 </li>
                 <li>회사 계정으로 로그인하면 끝입니다. 다음부터는 컴퓨터를 켜면 자동으로 열립니다.</li>
               </ol>
+            </div>
+
+            <div className="col gap-6">
+              <span className="t-bodyb">설치가 막힐 때 — 한 줄 설치</span>
+              <p className="t-small" style={{ margin: 0 }}>
+                '손상되었습니다' · '확인되지 않은 개발자' · 'PC 보호' 창 때문에 설치가 안 되면 아래 한 줄을 복사해 붙여 넣으세요. 받기 · 설치 · 실행까지 저절로 됩니다.
+              </p>
+              {([
+                ['맥', '터미널(Spotlight 에서 "터미널")을 열고 붙여 넣은 뒤 Enter', INSTALL_LINE.mac],
+                ['윈도우', '시작 단추를 오른쪽 클릭 › 터미널(또는 Windows PowerShell)을 열고 붙여 넣은 뒤 Enter', INSTALL_LINE.windows],
+              ] as const).map(([os, how, line]) => (
+                <div key={os} className="col gap-4">
+                  <span className="t-small">
+                    <b>{os}</b>: {how}
+                  </span>
+                  <div className="row gap-6">
+                    <input className="input grow" readOnly value={line} onFocus={e => e.currentTarget.select()} aria-label={`${os} 한 줄 설치 명령`} style={{ fontFamily: 'var(--mono)' }} />
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => void navigator.clipboard?.writeText(line)}>
+                      복사
+                    </button>
+                  </div>
+                </div>
+              ))}
+              <p className="t-small" style={{ margin: 0 }}>
+                그래도 안 되면(회사 보안 프로그램이 막는 컴퓨터 등) 브라우저로 그대로 쓰고, 출근 기록이 필요하면 대표에게 '브라우저 출근 허용'을 요청하세요.
+              </p>
             </div>
 
             <div className="col gap-6">

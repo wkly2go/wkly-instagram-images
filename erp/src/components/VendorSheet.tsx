@@ -9,6 +9,7 @@
 import './VendorSheet.css'
 import { byMonth, monthKey, monthStage, shiftDate, shiftMonth } from '../lib/monthlyPay'
 import { VAT_MODES, loadVatModes, saveVatMode, vatFromInput, vatInputValue, vatModeOf, vatSwitch, type VatMode } from '../lib/vatMode'
+import { midRenames, sortMids } from '../lib/midOrder'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Copy, FileText, Plus, Upload, X } from 'lucide-react'
 import { useAction, useApp, useAsync } from '../lib/app'
@@ -75,7 +76,8 @@ function slot(items: Payment[]) {
     if (!pre) pre = p
     else mids.push({ n: 99, p })
   }
-  return { pre, mids: mids.sort((a, b) => a.n - b.n).map(m => m.p), bal }
+  // 중도금 차수는 입금 일정 순 (2026-12-11 대표 지시) — 날짜 없는 것은 뒤로
+  return { pre, mids: sortMids(mids.sort((a, b) => a.n - b.n).map(m => m.p)), bal }
 }
 
 export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, monthly = false, client }: { projectId: string; payments: Payment[]; all: Payment[]; lines: BudgetLine[]; finance: ProjectFinance | undefined; onOpen: (p: Payment) => void; monthly?: boolean; client?: { id: string; name: string } | null }) {
@@ -204,6 +206,17 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
   const stages: { key: string; label: string; short?: string }[] = monthly
     ? Array.from({ length: 12 }, (_, i) => ({ key: monthKey(year, i + 1), label: monthStage(monthKey(year, i + 1)), short: `${i + 1}월` }))
     : [{ key: 'pre', label: '선금' }, ...Array.from({ length: midCols }, (_, i) => ({ key: `mid${i}`, label: `중도금 ${i + 1}차` })), { key: 'bal', label: '잔금' }]
+  // 중도금 단계 글('중도금 n차')을 입금 일정 순서에 맞춰 고쳐 적음 — 결제 대장 등 다른 화면에서도 같은 차수로 보이게 (같은 것은 한 번만)
+  const renamed = useRef(new Set<string>())
+  useEffect(() => {
+    if (monthly) return
+    const todo = vendors.flatMap(v => midRenames(v.mids)).filter(x => !renamed.current.has(`${x.id}|${x.stage}`))
+    if (!todo.length) return
+    todo.forEach(x => renamed.current.add(`${x.id}|${x.stage}`))
+    void Promise.all(todo.map(x => api.savePayment({ id: x.id, stage: x.stage })))
+      .then(() => bump())
+      .catch(() => undefined)
+  }, [vendors, monthly, api, bump])
   /** 업체 카드의 칸: 그 업체에 실제로 있는 중도금 수(없으면 1) + 그 업체에서 더한 빈 칸 */
   const stagesOf = (v: Vendor) =>
     monthly ? stages : [{ key: 'pre', label: '선금' }, ...Array.from({ length: Math.max(1, v.mids.length) + (extraMid[v.key] ?? 0) }, (_, i) => ({ key: `mid${i}`, label: `중도금 ${i + 1}차` })), { key: 'bal', label: '잔금' }]
@@ -666,7 +679,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                             const cur = pick(v, s.key)
                             const mode = cur ? modeOfCur(cur) : vatPick[`${v.key}|${s.key}`] ?? vatDefault(v)
                             return (
-                              <div key={s.key} className={`vf-stage${cur && isDone(cur) ? ' done' : ''}`}>
+                              <div key={`${s.key}|${s.key.startsWith('mid') ? cur?.id ?? '' : ''}`} className={`vf-stage${cur && isDone(cur) ? ' done' : ''}`}>
                                 <b>
                                   {s.label}
                                   {cur && isDone(cur) && <span className="vf-done">결제 완료</span>}
