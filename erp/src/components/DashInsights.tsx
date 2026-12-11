@@ -5,6 +5,7 @@ import { addDays, manwon, shortDate } from '../lib/date'
 import { isOpen, projectMoney, supply } from '../lib/finance'
 import { Link } from '../lib/router'
 import type { Client, Payment, Project, Task } from '../lib/types'
+import './DashInsights.css'
 
 /**
  * 대시보드 인사이트 (대표 지시 2026-10-29 "대시보드의 인사이트를 더 고도화")

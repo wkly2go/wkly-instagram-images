@@ -20,6 +20,7 @@ import { Badge, Button, Chip, Empty, Loading, type Tone } from '../components/ui
 import { PaymentImport } from './PaymentImport'
 import { TaxInvoices } from '../components/TaxInvoices'
 import { ask } from '../components/Ask'
+import './Payments.css'
 
 const PAY_TONE: Record<Payment['status'], Tone> = { 예정: 'outline', 청구: 'yellow', 대기: 'yellow', 완료: 'acid', 보류: 'paper', 취소: 'paper' }
 

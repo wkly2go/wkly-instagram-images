@@ -487,10 +487,10 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
       <input ref={estPick} type="file" hidden accept=".pdf,image/*,.heic,.heif,.doc,.docx,.hwp,.hwpx,.xls,.xlsx,.xlsm,.xlsb,.ods,.csv,.tsv,.txt,.zip" onChange={e => (void uploadVendorEstimate(estFor.current, e.target.files?.[0]), (e.target.value = ''))} />
       <div className="vendor-scroll">
       {/* 옆으로 밀지 않음 (2026-12-11 대표 '스크롤로 이동하는 형태는 만들지마 · 항상 전체가 한 페이지에') — 칸 폭은 비율, 좁으면 칸 안에서 줄 바꿈 */}
-      <table className={`vendor-sum${stages.length > 6 ? ' vs-dense' : ''}`}>
+      <table className={`vendor-sum${stages.length > 6 ? ' vs-dense' : stages.length <= 3 ? ' vs-s3' : ''}`}>
         <colgroup>
           {(() => {
-            const w = [56, 240, 150, 100, ...stages.map(() => 130), 24]
+            const w = [56, 220, 170, 80, ...stages.map(() => 170), 24]
             const sum = w.reduce((a, b) => a + b, 0)
             return w.map((x, k) => <col key={k} style={{ width: `${((x / sum) * 100).toFixed(3)}%` }} />)
           })()}
@@ -829,17 +829,15 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                   <b>{dir === '지급' ? '매입 합계' : '매출 합계'}</b>
                   <span className="t-cap"> {vs.length}곳 · 총 {manwon(all) || '0'}</span>
                 </td>
-                <td className="num mono">{contract ? (
-                  <div className="vs-split vs-split-l">
-                    <span>계약 <b className="vs-money">{manwon(contract)}</b></span>
-                    <span className="t-cap">잔금 <b className="vs-money">{manwon(Math.max(0, contract - vs.reduce((n, v) => n + (v.contract ? Math.min(v.paid, v.contract) : 0), 0))) || '0'}</b></span>
-                  </div>
-                ) : '–'}</td>
-                {/* 지급(완료) · 미결제 따로 (대표 지시 2026-11-06 "미결제는 지급과 별도로 구분") */}
-                <td className="t-cap mono"><div className="vs-split vs-split-l">
-                  <span className="vs-done">{dir === '지급' ? '지급' : '수금'}{' '}<b className="vs-money">{manwon(done) || '0'}</b></span>
-                  {all - done > 0 ? <span className="vs-total-left">{dir === '지급' ? '미결제' : '미수'}{' '}<b className="vs-money">{manwon(all - done)}</b></span> : null}
-                </div></td>
+                {/* 계약 · 잔금 · 지급(수금) · 미결제(미수)를 한 칸에 이름 | 금액 두 줄로 — 좁은 화면에서도 금액 끝자리가 잘리지 않게 (2026-12-11) */}
+                <td colSpan={2} className="mono">
+                  <dl className="vs-sum">
+                    {contract ? <><dt>계약</dt><dd><b className="vs-money">{manwon(contract)}</b></dd></> : null}
+                    {contract ? <><dt>잔금</dt><dd><b className="vs-money">{manwon(Math.max(0, contract - vs.reduce((n, v) => n + (v.contract ? Math.min(v.paid, v.contract) : 0), 0))) || '0'}</b></dd></> : null}
+                    <dt className="vs-done">{dir === '지급' ? '지급' : '수금'}</dt><dd className="vs-done"><b className="vs-money">{manwon(done) || '0'}</b></dd>
+                    {all - done > 0 ? <><dt className="vs-total-left">{dir === '지급' ? '미결제' : '미수'}</dt><dd className="vs-total-left"><b className="vs-money">{manwon(all - done)}</b></dd></> : null}
+                  </dl>
+                </td>
                 {totals.map((t, i) => (
                   <td key={stages[i].key} className="num">
                     {t.all ? (

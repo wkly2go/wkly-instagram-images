@@ -24,3 +24,16 @@
 html:not([data-theme="dark"]) .topbar .ast-fab.in-top:is(#_, .ast-fab):is(.ast-fab, :hover, .on) { border-radius: 8px !important; }
 .topbar .ast-fab.in-top .ast-orb:is(#_, *) { border-radius: 6px !important; }
 .topbar :is(.icon-btn, .quick-btn, .top-menu-btn, .top-ai, .tb-event, .ast-fab) svg { width: 16px; height: 16px; }
+
+/* 2026-12-11 좁은 창(1,270px 아래 · 노트북)에서 위쪽 바가 창보다 넓어 모든 화면이 옆으로 밀리던 것:
+   폭에 맞춰 덜 급한 것부터 줄임 — 검색 칸 폭 → 비서 단추 '업무 지시' 글 → 날짜 · 휴대폰 앱 글 → 비서 글 → 시계. 기념일 칩 글이 옆 단추 위로 겹치지 않게 칩 안에서만. */
+.topbar .tb-event:is(#_, *), .topbar .tb-event-main { overflow: hidden; }
+@media (min-width: 901px) { .app-page .topbar .one-box:is(#_, *) { min-width: 180px; } }
+@media (min-width: 641px) and (max-width: 1400px) { html:not([data-theme="dark"]) .topbar .ast-fab:is(#_, .ast-fab) .ast-label-more { display: none; } }
+@media (min-width: 641px) and (max-width: 1280px) { .top-clock-date, .topbar .top-app-label { display: none; } }
+@media (min-width: 641px) and (max-width: 1180px) {
+  html:not([data-theme="dark"]) .topbar .ast-fab:is(#_, .ast-fab) .ast-label { display: none; }
+  html:not([data-theme="dark"]) .topbar .ast-fab.in-top:is(#_, .ast-fab) { padding-right: 3px !important; }
+  .topbar .tb-event:is(#_, *) { flex: none; }
+}
+@media (max-width: 1140px) { .topbar .top-clock { display: none; } }

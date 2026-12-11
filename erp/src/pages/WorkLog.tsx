@@ -155,8 +155,8 @@ export function WorkPane({ tabs }: { tabs?: ReactNode }) {
     },
     { key: 'client', label: "거래처", width: 120, hideNarrow: true, cell: l => (l.client_id ? <span onClick={e => e.stopPropagation()}><Link to={`/clients?id=${l.client_id}`}>{clientName(l.client_id) ?? "거래처"}</Link></span> : "-") },
     { key: 'project', label: "프로젝트", width: 150, hideNarrow: true, cell: l => (l.project_id ? <span onClick={e => e.stopPropagation()}><Link to={`/projects?id=${l.project_id}`}>{projectName(l.project_id) ?? "프로젝트"}</Link></span> : "-") },
-    { key: 'who', label: "작성자", width: 72, cell: l => profileName(l.user_id) },
-    { key: 'min', label: "시간", width: 56, kind: 'num', cell: l => (l.minutes ? `${l.minutes}분` : "-") },
+    { key: 'who', label: "작성자", width: 72, hideTight: true, cell: l => profileName(l.user_id) },
+    { key: 'min', label: "시간", width: 56, kind: 'num', hideTight: true, cell: l => (l.minutes ? `${l.minutes}분` : "-") },
     {
       key: 'act',
       label: "",
