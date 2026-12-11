@@ -10,7 +10,7 @@ const API = 'https://www.googleapis.com/drive/v3/files/'
 
 export const fieldKind = (mime: string): FieldKind => (mime.startsWith('image/') ? 'image' : mime.startsWith('video/') ? 'video' : 'other')
 
-/** 원본 받기 주소 — <img> · <video> 가 그대로 쓰도록 열쇠를 주소에 (영상은 이어 받기라 큰 파일도 바로 재생) */
+/** 원본 받기 주소 — 열쇠는 주소 대신 Authorization 머리말로 보낼 것(주소에 붙이면 드라이브가 거절) · 화면은 token '' 로 부르고 끝의 access_token 을 떼어 씀 */
 export const fieldMediaUrl = (id: string, token: string) => `${API}${encodeURIComponent(id)}?alt=media&supportsAllDrives=true&access_token=${encodeURIComponent(token)}`
 
 /** 썸네일 정보 주소 */
