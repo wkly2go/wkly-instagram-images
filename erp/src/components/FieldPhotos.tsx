@@ -69,8 +69,8 @@ function Thumb({ file, token, onOpen }: { file: FieldFile; token: string; onOpen
       io.disconnect()
     }
   }, [file.id, token, src])
-  // 썸네일을 못 받으면 사진은 원본을 줄여 보여 줌 (영상은 그림 없이 재생 표시)
-  const shown = !broken && src ? src : kind === 'image' && (src === null || broken) ? fieldMediaUrl(file.id, token) : null
+  // 썸네일을 못 받으면 글자 표시만 (주소에 열쇠를 붙인 원본은 드라이브가 거절함 — 누르면 크게 보기가 원본을 받음)
+  const shown = !broken && src ? src : null
   return (
     <button ref={ref} type="button" className="fp-thumb" onClick={onOpen} title={file.name} aria-label={`${file.name} 크게 보기`}>
       {shown ? (
@@ -132,6 +132,71 @@ function FullImage({ file, token, thumbOnly }: { file: FieldFile; token: string;
   return <img src={src} alt={file.name} onError={() => setSrc(null)} />
 }
 
+// 영상도 사진처럼 회사 계정 열쇠(머리말)로 받아 이 브라우저 안에서 재생 — 주소에 열쇠를 붙인 <video> 는 드라이브가 거절함
+// 다 받은 뒤 재생(받는 동안 진행률) · 너무 큰 파일은 메모리에 못 올려 내려받기 안내
+const VIDEO_MAX = 700 * 1024 * 1024
+function FullVideo({ file, token }: { file: FieldFile; token: string }) {
+  const [src, setSrc] = useState<string | null | undefined>(undefined)
+  const [got, setGot] = useState({ done: 0, total: 0 })
+  const [why, setWhy] = useState('')
+  useEffect(() => {
+    const ac = new AbortController()
+    let made = ''
+    void (async () => {
+      try {
+        const r = await fetch(fieldMediaUrl(file.id, '').replace(/&access_token=$/, ''), { headers: { Authorization: `Bearer ${token}` }, signal: ac.signal })
+        if (!r.ok || !r.body) throw new Error('영상을 받지 못했습니다.')
+        const total = Number(r.headers.get('content-length')) || 0
+        if (total > VIDEO_MAX) throw new Error('영상이 너무 커서 여기서 재생할 수 없습니다.')
+        const reader = r.body.getReader()
+        const parts: BlobPart[] = []
+        let done = 0
+        let shownAt = 0
+        for (;;) {
+          const { value, done: end } = await reader.read()
+          if (end) break
+          parts.push(value)
+          done += value.byteLength
+          if (done > VIDEO_MAX) throw new Error('영상이 너무 커서 여기서 재생할 수 없습니다.')
+          if (done - shownAt > 1024 * 1024) {
+            shownAt = done
+            setGot({ done, total })
+          }
+        }
+        if (!done) throw new Error('영상을 받지 못했습니다.')
+        made = URL.createObjectURL(new Blob(parts, { type: file.mime || 'video/mp4' }))
+        if (ac.signal.aborted) return URL.revokeObjectURL(made)
+        setSrc(made)
+      } catch (e) {
+        if (ac.signal.aborted) return
+        setWhy(e instanceof Error && /영상/.test(e.message) ? e.message : '영상을 받지 못했습니다.')
+        setSrc(null)
+      }
+    })()
+    return () => {
+      ac.abort()
+      if (made) URL.revokeObjectURL(made)
+    }
+  }, [file.id, file.mime, token])
+  if (src === undefined) {
+    const mb = (n: number) => `${(n / 1048576).toFixed(n < 10485760 ? 1 : 0)}MB`
+    return <span className="t-cap">영상 받는 중… {got.done ? (got.total ? `${Math.round((got.done / got.total) * 100)}% (${mb(got.done)} / ${mb(got.total)})` : mb(got.done)) : ''}</span>
+  }
+  if (!src) return <span className="t-cap">{why} 위의 내려받기로 받아 보세요.</span>
+  return (
+    <video
+      src={src}
+      controls
+      autoPlay
+      playsInline
+      onError={() => {
+        setWhy('이 브라우저가 재생하지 못하는 영상 형식입니다.')
+        setSrc(null)
+      }}
+    />
+  )
+}
+
 function Viewer({ files, at, token, onClose }: { files: FieldFile[]; at: number; token: string; onClose: () => void }) {
   const [i, setI] = useState(at)
   const f = files[i]
@@ -146,7 +211,6 @@ function Viewer({ files, at, token, onClose }: { files: FieldFile[]; at: number;
     return () => window.removeEventListener('keydown', key)
   }, [go, onClose])
   if (!f) return null
-  const src = fieldMediaUrl(f.id, token)
   const heic = fieldKind(f.mime) === 'image' && needsThumbView(f.mime, f.name)
   // 화면 전체에 띄움 (본문 칸 안에 갇히지 않게 body 로)
   return createPortal(
@@ -161,7 +225,7 @@ function Viewer({ files, at, token, onClose }: { files: FieldFile[]; at: number;
         </button>
       </div>
       <div className="fp-stage" onClick={e => e.stopPropagation()}>
-        {fieldKind(f.mime) === 'video' ? <video key={f.id} src={src} controls autoPlay playsInline /> : <FullImage key={f.id} file={f} token={token} thumbOnly={heic} />}
+        {fieldKind(f.mime) === 'video' ? <FullVideo key={f.id} file={f} token={token} /> : <FullImage key={f.id} file={f} token={token} thumbOnly={heic} />}
       </div>
       {files.length > 1 && (
         <>
