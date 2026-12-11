@@ -3,6 +3,7 @@
 // 이제 회사 계정 서버 토큰(api.driveAccessToken · 드라이브 권한만)으로 파일을 받아 이 브라우저 안에서만 보여 준다(어디에도 저장 안 함).
 //  - PDF · 사진 · 영상 · 소리 · 글: 원본 그대로 / 구글 문서 · 시트 · 슬라이드: PDF 로 바꿔서
 //  - 워드 · 엑셀 · 한글 등이나 60MB 넘는 파일: 인트라넷 안에서 내려받기 (2026-11-21 대표 지시 '구글로 보내지 말고 인트라넷에서' · 구글 미리보기 틀 없앰)
+import { playableType } from '../lib/fieldPhotos'
 import { useEffect, useState } from 'react'
 import { useRouter } from '../lib/router'
 import { driveFetchPlan, giveBoardFiles } from '../lib/boardHandoff'
@@ -46,7 +47,7 @@ export function DrivePreview({ url, name, className, onLoaded }: { url: string; 
       if (!r?.ok) return fail('파일을 받지 못했습니다.')
       const blob = await r.blob()
       if (!alive) return
-      const typed = exportPdf ? new Blob([blob], { type: 'application/pdf' }) : blob
+      const typed = exportPdf ? new Blob([blob], { type: 'application/pdf' }) : kind === 'video' ? new Blob([blob], { type: playableType(meta.mimeType) }) : blob
       objectUrl = URL.createObjectURL(typed)
       onLoaded?.({ blob: typed, name: exportPdf ? `${meta.name ?? name}.pdf` : meta.name ?? name })
       setShown(kind === 'text' ? { kind, url: objectUrl, text: (await typed.text()).slice(0, 2_000_000) } : { kind, url: objectUrl })

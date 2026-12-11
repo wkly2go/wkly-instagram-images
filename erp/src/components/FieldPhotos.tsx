@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom'
 import { ChevronLeft, ChevronRight, Play, X } from 'lucide-react'
 import { useApp } from '../lib/app'
 import { serverDriveToken } from '../lib/gdrive'
-import { fieldCountLabel, fieldKind, fieldMediaUrl, fieldThumbMetaUrl, needsThumbView, siteFolders, stepIndex, thumbSized, viewableFiles, type FieldFile, type SiteFolder } from '../lib/fieldPhotos'
+import { fieldCountLabel, fieldKind, fieldMediaUrl, fieldThumbMetaUrl, needsThumbView, playableType, streamUrl, siteFolders, stepIndex, thumbSized, viewableFiles, type FieldFile, type SiteFolder } from '../lib/fieldPhotos'
 import type { FieldUpload } from '../lib/types'
 import { DriveDownload } from './DrivePreview'
 import './FieldPhotos.css'
@@ -42,6 +42,26 @@ async function slot<T>(job: () => Promise<T>): Promise<T> {
   }
 }
 
+// 원본 → 긴 변 480px 그림 주소 (이 화면이 열려 있는 동안만 메모리에)
+const smallCache = new Map<string, string>()
+async function makeSmall(id: string, token: string): Promise<string | null> {
+  try {
+    const r = await fetch(fieldMediaUrl(id, '').replace(/&access_token=$/, ''), { headers: { Authorization: `Bearer ${token}` } })
+    if (!r.ok) return null
+    const bmp = await createImageBitmap(await r.blob())
+    const k = Math.min(1, 480 / Math.max(bmp.width, bmp.height))
+    const c = document.createElement('canvas')
+    c.width = Math.max(1, Math.round(bmp.width * k))
+    c.height = Math.max(1, Math.round(bmp.height * k))
+    c.getContext('2d')?.drawImage(bmp, 0, 0, c.width, c.height)
+    bmp.close()
+    const b = await new Promise<Blob | null>(res => c.toBlob(res, 'image/jpeg', 0.8))
+    return b ? URL.createObjectURL(b) : null
+  } catch {
+    return null
+  }
+}
+
 function Thumb({ file, token, onOpen }: { file: FieldFile; token: string; onOpen: () => void }) {
   const ref = useRef<HTMLButtonElement>(null)
   const [src, setSrc] = useState<string | null | undefined>(thumbCache.get(file.id))
@@ -69,12 +89,25 @@ function Thumb({ file, token, onOpen }: { file: FieldFile; token: string; onOpen
       io.disconnect()
     }
   }, [file.id, token, src])
-  // 썸네일을 못 받으면 글자 표시만 (주소에 열쇠를 붙인 원본은 드라이브가 거절함 — 누르면 크게 보기가 원본을 받음)
-  const shown = !broken && src ? src : null
+  // 드라이브 썸네일을 못 받으면(주소가 없거나 그림이 깨짐) 원본을 인증 머리말로 받아 이 브라우저에서 작게 줄여 보여 줌
+  const [small, setSmall] = useState<string | null>(smallCache.get(file.id) ?? null)
+  const needSmall = kind === 'image' && !small && (src === null || broken) && !needsThumbView(file.mime, file.name)
+  useEffect(() => {
+    if (!needSmall) return
+    let alive = true
+    void slot(() => makeSmall(file.id, token)).then(u => {
+      if (u) smallCache.set(file.id, u)
+      if (alive && u) setSmall(u)
+    })
+    return () => {
+      alive = false
+    }
+  }, [needSmall, file.id, token])
+  const shown = !broken && src ? src : small
   return (
     <button ref={ref} type="button" className="fp-thumb" onClick={onOpen} title={file.name} aria-label={`${file.name} 크게 보기`}>
       {shown ? (
-        <img src={shown} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => (broken ? setSrc(null) : setBroken(true))} />
+        <img src={shown} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setBroken(true)} />
       ) : (
         <span className="fp-ph t-cap">{src === undefined ? '…' : kind === 'video' ? '영상' : '사진'}</span>
       )}
@@ -135,16 +168,56 @@ function FullImage({ file, token, thumbOnly }: { file: FieldFile; token: string;
 // 영상도 사진처럼 회사 계정 열쇠(머리말)로 받아 이 브라우저 안에서 재생 — 주소에 열쇠를 붙인 <video> 는 드라이브가 거절함
 // 다 받은 뒤 재생(받는 동안 진행률) · 너무 큰 파일은 메모리에 못 올려 내려받기 안내
 const VIDEO_MAX = 700 * 1024 * 1024
+const MEDIA = (id: string) => fieldMediaUrl(id, '').replace(/&access_token=$/, '')
+
+// 서비스 워커에 열쇠를 넘기고 받았다는 답을 기다림 (워커가 이 화면을 맡고 있을 때만)
+function giveTokenToWorker(token: string): Promise<boolean> {
+  const sw = typeof navigator !== 'undefined' ? navigator.serviceWorker?.controller : null
+  if (!sw) return Promise.resolve(false)
+  return new Promise(done => {
+    const ch = new MessageChannel()
+    const t = setTimeout(() => done(false), 1500)
+    ch.port1.onmessage = () => (clearTimeout(t), done(true))
+    try {
+      sw.postMessage({ type: 'drive-token', token }, [ch.port2])
+    } catch {
+      clearTimeout(t)
+      done(false)
+    }
+  })
+}
+
+// 영상: ① 서비스 워커가 열쇠를 붙여 이어 받기(바로 재생 · 큰 파일도 · 넘겨 보기) ② 안 되면 통째로 받아 재생(진행률 · 700MB 까지)
 function FullVideo({ file, token }: { file: FieldFile; token: string }) {
+  const [mode, setMode] = useState<'wait' | 'stream' | 'blob'>('wait')
   const [src, setSrc] = useState<string | null | undefined>(undefined)
   const [got, setGot] = useState({ done: 0, total: 0 })
   const [why, setWhy] = useState('')
   useEffect(() => {
+    let alive = true
+    void (async () => {
+      const ok = await giveTokenToWorker(token)
+      if (!alive) return
+      if (!ok) return setMode('blob')
+      const meta = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(file.id)}?fields=size&supportsAllDrives=true`, { headers: { Authorization: `Bearer ${token}` } })
+        .then(r => (r.ok ? (r.json() as Promise<{ size?: string }>) : null))
+        .catch(() => null)
+      if (!alive) return
+      setSrc(streamUrl(file.id, file.mime, Number(meta?.size ?? 0)))
+      setMode('stream')
+    })()
+    return () => {
+      alive = false
+    }
+  }, [file.id, file.mime, token])
+  useEffect(() => {
+    if (mode !== 'blob') return
     const ac = new AbortController()
     let made = ''
+    setSrc(undefined)
     void (async () => {
       try {
-        const r = await fetch(fieldMediaUrl(file.id, '').replace(/&access_token=$/, ''), { headers: { Authorization: `Bearer ${token}` }, signal: ac.signal })
+        const r = await fetch(MEDIA(file.id), { headers: { Authorization: `Bearer ${token}` }, signal: ac.signal })
         if (!r.ok || !r.body) throw new Error('영상을 받지 못했습니다.')
         const total = Number(r.headers.get('content-length')) || 0
         if (total > VIDEO_MAX) throw new Error('영상이 너무 커서 여기서 재생할 수 없습니다.')
@@ -164,7 +237,7 @@ function FullVideo({ file, token }: { file: FieldFile; token: string }) {
           }
         }
         if (!done) throw new Error('영상을 받지 못했습니다.')
-        made = URL.createObjectURL(new Blob(parts, { type: file.mime || 'video/mp4' }))
+        made = URL.createObjectURL(new Blob(parts, { type: playableType(file.mime) }))
         if (ac.signal.aborted) return URL.revokeObjectURL(made)
         setSrc(made)
       } catch (e) {
@@ -177,7 +250,7 @@ function FullVideo({ file, token }: { file: FieldFile; token: string }) {
       ac.abort()
       if (made) URL.revokeObjectURL(made)
     }
-  }, [file.id, file.mime, token])
+  }, [mode, file.id, file.mime, token])
   if (src === undefined) {
     const mb = (n: number) => `${(n / 1048576).toFixed(n < 10485760 ? 1 : 0)}MB`
     return <span className="t-cap">영상 받는 중… {got.done ? (got.total ? `${Math.round((got.done / got.total) * 100)}% (${mb(got.done)} / ${mb(got.total)})` : mb(got.done)) : ''}</span>
@@ -185,12 +258,14 @@ function FullVideo({ file, token }: { file: FieldFile; token: string }) {
   if (!src) return <span className="t-cap">{why} 위의 내려받기로 받아 보세요.</span>
   return (
     <video
+      key={src}
       src={src}
       controls
       autoPlay
       playsInline
       onError={() => {
-        setWhy('이 브라우저가 재생하지 못하는 영상 형식입니다.')
+        if (mode === 'stream') return setMode('blob') // 이어 받기가 안 되면 통째로 받아 한 번 더
+        setWhy('이 브라우저가 재생하지 못하는 영상 형식입니다(아이폰 고효율 HEVC 등).')
         setSrc(null)
       }}
     />
