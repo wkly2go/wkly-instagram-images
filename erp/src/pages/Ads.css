@@ -200,11 +200,11 @@ details[open] > summary > .ads-details-chevron { transform: rotate(180deg); }
 .adteam-upload-row .input { width: auto; }
 .adteam-parsed { padding-top: 8px; border-top: 1px solid var(--line); }
 .adteam-sub { margin: 14px 0 6px; font-size: var(--fs-sub); }
-.adteam-scroll { overflow-x: auto; }
+.adteam-scroll { overflow-x: visible; }
 .adteam-verdict td.n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.adteam-verdict { min-width: 760px; table-layout: auto; }
-.adteam-verdict th, .adteam-verdict td { white-space: nowrap; }
-.adteam-verdict td.what { white-space: normal; min-width: 220px; }
+.adteam-verdict { min-width: 0; width: 100%; table-layout: auto; }
+.adteam-verdict th, .adteam-verdict td { white-space: normal; word-break: keep-all; }
+.adteam-verdict td.what { white-space: normal; }
 .adteam-verdict td.what small { display: block; font-weight: 400; color: var(--gray); line-height: 1.5; }
 .adteam-how { border: 1px solid var(--line); background: var(--white); border-radius: 12px; padding: 10px 14px; }
 .adteam-how > summary { cursor: pointer; font-weight: 600; }

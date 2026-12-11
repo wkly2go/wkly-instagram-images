@@ -139,8 +139,8 @@
 .growth-contact-desk.is-open .growth-list { max-height: 75vh; }
 .growth-contact-workspace .growth-contact-layout{grid-template-columns:minmax(0,1fr)}
 .growth-contact-workspace .growth-contact-desk.is-open .growth-filters{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
-.growth-contact-list-scroll{max-width:100%;overflow-x:auto;border-block:1px solid var(--line);margin:12px 0 20px}
-.growth-contact-list{width:100%;min-width:880px;border-collapse:collapse;table-layout:fixed;font-size:var(--fs-body);line-height:1.5}
+.growth-contact-list-scroll{max-width:100%;overflow-x:visible;border-block:1px solid var(--line);margin:12px 0 20px}
+.growth-contact-list{width:100%;min-width:0;border-collapse:collapse;table-layout:fixed;font-size:var(--fs-body);line-height:1.5}
 .growth-contact-list th,.growth-contact-list td{padding:12px 14px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;overflow-wrap:anywhere;font-weight:400}
 .growth-contact-list thead th{background:var(--paper);color:var(--muted);font-size:var(--fs-body);font-weight: 600}
 .growth-contact-list th:nth-child(1){width:22%}.growth-contact-list th:nth-child(2){width:20%}.growth-contact-list th:nth-child(3){width:24%}.growth-contact-list th:nth-child(4){width:24%}.growth-contact-list th:nth-child(5){width:10%}
