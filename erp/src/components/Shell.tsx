@@ -7,7 +7,7 @@ import { startPcBridge } from '../lib/pcBridge'
 import { Camera, Video, FolderArchive, PencilRuler, Truck, Inbox, Calculator, Sigma, Building2, Layers, GraduationCap, Ruler, BookOpen, Bookmark, Bot, ListTodo, Plus, Search, Briefcase, HardDrive, ChevronDown, ChevronLeft, PenLine, ChevronRight, CircleHelp, PanelLeftClose, PanelLeftOpen, ClipboardCheck, FolderKanban, Home, Library, Megaphone, MessageCircle, MoreHorizontal, Settings, Users, UserRound, Landmark, FileQuestion, HandCoins, type LucideIcon } from 'lucide-react'
 import { accessSource, isDesktopApp } from '../lib/desktop'
 import { useAttendance } from '../lib/attendance'
-import { AssignTaskModal } from './AssignTask'
+const AssignTaskModal = lazy(() => import('./AssignTask').then(m => ({ default: m.AssignTaskModal })))
 import { NotificationBell } from './Notifications'
 import { TopMenu, webSlot } from './WebSearch'
 import { openCommandPalette } from './CommandPaletteHost'
@@ -355,7 +355,7 @@ function NewMenu({ onExpand }: { onExpand: () => void }) {
           ))}
         </div>
       </div>
-      {task && <AssignTaskModal onClose={() => setTask(false)} />}
+      {task && <Suspense fallback={null}><AssignTaskModal onClose={() => setTask(false)} /></Suspense>}
     </div>
   )
 }

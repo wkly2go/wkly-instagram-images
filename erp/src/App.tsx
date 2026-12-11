@@ -16,16 +16,16 @@ import { normalizePath, useRouter } from './lib/router'
 import { QUICK_WINDOW, inQuickWindow } from './lib/pip'
 import { startAsPhone } from './lib/asPhone'
 import type { Profile } from './lib/types'
-import Home from './pages/Home'
 import Dashboard from './pages/Dashboard'
 import Login from './pages/Login'
 import { playAlert } from './lib/sound'
 import { pokeChat, wantsAlert } from './lib/chat'
 import { accessSource, desktop } from './lib/desktop'
 import { LockScreen, useSessionPolicy } from './lib/session'
-import Download from './pages/Download'
 
 // 처음 화면(홈)만 바로 불러오고, 나머지 화면은 열 때 불러옴 (첫 로딩 단축)
+const Home = lazy(() => import('./pages/Home'))
+const Download = lazy(() => import('./pages/Download'))
 const Quick = lazy(() => import('./pages/Quick'))
 const Approvals = lazy(() => import('./pages/Approvals'))
 const Chat = lazy(() => import('./pages/Chat'))
@@ -256,7 +256,7 @@ export default function App() {
   }, [])
 
   if (userId === undefined) return <div className="center-page t-bodyb">불러오는 중…</div>
-  if (!userId && path === '/download') return <Download />
+  if (!userId && path === '/download') return <Suspense fallback={<div className="center-page t-bodyb">불러오는 중…</div>}><Download /></Suspense>
   if (!userId) return <Login />
   if (loadError) return <Blocked message={loadError} />
   if (!profiles) return <div className="center-page t-bodyb">불러오는 중…</div>
