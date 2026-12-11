@@ -16,8 +16,8 @@ export const monthEnd = (m: string) => `${m}-${String(lastDay(m)).padStart(2, '0
 /** 그 달 출금일 (31일 → 30일까지인 달은 30일) */
 const dueOf = (r: LedgerRecurring, m: string) => `${m}-${String(Math.min(r.day_of_month, lastDay(m))).padStart(2, '0')}`
 const inRange = (r: LedgerRecurring, m: string) => r.active && (!r.start_month || r.start_month <= m) && (!r.end_month || r.end_month >= m)
-const digits = (s: string) => s.replace(/[^\d]/g, '')
-const comma = (s: string) => (digits(s) ? Number(digits(s)).toLocaleString('ko-KR') : '')
+export const digits = (s: string) => s.replace(/[^\d]/g, '')
+export const comma = (s: string) => (digits(s) ? Number(digits(s)).toLocaleString('ko-KR') : '')
 const dayDiff = (a: string, b: string) => Math.round((new Date(`${a}T00:00:00`).getTime() - new Date(`${b}T00:00:00`).getTime()) / 86_400_000)
 
 // ---------------------------------------------------------------------

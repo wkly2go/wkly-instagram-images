@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
+import { useWidth } from '../lib/useWidth'
 
 /** 만 원 단위 짧은 축 라벨: 4천만 · 1.2억 · 500만 */
 export function shortMan(n: number): string {
@@ -16,19 +17,6 @@ function niceMax(v: number): number {
   return 10 * p
 }
 
-function useWidth<T extends HTMLElement>() {
-  const ref = useRef<T>(null)
-  const [w, setW] = useState(560)
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const ro = new ResizeObserver(([e]) => setW(Math.max(260, Math.round(e.contentRect.width))))
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
-  return [ref, w] as const
-}
-
 /** 위쪽만 둥근 막대 (바닥에 붙음) */
 function bar(x: number, y: number, w: number, h: number, r = 4): string {
   if (h <= 0) return ''
@@ -44,7 +32,7 @@ export interface FlowDatum {
 
 /** 월별 수금(파랑)·지급(분홍) 묶음 막대. 축 하나, 범례, 마지막 달 수금만 직접 표기, 마우스를 올리면 값 */
 export function FlowChart({ data, height = 190 }: { data: FlowDatum[]; height?: number }) {
-  const [ref, width] = useWidth<HTMLDivElement>()
+  const [ref, width] = useWidth<HTMLDivElement>(560, 260)
   const [hover, setHover] = useState<number | null>(null)
   const left = 44
   const top = 14
@@ -139,7 +127,7 @@ export interface BarDatum {
 
 /** 한 계열 세로 막대 (예: 월별 수주액). 축 하나, 마지막 값만 직접 표기, 마우스를 올리면 값 */
 export function BarChart({ data, height = 180, color = 'var(--blue)', label, format = shortMan }: { data: BarDatum[]; height?: number; color?: string; label: string; format?: (n: number) => string }) {
-  const [ref, width] = useWidth<HTMLDivElement>()
+  const [ref, width] = useWidth<HTMLDivElement>(560, 260)
   const [hover, setHover] = useState<number | null>(null)
   const left = 44
   const top = 16
@@ -205,7 +193,7 @@ export interface HBarDatum {
 
 /** 가로 막대 (예: 프로젝트별 마진율 %). 0 기준선, 목표 눈금, 음수는 빨강, 값은 막대 끝에 직접 표기 */
 export function HBarChart({ data, label, min = -10, max = 50 }: { data: HBarDatum[]; label: string; min?: number; max?: number }) {
-  const [ref, width] = useWidth<HTMLDivElement>()
+  const [ref, width] = useWidth<HTMLDivElement>(560, 260)
   const [hover, setHover] = useState<number | null>(null)
   const labelW = Math.min(170, Math.max(90, width * 0.32))
   const right = 52

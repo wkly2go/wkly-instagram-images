@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
+import { useWidth } from '../lib/useWidth'
 import { shortDate } from '../lib/date'
 
 export interface Series {
@@ -6,19 +7,6 @@ export interface Series {
   label: string
   color: string
   values: (number | null)[]
-}
-
-function useWidth<T extends HTMLElement>() {
-  const ref = useRef<T>(null)
-  const [w, setW] = useState(600)
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const ro = new ResizeObserver(([e]) => setW(Math.max(240, Math.floor(e.contentRect.width))))
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
-  return [ref, w] as const
 }
 
 const nice = (n: number) => {
@@ -33,7 +21,7 @@ const nice = (n: number) => {
  * 마우스를 올리면 그날 매체별 값
  */
 export function DayChart({ days, series, mode, format, height = 200, label }: { days: string[]; series: Series[]; mode: 'stack' | 'line'; format: (n: number) => string; height?: number; label: string }) {
-  const [ref, width] = useWidth<HTMLDivElement>()
+  const [ref, width] = useWidth<HTMLDivElement>(600, 240, true)
   const [hover, setHover] = useState<number | null>(null)
   const padL = 44
   const padB = 22
