@@ -11,3 +11,29 @@
 :is(#_, .vendor-scroll) .vs-amt .vs-day { display: block; color: var(--tx-sub); font-family: var(--mono); font-weight: 400; }
 :is(#_, .vendor-scroll) .vs-amt:is(.late, .today) .vs-day { color: var(--red); font-weight: 600; }
 :is(#_, .vendor-scroll) .vs-amt { color: var(--tx-title); }
+
+/* 매출금 · 매입금 색을 다르게 (2026-12-11 대표 '매입금과 매출금을 다르게 표시해') — 매출 파랑 · 매입 갈색 · 이 표에서만 */
+.vendor-scroll { --vs-money-out: #9a5200; }
+:is(#_, .vendor-scroll) tr.vs-out .vs-money, :is(#_, .vendor-scroll) tr.vs-out.vs-total .vs-money { color: var(--vs-money-out); }
+:is(#_, .vendor-scroll) .vs-dir.in { color: var(--nm-face); background: var(--vs-money); }
+:is(#_, .vendor-scroll) .vs-dir.out { color: var(--nm-face); background: var(--vs-money-out); }
+:is(#_, .vendor-scroll) tr.vs-in > td:first-child { box-shadow: inset 3px 0 0 var(--vs-money); }
+:is(#_, .vendor-scroll) tr.vs-out > td:first-child { box-shadow: inset 3px 0 0 var(--vs-money-out); }
+
+/* 옆으로 밀지 않음 (2026-12-11 대표 '스크롤로 이동하는 형태는 만들지마 · 항상 전체 컨텐츠가 한 페이지에') — 표는 늘 칸 폭 안, 글은 칸 안에서 줄 바꿈 */
+:is(#_, .vendor-scroll) { overflow-x: visible; }
+:is(#_, .vendor-scroll) .vendor-sum { width: 100%; min-width: 0; table-layout: fixed; }
+:is(#_, .vendor-scroll) .vendor-sum :is(th, td) { white-space: normal; overflow-wrap: anywhere; word-break: keep-all; padding-left: 6px; padding-right: 6px; }
+:is(#_, .vendor-scroll) .vendor-sum td.vs-who { white-space: normal; overflow: visible; }
+:is(#_, .vendor-scroll) td.vs-who > span.vs-name-row { display: flex; flex-wrap: wrap; gap: 2px 6px; }
+:is(#_, .vendor-scroll) td.vs-who > .t-cap { display: block; margin: 2px 0 0; }
+:is(#_, .vendor-scroll) .vs-acc { white-space: normal; text-align: left; overflow-wrap: anywhere; }
+:is(#_, .vendor-scroll) .vs-contract { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
+:is(#_, .vendor-scroll) .vs-prog { display: block; width: 100%; max-width: none; margin: 0 0 3px; }
+:is(#_, .vendor-scroll) .vs-prog + .t-cap { display: block; white-space: normal; }
+:is(#_, .vendor-scroll) .vs-cell { flex-direction: column; align-items: flex-end; gap: 3px; }
+:is(#_, .vendor-scroll) .vs-amt, :is(#_, .vendor-scroll) .vs-amt em, :is(#_, .vendor-scroll) .vs-money { white-space: normal; overflow-wrap: anywhere; }
+:is(#_, .vendor-scroll) .vendor-sum tfoot .vs-split { flex-direction: column; white-space: normal; gap: 1px; }
+:is(#_, .vendor-scroll) .vendor-sum.vs-dense :is(th, td) { padding-left: 3px; padding-right: 3px; }
+:is(#_, .vendor-scroll) .vs-tax { white-space: normal; }
+:is(#_, .vendor-scroll) .vs-dir { white-space: nowrap; padding: 1px 4px; }
