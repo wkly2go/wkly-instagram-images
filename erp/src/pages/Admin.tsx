@@ -18,6 +18,7 @@ import { leaveBalance } from '../lib/leave'
 import { Badge, Button, Empty, Field, Modal } from '../components/ui'
 import { ask } from '../components/Ask'
 import { CapabilityBoard } from '../components/CapabilityBoard'
+import './Admin.css'
 
 export const SCOPE_LABEL: Record<AgentScope, string> = { read: '현황 조회', task: '할 일', daily_report: '일일 보고', notify: '알림', research: '리서치', contact: '브랜드 담당자', finance: '재무 요약(합계만)' }
 // 서버 요금제 한도 (2026-11-19 · Supabase Pro · 가장 작은 컴퓨트). 요금제를 바꾸면 여기만 고칠 것
@@ -214,10 +215,10 @@ function Members() {
               <th>이메일</th>
               <th>부서</th>
               <th>직함</th>
-              <th>사원번호</th>
-              <th>직급</th>
+              <th className="adm-opt">사원번호</th>
+              <th className="adm-opt">직급</th>
               <th>입사일</th>
-              <th>연락처</th>
+              <th className="adm-opt">연락처</th>
               <th className="num">남은 연차</th>
               <th>권한</th>
               <th>구분</th>
@@ -311,7 +312,12 @@ function Members() {
                     />
                   </td>
                   {p.is_agent ? (
-                    <td colSpan={5} className="t-cap">AI 팀원 · 인사 정보 없음</td>
+                    <>
+                      <td colSpan={2} className="t-cap adm-opt">AI 팀원 · 인사 정보 없음</td>
+                      <td className="t-cap">–</td>
+                      <td className="t-cap adm-opt">–</td>
+                      <td className="num t-cap">–</td>
+                    </>
                   ) : (
                     (() => {
                       const h = hrOf(p.id)
@@ -335,8 +341,8 @@ function Members() {
                       )
                       return (
                         <>
-                          <td>{cell('employee_no', 96, '–', '사원번호')}</td>
-                          <td>{cell('rank', 70, '–', '직급', 'mem-ranks')}</td>
+                          <td className="adm-opt">{cell('employee_no', 96, '–', '사원번호')}</td>
+                          <td className="adm-opt">{cell('rank', 70, '–', '직급', 'mem-ranks')}</td>
                           <td>
                             <input
                               key={`j-${h.joined_on ?? ''}`}
@@ -352,7 +358,7 @@ function Members() {
                               }}
                             />
                           </td>
-                          <td>{cell('phone', 116, '010-', '연락처')}</td>
+                          <td className="adm-opt">{cell('phone', 116, '010-', '연락처')}</td>
                           <td className={`num ${b && b.remaining < 0 ? 'red' : ''}`} title={b ? `${b.rule} · 사용 ${b.used}일 · 대기 ${b.pending}일` : '입사일을 넣으면 계산'}>
                             {b ? `${b.remaining}일` : '–'}
                           </td>

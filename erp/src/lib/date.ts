@@ -112,19 +112,25 @@ export function minutesLabel(min: number): string {
   return [h ? `${h}시간` : '', m ? `${m}분` : ''].filter(Boolean).join(' ')
 }
 
-/** 3억 2,400만 · 4,850만 4,545원 · 9,800원 — 반올림하지 않음 (대표 지시 2026-11-06 "결제 금액을 반올림 하지마") */
+/** 3억 2,400만 · 4,850만 4,545원 · 9,800원 — 반올림하지 않음 (대표 지시 2026-11-06 "결제 금액을 반올림 하지마")
+ *  금액 한 덩어리는 줄 중간에서 끊기지 않게 줄 바꿈 없는 빈칸(U+00A0)으로 잇는다 ('3,558만' / '3,000원'으로 나뉘어 보이던 것 · 2026-12-11).
+ *  숫자가 아닌 값(NaN · 무한대)은 빈 글 — 'NaN원' 이 화면에 나오지 않게. */
 export function manwon(n: number | null | undefined): string {
   if (n == null) return ''
-  const sign = n < 0 ? '−' : ''
-  const abs = Math.round(Math.abs(n))
+  const v = typeof n === 'number' ? n : Number(n) // 서버가 숫자를 글자로 줄 때도 같은 값으로
+  if (!Number.isFinite(v)) return ''
+  const sign = v < 0 ? '−' : ''
+  const abs = Math.round(Math.abs(v))
   if (abs < 10_000) return `${sign}${abs.toLocaleString('ko-KR')}원`
   const eok = Math.floor(abs / 100_000_000)
   const man = Math.floor((abs % 100_000_000) / 10_000)
   const rest = abs % 10_000
   const parts = [eok ? `${eok}억` : '', man ? `${man.toLocaleString('ko-KR')}만` : '', rest ? `${rest.toLocaleString('ko-KR')}원` : '']
-  return sign + parts.filter(Boolean).join(' ')
+  return sign + parts.filter(Boolean).join('\u00a0')
 }
 
 export function won(n: number | null | undefined): string {
-  return n == null ? '' : `${n.toLocaleString('ko-KR')}원`
+  if (n == null) return ''
+  const v = typeof n === 'number' ? n : Number(n)
+  return Number.isFinite(v) ? `${v.toLocaleString('ko-KR')}원` : ''
 }

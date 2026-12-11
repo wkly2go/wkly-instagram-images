@@ -272,7 +272,7 @@ export function AssistantFloat({ pageLabel }: { pageLabel: string }) {
             {/* 2026-11-29 대표 '비서를 WKLY 로고를 활용해서 디자인해봐': the logo's own W (same path as wkly-logo-black.svg)
                 is the assistant, and the logo's small square is its status light (paper.css .ast-mark) */}
             <span className="ast-orb" aria-hidden="true"><AstMark /></span>
-            <span>내 비서 업무 지시</span>
+            <span className="ast-label">내 비서<span className="ast-label-more"> 업무 지시</span></span>
             {unread > 0 && !open && <i className="ast-badge" title={`안 읽은 채팅 ${unread}개`}>{unread > 99 ? '99+' : unread}</i>}
           </button>
         )

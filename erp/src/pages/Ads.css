@@ -240,3 +240,10 @@ html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-empty >
 html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-empty h2 { color: var(--tx-title) !important; font-size: var(--fs-sub) !important; font-weight: 700; }
 html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-empty-actions { justify-content: flex-start; }
 html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-subnav { border-top: 0 !important; border-left: 0 !important; border-right: 0 !important; padding-inline: 0 !important; }
+/* 휴대폰: 묶음 탭 여섯 개 · 아래 탭을 옆으로 밀지 않고 여러 줄로 — 화면 밖에 숨은 탭이 없게 (2026-12-11) */
+@media (max-width: 640px) {
+  html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-nav { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; grid-auto-flow: row !important; overflow-x: visible !important; }
+  html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-nav button { min-width: 0; padding-left: 4px; padding-right: 4px; }
+  html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-subnav { display: flex !important; flex-wrap: wrap !important; overflow-x: visible !important; gap: 0 14px !important; }
+}
+html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-segment button { white-space: nowrap; }

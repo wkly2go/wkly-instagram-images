@@ -210,7 +210,7 @@ export function TopAppButton() {
   return (
     <details className="top-app">
       <summary className="quick-btn" title="휴대폰 앱 내려받기">
-        <Smartphone size={14} /> 휴대폰 앱
+        <Smartphone size={14} /> <span className="top-app-label">휴대폰 앱</span>
       </summary>
       <div className="top-app-pop" role="dialog" aria-label="휴대폰 앱 받기">
         <p className="top-app-lead">휴대폰 카메라로 QR 을 찍으면 바로 받습니다</p>

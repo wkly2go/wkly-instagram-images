@@ -116,7 +116,7 @@ html:not([data-theme="dark"]) .app-page .new-pop [role="menuitem"]:is(:focus, :f
 html:not([data-theme="dark"]) .topbar .top-menu-btn:is(#_, #_, button) { white-space: nowrap; flex: none; }
 /* 2026-12-01 대표 '할일의 텍스트가 다 보이게': 할 일 표 제목 · 아래 줄은 말줄임 없이 줄 바꿈 */
 .task-board .board td.title { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
-.task-board .board td.title :is(.t-smallb, .task-inline-title, .cell-sub) { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; overflow-wrap: anywhere; word-break: keep-all; }
+.task-board .board td.title :is(.t-smallb, .task-inline-title, .cell-sub) { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; overflow-wrap: break-word; word-break: keep-all; }
 /* fixed columns take ~890px; below 1140px hide the mid columns so the title keeps room to read */
 @container (max-width: 1140px) {
   .task-board .board .hide-mid { display: none; }
@@ -126,9 +126,10 @@ html:not([data-theme="dark"]) .topbar .top-menu-btn:is(#_, #_, button) { white-s
 /* 옆으로 미는 표 금지 (2026-12-11 대표 '다른 표들도 스크롤 없이 한 화면에') — 표는 늘 칸 폭 안, 글은 칸 안에서 줄 바꿈 */
 :is(#_, .table-wrap, .board-wrap, .pay-sheet-wrap, .report-table-wrap, .dash-table-wrap, .vendor-list) { overflow-x: visible; }
 :is(#_, .table-wrap, .board-wrap, .pay-sheet-wrap, .report-table-wrap, .dash-table-wrap) table { width: 100%; min-width: 0; max-width: 100%; }
-:is(#_, .table-wrap, .board-wrap, .pay-sheet-wrap, .report-table-wrap, .dash-table-wrap) :is(th, td) { min-width: 0 !important; white-space: normal; overflow-wrap: anywhere; word-break: keep-all; }
+:is(#_, .table-wrap, .board-wrap, .pay-sheet-wrap, .report-table-wrap, .dash-table-wrap) :is(th, td) { min-width: 0 !important; white-space: normal; overflow-wrap: break-word; word-break: keep-all; }
+:is(#_, .table-wrap, .board-wrap, .pay-sheet-wrap, .report-table-wrap, .dash-table-wrap) th { white-space: nowrap; }
 :is(#_, .table-wrap, .board-wrap, .report-table-wrap, .dash-table-wrap) td.num { overflow-wrap: normal; }
-:is(#_, .table-wrap, .board-wrap, .dash-table-wrap) td :is(.row, .truncate) { flex-wrap: wrap; white-space: normal; }
+:is(#_, .table-wrap, .dash-table-wrap) td :is(.row, .truncate) { flex-wrap: wrap; white-space: normal; }
 :is(#_, .table-wrap, .board-wrap) td.max { max-width: none; }
 :is(#_, .table-wrap) td :is(select, textarea, input:not([type="checkbox"], [type="radio"])) { min-width: 48px; max-width: 100%; width: 100% !important; }
 :is(#_, .progress-table) { table-layout: auto; min-width: 0; width: 100%; }
@@ -137,4 +138,40 @@ html:not([data-theme="dark"]) .topbar .top-menu-btn:is(#_, #_, button) { white-s
 :is(#_, .table-wrap) td .meter { min-width: 20px; }
 :is(#_, .table-wrap) td input[type="date"] { min-width: 0; padding-left: 2px; padding-right: 0; }
 .table-wrap { container-type: inline-size; }
-@container (max-width: 420px) { :is(#_, .table-wrap) :is(th, td) { padding-left: 3px; padding-right: 3px; overflow-wrap: anywhere; } :is(#_, .table-wrap) td.num { overflow-wrap: anywhere; } }
+@container (max-width: 420px) { :is(#_, .table-wrap) :is(th, td) { padding-left: 3px; padding-right: 3px; } :is(#_, .table-wrap) th { white-space: normal; } }
+/* 게시판 표: 날짜 · 머리 글은 한 줄로(세로로 쪼개지지 않게) · 줄 높이 낮게 (2026-12-11 대표 '상하 높이 줄이고 지시일 일자 가로로') — 남는 폭은 제목 칸이 줄 바꿈으로 받음 */
+:is(#_, .board-wrap) .board th { white-space: nowrap; }
+:is(#_, .board-wrap) .board td:not(.title) { white-space: normal; overflow-wrap: normal; word-break: keep-all; }
+:is(#_, .board-wrap) .board td:is(.center, .num), :is(#_, .board-wrap) .board td :is(.t-meta, .t-mono, .task-inline-due) { white-space: nowrap; }
+:is(#_, .board-wrap) .board td { padding-top: 3px; padding-bottom: 3px; }
+:is(#_, .board-wrap) .board td .div-select { width: 100%; min-width: 76px; }
+:is(#_, .board-wrap) .board th { padding-top: 5px; padding-bottom: 5px; }
+/* 게시판 표: 이름 칸이 0 으로 눌리지 않게 자동 폭 · 이름 칸 최소 폭 (2026-12-11) */
+:is(#_, .board-wrap) .board { table-layout: auto; }
+/* 할 일 표는 열 고정(묶음마다 지시일 · 마감일 자리가 같게 · 2026-11-19 '열을 맞추고 움직이지 않게') — 아주 좁은 칸에서만 내용에 맞춤 */
+:is(#_, .task-board) .board.board { table-layout: fixed; }
+:is(#_, .task-board) .board :is(th, td) { padding-left: 4px; padding-right: 4px; }
+:is(#_, .task-board) .board td:is(.center, :has(> .link-btn)) { overflow: visible; text-overflow: clip; padding-left: 2px; padding-right: 2px; }
+@container (max-width: 520px) { :is(#_, .task-board) .board.board { table-layout: auto; } }
+:is(#_, .board-wrap) .board :is(th, td).title { min-width: 110px !important; white-space: normal; }
+@container (max-width: 920px) { :is(#_, .board-wrap) .board :is(th, td) { padding-left: 4px; padding-right: 4px; } }
+@container (max-width: 440px) { :is(#_, .board-wrap) .board :is(th, td).title { min-width: 90px !important; } :is(#_, .board-wrap) .board :is(th, td) { padding-left: 2px; padding-right: 2px; } :is(#_, .board-wrap) .board td.center { white-space: normal; } }
+/* 좁은 칸(옆 창 등)의 표는 글자를 쪼개지 않고 '이름: 값' 줄로 쌓음 */
+@container (max-width: 420px) {
+  :is(#_, .table-wrap) table:has(td[data-label]) thead { display: none; }
+  :is(#_, .table-wrap) table:has(td[data-label]), :is(#_, .table-wrap) table:has(td[data-label]) :is(tbody, tr) { display: block; width: 100%; }
+  :is(#_, .table-wrap) table:has(td[data-label]) tr { padding: 4px 0; border-top: 1px solid var(--fx-stroke); }
+  :is(#_, .table-wrap) table:has(td[data-label]) td { display: flex; justify-content: space-between; gap: 8px; border: 0; padding: 1px 4px; text-align: right; }
+  :is(#_, .table-wrap) table:has(td[data-label]) td::before { content: attr(data-label); flex: none; color: var(--tx-sub); text-align: left; }
+}
+/* 2026-12-11 대표 '텍스트 정렬이 가장 중요한 규칙': 한글은 낱말(빈칸) 단위로만 줄 바꿈 — '1,520' / '만', '캠' / '페인' 처럼 글자 사이에서 끊기지 않게. 칸보다 긴 낱말만 예외로 끊음 */
+body { word-break: keep-all; overflow-wrap: break-word; }
+/* 탭 줄 · 칩 줄도 옆으로 밀지 않음: 넘치면 다음 줄로 — 화면 밖에 숨은 탭을 못 보고 지나치지 않게 (2026-12-11) */
+:is(#_, .view-tabs, .lib-status, .work-head) { flex-wrap: wrap; overflow-x: visible; }
+:is(#_, .work-head) > .team-tabs { flex-wrap: wrap; }
+/* 할 일 표 프로젝트 칸: 고르기 + › 가 칸 밖으로 잘리지 않게 */
+:is(#_, .task-board) .task-inline:not(.task-inline-due) { display: flex; width: 100%; min-width: 0; }
+:is(#_, .task-board) .task-inline > .task-inline-sel { flex: 1 1 0; min-width: 0; width: 0; }
+:is(#_, .work-head) > * { max-width: 100%; min-width: 0; }
+@container (max-width: 760px) { :is(#_, .board-wrap) .board td .div-select { min-width: 62px; } :is(#_, .board-wrap) .board :is(th, td) { padding-left: 3px; padding-right: 3px; } }
+@container (max-width: 560px) { .board .hide-tight { display: none; } }
