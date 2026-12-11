@@ -8,12 +8,12 @@ export type Slide = { kind: 'image' | 'video'; url: string }
 export const PLATFORM_LABEL: Record<Platform, string> = { youtube: 'YouTube', instagram: 'Instagram', tiktok: 'TikTok' }
 
 /** Screen sizes in CSS points (portrait iPhone / iPad, landscape MacBook 13). */
-export const DEVICES = {
+const DEVICES = {
   iphone: { label: 'iPhone', w: 393, h: 852 },
   ipad: { label: 'iPad', w: 820, h: 1180 },
   mac: { label: 'MacBook 13', w: 1470, h: 956 },
 } as const
-export type Device = keyof typeof DEVICES
+type Device = keyof typeof DEVICES
 
 const YT_ID = /^[A-Za-z0-9_-]{11}$/
 
@@ -81,13 +81,13 @@ export function fitScale(device: Device, boxW: number, boxH: number): number {
 }
 
 
-export type PopularRow = { platform: string; url: string; title: string; channel: string; views: number | null; is_short?: boolean; source?: string | null; media_url?: string | null; media_kind?: string | null; media_set?: { kind: string; url: string }[] | null }
+type PopularRow = { platform: string; url: string; title: string; channel: string; views: number | null; is_short?: boolean; source?: string | null; media_url?: string | null; media_kind?: string | null; media_set?: { kind: string; url: string }[] | null }
 
 /** media_popular.source of rows collected from our own accounts (private.media_ours_tick). */
 export const OURS_SOURCE = '우리 계정'
 
 /** Files we can show ourselves (no player from the platform): every slide of a photo post, or the video file when the platform gives one. */
-export function slidesOf(r: PopularRow): Slide[] | undefined {
+function slidesOf(r: PopularRow): Slide[] | undefined {
   const ok = (u: unknown): u is string => typeof u === 'string' && /^https:\/\//.test(u)
   const set = (r.media_set ?? []).filter(x => x && ok(x.url)).map(x => ({ kind: x.kind === 'video' ? 'video' as const : 'image' as const, url: x.url }))
   if (set.length > 0) return set.slice(0, 20)

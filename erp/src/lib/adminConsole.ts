@@ -1,16 +1,16 @@
 // 관리 › 작은 대시보드 · Claude Console · 사용 중인 API (2026-11-29 대표 지시)
 // 순수 규칙: 서버가 준 금고 '이름' 목록과 아래 표를 맞춰 연결 상태를 정함. 열쇠 값은 어디에도 없음.
-export interface ConsoleAgent {
+interface ConsoleAgent {
   code: string; name: string; group: string | null; menu: string | null; model: string; enabled: boolean
   times: string[] | null; weekdays: number[] | null; web_max: number | null; skills: number
   console: boolean; console_agent_id: string | null; console_env_id: string | null; owner: string | null
   last_run_at: string | null; last_status: string | null; runs: number; usd: number; failed: number
 }
-export interface ConsoleSession {
+interface ConsoleSession {
   id: string; code: string; name: string; started_at: string; finished_at: string | null; status: string; model: string
   tokens_in: number; tokens_out: number; web: number; tools: number; usd: number | null; session_id: string | null; by_hand: boolean; error: string
 }
-export interface ConsoleGrant { name: string; left_usd?: number; total_usd?: number; expires_at?: string; assumed?: boolean }
+interface ConsoleGrant { name: string; left_usd?: number; total_usd?: number; expires_at?: string; assumed?: boolean }
 export interface ConsoleOverview {
   at: string; month_start: string
   agents: ConsoleAgent[]; sessions: ConsoleSession[]
@@ -53,7 +53,7 @@ export function estimatedBalance(balance: number | undefined, asOf: string | und
   return Math.max(0, Math.round((balance - spent) * 100) / 100)
 }
 
-export interface ApiEntry {
+interface ApiEntry {
   /** 서비스 이름 */ name: string
   /** 어디에 쓰나 */ use: string
   /** 금고 이름 (하나라도 없으면 '열쇠 없음') · 빈 배열 = 서버 함수 비밀이라 DB 에서 확인 못 함 */ keys: string[]
@@ -80,7 +80,7 @@ export const API_CATALOG: ApiEntry[] = [
   { name: 'Cloudflare Pages', use: '인트라넷 화면 배포', keys: [], cost: '무료', where: 'Cloudflare 대시보드' },
   { name: 'GitHub', use: '저장소 · 자동 검사 · PC/안드로이드 앱 빌드', keys: [], cost: '무료', where: 'GitHub' },
 ]
-export type ApiState = '연결됨' | '열쇠 없음' | '확인 불가'
+type ApiState = '연결됨' | '열쇠 없음' | '확인 불가'
 export function apiState(e: ApiEntry, secrets: readonly string[]): ApiState {
   if (!e.keys.length) return '확인 불가'
   const have = new Set(secrets.map(s => s.trim()))

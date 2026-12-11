@@ -1,14 +1,14 @@
 // 광고 자동 운영 '규칙 성적표' (2026-11-20 · 2단계)
 // 실행 7일 뒤 효과(좋아짐 · 나빠짐 · 비슷)를 규칙별로 모아 성공률을 보이고, 기준을 어떻게 고치면 좋을지 제안한다.
 // 기준을 저절로 바꾸지는 않는다 — 대표가 '안전장치'에서 고침. 시험: tests/ad-autopilot.test.ts
-export type RuleKey = 'pause' | 'pause_ad' | 'scale_up' | 'scale_down'
-export const RULE_LABEL: Record<RuleKey, string> = { pause: '캠페인 멈춤', pause_ad: '소재 멈춤', scale_up: '예산 늘림', scale_down: '예산 줄임' }
+type RuleKey = 'pause' | 'pause_ad' | 'scale_up' | 'scale_down'
+const RULE_LABEL: Record<RuleKey, string> = { pause: '캠페인 멈춤', pause_ad: '소재 멈춤', scale_up: '예산 늘림', scale_down: '예산 줄임' }
 
-export interface ScoredAction { kind: 'pause' | 'scale_up' | 'scale_down'; ad_id?: string | null; status: string; effect?: '좋아짐' | '나빠짐' | '비슷' | null }
-export interface RuleScore { key: RuleKey; label: string; executed: number; checked: number; good: number; bad: number; same: number; rate: number | null; advice: string | null }
+interface ScoredAction { kind: 'pause' | 'scale_up' | 'scale_down'; ad_id?: string | null; status: string; effect?: '좋아짐' | '나빠짐' | '비슷' | null }
+interface RuleScore { key: RuleKey; label: string; executed: number; checked: number; good: number; bad: number; same: number; rate: number | null; advice: string | null }
 
 /** 판단할 만큼 쌓였다고 보는 건수 */
-export const MIN_CASES = 4
+const MIN_CASES = 4
 
 export function ruleScorecard(actions: ScoredAction[]): RuleScore[] {
   const keys: RuleKey[] = ['scale_up', 'scale_down', 'pause', 'pause_ad']
