@@ -73,3 +73,27 @@ export function sheetsOf(pages: readonly PageText[]): { name: string; rows: (str
   }
   return out
 }
+
+// ── 한글(HWPX) — 빈 문서 틀(public/templates/blank.hwpx)의 본문만 바꿔 씀 (2026-12-11 '한글로도 내보내기')
+const hp = (text: string, o: { title?: boolean; pageBreak?: boolean } = {}) =>
+  `<hp:p id="0" paraPrIDRef="0" styleIDRef="0" pageBreak="${o.pageBreak ? 1 : 0}" columnBreak="0" merged="0"><hp:run charPrIDRef="${o.title ? 5 : 0}">${text ? `<hp:t>${esc(text)}</hp:t>` : '<hp:t/>'}</hp:run></hp:p>`
+
+/** 틀의 section0.xml → 슬라이드 글을 넣은 본문. 첫 문단(쪽 설정이 든 문단)은 남기고 그 글 자리에 첫 제목을 넣음 */
+export function hwpxSection(template: string, pages: readonly PageText[]): string {
+  const used = pages.filter(p => p.lines.length)
+  const end = template.lastIndexOf('</hs:sec>')
+  const SLOT = '<hp:run charPrIDRef="0"><hp:t/></hp:run>'
+  const slot = template.lastIndexOf(SLOT)
+  if (end < 0 || slot < 0 || !used.length) return template
+  const rest: string[] = []
+  used.forEach((p, i) => {
+    p.lines.forEach((l, k) => { if (i || k) rest.push(hp(l, { title: k === 0, pageBreak: k === 0 && i > 0 })) })
+  })
+  const first = `<hp:run charPrIDRef="5"><hp:t>${esc(used[0].lines[0])}</hp:t></hp:run>`
+  // 줄 자리 정보(linesegarray)는 빈 글 기준이라 뺌 — 한글이 열 때 다시 계산
+  const head = (template.slice(0, slot) + first + template.slice(slot + SLOT.length, end)).replace(/<hp:linesegarray>[\s\S]*?<\/hp:linesegarray>/g, '')
+  return head + rest.join('') + '</hs:sec>'
+}
+
+/** 미리보기 글 (Preview/PrvText.txt) */
+export const hwpxPreview = (pages: readonly PageText[]) => pages.flatMap(p => p.lines).join('\r\n').slice(0, 1000)

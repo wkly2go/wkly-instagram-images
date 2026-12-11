@@ -1,0 +1,2 @@
+blank.hwpx — 빈 한글(HWPX) 문서 틀. python-hwpx 7.3.1 (Copyright 2025-2026 airmang, Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0) 의 Skeleton.hwpx 를 그대로 가져옴.
+화이트보드 '한글' 내보내기가 이 틀의 본문(Contents/section0.xml)만 바꿔 씀.
