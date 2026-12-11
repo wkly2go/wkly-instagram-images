@@ -208,7 +208,8 @@ export default function Projects() {
             {/* ③ 거르기: 이름표가 붙은 묶음 · 정렬은 풀다운 */}
             <div className="row wrap proj-filters">
               <FilterGroup label="상태">
-                {(['진행', '제안 · 견적', '문의'] as ProjectStatus[]).map(s => (
+                {/* 모든 상태를 여기서 고름 (2026-12-11 대표 — 카드 아래 '이 회사의 다른 프로젝트' 줄은 없앰) */}
+                {(['진행', '제안 · 견적', '문의', 'NIC', '보류', '완료'] as ProjectStatus[]).map(s => (
                   <button key={s} type="button" className={status === s ? 'on' : ''} onClick={() => go({ status: s === '진행' ? null : s })}>
                     {s} <b>{shown.filter(p => p.status === s).length}</b>
                   </button>
@@ -257,24 +258,6 @@ export default function Projects() {
                       <span className="board-count">{rows.length}</span>
                     </div>
                     {layout === 'cards' ? <ProjectCards projects={rows} tasks={data.tasks} /> : <ProjectBoard list={rows} data={data} loading={loading} onOpen={id => go({ id })} />}
-                    {/* 다른 상태에 있는 이 회사 프로젝트 (2026-10-31 "아트리어 프로젝트가 이 화면에 안 보임" → 기획 · NIC · 보류 · 완료도 바로 보이게) */}
-                    {(() => {
-                      const others = (['진행', '제안 · 견적', '문의', 'NIC', '보류', '완료'] as ProjectStatus[])
-                        .filter(st => status === 'all' ? !OPEN.includes(st) : st !== status)
-                        .map(st => [st, shown.filter(p => projectBrand(p) === k && p.status === st).length] as const)
-                        .filter(([st, n]) => n > 0 || st === '제안 · 견적') // 견적 두 단계는 0건이어도 버튼으로 (2026-12-05 대표 '견적중 버튼 만들어')
-                      if (!others.length) return null
-                      return (
-                        <div className="div-others t-cap">
-                          이 회사의 다른 프로젝트:
-                          {others.map(([st, n]) => (
-                            <button key={st} type="button" className="link-btn" onClick={() => go({ status: st, brand: k })}>
-                              {st} {n}
-                            </button>
-                          ))}
-                        </div>
-                      )
-                    })()}
                     {/* 이 자리에서 바로 만들기 (대표 지시 2026-10-23 "프로젝트를 열어서 바로 생성") */}
                     <QuickProject division={k} onCreated={id => go({ id })} onMore={() => setNewDiv(k)} />
                   </section>
