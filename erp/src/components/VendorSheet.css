@@ -146,3 +146,22 @@
 :is(#_, .vendor-scroll) td.vs-who > :is(.vs-l1, .vs-l2) { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; }
 :is(#_, .vendor-scroll) td.vs-who :is(.vs-name-link, .vs-alldone, .vs-est) { flex: none; }
 :is(#_, .vendor-scroll) td.vs-who :is(.vs-kind, .vs-acc) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 2026-12-13 '날자와 계산서 항목을 같은라인에': 단계 칸 = 첫 줄 체크 | 금액, 둘째 줄 계산서 · 날짜 한 줄(칸이 좁으면 날짜만 다음 줄 · 글자는 안 끊김) */
+:is(#_#_, .vendor-scroll) .vs-cell { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 1px 8px; }
+:is(#_#_, .vendor-scroll) .vs-cell > :not(.vs-amt) { order: 0; flex: none; margin-right: auto; }
+:is(#_#_, .vendor-scroll) .vs-cell .vs-money { order: 1; flex: 1 1 calc(100% - 34px); min-width: 0; text-align: right; }
+:is(#_#_, .vendor-scroll) .vs-cell .vs-tax { order: 2; flex: none; margin: 0; }
+:is(#_#_, .vendor-scroll) .vs-cell .vs-day { order: 3; flex: none; }
+
+/* 2026-12-13 '한줄로 줄여': 업체 고치기 칸(구분 … 비고)은 한 줄 — 칸이 좁을 때만 줄 바꿈 */
+:is(#_, .vf) > .vf-grid { display: flex; flex-wrap: wrap; gap: 4px 8px; }
+:is(#_, .vf) > .vf-grid > .vf-field { flex: 1 1 78px; min-width: 0; }
+:is(#_, .vf) > .vf-grid > .vf-field.wide { flex: 1.6 1 104px; }
+:is(#_, .vf) > .vf-grid > .vf-field :is(input, select) { width: 100%; min-width: 0; }
+/* 칸마다 내용 길이에 맞춘 비율 (구분 · 은행은 좁게, 계약형태 · 계약금 · 계좌번호는 넓게) */
+.vs-edit .vf-grid > .vf-field:is(:nth-child(1), :nth-child(7)) { flex: 0.75 1 62px; }
+.vs-edit .vf-grid > .vf-field:is(:nth-child(5), :nth-child(6)) { flex: 1.25 1 96px; }
+.vs-edit .vf-grid > .vf-field:nth-child(8) { flex: 1.9 1 124px; }
+.vs-edit .vf-grid > .vf-field.wide:last-child { flex: 1.2 1 90px; }
+.vs-edit .vf-grid > .vf-field :is(input, select) { padding-left: 6px; padding-right: 6px; }
