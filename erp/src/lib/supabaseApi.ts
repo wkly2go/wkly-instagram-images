@@ -1703,19 +1703,8 @@ export function createSupabaseApi(url: string, key: string): Api {
       return error ? null : ((data as { url?: string })?.url ?? null)
     },
     async saveFieldUpload(row) {
-      const { data: old } = await sb.from('field_uploads').select('*').eq('folder_id', row.folder_id).maybeSingle()
-      if (old) {
-        const files = [...((old as FieldUpload).files ?? []), ...row.files]
-        const { data, error } = await sb
-          .from('field_uploads')
-          .update({ files, file_count: files.length, memo: row.memo || (old as FieldUpload).memo, project_id: row.project_id ?? (old as FieldUpload).project_id, status: '새 자료', updated_at: new Date().toISOString() })
-          .eq('id', (old as FieldUpload).id)
-          .select('*')
-          .single()
-        if (error) throw new ApiError(error.message)
-        return data as FieldUpload
-      }
-      const { data, error } = await sb.from('field_uploads').insert({ ...row, file_count: row.files.length }).select('*').single()
+      // 올린 사람마다 한 줄 · 덧붙이기는 DB 한 문장 안에서(여러 사람이 동시에 올려도 빠지지 않음)
+      const { data, error } = await sb.rpc('field_upload_add', { p: row })
       if (error) throw new ApiError(error.message)
       return data as FieldUpload
     },
