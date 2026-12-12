@@ -11,6 +11,7 @@ import { Camera, ExternalLink, UploadCloud } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
 import { ensureDriveFolder, folderUrl, isHiddenName, uploadLarge } from '../lib/gdrive'
 import type { FieldUpload as Upload } from '../lib/types'
+import { uploaders } from '../lib/fieldPhotos'
 import { useExplorerToken } from './DriveExplorer'
 import { useDriveToken } from './DriveFiles'
 import { Badge, Button } from './ui'
@@ -172,7 +173,7 @@ export function FieldUploadBox() {
                     </span>
                     {u.memo && <span className="t-cap" style={{ display: 'block' }}>{u.memo}</span>}
                   </td>
-                  <td>{profileName(u.uploaded_by)}</td>
+                  <td>{uploaders(u).map(profileName).join(' · ') || profileName(u.uploaded_by)}</td>
                   <td className="num">{u.file_count}</td>
                   <td>
                     <Badge tone={u.status === '새 자료' ? 'yellow' : 'acid'}>{u.status}</Badge>

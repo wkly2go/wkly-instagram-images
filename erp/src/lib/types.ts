@@ -1429,7 +1429,8 @@ export interface FieldUpload {
   folder_id: string
   folder_url: string
   file_count: number
-  files: { id: string; name: string; mime: string; size: number }[]
+  /** by = 그 파일을 올린 사람 (2026-12-12 · 여러 사람이 한 묶음에 올림 · 없으면 uploaded_by) */
+  files: { id: string; name: string; mime: string; size: number; by?: string }[]
   uploaded_by: string | null
   status: '새 자료' | '분류 완료' | '사용 완료'
   category: string | null

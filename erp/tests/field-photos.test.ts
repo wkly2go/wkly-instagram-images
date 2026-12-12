@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fieldCountLabel, fieldKind, fieldMediaUrl, stepIndex, thumbSized, viewableFiles } from '../src/lib/fieldPhotos.ts'
+import { fieldCountLabel, fieldKind, fieldMediaUrl, stepIndex, thumbSized, uploaders, viewableFiles } from '../src/lib/fieldPhotos.ts'
 
 test('fieldKind', () => {
   assert.equal(fieldKind('image/jpeg'), 'image')
@@ -38,4 +38,10 @@ test('siteFolders groups drive site photos by folder (NFD paths too)', async () 
   assert.deepEqual(g[1].files.map(f => f.name), ['IMG_1.JPG', 'IMG_2.HEIC'])
   assert.equal(needsThumbView('image/heif', 'a'), true)
   assert.equal(needsThumbView('image/jpeg', 'a.jpg'), false)
+})
+
+test('여러 사람이 한 묶음에 올린 사진: 올린 사람 모두 (처음 올린 사람 먼저)', () => {
+  const row = { uploaded_by: 'a', files: [{ id: '1', name: 'x', mime: 'image/jpeg', size: 1 }, { id: '2', name: 'y', mime: 'image/jpeg', size: 1, by: 'b' }, { id: '3', name: 'z', mime: 'image/jpeg', size: 1, by: 'a' }] }
+  assert.deepEqual(uploaders(row), ['a', 'b'])
+  assert.deepEqual(uploaders({ uploaded_by: null, files: [] }), [])
 })
