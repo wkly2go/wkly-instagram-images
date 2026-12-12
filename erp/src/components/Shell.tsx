@@ -4,7 +4,7 @@ import { MobileAppBar, TopAppButton } from './InstallCard'
 import { useTheme } from '../lib/theme'
 import { menuColor } from '../lib/menuColors'
 import { startPcBridge } from '../lib/pcBridge'
-import { Camera, Video, FolderArchive, PencilRuler, Truck, Inbox, Calculator, Sigma, Building2, Layers, GraduationCap, Ruler, BookOpen, Bookmark, Bot, ListTodo, Plus, Search, Briefcase, HardDrive, ChevronDown, ChevronLeft, PenLine, ChevronRight, CircleHelp, PanelLeftClose, PanelLeftOpen, ClipboardCheck, FolderKanban, Home, Library, Megaphone, MessageCircle, MoreHorizontal, Settings, Users, UserRound, Landmark, FileQuestion, HandCoins, type LucideIcon } from 'lucide-react'
+import { Camera, Images, Video, FolderArchive, PencilRuler, Truck, Inbox, Calculator, Sigma, Building2, Layers, GraduationCap, Ruler, BookOpen, Bookmark, Bot, ListTodo, Plus, Search, Briefcase, HardDrive, ChevronDown, ChevronLeft, PenLine, ChevronRight, CircleHelp, PanelLeftClose, PanelLeftOpen, ClipboardCheck, FolderKanban, Home, Library, Megaphone, MessageCircle, MoreHorizontal, Settings, Users, UserRound, Landmark, FileQuestion, HandCoins, type LucideIcon } from 'lucide-react'
 import { accessSource, isDesktopApp } from '../lib/desktop'
 import { useAttendance } from '../lib/attendance'
 const AssignTaskModal = lazy(() => import('./AssignTask').then(m => ({ default: m.AssignTaskModal })))
@@ -779,6 +779,9 @@ function MobileNav({ active, summary }: { active: TabKey; summary: Summary }) {
   // (zoom · lenses · HDR). The in-page burst camera stays as a second choice on the save sheet.
   const [burst, setBurst] = useState(false)
   const camcorder = useRef<HTMLInputElement>(null)
+  // 2026-12-12 대표 '현장사진 촬영한 모든 사진이 업로드 가능하게': photos already taken with the phone's camera app
+  // are picked from the album, many at once (no capture attribute → the album / file picker opens)
+  const album = useRef<HTMLInputElement>(null)
   const [camPick, setCamPick] = useState(false)
   return (
     <>
@@ -800,18 +803,24 @@ function MobileNav({ active, summary }: { active: TabKey; summary: Summary }) {
         e.target.value = ''
         if (list.length) { setBurst(false); setShots(list) }
       }} />
+      <input ref={album} type="file" accept="image/*,video/*" multiple hidden onChange={e => {
+        const list = Array.from(e.target.files ?? []).filter(f => f.type.startsWith('image/') || f.type.startsWith('video/') || !f.type)
+        e.target.value = ''
+        if (list.length) { setBurst(false); setShots(list) }
+      }} />
       {camPick && (
         <div className="cam-pick-scrim" onClick={() => setCamPick(false)}>
           <div className="cam-pick" role="dialog" aria-label="촬영 고르기" onClick={e => e.stopPropagation()}>
             <button type="button" className="btn btn-primary" onClick={() => { setCamPick(false); camera.current?.click() }} title="휴대폰 카메라로 사진 찍기"><Camera size={16} aria-hidden="true" /> 사진</button>
             <button type="button" className="btn btn-primary" onClick={() => { setCamPick(false); camcorder.current?.click() }} title="휴대폰 카메라로 영상 찍기"><Video size={16} aria-hidden="true" /> 영상</button>
+            <button type="button" className="btn btn-primary" onClick={() => { setCamPick(false); album.current?.click() }} title="앨범에서 찍어 둔 사진 · 영상을 여러 개 골라 올리기"><Images size={16} aria-hidden="true" /> 앨범</button>
           </div>
         </div>
       )}
       {shots && (
         <ErrorBoundary area="사진 · 영상 저장">
           <Suspense fallback={null}>
-            <CameraSave shots={shots} onMore={() => camera.current?.click()} onVideo={() => camcorder.current?.click()} onBurst={() => setBurst(true)} onClose={() => setShots(null)} />
+            <CameraSave shots={shots} onMore={() => camera.current?.click()} onVideo={() => camcorder.current?.click()} onAlbum={() => album.current?.click()} onBurst={() => setBurst(true)} onClose={() => setShots(null)} />
           </Suspense>
         </ErrorBoundary>
       )}

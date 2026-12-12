@@ -3,16 +3,16 @@
 // logged in field_uploads (same record the 취재 자료 upload writes). Classification = the project screen being
 // viewed → the project picked last time → '<이름> 현장 사진'. Loaded only after the first shot.
 import { useEffect, useRef, useState } from 'react'
-import { Camera, Check, Video, X } from 'lucide-react'
+import { Camera, Check, Images, Video, X } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
 import { ensureDriveFolder, folderUrl, uploadLarge } from '../lib/gdrive'
-import { CAMERA_PROJECT_KEY, cameraFileName, cameraFolder, cameraLabel, isVideo, projectFromUrl, shotCount } from '../lib/cameraSave'
+import { CAMERA_PROJECT_KEY, cameraFileName, cameraFolder, cameraLabel, isVideo, projectFromUrl, shotCount, shotDays, shotOn } from '../lib/cameraSave'
 import type { Project } from '../lib/types'
 import { ProjectOptions } from './ProjectOptions'
 
 type Step = { state: 'saving' | 'done' | 'fail'; text: string }
 
-export default function CameraSave({ shots, onMore, onVideo, onBurst, onClose }: { shots: File[]; onMore: () => void; onVideo?: () => void; onBurst?: () => void; onClose: () => void }) {
+export default function CameraSave({ shots, onMore, onVideo, onAlbum, onBurst, onClose }: { shots: File[]; onMore: () => void; onVideo?: () => void; onAlbum?: () => void; onBurst?: () => void; onClose: () => void }) {
   const { api, me, toast, bump } = useApp()
   const { data: projects } = useAsync(() => api.listProjects(), [], [] as Project[])
   const [project, setProject] = useState(() => {
@@ -41,25 +41,43 @@ export default function CameraSave({ shots, onMore, onVideo, onBurst, onClose }:
       await before.catch(() => undefined)
       setStep({ state: 'saving', text: `${shotCount(shots)} 저장 중…` })
       const done: { id: string; name: string; mime: string; size: number }[] = []
+      const folders: string[] = []
       try {
         const [tok, root] = await Promise.all([api.driveAccessToken(), api.fieldUploadFolder()])
         if (!tok?.token || !root) throw new Error('회사 구글 드라이브가 연결되지 않았습니다.')
         const now = Date.now()
         const p = projectsRef.current.find(x => x.id === projectRef.current) ?? null
         const label = cameraLabel(p, me.name)
-        const name = cameraFolder(now, label)
-        const shoot = await ensureDriveFolder(tok.token, name, root)
-        const orig = await ensureDriveFolder(tok.token, '원본', shoot)
-        for (let i = 0; i < shots.length; i++) {
-          const f = new File([shots[i]], cameraFileName(shots[i].lastModified || now, shots[i].name, i, shots[i].type), { type: shots[i].type || (isVideo(shots[i]) ? 'video/mp4' : 'image/jpeg') })
-          if (alive && f.size > 20 * 1024 * 1024) setStep({ state: 'saving', text: `${shotCount(shots)} 저장 중… (${Math.round(f.size / 1048576)}MB · 화면을 켜 두세요)` })
-          const g = await uploadLarge(tok.token, f, orig, (x: { name: string; mime: string; size: number; parent: string }) => api.fieldUploadSession(x))
-          done.push({ id: g.id, name: f.name, mime: f.type, size: f.size })
+        const memo = shots.some(x => !x.lastModified || now - x.lastModified > 10 * 60_000) ? '휴대폰 앨범' : '휴대폰 카메라'
+        // album photos can be from earlier days: one <YYMMDD>_<분류> folder per shooting day
+        for (const day of shotDays(shots, now)) {
+          const name = cameraFolder(day.ms, label)
+          const shoot = await ensureDriveFolder(tok.token, name, root)
+          const orig = await ensureDriveFolder(tok.token, '원본', shoot)
+          const part: typeof done = []
+          const record = () => api.saveFieldUpload({ shot_on: shotOn(day.ms), place: null, memo, project_id: p?.id ?? null, folder_id: shoot, folder_url: folderUrl(shoot), files: part })
+          try {
+            for (let i = 0; i < day.files.length; i++) {
+              const src = day.files[i]
+              const f = new File([src], cameraFileName(src.lastModified || now, src.name, i, src.type), { type: src.type || (isVideo(src) ? 'video/mp4' : 'image/jpeg') })
+              const big = f.size > 20 * 1024 * 1024 ? ` (${Math.round(f.size / 1048576)}MB · 화면을 켜 두세요)` : ''
+              if (alive) setStep({ state: 'saving', text: `${shotCount(shots)} 저장 중… ${done.length + 1}/${shots.length}${big}` })
+              const g = await uploadLarge(tok.token, f, orig, (x: { name: string; mime: string; size: number; parent: string }) => api.fieldUploadSession(x))
+              const row = { id: g.id, name: f.name, mime: f.type, size: f.size }
+              part.push(row)
+              done.push(row)
+            }
+          } catch (e) {
+            // whatever reached the drive before the failure is still recorded, so nothing is lost from the list
+            if (part.length) await record().catch(() => undefined)
+            throw e
+          }
+          await record()
+          folders.push(name)
         }
-        await api.saveFieldUpload({ shot_on: new Date(now + 9 * 3600_000).toISOString().slice(0, 10), place: null, memo: '휴대폰 카메라', project_id: p?.id ?? null, folder_id: shoot, folder_url: folderUrl(shoot), files: done })
         setSaved(n => n + done.length)
         bump()
-        if (alive) setStep({ state: 'done', text: `${name} 에 저장했습니다` })
+        if (alive) setStep({ state: 'done', text: folders.length > 1 ? `${folders.length}개 날짜 폴더에 ${done.length}개 저장했습니다` : `${folders[0]} 에 저장했습니다` })
       } catch (e) {
         setStep({ state: 'fail', text: `${done.length ? `${done.length}개까지 저장 · ` : ''}${e instanceof Error ? e.message : '저장하지 못했습니다.'}` })
         toast('저장하지 못했습니다. 다시 찍어 주세요.')
@@ -96,6 +114,7 @@ export default function CameraSave({ shots, onMore, onVideo, onBurst, onClose }:
       <div className="cam-row">
         <button type="button" className="btn btn-primary cam-more" onClick={onMore} title="휴대폰 카메라로 한 장 더 (저장은 뒤에서 이어집니다)"><Camera size={14} aria-hidden="true" /> 사진</button>
         {onVideo && <button type="button" className="btn btn-primary cam-more" onClick={onVideo} title="휴대폰 카메라로 영상 찍기 (드라이브 같은 폴더에 저장)"><Video size={14} aria-hidden="true" /> 영상</button>}
+        {onAlbum && <button type="button" className="btn btn-primary cam-more" onClick={onAlbum} title="휴대폰 앨범에서 찍어 둔 사진 · 영상을 여러 개 골라 올리기 (찍은 날짜별 폴더)"><Images size={14} aria-hidden="true" /> 앨범</button>}
         {onBurst && <button type="button" className="btn" onClick={onBurst} title="화면 안 카메라로 여러 장을 이어서 찍기 (화질은 기본 카메라보다 낮을 수 있음)">연속 촬영</button>}
       </div>
     </div>
