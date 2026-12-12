@@ -20,3 +20,9 @@
   :is(#_, .proj-tools) .icon-btn { width: 32px; min-width: 32px; }
   :is(#_, .proj-filters) .seg > button { height: 26px; min-height: 26px; }
 }
+
+/* 2026-12-12 project head tidy: overview wraps inside the panel (no hidden sideways scroll), VAT rule sits last and quiet */
+.proj-detail .proj-overview { flex-wrap: wrap; overflow-x: visible; row-gap: 2px; }
+.proj-detail .proj-overview > span:first-child { padding-left: 2px; }
+.proj-detail .proj-overview > span.po-vat { margin: 0 0 0 auto; background: transparent !important; color: var(--tx-sub) !important; font-weight: 400; }
+.proj-detail .proj-overview > span.po-vat::before { display: none; }
