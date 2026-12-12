@@ -48,7 +48,8 @@ async function makeSmall(id: string, token: string): Promise<string | null> {
   try {
     const r = await fetch(fieldMediaUrl(id, '').replace(/&access_token=$/, ''), { headers: { Authorization: `Bearer ${token}` } })
     if (!r.ok) return null
-    const bmp = await createImageBitmap(await r.blob())
+    // phone photos keep their turn in EXIF; without this some browsers draw them lying on their side
+    const bmp = await createImageBitmap(await r.blob(), { imageOrientation: 'from-image' })
     const k = Math.min(1, 480 / Math.max(bmp.width, bmp.height))
     const c = document.createElement('canvas')
     c.width = Math.max(1, Math.round(bmp.width * k))

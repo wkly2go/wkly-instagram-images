@@ -39,3 +39,24 @@ export function projectFromUrl(pathname: string, search: string): string | null 
   if (!pathname.startsWith('/projects')) return null
   return new URLSearchParams(search).get('id')
 }
+
+/**
+ * 2026-12-12 대표 '현장사진 촬영한 모든 사진이 업로드 가능하게': photos picked from the phone album can be from
+ * earlier days, so a batch is split by the KST day each file was taken (lastModified · a missing or future time
+ * counts as now). Each day goes to its own <YYMMDD>_<분류> folder · newest day first, files in shooting order.
+ */
+export function shotDays<F extends { lastModified?: number }>(files: F[], now: number): { ms: number; files: F[] }[] {
+  const when = (f: F) => (f.lastModified && f.lastModified > 0 && f.lastModified <= now + 60_000 ? f.lastModified : now)
+  const days = new Map<string, { ms: number; files: F[] }>()
+  for (const f of [...files].sort((a, b) => when(a) - when(b))) {
+    const ms = when(f)
+    const key = kst(ms).slice(0, 10)
+    const d = days.get(key)
+    if (d) d.files.push(f)
+    else days.set(key, { ms, files: [f] })
+  }
+  return [...days.values()].sort((a, b) => b.ms - a.ms)
+}
+
+/** 'YYYY-MM-DD' (KST) for field_uploads.shot_on */
+export const shotOn = (ms: number) => kst(ms).slice(0, 10)
