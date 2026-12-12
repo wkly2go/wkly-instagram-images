@@ -93,7 +93,7 @@ export default function Projects() {
   const dashRight = wide && !view0 && !query.get('q') && !taskId
   useRightPanel(
     !taskId && wide && selected ? `projfull:${selected.id}` : dashRight ? 'projdash' : null,
-    selected ? `${selected.code ? `${selected.code} · ` : ''}${selected.name}` : '대시보드 · 요약',
+    selected ? '프로젝트' : '대시보드 · 요약',
     selected ? (
       <ProjectDetail key={selected.id} project={selected} data={data} panel onEdit={() => setEditing(selected)} onBack={() => go({ id: null })} />
     ) : dashRight ? (
@@ -593,8 +593,10 @@ function ProjectDetail({ project: p, data, onEdit, onBack, panel = false }: { pr
   const todoSorted = [...myTodos.filter(t => t.status !== '완료'), ...myTodos.filter(t => t.status === '완료')]
   const [todoAll, setTodoAll] = useState(false)
   const client = data.clients.find(c => c.id === p.client_id)
-  const [pickSt, setPickSt] = useState<'진행' | '제안 · 견적' | '문의' | 'NIC' | '보류' | '완료' | '전체'>('진행')
-  const pickList = data.projects.filter(x => pickSt === '전체' || x.status === pickSt).sort((a, b) => (b.code ?? '').localeCompare(a.code ?? ''))
+  // One picker, grouped by status (2026-12-12 '중복된 데이타는 없애': the separate status-scope select sat next to the status badge)
+  const pickGroups = (['진행', '제안 · 견적', '문의', 'NIC', '보류', '완료'] as const)
+    .map(st => ({ st, list: data.projects.filter(x => x.status === st).sort((a, b) => (b.code ?? '').localeCompare(a.code ?? '')) }))
+    .filter(g => g.list.length)
   // 이 프로젝트에 연결된 자료는 오른쪽 칸(검색 창 자리)에 표시
   useRightPanel(panel ? null : `project:${p.id}`, '프로젝트 자료', <ProjectMaterials projectId={p.id} />)
   const { data: extra } = useAsync(
@@ -629,32 +631,21 @@ function ProjectDetail({ project: p, data, onEdit, onBack, panel = false }: { pr
           <ArrowLeft size={18} />
         </button>
         {p.code && <span className="proj-code" style={{ background: DIVISIONS[projectBrand(p)].color }} title={DIVISIONS[projectBrand(p)].full}>{p.code}</span>}
-        {/* 프로젝트 고르기 (대표 지시 2026-11-11): 이름을 누르면 '진행' 프로젝트만, 다른 상태는 옆 드롭다운으로 바꿔서 */}
-        <select className="proj-scope" value={pickSt} onChange={e => setPickSt(e.target.value as typeof pickSt)} aria-label="고를 프로젝트 상태" title="이름 목록에 나올 프로젝트 상태">
-          {(['진행', '제안 · 견적', '문의', 'NIC', '보류', '완료', '전체'] as const).map(st => (
-            <option key={st} value={st}>
-              {st} {st === '전체' ? data.projects.length : data.projects.filter(x => x.status === st).length}
-            </option>
-          ))}
-        </select>
-        <label className="proj-pick" title={`${pickSt} 프로젝트 고르기`}>
+        <label className="proj-pick" title="다른 프로젝트 고르기">
           <h2 className="t-title truncate">{p.name}</h2>
           <ChevronDown size={16} className="proj-pick-chev" aria-hidden="true" />
           <select aria-label="프로젝트 고르기" value={p.id} onChange={e => e.target.value !== p.id && navigate(`/projects?id=${e.target.value}`)}>
-            {!pickList.some(x => x.id === p.id) && (
-              <option value={p.id}>
-                (지금) {p.code ? `${p.code} · ` : ''}
-                {p.name}
-              </option>
-            )}
-            <optgroup label={`${pickSt} 프로젝트 (${pickList.length})`}>
-              {pickList.map(x => (
-                <option key={x.id} value={x.id}>
-                  {x.code ? `${x.code} · ` : ''}
-                  {x.name}
-                </option>
-              ))}
-            </optgroup>
+            {!pickGroups.some(g => g.list.some(x => x.id === p.id)) && <option value={p.id}>{p.name}</option>}
+            {pickGroups.map(g => (
+              <optgroup key={g.st} label={`${g.st} (${g.list.length})`}>
+                {g.list.map(x => (
+                  <option key={x.id} value={x.id}>
+                    {x.code ? `${x.code} · ` : ''}
+                    {x.name}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
           </select>
         </label>
         <StatusBadge status={p.status} />
@@ -713,11 +704,6 @@ function ProjectDetail({ project: p, data, onEdit, onBack, panel = false }: { pr
       </div>
       {/* 프로젝트 개요: 머리줄 아래 네비게이션처럼 고정 (대표 지시 2026-10-31) */}
       <nav className="proj-overview" aria-label="프로젝트 개요">
-        <span className="po-vat" title="매출(계약 · 수금)은 부가세 별도, 매입(지급 · 업체 금액)은 부가세 포함. 마진은 양쪽 공급가로 계산합니다">매출 = VAT 별도 · 매입 = VAT 포함</span>
-        <span>
-          <em>연번</em>
-          {p.code ?? '-'}
-        </span>
         <span>
           <em>거래처</em>
           {client ? <Link to={`/clients?id=${client.id}`}>{client.name}</Link> : '자체'}
@@ -742,6 +728,7 @@ function ProjectDetail({ project: p, data, onEdit, onBack, panel = false }: { pr
             {p.description.split('\n')[0]}
           </span>
         )}
+        <span className="po-vat" title="매출(계약 · 수금)은 부가세 별도, 매입(지급 · 업체 금액)은 부가세 포함. 마진은 양쪽 공급가로 계산합니다">매출 = VAT 별도 · 매입 = VAT 포함</span>
       </nav>
       </div>
       {/* 표지 사진 (2026-11-17 Houzz Pro 식 · 드라이브 사진에서 자동) */}
