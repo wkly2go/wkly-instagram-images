@@ -9,6 +9,7 @@ import { useApp } from '../lib/app'
 import { serverDriveToken } from '../lib/gdrive'
 import { fieldCountLabel, fieldKind, fieldMediaUrl, fieldThumbMetaUrl, needsThumbView, playableType, streamUrl, siteFolders, stepIndex, thumbSized, uploaders, viewableFiles, type FieldFile, type SiteFolder } from '../lib/fieldPhotos'
 import type { FieldUpload } from '../lib/types'
+import { smallJpeg } from '../lib/fieldPreview'
 import { DriveDownload } from './DrivePreview'
 import './FieldPhotos.css'
 
@@ -17,11 +18,17 @@ function useToken() {
   const [token, setToken] = useState<string | null | undefined>(undefined)
   useEffect(() => {
     let alive = true
-    void serverDriveToken(() => api.driveAccessToken())
-      .catch(() => null)
-      .then(t => alive && setToken(t))
+    // the company key lasts about an hour: ask again every few minutes (the cache only calls the server when it is
+    // about to run out) so a page left open all day keeps showing photos
+    const load = () =>
+      void serverDriveToken(() => api.driveAccessToken())
+        .catch(() => null)
+        .then(t => alive && setToken(old => t ?? old ?? null))
+    load()
+    const id = setInterval(load, 4 * 60_000)
     return () => {
       alive = false
+      clearInterval(id)
     }
   }, [api])
   return token
@@ -44,28 +51,24 @@ async function slot<T>(job: () => Promise<T>): Promise<T> {
 
 // 원본 → 긴 변 480px 그림 주소 (이 화면이 열려 있는 동안만 메모리에)
 const smallCache = new Map<string, string>()
-async function makeSmall(id: string, token: string): Promise<string | null> {
+async function makeSmall(id: string, token: string, keep?: (id: string, jpeg: Blob) => Promise<void>): Promise<string | null> {
   try {
     const r = await fetch(fieldMediaUrl(id, '').replace(/&access_token=$/, ''), { headers: { Authorization: `Bearer ${token}` } })
     if (!r.ok) return null
-    // phone photos keep their turn in EXIF; without this some browsers draw them lying on their side
-    const bmp = await createImageBitmap(await r.blob(), { imageOrientation: 'from-image' })
-    const k = Math.min(1, 480 / Math.max(bmp.width, bmp.height))
-    const c = document.createElement('canvas')
-    c.width = Math.max(1, Math.round(bmp.width * k))
-    c.height = Math.max(1, Math.round(bmp.height * k))
-    c.getContext('2d')?.drawImage(bmp, 0, 0, c.width, c.height)
-    bmp.close()
-    const b = await new Promise<Blob | null>(res => c.toBlob(res, 'image/jpeg', 0.8))
-    return b ? URL.createObjectURL(b) : null
+    const b = await smallJpeg(await r.blob())
+    if (!b) return null
+    // kept in the intranet so the next person (and the next visit) does not download the original again
+    void keep?.(id, b).catch(() => undefined)
+    return URL.createObjectURL(b)
   } catch {
     return null
   }
 }
 
-function Thumb({ file, token, onOpen }: { file: FieldFile; token: string; onOpen: () => void }) {
+function Thumb({ file, token, preview, onOpen }: { file: FieldFile; token: string; preview?: string; onOpen: () => void }) {
+  const { api } = useApp()
   const ref = useRef<HTMLButtonElement>(null)
-  const [src, setSrc] = useState<string | null | undefined>(thumbCache.get(file.id))
+  const [src, setSrc] = useState<string | null | undefined>(preview ?? thumbCache.get(file.id))
   const [broken, setBroken] = useState(false)
   const kind = fieldKind(file.mime)
   useEffect(() => {
@@ -96,14 +99,14 @@ function Thumb({ file, token, onOpen }: { file: FieldFile; token: string; onOpen
   useEffect(() => {
     if (!needSmall) return
     let alive = true
-    void slot(() => makeSmall(file.id, token)).then(u => {
+    void slot(() => makeSmall(file.id, token, (id, b) => api.saveFieldPreview(id, b))).then(u => {
       if (u) smallCache.set(file.id, u)
       if (alive && u) setSmall(u)
     })
     return () => {
       alive = false
     }
-  }, [needSmall, file.id, token])
+  }, [needSmall, file.id, token, api])
   const shown = !broken && src ? src : small
   return (
     <button ref={ref} type="button" className="fp-thumb" onClick={onOpen} title={file.name} aria-label={`${file.name} 크게 보기`}>
@@ -141,7 +144,7 @@ function BigThumb({ file, token }: { file: FieldFile; token: string }) {
 
 // 크게 보기: 원본을 회사 계정 열쇠(머리말)로 받아 이 브라우저 안에서 보여 줌 — 주소에 열쇠를 붙인 <img> 는 드라이브가 거절해 깨진 그림이 떴음(2026-12-11)
 // 못 받으면(HEIC · 너무 큰 파일 등) 드라이브가 만든 큰 썸네일로
-function FullImage({ file, token, thumbOnly }: { file: FieldFile; token: string; thumbOnly: boolean }) {
+function FullImage({ file, token, thumbOnly, preview }: { file: FieldFile; token: string; thumbOnly: boolean; preview?: string }) {
   const [src, setSrc] = useState<string | null | undefined>(thumbOnly ? null : undefined)
   useEffect(() => {
     if (thumbOnly) return
@@ -161,8 +164,9 @@ function FullImage({ file, token, thumbOnly }: { file: FieldFile; token: string;
       if (made) URL.revokeObjectURL(made)
     }
   }, [file.id, token, thumbOnly])
-  if (src === undefined) return <span className="t-cap">불러오는 중…</span>
-  if (!src) return <BigThumb file={file} token={token} />
+  // the small preview shows at once while the original is on its way
+  if (src === undefined) return preview ? <img className="fp-soft" src={preview} alt={file.name} /> : <span className="t-cap">불러오는 중…</span>
+  if (!src) return preview && !thumbOnly ? <img src={preview} alt={file.name} /> : <BigThumb file={file} token={token} />
   return <img src={src} alt={file.name} onError={() => setSrc(null)} />
 }
 
@@ -273,7 +277,7 @@ function FullVideo({ file, token }: { file: FieldFile; token: string }) {
   )
 }
 
-function Viewer({ files, at, token, onClose, by }: { files: FieldFile[]; at: number; token: string; onClose: () => void; by?: string | null }) {
+function Viewer({ files, at, token, onClose, by, previews }: { files: FieldFile[]; at: number; token: string; onClose: () => void; by?: string | null; previews: Record<string, string> }) {
   const { profileName } = useApp()
   const [i, setI] = useState(at)
   const f = files[i]
@@ -304,7 +308,7 @@ function Viewer({ files, at, token, onClose, by }: { files: FieldFile[]; at: num
         </button>
       </div>
       <div className="fp-stage" onClick={e => e.stopPropagation()}>
-        {fieldKind(f.mime) === 'video' ? <FullVideo key={f.id} file={f} token={token} /> : <FullImage key={f.id} file={f} token={token} thumbOnly={heic} />}
+        {fieldKind(f.mime) === 'video' ? <FullVideo key={f.id} file={f} token={token} /> : <FullImage key={f.id} file={f} token={token} thumbOnly={heic} preview={previews[f.id]} />}
       </div>
       {files.length > 1 && (
         <>
@@ -323,26 +327,41 @@ function Viewer({ files, at, token, onClose, by }: { files: FieldFile[]; at: num
 
 /** 묶음 하나의 사진 · 영상 격자 */
 export function FieldPhotoGrid({ upload, list }: { upload?: FieldUpload; list?: FieldFile[] }) {
+  const { api } = useApp()
   const token = useToken()
   const [open, setOpen] = useState<number | null>(null)
   const files = list ?? viewableFiles(upload?.files ?? [])
+  const ids = files.map(f => f.id).join(',')
+  // previews kept in the intranet come first (one request for the whole bundle); the rest fall back to the drive
+  const [previews, setPreviews] = useState<Record<string, string> | null>(null)
+  useEffect(() => {
+    let alive = true
+    setPreviews(null)
+    void api
+      .fieldPreviewUrls(ids ? ids.split(',') : [])
+      .catch(() => ({}) as Record<string, string>)
+      .then(m => alive && setPreviews(m))
+    return () => {
+      alive = false
+    }
+  }, [api, ids])
   if (!files.length) return <div className="t-cap">볼 수 있는 사진 · 영상이 없습니다.</div>
-  if (token === undefined) return <div className="t-cap">불러오는 중…</div>
-  if (!token) return <div className="t-cap">회사 구글 계정 연결을 확인하지 못했습니다.</div>
+  if (token === undefined || !previews) return <div className="t-cap">불러오는 중…</div>
+  if (!token) return <div className="t-cap">회사 구글 계정 연결을 확인하지 못했습니다. 잠시 뒤 다시 열어 주세요.</div>
   return (
     <>
       <div className="fp-grid">
         {files.map((f, i) => (
-          <Thumb key={f.id} file={f} token={token} onOpen={() => setOpen(i)} />
+          <Thumb key={f.id} file={f} token={token} preview={previews[f.id]} onOpen={() => setOpen(i)} />
         ))}
       </div>
-      {open !== null && <Viewer files={files} at={open} token={token} by={upload?.uploaded_by} onClose={() => setOpen(null)} />}
+      {open !== null && <Viewer files={files} at={open} token={token} by={upload?.uploaded_by} previews={previews} onClose={() => setOpen(null)} />}
     </>
   )
 }
 
 /** 프로젝트 화면: 이 프로젝트로 찍어 올린 현장 사진 묶음 */
-export default function ProjectFieldPhotos({ projectId }: { projectId: string }) {
+export default function ProjectFieldPhotos({ projectId, always }: { projectId: string; always?: boolean }) {
   const { api, profileName, version } = useApp()
   const [rows, setRows] = useState<FieldUpload[] | null>(null)
   const [folders, setFolders] = useState<SiteFolder[]>([])
@@ -363,7 +382,13 @@ export default function ProjectFieldPhotos({ projectId }: { projectId: string })
       alive = false
     }
   }, [api, projectId, version])
-  if (!rows || (!rows.length && !folders.length)) return null
+  if (!rows) return null
+  if (!rows.length && !folders.length)
+    return always ? (
+      <section className="section fp-sec">
+        <span className="t-cap">아직 현장 사진이 없습니다. 휴대폰 아래 메뉴 '촬영'으로 찍으면 여기에 모입니다.</span>
+      </section>
+    ) : null
   const total = rows.reduce((n, r) => n + viewableFiles(r.files ?? []).length, 0) + folders.reduce((n, f) => n + f.files.length, 0)
   return (
     <section className="section fp-sec" aria-label="현장 사진">

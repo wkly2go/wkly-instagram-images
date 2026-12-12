@@ -135,3 +135,24 @@
 :is(#_, .vendor-scroll) .vs-sum dt.vs-total-left { color: var(--red); }
 :is(#_, .vendor-scroll) tr.vs-total > td { overflow: visible; }
 @container (min-width: 1850px) { :is(#_, .vendor-scroll) .vs-sum { grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); gap: 0 10px; } }
+
+/* 간결하게 · 가로 세로 정렬 (2026-12-12 대표 '리스트 간결하게 · 한눈에 모든 자료가 파악되도록 가로 세로 정렬')
+   - every cell starts at the top: line 1 = the main value (name · 계약 · % · 금액), line 2 = the detail (계좌 · 잔금 · 날짜), line 3 = 계산서
+   - no dashed boxes: account and invoice marks are plain text */
+:is(#_, .vendor-scroll) .vendor-sum tbody td { vertical-align: top; padding-top: 5px; padding-bottom: 5px; line-height: 1.45; }
+:is(#_, .vendor-scroll) .vendor-sum tbody td:first-child { vertical-align: top; }
+:is(#_, .vendor-scroll) td.vs-who > :is(.vs-l1, .vs-l2) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; }
+:is(#_, .vendor-scroll) .vs-kind { font-style: normal; color: var(--tx-sub); }
+:is(#_, .vendor-scroll) .vs-l2 { color: var(--tx-sub); }
+:is(#_, .vendor-scroll) .vs-acc { padding: 0; border: 0; background: none; color: var(--tx-body); font-family: var(--mono); white-space: nowrap; }
+:is(#_, .vendor-scroll) .vs-acc svg { margin-left: 4px; vertical-align: -1px; }
+:is(#_, .vendor-scroll) .vs-est { padding: 0; border: 0; background: none; color: var(--tx-sub); text-decoration: underline; text-underline-offset: 2px; }
+:is(#_, .vendor-scroll) .vs-contract { display: grid; grid-template-columns: 1fr; gap: 0; justify-items: stretch; }
+:is(#_, .vendor-scroll) .vs-contract > span { display: flex; justify-content: space-between; gap: 8px; }
+:is(#_, .vendor-scroll) td.num > .vs-empty { display: block; text-align: right; }
+:is(#_, .vendor-scroll) .vs-cell { align-items: start; gap: 0 6px; }
+:is(#_, .vendor-scroll) .vs-tax, :is(#_, .vendor-scroll) .vs-tax.on { padding: 0; border: 0; font-weight: 400; color: var(--tx-sub); }
+:is(#_, .vendor-scroll) .vs-tax.on { color: var(--tx-body); }
+:is(#_, .vendor-scroll) .vs-tax.miss { color: var(--red); }
+:is(#_, .vendor-scroll) .vs-caret { color: var(--tx-sub); }
+@container (min-width: 1850px) { :is(#_, .vendor-scroll) .vs-s3 .vs-contract { grid-template-columns: 1fr; } }
