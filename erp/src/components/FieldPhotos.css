@@ -7,7 +7,7 @@
 .fp-play { position: absolute; right: 6px; bottom: 6px; display: flex; padding: 4px; border-radius: 999px; background: var(--ink-strong); color: var(--nm-face); }
 .fp-group + .fp-group { border-top: 1px solid var(--fx-stroke); }
 .fp-head { display: flex; width: 100%; gap: 8px; align-items: center; padding: 8px 2px; border: 0; background: none; text-align: left; cursor: pointer; color: var(--tx-body); font: inherit; }
-.fp-viewer { position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; background: var(--nm-face); isolation: isolate; }
+.fp-viewer { position: relative; display: flex; flex-direction: column; height: min(72vh, 760px); margin: 6px 0 8px; border: 1px solid var(--fx-stroke-strong); border-radius: 6px; background: var(--nm-face); overflow: hidden; }
 .fp-bar { display: flex; gap: 8px; align-items: center; padding: 8px 12px; background: var(--nm-face); border-bottom: 1px solid var(--fx-stroke); }
 .fp-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 12px; }
 .fp-stage img, .fp-stage video { max-width: 100%; max-height: 100%; object-fit: contain; }
@@ -28,3 +28,11 @@ img.fp-t90 { transform: rotate(90deg); }
 img.fp-t180 { transform: rotate(180deg); }
 img.fp-t270 { transform: rotate(270deg); }
 .fp-stage img:is(.fp-t90, .fp-t270) { max-width: 100cqh; max-height: 100cqw; }
+
+/* 목록에서 바로 돌리기 (2026-12-13) */
+.fp-cell { position: relative; display: block; }
+.fp-cell > .fp-thumb { display: block; width: 100%; }
+.fp-turn { position: absolute; top: 4px; right: 4px; display: flex; padding: 4px; border: 1px solid var(--fx-stroke); border-radius: 4px; background: var(--nm-face); color: var(--tx-body); cursor: pointer; opacity: 0; }
+.fp-cell:hover > .fp-turn, .fp-turn:focus-visible { opacity: 1; }
+@media (hover: none) { .fp-turn { opacity: .9; } }
+.fp-viewer { scroll-margin-top: 120px; }

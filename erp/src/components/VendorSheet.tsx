@@ -490,7 +490,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
       <table className={`vendor-sum${stages.length > 6 ? ' vs-dense' : stages.length <= 3 ? ' vs-s3' : ''}`}>
         <colgroup>
           {(() => {
-            const w = [56, 400, 200, ...stages.map(() => 120), 24]
+            const w = [56, 340, 200, ...stages.map(st => (vendors.some(v => pick(v, st.key)) ? 176 : 64)), 24] // 결제가 하나도 없는 단계 칸은 좁게 (여백 최소화)
             const sum = w.reduce((a, b) => a + b, 0)
             return w.map((x, k) => <col key={k} style={{ width: `${((x / sum) * 100).toFixed(3)}%` }} />)
           })()}
