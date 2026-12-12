@@ -175,3 +175,8 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 :is(#_, .work-head) > * { max-width: 100%; min-width: 0; }
 @container (max-width: 760px) { :is(#_, .board-wrap) .board td .div-select { min-width: 62px; } :is(#_, .board-wrap) .board :is(th, td) { padding-left: 3px; padding-right: 3px; } }
 @container (max-width: 560px) { .board .hide-tight { display: none; } }
+
+/* 2026-12-12 대표 '선택한 탭은 색으로 표현해': 왼쪽 메뉴에서 지금 화면 줄은 먹색 바탕 + 밝은 글자 */
+html:not([data-theme="dark"]) .app-page .profile .side-item.on { background: var(--ink-strong) !important; border: 1px solid var(--ink-strong) !important; color: var(--nm-face); box-shadow: none !important; }
+html:not([data-theme="dark"]) .app-page .profile .side-item.on :is(svg, span, b) { color: var(--nm-face); }
+html:not([data-theme="dark"]) .app-page .profile .side-item.on .side-n { background: var(--nm-face); color: var(--ink-strong); }

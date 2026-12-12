@@ -410,7 +410,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
   // 한 화면에 (대표 지시 2026-10-31 "한 화면에서 관리, 결제 요청일 삭제, 자재 입출고처럼 한눈에")
   //   업체 1곳 = 한 줄 · 흰 바탕 (대표 지시 2026-10-31 "세부 내용은 한 줄로, 백색으로") — 칸 안에 두 값을 나란히
   // 요약 줄 + 펼침 입력 (대표 지시 2026-11-01 "협력업체 기입란 반응형에서 다른 방법으로")
-  //   - 표는 읽기용 한 줄(화면 폭에 맞춤, 가로 스크롤 없음): 구분 · 업체 · 항목 · 계약금 · 진행 · 단계별 금액(결제 ✓ · 계산서 ●) · 비고
+  //   - 표는 읽기용 한 줄(화면 폭에 맞춤, 가로 스크롤 없음): 구분 · 업체 · 항목 · 계약금 · 단계별 금액(결제 ✓ · 계산서 ●) · 비고
   //   - 줄을 누르면 바로 아래로 입력 폼이 펼쳐짐: 업체 정보 · 계좌 · 계약금 · 단계별(금액 · 결제일 · 계산서)
   const [openKey, setOpenKey] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
@@ -490,7 +490,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
       <table className={`vendor-sum${stages.length > 6 ? ' vs-dense' : stages.length <= 3 ? ' vs-s3' : ''}`}>
         <colgroup>
           {(() => {
-            const w = [56, 220, 170, 80, ...stages.map(() => 170), 24]
+            const w = [56, 400, 200, ...stages.map(() => 120), 24]
             const sum = w.reduce((a, b) => a + b, 0)
             return w.map((x, k) => <col key={k} style={{ width: `${((x / sum) * 100).toFixed(3)}%` }} />)
           })()}
@@ -500,7 +500,6 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
             <th>구분</th>
             <th>업체 · 항목</th>
             <th className="num">계약금</th>
-            <th>진행</th>
             {stages.map(s => (
               <th key={s.key} className="num">
                 {s.short ?? s.label}
@@ -533,7 +532,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                         {v.payee}
                       </button>
                       {rate != null && rate >= 100 && <b className="vs-alldone">완료</b>}
-                      <em className="vs-kind">{[...new Set([v.category, v.title !== v.payee ? v.title : null, v.contractType].filter(Boolean))].join(' · ')}</em>
+                      <em className="vs-kind" title={[...new Set([v.category, v.title !== v.payee ? v.title : null, v.contractType].filter(Boolean))].join(' · ')}>{[...new Set([v.category, v.title !== v.payee ? v.title : null, v.contractType].filter(Boolean))].join(' · ')}</em>
                     </span>
                     {(v.account || bankbooks[payeeKey(v.payee)] || est[0]) && (
                       <span className="vs-l2">
@@ -575,12 +574,6 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                       <span className={`vs-remain${v.contract - v.paid > 0 ? '' : ' zero'}`}>잔금 <b className="vs-money">{manwon(Math.max(0, v.contract - v.paid)) || '0'}</b></span>
                     </div>
                   ) : <span className="vs-empty">–</span>}</td>
-                  <td>
-                    <span className="vs-prog" title={rate != null ? `${rate}% ${v.dir === '수금' ? '수금' : '지급'}` : ''}>
-                      <i style={{ width: `${Math.min(100, rate ?? 0)}%` }} />
-                    </span>
-                    <span className="t-cap mono">{rate != null ? `${rate}%` : v.paid ? manwon(v.paid) : '–'}</span>
-                  </td>
                   {stages.map(s => {
                     const cur = pick(v, s.key)
                     const st = !cur ? '' : isDone(cur) ? ' st-done' : isToday(cur) ? ' st-today' : isLate(cur) ? ' st-late' : ' st-plan'
@@ -595,7 +588,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                 </tr>
                 {open && (
                   <tr className={`vs-edit ${v.dir === '수금' ? 'vs-in' : 'vs-out'}`}>
-                    <td colSpan={5 + stages.length}>
+                    <td colSpan={4 + stages.length}>
                       <div className="vf">
                         <div className="vf-grid">
                           {field(
@@ -807,7 +800,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
           })}
           {vendors.length === 0 && (
             <tr>
-              <td colSpan={5 + stages.length} className="vs-none">
+              <td colSpan={4 + stages.length} className="vs-none">
                 아직 업체가 없습니다. 아래 「+ 업체 추가」로 넣어 주세요.
               </td>
             </tr>
@@ -833,7 +826,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                   <span className="t-cap"> {vs.length}곳 · 총 {manwon(all) || '0'}</span>
                 </td>
                 {/* 계약 · 잔금 · 지급(수금) · 미결제(미수)를 한 칸에 이름 | 금액 두 줄로 — 좁은 화면에서도 금액 끝자리가 잘리지 않게 (2026-12-11) */}
-                <td colSpan={2} className="mono">
+                <td className="mono">
                   <dl className="vs-sum">
                     {contract ? <><dt>계약</dt><dd><b className="vs-money">{manwon(contract)}</b></dd></> : null}
                     {contract ? <><dt>잔금</dt><dd><b className="vs-money">{manwon(Math.max(0, contract - vs.reduce((n, v) => n + (v.contract ? Math.min(v.paid, v.contract) : 0), 0))) || '0'}</b></dd></> : null}

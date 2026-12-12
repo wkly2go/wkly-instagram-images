@@ -2802,6 +2802,10 @@ export function createDemoApi(): Api {
       return {}
     },
     async saveFieldPreview() {},
+    async fieldTurns() {
+      return {}
+    },
+    async setFieldTurn() {},
     async fieldUploadSession() {
       return null
     },

@@ -21,3 +21,10 @@
 
 /* preview shown while the original loads */
 .fp-stage img.fp-soft { opacity: .85; }
+
+/* 돌려 보기 (2026-12-12) — 원본은 그대로, 보이는 방향만 */
+.fp-stage { container-type: size; }
+img.fp-t90 { transform: rotate(90deg); }
+img.fp-t180 { transform: rotate(180deg); }
+img.fp-t270 { transform: rotate(270deg); }
+.fp-stage img:is(.fp-t90, .fp-t270) { max-width: 100cqh; max-height: 100cqw; }

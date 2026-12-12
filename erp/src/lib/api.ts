@@ -653,6 +653,9 @@ export interface Api extends SalesStrategyApi, SalesApi, GrowthApi, SalesReportA
   /** small previews of field photos kept in the intranet (Drive file id → signed url · only the ones that exist) */
   fieldPreviewUrls(ids: string[]): Promise<Record<string, string>>
   saveFieldPreview(id: string, jpeg: Blob): Promise<void>
+  /** 현장 사진을 돌려 본 각도 (파일 id → 90 · 180 · 270) */
+  fieldTurns(ids: string[]): Promise<Record<string, number>>
+  setFieldTurn(id: string, turn: number): Promise<void>
   fieldUploadSession(f: { name: string; mime: string; size: number; parent: string }): Promise<string | null>
   saveFieldUpload(row: Pick<FieldUpload, 'shot_on' | 'place' | 'memo' | 'project_id' | 'folder_id' | 'folder_url' | 'files'>): Promise<FieldUpload>
   gmailStatus(): Promise<{ connected: boolean; synced_at?: string; fetched?: number; saved?: number; failed?: number; pending?: boolean; backfill_pending?: boolean; refresh_pending?: boolean } | null>

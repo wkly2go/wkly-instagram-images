@@ -2744,8 +2744,6 @@ input[type='radio'] { border-radius: 50% !important; }
 .vs-who .t-cap { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vs-name-link { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--blue); text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
 .vs-name-link:hover { text-decoration-color: var(--blue); }
-.vs-prog { display: inline-block; vertical-align: middle; width: calc(100% - 40px); max-width: 80px; height: 6px; background: var(--paper); margin-right: 4px; }
-.vs-prog i { display: block; height: 100%; background: var(--blue); }
 .vs-amt { display: inline-flex; flex-direction: column; align-items: flex-end; font-family: var(--mono); font-weight: 600; color: #242424; line-height: 1.25; }
 .vs-amt em { font-style: normal; font-size: var(--fs-cap); font-weight: 400; color: var(--gray); }
 .vs-amt.done { color: var(--blue); }
