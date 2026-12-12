@@ -10,7 +10,7 @@
  */
 import { LEDGER_CATEGORIES, type LedgerDirection, type Payment } from './types'
 
-export type LedgerFileKind = '은행' | '카드' | '현금영수증' | '세금계산서' | '계산서 합계표' | '카드 청구 요약' | '알 수 없음'
+type LedgerFileKind = '은행' | '카드' | '현금영수증' | '세금계산서' | '계산서 합계표' | '카드 청구 요약' | '알 수 없음'
 export interface LedgerRow {
   entry_date: string
   direction: LedgerDirection
@@ -76,7 +76,7 @@ const toDateRef = (v: unknown, ref: Date | null): string | null => {
   return `${y}-${String(mo).padStart(2, '0')}-${String(da).padStart(2, '0')}`
 }
 /** 카드 명세서 기준일: 파일 이름의 'N월'(청구 달) + 파일 날짜 → 그 달 말일. 없으면 파일 날짜 */
-export function statementRef(name: string, modified: string | null): Date {
+function statementRef(name: string, modified: string | null): Date {
   const raw = modified && /^\d{10,}$/.test(modified) ? new Date(+modified) : modified ? new Date(modified) : new Date()
   const base = Number.isNaN(raw.getTime()) ? new Date() : raw
   const m = name.match(/(?:^|\D)(\d{1,2})\s*월/)
@@ -157,7 +157,7 @@ export function detectKind(grids: Grid[], name: string): { kind: LedgerFileKind;
 
 const CARD_NO = /^\d{4}-[*\\]{4,8}-[*\\]{4,8}-\d{3,4}$/
 /** 머리 줄 없는 카드 표 → 머리 줄을 만들어 붙임 (이용일자 · 가맹점명 · 이용금액 · 승인번호) */
-export function guessCardGrid(grid: Grid): Grid | null {
+function guessCardGrid(grid: Grid): Grid | null {
   const rows = grid.filter(r => r.some(c => CARD_NO.test(String(c ?? '').trim())) && r.some(c => /^\d{4}[.\-/]\d{1,2}[.\-/]\d{1,2}/.test(String(c ?? '').trim())))
   if (rows.length < 2) return null
   const width = Math.max(...rows.map(r => r.length))
@@ -207,7 +207,7 @@ interface BankCols {
 const CHANNEL = /^(.{1,6}(은행|뱅크|금고|농축협|우체국)|기업스마트뱅킹|인터넷|인터넷뱅킹|스마트뱅킹|모바일|타행이체|타행환|펌이체|펌뱅킹|CMS|CC|BC|ATM|창구)$/
 const isNum = (v: unknown) => /^-?[\d,]+(\.\d+)?$/.test(String(v ?? '').trim())
 /** 머리 줄 없는 은행 표: 날짜 칸 + 숫자 칸 셋(출금 · 입금 · 잔액)을 잔액 계산이 맞는 조합으로 고름 */
-export function guessBankCols(grid: Grid): BankCols | null {
+function guessBankCols(grid: Grid): BankCols | null {
   const rows = grid.map((r, i) => ({ r, i })).filter(({ r }) => r.some(c => /^\d{4}[.\-/]\d{1,2}[.\-/]\d{1,2}/.test(String(c ?? '').trim())))
   if (rows.length < 3) return null
   const width = Math.max(...rows.map(x => x.r.length))
@@ -539,7 +539,7 @@ export function attachEvidence(rows: { id?: number; entry_date: string; directio
 }
 
 /** 홈택스 세금계산서 합계표 읽기: 머리 '거래기간 2026-01-01 ~ 2026-06-30' · '매출(매입) 합계표 명세서' 아래 거래처별 줄 */
-export interface InvoiceSummaryRow {
+interface InvoiceSummaryRow {
   direction: '매출' | '매입'
   period_from: string
   period_to: string

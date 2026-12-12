@@ -6,7 +6,7 @@ import type { LedgerEntry, LedgerRecurring, Payment } from './types'
 import { daysBetween, lastBalanceRow } from './acct.ts'
 import { addDays } from './date.ts'
 
-export type AccountBalance = { account: string; balance: number; date: string; stale: boolean; excluded: boolean; reason: string | null }
+type AccountBalance = { account: string; balance: number; date: string; stale: boolean; excluded: boolean; reason: string | null }
 
 const EXCLUDE_ACCOUNT_RE = /(대출|운행기록부)/
 
@@ -64,8 +64,8 @@ export type Flow = {
   note: string | null
 }
 
-export type CashBucket = { label: string; to: string; inLow: number; inExp: number; inHigh: number; out: number; endLow: number; endExp: number; endHigh: number; outLow: number }
-export type CashPlan = { opening: number; accounts: AccountBalance[]; flows: Flow[]; buckets: CashBucket[]; undated: Flow[]; risks: string[] }
+type CashBucket = { label: string; to: string; inLow: number; inExp: number; inHigh: number; out: number; endLow: number; endExp: number; endHigh: number; outLow: number }
+type CashPlan = { opening: number; accounts: AccountBalance[]; flows: Flow[]; buckets: CashBucket[]; undated: Flow[]; risks: string[] }
 
 const OPEN_IN = ['예정', '청구']
 const OPEN_OUT = ['대기', '예정']
@@ -95,7 +95,7 @@ export function recurringFlows(list: LedgerRecurring[], today: string, days: num
 }
 
 /** 결제 대장 → 받을 돈 · 낼 돈 */
-export function paymentFlows(payments: Payment[], today: string, delays: ReturnType<typeof paymentDelays>): { flows: Flow[]; undated: Flow[] } {
+function paymentFlows(payments: Payment[], today: string, delays: ReturnType<typeof paymentDelays>): { flows: Flow[]; undated: Flow[] } {
   const flows: Flow[] = []
   const undated: Flow[] = []
   for (const p of payments) {

@@ -4,12 +4,12 @@
 
 import type { FigmaContent, FlatEl } from './figmaToBoard.ts'
 
-export const PDF_MAX_PAGES = 40
+const PDF_MAX_PAGES = 40
 /** 슬라이드 폭(px) — 보드 기본 슬라이드(1920×1080)와 같은 폭 */
-export const PDF_SLIDE_W = 1920
+const PDF_SLIDE_W = 1920
 
-export interface PdfPageImage { w: number; h: number; mime: string; data: string }
-export interface PdfImportResult extends FigmaContent { pages: number; total: number }
+interface PdfPageImage { w: number; h: number; mime: string; data: string }
+interface PdfImportResult extends FigmaContent { pages: number; total: number }
 
 /** 쪽 그림 → 슬라이드 배치. 한 줄 5장 · 간격 120 · 쪽 비율 그대로(폭 1920) */
 export function pdfToContent(pages: PdfPageImage[], names: (i: number) => string, opts: { width?: number; gap?: number; row?: number } = {}): FigmaContent {
