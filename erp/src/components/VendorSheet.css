@@ -18,16 +18,12 @@
 .vendor-scroll td.vs-who > .t-cap { display: block; margin-top: 2px; }
 .vendor-scroll .vendor-sum td { vertical-align: top; }
 .vendor-scroll .vendor-sum td:first-child { text-align: center; }
-.vendor-scroll .vs-prog { display: block; width: 100%; margin: 4px 0 4px; }
-.vendor-scroll .vs-prog + .t-cap { display: block; white-space: nowrap; }
 /* 협력업체 관리 표: 업체마다 한 줄 (2026-12-03 대표 지시 '한 줄로 만들어') — 넓은 화면에서만, 좁으면 예전처럼 위아래로 */
 @media (min-width: 900px) {
   .vendor-scroll td.vs-who { vertical-align: middle; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .vendor-scroll td.vs-who > span.vs-name-row { display: inline-flex; flex-wrap: nowrap; vertical-align: middle; }
   .vendor-scroll td.vs-who > .t-cap { display: inline; margin: 0 0 0 8px; vertical-align: middle; }
   .vendor-scroll .vs-contract { flex-direction: row; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; gap: 2px 10px; }
-  .vendor-scroll .vs-prog { display: inline-block; width: calc(100% - 52px); max-width: 90px; margin: 0 6px 0 0; vertical-align: middle; }
-  .vendor-scroll .vs-prog + .t-cap { display: inline; vertical-align: middle; }
   .vendor-scroll .vs-cell { flex-direction: row; flex-wrap: nowrap; align-items: center; justify-content: flex-end; gap: 8px; }
   .vendor-scroll .vs-amt { flex-direction: row; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; gap: 0 6px; }
   .vendor-scroll .vendor-sum tfoot .vs-split { flex-direction: row; align-items: baseline; gap: 8px; }
@@ -82,8 +78,6 @@
 :is(#_, .vendor-scroll) td.vs-who > .t-cap { display: block; margin: 2px 0 0; }
 :is(#_, .vendor-scroll) .vs-acc { white-space: normal; text-align: left; overflow-wrap: break-word; }
 :is(#_, .vendor-scroll) .vs-contract { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
-:is(#_, .vendor-scroll) .vs-prog { display: block; width: 100%; max-width: none; margin: 0 0 3px; }
-:is(#_, .vendor-scroll) .vs-prog + .t-cap { display: block; white-space: normal; }
 :is(#_, .vendor-scroll) .vs-cell { flex-direction: column; align-items: flex-end; gap: 3px; }
 :is(#_, .vendor-scroll) .vs-amt, :is(#_, .vendor-scroll) .vs-amt em, :is(#_, .vendor-scroll) .vs-money { white-space: nowrap; }
 :is(#_, .vendor-scroll) .vendor-sum tfoot .vs-split { flex-direction: column; white-space: normal; gap: 1px; }
@@ -96,9 +90,6 @@
 :is(#_, .vendor-scroll) .vs-cell, :is(#_, .vendor-scroll) .vs-cell > .vs-amt { flex-direction: row-reverse; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 0 6px; }
 :is(#_, .vendor-scroll) .vs-contract, :is(#_, .vendor-scroll) .vendor-sum tfoot .vs-split { flex-direction: row; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; gap: 0 8px; }
 :is(#_, .vendor-scroll) .vendor-sum tfoot .vs-split.vs-split-l { justify-content: flex-start; }
-:is(#_, .vendor-scroll) td:has(> .vs-prog) { white-space: nowrap; }
-:is(#_, .vendor-scroll) .vs-prog { display: inline-block; width: calc(100% - 44px); margin: 0 4px 0 0; vertical-align: middle; }
-:is(#_, .vendor-scroll) .vs-prog + .t-cap { display: inline; }
 :is(#_, .vendor-scroll) td.vs-who > .t-cap { display: inline; margin: 0; }
 :is(#_, .vendor-scroll) td.vs-who > span.vs-name-row { display: inline-flex; margin-right: 6px; vertical-align: middle; }
 :is(#_, .vendor-scroll) .vs-tax { margin-top: 0; line-height: 1.3; }
@@ -121,12 +112,6 @@
 :is(#_, .vendor-scroll) .vs-cell > :not(.vs-amt) { grid-area: chk; justify-self: start; }
 :is(#_, .vendor-scroll) .vs-contract { display: grid; grid-template-columns: 1fr; justify-items: end; gap: 0; }
 :is(#_, .vendor-scroll) .vs-contract > span { white-space: nowrap; }
-@container (min-width: 1850px) {
-  :is(#_, .vendor-scroll) .vs-s3 .vs-cell { grid-template-columns: 22px 106px 86px minmax(0, 1fr); grid-template-areas: 'chk tax day money'; }
-  :is(#_, .vendor-scroll) .vs-s3 .vs-cell .vs-tax { justify-self: start; }
-  :is(#_, .vendor-scroll) .vs-s3 .vs-cell .vs-day { text-align: left; }
-  :is(#_, .vendor-scroll) .vs-s3 .vs-contract { grid-template-columns: 1fr 1fr; }
-}
 
 /* 합계 줄: 계약 · 잔금 · 지급 · 미결제 = 이름(왼쪽) | 금액(오른쪽) 격자 — 금액은 한 줄 · 잘리지 않음 (2026-12-11) */
 :is(#_, .vendor-scroll) .vs-sum { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 8px; margin: 0; align-items: baseline; }
@@ -156,3 +141,8 @@
 :is(#_, .vendor-scroll) .vs-tax.miss { color: var(--red); }
 :is(#_, .vendor-scroll) .vs-caret { color: var(--tx-sub); }
 @container (min-width: 1850px) { :is(#_, .vendor-scroll) .vs-s3 .vs-contract { grid-template-columns: 1fr; } }
+
+/* 2026-12-12 '업체 항목 넓게 · 내용은 2줄만 · 대금 칸은 좁게': 업체 칸은 이름 줄 + 계좌 줄 두 줄 고정(넘치는 구분 글은 … · 전체는 말풍선) */
+:is(#_, .vendor-scroll) td.vs-who > :is(.vs-l1, .vs-l2) { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; }
+:is(#_, .vendor-scroll) td.vs-who :is(.vs-name-link, .vs-alldone, .vs-est) { flex: none; }
+:is(#_, .vendor-scroll) td.vs-who :is(.vs-kind, .vs-acc) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

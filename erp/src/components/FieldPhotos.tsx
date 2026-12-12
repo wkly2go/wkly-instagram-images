@@ -4,7 +4,7 @@
 // 열 때만 불러옴(lazy) — 첫 화면 묶음에 넣지 말 것.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ChevronLeft, ChevronRight, Play, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Play, RotateCw, X } from 'lucide-react'
 import { useApp } from '../lib/app'
 import { serverDriveToken } from '../lib/gdrive'
 import { fieldCountLabel, fieldKind, fieldMediaUrl, fieldThumbMetaUrl, needsThumbView, playableType, streamUrl, siteFolders, stepIndex, thumbSized, uploaders, viewableFiles, type FieldFile, type SiteFolder } from '../lib/fieldPhotos'
@@ -65,7 +65,7 @@ async function makeSmall(id: string, token: string, keep?: (id: string, jpeg: Bl
   }
 }
 
-function Thumb({ file, token, preview, onOpen }: { file: FieldFile; token: string; preview?: string; onOpen: () => void }) {
+function Thumb({ file, token, preview, turn, onOpen }: { file: FieldFile; token: string; preview?: string; turn?: number; onOpen: () => void }) {
   const { api } = useApp()
   const ref = useRef<HTMLButtonElement>(null)
   const [src, setSrc] = useState<string | null | undefined>(preview ?? thumbCache.get(file.id))
@@ -111,7 +111,7 @@ function Thumb({ file, token, preview, onOpen }: { file: FieldFile; token: strin
   return (
     <button ref={ref} type="button" className="fp-thumb" onClick={onOpen} title={file.name} aria-label={`${file.name} 크게 보기`}>
       {shown ? (
-        <img src={shown} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setBroken(true)} />
+        <img className={turn ? `fp-t${turn}` : ''} src={shown} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setBroken(true)} />
       ) : (
         <span className="fp-ph t-cap">{src === undefined ? '…' : kind === 'video' ? '영상' : '사진'}</span>
       )}
@@ -125,7 +125,7 @@ function Thumb({ file, token, preview, onOpen }: { file: FieldFile; token: strin
 }
 
 // 아이폰 HEIC 는 브라우저가 원본을 못 그려서 드라이브가 만든 큰 썸네일(긴 변 2,400px)로 보여 줌
-function BigThumb({ file, token }: { file: FieldFile; token: string }) {
+function BigThumb({ file, token, turn }: { file: FieldFile; token: string; turn?: number }) {
   const [src, setSrc] = useState<string | null | undefined>(undefined)
   useEffect(() => {
     let alive = true
@@ -139,12 +139,13 @@ function BigThumb({ file, token }: { file: FieldFile; token: string }) {
   }, [file.id, token])
   if (src === undefined) return <span className="t-cap">불러오는 중…</span>
   if (!src) return <span className="t-cap">이 사진은 미리보기를 만들지 못했습니다. 내려받아 보세요.</span>
-  return <img src={src} alt={file.name} referrerPolicy="no-referrer" />
+  return <img className={turn ? `fp-t${turn}` : ''} src={src} alt={file.name} referrerPolicy="no-referrer" />
 }
 
 // 크게 보기: 원본을 회사 계정 열쇠(머리말)로 받아 이 브라우저 안에서 보여 줌 — 주소에 열쇠를 붙인 <img> 는 드라이브가 거절해 깨진 그림이 떴음(2026-12-11)
 // 못 받으면(HEIC · 너무 큰 파일 등) 드라이브가 만든 큰 썸네일로
-function FullImage({ file, token, thumbOnly, preview }: { file: FieldFile; token: string; thumbOnly: boolean; preview?: string }) {
+function FullImage({ file, token, thumbOnly, preview, turn }: { file: FieldFile; token: string; thumbOnly: boolean; preview?: string; turn?: number }) {
+  const tc = turn ? ` fp-t${turn}` : ''
   const [src, setSrc] = useState<string | null | undefined>(thumbOnly ? null : undefined)
   useEffect(() => {
     if (thumbOnly) return
@@ -165,9 +166,9 @@ function FullImage({ file, token, thumbOnly, preview }: { file: FieldFile; token
     }
   }, [file.id, token, thumbOnly])
   // the small preview shows at once while the original is on its way
-  if (src === undefined) return preview ? <img className="fp-soft" src={preview} alt={file.name} /> : <span className="t-cap">불러오는 중…</span>
-  if (!src) return preview && !thumbOnly ? <img src={preview} alt={file.name} /> : <BigThumb file={file} token={token} />
-  return <img src={src} alt={file.name} onError={() => setSrc(null)} />
+  if (src === undefined) return preview ? <img className={`fp-soft${tc}`} src={preview} alt={file.name} /> : <span className="t-cap">불러오는 중…</span>
+  if (!src) return preview && !thumbOnly ? <img className={tc} src={preview} alt={file.name} /> : <BigThumb file={file} token={token} turn={turn} />
+  return <img className={tc} src={src} alt={file.name} onError={() => setSrc(null)} />
 }
 
 // 영상도 사진처럼 회사 계정 열쇠(머리말)로 받아 이 브라우저 안에서 재생 — 주소에 열쇠를 붙인 <video> 는 드라이브가 거절함
@@ -277,7 +278,7 @@ function FullVideo({ file, token }: { file: FieldFile; token: string }) {
   )
 }
 
-function Viewer({ files, at, token, onClose, by, previews }: { files: FieldFile[]; at: number; token: string; onClose: () => void; by?: string | null; previews: Record<string, string> }) {
+function Viewer({ files, at, token, onClose, by, previews, turns, onTurn }: { files: FieldFile[]; at: number; token: string; onClose: () => void; by?: string | null; previews: Record<string, string>; turns: Record<string, number>; onTurn: (id: string, turn: number) => void }) {
   const { profileName } = useApp()
   const [i, setI] = useState(at)
   const f = files[i]
@@ -287,10 +288,11 @@ function Viewer({ files, at, token, onClose, by, previews }: { files: FieldFile[
       if (e.key === 'Escape') onClose()
       else if (e.key === 'ArrowRight') go(1)
       else if (e.key === 'ArrowLeft') go(-1)
+      else if ((e.key === 'r' || e.key === 'R') && f && fieldKind(f.mime) === 'image') onTurn(f.id, ((turns[f.id] ?? 0) + 90) % 360)
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [go, onClose])
+  }, [go, onClose, f, turns, onTurn])
   if (!f) return null
   const who = f.by ?? by ? profileName((f.by ?? by)!) : ''
   const heic = fieldKind(f.mime) === 'image' && needsThumbView(f.mime, f.name)
@@ -302,13 +304,18 @@ function Viewer({ files, at, token, onClose, by, previews }: { files: FieldFile[
           {i + 1} / {files.length} · {f.name}
           {who ? ` · ${who}` : ''}
         </span>
+        {fieldKind(f.mime) === 'image' && (
+          <button type="button" className="btn btn-sm" onClick={() => onTurn(f.id, ((turns[f.id] ?? 0) + 90) % 360)} title="사진을 오른쪽으로 90도 돌림 — 모두에게 이 방향으로 보입니다 (원본은 그대로)">
+            <RotateCw size={13} /> 돌리기
+          </button>
+        )}
         <DriveDownload url={`https://drive.google.com/file/d/${f.id}/view`} name={f.name} />
         <button type="button" className="icon-btn" onClick={onClose} title="닫기" aria-label="닫기">
           <X size={16} />
         </button>
       </div>
       <div className="fp-stage" onClick={e => e.stopPropagation()}>
-        {fieldKind(f.mime) === 'video' ? <FullVideo key={f.id} file={f} token={token} /> : <FullImage key={f.id} file={f} token={token} thumbOnly={heic} preview={previews[f.id]} />}
+        {fieldKind(f.mime) === 'video' ? <FullVideo key={f.id} file={f} token={token} /> : <FullImage key={f.id} file={f} token={token} thumbOnly={heic} preview={previews[f.id]} turn={turns[f.id]} />}
       </div>
       {files.length > 1 && (
         <>
@@ -334,6 +341,25 @@ export function FieldPhotoGrid({ upload, list }: { upload?: FieldUpload; list?: 
   const ids = files.map(f => f.id).join(',')
   // previews kept in the intranet come first (one request for the whole bundle); the rest fall back to the drive
   const [previews, setPreviews] = useState<Record<string, string> | null>(null)
+  // 돌려 놓은 각도 (모두에게 같은 방향)
+  const [turns, setTurns] = useState<Record<string, number>>({})
+  useEffect(() => {
+    let alive = true
+    void api
+      .fieldTurns(ids ? ids.split(',') : [])
+      .catch(() => ({}) as Record<string, number>)
+      .then(m => alive && setTurns(m))
+    return () => {
+      alive = false
+    }
+  }, [api, ids])
+  const setTurn = useCallback(
+    (id: string, turn: number) => {
+      setTurns(m => ({ ...m, [id]: turn }))
+      void api.setFieldTurn(id, turn).catch(() => {})
+    },
+    [api],
+  )
   useEffect(() => {
     let alive = true
     setPreviews(null)
@@ -352,10 +378,10 @@ export function FieldPhotoGrid({ upload, list }: { upload?: FieldUpload; list?: 
     <>
       <div className="fp-grid">
         {files.map((f, i) => (
-          <Thumb key={f.id} file={f} token={token} preview={previews[f.id]} onOpen={() => setOpen(i)} />
+          <Thumb key={f.id} file={f} token={token} preview={previews[f.id]} turn={turns[f.id]} onOpen={() => setOpen(i)} />
         ))}
       </div>
-      {open !== null && <Viewer files={files} at={open} token={token} by={upload?.uploaded_by} previews={previews} onClose={() => setOpen(null)} />}
+      {open !== null && <Viewer files={files} at={open} token={token} by={upload?.uploaded_by} previews={previews} turns={turns} onTurn={setTurn} onClose={() => setOpen(null)} />}
     </>
   )
 }

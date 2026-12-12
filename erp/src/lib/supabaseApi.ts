@@ -1723,6 +1723,18 @@ export function createSupabaseApi(url: string, key: string): Api {
       // someone else may have saved the same preview first: that is fine
       await sb.storage.from('field-previews').upload(`${id}.jpg`, jpeg, { contentType: 'image/jpeg', upsert: false })
     },
+    async fieldTurns(ids) {
+      const out: Record<string, number> = {}
+      for (let i = 0; i < ids.length; i += 200) {
+        const { data } = await sb.from('field_file_turns').select('file_id, turn').in('file_id', ids.slice(i, i + 200))
+        for (const r of (data ?? []) as { file_id: string; turn: number }[]) if (r.turn) out[r.file_id] = r.turn
+      }
+      return out
+    },
+    async setFieldTurn(id, turn) {
+      const { error } = await sb.from('field_file_turns').upsert({ file_id: id, turn, updated_at: new Date().toISOString() })
+      if (error) throw new ApiError(error.message)
+    },
     async fieldUploadSession(f) {
       const { data, error } = await sb.functions.invoke('drive-upload', { body: { ...f, origin: window.location.origin } })
       return error ? null : ((data as { url?: string })?.url ?? null)
