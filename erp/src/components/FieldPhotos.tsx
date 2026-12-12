@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom'
 import { ChevronLeft, ChevronRight, Play, X } from 'lucide-react'
 import { useApp } from '../lib/app'
 import { serverDriveToken } from '../lib/gdrive'
-import { fieldCountLabel, fieldKind, fieldMediaUrl, fieldThumbMetaUrl, needsThumbView, playableType, streamUrl, siteFolders, stepIndex, thumbSized, viewableFiles, type FieldFile, type SiteFolder } from '../lib/fieldPhotos'
+import { fieldCountLabel, fieldKind, fieldMediaUrl, fieldThumbMetaUrl, needsThumbView, playableType, streamUrl, siteFolders, stepIndex, thumbSized, uploaders, viewableFiles, type FieldFile, type SiteFolder } from '../lib/fieldPhotos'
 import type { FieldUpload } from '../lib/types'
 import { DriveDownload } from './DrivePreview'
 import './FieldPhotos.css'
@@ -273,7 +273,8 @@ function FullVideo({ file, token }: { file: FieldFile; token: string }) {
   )
 }
 
-function Viewer({ files, at, token, onClose }: { files: FieldFile[]; at: number; token: string; onClose: () => void }) {
+function Viewer({ files, at, token, onClose, by }: { files: FieldFile[]; at: number; token: string; onClose: () => void; by?: string | null }) {
+  const { profileName } = useApp()
   const [i, setI] = useState(at)
   const f = files[i]
   const go = useCallback((d: number) => setI(x => stepIndex(x, d, files.length)), [files.length])
@@ -287,6 +288,7 @@ function Viewer({ files, at, token, onClose }: { files: FieldFile[]; at: number;
     return () => window.removeEventListener('keydown', key)
   }, [go, onClose])
   if (!f) return null
+  const who = f.by ?? by ? profileName((f.by ?? by)!) : ''
   const heic = fieldKind(f.mime) === 'image' && needsThumbView(f.mime, f.name)
   // 화면 전체에 띄움 (본문 칸 안에 갇히지 않게 body 로)
   return createPortal(
@@ -294,6 +296,7 @@ function Viewer({ files, at, token, onClose }: { files: FieldFile[]; at: number;
       <div className="fp-bar" onClick={e => e.stopPropagation()}>
         <span className="t-cap grow">
           {i + 1} / {files.length} · {f.name}
+          {who ? ` · ${who}` : ''}
         </span>
         <DriveDownload url={`https://drive.google.com/file/d/${f.id}/view`} name={f.name} />
         <button type="button" className="icon-btn" onClick={onClose} title="닫기" aria-label="닫기">
@@ -333,7 +336,7 @@ export function FieldPhotoGrid({ upload, list }: { upload?: FieldUpload; list?: 
           <Thumb key={f.id} file={f} token={token} onOpen={() => setOpen(i)} />
         ))}
       </div>
-      {open !== null && <Viewer files={files} at={open} token={token} onClose={() => setOpen(null)} />}
+      {open !== null && <Viewer files={files} at={open} token={token} by={upload?.uploaded_by} onClose={() => setOpen(null)} />}
     </>
   )
 }
@@ -375,7 +378,7 @@ export default function ProjectFieldPhotos({ projectId }: { projectId: string })
           <button type="button" className="fp-head" onClick={() => setShown(s => (s === r.id ? null : r.id))} aria-expanded={shown === r.id}>
             <span className="strong">{r.shot_on.slice(2).replace(/-/g, '.')}</span>
             <span className="t-cap grow">
-              {r.place ?? ''} {r.uploaded_by ? `· ${profileName(r.uploaded_by)}` : ''} · {fieldCountLabel(r.files ?? [])}
+              {r.place ?? ''} {uploaders(r).length ? `· ${uploaders(r).map(profileName).join(' · ')}` : ''} · {fieldCountLabel(r.files ?? [])}
             </span>
             <span className="t-cap">{shown === r.id ? '접기' : '보기'}</span>
           </button>

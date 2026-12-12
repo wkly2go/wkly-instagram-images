@@ -32,6 +32,12 @@ export function fieldCountLabel(files: FieldFile[]): string {
   return [img && `사진 ${img}`, vid && `영상 ${vid}`, other && `기타 ${other}`].filter(Boolean).join(' · ') || '파일 없음'
 }
 
+/** 한 묶음에 올린 사람들 (처음 올린 사람 먼저 · 같은 사람은 한 번) */
+export function uploaders(row: { uploaded_by: string | null; files?: FieldFile[] | null }): string[] {
+  const ids = [row.uploaded_by, ...(row.files ?? []).map(f => f?.by ?? row.uploaded_by)].filter((x): x is string => !!x)
+  return [...new Set(ids)]
+}
+
 /** 앞 · 뒤로 넘기기 (끝에서 돌아감) */
 export const stepIndex = (i: number, d: number, n: number) => (n ? (i + d + n) % n : 0)
 
