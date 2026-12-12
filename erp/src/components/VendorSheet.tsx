@@ -527,10 +527,16 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                     <span className={`vs-dir ${v.dir === '수금' ? 'in' : 'out'}`}>{v.dir === '수금' ? '매출' : '매입'}</span>
                   </td>
                   <td className="vs-who">
-                    <span className="vs-name-row">
+                    {/* 2026-12-12 '간결하게 · 가로 세로 정렬': line 1 = name + kind (same words shown once), line 2 = account + papers */}
+                    <span className="vs-l1">
                       <button type="button" className="vs-name-link" onClick={e => (e.stopPropagation(), showPanel(), openVendor({ name: v.payee, clientId: v.items.find(live)?.client_id ?? null }))} title={`${v.payee} 상세 (오른쪽 칸)`}>
                         {v.payee}
                       </button>
+                      {rate != null && rate >= 100 && <b className="vs-alldone">완료</b>}
+                      <em className="vs-kind">{[...new Set([v.category, v.title !== v.payee ? v.title : null, v.contractType].filter(Boolean))].join(' · ')}</em>
+                    </span>
+                    {(v.account || bankbooks[payeeKey(v.payee)] || est[0]) && (
+                      <span className="vs-l2">
                       {/* 계좌번호 바로 보기 · 누르면 복사 (대표 지시 2026-11-06 "계좌번호도 외부에 노출" → 업체 이름 같은 줄 오른쪽) */}
                       {v.account && (
                         <button
@@ -560,11 +566,8 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                           <FileText size={11} /> 견적{est.length > 1 ? ` ${est.length}` : ''}
                         </button>
                       )}
-                    </span>
-                    <span className="t-cap">
-                      {rate != null && rate >= 100 && <b className="vs-alldone">완료</b>}
-                      {[v.category, v.title !== v.payee ? v.title : null, v.contractType].filter(Boolean).join(' · ')}
-                    </span>
+                      </span>
+                    )}
                   </td>
                   <td className="num">{v.contract ? (
                     <div className="vs-contract">

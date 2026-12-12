@@ -2798,6 +2798,10 @@ export function createDemoApi(): Api {
       const at = list.findIndex(x => x.id === id)
       if (at >= 0) list.splice(at, 1)
     },
+    async fieldPreviewUrls() {
+      return {}
+    },
+    async saveFieldPreview() {},
     async fieldUploadSession() {
       return null
     },

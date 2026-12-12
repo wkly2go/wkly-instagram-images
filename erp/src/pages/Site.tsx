@@ -9,10 +9,12 @@
 //     화면에 보일 때 한 번 만들어 저장소에 넣음 (useSignedUrl · lib/imagePreview.ts)
 //   - 치수 선 · 점: 어느 화면에서나 예전의 절반. 글자는 절반이되 휴대폰에서는 8px 아래로 줄이지 않음 (MarkLayer · lib/siteMarks.ts)
 import { isOpenProject } from '../lib/types'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ProjectOptions } from '../components/ProjectOptions'
 import { createPortal } from 'react-dom'
-import { Camera, Check, ImagePlus, ListChecks, MapPin, Trash2, Upload, X } from 'lucide-react'
+import { Camera, Check, ImagePlus, Images, ListChecks, MapPin, Trash2, Upload, X } from 'lucide-react'
+
+const ProjectFieldPhotos = lazy(() => import('../components/FieldPhotos'))
 import { Shell } from '../components/Shell'
 import { SiteSurveySection } from '../components/SiteSurvey'
 import { Button, SectionHead } from '../components/ui'
@@ -20,7 +22,7 @@ import { useAction, useApp, useAsync } from '../lib/app'
 import { MARK_VIEW_WIDTH, markSizes, markTag } from '../lib/siteMarks'
 import type { Project, SiteMark, SitePlan, SiteShot, SiteSurveyItem } from '../lib/types'
 
-type Tab = 'photo' | 'plan' | 'check'
+type Tab = 'check' | 'photo' | 'plan' | 'field'
 const LAST = 'wkly-site-project'
 const LAST_TAB = 'wkly-site-tab'
 const readLast = () => {
@@ -185,7 +187,7 @@ export function SiteBody({ projectId }: { projectId?: string }) {
   const [tab, setTabState] = useState<Tab>(() => {
     try {
       const t = localStorage.getItem(LAST_TAB)
-      return t === 'photo' || t === 'plan' || t === 'check' ? t : 'check'
+      return t === 'photo' || t === 'plan' || t === 'check' || t === 'field' ? t : 'check'
     } catch {
       return 'check'
     }
@@ -224,6 +226,7 @@ export function SiteBody({ projectId }: { projectId?: string }) {
               ['check', '체크리스트', ListChecks],
               ['photo', '사진 실측', Camera],
               ['plan', '도면', MapPin],
+              ['field', '현장 사진', Images],
             ] as const
           ).map(([k, label, Icon]) => (
             <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>
@@ -241,6 +244,11 @@ export function SiteBody({ projectId }: { projectId?: string }) {
         <PhotoTab key={project.id} project={project} projects={projects} />
       ) : tab === 'plan' ? (
         <PlanTab key={project.id} project={project} projects={projects} />
+      ) : tab === 'field' ? (
+        // 2026-12-12 '현장사진을 이곳에 통합해': phone shots and the project drive's site folders, viewed inside the intranet
+        <Suspense fallback={<section className="section"><span className="t-cap">불러오는 중…</span></section>}>
+          <ProjectFieldPhotos key={project.id} projectId={project.id} always />
+        </Suspense>
       ) : (
         <section className="section">
           <SiteSurveySection key={project.id} project={project} />

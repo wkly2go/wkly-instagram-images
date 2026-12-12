@@ -18,3 +18,6 @@
   .fp-grid { grid-template-columns: repeat(3, 1fr); gap: 4px; }
   .fp-nav { padding: 6px; }
 }
+
+/* preview shown while the original loads */
+.fp-stage img.fp-soft { opacity: .85; }

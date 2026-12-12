@@ -143,6 +143,8 @@ async function fnError(error: unknown, fallback: string): Promise<string> {
   return fallback
 }
 
+const fieldPreviewCache = new Map<string, { url: string; exp: number }>()
+
 export function createSupabaseApi(url: string, key: string): Api {
   const sb: SupabaseClient = createClient(url, key, {
     auth: { persistSession: true, autoRefreshToken: true },
@@ -1697,6 +1699,29 @@ export function createSupabaseApi(url: string, key: string): Api {
     async removeOrderLine(id) {
       const { error } = await sb.from('project_order_lines').delete().eq('id', id)
       if (error) throw new ApiError(error.message)
+    },
+    async fieldPreviewUrls(ids) {
+      const out: Record<string, string> = {}
+      const now = Date.now()
+      const need = ids.filter(id => {
+        const c = fieldPreviewCache.get(id)
+        if (c && c.exp > now + 60_000) out[id] = c.url
+        return !out[id]
+      })
+      for (let i = 0; i < need.length; i += 100) {
+        const part = need.slice(i, i + 100)
+        const r = await sb.storage.from('field-previews').createSignedUrls(part.map(id => `${id}.jpg`), 3600)
+        for (const [k, x] of (r.data ?? []).entries()) {
+          if (!x?.signedUrl || x.error) continue
+          out[part[k]] = x.signedUrl
+          fieldPreviewCache.set(part[k], { url: x.signedUrl, exp: now + 3600_000 })
+        }
+      }
+      return out
+    },
+    async saveFieldPreview(id, jpeg) {
+      // someone else may have saved the same preview first: that is fine
+      await sb.storage.from('field-previews').upload(`${id}.jpg`, jpeg, { contentType: 'image/jpeg', upsert: false })
     },
     async fieldUploadSession(f) {
       const { data, error } = await sb.functions.invoke('drive-upload', { body: { ...f, origin: window.location.origin } })

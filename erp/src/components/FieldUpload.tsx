@@ -12,6 +12,7 @@ import { useApp, useAsync } from '../lib/app'
 import { ensureDriveFolder, folderUrl, isHiddenName, uploadLarge } from '../lib/gdrive'
 import type { FieldUpload as Upload } from '../lib/types'
 import { uploaders } from '../lib/fieldPhotos'
+import { previewOf } from '../lib/fieldPreview'
 import { useExplorerToken } from './DriveExplorer'
 import { useDriveToken } from './DriveFiles'
 import { Badge, Button } from './ui'
@@ -63,6 +64,7 @@ export function FieldUploadBox() {
         const f = files[i]
         const g = await uploadLarge(token, f, orig, x => api.fieldUploadSession(x), r => setProg({ done: i, total: files.length, ratio: r }))
         done.push({ id: g.id, name: f.name, mime: f.type || g.mimeType || '', size: f.size })
+        if (g.id && /^(image|video)\//.test(f.type)) void previewOf(f).then(b => (b ? api.saveFieldPreview(g.id, b) : undefined)).catch(() => undefined)
       }
       await api.saveFieldUpload({ shot_on: shotOn, place: place.trim() || null, memo: memo.trim() || null, project_id: project || null, folder_id: shoot, folder_url: folderUrl(shoot), files: done })
       toast(`${done.length}개를 올렸습니다 · ${folderName}`)

@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Camera, Check, Images, Video, X } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
 import { ensureDriveFolder, folderUrl, uploadLarge } from '../lib/gdrive'
+import { previewOf } from '../lib/fieldPreview'
 import { CAMERA_PROJECT_KEY, cameraFileName, cameraFolder, cameraLabel, isVideo, projectFromUrl, shotCount, shotDays, shotOn } from '../lib/cameraSave'
 import type { Project } from '../lib/types'
 import { ProjectOptions } from './ProjectOptions'
@@ -54,25 +55,37 @@ export default function CameraSave({ shots, onMore, onVideo, onAlbum, onBurst, o
           const name = cameraFolder(day.ms, label)
           const shoot = await ensureDriveFolder(tok.token, name, root)
           const orig = await ensureDriveFolder(tok.token, '원본', shoot)
-          const part: typeof done = []
-          const record = () => api.saveFieldUpload({ shot_on: shotOn(day.ms), place: null, memo, project_id: p?.id ?? null, folder_id: shoot, folder_url: folderUrl(shoot), files: part })
+          // each file is recorded as soon as it reaches the drive (2026-12-12): if the phone sleeps or the page closes
+          // mid-batch, everything uploaded so far is already in the list. A record that failed is retried with the next file.
+          let pending: typeof done = []
+          const record = async () => {
+            if (!pending.length) return
+            const rows = pending
+            await api.saveFieldUpload({ shot_on: shotOn(day.ms), place: null, memo, project_id: p?.id ?? null, folder_id: shoot, folder_url: folderUrl(shoot), files: rows })
+            pending = pending.filter(x => !rows.includes(x))
+          }
+          const send = (f: File) => uploadLarge(tok.token, f, orig, (x: { name: string; mime: string; size: number; parent: string }) => api.fieldUploadSession(x))
           try {
             for (let i = 0; i < day.files.length; i++) {
               const src = day.files[i]
               const f = new File([src], cameraFileName(src.lastModified || now, src.name, i, src.type), { type: src.type || (isVideo(src) ? 'video/mp4' : 'image/jpeg') })
               const big = f.size > 20 * 1024 * 1024 ? ` (${Math.round(f.size / 1048576)}MB · 화면을 켜 두세요)` : ''
               if (alive) setStep({ state: 'saving', text: `${shotCount(shots)} 저장 중… ${done.length + 1}/${shots.length}${big}` })
-              const g = await uploadLarge(tok.token, f, orig, (x: { name: string; mime: string; size: number; parent: string }) => api.fieldUploadSession(x))
+              // one more try when the network drops for a moment
+              const g = await send(f).catch(() => new Promise<void>(r => setTimeout(r, 1500)).then(() => send(f)))
               const row = { id: g.id, name: f.name, mime: f.type, size: f.size }
-              part.push(row)
               done.push(row)
+              if (g.id) {
+                pending.push(row)
+                await record().catch(() => undefined)
+                // small preview for the intranet list (best effort · never blocks the next shot)
+                void previewOf(f).then(b => (b ? api.saveFieldPreview(g.id, b) : undefined)).catch(() => undefined)
+              }
             }
-          } catch (e) {
-            // whatever reached the drive before the failure is still recorded, so nothing is lost from the list
-            if (part.length) await record().catch(() => undefined)
-            throw e
+          } finally {
+            await record().catch(() => undefined)
           }
-          await record()
+          if (pending.length) await record()
           folders.push(name)
         }
         setSaved(n => n + done.length)

@@ -650,6 +650,9 @@ export interface Api extends SalesStrategyApi, SalesApi, GrowthApi, SalesReportA
   fieldUploadFolder(): Promise<string | null>
   listFieldUploads(limit?: number, projectId?: string): Promise<FieldUpload[]>
   /** 큰 파일 이어 올리기 주소 (취재 자료 폴더 안에만) · 못 만들면 null */
+  /** small previews of field photos kept in the intranet (Drive file id → signed url · only the ones that exist) */
+  fieldPreviewUrls(ids: string[]): Promise<Record<string, string>>
+  saveFieldPreview(id: string, jpeg: Blob): Promise<void>
   fieldUploadSession(f: { name: string; mime: string; size: number; parent: string }): Promise<string | null>
   saveFieldUpload(row: Pick<FieldUpload, 'shot_on' | 'place' | 'memo' | 'project_id' | 'folder_id' | 'folder_url' | 'files'>): Promise<FieldUpload>
   gmailStatus(): Promise<{ connected: boolean; synced_at?: string; fetched?: number; saved?: number; failed?: number; pending?: boolean; backfill_pending?: boolean; refresh_pending?: boolean } | null>
