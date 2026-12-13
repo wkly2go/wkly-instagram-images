@@ -197,3 +197,18 @@
 :is(#_, .vendor-scroll) .vs-wide .vs-c-name .vs-name-link { white-space: normal; }
 :is(#_#_, .vendor-scroll) .vs-wide tfoot .vs-split em { white-space: normal; text-align: right; }
 :is(#_, .vendor-scroll) .vs-wide .vs-pay { width: 22px; height: 22px; }
+
+/* 견적서 · 세금계산서 = 체크박스 (2026-12-13 대표 '견적서 계산서는 체크박스로 만들고 아직 자료를 올리기 전이면 올리는 버튼을 달아')
+   체크 칸 + (여러 건이면 단계 이름) + 파일이 없으면 '올리기' · 있으면 '열기'. 한 건은 한 줄(끊기지 않음) */
+:is(#_#_, .vendor-scroll) .vs-chk { display: flex; align-items: center; gap: 5px; min-height: 22px; margin: 0; padding: 0; border: 0; background: none; white-space: nowrap; color: var(--tx-body); font-weight: 400; }
+:is(#_#_, .vendor-scroll) .vs-chk::before { content: none; }
+:is(#_#_, .vendor-scroll) .vs-chk > label { display: inline-flex; align-items: center; gap: 4px; margin: 0; cursor: pointer; }
+:is(#_#_, .vendor-scroll) .vs-chk input[type='checkbox'] { width: 15px; height: 15px; margin: 0; flex: none; accent-color: var(--ink-strong); cursor: pointer; }
+:is(#_#_, .vendor-scroll) .vs-chk.miss > label { color: var(--red); }
+:is(#_#_, .vendor-scroll) .vs-chk.miss input[type='checkbox'] { outline: 1px solid var(--red); outline-offset: 1px; }
+:is(#_#_, .vendor-scroll) .vs-up { display: inline-flex; align-items: center; gap: 3px; flex: none; height: 20px; padding: 0 6px; border: 1px solid var(--fx-stroke-strong); border-radius: 4px; background: var(--nm-face); color: var(--tx-body); font: 400 var(--fs-body) / 1 var(--font); white-space: nowrap; cursor: pointer; }
+:is(#_#_, .vendor-scroll) .vs-up:hover { border-color: var(--ink-strong); }
+:is(#_#_, .vendor-scroll) .vs-up:disabled { opacity: 0.5; cursor: default; }
+:is(#_#_, .vendor-scroll) .vs-cell .vs-chk { gap: 3px; }
+:is(#_#_, .vendor-scroll) .vs-cell .vs-up { height: 18px; padding: 0 3px; }
+:is(#_#_, .vendor-scroll) .vs-wide .vs-c-tax .vs-chk + .vs-chk { margin-top: 2px; }
