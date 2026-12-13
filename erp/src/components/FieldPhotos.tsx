@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Play, RotateCcw, RotateCw, X } from 'lucide-react'
 import { useApp } from '../lib/app'
 import { serverDriveToken } from '../lib/gdrive'
-import { fieldCountLabel, fieldKind, fieldMediaUrl, fieldThumbMetaUrl, needsThumbView, playableType, streamUrl, siteFolders, stepIndex, thumbSized, uploaders, viewableFiles, withoutRecorded, type FieldFile, type SiteFolder } from '../lib/fieldPhotos'
+import { fieldCountLabel, fieldKind, fieldMediaUrl, fieldThumbMetaUrl, needsThumbView, playableType, streamUrl, siteFolders, stepIndex, thumbSized, viewableFiles, dayGroups, type DayGroup, type FieldFile, type SiteFolder } from '../lib/fieldPhotos'
 import type { FieldUpload } from '../lib/types'
 import { smallJpeg } from '../lib/fieldPreview'
 import { DriveDownload } from './DrivePreview'
@@ -64,7 +64,7 @@ async function makeSmall(id: string, token: string, keep?: (id: string, jpeg: Bl
   }
 }
 
-function Thumb({ file, token, preview, turn, onOpen, onTurn }: { file: FieldFile; token: string; preview?: string; turn?: number; onOpen: () => void; onTurn: (id: string, turn: number) => void }) {
+function Thumb({ file, token, preview, turn, on, onOpen, onTurn }: { file: FieldFile; token: string; preview?: string; turn?: number; on?: boolean; onOpen: () => void; onTurn: (id: string, turn: number) => void }) {
   const { api } = useApp()
   const ref = useRef<HTMLButtonElement>(null)
   const [src, setSrc] = useState<string | null | undefined>(preview ?? thumbCache.get(file.id))
@@ -109,7 +109,7 @@ function Thumb({ file, token, preview, turn, onOpen, onTurn }: { file: FieldFile
   const shown = !broken && src ? src : small
   return (
     <span className="fp-cell">
-    <button ref={ref} type="button" className="fp-thumb" onClick={onOpen} title={file.name} aria-label={`${file.name} 크게 보기`}>
+    <button ref={ref} type="button" className={`fp-thumb${on ? ' is-on' : ''}`} onClick={onOpen} title={file.name} aria-label={`${file.name} 크게 보기`} aria-current={on || undefined}>
       {shown ? (
         <img className={turn ? `fp-t${turn}` : ''} src={shown} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setBroken(true)} />
       ) : (
@@ -285,16 +285,15 @@ function FullVideo({ file, token }: { file: FieldFile; token: string }) {
   )
 }
 
-function Viewer({ files, at, token, onClose, by, previews, turns, onTurn }: { files: FieldFile[]; at: number; token: string; onClose: () => void; by?: string | null; previews: Record<string, string>; turns: Record<string, number>; onTurn: (id: string, turn: number) => void }) {
+function Viewer({ files, at, onAt, token, onClose, by, previews, turns, onTurn }: { files: FieldFile[]; at: number; onAt: (i: number) => void; token: string; onClose: () => void; by?: string | null; previews: Record<string, string>; turns: Record<string, number>; onTurn: (id: string, turn: number) => void }) {
   const { profileName } = useApp()
-  const [i, setI] = useState(at)
-  useEffect(() => setI(at), [at])
+  const i = at
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     box.current?.scrollIntoView({ block: 'nearest' })
   }, [])
   const f = files[i]
-  const go = useCallback((d: number) => setI(x => stepIndex(x, d, files.length)), [files.length])
+  const go = useCallback((d: number) => onAt(stepIndex(at, d, files.length)), [onAt, at, files.length])
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       // 화면 안에 함께 있으므로 글을 적는 중에는 단축키를 먹지 않음
@@ -310,7 +309,7 @@ function Viewer({ files, at, token, onClose, by, previews, turns, onTurn }: { fi
   if (!f) return null
   const who = f.by ?? by ? profileName((f.by ?? by)!) : ''
   const heic = fieldKind(f.mime) === 'image' && needsThumbView(f.mime, f.name)
-  // 화면 전체를 덮지 않고 지금 화면(묶음 목록 바로 위)에서 크게 보여 줌 (2026-12-13 대표 '전체 화면에서 보여주지말고 현재 화면에서')
+  // 화면 전체를 덮지 않고 지금 화면에서 크게 — 큰 사진은 오른쪽 · 나머지 썸네일은 왼쪽 (2026-12-13 대표 '사진을 클릭하면 오른쪽으로 커지고 나머지는 왼쪽에 배치해')
   return (
     <div className="fp-viewer" ref={box} role="group" aria-label="현장 사진 보기">
       <div className="fp-bar">
@@ -389,18 +388,33 @@ export function FieldPhotoGrid({ upload, list }: { upload?: FieldUpload; list?: 
       alive = false
     }
   }, [api, ids])
+  // 왼쪽 썸네일 줄에서 지금 보는 사진이 늘 보이게 (썸네일 칸 안에서만 움직임 — 화면 전체는 안 밀림)
+  const gridRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const g = gridRef.current
+    const el = open === null ? null : (g?.querySelector('.fp-thumb.is-on') as HTMLElement | null)
+    if (!g || !el || g.scrollHeight <= g.clientHeight) return
+    const r = el.getBoundingClientRect()
+    const gr = g.getBoundingClientRect()
+    if (r.top < gr.top) g.scrollTop -= gr.top - r.top + 4
+    else if (r.bottom > gr.bottom) g.scrollTop += r.bottom - gr.bottom + 4
+  }, [open])
   if (!files.length) return <div className="t-cap">볼 수 있는 사진 · 영상이 없습니다.</div>
   if (token === undefined || !previews) return <div className="t-cap">불러오는 중…</div>
   if (!token) return <div className="t-cap">회사 구글 계정 연결을 확인하지 못했습니다. 잠시 뒤 다시 열어 주세요.</div>
+  const at = open !== null && open < files.length ? open : null
+  // 넓은 칸: 왼쪽 썸네일 | 오른쪽 큰 사진 · 좁은 칸(휴대폰): 큰 사진 위 · 썸네일 아래 (FieldPhotos.css .fp-split)
   return (
-    <>
-      {open !== null && <Viewer files={files} at={open} token={token} by={upload?.uploaded_by} previews={previews} turns={turns} onTurn={setTurn} onClose={() => setOpen(null)} />}
-      <div className="fp-grid">
-        {files.map((f, i) => (
-          <Thumb key={f.id} file={f} token={token} preview={previews[f.id]} turn={turns[f.id]} onOpen={() => setOpen(i)} onTurn={setTurn} />
-        ))}
+    <div className="fp-wrap">
+      <div className={at !== null ? 'fp-split' : undefined}>
+        <div className="fp-grid" ref={gridRef}>
+          {files.map((f, i) => (
+            <Thumb key={f.id} file={f} token={token} preview={previews[f.id]} turn={turns[f.id]} on={at === i} onOpen={() => setOpen(i)} onTurn={setTurn} />
+          ))}
+        </div>
+        {at !== null && <Viewer files={files} at={at} onAt={setOpen} token={token} by={upload?.uploaded_by} previews={previews} turns={turns} onTurn={setTurn} onClose={() => setOpen(null)} />}
       </div>
-    </>
+    </div>
   )
 }
 
@@ -408,6 +422,7 @@ export function FieldPhotoGrid({ upload, list }: { upload?: FieldUpload; list?: 
 export default function ProjectFieldPhotos({ projectId, always }: { projectId: string; always?: boolean }) {
   const { api, profileName, version } = useApp()
   const [rows, setRows] = useState<FieldUpload[] | null>(null)
+  const [days, setDays] = useState<DayGroup[]>([])
   const [folders, setFolders] = useState<SiteFolder[]>([])
   const [shown, setShown] = useState<string | null>(null)
   useEffect(() => {
@@ -418,41 +433,43 @@ export default function ProjectFieldPhotos({ projectId, always }: { projectId: s
       api.listDriveIndex(projectId).then(siteFolders).catch(() => [] as SiteFolder[]),
     ]).then(([r, f]) => {
       if (!alive) return
+      // 같은 날은 한 줄 — 올린 폴더가 여럿이어도(취재 자료 폴더 · 프로젝트 현장사진 폴더), 기록에서 빠진 드라이브 파일도 그 날짜로
+      const g = dayGroups(r, f)
       setRows(r)
-      const rest = withoutRecorded(f, r)
-      setFolders(rest)
-      setShown(s => s ?? (r[0] ? r[0].id : rest[0] ? `d:${rest[0].path}` : null))
+      setDays(g.days)
+      setFolders(g.rest)
+      setShown(s => s ?? (g.days[0] ? g.days[0].day : g.rest[0] ? `d:${g.rest[0].path}` : null))
     })
     return () => {
       alive = false
     }
   }, [api, projectId, version])
   if (!rows) return null
-  if (!rows.length && !folders.length)
+  if (!days.length && !folders.length)
     return always ? (
       <section className="section fp-sec">
         <span className="t-cap">아직 현장 사진이 없습니다. 휴대폰 아래 메뉴 '촬영'으로 찍으면 여기에 모입니다.</span>
       </section>
     ) : null
-  const total = rows.reduce((n, r) => n + viewableFiles(r.files ?? []).length, 0) + folders.reduce((n, f) => n + f.files.length, 0)
+  const total = days.reduce((n, d) => n + d.files.length, 0) + folders.reduce((n, f) => n + f.files.length, 0)
   return (
     <section className="section fp-sec" aria-label="현장 사진">
       <div className="section-h">
         <span className="t-bodyb">현장 사진 · 영상</span>
         <span className="t-cap">
-          {rows.length + folders.length}묶음 · {total}개 · 휴대폰 촬영 · 프로젝트 드라이브 현장 폴더에서 자동
+          {days.length + folders.length}묶음 · {total}개 · 휴대폰 촬영 · 프로젝트 드라이브 현장 폴더에서 자동
         </span>
       </div>
-      {rows.map(r => (
-        <div key={r.id} className="fp-group">
-          <button type="button" className="fp-head" onClick={() => setShown(s => (s === r.id ? null : r.id))} aria-expanded={shown === r.id}>
-            <span className="strong">{r.shot_on.slice(2).replace(/-/g, '.')}</span>
+      {days.map(d => (
+        <div key={d.day} className="fp-group">
+          <button type="button" className="fp-head" onClick={() => setShown(s => (s === d.day ? null : d.day))} aria-expanded={shown === d.day}>
+            <span className="strong">{d.day.slice(2).replace(/-/g, '.')}</span>
             <span className="t-cap grow">
-              {r.place ?? ''} {uploaders(r).length ? `· ${uploaders(r).map(profileName).join(' · ')}` : ''} · {fieldCountLabel(r.files ?? [])}
+              {[d.place, d.who.map(profileName).join(' · '), fieldCountLabel(d.files)].filter(Boolean).join(' · ')}
             </span>
-            <span className="t-cap">{shown === r.id ? '접기' : '보기'}</span>
+            <span className="t-cap">{shown === d.day ? '접기' : '보기'}</span>
           </button>
-          {shown === r.id && <FieldPhotoGrid upload={r} />}
+          {shown === d.day && <FieldPhotoGrid list={d.files} />}
         </div>
       ))}
       {folders.map(f => {

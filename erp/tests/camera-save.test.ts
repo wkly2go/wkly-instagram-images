@@ -49,3 +49,36 @@ test('드라이브 폴더가 연결된 프로젝트는 그 프로젝트의 현�
   // 2026-12-12 23:30 UTC = 한국 12월 13일 08:30
   assert.equal(siteDay(Date.UTC(2026, 11, 12, 23, 30)), '261213')
 })
+
+test('records wait on the phone until the server has them', async () => {
+  const { pendingAdd, pendingDrop, pendingRead } = await import('../src/lib/cameraSave.ts')
+  const f = (id: string) => ({ id, name: `${id}.jpg`, mime: 'image/jpeg', size: 1 })
+  const base = { shot_on: '2026-12-13', memo: null, project_id: 'p1', folder_url: 'u', in_project: true }
+  let list = pendingAdd([], { ...base, folder_id: 'A', files: [f('1')] })
+  list = pendingAdd(list, { ...base, folder_id: 'A', files: [f('1'), f('2')] })
+  list = pendingAdd(list, { ...base, folder_id: 'B', files: [f('9')] })
+  assert.deepEqual(list.map(x => [x.folder_id, x.files.map(y => y.id).join('')]), [['A', '12'], ['B', '9']])
+  list = pendingDrop(list, 'A', ['1'])
+  assert.deepEqual(list.map(x => [x.folder_id, x.files.map(y => y.id).join('')]), [['A', '2'], ['B', '9']])
+  assert.deepEqual(pendingDrop(list, 'A', ['2']).map(x => x.folder_id), ['B'])
+  assert.deepEqual(pendingRead(JSON.stringify(list)).length, 2)
+  assert.deepEqual(pendingRead('not json'), [])
+  assert.deepEqual(pendingRead(null), [])
+  assert.deepEqual(pendingRead(JSON.stringify([{ folder_id: 'A', files: [] }, { nope: 1 }])), [])
+})
+
+test('default project: only my own recent uploads, never a teammate\'s', async () => {
+  const { recentProject } = await import('../src/lib/cameraSave.ts')
+  const now = Date.UTC(2026, 11, 13, 1, 0)
+  const ago = (h: number) => new Date(now - h * 3600_000).toISOString()
+  const rows = [
+    { project_id: 'team', uploaded_by: 'kim', created_at: ago(1), files: [{ by: 'kim' }] },
+    { project_id: null, uploaded_by: 'me', created_at: ago(2), files: [{ by: 'me' }] },
+    { project_id: 'shared', uploaded_by: 'kim', created_at: ago(3), files: [{ by: 'kim' }, { by: 'me' }] },
+    { project_id: 'old-style', uploaded_by: 'me', created_at: ago(5), files: [{}] },
+  ]
+  assert.equal(recentProject(rows, 'me', now), 'shared')
+  assert.equal(recentProject(rows.slice(3), 'me', now), 'old-style')
+  assert.equal(recentProject(rows.slice(0, 2), 'me', now), null)
+  assert.equal(recentProject([{ project_id: 'p', uploaded_by: 'me', created_at: ago(40), files: [{ by: 'me' }] }], 'me', now), null)
+})

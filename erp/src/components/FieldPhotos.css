@@ -36,3 +36,19 @@ img.fp-t270 { transform: rotate(270deg); }
 .fp-cell:hover > .fp-turn, .fp-turn:focus-visible { opacity: 1; }
 @media (hover: none) { .fp-turn { opacity: .9; } }
 .fp-viewer { scroll-margin-top: 120px; }
+
+/* 큰 사진은 오른쪽 · 나머지 썸네일은 왼쪽 (2026-12-13 대표 '사진을 클릭하면 오른쪽으로 커지고 나머지는 왼쪽에 배치해')
+   좁은 칸(휴대폰 · 옆 창)은 큰 사진 위 · 썸네일 아래 — 옆으로 밀지 않음 */
+.fp-wrap { container-type: inline-size; }
+.fp-split { display: grid; grid-template-columns: minmax(0, 32%) minmax(0, 1fr); gap: 8px; align-items: start; padding: 6px 0 8px; }
+.fp-split > .fp-grid { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); align-content: start; max-height: min(72vh, 760px); overflow-y: auto; padding: 0 2px 0 0; }
+.fp-split > .fp-viewer { margin: 0; min-width: 0; }
+.fp-thumb.is-on { border: 2px solid var(--ink-strong); }
+.fp-bar { flex-wrap: wrap; }
+/* 좁으면 파일 이름 한 줄 · 단추는 다음 줄 (글자가 세로로 쪼개지지 않게) */
+.fp-bar > .grow { flex: 1 1 220px; min-width: 0; }
+@container (max-width: 620px) {
+  .fp-split { grid-template-columns: minmax(0, 1fr); }
+  .fp-split > .fp-viewer { order: -1; }
+  .fp-split > .fp-grid { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); max-height: none; overflow: visible; padding: 0; }
+}

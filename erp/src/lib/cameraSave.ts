@@ -4,6 +4,8 @@ const kst = (ms: number) => new Date(ms + 9 * 3600_000).toISOString()
 const clean = (s: string) => s.replace(/[\\/:*?"<>|\r\n\t]+/g, '·').replace(/\s+/g, ' ').trim()
 
 export const CAMERA_PROJECT_KEY = 'wkly-camera-project'
+/** stored when the user picks '프로젝트 없음' on purpose — an empty value means 'never chosen' and gets the recent project */
+export const CAMERA_NO_PROJECT = '-'
 
 /** 분류 이름: 프로젝트가 있으면 '연번 이름', 없으면 '<이름> 현장 사진' */
 export function cameraLabel(project: { code?: string | null; name: string } | null, who: string): string {
@@ -62,6 +64,53 @@ export function shotDays<F extends { lastModified?: number }>(files: F[], now: n
     else days.set(key, { ms, files: [f] })
   }
   return [...days.values()].sort((a, b) => b.ms - a.ms)
+}
+
+/**
+ * 2026-12-13: a file can reach the drive while its record (field_uploads) fails — the network drops between the two, or the
+ * page closes. The record is therefore written to this phone first and removed only after the server took it; leftovers are
+ * sent again the next time the camera sheet opens. One entry per folder, files merged by id.
+ */
+export interface PendingRecord {
+  shot_on: string
+  memo: string | null
+  project_id: string | null
+  folder_id: string
+  folder_url: string
+  in_project: boolean
+  files: { id: string; name: string; mime: string; size: number }[]
+}
+export const PENDING_KEY = 'wkly-field-pending'
+
+export function pendingAdd(list: PendingRecord[], entry: PendingRecord): PendingRecord[] {
+  const cur = list.find(x => x.folder_id === entry.folder_id)
+  if (!cur) return [...list, entry]
+  const ids = new Set(cur.files.map(f => f.id))
+  return list.map(x => (x === cur ? { ...cur, ...entry, files: [...cur.files, ...entry.files.filter(f => !ids.has(f.id))] } : x))
+}
+
+export function pendingDrop(list: PendingRecord[], folderId: string, fileIds: string[]): PendingRecord[] {
+  const gone = new Set(fileIds)
+  return list.map(x => (x.folder_id === folderId ? { ...x, files: x.files.filter(f => !gone.has(f.id)) } : x)).filter(x => x.files.length)
+}
+
+export function pendingRead(raw: string | null): PendingRecord[] {
+  try {
+    const v = JSON.parse(raw ?? '[]') as PendingRecord[]
+    return Array.isArray(v) ? v.filter(x => x && typeof x.folder_id === 'string' && Array.isArray(x.files) && x.files.length) : []
+  } catch {
+    return []
+  }
+}
+
+/**
+ * 분류를 한 번도 고르지 않은 휴대폰의 기본 프로젝트: 내가 36시간 안에 올린 프로젝트 (가장 최근 것).
+ * 남이 올린 프로젝트는 따라가지 않음 — 다른 일을 찍는 사람의 사진이 그 현장 폴더로 들어가면 안 되므로.
+ */
+export function recentProject(rows: { project_id: string | null; uploaded_by: string | null; created_at: string; files?: { by?: string }[] | null }[], me: string, now: number): string | null {
+  const fresh = rows.filter(r => r.project_id && now - Date.parse(r.created_at) < 36 * 3600_000)
+  const mine = fresh.find(r => (r.files ?? []).some(f => f?.by === me) || (r.uploaded_by === me && !(r.files ?? []).some(f => f?.by)))
+  return mine?.project_id ?? null
 }
 
 /** 'YYYY-MM-DD' (KST) for field_uploads.shot_on */

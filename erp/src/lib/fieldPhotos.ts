@@ -90,6 +90,65 @@ export function withoutRecorded(folders: SiteFolder[], uploads: { files?: { id: 
   return folders.map(g => ({ ...g, files: g.files.filter(f => !seen.has(f.id)) })).filter(g => g.files.length)
 }
 
+/** 하루 묶음: 같은 날 찍은 사진 · 영상을 한 줄로 (2026-12-13 대표 '날자 중복 오류 수정해' · '두명이 촬영 … 모두') */
+export interface DayGroup {
+  /** YYYY-MM-DD */
+  day: string
+  place: string | null
+  /** 올린 사람들 (처음 올린 사람 먼저) */
+  who: string[]
+  files: FieldFile[]
+}
+
+const DAY_FOLDER = /^(\d{2})(\d{2})(\d{2})_현장사진$/
+
+/**
+ * 프로젝트의 현장 사진을 날짜마다 한 묶음으로:
+ *  - 같은 날의 올린 기록(field_uploads)은 폴더가 달라도(취재 자료 폴더 · 프로젝트 현장사진 폴더 · 첫 장만 따로 저장된 것) 하나로 합침
+ *  - 프로젝트 드라이브의 '<YYMMDD>_현장사진' 폴더에 있는데 기록에 빠진 파일(기록이 실패했거나 드라이브에 직접 넣은 것)도 그 날짜에 넣음
+ *  - 그 밖의 드라이브 현장 폴더(실측 · 준공 등)는 rest 로 따로 (기록에 있는 파일은 뺌)
+ */
+export function dayGroups(
+  rows: { shot_on: string; place?: string | null; uploaded_by: string | null; files?: FieldFile[] | null }[],
+  folders: SiteFolder[],
+): { days: DayGroup[]; rest: SiteFolder[] } {
+  const by = new Map<string, DayGroup>()
+  const seen = new Set<string>()
+  const group = (day: string) => {
+    let g = by.get(day)
+    if (!g) by.set(day, (g = { day, place: null, who: [], files: [] }))
+    return g
+  }
+  for (const r of rows) {
+    const g = group(r.shot_on)
+    if (!g.place && r.place) g.place = r.place
+    for (const f of viewableFiles(r.files ?? [])) {
+      const who = f.by ?? r.uploaded_by ?? undefined
+      if (who && !g.who.includes(who)) g.who.push(who)
+      if (seen.has(f.id)) continue
+      seen.add(f.id)
+      g.files.push(who ? { ...f, by: who } : f)
+    }
+  }
+  const rest: SiteFolder[] = []
+  for (const f of folders) {
+    const m = DAY_FOLDER.exec(f.path.split('/').pop() ?? '')
+    const left = f.files.filter(x => !seen.has(x.id))
+    if (!m) {
+      if (left.length) rest.push({ ...f, files: left })
+      continue
+    }
+    if (!left.length) continue
+    const g = group(`20${m[1]}-${m[2]}-${m[3]}`)
+    for (const x of left) {
+      seen.add(x.id)
+      g.files.push(x)
+    }
+  }
+  const days = [...by.values()].filter(g => g.files.length).map(g => ({ ...g, files: [...g.files].sort((a, b) => a.name.localeCompare(b.name)) }))
+  return { days: days.sort((a, b) => b.day.localeCompare(a.day)), rest }
+}
+
 /** 브라우저가 재생할 때 쓸 형식 이름 — 아이폰 .mov(video/quicktime)는 그 이름으로 주면 크롬이 거절해서 mp4 로 알려 줌(속은 같은 H.264/HEVC) */
 export const playableType = (mime: string) => (!mime || mime === 'video/quicktime' || mime === 'video/x-m4v' ? 'video/mp4' : mime)
 
