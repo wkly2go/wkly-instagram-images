@@ -810,6 +810,8 @@ export interface Payment {
   /** 증빙 파일 (세금계산서 · 영수증) — 드라이브 주소 · 파일은 드라이브에만 */
   proof_url?: string | null
   proof_name?: string | null
+  /** 카드로 결제함 (계약 형태와 별개 · 결제 한 건마다) */
+  card_paid?: boolean
   status: PaymentStatus
   /** 예상 비용 (아직 실제 결제가 아님) */
   is_estimate: boolean

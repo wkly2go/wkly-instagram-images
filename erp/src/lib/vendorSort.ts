@@ -25,13 +25,14 @@ export interface VendorSortRow {
   /** 계산서: 아직 없는 건수 · 계산서가 필요한 결제 건수 (0 이면 해당 없음) */
   taxMissing: number
   taxTotal: number
+  cardCount?: number
   contract: number | null
   remain: number | null
   stage: Record<string, StageSortValue | undefined>
 }
 
 /** 처음 눌렀을 때 큰 것 · 빠진 것이 위로 오는 칸 */
-const DESC_FIRST = new Set(['contract', 'remain', 'tax'])
+const DESC_FIRST = new Set(['contract', 'remain', 'tax', 'card'])
 
 export function nextSort(cur: VendorSort | null, key: string): VendorSort | null {
   const first = DESC_FIRST.has(key)
@@ -53,6 +54,7 @@ function comparer(key: string): { empty: (r: VendorSortRow) => boolean; cmp: (a:
   if (key === 'ctype') return str(r => r.ctype)
   if (key === 'account') return str(r => r.bank)
   if (key === 'est') return { empty: () => false, cmp: (a, b) => a.est - b.est }
+  if (key === 'card') return { empty: r => !r.cardCount, cmp: (a, b) => (a.cardCount ?? 0) - (b.cardCount ?? 0) }
   if (key === 'tax') return { empty: r => r.taxTotal === 0, cmp: (a, b) => a.taxMissing - b.taxMissing || a.taxTotal - b.taxTotal }
   if (key === 'contract') return num(r => r.contract)
   if (key === 'remain') return num(r => r.remain)

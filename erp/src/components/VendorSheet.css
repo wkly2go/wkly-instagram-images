@@ -219,3 +219,6 @@
 :is(#_#_, .vendor-scroll) .vs-list-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 :is(#_#_, .vendor-scroll) .vs-list-last { color: var(--tx-sub); white-space: nowrap; margin-right: 2px; }
 .vs-adds { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+/* 카드결제 칸 (2026-12-13 '카드결제 항목도 만들어') — 넓은 표는 열 하나(결제마다 체크 + 단계 이름), 좁은 표는 단계 칸 안 '카드' 체크 */
+:is(#_#_, .vendor-scroll) .vs-wide .vs-c-card .vs-chk + .vs-chk { margin-top: 2px; }
+:is(#_#_, .vendor-scroll) .vs-card.on > label { color: var(--tx-title); font-weight: 600; }
