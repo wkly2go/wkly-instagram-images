@@ -20,6 +20,10 @@ import { saveOrderList } from '../lib/orderListFile'
 import { uploadLarge } from '../lib/gdrive'
 import { clientEstimates, docLabel, vendorDocName, vendorEstimates } from '../lib/vendorDocs'
 import { manwon, todayKey } from '../lib/date'
+import { commaInput } from '../lib/moneyInput'
+import { BASE_LISTS, lineDraft, listForStore, sameLine, splitLists, type ListDef } from '../lib/vendorList'
+import { RECEIPT_ACCEPT, parseReceipt, receiptLines } from '../lib/receiptRead'
+import { VendorListPanel } from './VendorListPanel'
 import { SALES_CATEGORY, categoryForDirection, isDone, withSalesCategory } from '../lib/finance'
 import { payeeKey, payeeMemory } from '../lib/payeeMemory'
 import { CONTRACT_TYPES, type BudgetLine, type Payment, type ProjectFinance } from '../lib/types'
@@ -91,8 +95,12 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
   const estPick = useRef<HTMLInputElement>(null)
   const estFor = useRef<string | null>(null)
   const [estUp, setEstUp] = useState<{ payee: string; ratio: number } | null>(null)
+  /** 발주처(매출) 줄에서 올리는 견적서 = 우리가 낸 견적서 (업체 이름표 없이 · 견적 금액으로 발주 리스트에) */
+  const clientRow = useRef(false)
   const uploadVendorEstimate = async (payee: string | null, file: File | undefined) => {
     if (!payee || !file || estUp) return
+    const ours = clientRow.current
+    clientRow.current = false
     try {
       setEstUp({ payee, ratio: 0 })
       const mime = file.type || 'application/octet-stream'
@@ -100,9 +108,9 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
       const g = await uploadLarge('', file, s.folder_id, async () => s.url, r => setEstUp({ payee, ratio: r }))
       if (!g.id) throw new Error('올린 뒤 파일 정보를 받지 못했습니다.')
       await api.inboxUploadDone(projectId, { file_id: g.id, folder_id: s.folder_id, kind: s.kind, name: file.name })
-      const docId = await api.addProjectDoc({ project_id: projectId, kind: '견적서', name: vendorDocName(payee, file.name), url: g.webViewLink ?? `https://drive.google.com/file/d/${g.id}/view` })
-      // 업체 견적서의 품목 줄 = 실행 원가 · 발주처는 그 업체 → 현장 발주 리스트에 넣음 (2026-12-03)
-      const note = await saveOrderList(api, projectId, docId, file, payee, toast)
+      const docId = await api.addProjectDoc({ project_id: projectId, kind: '견적서', name: ours ? file.name : vendorDocName(payee, file.name), url: g.webViewLink ?? `https://drive.google.com/file/d/${g.id}/view` })
+      // 업체 견적서의 품목 줄 = 실행 원가 · 발주처는 그 업체 → 현장 발주 리스트에 넣음 (2026-12-03) · 우리 견적서는 견적 금액으로
+      const note = await saveOrderList(api, projectId, docId, file, ours ? null : payee, toast)
       setDocTick(t => t + 1)
       bump()
       toast(`${payee} 견적서를 올렸습니다.${note}`)
@@ -111,6 +119,96 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
     } finally {
       setEstUp(null)
     }
+  }
+  // 증빙 파일 (세금계산서 · 영수증) — 결제 한 건에 드라이브 주소(payments.proof_url) · 2026-12-13 대표 '견적서 계산서는 체크박스로 만들고
+  //  아직 자료를 올리기 전이면 올리는 버튼을 달아'. 계산서 파일을 올리면 그 결제의 계산서도 체크됨.
+  const proofPick = useRef<HTMLInputElement>(null)
+  const proofFor = useRef<{ id: string; label: string; tax: boolean } | null>(null)
+  const [proofUp, setProofUp] = useState<{ id: string; ratio: number } | null>(null)
+  const uploadProof = async (target: { id: string; label: string; tax: boolean } | null, file: File | undefined) => {
+    if (!target || !file || proofUp) return
+    try {
+      setProofUp({ id: target.id, ratio: 0 })
+      const mime = file.type || 'application/octet-stream'
+      const s = await api.inboxUploadStart(projectId, { name: file.name, mime, size: file.size })
+      const g = await uploadLarge('', file, s.folder_id, async () => s.url, r => setProofUp({ id: target.id, ratio: r }))
+      if (!g.id) throw new Error('올린 뒤 파일 정보를 받지 못했습니다.')
+      await api.inboxUploadDone(projectId, { file_id: g.id, folder_id: s.folder_id, kind: s.kind, name: file.name })
+      const cur = payments.find(p => p.id === target.id)
+      await api.savePayment({
+        id: target.id,
+        proof_url: g.webViewLink ?? `https://drive.google.com/file/d/${g.id}/view`,
+        proof_name: file.name,
+        ...(target.tax ? { tax_invoice: '발행' as const, tax_invoice_date: cur?.tax_invoice_date ?? todayKey() } : {}),
+      })
+      bump()
+      toast(`${target.label} 파일을 올렸습니다.${target.tax ? ' 계산서도 체크했습니다.' : ''}`)
+    } catch (e) {
+      toast(e instanceof Error ? e.message : '파일을 올리지 못했습니다.')
+    } finally {
+      setProofUp(null)
+    }
+  }
+  // 영수증 → 자동 기입 (2026-12-13 대표 '쿠팡 및 운영비 등은 영수증 첨부하면 자동으로 기입되도록'): 사진 · PDF 를 이 브라우저에서 읽어
+  //  날짜 · 금액 · 가게 · 품목을 찾고(lib/receiptRead · AI 없음), 파일은 프로젝트 드라이브(수신방)에 올린 뒤 결제 한 줄을 만듦.
+  //  target 이 없으면 가게 이름으로 고름(쿠팡 → 쿠팡, 그 밖 → 운영비). 금액을 못 읽은 파일 · 이미 있는 줄은 넣지 않고 알려 줌.
+  const receiptPick = useRef<HTMLInputElement>(null)
+  const receiptFor = useRef<ListDef | null>(null)
+  const [receiptBusy, setReceiptBusy] = useState<string | null>(null)
+  const enterReceipts = async (files: File[], target: ListDef | null) => {
+    if (!files.length || receiptBusy) return
+    const list = files.slice(0, 20)
+    const made: { key: string; date: string; amount: number; payee: string }[] = []
+    const done: string[] = []
+    const skipped: string[] = []
+    try {
+      for (const [i, file] of list.entries()) {
+        const at = `영수증 ${i + 1}/${list.length}`
+        setReceiptBusy(`${at} 읽는 중 — ${file.name}`)
+        try {
+          const r = parseReceipt(await receiptLines(file, m => setReceiptBusy(`${at} ${m}`)), todayKey())
+          if (!r) {
+            skipped.push(`${file.name}: 금액을 읽지 못했습니다`)
+            continue
+          }
+          const g = target ?? listForStore(r.store)
+          const date = r.date ?? todayKey()
+          const payee = g.kind === 'store' ? g.name : r.store ?? g.name
+          const who = g.kind === 'store' ? null : payee
+          const have = groups.find(x => x.key === g.key)?.lines ?? []
+          if (sameLine(have, { date, amount: r.total, payee: who }) || made.some(m => m.key === g.key && m.date === date && m.amount === r.total && (!who || m.payee === payee))) {
+            skipped.push(`${file.name}: 같은 날 · 같은 금액 줄이 이미 있습니다`)
+            continue
+          }
+          setReceiptBusy(`${at} 드라이브에 저장 중 — ${file.name}`)
+          const s = await api.inboxUploadStart(projectId, { name: file.name, mime: file.type || 'application/octet-stream', size: file.size })
+          const up = await uploadLarge('', file, s.folder_id, async () => s.url)
+          if (!up.id) throw new Error('올린 뒤 파일 정보를 받지 못했습니다.')
+          await api.inboxUploadDone(projectId, { file_id: up.id, folder_id: s.folder_id, kind: s.kind, name: file.name })
+          await api.savePayment({
+            ...lineDraft(g, { date, payee, title: r.title, amount: r.total, vat: r.vat, paid: true }, projectId),
+            proof_url: up.webViewLink ?? `https://drive.google.com/file/d/${up.id}/view`,
+            proof_name: file.name,
+            memo: `영수증 자동 기입${r.sure && r.date ? '' : ` · 확인 필요(${[r.date ? '' : '날짜', r.sure ? '' : '금액'].filter(Boolean).join(' · ')})`}`,
+          })
+          made.push({ key: g.key, date, amount: r.total, payee })
+          done.push(`${payee} ${manwon(r.total)}`)
+          setExtraLists(x => (x.some(e => e.key === g.key) ? x : [...x, g]))
+          setOpenKey(`list:${g.key}`)
+        } catch (e) {
+          skipped.push(`${file.name}: ${e instanceof Error ? e.message : '읽지 못했습니다'}`)
+        }
+      }
+      if (done.length) bump()
+      toast([done.length ? `영수증 ${done.length}장을 넣었습니다 — ${done.slice(0, 3).join(', ')}${done.length > 3 ? ` 외 ${done.length - 3}건` : ''}. 글자 인식이라 금액 · 날짜를 한 번 확인해 주세요.` : '', skipped.length ? `넣지 못한 ${skipped.length}장 — ${skipped.slice(0, 2).join(' / ')}${skipped.length > 2 ? ' …' : ''}` : ''].filter(Boolean).join(' '))
+    } finally {
+      setReceiptBusy(null)
+    }
+  }
+  const pickReceipts = (g: ListDef | null) => ((receiptFor.current = g), receiptPick.current?.click())
+  const openList = (g: ListDef) => {
+    setExtraLists(x => (x.some(e => e.key === g.key) ? x : [...x, g]))
+    setOpenKey(`list:${g.key}`)
   }
   // 통장사본 (2026-12-10 대표 '이미지칼라 통장사본 인트라넷에 넣어'): 업체 기억(payee_book)에 드라이브 파일 주소 — 모든 프로젝트의 그 업체 줄에서 '통장'으로 열림
   const { data: bankbooks } = useAsync(() => api.listPayeeBankbooks().catch(() => ({}) as Record<string, { url: string; name: string | null }>), [version, docTick], {} as Record<string, { url: string; name: string | null }>)
@@ -151,9 +249,14 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
     setVatSaved(m => ({ ...m, [id]: mode }))
   }
 
+  // 누적 내역 (2026-12-13 대표 '쿠팡의 구매내역은 업체 하나에 리스트 누적되는 업데이트형 · 공사 부분은 자재 구매 · 노무비도 동일한 구조'):
+  //  쿠팡 · 노무비 · 운영비는 선금/중도금/잔금 칸 대신 한 줄(묶음)로 보이고, 펼치면 날짜별 목록 (lib/vendorList.ts · VendorListPanel)
+  const [extraLists, setExtraLists] = useState<ListDef[]>([])
+  const split = useMemo(() => splitLists(payments, extraLists, monthly), [payments, extraLists, monthly])
+  const groups = split.groups
   const vendors = useMemo<Vendor[]>(() => {
     const map = new Map<string, Payment[]>()
-    for (const p of payments) {
+    for (const p of split.staged) {
       if (p.is_estimate) continue
       const name = p.payee?.trim() || (p.direction === '수금' ? '발주처' : p.title)
       const k = `${p.direction}|${norm(name)}`
@@ -203,7 +306,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
     if (!monthly && !out.some(v => v.dir === '수금'))
       out.push({ key: 'default|수금', dir: '수금', payee: client?.name?.trim() || '발주처', category: SALES_CATEGORY, title: '매출', contractType: '세금계산서', bank: null, account: null, holder: null, invoice: null, items: [], line: undefined, mids: [], months: {}, contract: finance?.contract_amount ?? null, paid: 0 })
     return out.sort((a, b) => (a.dir === b.dir ? (a.category ?? '').localeCompare(b.category ?? '', 'ko') || a.payee.localeCompare(b.payee, 'ko') : a.dir === '수금' ? -1 : 1))
-  }, [payments, lines, finance, monthly, client?.name])
+  }, [split, lines, finance, monthly, client?.name])
 
   const midCols = Math.max(1, ...vendors.map(v => v.mids.length))
   // 중도금은 마지막 차수만 보이고 나머지는 접어 둠 (2026-12-11 대표 '선금과 잔금만 고정하고 중도금은 최종만 노출하고 접어놔')
@@ -277,7 +380,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
     )
   }
 
-  const categories = useMemo(() => withSalesCategory([...new Set([...all.map(p => p.category), ...lines.map(l => l.category)].filter((c): c is string => !!c))].sort((a, b) => a.localeCompare(b, 'ko'))), [all, lines])
+  const categories = useMemo(() => withSalesCategory([...new Set([...all.map(p => p.category), ...lines.map(l => l.category), ...BASE_LISTS.map(b => b.category)].filter((c): c is string => !!c))].sort((a, b) => a.localeCompare(b, 'ko'))), [all, lines])
   const payees = useMemo(() => [...new Set(all.map(p => p.payee?.trim()).filter((c): c is string => !!c))].sort((a, b) => a.localeCompare(b, 'ko')), [all])
 
   /** 업체 공통 칸 (구분 · 공사구분 · 업체명 · 항목 · 계약형태 · 계좌 · 계산서) → 그 업체의 모든 결제에 */
@@ -423,21 +526,36 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
     else void run(() => api.savePayment({ id: cur.id, paid_date: null, status: '예정' }), `${v.payee} ${label} 완료 표시를 지웠습니다.`)
   }
   const hasTax = (cur: Payment) => cur.tax_invoice === '발행' || cur.tax_invoice === '미발행'
-  /** 계산서 발행 · 받음 표시 (누르면 바뀜) — 좁은 표는 단계 칸 안, 넓은 표는 '세금계산서' 열 */
+  /** 계산서 발행 · 받음 = 체크박스 (2026-12-13 대표 '견적서 계산서는 체크박스로') · 파일이 아직 없으면 '올리기', 있으면 '열기'
+   *  — 좁은 표는 단계 칸 안(올리기는 아이콘만), 넓은 표는 '세금계산서' 열 */
   const taxBtn = (v: Vendor, label: string, cur: Payment, prefix?: string) => {
     if (!hasTax(cur)) return null
     const yes = v.dir === '수금' ? '발행' : '받음'
-    const no = v.dir === '수금' ? '미발행' : '미수취'
+    const on = cur.tax_invoice === '발행'
+    const name = prefix == null ? '계산서' : prefix
+    const up = proofUp?.id === cur.id
     return (
-      <button key={cur.id} type="button" className={`vs-tax${cur.tax_invoice === '발행' ? ' on' : isDone(cur) ? ' miss' : ''}`} disabled={busy}
-        title={cur.tax_invoice === '발행' ? `${label} 계산서 ${yes}${cur.tax_invoice_date ? ` ${cur.tax_invoice_date}` : ''} · 누르면 표시를 지움` : `${label} 계산서 ${v.dir === '수금' ? '미발행' : '아직 못 받음'} · ${v.dir === '수금' ? '발행' : '받았으'}면 누르세요`}
-        onClick={e => {
-          e.stopPropagation()
-          const on = cur.tax_invoice !== '발행'
-          void run(() => api.savePayment({ id: cur.id, tax_invoice: on ? '발행' : '미발행', tax_invoice_date: on ? cur.tax_invoice_date ?? todayKey() : null }), on ? `${v.payee} ${label} 계산서 ${yes}으로 표시했습니다.` : '계산서 표시를 지웠습니다.')
-        }}>
-        {prefix == null ? `계산서 ${cur.tax_invoice === '발행' ? yes : no}` : `${prefix}${prefix ? ' ' : ''}${cur.tax_invoice === '발행' ? yes : no}`}
-      </button>
+      <span key={cur.id} className={`vs-chk vs-tax${on ? ' on' : isDone(cur) ? ' miss' : ''}`} onClick={e => e.stopPropagation()}>
+        <label title={on ? `${label} 계산서 ${yes}${cur.tax_invoice_date ? ` ${cur.tax_invoice_date}` : ''} · 체크를 풀면 표시를 지움` : `${label} 계산서 ${v.dir === '수금' ? '아직 발행 안 함' : '아직 못 받음'} · ${v.dir === '수금' ? '발행했으면' : '받았으면'} 체크`}>
+          <input type="checkbox" checked={on} disabled={busy}
+            aria-label={`${v.payee} ${label} 계산서 ${yes}`}
+            onChange={e => {
+              const next = e.target.checked
+              void run(() => api.savePayment({ id: cur.id, tax_invoice: next ? '발행' : '미발행', tax_invoice_date: next ? cur.tax_invoice_date ?? todayKey() : null }), next ? `${v.payee} ${label} 계산서 ${yes}으로 표시했습니다.` : '계산서 표시를 지웠습니다.')
+            }} />
+          {name ? <span>{name}</span> : null}
+        </label>
+        {cur.proof_url ? (
+          <button type="button" className="vs-est" title={`계산서 파일 열기${cur.proof_name ? ` — ${cur.proof_name}` : ''}`} onClick={() => openLink(cur.proof_url!)}>
+            {prefix == null ? <FileText size={11} /> : '열기'}
+          </button>
+        ) : (
+          <button type="button" className="vs-up" disabled={proofUp != null} title={`${label} 계산서 파일 올리기 (PDF · 사진) — 올리면 체크됩니다`} aria-label={`${v.payee} ${label} 계산서 파일 올리기`}
+            onClick={() => ((proofFor.current = { id: cur.id, label: `${v.payee} ${label} 계산서`, tax: true }), proofPick.current?.click())}>
+            {up ? `${Math.round(proofUp.ratio * 100)}%` : prefix == null ? <Upload size={11} /> : '올리기'}
+          </button>
+        )}
+      </span>
     )
   }
   const stageSum = (v: Vendor, label: string, cur: Payment | undefined, withTax = true) =>
@@ -478,7 +596,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
   const taxItems = (v: Vendor) =>
     (monthly
       ? Object.keys(v.months).sort().map(k => ({ label: monthStage(k), cur: v.months[k] as Payment | undefined }))
-      : [{ label: '선금', cur: v.pre }, ...v.mids.map((cur, i) => ({ label: v.mids.length > 1 ? `중도 ${i + 1}차` : '중도금', cur: cur as Payment | undefined })), { label: '잔금', cur: v.bal }]
+      : [{ label: '선금', cur: v.pre }, ...v.mids.map((cur, i) => ({ label: v.mids.length > 1 ? `중도${i + 1}` : '중도', cur: cur as Payment | undefined })), { label: '잔금', cur: v.bal }]
     ).filter((x): x is { label: string; cur: Payment } => !!x.cur && live(x.cur) && hasTax(x.cur))
   const shown = sortVendors(
     vendors,
@@ -519,8 +637,8 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
-  // 금액 글자 폭 어림 (숫자 · 쉼표 8.6px, 한글 14px) — 금액이 칸보다 넓어 옆 칸과 겹치지 않게 칸 폭을 금액에 맞춤
-  const moneyW = (n: number) => [...(manwon(n) || '0')].reduce((w, ch) => w + (/[가-힣]/.test(ch) ? 14 : 8.6), 0)
+  // 금액 글자 폭 어림 (숫자 8.6px · 쉼표 4.6px) — 금액이 칸보다 넓어 옆 칸과 겹치지 않게 칸 폭을 금액에 맞춤
+  const moneyW = (n: number) => [...(manwon(n) || '0')].reduce((w, ch) => w + (ch === ',' ? 4.6 : 8.6), 0)
   const stageAmounts = (k: string) => {
     const by = (dir: Payment['direction']) => (k === 'midLast' ? vendors.filter(v => v.dir === dir).flatMap(v => v.mids) : vendors.filter(v => v.dir === dir).map(v => pick(v, k))).filter((p): p is Payment => !!p)
     const rows = vendors.map(v => pick(v, k)).filter((p): p is Payment => !!p).map(p => p.amount)
@@ -530,8 +648,8 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
     const { rows, totals } = stageAmounts(k)
     return rows.length ? Math.max(116, Math.ceil(Math.max(...rows.map(moneyW), ...totals.map(moneyW))) + 12) : 48
   }
-  const contractW = Math.max(132, 36 + Math.ceil(Math.max(0, ...vendors.map(v => moneyW(v.contract ?? 0)))) + 12)
-  const WIDE_COLS = [42, 112, 96, 78, 76, 152, 58, 90, contractW]
+  const contractW = Math.max(132, 36 + Math.ceil(Math.max(0, ...vendors.map(v => moneyW(v.contract ?? 0)), ...groups.map(g => moneyW(g.total) + 14))) + 12)
+  const WIDE_COLS = [42, 112, 96, 78, 76, 152, 86, 124, contractW] // 견적서 · 세금계산서 칸 = 체크 칸 + '올리기' 단추가 들어갈 폭
   const wideNeed = WIDE_COLS.reduce((a, b) => a + b, 0) + stages.reduce((a, st) => a + stageW(st.key), 0) + 18
   const wide = !monthly && boxW >= wideNeed * 0.96
   const span = (wide ? 10 : 4) + stages.length
@@ -584,6 +702,8 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
         </div>
       )}
       <input ref={bbPick} type="file" hidden accept=".pdf,image/*,.heic,.heif" onChange={e => (void uploadBankbook(bbFor.current, e.target.files?.[0]), (e.target.value = ''))} />
+      <input ref={proofPick} type="file" hidden accept=".pdf,image/*,.heic,.heif,.xls,.xlsx,.xml,.zip" onChange={e => (void uploadProof(proofFor.current, e.target.files?.[0]), (e.target.value = ''))} />
+      <input ref={receiptPick} type="file" hidden multiple accept={RECEIPT_ACCEPT} onChange={e => (void enterReceipts([...(e.target.files ?? [])], receiptFor.current), (e.target.value = ''))} />
       <input ref={estPick} type="file" hidden accept=".pdf,image/*,.heic,.heif,.doc,.docx,.hwp,.hwpx,.xls,.xlsx,.xlsm,.xlsb,.ods,.csv,.tsv,.txt,.zip" onChange={e => (void uploadVendorEstimate(estFor.current, e.target.files?.[0]), (e.target.value = ''))} />
       <div className="vendor-scroll" ref={boxRef}>
       {/* 옆으로 밀지 않음 (2026-12-11 대표 '스크롤로 이동하는 형태는 만들지마 · 항상 전체가 한 페이지에') — 칸 폭은 비율, 좁으면 칸 안에서 줄 바꿈 */}
@@ -677,17 +797,21 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                         )}
                       </td>
                       <td className="vs-c-est">
-                        {est[0] ? (
-                          <button type="button" className="vs-est" title={`견적서 열기 — ${docLabel(est[0].name)}${est.length > 1 ? ` (외 ${est.length - 1}개는 줄을 펼치면 보임)` : ''}`} onClick={e => (e.stopPropagation(), openLink(est[0].url))}>
-                            견적{est.length > 1 ? ` ${est.length}` : ''}
-                          </button>
-                        ) : v.dir === '지급' ? (
-                          <button type="button" className="vs-est vs-est-none" disabled={estUp != null} title={`${v.payee} 견적서가 없습니다 — 누르면 파일을 골라 올림`} onClick={e => (e.stopPropagation(), (estFor.current = v.payee), estPick.current?.click())}>
-                            {estUp?.payee === v.payee ? `${Math.round(estUp.ratio * 100)}%` : '올리기'}
-                          </button>
-                        ) : (
-                          <span className="vs-empty">–</span>
-                        )}
+                        <span className={`vs-chk${est[0] ? ' on' : ''}`} onClick={e => e.stopPropagation()}>
+                          <label title={est[0] ? `견적서 있음 — ${docLabel(est[0].name)}${est.length > 1 ? ` 외 ${est.length - 1}개` : ''}` : `${v.payee} 견적서가 아직 없습니다 — 올리면 체크됩니다`}>
+                            <input type="checkbox" checked={!!est[0]} disabled={estUp != null} aria-label={`${v.payee} 견적서 ${est[0] ? '있음' : '없음'}`}
+                              onChange={() => (est[0] ? openLink(est[0].url) : ((clientRow.current = v.dir === '수금'), (estFor.current = v.payee), estPick.current?.click()))} />
+                          </label>
+                          {est[0] ? (
+                            <button type="button" className="vs-est" title={`견적서 열기 — ${docLabel(est[0].name)}${est.length > 1 ? ` (외 ${est.length - 1}개는 줄을 펼치면 보임)` : ''}`} onClick={() => openLink(est[0].url)}>
+                              열기{est.length > 1 ? ` ${est.length}` : ''}
+                            </button>
+                          ) : (
+                            <button type="button" className="vs-up" disabled={estUp != null} title={`${v.payee} 견적서 올리기 — 누르면 파일을 고름`} onClick={() => ((clientRow.current = v.dir === '수금'), (estFor.current = v.payee), estPick.current?.click())}>
+                              {estUp?.payee === v.payee ? `${Math.round(estUp.ratio * 100)}%` : '올리기'}
+                            </button>
+                          )}
+                        </span>
                       </td>
                       <td className="vs-c-tax">
                         {tax.length ? (
@@ -786,7 +910,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                               ))}
                             </select>,
                           )}
-                          {field('계약금', <input className="input num" inputMode="numeric" defaultValue={money(v.contract)} onBlur={e => { const n = parseMoney(e.target.value) || null; if (n !== v.contract) saveContract(v, { contract_amount: n }) }} onKeyDown={blurOnEnter} />)}
+                          {field('계약금', <input className="input num" inputMode="numeric" onInput={commaInput} defaultValue={money(v.contract)} onBlur={e => { const n = parseMoney(e.target.value) || null; if (n !== v.contract) saveContract(v, { contract_amount: n }) }} onKeyDown={blurOnEnter} />)}
                           {field('은행', <input className="input" defaultValue={v.bank ?? ''} onBlur={e => e.target.value.trim() !== (v.bank ?? '') && saveVendor(v, { bank_name: e.target.value.trim() || null })} onKeyDown={blurOnEnter} />)}
                           {field('계좌번호', <input className="input mono" defaultValue={v.account ?? ''} onBlur={e => e.target.value.trim() !== (v.account ?? '') && saveVendor(v, { account_no: e.target.value.trim() || null })} onKeyDown={blurOnEnter} />)}
                           {field('예금주', <input className="input" defaultValue={v.holder ?? ''} onBlur={e => e.target.value.trim() !== (v.holder ?? '') && saveVendor(v, { account_holder: e.target.value.trim() || null })} onKeyDown={blurOnEnter} />)}
@@ -876,6 +1000,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                                     key={`${cur?.id ?? 'new'}-${cur?.amount ?? 0}-${cur?.vat ?? 0}-${mode}`}
                                     className="input num"
                                     inputMode="numeric"
+                                    onInput={commaInput}
                                     defaultValue={money(cur ? vatInputValue(cur.amount, cur.vat ?? 0, mode) : 0)}
                                     onBlur={e => saveStage(v, s.label, cur, { amount: parseMoney(e.target.value), mode: cur ? undefined : mode })}
                                     onKeyDown={blurOnEnter}
@@ -911,6 +1036,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                                       key={`${cur?.id ?? 'new'}-${cur?.amount ?? 0}-${cur?.vat ?? 0}`}
                                       className="input num"
                                       inputMode="numeric"
+                                      onInput={commaInput}
                                       defaultValue={cur ? money(cur.vat ?? 0) || '0' : ''}
                                       disabled={!cur}
                                       placeholder="–"
@@ -974,7 +1100,63 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
               </Fragment>
             )
           })}
-          {vendors.length === 0 && (
+          {groups.map(g => {
+            const key = `list:${g.key}`
+            const open = openKey === key
+            const left = g.total - g.paid
+            const types = [...new Set(g.lines.map(p => p.contract_type).filter(Boolean))]
+            const count = `${g.lines.length}건`
+            return (
+              <Fragment key={key}>
+                <tr className={`vs-row vs-out vs-list${open ? ' open' : ''}`} onClick={() => setOpenKey(open ? null : key)}>
+                  <td>
+                    <span className="vs-dir out">매입</span>
+                  </td>
+                  {wide ? (
+                    <>
+                      <td className="vs-c-name"><b className="vs-list-name">{g.name}</b></td>
+                      <td>{g.category}</td>
+                      <td>{count}</td>
+                      <td>{types.length === 1 ? types[0] : types.length ? '여러 가지' : <span className="vs-empty">–</span>}</td>
+                      <td><span className="vs-empty">–</span></td>
+                      <td className="vs-c-est"><span className="vs-empty">–</span></td>
+                      <td className="vs-c-tax">{g.lines.length ? <span className="vs-none-tax" title="영수증이 붙은 줄 / 전체 줄">영수증 {g.proofs}/{g.lines.length}</span> : <span className="vs-empty">–</span>}</td>
+                    </>
+                  ) : (
+                    <td className="vs-who">
+                      <span className="vs-l1">
+                        <b className="vs-list-name">{g.name}</b>
+                        <em className="vs-kind">{[g.category !== g.name ? g.category : null, count, g.lines.length ? `영수증 ${g.proofs}/${g.lines.length}` : null].filter(Boolean).join(' · ')}</em>
+                      </span>
+                    </td>
+                  )}
+                  <td className="num">{g.lines.length ? (
+                    <div className="vs-contract">
+                      <span title="이 묶음의 모든 줄 합계">합계 <b className="vs-money">{manwon(g.total)}</b></span>
+                      <span className={`vs-remain${left > 0 ? '' : ' zero'}`}>미지급 <b className="vs-money">{manwon(Math.max(0, left)) || '0'}</b></span>
+                    </div>
+                  ) : <span className="vs-empty">–</span>}</td>
+                  <td colSpan={stages.length} className="vs-list-sum">
+                    <span className="vs-list-line">
+                      <span className="vs-list-last">{g.last ? `최근 ${g.last.slice(5).replace('-', '.')}` : '아직 줄이 없습니다'}</span>
+                      <button type="button" className="vs-up" onClick={e => (e.stopPropagation(), setOpenKey(key))}>줄 추가</button>
+                      <button type="button" className="vs-up" disabled={!!receiptBusy} title="영수증 사진 · PDF 를 고르면 읽어서 줄을 자동으로 넣습니다" onClick={e => (e.stopPropagation(), pickReceipts(g))}>영수증 올리기</button>
+                    </span>
+                  </td>
+                  <td className="vs-caret">{open ? '▴' : '▾'}</td>
+                </tr>
+                {open && (
+                  <tr className="vs-edit vs-out">
+                    <td colSpan={span}>
+                      <VendorListPanel group={g} projectId={projectId} onOpen={onOpen} proofUp={proofUp} receiptBusy={receiptBusy} pickReceipts={pickReceipts}
+                        pickProof={(p, label) => ((proofFor.current = { id: p.id, label, tax: false }), proofPick.current?.click())} />
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
+            )
+          })}
+          {vendors.length === 0 && groups.length === 0 && (
             <tr>
               <td colSpan={span} className="vs-none">
                 아직 업체가 없습니다. 아래 「+ 업체 추가」로 넣어 주세요.
@@ -986,20 +1168,22 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
           {/* 합계 줄 (대표 지시 2026-11-06 "여기에 합계 금액"): 매입 · 매출 따로, 단계 칸마다 합계와 완료 · 남은 금액 */}
           {(['지급', '수금'] as const).map(dir => {
             const vs = vendors.filter(v => v.dir === dir)
-            if (!vs.length) return null
+            const gs = dir === '지급' ? groups.filter(g => g.lines.length) : []
+            if (!vs.length && !gs.length) return null
             const stageTotal = (k: string) => {
               const list = (k === 'midLast' ? vs.flatMap(v => v.mids) : vs.map(v => pick(v, k))).filter((p): p is Payment => !!p)
               return { all: list.reduce((n, p) => n + p.amount, 0), done: list.filter(isDone).reduce((n, p) => n + p.amount, 0) }
             }
             const totals = stages.map(st => stageTotal(st.key))
-            const all = totals.reduce((n, t) => n + t.all, 0)
-            const done = totals.reduce((n, t) => n + t.done, 0)
+            // 누적 내역(쿠팡 · 노무비 · 운영비)은 단계 칸이 없으므로 전체 합계에만 더함
+            const all = totals.reduce((n, t) => n + t.all, 0) + gs.reduce((n, g) => n + g.total, 0)
+            const done = totals.reduce((n, t) => n + t.done, 0) + gs.reduce((n, g) => n + g.paid, 0)
             const contract = vs.reduce((n, v) => n + (v.contract ?? 0), 0)
             return (
               <tr key={dir} className={`vs-total ${dir === '수금' ? 'vs-in' : 'vs-out'}`}>
                 <td colSpan={wide ? 7 : 2}>
                   <b>{dir === '지급' ? '매입 합계' : '매출 합계'}</b>
-                  <span className="t-cap"> {vs.length}곳 · 총 {manwon(all) || '0'}</span>
+                  <span className="t-cap"> {vs.length + gs.length}곳 · 총 {manwon(all) || '0'}</span>
                 </td>
                 {/* 계약 · 잔금 · 지급(수금) · 미결제(미수)를 한 칸에 이름 | 금액 두 줄로 — 좁은 화면에서도 금액 끝자리가 잘리지 않게 (2026-12-11) */}
                 <td className="mono" colSpan={wide ? 2 : 1}>
@@ -1070,9 +1254,21 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
           </div>
         </div>
       ) : (
-        <button type="button" className="vs-add" onClick={() => setAdding(true)}>
-          <Plus size={13} /> 업체 추가
-        </button>
+        <div className="vs-adds">
+          <button type="button" className="vs-add" onClick={() => setAdding(true)}>
+            <Plus size={13} /> 업체 추가
+          </button>
+          {/* 누적 내역 묶음 열기 · 영수증 자동 기입 (2026-12-13) */}
+          {BASE_LISTS.map(b => (
+            <button key={b.key} type="button" className="vs-add" title={`${b.name} — 한 줄에 날짜별 목록이 쌓입니다 (공사구분 ${b.category})`} onClick={() => openList(b)}>
+              <Plus size={13} /> {b.kind === 'store' ? `${b.name} 구매` : b.name}
+            </button>
+          ))}
+          <button type="button" className="vs-add" disabled={!!receiptBusy} title="영수증 사진 · PDF (여러 장) — 날짜 · 금액 · 가게를 읽어 쿠팡은 쿠팡, 그 밖은 운영비에 자동으로 넣습니다" onClick={() => pickReceipts(null)}>
+            <Upload size={13} /> 영수증 올리기 (자동 기입)
+          </button>
+          {receiptBusy && <span className="t-cap" role="status">{receiptBusy}</span>}
+        </div>
       )}
     </div>
   )
