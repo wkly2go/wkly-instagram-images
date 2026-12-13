@@ -2812,9 +2812,6 @@ export function createDemoApi(): Api {
     async siteUploadStart() {
       return null
     },
-    async setFieldUploadProject() {
-      return 0
-    },
     async saveFieldUpload() {
       throw new ApiError('데모에서는 취재 자료를 올릴 수 없습니다.')
     },

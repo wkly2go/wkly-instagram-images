@@ -7,7 +7,7 @@ import { Camera, Check, Images, Video, X } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
 import { ensureDriveFolder, folderUrl, uploadLarge } from '../lib/gdrive'
 import { previewOf } from '../lib/fieldPreview'
-import { CAMERA_NO_PROJECT, CAMERA_PROJECT_KEY, PENDING_KEY, cameraFileName, cameraFolder, cameraLabel, hasDriveFolder, isVideo, pendingAdd, pendingDrop, pendingRead, projectFromUrl, recentProject, shotCount, shotDays, shotOn, siteDay, type PendingRecord } from '../lib/cameraSave'
+import { CAMERA_MEMOS, CAMERA_NO_PROJECT, CAMERA_PROJECT_KEY, PENDING_KEY, cameraFileName, cameraFolder, cameraLabel, hasDriveFolder, isVideo, pendingAdd, pendingDrop, pendingRead, projectFromUrl, recentProject, shotCount, shotDays, shotOn, siteDay, type PendingRecord } from '../lib/cameraSave'
 import type { FieldUpload, Project } from '../lib/types'
 import { ProjectOptions } from './ProjectOptions'
 
@@ -47,8 +47,9 @@ export default function CameraSave({ shots, onMore, onVideo, onAlbum, onBurst, o
   // true once the classification is known on purpose (project screen · picked before · picked now) — otherwise the recent project is used
   const chosen = useRef(!!project || storedProject() === CAMERA_NO_PROJECT)
   const asked = useRef(false)
-  // folders saved with no project while this sheet is open: picking a project right after ties them to it
-  const loose = useRef<string[]>([])
+  // 2026-12-13 '현장 사진 ↔ 팝업 취재 구분': when it is not known where the shot belongs, nothing is saved until the user says
+  const [needPick, setNeedPick] = useState(false)
+  const waiter = useRef<(() => void) | null>(null)
   const [step, setStep] = useState<Step>({ state: 'saving', text: '저장 준비 중…' })
   const [saved, setSaved] = useState(0)
   const seen = useRef<File[] | null>(null)
@@ -100,6 +101,14 @@ export default function CameraSave({ shots, onMore, onVideo, onAlbum, onBurst, o
             setProject(d)
           }
         }
+        // still unknown: ask instead of guessing (a field photo must not land in the 팝업 취재 folder, nor the other way round)
+        if (!projectRef.current && !chosen.current) {
+          setNeedPick(true)
+          setStep({ state: 'saving', text: `${shotCount(shots)} — 저장할 곳을 골라 주세요` })
+          await new Promise<void>(r => (waiter.current = r))
+          setNeedPick(false)
+          setStep({ state: 'saving', text: `${shotCount(shots)} 저장 중…` })
+        }
         const p = list.find(x => x.id === projectRef.current) ?? null
         // 2026-12-13 대표 '폰으로 촬영한 현장사진을 구글드라이브 현장사진폴더에 자동 저장': a project with a drive folder gets its shots in
         // <project folder>/03.현장일보/01.현장사진/<YYMMDD>_현장사진 (the server finds or makes it). No project · no folder → 취재 자료 folder as before.
@@ -107,7 +116,7 @@ export default function CameraSave({ shots, onMore, onVideo, onAlbum, onBurst, o
         const [tok, root] = toProject ? [null, null] : await Promise.all([api.driveAccessToken(), api.fieldUploadFolder()])
         if (!toProject && (!tok?.token || !root)) throw new Error('회사 구글 드라이브가 연결되지 않았습니다.')
         const label = cameraLabel(p, me.name)
-        const memo = shots.some(x => !x.lastModified || now - x.lastModified > 10 * 60_000) ? '휴대폰 앨범' : '휴대폰 카메라'
+        const memo = shots.some(x => !x.lastModified || now - x.lastModified > 10 * 60_000) ? CAMERA_MEMOS[1] : CAMERA_MEMOS[0]
         // album photos can be from earlier days: one <YYMMDD>_<분류> folder per shooting day
         for (const day of shotDays(shots, now)) {
           let name = cameraFolder(day.ms, label)
@@ -141,7 +150,6 @@ export default function CameraSave({ shots, onMore, onVideo, onAlbum, onBurst, o
             await api.saveFieldUpload({ shot_on: shotOn(day.ms), place: null, memo, project_id: p?.id ?? null, folder_id: shoot, folder_url: folderUrl(shoot), files: rows, in_project: toProject })
             pending = pending.filter(x => !rows.includes(x))
             pendingStore(pendingDrop(pendingLoad(), shoot, rows.map(x => x.id)))
-            if (!p && !loose.current.includes(shoot)) loose.current.push(shoot)
           }
           const send = async (f: File, i: number) => {
             if (!toProject) return uploadLarge(fieldTok, f, orig, (x: { name: string; mime: string; size: number; parent: string }) => api.fieldUploadSession(x))
@@ -179,7 +187,9 @@ export default function CameraSave({ shots, onMore, onVideo, onAlbum, onBurst, o
         setSaved(n => n + done.length)
         bump()
         const where = folders.length > 1 ? `${folders.length}개 날짜 폴더에 ${done.length}개 저장했습니다` : `${folders[0]} 에 저장했습니다`
-        if (alive) setStep({ state: 'done', text: fellBack ? `프로젝트 폴더에 넣지 못해 취재 자료 폴더에 저장했습니다 (${folders[0]})` : where })
+        // a project shot that could not go straight to the project folder is kept safe and moved there by the server (every 10 minutes)
+        const temp = fellBack ? '프로젝트 폴더에 바로 넣지 못해 임시로 저장했습니다 · 10분 안에 프로젝트 현장사진 폴더로 옮겨집니다' : p && !hasDriveFolder(p) ? '이 프로젝트는 드라이브 폴더가 아직 없어 임시로 저장했습니다 · 폴더가 연결되면 현장사진 폴더로 옮겨집니다' : ''
+        if (alive) setStep({ state: 'done', text: temp || where })
       } catch (e) {
         setStep({ state: 'fail', text: `${done.length ? `${done.length}개까지 저장 · ` : ''}${e instanceof Error ? e.message : '저장하지 못했습니다.'}` })
         toast('저장하지 못했습니다. 다시 찍어 주세요.')
@@ -192,29 +202,15 @@ export default function CameraSave({ shots, onMore, onVideo, onAlbum, onBurst, o
 
   const pick = (id: string) => {
     setProject(id)
+    projectRef.current = id
     chosen.current = true
+    waiter.current?.()
+    waiter.current = null
     try {
       localStorage.setItem(CAMERA_PROJECT_KEY, id || CAMERA_NO_PROJECT)
     } catch {
       /* 저장 못 해도 이번 화면에서는 적용 */
     }
-    // shots just saved with no project belong to the project picked right after: tie them to it (drive files stay where they are)
-    // (after the running save: the first shot may still be uploading when the project is picked)
-    if (id)
-      void chain.current
-        .catch(() => undefined)
-        .then(async () => {
-          const folders = loose.current
-          if (!folders.length || projectRef.current !== id) return
-          loose.current = []
-          try {
-            if (!(await api.setFieldUploadProject(folders, id))) return
-            toast('방금 저장한 사진도 이 프로젝트에 묶었습니다.')
-            bump()
-          } catch {
-            loose.current = [...folders, ...loose.current]
-          }
-        })
   }
 
   return (
@@ -222,12 +218,14 @@ export default function CameraSave({ shots, onMore, onVideo, onAlbum, onBurst, o
       <div className="cam-row">
         <span className={`cam-state ${step.state}`}>{step.state === 'done' ? <Check size={15} /> : <Camera size={15} />}</span>
         <span className="cam-text">{step.text}{saved > shots.length ? ` · 지금까지 ${saved}개` : ''}</span>
-        <button type="button" className="icon-btn sm" onClick={onClose} title="닫기" aria-label="닫기"><X size={14} /></button>
+        <button type="button" className="icon-btn sm" onClick={onClose} disabled={needPick} title={needPick ? '저장할 곳을 먼저 골라 주세요' : '닫기'} aria-label="닫기"><X size={14} /></button>
       </div>
       <div className="cam-row">
-        <label className="cam-label" htmlFor="cam-project">다음 촬영 분류</label>
-        <select id="cam-project" className="select" value={project} onChange={e => pick(e.target.value)}>
-          <option value="">프로젝트 없음 (현장 사진)</option>
+        <label className="cam-label" htmlFor="cam-project">저장할 곳</label>
+        <select id="cam-project" className="select" value={needPick ? '?' : project || '-'} onChange={e => pick(e.target.value === '-' ? '' : e.target.value)}>
+          {needPick && <option value="?" disabled>골라 주세요</option>}
+          <option value="-">팝업 취재 자료 (취재 자료 폴더)</option>
+          <option value="!" disabled>── 현장 사진 (프로젝트 현장사진 폴더) ──</option>
           <ProjectOptions projects={projects} />
         </select>
       </div>

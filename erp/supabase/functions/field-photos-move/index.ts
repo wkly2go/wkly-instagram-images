@@ -5,7 +5,7 @@
 // 파일은 옮기기만 함(내용 · 이름 그대로 · 지우지 않음). 팝업 취재 자료(프로젝트 없이 올린 것 · 취재 자료 올리기 화면에서 올린 것)는 건드리지 않음.
 // 10분마다 예약(private.field_photos_move_tick — 옮길 것이 있을 때만 부름) · x-sync-key = GDRIVE_SYNC_KEY.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4'
-import { CAMERA_MEMOS, dayOf, plan, type Row } from './rules.ts'
+import { CAMERA_MEMOS, DAY_FOLDER, canonical, dayOf, plan, type Row } from './rules.ts'
 
 const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } })
 const FOLDER = 'application/vnd.google-apps.folder'
@@ -45,7 +45,23 @@ async function child(token: string, name: string, parent: string): Promise<strin
   const all = await gd<{ files?: { id: string; name: string }[] }>(token, `files?${new URLSearchParams({ q: `mimeType = '${FOLDER}' and trashed = false and '${parent}' in parents`, fields: 'files(id,name)', pageSize: '200', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' })}`)
   const same = all.files?.find(f => f.name.normalize('NFC') === name.normalize('NFC'))
   if (same) return same.id
-  return (await gd<{ id: string }>(token, 'files?fields=id&supportsAllDrives=true', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, mimeType: FOLDER, parents: [parent] }) })).id
+  const made = (await gd<{ id: string }>(token, 'files?fields=id&supportsAllDrives=true', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, mimeType: FOLDER, parents: [parent] }) })).id
+  return settle(token, name, parent, made)
+}
+const kids = (token: string, id: string) => gd<{ files?: { id: string }[] }>(token, `files?${new URLSearchParams({ q: `'${id}' in parents and trashed = false`, fields: 'files(id)', pageSize: '1', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' })}`)
+const trash = (token: string, id: string) => fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?supportsAllDrives=true`, { method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) })
+/** 두 곳에서 같은 순간에 같은 이름 폴더를 만들었으면 먼저 생긴 것 하나만 씀 — 방금 내가 만든 빈 폴더는 휴지통으로 */
+async function settle(token: string, name: string, parent: string, mine: string): Promise<string> {
+  try {
+    await new Promise(r => setTimeout(r, 500))
+    const all = await gd<{ files?: { id: string; name: string; createdTime?: string }[] }>(token, `files?${new URLSearchParams({ q: `mimeType = '${FOLDER}' and trashed = false and '${parent}' in parents`, fields: 'files(id,name,createdTime)', pageSize: '200', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' })}`)
+    const first = canonical(all.files ?? [], name)
+    if (!first || first === mine) return mine
+    if (!(await kids(token, mine)).files?.length) await trash(token, mine).catch(() => undefined)
+    return first
+  } catch {
+    return mine
+  }
 }
 async function siteFolder(token: string, root: string, day: string): Promise<string> {
   const daily = await child(token, '03.현장일보', root)
@@ -81,6 +97,15 @@ async function pending(): Promise<Row[]> {
     .limit(60)
   if (error) throw new Error(error.message)
   return (data ?? []) as unknown as Row[]
+}
+
+/** 한 번에 한 회차만 (예약과 손으로 부른 것이 겹치면 같은 날짜 폴더를 둘 만들 수 있음) — 2분 30초 안에 시작한 회차가 있으면 건너뜀 */
+async function busy(): Promise<boolean> {
+  const { data } = await sb.from('app_settings').select('value').eq('key', 'field_photos_move_running').maybeSingle()
+  const at = Date.parse(String((data?.value as { at?: string } | null)?.at ?? ''))
+  if (Number.isFinite(at) && Date.now() - at < 150_000) return true
+  await sb.from('app_settings').upsert({ key: 'field_photos_move_running', value: { at: new Date().toISOString() }, updated_at: new Date().toISOString() })
+  return false
 }
 
 async function run(maxMs: number) {
@@ -134,6 +159,7 @@ async function run(maxMs: number) {
     out.errors.push((e instanceof Error ? e.message : '실패').slice(0, 160))
   }
   await sb.from('app_settings').upsert({ key: 'field_photos_move', value: out, updated_at: new Date().toISOString() })
+  await sb.from('app_settings').upsert({ key: 'field_photos_move_running', value: { at: null }, updated_at: new Date().toISOString() })
   return out
 }
 
@@ -141,7 +167,26 @@ Deno.serve(async req => {
   if (req.method !== 'POST') return json({ error: 'POST' }, 405)
   const key = await secret('GDRIVE_SYNC_KEY')
   if (!key || req.headers.get('x-sync-key') !== key) return json({ error: 'forbidden' }, 403)
-  const body = (await req.json().catch(() => ({}))) as { dry?: boolean; max_ms?: number }
+  const body = (await req.json().catch(() => ({}))) as { dry?: boolean; max_ms?: number; trash_empty?: string[] }
+  // 겹쳐 만들어진 빈 날짜 폴더 치우기: 이름이 <YYMMDD>_현장사진 이고 안이 비어 있을 때만 휴지통으로 (그 밖의 것은 건드리지 않음)
+  if (Array.isArray(body.trash_empty)) {
+    try {
+      const token = await accessToken()
+      const res: Record<string, string> = {}
+      for (const id of body.trash_empty.slice(0, 10)) {
+        if (!/^[A-Za-z0-9_-]{10,}$/.test(String(id))) continue
+        const f = await gd<{ name: string; mimeType: string; trashed?: boolean }>(token, `files/${encodeURIComponent(id)}?fields=name,mimeType,trashed&supportsAllDrives=true`).catch(() => null)
+        if (!f) res[id] = 'not_found'
+        else if (f.trashed) res[id] = 'already'
+        else if (f.mimeType !== FOLDER || !DAY_FOLDER.test(f.name.normalize('NFC'))) res[id] = 'not_a_day_folder'
+        else if ((await kids(token, id)).files?.length) res[id] = 'not_empty'
+        else res[id] = (await trash(token, id)).ok ? 'trashed' : 'fail'
+      }
+      return json({ trash_empty: res })
+    } catch (e) {
+      return json({ error: e instanceof Error ? e.message : '실패' }, 500)
+    }
+  }
   if (body.dry) {
     try {
       const jobs = plan(await pending())
@@ -150,6 +195,7 @@ Deno.serve(async req => {
       return json({ error: e instanceof Error ? e.message : '실패' }, 500)
     }
   }
+  if (await busy()) return json({ busy: true })
   const maxMs = Math.min(Math.max(Number(body.max_ms) || 100_000, 5_000), 120_000)
   // answer at once: the caller (pg_net) does not wait for the moves
   const work = run(maxMs)
