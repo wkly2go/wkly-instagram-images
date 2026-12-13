@@ -222,3 +222,11 @@
 /* 카드결제 칸 (2026-12-13 '카드결제 항목도 만들어') — 넓은 표는 열 하나(결제마다 체크 + 단계 이름), 좁은 표는 단계 칸 안 '카드' 체크 */
 :is(#_#_, .vendor-scroll) .vs-wide .vs-c-card .vs-chk + .vs-chk { margin-top: 2px; }
 :is(#_#_, .vendor-scroll) .vs-card.on > label { color: var(--tx-title); font-weight: 600; }
+
+/* 정산이 모두 끝난 줄은 회색 (2026-12-13 대표 '정산 모두 끝난 항목은 그레이로 표현해'): 계약만큼 다 주고받은 업체 줄 · 다 지급한 누적 내역 묶음.
+   글자 · 금액 · 구분 배지 · 왼쪽 띠를 회색으로 — 빠진 계산서 같은 빨강 경고는 그대로 둠 */
+:is(#_#_#_, .vendor-scroll) tr.vs-settled > td { background: color-mix(in srgb, var(--ink-soft) 30%, transparent); color: var(--ink-mid); }
+:is(#_#_#_, .vendor-scroll) tr.vs-settled > td:first-child { box-shadow: inset 3px 0 0 var(--ink-soft); }
+:is(#_#_#_, .vendor-scroll) tr.vs-settled :is(.vs-money, .vs-name-link, .vs-list-name, .vs-alldone, .vs-day, .vs-up, b, a, button, input, select, label, span, em, dt, dd):not(.miss, .miss *, .vs-dir) { color: var(--ink-mid); }
+:is(#_#_#_, .vendor-scroll) tr.vs-settled .vs-dir { background: var(--ink-mid); }
+:is(#_#_, .vendor-scroll) .vs-list-mix { display: block; font-style: normal; color: var(--tx-sub); white-space: normal; }

@@ -1,0 +1,424 @@
+운영_버전,운영_이름,저장소_파일,관계
+0058,checkup_fixes,0058_checkup_fixes.sql,같음
+0059,project_rooms_cards_levels,0059_project_rooms_cards_levels.sql,같음
+0060,saved_items,0060_saved_items.sql,같음
+0061,work_plan_attendance,0061_work_plan_attendance.sql,같음
+20261013012830,enable_pg_cron,,운영에만 있음
+20261013012854,enable_http_for_setup,,운영에만 있음
+20261013012908,wkly_0001_init,0001_init.sql,같음
+20261013012916,wkly_0002_minihompy,0002_minihompy.sql,같음
+20261013012926,wkly_0003_finance_admin,0003_finance_admin.sql,같음
+20261013013046,wkly_0004_workspace_agents,0004_workspace_agents.sql,같음
+20261013034546,0005a_profile_photo,0005_photo_attendance.sql,나눠 적용(번호 같음)
+20261014010319,0010a_dm_columns,0010_direct_messages.sql,나눠 적용(번호 같음)
+20261014010333,0010b_dm_policies,0010_direct_messages.sql,나눠 적용(번호 같음)
+20261014010346,0010c_dm_functions,0010_direct_messages.sql,나눠 적용(번호 같음)
+20261014051649,0013_calendar_feed,0013_calendar_feed.sql,같음
+20261014154346,0014a_access_log_settings,0014_desktop_attendance.sql,나눠 적용(번호 같음)
+20261014154402,0014b_touch_attendance_v2,0014_desktop_attendance.sql,나눠 적용(번호 같음)
+20261014154421,0014c_touch_attendance_compat,0014_desktop_attendance.sql,나눠 적용(번호 같음)
+20261017150402,meeting_minutes_and_agent_roster,,운영에만 있음
+20261017152209,materials_db,,운영에만 있음
+20261017162242,agent_roster_home,,운영에만 있음
+20261018025328,research_tools_gemini_deep_research_and_public_data,,운영에만 있음
+20261018035132,site_logs,0038_site_logs.sql,같음
+20261018044157,approval_reject_after,0040_approval_reject_after.sql,같음
+20261018044852,meeting_minutes_ai,0041_meeting_minutes_ai.sql,같음
+20261018073946,team_lead_directives_and_prompt_edits,,운영에만 있음
+20261018081735,team_lead_chat_trigger,,운영에만 있음
+20261018133127,0042_lead_agents_chat,0042_lead_agents_chat.sql,같음
+20261020145146,0043_drive_folders,0043_drive_folders.sql,같음
+20261020150533,0044_drive_google_login,0044_drive_google_login.sql,같음
+20261020152116,0045_project_drive_files,0045_project_drive_files.sql,같음
+20261020154108,0046a_project_division_column,0046_project_divisions.sql,나눠 적용(번호 같음)
+20261020154203,0046b_project_code_by_division,0046_project_divisions.sql,나눠 적용(번호 같음)
+20261020154221,0046c_project_code_backfill,0046_project_divisions.sql,나눠 적용(번호 같음)
+20261021011157,0047_project_code_trigger_definer,0047_project_code_trigger_definer.sql,같음
+20261021011337,0048_agent_writes_normalize,0048_agent_writes_normalize.sql,같음
+20261021011430,0049_research_lockdown,0049_research_lockdown.sql,같음
+20261021034359,agent_report_direct_owner_notify,,운영에만 있음
+20261021034651,agent_report_notify_kind_fix,,운영에만 있음
+20261021041558,0050_project_members,0050_project_members.sql,같음
+20261021043212,0051_work_log_memo,0051_work_log_memo.sql,같음
+20261021045534,research_items_kinds_for_agents,,운영에만 있음
+20261021081111,0052_gdrive_company_account,0052_gdrive_company_account.sql,같음
+20261022093333,naver_api_hub_call,,운영에만 있음
+20261022100119,public_data_get_trim_key_and_tour_host,,운영에만 있음
+20261022132743,seoul_data_get_encode_path_hide_key,,운영에만 있음
+20261022145226,0053_chat_threads_reactions,0053_chat_threads_reactions.sql,같음
+20261022145825,juso_search_function,,운영에만 있음
+20261022150216,0053b_chat_reply_notify_kind,0053_chat_threads_reactions.sql,나눠 적용(번호 같음)
+20261022160000,0054_approval_kinds_split,0054_approval_kinds_split.sql,같음
+20261022170000,0055_drive_index_sync,0055_drive_index_sync.sql,같음
+20261023010000,0056_approval_activity,0056_approval_activity.sql,같음
+20261023020000,0057_ai_agents_schedules,0057_ai_agents_schedules.sql,같음
+20261023070536,juso_coord_and_key_status,,운영에만 있음
+20261023071315,research_secret_trim_names,,운영에만 있음
+20261023072404,juso_http_retry,,운영에만 있음
+20261023072517,geocode_queue_juso,,운영에만 있음
+20261023141636,congest_snapshot_v1,,운영에만 있음
+20261023142647,festival_weekend_v1,,운영에만 있음
+20261023154304,congest_v2_visitors_sitereport,,운영에만 있음
+20261028060607,0062_agent_live_draft,0062_agent_live_draft.sql,같음
+20261028134636,0063a_cash_ledger_tables,0063_cash_ledger.sql,나눠 적용(번호 같음)
+20261028134700,0063b_cash_ledger_lock_functions,0063_cash_ledger.sql,나눠 적용(번호 같음)
+20261028140158,0064_cash_recurring,0064_cash_recurring.sql,같음
+20261028141207,0065_attendance_punch,0065_attendance_punch.sql,같음
+20261029011513,0066_punch_device_fix,0066_punch_device_fix.sql,같음
+20261029012552,0067_research_dedupe,0067_research_dedupe.sql,같음
+20261029093155,0068_material_receipts,0068_material_receipts.sql,같음
+20261030044613,0069_payments_team_edit,0069_payments_team_edit.sql,같음
+20261030071138,web_inquiries_intake,,운영에만 있음
+20261030072205,web_inquiries_site,,운영에만 있음
+20261031091518,0071_mail_index,0071_mail_index.sql,같음
+20261031092849,0072_mail_match_keywords,0072_mail_match_keywords.sql,같음
+20261031111254,field_uploads,0073_field_uploads.sql,같음
+20261031114338,mail_files,0074_mail_files.sql,같음
+20261031132317,task_double_submit_guard,0075_task_double_submit_guard.sql,같음
+20261101024801,0076_drive_inbox,0076_drive_inbox.sql,같음
+20261101030947,0077_task_origin,0077_task_origin.sql,같음
+20261102061431,0078_client_tax_info,0078_client_tax_info.sql,같음
+20261102094428,0079_festival_links,0079_festival_links.sql,같음
+20261103031424,field_survey_ar2610_11,0079_field_survey.sql,비슷함(확인 필요)
+20261103033213,field_survey_realtime_merge,0080_field_survey_realtime.sql,비슷함(확인 필요)
+20261103044052,field_survey_audio,0081_field_survey_audio.sql,같음
+20261104082752,project_drive_files_url_check,0082_project_drive_files_url_check.sql,같음
+20261104102029,0083_android_signing_key,0083_android_signing_key.sql,같음
+20261104102103,0083b_android_key_set,0083_android_signing_key.sql,나눠 적용(번호 같음)
+20261104123644,0084_site_survey,0084_site_survey.sql,같음
+20261104131930,0085_outwork_anytime,0085_outwork_anytime.sql,같음
+20261104132047,0085b_outwork_not_late,0085_outwork_anytime.sql,나눠 적용(번호 같음)
+20261104132455,0086_approval_title_first,0086_approval_title_first.sql,같음
+20261104133549,0087_site_photos_plans,0087_site_photos_plans.sql,같음
+20261106000111,0088_slack_import,0088_slack_import.sql,같음
+20261106004813,0089_slack_auto_sync,0089_slack_auto_sync.sql,같음
+20261108082957,trend_checks_naver_proxy,,운영에만 있음
+20261112011849,0108_tax_invoice_settle,0108_tax_invoice_settle.sql,같음
+20261112031058,0109_tax_invoice_summaries,0109_tax_invoice_summaries.sql,같음
+20261112053703,0110_agent_client_reports,0110_agent_client_reports.sql,같음
+20261112054534,0111_agent_client_report_context,0111_agent_client_report_context.sql,같음
+20261112062346,0112_block_research_kinds,0112_block_research_kinds.sql,같음
+20261113001307,0116_mail_files_bill,0116_mail_files_bill.sql,같음
+20261115013255,0125_design_schema,0125_design_schema.sql,같음
+20261115013612,0126_design_project_info,0126_design_project_info.sql,같음
+20261115013809,0127_design_actions,0127_design_actions.sql,같음
+20261115022430,0128_design_estimate_rules,0128_design_estimate_rules.sql,같음
+20261115023556,0129_design_sections,0129_design_sections.sql,같음
+20261115023900,0130_design_files,0130_design_files.sql,같음
+20261115024118,0131_design_cost_lines,0131_design_cost_lines.sql,같음
+20261115031134,0132_design_plan,0132_design_plan.sql,같음
+20261115032738,0133_design_spec_items,0133_design_spec_items.sql,같음
+20261115054824,0134_design_spec_detail,0134_design_spec_detail.sql,같음
+20261115060107,0135_design_spec_images,0135_design_spec_images.sql,같음
+20261115062635,0136_design_renders,0136_design_renders.sql,같음
+20261115063501,0137_design_proposal_quotes,0137_design_proposal_quotes.sql,같음
+20261115091518,0138_design_g2b_vendors,0138_design_g2b_vendors.sql,같음
+20261116002125,weekly_reports,20261116090000_weekly_reports.sql,같음
+20261116022829,personal_assistants,20261116100000_personal_assistants.sql,같음
+20261116033305,assistant_settings,20261116110000_assistant_settings.sql,같음
+20261116060854,chat_alert_own_work_only,20261116130000_chat_alert_own_work_only.sql,같음
+20261116071557,topbar_events,20261116140000_topbar_events.sql,같음
+20261116141830,sales_desk_folds,20261116150000_sales_desk_folds.sql,같음
+20261116151541,push_only_current_owner,20261116160000_push_only_current_owner.sql,같음
+20261117011318,sales_dm_erase_request,20261117100500_sales_dm_erase_request.sql,같음
+20261117034000,ad_team_agents,20261116170000_ad_team_agents.sql,같음
+20261117035321,ad_team_approval_lookup,20261117090500_ad_team_approval_lookup.sql,같음
+20261117035729,sales_methods_learned,20261117100000_sales_methods_learned.sql,같음
+20261117040619,design_schedule_to_tasks,20261117090000_design_schedule_to_tasks.sql,같음
+20261117053018,sales_inquiry_prospects,20261117120000_sales_inquiry_prospects.sql,같음
+20261117053135,sales_inquiry_prospects_fix,20261117120000_sales_inquiry_prospects.sql,비슷함(확인 필요)
+20261117053245,sales_inquiry_prospects_names,20261117120000_sales_inquiry_prospects.sql,비슷함(확인 필요)
+20261117053533,sales_inquiry_prospects_consent_block,20261117120000_sales_inquiry_prospects.sql,비슷함(확인 필요)
+20261117062950,growth_instagram_publish,20261117130000_growth_instagram_publish.sql,같음
+20261117074051,design_price_refs,20261117140000_design_price_refs.sql,같음
+20261117082719,design_price_refs_keep_latest,20261117150500_design_price_refs_keep_latest.sql,같음
+20261117083223,design_price_refs_hide_zero,20261117160000_design_price_refs_hide_zero.sql,같음
+20261117083510,design_price_ref_suggest,20261117170000_design_price_ref_suggest.sql,같음
+20261117083529,design_price_ref_suggest_spec_order,20261117170000_design_price_ref_suggest.sql,비슷함(확인 필요)
+20261117085425,task_work_log,20261117150000_task_work_log.sql,같음
+20261117094923,signup_inactive_by_default,20261117180000_signup_inactive_by_default.sql,같음
+20261117095952,design_plan_library_and_proposal_boards,20261117200000_design_plan_library.sql,비슷함(확인 필요)
+20261117103131,security_hardening_20261117,,운영에만 있음
+20261117133106,project_covers,20261117201000_project_covers.sql,같음
+20261117133509,project_covers_tick,20261117201000_project_covers.sql,비슷함(확인 필요)
+20261117134301,sales_mail_candidate_date,20261117202000_sales_mail_candidate_date.sql,같음
+20261117140153,external_collab,20261117210000_external_collab.sql,같음
+20261117150605,public_data_bucket,20261118090000_public_data_bucket.sql,같음
+20261117222915,collab_room_company,20261118100000_collab_room_company.sql,같음
+20261117225555,desktop_releases_bucket,20261118110000_desktop_releases_bucket.sql,같음
+20261117234350,field_survey_close_anon_writes,20261117212000_field_survey_close_anon_writes.sql,같음
+20261118000456,profiles_identity_guard,20261117211000_profiles_identity_guard.sql,같음
+20261118035521,company_split,20261118120000_company_split.sql,같음
+20261118040644,sales_inquiry_threads,20261118141500_sales_inquiry_threads.sql,같음
+20261118040741,sales_strategy_edit,20261118130000_sales_strategy_edit.sql,같음
+20261118043218,sales_inquiry_thread_dismiss,,운영에만 있음
+20261118043854,sales_interviews,20261118153500_sales_interviews.sql,같음
+20261118060817,sales_interview_feed,20261118161500_sales_interview_feed.sql,같음
+20261118063143,design_price_ref_codes,20261118173000_design_price_ref_codes.sql,같음
+20261118063351,design_price_ref_code_registry,20261118174500_design_price_ref_code_registry.sql,같음
+20261118063903,design_price_ref_lighting_group,20261118180000_design_price_ref_lighting_group.sql,같음
+20261118072958,design_g2b_catalog,20261118190000_design_g2b_catalog.sql,같음
+20261118073817,design_g2b_item_classes_names,,운영에만 있음
+20261118073927,inquiry_owner,20261118200100_inquiry_owner.sql,같음
+20261118084440,project_status_consult,20261118191500_project_status_consult.sql,같음
+20261118131353,instagram_contact_capture,0118_instagram_contact_capture.sql,같음
+20261118132427,design_g2b_save_skip_unchanged,20261118194500_design_g2b_save_skip_unchanged.sql,같음
+20261118133117,design_g2b_mall_prices,20261118223000_design_g2b_mall_prices.sql,같음
+20261118133620,design_price_ref_codes_fast,20261118224500_design_price_ref_codes_fast.sql,같음
+20261118134549,design_ilwi,20261118233000_design_ilwi.sql,같음
+20261118154653,sales_interview_forms,20261119004500_sales_interview_forms.sql,같음
+20261118161103,gov_programs_module,20261119013000_gov_programs.sql,비슷함(확인 필요)
+20261118161128,gov_fit_eval_fix_notes,,운영에만 있음
+20261118161306,gov_fit_eval_v2_and_cron,,운영에만 있음
+20261118161334,interview_questions_admin,20261119011500_interview_questions_admin.sql,같음
+20261118162147,gov_programs_admin_only,20261119013000_gov_programs.sql,비슷함(확인 필요)
+20261118162601,gov_companies_two_profiles,,운영에만 있음
+20261118162643,admin_reports,20261118200000_admin_reports.sql,같음
+20261118162705,admin_overview_pro,20261119013000_admin_overview_pro.sql,같음
+20261118162726,gov_fit_eval_cert_noise,,운영에만 있음
+20261118163721,project_status_inquiry,20261119014000_project_status_inquiry.sql,같음
+20261118163745,project_status_inquiry_order,20261119014000_project_status_inquiry.sql,비슷함(확인 필요)
+20261118165013,gov_invest_docs_plan_drafts,20261119020000_gov_invest_docs_plan.sql,비슷함(확인 필요)
+20261118235248,inquiry_auto_project,20261119023000_inquiry_auto_project.sql,같음
+20261118235340,project_timeline,20261119024000_project_timeline.sql,같음
+20261118235431,quiet_group_rooms,20261119025000_quiet_group_rooms.sql,같음
+20261118235726,server_load_relief,20261119083000_server_load_relief.sql,같음
+20261119000737,sales_pulse_every_2min,,운영에만 있음
+20261119004211,gov_expert_agent,20261119093000_gov_expert_agent.sql,같음
+20261119004406,gov_overview_for,,운영에만 있음
+20261119011246,gov_agent_roster,20261119093000_gov_expert_agent.sql,비슷함(확인 필요)
+20261119011407,agent_schedule_prepare_definer,,운영에만 있음
+20261119013200,assistant_every_member,20261119100000_assistant_every_member.sql,같음
+20261119013423,drive_root_tidy_fn,20261119101000_drive_root_tidy.sql,비슷함(확인 필요)
+20261119020834,drive_root_tidy_cron,20261119101000_drive_root_tidy.sql,비슷함(확인 필요)
+20261119022053,project_contract_file,20261119103000_project_contract_file.sql,같음
+20261119042405,server_watchdog,20261119205000_server_watchdog.sql,같음
+20261119042453,g2b_light_collect,20261119210000_g2b_light_collect.sql,같음
+20261119042544,automation_boost,20261119211000_automation_boost.sql,같음
+20261119042936,capability_score,20261119212000_capability_score.sql,같음
+20261119043444,price_codes_by_key,20261119213000_price_codes_by_key.sql,같음
+20261119075524,cron_stagger_digest_merge,20261119220000_cron_stagger_digest_merge.sql,같음
+20261119085214,trend_videos,20261119223000_trend_videos.sql,같음
+20261119092505,merge_consult_into_inquiry,20261119224000_merge_consult_into_inquiry.sql,같음
+20261120000916,interview_form_files,20261120090000_interview_form_files.sql,같음
+20261120001059,interview_files_guest_select,,운영에만 있음
+20261120004022,trend_youtube_schedule,20261120093000_trend_youtube_schedule.sql,같음
+20261120021551,interview_agent,20261120100000_interview_agent.sql,같음
+20261120023040,chat_message_projects,20261120110000_chat_message_projects.sql,같음
+20261120024535,gov_bizinfo,20261120120000_gov_bizinfo.sql,같음
+20261120034712,assistant_evening,20261120130000_assistant_evening.sql,같음
+20261120040545,sales_pipeline,20261120140000_sales_pipeline.sql,같음
+20261120072232,mail_link_precise,20261120160000_mail_link_precise.sql,같음
+20261120072704,mail_link_precise_thread,20261120160000_mail_link_precise.sql,비슷함(확인 필요)
+20261120075209,project_boards,20261120170000_project_boards.sql,같음
+20261120081722,project_figma,20261120180000_project_figma.sql,같음
+20261120083004,instagram_token_refresh,20261120190000_instagram_token_refresh.sql,같음
+20261120084858,growth_channel_homepage,20261120200000_growth_channel_homepage.sql,같음
+20261120104910,ad_autopilot,20261120210000_ad_autopilot.sql,같음
+20261120105816,ad_autopilot_creatives,20261120220000_ad_autopilot_creatives.sql,같음
+20261120220410,ad_competitors,20261120230000_ad_competitors.sql,같음
+20261120223219,ad_autopilot_naver,20261121000000_ad_autopilot_naver.sql,같음
+20261121000446,mail_project_manual,20261121010000_mail_project_manual.sql,같음
+20261121021930,mail_link_security_definer_fix,,운영에만 있음
+20261121022552,instagram_oauth_reconnect,20261121020000_instagram_oauth_reconnect.sql,같음
+20261121024700,private_trigger_fns_security_definer,,운영에만 있음
+20261121035443,ad_meta_create,20261121030000_ad_meta_create.sql,같음
+20261122004430,ai_usage_ledger,20261122090000_ai_usage_ledger.sql,같음
+20261122134839,claude_routine_archive,,운영에만 있음
+20261122135201,api_agents,20261122000000_api_agents.sql,같음
+20261123015113,ad_agent,20261123100000_ad_agent.sql,같음
+20261123041032,api_agents_console_sessions,20261122000000_api_agents.sql,비슷함(확인 필요)
+20261123060920,models_sonnet_except_ceo_secretary,20261123150000_models_sonnet_except_ceo_secretary.sql,같음
+20261123063926,gov_expert_opus,20261123154000_gov_expert_opus.sql,같음
+20261123065036,mail_link_no_person_names,20261123160000_mail_link_no_person_names.sql,같음
+20261123090202,no_scheduled_ai_done_alerts,20261123180000_no_scheduled_ai_done_alerts.sql,같음
+20261125125622,drive_folder_ignore,20261125130000_drive_folder_ignore.sql,같음
+20261125125719,drive_folder_ignore_guard,20261125130000_drive_folder_ignore.sql,비슷함(확인 필요)
+20261125131258,io_budget_relief,20261125140000_io_budget_relief.sql,같음
+20261125141919,small_compute_tuning,20261125150000_small_compute_tuning.sql,같음
+20261125150833,work_hours_priority,20261125170000_work_hours_priority.sql,같음
+20261125232353,sales_on_request_only,20261125180000_sales_on_request_only.sql,같음
+20261127070236,video_edit_jobs,20261127160000_video_edit_jobs.sql,같음
+20261127070401,video_worker_token,20261127161000_video_worker_token.sql,같음
+20261127075631,marketing_flow,20261127170000_marketing_flow.sql,같음
+20261127084447,seo_agent,20261127173000_seo_agent.sql,같음
+20261127092840,chat_tag_skip_dm,20261127190000_chat_tag_skip_dm.sql,같음
+20261127093127,mail_link_venue_words,20261127191000_mail_link_venue_words.sql,같음
+20261127094009,marketing_flow_trend,20261127190000_marketing_flow_trend.sql,같음
+20261127095634,board_common_template,20261127200000_board_common_template.sql,같음
+20261127100720,figma_token_info,20261127210000_figma_token_info.sql,같음
+20261127100838,growth_schedule,20261127201500_growth_schedule.sql,같음
+20261127111552,marketing_creative_report,20261127213000_marketing_creative_report.sql,같음
+20261127113648,anthropic_credit_roll,20261127220000_anthropic_credit_roll.sql,같음
+20261127123911,marketing_creative_amounts,20261127230000_marketing_creative_amounts.sql,같음
+20261127130846,accounting_tax,20261127233000_accounting_tax.sql,같음
+20261127130904,accounting_tax_summary_key,20261127233000_accounting_tax.sql,비슷함(확인 필요)
+20261127131052,accounting_tax_paid_check,20261127233000_accounting_tax.sql,비슷함(확인 필요)
+20261127141858,collab_room_boards,20261127233000_collab_room_boards.sql,같음
+20261128011121,board_live_key,20261128090000_board_live_key.sql,같음
+20261128022613,agent_google_search,20261128110000_agent_google_search.sql,같음
+20261128024031,task_auto_project,20261128100000_task_auto_project.sql,같음
+20261128093344,api_agent_skills,20261128150000_api_agent_skills.sql,같음
+20261128121641,dev_intake_agent,20261128210000_dev_intake_agent.sql,같음
+20261128140825,media_popular,20261128230000_media_popular.sql,같음
+20261128141111,assistant_powers,20261128231000_assistant_powers.sql,같음
+20261128142238,media_ours,20261128233000_media_ours.sql,같음
+20261128143550,media_ours_slides,20261128233000_media_ours.sql,비슷함(확인 필요)
+20261128144203,assistant_pc,20261128235000_assistant_pc.sql,같음
+20261128160425,board_ai_connector,20261129010000_board_ai_connector.sql,같음
+20261128162049,company_library,20261129020000_company_library.sql,같음
+20261128165244,agent_menu_quiet_alerts,20261129030000_agent_menu_quiet_alerts.sql,같음
+20261129000707,admin_console_overview,20261129040000_admin_console_overview.sql,같음
+20261129003948,board_ai_scope_preview_console_cost,20261129050000_board_ai_scope_preview_console_cost.sql,같음
+20261129004224,board_preview_on_request,,운영에만 있음
+20261129015747,assistant_notes_board,20261129060000_assistant_notes_board.sql,같음
+20261129015953,assistant_learning,,운영에만 있음
+20261129135352,contact_kind,20261129070000_contact_kind.sql,같음
+20261129143337,kma_weather,20261129080000_kma_weather.sql,같음
+20261130133020,naver_mail_import,20261130220000_naver_mail_import.sql,같음
+20261130140016,media_popular_fresh,20261130231000_media_popular_fresh.sql,같음
+20261201052323,agent_acct_tax_calendar,20261201100000_agent_acct_tax_calendar.sql,같음
+20261201083709,project_category_design,20261201101500_project_category_design.sql,같음
+20261201094105,rls_initplan_two_policies,20261201180000_rls_initplan_two_policies.sql,같음
+20261202003634,notification_exact_links,20261202090000_notification_exact_links.sql,같음
+20261202141900,project_documents_estimates_contracts,,운영에만 있음
+20261202152619,project_docs,20261202120000_project_docs.sql,같음
+20261203054153,sales_ops_speed,20261203150000_sales_ops_speed.sql,같음
+20261203061032,sales_ops_pulse_jit_off,20261203153000_sales_ops_pulse_jit_off.sql,같음
+20261203064858,sales_prospects_contact_email_idx,20261203160000_sales_prospects_contact_email_idx.sql,같음
+20261203100243,project_order_lines,20261203170000_project_order_lines.sql,같음
+20261204053852,project_status_quote,20261204100000_project_status_quote.sql,같음
+20261204125836,order_lines_adj_amount,20261204110000_order_lines_adj_amount.sql,같음
+20261205013627,seo_auto_check,20261205100000_seo_auto_check.sql,같음
+20261205022613,seo_improve_mode,20261205110000_seo_improve_mode.sql,같음
+20261205062717,project_status_quoting,20261205120000_project_status_quoting.sql,같음
+20261205072701,project_status_proposal,20261205130000_project_status_proposal.sql,같음
+20261208031344,attendance_web_users,20261208090000_attendance_web_users.sql,같음
+20261210063427,payee_book,20261210090000_payee_book.sql,같음
+20261210095143,payee_bankbook,20261210100000_payee_bankbook.sql,같음
+20261211003956,project_progress_without_owner,20261211090000_project_progress_without_owner.sql,같음
+20261211070339,project_status_proposal_quote,20261211100000_project_status_proposal_quote.sql,같음
+20261211080037,rls_wrap_member_checks,20261211120000_rls_wrap_member_checks.sql,같음
+20261212041931,field_upload_per_person,20261212090000_field_upload_per_person.sql,같음
+20261212043258,field_upload_add_default_date,,운영에만 있음
+20261212070544,field_upload_shared_folder,20261212100000_field_upload_shared_folder.sql,같음
+20261212132428,field_previews,20261212230000_field_previews.sql,같음
+20261212144006,field_file_turns,20261212233000_field_file_turns.sql,같음
+20261213005844,field_upload_in_project,20261213100000_field_upload_in_project.sql,같음
+20261213021718,field_photos_move,,운영에만 있음
+,,0006_hr_records.sql,저장소에만 있음
+,,0007_schedule_leave_instructions.sql,저장소에만 있음
+,,0008_chat_read_receipts.sql,저장소에만 있음
+,,0009_web_push.sql,저장소에만 있음
+,,0011_chat_attachments.sql,저장소에만 있음
+,,0012_agent_people.sql,저장소에만 있음
+,,0015_agent_realtime.sql,저장소에만 있음
+,,0016_notes.sql,저장소에만 있음
+,,0017_project_nic.sql,저장소에만 있음
+,,0018_client_reports.sql,저장소에만 있음
+,,0019_agent_fleet.sql,저장소에만 있음
+,,0020_ads_dashboard.sql,저장소에만 있음
+,,0021_agent_fleet_rpc.sql,저장소에만 있음
+,,0022_ads_insights.sql,저장소에만 있음
+,,0023_org_mobile_attendance.sql,저장소에만 있음
+,,0024_attendance_rules.sql,저장소에만 있음
+,,0025_ops_rules.sql,저장소에만 있음
+,,0026_web_search.sql,저장소에만 있음
+,,0027_office_ip_attendance.sql,저장소에만 있음
+,,0028_contact_history.sql,저장소에만 있음
+,,0029_subscriptions.sql,저장소에만 있음
+,,0030_project_code.sql,저장소에만 있음
+,,0031_seo_checks.sql,저장소에만 있음
+,,0032_member_manager.sql,저장소에만 있음
+,,0033_weekday_alerts.sql,저장소에만 있음
+,,0034_chat_room_delete.sql,저장소에만 있음
+,,0035_project_drive_url.sql,저장소에만 있음
+,,0036_approval_minutes.sql,저장소에만 있음
+,,0037_exchange_files_edit_owner.sql,저장소에만 있음
+,,0039_finance_open_site_log_drive.sql,저장소에만 있음
+,,0080_project_room_closed.sql,저장소에만 있음
+,,0090_slack_realtime.sql,저장소에만 있음
+,,0091_tax_invoices.sql,저장소에만 있음
+,,0092_hr_bank_leave.sql,저장소에만 있음
+,,0093_ads_open_to_members.sql,저장소에만 있음
+,,0094_hr_rank.sql,저장소에만 있음
+,,0095_hr_self_update.sql,저장소에만 있음
+,,0096_leave_private.sql,저장소에만 있음
+,,0097_payments_delete_members.sql,저장소에만 있음
+,,0098_leave_past_records.sql,저장소에만 있음
+,,0099_chat_summaries_fast.sql,저장소에만 있음
+,,0100_personal_events.sql,저장소에만 있음
+,,0101_personal_events_done.sql,저장소에만 있음
+,,0102_dev_requests.sql,저장소에만 있음
+,,0103_agent_dev_requests_rpc.sql,저장소에만 있음
+,,0104_chat_room_members_edit.sql,저장소에만 있음
+,,0105_kakao_messages.sql,저장소에만 있음
+,,0106_ledger_import.sql,저장소에만 있음
+,,0107_marketing_desk.sql,저장소에만 있음
+,,0113_sales_pipeline.sql,저장소에만 있음
+,,0114_growth_workspace.sql,저장소에만 있음
+,,0115_growth_ai_budget.sql,저장소에만 있음
+,,0117_growth_approval_context.sql,저장소에만 있음
+,,0119_sales_briefing.sql,저장소에만 있음
+,,0120_sales_verification.sql,저장소에만 있음
+,,0121_sales_verification_fast_path.sql,저장소에만 있음
+,,0122_sales_strategy.sql,저장소에만 있음
+,,0123_sales_strategy_gateway.sql,저장소에만 있음
+,,0124_sales_strategy_output.sql,저장소에만 있음
+,,20261115090101_sales_evidence_history.sql,저장소에만 있음
+,,20261115090102_sales_desk.sql,저장소에만 있음
+,,20261115090103_sales_g2b_collection.sql,저장소에만 있음
+,,20261115090104_sales_preapproval.sql,저장소에만 있음
+,,20261115090105_sales_execution_packages.sql,저장소에만 있음
+,,20261115090106_sales_dispatch_queue.sql,저장소에만 있음
+,,20261115090107_sales_readiness.sql,저장소에만 있음
+,,20261115090108_sales_contact_evidence.sql,저장소에만 있음
+,,20261115090109_sales_mail_evidence.sql,저장소에만 있음
+,,20261115090110_sales_contact_discovery.sql,저장소에만 있음
+,,20261115090111_sales_reply_crm.sql,저장소에만 있음
+,,20261115090112_sales_crm_pipeline.sql,저장소에만 있음
+,,20261115090113_sales_followup_preparation.sql,저장소에만 있음
+,,20261115090114_sales_followup_research.sql,저장소에만 있음
+,,20261115090115_sales_event_brands.sql,저장소에만 있음
+,,20261115090116_sales_event_sources.sql,저장소에만 있음
+,,20261115090117_sales_news.sql,저장소에만 있음
+,,20261115090118_sales_news_brands.sql,저장소에만 있음
+,,20261115090119_sales_ai_quality.sql,저장소에만 있음
+,,20261115090120_sales_license_scope.sql,저장소에만 있음
+,,20261115090121_sales_dispatch_transport.sql,저장소에만 있음
+,,20261115090122_sales_brand_first_planning.sql,저장소에만 있음
+,,20261115090123_sales_brand_site.sql,저장소에만 있음
+,,20261115090124_sales_method_learning.sql,저장소에만 있음
+,,20261115090125_sales_need_scope.sql,저장소에만 있음
+,,20261115090126_sales_methods.sql,저장소에만 있음
+,,20261115090127_sales_bid_eligibility.sql,저장소에만 있음
+,,20261115090128_sales_bid_lookup_reuse.sql,저장소에만 있음
+,,20261115090129_sales_bid_evidence.sql,저장소에만 있음
+,,20261115090130_sales_public_inquiry_target.sql,저장소에만 있음
+,,20261115090131_sales_mail_noise.sql,저장소에만 있음
+,,20261115090132_sales_brand_site_recheck.sql,저장소에만 있음
+,,20261115090133_sales_news_keywords.sql,저장소에만 있음
+,,20261115090134_sales_private_contacts.sql,저장소에만 있음
+,,20261115090135_sales_ad_audience.sql,저장소에만 있음
+,,20261115090136_sales_round_the_clock.sql,저장소에만 있음
+,,20261115090137_sales_send_gate.sql,저장소에만 있음
+,,20261115090138_sales_private_first.sql,저장소에만 있음
+,,20261115090139_sales_test_package_schedule.sql,저장소에만 있음
+,,20261115090140_sales_approve_execute.sql,저장소에만 있음
+,,20261115090141_sales_private_discovery.sql,저장소에만 있음
+,,20261115090142_sales_ad_audience_purpose.sql,저장소에만 있음
+,,20261116120000_sales_ops_pulse.sql,저장소에만 있음
+,,20261116120100_sales_instagram_dm.sql,저장소에만 있음
+,,20261116120200_sales_target_refresh.sql,저장소에만 있음
+,,20261116120300_sales_preparation_retry.sql,저장소에만 있음
+,,20261116120400_sales_target_refresh_fix.sql,저장소에만 있음
+,,20261116120500_sales_draft_after_approval.sql,저장소에만 있음
+,,20261116120600_sales_followups_upcoming.sql,저장소에만 있음
+,,20261116120700_sales_reply_drafts_on.sql,저장소에만 있음
+,,20261116120800_sales_crew_wording.sql,저장소에만 있음
+,,20261116120800_sales_pre_event_targeting.sql,저장소에만 있음
+,,20261116120900_sales_friendly_followups.sql,저장소에만 있음
+,,20261117110000_sales_methods_from_skills.sql,저장소에만 있음
+,,20261117190000_close_open_reads_to_inactive.sql,저장소에만 있음
+,,20261118235500_design_g2b_night_schedule.sql,저장소에만 있음
+,,20261125160000_private_trigger_definer.sql,저장소에만 있음

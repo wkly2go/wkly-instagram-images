@@ -2,7 +2,8 @@
 
 type Role = 'admin' | 'member'
 
-export const TODAY_STATUSES = ['출근', '외근', '미팅', '재택', '휴가', '퇴근'] as const
+/** '현장' = 현장으로 바로 출근 (근태 기록의 '현장 직출' · 2026-12-13 대표 '현장도 만들어') */
+export const TODAY_STATUSES = ['출근', '외근', '현장', '미팅', '재택', '휴가', '퇴근'] as const
 export type TodayStatus = (typeof TODAY_STATUSES)[number]
 
 export interface Profile {
