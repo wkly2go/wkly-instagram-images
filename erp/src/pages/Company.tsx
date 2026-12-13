@@ -2,11 +2,11 @@
 //  - 자료 · 양식: 팀원 모두 보고 올림 ('관리자만 보기'로 올린 파일은 관리자에게만)
 //  - 프로그램 구독: 관리자만 (요금 · 결제일 · 계정 · 비밀번호는 넣지 않음)
 import { useRef, useState } from 'react'
-import { Download, Lock, Pencil, Plus, Trash2, Upload } from 'lucide-react'
+import { Download, FolderCheck, FolderUp, Lock, Pencil, Plus, Trash2, Upload } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
 import { todayKey } from '../lib/date'
 import { useRouter } from '../lib/router'
-import { COMPANIES, CYCLES, DOC_CATEGORIES, DOC_KINDS, MAX_FILE, daysLeft, docsFilter, fileSize, money, monthlyTotals, subProblem,
+import { COMPANIES, CYCLES, DOC_CATEGORIES, DOC_KINDS, MAX_FILE, daysLeft, docsFilter, driveWanted, fileSize, money, monthlyTotals, subProblem,
   type CompanyDoc, type CompanyDocInput, type CompanyName, type CompanySub, type CompanySubInput, type DocKind } from '../lib/companyApi'
 import { Chip, Empty, Modal, SectionHead } from '../components/ui'
 import './Company.css'
@@ -53,6 +53,13 @@ function Docs({ admin }: { admin: boolean }) {
     if (big) { toast(`'${big.name}' 은 50MB 를 넘어 올릴 수 없습니다.`); return }
     setPicked(arr.slice(0, 20))
   }
+  const [sending, setSending] = useState('')
+  const toDrive = async (d: CompanyDoc) => {
+    if (sending) return
+    setSending(d.id)
+    try { await api.companyDocToDrive(d); toast('드라이브 회사 자료실 폴더에 저장했습니다.'); bump() }
+    catch (e) { toast(e instanceof Error ? e.message : '드라이브에 저장하지 못했습니다.') } finally { setSending('') }
+  }
   const download = async (d: CompanyDoc) => {
     try {
       const url = URL.createObjectURL(await api.companyDocBlob(d))
@@ -91,6 +98,8 @@ function Docs({ admin }: { admin: boolean }) {
                   <tr key={d.id}>
                     <td className="c-title"><button type="button" className="company-file" title={`${d.file_name} 내려받기`} onClick={() => void download(d)}>{d.title}</button>
                       {d.admin_only && <span className="company-lock" title="관리자만 볼 수 있는 파일"><Lock size={11} /> 관리자만</span>}
+                      {d.drive_file_id && <span className="company-lock" title="구글 드라이브 '회사 자료실 (인트라넷)' 폴더에도 저장돼 있습니다"><FolderCheck size={11} /> 드라이브</span>}
+                      {driveWanted(d) && <button type="button" className="company-lock company-todrive" disabled={!!sending} title="구글 드라이브 '회사 자료실 (인트라넷)' 폴더에도 저장합니다" onClick={() => void toDrive(d)}><FolderUp size={11} /> {sending === d.id ? '저장 중' : '드라이브에 저장'}</button>}
                       {d.note && <i>{d.note}</i>}</td>
                     <td className="c-co">{d.company}</td>
                     <td className="c-file">{d.file_name.split('.').pop()?.toUpperCase()} · {fileSize(d.file_size)}</td>
@@ -126,8 +135,9 @@ function DocForm({ files, doc, admin, onClose }: { files?: File[]; doc?: Company
     setBusy(true)
     try {
       if (doc) await api.updateCompanyDoc(doc.id, v)
-      else for (const f of files ?? []) await api.addCompanyDoc(f, { ...v, title: one ? v.title : f.name.replace(/\.[^.]+$/, '') })
-      toast(doc ? '고쳤습니다.' : `${files?.length ?? 0}개를 올렸습니다.`); bump(); onClose()
+      let missed = 0
+      if (!doc) for (const f of files ?? []) if ((await api.addCompanyDoc(f, { ...v, title: one ? v.title : f.name.replace(/\.[^.]+$/, '') })).drive === false) missed++
+      toast(doc ? '고쳤습니다.' : missed ? `${files?.length ?? 0}개를 올렸습니다. ${missed}개는 드라이브에 저장하지 못했습니다 — 목록의 '드라이브에 저장'으로 다시 해 주세요.` : `${files?.length ?? 0}개를 올렸습니다.`); bump(); onClose()
     } catch (e) { toast(e instanceof Error ? e.message : '저장하지 못했습니다.'); bump() } finally { setBusy(false) }
   }
   return (
@@ -147,7 +157,7 @@ function DocForm({ files, doc, admin, onClose }: { files?: File[]; doc?: Company
         <label className="field"><span>메모</span><input className="input" value={v.note} maxLength={200} placeholder="예: 2026년 갱신본 · 제출용" onChange={e => set('note', e.target.value)} /></label>
         {admin && !doc && (
           <label className="company-switch"><input type="checkbox" className="nm-switch" checked={v.admin_only} onChange={e => set('admin_only', e.target.checked)} />
-            <span>관리자만 보기 {v.admin_only ? '— 팀원에게는 보이지 않습니다' : '— 꺼 두면 팀원 모두가 봅니다'}</span></label>
+            <span>관리자만 보기 {v.admin_only ? '— 팀원에게는 보이지 않고 드라이브에는 올리지 않습니다' : '— 꺼 두면 팀원 모두가 봅니다'}</span></label>
         )}
       </div>
     </Modal>

@@ -568,6 +568,24 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
       </span>
     )
   }
+  /** 카드결제 = 체크박스 (2026-12-13 대표 '카드결제 항목도 만들어') — 결제 한 건마다. 카드로 낸 건은 계산서 '해당 없음', 체크를 풀면 계산서 계약은 '미발행'으로 */
+  const cardBtn = (v: Vendor, label: string, cur: Payment, prefix?: string) => {
+    const on = !!cur.card_paid
+    const billed = !v.contractType || v.contractType === '세금계산서' || v.contractType === '계산서'
+    return (
+      <span key={cur.id} className={`vs-chk vs-card${on ? ' on' : ''}${prefix == null ? ' vs-tax' : ''}`} onClick={e => e.stopPropagation()}>
+        <label title={on ? `${label} 카드결제 · 체크를 풀면 표시를 지움` : `${label} 카드로 ${v.dir === '수금' ? '받았으면' : '결제했으면'} 체크`}>
+          <input type="checkbox" checked={on} disabled={busy} aria-label={`${v.payee} ${label} 카드결제`}
+            onChange={e => {
+              const next = e.target.checked
+              const tax = next ? (cur.tax_invoice === '미발행' ? { tax_invoice: '해당 없음' as const } : {}) : cur.tax_invoice === '해당 없음' && billed ? { tax_invoice: '미발행' as const } : {}
+              void run(() => api.savePayment({ id: cur.id, card_paid: next, ...tax }), next ? `${v.payee} ${label} 카드결제로 표시했습니다.` : '카드결제 표시를 지웠습니다.')
+            }} />
+          <span>{prefix == null ? '카드' : prefix}</span>
+        </label>
+      </span>
+    )
+  }
   const stageSum = (v: Vendor, label: string, cur: Payment | undefined, withTax = true) =>
     !cur ? (
       <span className="vs-empty">–</span>
@@ -587,6 +605,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                     : '예정'}
           </em>
           {withTax && taxBtn(v, label, cur)}
+          {withTax && cardBtn(v, label, cur)}
         </span>
         <label className={`vs-pay${isDone(cur) ? ' on' : ''}`} onClick={e => e.stopPropagation()} title={isDone(cur) ? '완료 표시 지우기' : `${v.dir === '수금' ? '입금' : '지급'}했으면 체크 → 처리 완료`}>
           <input type="checkbox" checked={isDone(cur)} disabled={busy} onChange={e => togglePaid(v, label, cur, e.target.checked)} aria-label={`${v.payee} ${label} ${v.dir === '수금' ? '입금' : '지급'} 완료`} />
@@ -608,6 +627,9 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
       ? Object.keys(v.months).sort().map(k => ({ label: monthStage(k), cur: v.months[k] as Payment | undefined }))
       : [{ label: '선금', cur: v.pre }, ...v.mids.map((cur, i) => ({ label: v.mids.length > 1 ? `중도${i + 1}` : '중도', cur: cur as Payment | undefined })), { label: '잔금', cur: v.bal }]
     ).filter((x): x is { label: string; cur: Payment } => !!x.cur && live(x.cur) && hasTax(x.cur))
+  const cardItems = (v: Vendor) =>
+    [{ label: '선금', cur: v.pre }, ...v.mids.map((cur, i) => ({ label: v.mids.length > 1 ? `중도${i + 1}` : '중도', cur: cur as Payment | undefined })), { label: '잔금', cur: v.bal }]
+      .filter((x): x is { label: string; cur: Payment } => !!x.cur && live(x.cur))
   const shown = sortVendors(
     vendors,
     v => {
@@ -622,6 +644,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
         est: estOf(v).length,
         taxMissing: tax.filter(x => x.cur.tax_invoice !== '발행').length,
         taxTotal: tax.length,
+        cardCount: monthly ? 0 : cardItems(v).filter(x => x.cur.card_paid).length,
         contract: v.contract,
         remain: v.contract ? Math.max(0, v.contract - v.paid) : null,
         stage: Object.fromEntries(
@@ -659,10 +682,10 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
     return rows.length ? Math.max(116, Math.ceil(Math.max(...rows.map(moneyW), ...totals.map(moneyW))) + 12) : 48
   }
   const contractW = Math.max(132, 36 + Math.ceil(Math.max(0, ...vendors.map(v => moneyW(v.contract ?? 0)), ...groups.map(g => moneyW(g.total) + 14))) + 12)
-  const WIDE_COLS = [42, 112, 96, 78, 76, 152, 86, 124, contractW] // 견적서 · 세금계산서 칸 = 체크 칸 + '올리기' 단추가 들어갈 폭
+  const WIDE_COLS = [42, 104, 86, 74, 88, 138, 86, 120, 62, contractW] // 견적서 · 세금계산서 칸 = 체크 칸 + '올리기' 단추가 들어갈 폭 · 카드결제 칸 = 체크 칸 + 단계 이름
   const wideNeed = WIDE_COLS.reduce((a, b) => a + b, 0) + stages.reduce((a, st) => a + stageW(st.key), 0) + 18
   const wide = !monthly && boxW >= wideNeed * 0.96
-  const span = (wide ? 10 : 4) + stages.length
+  const span = (wide ? 11 : 4) + stages.length
   const sortTh = (key: string, label: string, cls = '', extra?: React.ReactNode) => (
     <th key={key} className={cls || undefined} aria-sort={sort?.key === key ? (sort.desc ? 'descending' : 'ascending') : undefined}>
       {sortBtn(key, label)}
@@ -737,6 +760,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                 {sortTh('account', '계좌')}
                 {sortTh('est', '견적서')}
                 {sortTh('tax', '세금계산서')}
+                {sortTh('card', '카드결제')}
               </>
             ) : (
               <th>
@@ -768,6 +792,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
             const bb = bankbooks[payeeKey(v.payee)]
             const kind = [...new Set([v.category, v.title !== v.payee ? v.title : null, v.contractType].filter(Boolean))].join(' · ')
             const tax = wide ? taxItems(v) : []
+            const card = wide ? cardItems(v) : []
             return (
               <Fragment key={rowKey}>
                 <tr className={`vs-row ${v.dir === '수금' ? 'vs-in' : 'vs-out'}${open ? ' open' : ''}${rate != null && rate >= 100 ? ' vs-settled' : ''}`} onClick={() => setOpenKey(open ? null : v.key)}>
@@ -831,6 +856,9 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                         ) : (
                           <span className="vs-empty">–</span>
                         )}
+                      </td>
+                      <td className="vs-c-tax vs-c-card">
+                        {card.length ? card.map(x => cardBtn(v, x.label, x.cur, x.label)) : <span className="vs-empty">–</span>}
                       </td>
                     </>
                   ) : (
@@ -1132,6 +1160,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                       <td><span className="vs-empty">–</span></td>
                       <td className="vs-c-est"><span className="vs-empty">–</span></td>
                       <td className="vs-c-tax">{g.lines.length ? <span className="vs-none-tax" title="영수증이 붙은 줄 / 전체 줄">영수증 {g.proofs}/{g.lines.length}</span> : <span className="vs-empty">–</span>}</td>
+                      <td className="vs-c-tax vs-c-card"><span className="vs-empty">–</span></td>
                     </>
                   ) : (
                     <td className="vs-who">
@@ -1193,7 +1222,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
             const contract = vs.reduce((n, v) => n + (v.contract ?? 0), 0)
             return (
               <tr key={dir} className={`vs-total ${dir === '수금' ? 'vs-in' : 'vs-out'}`}>
-                <td colSpan={wide ? 7 : 2}>
+                <td colSpan={wide ? 8 : 2}>
                   <b>{dir === '지급' ? '매입 합계' : '매출 합계'}</b>
                   <span className="t-cap"> {vs.length + gs.length}곳 · 총 {manwon(all) || '0'}</span>
                 </td>

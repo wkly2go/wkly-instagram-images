@@ -398,8 +398,8 @@ function ProfilePanel({ summary, active }: { summary: Summary; active: TabKey })
   const confirmStatus = async () => {
     setPunching(true)
     try {
-      if (pick === '출근' || pick === '외근' || pick === '재택' || pick === '퇴근') {
-        const r = await api.punchAttendance(pick, accessSource())
+      if (pick === '출근' || pick === '외근' || pick === '현장' || pick === '재택' || pick === '퇴근') {
+        const r = await api.punchAttendance(pick === '현장' ? '현장 직출' : pick, accessSource())
         toast(`${pick} 확인 · ${hm(r.at) ?? ''}`)
       } else {
         await api.updateProfile(me.id, { today_status: pick })
@@ -427,7 +427,7 @@ function ProfilePanel({ summary, active }: { summary: Summary; active: TabKey })
     // 근태 기록을 불러올 시간을 조금 준 뒤, 그때도 출근 확인이 없으면 넣음
     const t = window.setTimeout(() => {
       if (autoPunched.current || attRef.current?.checkin_at) return
-      if (statusRef.current === '휴가' || statusRef.current === '외근' || statusRef.current === '재택') return
+      if (statusRef.current === '휴가' || statusRef.current === '외근' || statusRef.current === '현장' || statusRef.current === '재택') return
       const key = `wkly-auto-punch-${me.id}`
       const day = todayKey()
       try {

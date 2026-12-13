@@ -48,7 +48,7 @@ export function KindBadge({ kind }: { kind: LogKind | string }) {
   return <Badge tone={kind.startsWith('메일') ? 'yellow' : 'outline'}>{kind}</Badge>
 }
 
-const TODAY_TONE: Record<TodayStatus | '미출근', Tone> = { 출근: 'acid', 외근: 'yellow', 미팅: 'yellow', 재택: 'outline', 휴가: 'paper', 퇴근: 'paper', 미출근: 'gray' }
+const TODAY_TONE: Record<TodayStatus | '미출근', Tone> = { 출근: 'acid', 외근: 'yellow', 현장: 'yellow', 미팅: 'yellow', 재택: 'outline', 휴가: 'paper', 퇴근: 'paper', 미출근: 'gray' }
 export function TodayBadge({ status }: { status: TodayStatus | '미출근' }) {
   return <Badge tone={TODAY_TONE[status] ?? 'outline'}>{status}</Badge>
 }
@@ -231,7 +231,7 @@ export function Loading() {
 }
 
 /** 근태 상태 점 (출근 · 외근 · 미팅 · 재택 · 휴가 · 퇴근) — 사진 · 이름 옆 */
-const PRESENCE: Record<string, string> = { 출근: 'in', 외근: 'out', 미팅: 'out', 재택: 'home', 휴가: 'off', 퇴근: 'off' }
+const PRESENCE: Record<string, string> = { 출근: 'in', 외근: 'out', 현장: 'out', 미팅: 'out', 재택: 'home', 휴가: 'off', 퇴근: 'off' }
 export function Presence({ status, className = '' }: { status?: string | null; className?: string }) {
   if (!status) return null
   return <span className={`presence ${PRESENCE[status] ?? 'off'} ${className}`} title={status} aria-label={status} role="img" />
