@@ -1165,8 +1165,9 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
           )}
         </tbody>
         <tfoot>
-          {/* 합계 줄 (대표 지시 2026-11-06 "여기에 합계 금액"): 매입 · 매출 따로, 단계 칸마다 합계와 완료 · 남은 금액 */}
-          {(['지급', '수금'] as const).map(dir => {
+          {/* 합계 줄 (대표 지시 2026-11-06 "여기에 합계 금액"): 단계 칸마다 합계와 완료 · 남은 금액.
+              매출 합계 줄은 뺌 (2026-12-13 대표 '매출합계는 삭제해' — 다시 넣지 말 것 · 발주처 줄에 계약 · 잔금이 이미 있음) → 매입 합계만 */}
+          {(['지급'] as Payment['direction'][]).map(dir => {
             const vs = vendors.filter(v => v.dir === dir)
             const gs = dir === '지급' ? groups.filter(g => g.lines.length) : []
             if (!vs.length && !gs.length) return null
