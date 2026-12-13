@@ -8,9 +8,9 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Excalidraw, MainMenu, exportToBlob, exportToSvg } from '@excalidraw/excalidraw'
 import '@excalidraw/excalidraw/index.css'
 import { convertToExcalidrawElements } from '@excalidraw/excalidraw'
-import { ArrowLeft, LibraryBig, Frame, LayoutPanelTop, ChevronDown, ChevronUp, Copy, Download, FileDown, FileUp, Figma, Link2, Map as MapIcon, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, Plus, Presentation, Upload, Users, X } from 'lucide-react'
+import { ArrowLeft, LibraryBig, Frame, LayoutPanelTop, ChevronDown, ChevronUp, Copy, Download, FileDown, FileUp, Figma, FolderUp, Link2, Map as MapIcon, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, Plus, Presentation, Upload, Users, X } from 'lucide-react'
 import { Link } from '../lib/router'
-import { boardFilePath, boardLink, boardTitle, copyText, mergeElements, pool, saveDelay, sceneForSave, sceneSignature, type BoardElement, type BoardFileRef, type BoardScene } from '../lib/board'
+import { boardFilePath, boardLink, boardTitle, driveFileName, copyText, mergeElements, pool, saveDelay, sceneForSave, sceneSignature, type BoardElement, type BoardFileRef, type BoardScene } from '../lib/board'
 import type { BoardApi, BoardLive, BoardPeer, ProjectBoard } from '../lib/boardApi'
 import { collaboratorsOf, type CursorPeer, type CursorRoom } from '../lib/boardCursors'
 import { imagesToPdf } from '../lib/imagePdf'
@@ -65,9 +65,11 @@ export interface BoardEditorCoreProps {
   readOnly?: boolean
   /** 피그마 불러오기 창 (팀원 화면만 넘김) */
   figma?: (p: { projectId: string | null; onClose: () => void; onPick: (p: FigmaPicked[]) => void; onContent: (c: FigmaContent) => void }) => ReactNode
+  /** 드라이브에 저장 (팀원 화면만 넘김): 만든 PDF 를 그 프로젝트 드라이브에 올림 */
+  saveToDrive?: (file: File, projectId: string) => Promise<void>
 }
 
-export default function BoardEditorCore({ id, embedded = false, onClose, api, me, toast, guest = false, readOnly = false, figma }: BoardEditorCoreProps) {
+export default function BoardEditorCore({ id, embedded = false, onClose, api, me, toast, guest = false, readOnly = false, figma, saveToDrive }: BoardEditorCoreProps) {
   const wrap = useRef<HTMLDivElement>(null)
   const [full, setFull] = useState(false)
   const [figmaOpen, setFigmaOpen] = useState(false)
@@ -438,11 +440,11 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
   }
 
   /** PDF: 프레임(Excalidraw 프레임 도구)이 있으면 프레임마다 한 쪽, 없으면 보드 전체 한 쪽 */
-  const downloadPdf = async () => {
+  const buildPdf = async (): Promise<{ pdf: Uint8Array; frames: number } | null> => {
     const x = ex.current
-    if (!x) return
+    if (!x) return null
     const els = x.getSceneElements()
-    if (!els.length) { toast('보드가 비어 있습니다.'); return }
+    if (!els.length) { toast('보드가 비어 있습니다.'); return null }
     const frames = els.filter(e => e.type === 'frame' || e.type === 'magicframe').sort((a, b) => a.y - b.y || a.x - b.x)
     const pages: { jpeg: Uint8Array; width: number; height: number }[] = []
     const one = async (frame?: (typeof els)[number]) => {
@@ -451,17 +453,33 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
       pages.push({ jpeg: new Uint8Array(await blob.arrayBuffer()), width: bmp.width, height: bmp.height })
       bmp.close()
     }
+    if (frames.length) for (const f of frames) await one(f)
+    else await one()
+    return { pdf: imagesToPdf(pages, boardTitle(title)), frames: frames.length }
+  }
+  const downloadPdf = async () => {
     try {
-      if (frames.length) for (const f of frames) await one(f)
-      else await one()
-      const pdf = imagesToPdf(pages, boardTitle(title))
+      const r = await buildPdf()
+      if (!r) return
       const a = document.createElement('a')
-      a.href = URL.createObjectURL(new Blob([pdf], { type: 'application/pdf' }))
+      a.href = URL.createObjectURL(new Blob([r.pdf], { type: 'application/pdf' }))
       a.download = `${boardTitle(title)}.pdf`
       a.click()
       setTimeout(() => URL.revokeObjectURL(a.href), 2000)
-      toast(frames.length ? `프레임 ${frames.length}개를 ${frames.length}쪽 PDF 로 내려받았습니다.` : 'PDF 로 내려받았습니다. 프레임을 그리면 프레임마다 한 쪽이 됩니다.')
+      toast(r.frames ? `프레임 ${r.frames}개를 ${r.frames}쪽 PDF 로 내려받았습니다.` : 'PDF 로 내려받았습니다. 프레임을 그리면 프레임마다 한 쪽이 됩니다.')
     } catch (e) { toast(e instanceof Error ? e.message : 'PDF 를 만들지 못했습니다.') }
+  }
+  /** 드라이브에 저장: 같은 PDF 를 이 프로젝트의 드라이브(수신방 · 프로젝트 폴더 바로가기)에 새 파일로 올림 — 기존 파일은 안 건드림 */
+  const saveDrive = async () => {
+    if (!saveToDrive || !board?.project_id || busy) return
+    setBusy('드라이브에 저장 중')
+    try {
+      const r = await buildPdf()
+      if (!r) return
+      const file = new File([r.pdf], driveFileName(boardTitle(title), new Date()), { type: 'application/pdf' })
+      await saveToDrive(file, board.project_id)
+      toast(`프로젝트 드라이브에 저장했습니다 — ${file.name}`)
+    } catch (e) { toast(e instanceof Error ? e.message : '드라이브에 저장하지 못했습니다.') } finally { setBusy('') }
   }
 
   useEffect(() => {
@@ -990,6 +1008,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
         </span>}
         <button type="button" className="btn btn-outline btn-sm" onClick={() => void downloadPng()} disabled={!board}><Download size={13} /> PNG</button>
         <button type="button" className="btn btn-outline btn-sm" onClick={() => void downloadPdf()} disabled={!board} title="프레임마다 한 쪽 (프레임이 없으면 보드 전체 한 쪽)"><FileDown size={13} /> PDF</button>
+        {saveToDrive && <button type="button" className="btn btn-outline btn-sm" onClick={() => void saveDrive()} disabled={!board?.project_id || !!busy} title={board?.project_id ? '이 보드를 PDF 로 만들어 프로젝트 드라이브에 새 파일로 저장 (수신방 · 프로젝트 폴더에 바로가기)' : '공통 보드는 프로젝트 드라이브가 없습니다 — 프로젝트 보드에서 저장하세요'}><FolderUp size={13} /> {busy === '드라이브에 저장 중' ? busy : '드라이브에 저장'}</button>}
         <button type="button" className="btn btn-outline btn-sm" onClick={() => void downloadPptx()} disabled={!board || !!busy} title="페이지마다 슬라이드 한 장 · 글은 파워포인트에서 고칠 수 있음"><Presentation size={13} /> {busy === 'PPT 만드는 중' ? busy : 'PPT'}</button>
         <button type="button" className="btn btn-outline btn-sm" onClick={() => void downloadDoc('docx')} disabled={!board || !!busy} title="슬라이드의 글을 워드(docx)로 · 한글에서도 열림 · 도형 · 사진은 빠짐"><FileDown size={13} /> {busy === '워드 만드는 중' ? busy : '워드'}</button>
         <button type="button" className="btn btn-outline btn-sm" onClick={() => void downloadDoc('hwpx')} disabled={!board || !!busy} title="슬라이드의 글을 한글(hwpx)로 · 도형 · 사진은 빠짐"><FileDown size={13} /> {busy === '한글 만드는 중' ? busy : '한글'}</button>
