@@ -212,3 +212,10 @@
 :is(#_#_, .vendor-scroll) .vs-cell .vs-chk { gap: 3px; }
 :is(#_#_, .vendor-scroll) .vs-cell .vs-up { height: 18px; padding: 0 3px; }
 :is(#_#_, .vendor-scroll) .vs-wide .vs-c-tax .vs-chk + .vs-chk { margin-top: 2px; }
+
+/* 누적 내역 묶음 줄 (쿠팡 · 노무비 · 운영비 — 2026-12-13): 단계 칸 자리를 한 칸으로 합쳐 '최근 날짜 · 줄 추가 · 영수증 올리기' */
+:is(#_#_, .vendor-scroll) .vs-list-name { font-weight: 600; color: var(--tx-title); }
+:is(#_#_, .vendor-scroll) td.vs-list-sum { text-align: left; white-space: normal; }
+:is(#_#_, .vendor-scroll) .vs-list-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+:is(#_#_, .vendor-scroll) .vs-list-last { color: var(--tx-sub); white-space: nowrap; margin-right: 2px; }
+.vs-adds { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }

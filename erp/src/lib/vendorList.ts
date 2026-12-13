@@ -1,0 +1,129 @@
+// 누적 내역 (2026-12-13 대표 지시 '쿠팡의 구매내역은 업체 하나에 리스트 누적되는 업데이트형으로 만들고 공사 부분은 자재 구매로 만들어,
+//  노무비도 동일한 구조로 만들어' · '쿠팡 및 운영비 등은 영수증 첨부하면 자동으로 기입되도록')
+//  - 선금 · 중도금 · 잔금으로 나누는 업체와 달리, 살 때마다 · 일할 때마다 한 줄씩 쌓이는 것은 한 줄(묶음)로 보이고 펼치면 목록
+//  - 줄 하나 = 결제(payments) 한 건 그대로 (새 줄은 stage '내역') → 결제 대장 · 장부 · 비서 도구는 예전처럼 읽음 · DB 구조 변경 없음
+//  - 쿠팡 = 구매처 이름으로 묶음(공사구분 '자재 구매') / 노무비 · 운영비 = 공사구분으로 묶음(줄마다 이름이 다름)
+//  - 경영업무(월별) 프로젝트에는 쓰지 않음 (그쪽은 월별 칸)
+import type { Payment } from './types'
+
+export const LIST_STAGE = '내역'
+export const MATERIAL_CATEGORY = '자재 구매'
+/** 공사구분 하나가 한 묶음이 되는 것 (줄마다 사람 · 가게 이름이 다름) */
+export const GROUP_CATEGORIES = ['노무비', '운영비']
+/** 이름만으로 누적 목록이 되는 구매처 — [알아보는 글, 묶음 이름] */
+const STORES: [RegExp, string][] = [[/쿠팡|coupang/i, '쿠팡']]
+
+const norm = (s: string) => s.replace(/\s|㈜|\(주\)|주식회사/g, '').toLowerCase()
+
+export interface ListDef {
+  key: string
+  /** store = 구매처 한 곳 · category = 공사구분 한 묶음 */
+  kind: 'store' | 'category'
+  name: string
+  category: string
+}
+export interface ListGroup extends ListDef {
+  /** 날짜 순 (오래된 것 위 · 새 줄이 아래에 쌓임) */
+  lines: Payment[]
+  total: number
+  paid: number
+  /** 영수증 · 증빙이 붙은 줄 수 */
+  proofs: number
+  last: string | null
+}
+
+/** 화면 아래 단추로 늘 열 수 있는 기본 묶음 */
+export const BASE_LISTS: ListDef[] = [
+  { key: 'store:쿠팡', kind: 'store', name: '쿠팡', category: MATERIAL_CATEGORY },
+  { key: 'cat:노무비', kind: 'category', name: '노무비', category: '노무비' },
+  { key: 'cat:운영비', kind: 'category', name: '운영비', category: '운영비' },
+]
+
+export const lineDate = (p: Pick<Payment, 'paid_date' | 'requested_date' | 'due_date' | 'created_at'>) => p.paid_date ?? p.requested_date ?? p.due_date ?? p.created_at.slice(0, 10)
+const live = (p: Payment) => p.status !== '취소' && !p.is_estimate
+
+/** 이 결제가 누적 내역이면 어느 묶음인지 (아니면 null = 선금 · 중도금 · 잔금 업체)
+ *  monthly(경영업무 · 월별 칸): 정기 입출금은 월별 칸에 그대로 두고, 쿠팡과 '내역'으로 넣은 줄(영수증 등)만 묶음 */
+export function listOf(p: Payment, monthly = false): ListDef | null {
+  if (p.direction !== '지급' || p.is_estimate) return null
+  const cat = (p.category ?? '').trim()
+  const listed = p.stage === LIST_STAGE
+  if (GROUP_CATEGORIES.includes(cat) && (!monthly || listed)) return { key: `cat:${cat}`, kind: 'category', name: cat, category: cat }
+  const payee = (p.payee ?? '').trim()
+  const store = STORES.find(([re]) => re.test(payee))
+  if (store) return { key: `store:${store[1]}`, kind: 'store', name: store[1], category: MATERIAL_CATEGORY }
+  if ((cat === MATERIAL_CATEGORY || listed) && payee) return { key: `store:${norm(payee)}`, kind: 'store', name: payee, category: cat || MATERIAL_CATEGORY }
+  return null
+}
+
+/** 결제를 '단계 업체'와 '누적 내역 묶음'으로 나눔 · extra = 아직 줄이 없어도 보일 묶음 */
+export function splitLists(payments: Payment[], extra: ListDef[] = [], monthly = false): { staged: Payment[]; groups: ListGroup[] } {
+  const staged: Payment[] = []
+  const map = new Map<string, ListGroup>()
+  const ensure = (d: ListDef) => {
+    let g = map.get(d.key)
+    if (!g) map.set(d.key, (g = { ...d, lines: [], total: 0, paid: 0, proofs: 0, last: null }))
+    return g
+  }
+  for (const p of payments) {
+    const d = listOf(p, monthly)
+    if (!d) staged.push(p)
+    else if (live(p)) ensure(d).lines.push(p)
+  }
+  for (const d of extra) ensure(d)
+  const groups = [...map.values()]
+  for (const g of groups) {
+    g.lines.sort((a, b) => lineDate(a).localeCompare(lineDate(b)) || a.created_at.localeCompare(b.created_at))
+    g.total = g.lines.reduce((n, p) => n + p.amount, 0)
+    g.paid = g.lines.filter(p => p.status === '완료' || !!p.paid_date).reduce((n, p) => n + p.amount, 0)
+    g.proofs = g.lines.filter(p => !!p.proof_url).length
+    g.last = g.lines.length ? lineDate(g.lines[g.lines.length - 1]) : null
+  }
+  const rank = (g: ListGroup) => (g.kind === 'store' ? 0 : 1 + GROUP_CATEGORIES.indexOf(g.category))
+  return { staged, groups: groups.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, 'ko')) }
+}
+
+export interface LineInput {
+  date: string
+  /** 사람 · 가게 이름 (공사구분 묶음에서만 — 구매처 묶음은 묶음 이름) */
+  payee?: string
+  title: string
+  amount: number
+  vat?: number
+  /** 이미 낸 돈인지 (카드 구매 · 영수증 = true) — 안 주면 구매처 · 운영비는 true, 노무비는 false */
+  paid?: boolean
+}
+
+/** 새 줄 → 저장할 결제 한 건 */
+export function lineDraft(g: ListDef, d: LineInput, projectId: string): Partial<Payment> {
+  const labor = g.category === '노무비'
+  const paid = d.paid ?? !labor
+  const payee = g.kind === 'store' ? g.name : (d.payee ?? '').trim() || g.name
+  return {
+    project_id: projectId,
+    direction: '지급',
+    payee,
+    category: g.category,
+    title: d.title.trim() || (g.kind === 'store' ? `${g.name} 구매` : g.category),
+    contract_type: labor ? '일용근로' : '카드',
+    stage: LIST_STAGE,
+    amount: Math.round(d.amount),
+    vat: Math.round(d.vat ?? 0),
+    tax_invoice: '해당 없음',
+    requested_date: d.date,
+    paid_date: paid ? d.date : null,
+    status: paid ? '완료' : '예정',
+  }
+}
+
+/** 같은 영수증을 두 번 넣지 않게: 같은 날 · 같은 금액 · (구매처 묶음이 아니면 같은 이름) */
+export function sameLine(lines: Payment[], d: { date: string; amount: number; payee?: string | null }): Payment | undefined {
+  const who = d.payee ? norm(d.payee) : ''
+  return lines.find(p => lineDate(p) === d.date && p.amount === Math.round(d.amount) && (!who || norm(p.payee ?? '') === who))
+}
+
+/** 영수증에서 읽은 가게 이름 → 어느 묶음에 넣을지 (쿠팡은 쿠팡, 나머지는 운영비) */
+export function listForStore(store: string | null): ListDef {
+  const hit = store ? STORES.find(([re]) => re.test(store)) : undefined
+  return hit ? BASE_LISTS[0] : BASE_LISTS[2]
+}
