@@ -1436,6 +1436,8 @@ export interface FieldUpload {
   category: string | null
   agent_note: string | null
   created_at: string
+  /** 프로젝트 드라이브의 현장사진 폴더에 저장된 현장 사진 (2026-12-13) — 아니면 취재 자료 폴더 */
+  in_project?: boolean
 }
 /** 메일 첨부 · 드라이브에 넣은 자료를 수신방에 분류해 저장한 것 */
 export interface MailFile {

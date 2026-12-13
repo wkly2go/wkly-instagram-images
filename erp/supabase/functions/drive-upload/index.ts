@@ -8,6 +8,7 @@
 //  - 2026-12-13 "폰으로 촬영한 현장사진을 구글드라이브 현장사진폴더에 자동 저장" · "구글드라이브와 인트라넷은 무조건 연동"
 //    mode 'site'       : 프로젝트 드라이브 폴더 / 03.현장일보 / 01.현장사진 / <YYMMDD>_현장사진 을 찾거나 만들고 그곳 이어 올리기 주소
 //                        (사진 · 영상만 · 새 폴더 · 새 파일만 만들고 기존 자료는 건드리지 않음)
+import { canonical } from '../field-photos-move/rules.ts'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
 
 const cors = {
@@ -80,7 +81,19 @@ async function child(token: string, name: string, parent: string): Promise<strin
   const all = await gd<{ files?: { id: string; name: string }[] }>(token, `files?${new URLSearchParams({ q: `mimeType = '${FOLDER}' and trashed = false and '${parent}' in parents`, fields: 'files(id,name)', pageSize: '200', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' })}`)
   const same = all.files?.find(f => f.name.normalize('NFC') === name.normalize('NFC'))
   if (same) return same.id
-  return (await gd<{ id: string }>(token, 'files?fields=id&supportsAllDrives=true', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, mimeType: FOLDER, parents: [parent] }) })).id
+  const made = (await gd<{ id: string }>(token, 'files?fields=id&supportsAllDrives=true', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, mimeType: FOLDER, parents: [parent] }) })).id
+  // 2026-12-13: 두 휴대폰이 같은 순간에 그날 첫 장을 올리면 같은 이름 폴더가 둘 생김 → 먼저 생긴 것 하나만 쓰고, 방금 만든 빈 폴더는 휴지통으로
+  try {
+    await new Promise(r => setTimeout(r, 500))
+    const list = await gd<{ files?: { id: string; name: string; createdTime?: string }[] }>(token, `files?${new URLSearchParams({ q: `mimeType = '${FOLDER}' and trashed = false and '${parent}' in parents`, fields: 'files(id,name,createdTime)', pageSize: '200', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' })}`)
+    const first = canonical(list.files ?? [], name)
+    if (!first || first === made) return made
+    const inside = await gd<{ files?: { id: string }[] }>(token, `files?${new URLSearchParams({ q: `'${made}' in parents and trashed = false`, fields: 'files(id)', pageSize: '1', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' })}`)
+    if (!inside.files?.length) await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(made)}?supportsAllDrives=true`, { method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) }).catch(() => undefined)
+    return first
+  } catch {
+    return made
+  }
 }
 /** 같은 프로젝트 · 같은 날 폴더는 한 번만 찾음 (함수가 살아 있는 동안) */
 const siteFolderMemo = new Map<string, { id: string; at: number }>()

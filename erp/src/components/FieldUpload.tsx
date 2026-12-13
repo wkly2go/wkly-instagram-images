@@ -12,6 +12,7 @@ import { useApp, useAsync } from '../lib/app'
 import { ensureDriveFolder, folderUrl, isHiddenName, uploadLarge } from '../lib/gdrive'
 import type { FieldUpload as Upload } from '../lib/types'
 import { uploaders } from '../lib/fieldPhotos'
+import { isFieldPhotoRow } from '../lib/cameraSave'
 import { previewOf } from '../lib/fieldPreview'
 import { useExplorerToken } from './DriveExplorer'
 import { useDriveToken } from './DriveFiles'
@@ -30,7 +31,8 @@ export function FieldUploadBox() {
   const browserToken = useDriveToken()
   const ex = useExplorerToken(browserToken)
   const { data: root } = useAsync(() => api.fieldUploadFolder(), [], null as string | null)
-  const { data: recent } = useAsync(() => api.listFieldUploads(12).catch(() => [] as Upload[]), [version], [] as Upload[])
+  // 이 목록은 팝업 취재 자료만 — 프로젝트 현장 사진(휴대폰 '촬영' + 프로젝트)은 현장 실측 › 현장 사진에서 봄 (2026-12-13 '구분해야해')
+  const { data: recent } = useAsync(() => api.listFieldUploads(48).then(r => r.filter(u => !isFieldPhotoRow(u)).slice(0, 12)).catch(() => [] as Upload[]), [version], [] as Upload[])
   const { data: projects } = useAsync(() => api.listProjects(), [], [])
   const open = useMemo(() => projects.filter(p => p.status === '문의' || p.status === '제안 · 견적' || p.status === '진행').sort((a, b) => (a.code ?? '').localeCompare(b.code ?? '')), [projects])
 

@@ -7,9 +7,20 @@ export const CAMERA_PROJECT_KEY = 'wkly-camera-project'
 /** stored when the user picks '프로젝트 없음' on purpose — an empty value means 'never chosen' and gets the recent project */
 export const CAMERA_NO_PROJECT = '-'
 
-/** 분류 이름: 프로젝트가 있으면 '연번 이름', 없으면 '<이름> 현장 사진' */
+/**
+ * 2026-12-13 대표 '현장 사진은 각 프로젝트별 현장 사진 폴더에 저장하고 취재자료는 팝업 취재 자료야 구분해야해':
+ *  - 현장 사진 = 프로젝트를 고른 촬영 → 그 프로젝트 드라이브의 03.현장일보/01.현장사진/<YYMMDD>_현장사진
+ *  - 팝업 취재 자료 = 프로젝트 없이 고른 촬영 · 취재 자료 올리기 화면 → 취재 자료 폴더
+ * 둘을 섞지 말 것. 휴대폰 '촬영'이 기록에 남기는 메모(서버 함수 field-photos-move/rules.ts 와 같아야 함 — 시험이 확인).
+ */
+export const CAMERA_MEMOS = ['휴대폰 카메라', '휴대폰 앨범']
+
+/** 현장 사진 기록인가 (프로젝트 폴더에 있거나, 프로젝트가 정해진 휴대폰 촬영이라 곧 옮겨질 것) — 취재 자료 목록에서는 뺌 */
+export const isFieldPhotoRow = (u: { in_project?: boolean | null; project_id: string | null; memo: string | null }) => !!u.in_project || (!!u.project_id && CAMERA_MEMOS.includes(u.memo ?? ''))
+
+/** 분류 이름: 프로젝트가 있으면 '연번 이름'(현장 사진), 없으면 '<이름> 팝업 취재'(취재 자료 폴더) */
 export function cameraLabel(project: { code?: string | null; name: string } | null, who: string): string {
-  const label = project ? clean(project.code ? `${project.code} ${project.name}` : project.name) : `${clean(who) || '팀원'} 현장 사진`
+  const label = project ? clean(project.code ? `${project.code} ${project.name}` : project.name) : `${clean(who) || '팀원'} 팝업 취재`
   return label.slice(0, 60)
 }
 
