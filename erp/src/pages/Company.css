@@ -59,3 +59,14 @@
 .subs-table tr.ended td, .subs-table tr.ended b { color: var(--tx-sub); }
 @container (max-width: 900px) { .subs-table .s-who { display: none; } .subs-table .s-acct { width: 26%; } }
 @container (max-width: 640px) { .subs-table .s-acct, .subs-table .s-co { display: none; } .subs-table .s-amt { width: 112px; } .subs-table .s-due { width: 70px; } .subs-table th, .subs-table td { padding: 6px 8px; } }
+
+.company-lock { white-space: nowrap; }
+.company-todrive { background: none; font: inherit; color: var(--tx-body); cursor: pointer; }
+.company-todrive:disabled { cursor: default; color: var(--tx-sub); }
+/* 휴대폰: 자료 줄이 오른쪽으로 잘리지 않게 — 이름 한 줄, 그 아래 회사 · 파일 · 올린 사람 · 단추 */
+@media (max-width: 640px) {
+  .company-table:not(.subs), .company-table:not(.subs) tbody { display: block; }
+  .company-table:not(.subs) tr { display: flex; flex-wrap: wrap; align-items: center; }
+  .company-table:not(.subs) .c-title { flex: 1 1 100%; width: auto; }
+  .company-table:not(.subs) .c-act { width: auto; margin-left: auto; }
+}

@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { daysLeft, docPath, docsFilter, money, monthlyTotals, subProblem, type CompanyDoc, type CompanySub } from '../src/lib/companyRules.ts'
+import { daysLeft, docPath, driveWanted, docsFilter, money, monthlyTotals, subProblem, type CompanyDoc, type CompanySub } from '../src/lib/companyRules.ts'
 
 const sub = (o: Partial<CompanySub>): CompanySub => ({ id: 'x', name: 'A', company: '공통', plan: '', amount: 0, currency: 'KRW', cycle: '월', renew_on: null, account: '', pay_with: '', used_by: '', url: '', memo: '', active: true, updated_at: '', ...o })
 
@@ -31,4 +31,10 @@ test('files land in the folder that matches who may see them', () => {
   assert.match(sql, /name like 'admin\/%' and \(select public\.is_admin\(\)\)/)
   assert.match(sql, /not admin_only or \(select public\.is_admin\(\)\)/)
   assert.doesNotMatch(sql, /password|비밀번호 text/i)
+})
+
+test('드라이브 저장 대상: 팀원 모두 보는 자료 중 아직 드라이브에 없는 것만', () => {
+  assert.equal(driveWanted({ admin_only: false, drive_file_id: null }), true)
+  assert.equal(driveWanted({ admin_only: false, drive_file_id: 'f1' }), false)
+  assert.equal(driveWanted({ admin_only: true, drive_file_id: null }), false)
 })

@@ -19,6 +19,7 @@ export type CompanySubInput = Omit<CompanySub, 'id' | 'updated_at'>
 export interface CompanyDoc {
   id: string; kind: DocKind; category: string; company: CompanyName; title: string; note: string
   file_path: string; file_name: string; file_size: number; mime: string; admin_only: boolean; created_by: string | null; created_at: string
+  drive_file_id?: string | null; drive_url?: string | null
 }
 export interface CompanyDocInput { kind: DocKind; category: string; company: CompanyName; title: string; note: string; admin_only: boolean }
 
@@ -63,3 +64,6 @@ export function docsFilter(docs: readonly CompanyDoc[], f: { kind: DocKind | '�
     && (!q || `${d.title} ${d.category} ${d.file_name} ${d.note}`.toLowerCase().includes(q)))
 }
 
+
+/** 드라이브에도 저장할 자료인가 — '관리자만 보기'는 보관함에만 (드라이브는 팀원 화면이 회사 계정으로 읽을 수 있음) */
+export const driveWanted = (d: Pick<CompanyDoc, 'admin_only' | 'drive_file_id'>): boolean => !d.admin_only && !d.drive_file_id

@@ -8,6 +8,9 @@
 //  - 2026-12-13 "폰으로 촬영한 현장사진을 구글드라이브 현장사진폴더에 자동 저장" · "구글드라이브와 인트라넷은 무조건 연동"
 //    mode 'site'       : 프로젝트 드라이브 폴더 / 03.현장일보 / 01.현장사진 / <YYMMDD>_현장사진 을 찾거나 만들고 그곳 이어 올리기 주소
 //                        (사진 · 영상만 · 새 폴더 · 새 파일만 만들고 기존 자료는 건드리지 않음)
+//  - 2026-12-13 회사 자료실 (드라이브 연동 규칙)
+//    mode 'company'    : '회사 자료실 (인트라넷)'/<회사>/<구분>/<분류> 폴더를 찾거나 만들고 그곳 이어 올리기 주소
+//                        (팀원 모두가 보는 자료만 · 새 폴더 · 새 파일만 · '관리자만 보기' 파일은 화면이 부르지 않음)
 import { canonical } from '../field-photos-move/rules.ts'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
 
@@ -114,6 +117,21 @@ async function inboxRoot(token: string): Promise<string> {
   await sb.from('app_settings').upsert({ key: 'mail_inbox_folder', value: made, updated_at: new Date().toISOString() })
   return made
 }
+const COMPANY_ROOT = '회사 자료실 (인트라넷)'
+const COMPANIES = ['공통', '아트리어', '더위클리']
+const DOC_KINDS = ['자료', '양식']
+/** 회사 자료실 맨 위 폴더 — 처음 한 번 만들고 기억. 내 드라이브 맨 위 정리(drive-tidy)가 '자료정리'로 옮기지 않게 그대로 둘 목록에 넣음 */
+async function companyRoot(token: string): Promise<string> {
+  const id = await setting('company_drive_folder')
+  if (id) return id
+  const made = (await ensure(token, COMPANY_ROOT, 'root'))!
+  await sb.from('app_settings').upsert({ key: 'company_drive_folder', value: made, updated_at: new Date().toISOString() })
+  const { data } = await sb.from('app_settings').select('value').eq('key', 'drive_root_keep').maybeSingle()
+  const keep = data?.value as { ids?: string[]; names?: string[] } | null
+  if (keep && Array.isArray(keep.ids) && !keep.ids.includes(made))
+    await sb.from('app_settings').update({ value: { ...keep, ids: [...keep.ids, made], names: [...(keep.names ?? []), COMPANY_ROOT] }, updated_at: new Date().toISOString() }).eq('key', 'drive_root_keep')
+  return made
+}
 interface P { id: string; code: string | null; name: string; client_id: string | null; drive_url: string | null; clients: { name: string } | null }
 async function project(id: string): Promise<P | null> {
   const { data } = await sb.from('projects').select('id,code,name,client_id,drive_url,clients(name)').eq('id', id).maybeSingle()
@@ -142,8 +160,26 @@ Deno.serve(async req => {
   const caller = createClient(URL_, ANON, { global: { headers: { Authorization: authorization } }, auth: { persistSession: false } })
   const { data: member } = await caller.rpc('is_active_member')
   if (member !== true) return json({ error: '팀원만 쓸 수 있습니다.' }, 403)
-  const b = (await req.json().catch(() => ({}))) as { mode?: string; day?: string; project_id?: string; file_id?: string; folder_id?: string; kind?: string; name?: string; mime?: string; size?: number; parent?: string; origin?: string }
+  const b = (await req.json().catch(() => ({}))) as { company?: string; doc_kind?: string; category?: string; mode?: string; day?: string; project_id?: string; file_id?: string; folder_id?: string; kind?: string; name?: string; mime?: string; size?: number; parent?: string; origin?: string }
   const origin = b.origin && ORIGINS.test(b.origin) ? b.origin : req.headers.get('Origin') ?? ''
+  // ── 회사 자료실 (팀원 모두가 보는 자료 · 양식)
+  if (b.mode === 'company') {
+    try {
+      if (!b.name || typeof b.size !== 'number') return json({ error: '파일 정보가 없습니다.' }, 400)
+      if (!COMPANIES.includes(b.company ?? '') || !DOC_KINDS.includes(b.doc_kind ?? '')) return json({ error: '회사 · 구분이 맞지 않습니다.' }, 400)
+      const token = await accessToken()
+      const root = await companyRoot(token)
+      const co = await child(token, b.company!, root)
+      const kd = await child(token, b.doc_kind!, co)
+      const cat = clean(b.category ?? '', 60)
+      const folder = b.category?.trim() ? await child(token, cat, kd) : kd
+      const url = await session(token, origin, { name: b.name, mime: b.mime, size: b.size }, folder)
+      if (!url) return json({ error: '올리기 주소를 받지 못했습니다.' }, 502)
+      return json({ url, folder_id: folder })
+    } catch (e) {
+      return json({ error: e instanceof Error ? e.message : '회사 자료실 폴더 준비 실패' }, 500)
+    }
+  }
   // ── 휴대폰 현장 사진 · 영상 → 프로젝트 드라이브의 현장사진 폴더
   if (b.mode === 'site') {
     try {
