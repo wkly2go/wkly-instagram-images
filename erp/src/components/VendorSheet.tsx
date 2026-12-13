@@ -10,7 +10,7 @@ import './VendorSheet.css'
 import { byMonth, monthKey, monthStage, shiftDate, shiftMonth } from '../lib/monthlyPay'
 import { VAT_MODES, loadVatModes, saveVatMode, vatFromInput, vatInputValue, vatModeOf, vatSwitch, type VatMode } from '../lib/vatMode'
 import { midRenames, sortMids } from '../lib/midOrder'
-import { vendorContract } from '../lib/vendorContract'
+import { inclFromSupply, supplyFromIncl, vendorContract } from '../lib/vendorContract'
 import { loadVendorSort, nextSort, saveVendorSort, softBreaks, sortVendors, type VendorSort } from '../lib/vendorSort'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Copy, FileText, Plus, Upload, X } from 'lucide-react'
@@ -299,7 +299,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
     // 계약만 있고 아직 결제가 없는 업체
     for (const l of lines) {
       if (!l.payee || usedLines.has(l.id)) continue
-      out.push({ key: `line|${l.id}`, dir: '지급', payee: l.payee, category: l.category, title: l.item ?? l.category, contractType: null, bank: null, account: null, holder: null, invoice: null, items: [], line: l, mids: [], months: {}, contract: l.contract_amount != null ? Math.round(l.contract_amount * 1.1) : null, paid: 0 })
+      out.push({ key: `line|${l.id}`, dir: '지급', payee: l.payee, category: l.category, title: l.item ?? l.category, contractType: null, bank: null, account: null, holder: null, invoice: null, items: [], line: l, mids: [], months: {}, contract: l.contract_amount != null ? inclFromSupply(l.contract_amount) : null, paid: 0 })
     }
     // 발주처(매출) 줄은 기본으로 둠 (2026-12-02 대표 '발주처와 계약관계와 입출금에 관한 내용이 기본 값으로') — 수금 결제가 아직 없어도
     //  발주처 이름 · 매출 계약 금액 · 선금/중도금/잔금 입금 칸이 보이고, 칸에 금액을 넣으면 그때 결제 한 줄이 생김. 경영업무(월별)는 제외
@@ -395,7 +395,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
   const saveContract = (v: Vendor, patchIncl: { contract_amount?: number | null; memo?: string | null }) =>
     void run(async () => {
       // 매출은 화면 = 공급가 그대로, 매입은 화면 부가세 포함 → 저장 공급가(÷1.1)
-      const toSupply = (n: number) => (v.dir === '수금' ? n : Math.round(n / 1.1))
+      const toSupply = (n: number) => (v.dir === '수금' ? n : supplyFromIncl(n))
       const patch = { ...patchIncl, ...(patchIncl.contract_amount !== undefined ? { contract_amount: patchIncl.contract_amount == null ? null : toSupply(patchIncl.contract_amount) } : {}) }
       if (v.dir === '수금' && patch.contract_amount !== undefined) {
         await api.saveFinance({ project_id: projectId, contract_amount: patch.contract_amount, budget_cost: finance?.budget_cost ?? null, target_margin: finance?.target_margin ?? null, memo: finance?.memo ?? null })
@@ -479,7 +479,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
     const ok = await run(async () => {
       let lineId: string | null = null
       if (d.dir === '지급' && (contract || d.memo.trim())) {
-        const l = await api.saveBudgetLine({ project_id: projectId, category: d.category.trim() || '미분류', payee, item: d.title.trim() || null, budget_amount: 0, sort_order: lines.length + 1, contract_amount: contract ? Math.round(contract / 1.1) : null, memo: d.memo.trim() || null })
+        const l = await api.saveBudgetLine({ project_id: projectId, category: d.category.trim() || '미분류', payee, item: d.title.trim() || null, budget_amount: 0, sort_order: lines.length + 1, contract_amount: contract ? supplyFromIncl(contract) : null, memo: d.memo.trim() || null })
         lineId = l.id
       }
       if (amount) {
@@ -760,7 +760,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
             const tax = wide ? taxItems(v) : []
             return (
               <Fragment key={rowKey}>
-                <tr className={`vs-row ${v.dir === '수금' ? 'vs-in' : 'vs-out'}${open ? ' open' : ''}`} onClick={() => setOpenKey(open ? null : v.key)}>
+                <tr className={`vs-row ${v.dir === '수금' ? 'vs-in' : 'vs-out'}${open ? ' open' : ''}${rate != null && rate >= 100 ? ' vs-settled' : ''}`} onClick={() => setOpenKey(open ? null : v.key)}>
                   <td>
                     <span className={`vs-dir ${v.dir === '수금' ? 'in' : 'out'}`}>{v.dir === '수금' ? '매출' : '매입'}</span>
                   </td>
@@ -1108,7 +1108,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
             const count = `${g.lines.length}건`
             return (
               <Fragment key={key}>
-                <tr className={`vs-row vs-out vs-list${open ? ' open' : ''}`} onClick={() => setOpenKey(open ? null : key)}>
+                <tr className={`vs-row vs-out vs-list${open ? ' open' : ''}${g.total > 0 && left <= 0 ? ' vs-settled' : ''}`} onClick={() => setOpenKey(open ? null : key)}>
                   <td>
                     <span className="vs-dir out">매입</span>
                   </td>

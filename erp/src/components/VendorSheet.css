@@ -219,3 +219,10 @@
 :is(#_#_, .vendor-scroll) .vs-list-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 :is(#_#_, .vendor-scroll) .vs-list-last { color: var(--tx-sub); white-space: nowrap; margin-right: 2px; }
 .vs-adds { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+/* 정산이 모두 끝난 줄은 회색 (2026-12-13 대표 '정산 모두 끝난 항목은 그레이로 표현해'): 계약만큼 다 주고받은 업체 줄 · 다 지급한 누적 내역 묶음.
+   글자 · 금액 · 구분 배지 · 왼쪽 띠를 회색으로 — 빠진 계산서 같은 빨강 경고는 그대로 둠 */
+:is(#_#_#_, .vendor-scroll) tr.vs-settled > td { background: color-mix(in srgb, var(--ink-soft) 30%, transparent); color: var(--ink-mid); }
+:is(#_#_#_, .vendor-scroll) tr.vs-settled > td:first-child { box-shadow: inset 3px 0 0 var(--ink-soft); }
+:is(#_#_#_, .vendor-scroll) tr.vs-settled :is(.vs-money, .vs-name-link, .vs-list-name, .vs-alldone, .vs-day, .vs-up, b, a, button, input, select, label, span, em, dt, dd):not(.miss, .miss *, .vs-dir) { color: var(--ink-mid); }
+:is(#_#_#_, .vendor-scroll) tr.vs-settled .vs-dir { background: var(--ink-mid); }

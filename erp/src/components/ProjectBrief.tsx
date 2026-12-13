@@ -3,6 +3,7 @@
 //   - 맨 위 한 줄 = 지금 가장 먼저 볼 것, 아래 칩 = 일정 · 할 일 · 돈 · 협력업체 · 현장 판정
 //   - [보고서] 를 누르면 같은 자리에서 전체 보고서(인쇄 가능)로 펼침
 //   - 일정 빠른 입력: "11/5 목공 마감 @박서연" · "11/5~11/8 설치" · "내일 실측" 처럼 한 줄 → 할 일 · 일정이 바로 생김
+import { inclFromSupply } from '../lib/vendorContract'
 import { useMemo, useState } from 'react'
 import { CalendarPlus, FileText, Printer } from 'lucide-react'
 import { useAction, useApp, useAsync } from '../lib/app'
@@ -61,7 +62,7 @@ export function ProjectBrief({ project }: { project: Project }) {
     const payWeek = out.filter(p => isOpen(p) && p.due_date && p.due_date >= today && p.due_date <= addDays(today, 7))
     const vendors = new Set(out.map(p => (p.payee ?? p.title).trim()))
     const noAcc = new Set(out.filter(p => isOpen(p) && !p.account_no && p.contract_type !== '카드').map(p => p.payee ?? p.title))
-    const contractSum = Math.round(lines.reduce((n, l) => n + (l.contract_amount ?? 0), 0) * 1.1)
+    const contractSum = lines.reduce((n, l) => n + (l.contract_amount != null ? inclFromSupply(l.contract_amount) : 0), 0)
     const paidOut = out.filter(isDone).reduce((n, p) => n + p.amount, 0)
     const crew = logs.reduce((n, l) => n + l.labor.reduce((a, x) => a + (x.day || 0) + (x.night || 0), 0), 0)
     const matIn = Math.round(moves.filter(x => x.status !== '취소' && x.kind !== '출고').reduce((n, x) => n + (x.kind === '반품' ? -1 : 1) * x.qty * x.unit_price, 0) * 1.1)
