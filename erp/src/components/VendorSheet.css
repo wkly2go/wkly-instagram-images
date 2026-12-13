@@ -165,3 +165,35 @@
 .vs-edit .vf-grid > .vf-field:nth-child(8) { flex: 1.9 1 124px; }
 .vs-edit .vf-grid > .vf-field.wide:last-child { flex: 1.2 1 90px; }
 .vs-edit .vf-grid > .vf-field :is(input, select) { padding-left: 6px; padding-right: 6px; }
+
+/* 2026-12-13 '견적서와 세금계산서 열을 만들어 · 모든 항목을 열을 만들어서 분류가능하게'
+   - 칸 머리 = 분류 단추 (고른 칸만 ▲▼) · 넓은 표(.vs-wide)는 항목마다 열 하나, 칸이 모자라면 예전 모음 칸
+   - 넓은 표의 단계 칸: 첫 줄 금액, 둘째 줄 체크 | 날짜 (계산서는 '세금계산서' 열로 옮김) */
+:is(#_, .vendor-scroll) .vs-sort { padding: 0; border: 0; background: none; color: inherit; font: inherit; white-space: nowrap; cursor: pointer; }
+:is(#_, .vendor-scroll) .vs-sort:hover { text-decoration: underline; text-underline-offset: 3px; }
+:is(#_, .vendor-scroll) .vs-sort.on { color: var(--tx-title); font-weight: 700; }
+:is(#_, .vendor-scroll) .vs-sort i { margin-left: 2px; font-style: normal; }
+:is(#_#_, .vendor-scroll) .vs-wide :is(th, td) { padding-left: 4px; padding-right: 4px; }
+:is(#_, .vendor-scroll) .vs-wide tbody td { text-align: left; }
+:is(#_, .vendor-scroll) .vs-wide tbody td:first-child { text-align: center; }
+:is(#_, .vendor-scroll) .vs-wide tbody td.num { text-align: right; }
+:is(#_, .vendor-scroll) .vs-wide td:is(.vs-c-name, .vs-c-acc, .vs-c-tax, .vs-c-est) { overflow: visible; }
+:is(#_, .vendor-scroll) .vs-wide .vs-c-name .vs-name-link { padding: 0; text-align: left; }
+:is(#_, .vendor-scroll) .vs-wide .vs-c-name .vs-alldone { display: inline-block; margin: 0 0 0 4px; }
+:is(#_, .vendor-scroll) .vs-wide .vs-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+:is(#_, .vendor-scroll) .vs-wide .vs-c-txt { color: var(--tx-body); }
+:is(#_, .vendor-scroll) .vs-wide .vs-c-acc > :is(.vs-bank, .vs-acc) { display: block; text-align: left; }
+:is(#_, .vendor-scroll) .vs-wide .vs-bank { color: var(--tx-sub); }
+:is(#_, .vendor-scroll) .vs-wide .vs-bank .vs-est { margin-left: 6px; }
+:is(#_, .vendor-scroll) .vs-wide .vs-est { white-space: nowrap; }
+:is(#_, .vendor-scroll) .vs-wide .vs-est-none { color: var(--tx-sub); text-decoration: none; border-bottom: 1px dashed var(--fx-stroke-strong); }
+:is(#_, .vendor-scroll) .vs-wide .vs-c-tax .vs-tax { display: block; text-align: left; white-space: nowrap; }
+:is(#_, .vendor-scroll) .vs-wide .vs-none-tax { color: var(--tx-sub); }
+:is(#_, .vendor-scroll) .vs-wide tbody td:not(.num) > .vs-empty { display: block; text-align: left; }
+:is(#_#_#_, .vendor-scroll) .vs-wide .vs-cell { justify-content: space-between; gap: 1px 4px; }
+:is(#_#_#_, .vendor-scroll) .vs-wide .vs-cell .vs-money { order: 0; flex: 1 0 100%; text-align: right; }
+:is(#_#_#_, .vendor-scroll) .vs-wide .vs-cell > :not(.vs-amt) { order: 1; margin-right: auto; }
+:is(#_#_#_, .vendor-scroll) .vs-wide .vs-cell .vs-day { order: 2; flex: none; }
+:is(#_, .vendor-scroll) .vs-wide .vs-c-name .vs-name-link { white-space: normal; }
+:is(#_#_, .vendor-scroll) .vs-wide tfoot .vs-split em { white-space: normal; text-align: right; }
+:is(#_, .vendor-scroll) .vs-wide .vs-pay { width: 22px; height: 22px; }
