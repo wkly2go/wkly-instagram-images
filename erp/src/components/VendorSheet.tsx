@@ -11,7 +11,8 @@ import { byMonth, monthKey, monthStage, shiftDate, shiftMonth } from '../lib/mon
 import { VAT_MODES, loadVatModes, saveVatMode, vatFromInput, vatInputValue, vatModeOf, vatSwitch, type VatMode } from '../lib/vatMode'
 import { midRenames, sortMids } from '../lib/midOrder'
 import { vendorContract } from '../lib/vendorContract'
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { loadVendorSort, nextSort, saveVendorSort, softBreaks, sortVendors, type VendorSort } from '../lib/vendorSort'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Copy, FileText, Plus, Upload, X } from 'lucide-react'
 import { useAction, useApp, useAsync } from '../lib/app'
 import type { ProjectDoc } from '../lib/api'
@@ -421,7 +422,25 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
     if (on) void run(() => api.savePayment({ id: cur.id, paid_date: todayKey(), status: '완료' }), `${v.payee} ${label} ${v.dir === '수금' ? '입금' : '지급'} 완료로 처리했습니다.`)
     else void run(() => api.savePayment({ id: cur.id, paid_date: null, status: '예정' }), `${v.payee} ${label} 완료 표시를 지웠습니다.`)
   }
-  const stageSum = (v: Vendor, label: string, cur: Payment | undefined) =>
+  const hasTax = (cur: Payment) => cur.tax_invoice === '발행' || cur.tax_invoice === '미발행'
+  /** 계산서 발행 · 받음 표시 (누르면 바뀜) — 좁은 표는 단계 칸 안, 넓은 표는 '세금계산서' 열 */
+  const taxBtn = (v: Vendor, label: string, cur: Payment, prefix?: string) => {
+    if (!hasTax(cur)) return null
+    const yes = v.dir === '수금' ? '발행' : '받음'
+    const no = v.dir === '수금' ? '미발행' : '미수취'
+    return (
+      <button key={cur.id} type="button" className={`vs-tax${cur.tax_invoice === '발행' ? ' on' : isDone(cur) ? ' miss' : ''}`} disabled={busy}
+        title={cur.tax_invoice === '발행' ? `${label} 계산서 ${yes}${cur.tax_invoice_date ? ` ${cur.tax_invoice_date}` : ''} · 누르면 표시를 지움` : `${label} 계산서 ${v.dir === '수금' ? '미발행' : '아직 못 받음'} · ${v.dir === '수금' ? '발행' : '받았으'}면 누르세요`}
+        onClick={e => {
+          e.stopPropagation()
+          const on = cur.tax_invoice !== '발행'
+          void run(() => api.savePayment({ id: cur.id, tax_invoice: on ? '발행' : '미발행', tax_invoice_date: on ? cur.tax_invoice_date ?? todayKey() : null }), on ? `${v.payee} ${label} 계산서 ${yes}으로 표시했습니다.` : '계산서 표시를 지웠습니다.')
+        }}>
+        {prefix == null ? `계산서 ${cur.tax_invoice === '발행' ? yes : no}` : `${prefix}${prefix ? ' ' : ''}${cur.tax_invoice === '발행' ? yes : no}`}
+      </button>
+    )
+  }
+  const stageSum = (v: Vendor, label: string, cur: Payment | undefined, withTax = true) =>
     !cur ? (
       <span className="vs-empty">–</span>
     ) : (
@@ -439,23 +458,104 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                     ? `${cur.due_date.slice(5).replace('-', '.')} 예정`
                     : '예정'}
           </em>
-          {(cur.tax_invoice === '발행' || cur.tax_invoice === '미발행') && (
-            <button type="button" className={`vs-tax${cur.tax_invoice === '발행' ? ' on' : isDone(cur) ? ' miss' : ''}`} disabled={busy}
-              title={cur.tax_invoice === '발행' ? `계산서 ${v.dir === '수금' ? '발행' : '받음'}${cur.tax_invoice_date ? ` ${cur.tax_invoice_date}` : ''} · 누르면 표시를 지움` : `계산서 ${v.dir === '수금' ? '미발행' : '아직 못 받음'} · ${v.dir === '수금' ? '발행' : '받았으'}면 누르세요`}
-              onClick={e => {
-                e.stopPropagation()
-                const on = cur.tax_invoice !== '발행'
-                void run(() => api.savePayment({ id: cur.id, tax_invoice: on ? '발행' : '미발행', tax_invoice_date: on ? cur.tax_invoice_date ?? todayKey() : null }), on ? `${v.payee} ${label} 계산서 ${v.dir === '수금' ? '발행' : '받음'}으로 표시했습니다.` : '계산서 표시를 지웠습니다.')
-              }}>
-              {cur.tax_invoice === '발행' ? `계산서 ${v.dir === '수금' ? '발행' : '받음'}` : `계산서 ${v.dir === '수금' ? '미발행' : '미수취'}`}
-            </button>
-          )}
+          {withTax && taxBtn(v, label, cur)}
         </span>
         <label className={`vs-pay${isDone(cur) ? ' on' : ''}`} onClick={e => e.stopPropagation()} title={isDone(cur) ? '완료 표시 지우기' : `${v.dir === '수금' ? '입금' : '지급'}했으면 체크 → 처리 완료`}>
           <input type="checkbox" checked={isDone(cur)} disabled={busy} onChange={e => togglePaid(v, label, cur, e.target.checked)} aria-label={`${v.payee} ${label} ${v.dir === '수금' ? '입금' : '지급'} 완료`} />
         </label>
       </span>
     )
+  // ── 칸 머리로 분류 (2026-12-13 대표 '견적서와 세금계산서 열을 만들어 · 모든 항목을 열을 만들어서 분류가능하게')
+  const [sort, setSort] = useState<VendorSort | null>(() => loadVendorSort())
+  const sortBy = (key: string) => {
+    const n = nextSort(sort, key)
+    saveVendorSort(n)
+    setSort(n)
+  }
+  const vendorNames = vendors.filter(x => x.dir !== '수금').map(x => x.payee)
+  const estOf = (v: Vendor) => (v.dir === '수금' ? clientEstimates(docs, vendorNames) : vendorEstimates(docs, v.payee))
+  /** 계산서가 필요한 결제 (단계 순서) */
+  const taxItems = (v: Vendor) =>
+    (monthly
+      ? Object.keys(v.months).sort().map(k => ({ label: monthStage(k), cur: v.months[k] as Payment | undefined }))
+      : [{ label: '선금', cur: v.pre }, ...v.mids.map((cur, i) => ({ label: v.mids.length > 1 ? `중도 ${i + 1}차` : '중도금', cur: cur as Payment | undefined })), { label: '잔금', cur: v.bal }]
+    ).filter((x): x is { label: string; cur: Payment } => !!x.cur && live(x.cur) && hasTax(x.cur))
+  const shown = sortVendors(
+    vendors,
+    v => {
+      const tax = taxItems(v)
+      return {
+        dir: v.dir,
+        payee: v.payee,
+        category: v.category ?? '',
+        title: v.title !== v.payee ? v.title ?? '' : '',
+        ctype: v.contractType ?? '',
+        bank: [v.bank, v.account].filter(Boolean).join(' '),
+        est: estOf(v).length,
+        taxMissing: tax.filter(x => x.cur.tax_invoice !== '발행').length,
+        taxTotal: tax.length,
+        contract: v.contract,
+        remain: v.contract ? Math.max(0, v.contract - v.paid) : null,
+        stage: Object.fromEntries(
+          stages.map(st => {
+            const cur = pick(v, st.key)
+            return [st.key, cur ? { rank: isDone(cur) ? 3 : isLate(cur) ? 0 : isToday(cur) ? 1 : 2, date: (isDone(cur) ? cur.paid_date : cur.due_date) ?? '' } : undefined]
+          }),
+        ),
+      }
+    },
+    sort,
+  )
+  // 칸 폭이 넉넉하면 항목마다 열 하나 (구분 · 업체 · 공사구분 · 항목 · 계약형태 · 계좌 · 견적서 · 세금계산서 · 계약금 · 단계),
+  // 모자라면 예전처럼 업체 칸에 모아 둠 — 옆으로 밀지 않음
+  const boxRef = useRef<HTMLDivElement>(null)
+  const [boxW, setBoxW] = useState(0)
+  useLayoutEffect(() => {
+    const el = boxRef.current
+    if (!el) return
+    setBoxW(el.clientWidth)
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => setBoxW(el.clientWidth))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  // 금액 글자 폭 어림 (숫자 · 쉼표 8.6px, 한글 14px) — 금액이 칸보다 넓어 옆 칸과 겹치지 않게 칸 폭을 금액에 맞춤
+  const moneyW = (n: number) => [...(manwon(n) || '0')].reduce((w, ch) => w + (/[가-힣]/.test(ch) ? 14 : 8.6), 0)
+  const stageAmounts = (k: string) => {
+    const by = (dir: Payment['direction']) => (k === 'midLast' ? vendors.filter(v => v.dir === dir).flatMap(v => v.mids) : vendors.filter(v => v.dir === dir).map(v => pick(v, k))).filter((p): p is Payment => !!p)
+    const rows = vendors.map(v => pick(v, k)).filter((p): p is Payment => !!p).map(p => p.amount)
+    return { rows, totals: (['지급', '수금'] as const).map(d => by(d).reduce((n, p) => n + p.amount, 0)).filter(Boolean) }
+  }
+  const stageW = (k: string) => {
+    const { rows, totals } = stageAmounts(k)
+    return rows.length ? Math.max(116, Math.ceil(Math.max(...rows.map(moneyW), ...totals.map(moneyW))) + 12) : 48
+  }
+  const contractW = Math.max(132, 36 + Math.ceil(Math.max(0, ...vendors.map(v => moneyW(v.contract ?? 0)))) + 12)
+  const WIDE_COLS = [42, 112, 96, 78, 76, 152, 58, 90, contractW]
+  const wideNeed = WIDE_COLS.reduce((a, b) => a + b, 0) + stages.reduce((a, st) => a + stageW(st.key), 0) + 18
+  const wide = !monthly && boxW >= wideNeed * 0.96
+  const span = (wide ? 10 : 4) + stages.length
+  const sortTh = (key: string, label: string, cls = '', extra?: React.ReactNode) => (
+    <th key={key} className={cls || undefined} aria-sort={sort?.key === key ? (sort.desc ? 'descending' : 'ascending') : undefined}>
+      {sortBtn(key, label)}
+      {extra}
+    </th>
+  )
+  const sortBtn = (key: string, label: string) => (
+    <button type="button" className={`vs-sort${sort?.key === key ? ' on' : ''}`} onClick={() => sortBy(key)} title={`${label} 기준으로 분류 · 다시 누르면 거꾸로 · 한 번 더 누르면 기본 순서`}>
+      {label}
+      {sort?.key === key && <i aria-hidden="true">{sort.desc ? '▼' : '▲'}</i>}
+    </button>
+  )
+  const accText = (v: Vendor) => [v.bank, v.account, v.holder ? `예금주 ${v.holder}` : null].filter(Boolean).join(' · ')
+  const holderShown = (v: Vendor) => (v.holder && !norm(v.holder).includes(norm(v.payee)) && !norm(v.payee).includes(norm(v.holder)) ? v.holder : null)
+  const copyAcc = (e: React.MouseEvent, v: Vendor) => {
+    e.stopPropagation()
+    void navigator.clipboard?.writeText(v.account!.replace(/[^\d-]/g, '')).then(
+      () => toast(`${v.payee} 계좌번호를 복사했습니다.`),
+      () => toast(v.account!),
+    )
+  }
   const field = (label: string, node: React.ReactNode, wide = false) => (
     <label className={`vf-field${wide ? ' wide' : ''}`}>
       <span>{label}</span>
@@ -485,27 +585,43 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
       )}
       <input ref={bbPick} type="file" hidden accept=".pdf,image/*,.heic,.heif" onChange={e => (void uploadBankbook(bbFor.current, e.target.files?.[0]), (e.target.value = ''))} />
       <input ref={estPick} type="file" hidden accept=".pdf,image/*,.heic,.heif,.doc,.docx,.hwp,.hwpx,.xls,.xlsx,.xlsm,.xlsb,.ods,.csv,.tsv,.txt,.zip" onChange={e => (void uploadVendorEstimate(estFor.current, e.target.files?.[0]), (e.target.value = ''))} />
-      <div className="vendor-scroll">
+      <div className="vendor-scroll" ref={boxRef}>
       {/* 옆으로 밀지 않음 (2026-12-11 대표 '스크롤로 이동하는 형태는 만들지마 · 항상 전체가 한 페이지에') — 칸 폭은 비율, 좁으면 칸 안에서 줄 바꿈 */}
-      <table className={`vendor-sum${stages.length > 6 ? ' vs-dense' : stages.length <= 3 ? ' vs-s3' : ''}`}>
+      <table className={`vendor-sum${stages.length > 6 ? ' vs-dense' : stages.length <= 3 ? ' vs-s3' : ''}${wide ? ' vs-wide' : ''}`}>
         <colgroup>
           {(() => {
-            const w = [56, 340, 200, ...stages.map(st => (vendors.some(v => pick(v, st.key)) ? 176 : 64)), 24] // 결제가 하나도 없는 단계 칸은 좁게 (여백 최소화)
+            const w = wide ? [...WIDE_COLS, ...stages.map(st => stageW(st.key)), 18] : [56, 340, 200, ...stages.map(st => (vendors.some(v => pick(v, st.key)) ? 176 : 64)), 24] // 결제가 하나도 없는 단계 칸은 좁게 (여백 최소화)
             const sum = w.reduce((a, b) => a + b, 0)
             return w.map((x, k) => <col key={k} style={{ width: `${((x / sum) * 100).toFixed(3)}%` }} />)
           })()}
         </colgroup>
         <thead>
           <tr>
-            <th>구분</th>
-            <th>업체 · 항목</th>
-            <th className="num">계약금</th>
+            {sortTh('dir', '구분')}
+            {wide ? (
+              <>
+                {sortTh('payee', '업체')}
+                {sortTh('category', '공사구분')}
+                {sortTh('title', '항목')}
+                {sortTh('ctype', '계약형태')}
+                {sortTh('account', '계좌')}
+                {sortTh('est', '견적서')}
+                {sortTh('tax', '세금계산서')}
+              </>
+            ) : (
+              <th>
+                {sortBtn('payee', '업체')} · {sortBtn('category', '항목')}
+              </th>
+            )}
+            <th className="num">
+              {sortBtn('contract', '계약')} · {sortBtn('remain', '잔금')}
+            </th>
             {stages.map(s => (
-              <th key={s.key} className="num">
-                {s.short ?? s.label}
+              <th key={s.key} className="num" aria-sort={sort?.key === `stage:${s.key}` ? (sort.desc ? 'descending' : 'ascending') : undefined}>
+                {sortBtn(`stage:${s.key}`, s.short ?? s.label)}
                 {!monthly && midCols > 1 && (s.key === 'midLast' || s.key === 'mid0') && (
                   <button type="button" className="vs-midfold" onClick={() => setMidsOpen(o => !o)} title={midsOpen ? '중도금을 마지막 차수만 보이게 접기' : `중도금 ${midCols}차까지 모두 펼치기`}>
-                    {midsOpen ? '접기' : `최종만 · 펼치기`}
+                    {midsOpen ? '접기' : wide ? '펼치기' : `최종만 · 펼치기`}
                   </button>
                 )}
               </th>
@@ -514,17 +630,76 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
           </tr>
         </thead>
         <tbody>
-          {vendors.map(v => {
+          {shown.map(v => {
             const rate = v.contract ? Math.round((v.paid / v.contract) * 100) : null
             const open = openKey === v.key
             const rowKey = `${v.key}:${v.items.map(p => p.updated_at).join()}:${v.line?.updated_at ?? ''}`
-            const est = v.dir === '수금' ? clientEstimates(docs, vendors.filter(x => x.dir !== '수금').map(x => x.payee)) : vendorEstimates(docs, v.payee)
+            const est = estOf(v)
+            const bb = bankbooks[payeeKey(v.payee)]
+            const kind = [...new Set([v.category, v.title !== v.payee ? v.title : null, v.contractType].filter(Boolean))].join(' · ')
+            const tax = wide ? taxItems(v) : []
             return (
               <Fragment key={rowKey}>
                 <tr className={`vs-row ${v.dir === '수금' ? 'vs-in' : 'vs-out'}${open ? ' open' : ''}`} onClick={() => setOpenKey(open ? null : v.key)}>
                   <td>
                     <span className={`vs-dir ${v.dir === '수금' ? 'in' : 'out'}`}>{v.dir === '수금' ? '매출' : '매입'}</span>
                   </td>
+                  {wide ? (
+                    <>
+                      <td className="vs-c-name">
+                        <button type="button" className="vs-name-link" onClick={e => (e.stopPropagation(), showPanel(), openVendor({ name: v.payee, clientId: v.items.find(live)?.client_id ?? null }))} title={`${v.payee} 상세 (오른쪽 칸)`}>
+                          {v.payee}
+                        </button>
+                        {rate != null && rate >= 100 && <b className="vs-alldone">완료</b>}
+                      </td>
+                      <td className="vs-c-txt" title={v.category ?? undefined}>{v.category ? <span className="vs-clamp">{softBreaks(v.category)}</span> : <span className="vs-empty">–</span>}</td>
+                      <td className="vs-c-txt" title={v.title !== v.payee ? v.title : undefined}>{v.title && v.title !== v.payee ? <span className="vs-clamp">{softBreaks(v.title)}</span> : <span className="vs-empty">–</span>}</td>
+                      <td className="vs-c-txt">{v.contractType ? softBreaks(v.contractType) : <span className="vs-empty">–</span>}</td>
+                      <td className="vs-c-acc">
+                        {v.account || bb ? (
+                          <>
+                            <span className="vs-bank">
+                              {[v.bank, holderShown(v) ? `(${holderShown(v)})` : null].filter(Boolean).join(' ')}
+                              {bb && (
+                                <button type="button" className="vs-est" title={`통장사본 열기 — ${docLabel(bb.name ?? '통장사본')}`} onClick={e => (e.stopPropagation(), openLink(bb.url))}>
+                                  통장
+                                </button>
+                              )}
+                            </span>
+                            {v.account && (
+                              <button type="button" className="vs-acc" title={`${accText(v)} — 누르면 계좌번호 복사`} onClick={e => copyAcc(e, v)}>
+                                {v.account}
+                              </button>
+                            )}
+                          </>
+                        ) : (
+                          <span className="vs-empty">–</span>
+                        )}
+                      </td>
+                      <td className="vs-c-est">
+                        {est[0] ? (
+                          <button type="button" className="vs-est" title={`견적서 열기 — ${docLabel(est[0].name)}${est.length > 1 ? ` (외 ${est.length - 1}개는 줄을 펼치면 보임)` : ''}`} onClick={e => (e.stopPropagation(), openLink(est[0].url))}>
+                            견적{est.length > 1 ? ` ${est.length}` : ''}
+                          </button>
+                        ) : v.dir === '지급' ? (
+                          <button type="button" className="vs-est vs-est-none" disabled={estUp != null} title={`${v.payee} 견적서가 없습니다 — 누르면 파일을 골라 올림`} onClick={e => (e.stopPropagation(), (estFor.current = v.payee), estPick.current?.click())}>
+                            {estUp?.payee === v.payee ? `${Math.round(estUp.ratio * 100)}%` : '올리기'}
+                          </button>
+                        ) : (
+                          <span className="vs-empty">–</span>
+                        )}
+                      </td>
+                      <td className="vs-c-tax">
+                        {tax.length ? (
+                          tax.map(x => taxBtn(v, x.label, x.cur, tax.length > 1 ? x.label : ''))
+                        ) : v.contractType && v.contractType !== '세금계산서' && v.contractType !== '계산서' ? (
+                          <span className="vs-none-tax">해당 없음</span>
+                        ) : (
+                          <span className="vs-empty">–</span>
+                        )}
+                      </td>
+                    </>
+                  ) : (
                   <td className="vs-who">
                     {/* 2026-12-12 '간결하게 · 가로 세로 정렬': line 1 = name + kind (same words shown once), line 2 = account + papers */}
                     <span className="vs-l1">
@@ -532,7 +707,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                         {v.payee}
                       </button>
                       {rate != null && rate >= 100 && <b className="vs-alldone">완료</b>}
-                      <em className="vs-kind" title={[...new Set([v.category, v.title !== v.payee ? v.title : null, v.contractType].filter(Boolean))].join(' · ')}>{[...new Set([v.category, v.title !== v.payee ? v.title : null, v.contractType].filter(Boolean))].join(' · ')}</em>
+                      <em className="vs-kind" title={kind}>{kind}</em>
                     </span>
                     {(v.account || bankbooks[payeeKey(v.payee)] || est[0]) && (
                       <span className="vs-l2">
@@ -568,6 +743,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                       </span>
                     )}
                   </td>
+                  )}
                   <td className="num">{v.contract ? (
                     <div className="vs-contract">
                       <span title={v.dir === '수금' ? '부가세 별도(공급가)' : '부가세 포함'}>계약 <b className="vs-money">{manwon(v.contract)}</b></span>
@@ -580,7 +756,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                     return (
                       <td key={s.key} className={`num${st}`}>
                         {s.key === 'midLast' && v.mids.length > 1 && <em className="vs-midn">{v.mids.length}차 · 앞 {v.mids.length - 1}건 접음</em>}
-                        {stageSum(v, s.key === 'midLast' ? `중도금 ${v.mids.length}차` : s.label, cur)}
+                        {stageSum(v, s.key === 'midLast' ? `중도금 ${v.mids.length}차` : s.label, cur, !wide)}
                       </td>
                     )
                   })}
@@ -588,7 +764,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                 </tr>
                 {open && (
                   <tr className={`vs-edit ${v.dir === '수금' ? 'vs-in' : 'vs-out'}`}>
-                    <td colSpan={4 + stages.length}>
+                    <td colSpan={span}>
                       <div className="vf">
                         <div className="vf-grid">
                           {field(
@@ -800,7 +976,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
           })}
           {vendors.length === 0 && (
             <tr>
-              <td colSpan={4 + stages.length} className="vs-none">
+              <td colSpan={span} className="vs-none">
                 아직 업체가 없습니다. 아래 「+ 업체 추가」로 넣어 주세요.
               </td>
             </tr>
@@ -821,12 +997,12 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
             const contract = vs.reduce((n, v) => n + (v.contract ?? 0), 0)
             return (
               <tr key={dir} className={`vs-total ${dir === '수금' ? 'vs-in' : 'vs-out'}`}>
-                <td colSpan={2}>
+                <td colSpan={wide ? 7 : 2}>
                   <b>{dir === '지급' ? '매입 합계' : '매출 합계'}</b>
                   <span className="t-cap"> {vs.length}곳 · 총 {manwon(all) || '0'}</span>
                 </td>
                 {/* 계약 · 잔금 · 지급(수금) · 미결제(미수)를 한 칸에 이름 | 금액 두 줄로 — 좁은 화면에서도 금액 끝자리가 잘리지 않게 (2026-12-11) */}
-                <td className="mono">
+                <td className="mono" colSpan={wide ? 2 : 1}>
                   <dl className="vs-sum">
                     {contract ? <><dt>계약</dt><dd><b className="vs-money">{manwon(contract)}</b></dd></> : null}
                     {contract ? <><dt>잔금</dt><dd><b className="vs-money">{manwon(Math.max(0, contract - vs.reduce((n, v) => n + (v.contract ? Math.min(v.paid, v.contract) : 0), 0))) || '0'}</b></dd></> : null}

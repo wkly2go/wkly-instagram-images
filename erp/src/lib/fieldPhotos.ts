@@ -80,6 +80,16 @@ export function siteFolders(rows: IndexLike[]): SiteFolder[] {
     .sort((a, b) => b.latest.localeCompare(a.latest) || b.path.localeCompare(a.path))
 }
 
+/**
+ * 휴대폰 촬영분은 프로젝트 드라이브의 현장사진 폴더에 저장되고 올린 기록(field_uploads)도 남으므로(2026-12-13),
+ * 드라이브 색인 쪽 폴더 목록에서는 이미 기록에 있는 파일을 빼 같은 사진이 두 번 보이지 않게 함. 빈 폴더는 목록에서 뺌
+ */
+export function withoutRecorded(folders: SiteFolder[], uploads: { files?: { id: string }[] | null }[]): SiteFolder[] {
+  const seen = new Set(uploads.flatMap(u => (u.files ?? []).map(f => f.id)))
+  if (!seen.size) return folders
+  return folders.map(g => ({ ...g, files: g.files.filter(f => !seen.has(f.id)) })).filter(g => g.files.length)
+}
+
 /** 브라우저가 재생할 때 쓸 형식 이름 — 아이폰 .mov(video/quicktime)는 그 이름으로 주면 크롬이 거절해서 mp4 로 알려 줌(속은 같은 H.264/HEVC) */
 export const playableType = (mime: string) => (!mime || mime === 'video/quicktime' || mime === 'video/x-m4v' ? 'video/mp4' : mime)
 

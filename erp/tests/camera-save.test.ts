@@ -39,3 +39,13 @@ test('album photos from several days are split into one folder per shooting day'
   assert.equal(days[0].files.length, 3) // 00:01 · missing time · future time → today
   assert.deepEqual(days[1].files.map(f => f.lastModified), [d11a, d11b])
 })
+
+test('드라이브 폴더가 연결된 프로젝트는 그 프로젝트의 현장사진 폴더로 (날짜는 한국 시각)', async () => {
+  const { hasDriveFolder, siteDay } = await import('../src/lib/cameraSave.ts')
+  assert.equal(hasDriveFolder({ drive_url: 'https://drive.google.com/drive/folders/1CfWhonQkGenxrpoEKJLJ9rakhWnrOwVN' }), true)
+  assert.equal(hasDriveFolder({ drive_url: 'https://drive.google.com/file/d/abc/view' }), false)
+  assert.equal(hasDriveFolder({ drive_url: null }), false)
+  assert.equal(hasDriveFolder(null), false)
+  // 2026-12-12 23:30 UTC = 한국 12월 13일 08:30
+  assert.equal(siteDay(Date.UTC(2026, 11, 12, 23, 30)), '261213')
+})

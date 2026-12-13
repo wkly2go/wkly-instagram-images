@@ -1735,6 +1735,17 @@ export function createSupabaseApi(url: string, key: string): Api {
       const { error } = await sb.from('field_file_turns').upsert({ file_id: id, turn, updated_at: new Date().toISOString() })
       if (error) throw new ApiError(error.message)
     },
+    async siteUploadStart(projectId, f) {
+      const { data, error } = await sb.functions.invoke('drive-upload', { body: { mode: 'site', project_id: projectId, ...f, origin: window.location.origin } })
+      const d = data as { url?: string; folder_id?: string; folder_name?: string; error?: string } | null
+      if (error || !d?.url || !d.folder_id) {
+        // 프로젝트에 드라이브 폴더가 없으면(no_folder) 취재 자료 폴더로 — 그 밖의 실패는 알림
+        const body = error && 'context' in error ? await (error.context as Response).clone().json().catch(() => null) as { error?: string } | null : d
+        if (body?.error === 'no_folder') return null
+        throw new ApiError(body?.error ?? '현장사진 폴더 준비에 실패했습니다.')
+      }
+      return { url: d.url, folder_id: d.folder_id, folder_name: d.folder_name ?? '현장사진' }
+    },
     async fieldUploadSession(f) {
       const { data, error } = await sb.functions.invoke('drive-upload', { body: { ...f, origin: window.location.origin } })
       return error ? null : ((data as { url?: string })?.url ?? null)
