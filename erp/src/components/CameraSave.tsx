@@ -7,22 +7,48 @@ import { Camera, Check, Images, Video, X } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
 import { ensureDriveFolder, folderUrl, uploadLarge } from '../lib/gdrive'
 import { previewOf } from '../lib/fieldPreview'
-import { CAMERA_PROJECT_KEY, cameraFileName, cameraFolder, cameraLabel, hasDriveFolder, isVideo, projectFromUrl, shotCount, shotDays, shotOn, siteDay } from '../lib/cameraSave'
-import type { Project } from '../lib/types'
+import { CAMERA_NO_PROJECT, CAMERA_PROJECT_KEY, PENDING_KEY, cameraFileName, cameraFolder, cameraLabel, hasDriveFolder, isVideo, pendingAdd, pendingDrop, pendingRead, projectFromUrl, recentProject, shotCount, shotDays, shotOn, siteDay, type PendingRecord } from '../lib/cameraSave'
+import type { FieldUpload, Project } from '../lib/types'
 import { ProjectOptions } from './ProjectOptions'
 
 type Step = { state: 'saving' | 'done' | 'fail'; text: string }
+
+// records waiting on this phone (file is in the drive, the list entry is not yet) — see lib/cameraSave PendingRecord
+const pendingLoad = (): PendingRecord[] => {
+  try {
+    return pendingRead(localStorage.getItem(PENDING_KEY))
+  } catch {
+    return []
+  }
+}
+const pendingStore = (list: PendingRecord[]) => {
+  try {
+    if (list.length) localStorage.setItem(PENDING_KEY, JSON.stringify(list))
+    else localStorage.removeItem(PENDING_KEY)
+  } catch {
+    /* private mode: the record is still tried right away */
+  }
+}
+const storedProject = (): string | null => {
+  try {
+    return localStorage.getItem(CAMERA_PROJECT_KEY)
+  } catch {
+    return null
+  }
+}
 
 export default function CameraSave({ shots, onMore, onVideo, onAlbum, onBurst, onClose }: { shots: File[]; onMore: () => void; onVideo?: () => void; onAlbum?: () => void; onBurst?: () => void; onClose: () => void }) {
   const { api, me, toast, bump } = useApp()
   const { data: projects } = useAsync(() => api.listProjects(), [], [] as Project[])
   const [project, setProject] = useState(() => {
-    try {
-      return projectFromUrl(window.location.pathname, window.location.search) ?? localStorage.getItem(CAMERA_PROJECT_KEY) ?? ''
-    } catch {
-      return ''
-    }
+    const s = storedProject()
+    return projectFromUrl(window.location.pathname, window.location.search) ?? (s === CAMERA_NO_PROJECT ? '' : s) ?? ''
   })
+  // true once the classification is known on purpose (project screen · picked before · picked now) — otherwise the recent project is used
+  const chosen = useRef(!!project || storedProject() === CAMERA_NO_PROJECT)
+  const asked = useRef(false)
+  // folders saved with no project while this sheet is open: picking a project right after ties them to it
+  const loose = useRef<string[]>([])
   const [step, setStep] = useState<Step>({ state: 'saving', text: '저장 준비 중…' })
   const [saved, setSaved] = useState(0)
   const seen = useRef<File[] | null>(null)
@@ -31,6 +57,20 @@ export default function CameraSave({ shots, onMore, onVideo, onAlbum, onBurst, o
   const chain = useRef<Promise<void>>(Promise.resolve())
   const projectsRef = useRef(projects)
   projectsRef.current = projects
+
+  // records left over from an earlier session (upload finished, list entry did not): send them again once
+  useEffect(() => {
+    const left = pendingLoad()
+    if (!left.length) return
+    void (async () => {
+      for (const e of left) {
+        const ok = await api.saveFieldUpload({ shot_on: e.shot_on, place: null, memo: e.memo, project_id: e.project_id, folder_id: e.folder_id, folder_url: e.folder_url, files: e.files, in_project: e.in_project }).then(() => true, () => false)
+        if (ok) pendingStore(pendingDrop(pendingLoad(), e.folder_id, e.files.map(f => f.id)))
+      }
+      bump()
+    })()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   useEffect(() => {
     if (!shots.length || seen.current === shots) return
@@ -47,7 +87,20 @@ export default function CameraSave({ shots, onMore, onVideo, onAlbum, onBurst, o
       let fellBack = false
       try {
         const now = Date.now()
-        const p = projectsRef.current.find(x => x.id === projectRef.current) ?? null
+        // 2026-12-13 '두명이 현장사진을 촬영 … 모두': this sheet is loaded by the first shot, so the project list was still empty when
+        // that shot was saved and it went to a separate no-project folder. Wait for the list, and when nothing was ever
+        // picked use the project this person shot for in the last day and a half.
+        const list = projectsRef.current.length ? projectsRef.current : await api.listProjects().catch(() => [] as Project[])
+        if (!projectRef.current && !chosen.current && !asked.current) {
+          asked.current = true
+          const recent = await Promise.race([api.listFieldUploads(12).catch(() => [] as FieldUpload[]), new Promise<FieldUpload[]>(r => setTimeout(() => r([]), 2500))])
+          const d = recentProject(recent, me.id, now)
+          if (d && !projectRef.current && !chosen.current && list.some(x => x.id === d)) {
+            projectRef.current = d
+            setProject(d)
+          }
+        }
+        const p = list.find(x => x.id === projectRef.current) ?? null
         // 2026-12-13 대표 '폰으로 촬영한 현장사진을 구글드라이브 현장사진폴더에 자동 저장': a project with a drive folder gets its shots in
         // <project folder>/03.현장일보/01.현장사진/<YYMMDD>_현장사진 (the server finds or makes it). No project · no folder → 취재 자료 folder as before.
         let toProject = hasDriveFolder(p)
@@ -87,6 +140,8 @@ export default function CameraSave({ shots, onMore, onVideo, onAlbum, onBurst, o
             const rows = pending
             await api.saveFieldUpload({ shot_on: shotOn(day.ms), place: null, memo, project_id: p?.id ?? null, folder_id: shoot, folder_url: folderUrl(shoot), files: rows, in_project: toProject })
             pending = pending.filter(x => !rows.includes(x))
+            pendingStore(pendingDrop(pendingLoad(), shoot, rows.map(x => x.id)))
+            if (!p && !loose.current.includes(shoot)) loose.current.push(shoot)
           }
           const send = async (f: File, i: number) => {
             if (!toProject) return uploadLarge(fieldTok, f, orig, (x: { name: string; mime: string; size: number; parent: string }) => api.fieldUploadSession(x))
@@ -108,6 +163,8 @@ export default function CameraSave({ shots, onMore, onVideo, onAlbum, onBurst, o
               done.push(row)
               if (g.id) {
                 pending.push(row)
+                // kept on this phone until the server took the record (sent again next time if the page closes now)
+                pendingStore(pendingAdd(pendingLoad(), { shot_on: shotOn(day.ms), memo, project_id: p?.id ?? null, folder_id: shoot, folder_url: folderUrl(shoot), in_project: toProject, files: [row] }))
                 await record().catch(() => undefined)
                 // small preview for the intranet list (best effort · never blocks the next shot)
                 void previewOf(f).then(b => (b ? api.saveFieldPreview(g.id, b) : undefined)).catch(() => undefined)
@@ -135,11 +192,29 @@ export default function CameraSave({ shots, onMore, onVideo, onAlbum, onBurst, o
 
   const pick = (id: string) => {
     setProject(id)
+    chosen.current = true
     try {
-      localStorage.setItem(CAMERA_PROJECT_KEY, id)
+      localStorage.setItem(CAMERA_PROJECT_KEY, id || CAMERA_NO_PROJECT)
     } catch {
       /* 저장 못 해도 이번 화면에서는 적용 */
     }
+    // shots just saved with no project belong to the project picked right after: tie them to it (drive files stay where they are)
+    // (after the running save: the first shot may still be uploading when the project is picked)
+    if (id)
+      void chain.current
+        .catch(() => undefined)
+        .then(async () => {
+          const folders = loose.current
+          if (!folders.length || projectRef.current !== id) return
+          loose.current = []
+          try {
+            if (!(await api.setFieldUploadProject(folders, id))) return
+            toast('방금 저장한 사진도 이 프로젝트에 묶었습니다.')
+            bump()
+          } catch {
+            loose.current = [...folders, ...loose.current]
+          }
+        })
   }
 
   return (

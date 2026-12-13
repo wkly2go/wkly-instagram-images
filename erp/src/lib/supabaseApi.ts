@@ -1750,6 +1750,12 @@ export function createSupabaseApi(url: string, key: string): Api {
       const { data, error } = await sb.functions.invoke('drive-upload', { body: { ...f, origin: window.location.origin } })
       return error ? null : ((data as { url?: string })?.url ?? null)
     },
+    async setFieldUploadProject(folderIds, projectId) {
+      if (!folderIds.length || !projectId) return 0
+      const { data, error } = await sb.from('field_uploads').update({ project_id: projectId }).in('folder_id', folderIds).is('project_id', null).select('id')
+      if (error) throw new ApiError(error.message)
+      return data?.length ?? 0
+    },
     async saveFieldUpload(row) {
       // 올린 사람마다 한 줄 · 덧붙이기는 DB 한 문장 안에서(여러 사람이 동시에 올려도 빠지지 않음)
       const { data, error } = await sb.rpc('field_upload_add', { p: row })

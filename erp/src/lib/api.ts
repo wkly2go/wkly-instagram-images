@@ -659,6 +659,8 @@ export interface Api extends SalesStrategyApi, SalesApi, GrowthApi, SalesReportA
   fieldUploadSession(f: { name: string; mime: string; size: number; parent: string }): Promise<string | null>
   /** 휴대폰 현장 사진 → 프로젝트 드라이브 '03.현장일보/01.현장사진/<YYMMDD>_현장사진' 이어 올리기 주소. 프로젝트 폴더가 없으면 null */
   siteUploadStart(projectId: string, f: { name: string; mime: string; size: number; day: string }): Promise<{ url: string; folder_id: string; folder_name: string } | null>
+  /** 프로젝트 없이 올린 묶음(폴더 id)을 프로젝트에 묶음 — 프로젝트가 비어 있는 기록만 · 드라이브 파일은 그대로 · 묶은 기록 수 */
+  setFieldUploadProject(folderIds: string[], projectId: string): Promise<number>
   saveFieldUpload(row: Pick<FieldUpload, 'shot_on' | 'place' | 'memo' | 'project_id' | 'folder_id' | 'folder_url' | 'files'> & { in_project?: boolean }): Promise<FieldUpload>
   gmailStatus(): Promise<{ connected: boolean; synced_at?: string; fetched?: number; saved?: number; failed?: number; pending?: boolean; backfill_pending?: boolean; refresh_pending?: boolean } | null>
   /** 프로젝트 메일 새로고침: 회사 메일함 최근 2일 바로 받기 (팀원 누구나 · 1분에 한 번) */

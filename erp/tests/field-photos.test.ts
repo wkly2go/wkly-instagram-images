@@ -61,3 +61,33 @@ test('휴대폰 촬영분은 기록과 드라이브 폴더 목록에 두 번 보
   const all = withoutRecorded(folders, [{ files: [{ id: 'f1' }, { id: 'f2' }] }, { files: null }])
   assert.deepEqual(all.map(g => g.path), ['AR/04.준공사진'])
 })
+
+test('one row per day: bundles from different folders and people merge, unrecorded drive files join their day', async () => {
+  const { dayGroups } = await import('../src/lib/fieldPhotos.ts')
+  const img = (id: string, name: string, by?: string) => ({ id, name, mime: 'image/jpeg', size: 1, ...(by ? { by } : {}) })
+  const rows = [
+    // same day, two folders (취재 자료 folder · project 현장사진 folder), two people
+    { shot_on: '2026-12-13', place: null, uploaded_by: 'kim', files: [img('a2', '261213_090116.jpg', 'park'), img('a1', '261213_082712.jpg', 'kim')] },
+    { shot_on: '2026-12-13', place: null, uploaded_by: 'park', files: [img('b1', '261213_101928.jpg', 'park'), img('a1', '261213_082712.jpg', 'kim')] },
+    { shot_on: '2026-12-12', place: '킨텍스', uploaded_by: 'park', files: [img('c1', '261212_100000.jpg')] },
+  ]
+  const folders = [
+    { path: '03.현장일보/01.현장사진/261213_현장사진', label: '', latest: '', files: [img('b1', '261213_101928.jpg'), img('x1', '261213_102243.jpg')] },
+    { path: '03.현장일보/01.현장사진/20261016', label: '', latest: '', files: [img('o1', 'old.jpg')] },
+    { path: '03.현장일보/01.현장사진/261211_현장사진', label: '', latest: '', files: [img('y1', '261211_090000.jpg')] },
+  ]
+  const { days, rest } = dayGroups(rows, folders)
+  assert.deepEqual(days.map(d => d.day), ['2026-12-13', '2026-12-12', '2026-12-11'])
+  // 12/13: one row, files once each, in shooting order, including the one whose record was lost
+  assert.deepEqual(days[0].files.map(f => f.id), ['a1', 'a2', 'b1', 'x1'])
+  // people in the order they first shot that day
+  assert.deepEqual(days[0].who, ['kim', 'park'])
+  assert.equal(days[0].files.find(f => f.id === 'x1')?.by, undefined)
+  // rows without per-file names fall back to the row's uploader
+  assert.equal(days[1].files[0].by, 'park')
+  assert.equal(days[1].place, '킨텍스')
+  // a day that exists only in the drive folder still gets its row · other site folders stay separate
+  assert.deepEqual(days[2].files.map(f => f.id), ['y1'])
+  assert.deepEqual(rest.map(f => f.path), ['03.현장일보/01.현장사진/20261016'])
+  assert.deepEqual(dayGroups([], []), { days: [], rest: [] })
+})
