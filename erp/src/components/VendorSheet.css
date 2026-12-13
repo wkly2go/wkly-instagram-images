@@ -226,3 +226,4 @@
 :is(#_#_#_, .vendor-scroll) tr.vs-settled > td:first-child { box-shadow: inset 3px 0 0 var(--ink-soft); }
 :is(#_#_#_, .vendor-scroll) tr.vs-settled :is(.vs-money, .vs-name-link, .vs-list-name, .vs-alldone, .vs-day, .vs-up, b, a, button, input, select, label, span, em, dt, dd):not(.miss, .miss *, .vs-dir) { color: var(--ink-mid); }
 :is(#_#_#_, .vendor-scroll) tr.vs-settled .vs-dir { background: var(--ink-mid); }
+:is(#_#_, .vendor-scroll) .vs-list-mix { display: block; font-style: normal; color: var(--tx-sub); white-space: normal; }
