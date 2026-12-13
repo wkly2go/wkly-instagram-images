@@ -45,3 +45,19 @@ test('여러 사람이 한 묶음에 올린 사진: 올린 사람 모두 (처음
   assert.deepEqual(uploaders(row), ['a', 'b'])
   assert.deepEqual(uploaders({ uploaded_by: null, files: [] }), [])
 })
+
+test('휴대폰 촬영분은 기록과 드라이브 폴더 목록에 두 번 보이지 않음', async () => {
+  const { withoutRecorded } = await import('../src/lib/fieldPhotos.ts')
+  const folders = [
+    { path: 'AR/03.현장일보/01.현장사진/261213_현장사진', label: 'a', latest: '', files: [{ id: 'f1', name: '1.jpg', mime: 'image/jpeg', size: 1 }, { id: 'f2', name: '2.jpg', mime: 'image/jpeg', size: 1 }] },
+    { path: 'AR/04.준공사진', label: 'b', latest: '', files: [{ id: 'f9', name: '9.jpg', mime: 'image/jpeg', size: 1 }] },
+  ]
+  // 기록이 없으면 그대로
+  assert.equal(withoutRecorded(folders, []).length, 2)
+  // 기록에 있는 파일만 빠지고, 드라이브에 직접 넣은 파일은 남음
+  const part = withoutRecorded(folders, [{ files: [{ id: 'f1' }] }])
+  assert.deepEqual(part.map(g => g.files.map(f => f.id)), [['f2'], ['f9']])
+  // 폴더의 파일이 모두 기록에 있으면 그 폴더는 목록에서 빠짐
+  const all = withoutRecorded(folders, [{ files: [{ id: 'f1' }, { id: 'f2' }] }, { files: null }])
+  assert.deepEqual(all.map(g => g.path), ['AR/04.준공사진'])
+})

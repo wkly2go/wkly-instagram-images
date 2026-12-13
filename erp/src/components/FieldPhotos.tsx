@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Play, RotateCcw, RotateCw, X } from 'lucide-react'
 import { useApp } from '../lib/app'
 import { serverDriveToken } from '../lib/gdrive'
-import { fieldCountLabel, fieldKind, fieldMediaUrl, fieldThumbMetaUrl, needsThumbView, playableType, streamUrl, siteFolders, stepIndex, thumbSized, uploaders, viewableFiles, type FieldFile, type SiteFolder } from '../lib/fieldPhotos'
+import { fieldCountLabel, fieldKind, fieldMediaUrl, fieldThumbMetaUrl, needsThumbView, playableType, streamUrl, siteFolders, stepIndex, thumbSized, uploaders, viewableFiles, withoutRecorded, type FieldFile, type SiteFolder } from '../lib/fieldPhotos'
 import type { FieldUpload } from '../lib/types'
 import { smallJpeg } from '../lib/fieldPreview'
 import { DriveDownload } from './DrivePreview'
@@ -419,8 +419,9 @@ export default function ProjectFieldPhotos({ projectId, always }: { projectId: s
     ]).then(([r, f]) => {
       if (!alive) return
       setRows(r)
-      setFolders(f)
-      setShown(s => s ?? (r[0] ? r[0].id : f[0] ? `d:${f[0].path}` : null))
+      const rest = withoutRecorded(f, r)
+      setFolders(rest)
+      setShown(s => s ?? (r[0] ? r[0].id : rest[0] ? `d:${rest[0].path}` : null))
     })
     return () => {
       alive = false

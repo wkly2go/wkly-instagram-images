@@ -7,7 +7,7 @@ import { Camera, Check, Images, Video, X } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
 import { ensureDriveFolder, folderUrl, uploadLarge } from '../lib/gdrive'
 import { previewOf } from '../lib/fieldPreview'
-import { CAMERA_PROJECT_KEY, cameraFileName, cameraFolder, cameraLabel, isVideo, projectFromUrl, shotCount, shotDays, shotOn } from '../lib/cameraSave'
+import { CAMERA_PROJECT_KEY, cameraFileName, cameraFolder, cameraLabel, hasDriveFolder, isVideo, projectFromUrl, shotCount, shotDays, shotOn, siteDay } from '../lib/cameraSave'
 import type { Project } from '../lib/types'
 import { ProjectOptions } from './ProjectOptions'
 
@@ -43,28 +43,59 @@ export default function CameraSave({ shots, onMore, onVideo, onAlbum, onBurst, o
       setStep({ state: 'saving', text: `${shotCount(shots)} 저장 중…` })
       const done: { id: string; name: string; mime: string; size: number }[] = []
       const folders: string[] = []
+      let fieldTok = ''
+      let fellBack = false
       try {
-        const [tok, root] = await Promise.all([api.driveAccessToken(), api.fieldUploadFolder()])
-        if (!tok?.token || !root) throw new Error('회사 구글 드라이브가 연결되지 않았습니다.')
         const now = Date.now()
         const p = projectsRef.current.find(x => x.id === projectRef.current) ?? null
+        // 2026-12-13 대표 '폰으로 촬영한 현장사진을 구글드라이브 현장사진폴더에 자동 저장': a project with a drive folder gets its shots in
+        // <project folder>/03.현장일보/01.현장사진/<YYMMDD>_현장사진 (the server finds or makes it). No project · no folder → 취재 자료 folder as before.
+        let toProject = hasDriveFolder(p)
+        const [tok, root] = toProject ? [null, null] : await Promise.all([api.driveAccessToken(), api.fieldUploadFolder()])
+        if (!toProject && (!tok?.token || !root)) throw new Error('회사 구글 드라이브가 연결되지 않았습니다.')
         const label = cameraLabel(p, me.name)
         const memo = shots.some(x => !x.lastModified || now - x.lastModified > 10 * 60_000) ? '휴대폰 앨범' : '휴대폰 카메라'
         // album photos can be from earlier days: one <YYMMDD>_<분류> folder per shooting day
         for (const day of shotDays(shots, now)) {
-          const name = cameraFolder(day.ms, label)
-          const shoot = await ensureDriveFolder(tok.token, name, root)
-          const orig = await ensureDriveFolder(tok.token, '원본', shoot)
+          let name = cameraFolder(day.ms, label)
+          let shoot = ''
+          let orig = ''
+          let site: { url: string; folder_id: string; folder_name: string } | null = null
+          const siteStart = (f: { name: string; type: string; size: number }) => api.siteUploadStart(p!.id, { name: f.name, mime: f.type, size: f.size, day: siteDay(day.ms) })
+          if (toProject) {
+            const first = day.files[0]
+            const probe = { name: cameraFileName(first.lastModified || now, first.name, 0, first.type), type: first.type || (isVideo(first) ? 'video/mp4' : 'image/jpeg'), size: first.size }
+            // if the project folder cannot be prepared the shots still go to the 취재 자료 folder — never lost
+            site = await siteStart(probe).catch(() => ((fellBack = true), null))
+            if (site) {
+              shoot = site.folder_id
+              name = `${p!.code ?? p!.name} 현장사진 › ${site.folder_name}`
+            } else toProject = false
+          }
+          if (!toProject) {
+            const [t2, r2] = tok?.token && root ? [tok, root] : await Promise.all([api.driveAccessToken(), api.fieldUploadFolder()])
+            if (!t2?.token || !r2) throw new Error('회사 구글 드라이브가 연결되지 않았습니다.')
+            shoot = await ensureDriveFolder(t2.token, cameraFolder(day.ms, label), r2)
+            orig = await ensureDriveFolder(t2.token, '원본', shoot)
+            fieldTok = t2.token
+          }
           // each file is recorded as soon as it reaches the drive (2026-12-12): if the phone sleeps or the page closes
           // mid-batch, everything uploaded so far is already in the list. A record that failed is retried with the next file.
           let pending: typeof done = []
           const record = async () => {
             if (!pending.length) return
             const rows = pending
-            await api.saveFieldUpload({ shot_on: shotOn(day.ms), place: null, memo, project_id: p?.id ?? null, folder_id: shoot, folder_url: folderUrl(shoot), files: rows })
+            await api.saveFieldUpload({ shot_on: shotOn(day.ms), place: null, memo, project_id: p?.id ?? null, folder_id: shoot, folder_url: folderUrl(shoot), files: rows, in_project: toProject })
             pending = pending.filter(x => !rows.includes(x))
           }
-          const send = (f: File) => uploadLarge(tok.token, f, orig, (x: { name: string; mime: string; size: number; parent: string }) => api.fieldUploadSession(x))
+          const send = async (f: File, i: number) => {
+            if (!toProject) return uploadLarge(fieldTok, f, orig, (x: { name: string; mime: string; size: number; parent: string }) => api.fieldUploadSession(x))
+            // the address made for the first file is used once; every other file asks for its own
+            const s = i === 0 && site && !siteUsed ? ((siteUsed = true), site) : await siteStart(f)
+            if (!s) throw new Error('프로젝트 드라이브 폴더를 찾지 못했습니다.')
+            return uploadLarge('', f, s.folder_id, async () => s.url)
+          }
+          let siteUsed = false
           try {
             for (let i = 0; i < day.files.length; i++) {
               const src = day.files[i]
@@ -72,7 +103,7 @@ export default function CameraSave({ shots, onMore, onVideo, onAlbum, onBurst, o
               const big = f.size > 20 * 1024 * 1024 ? ` (${Math.round(f.size / 1048576)}MB · 화면을 켜 두세요)` : ''
               if (alive) setStep({ state: 'saving', text: `${shotCount(shots)} 저장 중… ${done.length + 1}/${shots.length}${big}` })
               // one more try when the network drops for a moment
-              const g = await send(f).catch(() => new Promise<void>(r => setTimeout(r, 1500)).then(() => send(f)))
+              const g = await send(f, i).catch(() => new Promise<void>(r => setTimeout(r, 1500)).then(() => send(f, i)))
               const row = { id: g.id, name: f.name, mime: f.type, size: f.size }
               done.push(row)
               if (g.id) {
@@ -90,7 +121,8 @@ export default function CameraSave({ shots, onMore, onVideo, onAlbum, onBurst, o
         }
         setSaved(n => n + done.length)
         bump()
-        if (alive) setStep({ state: 'done', text: folders.length > 1 ? `${folders.length}개 날짜 폴더에 ${done.length}개 저장했습니다` : `${folders[0]} 에 저장했습니다` })
+        const where = folders.length > 1 ? `${folders.length}개 날짜 폴더에 ${done.length}개 저장했습니다` : `${folders[0]} 에 저장했습니다`
+        if (alive) setStep({ state: 'done', text: fellBack ? `프로젝트 폴더에 넣지 못해 취재 자료 폴더에 저장했습니다 (${folders[0]})` : where })
       } catch (e) {
         setStep({ state: 'fail', text: `${done.length ? `${done.length}개까지 저장 · ` : ''}${e instanceof Error ? e.message : '저장하지 못했습니다.'}` })
         toast('저장하지 못했습니다. 다시 찍어 주세요.')

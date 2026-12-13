@@ -11,6 +11,12 @@ export function cameraLabel(project: { code?: string | null; name: string } | nu
   return label.slice(0, 60)
 }
 
+/** 프로젝트 드라이브 '03.현장일보/01.현장사진' 아래 날짜 폴더 이름의 날짜 부분 (YYMMDD · KST) */
+export const siteDay = (ms: number) => kst(ms).slice(2, 10).replace(/-/g, '')
+
+/** 드라이브 폴더가 연결된 프로젝트인가 (그 프로젝트 폴더의 현장사진 폴더로 저장) */
+export const hasDriveFolder = (p: { drive_url?: string | null } | null | undefined) => !!p?.drive_url && /\/folders\/[A-Za-z0-9_-]{10,}/.test(p.drive_url)
+
 export function cameraFolder(ms: number, label: string): string {
   return `${kst(ms).slice(2, 10).replace(/-/g, '')}_${label}`
 }
