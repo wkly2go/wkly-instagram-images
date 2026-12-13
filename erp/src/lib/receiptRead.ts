@@ -61,6 +61,12 @@ const TITLE_KEY = /(?:상품\s*명|품\s*명|품\s*목|구매\s*상품|주문\s*
 const BRANDS: [RegExp, string][] = [
   [/쿠팡|coupang/i, '쿠팡'],
   [/네이버\s*페이|네이버\s*파이낸셜|NAVER\s*PAY/i, '네이버페이'],
+  [/11번가|11st/i, '11번가'],
+  [/G마켓|지마켓|gmarket/i, 'G마켓'],
+  [/옥션|auction/i, '옥션'],
+  [/SSG\.COM|쓱닷컴/i, 'SSG'],
+  [/알리익스프레스|aliexpress/i, '알리익스프레스'],
+  [/테무|temu/i, '테무'],
   [/다이소|DAISO/i, '다이소'],
   [/이마트|emart/i, '이마트'],
   [/홈플러스/, '홈플러스'],

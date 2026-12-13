@@ -7,13 +7,16 @@ import { Plus, Upload, X } from 'lucide-react'
 import { useAction, useApp } from '../lib/app'
 import { manwon, todayKey } from '../lib/date'
 import { commaInput } from '../lib/moneyInput'
-import { lineDate, lineDraft, type ListDef, type ListGroup } from '../lib/vendorList'
+import { NET_STAGE, NET_STORE_NAMES, lineDate, lineDraft, netStoreName, type ListDef, type ListGroup } from '../lib/vendorList'
 import { LABOR_TYPES, type Payment } from '../lib/types'
 import { openLink } from './WebSearch'
 
 const parseMoney = (s: string) => Number(s.replace(/[^\d]/g, '')) || 0
 const money = (n: number) => (n ? n.toLocaleString('ko-KR') : '')
 const blurOnEnter = (e: React.KeyboardEvent) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()
+
+/** 줄의 구매처: 목록에 있는 이름이면 그 이름(쿠팡(주) → 쿠팡), 아니면 적힌 이름 그대로 */
+const storeOf = (p: Payment) => { const raw = (p.payee ?? '').trim(); return NET_STORE_NAMES.includes(raw) ? raw : /[·,및&]/.test(raw) ? raw : netStoreName(raw) ?? (raw || '기타') }
 
 export function VendorListPanel({ group, projectId, onOpen, pickProof, proofUp, pickReceipts, receiptBusy }: {
   group: ListGroup
@@ -29,8 +32,10 @@ export function VendorListPanel({ group, projectId, onOpen, pickProof, proofUp, 
   const { api } = useApp()
   const { busy, run } = useAction()
   const byCat = group.kind === 'category'
+  // 인터넷 구매: 줄마다 구매처(쿠팡 · 네이버 …)를 고름 — 고른 구매처는 다음 줄에도 그대로
+  const net = group.kind === 'net'
   const labor = group.category === '노무비'
-  const [d, setD] = useState({ date: todayKey(), payee: '', title: '', amount: '' })
+  const [d, setD] = useState({ date: todayKey(), payee: net ? NET_STORE_NAMES[0] : '', title: '', amount: '' })
   const first = useRef<HTMLInputElement>(null)
   const save = (p: Payment, patch: Partial<Payment>, ok?: string) => void run(() => api.savePayment({ id: p.id, ...patch }), ok)
   const add = () => {
@@ -38,17 +43,17 @@ export function VendorListPanel({ group, projectId, onOpen, pickProof, proofUp, 
     if (!amount || (byCat && !d.payee.trim() && !d.title.trim())) return
     void run(() => api.savePayment(lineDraft(group, { date: d.date || todayKey(), payee: d.payee, title: d.title, amount }, projectId)), `${group.name}에 한 줄 넣었습니다.`).then(ok => {
       if (!ok) return
-      setD(x => ({ ...x, payee: '', title: '', amount: '' }))
+      setD(x => ({ ...x, payee: net ? x.payee : '', title: '', amount: '' }))
       first.current?.focus()
     })
   }
   const enter = (e: React.KeyboardEvent) => e.key === 'Enter' && add()
   const left = group.total - group.paid
-  const cols = 6 + (byCat ? 1 : 0) + (labor ? 1 : 0)
+  const cols = 6 + (byCat || net ? 1 : 0) + (labor ? 1 : 0)
   return (
     <div className="vl" onClick={e => e.stopPropagation()}>
       <div className="vl-head">
-        <b>{group.name} {labor ? '지급' : '구매'} 내역</b>
+        <b>{group.name}{labor ? ' 지급' : net ? '' : ' 구매'} 내역</b>
         <span className="vl-meta">{group.lines.length}건</span>
         <span className="grow" />
         <button type="button" className="vs-up" disabled={!!receiptBusy} title="영수증 사진 · PDF 를 고르면 날짜 · 금액 · 내용을 읽어 줄을 자동으로 넣고, 파일은 프로젝트 드라이브에 저장합니다 (여러 장 가능)" onClick={() => pickReceipts(group)}>
@@ -61,6 +66,7 @@ export function VendorListPanel({ group, projectId, onOpen, pickProof, proofUp, 
           <tr>
             <th className="vl-c-date">날짜</th>
             {byCat && <th className="vl-c-who">{labor ? '이름' : '사용처'}</th>}
+            {net && <th className="vl-c-who">구매처</th>}
             <th>내용</th>
             {labor && <th className="vl-c-type">계약형태</th>}
             <th className="num vl-c-amt">금액</th>
@@ -87,6 +93,14 @@ export function VendorListPanel({ group, projectId, onOpen, pickProof, proofUp, 
                   <td className="vl-c-who">
                     <input className="vl-in" list="vs-payee" defaultValue={p.payee ?? ''} aria-label={labor ? '이름' : '사용처'} onKeyDown={blurOnEnter}
                       onBlur={e => e.target.value.trim() && e.target.value.trim() !== (p.payee ?? '') && save(p, { payee: e.target.value.trim() })} />
+                  </td>
+                )}
+                {net && (
+                  <td className="vl-c-who">
+                    <select className="vl-in" defaultValue={storeOf(p)} aria-label="구매처" title={p.payee ?? undefined}
+                      onChange={e => save(p, { payee: e.target.value, ...(netStoreName(e.target.value) ? {} : { stage: NET_STAGE }) })}>
+                      {[...new Set([...NET_STORE_NAMES, storeOf(p)])].map(n => <option key={n}>{n}</option>)}
+                    </select>
                   </td>
                 )}
                 <td>
@@ -142,6 +156,13 @@ export function VendorListPanel({ group, projectId, onOpen, pickProof, proofUp, 
           <tr className="vl-new">
             <td className="vl-c-date"><input className="vl-in" type="date" value={d.date} onChange={e => setD({ ...d, date: e.target.value })} aria-label="새 줄 날짜" /></td>
             {byCat && <td className="vl-c-who"><input ref={first} className="vl-in" list="vs-payee" value={d.payee} onChange={e => setD({ ...d, payee: e.target.value })} onKeyDown={enter} placeholder={labor ? '이름' : '사용처'} aria-label={labor ? '새 줄 이름' : '새 줄 사용처'} /></td>}
+            {net && (
+              <td className="vl-c-who">
+                <select className="vl-in" value={d.payee} onChange={e => setD({ ...d, payee: e.target.value })} aria-label="새 줄 구매처">
+                  {NET_STORE_NAMES.map(n => <option key={n}>{n}</option>)}
+                </select>
+              </td>
+            )}
             <td><input ref={byCat ? undefined : first} className="vl-in" value={d.title} onChange={e => setD({ ...d, title: e.target.value })} onKeyDown={enter} placeholder={labor ? '작업 내용 (예: 설치 목공 1일)' : '품목 (예: 케이블 타이)'} aria-label="새 줄 내용" /></td>
             {labor && <td className="vl-c-type"><span className="vl-hint">일용근로</span></td>}
             <td className="num vl-c-amt"><input className="vl-in num" inputMode="numeric" value={d.amount ? parseMoney(d.amount).toLocaleString('ko-KR') : ''} onChange={e => setD({ ...d, amount: e.target.value })} onKeyDown={enter} placeholder="0" aria-label="새 줄 금액" /></td>

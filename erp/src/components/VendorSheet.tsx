@@ -21,7 +21,7 @@ import { uploadLarge } from '../lib/gdrive'
 import { clientEstimates, docLabel, vendorDocName, vendorEstimates } from '../lib/vendorDocs'
 import { manwon, todayKey } from '../lib/date'
 import { commaInput } from '../lib/moneyInput'
-import { BASE_LISTS, lineDraft, listForStore, sameLine, splitLists, type ListDef } from '../lib/vendorList'
+import { BASE_LISTS, NET_LIST, lineDraft, listForStore, netStoreName, sameLine, splitLists, type ListDef, type ListGroup } from '../lib/vendorList'
 import { RECEIPT_ACCEPT, parseReceipt, receiptLines } from '../lib/receiptRead'
 import { VendorListPanel } from './VendorListPanel'
 import { SALES_CATEGORY, categoryForDirection, isDone, withSalesCategory } from '../lib/finance'
@@ -34,6 +34,13 @@ import { TaxInfo } from './TaxInfo'
 
 type Patch = Partial<Payment>
 const money = (n: number | null | undefined) => (n ? n.toLocaleString('ko-KR') : '')
+/** 인터넷 구매 묶음의 구매처별 건수 — '쿠팡 2 · 네이버 1' (많은 순 · 세 곳까지) */
+function storeMix(g: ListGroup): string {
+  const n = new Map<string, number>()
+  for (const p of g.lines) { const k = netStoreName(p.payee) ?? (p.payee ?? '').trim() ?? '기타'; n.set(k || '기타', (n.get(k || '기타') ?? 0) + 1) }
+  const top = [...n.entries()].sort((a, b) => b[1] - a[1])
+  return top.slice(0, 3).map(([k, c]) => `${k} ${c}`).join(' · ') + (top.length > 3 ? ` 외 ${top.length - 3}곳` : '')
+}
 const parseMoney = (s: string) => Number(s.replace(/[^\d]/g, '')) || 0
 const norm = (s: string) => s.replace(/\s|㈜|\(주\)|주식회사/g, '').toLowerCase()
 const order = (p: Payment) => p.requested_date ?? p.due_date ?? p.paid_date ?? p.created_at.slice(0, 10)
@@ -173,7 +180,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
           }
           const g = target ?? listForStore(r.store)
           const date = r.date ?? todayKey()
-          const payee = g.kind === 'store' ? g.name : r.store ?? g.name
+          const payee = g.kind === 'store' ? g.name : g.kind === 'net' ? netStoreName(r.store) ?? r.store ?? '기타' : r.store ?? g.name
           const who = g.kind === 'store' ? null : payee
           const have = groups.find(x => x.key === g.key)?.lines ?? []
           if (sameLine(have, { date, amount: r.total, payee: who }) || made.some(m => m.key === g.key && m.date === date && m.amount === r.total && (!who || m.payee === payee))) {
@@ -252,7 +259,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
   // 누적 내역 (2026-12-13 대표 '쿠팡의 구매내역은 업체 하나에 리스트 누적되는 업데이트형 · 공사 부분은 자재 구매 · 노무비도 동일한 구조'):
   //  쿠팡 · 노무비 · 운영비는 선금/중도금/잔금 칸 대신 한 줄(묶음)로 보이고, 펼치면 날짜별 목록 (lib/vendorList.ts · VendorListPanel)
   const [extraLists, setExtraLists] = useState<ListDef[]>([])
-  const split = useMemo(() => splitLists(payments, extraLists, monthly), [payments, extraLists, monthly])
+  const split = useMemo(() => splitLists(payments, [NET_LIST, ...extraLists], monthly), [payments, extraLists, monthly])
   const groups = split.groups
   const vendors = useMemo<Vendor[]>(() => {
     const map = new Map<string, Payment[]>()
@@ -297,8 +304,11 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
       })
     }
     // 계약만 있고 아직 결제가 없는 업체
+    // 결제가 누적 내역 묶음(인터넷 구매 · 노무비 · 운영비)으로 들어간 업체의 계약 줄은 따로 세우지 않음
+    //  — 2026-12-13 오류 확인: 묶음으로 옮긴 뒤 '결제 없는 계약' 줄이 하나 더 생겨 잔금이 계약만큼 남아 보였음
+    const inLists = new Set(split.groups.flatMap(g => g.lines.map(p => payeeKey(p.payee ?? ''))))
     for (const l of lines) {
-      if (!l.payee || usedLines.has(l.id)) continue
+      if (!l.payee || usedLines.has(l.id) || inLists.has(payeeKey(l.payee))) continue
       out.push({ key: `line|${l.id}`, dir: '지급', payee: l.payee, category: l.category, title: l.item ?? l.category, contractType: null, bank: null, account: null, holder: null, invoice: null, items: [], line: l, mids: [], months: {}, contract: l.contract_amount != null ? inclFromSupply(l.contract_amount) : null, paid: 0 })
     }
     // 발주처(매출) 줄은 기본으로 둠 (2026-12-02 대표 '발주처와 계약관계와 입출금에 관한 내용이 기본 값으로') — 수금 결제가 아직 없어도
@@ -1106,6 +1116,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
             const left = g.total - g.paid
             const types = [...new Set(g.lines.map(p => p.contract_type).filter(Boolean))]
             const count = `${g.lines.length}건`
+            const stores = g.kind === 'net' ? storeMix(g) : ''
             return (
               <Fragment key={key}>
                 <tr className={`vs-row vs-out vs-list${open ? ' open' : ''}${g.total > 0 && left <= 0 ? ' vs-settled' : ''}`} onClick={() => setOpenKey(open ? null : key)}>
@@ -1116,7 +1127,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                     <>
                       <td className="vs-c-name"><b className="vs-list-name">{g.name}</b></td>
                       <td>{g.category}</td>
-                      <td>{count}</td>
+                      <td title={stores || undefined}>{count}{stores && <em className="vs-list-mix">{stores}</em>}</td>
                       <td>{types.length === 1 ? types[0] : types.length ? '여러 가지' : <span className="vs-empty">–</span>}</td>
                       <td><span className="vs-empty">–</span></td>
                       <td className="vs-c-est"><span className="vs-empty">–</span></td>
@@ -1126,7 +1137,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                     <td className="vs-who">
                       <span className="vs-l1">
                         <b className="vs-list-name">{g.name}</b>
-                        <em className="vs-kind">{[g.category !== g.name ? g.category : null, count, g.lines.length ? `영수증 ${g.proofs}/${g.lines.length}` : null].filter(Boolean).join(' · ')}</em>
+                        <em className="vs-kind">{[g.category !== g.name ? g.category : null, count, stores || null, g.lines.length ? `영수증 ${g.proofs}/${g.lines.length}` : null].filter(Boolean).join(' · ')}</em>
                       </span>
                     </td>
                   )}
@@ -1260,12 +1271,12 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
             <Plus size={13} /> 업체 추가
           </button>
           {/* 누적 내역 묶음 열기 · 영수증 자동 기입 (2026-12-13) */}
-          {BASE_LISTS.map(b => (
+          {BASE_LISTS.filter(b => b.kind !== 'net').map(b => (
             <button key={b.key} type="button" className="vs-add" title={`${b.name} — 한 줄에 날짜별 목록이 쌓입니다 (공사구분 ${b.category})`} onClick={() => openList(b)}>
-              <Plus size={13} /> {b.kind === 'store' ? `${b.name} 구매` : b.name}
+              <Plus size={13} /> {b.name}
             </button>
           ))}
-          <button type="button" className="vs-add" disabled={!!receiptBusy} title="영수증 사진 · PDF (여러 장) — 날짜 · 금액 · 가게를 읽어 쿠팡은 쿠팡, 그 밖은 운영비에 자동으로 넣습니다" onClick={() => pickReceipts(null)}>
+          <button type="button" className="vs-add" disabled={!!receiptBusy} title="영수증 사진 · PDF (여러 장) — 날짜 · 금액 · 가게를 읽어 쿠팡 · 네이버 같은 인터넷 구매처는 인터넷 구매, 그 밖은 운영비에 자동으로 넣습니다" onClick={() => pickReceipts(null)}>
             <Upload size={13} /> 영수증 올리기 (자동 기입)
           </button>
           {receiptBusy && <span className="t-cap" role="status">{receiptBusy}</span>}

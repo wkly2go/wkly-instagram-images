@@ -2,7 +2,7 @@
 //  노무비도 동일한 구조로 만들어' · '쿠팡 및 운영비 등은 영수증 첨부하면 자동으로 기입되도록')
 //  - 선금 · 중도금 · 잔금으로 나누는 업체와 달리, 살 때마다 · 일할 때마다 한 줄씩 쌓이는 것은 한 줄(묶음)로 보이고 펼치면 목록
 //  - 줄 하나 = 결제(payments) 한 건 그대로 (새 줄은 stage '내역') → 결제 대장 · 장부 · 비서 도구는 예전처럼 읽음 · DB 구조 변경 없음
-//  - 쿠팡 = 구매처 이름으로 묶음(공사구분 '자재 구매') / 노무비 · 운영비 = 공사구분으로 묶음(줄마다 이름이 다름)
+//  - 인터넷 구매 = 쿠팡 · 네이버 등 구매처를 줄마다 고르는 기본 묶음(공사구분 '자재 구매') / 노무비 · 운영비 = 공사구분으로 묶음(줄마다 이름이 다름)
 //  - 경영업무(월별) 프로젝트에는 쓰지 않음 (그쪽은 월별 칸)
 import type { Payment } from './types'
 
@@ -10,15 +10,37 @@ export const LIST_STAGE = '내역'
 export const MATERIAL_CATEGORY = '자재 구매'
 /** 공사구분 하나가 한 묶음이 되는 것 (줄마다 사람 · 가게 이름이 다름) */
 export const GROUP_CATEGORIES = ['노무비', '운영비']
-/** 이름만으로 누적 목록이 되는 구매처 — [알아보는 글, 묶음 이름] */
-const STORES: [RegExp, string][] = [[/쿠팡|coupang/i, '쿠팡']]
+/** 인터넷 구매 (2026-12-13 대표 '인터넷 구매 기본으로 고정시켜, 쿠팡, 네이버 등 선택할 수 있게만들어'):
+ *  쿠팡 묶음을 '인터넷 구매' 한 줄로 바꿈 — 표에 늘 있는 기본 줄 · 줄마다 구매처(쿠팡 · 네이버 …)를 고름 · 구매처 이름은 결제의 payee 그대로
+ *  새 줄은 stage '인터넷 구매' (이름이 목록에 없는 구매처도 이 묶음에 남게) */
+export const NET_STAGE = '인터넷 구매'
+const NET_STORES: [RegExp, string][] = [
+  [/쿠팡|coupang/i, '쿠팡'],
+  [/네이버|naver|스마트스토어/i, '네이버'],
+  [/11번가|11st/i, '11번가'],
+  [/g마켓|지마켓|gmarket/i, 'G마켓'],
+  [/옥션|auction/i, '옥션'],
+  [/ssg|쓱닷컴|이마트몰/i, 'SSG'],
+  [/오늘의집|버킷플레이스/i, '오늘의집'],
+  [/알리익스프레스|aliexpress/i, '알리익스프레스'],
+  [/테무|temu/i, '테무'],
+  [/아마존|amazon/i, '아마존'],
+]
+/** 구매처 고르기 목록 */
+export const NET_STORE_NAMES = [...NET_STORES.map(([, n]) => n), '기타']
+/** 글(업체 이름 · 영수증의 가게) → 인터넷 구매처 이름 (아니면 null) · 네이버 광고 · 클라우드 같은 이용료는 구매가 아님 */
+export function netStoreName(text: string | null | undefined): string | null {
+  const t = (text ?? '').trim()
+  if (!t || /광고|애즈|ads|클라우드|cloud/i.test(t)) return null
+  return NET_STORES.find(([re]) => re.test(t))?.[1] ?? null
+}
 
 const norm = (s: string) => s.replace(/\s|㈜|\(주\)|주식회사/g, '').toLowerCase()
 
 export interface ListDef {
   key: string
-  /** store = 구매처 한 곳 · category = 공사구분 한 묶음 */
-  kind: 'store' | 'category'
+  /** store = 구매처 한 곳 · category = 공사구분 한 묶음 · net = 인터넷 구매(줄마다 구매처를 고름) */
+  kind: 'store' | 'category' | 'net'
   name: string
   category: string
 }
@@ -32,9 +54,11 @@ export interface ListGroup extends ListDef {
   last: string | null
 }
 
-/** 화면 아래 단추로 늘 열 수 있는 기본 묶음 */
+/** 인터넷 구매 묶음 — 표에 늘 있는 기본 줄 */
+export const NET_LIST: ListDef = { key: 'net', kind: 'net', name: '인터넷 구매', category: MATERIAL_CATEGORY }
+/** 기본 묶음 (인터넷 구매는 늘 보이고, 노무비 · 운영비는 화면 아래 단추로 엶) */
 export const BASE_LISTS: ListDef[] = [
-  { key: 'store:쿠팡', kind: 'store', name: '쿠팡', category: MATERIAL_CATEGORY },
+  NET_LIST,
   { key: 'cat:노무비', kind: 'category', name: '노무비', category: '노무비' },
   { key: 'cat:운영비', kind: 'category', name: '운영비', category: '운영비' },
 ]
@@ -47,11 +71,10 @@ const live = (p: Payment) => p.status !== '취소' && !p.is_estimate
 export function listOf(p: Payment, monthly = false): ListDef | null {
   if (p.direction !== '지급' || p.is_estimate) return null
   const cat = (p.category ?? '').trim()
-  const listed = p.stage === LIST_STAGE
+  const listed = p.stage === LIST_STAGE || p.stage === NET_STAGE
   if (GROUP_CATEGORIES.includes(cat) && (!monthly || listed)) return { key: `cat:${cat}`, kind: 'category', name: cat, category: cat }
   const payee = (p.payee ?? '').trim()
-  const store = STORES.find(([re]) => re.test(payee))
-  if (store) return { key: `store:${store[1]}`, kind: 'store', name: store[1], category: MATERIAL_CATEGORY }
+  if (p.stage === NET_STAGE || (netStoreName(payee) && !/광고/.test(cat))) return NET_LIST
   if ((cat === MATERIAL_CATEGORY || listed) && payee) return { key: `store:${norm(payee)}`, kind: 'store', name: payee, category: cat || MATERIAL_CATEGORY }
   return null
 }
@@ -79,13 +102,13 @@ export function splitLists(payments: Payment[], extra: ListDef[] = [], monthly =
     g.proofs = g.lines.filter(p => !!p.proof_url).length
     g.last = g.lines.length ? lineDate(g.lines[g.lines.length - 1]) : null
   }
-  const rank = (g: ListGroup) => (g.kind === 'store' ? 0 : 1 + GROUP_CATEGORIES.indexOf(g.category))
+  const rank = (g: ListGroup) => (g.kind === 'net' ? -1 : g.kind === 'store' ? 0 : 1 + GROUP_CATEGORIES.indexOf(g.category))
   return { staged, groups: groups.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, 'ko')) }
 }
 
 export interface LineInput {
   date: string
-  /** 사람 · 가게 이름 (공사구분 묶음에서만 — 구매처 묶음은 묶음 이름) */
+  /** 사람 · 가게 이름 (공사구분 묶음) · 구매처 (인터넷 구매) — 구매처 한 곳 묶음은 묶음 이름 */
   payee?: string
   title: string
   amount: number
@@ -98,15 +121,16 @@ export interface LineInput {
 export function lineDraft(g: ListDef, d: LineInput, projectId: string): Partial<Payment> {
   const labor = g.category === '노무비'
   const paid = d.paid ?? !labor
-  const payee = g.kind === 'store' ? g.name : (d.payee ?? '').trim() || g.name
+  const net = g.kind === 'net'
+  const payee = g.kind === 'store' ? g.name : (d.payee ?? '').trim() || (net ? NET_STORE_NAMES[0] : g.name)
   return {
     project_id: projectId,
     direction: '지급',
     payee,
     category: g.category,
-    title: d.title.trim() || (g.kind === 'store' ? `${g.name} 구매` : g.category),
+    title: d.title.trim() || (g.kind === 'category' ? g.category : `${payee} 구매`),
     contract_type: labor ? '일용근로' : '카드',
-    stage: LIST_STAGE,
+    stage: net ? NET_STAGE : LIST_STAGE,
     amount: Math.round(d.amount),
     vat: Math.round(d.vat ?? 0),
     tax_invoice: '해당 없음',
@@ -122,8 +146,7 @@ export function sameLine(lines: Payment[], d: { date: string; amount: number; pa
   return lines.find(p => lineDate(p) === d.date && p.amount === Math.round(d.amount) && (!who || norm(p.payee ?? '') === who))
 }
 
-/** 영수증에서 읽은 가게 이름 → 어느 묶음에 넣을지 (쿠팡은 쿠팡, 나머지는 운영비) */
+/** 영수증에서 읽은 가게 이름 → 어느 묶음에 넣을지 (쿠팡 · 네이버 같은 인터넷 구매처는 인터넷 구매, 나머지는 운영비) */
 export function listForStore(store: string | null): ListDef {
-  const hit = store ? STORES.find(([re]) => re.test(store)) : undefined
-  return hit ? BASE_LISTS[0] : BASE_LISTS[2]
+  return netStoreName(store) ? NET_LIST : BASE_LISTS[2]
 }
