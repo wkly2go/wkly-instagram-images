@@ -39,3 +39,6 @@
   .vl-c-x { width: 30px; }
   .vl-more { display: none; }
 }
+
+/* 끌어다 놓기: 이 목록에 놓는 중 */
+.vl.vl-drop { outline: 1.5px dashed var(--ink-strong); outline-offset: -1px; background: color-mix(in srgb, var(--ink-soft) 30%, transparent); }
