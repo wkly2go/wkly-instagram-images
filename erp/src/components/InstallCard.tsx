@@ -202,13 +202,27 @@ export function MobileAppBar() {
   )
 }
 
-const DEVICE_NAME: Record<InstallDevice, string> = { ipad: '아이패드', iphone: '아이폰', 'android-tablet': '태블릿', android: '갤럭시', pc: 'PC' }
+const DEVICE_NAME: Record<InstallDevice, string> = {
+  ipad: '아이패드',
+  iphone: '아이폰',
+  'android-tablet': '태블릿',
+  android: '갤럭시',
+  pc: 'PC',
+}
 
 /** 이 기기(터치 기기)에 앱을 설치할 수 있는 상태인가 · 앱으로 열었으면(설치 후) false */
-export function installHere(): { device: InstallDevice; name: string; can: boolean } {
+export function installHere(): {
+  device: InstallDevice
+  name: string
+  can: boolean
+} {
   const device = installDevice(navigator.userAgent, navigator.maxTouchPoints || 0)
   const standalone = window.matchMedia?.('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true
-  return { device, name: DEVICE_NAME[device], can: device !== 'pc' && !standalone && !inQuickWindow() }
+  return {
+    device,
+    name: DEVICE_NAME[device],
+    can: device !== 'pc' && !standalone && !inQuickWindow(),
+  }
 }
 
 /**
@@ -221,6 +235,8 @@ export function InstallSteps() {
   const apple = device === 'ipad' || device === 'iphone'
   // 설치 프로파일은 Safari 에서만 받아짐 (아이패드 Chrome · 네이버 앱은 '공유 › 홈 화면에 추가')
   const safari = apple && !/CriOS|FxiOS|EdgiOS|NAVER|KAKAOTALK/i.test(navigator.userAgent)
+  // 아이패드 · 아이폰 크롬 (2026-12-14 대표 '크롬도 설치 만들어'): 크롬은 설치 파일을 못 받으므로 Safari 로 바로 넘기는 단추(iOS 17 이상) + 크롬 공유 메뉴
+  const chrome = apple && /CriOS/i.test(navigator.userAgent)
   return (
     <>
       <p className="top-app-lead">{name} 홈 화면에 WKLY DESK 앱 설치</p>
@@ -242,14 +258,30 @@ export function InstallSteps() {
                 </li>
                 <li>홈 화면에 WKLY DESK 아이콘이 생깁니다</li>
               </>
+            ) : chrome ? (
+              <>
+                <li>
+                  크롬: {device === 'ipad' ? <>주소창 오른쪽 <b>공유</b> 단추</> : <>아래 <b>⋯</b> 메뉴 › <b>공유</b></>} › <b>홈 화면에 추가</b> › <b>추가</b>
+                </li>
+                <li>
+                  설치 파일로 받으려면 아래 단추 (Safari 로 열림)
+                </li>
+              </>
             ) : (
               <li>설치 파일은 Safari 에서만 받아집니다. 이 브라우저에서는 아래 방법을 쓰세요.</li>
             )}
           </ol>
-          <p className="top-app-or">
-            또는 {device === 'ipad' ? '주소창 오른쪽' : '화면 아래'} <b>공유</b> 단추 › <b>홈 화면에 추가</b> › <b>추가</b>
-            <span>알림(채팅 · 결재)은 이 방법으로 설치한 아이콘에서 가장 확실하게 옵니다.</span>
-          </p>
+          {chrome && (
+            <a className="btn btn-blue top-app-go" href={'x-safari-' + window.location.origin + IOS_PROFILE_URL}>
+              Safari 로 열어 설치 파일 받기
+            </a>
+          )}
+          {!chrome && (
+            <p className="top-app-or">
+              또는 {device === 'ipad' ? '주소창 오른쪽' : '화면 아래'} <b>공유</b> 단추 › <b>홈 화면에 추가</b> › <b>추가</b>
+              <span>알림(채팅 · 결재)은 이 방법으로 설치한 아이콘에서 가장 확실하게 옵니다.</span>
+            </p>
+          )}
         </>
       ) : (
         <>
@@ -306,10 +338,11 @@ export function TopAppButton() {
   }
   return (
     <details className="top-app">
-      <summary className="quick-btn" title="휴대폰 앱 내려받기">
+      <summary className="quick-btn" title="휴대폰 앱 내려받기 · 이 PC 에 앱으로 설치">
         <Smartphone size={14} /> <span className="top-app-label">휴대폰 앱</span>
       </summary>
       <div className="top-app-pop" role="dialog" aria-label="휴대폰 앱 받기">
+        <PcChromeInstall />
         <p className="top-app-lead">휴대폰 카메라로 QR 을 찍으면 바로 받습니다</p>
         <div className="top-app-qrs">
           <div className="top-app-qr">
@@ -330,5 +363,45 @@ export function TopAppButton() {
         </a>
       </div>
     </details>
+  )
+}
+
+/**
+ * PC 크롬 · 엣지에서 이 PC 에 앱으로 설치 (2026-12-14 대표 '크롬도 설치 만들어')
+ *  - 크롬이 설치를 허락하면(beforeinstallprompt) 단추 한 번 · 아니면 주소창 설치 아이콘 안내
+ *  - 이미 앱으로 열었거나 PC 프로그램(Electron)이면 보이지 않음
+ */
+function PcChromeInstall() {
+  const evt = useInstallEvt()
+  const ua = navigator.userAgent
+  const chromium = /Chrome\//.test(ua) && !/OPR\//.test(ua)
+  const edge = /Edg\//.test(ua)
+  const standalone = window.matchMedia?.('(display-mode: standalone)').matches
+  const electron = /Electron\//.test(ua) || !!(window as unknown as { wklyDesktop?: unknown }).wklyDesktop
+  if (standalone || electron || !chromium) return null
+  const name = edge ? '엣지' : '크롬'
+  return (
+    <div className="top-app-pc">
+      <p className="top-app-lead">이 PC 의 {name}에 앱으로 설치</p>
+      {evt ? (
+        <button
+          type="button"
+          className="btn btn-blue top-app-go"
+          onClick={async () => {
+            await evt.prompt()
+            installEvt = null
+          }}
+        >
+          이 PC 에 앱으로 설치
+        </button>
+      ) : (
+        <p className="top-app-or">
+          주소창 오른쪽 <b>설치</b> 아이콘(화면에 ↓ 표시) › <b>설치</b>
+          <span>
+            아이콘이 없으면 {name} 오른쪽 위 <b>{edge ? '⋯' : '⋮'}</b> 메뉴 › {edge ? <b>앱 › 이 사이트를 앱으로 설치</b> : <b>전송, 저장, 공유 › 페이지를 앱으로 설치</b>}
+          </span>
+        </p>
+      )}
+    </div>
   )
 }
