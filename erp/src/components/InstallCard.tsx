@@ -1,5 +1,5 @@
 import { inQuickWindow } from '../lib/pip'
-import { installDevice } from '../lib/installDevice'
+import { installDevice, type InstallDevice } from '../lib/installDevice'
 import { useEffect, useState } from 'react'
 import { Smartphone, X } from 'lucide-react'
 
@@ -164,7 +164,7 @@ export function MobileAppBar() {
           <a className="m-appbar-btn" href={IOS_PROFILE_URL}>
             <Smartphone size={18} />
             <span>
-              <b>아이폰 앱 설치</b>
+              <b>{ipad || /iPad/i.test(navigator.userAgent) ? '아이패드' : '아이폰'} 앱 설치</b>
               <small>누른 뒤 설정 › 프로파일이 다운로드됨 › 설치</small>
             </span>
           </a>
@@ -202,6 +202,86 @@ export function MobileAppBar() {
   )
 }
 
+const DEVICE_NAME: Record<InstallDevice, string> = { ipad: '아이패드', iphone: '아이폰', 'android-tablet': '태블릿', android: '갤럭시', pc: 'PC' }
+
+/** 이 기기(터치 기기)에 앱을 설치할 수 있는 상태인가 · 앱으로 열었으면(설치 후) false */
+export function installHere(): { device: InstallDevice; name: string; can: boolean } {
+  const device = installDevice(navigator.userAgent, navigator.maxTouchPoints || 0)
+  const standalone = window.matchMedia?.('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true
+  return { device, name: DEVICE_NAME[device], can: device !== 'pc' && !standalone && !inQuickWindow() }
+}
+
+/**
+ * 이 기기에 바로 설치하는 단추 · 순서 (2026-12-14 대표 '앱설치 없어')
+ *  - 위쪽 바 '앱 설치' 창과 아래 메뉴 '더보기 › 앱 설치' 가 같이 씀 — 화면 폭 · 닫기 여부와 상관없이 설치할 길이 늘 있게
+ */
+export function InstallSteps() {
+  const evt = useInstallEvt()
+  const { device, name } = installHere()
+  const apple = device === 'ipad' || device === 'iphone'
+  // 설치 프로파일은 Safari 에서만 받아짐 (아이패드 Chrome · 네이버 앱은 '공유 › 홈 화면에 추가')
+  const safari = apple && !/CriOS|FxiOS|EdgiOS|NAVER|KAKAOTALK/i.test(navigator.userAgent)
+  return (
+    <>
+      <p className="top-app-lead">{name} 홈 화면에 WKLY DESK 앱 설치</p>
+      {apple ? (
+        <>
+          {safari && (
+            <a className="btn btn-blue top-app-go" href={IOS_PROFILE_URL}>
+              {name} 앱 설치 파일 받기
+            </a>
+          )}
+          <ol className="top-app-steps">
+            {safari ? (
+              <>
+                <li>
+                  위 단추 › <b>허용</b>
+                </li>
+                <li>
+                  <b>설정</b> 앱 › <b>프로파일이 다운로드됨</b> › <b>설치</b>
+                </li>
+                <li>홈 화면에 WKLY DESK 아이콘이 생깁니다</li>
+              </>
+            ) : (
+              <li>설치 파일은 Safari 에서만 받아집니다. 이 브라우저에서는 아래 방법을 쓰세요.</li>
+            )}
+          </ol>
+          <p className="top-app-or">
+            또는 {device === 'ipad' ? '주소창 오른쪽' : '화면 아래'} <b>공유</b> 단추 › <b>홈 화면에 추가</b> › <b>추가</b>
+            <span>알림(채팅 · 결재)은 이 방법으로 설치한 아이콘에서 가장 확실하게 옵니다.</span>
+          </p>
+        </>
+      ) : (
+        <>
+          {evt && (
+            <button
+              type="button"
+              className="btn btn-blue top-app-go"
+              onClick={async () => {
+                await evt.prompt()
+                installEvt = null
+              }}
+            >
+              {name}에 앱 설치
+            </button>
+          )}
+          <ol className="top-app-steps">
+            <li>
+              Chrome 오른쪽 위 <b>⋮</b> 메뉴 › <b>홈 화면에 추가</b> (또는 <b>앱 설치</b>)
+            </li>
+            <li>
+              삼성 인터넷: <b>≡</b> 메뉴 › <b>현재 페이지 추가</b> › <b>홈 화면</b>
+            </li>
+          </ol>
+        </>
+      )}
+      <a href="/install.html" target="_blank" rel="noreferrer" className="top-app-help">
+        설치 방법 보기 ›
+      </a>
+    </>
+  )
+}
+
 /**
  * PC 위쪽 바 검색창 옆 '휴대폰 앱' 버튼 (대표 지시 2026-11-04)
  *  - 누르면 갤럭시 · 아이폰 QR 두 개가 나옴: 휴대폰 카메라로 찍으면 바로 받기
@@ -210,76 +290,16 @@ export function MobileAppBar() {
  *    자기 화면의 QR 은 찍을 수 없으므로, 이 기기에 바로 설치하는 단추와 순서를 보여 줌 · 앱으로 열었으면 숨김
  */
 export function TopAppButton() {
-  const evt = useInstallEvt()
-  const device = installDevice(navigator.userAgent, navigator.maxTouchPoints || 0)
-  const standalone = window.matchMedia?.('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true
+  const { device, name, can } = installHere()
   if (device !== 'pc') {
-    if (standalone) return null
-    const apple = device === 'ipad' || device === 'iphone'
-    const name = device === 'ipad' ? '아이패드' : device === 'iphone' ? '아이폰' : device === 'android-tablet' ? '태블릿' : '갤럭시'
-    // 설치 프로파일은 Safari 에서만 받아짐 (아이패드 Chrome · 네이버 앱은 '공유 › 홈 화면에 추가')
-    const safari = apple && !/CriOS|FxiOS|EdgiOS|NAVER|KAKAOTALK/i.test(navigator.userAgent)
+    if (!can) return null
     return (
       <details className="top-app top-app-here">
         <summary className="quick-btn" title={`${name}에 앱 설치`}>
           <Smartphone size={14} /> <span className="top-app-label">앱 설치</span>
         </summary>
         <div className="top-app-pop" role="dialog" aria-label={`${name}에 앱 설치`}>
-          <p className="top-app-lead">{name} 홈 화면에 WKLY DESK 앱 설치</p>
-          {apple ? (
-            <>
-              {safari && (
-                <a className="btn btn-blue top-app-go" href={IOS_PROFILE_URL}>
-                  {name} 앱 설치 파일 받기
-                </a>
-              )}
-              <ol className="top-app-steps">
-                {safari ? (
-                  <>
-                    <li>
-                      위 단추 › <b>허용</b>
-                    </li>
-                    <li>
-                      <b>설정</b> 앱 › <b>프로파일이 다운로드됨</b> › <b>설치</b>
-                    </li>
-                    <li>홈 화면에 WKLY DESK 아이콘이 생깁니다</li>
-                  </>
-                ) : (
-                  <li>설치 파일은 Safari 에서만 받아집니다. 이 브라우저에서는 아래 방법을 쓰세요.</li>
-                )}
-              </ol>
-              <p className="top-app-or">
-                또는 {device === 'ipad' ? '주소창 오른쪽' : '화면 아래'} <b>공유</b> 단추 › <b>홈 화면에 추가</b> › <b>추가</b>
-                <span>알림(채팅 · 결재)은 이 방법으로 설치한 아이콘에서 가장 확실하게 옵니다.</span>
-              </p>
-            </>
-          ) : (
-            <>
-              {evt && (
-                <button
-                  type="button"
-                  className="btn btn-blue top-app-go"
-                  onClick={async () => {
-                    await evt.prompt()
-                    installEvt = null
-                  }}
-                >
-                  {name}에 앱 설치
-                </button>
-              )}
-              <ol className="top-app-steps">
-                <li>
-                  Chrome 오른쪽 위 <b>⋮</b> 메뉴 › <b>홈 화면에 추가</b> (또는 <b>앱 설치</b>)
-                </li>
-                <li>
-                  삼성 인터넷: <b>≡</b> 메뉴 › <b>현재 페이지 추가</b> › <b>홈 화면</b>
-                </li>
-              </ol>
-            </>
-          )}
-          <a href="/install.html" target="_blank" rel="noreferrer" className="top-app-help">
-            설치 방법 보기 ›
-          </a>
+          <InstallSteps />
         </div>
       </details>
     )

@@ -1,10 +1,10 @@
 import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type ReactNode } from 'react'
 import { useMyAgents } from './AgentDesk'
-import { MobileAppBar, TopAppButton } from './InstallCard'
+import { InstallSteps, MobileAppBar, TopAppButton, installHere } from './InstallCard'
 import { useTheme } from '../lib/theme'
 import { menuColor } from '../lib/menuColors'
 import { startPcBridge } from '../lib/pcBridge'
-import { RefreshCw } from 'lucide-react'
+import { RefreshCw, Smartphone } from 'lucide-react'
 import { Camera, Images, Video, FolderArchive, PencilRuler, Truck, Inbox, Calculator, Sigma, Building2, Layers, GraduationCap, Ruler, BookOpen, Bookmark, Bot, ListTodo, Plus, Search, Briefcase, HardDrive, ChevronDown, ChevronLeft, PenLine, ChevronRight, CircleHelp, PanelLeftClose, PanelLeftOpen, ClipboardCheck, FolderKanban, Home, Library, Megaphone, MessageCircle, MoreHorizontal, Settings, Users, UserRound, Landmark, FileQuestion, HandCoins, type LucideIcon } from 'lucide-react'
 import { accessSource, isDesktopApp } from '../lib/desktop'
 import { useAttendance } from '../lib/attendance'
@@ -769,6 +769,12 @@ export function ShellFrame({ children, initial }: { children: ReactNode; initial
 function MobileNav({ active, summary }: { active: TabKey; summary: Summary }) {
   const { me } = useApp()
   const [more, setMore] = useState(false)
+  // 더보기 › 앱 설치 (2026-12-14 대표 '앱설치 없어'): 좁은 화면 · 설치 줄을 닫은 뒤에도 설치할 길이 늘 있게
+  const [install, setInstall] = useState(false)
+  const canInstall = installHere().can
+  useEffect(() => {
+    if (!more) setInstall(false)
+  }, [more])
   const tabs = TABS.filter(t => !t.admin || me.role === 'admin')
   const rest = tabs.filter(t => !MAIN_TABS.includes(t.key))
   const dotOf = (k: TabKey) => (k === 'approvals' && !summary.countsError ? summary.pendingToDecide : k === 'chat' ? summary.unread : 0)
@@ -851,32 +857,53 @@ function MobileNav({ active, summary }: { active: TabKey; summary: Summary }) {
       {more && (
         <div className="m-more-scrim" onClick={() => setMore(false)}>
           <div className="m-more" role="dialog" aria-label="전체 메뉴" onClick={e => e.stopPropagation()}>
-            <div className="m-more-grid">
-              {rest.map(t => {
-                const Icon = ICONS[t.key]
-                return (
-                  <Link key={t.key} to={t.path} className={t.key === active ? 'on' : ''} onNavigate={() => setMore(false)}>
-                    <Icon size={22} aria-hidden="true" />
-                    {t.label}
-                  </Link>
-                )
-              })}
-              <Link to="/help" onNavigate={() => setMore(false)}>
-                <CircleHelp size={22} aria-hidden="true" />
-                사용법
-              </Link>
-              {/* 홈 화면 앱(아이패드 · 휴대폰)에는 브라우저 새로고침 단추가 없음 (2026-12-14) */}
-              <a
-                href={window.location.pathname}
-                onClick={e => {
-                  e.preventDefault()
-                  window.location.reload()
-                }}
-              >
-                <RefreshCw size={22} aria-hidden="true" />
-                새로고침
-              </a>
-            </div>
+            {install && canInstall ? (
+              <div className="m-more-install" role="region" aria-label="앱 설치">
+                <button type="button" className="btn btn-outline btn-sm m-more-back" onClick={() => setInstall(false)}>
+                  <ChevronLeft size={14} aria-hidden="true" /> 메뉴로
+                </button>
+                <InstallSteps />
+              </div>
+            ) : (
+              <div className="m-more-grid">
+                {rest.map(t => {
+                  const Icon = ICONS[t.key]
+                  return (
+                    <Link key={t.key} to={t.path} className={t.key === active ? 'on' : ''} onNavigate={() => setMore(false)}>
+                      <Icon size={22} aria-hidden="true" />
+                      {t.label}
+                    </Link>
+                  )
+                })}
+                <Link to="/help" onNavigate={() => setMore(false)}>
+                  <CircleHelp size={22} aria-hidden="true" />
+                  사용법
+                </Link>
+                {/* 홈 화면 앱(아이패드 · 휴대폰)에는 브라우저 새로고침 단추가 없음 (2026-12-14) */}
+                <a
+                  href={window.location.pathname}
+                  onClick={e => {
+                    e.preventDefault()
+                    window.location.reload()
+                  }}
+                >
+                  <RefreshCw size={22} aria-hidden="true" />
+                  새로고침
+                </a>
+                {canInstall && (
+                  <a
+                    href="/install.html"
+                      onClick={e => {
+                      e.preventDefault()
+                      setInstall(v => !v)
+                    }}
+                  >
+                    <Smartphone size={22} aria-hidden="true" />
+                    앱 설치
+                  </a>
+                )}
+              </div>
+            )}
             <ThemePick />
           </div>
         </div>
