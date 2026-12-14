@@ -230,3 +230,9 @@
 :is(#_#_#_, .vendor-scroll) tr.vs-settled :is(.vs-money, .vs-name-link, .vs-list-name, .vs-alldone, .vs-day, .vs-up, b, a, button, input, select, label, span, em, dt, dd):not(.miss, .miss *, .vs-dir) { color: var(--ink-mid); }
 :is(#_#_#_, .vendor-scroll) tr.vs-settled .vs-dir { background: var(--ink-mid); }
 :is(#_#_, .vendor-scroll) .vs-list-mix { display: block; font-style: normal; color: var(--tx-sub); white-space: normal; }
+
+/* 끌어다 놓기 (2026-12-13 대표 '영수증이나 구매리스트 끌어다 놓기') — 놓을 자리는 점선 테 + 옅은 바탕 */
+.vendor-sum tr.vs-drop > td { background: color-mix(in srgb, var(--ink-soft) 45%, transparent); }
+.vendor-sum tr.vs-drop { outline: 1.5px dashed var(--ink-strong); outline-offset: -2px; }
+.vendor-list.vs-drop-all { outline: 1.5px dashed var(--ink-mid); outline-offset: 3px; }
+.vs-adds.vs-drop { background: color-mix(in srgb, var(--ink-soft) 35%, transparent); }

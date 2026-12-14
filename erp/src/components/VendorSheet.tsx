@@ -21,8 +21,9 @@ import { uploadLarge } from '../lib/gdrive'
 import { clientEstimates, docLabel, vendorDocName, vendorEstimates } from '../lib/vendorDocs'
 import { manwon, todayKey } from '../lib/date'
 import { commaInput } from '../lib/moneyInput'
-import { BASE_LISTS, NET_LIST, lineDraft, listForStore, netStoreName, sameLine, splitLists, type ListDef, type ListGroup } from '../lib/vendorList'
+import { BASE_LISTS, NET_LIST, lineDate, lineDraft, listForStore, netStoreName, sameLine, splitLists, type ListDef, type ListGroup } from '../lib/vendorList'
 import { RECEIPT_ACCEPT, parseReceipt, receiptLines } from '../lib/receiptRead'
+import { PURCHASE_LIST_ACCEPT, PURCHASE_LIST_FILE, purchaseLinesFromFile, purchaseStore } from '../lib/purchaseList'
 import { VendorListPanel } from './VendorListPanel'
 import { SALES_CATEGORY, categoryForDirection, isDone, withSalesCategory } from '../lib/finance'
 import { payeeKey, payeeMemory } from '../lib/payeeMemory'
@@ -42,6 +43,8 @@ function storeMix(g: ListGroup): string {
   return top.slice(0, 3).map(([k, c]) => `${k} ${c}`).join(' · ') + (top.length > 3 ? ` 외 ${top.length - 3}곳` : '')
 }
 const parseMoney = (s: string) => Number(s.replace(/[^\d]/g, '')) || 0
+/** 끌어다 놓아 읽을 수 있는 파일: 영수증(사진 · PDF) · 구매 리스트(엑셀 · CSV) */
+const dropReadable = (f: File) => PURCHASE_LIST_FILE.test(f.name) || /\.(pdf|jpe?g|png|webp|gif|bmp|avif|heic|heif|tiff?)$/i.test(f.name) || f.type.startsWith('image/') || f.type === 'application/pdf'
 const norm = (s: string) => s.replace(/\s|㈜|\(주\)|주식회사/g, '').toLowerCase()
 const order = (p: Payment) => p.requested_date ?? p.due_date ?? p.paid_date ?? p.created_at.slice(0, 10)
 const vatOf = (amount: number, type: Payment['contract_type'], prev?: Payment) => (prev ? (prev.vat ? Math.round(amount / 11) : 0) : type === '세금계산서' ? Math.round(amount / 11) : 0)
@@ -162,17 +165,93 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
   const receiptPick = useRef<HTMLInputElement>(null)
   const receiptFor = useRef<ListDef | null>(null)
   const [receiptBusy, setReceiptBusy] = useState<string | null>(null)
+  // 끌어다 놓기 (2026-12-13 대표 '영수증이나 구매리스트 끌어다 놓기 할 수 있게 만들어'): 묶음 줄 · 펼친 목록에 놓으면 그 묶음에, 표의 다른 곳 · 아래 단추 줄에 놓으면 알아서 고름
+  //  읽을 수 있는 것 = 영수증(사진 · PDF) + 구매 리스트(엑셀 · CSV). 업체 줄의 통장사본 · 견적서 칸은 자기 자리에서 먼저 받음(거기서 멈춤)
+  const [dropAt, setDropAt] = useState<string | null>(null)
+  // 업체 줄 · 업체 고치기 칸에 놓은 것은 넣지 않음(통장사본 · 견적서 칸이 따로 있어 잘못 들어가지 않게) — 안내만
+  const onVendorRow = (e: React.DragEvent) => {
+    const row = (e.target as Element).closest?.('tr.vs-row, tr.vs-edit')
+    return !!row && !row.classList.contains('vs-list') && !row.querySelector('.vl')
+  }
+  const dropProps = (key: string, target: ListDef | null) => ({
+    onDragOver: (e: React.DragEvent) => {
+      if (![...e.dataTransfer.types].includes('Files')) return
+      e.preventDefault()
+      e.stopPropagation()
+      const at = !target && onVendorRow(e) ? null : key
+      e.dataTransfer.dropEffect = at ? 'copy' : 'none'
+      if (dropAt !== at) setDropAt(at)
+    },
+    onDragLeave: (e: React.DragEvent) => {
+      if (e.currentTarget.contains(e.relatedTarget as Node | null)) return
+      setDropAt(d => (d === key ? null : d))
+    },
+    onDrop: (e: React.DragEvent) => {
+      if (!e.dataTransfer.files.length) return
+      e.preventDefault()
+      e.stopPropagation()
+      setDropAt(null)
+      if (!target && onVendorRow(e)) return toast('업체 줄에는 통장사본 · 견적서 칸에 놓아 주세요. 영수증 · 구매 리스트는 인터넷 구매 · 노무비 · 운영비 줄이나 표 아래 빈 곳에 놓습니다.')
+      const dropped = [...e.dataTransfer.files]
+      const ok = dropped.filter(dropReadable)
+      if (!ok.length) return toast('영수증(사진 · PDF)이나 구매 리스트(엑셀 · CSV)를 놓아 주세요.')
+      if (ok.length < dropped.length) toast(`읽을 수 없는 형식 ${dropped.length - ok.length}개는 건너뜁니다.`)
+      void enterReceipts(ok, target)
+    },
+  })
   const enterReceipts = async (files: File[], target: ListDef | null) => {
+    setDropAt(null)
     if (!files.length || receiptBusy) return
     const list = files.slice(0, 20)
     const made: { key: string; date: string; amount: number; payee: string }[] = []
+    const listMade: { key: string; date: string; amount: number; title: string }[] = []
+    let listLines = 0
     const done: string[] = []
     const skipped: string[] = []
     try {
       for (const [i, file] of list.entries()) {
-        const at = `영수증 ${i + 1}/${list.length}`
+        const at = `파일 ${i + 1}/${list.length}`
         setReceiptBusy(`${at} 읽는 중 — ${file.name}`)
         try {
+          if (PURCHASE_LIST_FILE.test(file.name)) {
+            // 구매 리스트(엑셀 · CSV): 줄마다 결제 한 건 — 묶음을 안 골랐으면 인터넷 구매로
+            const rows = await purchaseLinesFromFile(file, todayKey())
+            if (!rows.length) {
+              skipped.push(`${file.name}: 날짜와 금액이 있는 줄을 찾지 못했습니다`)
+              continue
+            }
+            const g = target ?? NET_LIST
+            const have = groups.find(x => x.key === g.key)?.lines ?? []
+            const same = (a: string, b: string) => a.replace(/\s/g, '') === b.replace(/\s/g, '')
+            const fresh = rows
+              .map(r => ({ ...r, payee: g.kind === 'store' ? g.name : purchaseStore(r, file.name) ?? (g.kind === 'net' ? '기타' : g.name) }))
+              .filter(r => !have.some(p => lineDate(p) === r.date && p.amount === r.amount && same(p.title, r.title)) && !listMade.some(m => m.key === g.key && m.date === r.date && m.amount === r.amount && same(m.title, r.title)))
+            if (!fresh.length) {
+              skipped.push(`${file.name}: ${rows.length}줄 모두 이미 들어 있습니다`)
+              continue
+            }
+            // 원본 파일은 프로젝트 드라이브(수신방)에 남김 — 줄의 영수증 칸은 채우지 않음(영수증이 아니라 목록이므로)
+            setReceiptBusy(`${at} 드라이브에 저장 중 — ${file.name}`)
+            const s = await api.inboxUploadStart(projectId, { name: file.name, mime: file.type || 'application/octet-stream', size: file.size })
+            const up = await uploadLarge('', file, s.folder_id, async () => s.url)
+            if (up.id) await api.inboxUploadDone(projectId, { file_id: up.id, folder_id: s.folder_id, kind: s.kind, name: file.name })
+            let put = 0
+            for (let k = 0; k < fresh.length; k += 5) {
+              setReceiptBusy(`${at} 줄 넣는 중 ${Math.min(k + 5, fresh.length)}/${fresh.length} — ${file.name}`)
+              const got = await Promise.allSettled(fresh.slice(k, k + 5).map(r =>
+                api.savePayment({ ...lineDraft(g, { date: r.date, payee: r.payee, title: r.title, amount: r.amount, paid: g.category === '노무비' ? undefined : true }, projectId), memo: `구매 리스트 자동 기입 · ${file.name}` }),
+              ))
+              got.forEach((x, j) => x.status === 'fulfilled' && (put++, listMade.push({ key: g.key, date: fresh[k + j].date, amount: fresh[k + j].amount, title: fresh[k + j].title })))
+            }
+            listLines += put
+            if (put < fresh.length) skipped.push(`${file.name}: ${fresh.length - put}줄은 저장하지 못했습니다`)
+            if (rows.length > fresh.length) skipped.push(`${file.name}: 이미 있는 ${rows.length - fresh.length}줄은 건너뜀`)
+            if (put) {
+              setExtraLists(x => (x.some(e => e.key === g.key) ? x : [...x, g]))
+              setOpenKey(`list:${g.key}`)
+            }
+            continue
+          }
           const r = parseReceipt(await receiptLines(file, m => setReceiptBusy(`${at} ${m}`)), todayKey())
           if (!r) {
             skipped.push(`${file.name}: 금액을 읽지 못했습니다`)
@@ -206,8 +285,12 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
           skipped.push(`${file.name}: ${e instanceof Error ? e.message : '읽지 못했습니다'}`)
         }
       }
-      if (done.length) bump()
-      toast([done.length ? `영수증 ${done.length}장을 넣었습니다 — ${done.slice(0, 3).join(', ')}${done.length > 3 ? ` 외 ${done.length - 3}건` : ''}. 글자 인식이라 금액 · 날짜를 한 번 확인해 주세요.` : '', skipped.length ? `넣지 못한 ${skipped.length}장 — ${skipped.slice(0, 2).join(' / ')}${skipped.length > 2 ? ' …' : ''}` : ''].filter(Boolean).join(' '))
+      if (done.length || listLines) bump()
+      toast([
+        listLines ? `구매 리스트에서 ${listLines}줄을 넣었습니다.` : '',
+        done.length ? `영수증 ${done.length}장을 넣었습니다 — ${done.slice(0, 3).join(', ')}${done.length > 3 ? ` 외 ${done.length - 3}건` : ''}. 글자 인식이라 금액 · 날짜를 한 번 확인해 주세요.` : '',
+        skipped.length ? `확인할 것 ${skipped.length}건 — ${skipped.slice(0, 2).join(' / ')}${skipped.length > 2 ? ' …' : ''}` : '',
+      ].filter(Boolean).join(' '))
     } finally {
       setReceiptBusy(null)
     }
@@ -714,7 +797,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
     </label>
   )
   return (
-    <div className="vendor-list">
+    <div className={`vendor-list${dropAt === 'all' ? ' vs-drop-all' : ''}`} {...dropProps('all', null)}>
       <datalist id="vs-cat">
         {categories.map(c => (
           <option key={c} value={c} />
@@ -736,7 +819,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
       )}
       <input ref={bbPick} type="file" hidden accept=".pdf,image/*,.heic,.heif" onChange={e => (void uploadBankbook(bbFor.current, e.target.files?.[0]), (e.target.value = ''))} />
       <input ref={proofPick} type="file" hidden accept=".pdf,image/*,.heic,.heif,.xls,.xlsx,.xml,.zip" onChange={e => (void uploadProof(proofFor.current, e.target.files?.[0]), (e.target.value = ''))} />
-      <input ref={receiptPick} type="file" hidden multiple accept={RECEIPT_ACCEPT} onChange={e => (void enterReceipts([...(e.target.files ?? [])], receiptFor.current), (e.target.value = ''))} />
+      <input ref={receiptPick} type="file" hidden multiple accept={`${RECEIPT_ACCEPT},${PURCHASE_LIST_ACCEPT}`} onChange={e => (void enterReceipts([...(e.target.files ?? [])], receiptFor.current), (e.target.value = ''))} />
       <input ref={estPick} type="file" hidden accept=".pdf,image/*,.heic,.heif,.doc,.docx,.hwp,.hwpx,.xls,.xlsx,.xlsm,.xlsb,.ods,.csv,.tsv,.txt,.zip" onChange={e => (void uploadVendorEstimate(estFor.current, e.target.files?.[0]), (e.target.value = ''))} />
       <div className="vendor-scroll" ref={boxRef}>
       {/* 옆으로 밀지 않음 (2026-12-11 대표 '스크롤로 이동하는 형태는 만들지마 · 항상 전체가 한 페이지에') — 칸 폭은 비율, 좁으면 칸 안에서 줄 바꿈 */}
@@ -974,10 +1057,12 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                           <div
                             className="vf-est"
                             onDragOver={e => {
-                              if ([...e.dataTransfer.types].includes('Files')) e.preventDefault()
+                              if ([...e.dataTransfer.types].includes('Files')) (e.preventDefault(), e.stopPropagation(), dropAt && setDropAt(null))
                             }}
                             onDrop={e => {
                               e.preventDefault()
+                              e.stopPropagation()
+                              setDropAt(null)
                               void uploadBankbook(v.payee, e.dataTransfer.files[0])
                             }}
                           >
@@ -998,10 +1083,12 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                           <div
                             className="vf-est"
                             onDragOver={e => {
-                              if ([...e.dataTransfer.types].includes('Files')) e.preventDefault()
+                              if ([...e.dataTransfer.types].includes('Files')) (e.preventDefault(), e.stopPropagation(), dropAt && setDropAt(null))
                             }}
                             onDrop={e => {
                               e.preventDefault()
+                              e.stopPropagation()
+                              setDropAt(null)
                               void uploadVendorEstimate(v.payee, e.dataTransfer.files[0])
                             }}
                           >
@@ -1147,7 +1234,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
             const stores = g.kind === 'net' ? storeMix(g) : ''
             return (
               <Fragment key={key}>
-                <tr className={`vs-row vs-out vs-list${open ? ' open' : ''}${g.total > 0 && left <= 0 ? ' vs-settled' : ''}`} onClick={() => setOpenKey(open ? null : key)}>
+                <tr className={`vs-row vs-out vs-list${open ? ' open' : ''}${g.total > 0 && left <= 0 ? ' vs-settled' : ''}${dropAt === key ? ' vs-drop' : ''}`} {...dropProps(key, g)} onClick={() => setOpenKey(open ? null : key)}>
                   <td>
                     <span className="vs-dir out">매입</span>
                   </td>
@@ -1180,7 +1267,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                     <span className="vs-list-line">
                       <span className="vs-list-last">{g.last ? `최근 ${g.last.slice(5).replace('-', '.')}` : '아직 줄이 없습니다'}</span>
                       <button type="button" className="vs-up" onClick={e => (e.stopPropagation(), setOpenKey(key))}>줄 추가</button>
-                      <button type="button" className="vs-up" disabled={!!receiptBusy} title="영수증 사진 · PDF 를 고르면 읽어서 줄을 자동으로 넣습니다" onClick={e => (e.stopPropagation(), pickReceipts(g))}>영수증 올리기</button>
+                      <button type="button" className="vs-up" disabled={!!receiptBusy} title="영수증(사진 · PDF) · 구매 리스트(엑셀 · CSV)를 고르거나 이 줄에 끌어다 놓으면 읽어서 줄을 자동으로 넣습니다" onClick={e => (e.stopPropagation(), pickReceipts(g))}>영수증 · 리스트</button>
                     </span>
                   </td>
                   <td className="vs-caret">{open ? '▴' : '▾'}</td>
@@ -1188,7 +1275,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                 {open && (
                   <tr className="vs-edit vs-out">
                     <td colSpan={span}>
-                      <VendorListPanel group={g} projectId={projectId} onOpen={onOpen} proofUp={proofUp} receiptBusy={receiptBusy} pickReceipts={pickReceipts}
+                      <VendorListPanel group={g} projectId={projectId} onOpen={onOpen} proofUp={proofUp} receiptBusy={receiptBusy} pickReceipts={pickReceipts} drop={dropProps(key, g)} dropOn={dropAt === key}
                         pickProof={(p, label) => ((proofFor.current = { id: p.id, label, tax: false }), proofPick.current?.click())} />
                     </td>
                   </tr>
@@ -1295,7 +1382,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
           </div>
         </div>
       ) : (
-        <div className="vs-adds">
+        <div className={`vs-adds${dropAt === 'all' ? ' vs-drop' : ''}`}>
           <button type="button" className="vs-add" onClick={() => setAdding(true)}>
             <Plus size={13} /> 업체 추가
           </button>
@@ -1305,8 +1392,8 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
               <Plus size={13} /> {b.name}
             </button>
           ))}
-          <button type="button" className="vs-add" disabled={!!receiptBusy} title="영수증 사진 · PDF (여러 장) — 날짜 · 금액 · 가게를 읽어 쿠팡 · 네이버 같은 인터넷 구매처는 인터넷 구매, 그 밖은 운영비에 자동으로 넣습니다" onClick={() => pickReceipts(null)}>
-            <Upload size={13} /> 영수증 올리기 (자동 기입)
+          <button type="button" className="vs-add" disabled={!!receiptBusy} title="영수증(사진 · PDF) · 구매 리스트(엑셀 · CSV)를 고르거나 표에 끌어다 놓으면 자동으로 넣습니다 — 영수증은 가게 이름으로 인터넷 구매 · 운영비를 고르고, 구매 리스트는 인터넷 구매에 넣습니다. 묶음 줄에 놓으면 그 묶음으로 들어갑니다" onClick={() => pickReceipts(null)}>
+            <Upload size={13} /> 영수증 · 구매 리스트 올리기 (끌어다 놓기)
           </button>
           {receiptBusy && <span className="t-cap" role="status">{receiptBusy}</span>}
         </div>
