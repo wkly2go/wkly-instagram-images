@@ -722,6 +722,10 @@ export function ShellFrame({ children, initial }: { children: ReactNode; initial
                 <button type="button" className="icon-btn sm" onClick={() => window.history.forward()} aria-label="다음 화면" title="다음 화면 (Alt+→)">
                   <ChevronRight size={15} />
                 </button>
+                {/* 태블릿만 (2026-12-14 대표 '아이패드 하단 모바일버전 네비게이션은 삭제해'): 아래 메뉴 '더보기 › 새로고침' 대신 */}
+                <button type="button" className="icon-btn sm tb-refresh" onClick={() => window.location.reload()} aria-label="새로고침" title="새로고침">
+                  <RefreshCw size={15} />
+                </button>
               </span>
               <span className="grow" />
               {/* 2026-11-30 대표 '상단 네비게이션에 날씨도 연동시키고 시간도 연동시켜' */}

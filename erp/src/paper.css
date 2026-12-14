@@ -193,3 +193,14 @@ html:not([data-theme="dark"]) .app-page .profile .side-item.on .side-n { backgro
   .topbar .main-nav:is(#_, *) { display: inline-flex !important; }
   .topbar .main-nav > .icon-btn:nth-child(2):is(#_, #_, *) { display: none !important; }
 }
+
+/* 2026-12-14 대표 '아이패드 하단 모바일버전 네비게이션은 삭제해': 태블릿(터치 · 641px 이상)은 PC 처럼 왼쪽 메뉴 + 위쪽 바만 —
+   아래 메뉴 · 더보기 창 없음 · 그 자리 여백도 없앰 · 새로고침은 위쪽 바 '이전 화면' 옆(.tb-refresh) · 휴대폰(640px 이하)은 아래 메뉴 그대로 */
+.topbar .main-nav > .tb-refresh:is(#_, #_, *) { display: none !important; }
+@media (pointer: coarse) and (min-width: 641px) {
+  :is(.m-nav, .m-more-scrim):is(#_, #_, *) { display: none !important; }
+  .page.app-page:is(#_, *) { padding-bottom: env(safe-area-inset-bottom) !important; }
+  .update-bar:is(#_, *) { bottom: calc(16px + env(safe-area-inset-bottom)); }
+  .cam-sheet:is(#_, *) { bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+  .topbar .main-nav > .tb-refresh:is(#_, #_, #_, *) { display: inline-flex !important; }
+}
