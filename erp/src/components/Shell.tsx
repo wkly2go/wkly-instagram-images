@@ -4,6 +4,7 @@ import { MobileAppBar, TopAppButton } from './InstallCard'
 import { useTheme } from '../lib/theme'
 import { menuColor } from '../lib/menuColors'
 import { startPcBridge } from '../lib/pcBridge'
+import { RefreshCw } from 'lucide-react'
 import { Camera, Images, Video, FolderArchive, PencilRuler, Truck, Inbox, Calculator, Sigma, Building2, Layers, GraduationCap, Ruler, BookOpen, Bookmark, Bot, ListTodo, Plus, Search, Briefcase, HardDrive, ChevronDown, ChevronLeft, PenLine, ChevronRight, CircleHelp, PanelLeftClose, PanelLeftOpen, ClipboardCheck, FolderKanban, Home, Library, Megaphone, MessageCircle, MoreHorizontal, Settings, Users, UserRound, Landmark, FileQuestion, HandCoins, type LucideIcon } from 'lucide-react'
 import { accessSource, isDesktopApp } from '../lib/desktop'
 import { useAttendance } from '../lib/attendance'
@@ -864,6 +865,17 @@ function MobileNav({ active, summary }: { active: TabKey; summary: Summary }) {
                 <CircleHelp size={22} aria-hidden="true" />
                 사용법
               </Link>
+              {/* 홈 화면 앱(아이패드 · 휴대폰)에는 브라우저 새로고침 단추가 없음 (2026-12-14) */}
+              <a
+                href={window.location.pathname}
+                onClick={e => {
+                  e.preventDefault()
+                  window.location.reload()
+                }}
+              >
+                <RefreshCw size={22} aria-hidden="true" />
+                새로고침
+              </a>
             </div>
             <ThemePick />
           </div>

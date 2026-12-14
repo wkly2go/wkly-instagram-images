@@ -180,3 +180,16 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 html:not([data-theme="dark"]) .app-page .profile .side-item.on { background: var(--ink-strong) !important; border: 1px solid var(--ink-strong) !important; color: var(--nm-face); box-shadow: none !important; }
 html:not([data-theme="dark"]) .app-page .profile .side-item.on :is(svg, span, b) { color: var(--nm-face); }
 html:not([data-theme="dark"]) .app-page .profile .side-item.on .side-n { background: var(--nm-face); color: var(--ink-strong); }
+
+/* 2026-12-14 대표 '아이패드에서 앱처럼 사용하게': 터치 화면은 누를 때 회색 번쩍임 · 두 번 눌러 확대 · 단추 길게 눌러 글자 고르기 없음,
+   아이폰 · 아이패드는 화면 전체가 고무줄처럼 끌려가지 않게, 태블릿은 위쪽 바에 '이전 화면'(홈 화면 앱에는 브라우저 뒤로 단추가 없음) */
+@media (pointer: coarse) {
+  html { -webkit-tap-highlight-color: transparent; }
+  :is(a, button, summary, label, select, [role="button"], .m-nav, .topbar) { touch-action: manipulation; }
+  :is(.m-nav, .m-more-grid, .side-item, .btn, .chip, .quick-btn, .icon-btn, .view-tabs) { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+}
+@supports (-webkit-touch-callout: none) { html, body { overscroll-behavior-y: none; } }
+@media (pointer: coarse) and (min-width: 641px) {
+  .topbar .main-nav:is(#_, *) { display: inline-flex !important; }
+  .topbar .main-nav > .icon-btn:nth-child(2):is(#_, #_, *) { display: none !important; }
+}

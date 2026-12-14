@@ -205,7 +205,7 @@ a:hover { text-decoration: underline; }
 .status-msg textarea { width: 100%; border: 1px solid var(--blue); padding: 4px 6px; font-size: var(--fs-sm); resize: none; color: var(--blue); }
 /* 왼쪽 위 작은 달력 */
 .mini-cal { background: var(--white); border: 1px solid var(--line); border-radius: 6px; padding: 6px; display: flex; flex-direction: column; gap: 4px; }
-.mini-cal-title { border: 0; background: transparent; color: var(--blue); font: 700 var(--fs-sm) var(--mono); cursor: pointer; text-align: center; }
+.mini-cal-title { border: 0; background: transparent; color: var(--blue); font: 700 var(--fs-sm) var(--mono); cursor: pointer; text-align: center; white-space: nowrap; min-width: 0; padding: 0; }
 .mini-cal .icon-btn { border: 0; background: transparent; color: var(--blue); cursor: pointer; padding: 2px; display: inline-flex; border-radius: 4px; }
 .mini-cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; text-align: center; }
 .mini-cal-grid .wd { font-size: var(--fs-cap); color: var(--gray); opacity: 0.75; padding-bottom: 2px; }
@@ -1403,15 +1403,6 @@ html.detail-open .web-panel { max-width: 28vw; }
   .m-nav { justify-content: center; }
   .m-nav > a, .m-nav > button { max-width: 150px; }
 }
-/* 태블릿 세로: 홈 프로필은 왼쪽 정보 · 오른쪽 작은 달력 */
-@media (pointer: coarse) and (min-width: 641px) and (max-width: 1000px) {
-  .app-page.tab-home .body > .profile { display: grid; grid-template-columns: 64px minmax(0, 1fr) 280px; column-gap: 14px; row-gap: 6px; align-items: start; }
-  .app-page.tab-home .body > .profile > * { grid-column: 2; }
-  .app-page.tab-home .body > .profile > .photo-wrap { grid-column: 1; grid-row: 1 / span 4; }
-  .app-page.tab-home .body > .profile > .mini-cal { grid-column: 3; grid-row: 1 / span 6; }
-  .app-page.tab-home .photo { width: 64px; height: 64px; }
-}
-
 /* 인터넷 창 숨기기 / 다시 보이기 */
 .web-bar > .web-hide { border: 1px solid var(--blue); border-radius: 999px; width: 20px; height: 20px; flex-shrink: 0; color: var(--blue); }
 @media (pointer: coarse) { .web-hide { display: none !important; } }

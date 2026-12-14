@@ -37,3 +37,11 @@ html:not([data-theme="dark"]) .topbar .ast-fab.in-top:is(#_, .ast-fab):is(.ast-f
   .topbar .tb-event:is(#_, *) { flex: none; }
 }
 @media (max-width: 1140px) { .topbar .top-clock { display: none; } }
+
+/* 2026-12-14 아이패드 · 태블릿에서 여는 '앱 설치' 창 (QR 대신 이 기기에 바로 설치 · InstallCard.tsx TopAppButton) */
+.top-app-pop .top-app-go { align-items: center; justify-content: center; text-align: center; padding: 10px 12px; border-bottom: 0; font-weight: 600; }
+.top-app-steps { margin: 0; padding-left: 20px; font-size: var(--fs-body); line-height: 1.6; }
+.top-app-or { margin: 0; padding-top: 10px; border-top: 1px solid var(--fx-stroke); font-size: var(--fs-body); line-height: 1.6; }
+.top-app-or span { display: block; color: var(--tx-sub); }
+.top-app-here .top-app-pop { max-width: calc(100vw - 24px); }
+.topbar .top-app-here .top-app-label:is(#_, *) { display: inline; }
