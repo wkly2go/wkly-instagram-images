@@ -18,7 +18,7 @@ const blurOnEnter = (e: React.KeyboardEvent) => e.key === 'Enter' && (e.target a
 /** 줄의 구매처: 목록에 있는 이름이면 그 이름(쿠팡(주) → 쿠팡), 아니면 적힌 이름 그대로 */
 const storeOf = (p: Payment) => { const raw = (p.payee ?? '').trim(); return NET_STORE_NAMES.includes(raw) ? raw : /[·,및&]/.test(raw) ? raw : netStoreName(raw) ?? (raw || '기타') }
 
-export function VendorListPanel({ group, projectId, onOpen, pickProof, proofUp, pickReceipts, receiptBusy }: {
+export function VendorListPanel({ group, projectId, onOpen, pickProof, proofUp, pickReceipts, receiptBusy, drop, dropOn }: {
   group: ListGroup
   projectId: string
   onOpen: (p: Payment) => void
@@ -28,6 +28,9 @@ export function VendorListPanel({ group, projectId, onOpen, pickProof, proofUp, 
   /** 영수증 여러 장 → 읽어서 줄 자동 기입 */
   pickReceipts: (g: ListDef) => void
   receiptBusy: string | null
+  /** 영수증 · 구매 리스트를 이 목록에 끌어다 놓기 (VendorSheet 가 넘김) */
+  drop?: Pick<React.HTMLAttributes<HTMLDivElement>, 'onDragOver' | 'onDragLeave' | 'onDrop'>
+  dropOn?: boolean
 }) {
   const { api } = useApp()
   const { busy, run } = useAction()
@@ -51,13 +54,13 @@ export function VendorListPanel({ group, projectId, onOpen, pickProof, proofUp, 
   const left = group.total - group.paid
   const cols = 6 + (byCat || net ? 1 : 0) + (labor ? 1 : 0)
   return (
-    <div className="vl" onClick={e => e.stopPropagation()}>
+    <div className={`vl${dropOn ? ' vl-drop' : ''}`} {...drop} onClick={e => e.stopPropagation()}>
       <div className="vl-head">
         <b>{group.name}{labor ? ' 지급' : net ? '' : ' 구매'} 내역</b>
         <span className="vl-meta">{group.lines.length}건</span>
         <span className="grow" />
-        <button type="button" className="vs-up" disabled={!!receiptBusy} title="영수증 사진 · PDF 를 고르면 날짜 · 금액 · 내용을 읽어 줄을 자동으로 넣고, 파일은 프로젝트 드라이브에 저장합니다 (여러 장 가능)" onClick={() => pickReceipts(group)}>
-          <Upload size={11} /> 영수증 올리기 (자동 기입)
+        <button type="button" className="vs-up" disabled={!!receiptBusy} title="영수증(사진 · PDF) · 구매 리스트(엑셀 · CSV)를 고르거나 이 목록에 끌어다 놓으면 날짜 · 금액 · 내용을 읽어 줄을 자동으로 넣고, 파일은 프로젝트 드라이브에 저장합니다 (여러 개 가능)" onClick={() => pickReceipts(group)}>
+          <Upload size={11} /> 영수증 · 구매 리스트 올리기 (끌어다 놓기)
         </button>
       </div>
       {receiptBusy && <p className="vl-busy" role="status">{receiptBusy}</p>}
