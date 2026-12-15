@@ -12,11 +12,11 @@ import { shortDate, todayKey, weekday } from '../lib/date'
 import { EVIDENCE_KINDS, SITE_SIGNERS, SITE_TRADES, evidenceHasVat, type Client, type EvidenceKind, type MaterialMove, type Payment, type Project, type SiteLabor, type SiteLog, type SiteSigner } from '../lib/types'
 import { Button } from './ui'
 
-export const ENTRY_KINDS = ['작업', '인원', '입고', '출고', '반품', '경비', '특이사항'] as const
+const ENTRY_KINDS = ['작업', '인원', '입고', '출고', '반품', '경비', '특이사항'] as const
 /** 경비 · 구매 분류 (지급의 공사 구분으로 저장) */
-export const SITE_EXPENSE_KINDS = ['구매물품', '소모품', '운영비', '교통비', '주차 · 통행료', '유류비', '식대', '숙박비', '운반 · 택배비', '장비 · 공구 대여', '인쇄 · 출력', '폐기물 처리', '기타 경비'] as const
+const SITE_EXPENSE_KINDS = ['구매물품', '소모품', '운영비', '교통비', '주차 · 통행료', '유류비', '식대', '숙박비', '운반 · 택배비', '장비 · 공구 대여', '인쇄 · 출력', '폐기물 처리', '기타 경비'] as const
 /** 작업일지에서 적은 경비 표시 (지급 메모 맨 앞) */
-export const SITE_EXPENSE_TAG = '[현장 경비]'
+const SITE_EXPENSE_TAG = '[현장 경비]'
 export const isSiteExpense = (p: Pick<Payment, 'memo' | 'direction'>) => p.direction === '지급' && (p.memo ?? '').startsWith(SITE_EXPENSE_TAG)
 type EntryKind = (typeof ENTRY_KINDS)[number]
 const KIND_LABEL: Record<EntryKind, string> = { 작업: '작업 내용', 인원: '투입 인원', 입고: '자재 입고', 출고: '자재 출고', 반품: '자재 반품', 경비: '경비 · 구매', 특이사항: '특이사항' }
