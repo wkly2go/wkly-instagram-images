@@ -9,9 +9,9 @@ import type { InquiryThread, WebInquiry } from './types'
  * React 를 쓰지 않는 순수 함수만 둔다 (테스트에서 바로 불러 씀).
  */
 export type InquiryGroup = 'reply' | 'waiting' | 'signal' | 'other' | 'done'
-export type ThreadView = Pick<InquiryThread, 'state' | 'in_count' | 'last_in_at' | 'last_out_at'>
+type ThreadView = Pick<InquiryThread, 'state' | 'in_count' | 'last_in_at' | 'last_out_at'>
 
-export const SIGNAL = ['다음 팝업 기획', '첫 팝업 준비', '상권·입지 검토']
+const SIGNAL = ['다음 팝업 기획', '첫 팝업 준비', '상권·입지 검토']
 export const DAY_MS = 86_400_000
 /** 회신 대기로 보여 주는 기간 (14일째 후속 알림 뒤 1주) */
 export const WAIT_DAYS = 21
@@ -78,7 +78,7 @@ export const inquiryComposeUrl = (to: string, subject: string, body: string) =>
   `https://mail.google.com/mail/?authuser=${encodeURIComponent(INQUIRY_MAILBOX)}&view=cm&fs=1&to=${encodeURIComponent(to)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
 
 /** 메일 기록(mail_index)은 회사 공용 메일함 기준이라 그 계정으로 대화를 연다 */
-export const INQUIRY_MAILBOX = 'info@thewklyn.com'
+const INQUIRY_MAILBOX = 'info@thewklyn.com'
 export const inquiryMailUrl = (threadId: string) => threadId.startsWith('naver-') ? 'https://mail.naver.com/' : `https://mail.google.com/mail/u/?authuser=${encodeURIComponent(INQUIRY_MAILBOX)}#all/${encodeURIComponent(threadId)}`
 
 /** '20시간 전' · '3일 전' */

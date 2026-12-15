@@ -125,9 +125,9 @@ export interface DriveFolder {
   url: string
 }
 
-export type ProfilePatch = Partial<Pick<Profile, 'name' | 'title' | 'today_status' | 'status_message' | 'photo' | 'role' | 'active' | 'is_agent' | 'manager_id'>>
+type ProfilePatch = Partial<Pick<Profile, 'name' | 'title' | 'today_status' | 'status_message' | 'photo' | 'role' | 'active' | 'is_agent' | 'manager_id'>>
 
-export interface NewMember {
+interface NewMember {
   email: string
   password: string
   name: string
@@ -160,7 +160,7 @@ export interface DriveEnsureResult {
   action: 'created' | 'linked' | 'renamed' | 'moved' | 'ok'
 }
 
-export interface WorkLogFilter {
+interface WorkLogFilter {
   date?: string
   /** 기간 (log_date 포함) */
   from?: string
@@ -175,7 +175,7 @@ export interface WorkLogFilter {
   limit?: number
 }
 
-export interface TaskFilter {
+interface TaskFilter {
   projectId?: string
   from?: string
   to?: string

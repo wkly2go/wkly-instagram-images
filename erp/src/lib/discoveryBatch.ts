@@ -11,8 +11,8 @@ export interface DiscoveryCandidate {
   error?: string
 }
 export interface DiscoveryBatchRow extends DiscoveryPreview { candidate?: DiscoveryCandidate }
-export interface DiscoveryBatchResult { saved: DiscoveryCandidate[]; pending: DiscoveryCandidate[]; recovered: number }
-export interface DiscoveryLedger { known: Map<string, DiscoveryCandidate>; saved: Set<string> }
+interface DiscoveryBatchResult { saved: DiscoveryCandidate[]; pending: DiscoveryCandidate[]; recovered: number }
+interface DiscoveryLedger { known: Map<string, DiscoveryCandidate>; saved: Set<string> }
 export function createDiscoveryLedger(): DiscoveryLedger { return { known: new Map(), saved: new Set() } }
 
 const trimSql = (value: string) => value.replace(/^ +| +$/g, '')
@@ -21,7 +21,7 @@ function canonical(value: unknown): unknown {
   if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => [k, canonical(v)]))
   return value
 }
-export function discoveryIdentity(draft: GrowthDraft): string {
+function discoveryIdentity(draft: GrowthDraft): string {
   const d = draft.document
   if (draft.kind === 'contact') {
     const email = trimSql(d.email ?? '').toLowerCase(), instagram = (d.instagram ?? '').replace(/^@/, '').toLowerCase()

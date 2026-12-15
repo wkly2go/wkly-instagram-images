@@ -1,7 +1,7 @@
 // Instagram caption rules shared by the intranet screen and the instagram-publish function.
-export const IG_CAPTION_MAX = 2200
-export const IG_HASHTAG_MAX = 30
-export const IG_MENTION_MAX = 20
+const IG_CAPTION_MAX = 2200
+const IG_HASHTAG_MAX = 30
+const IG_MENTION_MAX = 20
 
 export function igHashtags(tags: string): string[] {
   const seen = new Set<string>()
