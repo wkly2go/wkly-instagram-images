@@ -726,6 +726,10 @@ export function ShellFrame({ children, initial }: { children: ReactNode; initial
                 <button type="button" className="icon-btn sm tb-refresh" onClick={() => window.location.reload()} aria-label="새로고침" title="새로고침">
                   <RefreshCw size={15} />
                 </button>
+                {/* 태블릿만 (2026-12-16 대표 '아이패드에서 촬영 버튼은 살려줘'): 아래 메뉴 '촬영'과 같은 사진 · 영상 · 앨범 고르기 */}
+                <button type="button" className="icon-btn sm tb-camera" onClick={() => window.dispatchEvent(new Event(CAMERA_OPEN))} aria-label="촬영" title="촬영 (사진 · 영상 · 앨범 → 드라이브 저장)">
+                  <Camera size={15} />
+                </button>
               </span>
               <span className="grow" />
               {/* 2026-11-30 대표 '상단 네비게이션에 날씨도 연동시키고 시간도 연동시켜' */}
@@ -769,6 +773,9 @@ export function ShellFrame({ children, initial }: { children: ReactNode; initial
   )
 }
 
+/** 위쪽 바 '촬영'(태블릿) → 아래 메뉴의 촬영 고르기를 엶 */
+const CAMERA_OPEN = 'wkly-camera-open'
+
 /** 휴대폰 · 태블릿(터치 화면) 아래 고정 메뉴: 홈 · 결제 · 채팅 · 프로젝트 · 더보기 (나머지 메뉴는 더보기 시트) */
 function MobileNav({ active, summary }: { active: TabKey; summary: Summary }) {
   const { me } = useApp()
@@ -794,6 +801,12 @@ function MobileNav({ active, summary }: { active: TabKey; summary: Summary }) {
   // are picked from the album, many at once (no capture attribute → the album / file picker opens)
   const album = useRef<HTMLInputElement>(null)
   const [camPick, setCamPick] = useState(false)
+  // 태블릿은 아래 메뉴가 없어 위쪽 바 '촬영' 단추가 이 고르기를 엶 (2026-12-16)
+  useEffect(() => {
+    const open = () => setCamPick(true)
+    window.addEventListener(CAMERA_OPEN, open)
+    return () => window.removeEventListener(CAMERA_OPEN, open)
+  }, [])
   return (
     <>
       {burst && (
