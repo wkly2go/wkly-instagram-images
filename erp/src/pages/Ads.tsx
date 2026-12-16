@@ -8,7 +8,7 @@ import { InterviewFeed } from '../components/InterviewFeed'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight, BarChart3, BookOpen, ChevronDown, ExternalLink, Images, Loader2, Megaphone, RefreshCw, Search, TriangleAlert } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
-import { addDays, dateTimeLabel, shortDate, todayKey } from '../lib/date'
+import { addDays, dateTimeLabel, manwon, shortDate, todayKey } from '../lib/date'
 import { useRouter, withQuery } from '../lib/router'
 import { AD_PLATFORMS, type AdCampaign, type AdCreative, type AdDaily, type AdPlatform, type AdReport, type AdReportKind, type SeoCheck } from '../lib/types'
 import { Shell } from '../components/Shell'
@@ -58,13 +58,13 @@ type Period = ReturnType<typeof adPeriod>
 
 type MetricKey = 'cost' | 'impressions' | 'clicks' | 'ctr' | 'cpc' | 'conversions' | 'cpl'
 const METRICS: { key: MetricKey; label: string; mode: 'stack' | 'line'; format: (n: number) => string }[] = [
-  { key: 'cost', label: '광고비', mode: 'stack', format: n => `${shortNum(n)}원` },
+  { key: 'cost', label: '광고비', mode: 'stack', format: manwon },
   { key: 'impressions', label: '노출', mode: 'stack', format: shortNum },
   { key: 'clicks', label: '클릭', mode: 'stack', format: shortNum },
   { key: 'ctr', label: '클릭률(CTR)', mode: 'line', format: n => `${n.toFixed(2)}%` },
-  { key: 'cpc', label: '클릭당 비용(CPC)', mode: 'line', format: n => `${shortNum(n)}원` },
+  { key: 'cpc', label: '클릭당 비용(CPC)', mode: 'line', format: manwon },
   { key: 'conversions', label: '전환 · 문의', mode: 'stack', format: num },
-  { key: 'cpl', label: '건당 비용', mode: 'line', format: n => `${shortNum(n)}원` },
+  { key: 'cpl', label: '건당 비용', mode: 'line', format: manwon },
 ]
 
 interface Agg {
@@ -134,11 +134,13 @@ function LoadState({ error, retry }: { error?: string | null; retry?: () => void
 function NumbersWorkspace({ tab, range, platform, period, setRange, setPlatform, goTab }: { tab: Tab; range: AdRange; platform: AdPlatform | null; period: Period; setRange: (r: AdRange) => void; setPlatform: (p: AdPlatform | null) => void; goTab: (t: Tab) => void }) {
   const { api, version } = useApp()
   const { from, to, previousFrom, days } = period
-  const requestKey = `${previousFrom}:${to}:${version}`
+  // 기간이 같으면 다시 읽는 동안에도 지금 화면을 그대로 둠 — 예전엔 다른 곳 저장(version)마다 그래프가 통째로 다시 그려져
+  // 펼친 '모든 지표 한눈에' 가 닫히고 고른 지표가 처음으로 돌아갔음 (2026-12-16 점검)
+  const requestKey = `${previousFrom}:${to}`
   const { data, loading, error, reload } = useAsync(async () => {
     const [rows, campaigns, last] = await Promise.all([api.listAdDaily(previousFrom, to), api.listAdCampaigns(), api.lastAdDailyDate().catch(() => null)])
     return { rows, campaigns, last, requestKey }
-  }, [requestKey], { rows: [] as AdDaily[], campaigns: [] as AdCampaign[], last: null as string | null, requestKey: '' })
+  }, [requestKey, version], { rows: [] as AdDaily[], campaigns: [] as AdCampaign[], last: null as string | null, requestKey: '' })
   const current = data.requestKey === requestKey
   const rows = current ? selectAdRows(data.rows, from, to, platform) : []
   const prev = current ? selectAdRows(data.rows, previousFrom, addDays(from, -1), platform) : []
@@ -153,7 +155,7 @@ function NumbersWorkspace({ tab, range, platform, period, setRange, setPlatform,
       <div className="ads-date-range"><strong>{days.length ? `${shortDate(from)} – ${shortDate(to)}` : '이번 달 집계 전'}</strong><span>어제까지 · 한국 시간</span></div>
       <button type="button" className="btn ads-refresh" onClick={reload} disabled={loading} aria-label="광고 성과 새로 불러오기"><RefreshCw size={14} className={loading ? 'ads-spin' : ''} /> 새로고침</button>
     </div>
-    {loading ? <LoadState /> : error ? <LoadState error={error} retry={reload} /> : !current ? <LoadState /> : <>
+    {error && !loading ? <LoadState error={error} retry={reload} /> : !current ? <LoadState /> : <>
       <div className="ads-data-meta"><span>{lastUpdate ? `최근 읽은 기록 갱신 ${dateTimeLabel(lastUpdate)}` : '조회 범위에 갱신 기록이 없습니다'}</span>{rows.length > 0 && <span>{days.length}일 중 {coveredDays}일 기록 · 합계는 수집된 기록 기준</span>}</div>
       {fresh.state === 'stale' && <div className="ads-inline-status ads-stale" role="status"><TriangleAlert size={15} /><span className="grow">마지막 광고 기록은 <strong>{shortDate(fresh.last)}</strong>입니다. 그 뒤 {fresh.gapDays}일 동안 받은 수치가 없습니다. 자동 운영에서 매체 연결을 확인하거나, 광고 운영팀에서 매체 수치 파일을 올려 주세요.</span><button type="button" className="link-btn" onClick={() => goTab('autopilot')}>자동 운영 연결 확인</button><button type="button" className="link-btn" onClick={() => goTab('team')}>수치 파일 올리기</button></div>}
       {rows.length === 0 ? <>

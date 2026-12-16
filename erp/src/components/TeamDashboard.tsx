@@ -135,14 +135,14 @@ export default function TeamDashboard() {
         <div className="dash-body dash-table-wrap">
           {rows.length === 0 ? <p className="dash-empty">{loading ? '불러오는 중…' : '팀원이 없습니다.'}</p> : (
             <table className="dash-table td-table">
-              <thead><tr><th>이름</th><th>상태</th><th>출근</th><th>오늘 일지</th><th>남은 할 일</th><th>지연</th></tr></thead>
+              <thead><tr><th>이름</th><th>상태</th><th className="dash-opt">출근</th><th className="dash-opt">오늘 일지</th><th>남은 할 일</th><th>지연</th></tr></thead>
               <tbody>
                 {rows.map(r => (
                   <tr key={r.id}>
                     <td><Link to={`/team?tab=attendance&user=${r.id}`} className="dash-table-name">{r.name}</Link>{r.title && <span className="td-title">{r.title}</span>}</td>
                     <td><span className={`dash-pill ${r.state === '미출근' ? 'bad' : 'ok'}`}>{r.state}</span></td>
-                    <td className="mono">{r.firstAt ? timeLabel(r.firstAt) : '–'}</td>
-                    <td className="mono">{r.logs ? `${r.logs}건${r.minutes ? ` · ${hours(r.minutes)}` : ''}` : '–'}</td>
+                    <td className="mono dash-opt">{r.firstAt ? timeLabel(r.firstAt) : '–'}</td>
+                    <td className="mono dash-opt">{r.logs ? `${r.logs}건${r.minutes ? ` · ${hours(r.minutes)}` : ''}` : '–'}</td>
                     <td className="mono">{r.open}</td>
                     <td className="mono">{r.late ? <span className="dash-pill bad">지연 {r.late}</span> : '–'}</td>
                   </tr>

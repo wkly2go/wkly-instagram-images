@@ -141,16 +141,16 @@ export default function Dashboard() {
             <div className="dash-body dash-table-wrap">
               {near.length === 0 ? <p className="dash-empty">{loading ? '불러오는 중…' : '끝나는 날이 정해진 진행 프로젝트가 없습니다.'}</p> : (
                 <table className="dash-table">
-                  <thead><tr><th>연번</th><th>프로젝트</th><th>구분</th><th>마감</th><th>진행</th><th>남은 일</th><th>상태</th></tr></thead>
+                  <thead><tr><th>연번</th><th>프로젝트</th><th className="dash-opt">구분</th><th>마감</th><th>진행</th><th className="dash-opt">남은 일</th><th>상태</th></tr></thead>
                   <tbody>
                     {near.map(p => (
                       <tr key={p.id}>
                         <td className="mono">{p.code || '—'}</td>
                         <td><Link to={`/projects?id=${p.id}`} className="dash-table-name">{p.name}</Link></td>
-                        <td>{DIVISIONS[p.div].label}</td>
+                        <td className="dash-opt">{DIVISIONS[p.div].label}</td>
                         <td><span className={`dash-d${p.daysLeft < 0 ? ' late' : p.daysLeft <= 7 ? ' soon' : ''}`}>{p.daysLeft < 0 ? `${-p.daysLeft}일 지남` : p.daysLeft === 0 ? '오늘' : `D-${p.daysLeft}`}</span></td>
                         <td><span className="dash-prog" aria-label={`진행 ${p.progress}%`}><i style={{ width: `${p.progress}%` }} /></span><span className="mono dash-pct">{p.progress}%</span></td>
-                        <td className="mono">{p.openTasks}</td>
+                        <td className="mono dash-opt">{p.openTasks}</td>
                         <td>{p.lateTasks ? <span className="dash-pill bad">지연 {p.lateTasks}</span> : p.daysLeft < 0 ? <span className="dash-pill bad">기한 지남</span> : <span className="dash-pill ok">정상</span>}</td>
                       </tr>
                     ))}

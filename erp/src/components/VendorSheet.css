@@ -21,7 +21,6 @@
 /* 협력업체 관리 표: 업체마다 한 줄 (2026-12-03 대표 지시 '한 줄로 만들어') — 넓은 화면에서만, 좁으면 예전처럼 위아래로 */
 @media (min-width: 900px) {
   .vendor-scroll td.vs-who { vertical-align: middle; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .vendor-scroll td.vs-who > span.vs-name-row { display: inline-flex; flex-wrap: nowrap; vertical-align: middle; }
   .vendor-scroll td.vs-who > .t-cap { display: inline; margin: 0 0 0 8px; vertical-align: middle; }
   .vendor-scroll .vs-contract { flex-direction: row; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; gap: 2px 10px; }
   .vendor-scroll .vs-cell { flex-direction: row; flex-wrap: nowrap; align-items: center; justify-content: flex-end; gap: 8px; }
@@ -43,7 +42,6 @@
 .vendor-scroll .vs-amt em { color: var(--tx-sub, #4f545c); }
 .vendor-scroll .vendor-sum tfoot td { color: var(--tx-body, #2a2d33); }
 .vendor-scroll .vendor-sum tfoot .vs-split { flex-wrap: wrap; justify-content: flex-end; }
-.vendor-scroll .vendor-sum tfoot .vs-split.vs-split-l { justify-content: flex-start; }
 .vendor-scroll .vendor-sum tfoot .vs-split { white-space: normal; word-break: keep-all; }
 .vendor-scroll .vendor-sum tfoot .vs-split > * { min-width: 0; }
 
