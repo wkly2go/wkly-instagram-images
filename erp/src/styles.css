@@ -2091,17 +2091,13 @@ header .main-nav { margin: 0; gap: 2px; }
 .cmdk-ai-foot { display: flex; align-items: center; gap: 8px; font-size: var(--fs-cap); color: var(--gray); }
 
 /* 홈 맨 위 오늘 업무 */
-.today-work { border: 1px solid var(--blue); border-radius: 12px; padding: 10px 14px 12px; background: var(--white); }
-.today-list { display: flex; flex-direction: column; }
 .today-row { display: flex; align-items: center; gap: 8px; padding: 6px 2px; border-bottom: 1px solid var(--line); min-width: 0; }
 .today-row:last-child { border-bottom: 0; }
 .today-row:hover { background: var(--yellow-tint, var(--paper)); }
 .today-row.late .today-title { color: var(--alert); }
 .today-title { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .today-proj { font: 400 var(--fs-cap)/1.4 var(--mono); color: var(--gray); white-space: nowrap; }
-.today-empty { padding: 8px 2px; color: var(--gray); font-size: var(--fs-cap); }
 /* 관리자 '내 업무' 근태 결재 (2026-11-12) */
-.att-list { border-bottom: 2px solid var(--line); margin-bottom: 2px; }
 .att-todo .today-title { white-space: normal; }
 .att-todo .badge { flex-shrink: 0; }
 .att-todo-btns { display: inline-flex; gap: 4px; flex-shrink: 0; }
@@ -3779,14 +3775,9 @@ html[data-theme="dark"] .bigcal .day.m-day.picked .n { color: #13261a; }
 .vs-acc:hover { border-color: var(--blue); color: var(--blue); background: #f2f2f2; }
 .vs-who { display: flex; flex-direction: column; align-items: flex-start; }
 /* 입금계좌: 업체 이름 같은 줄 오른쪽 (2026-11-06) */
-.vs-name-row { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
-.vs-name-row .vs-name-link { flex: none; }
-.vs-name-row .vs-acc { margin-top: 0; min-width: 0; flex: 0 1 auto; }
-.vs-name-row .vs-acc { font-size: var(--fs-body); padding: 0 5px; }
 .vendor-sum td.num { overflow: visible; }
 .vs-cell { flex-wrap: wrap; row-gap: 4px; }
 .vs-amt em { white-space: nowrap; }
-.vs-name-row { flex-wrap: wrap; row-gap: 2px; }
 /* 협력업체 관리 합계 줄 (2026-11-06) */
 .vendor-sum tfoot tr.vs-total td { padding: 10px 8px; background: #f3f3f3; border-top: 1px solid #e0e0e0; vertical-align: middle; }
 .vendor-sum tfoot tr.vs-total + tr.vs-total td { border-top: 1px dashed #e0e0e0; }
@@ -3795,7 +3786,6 @@ html[data-theme="dark"] .bigcal .day.m-day.picked .n { color: #13261a; }
 .vs-total-left { color: var(--red); }
 /* 합계 줄: 지급(완료) · 미결제 따로 */
 .vendor-sum tfoot .vs-split { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; white-space: nowrap; }
-.vendor-sum tfoot .vs-split-l { align-items: flex-start; }
 .vendor-sum tfoot .vs-split em { font-style: normal; }
 .vendor-sum tfoot .vs-done { color: var(--blue); }
 .vendor-sum tfoot .vs-total-left { color: var(--red); font-weight: 600; }
@@ -4095,7 +4085,6 @@ html[data-theme="dark"] .section-h > .t-bodyb { color: var(--pink) !important; }
 .proj-detail .proj-overview > span.po-vat + span::before { display: none; }
 .proj-detail .proj-overview > span.po-desc { font-weight: 400; color: var(--gray); }
 .proj-scope, .proj-cat { height: 24px; padding: 0 18px 0 4px; border: 0; border-bottom: 1px dashed color-mix(in srgb, var(--blue) 40%, var(--line)); background-color: transparent; background-position: right 2px center; font-size: var(--fs-cap); font-weight: 600; }
-.proj-scope { color: var(--gray); }
 .proj-cat { color: var(--blue); }
 .proj-scope:hover, .proj-cat:hover, .proj-scope:focus, .proj-cat:focus { border-bottom-style: solid; border-bottom-color: var(--blue); outline: none; }
 .proj-detail .proj-head { gap: 8px; }
@@ -4131,20 +4120,8 @@ tr.lg-review td:first-child { box-shadow: inset 3px 0 0 var(--ink-mid); }
 .rd { margin-bottom: 4px; }
 
 /* 채팅 칸 위쪽 '오늘 할 일 · 결재' (2026-11-13 대표 지시) */
-.dock-todo { flex: none; display: flex; flex-direction: column; max-height: 42%; min-height: 0; background: var(--white); border-bottom: 2px solid var(--blue); }
-.dock-todo-h { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 36px; padding: 0 10px 0 12px; border: 0; background: var(--blue-tint); color: var(--blue); font: inherit; cursor: pointer; text-align: left; }
-.dock-todo-h b { font-size: var(--fs-sm); }
-.dock-todo-h .side-n { background: var(--pink); color: #fff; }
-.dock-todo-body { overflow-y: auto; min-height: 0; padding: 2px 10px 6px; }
-.dock-todo-body .today-row { flex-wrap: wrap; row-gap: 4px; }
-.dock-todo-body .today-title { font-size: var(--fs-sm); }
-.dock-todo-link { color: inherit; text-decoration: none; }
-.dock-todo-empty { padding: 8px 2px; font-size: var(--fs-cap); color: var(--gray); }
 
 /* Direct task detail links keep completion checkboxes as separate controls. */
-.task-detail-link { color: inherit; text-decoration: none; cursor: pointer; }
-.task-detail-link:hover { text-decoration: underline; text-underline-offset: 3px; }
-.task-detail-link:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 .task-detail-page { padding: 24px; max-width: 960px; }
 .task-detail-page h1 { overflow-wrap: anywhere; margin: 12px 0; }
 .task-detail-facts { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; padding: 20px 0; border-block: 1px solid var(--line); margin: 20px 0; }

@@ -16,6 +16,12 @@ const nice = (n: number) => {
   return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p
 }
 
+/** 눈금 글자 폭 어림(한글 한 자 ≈ 14px · 숫자 · 기호 ≈ 8.6px) + 여백 12px · 36~120px */
+export const axisPad = (labels: string[]) => {
+  const w = Math.max(0, ...labels.map(t => [...t].reduce((n, c) => n + (c.charCodeAt(0) > 0x1100 ? 14 : 8.6), 0)))
+  return Math.min(120, Math.max(36, Math.ceil(w + 12)))
+}
+
 /**
  * 일별 그래프. stack = 매체별 누적 막대(광고비 · 노출 · 클릭 · 전환), line = 매체별 선(CTR · CPC 같은 비율)
  * 마우스를 올리면 그날 매체별 값
@@ -23,14 +29,15 @@ const nice = (n: number) => {
 export function DayChart({ days, series, mode, format, height = 200, label }: { days: string[]; series: Series[]; mode: 'stack' | 'line'; format: (n: number) => string; height?: number; label: string }) {
   const [ref, width] = useWidth<HTMLDivElement>(600, 240, true)
   const [hover, setHover] = useState<number | null>(null)
-  const padL = 44
   const padB = 22
   const padT = 8
-  const plotW = width - padL - 6
   const plotH = height - padB - padT
   const totals = days.map((_, i) => series.reduce((n, s) => n + (s.values[i] ?? 0), 0))
   const rawMax = mode === 'stack' ? Math.max(0, ...totals) : Math.max(0, ...series.flatMap(s => s.values.map(v => v ?? 0)))
   const max = nice(rawMax * 1.05)
+  // 왼쪽 여백은 가장 긴 눈금 글자에 맞춤 — 고정 44px 이던 때 '10만원'이 '0만원'으로 잘려 보였음 (2026-12-16 점검)
+  const padL = axisPad([0, max / 2, max].map(format))
+  const plotW = width - padL - 6
   const step = plotW / Math.max(1, days.length)
   const y = (v: number) => padT + plotH - (v / max) * plotH
   const x = (i: number) => padL + step * i + step / 2

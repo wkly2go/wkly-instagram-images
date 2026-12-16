@@ -592,8 +592,7 @@ html:not([data-theme="dark"]) .app-page :is(.btn-sm, .quick-btn) { padding-top: 
 }
 html:not([data-theme="dark"]) .app-page :is(.ads-segment, .seg, .right-tabs, .ads-nav, .ads-subnav) button:is(.active, .on), html:not([data-theme="dark"]) .app-page :is(.ads-segment, .seg, .right-tabs, .ads-nav, .ads-subnav) button:is(.active, .on) * { color: var(--tx-title) !important; }
 /* 남은 알약 모양 정리(채팅 칸 보기 고르기 · 입력 칸) */
-html:not([data-theme="dark"]) .app-page .dock-mode { border-radius: 8px !important; }
-html:not([data-theme="dark"]) .app-page .dock-mode button { border-radius: 5px !important; } html:not([data-theme="dark"]) .app-page textarea.textarea { border-radius: 6px !important; }
+html:not([data-theme="dark"]) .app-page textarea.textarea { border-radius: 6px !important; }
 
 /* 선(스트로크) 넣기 (2026-11-28 대표 '스트로크를 넣어'): 판 · 카드 · 버튼 · 칩 · 입력 칸 · 구간 고르기에 옅은 선 한 줄 — 그림자와 함께 씀 */
 html:not([data-theme="dark"]) { --fx-stroke: #cfd2d8; --fx-stroke-strong: #b4b8c0; }

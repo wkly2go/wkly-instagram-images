@@ -8,7 +8,7 @@ import { createServer } from 'vite'
 // This verifies form/URL state, not browser layout, production roles or RLS.
 const require = createRequire(import.meta.url)
 const { JSDOM } = require('jsdom')
-let dom, server, React, act, createRoot, within, user, api, RouterProvider, AppProvider, Sales, Leads, Ads, Agents, Projects, DockTodo, normalizePath, CommandPalette, GrowthWorkspace, MeetingRecorder, MeetingStartUncertainError, root, originals
+let dom, server, React, act, createRoot, within, user, api, RouterProvider, AppProvider, Sales, Leads, Ads, Agents, Projects, normalizePath, CommandPalette, GrowthWorkspace, MeetingRecorder, MeetingStartUncertainError, root, originals
 
 before(async () => {
   dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', { url: 'http://localhost/sales', pretendToBeVisual: true })
@@ -43,7 +43,6 @@ before(async () => {
   ;({ Leads } = await server.ssrLoadModule('/src/pages/Growth.tsx'))
   ;({ default: Sales } = await server.ssrLoadModule('/src/pages/Sales.tsx'))
   ;({ default: Projects } = await server.ssrLoadModule('/src/pages/Projects.tsx'))
-  ;({ DockTodo } = await server.ssrLoadModule('/src/components/DockTodo.tsx'))
   ;({ default: Agents } = await server.ssrLoadModule('/src/pages/Agents.tsx'))
   ;({ normalizePath } = await server.ssrLoadModule('/src/lib/router.tsx'))
   ;({ default: Ads } = await server.ssrLoadModule('/src/pages/Ads.tsx'))
@@ -73,7 +72,7 @@ async function mount(role, kind = 'sales', props = {}, initialUrl) {
   await act(async () => root.render(React.createElement(RouterProvider, null,
     React.createElement(AppProvider, { me, profiles, version: 0, bump() {}, toast() {}, openQuick() {} },
       (kind === 'ads' || kind === 'agents') ? React.createElement(React.Fragment, null, React.createElement(kind === 'agents' ? Agents : Ads), React.createElement(CommandPalette)) :
-        React.createElement(kind === 'projects' ? Projects : kind === 'dock' ? DockTodo : kind === 'sales' ? Sales : kind === 'leads' ? Leads : kind === 'meeting' ? MeetingRecorder : GrowthWorkspace, kind === 'sales' ? {} : kind === 'meeting' ? props : { kind })))))
+        React.createElement(kind === 'projects' ? Projects : kind === 'sales' ? Sales : kind === 'leads' ? Leads : kind === 'meeting' ? MeetingRecorder : GrowthWorkspace, kind === 'sales' ? {} : kind === 'meeting' ? props : { kind })))))
   // 2026-11-15: the stored-data screens sit in an administrator-only section that starts closed.
   if (kind === 'sales') { const toggle = within(document.body).queryByText('저장된 영업 DB · 자료와 진행 기록 보기 (관리자 점검용)'); if (toggle && !toggle.closest('details').open) await act(async () => user.click(toggle)) }
   return within(document.body)
@@ -1612,20 +1611,16 @@ test('daily report printing isolates the report and removes private chat and edi
 })
 
 
-test('dock task title navigates to its full detail without completing it; direct URLs and missing tasks are supported',async()=>{
+test('task detail opens from a direct URL without completing it; missing tasks are supported',async()=>{
  const id=crypto.randomUUID(),owner='00000000-0000-4000-8000-000000000001'
  const task={id,title:'클릭하여 상세 확인',assignee_id:owner,project_id:null,status:'할 일',start_date:'2026-01-01',due_date:'2026-01-02',memo:'기획안과 담당자 확인\n세부 업무 내용',phase:'검토',remind_at:null}
  api.listTasks=async()=>[task]
  let saves=0;api.saveTask=async()=>{saves++}
- localStorage.setItem('wkly-dock-todo','open')
- let s=await mount('admin','dock',{},'/')
- const title=s.getByRole('link',{name:'클릭하여 상세 확인'});assert.equal(title.getAttribute('href'),`/projects?view=mine&task=${id}`)
- await click(title);assert.equal(query('task'),id);assert.equal(saves,0)
- await act(async()=>root.unmount());root=null
- s=await mount('admin','projects',{},`/projects?view=mine&task=${id}`)
+ let s=await mount('admin','projects',{},`/projects?view=mine&task=${id}`)
  assert.ok(s.getByRole('heading',{name:'클릭하여 상세 확인'}));assert.ok(s.getByText(/세부 업무 내용/));assert.ok(s.getByRole('button',{name:'업무 수정'}));assert.equal(saves,0)
  await click(s.getByRole('button',{name:'← 업무 목록'}));assert.equal(query('task'),null);assert.equal(query('view'),'mine')
  await act(async()=>root.unmount());root=null
  s=await mount('admin','projects',{},'/projects?view=mine&task=missing')
  assert.ok(s.getByText('업무를 찾을 수 없거나 접근할 수 없습니다.'))
+ assert.equal(saves,0)
 })
