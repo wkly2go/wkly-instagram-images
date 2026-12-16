@@ -4,12 +4,12 @@ import { parseSeoulEvents, SEOUL_EVENT_DATASET, type SeoulEvent } from './seoulS
 // No client-controlled URL, SQL filter, credential, cookie, or authorization is forwarded.
 export const SEOUL_SHEET_URL = 'https://data.seoul.go.kr/dataList/dataView.do?infId=OA-23041&srvType=S&serviceKind=1&pageNo=1&onepagerow=1000&ssUserId=SAMPLE_VIEW&strWhere=&strOrderby=DATE%20DESC'
 export const SEOUL_PORTAL_URL = 'https://culture.seoul.go.kr/culture/culture/cultureEvent/jsonList.json'
-export const SEOUL_PORTAL_SOURCE = 'https://culture.seoul.go.kr/culture/culture/cultureEvent/list.do?menuNo=200008'
-export const SEOUL_EVENTS_CACHE_SECONDS = 1800
+const SEOUL_PORTAL_SOURCE = 'https://culture.seoul.go.kr/culture/culture/cultureEvent/list.do?menuNo=200008'
+const SEOUL_EVENTS_CACHE_SECONDS = 1800
 const MAX_SOURCE_BYTES = 3 * 1024 * 1024
 const MAX_RESPONSE_BYTES = 100000
 const MAX_EVENTS = 200
-export interface SeoulEventsResponse { events: SeoulEvent[]; fetchedAt: string; total: number; scanned: number; limited: boolean; sourceUrl: string; sourceKind?: 'portal' | 'sheet' }
+interface SeoulEventsResponse { events: SeoulEvent[]; fetchedAt: string; total: number; scanned: number; limited: boolean; sourceUrl: string; sourceKind?: 'portal' | 'sheet' }
 
 /** This public Sheet uses unquoted identifier keys and trailing commas, not valid JSON.
  * Only those two lexical extensions are accepted. Strings are copied verbatim, never executed.

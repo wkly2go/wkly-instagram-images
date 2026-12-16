@@ -5,7 +5,7 @@ import { readSalesCompanyContext, type CompanyContextPages, type SalesCompanyCon
 export const ENTITY_KINDS = ['회사','사람','영업 기회','미분류'] as const
 export const ASSESSMENTS = ['우선 검토','확인 필요','보류','제외'] as const
 export type EntityKind = typeof ENTITY_KINDS[number]
-export type Assessment = typeof ASSESSMENTS[number]
+type Assessment = typeof ASSESSMENTS[number]
 export const PROSPECT_ROLES = ['미확인','발주처','협력사','소개·제휴'] as const
 export type ProspectRole = typeof PROSPECT_ROLES[number]
 export interface ProspectVerification {role:ProspectRole;need:string;scope:string;evidence:string;status:'확인'|'추가 확인'|'보류'|'제외';verified_at?:string;verified_by?:string}
@@ -16,8 +16,8 @@ export interface SalesProspect {
  reviewed_kind:EntityKind|null; reviewed_assessment:Assessment|null; review_note:string; revision:number;
  verification?:ProspectVerification; verification_current?:boolean;
 }
-export interface CollectionSource {source:string;status:string;count:number;source_at:string|null;note:string;started_at:string;finished_at:string|null}
-export interface ReportAction {id:string;name:string;organization:string;assessment:string;score:number;next_action:string;source:string;source_url:string;evidence?:string;verification?:ProspectVerification;verification_current?:boolean}
+interface CollectionSource {source:string;status:string;count:number;source_at:string|null;note:string;started_at:string;finished_at:string|null}
+interface ReportAction {id:string;name:string;organization:string;assessment:string;score:number;next_action:string;source:string;source_url:string;evidence?:string;verification?:ProspectVerification;verification_current?:boolean}
 export interface SalesReport {
  prospects:SalesProspect[]; total:number; counts:{total:number;companies:number;people:number;new:number;priority:number}; due:number;
  briefing:null|{report_date:string;title:string;summary:string;direction:string;actions:ReportAction[];source_status:CollectionSource[];created_at:string};

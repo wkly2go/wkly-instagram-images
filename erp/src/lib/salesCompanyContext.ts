@@ -6,9 +6,9 @@ export const COMPANY_CONTEXT_PAGE_SIZE = 10
 export const COMPANY_CONTEXT_PAGES = { contacts: 0, research: 0, sales: 0, projects: 0 }
 export type CompanyContextPages = typeof COMPANY_CONTEXT_PAGES
 export interface CompanyRecordPage<T> { items: T[]; total: number | null; error: string | null }
-export type CompanyResearch = Pick<ResearchSummary, 'id' | 'client_id' | 'title' | 'kind' | 'summary' | 'status' | 'updated_at'>
-export type CompanySales = Pick<SalesSummary, 'id' | 'client_id' | 'title' | 'stage' | 'owner_id' | 'next_action' | 'next_date' | 'updated_at'>
-export type CompanyProject = Pick<Project, 'id' | 'client_id' | 'code' | 'name' | 'status' | 'description' | 'owner_id' | 'start_date' | 'end_date' | 'updated_at'>
+type CompanyResearch = Pick<ResearchSummary, 'id' | 'client_id' | 'title' | 'kind' | 'summary' | 'status' | 'updated_at'>
+type CompanySales = Pick<SalesSummary, 'id' | 'client_id' | 'title' | 'stage' | 'owner_id' | 'next_action' | 'next_date' | 'updated_at'>
+type CompanyProject = Pick<Project, 'id' | 'client_id' | 'code' | 'name' | 'status' | 'description' | 'owner_id' | 'start_date' | 'end_date' | 'updated_at'>
 export interface SalesCompanyContext {
   company: Pick<Client, 'id' | 'name' | 'category' | 'phone' | 'email' | 'address' | 'website' | 'memo' | 'updated_at'>
   contacts: CompanyRecordPage<Contact>
