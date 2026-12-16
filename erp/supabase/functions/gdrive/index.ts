@@ -417,7 +417,7 @@ async function scanProject(projectId: string, folderId: string, now: string, old
   return rows.length
 }
 
-interface SyncState { token?: string; full_at?: string; folders?: string[] }
+interface SyncState { token?: string; full_at?: string; folders?: string[]; full_pending?: string[] }
 async function readState(): Promise<SyncState> {
   const { data } = await sb.from('app_settings').select('value').eq('key', 'gdrive_sync').maybeSingle()
   return (data?.value as SyncState | null) ?? {}
@@ -426,7 +426,14 @@ async function writeState(v: SyncState & { synced_at: string; files?: number; ch
   await sb.from('app_settings').upsert({ key: 'gdrive_sync', value: v, updated_at: new Date().toISOString() })
 }
 
-async function syncAll(force: boolean): Promise<{ mode: 'full' | 'changes'; files: number; changed: number }> {
+// 바뀐 것만 훑기: 한 번에 받는 변경 수 · 실행 시간 상한 (2026-12-16 점검)
+//  드라이브 변경이 한꺼번에 많이 쌓이면(1,000건 이상) 한 번 실행이 150초를 넘겨 끊기고,
+//  위치 표시(token)를 맨 끝에만 저장해서 매 회차가 같은 자리부터 다시 시작해 멈춰 있었음
+//  → 200건씩 받고, 한 묶음을 끝낼 때마다 위치 표시를 저장 · 시간이 다 되면 다음 회차가 이어 받음
+const CHANGES_PAGE = 200
+const CHANGES_BUDGET_MS = 100_000
+
+async function syncAll(force: boolean, deadline = Date.now() + CHANGES_BUDGET_MS): Promise<{ mode: 'full' | 'changes'; files: number; changed: number; more?: boolean }> {
   const now = new Date().toISOString()
   const { data } = await sb.from('projects').select('id,drive_url').not('drive_url', 'is', null)
   const folders = new Map<string, string>() // 드라이브 폴더 id → 프로젝트 id
@@ -434,24 +441,43 @@ async function syncAll(force: boolean): Promise<{ mode: 'full' | 'changes'; file
     const id = idOf(p.drive_url)
     if (id) folders.set(id, p.id)
   }
-  const state = await readState()
+  let state = await readState()
   const fullDue = force || !state.token || !state.full_at || Date.now() - new Date(state.full_at).getTime() > 24 * 3600_000
   if (fullDue) {
     // 시작 표시를 먼저 받아 두면 훑는 동안 바뀐 것도 다음 번에 잡힘
     const start = await drive<{ startPageToken: string }>('changes/startPageToken?supportsAllDrives=true')
-    let files = 0
+    // 훑을 폴더 목록을 먼저 저장 (2026-12-16 점검: 139개 폴더를 한 번에 훑다 시간 제한에 끊겨 뒤쪽 폴더는 한 번도 목록에 안 들어감
+    //  — 드라이브에 파일이 있는데 인트라넷 목록 0건인 프로젝트 48곳) → 남은 폴더는 다음 회차가 이어서
     const known = new Set(state.folders ?? [])
-    // 상태를 먼저 저장: 함수 제한 시간에 끊겨도 다음 번엔 바뀐 것만 훑음 (예전엔 매번 전체 훑기에서 끊겨 상태가 저장되지 않았음)
-    await writeState({ token: start.startPageToken, full_at: now, folders: [...folders.keys()], synced_at: now, files: 0, changed: 0 })
-    for (const [folder, project] of folders) {
-      files += await scanProject(project, folder, now, !known.has(folder)).catch(() => 0)
+    state = { token: start.startPageToken, full_at: now, folders: [...folders.keys()].filter(f => known.has(f)), full_pending: [...folders.keys()] }
+    await writeState({ ...state, synced_at: now, files: 0, changed: 0 })
+  }
+  if (state.full_pending?.length) {
+    const pending = state.full_pending.filter(f => folders.has(f))
+    const done = new Set(state.folders ?? [])
+    let files = 0
+    while (pending.length && Date.now() < deadline) {
+      const folder = pending.shift()!
+      const project = folders.get(folder)!
+      // 목록에 한 번도 안 들어간 프로젝트(예전 훑기가 끊겨 0건)의 기존 파일은 '새로 넣은 자료'로 치지 않음 → 수신방에 옛 파일이 쏟아지지 않게
+      const { count } = await sb.from('drive_index').select('id', { count: 'exact', head: true }).eq('project_id', project)
+      const old = !done.has(folder) || !count
+      files += await scanProject(project, folder, now, old).catch(e => {
+        console.error('gdrive full scan', folder, e instanceof Error ? e.message : e)
+        return 0
+      })
       const meta = await drive<DFile>(`files/${encodeURIComponent(folder)}?supportsAllDrives=true&fields=id,name,trashed`).catch(() => null)
       if (meta && !meta.trashed) await pullName(project, meta.name).catch(() => undefined)
+      done.add(folder)
+      state = { ...state, folders: [...done], full_pending: [...pending] }
+      await writeState({ ...state, synced_at: now, files, changed: 0 })
     }
-    // 연결이 끊긴 프로젝트(폴더 주소가 바뀌거나 지워짐)의 예전 목록 정리
+    if (pending.length) return { mode: 'full', files, changed: 0, more: true }
+    // 전체 훑기를 다 끝낸 뒤에만: 연결이 끊긴 프로젝트(폴더 주소가 바뀌거나 지워짐)의 예전 목록 정리
     const keep = [...folders.values()]
     if (keep.length) await sb.from('drive_index').delete().not('project_id', 'in', `(${keep.join(',')})`)
-    await writeState({ token: start.startPageToken, full_at: now, folders: [...folders.keys()], synced_at: now, files, changed: 0 })
+    state = { ...state, full_pending: [] }
+    await writeState({ ...state, synced_at: now, files, changed: 0 })
     return { mode: 'full', files, changed: 0 }
   }
 
@@ -466,11 +492,13 @@ async function syncAll(force: boolean): Promise<{ mode: 'full' | 'changes'; file
 
   // 바뀐 것만: 각 파일의 부모를 거슬러 올라가 어느 프로젝트 폴더 안인지 찾음
   const where = new Map<string, { project: string; path: string } | null>()
+  const notIndexed = new Set<string>()
   for (const [f, p] of folders) where.set(f, { project: p, path: '' })
   const locate = async (parent: string | undefined, depth = 0): Promise<{ project: string; path: string } | null> => {
     if (!parent || depth > MAX_DEPTH) return null
     if (where.has(parent)) return where.get(parent)!
-    const known = await sb.from('drive_index').select('project_id,path,name,mime_type').eq('id', parent).maybeSingle()
+    // 이 묶음에서 이미 목록을 찾아봤는데 없던 폴더는 DB 를 다시 묻지 않음
+    const known = notIndexed.has(parent) ? { data: null } : await sb.from('drive_index').select('project_id,path,name,mime_type').eq('id', parent).maybeSingle()
     if (known.data && known.data.mime_type === FOLDER) {
       const v = { project: known.data.project_id as string, path: [known.data.path, known.data.name].filter(Boolean).join('/') }
       where.set(parent, v)
@@ -484,11 +512,28 @@ async function syncAll(force: boolean): Promise<{ mode: 'full' | 'changes'; file
   }
   let token = state.token!
   let changed = 0
-  const rows: Row[] = []
-  const gone: string[] = []
-  for (let guard = 0; guard < 20; guard++) {
-    const qs = new URLSearchParams({ pageToken: token, fields: `nextPageToken,newStartPageToken,changes(fileId,removed,file(${F_FIELDS}))`, pageSize: '1000', includeRemoved: 'true', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' })
+  let files = added
+  let more = false
+  const keepFolders = () => [...seen].filter(f => folders.has(f))
+  // 새로 연결된 폴더를 훑은 것은 바로 저장 (아래에서 시간이 다 돼도 다시 훑지 않게)
+  if (added) await writeState({ ...state, token, folders: keepFolders(), synced_at: now, changed: 0 })
+  for (let guard = 0; guard < 100; guard++) {
+    if (guard > 0 && Date.now() > deadline) {
+      more = true // 남은 변경은 다음 회차가 이어서
+      break
+    }
+    const rows: Row[] = []
+    const gone: string[] = []
+    const qs = new URLSearchParams({ pageToken: token, fields: `nextPageToken,newStartPageToken,changes(fileId,removed,file(${F_FIELDS}))`, pageSize: String(CHANGES_PAGE), includeRemoved: 'true', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' })
     const r = await drive<{ nextPageToken?: string; newStartPageToken?: string; changes?: { fileId: string; removed?: boolean; file?: DFile }[] }>(`changes?${qs}`)
+    // 이 묶음의 부모 폴더 중 이미 목록에 있는 것은 한 번에 읽어 둠 (변경마다 DB 를 따로 묻지 않게)
+    const parents = [...new Set((r.changes ?? []).map(c => c.file?.parents?.[0]).filter((x): x is string => !!x && !where.has(x)))]
+    for (let i = 0; i < parents.length; i += 200) {
+      const { data: hit } = await sb.from('drive_index').select('id,project_id,path,name').eq('mime_type', FOLDER).in('id', parents.slice(i, i + 200))
+      for (const k of (hit ?? []) as { id: string; project_id: string; path: string | null; name: string }[])
+        where.set(k.id, { project: k.project_id, path: [k.path, k.name].filter(Boolean).join('/') })
+    }
+    for (const id of parents) if (!where.has(id)) notIndexed.add(id)
     for (const c of r.changes ?? []) {
       // 프로젝트 폴더 자체의 이름이 바뀌었으면 프로젝트 이름도
       if (!c.removed && c.file && !c.file.trashed && folders.has(c.fileId)) {
@@ -507,17 +552,16 @@ async function syncAll(force: boolean): Promise<{ mode: 'full' | 'changes'; file
       } else gone.push(c.fileId) // 프로젝트 폴더 밖으로 옮겨짐
     }
     changed += r.changes?.length ?? 0
-    if (r.newStartPageToken) {
-      token = r.newStartPageToken
-      break
-    }
-    if (!r.nextPageToken) break
-    token = r.nextPageToken
+    // 한 묶음을 끝낼 때마다 저장 → 함수가 시간 제한에 끊겨도 다음 회차는 여기부터
+    await upsertRows(rows)
+    for (let i = 0; i < gone.length; i += 200) await sb.from('drive_index').delete().in('id', gone.slice(i, i + 200))
+    files += rows.length
+    const next = r.newStartPageToken ?? r.nextPageToken
+    if (next) token = next
+    await writeState({ ...state, token, folders: keepFolders(), synced_at: now, changed })
+    if (r.newStartPageToken || !r.nextPageToken) break
   }
-  await upsertRows(rows)
-  for (let i = 0; i < gone.length; i += 200) await sb.from('drive_index').delete().in('id', gone.slice(i, i + 200))
-  await writeState({ ...state, token, folders: [...seen].filter(f => folders.has(f)), synced_at: now, changed })
-  return { mode: 'changes', files: rows.length + added, changed }
+  return { mode: 'changes', files, changed, more }
 }
 
 // ---------------------------------------------------------------- 드라이브에 넣은 자료 → 수신방 (대표 지시 2026-11-01)
@@ -662,6 +706,8 @@ Deno.serve(async req => {
   // 5분 예약 실행 (DB cron → x-sync-key)
   const syncKey = req.headers.get('x-sync-key')
   if (syncKey) {
+    // 예약 호출은 DB(pg_net)가 120초까지 기다림 → 그 안에 답하도록 목록 동기화는 시작 뒤 110초까지 (최소 30초)
+    const startedAt = Date.now()
     const want = await secret('GDRIVE_SYNC_KEY')
     if (!want || syncKey !== want) return json({ error: '열쇠가 맞지 않습니다.' }, 403)
     try {
@@ -671,7 +717,7 @@ Deno.serve(async req => {
       const imported = await importFolders(Date.now() + 20_000).catch(() => 0)
       // 수신방 정리를 먼저 (짧게) → 그다음 목록 동기화 (오래 걸릴 수 있음)
       const inbox = await fileInbox(Date.now() + 40_000).catch(e => ({ error: e instanceof Error ? e.message : '수신방 정리 실패' }))
-      const r = await syncAll(false)
+      const r = await syncAll(false, Math.max(startedAt + 110_000, Date.now() + 30_000))
       return json({ ...r, inbox, made, imported })
     } catch (e) {
       if (e instanceof NotConnected) return json({ error: e.message, not_connected: true }, 409)
