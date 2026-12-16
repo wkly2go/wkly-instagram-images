@@ -1,6 +1,6 @@
 import type { SalesActivity } from './sales'
 
-export type SalesActivityKind = '메모' | '전화' | '메일' | '미팅'
+type SalesActivityKind = '메모' | '전화' | '메일' | '미팅'
 export interface SalesActivityRequest {
   id: string
   opportunityId: string
@@ -8,11 +8,11 @@ export interface SalesActivityRequest {
   body: string
   actorId: string
 }
-export interface SalesActivityResponse {
+interface SalesActivityResponse {
   error: { message: string; code?: string } | null
   status?: number
 }
-export interface SalesActivityStore {
+interface SalesActivityStore {
   read: (id: string) => Promise<SalesActivity | null>
   confirmActor: () => Promise<string | null>
 }

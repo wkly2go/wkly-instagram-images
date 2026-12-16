@@ -1,11 +1,11 @@
 // 인터뷰지 (2026-11-19 대표 지시 '인터뷰지 db 작업 시작해') — 구글 폼을 대신하는 브랜드별 인터뷰지
 // 질문 은행(sales_interview_questions)의 기본 문안에 브랜드 · 팝업 · 기간 · 장소를 채워 인터뷰지(sales_interview_forms)를 만든다.
 // 브랜드 담당자는 링크(/i/<토큰>)로 로그인 없이 답한다. 서버 규칙(interview_form_submit)과 같은 검사를 화면에서도 미리 한다.
-export type QuestionKind = 'long' | 'choice'
+type QuestionKind = 'long' | 'choice'
 export interface BankQuestion { id: string; slot: string; section: string; title: string; body: string; help: string; kind: QuestionKind; options: string[]; use: '콘텐츠' | '영업'; required: boolean; variant: string; is_default: boolean; active: boolean; sort: number }
 /** 인터뷰지 안의 질문 한 개 — 만들 때의 글 그대로 보관한다(은행 문안을 나중에 고쳐도 보낸 인터뷰지는 안 바뀜) */
 export interface FormQuestion { no: string; section: string; title: string; body: string; help: string; kind: QuestionKind; options: string[]; required: boolean; use: '콘텐츠' | '영업' }
-export type FormStatus = '작성 중' | '열림' | '제출' | '닫힘'
+type FormStatus = '작성 중' | '열림' | '제출' | '닫힘'
 export interface InterviewForm { id: string; interview_id: string; token: string; title: string; intro: string; due_on: string | null; upload_on: string | null; questions: FormQuestion[]; status: FormStatus; opened_at: string | null; first_seen_at: string | null; submitted_at: string | null; answers: Record<string, string>; respondent: string | null; respondent_contact: string | null; image_consent: string | null; updated_at: string }
 export type BankQuestionDraft = Omit<BankQuestion, 'id'>
 export type InterviewFormPatch = Partial<Pick<InterviewForm, 'title' | 'intro' | 'due_on' | 'upload_on' | 'questions' | 'status'>>
@@ -60,7 +60,7 @@ export const toFormQuestion = (q: BankQuestion, c: FormContext): FormQuestion =>
 
 const md = (d: string | null | undefined) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d ?? ''); return m ? `${m[1]}.${m[2]}.${m[3]}` : '' }
 /** 맨 위 안내문 기본 글 (지금 쓰는 구글 폼 안내의 뜻 그대로). 답변 수령 희망일 · 업로드 예정일은 글에 적지 않는다 — 화면이 날짜 칸에서 따로 보여 준다 */
-export function defaultIntro(c: FormContext): string {
+function defaultIntro(c: FormContext): string {
   return [
     `더위클리(THE WKLY) 팝업 큐레이션 콘텐츠를 위한 서면 인터뷰입니다. ${c.brand}의 브랜드 철학과 ${c.popup || '이번 팝업'}의 기획 의도, 방문객 경험을 기록하려 합니다.`,
     '보내 주신 답은 더위클리 공식 SNS · 홈페이지 콘텐츠와 아카이브에 쓰입니다. 예산과 파트너 선정 기준에 관한 답은 내부 참고용으로만 쓰며 콘텐츠에 싣지 않습니다.',

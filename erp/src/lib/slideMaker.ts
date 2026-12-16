@@ -74,7 +74,7 @@ export function wrapText(text: string, maxW: number, fontSize: number): string[]
 }
 
 /** 글머리 붙이기: 비어 있지 않은 줄 앞에 '· ' (이미 글머리 · 번호가 있으면 그대로) */
-export const bulletize = (text: string) => text.split('\n').map(l => (!l.trim() || /^\s*(?:[·•\-*]|\d+[.)])\s/.test(l) ? l : `· ${l.trim()}`)).join('\n')
+const bulletize = (text: string) => text.split('\n').map(l => (!l.trim() || /^\s*(?:[·•\-*]|\d+[.)])\s/.test(l) ? l : `· ${l.trim()}`)).join('\n')
 
 const today = () => {
   const d = new Date(Date.now() + 9 * 3600_000)
@@ -82,7 +82,7 @@ const today = () => {
 }
 
 /** 빈 칸 기본 글 (지우고 바로 쓰게) */
-export const PLACEHOLDER = {
+const PLACEHOLDER = {
   title: '제목을 입력하세요',
   body: '· 내용을 입력하세요',
   agenda: '· 안건',
@@ -171,7 +171,7 @@ export function layoutSlide(spec: SlideSpec, box: { x: number; y: number; w: num
 }
 
 /** 본문이 한 장에 들어가는 줄 수 (제목 + 본문 틀 · 16:9 기준) */
-export function bodyLinesPerSlide(kind: PageKind = 'slide') {
+function bodyLinesPerSlide(kind: PageKind = 'slide') {
   const { w, h } = PAGE_SIZES[kind]
   const s = h / 1080, pad = Math.min(w, h) * 0.08
   const usable = h - pad * 2 - (64 * s * 1.35 + 60 * s)
