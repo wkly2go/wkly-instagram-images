@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { syncGmailWindow } from '../supabase/functions/gmail/sync.ts'
+import { MAX_ID_FAILS, syncGmailWindow } from '../supabase/functions/gmail/sync.ts'
 
 const NOW = Date.parse('2026-11-12T12:00:00Z')
 const ids = (n, offset = 0) => Array.from({ length: n }, (_, i) => 'mail' + (i + offset))
@@ -39,6 +39,7 @@ function fixture({ pages = [ids(1)], known = [], value = null } = {}) {
     },
     async message(id) {
       calls.message.push(id)
+      if (failures.gone?.has(id)) return null
       if (failures.message.has(id)) throw new Error('message unavailable')
       return { id, marker: 'new' }
     },
@@ -188,4 +189,29 @@ test('Gmail stale concurrent checkpoints fail instead of replacing a newer scan 
   assert.equal(f.state().checkpoint_id, 'another-run')
   assert.equal(f.state().cursor.pageToken, 'later')
   assert.equal(f.calls.message.length, 0)
+})
+
+test('Gmail message deleted after listing is skipped and the window completes', async () => {
+  const f = fixture({ pages: [ids(3)] })
+  f.failures.gone = new Set(['mail1'])
+  const r = await syncGmailWindow(f.store, 90, NOW)
+  assert.deepEqual(r, { fetched: 3, saved: 2, failed: 0, pending: false })
+  assert.equal(f.state().cursor, null)
+  assert.deepEqual(f.state().skipped_ids, ['mail1'])
+})
+
+test('Gmail one message failing every run is given up after MAX_ID_FAILS runs so later mail is not blocked', async () => {
+  const f = fixture({ pages: [ids(1)] })
+  f.failures.message.add('mail0')
+  for (let i = 0; i < MAX_ID_FAILS; i++) {
+    const r = await syncGmailWindow(f.store, 0, NOW + i * 600000)
+    assert.equal(r.pending, true)
+    assert.equal(f.state().fail_counts.mail0, i + 1)
+  }
+  const last = await syncGmailWindow(f.store, 0, NOW + MAX_ID_FAILS * 600000)
+  assert.equal(last.pending, false)
+  assert.equal(f.state().cursor, null)
+  assert.deepEqual(f.state().skipped_ids, ['mail0'])
+  assert.equal(f.state().fail_counts.mail0, undefined)
+  assert.equal(f.calls.message.filter(id => id === 'mail0').length, MAX_ID_FAILS)
 })

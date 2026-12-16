@@ -417,7 +417,7 @@ async function scanProject(projectId: string, folderId: string, now: string, old
   return rows.length
 }
 
-interface SyncState { token?: string; full_at?: string; folders?: string[] }
+interface SyncState { token?: string; full_at?: string; folders?: string[]; full_pending?: string[] }
 async function readState(): Promise<SyncState> {
   const { data } = await sb.from('app_settings').select('value').eq('key', 'gdrive_sync').maybeSingle()
   return (data?.value as SyncState | null) ?? {}
@@ -441,24 +441,43 @@ async function syncAll(force: boolean, deadline = Date.now() + CHANGES_BUDGET_MS
     const id = idOf(p.drive_url)
     if (id) folders.set(id, p.id)
   }
-  const state = await readState()
+  let state = await readState()
   const fullDue = force || !state.token || !state.full_at || Date.now() - new Date(state.full_at).getTime() > 24 * 3600_000
   if (fullDue) {
     // 시작 표시를 먼저 받아 두면 훑는 동안 바뀐 것도 다음 번에 잡힘
     const start = await drive<{ startPageToken: string }>('changes/startPageToken?supportsAllDrives=true')
-    let files = 0
+    // 훑을 폴더 목록을 먼저 저장 (2026-12-16 점검: 139개 폴더를 한 번에 훑다 시간 제한에 끊겨 뒤쪽 폴더는 한 번도 목록에 안 들어감
+    //  — 드라이브에 파일이 있는데 인트라넷 목록 0건인 프로젝트 48곳) → 남은 폴더는 다음 회차가 이어서
     const known = new Set(state.folders ?? [])
-    // 상태를 먼저 저장: 함수 제한 시간에 끊겨도 다음 번엔 바뀐 것만 훑음 (예전엔 매번 전체 훑기에서 끊겨 상태가 저장되지 않았음)
-    await writeState({ token: start.startPageToken, full_at: now, folders: [...folders.keys()], synced_at: now, files: 0, changed: 0 })
-    for (const [folder, project] of folders) {
-      files += await scanProject(project, folder, now, !known.has(folder)).catch(() => 0)
+    state = { token: start.startPageToken, full_at: now, folders: [...folders.keys()].filter(f => known.has(f)), full_pending: [...folders.keys()] }
+    await writeState({ ...state, synced_at: now, files: 0, changed: 0 })
+  }
+  if (state.full_pending?.length) {
+    const pending = state.full_pending.filter(f => folders.has(f))
+    const done = new Set(state.folders ?? [])
+    let files = 0
+    while (pending.length && Date.now() < deadline) {
+      const folder = pending.shift()!
+      const project = folders.get(folder)!
+      // 목록에 한 번도 안 들어간 프로젝트(예전 훑기가 끊겨 0건)의 기존 파일은 '새로 넣은 자료'로 치지 않음 → 수신방에 옛 파일이 쏟아지지 않게
+      const { count } = await sb.from('drive_index').select('id', { count: 'exact', head: true }).eq('project_id', project)
+      const old = !done.has(folder) || !count
+      files += await scanProject(project, folder, now, old).catch(e => {
+        console.error('gdrive full scan', folder, e instanceof Error ? e.message : e)
+        return 0
+      })
       const meta = await drive<DFile>(`files/${encodeURIComponent(folder)}?supportsAllDrives=true&fields=id,name,trashed`).catch(() => null)
       if (meta && !meta.trashed) await pullName(project, meta.name).catch(() => undefined)
+      done.add(folder)
+      state = { ...state, folders: [...done], full_pending: [...pending] }
+      await writeState({ ...state, synced_at: now, files, changed: 0 })
     }
-    // 연결이 끊긴 프로젝트(폴더 주소가 바뀌거나 지워짐)의 예전 목록 정리
+    if (pending.length) return { mode: 'full', files, changed: 0, more: true }
+    // 전체 훑기를 다 끝낸 뒤에만: 연결이 끊긴 프로젝트(폴더 주소가 바뀌거나 지워짐)의 예전 목록 정리
     const keep = [...folders.values()]
     if (keep.length) await sb.from('drive_index').delete().not('project_id', 'in', `(${keep.join(',')})`)
-    await writeState({ token: start.startPageToken, full_at: now, folders: [...folders.keys()], synced_at: now, files, changed: 0 })
+    state = { ...state, full_pending: [] }
+    await writeState({ ...state, synced_at: now, files, changed: 0 })
     return { mode: 'full', files, changed: 0 }
   }
 

@@ -45,10 +45,13 @@ async function accessToken(): Promise<string> {
   cached = { token: body.access_token, exp: Date.now() + (body.expires_in ?? 3600) * 1000 }
   return cached.token
 }
+class GmailHttpError extends Error {
+  constructor(readonly status: number, message: string) { super(message) }
+}
 async function gmail<T>(path: string): Promise<T> {
   const r = await fetch(`${GMAIL}/${path}`, { headers: { Authorization: `Bearer ${await accessToken()}` } })
   if (r.status === 403) throw new NotConnected("지메일 권한이 없습니다. 드라이브 설정에서 '다시 연결'을 눌러 지메일 읽기도 허용해 주세요.")
-  if (!r.ok) throw new Error(`지메일 오류 ${r.status}: ${(await r.text()).slice(0, 200)}`)
+  if (!r.ok) throw new GmailHttpError(r.status, `지메일 오류 ${r.status}: ${(await r.text()).slice(0, 200)}`)
   return (await r.json()) as T
 }
 
@@ -107,7 +110,10 @@ async function sync(days: number, key: SyncKey = 'gmail_sync') {
       return data.map(row => row.id as string)
     },
     message: async id => {
+      // 목록에 잡힌 뒤 지워진 메일(404)은 건너뜀 → 한 통 때문에 동기화가 멈추지 않게 (2026-12-16)
       const m = await gmail<Msg>('messages/' + encodeURIComponent(id) + '?format=full&fields=id,threadId,labelIds,snippet,internalDate,payload(headers,parts(filename,mimeType,parts(filename,mimeType,parts(filename))))')
+        .catch(e => { if (e instanceof GmailHttpError && e.status === 404) return null; throw e })
+      if (m === null) return null
       if (m.id !== id || !m.threadId) throw new Error('메일 식별 정보를 확인하지 못했습니다.')
       const from = addr(header(m, 'from')), to = addr((header(m, 'to') ?? '').split(',')[0] ?? null), att = files(m.payload?.parts)
       return {
