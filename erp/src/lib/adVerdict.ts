@@ -5,14 +5,14 @@ import type { AdDaily, AdPlatform } from './types'
  * 수치가 있는 마지막 날까지의 7일과 그 앞 7일을 캠페인별로 견주고, 매체 평균과 비교해 제안만 한다.
  * 집행 · 예산 변경은 하지 않는다 (결재는 대표).
  */
-export type AdVerdict = '증액 후보' | '유지' | '중단 후보' | '집행 없음'
-export interface AdVerdictRow {
+type AdVerdict = '증액 후보' | '유지' | '중단 후보' | '집행 없음'
+interface AdVerdictRow {
   platform: AdPlatform; campaign: string
   cost: number; clicks: number; impressions: number; conversions: number
   ctr: number | null; cpc: number | null; prevCost: number; prevClicks: number
   verdict: AdVerdict; why: string
 }
-export interface AdVerdictTable { from: string; to: string; prevFrom: string; prevTo: string; rows: AdVerdictRow[]; lastDate: string | null }
+interface AdVerdictTable { from: string; to: string; prevFrom: string; prevTo: string; rows: AdVerdictRow[]; lastDate: string | null }
 
 const addDays = (key: string, n: number) => { const d = new Date(`${key}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
 interface Sum { cost: number; clicks: number; impressions: number; conversions: number }

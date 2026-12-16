@@ -7,11 +7,11 @@ export type GovFit = (typeof GOV_FITS)[number]
 export const GOV_STATUSES = ['신규', '검토 중', '신청 준비', '제출', '선정', '탈락', '보류', '마감'] as const
 export type GovStatus = (typeof GOV_STATUSES)[number]
 /** 손을 대고 있는 단계 (마감일을 챙겨야 하는 것) */
-export const GOV_ACTIVE: GovStatus[] = ['검토 중', '신청 준비', '제출']
+const GOV_ACTIVE: GovStatus[] = ['검토 중', '신청 준비', '제출']
 
-export type GovTrack = '지원' | '투자'
+type GovTrack = '지원' | '투자'
 
-export type GovFitOf = { fit: GovFit; score: number; note: string | null }
+type GovFitOf = { fit: GovFit; score: number; note: string | null }
 
 export type GovProgram = {
   id: string

@@ -5,7 +5,7 @@ export type GrowthKind = 'tender' | 'content' | 'contact'
 export const GROWTH_LABELS = { tender: '나라장터', content: '콘텐츠·배포', contact: '연락처 검토함' }
 // 2026-11-20 대표 지시 '홈페이지도 포함해': 홈페이지(아임웹 게시판 · 소식) 채널 추가 — 예전 콘텐츠(3채널)는 열 때 withAllChannels 로 채움
 export const CHANNELS = ['네이버 블로그', '인스타그램', '유튜브', '홈페이지'] as const
-export type Channel = typeof CHANNELS[number]
+type Channel = typeof CHANNELS[number]
 export interface ChannelDraft { channel: Channel; title: string; body: string; tags: string; status: '초안' | '검수' | '승인' | '발행'; rights: boolean; publication_url: string; external_id: string }
 export interface GrowthDocument {
   division: 'TW' | 'AR'; source_url: string; note: string
@@ -16,7 +16,7 @@ export interface GrowthDocument {
 export interface GrowthDraft { kind: GrowthKind; title: string; owner_id: string; status: string; document: GrowthDocument; campaign_id: string | null }
 export interface GrowthItem extends GrowthDraft { id: string; revision: number; linked_sales_id: string | null; created_at: string; updated_at: string; created_by: string | null }
 export type GrowthSummary = Omit<GrowthItem, 'document'> & { document?: GrowthDocument; sales_review?: SalesCandidateReview }
-export interface GrowthFilter { kind: GrowthKind; page: number; search: string; status: string }
+interface GrowthFilter { kind: GrowthKind; page: number; search: string; status: string }
 export const GROWTH_STATUSES = { tender: ['검토', '준비', '제출', '종료', '취소'], content: ['작성 중', '검수 중', '발행 기록'], contact: ['검토', '확인', '제외'] }
 export function newGrowth(kind: GrowthKind, owner_id: string): GrowthDraft {
   const document: GrowthDocument = { division: 'TW', source_url: '', note: '' }
@@ -110,7 +110,7 @@ export function contactCandidates(text: string, source: '받은 메일' | '인�
 }
 export interface AiModel { key: string; label: string; model_id: string; input_rate: number; output_rate: number; enabled: boolean }
 export interface AiBudget { id: string; starts_at: string; ends_at: string; limit_usd: number; enabled: boolean }
-export interface AiUsage { id: string; task: string; status: string; reserved_usd: number; actual_usd: number | null; created_at: string }
+interface AiUsage { id: string; task: string; status: string; reserved_usd: number; actual_usd: number | null; created_at: string }
 /** Keep microcharges visible; unknown amounts must never appear to be free. */
 export function formatAiCost(value: unknown): string {
   if ((typeof value !== 'number' && typeof value !== 'string') || (typeof value === 'string' && !value.trim())) return '확인 필요'
@@ -120,7 +120,7 @@ export function formatAiCost(value: unknown): string {
   return `$${amount.toFixed(6)}`
 }
 export interface AiState { models: AiModel[]; budgets: AiBudget[]; usage: AiUsage[] }
-export interface InstagramContactResult { configured?:boolean; hasMore:boolean; lastSyncedAt?:string|null; lastCompletedAt?:string|null; inserted?:number; kept?:number; revision?:number }
+interface InstagramContactResult { configured?:boolean; hasMore:boolean; lastSyncedAt?:string|null; lastCompletedAt?:string|null; inserted?:number; kept?:number; revision?:number }
 export interface InstagramPublishResult { caption?: string; issues?: string[]; username?: string; images?: string[]; quota?: { used: number | null; total: number | null }; ok?: boolean; permalink?: string; item?: GrowthItem; warning?: string }
 export interface GrowthApi {
   instagramContacts(action:'status'|'sync'):Promise<InstagramContactResult>
