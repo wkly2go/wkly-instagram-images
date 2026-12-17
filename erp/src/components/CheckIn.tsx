@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { MapPin, Smartphone } from 'lucide-react'
 import { useAction, useApp, useAsync } from '../lib/app'
 import { addDays, shortDate, timeLabel, todayKey, weekday } from '../lib/date'
@@ -8,6 +8,8 @@ import { WORK_PLAN_KINDS, type AccessInfo, type AttendanceCheckin, type Attendan
 import { Badge, Button, Chip, Empty, Field, SectionHead } from './ui'
 import { ask } from './Ask'
 import { PLAN_LOOKBACK } from './AttendanceTodo'
+import { useRouter } from '../lib/router'
+import { scrollToFocus } from '../lib/focusRow'
 
 const S_TONE: Record<DecideStatus, 'acid' | 'yellow' | 'red'> = { 승인: 'acid', 대기: 'yellow', 반려: 'red' }
 
@@ -160,6 +162,16 @@ export function WorkPlanSection() {
   // 외근은 지난 날짜도 신청할 수 있어 지난 신청도 승인 목록에 (2026-11-12 · 예전엔 오늘 이후만 보여 지난 신청이 묻혔음)
   const pending = data.plans.filter(p => p.status === '대기')
   const pendingCheckins = data.checkins.filter(c => c.status === '대기')
+  // 알림 링크 '/team?tab=attendance&plan=<id>' · '&checkin=<id>' → 그 신청 줄로 (2026-12-17 대표 '모든 결재는 결재 페이지로 바로 연결')
+  const { query } = useRouter()
+  const planId = query.get('plan')
+  const checkinId = query.get('checkin')
+  const planShown = !!planId && (pending.some(p => p.id === planId) || mine.some(p => p.id === planId))
+  const checkinShown = !!checkinId && pendingCheckins.some(c => c.id === checkinId)
+  useEffect(() => {
+    if (planId && planShown) scrollToFocus('plan', planId)
+    else if (checkinId && checkinShown) scrollToFocus('checkin', checkinId)
+  }, [planId, planShown, checkinId, checkinShown])
   const submit = async () => {
     if (await run(() => api.requestWorkPlan({ day: f.day, kind: f.kind, place: f.place.trim() || null, reason: f.reason.trim() || null }), f.day === today ? '당일 신청했습니다. 대표 승인 후 인정됩니다.' : '신청했습니다.')) setF({ ...f, place: '', reason: '' })
   }
@@ -203,7 +215,7 @@ export function WorkPlanSection() {
       {mine.length > 0 && (
         <div className="col gap-2">
           {mine.map(p => (
-            <div key={p.id} className="row todo-row">
+            <div key={p.id} className={`row todo-row${p.id === planId ? ' row-focus' : ''}`} data-focus={`plan:${p.id}`}>
               <Badge tone={S_TONE[p.status]}>{p.status}</Badge>
               <span className="grow t-small">
                 {shortDate(p.day)} ({weekday(p.day)}) {p.kind}
@@ -235,7 +247,7 @@ export function WorkPlanSection() {
           />
           {pending.length + pendingCheckins.length === 0 && <Empty>확인할 것이 없습니다.</Empty>}
           {pending.map(p => (
-            <div key={p.id} className="row todo-row">
+            <div key={p.id} className={`row todo-row${p.id === planId ? ' row-focus' : ''}`} data-focus={`plan:${p.id}`}>
               <Badge tone={p.task_id ? 'acid' : 'yellow'}>{p.task_id ? '현장 일정' : '신청'}</Badge>
               <span className="grow t-small">
                 {profileName(p.user_id)} · {shortDate(p.day)} ({weekday(p.day)}) {p.kind}
@@ -252,7 +264,7 @@ export function WorkPlanSection() {
             </div>
           ))}
           {pendingCheckins.map(c => (
-            <div key={c.id} className="row todo-row">
+            <div key={c.id} className={`row todo-row${c.id === checkinId ? ' row-focus' : ''}`} data-focus={`checkin:${c.id}`}>
               <Badge tone="yellow">휴대폰 출근</Badge>
               <span className="grow t-small">
                 {profileName(c.user_id)} · {timeLabel(c.at)} {c.kind}

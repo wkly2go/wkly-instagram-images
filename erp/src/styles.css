@@ -587,6 +587,7 @@ button.kpi:hover, a.kpi:hover { border-color: var(--blue); }
 .leave-nums b { font: 700 var(--fs-num)/1.2 var(--display); color: var(--blue); }
 .leave-nums .left b { color: var(--green); }
 .leave-nums .neg b { color: var(--red); }
+.item-row.leave-focus, .todo-row.row-focus { outline: 2px solid var(--blue); outline-offset: -2px; padding-left: 8px; padding-right: 8px; border-radius: var(--r-panel); background: var(--white); }
 .instr { border-top: 1px solid var(--line); padding-top: 6px; display: flex; flex-direction: column; gap: 4px; }
 .instr-res { margin: 0 0 0 4px; padding: 6px 10px; background: var(--blue-tint); color: var(--blue); border-radius: 8px; font-size: var(--fs-sm); }
 

@@ -34,7 +34,8 @@ export default function Team() {
   const { me, profiles } = useApp()
   const today = todayKey()
   const { query, path, navigate } = useRouter()
-  const tab = (TABS.some(([k]) => k === query.get('tab')) ? query.get('tab') : 'dash') as Tab
+  // 결재 알림 링크: 휴가(?view=leave · ?leave=<id>)는 휴가 탭, 근무 신청 · 휴대폰 출근(?plan= · ?checkin=)은 근태 탭
+  const tab = (TABS.some(([k]) => k === query.get('tab')) ? query.get('tab') : query.get('view') === 'leave' || query.get('leave') ? 'leave' : query.get('plan') || query.get('checkin') ? 'attendance' : 'dash') as Tab
   const personId = query.get('user')
   const person = personId ? profiles.find(p => p.id === personId) ?? null : null
   const goPerson = (id: string | null) => navigate(withQuery(path, query, { user: id }), { replace: true })

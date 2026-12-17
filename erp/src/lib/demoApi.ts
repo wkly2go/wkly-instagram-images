@@ -2443,7 +2443,7 @@ export function createDemoApi(): Api {
       if (r.kind === '반차' && (r.days !== 0.5 || r.start_date !== r.end_date)) throw new ApiError('반차는 하루 0.5일입니다.')
       const row: LeaveRecord = { id: uid(), ...r, reason: r.reason ?? null, status, decided_by: status === '신청' ? null : self, decided_at: status === '신청' ? null : now(), created_by: self, created_at: now() }
       ;(store.leave_records ??= []).push(row)
-      if (status === '신청') for (const a of store.profiles.filter(p => p.role === 'admin' && p.active && p.id !== r.profile_id)) notify(a.id, '승인', `휴가 신청 · ${nameOf(r.profile_id)} ${r.kind}`, `${r.start_date.slice(5).replace('-', '.')} · ${r.days}일`, '/team?view=leave')
+      if (status === '신청') for (const a of store.profiles.filter(p => p.role === 'admin' && p.active && p.id !== r.profile_id)) notify(a.id, '승인', `휴가 신청 · ${nameOf(r.profile_id)} ${r.kind}`, `${r.start_date.slice(5).replace('-', '.')} · ${r.days}일`, `/team?tab=leave&leave=${row.id}`)
       persist()
       emit('leave_records')
     },
@@ -2454,7 +2454,7 @@ export function createDemoApi(): Api {
       r.status = status
       r.decided_by = me
       r.decided_at = now()
-      if (r.profile_id !== me) notify(r.profile_id, '승인', `휴가 ${status} · ${r.kind}`, `${r.start_date.slice(5).replace('-', '.')} · ${r.days}일`, '/team?view=leave')
+      if (r.profile_id !== me) notify(r.profile_id, '승인', `휴가 ${status} · ${r.kind}`, `${r.start_date.slice(5).replace('-', '.')} · ${r.days}일`, `/team?tab=leave&leave=${r.id}`)
       persist()
       emit('leave_records')
     },
