@@ -44,7 +44,7 @@ const kickoff = () => `지금 한국 시각 ${new Date(Date.now() + 9 * 3600_000
 const runNote = new Map<string, string>()
 const kickoffFor = (runId: string) => {
   const note = runNote.get(runId)
-  return note ? `${kickoff()}\n\n[이번 회차 지시 — 대표가 개인 비서를 통해 맡김]\n${note}\n\n이 지시를 이번 회차의 주된 일로 삼되, 위 규칙과 도구 범위는 그대로 지킵니다. 결과는 마지막 답에 요약합니다.` : kickoff()
+  return note ? `${kickoff()}\n\n[이번 회차 지시 — 대표가 맡김 (비서 지시 또는 결재 승인)]\n${note}\n\n이 지시를 이번 회차의 주된 일로 삼되, 위 규칙과 도구 범위는 그대로 지킵니다. 결과는 마지막 답에 요약합니다.` : kickoff()
 }
 
 async function token(): Promise<string> {

@@ -7,7 +7,7 @@
 import type { Api } from './api'
 import { desktop } from './desktop'
 
-export const PC_KIND_LABEL: Record<string, string> = {
+const PC_KIND_LABEL: Record<string, string> = {
   screenshot: '화면 캡처',
   windows: '열린 창 목록',
   chrome_tabs: '크롬 탭 목록',
@@ -20,13 +20,13 @@ export const PC_KIND_LABEL: Record<string, string> = {
 const TEXT_MAX = 9000
 
 /** 결과 글: 비서가 알아보는 머리말 + 내용 (너무 길면 자름) */
-export function pcResultText(kind: string, ok: boolean, text: string): string {
+function pcResultText(kind: string, ok: boolean, text: string): string {
   const head = `[PC 결과] ${PC_KIND_LABEL[kind] ?? kind}${ok ? '' : ' — 하지 못함'}`
   const body = (text || '').trim()
   return body ? `${head}\n${body.length > TEXT_MAX ? `${body.slice(0, TEXT_MAX)}\n… (뒤는 잘림)` : body}` : head
 }
 
-export function dataUrlFile(dataUrl: string, name: string): File {
+function dataUrlFile(dataUrl: string, name: string): File {
   const [meta, b64] = dataUrl.split(',')
   const type = /data:([^;]+)/.exec(meta)?.[1] ?? 'image/jpeg'
   const bin = atob(b64 ?? '')

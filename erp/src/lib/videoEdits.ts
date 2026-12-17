@@ -1,8 +1,8 @@
 // 영상 편집 요청의 순수 규칙 · 형식 (화면과 시험이 함께 씀 · 서버 호출 없음)
 export type VideoTemplate = 'cuts' | 'walkthrough' | 'detail'
-export type VideoJobStatus = '대기' | '편집 중' | '완료' | '실패' | '취소'
-export interface VideoPlanSegment { clip: number; start: number; duration: number; caption: string }
-export interface VideoPlan { by?: 'claude' | 'rule'; title_caption?: string; note?: string; segments?: VideoPlanSegment[]; clips?: string[] }
+type VideoJobStatus = '대기' | '편집 중' | '완료' | '실패' | '취소'
+interface VideoPlanSegment { clip: number; start: number; duration: number; caption: string }
+interface VideoPlan { by?: 'claude' | 'rule'; title_caption?: string; note?: string; segments?: VideoPlanSegment[]; clips?: string[] }
 export interface VideoEditJob {
   id: string; created_at: string; created_by: string | null; title: string; source_folder: string
   template: VideoTemplate; instructions: string | null; target_seconds: number; status: VideoJobStatus
