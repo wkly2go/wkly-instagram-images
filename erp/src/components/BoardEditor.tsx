@@ -6,5 +6,12 @@ import { BoardFigmaImport } from './BoardFigmaImport'
 
 export default function BoardEditor({ id, embedded = false, onClose }: { id: string; embedded?: boolean; onClose?: () => void }) {
   const { api, me, toast } = useApp()
-  return <BoardEditorCore id={id} embedded={embedded} onClose={onClose} api={api} me={{ id: me.id, name: me.name }} toast={toast} figma={p => <BoardFigmaImport {...p} />} />
+  // 드라이브 ↔ 인트라넷 연동 규칙: 보드 PDF 는 그 프로젝트 드라이브(수신방)에 새 파일로 — 기존 자료는 안 건드림
+  const saveToDrive = async (file: File, projectId: string) => {
+    const { uploadLarge } = await import('../lib/gdrive')
+    const s = await api.inboxUploadStart(projectId, { name: file.name, mime: file.type, size: file.size })
+    const g = await uploadLarge('', file, s.folder_id, async () => s.url)
+    await api.inboxUploadDone(projectId, { file_id: g.id, folder_id: s.folder_id, kind: s.kind, name: file.name })
+  }
+  return <BoardEditorCore id={id} embedded={embedded} onClose={onClose} api={api} me={{ id: me.id, name: me.name }} toast={toast} figma={p => <BoardFigmaImport {...p} />} saveToDrive={saveToDrive} />
 }

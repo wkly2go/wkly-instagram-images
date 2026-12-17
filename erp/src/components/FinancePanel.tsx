@@ -1,4 +1,5 @@
 import { isOpsProject } from '../lib/monthlyPay'
+import { commaInput } from '../lib/moneyInput'
 import { useState, type ReactNode } from 'react'
 import { useAction, useApp, useAsync } from '../lib/app'
 import { manwon, todayKey } from '../lib/date'
@@ -134,6 +135,7 @@ export function ContractGoal({ project, finance }: { project: Project; finance: 
         <input
           className="ps-in num"
           inputMode="numeric"
+          onInput={commaInput}
           defaultValue={supply != null ? supply.toLocaleString('ko-KR') : ''}
           placeholder="예) 45,000,000"
           onChange={e => setTypedSupply(e.target.value)}

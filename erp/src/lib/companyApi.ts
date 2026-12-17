@@ -4,15 +4,18 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ApiError } from './api'
 
-import { MAX_FILE, docPath, subProblem, type CompanyDoc, type CompanyDocInput, type CompanyName, type CompanySub, type CompanySubInput, type DocKind } from './companyRules'
-export { COMPANIES, CYCLES, DOC_KINDS, DOC_CATEGORIES, MAX_FILE, daysLeft, monthlyTotals, money, fileSize, docPath, subProblem, docsFilter } from './companyRules'
+import { MAX_FILE, docPath, driveWanted, subProblem, type CompanyDoc, type CompanyDocInput, type CompanyName, type CompanySub, type CompanySubInput, type DocKind } from './companyRules'
+export { COMPANIES, CYCLES, DOC_KINDS, DOC_CATEGORIES, MAX_FILE, daysLeft, monthlyTotals, money, fileSize, docPath, subProblem, docsFilter, driveWanted } from './companyRules'
 export type { CompanyName, DocKind, CompanySub, CompanySubInput, CompanyDoc, CompanyDocInput } from './companyRules'
 
 export interface CompanyApi {
   listCompanySubs(): Promise<CompanySub[]>
   saveCompanySub(id: string | null, v: CompanySubInput): Promise<void>
   listCompanyDocs(): Promise<CompanyDoc[]>
-  addCompanyDoc(file: File, v: CompanyDocInput): Promise<void>
+  /** 올림. 돌려주는 값 drive = 드라이브에도 저장했는가 ('skip' = 관리자만 보기라 보관함에만) */
+  addCompanyDoc(file: File, v: CompanyDocInput): Promise<{ drive: boolean | 'skip' }>
+  /** 드라이브에 아직 없는 자료를 드라이브에도 저장 (올릴 때 실패했던 것 다시) */
+  companyDocToDrive(doc: CompanyDoc): Promise<void>
   updateCompanyDoc(id: string, v: Pick<CompanyDocInput, 'kind' | 'category' | 'company' | 'title' | 'note'>): Promise<void>
   deleteCompanyDoc(doc: CompanyDoc): Promise<void>
   companyDocBlob(doc: CompanyDoc): Promise<Blob>
@@ -21,6 +24,15 @@ export interface CompanyApi {
 export function createSupabaseCompanyApi(sb: SupabaseClient): CompanyApi {
   const ok = <T,>(r: { data: T; error: { message: string } | null }) => { if (r.error) throw new ApiError(r.error.message); return r.data }
   const bucket = () => sb.storage.from('company-files')
+  // 드라이브 '회사 자료실 (인트라넷)/<회사>/<구분>/<분류>' 에 새 파일로 저장하고 표에 주소를 적음 (기존 드라이브 자료는 건드리지 않음)
+  const toDrive = async (id: string, file: File, v: Pick<CompanyDocInput, 'company' | 'kind' | 'category'>) => {
+    const { uploadLarge } = await import('./gdrive')
+    const { data, error } = await sb.functions.invoke('drive-upload', { body: { mode: 'company', company: v.company, doc_kind: v.kind, category: v.category, name: file.name, mime: file.type, size: file.size, origin: window.location.origin } })
+    const d = data as { url?: string; folder_id?: string; error?: string } | null
+    if (error || !d?.url || !d.folder_id) throw new ApiError(d?.error ?? '드라이브 올리기 준비에 실패했습니다.')
+    const g = await uploadLarge('', file, d.folder_id, async () => d.url!)
+    ok(await sb.from('company_docs').update({ drive_file_id: g.id, drive_url: `https://drive.google.com/file/d/${g.id}/view` }).eq('id', id))
+  }
   return {
     async listCompanySubs() { return (ok(await sb.from('company_subscriptions').select('*').order('active', { ascending: false }).order('renew_on', { ascending: true, nullsFirst: false }).order('name')) as CompanySub[] | null ?? []).map(s => ({ ...s, amount: Number(s.amount) })) },
     async saveCompanySub(id, v) {
@@ -35,8 +47,17 @@ export function createSupabaseCompanyApi(sb: SupabaseClient): CompanyApi {
       const path = docPath(v.admin_only, file.name)
       const up = await bucket().upload(path, file, { contentType: file.type || 'application/octet-stream', upsert: false })
       if (up.error) throw new ApiError(up.error.message)
-      const ins = await sb.from('company_docs').insert({ ...v, title: v.title.trim() || file.name, file_path: path, file_name: file.name, file_size: file.size, mime: file.type || '' })
+      const ins = await sb.from('company_docs').insert({ ...v, title: v.title.trim() || file.name, file_path: path, file_name: file.name, file_size: file.size, mime: file.type || '' }).select('id').single()
       if (ins.error) { await bucket().remove([path]).catch(() => undefined); throw new ApiError(ins.error.message) }
+      if (v.admin_only) return { drive: 'skip' }
+      // 드라이브 저장이 실패해도 올린 자료는 남김 — 목록의 '드라이브에 저장' 단추로 다시
+      return { drive: await toDrive((ins.data as { id: string }).id, file, v).then(() => true, () => false) }
+    },
+    async companyDocToDrive(doc) {
+      if (!driveWanted(doc)) return
+      const r = await bucket().download(doc.file_path)
+      if (r.error || !r.data) throw new ApiError('파일을 받지 못했습니다.')
+      await toDrive(doc.id, new File([r.data], doc.file_name, { type: doc.mime || r.data.type || 'application/octet-stream' }), doc)
     },
     async updateCompanyDoc(id, v) { ok(await sb.from('company_docs').update({ ...v, title: v.title.trim(), updated_at: new Date().toISOString() }).eq('id', id)) },
     async deleteCompanyDoc(doc) {
@@ -59,12 +80,12 @@ export function createDemoCompanyApi(): CompanyApi {
     const sub = (name: string, company: CompanyName, plan: string, amount: number, currency: 'KRW' | 'USD', cycle: CompanySub['cycle'], renew_on: string | null, used_by: string, active = true): CompanySub =>
       ({ id: name, name, company, plan, amount, currency, cycle, renew_on, account: 'sample@example.com', pay_with: '법인카드 끝 0000', used_by, url: '', memo: name.includes('문서') ? '[시험] 긴 메모 — 연 결제로 바꾸면 할인 · 좌석 수는 분기마다 확인 · 담당자가 바뀌면 관리자 계정도 옮길 것 · 영수증은 매달 5일 메일로 옴' : '', active, updated_at: at })
     const doc = (title: string, kind: DocKind, category: string, company: CompanyName, file: string, size: number, admin_only = false): CompanyDoc =>
-      ({ id: title, kind, category, company, title, note: '', file_path: `${admin_only ? 'admin' : 'team'}/x`, file_name: file, file_size: size, mime: '', admin_only, created_by: null, created_at: at })
+      ({ id: title, kind, category, company, title, note: '', file_path: `${admin_only ? 'admin' : 'team'}/x`, file_name: file, file_size: size, mime: '', admin_only, created_by: null, created_at: at, drive_file_id: file.endsWith('.docx') || admin_only ? null : 'x', drive_url: null })
     const subs = [sub('[시험] 디자인 도구', '아트리어', '팀 3명', 45, 'USD', '월', '2026-12-02', '디자인팀'), sub('[시험] 문서 · 메일', '공통', '비즈니스 6명', 86400, 'KRW', '월', '2026-12-10', '모두'),
       sub('[시험] 도메인', '더위클리', '1년', 33000, 'KRW', '연', '2027-03-15', '대표'), sub('[시험] 예전 일정 도구', '공통', '기본', 12000, 'KRW', '월', null, '–', false)]
     const docs = [doc('[시험] 사업자등록증', '자료', '사업자등록증', '아트리어', 'sample.pdf', 210000, true), doc('[시험] 회사 소개서 2026', '자료', '회사 소개서', '더위클리', 'sample.pdf', 5400000),
       doc('[시험] 견적서 양식', '양식', '견적서', '아트리어', 'sample.xlsx', 48000), doc('[시험] 용역 계약서 양식', '양식', '계약서', '공통', 'sample.docx', 36000)]
-    return { async listCompanySubs() { return subs }, saveCompanySub: none, async listCompanyDocs() { return docs }, addCompanyDoc: none, updateCompanyDoc: none, deleteCompanyDoc: none, companyDocBlob: none }
+    return { async listCompanySubs() { return subs }, saveCompanySub: none, async listCompanyDocs() { return docs }, addCompanyDoc: none, companyDocToDrive: none, updateCompanyDoc: none, deleteCompanyDoc: none, companyDocBlob: none }
   }
-  return { async listCompanySubs() { return [] }, saveCompanySub: none, async listCompanyDocs() { return [] }, addCompanyDoc: none, updateCompanyDoc: none, deleteCompanyDoc: none, companyDocBlob: none }
+  return { async listCompanySubs() { return [] }, saveCompanySub: none, async listCompanyDocs() { return [] }, addCompanyDoc: none, companyDocToDrive: none, updateCompanyDoc: none, deleteCompanyDoc: none, companyDocBlob: none }
 }

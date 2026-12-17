@@ -18,16 +18,11 @@
 .vendor-scroll td.vs-who > .t-cap { display: block; margin-top: 2px; }
 .vendor-scroll .vendor-sum td { vertical-align: top; }
 .vendor-scroll .vendor-sum td:first-child { text-align: center; }
-.vendor-scroll .vs-prog { display: block; width: 100%; margin: 4px 0 4px; }
-.vendor-scroll .vs-prog + .t-cap { display: block; white-space: nowrap; }
 /* 협력업체 관리 표: 업체마다 한 줄 (2026-12-03 대표 지시 '한 줄로 만들어') — 넓은 화면에서만, 좁으면 예전처럼 위아래로 */
 @media (min-width: 900px) {
   .vendor-scroll td.vs-who { vertical-align: middle; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .vendor-scroll td.vs-who > span.vs-name-row { display: inline-flex; flex-wrap: nowrap; vertical-align: middle; }
   .vendor-scroll td.vs-who > .t-cap { display: inline; margin: 0 0 0 8px; vertical-align: middle; }
   .vendor-scroll .vs-contract { flex-direction: row; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; gap: 2px 10px; }
-  .vendor-scroll .vs-prog { display: inline-block; width: calc(100% - 52px); max-width: 90px; margin: 0 6px 0 0; vertical-align: middle; }
-  .vendor-scroll .vs-prog + .t-cap { display: inline; vertical-align: middle; }
   .vendor-scroll .vs-cell { flex-direction: row; flex-wrap: nowrap; align-items: center; justify-content: flex-end; gap: 8px; }
   .vendor-scroll .vs-amt { flex-direction: row; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; gap: 0 6px; }
   .vendor-scroll .vendor-sum tfoot .vs-split { flex-direction: row; align-items: baseline; gap: 8px; }
@@ -47,7 +42,6 @@
 .vendor-scroll .vs-amt em { color: var(--tx-sub, #4f545c); }
 .vendor-scroll .vendor-sum tfoot td { color: var(--tx-body, #2a2d33); }
 .vendor-scroll .vendor-sum tfoot .vs-split { flex-wrap: wrap; justify-content: flex-end; }
-.vendor-scroll .vendor-sum tfoot .vs-split.vs-split-l { justify-content: flex-start; }
 .vendor-scroll .vendor-sum tfoot .vs-split { white-space: normal; word-break: keep-all; }
 .vendor-scroll .vendor-sum tfoot .vs-split > * { min-width: 0; }
 
@@ -82,8 +76,6 @@
 :is(#_, .vendor-scroll) td.vs-who > .t-cap { display: block; margin: 2px 0 0; }
 :is(#_, .vendor-scroll) .vs-acc { white-space: normal; text-align: left; overflow-wrap: break-word; }
 :is(#_, .vendor-scroll) .vs-contract { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
-:is(#_, .vendor-scroll) .vs-prog { display: block; width: 100%; max-width: none; margin: 0 0 3px; }
-:is(#_, .vendor-scroll) .vs-prog + .t-cap { display: block; white-space: normal; }
 :is(#_, .vendor-scroll) .vs-cell { flex-direction: column; align-items: flex-end; gap: 3px; }
 :is(#_, .vendor-scroll) .vs-amt, :is(#_, .vendor-scroll) .vs-amt em, :is(#_, .vendor-scroll) .vs-money { white-space: nowrap; }
 :is(#_, .vendor-scroll) .vendor-sum tfoot .vs-split { flex-direction: column; white-space: normal; gap: 1px; }
@@ -96,9 +88,6 @@
 :is(#_, .vendor-scroll) .vs-cell, :is(#_, .vendor-scroll) .vs-cell > .vs-amt { flex-direction: row-reverse; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 0 6px; }
 :is(#_, .vendor-scroll) .vs-contract, :is(#_, .vendor-scroll) .vendor-sum tfoot .vs-split { flex-direction: row; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; gap: 0 8px; }
 :is(#_, .vendor-scroll) .vendor-sum tfoot .vs-split.vs-split-l { justify-content: flex-start; }
-:is(#_, .vendor-scroll) td:has(> .vs-prog) { white-space: nowrap; }
-:is(#_, .vendor-scroll) .vs-prog { display: inline-block; width: calc(100% - 44px); margin: 0 4px 0 0; vertical-align: middle; }
-:is(#_, .vendor-scroll) .vs-prog + .t-cap { display: inline; }
 :is(#_, .vendor-scroll) td.vs-who > .t-cap { display: inline; margin: 0; }
 :is(#_, .vendor-scroll) td.vs-who > span.vs-name-row { display: inline-flex; margin-right: 6px; vertical-align: middle; }
 :is(#_, .vendor-scroll) .vs-tax { margin-top: 0; line-height: 1.3; }
@@ -121,12 +110,6 @@
 :is(#_, .vendor-scroll) .vs-cell > :not(.vs-amt) { grid-area: chk; justify-self: start; }
 :is(#_, .vendor-scroll) .vs-contract { display: grid; grid-template-columns: 1fr; justify-items: end; gap: 0; }
 :is(#_, .vendor-scroll) .vs-contract > span { white-space: nowrap; }
-@container (min-width: 1850px) {
-  :is(#_, .vendor-scroll) .vs-s3 .vs-cell { grid-template-columns: 22px 106px 86px minmax(0, 1fr); grid-template-areas: 'chk tax day money'; }
-  :is(#_, .vendor-scroll) .vs-s3 .vs-cell .vs-tax { justify-self: start; }
-  :is(#_, .vendor-scroll) .vs-s3 .vs-cell .vs-day { text-align: left; }
-  :is(#_, .vendor-scroll) .vs-s3 .vs-contract { grid-template-columns: 1fr 1fr; }
-}
 
 /* 합계 줄: 계약 · 잔금 · 지급 · 미결제 = 이름(왼쪽) | 금액(오른쪽) 격자 — 금액은 한 줄 · 잘리지 않음 (2026-12-11) */
 :is(#_, .vendor-scroll) .vs-sum { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 8px; margin: 0; align-items: baseline; }
@@ -135,3 +118,119 @@
 :is(#_, .vendor-scroll) .vs-sum dt.vs-total-left { color: var(--red); }
 :is(#_, .vendor-scroll) tr.vs-total > td { overflow: visible; }
 @container (min-width: 1850px) { :is(#_, .vendor-scroll) .vs-sum { grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); gap: 0 10px; } }
+
+/* 간결하게 · 가로 세로 정렬 (2026-12-12 대표 '리스트 간결하게 · 한눈에 모든 자료가 파악되도록 가로 세로 정렬')
+   - every cell starts at the top: line 1 = the main value (name · 계약 · % · 금액), line 2 = the detail (계좌 · 잔금 · 날짜), line 3 = 계산서
+   - no dashed boxes: account and invoice marks are plain text */
+:is(#_, .vendor-scroll) .vendor-sum tbody td { vertical-align: top; padding-top: 5px; padding-bottom: 5px; line-height: 1.45; }
+:is(#_, .vendor-scroll) .vendor-sum tbody td:first-child { vertical-align: top; }
+:is(#_, .vendor-scroll) td.vs-who > :is(.vs-l1, .vs-l2) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; }
+:is(#_, .vendor-scroll) .vs-kind { font-style: normal; color: var(--tx-sub); }
+:is(#_, .vendor-scroll) .vs-l2 { color: var(--tx-sub); }
+:is(#_, .vendor-scroll) .vs-acc { padding: 0; border: 0; background: none; color: var(--tx-body); font-family: var(--mono); white-space: nowrap; }
+:is(#_, .vendor-scroll) .vs-acc svg { margin-left: 4px; vertical-align: -1px; }
+:is(#_, .vendor-scroll) .vs-est { padding: 0; border: 0; background: none; color: var(--tx-sub); text-decoration: underline; text-underline-offset: 2px; }
+:is(#_, .vendor-scroll) .vs-contract { display: grid; grid-template-columns: 1fr; gap: 0; justify-items: stretch; }
+:is(#_, .vendor-scroll) .vs-contract > span { display: flex; justify-content: space-between; gap: 8px; }
+:is(#_, .vendor-scroll) td.num > .vs-empty { display: block; text-align: right; }
+:is(#_, .vendor-scroll) .vs-cell { align-items: start; gap: 0 6px; }
+:is(#_, .vendor-scroll) .vs-tax, :is(#_, .vendor-scroll) .vs-tax.on { padding: 0; border: 0; font-weight: 400; color: var(--tx-sub); }
+:is(#_, .vendor-scroll) .vs-tax.on { color: var(--tx-body); }
+:is(#_, .vendor-scroll) .vs-tax.miss { color: var(--red); }
+:is(#_, .vendor-scroll) .vs-caret { color: var(--tx-sub); }
+@container (min-width: 1850px) { :is(#_, .vendor-scroll) .vs-s3 .vs-contract { grid-template-columns: 1fr; } }
+
+/* 2026-12-12 '업체 항목 넓게 · 내용은 2줄만 · 대금 칸은 좁게': 업체 칸은 이름 줄 + 계좌 줄 두 줄 고정(넘치는 구분 글은 … · 전체는 말풍선) */
+:is(#_, .vendor-scroll) td.vs-who > :is(.vs-l1, .vs-l2) { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; }
+:is(#_, .vendor-scroll) td.vs-who :is(.vs-name-link, .vs-alldone, .vs-est) { flex: none; }
+:is(#_, .vendor-scroll) td.vs-who :is(.vs-kind, .vs-acc) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 2026-12-13 '날자와 계산서 항목을 같은라인에': 단계 칸 = 첫 줄 체크 | 금액, 둘째 줄 계산서 · 날짜 한 줄(칸이 좁으면 날짜만 다음 줄 · 글자는 안 끊김) */
+:is(#_#_, .vendor-scroll) .vs-cell { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 1px 8px; }
+:is(#_#_, .vendor-scroll) .vs-cell > :not(.vs-amt) { order: 0; flex: none; margin-right: auto; }
+:is(#_#_, .vendor-scroll) .vs-cell .vs-money { order: 1; flex: 1 1 calc(100% - 34px); min-width: 0; text-align: right; }
+:is(#_#_, .vendor-scroll) .vs-cell .vs-tax { order: 2; flex: none; margin: 0; }
+:is(#_#_, .vendor-scroll) .vs-cell .vs-day { order: 3; flex: none; }
+
+/* 2026-12-13 '한줄로 줄여': 업체 고치기 칸(구분 … 비고)은 한 줄 — 칸이 좁을 때만 줄 바꿈 */
+:is(#_, .vf) > .vf-grid { display: flex; flex-wrap: wrap; gap: 4px 8px; }
+:is(#_, .vf) > .vf-grid > .vf-field { flex: 1 1 78px; min-width: 0; }
+:is(#_, .vf) > .vf-grid > .vf-field.wide { flex: 1.6 1 104px; }
+:is(#_, .vf) > .vf-grid > .vf-field :is(input, select) { width: 100%; min-width: 0; }
+/* 칸마다 내용 길이에 맞춘 비율 (구분 · 은행은 좁게, 계약형태 · 계약금 · 계좌번호는 넓게) */
+.vs-edit .vf-grid > .vf-field:is(:nth-child(1), :nth-child(7)) { flex: 0.75 1 62px; }
+.vs-edit .vf-grid > .vf-field:is(:nth-child(5), :nth-child(6)) { flex: 1.25 1 96px; }
+.vs-edit .vf-grid > .vf-field:nth-child(8) { flex: 1.9 1 124px; }
+.vs-edit .vf-grid > .vf-field.wide:last-child { flex: 1.2 1 90px; }
+.vs-edit .vf-grid > .vf-field :is(input, select) { padding-left: 6px; padding-right: 6px; }
+
+/* 2026-12-13 '견적서와 세금계산서 열을 만들어 · 모든 항목을 열을 만들어서 분류가능하게'
+   - 칸 머리 = 분류 단추 (고른 칸만 ▲▼) · 넓은 표(.vs-wide)는 항목마다 열 하나, 칸이 모자라면 예전 모음 칸
+   - 넓은 표의 단계 칸: 첫 줄 금액, 둘째 줄 체크 | 날짜 (계산서는 '세금계산서' 열로 옮김) */
+:is(#_, .vendor-scroll) .vs-sort { padding: 0; border: 0; background: none; color: inherit; font: inherit; white-space: nowrap; cursor: pointer; }
+:is(#_, .vendor-scroll) .vs-sort:hover { text-decoration: underline; text-underline-offset: 3px; }
+:is(#_, .vendor-scroll) .vs-sort.on { color: var(--tx-title); font-weight: 700; }
+:is(#_, .vendor-scroll) .vs-sort i { margin-left: 2px; font-style: normal; }
+:is(#_#_, .vendor-scroll) .vs-wide :is(th, td) { padding-left: 4px; padding-right: 4px; }
+:is(#_, .vendor-scroll) .vs-wide tbody td { text-align: left; }
+:is(#_, .vendor-scroll) .vs-wide tbody td:first-child { text-align: center; }
+:is(#_, .vendor-scroll) .vs-wide tbody td.num { text-align: right; }
+:is(#_, .vendor-scroll) .vs-wide td:is(.vs-c-name, .vs-c-acc, .vs-c-tax, .vs-c-est) { overflow: visible; }
+:is(#_, .vendor-scroll) .vs-wide .vs-c-name .vs-name-link { padding: 0; text-align: left; }
+:is(#_, .vendor-scroll) .vs-wide .vs-c-name .vs-alldone { display: inline-block; margin: 0 0 0 4px; }
+:is(#_, .vendor-scroll) .vs-wide .vs-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+:is(#_, .vendor-scroll) .vs-wide .vs-c-txt { color: var(--tx-body); }
+:is(#_, .vendor-scroll) .vs-wide .vs-c-acc > :is(.vs-bank, .vs-acc) { display: block; text-align: left; }
+:is(#_, .vendor-scroll) .vs-wide .vs-bank { color: var(--tx-sub); }
+:is(#_, .vendor-scroll) .vs-wide .vs-bank .vs-est { margin-left: 6px; }
+:is(#_, .vendor-scroll) .vs-wide .vs-est { white-space: nowrap; }
+:is(#_, .vendor-scroll) .vs-wide .vs-est-none { color: var(--tx-sub); text-decoration: none; border-bottom: 1px dashed var(--fx-stroke-strong); }
+:is(#_, .vendor-scroll) .vs-wide .vs-c-tax .vs-tax { display: block; text-align: left; white-space: nowrap; }
+:is(#_, .vendor-scroll) .vs-wide .vs-none-tax { color: var(--tx-sub); }
+:is(#_, .vendor-scroll) .vs-wide tbody td:not(.num) > .vs-empty { display: block; text-align: left; }
+:is(#_#_#_, .vendor-scroll) .vs-wide .vs-cell { justify-content: space-between; gap: 1px 4px; }
+:is(#_#_#_, .vendor-scroll) .vs-wide .vs-cell .vs-money { order: 0; flex: 1 0 100%; text-align: right; }
+:is(#_#_#_, .vendor-scroll) .vs-wide .vs-cell > :not(.vs-amt) { order: 1; margin-right: auto; }
+:is(#_#_#_, .vendor-scroll) .vs-wide .vs-cell .vs-day { order: 2; flex: none; }
+:is(#_, .vendor-scroll) .vs-wide .vs-c-name .vs-name-link { white-space: normal; }
+:is(#_#_, .vendor-scroll) .vs-wide tfoot .vs-split em { white-space: normal; text-align: right; }
+:is(#_, .vendor-scroll) .vs-wide .vs-pay { width: 22px; height: 22px; }
+
+/* 견적서 · 세금계산서 = 체크박스 (2026-12-13 대표 '견적서 계산서는 체크박스로 만들고 아직 자료를 올리기 전이면 올리는 버튼을 달아')
+   체크 칸 + (여러 건이면 단계 이름) + 파일이 없으면 '올리기' · 있으면 '열기'. 한 건은 한 줄(끊기지 않음) */
+:is(#_#_, .vendor-scroll) .vs-chk { display: flex; align-items: center; gap: 5px; min-height: 22px; margin: 0; padding: 0; border: 0; background: none; white-space: nowrap; color: var(--tx-body); font-weight: 400; }
+:is(#_#_, .vendor-scroll) .vs-chk::before { content: none; }
+:is(#_#_, .vendor-scroll) .vs-chk > label { display: inline-flex; align-items: center; gap: 4px; margin: 0; cursor: pointer; }
+:is(#_#_, .vendor-scroll) .vs-chk input[type='checkbox'] { width: 15px; height: 15px; margin: 0; flex: none; accent-color: var(--ink-strong); cursor: pointer; }
+:is(#_#_, .vendor-scroll) .vs-chk.miss > label { color: var(--red); }
+:is(#_#_, .vendor-scroll) .vs-chk.miss input[type='checkbox'] { outline: 1px solid var(--red); outline-offset: 1px; }
+:is(#_#_, .vendor-scroll) .vs-up { display: inline-flex; align-items: center; gap: 3px; flex: none; height: 20px; padding: 0 6px; border: 1px solid var(--fx-stroke-strong); border-radius: 4px; background: var(--nm-face); color: var(--tx-body); font: 400 var(--fs-body) / 1 var(--font); white-space: nowrap; cursor: pointer; }
+:is(#_#_, .vendor-scroll) .vs-up:hover { border-color: var(--ink-strong); }
+:is(#_#_, .vendor-scroll) .vs-up:disabled { opacity: 0.5; cursor: default; }
+:is(#_#_, .vendor-scroll) .vs-cell .vs-chk { gap: 3px; }
+:is(#_#_, .vendor-scroll) .vs-cell .vs-up { height: 18px; padding: 0 3px; }
+:is(#_#_, .vendor-scroll) .vs-wide .vs-c-tax .vs-chk + .vs-chk { margin-top: 2px; }
+
+/* 누적 내역 묶음 줄 (쿠팡 · 노무비 · 운영비 — 2026-12-13): 단계 칸 자리를 한 칸으로 합쳐 '최근 날짜 · 줄 추가 · 영수증 올리기' */
+:is(#_#_, .vendor-scroll) .vs-list-name { font-weight: 600; color: var(--tx-title); }
+:is(#_#_, .vendor-scroll) td.vs-list-sum { text-align: left; white-space: normal; }
+:is(#_#_, .vendor-scroll) .vs-list-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+:is(#_#_, .vendor-scroll) .vs-list-last { color: var(--tx-sub); white-space: nowrap; margin-right: 2px; }
+.vs-adds { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+/* 카드결제 칸 (2026-12-13 '카드결제 항목도 만들어') — 넓은 표는 열 하나(결제마다 체크 + 단계 이름), 좁은 표는 단계 칸 안 '카드' 체크 */
+:is(#_#_, .vendor-scroll) .vs-wide .vs-c-card .vs-chk + .vs-chk { margin-top: 2px; }
+:is(#_#_, .vendor-scroll) .vs-card.on > label { color: var(--tx-title); font-weight: 600; }
+
+/* 정산이 모두 끝난 줄은 회색 (2026-12-13 대표 '정산 모두 끝난 항목은 그레이로 표현해'): 계약만큼 다 주고받은 업체 줄 · 다 지급한 누적 내역 묶음.
+   글자 · 금액 · 구분 배지 · 왼쪽 띠를 회색으로 — 빠진 계산서 같은 빨강 경고는 그대로 둠 */
+:is(#_#_#_, .vendor-scroll) tr.vs-settled > td { background: color-mix(in srgb, var(--ink-soft) 30%, transparent); color: var(--ink-mid); }
+:is(#_#_#_, .vendor-scroll) tr.vs-settled > td:first-child { box-shadow: inset 3px 0 0 var(--ink-soft); }
+:is(#_#_#_, .vendor-scroll) tr.vs-settled :is(.vs-money, .vs-name-link, .vs-list-name, .vs-alldone, .vs-day, .vs-up, b, a, button, input, select, label, span, em, dt, dd):not(.miss, .miss *, .vs-dir) { color: var(--ink-mid); }
+:is(#_#_#_, .vendor-scroll) tr.vs-settled .vs-dir { background: var(--ink-mid); }
+:is(#_#_, .vendor-scroll) .vs-list-mix { display: block; font-style: normal; color: var(--tx-sub); white-space: normal; }
+
+/* 끌어다 놓기 (2026-12-13 대표 '영수증이나 구매리스트 끌어다 놓기') — 놓을 자리는 점선 테 + 옅은 바탕 */
+.vendor-sum tr.vs-drop > td { background: color-mix(in srgb, var(--ink-soft) 45%, transparent); }
+.vendor-sum tr.vs-drop { outline: 1.5px dashed var(--ink-strong); outline-offset: -2px; }
+.vendor-list.vs-drop-all { outline: 1.5px dashed var(--ink-mid); outline-offset: 3px; }
+.vs-adds.vs-drop { background: color-mix(in srgb, var(--ink-soft) 35%, transparent); }

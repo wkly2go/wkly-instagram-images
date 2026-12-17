@@ -2,8 +2,8 @@
 //  - 우리 홈페이지(thewklyn.com · arteriors.co.kr)로 가는 주소에만 붙인다. 남의 사이트 주소는 건드리지 않는다
 //  - 이미 꼬리표(utm_source)가 있으면 그대로 둔다 (사람이 정한 값 우선 · 여러 번 저장해도 같은 결과)
 //  - 홈페이지 채널 글 안의 주소는 사이트 안 이동이라 붙이지 않는다 (붙이면 처음 들어온 출처가 덮인다)
-export const OWN_HOSTS = ['thewklyn.com', 'arteriors.co.kr']
-export interface UtmTag { source: string; medium: string; campaign: string; content?: string }
+const OWN_HOSTS = ['thewklyn.com', 'arteriors.co.kr']
+interface UtmTag { source: string; medium: string; campaign: string; content?: string }
 
 const CHANNEL_TAGS: Record<string, { source: string; medium: string } | null> = {
   '네이버 블로그': { source: 'naver_blog', medium: 'blog' },
@@ -44,7 +44,7 @@ export function tagLinksInText(text: string, tag: UtmTag): string {
   })
 }
 
-export interface ChannelText { channel: string; body: string; status?: string }
+interface ChannelText { channel: string; body: string; status?: string }
 /** 콘텐츠 한 건의 채널별 본문에 꼬리표를 붙인다. 바뀐 것이 없으면 같은 배열을 돌려준다.
  *  승인 · 발행된 채널은 건드리지 않는다 — 서버(growth_save)가 승인 뒤 본문이 바뀐 저장을 거절하기 때문 */
 export function tagContentVersions<T extends ChannelText>(title: string, versions: T[]): T[] {

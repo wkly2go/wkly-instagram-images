@@ -5,6 +5,13 @@
 //  - 2026-11-01 "여기로 자료 끌어다 놓으면 자동으로 수신방에 분류 저장" (프로젝트 › 구글 드라이브 자료)
 //    mode 'inbox'      : 수신방/<YYMMDD>/<연번 프로젝트>/<분류> 폴더를 찾거나 만들고 그곳 이어 올리기 주소
 //    mode 'inbox_done' : 올린 파일을 수신방 기록(mail_files)에 남기고 프로젝트 01.협의자료/01.수신 에 바로가기
+//  - 2026-12-13 "폰으로 촬영한 현장사진을 구글드라이브 현장사진폴더에 자동 저장" · "구글드라이브와 인트라넷은 무조건 연동"
+//    mode 'site'       : 프로젝트 드라이브 폴더 / 03.현장일보 / 01.현장사진 / <YYMMDD>_현장사진 을 찾거나 만들고 그곳 이어 올리기 주소
+//                        (사진 · 영상만 · 새 폴더 · 새 파일만 만들고 기존 자료는 건드리지 않음)
+//  - 2026-12-13 회사 자료실 (드라이브 연동 규칙)
+//    mode 'company'    : '회사 자료실 (인트라넷)'/<회사>/<구분>/<분류> 폴더를 찾거나 만들고 그곳 이어 올리기 주소
+//                        (팀원 모두가 보는 자료만 · 새 폴더 · 새 파일만 · '관리자만 보기' 파일은 화면이 부르지 않음)
+import { canonical } from '../field-photos-move/rules.ts'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
 
 const cors = {
@@ -70,11 +77,59 @@ async function ensure(token: string, name: string, parent: string, create = true
   if (!create) return null
   return (await gd<{ id: string }>(token, 'files?fields=id', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, mimeType: FOLDER, parents: [parent] }) })).id
 }
+/** 하위 폴더 찾기 — 맥에서 만든 폴더는 한글이 풀어쓴 형태(NFD)라 이름 검색에 안 걸려서 훑어서 비교, 없으면 만듦 */
+async function child(token: string, name: string, parent: string): Promise<string> {
+  const hit = await ensure(token, name, parent, false)
+  if (hit) return hit
+  const all = await gd<{ files?: { id: string; name: string }[] }>(token, `files?${new URLSearchParams({ q: `mimeType = '${FOLDER}' and trashed = false and '${parent}' in parents`, fields: 'files(id,name)', pageSize: '200', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' })}`)
+  const same = all.files?.find(f => f.name.normalize('NFC') === name.normalize('NFC'))
+  if (same) return same.id
+  const made = (await gd<{ id: string }>(token, 'files?fields=id&supportsAllDrives=true', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, mimeType: FOLDER, parents: [parent] }) })).id
+  // 2026-12-13: 두 휴대폰이 같은 순간에 그날 첫 장을 올리면 같은 이름 폴더가 둘 생김 → 먼저 생긴 것 하나만 쓰고, 방금 만든 빈 폴더는 휴지통으로
+  try {
+    await new Promise(r => setTimeout(r, 500))
+    const list = await gd<{ files?: { id: string; name: string; createdTime?: string }[] }>(token, `files?${new URLSearchParams({ q: `mimeType = '${FOLDER}' and trashed = false and '${parent}' in parents`, fields: 'files(id,name,createdTime)', pageSize: '200', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' })}`)
+    const first = canonical(list.files ?? [], name)
+    if (!first || first === made) return made
+    const inside = await gd<{ files?: { id: string }[] }>(token, `files?${new URLSearchParams({ q: `'${made}' in parents and trashed = false`, fields: 'files(id)', pageSize: '1', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' })}`)
+    if (!inside.files?.length) await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(made)}?supportsAllDrives=true`, { method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) }).catch(() => undefined)
+    return first
+  } catch {
+    return made
+  }
+}
+/** 같은 프로젝트 · 같은 날 폴더는 한 번만 찾음 (함수가 살아 있는 동안) */
+const siteFolderMemo = new Map<string, { id: string; at: number }>()
+async function siteFolder(token: string, root: string, day: string): Promise<string> {
+  const key = `${root}|${day}`
+  const m = siteFolderMemo.get(key)
+  if (m && Date.now() - m.at < 10 * 60_000) return m.id
+  const daily = await child(token, '03.현장일보', root)
+  const pics = await child(token, '01.현장사진', daily)
+  const id = await child(token, `${day}_현장사진`, pics)
+  siteFolderMemo.set(key, { id, at: Date.now() })
+  return id
+}
 async function inboxRoot(token: string): Promise<string> {
   const id = await setting('mail_inbox_folder')
   if (id) return id
   const made = (await ensure(token, '수신방', 'root'))!
   await sb.from('app_settings').upsert({ key: 'mail_inbox_folder', value: made, updated_at: new Date().toISOString() })
+  return made
+}
+const COMPANY_ROOT = '회사 자료실 (인트라넷)'
+const COMPANIES = ['공통', '아트리어', '더위클리']
+const DOC_KINDS = ['자료', '양식']
+/** 회사 자료실 맨 위 폴더 — 처음 한 번 만들고 기억. 내 드라이브 맨 위 정리(drive-tidy)가 '자료정리'로 옮기지 않게 그대로 둘 목록에 넣음 */
+async function companyRoot(token: string): Promise<string> {
+  const id = await setting('company_drive_folder')
+  if (id) return id
+  const made = (await ensure(token, COMPANY_ROOT, 'root'))!
+  await sb.from('app_settings').upsert({ key: 'company_drive_folder', value: made, updated_at: new Date().toISOString() })
+  const { data } = await sb.from('app_settings').select('value').eq('key', 'drive_root_keep').maybeSingle()
+  const keep = data?.value as { ids?: string[]; names?: string[] } | null
+  if (keep && Array.isArray(keep.ids) && !keep.ids.includes(made))
+    await sb.from('app_settings').update({ value: { ...keep, ids: [...keep.ids, made], names: [...(keep.names ?? []), COMPANY_ROOT] }, updated_at: new Date().toISOString() }).eq('key', 'drive_root_keep')
   return made
 }
 interface P { id: string; code: string | null; name: string; client_id: string | null; drive_url: string | null; clients: { name: string } | null }
@@ -105,8 +160,45 @@ Deno.serve(async req => {
   const caller = createClient(URL_, ANON, { global: { headers: { Authorization: authorization } }, auth: { persistSession: false } })
   const { data: member } = await caller.rpc('is_active_member')
   if (member !== true) return json({ error: '팀원만 쓸 수 있습니다.' }, 403)
-  const b = (await req.json().catch(() => ({}))) as { mode?: string; project_id?: string; file_id?: string; folder_id?: string; kind?: string; name?: string; mime?: string; size?: number; parent?: string; origin?: string }
+  const b = (await req.json().catch(() => ({}))) as { company?: string; doc_kind?: string; category?: string; mode?: string; day?: string; project_id?: string; file_id?: string; folder_id?: string; kind?: string; name?: string; mime?: string; size?: number; parent?: string; origin?: string }
   const origin = b.origin && ORIGINS.test(b.origin) ? b.origin : req.headers.get('Origin') ?? ''
+  // ── 회사 자료실 (팀원 모두가 보는 자료 · 양식)
+  if (b.mode === 'company') {
+    try {
+      if (!b.name || typeof b.size !== 'number') return json({ error: '파일 정보가 없습니다.' }, 400)
+      if (!COMPANIES.includes(b.company ?? '') || !DOC_KINDS.includes(b.doc_kind ?? '')) return json({ error: '회사 · 구분이 맞지 않습니다.' }, 400)
+      const token = await accessToken()
+      const root = await companyRoot(token)
+      const co = await child(token, b.company!, root)
+      const kd = await child(token, b.doc_kind!, co)
+      const cat = clean(b.category ?? '', 60)
+      const folder = b.category?.trim() ? await child(token, cat, kd) : kd
+      const url = await session(token, origin, { name: b.name, mime: b.mime, size: b.size }, folder)
+      if (!url) return json({ error: '올리기 주소를 받지 못했습니다.' }, 502)
+      return json({ url, folder_id: folder })
+    } catch (e) {
+      return json({ error: e instanceof Error ? e.message : '회사 자료실 폴더 준비 실패' }, 500)
+    }
+  }
+  // ── 휴대폰 현장 사진 · 영상 → 프로젝트 드라이브의 현장사진 폴더
+  if (b.mode === 'site') {
+    try {
+      if (!b.project_id || !b.name || typeof b.size !== 'number') return json({ error: '파일 정보가 없습니다.' }, 400)
+      if (!/^(image|video)\//.test(b.mime ?? '')) return json({ error: '사진 · 영상만 올릴 수 있습니다.' }, 400)
+      const p = await project(b.project_id)
+      if (!p) return json({ error: '프로젝트를 찾지 못했습니다.' }, 404)
+      const root = p.drive_url?.match(/\/folders\/([A-Za-z0-9_-]{10,})/)?.[1] ?? null
+      if (!root) return json({ error: 'no_folder' }, 409)
+      const day = /^\d{6}$/.test(b.day ?? '') ? b.day! : new Date(Date.now() + 9 * 3600_000).toISOString().slice(2, 10).replace(/-/g, '')
+      const token = await accessToken()
+      const folder = await siteFolder(token, root, day)
+      const url = await session(token, origin, { name: b.name, mime: b.mime, size: b.size }, folder)
+      if (!url) return json({ error: '올리기 주소를 받지 못했습니다.' }, 502)
+      return json({ url, folder_id: folder, folder_name: `${day}_현장사진` })
+    } catch (e) {
+      return json({ error: e instanceof Error ? e.message : '현장사진 폴더 준비 실패' }, 500)
+    }
+  }
   // ── 수신방에 분류 저장 (프로젝트 화면에 끌어다 놓기)
   if (b.mode === 'inbox' || b.mode === 'inbox_done') {
     try {

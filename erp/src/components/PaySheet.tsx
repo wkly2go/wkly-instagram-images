@@ -4,6 +4,7 @@
 //   - 노란 칸 = 입력 칸 (시트와 같음). 칸에서 나가면 바로 저장, 공급가는 자동
 //   - 맨 아래 빈 줄에 적고 Enter(또는 [추가]) → 새 결제. 업체명을 적으면 예전 계좌 · 계약형태 · 공사구분을 채움
 //   - 계약형태가 세금계산서면 결제금액의 1/11 을 부가세로 자동
+import { commaInput } from '../lib/moneyInput'
 import { useMemo, useState } from 'react'
 import { MoreHorizontal, Plus } from 'lucide-react'
 import { useAction, useApp } from '../lib/app'
@@ -268,7 +269,7 @@ function Row({ p, late, checked, onCheck, save, remember, onOpen }: { p: Payment
       <td>{text('account_no', '', '계좌번호')}</td>
       <td>{text('account_holder', 'w-s', '예금주')}</td>
       <td>
-        <input className={`ps-in num ${p.amount < 0 ? 'red' : ''}`} inputMode="numeric" defaultValue={p.amount.toLocaleString('ko-KR')} onBlur={e => {
+        <input className={`ps-in num ${p.amount < 0 ? 'red' : ''}`} inputMode="numeric" data-minus="1" onInput={commaInput} defaultValue={p.amount.toLocaleString('ko-KR')} onBlur={e => {
           const amount = parseMoney(e.target.value)
           if (amount === p.amount) return
           // 부가세가 1/11 로 맞춰져 있던 줄은 같이 바꿈
@@ -277,7 +278,7 @@ function Row({ p, late, checked, onCheck, save, remember, onOpen }: { p: Payment
         }} onKeyDown={e => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} aria-label="결제금액" />
       </td>
       <td>
-        <input className="ps-in num w-m" inputMode="numeric" defaultValue={money(p.vat)} onBlur={e => save({ vat: parseMoney(e.target.value) })} onKeyDown={e => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} aria-label="부가세" />
+        <input className="ps-in num w-m" inputMode="numeric" onInput={commaInput} defaultValue={money(p.vat)} onBlur={e => save({ vat: parseMoney(e.target.value) })} onKeyDown={e => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} aria-label="부가세" />
       </td>
       <td className="num ps-calc">{money(supply(p))}</td>
       <td>

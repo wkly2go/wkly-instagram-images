@@ -6,11 +6,11 @@ export interface FEl { id: string; type?: string; x: number; y: number; width: n
 
 export const FRAME_FILLS = ['#ffffff', '#f4f4f2', '#fff3bf', '#ffe3ec', '#dbeafe', '#dcfce7', 'transparent'] as const
 export const FRAME_STROKES = ['transparent', '#1e1e1e', '#8a8f99', '#e03131', '#1971c2', '#2f9e44', '#f08c00'] as const
-export const SECTION_FILLS = ['#f1f3f5', '#fff3bf', '#dbeafe', '#ffe3ec', '#dcfce7', '#ede9fe'] as const
+const SECTION_FILLS = ['#f1f3f5', '#fff3bf', '#dbeafe', '#ffe3ec', '#dcfce7', '#ede9fe'] as const
 
 export const isFrame = (e: { type?: string; isDeleted?: boolean }) => !e.isDeleted && (e.type === 'frame' || e.type === 'magicframe')
 export const isSection = (e: FEl) => isFrame(e) && !!e.customData?.section
-export const isFrameBg = (e: FEl) => !!e.customData?.frameBg
+const isFrameBg = (e: FEl) => !!e.customData?.frameBg
 export const frameBg = (els: readonly FEl[], frameId: string) => els.find(e => !e.isDeleted && isFrameBg(e) && e.frameId === frameId) ?? null
 export function frameColors(els: readonly FEl[], frameId: string): { fill: string; stroke: string } {
   const bg = frameBg(els, frameId)
@@ -98,7 +98,7 @@ export const FRAME_SIZES = [
   { key: '4:5', label: '세로 4:5', w: 1080, h: 1350 },
   { key: '9:16', label: '세로 9:16', w: 1080, h: 1920 },
 ] as const
-export const SIZE_STEP = 10
+const SIZE_STEP = 10
 /** 크기는 10px 단위 · 100 ~ 8000 */
 export const snapSize = (n: number) => Math.min(8000, Math.max(100, Math.round((Number(n) || 0) / SIZE_STEP) * SIZE_STEP))
 export const sizeKey = (w: number, h: number) => FRAME_SIZES.find(s => near(s.w, w) && near(s.h, h))?.key ?? ''

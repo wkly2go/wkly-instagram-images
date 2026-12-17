@@ -24,7 +24,7 @@ function bar(x: number, y: number, w: number, h: number, r = 4): string {
   return `M${x},${y + h}V${y + rr}Q${x},${y} ${x + rr},${y}H${x + w - rr}Q${x + w},${y} ${x + w},${y + rr}V${y + h}Z`
 }
 
-export interface FlowDatum {
+interface FlowDatum {
   month: string
   inflow: number
   outflow: number
@@ -117,7 +117,7 @@ export function Meter({ value, max = 100, target, red, label }: { value: number;
   )
 }
 
-export interface BarDatum {
+interface BarDatum {
   key: string
   label: string
   value: number
@@ -182,7 +182,7 @@ export function BarChart({ data, height = 180, color = 'var(--blue)', label, for
   )
 }
 
-export interface HBarDatum {
+interface HBarDatum {
   key: string
   label: string
   /** % */

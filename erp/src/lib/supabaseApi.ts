@@ -143,6 +143,8 @@ async function fnError(error: unknown, fallback: string): Promise<string> {
   return fallback
 }
 
+const fieldPreviewCache = new Map<string, { url: string; exp: number }>()
+
 export function createSupabaseApi(url: string, key: string): Api {
   const sb: SupabaseClient = createClient(url, key, {
     auth: { persistSession: true, autoRefreshToken: true },
@@ -1697,6 +1699,52 @@ export function createSupabaseApi(url: string, key: string): Api {
     async removeOrderLine(id) {
       const { error } = await sb.from('project_order_lines').delete().eq('id', id)
       if (error) throw new ApiError(error.message)
+    },
+    async fieldPreviewUrls(ids) {
+      const out: Record<string, string> = {}
+      const now = Date.now()
+      const need = ids.filter(id => {
+        const c = fieldPreviewCache.get(id)
+        if (c && c.exp > now + 60_000) out[id] = c.url
+        return !out[id]
+      })
+      for (let i = 0; i < need.length; i += 100) {
+        const part = need.slice(i, i + 100)
+        const r = await sb.storage.from('field-previews').createSignedUrls(part.map(id => `${id}.jpg`), 3600)
+        for (const [k, x] of (r.data ?? []).entries()) {
+          if (!x?.signedUrl || x.error) continue
+          out[part[k]] = x.signedUrl
+          fieldPreviewCache.set(part[k], { url: x.signedUrl, exp: now + 3600_000 })
+        }
+      }
+      return out
+    },
+    async saveFieldPreview(id, jpeg) {
+      // someone else may have saved the same preview first: that is fine
+      await sb.storage.from('field-previews').upload(`${id}.jpg`, jpeg, { contentType: 'image/jpeg', upsert: false })
+    },
+    async fieldTurns(ids) {
+      const out: Record<string, number> = {}
+      for (let i = 0; i < ids.length; i += 200) {
+        const { data } = await sb.from('field_file_turns').select('file_id, turn').in('file_id', ids.slice(i, i + 200))
+        for (const r of (data ?? []) as { file_id: string; turn: number }[]) if (r.turn) out[r.file_id] = r.turn
+      }
+      return out
+    },
+    async setFieldTurn(id, turn) {
+      const { error } = await sb.from('field_file_turns').upsert({ file_id: id, turn, updated_at: new Date().toISOString() })
+      if (error) throw new ApiError(error.message)
+    },
+    async siteUploadStart(projectId, f) {
+      const { data, error } = await sb.functions.invoke('drive-upload', { body: { mode: 'site', project_id: projectId, ...f, origin: window.location.origin } })
+      const d = data as { url?: string; folder_id?: string; folder_name?: string; error?: string } | null
+      if (error || !d?.url || !d.folder_id) {
+        // 프로젝트에 드라이브 폴더가 없으면(no_folder) 취재 자료 폴더로 — 그 밖의 실패는 알림
+        const body = error && 'context' in error ? await (error.context as Response).clone().json().catch(() => null) as { error?: string } | null : d
+        if (body?.error === 'no_folder') return null
+        throw new ApiError(body?.error ?? '현장사진 폴더 준비에 실패했습니다.')
+      }
+      return { url: d.url, folder_id: d.folder_id, folder_name: d.folder_name ?? '현장사진' }
     },
     async fieldUploadSession(f) {
       const { data, error } = await sb.functions.invoke('drive-upload', { body: { ...f, origin: window.location.origin } })

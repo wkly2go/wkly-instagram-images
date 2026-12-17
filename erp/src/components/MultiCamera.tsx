@@ -2,7 +2,7 @@
 // 카메라를 못 켜면 기본 카메라(한 장씩)로 넘어가는 단추를 보여 준다. 찍은 사진은 넘기기 전까지 이 화면 메모리에만 있다.
 import { useEffect, useRef, useState } from 'react'
 import { Camera, Check, Trash2, X } from 'lucide-react'
-import { MAX_SHOTS, cameraErrorText, canAdd, shotName } from '../lib/multiCamera'
+import { MAX_SHOTS, cameraErrorText, canAdd, holdTurn, shotName } from '../lib/multiCamera'
 
 interface Shot { file: File; url: string }
 
@@ -49,6 +49,14 @@ export default function MultiCamera({ onDone, onCancel, onNative, doneLabel = '�
     }
   }, [])
 
+  // 휴대폰을 어느 쪽으로 들었는지 (중력 방향)
+  const grav = useRef<{ x: number | null; y: number | null }>({ x: null, y: null })
+  useEffect(() => {
+    const on = (e: DeviceMotionEvent) => { grav.current = { x: e.accelerationIncludingGravity?.x ?? null, y: e.accelerationIncludingGravity?.y ?? null } }
+    window.addEventListener('devicemotion', on)
+    return () => window.removeEventListener('devicemotion', on)
+  }, [])
+
   const shoot = async () => {
     const v = video.current
     if (!v || !ready || busy || !canAdd(shots.length)) return
@@ -70,6 +78,24 @@ export default function MultiCamera({ onDone, onCancel, onNative, doneLabel = '�
         const g = c.getContext('2d')
         if (g) { g.imageSmoothingQuality = 'high'; g.drawImage(v, 0, 0, c.width, c.height) }
         blob = await new Promise<Blob | null>(r => c.toBlob(r, 'image/jpeg', 0.97))
+      }
+      // 화면 회전을 잠그고 옆으로 들고 찍은 사진(세로 틀에 누운 사진)은 저장 전에 바로 세움 — 안드로이드만 (2026-12-12)
+      const turn = /Android/i.test(navigator.userAgent) && window.innerHeight > window.innerWidth ? holdTurn(grav.current.x, grav.current.y) : 0
+      if (blob && turn) {
+        const bmp = await createImageBitmap(blob).catch(() => null)
+        if (bmp && bmp.height > bmp.width) {
+          const c = document.createElement('canvas')
+          c.width = bmp.height; c.height = bmp.width
+          const g = c.getContext('2d')
+          if (g) {
+            g.translate(c.width / 2, c.height / 2)
+            g.rotate((turn * Math.PI) / 180)
+            g.drawImage(bmp, -bmp.width / 2, -bmp.height / 2)
+            const turned = await new Promise<Blob | null>(r => c.toBlob(r, 'image/jpeg', 0.97))
+            if (turned) blob = turned
+          }
+        }
+        bmp?.close()
       }
       if (blob) {
         const now = Date.now()

@@ -1,0 +1,44 @@
+/* 누적 내역 목록 (쿠팡 구매 · 노무비 · 운영비) — 업체별 결제 표의 펼친 칸 안. 옆으로 밀지 않음 · 칸 폭 고정 · 글은 한 줄 */
+.vl { padding: 6px 2px 8px; container-type: inline-size; }
+.vl-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 4px; }
+.vl-head b { font-weight: 600; color: var(--tx-title); }
+.vl-meta { color: var(--tx-sub); font-weight: 400; }
+.vl-busy { margin: 0 0 4px; color: var(--tx-sub); }
+.vl-table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+:is(#_, .vl-table) :is(th, td) { padding: 2px 5px; border: 1px solid var(--v8-line); text-align: left; vertical-align: middle; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: none; }
+:is(#_, .vl-table) th { color: var(--tx-sub); font-weight: 400; }
+:is(#_, .vl-table) :is(th, td).num { text-align: right; }
+.vl-c-date { width: 128px; }
+.vl-c-who { width: 18%; }
+.vl-c-type { width: 124px; }
+.vl-c-amt { width: 124px; }
+.vl-c-chk { width: 44px; text-align: center !important; }
+.vl-c-proof { width: 96px; }
+.vl-c-x { width: 84px; }
+:is(#_#_#_#_, .vl-table) :is(input, select).vl-in { width: 100%; min-width: 0; height: 24px; padding: 0 4px; border: 1px solid transparent !important; border-radius: 3px !important; background: transparent !important; box-shadow: none !important; color: var(--tx-body); font: 400 var(--fs-body) / 1.2 var(--font); text-overflow: ellipsis; }
+:is(#_#_#_#_, .vl-table) :is(input, select).vl-in:hover { border-color: var(--fx-stroke-strong) !important; }
+:is(#_#_#_#_, .vl-table) :is(input, select).vl-in:focus { border-color: var(--ink-strong) !important; background: var(--nm-face) !important; outline: none; }
+:is(#_#_#_#_, .vl-table) input.vl-in.num { text-align: right; font-family: var(--mono); color: var(--vs-money-out, var(--tx-title)); }
+:is(#_#_#_#_, .vl-table) .vl-new :is(input, select).vl-in { border-color: var(--fx-stroke) !important; background: var(--nm-face) !important; }
+:is(#_, .vl-table) input[type='checkbox'] { width: 15px; height: 15px; margin: 0; accent-color: var(--ink-strong); cursor: pointer; vertical-align: middle; }
+:is(#_, .vl-table) tr.is-paid .vl-in:not(.num) { color: var(--tx-sub); }
+:is(#_, .vl-table) .vl-c-x { text-align: right; }
+.vl-more { padding: 0; border: 0; background: none; color: var(--tx-sub); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.vl-del { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-left: 6px; padding: 0; border: 0; border-radius: 3px; background: none; color: var(--tx-sub); cursor: pointer; vertical-align: middle; }
+.vl-del:hover { color: var(--red); }
+.vl-hint { color: var(--tx-sub); }
+:is(#_, .vl-table) tfoot td { border-top: 2px solid var(--ink-strong); font-weight: 600; color: var(--tx-title); }
+:is(#_, .vl-table) .vl-left { font-weight: 400; color: var(--tx-sub); }
+:is(#_, .vl-table) .vl-left b { color: var(--red); font-family: var(--mono); }
+/* 좁은 칸: 자세히 글 · 계약형태 칸을 줄임 */
+@container (max-width: 760px) {
+  .vl-c-date { width: 112px; }
+  .vl-c-amt { width: 100px; }
+  .vl-c-type { width: 96px; }
+  .vl-c-proof { width: 84px; }
+  .vl-c-x { width: 30px; }
+  .vl-more { display: none; }
+}
+
+/* 끌어다 놓기: 이 목록에 놓는 중 */
+.vl.vl-drop { outline: 1.5px dashed var(--ink-strong); outline-offset: -1px; background: color-mix(in srgb, var(--ink-soft) 30%, transparent); }

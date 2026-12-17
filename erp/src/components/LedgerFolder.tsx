@@ -46,7 +46,7 @@ export interface ImportResult {
 }
 
 /** 새 파일만 처리 */
-export async function runLedgerImport(api: ReturnType<typeof useApp>['api'], onStep?: (s: string) => void): Promise<ImportResult | null> {
+async function runLedgerImport(api: ReturnType<typeof useApp>['api'], onStep?: (s: string) => void): Promise<ImportResult | null> {
   const folder = await api.ledgerMeta<Folder>('folder')
   if (!folder) return null
   const tk = await api.driveAccessToken()
@@ -117,14 +117,14 @@ async function loadStaff(api: ReturnType<typeof useApp>['api']) {
   setStaffNames([...people.map(p => p.name), ...rows.filter(r => r.category === '인건비' && r.counterparty).map(r => r.counterparty!)])
 }
 
-export interface LedgerInput {
+interface LedgerInput {
   id: string
   name: string
   modified: string | null
   load: () => Promise<{ data: ArrayBuffer; name: string }>
 }
 /** 파일들을 읽어 분류 · 기입 (드라이브 폴더 · 직접 올리기 공통) */
-export async function processLedgerFiles(api: ReturnType<typeof useApp>['api'], inputs: LedgerInput[], onStep?: (s: string) => void, company: CompanyKey = getCompany() === 'TW' ? 'TW' : 'AR'): Promise<ImportResult> {
+async function processLedgerFiles(api: ReturnType<typeof useApp>['api'], inputs: LedgerInput[], onStep?: (s: string) => void, company: CompanyKey = getCompany() === 'TW' ? 'TW' : 'AR'): Promise<ImportResult> {
   const res: ImportResult = { files: 0, added: 0, skipped: 0, review: 0, evidence: 0, errors: [] }
   const payments: Payment[] = await api.listPayments().catch(() => [] as Payment[])
   await loadStaff(api)

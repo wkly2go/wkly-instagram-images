@@ -16,3 +16,13 @@ export function cameraErrorText(name: string | undefined): string {
   if (name === 'NotReadableError') return '다른 앱이 카메라를 쓰고 있습니다. 그 앱을 닫고 다시 열거나, 아래 기본 카메라로 찍어 주세요.'
   return '이 브라우저에서는 연속 촬영을 쓸 수 없습니다. 아래 기본 카메라로 찍어 주세요.'
 }
+
+/**
+ * 화면 회전을 잠근 채 휴대폰을 옆으로 들고 찍으면 사진이 세로 틀에 누워 찍힘 → 중력 방향으로 얼마나 돌려야 하는지 (시계 방향 각도)
+ * ax · ay = 안드로이드 devicemotion accelerationIncludingGravity (위를 향한 축이 +9.8). 세워 들었으면 0.
+ */
+export function holdTurn(ax: number | null | undefined, ay: number | null | undefined): 0 | 90 | 270 {
+  if (typeof ax !== 'number' || typeof ay !== 'number' || !isFinite(ax) || !isFinite(ay)) return 0
+  if (Math.abs(ax) < 6 || Math.abs(ax) < Math.abs(ay) * 1.5) return 0
+  return ax > 0 ? 270 : 90
+}

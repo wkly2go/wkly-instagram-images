@@ -2,7 +2,8 @@
 
 type Role = 'admin' | 'member'
 
-export const TODAY_STATUSES = ['출근', '외근', '미팅', '재택', '휴가', '퇴근'] as const
+/** '현장' = 현장으로 바로 출근 (근태 기록의 '현장 직출' · 2026-12-13 대표 '현장도 만들어') */
+export const TODAY_STATUSES = ['출근', '외근', '현장', '미팅', '재택', '휴가', '퇴근'] as const
 export type TodayStatus = (typeof TODAY_STATUSES)[number]
 
 export interface Profile {
@@ -807,6 +808,11 @@ export interface Payment {
   vat: number
   tax_invoice: TaxInvoiceState
   tax_invoice_date: string | null
+  /** 증빙 파일 (세금계산서 · 영수증) — 드라이브 주소 · 파일은 드라이브에만 */
+  proof_url?: string | null
+  proof_name?: string | null
+  /** 카드로 결제함 (계약 형태와 별개 · 결제 한 건마다) */
+  card_paid?: boolean
   status: PaymentStatus
   /** 예상 비용 (아직 실제 결제가 아님) */
   is_estimate: boolean
@@ -1436,6 +1442,8 @@ export interface FieldUpload {
   category: string | null
   agent_note: string | null
   created_at: string
+  /** 프로젝트 드라이브의 현장사진 폴더에 저장된 현장 사진 (2026-12-13) — 아니면 취재 자료 폴더 */
+  in_project?: boolean
 }
 /** 메일 첨부 · 드라이브에 넣은 자료를 수신방에 분류해 저장한 것 */
 export interface MailFile {

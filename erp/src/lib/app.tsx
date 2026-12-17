@@ -3,6 +3,7 @@ import { friendlyError, type Api } from './api'
 import { createDemoApi } from './demoApi'
 import { createSupabaseApi } from './supabaseApi'
 import type { Profile } from './types'
+import { quietRefresh } from './quietRefresh'
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
@@ -91,7 +92,14 @@ export function useAsync<T>(fn: () => Promise<T>, deps: DependencyList, initialV
   const fnRef = useRef(fn)
   fnRef.current = fn
   const loaded = useRef(false)
+  // 전역 version 만 바뀌어 다시 읽을 때(다른 사람이 결재를 고쳤거나 다른 칸에서 저장) = 조용히 다시 읽기:
+  // '불러오는 중'으로 바꾸지 않고 지금 내용을 그대로 둔 채 새 자료로 바꿈. 예전엔 그때마다 화면이 비었다 다시 그려져
+  // 펼친 칸 · 고른 탭 · 입력 중 고르기가 처음으로 돌아갔음 (2026-12-16 점검 · 순수 판단은 quietRefresh)
+  const version = useContext(AppContext)?.version
+  const last = useRef<{ deps: DependencyList; version: number | undefined; tick: number } | null>(null)
+  const quiet = loaded.current && quietRefresh(last.current, deps, version, tick)
   useEffect(() => {
+    last.current = { deps, version, tick }
     let alive = true
     const first = !loaded.current
     if (first) bumpFirst(1)
@@ -102,7 +110,7 @@ export function useAsync<T>(fn: () => Promise<T>, deps: DependencyList, initialV
         bumpFirst(-1)
       }
     }
-    setLoading(true)
+    if (!quiet) setLoading(true)
     fnRef
       .current()
       .then(v => {
@@ -112,7 +120,8 @@ export function useAsync<T>(fn: () => Promise<T>, deps: DependencyList, initialV
           loaded.current = true
         }
       })
-      .catch(e => alive && setError(friendlyError(e)))
+      // 조용히 다시 읽다 실패하면 지금 내용을 그대로 둠 (다음 읽기 때 다시 시도)
+      .catch(e => alive && !quiet && setError(friendlyError(e)))
       .finally(() => {
         done()
         if (alive) setLoading(false)

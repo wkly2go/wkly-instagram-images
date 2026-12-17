@@ -6,8 +6,8 @@ import { DIVISION_KEYS, projectBrand, type Division, type LeaveRecord, type Proj
 export { mondayOf }
 export const weekDays = (monday: string) => Array.from({ length: 7 }, (_, i) => addDays(monday, i))
 
-export interface ProjectLogs { project: Project | null; logs: WorkLog[]; minutes: number }
-export interface DivisionLogs { division: Division | null; projects: ProjectLogs[]; count: number; minutes: number }
+interface ProjectLogs { project: Project | null; logs: WorkLog[]; minutes: number }
+interface DivisionLogs { division: Division | null; projects: ProjectLogs[]; count: number; minutes: number }
 
 /**
  * 업무 일지를 구분(아트리어 · 더위클리 · 공통 회사운영업무) → 프로젝트로 나눔 (대표 지시 2026-11-16)
@@ -36,7 +36,7 @@ export function groupLogsByProject(logs: WorkLog[], projects: Project[]): Divisi
   return out
 }
 
-export interface WeeklyGaps {
+interface WeeklyGaps {
   /** 기록이 한 건도 없는 평일 (오늘까지 · 승인된 휴가 날 제외) */
   emptyDays: string[]
   /** 프로젝트를 고르지 않은 기록 */

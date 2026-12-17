@@ -193,7 +193,7 @@ function memoryBoardApi(): BoardApi {
   const now = () => new Date().toISOString()
   // 시험 도구가 넣어 둔 그림(AI 연결이 만든 요소가 편집기에서 제대로 그려지는지 확인용)
   const fx = (globalThis as { __WKLY_BOARD_FIXTURE?: BoardScene }).__WKLY_BOARD_FIXTURE
-  if (fx) boards.set('harness-ai', { board: { id: 'harness-ai', project_id: null, title: '[시험] AI 가 그린 보드', version: 1, created_by: null, updated_by: null, created_at: now(), updated_at: now() }, scene: fx })
+  if (fx) boards.set('harness-ai', { board: { id: 'harness-ai', project_id: (globalThis as { __WKLY_BOARD_FIXTURE_PROJECT?: string }).__WKLY_BOARD_FIXTURE_PROJECT ?? null, title: '[시험] AI 가 그린 보드', version: 1, created_by: null, updated_by: null, created_at: now(), updated_at: now() }, scene: fx })
   ;(globalThis as { __WKLY_BOARD_OUTSIDE_SAVE?: (id: string, scene: BoardScene) => void }).__WKLY_BOARD_OUTSIDE_SAVE = (id, scene) => { const b = boards.get(id); if (b) { b.scene = scene; b.board = { ...b.board, version: b.board.version + 1 } } }
   return {
     async listBoards(projectId) { return [...boards.values()].filter(b => !b.board.is_template && b.board.project_id === projectId).map(b => ({ ...b.board, count: b.scene.elements.length })) },

@@ -2798,7 +2798,18 @@ export function createDemoApi(): Api {
       const at = list.findIndex(x => x.id === id)
       if (at >= 0) list.splice(at, 1)
     },
+    async fieldPreviewUrls() {
+      return {}
+    },
+    async saveFieldPreview() {},
+    async fieldTurns() {
+      return {}
+    },
+    async setFieldTurn() {},
     async fieldUploadSession() {
+      return null
+    },
+    async siteUploadStart() {
       return null
     },
     async saveFieldUpload() {

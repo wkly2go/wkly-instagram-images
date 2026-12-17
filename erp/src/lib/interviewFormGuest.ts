@@ -5,10 +5,10 @@ import { guestFilePath, type FormQuestion } from './interviewForms'
 const BASE = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const ANON = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
 export const FORM_TOKEN_RE = /^[0-9a-f]{36}$/
-export type GuestQuestion = Omit<FormQuestion, 'use'>
+type GuestQuestion = Omit<FormQuestion, 'use'>
 export interface GuestFile { id: string; name: string; size: number | null; mime: string | null; path: string; at: string }
 export interface GuestForm { files?: GuestFile[]; brand: string; title: string; intro: string; due_on: string | null; upload_on: string | null; closed: boolean; submitted_at: string | null; answers: Record<string, string>; respondent: string | null; image_consent: string | null; questions: GuestQuestion[] }
-export type GuestResult<T> = ({ ok: true } & T) | { ok: false; reason: string; no?: string }
+type GuestResult<T> = ({ ok: true } & T) | { ok: false; reason: string; no?: string }
 export interface GuestDraft { answers: Record<string, string>; respondent: string; contact: string; consent: string }
 
 async function rpc<T>(name: string, body: Record<string, unknown>): Promise<GuestResult<T>> {
@@ -27,7 +27,7 @@ export const submitGuestForm = (token: string, d: GuestDraft) =>
 
 // 사진 · 자료 올리기 (2026-11-20): 비공개 보관함 interview-files 의 <토큰>/ 폴더로 바로 올리고(보관함 정책이 열린 인터뷰지 토큰 폴더만 허락),
 // 올라간 뒤 interview_file_add 가 목록에 기록 · 담당자에게 알린다. 파일 이름(한글 등)은 목록에만 남기고 보관 경로는 영문 · 숫자로.
-export const GUEST_FILE_MAX = 30 * 1024 * 1024
+const GUEST_FILE_MAX = 30 * 1024 * 1024
 export const GUEST_FILE_LIMIT = 30
 export const GUEST_FILE_ACCEPT = 'image/*,.pdf,.ppt,.pptx,.doc,.docx,.xls,.xlsx,.hwp,.hwpx,.zip,.mp4,.mov'
 export async function uploadGuestFile(token: string, file: File): Promise<GuestResult<{ files: GuestFile[] }>> {

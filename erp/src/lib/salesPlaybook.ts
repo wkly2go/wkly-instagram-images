@@ -1,14 +1,14 @@
 import type { SalesDraft, SalesStage } from './sales.ts'
 
 export type SalesPlaybookDraft = Readonly<Pick<SalesDraft, 'division' | 'source' | 'stage' | 'next_action' | 'project_id'>>
-export type SalesTrack = 'content' | 'space' | 'public'
-export interface SalesStepGuide {
+type SalesTrack = 'content' | 'space' | 'public'
+interface SalesStepGuide {
   readonly goal: string
   readonly actions: readonly string[]
   readonly evidence: readonly string[]
   readonly nextAction: string
 }
-export interface SalesPlaybookGuide extends SalesStepGuide {
+interface SalesPlaybookGuide extends SalesStepGuide {
   readonly track: SalesTrack
   readonly trackLabel: string
   readonly stage: SalesStage

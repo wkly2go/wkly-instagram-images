@@ -91,3 +91,10 @@ test('board link round trip', async () => {
   assert.equal(boardIdFromLink(boardLink(id, 'https://x.y')), id)
   assert.equal(boardIdFromLink('nothing'), null)
 })
+
+test('드라이브에 저장할 PDF 이름: 한국 날짜 · 못 쓰는 글자 정리', async () => {
+  const { driveFileName } = await import('../src/lib/board.ts')
+  // 12/13 16:30 UTC = 한국 12/14
+  assert.equal(driveFileName('회의 / 기록: 1차', new Date('2026-12-13T16:30:00Z')), '261214_회의 기록 1차_화이트보드.pdf')
+  assert.equal(driveFileName('  ', new Date('2026-12-13T01:00:00Z')), '261213_화이트보드_화이트보드.pdf')
+})

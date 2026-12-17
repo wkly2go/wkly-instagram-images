@@ -2,8 +2,8 @@
 // The same function renders the preview the administrator approves and the mail the dispatcher sends, so what is
 // approved is what is sent. Only the approved words are used; the layout adds no claims of its own.
 
-export interface ProposalStep {step: string; period: string; work: string; output: string}
-export interface ParsedProposal {
+interface ProposalStep {step: string; period: string; work: string; output: string}
+interface ParsedProposal {
   title: string; summary: string; why: string; approach: string;
   steps: ProposalStep[]; roles: {who: string; text: string}[]; budget: string; next: string;
   /** First-mail ideas: short, scene-like, the friendly part of a first contact. */
@@ -66,7 +66,7 @@ const FONT = "'Pretendard','Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',
 const P = `margin:0 0 12px;font-size:15px;line-height:1.75;color:${C.ink};`
 const H = (t: string) => `<tr><td style="padding:28px 40px 10px;"><div style="font-size:12px;letter-spacing:2px;color:${C.green};font-weight:700;">${esc(t)}</div></td></tr>`
 
-export interface SalesEmailInput {subject: string; body: string; proposal?: string | null; sender: string}
+interface SalesEmailInput {subject: string; body: string; proposal?: string | null; sender: string}
 /** Table layout with inline styles only (mail apps drop <style>); light colours, 640px, readable on a phone. */
 export function renderSalesEmailHtml({subject, body, proposal, sender}: SalesEmailInput): string {
   const pr = proposal?.trim() ? parseProposal(proposal) : null

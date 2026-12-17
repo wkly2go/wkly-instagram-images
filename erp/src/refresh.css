@@ -107,8 +107,6 @@ html:not([data-theme="dark"]) .profile .side-n.soft { background: #e6e6e6; color
 html:not([data-theme="dark"]) .app-page .profile .side-item.sub { border-top-color: var(--v8-line-2); }
 html:not([data-theme="dark"]) .app-page .profile .mini-cal-grid .day.today, html:not([data-theme="dark"]) .app-page .profile .mini-cal-grid .day.on { background: var(--v8-green); color: #fff; }
 /* 흰 머리줄에서 버튼이 흰 글자로 남아 안 보이던 것 (대표 지시 2026-11-16 '채팅창을 접을 수 있게'): 내 비서 · 설정 · 전체 화면 · 접기 */
-html:not([data-theme="dark"]) .dock-todo { border-bottom: 1px solid var(--v8-line); }
-html:not([data-theme="dark"]) .dock-todo-h { background: var(--v8-tint); color: var(--v8-green); }
 html:not([data-theme="dark"]) .bubble { border-color: var(--v8-line); }
 
 /* ---------- 섹션 제목: 크고 진하게, 바탕 띠 없이 ---------- */
@@ -584,12 +582,6 @@ td > .task-inline-sel, td .task-inline-sel:only-child { min-width: 76px; }
 .doc-panel { padding: 16px 18px; background: var(--nm-face, #fff); }
 
 /* 채팅 칸 위쪽: 할 일 · 결재 | 캘린더 고르기 (2026-11-18) */
-.dock-todo-h { cursor: default; }
-.dock-mode { display: inline-flex; gap: 2px; background: rgba(255,255,255,.6); border-radius: 999px; padding: 2px; }
-.dock-mode > button { display: inline-flex; align-items: center; gap: 5px; border: 0; background: transparent; padding: 4px 10px; border-radius: 999px !important; font: inherit; font-size: var(--fs-body); color: var(--tx-sub, #585858); cursor: pointer; white-space: nowrap; }
-.dock-mode > button.on { background: var(--nm-face, #fff); color: var(--v8-green, var(--v8-green)); font-weight: 600; box-shadow: 0 1px 2px rgba(21,29,24,.08); }
-.dock-cal { padding: 6px 8px 10px; }
-.dock-cal .mini-cal { margin: 0; }
 
 /* 관리자 보고서 (2026-11-18) */
 .admin-report-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }

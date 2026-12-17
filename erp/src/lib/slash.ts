@@ -8,14 +8,14 @@ import { addDays, todayKey } from './date'
  *  /ai 다음 주 수금 정리해줘            → AI 총괄에게 (이 방에서 답함)
  *  /파일                               → 파일 올리기
  */
-export const SLASH = [
+const SLASH = [
   { cmd: '할일', hint: '할 일 만들기 · @담당 · 내일 3시', example: '/할일 현장 사진 셀렉 @김하늘 내일 6시' },
   { cmd: '일정', hint: '달력에 일정 넣기 · 날짜 · 시간', example: '/일정 현장 미팅 10/28 14:00' },
   { cmd: '결재', hint: '보고서 결제 올리기', example: '/결재 촬영 소품 구매' },
   { cmd: 'ai', hint: 'AI 총괄에게 시키기 (이 방에서 답함)', example: '/ai 이번 주 할 일 정리해줘' },
   { cmd: '파일', hint: '파일 · 사진 올리기', example: '/파일' },
 ] as const
-export type SlashCmd = (typeof SLASH)[number]['cmd']
+type SlashCmd = (typeof SLASH)[number]['cmd']
 
 /** 입력 중인 / 명령 고르기 목록 (첫 단어만 칠 때) */
 export function slashMenu(text: string) {
@@ -32,7 +32,7 @@ export function parseSlash(text: string): { cmd: SlashCmd; rest: string } | null
   return { cmd, rest: (m[2] ?? '').trim() }
 }
 
-export interface Parsed {
+interface Parsed {
   title: string
   assigneeId: string | null
   date: string | null

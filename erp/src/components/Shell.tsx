@@ -1,9 +1,10 @@
 import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type ReactNode } from 'react'
 import { useMyAgents } from './AgentDesk'
-import { MobileAppBar, TopAppButton } from './InstallCard'
+import { InstallSteps, MobileAppBar, TopAppButton, installHere } from './InstallCard'
 import { useTheme } from '../lib/theme'
 import { menuColor } from '../lib/menuColors'
 import { startPcBridge } from '../lib/pcBridge'
+import { RefreshCw, Smartphone } from 'lucide-react'
 import { Camera, Images, Video, FolderArchive, PencilRuler, Truck, Inbox, Calculator, Sigma, Building2, Layers, GraduationCap, Ruler, BookOpen, Bookmark, Bot, ListTodo, Plus, Search, Briefcase, HardDrive, ChevronDown, ChevronLeft, PenLine, ChevronRight, CircleHelp, PanelLeftClose, PanelLeftOpen, ClipboardCheck, FolderKanban, Home, Library, Megaphone, MessageCircle, MoreHorizontal, Settings, Users, UserRound, Landmark, FileQuestion, HandCoins, type LucideIcon } from 'lucide-react'
 import { accessSource, isDesktopApp } from '../lib/desktop'
 import { useAttendance } from '../lib/attendance'
@@ -398,8 +399,8 @@ function ProfilePanel({ summary, active }: { summary: Summary; active: TabKey })
   const confirmStatus = async () => {
     setPunching(true)
     try {
-      if (pick === '출근' || pick === '외근' || pick === '재택' || pick === '퇴근') {
-        const r = await api.punchAttendance(pick, accessSource())
+      if (pick === '출근' || pick === '외근' || pick === '현장' || pick === '재택' || pick === '퇴근') {
+        const r = await api.punchAttendance(pick === '현장' ? '현장 직출' : pick, accessSource())
         toast(`${pick} 확인 · ${hm(r.at) ?? ''}`)
       } else {
         await api.updateProfile(me.id, { today_status: pick })
@@ -427,7 +428,7 @@ function ProfilePanel({ summary, active }: { summary: Summary; active: TabKey })
     // 근태 기록을 불러올 시간을 조금 준 뒤, 그때도 출근 확인이 없으면 넣음
     const t = window.setTimeout(() => {
       if (autoPunched.current || attRef.current?.checkin_at) return
-      if (statusRef.current === '휴가' || statusRef.current === '외근' || statusRef.current === '재택') return
+      if (statusRef.current === '휴가' || statusRef.current === '외근' || statusRef.current === '현장' || statusRef.current === '재택') return
       const key = `wkly-auto-punch-${me.id}`
       const day = todayKey()
       try {
@@ -721,6 +722,14 @@ export function ShellFrame({ children, initial }: { children: ReactNode; initial
                 <button type="button" className="icon-btn sm" onClick={() => window.history.forward()} aria-label="다음 화면" title="다음 화면 (Alt+→)">
                   <ChevronRight size={15} />
                 </button>
+                {/* 태블릿만 (2026-12-14 대표 '아이패드 하단 모바일버전 네비게이션은 삭제해'): 아래 메뉴 '더보기 › 새로고침' 대신 */}
+                <button type="button" className="icon-btn sm tb-refresh" onClick={() => window.location.reload()} aria-label="새로고침" title="새로고침">
+                  <RefreshCw size={15} />
+                </button>
+                {/* 태블릿만 (2026-12-16 대표 '아이패드에서 촬영 버튼은 살려줘'): 아래 메뉴 '촬영'과 같은 사진 · 영상 · 앨범 고르기 */}
+                <button type="button" className="icon-btn sm tb-camera" onClick={() => window.dispatchEvent(new Event(CAMERA_OPEN))} aria-label="촬영" title="촬영 (사진 · 영상 · 앨범 → 드라이브 저장)">
+                  <Camera size={15} />
+                </button>
               </span>
               <span className="grow" />
               {/* 2026-11-30 대표 '상단 네비게이션에 날씨도 연동시키고 시간도 연동시켜' */}
@@ -764,10 +773,19 @@ export function ShellFrame({ children, initial }: { children: ReactNode; initial
   )
 }
 
+/** 위쪽 바 '촬영'(태블릿) → 아래 메뉴의 촬영 고르기를 엶 */
+const CAMERA_OPEN = 'wkly-camera-open'
+
 /** 휴대폰 · 태블릿(터치 화면) 아래 고정 메뉴: 홈 · 결제 · 채팅 · 프로젝트 · 더보기 (나머지 메뉴는 더보기 시트) */
 function MobileNav({ active, summary }: { active: TabKey; summary: Summary }) {
   const { me } = useApp()
   const [more, setMore] = useState(false)
+  // 더보기 › 앱 설치 (2026-12-14 대표 '앱설치 없어'): 좁은 화면 · 설치 줄을 닫은 뒤에도 설치할 길이 늘 있게
+  const [install, setInstall] = useState(false)
+  const canInstall = installHere().can
+  useEffect(() => {
+    if (!more) setInstall(false)
+  }, [more])
   const tabs = TABS.filter(t => !t.admin || me.role === 'admin')
   const rest = tabs.filter(t => !MAIN_TABS.includes(t.key))
   const dotOf = (k: TabKey) => (k === 'approvals' && !summary.countsError ? summary.pendingToDecide : k === 'chat' ? summary.unread : 0)
@@ -783,6 +801,12 @@ function MobileNav({ active, summary }: { active: TabKey; summary: Summary }) {
   // are picked from the album, many at once (no capture attribute → the album / file picker opens)
   const album = useRef<HTMLInputElement>(null)
   const [camPick, setCamPick] = useState(false)
+  // 태블릿은 아래 메뉴가 없어 위쪽 바 '촬영' 단추가 이 고르기를 엶 (2026-12-16)
+  useEffect(() => {
+    const open = () => setCamPick(true)
+    window.addEventListener(CAMERA_OPEN, open)
+    return () => window.removeEventListener(CAMERA_OPEN, open)
+  }, [])
   return (
     <>
       {burst && (
@@ -850,21 +874,53 @@ function MobileNav({ active, summary }: { active: TabKey; summary: Summary }) {
       {more && (
         <div className="m-more-scrim" onClick={() => setMore(false)}>
           <div className="m-more" role="dialog" aria-label="전체 메뉴" onClick={e => e.stopPropagation()}>
-            <div className="m-more-grid">
-              {rest.map(t => {
-                const Icon = ICONS[t.key]
-                return (
-                  <Link key={t.key} to={t.path} className={t.key === active ? 'on' : ''} onNavigate={() => setMore(false)}>
-                    <Icon size={22} aria-hidden="true" />
-                    {t.label}
-                  </Link>
-                )
-              })}
-              <Link to="/help" onNavigate={() => setMore(false)}>
-                <CircleHelp size={22} aria-hidden="true" />
-                사용법
-              </Link>
-            </div>
+            {install && canInstall ? (
+              <div className="m-more-install" role="region" aria-label="앱 설치">
+                <button type="button" className="btn btn-outline btn-sm m-more-back" onClick={() => setInstall(false)}>
+                  <ChevronLeft size={14} aria-hidden="true" /> 메뉴로
+                </button>
+                <InstallSteps />
+              </div>
+            ) : (
+              <div className="m-more-grid">
+                {rest.map(t => {
+                  const Icon = ICONS[t.key]
+                  return (
+                    <Link key={t.key} to={t.path} className={t.key === active ? 'on' : ''} onNavigate={() => setMore(false)}>
+                      <Icon size={22} aria-hidden="true" />
+                      {t.label}
+                    </Link>
+                  )
+                })}
+                <Link to="/help" onNavigate={() => setMore(false)}>
+                  <CircleHelp size={22} aria-hidden="true" />
+                  사용법
+                </Link>
+                {/* 홈 화면 앱(아이패드 · 휴대폰)에는 브라우저 새로고침 단추가 없음 (2026-12-14) */}
+                <a
+                  href={window.location.pathname}
+                  onClick={e => {
+                    e.preventDefault()
+                    window.location.reload()
+                  }}
+                >
+                  <RefreshCw size={22} aria-hidden="true" />
+                  새로고침
+                </a>
+                {canInstall && (
+                  <a
+                    href="/install.html"
+                      onClick={e => {
+                      e.preventDefault()
+                      setInstall(v => !v)
+                    }}
+                  >
+                    <Smartphone size={22} aria-hidden="true" />
+                    앱 설치
+                  </a>
+                )}
+              </div>
+            )}
             <ThemePick />
           </div>
         </div>

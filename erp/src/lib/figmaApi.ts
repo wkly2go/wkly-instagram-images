@@ -7,9 +7,9 @@ import { ApiError } from './api'
 import type { FigmaKind } from './figma'
 export { FIGMA_KIND_LABEL, figmaEmbedUrl, isWide, type FigmaKind } from './figma'
 
-export interface FigmaTokenInfo { token: boolean; set_at: string | null; expires_at: string | null; boards: number }
-export interface FigmaFrameImage { id: string; name: string; w: number; h: number; mime: string; data: string }
-export interface FigmaOutline { key: string; kind: FigmaKind; title: string; frames: FigmaFrame[]; node: string | null }
+interface FigmaTokenInfo { token: boolean; set_at: string | null; expires_at: string | null; boards: number }
+interface FigmaFrameImage { id: string; name: string; w: number; h: number; mime: string; data: string }
+interface FigmaOutline { key: string; kind: FigmaKind; title: string; frames: FigmaFrame[]; node: string | null }
 export interface FigmaFrame { id: string; name: string; type: string; page: string; w: number; h: number }
 export interface ProjectFigma {
   id: string

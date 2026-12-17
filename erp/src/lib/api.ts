@@ -125,9 +125,9 @@ export interface DriveFolder {
   url: string
 }
 
-export type ProfilePatch = Partial<Pick<Profile, 'name' | 'title' | 'today_status' | 'status_message' | 'photo' | 'role' | 'active' | 'is_agent' | 'manager_id'>>
+type ProfilePatch = Partial<Pick<Profile, 'name' | 'title' | 'today_status' | 'status_message' | 'photo' | 'role' | 'active' | 'is_agent' | 'manager_id'>>
 
-export interface NewMember {
+interface NewMember {
   email: string
   password: string
   name: string
@@ -160,7 +160,7 @@ export interface DriveEnsureResult {
   action: 'created' | 'linked' | 'renamed' | 'moved' | 'ok'
 }
 
-export interface WorkLogFilter {
+interface WorkLogFilter {
   date?: string
   /** 기간 (log_date 포함) */
   from?: string
@@ -175,7 +175,7 @@ export interface WorkLogFilter {
   limit?: number
 }
 
-export interface TaskFilter {
+interface TaskFilter {
   projectId?: string
   from?: string
   to?: string
@@ -650,8 +650,16 @@ export interface Api extends SalesStrategyApi, SalesApi, GrowthApi, SalesReportA
   fieldUploadFolder(): Promise<string | null>
   listFieldUploads(limit?: number, projectId?: string): Promise<FieldUpload[]>
   /** 큰 파일 이어 올리기 주소 (취재 자료 폴더 안에만) · 못 만들면 null */
+  /** small previews of field photos kept in the intranet (Drive file id → signed url · only the ones that exist) */
+  fieldPreviewUrls(ids: string[]): Promise<Record<string, string>>
+  saveFieldPreview(id: string, jpeg: Blob): Promise<void>
+  /** 현장 사진을 돌려 본 각도 (파일 id → 90 · 180 · 270) */
+  fieldTurns(ids: string[]): Promise<Record<string, number>>
+  setFieldTurn(id: string, turn: number): Promise<void>
   fieldUploadSession(f: { name: string; mime: string; size: number; parent: string }): Promise<string | null>
-  saveFieldUpload(row: Pick<FieldUpload, 'shot_on' | 'place' | 'memo' | 'project_id' | 'folder_id' | 'folder_url' | 'files'>): Promise<FieldUpload>
+  /** 휴대폰 현장 사진 → 프로젝트 드라이브 '03.현장일보/01.현장사진/<YYMMDD>_현장사진' 이어 올리기 주소. 프로젝트 폴더가 없으면 null */
+  siteUploadStart(projectId: string, f: { name: string; mime: string; size: number; day: string }): Promise<{ url: string; folder_id: string; folder_name: string } | null>
+  saveFieldUpload(row: Pick<FieldUpload, 'shot_on' | 'place' | 'memo' | 'project_id' | 'folder_id' | 'folder_url' | 'files'> & { in_project?: boolean }): Promise<FieldUpload>
   gmailStatus(): Promise<{ connected: boolean; synced_at?: string; fetched?: number; saved?: number; failed?: number; pending?: boolean; backfill_pending?: boolean; refresh_pending?: boolean } | null>
   /** 프로젝트 메일 새로고침: 회사 메일함 최근 2일 바로 받기 (팀원 누구나 · 1분에 한 번) */
   gmailRefresh(): Promise<{ fetched: number; saved: number; skipped?: boolean; failed?: number; pending?: boolean }>

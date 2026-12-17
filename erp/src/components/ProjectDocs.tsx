@@ -55,7 +55,8 @@ export function ProjectDocs({ projectId }: { projectId: string }) {
   return (
     <div className="proj-docs">
       {KINDS.map(kind => {
-        const list = data.filter(d => d.kind === kind)
+        // 업체 줄에서 올린 견적서('[업체] 파일')는 그 업체 줄에서만 보임 — 여기에 모으지 않음 (2026-12-12 대표 '여기에 문서들을 취합할 필요없어')
+        const list = data.filter(d => d.kind === kind && !/^\[[^\]]+\]\s/.test(d.name))
         return (
           <div
             key={kind}

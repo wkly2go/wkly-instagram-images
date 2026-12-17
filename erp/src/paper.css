@@ -175,3 +175,54 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 :is(#_, .work-head) > * { max-width: 100%; min-width: 0; }
 @container (max-width: 760px) { :is(#_, .board-wrap) .board td .div-select { min-width: 62px; } :is(#_, .board-wrap) .board :is(th, td) { padding-left: 3px; padding-right: 3px; } }
 @container (max-width: 560px) { .board .hide-tight { display: none; } }
+
+/* 2026-12-12 대표 '선택한 탭은 색으로 표현해': 왼쪽 메뉴에서 지금 화면 줄은 먹색 바탕 + 밝은 글자 */
+html:not([data-theme="dark"]) .app-page .profile .side-item.on { background: var(--ink-strong) !important; border: 1px solid var(--ink-strong) !important; color: var(--nm-face); box-shadow: none !important; }
+html:not([data-theme="dark"]) .app-page .profile .side-item.on :is(svg, span, b) { color: var(--nm-face); }
+html:not([data-theme="dark"]) .app-page .profile .side-item.on .side-n { background: var(--nm-face); color: var(--ink-strong); }
+
+/* 2026-12-14 대표 '아이패드에서 앱처럼 사용하게': 터치 화면은 누를 때 회색 번쩍임 · 두 번 눌러 확대 · 단추 길게 눌러 글자 고르기 없음,
+   아이폰 · 아이패드는 화면 전체가 고무줄처럼 끌려가지 않게, 태블릿은 위쪽 바에 '이전 화면'(홈 화면 앱에는 브라우저 뒤로 단추가 없음) */
+@media (pointer: coarse) {
+  html { -webkit-tap-highlight-color: transparent; }
+  :is(a, button, summary, label, select, [role="button"], .m-nav, .topbar) { touch-action: manipulation; }
+  :is(.m-nav, .m-more-grid, .side-item, .btn, .chip, .quick-btn, .icon-btn, .view-tabs) { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+}
+@supports (-webkit-touch-callout: none) { html, body { overscroll-behavior-y: none; } }
+@media (pointer: coarse) and (min-width: 641px) {
+  .topbar .main-nav:is(#_, *) { display: inline-flex !important; }
+  .topbar .main-nav > .icon-btn:nth-child(2):is(#_, #_, *) { display: none !important; }
+}
+
+/* 2026-12-14 대표 '아이패드 하단 모바일버전 네비게이션은 삭제해': 태블릿(터치 · 641px 이상)은 PC 처럼 왼쪽 메뉴 + 위쪽 바만 —
+   아래 메뉴 · 더보기 창 없음 · 그 자리 여백도 없앰 · 새로고침은 위쪽 바 '이전 화면' 옆(.tb-refresh) · 휴대폰(640px 이하)은 아래 메뉴 그대로 */
+.topbar .main-nav > :is(.tb-refresh, .tb-camera):is(#_, #_, *) { display: none !important; }
+@media (pointer: coarse) and (min-width: 641px) {
+  :is(.m-nav, .m-more-scrim):is(#_, #_, *) { display: none !important; }
+  .page.app-page:is(#_, *) { padding-bottom: env(safe-area-inset-bottom) !important; }
+  .update-bar:is(#_, *) { bottom: calc(16px + env(safe-area-inset-bottom)); }
+  .cam-sheet:is(#_, *) { bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+  .topbar .main-nav > :is(.tb-refresh, .tb-camera):is(#_, #_, #_, *) { display: inline-flex !important; }
+  /* 2026-12-16 대표 '아이패드에서 촬영 버튼은 살려줘': 위쪽 바 '촬영'을 누르면 사진 · 영상 · 앨범 고르기가 위쪽 바 바로 아래에 */
+  .cam-pick:is(#_, *) { top: calc(64px + env(safe-area-inset-top, 0px)); bottom: auto; left: auto; right: 16px; width: 420px; max-width: calc(100vw - 32px); }
+}
+
+/* 2026-12-16 점검 (휴대폰): 본문 여백을 8px 로 줄인 뒤에도 섹션 머리가 예전 16px 만큼 양옆으로 나가 오른쪽 '전체 보기 ›'가 잘리던 것 */
+@media (max-width: 640px) {
+  .main-view > .section-h:is(#_, *) { margin-left: 0; margin-right: 0; padding-left: 0; padding-right: 0; }
+  /* 드라이브 도구 줄: 옆으로 밀어 보는 대신 다음 줄로 (옆 스크롤 금지 규칙) */
+  .ex-tools:is(#_, *) { flex-wrap: wrap; overflow-x: visible; }
+  /* 드라이브 주소 줄: 검색 칸이 자리를 차지해 경로가 '#' 한 글자로 눌리던 것 → 검색은 다음 줄 전체 폭 */
+  .ex-bar:is(#_, *) { flex-wrap: wrap; }
+  .ex-bar .ex-search:is(#_, *) { flex: 1 1 100%; width: auto; order: 9; }
+  .ex-banner:is(#_, *) { display: block; }
+  .ex-banner > b:is(#_, *) { white-space: nowrap; }
+  /* 숫자 카드가 두 칸으로 접히면 둘째 줄 첫 칸도 첫 칸처럼 (세로 자리 맞춤) */
+  html:not([data-theme="dark"]) .app-page.app-page .home-kpis > .home-kpi:nth-child(odd) { border-left: 0 !important; padding-left: 0 !important; }
+  /* 할 일 카드: 이름표와 값이 붙어 '지시일12.11'로 보이던 것 */
+  table.board tbody td[data-label]:not([data-label=''])::before { margin-right: 4px; }
+}
+/* 터치 화면: 채팅방 목록의 고정 · 삭제 단추를 손가락으로 누를 수 있는 크기로 */
+@media (pointer: coarse) {
+  .item :is(.room-pin, .room-x):is(#_, *) { min-width: 32px; height: 32px; }
+}

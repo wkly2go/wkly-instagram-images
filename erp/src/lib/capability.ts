@@ -16,9 +16,9 @@ export const CAPABILITY_AXES = [
 export type CapabilityAxisKey = (typeof CAPABILITY_AXES)[number]['key']
 
 export interface CapabilityItem { name: string; ok?: boolean; n?: number; use?: number; state?: 'full' | 'partial' | 'none'; note?: string }
-export interface CapabilityMetric { name: string; value: number | null; unit: string; score: number | null; rule: string; items?: CapabilityItem[] }
-export type CapabilityScores = Partial<Record<CapabilityAxisKey | 'total', number | null>>
-export interface CapabilityDay { day: string; scores: CapabilityScores }
+interface CapabilityMetric { name: string; value: number | null; unit: string; score: number | null; rule: string; items?: CapabilityItem[] }
+type CapabilityScores = Partial<Record<CapabilityAxisKey | 'total', number | null>>
+interface CapabilityDay { day: string; scores: CapabilityScores }
 export interface CapabilityResult {
   today: (CapabilityDay & { metrics: Partial<Record<CapabilityAxisKey, CapabilityMetric[]>>; at: string }) | null
   history: CapabilityDay[]
