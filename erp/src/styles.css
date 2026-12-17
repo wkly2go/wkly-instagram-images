@@ -3678,6 +3678,7 @@ html[data-theme="dark"] .bigcal .day.m-day.picked .n { color: #13261a; }
 .slack-day > summary:hover { background: color-mix(in srgb, var(--blue) 4%, transparent); }
 .slack-day .slack-msgs { border-top: 0; padding-left: 12px; }
 .slack-filelist { display: flex; flex-direction: column; gap: 6px; padding: 0 0 12px 12px; }
+.slack-day > .slack-photos { padding: 0 0 4px 12px; }
 .slack-filerow { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .slack-text .auto-link { color: var(--blue); text-decoration: underline; word-break: break-all; }
 /* 빠른 창 글자 크기 (가− 가+) */

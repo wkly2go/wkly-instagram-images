@@ -701,15 +701,16 @@ Deno.serve(async req => {
     const want = await secret('GDRIVE_SYNC_KEY')
     if (!want || syncKey !== want) return json({ error: '열쇠가 맞지 않습니다.' }, 403)
     try {
-      // 한 회차는 125초 안에서 (함수 제한 150초 · 2026-12-17 매 회차 시간 초과로 아무것도 저장되지 않던 것 고침)
-      const until = Date.now() + 125_000
+      // 한 회차는 95초 안에서 (2026-12-17 매 회차 시간 초과로 아무것도 저장되지 않던 것 고침) — 예약(pg_net)이 120초까지만
+      // 기다리므로 그 안에 답함 · 못 한 일은 진행을 저장해 두었다가 다음 회차(5분 뒤)가 이어서 함
+      const until = Date.now() + 95_000
       // 화면 밖에서 만든 새 프로젝트(AI 비서 등)도 폴더를 자동으로 (대표 지시 2026-11-16) — 폴더 주소가 아직 없는 새 프로젝트만, 한 번에 3개
-      const made = await ensureNewProjects(Date.now() + 25_000).catch(() => 0)
+      const made = await ensureNewProjects(Math.min(Date.now() + 20_000, until)).catch(() => 0)
       // 드라이브에만 있는 프로젝트 폴더 → 인트라넷 프로젝트로 (대표 지시 2026-11-25) · 목록 동기화 전에 넣어 같은 실행에서 파일 목록까지
-      const imported = await importFolders(Date.now() + 15_000).catch(() => 0)
+      const imported = await importFolders(Math.min(Date.now() + 12_000, until)).catch(() => 0)
       // 목록 동기화(진행을 그때그때 저장) → 남은 시간에 수신방 정리 (이번에 찾은 새 파일까지)
       const r = await syncAll(false, until - 20_000)
-      const inbox = await fileInbox(Math.min(Date.now() + 40_000, until)).catch(e => ({ error: e instanceof Error ? e.message : '수신방 정리 실패' }))
+      const inbox = await fileInbox(Math.min(Date.now() + 30_000, until)).catch(e => ({ error: e instanceof Error ? e.message : '수신방 정리 실패' }))
       return json({ ...r, inbox, made, imported })
     } catch (e) {
       if (e instanceof NotConnected) return json({ error: e.message, not_connected: true }, 409)
@@ -770,8 +771,8 @@ Deno.serve(async req => {
     if (body.action === 'sync') {
       if (admin !== true) return json({ error: '관리자만 할 수 있습니다.' }, 403)
       // 수신방 정리를 먼저 (짧게) → 그다음 목록 동기화 (오래 걸릴 수 있음)
-      const inbox = await fileInbox(Date.now() + 30_000).catch(e => ({ error: e instanceof Error ? e.message : '수신방 정리 실패' }))
-      const r = await syncAll(body.full === true, Date.now() + 90_000)
+      const inbox = await fileInbox(Date.now() + 25_000).catch(e => ({ error: e instanceof Error ? e.message : '수신방 정리 실패' }))
+      const r = await syncAll(body.full === true, Date.now() + 85_000)
       return json({ ...r, inbox })
     }
     if (body.action === 'ensure_all') {

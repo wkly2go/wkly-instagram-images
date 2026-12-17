@@ -1,7 +1,9 @@
 // 슬랙 대화 · 자료 가져오기 (대표 지시 2026-11-05 "슬랙의 채팅과 자료 공유를 프로젝트 폴더에 가져오기")
 //  - 프로젝트마다 슬랙 채널을 연결 → '가져오기' 를 누르면 새 대화는 여기 · 공유 파일은 드라이브 프로젝트 폴더(01.협의자료/02.슬랙/날짜)
 //  - 슬랙이 아직 연결 안 됐으면: 관리자에게만 토큰 넣는 칸과 슬랙 앱 만드는 순서 안내
-import { useEffect, useRef, useState } from 'react'
+//  - 사진 · 영상은 인트라넷 안에서 바로 봄 (2026-12-17 대표 '슬렉 자료 이미지파일 바로 확인 가능하게'): 드라이브에 저장된 파일을
+//    현장 사진 보기와 같은 부품(FieldPhotoGrid — 썸네일 → 누르면 그 자리에서 크게 · 앞뒤 · 돌리기 · 내려받기)으로. 펼친 날짜만 불러옴
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight, Download, ExternalLink, Hash, Link2, Lock, Paperclip, RefreshCw, Unlink } from 'lucide-react'
 import { useAction, useApp, useAsync } from '../lib/app'
 import { friendlyError } from '../lib/api'
@@ -13,6 +15,12 @@ import { openLink } from './WebSearch'
 import { Button, Linkify, SectionHead } from './ui'
 
 const SCOPES = 'channels:read, channels:history, channels:join, groups:read, groups:history, files:read, users:read'
+// 사진 보기는 펼칠 때만 불러옴 (첫 화면 묶음에 넣지 않음)
+const FieldPhotoGrid = lazy(() => import('./FieldPhotos').then(m => ({ default: m.FieldPhotoGrid })))
+type SlackFileItem = SlackMessage['files'][number]
+/** 인트라넷 안에서 바로 볼 수 있는 파일 = 드라이브에 저장된 사진 · 영상 */
+export const slackMedia = (f: SlackFileItem) => !!f.drive_id && /^(image|video)\//i.test(f.mime ?? '')
+const mediaList = (files: SlackFileItem[]) => files.filter(slackMedia).map(f => ({ id: f.drive_id!, name: f.name, mime: f.mime, size: f.size }))
 
 export function SlackSection({ project }: { project: Project }) {
   const { me } = useApp()
@@ -278,15 +286,21 @@ function SlackProjectSection({ project }: { project: Project }) {
           </div>
           {tab === 'talk'
             ? days.map(([d, list]) => (
-                <details key={`${d}-${allOpen}`} className="slack-day" open={allOpen ?? d === latest}>
-                  <summary>
-                    <b>{shortDate(d)}</b>
-                    <span className="t-cap">
-                      대화 {list.length}
-                      {list.some(m => m.files.length) ? ` · 파일 ${list.reduce((n, m) => n + m.files.length, 0)}` : ''}
-                      {` · ${[...new Set(list.map(m => m.user_name))].slice(0, 3).join(', ')}`}
-                    </span>
-                  </summary>
+                <Day
+                  key={`${d}-${allOpen}`}
+                  initial={allOpen ?? d === latest}
+                  summary={
+                    <>
+                      <b>{shortDate(d)}</b>
+                      <span className="t-cap">
+                        대화 {list.length}
+                        {list.some(m => m.files.length) ? ` · 파일 ${list.reduce((n, m) => n + m.files.length, 0)}` : ''}
+                        {` · ${[...new Set(list.map(m => m.user_name))].slice(0, 3).join(', ')}`}
+                      </span>
+                    </>
+                  }
+                >
+                  {() => (
                   <ul className="slack-msgs">
                     {list.map(m => (
                       <li key={m.id} className={m.thread_ts ? 'reply' : ''}>
@@ -298,28 +312,47 @@ function SlackProjectSection({ project }: { project: Project }) {
                           </span>
                         </div>
                         {m.text && <div className="slack-text pre"><Linkify text={m.text} /></div>}
-                        {m.files.length > 0 && <div className="slack-files">{m.files.map((f, i) => fileBtn(f, `${m.id}-${i}`))}</div>}
+                        <SlackPhotos files={m.files} />
+                        {m.files.some(f => !slackMedia(f)) && (
+                          <div className="slack-files">{m.files.map((f, i) => (slackMedia(f) ? null : fileBtn(f, `${m.id}-${i}`)))}</div>
+                        )}
                       </li>
                     ))}
                   </ul>
-                </details>
+                  )}
+                </Day>
               ))
             : fileDays.length
               ? fileDays.map(([d, list]) => (
-                  <details key={`f${d}-${allOpen}`} className="slack-day" open={allOpen ?? d === fileDays[0]?.[0]}>
-                    <summary>
-                      <b>{shortDate(d)}</b>
-                      <span className="t-cap">파일 {list.length}</span>
-                    </summary>
-                    <div className="slack-filelist">
-                      {list.map(({ f, m, key }) => (
-                        <div key={key} className="slack-filerow">
-                          {fileBtn(f, key)}
-                          <span className="t-cap">{m.user_name}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </details>
+                  <Day
+                    key={`f${d}-${allOpen}`}
+                    initial={allOpen ?? d === fileDays[0]?.[0]}
+                    summary={
+                      <>
+                        <b>{shortDate(d)}</b>
+                        <span className="t-cap">
+                          파일 {list.length}
+                          {list.some(x => slackMedia(x.f)) ? ` · 사진 · 영상 ${list.filter(x => slackMedia(x.f)).length}` : ''}
+                        </span>
+                      </>
+                    }
+                  >
+                    {() => (
+                      <>
+                        <SlackPhotos files={list.map(x => x.f)} />
+                        {list.some(x => !slackMedia(x.f)) && (
+                          <div className="slack-filelist">
+                            {list.filter(x => !slackMedia(x.f)).map(({ f, m, key }) => (
+                              <div key={key} className="slack-filerow">
+                                {fileBtn(f, key)}
+                                <span className="t-cap">{m.user_name}</span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </Day>
                 ))
               : <span className="t-cap">가져온 파일이 없습니다.</span>}
         </>
@@ -329,6 +362,30 @@ function SlackProjectSection({ project }: { project: Project }) {
       </>
       )}
     </section>
+  )
+}
+
+/** 날짜 묶음 — 펼친 동안만 안을 그림 (접힌 날짜의 사진까지 한꺼번에 불러오지 않게) */
+function Day({ initial, summary, children }: { initial: boolean; summary: ReactNode; children: () => ReactNode }) {
+  const [open, setOpen] = useState(initial)
+  return (
+    <details className="slack-day" open={initial} onToggle={e => setOpen(e.currentTarget.open)}>
+      <summary>{summary}</summary>
+      {open ? children() : null}
+    </details>
+  )
+}
+
+/** 사진 · 영상 썸네일 (누르면 그 자리에서 크게) */
+function SlackPhotos({ files }: { files: SlackFileItem[] }) {
+  const list = mediaList(files)
+  if (!list.length) return null
+  return (
+    <div className="slack-photos">
+      <Suspense fallback={<span className="t-cap">사진을 불러오는 중…</span>}>
+        <FieldPhotoGrid list={list} />
+      </Suspense>
+    </div>
   )
 }
 
