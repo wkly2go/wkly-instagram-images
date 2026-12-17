@@ -497,6 +497,9 @@ async function syncAll(force: boolean, deadline = Date.now() + 110_000): Promise
       if (Date.now() > deadline) break
       const qs = new URLSearchParams({ pageToken: token, fields: `nextPageToken,newStartPageToken,changes(fileId,removed,file(${F_FIELDS}))`, pageSize: '200', includeRemoved: 'true', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' })
       const r = await drive<{ nextPageToken?: string; newStartPageToken?: string; changes?: { fileId: string; removed?: boolean; file?: DFile }[] }>(`changes?${qs}`)
+      // 이 쪽 파일들의 부모 폴더를 먼저 8개씩 나란히 찾아 둠 (2026-12-17 · 한 파일씩 거슬러 올라가면 밀린 날 한 회차에 100개 남짓밖에 못 봄)
+      const parents = [...new Set((r.changes ?? []).map(c => c.file?.parents?.[0]).filter((x): x is string => !!x && !where.has(x)))]
+      for (let i = 0; i < parents.length && Date.now() < deadline; i += 8) await Promise.all(parents.slice(i, i + 8).map(id => locate(id).catch(() => null)))
       const rows: Row[] = []
       const gone: string[] = []
       let cut = false
