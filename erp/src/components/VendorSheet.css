@@ -234,3 +234,10 @@
 .vendor-sum tr.vs-drop { outline: 1.5px dashed var(--ink-strong); outline-offset: -2px; }
 .vendor-list.vs-drop-all { outline: 1.5px dashed var(--ink-mid); outline-offset: 3px; }
 .vs-adds.vs-drop { background: color-mix(in srgb, var(--ink-soft) 35%, transparent); }
+
+/* 계약 대비 비율 · 잔금 자동 계산 (2026-12-17) */
+.vf-stage .vf-pct { max-width: 96px; }
+.vf-pct-auto { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; color: var(--tx-sub); }
+.vf-pct-auto > span { white-space: nowrap; }
+.vf-pct-auto .link-btn { white-space: nowrap; }
+.vf-pct-ok { font-weight: 400; color: var(--tx-sub); white-space: nowrap; }

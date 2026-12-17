@@ -11,6 +11,7 @@ import { byMonth, monthKey, monthStage, shiftDate, shiftMonth } from '../lib/mon
 import { VAT_MODES, loadVatModes, saveVatMode, vatFromInput, vatInputValue, vatModeOf, vatSwitch, type VatMode } from '../lib/vatMode'
 import { midRenames, sortMids } from '../lib/midOrder'
 import { inclFromSupply, supplyFromIncl, vendorContract } from '../lib/vendorContract'
+import { balanceAutoOk, balanceBasis, basisOf, pctAmount, pctOf, typedFor } from '../lib/stagePercent'
 import { loadVendorSort, nextSort, saveVendorSort, softBreaks, sortVendors, type VendorSort } from '../lib/vendorSort'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Copy, FileText, Plus, Upload, X } from 'lucide-react'
@@ -492,10 +493,10 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
       const patch = { ...patchIncl, ...(patchIncl.contract_amount !== undefined ? { contract_amount: patchIncl.contract_amount == null ? null : toSupply(patchIncl.contract_amount) } : {}) }
       if (v.dir === '수금' && patch.contract_amount !== undefined) {
         await api.saveFinance({ project_id: projectId, contract_amount: patch.contract_amount, budget_cost: finance?.budget_cost ?? null, target_margin: finance?.target_margin ?? null, memo: finance?.memo ?? null })
-        return
-      }
-      if (v.line) await api.saveBudgetLine({ id: v.line.id, ...patch })
+      } else if (v.line) await api.saveBudgetLine({ id: v.line.id, ...patch })
       else await api.saveBudgetLine({ project_id: projectId, category: v.category || '미분류', payee: v.payee, item: v.title, budget_amount: 0, sort_order: lines.length + 1, contract_amount: patch.contract_amount ?? null, memo: patch.memo ?? null })
+      // 계약을 고치면 잔금도 다시 (계약 칸에 보이는 숫자 기준)
+      if (patchIncl.contract_amount !== undefined && (v.pre || v.mids.length || v.bal)) await balanceSync(v, { contract: patchIncl.contract_amount })
     })
   /** 단계 칸: 있으면 고치고, 없으면 금액을 넣을 때 새 결제 */
   const saveStage = (v: Vendor, label: string, cur: Payment | undefined, patch: { amount?: number; mode?: VatMode; requested_date?: string | null; due_date?: string | null; paid_date?: string | null }) => {
@@ -522,38 +523,72 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
         if (patch.paid_date === cur.paid_date) return
         Object.assign(p, { paid_date: patch.paid_date, status: patch.paid_date ? '완료' : cur.status === '완료' ? '예정' : cur.status })
       }
-      void run(() => api.savePayment({ id: cur.id, ...p }))
+      const stageMoney = patch.amount !== undefined || patch.mode !== undefined
+      void run(async () => {
+        await api.savePayment({ id: cur.id, ...p })
+        if (stageMoney && cur.id !== v.bal?.id) await balanceSync(v, { curId: cur.id, basis: p.status === '취소' ? 0 : basisOf(v.dir, { amount: p.amount ?? cur.amount, vat: p.vat ?? cur.vat }) })
+      })
       return
     }
     if (!patch.amount) return
-    const base = v.items.find(live) ?? v.items[0]
     const mode = patch.mode ?? vatDefault(v)
     const split = vatFromInput(patch.amount, mode)
     void run(
       async () => {
-        const saved = await api.savePayment({
-          project_id: projectId,
-          direction: v.dir,
-          payee: v.payee,
-          client_id: base?.client_id ?? (v.dir === '수금' ? (client?.id ?? null) : null),
-          category: v.category,
-          title: v.title || v.payee,
-          contract_type: v.contractType,
-          bank_name: v.bank,
-          account_no: v.account,
-          account_holder: v.holder,
-          amount: split.amount,
-          vat: split.vat,
-          stage: label,
-          requested_date: monthly ? stageDate(label) : today,
-          status: '예정',
-          tax_invoice: v.contractType && v.contractType !== '세금계산서' && v.contractType !== '계산서' ? '해당 없음' : '미발행',
-          budget_line_id: v.line?.id ?? null,
-        })
+        const saved = await api.savePayment(newStagePayment(v, label, split))
         if (saved?.id) rememberMode(saved.id, mode)
+        if (label !== '잔금') await balanceSync(v, { basis: basisOf(v.dir, split) })
       },
       `${v.payee} ${label}을(를) 넣었습니다.`,
     )
+  }
+  /** 새 단계 결제 한 줄 (업체 정보는 그 업체의 기존 결제에서) */
+  const newStagePayment = (v: Vendor, label: string, split: { amount: number; vat: number }): Patch => {
+    const base = v.items.find(live) ?? v.items[0]
+    return {
+      project_id: projectId,
+      direction: v.dir,
+      payee: v.payee,
+      client_id: base?.client_id ?? (v.dir === '수금' ? (client?.id ?? null) : null),
+      category: v.category,
+      title: v.title || v.payee,
+      contract_type: v.contractType,
+      bank_name: v.bank,
+      account_no: v.account,
+      account_holder: v.holder,
+      amount: split.amount,
+      vat: split.vat,
+      stage: label,
+      requested_date: monthly ? stageDate(label) : today,
+      status: '예정',
+      tax_invoice: v.contractType && v.contractType !== '세금계산서' && v.contractType !== '계산서' ? '해당 없음' : '미발행',
+      budget_line_id: v.line?.id ?? null,
+    }
+  }
+  /** 계약이 실제로 정해진 업체인지 — 결제 합계로 계약을 대신하는 업체는 잔금 자동 계산을 하지 않음 */
+  const salesCount = vendors.filter(x => x.dir === '수금').length
+  const contractFixed = (v: Vendor) => (v.dir === '수금' ? salesCount <= 1 && !!finance?.contract_amount : v.line?.contract_amount != null)
+  /** 잔금 자동 계산 (2026-12-17 대표 '자동으로 잔금이 계산되는 방식으로'): 잔금 = 계약 − 선금 − 중도금.
+   *  선금 · 중도금 · 계약을 고친 사람이 누를 때만 돎(화면을 여는 것만으로는 결제를 바꾸지 않음) · 결제 끝난 잔금은 그대로 */
+  const balanceSync = async (v: Vendor, o: { contract?: number | null; curId?: string; basis?: number }) => {
+    if (monthly) return
+    const contract = o.contract !== undefined ? o.contract : v.contract
+    const bal = v.bal
+    const fixed = o.contract !== undefined ? (v.dir === '수금' ? salesCount <= 1 : true) : contractFixed(v)
+    if (!balanceAutoOk({ contractFixed: fixed, contract, balDone: !!bal && isDone(bal) }) || !contract) return
+    const others = [v.pre, ...v.mids].filter((p): p is Payment => !!p).map(p => (p.id === o.curId ? (o.basis ?? 0) : basisOf(v.dir, p)))
+    if (o.basis !== undefined && !o.curId) others.push(o.basis)
+    const want = balanceBasis(contract, others)
+    if (bal ? basisOf(v.dir, bal) === want : want === 0) return
+    const mode = bal ? modeOfCur(bal) : vatPick[`${v.key}|bal`] ?? vatDefault(v)
+    const split = vatFromInput(typedFor(v.dir, want, mode), mode)
+    if (bal && !split.amount) await api.savePayment({ id: bal.id, status: '취소', memo: [bal.memo, '잔금 자동 계산 0원'].filter(Boolean).join(' · ') })
+    else if (bal) await api.savePayment({ id: bal.id, ...split })
+    else {
+      const saved = await api.savePayment(newStagePayment(v, '잔금', split))
+      if (saved?.id) rememberMode(saved.id, mode)
+    }
+    toast(`${v.payee} 잔금을 계약 − 선금 − 중도금으로 다시 계산했습니다.`)
   }
 
   // 새 업체 줄
@@ -1132,6 +1167,45 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                                     title={mode === '별도' ? '공급가를 넣으세요 · 부가세 10% 를 더해 합계로 저장합니다' : mode === '포함' ? "주고받는 금액을 넣으세요 · 공급가 = 금액 ÷ 1.1 로 나눠 저장합니다" : '주고받는 금액을 넣으세요 · 부가세 없이 저장합니다'}
                                   />,
                                 )}
+                                {/* 계약 대비 비율 (2026-12-17 대표 '계약금 퍼센트를 만들면 자동으로 기입') — 선금 · 중도금은 % 를 넣으면 금액이 채워지고, 잔금은 계약 − 선금 − 중도금 */}
+                                {!monthly && v.contract ? (
+                                  s.key === 'bal' ? (
+                                    <div className="vf-pct-auto t-cap">
+                                      <span>계약의 {pctOf(v.contract, basisOf(v.dir, cur)) ?? 0}% · 잔금 = 계약 − 선금 − 중도금</span>
+                                      {contractFixed(v) && !(cur && isDone(cur)) && (() => {
+                                        const want = balanceBasis(v.contract!, [v.pre, ...v.mids].map(x => basisOf(v.dir, x)))
+                                        return basisOf(v.dir, cur) === want ? <b className="vf-pct-ok">자동 계산과 같음</b> : (
+                                          <button type="button" className="link-btn" disabled={busy} onClick={() => void run(() => balanceSync(v, {}))} title="계약 − 선금 − 중도금으로 잔금을 다시 넣습니다">
+                                            자동 계산 {manwon(typedFor(v.dir, want, mode)) || '0'}원으로 맞추기
+                                          </button>
+                                        )
+                                      })()}
+                                    </div>
+                                  ) : (
+                                    field(
+                                      '계약의 %',
+                                      <input
+                                        key={`pct-${cur?.id ?? 'new'}-${cur?.amount ?? 0}-${cur?.vat ?? 0}-${v.contract}`}
+                                        className="input num vf-pct"
+                                        inputMode="decimal"
+                                        placeholder="예: 30"
+                                        defaultValue={pctOf(v.contract, basisOf(v.dir, cur)) ?? ''}
+                                        aria-label={`${s.label} 계약 대비 비율`}
+                                        title={`계약 ${manwon(v.contract)}원의 몇 % 인지 넣으면 금액을 채우고 잔금을 다시 계산합니다`}
+                                        onBlur={e => {
+                                          const raw = e.target.value.replace(/[^\d.]/g, '')
+                                          if (!raw) return
+                                          const pct = Number(raw)
+                                          if (pct === pctOf(v.contract, basisOf(v.dir, cur))) return
+                                          const basis = pctAmount(v.contract!, pct)
+                                          if (basis == null) { toast('비율은 0보다 크고 100 이하로 넣어 주세요.'); return }
+                                          saveStage(v, s.label, cur, { amount: typedFor(v.dir, basis, mode), mode: cur ? undefined : mode })
+                                        }}
+                                        onKeyDown={blurOnEnter}
+                                      />,
+                                    )
+                                  )
+                                ) : null}
                                 <select
                                   className="input vs-vat-mode"
                                   value={mode}
