@@ -39,6 +39,8 @@ export function notifPath(n: { link?: string | null; title: string }): string | 
   if (l === '/payments' && t.startsWith('기한 지난 결제')) return '/payments?st=late'
   if (!l && t.includes('홈페이지 새 ')) return '/sales'
   if (l === '/tasks') return '/my'
+  // 예전 휴가 알림 '/team?view=leave' 는 첫 탭(현황)에 떨어졌음 → 휴가 탭으로
+  if (l.startsWith('/team?view=leave')) return l.replace('/team?view=leave', '/team?tab=leave')
   if (l === '/') {
     if (t.startsWith('재무 확인')) return '/payments?st=late'
     if (t.startsWith('출근 기록')) return '/team?tab=attendance'

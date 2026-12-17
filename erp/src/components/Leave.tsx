@@ -3,6 +3,7 @@ import { useAction, useApp, useAsync } from '../lib/app'
 import { shortDate, todayKey } from '../lib/date'
 import { DEDUCTS, leaveBalance, weekdaysBetween } from '../lib/leave'
 import { useRouter } from '../lib/router'
+import { scrollToFocus } from '../lib/focusRow'
 import { LEAVE_KINDS, type HrRecord, type LeaveKind, type LeaveRecord } from '../lib/types'
 import { Badge, Button, Field, SectionHead } from './ui'
 import { PersonName } from './Person'
@@ -26,9 +27,17 @@ export function LeaveSection() {
     [version],
     { leaves: [] as LeaveRecord[], hr: [] as HrRecord[] },
   )
+  // 알림 · 결재 링크 '/team?tab=leave&leave=<id>' 는 그 신청 한 건으로 바로 (2026-12-17 대표 '결재를 올리면 해당 페이지로 바로 연결')
+  const focusId = query.get('leave')
+  const focus = focusId ? data.leaves.find(l => l.id === focusId) ?? null : null
+  const found = !!focus
   useEffect(() => {
+    if (focusId) {
+      if (found) scrollToFocus('leave', focusId)
+      return
+    }
     if (query.get('view') === 'leave') ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }, [query])
+  }, [query, focusId, found])
 
   const joinedOf = (id: string) => data.hr.find(h => h.profile_id === id)?.joined_on ?? null
   // 인사기록의 연차 조정 일수도 같이 (2026-11-06)
@@ -69,19 +78,26 @@ export function LeaveSection() {
       ) : (
         <span className="note">인사기록에 입사일이 없어 연차를 계산할 수 없습니다. {admin ? '이름을 눌러 인사기록 › 수정에서 입사일을 넣어 주세요.' : '관리자에게 입사일 입력을 요청하세요.'}</span>
       )}
+      {focus && !pending.includes(focus) && !upcoming.includes(focus) && (
+        <div className="col gap-2">
+          <span className="t-bodyb">알림에서 연 신청</span>
+          <LeaveRow l={focus} focused />
+        </div>
+      )}
+      {focusId && !focus && data.leaves.length > 0 && <span className="note">알림의 휴가 신청을 찾을 수 없습니다. 취소 · 삭제되었거나 볼 권한이 없습니다.</span>}
       <LeaveForm profileIds={admin ? people.map(p => p.id) : [me.id]} />
 
       {pending.length > 0 && (
         <div className="col gap-2">
           <span className="t-bodyb">승인 대기 {pending.length}건</span>
           {pending.map(l => (
-            <LeaveRow key={l.id} l={l} />
+            <LeaveRow key={l.id} l={l} focused={l.id === focusId} />
           ))}
         </div>
       )}
       <div className="col gap-2">
         <span className="t-bodyb">다가오는 휴가</span>
-        {upcoming.length ? upcoming.map(l => <LeaveRow key={l.id} l={l} />) : <span className="t-cap">예정된 휴가가 없습니다.</span>}
+        {upcoming.length ? upcoming.map(l => <LeaveRow key={l.id} l={l} focused={l.id === focusId} />) : <span className="t-cap">예정된 휴가가 없습니다.</span>}
       </div>
 
       {admin && (
@@ -219,13 +235,13 @@ export function LeaveForm({ profileIds }: { profileIds: string[] }) {
   )
 }
 
-export function LeaveRow({ l }: { l: LeaveRecord }) {
+export function LeaveRow({ l, focused = false }: { l: LeaveRecord; focused?: boolean }) {
   const { api, me } = useApp()
   const { busy, run } = useAction()
   const admin = me.role === 'admin'
   const mine = l.profile_id === me.id
   return (
-    <div className="item-row">
+    <div className={`item-row${focused ? ' leave-focus' : ''}`} data-focus={`leave:${l.id}`}>
       <PersonName id={l.profile_id} />
       <Badge tone={l.kind === '연차' || l.kind === '반차' ? 'blue' : 'outline'}>{l.masked ? (l.kind === '반차' ? '반차' : '휴가') : l.kind}</Badge>
       <span className="t-cap grow truncate">
