@@ -45,7 +45,7 @@ html:not([data-theme="dark"]), html:not([data-theme="dark"]) body { background: 
 
 /* ---------- 글꼴: 숫자도 본문 글꼴의 고정폭 숫자 (코딩 글꼴은 코드 · 단축키만) ---------- */
 body { font-family: var(--font); font-feature-settings: 'tnum' 1; letter-spacing: -0.1px; }
-.t-meta, .fin-num, .rp-task em, .rp-dday, .side-n, .badge, .brief-nums td, .proj-overview > span, .board td.num, .pay-sheet .ps-in.num, .pviz-dday, .proj-code, .mini-cal-title, .m-ver {
+.t-meta, .fin-num, .rp-task em, .rp-dday, .side-n, .badge, .brief-nums td, .proj-overview > span, .board td.num, .pviz-dday, .proj-code, .mini-cal-title, .m-ver {
   font-family: var(--font) !important; font-variant-numeric: tabular-nums; letter-spacing: -0.2px;
 }
 
