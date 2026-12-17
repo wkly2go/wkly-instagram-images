@@ -9,3 +9,115 @@
   .table.pay-grid .prog-h > .grow { display: none; }
   .table.pay-grid td.max .link-btn.truncate { white-space: normal; min-width: 76px; max-width: 110px !important; text-align: left; }
 }
+
+/* 2026-12-17 현장 결제 대장 시트 (PaySheet.tsx · 대표 '옆으로 미는 스크롤 금지'): 한 결제를 칸 폭에 맞춰 여러 줄로 나눠 놓음
+   넓음(1,136px~) 2줄 · 중간(788px~) 3줄 — 위 칸 이름 줄이 같은 자리에 2 · 3줄로 / 좁음(520px~) 7줄 · 아주 좁음 11줄 — 칸마다 작은 이름표 */
+.psg-wrap { container: psg / inline-size; min-width: 0; }
+.psg { display: flex; flex-direction: column; border-top: 2px solid var(--ink-strong); }
+.psg-row {
+  display: grid; gap: 1px; background: var(--v8-line); border-bottom: 2px solid var(--ink-soft);
+  grid-template-columns: 24px repeat(2, minmax(0, 1fr)) 30px;
+  grid-template-areas:
+    "ck title title more"
+    "ck payee payee more"
+    "ck cat stage more"
+    "ck ctype dir more"
+    "ck req due more"
+    "ck paid status more"
+    "ck amt vat more"
+    "ck sup tax more"
+    "ck bank holder more"
+    "ck acct acct more"
+    "ck memo memo more";
+}
+.psg-c { background: var(--nm-face); min-width: 0; display: flex; flex-direction: column; justify-content: flex-start; }
+.psg .a-ck { grid-area: ck; align-items: center; justify-content: center; }
+.psg .a-more { grid-area: more; align-items: center; justify-content: center; }
+.psg .a-req { grid-area: req; } .psg .a-dir { grid-area: dir; } .psg .a-cat { grid-area: cat; } .psg .a-title { grid-area: title; }
+.psg .a-payee { grid-area: payee; } .psg .a-stage { grid-area: stage; } .psg .a-ctype { grid-area: ctype; } .psg .a-bank { grid-area: bank; }
+.psg .a-acct { grid-area: acct; } .psg .a-holder { grid-area: holder; } .psg .a-amt { grid-area: amt; } .psg .a-vat { grid-area: vat; }
+.psg .a-sup { grid-area: sup; } .psg .a-status { grid-area: status; } .psg .a-due { grid-area: due; } .psg .a-paid { grid-area: paid; }
+.psg .a-tax { grid-area: tax; } .psg .a-memo { grid-area: memo; }
+.psg-head { display: none; }
+.psg-head .psg-c { background: var(--nm-face); color: var(--tx-sub); padding: 4px 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.psg-head .psg-c.num { text-align: right; }
+.psg-l { display: block; padding: 3px 5px 0; color: var(--tx-sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.psg .ps-in { width: 100%; min-width: 0; height: 28px; box-sizing: border-box; border: 0; border-radius: 0; background: var(--v9-accent-tint); padding: 0 5px; font: inherit; color: inherit; field-sizing: fixed; }
+.psg .ps-in:focus { outline: 2px solid var(--ink-strong); outline-offset: -2px; background: var(--nm-face); }
+.psg .ps-in.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--mono); }
+.psg .ps-in.mono { font-family: var(--mono); }
+.psg textarea.ps-grow { display: block; resize: none; overflow: hidden; min-height: 28px; height: auto; padding-top: 4px; padding-bottom: 4px; line-height: 20px; field-sizing: content; white-space: pre-wrap; }
+.psg .ps-in.red, .psg .ps-in.late { color: var(--red); }
+.psg .ps-calc { display: block; padding: 0 5px; line-height: 28px; text-align: right; white-space: nowrap; color: var(--tx-sub); font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.psg-row.sel { background: var(--ink-mid); }
+.psg-row.muted .psg-c:not(.a-ck):not(.a-more) { opacity: .5; }
+.psg-row.ps-new { border-top: 2px solid var(--ink-strong); }
+.psg-row.ps-new .ps-in { background: var(--nm-face); border-bottom: 1px dashed var(--ink-mid); }
+.psg-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; padding: 8px 5px; }
+.psg-sum { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.psg-sum > span { white-space: nowrap; }
+
+@container psg (min-width: 520px) {
+  .psg-row {
+    grid-template-columns: 28px repeat(3, minmax(0, 1fr)) 30px;
+    grid-template-areas:
+      "ck title title payee more"
+      "ck cat stage ctype more"
+      "ck req due paid more"
+      "ck dir status tax more"
+      "ck amt vat sup more"
+      "ck bank acct holder more"
+      "ck memo memo memo more";
+  }
+}
+@container psg (min-width: 788px) {
+  .psg-row {
+    grid-template-columns: 28px 118px 92px minmax(120px, 1fr) 134px 148px 108px 30px;
+    grid-template-areas:
+      "ck req dir title cat bank amt more"
+      "ck due status payee stage acct vat more"
+      "ck paid tax memo ctype holder sup more";
+  }
+  .psg-head { display: grid; position: sticky; top: 0; z-index: 1; }
+  .psg-l { display: none; }
+}
+@container psg (min-width: 1136px) {
+  .psg-row {
+    grid-template-columns: 28px 118px 92px 134px minmax(140px, 1fr) minmax(120px, 1fr) 90px 148px 118px 104px 30px;
+    grid-template-areas:
+      "ck req dir cat title payee stage amt vat sup more"
+      "ck due status ctype memo holder bank acct paid tax more";
+  }
+}
+
+/* 2026-12-17 결제 대장 목록 표: 옆으로 밀지 않음 — 표가 놓인 칸이 좁아지면 덜 쓰는 칸을 옆 칸 안으로 접어 넣음(내용은 그대로 보임)
+   1,100px 아래 계좌 → 업체 칸 아래 · 860px 아래 계산서 → 상태 아래 · 820px 아래 현장 → 항목 위 · 680px 아래 계약 · 진행 → 금액 아래 (진행률 한 줄) */
+.pay-list { container: paylist / inline-size; }
+.pay-list .pl-in { display: none; }
+.pay-list th.pl-prog { min-width: 150px; }
+.pay-list .pl-site-btn { display: block; max-width: 140px; text-align: left; white-space: normal; }
+.pay-list .pl-site-in { text-align: left; white-space: normal; }
+.pay-list .pl-acct-in .acct-no { flex-wrap: wrap; white-space: normal; gap: 0 4px; }
+.pay-list .pl-acct-in .acct-no .mono { white-space: nowrap; }
+.pay-list .pl-tax-in, .pay-list .pl-prog-in { white-space: nowrap; margin-top: 2px; }
+@container paylist (max-width: 1100px) { .pay-list .pl-acct { display: none; } .pay-list .pl-acct-in { display: block; margin-top: 2px; } }
+@container paylist (max-width: 860px) { .pay-list .pl-tax { display: none; } .pay-list .pl-tax-in { display: block; } }
+@container paylist (max-width: 820px) { .pay-list .pl-site { display: none; } .pay-list .pl-site-in { display: block; } }
+@container paylist (max-width: 680px) { .pay-list .pl-prog { display: none; } .pay-list .pl-prog-in { display: block; } }
+
+/* 현장별 요약 표(PayDash): 좁으면 목표 · 달성 → 마진율 아래, 미지급 → 지급 막대 아래 */
+.pay-sum { container: paysum / inline-size; }
+.pay-sum .pd-in { display: none; }
+.pay-sum th.pd-bar { min-width: 110px; }
+@container paysum (max-width: 760px) { .pay-sum .pd-target { display: none; } .pay-sum .pd-target-in { display: block; margin-top: 2px; } }
+@container paysum (max-width: 640px) { .pay-sum .pd-payable { display: none; } .pay-sum .pd-payable-in { display: block; white-space: nowrap; } }
+
+/* 세금계산서 표: 프로젝트 고르기 칸은 좁으면 줄임 · 품목 글은 잘라 숨기지 않고 줄 바꿈 */
+.tax-wrap { container: taxwrap / inline-size; }
+.tax-wrap th.tax-pj { width: 220px; }
+@container taxwrap (max-width: 760px) { .tax-wrap th.tax-pj { width: 170px; } .tax-wrap .tax-proj { padding-right: 24px; } }
+.tax-wrap .tx-in { display: none; }
+@container taxwrap (max-width: 640px) {
+  .tax-wrap .tx-vat, .tax-wrap .tx-kind { display: none; }
+  .tax-wrap .tx-in { display: block; white-space: nowrap; }
+}

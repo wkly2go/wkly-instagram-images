@@ -2400,28 +2400,6 @@ html.detail-full .detail-col.full .col-resize { display: none; }
 
 /* 현장 결제 대장 · 한 줄 입력 (구글 시트 '00.현장 결제 대장' 양식, 노란 칸 = 입력) */
 .pay-focus-title { font-size: var(--fs-sub); }
-.pay-sheet-wrap { overflow-x: auto; }
-.pay-sheet { border-collapse: collapse; font-size: var(--fs-sm); min-width: 1700px; width: 100%; }
-.pay-sheet th { background: var(--paper, #f4f4f4); font-weight: 600; text-align: left; padding: 5px 6px; border: 1px solid var(--line, #ddd); white-space: nowrap; position: sticky; top: 0; z-index: 1; }
-.pay-sheet td { border: 1px solid var(--line, #ddd); padding: 0; vertical-align: middle; height: 28px; }
-.pay-sheet td.ck, .pay-sheet th.ck { width: 30px; text-align: center; padding: 0 4px; }
-.pay-sheet td.num, .pay-sheet th.num { text-align: right; }
-.pay-sheet .ps-in { width: 100%; min-width: 96px; height: 28px; border: 0; background: var(--v9-accent-tint); padding: 0 6px; font: inherit; color: inherit; border-radius: 0; }
-.pay-sheet .ps-in:focus { outline: 2px solid var(--blue); outline-offset: -2px; background: var(--nm-face, #fff); }
-.pay-sheet .ps-in.num { text-align: right; min-width: 104px; font-variant-numeric: tabular-nums; }
-.pay-sheet .ps-in.w-s { min-width: 72px; }
-.pay-sheet .ps-in.w-m { min-width: 84px; }
-.pay-sheet .ps-in.w-l { min-width: 170px; }
-.pay-sheet .ps-in.red { color: var(--red); }
-.pay-sheet .ps-in.late { color: var(--red); font-weight: 600; }
-.pay-sheet input[type='date'].ps-in { min-width: 118px; }
-.pay-sheet .ps-calc { padding: 0 6px; font-variant-numeric: tabular-nums; color: var(--muted, #666); }
-.pay-sheet tr.sel td { box-shadow: inset 0 0 0 9999px rgba(40, 90, 255, .06); }
-.pay-sheet tr.done .ps-in { background: var(--v9-accent-tint); }
-.pay-sheet tr.muted { opacity: .5; }
-.pay-sheet tr.ps-new td { border-top: 2px solid var(--blue); }
-.pay-sheet tr.ps-new .ps-in { background: var(--ink-soft); }
-.pay-sheet tfoot td { padding: 6px; font-weight: 600; background: var(--paper, #f4f4f4); font-variant-numeric: tabular-nums; }
 
 /* 프로젝트 재무: 결제 대장 기준 간단한 그림 */
 .fin-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
@@ -2510,12 +2488,11 @@ html.detail-full .detail-col.full .col-resize { display: none; }
 .proj-detail .pviz-h b { font-size: var(--fs-sub); }
 .proj-detail .pviz-alarm { border-radius: 8px; }
 /* 표 머리 · 줄 */
-.proj-detail .board th, .proj-detail .pay-sheet th { background: var(--paper); color: var(--gray); font-weight: 600; }
+.proj-detail .board th { background: var(--paper); color: var(--gray); font-weight: 600; }
 .proj-detail .board tbody tr:hover > td { background: var(--nm-face, #f5f5f5); }
 .proj-detail .board-wrap { border-radius: 10px; overflow: hidden; }
 /* 협력업체 관리 표: 카드 안에서 테두리 가볍게 */
 .proj-detail .contract-goal { border-radius: 10px 10px 0 0; }
-.proj-detail .pay-sheet-wrap { border: 1px solid var(--line); border-radius: 0 0 10px 10px; }
 /* 작업일지 기입 줄 */
 .proj-detail .site-entry { background: var(--paper); border: 0; border-radius: 10px; }
 .proj-detail .day-report { border-width: 1px; border-radius: 10px; box-shadow: inset 4px 0 0 var(--blue); }
@@ -2637,7 +2614,7 @@ input[type='radio'] { border-radius: 50% !important; }
 .proj-detail .pviz-row > .pviz-card, .proj-detail > .pviz-card, .right-pitem, .right-tabs button.on, .brief-chip { box-shadow: none !important; }
 .proj-detail > .section, .proj-detail > .col, .proj-detail > .proj-top3 > *, .proj-detail > .proj-side-row > * { border-color: var(--line); }
 /* 숫자 · 날짜 메타: JetBrains Mono Bold */
-.t-meta, .fin-num, .rp-task em, .rp-dday, .side-n, .badge, .brief-nums td, .proj-overview > span, .board td.num, .pay-sheet .ps-in.num, .pviz-dday { font-family: var(--mono); }
+.t-meta, .fin-num, .rp-task em, .rp-dday, .side-n, .badge, .brief-nums td, .proj-overview > span, .board td.num, .pviz-dday { font-family: var(--mono); }
 .fin-num { font-weight: 600; letter-spacing: -0.6px; }
 .proj-overview > span { font-weight: 600; font-size: var(--fs-cap); }
 .proj-overview > span em { font-family: var(--font); font-weight: 400; }
@@ -2690,7 +2667,6 @@ input[type='radio'] { border-radius: 50% !important; }
 .ps-in, .contract-goal .ps-in, .site-entry .input, .site-entry .select { field-sizing: content; }
 .contract-goal .ps-in { min-width: 10ch; }
 .contract-goal .ps-in.w-s { min-width: 4ch; width: auto; }
-.pay-sheet .ps-in { min-width: 6ch; }
 /* 단계별 계산서 체크 (결제일 옆) */
 
 /* ───── 전체 점검 (2026-10-31) ───── */
@@ -3821,7 +3797,6 @@ html[data-theme="dark"] .bigcal .day.m-day.picked .n { color: #13261a; }
 .tax-bar i { display: block; width: 100%; background: var(--blue); }
 .tax-month b { font: 700 11px/1 var(--mono); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; min-height: 10px; }
 .tax-table td { vertical-align: middle; }
-.tax-table .truncate { max-width: 360px; }
 .tax-table tr.tax-minus td { background: #fdf2f2; }
 .tax-table tr.tax-minus .mono { color: var(--red); }
 .tax-table tfoot td { background: #f3f3f3; border-top: 1px solid #e0e0e0; padding: 8px; }

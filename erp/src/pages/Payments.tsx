@@ -298,27 +298,31 @@ function Register({ data, projects, clients }: { data: PayData; projects: Projec
           }}
         />
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap pay-list">
           <table className="table pay-grid">
             <thead>
               <tr>
                 <th>
                   <input type="checkbox" aria-label="모두 선택" checked={sel.size > 0 && selected.length === rows.length} onChange={e => toggleAll(e.target.checked)} />
                 </th>
-                {!projectId && <th>현장</th>}
+                {!projectId && <th className="pl-site">현장</th>}
                 <th>항목 · 물품</th>
                 <th>업체·성명</th>
                 <th className="num">금액</th>
                 <th>상태</th>
                 <th className="num" title="완료면 지급일, 아니면 지급예정일">날짜</th>
-                <th style={{ minWidth: 170 }} title="업체 계약금(공급가) 대비 지급 완료 비율 · 수금은 현장 계약 대비">계약 · 진행</th>
-                <th>계산서</th>
-                <th>계좌</th>
+                <th className="pl-prog" title="업체 계약금(공급가) 대비 지급 완료 비율 · 수금은 현장 계약 대비">계약 · 진행</th>
+                <th className="pl-tax">계산서</th>
+                <th className="pl-acct">계좌</th>
               </tr>
             </thead>
             <tbody>
               {rows.map(p => {
                 const isLate = isOverdue(p, today)
+                // 계약 · 진행 (취소 · 예상 비용은 없음) — 칸이 좁으면 금액 아래 한 줄로
+                const pc = p.status === '취소' || p.is_estimate ? undefined : p.direction === '수금' ? (p.project_id ? collect.get(p.project_id) : undefined) : contracts.get(contractKey(p))
+                const verb = p.direction === '수금' ? '수금' : '지급'
+                const progress = pc ? { ...pc, verb, short: `${pc.rate == null ? '–' : `${Math.round(pc.rate)}%`} ${verb}` } : null
                 return (
                   <tr key={p.id} className={`click ${sel.has(p.id) ? 'sel' : ''} ${p.status === '취소' || p.is_estimate ? 'muted' : ''}`} onClick={() => setForm(p)}>
                     <td onClick={e => e.stopPropagation()}>
@@ -335,45 +339,52 @@ function Register({ data, projects, clients }: { data: PayData; projects: Projec
                       />
                     </td>
                     {!projectId && (
-                      <td className="max">
-                        <button type="button" className="link-btn truncate" style={{ display: 'block', maxWidth: 130 }} title={`${projectName(p.project_id)} — 이 현장만 보기`} onClick={e => { e.stopPropagation(); if (p.project_id) go({ project: p.project_id }) }}>
+                      <td className="pl-site">
+                        <button type="button" className="link-btn pl-site-btn" title={`${projectName(p.project_id)} — 이 현장만 보기`} onClick={e => { e.stopPropagation(); if (p.project_id) go({ project: p.project_id }) }}>
                           {projectName(p.project_id) || '–'}
                         </button>
                       </td>
                     )}
-                    <td className="max">
-                      <span className="strong truncate" style={{ display: 'block' }} title={p.title}>
+                    <td className="pl-what">
+                      {/* 칸이 좁아 현장 칸을 뺐을 때는 여기에 현장 이름 */}
+                      {!projectId && (
+                        <button type="button" className="link-btn pl-in pl-site-in t-cap" title={`${projectName(p.project_id)} — 이 현장만 보기`} onClick={e => { e.stopPropagation(); if (p.project_id) go({ project: p.project_id }) }}>
+                          {projectName(p.project_id) || '–'}
+                        </button>
+                      )}
+                      <span className="strong" style={{ display: 'block' }}>
                         {p.direction === '수금' && <Badge tone="blue">수금</Badge>} {p.title}
                       </span>
-                      <span className="t-cap truncate" style={{ display: 'block', maxWidth: 260 }} title={p.memo ?? undefined}>
+                      <span className="t-cap" style={{ display: 'block' }}>
                         {[p.category, p.stage, p.is_estimate ? '예상 비용' : null, isAdvance(p) ? `대지급 ${p.advance_by!.trim()}` : null, p.approval_id ? '지출 승인' : null, p.memo].filter(Boolean).join(' · ') || '–'}
                       </span>
                     </td>
-                    <td className="nowrap">
+                    <td className="pl-who">
                       <span style={{ display: 'block' }}>{p.payee ?? '–'}</span>
                       <span className="t-cap">{p.contract_type ?? ''}</span>
+                      {(p.bank_name || p.account_no) && (
+                        <span className="pl-in pl-acct-in">
+                          <AccountCell bank={p.bank_name} no={p.account_no} holder={p.account_holder} payee={p.payee} />
+                        </span>
+                      )}
                     </td>
-                    <td className={`num ${p.amount < 0 ? 'red' : ''}`}>{p.amount.toLocaleString('ko-KR')}</td>
+                    <td className={`num ${p.amount < 0 ? 'red' : ''}`}>
+                      {p.amount.toLocaleString('ko-KR')}
+                      {progress && <span className="pl-in pl-prog-in t-cap">{progress.short}</span>}
+                    </td>
                     <td>
                       <Badge tone={isLate ? 'red' : PAY_TONE[p.status]}>{isLate ? '연체' : p.status}</Badge>
+                      {p.tax_invoice !== '해당 없음' && <span className="pl-in pl-tax-in t-cap">계산서 {p.tax_invoice}</span>}
                     </td>
                     <td className={`num ${isLate ? 'red' : ''}`} title={p.paid_date ? `지급일 ${p.paid_date}` : p.due_date ? `지급예정일 ${p.due_date}` : undefined}>
-                      {p.paid_date ? shortDate(p.paid_date) : p.due_date ? <span className="t-muted">{shortDate(p.due_date)} 예정</span> : '–'}
-                      {p.requested_date && <span className="t-cap" style={{ display: 'block' }}>요청 {shortDate(p.requested_date)}</span>}
+                      {p.paid_date ? shortDate(p.paid_date) : p.due_date ? <span className="t-muted nowrap">{shortDate(p.due_date)} 예정</span> : '–'}
+                      {p.requested_date && <span className="t-cap nowrap" style={{ display: 'block' }}>요청 {shortDate(p.requested_date)}</span>}
                     </td>
-                    <td>
-                      {(() => {
-                        if (p.status === '취소' || p.is_estimate) return <span className="t-muted">–</span>
-                        if (p.direction === '수금') {
-                          const c = p.project_id ? collect.get(p.project_id) : undefined
-                          return c ? <ProgressCell contract={c.contract} rate={c.rate} remain={c.remain} verb="수금" /> : <span className="t-muted">현장 계약 없음</span>
-                        }
-                        const c = contracts.get(contractKey(p))
-                        return c ? <ProgressCell contract={c.contract} rate={c.rate} remain={c.remain} /> : <span className="t-muted">–</span>
-                      })()}
+                    <td className="pl-prog">
+                      {progress ? <ProgressCell contract={progress.contract} rate={progress.rate} remain={progress.remain} verb={progress.verb} /> : <span className="t-muted">{p.direction === '수금' && p.status !== '취소' && !p.is_estimate ? '현장 계약 없음' : '–'}</span>}
                     </td>
-                    <td className="nowrap t-cap">{p.tax_invoice === '해당 없음' ? '–' : p.tax_invoice}</td>
-                    <td className="nowrap">
+                    <td className="nowrap t-cap pl-tax">{p.tax_invoice === '해당 없음' ? '–' : p.tax_invoice}</td>
+                    <td className="nowrap pl-acct">
                       <AccountCell bank={p.bank_name} no={p.account_no} holder={p.account_holder} payee={p.payee} />
                     </td>
                   </tr>
