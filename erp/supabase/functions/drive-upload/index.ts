@@ -11,7 +11,13 @@
 //  - 2026-12-13 회사 자료실 (드라이브 연동 규칙)
 //    mode 'company'    : '회사 자료실 (인트라넷)'/<회사>/<구분>/<분류> 폴더를 찾거나 만들고 그곳 이어 올리기 주소
 //                        (팀원 모두가 보는 자료만 · 새 폴더 · 새 파일만 · '관리자만 보기' 파일은 화면이 부르지 않음)
+//  - 2026-12-17 제출 · 계약 자료 (대표 '우리가 제출하고 계약하는 자료를 모아 두는 곳을 따로 · 구글드라이브와 연동') · 자리 규칙 submitDocs.ts
+//    mode 'docs'       : 프로젝트 폴더 / 01.협의자료 / 04.계약서 (계약서) · 02.발신 / <YYYYMMDD> - <종류> (최종 견적서 · 디자인 시안 · 기타 제출)
+//                        를 찾거나 만들고 그곳 이어 올리기 주소 (빈칸 · 풀어쓴 한글이 달라도 같은 폴더로 봄)
+//    mode 'docs_done'  : 올린 파일이 그 프로젝트 폴더 01.협의자료 안인지 확인하고 드라이브 색인에 '예전 파일'로 적음
+//                        (화면에 바로 보이고 · 5분 동기화가 우리 팀이 낸 자료를 수신방 '수신 자료'로 올리지 않게)
 import { canonical } from '../field-photos-move/rules.ts'
+import { CONTRACT_DIR, SENT_DIR, SUBMIT_KINDS, TALK_DIR, folderKey, kstDay, submitDirs, type SubmitKind } from './submitDocs.ts'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
 
 const cors = {
@@ -110,6 +116,15 @@ async function siteFolder(token: string, root: string, day: string): Promise<str
   siteFolderMemo.set(key, { id, at: Date.now() })
   return id
 }
+/** 하위 폴더 찾기 (빈칸 · 풀어쓴 한글 · 대소문자 무시 · 같은 이름이 둘이면 먼저 생긴 것) — 없으면 child() 로 만듦 */
+async function childLoose(token: string, name: string, parent: string): Promise<{ id: string; name: string }> {
+  const all = await gd<{ files?: { id: string; name: string }[] }>(token, `files?${new URLSearchParams({ q: `mimeType = '${FOLDER}' and trashed = false and '${parent}' in parents`, fields: 'files(id,name)', orderBy: 'createdTime', pageSize: '200', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' })}`)
+  const key = folderKey(name)
+  const same = (all.files ?? []).find(f => folderKey(f.name) === key)
+  if (same) return same
+  return { id: await child(token, name, parent), name }
+}
+const rootOf = (p: { drive_url: string | null }) => p.drive_url?.match(/\/folders\/([A-Za-z0-9_-]{10,})/)?.[1] ?? null
 async function inboxRoot(token: string): Promise<string> {
   const id = await setting('mail_inbox_folder')
   if (id) return id
@@ -160,7 +175,7 @@ Deno.serve(async req => {
   const caller = createClient(URL_, ANON, { global: { headers: { Authorization: authorization } }, auth: { persistSession: false } })
   const { data: member } = await caller.rpc('is_active_member')
   if (member !== true) return json({ error: '팀원만 쓸 수 있습니다.' }, 403)
-  const b = (await req.json().catch(() => ({}))) as { company?: string; doc_kind?: string; category?: string; mode?: string; day?: string; project_id?: string; file_id?: string; folder_id?: string; kind?: string; name?: string; mime?: string; size?: number; parent?: string; origin?: string }
+  const b = (await req.json().catch(() => ({}))) as { company?: string; doc_kind?: string; category?: string; mode?: string; day?: string; project_id?: string; file_id?: string; folder_id?: string; kind?: string; doc?: string; name?: string; mime?: string; size?: number; parent?: string; origin?: string }
   const origin = b.origin && ORIGINS.test(b.origin) ? b.origin : req.headers.get('Origin') ?? ''
   // ── 회사 자료실 (팀원 모두가 보는 자료 · 양식)
   if (b.mode === 'company') {
@@ -178,6 +193,79 @@ Deno.serve(async req => {
       return json({ url, folder_id: folder })
     } catch (e) {
       return json({ error: e instanceof Error ? e.message : '회사 자료실 폴더 준비 실패' }, 500)
+    }
+  }
+  // ── 제출 · 계약 자료 → 프로젝트 드라이브 01.협의자료 의 정해진 자리
+  if (b.mode === 'docs') {
+    try {
+      const kind = b.doc as SubmitKind
+      if (!b.project_id || !b.name || typeof b.size !== 'number' || !SUBMIT_KINDS.includes(kind)) return json({ error: '파일 정보가 없습니다.' }, 400)
+      const p = await project(b.project_id)
+      if (!p) return json({ error: '프로젝트를 찾지 못했습니다.' }, 404)
+      const root = rootOf(p)
+      if (!root) return json({ error: 'no_folder' }, 409)
+      const day = /^\d{8}$/.test(b.day ?? '') ? b.day! : kstDay()
+      const token = await accessToken()
+      let at = root
+      const names: string[] = []
+      for (const n of submitDirs(kind, day)) {
+        const f = await childLoose(token, n, at)
+        at = f.id
+        names.push(f.name)
+      }
+      const url = await session(token, origin, { name: b.name, mime: b.mime, size: b.size }, at)
+      if (!url) return json({ error: '올리기 주소를 받지 못했습니다.' }, 502)
+      return json({ url, folder_id: at, path: names.join('/') })
+    } catch (e) {
+      return json({ error: e instanceof Error ? e.message : '제출 · 계약 자료 폴더 준비 실패' }, 500)
+    }
+  }
+  if (b.mode === 'docs_done') {
+    try {
+      if (!b.project_id || !b.file_id || !b.folder_id) return json({ error: '올린 파일 정보가 없습니다.' }, 400)
+      const p = await project(b.project_id)
+      const root = p ? rootOf(p) : null
+      if (!p || !root) return json({ error: '프로젝트 폴더를 찾지 못했습니다.' }, 404)
+      const token = await accessToken()
+      const f = await gd<{ id: string; name: string; mimeType?: string; size?: string; webViewLink?: string; iconLink?: string; modifiedTime?: string; parents?: string[]; lastModifyingUser?: { displayName?: string } }>(
+        token,
+        `files/${encodeURIComponent(b.file_id)}?fields=id,name,mimeType,size,webViewLink,iconLink,modifiedTime,parents,lastModifyingUser(displayName)&supportsAllDrives=true`,
+      )
+      if (!f.parents?.includes(b.folder_id)) return json({ error: '그 폴더에 올린 파일이 아닙니다.' }, 403)
+      // 올린 폴더에서 위로 올라가며 이름을 모음 → 프로젝트 폴더에 닿아야 하고 그 아래 첫 폴더가 01.협의자료 · 둘째가 04.계약서 / 02.발신
+      const names: string[] = []
+      let cur: string | null = b.folder_id
+      for (let i = 0; i < 4 && cur && cur !== root; i++) {
+        const up = await parentOf(token, cur)
+        if (!up) break
+        names.unshift(up.name)
+        cur = up.parent
+      }
+      const keys = names.map(folderKey)
+      if (cur !== root || keys[0] !== folderKey(TALK_DIR) || (keys[1] !== folderKey(CONTRACT_DIR) && keys[1] !== folderKey(SENT_DIR)))
+        return json({ error: '제출 · 계약 자료 자리에 올린 파일이 아닙니다.' }, 403)
+      const now = new Date().toISOString()
+      const row = {
+        id: f.id,
+        project_id: p.id,
+        name: f.name,
+        mime_type: f.mimeType ?? null,
+        parent_id: b.folder_id,
+        path: names.join('/'),
+        url: f.webViewLink ?? `https://drive.google.com/file/d/${f.id}/view`,
+        icon_url: f.iconLink ?? null,
+        size: f.size ? Number(f.size) : null,
+        modified_at: f.modifiedTime ?? now,
+        modified_by: f.lastModifyingUser?.displayName ?? null,
+        synced_at: now,
+        first_seen_at: '2000-01-01T00:00:00Z',
+      }
+      const { error } = await sb.from('drive_index').upsert(row, { onConflict: 'id' })
+      if (error) return json({ error: `기록 실패: ${error.message}` }, 500)
+      const { first_seen_at: _old, synced_at: _at, ...file } = row
+      return json({ ok: true, file })
+    } catch (e) {
+      return json({ error: e instanceof Error ? e.message : '제출 · 계약 자료 기록 실패' }, 500)
     }
   }
   // ── 휴대폰 현장 사진 · 영상 → 프로젝트 드라이브의 현장사진 폴더

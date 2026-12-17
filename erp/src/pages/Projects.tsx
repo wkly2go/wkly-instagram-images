@@ -7,6 +7,7 @@ import { SiteBody } from './Site'
 import { SiteLogsSection } from '../components/SiteLogs'
 import { ProjectDriveSection, useProjectFolderSync } from '../components/DriveFiles'
 import { SlackSection } from '../components/SlackSection'
+import { SubmitDocs } from '../components/SubmitDocs'
 import { usePanelWide, useRightPanel } from '../components/RightPanel'
 import type { ApprovalSummary } from '../lib/types'
 import { useAction, useApp, useAsync } from '../lib/app'
@@ -735,6 +736,8 @@ function ProjectDetail({ project: p, data, onEdit, onBack, panel = false }: { pr
       {/* 표지 사진 (2026-11-17 Houzz Pro 식 · 드라이브 사진에서 자동) */}
       {/* 2026-11-28 대표 '(피그잼 · 피그마 칸) 삭제하고 화이트보드를 상단으로': the whiteboard is the first section; the Figma section
           is gone from this screen (linked Figma files stay in the DB and still feed the whiteboard's 피그마 불러오기) */}
+      {/* 제출 · 계약 자료 맨 위 (2026-12-17 대표 '우리가 제출하고 계약하는 자료를 모아 두는 곳을 따로 · 구글드라이브와 연동시키는 화면을 맨 위로') */}
+      <SubmitDocs project={p} />
       <ProjectBoards project={p} />
       {/* 순서 (대표 지시 2026-10-31): ① 할 일 · 프로젝트 개요 · 입출금 알람 (한 줄) ② 재무 ③ 프로젝트 일정 ④ 협력업체 관리 ⑤ 현장 작업일지 */}
       {/* 현장 브리핑: 기입된 자료로 자동 분석 · 해석, [보고서]로 전체 펼침 (대표 지시 2026-10-31) */}
