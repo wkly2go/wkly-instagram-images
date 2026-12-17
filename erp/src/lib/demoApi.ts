@@ -2721,6 +2721,7 @@ export function createDemoApi(): Api {
       const links = demoSlack.links.filter(l => l.project_id === projectId)
       if (!links.length) throw new ApiError('연결된 슬랙 채널이 없습니다.')
       let n = 0
+      let nf = 0
       for (const l of links) {
         if (l.last_ts) continue
         const base = Date.now() - 3 * 3600_000
@@ -2728,23 +2729,26 @@ export function createDemoApi(): Api {
           ['김하늘', '현장 실측 끝났습니다. 도면이랑 사진 올려요', [{ name: '1층_평면도_실측.pdf', mime: 'application/pdf', size: 820_000 }]],
           ['이도윤', '벽체 마감재 샘플 3종 비교표입니다', [{ name: '마감재_비교.xlsx', mime: 'application/vnd.ms-excel', size: 64_000 }]],
           ['박서연', '내일 10시 클라이언트 미팅 확정됐어요. 시안 2안까지 준비 부탁드립니다.', []],
-          ['김하늘', '현장 사진 추가', [{ name: 'IMG_2031.jpg', mime: 'image/jpeg', size: 2_400_000 }, { name: 'IMG_2032.jpg', mime: 'image/jpeg', size: 2_100_000 }]],
+          ['김하늘', '현장 사진 추가', [{ name: 'IMG_2031.jpg', mime: 'image/jpeg', size: 2_400_000 }, { name: 'IMG_2032.jpg', mime: 'image/jpeg', size: 2_100_000 }, { name: 'IMG_2033.jpg', mime: 'image/jpeg', size: 2_300_000 }, { name: 'IMG_2034.mov', mime: 'video/quicktime', size: 18_000_000 }]],
         ]
         rows.forEach(([who, text, files], i) => {
           const ms = base + i * 40 * 60_000
           demoSlack.messages.unshift({
             id: `sm${l.channel_id}${i}`, project_id: projectId, channel_id: l.channel_id, channel_name: l.channel_name, ts: String(ms / 1000), thread_ts: null,
             user_name: who, text, posted_at: new Date(ms).toISOString(),
-            files: files.map(f => ({ ...f, drive_url: 'https://drive.google.com/', drive_id: 'demo' })),
+            // 드라이브 파일 id 는 파일마다 다름 (사진 보기가 id 로 썸네일 · 돌린 각도를 찾음)
+            files: files.map((f, j) => ({ ...f, drive_url: 'https://drive.google.com/', drive_id: `demo-${l.channel_id}-${i}-${j}` })),
           })
           n++
         })
         l.last_ts = String(Date.now() / 1000)
         l.imported_count += rows.length
-        l.file_count += rows.reduce((a, r) => a + r[2].length, 0)
+        const got = rows.reduce((a, r) => a + r[2].length, 0)
+        l.file_count += got
+        nf += got
         l.last_imported_at = new Date().toISOString()
       }
-      return { messages: n, files: n ? 4 : 0, more: false, errors: [] }
+      return { messages: n, files: nf, more: false, errors: [] }
     },
     async projectTimeline(projectId, before = null) {
       // 체험 모드: 이 프로젝트 대화방의 채팅만 (슬랙 · 카톡 · 메일 · 협업방 자료는 없음)

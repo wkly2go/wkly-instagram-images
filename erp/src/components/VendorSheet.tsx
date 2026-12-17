@@ -630,7 +630,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
     const name = prefix == null ? '계산서' : prefix
     const up = proofUp?.id === cur.id
     return (
-      <span key={cur.id} className={`vs-chk vs-tax${on ? ' on' : isDone(cur) ? ' miss' : ''}`} onClick={e => e.stopPropagation()}>
+      <span key={`tax-${cur.id}`} className={`vs-chk vs-tax${on ? ' on' : isDone(cur) ? ' miss' : ''}`} onClick={e => e.stopPropagation()}>
         <label title={on ? `${label} 계산서 ${yes}${cur.tax_invoice_date ? ` ${cur.tax_invoice_date}` : ''} · 체크를 풀면 표시를 지움` : `${label} 계산서 ${v.dir === '수금' ? '아직 발행 안 함' : '아직 못 받음'} · ${v.dir === '수금' ? '발행했으면' : '받았으면'} 체크`}>
           <input type="checkbox" checked={on} disabled={busy}
             aria-label={`${v.payee} ${label} 계산서 ${yes}`}
@@ -658,7 +658,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
     const on = !!cur.card_paid
     const billed = !v.contractType || v.contractType === '세금계산서' || v.contractType === '계산서'
     return (
-      <span key={cur.id} className={`vs-chk vs-card${on ? ' on' : ''}${prefix == null ? ' vs-tax' : ''}`} onClick={e => e.stopPropagation()}>
+      <span key={`card-${cur.id}`} className={`vs-chk vs-card${on ? ' on' : ''}${prefix == null ? ' vs-tax' : ''}`} onClick={e => e.stopPropagation()}>
         <label title={on ? `${label} 카드결제 · 체크를 풀면 표시를 지움` : `${label} 카드로 ${v.dir === '수금' ? '받았으면' : '결제했으면'} 체크`}>
           <input type="checkbox" checked={on} disabled={busy} aria-label={`${v.payee} ${label} 카드결제`}
             onChange={e => {
