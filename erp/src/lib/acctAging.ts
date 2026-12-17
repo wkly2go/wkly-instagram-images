@@ -8,7 +8,7 @@ import { daysBetween } from './acct.ts'
 export const AGING_BUCKETS = ['0~30일', '31~60일', '61~90일', '90일 넘음'] as const
 export const bucketOf = (age: number) => (age <= 30 ? 0 : age <= 60 ? 1 : age <= 90 ? 2 : 3)
 
-export type OpenItem = { inv: TaxInvoice; left: number; age: number; bucket: number; unchecked: boolean }
+type OpenItem = { inv: TaxInvoice; left: number; age: number; bucket: number; unchecked: boolean }
 
 /** 아직 다 받지(내지) 못한 계산서 — 수정 발행 취소 · 완료 표시 · 음수(마이너스 수정) 제외 */
 export function openInvoices(invoices: TaxInvoice[], direction: '매출' | '매입', today: string, company: CompanyKey | 'all' = 'all'): OpenItem[] {
@@ -26,7 +26,7 @@ export function openInvoices(invoices: TaxInvoice[], direction: '매출' | '매�
   return out.sort((a, b) => b.age - a.age)
 }
 
-export type AgingRow = { key: string; partner: string; biz: string | null; count: number; left: number; buckets: [number, number, number, number]; oldest: string; items: OpenItem[] }
+type AgingRow = { key: string; partner: string; biz: string | null; count: number; left: number; buckets: [number, number, number, number]; oldest: string; items: OpenItem[] }
 
 /** 거래처(사업자번호)별 연령표 — 남은 돈 큰 순 */
 export function agingTable(items: OpenItem[]): { rows: AgingRow[]; totals: [number, number, number, number]; total: number; count: number } {

@@ -266,7 +266,7 @@ export function openLink(url: string) {
   openPopup(url)
 }
 /** 바깥 링크를 인트라넷 위에 뜨는 별도 창으로 (같은 창을 다시 씀 · 휴대폰은 새 탭) */
-export function openPopup(url: string) {
+function openPopup(url: string) {
   // PC 프로그램은 바깥 링크를 기본 브라우저로 넘기고 창 열기를 거절한다(window.open 이 null).
   // 그때 아래의 '새 탭으로 다시 열기'까지 돌면 같은 주소가 두 번 열리므로 한 번만 부른다 (2026-11-18 대표 지시 '한 개만 열리게')
   if (desktop()) return void window.open(url, '_blank', 'noopener')
@@ -366,7 +366,7 @@ const NONE: Rect = { x: 0, y: 0, width: 0, height: 0 }
  * 가려지거나 창 밖으로 밀리면 겹쳐 보임 (2026-10-29 "겹치는 오류"). 실제로 보이는 자리만 보내고,
  * 다른 요소가 덮고 있으면 숨김
  */
-export function visibleRect(box: Element, clip?: Element | null): Rect {
+function visibleRect(box: Element, clip?: Element | null): Rect {
   const r = box.getBoundingClientRect()
   const c = clip?.getBoundingClientRect()
   const left = Math.max(r.left, c?.left ?? r.left, 0)
