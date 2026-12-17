@@ -1,4 +1,4 @@
-// 현장 발주 리스트 화면 /order-list?project=<프로젝트 id> (2026-12-05 대표 지시 '별도의 페이지에서 열리게만들어')
+// 발주 리스트 화면 /order-list?project=<프로젝트 id> (2026-12-05 대표 지시 '별도의 페이지에서 열리게만들어' · 2026-12-17 이름 '발주 리스트')
 //  - 프로젝트 화면에서는 한 줄 요약만 보이고, 표는 이 넓은 화면에서 엶. 내용 · 고치기는 components/OrderList 그대로
 import { ArrowLeft } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
@@ -15,7 +15,7 @@ export default function OrderListPage() {
   const { data: projects } = useAsync(() => api.listProjects().catch(() => [] as Project[]), [api, version], [] as Project[])
   const { data: docs } = useAsync(() => (id ? api.listProjectDocs(id).catch(() => [] as ProjectDoc[]) : Promise.resolve([] as ProjectDoc[])), [api, id, version], [] as ProjectDoc[])
   const project = projects.find(p => p.id === id)
-  if (!id) return <p className="tx-sub">프로젝트를 고르지 않았습니다. 프로젝트 화면의 ‘현장 발주 리스트 · 열기’로 들어와 주세요.</p>
+  if (!id) return <p className="tx-sub">프로젝트를 고르지 않았습니다. 프로젝트 화면의 ‘발주 리스트 · 열기’로 들어와 주세요.</p>
   return (
     <div className="col gap-12" data-no-fold>
       <div className="olp-head">

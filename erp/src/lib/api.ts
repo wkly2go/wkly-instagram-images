@@ -640,7 +640,7 @@ export interface Api extends SalesStrategyApi, SalesApi, GrowthApi, SalesReportA
   /** 협력업체 통장사본 (업체 기억 payee_book · 키 = payeeKey(업체 이름)) */
   listPayeeBankbooks(): Promise<Record<string, { url: string; name: string | null }>>
   setPayeeBankbook(payee: string, url: string | null, name: string | null): Promise<void>
-  /** 현장 발주 리스트 (견적서를 올리면 자동으로 채워짐 · project_order_lines) */
+  /** 발주 리스트 (견적서를 올리면 자동으로 채워짐 · project_order_lines) */
   listOrderLines(projectId: string): Promise<OrderLine[]>
   /** 견적서 한 건에서 읽은 줄로 바꿔 넣음 (같은 견적서의 예전 줄은 지움) */
   replaceOrderLines(projectId: string, docId: string, rows: import('./orderList').OrderRow[]): Promise<void>

@@ -2922,7 +2922,7 @@ export function resetDemo() {
   }
 }
 
-// 체험 모드: 현장 발주 리스트 보기 (견적서에서 읽은 것처럼 보이는 몇 줄 · 메모리에만)
+// 체험 모드: 발주 리스트 보기 (견적서에서 읽은 것처럼 보이는 몇 줄 · 메모리에만)
 let demoOrderProject = ''
 let demoOrderRows: OrderLine[] | null = null
 function demoOrderLines(projectId: string): OrderLine[] {
