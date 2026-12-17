@@ -105,3 +105,14 @@ export function saveVendorSort(v: VendorSort | null) {
 
 /** 긴 구분 글이 낱말 중간에서 끊기지 않게: & · / · , 뒤에서만 줄을 바꿀 수 있게 함 */
 export const softBreaks = (s: string) => s.replace(/([&/,·(])/g, c => (c === '(' ? `\u200b${c}` : `${c}\u200b`))
+
+/** 잔금까지 다 끝난 줄은 아래로 — 2026-12-17 대표 '잔금 마무리된것들은 아래로 이동시켜'
+ *  순서: 남은 업체 → 남은 누적 묶음 → 끝난 업체 → 끝난 누적 묶음 (각 묶음 안 순서는 그대로) */
+export function settledLast<V, G>(vendors: V[], groups: G[], vDone: (v: V) => boolean, gDone: (g: G) => boolean): { v?: V; g?: G }[] {
+  return [
+    ...vendors.filter(v => !vDone(v)).map(v => ({ v })),
+    ...groups.filter(g => !gDone(g)).map(g => ({ g })),
+    ...vendors.filter(vDone).map(v => ({ v })),
+    ...groups.filter(gDone).map(g => ({ g })),
+  ]
+}

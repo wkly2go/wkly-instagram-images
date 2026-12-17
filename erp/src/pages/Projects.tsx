@@ -333,8 +333,9 @@ function ProjectBoard({ list, data, loading, onOpen }: { list: Project[]; data: 
     {
       key: 'group',
       label: '그룹',
-      width: 104,
-      hideTight: true,
+      width: 120,
+      // 표가 이미 그룹(아트리어 · 더위클리 …)별로 나뉘어 있어 좁은 칸에서는 빼고 넓게 씀 — 그룹 바꾸기는 넓은 화면 · 프로젝트 상세에서
+      hideMid: true,
       cell: p => (
         <select
           className="div-select"
@@ -393,7 +394,7 @@ function ProjectBoard({ list, data, loading, onOpen }: { list: Project[]; data: 
     { key: 'client', label: '거래처', width: 140, hideNarrow: true, cell: p => data.clients.find(c => c.id === p.client_id)?.name ?? '자체' },
     { key: 'cat', label: '구분', width: 70, hideNarrow: true, cell: p => p.category },
     { key: 'owner', label: '담당', width: 80, hideTight: true, cell: p => (p.owner_id ? profileName(p.owner_id) : '-') },
-    { key: 'period', label: '기간', width: 150, hideNarrow: true, cell: p => periodLabel(p.start_date, p.end_date) },
+    { key: 'period', label: '기간', width: 150, hideNarrow: true, cell: p => <span className="nowrap">{periodLabel(p.start_date, p.end_date)}</span> },
     {
       key: 'tasks',
       label: '할 일',
@@ -414,7 +415,7 @@ function ProjectBoard({ list, data, loading, onOpen }: { list: Project[]; data: 
       },
     },
   ]
-  return <Board rows={list} cols={cols} rowKey={p => p.id} onRow={p => onOpen(p.id)} numbered={false} empty={loading ? '불러오는 중…' : '프로젝트가 없습니다.'} />
+  return <Board className="proj-board" rows={list} cols={cols} rowKey={p => p.id} onRow={p => onOpen(p.id)} numbered={false} empty={loading ? '불러오는 중…' : '프로젝트가 없습니다.'} />
 }
 
 /** 그룹 아래 '+ 새 프로젝트' 줄: 이름만 쓰고 Enter → 바로 만들고 열기 (진행 · 담당 나 · 연번 자동) */

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { nextSort, softBreaks, sortVendors, type VendorSortRow } from '../src/lib/vendorSort.ts'
+import { nextSort, settledLast, softBreaks, sortVendors, type VendorSortRow } from '../src/lib/vendorSort.ts'
 
 const row = (p: Partial<VendorSortRow> & { payee: string }): VendorSortRow => ({ dir: '지급', category: '', title: '', ctype: '', bank: '', est: 0, taxMissing: 0, taxTotal: 0, contract: null, remain: null, stage: {}, ...p })
 const names = (rows: VendorSortRow[]) => rows.map(r => r.payee).join(',')
@@ -49,4 +49,11 @@ test('견적서 없는 곳 · 계산서 빠진 곳 · 단계는 연체 먼저', 
 test('긴 구분 글은 기호 뒤에서만 줄 바꿈', () => {
   assert.equal(softBreaks('사인물공사&조경&VMD 연출'), '사인물공사&​조경&​VMD 연출')
   assert.equal(softBreaks('사업소득(3.3%)'), '사업소득​(3.3%)')
+})
+
+test('잔금까지 끝난 업체 · 묶음은 아래로 (각자 순서는 그대로)', () => {
+  const vs = [{ n: 'a', done: true }, { n: 'b', done: false }, { n: 'c', done: true }, { n: 'd', done: false }]
+  const gs = [{ n: 'net', done: true }, { n: 'labor', done: false }]
+  const out = settledLast(vs, gs, v => v.done, g => g.done).map(x => (x.v ?? x.g)!.n)
+  assert.deepEqual(out, ['b', 'd', 'labor', 'a', 'c', 'net'])
 })

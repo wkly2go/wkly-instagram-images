@@ -173,7 +173,7 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 :is(#_, .task-board) .task-inline:not(.task-inline-due) { display: flex; width: 100%; min-width: 0; }
 :is(#_, .task-board) .task-inline > .task-inline-sel { flex: 1 1 0; min-width: 0; width: 0; }
 :is(#_, .work-head) > * { max-width: 100%; min-width: 0; }
-@container (max-width: 760px) { :is(#_, .board-wrap) .board td .div-select { min-width: 62px; } :is(#_, .board-wrap) .board :is(th, td) { padding-left: 3px; padding-right: 3px; } }
+@container (max-width: 760px) { :is(#_, .board-wrap) .board td .div-select { min-width: 62px; } :is(#_, .board-wrap:not(.proj-board)) .board :is(th, td) { padding-left: 3px; padding-right: 3px; } }
 @container (max-width: 560px) { .board .hide-tight { display: none; } }
 
 /* 2026-12-12 대표 '선택한 탭은 색으로 표현해': 왼쪽 메뉴에서 지금 화면 줄은 먹색 바탕 + 밝은 글자 */
@@ -226,3 +226,13 @@ html:not([data-theme="dark"]) .app-page .profile .side-item.on .side-n { backgro
 @media (pointer: coarse) {
   .item :is(.room-pin, .room-x):is(#_, *) { min-width: 32px; height: 32px; }
 }
+
+/* 2026-12-17 대표 '텍스트가 너무 빡빡해' (프로젝트 목록 표): 칸 사이 · 줄 위아래 여백을 넉넉히 — 좁은 칸에서도 옆 칸 여백을 3px 로 줄이지 않음 */
+:is(#_, .board-wrap.proj-board) .board :is(th, td) { padding-left: 10px; padding-right: 10px; }
+:is(#_, .board-wrap.proj-board) .board tbody td { padding-top: 10px; padding-bottom: 10px; line-height: 1.45; }
+:is(#_, .board-wrap.proj-board) .board tbody td .cell-sub { margin-top: 2px; }
+@container (max-width: 560px) { :is(#_, .board-wrap.proj-board) .board :is(th, td) { padding-left: 6px; padding-right: 6px; } }
+/* 칸이 1,080px 아래면 거래처 · 구분 · 기간은 빼서 이름 칸을 넓게 (기간 날짜가 세 줄로 쪼개지던 것) · 보일 때 기간은 한 줄(.nowrap) */
+@container (max-width: 1080px) { :is(#_, .board-wrap.proj-board) .board .hide-narrow { display: none; } }
+/* 그룹 · 상태 고르기는 이름이 다 보이게 ('아트...' 로 잘리던 것) */
+:is(#_, .board-wrap.proj-board) .board td .div-select { min-width: 92px; }
