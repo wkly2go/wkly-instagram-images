@@ -203,10 +203,10 @@ export function asVendorRows(rows: OrderRow[], vendor: string): OrderRow[] {
   })
 }
 
-export interface OrderSums { est: number; adj: number; cost: number; profit: number; margin: number | null }
+interface OrderSums { est: number; adj: number; cost: number; profit: number; margin: number | null }
 /** 이익 계산에 쓰는 매출 금액: 조정 금액이 있으면 그것, 없으면 견적 금액 */
-export const saleAmount = (r: { est_amount: number | null; adj_amount?: number | null }) => r.adj_amount ?? r.est_amount
-export const costAmount = (r: { qty: number | null; cost_price: number | null }) => (r.cost_price != null ? Math.round((r.qty ?? 1) * r.cost_price) : null)
+const saleAmount = (r: { est_amount: number | null; adj_amount?: number | null }) => r.adj_amount ?? r.est_amount
+const costAmount = (r: { qty: number | null; cost_price: number | null }) => (r.cost_price != null ? Math.round((r.qty ?? 1) * r.cost_price) : null)
 /** 견적 · 실행 합계. 이익 · 마진율은 견적과 실행이 둘 다 있는 줄만으로 계산 */
 export function orderSums(rows: { qty: number | null; est_amount: number | null; cost_price: number | null; adj_amount?: number | null }[]): OrderSums {
   let est = 0, adj = 0, cost = 0, both = 0, profit = 0
