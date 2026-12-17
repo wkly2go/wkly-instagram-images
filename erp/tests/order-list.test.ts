@@ -66,9 +66,12 @@ test('pdf lines: keeps only lines where qty × price = amount', () => {
   ])
 })
 
-test('a vendor estimate becomes cost with that vendor', () => {
+test('a vendor estimate keeps its quote with that vendor (no 실행 칸 — 2026-12-17)', () => {
   const [r] = asVendorRows(orderRowsFromLines([['가벽', '식', '2', '500,000', '1,000,000']]), '남영공사')
-  assert.deepEqual([r.cost_price, r.est_amount, r.cost_source, r.vendor_name], [500000, null, '업체견적', '남영공사'])
+  assert.deepEqual([r.est_price, r.est_amount, r.cost_price, r.cost_source, r.vendor_name], [500000, 1000000, null, '업체견적', '남영공사'])
+  // 실행 단가만 적힌 줄도 견적으로
+  const [c] = asVendorRows([{ ...r, est_price: null, est_amount: null, cost_price: 30000, qty: 3 }], '남영공사')
+  assert.deepEqual([c.est_price, c.est_amount, c.cost_price], [30000, 90000, null])
 })
 
 test('num and margin', () => {

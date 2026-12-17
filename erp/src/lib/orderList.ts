@@ -1,4 +1,4 @@
-// 현장 발주 리스트 (2026-12-03 대표 '견적서를 저장하면 표로 자동 저장되도록' · '현장 발주리스트로 만들어')
+// 발주 리스트 (2026-12-03 대표 '견적서를 저장하면 표로 자동 저장되도록' · 2026-12-17 '현장발주가 아니라 발주리스트로 변경해')
 //  견적서(엑셀 표 · PDF 줄)에서 품목 줄을 읽어 '실행집행 내역서' 모양의 표로 만든다.
 //  - 엑셀: 머리 줄(수량 + 단가/금액)을 찾아 칸을 맞춤. 머리 줄이 두 줄(재료비 · 노무비 … 아래 단가 · 금액)이면 맨 끝 '합계' 쌍을 씀
 //  - PDF: 칸이 어긋나므로 한 줄 안에서 수량 × 단가 = 금액이 맞는 숫자 셋을 찾음
@@ -193,9 +193,14 @@ export function orderRowsFromTable(lines: string[][]): OrderRow[] {
   return b.length > a.length ? b : a
 }
 
-/** 업체에게 받은 견적서: 그 금액이 곧 실행 원가 · 발주처는 그 업체 */
+/** 업체에게 받은 견적서: 그 업체의 견적 금액 그대로 · 업체명은 그 업체
+ *  (2026-12-17 대표 '실행은 필요없어' — 예전엔 실행 원가 칸으로 옮겼으나 발주 리스트에 실행 칸이 없어짐. 실행 단가만 적힌 표는 그 값을 견적으로) */
 export function asVendorRows(rows: OrderRow[], vendor: string): OrderRow[] {
-  return rows.map(r => ({ ...r, cost_price: r.cost_price ?? r.est_price, est_price: null, est_amount: null, cost_source: r.cost_source ?? '업체견적', vendor_name: vendor.trim() || r.vendor_name }))
+  return rows.map(r => {
+    const price = r.est_price ?? r.cost_price
+    const amount = r.est_amount ?? (price != null ? Math.round((r.qty ?? 1) * price) : null)
+    return { ...r, est_price: price, est_amount: amount, cost_price: null, cost_source: r.cost_source ?? '업체견적', vendor_name: vendor.trim() || r.vendor_name }
+  })
 }
 
 export interface OrderSums { est: number; adj: number; cost: number; profit: number; margin: number | null }

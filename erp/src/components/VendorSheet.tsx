@@ -21,7 +21,7 @@ import { uploadLarge } from '../lib/gdrive'
 import { clientEstimates, docLabel, vendorDocName, vendorEstimates } from '../lib/vendorDocs'
 import { manwon, todayKey } from '../lib/date'
 import { commaInput } from '../lib/moneyInput'
-import { BASE_LISTS, NET_LIST, lineDate, lineDraft, listForStore, netStoreName, sameLine, splitLists, type ListDef, type ListGroup } from '../lib/vendorList'
+import { BASE_LISTS, NET_LIST, lineDate, lineDraft, listForStore, netStoreName, quickCategory, sameLine, splitLists, type ListDef, type ListGroup } from '../lib/vendorList'
 import { RECEIPT_ACCEPT, parseReceipt, receiptLines } from '../lib/receiptRead'
 import { PURCHASE_LIST_ACCEPT, PURCHASE_LIST_FILE, purchaseLinesFromFile, purchaseStore } from '../lib/purchaseList'
 import { VendorListPanel } from './VendorListPanel'
@@ -119,7 +119,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
       if (!g.id) throw new Error('올린 뒤 파일 정보를 받지 못했습니다.')
       await api.inboxUploadDone(projectId, { file_id: g.id, folder_id: s.folder_id, kind: s.kind, name: file.name })
       const docId = await api.addProjectDoc({ project_id: projectId, kind: '견적서', name: ours ? file.name : vendorDocName(payee, file.name), url: g.webViewLink ?? `https://drive.google.com/file/d/${g.id}/view` })
-      // 업체 견적서의 품목 줄 = 실행 원가 · 발주처는 그 업체 → 현장 발주 리스트에 넣음 (2026-12-03) · 우리 견적서는 견적 금액으로
+      // 업체 견적서의 품목 줄 = 그 업체의 견적 금액 · 업체명은 그 업체 → 발주 리스트에 넣음 (2026-12-03 · 2026-12-17 실행 칸 삭제)
       const note = await saveOrderList(api, projectId, docId, file, ours ? null : payee, toast)
       setDocTick(t => t + 1)
       bump()
@@ -569,10 +569,12 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
     const contract = parseMoney(d.contract)
     if (!payee || (!amount && !contract && !d.memo.trim())) return
     if (d.dir === '수금' && !amount) return
+    // 퀵비는 운영비 (2026-12-17 대표 '퀵비는 운영비 항목에 포함시켜') — 공사구분을 운영비로 저장해 운영비 묶음에 들어감
+    const cat = quickCategory(d.dir, { payee, title: d.title, category: d.category })
     const ok = await run(async () => {
       let lineId: string | null = null
       if (d.dir === '지급' && (contract || d.memo.trim())) {
-        const l = await api.saveBudgetLine({ project_id: projectId, category: d.category.trim() || '미분류', payee, item: d.title.trim() || null, budget_amount: 0, sort_order: lines.length + 1, contract_amount: contract ? supplyFromIncl(contract) : null, memo: d.memo.trim() || null })
+        const l = await api.saveBudgetLine({ project_id: projectId, category: cat || '미분류', payee, item: d.title.trim() || null, budget_amount: 0, sort_order: lines.length + 1, contract_amount: contract ? supplyFromIncl(contract) : null, memo: d.memo.trim() || null })
         lineId = l.id
       }
       if (amount) {
@@ -581,7 +583,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
           project_id: projectId,
           direction: d.dir,
           payee,
-          category: d.dir === '수금' ? categoryForDirection('수금', d.category) : d.category.trim() || null,
+          category: d.dir === '수금' ? categoryForDirection('수금', d.category) : cat,
           title: d.title.trim() || payee,
           contract_type: type,
           bank_name: d.bank.trim() || null,
@@ -597,7 +599,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
           memo: d.dir === '수금' ? d.memo.trim() || null : null,
         })
       }
-    }, `${payee}을(를) 협력업체에 넣었습니다.`)
+    }, d.dir === '지급' && cat === '운영비' && cat !== d.category.trim() ? `${payee}을(를) 운영비에 넣었습니다.` : `${payee}을(를) 협력업체에 넣었습니다.`)
     if (ok) setD(blank)
   }
   const enter = (e: React.KeyboardEvent) => e.key === 'Enter' && (e.preventDefault(), (e.target as HTMLElement).blur(), void add())

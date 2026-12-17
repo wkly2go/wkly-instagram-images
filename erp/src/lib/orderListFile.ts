@@ -1,4 +1,4 @@
-// 견적서 파일 → 현장 발주 리스트 줄 (엑셀 · PDF 읽기 도구는 올릴 때만 불러옴)
+// 견적서 파일 → 발주 리스트 줄 (엑셀 · PDF 읽기 도구는 올릴 때만 불러옴)
 //  스캔 PDF · 사진(jpg · png)은 글자 인식으로 읽음 (2026-12-04 · lib/pdfOcr.ts)
 //  2026-12-04 대표 '견적서에 모든파일을 다 읽을 수 있게만들어' · '이미지파일도 읽어서 문서화시켜':
 //   한글(hwp · hwpx) · 워드(docx) 표 · 글 파일 · 엑셀 계열(xlsm · xlsb · ods · tsv) · 압축(zip 안의 파일들) · 사진(gif · bmp · avif 포함)
@@ -79,7 +79,7 @@ export async function saveOrderList(
     const rows = await orderRowsFromFile(file, vendor, msg => ((scanned = true), say?.(msg)))
     if (!rows.length) return ' 품목 표를 찾지 못해 발주 리스트는 만들지 못했습니다 (표가 없거나 글자가 흐린 파일).'
     await api.replaceOrderLines(projectId, docId, rows)
-    return ` 현장 발주 리스트에 ${rows.length}줄을 넣었습니다.${scanned ? ' 글자 인식으로 읽은 것이라 품명 · 금액을 원본과 확인해 주세요.' : ''}`
+    return ` 발주 리스트에 ${rows.length}줄을 넣었습니다.${scanned ? ' 글자 인식으로 읽은 것이라 품명 · 금액을 원본과 확인해 주세요.' : ''}`
   } catch (e) {
     return ` 발주 리스트는 만들지 못했습니다 (${e instanceof Error ? e.message : '읽기 오류'}).`
   }

@@ -1,57 +1,74 @@
-/* 현장 발주 리스트 (2026-12-03) — 계약서 · 견적서 칸 아래 한 줄 전체. 표는 이 칸 안에서만 좌우 · 위아래 스크롤 */
-.order-list { flex: 1 1 100%; width: 100%; max-width: 100%; min-width: 0; overflow: hidden; display: flex; flex-direction: column; gap: 6px; }
+/* 발주 리스트 (2026-12-03 · 2026-12-17 '발주 리스트'로 이름 · 실행 칸 삭제) — 옆으로 밀지 않음(2026-12-11 대표 규칙):
+   표는 칸 폭에 맞추고(table-layout fixed) 긴 글은 칸 안에서 줄 바꿈 · 표가 놓인 칸이 좁으면(1,000px 아래 · 휴대폰) 한 줄 = 카드 한 장
+   (그보다 좁은 표에서는 품명 · 업체명이 낱말 중간에서 끊겨서) */
+.order-list { flex: 1 1 100%; width: 100%; max-width: 100%; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .ol-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .ol-toggle { display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding: 4px 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-align: left; flex: 1 1 240px; }
-.ol-toggle .tx-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ol-filter { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); }
 .ol-filter select { height: 30px; min-width: 110px; }
 .ol-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: var(--fs-cap); }
-.ol-chip { display: inline-block; width: 12px; height: 12px; margin-left: 6px; border: 1px solid var(--fx-stroke, #d9dce1); }
-.ol-chip.ok, .ol-row.ok td { background: #e6f1e3; }
-.ol-chip.guess, .ol-row.guess td { background: #fdf3d6; }
-.ol-scroll { overflow: auto; max-width: 100%; max-height: min(70vh, 720px); border: 1px solid var(--fx-stroke, #d9dce1); background: #fff; }
-.ol-table { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; font-size: var(--fs-sm); color: var(--tx-body, #2a2d33); }
-.ol-table th { position: sticky; top: 0; z-index: 1; padding: 6px 8px; background: #3d4148; color: #fff; font-weight: 600; white-space: nowrap; text-align: center; border-right: 1px solid #565b63; }
-.ol-table td { padding: 2px 4px; border-bottom: 1px solid var(--fx-stroke, #e3e5e8); border-right: 1px solid var(--fx-stroke, #eceef1); background: #fff; white-space: nowrap; vertical-align: middle; }
-.ol-table td.n { text-align: right; padding: 2px 8px; font-variant-numeric: tabular-nums; }
-.ol-table td.c { text-align: center; }
-.ol-table input.ol-in, .ol-table select.ol-in { width: 100%; box-shadow: none; min-width: 0; height: 28px; padding: 0 6px; border: 1px solid transparent !important; border-radius: 3px !important; background: transparent !important; color: inherit; font: inherit; text-overflow: ellipsis; }
-.ol-table input.ol-in:hover, .ol-table select.ol-in:hover { border-color: var(--fx-stroke, #d9dce1) !important; }
-.ol-table input.ol-in:focus, .ol-table select.ol-in:focus { border-color: var(--ink-strong, #2a2d33) !important; background: #fff !important; outline: none; }
+.ol-scroll { container: olist / inline-size; max-width: 100%; border: 1px solid var(--fx-stroke); background: var(--nm-face); }
+.ol-table { border-collapse: separate; border-spacing: 0; width: 100%; table-layout: fixed; font-size: var(--fs-sm); color: var(--tx-body); }
+.ol-table col.k-no { width: 32px; } .ol-table col.k-sec, .ol-table col.k-vendor { width: 104px; } .ol-table col.k-unit { width: 48px; } .ol-table col.k-qty { width: 52px; }
+.ol-table col.k-won { width: 100px; } .ol-table col.k-sum { width: 100px; } .ol-table col.k-chk { width: 38px; } .ol-table col.k-x { width: 26px; }
+.ol-table th { position: sticky; top: 0; z-index: 1; padding: 6px 4px; background: var(--ink-strong); color: var(--nm-face); font-weight: 600; white-space: nowrap; text-align: center; border-right: 1px solid var(--ink-mid); }
+.ol-table td { padding: 1px 4px; border-bottom: 1px solid var(--fx-stroke); border-right: 1px solid var(--fx-stroke); background: var(--nm-face); vertical-align: top; }
+.ol-table td.n { text-align: right; padding: 6px 8px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ol-table td.c { text-align: center; padding-top: 6px; }
+.ol-table :is(input, textarea).ol-in { display: block; width: 100%; min-width: 0; margin: 0; padding: 4px; color: inherit; font: inherit; line-height: 18px; }
+.ol-table input.ol-in { height: 28px; }
+.ol-table textarea.ol-grow { resize: none; overflow: hidden; field-sizing: content; min-height: 28px; white-space: pre-wrap; }
 .ol-table input.ol-num { text-align: right; font-variant-numeric: tabular-nums; }
-.ol-table .w-sec { width: 130px; } .ol-table .w-item { width: 210px; } .ol-table .w-spec { width: 190px; }
-.ol-table .w-unit { width: 56px; } .ol-table .w-qty { width: 64px; } .ol-table .w-won { width: 104px; } .ol-table .w-src { width: 118px; }
-.ol-table .w-vendor { width: 120px; } .ol-table .w-note { width: 200px; }
-.ol-table td[class^='w-'] .ol-table input.ol-in, .ol-table select.ol-in { width: 100%; box-shadow: none; }
-.ol-table .w-sec .ol-in { width: 122px; } .ol-table .w-item .ol-in { width: 202px; } .ol-table .w-spec .ol-in { width: 182px; }
-.ol-table .w-unit .ol-in { width: 48px; text-align: center; } .ol-table .w-qty .ol-in { width: 56px; } .ol-table .w-won .ol-in { width: 96px; } .ol-table .w-src .ol-in { width: 110px; }
-.ol-table .w-vendor .ol-in { width: 112px; } .ol-table .w-note .ol-in { width: 192px; }
-.ol-row.done td { color: var(--tx-sub, #6b7078); }
-.ol-sub td, .ol-total td { padding: 5px 8px; font-weight: 700; background: #f1f2f4; }
-.ol-total td { position: sticky; bottom: 0; background: #e4e6ea; border-top: 2px solid #3d4148; }
+.ol-table .o-unit input.ol-in { text-align: center; }
+.ol-row.done td { color: var(--tx-sub); }
+.ol-sub td, .ol-total td { padding: 5px 8px; font-weight: 700; background: var(--v8-line, #eceef1); }
+.ol-total td { position: sticky; bottom: 0; border-top: 2px solid var(--ink-strong); }
 .ol-x { display: inline-flex; padding: 3px; border: 0; background: none; color: var(--tx-sub); cursor: pointer; }
-.ol-x:hover { color: var(--red, #c0392b); }
-@media (pointer: coarse) { .ol-in { height: 34px; } }
+.ol-x:hover { color: var(--red); }
+@media (pointer: coarse) { .ol-table input.ol-in { height: 34px; } .ol-table textarea.ol-grow { min-height: 34px; } }
 
 /* 보기 편하게 (2026-12-04 대표 '보기 편하게 만들어'): 칸마다 상자가 보이던 것을 없애 표처럼 읽히게 — 공통 입력 칸 규칙(선 · 그림자 · 면)을 이김. 올리거나 고칠 때만 테가 보임 */
-html .ol-table :is(input, select).ol-in:is(#_, .ol-in) { border: 1px solid transparent !important; background: transparent !important; box-shadow: none !important; border-radius: 3px !important; height: 26px; }
-html .ol-table :is(input, select).ol-in:is(#_, .ol-in):hover { border-color: var(--fx-stroke) !important; }
-html .ol-table :is(input, select).ol-in:is(#_, .ol-in):focus { border-color: var(--ink-strong) !important; background: var(--nm-face) !important; box-shadow: none !important; }
-.ol-table td { padding: 1px 4px; }
+html .ol-table :is(input, textarea).ol-in:is(#_, .ol-in) { border: 1px solid transparent !important; background: transparent !important; box-shadow: none !important; border-radius: 3px !important; }
+html .ol-table :is(input, textarea).ol-in:is(#_, .ol-in):hover { border-color: var(--fx-stroke) !important; }
+html .ol-table :is(input, textarea).ol-in:is(#_, .ol-in):focus { border-color: var(--ink-strong) !important; background: var(--nm-face) !important; box-shadow: none !important; outline: none; }
 .ol-table tbody tr.ol-row:hover td { background: var(--v9-accent-tint); }
 .ol-table td.sum { font-weight: 600; color: var(--tx-title); }
 /* 같은 구분이 줄마다 되풀이되면 첫 줄만 진하게 — 나머지는 옅게 두었다가 올리거나 고칠 때 보임 */
-.ol-table td.w-sec.same .ol-in:not(:hover):not(:focus) { color: var(--ink-soft); }
+.ol-table td.o-sec.same .ol-in:not(:hover):not(:focus) { color: var(--ink-soft); }
 .ol-group td { padding: 6px 8px; background: var(--nm-face); border-top: 2px solid var(--ink-strong); border-bottom: 1px solid var(--fx-stroke); }
 .ol-group td span { margin-left: 6px; color: var(--tx-sub); }
 .ol-sub td { border-bottom: 0; }
 
+/* 좁은 칸 · 휴대폰: 한 줄 = 카드 (품명이 제목 · 나머지는 이름표 + 값) — 표 머리 · 줄마다의 구분(묶음 머리에 있음)은 숨김 */
+@container olist (max-width: 999px) {
+  .ol-table, .ol-table tbody, .ol-table tfoot { display: block; width: 100%; }
+  .ol-table colgroup, .ol-table thead { display: none; }
+  .ol-table tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 2px 12px; padding: 8px; border-bottom: 1px solid var(--fx-stroke); background: var(--nm-face); }
+  .ol-table tr.ol-row { position: relative; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: 'item item' 'vendor vendor' 'spec spec' 'unit qty' 'price sum' 'adj chk' 'note note'; }
+  .ol-table td { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 0 !important; border: 0 !important; background: transparent !important; text-align: left !important; }
+  .ol-table td[data-l]::before { content: attr(data-l); flex: none; min-width: 30px; font-size: var(--fs-cap); font-weight: 400; color: var(--tx-sub); white-space: nowrap; }
+  .ol-table td > :is(input:not([type='checkbox']), textarea) { flex: 1 1 0; min-width: 0; }
+  .ol-table input.ol-num, .ol-table td.o-sum { text-align: left !important; justify-content: flex-start; }
+  .ol-table td:empty, .ol-table td.o-no, .ol-table td.o-pad, .ol-table td.o-sec { display: none; }
+  .ol-table td.o-item { grid-area: item; padding-right: 26px !important; font-weight: 600; color: var(--tx-title); }
+  .ol-table td.o-x { position: absolute; top: 8px; right: 6px; }
+  .ol-table td.o-vendor { grid-area: vendor; } .ol-table td.o-chk { grid-area: chk; }
+  .ol-table td.o-spec { grid-area: spec; } .ol-table td.o-unit { grid-area: unit; } .ol-table td.o-qty { grid-area: qty; }
+  .ol-table td.o-price { grid-area: price; } .ol-table td.o-sum { grid-area: sum; } .ol-table td.o-adj { grid-area: adj; } .ol-table td.o-note { grid-area: note; }
+  .ol-table td.o-unit input.ol-in { text-align: left; }
+  .ol-table tr.ol-group { display: block; padding: 8px; border-top: 2px solid var(--ink-strong); }
+  .ol-table tr.ol-group td { display: block; }
+  .ol-table tr:is(.ol-sub, .ol-total) { grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; background: var(--v8-line, #eceef1); }
+  .ol-table tr:is(.ol-sub, .ol-total) td { font-weight: 700; }
+  .ol-table tr:is(.ol-sub, .ol-total) td.n::before { width: auto; }
+  .ol-table tr.ol-total { border-top: 2px solid var(--ink-strong); }
+}
+
 /* 프로젝트 화면의 한 줄 요약(누르면 /order-list 화면) · 따로 여는 화면 */
 .ol-open { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 10px; border: 1px solid var(--fx-stroke); color: inherit; text-decoration: none; }
 .ol-open:hover { border-color: var(--fx-stroke-strong); }
-.ol-open .tx-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.ol-open-go { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+.ol-open .tx-sub { min-width: 0; }
+.ol-open-go { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-weight: 600; white-space: nowrap; }
 .ol-page .ol-toggle { cursor: default; }
-.ol-page .ol-scroll { max-height: calc(100vh - 230px); }
 .olp-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .olp-head h1 { margin: 0; font-size: var(--fs-title); font-weight: 700; }
