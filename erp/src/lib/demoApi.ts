@@ -1880,7 +1880,7 @@ export function createDemoApi(): Api {
       return upsert<'budget_lines', BudgetLine>('budget_lines', b, () => ({ ...base(), project_id: '', category: '', item: null, payee: null, budget_amount: 0, contract_amount: null, sort_order: store.budget_lines.length + 1, memo: null }) as BudgetLine)
     },
     async deleteBudgetLine(id) {
-      requireAdmin()
+      requireMe()
       del('budget_lines', id)
       for (const p of store.payments) if (p.budget_line_id === id) p.budget_line_id = null
       persist()

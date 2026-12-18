@@ -97,7 +97,7 @@ function slot(items: Payment[]) {
 }
 
 export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, monthly = false, client }: { projectId: string; payments: Payment[]; all: Payment[]; lines: BudgetLine[]; finance: ProjectFinance | undefined; onOpen: (p: Payment) => void; monthly?: boolean; client?: { id: string; name: string } | null }) {
-  const { api, toast, version, bump, me } = useApp()
+  const { api, toast, version, bump } = useApp()
   const { busy, run } = useAction()
   // 업체 견적서 (2026-12-03 대표 지시 '업체 견적 바로 볼 수 있도록 만들어'): 업체 줄의 '견적' 버튼으로 바로 열기 · 펼친 칸에서 올리기
   const [docTick, setDocTick] = useState(0)
@@ -427,10 +427,6 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
   const dropVendor = (v: Vendor) => {
     const pays = v.items
     const sum = pays.reduce((a, p) => a + (live(p) ? p.amount : 0), 0)
-    if (v.line && me.role !== 'admin') {
-      toast('계약 줄이 있는 업체는 관리자만 지울 수 있습니다.')
-      return
-    }
     const what = [pays.length ? `결제 ${pays.length}건${sum ? ` (${money(sum)}원)` : ''}` : null, v.line ? '계약 줄' : null].filter(Boolean).join(' · ')
     if (!window.confirm(`'${v.payee}' 업체를 정말 삭제할까요?\n\n${what || '이 줄'}이 함께 지워지고 되돌릴 수 없습니다.`)) return
     void run(async () => {
