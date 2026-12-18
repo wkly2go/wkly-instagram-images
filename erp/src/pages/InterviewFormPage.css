@@ -5,7 +5,7 @@
 .ivp-card { background: var(--nm-face, #fff); border: 1px solid var(--v8-line, #dddddd); border-radius: 12px !important; padding: 20px 18px; }
 .ivp-brand { display: inline-block; font-weight: 700; letter-spacing: .08em; color: var(--tx-key, var(--v8-green)); }
 .ivp-head { border-top: 4px solid var(--tx-key, var(--v8-green)); }
-.ivp-head h1, .ivp-msg h1 { margin: 8px 0 0; font-size: var(--fs-title); font-weight: 700; line-height: 1.4; color: var(--tx-title, #191919); overflow-wrap: anywhere; }
+.ivp-head h1, .ivp-msg h1 { margin: 8px 0 0; font-size: var(--fs-title); font-weight: 700; line-height: 1.4; color: var(--tx-title, #191919); overflow-wrap: break-word; }
 .ivp-head p, .ivp-msg p { margin: 12px 0 0; line-height: 1.75; }
 .ivp-dates { display: flex; flex-wrap: wrap; gap: 6px; }
 .ivp-dates span { background: #efefef; color: var(--tx-key, var(--v8-green)); font-weight: 600; border-radius: 999px !important; padding: 2px 12px; }
@@ -35,7 +35,7 @@
 .ivp-btn:focus-visible { outline: 2px solid var(--tx-title, #191919); outline-offset: 2px; }
 .ivp-foot { text-align: center; color: var(--tx-sub, #585858); }
 @media (max-width: 480px) { .ivp-send .ivp-btn { flex: 1 1 100%; } }
-.ivp { word-break: keep-all; overflow-wrap: anywhere; }
+.ivp { word-break: keep-all; overflow-wrap: break-word; }
 .ivp-dates { align-items: center; }
 .ivp-dates small { flex-basis: 100%; font-size: var(--fs-body); color: var(--tx-sub, #585858); }
 

@@ -52,7 +52,7 @@
 .dash-day { border: 1px solid var(--line); border-radius: 10px; padding: 6px; min-height: 100px; display: flex; flex-direction: column; gap: 3px; min-width: 0; background: var(--nm-face, #fff); }
 .dash-day.is-rest { background: #fafaf9; } .dash-day.is-today { border-color: transparent; box-shadow: var(--glow-2, none); }
 .dash-day-h { font-family: var(--mono); font-size: var(--fs-body); color: var(--tx-sub); } .dash-day-h b { font-weight: 600; color: var(--tx-title); }
-.dash-ev { display: block; font-size: var(--fs-body); line-height: 1.3; padding: 2px 6px; border-radius: 6px; background: #f0f0ee; color: var(--tx-body); text-decoration: none; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-all; }
+.dash-ev { display: block; font-size: var(--fs-body); line-height: 1.3; padding: 2px 6px; border-radius: 6px; background: #f0f0ee; color: var(--tx-body); text-decoration: none; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: keep-all; overflow-wrap: break-word; }
 .dash-ev.e-start { background: var(--v9-ink, #5a5f69); color: #fff; } .dash-ev.e-end { background: var(--nm-face, #fff); color: var(--v9-ink, #5a5f69); box-shadow: inset 0 0 0 1px var(--v9-ink, #5a5f69); }
 .dash-more { font-size: var(--fs-body); color: var(--tx-sub); }
 .dash-bar-row { display: grid; grid-template-columns: 96px minmax(0, 1fr) 64px; align-items: center; gap: 10px; padding: 7px 0; font-size: var(--fs-body); }
@@ -247,3 +247,7 @@ html:not([data-theme="dark"]) .dash.dash-one.dash-paper.dash-paper.dash-paper .d
 .dash .dash-table :is(th, td.mono, .dash-d, .dash-pill, .dash-pct):is(#_, *) { white-space: nowrap; word-break: keep-all; }
 @container (max-width: 560px) { .dash .dash-table .dash-opt:is(#_, *) { display: none; } }
 @container (max-width: 400px) { .dash .dash-table .dash-prog:is(#_, *) { display: none; } }
+/* 2026-12-18 사용성 점검: 앞으로 7일이 네 칸씩 두 줄일 때 둘째 줄 첫 칸만 들여 써져 세로 자리가 어긋나던 것 */
+@container dash (max-width: 640px) {
+  html:not([data-theme="dark"]) .dash.dash-one.dash-paper.dash-paper.dash-paper .dash-day:nth-child(4n + 1) { border-left: 0 !important; padding-left: 0 !important; }
+}

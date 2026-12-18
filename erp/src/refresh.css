@@ -311,7 +311,7 @@ html:not([data-theme="dark"]) .task-ai-quick .chip:hover { background: var(--v9-
 .task-ai-list { display: flex; flex-direction: column; gap: 8px; max-height: 360px; overflow-y: auto; padding: 4px 2px; }
 .task-ai-msg { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; max-width: 92%; }
 .task-ai-msg.mine { align-self: flex-end; align-items: flex-end; }
-.task-ai-bubble { padding: 8px 12px; border-radius: 12px !important; background: var(--nm-face, #fff); border: 1px solid var(--v9-accent-tint); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; font-size: var(--fs-body); color: var(--v8-text); }
+.task-ai-bubble { padding: 8px 12px; border-radius: 12px !important; background: var(--nm-face, #fff); border: 1px solid var(--v9-accent-tint); white-space: pre-wrap; overflow-wrap: break-word; line-height: 1.6; font-size: var(--fs-body); color: var(--v8-text); }
 .task-ai-msg.mine .task-ai-bubble { background: var(--v9-accent-tint); border-color: var(--v9-accent-tint); }
 .task-ai-msg.pending .task-ai-bubble { opacity: .6; }
 .task-ai-bubble.typing { color: var(--v8-sub); font-style: normal; }

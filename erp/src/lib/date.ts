@@ -126,5 +126,6 @@ export function manwon(n: number | null | undefined): string {
 export function won(n: number | null | undefined): string {
   if (n == null) return ''
   const v = typeof n === 'number' ? n : Number(n)
-  return Number.isFinite(v) ? `${v.toLocaleString('ko-KR')}원` : ''
+  // 화면 금액은 숫자와 콤마만 (CLAUDE.md 2026-12-13 대표 지시 · '원' 글자 없이)
+  return Number.isFinite(v) ? v.toLocaleString('ko-KR') : ''
 }

@@ -181,9 +181,9 @@ async function processLedgerFiles(api: ReturnType<typeof useApp>['api'], inputs:
         if (from && to) {
           const used = (await api.listLedger(from, to)).filter(x => x.method === '카드' && (x.account ?? '').includes(company))
           const sum = used.reduce((n, x) => n + (x.direction === '출금' ? x.amount : -x.amount), 0)
-          have = used.length ? ` · 장부에 든 ${company}카드 이용 ${used.length}건 ${sum.toLocaleString()}원 (차이 ${(Number(total) - sum).toLocaleString()}원)` : ` · 장부에 이 기간 ${company}카드 이용 기록 없음`
+          have = used.length ? ` · 장부에 든 ${company}카드 이용 ${used.length}건 ${sum.toLocaleString('ko-KR')} (차이 ${(Number(total) - sum).toLocaleString('ko-KR')})` : ` · 장부에 이 기간 ${company}카드 이용 기록 없음`
         }
-        note = `${company}카드 청구 ${Number(total).toLocaleString()}원${payDate ? ` · 결제일 ${payDate}` : ''}${from ? ` · 이용기간 ${from}~${to}` : ''}${account ? ` · 결제계좌 ${account}` : ''}${have} — 건별 내역이 없는 요약 명세서입니다. 명세서의 '카드이용내역' 화면을 인쇄(PDF)하거나 카드사 엑셀을 올려 주세요`
+        note = `${company}카드 청구 ${Number(total).toLocaleString('ko-KR')}${payDate ? ` · 결제일 ${payDate}` : ''}${from ? ` · 이용기간 ${from}~${to}` : ''}${account ? ` · 결제계좌 ${account}` : ''}${have} — 건별 내역이 없는 요약 명세서입니다. 명세서의 '카드이용내역' 화면을 인쇄(PDF)하거나 카드사 엑셀을 올려 주세요`
       } else {
         note = '거래 내역(날짜 · 금액) 칸을 찾지 못했습니다 — 요약표 · 매입장 등은 건너뜁니다'
         res.errors.push(`${f.name}: ${note}`)

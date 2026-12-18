@@ -15,7 +15,7 @@ a.ptalk-row:hover { background: var(--nm-face, #f8f8f8); }
 .ptalk-src.s-협업방 { background: #fde8e4; color: var(--red); }
 .ptalk-time { color: var(--tx-sub); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ptalk-who { font-weight: 600; white-space: nowrap; max-width: 12em; overflow: hidden; text-overflow: ellipsis; }
-.ptalk-body { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.ptalk-body { min-width: 0; overflow-wrap: break-word; white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 @media (max-width: 640px) { .ptalk-row { grid-template-columns: auto auto 1fr; } .ptalk-body { grid-column: 1 / -1; } }
 
 /* 2026-11-20 슬랙 · 카톡 · 메일 칸을 출처 칩 아래로 합침 */

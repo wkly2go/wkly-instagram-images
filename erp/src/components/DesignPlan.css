@@ -215,7 +215,7 @@
 .dpn-body { min-width: 0; }
 .dpn-meta { margin: 0; color: var(--tx-sub, var(--gray)); font-size: var(--fs-body); }
 .dpn-meta b { color: var(--tx-title, inherit); font-weight: 600; }
-.dpn-text { margin: 2px 0 4px; color: var(--tx-body, inherit); font-size: var(--fs-body); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dpn-text { margin: 2px 0 4px; color: var(--tx-body, inherit); font-size: var(--fs-body); line-height: 1.5; white-space: pre-wrap; overflow-wrap: break-word; }
 .dpn-acts { display: flex; flex-wrap: wrap; gap: 2px; margin-left: -8px; }
 .dpn-acts .btn { display: inline-flex; align-items: center; gap: 4px; }
 .dpn-compose { position: absolute; z-index: 5; display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--pink); border-radius: 12px !important; background: var(--white); box-shadow: var(--v8-shadow-pop, 0 8px 28px rgba(31, 42, 36, 0.14)); }

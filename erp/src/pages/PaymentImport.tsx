@@ -257,9 +257,9 @@ export function PaymentImport({ projects, existing, onDone }: { projects: Projec
             <label className="note row" style={{ gap: 6 }}>
               <input type="checkbox" checked={saveContract} onChange={e => setSaveContract(e.target.checked)} />
               <span>
-                계약 요약도 저장: 계약금액 {contract.contract_amount != null ? `${contract.contract_amount.toLocaleString('ko-KR')}원` : '–'}
-                {contract.received != null && ` · 수금 ${contract.received.toLocaleString('ko-KR')}원 (완료)`}
-                {contract.contract_amount != null && contract.received != null && contract.contract_amount > contract.received && ` · 잔금 ${(contract.contract_amount - contract.received).toLocaleString('ko-KR')}원 (예정)`}
+                계약 요약도 저장: 계약금액 {contract.contract_amount != null ? contract.contract_amount.toLocaleString('ko-KR') : '–'}
+                {contract.received != null && ` · 수금 ${contract.received.toLocaleString('ko-KR')} (완료)`}
+                {contract.contract_amount != null && contract.received != null && contract.contract_amount > contract.received && ` · 잔금 ${(contract.contract_amount - contract.received).toLocaleString('ko-KR')} (예정)`}
                 {fin?.contract_amount != null && fin.contract_amount !== contractSupply && <span className="t-red"> · 지금 입력된 계약액 {fin.contract_amount.toLocaleString('ko-KR')}원을 바꿉니다</span>}
               </span>
             </label>

@@ -15,7 +15,7 @@
 .cl-panel.closed { opacity: .85; }
 .cl-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px 10px; border-bottom: 1px solid var(--v8-line); }
 .cl-head-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.cl-title { font-size: var(--fs-sub); font-weight: 600; color: var(--tx-title); overflow-wrap: anywhere; }
+.cl-title { font-size: var(--fs-sub); font-weight: 600; color: var(--tx-title); overflow-wrap: break-word; }
 .cl-head .t-cap a { color: var(--tx-key); display: inline-flex; align-items: center; gap: 3px; }
 
 .cl-guests { display: flex; flex-direction: column; gap: 4px; padding: 10px 14px; border-bottom: 1px solid var(--v8-line); }
@@ -49,7 +49,7 @@
 .cl-ext { font-size: var(--fs-body); color: var(--tx-sub); background: var(--v9-accent-tint); border-radius: 8px !important; padding: 0 6px; }
 .cl-x { border: 0; background: none; color: var(--tx-sub); cursor: pointer; padding: 0 2px; margin-left: auto; opacity: .6; }
 .cl-x:hover { opacity: 1; }
-.cl-body { font-size: var(--fs-body); line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--tx-body); margin-top: 2px; }
+.cl-body { font-size: var(--fs-body); line-height: 1.55; white-space: pre-wrap; overflow-wrap: break-word; color: var(--tx-body); margin-top: 2px; }
 .cl-body.gone { color: var(--tx-sub); font-style: italic; }
 .cl-files { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .cl-file { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--v8-line-2); border-radius: 6px !important; padding: 3px 4px 3px 8px; font-size: var(--fs-body); max-width: 320px; min-width: 0; background: var(--v8-card, #fff); }

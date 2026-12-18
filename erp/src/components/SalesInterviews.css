@@ -53,7 +53,7 @@
 .sales-iv-qa > summary span { color: var(--gray); }
 .sales-iv-qa dl { display: grid; gap: 12px; margin: 10px 0; }
 .sales-iv-qa dt { font-weight: 600; }
-.sales-iv-qa dd { margin: 4px 0 0; white-space: pre-line; line-height: 1.7; overflow-wrap: anywhere; }
+.sales-iv-qa dd { margin: 4px 0 0; white-space: pre-line; line-height: 1.7; overflow-wrap: break-word; }
 
 .sales-iv-sales table td { vertical-align: top; line-height: 1.6; }
 .sales-iv-sales .linkish { padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: inherit; text-align: left; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
@@ -88,7 +88,7 @@
 .sales-iv-mail { margin-top: 12px; padding: 8px 10px; border-left: 3px solid #b7b7b7; background: var(--white); }
 .sales-iv-mail .sales-iv-note { margin: 4px 0; }
 .sales-iv-mail .links { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.sales-iv-mail .file { padding: 2px 8px; border-radius: 6px; background: #eeeeee; color: inherit; overflow-wrap: anywhere; }
+.sales-iv-mail .file { padding: 2px 8px; border-radius: 6px; background: #eeeeee; color: inherit; overflow-wrap: break-word; }
 .sales-iv-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; }
 .sales-iv-actions small { color: var(--gray); }
 
@@ -113,12 +113,12 @@
 .sales-iv-feed .facts { display: grid; gap: 2px; margin: 8px 0 0; }
 .sales-iv-feed .facts > div { display: grid; grid-template-columns: 84px 1fr; gap: 8px; }
 .sales-iv-feed .facts dt { color: var(--gray); }
-.sales-iv-feed .facts dd { margin: 0; white-space: pre-line; overflow-wrap: anywhere; line-height: 1.6; }
+.sales-iv-feed .facts dd { margin: 0; white-space: pre-line; overflow-wrap: break-word; line-height: 1.6; }
 .sales-iv-feed .input.post { flex: 1 1 200px; min-width: 160px; }
 .sales-iv-feeddetail { margin-top: 10px; }
 .sales-iv-qa-list { display: grid; gap: 10px; margin: 10px 0 0; }
 .sales-iv-qa-list dt { font-weight: 600; }
-.sales-iv-qa-list dd { margin: 4px 0 0; white-space: pre-line; line-height: 1.7; overflow-wrap: anywhere; }
+.sales-iv-qa-list dd { margin: 4px 0 0; white-space: pre-line; line-height: 1.7; overflow-wrap: break-word; }
 .sales-iv-list .sales-iv-row.static { cursor: default; }
 a.sales-iv-row { text-decoration: none; }
 @media (max-width: 700px) { .sales-iv-feed .facts > div { grid-template-columns: 1fr; gap: 0; } }
@@ -174,20 +174,20 @@ a.sales-iv-row { text-decoration: none; }
 .iv-dossier h4 { margin: 0 0 6px; font-size: var(--fs-sub); color: var(--tx-key, var(--v8-green)); }
 .iv-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px 14px; margin: 0; }
 .iv-facts dt, .iv-qa dt { color: var(--gray); }
-.iv-facts dd, .iv-qa dd { margin: 0; white-space: pre-wrap; word-break: break-word; }
+.iv-facts dd, .iv-qa dd { margin: 0; white-space: pre-wrap; word-break: keep-all; overflow-wrap: break-word; }
 .iv-qa { margin: 0; display: flex; flex-direction: column; gap: 10px; }
 .iv-qa .empty dd { color: var(--gray); }
 .iv-report { border-top: 1px solid var(--line); padding: 6px 0; }
 .iv-cmp-table-wrap { overflow-x: auto; }
 .iv-cmp-table { width: 100%; min-width: calc(180px + var(--n) * 220px); table-layout: fixed; margin-top: 8px; }
 .iv-cmp-table th:first-child { width: 180px; }
-.iv-cmp-table th, .iv-cmp-table td { vertical-align: top; white-space: pre-wrap; word-break: break-word; text-align: left; }
+.iv-cmp-table th, .iv-cmp-table td { vertical-align: top; white-space: pre-wrap; word-break: keep-all; overflow-wrap: break-word; text-align: left; }
 .iv-cmp-table thead th { position: sticky; top: 0; background: var(--white); }
 .iv-cmp-table thead th .icon-btn { margin-left: 4px; }
 .iv-cmp-table td.empty { color: var(--gray); }
 .iv-cmp-group td { background: #f0f0f0; font-weight: 600; }
 .iv-qview-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
 .iv-qview-list li { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--white); }
-.iv-qview-list p { margin: 6px 0 0; white-space: pre-wrap; word-break: break-word; }
+.iv-qview-list p { margin: 6px 0 0; white-space: pre-wrap; word-break: keep-all; overflow-wrap: break-word; }
 .iv-qview-list .t-cap { margin-left: 8px; }
 @media (max-width: 760px) { .iv-cmp-grid { grid-template-columns: 1fr; } .iv-cmp-pick { max-height: 240px; } }

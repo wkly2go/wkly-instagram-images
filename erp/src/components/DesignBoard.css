@@ -62,7 +62,7 @@
 .dbd-tabs button { flex: 1; padding: 9px 6px 7px; border: 0; border-bottom: 2px solid transparent; background: none; font-size: var(--fs-body); color: var(--gray); cursor: pointer; }
 .dbd-tabs button.on { color: var(--blue); font-weight: 600; border-bottom-color: var(--blue); }
 .dbd-pane { flex: 1; min-height: 0; overflow: auto; padding: 10px; display: flex; flex-direction: column; gap: 10px; }
-.dbd-h { font-size: var(--fs-sub); font-weight: 600; color: var(--v8-ink, #191919); overflow-wrap: anywhere; }
+.dbd-h { font-size: var(--fs-sub); font-weight: 600; color: var(--v8-ink, #191919); overflow-wrap: break-word; }
 .dbd-label { font-size: var(--fs-body); color: var(--gray); }
 .dbd-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .dbd-field .input, .dbd-field .select, .dbd-field .textarea, .dbd-pane > .input { width: 100%; min-width: 0; }
@@ -106,19 +106,19 @@
 .dbd-spec-detail { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 10px !important; background: var(--v8-bg, var(--v8-bg)); }
 .dbd-spec-head { display: flex; align-items: center; gap: 10px; }
 .dbd-spec-head div { display: flex; flex-direction: column; min-width: 0; font-size: var(--fs-body); }
-.dbd-spec-head b { font-weight: 600; overflow-wrap: anywhere; }
+.dbd-spec-head b { font-weight: 600; overflow-wrap: break-word; }
 .dbd-spec-head span { color: var(--gray); }
 .dbd-spec-detail dl { margin: 0; display: grid; gap: 3px; }
 .dbd-spec-detail dl div { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 8px; font-size: var(--fs-body); }
 .dbd-spec-detail dt { color: var(--gray); }
-.dbd-spec-detail dd { margin: 0; overflow-wrap: anywhere; }
+.dbd-spec-detail dd { margin: 0; overflow-wrap: break-word; }
 
 /* ── 댓글 ── */
 .dbd-notes { display: flex; flex-direction: column; gap: 8px; }
 .dbd-notes li { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: 10px !important; }
 .dbd-notes li.on { border-color: var(--blue); background: var(--v8-tint, var(--v8-tint)); }
 .dbd-notes li.done { opacity: .72; }
-.dbd-notes p { margin: 0; font-size: var(--fs-body); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
+.dbd-notes p { margin: 0; font-size: var(--fs-body); line-height: 1.5; white-space: pre-wrap; overflow-wrap: break-word; color: var(--ink); }
 .dbd-note-head { display: flex; align-items: center; gap: 8px; padding: 0; border: 0; background: none; text-align: left; font-size: var(--fs-body); color: var(--gray); cursor: pointer; }
 .dbd-note-head b { color: var(--ink); font-weight: 600; }
 .dbd-note-no { flex: none; display: grid; place-items: center; width: 22px; height: 22px; background: var(--pink); color: #fff; font-style: normal; font-weight: 600; font-size: var(--fs-body); border-radius: 50% !important; }
@@ -145,9 +145,9 @@
 .dbd-el { position: absolute; }
 .dbd-viewport.tool-select .dbd-el { cursor: move; }
 .dbd-viewport.tool-select .dbd-el.locked { cursor: default; }
-.dbd-text { width: 100%; height: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
-.dbd-note { width: 100%; height: 100%; padding: 18px 20px; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: 4px !important; box-shadow: 0 6px 16px rgba(21, 29, 24, .14); }
-.dbd-rect { display: flex; align-items: center; width: 100%; height: 100%; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: 10px !important; }
+.dbd-text { width: 100%; height: 100%; white-space: pre-wrap; overflow-wrap: break-word; }
+.dbd-note { width: 100%; height: 100%; padding: 18px 20px; overflow: hidden; white-space: pre-wrap; overflow-wrap: break-word; border-radius: 4px !important; box-shadow: 0 6px 16px rgba(21, 29, 24, .14); }
+.dbd-rect { display: flex; align-items: center; width: 100%; height: 100%; overflow: hidden; white-space: pre-wrap; overflow-wrap: break-word; border-radius: 10px !important; }
 .dbd-rect span { width: 100%; padding: 8px 14px; }
 .dbd-ph { font-style: normal; opacity: .42; }
 .dbd-inline { display: block; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; outline: 2px solid var(--blue); outline-offset: 2px; resize: none; overflow: hidden; font-family: inherit; background: rgba(255, 255, 255, .92); border-radius: 4px !important; }

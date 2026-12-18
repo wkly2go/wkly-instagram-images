@@ -536,7 +536,7 @@ function FragmentRows({ r, open, onToggle, dir, today, onCopy }: { r: ReturnType
             <div className="acct-row">
               {r.items.map(i => (
                 <span key={i.inv.id} className="acct-tag">
-                  {i.inv.write_date} · {i.inv.item ?? '계산서'} · {i.left.toLocaleString('ko-KR')}원{i.inv.settled ? ` (받은 ${Number(i.inv.settled).toLocaleString('ko-KR')})` : ''}
+                  {i.inv.write_date} · {i.inv.item ?? '계산서'} · {i.left.toLocaleString('ko-KR')}{i.inv.settled ? ` (받은 ${Number(i.inv.settled).toLocaleString('ko-KR')})` : ''}
                 </span>
               ))}
               {dir === '매출' && (

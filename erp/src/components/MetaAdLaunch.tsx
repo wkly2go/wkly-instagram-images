@@ -10,7 +10,7 @@ import { dateTimeLabel } from '../lib/date'
 import type { MetaDraft } from '../lib/adAutopilotApi'
 import { ask } from './Ask'
 
-const won = (n: number | null) => (n == null ? '총예산' : `하루 ${n.toLocaleString('ko-KR')}원`)
+const won = (n: number | null) => (n == null ? '총예산' : `하루 ${n.toLocaleString('ko-KR')}`) // 금액은 숫자와 콤마만
 
 export function MetaAdLaunch({ campaignId, ready, title }: { campaignId: string; ready: boolean; title: string }) {
   const { api, toast } = useApp()

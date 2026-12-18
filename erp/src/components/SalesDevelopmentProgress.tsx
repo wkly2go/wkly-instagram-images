@@ -8,7 +8,7 @@ export function SalesDevelopmentProgress(){
    <summary>
     <strong>영업 자동화 개발 <b>{progress.percent}% 완료 · {progress.remaining}% 남음</b></strong>
     <span className="sales-development-meter" aria-hidden="true"><span style={{width:`${progress.percent}%`}}/></span>
-    <span>{checkpoint.status} · 목표 {checkpoint.targetPercent}%까지 {target.remainingGates}개 기준 남음</span><span className="sales-development-toggle">진행 내역</span>
+    <span>{checkpoint.status} · 목표 <span className="nowrap">{checkpoint.targetPercent}%까지</span> {target.remainingGates}개 기준 남음</span><span className="sales-development-toggle">진행 내역</span>
    </summary>
    <div className="sales-development-details">
     <p><strong>최근 저장된 개발 상태</strong> · <time dateTime={checkpoint.updatedAt}>{new Date(checkpoint.updatedAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})}</time> (한국 시간)</p>

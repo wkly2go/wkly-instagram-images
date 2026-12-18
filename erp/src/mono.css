@@ -432,7 +432,7 @@ html:not([data-theme="dark"]) button.item:is(.active, .on) { box-shadow: none; b
 @media print { [data-card-fold="1"] > :not(:first-child), [data-card-hidden="1"] { display: revert !important; } }
 
 /* 제목 줄 없는 묶음 접기(숫자 카드 줄 · 오른쪽 일정 칸): 이름 띠를 눌러 접고 폄 */
-[data-fold-group]::before { content: '▾  ' attr(data-fold-label); display: block; grid-column: 1 / -1; flex: 0 0 100%; width: 100%; padding: 6px 4px; color: var(--tx-sub, #6b6d72); font-size: var(--fs-body); font-weight: 600; cursor: pointer; user-select: none; }
+[data-fold-group]::before { content: '▾  ' attr(data-fold-label); display: block; grid-column: 1 / -1; flex: 0 0 auto; width: 100%; padding: 6px 4px; color: var(--tx-sub, #6b6d72); font-size: var(--fs-body); font-weight: 600; cursor: pointer; user-select: none; }
 [data-fold-group="1"]::before { content: '▸  ' attr(data-fold-label); }
 [data-fold-group]:hover::before { color: var(--v9-ink, #5a5f69); }
 [data-fold-group="1"] > * { display: none !important; }
@@ -930,7 +930,7 @@ html:not([data-theme="dark"]) .topbar .top-logo { position: relative; isolation:
 .cam-sheet { position: fixed; left: 8px; right: 8px; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); z-index: 60; display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--fx-stroke-strong); border-radius: 8px; background: var(--nm-face); box-shadow: var(--fx-card); }
 .cam-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .cam-row .select { flex: 1 1 0; min-width: 0; }
-.cam-text { flex: 1 1 0; min-width: 0; font-size: var(--fs-body); color: var(--tx-title); overflow-wrap: anywhere; }
+.cam-text { flex: 1 1 0; min-width: 0; font-size: var(--fs-body); color: var(--tx-title); overflow-wrap: break-word; }
 .cam-label { flex: none; font-size: var(--fs-body); color: var(--tx-sub); }
 .cam-state { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border: 1px solid var(--fx-stroke); border-radius: 6px; color: var(--tx-body); }
 .cam-state.fail { color: var(--red); border-color: var(--red); }

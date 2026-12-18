@@ -20,7 +20,7 @@ html[data-theme="dark"] .dpk { padding: 12px; border-radius: 12px !important; ba
 
 .dpl-target { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; }
 .dpl-target .dpl-chips { flex: 1 1 auto; }
-.dpl-hint { flex: 1 1 100%; color: var(--dpl-sub); line-height: 1.45; overflow-wrap: anywhere; }
+.dpl-hint { flex: 1 1 100%; color: var(--dpl-sub); line-height: 1.45; overflow-wrap: break-word; }
 .dpl-hint b { color: var(--lx-title); font-weight: 600; }
 .dpl-hint.warn { color: var(--lx-title); }
 
@@ -66,10 +66,10 @@ html[data-theme="dark"] .dpk { padding: 12px; border-radius: 12px !important; ba
 .dpl-card.off .dpl-sw { opacity: 0.5; }
 .dpl-card.off .dpl-txt { opacity: 0.62; }
 .dpl-txt { display: flex; flex-direction: column; gap: 1px; min-width: 0; padding: 6px 8px 7px; line-height: 1.35; }
-.dpl-txt b { color: var(--lx-title); font-weight: 600; overflow-wrap: anywhere; }
-.dpl-txt .nm { display: -webkit-box; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.dpl-txt b { color: var(--lx-title); font-weight: 600; overflow-wrap: break-word; }
+.dpl-txt .nm { display: -webkit-box; overflow: hidden; overflow-wrap: break-word; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 .dpl-txt .nm.strong { color: var(--lx-title); font-weight: 600; }
-.dpl-txt i { color: var(--dpl-sub); font-style: normal; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.dpl-txt i { color: var(--dpl-sub); font-style: normal; font-variant-numeric: tabular-nums; overflow-wrap: break-word; }
 .dpl-ico { display: grid; place-items: center; height: 46px; border-bottom: 1px solid var(--line); background: var(--paper); }
 .dpl-card.fix.on .dpl-ico { background: var(--lx-tint); }
 
@@ -127,7 +127,7 @@ html[data-theme="dark"] .dpk { padding: 12px; border-radius: 12px !important; ba
 .dpk-drop.over { border-color: var(--dpk-green); background: var(--lx-tint); }
 .dpk-drop > svg { flex: none; color: var(--dpk-green); }
 .dpk-drop-text { display: flex; flex: 1 1 200px; flex-direction: column; gap: 2px; min-width: 0; line-height: 1.45; }
-.dpk-drop-text b { color: var(--lx-title); font-weight: 600; overflow-wrap: anywhere; }
+.dpk-drop-text b { color: var(--lx-title); font-weight: 600; overflow-wrap: break-word; }
 .dpk-drop-text span { color: var(--dpk-sub); }
 .dpk-file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .dpk-error { padding: 9px 12px; border: 1px solid var(--red); border-radius: 8px !important; background: var(--white); color: var(--red); line-height: 1.55; }
@@ -182,7 +182,7 @@ html[data-theme="dark"] .dpk { padding: 12px; border-radius: 12px !important; ba
 .dpk-menu > button span { color: var(--lx-sub); }
 .dpk-how { margin: 4px 2px 2px; padding: 9px 11px; border-radius: 8px !important; background: var(--lx-tint); line-height: 1.55; }
 .dpk-how.err { background: var(--white); border: 1px solid var(--red); color: var(--red); }
-.dpk-how b { color: var(--lx-title); font-weight: 600; overflow-wrap: anywhere; }
+.dpk-how b { color: var(--lx-title); font-weight: 600; overflow-wrap: break-word; }
 .dpk-how ol { margin: 4px 0; padding-left: 18px; }
 .dpk-how span { color: var(--lx-sub); }
 .dpk-how code { display: block; margin-top: 3px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px !important; background: var(--white); color: var(--lx-title); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--fs-body); overflow-wrap: anywhere; }

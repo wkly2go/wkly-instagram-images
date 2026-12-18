@@ -10,13 +10,13 @@
 .ivf-q-head strong { font-size: var(--fs-sub); font-weight: 600; color: var(--tx-title, #191919); }
 .ivf-q-head em { font-style: normal; font-weight: 600; color: #a5281b; background: #fde8e4; border-radius: 999px !important; padding: 0 8px; }
 .ivf-q-head i { font-style: normal; color: var(--v9-accent); background: var(--v9-accent-tint); border-radius: 999px !important; padding: 0 8px; }
-.ivf-q-body { margin: 8px 0 0; line-height: 1.7; color: var(--tx-body, #262626); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ivf-q-body { margin: 8px 0 0; line-height: 1.7; color: var(--tx-body, #262626); white-space: pre-wrap; overflow-wrap: break-word; }
 .ivf-q-help { margin: 6px 0 0; line-height: 1.6; color: var(--tx-sub, #585858); }
 .ivf-q textarea { display: block; width: 100%; margin-top: 12px; padding: 12px; border: 1px solid var(--v8-line-2, #cccccc); border-radius: 8px !important; background: #fdfcfa; color: inherit; font: inherit; line-height: 1.7; resize: vertical; min-height: 132px; box-sizing: border-box; }
 .ivf-q textarea:focus-visible { outline: 2px solid var(--tx-key, var(--v8-green)); outline-offset: 1px; background: var(--nm-face, #fff); }
 .ivf-count { margin-top: 4px; text-align: right; color: var(--tx-sub, #585858); }
 .ivf-count.short { color: #7a5b00; }
-.ivf-answer { margin-top: 12px; padding: 12px; border-radius: 8px !important; background: var(--v8-bg); line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ivf-answer { margin-top: 12px; padding: 12px; border-radius: 8px !important; background: var(--v8-bg); line-height: 1.7; white-space: pre-wrap; overflow-wrap: break-word; }
 .ivf-answer.none { color: var(--tx-sub, #585858); }
 .ivf-opts { display: grid; gap: 6px; margin-top: 12px; }
 .ivf-opts label { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 12px; border: 1px solid var(--v8-line-2, #cccccc); border-radius: 8px !important; background: #fdfcfa; cursor: pointer; }
@@ -24,4 +24,4 @@
 .ivf-opts input { flex: none; width: 18px; height: 18px; accent-color: var(--v8-green); }
 .ivf-opts input:disabled + span { color: var(--tx-body, #262626); }
 .ivf-q-error { margin: 10px 0 0; color: #a5281b; font-weight: 600; }
-.ivf-body { word-break: keep-all; overflow-wrap: anywhere; }
+.ivf-body { word-break: keep-all; overflow-wrap: break-word; }
