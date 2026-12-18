@@ -52,7 +52,7 @@
 .ads-empty.compact { padding: 20px 16px; }
 .ads-workspace .kpis { gap: 12px; }
 .ads-workspace .kpi { min-width: 0; padding: 16px; border: 1px solid var(--line); border-top: 3px solid var(--acid); background: var(--white); }
-.ads-workspace .kpi .v { font-size: var(--fs-num); overflow-wrap: anywhere; }
+.ads-workspace .kpi .v { font-size: var(--fs-num); overflow-wrap: break-word; }
 .ads-comparison-note { margin-top: -7px; }
 .ads-workspace .ad-report-card { text-align: left; padding: 14px 16px; border: 1px solid var(--acid); border-left: 4px solid var(--blue); gap: 8px; }
 .ads-workspace .ad-report-card > .row { flex-wrap: wrap; }
@@ -67,7 +67,7 @@
 .ads-details-chevron { flex-shrink: 0; transition: transform .15s; }
 details[open] > summary > .ads-details-chevron { transform: rotate(180deg); }
 .ads-attention-list { border-top: 1px solid var(--ink-soft); padding: 2px 14px; }
-.ads-attention-list > div { display: flex; flex-direction: column; gap: 3px; padding: 10px 0; border-bottom: 1px solid #efe6d7; font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.ads-attention-list > div { display: flex; flex-direction: column; gap: 3px; padding: 10px 0; border-bottom: 1px solid #efe6d7; font-size: var(--fs-sm); overflow-wrap: break-word; }
 .ads-attention-list > div:last-child { border-bottom: 0; }
 .ads-attention-list strong { color: var(--blue); }
 .ads-disclosure > .ad-multiples { padding: 14px; border-top: 1px solid var(--line); }
@@ -94,11 +94,11 @@ details[open] > summary > .ads-details-chevron { transform: rotate(180deg); }
 .ads-report-list-title { display: flex; justify-content: space-between; padding: 10px 12px; border-bottom: 1px solid var(--line); background: var(--paper); font-size: var(--fs-sm); }
 .ads-report-list button { display: flex; flex-direction: column; gap: 5px; width: 100%; padding: 12px; border: 0; border-bottom: 1px solid var(--line); border-left: 3px solid transparent; background: var(--white); text-align: left; cursor: pointer; }
 .ads-report-list button:last-child { border-bottom: 0; }
-.ads-report-list button strong { color: var(--blue); font-size: var(--fs-sm); line-height: 1.6; overflow-wrap: anywhere; }
+.ads-report-list button strong { color: var(--blue); font-size: var(--fs-sm); line-height: 1.6; overflow-wrap: break-word; }
 .ads-report-list button:hover { background: var(--paper); }
 .ads-report-list button.active { background: var(--blue-tint); border-left-color: var(--blue); }
 .ads-report-picker { display: none; }
-.ads-report-paper { min-width: 0; overflow-wrap: anywhere; }
+.ads-report-paper { min-width: 0; overflow-wrap: break-word; }
 .ads-report-paper > h2 { color: var(--blue); margin: 8px 0 6px; font-size: var(--fs-title); line-height: 1.6; }
 .ads-report-paper pre { white-space: pre-wrap; }
 .ads-report-paper table { display: block; overflow-x: auto; max-width: 100%; }
@@ -154,7 +154,7 @@ details[open] > summary > .ads-details-chevron { transform: rotate(180deg); }
 .seo-detail { display: grid; gap: 12px; }
 .seo-detail dl { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 6px 12px; margin: 0; font-size: var(--fs-sm); }
 .seo-detail dt { color: var(--blue); font-weight: 600; }
-.seo-detail dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink, inherit); }
+.seo-detail dd { margin: 0; white-space: pre-wrap; overflow-wrap: break-word; color: var(--ink, inherit); }
 @media (max-width: 800px) { .seo-detail dl { grid-template-columns: 1fr; gap: 2px; } .seo-detail dd { margin-bottom: 6px; } }
 /* 소재 이미지가 없을 때의 페이지 미리보기: 화면 위쪽부터 보이게 */
 .ad-creative img.preview { object-position: top center; }
@@ -191,7 +191,7 @@ details[open] > summary > .ads-details-chevron { transform: rotate(180deg); }
 .adteam-chip.wait { background: var(--v9-accent-tint); color: var(--tx-sub); }
 .adteam-chip.off { background: #fbe6e2; color: var(--red); }
 .adteam-sum { margin: 6px 0 0; white-space: pre-line; color: var(--gray); line-height: 1.6; }
-.adteam-body { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); overflow-wrap: anywhere; }
+.adteam-body { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); overflow-wrap: break-word; }
 .adteam-decide { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
 .adteam-decide .input { flex: 1 1 240px; min-width: 0; }
 .adteam-note.warn { color: var(--red); }

@@ -664,7 +664,7 @@ function RulesForm({ project }: { project: DesignProject }) {
   }
   return (
     <details className="design-rules">
-      <summary>합계 방식 · {saved.fee_mode === 'agency_fee' ? `대행 수수료 ${pct(saved.agency_fee_rate)}%` : saved.fee_mode === 'overhead_profit' ? '공과잡비 + 기업이윤' : '회사 공통 규칙'}{saved.total_rounding_unit ? ` · ${Number(saved.total_rounding_unit).toLocaleString('ko-KR')}원 미만 절삭` : ''}</summary>
+      <summary>합계 방식 · {saved.fee_mode === 'agency_fee' ? `대행 수수료 ${pct(saved.agency_fee_rate)}%` : saved.fee_mode === 'overhead_profit' ? '공과잡비 + 기업이윤' : '회사 공통 규칙'}{saved.total_rounding_unit ? ` · ${Number(saved.total_rounding_unit).toLocaleString('ko-KR')} 미만 절삭` : ''}</summary>
       <div className="design-rules-body">
         <Field label="합계 방식">
           <select className="select" value={mode} onChange={e => setMode(e.target.value as typeof mode)}>

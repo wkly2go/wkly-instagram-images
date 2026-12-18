@@ -11,7 +11,7 @@ import { byMonth, monthKey, monthStage, shiftDate, shiftMonth } from '../lib/mon
 import { VAT_MODES, loadVatModes, saveVatMode, vatFromInput, vatInputValue, vatModeOf, vatSwitch, type VatMode } from '../lib/vatMode'
 import { midRenames, sortMids } from '../lib/midOrder'
 import { inclFromSupply, supplyFromIncl, vendorContract } from '../lib/vendorContract'
-import { loadVendorSort, nextSort, saveVendorSort, softBreaks, sortVendors, type VendorSort } from '../lib/vendorSort'
+import { loadVendorSort, nextSort, saveVendorSort, settledLast, softBreaks, sortVendors, type VendorSort } from '../lib/vendorSort'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Copy, FileText, Plus, Trash2, Upload, X } from 'lucide-react'
 import { useAction, useApp, useAsync } from '../lib/app'
@@ -21,7 +21,7 @@ import { uploadLarge } from '../lib/gdrive'
 import { clientEstimates, docLabel, vendorDocName, vendorEstimates } from '../lib/vendorDocs'
 import { manwon, todayKey } from '../lib/date'
 import { commaInput } from '../lib/moneyInput'
-import { BASE_LISTS, NET_LIST, lineDate, lineDraft, listForStore, netStoreName, sameLine, splitLists, type ListDef, type ListGroup } from '../lib/vendorList'
+import { BASE_LISTS, NET_LIST, lineDate, lineDraft, listForStore, netStoreName, quickCategory, sameLine, splitLists, type ListDef, type ListGroup } from '../lib/vendorList'
 import { RECEIPT_ACCEPT, parseReceipt, receiptLines } from '../lib/receiptRead'
 import { PURCHASE_LIST_ACCEPT, PURCHASE_LIST_FILE, purchaseLinesFromFile, purchaseStore } from '../lib/purchaseList'
 import { VendorListPanel } from './VendorListPanel'
@@ -119,7 +119,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
       if (!g.id) throw new Error('올린 뒤 파일 정보를 받지 못했습니다.')
       await api.inboxUploadDone(projectId, { file_id: g.id, folder_id: s.folder_id, kind: s.kind, name: file.name })
       const docId = await api.addProjectDoc({ project_id: projectId, kind: '견적서', name: ours ? file.name : vendorDocName(payee, file.name), url: g.webViewLink ?? `https://drive.google.com/file/d/${g.id}/view` })
-      // 업체 견적서의 품목 줄 = 실행 원가 · 발주처는 그 업체 → 현장 발주 리스트에 넣음 (2026-12-03) · 우리 견적서는 견적 금액으로
+      // 업체 견적서의 품목 줄 = 그 업체의 견적 금액 · 업체명은 그 업체 → 발주 리스트에 넣음 (2026-12-03 · 2026-12-17 실행 칸 삭제)
       const note = await saveOrderList(api, projectId, docId, file, ours ? null : payee, toast)
       setDocTick(t => t + 1)
       bump()
@@ -586,10 +586,12 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
     const contract = parseMoney(d.contract)
     if (!payee || (!amount && !contract && !d.memo.trim())) return
     if (d.dir === '수금' && !amount) return
+    // 퀵비는 운영비 (2026-12-17 대표 '퀵비는 운영비 항목에 포함시켜') — 공사구분을 운영비로 저장해 운영비 묶음에 들어감
+    const cat = quickCategory(d.dir, { payee, title: d.title, category: d.category })
     const ok = await run(async () => {
       let lineId: string | null = null
       if (d.dir === '지급' && (contract || d.memo.trim())) {
-        const l = await api.saveBudgetLine({ project_id: projectId, category: d.category.trim() || '미분류', payee, item: d.title.trim() || null, budget_amount: 0, sort_order: lines.length + 1, contract_amount: contract ? supplyFromIncl(contract) : null, memo: d.memo.trim() || null })
+        const l = await api.saveBudgetLine({ project_id: projectId, category: cat || '미분류', payee, item: d.title.trim() || null, budget_amount: 0, sort_order: lines.length + 1, contract_amount: contract ? supplyFromIncl(contract) : null, memo: d.memo.trim() || null })
         lineId = l.id
       }
       if (amount) {
@@ -598,7 +600,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
           project_id: projectId,
           direction: d.dir,
           payee,
-          category: d.dir === '수금' ? categoryForDirection('수금', d.category) : d.category.trim() || null,
+          category: d.dir === '수금' ? categoryForDirection('수금', d.category) : cat,
           title: d.title.trim() || payee,
           contract_type: type,
           bank_name: d.bank.trim() || null,
@@ -614,7 +616,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
           memo: d.dir === '수금' ? d.memo.trim() || null : null,
         })
       }
-    }, `${payee}을(를) 협력업체에 넣었습니다.`)
+    }, d.dir === '지급' && cat === '운영비' && cat !== d.category.trim() ? `${payee}을(를) 운영비에 넣었습니다.` : `${payee}을(를) 협력업체에 넣었습니다.`)
     if (ok) setD(blank)
   }
   const enter = (e: React.KeyboardEvent) => e.key === 'Enter' && (e.preventDefault(), (e.target as HTMLElement).blur(), void add())
@@ -645,7 +647,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
     const name = prefix == null ? '계산서' : prefix
     const up = proofUp?.id === cur.id
     return (
-      <span key={cur.id} className={`vs-chk vs-tax${on ? ' on' : isDone(cur) ? ' miss' : ''}`} onClick={e => e.stopPropagation()}>
+      <span key={`tax-${cur.id}`} className={`vs-chk vs-tax${on ? ' on' : isDone(cur) ? ' miss' : ''}`} onClick={e => e.stopPropagation()}>
         <label title={on ? `${label} 계산서 ${yes}${cur.tax_invoice_date ? ` ${cur.tax_invoice_date}` : ''} · 체크를 풀면 표시를 지움` : `${label} 계산서 ${v.dir === '수금' ? '아직 발행 안 함' : '아직 못 받음'} · ${v.dir === '수금' ? '발행했으면' : '받았으면'} 체크`}>
           <input type="checkbox" checked={on} disabled={busy}
             aria-label={`${v.payee} ${label} 계산서 ${yes}`}
@@ -673,7 +675,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
     const on = !!cur.card_paid
     const billed = !v.contractType || v.contractType === '세금계산서' || v.contractType === '계산서'
     return (
-      <span key={cur.id} className={`vs-chk vs-card${on ? ' on' : ''}${prefix == null ? ' vs-tax' : ''}`} onClick={e => e.stopPropagation()}>
+      <span key={`card-${cur.id}`} className={`vs-chk vs-card${on ? ' on' : ''}${prefix == null ? ' vs-tax' : ''}`} onClick={e => e.stopPropagation()}>
         <label title={on ? `${label} 카드결제 · 체크를 풀면 표시를 지움` : `${label} 카드로 ${v.dir === '수금' ? '받았으면' : '결제했으면'} 체크`}>
           <input type="checkbox" checked={on} disabled={busy} aria-label={`${v.payee} ${label} 카드결제`}
             onChange={e => {
@@ -813,6 +815,429 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
       {node}
     </label>
   )
+  /** 계약만큼 다 주고받은 매입 업체 (매출 발주처 줄은 늘 위) */
+  const settledVendor = (v: Vendor) => v.dir !== '수금' && !!v.contract && Math.round((v.paid / v.contract) * 100) >= 100
+  const vendorRow = (v: Vendor) => {
+    const rate = v.contract ? Math.round((v.paid / v.contract) * 100) : null
+    const open = openKey === v.key
+    const rowKey = `${v.key}:${v.items.map(p => p.updated_at).join()}:${v.line?.updated_at ?? ''}`
+    const est = estOf(v)
+    const bb = bankbooks[payeeKey(v.payee)]
+    const kind = [...new Set([v.category, v.title !== v.payee ? v.title : null, v.contractType].filter(Boolean))].join(' · ')
+    const tax = wide ? taxItems(v) : []
+    const card = wide ? cardItems(v) : []
+    return (
+      <Fragment key={rowKey}>
+        <tr className={`vs-row ${v.dir === '수금' ? 'vs-in' : 'vs-out'}${open ? ' open' : ''}${rate != null && rate >= 100 ? ' vs-settled' : ''}`} onClick={() => setOpenKey(open ? null : v.key)}>
+          <td>
+            <span className={`vs-dir ${v.dir === '수금' ? 'in' : 'out'}`}>{v.dir === '수금' ? '매출' : '매입'}</span>
+          </td>
+          {wide ? (
+            <>
+              <td className="vs-c-name">
+                <button type="button" className="vs-name-link" onClick={e => (e.stopPropagation(), showPanel(), openVendor({ name: v.payee, clientId: v.items.find(live)?.client_id ?? null }))} title={`${v.payee} 상세 (오른쪽 칸)`}>
+                  {v.payee}
+                </button>
+                {rate != null && rate >= 100 && <b className="vs-alldone">완료</b>}
+              </td>
+              <td className="vs-c-txt" title={v.category ?? undefined}>{v.category ? <span className="vs-clamp">{softBreaks(v.category)}</span> : <span className="vs-empty">–</span>}</td>
+              <td className="vs-c-txt" title={v.title !== v.payee ? v.title : undefined}>{v.title && v.title !== v.payee ? <span className="vs-clamp">{softBreaks(v.title)}</span> : <span className="vs-empty">–</span>}</td>
+              <td className="vs-c-txt">{v.contractType ? softBreaks(v.contractType) : <span className="vs-empty">–</span>}</td>
+              <td className="vs-c-acc">
+                {v.account || bb ? (
+                  <>
+                    <span className="vs-bank">
+                      {[v.bank, holderShown(v) ? `(${holderShown(v)})` : null].filter(Boolean).join(' ')}
+                      {bb && (
+                        <button type="button" className="vs-est" title={`통장사본 열기 — ${docLabel(bb.name ?? '통장사본')}`} onClick={e => (e.stopPropagation(), openLink(bb.url))}>
+                          통장
+                        </button>
+                      )}
+                    </span>
+                    {v.account && (
+                      <button type="button" className="vs-acc" title={`${accText(v)} — 누르면 계좌번호 복사`} onClick={e => copyAcc(e, v)}>
+                        {v.account}
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <span className="vs-empty">–</span>
+                )}
+              </td>
+              <td className="vs-c-est">
+                <span className={`vs-chk${est[0] ? ' on' : ''}`} onClick={e => e.stopPropagation()}>
+                  <label title={est[0] ? `견적서 있음 — ${docLabel(est[0].name)}${est.length > 1 ? ` 외 ${est.length - 1}개` : ''}` : `${v.payee} 견적서가 아직 없습니다 — 올리면 체크됩니다`}>
+                    <input type="checkbox" checked={!!est[0]} disabled={estUp != null} aria-label={`${v.payee} 견적서 ${est[0] ? '있음' : '없음'}`}
+                      onChange={() => (est[0] ? openLink(est[0].url) : ((clientRow.current = v.dir === '수금'), (estFor.current = v.payee), estPick.current?.click()))} />
+                  </label>
+                  {est[0] ? (
+                    <button type="button" className="vs-est" title={`견적서 열기 — ${docLabel(est[0].name)}${est.length > 1 ? ` (외 ${est.length - 1}개는 줄을 펼치면 보임)` : ''}`} onClick={() => openLink(est[0].url)}>
+                      열기{est.length > 1 ? ` ${est.length}` : ''}
+                    </button>
+                  ) : (
+                    <button type="button" className="vs-up" disabled={estUp != null} title={`${v.payee} 견적서 올리기 — 누르면 파일을 고름`} onClick={() => ((clientRow.current = v.dir === '수금'), (estFor.current = v.payee), estPick.current?.click())}>
+                      {estUp?.payee === v.payee ? `${Math.round(estUp.ratio * 100)}%` : '올리기'}
+                    </button>
+                  )}
+                </span>
+              </td>
+              <td className="vs-c-tax">
+                {tax.length ? (
+                  tax.map(x => taxBtn(v, x.label, x.cur, tax.length > 1 ? x.label : ''))
+                ) : v.contractType && v.contractType !== '세금계산서' && v.contractType !== '계산서' ? (
+                  <span className="vs-none-tax">해당 없음</span>
+                ) : (
+                  <span className="vs-empty">–</span>
+                )}
+              </td>
+              <td className="vs-c-tax vs-c-card">
+                {card.length ? card.map(x => cardBtn(v, x.label, x.cur, x.label)) : <span className="vs-empty">–</span>}
+              </td>
+            </>
+          ) : (
+          <td className="vs-who">
+            {/* 2026-12-12 '간결하게 · 가로 세로 정렬': line 1 = name + kind (same words shown once), line 2 = account + papers */}
+            <span className="vs-l1">
+              <button type="button" className="vs-name-link" onClick={e => (e.stopPropagation(), showPanel(), openVendor({ name: v.payee, clientId: v.items.find(live)?.client_id ?? null }))} title={`${v.payee} 상세 (오른쪽 칸)`}>
+                {v.payee}
+              </button>
+              {rate != null && rate >= 100 && <b className="vs-alldone">완료</b>}
+              <em className="vs-kind" title={kind}>{kind}</em>
+            </span>
+            {(v.account || bankbooks[payeeKey(v.payee)] || est[0]) && (
+              <span className="vs-l2">
+              {/* 계좌번호 바로 보기 · 누르면 복사 (대표 지시 2026-11-06 "계좌번호도 외부에 노출" → 업체 이름 같은 줄 오른쪽) */}
+              {v.account && (
+                <button
+                  type="button"
+                  className="vs-acc"
+                  title={`${[v.bank, v.account, v.holder ? `예금주 ${v.holder}` : null].filter(Boolean).join(' · ')} — 누르면 계좌번호 복사`}
+                  onClick={e => {
+                    e.stopPropagation()
+                    void navigator.clipboard?.writeText(v.account!.replace(/[^\d-]/g, '')).then(
+                      () => toast(`${v.payee} 계좌번호를 복사했습니다.`),
+                      () => toast(v.account!),
+                    )
+                  }}
+                >
+                  {/* 예금주는 업체 이름과 다를 때만 (같으면 마우스를 올리면 보임) */}
+                  {[v.bank, v.account, v.holder && !norm(v.holder).includes(norm(v.payee)) && !norm(v.payee).includes(norm(v.holder)) ? `(${v.holder})` : null].filter(Boolean).join(' ')}
+                  <Copy size={11} />
+                </button>
+              )}
+              {bankbooks[payeeKey(v.payee)] && (
+                <button type="button" className="vs-est" title={`통장사본 열기 — ${docLabel(bankbooks[payeeKey(v.payee)].name ?? '통장사본')}`} onClick={e => (e.stopPropagation(), openLink(bankbooks[payeeKey(v.payee)].url))}>
+                  <FileText size={11} /> 통장
+                </button>
+              )}
+              {est[0] && (
+                <button type="button" className="vs-est" title={`견적서 열기 — ${docLabel(est[0].name)}${est.length > 1 ? ` (외 ${est.length - 1}개는 줄을 펼치면 보임)` : ''}`} onClick={e => (e.stopPropagation(), openLink(est[0].url))}>
+                  <FileText size={11} /> 견적{est.length > 1 ? ` ${est.length}` : ''}
+                </button>
+              )}
+              </span>
+            )}
+          </td>
+          )}
+          <td className="num">{v.contract ? (
+            <div className="vs-contract">
+              <span title={v.dir === '수금' ? '부가세 별도(공급가)' : '부가세 포함'}>계약 <b className="vs-money">{manwon(v.contract)}</b></span>
+              <span className={`vs-remain${v.contract - v.paid > 0 ? '' : ' zero'}`}>잔금 <b className="vs-money">{manwon(Math.max(0, v.contract - v.paid)) || '0'}</b></span>
+            </div>
+          ) : <span className="vs-empty">–</span>}</td>
+          {stages.map(s => {
+            const cur = pick(v, s.key)
+            const st = !cur ? '' : isDone(cur) ? ' st-done' : isToday(cur) ? ' st-today' : isLate(cur) ? ' st-late' : ' st-plan'
+            return (
+              <td key={s.key} className={`num${st}`}>
+                {s.key === 'midLast' && v.mids.length > 1 && <em className="vs-midn">{v.mids.length}차 · 앞 {v.mids.length - 1}건 접음</em>}
+                {stageSum(v, s.key === 'midLast' ? `중도금 ${v.mids.length}차` : s.label, cur, !wide)}
+              </td>
+            )
+          })}
+          <td className="vs-caret">{open ? '▴' : '▾'}</td>
+        </tr>
+        {open && (
+          <tr className={`vs-edit ${v.dir === '수금' ? 'vs-in' : 'vs-out'}`}>
+            <td colSpan={span}>
+              <div className="vf">
+                <div className="vf-grid">
+                  {field(
+                    '구분',
+                    <select className="input" defaultValue={v.dir} onChange={e => saveVendor(v, { direction: e.target.value as Payment['direction'], category: categoryForDirection(e.target.value, v.category) })} disabled={!v.items.length}>
+                      <option value="지급">매입</option>
+                      <option value="수금">매출</option>
+                    </select>,
+                  )}
+                  {field('공사구분', <input className="input" list="vs-cat" defaultValue={v.category ?? ''} onBlur={e => e.target.value.trim() !== (v.category ?? '') && saveVendor(v, { category: e.target.value.trim() || null })} onKeyDown={blurOnEnter} />)}
+                  {field('업체명', <input className="input" list="vs-payee" defaultValue={v.payee} onBlur={e => e.target.value.trim() && e.target.value.trim() !== v.payee && saveVendor(v, { payee: e.target.value.trim() })} onKeyDown={blurOnEnter} />)}
+                  {field('항목', <input className="input" defaultValue={v.title} onBlur={e => e.target.value.trim() && e.target.value.trim() !== v.title && saveVendor(v, { title: e.target.value.trim() })} onKeyDown={blurOnEnter} />, true)}
+                  {field(
+                    '계약형태',
+                    <select className="input" defaultValue={v.contractType ?? ''} onChange={e => saveVendor(v, { contract_type: (e.target.value || null) as Payment['contract_type'] })} disabled={!v.items.length}>
+                      <option value="">선택</option>
+                      {CONTRACT_TYPES.map(t => (
+                        <option key={t}>{t}</option>
+                      ))}
+                    </select>,
+                  )}
+                  {field('계약금', <input className="input num" inputMode="numeric" onInput={commaInput} defaultValue={money(v.contract)} onBlur={e => { const n = parseMoney(e.target.value) || null; if (n !== v.contract) saveContract(v, { contract_amount: n }) }} onKeyDown={blurOnEnter} />)}
+                  {field('은행', <input className="input" defaultValue={v.bank ?? ''} onBlur={e => e.target.value.trim() !== (v.bank ?? '') && saveVendor(v, { bank_name: e.target.value.trim() || null })} onKeyDown={blurOnEnter} />)}
+                  {field('계좌번호', <input className="input mono" defaultValue={v.account ?? ''} onBlur={e => e.target.value.trim() !== (v.account ?? '') && saveVendor(v, { account_no: e.target.value.trim() || null })} onKeyDown={blurOnEnter} />)}
+                  {field('예금주', <input className="input" defaultValue={v.holder ?? ''} onBlur={e => e.target.value.trim() !== (v.holder ?? '') && saveVendor(v, { account_holder: e.target.value.trim() || null })} onKeyDown={blurOnEnter} />)}
+                  {field(
+                    '비고',
+                    <input
+                      className="input"
+                      defaultValue={(v.dir === '수금' ? v.items.find(live)?.memo : v.line?.memo) ?? ''}
+                      onBlur={e => {
+                        const t = e.target.value.trim() || null
+                        if (v.dir === '수금') {
+                          const first = v.items.find(live)
+                          if (first && t !== first.memo) void run(() => api.savePayment({ id: first.id, memo: t }))
+                        } else if (t !== (v.line?.memo ?? null)) saveContract(v, { memo: t })
+                      }}
+                      onKeyDown={blurOnEnter}
+                    />,
+                    true,
+                  )}
+                </div>
+                {v.dir === '수금' && <TaxInfo projectId={projectId} payee={v.payee} vendorNames={vendors.filter(x => x.dir !== '수금').map(x => x.payee)} />}
+                {v.dir !== '수금' && (
+                  <div
+                    className="vf-est"
+                    onDragOver={e => {
+                      if ([...e.dataTransfer.types].includes('Files')) (e.preventDefault(), e.stopPropagation(), dropAt && setDropAt(null))
+                    }}
+                    onDrop={e => {
+                      e.preventDefault()
+                      e.stopPropagation()
+                      setDropAt(null)
+                      void uploadBankbook(v.payee, e.dataTransfer.files[0])
+                    }}
+                  >
+                    <b>통장사본</b>
+                    {bankbooks[payeeKey(v.payee)] ? (
+                      <button type="button" className="link-btn" onClick={() => openLink(bankbooks[payeeKey(v.payee)].url)} title="열기 · 모든 프로젝트의 이 업체에 같이 쓰임">
+                        <FileText size={13} /> {docLabel(bankbooks[payeeKey(v.payee)].name ?? '통장사본')}
+                      </button>
+                    ) : (
+                      <span className="t-cap">아직 없습니다 · 한 번 올리면 모든 프로젝트의 이 업체 줄에서 '통장'으로 열립니다</span>
+                    )}
+                    <button type="button" className="btn btn-outline btn-sm" disabled={bbUp != null} onClick={() => ((bbFor.current = v.payee), bbPick.current?.click())}>
+                      <Upload size={12} /> {bbUp?.payee === v.payee ? `올리는 중 ${Math.round(bbUp.ratio * 100)}%` : bankbooks[payeeKey(v.payee)] ? '바꾸기' : '통장사본 올리기 (끌어다 놓기)'}
+                    </button>
+                  </div>
+                )}
+                {v.dir !== '수금' && (
+                  <div
+                    className="vf-est"
+                    onDragOver={e => {
+                      if ([...e.dataTransfer.types].includes('Files')) (e.preventDefault(), e.stopPropagation(), dropAt && setDropAt(null))
+                    }}
+                    onDrop={e => {
+                      e.preventDefault()
+                      e.stopPropagation()
+                      setDropAt(null)
+                      void uploadVendorEstimate(v.payee, e.dataTransfer.files[0])
+                    }}
+                  >
+                    <b>견적서</b>
+                    {est.length === 0 && <span className="t-cap">아직 없습니다 · 올리면 업체 줄의 '견적' 버튼으로 바로 열립니다</span>}
+                    {est.map(d => (
+                      <button key={d.id} type="button" className="link-btn" onClick={() => openLink(d.url)} title={`열기 · ${d.created_at.slice(0, 10)}`}>
+                        <FileText size={13} /> {docLabel(d.name)}
+                      </button>
+                    ))}
+                    <button type="button" className="btn btn-outline btn-sm" disabled={estUp != null} onClick={() => ((estFor.current = v.payee), estPick.current?.click())}>
+                      <Upload size={12} /> {estUp?.payee === v.payee ? `올리는 중 ${Math.round(estUp.ratio * 100)}%` : '견적서 올리기 (끌어다 놓기)'}
+                    </button>
+                  </div>
+                )}
+                <div className="vf-stages">
+                  {stagesOf(v).map(s => {
+                    const cur = pick(v, s.key)
+                    const mode = cur ? modeOfCur(cur) : vatPick[`${v.key}|${s.key}`] ?? vatDefault(v)
+                    return (
+                      <div key={`${s.key}|${s.key.startsWith('mid') ? cur?.id ?? '' : ''}`} className={`vf-stage${cur && isDone(cur) ? ' done' : ''}`}>
+                        <b>
+                          {s.label}
+                          {cur && isDone(cur) && <span className="vf-done">결제 완료</span>}
+                          {!monthly && s.key.startsWith('mid') && (cur || Number(s.key.slice(3)) > 0) && (
+                            <button type="button" className="icon-btn sm" style={{ float: 'right', width: 22, height: 22, minHeight: 22, padding: 0 }} onClick={() => dropMid(v, Number(s.key.slice(3)))} title={cur ? '이 중도금 지우기 (결제도 지워짐)' : '빈 중도금 칸 지우기'} aria-label={`${s.label} 지우기`}>
+                              <X size={12} />
+                            </button>
+                          )}
+                        </b>
+                        {field(
+                          '금액',
+                          <input
+                            key={`${cur?.id ?? 'new'}-${cur?.amount ?? 0}-${cur?.vat ?? 0}-${mode}`}
+                            className="input num"
+                            inputMode="numeric"
+                            onInput={commaInput}
+                            defaultValue={money(cur ? vatInputValue(cur.amount, cur.vat ?? 0, mode) : 0)}
+                            onBlur={e => saveStage(v, s.label, cur, { amount: parseMoney(e.target.value), mode: cur ? undefined : mode })}
+                            onKeyDown={blurOnEnter}
+                            title={mode === '별도' ? '공급가를 넣으세요 · 부가세 10% 를 더해 합계로 저장합니다' : mode === '포함' ? "주고받는 금액을 넣으세요 · 공급가 = 금액 ÷ 1.1 로 나눠 저장합니다" : '주고받는 금액을 넣으세요 · 부가세 없이 저장합니다'}
+                          />,
+                        )}
+                        <select
+                          className="input vs-vat-mode"
+                          value={mode}
+                          aria-label={`${s.label} 부가세`}
+                          onChange={e => {
+                            const to = e.target.value as VatMode
+                            if (cur) saveStage(v, s.label, cur, { mode: to })
+                            else setVatPick(m => ({ ...m, [`${v.key}|${s.key}`]: to }))
+                          }}
+                        >
+                          {VAT_MODES.map(o => (
+                            <option key={o.mode} value={o.mode}>
+                              {o.label}
+                            </option>
+                          ))}
+                        </select>
+                        {/* 모든 매입 · 매출 단계에 부가세 항목 (2026-12-03 대표 지시 '모든 매입매출에는 부가세항목을 넣어')
+                            공급가 · 부가세 · 합계를 늘 보여 주고, 부가세는 계산서 금액과 다르면 직접 고칠 수 있음 (합계는 그대로 · 공급가가 바뀜) */}
+                        <div className="vf-vat">
+                          <label className="vf-field">
+                            <span>공급가</span>
+                            <input className="input num" value={cur ? money(supplyOf(cur)) : ''} readOnly tabIndex={-1} placeholder="–" aria-label={`${s.label} 공급가`} />
+                          </label>
+                          <label className="vf-field">
+                            <span>부가세</span>
+                            <input
+                              key={`${cur?.id ?? 'new'}-${cur?.amount ?? 0}-${cur?.vat ?? 0}`}
+                              className="input num"
+                              inputMode="numeric"
+                              onInput={commaInput}
+                              defaultValue={cur ? money(cur.vat ?? 0) || '0' : ''}
+                              disabled={!cur}
+                              placeholder="–"
+                              aria-label={`${s.label} 부가세`}
+                              title={cur ? '자동 계산 · 계산서의 부가세와 다르면 직접 고치세요 (합계는 그대로)' : '금액을 먼저 넣어 주세요'}
+                              onBlur={e => {
+                                if (!cur) return
+                                const n = parseMoney(e.target.value)
+                                if (n === (cur.vat ?? 0)) return
+                                if (n < 0 || n >= cur.amount) {
+                                  toast('부가세는 0 이상이고 합계보다 작아야 합니다.')
+                                  e.target.value = money(cur.vat ?? 0) || '0'
+                                  return
+                                }
+                                void run(() => api.savePayment({ id: cur.id, vat: n }), `${v.payee} ${s.label} 부가세를 고쳤습니다.`)
+                              }}
+                              onKeyDown={blurOnEnter}
+                            />
+                          </label>
+                          <label className="vf-field">
+                            <span>합계</span>
+                            <input className="input num" value={cur ? money(cur.amount) : ''} readOnly tabIndex={-1} placeholder="–" aria-label={`${s.label} 합계`} style={{ fontWeight: 700 }} />
+                          </label>
+                        </div>
+                        {monthly && !cur && v.months[shiftMonth(s.key, -1)] && (
+                          <button type="button" className="link-btn t-cap vs-copy-prev" onClick={() => copyPrev(v, s.key)} disabled={busy}>
+                            지난달과 같게 {money(v.months[shiftMonth(s.key, -1)].amount)}원
+                          </button>
+                        )}
+                        {field('입금 예정일', <input className="input" type="date" defaultValue={cur?.due_date ?? ''} disabled={!cur} onChange={e => cur && saveStage(v, s.label, cur, { due_date: e.target.value || null })} title={cur ? '입금(지급) 예정일 · 날짜를 고르면 바로 저장' : '금액을 먼저 넣어 주세요'} aria-label={`${s.label} 입금 예정일`} />)}
+                        {field('결제일', <input className="input" type="date" defaultValue={cur?.paid_date ?? ''} disabled={!cur} onChange={e => cur && saveStage(v, s.label, cur, { paid_date: e.target.value || null })} title={cur ? '넣으면 결제 완료' : '금액을 먼저 넣어 주세요'} />)}
+                        <label className={`vs-inv${cur ? '' : ' off'}`}>
+                          <input type="checkbox" defaultChecked={cur?.tax_invoice === '발행'} disabled={!cur} onChange={e => cur && void run(() => api.savePayment({ id: cur.id, tax_invoice: e.target.checked ? '발행' : '미발행', tax_invoice_date: e.target.checked ? cur.tax_invoice_date ?? todayKey() : null }), e.target.checked ? `${v.payee} ${s.label} 계산서 ${v.dir === '수금' ? '발행' : '받음'}으로 표시했습니다.` : '계산서 표시를 지웠습니다.')} />
+                          계산서 {v.dir === '수금' ? '발행' : '받음'}
+                        </label>
+                        {field('메모', <textarea className="input" rows={2} defaultValue={cur?.memo ?? ''} disabled={!cur} placeholder={cur ? '메모' : '금액을 넣으면 적을 수 있습니다'} style={{ resize: 'vertical', minHeight: 44, fontFamily: 'inherit' }} onBlur={e => { const m = e.target.value.trim() || null; if (cur && m !== (cur.memo ?? null)) void run(() => api.savePayment({ id: cur.id, memo: m })) }} />)}
+                      </div>
+                    )
+                  })}
+                  {!monthly && (
+                    <button type="button" className="vf-addmid" onClick={() => setExtraMid(m => ({ ...m, [v.key]: (m[v.key] ?? 0) + 1 }))}>
+                      <Plus size={12} /> 중도금
+                    </button>
+                  )}
+                </div>
+                <div className="vf-foot">
+                  <span className="t-cap">자동 저장</span>
+                  {v.items.length > 0 && (
+                    <button type="button" className="link-btn t-cap" onClick={() => onOpen(v.items.find(live) ?? v.items[0])}>
+                      대지급 · 예상 비용 · 삭제 ›
+                    </button>
+                  )}
+                  {v.key !== 'default|수금' && (v.items.length > 0 || v.line) && (
+                    <Button kind="outline" size="sm" className="vs-del" onClick={() => dropVendor(v)} disabled={busy} title="이 업체의 결제 · 계약 줄을 모두 지웁니다 (한 번 더 묻습니다)">
+                      <Trash2 size={12} /> 업체 삭제
+                    </Button>
+                  )}
+                  <Button kind="outline" size="sm" onClick={() => setOpenKey(null)}>
+                    접기
+                  </Button>
+                </div>
+              </div>
+            </td>
+          </tr>
+        )}
+      </Fragment>
+    )
+  }
+  const groupRow = (g: ListGroup) => {
+    const key = `list:${g.key}`
+    const open = openKey === key
+    const left = g.total - g.paid
+    const types = [...new Set(g.lines.map(p => p.contract_type).filter(Boolean))]
+    const count = `${g.lines.length}건`
+    const stores = g.kind === 'net' ? storeMix(g) : ''
+    return (
+      <Fragment key={key}>
+        <tr className={`vs-row vs-out vs-list${open ? ' open' : ''}${g.total > 0 && left <= 0 ? ' vs-settled' : ''}${dropAt === key ? ' vs-drop' : ''}`} {...dropProps(key, g)} onClick={() => setOpenKey(open ? null : key)}>
+          <td>
+            <span className="vs-dir out">매입</span>
+          </td>
+          {wide ? (
+            <>
+              <td className="vs-c-name"><b className="vs-list-name">{g.name}</b></td>
+              <td>{g.category}</td>
+              <td title={stores || undefined}>{count}{stores && <em className="vs-list-mix">{stores}</em>}</td>
+              <td>{types.length === 1 ? types[0] : types.length ? '여러 가지' : <span className="vs-empty">–</span>}</td>
+              <td><span className="vs-empty">–</span></td>
+              <td className="vs-c-est"><span className="vs-empty">–</span></td>
+              <td className="vs-c-tax">{g.lines.length ? <span className="vs-none-tax" title="영수증이 붙은 줄 / 전체 줄">영수증 {g.proofs}/{g.lines.length}</span> : <span className="vs-empty">–</span>}</td>
+              <td className="vs-c-tax vs-c-card"><span className="vs-empty">–</span></td>
+            </>
+          ) : (
+            <td className="vs-who">
+              <span className="vs-l1">
+                <b className="vs-list-name">{g.name}</b>
+                <em className="vs-kind">{[g.category !== g.name ? g.category : null, count, stores || null, g.lines.length ? `영수증 ${g.proofs}/${g.lines.length}` : null].filter(Boolean).join(' · ')}</em>
+              </span>
+            </td>
+          )}
+          <td className="num">{g.lines.length ? (
+            <div className="vs-contract">
+              <span title="이 묶음의 모든 줄 합계">합계 <b className="vs-money">{manwon(g.total)}</b></span>
+              <span className={`vs-remain${left > 0 ? '' : ' zero'}`}>미지급 <b className="vs-money">{manwon(Math.max(0, left)) || '0'}</b></span>
+            </div>
+          ) : <span className="vs-empty">–</span>}</td>
+          <td colSpan={stages.length} className="vs-list-sum">
+            <span className="vs-list-line">
+              <span className="vs-list-last">{g.last ? `최근 ${g.last.slice(5).replace('-', '.')}` : '아직 줄이 없습니다'}</span>
+              <button type="button" className="vs-up" onClick={e => (e.stopPropagation(), setOpenKey(key))}>줄 추가</button>
+              <button type="button" className="vs-up" disabled={!!receiptBusy} title="영수증(사진 · PDF) · 구매 리스트(엑셀 · CSV)를 고르거나 이 줄에 끌어다 놓으면 읽어서 줄을 자동으로 넣습니다" onClick={e => (e.stopPropagation(), pickReceipts(g))}>영수증 · 리스트</button>
+            </span>
+          </td>
+          <td className="vs-caret">{open ? '▴' : '▾'}</td>
+        </tr>
+        {open && (
+          <tr className="vs-edit vs-out">
+            <td colSpan={span}>
+              <VendorListPanel group={g} projectId={projectId} onOpen={onOpen} proofUp={proofUp} receiptBusy={receiptBusy} pickReceipts={pickReceipts} drop={dropProps(key, g)} dropOn={dropAt === key}
+                pickProof={(p, label) => ((proofFor.current = { id: p.id, label, tax: false }), proofPick.current?.click())} />
+            </td>
+          </tr>
+        )}
+      </Fragment>
+    )
+  }
   return (
     <div className={`vendor-list${dropAt === 'all' ? ' vs-drop-all' : ''}`} {...dropProps('all', null)}>
       <datalist id="vs-cat">
@@ -884,427 +1309,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
           </tr>
         </thead>
         <tbody>
-          {shown.map(v => {
-            const rate = v.contract ? Math.round((v.paid / v.contract) * 100) : null
-            const open = openKey === v.key
-            const rowKey = `${v.key}:${v.items.map(p => p.updated_at).join()}:${v.line?.updated_at ?? ''}`
-            const est = estOf(v)
-            const bb = bankbooks[payeeKey(v.payee)]
-            const kind = [...new Set([v.category, v.title !== v.payee ? v.title : null, v.contractType].filter(Boolean))].join(' · ')
-            const tax = wide ? taxItems(v) : []
-            const card = wide ? cardItems(v) : []
-            return (
-              <Fragment key={rowKey}>
-                <tr className={`vs-row ${v.dir === '수금' ? 'vs-in' : 'vs-out'}${open ? ' open' : ''}${rate != null && rate >= 100 ? ' vs-settled' : ''}`} onClick={() => setOpenKey(open ? null : v.key)}>
-                  <td>
-                    <span className={`vs-dir ${v.dir === '수금' ? 'in' : 'out'}`}>{v.dir === '수금' ? '매출' : '매입'}</span>
-                  </td>
-                  {wide ? (
-                    <>
-                      <td className="vs-c-name">
-                        <button type="button" className="vs-name-link" onClick={e => (e.stopPropagation(), showPanel(), openVendor({ name: v.payee, clientId: v.items.find(live)?.client_id ?? null }))} title={`${v.payee} 상세 (오른쪽 칸)`}>
-                          {v.payee}
-                        </button>
-                        {rate != null && rate >= 100 && <b className="vs-alldone">완료</b>}
-                      </td>
-                      <td className="vs-c-txt" title={v.category ?? undefined}>{v.category ? <span className="vs-clamp">{softBreaks(v.category)}</span> : <span className="vs-empty">–</span>}</td>
-                      <td className="vs-c-txt" title={v.title !== v.payee ? v.title : undefined}>{v.title && v.title !== v.payee ? <span className="vs-clamp">{softBreaks(v.title)}</span> : <span className="vs-empty">–</span>}</td>
-                      <td className="vs-c-txt">{v.contractType ? softBreaks(v.contractType) : <span className="vs-empty">–</span>}</td>
-                      <td className="vs-c-acc">
-                        {v.account || bb ? (
-                          <>
-                            <span className="vs-bank">
-                              {[v.bank, holderShown(v) ? `(${holderShown(v)})` : null].filter(Boolean).join(' ')}
-                              {bb && (
-                                <button type="button" className="vs-est" title={`통장사본 열기 — ${docLabel(bb.name ?? '통장사본')}`} onClick={e => (e.stopPropagation(), openLink(bb.url))}>
-                                  통장
-                                </button>
-                              )}
-                            </span>
-                            {v.account && (
-                              <button type="button" className="vs-acc" title={`${accText(v)} — 누르면 계좌번호 복사`} onClick={e => copyAcc(e, v)}>
-                                {v.account}
-                              </button>
-                            )}
-                          </>
-                        ) : (
-                          <span className="vs-empty">–</span>
-                        )}
-                      </td>
-                      <td className="vs-c-est">
-                        <span className={`vs-chk${est[0] ? ' on' : ''}`} onClick={e => e.stopPropagation()}>
-                          <label title={est[0] ? `견적서 있음 — ${docLabel(est[0].name)}${est.length > 1 ? ` 외 ${est.length - 1}개` : ''}` : `${v.payee} 견적서가 아직 없습니다 — 올리면 체크됩니다`}>
-                            <input type="checkbox" checked={!!est[0]} disabled={estUp != null} aria-label={`${v.payee} 견적서 ${est[0] ? '있음' : '없음'}`}
-                              onChange={() => (est[0] ? openLink(est[0].url) : ((clientRow.current = v.dir === '수금'), (estFor.current = v.payee), estPick.current?.click()))} />
-                          </label>
-                          {est[0] ? (
-                            <button type="button" className="vs-est" title={`견적서 열기 — ${docLabel(est[0].name)}${est.length > 1 ? ` (외 ${est.length - 1}개는 줄을 펼치면 보임)` : ''}`} onClick={() => openLink(est[0].url)}>
-                              열기{est.length > 1 ? ` ${est.length}` : ''}
-                            </button>
-                          ) : (
-                            <button type="button" className="vs-up" disabled={estUp != null} title={`${v.payee} 견적서 올리기 — 누르면 파일을 고름`} onClick={() => ((clientRow.current = v.dir === '수금'), (estFor.current = v.payee), estPick.current?.click())}>
-                              {estUp?.payee === v.payee ? `${Math.round(estUp.ratio * 100)}%` : '올리기'}
-                            </button>
-                          )}
-                        </span>
-                      </td>
-                      <td className="vs-c-tax">
-                        {tax.length ? (
-                          tax.map(x => taxBtn(v, x.label, x.cur, tax.length > 1 ? x.label : ''))
-                        ) : v.contractType && v.contractType !== '세금계산서' && v.contractType !== '계산서' ? (
-                          <span className="vs-none-tax">해당 없음</span>
-                        ) : (
-                          <span className="vs-empty">–</span>
-                        )}
-                      </td>
-                      <td className="vs-c-tax vs-c-card">
-                        {card.length ? card.map(x => cardBtn(v, x.label, x.cur, x.label)) : <span className="vs-empty">–</span>}
-                      </td>
-                    </>
-                  ) : (
-                  <td className="vs-who">
-                    {/* 2026-12-12 '간결하게 · 가로 세로 정렬': line 1 = name + kind (same words shown once), line 2 = account + papers */}
-                    <span className="vs-l1">
-                      <button type="button" className="vs-name-link" onClick={e => (e.stopPropagation(), showPanel(), openVendor({ name: v.payee, clientId: v.items.find(live)?.client_id ?? null }))} title={`${v.payee} 상세 (오른쪽 칸)`}>
-                        {v.payee}
-                      </button>
-                      {rate != null && rate >= 100 && <b className="vs-alldone">완료</b>}
-                      <em className="vs-kind" title={kind}>{kind}</em>
-                    </span>
-                    {(v.account || bankbooks[payeeKey(v.payee)] || est[0]) && (
-                      <span className="vs-l2">
-                      {/* 계좌번호 바로 보기 · 누르면 복사 (대표 지시 2026-11-06 "계좌번호도 외부에 노출" → 업체 이름 같은 줄 오른쪽) */}
-                      {v.account && (
-                        <button
-                          type="button"
-                          className="vs-acc"
-                          title={`${[v.bank, v.account, v.holder ? `예금주 ${v.holder}` : null].filter(Boolean).join(' · ')} — 누르면 계좌번호 복사`}
-                          onClick={e => {
-                            e.stopPropagation()
-                            void navigator.clipboard?.writeText(v.account!.replace(/[^\d-]/g, '')).then(
-                              () => toast(`${v.payee} 계좌번호를 복사했습니다.`),
-                              () => toast(v.account!),
-                            )
-                          }}
-                        >
-                          {/* 예금주는 업체 이름과 다를 때만 (같으면 마우스를 올리면 보임) */}
-                          {[v.bank, v.account, v.holder && !norm(v.holder).includes(norm(v.payee)) && !norm(v.payee).includes(norm(v.holder)) ? `(${v.holder})` : null].filter(Boolean).join(' ')}
-                          <Copy size={11} />
-                        </button>
-                      )}
-                      {bankbooks[payeeKey(v.payee)] && (
-                        <button type="button" className="vs-est" title={`통장사본 열기 — ${docLabel(bankbooks[payeeKey(v.payee)].name ?? '통장사본')}`} onClick={e => (e.stopPropagation(), openLink(bankbooks[payeeKey(v.payee)].url))}>
-                          <FileText size={11} /> 통장
-                        </button>
-                      )}
-                      {est[0] && (
-                        <button type="button" className="vs-est" title={`견적서 열기 — ${docLabel(est[0].name)}${est.length > 1 ? ` (외 ${est.length - 1}개는 줄을 펼치면 보임)` : ''}`} onClick={e => (e.stopPropagation(), openLink(est[0].url))}>
-                          <FileText size={11} /> 견적{est.length > 1 ? ` ${est.length}` : ''}
-                        </button>
-                      )}
-                      </span>
-                    )}
-                  </td>
-                  )}
-                  <td className="num">{v.contract ? (
-                    <div className="vs-contract">
-                      <span title={v.dir === '수금' ? '부가세 별도(공급가)' : '부가세 포함'}>계약 <b className="vs-money">{manwon(v.contract)}</b></span>
-                      <span className={`vs-remain${v.contract - v.paid > 0 ? '' : ' zero'}`}>잔금 <b className="vs-money">{manwon(Math.max(0, v.contract - v.paid)) || '0'}</b></span>
-                    </div>
-                  ) : <span className="vs-empty">–</span>}</td>
-                  {stages.map(s => {
-                    const cur = pick(v, s.key)
-                    const st = !cur ? '' : isDone(cur) ? ' st-done' : isToday(cur) ? ' st-today' : isLate(cur) ? ' st-late' : ' st-plan'
-                    return (
-                      <td key={s.key} className={`num${st}`}>
-                        {s.key === 'midLast' && v.mids.length > 1 && <em className="vs-midn">{v.mids.length}차 · 앞 {v.mids.length - 1}건 접음</em>}
-                        {stageSum(v, s.key === 'midLast' ? `중도금 ${v.mids.length}차` : s.label, cur, !wide)}
-                      </td>
-                    )
-                  })}
-                  <td className="vs-caret">{open ? '▴' : '▾'}</td>
-                </tr>
-                {open && (
-                  <tr className={`vs-edit ${v.dir === '수금' ? 'vs-in' : 'vs-out'}`}>
-                    <td colSpan={span}>
-                      <div className="vf">
-                        <div className="vf-grid">
-                          {field(
-                            '구분',
-                            <select className="input" defaultValue={v.dir} onChange={e => saveVendor(v, { direction: e.target.value as Payment['direction'], category: categoryForDirection(e.target.value, v.category) })} disabled={!v.items.length}>
-                              <option value="지급">매입</option>
-                              <option value="수금">매출</option>
-                            </select>,
-                          )}
-                          {field('공사구분', <input className="input" list="vs-cat" defaultValue={v.category ?? ''} onBlur={e => e.target.value.trim() !== (v.category ?? '') && saveVendor(v, { category: e.target.value.trim() || null })} onKeyDown={blurOnEnter} />)}
-                          {field('업체명', <input className="input" list="vs-payee" defaultValue={v.payee} onBlur={e => e.target.value.trim() && e.target.value.trim() !== v.payee && saveVendor(v, { payee: e.target.value.trim() })} onKeyDown={blurOnEnter} />)}
-                          {field('항목', <input className="input" defaultValue={v.title} onBlur={e => e.target.value.trim() && e.target.value.trim() !== v.title && saveVendor(v, { title: e.target.value.trim() })} onKeyDown={blurOnEnter} />, true)}
-                          {field(
-                            '계약형태',
-                            <select className="input" defaultValue={v.contractType ?? ''} onChange={e => saveVendor(v, { contract_type: (e.target.value || null) as Payment['contract_type'] })} disabled={!v.items.length}>
-                              <option value="">선택</option>
-                              {CONTRACT_TYPES.map(t => (
-                                <option key={t}>{t}</option>
-                              ))}
-                            </select>,
-                          )}
-                          {field('계약금', <input className="input num" inputMode="numeric" onInput={commaInput} defaultValue={money(v.contract)} onBlur={e => { const n = parseMoney(e.target.value) || null; if (n !== v.contract) saveContract(v, { contract_amount: n }) }} onKeyDown={blurOnEnter} />)}
-                          {field('은행', <input className="input" defaultValue={v.bank ?? ''} onBlur={e => e.target.value.trim() !== (v.bank ?? '') && saveVendor(v, { bank_name: e.target.value.trim() || null })} onKeyDown={blurOnEnter} />)}
-                          {field('계좌번호', <input className="input mono" defaultValue={v.account ?? ''} onBlur={e => e.target.value.trim() !== (v.account ?? '') && saveVendor(v, { account_no: e.target.value.trim() || null })} onKeyDown={blurOnEnter} />)}
-                          {field('예금주', <input className="input" defaultValue={v.holder ?? ''} onBlur={e => e.target.value.trim() !== (v.holder ?? '') && saveVendor(v, { account_holder: e.target.value.trim() || null })} onKeyDown={blurOnEnter} />)}
-                          {field(
-                            '비고',
-                            <input
-                              className="input"
-                              defaultValue={(v.dir === '수금' ? v.items.find(live)?.memo : v.line?.memo) ?? ''}
-                              onBlur={e => {
-                                const t = e.target.value.trim() || null
-                                if (v.dir === '수금') {
-                                  const first = v.items.find(live)
-                                  if (first && t !== first.memo) void run(() => api.savePayment({ id: first.id, memo: t }))
-                                } else if (t !== (v.line?.memo ?? null)) saveContract(v, { memo: t })
-                              }}
-                              onKeyDown={blurOnEnter}
-                            />,
-                            true,
-                          )}
-                        </div>
-                        {v.dir === '수금' && <TaxInfo projectId={projectId} payee={v.payee} vendorNames={vendors.filter(x => x.dir !== '수금').map(x => x.payee)} />}
-                        {v.dir !== '수금' && (
-                          <div
-                            className="vf-est"
-                            onDragOver={e => {
-                              if ([...e.dataTransfer.types].includes('Files')) (e.preventDefault(), e.stopPropagation(), dropAt && setDropAt(null))
-                            }}
-                            onDrop={e => {
-                              e.preventDefault()
-                              e.stopPropagation()
-                              setDropAt(null)
-                              void uploadBankbook(v.payee, e.dataTransfer.files[0])
-                            }}
-                          >
-                            <b>통장사본</b>
-                            {bankbooks[payeeKey(v.payee)] ? (
-                              <button type="button" className="link-btn" onClick={() => openLink(bankbooks[payeeKey(v.payee)].url)} title="열기 · 모든 프로젝트의 이 업체에 같이 쓰임">
-                                <FileText size={13} /> {docLabel(bankbooks[payeeKey(v.payee)].name ?? '통장사본')}
-                              </button>
-                            ) : (
-                              <span className="t-cap">아직 없습니다 · 한 번 올리면 모든 프로젝트의 이 업체 줄에서 '통장'으로 열립니다</span>
-                            )}
-                            <button type="button" className="btn btn-outline btn-sm" disabled={bbUp != null} onClick={() => ((bbFor.current = v.payee), bbPick.current?.click())}>
-                              <Upload size={12} /> {bbUp?.payee === v.payee ? `올리는 중 ${Math.round(bbUp.ratio * 100)}%` : bankbooks[payeeKey(v.payee)] ? '바꾸기' : '통장사본 올리기 (끌어다 놓기)'}
-                            </button>
-                          </div>
-                        )}
-                        {v.dir !== '수금' && (
-                          <div
-                            className="vf-est"
-                            onDragOver={e => {
-                              if ([...e.dataTransfer.types].includes('Files')) (e.preventDefault(), e.stopPropagation(), dropAt && setDropAt(null))
-                            }}
-                            onDrop={e => {
-                              e.preventDefault()
-                              e.stopPropagation()
-                              setDropAt(null)
-                              void uploadVendorEstimate(v.payee, e.dataTransfer.files[0])
-                            }}
-                          >
-                            <b>견적서</b>
-                            {est.length === 0 && <span className="t-cap">아직 없습니다 · 올리면 업체 줄의 '견적' 버튼으로 바로 열립니다</span>}
-                            {est.map(d => (
-                              <button key={d.id} type="button" className="link-btn" onClick={() => openLink(d.url)} title={`열기 · ${d.created_at.slice(0, 10)}`}>
-                                <FileText size={13} /> {docLabel(d.name)}
-                              </button>
-                            ))}
-                            <button type="button" className="btn btn-outline btn-sm" disabled={estUp != null} onClick={() => ((estFor.current = v.payee), estPick.current?.click())}>
-                              <Upload size={12} /> {estUp?.payee === v.payee ? `올리는 중 ${Math.round(estUp.ratio * 100)}%` : '견적서 올리기 (끌어다 놓기)'}
-                            </button>
-                          </div>
-                        )}
-                        <div className="vf-stages">
-                          {stagesOf(v).map(s => {
-                            const cur = pick(v, s.key)
-                            const mode = cur ? modeOfCur(cur) : vatPick[`${v.key}|${s.key}`] ?? vatDefault(v)
-                            return (
-                              <div key={`${s.key}|${s.key.startsWith('mid') ? cur?.id ?? '' : ''}`} className={`vf-stage${cur && isDone(cur) ? ' done' : ''}`}>
-                                <b>
-                                  {s.label}
-                                  {cur && isDone(cur) && <span className="vf-done">결제 완료</span>}
-                                  {!monthly && s.key.startsWith('mid') && (cur || Number(s.key.slice(3)) > 0) && (
-                                    <button type="button" className="icon-btn sm" style={{ float: 'right', width: 22, height: 22, minHeight: 22, padding: 0 }} onClick={() => dropMid(v, Number(s.key.slice(3)))} title={cur ? '이 중도금 지우기 (결제도 지워짐)' : '빈 중도금 칸 지우기'} aria-label={`${s.label} 지우기`}>
-                                      <X size={12} />
-                                    </button>
-                                  )}
-                                </b>
-                                {field(
-                                  '금액',
-                                  <input
-                                    key={`${cur?.id ?? 'new'}-${cur?.amount ?? 0}-${cur?.vat ?? 0}-${mode}`}
-                                    className="input num"
-                                    inputMode="numeric"
-                                    onInput={commaInput}
-                                    defaultValue={money(cur ? vatInputValue(cur.amount, cur.vat ?? 0, mode) : 0)}
-                                    onBlur={e => saveStage(v, s.label, cur, { amount: parseMoney(e.target.value), mode: cur ? undefined : mode })}
-                                    onKeyDown={blurOnEnter}
-                                    title={mode === '별도' ? '공급가를 넣으세요 · 부가세 10% 를 더해 합계로 저장합니다' : mode === '포함' ? "주고받는 금액을 넣으세요 · 공급가 = 금액 ÷ 1.1 로 나눠 저장합니다" : '주고받는 금액을 넣으세요 · 부가세 없이 저장합니다'}
-                                  />,
-                                )}
-                                <select
-                                  className="input vs-vat-mode"
-                                  value={mode}
-                                  aria-label={`${s.label} 부가세`}
-                                  onChange={e => {
-                                    const to = e.target.value as VatMode
-                                    if (cur) saveStage(v, s.label, cur, { mode: to })
-                                    else setVatPick(m => ({ ...m, [`${v.key}|${s.key}`]: to }))
-                                  }}
-                                >
-                                  {VAT_MODES.map(o => (
-                                    <option key={o.mode} value={o.mode}>
-                                      {o.label}
-                                    </option>
-                                  ))}
-                                </select>
-                                {/* 모든 매입 · 매출 단계에 부가세 항목 (2026-12-03 대표 지시 '모든 매입매출에는 부가세항목을 넣어')
-                                    공급가 · 부가세 · 합계를 늘 보여 주고, 부가세는 계산서 금액과 다르면 직접 고칠 수 있음 (합계는 그대로 · 공급가가 바뀜) */}
-                                <div className="vf-vat">
-                                  <label className="vf-field">
-                                    <span>공급가</span>
-                                    <input className="input num" value={cur ? money(supplyOf(cur)) : ''} readOnly tabIndex={-1} placeholder="–" aria-label={`${s.label} 공급가`} />
-                                  </label>
-                                  <label className="vf-field">
-                                    <span>부가세</span>
-                                    <input
-                                      key={`${cur?.id ?? 'new'}-${cur?.amount ?? 0}-${cur?.vat ?? 0}`}
-                                      className="input num"
-                                      inputMode="numeric"
-                                      onInput={commaInput}
-                                      defaultValue={cur ? money(cur.vat ?? 0) || '0' : ''}
-                                      disabled={!cur}
-                                      placeholder="–"
-                                      aria-label={`${s.label} 부가세`}
-                                      title={cur ? '자동 계산 · 계산서의 부가세와 다르면 직접 고치세요 (합계는 그대로)' : '금액을 먼저 넣어 주세요'}
-                                      onBlur={e => {
-                                        if (!cur) return
-                                        const n = parseMoney(e.target.value)
-                                        if (n === (cur.vat ?? 0)) return
-                                        if (n < 0 || n >= cur.amount) {
-                                          toast('부가세는 0 이상이고 합계보다 작아야 합니다.')
-                                          e.target.value = money(cur.vat ?? 0) || '0'
-                                          return
-                                        }
-                                        void run(() => api.savePayment({ id: cur.id, vat: n }), `${v.payee} ${s.label} 부가세를 고쳤습니다.`)
-                                      }}
-                                      onKeyDown={blurOnEnter}
-                                    />
-                                  </label>
-                                  <label className="vf-field">
-                                    <span>합계</span>
-                                    <input className="input num" value={cur ? money(cur.amount) : ''} readOnly tabIndex={-1} placeholder="–" aria-label={`${s.label} 합계`} style={{ fontWeight: 700 }} />
-                                  </label>
-                                </div>
-                                {monthly && !cur && v.months[shiftMonth(s.key, -1)] && (
-                                  <button type="button" className="link-btn t-cap vs-copy-prev" onClick={() => copyPrev(v, s.key)} disabled={busy}>
-                                    지난달과 같게 {money(v.months[shiftMonth(s.key, -1)].amount)}원
-                                  </button>
-                                )}
-                                {field('입금 예정일', <input className="input" type="date" defaultValue={cur?.due_date ?? ''} disabled={!cur} onChange={e => cur && saveStage(v, s.label, cur, { due_date: e.target.value || null })} title={cur ? '입금(지급) 예정일 · 날짜를 고르면 바로 저장' : '금액을 먼저 넣어 주세요'} aria-label={`${s.label} 입금 예정일`} />)}
-                                {field('결제일', <input className="input" type="date" defaultValue={cur?.paid_date ?? ''} disabled={!cur} onChange={e => cur && saveStage(v, s.label, cur, { paid_date: e.target.value || null })} title={cur ? '넣으면 결제 완료' : '금액을 먼저 넣어 주세요'} />)}
-                                <label className={`vs-inv${cur ? '' : ' off'}`}>
-                                  <input type="checkbox" defaultChecked={cur?.tax_invoice === '발행'} disabled={!cur} onChange={e => cur && void run(() => api.savePayment({ id: cur.id, tax_invoice: e.target.checked ? '발행' : '미발행', tax_invoice_date: e.target.checked ? cur.tax_invoice_date ?? todayKey() : null }), e.target.checked ? `${v.payee} ${s.label} 계산서 ${v.dir === '수금' ? '발행' : '받음'}으로 표시했습니다.` : '계산서 표시를 지웠습니다.')} />
-                                  계산서 {v.dir === '수금' ? '발행' : '받음'}
-                                </label>
-                                {field('메모', <textarea className="input" rows={2} defaultValue={cur?.memo ?? ''} disabled={!cur} placeholder={cur ? '메모' : '금액을 넣으면 적을 수 있습니다'} style={{ resize: 'vertical', minHeight: 44, fontFamily: 'inherit' }} onBlur={e => { const m = e.target.value.trim() || null; if (cur && m !== (cur.memo ?? null)) void run(() => api.savePayment({ id: cur.id, memo: m })) }} />)}
-                              </div>
-                            )
-                          })}
-                          {!monthly && (
-                            <button type="button" className="vf-addmid" onClick={() => setExtraMid(m => ({ ...m, [v.key]: (m[v.key] ?? 0) + 1 }))}>
-                              <Plus size={12} /> 중도금
-                            </button>
-                          )}
-                        </div>
-                        <div className="vf-foot">
-                          <span className="t-cap">자동 저장</span>
-                          {v.items.length > 0 && (
-                            <button type="button" className="link-btn t-cap" onClick={() => onOpen(v.items.find(live) ?? v.items[0])}>
-                              대지급 · 예상 비용 · 삭제 ›
-                            </button>
-                          )}
-                          {v.key !== 'default|수금' && (v.items.length > 0 || v.line) && (
-                            <Button kind="outline" size="sm" className="vs-del" onClick={() => dropVendor(v)} disabled={busy} title="이 업체의 결제 · 계약 줄을 모두 지웁니다 (한 번 더 묻습니다)">
-                              <Trash2 size={12} /> 업체 삭제
-                            </Button>
-                          )}
-                          <Button kind="outline" size="sm" onClick={() => setOpenKey(null)}>
-                            접기
-                          </Button>
-                        </div>
-                      </div>
-                    </td>
-                  </tr>
-                )}
-              </Fragment>
-            )
-          })}
-          {groups.map(g => {
-            const key = `list:${g.key}`
-            const open = openKey === key
-            const left = g.total - g.paid
-            const types = [...new Set(g.lines.map(p => p.contract_type).filter(Boolean))]
-            const count = `${g.lines.length}건`
-            const stores = g.kind === 'net' ? storeMix(g) : ''
-            return (
-              <Fragment key={key}>
-                <tr className={`vs-row vs-out vs-list${open ? ' open' : ''}${g.total > 0 && left <= 0 ? ' vs-settled' : ''}${dropAt === key ? ' vs-drop' : ''}`} {...dropProps(key, g)} onClick={() => setOpenKey(open ? null : key)}>
-                  <td>
-                    <span className="vs-dir out">매입</span>
-                  </td>
-                  {wide ? (
-                    <>
-                      <td className="vs-c-name"><b className="vs-list-name">{g.name}</b></td>
-                      <td>{g.category}</td>
-                      <td title={stores || undefined}>{count}{stores && <em className="vs-list-mix">{stores}</em>}</td>
-                      <td>{types.length === 1 ? types[0] : types.length ? '여러 가지' : <span className="vs-empty">–</span>}</td>
-                      <td><span className="vs-empty">–</span></td>
-                      <td className="vs-c-est"><span className="vs-empty">–</span></td>
-                      <td className="vs-c-tax">{g.lines.length ? <span className="vs-none-tax" title="영수증이 붙은 줄 / 전체 줄">영수증 {g.proofs}/{g.lines.length}</span> : <span className="vs-empty">–</span>}</td>
-                      <td className="vs-c-tax vs-c-card"><span className="vs-empty">–</span></td>
-                    </>
-                  ) : (
-                    <td className="vs-who">
-                      <span className="vs-l1">
-                        <b className="vs-list-name">{g.name}</b>
-                        <em className="vs-kind">{[g.category !== g.name ? g.category : null, count, stores || null, g.lines.length ? `영수증 ${g.proofs}/${g.lines.length}` : null].filter(Boolean).join(' · ')}</em>
-                      </span>
-                    </td>
-                  )}
-                  <td className="num">{g.lines.length ? (
-                    <div className="vs-contract">
-                      <span title="이 묶음의 모든 줄 합계">합계 <b className="vs-money">{manwon(g.total)}</b></span>
-                      <span className={`vs-remain${left > 0 ? '' : ' zero'}`}>미지급 <b className="vs-money">{manwon(Math.max(0, left)) || '0'}</b></span>
-                    </div>
-                  ) : <span className="vs-empty">–</span>}</td>
-                  <td colSpan={stages.length} className="vs-list-sum">
-                    <span className="vs-list-line">
-                      <span className="vs-list-last">{g.last ? `최근 ${g.last.slice(5).replace('-', '.')}` : '아직 줄이 없습니다'}</span>
-                      <button type="button" className="vs-up" onClick={e => (e.stopPropagation(), setOpenKey(key))}>줄 추가</button>
-                      <button type="button" className="vs-up" disabled={!!receiptBusy} title="영수증(사진 · PDF) · 구매 리스트(엑셀 · CSV)를 고르거나 이 줄에 끌어다 놓으면 읽어서 줄을 자동으로 넣습니다" onClick={e => (e.stopPropagation(), pickReceipts(g))}>영수증 · 리스트</button>
-                    </span>
-                  </td>
-                  <td className="vs-caret">{open ? '▴' : '▾'}</td>
-                </tr>
-                {open && (
-                  <tr className="vs-edit vs-out">
-                    <td colSpan={span}>
-                      <VendorListPanel group={g} projectId={projectId} onOpen={onOpen} proofUp={proofUp} receiptBusy={receiptBusy} pickReceipts={pickReceipts} drop={dropProps(key, g)} dropOn={dropAt === key}
-                        pickProof={(p, label) => ((proofFor.current = { id: p.id, label, tax: false }), proofPick.current?.click())} />
-                    </td>
-                  </tr>
-                )}
-              </Fragment>
-            )
-          })}
+          {settledLast(shown, groups, v => settledVendor(v), g => g.total > 0 && g.total - g.paid <= 0).map(x => (x.v ? vendorRow(x.v) : groupRow(x.g!)))}
           {vendors.length === 0 && groups.length === 0 && (
             <tr>
               <td colSpan={span} className="vs-none">

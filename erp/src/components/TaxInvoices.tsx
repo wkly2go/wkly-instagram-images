@@ -99,7 +99,7 @@ export function TaxInvoices({ projects }: { projects: Project[] }) {
 
           <div className="tax-months" aria-label="월별 공급가">
             {months.map(m => (
-              <div key={m.m} className="tax-month" title={`${Number(m.m)}월 · ${m.n}건 · 공급가 ${won(m.supply)}원 · 세액 ${won(m.vat)}원`}>
+              <div key={m.m} className="tax-month" title={`${Number(m.m)}월 · ${m.n}건 · 공급가 ${won(m.supply)} · 세액 ${won(m.vat)}`}>
                 <span className="tax-bar">
                   <i style={{ height: `${Math.max(0, (m.supply / maxM) * 100)}%` }} />
                 </span>
@@ -112,36 +112,40 @@ export function TaxInvoices({ projects }: { projects: Project[] }) {
           {rows.length === 0 ? (
             <Empty>{y}년 {dir} 세금계산서가 없습니다.</Empty>
           ) : (
-            <div className="table-wrap">
+            <div className="table-wrap tax-wrap">
               <table className="table tax-table">
                 <thead>
                   <tr>
                     <th style={{ width: 70 }}>작성일</th>
                     <th>거래처 · 품목</th>
                     <th className="num">공급가</th>
-                    <th className="num">세액</th>
+                    <th className="num tx-vat">세액</th>
                     <th className="num">합계</th>
-                    <th style={{ width: 48 }}>구분</th>
-                    <th style={{ width: 220 }}>프로젝트</th>
+                    <th className="tx-kind" style={{ width: 48 }}>구분</th>
+                    <th className="tax-pj">프로젝트</th>
                   </tr>
                 </thead>
                 <tbody>
                   {rows.map(x => (
                     <tr key={x.id} className={x.total < 0 ? 'tax-minus' : ''}>
-                      <td className="mono">{shortDate(x.write_date)}</td>
+                      <td className="mono">
+                        {shortDate(x.write_date)}
+                        {x.receipt_kind && <span className="tx-in t-cap">{x.receipt_kind}</span>}
+                      </td>
                       <td>
                         <b>{x.partner_name}</b>
                         {x.total < 0 && <span className="t-cap t-red"> · 수정(취소)</span>}
-                        <div className="t-cap truncate" title={x.item ?? ''}>
-                          {x.item}
-                        </div>
+                        <div className="t-cap">{x.item}</div>
                       </td>
-                      <td className="num mono">{won(x.supply)}</td>
-                      <td className="num mono">{won(x.vat)}</td>
+                      <td className="num mono">
+                        {won(x.supply)}
+                        <span className="tx-in t-cap">세액 {won(x.vat)}</span>
+                      </td>
+                      <td className="num mono tx-vat">{won(x.vat)}</td>
                       <td className="num mono">
                         <b>{won(x.total)}</b>
                       </td>
-                      <td className="t-cap">{x.receipt_kind}</td>
+                      <td className="t-cap tx-kind">{x.receipt_kind}</td>
                       <td>
                         <select
                           className="select tax-proj"
@@ -150,7 +154,7 @@ export function TaxInvoices({ projects }: { projects: Project[] }) {
                           aria-label={`${x.partner_name} 프로젝트`}
                           title={x.project_id ? pName.get(x.project_id) : '프로젝트 연결'}
                         >
-                          <option value="">— 연결 안 함</option>
+                          <option value="">연결 안 함</option>
                           <ProjectOptions projects={projects} />
                         </select>
                       </td>
@@ -162,12 +166,16 @@ export function TaxInvoices({ projects }: { projects: Project[] }) {
                     <td colSpan={2}>
                       <b>합계</b> <span className="t-cap">{all.n}건</span>
                     </td>
-                    <td className="num mono">{won(all.supply)}</td>
-                    <td className="num mono">{won(all.vat)}</td>
+                    <td className="num mono">
+                      {won(all.supply)}
+                      <span className="tx-in t-cap">세액 {won(all.vat)}</span>
+                    </td>
+                    <td className="num mono tx-vat">{won(all.vat)}</td>
                     <td className="num mono">
                       <b>{won(all.total)}</b>
                     </td>
-                    <td colSpan={2} />
+                    <td className="tx-kind" />
+                    <td />
                   </tr>
                 </tfoot>
               </table>

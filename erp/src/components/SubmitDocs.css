@@ -1,0 +1,20 @@
+/* 제출 · 계약 자료 (2026-12-17) — 프로젝트 화면 맨 위 · 칸 넷 · 옆으로 밀지 않음 (놓인 칸 폭에 맞춰 4 · 2 · 1 줄) */
+.sdocs { container: sdocs / inline-size; min-width: 0; }
+.sd-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+@container sdocs (max-width: 1099px) { .sd-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container sdocs (max-width: 560px) { .sd-grid { grid-template-columns: minmax(0, 1fr); } }
+.sd-box { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 8px 10px; border: 1px solid var(--fx-stroke); border-radius: 6px; background: var(--nm-face); }
+.sd-box.drag { border: 1px dashed var(--ink-strong); background: var(--v9-accent-tint); }
+.sd-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.sd-head b { font-size: var(--fs-sub); color: var(--tx-title); white-space: nowrap; }
+.sd-n { font-family: var(--mono); color: var(--tx-sub); white-space: nowrap; }
+.sd-head .btn { flex: none; white-space: nowrap; }
+.sd-where { color: var(--tx-sub); font-size: var(--fs-body); }
+.sd-file { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; column-gap: 5px; padding: 3px 0; border-top: 1px solid var(--fx-stroke); }
+.sd-file > svg { margin-top: 3px; color: var(--tx-sub); }
+.sd-name { min-width: 0; text-align: left; padding: 0; color: var(--tx-body); white-space: normal; word-break: keep-all; overflow-wrap: break-word; }
+.sd-name:hover { color: var(--tx-key); text-decoration: underline; }
+.sd-meta { grid-column: 2; color: var(--tx-sub); }
+.sd-x { grid-column: 3; grid-row: 1; display: inline-flex; padding: 2px; border: 0; background: none; color: var(--tx-sub); cursor: pointer; }
+.sd-empty, .sd-more { padding-top: 2px; }
+.sd-more { align-self: flex-start; }

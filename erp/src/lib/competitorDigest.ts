@@ -13,12 +13,12 @@ export interface CompetitorPost {
   id: string; competitor_id: string; source: 'naver_blog' | 'youtube'; title: string; url: string; summary: string
   published_at: string | null; views: number | null; likes: number | null; comments: number | null
 }
-export interface CompetitorStat {
+interface CompetitorStat {
   id: string; name: string; isSelf: boolean
   posts30: number; perWeek: number; blog30: number; video30: number
   avgViews: number | null; top: CompetitorPost | null; lastPostAt: string | null
 }
-export interface TopicIdea { word: string; count: number; owners: string[]; example: CompetitorPost }
+interface TopicIdea { word: string; count: number; owners: string[]; example: CompetitorPost }
 
 const DAY = 86_400_000
 /** 제목에서 뽑지 않을 흔한 낱말 */

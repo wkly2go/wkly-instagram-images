@@ -41,8 +41,8 @@ function useInstallEvt() {
 }
 
 // APK 는 Supabase 공개 보관함 (2026-11-18 · 저장소 비공개 준비 · android.yml 이 릴리스와 함께 올림)
-export const APK_URL = 'https://hophgcpszenrvchvbkav.supabase.co/storage/v1/object/public/public-data/android/wkly-erp.apk'
-export const IOS_PROFILE_URL = '/wkly-erp.mobileconfig'
+const APK_URL = 'https://hophgcpszenrvchvbkav.supabase.co/storage/v1/object/public/public-data/android/wkly-erp.apk'
+const IOS_PROFILE_URL = '/wkly-erp.mobileconfig'
 
 /**
  * 휴대폰 앱 내려받기 (대표 지시 2026-11-04 "두 개 버전 만들어서 인트라넷 메인에 다운받을 수 있게")

@@ -25,7 +25,7 @@
 .ap-card.k-pause .ap-kind { background: #fdecec; color: var(--red); }
 .ap-card.k-scale_down .ap-kind { background: var(--v9-accent-tint); color: var(--tx-sub); }
 .ap-card.k-scale_up .ap-kind { background: var(--v8-tint); color: var(--v8-green); }
-.ap-camp { font-size: var(--fs-sub); font-weight: 600; color: var(--v8-ink); min-width: 0; overflow-wrap: anywhere; }
+.ap-camp { font-size: var(--fs-sub); font-weight: 600; color: var(--v8-ink); min-width: 0; overflow-wrap: break-word; }
 .ap-budget { font-variant-numeric: tabular-nums; font-weight: 600; }
 .ap-status { margin-left: auto; color: var(--tx-sub); }
 .ap-status.s-실행 { color: var(--v8-green); font-weight: 600; }

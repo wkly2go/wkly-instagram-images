@@ -88,7 +88,8 @@ async function accessToken(): Promise<string> {
 
 async function drive<T>(path: string, init?: RequestInit): Promise<T> {
   const t = await accessToken()
-  const r = await fetch(`${DRIVE}/${path}`, { ...init, headers: { ...(init?.headers ?? {}), Authorization: `Bearer ${t}` } })
+  // 요청 하나가 멈춰 5분 동기화 전체가 150초 제한에 끊기지 않게 30초에서 끊음 (2026-12-17)
+  const r = await fetch(`${DRIVE}/${path}`, { ...init, signal: init?.signal ?? AbortSignal.timeout(30_000), headers: { ...(init?.headers ?? {}), Authorization: `Bearer ${t}` } })
   if (!r.ok) throw new Error(`드라이브 오류 ${r.status}: ${(await r.text()).slice(0, 200)}`)
   return (await r.json()) as T
 }
@@ -251,8 +252,7 @@ async function syncAndSave(p: Proj, deadline = Date.now() + 50_000) {
 const PROJ_COLS = 'id,name,code,division,start_date,created_at,drive_url'
 /** 폴더 주소가 없는 새 프로젝트(이 기능을 넣은 2026-11-16 뒤 · 만든 지 2분~3일)에 폴더를 만들어 줌 — 예전 프로젝트는 건드리지 않음 · 2분은 화면에서 만들 때와 겹치지 않게 */
 const AUTO_FOLDER_FROM = '2026-11-16T00:00:00Z'
-async function ensureNewProjects(): Promise<number> {
-  const deadline = Date.now() + 40_000
+async function ensureNewProjects(deadline = Date.now() + 40_000): Promise<number> {
   const since = new Date(Math.max(Date.parse(AUTO_FOLDER_FROM), Date.now() - 3 * 86400_000)).toISOString()
   const { data } = await sb.from('projects').select(PROJ_COLS).is('drive_url', null).gte('created_at', since).lte('created_at', new Date(Date.now() - 2 * 60_000).toISOString()).order('created_at').limit(3)
   let n = 0
@@ -395,10 +395,15 @@ async function pullName(projectId: string, folderTitle: string) {
 
 /** 프로젝트 폴더 전체 훑기: 하위 폴더까지 (깊이 · 개수 제한) → 없어진 파일은 목록에서 뺌 */
 /** old = 처음 연결된 폴더: 그 안 기존 파일은 '새로 넣은 자료'가 아님 (수신방 정리 대상에서 뺌) */
-async function scanProject(projectId: string, folderId: string, now: string, old = false): Promise<number> {
+async function scanProject(projectId: string, folderId: string, now: string, old = false, deadline = Infinity): Promise<number> {
   const rows: Row[] = []
   const queue: [string, string, number][] = [[folderId, '', 0]]
   while (queue.length && rows.length < MAX_PER_PROJECT) {
+    if (Date.now() > deadline) {
+      // 시간이 다 됨: 본 것만 저장하고 다음 회차에 이 폴더를 처음부터 다시 (없어진 파일 정리는 다 훑었을 때만)
+      await upsertRows(rows)
+      return -1
+    }
     const [dir, path, depth] = queue.shift()!
     let pageToken: string | undefined
     do {
@@ -417,16 +422,25 @@ async function scanProject(projectId: string, folderId: string, now: string, old
   return rows.length
 }
 
-interface SyncState { token?: string; full_at?: string; folders?: string[] }
+/** scan = 아직 다 훑지 못한 프로젝트 폴더 (하루 한 번 전체 훑기 · 새로 연결된 폴더) — 여러 회차에 나눠 이어서 훑음 (2026-12-17) */
+interface ScanItem { f: string; old?: boolean; tries?: number }
+interface SyncState { token?: string; full_at?: string; folders?: string[]; scan?: ScanItem[] }
 async function readState(): Promise<SyncState> {
   const { data } = await sb.from('app_settings').select('value').eq('key', 'gdrive_sync').maybeSingle()
   return (data?.value as SyncState | null) ?? {}
 }
-async function writeState(v: SyncState & { synced_at: string; files?: number; changed?: number }) {
+async function writeState(v: SyncState & { synced_at: string; files?: number; changed?: number; left?: number }) {
   await sb.from('app_settings').upsert({ key: 'gdrive_sync', value: v, updated_at: new Date().toISOString() })
 }
 
-async function syncAll(force: boolean): Promise<{ mode: 'full' | 'changes'; files: number; changed: number }> {
+/**
+ * 프로젝트 폴더 안 파일 목록 → drive_index (드라이브는 읽기만)
+ *  2026-12-17 고침: 5분 동기화가 앞 단계에 시간을 쓰고 이 단계에서 150초 제한에 끊기면 아무것도 저장되지 않아
+ *  다음 회차가 같은 일을 처음부터 다시 하며 계속 끊겼음(15:29~ 매 회차 시간 초과) →
+ *   ① deadline 까지만 일하고 ② 바뀐 것(changes)은 쪽마다 · 폴더 훑기는 폴더마다 진행을 저장하고
+ *   ③ 하루 한 번 전체 훑기도 폴더 목록(scan)을 저장해 여러 회차에 나눠 이어서 훑음
+ */
+async function syncAll(force: boolean, deadline = Date.now() + 110_000): Promise<{ mode: 'full' | 'changes'; files: number; changed: number; left: number }> {
   const now = new Date().toISOString()
   const { data } = await sb.from('projects').select('id,drive_url').not('drive_url', 'is', null)
   const folders = new Map<string, string>() // 드라이브 폴더 id → 프로젝트 id
@@ -434,45 +448,40 @@ async function syncAll(force: boolean): Promise<{ mode: 'full' | 'changes'; file
     const id = idOf(p.drive_url)
     if (id) folders.set(id, p.id)
   }
-  const state = await readState()
+  let state = await readState()
+  let files = 0
+  let changed = 0
+  const save = async (patch: Partial<SyncState>) => {
+    state = { ...state, ...patch }
+    await writeState({ ...state, synced_at: now, files, changed, left: state.scan?.length ?? 0 })
+  }
+  const known = new Set(state.folders ?? [])
   const fullDue = force || !state.token || !state.full_at || Date.now() - new Date(state.full_at).getTime() > 24 * 3600_000
+  let mode: 'full' | 'changes' = 'changes'
   if (fullDue) {
-    // 시작 표시를 먼저 받아 두면 훑는 동안 바뀐 것도 다음 번에 잡힘
+    // 시작 표시를 먼저 받아 두면 훑는 동안 바뀐 것도 다음 번에 잡힘 · 훑을 폴더 목록도 먼저 저장 (끊겨도 이어서)
     const start = await drive<{ startPageToken: string }>('changes/startPageToken?supportsAllDrives=true')
-    let files = 0
-    const known = new Set(state.folders ?? [])
-    // 상태를 먼저 저장: 함수 제한 시간에 끊겨도 다음 번엔 바뀐 것만 훑음 (예전엔 매번 전체 훑기에서 끊겨 상태가 저장되지 않았음)
-    await writeState({ token: start.startPageToken, full_at: now, folders: [...folders.keys()], synced_at: now, files: 0, changed: 0 })
-    for (const [folder, project] of folders) {
-      files += await scanProject(project, folder, now, !known.has(folder)).catch(() => 0)
-      const meta = await drive<DFile>(`files/${encodeURIComponent(folder)}?supportsAllDrives=true&fields=id,name,trashed`).catch(() => null)
-      if (meta && !meta.trashed) await pullName(project, meta.name).catch(() => undefined)
-    }
+    await save({ token: start.startPageToken, full_at: now, folders: [...folders.keys()], scan: [...folders.keys()].map(f => ({ f, old: !known.has(f) })) })
     // 연결이 끊긴 프로젝트(폴더 주소가 바뀌거나 지워짐)의 예전 목록 정리
     const keep = [...folders.values()]
     if (keep.length) await sb.from('drive_index').delete().not('project_id', 'in', `(${keep.join(',')})`)
-    await writeState({ token: start.startPageToken, full_at: now, folders: [...folders.keys()], synced_at: now, files, changed: 0 })
-    return { mode: 'full', files, changed: 0 }
+    mode = 'full'
+  } else {
+    // 새로 연결된 프로젝트 폴더는 전체 훑기 목록 맨 앞으로 (그 안의 기존 파일은 '새로 넣은 자료'가 아님)
+    const fresh = [...folders.keys()].filter(f => !known.has(f))
+    const queued = new Set((state.scan ?? []).map(x => x.f))
+    if (fresh.length) await save({ folders: [...known, ...fresh].filter(f => folders.has(f)), scan: [...fresh.filter(f => !queued.has(f)).map(f => ({ f, old: true })), ...(state.scan ?? [])] })
   }
 
-  // 새로 연결된 프로젝트 폴더는 바로 전체 훑기
-  const seen = new Set(state.folders ?? [])
-  let added = 0
-  for (const [folder, project] of folders)
-    if (!seen.has(folder)) {
-      added += await scanProject(project, folder, now, true).catch(() => 0)
-      seen.add(folder)
-    }
-
-  // 바뀐 것만: 각 파일의 부모를 거슬러 올라가 어느 프로젝트 폴더 안인지 찾음
+  // ① 바뀐 것만: 각 파일의 부모를 거슬러 올라가 어느 프로젝트 폴더 안인지 찾음 · 쪽(200개)마다 저장
   const where = new Map<string, { project: string; path: string } | null>()
   for (const [f, p] of folders) where.set(f, { project: p, path: '' })
   const locate = async (parent: string | undefined, depth = 0): Promise<{ project: string; path: string } | null> => {
     if (!parent || depth > MAX_DEPTH) return null
     if (where.has(parent)) return where.get(parent)!
-    const known = await sb.from('drive_index').select('project_id,path,name,mime_type').eq('id', parent).maybeSingle()
-    if (known.data && known.data.mime_type === FOLDER) {
-      const v = { project: known.data.project_id as string, path: [known.data.path, known.data.name].filter(Boolean).join('/') }
+    const hit = await sb.from('drive_index').select('project_id,path,name,mime_type').eq('id', parent).maybeSingle()
+    if (hit.data && hit.data.mime_type === FOLDER) {
+      const v = { project: hit.data.project_id as string, path: [hit.data.path, hit.data.name].filter(Boolean).join('/') }
       where.set(parent, v)
       return v
     }
@@ -482,42 +491,72 @@ async function syncAll(force: boolean): Promise<{ mode: 'full' | 'changes'; file
     where.set(parent, v)
     return v
   }
-  let token = state.token!
-  let changed = 0
-  const rows: Row[] = []
-  const gone: string[] = []
-  for (let guard = 0; guard < 20; guard++) {
-    const qs = new URLSearchParams({ pageToken: token, fields: `nextPageToken,newStartPageToken,changes(fileId,removed,file(${F_FIELDS}))`, pageSize: '1000', includeRemoved: 'true', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' })
-    const r = await drive<{ nextPageToken?: string; newStartPageToken?: string; changes?: { fileId: string; removed?: boolean; file?: DFile }[] }>(`changes?${qs}`)
-    for (const c of r.changes ?? []) {
-      // 프로젝트 폴더 자체의 이름이 바뀌었으면 프로젝트 이름도
-      if (!c.removed && c.file && !c.file.trashed && folders.has(c.fileId)) {
-        await pullName(folders.get(c.fileId)!, c.file.name).catch(() => undefined)
-        continue
+  if (!fullDue) {
+    let token = state.token!
+    for (let guard = 0; guard < 30; guard++) {
+      if (Date.now() > deadline) break
+      const qs = new URLSearchParams({ pageToken: token, fields: `nextPageToken,newStartPageToken,changes(fileId,removed,file(${F_FIELDS}))`, pageSize: '200', includeRemoved: 'true', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' })
+      const r = await drive<{ nextPageToken?: string; newStartPageToken?: string; changes?: { fileId: string; removed?: boolean; file?: DFile }[] }>(`changes?${qs}`)
+      // 이 쪽 파일들의 부모 폴더를 먼저 8개씩 나란히 찾아 둠 (2026-12-17 · 한 파일씩 거슬러 올라가면 밀린 날 한 회차에 100개 남짓밖에 못 봄)
+      const parents = [...new Set((r.changes ?? []).map(c => c.file?.parents?.[0]).filter((x): x is string => !!x && !where.has(x)))]
+      for (let i = 0; i < parents.length && Date.now() < deadline; i += 8) await Promise.all(parents.slice(i, i + 8).map(id => locate(id).catch(() => null)))
+      const rows: Row[] = []
+      const gone: string[] = []
+      let cut = false
+      for (const c of r.changes ?? []) {
+        if (Date.now() > deadline) {
+          cut = true
+          break
+        }
+        // 프로젝트 폴더 자체의 이름이 바뀌었으면 프로젝트 이름도
+        if (!c.removed && c.file && !c.file.trashed && folders.has(c.fileId)) {
+          await pullName(folders.get(c.fileId)!, c.file.name).catch(() => undefined)
+          continue
+        }
+        if (c.removed || !c.file || c.file.trashed) {
+          gone.push(c.fileId)
+          continue
+        }
+        const at = await locate(c.file.parents?.[0])
+        if (at) {
+          rows.push(toRow(c.file, at.project, at.path, now))
+          // 폴더가 새로 들어왔으면 그 안 파일 위치도 바로 알 수 있게
+          if (c.file.mimeType === FOLDER) where.set(c.file.id, { project: at.project, path: at.path ? `${at.path}/${c.file.name}` : c.file.name })
+        } else gone.push(c.fileId) // 프로젝트 폴더 밖으로 옮겨짐
       }
-      if (c.removed || !c.file || c.file.trashed) {
-        gone.push(c.fileId)
-        continue
+      await upsertRows(rows)
+      for (let i = 0; i < gone.length; i += 200) await sb.from('drive_index').delete().in('id', gone.slice(i, i + 200))
+      changed += rows.length + gone.length
+      // 쪽을 다 본 때만 다음 쪽으로 (중간에 끊기면 이 쪽을 다음 회차에 다시 — 같은 줄을 다시 써도 결과는 같음)
+      if (cut) break
+      const next = r.newStartPageToken ?? r.nextPageToken
+      if (next && next !== token) {
+        token = next
+        await save({ token })
       }
-      const at = await locate(c.file.parents?.[0])
-      if (at) {
-        rows.push(toRow(c.file, at.project, at.path, now))
-        // 폴더가 새로 들어왔으면 그 안 파일 위치도 바로 알 수 있게
-        if (c.file.mimeType === FOLDER) where.set(c.file.id, { project: at.project, path: at.path ? `${at.path}/${c.file.name}` : c.file.name })
-      } else gone.push(c.fileId) // 프로젝트 폴더 밖으로 옮겨짐
+      if (r.newStartPageToken || !r.nextPageToken) break
     }
-    changed += r.changes?.length ?? 0
-    if (r.newStartPageToken) {
-      token = r.newStartPageToken
-      break
-    }
-    if (!r.nextPageToken) break
-    token = r.nextPageToken
   }
-  await upsertRows(rows)
-  for (let i = 0; i < gone.length; i += 200) await sb.from('drive_index').delete().in('id', gone.slice(i, i + 200))
-  await writeState({ ...state, token, folders: [...seen].filter(f => folders.has(f)), synced_at: now, changed })
-  return { mode: 'changes', files: rows.length + added, changed }
+
+  // ② 다 못 훑은 프로젝트 폴더 이어서 (폴더마다 저장 · 세 번 끊기면 다음 전체 훑기 때로 미룸)
+  while ((state.scan?.length ?? 0) > 0 && Date.now() < deadline - 3_000) {
+    const [head, ...rest] = state.scan!
+    const project = folders.get(head.f)
+    if (project) {
+      const n = await scanProject(project, head.f, now, !!head.old, deadline).catch(() => -1)
+      if (n < 0) {
+        const tries = (head.tries ?? 0) + 1
+        await save({ scan: tries >= 3 ? rest : [{ ...head, tries }, ...rest] })
+        break
+      }
+      files += n
+      const m = await drive<DFile>(`files/${encodeURIComponent(head.f)}?supportsAllDrives=true&fields=id,name,trashed`).catch(() => null)
+      if (m && !m.trashed) await pullName(project, m.name).catch(() => undefined)
+    }
+    await save({ scan: rest })
+  }
+  await save({})
+  return { mode, files, changed, left: state.scan?.length ?? 0 }
 }
 
 // ---------------------------------------------------------------- 드라이브에 넣은 자료 → 수신방 (대표 지시 2026-11-01)
@@ -665,13 +704,16 @@ Deno.serve(async req => {
     const want = await secret('GDRIVE_SYNC_KEY')
     if (!want || syncKey !== want) return json({ error: '열쇠가 맞지 않습니다.' }, 403)
     try {
+      // 한 회차는 95초 안에서 (2026-12-17 매 회차 시간 초과로 아무것도 저장되지 않던 것 고침) — 예약(pg_net)이 120초까지만
+      // 기다리므로 그 안에 답함 · 못 한 일은 진행을 저장해 두었다가 다음 회차(5분 뒤)가 이어서 함
+      const until = Date.now() + 95_000
       // 화면 밖에서 만든 새 프로젝트(AI 비서 등)도 폴더를 자동으로 (대표 지시 2026-11-16) — 폴더 주소가 아직 없는 새 프로젝트만, 한 번에 3개
-      const made = await ensureNewProjects().catch(() => 0)
+      const made = await ensureNewProjects(Math.min(Date.now() + 20_000, until)).catch(() => 0)
       // 드라이브에만 있는 프로젝트 폴더 → 인트라넷 프로젝트로 (대표 지시 2026-11-25) · 목록 동기화 전에 넣어 같은 실행에서 파일 목록까지
-      const imported = await importFolders(Date.now() + 20_000).catch(() => 0)
-      // 수신방 정리를 먼저 (짧게) → 그다음 목록 동기화 (오래 걸릴 수 있음)
-      const inbox = await fileInbox(Date.now() + 40_000).catch(e => ({ error: e instanceof Error ? e.message : '수신방 정리 실패' }))
-      const r = await syncAll(false)
+      const imported = await importFolders(Math.min(Date.now() + 12_000, until)).catch(() => 0)
+      // 목록 동기화(진행을 그때그때 저장) → 남은 시간에 수신방 정리 (이번에 찾은 새 파일까지)
+      const r = await syncAll(false, until - 20_000)
+      const inbox = await fileInbox(Math.min(Date.now() + 30_000, until)).catch(e => ({ error: e instanceof Error ? e.message : '수신방 정리 실패' }))
       return json({ ...r, inbox, made, imported })
     } catch (e) {
       if (e instanceof NotConnected) return json({ error: e.message, not_connected: true }, 409)
@@ -732,8 +774,8 @@ Deno.serve(async req => {
     if (body.action === 'sync') {
       if (admin !== true) return json({ error: '관리자만 할 수 있습니다.' }, 403)
       // 수신방 정리를 먼저 (짧게) → 그다음 목록 동기화 (오래 걸릴 수 있음)
-      const inbox = await fileInbox(Date.now() + 40_000).catch(e => ({ error: e instanceof Error ? e.message : '수신방 정리 실패' }))
-      const r = await syncAll(body.full === true)
+      const inbox = await fileInbox(Date.now() + 25_000).catch(e => ({ error: e instanceof Error ? e.message : '수신방 정리 실패' }))
+      const r = await syncAll(body.full === true, Date.now() + 85_000)
       return json({ ...r, inbox })
     }
     if (body.action === 'ensure_all') {

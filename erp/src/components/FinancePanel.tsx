@@ -171,7 +171,7 @@ export function ContractGoal({ project, finance }: { project: Project; finance: 
       {/* 목표 마진 금액 (대표 지시 2026-11-19 '목표마진을 금액으로도 계산해서 노출') — 계약(VAT 별도) × 마진율 · 남는 예산 */}
       <span className="goal-margin-amt tx-key">
         {liveSupply
-          ? `마진 ${Math.round((liveSupply * usedRate) / 100).toLocaleString('ko-KR')}원${rate == null ? ' (기본 30%)' : ''} · 쓸 수 있는 비용 ${Math.round(liveSupply - (liveSupply * usedRate) / 100).toLocaleString('ko-KR')}원`
+          ? `마진 ${Math.round((liveSupply * usedRate) / 100).toLocaleString('ko-KR')}${rate == null ? ' (기본 30%)' : ''} · 쓸 수 있는 비용 ${Math.round(liveSupply - (liveSupply * usedRate) / 100).toLocaleString('ko-KR')}`
           : '마진 금액은 매출 계약을 넣으면 계산됩니다'}
       </span>
       <label className="grow">

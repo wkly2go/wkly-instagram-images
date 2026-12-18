@@ -87,18 +87,18 @@ export function PayDash({ projectId, projects, payments, lines, finances, onPick
         <span className="t-cap">{open ? '접기' : '펼치기'}</span>
       </button>
       {open && (
-        <div className="table-wrap">
+        <div className="table-wrap pay-sum">
           <table className="table">
             <thead>
               <tr>
                 <th>현장</th>
                 <th className="num">계약</th>
-                <th style={{ minWidth: 120 }}>수금</th>
-                <th style={{ minWidth: 120 }}>지급</th>
-                <th className="num">미지급</th>
+                <th className="pd-bar">수금</th>
+                <th className="pd-bar">지급</th>
+                <th className="num pd-payable">미지급</th>
                 <th className="num">마진율</th>
-                <th className="num">목표</th>
-                <th />
+                <th className="num pd-target">목표</th>
+                <th className="pd-target" />
               </tr>
             </thead>
             <tbody>
@@ -107,7 +107,7 @@ export function PayDash({ projectId, projects, payments, lines, finances, onPick
                 return (
                   <tr key={pr.id} className="click" onClick={() => onPick(pr.id)}>
                     <td className="max">
-                      <span className="strong truncate" style={{ display: 'block', maxWidth: 220 }}>
+                      <span className="strong" style={{ display: 'block' }}>
                         {pr.name}
                       </span>
                       <span className="t-cap">{[pr.code, pr.status, late ? `연체 ${late}건` : null].filter(Boolean).join(' · ')}</span>
@@ -121,14 +121,23 @@ export function PayDash({ projectId, projects, payments, lines, finances, onPick
                     </td>
                     <td>
                       <span className="t-cap">
-                        {pct(payRate)} · {manwon(m.paid) || '0'}/{manwon(out) || '0'}
+                        {pct(payRate)} · {manwon(m.paid) || '0'} / {manwon(out) || '0'}
                       </span>
                       <Meter value={Math.min(100, payRate ?? 0)} label="지급률" />
+                      {/* 칸이 좁아 미지급 칸을 뺐을 때 */}
+                      <span className="pd-in pd-payable-in t-cap">미지급 {manwon(m.payable) || '0'}</span>
                     </td>
-                    <td className="num">{manwon(m.payable) || '–'}</td>
-                    <td className={`num ${m.marginRate != null && m.marginRate < 0 ? 'red' : ''}`}>{m.marginRate != null ? `${m.marginRate.toFixed(1)}%` : '–'}</td>
-                    <td className="num">{m.target != null ? `${m.target}%` : '–'}</td>
-                    <td>{ok != null && <Badge tone={ok ? 'acid' : 'yellow'}>{ok ? '달성' : '미달'}</Badge>}</td>
+                    <td className="num pd-payable">{manwon(m.payable) || '–'}</td>
+                    <td className={`num ${m.marginRate != null && m.marginRate < 0 ? 'red' : ''}`}>
+                      {m.marginRate != null ? `${m.marginRate.toFixed(1)}%` : '–'}
+                      {m.target != null && (
+                        <span className="pd-in pd-target-in t-cap">
+                          <span className="nowrap">목표 {m.target}%</span> {ok != null && <Badge tone={ok ? 'acid' : 'yellow'}>{ok ? '달성' : '미달'}</Badge>}
+                        </span>
+                      )}
+                    </td>
+                    <td className="num pd-target">{m.target != null ? `${m.target}%` : '–'}</td>
+                    <td className="pd-target">{ok != null && <Badge tone={ok ? 'acid' : 'yellow'}>{ok ? '달성' : '미달'}</Badge>}</td>
                   </tr>
                 )
               })}

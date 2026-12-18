@@ -7,6 +7,7 @@ import { SiteBody } from './Site'
 import { SiteLogsSection } from '../components/SiteLogs'
 import { ProjectDriveSection, useProjectFolderSync } from '../components/DriveFiles'
 import { SlackSection } from '../components/SlackSection'
+import { SubmitDocs } from '../components/SubmitDocs'
 import { usePanelWide, useRightPanel } from '../components/RightPanel'
 import type { ApprovalSummary } from '../lib/types'
 import { useAction, useApp, useAsync } from '../lib/app'
@@ -333,8 +334,9 @@ function ProjectBoard({ list, data, loading, onOpen }: { list: Project[]; data: 
     {
       key: 'group',
       label: '그룹',
-      width: 104,
-      hideTight: true,
+      width: 120,
+      // 표가 이미 그룹(아트리어 · 더위클리 …)별로 나뉘어 있어 좁은 칸에서는 빼고 넓게 씀 — 그룹 바꾸기는 넓은 화면 · 프로젝트 상세에서
+      hideMid: true,
       cell: p => (
         <select
           className="div-select"
@@ -393,7 +395,7 @@ function ProjectBoard({ list, data, loading, onOpen }: { list: Project[]; data: 
     { key: 'client', label: '거래처', width: 140, hideNarrow: true, cell: p => data.clients.find(c => c.id === p.client_id)?.name ?? '자체' },
     { key: 'cat', label: '구분', width: 70, hideNarrow: true, cell: p => p.category },
     { key: 'owner', label: '담당', width: 80, hideTight: true, cell: p => (p.owner_id ? profileName(p.owner_id) : '-') },
-    { key: 'period', label: '기간', width: 150, hideNarrow: true, cell: p => periodLabel(p.start_date, p.end_date) },
+    { key: 'period', label: '기간', width: 150, hideNarrow: true, cell: p => <span className="nowrap">{periodLabel(p.start_date, p.end_date)}</span> },
     {
       key: 'tasks',
       label: '할 일',
@@ -414,7 +416,7 @@ function ProjectBoard({ list, data, loading, onOpen }: { list: Project[]; data: 
       },
     },
   ]
-  return <Board rows={list} cols={cols} rowKey={p => p.id} onRow={p => onOpen(p.id)} numbered={false} empty={loading ? '불러오는 중…' : '프로젝트가 없습니다.'} />
+  return <Board className="proj-board" rows={list} cols={cols} rowKey={p => p.id} onRow={p => onOpen(p.id)} numbered={false} empty={loading ? '불러오는 중…' : '프로젝트가 없습니다.'} />
 }
 
 /** 그룹 아래 '+ 새 프로젝트' 줄: 이름만 쓰고 Enter → 바로 만들고 열기 (진행 · 담당 나 · 연번 자동) */
@@ -734,6 +736,8 @@ function ProjectDetail({ project: p, data, onEdit, onBack, panel = false }: { pr
       {/* 표지 사진 (2026-11-17 Houzz Pro 식 · 드라이브 사진에서 자동) */}
       {/* 2026-11-28 대표 '(피그잼 · 피그마 칸) 삭제하고 화이트보드를 상단으로': the whiteboard is the first section; the Figma section
           is gone from this screen (linked Figma files stay in the DB and still feed the whiteboard's 피그마 불러오기) */}
+      {/* 제출 · 계약 자료 맨 위 (2026-12-17 대표 '우리가 제출하고 계약하는 자료를 모아 두는 곳을 따로 · 구글드라이브와 연동시키는 화면을 맨 위로') */}
+      <SubmitDocs project={p} />
       <ProjectBoards project={p} />
       {/* 순서 (대표 지시 2026-10-31): ① 할 일 · 프로젝트 개요 · 입출금 알람 (한 줄) ② 재무 ③ 프로젝트 일정 ④ 협력업체 관리 ⑤ 현장 작업일지 */}
       {/* 현장 브리핑: 기입된 자료로 자동 분석 · 해석, [보고서]로 전체 펼침 (대표 지시 2026-10-31) */}

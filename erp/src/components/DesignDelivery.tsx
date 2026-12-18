@@ -8,7 +8,7 @@ import { DOC_LABELS, SPACE_LABELS, SPEC_BOOKS, type DesignBase, type DesignProje
 import { roomArea, type PlanGeometry } from '../lib/designPlan'
 import { sheetList } from '../lib/designDrawings'
 
-const won = (v: string | undefined) => (v ? `${Number(v).toLocaleString('ko-KR')}원` : '')
+const won = (v: string | undefined) => (v ? Number(v).toLocaleString('ko-KR') : '') // 금액은 숫자와 콤마만
 
 export function DesignDelivery({ project, base }: { project: DesignProject; base: DesignBase }) {
   const { api, version, toast } = useApp()

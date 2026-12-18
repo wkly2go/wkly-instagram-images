@@ -35,6 +35,21 @@ export function netStoreName(text: string | null | undefined): string | null {
   return NET_STORES.find(([re]) => re.test(t))?.[1] ?? null
 }
 
+/** 퀵비 (2026-12-17 대표 '퀵비는 운영비 항목에 포함시켜'): 업체 이름 · 공사구분에 '퀵'이 들어가거나(퀵실버 같은 상표 제외)
+ *  항목이 퀵비 · 퀵서비스 · 퀵배송 · 퀵 착불 · '… 퀵' 이면 공사구분과 상관없이 운영비 묶음.
+ *  DB 트리거(private.payments_quick_fee · 20261217120000)도 같은 규칙으로 공사구분을 '운영비'로 저장 — QUICK_TITLE 은 SQL 과 같은 글(시험이 확인) */
+export const QUICK_TITLE = '퀵\\s*(?:비용?|서비스|배송|배달|발송|운송|착불|요금|기사|화물)|(?:오토바이|오토|다마스|라보|지하철|도보|번개|총알)\\s*퀵|퀵$'
+const QUICK_TITLE_RE = new RegExp(QUICK_TITLE)
+export function isQuickFee(p: Pick<Payment, 'payee' | 'title' | 'category'>): boolean {
+  const payee = (p.payee ?? '').trim()
+  return /퀵/.test(p.category ?? '') || (/퀵/.test(payee) && !/퀵실버/.test(payee)) || QUICK_TITLE_RE.test((p.title ?? '').trim())
+}
+/** 저장할 공사구분 — 매입 퀵비는 '운영비' (노무비로 적은 것은 그대로) */
+export function quickCategory(direction: Payment['direction'], p: Pick<Payment, 'payee' | 'title' | 'category'>): string | null {
+  const cat = (p.category ?? '').trim() || null
+  return direction === '지급' && cat !== '노무비' && isQuickFee(p) ? '운영비' : cat
+}
+
 const norm = (s: string) => s.replace(/\s|㈜|\(주\)|주식회사/g, '').toLowerCase()
 
 export interface ListDef {
@@ -70,7 +85,7 @@ const live = (p: Payment) => p.status !== '취소' && !p.is_estimate
  *  monthly(경영업무 · 월별 칸): 정기 입출금은 월별 칸에 그대로 두고, 쿠팡과 '내역'으로 넣은 줄(영수증 등)만 묶음 */
 export function listOf(p: Payment, monthly = false): ListDef | null {
   if (p.direction !== '지급' || p.is_estimate) return null
-  const cat = (p.category ?? '').trim()
+  const cat = quickCategory(p.direction, p) ?? ''
   const listed = p.stage === LIST_STAGE || p.stage === NET_STAGE
   if (GROUP_CATEGORIES.includes(cat) && (!monthly || listed)) return { key: `cat:${cat}`, kind: 'category', name: cat, category: cat }
   const payee = (p.payee ?? '').trim()

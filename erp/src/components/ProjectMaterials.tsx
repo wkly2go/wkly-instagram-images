@@ -6,7 +6,7 @@ import type { ApprovalSummary, ChatRoomSummary, Client, Contact, Payment, Projec
 import { Badge, Empty, SectionHead } from './ui'
 import { ContactTimeline, ExchangeFilesSection, ProjectContactsSection } from './ContactHistory'
 
-const won = (n: number) => `${Math.round(n).toLocaleString('ko-KR')}원`
+const won = (n: number) => Math.round(n).toLocaleString('ko-KR') // 금액은 숫자와 콤마만
 
 /** 프로젝트에 연결된 모든 자료: 연락처 · 주고받은 자료 · 업무 기록 · 채팅방 · 승인 · 결제 */
 export function ProjectMaterials({ projectId }: { projectId: string }) {

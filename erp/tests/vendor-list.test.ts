@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { BASE_LISTS, LIST_STAGE, MATERIAL_CATEGORY, NET_LIST, NET_STAGE, NET_STORE_NAMES, lineDraft, listForStore, listOf, netStoreName, sameLine, splitLists } from '../src/lib/vendorList.ts'
+import { readFileSync } from 'node:fs'
+import { BASE_LISTS, LIST_STAGE, MATERIAL_CATEGORY, NET_LIST, NET_STAGE, NET_STORE_NAMES, QUICK_TITLE, isQuickFee, lineDraft, listForStore, listOf, netStoreName, quickCategory, sameLine, splitLists } from '../src/lib/vendorList.ts'
 import { parseReceipt } from '../src/lib/receiptRead.ts'
 import type { Payment } from '../src/lib/types.ts'
 
@@ -49,6 +50,40 @@ test('labor and running costs are one row each, whoever was paid', () => {
   const { staged, groups } = splitLists(rows)
   assert.deepEqual(staged.map(p => p.payee), ['철거반', '발주처'])
   assert.deepEqual(groups.map(g => [g.name, g.kind, g.lines.length, g.total, g.paid]), [['노무비', 'category', 2, 750000, 450000], ['운영비', 'category', 1, 33000, 0]])
+})
+
+// 2026-12-17 대표 지시 '퀵비는 운영비 항목에 포함시켜' — 운영 자료의 퀵 결제 그대로 (하이브 · 포켓몬 프로젝트)
+test('quick-delivery fees (퀵비) go into 운영비, whatever 공사구분 was typed', () => {
+  const rows = [
+    pay({ payee: '퀵서비스다', category: '운송비', title: '퀵서비스', stage: '선금', amount: 62600 }),
+    pay({ payee: '운송비', category: '퀵', title: '집진기 운송비 (편도)', stage: '선금', amount: 154000 }),
+    pay({ payee: '퀵비', category: '현장', title: '지류 퀵비', stage: '선금', amount: 16500 }),
+    pay({ payee: '빅터웍스', category: '목공', title: '현장 퀵배송비', amount: 33000 }),
+    pay({ payee: '송기식', category: '운영비', title: '재단측 티셔츠 퀵 착불비', amount: 30000 }),
+    pay({ payee: '번개퀵', title: '도면 출력물 전달', amount: 22000 }),
+    pay({ payee: '인쇄소', category: '출력', title: '샘플 퀵', amount: 15000 }),
+  ]
+  const { staged, groups } = splitLists(rows)
+  assert.deepEqual(staged, [])
+  assert.deepEqual(groups.map(g => [g.key, g.lines.length, g.total]), [['cat:운영비', 7, 333100]])
+  // 퀵이 아닌 것은 그대로: 상표 퀵실버 · '(퀵 포함)' 처럼 덧붙인 말 · 노무비로 적은 퀵 기사 · 매출
+  assert.equal(listOf(pay({ payee: '퀵실버', category: '그래픽', title: '매장 그래픽 출력', stage: '선금' })), null)
+  assert.equal(listOf(pay({ payee: '원단나라', category: '목공', title: '원단 구매 (퀵 포함)', stage: '선금' })), null)
+  assert.equal(listOf(pay({ payee: '퀵 기사 홍길동', category: '노무비' }))?.key, 'cat:노무비')
+  assert.equal(listOf(pay({ payee: '퀵서비스다', direction: '수금' })), null)
+  // 경영업무(월별 칸)는 운영비처럼 — 월 칸에 적은 것은 월 칸, '내역'으로 넣은 줄만 묶음
+  assert.equal(listOf(pay({ payee: '퀵서비스다', stage: '2026년 12월' }), true), null)
+  assert.equal(listOf(pay({ payee: '퀵서비스다', stage: LIST_STAGE }), true)?.key, 'cat:운영비')
+  // 저장할 공사구분
+  assert.equal(quickCategory('지급', { payee: '퀵비', title: '지류 퀵비', category: '현장' }), '운영비')
+  assert.equal(quickCategory('지급', { payee: '퀵 기사', title: '일당', category: '노무비' }), '노무비')
+  assert.equal(quickCategory('지급', { payee: '그린테이블', title: '테이블', category: ' 설치·집기 ' }), '설치·집기')
+  assert.equal(quickCategory('지급', { payee: '그린테이블', title: '테이블', category: '' }), null)
+  assert.equal(quickCategory('수금', { payee: '퀵서비스다', title: '매출', category: '광고주' }), '광고주')
+  assert.equal(isQuickFee({ payee: null, title: '  퀵 비용 정산 ', category: null }), true)
+  // DB 트리거(private.is_quick_fee)가 항목에 쓰는 글이 화면 규칙과 같아야 함
+  const sql = readFileSync(new URL('../supabase/migrations/20261217120000_payments_quick_fee.sql', import.meta.url), 'utf8')
+  assert.ok(sql.includes(`~ '${QUICK_TITLE}'`), 'SQL 의 퀵 항목 규칙이 QUICK_TITLE 과 다릅니다')
 })
 
 test('a list can be opened before it has any line, and estimates are never listed', () => {

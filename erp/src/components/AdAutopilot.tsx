@@ -16,7 +16,7 @@ import { ReportBody } from './Reports'
 import { Button, SectionHead } from './ui'
 import './AdAutopilot.css'
 
-const won = (n: number | null | undefined) => (n == null ? '–' : `${Math.round(n).toLocaleString('ko-KR')}원`)
+const won = (n: number | null | undefined) => (n == null ? '–' : Math.round(n).toLocaleString('ko-KR')) // 금액은 숫자와 콤마만
 const MODES: AutopilotMode[] = ['off', 'suggest', 'approve', 'auto']
 const numIn = (v: string) => { const n = Number(v.replace(/[^\d]/g, '')); return Number.isFinite(n) ? n : 0 }
 

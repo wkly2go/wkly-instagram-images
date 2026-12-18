@@ -24,8 +24,8 @@ export interface ProjectBoard {
   /** 요소 수 (목록에서만 · 지운 것 제외) */
   count?: number
 }
-export interface BoardPulse { version: number; want: { at: string; page: string | null } | null; previewAt: string | null; previewVersion: number | null }
-export type BoardSaveResult = { ok: true; version: number } | { ok: false; version: number; scene: BoardScene; updated_by_name: string }
+interface BoardPulse { version: number; want: { at: string; page: string | null } | null; previewAt: string | null; previewVersion: number | null }
+type BoardSaveResult = { ok: true; version: number } | { ok: false; version: number; scene: BoardScene; updated_by_name: string }
 export interface BoardPeer { id: string; name: string }
 export interface BoardLive { saved(version: number): void; close(): void }
 

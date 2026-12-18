@@ -25,7 +25,7 @@ const STEPS: { key: Step; label: string; description: string }[] = [
 ]
 type Backup = ReturnType<typeof parseMarketingBackup>
 type ImportJob = Backup['campaigns'][number] & { saved?: MarketingCampaign; uploaded: string[]; assetIds: Record<string, string> }
-const money = (value: number | null | undefined) => value == null ? '미정' : `${value.toLocaleString('ko-KR')}원`
+const money = (value: number | null | undefined) => value == null ? '미정' : value.toLocaleString('ko-KR') // 금액은 숫자와 콤마만
 const dateLabel = (value: string) => value ? new Date(value).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''
 const clone = <T,>(value: T): T => structuredClone(value)
 const fileName = (title: string) => (title.trim() || '캠페인').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').slice(0, 70)
