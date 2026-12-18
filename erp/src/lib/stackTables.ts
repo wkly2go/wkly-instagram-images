@@ -4,7 +4,7 @@
  *  - 머리가 두 줄(rowSpan · colSpan)인 표도 칸 위치를 계산해 '금일 · 주간' 처럼 붙임
  *  - 화면 배치는 styles.css 의 table[data-stack] (640px 이하에서만)
  */
-const SELECTOR = 'table.table, table.ledger-table, table.site-table, table.vendor-sum, table.pay-groups, table.brief-nums'
+const SELECTOR = 'table.table, table.ledger-table, table.site-table, table.vendor-sum, table.pay-groups, table.brief-nums, table.growth-contact-list'
 
 const clean = (t: string) => {
   const s = t.replace(/\s+/g, ' ').trim()

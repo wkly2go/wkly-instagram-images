@@ -23,7 +23,7 @@ export function DesignPriceRefPick({ base, onPick }: { base: DesignBase; onPick(
       {q.length >= 2 && (loading ? <p className="t-cap" role="status">찾는 중…</p> : data.rows.length === 0 ? <p className="t-cap">맞는 물가 기준이 없습니다. 낱말을 바꿔 보세요.</p> : (
         <ul>{data.rows.slice(0, 12).map(r => (
           <li key={r.id}><button type="button" onClick={() => { onPick({ ...r, trade: trade(r.code) }); setText('') }}>
-            <b>{r.code}</b><span>{r.item}</span><span className="t-cap">{r.spec}</span><span className="num">{Math.round(r.price).toLocaleString('ko-KR')}원/{r.unit}</span><span className="t-cap">{r.notice_date ?? ''}</span>
+            <b>{r.code}</b><span>{r.item}</span><span className="t-cap">{r.spec}</span><span className="num">{Math.round(r.price).toLocaleString('ko-KR')} / {r.unit}</span><span className="t-cap">{r.notice_date ?? ''}</span>
           </button></li>))}
           {data.total > 12 && <li className="t-cap">{data.total.toLocaleString('ko-KR')}건 중 12건 — 낱말을 더 넣어 좁혀 보세요.</li>}
         </ul>))}

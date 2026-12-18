@@ -193,7 +193,7 @@ function SalesPipeline({ candidatePlan, clearCandidate }: { candidatePlan: { id:
             <span className="sales-item-main"><strong>{row.title}</strong><span>{SALES_COMPANIES[row.division]} · {profileName(row.owner_id)} · {row.source}</span></span>
             <span className="sales-stage">{row.stage}</span>
             <span className={kind === 'due' ? 'sales-due' : ''}>{label}{row.next_date && (kind === 'due' || kind === 'upcoming') ? ` · ${row.next_date}` : ''}<small>{row.next_action || '다음 행동 미등록'}</small></span>
-            <span className="sales-amount">{row.expected_amount === null ? '금액 미확인' : `예상 ${row.expected_amount.toLocaleString()}원`}</span>
+            <span className="sales-amount">{row.expected_amount === null ? '금액 미확인' : `예상 ${row.expected_amount.toLocaleString('ko-KR')}`}</span>
           </button>)}</div>
           <div className="row wrap sales-pager"><Button kind="outline" disabled={!filter.page} onClick={() => setFilter(f => ({ ...f, page: f.page - 1 }))}>이전</Button><span>{filter.page + 1}페이지</span><Button kind="outline" disabled={!data.hasMore} onClick={() => setFilter(f => ({ ...f, page: f.page + 1 }))}>다음</Button></div>
         </>}

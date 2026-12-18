@@ -18,7 +18,7 @@
 .design-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin: 0; }
 .design-totals > div { padding: 8px 10px; border: 1px solid var(--line); border-top: 3px solid var(--line); background: var(--white); min-width: 0; }
 .design-totals dt { font-size: var(--fs-cap); color: var(--gray); }
-.design-totals dd { margin: 0; font: 700 var(--fs-sub)/1.4 var(--mono); color: var(--blue); overflow-wrap: anywhere; }
+.design-totals dd { margin: 0; font: 700 var(--fs-sub)/1.4 var(--mono); color: var(--blue); overflow-wrap: break-word; }
 .design-totals .total { border-top-color: var(--blue); background: var(--paper); }
 .design-totals .total dd { font-size: var(--fs-title); }
 .design-warns { margin: 0; padding: 8px 10px 8px 26px; border: 1px solid var(--line); background: var(--paper); font-size: var(--fs-sm); color: var(--gray); }
@@ -27,7 +27,7 @@
 .table tr.design-sub td { background: var(--paper); font-weight: 600; color: var(--blue); }
 .design-cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .design-cards > li { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); background: var(--white); }
-.design-cards p { margin: 0; overflow-wrap: anywhere; }
+.design-cards p { margin: 0; overflow-wrap: break-word; }
 .design-cards .input { flex: 1 1 200px; min-width: 0; }
 .design-gantt { display: flex; flex-direction: column; gap: 4px; }
 .design-gantt-scale { display: flex; justify-content: space-between; padding-left: 190px; padding-right: 150px; }
@@ -57,7 +57,7 @@
 .design-doc-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px 12px; padding-top: 8px; align-items: end; }
 .design-files { list-style: none; margin: 0; padding: 8px 10px; border: 1px solid var(--line); background: var(--paper); display: flex; flex-direction: column; gap: 3px; font-size: var(--fs-sm); }
 .design-files b { color: var(--blue); }
-.design-files .t-cap { overflow-wrap: anywhere; }
+.design-files .t-cap { overflow-wrap: break-word; }
 
 /* 프로젝트 작업 화면: 단계 표시줄 · 오른쪽 확인 칸 · 자동 초안 표시 (레퍼런스 Houzz Pro · Programa) */
 /* 단계 표시줄 (2026-11-17 작업 환경): 늘 한 줄 · 넘치면 옆으로 밀기 · 스크롤해도 위에 붙음 */
@@ -94,7 +94,7 @@
 .design-side { display: flex; flex-direction: column; gap: 10px; position: sticky; top: 8px; min-width: 0; }
 .design-side section { border: 1px solid var(--line); background: var(--white); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .design-side h3 { margin: 0; font-size: var(--fs-cap); color: var(--blue); letter-spacing: 0.02em; display: flex; gap: 6px; align-items: center; }
-.design-side p, .design-side li { margin: 0; font-size: var(--fs-sm); color: var(--gray); overflow-wrap: anywhere; }
+.design-side p, .design-side li { margin: 0; font-size: var(--fs-sm); color: var(--gray); overflow-wrap: break-word; }
 .design-side ul { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 4px; align-self: stretch; }
 .design-side-n { font: 700 var(--fs-cap)/1.4 var(--mono); padding: 0 6px; background: var(--paper); color: var(--gray); }
 .design-side-n.red { background: var(--red); color: var(--white); }
@@ -133,7 +133,7 @@
 .design-spec-group h3 { margin: 4px 0 0; color: var(--blue); }
 .design-spec-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
 .design-spec-cards li { display: flex; flex-direction: column; gap: 4px; padding: 10px; border: 1px solid var(--line); background: var(--white); min-width: 0; }
-.design-spec-cards li > b { color: var(--blue); overflow-wrap: anywhere; }
+.design-spec-cards li > b { color: var(--blue); overflow-wrap: break-word; }
 .design-spec-code { font-family: var(--mono); margin-right: auto; }
 .design-status { background: none; border: 0; padding: 0; cursor: pointer; }
 .design-off { opacity: 0.45; }
@@ -184,7 +184,7 @@
 .design-job b { color: var(--blue); font-weight: 600; }
 .design-spin { animation: spin 1s linear infinite; color: var(--blue); flex: none; }
 @media (prefers-reduced-motion: reduce) { .design-spin { animation: none; } }
-.design-job-warn { display: inline-flex; align-items: center; gap: 5px; color: var(--red); min-width: 0; overflow-wrap: anywhere; }
+.design-job-warn { display: inline-flex; align-items: center; gap: 5px; color: var(--red); min-width: 0; overflow-wrap: break-word; }
 .design-job-warn svg { flex: none; }
 .design-job-warn b { font-weight: 600; }
 .design-job-more summary { cursor: pointer; color: var(--blue); font-weight: 600; }

@@ -33,7 +33,7 @@
 .app-page .profile .today-is { min-height: 34px; padding: 0 5px; gap: 5px; }
 .app-page .profile .today-is select { font-size: var(--fs-sm); min-width: 0; }
 .app-page .profile .today-ok { height: 28px; padding: 0 9px; font-size: var(--fs-sm); }
-.app-page .profile .today-rec { line-height: 1.6; white-space: normal; overflow-wrap: anywhere; }
+.app-page .profile .today-rec { line-height: 1.6; white-space: normal; overflow-wrap: break-word; }
 .app-page .profile .status-msg { font-size: var(--fs-sm); line-height: 1.6; }
 .app-page .profile .side-tools { margin-top: 4px; gap: 6px; }
 .app-page .profile .side-tools .quick-btn { height: auto; min-height: 30px; padding: 5px 7px; }

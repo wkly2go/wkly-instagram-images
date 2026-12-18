@@ -35,7 +35,7 @@
   padding: 12px;
   border: 1px solid var(--line);
   background: var(--blue-tint, #f2f2f2);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .sales-plan-review ul { margin: 0; padding-inline-start: 1.3em; }
 .sales-plan-review li + li { margin-top: 5px; }
@@ -63,6 +63,6 @@
     color: #161616;
     font: 11pt/1.55 system-ui, sans-serif;
     white-space: pre-wrap;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
 }

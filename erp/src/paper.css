@@ -236,3 +236,51 @@ html:not([data-theme="dark"]) .app-page .profile .side-item.on .side-n { backgro
 @container (max-width: 1080px) { :is(#_, .board-wrap.proj-board) .board .hide-narrow { display: none; } }
 /* 그룹 · 상태 고르기는 이름이 다 보이게 ('아트...' 로 잘리던 것) */
 :is(#_, .board-wrap.proj-board) .board td .div-select { min-width: 92px; }
+
+/* ---------------------------------------------------------------- 2026-12-18 사용성 점검 (대표 '인트라넷 사용성 개선 작업 시작해')
+   화면 검사기(scripts/screen-audit.mjs · npm run check:screens)로 모든 메뉴 · 탭을 1440 · 1100 · 390 에서 재어 찾은 것 */
+@media (max-width: 640px) {
+  /* 프로젝트 상세: 본문 여백은 8px 로 줄었는데 상세 칸만 예전 16px 만큼 양옆으로 당겨져 금액 끝자리 · '새 보드' · '접기'가 화면 밖으로 잘리던 것 */
+  .main-view > .proj-detail:is(#_, *) { margin-left: 0; margin-right: 0; }
+  /* 휴대폰 표(위아래 카드): 한 칸 안의 값들이 가장 긴 낱말보다 좁게 눌려 '그린테이' / '블', '철/물/·/소/모/품' 처럼 끊기던 것 */
+  table[data-stack] :is(td, th) > :not(input, select, textarea, .input, .site-in):is(#_, *) { min-width: auto; max-width: 100%; }
+  /* 결제 대장 · 현장별 요약 · 세금계산서 표: 칸이 좁을 때 옆 칸에 접어 넣던 사본은 휴대폰 카드에서는 빼고 원래 칸을 그대로 (같은 내용이 두 번 나오고 금액이 잘리던 것) */
+  :is(.pay-list, .pay-sum, .tax-wrap) table[data-stack] :is(.pl-in, .pd-in, .tx-in):is(#_, *) { display: none !important; }
+  .pay-list table[data-stack] :is(td.pl-acct, td.pl-tax, td.pl-site, td.pl-prog):is(#_, *),
+  .pay-sum table[data-stack] :is(td.pd-target, td.pd-payable):is(#_, *),
+  .tax-wrap table[data-stack] :is(td.tx-vat, td.tx-kind):is(#_, *) { display: flex !important; }
+  /* 숫자 칸(이름 · 숫자 · 설명) 말고 더 들어 있는 줄(여러 줄 정보 · 막대)은 한 줄 전체 폭 — 관리 '데이터 수'가 '데/이/터'로 쪼개지던 것 */
+  .kpi > :not(:first-child):not(.v):not(.sub):is(#_, *) { grid-column: 1 / -1; }
+  /* 홈 '팀원 요청': 이름이 '김하' / '늘' 로 끊기던 것 */
+  .dash-asks .dash-ask-who:is(#_, *) { white-space: nowrap; }
+}
+/* 조직 · 진행: 담당자가 넷이면 이름이 왼쪽 마감일 위로 겹치던 것 → 칸을 이름 폭만큼 넓히고 넘치면 다음 줄 · '업무 없음'은 한 줄 */
+/* 줄마다 칸 폭이 같아야 막대 · 마감일이 같은 세로 자리 (auto 로 두면 이름이 많은 줄만 칸이 밀림) */
+.org-prow:is(#_, *) { grid-template-columns: minmax(110px, 220px) minmax(120px, 1fr) 70px 190px; }
+.org-dept .org-prow:is(#_, *) { grid-template-columns: minmax(80px, 1fr) minmax(90px, 1fr) 60px; }
+.org-people:is(#_, *) { flex-wrap: wrap; column-gap: 6px; }
+.org-bar:is(#_, *) { grid-template-columns: minmax(0, 1fr) 64px; }
+.org-bar > .num:is(#_, *) { white-space: nowrap; }
+@media (max-width: 760px) { .org-prow:is(#_, *) { grid-template-columns: 1fr 1fr; } }
+/* 채팅 목록 머리: 단추가 '채팅' 제목 위로 겹치던 것 → 제목은 줄지 않고 단추가 넘치면 다음 줄 */
+.chat-list .pane-head .row:is(#_, *) { flex-wrap: wrap; row-gap: 6px; }
+.chat-list .pane-head .row > .t-bodyb:is(#_, *) { flex: 1 0 auto; }
+/* 리서치 태그 · 드라이브 이름: '#' 와 낱말 · 숫자 사이에서 끊기지 않게 (태그는 한 덩어리씩) */
+.tag-list:is(#_, *) { display: inline-flex; flex-wrap: wrap; gap: 0 6px; }
+/* 고르기 칸 높이를 줄인 줄(거래처 연결 · 현장 작업일지 · 장부 입력): 위아래 여백 7px 때문에 글자 윗부분이 잘리던 것 ('오브제랩' → 'ㅇㅂ제랩') */
+:is(.pcl-row, .site-entry, .ledger-form) .select:is(#_, *) { padding-top: 0; padding-bottom: 0; }
+/* 현장 작업일지 입력: 날짜 칸이 좁아 '2026' 끝자리가 달력 아이콘에 가려지던 것 */
+.site-entry .se-date:is(#_, *) { width: auto; min-width: 10.5em; }
+@media (max-width: 640px) {
+  /* 현장 작업일지 고르기(작업 · 인원 · 자재 입고 · 자재 출고 · 반품): 마지막 '반품'이 화면 밖으로 잘리던 것 → 좁으면 다음 줄 */
+  .site-entry .seg:is(#_, *) { flex-wrap: wrap; }
+  .site-entry .seg > button:is(#_, *) { padding-left: 10px; padding-right: 10px; }
+  /* 거르기 줄(상태 · 회사 …): 옆으로 밀어 보던 것이 다음 칸 이름 위로 겹치던 것 → 옆 스크롤 없이 다음 줄로 */
+  .filter-group:is(#_, *) { flex-wrap: wrap; overflow-x: visible; max-width: 100%; }
+  .filter-group .seg:is(#_, *) { flex-wrap: wrap; max-width: 100%; height: auto; min-height: 32px; }
+  .site-entry .seg:is(#_, *) { height: auto; }
+}
+@media (max-width: 640px) {
+  /* 숫자 요약이 한 줄씩 쌓이면 첫 줄만 왼쪽에 붙고 나머지는 들여 써져 세로 자리가 어긋나던 것 → 모두 같은 자리 */
+  html:not([data-theme="dark"]) .app-page.app-page .kpis > .kpi:is(#_, *) { border-left: 0 !important; padding-left: 0 !important; padding-right: 0 !important; }
+}

@@ -9,7 +9,7 @@
 .gr-brand { font-weight: 600; letter-spacing: .02em; color: var(--tx-key); white-space: nowrap; }
 .gr-private { color: var(--tx-sub); display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; }
 .gr-link { margin-left: auto; background: none; border: 0; color: var(--tx-key); font: inherit; font-size: var(--fs-body); padding: 4px 2px; cursor: pointer; }
-.gr-title { font-size: var(--fs-title); font-weight: 700; margin: 6px 0 2px; color: var(--tx-title); letter-spacing: -.01em; line-height: 1.3; overflow-wrap: anywhere; }
+.gr-title { font-size: var(--fs-title); font-weight: 700; margin: 6px 0 2px; color: var(--tx-title); letter-spacing: -.01em; line-height: 1.3; overflow-wrap: break-word; }
 .gr-sub { font-size: var(--fs-body); color: var(--tx-sub); }
 .gr-sub span { white-space: nowrap; }
 .gr-tabs { display: flex; gap: 2px; margin-top: 8px; }
@@ -47,7 +47,7 @@
 .gr-who span { color: var(--tx-sub); font-size: var(--fs-body); }
 .gr-bubble-row { display: flex; align-items: flex-end; gap: 6px; max-width: 88%; min-width: 0; }
 .gr-msg.mine .gr-bubble-row { flex-direction: row-reverse; }
-.gr-bubble { background: var(--nm-face, #fff); border: 1px solid var(--v8-line); border-radius: 14px 14px 14px 4px !important; padding: 9px 12px; font-size: var(--fs-body); line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--tx-body); min-width: 0; }
+.gr-bubble { background: var(--nm-face, #fff); border: 1px solid var(--v8-line); border-radius: 14px 14px 14px 4px !important; padding: 9px 12px; font-size: var(--fs-body); line-height: 1.55; white-space: pre-wrap; overflow-wrap: break-word; color: var(--tx-body); min-width: 0; }
 .gr-msg.same:not(.mine) .gr-bubble { border-top-left-radius: 6px !important; }
 .gr-msg.mine .gr-bubble { background: var(--v8-tint); border-color: #dadada; border-radius: 14px 14px 4px 14px !important; }
 .gr-msg.mine.same .gr-bubble { border-top-right-radius: 6px !important; }

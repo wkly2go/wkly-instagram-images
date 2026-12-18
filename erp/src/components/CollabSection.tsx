@@ -69,7 +69,7 @@ export function CollabSection({ project }: { project: Project }) {
           <Lock size={16} />
           <div>
             <b>발주처 · 협력사와 함께 쓰는 방</b>
-            <p>대화 · 자료(드라이브 01.협의자료/03.외부공유) · 공유 일정을 이 프로젝트 안에서 나눕니다. 초대받은 사람은 그 방 하나만 볼 수 있고, 링크는 처음 연 기기에서만 열립니다.</p>
+            <p>대화 · 자료(드라이브 <span className="nowrap">01.협의자료</span>/<span className="nowrap">03.외부공유</span>) · 공유 일정을 이 프로젝트 안에서 나눕니다. 초대받은 사람은 그 방 하나만 볼 수 있고, 링크는 처음 연 기기에서만 열립니다.</p>
           </div>
           <Button size="sm" onClick={() => setCreating(true)}>
             방 만들기

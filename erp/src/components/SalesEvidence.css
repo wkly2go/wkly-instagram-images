@@ -6,7 +6,7 @@
 .sales-data-status dd{margin:0;font-weight: 600}
 .sales-source-history{margin:18px 0}
 .sales-source-history ol{padding-left:24px}
-.sales-source-history li{padding:12px 0;border-bottom:1px solid var(--border,#dbdbdb);overflow-wrap:anywhere}
+.sales-source-history li{padding:12px 0;border-bottom:1px solid var(--border,#dbdbdb);overflow-wrap: break-word}
 .sales-source-history summary{cursor:pointer}
-.sales-evidence-text{white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto}
+.sales-evidence-text{white-space:pre-wrap;overflow-wrap: break-word;max-height:320px;overflow:auto}
 @media print{.sales-data-status button,.sales-source-history{display:none}}

@@ -5,8 +5,9 @@
 //    · 드라이브에 직접 넣은 파일도 5분 동기화 뒤 같은 칸에 보임 (자리 · 이름으로 칸을 정함 — lib/submitDocs.ts)
 //  - 계약서 · 최종 견적서는 예전 '계약서 · 견적서' 칸 기록(project_docs)에도 남김 → 발주 리스트 · 업체별 결제 발주처 줄 · 비서가 그대로 읽음
 //  - 업체 견적서는 업체 줄(협력업체 관리)에서만 · 드라이브 파일은 고치거나 지우지 않음 (목록에서 빼기는 예전 기록만)
-import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { FileText, Upload, X } from 'lucide-react'
+import { breakName } from '../lib/breakName'
 import { useApp, useAsync } from '../lib/app'
 import type { ProjectDoc } from '../lib/api'
 import { uploadLarge } from '../lib/gdrive'
@@ -28,9 +29,6 @@ const SHOW = 4
 const NO_FOLDER = "이 프로젝트는 드라이브 폴더가 아직 없습니다. 위 '드라이브 찾기'로 폴더를 연결한 뒤 올려 주세요."
 
 /** 긴 파일 이름은 빈칸 · _ · · 뒤에서만 줄을 바꿈 (날짜 · 연번 AR2612-01 · 확장자가 한 덩어리로 남게) */
-function nameParts(name: string): ReactNode[] {
-  return name.split(/(?<=[_·])/).flatMap((part, i) => (i ? [<wbr key={i} />, part] : [part]))
-}
 const dayLabel = (at: string | null) => {
   if (!at) return ''
   const d = new Date(at)
@@ -152,7 +150,7 @@ export function SubmitDocs({ project }: { project: Project }) {
                 <div key={it.key} className="sd-file">
                   <FileText size={13} aria-hidden="true" />
                   <button type="button" className="link-btn sd-name" onClick={() => openLink(it.url)} title={`${it.name} 열기`}>
-                    {nameParts(it.name)}
+                    {breakName(it.name)}
                   </button>
                   <span className="sd-meta">
                     {dayLabel(it.at)}

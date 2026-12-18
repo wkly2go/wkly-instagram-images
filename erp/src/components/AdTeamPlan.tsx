@@ -23,7 +23,7 @@ const ROLES: [string, string, string, string][] = [
   ['AD-UX', 'UI · UX · AX 디자인', '광고 → 랜딩 → 문의 경로 수정안 · UTM 규칙 · AI 응대 경로 · 점검표', '화 · 수 08:37'],
   ['AD-FILM', '영상 광고 디렉터', '릴스 · 쇼츠 광고 콘티 · 촬영 · 편집 지시', '화 · 수 08:49'],
 ]
-const won = (n: number) => `${Math.round(n).toLocaleString('ko-KR')}원`
+const won = (n: number) => Math.round(n).toLocaleString('ko-KR') // 금액은 숫자와 콤마만
 const num = (n: number) => Math.round(n).toLocaleString('ko-KR')
 const weekMonday = () => { const t = todayKey(); const d = new Date(`${t}T00:00:00`); return addDays(t, -((d.getDay() + 6) % 7)) }
 

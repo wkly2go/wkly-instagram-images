@@ -344,14 +344,8 @@ export function Gantt({ projects, tasks }: { projects: Project[]; tasks: Task[] 
           aria-label="프로젝트 고르기"
         >
           <option value="all">전체 프로젝트 ({active.length})</option>
-          {(['진행', '제안 · 견적', '문의', 'NIC'] as const).map(st => {
-            const list = active.filter(p => p.status === st)
-            return list.length ? (
-              <optgroup key={st} label={st === 'NIC' ? `NIC (계약 전) ${list.length}` : `${st} ${list.length}`}>
-                <ProjectOptions projects={list} />
-              </optgroup>
-            ) : null
-          })}
+          {/* ProjectOptions 가 이미 '구분 · 상태'로 묶음 (optgroup 안에 optgroup 을 넣으면 잘못된 목록) */}
+          <ProjectOptions projects={active.filter(p => (['진행', '제안 · 견적', '문의', 'NIC'] as string[]).includes(p.status))} />
           {project && !active.some(p => p.id === project.id) && <option value={project.id}>{project.name}</option>}
         </select>
         <span className="grow" />

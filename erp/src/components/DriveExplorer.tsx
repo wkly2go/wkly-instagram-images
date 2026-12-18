@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { breakName } from '../lib/breakName'
 import { ArrowLeft, ArrowRight, ArrowUp, ChevronDown, ChevronRight, Clipboard, Copy, Download, ExternalLink, FileText, FolderPlus, Folder, FolderOpen, HardDrive, LayoutGrid, Link2, List, Pencil, RefreshCw, Scissors, Search, Star, Clock, Users, Trash2, Upload } from 'lucide-react'
 import { useApp } from '../lib/app'
 import { copyInto, driveApi, DriveAuthError, editUrl, FOLDER_MIME, LIST_FIELDS, listChildren, moveFile, newFolder, renameFile, trashFile, uploadToDrive, visible, isHiddenName, YEAR_RE, type GFile } from '../lib/gdrive'
@@ -508,7 +509,7 @@ export function DriveExplorer({ token, source, companyFolders, start, onOpenDoc,
       />
     ) : (
       <span className="ex-name" title={f.name}>
-        {f.name}
+        {breakName(f.name)}
       </span>
     )
 

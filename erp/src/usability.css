@@ -24,7 +24,7 @@
   min-width: 0;
   margin: 0;
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   line-height: 1.45;
 }
 .section-h > .more { display: inline-flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
@@ -109,7 +109,7 @@
   white-space: normal;
   overflow: visible;
   text-overflow: clip;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   font-variant-numeric: tabular-nums;
 }
 /* 오른쪽 요약 칸은 사용자가 줄인 실제 폭을 따른다. 넓을 때는 기존 두 열을 유지한다. */
@@ -127,7 +127,7 @@
 .dialog { border-radius: 0; }
 .dialog > .inner { gap: 16px; }
 .dialog > .inner > .row:first-child { align-items: flex-start; gap: 12px; }
-.dialog > .inner > .row:first-child .t-title { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
+.dialog > .inner > .row:first-child .t-title { margin: 0; line-height: 1.45; overflow-wrap: break-word; }
 .dialog > .inner > .row:first-child > .icon-btn { flex-shrink: 0; width: 32px; height: 32px; }
 .dialog > .inner > .dialog-actions { flex-wrap: wrap; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
 .modal-col .dialog-actions { flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--line); }
@@ -172,9 +172,9 @@
 .weekly-logs li { display: flex; align-items: baseline; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); min-width: 0; }
 .weekly-logs li:last-child { border-bottom: 0; }
 .weekly-day { flex: 0 0 84px; font-size: var(--fs-cap); color: var(--gray); text-align: left; white-space: nowrap; }
-.weekly-text { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-body); }
+.weekly-text { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: break-word; font-size: var(--fs-body); }
 .weekly-fixed { font-size: var(--fs-cap); color: var(--pink); font-weight: 600; white-space: nowrap; }
-.weekly-read { white-space: pre-wrap; overflow-wrap: anywhere; padding: 6px 0; }
+.weekly-read { white-space: pre-wrap; overflow-wrap: break-word; padding: 6px 0; }
 @media (max-width: 640px) { .weekly-logs li { flex-wrap: wrap; } .weekly-day { flex-basis: 100%; } .weekly-proj, .log-proj { padding-left: 4px; } }
 
 /* 주간 업무 보고서 인쇄 양식 (2026-11-16) — 화면에는 안 보이고 인쇄할 때만 A4 로 */
@@ -192,7 +192,7 @@
   .weekly-print p { margin: 0; }
   .wp-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 8mm; margin-bottom: 4mm; }
   .weekly-print table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-  .weekly-print th, .weekly-print td { border: 0.5pt solid #555; padding: 1.5mm 2mm; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+  .weekly-print th, .weekly-print td { border: 0.5pt solid #555; padding: 1.5mm 2mm; text-align: left; vertical-align: top; overflow-wrap: break-word; }
   .weekly-print th { background: #f0f0f0; font-weight: 600; }
   .weekly-print .wp-sign { width: 44mm; }
   .wp-sign th, .wp-sign td { text-align: center; }
@@ -200,7 +200,7 @@
   .wp-meta th { width: 16%; }
   .wp-table tr { break-inside: avoid; }
   .wp-text { white-space: pre-wrap; }
-  .wp-box { border: 0.5pt solid #555; padding: 2.5mm 3mm; min-height: 22mm; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .wp-box { border: 0.5pt solid #555; padding: 2.5mm 3mm; min-height: 22mm; white-space: pre-wrap; overflow-wrap: break-word; }
   .wp-empty { color: #555; }
   .wp-foot { margin-top: 5mm; font-size: 8pt; color: #666; text-align: right; }
 }

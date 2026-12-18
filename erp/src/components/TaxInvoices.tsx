@@ -99,7 +99,7 @@ export function TaxInvoices({ projects }: { projects: Project[] }) {
 
           <div className="tax-months" aria-label="월별 공급가">
             {months.map(m => (
-              <div key={m.m} className="tax-month" title={`${Number(m.m)}월 · ${m.n}건 · 공급가 ${won(m.supply)}원 · 세액 ${won(m.vat)}원`}>
+              <div key={m.m} className="tax-month" title={`${Number(m.m)}월 · ${m.n}건 · 공급가 ${won(m.supply)} · 세액 ${won(m.vat)}`}>
                 <span className="tax-bar">
                   <i style={{ height: `${Math.max(0, (m.supply / maxM) * 100)}%` }} />
                 </span>

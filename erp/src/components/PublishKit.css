@@ -12,12 +12,12 @@
 .pk-checks li.ok { color: var(--tx-sub); }
 .pk-checks li.ok svg { color: var(--tx-key); }
 .pk-checks li.todo { color: var(--tx-sub); }
-.pk-photos { margin: 0; color: var(--tx-body); overflow-wrap: anywhere; }
+.pk-photos { margin: 0; color: var(--tx-body); overflow-wrap: break-word; }
 .pk-photos b { font-weight: 600; margin-right: 6px; }
 .pk-preview { background: var(--nm-face, #fff); border: 1px solid var(--v8-line, #dedede); border-radius: 10px; padding: 18px 20px; max-height: 520px; overflow: auto; display: grid; gap: 10px; }
 .pk-preview h4 { margin: 0 0 4px; font-size: var(--fs-title); font-weight: 700; }
 .pk-preview h5 { margin: 8px 0 0; font-size: var(--fs-sub); font-weight: 600; }
-.pk-preview p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; }
+.pk-preview p { margin: 0; white-space: pre-wrap; overflow-wrap: break-word; line-height: 1.7; }
 .pk-preview ul, .pk-preview ol { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
 .pk-photo-slot { padding: 22px 12px; text-align: center; color: var(--tx-sub); background: #f2f2f2; border: 1px dashed #cccccc; border-radius: 8px; }
 @media (max-width: 640px) { .pk { padding: 12px; } .pk-actions .btn { min-height: 44px; } }

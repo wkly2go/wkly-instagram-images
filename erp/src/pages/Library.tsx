@@ -213,7 +213,7 @@ export function Research({ tabs }: { tabs: ReactNode }) {
                 ),
               },
               { key: 'client', label: '거래처 · 브랜드', width: 150, hideNarrow: true, cell: r => (r.client_id ? data.clients.find(c => c.id === r.client_id)?.name : r.brand_name) ?? '-' },
-              { key: 'tags', label: '태그', width: 160, hideNarrow: true, cell: r => (r.tags.length ? r.tags.map(t => `#${t}`).join(' ') : '-') },
+              { key: 'tags', label: '태그', width: 160, hideNarrow: true, cell: r => (r.tags.length ? <TagList tags={r.tags} /> : '-') },
               { key: 'by', label: '작성', width: 90, cell: r => (r.collected_by_agent ? profileOf(r.collected_by_agent)?.name ?? 'AI' : profileOf(r.created_by)?.name ?? '-') },
               { key: 'when', label: '날짜', width: 90, cell: r => shortDate(toDateKey(r.created_at)) },
               { key: 'status', label: '상태', width: 72, cell: r => <Badge tone={r.status === '새 자료' ? 'yellow' : 'outline'}>{r.status}</Badge> },
@@ -343,7 +343,7 @@ function ResearchDetail({ r, projects, rooms, clients, onBack, onEdit }: { r: Re
       ))}
       </>
       )}
-      {r.tags.length > 0 && <span className="t-cap t-blue">{r.tags.map(t => `#${t}`).join(' ')}</span>}
+      {r.tags.length > 0 && <TagList tags={r.tags} className="t-cap t-blue" />}
       {r.project_id && (
         <span className="t-cap">
           연결된 프로젝트: <Link to={`/projects?id=${r.project_id}`}>{projects.find(p => p.id === r.project_id)?.name ?? '프로젝트'}</Link>
@@ -1052,5 +1052,18 @@ function AgentGuide({ tabs }: { tabs: ReactNode }) {
         <span className="t-cap">사람 매니저가 총괄을 맡으면 승인 › 요청 › '일일 보고'로 같은 형식을 제출하면 됩니다. 자세한 설정은 저장소의 docs/AGENTS.md 를 참고하세요.</span>
       </section>
     </>
+  )
+}
+
+/** 태그는 한 덩어리씩 ('#' 과 낱말 사이 · 낱말 가운데서 줄이 끊기지 않게 · 2026-12-18 사용성 점검) */
+function TagList({ tags, className }: { tags: string[]; className?: string }) {
+  return (
+    <span className={`tag-list${className ? ` ${className}` : ''}`}>
+      {tags.map(t => (
+        <span key={t} className="nowrap">
+          #{t}
+        </span>
+      ))}
+    </span>
   )
 }
