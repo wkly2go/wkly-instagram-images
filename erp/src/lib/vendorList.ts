@@ -161,6 +161,34 @@ export function sameLine(lines: Payment[], d: { date: string; amount: number; pa
   return lines.find(p => lineDate(p) === d.date && p.amount === Math.round(d.amount) && (!who || norm(p.payee ?? '') === who))
 }
 
+export interface AccountView {
+  /** 계좌번호 (적힌 그대로) */
+  no: string
+  /** 번호 위 줄: 은행 + (예금주 — 업체 · 사람 이름과 다를 때만) */
+  line: string
+  /** 누르면 복사할 글: 숫자와 '-' 만 (은행 앱 계좌 칸에 바로 붙여 넣기 · 업체 표와 같음) */
+  copy: string
+  /** 마우스를 올리면 보이는 전체: 은행 · 번호 · 예금주 */
+  title: string
+}
+/** 누적 내역 줄의 계좌 (2026-12-18 대표 '계좌번호 외부에서 확인가능하게' — '자세히'를 열지 않아도 줄에서 보임) · 번호가 없으면 null */
+export function accountView(p: Pick<Payment, 'bank_name' | 'account_no' | 'account_holder' | 'payee'>): AccountView | null {
+  const no = (p.account_no ?? '').trim()
+  if (!no) return null
+  const bank = (p.bank_name ?? '').trim()
+  const holder = (p.account_holder ?? '').trim()
+  const who = norm(p.payee ?? '')
+  const h = norm(holder)
+  const showHolder = !!h && !(who && (h.includes(who) || who.includes(h)))
+  const digits = no.replace(/[^\d-]/g, '')
+  return {
+    no,
+    line: [bank, showHolder ? `(${holder})` : null].filter(Boolean).join(' '),
+    copy: /\d/.test(digits) ? digits : no,
+    title: [bank, no, holder ? `예금주 ${holder}` : null].filter(Boolean).join(' · '),
+  }
+}
+
 /** 영수증에서 읽은 가게 이름 → 어느 묶음에 넣을지 (쿠팡 · 네이버 같은 인터넷 구매처는 인터넷 구매, 나머지는 운영비) */
 export function listForStore(store: string | null): ListDef {
   return netStoreName(store) ? NET_LIST : BASE_LISTS[2]

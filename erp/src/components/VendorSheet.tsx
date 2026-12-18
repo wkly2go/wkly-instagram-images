@@ -1226,7 +1226,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
         {open && (
           <tr className="vs-edit vs-out">
             <td colSpan={span}>
-              <VendorListPanel group={g} projectId={projectId} onOpen={onOpen} proofUp={proofUp} receiptBusy={receiptBusy} pickReceipts={pickReceipts} drop={dropProps(key, g)} dropOn={dropAt === key}
+              <VendorListPanel group={g} projectId={projectId} onOpen={onOpen} proofUp={proofUp} receiptBusy={receiptBusy} pickReceipts={pickReceipts} drop={dropProps(key, g)} dropOn={dropAt === key} bankbooks={bankbooks}
                 pickProof={(p, label) => ((proofFor.current = { id: p.id, label, tax: false }), proofPick.current?.click())} />
             </td>
           </tr>

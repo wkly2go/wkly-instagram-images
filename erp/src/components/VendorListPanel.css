@@ -5,12 +5,13 @@
 .vl-meta { color: var(--tx-sub); font-weight: 400; }
 .vl-busy { margin: 0 0 4px; color: var(--tx-sub); }
 .vl-table { width: 100%; table-layout: fixed; border-collapse: collapse; }
-:is(#_, .vl-table) :is(th, td) { padding: 2px 5px; border: 1px solid var(--v8-line); text-align: left; vertical-align: middle; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: none; }
+:is(#_, .vl-table) :is(th, td) { padding: 2px 5px; border: 1px solid var(--v8-line); text-align: left; vertical-align: top; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: none; }
 :is(#_, .vl-table) th { color: var(--tx-sub); font-weight: 400; }
 :is(#_, .vl-table) :is(th, td).num { text-align: right; }
 .vl-c-date { width: 128px; }
 .vl-c-who { width: 18%; }
 .vl-c-type { width: 124px; }
+.vl-c-acc { width: 176px; }
 .vl-c-amt { width: 124px; }
 .vl-c-chk { width: 44px; text-align: center !important; }
 .vl-c-proof { width: 96px; }
@@ -20,7 +21,8 @@
 :is(#_#_#_#_, .vl-table) :is(input, select).vl-in:focus { border-color: var(--ink-strong) !important; background: var(--nm-face) !important; outline: none; }
 :is(#_#_#_#_, .vl-table) input.vl-in.num { text-align: right; font-family: var(--mono); color: var(--vs-money-out, var(--tx-title)); }
 :is(#_#_#_#_, .vl-table) .vl-new :is(input, select).vl-in { border-color: var(--fx-stroke) !important; background: var(--nm-face) !important; }
-:is(#_, .vl-table) input[type='checkbox'] { width: 15px; height: 15px; margin: 0; accent-color: var(--ink-strong); cursor: pointer; vertical-align: middle; }
+/* 체크 칸은 늘 15px (휴대폰 카드 규칙의 입력 칸 늘이기에 끌려가지 않게) */
+:is(#_#_, .vl-table) input[type='checkbox'] { flex: none !important; width: 15px !important; height: 15px; margin: 0; accent-color: var(--ink-strong); cursor: pointer; vertical-align: middle; }
 :is(#_, .vl-table) tr.is-paid .vl-in:not(.num) { color: var(--tx-sub); }
 :is(#_, .vl-table) .vl-c-x { text-align: right; }
 .vl-more { padding: 0; border: 0; background: none; color: var(--tx-sub); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
@@ -30,6 +32,24 @@
 :is(#_, .vl-table) tfoot td { border-top: 2px solid var(--ink-strong); font-weight: 600; color: var(--tx-title); }
 :is(#_, .vl-table) .vl-left { font-weight: 400; color: var(--tx-sub); }
 :is(#_, .vl-table) .vl-left b { color: var(--red); font-family: var(--mono); }
+
+/* 계좌 (2026-12-18 대표 '계좌번호 외부에서 확인가능하게'): 위 줄 번호 — 끊거나 자르지 않음 · 누르면 복사 · 줄의 입력 칸 글과 같은 높이(padding-top 3px) /
+   아래 줄 은행 · (예금주) — 길면 … (전체는 말풍선) */
+.vl-acct { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; max-width: 100%; line-height: 1.25; }
+.vl-c-acc > :is(.vl-acct, .vl-acc-none) { padding-top: 3px; }
+.vl-bank { display: flex; align-items: baseline; gap: 6px; min-width: 0; max-width: 100%; color: var(--tx-sub); }
+.vl-bank-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vl-bank .vs-est { flex: none; }
+:is(#_#_, .vl) .vl-acc { flex: none; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--tx-body); font: 400 var(--fs-body) / 1.25 var(--mono); white-space: nowrap; text-align: left; cursor: copy; }
+:is(#_#_, .vl) .vl-acc:hover { text-decoration: underline; text-underline-offset: 2px; }
+:is(#_#_, .vl) .vl-acc:focus-visible { outline: 2px solid var(--ink-strong); outline-offset: 1px; }
+:is(#_#_, .vl) tr.is-paid .vl-acc { color: var(--tx-sub); }
+.vl-acc-none { display: flex; align-items: baseline; gap: 6px; color: var(--tx-sub); line-height: 1.25; white-space: nowrap; }
+.vl-acc-add { padding: 0; border: 0; background: none; color: var(--tx-sub); font: inherit; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; cursor: pointer; }
+.vl-acc-word { display: none; }
+/* 접힌 사본: 칸이 좁으면 계좌 열을 빼고 이름(없으면 내용) 칸 아래에 같은 계좌를 보임 */
+.vl-fold { display: none; }
+
 /* 좁은 칸: 자세히 글 · 계약형태 칸을 줄임 */
 @container (max-width: 760px) {
   .vl-c-date { width: 112px; }
@@ -39,6 +59,71 @@
   .vl-c-x { width: 30px; }
   .vl-more { display: none; }
 }
+
+/* 계좌 열을 따로 둘 자리가 없으면(노무비 1,160px · 그 밖 1,000px 아래) 이름(없으면 내용) 칸 아래로 접음 — 이름 칸은 번호(17자)가 들어갈 168px (표 칸 폭의 max() 는 크롬이 무시)
+   칸 글은 늘 위로 맞춤 (업체 표 VendorSheet.css 의 .vendor-sum tbody td 규칙과 같음) */
+@container (max-width: 999px) {
+  .vl .vl-c-acc { display: none; }
+  .vl .vl-fold { display: block; padding: 1px 0 0 5px; }
+  .vl .vl-c-who { width: 168px; }
+}
+@container (max-width: 1159px) {
+  .vl.vl-labor .vl-c-acc { display: none; }
+  .vl.vl-labor .vl-fold { display: block; padding: 1px 0 0 5px; }
+  .vl.vl-labor .vl-c-who { width: 168px; }
+}
+
+/* 휴대폰 · 아주 좁은 칸 (700px 아래): 줄 하나 = 카드
+     이름 · 금액 · 지급 / 내용 (· 계약형태) / 계좌 · 날짜 / 영수증 · 자세히 */
+@container (max-width: 699px) {
+  :is(#_#_, .vl) .vl-table { display: block; width: 100%; min-width: 0; }
+  :is(#_#_, .vl) .vl-table thead { display: none; }
+  :is(#_#_, .vl) .vl-table :is(tbody, tfoot) { display: block; }
+  :is(#_#_, .vl) .vl-table tr {
+    display: grid; grid-template-columns: minmax(0, 1fr) 100px 70px; gap: 4px 6px; align-items: center;
+    grid-template-areas: 'who amt chk' 'what what what' 'acc date date' 'proof proof x';
+    padding: 8px 2px; border: 0; border-bottom: 1px solid var(--v8-line); background: none;
+  }
+  :is(#_#_, .vl).vl-labor .vl-table tr { grid-template-areas: 'who amt chk' 'what type type' 'acc date date' 'proof proof x'; }
+  :is(#_#_, .vl).vl-nowho .vl-table tr { grid-template-areas: 'what amt chk' 'acc date date' 'proof proof x'; }
+  :is(#_#_, .vl) .vl-table tr.vl-new { grid-template-areas: 'who amt amt' 'what what what' 'date add add'; }
+  :is(#_#_, .vl).vl-labor .vl-table tr.vl-new { grid-template-areas: 'who amt amt' 'what type type' 'date add add'; }
+  :is(#_#_, .vl).vl-nowho .vl-table tr.vl-new { grid-template-areas: 'what amt amt' 'date add add'; }
+  :is(#_#_#_#_#_, .vl) .vl-table :is(input, select).vl-in { height: 32px; min-height: 32px; }
+  :is(#_#_, .vl) .vl-table :is(td, th) { display: flex; align-items: center; gap: 6px; width: auto; min-width: 0; padding: 0 !important; border: 0 !important; background: none; overflow: visible; font-weight: 400; line-height: 1.25; }
+  :is(#_#_, .vl) .vl-table .vl-c-date { grid-area: date; }
+  :is(#_#_, .vl) .vl-table .vl-c-who { grid-area: who; }
+  :is(#_#_, .vl) .vl-table .vl-c-what { grid-area: what; }
+  :is(#_#_, .vl) .vl-table .vl-c-type { grid-area: type; }
+  :is(#_#_, .vl) .vl-table .vl-c-amt { grid-area: amt; }
+  :is(#_#_, .vl) .vl-table .vl-c-chk { grid-area: chk; justify-content: flex-end; }
+  :is(#_#_, .vl) .vl-table .vl-c-proof { grid-area: proof; }
+  :is(#_#_, .vl) .vl-table .vl-c-x { grid-area: x; justify-content: flex-end; }
+  :is(#_#_, .vl) .vl-table .vl-c-add { grid-area: add; justify-content: flex-end; }
+  :is(#_#_, .vl) .vl-table td.vl-c-acc { grid-area: acc; display: block; }
+  :is(#_#_, .vl) .vl-table :is(tr.vl-new, tfoot tr) .vl-c-acc { display: none; }
+  :is(#_#_, .vl) .vl-fold { display: none; }
+  :is(#_#_, .vl) .vl-c-acc > * { padding-top: 0; }
+  :is(#_#_, .vl) .vl-acc-word { display: inline; }
+  :is(#_#_, .vl) .vl-acc-dash { display: none; }
+  /* 계좌 · 영수증 글을 입력 칸 글(테 1 + 여백 4)과 같은 왼쪽 자리에 */
+  :is(#_#_, .vl) .vl-table :is(td.vl-c-acc, td.vl-c-proof) { padding-left: 5px !important; }
+  :is(#_#_, .vl) :is(.vl-acct, .vl-bank, .vs-chk) { min-width: 0; }
+  :is(#_#_, .vl) .vl-table .vl-c-chk::before { content: '지급'; color: var(--tx-sub); }
+  :is(#_#_, .vl) .vl-table .vl-c-proof::before { content: '영수증'; color: var(--tx-sub); }
+  :is(#_#_, .vl) .vl-more { display: inline; }
+  :is(#_#_, .vl) .vl-del { margin-left: 2px; }
+  :is(#_#_, .vl) .vl-table tfoot tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding: 8px 2px 0 5px; border-bottom: 0; border-top: 2px solid var(--ink-strong); background: none; }
+}
+/* 아주 좁은 휴대폰(350px 아래): 계좌는 한 줄을 다 씀 */
+@container (max-width: 349px) {
+  :is(#_#_, .vl) .vl-table tr { grid-template-areas: 'who amt chk' 'what what what' 'acc acc acc' 'date date date' 'proof proof x'; }
+  :is(#_#_, .vl).vl-labor .vl-table tr { grid-template-areas: 'who amt chk' 'what type type' 'acc acc acc' 'date date date' 'proof proof x'; }
+  :is(#_#_, .vl).vl-nowho .vl-table tr { grid-template-areas: 'what amt chk' 'acc acc acc' 'date date date' 'proof proof x'; }
+}
+
+/* 휴대폰: 바깥 업체 표가 카드(table[data-stack] · 칸이 flex)가 되면 이 목록이 든 칸이 0 으로 눌리던 것 — 칸을 다 씀 */
+:is(#_#_, .vs-edit) > td > .vl { flex: 1 1 100%; width: 100%; min-width: 0; }
 
 /* 끌어다 놓기: 이 목록에 놓는 중 */
 .vl.vl-drop { outline: 1.5px dashed var(--ink-strong); outline-offset: -1px; background: color-mix(in srgb, var(--ink-soft) 30%, transparent); }

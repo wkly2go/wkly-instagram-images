@@ -426,6 +426,9 @@ function seed(): Store {
     labor(objetWeek, '오태민', '전기 배선', 300_000, '사업소득(3.3%)', '예정', 4, 6),
     pay('지급', objetWeek, '모던인력(주)', '현장 운영 스태프 2인', 600_000, '예정', 4, { category: '노무비', ...ACC(7), account_holder: '주식회사 모던인력' }),
     adv(objetWeek, '동네철물', '철물·소모품', 86_000, -3), adv(objetWeek, '퀵다방', '퀵 배송', 33_000, -2), adv(objetWeek, '현장 식대', '설치일 식대 (6인)', 54_000, -3),
+    // 운영비 중 계좌 이체 (누적 내역 목록의 계좌 칸 — 2026-12-18 대표 '계좌번호 외부에서 확인가능하게'): 계좌 있는 줄 · 아직 없는 줄
+    pay('지급', objetWeek, '용달 운송', '집기 운송비 (편도)', 140_000, '예정', 2, { category: '운영비', stage: '내역', bank_name: '농협', account_no: '000-0000-0000-08', account_holder: '박지훈' }),
+    pay('지급', objetWeek, '장비 렌탈', '고소작업대 1일', 170_000, '예정', 3, { category: '운영비', stage: '내역' }),
     pay('지급', objetWeek, '현장 운영비', '현장 운영 인건비 (예상)', 600_000, '예정', 14, { category: '운영비', contract_type: '기타', is_estimate: true, memo: '철수일 추가 인력 예상' }),
     // 가을 캠페인
     pay('수금', autumn, loop, '착수금 30%', 11_400_000, '완료', -25, { stage: '계약금' }), pay('수금', autumn, loop, '중도금 40%', 15_200_000, '청구', -5, { stage: '중도금' }),

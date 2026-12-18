@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { BASE_LISTS, LIST_STAGE, MATERIAL_CATEGORY, NET_LIST, NET_STAGE, NET_STORE_NAMES, QUICK_TITLE, isQuickFee, lineDraft, listForStore, listOf, netStoreName, quickCategory, sameLine, splitLists } from '../src/lib/vendorList.ts'
+import { BASE_LISTS, LIST_STAGE, MATERIAL_CATEGORY, NET_LIST, NET_STAGE, NET_STORE_NAMES, QUICK_TITLE, accountView, isQuickFee, lineDraft, listForStore, listOf, netStoreName, quickCategory, sameLine, splitLists } from '../src/lib/vendorList.ts'
 import { parseReceipt } from '../src/lib/receiptRead.ts'
 import type { Payment } from '../src/lib/types.ts'
 
@@ -167,4 +167,37 @@ test('nothing is made up: no amount → no line, future or missing dates stay em
   assert.equal(r?.date, null) // 오늘보다 뒤 날짜는 잘못 읽은 것으로 봄
   const guess = parseReceipt(L(`퀵다방\n25.12.11\n퀵 배송 33,000`), '2026-12-13')
   assert.deepEqual([guess?.total, guess?.sure, guess?.date], [33000, false, '2025-12-11'])
+})
+
+// 2026-12-18 대표 '계좌번호 외부에서 확인가능하게' — 누적 내역 줄마다 '자세히'를 열지 않아도 계좌가 보임
+test('list lines show their account: number · bank · holder only when it is someone else', () => {
+  // 운송비처럼 줄 이름(사용처)과 예금주가 다르면 예금주를 보임
+  const a = accountView(pay({ payee: '운송비', bank_name: '우리은행', account_no: ' 1002-123-456789 ', account_holder: '문희산' }))
+  assert.deepEqual(a, { no: '1002-123-456789', line: '우리은행 (문희산)', copy: '1002-123-456789', title: '우리은행 · 1002-123-456789 · 예금주 문희산' })
+  // 예금주가 업체 이름과 같으면 ((주) · ㈜ · 주식회사 · 띄어쓰기 무시) 은행만
+  assert.equal(accountView(pay({ payee: '모던인력(주)', bank_name: '국민', account_no: '000000-00-000007', account_holder: '주식회사 모던 인력' }))?.line, '국민')
+  assert.equal(accountView(pay({ payee: '덕수렌탈', bank_name: '농협', account_no: '351-0000-0000-23', account_holder: '덕수렌탈 곽동호' }))?.line, '농협')
+  // 복사는 숫자와 '-' 만 (은행 앱 계좌 칸에 바로) · 숫자가 없으면 적힌 그대로
+  assert.equal(accountView(pay({ account_no: '농협 301 0123 4567 21' }))?.copy, '3010123456721')
+  assert.equal(accountView(pay({ account_no: '가상계좌 발급 예정' }))?.copy, '가상계좌 발급 예정')
+  // 은행 · 예금주가 없어도 번호는 보임 · 번호가 없으면 null (화면은 '카드' 또는 '넣기')
+  assert.deepEqual(accountView(pay({ payee: null, account_no: '110-123-456789' })), { no: '110-123-456789', line: '', copy: '110-123-456789', title: '110-123-456789' })
+  assert.equal(accountView(pay({ bank_name: '국민', account_no: '  ' })), null)
+  assert.equal(accountView(pay({})), null)
+})
+
+test('the list panel keeps the account visible at every width (column · folded under the name · phone card)', () => {
+  const tsx = readFileSync(new URL('../src/components/VendorListPanel.tsx', import.meta.url), 'utf8')
+  const css = readFileSync(new URL('../src/components/VendorListPanel.css', import.meta.url), 'utf8')
+  // 열 · 접힌 사본 · 새 줄 · 합계 줄이 같은 칸 수 (계좌 열을 숨겨도 합계 금액이 제자리)
+  assert.match(tsx, /<th className="vl-c-acc">계좌<\/th>/)
+  assert.equal((tsx.match(/<td className="vl-c-acc"/g) ?? []).length, 3)
+  assert.match(tsx, /colSpan=\{cols - 5\}/)
+  assert.match(tsx, /\{fold\(p\)\}/)
+  // 번호는 끊거나 자르지 않음 · 접는 칸 폭은 번호 17자가 들어가는 168px
+  assert.match(css, /\.vl-acc \{[^}]*white-space: nowrap/)
+  assert.match(css, /\.vl-c-who \{ width: 168px; \}/)
+  assert.doesNotMatch(css, /overflow-wrap: anywhere|word-break: break-all|word-break: break-word/)
+  // 휴대폰에서 목록이 0 으로 눌리지 않게
+  assert.match(css, /\.vs-edit\) > td > \.vl \{ flex: 1 1 100%/)
 })
