@@ -65,6 +65,10 @@ html .app-page .profile .new-menu > .new-fold > .new-pop:is(#_, .new-pop):is(#_,
   box-shadow: none !important; border-radius: 0 !important; background: transparent !important;
   border: 0 !important; border-top: 1px solid var(--ink-soft) !important;
 }
+/* 영업 자동화 개발 띠는 본문 맨 위에 붙어 있음(sticky) — 바탕이 투명하면 아래로 지나가는 글(실패한 지시 · 기획안 · 대화 제목)과 겹쳐 보임 → 본문 바탕색으로 가림 */
+/* 본문 위 여백(10px)으로 글이 띠 위쪽에 비치지 않게 같은 색 그림자로 덮음 */
+.app-page.app-page main.main aside.sales-development { background: var(--nm-bg, var(--page-bg)) !important; box-shadow: 0 -12px 0 var(--nm-bg, var(--page-bg)) !important; }
+html[data-theme="dark"] .app-page.app-page main.main aside.sales-development { background: var(--white) !important; box-shadow: 0 -12px 0 var(--white) !important; }
 .app-page.app-page main.main :is(section.div-card, section.sales-pipe, article.sales-strategy-desk) { border-top: 2px solid var(--ink-strong) !important; margin-bottom: 10px; }
 
 /* 2026-11-29 대표 '모든 페이지와 모든 아이템들은 반응형으로': fit, don't scroll sideways */
