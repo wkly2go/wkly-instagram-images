@@ -1809,11 +1809,18 @@ export function createSupabaseApi(url: string, key: string): Api {
       return data as Awaited<ReturnType<Api['gmailSync']>>
     },
     async listDriveIndex(projectId) {
-      let q = sb.from('drive_index').select('id,project_id,name,mime_type,parent_id,path,url,icon_url,size,modified_at,modified_by').order('modified_at', { ascending: false, nullsFirst: false })
-      q = projectId ? q.eq('project_id', projectId).limit(2000) : q.limit(3000)
-      // 숨김 파일(._ · .DS_Store 등)은 목록에서 뺌
-      // 숨김 파일 · 참고 자료 폴더는 목록에서 뺌
-      return (must(await q) as DriveIndexFile[]).filter(f => !isHiddenName(f.name) && !isReferencePath(f.name, f.path))
+      const columns = 'id,project_id,name,mime_type,parent_id,path,url,icon_url,size,modified_at,modified_by'
+      // 숨김 파일(._ · .DS_Store 등) · 참고 자료 폴더는 목록에서 뺌
+      const shown = (rows: DriveIndexFile[]) => rows.filter(f => !isHiddenName(f.name) && !isReferencePath(f.name, f.path))
+      if (!projectId) return shown(must(await sb.from('drive_index').select(columns).order('modified_at', { ascending: false, nullsFirst: false }).limit(3000)) as DriveIndexFile[])
+      // 2026-12-18 대표 '프로젝트에 현장사진이 없어졌어': 서버는 한 번에 1,000줄까지만 줘서(limit 2000 을 달라고 해도)
+      // 파일이 1,000개 넘는 프로젝트는 예전 현장 사진 · 계약서 폴더가 목록에서 빠졌음 → 끝까지 나눠 받음.
+      // 같은 시각에 바뀐 파일이 쪽 경계에서 빠지거나 겹치지 않게 id 로 순서를 고정 · 같은 순간 여러 칸이 부르면 한 번만 받음
+      return reads.run(`drive_index:${projectId}`, async () => {
+        const rows = await pageAll<DriveIndexFile>(() => sb.from('drive_index').select(columns).eq('project_id', projectId).order('modified_at', { ascending: false, nullsFirst: false }).order('id'))
+        const seen = new Set<string>()
+        return shown(rows.filter(r => !seen.has(r.id) && !!seen.add(r.id)))
+      })
     },
     driveAccessToken: () => invokeDrive<{ token: string; expires_at: number }>({ action: 'token' }),
     async driveSync(full) {
