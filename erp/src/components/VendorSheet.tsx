@@ -13,7 +13,7 @@ import { midRenames, sortMids } from '../lib/midOrder'
 import { inclFromSupply, supplyFromIncl, vendorContract } from '../lib/vendorContract'
 import { loadVendorSort, nextSort, saveVendorSort, softBreaks, sortVendors, type VendorSort } from '../lib/vendorSort'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Copy, FileText, Plus, Upload, X } from 'lucide-react'
+import { Copy, FileText, Plus, Trash2, Upload, X } from 'lucide-react'
 import { useAction, useApp, useAsync } from '../lib/app'
 import type { ProjectDoc } from '../lib/api'
 import { saveOrderList } from '../lib/orderListFile'
@@ -97,7 +97,7 @@ function slot(items: Payment[]) {
 }
 
 export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, monthly = false, client }: { projectId: string; payments: Payment[]; all: Payment[]; lines: BudgetLine[]; finance: ProjectFinance | undefined; onOpen: (p: Payment) => void; monthly?: boolean; client?: { id: string; name: string } | null }) {
-  const { api, toast, version, bump } = useApp()
+  const { api, toast, version, bump, me } = useApp()
   const { busy, run } = useAction()
   // 업체 견적서 (2026-12-03 대표 지시 '업체 견적 바로 볼 수 있도록 만들어'): 업체 줄의 '견적' 버튼으로 바로 열기 · 펼친 칸에서 올리기
   const [docTick, setDocTick] = useState(0)
@@ -423,6 +423,23 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
   /** 업체 카드의 칸: 그 업체에 실제로 있는 중도금 수(없으면 1) + 그 업체에서 더한 빈 칸 */
   const stagesOf = (v: Vendor) =>
     monthly ? stages : [{ key: 'pre', label: '선금' }, ...Array.from({ length: Math.max(1, v.mids.length) + (extraMid[v.key] ?? 0) }, (_, i) => ({ key: `mid${i}`, label: `중도금 ${i + 1}차` })), { key: 'bal', label: '잔금' }]
+  /** 업체 줄 지우기 (2026-12-18 대표 '작성 후에도 삭제할 수 있는 버튼 · 진짜 삭제하냐고 한 번 물어봐') — 결제 모두 + 계약 줄 */
+  const dropVendor = (v: Vendor) => {
+    const pays = v.items
+    const sum = pays.reduce((a, p) => a + (live(p) ? p.amount : 0), 0)
+    if (v.line && me.role !== 'admin') {
+      toast('계약 줄이 있는 업체는 관리자만 지울 수 있습니다.')
+      return
+    }
+    const what = [pays.length ? `결제 ${pays.length}건${sum ? ` (${money(sum)}원)` : ''}` : null, v.line ? '계약 줄' : null].filter(Boolean).join(' · ')
+    if (!window.confirm(`'${v.payee}' 업체를 정말 삭제할까요?\n\n${what || '이 줄'}이 함께 지워지고 되돌릴 수 없습니다.`)) return
+    void run(async () => {
+      for (const p of pays) await api.deletePayment(p.id)
+      if (v.line) await api.deleteBudgetLine(v.line.id)
+      setOpenKey(null)
+    }, `${v.payee} 업체를 삭제했습니다.`)
+  }
+
   /** 중도금 칸 지우기: 빈 칸은 그냥 치우고, 결제가 있으면 확인 뒤 그 결제를 지움 */
   const dropMid = (v: Vendor, idx: number) => {
     const cur = v.mids[idx]
@@ -1213,6 +1230,11 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                             <button type="button" className="link-btn t-cap" onClick={() => onOpen(v.items.find(live) ?? v.items[0])}>
                               대지급 · 예상 비용 · 삭제 ›
                             </button>
+                          )}
+                          {v.key !== 'default|수금' && (v.items.length > 0 || v.line) && (
+                            <Button kind="outline" size="sm" className="vs-del" onClick={() => dropVendor(v)} disabled={busy} title="이 업체의 결제 · 계약 줄을 모두 지웁니다 (한 번 더 묻습니다)">
+                              <Trash2 size={12} /> 업체 삭제
+                            </Button>
                           )}
                           <Button kind="outline" size="sm" onClick={() => setOpenKey(null)}>
                             접기
