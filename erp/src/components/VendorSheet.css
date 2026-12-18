@@ -234,3 +234,6 @@
 .vendor-sum tr.vs-drop { outline: 1.5px dashed var(--ink-strong); outline-offset: -2px; }
 .vendor-list.vs-drop-all { outline: 1.5px dashed var(--ink-mid); outline-offset: 3px; }
 .vs-adds.vs-drop { background: color-mix(in srgb, var(--ink-soft) 35%, transparent); }
+
+/* 업체 삭제 단추 (2026-12-18) */
+.vf-foot .vs-del { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
