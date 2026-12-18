@@ -100,11 +100,11 @@ const readShut = (): Set<string> => {
   }
 }
 /** 일정이 가장 가까운 것부터: 지연이 있으면 오늘, 아니면 다음 할 일 마감일. 같으면 지연 많은 것 먼저 */
-export function nearestKey(today: string, late: number, nextDue: string | undefined) {
+function nearestKey(today: string, late: number, nextDue: string | undefined) {
   return late ? today : nextDue ?? '9999-12-31'
 }
 /** 2주 안 일정이 없는 줄: 앞으로 시작 · 남은 할 일이 가까운 것 → 끝난 지 얼마 안 된 것 → 기간 미정 */
-export function quietKey(today: string, start: string | null | undefined, end: string | null | undefined, laterDue: string | undefined) {
+function quietKey(today: string, start: string | null | undefined, end: string | null | undefined, laterDue: string | undefined) {
   if (laterDue) return `0 ${laterDue}`
   if (start && start >= today) return `1 ${start}`
   if (end && end >= today) return `1 ${end}`

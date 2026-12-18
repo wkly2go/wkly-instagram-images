@@ -8,7 +8,7 @@ export interface Box { x: number; y: number; width: number; height: number }
 const bump = <T extends PEl>(e: T, patch: Partial<PEl>, now: number): T => ({ ...e, ...patch, version: e.version + 1, versionNonce: Math.floor(Math.random() * 2_000_000_000) + 1, updated: now })
 const isFrameLike = (e: PEl) => e.type === 'frame' || e.type === 'magicframe' || !!e.customData?.frameBg
 export const FONT_SIZES = [12, 14, 16, 20, 24, 28, 36, 48, 64, 96] as const
-export const clampFont = (n: number) => Math.min(400, Math.max(6, Math.round(Number(n) || 0)))
+const clampFont = (n: number) => Math.min(400, Math.max(6, Math.round(Number(n) || 0)))
 
 /** 속성 줄이 다루는 것: 고른 것 중 프레임 · 프레임 바탕 · 잠긴 것 · 지운 것을 뺀 요소 */
 export const editable = <T extends PEl>(els: readonly T[], ids: readonly string[]): T[] => { const s = new Set(ids); return els.filter(e => s.has(e.id) && !e.isDeleted && !isFrameLike(e) && !e.locked) }
@@ -108,7 +108,7 @@ export function distribute<T extends PEl>(els: readonly T[], ids: readonly strin
 const same = <V,>(vals: V[]): V | null | undefined => (vals.length === 0 ? undefined : vals.every(v => v === vals[0]) ? vals[0] : null)
 const textsOf = <T extends PEl>(els: readonly T[], ids: readonly string[]): T[] => { const s = withBound(els, editable(els, ids)); return els.filter(e => s.has(e.id) && e.type === 'text' && !e.isDeleted) }
 const ROUNDABLE = new Set(['rectangle', 'diamond', 'image'])
-export interface StyleRead {
+interface StyleRead {
   opacity: number | null | undefined
   /** 모서리 반경 px — 둥글릴 수 있는 도형이 없으면 undefined */
   radius: number | null | undefined

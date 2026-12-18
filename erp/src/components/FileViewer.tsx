@@ -11,8 +11,8 @@ import { DrivePreview } from './DrivePreview'
  *  - 텍스트(txt · md · csv · json): 그대로 · 영상 · 소리: 재생 · 구글 문서 · 드라이브: 미리 보기
  *  - 그 밖(한글 hwp · zip 등)은 볼 수 없어 내려받기 안내
  */
-export type ViewKind = 'image' | 'pdf' | 'office' | 'text' | 'video' | 'audio' | 'google' | 'none'
-export function viewKind(name: string, mime?: string | null, url?: string | null): ViewKind {
+type ViewKind = 'image' | 'pdf' | 'office' | 'text' | 'video' | 'audio' | 'google' | 'none'
+function viewKind(name: string, mime?: string | null, url?: string | null): ViewKind {
   const m = (mime ?? '').toLowerCase()
   const ext = name.toLowerCase().match(/\.([a-z0-9]{1,5})$/)?.[1] ?? ''
   if (url && /^https:\/\/(docs|drive)\.google\.com\//.test(url)) return previewUrl(url) ? 'google' : 'none'

@@ -5,8 +5,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 export interface CursorPeer { id: string; name: string; x: number; y: number; at: number }
-export const CURSOR_SEND_MS = 90
-export const CURSOR_BEAT_MS = 3_000
+const CURSOR_SEND_MS = 90
+const CURSOR_BEAT_MS = 3_000
 export const CURSOR_STALE_MS = 8_000
 export const CURSOR_MAX_PEERS = 30
 const LIMIT = 10_000_000

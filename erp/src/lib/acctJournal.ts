@@ -9,9 +9,9 @@ import { companyOfInvoice } from './company.ts'
 import { classifyPurchase } from './acctVat.ts'
 import { vatIn } from './acct.ts'
 
-export type JournalLine = { account: string; debit: number; credit: number }
+type JournalLine = { account: string; debit: number; credit: number }
 export type JournalEntry = { no: string; date: string; memo: string; who: string; evidence: string; source: string; lines: JournalLine[]; review: string | null }
-export type AccountGroup = '자산' | '부채' | '수익' | '비용' | '대체'
+type AccountGroup = '자산' | '부채' | '수익' | '비용' | '대체'
 
 const EXPENSE: Record<string, string> = {
   '외주 · 협력사': '외주비',
