@@ -77,3 +77,17 @@
   .auto-list li { grid-template-columns: minmax(0, 1fr); padding-left: 6px; }
   .auto-when, .auto-last, .auto-state { grid-column: 1; justify-self: start; white-space: normal; }
 }
+
+/* 대표 확인 목록 (OwnerChecklist) */
+.owl-item { border-top: 1px solid var(--fx-stroke); padding: 6px 0; }
+.owl-item > summary { display: flex; align-items: center; gap: 8px; cursor: pointer; min-height: 36px; list-style: none; }
+.owl-item > summary::-webkit-details-marker { display: none; }
+.owl-item > summary b { flex: 1 1 auto; min-width: 0; }
+.owl-item.done > summary b { color: var(--tx-sub); font-weight: 400; }
+.owl-ok, .owl-todo { flex: 0 0 auto; white-space: nowrap; padding: 2px 8px; border: 1px solid var(--fx-stroke); border-radius: 6px; }
+.owl-todo { border-color: var(--ink-strong); color: var(--tx-title); font-weight: 600; }
+.owl-ok { color: var(--tx-sub); }
+.owl-why, .owl-after { margin: 4px 0; color: var(--tx-sub); }
+.owl-steps { margin: 6px 0; padding-left: 22px; display: grid; gap: 4px; }
+.owl-links { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.owl-links .btn { white-space: normal; text-align: left; }

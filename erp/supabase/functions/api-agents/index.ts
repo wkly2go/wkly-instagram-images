@@ -13,7 +13,7 @@
 //    paid_allowed 가 false 이고 모든 크레딧의 만료일이 지났으면 실행하지 않음 · 'credit balance' 오류는 실패가 아니라 '한도 초과'로 기록하고 알림은 하루 한 번
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4'
-import { dueSlots, priceUsd, skillRefs, type Usage } from './rules.ts'
+import { dueSlots, isSaveRpc, priceUsd, saveVerdict, savedOk, skillRefs, type SaveTally, type Usage } from './rules.ts'
 
 const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-sync-key' }
@@ -24,7 +24,7 @@ const SESSION_CAP_USD = 2 // 세션 1개가 쓸 수 있는 최대 금액 (공개
 const RUNTIME_USD_PER_HOUR = 0.08 // 세션이 돌아간 시간 요금
 
 interface Agent { id: string; code: string; name: string; model: string; effort: string; instructions: string; rpcs: string[]; web_search: boolean; web_max: number; times: string[]; weekdays: number[] | null; enabled: boolean; console_agent_id: string | null; console_env_id: string | null; skills?: string[] | null }
-interface Outcome { toolCalls: number; result: string; sessionId: string | null; runtimeUsd: number }
+interface Outcome { toolCalls: number; result: string; sessionId: string | null; runtimeUsd: number; saves: SaveTally }
 
 const BASE_RULES = `You are an unattended scheduled agent of 더위클리 · 아트리어's intranet (WKLY ERP), running on the Claude API.
 Binding rules:
@@ -80,12 +80,16 @@ async function freeCreditBlock(): Promise<string | null> {
 }
 
 /** 'intranet' 도구 1번 — 허락한 RPC 만, 토큰은 서버가 넣음 (두 실행 방식이 같이 씀) */
-async function callIntranet(agent: Agent, tok: string, raw: unknown): Promise<{ text: string; isError: boolean }> {
+async function callIntranet(agent: Agent, tok: string, raw: unknown, out?: Outcome): Promise<{ text: string; isError: boolean }> {
   const input = (raw ?? {}) as { fn?: string; args?: Record<string, unknown> }
   if (!input.fn || !agent.rpcs.includes(input.fn)) return { text: '허락되지 않은 호출입니다.', isError: true }
   const args = { ...(input.args && typeof input.args === 'object' ? input.args : {}) }
   delete (args as Record<string, unknown>).p_token
   const { data, error } = await sb.rpc(input.fn, { p_token: tok, ...args })
+  if (out && isSaveRpc(input.fn)) {
+    if (error || !savedOk(data)) out.saves.failed.push(`${input.fn}: ${error?.message ?? JSON.stringify(data).slice(0, 120)}`.slice(0, 200))
+    else out.saves.ok++
+  }
   return error
     ? { text: `오류: ${error.message}`.slice(0, 2000), isError: true }
     : { text: JSON.stringify(data ?? null).slice(0, 40000), isError: false }
@@ -127,7 +131,7 @@ async function runMessages(client: Anthropic, agent: Agent, tok: string, started
     const results: Anthropic.Messages.ToolResultBlockParam[] = []
     for (const c of calls) {
       out.toolCalls++
-      const r = c.name === 'intranet' ? await callIntranet(agent, tok, c.input) : { text: '허락되지 않은 호출입니다.', isError: true }
+      const r = c.name === 'intranet' ? await callIntranet(agent, tok, c.input, out) : { text: '허락되지 않은 호출입니다.', isError: true }
       results.push(r.isError ? { type: 'tool_result', tool_use_id: c.id, is_error: true, content: r.text } : { type: 'tool_result', tool_use_id: c.id, content: r.text })
     }
     messages.push({ role: 'user', content: results })
@@ -187,7 +191,7 @@ async function runSession(client: Anthropic, agent: Agent, consoleAgentId: strin
       out.toolCalls++
       const r = out.toolCalls > MAX_STEPS
         ? { text: '도구 호출 횟수 한도에 닿았습니다. 지금까지 한 일로 마무리하세요.', isError: true }
-        : e.name === 'intranet' ? await callIntranet(agent, tok, e.input) : { text: '허락되지 않은 호출입니다.', isError: true }
+        : e.name === 'intranet' ? await callIntranet(agent, tok, e.input, out) : { text: '허락되지 않은 호출입니다.', isError: true }
       await client.beta.sessions.events.send(session.id, { events: [{ type: 'user.custom_tool_result', custom_tool_use_id: e.id, content: [{ type: 'text', text: r.text }], is_error: r.isError }] })
     } else if ((e.type === 'agent.tool_use' || e.type === 'agent.mcp_tool_use') && e.evaluated_permission === 'ask') {
       // 지켜보는 사람이 없는 실행 — 확인을 구하는 호출은 거절
@@ -252,7 +256,7 @@ async function runSession(client: Anthropic, agent: Agent, consoleAgentId: strin
 async function runAgent(agent: Agent, runId: string, slot: string) {
   const started = Date.now()
   const usage: Usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, web: 0 }
-  const out: Outcome = { toolCalls: 0, result: '', sessionId: null, runtimeUsd: 0 }
+  const out: Outcome = { toolCalls: 0, result: '', sessionId: null, runtimeUsd: 0, saves: { ok: 0, failed: [] } }
   let status: '완료' | '실패' | '한도 초과' = '완료'
   let error: string | null = null
   try {
@@ -270,6 +274,11 @@ async function runAgent(agent: Agent, runId: string, slot: string) {
       status = '실패'
       error = (e instanceof Error ? e.message : String(e)).slice(0, 600)
     }
+  }
+  if (status === '완료') {
+    const v = saveVerdict(agent.rpcs, out.saves)
+    if (v.fail) { status = '실패'; error = v.fail }
+    else if (v.note) out.result = v.note + out.result
   }
   const usd = Math.round((priceUsd(agent.model, usage) + out.runtimeUsd) * 10000) / 10000
   await sb.from('api_agent_runs').update({
@@ -297,6 +306,11 @@ async function reportBack(agent: Agent, runId: string, status: string, text: str
 }
 
 async function start(agent: Agent, slot: string): Promise<string | null> {
+  // 이미 맡은 회차면 넣기 전에 끝냄 — 5분마다 같은 회차를 다시 넣어 DB 오류 기록(api_agent_runs_slot_uq)이 쌓이던 것
+  if (slot !== 'manual') {
+    const { count } = await sb.from('api_agent_runs').select('id', { count: 'exact', head: true }).eq('agent_id', agent.id).eq('slot', slot)
+    if (count) return null
+  }
   const b = (await sb.rpc('api_agent_budget')).data as { month_usd: number; cap_usd: number } | null
   if (b && Number(b.month_usd) >= Number(b.cap_usd)) {
     await sb.from('api_agent_runs').insert({ agent_id: agent.id, slot, status: '한도 초과', finished_at: new Date().toISOString(), error: '이번 달 한도에 닿아 실행하지 않았습니다.' })

@@ -35,7 +35,7 @@ test('each board gets its own editor instance', () => {
 })
 
 test('server refuses to replace a board that has content with an empty scene', () => {
-  const sql = readFileSync(new URL('../supabase/migrations/20261219150000_board_save_empty_guard.sql', import.meta.url), 'utf8')
+  const sql = readFileSync(new URL('../supabase/migrations/20261219180000_board_save_empty_guard.sql', import.meta.url), 'utf8')
   assert.match(sql, /jsonb_array_length\(p_scene->'elements'\) = 0/)
   assert.match(sql, /raise exception '빈 그림으로 덮어쓰지 않았습니다/)
   assert.match(sql, /security invoker set search_path = ''/)

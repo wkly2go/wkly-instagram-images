@@ -11,6 +11,7 @@ export function createSupabaseAdminConsoleApi(sb: SupabaseClient): AdminConsoleA
     async setAnthropicAdminKey(value) { return ok<ConsoleCost>(await sb.rpc('anthropic_admin_key_set', { p_value: value })) },
     async refreshAnthropicCost() { return ok<ConsoleCost>(await sb.rpc('anthropic_cost_refresh')) },
     async adminAutomation() { const r = await sb.rpc('admin_automation_overview'); return r.error ? null : (r.data as import('./automation').AutomationOverview) },
+    async ownerChecklist() { const r = await sb.rpc('admin_owner_checklist'); return r.error ? null : (r.data as import('./ownerChecklist').OwnerChecklistState) },
   }
 }
 /** 체험 모드: 자료 없음 */
@@ -22,5 +23,6 @@ export function createDemoAdminConsoleApi(): AdminConsoleApi {
     async anthropicConsoleCost() { return dev ? { has_key: false, key_set_at: null, cost: null } : null },
     setAnthropicAdminKey: none, refreshAnthropicCost: none,
     async adminAutomation() { return dev ? (await import('../dev/adminConsoleHarness')).AUTOMATION_SAMPLE : null },
+    async ownerChecklist() { return dev ? { kma: false, holiday: false, calendar: true, drive_connected_at: '2026-12-18T01:00:00Z', anthropic_admin: false, naver_mail: false, figma_boards: 0, photos_no_project: 0 } : null },
   }
 }

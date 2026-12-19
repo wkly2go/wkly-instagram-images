@@ -2,6 +2,7 @@ import { useDesktopOnly } from '../lib/attendance'
 import { AdminFigmaKey } from '../components/AdminFigmaKey'
 import { AdminNaverMail } from '../components/AdminNaverMail'
 import { AdminConsole } from '../components/AdminConsole'
+import { OwnerChecklist } from '../components/OwnerChecklist'
 import { AdminAutomation } from '../components/AdminAutomation'
 import { Fragment, useState } from 'react'
 import { Pencil } from 'lucide-react'
@@ -75,6 +76,7 @@ export default function Admin() {
         <span className="t-cap">{lastBackup ? `마지막 백업 ${shortDate(lastBackup)}` : '백업 기록 없음'}</span>
       </div>
       {error && <div className="err">{error}</div>}
+      <OwnerChecklist />
       <AdminConsole />
       <AdminFigmaKey />
       <AdminNaverMail />

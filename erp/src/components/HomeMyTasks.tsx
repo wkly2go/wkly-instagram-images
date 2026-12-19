@@ -63,6 +63,7 @@ export function HomeMyTasks({ tasks, projects, loading }: { tasks: Task[]; proje
             <button type="button" className="btn btn-outline btn-sm" onClick={() => setAdding(true)}>
               할 일 추가
             </button>
+            {groups[0][1].length > 0 && <Link to="/overdue" className="btn btn-outline btn-sm t-red" title="기한이 지난 할 일을 한 번에 정리">밀린 {groups[0][1].length}건 정리</Link>}
             <Link to="/projects?view=mine">전체 보기 ›</Link>
           </>
         }
