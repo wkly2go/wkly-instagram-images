@@ -60,7 +60,9 @@ async function readFile(tk: string, row: Row, force: boolean) {
   }
   const top = framesOf(file.document as Parameters<typeof framesOf>[0])
   const frames = expandSections(top, await sectionKids(tk, row.file_key, top.filter(f => f.type === 'SECTION').map(f => f.id)))
-  const lastModified = file.lastModified ?? touched
+  // 둘 중 늦은 시각을 적음 — 피그마의 '마지막으로 만진 시각'(meta)이 파일의 lastModified 보다 늦은 파일은
+  // 예약(30분)마다 '바뀜'으로 보여 매번 통째로 다시 읽고 있었음 (2026-12-19 점검)
+  const lastModified = [file.lastModified, touched].filter((v): v is string => !!v).sort((x, y) => Date.parse(x) - Date.parse(y)).pop() ?? null
   await sb.from('project_figma').update({
     title: (file.name ?? '').slice(0, 200), frames, thumb_path: thumb, checked_at: new Date().toISOString(), sync_error: null,
   }).eq('id', row.id)

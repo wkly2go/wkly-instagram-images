@@ -987,7 +987,9 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
       const changed = plan.stats.added + plan.stats.updated + plan.stats.removed > 0
       if (changed) x.updateScene({ elements: plan.elements as never })
       const nowIso = new Date().toISOString()
-      const next: FigmaLink = { ...link, title: out.title || link.title, nodes: pickd.nodes.map(n => ({ id: n.id, name: n.name })), ox, oy, modified: laterOf(out.modified, o.touched) ?? nowIso, synced_at: nowIso }
+      // 기준 시각은 '바뀌었는지 살필 때'와 같은 값(피그마의 마지막으로 만진 시각)으로 — 파일의 lastModified 는 그보다 이를 수 있어 그것만 적으면 늘 '바뀜'으로 보임
+      const touched = o.touched ?? (await figmaSync.probe([link.key]).catch(() => ({} as Record<string, string | null>)))[link.key] ?? null
+      const next: FigmaLink = { ...link, title: out.title || link.title, nodes: pickd.nodes.map(n => ({ id: n.id, name: n.name })), ox, oy, modified: laterOf(out.modified, touched) ?? nowIso, synced_at: nowIso }
       const list = linksRef.current.some(l => l.stamp === next.stamp) ? linksRef.current.map(l => (l.stamp === next.stamp ? next : l)) : [...linksRef.current, next]
       await saveLinks(list)
       setLinkPending(p => { const q = { ...p }; delete q[next.stamp]; return q })
