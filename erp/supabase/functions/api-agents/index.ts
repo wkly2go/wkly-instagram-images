@@ -306,6 +306,11 @@ async function reportBack(agent: Agent, runId: string, status: string, text: str
 }
 
 async function start(agent: Agent, slot: string): Promise<string | null> {
+  // 이미 맡은 회차면 넣기 전에 끝냄 — 5분마다 같은 회차를 다시 넣어 DB 오류 기록(api_agent_runs_slot_uq)이 쌓이던 것
+  if (slot !== 'manual') {
+    const { count } = await sb.from('api_agent_runs').select('id', { count: 'exact', head: true }).eq('agent_id', agent.id).eq('slot', slot)
+    if (count) return null
+  }
   const b = (await sb.rpc('api_agent_budget')).data as { month_usd: number; cap_usd: number } | null
   if (b && Number(b.month_usd) >= Number(b.cap_usd)) {
     await sb.from('api_agent_runs').insert({ agent_id: agent.id, slot, status: '한도 초과', finished_at: new Date().toISOString(), error: '이번 달 한도에 닿아 실행하지 않았습니다.' })
