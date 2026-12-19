@@ -1,7 +1,7 @@
 {
   "name": "wkly-intranet",
   "productName": "WKLY Intranet",
-  "version": "1.31.0",
+  "version": "1.31.1",
   "description": "WKLY DESK PC 프로그램",
   "author": "THE WKLY <info@thewklyn.com>",
   "homepage": "https://wkly-erp.pages.dev",
@@ -31,6 +31,7 @@
       "main.js",
       "update-feed.js",
       "pc-bridge.js",
+      "open-chrome.js",
       "print-now.js",
       "preload.js",
       "offline.html",
