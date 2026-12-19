@@ -761,6 +761,29 @@ Deno.serve(async req => {
       await sb.from('app_settings').upsert({ key: 'google_drive_account', value: { email, connected_at: new Date().toISOString() }, updated_at: new Date().toISOString() })
       return json({ ok: true, account: email })
     }
+    if (body.action === 'personal_connect') {
+      // 대표 개인 구글 계정 (2026-12-20) — 회사 연결과 따로 · 열쇠는 금고 'PA_<id>' · 비서가 주인과의 1:1 에서만 읽음
+      if (admin !== true) return json({ error: '관리자만 개인 계정을 넣을 수 있습니다.' }, 403)
+      const [id, sec] = await Promise.all([clientId(), secret('GOOGLE_CLIENT_SECRET')])
+      if (!id || !sec) return json({ error: '회사 구글 로그인 연결 설정이 먼저 필요합니다.' }, 400)
+      if (!body.code) return json({ error: '구글 로그인 코드가 없습니다.' }, 400)
+      const { data: who } = await caller.auth.getUser()
+      if (!who?.user?.id) return json({ error: '로그인이 필요합니다.' }, 401)
+      const r = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ code: body.code, client_id: id, client_secret: sec, redirect_uri: 'postmessage', grant_type: 'authorization_code' }),
+      })
+      const tok = await r.json()
+      if (!r.ok) return json({ error: `구글 연결 실패: ${tok.error_description ?? tok.error ?? r.status}` }, 400)
+      if (!tok.refresh_token) return json({ error: '구글이 갱신 토큰을 주지 않았습니다. 그 계정의 구글 계정 › 보안 › 타사 앱에서 이 앱을 지운 뒤 다시 넣어 주세요.' }, 400)
+      const ui = await fetch('https://openidconnect.googleapis.com/v1/userinfo', { headers: { Authorization: `Bearer ${tok.access_token}` } }).then(x => x.ok ? x.json() : null).catch(() => null) as { email?: string } | null
+      const email = ui?.email ?? null
+      if (!email) return json({ error: '구글 계정 메일 주소를 읽지 못했습니다. 다시 시도해 주세요.' }, 400)
+      const { data: paId, error } = await sb.rpc('personal_account_save', { p_owner: who.user.id, p_provider: 'google', p_email: email, p_label: null, p_secret: tok.refresh_token, p_scopes: String(tok.scope ?? '') })
+      if (error) return json({ error: `저장 실패: ${error.message}` }, 500)
+      return json({ ok: true, id: paId, account: email })
+    }
     if (body.action === 'ensure') {
       if (!body.project_id) return json({ error: 'project_id 가 없습니다.' }, 400)
       const { data: p } = await sb.from('projects').select(PROJ_COLS).eq('id', body.project_id).maybeSingle()
