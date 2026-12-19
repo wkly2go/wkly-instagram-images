@@ -16,8 +16,28 @@ export function sculpt(it:PlanItem,w:number,d:number,h:number){
  }
  const add=(start:number,end:number,mat:T.Material)=>{
     const g=new T.BufferGeometry()
-    g.setAttribute('position',new T.Float32BufferAttribute(out.positions,3))
-    g.setAttribute('uv',new T.Float32BufferAttribute(out.uv,2));g.setIndex(out.faces.slice(start,end))
+    // Each material only references its own vertices. Skip zero-area seam
+    // triangles on surfaces of revolution before exporting the mesh.
+    const positions:number[]=[],uv:number[]=[],ids=new Map<number,number>(),index:number[]=[]
+    const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3()
+    for(let i=start;i<end;i+=3){
+      a.fromArray(out.positions,out.faces[i]*3)
+      b.fromArray(out.positions,out.faces[i+1]*3).sub(a)
+      c.fromArray(out.positions,out.faces[i+2]*3).sub(a)
+      if(b.cross(c).lengthSq()<=1e-27)continue
+      for(let j=i;j<i+3;j++){
+        const k=out.faces[j]
+        if(!ids.has(k)){
+          ids.set(k,ids.size)
+          positions.push(out.positions[3*k],out.positions[3*k+1],out.positions[3*k+2])
+          uv.push(out.uv[2*k],out.uv[2*k+1])
+        }
+        index.push(ids.get(k)!)
+      }
+    }
+    if(!index.length)return
+    g.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+    g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(index)
     g.computeVertexNormals();k.put(g,mat)
  }
  add(0,out.count,front);add(out.count,out.count*2,finish);add(out.count*2,out.faces.length,finish)
