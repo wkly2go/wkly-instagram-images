@@ -9,7 +9,7 @@
 //  - 피그마는 읽기만 (금고 FIGMA_TOKEN · 개인 접근 토큰 · 읽기 권한). 보드 내용은 바꾸지 않음
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.117.3'
 import { PDFDocument } from 'npm:pdf-lib@1.17.1'
-import { cleanNodeIds, expandSections, flattenFrame, framesOf, parseFigmaUrl, textOf, type FlatEl, type FNode } from './parse.ts'
+import { cleanNodeIds, expandSections, flattenFrame, framesOf, parseFigmaUrl, refusalMessage, textOf, type FlatEl, type FNode } from './parse.ts'
 import { fileId, filePath, flatToBoard, elId, type BoardEl, type BoardFile } from './toBoard.ts'
 
 const URL_ = Deno.env.get('SUPABASE_URL')!
@@ -27,7 +27,7 @@ async function token(): Promise<string> {
 }
 async function figma<T>(tk: string, path: string): Promise<T> {
   const r = await fetch(`https://api.figma.com/v1/${path}`, { headers: { 'X-Figma-Token': tk } })
-  if (r.status === 403) throw new Fail('피그마가 거절했습니다. 열쇠가 만료됐거나 이 파일을 볼 권한이 없습니다.', 403)
+  if (r.status === 403) throw new Fail(refusalMessage(await r.text().catch(() => '')), 403)
   if (r.status === 404) throw new Fail('피그마 파일을 찾을 수 없습니다. 주소를 확인해 주세요.', 404)
   if (r.status === 429) throw new Fail('피그마 요청이 많아 잠시 막혔습니다. 몇 분 뒤 다시 해 주세요.', 429)
   if (!r.ok) throw new Fail(`피그마 응답 오류 (${r.status})`, 502)
@@ -161,7 +161,7 @@ async function frameContent(tk: string, row: Row, ids: string[]) {
   for (const id of pick) {
     // 프레임 하나씩 받아 바로 평평하게 만들고 원본은 버림 (메모리)
     const r = await fetch(`https://api.figma.com/v1/files/${row.file_key}/nodes?ids=${encodeURIComponent(id)}&geometry=omit`, { headers: { 'X-Figma-Token': tk } })
-    if (r.status === 403) throw new Fail('피그마가 거절했습니다. 열쇠가 만료됐거나 이 파일을 볼 권한이 없습니다.', 403)
+    if (r.status === 403) throw new Fail(refusalMessage(await r.text().catch(() => '')), 403)
     if (r.status === 429) throw new Fail('피그마 요청이 많아 잠시 막혔습니다. 몇 분 뒤 다시 해 주세요.', 429)
     if (!r.ok) throw new Fail(`피그마 응답 오류 (${r.status})`, 502)
     const len = Number(r.headers.get('content-length') ?? 0)

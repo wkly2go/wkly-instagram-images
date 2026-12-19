@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cleanNodeIds, framesOf, isWide, parseFigmaUrl, textOf } from '../supabase/functions/figma/parse.ts'
+import { cleanNodeIds, framesOf, isWide, parseFigmaUrl, refusalMessage, textOf } from '../supabase/functions/figma/parse.ts'
 import { figmaEmbedUrl, isWide as isWideUi } from '../src/lib/figma.ts'
 
 test('피그마 주소 읽기: 피그잼 · 디자인 · 슬라이드 · 가지 · 노드', () => {
@@ -63,4 +63,11 @@ test('섹션 안 슬라이드를 섹션 뒤에 펼침', async () => {
   assert.equal(out[2].page, 'P › 제안서')
   assert.equal(out[2].w, 1920)
   assert.equal(expandSections(top, kids, 2).length, 2)
+})
+
+test('피그마 거절 글: 내보내기 막힌 파일은 열쇠 문제가 아니라고 알려 줌', () => {
+  assert.match(refusalMessage('{"status":403,"err":"File not exportable"}'), /주인이/)
+  assert.doesNotMatch(refusalMessage('{"status":403,"err":"File not exportable"}'), /열쇠가 만료/)
+  assert.match(refusalMessage('{"status":403,"err":"Invalid token"}'), /열쇠가 만료/)
+  assert.match(refusalMessage(''), /거절했습니다/)
 })
