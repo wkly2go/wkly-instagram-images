@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { friendlyError } from '../lib/api'
 import { useApp } from '../lib/app'
 import { Button, Field, Modal } from './ui'
+import { googlePersonalCode } from '../lib/gdrive'
+import type { PersonalAccount } from '../lib/personalAccountsApi'
 
 const NAME_MAX = 20
 const NOTE_MAX = 4000
@@ -9,7 +11,7 @@ const EXAMPLES = ['답은 세 줄 안으로 짧게', '아침 브리핑은 지연
 
 /** 내 비서 이름 · 지침 고치기 (대표 지시 2026-11-16) — 주인만 · 다른 사람에게 안 보임 */
 export function AssistantSettingsModal({ onClose }: { onClose: () => void }) {
-  const { api, bump, toast } = useApp()
+  const { api, bump, toast, me } = useApp()
   const [loaded, setLoaded] = useState(false)
   const [name, setName] = useState('')
   const [note, setNote] = useState('')
@@ -81,6 +83,7 @@ export function AssistantSettingsModal({ onClose }: { onClose: () => void }) {
           ))}
         </div>
         <AssistantNotes />
+        {me.role === 'admin' && <PersonalAccounts />}
         <AssistantPermissions />
         {error && (
           <p className="asst-set-err" role="alert">
@@ -173,3 +176,76 @@ function AssistantPermissions() {
   )
 }
 
+
+/** 내 개인 계정 (2026-12-20 대표 지시) — 구글 여러 개 · 네이버 메일 여러 개. 목록은 나만 보고, 비서가 나와의 1:1 대화에서만 읽는다. */
+function PersonalAccounts() {
+  const { api, toast } = useApp()
+  const [rows, setRows] = useState<PersonalAccount[] | null>(null)
+  const [busy, setBusy] = useState('')
+  const [naver, setNaver] = useState<{ user: string; pass: string; label: string } | null>(null)
+  const load = useCallback(() => { api.myPersonalAccounts().then(setRows).catch(() => setRows([])) }, [api])
+  useEffect(load, [load])
+  const run = async (key: string, fn: () => Promise<string | void>) => {
+    setBusy(key)
+    try { const m = await fn(); if (m) toast(m); load() } catch (e) { toast(friendlyError(e)) } finally { setBusy('') }
+  }
+  const addGoogle = () => run('google', async () => {
+    const id = await api.getGoogleClientId()
+    if (!id) return '회사 구글 로그인 연결 설정이 먼저 필요합니다. (드라이브 › 설정)'
+    const code = await googlePersonalCode(id)
+    const r = await api.addGooglePersonal(code)
+    return `${r.account} 계정을 넣었습니다. 비서에게 '개인 메일 · 일정 보여 줘'라고 하면 됩니다.`
+  })
+  const addNaver = () => run('naver', async () => {
+    if (!naver) return
+    const r = await api.addNaverPersonal(naver.user.trim(), naver.pass.trim(), naver.label.trim())
+    setNaver(null)
+    return `${r.account} 네이버 메일을 넣었습니다.`
+  })
+  const remove = (a: PersonalAccount) => {
+    if (!window.confirm(`${a.email} 계정을 뺄까요? 비서가 더는 이 계정을 읽지 않습니다.`)) return
+    void run(a.id, async () => { await api.removePersonalAccount(a.id); return '뺐습니다.' })
+  }
+  const rename = (a: PersonalAccount) => {
+    const v = window.prompt('이 계정을 부를 이름 (예: 개인 · 가족 · 학교)', a.label ?? '')
+    if (v === null) return
+    void run(a.id, async () => { await api.labelPersonalAccount(a.id, v) })
+  }
+  const n = rows?.length ?? 0
+  return (
+    <div className="asst-notes" data-no-fold>
+      <b className="tx-em">내 개인 계정 {rows ? `(${n}/12)` : ''}</b>
+      <p className="t-cap">개인 구글(일정 · 메일 · 드라이브)과 네이버 메일을 넣으면 비서가 나와의 1:1 대화에서만 읽습니다. 팀원 · 다른 AI · 인트라넷 화면에는 보이지 않고, 읽기만 합니다.</p>
+      {rows?.map(a => (
+        <div key={a.id} className="asst-note-row">
+          <span>
+            {a.provider === 'google' ? '구글' : '네이버'} · {a.label ? `${a.label} · ` : ''}{a.email}
+            {a.last_error && <em className="t-cap"> — 확인 필요: {a.last_error}</em>}
+          </span>
+          <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => rename(a)} title="부를 이름 바꾸기">이름</button>
+          <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => remove(a)} title="이 계정 빼기">빼기</button>
+        </div>
+      ))}
+      {rows && n === 0 && <p className="t-cap">아직 없습니다.</p>}
+      {naver ? (
+        <div className="asst-notes">
+          <input className="input" value={naver.user} placeholder="네이버 아이디 (또는 아이디@naver.com)" autoComplete="off" onChange={e => setNaver({ ...naver, user: e.target.value })} />
+          <input className="input" type="password" value={naver.pass} placeholder="애플리케이션 비밀번호 (네이버 › 보안설정 › 2단계 인증)" autoComplete="new-password" onChange={e => setNaver({ ...naver, pass: e.target.value })} />
+          <input className="input" value={naver.label} maxLength={30} placeholder="부를 이름 (선택 · 예: 개인)" onChange={e => setNaver({ ...naver, label: e.target.value })} />
+          <p className="t-cap">네이버 메일 › 환경설정 › POP3/IMAP 설정에서 'IMAP 사용함'을 먼저 켜 주세요. 비밀번호는 서버 금고에만 저장되고 다시 보여 주지 않습니다.</p>
+          <div className="asst-note-row">
+            <span />
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setNaver(null)}>닫기</button>
+            <button type="button" className="btn btn-outline btn-sm" disabled={busy === 'naver' || naver.user.trim().length < 3 || naver.pass.trim().length < 8} onClick={() => void addNaver()}>{busy === 'naver' ? '확인 중…' : '넣기'}</button>
+          </div>
+        </div>
+      ) : (
+        <div className="asst-note-row">
+          <span />
+          <button type="button" className="btn btn-outline btn-sm" disabled={!!busy || n >= 12} onClick={() => void addGoogle()}>{busy === 'google' ? '연결 중…' : '구글 계정 넣기'}</button>
+          <button type="button" className="btn btn-outline btn-sm" disabled={!!busy || n >= 12} onClick={() => setNaver({ user: '', pass: '', label: '' })}>네이버 메일 넣기</button>
+        </div>
+      )}
+    </div>
+  )
+}
