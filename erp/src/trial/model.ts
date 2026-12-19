@@ -1,3 +1,4 @@
+import {sculpt} from './sculpt'
 import * as T from 'three'
 import type {PlanItem} from '../lib/designPlan'
 import {Kit} from '../lib/designPlan3dParts'
@@ -5,6 +6,7 @@ import {materialOf} from './catalog'
 import {seeded} from '../lib/designPlan3dTex'
 
 export function buildDisplay(it:PlanItem,w:number,d:number,h:number){
+  if(it.fixture?.scan)return sculpt(it,w,d,h)
   const k=new Kit(), f=materialOf(it)
   const surface=k.mat(f.color,{rough:f.rough,metal:f.metal,name:f.name})
   if (f.id==='oak' && typeof document!=='undefined'){

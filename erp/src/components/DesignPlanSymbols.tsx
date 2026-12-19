@@ -1,3 +1,4 @@
+import {footprintXY} from '../trial/scan'
 import {materialOf} from '../trial/catalog'
 // 평면 기호 — 부품(가구 · 기구 · 조명)과 문 · 창을 도면에서 쓰는 모양으로 그린다 (2026-11-17 '평면을 더욱 현실에 맞게')
 // 모두 mm 좌표로 그리고, 선 굵기만 화면 픽셀로 고정한다(DesignPlan.css 의 vector-effect).
@@ -137,7 +138,7 @@ export function ItemSymbol({ item, color, selected }: { item: PlanItem; /** 마�
       transform={item.rot === 90 ? `translate(${item.x + f.w} ${item.y}) rotate(90)` : `translate(${item.x} ${item.y})`}>
       <title>{`${item.name} · W${item.w} D${item.d} H${item.h}${item.finish?.trim() ? ` · ${item.finish.trim()}` : ''}`}</title>
       <rect className="h" width={item.w} height={item.d} />
-      {glyph(shape, item.w, item.d)}
+      {item.fixture?.scan?<polygon className="b" points={footprintXY(item.fixture.scan,item.w,item.d).map(p=>p.join(",")).join(" ")}/>:glyph(shape, item.w, item.d)}
       {item.fixture?.model==='rail'&&<line className="l" x1={item.w*.12} x2={item.w*.88} y1={item.d/2} y2={item.d/2}/>}
       {item.fixture?.model==='island'&&<ellipse className="l" cx={item.w/2} cy={item.d/2} rx={item.w*.34} ry={item.d*.34} fill="none"/>}
       {['counter','arch'].includes(item.fixture?.model??'')&&range(5).map(i=><rect className="l" fill="none" key={i} x={(.12+i*.175)*item.w} y={item.d*.35} width={item.w*.06} height={item.d*.28}/>)}

@@ -39,7 +39,7 @@ export function Trial(){
     <div className="wordmark">ARTERIOR <em>Studio</em></div>
     <div className="trial-tag">WKLY DESK &nbsp; / &nbsp; 직원 전용 시험판</div>
     <h1>설계 협업실</h1>
-    <p>인트라넷 계정으로 로그인하세요. 시험 도면은 활성 직원끼리 공유합니다.</p>
+    <p>인트라넷 계정으로 로그인하세요. 로그인 후 상단의 ‘사진 → 2D·3D’에서 변환할 수 있습니다. 시험 도면은 활성 직원끼리 공유합니다.</p>
     <label>회사 이메일<input name="email" type="email" autoComplete="username" placeholder="name@thewklyn.com" required/></label>
     <label>비밀번호<input name="password" type="password" autoComplete="current-password" required/></label>
     {err&&<p role="alert">{err}</p>}

@@ -1,4 +1,5 @@
 import type {PlanGeometry} from '../lib/designPlan.ts'
+import {footprintXY,NX,NY,TH,TW} from './scan.ts'
 import {materialOf,modelOf} from './catalog.ts'
 export function conflict(){
   const e=new Error('같은 위치에서 변경이 겹쳤습니다.')
@@ -54,6 +55,11 @@ export function vector(g:PlanGeometry){
     const x=Number(it.x),y=Number(it.y),w=Number(it.rot===90?it.d:it.w),h=Number(it.rot===90?it.w:it.d)
     xs.push(x,x+w);ys.push(y,y+h)
     const fill=modelOf(it)?materialOf(it).color:'#ddd'
+    if(it.fixture?.scan){
+      const points=footprintXY(it.fixture.scan,it.w,it.d).map(([a,b])=>it.rot===90?[x+w-b,y+a]:[x+a,y+b]).map(p=>p.map(v=>Number(v.toFixed(2))).join(',')).join(' ')
+      shapes.push(`<polygon points="${points}" fill="${fill}" stroke="#444" stroke-width="8"/>`)
+      continue
+    }
     shapes.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${it.shape==='round'?w/2:5}" ry="${it.shape==='round'?h/2:5}" fill="${fill}" stroke="#444" stroke-width="8"/><text x="${x+w/2}" y="${y+h/2}" font-size="70" text-anchor="middle">${xml(it.name)}</text>`)
   }
   const x=Math.min(...xs)-150,y=Math.min(...ys)-150
@@ -65,5 +71,10 @@ export function readDrawing(text:string):PlanGeometry{
   if(!m)throw Error('잘못된 형식')
   const g=JSON.parse(m[1].replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&')) as PlanGeometry
   if(g.unit!=='mm'||![g.items,g.openings,g.walls].every(Array.isArray))throw Error('평면 확인 필요')
+  for(const it of g.items){
+    const s=it.fixture?.scan
+    if(!s)continue
+    if(!s.card||typeof s.card.img!=='string'||typeof s.card.brand!=='string'||!['turn','panel','relief','box'].includes(s.form)||s.edges?.length!==2*(NY+1)||!s.edges.every((x,i)=>Number.isInteger(x)&&x>=0&&x<=1000&&(!(i%2)||x>=s.edges[i-1]))||atob(s.z).length!==(NX+1)*(NY+1)||(s.print&&atob(s.print).length!==TW*TH*2))throw Error('사진 모델 형식을 확인하세요.')
+  }
   return g
 }

@@ -1,4 +1,6 @@
 import type { PlanGeometry, PlanItem } from '../lib/designPlan.ts'
+import {solid,type Scan} from './scan.ts'
+import {validImage} from './gallery.ts'
 export const finishes = [
   { id:'ivory', name:'아이보리 도장 MDF', text:'PT-02 아이보리 #e2d7c4', color:'#e2d7c4', key:'도장', price:58000, rough:.48, metal:0 },
   { id:'oak', name:'오크 무늬목', text:'WD-01 오크 #bf9061', color:'#bf9061', key:'무늬목', price:92000, rough:.54, metal:0 },
@@ -16,16 +18,19 @@ export const examples = [
   {id:'counter',post:175262973,img:'b2a6a89851a3f',brand:'제로이드 × 누렁이',name:'체험대 카운터',shape:'counter',w:2300,d:680,h:930,mat:3},
   {id:'sign',post:175262918,img:'0eeadea30d1c3',brand:'아무아쥬',name:'스탠딩 사인',shape:'box',w:640,d:300,h:1150,mat:6},
 ] as const
-export type Example = typeof examples[number]
+export type Example = {id:string;post:number;img:string;brand:string;name:string;shape:import('../lib/designPlanLook').ItemShape;w:number;d:number;h:number;mat:number;scan?:Scan}
+export function fromScan(scan:Scan,w:number,d:number,h:number,mat:number,name:string):Example{
+ return {id:'scan',...scan.card,name,shape:scan.form==='turn'?'round':'box',w,d,h,mat,scan}
+}
 export type Rate = { won:number; source:string; label?:string }
-export type Fixture = { model:string; material:string; rates?:Record<string,Rate> }
-export const photo = (e:Example) => 'https://cdn.imweb.me/thumbnail/20261025/'+e.img+'.jpg'
-export const source = (e:Example) => 'https://www.thewklyn.com/POPUP-ITEMS/?idx='+e.post+'&bmode=view'
-export const modelOf = (it:PlanItem) => examples.find(e=>e.id===it.fixture?.model)
+export type Fixture = { scan?:Scan; model:string; material:string; rates?:Record<string,Rate> }
+export const photo = (e:Example) => e.scan?(validImage(e.img)?'https://cdn.imweb.me/thumbnail/'+e.img:''):'https://cdn.imweb.me/thumbnail/20261025/'+e.img+'.jpg'
+export const source = (e:Example) => e.post?'https://www.thewklyn.com/POPUP-ITEMS/?idx='+Number(e.post)+'&bmode=view':''
+export const modelOf = (it:PlanItem):Example|undefined => it.fixture?.scan?fromScan(it.fixture.scan,it.w,it.d,it.h,0,it.name):examples.find(e=>e.id===it.fixture?.model)
 export const materialOf = (it:PlanItem) => finishes.find(e=>e.id===it.fixture?.material) ?? finishes[0]
 export function make(e:Example,id:string,x:number,y:number,mat:number=e.mat):PlanItem {
   const m=finishes[mat]
-  return {id,name:e.name,shape:e.shape,rot:0,w:e.w,d:e.d,h:e.h,x,y,measure:'count',unit:'EA',spec:'',trade_code:'T15',section:'사례 집기',finish:m.text,fixture:{model:e.id,material:m.id}}
+  return {id,name:e.name,shape:e.shape,rot:0,w:e.w,d:e.d,h:e.h,x,y,measure:'count',unit:'EA',spec:'',trade_code:'T15',section:'사례 집기',finish:m.text,fixture:{model:e.id,material:m.id,...(e.scan?{scan:e.scan}:{})}}
 }
 export function seed(blank=false):PlanGeometry {
   const corners=[[0,0],[6600,0],[6600,5000],[0,5000]]
@@ -48,6 +53,14 @@ export function takeoff(it:PlanItem):Line[]{
   const sides=(a:number,b:number)=>Math.PI*(3*(a+b)-Math.sqrt((3*a+b)*(a+3*b)))/2
   const ellipse=Math.PI*w*d/4
   switch(it.fixture?.model){
+    case 'scan':{
+      const scan=it.fixture.scan
+      if(!scan)break
+      const model=solid(scan,w,d,h)
+      panel(model.area,'사진 기반 입체의 전체 표면적 · 모재 가공량 별도')
+      if(scan.print)add('graphic','전면 그래픽 출력','m2',model.front,38000,'전면 삼각형 면적 합')
+      break
+    }
     case 'arch':{
       const r=Math.min(.45*w,.27*h),leg=h*.57-r
       panel(w*h+2*d*h*.39+2*w*d,'배면 + 하부장 양옆 + 상·하판')

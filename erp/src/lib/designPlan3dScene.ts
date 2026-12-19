@@ -249,7 +249,7 @@ export class PlanScene {
       const hang = shape === 'pendant' ? Math.max(0, z > 0 ? Math.min(z, Hm - h) : Hm - h - cl(Hm - 2 - h, 0.15, 0.9)) : 0
       const drop = shape === 'pendant' ? Math.max(0, Hm - hang - h) : 0
       const floating = shape === 'tv' ? (it.z ?? 900) > 0 : z > 0
-      const key = JSON.stringify([it.fixture?.model, it.fixture?.material, shape, w, d, h, tone, it.name, floating, Math.round(drop * 1000)])
+      const key = JSON.stringify([it.fixture?.model, it.fixture?.material, it.fixture?.scan, shape, w, d, h, tone, it.name, floating, Math.round(drop * 1000)])
       const fw = it.rot === 90 ? d : w, fd = it.rot === 90 ? w : d
       return {
         id: it.id, key, name: it.name.trim() || '부품', make: () => modelOf(it) ? buildDisplay(it,w,d,h) : this.makeItem(shape, w, d, h, tone, { name: it.name, floating, drop }),

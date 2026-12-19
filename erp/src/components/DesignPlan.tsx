@@ -3,6 +3,7 @@ import type { DesignBase, DesignProject, SpecItem } from '../lib/design'
 import { saveTrialPlan, revision } from '../trial/store'
 import { modelOf, make, type Example } from '../trial/catalog'
 import { Catalog, Material, Budget } from '../trial/Panels'
+const PhotoStudio = lazy(() => import('../trial/PhotoStudio'))
 const RenderView = lazy(() => import('../trial/RenderView'))
 // 평면 · 3D 작업 공간 — 인트라넷 화면에서 평면을 도면처럼 그리고(벽 · 문 · 창 · 부품) 바로 3D 로 보고, 수량을 견적으로 넘긴다
 // 레퍼런스: Houzz Pro(한 화면 작업 공간 · 물량 → 견적) · 피그마(같이 보기 · 댓글 핀 · 자동 저장) · 캐드(되돌리기 · 길이 입력 · 모서리 끌기)
@@ -122,6 +123,7 @@ export function DesignPlan({ project, base }: { project: DesignProject; base: De
   const [noteDraft, setNoteDraft] = useState<Pt | null>(null)
   const [tab, setTab] = useState<Tab>('sel')
   const [target, setTarget] = useState<Target>('wall')
+  const [photoOpen,showPhoto]=useState(false)
   const [placing, setPlacing] = useState<(LibraryFixture & { example?:Example }) | null>(null)
   const [preset, setPreset] = useState({ name: '', trade_code: '', unit: 'EA', w: '1200', d: '600', h: '900', measure: 'count' as PlanItem['measure'], section: '' })
   const [wallT, setWallT] = useState({ wall: 150, newwall: 100 })
@@ -709,6 +711,8 @@ export function DesignPlan({ project, base }: { project: DesignProject; base: De
       <div ref={root} tabIndex={-1} className={`dpw ${cols}${full ? ' full' : ''}${full === 'css' ? ' full-css' : ''}`}>
         <div className="trial-actions">
           <b>{project.name} <small>{revision()? 'V'+revision() : '시작 도면'}</small></b>
+          <button type="button" className="trial-primary scan-open" onClick={()=>showPhoto(true)} disabled={loading||loadFailed}>사진 → 2D·3D</button>
+          {photoOpen&&<Guard what="사진 모델링"><Suspense fallback={<span>사진 도구 준비 중…</span>}><PhotoStudio close={()=>showPhoto(false)} choose={e=>{setPlacing({...e,example:e,unit:'EA',measure:'count'});setTool('item');setNoteDraft(null);setTab('sel');if(layout==='3d')setLayout('split');showPhoto(false);revealCanvas();say('평면에서 모델을 놓을 위치를 누르세요.')}}/></Suspense></Guard>}
           <Catalog choose={e=>{ setPlacing({ ...e,example:e,unit:'EA',measure:'count' });setTool('item');setNoteDraft(null);setTab('sel'); if(layout==='3d')setLayout('split');revealCanvas() }} />
           <button onClick={()=>setRenderOpen(true)} disabled={loading||loadFailed}>실사 렌더</button>
           <button onClick={()=>void reload(false)} disabled={dirty||loading}>팀 최신본</button>

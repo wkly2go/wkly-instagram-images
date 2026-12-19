@@ -22,7 +22,8 @@ export function Catalog({choose}:{choose(e:Example):void}){
 }
 export function Material({item,patch}:{item:PlanItem;patch(p:Partial<PlanItem>):void}){
  const e=modelOf(item)!,m=materialOf(item)
- return <div className="case-material"><a target="_blank" rel="noreferrer" href={source(e)}><img src={photo(e)} referrerPolicy="no-referrer" alt={e.brand}/><span>{e.brand} ↗<b>{e.name}</b><small>사례 참고 · 실측 확인 필요</small></span></a>
+ return <div className="case-material">{e.post?<a target="_blank" rel="noreferrer" href={source(e)}><img src={photo(e)} referrerPolicy="no-referrer" alt={e.brand}/><span>{e.brand} ↗<b>{e.name}</b><small>사례 참고 · 실측 확인 필요</small></span></a>:<strong>내 사진 · {item.name}</strong>}
+ {e.scan&&<small>{e.scan.ai?'사진 윤곽·깊이 추정':'간편 윤곽'} · 제작 전 실측 필요{e.scan.print?' · 사진 전면 유지, 재료는 측·후면 적용':''}</small>}
  <p>주재료 · {m.name}</p><div>{finishes.map(f=><button key={f.id} title={f.name} aria-label={f.name} aria-pressed={f.id===m.id} style={{background:f.color}} onClick={()=>{
    if(f.id===m.id)return
    const rates={...item.fixture!.rates};delete rates.panel
@@ -71,6 +72,7 @@ export function Budget({plan,patch}:{plan:PlanGeometry;patch(id:string,p:Partial
  return <section id="trial-budget">
    <div className="studio-title"><h2>사례 집기 물량 · 예비견적</h2><button disabled={!rows.length} onClick={()=>download(rows)}>CSV 저장</button></div>
    <div className="totals"><span>사례 집기 <b>{plan.items.filter(modelOf).length}대</b></span><span>면적 합계 <b>{kr(counts.get('m2')??0)}㎡</b></span><span>길이 합계 <b>{kr(counts.get('m')??0)}m</b></span><strong>{kr(sum)}원</strong></div>
+   {plan.items.some(it=>it.fixture?.scan)&&<p>사진 변환 모델의 주재료 수량은 추정 외피 면적입니다. 내부 보강재와 절단 손실은 포함하지 않습니다.</p>}
    <p>예시 단가 {rows.filter(x=>x.row.rate.source==='예시 단가').length}건 포함 · 사례 집기만 집계합니다. 로스, 현장 설치·운송, 부가세, 전시 소품은 제외합니다. 전체 평면 수량은 아래에서 확인하세요.</p>
    <div className="trial-scroll"><table><thead><tr>{['집기 / 규격','재료·공정 / 산식','순물량','원 단가','금액','단가 출처'].map(t=><th key={t}>{t}</th>)}</tr></thead><tbody>
     {rows.map(({item,row:r})=><tr key={item.id+r.key}><td>{item.name}<small>{size(item)}</small></td><td>{r.name}<small>{r.method}</small></td><td>{kr(r.qty)} {label(r.unit)}</td><td><button onClick={()=>set({item,row:r})}>{kr(r.rate.won)} · 변경</button></td><td>{kr(r.amount)}원</td><td>{r.rate.source}<small>{r.rate.label}</small></td></tr>)}
