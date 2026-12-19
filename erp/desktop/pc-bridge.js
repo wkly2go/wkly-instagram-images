@@ -145,7 +145,7 @@ async function run(win, cmd) {
       const target = String(a.target || '').trim()
       if (!target) throw new Error('무엇을 열지 적어 주세요.')
       if (!(await ask(win, kind, target))) return { ok: false, denied: true, text: 'PC 에서 거절했습니다.' }
-      if (/^https?:\/\//i.test(target)) await shell.openExternal(target)
+      if (/^https?:\/\//i.test(target)) await require('./open-chrome').openLink(target)
       else {
         const err = await shell.openPath(safePath(target))
         if (err) throw new Error(err)
