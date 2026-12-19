@@ -53,6 +53,7 @@ const Board = lazy(() => import('./pages/Board'))
 const Boards = lazy(() => import('./pages/Boards'))
 const OrderListPage = lazy(() => import('./pages/OrderListPage'))
 const Company = lazy(() => import('./pages/Company'))
+const Overdue = lazy(() => import('./pages/Overdue'))
 
 const PAGES: Record<string, React.ComponentType> = {
   '/': Dashboard,
@@ -75,6 +76,7 @@ const PAGES: Record<string, React.ComponentType> = {
   '/board': Board,
   '/boards': Boards,
   '/order-list': OrderListPage,
+  '/overdue': Overdue,
   '/company': Company,
   '/design': Design,
   '/design-orders': Design,

@@ -69,7 +69,7 @@ export default function Dashboard() {
             <b>{k.dueToday}</b><span className="dash-kpi-ic" aria-hidden="true"><CalendarClock size={18} /></span>
             <span className="dash-kpi-foot">앞으로 7일 {k.week}건</span>
           </Link>
-          <Link to="/projects?view=tasks" className={`dash-kpi${k.late ? ' bad' : ''}`}>
+          <Link to="/overdue?scope=all" className={`dash-kpi${k.late ? ' bad' : ''}`} title="밀린 할 일 정리">
             <span className="dash-kpi-l">지연</span>
             <b>{k.late}</b><span className="dash-kpi-ic" aria-hidden="true"><AlarmClock size={18} /></span>
             <span className="dash-kpi-foot">{k.late ? '마감이 지난 할 일' : '지연 없음'}</span>
