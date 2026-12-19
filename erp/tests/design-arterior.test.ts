@@ -65,3 +65,17 @@ test('20 independent edit sequences can be merged into a shared drawing',()=>{
  }
  assert.equal(readDrawing(vector(out)).items.length,20)
 })
+
+import {dxfToWalls,parseDxf,planToDxf} from '../src/lib/designDxf.ts'
+import {roomArea} from '../src/lib/designPlan.ts'
+test('wide glass keeps the enclosure on DXF import, empty gaps stay open',()=>{
+ const room=seed();room.items=[]
+ const d=parseDxf(planToDxf(room)),o={layers:['A-WALL'],scale:1,pair:true,thickness:100}
+ const out=dxfToWalls(d,o)
+ assert.equal(out.walls.length,4)
+ assert.equal(roomArea(out.walls),33)
+ assert.equal(out.openings.find(o=>o.kind==='window')?.width,3200)
+ const noGlass={...d,segments:d.segments.filter(s=>s.layer!=='A-GLAZ')}
+ assert.equal(dxfToWalls(noGlass,o).openings.filter(x=>x.kind==='window').length,0)
+ assert.equal(roomArea(dxfToWalls(noGlass,o).walls),null)
+})

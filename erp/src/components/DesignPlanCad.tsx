@@ -167,7 +167,7 @@ export function DesignPlanCadImport({ onImport, onClose }: { onImport(walls: Pla
             </div>
             <p className="dpk-sum" role="status">{result ? <>벽 <b>{comma(count)}개</b> (묶음 {comma(result.paired)} · 한 줄 {comma(result.single)} · 버림 {comma(result.dropped)}){result.openings.length > 0 && <> · 문 · 창 자리 {comma(result.openings.length)}곳</>}</> : '벽 0개'}</p>
             {result && result.truncated > 0 && <p className="dpk-error" role="alert">선이 너무 많아 긴 선부터 {comma(DXF_MAX_LINES)}줄만 읽었습니다. 짧은 선 {comma(result.truncated)}줄은 빠졌습니다 — 벽 레이어만 고르거나, 캐드에서 층 · 구역별로 나눠 저장해 주세요.</p>}
-            <p className="dpk-note">묶음은 두 줄(양쪽 면)을 한 벽으로 합친 것, 한 줄은 짝이 없어 적어 주신 두께로 만든 벽, 버림은 너무 짧아 벽으로 보지 않은 선입니다. 문 · 창 자리처럼 끊긴 같은 벽은 2.4m 까지 이어 붙이고, 그 자리는 문 · 창으로 표시합니다.</p>
+            <p className="dpk-note">묶음은 두 줄(양쪽 면)을 한 벽으로 합친 것, 한 줄은 짝이 없어 적어 주신 두께로 만든 벽, 버림은 너무 짧아 벽으로 보지 않은 선입니다. 같은 벽이 끊긴 구간은 2.4m까지 문·창으로 인식합니다. 더 넓은 구간은 유리 선이 양쪽 끝에 맞을 때만 창으로 잇습니다. 가져온 후 창 높이와 하단을 확인하세요.</p>
             {skipped.length > 0 && <p className="dpk-note">읽지 않은 것: {skipped.map(([word, n]) => `${word} ${comma(n)}개`).join(' · ')}. 호 · 블록 · 글 등은 읽지 않습니다 — 블록 안의 벽은 캐드에서 분해한 뒤 저장해 주세요.</p>}
           </div>
         </div>}

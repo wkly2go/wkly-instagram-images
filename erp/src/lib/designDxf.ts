@@ -326,7 +326,14 @@ export function dxfToWalls(d: DxfDrawing, o: DxfWallOptions): DxfWallResult {
   }
   let list = walls.filter((_, i) => !gone.has(i))
   // 5) 같은 선 위 두께가 같은 조각은 2,400mm 까지의 빈칸을 건너 잇는다. 300mm 넘는 빈칸은 문(유리 · 창 선이 있으면 창)
-  const glaz = d.segments.filter(s => GLAZ_LAYER.test(s.layer) && !want.has(s.layer)).map(s => ({ x: ((s.x1 + s.x2) / 2) * sc, y: ((s.y1 + s.y2) / 2) * sc }))
+  const glaz = d.segments.filter(s => GLAZ_LAYER.test(s.layer) && !want.has(s.layer)).map(s => ({ x: ((s.x1 + s.x2) / 2) * sc, y: ((s.y1 + s.y2) / 2) * sc, start:{x:s.x1*sc,y:s.y1*sc},end:{x:s.x2*sc,y:s.y2*sc} }))
+  // 긴 개구부는 유리 한 선의 양 끝이 실제 벽의 양쪽 끝과 일치할 때만 창으로 잇는다.
+  const fullGlass=(w:WallP,to:number)=>glaz.some(({start,end})=>{
+    const position=(p:Pt)=>p.x*w.ux+p.y*w.uy
+    const aligned=(p:Pt)=>Math.abs(-p.x*w.uy+p.y*w.ux-w.c)<=w.t/2+30
+    const a=position(start),b=position(end)
+    return aligned(start)&&aligned(end)&&Math.abs(Math.min(a,b)-w.s1)<=50&&Math.abs(Math.max(a,b)-to)<=50
+  })
   type Run = WallP & { gaps: { g0: number; g1: number; kind: 'door' | 'window' }[] }
   const runs: Run[] = []
   const seen = new Set<number>()
@@ -344,7 +351,7 @@ export function dxfToWalls(d: DxfDrawing, o: DxfWallOptions): DxfWallResult {
     line.sort((x, y) => x.s0 - y.s0)
     let cur: Run | null = null
     for (const p of line) {
-      if (cur && p.s0 - cur.s1 <= 2400) {
+      if (cur && (p.s0 - cur.s1 <= 2400 || fullGlass(cur,p.s0))) {
         const g = p.s0 - cur.s1
         if (g >= 300) {
           const g0 = cur.s1, g1 = p.s0, cc = cur.c, t = cur.t
