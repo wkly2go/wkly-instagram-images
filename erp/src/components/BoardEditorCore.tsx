@@ -35,6 +35,8 @@ import '../pages/Board.css'
 
 type ExApi = Parameters<NonNullable<React.ComponentProps<typeof Excalidraw>['excalidrawAPI']>>[0]
 type BinaryFile = { id: string; mimeType: string; dataURL: string; created: number }
+/** 화면을 떠날 때 저장할 그림 — 마지막으로 받은 onChange (편집기에 다시 묻지 않음) */
+type Snap = { elements: readonly BoardElement[]; files: Record<string, BinaryFile> }
 type SaveState = '불러오는 중' | '저장됨' | '고치는 중' | '저장 중' | '저장 실패' | '읽기 전용'
 
 /** 보드 사진은 경로가 곧 내용(바뀌지 않음) → 이 브라우저에 보관해 다시 열 때 서버에서 안 받음 (로그아웃하면 지움 · supabaseApi.signOut) */
@@ -143,6 +145,13 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
   const fileRefs = useRef<Record<string, BoardFileRef>>({})
   const timer = useRef<number | null>(null)
   const saving = useRef(false)
+  // 닫힐 때는 마지막으로 받은 그림(onChange)으로 저장 — Excalidraw 가 먼저 사라지며 빈 그림을 돌려줘 보드가 통째로 지워지던 것 (2026-12-19)
+  const snap = useRef<Snap | null>(null)
+  const closed = useRef(false)
+  const closedTries = useRef(0)
+  const again = useRef<number | null>(null) // 저장 중에 또 바뀌었거나 저장이 실패하면 다음 저장까지 기다릴 ms
+  const fails = useRef(0)
+  const saveRef = useRef<(s?: Snap) => Promise<void>>(async () => {})
   const live = useRef<BoardLive | null>(null)
   const room = useRef<CursorRoom | null>(null)
   const [cursors, setCursors] = useState<CursorPeer[]>([])
@@ -224,10 +233,11 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
   const mergeRemote = useCallback(async (remote: BoardScene, remoteVersion: number) => {
     const x = ex.current
     if (!x) return
-    const local = x.getSceneElementsIncludingDeleted() as unknown as BoardElement[]
-    const merged = mergeElements(local, remote.elements)
     const newFiles = await loadFiles(remote.files, new Set(Object.keys(x.getFiles())))
     if (newFiles.length) x.addFiles(newFiles as never)
+    // 지금 그림은 사진을 다 받은 뒤에 읽음 — 받는 동안 그린 것이 합친 그림에 덮여 사라지던 것 (2026-12-19)
+    const local = x.getSceneElementsIncludingDeleted() as unknown as BoardElement[]
+    const merged = mergeElements(local, remote.elements)
     fileRefs.current = { ...remote.files, ...fileRefs.current }
     x.updateScene({ elements: merged as never })
     version.current = remoteVersion
@@ -236,18 +246,24 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
   }, [loadFiles])
 
   /** 저장: 새 사진 먼저 올리고 · 버전이 맞으면 저장 · 어긋나면 합쳐서 다시 (3번까지) */
-  const save = useCallback(async () => {
+  const save = useCallback(async (s?: Snap) => {
     const x = ex.current
-    if (!x || !board || saving.current || readOnly) return
+    if ((!x && !s) || !board || readOnly) return
+    // 저장 중이면 끝난 뒤 한 번 더 (예전엔 그냥 지나가 그사이 고친 것이 저장되지 않은 채 남았음)
+    if (saving.current) { if (again.current == null) again.current = 800; return }
     saving.current = true
-    setState('저장 중')
+    if (!s) setState('저장 중')
     try {
       for (let tryNo = 0; tryNo < 3; tryNo++) {
-        const elements = x.getSceneElementsIncludingDeleted() as unknown as BoardElement[]
+        const elements = (s ? s.elements : x!.getSceneElementsIncludingDeleted()) as unknown as BoardElement[]
+        // 그림을 읽은 때의 버전으로 저장 — 사진을 올리는 동안 다른 사람 그림을 합쳐 버전이 바뀌면 덮어쓰지 않고 다시 합치게
+        const ver = version.current
+        // 빈 그림은 저장하지 않음 — 닫히는 편집기는 빈 그림을 돌려줄 수 있음 (지운 요소도 '지움 표시'로 남으므로 정상 그림은 비지 않음)
+        if (!elements.length) { if (!s) setState('저장됨'); return }
         const sig = sceneSignature(elements)
-        if (sig === savedSig.current) { setState('저장됨'); return }
+        if (sig === savedSig.current) { if (!s) setState('저장됨'); fails.current = 0; return }
         // 새로 붙인 사진 올리기
-        const files = x.getFiles() as unknown as Record<string, BinaryFile>
+        const files = (s ? s.files : x!.getFiles()) as unknown as Record<string, BinaryFile>
         const fresh = [...new Set(elements.filter(e => e.fileId && !e.isDeleted && !fileRefs.current[e.fileId as string] && files[e.fileId as string]).map(e => e.fileId as string))]
         const up = await pool(fresh, 4, async fid => {
           const f = files[fid]
@@ -258,31 +274,51 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
           return true
         })
         if (up.some(v => !v)) throw new Error('사진 일부를 올리지 못했습니다. 잠시 뒤 다시 저장합니다.')
-        const r = await api.saveBoard(board.id, sceneForSave(elements, fileRefs.current), version.current)
+        const r = await api.saveBoard(board.id, sceneForSave(elements, fileRefs.current), ver)
         if (r.ok) {
           version.current = r.version
           savedSig.current = sig
+          fails.current = 0
           live.current?.saved(r.version)
           room.current?.saved(r.version)
-          const now = sceneSignature(x.getSceneElementsIncludingDeleted() as unknown as BoardElement[])
-          setState(now === sig ? '저장됨' : '고치는 중')
+          if (s) return
+          const now = sceneSignature(x!.getSceneElementsIncludingDeleted() as unknown as BoardElement[])
+          if (now === sig) setState('저장됨')
+          else { setState('고치는 중'); if (again.current == null) again.current = 800 }
           return
+        }
+        if (s) {
+          // 화면이 닫힌 뒤: 편집기 없이 서버 그림과 합쳐 다시 저장
+          s = { elements: mergeElements(elements, r.scene.elements), files: s.files }
+          fileRefs.current = { ...r.scene.files, ...fileRefs.current }
+          version.current = r.version
+          continue
         }
         toast(`${r.updated_by_name}님이 먼저 저장해 두 사람의 그림을 합쳤습니다.`)
         await mergeRemote(r.scene, r.version)
       }
-      setState('저장 실패')
+      throw new Error('저장하지 못했습니다. 잠시 뒤 다시 저장합니다.')
     } catch (e) {
-      setState('저장 실패')
-      toast(e instanceof Error ? e.message : '저장하지 못했습니다.')
+      // 실패하면 잠시 뒤 다시 (15초 → 30초 → … 2분) — 예전엔 다시 하지 않아 닫을 때 고친 것이 사라졌음
+      fails.current++
+      if (!s) setState('저장 실패')
+      again.current = Math.min(120_000, 15_000 * 2 ** (fails.current - 1))
+      if (fails.current === 1) toast(e instanceof Error ? e.message : '저장하지 못했습니다.')
     } finally {
       saving.current = false
+      const wait = again.current
+      again.current = null
+      if (wait != null) {
+        if (closed.current) { if (snap.current && closedTries.current++ < 2) void saveRef.current(snap.current) }
+        else if (!timer.current) timer.current = window.setTimeout(() => { timer.current = null; void saveRef.current() }, wait)
+      }
     }
   }, [api, board, mergeRemote, toast, readOnly])
+  saveRef.current = save
 
   const schedule = useCallback(() => {
     if (timer.current) window.clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => { timer.current = null; void save() }, saveDelay(ex.current?.getSceneElementsIncludingDeleted().length ?? 0))
+    timer.current = window.setTimeout(() => { timer.current = null; void saveRef.current() }, saveDelay(ex.current?.getSceneElementsIncludingDeleted().length ?? 0))
   }, [save])
 
   // 같은 보드를 연 사람 · 다른 사람이 저장하면 합침
@@ -370,19 +406,26 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
     ex.current?.updateScene({ collaborators: collaboratorsOf(cursors) as never })
   }, [cursors, initial])
 
-  // 닫기 전 저장 안 한 것 경고 · 화면을 떠날 때 마지막 저장
+  // 닫기 전 저장 안 한 것 경고 (저장이 실패해 남은 것 포함)
   useEffect(() => {
-    const warn = (e: BeforeUnloadEvent) => { if (timer.current || saving.current) { e.preventDefault(); e.returnValue = '' } }
+    const unsaved = () => !!snap.current?.elements.length && sceneSignature(snap.current.elements as BoardElement[]) !== savedSig.current
+    const warn = (e: BeforeUnloadEvent) => { if (timer.current || saving.current || unsaved()) { e.preventDefault(); e.returnValue = '' } }
     window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [])
+  // 화면을 떠날 때 마지막 저장 — 편집기에 묻지 않고 마지막으로 받은 그림으로 (이때 편집기는 이미 비어 있을 수 있음)
+  useEffect(() => {
+    closed.current = false
     return () => {
-      window.removeEventListener('beforeunload', warn)
-      if (timer.current) { window.clearTimeout(timer.current); timer.current = null; void save() }
+      closed.current = true
+      if (timer.current) { window.clearTimeout(timer.current); timer.current = null }
+      if (snap.current) void saveRef.current(snap.current)
     }
-  }, [save])
+  }, [])
 
   const lastEls = useRef<readonly unknown[] | null>(null)
   const lastSum = useRef(-1)
-  const onChange = useCallback((elements: readonly unknown[], app?: { selectedElementIds?: Record<string, boolean> }) => {
+  const onChange = useCallback((elements: readonly unknown[], app?: { selectedElementIds?: Record<string, boolean> }, files?: Record<string, BinaryFile>) => {
     // 고른 것이 프레임 하나면 색 고르기 칸을 보여 줌 (2026-11-29 대표 '슬라이드 내부 와 스트로크 색상을 바꿀수있게')
     const ids = Object.keys(app?.selectedElementIds ?? {}).filter(k => app?.selectedElementIds?.[k])
     const fid = frameOfSelection(elements as FEl[], ids)
@@ -395,6 +438,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
     // Excalidraw 는 마우스 이동 · 확대 · 고르기에도 부름 → 요소 배열이 그대로면 바로 지나가고, 버전 합이 같아도 지나감(요소 8천 개에서 글자 해시를 매번 돌리지 않게)
     if (elements === lastEls.current) return
     lastEls.current = elements
+    snap.current = { elements: elements as readonly BoardElement[], files: files ?? ((ex.current?.getFiles() ?? {}) as unknown as Record<string, BinaryFile>) }
     let sum = elements.length
     for (const e of elements as BoardElement[]) sum += e.version
     if (sum === lastSum.current) return
@@ -1264,7 +1308,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
           <Excalidraw
             excalidrawAPI={a => { ex.current = a; void installBoardFonts() }}
             initialData={{ elements: initial.elements as never, files: Object.fromEntries(initial.files.map(f => [f.id, f])) as never, appState: { viewBackgroundColor: CANVAS_BG, currentItemFontFamily: BOARD_FONT.regular }, scrollToContent: true }}
-            onChange={(els, app) => onChange(els, app as never)}
+            onChange={(els, app, files) => onChange(els, app as never, files as never)}
             onPointerUpdate={p => room.current?.move(p.pointer.x, p.pointer.y)}
             langCode="ko-KR"
             theme="light"

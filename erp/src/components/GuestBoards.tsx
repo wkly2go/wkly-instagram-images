@@ -56,7 +56,7 @@ export default function GuestBoards({ k, me, onLost }: { k: GuestKey; me: GuestM
       {open && (
         <div className="gr-board-full" role="dialog" aria-label={`화이트보드 ${open.title}`}>
           <Suspense fallback={<p className="gr-empty">편집기를 불러오는 중입니다.</p>}>
-            <BoardEditorCore id={open.id} embedded guest readOnly={!open.can_edit} api={source} me={{ id: `guest:${me.id}`, name: me.name }} toast={setNote} onClose={() => { setOpen(null); load() }} />
+            <BoardEditorCore key={open.id} id={open.id} embedded guest readOnly={!open.can_edit} api={source} me={{ id: `guest:${me.id}`, name: me.name }} toast={setNote} onClose={() => { setOpen(null); load() }} />
           </Suspense>
           {note && <div className="gr-board-toast" role="status">{note}</div>}
         </div>
