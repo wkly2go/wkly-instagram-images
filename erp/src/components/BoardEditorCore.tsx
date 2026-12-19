@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Excalidraw, MainMenu, exportToBlob, exportToSvg } from '@excalidraw/excalidraw'
 import '@excalidraw/excalidraw/index.css'
 import { convertToExcalidrawElements } from '@excalidraw/excalidraw'
-import { ArrowLeft, LibraryBig, Frame, LayoutPanelTop, ChevronDown, ChevronUp, Copy, Download, FileDown, FileUp, Figma, FolderUp, Link2, Map as MapIcon, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, Plus, Presentation, Upload, Users, X } from 'lucide-react'
+import { ArrowLeft, LibraryBig, Frame, LayoutPanelTop, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Download, FileDown, FileUp, Figma, FolderUp, Link2, Map as MapIcon, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, Plus, Presentation, Upload, Users, X } from 'lucide-react'
 import { Link } from '../lib/router'
 import { boardFilePath, boardLink, boardTitle, driveFileName, copyText, mergeElements, pool, saveDelay, sceneForSave, sceneSignature, EMBED_OK, type BoardElement, type BoardFileRef, type BoardScene } from '../lib/board'
 import type { BoardApi, BoardLive, BoardPeer, ProjectBoard } from '../lib/boardApi'
@@ -22,8 +22,8 @@ import { BoardFigmaLinks, type LinkOutline } from './BoardFigmaLinks'
 import { BoardPropsPanel } from './BoardPropsPanel'
 import { BoardMinimap, type MinimapSize, type MinimapSource } from './BoardMinimap'
 import { type PEl, boxOf, editable, fontSizeOf } from '../lib/boardProps'
-import { FRAME_FILLS, FRAME_SIZES, FRAME_STROKES, bgFields, frameColors, frameOfSelection, isFrame, isSection, resizeFrames, sizeKey, tidyPages, nextSectionFill, nextSectionName, sectionBox, setFrameColors, syncFrameBgs, whiteSlides, wrapInFrame, type FEl } from '../lib/boardFrames'
-import { nextPagePlace, pageLabel, pageList, PAGE_GAP, PAGE_ROW, PAGE_SIZES, type PageBox, type PageKind } from '../lib/boardPages'
+import { FRAME_FILLS, FRAME_SIZES, FRAME_STROKES, bgFields, frameColors, frameOfSelection, isFrame, isSection, keepFrameBoxes, resizeFrames, sizeKey, tidyPages, nextSectionFill, nextSectionName, sectionBox, setFrameColors, syncFrameBgs, whiteSlides, wrapInFrame, type FEl } from '../lib/boardFrames'
+import { fitView, nextPagePlace, openTarget, pageLabel, pageList, PAGE_GAP, PAGE_ROW, PAGE_SIZES, type PageBox, type PageKind } from '../lib/boardPages'
 import { takeBoardFiles } from '../lib/boardHandoff'
 import { docxParts, hwpxPreview, hwpxSection, pageTexts, sheetsOf } from '../lib/slideExport'
 import { BOARD_FONT, installBoardFonts, svgFontsForFigma } from '../lib/boardFonts'
@@ -81,9 +81,16 @@ interface BoardEditorCoreProps {
   saveToDrive?: (file: File, projectId: string) => Promise<void>
 }
 
+/** 휴대폰으로 보는 폭 (Board.css 의 휴대폰 규칙과 같은 값) */
+const PHONE_MQ = '(max-width: 640px)'
+/** 뼈대 → 요소. 프레임은 뼈대에 적은 자리 그대로 (Excalidraw 는 자리가 0 이면 안의 것에 맞춰 다시 잡음 — lib/boardFrames.ts keepFrameBoxes) */
+const frameEls = (skeleton: readonly unknown[], opts?: { regenerateIds: boolean }) =>
+  keepFrameBoxes(convertToExcalidrawElements(skeleton as never, opts as never), skeleton) as ReturnType<typeof convertToExcalidrawElements>
+
 export default function BoardEditorCore({ id, embedded = false, onClose, api, me, toast, guest = false, readOnly = false, figma, figmaSync, saveToDrive }: BoardEditorCoreProps) {
   const wrap = useRef<HTMLDivElement>(null)
-  const [full, setFull] = useState(false)
+  // 태블릿 세로(터치 · 폭 1024px 이하)는 넓게 펼친 채로 시작 — 왼쪽 메뉴 · 슬라이드 목록을 빼면 그리기 판이 360px 남짓이었음 (단추로 되돌림)
+  const [full, setFull] = useState(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 1024px) and (pointer: coarse)').matches)
   const [figmaOpen, setFigmaOpen] = useState(false)
   // 피그마식 화면: 오른쪽 속성 패널이 기본 · Excalidraw 의 왼쪽 세부 패널은 '세부 스타일'로 열 때만
   const [moreStyle, setMoreStyle] = useState(false)
@@ -124,6 +131,8 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
   const [insertOpen, setInsertOpen] = useState(false)
   const [present, setPresent] = useState<number | null>(null)
   const lastPage = useRef<string | null>(null)
+  /** 휴대폰의 '앞 · 다음 슬라이드' 단추가 보여 주는 지금 슬라이드 */
+  const [pageAt, setPageAt] = useState<string | null>(null)
   const [busy, setBusy] = useState('')
   const mapSource = useCallback(() => ex.current as unknown as MinimapSource | null, [])
   const [board, setBoard] = useState<ProjectBoard | null>(null)
@@ -159,9 +168,31 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
   // 넓게 펼치기: 왼쪽 메뉴는 그대로 두고 그 오른쪽을 모두 씀 · '메뉴 숨기기'를 누르면 창 전체 (Esc 는 그리기 도구가 쓰므로 단추로만 나옴)
   // (예전엔 브라우저 전체 화면이라 메뉴까지 사라졌음 — 2026-11-29 대표 '왼쪽 기본 네비게이션은 고정시키고 확장 · 숨김 버튼으로 최대 사이즈')
   const [navHidden, setNavHidden] = useState(() => { try { return localStorage.getItem('wkly-board-nav-shown') !== '1' } catch { return true } })
+  // 휴대폰(폭 640px 이하): 보드를 열면 늘 화면 전체 — 위쪽 바 · 출근 칸 · 아래 메뉴 위에 덮고 한 줄 머리 + 그리기 판만 (2026-12-19 · 예전엔 그리기 판이 화면 아래로 밀려 거의 안 보였음)
+  const [phone, setPhone] = useState(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(PHONE_MQ).matches)
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return
+    const mq = window.matchMedia(PHONE_MQ)
+    const on = () => setPhone(mq.matches)
+    on()
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [])
+  const isFull = full || phone
+  const phoneRef = useRef(phone)
+  phoneRef.current = phone
+  /** 페이지 하나를 맞춰 보기: 휴대폰은 화면 폭에 꼭 맞게 직접 계산(Excalidraw 의 맞춤은 배율을 10% 단위로 내려 잡아 휴대폰에서 반쪽 크기가 됨) */
+  const showPage = (el: { x: number; y: number; width: number; height: number }, animate: boolean) => {
+    const x = ex.current
+    if (!x) return
+    if (!phoneRef.current) { x.scrollToContent(el as never, { fitToContent: true, animate }); return }
+    const app = x.getAppState()
+    const v = fitView(el, { width: app.width, height: app.height })
+    x.updateScene({ appState: { zoom: { value: v.zoom }, scrollX: v.scrollX, scrollY: v.scrollY } as never })
+  }
   const [navEdge, setNavEdge] = useState(0)
   useEffect(() => {
-    if (!full) return
+    if (!isFull) return
     const measure = () => {
       const r = document.querySelector('.app-page aside.profile')?.getBoundingClientRect()
       setNavEdge(r && r.width > 40 && r.right < window.innerWidth * 0.5 ? Math.round(r.right) : 0)
@@ -170,10 +201,10 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
     const raf = requestAnimationFrame(measure)   // after the menu is put back
     window.addEventListener('resize', measure)
     return () => { cancelAnimationFrame(raf); window.removeEventListener('resize', measure) }
-  }, [full, navHidden])
+  }, [isFull, navHidden])
   const toggleFull = () => setFull(f => !f)
   const toggleNav = () => setNavHidden(h => { try { localStorage.setItem('wkly-board-nav-shown', h ? '1' : '0') } catch { /* 저장 못 해도 동작 */ } return !h })
-  const maxed = full && navHidden
+  const maxed = isFull && (navHidden || phone)
   // 메뉴를 숨기면 위쪽 바 · 왼쪽 메뉴를 아예 치움(겹쳐 덮지 않음 — 위쪽 바가 더 위 층이라 눌림을 가로챔)
   useEffect(() => {
     if (!maxed) return
@@ -182,10 +213,10 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
   }, [maxed])
   // 펼친 동안 위쪽 바는 늘 치움 → 왼쪽 메뉴를 열면 화면 맨 위부터 붙음 (2026-11-29 대표 '상부 끝에 붙이고 버튼을 누를 때만')
   useEffect(() => {
-    if (!full) return
+    if (!isFull) return
     document.documentElement.setAttribute('data-board-full', '1')
     return () => document.documentElement.removeAttribute('data-board-full')
-  }, [full])
+  }, [isFull])
 
   /** 보관함 사진 → Excalidraw 파일 (이미 화면에 있는 것은 건너뜀) */
   const loadFiles = useCallback(async (refs: Record<string, BoardFileRef>, have: Set<string>) => {
@@ -214,7 +245,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
         // 그림(요소)을 먼저 띄우고 사진은 뒤에서 받아 채움 (사진을 다 받을 때까지 빈 화면이던 것 고침)
         // 빈 보드에는 인쇄 · 발표용 첫 페이지(16:9)를 기본으로 놓음 (2026-11-28 · 저장은 무언가 그린 뒤 함께)
         const first = !readOnly && !got.scene.elements.some(e => !e.isDeleted)
-          ? whiteSlides(convertToExcalidrawElements([{ type: 'frame', ...nextPagePlace([], 'slide'), children: [] }] as never) as never as FEl[], newRect as never) as never as BoardElement[]
+          ? whiteSlides(frameEls([{ type: 'frame', ...nextPagePlace([], 'slide'), children: [] }]) as never as FEl[], newRect as never) as never as BoardElement[]
           : []
         if (first.length) savedSig.current = sceneSignature([...got.scene.elements, ...first])
         setInitial({ elements: [...got.scene.elements, ...first], files: [] })
@@ -513,13 +544,14 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
     setToFigma(false)
   }
 
-  /** PDF: 프레임(Excalidraw 프레임 도구)이 있으면 프레임마다 한 쪽, 없으면 보드 전체 한 쪽 */
+  /** PDF: 페이지(프레임 · 슬라이드)가 있으면 페이지마다 한 쪽, 없으면 보드 전체 한 쪽 */
   const buildPdf = async (): Promise<{ pdf: Uint8Array; frames: number } | null> => {
     const x = ex.current
     if (!x) return null
     const els = x.getSceneElements()
     if (!els.length) { toast('보드가 비어 있습니다.'); return null }
-    const frames = els.filter(e => e.type === 'frame' || e.type === 'magicframe').sort((a, b) => a.y - b.y || a.x - b.x)
+    // 페이지만 한 쪽씩 — 섹션(색 구역)은 PPT 와 같이 쪽으로 세지 않음
+    const frames = pageList(els as never as PageBox[]) as never as typeof els
     const pages: { jpeg: Uint8Array; width: number; height: number }[] = []
     const one = async (frame?: (typeof els)[number]) => {
       const blob = await exportToBlob({ elements: els, appState: { ...x.getAppState(), exportBackground: true, viewBackgroundColor: '#ffffff', exportScale: 2 }, files: x.getFiles(), mimeType: 'image/jpeg', quality: 0.92, exportPadding: frame ? 0 : 24, ...(frame ? { exportingFrame: frame } : {}) } as never)
@@ -594,7 +626,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
     const picked = all.filter(e => (app.selectedElementIds as Record<string, boolean>)[e.id] && !e.isDeleted)
     const zoom = app.zoom.value
     const box = sectionBox(picked, { x: app.width / 2 / zoom - app.scrollX, y: app.height / 2 / zoom - app.scrollY })
-    const [f] = convertToExcalidrawElements([{ type: 'frame', ...box, name: nextSectionName(all), children: [] }] as never) as never as FEl[]
+    const [f] = frameEls([{ type: 'frame', ...box, name: nextSectionName(all), children: [] }]) as never as FEl[]
     const frame = { ...f, customData: { section: true } } as FEl
     const bg = newRect(bgFields(frame, { fill: nextSectionFill(all), stroke: 'transparent' }))
     x.updateScene({ elements: wrapInFrame(all, frame, bg, picked.map(e => e.id)) as never })
@@ -639,19 +671,38 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
     x.scrollToContent(undefined, { fitToContent: true, animate: true })
   }
 
+  /** 우리 단추(머리 줄 · 슬라이드 목록 · 속성 칸)를 마우스로 누른 뒤에는 초점을 그리기 판으로 돌려줌
+   *  — 초점이 단추에 남으면 지우기 · 되돌리기 · 도구 단축키가 판을 한 번 더 눌러야 먹었음 (Excalidraw 는 판에 초점이 있을 때만 키를 받음)
+   *  키보드로 누른 단추(탭 이동 중) · 입력 칸 · 창이 열린 때는 그대로 둠 */
+  const backToCanvas = (e: React.MouseEvent) => {
+    if (e.detail === 0) return
+    const t = e.target as HTMLElement
+    const btn = t.closest('button')
+    if (!btn || t.closest('.excalidraw, input, select, textarea, [contenteditable="true"]')) return
+    window.setTimeout(() => {
+      const a = document.activeElement
+      if (a && a !== document.body && a !== btn && !btn.contains(a)) return
+      // 우리 창(슬라이드 넣기 · 피그마 · 발표)이나 화면 전체 창이 열려 있으면 그대로 — Excalidraw 는 색 고르기 칸에도 dialog 표시를 달아 두므로 이름으로 가림
+      if (wrap.current?.querySelector('.slide-insert, .board-figma, .slide-present') || document.querySelector('.scrim')) return
+      wrap.current?.querySelector<HTMLElement>('.excalidraw-container')?.focus({ preventScroll: true })
+    }, 0)
+  }
+
   /** 페이지(슬라이드 · A4) 한 장 추가 → 그 페이지로 이동 */
   const addPage = (kind: PageKind) => {
     const x = ex.current
     if (!x || readOnly) return
-    const added = convertToExcalidrawElements([{ type: 'frame', ...nextPagePlace(x.getSceneElements() as never as PageBox[], kind), children: [] }] as never)
+    const added = frameEls([{ type: 'frame', ...nextPagePlace(x.getSceneElements() as never as PageBox[], kind), children: [] }])
     x.updateScene({ elements: [...x.getSceneElementsIncludingDeleted(), ...added] as never })
-    x.scrollToContent(added as never, { fitToContent: true, animate: true })
+    const made = added.find(e => e.type === 'frame')
+    if (made) showPage(made, true)
   }
   const goPage = (id: string) => {
     const x = ex.current
     const el = x?.getSceneElements().find(e => e.id === id)
     lastPage.current = id
-    if (x && el) x.scrollToContent(el as never, { fitToContent: true, animate: true })
+    setPageAt(id)
+    if (x && el) showPage(el, true)
   }
 
   // ── 슬라이드 (PPT 처럼) ──
@@ -676,7 +727,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
     if (!flat.length) return []
     const out = figmaToSkeleton(c, { x: Math.min(...flat.map(e => e.x)), y: Math.min(...flat.map(e => e.y)) })
     if (out.files.length) x.addFiles(out.files as never)
-    const added = placeTexts(convertToExcalidrawElements(out.skeleton as never, { regenerateIds: false } as never) as never, out.textBoxes) as never as ReturnType<typeof convertToExcalidrawElements>
+    const added = placeTexts(frameEls(out.skeleton, { regenerateIds: false }) as never, out.textBoxes) as never as ReturnType<typeof convertToExcalidrawElements>
     x.updateScene({ elements: [...x.getSceneElementsIncludingDeleted(), ...added] as never })
     return added
   }
@@ -966,7 +1017,14 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
       const els = x.getSceneElementsIncludingDeleted() as never as FEl[]
       const synced = syncFrameBgs(whiteSlides(els, newRect as never))
       if (synced !== els) x.updateScene({ elements: synced as never })
-      x.scrollToContent(undefined, { fitToContent: true, animate: false } as never)
+      // 전체가 한 화면에 안 들어오는 보드(휴대폰 · 슬라이드가 많은 보드)는 첫 페이지를 맞춰 보여 줌
+      const now = x.getSceneElements()
+      const app = x.getAppState()
+      // 휴대폰은 늘 첫 페이지를 화면 폭에 맞춤 (전체 맞춤은 배율이 10% 단위로 내려가 한 장짜리 보드도 반쪽 크기로 보임)
+      const firstId = phoneRef.current ? (pageList(now as never as PageBox[])[0]?.id ?? null) : openTarget(now as never as PageBox[], { width: app.width, height: app.height })
+      const first = firstId ? now.find(e => e.id === firstId) : undefined
+      if (first) { showPage(first, false); setPageAt(first.id) }
+      else x.scrollToContent(undefined, { fitToContent: true, animate: false } as never)
     }, 150)
     return () => window.clearInterval(t)
   }, [initial])
@@ -1035,7 +1093,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
       }
       const sk = figmaToSkeleton(c, { x: minX + ox, y: minY + oy }, link.stamp, { fileTag: imageTag, keepFile: kept.size ? (nid: string) => kept.get(safeNode(nid)) : undefined })
       if (sk.files.length) x.addFiles(sk.files as never)
-      const conv = placeTexts(convertToExcalidrawElements(sk.skeleton as never, { regenerateIds: false } as never) as never, sk.textBoxes) as never as LEl[]
+      const conv = placeTexts(frameEls(sk.skeleton, { regenerateIds: false }) as never, sk.textBoxes) as never as LEl[]
       const plan = planSync(all, stampIncoming(followMovedFrames(all, conv)), link.stamp, { overwrite: o.overwrite })
       const changed = plan.stats.added + plan.stats.updated + plan.stats.removed > 0
       if (changed) x.updateScene({ elements: plan.elements as never })
@@ -1178,7 +1236,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
     const out = figmaToSkeleton(c, at)
     if (!out.count) { toast('불러올 요소가 없습니다.'); return }
     if (out.files.length) x.addFiles(out.files as never)
-    const added = placeTexts(convertToExcalidrawElements(out.skeleton as never, { regenerateIds: false } as never) as never, out.textBoxes) as never as ReturnType<typeof convertToExcalidrawElements>
+    const added = placeTexts(frameEls(out.skeleton, { regenerateIds: false }) as never, out.textBoxes) as never as ReturnType<typeof convertToExcalidrawElements>
     x.updateScene({ elements: [...x.getSceneElementsIncludingDeleted(), ...added] as never })
     x.scrollToContent(added as never, { fitToContent: true })
     const cut = c.frames.some(f => f.truncated)
@@ -1196,9 +1254,9 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
   // 접속 표시(팀원끼리) + 커서가 보이는 사람(팀원 · 외부인)
   const others = [...new Map([...peers, ...cursors].filter(p => p.id !== me.id).map(p => [p.id, p.name])).entries()].map(([id, name]) => ({ id, name }))
   return (
-    <div className={`board-page${embedded ? ' embedded' : ''}${full ? ' is-full' : ''}`} ref={wrap} style={full ? { left: maxed ? 0 : navEdge, top: 0 } : undefined}>
+    <div className={`board-page${embedded ? ' embedded' : ''}${isFull ? ' is-full' : ''}${phone ? ' is-phone' : ''}${toolsOn ? ' tools-on' : ''}`} ref={wrap} style={isFull ? { left: maxed ? 0 : navEdge, top: 0 } : undefined} onClick={backToCanvas}>
       <div className="board-bar">
-        {!embedded && (board?.project_id ? <Link to={`/projects?id=${board.project_id}`} className="board-back" title="프로젝트로"><ArrowLeft size={14} /> 프로젝트</Link> : <Link to="/boards" className="board-back" title="화이트보드 목록으로"><ArrowLeft size={14} /> 화이트보드</Link>)}
+        {!embedded && (board?.project_id ? <Link to={`/projects?id=${board.project_id}`} className="board-back" title="프로젝트로" aria-label="프로젝트로"><ArrowLeft size={14} />{!phone && ' 프로젝트'}</Link> : <Link to="/boards" className="board-back" title="화이트보드 목록으로" aria-label="화이트보드 목록으로"><ArrowLeft size={14} />{!phone && ' 화이트보드'}</Link>)}
         <input className="board-title" value={title} maxLength={60} aria-label="보드 이름" onChange={e => setTitle(e.target.value)} onBlur={() => void rename()} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} disabled={!board || guest} />
         <span className={`board-state s-${state.replace(/\s/g, '')}`} role="status">{state}</span>
         {(!guest || others.length > 0) && <span className="board-peers" title={others.map(p => p.name).join(', ')}><Users size={13} /> {others.length ? `${others.map(p => p.name).join(' · ')} 함께 보는 중` : '혼자 보는 중'}</span>}
@@ -1219,8 +1277,8 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
         {figmaSync && !readOnly && board && <button type="button" className={`btn btn-outline btn-sm board-flinkbtn${Object.keys(linkPending).length ? ' pending' : ''}`} onClick={() => setLinksOpen(v => !v)} aria-expanded={linksOpen} title={links.length ? `이어 둔 피그마 페이지 ${links.length}개 — ${liveCount(links) ? '보드를 열어 둔 동안 15초쯤마다 살펴 바뀌면 바로 맞춤' : '피그마가 바뀌면 알림'}${Object.keys(linkPending).length ? ' (피그마가 바뀜)' : ''}` : '피그마 페이지를 이 보드에 이어 두고, 피그마가 바뀌면 보드를 맞춤'}><Figma size={13} /> 피그마 연결{links.length ? ` ${links.length}` : ''}{liveCount(links) > 0 && <span className="board-flink-live">실시간</span>}{Object.keys(linkPending).length > 0 && <i className="board-flink-dot" aria-hidden="true" />}</button>}
         {!guest && board && <button type="button" className="btn btn-outline btn-sm board-linkbtn" onClick={() => void copyLink()} title="이 보드 주소 복사 — AI 에게 붙여 주면 이 보드를 찾아 고칩니다"><Link2 size={13} /> 주소 복사</button>}
         {board && <button type="button" className={`icon-btn board-mapbtn${mapOn ? ' on' : ''}`} onClick={() => toggleMap(!mapOn)} title={mapOn ? '전체 보기 지도 숨기기' : '전체 보기 지도 — 보드 전체에서 지금 위치를 보고 눌러서 이동'} aria-label="전체 보기 지도" aria-pressed={mapOn}><MapIcon size={14} /></button>}
-        {full && (navEdge > 0 || navHidden) && <button type="button" className="icon-btn board-navbtn" onClick={toggleNav} title={navHidden ? '왼쪽 메뉴 보이기' : '왼쪽 메뉴 숨기기 (최대 크기)'} aria-label={navHidden ? '왼쪽 메뉴 보이기' : '왼쪽 메뉴 숨기기'} aria-pressed={navHidden}>{navHidden ? <PanelLeftOpen size={14} /> : <PanelLeftClose size={14} />}</button>}
-        <button type="button" className="icon-btn board-full" onClick={toggleFull} title={full ? '넓게 펼치기 끝' : '넓게 펼치기 (왼쪽 메뉴는 그대로)'} aria-label={full ? '넓게 펼치기 끝' : '넓게 펼치기'}>{full ? <Minimize2 size={14} /> : <Maximize2 size={14} />}</button>
+        {isFull && !phone && (navEdge > 0 || navHidden) && <button type="button" className="icon-btn board-navbtn" onClick={toggleNav} title={navHidden ? '왼쪽 메뉴 보이기' : '왼쪽 메뉴 숨기기 (최대 크기)'} aria-label={navHidden ? '왼쪽 메뉴 보이기' : '왼쪽 메뉴 숨기기'} aria-pressed={navHidden}>{navHidden ? <PanelLeftOpen size={14} /> : <PanelLeftClose size={14} />}</button>}
+        {!phone && <button type="button" className="icon-btn board-full" onClick={toggleFull} title={full ? '넓게 펼치기 끝' : '넓게 펼치기 (왼쪽 메뉴는 그대로)'} aria-label={full ? '넓게 펼치기 끝' : '넓게 펼치기'}>{full ? <Minimize2 size={14} /> : <Maximize2 size={14} />}</button>}
         {embedded && onClose && <button type="button" className="icon-btn" onClick={onClose} title="보드 닫기" aria-label="보드 닫기"><X size={14} /></button>}
       </div>
       {selFrame && !readOnly && (() => {
@@ -1333,6 +1391,17 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
           </Excalidraw>
         ) : <p className="board-msg" role="status">보드를 불러오는 중입니다.</p>}
         {initial && !readOnly && sel.ids.length > 0 && <BoardPropsPanel all={(ex.current?.getSceneElements() ?? []) as never as PEl[]} ids={sel.ids} selKey={`${sel.key}:${paintTick}`} frame={selFrame ? ((ex.current?.getSceneElements() ?? []) as never as PEl[]).find(e => e.id === selFrame) : undefined} edit={fn => { editSel(fn); setPaintTick(t => t + 1) }} more={moreStyle} onMore={() => setMoreStyle(v => !v)} />}
+        {/* 휴대폰: 슬라이드 목록이 없으므로 앞 · 다음으로 한 장씩 넘겨 봄 (2026-12-19) */}
+        {phone && initial && pages.length > 1 && (() => {
+          const i = Math.max(0, pages.findIndex(p => p.id === pageAt))
+          return (
+            <div className="board-pager" role="group" aria-label="슬라이드 넘기기">
+              <button type="button" className="board-pager-btn" onClick={() => goPage(pages[Math.max(0, i - 1)].id)} disabled={i === 0} title="앞 슬라이드" aria-label="앞 슬라이드"><ChevronLeft size={16} /></button>
+              <span>{i + 1} / {pages.length}</span>
+              <button type="button" className="board-pager-btn" onClick={() => goPage(pages[Math.min(pages.length - 1, i + 1)].id)} disabled={i === pages.length - 1} title="다음 슬라이드" aria-label="다음 슬라이드"><ChevronRight size={16} /></button>
+            </div>
+          )
+        })()}
         {initial && mapOn && <BoardMinimap source={mapSource} onHide={() => toggleMap(false)} size={mapSize} onSize={sizeMap} />}
       </div>
     </div>
