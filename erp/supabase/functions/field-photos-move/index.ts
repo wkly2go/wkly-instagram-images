@@ -167,7 +167,33 @@ Deno.serve(async req => {
   if (req.method !== 'POST') return json({ error: 'POST' }, 405)
   const key = await secret('GDRIVE_SYNC_KEY')
   if (!key || req.headers.get('x-sync-key') !== key) return json({ error: 'forbidden' }, 403)
-  const body = (await req.json().catch(() => ({}))) as { dry?: boolean; max_ms?: number; trash_empty?: string[] }
+  const body = (await req.json().catch(() => ({}))) as { dry?: boolean; max_ms?: number; trash_empty?: string[]; tidy_inbox?: boolean }
+  // 2026-12-19 대표 승인 — 취재 자료 폴더 안에서 현장 사진을 옮기고 남은 빈 날짜 폴더(<YYMMDD>_… · 안에 빈 폴더만)를 휴지통으로.
+  // 파일이 하나라도 있으면 건드리지 않음 · dry 면 목록만
+  if (body.tidy_inbox) {
+    try {
+      const token = await accessToken()
+      const { data } = await sb.from('app_settings').select('value').eq('key', 'field_upload_folder').maybeSingle()
+      const v = data?.value as string | { id?: string } | null
+      const inbox = String(typeof v === 'string' ? v : v?.id ?? '')
+      if (!/^[A-Za-z0-9_-]{10,}$/.test(inbox)) return json({ error: 'no inbox' }, 400)
+      const list = await gd<{ files?: { id: string; name: string }[] }>(token, `files?${new URLSearchParams({ q: `'${inbox}' in parents and mimeType = '${FOLDER}' and trashed = false`, fields: 'files(id,name)', pageSize: '1000', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' })}`)
+      const emptyTree = async (id: string, depth: number): Promise<boolean> => {
+        if (depth > 3) return false
+        const k = await gd<{ files?: { id: string; mimeType: string }[] }>(token, `files?${new URLSearchParams({ q: `'${id}' in parents and trashed = false`, fields: 'files(id,mimeType)', pageSize: '50', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' })}`)
+        for (const f of k.files ?? []) if (f.mimeType !== FOLDER || !(await emptyTree(f.id, depth + 1))) return false
+        return true
+      }
+      const out: { name: string; id: string; result: string }[] = []
+      for (const f of (list.files ?? []).filter(f => /^\d{6}_/.test(f.name.normalize('NFC'))).slice(0, 40)) {
+        if (!(await emptyTree(f.id, 0))) continue
+        out.push({ name: f.name.normalize('NFC'), id: f.id, result: body.dry ? 'would_trash' : (await trash(token, f.id)).ok ? 'trashed' : 'fail' })
+      }
+      return json({ tidy_inbox: out })
+    } catch (e) {
+      return json({ error: e instanceof Error ? e.message : '실패' }, 500)
+    }
+  }
   // 겹쳐 만들어진 빈 날짜 폴더 치우기: 이름이 <YYMMDD>_현장사진 이고 안이 비어 있을 때만 휴지통으로 (그 밖의 것은 건드리지 않음)
   if (Array.isArray(body.trash_empty)) {
     try {

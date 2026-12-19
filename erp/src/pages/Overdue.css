@@ -1,0 +1,29 @@
+/* 밀린 할 일 정리 (2026-12-19) — 지면 꼴 · 회색 토큰만 · 옆으로 밀지 않음 */
+.ovd-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.ovd-head h1 { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: var(--fs-title); }
+.ovd-scope { display: flex; flex-wrap: wrap; gap: 6px; }
+.ovd-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 0; border-top: 2px solid var(--ink-strong); border-bottom: 1px solid var(--fx-stroke); position: sticky; top: 0; z-index: 2; background: var(--nm-face, var(--bg)); }
+.ovd-all { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.ovd-n { white-space: nowrap; color: var(--tx-sub); }
+.ovd-date { display: inline-flex; align-items: center; gap: 4px; }
+.ovd-date input { width: 140px; min-width: 0; }
+.ovd-empty { padding: 24px 0; color: var(--tx-sub); }
+.ovd-group h2 { margin: 6px 0; font-size: var(--fs-sub); }
+.ovd-group ul { list-style: none; margin: 0; padding: 0; }
+.ovd-group li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto auto; align-items: center; gap: 8px 10px; padding: 8px 0; border-bottom: 1px solid var(--fx-stroke); }
+.ovd-group li.on { background: var(--v9-accent-tint); }
+.ovd-pick { display: flex; justify-content: center; min-height: 32px; align-items: center; }
+.ovd-main { display: flex; flex-direction: column; min-width: 0; }
+.ovd-main b { font-weight: 600; }
+.ovd-due { display: flex; flex-direction: column; align-items: flex-end; white-space: nowrap; }
+.ovd-acts { display: flex; gap: 4px; white-space: nowrap; }
+@container (max-width: 560px) {
+  .ovd-group li { grid-template-columns: 28px minmax(0, 1fr) auto; }
+  .ovd-acts { grid-column: 2 / -1; }
+}
+@media (max-width: 640px) {
+  .ovd-group li { grid-template-columns: 32px minmax(0, 1fr) auto; }
+  .ovd-acts { grid-column: 2 / -1; }
+  .ovd-acts .btn, .ovd-bar .btn { min-height: 40px; }
+  .ovd-bar { position: static; }
+}

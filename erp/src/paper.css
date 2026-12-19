@@ -284,3 +284,14 @@ html:not([data-theme="dark"]) .app-page .profile .side-item.on .side-n { backgro
   /* 숫자 요약이 한 줄씩 쌓이면 첫 줄만 왼쪽에 붙고 나머지는 들여 써져 세로 자리가 어긋나던 것 → 모두 같은 자리 */
   html:not([data-theme="dark"]) .app-page.app-page .kpis > .kpi:is(#_, *) { border-left: 0 !important; padding-left: 0 !important; padding-right: 0 !important; }
 }
+
+/* 2026-12-19 대표 승인 — 터치 화면 누르기 칸 넓히기 (표 안 아이콘 · 글자 단추 · 탭 · 프로젝트 머리 단추).
+   칸 모양은 그대로 두고 높이 · 폭만 손가락 크기로. 표 줄이 조금 높아짐 */
+@media (pointer: coarse) {
+  :is(td, th) :is(.icon-btn.sm, .icon-btn.xs) { min-width: 36px; min-height: 36px; }
+  :is(td, th) :is(.link-btn, .task-inline-title, .vs-up, .vs-est, .vs-name-link) { min-height: 36px; display: inline-flex; align-items: center; }
+  .icon-btn.xs { min-width: 32px; min-height: 32px; }
+  .view-tabs .view-tab, .pane-head nav a, .guide-card .link-btn, .guide-go { min-height: 40px; display: inline-flex; align-items: center; }
+  .proj-sticky :is(.btn, a.btn) { min-height: 40px; }
+  .proj-overview a, .section-h :is(a, .more a), .pviz-h a, .pboards-common .link-btn { min-height: 36px; display: inline-flex; align-items: center; }
+}

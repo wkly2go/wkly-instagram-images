@@ -28,3 +28,21 @@ test('스킬 목록: 올라간 것만 · 같은 것은 한 번', () => {
   assert.deepEqual(skillRefs(['a', 'b', 'c', '없음'], rows), [{ type: 'custom', skill_id: 'skill_1', version: 'latest' }])
   assert.deepEqual(skillRefs([], rows), [])
 })
+
+test("'완료' 검증: 저장을 시도했는데 한 번도 못 했으면 실패, 안 불렀으면 표시만", async () => {
+  const { isSaveRpc, savedOk, saveVerdict } = await import('../supabase/functions/api-agents/rules.ts')
+  assert.ok(isSaveRpc('agent_client_report_save'))
+  assert.ok(isSaveRpc('agent_seo_save'))
+  assert.ok(isSaveRpc('ai_usage_record'))
+  assert.ok(!isSaveRpc('agent_client_report_targets'))
+  assert.ok(!isSaveRpc('agent_snapshot'))
+  assert.equal(savedOk({ ok: false }), false)
+  assert.equal(savedOk({ error: 'x' }), false)
+  assert.equal(savedOk({ ok: true, id: 1 }), true)
+  assert.equal(savedOk(null), true)
+  const rpcs = ['agent_client_report_targets', 'agent_client_report_save']
+  assert.match(saveVerdict(rpcs, { ok: 0, failed: ['agent_client_report_save: violates foreign key'] }).fail ?? '', /저장 1번 모두 실패/)
+  assert.deepEqual(saveVerdict(rpcs, { ok: 1, failed: ['x'] }), { fail: null, note: null })
+  assert.deepEqual(saveVerdict(rpcs, { ok: 0, failed: [] }), { fail: null, note: '[저장 없음] ' })
+  assert.deepEqual(saveVerdict(['agent_snapshot'], { ok: 0, failed: [] }), { fail: null, note: null })
+})
