@@ -40,3 +40,9 @@ test('server refuses to replace a board that has content with an empty scene', (
   assert.match(sql, /raise exception '빈 그림으로 덮어쓰지 않았습니다/)
   assert.match(sql, /security invoker set search_path = ''/)
 })
+
+test('웹 임베드는 영상 · 피그마 주소만 (편집기에 허용 주소를 넘김) · 외부인 저장에도 빈 그림 검사', () => {
+  assert.match(core, /validateEmbeddable=\{EMBED_OK\}/)
+  const fn = readFileSync(new URL('../supabase/functions/collab-board/index.ts', import.meta.url), 'utf8')
+  assert.match(fn, /if \(wouldWipe\(cur\.scene, scene\)\) throw new Fail\(400/)
+})

@@ -10,7 +10,7 @@ import '@excalidraw/excalidraw/index.css'
 import { convertToExcalidrawElements } from '@excalidraw/excalidraw'
 import { ArrowLeft, LibraryBig, Frame, LayoutPanelTop, ChevronDown, ChevronUp, Copy, Download, FileDown, FileUp, Figma, FolderUp, Link2, Map as MapIcon, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, Plus, Presentation, Upload, Users, X } from 'lucide-react'
 import { Link } from '../lib/router'
-import { boardFilePath, boardLink, boardTitle, driveFileName, copyText, mergeElements, pool, saveDelay, sceneForSave, sceneSignature, type BoardElement, type BoardFileRef, type BoardScene } from '../lib/board'
+import { boardFilePath, boardLink, boardTitle, driveFileName, copyText, mergeElements, pool, saveDelay, sceneForSave, sceneSignature, EMBED_OK, type BoardElement, type BoardFileRef, type BoardScene } from '../lib/board'
 import type { BoardApi, BoardLive, BoardPeer, ProjectBoard } from '../lib/boardApi'
 import { collaboratorsOf, type CursorPeer, type CursorRoom } from '../lib/boardCursors'
 import { imagesToPdf } from '../lib/imagePdf'
@@ -1314,6 +1314,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
             theme="light"
             isCollaborating={others.length > 0}
             viewModeEnabled={readOnly}
+            validateEmbeddable={EMBED_OK}
             UIOptions={{ canvasActions: { saveToActiveFile: false, toggleTheme: false } }}
           >
             {/* 라이브러리는 오른쪽 위 단추 대신 왼쪽 메뉴 안에 (2026-11-29 대표 지시) */}
