@@ -1,11 +1,1 @@
-{
-  "version": 1,
-  "include": [
-    "/api/seoul-events",
-    "/api/prospect-events",
-    "/c",
-    "/c/*",
-    "/i/*"
-  ],
-  "exclude": []
-}
+{"version":1,"include":["/api/studio-status"],"exclude":[]}

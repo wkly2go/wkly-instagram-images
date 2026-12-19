@@ -3,8 +3,9 @@
 // 여기서 만드는 것은 수량(개수 · 면적 · 길이)뿐이다. 금액은 견적 엔진(작업 처리기)만 계산한다.
 
 export interface PlanWall { id: string; x1: number; y1: number; x2: number; y2: number; /** 두께 mm */ t: number; /** existing: 기존 벽(수량 없음) · new: 새로 세우는 가벽(수량에 들어감) */ kind: 'existing' | 'new'; /** 이 벽의 마감 (입면도 · 마감표에 적힘) */ finish?: string; /** 벽체 유형 기호 (W1~W30 · 벽체 상세도에 쓰임) */ type?: string }
-export interface PlanOpening { id: string; wall: string; /** 벽 시작점에서 중심까지 mm */ pos: number; width: number; kind: 'door' | 'window'; /** 문 높이 mm (없으면 2100) */ height?: number; /** 도어 리스트: 어느 실로 들어가는 문인지 */ to?: string; /** 도어 리스트: 종류 (여닫이 도어 · 히든 여닫이 도어 …) */ type?: string; /** 문짝 마감 (재료 번호) */ finish?: string; /** 프레임 마감 (재료 번호) */ frame?: string; /** 경첩 쪽 — start: 벽 시작점 쪽(기본) · end: 끝점 쪽 */ hinge?: 'start' | 'end'; /** 열리는 쪽 — 벽 진행 방향의 왼쪽 1(기본) · 오른쪽 -1 */ side?: 1 | -1 }
+export interface PlanOpening { id: string; wall: string; /** 벽 시작점에서 중심까지 mm */ pos: number; width: number; kind: 'door' | 'window'; /** 개구부 높이 mm (문 2100, 창 1200) */ height?: number; /** 창 하단의 바닥 기준 높이 mm */ sill?: number; /** 도어 리스트: 어느 실로 들어가는 문인지 */ to?: string; /** 도어 리스트: 종류 (여닫이 도어 · 히든 여닫이 도어 …) */ type?: string; /** 문짝 마감 (재료 번호) */ finish?: string; /** 프레임 마감 (재료 번호) */ frame?: string; /** 경첩 쪽 — start: 벽 시작점 쪽(기본) · end: 끝점 쪽 */ hinge?: 'start' | 'end'; /** 열리는 쪽 — 벽 진행 방향의 왼쪽 1(기본) · 오른쪽 -1 */ side?: 1 | -1 }
 export interface PlanItem {
+  fixture?: import("../trial/catalog").Fixture
   id: string; x: number; y: number; w: number; d: number; h: number; rot: 0 | 90
   name: string; trade_code: string; spec: string; unit: string
   /** 수량 세는 법 — count: 개수 · area: 바닥 면적(㎡) · length: 긴 변 길이(m) */
@@ -27,6 +28,13 @@ export interface PlanGeometry { unit: 'mm'; height: number; walls: PlanWall[]; o
 export const EMPTY_PLAN: PlanGeometry = { unit: 'mm', height: 2700, walls: [], openings: [], items: [] }
 
 export interface PlanLine { trade: string; item: string; spec: string; unit: string; qty: number; section: string | null; count: number }
+
+// 입면, 3D 벽 · 창틀, 수량에서 천장 위로 넘어간 부분을 같은 기준으로 제외한다.
+export function openingSize(o: Pick<PlanOpening, 'kind' | 'height' | 'sill'>, ceiling: number) {
+  const h = Math.max(0, ceiling)
+  const sill = o.kind === 'door' ? 0 : Math.min(h, Math.max(0, o.sill ?? 900))
+  return { sill, h: Math.max(0, Math.min(h - sill, o.height || (o.kind === 'door' ? 2100 : 1200))) }
+}
 
 export const wallLength = (w: PlanWall) => Math.hypot(w.x2 - w.x1, w.y2 - w.y1)
 const round3 = (n: number) => Math.round(n * 1000) / 1000
@@ -138,13 +146,13 @@ export function planQuantities(g: PlanGeometry, wallTrade = 'T03'): PlanLine[] {
     if (cur) { cur.qty = round3(cur.qty + l.qty); cur.count++ } else out.set(k, { ...l, qty: round3(l.qty), count: 1 })
   }
   for (const w of g.walls.filter(x => x.kind === 'new')) {
-    const holes = g.openings.filter(o => o.wall === w.id).reduce((s, o) => s + o.width * (o.kind === 'door' ? Math.min(o.height || 2100, g.height) : 1200), 0)
+    const holes = g.openings.filter(o => o.wall === w.id).reduce((s, o) => s + o.width * openingSize(o, g.height).h, 0)
     const m2 = (wallLength(w) * g.height - holes) / 1e6
     if (m2 > 0) add({ trade: wallTrade, item: '가벽 설치', spec: `H${g.height} · T${w.t}`, unit: 'm2', qty: m2, section: null })
   }
   // Wall finish: one face of each wall that has a finish set, net of openings. Trade comes from the material number prefix.
   for (const w of g.walls.filter(x => x.finish?.trim())) {
-    const holes = g.openings.filter(o => o.wall === w.id).reduce((s, o) => s + o.width * (o.kind === 'door' ? Math.min(o.height || 2100, g.height) : 1200), 0)
+    const holes = g.openings.filter(o => o.wall === w.id).reduce((s, o) => s + o.width * openingSize(o, g.height).h, 0)
     const m2 = (wallLength(w) * g.height - holes) / 1e6
     if (m2 > 0) add({ trade: finishTrade(w.finish!), item: '벽 마감', spec: w.finish!.trim(), unit: 'm2', qty: m2, section: null })
   }

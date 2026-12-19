@@ -1,14 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type DependencyList, type ReactNode, useSyncExternalStore } from 'react'
 import { friendlyError, type Api } from './api'
-import { createDemoApi } from './demoApi'
-import { createSupabaseApi } from './supabaseApi'
+import { trialApi } from '../trial/store'
+
 import type { Profile } from './types'
 import { quietRefresh } from './quietRefresh'
 
-const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
-const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
-
-export const api: Api = url && key ? createSupabaseApi(url, key) : createDemoApi()
+export const api: Api = trialApi
 
 interface AppValue {
   api: Api

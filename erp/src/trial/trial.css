@@ -1,0 +1,32 @@
+html,body,#root{height:auto!important;overflow:auto!important}body{margin:0;background:#f3f4f1;color:#202722;font-family:system-ui,sans-serif}
+.trial-login{min-height:100dvh;background:#ecefe9;display:grid;place-items:center;padding:24px;background-image:linear-gradient(#24453408 1px,transparent 1px),linear-gradient(90deg,#24453408 1px,transparent 1px);background-size:32px 32px}
+.trial-login form{width:min(430px,100%);border:1px solid #d3dcd4;border-radius:20px;background:#fff;padding:clamp(20px,5vw,40px);box-shadow:0 12px 40px #17372311}
+.wordmark{font-weight:850;font-size:19px;letter-spacing:.01em}.wordmark em{font-family:Georgia,serif;font-weight:400;color:#316554}
+.trial-login .wordmark{margin-bottom:36px}.trial-tag{color:#245543;font-size:12px;font-weight:700;display:inline-block;background:#e8f2eb;padding:5px 9px;border-radius:6px}
+.trial-login h1{font-size:30px;margin:10px 0}.trial-login p,.trial-modal p,#trial-budget p{color:#53675e;line-height:1.6;font-size:14px;margin:10px 0 16px;word-break:keep-all}
+.trial-login label{display:block;font-size:14px;font-weight:600;margin:16px 0}.trial-login input,.trial-input input{padding:12px;border-radius:8px;border:1px solid #cdd8d0;font:inherit;width:100%;margin-top:6px;background:#fff;color:#163b28}
+.trial-login p[role=alert]{color:#aa4926}.trial-login button,.trial button.trial-primary{background:#15513e;color:white;border:0;border-radius:9px;padding:11px 16px;font-weight:680;cursor:pointer}.trial-login button{width:100%;margin:8px 0 16px;font-size:16px}.trial-login small,.trial small{color:#68796f;display:block;line-height:1.5;font-size:12px}
+.trial{max-width:2100px;margin:auto;padding:12px clamp(8px,1.6vw,30px) 54px;background:#f4f5f2;min-height:100dvh;line-height:1.4}
+.studio-head,.trial-actions,.studio-title,.trial-input,.totals{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.studio-head{margin:0 0 14px;padding:4px;font-size:13px}.studio-head select{margin-left:auto}.trial-actions{padding:0 0 4px}.trial-actions b,.studio-title h2{margin:0 auto 0 0;display:flex;gap:9px;align-items:baseline;font-size:17px}
+.studio-head button,.studio-head select,.trial-actions button,.trial-modal button,#trial-budget button{font:inherit;font-size:14px;cursor:pointer;color:#24392f;background:#fff;border:1px solid #ccd7d0;padding:8px 12px;border-radius:8px}
+.trial button:disabled{cursor:default;opacity:.5}.trial .dpw-body{min-height:500px}.trial .design-plan-qty,#trial-budget{background:white;padding:17px;border-radius:13px;margin:15px 0;border:1px solid #e0e5df;overflow:auto}
+.trial .dpw.full{background:#f5f7f3;overflow:auto}.trial-shade{display:grid;place-items:center;position:fixed;inset:0;background:#132d27a8;z-index:30000;padding:14px;overflow:auto}
+.trial-modal{padding:22px;background:white;border-radius:16px;max-height:94dvh;overflow:auto;width:min(960px,96vw);color:#25372e}.trial-modal.small{width:min(550px,96vw)}
+.case-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.case-grid article{border:1px solid #dde3dd;border-radius:12px;overflow:hidden}
+.case-grid button{display:block;text-align:left;border:0;width:100%;padding:0 0 8px}.case-grid button>*:not(img){display:block;margin:4px 12px}.case-grid img{width:100%;height:clamp(148px,21vh,245px);object-fit:contain;display:block;background:#eff0ed;margin-bottom:12px}.case-grid strong,.trial a{color:#195944}.case-grid a{display:block;margin:0 12px 12px;font-size:13px}.case-grid article:hover{border-color:#2e6955}
+.trial-toast{position:fixed;bottom:30px;left:50%;transform:translateX(-50%);background:#163e32;padding:13px 20px;border-radius:9px;color:white;z-index:50000}
+.case-material{grid-column:1/-1;background:#f0f3ef;padding:10px;border-radius:8px}.case-material a,.case-material div{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.case-material img{width:56px;height:68px;object-fit:cover;border-radius:5px}.case-material b{display:block}.case-material p{margin:9px 0}.case-material div{gap:6px;margin-bottom:9px}.case-material button{width:26px;height:26px;border:1px solid #0002;border-radius:50%;cursor:pointer}.case-material button[aria-pressed=true]{outline:2px solid #16503c;outline-offset:2px}
+#trial-budget{scroll-margin:16px}.trial-scroll{overflow:auto}#trial-budget table{border-collapse:collapse;width:100%;min-width:770px;text-align:left;font-size:14px;font-variant-numeric:tabular-nums}#trial-budget th,#trial-budget td{padding:12px 8px;border-bottom:1px solid #e3e9e4}
+#trial-budget th{background:#f3f5f3}#trial-budget td:nth-child(5){font-weight:650}.totals{margin:18px 0;background:#e9f3ec;padding:13px 16px;gap:20px;border-radius:10px;font-size:14px}.totals strong{font-size:23px;color:#184f3f;margin-left:auto}
+.trial-input input{flex:1;min-width:120px}.ref-list{overflow:auto;max-height:34vh}.ref-list button{display:block;width:100%;text-align:left;margin:6px 0}.ref-list button[aria-pressed=true]{background:#e6f2ec!important}
+.trial-modal canvas{display:block;width:100%;height:auto;max-height:65vh;object-fit:contain;margin:10px auto;touch-action:none}.trial-modal select{max-width:100%;padding:8px;border:1px solid #cdd9d1;border-radius:7px;background:white}
+@media(max-width:720px){.case-grid{grid-template-columns:repeat(2,1fr);gap:7px}.trial-modal{padding:12px}.trial-actions button,.studio-head button{font-size:13px;padding:7px}.trial-actions b{width:100%}.trial-actions{gap:5px}.case-grid button>*:not(img){margin:4px 6px}.case-grid b{font-size:13px}.case-grid img{height:143px}.studio-head{gap:6px}.studio-head select{margin:0}.trial-shade{padding:4px}.trial .design-plan-qty,#trial-budget{padding:10px}}
+.trial-modal.render-panel{width:min(1300px,97vw)}.render-panel label{display:flex;gap:8px;align-items:center;font-size:14px}.trial-modal button:disabled{opacity:.5;cursor:default}.render-panel canvas{background:#19221f;cursor:grab}
+
+.trial .dpl-save{display:none}
+.trial .design-block{background:white;padding:12px;border:1px solid #dce4df;border-radius:14px;box-shadow:0 2px 8px #1a453511}
+.trial .dpw{--dpw-green:#15513e}.trial .dpw-bar,.trial .dpw-side,.trial .dpw-pane{background:white}
+.trial .dpw .trial-actions b{padding-left:5px}
+.trial .dpw.full{background:white}
+@media(max-width:720px){.trial .design-block{padding:5px}.trial{padding:6px 4px}.trial .dpw{min-width:0}}

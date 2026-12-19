@@ -1,3 +1,5 @@
+import { buildDisplay } from '../trial/model'
+import { modelOf } from '../trial/catalog'
 // 평면 → 3D 장면 (2026-11-17 대표 지시 '평면과 3D 작업공간을 더욱 현실에 맞게')
 // 벽(문 · 창 자리에서 끊고 모서리는 맞물리게) · 바닥 · 천장 · 걸레받이 · 문 · 창 · 부품 · 크기 가늠용 사람을 세운다.
 // 평면이 바뀌면 달라진 것만 다시 만든다 — 부품을 끄는 동안에도 가볍게 따라온다.
@@ -7,7 +9,8 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
 import { roomOutline, wallLength, type PlanGeometry, type PlanOpening, type PlanWall } from './designPlan.ts'
-import { along, doorStyle, planBounds, wallFrame, wallPieces, DOOR_H, HEAD_H, SILL_H, type Pt, type WallPiece } from './designPlanDraw.ts'
+import { openingSize } from './designPlan.ts'
+import { along, doorStyle, planBounds, wallFrame, wallPieces, DOOR_H, type Pt, type WallPiece } from './designPlanDraw.ts'
 import { itemShape, mix, SHAPE_COLOR, type FinishKind, type FinishLook, type ItemShape } from './designPlanLook.ts'
 import { buildItem, buildPerson, Kit, type Tone } from './designPlan3dParts.ts'
 import { surfaceTexture, type TexSpec } from './designPlan3dTex.ts'
@@ -246,10 +249,10 @@ export class PlanScene {
       const hang = shape === 'pendant' ? Math.max(0, z > 0 ? Math.min(z, Hm - h) : Hm - h - cl(Hm - 2 - h, 0.15, 0.9)) : 0
       const drop = shape === 'pendant' ? Math.max(0, Hm - hang - h) : 0
       const floating = shape === 'tv' ? (it.z ?? 900) > 0 : z > 0
-      const key = JSON.stringify([shape, w, d, h, tone, it.name, floating, Math.round(drop * 1000)])
+      const key = JSON.stringify([it.fixture?.model, it.fixture?.material, shape, w, d, h, tone, it.name, floating, Math.round(drop * 1000)])
       const fw = it.rot === 90 ? d : w, fd = it.rot === 90 ? w : d
       return {
-        id: it.id, key, name: it.name.trim() || '부품', make: () => this.makeItem(shape, w, d, h, tone, { name: it.name, floating, drop }),
+        id: it.id, key, name: it.name.trim() || '부품', make: () => modelOf(it) ? buildDisplay(it,w,d,h) : this.makeItem(shape, w, d, h, tone, { name: it.name, floating, drop }),
         pose: JSON.stringify([it.x, it.y, it.rot, it.z ?? null, H]),
         place: (obj: THREE.Object3D) => {
           const size = obj.userData.size as [number, number, number]
@@ -364,7 +367,8 @@ export class PlanScene {
     k.body.rotation.y = -Math.atan2(f.uy, f.ux)
     const metal = k.mat('#b4b8bc', { rough: 0.3, metal: 0.85 })
     if (o.kind === 'window') {
-      const z0 = Math.min(SILL_H, H) / 1000, z1 = Math.min(HEAD_H, H) / 1000, hh = z1 - z0
+      const { sill, h } = openingSize(o, H)
+      const z0 = sill / 1000, hh = h / 1000, z1 = z0 + hh
       if (hh < 0.1) return k
       const fm = k.mat(frameLook?.color ?? '#f1efe9', { rough: frameLook?.roughness ?? 0.5, metal: frameLook?.metalness ?? 0, name: o.frame?.trim() || '창틀' })
       const fs = Math.min(0.05, W * 0.12, hh * 0.2), fd = cl(T * 0.6, Math.min(T, 0.05), 0.14)

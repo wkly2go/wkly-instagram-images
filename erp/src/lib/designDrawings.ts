@@ -2,7 +2,7 @@
 // A3 sheets, numbering I-000 general · I-1xx plan series · I-14x elevations, title block fields, scale picked from a standard list.
 // Pure data in / strings out so it can be tested without a browser.
 import { BASE_TYPES, CEILING_TYPES, FLOOR_TYPES, WALL_TYPES } from './designWallTypes.ts'
-import { wallLength, type PlanGeometry, type PlanItem, type PlanWall } from './designPlan.ts'
+import { openingSize, wallLength, type PlanGeometry, type PlanItem, type PlanWall } from './designPlan.ts'
 
 export const SCALES = [10, 20, 30, 40, 50, 60, 100, 150, 200, 300, 500]
 export interface Bounds { minX: number; minY: number; maxX: number; maxY: number }
@@ -49,7 +49,7 @@ export function elevationItems(g: PlanGeometry, w: PlanWall, reach = 300): { id:
 }
 
 const elevWalls = (g: PlanGeometry) => g.walls.filter(w => w.kind === 'existing' || w.kind === 'new').sort((a, c) => wallLength(c) - wallLength(a)).slice(0, 12)
-export const openingSize = (o: { kind: 'door' | 'window'; height?: number }, height: number) => (o.kind === 'door' ? { h: Math.min(o.height || 2100, height), sill: 0 } : { h: Math.min(1200, height), sill: 900 })
+export { openingSize }
 
 /** Wall face area (㎡) minus its openings — one face, at ceiling height. */
 export function wallFaceArea(g: PlanGeometry, w: PlanWall): number {

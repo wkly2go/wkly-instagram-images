@@ -1,6 +1,6 @@
 // 평면을 도면처럼 그리기 위한 계산 (2026-11-17 '평면을 더욱 현실에 맞게')
 // 문 열림 호 · 창 기호 · 바깥 치수선 · 축척 막대 · 벽 모서리 끌기. 화면(SVG)과 DXF 내보내기가 같은 값을 쓴다.
-import { closedShell, floorOutline, wallLength, type PlanGeometry, type PlanOpening, type PlanWall } from './designPlan.ts'
+import { openingSize, closedShell, floorOutline, wallLength, type PlanGeometry, type PlanOpening, type PlanWall } from './designPlan.ts'
 
 export interface Pt { x: number; y: number }
 export interface WallFrame { len: number; ux: number; uy: number; /** 벽 진행 방향의 왼쪽 (화면 좌표 · y 아래) */ nx: number; ny: number }
@@ -143,8 +143,8 @@ export function wallPieces(w: PlanWall, openings: PlanOpening[], H: number): Wal
     const a = Math.max(cur, Math.max(0, o.pos - o.width / 2)), b = Math.min(len, o.pos + o.width / 2)
     if (b <= a) continue
     if (a > cur) out.push({ from: cur, to: a, z0: 0, z1: H })
-    const top = Math.min(o.kind === 'door' ? o.height || DOOR_H : HEAD_H, H)
-    if (o.kind === 'window') out.push({ from: a, to: b, z0: 0, z1: Math.min(SILL_H, H) })
+    const { sill, h } = openingSize(o, H), top = sill + h
+    if (o.kind === 'window') out.push({ from: a, to: b, z0: 0, z1: sill })
     if (top < H) out.push({ from: a, to: b, z0: top, z1: H })
     cur = b
   }

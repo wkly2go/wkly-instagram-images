@@ -45,6 +45,9 @@
     "react-dom": "^18.3.1",
     "tesseract.js": "^7.0.0",
     "three": "^0.169.0",
+    "three-gpu-pathtracer": "0.0.23",
+    "three-mesh-bvh": "0.8.3",
+    "xatlas-web": "0.1.0",
     "xlsx": "^0.18.5"
   },
   "devDependencies": {

@@ -1,16 +1,19 @@
+import { useApp, useAsync } from '../lib/app'
+import type { DesignBase, DesignProject, SpecItem } from '../lib/design'
+import { saveTrialPlan, revision } from '../trial/store'
+import { modelOf, make, type Example } from '../trial/catalog'
+import { Catalog, Material, Budget } from '../trial/Panels'
+const RenderView = lazy(() => import('../trial/RenderView'))
 // 평면 · 3D 작업 공간 — 인트라넷 화면에서 평면을 도면처럼 그리고(벽 · 문 · 창 · 부품) 바로 3D 로 보고, 수량을 견적으로 넘긴다
 // 레퍼런스: Houzz Pro(한 화면 작업 공간 · 물량 → 견적) · 피그마(같이 보기 · 댓글 핀 · 자동 저장) · 캐드(되돌리기 · 길이 입력 · 모서리 끌기)
 // 이 파일은 자료와 상태(되돌리기 · 자동 저장 · 같이 보기)를 맡고, 그리기는 DesignPlanCanvas, 기호는 DesignPlanSymbols, 댓글은 DesignPlanNotes 가 맡는다.
-// 정밀 모델 · 렌더(Enscape)는 스케치업에서 한다. 여기서는 블록 수준 배치와 수량까지.
+// 사례 집기는 같은 치수로 평면·3D·예비 견적·렌더를 만든다.
 import { Component, lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react'
 import { AppWindow, Armchair, BrickWall, Columns2, Cuboid, DoorOpen, FileUp, Maximize2, MessageSquarePlus, Minimize2, MousePointer2, Redo2, Scan, SeparatorVertical, Square, Undo2, Users, ZoomIn, ZoomOut, type LucideIcon } from 'lucide-react'
 import { Button, Empty } from './ui'
-import { useAction, useApp, useAsync } from '../lib/app'
-import type { DesignBase, DesignJob, DesignProject, SpecItem } from '../lib/design'
-import { friendlyError } from '../lib/api'
 import { BASE_TYPES, CEILING_TYPES, FLOOR_TYPES, WALL_TYPES } from '../lib/designWallTypes'
-import { AUTO_APPLY_MS, clampSize, EMPTY_PLAN, ITEM_MAX, keepLights, mergeNotes, modelLines, planCanon, planQuantities, quantitiesSignature, roomArea, wallLength, type PlanGeometry, type PlanItem, type PlanNote, type PlanOpening, type PlanRoom, type PlanWall } from '../lib/designPlan'
-import { reseatOpenings, seatOpening, setWallLength, type Pt } from '../lib/designPlanDraw'
+import { clampSize, EMPTY_PLAN, ITEM_MAX, keepLights, openingSize, planCanon, planQuantities, roomArea, wallLength, type PlanGeometry, type PlanItem, type PlanNote, type PlanOpening, type PlanRoom, type PlanWall } from '../lib/designPlan'
+import { moveCorner, reseatOpenings, seatOpening, setWallLength, type Pt } from '../lib/designPlanDraw'
 import { finishLook, ITEM_SHAPES, itemShape, resolveFinish, type FinishKind } from '../lib/designPlanLook'
 import { fixtureToItem, type LibraryFixture } from '../lib/designLibrary'
 import { DesignPlanCanvas, GRID, uid, type PlanCanvasHandle, type PlanTool } from './DesignPlanCanvas'
@@ -45,11 +48,6 @@ const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.g
 const holds = (g: PlanGeometry, id: string) => g.walls.some(w => w.id === id) || g.openings.some(o => o.id === id) || g.items.some(i => i.id === id)
 /** 저장하려는데 서버의 평면이 내가 불러온(저장한) 것과 다를 때 — 덮어쓰지 않고 알림을 띄운다 */
 class StalePlan extends Error {}
-/** 수량표 자동 반영 상태: wait(마지막 고침 뒤 기다리는 중) · running · done(반영함) · error(서버가 준 까닭) */
-type Link = { kind: 'idle' } | { kind: 'wait'; due: number } | { kind: 'running' } | { kind: 'done'; at: Date; note?: string } | { kind: 'error'; msg: string }
-/** 다른 곳에서 바뀐 평면을 불러온 뒤: 마지막으로 반영한 수량을 모르므로 다음 고침 때 한 번 반영한다 */
-const UNKNOWN_BASE = '\u0000'
-const estimateBusy = (jobs: DesignJob[]) => jobs.some(j => j.kind === 'estimate.build' && (j.status === 'queued' || j.status === 'running'))
 /** 불러온 평면 다듬기: 터무니없이 큰 부품 치수는 한도로, 길이가 없는 벽과 벽 밖으로 나간 문 · 창은 맞춘다 (평소 평면은 그대로) */
 function tidy(g: PlanGeometry): PlanGeometry {
   const big = (n: number) => !Number.isFinite(n) || n > ITEM_MAX
@@ -81,9 +79,20 @@ function NumDraft({ value, onCommit, clamp, ...rest }: { value: number; onCommit
   return <input {...rest} className="input xs" inputMode="numeric" value={text} onChange={e => setText(e.target.value.replace(/\D/g, ''))} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); commit() } }} />
 }
 
+function Coordinate({ label, value, set }: { label: string; value: number; set(n: number): void }) {
+  const [v, edit] = useState(String(value))
+  useEffect(() => edit(String(value)), [value])
+  const commit = () => {
+    const n = Number(v)
+    if (/^-?\d+$/.test(v) && Math.abs(n) <= 10000000 && n !== value) set(n)
+    edit(String(value))
+  }
+  return <label className="dpw-f"><span>{label}</span><input className="input xs" aria-label={label} inputMode="text" value={v} onChange={e => edit(e.target.value)}
+    onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() } else if (e.key === 'Escape') edit(String(value)) }} /><em>mm</em></label>
+}
+
 export function DesignPlan({ project, base }: { project: DesignProject; base: DesignBase }) {
-  const { api, me, toast, version, bump } = useApp()
-  const { run, busy } = useAction()
+  const { api, me, toast, version } = useApp()
   const { data: specs } = useAsync(() => api.listSpecItems(project.id), [project.id, version], [] as SpecItem[])
 
   // ── 평면 자료 · 되돌리기 ─────────────────────────────────
@@ -98,7 +107,6 @@ export function DesignPlan({ project, base }: { project: DesignProject; base: De
   // 프로젝트를 바꾸거나 다시 불러올 때마다 올린다 — 그 전에 시작한 저장 · 불러오기가 새 평면을 건드리지 않게
   const epoch = useRef(0)
   const [dirty, setDirtyState] = useState(false)
-  const [fromSketch, setFromSketch] = useState(false)
   const dirtyRef = useRef(false)
   const rev = useRef(0)
   const [revTick, setRevTick] = useState(0)
@@ -108,17 +116,13 @@ export function DesignPlan({ project, base }: { project: DesignProject; base: De
   const inflight = useRef<Promise<boolean> | null>(null)
   const dragging = useRef(false)
   const dragBase = useRef<PlanGeometry | null>(null)
-  // 댓글은 되돌리기와 따로 간다: 내가 쓰거나 고친 것 · 지운 것만 기억해 두었다가 저장할 때 서버의 최신 댓글과 합친다
-  const noteTouched = useRef(new Map<string, number>())
-  const noteRemoved = useRef(new Map<string, number>())
-
   const [tool, setTool] = useState<PlanTool>('select')
   const [sel, setSel] = useState<string[]>([])
   const [noteSel, setNoteSel] = useState<string | null>(null)
   const [noteDraft, setNoteDraft] = useState<Pt | null>(null)
   const [tab, setTab] = useState<Tab>('sel')
   const [target, setTarget] = useState<Target>('wall')
-  const [placing, setPlacing] = useState<LibraryFixture | null>(null)
+  const [placing, setPlacing] = useState<(LibraryFixture & { example?:Example }) | null>(null)
   const [preset, setPreset] = useState({ name: '', trade_code: '', unit: 'EA', w: '1200', d: '600', h: '900', measure: 'count' as PlanItem['measure'], section: '' })
   const [wallT, setWallT] = useState({ wall: 150, newwall: 100 })
   const [openW, setOpenW] = useState({ door: 900, window: 1200 })
@@ -128,14 +132,14 @@ export function DesignPlan({ project, base }: { project: DesignProject; base: De
   const fullRef = useRef(full)
   fullRef.current = full
   const [cols, setCols] = useState<'slim' | 'mid' | 'wide'>('mid')
+  const [renderOpen, setRenderOpen] = useState(false)
   const [cadOpen, setCadOpen] = useState(false)
   const [peers, setPeers] = useState<Peer[]>([])
   // 다른 사람(또는 내 다른 창)이 저장한 것이 있을 때의 알림. name 을 모르면 null
   const [remote, setRemote] = useState<{ name: string | null } | null>(null)
-  const remoteRef = useRef(remote)
-  remoteRef.current = remote
-  // 프로젝트마다 마지막으로 불러오거나 저장한 서버 평면(댓글 · 조명 수량 뺀 글). 저장 직전 서버 것이 이와 다르면 덮어쓰지 않는다
-  const bases = useRef(new Map<string, string>())
+  // 이 창에 실제로 반영된 기준본. 저장 중 추가된 편집은 다음 저장에서 다시 비교한다.
+  const bases = useRef(new Map<string, PlanGeometry | null>())
+  const readSerial = useRef(0)
   // 평면 그리기 칸이 고장 나면 그 평면을 저장하지 않는다 (다시 열 때마다 고장 나지 않게)
   const crashed = useRef(false)
   const [notice, setNotice] = useState<{ text: string; n: number } | null>(null)
@@ -143,19 +147,6 @@ export function DesignPlan({ project, base }: { project: DesignProject; base: De
   const canvas = useRef<PlanCanvasHandle>(null)
   const clip = useRef<{ items: PlanItem[]; n: number }>({ items: [], n: 0 })
   const watch = useRef<{ saved(): void; close(): void } | null>(null)
-  // ── 수량표 자동 반영 (평면 → 수량표 → 견적) ──
-  // 프로젝트마다 마지막으로 수량표에 반영한 수량의 글(quantitiesSignature). 모르면 자동으로 반영하지 않는다
-  const applied = useRef(new Map<string, string>())
-  // 반영할 때마다 올린다 — 그 전에 시작한 수량표 읽기가 방금 반영한 것을 덮어쓰지 않게
-  const appliedGen = useRef(0)
-  const [baseTick, setBaseTick] = useState(0)
-  // 서버에 있는 평면. auto 는 이 창에서 고쳐 저장한 것 — 그때만 저절로 반영한다 (열기만 하거나 남이 고친 것을 불러온 때는 하지 않는다)
-  const lastSaved = useRef<{ pid: string; plan: PlanGeometry; auto: boolean } | null>(null)
-  const [savedTick, setSavedTick] = useState(0)
-  const lastEdit = useRef(0)
-  const applying = useRef<Promise<unknown> | null>(null)
-  const [link, setLink] = useState<Link>({ kind: 'idle' })
-  const [, setClock] = useState(0)
 
   /** 알림: 보통은 인트라넷 공통 알림으로, 전체 화면에서는 그 알림이 화면 밖이라 보이지 않으므로 작업 공간 안에 직접 띄운다 */
   const say = (text: string) => { if (fullRef.current) setNotice(n => ({ text, n: (n?.n ?? 0) + 1 })); else toast(text) }
@@ -165,7 +156,7 @@ export function DesignPlan({ project, base }: { project: DesignProject; base: De
     return () => window.clearTimeout(t)
   }, [notice])
   const put = (next: PlanGeometry) => { planRef.current = next; setPlanState(next) }
-  const touch = () => { rev.current += 1; lastEdit.current = Date.now(); dirtyRef.current = true; setDirtyState(true); setRevTick(rev.current) }
+  const touch = () => { rev.current += 1; dirtyRef.current = true; setDirtyState(true); setRevTick(rev.current) }
   /** 한 번의 고침 = 되돌리기 한 단계. tag 가 같은 고침이 잇따르면(글자 입력 · 방향키) 한 단계로 묶는다 */
   const change = (next: PlanGeometry | ((cur: PlanGeometry) => PlanGeometry), tag = '') => {
     // 불러오는 중 · 불러오지 못했을 때는 고치지 않는다 (불러오면 버려질 고침이다)
@@ -184,7 +175,7 @@ export function DesignPlan({ project, base }: { project: DesignProject; base: De
     const cur = planRef.current
     to.push(cur); h.tag = ''
     canvas.current?.cancel()
-    const next = { ...snap, notes: cur.notes }
+    const next = { ...keepLights(snap, cur), notes: cur.notes }
     put(next); touch(); setHistTick(n => n + 1)
     setSel(ids => ids.filter(id => holds(next, id)))
   }
@@ -221,15 +212,13 @@ export function DesignPlan({ project, base }: { project: DesignProject; base: De
     let alive = true
     epoch.current += 1
     ready.current = false; setLoading(true); setLoadFailed(false); setRemote(null); setSel([]); setNoteSel(null); setNoteDraft(null)
-    noteTouched.current.clear(); noteRemoved.current.clear()
     dirtyRef.current = false; setDirtyState(false); setSavedAt(null); setSaveState('idle')
     const pid = project.id
     api.getDesignPlan(pid).then(saved => {
       if (!alive) return
       const g = tidy({ ...EMPTY_PLAN, ...(saved ?? {}) })
       adopt(g)
-      bases.current.set(pid, planCanon(saved))
-      lastSaved.current = { pid, plan: g, auto: false }
+      bases.current.set(pid, saved)
       dirtyRef.current = false; setDirtyState(false)
       ready.current = true
       setFitKey(k => k + 1)
@@ -238,87 +227,50 @@ export function DesignPlan({ project, base }: { project: DesignProject; base: De
   }, [api, project.id, loadTick]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── 저장 (자동 저장 · 지금 저장 · 수량표에 반영) ──────────
-  /** 저장할 내용: 내 평면 + 서버의 최신 조명 수량(스펙북에서 고침) + 최신 댓글(다른 사람이 남긴 것) */
-  const persist = async (pid: string, mine: PlanGeometry, force: boolean): Promise<PlanGeometry> => {
-    const touched = (mine.notes ?? []).filter(n => noteTouched.current.has(n.id)), removed = [...noteRemoved.current.keys()]
-    const latest = await api.getDesignPlan(pid)
-    // 내가 불러온 뒤 다른 곳에서 벽 · 부품 등이 바뀌었으면 덮어쓰지 않는다 (댓글 · 조명 수량만 바뀐 것은 아래에서 합친다)
-    const b = bases.current.get(pid)
-    if (!force && b !== undefined && planCanon(latest) !== b) throw new StalePlan('stale')
-    const notes = mergeNotes(touched, latest?.notes, removed)
-    const out: PlanGeometry = { ...keepLights(reseatOpenings(mine, mine.walls).plan, latest), notes }
-    if (!notes.length) delete out.notes
-    await api.saveDesignPlan(pid, out)
-    bases.current.set(pid, planCanon(out))
-    lastSaved.current = { pid, plan: out, auto: true }
+  const persist = async (pid: string, mine: PlanGeometry): Promise<PlanGeometry> => {
+    const sent = reseatOpenings(mine, mine.walls).plan
+    const base = bases.current.get(pid)
+    if (base === undefined) throw new StalePlan()
+    let out: PlanGeometry
+    try { out = await saveTrialPlan(pid, sent, base) } catch (e) {
+      if (e instanceof Error && e.name === 'PlanConflict') throw new StalePlan()
+      throw e
+    }
+    bases.current.set(pid, sent)
     return out
   }
-  /** 수량표에 반영하고(새 모델 버전) 견적 계산을 작업 처리기에 맡긴다. 반영한 수량의 글을 기억해 두어 같은 수량이면 다시 반영하지 않는다.
-   *  반영이 안 되면 서버가 준 까닭을 그대로 던진다. 반영은 됐는데 견적을 못 맡겼으면 그 까닭을 돌려준다 */
-  const applyPlan = async (pid: string, out: PlanGeometry): Promise<string | null> => {
-    if (applying.current) await applying.current.catch(() => undefined)
-    const lines = planQuantities(out), sig = quantitiesSignature(lines)
-    const job = api.applyDesignPlan(pid, out, lines)
-    applying.current = job
-    try { await job } finally { if (applying.current === job) applying.current = null }
-    appliedGen.current += 1
-    applied.current.set(pid, sig)
-    try {
-      // 이미 계산이 기다리거나 도는 중이면 그것을 쓴다 (끝난 뒤에도 수량과 다르면 견적 단계가 한 번 더 맡긴다)
-      const jobs = await api.listDesignJobs(pid).catch(() => [] as DesignJob[])
-      if (!estimateBusy(jobs)) await api.requestDesignJob(pid, 'estimate.build')
-      return null
-    } catch (e) { return friendlyError(e) }
-  }
-  /** 이 평면(서버에 저장된 것)을 저절로 반영할 때인지: 이 창에서 고쳐 저장했고 · 수량이 있고 · 마지막으로 반영한 수량과 다를 때 */
-  const autoDue = (pid: string) => {
-    const s = lastSaved.current, base = applied.current.get(pid)
-    if (!s || s.pid !== pid || !s.auto || base === undefined || crashed.current) return null
-    const sig = quantitiesSignature(planQuantities(s.plan))
-    return sig && sig !== base ? s.plan : null
-  }
-  /** 저장 (apply 면 이어서 수량표에 반영 — 반영이 안 되면 그 까닭을 그대로 알린다). force 는 '내 작업 유지': 서버가 바뀌었어도 덮어쓴다 */
-  const save = (apply = false, force = false): Promise<boolean> => {
+  const save = (): Promise<boolean> => {
     const pid = project.id, ep = epoch.current
     const job = (async () => {
       if (inflight.current) await inflight.current.catch(() => false)
       if (!ready.current || ep !== epoch.current || crashed.current) return false
       // 앞의 저장이 이미 다 담았으면 다시 저장하지 않는다
-      if (!apply && !force && !dirtyRef.current) return true
+      if (!dirtyRef.current) return true
       setSaveState('saving')
       const startRev = rev.current
       let out: PlanGeometry
-      try { out = await persist(pid, planRef.current, force) } catch (e) {
+      const sent = planRef.current
+      try { out = await persist(pid, sent) } catch (e) {
         if (ep === epoch.current) {
           if (e instanceof StalePlan) { setSaveState('idle'); setRemote(r => r ?? { name: null }) } else { setSaveState('error'); setNudge(n => n + 1) }
         }
-        if (apply) throw e instanceof StalePlan ? new Error('다른 곳에서 평면이 바뀌어 저장하지 않았습니다. 위 알림에서 불러오기나 내 작업 유지를 고른 뒤 다시 눌러 주세요') : e
         return false
       }
       {
         // 저장하는 사이에 다른 프로젝트로 넘어갔으면 저장만 하고 화면은 건드리지 않는다
-        if (ep !== epoch.current) { if (apply) await applyPlan(pid, out); return true }
-        for (const [id, r] of noteTouched.current) if (r <= startRev) noteTouched.current.delete(id)
-        for (const [id, r] of noteRemoved.current) if (r <= startRev) noteRemoved.current.delete(id)
-        // 저장하는 사이에 들어온 다른 사람의 댓글 · 조명 수량을 화면에도 반영한다 (되돌리기 단계는 만들지 않는다)
-        const cur = planRef.current
-        const notes = mergeNotes((cur.notes ?? []).filter(n => noteTouched.current.has(n.id)), out.notes, noteRemoved.current.keys())
-        const next: PlanGeometry = { ...keepLights(cur, out), notes }
-        if (!notes.length) delete next.notes
-        if (JSON.stringify(next) !== JSON.stringify(cur)) put(next)
-        if (rev.current === startRev) { dirtyRef.current = false; setDirtyState(false) }
+        if (ep !== epoch.current) return true
+        readSerial.current += 1
+        if (rev.current === startRev && !dragging.current) {
+          bases.current.set(pid, out)
+          if (planCanon(sent) !== planCanon(out)) {
+            adopt(out)
+            say('팀원이 수정한 다른 요소를 함께 저장했습니다.')
+          } else put(out)
+          dirtyRef.current = false; setDirtyState(false); setRemote(null)
+        }
         setSavedAt(new Date()); setSaveState('idle')
         try { watch.current?.saved() } catch { /* 알림을 못 보내도 저장은 된 것 */ }
         if (rev.current !== startRev) setNudge(n => n + 1)
-        setSavedTick(n => n + 1)
-      }
-      // 수량표 반영은 저장과 따로: 반영이 안 되어도 평면은 저장된 것이고, 서버가 준 까닭(없는 공종 · 권한 등)이 그대로 보인다
-      if (apply) {
-        setLink({ kind: 'running' })
-        try {
-          const note = await applyPlan(pid, out)
-          if (ep === epoch.current) setLink({ kind: 'done', at: new Date(), note: note ?? undefined })
-        } catch (e) { if (ep === epoch.current) setLink({ kind: 'error', msg: friendlyError(e) }); throw e }
       }
       return true
     })()
@@ -343,150 +295,71 @@ export function DesignPlan({ project, base }: { project: DesignProject; base: De
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty])
-  // 다른 단계로 넘어갈 때 저장하지 않은 것이 있으면 마저 저장한다
-  // 돌고 있는 저장이 있으면 그 뒤에 잇고, 끝나면 다른 단계(도면 · 스펙북)가 새 평면을 다시 읽게 한다
-  // 기다리던 수량표 반영도 그 저장 뒤에 바로 한다 (다른 사람이 고쳤다는 알림이 떠 있으면 하지 않는다)
-  useEffect(() => {
-    const pid = project.id
-    return () => {
-      if (!ready.current || crashed.current) return
-      const unsaved = dirtyRef.current, conflict = !!remoteRef.current
-      if (!unsaved && (conflict || !autoDue(pid))) return
-      const prev = inflight.current, mine = planRef.current
-      void (async () => {
-        if (prev) await prev.catch(() => false)
-        if (unsaved) {
-          try { await persist(pid, mine, false) } catch (e) {
-            if (e instanceof StalePlan) toast('다른 곳에서 평면이 바뀌어 마지막 고침은 저장하지 않았습니다. 평면 · 3D 를 다시 열어 확인해 주세요')
-            return
-          }
-        }
-        const due = conflict ? null : autoDue(pid)
-        if (due) {
-          try { const note = await applyPlan(pid, due); if (note) toast(`수량표에 반영했습니다. 견적 계산은 맡기지 못했습니다: ${note}`) } catch (e) { toast(`평면은 저장했지만 수량표에 반영하지 못했습니다: ${friendlyError(e)}`) }
-        }
-        bump()
-      })()
-    }
-  }, [project.id]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  // 수량표에 마지막으로 반영한 수량: 지금 모델 버전의 모델 줄 (평면 · 스케치업이 넣은 것). 모델이 없으면 빈 글
-  useEffect(() => {
-    if (loading || loadFailed) return
-    let alive = true
-    const pid = project.id, mv = project.model_version, gen = appliedGen.current
-    // 지금 수량이 스케치업 '수량 보내기'로 들어온 것이면 평면 수량으로 저절로 바꾸지 않는다 ('지금 반영'을 눌러야 바뀜)
-    Promise.all([mv > 0 ? api.listPlacements(pid, mv) : Promise.resolve([]), api.planVersionIsWeb(pid, mv)]).then(([rows, web]) => {
-      if (!alive || gen !== appliedGen.current) return
-      setFromSketch(!web)
-      if (web) applied.current.set(pid, quantitiesSignature(modelLines(rows)))
-      else applied.current.delete(pid)
-      setBaseTick(n => n + 1)
-    }).catch(() => { /* 모르면 저절로 반영하지 않는다 ('지금 반영'은 그대로 된다) */ })
-    return () => { alive = false }
-  }, [api, project.id, project.model_version, loading, loadFailed])
-
-  // 고쳐 저장한 평면의 수량이 수량표와 다르면, 마지막으로 고친 뒤 15초가 지나면 수량표에 반영하고 견적 계산을 맡긴다.
-  // 고칠 때마다 다시 세고, 끄는 중 · 저장 중 · 다른 사람이 고쳤다는 알림이 떠 있을 때 · 불러오기 전에는 하지 않는다
-  const autoRun = async () => {
-    const pid = project.id, ep = epoch.current, plan = autoDue(pid)
-    if (!plan || !ready.current || remoteRef.current) return
-    setLink({ kind: 'running' })
-    try {
-      const note = await applyPlan(pid, plan)
-      if (ep !== epoch.current) return
-      setLink({ kind: 'done', at: new Date(), note: note ?? undefined })
-      bump()
-    } catch (e) {
-      if (ep === epoch.current) setLink({ kind: 'error', msg: friendlyError(e) })
-    }
-  }
-  const autoRef = useRef(autoRun)
-  autoRef.current = autoRun
-  useEffect(() => {
-    if (loading || loadFailed || remote) { setLink(l => (l.kind === 'wait' ? { kind: 'idle' } : l)); return }
-    if (!autoDue(project.id)) { setLink(l => (l.kind === 'wait' ? { kind: 'idle' } : l)); return }
-    const due = lastEdit.current + AUTO_APPLY_MS
-    setLink({ kind: 'wait', due })
-    let t = window.setTimeout(function tick() {
-      if (dragging.current || dirtyRef.current || inflight.current || applying.current) { t = window.setTimeout(tick, 1000); return }
-      void autoRef.current()
-    }, Math.max(300, due - Date.now()))
-    return () => window.clearTimeout(t)
-  }, [savedTick, revTick, baseTick, loading, loadFailed, remote, project.id]) // eslint-disable-line react-hooks/exhaustive-deps
-  // 기다리는 동안 남은 초를 보여 준다
-  useEffect(() => {
-    if (link.kind !== 'wait') return
-    const t = window.setInterval(() => setClock(n => n + 1), 1000)
-    return () => window.clearInterval(t)
-  }, [link.kind])
-
   // ── 같이 보기: 지금 보는 사람 · 다른 사람이 저장하면 알림 ──
-  /** 서버의 최신 평면 확인. force 면 그대로 불러온다(내 고침은 버림). 아니면: 벽 · 부품이 그대로면 댓글 · 조명 수량만 합치고,
-   *  바뀌었는데 내가 고치는 중이면 알림을 띄우고, 고치는 중이 아니면 불러온다. quiet 면 확인하지 못해도 알리지 않는다(창으로 돌아올 때) */
+  // 서로 다른 수정을 합친 뒤 같은 버전의 중복 업로드는 차단한다. 저장 알림만으로 로컬 편집을 버리지 않는다.
   const reload = async (force: boolean, by: string | null = null, quiet = false) => {
-    const ep = epoch.current, pid = project.id
-    if (!ready.current) return
+    const ep = epoch.current, pid = project.id, r = rev.current
+    if (!ready.current || inflight.current || dragging.current || (!force && dirtyRef.current)) return
+    if (force && dirtyRef.current && !window.confirm('저장되지 않은 내 수정을 버리고 팀 최신본을 열까요? 필요한 경우 먼저 사본을 저장하세요.')) return
+    const serial = ++readSerial.current
     try {
       const latest = await api.getDesignPlan(pid)
-      if (ep !== epoch.current) return
-      if (!force) {
-        if (planCanon(latest) === bases.current.get(pid)) {
-          const cur = planRef.current
-          const notes = mergeNotes((cur.notes ?? []).filter(n => noteTouched.current.has(n.id)), latest?.notes, noteRemoved.current.keys())
-          const next: PlanGeometry = { ...keepLights(cur, latest), notes }
-          if (!notes.length) delete next.notes
-          if (JSON.stringify(next) !== JSON.stringify(cur)) put(next)
-          return
-        }
-        // 불러오는 사이에 내가 고쳤거나 저장 중이면 덮어쓰지 않고 알림으로 바꾼다
-        if (dirtyRef.current || dragging.current || inflight.current) { setRemote(r => r ?? { name: by }); return }
-      }
-      const notes = mergeNotes((planRef.current.notes ?? []).filter(n => noteTouched.current.has(n.id)), latest?.notes, noteRemoved.current.keys())
-      const g: PlanGeometry = tidy({ ...EMPTY_PLAN, ...(latest ?? {}), notes })
-      if (!notes.length) delete g.notes
-      adopt(g)
-      bases.current.set(pid, planCanon(latest))
-      // 다른 곳에서 고친 평면: 그쪽이 수량표에 반영한다. 여기서는 기다리던 반영을 거두고, 다음에 여기서 고치면 한 번 반영한다
-      lastSaved.current = { pid, plan: g, auto: false }
-      if (applied.current.has(pid)) applied.current.set(pid, UNKNOWN_BASE)
-      setSavedTick(n => n + 1)
-      const mine = noteTouched.current.size > 0 || noteRemoved.current.size > 0
-      dirtyRef.current = mine; setDirtyState(mine)
-      if (mine) setNudge(n => n + 1)
-      setRemote(null)
+      if (serial !== readSerial.current || ep !== epoch.current || rev.current !== r || inflight.current || dragging.current) return
+      const g = tidy({ ...EMPTY_PLAN, ...(latest ?? {}) })
+      if (force || planCanon(g) !== planCanon(planRef.current)) adopt(g)
+      else put(g)
+      bases.current.set(pid, latest)
+      dirtyRef.current = false; setDirtyState(false); setRemote(null)
     } catch {
-      if (quiet || ep !== epoch.current) return
-      // 최신 평면을 모르는 채로 자동 저장하지 않게 멈춰 둔다 (알림에서 다시 불러오기 · 내 작업 유지)
-      say('평면을 다시 불러오지 못했습니다. 자동 저장을 잠시 멈췄습니다')
-      setRemote(r => r ?? { name: by })
+      if (quiet || ep !== epoch.current || serial !== readSerial.current) return
+      say('최신 평면을 불러오지 못했습니다. 연결을 확인하세요.')
+      setRemote({ name: by })
     }
   }
-  /** 내 작업 유지: 알림을 닫고, 고친 것이 있으면 서버의 새 평면 위에 내 평면을 저장한다 */
-  const keepMine = () => { setRemote(null); if (dirtyRef.current) void save(false, true) }
+  const keepCopy = () => {
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(planRef.current)], { type: 'application/json' }))
+    link.download = `${project.code}-내작업-${Date.now()}.json`
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000)
+  }
+  useEffect(() => {
+    document.body.dataset.edited = dirty ? 'yes' : 'no'
+  },[dirty])
   const reloadRef = useRef(reload)
   reloadRef.current = reload
   useEffect(() => {
     let handle: { saved(): void; close(): void } | null = null
+    // 짧은 시간에 여러 명이 저장하면 최신본만 한 번 읽는다.
+    let pending = 0
+    const refresh = (name: string | null) => {
+      if (pending || document.visibilityState !== 'visible') return
+      pending = window.setTimeout(() => {
+        pending = 0
+        if (inflight.current || dragging.current) { refresh(name); return }
+        void reloadRef.current(false, name)
+      }, 750)
+    }
     setPeers([])
     try {
       const fn = (api as unknown as { watchDesignPlan?: Watch }).watchDesignPlan
       if (typeof fn === 'function') handle = fn.call(api, project.id, { id: me.id, name: me.name }, {
         peers: list => setPeers((list ?? []).filter(p => p && p.id !== me.id)),
         // 같은 사람의 다른 창이 저장한 것도 받는다 (내 저장은 이 창으로 돌아오지 않는다). 무엇이 바뀌었는지는 reload 가 서버 것과 견주어 본다
-        saved: by => { void reloadRef.current(false, by?.name?.trim() || null) },
+        saved: by => refresh(by?.name?.trim() || null),
       })
     } catch { handle = null }
     watch.current = handle
-    return () => { watch.current = null; try { handle?.close() } catch { /* 이미 닫힘 */ } }
+    return () => { window.clearTimeout(pending); watch.current = null; try { handle?.close() } catch { /* 이미 닫힘 */ } }
   }, [api, project.id, me.id, me.name])
 
   // 창으로 돌아오거나 인터넷이 다시 이어지면 한 번 확인한다 (그동안 놓친 저장 알림이 있을 수 있다)
   useEffect(() => {
     const check = () => { if (document.visibilityState === 'visible') void reloadRef.current(false, null, true) }
+    const timer = window.setInterval(check, 45000)
     document.addEventListener('visibilitychange', check)
     window.addEventListener('online', check)
-    return () => { document.removeEventListener('visibilitychange', check); window.removeEventListener('online', check) }
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', check); window.removeEventListener('online', check) }
   }, [])
 
   // ── 작업 공간: 폭 · 전체 화면 · 보기 전환 ─────────────────
@@ -567,7 +440,7 @@ export function DesignPlan({ project, base }: { project: DesignProject; base: De
   // ── 글쇠 ─────────────────────────────────────────────────
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || cadOpen) return
+      if (e.defaultPrevented || cadOpen || document.querySelector('.trial-shade')) return
       const t = e.target, active = document.activeElement
       if (t instanceof Element && t.closest('[role="dialog"], [role="alertdialog"]')) return
       const inside = !!active && !!root.current?.contains(active)
@@ -630,7 +503,10 @@ export function DesignPlan({ project, base }: { project: DesignProject; base: De
   }, [tool, placing, preset.w, preset.d, preset.name, base.trades])
   const place = (at: Pt) => {
     let made: PlanItem
-    if (placing) {
+    if (placing?.example) {
+      made = make(placing.example,uid(),at.x,at.y)
+      setTool('select'); setTab('sel'); setPlacing(null)
+    } else if (placing) {
       try { made = { ...fixtureToItem(placing, at, base.trades, uid()), x: at.x, y: at.y } } catch { say('이 부품을 놓지 못했습니다. 다시 골라 주세요'); return }
     } else {
       if (!preset.name.trim() || !preset.trade_code) { say('놓을 부품의 이름과 공종을 먼저 정해 주세요'); return }
@@ -643,16 +519,13 @@ export function DesignPlan({ project, base }: { project: DesignProject; base: De
   const addNote = (text: string) => {
     if (!noteDraft) return
     const n: PlanNote = { id: uid(), x: noteDraft.x, y: noteDraft.y, text, by: me.name, at: new Date().toISOString() }
-    noteTouched.current.set(n.id, rev.current + 1)
     setNotes([...(planRef.current.notes ?? []), n])
     setNoteDraft(null); setNoteSel(n.id); setTab('notes')
   }
   const toggleNote = (id: string) => {
-    noteTouched.current.set(id, rev.current + 1)
     setNotes((planRef.current.notes ?? []).map(n => (n.id === id ? { ...n, done: !n.done } : n)))
   }
   const removeNote = (id: string) => {
-    noteTouched.current.delete(id); noteRemoved.current.set(id, rev.current + 1)
     setNotes((planRef.current.notes ?? []).filter(n => n.id !== id))
     if (noteSel === id) setNoteSel(null)
   }
@@ -716,17 +589,7 @@ export function DesignPlan({ project, base }: { project: DesignProject; base: De
   const tname = (c: string) => base.trades.find(t => t.code === c)?.name ?? c
   const matNames = useMemo(() => [...new Set([...specs.filter(x => x.book === 'materials' && x.status !== 'dropped').map(x => [x.code, x.name].filter(Boolean).join(' ')), ...plan.walls.map(w => w.finish?.trim())].filter(Boolean))] as string[], [specs, plan.walls])
   const openNotes = (plan.notes ?? []).filter(n => !n.done).length
-  // 수량표와 이어진 상태 (저장 상태 옆에 보인다)
-  const linkBase = applied.current.get(project.id)
-  const sketchNote = fromSketch && link.kind !== 'wait' && link.kind !== 'running' && link.kind !== 'done' && link.kind !== 'error' ? "스케치업에서 보낸 수량이라 저절로 바꾸지 않습니다 · '지금 반영'을 누르면 평면 수량으로 바꿉니다" : ''
-  const linkText = link.kind === 'wait' ? `수량 반영 대기 · ${Math.max(1, Math.ceil((link.due - Date.now()) / 1000))}초`
-    : link.kind === 'running' ? '수량표에 반영하는 중…'
-    : link.kind === 'done' ? `수량표 · 견적에 반영함 ${hhmm(link.at)}${link.note ? ' (견적 계산은 맡기지 못했습니다)' : ''}`
-    : link.kind === 'error' ? `수량표에 반영하지 못했습니다 — ${link.msg}`
-    : sketchNote ? sketchNote
-    : loading || loadFailed || linkBase === undefined || linkBase === UNKNOWN_BASE ? ''
-    : quantitiesSignature(lines) === linkBase ? '수량표와 같음' : lines.length ? '수량표에 아직 반영하지 않은 수량이 있습니다' : ''
-  const status = loading ? '불러오는 중…' : loadFailed ? '평면을 불러오지 못했습니다' : saveState === 'saving' ? '저장 중…' : saveState === 'error' ? '저장하지 못했습니다' : dirty ? (remote ? '저장을 잠시 멈췄습니다' : '고친 내용을 곧 저장합니다') : savedAt ? `저장됨 ${hhmm(savedAt)}` : '저장됨'
+  const status = loading ? '불러오는 중…' : loadFailed ? '평면을 불러오지 못했습니다' : saveState === 'saving' ? '저장 중…' : saveState === 'error' ? '저장하지 못했습니다' : dirty ? (remote ? '저장을 잠시 멈췄습니다' : '고친 내용을 곧 저장합니다') : savedAt ? `저장됨 ${hhmm(savedAt)}` : revision() ? '저장됨' : '공용 시작 도면 · 첫 편집 후 저장'
 
   const inspector = () => {
     if (sel.length > 1) {
@@ -756,6 +619,13 @@ export function DesignPlan({ project, base }: { project: DesignProject; base: De
           seatNotice(r)
           return r.plan
         })} /><em>mm</em></label>
+        {(['x1', 'y1', 'x2', 'y2'] as const).map(k => <Coordinate key={w.id + k} label={{ x1: '시작 X', y1: '시작 Y', x2: '끝 X', y2: '끝 Y' }[k]} value={w[k]} set={n => change(cur => {
+          const point = k.endsWith('1') ? { x: w.x1, y: w.y1 } : { x: w.x2, y: w.y2 }
+          const walls = moveCorner(cur.walls, point, { ...point, [k[0]]: n })
+          const r = reseatOpenings({ ...cur, walls }, cur.walls)
+          if (r.collapsed || r.dropped) { say('벽 또는 문이 사라지는 위치입니다. 다른 좌표를 입력하세요.'); return cur }
+          return r.plan
+        })} />)}
         <label className="dpw-f"><span>두께</span><input className="input xs" inputMode="numeric" value={w.t} onChange={e => patchWalls([w.id], { t: Math.min(2000, digits(e.target.value)) }, tag('t'))} /><em>mm</em></label>
         <label className="dpw-f wide"><span>유형</span><select className="input" value={w.type ?? ''} title="표본 도면의 벽체 유형(W1~W30). 고르면 벽체 상세도에 층 구성이 그려지고, 두께가 정해진 유형은 두께도 맞춰집니다"
           onChange={e => { const t = WALL_TYPES.find(x => x.code === e.target.value); patchWalls([w.id], { type: t?.code, t: t && Number(t.thk) ? Number(t.thk) : w.t }) }}>
@@ -775,6 +645,17 @@ export function DesignPlan({ project, base }: { project: DesignProject; base: De
         <p className="dpw-form-title">{o.kind === 'door' ? '문' : '창'}</p>
         <label className="dpw-f"><span>폭</span><NumDraft value={o.width} aria-label="문 · 창 폭" title="벽 길이보다 넓게는 들어가지 않습니다" onCommit={n => { const at = seatOpening(o.pos, Math.min(n, len), len); if (at) patchOpen(o.id, at) }} /><em>mm</em></label>
         <label className="dpw-f"><span>벽 시작에서</span><NumDraft value={Math.round(o.pos)} aria-label="벽 시작에서의 거리" title="벽의 시작점에서 문 · 창 가운데까지의 거리. 벽 밖으로는 나가지 않습니다. 평면에서 끌어서 옮길 수도 있습니다" onCommit={n => { const at = seatOpening(n, o.width, len); if (at) patchOpen(o.id, { pos: at.pos }) }} /><em>mm</em></label>
+        {o.kind === 'window' && <>
+          <Coordinate key={o.id + 'sill'} label="창 하단" value={o.sill ?? 900} set={n => {
+            if (n < 0 || n + (o.height ?? 1200) > plan.height) { say('창이 바닥과 천장 사이에 들어가도록 높이를 조정하세요.'); return }
+            patchOpen(o.id, { sill: n })
+          }} />
+          <Coordinate key={o.id + 'height'} label="창 높이" value={o.height ?? 1200} set={n => {
+            if (n < 100 || n + (o.sill ?? 900) > plan.height) { say('창 높이는 100mm 이상이고 천장 안에 들어가야 합니다.'); return }
+            patchOpen(o.id, { height: n })
+          }} />
+          <p className="dpw-form-note">바닥 기준 상단 {openingSize(o, plan.height).sill + openingSize(o, plan.height).h}mm · 입면과 벽 마감 면적에 반영됩니다.</p>
+        </>}
         {o.kind === 'door' && <>
           <label className="dpw-f"><span>높이</span><input className="input xs" inputMode="numeric" placeholder="2100" value={o.height ?? ''} onChange={e => patchOpen(o.id, { height: digits(e.target.value) || undefined }, tag('height'))} /><em>mm</em></label>
           <label className="dpw-f wide"><span>위치</span><input className="input" placeholder="들어가는 실 (예: 창고)" value={o.to ?? ''} onChange={e => patchOpen(o.id, { to: e.target.value }, tag('to'))} /></label>
@@ -792,12 +673,14 @@ export function DesignPlan({ project, base }: { project: DesignProject; base: De
     if (selItem) {
       const it = selItem, tag = (k: string) => `item:${it.id}:${k}`, auto = ITEM_SHAPES.find(([k]) => k === itemShape(it.name))?.[1] ?? '상자'
       return <div className="dpw-form">
+        {modelOf(it) && <Material item={it} patch={data=>patchItems([it.id],data)} />}
         <label className="dpw-f wide"><span>이름</span><input className="input" value={it.name} onChange={e => patchItems([it.id], { name: e.target.value }, tag('name'))} /></label>
-        <label className="dpw-f wide"><span>모양</span><select className="input" value={it.shape ?? ''} title="평면 기호와 3D 모양. 비워 두면 이름으로 알아봅니다" onChange={e => patchItems([it.id], { shape: e.target.value || undefined })}>
-          <option value="">이름으로 알아보기 ({auto})</option>{ITEM_SHAPES.map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select><ShapeIcon shape={itemShape(it.name, it.shape)} /></label>
+        {!it.fixture && <label className="dpw-f wide"><span>모양</span><select className="input" value={it.shape ?? ''} title="평면 기호와 3D 모양. 비워 두면 이름으로 알아봅니다" onChange={e => patchItems([it.id], { shape: e.target.value || undefined })}>
+          <option value="">이름으로 알아보기 ({auto})</option>{ITEM_SHAPES.map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select><ShapeIcon shape={itemShape(it.name, it.shape)} /></label>}
+        {(['x', 'y'] as const).map(k => <Coordinate key={it.id + k} label={k === 'x' ? '부품 X' : '부품 Y'} value={it[k]} set={n => patchItems([it.id], { [k]: n })} />)}
         {(['w', 'd', 'h'] as const).map(k => <label key={k} className="dpw-f"><span>{{ w: '가로', d: '세로', h: '높이' }[k]}</span><NumDraft value={it[k]} clamp={clampSize} aria-label={{ w: '가로', d: '세로', h: '높이' }[k]} title="10 ~ 20,000 mm. 적고 Enter 를 누르거나 칸을 벗어나면 들어갑니다" onCommit={n => patchItems([it.id], { [k]: n })} /><em>mm</em></label>)}
         <label className="dpw-f"><span>바닥에서 높이</span><input className="input xs" inputMode="numeric" placeholder="0" value={it.z ?? ''} title="벽걸이 TV · 상부장처럼 바닥에서 띄운 높이" onChange={e => patchItems([it.id], { z: digits(e.target.value) || undefined }, tag('z'))} /><em>mm</em></label>
-        <label className="dpw-f wide"><span>마감</span><input className="input" list="design-wall-finishes" placeholder="예: WD-01 오크 무늬목" title="재료 번호나 색 낱말을 적으면 평면과 3D 의 색이 바뀝니다" value={it.finish ?? ''} onChange={e => patchItems([it.id], { finish: e.target.value || undefined }, tag('finish'))} /></label>
+        {!it.fixture && <label className="dpw-f wide"><span>마감</span><input className="input" list="design-wall-finishes" placeholder="예: WD-01 오크 무늬목" title="재료 번호나 색 낱말을 적으면 평면과 3D 의 색이 바뀝니다" value={it.finish ?? ''} onChange={e => patchItems([it.id], { finish: e.target.value || undefined }, tag('finish'))} /></label>}
         <label className="dpw-f wide"><span>공종</span><select className="input" value={it.trade_code} title="공종이 비어 있으면 수량표에 들어가지 않습니다" onChange={e => patchItems([it.id], { trade_code: e.target.value })}><option value="">공종 없음 (수량 제외)</option>{base.trades.map(t => <option key={t.code} value={t.code}>{t.name}</option>)}</select></label>
         <label className="dpw-f wide"><span>규격</span><input className="input" placeholder={`W${it.w} D${it.d} H${it.h}`} value={it.spec} onChange={e => patchItems([it.id], { spec: e.target.value }, tag('spec'))} /></label>
         <label className="dpw-f wide"><span>수량 세는 법</span><select className="input" value={it.measure} onChange={e => { const m = e.target.value as PlanItem['measure']; patchItems([it.id], { measure: m, unit: m === 'area' ? 'm2' : m === 'length' ? 'm' : 'EA' }) }}><option value="count">개수로</option><option value="area">바닥 면적(㎡)으로</option><option value="length">길이(m)로</option></select></label>
@@ -824,6 +707,14 @@ export function DesignPlan({ project, base }: { project: DesignProject; base: De
   return (
     <div className="design-block">
       <div ref={root} tabIndex={-1} className={`dpw ${cols}${full ? ' full' : ''}${full === 'css' ? ' full-css' : ''}`}>
+        <div className="trial-actions">
+          <b>{project.name} <small>{revision()? 'V'+revision() : '시작 도면'}</small></b>
+          <Catalog choose={e=>{ setPlacing({ ...e,example:e,unit:'EA',measure:'count' });setTool('item');setNoteDraft(null);setTab('sel'); if(layout==='3d')setLayout('split');revealCanvas() }} />
+          <button onClick={()=>setRenderOpen(true)} disabled={loading||loadFailed}>실사 렌더</button>
+          <button onClick={()=>void reload(false)} disabled={dirty||loading}>팀 최신본</button>
+          <button onClick={()=>document.querySelector('#trial-budget')?.scrollIntoView({behavior:'smooth'})}>물량 · 예비견적 ↓</button>
+        </div>
+        {renderOpen&&<Guard what="실사 렌더"><Suspense fallback={<p>렌더러 로딩 중…</p>}><RenderView plan={plan} close={()=>setRenderOpen(false)}/></Suspense></Guard>}
         <div className="dpw-bar" role="toolbar" aria-label="평면 도구">
           <div className="dpw-tools">
             {TOOLS.map(t => <button type="button" key={t.key} title={`${t.label} — ${t.tip}`} aria-label={t.label} className={`dpw-tool${tool === t.key ? ' on' : ''}`} aria-pressed={tool === t.key} onClick={() => pickTool(t.key)}><t.icon size={13} /><span>{t.label}</span></button>)}
@@ -850,7 +741,6 @@ export function DesignPlan({ project, base }: { project: DesignProject; base: De
           <span className="dpw-gap" />
           {peers.length > 0 && <span className="dpw-peers" title={peers.map(p => p.name).join(', ')}><Users size={13} />지금 보는 사람{peers.slice(0, 4).map(p => <i key={p.id}>{p.name}</i>)}{peers.length > 4 && <i>+{peers.length - 4}</i>}</span>}
           <span className={`dpw-status${saveState === 'error' || loadFailed ? ' err' : ''}`} role="status">{status}{saveState === 'error' && <> — <button type="button" className="dpw-link" onClick={() => void save()}>다시 시도</button></>}{loadFailed && <> — <button type="button" className="dpw-link" onClick={() => setLoadTick(n => n + 1)}>다시 불러오기</button></>}</span>
-          {linkText && <span className={`dpw-status dpw-link-state${link.kind === 'error' ? ' err' : ''}`} style={{ whiteSpace: 'normal', minWidth: 0 }} role="status" title={link.kind === 'done' && link.note ? link.note : '평면의 수량이 바뀌면 마지막으로 고친 뒤 15초 지나 수량표에 반영하고 견적을 다시 계산합니다'}>{linkText}</span>}
           <Button size="sm" kind="outline" disabled={!dirty || loading || loadFailed || saveState === 'saving'} onClick={() => void save()}>지금 저장</Button>
         </div>
 
@@ -863,7 +753,7 @@ export function DesignPlan({ project, base }: { project: DesignProject; base: De
             <label className="dpw-h">{tool === 'door' ? '문' : '창'} 폭 <input className="input xs" inputMode="numeric" value={openW[tool] || ''} onChange={e => setOpenW({ ...openW, [tool]: digits(e.target.value) })} aria-label={tool === 'door' ? '낼 문의 폭' : '낼 창의 폭'} /> mm</label>
             <span>벽을 누르면 그 자리에 {tool === 'door' ? '문' : '창'}이 납니다 · 낸 뒤에는 고르기로 끌어서 옮기고, 오른쪽에서 {tool === 'door' ? '여는 방향 · 경첩 · 종류' : '폭'}를 고칩니다</span>
           </>}
-          {tool === 'item' && placing && <span><b>{placing.name}</b> 놓는 중 — 평면을 누르는 자리마다 놓입니다 · Esc 로 끝냅니다 <button type="button" className="dpw-link" onClick={() => setPlacing(null)}>직접 정해서 놓기</button></span>}
+          {tool === 'item' && placing && <span><b>{placing.name}</b> 놓는 중 — 평면에서 놓을 자리를 누르세요 · Esc 로 끝냅니다 <button type="button" className="dpw-link" onClick={() => setPlacing(null)}>직접 정해서 놓기</button></span>}
           {tool === 'item' && !placing && <div className="dpw-preset" aria-label="놓을 부품">
             <input className="input" value={preset.name} onChange={e => setPreset({ ...preset, name: e.target.value })} placeholder="부품 이름 (예: 진열 집기)" aria-label="부품 이름" />
             <select className="select" value={preset.trade_code} onChange={e => setPreset({ ...preset, trade_code: e.target.value })} aria-label="공종"><option value="">공종</option>{base.trades.map(t => <option key={t.code} value={t.code}>{t.name}</option>)}</select>
@@ -879,9 +769,9 @@ export function DesignPlan({ project, base }: { project: DesignProject; base: De
         </div>
 
         {remote && <div className="dpw-banner" role="status">
-          <span><b>{remote.name ? `${remote.name}님이 방금 평면을 고쳤습니다.` : '다른 곳(다른 사람 · 내 다른 창)에서 평면이 바뀌었습니다.'}</b> {dirty ? '내가 고친 내용은 아직 저장하지 않았습니다. 불러오면 내가 방금 고친 것은 사라지고, 내 작업 유지를 누르면 내 평면으로 덮어씁니다.' : '불러오면 바뀐 평면이 보입니다.'}</span>
-          <Button size="sm" onClick={() => void reload(true)}>불러오기</Button>
-          <Button size="sm" kind="outline" title="알림을 닫고 내가 고친 평면을 저장합니다 (다른 곳에서 바뀐 것은 덮어씁니다)" onClick={keepMine}>내 작업 유지</Button>
+          <span><b>팀 최신본을 확인해 주세요.</b> {dirty ? '같은 요소가 바뀌어 저장을 멈췄습니다. 내 수정은 사본으로 보관할 수 있습니다.' : '평면을 다시 불러오세요.'}</span>
+          {dirty && <Button size="sm" kind="outline" onClick={keepCopy}>내 사본 저장</Button>}
+          <Button size="sm" onClick={() => void reload(true)}>최신본 열기</Button>
         </div>}
 
         <div className="dpw-body">
@@ -918,6 +808,7 @@ export function DesignPlan({ project, base }: { project: DesignProject; base: De
         <datalist id="design-mat-codes">{specs.filter(x => x.book === 'materials' && x.status !== 'dropped' && x.code).map(x => <option key={x.id} value={x.code!}>{x.name}</option>)}</datalist>
       </div>
 
+      <Budget plan={plan} patch={(id,data)=>patchItems([id],data)} />
       <div className="design-plan-qty" aria-label="실별 마감">
         <div className="row wrap">
           <b className="t-bodyb">실별 마감 (실내재료마감표)</b>
@@ -949,7 +840,6 @@ export function DesignPlan({ project, base }: { project: DesignProject; base: De
           <b className="t-bodyb">이 평면의 수량</b>
           <span className="t-cap">{area != null ? `바닥 ${area}㎡ (${(area / 3.3058).toFixed(1)}평)` : '기존 벽이 닫힌 방이 되면 바닥 면적이 나옵니다'}</span>
           <span className="design-gap" />
-          <Button size="sm" title="15초를 기다리지 않고 지금 수량표에 반영하고 견적을 다시 계산합니다" disabled={busy || loading || loadFailed || lines.length === 0 || link.kind === 'running'} onClick={() => void run(async () => { if (!(await save(true))) throw new Error('평면을 아직 저장할 수 없어 수량표에 반영하지 못했습니다. 잠시 뒤 다시 눌러 주세요') }, '수량표에 반영했습니다. 견적도 다시 계산합니다')}>지금 반영</Button>
         </div>
         {lines.length === 0 ? <Empty>새 가벽이나 부품을 그리면 여기에 수량이 모입니다. 기존 벽은 수량에 들어가지 않습니다.</Empty> : (
           <div className="table-wrap"><table className="table">
@@ -957,7 +847,6 @@ export function DesignPlan({ project, base }: { project: DesignProject; base: De
             <tbody>{lines.map((l, i) => <tr key={i}><td className="nowrap strong">{tname(l.trade)}</td><td>{l.item}</td><td className="max">{l.spec}</td><td className="num">{l.qty.toLocaleString('ko-KR')}</td><td>{l.unit}</td><td>{l.section}</td></tr>)}</tbody>
           </table></div>
         )}
-        <p className="t-cap">평면은 고칠 때마다 자동으로 저장되고, 수량이 바뀌면 마지막으로 고친 뒤 15초가 지나 수량표에 반영되어(새 모델 버전) 견적도 다시 계산됩니다. 부품을 옮기기만 하면 수량이 그대로이므로 반영하지 않습니다. '지금 반영'은 기다리지 않고 바로 반영하며, 직접 넣은 수량은 그대로 남습니다. {area != null && project.area_m2 == null ? '면적은 프로젝트에 자동으로 넣지 않습니다(확인 후 직접 입력).' : ''}</p>
       </div>
     </div>
   )
