@@ -11,6 +11,7 @@ import { useRouter } from '../lib/router'
 import { DIVISIONS, projectBrand, TODAY_STATUSES, type ChatRoomSummary, type Division, type Project, type TodayStatus, type WorkLog } from '../lib/types'
 import { QuickLogForm } from '../components/LogForm'
 import { AssignTaskButton } from '../components/AssignTask'
+import { RoomSummaryButton } from '../components/RoomSummary'
 import { continueList } from '../lib/listInput'
 import { AgentTyping, AttachButton, DropHint, MessageList, pastedFiles, useFileDrop } from '../components/ChatMessages'
 import { TABS, useSummary } from '../components/Shell'
@@ -394,6 +395,7 @@ export function QuickChat({ rooms }: { rooms: ChatRoomSummary[] }) {
       <div className="quick-composer">
         <div className="composer-tools">
           <AttachButton onFiles={sendFiles} />
+          <RoomSummaryButton room={room} className="assign-chip" />
           <AssignTaskButton assignee={dmPartner} className="assign-chip" label="지시" title={dmPartner ? `${profileName(dmPartner)}님에게 업무 지시` : '업무 지시'} />
         </div>
         <textarea

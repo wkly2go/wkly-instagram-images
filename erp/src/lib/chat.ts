@@ -187,6 +187,9 @@ function dropDraft<T>(prev: Record<string, T>, id: string) {
   return next
 }
 
+/** 내 비서 창을 '비서' 탭으로 열라고 알리는 이벤트 이름 (대화 요약을 맡긴 뒤) */
+export const ASSISTANT_SHOW = 'wkly-assistant-show'
+
 /** 왼쪽 채팅 칸(빠른 창)에 '이 방을 열어라' 고 알리는 이벤트 이름 · 칸이 아직 안 떴으면 방 번호를 잠깐 맡아 둔다 */
 export const QUICK_OPEN_ROOM = 'wkly-quick-open-room'
 let pendingQuickRoom: string | null = null
