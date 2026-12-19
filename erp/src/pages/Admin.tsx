@@ -2,6 +2,7 @@ import { useDesktopOnly } from '../lib/attendance'
 import { AdminFigmaKey } from '../components/AdminFigmaKey'
 import { AdminNaverMail } from '../components/AdminNaverMail'
 import { AdminConsole } from '../components/AdminConsole'
+import { AdminAutomation } from '../components/AdminAutomation'
 import { Fragment, useState } from 'react'
 import { Pencil } from 'lucide-react'
 import { useAction, useApp, useAsync } from '../lib/app'
@@ -80,6 +81,7 @@ export default function Admin() {
       <AdminReports />
       <CapabilityBoard />
       <SystemStatus overview={data.overview} />
+      <AdminAutomation />
       <PmAgent tokens={data.tokens} approvals={data.approvals} />
       <Members />
       <DesktopAttendance />
