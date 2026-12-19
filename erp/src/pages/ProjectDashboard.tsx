@@ -585,7 +585,7 @@ function Upcoming({ payments, projects, today }: { payments: Payment[]; projects
           const project = projects.find(x => x.id === p.project_id)
           return (
             <Link key={p.id} to={`/projects?view=payments&pid=${p.id}`} className="item-row" style={{ color: 'inherit' }}>
-              <span className={`t-meta ${late ? 't-red' : ''}`} style={{ width: 40 }}>
+              <span className={`t-meta ${late ? 't-red' : ''}`} style={{ minWidth: 40, flex: 'none', whiteSpace: 'nowrap' }}>
                 {shortDate(p.due_date)}
               </span>
               <Badge tone={p.direction === '수금' ? 'blue' : 'gray'}>{p.direction}</Badge>

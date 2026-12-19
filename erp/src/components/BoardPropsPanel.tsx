@@ -1,9 +1,9 @@
 // 화이트보드 오른쪽 속성 패널 — 피그마 차례 그대로: 정렬 · 위치 · 레이아웃 · 외형 · 글씨체 · 채우기 · 외곽선
 // (2026-11-29 대표 '피그마와 동일한 사용자 환경을 만들어' · 계산은 lib/boardProps.ts)
-import { AlignCenter, AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignLeft, AlignRight, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround, SlidersHorizontal } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { AlignCenter, AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignLeft, AlignRight, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround, SlidersHorizontal, Columns3, Rows3 } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import { BOARD_FONT } from '../lib/boardFonts'
-import { FONT_SIZES, alignTo, boxOf, distribute, editable, fontSizeOf, isColor, moveTo, resizeTo, setFontSize, setShapeStyle, setTextStyle, styleOf, type Align, type PEl } from '../lib/boardProps'
+import { FONT_SIZES, alignTo, angleOf, boxOf, distribute, editable, fontSizeOf, gapOf, isColor, moveTo, resizeTo, rotateTo, setFontSize, setShapeStyle, setTextStyle, stack, styleOf, type Align, type PEl } from '../lib/boardProps'
 
 type Edit = (fn: (els: readonly PEl[], ids: readonly string[]) => readonly PEl[]) => void
 const FAMILIES: { id: number; name: string }[] = [
@@ -16,6 +16,10 @@ export function BoardPropsPanel({ all, ids, selKey, frame, edit, more, onMore }:
   if (!b) return null
   const ox = frame ? frame.x : 0, oy = frame ? frame.y : 0          // 프레임 안이면 프레임 왼쪽 위가 0,0 (피그마와 같음)
   const fs = fontSizeOf(all, ids)
+  const ang = angleOf(all, ids)
+  // 쌓기 간격: 지금 틈이 고르면 그 값, 아니면 마지막에 쓴 값 (피그마 자동 레이아웃의 '간격')
+  const [gap, setGap] = useState(16)
+  const gapNow = gapOf(all, ids, 'h') ?? gapOf(all, ids, 'v') ?? gap
   const st = styleOf(all, ids)
   const bold = st.fontFamily === BOARD_FONT.bold
   const stop = (e: React.KeyboardEvent) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); e.stopPropagation() }
@@ -57,10 +61,20 @@ export function BoardPropsPanel({ all, ids, selKey, frame, edit, more, onMore }:
         {num('W', '가로 크기', Math.round(b.width), n => edit((els, s) => resizeTo(els, s, { width: n })), { min: 1 })}
         {num('H', '세로 크기', Math.round(b.height), n => edit((els, s) => resizeTo(els, s, { height: n })), { min: 1 })}
       </div>)}
-      {sec('외형', <div className="bpp-row">
-        {num('불투명도', '불투명도 (0 ~ 100)', st.opacity, n => edit((els, s) => setShapeStyle(els, s, { opacity: n })), { min: 0, max: 100, unit: '%' })}
-        {st.radius !== undefined && num('모서리', '모서리 반경 (0 = 각짐)', st.radius, n => edit((els, s) => setShapeStyle(els, s, { radius: n })), { min: 0 })}
+      {ids.length > 1 && sec('쌓기', <div className="bpp-row">
+        {num('간격', '요소 사이 간격 — 정한 간격으로 한 줄 · 한 칸에 가지런히 (피그마 자동 레이아웃처럼)', gapNow, n => setGap(Math.max(0, Math.min(2000, Math.round(n)))), { min: 0, max: 2000 })}
+        <span className="bpp-icons">
+          <button type="button" className="icon-btn" title={`가로로 쌓기 — 간격 ${gapNow} · 위를 맞춤`} aria-label="가로로 쌓기" onClick={() => edit((els, s) => stack(els, s, 'h', gapNow))}><Columns3 size={14} /></button>
+          <button type="button" className="icon-btn" title={`세로로 쌓기 — 간격 ${gapNow} · 왼쪽을 맞춤`} aria-label="세로로 쌓기" onClick={() => edit((els, s) => stack(els, s, 'v', gapNow))}><Rows3 size={14} /></button>
+        </span>
       </div>)}
+      {sec('외형', <>
+        <div className="bpp-row">
+          {num('불투명도', '불투명도 (0 ~ 100)', st.opacity, n => edit((els, s) => setShapeStyle(els, s, { opacity: n })), { min: 0, max: 100, unit: '%' })}
+          {st.radius !== undefined && num('모서리', '모서리 반경 (0 = 각짐)', st.radius, n => edit((els, s) => setShapeStyle(els, s, { radius: n })), { min: 0 })}
+        </div>
+        {ang !== undefined && <div className="bpp-row">{num('회전', '회전 각도 (0 ~ 359도 · 시계 방향)', ang, n => edit((els, s) => rotateTo(els, s, n)), { min: -360, max: 360, unit: '°' })}<span className="bpp-fill" /></div>}
+      </>)}
       {fs !== undefined && sec('글씨체', <>
         <select className="bpp-select" aria-label="글꼴" value={st.fontFamily == null ? '' : String(bold ? BOARD_FONT.regular : st.fontFamily)} onChange={e => edit((els, s) => setTextStyle(els, s, { fontFamily: Number(e.target.value) }))}>
           {st.fontFamily === null && <option value="">여러 글꼴</option>}

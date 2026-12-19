@@ -184,3 +184,51 @@ export function setTextStyle<T extends PEl>(els: readonly T[], ids: readonly str
   })
   return changed ? next : els
 }
+
+// ── 2026-12-19 피그마식 보강: 회전 각도 · 간격을 정해 쌓기(자동 레이아웃의 '가지런히') ─────────────
+const DEG = 180 / Math.PI
+/** 고른 것의 회전 각도(도 · 0~359) — 서로 다르면 null, 없으면 undefined */
+export function angleOf(els: readonly PEl[], ids: readonly string[]): number | null | undefined {
+  const vals = editable(els, ids).map(e => ((Math.round((Number((e as { angle?: number }).angle) || 0) * DEG) % 360) + 360) % 360)
+  return vals.length === 0 ? undefined : vals.every(v => v === vals[0]) ? vals[0] : null
+}
+/** 회전 각도를 도 단위로 (도형 안의 글도 함께) */
+export function rotateTo<T extends PEl>(els: readonly T[], ids: readonly string[], deg: number, now = Date.now()): readonly T[] {
+  if (!Number.isFinite(deg)) return els
+  const want = ((((Math.round(deg) % 360) + 360) % 360) / DEG)
+  const s = withBound(els, editable(els, ids))
+  let changed = false
+  const next = els.map(e => {
+    if (!s.has(e.id) || e.isDeleted) return e
+    if (Math.abs((Number((e as { angle?: number }).angle) || 0) - want) < 0.0005) return e
+    changed = true
+    return bump(e, { angle: want } as Partial<PEl>, now)
+  })
+  return changed ? next : els
+}
+/** 간격을 정해 한 줄(가로) · 한 칸(세로)로 쌓기 — 지금 놓인 순서대로, 첫 요소 자리에서 시작 · 가로면 위를, 세로면 왼쪽을 맞춤 (2개 이상) */
+export function stack<T extends PEl>(els: readonly T[], ids: readonly string[], axis: 'h' | 'v', gap: number, now = Date.now()): readonly T[] {
+  const picked = editable(els, ids)
+  if (picked.length < 2 || !Number.isFinite(gap)) return els
+  const g = Math.max(0, Math.min(2000, Math.round(gap)))
+  const sorted = [...picked].sort((a, b) => (axis === 'h' ? a.x - b.x || a.y - b.y : a.y - b.y || a.x - b.x))
+  const edge = axis === 'h' ? Math.min(...sorted.map(e => e.y)) : Math.min(...sorted.map(e => e.x))
+  const move = new Map<string, { dx: number; dy: number }>()
+  let at = axis === 'h' ? sorted[0].x : sorted[0].y
+  for (const e of sorted) {
+    const dx = axis === 'h' ? at - e.x : edge - e.x, dy = axis === 'h' ? edge - e.y : at - e.y
+    if (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) move.set(e.id, { dx, dy })
+    at += (axis === 'h' ? e.width : e.height) + g
+  }
+  if (!move.size) return els
+  return els.map(e => { const m = move.get(e.id) ?? (e.containerId ? move.get(e.containerId) : undefined); return m && !e.isDeleted ? bump(e, { x: e.x + m.dx, y: e.y + m.dy }, now) : e })
+}
+/** 고른 것들 사이 틈(가로 · 세로)이 모두 같으면 그 값 — 쌓기 칸의 기본값 */
+export function gapOf(els: readonly PEl[], ids: readonly string[], axis: 'h' | 'v'): number | null {
+  const picked = editable(els, ids)
+  if (picked.length < 2) return null
+  const pos = (e: PEl) => (axis === 'h' ? e.x : e.y), len = (e: PEl) => (axis === 'h' ? e.width : e.height)
+  const sorted = [...picked].sort((a, b) => pos(a) - pos(b))
+  const gaps = sorted.slice(1).map((e, i) => Math.round(pos(e) - pos(sorted[i]) - len(sorted[i])))
+  return gaps.every(v => v === gaps[0]) && gaps[0] >= 0 ? gaps[0] : null
+}

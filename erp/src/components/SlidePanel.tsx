@@ -2,10 +2,10 @@
 //  - 번호 · 이름 · 누르면 그 슬라이드로 · 앞뒤로 옮기기 · 복제 · 지우기 · 새 슬라이드 · 글 상자 · 파일 넣기 · 발표
 //  - 그림 미리보기는 render 가 돌려준 주소를 한 번만 그림(슬라이드가 바뀌면 다시)
 import { useEffect, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, Copy, FileUp, Play, Plus, Trash2, Type, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Copy, FileUp, Layers, Play, Plus, Trash2, Type, X } from 'lucide-react'
 import { pageLabel, type PageBox } from '../lib/boardPages'
 
-export function SlidePanel({ pages, current, readOnly, onGo, onMove, onDuplicate, onDelete, onNew, onText, onFiles, onPresent, onClose, thumb, busy }: {
+export function SlidePanel({ pages, current, readOnly, onGo, onMove, onDuplicate, onDelete, onNew, onText, onFiles, onPresent, onClose, onLayers, thumb, busy }: {
   pages: PageBox[]
   current: string | null
   readOnly: boolean
@@ -18,6 +18,8 @@ export function SlidePanel({ pages, current, readOnly, onGo, onMove, onDuplicate
   onFiles: () => void
   onPresent: (from: number) => void
   onClose: () => void
+  /** 레이어 목록으로 바꾸기 (피그마 왼쪽 칸 · 2026-12-19) */
+  onLayers?: () => void
   /** 슬라이드 그림 (작은 JPEG 주소) */
   thumb: (id: string) => Promise<string | null>
   busy: string
@@ -47,6 +49,7 @@ export function SlidePanel({ pages, current, readOnly, onGo, onMove, onDuplicate
       <div className="slide-panel-head">
         <b>슬라이드 {pages.length}</b>
         <button type="button" className="icon-btn" onClick={() => onPresent(curIdx)} disabled={!pages.length} title="발표 — 지금 슬라이드부터 화면 가득 (← → 로 넘김 · Esc 끝)" aria-label="발표"><Play size={14} /></button>
+        {onLayers && <button type="button" className="icon-btn" onClick={onLayers} title="레이어 목록 — 요소를 이름으로 고르고 순서 · 잠금 (피그마 왼쪽 칸처럼)" aria-label="레이어 목록"><Layers size={14} /></button>}
         <button type="button" className="icon-btn" onClick={onClose} title="슬라이드 목록 닫기" aria-label="슬라이드 목록 닫기"><X size={14} /></button>
       </div>
       {!readOnly && <div className="slide-panel-tools">

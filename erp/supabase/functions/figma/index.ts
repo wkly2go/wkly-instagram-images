@@ -60,7 +60,9 @@ async function readFile(tk: string, row: Row, force: boolean) {
   }
   const top = framesOf(file.document as Parameters<typeof framesOf>[0])
   const frames = expandSections(top, await sectionKids(tk, row.file_key, top.filter(f => f.type === 'SECTION').map(f => f.id)))
-  const lastModified = file.lastModified ?? touched
+  // 둘 중 늦은 시각을 적음 — 피그마의 '마지막으로 만진 시각'(meta)이 파일의 lastModified 보다 늦은 파일은
+  // 예약(30분)마다 '바뀜'으로 보여 매번 통째로 다시 읽고 있었음 (2026-12-19 점검)
+  const lastModified = [file.lastModified, touched].filter((v): v is string => !!v).sort((x, y) => Date.parse(x) - Date.parse(y)).pop() ?? null
   await sb.from('project_figma').update({
     title: (file.name ?? '').slice(0, 200), frames, thumb_path: thumb, checked_at: new Date().toISOString(), sync_error: null,
   }).eq('id', row.id)
@@ -342,16 +344,27 @@ Deno.serve(async req => {
       }
       return json({ ok: true, id: ins.data.id })
     }
+    // 화이트보드 ↔ 피그마 연결(2026-12-19): 파일이 마지막으로 바뀐 시각만 가볍게 (한 번에 6개 · 저장하지 않음)
+    if (action === 'probe') {
+      const keys = [...new Set((Array.isArray(body.keys) ? body.keys : []).map(k => String(k)).filter(k => /^[0-9A-Za-z]{10,60}$/.test(k)))].slice(0, 6)
+      const tk = await token()
+      const touched: Record<string, string | null> = {}
+      for (const k of keys) {
+        const meta = await figma<{ file?: { last_touched_at?: string } }>(tk, `files/${k}/meta`).catch(() => null)
+        touched[k] = meta?.file?.last_touched_at ?? null
+      }
+      return json({ ok: true, touched })
+    }
     // 주소만으로 (프로젝트에 연결하지 않은 파일도) — 읽기만 · 저장하지 않음
     if (typeof body.url === 'string' && (action === 'outline' || action === 'content')) {
       const parsed = parseFigmaUrl(body.url)
       if (!parsed) throw new Fail('피그마 · 피그잼 주소가 아닙니다. 파일에서 ‘링크 복사’한 주소를 넣어 주세요.')
       const tk = await token()
       if (action === 'content') return json({ ok: true, ...(await frameContent(tk, { file_key: parsed.key } as Row, cleanNodeIds(body.node_ids))) })
-      const file = await figma<{ name?: string; document?: unknown }>(tk, `files/${parsed.key}?geometry=omit&depth=${parsed.kind === 'slides' ? 4 : 2}`)
+      const file = await figma<{ name?: string; lastModified?: string; document?: unknown }>(tk, `files/${parsed.key}?geometry=omit&depth=${parsed.kind === 'slides' ? 4 : 2}`)
       const top = framesOf(file.document as Parameters<typeof framesOf>[0])
       const frames = expandSections(top, await sectionKids(tk, parsed.key, top.filter(f => f.type === 'SECTION').map(f => f.id)))
-      return json({ ok: true, key: parsed.key, kind: parsed.kind, title: (file.name ?? '').slice(0, 200), frames, node: parsed.nodeId })
+      return json({ ok: true, key: parsed.key, kind: parsed.kind, title: (file.name ?? '').slice(0, 200), frames, node: parsed.nodeId, modified: file.lastModified ?? null })
     }
     const id = String(body.id ?? '')
     const { data: row } = await sb.from('project_figma').select('id,project_id,file_key,kind,last_modified,thumb_path').eq('id', id).maybeSingle()
