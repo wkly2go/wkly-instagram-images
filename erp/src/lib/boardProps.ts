@@ -207,7 +207,7 @@ export function rotateTo<T extends PEl>(els: readonly T[], ids: readonly string[
   return changed ? next : els
 }
 /** 간격을 정해 한 줄(가로) · 한 칸(세로)로 쌓기 — 지금 놓인 순서대로, 첫 요소 자리에서 시작 · 가로면 위를, 세로면 왼쪽을 맞춤 (2개 이상) */
-export function stack<T extends PEl>(els: readonly T[], ids: readonly string[], axis: 'h' | 'v', gap: number, now = Date.now()): readonly T[] {
+export function stack<T extends PEl>(els: readonly T[], ids: readonly string[], axis: 'h' | 'v', gap: number, now = Date.now(), keepCross = false): readonly T[] {
   const picked = editable(els, ids)
   if (picked.length < 2 || !Number.isFinite(gap)) return els
   const g = Math.max(0, Math.min(2000, Math.round(gap)))
@@ -216,7 +216,8 @@ export function stack<T extends PEl>(els: readonly T[], ids: readonly string[], 
   const move = new Map<string, { dx: number; dy: number }>()
   let at = axis === 'h' ? sorted[0].x : sorted[0].y
   for (const e of sorted) {
-    const dx = axis === 'h' ? at - e.x : edge - e.x, dy = axis === 'h' ? edge - e.y : at - e.y
+    // keepCross: 간격만 바꿈 — 줄(칸) 방향 자리만 옮기고 위 · 왼쪽 맞춤은 건드리지 않음
+    const dx = axis === 'h' ? at - e.x : keepCross ? 0 : edge - e.x, dy = axis === 'h' ? (keepCross ? 0 : edge - e.y) : at - e.y
     if (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) move.set(e.id, { dx, dy })
     at += (axis === 'h' ? e.width : e.height) + g
   }

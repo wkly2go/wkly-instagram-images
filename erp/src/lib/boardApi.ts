@@ -4,7 +4,7 @@
 //  - 사진은 비공개 보관함 project-boards · 같은 보드를 연 사람끼리 '저장함' · 접속 표시 (방송 주제 board:<id>)
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ApiError } from './api'
-import { boardTitle, readScene, type BoardScene } from './board'
+import { boardTitle, readScene, readWithFallback, stalePreviews, withCount, type BoardScene } from './board'
 import { openCursorRoom, type CursorRoom, type CursorRoomOn } from './boardCursors'
 
 export interface ProjectBoard {
@@ -71,27 +71,30 @@ const fail = (e: { message: string; code?: string } | null) => {
 }
 const COLS = 'id,project_id,is_template,title,version,created_by,updated_by,created_at,updated_at'
 
-const withCount = (rows: unknown) => ((rows ?? []) as (ProjectBoard & { elements?: { isDeleted?: boolean }[] | null })[]).map(({ elements, ...b }) => ({
-  ...b, count: Array.isArray(elements) ? elements.filter(e => !e?.isDeleted).length : 0,
-}))
+/** 목록에서 받는 칸: 요소 수는 서버 계산 칸(board_live_count · 2026-12-19) — 그림 전체를 받지 않음 */
+const LIST_COLS = `${COLS},count:board_live_count`
+const OLD_LIST_COLS = `${COLS},scene->elements`
+type ListResult = { data: unknown; error: { message: string; code?: string } | null }
+/** 목록 읽기: 새 칸으로 먼저 · 서버에 그 칸이 아직 없거나 요청이 거절되면 예전 방식(그림의 요소를 받아 셈)으로 한 번 더 */
+async function listWithCount(run: (cols: string) => PromiseLike<ListResult>): Promise<ProjectBoard[]> {
+  const r = await readWithFallback([() => run(LIST_COLS), () => run(OLD_LIST_COLS)])
+  fail(r.error)
+  return withCount((r.data ?? []) as (ProjectBoard & { elements?: { isDeleted?: boolean }[] | null })[])
+}
 
 export function createSupabaseBoardApi(sb: SupabaseClient): BoardApi {
   return {
     async listBoards(projectId) {
-      const q = sb.from('project_boards').select(`${COLS},scene->elements`).eq('is_template', false)
-      const r = await (projectId ? q.eq('project_id', projectId) : q.is('project_id', null)).order('updated_at', { ascending: false })
-      fail(r.error)
-      return withCount(r.data)
+      return listWithCount(cols => {
+        const q = sb.from('project_boards').select(cols).eq('is_template', false)
+        return (projectId ? q.eq('project_id', projectId) : q.is('project_id', null)).order('updated_at', { ascending: false })
+      })
     },
     async listBoardTemplates() {
-      const r = await sb.from('project_boards').select(`${COLS},scene->elements`).eq('is_template', true).order('title')
-      fail(r.error)
-      return withCount(r.data)
+      return listWithCount(cols => sb.from('project_boards').select(cols).eq('is_template', true).order('title'))
     },
     async listAllBoards() {
-      const r = await sb.from('project_boards').select(`${COLS},scene->elements`).order('updated_at', { ascending: false }).limit(300)
-      fail(r.error)
-      return withCount(r.data)
+      return listWithCount(cols => sb.from('project_boards').select(cols).order('updated_at', { ascending: false }).limit(300))
     },
     async copyBoard(srcId, target) {
       const r = await sb.rpc('board_copy', { p_src: srcId, p_project: target.projectId, p_title: boardTitle(target.title), p_template: !!target.template })
@@ -150,6 +153,16 @@ export function createSupabaseBoardApi(sb: SupabaseClient): BoardApi {
       const up = await sb.storage.from('project-boards').upload(path, blob, { contentType: 'image/jpeg', upsert: false })
       if (up.error) throw new ApiError(up.error.message)
       fail((await sb.rpc('board_preview_put', { p_id: id, p_path: path, p_version: version, p_page: page })).error)
+      // 지난 미리보기는 지움 — 보드를 열 때마다 한 장씩 쌓였음 (지울 권한이 없는 서버면 그대로 둠 · 붙인 사진은 건드리지 않음)
+      try {
+        const [cur, old] = await Promise.all([
+          sb.from('project_boards').select('preview_path').eq('id', id).maybeSingle(),
+          sb.storage.from('project-boards').list(id, { search: 'preview-', limit: 100 }),
+        ])
+        const keep = ((cur.data as { preview_path?: string | null } | null)?.preview_path ?? '').slice(id.length + 1)
+        const drop = stalePreviews((old.data ?? []).map(o => o.name), path.slice(id.length + 1), keep)
+        if (drop.length) await sb.storage.from('project-boards').remove(drop.map(n => `${id}/${n}`))
+      } catch { /* 다음에 올릴 때 다시 */ }
     },
     async uploadBoardFile(path, blob) {
       const r = await sb.storage.from('project-boards').upload(path, blob, { contentType: blob.type || 'image/png', upsert: false })
@@ -209,6 +222,8 @@ function memoryBoardApi(): BoardApi {
   // 시험 도구가 넣어 둔 그림(AI 연결이 만든 요소가 편집기에서 제대로 그려지는지 확인용)
   const fx = (globalThis as { __WKLY_BOARD_FIXTURE?: BoardScene }).__WKLY_BOARD_FIXTURE
   if (fx) boards.set('harness-ai', { board: { id: 'harness-ai', project_id: (globalThis as { __WKLY_BOARD_FIXTURE_PROJECT?: string }).__WKLY_BOARD_FIXTURE_PROJECT ?? null, title: '[시험] AI 가 그린 보드', version: 1, created_by: null, updated_by: null, created_at: now(), updated_at: now() }, scene: fx })
+  // 두 화면 동시 편집 시험: 시험 도구가 '서버' 하나를 두 브라우저에 함께 물림 (읽기 · 버전 확인 · 버전이 맞을 때만 저장 — 운영의 board_save 와 같은 약속)
+  const remote = (globalThis as { __WKLY_BOARD_REMOTE?: { get(id: string): Promise<{ scene: unknown; version: number } | null>; version(id: string): Promise<number | null>; save(id: string, scene: BoardScene, version: number): Promise<{ ok: boolean; version: number; scene?: unknown }> } }).__WKLY_BOARD_REMOTE
   ;(globalThis as { __WKLY_BOARD_OUTSIDE_SAVE?: (id: string, scene: BoardScene) => void }).__WKLY_BOARD_OUTSIDE_SAVE = (id, scene) => { const b = boards.get(id); if (b) { b.scene = scene; b.board = { ...b.board, version: b.board.version + 1 } } }
   return {
     async listBoards(projectId) { return [...boards.values()].filter(b => !b.board.is_template && b.board.project_id === projectId).map(b => ({ ...b.board, count: b.scene.elements.length })) },
@@ -220,10 +235,14 @@ function memoryBoardApi(): BoardApi {
       boards.set(board.id, { board, scene: src ? JSON.parse(JSON.stringify(src.scene)) : { elements: [], files: {} } })
       return board.id
     },
-    async boardVersion(id) { return boards.get(id)?.board.version ?? null },
+    async boardVersion(id) { return remote ? remote.version(id) : boards.get(id)?.board.version ?? null },
     async boardFigmaLinks(id) { return boards.get(id)?.board.figma_links ?? [] },
     async setBoardFigmaLinks(id, links) { const b = boards.get(id); if (b) b.board = { ...b.board, figma_links: links } },
-    async getBoard(id) { const b = boards.get(id); return b ? { board: { ...b.board, live_key: 'f'.repeat(64) }, scene: b.scene } : null },
+    async getBoard(id) {
+      const b = boards.get(id)
+      if (remote && b) { const r = await remote.get(id); return r ? { board: { ...b.board, version: r.version, live_key: 'f'.repeat(64) }, scene: readScene(r.scene) } : null }
+      return b ? { board: { ...b.board, live_key: 'f'.repeat(64) }, scene: b.scene } : null
+    },
     // 화면 확인용: 지어낸 [시험] 상대 커서 두 개가 천천히 움직임
     watchCursors(_k, _who, on) {
       let n = 0
@@ -241,6 +260,7 @@ function memoryBoardApi(): BoardApi {
     async saveBoard(id, scene, version) {
       const b = boards.get(id)
       if (!b) throw new ApiError('없음')
+      if (remote) { const r = await remote.save(id, scene, version); return r.ok ? { ok: true, version: r.version } : { ok: false, version: r.version, scene: readScene(r.scene), updated_by_name: '다른 화면' } }
       if (b.board.version !== version) return { ok: false, version: b.board.version, scene: b.scene, updated_by_name: '팀원' }
       b.scene = scene; b.board.version++; b.board.updated_at = now()
       return { ok: true, version: b.board.version }

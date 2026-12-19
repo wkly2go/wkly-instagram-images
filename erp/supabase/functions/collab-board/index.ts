@@ -4,7 +4,7 @@
 //  - 외부인이 보낸 그림은 board.ts 규칙으로 걸러 저장 · 저장하면 같은 보드를 연 팀원 화면에 방송(board:<id>)
 //  - 팀원 쪽 공유 설정은 표 collab_room_boards 를 DB 권한(RLS)으로 바로. 외부로 아무것도 보내지 않음
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
-import { cleanGuestScene, guestFilePathOk, scenePaths, GUEST_FILE_EXT } from './board.ts'
+import { cleanGuestScene, guestFilePathOk, scenePaths, wouldWipe, GUEST_FILE_EXT } from './board.ts'
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -102,6 +102,7 @@ async function run(action: string, b: Record<string, unknown>, key: string) {
     if (cur.version !== version) return await conflict(cur as Cur)
     let scene
     try { scene = cleanGuestScene(b.scene, board.id, scenePaths(cur.scene)) } catch (e) { throw new Fail(400, e instanceof Error ? e.message : '저장하지 못했습니다.') }
+    if (wouldWipe(cur.scene, scene)) throw new Fail(400, '빈 그림으로 덮어쓰지 않았습니다. 보드 내용은 그대로입니다.')
     const { data: won } = await sb.from('project_boards').update({ scene, version: version + 1, updated_by: null, guest_editor: guest.name.slice(0, 80), updated_at: new Date().toISOString() }).eq('id', board.id).eq('version', version).select('version')
     if (!won?.length) {
       const { data: now } = await sb.from('project_boards').select('scene,version,guest_editor,updated_by').eq('id', board.id).single()

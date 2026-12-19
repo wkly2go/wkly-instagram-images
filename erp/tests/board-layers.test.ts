@@ -87,4 +87,12 @@ test('쌓기: 정한 간격으로 가로 한 줄(위 맞춤) · 세로 한 칸(�
   assert.deepEqual(vy, { c: [0, 0], a: [0, 48], b: [0, 96] })
   assert.equal(gapOf(els, ['a', 'b', 'c'], 'h'), null)
   assert.equal(stack(els, ['a'], 'h', 10), els)
+  // 간격만 바꾸기(keepCross): 줄 방향 자리만 옮기고 세로 자리는 그대로 — 속성 칸에 간격을 적을 때
+  const row = [p('a', { x: 0, y: 10 }), p('b', { x: 140, y: 50 }), p('c', { x: 280, y: 0 })]
+  assert.equal(gapOf(row, ['a', 'b', 'c'], 'h'), 40)
+  const tight = stack(row, ['a', 'b', 'c'], 'h', 12, 1, true)
+  assert.deepEqual(Object.fromEntries(tight.map(e => [e.id, [e.x, e.y]])), { a: [0, 10], b: [112, 50], c: [224, 0] })
+  assert.equal(gapOf(tight, ['a', 'b', 'c'], 'h'), 12)
+  const col = stack([p('a', { x: 5, y: 0 }), p('b', { x: 30, y: 150 })], ['a', 'b'], 'v', 0, 1, true)
+  assert.deepEqual(col.map(e => [e.x, e.y]), [[5, 0], [30, 40]])
 })

@@ -5,6 +5,9 @@ export const GUEST_BOARD_MAX_BYTES = 3_800_000
 export const GUEST_BOARD_MAX_ELEMENTS = 12_000
 export const GUEST_FILE_EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' }
 
+/** 보드에 넣을 수 있는 웹 임베드 주소: 영상 · 피그마만 (화면 src/lib/board.ts EMBED_OK 와 같아야 함 — 시험이 확인) */
+export const EMBED_OK = /^https:\/\/([a-z0-9-]+\.)*(youtube\.com|youtu\.be|vimeo\.com|figma\.com)\//i
+
 export interface FileRef { id: string; mimeType: string; path: string; created: number }
 export interface Scene { elements: Record<string, unknown>[]; files: Record<string, FileRef>; background?: string }
 
@@ -36,6 +39,12 @@ export function cleanGuestScene(raw: unknown, boardId: string, known: Set<string
     const el = e as Record<string, unknown>
     if (typeof el.id !== 'string' || !el.id || el.id.length > 80 || typeof el.version !== 'number') continue
     if (el.link != null && !(typeof el.link === 'string' && /^https?:\/\//i.test(el.link) && el.link.length <= 2000)) el.link = null
+    // 웹 페이지 틀: 만든 HTML(generationData)은 편집기가 그 안의 스크립트를 돌리므로 받지 않고, 임베드 주소는 영상 · 피그마만 (2026-12-19)
+    if (el.customData && typeof el.customData === 'object' && 'generationData' in (el.customData as object)) {
+      const { generationData: _drop, ...rest } = el.customData as Record<string, unknown>
+      el.customData = rest
+    }
+    if (el.type === 'embeddable' && !(typeof el.link === 'string' && EMBED_OK.test(el.link))) el.link = null
     elements.push(el)
   }
   const files: Record<string, FileRef> = {}
@@ -50,4 +59,11 @@ export function cleanGuestScene(raw: unknown, boardId: string, known: Set<string
   const scene: Scene = { elements, files, ...(typeof o.background === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(o.background) ? { background: o.background } : {}) }
   if (new TextEncoder().encode(JSON.stringify(scene)).length > GUEST_BOARD_MAX_BYTES) throw new Error('보드가 너무 큽니다. 요소를 줄인 뒤 다시 저장해 주세요.')
   return scene
+}
+
+/** 내용이 있는 보드를 요소가 하나도 없는 그림으로 덮어쓰려는지 — 화면이 닫히며 빈 그림을 보낸 경우 (2026-12-19 · DB board_save 와 같은 검사) */
+export function wouldWipe(current: unknown, next: Scene): boolean {
+  if (next.elements.length) return false
+  const els = current && typeof current === 'object' ? (current as { elements?: unknown }).elements : null
+  return Array.isArray(els) && els.some(e => !!e && typeof e === 'object' && !(e as { isDeleted?: unknown }).isDeleted)
 }

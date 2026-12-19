@@ -148,3 +148,24 @@ export function frameOfSelection(els: readonly FEl[], ids: readonly string[]): s
   const only = fids.size === 1 ? [...fids][0] : ''
   return only && els.some(e => e.id === only && isFrame(e)) ? only : null
 }
+
+/** Excalidraw 의 뼈대 변환은 프레임 자리가 0 이면(x 나 y) '안 적은 것'으로 보고 안에 든 것에 맞춰 다시 잡는다(`x || 안의 것 − 10`)
+ *  → 첫 줄(y = 0) · 첫 칸(x = 0)에 놓은 슬라이드가 10px 밀리거나 안의 내용과 어긋났음. 변환한 뒤 뼈대에 적은 자리 · 크기로 되돌린다
+ *  프레임끼리의 순서는 변환해도 그대로라 순서로 맞춤 (id 를 새로 만드는 변환도 됨 · 수가 다르면 건드리지 않음) */
+export function keepFrameBoxes<T extends { type: string; x: number; y: number; width: number; height: number }>(converted: readonly T[], skeleton: readonly unknown[]): T[] {
+  const isF = (t: unknown) => t === 'frame' || t === 'magicframe'
+  const want = (skeleton as ({ type?: string; x?: number; y?: number; width?: number; height?: number } | null)[]).filter(s => isF(s?.type))
+  const got = converted.filter(e => isF(e.type))
+  if (!want.length || want.length !== got.length) return converted as T[]
+  const fix = new Map<T, { x: number; y: number; width: number; height: number }>()
+  got.forEach((e, i) => {
+    const w = want[i]!
+    const b = {
+      x: typeof w.x === 'number' ? w.x : e.x, y: typeof w.y === 'number' ? w.y : e.y,
+      width: typeof w.width === 'number' && w.width > 0 ? w.width : e.width, height: typeof w.height === 'number' && w.height > 0 ? w.height : e.height,
+    }
+    if (b.x !== e.x || b.y !== e.y || b.width !== e.width || b.height !== e.height) fix.set(e, b)
+  })
+  return fix.size ? converted.map(e => { const b = fix.get(e); return b ? { ...e, ...b } : e }) : (converted as T[])
+}
+
