@@ -199,3 +199,12 @@ export function flattenFrame(root: FNode, max = 2500): { els: FlatEl[]; truncate
   }
   return { els, truncated }
 }
+
+/** 피그마가 403 으로 거절했을 때 사람에게 보일 글 — 'File not exportable' 은 열쇠 문제가 아니라
+ *  파일 주인이 '보는 사람은 복사 · 공유 · 내보내기 못 함'으로 막아 둔 것 (2026-12-19 포켓몬 협업 파일) */
+export function refusalMessage(body: string): string {
+  if (/not exportable/i.test(body)) {
+    return '이 피그마 파일은 주인이 ‘보는 사람은 복사 · 내보내기 못 함’으로 막아 두어 읽을 수 없습니다. 파일 주인에게 그 설정을 풀어 달라고 하거나 편집 권한을 받아 주세요.'
+  }
+  return '피그마가 거절했습니다. 열쇠가 만료됐거나 이 파일을 볼 권한이 없습니다.'
+}
