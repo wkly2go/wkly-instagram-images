@@ -23,17 +23,60 @@ export interface FigmaLink {
   /** 피그마가 바뀌면 보드를 열어 둔 화면이 저절로 맞춤 */
   auto: boolean
   by?: string | null
+  /** 피그마 요청 한도에 걸렸을 때: 이 시각(ISO)까지 저절로 맞추지 않음 */
+  hold?: string | null
+  /** 여러 화면이 같은 변경을 동시에 받아 오지 않게: 지금 맞추고 있는 화면 */
+  claim?: { by: string; at: string } | null
 }
 
 export interface LinkFrame { id: string; name: string; type: string; page: string; w: number; h: number }
 
 /** 한 번에 잇는 프레임 수 (요소 · 그림이 많아 저장이 무거워지지 않게) */
 export const LINK_MAX_FRAMES = 30
-/** 저절로 맞추는 최소 간격 (피그마에서 계속 고치는 동안 쉬지 않고 받아 오지 않게) */
-export const LINK_AUTO_GAP_MS = 10 * 60_000
+/** 실시간 맞추기(2026-12-19): 피그마 공개 API 에는 '바뀌면 바로 알려 주는' 길이 없음(알림 webhook 은 편집이 멈춘 뒤 최대 30분).
+ *  그래서 보드를 열어 둔 화면이 가벼운 '마지막으로 만진 시각'을 자주 묻고(probeEvery), 바뀌었으면 바로 받아 옴.
+ *  내용 읽기는 피그마가 분당 10번 안팎만 허용(좌석 · 요금제에 따라 다름)하므로 프레임 수에 맞춰 간격을 둠(liveGap). */
+export const LIVE_NODES_PER_CALL = 3
+/** 한 번 맞추는 데 드는 '내용 읽기' 요청 수 (구조 1 + 프레임 3개마다 1) */
+export function syncCost(frames: number): number { return 1 + Math.ceil(Math.max(1, frames) / LIVE_NODES_PER_CALL) }
+/** 저절로 맞추는 최소 간격 — 분당 10번 한도에서 여유를 두고(요청 하나에 8초), 아무리 짧아도 20초 */
+export function liveGap(frames: number): number { return Math.max(20_000, syncCost(frames) * 8_000) }
+/** 얼마나 자주 살피나: 바뀐 지 10분 안이면 15초 · 한 시간 안이면 30초 · 그 뒤로는 1분 (한참 안 바뀌는 파일에 요청을 쓰지 않게) */
+export function probeEvery(idleMs: number): number { return idleMs < 10 * 60_000 ? 15_000 : idleMs < 60 * 60_000 ? 30_000 : 60_000 }
+/** 저절로 맞추지 않는 연결만 있을 때 살피는 간격 */
+export const PROBE_MANUAL_MS = 5 * 60_000
+/** 다른 화면이 방금(45초 안) 맞추기 시작했으면 기다림 */
+export const CLAIM_MS = 45_000
+export function claimedByOther(link: Pick<FigmaLink, 'claim'>, me: string, now = Date.now()): boolean {
+  const c = link.claim
+  if (!c || c.by === me) return false
+  const t = Date.parse(c.at)
+  return Number.isFinite(t) && now - t >= 0 && now - t < CLAIM_MS
+}
+/** 한도에 걸려 쉬는 중인가 */
+export function onHold(link: Pick<FigmaLink, 'hold'>, now = Date.now()): boolean {
+  const t = link.hold ? Date.parse(link.hold) : NaN
+  return Number.isFinite(t) && t > now
+}
+/** 피그마가 알려 준 '몇 초 뒤 다시'(없으면 2분) → 쉬는 끝 시각. 너무 짧으면 1분, 아무리 길어도 31일 */
+export function holdUntil(retrySec: number | null | undefined, now = Date.now()): string {
+  const sec = Number.isFinite(Number(retrySec)) && Number(retrySec) > 0 ? Number(retrySec) : 120
+  return new Date(now + Math.min(31 * 86_400, Math.max(60, sec)) * 1000).toISOString()
+}
+/** 쉬는 시간을 사람 말로 */
+export function holdLabel(hold: string | null | undefined, now = Date.now()): string {
+  const t = hold ? Date.parse(hold) : NaN
+  if (!Number.isFinite(t) || t <= now) return ''
+  const min = Math.ceil((t - now) / 60_000)
+  if (min < 60) return `${min}분 뒤 다시`
+  if (min < 48 * 60) return `${Math.ceil(min / 60)}시간 뒤 다시`
+  return `${Math.ceil(min / 1440)}일 뒤 다시`
+}
 export const LINK_MAX = 6
 
 const safe = (s: string) => s.replace(/[^0-9a-z]/gi, '_')
+/** 피그마 노드 id → 보드 요소 id 에 쓰는 꼴 */
+export const safeNode = safe
 export const linkPrefix = (stamp: string) => `fg-${stamp}-`
 /** 파일 · 페이지마다 늘 같은 표 → 같은 연결을 다시 만들어도 요소 id 가 같다 */
 export function linkStamp(key: string, page: string | null, nodes: readonly string[] = []): string {
@@ -77,8 +120,9 @@ export function needsSync(link: Pick<FigmaLink, 'modified'>, touched: string | n
 /** 저절로 맞출 차례인가 */
 export function autoDue(link: FigmaLink, touched: string | null | undefined, now = Date.now()): boolean {
   if (!link.auto || !needsSync(link, touched)) return false
+  if (onHold(link, now)) return false
   const s = link.synced_at ? Date.parse(link.synced_at) : NaN
-  return !Number.isFinite(s) || now - s >= LINK_AUTO_GAP_MS
+  return !Number.isFinite(s) || now - s >= liveGap(link.nodes.length)
 }
 export const laterOf = (a: string | null | undefined, b: string | null | undefined): string | null => {
   const x = a ? Date.parse(a) : NaN, y = b ? Date.parse(b) : NaN
@@ -101,6 +145,9 @@ export function readLinks(v: unknown): FigmaLink[] {
       ox: Number.isFinite(Number(r.ox)) ? Number(r.ox) : 0, oy: Number.isFinite(Number(r.oy)) ? Number(r.oy) : 0,
       modified: typeof r.modified === 'string' ? r.modified : null, synced_at: typeof r.synced_at === 'string' ? r.synced_at : null,
       auto: r.auto !== false, by: typeof r.by === 'string' ? r.by : null,
+      hold: typeof r.hold === 'string' && Number.isFinite(Date.parse(r.hold)) ? r.hold : null,
+      claim: r.claim && typeof r.claim === 'object' && typeof (r.claim as Record<string, unknown>).by === 'string' && typeof (r.claim as Record<string, unknown>).at === 'string'
+        ? { by: String((r.claim as Record<string, unknown>).by).slice(0, 60), at: String((r.claim as Record<string, unknown>).at).slice(0, 40) } : null,
     })
     if (out.length >= LINK_MAX) break
   }
@@ -200,3 +247,22 @@ export function syncSummary(s: SyncStats): string {
   return parts.length ? parts.join(' · ') : '바뀐 것이 없습니다'
 }
 export { safe as figmaSafeId }
+
+/** 피그마 요청 한도 오류인가 (figmaApi 의 FigmaLimitError — 여기서는 모양만 봄) */
+export function limitOf(e: unknown): { retry: number; low: boolean } | null {
+  const r = e as { retry?: unknown; low?: unknown } | null
+  return r && typeof r === 'object' && typeof r.retry === 'number' && Number.isFinite(r.retry) ? { retry: r.retry, low: r.low === true } : null
+}
+/** 실시간 맞추기에서 다시 받지 않을 그림: 보드에 이미 있는 이 연결의 그림 요소 → 노드 id(안전한 꼴) : 파일 id */
+export function keptImages(all: readonly LEl[], stamp: string, has: (fileId: string) => boolean): Map<string, string> {
+  const prefix = linkPrefix(stamp)
+  const out = new Map<string, string>()
+  for (const e of all) {
+    if (out.size >= 400) break
+    if (e.type !== 'image' || !e.fileId || !e.id.startsWith(prefix) || !has(e.fileId)) continue
+    out.set(e.id.slice(prefix.length), e.fileId)
+  }
+  return out
+}
+/** 지금 실시간으로 살피는 연결이 있나 (단추의 '실시간' 표시) */
+export function liveCount(links: readonly FigmaLink[], now = Date.now()): number { return links.filter(l => l.auto && !onHold(l, now)).length }

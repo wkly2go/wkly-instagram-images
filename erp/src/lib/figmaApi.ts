@@ -10,6 +10,13 @@ export { FIGMA_KIND_LABEL, figmaEmbedUrl, isWide, type FigmaKind } from './figma
 interface FigmaTokenInfo { token: boolean; set_at: string | null; expires_at: string | null; boards: number }
 interface FigmaFrameImage { id: string; name: string; w: number; h: number; mime: string; data: string }
 interface FigmaOutline { key: string; kind: FigmaKind; title: string; frames: FigmaFrame[]; node: string | null; /** 파일이 마지막으로 바뀐 시각 (화이트보드 연결) */ modified?: string | null }
+/** 피그마 요청 한도(429): retry 초 뒤 다시 · low = 열쇠 주인이 그 파일에서 '보기' 좌석(한 달 20번쯤) */
+export class FigmaLimitError extends ApiError {
+  retry: number
+  low: boolean
+  constructor(msg: string, retry: number, low: boolean) { super(msg); this.retry = retry; this.low = low }
+}
+
 export interface FigmaFrame { id: string; name: string; type: string; page: string; w: number; h: number }
 export interface ProjectFigma {
   id: string
@@ -50,7 +57,8 @@ export interface FigmaApi {
   /** 피그마 주소만으로 프레임 목록 (연결하지 않은 파일도 · 저장 안 함) */
   figmaOutline(url: string): Promise<FigmaOutline>
   /** 피그마 주소로 프레임 안 요소 (한 번에 3개) */
-  figmaContentByUrl(url: string, nodeIds: string[]): Promise<FigmaContent>
+  /** have = 보드에 이미 있는 그림의 노드 id(안전한 꼴) — 그 그림은 다시 받지 않음 */
+  figmaContentByUrl(url: string, nodeIds: string[], have?: string[]): Promise<FigmaContent>
   /** 파일마다 마지막으로 바뀐 시각 (화이트보드 ↔ 피그마 연결 · 한 번에 6개 · 2026-12-19) */
   figmaProbe(keys: string[]): Promise<Record<string, string | null>>
   figmaExportBlob(path: string): Promise<Blob>
@@ -62,7 +70,9 @@ export function createSupabaseFigmaApi(sb: SupabaseClient): FigmaApi {
     const { data, error } = await sb.functions.invoke('figma', { body: { action, ...body } })
     if (error) {
       let msg = error.message
-      try { const j = await (error as { context?: Response }).context?.json(); if (j?.error) msg = j.error } catch { /* 그대로 */ }
+      let limit: { retry: number; low: boolean } | null = null
+      try { const j = await (error as { context?: Response }).context?.json(); if (j?.error) msg = j.error; if (j?.retry_after) limit = { retry: Number(j.retry_after) || 120, low: !!j.low } } catch { /* 그대로 */ }
+      if (limit) throw new FigmaLimitError(msg, limit.retry, limit.low)
       if (/Failed to send|FunctionsFetchError|not found/i.test(msg)) msg = '피그마 연결 서버를 준비 중입니다. 잠시 뒤 다시 해 주세요.'
       throw new ApiError(msg)
     }
@@ -109,8 +119,14 @@ export function createSupabaseFigmaApi(sb: SupabaseClient): FigmaApi {
     },
     async exportFigmaPdf(id, nodeIds, title) { return await call('export', { id, node_ids: nodeIds, title }) },
     async figmaOutline(url) { const r = await call<FigmaOutline & { ok: boolean }>('outline', { url }); return { key: r.key, kind: r.kind, title: r.title, frames: r.frames ?? [], node: r.node ?? null, modified: r.modified ?? null } },
-    async figmaContentByUrl(url, nodeIds) { const r = await call<FigmaContent & { ok: boolean }>('content', { url, node_ids: nodeIds }); return { frames: r.frames ?? [], images: r.images ?? {}, skipped: r.skipped ?? 0 } },
-    async figmaProbe(keys) { return keys.length ? (await call<{ touched?: Record<string, string | null> }>('probe', { keys })).touched ?? {} : {} },
+    async figmaContentByUrl(url, nodeIds, have) { const r = await call<FigmaContent & { ok: boolean }>('content', { url, node_ids: nodeIds, ...(have?.length ? { have } : {}) }); return { frames: r.frames ?? [], images: r.images ?? {}, skipped: r.skipped ?? 0 } },
+    async figmaProbe(keys) {
+      if (!keys.length) return {}
+      const r = await call<{ touched?: Record<string, string | null>; retry_after?: number }>('probe', { keys })
+      // 살피기 한도에 걸렸고 받은 값이 하나도 없으면 쉬어야 함을 알림 (받은 값이 있으면 그대로 씀)
+      if (r.retry_after && !Object.values(r.touched ?? {}).some(Boolean)) throw new FigmaLimitError('피그마 요청 한도에 걸려 잠시 쉽니다.', r.retry_after, false)
+      return r.touched ?? {}
+    },
     async figmaContent(id, nodeIds) { const r = await call<FigmaContent & { ok: boolean }>('content', { id, node_ids: nodeIds }); return { frames: r.frames ?? [], images: r.images ?? {}, skipped: r.skipped ?? 0 } },
     async figmaFrameImages(id, nodeIds) { return (await call<{ images: FigmaFrameImage[] }>('images', { id, node_ids: nodeIds })).images },
     async figmaExportBlob(path) {
@@ -138,7 +154,15 @@ export function createDemoFigmaApi(): FigmaApi {
       linkFigma: none, refreshFigma: none, unlinkFigma: none, exportFigmaPdf: none, figmaFrameImages: none,
       async figmaContent() { return fx.content },
       async figmaOutline() { const f = fx.files[0]; return { key: f.file_key, kind: f.kind, title: f.title, frames: f.frames, node: null, modified: fx.modified ?? null } },
-      async figmaContentByUrl(_u, ids) { return { ...fx.content, frames: fx.content.frames.filter(f => !ids.length || ids.includes(f.id)) } },
+      async figmaContentByUrl(_u, ids, have) {
+        const lim = (fx as { limit?: { retry: number; low: boolean } }).limit
+        if (lim) throw new FigmaLimitError(lim.low ? '피그마가 이 파일 읽기를 막았습니다 — [시험] 보기 좌석 한도' : '피그마 요청 한도에 걸렸습니다. [시험]', lim.retry, lim.low)
+        const log = ((globalThis as { __WKLY_FIGMA_CALLS?: { ids: string[]; have: number }[] }).__WKLY_FIGMA_CALLS ??= [])
+        log.push({ ids, have: have?.length ?? 0 })
+        const keep = new Set(have ?? [])
+        const images = Object.fromEntries(Object.entries(fx.content.images).filter(([k]) => !keep.has(k.replace(/[^0-9a-z]/gi, '_'))))
+        return { ...fx.content, images, frames: fx.content.frames.filter(f => !ids.length || ids.includes(f.id)) }
+      },
       async figmaProbe(keys) { return Object.fromEntries(keys.map(k => [k, fx.modified ?? null])) }, figmaExportBlob: none, markFigmaExportDrive: none,
     }
   }

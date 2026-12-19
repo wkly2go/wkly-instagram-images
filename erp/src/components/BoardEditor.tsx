@@ -15,6 +15,6 @@ export default function BoardEditor({ id, embedded = false, onClose }: { id: str
     await api.inboxUploadDone(projectId, { file_id: g.id, folder_id: s.folder_id, kind: s.kind, name: file.name })
   }
   // 피그마 페이지 연결: 피그마는 읽기만(주소로 프레임 목록 · 요소 · 바뀐 시각)
-  const figmaSync = useMemo(() => ({ outline: (url: string) => api.figmaOutline(url), content: (url: string, ids: string[]) => api.figmaContentByUrl(url, ids), probe: (keys: string[]) => api.figmaProbe(keys) }), [api])
+  const figmaSync = useMemo(() => ({ outline: (url: string) => api.figmaOutline(url), content: (url: string, ids: string[], have?: string[]) => api.figmaContentByUrl(url, ids, have), probe: (keys: string[]) => api.figmaProbe(keys) }), [api])
   return <BoardEditorCore id={id} embedded={embedded} onClose={onClose} api={api} me={{ id: me.id, name: me.name }} toast={toast} figma={p => <BoardFigmaImport {...p} />} figmaSync={figmaSync} saveToDrive={saveToDrive} />
 }

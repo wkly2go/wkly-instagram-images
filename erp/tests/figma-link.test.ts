@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { autoDue, fingerprint, followMovedFrames, imageTag, laterOf, linkNodes, linkPrefix, linkStamp, needsSync, pagesOf, planSync, readLinks, stampIncoming, syncSummary, LINK_AUTO_GAP_MS, type FigmaLink, type LEl } from '../src/lib/figmaLink.ts'
+import { autoDue, fingerprint, followMovedFrames, imageTag, laterOf, linkNodes, linkPrefix, linkStamp, needsSync, pagesOf, planSync, readLinks, stampIncoming, syncSummary, liveGap, probeEvery, syncCost, claimedByOther, onHold, holdUntil, holdLabel, limitOf, keptImages, liveCount, CLAIM_MS, type FigmaLink, type LEl } from '../src/lib/figmaLink.ts'
 
 const frames = [
   { id: '1:1', name: '표지', type: 'FRAME', page: '제안서', w: 1920, h: 1080 },
@@ -44,8 +44,11 @@ test('바뀌었는지 · 저절로 맞출 차례인지', () => {
   assert.equal(needsSync(link(), null), false)
   const now = Date.parse('2026-12-19T02:00:00Z')
   const l = link({ modified: '2026-12-19T01:00:00Z', synced_at: new Date(now - 60_000).toISOString() })
-  assert.equal(autoDue(l, '2026-12-19T01:59:00Z', now), false, '방금 맞췄으면 기다림')
-  assert.equal(autoDue({ ...l, synced_at: new Date(now - LINK_AUTO_GAP_MS).toISOString() }, '2026-12-19T01:59:00Z', now), true)
+  const fresh = { ...l, synced_at: new Date(now - 5_000).toISOString() }
+  assert.equal(autoDue(fresh, '2026-12-19T01:59:00Z', now), false, '방금(5초 전) 맞췄으면 기다림')
+  assert.equal(autoDue({ ...l, synced_at: new Date(now - liveGap(l.nodes.length)).toISOString() }, '2026-12-19T01:59:00Z', now), true, '프레임 수에 맞춘 간격이 지나면 바로')
+  assert.equal(autoDue({ ...l, hold: new Date(now + 60_000).toISOString() }, '2026-12-19T01:59:00Z', now), false, '한도로 쉬는 중이면 안 맞춤')
+  assert.equal(autoDue({ ...l, hold: new Date(now - 1).toISOString() }, '2026-12-19T01:59:00Z', now), true, '쉬는 시간이 지나면 다시')
   assert.equal(autoDue({ ...l, auto: false, synced_at: null }, '2026-12-19T01:59:00Z', now), false)
   assert.equal(laterOf('2026-12-19T01:00:00Z', '2026-12-19T03:00:00Z'), '2026-12-19T03:00:00Z')
   assert.equal(laterOf(null, null), null)
@@ -135,4 +138,57 @@ test('그림 표: 내용이 같으면 같고 다르면 다름 · 요약 글', ()
   assert.notEqual(imageTag('AAAA'.repeat(5000)), imageTag('AAAB'.repeat(5000)))
   assert.equal(syncSummary({ added: 0, updated: 0, removed: 0, kept: 0, same: 9 }), '바뀐 것이 없습니다')
   assert.equal(syncSummary({ added: 2, updated: 3, removed: 0, kept: 1, same: 0 }), '새로 2 · 바뀜 3 · 보드에서 고친 1개는 그대로')
+})
+
+test('실시간: 살피는 간격 · 맞추는 간격은 피그마 요청 한도 안에서', () => {
+  assert.equal(probeEvery(0), 15_000)
+  assert.equal(probeEvery(9 * 60_000), 15_000)
+  assert.equal(probeEvery(11 * 60_000), 30_000)
+  assert.equal(probeEvery(2 * 3_600_000), 60_000)
+  assert.equal(syncCost(1), 2)
+  assert.equal(syncCost(3), 2)
+  assert.equal(syncCost(4), 3)
+  assert.equal(syncCost(30), 11)
+  assert.equal(liveGap(1), 20_000)
+  assert.equal(liveGap(30), 88_000)
+  // 분당 '내용 읽기' 10번(Pro · 편집 좌석) 안: 한 연결이 쉬지 않고 맞춰도 분당 요청 수 ≤ 8
+  for (const n of [1, 3, 6, 12, 30]) assert.ok((60_000 / liveGap(n)) * syncCost(n) <= 8, `프레임 ${n}개`)
+})
+
+test('실시간: 여러 화면 중 한 화면만 · 한도에 걸리면 쉼', () => {
+  const now = Date.parse('2026-12-19T02:00:00Z')
+  assert.equal(claimedByOther({ claim: { by: 'b', at: new Date(now - 10_000).toISOString() } }, 'a', now), true)
+  assert.equal(claimedByOther({ claim: { by: 'a', at: new Date(now - 10_000).toISOString() } }, 'a', now), false, '내 표시는 막지 않음')
+  assert.equal(claimedByOther({ claim: { by: 'b', at: new Date(now - CLAIM_MS - 1).toISOString() } }, 'a', now), false, '오래된 표시는 무시 (그 화면이 닫혔을 수 있음)')
+  assert.equal(claimedByOther({ claim: null }, 'a', now), false)
+  assert.equal(onHold({ hold: holdUntil(300, now) }, now), true)
+  assert.equal(onHold({ hold: holdUntil(300, now) }, now + 301_000), false)
+  assert.equal(Date.parse(holdUntil(5, now)) - now, 60_000, '너무 짧은 값은 1분')
+  assert.equal(Date.parse(holdUntil(null, now)) - now, 120_000)
+  assert.equal(Date.parse(holdUntil(90 * 86_400, now)) - now, 31 * 86_400_000)
+  assert.equal(holdLabel(holdUntil(300, now), now), '5분 뒤 다시')
+  assert.equal(holdLabel(holdUntil(7200, now), now), '2시간 뒤 다시')
+  assert.equal(holdLabel(holdUntil(20 * 86_400, now), now), '20일 뒤 다시')
+  assert.equal(holdLabel(null, now), '')
+  assert.deepEqual(limitOf(Object.assign(new Error('x'), { retry: 120, low: true })), { retry: 120, low: true })
+  assert.equal(limitOf(new Error('x')), null)
+  assert.equal(limitOf(null), null)
+  const ls = readLinks([{ stamp: 'ab12', url: 'https://www.figma.com/design/KEY12345678/x', key: 'KEY12345678', nodes: [{ id: '1:1', name: 'a' }], hold: holdUntil(600, now), claim: { by: 'u1', at: new Date(now).toISOString() }, auto: true },
+    { stamp: 'cd34', url: 'https://www.figma.com/design/KEY12345678/x', key: 'KEY12345678', nodes: [], hold: 'nonsense', claim: 'x' }])
+  assert.equal(ls[0].claim?.by, 'u1')
+  assert.equal(ls[1].hold, null)
+  assert.equal(ls[1].claim, null)
+  assert.equal(liveCount(ls, now), 1, '쉬는 연결은 실시간으로 세지 않음')
+})
+
+test('실시간: 보드에 이미 있는 그림은 다시 받지 않음', () => {
+  const p = linkPrefix('ab12')
+  const all = [
+    { id: `${p}1_5`, type: 'image', x: 0, y: 0, width: 10, height: 10, fileId: 'f1' },
+    { id: `${p}1_6`, type: 'image', x: 0, y: 0, width: 10, height: 10, fileId: 'gone' },
+    { id: `${p}1_7`, type: 'rectangle', x: 0, y: 0, width: 10, height: 10 },
+    { id: 'other-1_8', type: 'image', x: 0, y: 0, width: 10, height: 10, fileId: 'f1' },
+  ] as LEl[]
+  const kept = keptImages(all, 'ab12', f => f === 'f1')
+  assert.deepEqual([...kept.entries()], [['1_5', 'f1']])
 })

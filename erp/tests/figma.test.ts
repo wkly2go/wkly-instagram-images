@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cleanNodeIds, framesOf, isWide, parseFigmaUrl, refusalMessage, textOf } from '../supabase/functions/figma/parse.ts'
+import { cleanNodeIds, framesOf, isWide, parseFigmaUrl, rastersToFetch, rateInfo, rateMessage, refusalMessage, safeNodeId, textOf } from '../supabase/functions/figma/parse.ts'
 import { figmaEmbedUrl, isWide as isWideUi } from '../src/lib/figma.ts'
 
 test('피그마 주소 읽기: 피그잼 · 디자인 · 슬라이드 · 가지 · 노드', () => {
@@ -70,4 +70,16 @@ test('피그마 거절 글: 내보내기 막힌 파일은 열쇠 문제가 아�
   assert.doesNotMatch(refusalMessage('{"status":403,"err":"File not exportable"}'), /열쇠가 만료/)
   assert.match(refusalMessage('{"status":403,"err":"Invalid token"}'), /열쇠가 만료/)
   assert.match(refusalMessage(''), /거절했습니다/)
+})
+
+test('실시간 맞추기: 이미 있는 그림은 빼고 · 요청 한도 응답을 읽음', () => {
+  const rasters = [{ id: '1:5' }, { id: '1:6' }, { id: 'I1:7;2:3' }]
+  assert.deepEqual(rastersToFetch(rasters, undefined), { want: rasters, kept: 0 })
+  assert.deepEqual(rastersToFetch(rasters, ['1_5', safeNodeId('I1:7;2:3'), 7]), { want: [{ id: '1:6' }], kept: 2 })
+  const h = (m: Record<string, string>) => ({ get: (k: string) => m[k] ?? null })
+  assert.deepEqual(rateInfo(h({ 'retry-after': '37', 'x-figma-rate-limit-type': 'high', 'x-figma-plan-tier': 'pro' })), { retry_after: 37, low: false, plan: 'pro' })
+  assert.deepEqual(rateInfo(h({ 'retry-after': '1728000', 'x-figma-rate-limit-type': 'low' })), { retry_after: 1728000, low: true, plan: '' })
+  assert.equal(rateInfo(h({})).retry_after, 120)
+  assert.match(rateMessage({ retry_after: 37, low: false }), /1분 뒤/)
+  assert.match(rateMessage({ retry_after: 1728000, low: true }), /보기.*좌석.*20일 뒤/s)
 })
