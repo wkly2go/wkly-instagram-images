@@ -10,5 +10,6 @@ export default function BoardPage() {
     document.documentElement.setAttribute('data-board-wide', '1')
     return () => document.documentElement.removeAttribute('data-board-wide')
   }, [])
-  return <BoardEditor id={query.get('id') ?? ''} />
+  // 보드마다 새로 띄움 — 같은 편집기가 주소만 바뀐 채 남아 앞 보드의 저장이 뒤섞이지 않게 (2026-12-19)
+  return <BoardEditor key={query.get('id') ?? ''} id={query.get('id') ?? ''} />
 }

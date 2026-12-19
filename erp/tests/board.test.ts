@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { boardFilePath, boardTitle, mergeElements, minimapFit, minimapScroll, pool, readScene, sceneForSave, sceneSignature, type BoardElement } from '../src/lib/board.ts'
+import { boardFilePath, boardTitle, mergeElements, minimapFit, minimapScroll, pool, readScene, safeElement, EMBED_OK, sceneForSave, sceneSignature, type BoardElement } from '../src/lib/board.ts'
 
 const el = (id: string, version: number, extra: Partial<BoardElement> = {}): BoardElement => ({ id, version, versionNonce: 10, ...extra })
 
@@ -97,4 +97,28 @@ test('드라이브에 저장할 PDF 이름: 한국 날짜 · 못 쓰는 글자 �
   // 12/13 16:30 UTC = 한국 12/14
   assert.equal(driveFileName('회의 / 기록: 1차', new Date('2026-12-13T16:30:00Z')), '261214_회의 기록 1차_화이트보드.pdf')
   assert.equal(driveFileName('  ', new Date('2026-12-13T01:00:00Z')), '261213_화이트보드_화이트보드.pdf')
+})
+
+test('받은 그림에서 위험한 틀을 뺌: 만든 HTML 은 지우고 임베드 주소는 영상 · 피그마만', () => {
+  const plain = el('a', 1, { type: 'rectangle', customData: { name: '상자' } })
+  assert.equal(safeElement(plain), plain) // 바꿀 것이 없으면 받은 그대로
+  const s = readScene({ elements: [
+    plain,
+    el('f', 2, { type: 'iframe', customData: { generationData: { status: 'done', html: '<script>1</script>' }, keep: 1 } }),
+    el('y', 1, { type: 'embeddable', link: 'https://youtu.be/abc' }),
+    el('g', 1, { type: 'embeddable', link: 'https://www.figma.com/design/x' }),
+    el('s', 1, { type: 'embeddable', link: 'https://val.town/x' }),
+    el('h', 1, { type: 'embeddable', link: 'http://youtube.com/x' }),
+    el('t', 1, { type: 'text', link: 'https://val.town/x' }),
+  ], files: {} })
+  const by = Object.fromEntries(s.elements.map(e => [e.id, e]))
+  assert.deepEqual(by.f.customData, { keep: 1 })
+  assert.equal(by.f.version, 2)
+  assert.equal(by.y.link, 'https://youtu.be/abc')
+  assert.equal(by.g.link, 'https://www.figma.com/design/x')
+  assert.equal(by.s.link, null)
+  assert.equal(by.h.link, null)
+  assert.equal(by.t.link, 'https://val.town/x') // 보통 링크는 그대로 (누르면 새 창)
+  assert.ok(EMBED_OK.test('https://player.vimeo.com/video/1'))
+  assert.ok(!EMBED_OK.test('https://youtube.com.evil.example/x'))
 })

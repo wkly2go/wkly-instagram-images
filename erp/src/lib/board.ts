@@ -8,11 +8,28 @@ export interface BoardElement { id: string; version: number; versionNonce: numbe
 export interface BoardFileRef { id: string; mimeType: string; path: string; created: number }
 export interface BoardScene { elements: BoardElement[]; files: Record<string, BoardFileRef>; background?: string }
 
-/** DB 에서 읽은 값을 안전하게 그림 자료로 (모양이 틀린 줄은 버림) */
+/** 보드에 넣을 수 있는 웹 임베드 주소: 영상 · 피그마만 (서버 collab-board/board.ts EMBED_OK 와 같아야 함 — 시험이 확인) */
+export const EMBED_OK = /^https:\/\/([a-z0-9-]+\.)*(youtube\.com|youtu\.be|vimeo\.com|figma\.com)\//i
+
+/** 받은 요소에서 위험한 것을 뺌 (바꿀 것이 없으면 받은 그대로 돌려줌)
+ *  - 만든 웹 페이지 틀(customData.generationData 의 HTML): 편집기가 그 안의 스크립트를 돌리므로 지움
+ *  - 웹 임베드(embeddable): 영상 · 피그마 주소가 아니면 주소를 비움 (빈 틀만 남음) */
+export function safeElement(e: BoardElement): BoardElement {
+  let out = e
+  const cd = e.customData as Record<string, unknown> | null | undefined
+  if (cd && typeof cd === 'object' && 'generationData' in cd) {
+    const { generationData: _drop, ...rest } = cd
+    out = { ...out, customData: rest }
+  }
+  if (e.type === 'embeddable' && e.link != null && !(typeof e.link === 'string' && EMBED_OK.test(e.link))) out = { ...out, link: null }
+  return out
+}
+
+/** DB 에서 읽은 값을 안전하게 그림 자료로 (모양이 틀린 줄은 버림 · 위험한 틀은 뺌) */
 export function readScene(raw: unknown): BoardScene {
   const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   const elements = Array.isArray(o.elements)
-    ? (o.elements as unknown[]).filter((e): e is BoardElement => !!e && typeof e === 'object' && typeof (e as BoardElement).id === 'string' && typeof (e as BoardElement).version === 'number')
+    ? (o.elements as unknown[]).filter((e): e is BoardElement => !!e && typeof e === 'object' && typeof (e as BoardElement).id === 'string' && typeof (e as BoardElement).version === 'number').map(safeElement)
     : []
   const files: Record<string, BoardFileRef> = {}
   if (o.files && typeof o.files === 'object')

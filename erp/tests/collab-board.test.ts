@@ -1,7 +1,8 @@
 // 외부 협업방 › 화이트보드: 외부인이 보낸 그림을 걸러 내는 규칙 (서버 함수 collab-board/board.ts)
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cleanGuestScene, guestFilePathOk, scenePaths, GUEST_BOARD_MAX_ELEMENTS } from '../supabase/functions/collab-board/board.ts'
+import { cleanGuestScene, guestFilePathOk, scenePaths, wouldWipe, EMBED_OK, GUEST_BOARD_MAX_ELEMENTS } from '../supabase/functions/collab-board/board.ts'
+import { EMBED_OK as CLIENT_EMBED_OK } from '../src/lib/board.ts'
 
 const B = '11111111-2222-4333-8444-555555555555'
 const el = (id: string, extra: Record<string, unknown> = {}) => ({ id, version: 1, versionNonce: 1, type: 'rectangle', ...extra })
@@ -41,4 +42,35 @@ test('한도: 요소 수 · 크기 · 모양', () => {
   assert.throws(() => cleanGuestScene({ elements: 'x' }, B, new Set()), /올바르지 않습니다/)
   assert.throws(() => cleanGuestScene({ elements: Array.from({ length: GUEST_BOARD_MAX_ELEMENTS + 1 }, (_, i) => el(`e${i}`)) }, B, new Set()), /너무 많습니다/)
   assert.throws(() => cleanGuestScene({ elements: [el('big', { text: 'x'.repeat(4_000_000) })] }, B, new Set()), /너무 큽니다/)
+})
+
+test('외부인 그림: 만든 웹 페이지 틀의 HTML 은 빼고, 임베드 주소는 영상 · 피그마만 남김', () => {
+  const s = cleanGuestScene({ elements: [
+    el('f1', { type: 'iframe', customData: { generationData: { status: 'done', html: '<script>alert(1)</script>' }, name: '틀' } }),
+    el('e1', { type: 'embeddable', link: 'https://www.youtube.com/watch?v=abc' }),
+    el('e2', { type: 'embeddable', link: 'https://stackblitz.com/edit/x' }),
+    el('e3', { type: 'embeddable', link: 'https://evil.example/figma.com/' }),
+    el('r1', { type: 'rectangle', link: 'https://example.com/a' }),
+  ], files: {} }, B, new Set())
+  const by = Object.fromEntries(s.elements.map(e => [e.id as string, e]))
+  assert.deepEqual(by.f1.customData, { name: '틀' })
+  assert.equal(by.e1.link, 'https://www.youtube.com/watch?v=abc')
+  assert.equal(by.e2.link, null)
+  assert.equal(by.e3.link, null)
+  assert.equal(by.r1.link, 'https://example.com/a')
+  assert.equal(s.elements.length, 5)
+})
+
+test('외부인 저장: 내용이 있는 보드를 빈 그림으로 덮어쓰지 않음', () => {
+  const empty = cleanGuestScene({ elements: [], files: {} }, B, new Set())
+  assert.equal(wouldWipe({ elements: [el('a')] }, empty), true)
+  assert.equal(wouldWipe({ elements: [el('a', { isDeleted: true })] }, empty), false)
+  assert.equal(wouldWipe({ elements: [] }, empty), false)
+  assert.equal(wouldWipe(null, empty), false)
+  assert.equal(wouldWipe({ elements: [el('a')] }, cleanGuestScene({ elements: [el('a', { isDeleted: true })], files: {} }, B, new Set())), false)
+})
+
+test('임베드 허용 주소는 화면과 서버가 같음', () => {
+  assert.equal(EMBED_OK.source, CLIENT_EMBED_OK.source)
+  assert.equal(EMBED_OK.flags, CLIENT_EMBED_OK.flags)
 })
