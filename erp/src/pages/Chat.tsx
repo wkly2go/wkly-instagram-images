@@ -18,6 +18,7 @@ import { AssistantSettingsButton } from '../components/AssistantSettings'
 import { Badge, Button, Empty, Field, Modal } from '../components/ui'
 import { AssignTaskButton } from '../components/AssignTask'
 import { CardDataProvider } from '../components/ChatCards'
+import { RoomSummaryButton } from '../components/RoomSummary'
 import { continueList } from '../lib/listInput'
 import { AgentTyping, AttachButton, DropHint, MessageList, pastedFiles, useFileDrop } from '../components/ChatMessages'
 
@@ -558,6 +559,7 @@ function Room({ room }: { room: ChatRoomSummary }) {
         <span className="grow" />
         {room.description && !confirmDel && <span className="t-cap truncate">{room.description}</span>}
         <RoomPinButton id={room.id} />
+        <RoomSummaryButton room={room} className="btn btn-sm btn-outline room-sum" />
         {/* 이 대화를 왼쪽 채팅 칸에 고정 (대표 지시 2026-11-10) — 다른 화면을 보면서 이 방으로 계속 대화 */}
         <button
           type="button"

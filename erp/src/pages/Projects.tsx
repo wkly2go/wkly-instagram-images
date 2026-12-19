@@ -1,7 +1,7 @@
 import './Projects.css'
-import { useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useState } from 'react'
 import { AlarmInput } from '../components/AlarmInput'
-import { ChevronDown, AlarmClock, ArrowLeft, Building2, CalendarDays, CalendarRange, GanttChart, LayoutDashboard, ListChecks, Network, Users, Wallet, Plus, CheckCircle2, CircleSlash, FolderOpen, Search, Mail, Copy } from 'lucide-react'
+import { ChevronDown, AlarmClock, ArrowLeft, Building2, CalendarDays, CalendarRange, GanttChart, LayoutDashboard, ListChecks, Network, Users, Wallet, Plus, CheckCircle2, CircleSlash, FolderOpen, Search, Mail, Copy, Archive } from 'lucide-react'
 import { ProjectMaterials } from '../components/ProjectMaterials'
 import { SiteBody } from './Site'
 import { SiteLogsSection } from '../components/SiteLogs'
@@ -38,6 +38,8 @@ import { ask } from '../components/Ask'
 import { TaskDetailPage } from '../components/TaskDetailPage'
 import { ProjectCards } from '../components/ProjectCards'
 import { NEXT_TASK_STATUS, TaskBoard, alarmLabel } from '../components/TaskBoard'
+const ProjectArchive = lazy(() => import('../components/ProjectArchive').then(m => ({ default: m.ProjectArchive })))
+const TaskTemplate = lazy(() => import('../components/TaskTemplate').then(m => ({ default: m.TaskTemplate })))
 
 interface Data {
   projects: Project[]
@@ -151,6 +153,7 @@ export default function Projects() {
     { key: 'mine', label: '내 할 일', icon: <ListChecks size={I} /> },
     { key: 'tasks', label: '팀 할 일', icon: <Users size={I} /> },
     { key: 'payments', label: '결제 대장', icon: <Wallet size={I} /> },
+    { key: 'archive', label: '끝난 프로젝트 카드', icon: <Archive size={I} /> },
   ]
   const activeTab = tabs.some(t => t.key === view) ? view : null
   const payFocus = view === 'payments' && !!query.get('project') && query.get('project') !== 'none'
@@ -187,6 +190,8 @@ export default function Projects() {
         </div>
       ) : view === 'payments' ? (
         <Payments projects={data.projects} clients={data.clients} />
+      ) : view === 'archive' ? (
+        <Suspense fallback={null}><ProjectArchive projects={data.projects} clients={data.clients} tasks={data.tasks} /></Suspense>
       ) : view === 'org' ? (
         <OrgSection />
       ) : view === 'schedule' ? (
@@ -594,6 +599,7 @@ function ProjectDetail({ project: p, data, onEdit, onBack, panel = false }: { pr
   const myTodos = tasks.filter(t => !t.origin && ((!!t.assignee_id && t.created_by === t.assignee_id) || (!!t.created_by && agentIds.has(t.created_by)) || (!t.phase && !t.start_date)))
   const todoSorted = [...myTodos.filter(t => t.status !== '완료'), ...myTodos.filter(t => t.status === '완료')]
   const [todoAll, setTodoAll] = useState(false)
+  const [tplOpen, setTplOpen] = useState(false)
   const client = data.clients.find(c => c.id === p.client_id)
   // One picker, grouped by status (2026-12-12 '중복된 데이타는 없애': the separate status-scope select sat next to the status badge)
   const pickGroups = (['진행', '제안 · 견적', '문의', 'NIC', '보류', '완료'] as const)
@@ -763,6 +769,10 @@ function ProjectDetail({ project: p, data, onEdit, onBack, panel = false }: { pr
               {todoAll ? '접기 ▲' : `${todoSorted.length - 5}개 더 보기 ▼`}
             </button>
           )}
+          {/* 지난 프로젝트의 할 일 틀 (2026-12-19) — 누를 때만 불러옴 */}
+          {tplOpen
+            ? <Suspense fallback={null}><TaskTemplate project={p} projects={data.projects} tasks={data.tasks} onClose={() => setTplOpen(false)} /></Suspense>
+            : <button type="button" className="btn btn-ghost btn-sm todo-more" onClick={() => setTplOpen(true)} title="비슷한 지난 프로젝트의 할 일을 이 프로젝트 날짜에 맞춰 불러옵니다">지난 프로젝트의 할 일 틀 불러오기</button>}
           <TaskAdder projectId={p.id} defaultAssignee={me.id} />
         </div>
       <ProjectVizLoader project={p} part="alarm" />

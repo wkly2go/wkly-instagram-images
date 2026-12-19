@@ -9,7 +9,7 @@
 //  - 피그마는 읽기만 (금고 FIGMA_TOKEN · 개인 접근 토큰 · 읽기 권한). 보드 내용은 바꾸지 않음
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.117.3'
 import { PDFDocument } from 'npm:pdf-lib@1.17.1'
-import { cleanNodeIds, expandSections, flattenFrame, framesOf, parseFigmaUrl, textOf, type FlatEl, type FNode } from './parse.ts'
+import { cleanNodeIds, expandSections, flattenFrame, framesOf, parseFigmaUrl, rastersToFetch, rateInfo, rateMessage, refusalMessage, textOf, type FlatEl, type FNode } from './parse.ts'
 import { fileId, filePath, flatToBoard, elId, type BoardEl, type BoardFile } from './toBoard.ts'
 
 const URL_ = Deno.env.get('SUPABASE_URL')!
@@ -18,8 +18,31 @@ const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
 const sb = createClient(URL_, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } })
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } })
-class Fail extends Error { constructor(msg: string, public status = 400) { super(msg) } }
+class Fail extends Error { constructor(msg: string, public status = 400, public extra: Record<string, unknown> = {}) { super(msg) } }
+const limited = (h: Headers) => { const r = rateInfo(h); return new Fail(rateMessage(r), 429, r) }
 
+/** 응답 본문을 cap 바이트까지만 읽음 — 넘으면 그만 읽고 null */
+async function readCapped(r: Response, cap: number): Promise<string | null> {
+  const reader = r.body?.getReader()
+  if (!reader) return await r.text()
+  const chunks: Uint8Array[] = []
+  let n = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    n += value.length
+    if (n > cap) { await reader.cancel().catch(() => {}); return null }
+    chunks.push(value)
+  }
+  const all = new Uint8Array(n)
+  let o = 0
+  for (const c of chunks) { all.set(c, o); o += c.length }
+  return new TextDecoder().decode(all)
+}
+
+/** 실시간 살피기용 짧은 기억 (서버가 떠 있는 동안만) */
+const probeMemo = new Map<string, { at: number; v: string | null }>()
+let probeRest = 0
 async function token(): Promise<string> {
   const { data } = await sb.rpc('figma_secret_get')
   if (typeof data !== 'string' || !data) throw new Fail('피그마 읽기 열쇠가 아직 없습니다. 관리자가 관리 › 외부 연결 · 피그마 열쇠에서 넣어 주세요.', 409)
@@ -27,9 +50,9 @@ async function token(): Promise<string> {
 }
 async function figma<T>(tk: string, path: string): Promise<T> {
   const r = await fetch(`https://api.figma.com/v1/${path}`, { headers: { 'X-Figma-Token': tk } })
-  if (r.status === 403) throw new Fail('피그마가 거절했습니다. 열쇠가 만료됐거나 이 파일을 볼 권한이 없습니다.', 403)
+  if (r.status === 403) throw new Fail(refusalMessage(await r.text().catch(() => '')), 403)
   if (r.status === 404) throw new Fail('피그마 파일을 찾을 수 없습니다. 주소를 확인해 주세요.', 404)
-  if (r.status === 429) throw new Fail('피그마 요청이 많아 잠시 막혔습니다. 몇 분 뒤 다시 해 주세요.', 429)
+  if (r.status === 429) throw limited(r.headers)
   if (!r.ok) throw new Fail(`피그마 응답 오류 (${r.status})`, 502)
   return await r.json() as T
 }
@@ -60,7 +83,9 @@ async function readFile(tk: string, row: Row, force: boolean) {
   }
   const top = framesOf(file.document as Parameters<typeof framesOf>[0])
   const frames = expandSections(top, await sectionKids(tk, row.file_key, top.filter(f => f.type === 'SECTION').map(f => f.id)))
-  const lastModified = file.lastModified ?? touched
+  // 둘 중 늦은 시각을 적음 — 피그마의 '마지막으로 만진 시각'(meta)이 파일의 lastModified 보다 늦은 파일은
+  // 예약(30분)마다 '바뀜'으로 보여 매번 통째로 다시 읽고 있었음 (2026-12-19 점검)
+  const lastModified = [file.lastModified, touched].filter((v): v is string => !!v).sort((x, y) => Date.parse(x) - Date.parse(y)).pop() ?? null
   await sb.from('project_figma').update({
     title: (file.name ?? '').slice(0, 200), frames, thumb_path: thumb, checked_at: new Date().toISOString(), sync_error: null,
   }).eq('id', row.id)
@@ -151,30 +176,54 @@ async function frameImages(tk: string, row: Row, ids: string[]) {
 }
 
 /** 프레임 안 모든 요소를 화이트보드용으로 (한 번에 3개 · 요소 2,500개 · 그림 60장 · 그림 합계 14MB) */
-async function frameContent(tk: string, row: Row, ids: string[]) {
+async function frameContent(tk: string, row: Row, ids: string[], have?: unknown) {
   if (!ids.length) throw new Fail('불러올 프레임을 골라 주세요.')
   const pick = ids.slice(0, 3)
   const frames: { id: string; els: FlatEl[]; truncated: boolean }[] = []
   let budget = 2500
-  for (const id of pick) {
-    // 프레임 하나씩 받아 바로 평평하게 만들고 원본은 버림 (메모리)
-    const r = await fetch(`https://api.figma.com/v1/files/${row.file_key}/nodes?ids=${encodeURIComponent(id)}&geometry=omit`, { headers: { 'X-Figma-Token': tk } })
-    if (r.status === 403) throw new Fail('피그마가 거절했습니다. 열쇠가 만료됐거나 이 파일을 볼 권한이 없습니다.', 403)
-    if (r.status === 429) throw new Fail('피그마 요청이 많아 잠시 막혔습니다. 몇 분 뒤 다시 해 주세요.', 429)
+  // 고른 프레임(3개까지)을 요청 하나로 받음 — 피그마의 '내용 읽기'는 분당 10번 안팎뿐이라 프레임마다 따로 받으면 금방 막힘 (2026-12-19 실시간 맞추기).
+  // 한꺼번에 받은 것이 16MB 를 넘으면(아주 큰 프레임) 버리고 예전처럼 하나씩 받음 (메모리)
+  const nodesUrl = (q: string[]) => `https://api.figma.com/v1/files/${row.file_key}/nodes?ids=${encodeURIComponent(q.join(','))}&geometry=omit`
+  const guard = async (r: Response) => {
+    if (r.status === 403) throw new Fail(refusalMessage(await r.text().catch(() => '')), 403)
+    if (r.status === 429) throw limited(r.headers)
     if (!r.ok) throw new Fail(`피그마 응답 오류 (${r.status})`, 502)
-    const len = Number(r.headers.get('content-length') ?? 0)
-    if (len > 40 * 1024 * 1024) throw new Fail('이 프레임은 너무 커서 요소로 불러올 수 없습니다. ‘그림 한 장으로’를 써 주세요.', 413)
-    let doc: FNode | undefined
-    { const j = await r.json() as { nodes?: Record<string, { document?: FNode } | null> }; doc = j.nodes?.[id]?.document }
-    if (!doc) continue
+  }
+  const take = (id: string, doc: FNode | undefined) => {
+    if (!doc || budget <= 0) return
     const f = flattenFrame(doc, budget)
-    doc = undefined
     budget -= f.els.length
     frames.push({ id, ...f })
-    if (budget <= 0) break
+  }
+  let batched = false
+  if (pick.length > 1) {
+    const r = await fetch(nodesUrl(pick), { headers: { 'X-Figma-Token': tk } })
+    await guard(r)
+    const text = await readCapped(r, 16 * 1024 * 1024)
+    if (text !== null) {
+      let nodes: Record<string, { document?: FNode } | null> | undefined = (JSON.parse(text) as { nodes?: Record<string, { document?: FNode } | null> }).nodes ?? {}
+      for (const id of pick) { const doc = nodes[id]?.document; nodes[id] = null; take(id, doc) }
+      nodes = undefined
+      batched = true
+    }
+  }
+  if (!batched) {
+    for (const id of pick) {
+      // 프레임 하나씩 받아 바로 평평하게 만들고 원본은 버림 (메모리)
+      const r = await fetch(nodesUrl([id]), { headers: { 'X-Figma-Token': tk } })
+      await guard(r)
+      const len = Number(r.headers.get('content-length') ?? 0)
+      if (len > 40 * 1024 * 1024) throw new Fail('이 프레임은 너무 커서 요소로 불러올 수 없습니다. ‘그림 한 장으로’를 써 주세요.', 413)
+      let doc: FNode | undefined
+      { const j = await r.json() as { nodes?: Record<string, { document?: FNode } | null> }; doc = j.nodes?.[id]?.document }
+      take(id, doc)
+      doc = undefined
+      if (budget <= 0) break
+    }
   }
   // 그림으로 바꿀 것(아이콘 · 로고 · 사진 칠) — 피그마 images API 로 PNG
-  const rasters = frames.flatMap(f => f.els.filter(e => e.kind === 'raster'))
+  const picked = rastersToFetch(frames.flatMap(f => f.els.filter(e => e.kind === 'raster')), have)
+  const rasters = picked.want
   const images: Record<string, { mime: string; data: string }> = {}
   let total = 0, skipped = 0
   const want = rasters.slice(0, 60)
@@ -197,7 +246,7 @@ async function frameContent(tk: string, row: Row, ids: string[]) {
       images[p.id] = { mime: g.mime, data: btoa(bin) }
     }
   }
-  return { frames, images, skipped }
+  return { frames, images, skipped, kept: picked.kept }
 }
 
 /** 피그마 프레임을 서버가 바로 화이트보드에 넣음 (예약 열쇠로만). 좌표 = 피그마 절대 좌표 − (ox, oy) */
@@ -226,7 +275,7 @@ async function boardImport(tk: string, body: Record<string, unknown>) {
     if (!loose && have.has(elId(stamp, id))) { already.push(id); continue }
     if (Date.now() > deadline) break
     const r = await fetch(`https://api.figma.com/v1/files/${key}/nodes?ids=${encodeURIComponent(id)}&geometry=omit`, { headers: { 'X-Figma-Token': tk } })
-    if (r.status === 429) throw new Fail('피그마 요청이 많아 잠시 막혔습니다. 몇 분 뒤 다시 해 주세요.', 429)
+    if (r.status === 429) throw limited(r.headers)
     if (!r.ok) { failed.push(id); continue }
     let doc: FNode | undefined
     { const j = await r.json() as { nodes?: Record<string, { document?: FNode } | null> }; doc = j.nodes?.[id]?.document }
@@ -342,16 +391,41 @@ Deno.serve(async req => {
       }
       return json({ ok: true, id: ins.data.id })
     }
+    // 화이트보드 ↔ 피그마 연결(2026-12-19): 파일이 마지막으로 바뀐 시각만 가볍게 (한 번에 6개 · 저장하지 않음)
+    if (action === 'probe') {
+      const keys = [...new Set((Array.isArray(body.keys) ? body.keys : []).map(k => String(k)).filter(k => /^[0-9A-Za-z]{10,60}$/.test(k)))].slice(0, 6)
+      const touched: Record<string, string | null> = {}
+      let retry = 0
+      const now = Date.now()
+      let tk = ''
+      for (const k of keys) {
+        // 같은 파일을 여러 화면이 15초마다 물어도 피그마에는 8초에 한 번만 (이 서버가 떠 있는 동안의 기억 · 저장하지 않음)
+        const hit = probeMemo.get(k)
+        if (hit && now - hit.at < 8000) { touched[k] = hit.v; continue }
+        if (now < probeRest) { touched[k] = hit?.v ?? null; retry = Math.max(retry, Math.ceil((probeRest - now) / 1000)); continue }
+        try {
+          tk ||= await token()
+          const meta = await figma<{ file?: { last_touched_at?: string } }>(tk, `files/${k}/meta`)
+          touched[k] = meta?.file?.last_touched_at ?? null
+          probeMemo.set(k, { at: now, v: touched[k] })
+        } catch (e) {
+          touched[k] = hit?.v ?? null
+          if (e instanceof Fail && e.status === 429) { const sec = Math.min(900, Number(e.extra.retry_after) || 60); probeRest = now + sec * 1000; retry = Math.max(retry, sec) }
+        }
+      }
+      if (probeMemo.size > 200) probeMemo.clear()
+      return json({ ok: true, touched, ...(retry ? { retry_after: retry } : {}) })
+    }
     // 주소만으로 (프로젝트에 연결하지 않은 파일도) — 읽기만 · 저장하지 않음
     if (typeof body.url === 'string' && (action === 'outline' || action === 'content')) {
       const parsed = parseFigmaUrl(body.url)
       if (!parsed) throw new Fail('피그마 · 피그잼 주소가 아닙니다. 파일에서 ‘링크 복사’한 주소를 넣어 주세요.')
       const tk = await token()
-      if (action === 'content') return json({ ok: true, ...(await frameContent(tk, { file_key: parsed.key } as Row, cleanNodeIds(body.node_ids))) })
-      const file = await figma<{ name?: string; document?: unknown }>(tk, `files/${parsed.key}?geometry=omit&depth=${parsed.kind === 'slides' ? 4 : 2}`)
+      if (action === 'content') return json({ ok: true, ...(await frameContent(tk, { file_key: parsed.key } as Row, cleanNodeIds(body.node_ids), body.have)) })
+      const file = await figma<{ name?: string; lastModified?: string; document?: unknown }>(tk, `files/${parsed.key}?geometry=omit&depth=${parsed.kind === 'slides' ? 4 : 2}`)
       const top = framesOf(file.document as Parameters<typeof framesOf>[0])
       const frames = expandSections(top, await sectionKids(tk, parsed.key, top.filter(f => f.type === 'SECTION').map(f => f.id)))
-      return json({ ok: true, key: parsed.key, kind: parsed.kind, title: (file.name ?? '').slice(0, 200), frames, node: parsed.nodeId })
+      return json({ ok: true, key: parsed.key, kind: parsed.kind, title: (file.name ?? '').slice(0, 200), frames, node: parsed.nodeId, modified: file.lastModified ?? null })
     }
     const id = String(body.id ?? '')
     const { data: row } = await sb.from('project_figma').select('id,project_id,file_key,kind,last_modified,thumb_path').eq('id', id).maybeSingle()
@@ -366,6 +440,6 @@ Deno.serve(async req => {
     throw new Fail('알 수 없는 요청입니다.')
   } catch (e) {
     const status = e instanceof Fail ? e.status : 500
-    return json({ error: e instanceof Error ? e.message : '처리하지 못했습니다.' }, status)
+    return json({ error: e instanceof Error ? e.message : '처리하지 못했습니다.', ...(e instanceof Fail ? e.extra : {}) }, status)
   }
 })

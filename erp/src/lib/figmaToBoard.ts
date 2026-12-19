@@ -26,11 +26,11 @@ export interface FigmaContent {
 export interface TextBox { x: number; w: number; align: 'left' | 'center' | 'right' }
 export interface BoardFile { id: string; mimeType: string; dataURL: string; created: number }
 
-const safe = (s: string) => s.replace(/[^0-9a-z]/gi, '_')
+export const safe = (s: string) => s.replace(/[^0-9a-z]/gi, '_')
 const op = (v?: number) => (v == null ? 100 : Math.max(5, Math.min(100, Math.round(v))))
 
 /** 평평한 요소 → Excalidraw 뼈대 + 그림 파일. at = 놓을 왼쪽 위 (첫 프레임 기준) */
-export function figmaToSkeleton(c: FigmaContent, at: { x: number; y: number }, stamp = Date.now().toString(36)) {
+export function figmaToSkeleton(c: FigmaContent, at: { x: number; y: number }, stamp = Date.now().toString(36), o: { fileTag?: (data: string) => string; keepFile?: (nodeId: string) => string | undefined } = {}) {
   const all = c.frames.flatMap(f => f.els)
   if (!all.length) return { skeleton: [] as Record<string, unknown>[], files: [] as BoardFile[], count: 0, rasterMissing: 0, textBoxes: {} as Record<string, TextBox> }
   // 프레임끼리의 배치는 피그마 그대로 · 전체를 at 으로 옮김
@@ -63,9 +63,13 @@ export function figmaToSkeleton(c: FigmaContent, at: { x: number; y: number }, s
     } else if (e.kind === 'raster') {
       const img = c.images[e.id]
       if (img) {
-        const fileId = `figma-${stamp}-${safe(e.id)}`
+        // 연결(다시 맞추기)에서는 그림 내용이 바뀌면 파일 id 도 바뀌게 (같은 id 는 다시 올리지 않음)
+        const fileId = `figma-${stamp}-${safe(e.id)}${o.fileTag ? `-${o.fileTag(img.data)}` : ''}`
         files.push({ id: fileId, mimeType: img.mime, dataURL: `data:${img.mime};base64,${img.data}`, created: now + files.length })
         el = { ...base, type: 'image', fileId, width: e.w, height: e.h }
+      } else if (o.keepFile?.(e.id)) {
+        // 실시간 맞추기: 이미 보드에 있는 그림은 다시 받지 않고 그 파일을 그대로 씀
+        el = { ...base, type: 'image', fileId: o.keepFile(e.id), width: e.w, height: e.h }
       } else {
         // 그림을 못 받은 것은 자리만 (점선 상자 + 이름)
         rasterMissing++

@@ -10,6 +10,7 @@ export function createSupabaseAdminConsoleApi(sb: SupabaseClient): AdminConsoleA
     async anthropicConsoleCost() { const r = await sb.rpc('anthropic_console_cost'); return r.error ? null : (r.data as ConsoleCostState | null) },
     async setAnthropicAdminKey(value) { return ok<ConsoleCost>(await sb.rpc('anthropic_admin_key_set', { p_value: value })) },
     async refreshAnthropicCost() { return ok<ConsoleCost>(await sb.rpc('anthropic_cost_refresh')) },
+    async adminAutomation() { const r = await sb.rpc('admin_automation_overview'); return r.error ? null : (r.data as import('./automation').AutomationOverview) },
   }
 }
 /** 체험 모드: 자료 없음 */
@@ -20,5 +21,6 @@ export function createDemoAdminConsoleApi(): AdminConsoleApi {
     async adminConsoleOverview() { return dev ? (await import('../dev/adminConsoleHarness')).ADMIN_CONSOLE_SAMPLE : null },
     async anthropicConsoleCost() { return dev ? { has_key: false, key_set_at: null, cost: null } : null },
     setAnthropicAdminKey: none, refreshAnthropicCost: none,
+    async adminAutomation() { return dev ? (await import('../dev/adminConsoleHarness')).AUTOMATION_SAMPLE : null },
   }
 }

@@ -23,6 +23,8 @@ export interface ProjectBoard {
   live_key?: string
   /** 요소 수 (목록에서만 · 지운 것 제외) */
   count?: number
+  /** 이어 둔 피그마 페이지 (보드를 열 때만 · lib/figmaLink.ts readLinks 로 읽음 · 2026-12-19) */
+  figma_links?: unknown
 }
 interface BoardPulse { version: number; want: { at: string; page: string | null } | null; previewAt: string | null; previewVersion: number | null }
 type BoardSaveResult = { ok: true; version: number } | { ok: false; version: number; scene: BoardScene; updated_by_name: string }
@@ -39,6 +41,9 @@ export interface BoardApi {
   getBoard(id: string): Promise<{ board: ProjectBoard; scene: BoardScene } | null>
   /** 지금 서버 버전만 (가벼운 확인 · 실시간 방송을 못 받았을 때 대비) */
   boardVersion?(id: string): Promise<number | null>
+  /** 이어 둔 피그마 페이지 — 지금 서버 값 (다른 화면이 먼저 맞췄는지 확인) · 고쳐 적기 */
+  boardFigmaLinks?(id: string): Promise<unknown>
+  setBoardFigmaLinks?(id: string, links: unknown[]): Promise<void>
   /** 버전 + AI 연결이 그림을 달라고 했는지 (view_board) */
   boardPulse?(id: string): Promise<BoardPulse | null>
   /** 보드 그림(JPEG)을 올려 AI 연결이 볼 수 있게 함 — page 는 그 페이지만 그렸을 때 프레임 id */
@@ -94,11 +99,21 @@ export function createSupabaseBoardApi(sb: SupabaseClient): BoardApi {
       return r.data as string
     },
     async getBoard(id) {
-      const r = await sb.from('project_boards').select(`${COLS},live_key,scene`).eq('id', id).maybeSingle()
+      const r = await sb.from('project_boards').select(`${COLS},live_key,figma_links,scene`).eq('id', id).maybeSingle()
       fail(r.error)
       if (!r.data) return null
       const { scene, ...board } = r.data as ProjectBoard & { scene: unknown }
       return { board, scene: readScene(scene) }
+    },
+    async boardFigmaLinks(id) {
+      const r = await sb.from('project_boards').select('figma_links').eq('id', id).maybeSingle()
+      fail(r.error)
+      return (r.data as { figma_links?: unknown } | null)?.figma_links ?? []
+    },
+    async setBoardFigmaLinks(id, links) {
+      const r = await sb.from('project_boards').update({ figma_links: links }).eq('id', id).select('id')
+      fail(r.error)
+      if (!r.data?.length) throw new ApiError('보드를 찾을 수 없습니다.')
     },
     async boardVersion(id) {
       const r = await sb.from('project_boards').select('version').eq('id', id).maybeSingle()
@@ -206,6 +221,8 @@ function memoryBoardApi(): BoardApi {
       return board.id
     },
     async boardVersion(id) { return boards.get(id)?.board.version ?? null },
+    async boardFigmaLinks(id) { return boards.get(id)?.board.figma_links ?? [] },
+    async setBoardFigmaLinks(id, links) { const b = boards.get(id); if (b) b.board = { ...b.board, figma_links: links } },
     async getBoard(id) { const b = boards.get(id); return b ? { board: { ...b.board, live_key: 'f'.repeat(64) }, scene: b.scene } : null },
     // 화면 확인용: 지어낸 [시험] 상대 커서 두 개가 천천히 움직임
     watchCursors(_k, _who, on) {

@@ -1,0 +1,26 @@
+/* 회의록의 할 일 (2026-12-19): 줄 = 체크 | 제목 | 담당 | 기한 | 상태 — 칸이 좁으면 제목 한 줄 + 아래 줄 · 옆으로 밀지 않음 */
+.mtodo { container-type: inline-size; container-name: mtodo; display: grid; gap: 6px; }
+.mtodo-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.mtodo-head b { display: inline-flex; align-items: center; gap: 5px; color: var(--tx-title); font-weight: 600; white-space: nowrap; }
+.mtodo-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.mtodo-list li { display: grid; grid-template-columns: 18px minmax(0, 1fr) 124px 142px 34px; gap: 6px; align-items: center; }
+.mtodo-list li.made { color: var(--ink-mid); }
+.mtodo-list .input { min-width: 0; width: 100%; }
+.mtodo-state { color: var(--tx-sub); white-space: nowrap; }
+.mtodo-foot { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; }
+.mtodo-foot select { flex: 1 1 200px; min-width: 0; max-width: 360px; }
+@container mtodo (max-width: 560px) {
+  .mtodo-list li { grid-template-columns: 18px minmax(0, 1fr) minmax(0, 1fr); padding: 4px 0; border-top: 1px solid var(--v8-line); }
+  .mtodo-title { grid-column: 2 / -1; }
+  .mtodo-list li > select { grid-column: 2; }
+  .mtodo-list li > input[type=date] { grid-column: 3; }
+  .mtodo-state { grid-column: 2 / -1; }
+  .mtodo-state:empty { display: none; }
+}
+/* 지난 프로젝트의 할 일 틀 */
+.ttpl { display: grid; gap: 6px; margin-top: 6px; }
+.ttpl > select { min-width: 0; width: 100%; }
+.ttpl-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.ttpl-list li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; padding: 3px 0; border-top: 1px solid var(--v8-line); }
+.ttpl-list label { display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; cursor: pointer; }
+.ttpl-list i { font-style: normal; color: var(--tx-sub); white-space: nowrap; font-variant-numeric: tabular-nums; }

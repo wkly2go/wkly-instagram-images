@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import { useApp, useAsync } from '../lib/app'
 import { friendlyError } from '../lib/api'
 import { Link, useRouter } from '../lib/router'
-import { countedUnread, QUICK_OPEN_ROOM, useChatTick } from '../lib/chat'
+import { ASSISTANT_SHOW, countedUnread, QUICK_OPEN_ROOM, useChatTick } from '../lib/chat'
 import type { ChatRoomSummary } from '../lib/types'
 import { ErrorBoundary } from './ErrorBoundary'
 import { AssistantSettingsButton } from './AssistantSettings'
@@ -150,8 +150,16 @@ export function AssistantFloat({ pageLabel }: { pageLabel: string }) {
       setTab('chat')
       setOpen(true)
     }
+    const show = () => {
+      setTab('ast')
+      setOpen(true)
+    }
     window.addEventListener(QUICK_OPEN_ROOM, on)
-    return () => window.removeEventListener(QUICK_OPEN_ROOM, on)
+    window.addEventListener(ASSISTANT_SHOW, show)
+    return () => {
+      window.removeEventListener(QUICK_OPEN_ROOM, on)
+      window.removeEventListener(ASSISTANT_SHOW, show)
+    }
   }, [])
   if (path.startsWith('/chat')) return null
   const name = assistant ? profiles.find(p => p.id === assistant.agent_id)?.name ?? `${me.name} 비서` : '내 비서'

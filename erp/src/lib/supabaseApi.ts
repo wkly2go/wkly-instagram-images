@@ -863,9 +863,9 @@ export function createSupabaseApi(url: string, key: string): Api {
           if (filter.clientId) q = q.eq('client_id', filter.clientId)
           return q.order('due_date', { nullsFirst: false }).order('created_at').order('id')
         })
-      // 관리자는 원본(계좌 포함), 구성원은 계좌 · 예금주를 비운 공개 보기
-      const rows = await read('payments')
-      return rows.length ? rows : read('payments_shared')
+      // 활성 팀원은 결제 표를 그대로 읽는다(RLS payments_select). 예전에는 줄이 없으면 공개 보기(payments_shared)를
+      // 한 번 더 읽었는데, 권한이 같아진 뒤로는 빈 프로젝트마다 쓸모없는 요청이 한 번 더 나갔다.
+      return read('payments')
     },
     savePayment: p => save('payments', p) as Promise<Payment>,
     async listMaterialMoves(projectId) {

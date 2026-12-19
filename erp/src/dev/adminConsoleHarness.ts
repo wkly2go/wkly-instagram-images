@@ -21,3 +21,26 @@ export const ADMIN_CONSOLE_SAMPLE: ConsoleOverview = {
   secrets: ['YOUTUBE_API_KEY', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_DRIVE_REFRESH_TOKEN', 'FIGMA_TOKEN', 'DATA_GO_KR_KEY', 'INSTAGRAM_ACCESS_TOKEN', 'INSTAGRAM_APP_SECRET', 'META_ADS_TOKEN', 'JUSO_SEARCH_KEY', 'JUSO_COORD_KEY'],
   dash: { members: 6, ai_members: 8, agents_on: 3, agents_all: 4, runs_24h: 14, runs_failed_24h: 1, cron_failed_24h: 0, cron_jobs: 56, db_mb: 360, subs: [{ currency: 'USD', monthly: 100 }, { currency: 'KRW', monthly: 53600 }], subs_n: 2 },
 }
+
+// 자동으로 도는 일 [시험]
+const job = (name: string, schedule: string, o: Partial<import('../lib/automation').AutoJob> = {}): import('../lib/automation').AutoJob => ({ name, schedule, active: true, last_status: 'succeeded', last_start: iso(0.2), last_ms: 120, last_note: null, runs_24h: 24, fails_24h: 0, ...o })
+export const AUTOMATION_SAMPLE: import('../lib/automation').AutomationOverview = {
+  at: new Date().toISOString(),
+  jobs: [
+    job('wkly_absent_alert', '7,17,27,37,47,57 * * * *', { runs_24h: 144 }), job('approval_stale', '12 0 * * 1-5', { last_status: null, last_start: null, last_ms: null, runs_24h: 0 }),
+    job('wkly_daily_digest', '0 0 * * 1-5', { runs_24h: 1 }), job('wkly_worklog_reminder', '0 9 * * 1-5', { runs_24h: 1 }), job('wkly_weekly_report_drafts', '30 7 * * 5', { runs_24h: 0, last_start: iso(30) }),
+    job('wkly_gmail_sync', '8,18,28,38,48,58 * * * *', { runs_24h: 144, fails_24h: 2, last_status: 'failed', last_note: '[시험] job startup timeout', last_ms: 61000 }),
+    job('wkly_gdrive_sync', '4,9,14,19,24,29,34,39,44,49,54,59 * * * *', { runs_24h: 288 }), job('figma_sync', '17,47 * * * *', { runs_24h: 48 }),
+    job('wkly_sales_pulse', '2-59/5 * * * *', { runs_24h: 288, last_ms: 1400 }), job('ad_autopilot', '7 22 * * *', { runs_24h: 1 }), job('seo_auto_check', '7 21 * * *', { runs_24h: 1, last_ms: 8200 }),
+    job('design_g2b_mall', '10 18 * * *', { active: false, runs_24h: 0, last_start: iso(200) }), job('acct_tax_alert', '45 23 * * *', { runs_24h: 1 }), job('gov_daily_alert', '40 23 * * 0-4', { runs_24h: 1 }),
+    job('api_agents', '3,8,13,18,23,28,33,38,43,48,53,58 * * * *', { runs_24h: 288 }), job('anthropic_cost_sync', '19 0,6,12,18 * * *', { runs_24h: 4 }), job('kma_weather', '17 2,5,8,11,14,17,20,23 * * *', { runs_24h: 8 }),
+    job('wkly_server_health', '2,7,12,17,22,27,32,37,42,47,52,57 * * * *', { runs_24h: 288 }), job('chat_archive_quiet', '10 19 * * 0', { last_status: null, last_start: null, last_ms: null, runs_24h: 0 }), job('test_unknown_job', '*/20 * * * *', { runs_24h: 72 }),
+  ],
+  steps: [
+    { step: 'receive', label: '[시험] 영업 대화 결과 받기', every_min: 1, at_hours: null, at_minutes: null, at_dow: null, enabled: true, last_ok: iso(0.05), last_error_at: null, fails: 0, last_ms: 12 },
+    { step: 'inquiry_threads', label: '[시험] 문의 메일 응대 추적', every_min: 10, at_hours: null, at_minutes: null, at_dow: null, enabled: true, last_ok: iso(0.1), last_error_at: null, fails: 0, last_ms: 340 },
+    { step: 'ops_check', label: '[시험] 운영 점검', every_min: null, at_hours: [15], at_minutes: [5], at_dow: null, enabled: true, last_ok: iso(13), last_error_at: null, fails: 0, last_ms: 90 },
+    { step: 'collect', label: '[시험] 자료 수집', every_min: null, at_hours: [21], at_minutes: [0], at_dow: null, enabled: false, last_ok: iso(600), last_error_at: null, fails: 0, last_ms: null },
+  ],
+  agents: { n: 10, on: 8 },
+}
