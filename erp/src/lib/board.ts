@@ -148,3 +148,26 @@ export function driveFileName(title: string, now: Date): string {
   const name = title.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || '화이트보드'
   return `${day}_${name}_화이트보드.pdf`
 }
+
+// ── 목록 · 미리보기 (2026-12-19) ──
+/** 목록 줄의 요소 수: 서버가 센 숫자(count)가 있으면 그것, 예전 방식으로 받았으면 그림의 요소(지운 것 제외)를 여기서 셈 */
+export function withCount<T extends { count?: number | null; elements?: { isDeleted?: boolean }[] | null }>(rows: readonly T[]): (Omit<T, 'elements' | 'count'> & { count: number })[] {
+  return rows.map(({ elements, count, ...b }) => ({ ...b, count: typeof count === 'number' ? count : Array.isArray(elements) ? elements.filter(e => !e?.isDeleted).length : 0 }))
+}
+/** 여러 방식으로 차례로 읽기: 앞의 것이 실패(error)하면 다음 것 — 마지막으로 해 본 결과를 돌려줌 */
+export async function readWithFallback<R extends { error: unknown }>(tries: readonly (() => PromiseLike<R>)[]): Promise<R> {
+  let r = await tries[0]()
+  for (let i = 1; i < tries.length && r.error; i++) r = await tries[i]()
+  return r
+}
+/** 미리보기 파일 이름 preview-<올린 시각 36진>.jpg → 시각 (그 꼴이 아니면 null) */
+export function previewTime(name: string): number | null {
+  const m = /^preview-([0-9a-z]+)\.jpg$/.exec(name)
+  const t = m ? parseInt(m[1], 36) : NaN
+  return Number.isFinite(t) ? t : null
+}
+/** 지울 지난 미리보기: 방금 올린 것 · 보드가 지금 가리키는 것 · 1분 안에 올라온 것(다른 화면이 막 올린 것)은 둠 · 미리보기 꼴이 아닌 파일(붙인 사진)은 절대 넣지 않음 */
+export function stalePreviews(names: readonly string[], mine: string, current: string | null | undefined, now = Date.now()): string[] {
+  return names.filter(n => { const t = previewTime(n); return t !== null && n !== mine && n !== current && t < now - 60_000 })
+}
+

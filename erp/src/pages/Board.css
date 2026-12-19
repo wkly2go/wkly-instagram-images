@@ -128,14 +128,15 @@ button.pboards-item { padding-right: 120px; }
 .board-props .icon-btn:disabled { opacity: .35; cursor: default; }
 
 /* ── 피그마식 화면 (2026-11-29 대표 '피그마와 동일한 사용자 환경') ──
-   도구 막대는 아래 가운데 · 속성은 오른쪽 패널 · Excalidraw 의 왼쪽 세부 패널은 '세부 스타일'로 열 때만 · 라이브러리 단추는 왼쪽 메뉴 안으로 */
+   도구 막대는 아래 가운데 · 속성은 오른쪽 패널 · Excalidraw 의 왼쪽 세부 패널은 '세부 스타일'로 열 때만 · 라이브러리 단추는 왼쪽 메뉴 안으로
+   좁은 판(Excalidraw 가 휴대폰 배치 excalidraw--mobile 로 바꾼 때 · 폭 730px 안팎 아래)에서는 도구 막대를 옮기지 않음 — 옮기면 오른쪽 도구가 화면 밖으로 잘렸음 (2026-12-19) */
 html[data-board-full] .app-page .topbar { display: none !important; }
 .board-canvas.fig { position: relative; }
-.board-canvas.fig .excalidraw .FixedSideContainer_side_top { bottom: var(--editor-container-padding, 16px); }
-.board-canvas.fig .excalidraw .App-menu_top { height: 100%; align-items: start; }
-.board-canvas.fig .excalidraw .shapes-section > div { position: static !important; }
-.board-canvas.fig .excalidraw .App-toolbar-container { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); width: max-content; max-width: calc(100% - 300px); pointer-events: none; }
-.board-canvas.fig .excalidraw .App-toolbar-container > * { pointer-events: auto; }
+.board-canvas.fig .excalidraw:not(.excalidraw--mobile) .FixedSideContainer_side_top { bottom: var(--editor-container-padding, 16px); }
+.board-canvas.fig .excalidraw:not(.excalidraw--mobile) .App-menu_top { height: 100%; align-items: start; }
+.board-canvas.fig .excalidraw:not(.excalidraw--mobile) .shapes-section > div { position: static !important; }
+.board-canvas.fig .excalidraw:not(.excalidraw--mobile) .App-toolbar-container { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); width: max-content; max-width: calc(100% - 300px); pointer-events: none; }
+.board-canvas.fig .excalidraw:not(.excalidraw--mobile) .App-toolbar-container > * { pointer-events: auto; }
 .board-canvas.fig .excalidraw .HintViewer { display: none; }
 .board-canvas.fig .excalidraw .sidebar-trigger.default-sidebar-trigger { display: none; }
 .board-canvas.fig:not(.fig-more) .excalidraw .App-menu__left { display: none; }
@@ -231,7 +232,7 @@ html[data-board-full] .app-page .topbar { display: none !important; }
 /* ── 2026-12-19 피그마식 보강: 레이어 목록 · 피그마 연결 · 아래 도구 막대 겹침 ── */
 /* 캔버스가 좁으면(슬라이드 목록 · 속성 패널이 열린 화면) 가운데 도구 막대가 왼쪽 아래 확대 · 되돌리기 단추를 덮었음 → 한 줄 위로 */
 .board-canvas.fig { container: bcanvas / inline-size; }
-@container bcanvas (max-width: 1320px) { .board-canvas.fig .excalidraw .App-toolbar-container { bottom: 50px; max-width: calc(100% - 24px); } }
+@container bcanvas (max-width: 1320px) { .board-canvas.fig .excalidraw:not(.excalidraw--mobile) .App-toolbar-container { bottom: 50px; max-width: calc(100% - 24px); } }
 .bpp-fill { flex: 1 1 0; }
 .layer-list { overflow-y: auto; flex: 1; padding: 4px 0 16px; }
 .layer-group h6 { display: flex; align-items: center; gap: 4px; margin: 0; padding: 6px 8px 4px 10px; font-size: var(--fs-body); font-weight: 600; color: var(--tx-title); border-top: 1px solid var(--v8-line); }
@@ -270,3 +271,37 @@ html[data-board-full] .app-page .topbar { display: none !important; }
 .board-flink-new { display: grid; gap: 8px; }
 /* 휴대폰: 만들기 묶음(슬라이드 · 프레임 · 섹션)이 화면 밖으로 나가던 것 → 묶음 안에서도 다음 줄로 */
 @media (max-width: 640px) { .board-make { flex: 1 1 100%; flex-wrap: wrap; } }
+
+/* ── 2026-12-19 속성 칸 값 잘림: '불투명도 100'이 '10'으로 보였음 (칸을 반씩 나눠 숫자 자리가 19px) ── */
+/* 칸은 이름 + 숫자 네 자리 + 단위만큼은 늘 차지하고 남는 폭을 나눠 가짐 · 한 줄에 못 들어가면 다음 줄로 (잘리지 않게) */
+.bpp-row { flex-wrap: wrap; }
+.bpp-field { flex: 1 1 auto; min-width: max-content; gap: 3px; padding: 0 5px; }
+.bpp-field input { min-width: 4ch; }
+/* 숫자 칸 옆의 고르기(굵기 Regular · Bold)는 글자가 잘리지 않을 만큼은 차지 */
+.bpp-row > .bpp-select { flex: 1 1 96px; min-width: 96px; }
+
+/* ── 2026-12-19 휴대폰: 보드를 열면 화면 전체 — 한 줄 머리(이름 · 상태 · 도구) + 그리기 판 ── */
+/* 예전엔 앱 설치 띠 · 출근 칸 · 단추 다섯 줄 아래로 그리기 판이 밀려 한 뼘만 보였음. 나머지 단추는 '도구'를 눌렀을 때만 */
+@media (max-width: 640px) {
+  .board-page.is-phone { padding: calc(6px + env(safe-area-inset-top, 0px)) 8px calc(6px + env(safe-area-inset-bottom, 0px)); gap: 6px; border-left: 0; }
+  .board-page.is-phone .board-bar { gap: 6px; }
+  .board-page.is-phone .board-title { flex: 1 1 96px; min-width: 96px; }
+  /* 돌아가기는 화살표만 — 보드 이름 칸을 넓게 (이름은 그대로 읽어 줌) */
+  .board-page.is-phone .board-back { gap: 0; min-width: 36px; min-height: 36px; justify-content: center; }
+  .board-page.is-phone .board-page-chip { min-height: 36px; }
+  /* 색 견본은 손가락으로 누를 만한 크기로 */
+  .board-page.is-phone .board-sw { width: 34px; height: 34px; }
+  .board-page.is-phone .board-slidesbtn { display: none; }
+  .board-page.is-phone:not(.tools-on) :is(.board-make, .board-flinkbtn, .board-linkbtn, .board-mapbtn, .board-frame-colors) { display: none; }
+  /* 도구를 펼치면 머리가 길어지므로 화면이 위아래로 움직이고, 그리기 판은 그 아래에 넉넉히 */
+  .board-page.is-phone.tools-on { overflow-y: auto; }
+  .board-page.is-phone.tools-on .board-canvas { flex: none; height: 62dvh; min-height: 300px; }
+  /* 슬라이드 넘기기: 위 도구 막대 아래 왼쪽 (오른쪽에는 Excalidraw 의 잠금 · 손 도구) */
+  .board-pager { position: absolute; left: 10px; top: 64px; z-index: 4; display: flex; align-items: center; border: 1px solid var(--fx-stroke); border-radius: 6px; background: var(--nm-face); color: var(--tx-body); }
+  .board-pager span { padding: 0 6px; text-align: center; white-space: nowrap; font-family: var(--mono, inherit); font-size: var(--fs-body); }
+  .board-pager-btn { width: 38px; height: 38px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--tx-title); cursor: pointer; }
+  .board-pager-btn:disabled { opacity: .3; cursor: default; }
+  /* 숫자 속성 패널은 판의 절반을 덮으므로 휴대폰에서는 숨김 — 색 · 굵기는 Excalidraw 의 아래 막대(팔레트 단추)로 */
+  .board-page.is-phone .board-ppanel { display: none; }
+}
+

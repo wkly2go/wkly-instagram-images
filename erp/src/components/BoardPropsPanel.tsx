@@ -12,14 +12,24 @@ const FAMILIES: { id: number; name: string }[] = [
 const hex = (v: string | null | undefined) => (v && /^#[0-9a-f]{6}$/i.test(v) ? v : '#ffffff')
 
 export function BoardPropsPanel({ all, ids, selKey, frame, edit, more, onMore }: { all: readonly PEl[]; ids: readonly string[]; selKey: string; frame: PEl | undefined; edit: Edit; more: boolean; onMore: () => void }) {
+  // 쌓기 간격: 방금 적은 값 → 지금 틈이 고르면 그 값 → 마지막에 쓴 값 (피그마 자동 레이아웃의 '간격')
+  const [gap, setGap] = useState(16)
+  const [typed, setTyped] = useState<{ key: string; v: number } | null>(null)
   const b = boxOf(editable(all, ids))
   if (!b) return null
   const ox = frame ? frame.x : 0, oy = frame ? frame.y : 0          // 프레임 안이면 프레임 왼쪽 위가 0,0 (피그마와 같음)
   const fs = fontSizeOf(all, ids)
   const ang = angleOf(all, ids)
-  // 쌓기 간격: 지금 틈이 고르면 그 값, 아니면 마지막에 쓴 값 (피그마 자동 레이아웃의 '간격')
-  const [gap, setGap] = useState(16)
-  const gapNow = gapOf(all, ids, 'h') ?? gapOf(all, ids, 'v') ?? gap
+  const hGap = gapOf(all, ids, 'h'), vGap = gapOf(all, ids, 'v')
+  const gapNow = (typed && typed.key === selKey ? typed.v : null) ?? hGap ?? vGap ?? gap
+  /** 간격을 적으면: 이미 한 줄(한 칸)로 놓인 것은 그 자리에서 간격만 바꾸고, 아니면 값만 기억했다가 쌓기 단추가 씀 */
+  const typeGap = (n: number) => {
+    const g = Math.max(0, Math.min(2000, Math.round(n)))
+    setGap(g)
+    setTyped({ key: selKey, v: g })
+    const axis = hGap != null && vGap == null ? 'h' : vGap != null && hGap == null ? 'v' : null
+    if (axis) edit((els, s) => stack(els, s, axis, g, undefined, true))
+  }
   const st = styleOf(all, ids)
   const bold = st.fontFamily === BOARD_FONT.bold
   const stop = (e: React.KeyboardEvent) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); e.stopPropagation() }
@@ -62,7 +72,7 @@ export function BoardPropsPanel({ all, ids, selKey, frame, edit, more, onMore }:
         {num('H', '세로 크기', Math.round(b.height), n => edit((els, s) => resizeTo(els, s, { height: n })), { min: 1 })}
       </div>)}
       {ids.length > 1 && sec('쌓기', <div className="bpp-row">
-        {num('간격', '요소 사이 간격 — 정한 간격으로 한 줄 · 한 칸에 가지런히 (피그마 자동 레이아웃처럼)', gapNow, n => setGap(Math.max(0, Math.min(2000, Math.round(n)))), { min: 0, max: 2000 })}
+        {num('간격', '요소 사이 간격 — 한 줄 · 한 칸으로 놓인 것은 적는 대로 간격이 바뀌고, 아니면 옆 단추로 쌓을 때 씀 (피그마 자동 레이아웃처럼)', gapNow, typeGap, { min: 0, max: 2000 })}
         <span className="bpp-icons">
           <button type="button" className="icon-btn" title={`가로로 쌓기 — 간격 ${gapNow} · 위를 맞춤`} aria-label="가로로 쌓기" onClick={() => edit((els, s) => stack(els, s, 'h', gapNow))}><Columns3 size={14} /></button>
           <button type="button" className="icon-btn" title={`세로로 쌓기 — 간격 ${gapNow} · 왼쪽을 맞춤`} aria-label="세로로 쌓기" onClick={() => edit((els, s) => stack(els, s, 'v', gapNow))}><Rows3 size={14} /></button>
