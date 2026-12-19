@@ -263,6 +263,7 @@ html[data-board-full] .app-page .topbar { display: none !important; }
 .board-flink-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
 .board-flink-top b { color: var(--tx-title); font-weight: 600; }
 .board-flink-flag { color: var(--red); font-weight: 600; white-space: nowrap; }
+.board-flink-live { color: var(--tx-sub); border: 1px solid var(--fx-stroke); border-radius: 4px; padding: 0 5px; white-space: nowrap; }
 .board-flink-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .board-flink-acts.minor .btn { color: var(--tx-sub); }
 .board-flink-auto { display: inline-flex; align-items: center; gap: 6px; color: var(--tx-body); cursor: pointer; white-space: nowrap; }
