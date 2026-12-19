@@ -10,6 +10,25 @@ import {dress,polish,finishFrame,type LightRig} from './finishing'
 import {openingSize} from '../lib/designPlan'
 import type { PlanGeometry } from '../lib/designPlan'
 
+// three-gpu-pathtracer 0.0.23 creates _quad, but dispose() reads _renderQuad.
+// Keep the compatibility shim local to this tracer and release its preview targets too.
+function releaseTracer(pt:WebGLPathTracer){
+ const internal=pt as unknown as {
+   _quad?:FullScreenQuad;_renderQuad?:FullScreenQuad
+   _lowResPathTracer?:{dispose():void;material:T.Material}
+   _pathTracer?:{material:T.Material}
+   _generator?:{geometry:T.BufferGeometry}
+ }
+ if(internal._quad&&!internal._renderQuad){
+   internal._renderQuad=internal._quad
+   internal._lowResPathTracer?.dispose()
+   const materials=new Set([internal._pathTracer?.material,internal._lowResPathTracer?.material])
+   for(const m of materials)m?.dispose()
+   internal._generator?.geometry.dispose()
+ }
+ pt.dispose()
+}
+
 type Controller={view(index:number):void; render(w:number,count:number):void;stop():void;exposure(n:number):void}
 export default function RenderView({plan,close}:{plan:PlanGeometry;close():void}){
  const canvas=useRef<HTMLCanvasElement>(null), ctrl=useRef<Controller|null>(null)
@@ -111,7 +130,7 @@ export default function RenderView({plan,close}:{plan:PlanGeometry;close():void}
           tracer.minSamples=1;tracer.renderDelay=0;tracer.fadeDuration=0;tracer.bounces=6
           tracer.filterGlossyFactor=.3;tracer.tiles.set(width>=1280?4:2,width>=1280?3:2)
           tracer.textureSize.set(1024,1024)
-          tracer.setScene(scene,camera);pt=tracer
+          pt=tracer;tracer.setScene(scene,camera)
         }else{pt.updateCamera();pt.reset()}
         const tracer=pt
         const frame=()=>{
@@ -139,7 +158,7 @@ export default function RenderView({plan,close}:{plan:PlanGeometry;close():void}
       preview();readySet(true)
     }).catch(()=>{if(!dead){status('기본 질감');readySet(true)}})
   }catch(e){fail(e)}
-  return ()=>{dead=true;cancelAnimationFrame(raf);ctrl.current=null;for(const t of maps)t.dispose();for(const m of owned)m.dispose();controls?.dispose();pt?.dispose();env?.dispose();model.dispose();bank.dispose();quad.dispose();denoise.dispose();r?.dispose()}
+  return ()=>{dead=true;cancelAnimationFrame(raf);ctrl.current=null;for(const t of maps)t.dispose();for(const m of owned)m.dispose();controls?.dispose();if(pt)releaseTracer(pt);env?.dispose();model.dispose();bank.dispose();quad.dispose();denoise.dispose();r?.dispose()}
  },[snapshot,rig])
  const download=()=>canvas.current?.toBlob(blob=>{
    if(!blob)return
@@ -147,7 +166,7 @@ export default function RenderView({plan,close}:{plan:PlanGeometry;close():void}
  },'image/png')
  return <div className="trial-shade"><section className="trial-modal render-panel" role="dialog" aria-label="실사 렌더">
   <div className="studio-title"><h2>실사 렌더 <small>경로 추적 · 시험판</small></h2><button onClick={close}>닫기</button></div>
-  <canvas ref={canvas}/>
+  <canvas key={rig} ref={canvas}/>
   <div className="studio-title">{['정면','오른쪽','왼쪽','반대편'].map((s,i)=><button key={s} disabled={!ready} onClick={()=>ctrl.current?.view(i)}>{s}</button>)}
     <label>노출 <input type="range" min=".25" max="2.5" step=".05" value={exposure} onChange={e=>{light(+e.target.value);ctrl.current?.exposure(+e.target.value)}}/> {exposure}</label></div>
   <p role="status">{message}</p>
