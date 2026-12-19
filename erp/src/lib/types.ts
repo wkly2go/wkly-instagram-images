@@ -355,6 +355,8 @@ export interface Project {
   contract_file_name?: string | null
   /** 구분 (0046): AR 아트리어 · TW 더위클리 · RS 공통 회사운영업무 */
   division?: Division
+  /** 끝난 프로젝트 카드: 다음에 참고할 점 (2026-12-19) */
+  lessons?: string | null
   created_by: string | null
   created_at: string
   updated_at: string

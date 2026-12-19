@@ -25,6 +25,7 @@ import { attachmentNote, docxText, folderName, MAX_SAVE_BYTES, pickFiles, pickIm
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4'
 import { findGuides, GUIDES, guideById } from './guides.ts'
+import { leaveDraft, leaveLine, planDraft, planLine, LEAVE_KINDS, PLAN_KINDS } from './requests.ts'
 import { driveIdOf, drivePlan, sheetText, subPath, MAX_TEXT_CHARS } from './drive.ts'
 import { boardIdOf, build, change, nextPage, overlapsOf, readScene, remove as removeEls, view as viewBoard, MAX_ADD, MAX_TOTAL, PAGE_SIZES, type Change, type Draw, type El, type PageKind } from '../board-mcp/elements.ts'
 
@@ -144,6 +145,9 @@ const TOOL_LABEL: Record<string, string> = {
   web_search: '웹 검색 중',
   my_briefing: '오늘 일 정리 중',
   add_work_log: '업무 일지 적는 중',
+  request_leave: '휴가 신청 넣는 중',
+  request_work_plan: '외근 · 재택 신청 넣는 중',
+  my_requests: '내 신청 확인 중',
   update_work_log: '업무 일지 고치는 중',
   save_note: '업무 노트에 적는 중',
   remove_note: '업무 노트 지우는 중',
@@ -390,6 +394,41 @@ const SECRETARY_TOOLS: Anthropic.Tool[] = [
       required: ['board'],
       additionalProperties: false,
     },
+  },
+  {
+    name: 'request_leave',
+    description: "주인의 휴가를 신청한다 (연차 · 반차 · 병가 · 경조사 · 기타). 상태는 '신청'으로 들어가고 승인은 관리자가 한다 — 승인된 것처럼 말하지 않는다. 날짜를 주인이 분명히 말했을 때만 쓴다('다음 주 금요일'은 날짜로 바꿔 한 번 확인). 일수는 서버가 주말 · 공휴일을 빼고 센다. 연차 · 반차는 전날까지만 신청된다.",
+    input_schema: {
+      type: 'object',
+      properties: {
+        kind: { type: 'string', enum: [...LEAVE_KINDS] },
+        start_date: { type: 'string', description: 'YYYY-MM-DD' },
+        end_date: { type: 'string', description: 'YYYY-MM-DD (하루면 생략 · 반차는 무시)' },
+        reason: { type: 'string', description: '사유 (선택 · 주인이 말한 그대로)' },
+      },
+      required: ['kind', 'start_date'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'request_work_plan',
+    description: "주인의 외근 · 재택 · 현장 직출을 하루 단위로 신청한다. 상태는 '대기'로 들어가고 승인은 관리자가 한다. 외근은 장소(place)가 꼭 있어야 하고, 재택 · 현장 직출은 전날까지만 신청된다. 여러 날이면 날마다 한 번씩 부른다.",
+    input_schema: {
+      type: 'object',
+      properties: {
+        kind: { type: 'string', enum: [...PLAN_KINDS] },
+        day: { type: 'string', description: 'YYYY-MM-DD' },
+        place: { type: 'string', description: '어디 (외근은 필수)' },
+        reason: { type: 'string', description: '무슨 일로 (선택)' },
+      },
+      required: ['kind', 'day'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'my_requests',
+    description: '주인이 낸 휴가 · 외근/재택 신청 중 오늘 이후 것과 그 상태(신청/대기 · 승인 · 반려). 신청하기 전에 겹치는 것이 있는지, 승인됐는지 물을 때 쓴다.',
+    input_schema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
     name: 'update_work_log',
@@ -816,7 +855,7 @@ const CEO_TOOLS: Anthropic.Tool[] = [
 const NO_DEV_WORK = '개발 업무는 비서가 맡지 않습니다(2026-11-29 대표 규칙). 개발 세션에 직접 지시해 주세요.'
 
 // 기록에 남기는 쓰기 도구
-const WRITE_TOOLS = new Set(['organize_drive', 'save_subscription', 'save_payment', 'grant_permission', 'pc_command', 'request_permission', 'instruct_api_agent', 'gov_suggest', 'gov_ask_expert', 'save_project', 'delete_record', 'decide_approval', 'decide_leave', 'update_person', 'request_intranet_change', 'schedule_work', 'cancel_schedule', 'create_task', 'update_task', 'notify_person', 'queue_mail_work', 'request_approval', 'handoff', 'add_directive', 'end_directive', 'add_work_log', 'update_work_log', 'save_note', 'remove_note', 'board_edit'])
+const WRITE_TOOLS = new Set(['organize_drive', 'save_subscription', 'save_payment', 'grant_permission', 'pc_command', 'request_permission', 'instruct_api_agent', 'gov_suggest', 'gov_ask_expert', 'save_project', 'delete_record', 'decide_approval', 'decide_leave', 'update_person', 'request_intranet_change', 'schedule_work', 'cancel_schedule', 'create_task', 'update_task', 'notify_person', 'queue_mail_work', 'request_approval', 'handoff', 'add_directive', 'end_directive', 'add_work_log', 'request_leave', 'request_work_plan', 'update_work_log', 'save_note', 'remove_note', 'board_edit'])
 
 // 승인 · 발송 · 게시 · 야간 · 결제 · API 키 규칙을 바꾸려는 지시는 막는다 (팀원 AI 쪽에서도 무시함)
 const PROTECTED = /(승인\s*없이|결재\s*없이|바로\s*(발송|게시|보내)|자동\s*(좋아요|댓글)|야간.*(발송|게시)|결제|API\s*키|api key|without approval)/i
@@ -1089,6 +1128,36 @@ async function runTool(ctx: Ctx, name: string, input: Record<string, unknown>): 
       const { data, error } = await sb.from('work_logs').insert({ user_id: ctx.requester.id, log_date: date, kind: s('kind') ?? '업무', content: content.slice(0, 2000), project_id: s('project_id') ?? null, client_id, minutes, memo: '개인 비서가 기록' }).select('id, log_date').single()
       if (error) throw error
       return { ok: true, log: data }
+    }
+
+    case 'request_leave': {
+      if (!ownSecretary(ctx)) throw new Error('개인 비서가 주인과 이야기할 때만 쓰는 도구입니다.')
+      const today = todayKst()
+      const { data: hol } = await sb.from('acct_holidays').select('day').gte('day', today)
+      const d = leaveDraft(input, today, (hol ?? []).map(h => String(h.day)))
+      const { data: clash } = await sb.from('leave_records').select('id, kind, start_date, end_date, status').eq('profile_id', ctx.requester.id).neq('status', '반려').lte('start_date', d.end_date).gte('end_date', d.start_date).limit(1)
+      if (clash?.length) throw new Error(`그 기간에 이미 낸 휴가가 있습니다: ${clash[0].kind} ${clash[0].start_date} ~ ${clash[0].end_date} (${clash[0].status}).`)
+      const { data, error } = await sb.from('leave_records').insert({ profile_id: ctx.requester.id, created_by: ctx.requester.id, ...d, status: '신청' }).select('id, kind, start_date, end_date, days, status').single()
+      if (error) throw new Error(error.message)
+      return { ok: true, leave: data, line: leaveLine(d), note: "상태는 '신청'입니다. 관리자가 승인해야 확정됩니다." }
+    }
+
+    case 'request_work_plan': {
+      if (!ownSecretary(ctx)) throw new Error('개인 비서가 주인과 이야기할 때만 쓰는 도구입니다.')
+      const d = planDraft(input, todayKst())
+      const { data, error } = await sb.from('work_plans').insert({ user_id: ctx.requester.id, ...d }).select('id, kind, day, place, status').single()
+      if (error) throw new Error(error.code === '23505' ? `${d.day} 에는 이미 낸 신청이 있습니다. 업무·근태에서 그 신청을 취소한 뒤 다시 내 주세요.` : error.message)
+      return { ok: true, plan: data, line: planLine(d), note: "상태는 '대기'입니다. 관리자가 승인해야 확정됩니다." }
+    }
+
+    case 'my_requests': {
+      if (!ownSecretary(ctx)) throw new Error('개인 비서가 주인과 이야기할 때만 쓰는 도구입니다.')
+      const today = todayKst()
+      const [l, w] = await Promise.all([
+        sb.from('leave_records').select('kind, start_date, end_date, days, status').eq('profile_id', ctx.requester.id).gte('end_date', today).order('start_date').limit(20),
+        sb.from('work_plans').select('kind, day, place, status').eq('user_id', ctx.requester.id).gte('day', today).order('day').limit(20),
+      ])
+      return { leave: l.data ?? [], plans: w.data ?? [] }
     }
 
     case 'save_note': {
@@ -2182,6 +2251,7 @@ function secretaryPrompt(ctx: Ctx, c: Custom) {
 - 하루 정리: '오늘 뭐 해야 해', '정리해 줘' 같은 말에는 my_briefing 으로 확인해 지연 → 오늘 → 이번 주 순으로 짧게 알려 주고, 먼저 할 일 한두 가지를 권한다.
 - 할 일 · 일정 · 알람: ${owner}님의 할 일을 만들고 고친다 (create_task · update_task, 담당은 ${owner}님). 알람은 remind_at 으로 건다. '내일 3시에 알려 줘' 처럼 그때 네가 할 일은 schedule_work 로 예약하고 notify_person 으로 ${owner}님에게 알린다.
 - 업무 일지: 이미 적은 기록의 프로젝트 · 글 · 날짜는 update_work_log 로 고친다(my_work_logs 로 id 확인 · 지우기는 ${owner}님이 지우라고 한 기록만).
+- 휴가 · 외근 · 재택 신청: '다음 주 금요일 연차 내 줘' · '내일 오후 성수 외근 신청해 줘' 는 request_leave · request_work_plan 으로 바로 넣는다 (날짜가 분명하지 않으면 날짜만 한 번 확인). 넣은 뒤 '신청했습니다 · 승인 대기'라고 말하고 승인된 것처럼 말하지 않는다. 서버가 거절한 이유(전날까지 · 겹침)는 그대로 전한다. 승인 여부는 my_requests.
 - 업무 일지: '○○ 했어, 기록해 줘' 는 add_work_log 로 바로 적는다. 프로젝트가 분명하면 연결한다. 기록 없는 날은 물어서 채운다.
 - 주간 보고: my_work_logs 로 이번 주 기록을 읽어 프로젝트별 요약 · 총평 · 다음 주 계획 초안을 써 준다. 제출은 ${owner}님이 업무·근태 › 주간 보고에서 한다.
 - 글 초안: 메일 · 메시지 · 보고 문안을 대신 써 준다 (보내는 것은 ${owner}님이 한다).
