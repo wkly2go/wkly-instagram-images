@@ -26,6 +26,7 @@ import { DEMO_INTERVIEW_QUESTIONS, type BankQuestion, type InterviewForm } from 
 import type { MaterialMove, MaterialStockRow, SalesInterview, SlackLink, SlackMessage } from './types'
 import { ApiError, groupIps, type Api, type DriveFolder, type ImportResult, type MessageEvent, type OrderLine } from './api'
 import { addDays, nextMonday, toDateKey, todayKey } from './date'
+import type { DocVersion } from './submitDocs'
 import { DEFAULT_REPORT_BODY } from './reports'
 import { isTaskLogText, taskLogText } from './taskLog'
 
@@ -523,6 +524,8 @@ export function createDemoApi(): Api {
   let demoQuestions: BankQuestion[] = DEMO_INTERVIEW_QUESTIONS.map(q => ({ ...q }))
   let demoForms: InterviewForm[] = []
   let store: Store
+  /** 체험 모드에서 바꾼 차수 상태 (새로 고치면 처음으로) */
+  const demoVerStatus: Record<string, DocVersion['status']> = {}
   try {
     const raw = localStorage.getItem(KEY)
     store = raw ? (JSON.parse(raw) as Store) : seed()
@@ -2792,6 +2795,19 @@ export function createDemoApi(): Api {
       return null
     },
     async removeProjectDoc() {},
+    async listProjectDocuments(projectId) {
+      // 체험 모드: 차수 이력 화면을 볼 수 있게 오브제 위크에만 보기 세 건 (지어낸 값)
+      const p = store.projects.find(x => x.id === projectId)
+      if (!p || !p.name.includes('오브제')) return []
+      const row = (n: number, version: string, amount: number, status: DocVersion['status'], latest: boolean, title = '오브제 위크 팝업 제작 · 운영 견적서'): DocVersion => ({
+        id: `demo-ver-${n}`, project_id: projectId, kind: '견적서', title, version, doc_date: addDays(todayKey(), -12 + n), amount_supply: amount, status: demoVerStatus[`demo-ver-${n}`] ?? status,
+        url: 'https://example.com/demo-estimate.pdf', drive_id: null, note: n === 3 ? '철수 · 원상복구 포함 · 부가세 별도' : null, is_latest: latest, created_at: '2026-12-01T02:00:00.000Z',
+      })
+      return [row(1, '1차', 43_000_000, '제출', false), row(2, '2차', 46_500_000, '협의중', false), row(3, '3차', 45_000_000, '확정', true), row(4, '1차', 3_200_000, '초안', true, '오브제 위크 추가 집기 견적서')]
+    },
+    async setProjectDocumentStatus(id, status) {
+      demoVerStatus[id] = status
+    },
     async listPayeeBankbooks() {
       // 체험 모드: 업체 줄 '통장' 단추를 볼 수 있게 보기 한 건
       return { 그린테이블: { url: 'https://example.com/demo-bankbook.jpg', name: '그린테이블_통장사본.jpg' } }

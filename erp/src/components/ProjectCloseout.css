@@ -1,0 +1,22 @@
+/* 프로젝트 마감 점검 (2026-12-20): 한 줄 = 표시 | 항목 | 내용 | 금액 | 가기.
+   놓인 칸이 좁으면 표시 · 항목 · 금액 한 줄 + 내용 한 줄 + 가기 한 줄 — 옆으로 밀지 않음 · 색은 토큰만 · 금액은 한 덩어리 */
+.pco { container-type: inline-size; }
+.pco-list { list-style: none; margin: 0; padding: 0; }
+.pco-row { display: grid; grid-template-columns: 84px 72px minmax(0, 1fr) auto auto; grid-template-areas: 'mark name text amt go'; align-items: baseline; gap: 2px 12px; padding: 5px 0; border-bottom: 1px solid var(--v8-line); }
+.pco-mark { grid-area: mark; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; color: var(--tx-sub); }
+.pco-mark svg { flex: none; }
+.pco-name { grid-area: name; font-weight: 600; color: var(--tx-title); white-space: nowrap; }
+.pco-text { grid-area: text; min-width: 0; color: var(--tx-body); }
+.pco-amt { grid-area: amt; font-family: var(--mono); font-weight: 600; color: var(--tx-title); white-space: nowrap; text-align: right; }
+.pco-go { grid-area: go; justify-self: end; white-space: nowrap; color: var(--tx-body); text-decoration: underline; text-underline-offset: 3px; }
+.pco-row.todo .pco-mark { color: var(--tx-title); font-weight: 600; }
+.pco-row:not(.todo) :is(.pco-name, .pco-text) { color: var(--tx-sub); font-weight: 400; }
+.pco-lesson { display: grid; gap: 4px; padding-top: 8px; }
+.pco-lesson label { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.pco-lesson label b { font-weight: 600; color: var(--tx-title); white-space: nowrap; }
+.pco-lesson textarea { width: 100%; min-width: 0; resize: vertical; }
+.pco-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; padding-top: 6px; }
+@container (max-width: 620px) {
+  .pco-row { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'mark name amt' 'text text text' 'go go go'; }
+  .pco-go { justify-self: start; }
+}

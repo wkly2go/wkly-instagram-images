@@ -20,7 +20,7 @@ export function ProjectArchive({ projects, clients, tasks }: { projects: Project
     <div className="parc">
       <div className="parc-bar">
         <label className="parc-search"><Search size={14} aria-hidden="true" /><input className="input" value={q} onChange={e => setQ(e.target.value)} placeholder="프로젝트 · 거래처 · 업체 · 장소 · 참고할 점으로 찾기" aria-label="끝난 프로젝트 찾기" /></label>
-        <span className="t-cap">끝난 프로젝트 {cards.length}곳{q.trim() ? ` 중 ${shown.length}곳` : ''}</span>
+        <span className="t-cap">끝난 프로젝트 {cards.length}곳{q.trim() ? ` 중 ${shown.length}곳` : ''}{cards.some(c => !c.project.closeout_at) ? ` · 마감 점검 전 ${cards.filter(c => !c.project.closeout_at).length}곳` : ''}</span>
       </div>
       {quick.length > 0 && <div className="parc-quick"><span className="t-cap">자주 함께 한 업체</span>{quick.map(v => <button key={v.name} type="button" className={`chip${q === v.name ? ' active' : ''}`} onClick={() => setQ(q === v.name ? '' : v.name)}>{v.name} {v.projects}</button>)}</div>}
       {cards.length === 0 ? <p className="t-cap">상태가 ‘완료’인 프로젝트가 아직 없습니다. 프로젝트를 완료로 바꾸면 여기에 카드가 생깁니다.</p>
@@ -42,7 +42,7 @@ function Card({ c, cover }: { c: ArcCard; cover?: string }) {
     <li className="parc-card">
       {cover && <img className="parc-cover" src={cover} alt="" loading="lazy" />}
       <div className="parc-body">
-        <div className="parc-name">{p.code && <span className="parc-code">{p.code}</span>}<Link to={`/projects?id=${p.id}`}>{p.name}</Link></div>
+        <div className="parc-name">{p.code && <span className="parc-code">{p.code}</span>}<Link to={`/projects?id=${p.id}`}>{p.name}</Link>{!p.closeout_at && <Link className="parc-open" to={`/projects?id=${p.id}`} title="받을 돈 · 계산서 · 남은 할 일 · 준공 사진 · 참고할 점을 아직 확인하지 않았습니다 — 누르면 점검 칸이 열립니다">마감 점검 전</Link>}</div>
         <div className="parc-meta">{[c.client, p.category, period, p.location].filter(Boolean).join(' · ')}</div>
         {c.vendors.length > 0 && (
           <dl className="parc-vendors">

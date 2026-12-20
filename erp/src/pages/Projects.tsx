@@ -11,6 +11,7 @@ import { SubmitDocs } from '../components/SubmitDocs'
 import { usePanelWide, useRightPanel } from '../components/RightPanel'
 import type { ApprovalSummary } from '../lib/types'
 import { useAction, useApp, useAsync } from '../lib/app'
+import { closeoutDue } from '../lib/closeout'
 import { dateLabel, todayKey, weekRange, periodLabel } from '../lib/date'
 import { Link, useRouter, withQuery } from '../lib/router'
 import { PROJECT_CATEGORIES, PROJECT_STATUSES, type ChatRoomSummary, type Client, type Contact, type Project, type ProjectStatus, type Task, type WorkLog, projectBrand, projectDriveUrl, DIVISIONS, DIVISION_KEYS, type Division, mailSubjectPrefix, gmailComposeUrl } from '../lib/types'
@@ -40,6 +41,8 @@ import { ProjectCards } from '../components/ProjectCards'
 import { NEXT_TASK_STATUS, TaskBoard, alarmLabel } from '../components/TaskBoard'
 const ProjectArchive = lazy(() => import('../components/ProjectArchive').then(m => ({ default: m.ProjectArchive })))
 const TaskTemplate = lazy(() => import('../components/TaskTemplate').then(m => ({ default: m.TaskTemplate })))
+// 마감 점검 (2026-12-20): 완료인데 마감 확인 전이거나 종료일이 지난 진행 프로젝트에서만 불러옴
+const ProjectCloseout = lazy(() => import('../components/ProjectCloseout').then(m => ({ default: m.ProjectCloseout })))
 
 interface Data {
   projects: Project[]
@@ -743,6 +746,7 @@ function ProjectDetail({ project: p, data, onEdit, onBack, panel = false }: { pr
       {/* 2026-11-28 대표 '(피그잼 · 피그마 칸) 삭제하고 화이트보드를 상단으로': the whiteboard is the first section; the Figma section
           is gone from this screen (linked Figma files stay in the DB and still feed the whiteboard's 피그마 불러오기) */}
       {/* 제출 · 계약 자료 맨 위 (2026-12-17 대표 '우리가 제출하고 계약하는 자료를 모아 두는 곳을 따로 · 구글드라이브와 연동시키는 화면을 맨 위로') */}
+      {closeoutDue(p, todayKey()) && <Suspense fallback={null}><ProjectCloseout key={p.id} project={p} tasks={tasks} onEdit={onEdit} /></Suspense>}
       <SubmitDocs project={p} />
       <ProjectBoards project={p} />
       {/* 순서 (대표 지시 2026-10-31): ① 할 일 · 프로젝트 개요 · 입출금 알람 (한 줄) ② 재무 ③ 프로젝트 일정 ④ 협력업체 관리 ⑤ 현장 작업일지 */}

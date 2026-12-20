@@ -68,3 +68,63 @@ export function vendorNamesOf(payments: { payee: string | null; direction: strin
   for (const l of lines) if (l.payee?.trim()) names.add(l.payee.trim())
   return [...names]
 }
+
+// ── 차수 이력 (2026-12-20 · 제안 6번): 견적 · 계약 보관 표(project_documents — 12/2 지시로 만든 표 · 차수 · 상태 · 공급가)를 화면에.
+export const DOC_VERSION_STATUSES = ['초안', '제출', '협의중', '확정', '폐기'] as const
+export type DocVersionStatus = (typeof DOC_VERSION_STATUSES)[number]
+export interface DocVersion {
+  id: string
+  project_id: string
+  kind: '견적서' | '계약서'
+  title: string
+  /** 차수 글 (예 '20261218_14') */
+  version: string | null
+  doc_date: string
+  /** 공급가 (부가세 별도) */
+  amount_supply: number | null
+  status: DocVersionStatus
+  url: string
+  drive_id: string | null
+  note: string | null
+  is_latest: boolean
+  created_at: string
+}
+export interface VersionGroup { title: string; latest: DocVersion; older: DocVersion[] }
+
+const sameTitle = (t: string) => t.normalize('NFC').replace(/\s+/g, ' ').trim()
+const newerFirst = (a: DocVersion, b: DocVersion) =>
+  b.doc_date.localeCompare(a.doc_date) || (b.version ?? '').localeCompare(a.version ?? '', 'ko', { numeric: true }) || b.created_at.localeCompare(a.created_at)
+
+/** 같은 제목끼리 묶어 최신 차수를 맨 위로 — 최신 = 최신 표시(is_latest)가 붙은 것, 없으면 날짜 · 차수 글이 가장 늦은 것 */
+export function versionGroups(rows: readonly DocVersion[], kind: DocVersion['kind']): VersionGroup[] {
+  const by = new Map<string, DocVersion[]>()
+  for (const r of rows) {
+    if (r.kind !== kind) continue
+    const k = sameTitle(r.title)
+    by.set(k, [...(by.get(k) ?? []), r])
+  }
+  return [...by.entries()]
+    .map(([title, list]) => {
+      const sorted = [...list].sort(newerFirst)
+      const latest = sorted.find(r => r.is_latest) ?? sorted[0]
+      return { title, latest, older: sorted.filter(r => r !== latest) }
+    })
+    .sort((a, b) => newerFirst(a.latest, b.latest) || a.title.localeCompare(b.title, 'ko'))
+}
+
+/** 차수 기록에 든 드라이브 파일은 파일 목록에서 뺌 — 같은 파일이 두 번(다른 칸 포함) 보이지 않게 */
+export function withoutVersioned(items: Record<SubmitKind, SubmitItem[]>, rows: readonly DocVersion[]): Record<SubmitKind, SubmitItem[]> {
+  const ids = new Set(rows.map(r => r.drive_id ?? driveIdOf(r.url)).filter((x): x is string => !!x))
+  if (!ids.size) return items
+  return Object.fromEntries(SUBMIT_KINDS.map(k => [k, items[k].filter(it => !it.driveId || !ids.has(it.driveId))])) as Record<SubmitKind, SubmitItem[]>
+}
+
+/** 확정된 견적의 공급가 합계 — 제목마다 가장 최근에 확정된 한 건만 (매출 계약 금액과 견줘 보는 데 씀) */
+export function confirmedQuoteTotal(rows: readonly DocVersion[]): number {
+  const by = new Map<string, DocVersion>()
+  for (const r of [...rows].filter(r => r.kind === '견적서' && r.status === '확정').sort(newerFirst)) {
+    const k = sameTitle(r.title)
+    if (!by.has(k)) by.set(k, r)
+  }
+  return [...by.values()].reduce((n, r) => n + (r.amount_supply ?? 0), 0)
+}

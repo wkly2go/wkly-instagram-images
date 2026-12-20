@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { SUBMIT_KINDS, folderKey, kstDay, projectDocKind, submitDirs, submitKindOf } from '../supabase/functions/drive-upload/submitDocs.ts'
-import { submitItems, vendorNamesOf } from '../src/lib/submitDocs.ts'
+import { confirmedQuoteTotal, submitItems, vendorNamesOf, versionGroups, withoutVersioned, type DocVersion } from '../src/lib/submitDocs.ts'
 import { clientEstimates, docLabel, vendorEstimates } from '../src/lib/vendorDocs.ts'
 
 // 제출 · 계약 자료 (2026-12-17 대표 '우리가 제출하고 계약하는 자료를 모아 두는 곳을 따로 · 구글드라이브와 연동 · 맨 위로')
@@ -90,4 +90,45 @@ test('프로젝트 화면 맨 위에 제출 · 계약 자료 · 아래 칸에는
   assert.ok(fn.includes("b.mode === 'docs'") && fn.includes("b.mode === 'docs_done'"))
   assert.ok(fn.includes("first_seen_at: '2000-01-01T00:00:00Z'")) // 수신방 '수신 자료'로 안 올라감
   assert.ok(fn.includes('keys[1] !== folderKey(CONTRACT_DIR) && keys[1] !== folderKey(SENT_DIR)'))
+})
+
+// 차수 이력 (2026-12-20 · 견적 · 계약 보관 표 project_documents 를 화면에)
+const ver = (x: Partial<DocVersion>): DocVersion => ({ id: Math.random().toString(36).slice(2), project_id: 'p', kind: '견적서', title: '브랜드존 제작시공 견적서 (공종별)', version: null, doc_date: '2026-12-18', amount_supply: 95_000_000, status: '초안', url: 'https://drive.google.com/file/d/AAAAAAAAAAAA/view', drive_id: null, note: null, is_latest: false, created_at: '2026-12-18T01:00:00Z', ...x })
+
+test('차수 이력: 같은 제목끼리 묶고 최신 차수가 맨 위 (최신 표시 → 날짜 → 차수 글 순)', () => {
+  const rows = [
+    ver({ version: '20261218_5' }), ver({ version: '20261218_13', is_latest: false }), ver({ version: '20261218_7', is_latest: true }),
+    ver({ title: '브랜드존  제작시공 견적서 (공종별) ', version: '20261218_6' }),
+    ver({ title: '안산공장 견적서', version: '20261218_10', doc_date: '2026-12-19' }), ver({ title: '안산공장 견적서', version: '20261218_9', doc_date: '2026-12-18' }),
+    ver({ kind: '계약서', title: '제작시공 계약서', version: '1202 피드백', status: '협의중' }),
+  ]
+  const q = versionGroups(rows, '견적서')
+  assert.deepEqual(q.map(g => g.title), ['안산공장 견적서', '브랜드존 제작시공 견적서 (공종별)'], '최근 묶음이 위 · 빈칸만 다른 제목은 같은 묶음')
+  assert.equal(q[1].latest.version, '20261218_7', '최신 표시가 붙은 차수가 맨 위')
+  assert.deepEqual(q[1].older.map(r => r.version), ['20261218_13', '20261218_6', '20261218_5'], '차수 글은 숫자로 견줌 (13 > 6 > 5)')
+  assert.equal(q[0].latest.version, '20261218_10')
+  assert.deepEqual(versionGroups(rows, '계약서').map(g => [g.title, g.latest.status, g.older.length]), [['제작시공 계약서', '협의중', 0]])
+  assert.deepEqual(versionGroups([], '견적서'), [])
+})
+
+test('차수 기록에 든 드라이브 파일은 파일 목록에서 빠진다 (다른 칸에 있어도) · 확정 견적 합계는 제목마다 한 건', () => {
+  const files = [
+    { id: 'FILE_IN_CONTRACT_1', name: '견적서_20261202_32.pdf', mime_type: 'application/pdf', path: '01.협의자료/04.계약서/20261202', url: null, modified_at: '2026-12-02T03:00:00Z' },
+    { id: 'FILE_PLAIN_000002', name: '계약서 최종.pdf', mime_type: 'application/pdf', path: '01.협의자료/04.계약서', url: null, modified_at: '2026-12-03T03:00:00Z' },
+  ] as never
+  const items = submitItems(files, [], [])
+  assert.equal(items['계약서'].length, 2)
+  const rows = [ver({ drive_id: 'FILE_IN_CONTRACT_1' }), ver({ drive_id: null, url: 'https://drive.google.com/file/d/NOT_IN_LIST_0003/view' })]
+  const left = withoutVersioned(items, rows)
+  assert.deepEqual(left['계약서'].map(i => i.driveId), ['FILE_PLAIN_000002'])
+  assert.equal(withoutVersioned(items, []), items, '차수 기록이 없으면 그대로')
+
+  const total = confirmedQuoteTotal([
+    ver({ title: 'A 견적서', status: '확정', amount_supply: 40_000_000, doc_date: '2026-12-10' }),
+    ver({ title: 'A 견적서', status: '확정', amount_supply: 45_000_000, doc_date: '2026-12-15' }),
+    ver({ title: 'B 견적서', status: '확정', amount_supply: 3_200_000 }),
+    ver({ title: 'C 견적서', status: '제출', amount_supply: 9_000_000 }),
+    ver({ kind: '계약서', title: '계약서', status: '확정', amount_supply: 99_000_000 }),
+  ])
+  assert.equal(total, 48_200_000, '제목마다 가장 최근 확정 한 건 · 계약서 · 확정 아닌 것은 빼고')
 })
