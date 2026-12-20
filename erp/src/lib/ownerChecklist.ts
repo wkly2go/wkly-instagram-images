@@ -9,6 +9,9 @@ export interface OwnerChecklistState {
   naver_mail: boolean
   figma_boards: number
   photos_no_project: number
+  /** 입출금 장부의 마지막 거래일 (회사마다 · 없으면 null) — 2026-12-20 돈 흐름 닫기 */
+  ledger_ar_last?: string | null
+  ledger_tw_last?: string | null
 }
 export interface OwnerTask {
   id: string
@@ -25,8 +28,34 @@ export interface OwnerTask {
 
 export const FIGMA_TEST_FILE = 'https://www.figma.com/design/rtWIhgScUBgrE114JCTlVd'
 
-export function ownerTasks(s: OwnerChecklistState): OwnerTask[] {
+/** 장부가 밀렸다고 보는 날수 — 서버(private.acct_books_note)와 같아야 함 */
+export const LEDGER_LAG_DAYS = 35
+const dayMs = 86400000
+const ledgerFresh = (last: string | null | undefined, today: string) =>
+  !!last && (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${last}T00:00:00Z`)) / dayMs <= LEDGER_LAG_DAYS
+const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`
+
+function ledgerTask(id: string, company: '아트리어' | '더위클리', last: string | null | undefined, today: string): OwnerTask {
+  return {
+    id, title: `${company} 통장 · 카드 내역 올리기`, done: ledgerFresh(last, today),
+    why: `${company} 입출금 장부가 ${last ? `${md(last)} 에서 멈춰 있습니다` : '아직 비어 있습니다'}. 올리면 분류 · 계산서 대사 · 수금 줄 완료 처리가 저절로 이어지고, 부가세 신고 준비 숫자가 맞습니다.`,
+    links: [],
+    inApp: { label: '입출금 장부 › 회계 자료 열기', to: '/ledger?tab=folder' },
+    steps: [
+      `은행 인터넷뱅킹에서 ${last ? `${md(last)} 다음 날부터` : '올해 1월 1일부터'} 오늘까지 거래 내역을 엑셀로 내려받습니다 (법인 통장마다).`,
+      '카드사에서 같은 기간 이용 내역(엑셀 또는 명세서 PDF)을 내려받습니다.',
+      `아래 '입출금 장부 › 회계 자료'를 열고, 화면 위쪽 회사 고르기에서 '${company}'를 고릅니다.`,
+      '\'은행 · 홈택스 파일 올리기\'에 받은 파일을 끌어다 놓습니다 (여러 개 한 번에).',
+      '홈택스 세금계산서 목록(매출 · 매입)도 같은 자리에 올리면 계산서 대사가 맞춰집니다.',
+    ],
+    after: `올리는 즉시 분류되고, 입금이 계산서와 맞으면 결제 대장의 수금 줄이 자동으로 완료됩니다. 마지막 거래일이 ${LEDGER_LAG_DAYS}일 안이면 이 줄이 '끝남'으로 바뀝니다.`,
+  }
+}
+
+export function ownerTasks(s: OwnerChecklistState, today: string = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10)): OwnerTask[] {
   return [
+    ledgerTask('ledger-ar', '아트리어', s.ledger_ar_last, today),
+    ledgerTask('ledger-tw', '더위클리', s.ledger_tw_last, today),
     {
       id: 'kma', title: '기상청 날씨 활용신청', done: s.kma,
       why: '위쪽 바 · 오늘 칸 날씨를 기상청 예보로 바꿉니다. 지금은 해외 무료 예보를 씁니다.',
@@ -109,4 +138,4 @@ export function ownerTasks(s: OwnerChecklistState): OwnerTask[] {
   ]
 }
 
-export const ownerLeft = (s: OwnerChecklistState) => ownerTasks(s).filter(t => !t.done).length
+export const ownerLeft = (s: OwnerChecklistState, today?: string) => ownerTasks(s, today).filter(t => !t.done).length
