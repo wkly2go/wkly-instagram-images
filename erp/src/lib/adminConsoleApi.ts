@@ -23,6 +23,6 @@ export function createDemoAdminConsoleApi(): AdminConsoleApi {
     async anthropicConsoleCost() { return dev ? { has_key: false, key_set_at: null, cost: null } : null },
     setAnthropicAdminKey: none, refreshAnthropicCost: none,
     async adminAutomation() { return dev ? (await import('../dev/adminConsoleHarness')).AUTOMATION_SAMPLE : null },
-    async ownerChecklist() { return dev ? { kma: false, holiday: false, calendar: true, drive_connected_at: '2026-12-18T01:00:00Z', anthropic_admin: false, naver_mail: false, figma_boards: 0, photos_no_project: 0 } : null },
+    async ownerChecklist() { return dev ? { kma: false, holiday: false, calendar: true, drive_connected_at: '2026-12-18T01:00:00Z', anthropic_admin: false, naver_mail: false, figma_boards: 0, photos_no_project: 0, ledger_ar_last: '2026-11-11', ledger_tw_last: null } : null },
   }
 }

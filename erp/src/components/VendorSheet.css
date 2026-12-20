@@ -237,3 +237,15 @@
 
 /* 업체 삭제 단추 (2026-12-18) */
 .vf-foot .vs-del { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+
+/* 단계 칸의 부가세 별도 금액 (2026-12-20 대표 '부가세 별도 금액을 노출시켜'): 주고받는 금액(합계) 바로 아래 줄에 '별도 N'.
+   부가세가 든 결제만 · 이름표는 회색, 금액은 돈 색 그대로(굵기만 보통) · 한 줄(끊기지 않음) · 합계 줄에도 같은 줄 */
+:is(#_#_, .vendor-scroll) .vs-supply { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; gap: 0 6px; min-width: 0; white-space: nowrap; color: var(--tx-sub); font-style: normal; font-weight: 400; }
+:is(#_#_, .vendor-scroll) .vs-supply > b { font-family: var(--mono); font-weight: 400; color: var(--vs-money); }
+:is(#_#_, .vendor-scroll) tr.vs-out .vs-supply > b { color: var(--vs-money-out); }
+:is(#_#_, .vendor-scroll) .vs-cell .vs-supply { order: 1; flex: 1 0 100%; }
+:is(#_#_#_, .vendor-scroll) .vs-wide .vs-cell .vs-supply { order: 0; }
+:is(#_#_, .vendor-scroll) .vs-wide .vs-supply { gap: 0 4px; }
+/* 합계 줄의 '미결제 15,510,000' 이 좁은 칸에서 옆 칸으로 넘어가던 것 → 이름과 금액 사이에서만 줄 바꿈 (금액 한 건은 한 줄 그대로) */
+:is(#_#_, .vendor-scroll) .vendor-sum tfoot .vs-split em { white-space: normal; text-align: right; }
+:is(#_#_, .vendor-scroll) .vendor-sum tfoot .vs-split > .vs-supply { flex: 1 0 100%; }
