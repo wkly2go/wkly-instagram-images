@@ -1,10 +1,11 @@
 import {createRoot} from 'react-dom/client'
 import {useState,useEffect,useRef,lazy,Suspense} from 'react'
-import {Box,ArrowUpRight,MousePointer2,Copy,RotateCw,Trash2,Undo2,Redo2,FileDown,Save,Move,MapPin,Plus,Scan,Check,X,Globe,BookOpen,LayoutGrid} from 'lucide-react'
+import {Box,ArrowUpRight,MousePointer2,Copy,RotateCw,Trash2,Undo2,Redo2,FileDown,Save,Move,MapPin,Plus,Scan,Check,X,Globe,LayoutGrid} from 'lucide-react'
 import {restore} from './client'
 import {check,materials,size,item,findSpot,venueUrl,caseUrl,type Floor,type Item,type Project} from './geometry'
 import {workspace,type Studio} from './service'
-import {Plan} from './plan'
+import {Plan,original} from './plan'
+import {CasePhoto} from './photos'
 import './style.css'
 import {Home} from './home'
 import {transfer} from './brief'
@@ -12,7 +13,7 @@ const Preview=lazy(()=>import('./view'))
 const Report=lazy(()=>import('./report'))
 function Wordmark(){return <div className="word"><b>THE WKLY<span>.</span></b><em>팝업 기획실</em></div>}
 function initial(data:Studio):Project{
- return {revision:1,floor:data.floors[0].id,title:'봄 신제품 체험 팝업',intent:'처음 방문한 고객이 제품을 직접 체험하고, 자신에게 맞는 한 가지를 발견하도록 합니다.',flow:data.floors[0].flow,blocks:data.examples}
+ return {revision:1,layout:'wkly-real-1',floor:data.floors[0].id,title:'봄 신제품 체험 팝업',intent:'처음 방문한 고객이 제품을 직접 체험하고, 자신에게 맞는 한 가지를 발견하도록 합니다.',flow:data.floors[0].flow,blocks:data.examples}
 }
 const data=workspace()
 function Planner(){
@@ -33,13 +34,13 @@ function Planner(){
    location.hash='draft/'+uid
  }
  const match=/^#draft\/([a-f0-9-]{36})$/.exec(hash)
- if(hash==='#studio'||match){
-   const key=match?prefix+'-draft-'+match[1]:prefix
+ if(hash==='#studio'||hash==='#previous'||match){
+   const key=match?prefix+'-draft-'+match[1]:hash==='#previous'?prefix:prefix+'-real-studio'
    let existing:ReturnType<typeof restore>=null
    try{existing=restore(localStorage.getItem(key),data)}catch{/* storage unavailable */}
-   const project=existing?.project??(staged.current?.key===key?staged.current.project:match?null:initial(data))
+   const project=existing?.project??(staged.current?.key===key?staged.current.project:hash==='#studio'?initial(data):null)
    if(!project)return <div className="gate"><div className="panel" style={{padding:30}}>이 브라우저에 저장된 기획안을 찾을 수 없습니다. <a href="#home">기획실 홈으로</a></div></div>
-   return <Workspace key={key} data={existing?.data??(project.room?workspace(project.room):data)} storageKey={key} source={project}/>
+   return <Workspace begin={begin} key={key} data={existing?.data??(project.room?workspace(project.room):data)} storageKey={key} source={project}/>
  }
  return <Home key={hash} data={data} prefix={prefix} hash={hash} start={begin}/>
 }
@@ -49,8 +50,10 @@ function Numeric({label,value,change,min=100,max=6000}:{label:string;value:numbe
  return <label>{label}<input type="number" value={v} min={min} max={max} onChange={e=>set(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}} onBlur={()=>{set(''+value);const n=Math.round(Number(v));if(v&&Number.isFinite(n)&&n!==value)change(Math.min(max,Math.max(min,n)))}}/></label>
 }
 type View='2D'|'나란히'|'3D'
-function Workspace({data,storageKey:key,source}:{data:Studio;storageKey:string;source:Project}){
+function Workspace({data,storageKey:key,source,begin}:{begin:(p:Project)=>void;data:Studio;storageKey:string;source:Project}){
  const [p,save]=useState(source)
+ const [underlay,reference]=useState(true)
+ const [zoom,magnify]=useState(1)
  const [previous,prior]=useState('')
  const [selected,select]=useState(''),[view,mode]=useState<View>(()=>innerWidth>1160&&data.features.three?'나란히':'2D')
  const [put,point]=useState(false),[report,open]=useState(false)
@@ -86,7 +89,7 @@ function Workspace({data,storageKey:key,source}:{data:Studio;storageKey:string;s
  function change(patch:Partial<Item>){if(current)edit({...current,...patch})}
  function switchFloor(to:Floor){
    if(f.id===to.id)return
-   reset();choose('');ask(false);past.current=[];next.current=[]
+   reset();choose('');ask(false);reference(true);magnify(1);past.current=[];next.current=[]
    if(base.length)prior(f.id)
    const title=p.title.startsWith(f.venue+' ')?to.venue+p.title.slice(f.venue.length):p.title
    save({...p,title,floor:to.id,flow:p.flow===f.flow?to.flow:p.flow})
@@ -127,6 +130,14 @@ function Workspace({data,storageKey:key,source}:{data:Studio;storageKey:string;s
  })
  const venues=data.floors.filter((x,j,a)=>a.findIndex(v=>v.post===x.post)===j)
  const from=data.floors.find(v=>v.id===previous&&p.blocks[v.id].length)||data.floors.find(v=>v.id!==p.floor&&p.blocks[v.id].length)
+ function copyToVenue(){
+   try{
+     const dest=workspace()
+     const floor=dest.floors.find(v=>v.id===f.id)!
+     const blocks=Object.fromEntries(dest.floors.map(v=>[v.id,transfer(dest,v,p.blocks[v.id])]))
+     begin({...p,layout:'wkly-real-1',title:floor.venue+' · '+p.title.slice(0,35),blocks})
+   }catch(e){say((e as Error).message)}
+ }
  const over=f.maxH.toLocaleString('ko-KR')+' mm'
  return <main>
  <header><a className="backHome" href="#home" onClick={e=>{if(storage.includes('실패')&&!window.confirm('저장 공간이 부족해 작업이 저장되지 않았습니다. 그래도 이동할까요?'))e.preventDefault()}}>← 기획실 홈</a><Wordmark/><span className="flag"><Globe/>{data.features.label}</span>
@@ -137,16 +148,18 @@ function Workspace({data,storageKey:key,source}:{data:Studio;storageKey:string;s
   <input aria-label="기획명" maxLength={46} value={p.title} onChange={e=>save({...p,title:e.target.value})} placeholder="기획명을 입력하세요"/>
   <div className="end"><button onClick={()=>open(true)} className="primary" disabled={!data.features.export||!!draft}><FileDown/>기획서 만들기</button></div>
  </div>
+ {!p.room&&!p.layout&&<div className="copy-plans">이전 예시 평면으로 저장한 기획입니다. <button onClick={copyToVenue}><Copy/>실제 공간에 사본 만들기</button></div>}
  <div className="editor">
  <aside className="left panel">
-  <div className="line"><h3><MapPin/>공간 선택</h3><a href={venueUrl(f)} target="_blank" rel="noreferrer">공간 사례 <ArrowUpRight/></a></div>
+  <div className="line"><h3><MapPin/>공간 선택</h3><a href={venueUrl(f)} target="_blank" rel="noreferrer">{f.image?'공간 원문':'공간 사례'} <ArrowUpRight/></a></div>
   <div className="venues">{venues.map(x=><button key={x.id} className={f.post===x.post?'on':''} onClick={()=>switchFloor(x)}><span>{x.district}</span><b>{x.venue}</b></button>)}</div>
   <div className="floors">{data.floors.filter(x=>x.post===f.post).map(x=><button className={x.id===f.id?'on':''} key={x.id} onClick={()=>switchFloor(x)}>{x.name} · {p.blocks[x.id].length}개</button>)}</div>
-  <p>{f.area}　·　층고 {over}</p>
+  <p>{f.area}　·　{f.ceiling===f.maxH?'층고 '+over:'층고 2,030~2,400 mm'}</p>
+  {f.image&&<a className="floorLink" href={original(f)} target="_blank" rel="noreferrer">원본 도면 크게 보기 <ArrowUpRight/></a>}
   <div className="divider"/>
-  <h3><LayoutGrid/>아이템 <small>{data.library.length}종</small></h3><p>선택하면 빈자리에 하나씩 추가됩니다.</p>
-  <div className="catalog">{data.library.map((m,j)=><button key={m.k} title={size(m)+' mm'} onClick={()=>add(item(m,'add',f.width*f.scale/2,f.height*f.scale/2))}>
-  <div className={'tile t'+j}><svg viewBox="0 0 90 54" fill="none" stroke="#293f38" strokeLinejoin="round" strokeWidth="1.3"><ellipse cx="45" cy="45" rx="31" ry="5" fill="#162618" opacity=".07" stroke="none"/><path fill={materials[m.mat].color} d={icons[j]}/><path d={details[j]}/></svg><Plus/></div>{m.name}</button>)}</div>
+  <h3><LayoutGrid/>사례 사진 <small>{data.library.length}종</small></h3><p>사진을 누르면 집기 모형이 추가됩니다.</p>
+  <div className="catalog">{data.library.map((m,j)=><button key={m.k} aria-label={m.name+' 배치'} title={m.brand+' · '+size(m)+' mm'} onClick={()=>add(item(m,'add',f.width*f.scale/2,f.height*f.scale/2))}>
+  <div className={'tile t'+j}><CasePhoto model={m}><svg viewBox="0 0 90 54" fill="none" stroke="#293f38" strokeLinejoin="round" strokeWidth="1.3"><ellipse cx="45" cy="45" rx="31" ry="5" fill="#162618" opacity=".07" stroke="none"/><path fill={materials[m.mat].color} d={icons[j]}/><path d={details[j]}/></svg></CasePhoto><Plus/></div>{m.name}</button>)}</div>
  </aside>
  <section className="main panel">
   <div className="toolbar">
@@ -154,6 +167,7 @@ function Workspace({data,storageKey:key,source}:{data:Studio;storageKey:string;s
    <button title="실행 취소" aria-label="실행 취소" disabled={!past.current.length} onClick={()=>undo()}><Undo2/></button>
    <button title="다시 실행" aria-label="다시 실행" disabled={!next.current.length} onClick={()=>undo(true)}><Redo2/></button>
    <div className="end">
+    {view!=='3D'&&f.image&&<button aria-pressed={underlay} className={underlay?'on':''} onClick={()=>reference(!underlay)}>{underlay?'원본 도면 끄기':'원본 도면 켜기'}</button>}
     <button onClick={()=>ask(true)} aria-label="배치 다시 시작">다시 시작</button>
    </div>
   </div>
@@ -164,8 +178,12 @@ function Workspace({data,storageKey:key,source}:{data:Studio;storageKey:string;s
   {confirm&&<div className="alert row">현재 층만 변경합니다.<button onClick={()=>{commit(data.examples[f.id]);choose('');ask(false)}}>{p.room?'초기화':'예시 복원'}</button><button onClick={()=>{commit([]);choose('');ask(false)}}>비우기</button><button onClick={()=>ask(false)}>취소</button></div>}
   <div className={'display '+(view==='나란히'?'split':'')}>
    {view!=='3D'&&<div className="pane flat">
-    <div className="corner"><span><Scan/>2D　{f.venue} · {f.name}</span></div>
-    <Plan floor={f} items={items} active={selected} {...actions}/>
+    <div className="corner"><span><Scan/>2D　{f.venue} · {f.name}</span>
+     <div className="mag"><button aria-label="2D 축소" onClick={()=>magnify(zoom-.5)} disabled={zoom<=1}>−</button><button onClick={()=>magnify(1)} title="전체 도면">{zoom*100}%</button><button aria-label="2D 확대" onClick={()=>magnify(zoom+.5)} disabled={zoom>=3}>＋</button></div>
+    </div>
+    <div className="paper" key={f.id}><div style={{width:zoom*100+'%',height:zoom*100+'%'}}>
+    <Plan floor={f} items={items} active={selected} underlay={!!f.image&&underlay} onError={()=>{reference(false);say('원본 사진을 불러오지 못해 같은 공간의 2D 배치도를 표시합니다.')}} {...actions}/>
+    </div></div>
     <div className="low"><span className="hatch"/>출입·고정 구역　·　10 mm 단위 이동</div>
    </div>}
    {view!=='2D'&&<Suspense fallback={<div className="pane loading">3D 준비 중…</div>}><Preview key={f.id} floor={f} items={items} active={selected} actions={actions}/></Suspense>}
@@ -177,6 +195,7 @@ function Workspace({data,storageKey:key,source}:{data:Studio;storageKey:string;s
  </section>
  <aside className="right panel"><h3><Move/>집기 편집</h3>
  {current?<><div className="line selected"><b>{model(current).name}</b><span>{model(current).desc}</span></div>
+ <a className="selectedCase" href={caseUrl(model(current))} target="_blank" rel="noreferrer"><CasePhoto model={model(current)}/><span>{model(current).brand} <ArrowUpRight/></span></a>
  <div className="buttons"><button onClick={rotate}><RotateCw/>90°</button><button onClick={()=>add(current)}><Copy/>복제</button><button onClick={remove}><Trash2/>삭제</button></div>
  <button className={'wide '+(put?'on':'')} onClick={()=>point(!put)}><MapPin/>{put?'이동 취소':'위치 찍기'}</button>
  <div className="divider"/><h4>규격과 방향 <small>mm · °</small></h4>
@@ -184,11 +203,11 @@ function Workspace({data,storageKey:key,source}:{data:Studio;storageKey:string;s
  <div className="line"><h4>마감</h4><small>{materials[current.mat].name}</small></div>
  <div className="swatches">{materials.map((m,n)=><button key={n} style={{background:m.color}} title={m.name} aria-label={m.name} onClick={()=>change({mat:n})} className={n===current.mat?'chosen':''}>{current.mat===n&&<Check/>}</button>)}</div>
  <div className="divider"/>
- <a className="source" target="_blank" rel="noreferrer" href={caseUrl(model(current))}><BookOpen/>관련 아이템 사례 <ArrowUpRight/></a>
+
  <p>집기는 별도로 설계한 기본 모형입니다. 사진 속 실제 규격과 다를 수 있습니다.</p>
  </>:<div className="none"><Box/><h4>집기를 선택해 보세요</h4><p>2D 또는 3D에서 집기를 누르면 규격, 회전, 마감을 바꿀 수 있습니다.</p></div>}
  <div className="divider"/><h4>공간 확인 사항</h4><p>{f.notes}</p>
- <p>{p.room?'직접 입력한 치수의 가상 공간입니다.':'체험용으로 설계한 예시 평면입니다.'} 실제 시공 전에는 현장 확인이 필요합니다.</p></aside>
+ <p>{p.room?'직접 입력한 치수의 가상 공간입니다.':f.image?'더위클리 도면의 기준 치수로 맞춘 기획용 배치입니다.':'이전 버전의 예시 평면입니다.'} 실제 시공 전에는 현장 확인이 필요합니다.</p></aside>
  </div></div>
  {notice&&<div role="status" className="toast" key={notice}>{notice}<button onClick={()=>say('')}><X/></button></div>}
  {report&&<Suspense fallback={<div className="veil">기획서 준비 중…</div>}><Report data={data} project={p} save={save} close={()=>open(false)}/></Suspense>}

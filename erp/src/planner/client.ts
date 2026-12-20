@@ -10,9 +10,10 @@ export function roomProject(room:Room):Project{
 export function restore(raw:string|null,defaults:Studio):{data:Studio;project:Project}|null{
  if(!raw)return null
  try{
-   const {room}=JSON.parse(raw)
+   const {room,layout}=JSON.parse(raw)
+   if(layout!==undefined&&(layout!=='wkly-real-1'||room))return null
    if(room!==undefined&&!validRoom(room))return null
-   const data=room?workspace(room):defaults
+   const data=room?workspace(room):layout==='wkly-real-1'?defaults:workspace(undefined,true)
    const project=readProject(raw,data)
    return project?{data,project:room?{...project,room}:project}:null
  }catch{return null}

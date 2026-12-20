@@ -1,11 +1,13 @@
 import {check,permittedItem,summary,type Item,type Room} from './geometry.ts'
 import {custom,floors,models,sample} from './venues.ts'
 
+import {previousFloors,previousItems} from './legacy.ts'
+
 export type RequestPlan={id:string;items:Item[]}
-export function workspace(room?:Room){
- const spaces=room?[custom(room)]:floors
+export function workspace(room?:Room,legacy=false){
+ const spaces=room?[custom(room)]:legacy?previousFloors:floors
  const examples:Record<string,Item[]>={}
- for(const f of spaces)examples[f.id]=sample(f)
+ for(const f of spaces)examples[f.id]=legacy?previousItems(f,models):sample(f)
  return {features:{label:'방문자 체험',limit:36,three:true,export:true},floors:spaces,library:models,examples}
 }
 export type Studio=ReturnType<typeof workspace>

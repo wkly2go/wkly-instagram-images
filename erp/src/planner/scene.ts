@@ -102,14 +102,19 @@ function envelope(f:Floor,full:boolean){
   }
  }
  for(const t of f.blocks){
+   if(t.type!=='stairs'){
+     const height=t.type==='column'?f.maxH/1000:t.type==='room'?(full?f.maxH/1000:.54):.016
+     const footprint=new T.Shape(t.poly.map(([x,y])=>new T.Vector2(x/1000,-y/1000)))
+     const fixed=new T.Mesh(new T.ExtrudeGeometry(footprint,{depth:height,bevelEnabled:false}),t.type==='access'?mat('#efc897'):plaster)
+     fixed.rotation.x=-Math.PI/2;fixed.receiveShadow=true;fixed.castShadow=t.type!=='access';g.add(fixed)
+     continue
+   }
    const [[ax,az],[bx,bz],,[cx,cz]]=t.poly
-   const h=t.type==='column'?f.maxH/1000:t.type==='room'?(full?f.maxH/1000:.54):.016
    const w=Math.hypot(bx-ax,bz-az)/1000,z=Math.hypot(cx-ax,cz-az)/1000
    const part=new T.Group()
    part.position.set((ax+bx+cx-ax)/2000,0,(az+bz+cz-az)/2000)
    part.rotation.y=-Math.atan2(bz-az,bx-ax)
-   if(t.type==='stairs')for(let j=0;j<12;j++){const H=.085*(j+1);box(part,step,w/12,H,z,((j+.5)/12-.5)*w,H/2,0)}
-   else box(part,t.type==='access'?mat('#efc897'):plaster,w,h,z,0,h/2,0)
+   for(let j=0;j<12;j++){const H=.085*(j+1);box(part,step,w/12,H,z,((j+.5)/12-.5)*w,H/2,0)}
    g.add(part)
  }
  return g

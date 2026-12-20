@@ -1,6 +1,7 @@
 import {Suspense,lazy,useEffect,useRef,useState} from 'react'
 import {ArrowUpRight,ChevronRight,Ruler,Minus,Plus,X,BookOpen,FolderOpen,RotateCcw,ArrowRight,MapPin} from 'lucide-react'
-import {Plan} from './plan'
+import {Plan,original as drawing} from './plan'
+import {CasePhoto} from './photos'
 import {stories,parseStart,arrangement,editorial} from './brief'
 import {venueUrl,caseUrl,check,size,type Item,type Kind,type Project} from './geometry'
 import type {Studio} from './service'
@@ -31,11 +32,15 @@ function cached(key:string){
 }
 export function Home({data,prefix,start,hash}:Props){
  const key=prefix+'-basket', incoming=hash.startsWith('#pick?')
- const [init]=useState(()=>parseStart(incoming?hash:cached(key),data))
+ const [init]=useState(()=>{
+   const saved=parseStart(incoming?hash:cached(key),data)
+   const direct=stories.find(t=>hash==='#space/'+t.floor)
+   return direct?{...saved,topic:direct,floor:data.floors.find(f=>f.id===direct.floor)!}:saved
+ })
  const available=stories.filter(s=>data.floors.some(f=>f.id===s.floor))
  const [s,topic]=useState(init.topic),[bag,setBag]=useState(init.picks),[target,setTarget]=useState(init.floor)
  const f=data.floors.find(x=>x.id===s.floor)!
- const [point,select]=useState(0),[mode,view]=useState(data.features.three?'3D':'2D')
+ const [point,select]=useState(0),[mode,view]=useState('원본 도면')
  const seed=()=>arrangement(data,f,s.steps.map(a=>a[0]))
  const previews=useRef<Record<string,Item[]>>({})
  const [rows,place]=useState<Item[]>(seed)
@@ -43,6 +48,7 @@ export function Home({data,prefix,start,hash}:Props){
  const [message,warn]=useState(''),[modal,setModal]=useState<'bag'|'saved'|'room'|''>(incoming?'bag':hash==='#room'?'room':'')
  const [plans,list]=useState(()=>savedPlans(prefix,data))
  const [deleting,ask]=useState('')
+ const [previous]=useState(()=>{try{return !!restore(localStorage.getItem(prefix),data)}catch{return false}})
  const dialog=useRef<HTMLDialogElement>(null)
  const display=drag?rows.map(i=>i.id===drag.id?drag:i):rows
  const trouble=drag?check(f,drag,rows):''
@@ -109,36 +115,41 @@ export function Home({data,prefix,start,hash}:Props){
   <div className="tools"><button onClick={()=>{list(savedPlans(prefix,data));setModal('saved')}}><FolderOpen/>저장한 기획<span>{plans.length}</span></button><button className="bag" onClick={()=>setModal('bag')}>내 기획 <span>{bag.length}</span></button></div>
  </div></div>
  <div className="bound">
-  <div className="titleline"><h1>팝업 기획실 <em>HOW TO</em></h1><div className="filters">{available.map(t=><button key={t.id} onClick={()=>switchTopic(t)} aria-pressed={t.id===s.id}>{t.label}</button>)}</div></div>
+  <div className="titleline"><h1>팝업 기획실 <em>SPACE</em></h1><div className="filters"> {data.floors.map(floor=>{
+    const t=available.find(t=>t.floor===floor.id)!
+    return <button key={t.id} onClick={()=>switchTopic(t)} aria-pressed={t.id===s.id}>{floor.venue} {floor.name}<small>{t.label}</small></button>
+  })}</div></div>
   <article className="feature">
    <div className="intro">
-    <strong><i/>{f.district} · {f.venue} {f.name}　/　{f.area}</strong>
+    <strong><a href={venueUrl(f)} target="_blank" rel="noreferrer"><i/>{f.district} · {f.venue} {f.name}　/　{f.area} <ArrowUpRight/></a></strong>
     <h2>{s.heading}</h2><p>{s.intro}</p>
+    <div className="caseStrip">{s.steps.map(([k],j)=><button key={k} aria-pressed={j===point} onClick={()=>{select(j);warn('')}}><CasePhoto model={model(k)}/><span>{j+1}　{model(k).name}</span></button>)}</div>
     <div className="cta"><button className="go" disabled={!!drag} onClick={()=>start(editorial(data,s,f,rows))}>이 배치로 시작하기 <ArrowRight/></button>
-    <button className="room-link" onClick={()=>setModal('room')}><Ruler/>내 공간으로 시작</button></div>
-    <small>직접 만든 예시 평면입니다. 집기를 옮기고 기획서를 PDF로 저장해 보세요.</small>
+    <button className="room-link" onClick={()=>{setTarget(f);setModal('bag')}}>사진에서 직접 고르기 <Plus/></button></div>
+    <small>집기를 옮기고 PDF 기획서를 만들어 보세요.　<button className="emptyStart" onClick={()=>start({...editorial(data,s,f,[]),flow:f.flow})}>빈 도면으로 시작</button></small>
    </div>
    <div className="live">
-    <div className="modes"><div className="switch">{(data.features.three?['2D','3D']:['2D']).map(m=><button key={m} aria-pressed={mode===m} onClick={()=>view(m)}>{m}</button>)}</div>
-     <div>{hasMoved&&<button onClick={()=>{place(seed());warn('')}}><RotateCcw/>처음 배치</button>}<small>집기를 끌어 옮겨 보세요</small></div></div>
+    <div className="modes"><div className="switch">{(data.features.three?['원본 도면','2D','3D']:['원본 도면','2D']).map(m=><button key={m} aria-pressed={mode===m} onClick={()=>view(m)}>{m}</button>)}</div>
+     <div>{hasMoved&&<button onClick={()=>{place(seed());warn('')}}><RotateCcw/>처음 배치</button>}<a className="bigger" href={drawing(f)} target="_blank" rel="noreferrer">도면 크게 보기 <ArrowUpRight/></a></div></div>
     {mode==='3D'?<Suspense fallback={<div className="pane loading">3D 공간 준비 중…</div>}><Three key={f.id} floor={f} items={display} actions={actions} active={rows[point].id}/></Suspense>
-    :<div className="pane flat"><Plan floor={f} items={display} active={rows[point].id} {...actions}/></div>}
+    :<div className="pane flat"><Plan floor={f} underlay={mode==='원본 도면'} onError={()=>{view('2D');warn('원본을 불러오지 못해 같은 공간의 2D 배치도를 표시합니다.')}} items={display} active={rows[point].id} {...actions}/></div>}
     <div className="pointer"><b>{point+1}</b><div aria-live="polite"><strong>{model(rows[point].k).name}　<small>{size(rows[point])} mm</small></strong>
     <p className={trouble||message?'warn':''}>{trouble||message||s.steps[point][2]}</p></div>
     <button onClick={()=>{select((point+1)%3);warn('')}}>다음 위치 <ChevronRight/></button></div>
    </div>
   </article>
-  <div className="titleline sub"><h2>손님이 걷는 순서대로 살펴보기</h2><small>기사 속 배치는 기획 예시입니다. 아이템 사례는 다른 현장의 참고 자료입니다.</small></div>
+  <div className="titleline sub"><h2>도면 속 아이템 사례</h2><small>사진은 다른 현장의 설치 사례입니다. 배치용 모형의 크기와 마감은 수정할 수 있습니다.</small></div>
   <div className="topics">{s.steps.map(([k,name,desc],j)=><article key={k} className={point===j?'hot':''}>
    <button className="step" aria-pressed={point===j} onClick={()=>{select(j);warn('');document.querySelector('.live')?.scrollIntoView({block:'nearest'})}}><b>{j+1}</b>{name}</button>
+   <a className="caseCover" href={caseUrl(model(k))} target="_blank" rel="noreferrer"><CasePhoto model={model(k)}/><span>{model(k).brand} <ArrowUpRight/></span></a>
    <h3>{model(k).name}</h3><p>{desc}</p>
    <div><a href={caseUrl(model(k))} target="_blank" rel="noreferrer">사례 원문 <ArrowUpRight/></a>
    <button aria-pressed={bag.includes(k)} onClick={()=>bag.includes(k)?setBag(bag.filter(x=>x!==k)):change(k,1)}>{bag.includes(k)?'✓ 담았어요 · 빼기':'+ 내 기획에 담기'}</button></div>
   </article>)}</div>
-  <div className="remark"><strong><MapPin/>공간을 고르기 전에</strong><p>{f.notes} <a target="_blank" href={venueUrl(f)} rel="noreferrer">같은 지역의 공간 사례 <ArrowUpRight/></a></p><button onClick={()=>{if(!bag.length)setBag(s.steps.map(r=>r[0]));setModal('bag')}}>다른 공간에 배치 <ArrowRight/></button></div>
-  <footer>별도 가입이 필요 없습니다. 기획안은 이 브라우저에만 저장되며 실제 대관이나 상담 신청은 전송되지 않습니다.</footer>
+  <div className="remark"><strong><MapPin/>공간을 고르기 전에</strong><p>{f.notes} <a target="_blank" href={venueUrl(f)} rel="noreferrer">이 공간의 도면·현장 사진 <ArrowUpRight/></a></p><button onClick={()=>{if(!bag.length)setBag(s.steps.map(r=>r[0]));setModal('bag')}}>다른 공간에 배치 <ArrowRight/></button></div>
+  <footer>도면·사례 사진 출처　더위클리 스페이스 · 팝업 아이템<br/>별도 가입이 필요 없습니다. 기획안은 이 브라우저에만 저장되며 실제 대관이나 상담 신청은 전송되지 않습니다.</footer>
  </div>
- <dialog ref={dialog} className="wk-sheet" aria-label={sheetTitle} onCancel={()=>setModal('')}>
+ {modal&&<dialog ref={dialog} className="wk-sheet" aria-label={sheetTitle} onCancel={()=>setModal('')}>
    <div className="sheet-title"><h2>{sheetTitle}</h2><button onClick={()=>setModal('')} aria-label="닫기"><X/></button></div>
    {modal==='room'?<form className="custom-form" onSubmit={e=>{
     e.preventDefault()
@@ -156,18 +167,18 @@ export function Home({data,prefix,start,hash}:Props){
      {message&&<p className="warn" role="alert">{message}</p>}
      <button className="go" type="submit">빈 공간에 집기 놓기 <ArrowRight/></button>
    </form>:modal==='saved'?<>
-    <p>이 기기의 현재 브라우저에 저장된 작업입니다. 브라우저 데이터를 삭제하면 작업도 지워집니다. <a href="#studio">기본 편집기 열기</a></p>
+    <p>이 기기의 현재 브라우저에 저장된 작업입니다. 브라우저 데이터를 삭제하면 작업도 지워집니다. <a href="#studio">기본 편집기 열기</a> {previous&&<a href="#previous">이전 편집기 작업 열기</a>}</p>
     {!plans.length&&<div className="note">‘이 배치로 시작하기’를 누르면 여기에 새 기획안이 저장됩니다.</div>}
     {plans.map(p=><div className="record" key={p.id}><a href={'#draft/'+p.id}><b>{p.name}</b><small>{p.place}　/　현재 층 {p.count}개</small></a>
       {deleting===p.id?<div><button onClick={()=>ask('')}>취소</button><button className="warn" onClick={()=>remove(p.id)}>이 기기에서 삭제</button></div>:<button onClick={()=>ask(p.id)}>삭제</button>}</div>)}
     {message&&<p className="warn">{message}</p>}
    </>:<>
-    <p>기사에서 담은 아이템을 모았습니다. 공간과 수량을 고르면 도면의 빈자리에 배치합니다.</p>
+    <p>공간을 선택하고 사진 옆의 +를 누르세요. 선택한 집기 모형을 도면의 빈자리에 배치합니다.</p>
     <h3>공간 선택</h3><div className="dest">{data.floors.map(floor=><button key={floor.id} aria-pressed={target.id===floor.id} onClick={()=>{setTarget(floor);warn('')}}>{floor.venue} {floor.name}</button>)}</div>
-    <div className="shelf-title"><h3>아이템 · {bag.length}개</h3><button onClick={()=>{setBag(s.steps.map(v=>v[0]));warn('')}}><BookOpen/>이 기사 3개로 채우기</button></div>
+    <div className="shelf-title"><h3>아이템 · {bag.length}개</h3><button onClick={()=>{setBag(s.steps.map(v=>v[0]));warn('')}}><BookOpen/>추천 3개로 채우기</button></div>
     {data.library.map(m=>{
      const n=bag.filter(k=>k===m.k).length
-     return <div className="quantity" key={m.k}><a target="_blank" href={caseUrl(m)} rel="noreferrer">{m.name}<ArrowUpRight/></a>
+     return <div className="quantity" key={m.k}><a target="_blank" href={caseUrl(m)} rel="noreferrer"><CasePhoto model={m}/><span>{m.name}<small>{m.brand}</small></span><ArrowUpRight/></a>
        <small>{size(m)} mm</small>
        <div><button disabled={!n} aria-label={m.name+' 빼기'} onClick={()=>change(m.k,-1)}><Minus/></button><b>{n}</b><button aria-label={m.name+' 추가'} disabled={bag.length>=cap} onClick={()=>change(m.k,1)}><Plus/></button></div>
      </div>
@@ -175,6 +186,6 @@ export function Home({data,prefix,start,hash}:Props){
     <div className="note"><b>기획 요약　·　{target.venue} {target.name}　/　{s.label}</b><p>{order.join(' → ')||'사용할 아이템을 선택하세요.'}</p><small>각 위치와 기획 문구는 편집기에서 수정할 수 있습니다.</small></div>
     <div className="bottom">{message&&<p className="warn" role="alert">{message}</p>}<button className="go" onClick={makeProject} disabled={!bag.length}>선택한 {bag.length}개로 편집하기 <ArrowRight/></button></div>
    </>}
- </dialog>
+ </dialog>}
  </main>
 }

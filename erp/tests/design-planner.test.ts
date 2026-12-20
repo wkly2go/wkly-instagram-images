@@ -8,10 +8,14 @@ import {restore,roomProject} from '../src/planner/client.ts'
 
 const data=workspace()
 const [a,b,d]=floors
-test('visitor content has no staff assets or identity and uses only illustrative geometry',()=>{
+test('visitor catalog links the three calibrated floor plans and nine distinct public cases',()=>{
  assert.equal(data.floors.length,3)
  assert.equal(data.library.length,9)
- assert.doesNotMatch(JSON.stringify(data),/supabase|auth|\.jpg|\.png|"img"|"image"|staff|메종앨리|덴3355/)
+ assert.doesNotMatch(JSON.stringify(data),/supabase|auth|staff/)
+ assert.deepEqual(floors.map(f=>[f.venue,f.name,f.ref]),[['메종앨리','1층',9765],['메종앨리','2층',8971],['덴3355','1층',14600]])
+ for(const f of floors){assert.match(f.image!,/^[0-9a-f]{13}$/);assert.ok(f.outline.length>4)}
+ for(const m of models){assert.match(m.img,/^[0-9a-f]{13}$/);assert.ok(m.brand)}
+ assert.equal(new Set(models.map(m=>m.post)).size,9)
  assert.equal(data.features.three,true)
  assert.equal(data.features.export,true)
 })
@@ -29,9 +33,9 @@ test('demo layouts and each furniture type fit',()=>{
 })
 test('constraints include blocked doors, columns, height and item collisions',()=>{
  const rows=sample(a),sign=rows[0]
- assert.match(check(a,{...sign,x:5450,y:7270},[]),/출입구/)
- assert.match(check(a,{...sign,x:7800,y:4660},[]),/기둥/)
- assert.match(check(a,{...sign,x:2900,y:1770},[]),/계단/)
+ assert.match(check(a,{...sign,x:10240,y:8900},[]),/출입구/)
+ assert.match(check(a,{...sign,x:7490,y:9160},[]),/기둥/)
+ assert.match(check(a,{...sign,x:9100,y:3600},[]),/계단/)
  assert.match(check(a,{...sign,id:'other'},rows),/겹침/)
  assert.match(check(a,{...sign,h:3000},rows),/층고/)
  assert.deepEqual(footprint({...sign,w:1000,d:200,x:1200,y:1700,angle:90})[0].map(Math.round),[1300,1200])
@@ -73,4 +77,19 @@ test('personal room dimensions survive local restore and support PDF export',()=
   assert.equal(manifest(r.data,[{id:'room',items:p.blocks.room}])[0].quantities.length,1)
  }
  for(const bad of [null,{},[-1,7000,2800],[3000,3000,9999],[8000,3000,2000.1]])assert.equal(validRoom(bad),false)
+})
+test('old projects retain their coordinate system until copied to a new draft',()=>{
+ const old=workspace(undefined,true)
+ const previous={floor:'a1',revision:1,title:'기존',intent:'',flow:'',blocks:old.examples}
+ const raw=JSON.stringify(previous),saved=restore(raw,data)!
+ assert.deepEqual(saved.project,previous)
+ assert.equal(saved.data.floors[0].ref,8500)
+ assert.equal(saved.data.floors[0].image,undefined)
+ for(const f of data.floors){
+   const rows=transfer(data,f,saved.project.blocks[f.id])
+   assert.deepEqual(summary(rows,models),summary(old.examples[f.id],models))
+   assert.equal(restore(JSON.stringify(editorial(data,stories[0],f,rows)),data)!.data.floors[0].ref,9765)
+ }
+ assert.equal(JSON.stringify(previous),raw)
+ assert.equal(restore(JSON.stringify({...previous,layout:'unknown'}),data),null)
 })

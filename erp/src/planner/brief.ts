@@ -48,7 +48,7 @@ export function arrangement(data:Studio,f:Floor,kinds:Kind[],seeds:Item[]=[]):It
 }
 export function editorial(data:Studio,s:Story,f:Floor,rows:Item[]):Project{
  const order=[...new Set(rows.map(i=>i.k))].map(k=>s.steps.find(t=>t[0]===k)?.[1]||data.library.find(m=>m.k===k)!.desc)
- return {revision:1,floor:f.id,title:f.venue+' '+s.label+' 팝업',intent:s.intent,flow:order.join(' → '),
+ return {revision:1,layout:'wkly-real-1',floor:f.id,title:f.venue+' '+s.label+' 팝업',intent:s.intent,flow:order.join(' → '),
    blocks:Object.fromEntries(data.floors.map(v=>[v.id,v.id===f.id?rows:[]]))}
 }
 export function readProject(raw:string|null,data:Studio):Project|null{
@@ -62,7 +62,7 @@ export function readProject(raw:string|null,data:Studio):Project|null{
     if(!Array.isArray(rows)||rows.length>data.features.limit||rows.some(i=>!permittedItem(i,data.library))||new Set(rows.map(i=>i.id)).size!==rows.length||rows.some(i=>check(f,i,rows)))return null
     blocks[f.id]=rows
   }
-  return {floor:p.floor,title:p.title,intent:p.intent,flow:p.flow,blocks,revision:1}
+  return {...(p.layout==='wkly-real-1'?{layout:'wkly-real-1' as const}:{}),floor:p.floor,title:p.title,intent:p.intent,flow:p.flow,blocks,revision:1}
  }catch{return null}
 }
 

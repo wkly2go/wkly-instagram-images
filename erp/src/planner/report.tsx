@@ -64,7 +64,7 @@ export default function Report({data,project,save,close}:{data:Studio;project:Pr
     catch{inform('위 문구를 선택해 복사하세요.')}
  }}>문구 복사</button> <span role="status">{feedback}</span><p>시험판에서는 문의를 전송하지 않습니다.</p>
  </details>
- <div className="hint">평면과 3D 배치, 집기 목록을 이 브라우저에서 PDF로 만듭니다. 시공용 도면과 견적은 별도 확인이 필요합니다.</div>
+ <div className="hint">PDF에 2D·3D 배치와 집기별 규격, 마감, 수량을 담습니다. 사례 사진은 집기표에서 원문 링크로 열 수 있습니다.</div>
  </form><div className="sheets">{pending?<p>기획서 준비 중…</p>:dirty?<p>수정 내용을 반영하려면 ‘미리보기 갱신’을 누르세요.</p>:pages.map((s,i)=><img key={i} alt={'기획서 '+(i+1)+'쪽'} src={s.src}/>)}</div></div>
  </section></div>
 }

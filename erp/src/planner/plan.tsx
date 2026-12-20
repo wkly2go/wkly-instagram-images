@@ -1,9 +1,10 @@
 import {useRef,type PointerEvent} from 'react'
 import {check,materials,numbers,type Floor,type Item,type Pt} from './geometry'
+export const original=(f:Floor)=>'https://cdn.imweb.me/upload/S2026012182920f2481b27/'+f.image+'.jpg'
 const points=(p:Pt[])=>p.map(v=>v.join(',')).join(' ')
 const zone=(f:Floor)=>f.outline.map(p=>p.join(',')).join(' ')
-export function Plan({floor:f,items,active,choose,move,done,place}:{
- floor:Floor;items:Item[];active:string;choose:(id:string)=>void;move:(id:string,x:number,y:number)=>void;done:()=>void;place?:(x:number,y:number)=>void
+export function Plan({floor:f,items,active,choose,move,done,underlay,onError,place}:{
+ floor:Floor;items:Item[];active:string;choose:(id:string)=>void;move:(id:string,x:number,y:number)=>void;done:()=>void;underlay:boolean;onError:()=>void;place?:(x:number,y:number)=>void
 }){
  const ref=useRef<SVGSVGElement>(null)
  const drag=useRef<{id:string;dx:number;dy:number}|null>(null)
@@ -20,15 +21,15 @@ export function Plan({floor:f,items,active,choose,move,done,place}:{
  onPointerMove={e=>{const d=drag.current;if(!d)return;const p=get(e);move(d.id,p.x-d.dx,p.y-d.dy)}} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}>
  <defs><pattern id="metre" width={1000} height={1000} patternUnits="userSpaceOnUse"><path d="M0 1000V0H1000" stroke="#d7ded7" fill="none" strokeWidth="21"/></pattern>
  <pattern id="restricted" width="155" height="155" patternUnits="userSpaceOnUse" patternTransform="rotate(38)"><path d="M0 0V155" stroke="#cf9664" strokeWidth="48"/></pattern></defs>
-
+ {underlay&&f.image?<image key={f.image} aria-label={f.venue+' '+f.name+' 원본 평면도'} href={original(f)} width={a} height={b} preserveAspectRatio="none" onError={onError}/>:<>
  <polygon points={zone(f)} strokeLinejoin="round" fill="white" stroke="#334741" strokeWidth={130}/>
  <polygon points={zone(f)} fill="url(#metre)"/>
- <text x={a/2} y={b*.061} textAnchor="middle" fill="#41564e" fontSize={22*unit}>{f.name}　·　{numbers(f.ref)} × {numbers(f.outline[2][1]-f.outline[0][1])} mm</text>
- <g transform={'translate('+a*.07+' '+b*.925+')'}><path d="M0 -70V0H1000V-70" stroke="#284c45" strokeWidth="30" fill="none"/><text x="500" y="-140" fontSize={18*unit} textAnchor="middle">1 m</text></g>
+ <text x={a/2} y={b*.061} textAnchor="middle" fill="#41564e" fontSize={22*unit}>{f.name}　·　{f.image?'기준선 '+numbers(f.ref):numbers(f.ref)+' × '+numbers(f.outline[2][1]-f.outline[0][1])} mm</text>
+ <g transform={'translate('+a*.07+' '+b*.925+')'}><path d="M0 -70V0H1000V-70" stroke="#284c45" strokeWidth="30" fill="none"/><text x="500" y="-140" fontSize={18*unit} textAnchor="middle">1 m</text></g></>}
  {f.blocks.map((x,j)=>{
    const mid=(k:number)=>x.poly.reduce((s,v)=>s+v[k],0)/x.poly.length
-   return <g key={j}><polygon points={points(x.poly)} fill={x.type==='column'?'#4d6057':'url(#restricted)'} fillOpacity={.5} stroke="#c68d5c" strokeWidth={18}/>
-   {x.type!=='column'&&<text x={mid(0)} y={mid(1)+88} fill="#7e4721" fontWeight="650" textAnchor="middle" fontSize={220}>{x.type==='access'?'출입':x.label}</text>}</g>
+   return <g key={j}><polygon points={points(x.poly)} fill={x.type==='column'?'#4d6057':'url(#restricted)'} fillOpacity={underlay?.22:.5} stroke="#c68d5c" strokeWidth={18}/>
+   {!underlay&&x.type!=='column'&&<text x={mid(0)} y={mid(1)+88} fill="#7e4721" fontWeight="650" textAnchor="middle" fontSize={220}>{x.type==='access'?'출입':x.label}</text>}</g>
  })}
  {items.map((i,j)=>{
    const round=i.k==='island'||i.k==='rail',focus=i.id===active,err=check(f,i,items),color=err?'#d43321':focus?'#006d58':'#304942'

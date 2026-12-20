@@ -13,7 +13,7 @@ export default defineConfig({
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Permissions-Policy: camera=(), microphone=(), geolocation=()
-  Content-Security-Policy: default-src 'self'; frame-ancestors 'none'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; base-uri 'none'; object-src 'none'; form-action 'self'
+  Content-Security-Policy: default-src 'self'; frame-ancestors 'none'; connect-src 'self'; img-src 'self' data: blob: https://cdn.imweb.me; style-src 'self' 'unsafe-inline'; base-uri 'none'; object-src 'none'; form-action 'self'
 /
   Cache-Control: no-store
 `})
