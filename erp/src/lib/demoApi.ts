@@ -94,6 +94,7 @@ import type {
   SiteLog,
   SiteSurveyItem,
   SiteShot,
+  SiteDriveStatus,
   SitePlan,
   MeetingRecording,
   LedgerEntry,
@@ -1783,6 +1784,15 @@ export function createDemoApi(): Api {
       store.site_logs ??= []
       if (!l.id && store.site_logs.some(x => x.project_id === l.project_id && x.log_date === l.log_date)) throw new ApiError('그 날짜의 작업일지가 이미 있습니다.')
       return upsert<'site_logs', SiteLog>('site_logs', l, () => ({ id: '', project_id: '', log_date: todayKey(), weather: null, site_manager: null, staff: null, labor: [], materials: [], today_work: null, next_work: null, photos: [], events: null, signs: {}, drive_file_id: null, drive_url: null, synced_at: null, created_by: self, created_at: now(), updated_at: now() }))
+    },
+    // 체험 모드: 드라이브가 없으니 그림을 만들지 않고, 저장 상태는 사진 수만 보여 줌
+    async listSiteMarkPending() { requireMe(); return [] },
+    async saveSiteMarked() { requireMe() },
+    async siteDriveStatus(projectId) {
+      requireMe()
+      const list = (store.site_photos ?? []).filter(x => x.project_id === projectId)
+      const marked = list.filter(x => x.marks.length).length
+      return { total: list.length, orig: list.length, marked_total: marked, marked, failed: 0, folder_id: list.length ? 'demo-folder' : null, last_at: list.length ? now() : null } satisfies SiteDriveStatus
     },
     async uploadSitePhoto(_projectId, file) {
       requireMe()

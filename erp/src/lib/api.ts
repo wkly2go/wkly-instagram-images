@@ -47,6 +47,9 @@ import type { LedgerEntry, LedgerFile, LedgerRecurring, LedgerStatus, MaterialIt
   SiteLog,
   SiteSurveyItem,
   SiteShot,
+  SiteMark,
+  SiteMarkPending,
+  SiteDriveStatus,
   SitePlan,
   ProjectContact,
   ProjectMember,
@@ -394,6 +397,12 @@ export interface Api extends SalesStrategyApi, SalesApi, GrowthApi, SalesReportA
   listSitePhotos(projectId: string): Promise<SiteShot[]>
   saveSitePhoto(p: Partial<SiteShot> & { project_id: string; path: string }): Promise<SiteShot>
   deleteSitePhoto(id: string): Promise<void>
+  /** 치수선 그림을 만들어야 할 사진 (projectId 가 없으면 모든 프로젝트) · 드라이브 자동 저장용 (2026-12-20) */
+  listSiteMarkPending(projectId: string | null, limit?: number): Promise<SiteMarkPending[]>
+  /** 화면이 그린 치수선 그림을 보관함에 두고 기록 — 서버가 10분 뒤 드라이브 '치수선' 폴더로 복사 */
+  saveSiteMarked(p: { photo_id: string; project_id: string; marks: SiteMark[] }, image: Blob): Promise<void>
+  /** 실측 사진 드라이브 자동 저장 상태 */
+  siteDriveStatus(projectId: string): Promise<SiteDriveStatus>
   listSitePlans(projectId: string): Promise<SitePlan[]>
   saveSitePlan(p: Partial<SitePlan> & { project_id: string; path: string }): Promise<SitePlan>
   deleteSitePlan(id: string): Promise<void>
