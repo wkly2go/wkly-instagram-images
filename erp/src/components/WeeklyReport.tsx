@@ -6,6 +6,7 @@ import { addDays, minutesLabel, shortDate, todayKey, weekday } from '../lib/date
 import { Link, useRouter, withQuery } from '../lib/router'
 import { DIVISIONS, type LeaveRecord, type Project, type Task, type WeeklyReport as Report, type WorkLog } from '../lib/types'
 import { findWeeklyGaps, groupLogsByProject, mondayOf, taskDoneDay, weekDays } from '../lib/weekly'
+import { weeklyEdited } from '../lib/weeklyAuto'
 import { Badge, Button, Chip, Empty, Field, KindBadge, Linkify, SectionHead } from './ui'
 
 /**
@@ -60,8 +61,8 @@ export function WeeklyReportPane() {
     setPlan(report?.next_plan ?? '')
   }, [report?.id, report?.updated_at, monday, uid])
   const dirty = summary !== (report?.summary ?? '') || plan !== (report?.next_plan ?? '')
-  const saveReport = (submit?: boolean) =>
-    run(() => api.saveWeeklyReport({ week_start: monday, summary: summary.trim() || null, next_plan: plan.trim() || null, submit }), submit ? '주간 보고를 제출했습니다.' : submit === false ? '제출을 취소했습니다.' : '저장했습니다.')
+  // 제출 단계는 없음 (2026-12-20 — 60일 동안 제출 0건): 금요일에 저절로 채워지고 월요일 아침 대표에게 취합본이 감. 덧붙일 말만 저장
+  const saveReport = () => run(() => api.saveWeeklyReport({ week_start: monday, summary: summary.trim() || null, next_plan: plan.trim() || null }), '저장했습니다.')
 
   // 보완 입력 (그 날짜의 업무 일지로 들어감)
   const [fix, setFix] = useState<{ day: string; projectId: string; content: string; minutes: string }>({ day: '', projectId: '', content: '', minutes: '' })
@@ -121,7 +122,7 @@ export function WeeklyReportPane() {
         <Button size="sm" kind="outline" onClick={print}>
           인쇄 · PDF
         </Button>
-        {report?.submitted_at ? <Badge tone="acid">제출함 · {shortDate(report.submitted_at.slice(0, 10))}</Badge> : <Badge tone="yellow">아직 제출 전</Badge>}
+        <Badge tone="outline" title="제출은 따로 없습니다. 금요일 오후에 업무 일지로 저절로 채워지고, 월요일 아침 대표에게 취합본이 전해집니다.">자동 취합 · 제출 없음</Badge>
       </div>
 
       {admin && (
@@ -131,7 +132,7 @@ export function WeeklyReportPane() {
             const n = data.teamLogs.filter(l => l.user_id === p.id).length
             return (
               <Chip key={p.id} active={p.id === uid} onClick={() => go({ user: p.id === me.id ? null : p.id })}>
-                {p.name} {n}건{r?.submitted_at ? ' ✓' : ''}
+                {p.name} {n}건{r && weeklyEdited(r) ? ' · 덧붙임' : ''}
               </Chip>
             )
           })}
@@ -294,14 +295,15 @@ export function WeeklyReportPane() {
         ))}
       </section>
 
-      {/* 총평 · 다음 주 계획 · 제출 */}
+      {/* 총평 · 다음 주 계획 (제출 없음 · 덧붙일 때만 저장) */}
       <section className="weekly-box">
         <SectionHead title="총평 · 다음 주 계획" right={report?.updated_at ? <span className="t-cap">마지막 저장 {shortDate(report.updated_at.slice(0, 10))}</span> : undefined} />
         {own ? (
           <>
-            {report?.auto_draft_at && !report.submitted_at && (
-              <div className="note">이번 주 기록 · 끝낸 할 일 · 다음 주 할 일로 초안을 채워 두었습니다. 읽어 보고 고칠 곳만 고친 뒤 <b>주간 보고 제출</b>을 눌러 주세요.</div>
-            )}
+            <div className="note">
+              {report?.auto_draft_at ? '이번 주 기록 · 끝낸 할 일 · 다음 주 할 일로 채워 두었습니다. ' : '금요일 오후에 이번 주 기록 · 끝낸 할 일 · 다음 주 할 일로 저절로 채워집니다. '}
+              제출은 따로 없고, 월요일 아침 대표에게 취합본이 전해집니다. 덧붙일 말이 있을 때만 고쳐서 저장해 주세요.
+            </div>
             <Field label="이번 주 총평 (성과 · 문제 · 요청)">
               <textarea className="input" rows={3} value={summary} onChange={e => setSummary(e.target.value)} maxLength={4000} />
             </Field>
@@ -309,19 +311,10 @@ export function WeeklyReportPane() {
               <textarea className="input" rows={3} value={plan} onChange={e => setPlan(e.target.value)} maxLength={4000} />
             </Field>
             <div className="row gap-6">
-              <span className="t-cap grow">{gapCount ? `보완할 곳 ${gapCount}곳이 남아 있습니다. 그대로 제출할 수도 있습니다.` : '빠진 부분 없이 정리됐습니다.'}</span>
-              <Button size="sm" kind="outline" disabled={busy || !dirty} onClick={() => saveReport()}>
+              <span className="t-cap grow">{gapCount ? `보완할 곳 ${gapCount}곳이 남아 있습니다. 위에서 채우면 업무 일지에도 들어갑니다.` : '빠진 부분 없이 정리됐습니다.'}</span>
+              <Button size="sm" disabled={busy || !dirty} onClick={() => saveReport()}>
                 저장
               </Button>
-              {report?.submitted_at ? (
-                <Button size="sm" kind="ghost" disabled={busy} onClick={() => saveReport(false)}>
-                  제출 취소
-                </Button>
-              ) : (
-                <Button size="sm" disabled={busy} onClick={() => saveReport(true)}>
-                  주간 보고 제출
-                </Button>
-              )}
             </div>
           </>
         ) : (
@@ -367,8 +360,8 @@ export function WeeklyReportPane() {
                   {profileName(uid)}
                   {writer?.title ? ` · ${writer.title}` : ''}
                 </td>
-                <th>제출일</th>
-                <td>{report?.submitted_at ? report.submitted_at.slice(0, 10).replace(/-/g, '.') : '제출 전'}</td>
+                <th>정리일</th>
+                <td>{report?.updated_at ? report.updated_at.slice(0, 10).replace(/-/g, '.') : '자동 취합'}</td>
               </tr>
               <tr>
                 <th>요약</th>
