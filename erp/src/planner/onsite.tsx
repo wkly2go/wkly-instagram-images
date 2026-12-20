@@ -11,7 +11,7 @@ import {radians,type Floor,type Item} from './geometry'
 import {library as models} from './archive'
 import {CasePhoto} from './photos'
 
-export default function Onsite({floor,items,active,close,apply}:{floor:Floor;items:Item[];active:string;close:()=>void;apply?:(src:string)=>void}){
+export default function Onsite({floor,items,active,close,apply,inline}:{inline?:boolean;floor:Floor;items:Item[];active:string;close:()=>void;apply?:(src:string)=>void}){
  const exterior=!!(floor.front&&(street(floor)||floor.backdrop))
  const locationPhotos:Record<string,string>={'v1-fp3':'72d6758e1f1c2.jpg','v7-fprf':'a0ffe2bcbc237.jpg','v2-plan1out':'1bda297c99b63.jpg','v2-plan2out':'f9098cd8c07c7.jpg'}
  const linked=locationPhotos[floor.id]
@@ -113,17 +113,20 @@ export default function Onsite({floor,items,active,close,apply}:{floor:Floor;ite
    if(!photo&&!exterior&&floor.openAir&&!linked)alert('구역 사진을 직접 선택하세요.')
    else src.src=photo||(exterior?(floor.backdrop||asset(site.photo)):asset(linked||site.inside))
    return ()=>{src.onload=src.onerror=null;dispose()}
- },[site,items,all,target,photo])
+ },[site,items,all,target,photo,inline])
  useEffect(()=>{const token=requestAnimationFrame(()=>draw.current());return ()=>cancelAnimationFrame(token)},[yaw,tilt,zoom,ev,point,cast,gloss,key])
- return <Layer title="현장 사진에 3D 배치" close={close}>
- <div className="xpLayout">
- <section className="xpMain">
-  <div className="adStage"><canvas className="photoStage" aria-label={floor.openAir?'외부 사진과 집기':'실내 사진과 집기'} ref={canvas}
+ const stage=<canvas className="photoStage" aria-label={floor.openAir?'외부 사진과 집기':'실내 사진과 집기'} ref={canvas}
     onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);drag.current=[e.clientX,e.clientY,...point]}}
     onPointerMove={e=>{if(!e.currentTarget.hasPointerCapture(e.pointerId))return
      const b=e.currentTarget.getBoundingClientRect(),[x,y,u,v]=drag.current,cap=(n:number)=>Math.max(0,Math.min(1,n))
-     place([cap(u+(e.clientX-x)/b.width),cap(v+(e.clientY-y)/b.height)])
-    }}/></div>
+     const ratio=inline?Math.max(b.width/e.currentTarget.width,b.height/e.currentTarget.height):0
+     place([cap(u+(e.clientX-x)/(ratio*e.currentTarget.width||b.width)),cap(v+(e.clientY-y)/(ratio*e.currentTarget.height||b.height))])
+    }}/>
+ if(inline)return <>{stage}{!ready&&<span role="status">{warning||"공간 사진에 3D 배치 중…"}</span>}</>
+ return <Layer title="현장 사진에 3D 배치" close={close}>
+ <div className="xpLayout">
+ <section className="xpMain">
+  <div className="adStage">{stage}</div>
   <div className="xpCaption">{warning||'사진 밝기·채광 추정 적용 · 끌어서 위치 조정'}
   <button onClick={()=>{turn(exterior?0:24);pitch(exterior?5:13);place(anchor);scale(exterior?1:.68);expose(.8);rotate(0);shadeLevel(100);reflect(floor.openAir?0:12)}}>구도 초기화</button></div>
  </section>

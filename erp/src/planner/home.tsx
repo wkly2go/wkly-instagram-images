@@ -54,7 +54,7 @@ export function Home({data,prefix,start,hash}:Props){
  const previews=useRef<Record<string,Item[]>>({})
  const [rows,place]=useState<Item[]>(seed)
  const [drag,show]=useState<Item|null>(null),moving=useRef<Item|null>(null)
- const [message,warn]=useState(''),[modal,setModal]=useState<'bag'|'saved'|'room'|''>(incoming?'bag':hash==='#room'?'room':'')
+ const [message,warn]=useState(''),[modal,setModal]=useState<'bag'|'saved'|'room'|''>(incoming?'bag':hash==='#room'?'room':hash==='#saved'?'saved':'')
  const [plans,list]=useState(()=>savedPlans(prefix,data))
  const [deleting,ask]=useState('')
  const [previous]=useState(()=>{try{return !!restore(localStorage.getItem(prefix),data)}catch{return false}})
@@ -117,7 +117,7 @@ export function Home({data,prefix,start,hash}:Props){
  return <main className="wk">
  <div className="ribbon"><div className="bound">
    <span><b>THE WKLY　/　</b>방문자 체험판</span>
-   <div><a href="#studio">편집기 바로 열기</a><button onClick={()=>setModal('room')}><Ruler/>내 공간 입력</button></div>
+   <div><a href="#web">홈페이지 체험판</a><a href="#studio">편집기 바로 열기</a><button onClick={()=>setModal('room')}><Ruler/>내 공간 입력</button></div>
  </div></div>
  <div className="mast"><div className="bound"><a className="brand" href="https://www.thewklyn.com/" target="_blank" rel="noreferrer" aria-label="더위클리 원문">WKLY<i>.</i></a>
   <nav><a href="https://www.thewklyn.com/POPUP-ITEMS" target="_blank" rel="noreferrer">팝업 아이템 <ArrowUpRight/></a><a href="https://www.thewklyn.com/space" target="_blank" rel="noreferrer">팝업 공간 소개 <ArrowUpRight/></a><b>팝업 기획실</b></nav>

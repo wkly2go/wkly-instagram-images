@@ -434,3 +434,32 @@ test('separate metal, rubber, printed and transparent parts on the same fixture'
  assert.equal(finishFor('사례 인쇄면',175964205,0,false),'coated')
  assert.equal(finishFor('유리',0,.2,true),'clear')
 })
+
+import {calibration,linkedPlan,readWebsiteFile,websitePick} from '../src/planner/exchange.ts'
+const websiteFrames=[['a1',175421371,1024,857,9765,17252650],['a2',175421371,1008,900,8971,16370438],['d1',175521461,1024,635,14600,22256098]]
+const webSource='#pick?topic=experience&floor=a1&items=sign%2Cdesk%2Cphoto&frame=175421371.9765.17252650&pos=sign.8644.8920.640.350.1300.0.5.175262918%7Edesk.8488.6694.1950.740.900.0.0.175262973%7Ephoto.5693.7194.2100.560.1940.290.2.175262986'
+test('renewal placement links preserve calibrated coordinates, rotation, finish and post IDs',()=>{
+ assert.deepEqual(calibration(data),websiteFrames)
+ const p=linkedPlan(webSource,data)
+ assert.deepEqual(p.blocks.a1.map(i=>[i.k,i.x,i.y,i.angle,i.mat]),[
+  ['case-175262918',8644,8920,0,5],['case-175262973',8488,6694,0,0],['case-175262986',5693,7194,290,2]])
+ assert.ok(restore(JSON.stringify(p),data)?.project.layout)
+ for(const bad of ['&floor=a2','&pos='])assert.throws(()=>linkedPlan(webSource+bad,data))
+ for(const [a,b] of [['9765','0'],['175262918','999999999'],['8644','0'],['290','361'],['sign%2C','info%2C']])assert.throws(()=>linkedPlan(webSource.replace(a,b),data))
+})
+test('homepage file import keeps project metadata, rejects invalid placements and ignores custom fields',()=>{
+ const i={id:'one',k:'shelf',postId:177065061,x:7822,y:7025,w:1250,d:480,h:1580,angle:0,mat:1}
+ const input={format:'thewkly-placement/1',frame:websiteFrames,revision:1,title:'테스트',intent:'체험',flow:'입장',floor:'a1',blocks:{a1:[{...i,photo:'ignore'}],a2:[],d1:[]},trials:[1]}
+ const p=readWebsiteFile(JSON.stringify(input),data)
+ assert.equal(p.blocks.a1[0].k,'case-177065061')
+ assert.equal(p.title,'테스트');assert.ok(!('photo' in p.blocks.a1[0])&&!('trials' in p))
+ for (const update of [{frame:[]},{floor:'other'},{revision:2},{blocks:{...input.blocks,a1:[i,{...i,id:'two'}]}},{blocks:{...input.blocks,a2:[i,i]}}]){
+   assert.throws(()=>readWebsiteFile(JSON.stringify({...input,...update}),data))
+ }
+})
+test('website links bind public item and venue identifiers without silently substituting a different scene',()=>{
+ for(const s of facades)assert.equal(websitePick('#web?space='+s.post,data).floor.post,s.post)
+ for(const e of editions)assert.equal(websitePick('#web?post='+e.post,data).model.post,e.post)
+ assert.equal(websitePick('#web?space=175421371&floor=a2',data).floor.id,'a2')
+ for(const q of ['space=175521461&floor=a1','post=999999999','post=1.2','floor=bad'])assert.throws(()=>websitePick('#web?'+q,data))
+})

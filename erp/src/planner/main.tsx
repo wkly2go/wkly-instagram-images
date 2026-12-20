@@ -18,6 +18,7 @@ import {trialProject,scenePair,testProject} from './trialKit'
 import './tour.css'
 import {loadPhotos} from './surfaces'
 import {transfer} from './brief'
+const Website=lazy(()=>import('./website'))
 const ItemGallery=lazy(()=>import('./itemGallery'))
 const Survey=lazy(()=>import('./surveyLab'))
 const Lab=lazy(()=>import('./rehearsal'))
@@ -51,8 +52,11 @@ function Planner(){
    staged.current={key,project}
    location.hash='draft/'+uid
  }
- const browse=/^#items(?:\/([a-z0-9-]+))?$/.exec(hash)
- if(browse)return <Suspense fallback={<div className="gate">사례 모형 준비 중…</div>}><ItemGallery key={hash} live={live} options={data.floors} floor={data.floors.find(f=>f.id===browse[1])||data.floors[0]} post={Number(browse[1])||undefined} close={()=>{location.hash='home'}} apply={(i,f)=>{
+ const incoming=new URLSearchParams(hash.startsWith('#pick?')?hash.slice(6):'')
+ if(hash==='#web'||hash.startsWith('#web?')||incoming.has('pos')||incoming.has('frame')||incoming.get('items')===''&&incoming.has('floor'))
+   return <Suspense fallback={<div className="gate">팝업 기획실 준비 중…</div>}><Website key={hash} data={data} hash={hash} start={begin}/></Suspense>
+ const browse=/^#items(?:\/([a-z0-9-]+))?(?:\/([a-z0-9-]+))?$/.exec(hash)
+ if(browse)return <Suspense fallback={<div className="gate">사례 모형 준비 중…</div>}><ItemGallery key={hash} live={live} options={data.floors} floor={data.floors.find(f=>f.id===(browse[2]||browse[1]))||data.floors[0]} post={Number(browse[1])||undefined} close={()=>{location.hash=browse[2]?'web?floor='+browse[2]+'&post='+browse[1]:'home'}} apply={(i,f)=>{
     const placed=findSpot(f,{...i,id:crypto.randomUUID()},[])
     if(!placed)return '이 공간에 맞게 규격을 줄이거나 다른 층을 선택하세요.'
     begin({...initial(data),title:f.venue+' 팝업 기획안',intent:'사례 모형을 배치해 공간의 분위기와 방문객 동선을 검토합니다.',floor:f.id,flow:f.flow,blocks:Object.fromEntries(data.floors.map(v=>[v.id,v.id===f.id?[placed]:[]]))})
