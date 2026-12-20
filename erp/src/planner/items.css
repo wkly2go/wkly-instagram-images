@@ -83,3 +83,6 @@
 .selectionMode button{font-size:13px;color:#41584e;border:0;border-radius:7px;background:transparent;padding:9px 4px}
 .selectionMode button[aria-pressed=true]{background:#fff;box-shadow:0 1px 4px #132e1b22;color:#07573e;font-weight:750}
 @media(max-width:550px){.selectionMode button{font-size:12px}}
+
+.placeModel .previewPhoto{color:#07573e;background:#edf6ef;border:1px solid #b5cebf;padding:11px 12px;font-size:13px}
+@media(max-width:1050px){.placeModel:has(.previewPhoto){flex-wrap:wrap;gap:6px}.placeModel:has(.previewPhoto) .allSelect{flex-basis:100%}.placeModel:has(.previewPhoto) button{flex:1;padding-inline:4px}}

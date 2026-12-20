@@ -1,5 +1,6 @@
 import * as T from 'three'
-import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js'
+import {rig,receiver} from './radiance'
+import {contact} from './contact'
 import {build,clear} from './fixtures'
 import {radians,type Floor,type Item} from './geometry'
 import {cols,rows,unpack,lens,frameLayout} from './survey'
@@ -47,29 +48,20 @@ export function install(canvas:HTMLCanvasElement,f:Floor,i:number,items:Item[],d
  const surface=new T.Mesh(geo,skin)
  const grid=new T.Mesh(geo,new T.MeshBasicMaterial({wireframe:true,transparent:true,opacity:.42,color:0x83ffbf,depthWrite:false,toneMapped:false}))
  base.add(surface,grid)
- const envGen=new T.PMREMGenerator(r),studio=new RoomEnvironment(),env=envGen.fromScene(studio,.035)
- studio.dispose();envGen.dispose()
- objects.environment=env.texture;objects.environmentIntensity=.56
+ const {env,sun,direction,gain,fill,shadow}=rig(f,image)
+ objects.environment=env;objects.environmentIntensity=.81*gain
  const set=new T.Group(),layout=frameLayout(items)
- const sun=new T.DirectionalLight(f.openAir?'#fff3dc':'#fff5e9',f.openAir?2.2:1.65)
- const dt=surveys[f.id]
- const fill=new T.HemisphereLight('#f2f7ff',dt.ground,1.12)
- const ground=new T.Mesh(new T.PlaneGeometry(140,140),new T.ShadowMaterial({opacity:f.openAir?.32:.21,depthWrite:false}))
- ground.rotation.x=-Math.PI/2;ground.receiveShadow=true
- const contact=document.createElement('canvas');contact.width=contact.height=128
- const c=contact.getContext('2d')!,fade=c.createRadialGradient(64,64,0,64,64,64)
- fade.addColorStop(0,'#180d059e');fade.addColorStop(.58,'#180d0570');fade.addColorStop(1,'#180d0500');c.fillStyle=fade;c.fillRect(0,0,128,128)
- const soft=new T.CanvasTexture(contact)
+ const {plane:ground}=receiver(shadow,f.openAir?.23:.84)
  for(const item of items){
    const piece=build(item,items.length<=8)
    piece.position.set(item.x/1000-layout.x,0,item.y/1000-layout.z)
    piece.rotation.y=-radians(item.angle);set.add(piece)
-   const shadow=new T.Mesh(new T.PlaneGeometry(item.w*.00166,item.d*.0018),new T.MeshBasicMaterial({map:soft,transparent:true,depthWrite:false,toneMapped:false}))
-   shadow.rotation.order='YXZ';shadow.rotation.x=-Math.PI/2;shadow.rotation.y=piece.rotation.y
-   shadow.position.copy(piece.position);shadow.position.y=.003;set.add(shadow)
+   const shade=contact(piece,item,items.length<=8)
+   shade.rotation.order='YXZ';shade.rotation.y=piece.rotation.y
+   shade.position.x=piece.position.x;shade.position.z=piece.position.z;set.add(shade)
  }
  objects.add(set,ground,sun,sun.target,fill)
- sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);sun.shadow.normalBias=.008;sun.shadow.bias=-.00025
+ sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);sun.shadow.normalBias=.0025;sun.shadow.bias=-.00009
  function draw(p:Pose){
    // Translate parallel to the sensor, re-center on the middle distance.
    // Crop only the overscan needed by this particular translation.
@@ -87,13 +79,13 @@ export function install(canvas:HTMLCanvasElement,f:Floor,i:number,items:Item[],d
    set.scale.setScalar(fit);set.rotation.y=radians(p.yaw)
    set.position.set((p.u-.5)*2*d*L.tan*aspect,-L.height,-d)
    ground.position.copy(set.position)
-   const size=Math.max(1,layout.radius*fit)+3
+   const size=Math.max(.7,(layout.radius+Math.max(...items.map(i=>i.h))*.00085)*fit)
    sun.target.position.copy(set.position)
-   sun.position.copy(set.position).add(new T.Vector3(dt.key<0?5:-5,9,3).multiplyScalar(size*.35))
+   sun.position.copy(set.position).addScaledVector(direction,3*size)
    Object.assign(sun.shadow.camera,{left:-size,right:size,top:size,bottom:-size,near:.05,far:size*9})
    sun.shadow.camera.updateProjectionMatrix()
    if(!p.occlude)r.clearDepth()
    r.toneMappingExposure=p.ev;r.render(objects,camera)
  }
- return {draw,dispose(){clear(base);clear(objects);sun.shadow.dispose();env.dispose();photo.dispose();soft.dispose();r.dispose();r.forceContextLoss()}}
+ return {draw,dispose(){clear(base);clear(objects);sun.shadow.dispose();env.dispose();photo.dispose();r.dispose();r.forceContextLoss()}}
 }

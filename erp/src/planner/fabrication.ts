@@ -44,6 +44,9 @@ export function fabrication(g:T.Group,i:Item,photo:HTMLImageElement|undefined,de
    const m=add(name,new T.CylinderGeometry(.5,.5,h,detail?64:28),c,x,y,z)
    m.scale.set(w,1,d);return m
  }
+ function rim(name:string,c:string,r:number,thickness:number,x:number,y:number,z:number){
+   return add(name,new T.TorusGeometry(r,thickness,detail?14:8,detail?64:32),c,x,y,z)
+ }
  function orb(name:string,c:string,w:number,h:number,d:number,x:number,y:number,z:number){
    const m=add(name,new T.SphereGeometry(.5,detail?40:20,detail?24:12),c,x,y,z)
    m.scale.set(w,h,d);return m
@@ -136,5 +139,5 @@ export function fabrication(g:T.Group,i:Item,photo:HTMLImageElement|undefined,de
    box('선반',trim,w,2,d,0,y,z,.34)
    for(const s of sides)box('하부 브래킷',steel,2,4,d*.72,s*w*.36,y-2,z-d*.1)
  }
- return {cutout,joint,tilt:.18+(i.relief??65)*.002,box,drum,orb,print,outline,frame,feet,cabinet,displays,ledge,sides,base,trim,steel,dark,white}
+ return {rim,cutout,joint,tilt:.18+(i.relief??65)*.002,box,drum,orb,print,outline,frame,feet,cabinet,displays,ledge,sides,base,trim,steel,dark,white}
 }

@@ -1,3 +1,5 @@
+import {edition} from "./editions"
+import {finishModel} from "./finishes"
 import {byKind} from './archive'
 import {surface} from './surfaces'
 import {assembly} from './assembly'
@@ -11,5 +13,7 @@ export function capture(i:Item,detail:boolean,showArt=true){
  const a=infer(i,entry,d)
  const guide=!i.crop&&guides[entry.post]
  const colors=guide?guide.slice(4) as string[]:d?.image?swatches(d.image,d,a.box,a.cut):['#d4cabb','#596660']
- return assembly(i,a,d,colors,detail,showArt?d?.image:undefined,entry.post)
+ const model=assembly(i,a,d,colors,detail,showArt?d?.image:undefined,entry.post)
+ if(showArt&&edition(i,entry.post))finishModel(model,i,entry.post,detail)
+ return model
 }

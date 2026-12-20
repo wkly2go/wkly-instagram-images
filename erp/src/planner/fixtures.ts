@@ -16,6 +16,7 @@ export function clear(obj:T.Object3D){
  const mats=new Set<T.Material>(),textures=new Set<T.Texture>()
  obj.traverse(o=>{if(o instanceof T.Mesh||o instanceof T.Line){o.geometry.dispose();if(Array.isArray(o.material))o.material.forEach(m=>mats.add(m));else mats.add(o.material)}})
  for(const m of mats){
+   if(m instanceof T.MeshBasicMaterial&&m.map)textures.add(m.map)
    if(m instanceof T.MeshStandardMaterial)for(const tex of [m.map,m.bumpMap,m.roughnessMap,m.normalMap])if(tex)textures.add(tex)
    m.dispose()
  }

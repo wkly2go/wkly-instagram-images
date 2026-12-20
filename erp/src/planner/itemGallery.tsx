@@ -1,3 +1,4 @@
+import {lazy,Suspense,useMemo} from 'react'
 import {byPost,editions,edition} from './editions'
 import {useEffect,useRef,useState,type PointerEvent} from 'react'
 import {ArrowUpRight,ChevronLeft,ChevronRight,Plus,Box,Search,Rotate3D} from 'lucide-react'
@@ -13,6 +14,7 @@ import {loadPhotos,surface} from './surfaces'
 import Turntable from './turntable'
 import './items.css'
 
+const Preview=lazy(()=>import('./onsite'))
 const recommended=[175262982,175262968,175262958,175262950,175262932,175262994,175262977,175262962,175262986,175262965,175262946,175262949,175263013,175263008]
 const archive=[...recommended.flatMap(id=>cases.filter(c=>c.post===id)),...cases.filter(c=>c.part>=0&&!recommended.includes(c.post))]
 const curated=editions.flatMap(e=>byKind.get(`case-${e.post}`)||[])
@@ -46,6 +48,7 @@ function Original({model,source,adjust}:{model:Capture;source:Item;adjust:(value
  </div>
 }
 export default function ItemGallery({live,floor,options,post,edit,apply,close}:Props){
+ const [site,onSite]=useState(false)
  const [featured,mode]=useState(!edit&&(!post||byPost.has(post)))
  const entries=featured?curated:[...cases.filter(c=>c.part<0),...archive]
  const groups=categories()
@@ -53,6 +56,7 @@ export default function ItemGallery({live,floor,options,post,edit,apply,close}:P
  const [target,choose]=useState(floor),[group,filter]=useState(''),[q,query]=useState('')
  const [page,change]=useState(()=>Math.max(0,Math.floor(entries.indexOf(first)/pageSize))),[model,select]=useState(first)
  const [source,update]=useState<Item>(edit||item(first,'suggestion',0,0))
+ const previewItems=useMemo(()=>[source],[source])
  const [message,note]=useState(''),[ready,finish]=useState(''),[attempt,retry]=useState(0)
  const [focus,show]=useState(!!post||!!edit)
  const scroller=useRef<HTMLDivElement>(null)
@@ -111,6 +115,7 @@ export default function ItemGallery({live,floor,options,post,edit,apply,close}:P
   <p className="caseInfo">{design?'사례 사진에서 인쇄면을 맞춘 기획용 모델입니다.':source.crop?'선택 영역을 기준으로 다시 추정했습니다.':model.box?'사례 사진을 참고한 기획용 입체 모형입니다.':'윤곽 구분이 어려워 구조와 비례를 가정했습니다.'} 숨은 면·재료·규격은 추정값입니다. 제작과 공개 전 실측 및 권리 확인이 필요합니다.</p>
   {message&&<div role="alert" className="caseWarning">{message}{!surface(model.k)?.image&&<button onClick={()=>{note('');retry(attempt+1)}}>다시 시도</button>}</div>}
   <div className="placeModel">{options?<FloorSelect floors={options} value={target} change={choose}/>:<strong>{target.venue} · {target.name}</strong>}
+    {options&&design&&<button className="previewPhoto" disabled={!loaded||[source.w,source.d,source.h].some(n=>n<100||n>6000)} onClick={()=>onSite(true)}>현장 사진 미리보기</button>}
     <button className="primary" disabled={!loaded||[source.w,source.d,source.h].some(n=>n<100||n>6000)} onClick={add}><Plus/>{edit?'모형 수정 적용':'도면에 배치'}</button>
   </div>
  </section>
@@ -137,5 +142,5 @@ export default function ItemGallery({live,floor,options,post,edit,apply,close}:P
      <button onClick={()=>jump(pages-1)} disabled={page+1>=pages}>마지막</button></div>
  </section>}{detail}</div>
  if(!options)return <Layer title={edit?'사진 모형 수정':'아이템 사례 '+numbers(cases.length)+'건 · 사진 3D'} close={close}>{content}</Layer>
- return <div className="caseFull"><header><button onClick={close}><ChevronLeft/>기획실 홈</button><div className="word"><b>THE WKLY<span>.</span></b><em>팝업 기획실</em></div><a className="toTour" href="#tour">실내외 전체 체험</a><h1><Box/>아이템 3D 모델</h1></header>{content}</div>
+ return <div className="caseFull"><header><button onClick={close}><ChevronLeft/>기획실 홈</button><div className="word"><b>THE WKLY<span>.</span></b><em>팝업 기획실</em></div><a className="toTour" href="#tour">실내외 전체 체험</a><h1><Box/>아이템 3D 모델</h1></header>{content}{site&&<Suspense fallback={<div role="status">현장 사진 준비 중…</div>}><Preview floor={target} items={previewItems} active={source.id} close={()=>onSite(false)}/></Suspense>}</div>
 }

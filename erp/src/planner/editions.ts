@@ -582,23 +582,33 @@ export const editions:Edition[]=[
  }),
  piece(175380112,'이동식 샘플링 카트',1870,920,1700,'f4d815','1e1b1c',k=>{
    const {box,drum,print,sides,base,dark,white}=k
-   box('본체',base,89,36,76,0,33,0,1)
-   print([29,112,174,111,170,153,30,151],86,27,0,37,38)
+   box('본체',base,89,36,66,0,33,0,.85)
+   print([30,113,174,113,170,149,30,149],86,25,0,37,33)
+   box('상판 띠',base,99,1.2,83,0,50.4,0,.4)
+   box('섀시',dark,83,4,61,0,15,0,1)
+   for(const x of [-21,21]){
+     box('수납문',base,41.7,31,1.5,x,32,-33,.6)
+     box('손잡이',k.steel,7,.8,2,.3*x,43,-34,.3)
+   }
    box('상판',white,100,5,84,0,53,0,1)
-   box('진열함',white,74,12,53,0,61,0,1)
+   box('진열함',white,74,10,53,0,60,0,1)
+   box('상단 테두리',white,74.5,1,54,0,65.5,0,.4)
+   for(let j=0;j<7;j++)box('테스터',j%2?base:white,7,1.2,14,(j-3)*9,66.6,2,.42)
    for(const s of sides){
     box('상부 지주',white,2,36,3,s*39,74,-18)
+    const x=s*34,y=18
+    drum('차축',dark,3,83,3,x,y,0).rotation.x=Math.PI/2
     for(const j of sides){
-     const x=s*34,z=j*39
-     const wheel=drum('타이어',dark,37,8,31,x,15.5,z)
-     wheel.rotation.x=Math.PI/2
-     const hub=drum('허브',base,9,10,9,x,15.5,z)
-     hub.rotation.x=Math.PI/2
-     for(let n=0;n<4;n++)box('휠 스포크',base,31,2,3,x,15.5,z+j*4).rotation.z=n*.7854
+     const z=j*40
+     k.rim('타이어',dark,14.9,3.1,x,y,z)
+     k.rim('도장 림',base,12.9,1.6,x,y,z)
+     for(let n=0;n<4;n++)box('휠 스포크',base,26,1.5,2.5,x,y,z,.6).rotation.z=n*.7854
+     drum('허브',base,8,7,8,x,y,z).rotation.x=Math.PI/2
+     drum('허브 볼트',k.steel,2,7.8,2,x,y,z).rotation.x=Math.PI/2
     }
    }
    box('상부 간판',base,61,14,8,0,91,-18,4)
-   print([53,25,145,41],57,10,0,91,-14)
+   print([49,25,149,41],53,9.7,0,91,-14)
    box('간판 지지대',white,80,2,4,0,91,-22)
  }),
  piece(175049742,'화장품 파노라마 광고',5760,310,2940,'f6f6f6','5a5754',k=>{

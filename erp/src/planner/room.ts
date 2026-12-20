@@ -1,3 +1,4 @@
+import {microSurface} from './finishes'
 import * as T from 'three'
 import {materialStudy} from './survey'
 import {rafters} from './rafters'
@@ -27,7 +28,7 @@ function surface(wood:boolean,terrazzo:boolean){
 }
 export function room(f:Floor,items:Item[],warm:boolean,wood:boolean,solo?:Item){
  const g=new T.Group()
- const h=solo?3.6:f.ceiling/1000
+ const h=solo?Math.max(3.6,solo.h*.001+1.25):f.ceiling/1000
  const outline=solo?[[-4,-4],[4,-4],[4,4],[-4,4]] as [number,number][]:f.outline.map(([x,y])=>[x/1000,y/1000] as [number,number])
  if(!solo&&f.openAir){
    const shell=external(f,false,wood,warm)
@@ -61,13 +62,17 @@ export function room(f:Floor,items:Item[],warm:boolean,wood:boolean,solo?:Item){
  const match=!solo&&!!study.count
  const plaster=mat(warm?'#f4ecdd':'#f4f4f1',.76),black=mat('#333435',.4,.55),rim=mat('#ad9f8a',.35,.4)
  if(match)plaster.color.lerp(new T.Color(study.wall),.72)
- const shine=mat('#fff8e8');shine.emissive.set(warm?'#ffd59d':'#fff6e9');shine.emissiveIntensity=2.1
+ const shine=mat('#fff8e8');shine.emissive.set(warm?'#ffd59d':'#fff6e9');shine.emissiveIntensity=1.3
  const base=new T.Shape(outline.map(([x,y])=>new T.Vector2(x,-y)))
  const floor=mat(wood?'#c99e72':'#b9b5ad',wood?.44:.36)
  if(match&&wood===study.wood)floor.color.lerp(new T.Color(study.ground),.84)
- floor.map=surface(wood,match&&!wood&&study.style==='노출 철골');floor.map.anisotropy=8;floor.bumpMap=floor.map;floor.bumpScale=.002
+ floor.map=surface(wood,match&&!wood&&study.style==='노출 철골');floor.map.anisotropy=8;const grain=microSurface(wood?'timber':'stone',wood?.87:1.2)
+ floor.normalMap=grain[0];floor.roughnessMap=grain[1];floor.normalScale.setScalar(wood?.127:.084)
+ floor.roughness=wood?.44:.41
+ const stucco=microSurface('satin',3)
+ plaster.normalMap=stucco[0];plaster.normalScale.setScalar(.08);plaster.roughnessMap=stucco[1]
  const bottom=cast(new T.ShapeGeometry(base),floor);bottom.rotation.x=-Math.PI/2
- const ceiling=cast(new T.ShapeGeometry(base),plaster);ceiling.rotation.x=-Math.PI/2;ceiling.position.y=h
+ const ceiling=cast(new T.ShapeGeometry(base),plaster);ceiling.rotation.x=-Math.PI/2;ceiling.position.y=h;ceiling.castShadow=false
  const bounds=new T.Box3().setFromPoints(outline.map(([x,y])=>new T.Vector3(x,0,y)))
  const center=bounds.getCenter(new T.Vector3()),extent=bounds.getSize(new T.Vector3())
  if(match)rafters(g,f,outline,h,shine)
@@ -165,10 +170,25 @@ export function room(f:Floor,items:Item[],warm:boolean,wood:boolean,solo?:Item){
    }
  }
  const anchor=solo||!items.length?center:new T.Vector3(items[0].x/1000,0,items[0].y/1000)
+ // A wide soft key and narrow rim near the chosen subject. Keep emitters
+ // inside the plan so corners do not accidentally block both sources.
+ const facing=(solo?0:-radians(items[0]?.angle||0))
+ const radius=Math.max(.7,Math.min(2.25,(rows[0]?.w||1600)*.0012))
+ const aim=anchor.clone();aim.y=Math.min(h*.66,(rows[0]?.h||1600)*.00059)
+ for(const [bearing,power,width] of [[-.89,warm?7.4:7,1.35],[2.37,warm?4.7:5.8,.7]]){
+   const angle=facing+bearing*(study.side<0?-1:1)
+   for(const step of [1,.65,.3]){
+     const x=anchor.x+Math.sin(angle)*step*radius,z=anchor.z+Math.cos(angle)*step*radius
+     if(!inside(outline,[x,z]))continue
+     const y=Math.min(h-.35,aim.y+.98+radius*.54)
+     panel(x,y,z,width,Math.min(1.5,radius*.92),power,aim)
+     break
+   }
+ }
  const X=center.x,Z=center.z,dx=Math.min(3,extent.x*.21),dz=Math.min(3,extent.z*.24)
  for(const sign of [1,-1]){
    panel(X+sign*dx,h-.24,Z+sign*dz,Math.min(4,extent.x*.32),Math.min(4,extent.z*.35),(warm?7:6.2)*(1-sign*(match?study.side:0)*.58),new T.Vector3(X,0,Z))
  }
- panel(anchor.x-.35,h-.26,anchor.z+.1,1.6,1.4,4.5,new T.Vector3(anchor.x,.2,anchor.z))
+
  return {g,lights,outline,h,center,extent}
 }

@@ -397,3 +397,40 @@ test('poster perspective maps all four corners to the selected source graphic',(
  }
  assert.throws(()=>projection([0,0,0,0]))
 })
+
+import {clearance} from '../src/planner/contact.ts'
+import {meter} from '../src/planner/radiance.ts'
+import {finishFor} from '../src/planner/finishes.ts'
+test('contact map retains gaps and follows the model when placed and rotated',()=>{
+ const root=new T.Group()
+ for(const x of [-.3,.3]){
+   const leg=new T.Mesh(new T.BoxGeometry(.1,.8,.14),new T.MeshStandardMaterial())
+   leg.position.set(x,.4,0)
+   leg.castShadow=true
+   root.add(leg)
+ }
+ for(const angle of [0,1]){
+   root.position.set(6*angle,0,8*angle)
+   root.rotation.y=angle
+   const q=clearance(root,1,1,100,.45)
+   assert.ok(q[50*100+20]<.001)
+   assert.ok(q[50*100+80]<.001)
+   assert.ok(q[50*100+50]>.44)
+ }
+})
+test('photo light meter follows the window and stays finite in darkness',()=>{
+ const pixels=new Uint8ClampedArray(400)
+ const dark=meter(pixels,10,10)
+ assert.ok([dark.side,dark.mean,...dark.tint.toArray(),...dark.ground.toArray()].every(Number.isFinite))
+ for(const side of [-1,1]){
+   for(let j=0;j<100;j++)pixels.fill((j%10-4.5)*side>0?235:37,4*j,4*j+3)
+   assert.ok(meter(pixels,10,10).side*side>.4)
+ }
+})
+test('separate metal, rubber, printed and transparent parts on the same fixture',()=>{
+ assert.equal(finishFor('타이어',0,0,false),'rubber')
+ assert.equal(finishFor('스포크',0,0,false),'metal')
+ assert.equal(finishFor('손잡이',175262982,.7,false),'brass')
+ assert.equal(finishFor('사례 인쇄면',175964205,0,false),'coated')
+ assert.equal(finishFor('유리',0,.2,true),'clear')
+})

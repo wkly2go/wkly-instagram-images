@@ -1,9 +1,12 @@
+import {resolveFilm} from './resolve'
+import {rig} from './radiance'
+import {contact} from './contact'
 import {useEffect,useRef,useState} from 'react'
 import * as T from 'three'
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js'
 import {FullScreenQuad} from 'three/examples/jsm/postprocessing/Pass.js'
 import {RectAreaLightUniformsLib} from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js'
-import {DenoiseMaterial,GradientEquirectTexture,WebGLPathTracer} from 'three-gpu-pathtracer'
+import {GradientEquirectTexture,WebGLPathTracer} from 'three-gpu-pathtracer'
 import {Layer} from './catalog'
 import {loadFront,frontReady} from './outside'
 import {photographedSide} from './elevations'
@@ -33,7 +36,7 @@ export default function Render({floor,items,active,close,apply}:{floor:Floor;ite
  const study=materialStudy(floor)
  const [single,solo]=useState(false),[warm,light]=useState(false),[wood,finish]=useState(study.wood)
  const [message,note]=useState('장면 준비 중…'),[activeRender,busy]=useState(false),[ready,enable]=useState(false)
- const [width,size]=useState(1280),[count,samples]=useState(64),[ev,exposure]=useState(floor.openAir?.72:items.some(i=>i.k.startsWith('case-'))?.29:.44)
+ const [width,size]=useState(1280),[count,samples]=useState(64),[ev,exposure]=useState(floor.openAir?.72:items.some(i=>i.k.startsWith('case-'))?.42:.44)
  const ref=useRef<HTMLCanvasElement>(null),ctrl=useRef<Controller|null>(null)
  const target=items.find(i=>i.id===id)
  const model=models.find(m=>m.k===target?.k)
@@ -41,9 +44,10 @@ export default function Render({floor,items,active,close,apply}:{floor:Floor;ite
    if(!prepared)return
    const canvas=ref.current!
    let r:T.WebGLRenderer|undefined,pt:WebGLPathTracer|undefined,env:GradientEquirectTexture|undefined,orbit:OrbitControls|undefined
+   let disposeExtras=()=>{}
    let raf=0,alive=true,running=false
    const scene=new T.Scene(),camera=new T.PerspectiveCamera(54,16/9,.028,480)
-   const denoise=new DenoiseMaterial({sigma:floor.openAir?.94:2.2,kSigma:1.8,threshold:.22}),quad=new FullScreenQuad(denoise)
+   const denoise=resolveFilm(),quad=new FullScreenQuad(denoise)
    const stop=()=>{cancelAnimationFrame(raf);running=false;busy(false);if(orbit)orbit.enabled=true}
    function fail(){stop();note('고화질 계산을 완료할 수 없습니다. 해상도를 낮추거나 그래픽 가속을 확인하세요.')}
    try{
@@ -59,17 +63,40 @@ export default function Render({floor,items,active,close,apply}:{floor:Floor;ite
     env.topColor.set(floor.openAir?(warm?'#efa678':'#6dace1'):'#bdd7f5');env.bottomColor.set('#fff7e7');env.update()
     env.mapping=T.EquirectangularReflectionMapping;scene.environment=scene.background=env;scene.environmentIntensity=warm?.45:.82
     const focus=new T.Vector3(single||!target?center.x:target.x/1000,target?target.h/2000:1,single||!target?center.z:target.y/1000)
-    const sun=new T.DirectionalLight('#ffe5bd',2)
-    sun.position.copy(focus).add(new T.Vector3(-2,3,2));sun.target.position.copy(focus)
-    sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);sun.shadow.normalBias=.009;sun.shadow.bias=-.00025
-    Object.assign(sun.shadow.camera,{left:-6,right:6,top:6,bottom:-6,near:.05,far:28});sun.shadow.camera.updateProjectionMatrix()
-    const fill=new T.HemisphereLight('#fff5df','#f0e6d1',1.45)
+    const {sun,direction,fill,env:previewEnv}=rig(floor,undefined,warm)
+    const previewShadows=new T.Group()
+    const fixtures=g.children.filter(child=>child.userData.id)
+    for(const mesh of fixtures){
+      const i=sorted.find(row=>row.id===mesh.userData.id)
+      if(!i)continue
+      const foot=contact(mesh as T.Group,i,sorted.length<10)
+      foot.position.x=mesh.position.x;foot.position.z=mesh.position.z
+      foot.rotation.order='YXZ';foot.rotation.y=mesh.rotation.y;previewShadows.add(foot)
+    }
+    const reach=Math.max(2.7,...fixtures.map(obj=>obj.position.distanceTo(focus)+3))
+    const scale=floor.openAir?Math.max(8,extent.length()*.68,reach):reach
+    sun.position.copy(focus).addScaledVector(direction,scale*2);sun.target.position.copy(focus)
+    sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.normalBias=.002;sun.shadow.bias=-.00008
+    Object.assign(sun.shadow.camera,{left:-scale,right:scale,top:scale,bottom:-scale,near:.03,far:scale*4});sun.shadow.camera.updateProjectionMatrix()
+    // The closed room is needed for bounce lighting in the path tracer.
+    // For raster previews, omit the lid and shell from the key shadow map.
+    if(!floor.openAir)for(const group of g.children)if(!group.userData.id)group.traverse(o=>{o.castShadow=false})
+    const disposePreview=()=>{sun.shadow.dispose();previewEnv.dispose();clear(previewShadows)}
+    disposeExtras=disposePreview
     const controls=orbit=new OrbitControls(camera,canvas)
     controls.minDistance=.25;controls.maxDistance=Math.max(8,extent.length()*(floor.openAir?3:1));controls.maxPolarAngle=Math.PI*.57
+    function raster(){
+     const sceneEnv=scene.environment,intensity=scene.environmentIntensity
+     scene.environment=previewEnv;scene.environmentIntensity=warm?.43:.53
+     scene.add(sun,sun.target,fill,previewShadows)
+     renderer.render(scene,camera)
+     scene.remove(sun,sun.target,fill,previewShadows)
+     scene.environment=sceneEnv;scene.environmentIntensity=intensity
+    }
     function preview(){
      if(!alive||running)return
-     scene.add(sun,sun.target,fill);renderer.render(scene,camera);scene.remove(sun,sun.target,fill)
-     note(!frontReady(floor)?'일부 사진을 읽지 못해 기본 마감을 사용합니다.':'실시간 미리보기 · 드래그로 회전하고 휠로 확대하세요.')
+     raster()
+     note(!frontReady(floor)?'일부 사진을 읽지 못해 기본 마감을 사용합니다.':'실시간 미리보기 · 재질별 반사와 바닥 그림자 적용')
     }
     function position(offset:number){
      stop()
@@ -86,7 +113,7 @@ export default function Render({floor,items,active,close,apply}:{floor:Floor;ite
        camera.position.copy(controls.target).addScaledVector(dir,dist);camera.lookAt(controls.target);controls.update();preview();return
      }
      const dim=target?Math.max(target.h,target.w*.66)/1000:2
-     const goal=single?Math.min(3.68,dim*1.31+.08):offset===9?Math.min(9,Math.max(extent.x,extent.z)*.48):Math.min(5,Math.max(2,dim*1.43))
+     const goal=single?Math.min(3.72,dim*1.46+.1):offset===9?Math.min(9,Math.max(extent.x,extent.z)*.48):Math.min(9,Math.max(1.04,dim*1.51+(target?.d||0)*.00053))
      const theta=(single?0:-radians(target?.angle||0))+(offset===9?.46:offset)
      let pos=focus.clone(),best=-Infinity
      for(const angle of [0,.29,-.29,.64,-.64,1.2,-1.2,1.8,-1.8,Math.PI]){
@@ -100,7 +127,7 @@ export default function Render({floor,items,active,close,apply}:{floor:Floor;ite
        const score=d/goal-.23*Math.abs(angle)
        if(score>best){best=score;pos.set(focus.x+Math.sin(theta+angle)*d,0,focus.z+Math.cos(theta+angle)*d)}
      }
-     pos.y=Math.min(h-.31,offset===9?2.3:single?focus.y+.32:Math.max(1.29,focus.y+.45))
+     pos.y=Math.min(h-.31,offset===9?2.3:single?focus.y+.32:Math.min(focus.y+dim*.74,Math.max(1.32,focus.y+.45)))
      controls.target.copy(focus);camera.position.copy(pos);camera.lookAt(focus);controls.update();preview()
     }
     controls.addEventListener('change',preview)
@@ -113,7 +140,7 @@ export default function Render({floor,items,active,close,apply}:{floor:Floor;ite
         if(!pt){
           const tracer=new WebGLPathTracer(renderer)
           tracer.minSamples=1;tracer.renderDelay=0;tracer.fadeDuration=0;tracer.transmissiveBounces=7
-          tracer.filterGlossyFactor=.5;const resolution=(floor.front||floor.id==='v24-fpm1')&&!single?(w>1400?2048:1024):items.some(i=>i.k.startsWith('case-'))&&(single||items.length<=8)?1024:512
+          tracer.filterGlossyFactor=.68;const resolution=(floor.front||floor.id==='v24-fpm1')&&!single?(w>1400?2048:1024):items.some(i=>i.k.startsWith('case-'))&&(single||items.length<=8)?1024:512
           tracer.textureSize.set(resolution,resolution)
           tracer.setScene(scene,camera);pt=tracer
         }
@@ -127,9 +154,17 @@ export default function Render({floor,items,active,close,apply}:{floor:Floor;ite
             tracer.renderSample()
             const n=Math.floor(tracer.samples+.00001)
             if(n>=samples){
-              denoise.map=tracer.target.texture
-              denoise.threshold=floor.openAir?Math.max(.085,.82/Math.sqrt(samples)):Math.min(1.28,Math.max(.17,3.6/Math.sqrt(samples)))
-              quad.render(renderer);stop();note('렌더 완료 · '+w+' × '+w*9/16+' px · '+n+'회');return
+              // Use a noise-free same-camera raster pass to identify boundaries.
+              // None of its pixels are composited into the path-traced image.
+              const guide=new T.WebGLRenderTarget(w,w*9/16,{type:T.HalfFloatType})
+              try{
+                renderer.setRenderTarget(guide);raster();renderer.setRenderTarget(null)
+                denoise.uniforms.guide.value=guide.texture
+                denoise.uniforms.film.value=tracer.target.texture
+                denoise.uniforms.strength.value=Math.max(.06,Math.min(.24,(floor.openAir?.45:.85)/Math.sqrt(samples)))
+                quad.render(renderer)
+              }finally{renderer.setRenderTarget(null);denoise.uniforms.guide.value=null;guide.dispose()}
+              stop();note('렌더 완료 · '+w+' × '+w*9/16+' px · '+n+'회');return
             }
             note('빛 추적 중 · '+n+' / '+samples+'회');raf=requestAnimationFrame(frame)
           }catch{fail();preview();note('계산 실패 · 미리보기로 복원했습니다.')}
@@ -141,7 +176,7 @@ export default function Render({floor,items,active,close,apply}:{floor:Floor;ite
     ctrl.current={run,stop:()=>{stop();note('중지됨 · 현재 화면 저장 가능')},camera:position,exposure:n=>{renderer.toneMappingExposure=n;preview()}}
     position((floor.openAir||floor.id==='v24-fpm1'&&!active)&&!single?9:target?.k.startsWith('case-')?.08:.35);enable(true)
    }catch(e){console.error(e);enable(false);fail()}
-   return ()=>{alive=false;cancelAnimationFrame(raf);ctrl.current=null;orbit?.dispose();release(pt);env?.dispose();denoise.dispose();quad.dispose();clear(scene);r?.dispose();r?.forceContextLoss()}
+   return ()=>{alive=false;cancelAnimationFrame(raf);ctrl.current=null;orbit?.dispose();release(pt);disposeExtras();env?.dispose();denoise.dispose();quad.dispose();clear(scene);r?.dispose();r?.forceContextLoss()}
  },[prepared,target,items,floor,single,warm,wood])
  return <Layer title="실사 렌더" close={close}>
  <div className="xpLayout">

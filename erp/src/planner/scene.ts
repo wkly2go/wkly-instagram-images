@@ -1,3 +1,5 @@
+import {rig} from './radiance'
+import {contact} from './contact'
 import {arcadeWall,photographedSide} from './elevations'
 import {materialStudy} from './survey'
 import {external,images} from './outside'
@@ -61,17 +63,18 @@ export function mount(canvas:HTMLCanvasElement,f:Floor,get:()=>Action,print=fals
  const scene=new T.Scene()
  scene.background=new T.Color(f.openAir?'#e7eff1':'#eff1ec')
  const camera=new T.OrthographicCamera(-10,10,10,-10,.05,650)
- const boxes=new Map<string,{signature:string;g:T.Group}>()
+ const boxes=new Map<string,{signature:string;g:T.Group;shade:T.Mesh}>()
  let space=envelope(f,false)
  let mark=new T.Group()
  const center=new T.Box3().setFromPoints(f.outline.map(([x,z])=>new T.Vector3(x/1000,0,z/1000))).getCenter(new T.Vector3())
- const lighting=new T.HemisphereLight(0xfff8ee,0xd7e3f0,1.88)
- const sun=new T.DirectionalLight(0xfff7e6,2.15)
- sun.position.copy(center).add(new T.Vector3(-5,10,4));sun.target.position.copy(center)
- sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);sun.shadow.normalBias=.012;sun.shadow.bias=-.00035
- Object.assign(sun.shadow.camera,{left:-16,right:16,top:16,bottom:-16,near:.25,far:46});sun.shadow.camera.updateProjectionMatrix()
- const back=new T.DirectionalLight(0xfffcf5,.81);back.position.set(4,5,-6)
- scene.add(space,mark,sun,sun.target,lighting,back)
+ const {env,sun,fill,direction}=rig(f)
+ scene.environment=env;scene.environmentIntensity=.58
+ renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.93
+ const span=Math.max(3,...f.outline.map(([x,z])=>Math.hypot(x/1000-center.x,z/1000-center.z)))+1.6
+ sun.position.copy(center).addScaledVector(direction,span*2);sun.target.position.copy(center)
+ sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.normalBias=.004;sun.shadow.bias=-.00012
+ Object.assign(sun.shadow.camera,{left:-span,right:span,top:span,bottom:-span,near:.1,far:span*4});sun.shadow.camera.updateProjectionMatrix()
+ scene.add(space,mark,sun,sun.target,fill)
  if(print){
    const plane=new T.Mesh(new T.PlaneGeometry(90,90),mat('#f6f6f1'))
    plane.rotation.x=-Math.PI/2;plane.receiveShadow=true;plane.position.y=f.openAir?-.24:-.11;scene.add(plane)
@@ -144,15 +147,18 @@ export function mount(canvas:HTMLCanvasElement,f:Floor,get:()=>Action,print=fals
    walls(full:boolean){scene.remove(space);clear(space);space=envelope(f,full);scene.add(space);if(f.openAir)home();else draw()},
    update(items:Item[],active:string){
     scene.remove(mark);clear(mark);mark=new T.Group();scene.add(mark)
-    for(const [key,node] of boxes)if(!items.some(i=>i.id===key)){scene.remove(node.g);clear(node.g);boxes.delete(key)}
+    for(const [key,node] of boxes)if(!items.some(i=>i.id===key)){scene.remove(node.g,node.shade);clear(node.g);clear(node.shade);boxes.delete(key)}
     for(const i of items){
       const signature=[i.k,i.form,i.w,i.d,i.h,i.mat,i.crop,i.round,i.relief,i.plain,i.noPrint,!!surface(i.k),!!surface(i.k)?.image].join('/')
       let obj=boxes.get(i.id)
       if(!obj||obj.signature!==signature){
-        if(obj){scene.remove(obj.g);clear(obj.g)}
-        obj={signature,g:build(i)};boxes.set(i.id,obj);scene.add(obj.g)
+        if(obj){scene.remove(obj.g,obj.shade);clear(obj.g);clear(obj.shade)}
+        const g=build(i,items.length<=8&&i.k.startsWith('case-')),shade=contact(g,i,false)
+        shade.rotation.order='YXZ'
+        obj={signature,g,shade};boxes.set(i.id,obj);scene.add(g,shade)
       }
       obj.g.position.set(i.x/1000,0,i.y/1000);obj.g.rotation.y=-radians(i.angle)
+      obj.shade.position.x=obj.g.position.x;obj.shade.position.z=obj.g.position.z;obj.shade.rotation.y=obj.g.rotation.y
       if(!print&&i.id===active){
         const wire=new T.BoxHelper(obj.g,check(f,i,items)?0xd53322:0x087659)
         mark.add(wire)
@@ -163,7 +169,7 @@ export function mount(canvas:HTMLCanvasElement,f:Floor,get:()=>Action,print=fals
    dispose(){
     observer?.disconnect();controls.dispose();canvas.removeEventListener('pointerdown',down,true);canvas.removeEventListener('pointermove',move)
     for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.removeEventListener(event,up)
-    sun.shadow.dispose();clear(scene);renderer.dispose();renderer.forceContextLoss()
+    env.dispose();sun.shadow.dispose();clear(scene);renderer.dispose();renderer.forceContextLoss()
    }
  }
 }
