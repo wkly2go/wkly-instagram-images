@@ -697,6 +697,12 @@ export function ShellFrame({ children, initial }: { children: ReactNode; initial
   const { api, me } = useApp()
   // 내 비서 ↔ 이 PC: PC 프로그램 안에서만 켜짐 (브라우저 · 휴대폰에서는 아무 일도 안 함)
   useEffect(() => startPcBridge(api, me.id), [api, me.id])
+  // 현장 실측 사진 드라이브 자동 저장: PC(마우스)에서 1분 켜 두면 밀린 치수선 그림을 몇 장 만듦 (30분에 한 번 · 누를 때만 불러오는 코드)
+  useEffect(() => {
+    if (typeof window === 'undefined' || window.matchMedia?.('(pointer: coarse)').matches) return
+    const t = window.setTimeout(() => void import('../lib/siteMarkRender').then(m => m.backfillMarked(api)).catch(() => undefined), 60_000)
+    return () => window.clearTimeout(t)
+  }, [api])
   const { path } = useRouter()
   const summary = useSummary()
   const [{ active, flush }, setState] = useState<ShellState>(initial ?? { active: 'home', flush: false })

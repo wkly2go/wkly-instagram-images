@@ -107,6 +107,8 @@ import type {
   SiteLog,
   SiteSurveyItem,
   SiteShot,
+  SiteMarkPending,
+  SiteDriveStatus,
   SitePlan,
   MeetingRecording,
   LedgerEntry,
@@ -799,6 +801,21 @@ export function createSupabaseApi(url: string, key: string): Api {
       return (await save('site_photos', { ...p, updated_at: new Date().toISOString() })) as SiteShot
     },
     deleteSitePhoto: id => remove('site_photos', id),
+    async listSiteMarkPending(projectId, limit = 4) {
+      return must(await sb.rpc('site_marked_pending', { p_project: projectId, p_limit: limit })) as SiteMarkPending[]
+    },
+    async saveSiteMarked(p, image) {
+      // 그릴 때마다 새 이름(보관함은 덮어쓰기를 막아 둠) · 전 그림은 지울 수 있으면 지움
+      const path = `${p.project_id}/marked-${p.photo_id}-${Date.now()}.jpg`
+      const up = await sb.storage.from('site-photos').upload(path, image, { contentType: 'image/jpeg', upsert: false })
+      if (up.error) throw new ApiError(`치수선 그림을 올리지 못했습니다: ${up.error.message}`)
+      const old = (await sb.from('site_photo_marked').select('path').eq('photo_id', p.photo_id).maybeSingle()).data as { path: string } | null
+      must(await sb.from('site_photo_marked').upsert({ photo_id: p.photo_id, path, marks: p.marks, rendered_at: new Date().toISOString() }, { onConflict: 'photo_id' }))
+      if (old?.path && old.path !== path) await removeStoredObject(sb, 'site-photos', old.path).catch(() => undefined)
+    },
+    async siteDriveStatus(projectId) {
+      return must(await sb.rpc('site_drive_status', { p_project: projectId })) as SiteDriveStatus
+    },
     async listSitePlans(projectId) {
       return must(await sb.from('site_plans').select('*').eq('project_id', projectId).order('created_at', { ascending: false })) as SitePlan[]
     },

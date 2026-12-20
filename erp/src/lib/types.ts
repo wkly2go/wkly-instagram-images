@@ -1190,6 +1190,23 @@ export interface SiteShot {
   plan_y: number | null
   created_at: string
 }
+/** 치수선 그림을 아직 만들지 않은 실측 사진 (site_marked_pending · 2026-12-20) */
+export interface SiteMarkPending {
+  id: string
+  project_id: string
+  path: string
+  marks: SiteMark[]
+}
+/** 한 프로젝트 실측 사진의 드라이브 자동 저장 상태 (site_drive_status · 2026-12-20) */
+export interface SiteDriveStatus {
+  total: number
+  orig: number
+  marked_total: number
+  marked: number
+  failed: number
+  folder_id: string | null
+  last_at: string | null
+}
 /** 프로젝트 도면 (0087) */
 export interface SitePlan {
   id: string

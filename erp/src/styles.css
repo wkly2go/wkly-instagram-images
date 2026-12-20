@@ -3380,6 +3380,9 @@ body, .book, .inner { background: var(--page-bg); }
 .site-tabs button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; border: 0; border-right: 1px solid var(--line); background: none; font-size: var(--fs-sm); font-weight: 600; color: var(--gray); cursor: pointer; }
 .site-tabs button:last-child { border-right: 0; }
 .site-tabs button.on { background: #f2f2f2; color: var(--blue); box-shadow: inset 0 -3px 0 var(--blue); }
+/* 실측 사진 드라이브 자동 저장 한 줄 (2026-12-20) */
+.site-drive { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.site-drive .btn { white-space: nowrap; }
 .site-upload { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .site-upload .btn { min-height: 52px; font-size: var(--fs-body); font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; }
 .site-upload .btn.disabled { opacity: .5; pointer-events: none; }
