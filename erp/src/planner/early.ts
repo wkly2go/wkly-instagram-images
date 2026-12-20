@@ -89,7 +89,7 @@ export async function modelNow(c:Listed,onStep?:Progress,url?:string,review?:(w:
  ctx.drawImage(image,0,0,w,h)
  const {mask,z}=await maps(ctx.getImageData(0,0,w,h),onStep)
  review?.(w,h,mask,z)
- onStep?.('윤곽과 깊이를 연결해 3D 표면 생성 중')
+ onStep?.('단면과 뒷면의 부피 추정 중')
  const {out,box}=field(w,h,mask,z)
  const data=new Blob([out]).stream().pipeThrough(new CompressionStream('deflate'))
  const bytes=new Uint8Array(await new Response(data).arrayBuffer())

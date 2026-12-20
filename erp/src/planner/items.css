@@ -57,3 +57,25 @@
 
 .caseList button>span,.caseName h2{white-space:normal;word-break:keep-all;overflow-wrap:break-word;line-height:1.4}
 .caseList button>span{width:100%}.caseList button{align-self:start}
+.formStudy{border:1px solid #d8e6d7;background:#f5faf2;border-radius:10px;padding:10px 13px;color:#24493e}
+.formStudy>div,.formStudy label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.formStudy label{flex:1;font-size:13px;font-weight:680;min-width:160px}
+.formStudy button,.formStudy select{border:1px solid #d1ded4;border-radius:7px;font:inherit;font-weight:600;font-size:12px;color:#234c3f;background:white;padding:7px 9px;cursor:pointer}
+.formStudy select{max-width:100%;flex:1;min-width:128px}
+.formStudy p{font-size:12px;margin:8px 0 0;line-height:1.45;word-break:keep-all}
+.formStudy b{color:#0a6947}.formStudy button[aria-pressed=true]{color:white;background:#163d30}
+.formStudy svg{width:14px;height:14px}
+.caseLayout .caseControls label{max-width:270px}
+.caseLayout .caseDetail{gap:10px}
+.turnAngles{flex-wrap:wrap;justify-content:center}
+@media(max-width:850px){
+ .formStudy label{flex-basis:100%}.formStudy button{flex:1;padding:6px 4px}
+ .formStudy{padding:9px}.turnAngles{width:100%;gap:2px}
+ .turnAngles button{padding:4px 3px;font-size:10px}
+ .caseLayout .caseDetail{gap:9px}
+ .caseTips span{word-break:keep-all}
+ .caseFull header:has(.toTour) h1{font-size:12px}
+}
+.caseList{grid-auto-rows:max-content}
+.caseList>button{height:auto;width:100%;min-height:min-content}
+.caseList>button>div{width:100%;overflow:hidden}

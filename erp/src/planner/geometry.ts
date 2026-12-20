@@ -1,3 +1,4 @@
+import {shapes,type Shape} from './shape.ts'
 export type Pt=[number,number]
 export type Patch={label:string;poly:Pt[];type:'access'|'column'|'stairs'|'room'}
 // Raster width and height use source pixels. All vertices and furniture use mm.
@@ -12,7 +13,7 @@ export type Floor={
 }
 export type Kind='sign'|'desk'|'island'|'arch'|'shelf'|'rail'|'photo'|'info'|'event'|`case-${number}`
 export type Crop=[number,number,number,number]
-export type Item={round?:boolean;crop?:Crop;relief?:number;plain?:boolean;id:string;k:Kind;x:number;y:number;w:number;d:number;h:number;angle:number;mat:number}
+export type Item={form?:Shape;round?:boolean;crop?:Crop;relief?:number;plain?:boolean;id:string;k:Kind;x:number;y:number;w:number;d:number;h:number;angle:number;mat:number}
 export type Model={img:string;photo?:string;brand:string;k:Kind;name:string;desc:string;post:number;w:number;d:number;h:number;mat:number}
 export const materials=[
  {name:'버치 합판',color:'#d9ad76'},{name:'아이보리',color:'#f2e8d7'},{name:'세이지',color:'#80ac94'},
@@ -71,6 +72,7 @@ export function findSpot(f:Floor,i:Item,items:Item[]):Item|null{
  return null
 }
 function validSurface(i:Item){
+ if(i.form!==undefined&&(!i.k.startsWith('case-')||typeof i.form!=='string'||!Object.hasOwn(shapes,i.form)))return false
  const c=i.crop
  if(c===undefined&&i.round===undefined&&i.relief===undefined&&i.plain===undefined)return true
  return i.k.startsWith('case-')&&(i.round===undefined||typeof i.round==='boolean')&&(i.plain===undefined||typeof i.plain==='boolean')&&
@@ -84,8 +86,8 @@ export type Room=[number,number,number]
 export type Project={fronts?:Record<string,Front>;layout?:'wkly-real-1';room?:Room;floor:string;title:string;intent:string;flow:string;blocks:Record<string,Item[]>;revision:1}
 export const venueUrl=(f:Floor)=>'https://www.thewklyn.com/space/'+(f.post?'?bmode=view&idx='+f.post:'')
 export const caseUrl=(m:Model)=>'https://www.thewklyn.com/POPUP-ITEMS/?bmode=view&idx='+m.post
-export const finishName=(i:Item)=>i.k.startsWith('case-')&&!i.plain?'사진 + '+materials[i.mat].name:materials[i.mat].name
-export const itemKey=(i:Item)=>[i.k,i.mat,size(i),i.crop?.join(','),i.relief,i.round,!!i.plain].join('|')
+export const finishName=(i:Item)=>i.k.startsWith('case-')?(i.form?shapes[i.form]:'입체 추정')+' · '+(i.plain?materials[i.mat].name:'자동 마감'):materials[i.mat].name
+export const itemKey=(i:Item)=>[i.k,i.mat,size(i),i.crop?.join(','),i.relief,i.round,!!i.plain,i.form].join('|')
 export function summary(items:Item[],models:Model[]){
  const rows=new Map<string,{key:string;name:string;count:number;mat:string;spec:string;post:number}>()
  for(const i of items){

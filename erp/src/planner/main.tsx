@@ -326,16 +326,16 @@ function Workspace({live,data:initialData,storageKey:key,source,begin}:{live:Ret
  <aside className="right panel"><h3><Move/>집기 편집</h3>
  {current?<><div className="line selected"><b>{model(current).name}</b><span>{model(current).desc}</span></div>
  {model(current).post?<a className="selectedCase" href={caseUrl(model(current))} target="_blank" rel="noreferrer"><CasePhoto model={model(current)}/><span>{model(current).brand} <ArrowUpRight/></span></a>:<div className="selectedCase"><CasePhoto model={model(current)}/><span>내 사진 · 기기 저장</span></div>}
- {model(current).photo&&<button className="wide" onClick={()=>openLayer('adjust')}><Box/>사진 범위 · 입체감 수정</button>}
+ {model(current).photo&&<button className="wide" onClick={()=>openLayer('adjust')}><Box/>3D 구조 · 사진 범위 수정</button>}
  <div className="buttons"><button onClick={rotate}><RotateCw/>90°</button><button onClick={()=>add(current)}><Copy/>복제</button><button onClick={remove}><Trash2/>삭제</button></div>
  <button className={'wide '+(put?'on':'')} onClick={()=>point(!put)}><MapPin/>{put?'이동 취소':'위치 찍기'}</button>
  <div className="divider"/><h4>규격과 방향 <small>mm · °</small></h4>
  <div className="dims">{(['w','d','h','angle'] as const).map((k,j)=><Numeric key={k} label={['폭','깊이','높이','회전'][j]} value={current[k]} change={v=>change({[k]:v})} min={j===3?0:100} max={j===3?359:6000}/>)}</div>
- <div className="line"><h4>{model(current).photo&&!current.plain?'측면·뒷면 마감':'마감'}</h4><small>{materials[current.mat].name}</small></div>
- <div className="swatches">{materials.map((m,n)=><button key={n} style={{background:m.color}} title={m.name} aria-label={m.name} onClick={()=>change({mat:n})} className={n===current.mat?'chosen':''}>{current.mat===n&&<Check/>}</button>)}</div>
+ <div className="line"><h4>{model(current).photo&&!current.plain?'자동 마감 · 색상 변경':'마감'}</h4><small>{model(current).photo&&!current.plain?"자동":materials[current.mat].name}</small></div>
+ <div className="swatches">{materials.map((m,n)=><button key={n} style={{background:m.color}} title={m.name} aria-label={m.name} onClick={()=>change({mat:n})} className={n===current.mat?'chosen':''}>{current.mat===n&&(!model(current).photo||current.plain)&&<Check/>}</button>)}</div>
  <div className="divider"/>
 
- <p>{model(current).photo?'사진 한 장에서 깊이를 추정했습니다. 측면과 뒷면, 실제 규격은 현장에서 확인하세요.':'집기는 별도로 설계한 기본 모형입니다. 사진 속 실제 규격과 다를 수 있습니다.'}</p>
+ <p>{model(current).photo?'측면과 뒷면은 구조와 윤곽을 바탕으로 추정했습니다. 제작 전 규격을 확인하세요.':'집기는 별도로 설계한 기본 모형입니다. 사진 속 실제 규격과 다를 수 있습니다.'}</p>
  </>:<div className="none"><Box/><h4>집기를 선택해 보세요</h4><p>2D 또는 3D에서 집기를 누르면 규격, 회전, 마감을 바꿀 수 있습니다.</p></div>}
  <div className="divider"/><h4>공간 확인 사항</h4><p>{f.notes}</p>
  <p>{f.front?'외부 배치 영역은 사용 가능 여부가 확정되지 않은 가상 범위입니다.':p.room?'직접 입력한 치수의 가상 공간입니다.':f.image?(f.approximate?'주요 사용 구역 위주로 표현한 기획용 도면입니다.':'더위클리 도면의 기준 치수로 맞춘 기획용 배치입니다.'):'이전 버전의 예시 평면입니다.'} 실제 시공 전에는 현장 확인이 필요합니다.</p></aside>

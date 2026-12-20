@@ -295,3 +295,70 @@ test('venue photos have decodable geometry, valid depths and a reversible center
  assert.throws(()=>unpack(new Uint8Array(50)))
  assert.throws(()=>unpack(new Uint8Array(4800).fill(255)))
 })
+
+import * as T from 'three'
+import {shapes,type Shape} from '../src/planner/shape.ts'
+import {infer} from '../src/planner/infer.ts'
+import {assembly} from '../src/planner/assembly.ts'
+import {unpackField} from '../src/planner/decode.ts'
+async function fieldFor(post:number){
+ const m=cases.find(a=>a.post===post)!
+ const packed=m.encoded||(await import('../src/planner/surface'+String(m.part).padStart(2,'0')+'.ts')).default[m.post]
+ return {m,d:unpackField(inflateSync(Buffer.from(packed,'base64')))}
+}
+function verifySolid(g:T.Group,i:ReturnType<typeof item>){
+ const box=new T.Box3().setFromObject(g,true),size=box.getSize(new T.Vector3())
+ assert.ok(Math.abs(box.min.y)<1e-6)
+ assert.ok(size.distanceTo(new T.Vector3(i.w,i.h,i.d).multiplyScalar(.001))<1e-5)
+ g.traverse(o=>{
+   if(!(o instanceof T.Mesh))return
+   assert.ok(o.geometry.attributes.position.count>2)
+   assert.equal(o.material.map,null)
+   assert.equal(o.material.emissiveMap,null)
+   o.geometry.dispose();o.material.dispose()
+ })
+}
+test('all visitor cases resolve to non-flat geometry, grounded and in measured bounds, without image maps',async()=>{
+ const stats:Record<string,number>={}
+ for(const c of cases){
+   const {m,d}=await fieldFor(c.post)
+   const i=item(m,'part',0,0),a=infer(i,m,d)
+   stats[a.shape]=(stats[a.shape]||0)+1
+   verifySolid(assembly(i,a,d,['#ebe7d2','#827d74'],false),i)
+ }
+ console.log('Geometry coverage',stats)
+})
+test('shape corrections round-trip, survive transfer and remain separate in the schedule',async()=>{
+ const {m,d:field}=await fieldFor(175262982)
+ const [i]=arrangement(data,a,[m.k])
+ for(const form of Object.keys(shapes) as Shape[]){
+   const edited={...i,form}
+   const graph=assembly(edited,infer(edited,m,field),field,['#b27937','#699636'],true)
+   verifySolid(graph,edited)
+   const p=editorial(data,stories[0],a,[edited])
+   assert.equal(restore(JSON.stringify(p),data)?.project.blocks[a.id][0].form,form)
+   assert.equal(transfer(data,d,[edited])[0].form,form)
+   assert.equal(summary([i,edited],data.library).length,2)
+ }
+ for(const bad of ['__proto__','constructor','lost',1]){
+   const p=editorial(data,stories[0],a,[{...i,form:bad as Shape}])
+   assert.equal(restore(JSON.stringify(p),data),null)
+ }
+})
+test('unseen cross sections taper at edges and keep a through-opening clear',()=>{
+ const m=cases[0],i={...item(m,'sample',0,0),form:'sculpt' as const}
+ const field={depth:new Uint8Array(3136).fill(66),mask:new Float32Array(16384)}
+ for(let y=0;y<128;y++)for(let x=0;x<128;x++){
+   const r=Math.hypot(x-64,y-64)
+   if(r>18&&r<57)field.mask[128*y+x]=1
+ }
+ const test={...m,box:[0,0,128,128] as [number,number,number,number]}
+ const graph=assembly(i,infer(i,test,field),field,['#bbbbbb','#444444'],true)
+ graph.updateMatrixWorld(true)
+ function rays(x:number){
+   return new T.Raycaster(new T.Vector3(x*i.w/1000,i.h/2000,-5),new T.Vector3(0,0,1)).intersectObject(graph,true)
+ }
+ assert.equal(rays(0).length,0)
+ assert.ok(rays(.31).length>=2)
+ assert.ok(rays(.49)[0].distance>rays(.31)[0].distance)
+})

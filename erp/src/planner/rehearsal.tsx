@@ -5,6 +5,7 @@ import {item,size,type Floor,type Item} from './geometry'
 import {labSource} from './trialKit'
 import {modelNow} from './early'
 import {loadPhotos} from './surfaces'
+import {FormControls} from './formControls'
 import Turntable from './turntable'
 import './items.css'
 
@@ -46,8 +47,8 @@ export default function Rehearsal({floor,close,apply}:{floor:Floor;close:()=>voi
      if(!mounted.current)return
      const model=installLab({code:Date.now()*1000+crypto.getRandomValues(new Uint32Array(1))[0]%1000,source:jpeg?0:m.post,jpeg,aspect:shape.aspect,encoded:shape.encoded,box:shape.box})
      const next=item(model,'lab',floor.width*floor.scale/2,floor.height*floor.scale/2)
-     if(!await loadPhotos([next]))throw Error('사진 질감을 불러오지 못했습니다.')
-     set(old=>[...old,shape.box.length?'물체 모형 완성':'장면 모형 완성 · 뚜렷한 윤곽이 없어 전체 깊이를 사용했습니다.'])
+     await loadPhotos([next])
+     set(old=>[...old,shape.box.length?'숨은 면과 입체 구조 추정 완료':'분류와 비례로 추정 · 구조 유형을 확인하세요.'])
      result(next)
    }catch(e){warn(e instanceof Error&&/[가-힣]/.test(e.message)?e.message:'사진 변환 실패 · 연결과 사진 형식을 확인하고 다시 시도하세요.')}
    finally{begin(false);lock.current=false}
@@ -70,11 +71,12 @@ export default function Rehearsal({floor,close,apply}:{floor:Floor;close:()=>voi
      <div className="labMaps">{['윤곽','상대 깊이'].map((label,i)=><div key={i}>{maps[i]&&<img alt={label} src={maps[i]}/>}<b>0{i+2}　{label}</b></div>)}</div>
      <div className="modelPane turnPane">{sample?<Turntable source={sample}/>:<p>{progress?log.at(-1)||'준비 중…':'변환 후 돌려 볼 수 있습니다.'}</p>}<b>04　3D 모형</b></div>
     </div>
+    {sample&&<FormControls value={sample} change={result}/>}
     <ol aria-live="polite">{log.map((line,i)=><li key={i}>{line}</li>)}</ol>
     {problem&&<p role="alert">{problem}</p>}
     <div className="labBar"><strong>{floor.venue} · {floor.name}</strong>{sample&&<span>추정 {size(sample)} mm</span>}
     <button className="primary" disabled={!sample||progress} onClick={()=>sample&&warn(apply(sample))}>이 공간에 배치</button></div>
-    <small>체험 결과는 홈페이지에 등록되지 않습니다. 배치하면 사진과 모형이 이 기기의 기획안에 저장됩니다. 사용 권한이 있는 사진만 선택하세요.</small>
+    <small>숨은 면은 추정값입니다. 체험 결과는 홈페이지에 등록되지 않습니다. 테스트 모드에서 배치를 보관하려면 편집 화면에서 사본을 저장하세요. 사용 권한이 있는 사진만 선택하세요.</small>
    </section>
  </Layer>
 }

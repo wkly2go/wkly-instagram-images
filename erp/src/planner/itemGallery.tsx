@@ -1,15 +1,18 @@
 import {useEffect,useRef,useState,type PointerEvent} from 'react'
 import {ArrowUpRight,ChevronLeft,ChevronRight,Plus,Box,Search,Rotate3D} from 'lucide-react'
-import {cases,byKind,dimensions,frame,strength,type Capture} from './archive'
+import {cases,byKind,dimensions,frame,type Capture} from './archive'
 import {refresh,type useCasesLive} from './live'
 import {Layer,FloorSelect} from './catalog'
 import {caseUrl,item,numbers,type Crop,type Floor,type Item} from './geometry'
 import {CasePhoto} from './photos'
-import {loadPhotos,surface,rounded} from './surfaces'
+import {FormControls} from './formControls'
+import {guideSize} from './shape'
+import {infer} from './infer'
+import {loadPhotos,surface} from './surfaces'
 import Turntable from './turntable'
 import './items.css'
 
-const recommended=[175262968,175262982,175262958,175262962,175263013,175263008,175262977,175262949]
+const recommended=[175262982,175262968,175262958,175262950,175262932,175262994,175262977,175262962,175262986,175262965,175262946,175262949,175263013,175263008]
 const archive=[...recommended.flatMap(id=>cases.filter(c=>c.post===id)),...cases.filter(c=>c.part>=0&&!recommended.includes(c.post))]
 const categories=()=>Array.from(new Set(['VMD','인포데스크','사인물','포토스팟','이벤트존','굿즈&기프트','외부파사드','옥외광고',...cases.map(m=>m.group)]))
 const norm=(v:string)=>v.toLowerCase().normalize('NFC').replace(/[\s·&+_-]/g,'')
@@ -69,9 +72,10 @@ export default function ItemGallery({live,floor,options,post,edit,apply,close}:P
  },[model,attempt])
  function adjust(crop?:Crop){
    note('')
-   update({...source,crop,round:undefined,relief:undefined,...dimensions(model.group,model.aspect,crop||model.box)})
+   update({...source,crop,round:undefined,relief:undefined,...(!crop&&guideSize(model.post)||dimensions(model.group,model.aspect,crop||model.box))})
  }
  const loaded=ready===model.k
+ const type=loaded?infer(source,model,surface(model.k)).shape:undefined
  const add=()=>{
    const x=target.width*target.scale/2,y=target.height*target.scale/2
    note(apply(edit?source:{...source,x,y},target))
@@ -81,22 +85,21 @@ export default function ItemGallery({live,floor,options,post,edit,apply,close}:P
    {!!model.post&&<a href={caseUrl(model)} target="_blank" rel="noreferrer">원문 <ArrowUpRight/></a>}</div>
   <div className="comparePair">
     <div className="modelPane"><b>사례 사진</b><Original key={model.k} model={model} source={source} adjust={adjust}/></div>
-    <div className="modelPane turnPane"><b>3D</b>{loaded?<Turntable source={source.w*source.h*source.d&&Math.max(source.w,source.d,source.h)<=6000?source:item(model,'preview',0,0)}/>:<p role="status">{message||'3D 모형 준비 중…'}</p>}</div>
+    <div className="modelPane turnPane"><b>360° 입체 모형</b>{loaded?<Turntable source={source.w*source.h*source.d&&Math.max(source.w,source.d,source.h)<=6000?source:item(model,'preview',0,0)}/>:<p role="status">{message||'3D 모형 준비 중…'}</p>}</div>
   </div>
   <div className="caseTips"><span>사진에서 드래그해 영역 선택</span><span><Rotate3D/>드래그로 회전 · 휠로 확대</span></div>
+  {loaded&&<FormControls value={source} change={update}/>}
   <div className="caseControls">
    <div className="caseButtons">
-    <button className={!source.crop?'on':''} onClick={()=>adjust()}>{model.box?'자동 윤곽':'자동 장면'}</button>
+    <button className={!source.crop?'on':''} onClick={()=>adjust()}>{model.box?'자동 윤곽':'기본 범위'}</button>
     <button className={source.crop?.join()===frame.join()?'on':''} onClick={()=>adjust(frame)}>사진 전체</button>
-    <button aria-pressed={rounded(source)} onClick={()=>update({...source,round:!rounded(source)})}>곡면 보정</button>
-    <button aria-pressed={!!source.plain} onClick={()=>update({...source,plain:!source.plain})}>{source.plain?'사진 입히기':'형태만 보기'}</button>
    </div>
-   <label>입체감<input aria-label="입체감" type="range" min={0} max={100} value={strength(source)} onChange={e=>update({...source,relief:+e.target.value})}/><span>{strength(source)}</span></label>
+   {(type==='sculpt'||type==='spin'||type==='kiosk'||type==='cup')&&<label>{type==='kiosk'?'경사':type==='cup'?'손잡이 굵기':'깊이 반영'}<input aria-label="입체감" type="range" min={0} max={100} value={source.relief??65} onChange={e=>update({...source,relief:+e.target.value})}/><span>{source.relief??65}</span></label>}
   </div>
   <div className="measurements"><strong>예상 규격<small>mm</small></strong>
     {(['w','d','h'] as const).map((s,j)=><label key={model.k+s}>{['폭','깊이','높이'][j]}<input type="number" min={100} max={6000} step={10} value={source[s]||''} onChange={e=>update({...source,[s]:Math.round(+e.target.value)})} onBlur={()=>update({...source,[s]:Math.min(6000,Math.max(100,source[s]))})}/></label>)}
   </div>
-  <p className="caseInfo">{source.crop?'직접 지정한 사각 영역을 사용합니다.':model.box?'AI가 사진에서 주요 물체의 윤곽과 깊이를 추정했습니다.':'윤곽 구분이 어려워 장면 전체의 깊이를 사용합니다.'} 측면·뒷면과 치수는 추정값입니다. 공개 전 사진과 브랜드 사용 권한을 확인하세요.</p>
+  <p className="caseInfo">{source.crop?'선택 영역을 기준으로 다시 추정했습니다.':model.box?'사례 사진을 참고한 기획용 입체 모형입니다.':'윤곽 구분이 어려워 구조와 비례를 가정했습니다.'} 숨은 면·재료·규격은 추정값입니다. 제작과 공개 전 실측 및 권리 확인이 필요합니다.</p>
   {message&&<div role="alert" className="caseWarning">{message}{!surface(model.k)?.image&&<button onClick={()=>{note('');retry(attempt+1)}}>다시 시도</button>}</div>}
   <div className="placeModel">{options?<FloorSelect floors={options} value={target} change={choose}/>:<strong>{target.venue} · {target.name}</strong>}
     <button className="primary" disabled={!loaded||[source.w,source.d,source.h].some(n=>n<100||n>6000)} onClick={add}><Plus/>{edit?'모형 수정 적용':'도면에 배치'}</button>
@@ -120,5 +123,5 @@ export default function ItemGallery({live,floor,options,post,edit,apply,close}:P
      <button onClick={()=>jump(pages-1)} disabled={page+1>=pages}>마지막</button></div>
  </section>}{detail}</div>
  if(!options)return <Layer title={edit?'사진 모형 수정':'아이템 사례 '+numbers(cases.length)+'건 · 사진 3D'} close={close}>{content}</Layer>
- return <div className="caseFull"><header><button onClick={close}><ChevronLeft/>기획실 홈</button><div className="word"><b>THE WKLY<span>.</span></b><em>팝업 기획실</em></div><a className="toTour" href="#tour">실내외 전체 체험</a><h1><Box/>사진으로 3D 만들기</h1></header>{content}</div>
+ return <div className="caseFull"><header><button onClick={close}><ChevronLeft/>기획실 홈</button><div className="word"><b>THE WKLY<span>.</span></b><em>팝업 기획실</em></div><a className="toTour" href="#tour">실내외 전체 체험</a><h1><Box/>아이템 3D 구조 추론</h1></header>{content}</div>
 }
