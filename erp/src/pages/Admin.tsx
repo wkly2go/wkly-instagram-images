@@ -4,6 +4,7 @@ import { AdminNaverMail } from '../components/AdminNaverMail'
 import { AdminConsole } from '../components/AdminConsole'
 import { OwnerChecklist } from '../components/OwnerChecklist'
 import { AdminAutomation } from '../components/AdminAutomation'
+import { AdminMenuFold } from '../components/AdminMenuFold'
 import { Fragment, useState } from 'react'
 import { Pencil } from 'lucide-react'
 import { useAction, useApp, useAsync } from '../lib/app'
@@ -84,6 +85,7 @@ export default function Admin() {
       <CapabilityBoard />
       <SystemStatus overview={data.overview} />
       <AdminAutomation />
+      <AdminMenuFold />
       <PmAgent tokens={data.tokens} approvals={data.approvals} />
       <Members />
       <DesktopAttendance />

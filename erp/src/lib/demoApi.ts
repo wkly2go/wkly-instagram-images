@@ -27,6 +27,7 @@ import type { MaterialMove, MaterialStockRow, SalesInterview, SlackLink, SlackMe
 import { ApiError, groupIps, type Api, type DriveFolder, type ImportResult, type MessageEvent, type OrderLine } from './api'
 import { addDays, nextMonday, toDateKey, todayKey } from './date'
 import type { DocVersion } from './submitDocs'
+import { cleanFolded } from './menuFold'
 import { DEFAULT_REPORT_BODY } from './reports'
 import { isTaskLogText, taskLogText } from './taskLog'
 
@@ -524,6 +525,8 @@ export function createDemoApi(): Api {
   let demoQuestions: BankQuestion[] = DEMO_INTERVIEW_QUESTIONS.map(q => ({ ...q }))
   let demoForms: InterviewForm[] = []
   let store: Store
+  /** 체험 모드에서 접어 둔 메뉴 (새로 고치면 처음으로) */
+  let demoFolded: string[] = []
   /** 체험 모드에서 바꾼 차수 상태 (새로 고치면 처음으로) */
   const demoVerStatus: Record<string, DocVersion['status']> = {}
   try {
@@ -1895,6 +1898,12 @@ export function createDemoApi(): Api {
     },
 
     // 능력 지표: 체험 모드에는 자료를 두지 않는다 (대표 지시 '목업은 올리지 마')
+    async getFoldedMenus() {
+      return demoFolded
+    },
+    async setFoldedMenus(keys) {
+      demoFolded = cleanFolded(keys)
+    },
     async adminCapability() {
       return null
     },
@@ -2390,7 +2399,6 @@ export function createDemoApi(): Api {
       }
       row.summary = r.summary
       row.next_plan = r.next_plan
-      if (r.submit !== undefined) row.submitted_at = r.submit ? now() : null
       row.updated_at = now()
       persist()
       emit('weekly_reports')

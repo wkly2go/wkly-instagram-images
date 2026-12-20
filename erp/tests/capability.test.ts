@@ -89,7 +89,11 @@ test('automation boost: weekly drafts on Friday, mail follows its thread, nothin
   // 직접 문의 · 관심 신호는 자동 확인에서 뺀다
   assert.match(sql, /w\.kind = '구독'\s+or \(w\.kind = '리포트 신청' and coalesce\(w\.category, ''\) not in \('다음 팝업 기획', '첫 팝업 준비', '상권·입지 검토'\)\)/)
   assert.doesNotMatch(sql, /net\.http_post|sales_dispatch|gmail/i)
-  assert.match(read('../src/components/WeeklyReport.tsx'), /report\?\.auto_draft_at && !report\.submitted_at/)
+  // 2026-12-20 제출 단계를 없앰(60일 제출 0건) — 화면은 자동 취합 안내 + '저장' 하나, 제출로 저장하는 길이 없다
+  const weekly = read('../src/components/WeeklyReport.tsx')
+  assert.match(weekly, /자동 취합 · 제출 없음/)
+  assert.match(weekly, /report\?\.auto_draft_at \?/)
+  assert.doesNotMatch(weekly, /submit:\s*true|saveReport\(true\)/)
 })
 
 test('checks run before merging and an outside monitor watches the server, without secrets', () => {

@@ -1,4 +1,5 @@
 import type { CapabilityResult } from './capability'
+import { cleanFolded } from './menuFold'
 import type { DocVersion } from './submitDocs'
 import { getCompany } from './company'
 import { createSupabaseSalesStrategyApi } from './salesStrategyApi'
@@ -926,6 +927,13 @@ export function createSupabaseApi(url: string, key: string): Api {
     async adminOverview() {
       return must(await sb.rpc('admin_overview')) as AdminOverview
     },
+    async getFoldedMenus() {
+      const { data } = await sb.from('app_settings').select('value').eq('key', 'menu_folded').maybeSingle()
+      return cleanFolded((data as { value?: unknown } | null)?.value)
+    },
+    async setFoldedMenus(keys) {
+      must(await sb.rpc('menu_fold_set', { p_keys: cleanFolded(keys) }))
+    },
     async adminCapability(refresh) {
       const { data, error } = await sb.rpc('admin_capability', { p_refresh: refresh })
       // 서버 함수를 아직 적용하지 않았으면(없는 함수) 칸을 숨긴다
@@ -1270,7 +1278,6 @@ export function createSupabaseApi(url: string, key: string): Api {
     async saveWeeklyReport(r) {
       const { data } = await sb.auth.getSession()
       const row: Record<string, unknown> = { user_id: data.session?.user.id, week_start: r.week_start, summary: r.summary, next_plan: r.next_plan, updated_at: new Date().toISOString() }
-      if (r.submit !== undefined) row.submitted_at = r.submit ? new Date().toISOString() : null
       return must(await sb.from('weekly_reports').upsert(row, { onConflict: 'user_id,week_start' }).select().single()) as WeeklyReport
     },
     async listNotes() {

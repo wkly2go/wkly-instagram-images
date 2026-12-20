@@ -1,0 +1,10 @@
+/* 메뉴 접기 (2026-12-20 · 관리 화면): 묶음마다 한 칸 · 놓인 폭에 맞춰 1~5칸 · 옆으로 밀지 않음 · 색은 토큰만 */
+.mfold { display: grid; gap: 8px; }
+.mfold-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 8px 18px; }
+.mfold-g { margin: 0; padding: 0; border: 0; min-width: 0; display: grid; gap: 1px; align-content: start; }
+.mfold-g legend { padding: 0 0 3px; font-weight: 600; color: var(--tx-title); }
+.mfold-i { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-height: 26px; cursor: pointer; color: var(--tx-body); }
+.mfold-i input { flex: none; width: 15px; height: 15px; margin: 0; accent-color: var(--ink-strong); }
+.mfold-i > span { white-space: nowrap; }
+.mfold-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+@media (pointer: coarse) { .mfold-i { min-height: 36px; } }
