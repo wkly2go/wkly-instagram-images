@@ -1,6 +1,6 @@
 // 치수선 사진 만들기 — 실측 사진 위에 앱과 같은 모양으로 치수 선 · 이름표를 그려 JPEG 로 (2026-12-20 대표 '현장 실측 사진 드라이브 자동 저장 진행해')
 //   서버(드라이브 복사 함수)는 사진에 글자를 그릴 수 없어서, 화면(브라우저)이 그림을 만들어 보관함에 두면 서버가 10분 뒤 드라이브 '치수선' 폴더로 복사한다.
-//   언제 그리나: ① 사진 실측에서 '저장'을 누른 뒤 ② '사진 실측' 탭을 열 때 그 프로젝트의 밀린 것 ③ PC 에서 인트라넷을 켜 두면 1분 뒤 밀린 것 몇 장씩(30분에 한 번)
+//   언제 그리나: ① 사진 실측에서 '저장'을 누른 뒤 ② '사진 실측' 탭을 열 때 그 프로젝트의 밀린 것 ③ PC 에서 인트라넷을 켜 두면 1분 뒤 밀린 것 10장씩(20분에 한 번)
 //   크기 규칙은 화면과 같다(lib/siteMarks.ts · 넓은 화면 기준 = 예전의 절반).
 import type { Api } from './api.ts'
 import { MARK_VIEW_WIDTH, markSizes, markTag } from './siteMarks.ts'
@@ -155,9 +155,9 @@ export function renderPending(api: Api, opts: { projectId?: string | null; limit
 }
 
 const BACKFILL_KEY = 'wkly-site-marked-backfill'
-const BACKFILL_EVERY_MS = 30 * 60_000
+const BACKFILL_EVERY_MS = 20 * 60_000
 
-/** PC 에서 인트라넷을 켜 두면: 30분에 한 번, 모든 프로젝트의 밀린 치수선 그림을 4장까지 */
+/** PC 에서 인트라넷을 켜 두면: 20분에 한 번, 모든 프로젝트의 밀린 치수선 그림을 10장까지 */
 export function backfillMarked(api: Api, now = Date.now()): Promise<number> {
   try {
     const last = Number(localStorage.getItem(BACKFILL_KEY) || 0)
@@ -166,5 +166,5 @@ export function backfillMarked(api: Api, now = Date.now()): Promise<number> {
   } catch {
     /* 저장소를 못 쓰는 브라우저 — 이번 한 번만 */
   }
-  return renderPending(api, { limit: 4 })
+  return renderPending(api, { limit: 10 })
 }
