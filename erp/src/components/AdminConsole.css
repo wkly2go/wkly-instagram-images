@@ -91,3 +91,9 @@
 .owl-steps { margin: 6px 0; padding-left: 22px; display: grid; gap: 4px; }
 .owl-links { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
 .owl-links .btn { white-space: normal; text-align: left; }
+
+/* 실사용 확인 요약 (2026-12-20) — 안 된 것만 제목 · 내용 한 줄씩 */
+.ucc-fails { list-style: none; margin: 8px 0 0; padding: 0; }
+.ucc-fails li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; padding: 6px 0; border-top: 1px solid var(--fx-stroke); }
+.ucc-fails li > a { font-weight: 600; color: var(--tx-title); }
+.ucc-fails li > span { color: var(--red); }

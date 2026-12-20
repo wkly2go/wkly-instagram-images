@@ -28,6 +28,7 @@ import { ApiError, groupIps, type Api, type DriveFolder, type ImportResult, type
 import { addDays, nextMonday, toDateKey, todayKey } from './date'
 import type { DocVersion } from './submitDocs'
 import { cleanFolded } from './menuFold'
+import { defaultDue, failNoteOk, type UsageCheck } from './usageChecks'
 import { DEFAULT_REPORT_BODY } from './reports'
 import { isTaskLogText, taskLogText } from './taskLog'
 
@@ -527,6 +528,25 @@ export function createDemoApi(): Api {
   let store: Store
   /** 체험 모드에서 접어 둔 메뉴 (새로 고치면 처음으로) */
   let demoFolded: string[] = []
+  /** 체험 모드의 실사용 확인 목록 — 실제 목록(서버)의 일부만 (새로 고치면 처음으로) */
+  let demoChecks: UsageCheck[] | null = null
+  const checkList = (): UsageCheck[] => {
+    if (demoChecks) return demoChecks
+    const c = (n: number, key: string, area: string, device: string, who: string, title: string, steps: string, expect: string, path: string | null, extra: Partial<UsageCheck> = {}): UsageCheck => ({
+      id: `chk-${n}`, key, area, device, who, title, steps, expect, path, since: '2026-12-13', status: '대기', note: null, checked_by: null, checked_at: null, assignee_id: null, task_id: null, sort: n * 10, ...extra,
+    })
+    demoChecks = [
+      c(1, 'cam-project-photo', '휴대폰 촬영 · 현장 사진', '휴대폰', '누구나', '휴대폰으로 찍은 현장 사진이 프로젝트 현장사진 폴더에 들어가는지', "휴대폰 아래 메뉴 '촬영' › '사진'을 누릅니다.\n'저장할 곳'에서 프로젝트를 고르고 한 장 찍어 저장합니다.\n'현장' › '현장 사진' 탭에서 그 프로젝트의 오늘 날짜 줄을 봅니다.", "오늘 날짜 줄에 방금 사진이 보이고, 드라이브 그 프로젝트의 현장사진 폴더에 파일이 있습니다.", '/site'),
+      c(2, 'cam-album', '휴대폰 촬영 · 현장 사진', '휴대폰', '누구나', '앨범에서 여러 장을 골라 한 번에 올리기', "'촬영' › '앨범'을 누르고 이미 찍어 둔 사진을 3장 이상 고릅니다.\n'현장' › '현장 사진' 탭에서 찍은 날짜마다 묶여 보이는지 봅니다.", '고른 사진이 모두 보이고, 누워 보이는 사진이 없습니다.', '/site', { assignee_id: U.haneul }),
+      c(3, 'phone-push', '휴대폰 · 아이패드 앱', '휴대폰', '누구나', '휴대폰 알림 켜기', "휴대폰에서 홈을 열어 맨 위 '이 휴대폰으로 알림 받기'의 '알림 켜기'를 누릅니다.\n다른 사람이 채팅에서 나를 @로 부릅니다.", '휴대폰에 알림이 뜨고, 누르면 그 대화가 열립니다.', '/', { status: '됨', checked_by: U.doyun, checked_at: at(-1, '10:20') }),
+      c(4, 'ipad-install', '휴대폰 · 아이패드 앱', '아이패드', '누구나', '아이패드에 앱으로 설치', "아이패드에서 위쪽 '앱 설치'를 눌러 안내대로 설치합니다.\n홈 화면 아이콘으로 엽니다.", "앱처럼 열리고, 위쪽에 '이전 화면' · 새로고침 · 촬영 단추가 있으며 아래 메뉴는 없습니다.", '/'),
+      c(5, 'submit-upload', '드라이브 · 문서', 'PC', '누구나', '제출 · 계약 자료 올리기', "프로젝트 화면 맨 위 '제출 · 계약 자료'의 '디자인 시안' 칸에 파일을 끌어다 놓습니다.\n드라이브에서 그 프로젝트의 '01.협의자료 › 02.발신' 폴더를 엽니다.", "칸에 파일이 바로 보이고, 드라이브에 '오늘날짜 - 디자인 시안' 폴더와 파일이 생깁니다.", '/projects'),
+      c(6, 'receipt-drop', '결제 · 정산', 'PC', '누구나', '영수증을 끌어다 놓으면 자동 기입', "실제 영수증 사진이나 PDF 를 협력업체 관리의 '운영비' 줄에 끌어다 놓습니다.", '날짜 · 금액 · 가게가 맞게 읽혀 줄이 하나 생깁니다.', '/projects', { status: '안 됨', note: '편의점 영수증 사진인데 금액이 부가세 뺀 값으로 들어갔습니다.', checked_by: U.seoyeon, checked_at: at(-2, '16:05') }),
+      c(7, 'board-hwpx', '화이트보드', '바깥 프로그램', '누구나', "화이트보드 '한글' 내보내기 파일이 한글에서 열리는지", "화이트보드 '도구' › '한글'로 파일을 받습니다.\n한글 프로그램으로 엽니다.", '슬라이드마다 제목 · 본문 글이 들어 있는 문서가 열립니다.', '/boards'),
+      c(8, 'weekly-digest', '알림 · 자동', 'PC', '대표', '월요일 아침 주간 보고 취합 알림', "월요일 09:10 뒤 알림함에서 '지난주 주간 보고 취합'을 엽니다.", '팀원마다 기록 · 끝낸 일 · 기록한 날이 한 줄씩 있고, 누르면 그 주 주간 보고가 열립니다.', '/team?tab=weekly'),
+    ]
+    return demoChecks
+  }
   /** 체험 모드에서 바꾼 차수 상태 (새로 고치면 처음으로) */
   const demoVerStatus: Record<string, DocVersion['status']> = {}
   try {
@@ -1903,6 +1923,35 @@ export function createDemoApi(): Api {
     },
     async setFoldedMenus(keys) {
       demoFolded = cleanFolded(keys)
+    },
+    async listUsageChecks() {
+      return checkList().map(c => ({ ...c }))
+    },
+    async markUsageCheck(id, status, note) {
+      const self = requireMe()
+      const c = checkList().find(x => x.id === id)
+      if (!c) throw new ApiError('확인 항목을 찾지 못했습니다.')
+      if (status === '안 됨' && !failNoteOk(note ?? '')) throw new ApiError('무엇이 안 됐는지 한 줄 적어 주세요.')
+      const back = status === '대기'
+      Object.assign(c, { status, note: back ? null : note?.trim() || null, checked_by: back ? null : self, checked_at: back ? null : now() })
+      // 서버와 같게: 결과를 적으면 맡긴 할 일도 끝냄
+      const t = !back && c.task_id ? store.tasks.find(x => x.id === c.task_id) : undefined
+      if (t && t.status !== '완료') await this.saveTask({ id: t.id, status: '완료' })
+    },
+    async assignUsageCheck(id, userId, due) {
+      const self = requireMe()
+      const c = checkList().find(x => x.id === id)
+      if (!c) throw new ApiError('확인 항목을 찾지 못했습니다.')
+      if (userId !== self && store.profiles.find(p => p.id === self)?.role !== 'admin') throw new ApiError('다른 사람에게 맡기는 것은 관리자만 할 수 있습니다.')
+      if (c.status !== '대기') throw new ApiError('이미 결과가 적힌 항목입니다. 다시 해 보려면 먼저 대기로 되돌려 주세요.')
+      const open = c.task_id ? store.tasks.find(t => t.id === c.task_id && t.status !== '완료') : undefined
+      const due_date = due ?? defaultDue(todayKey())
+      const saved = await this.saveTask(open
+        ? { id: open.id, assignee_id: userId, due_date }
+        : { title: `[실사용 확인] ${c.title}`, assignee_id: userId, due_date, memo: `확인 화면: /checks?id=${c.id}\n\n순서\n${c.steps}\n\n이렇게 되면 됨: ${c.expect}`, origin_ref: `usecheck:${c.id}` })
+      c.assignee_id = userId
+      c.task_id = saved.id
+      return saved.id
     },
     async adminCapability() {
       return null
