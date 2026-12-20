@@ -1,0 +1,79 @@
+export type Pt=[number,number]
+export type Patch={label:string;poly:Pt[];type:'access'|'column'|'stairs'|'room'}
+// Raster width and height use source pixels. All vertices and furniture use mm.
+export type Floor={
+ id:string;venue:string;district:string;name:string;area:string;post:number
+ width:number;height:number;scale:number;ceiling:number;maxH:number;ref:number
+ image?:string;outline:Pt[];blocks:Patch[];notes:string;entry:Pt;flow:string
+}
+export type Kind='sign'|'desk'|'island'|'arch'|'shelf'|'rail'|'photo'|'info'|'event'
+export type Item={id:string;k:Kind;x:number;y:number;w:number;d:number;h:number;angle:number;mat:number}
+export type Model={k:Kind;name:string;desc:string;post:number;img:string;w:number;d:number;h:number;mat:number}
+export const materials=[
+ {name:'버치 합판',color:'#d9ad76'},{name:'아이보리',color:'#f2e8d7'},{name:'세이지',color:'#80ac94'},
+ {name:'코랄',color:'#df7952'},{name:'스틸',color:'#8496ac'},{name:'차콜',color:'#3f474b'}
+]
+export const numbers=(n:number)=>n.toLocaleString('ko-KR')
+export const size=(i:Item|Model)=>[i.w,i.d,i.h].map(numbers).join(' × ')
+export function item(m:Model,id:string,x:number,y:number):Item{
+ return {id,k:m.k,w:m.w,d:m.d,h:m.h,mat:m.mat,x,y,angle:0}
+}
+export const radians=(a:number)=>a*Math.PI/180
+export function footprint(i:Item,expand=0):Pt[]{
+ const a=radians(i.angle),c=Math.cos(a),s=Math.sin(a)
+ const rx=i.w/2+expand,ry=i.d/2+expand
+ const shape:Pt[]=i.k==='island'||i.k==='rail'?Array.from({length:32},(_,j)=>[Math.cos(j*Math.PI/16)*rx,Math.sin(j*Math.PI/16)*ry]):[[-rx,-ry],[rx,-ry],[rx,ry],[-rx,ry]]
+ return shape.map(([x,y])=>[i.x+x*c-y*s,i.y+x*s+y*c])
+}
+export const edges=(poly:Pt[])=>poly.map((p,i)=>[p,poly[(i+1)%poly.length]] as [Pt,Pt])
+function area(a:Pt,b:Pt,c:Pt){return (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])}
+function crosses([a,b]:[Pt,Pt],[c,d]:[Pt,Pt]){
+ return area(a,b,c)*area(a,b,d)<0&&area(c,d,a)*area(c,d,b)<0
+}
+export function inside(poly:Pt[],[x,y]:Pt){
+ let state=false
+ for(const [[a,b],[c,d]] of edges(poly)){
+   if((b>y)!==(d>y)&&x<(c-a)*(y-b)/(d-b)+a)state=!state
+ }
+ return state
+}
+function overlap(a:Pt[],b:Pt[]){
+ const ap=edges(a),bp=edges(b)
+ return a.some(v=>inside(b,v))||b.some(v=>inside(a,v))||ap.some(e=>bp.some(f=>crosses(e,f)))
+}
+export function check(f:Floor,i:Item,items:Item[]){
+ const p=footprint(i,1),out=edges(f.outline)
+ if(i.h>f.maxH)return '층고 초과'
+ if(p.some(v=>!inside(f.outline,v))||edges(p).some(e=>out.some(b=>crosses(e,b))))return '벽 또는 사용 구역 밖'
+ for(const b of f.blocks)if(overlap(p,b.poly))return b.label+' 간섭'
+ for(const other of items)if(i.id!==other.id&&overlap(p,footprint(other)))return '다른 집기와 겹침'
+ return ''
+}
+export function findSpot(f:Floor,i:Item,items:Item[]):Item|null{
+ const points:Pt[]=[]
+ for(let y=400;y<f.height*f.scale;y+=260)for(let x=400;x<f.width*f.scale;x+=260)
+   if(inside(f.outline,[x,y]))points.push([x,y])
+ const distance=([x,y]:Pt)=>(x-i.x)**2+(y-i.y)**2
+ points.sort((a,b)=>distance(a)-distance(b))
+ for(const [x,y] of points){
+   const next={...i,x,y}
+   if(!check(f,next,items))return next
+ }
+ return null
+}
+export const permittedItem=(i:Item,types:Model[])=>!!i&&typeof i.id==='string'&&/^[a-z0-9-]{1,45}$/i.test(i.id)&&types.some(m=>m.k===i.k)&&
+ [i.w,i.d,i.h].every(n=>Number.isInteger(n)&&n>=100&&n<=6000)&&
+ [i.x,i.y].every(n=>Number.isFinite(n)&&n>=0&&n<=26000)&&Number.isInteger(i.angle)&&i.angle>=0&&i.angle<360&&Number.isInteger(i.mat)&&!!materials[i.mat]
+export type Project={floor:string;title:string;intent:string;flow:string;blocks:Record<string,Item[]>;revision:1}
+export const venueUrl=(f:Floor)=>'https://www.thewklyn.com/space/?bmode=view&idx='+f.post
+export const caseUrl=(m:Model)=>'https://www.thewklyn.com/POPUP-ITEMS/?bmode=view&idx='+m.post
+export function summary(items:Item[],models:Model[]){
+ const rows=new Map<string,{name:string;count:number;mat:string;spec:string;post:number}>()
+ for(const i of items){
+  const m=models.find(m=>m.k===i.k)!
+  const key=[i.k,i.mat,size(i)].join('|')
+  const row=rows.get(key)??{name:m.name,count:0,mat:materials[i.mat].name,spec:size(i),post:m.post}
+  row.count++;rows.set(key,row)
+ }
+ return Array.from(rows.values())
+}

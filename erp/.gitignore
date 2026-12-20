@@ -7,3 +7,4 @@ dist
 *.tsbuildinfo
 screen-audit-out
 /public/studio-ai/
+/src/planner/auth.generated.json

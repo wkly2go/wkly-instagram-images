@@ -1,0 +1,52 @@
+import {useEffect,useRef,useState} from 'react'
+import {FileDown,X} from 'lucide-react'
+import {request} from './client'
+import type {Studio} from './service'
+import type {Project} from './geometry'
+import {makePages,pdf} from './document'
+export default function Report({data,project,save,close}:{data:Studio;project:Project;save:(p:Project)=>void;close:()=>void}){
+ const f=data.floors.find(x=>x.id===project.floor)!
+ const options=data.floors.filter(x=>x.post===f.post)
+ const [selected,set]=useState([f.id]),[pages,update]=useState<Awaited<ReturnType<typeof makePages>>>([])
+ const [error,fail]=useState(''),[pending,busy]=useState(false),[dirty,change]=useState(false)
+ const lock=useRef(false)
+ const total=selected.reduce((n,k)=>n+project.blocks[k].length,0)
+ async function generate(){
+  if(lock.current)return
+  if(!total){fail('집기를 배치한 층을 선택하세요.');return}
+  lock.current=true;busy(true);fail('')
+  try{
+    const ordered=options.filter(a=>selected.includes(a.id))
+    const {pages:rows}=await request(ordered.map(a=>({id:a.id,items:project.blocks[a.id]})))
+    const files=await makePages(data,project,rows)
+    update(files);change(false)
+  }catch(e){fail((e as Error).message)}
+  finally{busy(false);lock.current=false}
+ }
+ useEffect(()=>{void generate()
+  const esc=(e:KeyboardEvent)=>{if(e.key==='Escape')close()}
+  window.addEventListener('keydown',esc);return ()=>window.removeEventListener('keydown',esc)
+ },[])
+ function download(){
+   if(dirty||pending||!pages.length)return
+   const a=document.createElement('a')
+   a.href=URL.createObjectURL(pdf(pages));a.download=(project.title||'팝업 기획안').replace(/[^\w가-힣 -]/g,'_')+'-'+f.venue+'-기획서.pdf';a.click()
+   setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+ }
+ const text=(k:'intent'|'title'|'flow',s:string)=>{save({...project,[k]:s});change(true);fail('')}
+ return <div className="veil"><section className="report" role="dialog" aria-modal="true" aria-label="기획서 미리보기">
+ <div className="line"><h2>팝업 기획서</h2><div className="end">
+ <button className="primary" onClick={download} disabled={pending||dirty||!pages.length||!!error}><FileDown/>PDF 저장 {pages.length>0&&!dirty&&'· '+pages.length+'쪽'}</button>
+ <button onClick={close} aria-label="기획서 닫기"><X/></button></div></div>
+ <div className="reportgrid"><form onSubmit={e=>{e.preventDefault();void generate()}}>
+ <h3>{f.venue} · {total}개</h3>
+ <div className="row">{options.map(x=><label key={x.id}><input type="checkbox" disabled={pending} checked={selected.includes(x.id)} onChange={e=>{set(e.target.checked?[...selected,x.id]:selected.filter(k=>k!==x.id));change(true);fail('')}}/>{x.name} ({project.blocks[x.id].length}개)</label>)}</div>
+ <label>기획명<input disabled={pending} maxLength={46} value={project.title} onChange={e=>text('title',e.target.value)}/></label>
+ <label>기획 목적<textarea disabled={pending} value={project.intent} maxLength={138} onChange={e=>text('intent',e.target.value)}/></label>
+ <label>방문 동선과 운영<textarea disabled={pending} value={project.flow} maxLength={138} onChange={e=>text('flow',e.target.value)}/></label>
+ <button disabled={pending||!total} type="submit" className={dirty?'primary':''}>{pending?'배치 검토 중…':'미리보기 갱신'}</button>
+ {error&&<div role="alert" className="alert">{error}</div>}
+ <div className="hint">원본 도면과 사례 사진은 PDF에 포함하지 않습니다. 독자 제작한 집기의 상대 배치, 수량, 원문 링크를 담습니다. 회사의 미공개 정보는 입력하지 마세요.</div>
+ </form><div className="sheets">{pending?<p>기획서 준비 중…</p>:dirty?<p>수정 내용을 반영하려면 ‘미리보기 갱신’을 누르세요.</p>:pages.map((s,i)=><img key={i} alt={'기획서 '+(i+1)+'쪽'} src={s.src}/>)}</div></div>
+ </section></div>
+}

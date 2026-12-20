@@ -4,8 +4,8 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
+    "dev": "vite --config vite.planner.config.ts",
+    "build": "tsc -p tsconfig.planner.json && vite build --config vite.planner.config.ts",
     "preview": "vite preview",
     "typecheck": "tsc -b",
     "test:marketing": "node --experimental-strip-types --test tests/ad-workspace.test.ts tests/ad-team.test.ts tests/ad-autopilot.test.ts tests/ad-meta-create.test.ts tests/ad-agent.test.ts tests/video-edits.test.ts tests/video-plan.test.ts tests/marketing-flow.test.ts tests/utm-links.test.ts tests/cover-picks.test.ts tests/card-news.test.ts tests/auto-campaign.test.ts tests/creative-report.test.ts tests/publish-kit.test.ts tests/analysis-picks.test.ts tests/seo-agent.test.ts tests/api-agents.test.ts tests/competitor-digest.test.ts tests/marketing.test.ts tests/marketing-save.test.ts tests/marketing-db.test.mjs",
@@ -32,8 +32,9 @@
     "build:gmail-dashboard": "node scripts/build-gmail-dashboard.mjs",
     "test:gmail": "node --experimental-strip-types --test tests/gmail-sync.test.mjs tests/gmail-sync-handler.test.mjs tests/gmail-dashboard.test.mjs",
     "build:instagram-dashboard": "node scripts/build-instagram-dashboard.mjs",
-    "prebuild": "node scripts/studio-assets.mjs",
-    "predev": "node scripts/studio-assets.mjs"
+    "prebuild": "node scripts/planner-auth.mjs",
+    "predev": "node scripts/planner-auth.mjs",
+    "test:planner": "node --experimental-strip-types --test tests/design-planner.test.ts"
   },
   "dependencies": {
     "@excalidraw/excalidraw": "0.18.1",
