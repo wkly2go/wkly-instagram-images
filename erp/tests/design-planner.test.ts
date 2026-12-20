@@ -1,3 +1,5 @@
+import {inflateSync} from 'node:zlib'
+import {cases} from '../src/planner/archive.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {check,findSpot,footprint,item,summary,type Room} from '../src/planner/geometry.ts'
@@ -11,7 +13,7 @@ const data=workspace()
 const [a,b,d]=floors
 test('visitor catalog links 28 venues, calibrated and estimated plans and 9 cases',()=>{
  assert.equal(data.floors.length,61)
- assert.equal(data.library.length,9)
+ assert.equal(data.library.length,9+cases.length)
  assert.doesNotMatch(JSON.stringify(data),/supabase|auth|staff/)
  assert.equal(new Set(floors.map(f=>f.post)).size,28)
  assert.deepEqual(floors.slice(0,3).map(f=>[f.venue,f.name,f.ref]),[['메종앨리','1층',9765],['메종앨리','2층',8971],['덴3355','1층',14600]])
@@ -20,6 +22,52 @@ test('visitor catalog links 28 venues, calibrated and estimated plans and 9 case
  assert.equal(new Set(models.map(m=>m.post)).size,9)
  assert.equal(data.features.three,true)
  assert.equal(data.features.export,true)
+})
+test('photo catalog covers all current case posts and every referenced field decodes',async()=>{
+ assert.ok(cases.length>=2961)
+ assert.equal(new Set(cases.map(m=>m.k)).size,cases.length)
+ assert.equal(new Set(cases.map(m=>m.group)).size,8)
+ assert.ok(new Set(cases.map(m=>m.photo)).size>=2960)
+ const chunks=new Map<number,Record<string,string>>()
+ for(const m of cases){
+   assert.ok(m.brand&&m.group&&m.aspect>0)
+   assert.match(m.photo,/^https:\/\/cdn\.imweb\.me\/(?:upload|thumbnail)\/[A-Za-z0-9]+\/[A-Za-z0-9_-]+\.(?:jpg|png|jpeg|webp)$/i)
+   assert.equal(m.k,'case-'+m.post)
+   if(!chunks.has(m.part)){
+     const file=await import('./../src/planner/surface'+String(m.part).padStart(2,'0')+'.ts')
+     chunks.set(m.part,file.default)
+   }
+   const bytes=inflateSync(Buffer.from(chunks.get(m.part)![m.post],'base64'))
+   assert.equal(bytes.length,56**2+128**2/8)
+   for(let y=0;y<56;y++){
+     let depth=0
+     for(let x=0;x<56;x++){
+       depth=(depth+bytes[y*56+x])&255
+       if(depth>95)assert.fail('invalid depth at '+m.post)
+     }
+   }
+   if(m.box){
+     const [x,y,r,b]=m.box
+     assert.ok(x>=0&&y>=0&&r<=128&&b<=128&&r>x&&b>y)
+     assert.ok(bytes.subarray(3136).some(Boolean))
+   }
+   assert.ok([m.w,m.d,m.h].every(n=>n>=100&&n<=6000))
+ }
+})
+test('photo choices survive storage, transfer and schedules and reject invalid edits',()=>{
+ const [source]=arrangement(data,a,[cases[0].k])
+ const row={...source,round:true,crop:[8,6,110,109] as [number,number,number,number],relief:45,plain:false}
+ const project=editorial(data,stories[0],a,[row])
+ const restored=restore(JSON.stringify(project),data)!
+ assert.deepEqual(restored.project.blocks[a.id],[row])
+ const copied=transfer(data,d,[row])[0]
+ assert.equal(copied.k,source.k);assert.deepEqual(copied.crop,row.crop)
+ assert.equal(manifest(data,[{id:d.id,items:[copied]}])[0].quantities[0].post,cases[0].post)
+ assert.equal(summary([row,{...row,plain:true},{...row,round:false},row],data.library).length,3)
+ for(const corrupt of [{crop:[4,3,3,5]},{relief:101},{plain:'yes'},{round:{}},{k:'case-0'}]){
+   const modified={...project,blocks:{[a.id]:[{...row,...corrupt}]}}
+   assert.equal(restore(JSON.stringify(modified),data),null)
+ }
 })
 test('demo layouts and each furniture type fit',()=>{
  for(const f of floors){

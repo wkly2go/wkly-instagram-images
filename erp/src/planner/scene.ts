@@ -1,3 +1,4 @@
+import {surface} from './surfaces'
 import * as T from 'three'
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js'
 import {mat,box,build,clear} from './fixtures'
@@ -127,7 +128,7 @@ export function mount(canvas:HTMLCanvasElement,f:Floor,get:()=>Action,print=fals
     scene.remove(mark);clear(mark);mark=new T.Group();scene.add(mark)
     for(const [key,node] of boxes)if(!items.some(i=>i.id===key)){scene.remove(node.g);clear(node.g);boxes.delete(key)}
     for(const i of items){
-      const signature=[i.k,i.w,i.d,i.h,i.mat].join('/')
+      const signature=[i.k,i.w,i.d,i.h,i.mat,i.crop,i.round,i.relief,i.plain,!!surface(i.k),!!surface(i.k)?.image].join('/')
       let obj=boxes.get(i.id)
       if(!obj||obj.signature!==signature){
         if(obj){scene.remove(obj.g);clear(obj.g)}

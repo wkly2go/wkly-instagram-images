@@ -11,7 +11,10 @@ import {CasePhoto} from './photos'
 import './style.css'
 import './experience.css'
 import {Home} from './home'
+import {cases} from './archive'
+import {loadPhotos} from './surfaces'
 import {transfer} from './brief'
+const ItemGallery=lazy(()=>import('./itemGallery'))
 const Ad=lazy(()=>import('./outdoor'))
 const Onsite=lazy(()=>import('./onsite'))
 const Render=lazy(()=>import('./render'))
@@ -39,6 +42,13 @@ function Planner(){
    staged.current={key,project}
    location.hash='draft/'+uid
  }
+ const browse=/^#items(?:\/([a-z0-9-]+))?$/.exec(hash)
+ if(browse)return <Suspense fallback={<div className="gate">사례 모형 준비 중…</div>}><ItemGallery key={hash} options={data.floors} floor={data.floors.find(f=>f.id===browse[1])||data.floors[0]} post={Number(browse[1])||undefined} close={()=>{location.hash='home'}} apply={(i,f)=>{
+    const placed=findSpot(f,{...i,id:crypto.randomUUID()},[])
+    if(!placed)return '이 공간에 맞게 규격을 줄이거나 다른 층을 선택하세요.'
+    begin({...initial(data),title:f.venue+' 팝업 기획안',intent:'사례 모형을 배치해 공간의 분위기와 방문객 동선을 검토합니다.',floor:f.id,flow:f.flow,blocks:Object.fromEntries(data.floors.map(v=>[v.id,v.id===f.id?[placed]:[]]))})
+    return ''
+ }}/></Suspense>
  const match=/^#draft\/([a-f0-9-]{36})$/.exec(hash)
  if(hash==='#studio'||hash==='#previous'||match){
    const key=match?prefix+'-draft-'+match[1]:hash==='#previous'?prefix:prefix+'-real-studio'
@@ -58,12 +68,12 @@ function Numeric({label,value,change,min=100,max=6000}:{label:string;value:numbe
 type View='2D'|'나란히'|'3D'
 function Workspace({data,storageKey:key,source,begin}:{begin:(p:Project)=>void;data:Studio;storageKey:string;source:Project}){
  const [p,save]=useState(source)
- const [layer,openLayer]=useState<'render'|'gallery'|'ad'|'onsite'|''>('')
+ const [layer,openLayer]=useState<'render'|'gallery'|'items'|'adjust'|'ad'|'onsite'|''>('')
  const [pictures,attach]=useState<Record<string,{src:string;fingerprint:string}>>({})
  const [underlay,reference]=useState(true)
  const [zoom,magnify]=useState(1)
  const [previous,prior]=useState('')
- const [selected,select]=useState(''),[view,mode]=useState<View>(()=>innerWidth>1160&&data.features.three?'나란히':'2D')
+ const [selected,select]=useState(()=>source.blocks[source.floor].find(i=>i.k.startsWith('case-'))?.id||''),[view,mode]=useState<View>(()=>innerWidth>1160&&data.features.three?'나란히':'2D')
  const [put,point]=useState(false),[report,open]=useState(false)
  const [notice,say]=useState(''),[storage,state]=useState('이 기기에 저장'),[confirm,ask]=useState(false)
  const [draft,show]=useState<Item|null>(null)
@@ -73,6 +83,21 @@ function Workspace({data,storageKey:key,source,begin}:{begin:(p:Project)=>void;d
  const items=draft?base.map(x=>x.id===draft.id?draft:x):base
  const fingerprint=JSON.stringify(base)
  const captures=[pictures[f.id]?.fingerprint===fingerprint?pictures[f.id].src:'',pictures['ad'+f.post]?.src||'',pictures['photo'+f.id]?.fingerprint===fingerprint?pictures['photo'+f.id].src:'']
+ const [ready,done]=useState(''),[reload,again]=useState(0)
+ const photos=JSON.stringify(base.filter(i=>i.k.startsWith('case-')).map(i=>i.k))
+ const waiting=photos!=='[]'&&ready!==photos
+ useEffect(()=>{
+   let alive=true
+   if(photos!=='[]'){
+     done('')
+     loadPhotos(base).then(ok=>{
+       if(!alive)return
+       done(photos)
+       if(!ok)say('일부 사진을 읽지 못해 선택한 마감으로 표시합니다.')
+     }).catch(()=>{if(alive)done('error')})
+   }
+   return ()=>{alive=false}
+ },[photos,reload,layer==='items'])
  const current=items.find(i=>i.id===selected)
  const model=(i:Item)=>data.library.find(m=>m.k===i.k)!
  const err=draft?check(f,draft,base):''
@@ -158,9 +183,9 @@ function Workspace({data,storageKey:key,source,begin}:{begin:(p:Project)=>void;d
  <div className="project">
   <input aria-label="기획명" maxLength={46} value={p.title} onChange={e=>save({...p,title:e.target.value})} placeholder="기획명을 입력하세요"/>
   <div className="end">
-   {p.layout&&<button title={base.length?'현장 사진에 3D 합성':'집기를 먼저 배치하세요'} disabled={!base.length} onClick={()=>openLayer('onsite')}>현장 사진 합성</button>}
+   {p.layout&&<button title={base.length?'현장 사진에 3D 합성':'집기를 먼저 배치하세요'} disabled={!base.length||waiting} onClick={()=>openLayer('onsite')}>현장 사진 합성</button>}
    {p.layout&&<button className="openAd"  onClick={()=>openLayer('ad')}>옥외광고</button>}
-   <button onClick={()=>openLayer('render')} disabled={!!draft}>실사 렌더</button>
+   <button onClick={()=>openLayer('render')} disabled={!!draft||waiting}>실사 렌더</button>
    <button onClick={()=>open(true)} className="primary" disabled={!data.features.export||!!draft}><FileDown/>기획서 만들기</button></div>
  </div>
  {!p.room&&!p.layout&&<div className="copy-plans">이전 예시 평면으로 저장한 기획입니다. <button onClick={copyToVenue}><Copy/>실제 공간에 사본 만들기</button></div>}
@@ -175,8 +200,11 @@ function Workspace({data,storageKey:key,source,begin}:{begin:(p:Project)=>void;d
    {f.approximate&&<p className="estimated">초록색은 배치 구역입니다. 축척과 경계는 추정값입니다.</p>}
   {f.image&&<a className="floorLink"  href={original(f)} target="_blank" rel="noreferrer">원본 도면 크게 보기 <ArrowUpRight/></a>}
   <div className="divider"/>
-  <h3><LayoutGrid/>사례 사진 <small>{data.library.length}종</small></h3><p>사진을 누르면 집기 모형이 추가됩니다.</p>
-  <div className="catalog">{data.library.map((m,j)=><button key={m.k} aria-label={m.name+' 배치'} title={m.brand+' · '+size(m)+' mm'} onClick={()=>add(item(m,'add',f.width*f.scale/2,f.height*f.scale/2))}>
+  <h3><LayoutGrid/>아이템 사례</h3>
+  <button className="wide primary" onClick={()=>openLayer('items')}><Box/>사진 3D · 전체 {cases.length.toLocaleString('ko-KR')}건</button>
+  {waiting&&(ready==='error'?<button onClick={()=>again(reload+1)}>사진 모형 다시 불러오기</button>:<p>입체 모형 준비 중…</p>)}
+  <p>기본 집기 9종은 누르면 바로 추가됩니다.</p>
+  <div className="catalog">{data.library.filter(m=>!m.photo).map((m,j)=><button key={m.k} aria-label={m.name+' 배치'} title={m.brand+' · '+size(m)+' mm'} onClick={()=>add(item(m,'add',f.width*f.scale/2,f.height*f.scale/2))}>
   <div className={'tile t'+j}><CasePhoto model={m}><svg viewBox="0 0 90 54" fill="none" stroke="#293f38" strokeLinejoin="round" strokeWidth="1.3"><ellipse cx="45" cy="45" rx="31" ry="5" fill="#162618" opacity=".07" stroke="none"/><path fill={materials[m.mat].color} d={icons[j]}/><path d={details[j]}/></svg></CasePhoto><Plus/></div>{m.name}</button>)}</div>
  </aside>
  <section className="main panel">
@@ -215,20 +243,34 @@ function Workspace({data,storageKey:key,source,begin}:{begin:(p:Project)=>void;d
  <aside className="right panel"><h3><Move/>집기 편집</h3>
  {current?<><div className="line selected"><b>{model(current).name}</b><span>{model(current).desc}</span></div>
  <a className="selectedCase" href={caseUrl(model(current))} target="_blank" rel="noreferrer"><CasePhoto model={model(current)}/><span>{model(current).brand} <ArrowUpRight/></span></a>
+ {model(current).photo&&<button className="wide" onClick={()=>openLayer('adjust')}><Box/>사진 범위 · 입체감 수정</button>}
  <div className="buttons"><button onClick={rotate}><RotateCw/>90°</button><button onClick={()=>add(current)}><Copy/>복제</button><button onClick={remove}><Trash2/>삭제</button></div>
  <button className={'wide '+(put?'on':'')} onClick={()=>point(!put)}><MapPin/>{put?'이동 취소':'위치 찍기'}</button>
  <div className="divider"/><h4>규격과 방향 <small>mm · °</small></h4>
  <div className="dims">{(['w','d','h','angle'] as const).map((k,j)=><Numeric key={k} label={['폭','깊이','높이','회전'][j]} value={current[k]} change={v=>change({[k]:v})} min={j===3?0:100} max={j===3?359:6000}/>)}</div>
- <div className="line"><h4>마감</h4><small>{materials[current.mat].name}</small></div>
+ <div className="line"><h4>{model(current).photo&&!current.plain?'측면·뒷면 마감':'마감'}</h4><small>{materials[current.mat].name}</small></div>
  <div className="swatches">{materials.map((m,n)=><button key={n} style={{background:m.color}} title={m.name} aria-label={m.name} onClick={()=>change({mat:n})} className={n===current.mat?'chosen':''}>{current.mat===n&&<Check/>}</button>)}</div>
  <div className="divider"/>
 
- <p>집기는 별도로 설계한 기본 모형입니다. 사진 속 실제 규격과 다를 수 있습니다.</p>
+ <p>{model(current).photo?'사진 한 장에서 깊이를 추정했습니다. 측면과 뒷면, 실제 규격은 현장에서 확인하세요.':'집기는 별도로 설계한 기본 모형입니다. 사진 속 실제 규격과 다를 수 있습니다.'}</p>
  </>:<div className="none"><Box/><h4>집기를 선택해 보세요</h4><p>2D 또는 3D에서 집기를 누르면 규격, 회전, 마감을 바꿀 수 있습니다.</p></div>}
  <div className="divider"/><h4>공간 확인 사항</h4><p>{f.notes}</p>
  <p>{p.room?'직접 입력한 치수의 가상 공간입니다.':f.image?(f.approximate?'주요 사용 구역 위주로 표현한 기획용 도면입니다.':'더위클리 도면의 기준 치수로 맞춘 기획용 배치입니다.'):'이전 버전의 예시 평면입니다.'} 실제 시공 전에는 현장 확인이 필요합니다.</p></aside>
  </div></div>
  {notice&&<div role="status" className="toast" key={notice}>{notice}<button onClick={()=>say('')}><X/></button></div>}
+ {(layer==='items'||layer==='adjust')&&<Suspense fallback={<div className="veil">사례 모형 준비 중…</div>}><ItemGallery floor={f} edit={layer==='adjust'?current:undefined} close={()=>openLayer('')} apply={i=>{
+   if(layer==='adjust'){
+     const problem=check(f,i,base)
+     if(problem)return problem+' · 규격을 조정하세요.'
+     edit(i)
+   }else{
+     if(base.length>=data.features.limit)return '층별 집기는 '+data.features.limit+'개까지 배치할 수 있습니다.'
+     const next=findSpot(f,{...i,id:crypto.randomUUID()},base)
+     if(!next)return '빈 공간이 부족합니다. 규격을 줄여 보세요.'
+     commit([...base,next]);choose(next.id)
+   }
+   openLayer('');return ''
+ }}/></Suspense>}
  {layer==='gallery'&&<Gallery floors={data.floors} close={()=>openLayer('')} choose={v=>{switchFloor(v);openLayer('')}} advert={v=>{switchFloor(v);openLayer('ad')}}/>}
  {layer==='render'&&<Suspense fallback={<div className="veil">렌더 준비 중…</div>}><Render floor={f} items={base} active={selected} close={()=>openLayer('')} apply={src=>{attach(a=>({...a,[f.id]:{src,fingerprint}}));openLayer('')}}/></Suspense>}
  {layer==='onsite'&&facade(f)&&base.length>0&&<Suspense fallback={null}><Onsite floor={f} items={base} active={selected} close={()=>openLayer('')} apply={src=>{attach(a=>({...a,['photo'+f.id]:{src,fingerprint}}));openLayer('')}}/></Suspense>}

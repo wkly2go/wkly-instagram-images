@@ -7,7 +7,7 @@ import {DenoiseMaterial,GradientEquirectTexture,WebGLPathTracer} from 'three-gpu
 import {Layer} from './catalog'
 import {room} from './room'
 import {clear} from './fixtures'
-import {models} from './venues'
+import {library as models} from './archive'
 import {CasePhoto} from './photos'
 import {caseUrl,inside,radians,type Item,type Floor} from './geometry'
 
@@ -24,7 +24,7 @@ export default function Render({floor,items,active,close,apply}:{floor:Floor;ite
  const [id,focus]=useState(active||items.find(i=>i.k==='desk')?.id||items[0]?.id||'')
  const [single,solo]=useState(false),[warm,light]=useState(false),[wood,finish]=useState(false)
  const [message,note]=useState('장면 준비 중…'),[activeRender,busy]=useState(false),[ready,enable]=useState(false)
- const [width,size]=useState(1280),[count,samples]=useState(64),[ev,exposure]=useState(.44)
+ const [width,size]=useState(1280),[count,samples]=useState(64),[ev,exposure]=useState(items.some(i=>i.k.startsWith('case-'))?.29:.44)
  const ref=useRef<HTMLCanvasElement>(null),ctrl=useRef<Controller|null>(null)
  const target=items.find(i=>i.id===id)
  const model=models.find(m=>m.k===target?.k)
@@ -91,7 +91,8 @@ export default function Render({floor,items,active,close,apply}:{floor:Floor;ite
         if(!pt){
           const tracer=new WebGLPathTracer(renderer)
           tracer.minSamples=1;tracer.renderDelay=0;tracer.fadeDuration=0;tracer.bounces=5;tracer.transmissiveBounces=7
-          tracer.filterGlossyFactor=.5;tracer.textureSize.set(512,512)
+          tracer.filterGlossyFactor=.5;const resolution=items.some(i=>i.k.startsWith('case-'))&&(single||items.length<=8)?1024:512
+          tracer.textureSize.set(resolution,resolution)
           tracer.setScene(scene,camera);pt=tracer
         }
         const tracer=pt
@@ -115,7 +116,7 @@ export default function Render({floor,items,active,close,apply}:{floor:Floor;ite
       })
     }
     ctrl.current={run,stop:()=>{stop();note('중지됨 · 현재 화면 저장 가능')},camera:position,exposure:n=>{renderer.toneMappingExposure=n;preview()}}
-    position(.35);enable(true)
+    position(target?.k.startsWith('case-')?.08:.35);enable(true)
    }catch(e){console.error(e);enable(false);fail()}
    return ()=>{alive=false;cancelAnimationFrame(raf);ctrl.current=null;orbit?.dispose();release(pt);env?.dispose();denoise.dispose();quad.dispose();clear(scene);r?.dispose();r?.forceContextLoss()}
  },[target,items,floor,single,warm,wood])

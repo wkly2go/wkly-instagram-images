@@ -123,7 +123,7 @@ export function Home({data,prefix,start,hash}:Props){
   <div className="tools"><button onClick={()=>{list(savedPlans(prefix,data));setModal('saved')}}><FolderOpen/>저장한 기획<span>{plans.length}</span></button><button className="bag" onClick={()=>setModal('bag')}>내 기획 <span>{bag.length}</span></button></div>
  </div></div>
  <div className="bound">
-  <div className="titleline"><h1>팝업 기획실</h1><div className="arts"><button onClick={()=>browse(true)}>전체 공간 {facades.length}곳</button><button onClick={()=>ads(f)}>옥외광고 시안</button></div><div className="filters"> {data.floors.filter(f=>available.some(t=>t.floor===f.id)).map(floor=>{
+  <div className="titleline"><h1>팝업 기획실</h1><div className="arts"><button onClick={()=>{location.hash='items'}}>사진 3D · {data.library.filter(m=>m.photo).length.toLocaleString('ko-KR')}건</button><button onClick={()=>browse(true)}>전체 공간 {facades.length}곳</button><button onClick={()=>ads(f)}>옥외광고 시안</button></div><div className="filters"> {data.floors.filter(f=>available.some(t=>t.floor===f.id)).map(floor=>{
     const t=available.find(t=>t.floor===floor.id)!
     return <button key={t.id} onClick={()=>switchTopic(t)} aria-pressed={t.id===s.id}>{floor.venue} {floor.name}<small>{t.label}</small></button>
   })}</div></div>
@@ -133,7 +133,7 @@ export function Home({data,prefix,start,hash}:Props){
     <h2>{s.heading}</h2><p>{s.intro}</p>
     <div className="caseStrip">{s.steps.map(([k],j)=><button key={k} aria-pressed={j===point} onClick={()=>{select(j);warn('')}}><CasePhoto model={model(k)}/><span>{j+1}　{model(k).name}</span></button>)}</div>
     <div className="cta"><button className="go" disabled={!!drag} onClick={()=>start(editorial(data,s,f,rows))}>이 배치로 시작하기 <ArrowRight/></button>
-    <button className="room-link" onClick={()=>{setTarget(f);setModal('bag')}}>사진에서 직접 고르기 <Plus/></button></div>
+    <button className="room-link" onClick={()=>{location.hash='items/'+f.id}}>사진에서 직접 고르기 <Plus/></button></div>
     <small>편집기에서 현장 사진 합성, 실사 렌더, PDF 저장까지 해보세요.　<button className="emptyStart" onClick={()=>start({...editorial(data,s,f,[]),flow:f.flow})}>빈 도면으로 시작</button></small>
    </div>
    <div className="live">
@@ -186,7 +186,8 @@ export function Home({data,prefix,start,hash}:Props){
     <p>공간을 선택하고 사진 옆의 +를 누르세요. 선택한 집기 모형을 도면의 빈자리에 배치합니다.</p>
     <h3>공간 선택</h3><FloorSelect floors={data.floors} value={target} change={f=>{setTarget(f);warn('')}}/><div className="dest">{data.floors.slice(0,3).map(floor=><button key={floor.id} aria-pressed={target.id===floor.id} onClick={()=>{setTarget(floor);warn('')}}>{floor.venue} {floor.name}</button>)}</div>
     <div className="shelf-title"><h3>아이템 · {bag.length}개</h3><button onClick={()=>{setBag(s.steps.map(v=>v[0]));warn('')}}><BookOpen/>추천 3개로 채우기</button></div>
-    {data.library.map(m=>{
+    <button onClick={()=>{location.hash='items/'+target.id}}>전체 사진 3D로 새 기획 만들기</button><p>지금 선택한 집기를 함께 쓰려면 아래에서 편집기를 연 뒤 ‘사진 3D’를 누르세요.</p>
+    {data.library.filter(m=>!m.photo||bag.includes(m.k)).map(m=>{
      const n=bag.filter(k=>k===m.k).length
      return <div className="quantity" key={m.k}><a target="_blank" href={caseUrl(m)} rel="noreferrer"><CasePhoto model={m}/><span>{m.name}<small>{m.brand}</small></span><ArrowUpRight/></a>
        <small>{size(m)} mm</small>

@@ -1,5 +1,6 @@
 import {useLayoutEffect,useRef,useState} from 'react'
 import {Box,Scan,Plus,Minus} from 'lucide-react'
+import {loadPhotos} from './surfaces'
 import {mount} from './scene'
 import type {Floor,Item} from './geometry'
 export default function View({floor,items,active,actions}:{floor:Floor;items:Item[];active:string;actions:ReturnType<Parameters<typeof mount>[2]>}){
@@ -10,7 +11,12 @@ export default function View({floor,items,active,actions}:{floor:Floor;items:Ite
    try{ctrl.current=mount(canvas.current!,floor,()=>handle.current)}catch{fail(true)}
    return ()=>{ctrl.current?.dispose();ctrl.current=undefined}
  },[floor])
- useLayoutEffect(()=>ctrl.current?.update(items,active),[items,active])
+ useLayoutEffect(()=>{
+   let live=true
+   ctrl.current?.update(items,active)
+   if(items.some(i=>i.k.startsWith('case-')))loadPhotos(items).then(()=>{if(live)ctrl.current?.update(items,active)}).catch(()=>{})
+   return ()=>{live=false}
+ },[floor,items,active])
  return <div className="pane depth">
    {error?<div className="help bad">이 기기에서 3D를 표시할 수 없습니다. 그래픽 가속을 확인하세요.</div>:<canvas aria-label="3D 공간 배치" ref={canvas}/>}
    <div className="corner"><span><Box/>3D</span><button onClick={()=>{ctrl.current?.walls(!full);set(!full)}}>{full?'낮은 벽':'높은 벽'}</button></div>

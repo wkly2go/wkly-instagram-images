@@ -1,3 +1,5 @@
+import {itemKey} from './geometry'
+import {loadPhotos} from './surfaces'
 import {footprint,materials,numbers,venueUrl,type Item,type Floor,type Project} from './geometry'
 import type {manifest,Studio} from './service'
 type Page={src:string;links:{url:string;x:number;y:number;w:number;h:number}[]}
@@ -105,6 +107,7 @@ export async function makePages(studio:Studio,project:Project,manifest:Row[],cap
    p.rect(849,253,754,613,'#f3f4f0',20)
    let ok=false
    if(renderer&&items.length){
+     await loadPhotos(items)
      const canvas=document.createElement('canvas');canvas.width=1508;canvas.height=1226
      let view:ReturnType<typeof renderer.mount>|undefined
      try{
@@ -130,7 +133,7 @@ export async function makePages(studio:Studio,project:Project,manifest:Row[],cap
      row.quantities.slice(i,i+9).forEach((q,j)=>{
        const y=350+j*78
        if(j%2===0)b.rect(70,y-49,1540,76,light)
-       const ids=items.flatMap((t,n)=>studio.library.find(m=>m.k===t.k)?.post===q.post&&materials[t.mat].name===q.mat&&[t.w,t.d,t.h].map(numbers).join(' × ')===q.spec?[n+1]:[])
+       const ids=items.flatMap((t,n)=>itemKey(t)===q.key?[n+1]:[])
        const ranges:string[]=[]
        for(let k=0;k<ids.length;k++){const a=ids[k];while(k+1<ids.length&&ids[k]+1===ids[k+1])k++;ranges.push(a===ids[k]?String(a):a+'–'+ids[k])}
        if(ranges.join(', ').length>19){
@@ -143,7 +146,7 @@ export async function makePages(studio:Studio,project:Project,manifest:Row[],cap
        b.text(q.mat,cols[3],y,25,ink,500,235);b.text(String(q.count),cols[4],y,27,ink,700)
        b.link('사례 사진','https://www.thewklyn.com/POPUP-ITEMS/?bmode=view&idx='+q.post,cols[5],y,127)
      })
-     b.text('사례 사진을 누르면 더위클리 원문이 열립니다. 규격과 마감은 이 기획안에서 정한 값입니다.',76,1057,23,mute,500,1510)
+     b.text('사례 사진은 더위클리 원문으로 연결됩니다. 모형과 치수는 기획용 추정값이며 공개 전 사진 사용 권한을 확인하세요.',76,1057,23,mute,500,1510)
      pages.push(b.done())
    }
  }

@@ -1,3 +1,4 @@
+import {capture} from './capture'
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
@@ -54,6 +55,7 @@ function batch(g:T.Group){
 // Local space is one unit across the footprint. Changing the dimensions
 // scales the full assembly including trim, product props and graphics.
 export function build(i:Item,detail=false){
+ if(i.k.startsWith('case-'))return capture(i,detail)
  const g=new T.Group(),color=materials[i.mat].color
  const m=mat(color,i.mat===4?.26:.46,i.mat===4?.73:.025)
  const steel=mat('#bcc5c7',.23,.78),black=mat('#1c2124',.36,.26),cream=mat('#fffaf0',.34),gold=mat('#e4ab53',.22,.74)

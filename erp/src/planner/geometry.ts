@@ -6,9 +6,10 @@ export type Floor={
  width:number;height:number;scale:number;ceiling:number;maxH:number;ref:number
  doors:[number,number,number][];outline:Pt[];blocks:Patch[];notes:string;entry:Pt;flow:string
 }
-export type Kind='sign'|'desk'|'island'|'arch'|'shelf'|'rail'|'photo'|'info'|'event'
-export type Item={id:string;k:Kind;x:number;y:number;w:number;d:number;h:number;angle:number;mat:number}
-export type Model={img:string;brand:string;k:Kind;name:string;desc:string;post:number;w:number;d:number;h:number;mat:number}
+export type Kind='sign'|'desk'|'island'|'arch'|'shelf'|'rail'|'photo'|'info'|'event'|`case-${number}`
+export type Crop=[number,number,number,number]
+export type Item={round?:boolean;crop?:Crop;relief?:number;plain?:boolean;id:string;k:Kind;x:number;y:number;w:number;d:number;h:number;angle:number;mat:number}
+export type Model={img:string;photo?:string;brand:string;k:Kind;name:string;desc:string;post:number;w:number;d:number;h:number;mat:number}
 export const materials=[
  {name:'버치 합판',color:'#d9ad76'},{name:'아이보리',color:'#f2e8d7'},{name:'세이지',color:'#80ac94'},
  {name:'코랄',color:'#df7952'},{name:'스틸',color:'#8496ac'},{name:'차콜',color:'#3f474b'},
@@ -65,19 +66,28 @@ export function findSpot(f:Floor,i:Item,items:Item[]):Item|null{
  }
  return null
 }
-export const permittedItem=(i:Item,types:Model[])=>!!i&&typeof i.id==='string'&&/^[a-z0-9-]{1,45}$/i.test(i.id)&&types.some(m=>m.k===i.k)&&
+function validSurface(i:Item){
+ const c=i.crop
+ if(c===undefined&&i.round===undefined&&i.relief===undefined&&i.plain===undefined)return true
+ return i.k.startsWith('case-')&&(i.round===undefined||typeof i.round==='boolean')&&(i.plain===undefined||typeof i.plain==='boolean')&&
+  (i.relief===undefined||Number.isInteger(i.relief)&&i.relief>=0&&i.relief<=100)&&
+  (c===undefined||Array.isArray(c)&&c.length===4&&c.every(n=>Number.isInteger(n)&&n>=0&&n<=128)&&c[2]-c[0]>=8&&c[3]-c[1]>=8)
+}
+export const permittedItem=(i:Item,types:Model[])=>!!i&&typeof i.id==='string'&&/^[a-z0-9-]{1,45}$/i.test(i.id)&&types.some(m=>m.k===i.k)&&validSurface(i)&&
  [i.w,i.d,i.h].every(n=>Number.isInteger(n)&&n>=100&&n<=6000)&&
  [i.x,i.y].every(n=>Number.isFinite(n)&&n>=0&&n<=300000)&&Number.isInteger(i.angle)&&i.angle>=0&&i.angle<360&&Number.isInteger(i.mat)&&!!materials[i.mat]
 export type Room=[number,number,number]
 export type Project={layout?:'wkly-real-1';room?:Room;floor:string;title:string;intent:string;flow:string;blocks:Record<string,Item[]>;revision:1}
 export const venueUrl=(f:Floor)=>'https://www.thewklyn.com/space/'+(f.post?'?bmode=view&idx='+f.post:'')
 export const caseUrl=(m:Model)=>'https://www.thewklyn.com/POPUP-ITEMS/?bmode=view&idx='+m.post
+export const finishName=(i:Item)=>i.k.startsWith('case-')&&!i.plain?'사진 + '+materials[i.mat].name:materials[i.mat].name
+export const itemKey=(i:Item)=>[i.k,i.mat,size(i),i.crop?.join(','),i.relief,i.round,!!i.plain].join('|')
 export function summary(items:Item[],models:Model[]){
- const rows=new Map<string,{name:string;count:number;mat:string;spec:string;post:number}>()
+ const rows=new Map<string,{key:string;name:string;count:number;mat:string;spec:string;post:number}>()
  for(const i of items){
   const m=models.find(m=>m.k===i.k)!
-  const key=[i.k,i.mat,size(i)].join('|')
-  const row=rows.get(key)??{name:m.name,count:0,mat:materials[i.mat].name,spec:size(i),post:m.post}
+  const key=itemKey(i)
+  const row=rows.get(key)??{key,name:m.name,count:0,mat:finishName(i),spec:size(i),post:m.post}
   row.count++;rows.set(key,row)
  }
  return Array.from(rows.values())

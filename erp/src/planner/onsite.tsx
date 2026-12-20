@@ -5,7 +5,7 @@ import {Layer} from './catalog'
 import {asset,facade} from './places'
 import {build,clear} from './fixtures'
 import {radians,type Floor,type Item} from './geometry'
-import {models} from './venues'
+import {library as models} from './archive'
 import {CasePhoto} from './photos'
 
 function shadow(){
@@ -46,7 +46,7 @@ export default function Onsite({floor,items,active,close,apply}:{floor:Floor;ite
      studio.dispose();generator.dispose();scene.environment=env.texture;scene.environmentIntensity=.66
      const set=new T.Group(),contact=shadow()
      for(const i of all?items:[target]){
-       const unit=build(i)
+       const unit=build(i,!all||items.length<=6)
        unit.position.set((i.x-target.x)/1000,0,(i.y-target.y)/1000)
        unit.rotation.y=all?-radians(i.angle):0
        set.add(unit)
