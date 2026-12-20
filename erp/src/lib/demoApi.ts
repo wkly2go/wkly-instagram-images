@@ -29,6 +29,7 @@ import { addDays, nextMonday, toDateKey, todayKey } from './date'
 import type { DocVersion } from './submitDocs'
 import { cleanFolded } from './menuFold'
 import { defaultDue, failNoteOk, type UsageCheck } from './usageChecks'
+import type { SenderRule, UnlinkedSender } from './mailSenders'
 import { DEFAULT_REPORT_BODY } from './reports'
 import { isTaskLogText, taskLogText } from './taskLog'
 
@@ -528,6 +529,8 @@ export function createDemoApi(): Api {
   let store: Store
   /** 체험 모드에서 접어 둔 메뉴 (새로 고치면 처음으로) */
   let demoFolded: string[] = []
+  /** 체험 모드의 보낸 사람 규칙 (새로 고치면 처음으로) */
+  let demoSenderRules: SenderRule[] = []
   /** 체험 모드의 실사용 확인 목록 — 실제 목록(서버)의 일부만 (새로 고치면 처음으로) */
   let demoChecks: UsageCheck[] | null = null
   const checkList = (): UsageCheck[] => {
@@ -2726,6 +2729,24 @@ export function createDemoApi(): Api {
     },
     async searchMailsToLink() {
       return []
+    },
+    // 안 붙은 메일: 체험 모드에는 메일이 없으므로 지어낸 [시험] 상대 둘 (새로 고치면 처음으로)
+    async listUnlinkedSenders(days) {
+      const ignored = new Set(demoSenderRules.filter(r => r.action !== 'none').map(r => r.addr))
+      const all: UnlinkedSender[] = [
+        { addr: 'manager@objetlab.example', name: '[시험] 정민지', n: 6, n_all: 9, last_at: at(-1, '14:20'), subjects: ['RE: 철수 일정 확인 부탁드립니다', '철수 일정 확인 부탁드립니다', '현장 사진 보내드립니다', '세금계산서 발행 요청'], client_name: '오브제랩', suggest_project: store.projects[0]?.id ?? null, suggest_n: 4 },
+        { addr: 'news@letter.example', name: '[시험] 주간 뉴스레터', n: 4, n_all: 12, last_at: at(-2, '09:00'), subjects: ['이번 주 팝업 소식', '12월 둘째 주 소식'], client_name: null, suggest_project: null, suggest_n: null },
+      ]
+      return all.filter(s => !ignored.has(s.addr)).map(s => ({ ...s, n: days <= 30 ? Math.min(s.n, 3) : s.n }))
+    },
+    async listSenderRules() {
+      return demoSenderRules.filter(r => r.action !== 'none').map(r => ({ ...r }))
+    },
+    async setSenderRule(addr, action, projectId) {
+      const self = requireMe()
+      if (action === 'project' && !projectId) throw new ApiError('프로젝트를 골라 주세요.')
+      demoSenderRules = [...demoSenderRules.filter(r => r.addr !== addr), { addr, action, project_id: action === 'project' ? projectId ?? null : null, updated_at: now(), created_by: self }]
+      return action === 'project' ? 6 : 0
     },
     // 데모: 드라이브 연결 없음 → 올리기 안 됨
     async listMailFiles() {

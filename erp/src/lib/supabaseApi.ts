@@ -1,6 +1,7 @@
 import type { CapabilityResult } from './capability'
 import { cleanFolded } from './menuFold'
 import type { DocVersion } from './submitDocs'
+import type { SenderRule, UnlinkedSender } from './mailSenders'
 import type { UsageCheck } from './usageChecks'
 import { getCompany } from './company'
 import { createSupabaseSalesStrategyApi } from './salesStrategyApi'
@@ -1563,6 +1564,15 @@ export function createSupabaseApi(url: string, key: string): Api {
       const { data, error } = await sb.rpc('mail_project_set', { p_mail: mailId, p_project: projectId, p_on: on, p_thread: true })
       if (error) throw new ApiError(error.message)
       return (data as number) ?? 0
+    },
+    async listUnlinkedSenders(days) {
+      return must(await sb.rpc('mail_unlinked_senders', { p_days: days })) as UnlinkedSender[]
+    },
+    async listSenderRules() {
+      return must(await sb.from('mail_sender_rules').select('addr, action, project_id, updated_at, created_by').neq('action', 'none').order('updated_at', { ascending: false }).limit(500)) as SenderRule[]
+    },
+    async setSenderRule(addr, action, projectId) {
+      return must(await sb.rpc('mail_sender_rule_set', { p_addr: addr, p_action: action, p_project: projectId ?? null })) as number
     },
     async searchMailsToLink(projectId, q) {
       const t = q.trim().replace(/[%,()]/g, ' ').trim()
