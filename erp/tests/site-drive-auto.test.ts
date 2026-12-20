@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { baseName, dayFolder, extOf, findSame, planFor, reviseTail, rootOf, type QueueRow } from '../supabase/functions/site-photos-drive-auto/rules.ts'
+import { baseName, dayFolder, extOf, findSame, isLegacy, legacyMarkedNames, planFor, reviseTail, rootOf, type QueueRow } from '../supabase/functions/site-photos-drive-auto/rules.ts'
 import { fitSize, markShapes, MARKED_MAX_SIDE } from '../src/lib/siteMarkRender.ts'
 import { markSizes, MARK_VIEW_WIDTH } from '../src/lib/siteMarks.ts'
 
@@ -65,6 +65,10 @@ test('same content already in the folder is reused (photos uploaded by hand on 1
   const files = [{ id: 'a', name: '261112_1430_실측01.jpg', md5Checksum: 'ABC' }, { id: 'b', name: 'x.jpg' }]
   assert.equal(findSame(files, 'abc')?.id, 'a')
   assert.equal(findSame(files, 'zzz'), null)
+  // 그때 치수선 이름은 '<이름>_치수.jpg'
+  assert.deepEqual(legacyMarkedNames('261112_1518_실측01.jpg'), ['261112_1518_실측01_치수.jpg', '261112_1518_실측01.jpg', '261112_1518_실측01_치수선.jpg'])
+  assert.equal(isLegacy('261112_1518_실측01.jpg', '261112_1518_실측_ab12cd'), true)
+  assert.equal(isLegacy('261112_1518_실측_ab12cd.jpg', '261112_1518_실측_ab12cd'), false)
 })
 
 test('marked image: same sizes as the wide screen, scaled to the picture width', () => {
