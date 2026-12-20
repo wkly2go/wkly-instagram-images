@@ -79,3 +79,7 @@
 .caseList{grid-auto-rows:max-content}
 .caseList>button{height:auto;width:100%;min-height:min-content}
 .caseList>button>div{width:100%;overflow:hidden}
+.selectionMode{display:grid;grid-template-columns:auto auto;gap:4px;border-radius:10px;background:#e5ebe4;padding:4px}
+.selectionMode button{font-size:13px;color:#41584e;border:0;border-radius:7px;background:transparent;padding:9px 4px}
+.selectionMode button[aria-pressed=true]{background:#fff;box-shadow:0 1px 4px #132e1b22;color:#07573e;font-weight:750}
+@media(max-width:550px){.selectionMode button{font-size:12px}}

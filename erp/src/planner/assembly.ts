@@ -1,10 +1,12 @@
+import {edition} from './editions.ts'
+import {fabrication} from './fabrication.ts'
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import {type Item,materials} from './geometry.ts'
 import {type Analysis,type Field} from './infer.ts'
 import {volume} from './volume.ts'
 
-export function assembly(i:Item,a:Analysis,d:Field|undefined,colors:string[],detail:boolean){
+export function assembly(i:Item,a:Analysis,d:Field|undefined,colors:string[],detail:boolean,photo?:HTMLImageElement,post=Number(i.k.slice(5))){
  const root=new T.Group(),g=new T.Group()
  root.add(g);root.userData.id=i.id
  const material=(color:string,roughness=.48,metalness=.02)=>new T.MeshStandardMaterial({color,roughness,metalness,side:T.DoubleSide})
@@ -61,7 +63,8 @@ export function assembly(i:Item,a:Analysis,d:Field|undefined,colors:string[],det
      if(detail)B('띠',k%3===1?trim:ivory,p*.66,.15*h,.004,x,y+.52*h,z+Math.sign(z)*.081)
    }
  }
- switch(a.shape){
+ const design=edition(i,post)
+ if(!design||design.retain)switch(a.shape){
  case 'spin':case 'sculpt':
    if(d)part('단면 복원',base,volume(d,a,detail,amount))
    else C('불러오는 중',base,1,1,1,0,.5,0)
@@ -239,8 +242,16 @@ export function assembly(i:Item,a:Analysis,d:Field|undefined,colors:string[],det
    }
  }
  }
+ if(design){
+   const parts=new T.Group()
+   if(design.retain)parts.scale.setScalar(.01)
+   g.add(parts)
+   design.build(fabrication(parts,i,photo,detail,design.base,design.trim,.54+(a.split-.57)*.16))
+ }
  // Normalize all parts together. Placement, collision envelope and export use metres.
- const bounds=new T.Box3().setFromObject(g,true)
+ g.updateMatrixWorld(true)
+ const bounds=new T.Box3()
+ g.traverse(o=>{if(o instanceof T.Mesh&&o.name!=="사례 인쇄면")bounds.expandByObject(o,true)})
  const extent=bounds.getSize(new T.Vector3()),center=bounds.getCenter(new T.Vector3())
  if(![extent.x,extent.y,extent.z].every(n=>n>0&&Number.isFinite(n)))throw Error('입체 범위를 확인하세요.')
  g.position.set(-center.x,-bounds.min.y,-center.z)

@@ -6,10 +6,10 @@ import {guides} from './shape'
 import {swatches} from './palette'
 import type {Item} from './geometry'
 
-export function capture(i:Item,detail:boolean){
+export function capture(i:Item,detail:boolean,showArt=true){
  const entry=byKind.get(i.k)!,d=surface(i.k)
  const a=infer(i,entry,d)
  const guide=!i.crop&&guides[entry.post]
  const colors=guide?guide.slice(4) as string[]:d?.image?swatches(d.image,d,a.box,a.cut):['#d4cabb','#596660']
- return assembly(i,a,d,colors,detail)
+ return assembly(i,a,d,colors,detail,showArt?d?.image:undefined,entry.post)
 }

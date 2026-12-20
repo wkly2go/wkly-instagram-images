@@ -1,3 +1,4 @@
+import {byPost} from './editions.ts'
 // Category priors and reviewed reference shapes. Dimensions are concept estimates (mm).
 export const shapes={
  sculpt:'윤곽 입체',spin:'회전 대칭',rack:'선반 진열장',islandRack:'양면 진열대',desk:'수납 카운터',kiosk:'키오스크',
@@ -27,6 +28,8 @@ export const guides:Record<number,[Shape,number,number,number,string,string]>={
  175262991:['board',490,410,1970,'#59aebe','#396277']
 }
 export function guideSize(post:number){
+ const e=byPost.get(post)
+ if(e)return {w:e.w,d:e.d,h:e.h}
  const guide=guides[post]
  return guide?{w:guide[1],d:guide[2],h:guide[3]}:undefined
 }

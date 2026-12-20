@@ -362,3 +362,38 @@ test('unseen cross sections taper at edges and keep a through-opening clear',()=
  assert.ok(rays(.31).length>=2)
  assert.ok(rays(.49)[0].distance>rays(.31)[0].distance)
 })
+
+import {editions,edition} from '../src/planner/editions.ts'
+import {projection} from '../src/planner/fabrication.ts'
+test('ten distinct calibrated models per category, with separate printed and plain states',async()=>{
+ const groups=new Map<string,number>()
+ assert.equal(new Set(editions.map(e=>e.post)).size,80)
+ for(const e of editions){
+   const {m,d:field}=await fieldFor(e.post)
+   groups.set(m.group,(groups.get(m.group)||0)+1)
+   const i=item(m,'display',0,0)
+   assert.equal(edition(i,m.post),e)
+   assert.deepEqual([i.w,i.d,i.h],[e.w,e.d,e.h])
+   assert.equal(edition({...i,crop:[0,0,128,128]},m.post),undefined)
+   assert.equal(edition({...i,form:'rack'},m.post),undefined)
+   const node=assembly(i,infer(i,m,field),field,[e.base,e.trim],true)
+   assert.ok(new T.Box3().setFromObject(node,true).getSize(new T.Vector3()).length()>0)
+   verifySolid(node,i)
+   const hidden={...i,noPrint:true}
+   assert.equal(summary([i,hidden],data.library).length,2)
+   const yard=data.floors.find(f=>f.id==='yard-175303948')!
+   assert.equal(transfer(data,yard,[hidden])[0].noPrint,true)
+ }
+ assert.equal(groups.size,8)
+ for(const count of groups.values())assert.equal(count,10)
+})
+test('poster perspective maps all four corners to the selected source graphic',()=>{
+ const q:[number,number,number,number,number,number,number,number]=[26,23,133,14,168,177,57,135]
+ const uv=projection(q)
+ for(const [j,[x,y]] of [[0,0],[1,0],[1,1],[0,1]].entries()){
+   const [u,v]=uv(x,y)
+   assert.ok(Math.abs(u*200-q[2*j])<1e-8)
+   assert.ok(Math.abs((1-v)*200-q[2*j+1])<1e-8)
+ }
+ assert.throws(()=>projection([0,0,0,0]))
+})
