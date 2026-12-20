@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --config vite.planner.config.ts",
-    "build": "tsc -p tsconfig.planner.json && vite build --config vite.planner.config.ts",
+    "build": "node scripts/studio-assets.mjs --planner && tsc -p tsconfig.planner.json && vite build --config vite.planner.config.ts",
     "preview": "vite preview",
     "typecheck": "tsc -b",
     "test:marketing": "node --experimental-strip-types --test tests/ad-workspace.test.ts tests/ad-team.test.ts tests/ad-autopilot.test.ts tests/ad-meta-create.test.ts tests/ad-agent.test.ts tests/video-edits.test.ts tests/video-plan.test.ts tests/marketing-flow.test.ts tests/utm-links.test.ts tests/cover-picks.test.ts tests/card-news.test.ts tests/auto-campaign.test.ts tests/creative-report.test.ts tests/publish-kit.test.ts tests/analysis-picks.test.ts tests/seo-agent.test.ts tests/api-agents.test.ts tests/competitor-digest.test.ts tests/marketing.test.ts tests/marketing-save.test.ts tests/marketing-db.test.mjs",

@@ -23,10 +23,12 @@ for(const [name,url,checksum] of files){
    for(const [i,path] of paths.entries())await writeFile(path,data.subarray(i*15000000,(i+1)*15000000))
    ok=true
  }catch(e){console.warn(name,e.message)}
+ if(!ok&&process.argv.includes('--planner'))throw Error('Missing verified '+name)
  if(!ok)console.warn('Client must download verified weights from the upstream source for',name)
 }
 await copyFile('node_modules/typescript/LICENSE.txt',root+'Apache-2.0.txt')
 await writeFile(root+'NOTICE.txt','Depth Anything V2 Small, Apache 2.0 (Depth Anything Authors)\nhttps://huggingface.co/onnx-community/depth-anything-v2-small\nU-2-Net small, Apache 2.0 (Xuebin Qin et al.)\nhttps://github.com/xuebinqin/U-2-Net\nONNX conversion from https://github.com/danielgatis/rembg\nModel weights are distributed unchanged, split only for transport.\n')
+if(process.argv.includes('--planner'))process.exit(0)
 const surfaces=['oak_veneer_01','marble_01','beige_wall_001']
 for(const id of surfaces){
  await Promise.all(['diff','nor_gl','rough'].map(async k=>{

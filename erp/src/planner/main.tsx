@@ -11,6 +11,7 @@ import {CasePhoto} from './photos'
 import './style.css'
 import './experience.css'
 import {Home} from './home'
+import {useCasesLive} from './live'
 import {cases} from './archive'
 import {loadPhotos} from './surfaces'
 import {transfer} from './brief'
@@ -26,6 +27,7 @@ function initial(data:Studio):Project{
 }
 const data=workspace()
 function Planner(){
+ const live=useCasesLive()
  const prefix='wkly-visitor-v1'
  const [hash,navigate]=useState(location.hash)
  const staged=useRef<{key:string;project:Project}|null>(null)
@@ -43,7 +45,7 @@ function Planner(){
    location.hash='draft/'+uid
  }
  const browse=/^#items(?:\/([a-z0-9-]+))?$/.exec(hash)
- if(browse)return <Suspense fallback={<div className="gate">사례 모형 준비 중…</div>}><ItemGallery key={hash} options={data.floors} floor={data.floors.find(f=>f.id===browse[1])||data.floors[0]} post={Number(browse[1])||undefined} close={()=>{location.hash='home'}} apply={(i,f)=>{
+ if(browse)return <Suspense fallback={<div className="gate">사례 모형 준비 중…</div>}><ItemGallery key={hash} live={live} options={data.floors} floor={data.floors.find(f=>f.id===browse[1])||data.floors[0]} post={Number(browse[1])||undefined} close={()=>{location.hash='home'}} apply={(i,f)=>{
     const placed=findSpot(f,{...i,id:crypto.randomUUID()},[])
     if(!placed)return '이 공간에 맞게 규격을 줄이거나 다른 층을 선택하세요.'
     begin({...initial(data),title:f.venue+' 팝업 기획안',intent:'사례 모형을 배치해 공간의 분위기와 방문객 동선을 검토합니다.',floor:f.id,flow:f.flow,blocks:Object.fromEntries(data.floors.map(v=>[v.id,v.id===f.id?[placed]:[]]))})
@@ -56,7 +58,7 @@ function Planner(){
    try{existing=restore(localStorage.getItem(key),data)}catch{/* storage unavailable */}
    const project=existing?.project??(staged.current?.key===key?staged.current.project:hash==='#studio'?initial(data):null)
    if(!project)return <div className="gate"><div className="panel" style={{padding:30}}>이 브라우저에 저장된 기획안을 찾을 수 없습니다. <a href="#home">기획실 홈으로</a></div></div>
-   return <Workspace begin={begin} key={key} data={existing?.data??(project.room?workspace(project.room):data)} storageKey={key} source={project}/>
+   return <Workspace live={live} begin={begin} key={key} data={existing?.data??(project.room?workspace(project.room):data)} storageKey={key} source={project}/>
  }
  return <Home key={hash} data={data} prefix={prefix} hash={hash} start={begin}/>
 }
@@ -66,7 +68,7 @@ function Numeric({label,value,change,min=100,max=6000}:{label:string;value:numbe
  return <label>{label}<input type="number" value={v} min={min} max={max} onChange={e=>set(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}} onBlur={()=>{set(''+value);const n=Math.round(Number(v));if(v&&Number.isFinite(n)&&n!==value)change(Math.min(max,Math.max(min,n)))}}/></label>
 }
 type View='2D'|'나란히'|'3D'
-function Workspace({data,storageKey:key,source,begin}:{begin:(p:Project)=>void;data:Studio;storageKey:string;source:Project}){
+function Workspace({live,data,storageKey:key,source,begin}:{live:ReturnType<typeof useCasesLive>;begin:(p:Project)=>void;data:Studio;storageKey:string;source:Project}){
  const [p,save]=useState(source)
  const [layer,openLayer]=useState<'render'|'gallery'|'items'|'adjust'|'ad'|'onsite'|''>('')
  const [pictures,attach]=useState<Record<string,{src:string;fingerprint:string}>>({})
@@ -258,7 +260,7 @@ function Workspace({data,storageKey:key,source,begin}:{begin:(p:Project)=>void;d
  <p>{p.room?'직접 입력한 치수의 가상 공간입니다.':f.image?(f.approximate?'주요 사용 구역 위주로 표현한 기획용 도면입니다.':'더위클리 도면의 기준 치수로 맞춘 기획용 배치입니다.'):'이전 버전의 예시 평면입니다.'} 실제 시공 전에는 현장 확인이 필요합니다.</p></aside>
  </div></div>
  {notice&&<div role="status" className="toast" key={notice}>{notice}<button onClick={()=>say('')}><X/></button></div>}
- {(layer==='items'||layer==='adjust')&&<Suspense fallback={<div className="veil">사례 모형 준비 중…</div>}><ItemGallery floor={f} edit={layer==='adjust'?current:undefined} close={()=>openLayer('')} apply={i=>{
+ {(layer==='items'||layer==='adjust')&&<Suspense fallback={<div className="veil">사례 모형 준비 중…</div>}><ItemGallery live={live} floor={f} edit={layer==='adjust'?current:undefined} close={()=>openLayer('')} apply={i=>{
    if(layer==='adjust'){
      const problem=check(f,i,base)
      if(problem)return problem+' · 규격을 조정하세요.'

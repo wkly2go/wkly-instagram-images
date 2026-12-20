@@ -49,3 +49,8 @@
  .caseControls label{flex-basis:100%;max-width:none}.measurements{grid-template-columns:auto repeat(3,minmax(0,1fr))}.placeModel .primary{padding:11px 12px;font-size:13px}
  .caseList button>span{padding:7px;font-size:11px}.caseFilters button{font-size:11px;padding:5px 9px}.caseInfo{font-size:11px}
 }
+.feedStatus{display:flex;align-items:center;justify-content:space-between;gap:6px;color:#2b614e;font-size:12px;min-height:22px}
+.feedStatus span{display:flex;align-items:center;gap:7px;font-variant-numeric:tabular-nums}
+.feedStatus span:before{content:"";width:7px;height:7px;border-radius:50%;background:#389565}
+.feedStatus.warn span:before{background:#cd772e}.feedStatus button{padding:4px 9px;font-size:11px;flex-shrink:0}
+.caseList i{position:absolute;left:6px;top:6px;background:#d0f486;border-radius:4px;color:#114131;font-size:11px;font-style:normal;font-weight:700;padding:3px 6px}

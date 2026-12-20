@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState,type PointerEvent} from 'react'
 import {ArrowUpRight,ChevronLeft,ChevronRight,Plus,Box,Search,Rotate3D} from 'lucide-react'
 import {cases,byKind,dimensions,frame,strength,type Capture} from './archive'
+import {refresh,type useCasesLive} from './live'
 import {Layer,FloorSelect} from './catalog'
 import {caseUrl,item,numbers,type Crop,type Floor,type Item} from './geometry'
 import {CasePhoto} from './photos'
@@ -9,11 +10,11 @@ import Turntable from './turntable'
 import './items.css'
 
 const recommended=[175262968,175262982,175262958,175262962,175263013,175263008,175262977,175262949]
-const entries=[...recommended.flatMap(id=>cases.filter(c=>c.post===id)),...cases.filter(c=>!recommended.includes(c.post))]
-const groups=Array.from(new Set(['VMD','인포데스크','사인물','포토스팟','이벤트존','굿즈&기프트','외부파사드','옥외광고',...cases.map(m=>m.group)]))
+const archive=[...recommended.flatMap(id=>cases.filter(c=>c.post===id)),...cases.filter(c=>c.part>=0&&!recommended.includes(c.post))]
+const categories=()=>Array.from(new Set(['VMD','인포데스크','사인물','포토스팟','이벤트존','굿즈&기프트','외부파사드','옥외광고',...cases.map(m=>m.group)]))
 const norm=(v:string)=>v.toLowerCase().normalize('NFC').replace(/[\s·&+_-]/g,'')
 const pageSize=20
-type Props={floor:Floor;options?:Floor[];post?:number;edit?:Item;apply:(i:Item,f:Floor)=>string;close:()=>void}
+type Props={live:ReturnType<typeof useCasesLive>;floor:Floor;options?:Floor[];post?:number;edit?:Item;apply:(i:Item,f:Floor)=>string;close:()=>void}
 
 function Original({model,source,adjust}:{model:Capture;source:Item;adjust:(value?:Crop)=>void}){
  const start=useRef<number[]>(),[draft,set]=useState<Crop>()
@@ -39,7 +40,9 @@ function Original({model,source,adjust}:{model:Capture;source:Item;adjust:(value
    {selection&&<span className={draft||source.crop?'manual':''} style={{left:selection[0]/1.28+'%',top:selection[1]/1.28+'%',width:(selection[2]-selection[0])/1.28+'%',height:(selection[3]-selection[1])/1.28+'%'}}/>}
  </div>
 }
-export default function ItemGallery({floor,options,post,edit,apply,close}:Props){
+export default function ItemGallery({live,floor,options,post,edit,apply,close}:Props){
+ const entries=[...cases.filter(c=>c.part<0),...archive]
+ const groups=categories()
  const first=(edit?byKind.get(edit.k):cases.find(c=>c.post===post))||entries[0]
  const [target,choose]=useState(floor),[group,filter]=useState(''),[q,query]=useState('')
  const [page,change]=useState(()=>Math.max(0,Math.floor(entries.indexOf(first)/pageSize))),[model,select]=useState(first)
@@ -102,10 +105,14 @@ export default function ItemGallery({floor,options,post,edit,apply,close}:Props)
  const content=<div className={'caseLayout'+(edit?' onlyDetail':focus?' hasFocus':'')}>
  {!edit&&<section className="caseCatalog">
    <div className="caseSearch"><Search/><input type="search" placeholder="브랜드, 종류, 게시물 번호 검색" aria-label="아이템 사례 검색" value={q} onChange={e=>{query(e.target.value);jump(0)}}/><strong>{numbers(results.length)}건</strong></div>
+   <div className={'feedStatus'+(live.warning?' warn':'')} role="status">
+    <span>{live.label}{live.added>0?' · 새 모형 '+live.added+'건':''}</span>
+    <button onClick={()=>void refresh()} disabled={live.busy} title="30초마다 자동 확인">지금 확인</button>
+   </div>
    <div className="caseFilters">{['',...groups].map(t=><button key={t} aria-pressed={t===group} onClick={()=>{filter(t);jump(0)}}>{t||'전체'}</button>)}</div>
    <div ref={scroller} className="caseList">{results.slice(page*pageSize,(page+1)*pageSize).map(c=>
      <button key={c.post} title={c.brand+' · '+c.post} aria-label={c.brand+' '+c.group+' '+c.post} aria-pressed={model===c} onClick={()=>inspect(c)}>
-       <div><CasePhoto model={c}/><strong>{c.group}</strong></div><span>{c.brand}</span></button>)}
+       <div><CasePhoto model={c}/>{c.part<0&&<i>신규</i>}<strong>{c.group}</strong></div><span>{c.brand}</span></button>)}
     {!results.length&&<p>검색 결과가 없습니다. <button onClick={()=>{query('');filter('');jump(0)}}>전체 보기</button></p>}
    </div>
    <div className="caseNav"><button onClick={()=>jump(0)} disabled={!page}>처음</button><button aria-label="이전 사례" onClick={()=>jump(page-1)} disabled={!page}><ChevronLeft/></button>

@@ -1,1 +1,1 @@
-{"extends":"./tsconfig.json","include":["src/planner","functions/api/planner.ts"],"compilerOptions":{"resolveJsonModule":true,"noEmit":true}}
+{"extends":"./tsconfig.json","include":["src/planner","functions/api/planner.ts","functions/api/popup-feed.ts"],"compilerOptions":{"resolveJsonModule":true,"noEmit":true}}

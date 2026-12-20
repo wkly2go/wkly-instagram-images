@@ -44,7 +44,7 @@ function profile(mask:Float32Array,c:Capture){
 }
 async function read(c:Capture){
  const file=files['./surface'+String(c.part).padStart(2,'0')+'.ts']
- const encoded=(await file())[c.post]
+ const encoded=c.encoded||(await file())[c.post]
  const bytes=Uint8Array.from(atob(encoded),s=>s.charCodeAt(0))
  const decompressed=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'))
  const data=new Uint8Array(await new Response(decompressed).arrayBuffer())

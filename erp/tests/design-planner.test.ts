@@ -161,3 +161,41 @@ test('every venue has a linked image, a usable ad quad and room for a valid plan
    assert.equal(manifest(data,[{id:f.id,items:restored.project.blocks[f.id]}])[0].quantities.length,3)
  }
 })
+
+import {newest,photoPath,processed} from '../src/planner/watch.ts'
+import {field} from '../src/planner/early.ts'
+test('skip notices until ordinary items, resolve the real photo, deduplicate, stop on known tail',async()=>{
+ const page=(n:number,posts:number[],pin:boolean)=>posts.map(id=>
+   '<a href="?bmode=view&idx='+id+'"><div>https://cdn.imweb.me/thumbnail/20261025/'+(id===2005?'10c90c8269554':'abcdef00'+id)+'.jpg</div>'+
+   '<div class="title title-block"><em class="notice-block" style="display: '+(pin?'':'none')+'">공지</em><span><em>VMD</em></span>테스트 &amp; 확인<!-- --></div></a>').join('')+
+   '<ul class="pagination"><li class="active"><a href="?page='+n+'">'+n+'</a></li><a href="?page='+(n+1)+'">next</a></ul>'
+ const calls:string[]=[]
+ const read=async(q:string)=>{
+   calls.push(q)
+   if(q==='bmode=view&idx=2005')return "<div class='board_txt_area fr-view'><img src=\"https://cdn.imweb.me/upload/S1234568/aabbccddee.jpg\"><table>"
+   const n=Number(q.slice(5))
+   return page(n,n<4?[1000+n]:[2005,2005,2004,2003,2002,2001],n<4)
+ }
+ const feed=await newest(new Set([1001,1002,1003,2003,2002,2001]),read)
+ assert.deepEqual(calls,['page=1','page=2','page=3','page=4','bmode=view&idx=2005'])
+ assert.deepEqual(feed.items.map(c=>c.post),[2005,2004])
+ assert.equal(feed.items[0].img,'upload/S1234568/aabbccddee.jpg')
+ assert.equal(feed.items[0].brand,'테스트 & 확인')
+ assert.equal(feed.incomplete,false)
+ await assert.rejects(newest(new Set(),async()=>'<h1>not a listing</h1>'))
+ for(const path of ['https://invalid.test/image.jpg','thumbnail/20261025/../abc.jpg','thumbnail/20261025/10c90c8269554.png'])assert.equal(photoPath(path),false)
+})
+test('immediate profile matches the shared format and rejects unsafe bounds',()=>{
+ const z=new Uint8Array(128*128),mask=new Uint8Array(z.length)
+ for(let y=0;y<128;y++)for(let x=0;x<128;x++){
+   z[y*128+x]=x*2
+   if(x>=15&&x<85&&y>=10&&y<100)mask[y*128+x]=255
+ }
+ const result=field(128,128,mask,z)
+ assert.equal(result.out.length,5184)
+ assert.deepEqual(result.box,[15,10,85,100])
+ assert.equal(result.out[3136+40*16+4],255)
+ const base={post:8911111,img:'thumbnail/20261025/aabbccddee.jpg',group:'VMD',brand:'Test',aspect:.75,box:result.box,encoded:'eJw='}
+ assert.ok(processed(base))
+ for(const invalid of [{box:[0,0,129,64]},{img:'file:///test'},{encoded:'!'}])assert.ok(!processed({...base,...invalid}))
+})
