@@ -18,3 +18,25 @@
 .sd-x { grid-column: 3; grid-row: 1; display: inline-flex; padding: 2px; border: 0; background: none; color: var(--tx-sub); cursor: pointer; }
 .sd-empty, .sd-more { padding-top: 2px; }
 .sd-more { align-self: flex-start; }
+
+/* 차수 이력 (2026-12-20 · 견적 · 계약 보관 표를 화면에): 제목마다 최신 차수 한 줄 + 이전 차수 접기.
+   한 줄 = 차수(누르면 열림) | 공급가(오른쪽 · 한 덩어리) / 날짜 · 메모(두 줄까지) | 상태 고르기 — 색은 토큰만 */
+.sd-ver { display: grid; gap: 4px; padding: 4px 0 2px; border-top: 1px solid var(--fx-stroke); }
+.sd-ver-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.sd-ver-h b { font-weight: 600; color: var(--tx-title); white-space: nowrap; }
+.sd-vg { display: grid; gap: 2px; padding-top: 3px; border-top: 1px solid var(--v8-line); }
+.sd-vt { font-weight: 600; color: var(--tx-body); }
+.sd-vr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 1px 8px; padding: 2px 0; }
+.sd-vname { justify-self: start; min-width: 0; padding: 0; text-align: left; color: var(--tx-body); font-family: var(--mono); text-decoration: underline; text-underline-offset: 3px; }
+.sd-vr.latest .sd-vname { color: var(--tx-title); font-weight: 600; }
+.sd-vamt { font-family: var(--mono); font-weight: 600; color: var(--tx-title); white-space: nowrap; text-align: right; }
+.sd-vr:not(.latest) .sd-vamt { font-weight: 400; color: var(--tx-body); }
+.sd-vmeta { min-width: 0; color: var(--tx-sub); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.sd-vst { justify-self: end; align-self: start; height: 26px; max-width: 100%; padding: 0 4px; border: 1px solid var(--fx-stroke-strong); border-radius: 4px; background: var(--nm-face); color: var(--tx-body); font: inherit; }
+.sd-vr.off :is(.sd-vname, .sd-vamt) { color: var(--tx-sub); text-decoration: line-through; }
+.sd-vsum { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 12px; padding-top: 4px; border-top: 1px solid var(--v8-line); color: var(--tx-sub); }
+.sd-vsum span { white-space: nowrap; }
+.sd-vsum b { font-family: var(--mono); font-weight: 600; color: var(--tx-title); }
+@media (pointer: coarse) { .sd-vst { height: 34px; } }
+
+.sd-vg > .sd-more { justify-self: start; }

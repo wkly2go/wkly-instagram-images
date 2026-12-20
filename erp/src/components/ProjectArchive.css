@@ -23,3 +23,5 @@
 .parc-lesson .link-btn { justify-self: start; }
 .parc-acts { display: flex; justify-content: flex-end; gap: 6px; }
 .parc-add { justify-self: start; }
+/* 마감 점검 전 (2026-12-20): 완료했지만 받을 돈 · 계산서 · 참고할 점을 아직 확인하지 않은 프로젝트 */
+.parc-name a.parc-open { font-weight: 400; color: var(--tx-sub); border: 1px solid var(--fx-stroke-strong); border-radius: 4px; padding: 0 5px; white-space: nowrap; }

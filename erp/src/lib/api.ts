@@ -1,4 +1,5 @@
 import type { BuildStats, CapabilityResult } from './capability'
+import type { DocVersion, DocVersionStatus } from './submitDocs'
 import type { TimelineItem } from './projectTimeline'
 import type { BankQuestion, BankQuestionDraft, InterviewFile, InterviewForm, InterviewFormPatch } from './interviewForms'
 import type { SalesStrategyApi } from './salesStrategy'
@@ -638,6 +639,9 @@ export interface Api extends SalesStrategyApi, SalesApi, GrowthApi, SalesReportA
   /** 저장한 문서 id 를 돌려줌 (체험 모드는 null) */
   addProjectDoc(row: { project_id: string; kind: ProjectDoc['kind']; name: string; url: string }): Promise<string | null>
   removeProjectDoc(id: string): Promise<void>
+  /** 견적 · 계약 차수 기록 (project_documents — 제목 · 차수 · 상태 · 공급가 · 드라이브 주소 · 2026-12-20 화면에 보임) */
+  listProjectDocuments(projectId: string): Promise<DocVersion[]>
+  setProjectDocumentStatus(id: string, status: DocVersionStatus): Promise<void>
   /** 협력업체 통장사본 (업체 기억 payee_book · 키 = payeeKey(업체 이름)) */
   listPayeeBankbooks(): Promise<Record<string, { url: string; name: string | null }>>
   setPayeeBankbook(payee: string, url: string | null, name: string | null): Promise<void>

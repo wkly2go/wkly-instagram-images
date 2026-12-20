@@ -1,4 +1,5 @@
 import type { CapabilityResult } from './capability'
+import type { DocVersion } from './submitDocs'
 import { getCompany } from './company'
 import { createSupabaseSalesStrategyApi } from './salesStrategyApi'
 import { createSupabaseDesignApi } from './designApi'
@@ -1665,6 +1666,15 @@ export function createSupabaseApi(url: string, key: string): Api {
     },
     async removeProjectDoc(id) {
       const { error } = await sb.from('project_docs').delete().eq('id', id)
+      if (error) throw new ApiError(error.message)
+    },
+    async listProjectDocuments(projectId) {
+      const { data, error } = await sb.from('project_documents').select('id, project_id, kind, title, version, doc_date, amount_supply, status, url, drive_id, note, is_latest, created_at').eq('project_id', projectId).order('doc_date', { ascending: false }).limit(300)
+      if (error) throw new ApiError(error.message)
+      return (data ?? []) as DocVersion[]
+    },
+    async setProjectDocumentStatus(id, status) {
+      const { error } = await sb.from('project_documents').update({ status }).eq('id', id)
       if (error) throw new ApiError(error.message)
     },
     async listPayeeBankbooks() {

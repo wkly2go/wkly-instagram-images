@@ -357,6 +357,9 @@ export interface Project {
   division?: Division
   /** 끝난 프로젝트 카드: 다음에 참고할 점 (2026-12-19) */
   lessons?: string | null
+  /** 마감 점검을 확인한 시각 · 사람 (2026-12-20 · 비어 있으면 완료 프로젝트에 '마감 점검' 칸이 뜸 · 완료에서 다른 상태로 되돌리면 서버가 비움) */
+  closeout_at?: string | null
+  closeout_by?: string | null
   created_by: string | null
   created_at: string
   updated_at: string
