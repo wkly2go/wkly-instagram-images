@@ -8,12 +8,15 @@ const baseline=new Set(records.map(r=>r[0]))
 const safe={'X-Robots-Tag':'noindex, noarchive','X-Content-Type-Options':'nosniff','Cache-Control':'no-store'}
 const pending=new Map<string,Promise<string>>()
 async function feed(mode:string){
- const signal=AbortSignal.timeout(24000)
+ const controller=new AbortController()
+ const clock=setTimeout(()=>controller.abort(),22000)
  const get=async(url:string)=>{
-   const result=await fetch(url,{signal,redirect:'error',credentials:'omit'})
-   if(!result.ok||Number(result.headers.get('content-length'))>8000000)throw Error('upstream')
+   const result=await fetch(url,{redirect:'manual',signal:controller.signal}).catch(()=>{throw Error('network')})
+   if(!result.ok)throw Error('remote-'+result.status)
+   if(Number(result.headers.get('content-length'))>8000000)throw Error('size')
    return result
  }
+ try{
  if(mode==='models'){
    const data=await (await get(snapshot)).json() as {version:number;items:Processed[]}
    if(data.version!==1||!Array.isArray(data.items)||!data.items.every(processed))throw Error('data')
@@ -27,6 +30,7 @@ async function feed(mode:string){
    return a>=0&&b>a?html.slice(a,html.indexOf('</ul>',b)+5):html
  })
  return JSON.stringify({...result,checked:Date.now(),version:1})
+ }finally{clearTimeout(clock)}
 }
 export async function onRequest({request,waitUntil}:{request:Request;waitUntil:(p:Promise<unknown>)=>void}){
  const url=new URL(request.url)
@@ -44,5 +48,9 @@ export async function onRequest({request,waitUntil}:{request:Request;waitUntil:(
    const raw=await work
    if(cache)waitUntil(cache.put(key,new Response(raw,{headers:{'Cache-Control':'public, max-age='+(mode==='models'?60:23)}})).catch(()=>{}))
    return new Response(raw,{headers:{...safe,'Content-Type':'application/json'}})
- }catch{return Response.json({retry:true},{status:503,headers:safe})}
+ }catch(e){
+   const msg=e instanceof Error?e.message:''
+   const issue=/^(network|remote-[0-9]{3}|size|data|scope|page|layout|listing)$/.test(msg)?msg:'runtime'
+   return Response.json({retry:true,issue},{status:503,headers:safe})
+ }
 }
