@@ -2,10 +2,12 @@ import {createRoot} from 'react-dom/client'
 import {useState,useEffect,useRef,lazy,Suspense,type FormEvent} from 'react'
 import {Box,ArrowUpRight,ChevronRight,MousePointer2,Copy,RotateCw,Trash2,Undo2,Redo2,FileDown,Layers,Save,Move,LogOut,MapPin,Plus,Scan,Check,X,LockKeyhole,BookOpen,LayoutGrid} from 'lucide-react'
 import {client,request} from './client'
-import {check,materials,size,item,findSpot,venueUrl,caseUrl,permittedItem,type Floor,type Item,type Project} from './geometry'
+import {check,materials,size,item,findSpot,venueUrl,caseUrl,type Floor,type Item,type Project} from './geometry'
 import type {Studio} from './service'
 import {Plan} from './plan'
 import './style.css'
+import {Home} from './home'
+import {readProject,transfer} from './brief'
 const Preview=lazy(()=>import('./view'))
 const Report=lazy(()=>import('./report'))
 type Login={id:string;studio:Studio}
@@ -29,12 +31,12 @@ function LoginPage(){
     await authorize()
   }catch{fail('인트라넷 계정과 네트워크 연결을 확인해 주세요.');wait(false)}
  }
- if(login)return <Workspace key={login.id} data={login.studio} id={login.id} exit={()=>{set(undefined);void client.auth.signOut({scope:'local'})}}/>
+ if(login)return <Planner key={login.id} data={login.studio} id={login.id} exit={()=>{set(undefined);void client.auth.signOut({scope:'local'})}}/>
  return <div className="gate"><div className="signin">
   <section><Wordmark/><div className="heroText"><div className="eyebrow">SPACE　 /　 ITEMS　 /　 PROPOSAL</div>
     <h1>우리 브랜드가<br/>머무는 공간.</h1><p>공간을 고르고 집기를 배치해<br/>나만의 팝업 기획서를 만드세요.</p></div>
     <svg className="art" viewBox="0 0 400 190" aria-hidden><g fill="none" stroke="#c0e762" strokeWidth="1.5"><path d="M20 103L166 35 383 110 238 179Z M20 103v-30L166 5l217 75v30M166 5v30M35 110l145-70m-106 83L220 54m-103 84L264 69m-106 84L306 84m-108 83L348 99M56 86l217 76M93 69l217 76M129 52l217 76" opacity=".5"/><g fill="#143e34"><path d="M84 90l42-20 83 30-42 20zM84 90v-39l42-20 83 30v39L167 120 84 90M84 51l83 30 42-20M167 81v39"/><path d="M223 135V82c0-42 65-66 65-25v47zM223 135l-9-4V78c0-36 46-60 66-41"/><path d="M292 115v-34h43v34c-1 11-41 11-43 0Z"/><ellipse cx="313.5" cy="81" rx="21.5" ry="8"/></g></g></svg>
-  </section><form onSubmit={submit}><span className="flag"><LockKeyhole size={13}/>직원 전용 시험 환경</span><h2>기획실 로그인</h2><p>기존 인트라넷 계정으로 시작합니다.</p>
+  </section><form onSubmit={submit}><span className="flag"><LockKeyhole size={13}/>직원 전용 시험 환경</span><h2>기획실 로그인</h2><p>인트라넷 계정으로 로그인하면 세 가지 기획 예시와 2D·3D 편집기가 열립니다.</p>
    <label>회사 이메일<input type="email" name="email" required autoComplete="username" placeholder="name@thewklyn.com"/></label>
    <label>비밀번호<input type="password" autoComplete="current-password" required name="password" placeholder="비밀번호 입력"/></label>
    {err&&<div className="alert" role="alert">{err}</div>}
@@ -45,16 +47,34 @@ function LoginPage(){
 function initial(data:Studio):Project{
  return {revision:1,floor:data.floors[0].id,title:'봄 신제품 체험 팝업',intent:'처음 방문한 고객이 제품을 직접 체험하고, 자신에게 맞는 한 가지를 발견하도록 합니다.',flow:data.floors[0].flow,blocks:data.examples}
 }
-function restore(key:string,data:Studio):Project{
- try{
-  const p=JSON.parse(localStorage.getItem(key)||'null')
-  if(!p||p.revision!==1||!data.floors.some(f=>f.id===p.floor)||![p.title,p.intent,p.flow].every(t=>typeof t==='string'&&t.length<=500))throw Error()
-  for(const f of data.floors){
-    const a:Item[]=p.blocks[f.id]
-    if(!Array.isArray(a)||a.length>data.features.limit||a.some(i=>!permittedItem(i,data.library)||check(f,i,a))||new Set(a.map(i=>i.id)).size!==a.length)throw Error()
-  }
-  return p
- }catch{return initial(data)}
+function stored(key:string,data:Studio){
+ try{return readProject(localStorage.getItem(key),data)}catch{return null}
+}
+function Planner({data,id,exit}:{data:Studio;id:string;exit:()=>void}){
+ const prefix='wkly-planner-v1-'+data.plan+'-'+id
+ const [hash,navigate]=useState(location.hash)
+ const staged=useRef<{key:string;project:Project}|null>(null)
+ useEffect(()=>{
+   function next(){
+     if(!location.hash.startsWith('#draft/'))staged.current=null
+     navigate(location.hash);window.scrollTo(0,0)
+   }
+   window.addEventListener('hashchange',next)
+   return ()=>window.removeEventListener('hashchange',next)
+ },[])
+ function begin(project:Project){
+   const uid=crypto.randomUUID(),key=prefix+'-draft-'+uid
+   staged.current={key,project}
+   location.hash='draft/'+uid
+ }
+ const match=/^#draft\/([a-f0-9-]{36})$/.exec(hash)
+ if(hash==='#studio'||match){
+   const key=match?prefix+'-draft-'+match[1]:prefix
+   const project=stored(key,data)??(staged.current?.key===key?staged.current.project:match?null:initial(data))
+   if(!project)return <div className="gate"><div className="panel" style={{padding:30}}>이 브라우저에 저장된 기획안을 찾을 수 없습니다. <a href="#home">기획실 홈으로</a></div></div>
+   return <Workspace key={key} data={data} storageKey={key} source={project} exit={exit}/>
+ }
+ return <Home key={hash} data={data} prefix={prefix} hash={hash} start={begin} exit={exit}/>
 }
 function Numeric({label,value,change,min=100,max=6000}:{label:string;value:number;change:(n:number)=>void;min?:number;max?:number}){
  const [v,set]=useState(''+value)
@@ -62,9 +82,9 @@ function Numeric({label,value,change,min=100,max=6000}:{label:string;value:numbe
  return <label>{label}<input type="number" value={v} min={min} max={max} onChange={e=>set(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}} onBlur={()=>{set(''+value);const n=Math.round(Number(v));if(v&&Number.isFinite(n)&&n!==value)change(Math.min(max,Math.max(min,n)))}}/></label>
 }
 type View='2D'|'나란히'|'3D'
-function Workspace({data,id,exit}:{data:Studio;id:string;exit:()=>void}){
- const key='wkly-planner-v1-'+data.plan+'-'+id
- const [p,save]=useState(()=>restore(key,data))
+function Workspace({data,storageKey:key,source,exit}:{data:Studio;storageKey:string;source:Project;exit:()=>void}){
+ const [p,save]=useState(source)
+ const [previous,prior]=useState('')
  const [selected,select]=useState(''),[view,mode]=useState<View>(()=>innerWidth>1160&&data.features.three?'나란히':'2D')
  const [refPic,reference]=useState(false),[put,point]=useState(false),[report,open]=useState(false)
  const [notice,say]=useState(''),[storage,state]=useState('이 기기에 저장'),[confirm,ask]=useState(false)
@@ -76,7 +96,7 @@ function Workspace({data,id,exit}:{data:Studio;id:string;exit:()=>void}){
  const current=items.find(i=>i.id===selected)
  const model=(i:Item)=>data.library.find(m=>m.k===i.k)!
  const err=draft?check(f,draft,base):''
- const persist=()=>{try{localStorage.setItem(key,JSON.stringify(p));state('이 기기에 저장됨')}catch{state('저장 공간을 확인하세요')}}
+ const persist=()=>{try{localStorage.setItem(key,JSON.stringify(p));state('이 기기에 저장됨')}catch{state('저장 실패 · 공간 확인')}}
  useEffect(persist,[p])
  useEffect(()=>{if(notice){const t=setTimeout(()=>say(''),3900);return ()=>clearTimeout(t)}},[notice])
  const reset=()=>{moving.current=null;show(null);point(false)}
@@ -100,7 +120,9 @@ function Workspace({data,id,exit}:{data:Studio;id:string;exit:()=>void}){
  function switchFloor(to:Floor){
    if(f.id===to.id)return
    reset();choose('');reference(false);ask(false);past.current=[];next.current=[]
-   save({...p,floor:to.id,flow:p.flow===f.flow?to.flow:p.flow})
+   if(base.length)prior(f.id)
+   const title=p.title.startsWith(f.venue+' ')?to.venue+p.title.slice(f.venue.length):p.title
+   save({...p,title,floor:to.id,flow:p.flow===f.flow?to.flow:p.flow})
  }
  function add(source:Item){
    if(base.length>=data.features.limit){say('이용 가능한 집기 수는 층별 '+data.features.limit+'개입니다.');return}
@@ -137,10 +159,11 @@ function Workspace({data,id,exit}:{data:Studio;id:string;exit:()=>void}){
    window.addEventListener('keydown',keyboard);return ()=>window.removeEventListener('keydown',keyboard)
  })
  const venues=data.floors.filter((x,j,a)=>a.findIndex(v=>v.post===x.post)===j)
+ const from=data.floors.find(v=>v.id===previous&&p.blocks[v.id].length)||data.floors.find(v=>v.id!==p.floor&&p.blocks[v.id].length)
  const over=f.id==='d1'?'최저 2,030 mm':f.maxH.toLocaleString('ko-KR')+' mm'
  const ref=!!current&&data.plan==='staff'&&model(current).img
  return <main>
- <header><Wordmark/><span className="flag"><LockKeyhole/>{data.features.label}</span>
+ <header><a className="backHome" href="#home" onClick={e=>{if(storage.includes('실패')&&!window.confirm('저장 공간이 부족해 작업이 저장되지 않았습니다. 그래도 이동할까요?'))e.preventDefault()}}>← 기획실 홈</a><Wordmark/><span className="flag"><LockKeyhole/>{data.features.label}</span>
    <div className="end"><button onClick={()=>{persist();say('현재 기기의 저장 상태를 확인했습니다.')}}><Save/>{storage}</button><button onClick={exit} title="로그아웃" aria-label="로그아웃"><LogOut/></button></div>
  </header>
  <div className="app">
@@ -155,7 +178,7 @@ function Workspace({data,id,exit}:{data:Studio;id:string;exit:()=>void}){
   <div className="floors">{data.floors.filter(x=>x.post===f.post).map(x=><button className={x.id===f.id?'on':''} key={x.id} onClick={()=>switchFloor(x)}>{x.name} · {p.blocks[x.id].length}개</button>)}</div>
   <p>{f.area}　·　층고 {over}</p>
   <div className="divider"/>
-  <h3><LayoutGrid/>아이템 <small>9종</small></h3><p>선택하면 빈자리에 하나씩 추가됩니다.</p>
+  <h3><LayoutGrid/>아이템 <small>{data.library.length}종</small></h3><p>선택하면 빈자리에 하나씩 추가됩니다.</p>
   <div className="catalog">{data.library.map((m,j)=><button key={m.k} title={size(m)+' mm'} onClick={()=>add(item(m,'add',f.width*f.scale/2,f.height*f.scale/2))}>
   <div className={'tile t'+j}><svg viewBox="0 0 90 54" fill="none" stroke="#293f38" strokeLinejoin="round" strokeWidth="1.3"><ellipse cx="45" cy="45" rx="31" ry="5" fill="#162618" opacity=".07" stroke="none"/><path fill={materials[m.mat].color} d={icons[j]}/><path d={details[j]}/></svg><Plus/></div>{m.name}</button>)}</div>
  </aside>
@@ -169,6 +192,10 @@ function Workspace({data,id,exit}:{data:Studio;id:string;exit:()=>void}){
     <button onClick={()=>ask(true)} aria-label="배치 다시 시작">다시 시작</button>
    </div>
   </div>
+  {!base.length&&from&&<div className="copy-plans"><button onClick={()=>{
+    try{commit(transfer(data,f,p.blocks[from.id]));say('집기 규격과 마감을 유지했습니다. 새 공간에서 위치를 확인하세요.')}
+    catch(e){say((e as Error).message)}
+  }}><Copy/>{from.venue} {from.name} 집기 {p.blocks[from.id].length}개 가져오기</button></div>}
   {confirm&&<div className="alert row">현재 층만 변경합니다.<button onClick={()=>{commit(data.examples[f.id]);choose('');ask(false)}}>예시 복원</button><button onClick={()=>{commit([]);choose('');ask(false)}}>비우기</button><button onClick={()=>ask(false)}>취소</button></div>}
   <div className={'display '+(view==='나란히'?'split':'')}>
    {view!=='3D'&&<div className="pane flat">

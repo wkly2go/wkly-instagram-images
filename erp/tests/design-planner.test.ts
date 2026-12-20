@@ -93,3 +93,47 @@ test('independent permissions, no raw reference pictures or uncleared venues for
    assert.equal(workspace('plus').floors.length,0)
  }finally{delete grants.a1}
 })
+
+import {arrangement,editorial,parseStart,stories,readProject,transfer} from '../src/planner/brief.ts'
+test('each story opens only its three selected items on the correct floor, then round trips into the PDF manifest',()=>{
+ const data=workspace('staff')
+ for(const s of stories){
+  const f=data.floors.find(x=>x.id===s.floor)!
+  const kinds=s.steps.map(v=>v[0])
+  const seed=arrangement(data,f,kinds)
+  assert.deepEqual(seed.map(v=>v.k),kinds)
+  seed[0]={...seed[0],x:seed[0].x+10}
+  const p=editorial(data,s,f,seed)
+  assert.deepEqual(readProject(JSON.stringify(p),data),p)
+  assert.equal(Object.values(p.blocks).flat().length,3)
+  assert.deepEqual(data.examples[f.id].find(i=>i.k===seed[0].k)!.x+10,p.blocks[f.id][0].x)
+  assert.equal(manifest('staff',[{id:f.id,items:p.blocks[f.id]}])[0].quantities.length,3)
+ }
+})
+test('cross-story picks preserve counts across all floors without modifying the original',()=>{
+ const data=workspace('staff'),kinds=models.map(m=>m.k)
+ for(const f of floors){
+  const list=arrangement(data,f,[...kinds,'photo','island'])
+  assert.equal(list.length,11)
+  const before=JSON.stringify(list)
+  const target=f===a?d:a
+  const copied=transfer(data,target,list)
+  assert.equal(before,JSON.stringify(list))
+  assert.deepEqual(summary(copied,models),summary(list,models))
+  assert.equal(manifest('staff',[{id:target.id,items:copied}])[0].quantities.length,9)
+ }
+ assert.throws(()=>transfer(data,d,[{...sign,h:2200}]))
+})
+test('article links pass a bounded allowlist, no identity or capability overrides',()=>{
+ const data=workspace('staff')
+ const q=parseStart('#pick?topic=goods&floor=a2&items=desk,unknown,photo,desk&plan=plus',data)
+ assert.equal(q.topic.id,'goods')
+ assert.equal(q.floor.id,'a2')
+ assert.deepEqual(q.picks,['desk','photo','desk'])
+ const limited={...data,features:workspace('free').features,floors:[d]}
+ const restricted=parseStart('#pick?topic=photo&floor=a2&items='+Array(70).fill('desk').join(','),limited)
+ assert.equal(restricted.floor.id,'d1')
+ assert.equal(restricted.picks.length,5)
+ assert.throws(()=>arrangement(limited,d,Array(6).fill('desk')))
+ assert.equal(readProject('{}',data),null)
+})
