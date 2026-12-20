@@ -17,6 +17,7 @@ const WKEntry=(()=>{
    document.getElementById('cloudBar')?.remove()
    const main=document.getElementById('main')
    if(!main)return
+   WKVisitor.bindPortal(main,route)
    const bar=document.createElement('aside')
    bar.className='wrap cloudBar'
    bar.id='cloudBar'
@@ -24,20 +25,16 @@ const WKEntry=(()=>{
    const post=article?.id||(d?new URL(d.url).searchParams.get('idx'):'')
    const valid=/^[1-9]\d{1,9}$/.test(post)
    if(route==='home'){
-     bar.innerHTML='<div><b>시험판</b><span>로그인 없이 공간을 고르고 도면에 아이템을 놓아보세요.</span></div><a class="cloudJump" href="#studio">팝업 기획실 체험 →</a>'
-   }else if(route==='studio'){
-     bar.innerHTML='<div><b>3D</b><span>공간 28곳에서 사진 합성, 조명과 렌더링을 체험해 보세요.</span></div>'+jump(site(),'공간 사진에 배치하기')
+     bar.innerHTML='<div><b>시험판</b><span>팝업 목적을 고르면 공간과 아이템을 추천해 드려요.</span></div><a class="cloudJump" href="#studio">팝업 기획실 체험 →</a>'
    }else if(route==='layout'){
      bar.innerHTML='<div><b>3D</b><span>현재 층의 배치를 새 탭에서 확인하세요. 변경사항은 별도 사본에 저장됩니다.</span></div><a id="cloudPlan" class="cloudJump" target="_blank" rel="noopener noreferrer">현재 층 3D로 열기 ↗</a>'
-   }else if(page==='items'&&valid){
-     bar.innerHTML='<div><b>3D</b><span>선택한 아이템을 공간 사진에 놓아보세요.</span></div><div><select aria-label="미리 볼 공간과 층"><option value="">기획실에서 공간 선택</option>'+Object.entries(locationsLab).map(([key,f])=>'<option value="'+key+'">'+esc(f.label)+'</option>').join('')+'</select>'+jump(site({post}),'이 아이템으로 열기')+'</div>'
-     bar.querySelector('select').onchange=e=>{
-       const floor=e.target.value
-       bar.querySelector('a').href=site(floor?{post,space:locationsLab[floor].src,floor}:{post})
-     }
+   }else if(page==='items'&&valid&&visitorBridge.catalog.byPost.has(Number(post))){
+     bar.innerHTML='<div><b>팝업 기획실</b></div><a class="cloudJump" href="#studio/item/'+post+'">이 아이템 놓기 →</a>'
    }else if(page==='space'&&valid||route==='maison'||route==='den'){
      const space=route==='maison'?locationsLab.a1.src:route==='den'?locationsLab.d1.src:post
-     bar.innerHTML='<div><b>3D</b><span>공간 사진과 도면에서 직접 확인하세요.</span></div>'+jump(site({space}),'이 공간으로 열기')
+     const floor=WKDesign.floors.find(f=>String(f.post)===String(space))
+     bar.innerHTML=floor?'<div><b>팝업 기획실</b></div><a class="cloudJump" href="#studio/floor/'+floor.id+'">이 공간에 배치하기 →</a>':
+       '<div><b>3D</b></div>'+jump(site({space}),'공간 사진에 배치하기')
    }else if(route==='space'||route==='items'){
      bar.innerHTML='<div><b>3D</b><span>공간과 아이템을 조합해 보세요.</span></div>'+jump(route==='items'?'/#items':site(),route==='items'?'대표 모델 80종 보기':'공간 사진에 배치하기')
    }else return

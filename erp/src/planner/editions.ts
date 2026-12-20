@@ -60,8 +60,19 @@ export const editions:Edition[]=[
    const {box,print,frame,cabinet,displays,sides,base,trim}=k
    cabinet(42,94)
    box('상부 진열 단',base,96,13,46,0,51,-23)
-   displays(6,58,12,-21)
-   displays(9,45,8,22)
+   if(!k.detail){
+     displays(6,58,12,-21)
+     displays(9,45,8,22)
+   }else{
+     for(const [n,y,z] of [[6,58,-21],[9,45,22]])for(let j=0;j<n;j++){
+       const x=((j+.5)/n-.5)*82
+       const h=j%3===0?13:j%3===1?9:11
+       k.drum('용기',k.white,4.8,h,11.3,x,y+h/2,z)
+       k.drum('용기 뚜껑',j%3===0?base:trim,4.1,1.5,9.65,x,y+h+.75,z)
+       k.drum('용기 라벨',j%2?base:trim,4.83,1.7,11.36,x,y+h*.62,z)
+       k.box('라벨 문자',k.dark,2.9,.38,.1,x,y+h*.63,z+5.72)
+     }
+   }
    frame(53,22,5,-18,82,-43,[34,25,98,17,98,35,34,44])
    for(const s of sides)box('간판 지주',trim,2,17,3,s*19-18,64,-43)
    k.cutout([162,213,160,199,169,184,179,179,178,166,193,164,206,166,207,179,224,190,236,205,237,226,226,247,227,253,213,254,207,248,189,255,169,246],31,43,4,27,78,-35)

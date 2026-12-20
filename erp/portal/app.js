@@ -240,13 +240,13 @@ ${inquiry?`<label>문의 내용 *<textarea required name="message" placeholder="
 function complete(){return `<section class="finished"><b>✓</b><em>WKLY　/　PREVIEW</em><h1>${param==='report'?'리포트':param==='subscribe'?'구독':'상담'} 신청 완료 화면</h1><p>시안 확인이 끝났습니다. 입력 내용은 전송하지 않았습니다.</p>${param==='report'?'<a class="btn dark" href="https://www.thewklyn.com/report" target="_blank" rel="noopener">공식 리포트 페이지 ↗</a>':link('board','보드 보기','dark')}${link('home','홈으로')}</section>`}
 function policy(){return pageHeading('policy','이용 안내','운영 정책은 더위클리의 공식 고지에서 확인하세요.')+`<section class="policies"><h2>개인정보처리방침</h2><p>시안의 신청 양식은 서버에 연결하지 않았습니다. 기획 보드의 사례 번호는 이 브라우저에 저장합니다. 기획서는 저장 버튼을 누른 경우에만 이 기기에 보관되며, 브라우저 사이트 데이터에서 삭제할 수 있습니다.</p><a class="btn" href="https://www.thewklyn.com/" target="_blank" rel="noopener">공식 홈페이지 하단의 정책 보기 ↗</a><h2>청소년보호정책</h2><p>청소년보호책임자 박기호　·　문의 070-4270-2450　·　info@thewklyn.com</p></section>`}
 function draw(scroll=false){
-WklyMap.destroy();stopDrawing();
+WklyMap.destroy();stopDrawing();WKVisitor.stop();
 const d=byId[route],article=route==='post'?WK_ARCHIVE.find(x=>x.id===param):null;page=article?article.k:d?type(d):route;
 document.title='[시험판] '+edition+' · '+(article?.title||d?.title||labels[page]||'홈')+' — WKLY';
 document.body.setAttribute('style',token(page));
-const view=window.WKPortal?.view(route)??(article?archiveDetail(article):d?details(d):groups[route]?directory(route):({home:homeA,maison:()=>floorGuide("maison"),den:()=>floorGuide("den"),board,compare,map:mapPage,studio,layout,estimate:WKQuote.page,plan:planner,contact:helpPage,report:()=>formPage('report'),subscribe:()=>formPage('subscribe'),complete,policy,inquiry:helpPage,guide:()=>pageHeading('guide','WEEKLY HOT 7','시안 추천 사례')+grid(keys('s17 v9 i16 l25 t0 j26 v3'))}[route]||homeA)());
+const view=window.WKPortal?.view(route)??(article?archiveDetail(article):d?details(d):groups[route]?directory(route):({home:homeA,maison:()=>floorGuide("maison"),den:()=>floorGuide("den"),board,compare,map:mapPage,studio:WKVisitor.view,layout,estimate:WKQuote.page,plan:planner,contact:helpPage,report:()=>formPage('report'),subscribe:()=>formPage('subscribe'),complete,policy,inquiry:helpPage,guide:()=>pageHeading('guide','WEEKLY HOT 7','시안 추천 사례')+grid(keys('s17 v9 i16 l25 t0 j26 v3'))}[route]||homeA)());
 root.innerHTML=head()+`<main class="wrap ${page}" id="main">${view}</main>`+foot();
-window.WKPortal?.mount({route,page,d,article});decorateMast();applyFeed();WKEntry.mount({route,page,d,article});WklyMap.mount(area,month);if(route==="layout")mountDrawing();
+window.WKPortal?.mount({route,page,d,article});decorateMast();applyFeed();WKEntry.mount({route,page,d,article});WklyMap.mount(area,month);if(route==="layout")mountDrawing();if(route==="studio")WKVisitor.mount();
 if(scroll)window.scrollTo({top:0,behavior:'instant'});
 }
 // Preserve a reader's list filters and scroll position on back/forward.

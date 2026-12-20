@@ -9,7 +9,7 @@ export function rafters(g:T.Group,f:Floor,outline:Pt[],h:number,shine:Surface){
  const {style}=materialStudy(f)
  if(!['한옥','목구조','노출 철골','산업형'].includes(style))return
  const wood=style==='한옥'||style==='목구조',arcade=style==='노출 철골'
- const beam=mat(wood?'#955831':arcade?'#cccac5':'#6e7071',wood?.66:.48,wood?.01:.21)
+ const beam=mat(/^a[12]$/.test(f.id)?'#563e2a':wood?'#955831':arcade?'#cccac5':'#6e7071',wood?.66:.48,wood?.01:.21)
  const dark=mat(wood?'#633a22':'#363a3c',.56,.31)
  const xs=outline.map(v=>v[0]),left=Math.min(...xs),span=Math.max(...xs)-left
  const count=Math.min(18,Math.max(2,Math.ceil(span/(wood?1.23:3.62))))

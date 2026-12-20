@@ -139,5 +139,5 @@ export function fabrication(g:T.Group,i:Item,photo:HTMLImageElement|undefined,de
    box('선반',trim,w,2,d,0,y,z,.34)
    for(const s of sides)box('하부 브래킷',steel,2,4,d*.72,s*w*.36,y-2,z-d*.1)
  }
- return {rim,cutout,joint,tilt:.18+(i.relief??65)*.002,box,drum,orb,print,outline,frame,feet,cabinet,displays,ledge,sides,base,trim,steel,dark,white}
+ return {detail,rim,cutout,joint,tilt:.18+(i.relief??65)*.002,box,drum,orb,print,outline,frame,feet,cabinet,displays,ledge,sides,base,trim,steel,dark,white}
 }

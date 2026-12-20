@@ -215,5 +215,5 @@ const WKQuote=(()=>{
    }
    const n=currentValue(k);el.value=n==null?'':num(n)
  });
- return {calculate,durationText,page,summary,strip,demo,snapshot,restore}
+ return {exampleUnit:k=>fixture[k],calculate,durationText,page,summary,strip,demo,snapshot,restore}
 })();

@@ -1,3 +1,4 @@
+import {oakWall,ceilingDetail} from './visitorArchitecture'
 import {microSurface} from './finishes'
 import * as T from 'three'
 import {materialStudy} from './survey'
@@ -72,10 +73,15 @@ export function room(f:Floor,items:Item[],warm:boolean,wood:boolean,solo?:Item){
  const stucco=microSurface('satin',3)
  plaster.normalMap=stucco[0];plaster.normalScale.setScalar(.08);plaster.roughnessMap=stucco[1]
  const bottom=cast(new T.ShapeGeometry(base),floor);bottom.rotation.x=-Math.PI/2
- const ceiling=cast(new T.ShapeGeometry(base),plaster);ceiling.rotation.x=-Math.PI/2;ceiling.position.y=h;ceiling.castShadow=false
+ const alley=match&&['a1','a2'].includes(f.id)
+ const den=match&&f.id==='d1'
+ const lid=alley?mat('#584234',.89):plaster
+ if(alley){lid.normalMap=stucco[0];lid.normalScale.setScalar(.38)}
+ const ceiling=cast(new T.ShapeGeometry(base),lid);ceiling.rotation.x=-Math.PI/2;ceiling.position.y=h;ceiling.castShadow=false
  const bounds=new T.Box3().setFromPoints(outline.map(([x,y])=>new T.Vector3(x,0,y)))
  const center=bounds.getCenter(new T.Vector3()),extent=bounds.getSize(new T.Vector3())
  if(match)rafters(g,f,outline,h,shine)
+ if(alley)ceilingDetail(g,9.8,5.5,h)
  const lights:ShapedAreaLight[]=[]
  const panel=(x:number,y:number,z:number,width:number,height:number,power:number,towards:T.Vector3,day=false)=>{
    const light=new ShapedAreaLight(day?'#e8f1ff':warm?'#ffdaab':'#fff5e6',power,width,height)
@@ -94,13 +100,27 @@ export function room(f:Floor,items:Item[],warm:boolean,wood:boolean,solo?:Item){
      return Math.abs(dx*Math.sin(angle)+dz*Math.cos(angle))<.09&&Math.abs(sx)<len/2?[[sx-w/2,sx+w/2]]:[]
    })
    const photoWall=match&&arcadeWall(wall,f,j,len,h,images)
-   if(photoWall){
+   if(match&&f.id==='a1'&&j===7){
+     oakWall(wall,len,h)
+     for(let i=0;i<9;i++){
+       const k=(i+.5)/9,wx=x+(u-x)*k,wz=z+(v-z)*k
+       const spot=new T.SpotLight('#ffebc7',13,3.4,.32,.85,2)
+       spot.position.set(wx+Math.sin(angle)*.72,h-.26,wz+Math.cos(angle)*.72)
+       spot.target.position.set(wx,1.14,wz);g.add(spot,spot.target)
+       const head=cast(new T.CylinderGeometry(.048,.051,.155,20),black)
+       head.position.copy(spot.position);head.quaternion.setFromUnitVectors(new T.Vector3(0,-1,0),spot.target.position.clone().sub(spot.position).normalize())
+       spot.position.lerp(spot.target.position,.083)
+     }
+     const side=new T.Vector3(Math.sin(angle),0,Math.cos(angle))
+     const daylight=new T.Vector3(mx,h-.32,mz).addScaledVector(side,2.65)
+     panel(daylight.x,daylight.y,daylight.z,3.8,1.15,5.6,new T.Vector3(mx,1,mz))
+   }else if(photoWall){
      box(wall,plaster,len+.014,h,.05,0,h/2,-.025)
      if(j===1){
        panel(mx-.14,h*.58,mz,len*.83,h*.74,warm?2.4:4.5,center,true)
        for(const sign of [-1,1])box(wall,rim,.076,h,.142,sign*len*.46,h/2,.097)
      }
-   }else if(!solo&&((f.id!=='a1'&&j===longest)||(f.id==='a1'&&j===7)||openings.length>0)){
+   }else if(!solo&&((!alley&&!den&&j===longest)||(alley?(f.id==='a1'?j===2:j===7):openings.length>0))){
      const glass=mat('#d9edff',.16,.19)
      glass.transparent=true;glass.opacity=.12;glass.depthWrite=false
      const area=box(wall,glass,len,h,.012,0,h/2,0);area.castShadow=false
@@ -113,8 +133,8 @@ export function room(f:Floor,items:Item[],warm:boolean,wood:boolean,solo?:Item){
      panel(mx+Math.sin(angle)*.07,h*.58,mz+Math.cos(angle)*.07,Math.min(8,len*.86),Math.min(3,h*.8),warm?2.3:5.2,target,true)
    }else{
      box(wall,plaster,len+.018,h,.046,0,h/2,-.024)
-     box(wall,rim,len,.072,.02,0,.036,.011)
-     if(len>2.8){
+     box(wall,alley?black:rim,len,.072,.02,0,.036,.011)
+     if(!alley&&len>2.8){
       box(wall,plaster,len,.11,.17,0,h-.082,.07)
       box(wall,shine,len-.06,.012,.032,0,h-.143,.098)
      }
@@ -130,7 +150,21 @@ export function room(f:Floor,items:Item[],warm:boolean,wood:boolean,solo?:Item){
        poly.splice(0,4,d,c,b,a)
      }
      const [a,b,,d]=poly,wide=b.distanceTo(a),deep=d.distanceTo(a)
+     if(f.id==='a2'){
+       const mid=a.clone().lerp(b,.5).addScaledVector(d.clone().sub(a),.5)
+       const railing=new T.Group()
+       railing.position.set(mid.x,0,-mid.y);railing.rotation.y=Math.atan2(b.y-a.y,b.x-a.x);g.add(railing)
+       box(railing,black,wide,.01,deep,0,.006,0)
+       for(const edge of [-1,1]){
+         box(railing,rim,wide,.04,.042,0,.98,edge*deep*.48)
+         for(let k=0;k<=4;k++)box(railing,rim,.032,.96,.032,wide*(k/4-.5),.48,edge*deep*.48)
+         const glass=mat('#bfd1cc',.18,.18);glass.transparent=true;glass.opacity=.16
+         box(railing,glass,wide,.77,.012,0,.53,edge*deep*.48).castShadow=false
+       }
+       continue
+     }
      const mid=a.clone().lerp(b,.5).addScaledVector(d.clone().sub(a),.053)
+     if(alley)mid.addScaledVector(d.clone().sub(a),.89)
      const rail=box(g,black,Math.hypot(wide,h*14/15),.04,.037,mid.x,h/2+.8,-mid.y)
      rail.rotation.order='YXZ';rail.rotation.y=Math.atan2(b.y-a.y,b.x-a.x);rail.rotation.z=Math.atan2(h*14/15,wide)
      for(let j=0;j<14;j++){
@@ -138,7 +172,7 @@ export function room(f:Floor,items:Item[],warm:boolean,wood:boolean,solo?:Item){
        const rot=Math.atan2(b.y-a.y,b.x-a.x)
        box(g,rim,wide/14,.049,deep,p.x,y,-p.y).rotation.y=rot
        box(g,plaster,wide/14,y-.026,deep-.016,p.x,(y-.026)/2,-p.y).rotation.y=rot
-       if(j%2===0)box(g,black,.022,.80,.022,p.x-(d.x-a.x)*.45,y+.4,-p.y+(d.y-a.y)*.45)
+       if(j%2===0)box(g,black,.022,.80,.022,p.x+(d.x-a.x)*(alley?.44:-.45),y+.4,-p.y-(d.y-a.y)*(alley?.44:-.45))
      }
    }else{
      const part=cast(new T.ExtrudeGeometry(new T.Shape(poly),{depth:h,bevelEnabled:false}),plaster)
@@ -163,6 +197,10 @@ export function room(f:Floor,items:Item[],warm:boolean,wood:boolean,solo?:Item){
    const x=bounds.min.x+extent.x*(k+.5)/nx,z=bounds.min.z+extent.z*(j+.5)/nz
    if(!inside(outline,[x,z])||match&&study.style==='노출 철골')continue
    box(g,black,.045,.032,Math.min(extent.z/nz,2.7),x,h-.09,z)
+   if(alley){
+     box(g,black,.062,.049,1.68,x+.23,h-.111,z)
+     box(g,shine,.049,.017,1.66,x+.23,h-.14,z)
+   }
    for(const dz of [-.28,.28]){
      const body=cast(new T.CylinderGeometry(.054,.054,.109,16),black)
      body.position.set(x,h-.162,z+dz)

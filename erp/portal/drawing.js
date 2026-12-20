@@ -1,6 +1,6 @@
 // Internal review build. The planner modules are compiled separately from the host site.
 let activeTopic=0,sceneId=0,extraVenue='',place='a1',parts=[];
-const {quoteInput,studio,layout,briefLab,miniDrawing,chosenInfo,labAction,stopDrawing,mountDrawing}=(()=>{
+const {visitorBridge,quoteInput,studio,layout,briefLab,miniDrawing,chosenInfo,labAction,stopDrawing,mountDrawing}=(()=>{
 const E=WKDesign, floors=E.floors,models=E.models;
 const data={floors,library:models,features:{limit:36},examples:Object.fromEntries(floors.map(f=>[f.id,E.sample(f)]))};
 const floor=k=>floors.find(f=>f.id===k),here=()=>floor(place),model=k=>models.find(m=>m.k===k);
@@ -461,5 +461,5 @@ function briefLab(){
  ${WKQuote.summary(false)}<h3>상담 전 확인</h3><p>${esc(plan.memo||'현장 실측과 반입 시간, 운영 동선을 확인해 주세요.')}</p>
  <small>현재 장소에서 배치한 층을 표시합니다. 기획용 집기 규격과 도면 기준 좌표이며 시공과 대관은 별도 확인이 필요합니다. 항목을 누르면 참고 사례가 열립니다.</small>`
 }
-return {quoteInput,studio,layout,briefLab,miniDrawing,chosenInfo,labAction,stopDrawing,mountDrawing}
+return {visitorBridge:{catalog,svg},quoteInput,studio,layout,briefLab,miniDrawing,chosenInfo,labAction,stopDrawing,mountDrawing}
 })()

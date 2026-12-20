@@ -1,9 +1,14 @@
+import {editions} from './src/planner/editions.ts'
 import {readFileSync} from 'node:fs'
 import {defineConfig} from 'vite'
 import react from '@vitejs/plugin-react'
 // This preview has its own static allowlist. No ERP static assets or routes.
 const trialFiles=[
  "app.js",
+ "visitor-core.js",
+ "market.js",
+ "visitor.js",
+ "visitor.css",
  "archive-view.js",
  "archive.js",
  "assets/Anton.woff2",
@@ -65,6 +70,8 @@ export default defineConfig({
  publicDir:false,worker:{format:'es'},plugins:[react(),{
   name:'planner-boundaries',
   generateBundle(){
+   const profiles=Object.fromEntries(editions.map(({post,w,d,h,title})=>[post,{w,d,h,name:title}]))
+   this.emitFile({type:'asset',fileName:'portal/profiles.js',source:'const WKProfiles='+JSON.stringify(profiles)})
    for(const path of trialFiles){
      this.emitFile({type:'asset',fileName:'portal/'+path,source:readFileSync('portal/'+path)})
    }
@@ -73,7 +80,7 @@ export default defineConfig({
    }
    this.emitFile({type:'asset',fileName:'case-ai/runtime-license.txt',source:readFileSync('public/studio-runtime-license.txt')})
    this.emitFile({type:'asset',fileName:'404.html',source:'<!doctype html><html lang="ko"><meta charset="utf-8"><title>팝업 기획실</title><a href="/">팝업 기획실로 돌아가기</a></html>'})
-   this.emitFile({type:'asset',fileName:'_routes.json',source:JSON.stringify({version:1,include:['/api/planner','/api/popup-feed'],exclude:[]})})
+   this.emitFile({type:'asset',fileName:'_routes.json',source:JSON.stringify({version:1,include:['/api/planner','/api/popup-feed','/api/visitor-work'],exclude:[]})})
    this.emitFile({type:'asset',fileName:'_headers',source:`/*
   X-Robots-Tag: noindex, nofollow, noarchive
   Referrer-Policy: no-referrer
@@ -96,5 +103,5 @@ export default defineConfig({
   Cache-Control: no-store
 `})
   }
- }],build:{target:'es2022',chunkSizeWarningLimit:800}
+ }],build:{rollupOptions:{preserveEntrySignatures:'strict',input:{index:'index.html',visit:'src/planner/visitorRender.ts'},output:{entryFileNames:c=>c.name==='visit'?'portal/visit.js':'assets/[name]-[hash].js'}},target:'es2022',chunkSizeWarningLimit:800}
 })
