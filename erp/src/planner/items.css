@@ -54,3 +54,6 @@
 .feedStatus span:before{content:"";width:7px;height:7px;border-radius:50%;background:#389565}
 .feedStatus.warn span:before{background:#cd772e}.feedStatus button{padding:4px 9px;font-size:11px;flex-shrink:0}
 .caseList i{position:absolute;left:6px;top:6px;background:#d0f486;border-radius:4px;color:#114131;font-size:11px;font-style:normal;font-weight:700;padding:3px 6px}
+
+.caseList button>span,.caseName h2{white-space:normal;word-break:keep-all;overflow-wrap:break-word;line-height:1.4}
+.caseList button>span{width:100%}.caseList button{align-self:start}

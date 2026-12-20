@@ -1,7 +1,11 @@
 export type Pt=[number,number]
 export type Patch={label:string;poly:Pt[];type:'access'|'column'|'stairs'|'room'}
 // Raster width and height use source pixels. All vertices and furniture use mm.
+export type Front={width:number;height:number;depth:number;entry:number;returnDepth:number;relief:number}
 export type Floor={
+ openAir?:'yard'|'roof'|'garden'|'terrace';front?:Front
+ // Only present while composing a proposal. Never part of persisted floor data.
+ backdrop?:string;customPhoto?:boolean
  approximate?:boolean;assumedHeight?:boolean;file?:string;image?:string;id:string;venue:string;district:string;name:string;area:string;post:number
  width:number;height:number;scale:number;ceiling:number;maxH:number;ref:number
  doors:[number,number,number][];outline:Pt[];blocks:Patch[];notes:string;entry:Pt;flow:string
@@ -45,7 +49,7 @@ function overlap(a:Pt[],b:Pt[]){
 }
 export function check(f:Floor,i:Item,items:Item[]){
  const p=footprint(i,1),out=edges(f.outline)
- if(i.h>f.maxH)return '층고 초과'
+ if(i.h>f.maxH)return f.openAir?'기획 높이 초과':'층고 초과'
  if(p.some(v=>!inside(f.outline,v))||edges(p).some(e=>out.some(b=>crosses(e,b))))return '벽 또는 사용 구역 밖'
  for(const b of f.blocks)if(overlap(p,b.poly))return b.label+' 간섭'
  for(const other of items)if(i.id!==other.id&&overlap(p,footprint(other)))return '다른 집기와 겹침'
@@ -77,7 +81,7 @@ export const permittedItem=(i:Item,types:Model[])=>!!i&&typeof i.id==='string'&&
  [i.w,i.d,i.h].every(n=>Number.isInteger(n)&&n>=100&&n<=6000)&&
  [i.x,i.y].every(n=>Number.isFinite(n)&&n>=0&&n<=300000)&&Number.isInteger(i.angle)&&i.angle>=0&&i.angle<360&&Number.isInteger(i.mat)&&!!materials[i.mat]
 export type Room=[number,number,number]
-export type Project={layout?:'wkly-real-1';room?:Room;floor:string;title:string;intent:string;flow:string;blocks:Record<string,Item[]>;revision:1}
+export type Project={fronts?:Record<string,Front>;layout?:'wkly-real-1';room?:Room;floor:string;title:string;intent:string;flow:string;blocks:Record<string,Item[]>;revision:1}
 export const venueUrl=(f:Floor)=>'https://www.thewklyn.com/space/'+(f.post?'?bmode=view&idx='+f.post:'')
 export const caseUrl=(m:Model)=>'https://www.thewklyn.com/POPUP-ITEMS/?bmode=view&idx='+m.post
 export const finishName=(i:Item)=>i.k.startsWith('case-')&&!i.plain?'사진 + '+materials[i.mat].name:materials[i.mat].name

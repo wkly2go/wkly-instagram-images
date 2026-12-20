@@ -78,7 +78,7 @@ export default function ItemGallery({live,floor,options,post,edit,apply,close}:P
  }
  const detail=<section className="caseDetail">
   <div className="caseName"><button className="phones" onClick={()=>show(false)}><ChevronLeft/>목록</button><div><small>{model.group}　/　{model.post}</small><h2>{model.brand}</h2></div>
-   <a href={caseUrl(model)} target="_blank" rel="noreferrer">원문 <ArrowUpRight/></a></div>
+   {!!model.post&&<a href={caseUrl(model)} target="_blank" rel="noreferrer">원문 <ArrowUpRight/></a>}</div>
   <div className="comparePair">
     <div className="modelPane"><b>사례 사진</b><Original key={model.k} model={model} source={source} adjust={adjust}/></div>
     <div className="modelPane turnPane"><b>3D</b>{loaded?<Turntable source={source.w*source.h*source.d&&Math.max(source.w,source.d,source.h)<=6000?source:item(model,'preview',0,0)}/>:<p role="status">{message||'3D 모형 준비 중…'}</p>}</div>
@@ -120,5 +120,5 @@ export default function ItemGallery({live,floor,options,post,edit,apply,close}:P
      <button onClick={()=>jump(pages-1)} disabled={page+1>=pages}>마지막</button></div>
  </section>}{detail}</div>
  if(!options)return <Layer title={edit?'사진 모형 수정':'아이템 사례 '+numbers(cases.length)+'건 · 사진 3D'} close={close}>{content}</Layer>
- return <div className="caseFull"><header><button onClick={close}><ChevronLeft/>기획실 홈</button><div className="word"><b>THE WKLY<span>.</span></b><em>팝업 기획실</em></div><h1><Box/>사진으로 3D 만들기</h1></header>{content}</div>
+ return <div className="caseFull"><header><button onClick={close}><ChevronLeft/>기획실 홈</button><div className="word"><b>THE WKLY<span>.</span></b><em>팝업 기획실</em></div><a className="toTour" href="#tour">실내외 전체 체험</a><h1><Box/>사진으로 3D 만들기</h1></header>{content}</div>
 }

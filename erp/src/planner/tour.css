@@ -1,0 +1,56 @@
+.tourBar,.tourHint,.switchSite,.testBtns,.tourTabs,.labBar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tourBar,.tourHint{justify-content:space-between}
+.tourBar{background:white;border:1px solid var(--line);padding:10px 12px;margin-bottom:12px;border-radius:13px}
+.tourBar button,.tourHint button{padding:7px 10px;font-size:12px;white-space:nowrap}
+.tourTabs span{font-size:11px;opacity:.8}
+.switchSite,.tourTabs,.testBtns,.labBar{min-width:0}
+.switchSite select,.labBar select{border:1px solid #d5ded6;background:white;padding:8px;border-radius:7px;color:var(--ink);font-size:13px;max-width:100%;min-width:0;font-weight:650}
+.switchSite select{max-width:min(100%,222px)}
+.tourBar .tryPhoto,.wk .arts .tryAll{background:#d5f697;color:#163d30;border-color:#bddf83}
+.tourBar .testBtns button:last-child{color:#477060;font-size:11px;background:#f8faf6}
+.tourHint{padding:9px 12px;color:#425e55;font-size:12px;background:#f5f8f2;border-bottom:1px solid var(--line)}
+.tourHint button{padding:5px 8px}
+.tourInfo img{width:100%;height:116px;object-fit:cover;border-radius:7px;margin-top:10px}
+.tourInfo button{margin-top:8px}
+.siteDims{display:flex;align-items:end;gap:10px;padding:14px;flex-wrap:wrap;margin-bottom:12px}
+.siteDims label{flex:1 1 110px;font-size:12px;min-width:0}.siteDims input{padding:6px}
+.siteDims small{width:100%}.left .floors button{flex:1 0 auto;padding:7px}
+.labBody{padding:20px 25px;display:grid;gap:14px;min-width:0}
+.labBar .primary{margin-left:auto}.labFile{position:relative;overflow:hidden;padding:10px 15px;border-radius:8px;border:1px solid var(--line);cursor:pointer}
+.labFile input{position:absolute;inset:0;cursor:pointer;opacity:0;margin:0}
+.labGrid{display:grid;grid-template-columns:1fr .52fr 1.22fr;gap:12px;height:clamp(250px,43svh,510px)}
+.labOriginal,.labMaps>div{position:relative;background:#f2f4ef;border-radius:10px;min-height:0;min-width:0;overflow:hidden}
+.labMaps{display:grid;grid-template-rows:1fr 1fr;gap:9px;min-height:0}
+.labGrid img{position:absolute;width:100%;height:100%;object-fit:contain}
+.labGrid b{position:absolute;top:10px;left:10px;background:#fffffff0;border-radius:5px;font-size:11px;padding:4px 7px;pointer-events:none}
+.labGrid p{padding:18px;text-align:center}
+.labBody ol{display:flex;list-style:none;gap:6px;padding:0;flex-wrap:wrap;margin:0;font-size:12px}
+.labBody li{color:#36634e;border-radius:6px;background:#edf4e6;padding:6px 10px}
+.labBody [role=alert]{color:#a83f15}
+.wk .arts{flex-wrap:wrap}
+.wk .arts button{white-space:nowrap}
+@media(max-width:850px){
+ .labBody{gap:10px;padding:14px}
+ .labGrid{grid-template-columns:1.3fr 1fr;grid-template-rows:175px 232px;height:auto}
+ .labGrid .turnPane{grid-column:1/-1}
+ .labGrid b{font-size:10px;top:6px;left:6px}
+ .labBar .primary{font-size:12px;margin-left:0;padding:10px}
+ .labBar select{width:100%}
+ .caseFull .toTour{font-size:11px}
+ .caseFull header:has(.toTour) h1{font-size:13px;gap:4px}
+ .labBody ol{font-size:11px}.labFile{font-size:12px}
+ .tourBar,.switchSite,.testBtns,.tourTabs{gap:5px}
+ .tourBar button{font-size:11px;padding:7px}
+ .tourBar{padding:8px;margin-bottom:8px}
+ .tourHint{font-size:11px;padding:7px 9px}.tourHint span{flex:1}
+ .tourHint button{font-size:11px}.switchSite select{font-size:12px;padding:6px}
+ .left .venues button{font-size:12px}
+ .tourInfo img{object-fit:contain;height:160px;background:#eef1ef}
+}
+@media(max-width:420px){
+ .caseFull header:has(.toTour) h1 svg{display:none}
+ .caseFull header:has(.toTour) button{font-size:11px;padding:5px}
+ .caseFull header:has(.toTour){gap:5px;flex-wrap:wrap}
+ .caseFull .toTour{font-size:10px}
+ .siteDims label{flex-basis:40%}
+}

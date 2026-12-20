@@ -1,3 +1,4 @@
+import {external} from './outside'
 import {surface} from './surfaces'
 import * as T from 'three'
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js'
@@ -6,6 +7,7 @@ import {check,edges,radians,type Floor,type Item} from './geometry'
 
 type Action={choose:(id:string)=>void;move:(id:string,x:number,y:number)=>void;done:()=>void;place?:(x:number,y:number)=>void}
 export function envelope(f:Floor,full:boolean){
+ if(f.openAir)return external(f,full)
  const g=new T.Group()
  const shape=new T.Shape(f.outline.map(([x,y])=>new T.Vector2(x/1000,-y/1000)))
  const base=new T.Mesh(new T.ExtrudeGeometry(shape,{depth:.085,bevelEnabled:false}),mat('#e5ddca'))
@@ -50,7 +52,7 @@ export function mount(canvas:HTMLCanvasElement,f:Floor,get:()=>Action,print=fals
  renderer.outputColorSpace=T.SRGBColorSpace
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap
  const scene=new T.Scene()
- scene.background=new T.Color('#eff1ec')
+ scene.background=new T.Color(f.openAir?'#e7eff1':'#eff1ec')
  const camera=new T.OrthographicCamera(-10,10,10,-10,.05,650)
  const boxes=new Map<string,{signature:string;g:T.Group}>()
  let space=envelope(f,false)
@@ -59,22 +61,24 @@ export function mount(canvas:HTMLCanvasElement,f:Floor,get:()=>Action,print=fals
  const lighting=new T.HemisphereLight(0xfff8ee,0xd7e3f0,1.88)
  const sun=new T.DirectionalLight(0xfff7e6,2.15)
  sun.position.copy(center).add(new T.Vector3(-5,10,4));sun.target.position.copy(center)
- sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);sun.shadow.normalBias=.012
+ sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);sun.shadow.normalBias=.012;sun.shadow.bias=-.00035
  Object.assign(sun.shadow.camera,{left:-16,right:16,top:16,bottom:-16,near:.25,far:46});sun.shadow.camera.updateProjectionMatrix()
  const back=new T.DirectionalLight(0xfffcf5,.81);back.position.set(4,5,-6)
  scene.add(space,mark,sun,sun.target,lighting,back)
  if(print){
    const plane=new T.Mesh(new T.PlaneGeometry(90,90),mat('#f6f6f1'))
-   plane.rotation.x=-Math.PI/2;plane.receiveShadow=true;plane.position.y=-.11;scene.add(plane)
+   plane.rotation.x=-Math.PI/2;plane.receiveShadow=true;plane.position.y=f.openAir?-.24:-.11;scene.add(plane)
  }else{
    const p=new T.Mesh(new T.PlaneGeometry(100,100),new T.ShadowMaterial({opacity:.13}))
-   p.position.y=-.11;p.rotation.x=-Math.PI/2;p.receiveShadow=true;scene.add(p)
+   p.position.y=f.openAir?-.24:-.11;p.rotation.x=-Math.PI/2;p.receiveShadow=true;scene.add(p)
  }
  const controls=new OrbitControls(camera,canvas)
  controls.maxPolarAngle=1.49;controls.minZoom=.3;controls.maxZoom=6;controls.enableDamping=false
  const draw=()=>renderer.render(scene,camera)
  const fit=(aspect:number)=>{
-   const points=f.outline.flatMap(([x,z])=>[0,Math.max(f.maxH/1000,2.1)].map(y=>new T.Vector3(x/1000,y,z/1000).applyMatrix4(camera.matrixWorldInverse)))
+   const bounds3D=f.openAir?new T.Box3().setFromObject(space):undefined
+   if(bounds3D)bounds3D.max.y=Math.max(2.5,bounds3D.max.y)
+   const points=bounds3D?[bounds3D.min.x,bounds3D.max.x].flatMap(x=>[bounds3D.min.z,bounds3D.max.z].flatMap(z=>[0,bounds3D.max.y].map(y=>new T.Vector3(x,y,z).applyMatrix4(camera.matrixWorldInverse)))):f.outline.flatMap(([x,z])=>[0,Math.max(f.maxH/1000,2.1)].map(y=>new T.Vector3(x/1000,y,z/1000).applyMatrix4(camera.matrixWorldInverse)))
    const bounds=new T.Box3().setFromPoints(points),size=bounds.getSize(new T.Vector3())
    const half=Math.max(size.y,size.x/aspect)*.55
    camera.left=-half*aspect;camera.right=half*aspect;camera.top=half;camera.bottom=-half;camera.updateProjectionMatrix()
@@ -84,8 +88,15 @@ export function mount(canvas:HTMLCanvasElement,f:Floor,get:()=>Action,print=fals
    if(!w||!h)return
    renderer.setPixelRatio(print?1:Math.min(devicePixelRatio,2));renderer.setSize(w,h,false);camera.updateMatrixWorld();fit(w/h);draw()
  }
- function home(){
+ function home(straight=false){
    camera.zoom=1
+   if(f.openAir){
+     const bbox=new T.Box3().setFromObject(space)
+     bbox.max.y=Math.max(2.5,bbox.max.y)
+     bbox.getCenter(controls.target)
+     camera.position.copy(controls.target).add((straight?new T.Vector3(0,1.5,22):f.front?new T.Vector3(9,8,22):new T.Vector3(10,17,19)).multiplyScalar(Math.max(1,f.ref/13000)))
+     camera.lookAt(controls.target);controls.update();resize();return
+   }
    controls.target.copy(center).add(new T.Vector3(0,.74,0));camera.position.copy(controls.target).add(new T.Vector3(f.id==='d1'?4:8,16,17).multiplyScalar(Math.max(1,f.ref/18000)))
    camera.lookAt(controls.target);controls.update();resize()
  }
@@ -123,7 +134,7 @@ export function mount(canvas:HTMLCanvasElement,f:Floor,get:()=>Action,print=fals
  }
  return {
    home,zoom(factor:number){camera.zoom=Math.max(.3,Math.min(6,camera.zoom*factor));camera.updateProjectionMatrix();draw()},
-   walls(full:boolean){scene.remove(space);clear(space);space=envelope(f,full);scene.add(space);draw()},
+   walls(full:boolean){scene.remove(space);clear(space);space=envelope(f,full);scene.add(space);if(f.openAir)home();else draw()},
    update(items:Item[],active:string){
     scene.remove(mark);clear(mark);mark=new T.Group();scene.add(mark)
     for(const [key,node] of boxes)if(!items.some(i=>i.id===key)){scene.remove(node.g);clear(node.g);boxes.delete(key)}

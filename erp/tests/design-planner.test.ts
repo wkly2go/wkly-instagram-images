@@ -12,12 +12,13 @@ import {facades,facade} from '../src/planner/places.ts'
 const data=workspace()
 const [a,b,d]=floors
 test('visitor catalog links 28 venues, calibrated and estimated plans and 9 cases',()=>{
- assert.equal(data.floors.length,61)
+ assert.equal(data.floors.filter(f=>!f.front).length,61)
+ assert.equal(data.floors.length,89)
  assert.equal(data.library.length,9+cases.length)
  assert.doesNotMatch(JSON.stringify(data),/supabase|auth|staff/)
  assert.equal(new Set(floors.map(f=>f.post)).size,28)
  assert.deepEqual(floors.slice(0,3).map(f=>[f.venue,f.name,f.ref]),[['메종앨리','1층',9765],['메종앨리','2층',8971],['덴3355','1층',14600]])
- for(const f of floors){assert.match(f.image!,/^[0-9a-f]{13}$/);assert.ok(f.outline.length>=4)}
+ for(const f of floors){if(!f.front)assert.match(f.image!,/^[0-9a-f]{13}$/);assert.ok(f.outline.length>=4)}
  for(const m of models){assert.match(m.img,/^[0-9a-f]{13}$/);assert.ok(m.brand)}
  assert.equal(new Set(models.map(m=>m.post)).size,9)
  assert.equal(data.features.three,true)
@@ -198,4 +199,43 @@ test('immediate profile matches the shared format and rejects unsafe bounds',()=
  const base={post:8911111,img:'thumbnail/20261025/aabbccddee.jpg',group:'VMD',brand:'Test',aspect:.75,box:result.box,encoded:'eJw='}
  assert.ok(processed(base))
  for(const invalid of [{box:[0,0,129,64]},{img:'file:///test'},{encoded:'!'}])assert.ok(!processed({...base,...invalid}))
+})
+
+import {scenePair,trialProject} from '../src/planner/trialKit.ts'
+import {grounds,projectPoint,street,yards} from '../src/planner/grounds.ts'
+import {fronts} from '../src/planner/frontage.ts'
+test('photo projections, entries and mixed proposals work at each venue',()=>{
+ assert.equal(yards.length,28)
+ assert.equal(yards.filter(street).length,26)
+ assert.equal(floors.filter(f=>f.openAir&&!f.front).length,5)
+ for(const y of yards){
+   const {inside,out,indoors,outside}=scenePair(data,y.post)
+   assert.equal(out.id,y.id)
+   assert.equal(y.ceiling,0)
+   assert.equal(outside.length,4)
+   assert.equal(indoors.length,3)
+   const [, , , ,q,field]=fronts[y.post]
+   if(q.length){
+     assert.equal(atob(field).length,48*36/2)
+     for(const [j,[u,v]] of [[0,0],[1,0],[1,1],[0,1]].entries()){
+       const [x,z]=projectPoint(q,u,v)
+       assert.ok(Math.abs(x*100-q[2*j])<.0001&&Math.abs(z*100-q[2*j+1])<.0001)
+     }
+   }else assert.equal(field,'')
+   const row={...outside[0],x:y.entry[0],y:y.entry[1]+1500}
+   assert.match(check(y,row,[]),/진입 통로/)
+   const pack=manifest(data,[{id:y.id,items:outside},{id:inside.id,items:indoors}])
+   assert.equal(pack.length,2)
+ }
+})
+test('edited outdoor dimensions survive a reload with interior items intact',()=>{
+ const p=trialProject(data)
+ const f=floors.find(f=>f.id===p.floor)!
+ const edited={...f.front!,height:7200,depth:6600}
+ const text=JSON.stringify({...p,fronts:{[f.id]:edited}})
+ const state=restore(text,data)!
+ assert.deepEqual(state.data.floors.find(x=>x.id===f.id),grounds(f.post,edited))
+ assert.deepEqual(state.project.blocks,p.blocks)
+ assert.equal(restore(text.replace('7200','-1'),data),null)
+ assert.equal(restore(text.replace('6600','3000'),data),null)
 })

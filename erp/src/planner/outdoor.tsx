@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState,type PointerEvent} from 'react'
 import {Layer} from './catalog'
 import type {Floor} from './geometry'
+import {street} from './grounds'
 import {asset,facade,facades} from './places'
 
 const themes=[['라임','#d6ff46','#122725'],['코발트','#183eef','#fff4c4'],['오렌지','#fa542c','#251622'],['모노','#16232a','#f9f6e9']]
@@ -72,7 +73,7 @@ function compose(c:HTMLCanvasElement,photo:HTMLImageElement,quad:number[],title:
  }
  ctx.putImageData(frame,left,top)
 }
-export default function Outdoor({floor,close,apply}:{floor:Floor;close:()=>void;apply?:(src:string)=>void}){
+export default function Outdoor({floor,close,apply}:{floor:Floor;close:()=>void;apply?:(src:string,custom:boolean)=>void}){
  const [v,site]=useState(facade(floor)!)
  const [custom,setCustom]=useState(''),[artwork,setArt]=useState('')
  const [photo,background]=useState<HTMLImageElement|null>(null),[art,graphic]=useState<HTMLImageElement|null>(null)
@@ -131,11 +132,20 @@ export default function Outdoor({floor,close,apply}:{floor:Floor;close:()=>void;
    <div className="xpCaption">{error||(!ready?'사진 준비 중…':'네 점을 끌어 간판이나 유리면 모서리에 맞추세요.')}<button onClick={()=>shape(custom?regular:v.quad)}>위치 초기화</button></div>
   </section>
   <aside className="xpSide">
+    {floor.front&&!street(floor)&&!custom&&<small>외관 사진이 없는 공간입니다. ‘배경 사진’에서 건물 정면 사진을 선택하면 3D에 적용할 수 있습니다.</small>}
     {apply?<h3>{v.venue}</h3>:<label>공간 사진<select value={v.post} onChange={e=>{const next=facades.find(f=>f.post===+e.target.value)!;setCustom('');site(next);shape(next.quad)}}>
      {facades.map(s=><option key={s.post} value={s.post}>{s.venue} · {s.kind}</option>)}</select></label>}
     <a target="_blank" rel="noreferrer" href={'https://www.thewklyn.com/space/?bmode=view&idx='+v.post}>{custom?'직접 올린 사진':v.kind+' · 더위클리 공간 원문 ↗'}</a>
     <div className="uploads"><label>배경 사진<input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>upload(e.target.files?.[0],false)}/></label>
     <label>광고 이미지<input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>upload(e.target.files?.[0],true)}/></label></div>
+    {custom&&floor.front&&apply&&<button disabled={!photo} onClick={()=>{
+      if(!photo)return
+      const c=document.createElement('canvas')
+      const scale=Math.min(1,1920/Math.max(photo.width,photo.height))
+      c.width=photo.width*scale;c.height=photo.height*scale
+      c.getContext('2d')!.drawImage(photo,0,0,c.width,c.height)
+      apply(c.toDataURL('image/jpeg',.94),true)
+    }}>광고 없이 3D 외관에 적용</button>}
     {custom&&<button onClick={()=>{setCustom('');shape(v.quad)}}>공간 사진 복원</button>}
     {art?<button onClick={()=>setArt('')}>문구로 디자인하기</button>:<>
      <label>헤드라인<input maxLength={28} value={title} onChange={e=>headline(e.target.value)}/></label>
@@ -144,7 +154,7 @@ export default function Outdoor({floor,close,apply}:{floor:Floor;close:()=>void;
     <label>불투명도 {alpha}%<input type="range" min="10" max="100" value={alpha} onChange={e=>opacity(+e.target.value)}/></label>
     <div className="xpButtons"><button className={!light?'on':''} onClick={()=>lighting(false)}>현수막 · 시트</button><button className={light?'on':''} onClick={()=>lighting(true)}>발광 간판</button></div>
     <button className="primary" disabled={!ready} onClick={()=>{const a=document.createElement('a');a.download=v.venue+'-광고시안.png';a.href=canvas.current!.toDataURL();a.click()}}>광고 PNG 저장</button>
-    {apply&&<button disabled={!ready} onClick={()=>apply(canvas.current!.toDataURL('image/jpeg',.93))}>기획서에 광고 추가</button>}
+    {apply&&<button disabled={!ready} onClick={()=>apply(canvas.current!.toDataURL('image/jpeg',.93),!!custom)}>{floor.front&&(custom||street(floor))?'외부 3D와 기획서에 적용':'기획서에 광고 추가'}</button>}
     <small>각 사진의 광고 위치는 기획 예시입니다. 외부 사용 전 이미지 사용 권한과 설치 조건을 확인하세요. 파일은 이 브라우저에서만 처리합니다.</small>
   </aside>
  </div></Layer>

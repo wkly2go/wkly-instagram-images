@@ -1,4 +1,5 @@
 import type {Floor,Kind,Model,Patch,Pt,Item} from './geometry.ts'
+import {yards} from './grounds.ts'
 import {additions} from './places.ts'
 import {item} from './geometry.ts'
 // Calibration frame uses the published overall dimension line, not listing area.
@@ -29,7 +30,7 @@ export const floors:Floor[]=[
   ['기둥','column',box(427,95,435,102)],['기둥','column',box(583,95,591,102)],['기둥','column',box(566,385,575,393)],
   ['계단·화장실','room',box(401,235,566,393)],['화장실 출입','access',box(357,266,401,391)],
   ['도로 출입구','access',box(770,226,830,294)],['마당 출입구','access',box(228,339,280,393)]],[834,259]),
- ...additions
+ ...additions,...yards
 ]
 // Purpose-built primitives only. Brand graphics, product sculptures, original
 // artwork and photographic textures are never part of the furniture meshes.

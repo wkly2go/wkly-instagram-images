@@ -5,6 +5,7 @@ import {FullScreenQuad} from 'three/examples/jsm/postprocessing/Pass.js'
 import {RectAreaLightUniformsLib} from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js'
 import {DenoiseMaterial,GradientEquirectTexture,WebGLPathTracer} from 'three-gpu-pathtracer'
 import {Layer} from './catalog'
+import {loadFront,frontReady} from './outside'
 import {room} from './room'
 import {clear} from './fixtures'
 import {library as models} from './archive'
@@ -21,19 +22,25 @@ function release(tracer?:WebGLPathTracer){
 }
 type Controller={run:(w:number,n:number)=>void;stop:()=>void;camera:(a:number)=>void;exposure:(n:number)=>void}
 export default function Render({floor,items,active,close,apply}:{floor:Floor;items:Item[];active:string;close:()=>void;apply:(src:string)=>void}){
+ const [prepared,prepare]=useState(frontReady(floor))
+ useEffect(()=>{let active=true
+   if(!prepared)void loadFront(floor).then(()=>{if(active)prepare(true)})
+   return ()=>{active=false}
+ },[floor])
  const [id,focus]=useState(active||items.find(i=>i.k==='desk')?.id||items[0]?.id||'')
  const [single,solo]=useState(false),[warm,light]=useState(false),[wood,finish]=useState(false)
  const [message,note]=useState('장면 준비 중…'),[activeRender,busy]=useState(false),[ready,enable]=useState(false)
- const [width,size]=useState(1280),[count,samples]=useState(64),[ev,exposure]=useState(items.some(i=>i.k.startsWith('case-'))?.29:.44)
+ const [width,size]=useState(1280),[count,samples]=useState(64),[ev,exposure]=useState(floor.openAir?.72:items.some(i=>i.k.startsWith('case-'))?.29:.44)
  const ref=useRef<HTMLCanvasElement>(null),ctrl=useRef<Controller|null>(null)
  const target=items.find(i=>i.id===id)
  const model=models.find(m=>m.k===target?.k)
  useEffect(()=>{
+   if(!prepared)return
    const canvas=ref.current!
    let r:T.WebGLRenderer|undefined,pt:WebGLPathTracer|undefined,env:GradientEquirectTexture|undefined,orbit:OrbitControls|undefined
    let raf=0,alive=true,running=false
    const scene=new T.Scene(),camera=new T.PerspectiveCamera(54,16/9,.028,480)
-   const denoise=new DenoiseMaterial({sigma:2.2,kSigma:1.8,threshold:.22}),quad=new FullScreenQuad(denoise)
+   const denoise=new DenoiseMaterial({sigma:floor.openAir?.94:2.2,kSigma:1.8,threshold:.22}),quad=new FullScreenQuad(denoise)
    const stop=()=>{cancelAnimationFrame(raf);running=false;busy(false);if(orbit)orbit.enabled=true}
    function fail(){stop();note('고화질 계산을 완료할 수 없습니다. 해상도를 낮추거나 그래픽 가속을 확인하세요.')}
    try{
@@ -46,23 +53,30 @@ export default function Render({floor,items,active,close,apply}:{floor:Floor;ite
     const {g,lights,h,center,outline,extent}=room(floor,sorted,warm,wood,single?target:undefined)
     scene.add(g,...lights)
     env=new GradientEquirectTexture(256)
-    env.topColor.set('#bdd7f5');env.bottomColor.set('#fff7e7');env.update()
+    env.topColor.set(floor.openAir?(warm?'#efa678':'#6dace1'):'#bdd7f5');env.bottomColor.set('#fff7e7');env.update()
     env.mapping=T.EquirectangularReflectionMapping;scene.environment=scene.background=env;scene.environmentIntensity=warm?.45:.82
     const focus=new T.Vector3(single||!target?center.x:target.x/1000,target?target.h/2000:1,single||!target?center.z:target.y/1000)
     const sun=new T.DirectionalLight('#ffe5bd',2)
     sun.position.copy(focus).add(new T.Vector3(-2,3,2));sun.target.position.copy(focus)
-    sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);sun.shadow.normalBias=.009
+    sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);sun.shadow.normalBias=.009;sun.shadow.bias=-.00025
     Object.assign(sun.shadow.camera,{left:-6,right:6,top:6,bottom:-6,near:.05,far:28});sun.shadow.camera.updateProjectionMatrix()
     const fill=new T.HemisphereLight('#fff5df','#f0e6d1',1.45)
     const controls=orbit=new OrbitControls(camera,canvas)
-    controls.minDistance=.25;controls.maxDistance=Math.max(8,extent.length());controls.maxPolarAngle=Math.PI*.57
+    controls.minDistance=.25;controls.maxDistance=Math.max(8,extent.length()*(floor.openAir?3:1));controls.maxPolarAngle=Math.PI*.57
     function preview(){
      if(!alive||running)return
      scene.add(sun,sun.target,fill);renderer.render(scene,camera);scene.remove(sun,sun.target,fill)
-     note('실시간 미리보기 · 드래그로 회전하고 휠로 확대하세요.')
+     note(!frontReady(floor)?'외관 사진 로드 실패 · 기본 건물 표시':'실시간 미리보기 · 드래그로 회전하고 휠로 확대하세요.')
     }
     function position(offset:number){
      stop()
+     if(!single&&floor.openAir&&(offset===9||!target||offset===0)){
+       const dist=Math.max(extent.x*.64+extent.z*.36,extent.y*1.2+extent.z*.46,extent.z*.88,6)
+       controls.target.copy(center)
+       controls.target.y=Math.max(center.y,.95)
+       const dir=offset===9?new T.Vector3(.29,floor.front?.22:.87,1):new T.Vector3(0,floor.front?.09:.43,1)
+       camera.position.copy(controls.target).addScaledVector(dir,dist);camera.lookAt(controls.target);controls.update();preview();return
+     }
      const dim=target?Math.max(target.h,target.w*.66)/1000:2
      const goal=single?Math.min(3.68,dim*1.31+.08):offset===9?Math.min(9,Math.max(extent.x,extent.z)*.48):Math.min(5,Math.max(2,dim*1.43))
      const theta=(single?0:-radians(target?.angle||0))+(offset===9?.46:offset)
@@ -91,7 +105,7 @@ export default function Render({floor,items,active,close,apply}:{floor:Floor;ite
         if(!pt){
           const tracer=new WebGLPathTracer(renderer)
           tracer.minSamples=1;tracer.renderDelay=0;tracer.fadeDuration=0;tracer.bounces=5;tracer.transmissiveBounces=7
-          tracer.filterGlossyFactor=.5;const resolution=items.some(i=>i.k.startsWith('case-'))&&(single||items.length<=8)?1024:512
+          tracer.filterGlossyFactor=.5;const resolution=floor.front&&!single?(w>1400?2048:1024):items.some(i=>i.k.startsWith('case-'))&&(single||items.length<=8)?1024:512
           tracer.textureSize.set(resolution,resolution)
           tracer.setScene(scene,camera);pt=tracer
         }
@@ -105,7 +119,7 @@ export default function Render({floor,items,active,close,apply}:{floor:Floor;ite
             const n=Math.floor(tracer.samples+.00001)
             if(n>=samples){
               denoise.map=tracer.target.texture
-              denoise.threshold=Math.min(1.5,Math.max(.25,5.5/Math.sqrt(samples)))
+              denoise.threshold=floor.openAir?Math.max(.085,.82/Math.sqrt(samples)):Math.min(1.5,Math.max(.25,5.5/Math.sqrt(samples)))
               quad.render(renderer);stop();note('렌더 완료 · '+w+' × '+w*9/16+' px · '+n+'회');return
             }
             note('빛 추적 중 · '+n+' / '+samples+'회');raf=requestAnimationFrame(frame)
@@ -116,10 +130,10 @@ export default function Render({floor,items,active,close,apply}:{floor:Floor;ite
       })
     }
     ctrl.current={run,stop:()=>{stop();note('중지됨 · 현재 화면 저장 가능')},camera:position,exposure:n=>{renderer.toneMappingExposure=n;preview()}}
-    position(target?.k.startsWith('case-')?.08:.35);enable(true)
+    position(floor.openAir&&!single?9:target?.k.startsWith('case-')?.08:.35);enable(true)
    }catch(e){console.error(e);enable(false);fail()}
    return ()=>{alive=false;cancelAnimationFrame(raf);ctrl.current=null;orbit?.dispose();release(pt);env?.dispose();denoise.dispose();quad.dispose();clear(scene);r?.dispose();r?.forceContextLoss()}
- },[target,items,floor,single,warm,wood])
+ },[prepared,target,items,floor,single,warm,wood])
  return <Layer title="실사 렌더" close={close}>
  <div className="xpLayout">
   <section className="xpMain">
@@ -131,7 +145,7 @@ export default function Render({floor,items,active,close,apply}:{floor:Floor;ite
     <h3>{floor.venue} · {floor.name}</h3>
     {target&&model&&<>
       <label>카메라 중심<select disabled={activeRender} value={id} onChange={e=>focus(e.target.value)}>{items.map((v,j)=><option key={v.id} value={v.id}>{j+1}　{models.find(m=>m.k===v.k)?.name}</option>)}</select></label>
-      <a className="compare" href={caseUrl(model)} target="_blank" rel="noreferrer"><CasePhoto model={model}/>{model.brand} · 사례 원문 ↗</a>
+      {!!model.post&&<a className="compare" href={caseUrl(model)} target="_blank" rel="noreferrer"><CasePhoto model={model}/>{model.brand} · 사례 원문 ↗</a>}
       <div className="xpButtons"><button disabled={activeRender} className={!single?'on':''} onClick={()=>solo(false)}>공간 속 배치</button><button disabled={activeRender} className={single?'on':''} onClick={()=>solo(true)}>집기 단독</button></div>
     </>}
     <div className="xpButtons"><button disabled={activeRender} onClick={()=>light(!warm)}>{warm?'따뜻한 조명':'주광'} ↔</button><button disabled={activeRender} onClick={()=>finish(!wood)}>{wood?'오크':'석재'} 바닥 ↔</button></div>

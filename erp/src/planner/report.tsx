@@ -2,12 +2,12 @@ import {useEffect,useRef,useState} from 'react'
 import {FileDown,X} from 'lucide-react'
 import {manifest} from './service'
 import type {Studio} from './service'
-import {summary,type Project} from './geometry'
+import {summary,type Floor,type Project} from './geometry'
 import {makePages,pdf} from './document'
-export default function Report({data,project,save,close,captures}:{captures:string[];data:Studio;project:Project;save:(p:Project)=>void;close:()=>void}){
+export default function Report({data,project,save,close,captures}:{captures:(f:Floor)=>string[];data:Studio;project:Project;save:(p:Project)=>void;close:()=>void}){
  const f=data.floors.find(x=>x.id===project.floor)!
  const options=data.floors.filter(x=>x.post===f.post)
- const [selected,set]=useState([f.id]),[pages,update]=useState<Awaited<ReturnType<typeof makePages>>>([])
+ const [selected,set]=useState(options.filter(a=>a===f||(f.openAir||options.some(b=>b.openAir&&project.blocks[b.id].length))&&project.blocks[a.id].length>0).map(a=>a.id)),[pages,update]=useState<Awaited<ReturnType<typeof makePages>>>([])
  const [error,fail]=useState(''),[pending,busy]=useState(false),[dirty,change]=useState(false)
  const [purpose,consult]=useState('공간 대관')
  const [feedback,inform]=useState('')
@@ -23,7 +23,7 @@ export default function Report({data,project,save,close,captures}:{captures:stri
  useEffect(()=>inform(''),[synopsis])
  async function generate(){
   if(lock.current)return
-  if(!total){fail('집기를 배치한 층을 선택하세요.');return}
+  if(!total){fail('집기를 배치한 구역을 선택하세요.');return}
   lock.current=true;busy(true);fail('')
   try{
     const ordered=options.filter(a=>selected.includes(a.id))
@@ -64,7 +64,7 @@ export default function Report({data,project,save,close,captures}:{captures:stri
     catch{inform('위 문구를 선택해 복사하세요.')}
  }}>문구 복사</button> <span role="status">{feedback}</span><p>시험판에서는 문의를 전송하지 않습니다.</p>
  </details>
- <div className="hint">PDF에 2D·3D 배치와 집기별 규격, 마감, 수량을 담습니다. 사례 사진은 집기표에서 원문 링크로 열 수 있습니다.</div>
+ <div className="hint">선택한 실내외 구역별로 PDF에 2D·3D 배치와 집기별 규격, 마감, 수량을 담습니다. 사례 사진은 집기표에서 원문 링크로 열 수 있습니다.</div>
  </form><div className="sheets">{pending?<p>기획서 준비 중…</p>:dirty?<p>수정 내용을 반영하려면 ‘미리보기 갱신’을 누르세요.</p>:pages.map((s,i)=><img key={i} alt={'기획서 '+(i+1)+'쪽'} src={s.src}/>)}</div></div>
  </section></div>
 }

@@ -1,0 +1,35 @@
+import {arrangement} from './brief.ts'
+import {findSpot,item,type Floor,type Item,type Kind,type Project} from './geometry.ts'
+import {cases} from './archive.ts'
+import type {Studio} from './service.ts'
+
+export const trialPost=176896915
+export function scenePair(data:Studio,post:number){
+ const group=data.floors.filter(f=>f.post===post)
+ const inside=group.find(f=>!f.openAir)!
+ const out=group.find(f=>f.front)!
+ const w=out.front!.width,d=out.front!.depth
+ const outside:Item[]=[]
+ function insert(k:Kind,x:number,y:number,angle=0){
+   const m=data.library.find(m=>m.k===k)
+   if(!m)return
+   const row=findSpot(out,{...item(m,'demo-'+outside.length,800+w*x,1250+d*y),angle},outside)
+   if(row)outside.push(row)
+ }
+ insert('info',.19,.35,12)
+ insert('sign',.32,.73,348)
+ insert('photo',.81,.22,349)
+ insert('island',.75,.57)
+ return {inside,out,outside,indoors:arrangement(data,inside,['sign','desk','island'])}
+}
+export function trialProject(data:Studio):Project{
+ const {inside,out,outside,indoors}=scenePair(data,trialPost)
+ const blocks:Project['blocks']=Object.fromEntries(data.floors.map(f=>[f.id,[]]))
+ blocks[inside.id]=indoors;blocks[out.id]=outside
+ return {layout:'wkly-real-1',floor:out.id,revision:1,title:out.venue+' 실내외 팝업',blocks,
+   intent:'건물 앞에서 안내와 촬영을 진행하고, 실내에서는 제품을 체험하도록 합니다.',
+   flow:'외부 안내 데스크 → 포토존 → 진입 통로 → 실내 체험 테이블 → 상품 전시'}
+}
+export function labSource(floor:Floor){
+ return cases.find(c=>c.post===(floor.openAir?175262968:175262982))||cases[0]
+}

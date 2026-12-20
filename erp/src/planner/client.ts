@@ -1,3 +1,4 @@
+import {resizeGrounds} from './grounds.ts'
 import {workspace,type Studio} from './service.ts'
 import {readProject} from './brief.ts'
 import {validRoom} from './venues.ts'
@@ -15,6 +16,6 @@ export function restore(raw:string|null,defaults:Studio):{data:Studio;project:Pr
    if(room!==undefined&&!validRoom(room))return null
    const data=room?workspace(room):layout==='wkly-real-1'?defaults:workspace(undefined,true)
    const project=readProject(raw,data)
-   return project?{data,project:room?{...project,room}:project}:null
+   return project?{data:{...data,floors:resizeGrounds(data.floors,project.fronts)},project:room?{...project,room}:project}:null
  }catch{return null}
 }

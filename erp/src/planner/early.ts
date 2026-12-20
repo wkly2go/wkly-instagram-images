@@ -46,7 +46,14 @@ export function field(width:number,height:number,mask:Uint8Array,z:Uint8Array){
 }
 let worker:Worker|undefined,id=0,timer=0
 function clearWorker(){worker?.terminate();worker=undefined}
-async function maps(pixels:ImageData){
+type Progress=(status:string)=>void
+let serial=Promise.resolve()
+function maps(pixels:ImageData,onStep?:Progress){
+ const next=serial.then(()=>infer(pixels,onStep))
+ serial=next.then(()=>{},()=>{})
+ return next
+}
+async function infer(pixels:ImageData,onStep?:Progress){
  clearTimeout(timer)
  const current=worker??=new Worker(new URL('../trial/vision.worker.ts',import.meta.url),{type:'module'})
  const seq=++id
@@ -55,7 +62,8 @@ async function maps(pixels:ImageData){
      const expire=window.setTimeout(()=>{clearWorker();reject(Error('analysis timeout'))},95000)
      current.onerror=()=>{clearTimeout(expire);clearWorker();reject(Error('worker'))}
      current.onmessage=({data})=>{
-       if(data.id!==seq||data.step)return
+       if(data.id!==seq)return
+       if(data.step){onStep?.(data.step);return}
        clearTimeout(expire)
        if(data.error){clearWorker();reject(Error('analysis'))}
        else resolve(data)
@@ -64,10 +72,11 @@ async function maps(pixels:ImageData){
    })
  }finally{timer=window.setTimeout(clearWorker,20000)}
 }
-export async function modelNow(c:Listed):Promise<Processed>{
+export async function modelNow(c:Listed,onStep?:Progress,url?:string,review?:(w:number,h:number,mask:Uint8Array,z:Uint8Array)=>void):Promise<Processed>{
+ onStep?.('원본 사진 읽는 중')
  const image=new Image()
  image.crossOrigin='anonymous';image.referrerPolicy='no-referrer'
- image.src='https://cdn.imweb.me/'+c.img
+ image.src=url||'https://cdn.imweb.me/'+c.img
  await new Promise<void>((resolve,reject)=>{
    const giveUp=window.setTimeout(()=>reject(Error('photo timeout')),16000)
    image.decode().then(()=>{clearTimeout(giveUp);resolve()},err=>{clearTimeout(giveUp);reject(err)})
@@ -78,7 +87,9 @@ export async function modelNow(c:Listed):Promise<Processed>{
  const h=canvas.height=Math.max(128,Math.round(384*Math.min(1,1/aspect)))
  const ctx=canvas.getContext('2d')!
  ctx.drawImage(image,0,0,w,h)
- const {mask,z}=await maps(ctx.getImageData(0,0,w,h))
+ const {mask,z}=await maps(ctx.getImageData(0,0,w,h),onStep)
+ review?.(w,h,mask,z)
+ onStep?.('윤곽과 깊이를 연결해 3D 표면 생성 중')
  const {out,box}=field(w,h,mask,z)
  const data=new Blob([out]).stream().pipeThrough(new CompressionStream('deflate'))
  const bytes=new Uint8Array(await new Response(data).arrayBuffer())

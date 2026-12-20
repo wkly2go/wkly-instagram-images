@@ -25,9 +25,14 @@ export function Plan({floor:f,items,active,choose,move,done,underlay,onError,pla
  {underlay&&f.image?<image key={f.image} aria-label={f.venue+' '+f.name+' 원본 평면도'} href={original(f)} width={a} height={b} preserveAspectRatio="none" onError={onError}/>:<>
  <polygon points={zone(f)} strokeLinejoin="round" fill="white" stroke="#334741" strokeWidth={130}/>
  <polygon points={zone(f)} fill="url(#metre)"/>
- <text x={a/2} y={b*.061} textAnchor="middle" fill="#41564e" fontSize={22*unit}>{f.name}　·　{f.approximate?'추정 폭 '+numbers(f.ref):f.image?'기준선 '+numbers(f.ref):numbers(f.ref)+' × '+numbers(f.outline[2][1]-f.outline[0][1])} mm</text>
+ <text x={a/2} y={f.front?550:b*.061} textAnchor="middle" fill="#41564e" fontSize={f.front?Math.min(310,22*unit):22*unit}>{f.front?'건물 정면':f.name}　·　{f.approximate?'추정 폭 '+numbers(f.ref):f.image?'기준선 '+numbers(f.ref):numbers(f.ref)+' × '+numbers(f.outline[2][1]-f.outline[0][1])} mm</text>
  <g transform={'translate('+a*.07+' '+b*.925+')'}><path d="M0 -70V0H1000V-70" stroke="#284c45" strokeWidth="30" fill="none"/><text x="500" y="-140" fontSize={18*unit} textAnchor="middle">1 m</text></g></>}
  {underlay&&f.approximate&&<polygon points={zone(f)} fill="#33be8521" stroke="#087557" strokeWidth={unit*3} strokeDasharray={unit*8+' '+unit*4}/>}
+ {f.front&&<g>
+   <rect x={800} width={f.front.width} y={f.entry[1]-400} height={400} fill="#435c57" rx={50}/>
+   <rect x={f.entry[0]-700} y={f.entry[1]-400} width={1400} height={400} fill="#cce5db"/>
+   <text x={a/2} y={b-370} textAnchor="middle" fill="#40564f" fontSize={22*unit}>도로 방향　·　앞 공간 깊이 {numbers(f.front.depth)} mm</text>
+ </g>}
  {f.blocks.map((x,j)=>{
    const mid=(k:number)=>x.poly.reduce((s,v)=>s+v[k],0)/x.poly.length
    return <g key={j}><polygon points={points(x.poly)} fill={x.type==='column'?'#4d6057':'url(#restricted)'} fillOpacity={underlay?.22:.5} stroke="#c68d5c" strokeWidth={18}/>

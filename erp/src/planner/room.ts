@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {external} from './outside'
 import {ShapedAreaLight} from 'three-gpu-pathtracer'
 import {build,box,mat} from './fixtures'
 import {edges,radians,inside,type Floor,type Item} from './geometry'
@@ -25,6 +26,31 @@ export function room(f:Floor,items:Item[],warm:boolean,wood:boolean,solo?:Item){
  const g=new T.Group()
  const h=solo?3.6:f.ceiling/1000
  const outline=solo?[[-4,-4],[4,-4],[4,4],[-4,4]] as [number,number][]:f.outline.map(([x,y])=>[x/1000,y/1000] as [number,number])
+ if(!solo&&f.openAir){
+   const shell=external(f,false,wood,warm)
+   const bounds=new T.Box3().setFromObject(shell)
+   const extent=bounds.getSize(new T.Vector3()),center=bounds.getCenter(new T.Vector3())
+   g.add(shell)
+   for(const i of items){
+     const obj=build(i,true)
+     obj.position.set(i.x/1000,0,i.y/1000);obj.rotation.y=-radians(i.angle);g.add(obj)
+   }
+   const pavement=mat(warm?'#bba795':'#b5b5b1',.86)
+   box(g,pavement,840,.15,840,center.x,-.28,center.z)
+   if(f.front){
+     const roadZ=outline[2][1]+.88
+     box(g,mat('#686e73',.84),200,.09,4.4,center.x,-.175,roadZ+1.6)
+     const curb=mat('#ccc6bb',.81)
+     const line=mat('#ebe9d3')
+     for(const side of [-1,1]){
+       box(g,curb,72,.19,f.front.depth/1000,center.x+side*(f.front.width/2000+36.84),-.095,roadZ-.88-f.front.depth/2000)
+       for(let i=0;i<12;i++)box(g,line,.85,.005,.065,center.x+side*(f.front.width/2000+.62+1.8*i),-.12,roadZ+.25)
+     }
+   }
+   const sky=new ShapedAreaLight(warm?'#ffd2a4':'#fff6e5',warm?8:14,7,6)
+   sky.position.copy(center).add(new T.Vector3(-6,10,7));sky.lookAt(center)
+   return {g,lights:[sky],outline,h:Math.max(4,extent.y),center,extent}
+ }
  const cast=(geo:T.BufferGeometry,m:T.MeshStandardMaterial)=>{
    const part=new T.Mesh(geo,m);part.castShadow=part.receiveShadow=true;g.add(part);return part
  }

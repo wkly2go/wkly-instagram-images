@@ -1,4 +1,6 @@
 import {item,findSpot,check,permittedItem,type Project,type Item,type Kind,type Floor} from './geometry.ts'
+import {installLab} from './archive.ts'
+import {validFront,resizeGrounds} from './grounds.ts'
 import type {Studio} from './service.ts'
 
 export type Story={id:string;floor:string;label:string;heading:string;intro:string;intent:string;steps:[Kind,string,string][]}
@@ -56,13 +58,18 @@ export function readProject(raw:string|null,data:Studio):Project|null{
  try{
   const p=JSON.parse(raw)
   if(!p||!p.blocks||typeof p.blocks!=='object'||p.revision!==1||!data.floors.some(f=>f.id===p.floor)||![p.title,p.intent,p.flow].every(t=>typeof t==='string'&&t.length<=500))return null
+  if(p.trials!==undefined){
+    if(!Array.isArray(p.trials)||p.trials.length>180)return null
+    for(const t of p.trials)installLab(t)
+  }
   const blocks:Project['blocks']={}
-  for(const f of data.floors){
+  if(p.fronts&&(!p.layout||typeof p.fronts!=='object'||Object.keys(p.fronts).some(id=>!data.floors.some(f=>f.id===id&&f.front)||!validFront(p.fronts[id]))))return null
+  for(const f of resizeGrounds(data.floors,p.fronts)){
     const rows:Item[]=p.blocks[f.id]??[]
     if(!Array.isArray(rows)||rows.length>data.features.limit||rows.some(i=>!permittedItem(i,data.library))||new Set(rows.map(i=>i.id)).size!==rows.length||rows.some(i=>check(f,i,rows)))return null
     blocks[f.id]=rows
   }
-  return {...(p.layout==='wkly-real-1'?{layout:'wkly-real-1' as const}:{}),floor:p.floor,title:p.title,intent:p.intent,flow:p.flow,blocks,revision:1}
+  return {...(p.fronts?{fronts:p.fronts}:{}),...(p.layout==='wkly-real-1'?{layout:'wkly-real-1' as const}:{}),floor:p.floor,title:p.title,intent:p.intent,flow:p.flow,blocks,revision:1}
  }catch{return null}
 }
 

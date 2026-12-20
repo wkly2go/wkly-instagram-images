@@ -107,10 +107,11 @@ export const additions:Floor[]=rows.map(([index,id,name,area,file,width,height,h
  }
  const outline=path(paths[0]),xs=outline.map(k=>k[0])
  const ref=Math.max(...xs)-Math.min(...xs)
- const ceiling=h||3000
- return {id,post,venue,district,name,area,width,height,scale,ceiling,maxH:ceiling,ref,image:file.split('.')[0],file,
-  approximate:true,assumedHeight:!h,outline,entry:outline[0],doors:[],
+ const openAir:Floor['openAir']=name==='루프탑'||name==='옥상'?'roof':name==='테라스'?'terrace':name==='가든'?'garden':undefined
+ const ceiling=openAir?0:h||3000
+ return {id,post,venue,district,name,area,width,height,scale,ceiling,openAir,maxH:openAir?6000:ceiling,ref,image:file.split('.')[0],file,
+  approximate:true,assumedHeight:!h&&!openAir,outline,entry:outline[0],doors:[],
   blocks:paths.slice(1).map(c=>({label:'고정 구역',type:'room' as const,poly:path(c)})),
   flow:'입구에서 안내하고 중앙에서 체험한 후 진열 공간으로 이동합니다.',
-  notes:'원문 도면의 주 사용 구역을 표시했습니다. 축척과 경계는 추정값입니다. 출입구·기둥·동선은 원문과 현장에서 확인하세요.'}
+  notes:openAir?'도면에 표시된 옥외 구역입니다. 경계·난간·마감은 추정값이며 사용 범위와 설치 조건을 확인하세요.':'원문 도면의 주 사용 구역을 표시했습니다. 축척과 경계는 추정값입니다. 출입구·기둥·동선은 원문과 현장에서 확인하세요.'}
 })

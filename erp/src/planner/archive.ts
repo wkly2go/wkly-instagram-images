@@ -2,7 +2,7 @@ import batch from './popup-updates.json' with {type:'json'}
 import {processed,type Processed} from './watch.ts'
 import {records} from './records.ts'
 import {models} from './venues.ts'
-import type {Crop,Item,Model} from './geometry.ts'
+import type {Crop,Item,Model,Kind,Project} from './geometry.ts'
 
 export type Capture=Model&{encoded?:string;aspect:number;box?:Crop;group:string;part:number;photo:string}
 const groups:Record<string,[number,number]>={
@@ -39,3 +39,29 @@ export function addCases(rows:Processed[]){
 }
 addCases(batch.items as Processed[])
 export const strength=(i:Item)=>i.relief??(i.crop||!byKind.get(i.k)?.box?36:68)
+
+// Test results live in the current device's draft and are excluded from the public catalog.
+export type LabResult={code:number;source:number;jpeg?:string;aspect:number;box:number[];encoded:string}
+const labCases=new Map<Kind,LabResult>()
+export function installLab(test:LabResult){
+ const original=cases.find(m=>m.post===test.source)
+ if(!Number.isSafeInteger(test.code)||test.code<1e12||!processed({post:1000,img:'upload/Stest/internal.jpg',brand:'체험',group:'VMD',aspect:test.aspect,box:test.box,encoded:test.encoded}))throw Error('변환 데이터를 확인하세요.')
+ const local=test.source===0
+ if(local?(!test.jpeg||test.jpeg.length>960000||!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(test.jpeg)):!original)throw Error('사진 데이터가 올바르지 않습니다.')
+ const k:Kind=`case-${test.code}`
+ const prior=byKind.get(k)
+ if(prior){
+   if(labCases.get(k)?.encoded!==test.encoded)throw Error('사진 번호를 확인하세요.')
+   return prior
+ }
+ const m=capture([test.source,original?.img||'local',original?.brand||'내 사진',original?.group||'VMD',test.aspect,test.box,-2])
+ m.k=k;m.encoded=test.encoded
+ if(local){m.photo=test.jpeg!;m.name='내 아이템 '+String(test.code).slice(-4)}
+ byKind.set(k,m);labCases.set(k,test);library.push(m)
+ return m
+}
+export function withLab(p:Project){
+ const ids=new Set(Object.values(p.blocks).flat().map(i=>i.k))
+ const trials=Array.from(ids).flatMap(k=>labCases.get(k)||[])
+ return trials.length?{...p,trials}:p
+}

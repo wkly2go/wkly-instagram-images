@@ -1,3 +1,4 @@
+import {loadFront} from './outside'
 import {itemKey} from './geometry'
 import {loadPhotos} from './surfaces'
 import {footprint,materials,numbers,venueUrl,type Item,type Floor,type Project} from './geometry'
@@ -41,8 +42,7 @@ function page(title:string,n:number,section:string){
  text('기획용 배치입니다. 실제 치수와 설치 조건은 현장에서 확인하세요.',730,1133,22,mute,500,880)
  return {c,text,rect,body,link,done:():Page=>({src:canvas.toDataURL('image/jpeg',.955),links})}
 }
-// The document renderer has no remote image loader. It consumes validated
-// specifications, in-app furniture primitives and public source links only.
+// The plan grid uses the validated footprint in millimetres.
 function grid(p:ReturnType<typeof page>,f:Floor,items:Item[]){
  const {c,rect,text}=p,x=74,y=253,w=745,h=613
  rect(x,y,w,h,pale,22)
@@ -79,9 +79,13 @@ function grid(p:ReturnType<typeof page>,f:Floor,items:Item[]){
    c.fillStyle=ink;c.beginPath();c.arc(px,py,15,0,Math.PI*2);c.fill()
    c.textAlign='center';text(String(j+1),px,py+7,19,'white',700);c.textAlign='left'
  }
+ if(f.front){
+   rect(ox,oy-7,width*s,8,ink)
+   c.textAlign='center';text('건물 정면',x+w/2,oy-15,18,ink,600);text('도로 방향',x+w/2,oy+height*s+26,18,ink,600);c.textAlign='left'
+ }
  rect(x+26,y+h-23,s,3,ink);text('1 m',x+32+s,y+h-15,18)
 }
-export async function makePages(studio:Studio,project:Project,manifest:Row[],captures:string[]=[]){
+export async function makePages(studio:Studio,project:Project,manifest:Row[],captures:(f:Floor)=>string[]=()=>[]){
  const pages:Page[]=[],title=project.title.trim()||'팝업 기획안'
  const find=(id:string)=>studio.floors.find(f=>f.id===id)!
  const first=find(manifest[0].id),total=manifest.reduce((s,r)=>s+project.blocks[r.id].length,0)
@@ -93,8 +97,8 @@ export async function makePages(studio:Studio,project:Project,manifest:Row[],cap
  const flow=manifest.length>1&&manifest.some(r=>find(r.id).flow===project.flow)
    ?manifest.map(r=>find(r.id).name+' '+find(r.id).flow).join('  '):project.flow
  a.text('02    방문 동선과 운영',76,793,29,ink,720);a.body(flow,78,852,1465,4)
- if(first.image)a.link('공간 원문 및 도면',venueUrl(first),76,1067,265)
- a.text((first.image?'더위클리 공간 도면 기준':'직접 설정 또는 이전 예시 평면')+'    /    집기 규격은 계획값    /    대관 및 제작 견적 별도',505,1067,23,mute,500,1100)
+ if(first.image||first.front)a.link('공간 원문 및 자료',venueUrl(first),76,1067,265)
+ a.text((manifest.some(r=>find(r.id).front)?'외부 공간은 기획용 추정치':first.image?'더위클리 공간 도면 기준':'직접 설정 또는 이전 예시 평면')+'    /    집기 규격은 계획값    /    대관 및 제작 견적 별도',505,1067,23,mute,500,1100)
  pages.push(a.done())
  let renderer:typeof import('./scene')|undefined
  if(studio.features.three)try{renderer=await import('./scene')}catch{}
@@ -106,7 +110,8 @@ export async function makePages(studio:Studio,project:Project,manifest:Row[],cap
    grid(p,f,items)
    p.rect(849,253,754,613,'#f3f4f0',20)
    let ok=false
-   if(renderer&&items.length){
+   if(renderer&&(items.length||f.openAir)){
+     await loadFront(f)
      await loadPhotos(items)
      const canvas=document.createElement('canvas');canvas.width=1508;canvas.height=1226
      let view:ReturnType<typeof renderer.mount>|undefined
@@ -119,9 +124,9 @@ export async function makePages(studio:Studio,project:Project,manifest:Row[],cap
    }
    if(!ok)p.text(items.length?'이 기기에서는 3D 미리보기를 만들 수 없습니다.':'이 층에 배치한 집기가 없습니다.',902,557,27,mute,500,640)
    p.text('2D   /   '+(f.approximate?'추정 폭 '+numbers(f.ref):f.image?'기준선 '+numbers(f.ref):numbers(f.ref)+' × '+numbers(f.outline[2][1]-f.outline[0][1]))+' mm',76,925,29,ink,730)
-   p.text('3D   /   집기 구성',855,925,29,ink,730)
-   p.text('번호는 집기표와 연결됩니다. 주황색은 출입 구역, 회색은 고정 시설입니다.',76,992,25,mute,500,1480)
-   p.text(f.notes,76,1049,26,ink,570,1490)
+   p.text(f.front?'3D   /   외관 높이 '+numbers(f.front.height)+' mm · 건물 깊이 '+numbers(f.front.returnDepth)+' mm':'3D   /   집기 구성',855,925,29,ink,730)
+   p.text(f.front?'앞 공간 깊이 '+numbers(f.front.depth)+' mm   ·   주황색은 진입 통로입니다. 외부 치수는 가정값입니다.':'번호는 집기표와 연결됩니다. 주황색은 출입 구역, 회색은 고정 시설입니다.',76,992,25,mute,500,1480)
+   p.text(f.customPhoto?'사용자가 선택한 사진을 정면에 적용했습니다. 측면과 깊이는 기획용 가정값입니다.':f.notes,76,1049,26,ink,570,1490)
    pages.push(p.done())
    for(let i=0;i<row.quantities.length;i+=9){
      const b=page(title,pages.length+1,'ITEM LIST')
@@ -141,24 +146,26 @@ export async function makePages(studio:Studio,project:Project,manifest:Row[],cap
          b.text(ranges.slice(0,m).join(', '),cols[0],y-12,19,ink,500,250);b.text(ranges.slice(m).join(', '),cols[0],y+12,19,ink,500,250)
        }else b.text(ranges.join(', '),cols[0],y,24,ink,600,250)
        b.text(q.name,cols[1],y-10,25,ink,650,275)
-       b.text(studio.library.find(m=>m.post===q.post)!.brand+' 사례',cols[1],y+17,19,mute,500,270)
+       b.text(q.post?studio.library.find(m=>m.post===q.post)!.brand+' 사례':'기기 사진',cols[1],y+17,19,mute,500,270)
        b.text(q.spec,cols[2],y,26,ink,500,405)
        b.text(q.mat,cols[3],y,25,ink,500,235);b.text(String(q.count),cols[4],y,27,ink,700)
-       b.link('사례 사진','https://www.thewklyn.com/POPUP-ITEMS/?bmode=view&idx='+q.post,cols[5],y,127)
+       if(q.post)b.link('사례 사진','https://www.thewklyn.com/POPUP-ITEMS/?bmode=view&idx='+q.post,cols[5],y,127)
      })
      b.text('사례 사진은 더위클리 원문으로 연결됩니다. 모형과 치수는 기획용 추정값이며 공개 전 사진 사용 권한을 확인하세요.',76,1057,23,mute,500,1510)
      pages.push(b.done())
    }
  }
- for(const [n,src] of captures.entries()){
-   if(!src||(n!==1&&!manifest.some(row=>row.id===project.floor)))continue
+ let included=false
+ for(const row of manifest)for(const [n,src] of captures(find(row.id)).entries()){
+   if(!src||(n===1&&included))continue
+   if(n===1)included=true
    const img=new Image();img.src=src;await img.decode()
    const s=page(title,pages.length+1,['RENDER','FACADE','ON SITE'][n])
-   const f=find(project.floor)
-   s.text(f.venue+'   /   '+(n===2?'실내 사진 합성 시안':n?'광고 합성 시안':f.name+' 공간 렌더링'),74,193,43,ink,740)
+   const f=find(row.id)
+   s.text(f.venue+'   /   '+(n===2?f.name+' 현장 사진 합성 시안':n?'외관 · 광고 시안':f.name+' 공간 렌더링'),74,193,43,ink,740)
    const ratio=Math.min(1520/img.width,800/img.height),w=img.width*ratio,h=img.height*ratio
    s.c.drawImage(img,(1680-w)/2,635-h/2,w,h)
-   s.text(n===2?'실내 사진과 배치용 3D 모형을 조합한 시안입니다. 사진 위 크기와 위치는 시각적으로 맞췄습니다.':n?'기획 검토용 합성 이미지입니다. 설치 가능 여부와 사용 권한은 별도로 확인하세요.':'사진을 참고해 구성한 3D 시안입니다. 실제 마감, 형태, 조명 조건은 다를 수 있습니다.',76,1075,22,mute)
+   s.text(n===2?'현장 사진과 배치용 3D 모형을 조합한 시안입니다. 사진 위 크기와 위치는 시각적으로 맞췄습니다.':n?'기획 검토용 합성 이미지입니다. 설치 가능 여부와 사용 권한은 별도로 확인하세요.':'사진을 참고해 구성한 3D 시안입니다. 실제 마감, 형태, 조명 조건은 다를 수 있습니다.',76,1075,22,mute)
    pages.push(s.done())
  }
  return pages
