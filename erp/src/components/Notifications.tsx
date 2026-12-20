@@ -111,6 +111,14 @@ export function NotificationBell() {
   }, [api, me.id])
   useEffect(() => { if (tick) refreshRef.current() }, [tick])
 
+  // 푸시 알림을 눌러 들어온 경우(sw.js 가 주소 끝에 #n=번호 를 붙임): 그 알림을 읽음으로
+  useEffect(() => {
+    const m = window.location.hash.match(/^#n=(\d{1,15})$/)
+    if (!m) return
+    window.history.replaceState(null, '', window.location.pathname + window.location.search)
+    void api.markNotificationsRead([Number(m[1])]).then(() => setTick(t => t + 1)).catch(() => undefined)
+  }, [api])
+
   // 새 알림 → PC 알림 (처음 열 때는 기준점만 저장)
   useEffect(() => {
     if (!list.length) return
@@ -125,6 +133,8 @@ export function NotificationBell() {
           const pc = new Notification(`[${n.kind}] ${n.title}`, { body: n.body ?? undefined, tag: `wkly-${n.id}`, icon: '/icon-192.png' })
           pc.onclick = () => {
             window.focus()
+            // 눌러 들어간 알림은 읽은 것으로 (예전엔 알림함에서 눌러야만 읽음이 됨)
+            void api.markNotificationsRead([n.id]).then(() => setTick(t => t + 1)).catch(() => undefined)
             { const to = notifPath(n); if (to) navigate(to) }
             pc.close()
           }
@@ -134,7 +144,7 @@ export function NotificationBell() {
       }
     }
     if (max > seen) writeSeen(me.id, max)
-  }, [list, perm, navigate, me.id])
+  }, [list, perm, navigate, me.id, api])
 
   // 바깥을 누르면 닫기
   useEffect(() => {

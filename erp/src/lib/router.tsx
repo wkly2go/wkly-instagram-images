@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type MouseEvent } from 'react'
 import { requestViewChange } from './navigationGuard'
+import { inAppPath } from './inAppLink'
 
 // 화면 수가 적어 라우터 라이브러리 없이 History API 로 처리
 interface RouterValue {
@@ -44,6 +45,21 @@ export function RouterProvider({ children }: { children: ReactNode }) {
     currentLocation.current = current()
     setLoc(currentLocation.current)
   }, [canNavigate])
+
+  // 글 속에 적힌 우리 인트라넷 주소(비서가 전한 알림의 '열기' 등)는 새 탭 대신 이 화면에서 옮김.
+  // 링크 쪽에서 전파를 막으므로 잡는 단계(capture)에서 먼저 받는다.
+  useEffect(() => {
+    const onClick = (e: globalThis.MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+      const a = (e.target as Element | null)?.closest?.('a.auto-link') as HTMLAnchorElement | null
+      const to = a ? inAppPath(a.href, window.location.origin) : null
+      if (!to) return
+      e.preventDefault()
+      navigate(to)
+    }
+    document.addEventListener('click', onClick, true)
+    return () => document.removeEventListener('click', onClick, true)
+  }, [navigate])
 
   const value = useMemo(() => {
     const url = new URL(loc, window.location.origin)

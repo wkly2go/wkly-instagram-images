@@ -23,6 +23,22 @@ export function overdueTasks(tasks: Task[], today: string, scope: OverdueScope, 
     .sort((a, b) => (a.due_date ?? '').localeCompare(b.due_date ?? '') || a.title.localeCompare(b.title, 'ko'))
 }
 
+export type OverdueOnly = 'all' | 'auto' | 'stale'
+
+/** AI 팀원이 만들었거나 자동으로 생긴 할 일 (사람이 직접 만든 것이 아님) — 서버의 월요일 정리 글과 같은 기준 */
+export const isAutoTask = (t: Pick<Task, 'created_by' | 'origin_ref'>, agents: ReadonlySet<string>) =>
+  t.created_by ? agents.has(t.created_by) : !!t.origin_ref
+
+/** 2주 넘게 아무도 손대지 않은 일 */
+export const isStaleTask = (t: Pick<Task, 'updated_at'>, now: number) => now - Date.parse(t.updated_at) > 14 * dayMs
+
+/** 밀린 할 일 목록을 한 번 더 거름 (2026-12-20 — 밀린 41건 중 26건이 대표 앞이고 그중 18건이 AI 가 만든 것) */
+export function narrowOverdue(list: Task[], only: OverdueOnly, agents: ReadonlySet<string>, now: number): Task[] {
+  if (only === 'auto') return list.filter(t => isAutoTask(t, agents))
+  if (only === 'stale') return list.filter(t => isStaleTask(t, now))
+  return list
+}
+
 /** 얼마나 밀렸는지 묶음 — 정리할 때 오래된 것을 먼저 보게 */
 export function lateBucket(due: string, today: string): '한 달 넘게' | '1~4주' | '일주일 안' {
   const d = daysBetween(due, today)

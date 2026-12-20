@@ -69,7 +69,11 @@ self.addEventListener('push', e => {
 
 self.addEventListener('notificationclick', e => {
   e.notification.close()
-  const url = new URL((e.notification.data && e.notification.data.url) || '/', self.location.origin).href
+  const target = new URL((e.notification.data && e.notification.data.url) || '/', self.location.origin)
+  // 알림(notify-번호)을 눌러 들어가면 화면이 그 알림을 읽음으로 바꾸게 번호를 넘김
+  const nid = /^notify-(\d+)$/.exec(e.notification.tag || '')
+  if (nid) target.hash = `n=${nid[1]}`
+  const url = target.href
   e.waitUntil(
     (async () => {
       const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })

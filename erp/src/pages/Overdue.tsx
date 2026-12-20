@@ -6,7 +6,7 @@ import { useAction, useApp, useAsync } from '../lib/app'
 import { todayKey } from '../lib/date'
 import { Link, useRouter } from '../lib/router'
 import { ask } from '../components/Ask'
-import { addDays, daysBetween, lateBucket, movePatch, nextMonday, overdueTasks, type OverdueScope } from '../lib/overdue'
+import { addDays, daysBetween, isAutoTask, isStaleTask, lateBucket, movePatch, narrowOverdue, nextMonday, overdueTasks, type OverdueOnly, type OverdueScope } from '../lib/overdue'
 import { projectOptionLabel } from '../components/ProjectOptions'
 import type { Project, Task } from '../lib/types'
 import './Overdue.css'
@@ -14,13 +14,16 @@ import './Overdue.css'
 const BUCKETS = ['한 달 넘게', '1~4주', '일주일 안'] as const
 
 export default function Overdue() {
-  const { api, me, version, profileName, toast } = useApp()
+  const { api, me, version, profileName, profiles, toast } = useApp()
   const { run, busy } = useAction()
   const today = todayKey()
   const admin = me.role === 'admin'
   const { query } = useRouter()
   const want = query.get('scope') as OverdueScope | null
   const [scope, setScope] = useState<OverdueScope>(want === 'all' && admin ? 'all' : want === 'sent' ? 'sent' : 'mine')
+  // 비서의 월요일 정리 글이 ?only=auto 로 보냄 (AI 가 만든 일만)
+  const wantOnly = query.get('only')
+  const [only, setOnly] = useState<OverdueOnly>(wantOnly === 'auto' || wantOnly === 'stale' ? wantOnly : 'all')
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [date, setDate] = useState(addDays(today, 1))
   const { data, loading } = useAsync(
@@ -28,7 +31,15 @@ export default function Overdue() {
     [api, version],
     { tasks: [] as Task[], projects: [] as Project[] },
   )
-  const list = useMemo(() => overdueTasks(data.tasks, today, scope, me.id), [data.tasks, today, scope, me.id])
+  const agents = useMemo(() => new Set(profiles.filter(p => p.is_agent).map(p => p.id)), [profiles])
+  const scoped = useMemo(() => overdueTasks(data.tasks, today, scope, me.id), [data.tasks, today, scope, me.id])
+  const now = useMemo(() => Date.now(), [data.tasks])
+  const list = useMemo(() => narrowOverdue(scoped, only, agents, now), [scoped, only, agents, now])
+  const onlyCounts = useMemo(() => ({
+    all: scoped.length,
+    auto: scoped.filter(t => isAutoTask(t, agents)).length,
+    stale: scoped.filter(t => isStaleTask(t, now)).length,
+  }), [scoped, agents, now])
   const counts = useMemo(() => ({
     mine: overdueTasks(data.tasks, today, 'mine', me.id).length,
     sent: overdueTasks(data.tasks, today, 'sent', me.id).length,
@@ -70,6 +81,11 @@ export default function Overdue() {
           <button key={k} type="button" role="tab" aria-selected={scope === k} className={`chip${scope === k ? ' active' : ''}`} onClick={() => { setScope(k); setPicked(new Set()) }}>{l} {counts[k]}</button>
         ))}
       </div>
+      <div className="ovd-scope" role="tablist" aria-label="거르기">
+        {([['all', '전체'], ['auto', 'AI 가 만든 일'], ['stale', '2주 넘게 그대로']] as [OverdueOnly, string][]).map(([k, l]) => (
+          <button key={k} type="button" role="tab" aria-selected={only === k} className={`chip${only === k ? ' active' : ''}`} onClick={() => { setOnly(k); setPicked(new Set()) }}>{l} {onlyCounts[k]}</button>
+        ))}
+      </div>
       <div className="ovd-bar">
         <label className="ovd-all"><input type="checkbox" checked={allOn} onChange={toggleAll} disabled={!ids.length} /> 모두 고르기</label>
         <span className="ovd-n">{chosen.length ? `${chosen.length}건 고름` : '고른 것 없음'}</span>
@@ -85,7 +101,7 @@ export default function Overdue() {
         <button type="button" className="btn btn-sm btn-outline" disabled={busy || !chosen.length} onClick={() => void apply(chosen, 'delete')} title="고른 할 일 지우기"><Trash2 size={12} /> 지우기</button>
       </div>
       {loading && !data.tasks.length ? <p className="tx-sub">불러오는 중…</p> : !list.length ? (
-        <p className="ovd-empty">밀린 할 일이 없습니다. 👍</p>
+        <p className="ovd-empty">{only === 'all' ? '밀린 할 일이 없습니다. 👍' : '이 거르기에 맞는 밀린 할 일이 없습니다.'}</p>
       ) : BUCKETS.map(b => {
         const rows = list.filter(t => lateBucket(t.due_date!, today) === b)
         if (!rows.length) return null
