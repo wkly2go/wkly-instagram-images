@@ -6,7 +6,7 @@
 //  - 한 번에 8장 · 100초 안에서만
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
 import { crypto } from 'jsr:@std/crypto@1.0.5'
-import { baseName, dayFolder, extOf, findSame, planFor, reviseTail, rootOf, type QueueRow } from './rules.ts'
+import { baseName, dayFolder, extOf, findSame, isLegacy, legacyMarkedNames, planFor, reviseTail, rootOf, type QueueRow } from './rules.ts'
 
 const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } })
 const FOLDER = 'application/vnd.google-apps.folder'
@@ -124,7 +124,6 @@ Deno.serve(async req => {
       const base = baseName(row)
       let origName = plan.moved ? null : row.orig_name
       let origId = plan.moved ? null : row.orig_file_id
-      let adoptedLegacy = false
       if (plan.orig) {
         const folder = await folderOf(root, row.created_at, '원본')
         const bytes = await download(row.path)
@@ -135,14 +134,14 @@ Deno.serve(async req => {
         origName = hit?.name ?? `${base}.${ext}`
         origId = hit?.id ?? (await upload(token, folder, origName, mime, bytes))
         if (!hit) files.push({ id: origId, name: origName, md5Checksum: sum })
-        adoptedLegacy = !!hit && hit.name !== `${base}.${ext}`
       }
       let markedId = plan.moved ? null : row.marked_file_id
       let markedMarks = plan.moved ? null : row.marked_marks
-      // 11/13 손으로 올린 사진: 치수선 폴더에 원본과 같은 이름이 있으면 그 파일이 치수선 (지금 치수 그대로로 봄)
-      if (adoptedLegacy && origName && !markedId && row.marks.length) {
+      // 11/13 손으로 올린 사진(원본 이름이 우리 이름 꼴이 아님): 치수선 폴더의 '<이름>_치수.jpg' 가 그 치수선 (지금 치수 그대로로 봄)
+      if (origName && isLegacy(origName, base) && !markedId && row.marks.length) {
         const mFolder = await folderOf(root, row.created_at, '치수선')
-        const legacy = (await filesOf(mFolder)).find(f => f.name.normalize('NFC') === origName!.normalize('NFC'))
+        const names = legacyMarkedNames(origName)
+        const legacy = (await filesOf(mFolder)).find(f => names.includes(f.name.normalize('NFC')))
         if (legacy) {
           markedId = legacy.id
           markedMarks = row.marks

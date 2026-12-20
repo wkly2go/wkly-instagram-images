@@ -80,3 +80,14 @@ export function planFor(row: QueueRow, now = Date.now()): Plan {
 export function findSame(files: { id: string; name: string; md5Checksum?: string }[], md5: string) {
   return files.find(f => f.md5Checksum && f.md5Checksum.toLowerCase() === md5.toLowerCase()) ?? null
 }
+
+/** 원본이 손으로 먼저 올린 파일(11/13 하이브 · 이름이 '<YYMMDD>_<HHMM>_실측NN' 꼴)인지 — 우리가 붙이는 이름(base)으로 시작하지 않음 */
+export const isLegacy = (origName: string, base: string) => !origName.normalize('NFC').startsWith(base.normalize('NFC'))
+
+/** 손으로 올린 원본 이름 → 그때 치수선 폴더에 둔 이름들 ('<이름>_치수.jpg' · 같은 이름 · '<이름>_치수선.jpg') */
+export function legacyMarkedNames(origName: string): string[] {
+  const n = origName.normalize('NFC')
+  const stem = n.replace(/\.[A-Za-z0-9]{1,5}$/, '')
+  const ext = n.slice(stem.length) || '.jpg'
+  return [`${stem}_치수${ext}`, n, `${stem}_치수선${ext}`]
+}
