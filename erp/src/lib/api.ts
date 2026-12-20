@@ -1,5 +1,6 @@
 import type { BuildStats, CapabilityResult } from './capability'
 import type { DocVersion, DocVersionStatus } from './submitDocs'
+import type { SenderAction, SenderRule, UnlinkedSender } from './mailSenders'
 import type { CheckStatus, UsageCheck } from './usageChecks'
 import type { TimelineItem } from './projectTimeline'
 import type { BankQuestion, BankQuestionDraft, InterviewFile, InterviewForm, InterviewFormPatch } from './interviewForms'
@@ -620,6 +621,11 @@ export interface Api extends SalesStrategyApi, SalesApi, GrowthApi, SalesReportA
   listProjectMails(projectId: string, clientId: string | null): Promise<MailItem[]>
   /** 메일 → 프로젝트 손으로 붙이기 · 떼기 (2026-11-21 · 같은 대화 전체 · 바뀐 메일 수) */
   setMailProject(mailId: string, projectId: string, on: boolean): Promise<number>
+  /** 안 붙은 메일을 상대(보낸 사람)별로 — 자동 규칙으로 못 붙은 것만 */
+  listUnlinkedSenders(days: number): Promise<UnlinkedSender[]>
+  listSenderRules(): Promise<SenderRule[]>
+  /** 상대 규칙 정하기 · 바꾸기 · 풀기(none). 붙이기면 그 프로젝트에 붙은 메일 수, 그 밖에는 아직 안 붙은 메일 수 */
+  setSenderRule(addr: string, action: SenderAction, projectId?: string | null): Promise<number>
   /** 이 프로젝트에 아직 안 붙은 메일 찾기 (제목 · 보낸 사람 · 받는 사람) */
   searchMailsToLink(projectId: string, q: string): Promise<MailItem[]>
   /** 슬랙 (0088 · slack-import 함수): 연결 상태 · 토큰 저장(관리자) · 채널 목록 · 프로젝트 연결 · 가져오기 */
