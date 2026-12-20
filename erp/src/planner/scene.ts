@@ -88,10 +88,10 @@ function envelope(f:Floor,full:boolean){
  for(const [a,b] of edges(f.outline)){
   const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz)
   const h=full?f.maxH/1000:(dz<0||dx<0?.135:.40)
-  const doors=f.id==='d1'?[[830,259,1.12],[253,393,.89]]:f.id==='a1'?[[594,550,2.2],[426,139,.85]]:[[445,580,.92]]
+  const doors=f.doors
   let spans=[[0,len]]
   for(const [ux,uy,opening] of doors){
-    const x=ux*f.scale-a[0],z=uy*f.scale-a[1],u=(dx*x+dz*z)/len
+    const x=ux-a[0],z=uy-a[1],u=(dx*x+dz*z)/len
     if(Math.abs(x*dz-z*dx)/len>90||u<0||u>len)continue
     spans=spans.flatMap(([start,end])=>[[start,Math.min(end,u-opening*500)],[Math.max(start,u+opening*500),end]]).filter(([start,end])=>end>start)
   }
@@ -122,19 +122,19 @@ export function mount(canvas:HTMLCanvasElement,f:Floor,get:()=>Action,print=fals
  scene.background=new T.Color('#eff1ec')
  const camera=new T.OrthographicCamera(-10,10,10,-10,.05,140)
  const boxes=new Map<string,{signature:string;g:T.Group}>()
- let space=print?new T.Group():envelope(f,false)
+ let space=envelope(f,false)
  let mark=new T.Group()
  const center=new T.Box3().setFromPoints(f.outline.map(([x,z])=>new T.Vector3(x/1000,0,z/1000))).getCenter(new T.Vector3())
  const lighting=new T.HemisphereLight(0xfff8ee,0xd7e3f0,1.88)
  const sun=new T.DirectionalLight(0xfff7e6,2.15)
  sun.position.copy(center).add(new T.Vector3(-5,10,4));sun.target.position.copy(center)
  sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);sun.shadow.normalBias=.012
- Object.assign(sun.shadow.camera,{left:-11,right:11,top:11,bottom:-11,near:.25,far:35});sun.shadow.camera.updateProjectionMatrix()
+ Object.assign(sun.shadow.camera,{left:-16,right:16,top:16,bottom:-16,near:.25,far:46});sun.shadow.camera.updateProjectionMatrix()
  const back=new T.DirectionalLight(0xfffcf5,.81);back.position.set(4,5,-6)
  scene.add(space,mark,sun,sun.target,lighting,back)
  if(print){
    const plane=new T.Mesh(new T.PlaneGeometry(90,90),mat('#f6f6f1'))
-   plane.rotation.x=-Math.PI/2;plane.receiveShadow=true;plane.position.y=-.003;scene.add(plane)
+   plane.rotation.x=-Math.PI/2;plane.receiveShadow=true;plane.position.y=-.11;scene.add(plane)
  }else{
    const p=new T.Mesh(new T.PlaneGeometry(100,100),new T.ShadowMaterial({opacity:.13}))
    p.position.y=-.11;p.rotation.x=-Math.PI/2;p.receiveShadow=true;scene.add(p)
@@ -143,7 +143,7 @@ export function mount(canvas:HTMLCanvasElement,f:Floor,get:()=>Action,print=fals
  controls.maxPolarAngle=1.49;controls.minZoom=.3;controls.maxZoom=6;controls.enableDamping=false
  const draw=()=>renderer.render(scene,camera)
  const fit=(aspect:number)=>{
-   const points=f.outline.flatMap(([x,z])=>[0,2.1].map(y=>new T.Vector3(x/1000,y,z/1000).applyMatrix4(camera.matrixWorldInverse)))
+   const points=f.outline.flatMap(([x,z])=>[0,Math.max(f.maxH/1000,2.1)].map(y=>new T.Vector3(x/1000,y,z/1000).applyMatrix4(camera.matrixWorldInverse)))
    const bounds=new T.Box3().setFromPoints(points),size=bounds.getSize(new T.Vector3())
    const half=Math.max(size.y,size.x/aspect)*.55
    camera.left=-half*aspect;camera.right=half*aspect;camera.top=half;camera.bottom=-half;camera.updateProjectionMatrix()
@@ -214,7 +214,7 @@ export function mount(canvas:HTMLCanvasElement,f:Floor,get:()=>Action,print=fals
    dispose(){
     observer?.disconnect();controls.dispose();canvas.removeEventListener('pointerdown',down,true);canvas.removeEventListener('pointermove',move)
     for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.removeEventListener(event,up)
-    sun.shadow.dispose();clear(scene);renderer.dispose();if(print)renderer.forceContextLoss()
+    sun.shadow.dispose();clear(scene);renderer.dispose();renderer.forceContextLoss()
    }
  }
 }

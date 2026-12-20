@@ -84,3 +84,10 @@
  .wk .modes small{font-size:11px}.wk .modes>div>button{padding:6px}.wk .sheet-title h2{font-size:21px}.wk .shelf-title button{font-size:12px}
  .backHome{font-size:11px;padding:4px}header .word em{display:none}
 }
+
+.wk .room-link{background:white;border:1px solid #b9bdb7;padding:14px 13px;font-size:14px;color:#121212}
+.wk .room-inputs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:20px 0}
+.wk .room-inputs input{width:100%;margin-top:7px;font-size:16px;color:#111}
+.wk .custom-form .go{width:100%;margin:6px 0 24px}
+.wk .remark a{margin-left:4px;text-decoration:underline}
+@media(max-width:720px){.wk .room-inputs{gap:6px}.wk .room-inputs label{font-size:12px}.wk .room-inputs input{padding:10px 6px}.wk .room-link{font-size:13px;padding:12px 9px}.wk .cta{gap:7px}.wk .cta .go{font-size:14px;gap:5px;padding:13px 11px}.wk .ribbon button svg{display:none}.wk .ribbon .bound div{gap:5px}}

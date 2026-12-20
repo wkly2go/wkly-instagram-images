@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react'
 import {FileDown,X} from 'lucide-react'
-import {request} from './client'
+import {manifest} from './service'
 import type {Studio} from './service'
 import {summary,type Project} from './geometry'
 import {makePages,pdf} from './document'
@@ -27,7 +27,7 @@ export default function Report({data,project,save,close}:{data:Studio;project:Pr
   lock.current=true;busy(true);fail('')
   try{
     const ordered=options.filter(a=>selected.includes(a.id))
-    const {pages:rows}=await request(ordered.map(a=>({id:a.id,items:project.blocks[a.id]})))
+    const rows=manifest(data,ordered.map(a=>({id:a.id,items:project.blocks[a.id]})))
     const files=await makePages(data,project,rows)
     update(files);change(false)
   }catch(e){fail((e as Error).message)}
@@ -64,7 +64,7 @@ export default function Report({data,project,save,close}:{data:Studio;project:Pr
     catch{inform('위 문구를 선택해 복사하세요.')}
  }}>문구 복사</button> <span role="status">{feedback}</span><p>시험판에서는 문의를 전송하지 않습니다.</p>
  </details>
- <div className="hint">원본 도면과 사례 사진은 PDF에 포함하지 않습니다. 독자 제작한 집기의 상대 배치, 수량, 원문 링크를 담습니다. 회사의 미공개 정보는 입력하지 마세요.</div>
+ <div className="hint">평면과 3D 배치, 집기 목록을 이 브라우저에서 PDF로 만듭니다. 시공용 도면과 견적은 별도 확인이 필요합니다.</div>
  </form><div className="sheets">{pending?<p>기획서 준비 중…</p>:dirty?<p>수정 내용을 반영하려면 ‘미리보기 갱신’을 누르세요.</p>:pages.map((s,i)=><img key={i} alt={'기획서 '+(i+1)+'쪽'} src={s.src}/>)}</div></div>
  </section></div>
 }

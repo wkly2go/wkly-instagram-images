@@ -33,7 +33,7 @@ function page(title:string,n:number,section:string){
  }
  rect(0,0,W,H,'white');rect(70,54,22,22,ink,4);text('THE WKLY',108,76,28,ink,850)
  text('POP-UP  /  '+section,330,76,22,mute,600)
- text('내부 검토용     '+pad(n),1380,76,23,mute,600,225)
+ text('체험 기획안     '+pad(n),1380,76,23,mute,600,225)
  rect(70,106,1540,2,'#dae3dc')
  text(title,70,1133,22,mute,600,550)
  text('기획 단계의 예시 배치입니다.  실제 치수와 설치 조건은 현장에서 확인하세요.',730,1133,22,mute,500,880)
@@ -49,6 +49,13 @@ function grid(p:ReturnType<typeof page>,f:Floor,items:Item[]){
  const s=Math.min((w-76)/width,(h-79)/height),ox=x+(w-width*s)/2,oy=y+(h-height*s)/2
  for(let k=0;k<=width;k+=1000)rect(ox+k*s,oy,1.5,height*s,'#d1ded4')
  for(let k=0;k<=height;k+=1000)rect(ox,oy+k*s,width*s,1.5,'#d1ded4')
+ c.strokeStyle=ink;c.lineWidth=3;c.strokeRect(ox,oy,width*s,height*s)
+ for(const b of f.blocks){
+  const [u,v]=b.poly[0],[z,t]=b.poly[2]
+  const a=ox+(u-left)*s,l=oy+(v-top)*s,w=(z-u)*s,h=(t-v)*s
+  rect(a,l,w,h,b.type==='access'?'#ffcd91':'#bcc7c0')
+  if(w>39&&h>19){c.textAlign='center';text(b.type==='access'?'출입':b.label,a+w/2,l+h/2+6,16,ink,600,w-5);c.textAlign='left'}
+ }
  for(const [j,i] of items.entries()){
    c.beginPath();footprint(i).forEach(([u,v],k)=>{
      const a=ox+(u-left)*s,b=oy+(v-top)*s
@@ -72,8 +79,8 @@ export async function makePages(studio:Studio,project:Project,manifest:Row[]){
  const flow=manifest.length>1&&manifest.some(r=>find(r.id).flow===project.flow)
    ?manifest.map(r=>find(r.id).name+' '+find(r.id).flow).join('  '):project.flow
  a.text('02    방문 동선과 운영',76,793,29,ink,720);a.body(flow,78,852,1465,4)
- a.link('공간 정보 확인',venueUrl(first),76,1067,234)
- a.text('원본 도면·사례 사진 제외    /    집기 규격은 계획값    /    대관 및 제작 견적 별도',505,1067,23,mute,500,1100)
+ a.link('공간 사례 보기',venueUrl(first),76,1067,234)
+ a.text('체험용 공간    /    집기 규격은 계획값    /    대관 및 제작 견적 별도',505,1067,23,mute,500,1100)
  pages.push(a.done())
  let renderer:typeof import('./scene')|undefined
  if(studio.features.three)try{renderer=await import('./scene')}catch{}
@@ -96,9 +103,9 @@ export async function makePages(studio:Studio,project:Project,manifest:Row[]){
      finally{view?.dispose()}
    }
    if(!ok)p.text(items.length?'이 기기에서는 3D 미리보기를 만들 수 없습니다.':'이 층에 배치한 집기가 없습니다.',902,557,27,mute,500,640)
-   p.text('2D   /   집기 중심의 상대 배치',76,925,29,ink,730)
+   p.text('2D   /   '+numbers(f.ref)+' × '+numbers(f.outline[2][1]-f.outline[0][1])+' mm',76,925,29,ink,730)
    p.text('3D   /   집기 구성',855,925,29,ink,730)
-   p.text('벽체와 원본 도면을 제외한 배치 개념도입니다. 번호는 집기표와 연결됩니다.',76,992,25,mute,500,1480)
+   p.text('번호는 집기표와 연결됩니다. 주황색은 출입 구역, 회색은 고정 시설입니다.',76,992,25,mute,500,1480)
    p.text(f.notes,76,1049,26,ink,570,1490)
    pages.push(p.done())
    for(let i=0;i<row.quantities.length;i+=9){

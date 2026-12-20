@@ -4,11 +4,11 @@ export type Patch={label:string;poly:Pt[];type:'access'|'column'|'stairs'|'room'
 export type Floor={
  id:string;venue:string;district:string;name:string;area:string;post:number
  width:number;height:number;scale:number;ceiling:number;maxH:number;ref:number
- image?:string;outline:Pt[];blocks:Patch[];notes:string;entry:Pt;flow:string
+ doors:[number,number,number][];outline:Pt[];blocks:Patch[];notes:string;entry:Pt;flow:string
 }
 export type Kind='sign'|'desk'|'island'|'arch'|'shelf'|'rail'|'photo'|'info'|'event'
 export type Item={id:string;k:Kind;x:number;y:number;w:number;d:number;h:number;angle:number;mat:number}
-export type Model={k:Kind;name:string;desc:string;post:number;img:string;w:number;d:number;h:number;mat:number}
+export type Model={k:Kind;name:string;desc:string;post:number;w:number;d:number;h:number;mat:number}
 export const materials=[
  {name:'버치 합판',color:'#d9ad76'},{name:'아이보리',color:'#f2e8d7'},{name:'세이지',color:'#80ac94'},
  {name:'코랄',color:'#df7952'},{name:'스틸',color:'#8496ac'},{name:'차콜',color:'#3f474b'}
@@ -64,8 +64,9 @@ export function findSpot(f:Floor,i:Item,items:Item[]):Item|null{
 export const permittedItem=(i:Item,types:Model[])=>!!i&&typeof i.id==='string'&&/^[a-z0-9-]{1,45}$/i.test(i.id)&&types.some(m=>m.k===i.k)&&
  [i.w,i.d,i.h].every(n=>Number.isInteger(n)&&n>=100&&n<=6000)&&
  [i.x,i.y].every(n=>Number.isFinite(n)&&n>=0&&n<=26000)&&Number.isInteger(i.angle)&&i.angle>=0&&i.angle<360&&Number.isInteger(i.mat)&&!!materials[i.mat]
-export type Project={floor:string;title:string;intent:string;flow:string;blocks:Record<string,Item[]>;revision:1}
-export const venueUrl=(f:Floor)=>'https://www.thewklyn.com/space/?bmode=view&idx='+f.post
+export type Room=[number,number,number]
+export type Project={room?:Room;floor:string;title:string;intent:string;flow:string;blocks:Record<string,Item[]>;revision:1}
+export const venueUrl=(f:Floor)=>'https://www.thewklyn.com/space/'+(f.post?'?bmode=view&idx='+f.post:'')
 export const caseUrl=(m:Model)=>'https://www.thewklyn.com/POPUP-ITEMS/?bmode=view&idx='+m.post
 export function summary(items:Item[],models:Model[]){
  const rows=new Map<string,{name:string;count:number;mat:string;spec:string;post:number}>()

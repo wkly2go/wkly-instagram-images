@@ -1,30 +1,23 @@
-import {check,permittedItem,summary,type Item} from './geometry.ts'
-import {floors,models,sample} from './venues.ts'
-import {allowed,grants,plans,type Plan} from './policy.ts'
-export type Feature='workspace'|'proposal'
+import {check,permittedItem,summary,type Item,type Room} from './geometry.ts'
+import {custom,floors,models,sample} from './venues.ts'
+
 export type RequestPlan={id:string;items:Item[]}
-export function workspace(plan:Plan){
- const employee=plan==='staff',features=plans[plan]
- const spaces=floors.filter(f=>employee||(allowed(grants[f.id],'screen')&&allowed(grants[f.id],'adapt'))).map(f=>({...f,image:employee?f.image:undefined}))
- const library=models.map(m=>({...m,img:employee?m.img:''}))
+export function workspace(room?:Room){
+ const spaces=room?[custom(room)]:floors
  const examples:Record<string,Item[]>={}
- for(const f of spaces)examples[f.id]=sample(f).slice(0,features.limit)
- return {features,plan,floors:spaces,library,examples}
+ for(const f of spaces)examples[f.id]=sample(f)
+ return {features:{label:'방문자 체험',limit:36,three:true,export:true},floors:spaces,library:models,examples}
 }
 export type Studio=ReturnType<typeof workspace>
-export function manifest(plan:Plan,rows:RequestPlan[]){
- const access=workspace(plan)
- if(!access.features.export)throw Error('forbidden')
- if(!Array.isArray(rows)||rows.length<1||rows.length>access.floors.length||new Set(rows.map(x=>x.id)).size!==rows.length)throw Error('floor')
+export function manifest(data:Studio,rows:RequestPlan[]){
+ if(!rows.length||new Set(rows.map(x=>x.id)).size!==rows.length)throw Error('층 선택을 확인하세요.')
  const result=rows.map(row=>{
-   const f=access.floors.find(s=>s.id===row.id)
-   if(!f||f.post!==access.floors.find(s=>s.id===rows[0].id)?.post||!Array.isArray(row.items)||row.items.length>access.features.limit||row.items.some(i=>!permittedItem(i,models)))throw Error('items')
-   if(plan!=='staff'&&!allowed(grants[f.id],'document'))throw Error('document')
-   if(new Set(row.items.map(i=>i.id)).size!==row.items.length)throw Error('duplicate')
-   if(row.items.some(i=>check(f,i,row.items)))throw Error('clearance')
-   // Only whitelisted identifiers, quantities and generic specifications.
+   const f=data.floors.find(s=>s.id===row.id)
+   if(!f||f.post!==data.floors.find(s=>s.id===rows[0].id)?.post)throw Error('같은 공간의 층을 선택하세요.')
+   if(row.items.length>data.features.limit||row.items.some(i=>!permittedItem(i,models))||new Set(row.items.map(i=>i.id)).size!==row.items.length)throw Error('집기 수량과 규격을 확인하세요.')
+   if(row.items.some(i=>check(f,i,row.items)))throw Error('집기의 위치와 간격을 확인하세요.')
    return {id:f.id,quantities:summary(row.items,models)}
  })
- if(!result.some(r=>r.quantities.length))throw Error('empty')
+ if(!result.some(r=>r.quantities.length))throw Error('집기를 배치한 후 다시 시도하세요.')
  return result
 }

@@ -1,13 +1,14 @@
 import {Suspense,lazy,useEffect,useRef,useState} from 'react'
-import {ArrowUpRight,ChevronRight,LogOut,Minus,Plus,X,BookOpen,FolderOpen,RotateCcw,ArrowRight,MapPin} from 'lucide-react'
+import {ArrowUpRight,ChevronRight,Ruler,Minus,Plus,X,BookOpen,FolderOpen,RotateCcw,ArrowRight,MapPin} from 'lucide-react'
 import {Plan} from './plan'
-import {stories,parseStart,arrangement,editorial,readProject} from './brief'
+import {stories,parseStart,arrangement,editorial} from './brief'
 import {venueUrl,caseUrl,check,size,type Item,type Kind,type Project} from './geometry'
 import type {Studio} from './service'
+import {restore,roomProject} from './client'
 import './home.css'
 
 const Three=lazy(()=>import('./view'))
-type Props={data:Studio;prefix:string;start:(p:Project)=>void;exit:()=>void;hash:string}
+type Props={data:Studio;prefix:string;start:(p:Project)=>void;hash:string}
 function savedPlans(prefix:string,data:Studio){
  const plans:{id:string;name:string;place:string;count:number}[]=[]
  try{
@@ -16,9 +17,10 @@ function savedPlans(prefix:string,data:Studio){
    if(!key?.startsWith(prefix+'-draft-'))continue
    const id=key.slice(prefix.length+7)
    if(!/^[a-f0-9-]{36}$/.test(id))continue
-   const p=readProject(localStorage.getItem(key),data)
-   if(!p)continue
-   const f=data.floors.find(x=>x.id===p.floor)!
+   const saved=restore(localStorage.getItem(key),data)
+   if(!saved)continue
+   const p=saved.project
+   const f=saved.data.floors.find(x=>x.id===p.floor)!
    plans.push({id,name:p.title||'제목 없는 기획안',place:f.venue+' '+f.name,count:p.blocks[p.floor].length})
   }
  }catch{/* Storage may be disabled. */}
@@ -27,7 +29,7 @@ function savedPlans(prefix:string,data:Studio){
 function cached(key:string){
  try{return sessionStorage.getItem(key)||''}catch{return ''}
 }
-export function Home({data,prefix,start,exit,hash}:Props){
+export function Home({data,prefix,start,hash}:Props){
  const key=prefix+'-basket', incoming=hash.startsWith('#pick?')
  const [init]=useState(()=>parseStart(incoming?hash:cached(key),data))
  const available=stories.filter(s=>data.floors.some(f=>f.id===s.floor))
@@ -38,7 +40,7 @@ export function Home({data,prefix,start,exit,hash}:Props){
  const previews=useRef<Record<string,Item[]>>({})
  const [rows,place]=useState<Item[]>(seed)
  const [drag,show]=useState<Item|null>(null),moving=useRef<Item|null>(null)
- const [message,warn]=useState(''),[modal,setModal]=useState<'bag'|'saved'|''>(incoming?'bag':'')
+ const [message,warn]=useState(''),[modal,setModal]=useState<'bag'|'saved'|'room'|''>(incoming?'bag':hash==='#room'?'room':'')
  const [plans,list]=useState(()=>savedPlans(prefix,data))
  const [deleting,ask]=useState('')
  const dialog=useRef<HTMLDialogElement>(null)
@@ -96,10 +98,11 @@ export function Home({data,prefix,start,exit,hash}:Props){
  }
  const original=seed(),hasMoved=rows.some((i,n)=>i.x!==original[n].x||i.y!==original[n].y)
  const order=[...new Set(bag)].map(label)
+ const sheetTitle=modal==='room'?'내 공간 크기 입력':modal==='saved'?'저장한 기획':'내 기획'
  return <main className="wk">
  <div className="ribbon"><div className="bound">
-   <span><b>THE WKLY　/　</b>홈페이지 공개 전 · {data.features.label}</span>
-   <div><a href="#studio">기존 편집기</a><button onClick={exit}><LogOut/>로그아웃</button></div>
+   <span><b>THE WKLY　/　</b>방문자 체험판</span>
+   <div><a href="#studio">편집기 바로 열기</a><button onClick={()=>setModal('room')}><Ruler/>내 공간 입력</button></div>
  </div></div>
  <div className="mast"><div className="bound"><a className="brand" href="https://www.thewklyn.com/" target="_blank" rel="noreferrer" aria-label="더위클리 원문">WKLY<i>.</i></a>
   <nav><a href="https://www.thewklyn.com/POPUP-ITEMS" target="_blank" rel="noreferrer">팝업 아이템 <ArrowUpRight/></a><a href="https://www.thewklyn.com/space" target="_blank" rel="noreferrer">팝업 공간 소개 <ArrowUpRight/></a><b>팝업 기획실</b></nav>
@@ -112,14 +115,14 @@ export function Home({data,prefix,start,exit,hash}:Props){
     <strong><i/>{f.district} · {f.venue} {f.name}　/　{f.area}</strong>
     <h2>{s.heading}</h2><p>{s.intro}</p>
     <div className="cta"><button className="go" disabled={!!drag} onClick={()=>start(editorial(data,s,f,rows))}>이 배치로 시작하기 <ArrowRight/></button>
-    <a href={venueUrl(f)} target="_blank" rel="noreferrer">공간 원문 <ArrowUpRight/></a></div>
-    <small>현재 보이는 집기 {rows.length}개로 새 기획안을 엽니다. 직접 담은 집기로 시작하려면 ‘내 기획’을 누르세요.</small>
+    <button className="room-link" onClick={()=>setModal('room')}><Ruler/>내 공간으로 시작</button></div>
+    <small>직접 만든 예시 평면입니다. 집기를 옮기고 기획서를 PDF로 저장해 보세요.</small>
    </div>
    <div className="live">
     <div className="modes"><div className="switch">{(data.features.three?['2D','3D']:['2D']).map(m=><button key={m} aria-pressed={mode===m} onClick={()=>view(m)}>{m}</button>)}</div>
      <div>{hasMoved&&<button onClick={()=>{place(seed());warn('')}}><RotateCcw/>처음 배치</button>}<small>집기를 끌어 옮겨 보세요</small></div></div>
     {mode==='3D'?<Suspense fallback={<div className="pane loading">3D 공간 준비 중…</div>}><Three key={f.id} floor={f} items={display} actions={actions} active={rows[point].id}/></Suspense>
-    :<div className="pane flat"><Plan floor={f} items={display} active={rows[point].id} {...actions} underlay={false} onError={()=>{}}/></div>}
+    :<div className="pane flat"><Plan floor={f} items={display} active={rows[point].id} {...actions}/></div>}
     <div className="pointer"><b>{point+1}</b><div aria-live="polite"><strong>{model(rows[point].k).name}　<small>{size(rows[point])} mm</small></strong>
     <p className={trouble||message?'warn':''}>{trouble||message||s.steps[point][2]}</p></div>
     <button onClick={()=>{select((point+1)%3);warn('')}}>다음 위치 <ChevronRight/></button></div>
@@ -132,13 +135,28 @@ export function Home({data,prefix,start,exit,hash}:Props){
    <div><a href={caseUrl(model(k))} target="_blank" rel="noreferrer">사례 원문 <ArrowUpRight/></a>
    <button aria-pressed={bag.includes(k)} onClick={()=>bag.includes(k)?setBag(bag.filter(x=>x!==k)):change(k,1)}>{bag.includes(k)?'✓ 담았어요 · 빼기':'+ 내 기획에 담기'}</button></div>
   </article>)}</div>
-  <div className="remark"><strong><MapPin/>공간을 고르기 전에</strong><p>{f.notes} 공개 도면의 표기 치수로 환산한 배치입니다. 제작 전 현장 실측이 필요합니다.</p><button onClick={()=>{if(!bag.length)setBag(s.steps.map(r=>r[0]));setModal('bag')}}>다른 공간에 배치 <ArrowRight/></button></div>
-  <footer>이 시험판에서는 기획안을 현재 브라우저에 저장합니다. 상담 신청이나 주문은 전송되지 않습니다.</footer>
+  <div className="remark"><strong><MapPin/>공간을 고르기 전에</strong><p>{f.notes} <a target="_blank" href={venueUrl(f)} rel="noreferrer">같은 지역의 공간 사례 <ArrowUpRight/></a></p><button onClick={()=>{if(!bag.length)setBag(s.steps.map(r=>r[0]));setModal('bag')}}>다른 공간에 배치 <ArrowRight/></button></div>
+  <footer>별도 가입이 필요 없습니다. 기획안은 이 브라우저에만 저장되며 실제 대관이나 상담 신청은 전송되지 않습니다.</footer>
  </div>
- <dialog ref={dialog} className="wk-sheet" aria-label={modal==='saved'?'저장한 기획':'내 기획'} onCancel={()=>setModal('')}>
-   <div className="sheet-title"><h2>{modal==='saved'?'저장한 기획':'내 기획'}</h2><button onClick={()=>setModal('')} aria-label="닫기"><X/></button></div>
-   {modal==='saved'?<>
-    <p>이 브라우저에서 기사와 아이템으로 만든 기획안입니다. 이전 시험판에서 하던 작업은 <a href="#studio">기존 편집기</a>에서 열 수 있습니다.</p>
+ <dialog ref={dialog} className="wk-sheet" aria-label={sheetTitle} onCancel={()=>setModal('')}>
+   <div className="sheet-title"><h2>{sheetTitle}</h2><button onClick={()=>setModal('')} aria-label="닫기"><X/></button></div>
+   {modal==='room'?<form className="custom-form" onSubmit={e=>{
+    e.preventDefault()
+    const fd=new FormData(e.currentTarget)
+    try{start(roomProject([Number(fd.get('width')),Number(fd.get('depth')),Number(fd.get('height'))]))}
+    catch(e){warn((e as Error).message)}
+   }}>
+     <p>폭과 깊이, 천장까지 높이를 입력하면 2D 도면과 3D 공간이 함께 만들어집니다.</p>
+     <div className="room-inputs">
+      <label>폭 (mm)<input name="width" type="number" min="3000" max="20000" step="1" defaultValue="8000" required/></label>
+      <label>깊이 (mm)<input name="depth" type="number" min="3000" max="20000" step="1" defaultValue="6000" required/></label>
+      <label>층고 (mm)<input name="height" type="number" min="2000" max="6000" step="1" defaultValue="2800" required/></label>
+     </div>
+     <div className="note">폭과 깊이는 3~20 m, 층고는 2~6 m까지 설정할 수 있습니다. 직사각형 바닥에 출입구는 앞면 중앙으로 가정합니다.</div>
+     {message&&<p className="warn" role="alert">{message}</p>}
+     <button className="go" type="submit">빈 공간에 집기 놓기 <ArrowRight/></button>
+   </form>:modal==='saved'?<>
+    <p>이 기기의 현재 브라우저에 저장된 작업입니다. 브라우저 데이터를 삭제하면 작업도 지워집니다. <a href="#studio">기본 편집기 열기</a></p>
     {!plans.length&&<div className="note">‘이 배치로 시작하기’를 누르면 여기에 새 기획안이 저장됩니다.</div>}
     {plans.map(p=><div className="record" key={p.id}><a href={'#draft/'+p.id}><b>{p.name}</b><small>{p.place}　/　현재 층 {p.count}개</small></a>
       {deleting===p.id?<div><button onClick={()=>ask('')}>취소</button><button className="warn" onClick={()=>remove(p.id)}>이 기기에서 삭제</button></div>:<button onClick={()=>ask(p.id)}>삭제</button>}</div>)}

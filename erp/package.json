@@ -32,8 +32,6 @@
     "build:gmail-dashboard": "node scripts/build-gmail-dashboard.mjs",
     "test:gmail": "node --experimental-strip-types --test tests/gmail-sync.test.mjs tests/gmail-sync-handler.test.mjs tests/gmail-dashboard.test.mjs",
     "build:instagram-dashboard": "node scripts/build-instagram-dashboard.mjs",
-    "prebuild": "node scripts/planner-auth.mjs",
-    "predev": "node scripts/planner-auth.mjs",
     "test:planner": "node --experimental-strip-types --test tests/design-planner.test.ts"
   },
   "dependencies": {
