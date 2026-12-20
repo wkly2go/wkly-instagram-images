@@ -7,25 +7,51 @@ on:
       - 'erp/scripts/popup-sync.py'
       - 'erp/scripts/planner-cases.py'
   workflow_dispatch:
+
 permissions:
   contents: read
+
 concurrency:
-  group: popup-case-check
-  cancel-in-progress: true
+  group: popup-preview-test
+  cancel-in-progress: false
+
 jobs:
-  source:
-    if: github.ref == 'refs/heads/wkly-popup-demo'
-    runs-on: ubuntu-latest
-    timeout-minutes: 4
+  photos:
+    if: github.repository == 'wkly2go/wkly-instagram-images' && github.ref == 'refs/heads/wkly-popup-demo' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 13
     steps:
-      - name: Verify public listing from the cloud
+      - name: Read only the preview sources
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: wkly-popup-demo
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /erp/scripts/popup-sync.py
+            /erp/scripts/planner-cases.py
+            /erp/src/planner/records.ts
+            /erp/src/planner/popup-updates.json
+      - id: scan
+        name: Find new public case posts after pinned items
         shell: bash
         run: |
-          curl --fail --silent --show-error --retry 2 --max-time 25 'https://www.thewklyn.com/POPUP-ITEMS/?page=1' -o "$RUNNER_TEMP/board"
-          python3 - <<'PY'
-          import os, pathlib, re
-          raw=(pathlib.Path(os.environ['RUNNER_TEMP'])/'board').read_text()
-          posts=set(re.findall(r'bmode=view&idx=(\d+)',raw))
-          print('Public cases on page one:',len(posts))
-          if not posts or 'title title-block' not in raw: raise SystemExit('No public board')
-          PY
+          set -euo pipefail
+          sha256sum -c <<'SUM'
+          f0a77887865558c1f14ff6925074c688a5aa44a6ab02942b18f3c23166289007  erp/scripts/popup-sync.py
+          5083ad63a0950c84d1eabda783acf16ee9ce91371c8a7bac75e51a044ce14450  erp/scripts/planner-cases.py
+          SUM
+          flags=()
+          flags+=(--probe)
+          python3 -I erp/scripts/popup-sync.py scan --work "$RUNNER_TEMP/ai" "${flags[@]}"
+      - name: Convert and validate only missing depth fields
+        if: steps.scan.outputs.count != '0'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/env"
+          py="$RUNNER_TEMP/env/bin/python"
+          "$py" -I -m pip install --disable-pip-version-check --only-binary=:all: --quiet numpy==2.3.5 pillow==12.1.1 scipy==1.16.3 onnxruntime==1.23.2
+          "$py" -I erp/scripts/popup-sync.py compute --work "$RUNNER_TEMP/ai" --probe
+          git diff --exit-code -- erp/src/planner/popup-updates.json
