@@ -1,6 +1,7 @@
 import {useRef,type PointerEvent} from 'react'
 import {check,materials,numbers,type Floor,type Item,type Pt} from './geometry'
-export const original=(f:Floor)=>'https://cdn.imweb.me/upload/S2026012182920f2481b27/'+f.image+'.jpg'
+import {asset} from './places'
+export const original=(f:Floor)=>asset(f.file||f.image+'.jpg')
 const points=(p:Pt[])=>p.map(v=>v.join(',')).join(' ')
 const zone=(f:Floor)=>f.outline.map(p=>p.join(',')).join(' ')
 export function Plan({floor:f,items,active,choose,move,done,underlay,onError,place}:{
@@ -9,7 +10,7 @@ export function Plan({floor:f,items,active,choose,move,done,underlay,onError,pla
  const ref=useRef<SVGSVGElement>(null)
  const drag=useRef<{id:string;dx:number;dy:number}|null>(null)
  const get=(e:PointerEvent)=>new DOMPoint(e.clientX,e.clientY).matrixTransform(ref.current!.getScreenCTM()!.inverse())
- const a=f.width*f.scale,b=f.height*f.scale,unit=f.scale
+ const a=f.width*f.scale,b=f.height*f.scale,unit=f.scale*f.width/1024
  const start=(e:PointerEvent<SVGGElement>,i:Item)=>{
    if(place)return
    e.stopPropagation();choose(i.id)
@@ -24,8 +25,9 @@ export function Plan({floor:f,items,active,choose,move,done,underlay,onError,pla
  {underlay&&f.image?<image key={f.image} aria-label={f.venue+' '+f.name+' 원본 평면도'} href={original(f)} width={a} height={b} preserveAspectRatio="none" onError={onError}/>:<>
  <polygon points={zone(f)} strokeLinejoin="round" fill="white" stroke="#334741" strokeWidth={130}/>
  <polygon points={zone(f)} fill="url(#metre)"/>
- <text x={a/2} y={b*.061} textAnchor="middle" fill="#41564e" fontSize={22*unit}>{f.name}　·　{f.image?'기준선 '+numbers(f.ref):numbers(f.ref)+' × '+numbers(f.outline[2][1]-f.outline[0][1])} mm</text>
+ <text x={a/2} y={b*.061} textAnchor="middle" fill="#41564e" fontSize={22*unit}>{f.name}　·　{f.approximate?'추정 폭 '+numbers(f.ref):f.image?'기준선 '+numbers(f.ref):numbers(f.ref)+' × '+numbers(f.outline[2][1]-f.outline[0][1])} mm</text>
  <g transform={'translate('+a*.07+' '+b*.925+')'}><path d="M0 -70V0H1000V-70" stroke="#284c45" strokeWidth="30" fill="none"/><text x="500" y="-140" fontSize={18*unit} textAnchor="middle">1 m</text></g></>}
+ {underlay&&f.approximate&&<polygon points={zone(f)} fill="#33be8521" stroke="#087557" strokeWidth={unit*3} strokeDasharray={unit*8+' '+unit*4}/>}
  {f.blocks.map((x,j)=>{
    const mid=(k:number)=>x.poly.reduce((s,v)=>s+v[k],0)/x.poly.length
    return <g key={j}><polygon points={points(x.poly)} fill={x.type==='column'?'#4d6057':'url(#restricted)'} fillOpacity={underlay?.22:.5} stroke="#c68d5c" strokeWidth={18}/>

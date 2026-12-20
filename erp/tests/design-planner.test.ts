@@ -6,14 +6,16 @@ import {manifest,workspace} from '../src/planner/service.ts'
 import {arrangement,editorial,parseStart,stories,transfer} from '../src/planner/brief.ts'
 import {restore,roomProject} from '../src/planner/client.ts'
 
+import {facades,facade} from '../src/planner/places.ts'
 const data=workspace()
 const [a,b,d]=floors
-test('visitor catalog links the three calibrated floor plans and nine distinct public cases',()=>{
- assert.equal(data.floors.length,3)
+test('visitor catalog links 28 venues, calibrated and estimated plans and 9 cases',()=>{
+ assert.equal(data.floors.length,61)
  assert.equal(data.library.length,9)
  assert.doesNotMatch(JSON.stringify(data),/supabase|auth|staff/)
- assert.deepEqual(floors.map(f=>[f.venue,f.name,f.ref]),[['메종앨리','1층',9765],['메종앨리','2층',8971],['덴3355','1층',14600]])
- for(const f of floors){assert.match(f.image!,/^[0-9a-f]{13}$/);assert.ok(f.outline.length>4)}
+ assert.equal(new Set(floors.map(f=>f.post)).size,28)
+ assert.deepEqual(floors.slice(0,3).map(f=>[f.venue,f.name,f.ref]),[['메종앨리','1층',9765],['메종앨리','2층',8971],['덴3355','1층',14600]])
+ for(const f of floors){assert.match(f.image!,/^[0-9a-f]{13}$/);assert.ok(f.outline.length>=4)}
  for(const m of models){assert.match(m.img,/^[0-9a-f]{13}$/);assert.ok(m.brand)}
  assert.equal(new Set(models.map(m=>m.post)).size,9)
  assert.equal(data.features.three,true)
@@ -28,7 +30,7 @@ test('demo layouts and each furniture type fit',()=>{
     assert.ok(added)
     assert.equal(check(f,added,rows),'')
    }
-   assert.equal(manifest(data,[{id:f.id,items:rows}])[0].quantities.length,rows.length)
+   if(rows.length)assert.equal(manifest(data,[{id:f.id,items:rows}])[0].quantities.length,rows.length)
  }
 })
 test('constraints include blocked doors, columns, height and item collisions',()=>{
@@ -85,11 +87,29 @@ test('old projects retain their coordinate system until copied to a new draft',(
  assert.deepEqual(saved.project,previous)
  assert.equal(saved.data.floors[0].ref,8500)
  assert.equal(saved.data.floors[0].image,undefined)
- for(const f of data.floors){
+ for(const f of data.floors.slice(0,3)){
    const rows=transfer(data,f,saved.project.blocks[f.id])
    assert.deepEqual(summary(rows,models),summary(old.examples[f.id],models))
    assert.equal(restore(JSON.stringify(editorial(data,stories[0],f,rows)),data)!.data.floors[0].ref,9765)
  }
  assert.equal(JSON.stringify(previous),raw)
  assert.equal(restore(JSON.stringify({...previous,layout:'unknown'}),data),null)
+})
+
+test('every venue has a linked image, a usable ad quad and room for a valid plan',()=>{
+ assert.equal(new Set(facades.map(v=>v.post)).size,28)
+ assert.equal(new Set(floors.map(f=>f.id)).size,floors.length)
+ for(const f of floors){
+   const v=facade(f)!
+   assert.equal(v.venue,f.venue)
+   assert.match(v.photo,/^[0-9a-f]{13}\.jpg$/)
+   assert.match(v.inside,/^[0-9a-f]{13}\.jpg$/)
+   assert.ok(v.quad.length===8&&v.quad.every(n=>n>=0&&n<=100))
+   assert.ok(f.width>0&&f.height>0&&f.scale>0)
+   const rows=arrangement(data,f,['sign','desk','island'])
+   const plan=editorial(data,stories[0],f,rows)
+   const restored=restore(JSON.stringify(plan),data)!
+   assert.equal(restored.project.floor,f.id)
+   assert.equal(manifest(data,[{id:f.id,items:restored.project.blocks[f.id]}])[0].quantities.length,3)
+ }
 })

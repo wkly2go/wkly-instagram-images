@@ -1,85 +1,10 @@
 import * as T from 'three'
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js'
-import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import {check,edges,materials,radians,type Floor,type Item} from './geometry'
+import {mat,box,build,clear} from './fixtures'
+import {check,edges,radians,type Floor,type Item} from './geometry'
 
 type Action={choose:(id:string)=>void;move:(id:string,x:number,y:number)=>void;done:()=>void;place?:(x:number,y:number)=>void}
-type Surface=T.MeshStandardMaterial
-function mat(color:string,roughness=.64,metalness=.02){return new T.MeshStandardMaterial({color,roughness,metalness,side:T.DoubleSide})}
-function box(parent:T.Group,m:Surface,w:number,h:number,d:number,x:number,y:number,z:number,r=0){
- const g=r?new RoundedBoxGeometry(w,h,d,2,Math.min(r,w/3,h/3,d/3)):new T.BoxGeometry(w,h,d)
- const part=new T.Mesh(g,m)
- part.position.set(x,y,z);part.castShadow=true;part.receiveShadow=true;parent.add(part)
- return part
-}
-function build(i:Item){
- const g=new T.Group(),w=i.w/1000,h=i.h/1000,d=i.d/1000
- const m=mat(materials[i.mat].color,i.mat===4?.36:.58,i.mat===4?.55:.03),cream=mat('#fbf1dc'),black=mat('#313d3b'),bronze=mat('#b28346',.28,.64)
- const B=(material:Surface,W:number,H:number,D:number,x:number,y:number,z:number,r=.009)=>box(g,material,W*w,H*h,D*d,x*w,y*h,z*d,r)
- function cylinder(s:Surface,W:number,H:number,D:number,x:number,y:number,z:number){
-   const q=new T.Mesh(new T.CylinderGeometry(1,1,H*h,48),s)
-   q.scale.set(W*w/2,1,D*d/2);q.position.set(x*w,y*h,z*d);q.castShadow=q.receiveShadow=true;g.add(q)
- }
- const bottles=(x:number,y:number,z:number)=>{
-   for(const j of [-1,0,1]){
-    const col=j===0?bronze:j===-1?black:cream
-    B(col,.044,.057,.104,x+j*.079,y+.0285,z)
-    B(black,.021,.016,.065,x+j*.079,y+.065,z)
-   }
- }
- switch(i.k){
-  case 'island':
-   cylinder(black,.88,.06,.88,0,.03,0);cylinder(m,.97,.81,.97,0,.465,0);cylinder(bronze,.99,.022,.99,0,.88,0);cylinder(cream,1,.036,1,0,.909,0);bottles(0,.927,0);break
-  case 'desk':case 'info':
-   B(black,.91,.09,.86,0,.045,0);B(m,.96,.765,.91,0,.467,0,.022)
-   for(let j=0;j<24;j++)B(m,.018,.70,.032,(j-11.5)*.039,.47,.462,.004)
-   B(bronze,.98,.021,.96,0,.86,0)
-   B(cream,1,.057,1,0,.8985,0,.014);bottles(-.25,.927,0);bottles(.21,.927,0);break
-  case 'shelf':
-   for(const x of [-.47,.47])for(const z of [-.44,.44])B(black,.027,1,.07,x,.5,z)
-   for(const y of [.1,.36,.62,.88]){B(m,1,.026,1,0,y,0);bottles(-.21,y+.013,0);bottles(.21,y+.013,0)}
-   break
-  case 'arch':case 'photo':{
-   const shape=new T.Shape()
-   const r=Math.min(w/2,h*.43),y=h-r
-   shape.moveTo(-w/2,0);shape.lineTo(-w/2,y);shape.quadraticCurveTo(-w/2,h,-w/2+r,h)
-   shape.lineTo(w/2-r,h);shape.quadraticCurveTo(w/2,h,w/2,y);shape.lineTo(w/2,0);shape.closePath()
-   const part=new T.Mesh(new T.ExtrudeGeometry(shape,{depth:.18*d,bevelEnabled:false,curveSegments:24}),m)
-   part.position.z=-d*.49;part.castShadow=part.receiveShadow=true;g.add(part)
-   B(m,.98,.052,1,0,.026,0)
-   if(i.k==='arch'){
-    B(m,.96,.27,.94,0,.17,0)
-    for(const j of [.32,.525,.73]){B(cream,.82,.025,.80,0,j,.085);bottles(0,j+.013,.15)}
-   }else{
-    const q=new T.Mesh(new T.TorusGeometry(Math.min(w,h)*.21,.024,12,48),cream)
-    q.position.set(0,h*.58,-d*.27);g.add(q)
-   }
-   break}
-  case 'rail':
-   cylinder(m,1,.058,1,0,.029,0)
-   for(const x of [-.35,.35])B(bronze,.027,.935,.039,x,.525,0)
-   B(bronze,.74,.021,.038,0,.989,0)
-   for(let k=-2;k<=2;k++)B(k%2?m:cream,.053,.58,.445,.123*k,.666,0,.02)
-   break
-  case 'event':
-   B(m,1,.42,1,0,.21,0);B(cream,1,.024,1,0,.43,0)
-   for(const x of [-.445,.445])B(bronze,.025,.48,.05,x,.68,-.29)
-   B(m,1,.112,.98,0,.944,0,.03);bottles(0,.442,0);break
-  case 'sign':
-   B(black,1,.04,1,0,.02,0)
-   B(m,.95,.96,.18,0,.52,0,.021)
-   for(let k=0;k<3;k++)B(cream,.68-.115*k,.025,.025,-.057*k,.76-.066*k,.097,.002)
- }
- g.userData.id=i.id
- return g
-}
-function clear(obj:T.Object3D){
- const materials=new Set<T.Material>()
- obj.traverse(o=>{if(o instanceof T.Mesh||o instanceof T.Line){o.geometry.dispose();if(Array.isArray(o.material))o.material.forEach(m=>materials.add(m));else materials.add(o.material)}})
- for(const m of materials)m.dispose()
- obj.clear()
-}
-function envelope(f:Floor,full:boolean){
+export function envelope(f:Floor,full:boolean){
  const g=new T.Group()
  const shape=new T.Shape(f.outline.map(([x,y])=>new T.Vector2(x/1000,-y/1000)))
  const base=new T.Mesh(new T.ExtrudeGeometry(shape,{depth:.085,bevelEnabled:false}),mat('#e5ddca'))
@@ -125,7 +50,7 @@ export function mount(canvas:HTMLCanvasElement,f:Floor,get:()=>Action,print=fals
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap
  const scene=new T.Scene()
  scene.background=new T.Color('#eff1ec')
- const camera=new T.OrthographicCamera(-10,10,10,-10,.05,140)
+ const camera=new T.OrthographicCamera(-10,10,10,-10,.05,650)
  const boxes=new Map<string,{signature:string;g:T.Group}>()
  let space=envelope(f,false)
  let mark=new T.Group()
@@ -160,7 +85,7 @@ export function mount(canvas:HTMLCanvasElement,f:Floor,get:()=>Action,print=fals
  }
  function home(){
    camera.zoom=1
-   controls.target.copy(center).add(new T.Vector3(0,.74,0));camera.position.copy(controls.target).add(new T.Vector3(f.id==='d1'?4:8,16,17))
+   controls.target.copy(center).add(new T.Vector3(0,.74,0));camera.position.copy(controls.target).add(new T.Vector3(f.id==='d1'?4:8,16,17).multiplyScalar(Math.max(1,f.ref/18000)))
    camera.lookAt(controls.target);controls.update();resize()
  }
  home();controls.addEventListener('change',draw)

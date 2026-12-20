@@ -4,11 +4,17 @@ import {Box,ArrowUpRight,MousePointer2,Copy,RotateCw,Trash2,Undo2,Redo2,FileDown
 import {restore} from './client'
 import {check,materials,size,item,findSpot,venueUrl,caseUrl,type Floor,type Item,type Project} from './geometry'
 import {workspace,type Studio} from './service'
+import {FloorSelect,Gallery} from './catalog'
+import {facade} from './places'
 import {Plan,original} from './plan'
 import {CasePhoto} from './photos'
 import './style.css'
+import './experience.css'
 import {Home} from './home'
 import {transfer} from './brief'
+const Ad=lazy(()=>import('./outdoor'))
+const Onsite=lazy(()=>import('./onsite'))
+const Render=lazy(()=>import('./render'))
 const Preview=lazy(()=>import('./view'))
 const Report=lazy(()=>import('./report'))
 function Wordmark(){return <div className="word"><b>THE WKLY<span>.</span></b><em>팝업 기획실</em></div>}
@@ -52,6 +58,8 @@ function Numeric({label,value,change,min=100,max=6000}:{label:string;value:numbe
 type View='2D'|'나란히'|'3D'
 function Workspace({data,storageKey:key,source,begin}:{begin:(p:Project)=>void;data:Studio;storageKey:string;source:Project}){
  const [p,save]=useState(source)
+ const [layer,openLayer]=useState<'render'|'gallery'|'ad'|'onsite'|''>('')
+ const [pictures,attach]=useState<Record<string,{src:string;fingerprint:string}>>({})
  const [underlay,reference]=useState(true)
  const [zoom,magnify]=useState(1)
  const [previous,prior]=useState('')
@@ -63,6 +71,8 @@ function Workspace({data,storageKey:key,source,begin}:{begin:(p:Project)=>void;d
  const past=useRef<Item[][]>([]),next=useRef<Item[][]>([])
  const f=data.floors.find(a=>a.id===p.floor)!,base=p.blocks[p.floor]
  const items=draft?base.map(x=>x.id===draft.id?draft:x):base
+ const fingerprint=JSON.stringify(base)
+ const captures=[pictures[f.id]?.fingerprint===fingerprint?pictures[f.id].src:'',pictures['ad'+f.post]?.src||'',pictures['photo'+f.id]?.fingerprint===fingerprint?pictures['photo'+f.id].src:'']
  const current=items.find(i=>i.id===selected)
  const model=(i:Item)=>data.library.find(m=>m.k===i.k)!
  const err=draft?check(f,draft,base):''
@@ -114,6 +124,7 @@ function Workspace({data,storageKey:key,source,begin}:{begin:(p:Project)=>void;d
  }
  useEffect(()=>{
    const keyboard=(e:KeyboardEvent)=>{
+     if(layer)return
      if(e.target instanceof HTMLInputElement||e.target instanceof HTMLTextAreaElement||e.target instanceof HTMLSelectElement||report)return
      if(e.key==='Escape'){reset();choose('');ask(false)}
      if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();undo(e.shiftKey);return}
@@ -146,16 +157,23 @@ function Workspace({data,storageKey:key,source,begin}:{begin:(p:Project)=>void;d
  <div className="app">
  <div className="project">
   <input aria-label="기획명" maxLength={46} value={p.title} onChange={e=>save({...p,title:e.target.value})} placeholder="기획명을 입력하세요"/>
-  <div className="end"><button onClick={()=>open(true)} className="primary" disabled={!data.features.export||!!draft}><FileDown/>기획서 만들기</button></div>
+  <div className="end">
+   {p.layout&&<button title={base.length?'현장 사진에 3D 합성':'집기를 먼저 배치하세요'} disabled={!base.length} onClick={()=>openLayer('onsite')}>현장 사진 합성</button>}
+   {p.layout&&<button className="openAd"  onClick={()=>openLayer('ad')}>옥외광고</button>}
+   <button onClick={()=>openLayer('render')} disabled={!!draft}>실사 렌더</button>
+   <button onClick={()=>open(true)} className="primary" disabled={!data.features.export||!!draft}><FileDown/>기획서 만들기</button></div>
  </div>
  {!p.room&&!p.layout&&<div className="copy-plans">이전 예시 평면으로 저장한 기획입니다. <button onClick={copyToVenue}><Copy/>실제 공간에 사본 만들기</button></div>}
  <div className="editor">
  <aside className="left panel">
   <div className="line"><h3><MapPin/>공간 선택</h3><a href={venueUrl(f)} target="_blank" rel="noreferrer">{f.image?'공간 원문':'공간 사례'} <ArrowUpRight/></a></div>
-  <div className="venues">{venues.map(x=><button key={x.id} className={f.post===x.post?'on':''} onClick={()=>switchFloor(x)}><span>{x.district}</span><b>{x.venue}</b></button>)}</div>
+  {p.layout&&<><button className="wide" onClick={()=>openLayer('gallery')}>전체 공간 {venues.length}곳 보기</button>
+  <FloorSelect floors={data.floors} value={f} change={switchFloor}/></>}
+  <div className="venues">{venues.filter((x,j)=>j<2||x.post===f.post).map(x=><button key={x.id} className={f.post===x.post?'on':''} onClick={()=>switchFloor(x)}><span>{x.district}</span><b>{x.venue}</b></button>)}</div>
   <div className="floors">{data.floors.filter(x=>x.post===f.post).map(x=><button className={x.id===f.id?'on':''} key={x.id} onClick={()=>switchFloor(x)}>{x.name} · {p.blocks[x.id].length}개</button>)}</div>
-  <p>{f.area}　·　{f.ceiling===f.maxH?'층고 '+over:'층고 2,030~2,400 mm'}</p>
-  {f.image&&<a className="floorLink" href={original(f)} target="_blank" rel="noreferrer">원본 도면 크게 보기 <ArrowUpRight/></a>}
+  <p>{f.area}　·　{f.assumedHeight?'가정 층고 3 m':f.ceiling===f.maxH?'층고 '+over:'층고 2,030~2,400 mm'}</p>
+   {f.approximate&&<p className="estimated">초록색은 배치 구역입니다. 축척과 경계는 추정값입니다.</p>}
+  {f.image&&<a className="floorLink"  href={original(f)} target="_blank" rel="noreferrer">원본 도면 크게 보기 <ArrowUpRight/></a>}
   <div className="divider"/>
   <h3><LayoutGrid/>사례 사진 <small>{data.library.length}종</small></h3><p>사진을 누르면 집기 모형이 추가됩니다.</p>
   <div className="catalog">{data.library.map((m,j)=><button key={m.k} aria-label={m.name+' 배치'} title={m.brand+' · '+size(m)+' mm'} onClick={()=>add(item(m,'add',f.width*f.scale/2,f.height*f.scale/2))}>
@@ -189,6 +207,7 @@ function Workspace({data,storageKey:key,source,begin}:{begin:(p:Project)=>void;d
    {view!=='2D'&&<Suspense fallback={<div className="pane loading">3D 준비 중…</div>}><Preview key={f.id} floor={f} items={items} active={selected} actions={actions}/></Suspense>}
   </div>
   <div className={'help '+(err?'bad':'')}><MousePointer2/>{err?err+' · 놓으면 이전 위치로 돌아갑니다.':put?'도면이나 3D 바닥에서 이동할 위치를 누르세요.':'집기를 끌어 이동 · 빈 곳을 눌러 선택 해제 · R로 회전 · 방향키로 미세 조정'}</div>
+   {captures.some(Boolean)&&<div className="shots">{captures.map((src,j)=>src&&<button key={j} onClick={()=>attach(a=>{const b={...a};delete b[j===2?'photo'+f.id:j?'ad'+f.post:f.id];return b})}><img src={src}/>{['렌더','광고','사진 합성'][j]} 첨부 해제 ×</button>)}<small>현재 편집 중에만 보관됩니다.</small></div>}
   <div className="tracker"><div className="line"><h3><Box/>배치한 집기　{base.length}개</h3><small>{f.venue}　/　{f.name}</small></div>
     <div className="chips">{base.map((i,n)=><button key={i.id} className={selected===i.id?'on':''} onClick={()=>choose(i.id)}><em>{n+1}</em>{model(i).name}</button>)}{!base.length&&<p>아이템 목록에서 하나를 골라 시작하세요.</p>}</div>
   </div>
@@ -207,10 +226,14 @@ function Workspace({data,storageKey:key,source,begin}:{begin:(p:Project)=>void;d
  <p>집기는 별도로 설계한 기본 모형입니다. 사진 속 실제 규격과 다를 수 있습니다.</p>
  </>:<div className="none"><Box/><h4>집기를 선택해 보세요</h4><p>2D 또는 3D에서 집기를 누르면 규격, 회전, 마감을 바꿀 수 있습니다.</p></div>}
  <div className="divider"/><h4>공간 확인 사항</h4><p>{f.notes}</p>
- <p>{p.room?'직접 입력한 치수의 가상 공간입니다.':f.image?'더위클리 도면의 기준 치수로 맞춘 기획용 배치입니다.':'이전 버전의 예시 평면입니다.'} 실제 시공 전에는 현장 확인이 필요합니다.</p></aside>
+ <p>{p.room?'직접 입력한 치수의 가상 공간입니다.':f.image?(f.approximate?'주요 사용 구역 위주로 표현한 기획용 도면입니다.':'더위클리 도면의 기준 치수로 맞춘 기획용 배치입니다.'):'이전 버전의 예시 평면입니다.'} 실제 시공 전에는 현장 확인이 필요합니다.</p></aside>
  </div></div>
  {notice&&<div role="status" className="toast" key={notice}>{notice}<button onClick={()=>say('')}><X/></button></div>}
- {report&&<Suspense fallback={<div className="veil">기획서 준비 중…</div>}><Report data={data} project={p} save={save} close={()=>open(false)}/></Suspense>}
+ {layer==='gallery'&&<Gallery floors={data.floors} close={()=>openLayer('')} choose={v=>{switchFloor(v);openLayer('')}} advert={v=>{switchFloor(v);openLayer('ad')}}/>}
+ {layer==='render'&&<Suspense fallback={<div className="veil">렌더 준비 중…</div>}><Render floor={f} items={base} active={selected} close={()=>openLayer('')} apply={src=>{attach(a=>({...a,[f.id]:{src,fingerprint}}));openLayer('')}}/></Suspense>}
+ {layer==='onsite'&&facade(f)&&base.length>0&&<Suspense fallback={null}><Onsite floor={f} items={base} active={selected} close={()=>openLayer('')} apply={src=>{attach(a=>({...a,['photo'+f.id]:{src,fingerprint}}));openLayer('')}}/></Suspense>}
+ {layer==='ad'&&facade(f)&&<Suspense fallback={null}><Ad floor={f} close={()=>openLayer('')} apply={src=>{attach(a=>({...a,['ad'+f.post]:{src,fingerprint:''}}));openLayer('')}}/></Suspense>}
+ {report&&<Suspense fallback={<div className="veil">기획서 준비 중…</div>}><Report captures={captures} data={data} project={p} save={save} close={()=>open(false)}/></Suspense>}
  </main>
 }
 const icons=['M20 44L60 39 72 43 32 49Z M26 43V11L62 6V38Z','M9 24L57 16 81 24V42L31 49 9 41Z','M28 17C28 8 62 8 62 17V40C62 49 28 49 28 40Z','M24 46V23C24 2 60 0 60 16V36L69 40 34 49Z','M19 12L58 5 71 10 31 17Z M19 21L58 14 71 19 31 26Z M19 31L58 24 71 29 31 36Z M19 41L58 34 71 39 31 46Z','M16 41C16 30 74 30 74 41C74 52 16 52 16 41Z M34 16L47 13 46 34 35 36Z','M15 45V23C15 2 68 0 68 19V38L75 42 24 50Z','M13 20L56 13 77 20V41L34 48 13 41Z','M17 32L60 25 72 30V42L28 49 17 44Z M15 12L58 5 74 10V16L28 23 15 18Z']

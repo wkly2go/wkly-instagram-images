@@ -1,0 +1,146 @@
+import {useEffect,useRef,useState} from 'react'
+import * as T from 'three'
+import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js'
+import {FullScreenQuad} from 'three/examples/jsm/postprocessing/Pass.js'
+import {RectAreaLightUniformsLib} from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js'
+import {DenoiseMaterial,GradientEquirectTexture,WebGLPathTracer} from 'three-gpu-pathtracer'
+import {Layer} from './catalog'
+import {room} from './room'
+import {clear} from './fixtures'
+import {models} from './venues'
+import {CasePhoto} from './photos'
+import {caseUrl,inside,radians,type Item,type Floor} from './geometry'
+
+// three-gpu-pathtracer 0.0.23 constructs _quad but its dispose() references _renderQuad.
+function release(tracer?:WebGLPathTracer){
+ if(!tracer)return
+ const t=tracer as WebGLPathTracer&{_quad?:FullScreenQuad;_renderQuad?:FullScreenQuad;_lowResPathTracer?:{dispose:()=>void}}
+ if(!t._renderQuad&&t._quad)t._renderQuad=t._quad
+ t._lowResPathTracer?.dispose()
+ t.dispose()
+}
+type Controller={run:(w:number,n:number)=>void;stop:()=>void;camera:(a:number)=>void;exposure:(n:number)=>void}
+export default function Render({floor,items,active,close,apply}:{floor:Floor;items:Item[];active:string;close:()=>void;apply:(src:string)=>void}){
+ const [id,focus]=useState(active||items.find(i=>i.k==='desk')?.id||items[0]?.id||'')
+ const [single,solo]=useState(false),[warm,light]=useState(false),[wood,finish]=useState(false)
+ const [message,note]=useState('장면 준비 중…'),[activeRender,busy]=useState(false),[ready,enable]=useState(false)
+ const [width,size]=useState(1280),[count,samples]=useState(64),[ev,exposure]=useState(.44)
+ const ref=useRef<HTMLCanvasElement>(null),ctrl=useRef<Controller|null>(null)
+ const target=items.find(i=>i.id===id)
+ const model=models.find(m=>m.k===target?.k)
+ useEffect(()=>{
+   const canvas=ref.current!
+   let r:T.WebGLRenderer|undefined,pt:WebGLPathTracer|undefined,env:GradientEquirectTexture|undefined,orbit:OrbitControls|undefined
+   let raf=0,alive=true,running=false
+   const scene=new T.Scene(),camera=new T.PerspectiveCamera(54,16/9,.028,480)
+   const denoise=new DenoiseMaterial({sigma:2.2,kSigma:1.8,threshold:.22}),quad=new FullScreenQuad(denoise)
+   const stop=()=>{cancelAnimationFrame(raf);running=false;busy(false);if(orbit)orbit.enabled=true}
+   function fail(){stop();note('고화질 계산을 완료할 수 없습니다. 해상도를 낮추거나 그래픽 가속을 확인하세요.')}
+   try{
+    r=new T.WebGLRenderer({canvas,preserveDrawingBuffer:true,antialias:true,powerPreference:'high-performance'})
+    const renderer=r
+    renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=ev
+    renderer.setSize(1280,720,false);renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap
+    RectAreaLightUniformsLib.init()
+    const sorted=target?[target,...items.filter(t=>t!==target)]:items
+    const {g,lights,h,center,outline,extent}=room(floor,sorted,warm,wood,single?target:undefined)
+    scene.add(g,...lights)
+    env=new GradientEquirectTexture(256)
+    env.topColor.set('#bdd7f5');env.bottomColor.set('#fff7e7');env.update()
+    env.mapping=T.EquirectangularReflectionMapping;scene.environment=scene.background=env;scene.environmentIntensity=warm?.45:.82
+    const focus=new T.Vector3(single||!target?center.x:target.x/1000,target?target.h/2000:1,single||!target?center.z:target.y/1000)
+    const sun=new T.DirectionalLight('#ffe5bd',2)
+    sun.position.copy(focus).add(new T.Vector3(-2,3,2));sun.target.position.copy(focus)
+    sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);sun.shadow.normalBias=.009
+    Object.assign(sun.shadow.camera,{left:-6,right:6,top:6,bottom:-6,near:.05,far:28});sun.shadow.camera.updateProjectionMatrix()
+    const fill=new T.HemisphereLight('#fff5df','#f0e6d1',1.45)
+    const controls=orbit=new OrbitControls(camera,canvas)
+    controls.minDistance=.25;controls.maxDistance=Math.max(8,extent.length());controls.maxPolarAngle=Math.PI*.57
+    function preview(){
+     if(!alive||running)return
+     scene.add(sun,sun.target,fill);renderer.render(scene,camera);scene.remove(sun,sun.target,fill)
+     note('실시간 미리보기 · 드래그로 회전하고 휠로 확대하세요.')
+    }
+    function position(offset:number){
+     stop()
+     const dim=target?Math.max(target.h,target.w*.66)/1000:2
+     const goal=single?Math.min(3.68,dim*1.31+.08):offset===9?Math.min(9,Math.max(extent.x,extent.z)*.48):Math.min(5,Math.max(2,dim*1.43))
+     const theta=(single?0:-radians(target?.angle||0))+(offset===9?.46:offset)
+     let pos=focus.clone(),best=-Infinity
+     for(const angle of [0,.29,-.29,.64,-.64,1.2,-1.2,1.8,-1.8,Math.PI]){
+       let d=0
+       for(let step=1;step<=40;step++){
+         const n=goal*step/40,x=focus.x+Math.sin(theta+angle)*n,z=focus.z+Math.cos(theta+angle)*n
+         if(!inside(outline,[x,z])||(!single&&floor.blocks.some(b=>b.type!=='access'&&inside(b.poly,[x*1000,z*1000]))))break
+         if(!single&&items.some(o=>o!==target&&Math.hypot(o.x/1000-x,o.y/1000-z)<Math.min(o.w,o.d)*.0005))break
+         d=n
+       }
+       const score=d/goal-.23*Math.abs(angle)
+       if(score>best){best=score;pos.set(focus.x+Math.sin(theta+angle)*d,0,focus.z+Math.cos(theta+angle)*d)}
+     }
+     pos.y=Math.min(h-.31,offset===9?2.3:single?focus.y+.32:Math.max(1.29,focus.y+.45))
+     controls.target.copy(focus);camera.position.copy(pos);camera.lookAt(focus);controls.update();preview()
+    }
+    controls.addEventListener('change',preview)
+    function run(w:number,samples:number){
+      stop();running=true;busy(true);controls.enabled=false;note('빛과 재질 계산 준비 중…')
+      raf=requestAnimationFrame(()=>{
+       try{
+        if(!renderer.extensions.has('EXT_color_buffer_float'))throw Error('float')
+        renderer.setSize(w,w*9/16,false)
+        if(!pt){
+          const tracer=new WebGLPathTracer(renderer)
+          tracer.minSamples=1;tracer.renderDelay=0;tracer.fadeDuration=0;tracer.bounces=5;tracer.transmissiveBounces=7
+          tracer.filterGlossyFactor=.5;tracer.textureSize.set(512,512)
+          tracer.setScene(scene,camera);pt=tracer
+        }
+        const tracer=pt
+        tracer.tiles.set(w>1400?4:2,w>1400?3:2)
+        tracer.updateCamera();tracer.reset()
+        const frame=()=>{
+          if(!alive||!running)return
+          try{
+            tracer.renderSample()
+            const n=Math.floor(tracer.samples+.00001)
+            if(n>=samples){
+              denoise.map=tracer.target.texture
+              denoise.threshold=Math.min(1.5,Math.max(.25,5.5/Math.sqrt(samples)))
+              quad.render(renderer);stop();note('렌더 완료 · '+w+' × '+w*9/16+' px · '+n+'회');return
+            }
+            note('빛 추적 중 · '+n+' / '+samples+'회');raf=requestAnimationFrame(frame)
+          }catch{fail();preview();note('계산 실패 · 미리보기로 복원했습니다.')}
+        }
+        frame()
+       }catch{fail();preview();note('고화질 계산을 시작할 수 없어 미리보기를 표시합니다.')}
+      })
+    }
+    ctrl.current={run,stop:()=>{stop();note('중지됨 · 현재 화면 저장 가능')},camera:position,exposure:n=>{renderer.toneMappingExposure=n;preview()}}
+    position(.35);enable(true)
+   }catch(e){console.error(e);enable(false);fail()}
+   return ()=>{alive=false;cancelAnimationFrame(raf);ctrl.current=null;orbit?.dispose();release(pt);env?.dispose();denoise.dispose();quad.dispose();clear(scene);r?.dispose();r?.forceContextLoss()}
+ },[target,items,floor,single,warm,wood])
+ return <Layer title="실사 렌더" close={close}>
+ <div className="xpLayout">
+  <section className="xpMain">
+   <canvas key={[id,single,warm,wood].join('/')} ref={ref} className="renderStage" aria-label="공간 렌더 미리보기"/>
+   <div className="xpCaption" role="status">{message}</div>
+   <div className="angles">{['정면','왼쪽','오른쪽','공간 전경'].map((name,j)=><button disabled={activeRender||!ready} key={j} onClick={()=>ctrl.current?.camera([0,-.57,.57,9][j])}>{name}</button>)}</div>
+  </section>
+  <aside className="xpSide">
+    <h3>{floor.venue} · {floor.name}</h3>
+    {target&&model&&<>
+      <label>카메라 중심<select disabled={activeRender} value={id} onChange={e=>focus(e.target.value)}>{items.map((v,j)=><option key={v.id} value={v.id}>{j+1}　{models.find(m=>m.k===v.k)?.name}</option>)}</select></label>
+      <a className="compare" href={caseUrl(model)} target="_blank" rel="noreferrer"><CasePhoto model={model}/>{model.brand} · 사례 원문 ↗</a>
+      <div className="xpButtons"><button disabled={activeRender} className={!single?'on':''} onClick={()=>solo(false)}>공간 속 배치</button><button disabled={activeRender} className={single?'on':''} onClick={()=>solo(true)}>집기 단독</button></div>
+    </>}
+    <div className="xpButtons"><button disabled={activeRender} onClick={()=>light(!warm)}>{warm?'따뜻한 조명':'주광'} ↔</button><button disabled={activeRender} onClick={()=>finish(!wood)}>{wood?'오크':'석재'} 바닥 ↔</button></div>
+    <label>노출 {ev.toFixed(2)}<input disabled={activeRender} type="range" min=".18" max="2.1" step=".01" value={ev} onChange={e=>{exposure(+e.target.value);ctrl.current?.exposure(+e.target.value)}}/></label>
+    <div className="xpButtons"><label>이미지 폭<select disabled={activeRender} value={width} onChange={e=>size(+e.target.value)}>{[640,1280,1920,3840].map(w=><option key={w} value={w}>{w} px</option>)}</select></label>
+    <label>빛 추적<select disabled={activeRender} value={count} onChange={e=>samples(+e.target.value)}>{[8,32,64,128,256].map(n=><option key={n} value={n}>{n}회</option>)}</select></label></div>
+    {activeRender?<button onClick={()=>ctrl.current?.stop()}>계산 중지</button>:<button className="primary" disabled={!ready} onClick={()=>ctrl.current?.run(width,count)}>고화질 렌더 시작</button>}
+    <div className="xpButtons"><button disabled={!ready||activeRender} onClick={()=>{const a=document.createElement('a');a.download=floor.venue+'-렌더.png';a.href=ref.current!.toDataURL();a.click()}}>PNG 저장</button>
+    <button disabled={!ready||activeRender} onClick={()=>apply(ref.current!.toDataURL('image/jpeg',.96))}>기획서에 추가</button></div>
+    <small>사진 기반 기획 모형입니다. 마감과 채광은 가정한 설정입니다. 고화질 계산은 기기의 그래픽 성능에 따라 시간이 걸립니다.</small>
+  </aside>
+ </div></Layer>
+}

@@ -4,7 +4,7 @@ import {manifest} from './service'
 import type {Studio} from './service'
 import {summary,type Project} from './geometry'
 import {makePages,pdf} from './document'
-export default function Report({data,project,save,close}:{data:Studio;project:Project;save:(p:Project)=>void;close:()=>void}){
+export default function Report({data,project,save,close,captures}:{captures:string[];data:Studio;project:Project;save:(p:Project)=>void;close:()=>void}){
  const f=data.floors.find(x=>x.id===project.floor)!
  const options=data.floors.filter(x=>x.post===f.post)
  const [selected,set]=useState([f.id]),[pages,update]=useState<Awaited<ReturnType<typeof makePages>>>([])
@@ -28,7 +28,7 @@ export default function Report({data,project,save,close}:{data:Studio;project:Pr
   try{
     const ordered=options.filter(a=>selected.includes(a.id))
     const rows=manifest(data,ordered.map(a=>({id:a.id,items:project.blocks[a.id]})))
-    const files=await makePages(data,project,rows)
+    const files=await makePages(data,project,rows,captures)
     update(files);change(false)
   }catch(e){fail((e as Error).message)}
   finally{busy(false);lock.current=false}

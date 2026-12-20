@@ -1,13 +1,16 @@
 import {Suspense,lazy,useEffect,useRef,useState} from 'react'
 import {ArrowUpRight,ChevronRight,Ruler,Minus,Plus,X,BookOpen,FolderOpen,RotateCcw,ArrowRight,MapPin} from 'lucide-react'
+import {FloorSelect,Gallery} from './catalog'
+import {facades} from './places'
 import {Plan,original as drawing} from './plan'
 import {CasePhoto} from './photos'
 import {stories,parseStart,arrangement,editorial} from './brief'
-import {venueUrl,caseUrl,check,size,type Item,type Kind,type Project} from './geometry'
+import {venueUrl,caseUrl,check,size,type Item,type Kind,type Project,type Floor} from './geometry'
 import type {Studio} from './service'
 import {restore,roomProject} from './client'
 import './home.css'
 
+const Ad=lazy(()=>import('./outdoor'))
 const Three=lazy(()=>import('./view'))
 type Props={data:Studio;prefix:string;start:(p:Project)=>void;hash:string}
 function savedPlans(prefix:string,data:Studio){
@@ -40,6 +43,11 @@ export function Home({data,prefix,start,hash}:Props){
  const available=stories.filter(s=>data.floors.some(f=>f.id===s.floor))
  const [s,topic]=useState(init.topic),[bag,setBag]=useState(init.picks),[target,setTarget]=useState(init.floor)
  const f=data.floors.find(x=>x.id===s.floor)!
+ const [gallery,browse]=useState(hash==='#spaces')
+ const [outdoor,ads]=useState<Floor|null>(hash==='#outdoor'?f:null)
+ function empty(floor:Floor){
+    start({...editorial(data,s,floor,[]),title:floor.venue+' 팝업 기획안',flow:floor.flow,intent:'공간에 맞는 체험 동선과 상품 진열을 기획합니다.'})
+ }
  const [point,select]=useState(0),[mode,view]=useState('원본 도면')
  const seed=()=>arrangement(data,f,s.steps.map(a=>a[0]))
  const previews=useRef<Record<string,Item[]>>({})
@@ -115,7 +123,7 @@ export function Home({data,prefix,start,hash}:Props){
   <div className="tools"><button onClick={()=>{list(savedPlans(prefix,data));setModal('saved')}}><FolderOpen/>저장한 기획<span>{plans.length}</span></button><button className="bag" onClick={()=>setModal('bag')}>내 기획 <span>{bag.length}</span></button></div>
  </div></div>
  <div className="bound">
-  <div className="titleline"><h1>팝업 기획실 <em>SPACE</em></h1><div className="filters"> {data.floors.map(floor=>{
+  <div className="titleline"><h1>팝업 기획실</h1><div className="arts"><button onClick={()=>browse(true)}>전체 공간 {facades.length}곳</button><button onClick={()=>ads(f)}>옥외광고 시안</button></div><div className="filters"> {data.floors.filter(f=>available.some(t=>t.floor===f.id)).map(floor=>{
     const t=available.find(t=>t.floor===floor.id)!
     return <button key={t.id} onClick={()=>switchTopic(t)} aria-pressed={t.id===s.id}>{floor.venue} {floor.name}<small>{t.label}</small></button>
   })}</div></div>
@@ -126,7 +134,7 @@ export function Home({data,prefix,start,hash}:Props){
     <div className="caseStrip">{s.steps.map(([k],j)=><button key={k} aria-pressed={j===point} onClick={()=>{select(j);warn('')}}><CasePhoto model={model(k)}/><span>{j+1}　{model(k).name}</span></button>)}</div>
     <div className="cta"><button className="go" disabled={!!drag} onClick={()=>start(editorial(data,s,f,rows))}>이 배치로 시작하기 <ArrowRight/></button>
     <button className="room-link" onClick={()=>{setTarget(f);setModal('bag')}}>사진에서 직접 고르기 <Plus/></button></div>
-    <small>집기를 옮기고 PDF 기획서를 만들어 보세요.　<button className="emptyStart" onClick={()=>start({...editorial(data,s,f,[]),flow:f.flow})}>빈 도면으로 시작</button></small>
+    <small>편집기에서 현장 사진 합성, 실사 렌더, PDF 저장까지 해보세요.　<button className="emptyStart" onClick={()=>start({...editorial(data,s,f,[]),flow:f.flow})}>빈 도면으로 시작</button></small>
    </div>
    <div className="live">
     <div className="modes"><div className="switch">{(data.features.three?['원본 도면','2D','3D']:['원본 도면','2D']).map(m=><button key={m} aria-pressed={mode===m} onClick={()=>view(m)}>{m}</button>)}</div>
@@ -149,6 +157,8 @@ export function Home({data,prefix,start,hash}:Props){
   <div className="remark"><strong><MapPin/>공간을 고르기 전에</strong><p>{f.notes} <a target="_blank" href={venueUrl(f)} rel="noreferrer">이 공간의 도면·현장 사진 <ArrowUpRight/></a></p><button onClick={()=>{if(!bag.length)setBag(s.steps.map(r=>r[0]));setModal('bag')}}>다른 공간에 배치 <ArrowRight/></button></div>
   <footer>도면·사례 사진 출처　더위클리 스페이스 · 팝업 아이템<br/>별도 가입이 필요 없습니다. 기획안은 이 브라우저에만 저장되며 실제 대관이나 상담 신청은 전송되지 않습니다.</footer>
  </div>
+ {gallery&&<Gallery floors={data.floors} choose={empty} close={()=>browse(false)} advert={v=>{browse(false);ads(v)}}/>}
+ {outdoor&&<Suspense fallback={null}><Ad floor={outdoor} close={()=>ads(null)}/></Suspense>}
  {modal&&<dialog ref={dialog} className="wk-sheet" aria-label={sheetTitle} onCancel={()=>setModal('')}>
    <div className="sheet-title"><h2>{sheetTitle}</h2><button onClick={()=>setModal('')} aria-label="닫기"><X/></button></div>
    {modal==='room'?<form className="custom-form" onSubmit={e=>{
@@ -174,7 +184,7 @@ export function Home({data,prefix,start,hash}:Props){
     {message&&<p className="warn">{message}</p>}
    </>:<>
     <p>공간을 선택하고 사진 옆의 +를 누르세요. 선택한 집기 모형을 도면의 빈자리에 배치합니다.</p>
-    <h3>공간 선택</h3><div className="dest">{data.floors.map(floor=><button key={floor.id} aria-pressed={target.id===floor.id} onClick={()=>{setTarget(floor);warn('')}}>{floor.venue} {floor.name}</button>)}</div>
+    <h3>공간 선택</h3><FloorSelect floors={data.floors} value={target} change={f=>{setTarget(f);warn('')}}/><div className="dest">{data.floors.slice(0,3).map(floor=><button key={floor.id} aria-pressed={target.id===floor.id} onClick={()=>{setTarget(floor);warn('')}}>{floor.venue} {floor.name}</button>)}</div>
     <div className="shelf-title"><h3>아이템 · {bag.length}개</h3><button onClick={()=>{setBag(s.steps.map(v=>v[0]));warn('')}}><BookOpen/>추천 3개로 채우기</button></div>
     {data.library.map(m=>{
      const n=bag.filter(k=>k===m.k).length

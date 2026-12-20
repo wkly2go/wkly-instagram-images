@@ -79,7 +79,7 @@ function grid(p:ReturnType<typeof page>,f:Floor,items:Item[]){
  }
  rect(x+26,y+h-23,s,3,ink);text('1 m',x+32+s,y+h-15,18)
 }
-export async function makePages(studio:Studio,project:Project,manifest:Row[]){
+export async function makePages(studio:Studio,project:Project,manifest:Row[],captures:string[]=[]){
  const pages:Page[]=[],title=project.title.trim()||'팝업 기획안'
  const find=(id:string)=>studio.floors.find(f=>f.id===id)!
  const first=find(manifest[0].id),total=manifest.reduce((s,r)=>s+project.blocks[r.id].length,0)
@@ -115,7 +115,7 @@ export async function makePages(studio:Studio,project:Project,manifest:Row[]){
      finally{view?.dispose()}
    }
    if(!ok)p.text(items.length?'이 기기에서는 3D 미리보기를 만들 수 없습니다.':'이 층에 배치한 집기가 없습니다.',902,557,27,mute,500,640)
-   p.text('2D   /   '+(f.image?'기준선 '+numbers(f.ref):numbers(f.ref)+' × '+numbers(f.outline[2][1]-f.outline[0][1]))+' mm',76,925,29,ink,730)
+   p.text('2D   /   '+(f.approximate?'추정 폭 '+numbers(f.ref):f.image?'기준선 '+numbers(f.ref):numbers(f.ref)+' × '+numbers(f.outline[2][1]-f.outline[0][1]))+' mm',76,925,29,ink,730)
    p.text('3D   /   집기 구성',855,925,29,ink,730)
    p.text('번호는 집기표와 연결됩니다. 주황색은 출입 구역, 회색은 고정 시설입니다.',76,992,25,mute,500,1480)
    p.text(f.notes,76,1049,26,ink,570,1490)
@@ -146,6 +146,17 @@ export async function makePages(studio:Studio,project:Project,manifest:Row[]){
      b.text('사례 사진을 누르면 더위클리 원문이 열립니다. 규격과 마감은 이 기획안에서 정한 값입니다.',76,1057,23,mute,500,1510)
      pages.push(b.done())
    }
+ }
+ for(const [n,src] of captures.entries()){
+   if(!src||(n!==1&&!manifest.some(row=>row.id===project.floor)))continue
+   const img=new Image();img.src=src;await img.decode()
+   const s=page(title,pages.length+1,['RENDER','FACADE','ON SITE'][n])
+   const f=find(project.floor)
+   s.text(f.venue+'   /   '+(n===2?'실내 사진 합성 시안':n?'광고 합성 시안':f.name+' 공간 렌더링'),74,193,43,ink,740)
+   const ratio=Math.min(1520/img.width,800/img.height),w=img.width*ratio,h=img.height*ratio
+   s.c.drawImage(img,(1680-w)/2,635-h/2,w,h)
+   s.text(n===2?'실내 사진과 배치용 3D 모형을 조합한 시안입니다. 사진 위 크기와 위치는 시각적으로 맞췄습니다.':n?'기획 검토용 합성 이미지입니다. 설치 가능 여부와 사용 권한은 별도로 확인하세요.':'사진을 참고해 구성한 3D 시안입니다. 실제 마감, 형태, 조명 조건은 다를 수 있습니다.',76,1075,22,mute)
+   pages.push(s.done())
  }
  return pages
 }

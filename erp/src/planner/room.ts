@@ -1,0 +1,121 @@
+import * as T from 'three'
+import {ShapedAreaLight} from 'three-gpu-pathtracer'
+import {build,box,mat} from './fixtures'
+import {edges,radians,inside,type Floor,type Item} from './geometry'
+
+function surface(wood:boolean){
+ const canvas=document.createElement('canvas'),n=canvas.width=canvas.height=768
+ const c=canvas.getContext('2d')!,p=c.createImageData(n,n)
+ let seed=216;const random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
+ const grain=Array.from({length:n},()=>random())
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+   const j=(y*n+x)*4
+   const ripple=Math.sin(x*.015+y*.02)+Math.cos(y*.022-x*.011)
+   const v=wood?217+grain[Math.floor(y+5+2*ripple)%n]*31+random()*6:228+4*ripple+random()*18
+   const k=wood?y%96<2||(x+Math.floor(y/96)*155)%768<2:x%384<1||y%384<1
+   p.data[j]=p.data[j+1]=p.data[j+2]=k?v*.72:v;p.data[j+3]=255
+ }
+ c.putImageData(p,0,0)
+ const tex=new T.CanvasTexture(canvas);tex.wrapS=tex.wrapT=T.RepeatWrapping
+ tex.repeat.set(wood?.35:.53,wood?.55:.53)
+ tex.colorSpace=T.SRGBColorSpace
+ return tex
+}
+export function room(f:Floor,items:Item[],warm:boolean,wood:boolean,solo?:Item){
+ const g=new T.Group()
+ const h=solo?3.6:f.ceiling/1000
+ const outline=solo?[[-4,-4],[4,-4],[4,4],[-4,4]] as [number,number][]:f.outline.map(([x,y])=>[x/1000,y/1000] as [number,number])
+ const cast=(geo:T.BufferGeometry,m:T.MeshStandardMaterial)=>{
+   const part=new T.Mesh(geo,m);part.castShadow=part.receiveShadow=true;g.add(part);return part
+ }
+ const plaster=mat(warm?'#f4ecdd':'#f4f4f1',.76),black=mat('#333435',.4,.55),rim=mat('#ad9f8a',.35,.4)
+ const shine=mat('#fff8e8');shine.emissive.set(warm?'#ffd59d':'#fff6e9');shine.emissiveIntensity=2.1
+ const base=new T.Shape(outline.map(([x,y])=>new T.Vector2(x,-y)))
+ const floor=mat(wood?'#c99e72':'#b9b5ad',wood?.44:.36)
+ floor.map=surface(wood);floor.bumpMap=floor.map;floor.bumpScale=.002
+ const bottom=cast(new T.ShapeGeometry(base),floor);bottom.rotation.x=-Math.PI/2
+ const ceiling=cast(new T.ShapeGeometry(base),plaster);ceiling.rotation.x=-Math.PI/2;ceiling.position.y=h
+ const bounds=new T.Box3().setFromPoints(outline.map(([x,y])=>new T.Vector3(x,0,y)))
+ const center=bounds.getCenter(new T.Vector3()),extent=bounds.getSize(new T.Vector3())
+ const lights:ShapedAreaLight[]=[]
+ const panel=(x:number,y:number,z:number,width:number,height:number,power:number,towards:T.Vector3,day=false)=>{
+   const light=new ShapedAreaLight(day?'#e8f1ff':warm?'#ffdaab':'#fff5e6',power,width,height)
+   light.position.set(x,y,z);light.lookAt(towards);lights.push(light)
+ }
+ let longest=-1
+ const walls=edges(outline)
+ const lens=walls.map(([[x,y],[u,v]])=>Math.hypot(x-u,y-v))
+ for(let a=0;a<lens.length;a++)if(longest<0||lens[a]>lens[longest])longest=a
+ for(const [j,[[x,z],[u,v]]] of walls.entries()){
+   const len=lens[j],angle=-Math.atan2(v-z,u-x),mx=(x+u)/2,mz=(z+v)/2
+   const wall=new T.Group();wall.position.set(mx,0,mz);wall.rotation.y=angle;g.add(wall)
+   const openings=solo?[]:f.doors.flatMap(([a,b,w])=>{
+     const dx=a/1000-mx,dz=b/1000-mz
+     const sx=dx*Math.cos(angle)-dz*Math.sin(angle)
+     return Math.abs(dx*Math.sin(angle)+dz*Math.cos(angle))<.09&&Math.abs(sx)<len/2?[[sx-w/2,sx+w/2]]:[]
+   })
+   if(!solo&&((f.id!=='a1'&&j===longest)||(f.id==='a1'&&j===7)||openings.length>0)){
+     const glass=mat('#d9edff',.16,.19)
+     glass.transparent=true;glass.opacity=.12;glass.depthWrite=false
+     const area=box(wall,glass,len,h,.012,0,h/2,0);area.castShadow=false
+     const pitch=len/Math.ceil(len/1.45)
+     for(let i=0;i<=Math.ceil(len/1.45);i++)box(wall,black,.044,h,.069,-len/2+pitch*i,h/2,.01)
+     box(wall,black,len,.054,.069,0,h*.81,.01)
+     box(wall,black,len,.06,.069,0,.03,.01)
+     box(wall,black,len,.055,.069,0,h-.03,.01)
+     const target=new T.Vector3(mx+Math.sin(angle),h*.35,mz+Math.cos(angle))
+     panel(mx+Math.sin(angle)*.07,h*.58,mz+Math.cos(angle)*.07,Math.min(8,len*.86),Math.min(3,h*.8),warm?2.3:5.2,target,true)
+   }else{
+     box(wall,plaster,len+.018,h,.046,0,h/2,-.024)
+     box(wall,rim,len,.072,.02,0,.036,.011)
+     if(len>2.8){
+      box(wall,plaster,len,.11,.17,0,h-.082,.07)
+      box(wall,shine,len-.06,.012,.032,0,h-.143,.098)
+     }
+   }
+ }
+ if(!solo)for(const patch of f.blocks){
+   if(patch.type==='access')continue
+   const poly=patch.poly.map(([x,y])=>new T.Vector2(x/1000,-y/1000))
+   if(patch.type==='stairs'){
+     const [a,b,,d]=poly,wide=b.distanceTo(a),deep=d.distanceTo(a)
+     const mid=a.clone().lerp(b,.5).addScaledVector(d.clone().sub(a),.053)
+     const rail=box(g,black,Math.hypot(wide,h*14/15),.04,.037,mid.x,h/2+.8,-mid.y)
+     rail.rotation.order='YXZ';rail.rotation.y=Math.atan2(b.y-a.y,b.x-a.x);rail.rotation.z=Math.atan2(h*14/15,wide)
+     for(let j=0;j<14;j++){
+       const p=a.clone().lerp(b,(j+.5)/14).addScaledVector(d.clone().sub(a),.5),y=(j+1)*h/15
+       const rot=Math.atan2(b.y-a.y,b.x-a.x)
+       box(g,rim,wide/14,.049,deep,p.x,y,-p.y).rotation.y=rot
+       box(g,plaster,wide/14,y-.026,deep-.016,p.x,(y-.026)/2,-p.y).rotation.y=rot
+       if(j%2===0)box(g,black,.022,.80,.022,p.x-(d.x-a.x)*.45,y+.4,-p.y+(d.y-a.y)*.45)
+     }
+   }else{
+     const part=cast(new T.ExtrudeGeometry(new T.Shape(poly),{depth:h,bevelEnabled:false}),plaster)
+     part.rotation.x=-Math.PI/2
+   }
+ }
+ const rows=solo?[solo]:items
+ for(const i of rows){
+   const obj=build(i,true)
+   if(!solo){obj.position.set(i.x/1000,0,i.y/1000);obj.rotation.y=-radians(i.angle)}
+   g.add(obj)
+ }
+ const nx=Math.min(6,Math.max(2,Math.ceil(extent.x/3))),nz=Math.min(6,Math.max(2,Math.ceil(extent.z/3)))
+ for(let k=0;k<nx;k++)for(let j=0;j<nz;j++){
+   const x=bounds.min.x+extent.x*(k+.5)/nx,z=bounds.min.z+extent.z*(j+.5)/nz
+   if(!inside(outline,[x,z]))continue
+   box(g,black,.045,.032,Math.min(extent.z/nz,2.7),x,h-.09,z)
+   for(const dz of [-.28,.28]){
+     const body=cast(new T.CylinderGeometry(.054,.054,.109,16),black)
+     body.position.set(x,h-.162,z+dz)
+     const led=cast(new T.CylinderGeometry(.047,.047,.008,16),shine);led.position.set(x,h-.22,z+dz)
+   }
+ }
+ const anchor=solo||!items.length?center:new T.Vector3(items[0].x/1000,0,items[0].y/1000)
+ const X=center.x,Z=center.z,dx=Math.min(3,extent.x*.21),dz=Math.min(3,extent.z*.24)
+ for(const sign of [1,-1]){
+   panel(X+sign*dx,h-.24,Z+sign*dz,Math.min(4,extent.x*.32),Math.min(4,extent.z*.35),warm?7:6.2,new T.Vector3(X,0,Z))
+ }
+ panel(anchor.x-.35,h-.26,anchor.z+.1,1.6,1.4,4.5,new T.Vector3(anchor.x,.2,anchor.z))
+ return {g,lights,outline,h,center,extent}
+}

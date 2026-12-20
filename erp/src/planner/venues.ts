@@ -1,4 +1,5 @@
 import type {Floor,Kind,Model,Patch,Pt,Item} from './geometry.ts'
+import {additions} from './places.ts'
 import {item} from './geometry.ts'
 // Calibration frame uses the published overall dimension line, not listing area.
 // Reference coordinates are converted to mm once. Blocked door swings include
@@ -27,21 +28,22 @@ export const floors:Floor[]=[
   ['기둥','column',box(193,385,201,393)],['기둥','column',box(821,385,830,393)],
   ['기둥','column',box(427,95,435,102)],['기둥','column',box(583,95,591,102)],['기둥','column',box(566,385,575,393)],
   ['계단·화장실','room',box(401,235,566,393)],['화장실 출입','access',box(357,266,401,391)],
-  ['도로 출입구','access',box(770,226,830,294)],['마당 출입구','access',box(228,339,280,393)]],[834,259])
+  ['도로 출입구','access',box(770,226,830,294)],['마당 출입구','access',box(228,339,280,393)]],[834,259]),
+ ...additions
 ]
 // Purpose-built primitives only. Brand graphics, product sculptures, original
 // artwork and photographic textures are never part of the furniture meshes.
 // Public post number, lead photo and caption checked against the original article.
 const data:[Kind,string,string,number,string,string,number,number,number,number][]=[
  ['sign','안내 사인','입장 순서 안내',175262918,'b8649dffef02c','아무아쥬',640,350,1300,5],
- ['desk','체험 테이블','제품 테스트',175262973,'f0f6827ce63d0','제로이드 × 누렁이',1950,740,900,0],
- ['island','원형 좌대','대표 상품 전시',175262977,'8a5352cc9acfd','제로이드 × 누렁이',740,740,960,2],
- ['arch','아치 진열장','상품 전시',175262932,'82c02c05732c5','아무아쥬',1350,500,1980,3],
- ['shelf','4단 선반','제품 비교',175262950,'38f59e81eb4a7','빵빵이',1500,420,1750,0],
- ['rail','의류 행거','의류 연출',175262958,'2bf255201ac59','빵빵이',1320,990,1680,4],
- ['photo','촬영 배경','기념 촬영',175262986,'ee95a34a2725f','제로이드 × 누렁이',2100,560,1940,2],
- ['info','안내 데스크','입장 등록',175262871,'ff3bb964ae4e6','플라워노즈',1550,650,1010,1],
- ['event','이벤트 부스','기념품 수령',175262979,'852f9671fb680','제로이드 × 누렁이',1600,780,1950,3]
+ ['desk','체험 테이블','제품 테스트',175262973,'f0f6827ce63d0','제로이드 × 누렁이',1950,740,900,6],
+ ['island','원형 좌대','대표 상품 전시',175262977,'8a5352cc9acfd','제로이드 × 누렁이',740,740,960,1],
+ ['arch','아치 진열장','상품 전시',175262932,'82c02c05732c5','아무아쥬',1350,500,1980,1],
+ ['shelf','4단 선반','제품 비교',175262950,'38f59e81eb4a7','빵빵이',1500,420,1750,4],
+ ['rail','의류 행거','의류 연출',175262958,'2bf255201ac59','빵빵이',1320,990,1680,7],
+ ['photo','촬영 배경','기념 촬영',175262986,'ee95a34a2725f','제로이드 × 누렁이',2100,560,1940,8],
+ ['info','안내 데스크','입장 등록',175262871,'ff3bb964ae4e6','플라워노즈',1550,650,1010,9],
+ ['event','이벤트 부스','기념품 수령',175262979,'852f9671fb680','제로이드 × 누렁이',1600,780,1950,8]
 ]
 export const models:Model[]=data.map(([k,name,desc,post,img,brand,w,d,h,mat])=>({k,name,desc,post,img,brand,w,d,h,mat}))
 const starter:Record<string,[number,number,number,number][]>={

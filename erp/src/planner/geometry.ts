@@ -2,7 +2,7 @@ export type Pt=[number,number]
 export type Patch={label:string;poly:Pt[];type:'access'|'column'|'stairs'|'room'}
 // Raster width and height use source pixels. All vertices and furniture use mm.
 export type Floor={
- image?:string;id:string;venue:string;district:string;name:string;area:string;post:number
+ approximate?:boolean;assumedHeight?:boolean;file?:string;image?:string;id:string;venue:string;district:string;name:string;area:string;post:number
  width:number;height:number;scale:number;ceiling:number;maxH:number;ref:number
  doors:[number,number,number][];outline:Pt[];blocks:Patch[];notes:string;entry:Pt;flow:string
 }
@@ -11,7 +11,8 @@ export type Item={id:string;k:Kind;x:number;y:number;w:number;d:number;h:number;
 export type Model={img:string;brand:string;k:Kind;name:string;desc:string;post:number;w:number;d:number;h:number;mat:number}
 export const materials=[
  {name:'버치 합판',color:'#d9ad76'},{name:'아이보리',color:'#f2e8d7'},{name:'세이지',color:'#80ac94'},
- {name:'코랄',color:'#df7952'},{name:'스틸',color:'#8496ac'},{name:'차콜',color:'#3f474b'}
+ {name:'코랄',color:'#df7952'},{name:'스틸',color:'#8496ac'},{name:'차콜',color:'#3f474b'},
+ {name:'라임 도장',color:'#91be5b'},{name:'레드 도장',color:'#b82721'},{name:'딥 그린',color:'#135741'},{name:'미스트 블루',color:'#acbfce'}
 ]
 export const numbers=(n:number)=>n.toLocaleString('ko-KR')
 export const size=(i:Item|Model)=>[i.w,i.d,i.h].map(numbers).join(' × ')
@@ -51,7 +52,10 @@ export function check(f:Floor,i:Item,items:Item[]){
 }
 export function findSpot(f:Floor,i:Item,items:Item[]):Item|null{
  const points:Pt[]=[]
- for(let y=400;y<f.height*f.scale;y+=260)for(let x=400;x<f.width*f.scale;x+=260)
+ const xs=f.outline.map(v=>v[0]),ys=f.outline.map(v=>v[1])
+ const right=Math.max(...xs),bottom=Math.max(...ys)
+ const step=Math.max(260,Math.floor(Math.max(right-Math.min(...xs),bottom-Math.min(...ys))/140))
+ for(let y=Math.min(...ys)+55;y<bottom;y+=step)for(let x=Math.min(...xs)+55;x<right;x+=step)
    if(inside(f.outline,[x,y]))points.push([x,y])
  const distance=([x,y]:Pt)=>(x-i.x)**2+(y-i.y)**2
  points.sort((a,b)=>distance(a)-distance(b))
@@ -63,7 +67,7 @@ export function findSpot(f:Floor,i:Item,items:Item[]):Item|null{
 }
 export const permittedItem=(i:Item,types:Model[])=>!!i&&typeof i.id==='string'&&/^[a-z0-9-]{1,45}$/i.test(i.id)&&types.some(m=>m.k===i.k)&&
  [i.w,i.d,i.h].every(n=>Number.isInteger(n)&&n>=100&&n<=6000)&&
- [i.x,i.y].every(n=>Number.isFinite(n)&&n>=0&&n<=26000)&&Number.isInteger(i.angle)&&i.angle>=0&&i.angle<360&&Number.isInteger(i.mat)&&!!materials[i.mat]
+ [i.x,i.y].every(n=>Number.isFinite(n)&&n>=0&&n<=300000)&&Number.isInteger(i.angle)&&i.angle>=0&&i.angle<360&&Number.isInteger(i.mat)&&!!materials[i.mat]
 export type Room=[number,number,number]
 export type Project={layout?:'wkly-real-1';room?:Room;floor:string;title:string;intent:string;flow:string;blocks:Record<string,Item[]>;revision:1}
 export const venueUrl=(f:Floor)=>'https://www.thewklyn.com/space/'+(f.post?'?bmode=view&idx='+f.post:'')
