@@ -5,7 +5,8 @@
     "/api/prospect-events",
     "/c",
     "/c/*",
-    "/i/*"
+    "/i/*",
+    "/health"
   ],
   "exclude": []
 }

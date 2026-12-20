@@ -12,6 +12,8 @@ export interface OwnerChecklistState {
   /** 입출금 장부의 마지막 거래일 (회사마다 · 없으면 null) — 2026-12-20 돈 흐름 닫기 */
   ledger_ar_last?: string | null
   ledger_tw_last?: string | null
+  /** 무료 외부 감시가 /health 를 30분 안에 · 한 시간 6번 넘게 불렀는지 — 2026-12-20 */
+  health_monitor?: boolean
 }
 export interface OwnerTask {
   id: string
@@ -56,6 +58,18 @@ export function ownerTasks(s: OwnerChecklistState, today: string = new Date(Date
   return [
     ledgerTask('ledger-ar', '아트리어', s.ledger_ar_last, today),
     ledgerTask('ledger-tw', '더위클리', s.ledger_tw_last, today),
+    {
+      id: 'health', title: '서버 밖 감시 등록 (무료)', done: !!s.health_monitor,
+      why: '서버가 멈추면 서버 안의 지킴이도 같이 멈춥니다. 깃허브 감시는 깃허브가 붐비면 몇 시간씩 건너뛰어, 무료 외부 감시 서비스가 5분마다 인트라넷을 확인하고 멈추면 대표 메일로 알리게 합니다.',
+      links: [{ label: 'UptimeRobot (무료 · 5분 간격)', href: 'https://uptimerobot.com' }],
+      steps: [
+        '회사 메일로 무료 가입합니다(결제 정보는 넣지 않습니다).',
+        "새 감시(Monitor)를 만들고 종류는 HTTP(s), 주소는 https://wkly-erp.pages.dev/health 를 넣습니다.",
+        '확인 간격은 5분, 알림 받을 곳은 대표 메일로 둡니다.',
+        "저장합니다 — 정상이면 화면에 'Up'이 뜹니다.",
+      ],
+      after: "감시가 30분쯤 돌면 이 줄이 저절로 '끝남'으로 바뀝니다. 인트라넷이 멈추면 그 서비스가 메일을 보냅니다.",
+    },
     {
       id: 'kma', title: '기상청 날씨 활용신청', done: s.kma,
       why: '위쪽 바 · 오늘 칸 날씨를 기상청 예보로 바꿉니다. 지금은 해외 무료 예보를 씁니다.',

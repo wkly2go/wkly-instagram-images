@@ -8,16 +8,16 @@ test('대표 확인 목록: 서버 상태로 끝남을 정하고, 모든 줄에 
   const TODAY = '2026-12-20'
   const fresh = { ledger_ar_last: '2026-12-10', ledger_tw_last: '2026-12-01' }
   const all = ownerTasks(base, TODAY)
-  assert.equal(all.length, 8)
-  assert.equal(ownerLeft(base, TODAY), 8)
+  assert.equal(all.length, 9)
+  assert.equal(ownerLeft(base, TODAY), 9)
   for (const t of all) {
     // 바깥 사이트 링크나 인트라넷 화면 단추 가운데 하나는 꼭 있어야 함
     assert.ok(t.links.length > 0 || !!t.inApp, t.id)
     for (const l of t.links) assert.match(l.href, /^https:\/\//)
     assert.ok(t.steps.length >= 3, t.id)
   }
-  assert.equal(ownerLeft({ ...base, ...fresh, kma: true, naver_mail: true, figma_boards: 2 }, TODAY), 3)
-  assert.equal(ownerLeft({ ...base, ...fresh, kma: true, holiday: true, calendar: true, anthropic_admin: true, naver_mail: true, figma_boards: 1 }, TODAY), 0)
+  assert.equal(ownerLeft({ ...base, ...fresh, kma: true, naver_mail: true, figma_boards: 2 }, TODAY), 4)
+  assert.equal(ownerLeft({ ...base, ...fresh, kma: true, holiday: true, calendar: true, anthropic_admin: true, naver_mail: true, figma_boards: 1, health_monitor: true }, TODAY), 0)
 })
 
 test('비밀 값을 대화로 달라고 하지 않음 — 열쇠는 인트라넷 칸에 넣게 안내', () => {
