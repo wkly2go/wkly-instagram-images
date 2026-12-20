@@ -1,5 +1,6 @@
 import type { BuildStats, CapabilityResult } from './capability'
 import type { DocVersion, DocVersionStatus } from './submitDocs'
+import type { CheckStatus, UsageCheck } from './usageChecks'
 import type { TimelineItem } from './projectTimeline'
 import type { BankQuestion, BankQuestionDraft, InterviewFile, InterviewForm, InterviewFormPatch } from './interviewForms'
 import type { SalesStrategyApi } from './salesStrategy'
@@ -435,6 +436,11 @@ export interface Api extends SalesStrategyApi, SalesApi, GrowthApi, SalesReportA
   /** 메뉴 접기 (2026-12-20): 접어 둔 메뉴 열쇠 — 모든 팀원이 읽고, 관리자만 바꿈 */
   getFoldedMenus(): Promise<string[]>
   setFoldedMenus(keys: string[]): Promise<void>
+  /** 실사용 확인 목록 (실제 기기 · 계정으로 해 보는 2분짜리 확인) */
+  listUsageChecks(): Promise<UsageCheck[]>
+  markUsageCheck(id: string, status: CheckStatus, note?: string | null): Promise<void>
+  /** 맡기기 — 그 사람 할 일로 만들고 할 일 id 를 돌려줌 */
+  assignUsageCheck(id: string, userId: string, due?: string | null): Promise<string>
   /** 빌드 값(묶음 크기 · 시험 수 · 설명서 수)을 능력 지표에 넘김 */
   adminCapabilityBuild(stats: BuildStats): Promise<void>
   /** 팀원(사람·AI) 계정 만들기: Supabase Edge Function 'admin-create-user' */

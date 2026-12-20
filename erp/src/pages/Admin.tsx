@@ -3,6 +3,7 @@ import { AdminFigmaKey } from '../components/AdminFigmaKey'
 import { AdminNaverMail } from '../components/AdminNaverMail'
 import { AdminConsole } from '../components/AdminConsole'
 import { OwnerChecklist } from '../components/OwnerChecklist'
+import { UsageChecksCard } from '../components/UsageChecksCard'
 import { AdminAutomation } from '../components/AdminAutomation'
 import { AdminMenuFold } from '../components/AdminMenuFold'
 import { Fragment, useState } from 'react'
@@ -78,6 +79,7 @@ export default function Admin() {
       </div>
       {error && <div className="err">{error}</div>}
       <OwnerChecklist />
+      <UsageChecksCard />
       <AdminConsole />
       <AdminFigmaKey />
       <AdminNaverMail />

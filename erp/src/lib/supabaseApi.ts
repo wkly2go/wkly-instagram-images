@@ -1,6 +1,7 @@
 import type { CapabilityResult } from './capability'
 import { cleanFolded } from './menuFold'
 import type { DocVersion } from './submitDocs'
+import type { UsageCheck } from './usageChecks'
 import { getCompany } from './company'
 import { createSupabaseSalesStrategyApi } from './salesStrategyApi'
 import { createSupabaseDesignApi } from './designApi'
@@ -933,6 +934,15 @@ export function createSupabaseApi(url: string, key: string): Api {
     },
     async setFoldedMenus(keys) {
       must(await sb.rpc('menu_fold_set', { p_keys: cleanFolded(keys) }))
+    },
+    async listUsageChecks() {
+      return must(await sb.from('usage_checks').select('id, key, area, title, device, who, steps, expect, path, since, status, note, checked_by, checked_at, assignee_id, task_id, sort').order('sort')) as UsageCheck[]
+    },
+    async markUsageCheck(id, status, note) {
+      must(await sb.rpc('usage_check_mark', { p_id: id, p_status: status, p_note: note ?? null }))
+    },
+    async assignUsageCheck(id, userId, due) {
+      return must(await sb.rpc('usage_check_assign', { p_id: id, p_user: userId, p_due: due ?? null })) as string
     },
     async adminCapability(refresh) {
       const { data, error } = await sb.rpc('admin_capability', { p_refresh: refresh })
