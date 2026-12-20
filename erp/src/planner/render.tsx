@@ -6,6 +6,8 @@ import {RectAreaLightUniformsLib} from 'three/examples/jsm/lights/RectAreaLightU
 import {DenoiseMaterial,GradientEquirectTexture,WebGLPathTracer} from 'three-gpu-pathtracer'
 import {Layer} from './catalog'
 import {loadFront,frontReady} from './outside'
+import {photographedSide} from './elevations'
+import {materialStudy} from './survey'
 import {room} from './room'
 import {clear} from './fixtures'
 import {library as models} from './archive'
@@ -28,7 +30,8 @@ export default function Render({floor,items,active,close,apply}:{floor:Floor;ite
    return ()=>{active=false}
  },[floor])
  const [id,focus]=useState(active||items.find(i=>i.k==='desk')?.id||items[0]?.id||'')
- const [single,solo]=useState(false),[warm,light]=useState(false),[wood,finish]=useState(false)
+ const study=materialStudy(floor)
+ const [single,solo]=useState(false),[warm,light]=useState(false),[wood,finish]=useState(study.wood)
  const [message,note]=useState('장면 준비 중…'),[activeRender,busy]=useState(false),[ready,enable]=useState(false)
  const [width,size]=useState(1280),[count,samples]=useState(64),[ev,exposure]=useState(floor.openAir?.72:items.some(i=>i.k.startsWith('case-'))?.29:.44)
  const ref=useRef<HTMLCanvasElement>(null),ctrl=useRef<Controller|null>(null)
@@ -66,15 +69,20 @@ export default function Render({floor,items,active,close,apply}:{floor:Floor;ite
     function preview(){
      if(!alive||running)return
      scene.add(sun,sun.target,fill);renderer.render(scene,camera);scene.remove(sun,sun.target,fill)
-     note(!frontReady(floor)?'외관 사진 로드 실패 · 기본 건물 표시':'실시간 미리보기 · 드래그로 회전하고 휠로 확대하세요.')
+     note(!frontReady(floor)?'일부 사진을 읽지 못해 기본 마감을 사용합니다.':'실시간 미리보기 · 드래그로 회전하고 휠로 확대하세요.')
     }
     function position(offset:number){
      stop()
+     if(!single&&floor.id==='v24-fpm1'&&offset===9){
+       controls.target.set(center.x+extent.x*.35,1.42,center.z-.98)
+       camera.position.set(center.x-extent.x*.44,1.54,center.z-.98)
+       camera.lookAt(controls.target);controls.update();preview();return
+     }
      if(!single&&floor.openAir&&(offset===9||!target||offset===0)){
        const dist=Math.max(extent.x*.64+extent.z*.36,extent.y*1.2+extent.z*.46,extent.z*.88,6)
        controls.target.copy(center)
        controls.target.y=Math.max(center.y,.95)
-       const dir=offset===9?new T.Vector3(.29,floor.front?.22:.87,1):new T.Vector3(0,floor.front?.09:.43,1)
+       const dir=offset===9?new T.Vector3(.78*(photographedSide(floor)||.4),floor.front?.21:.87,1):new T.Vector3(0,floor.front?.09:.43,1)
        camera.position.copy(controls.target).addScaledVector(dir,dist);camera.lookAt(controls.target);controls.update();preview();return
      }
      const dim=target?Math.max(target.h,target.w*.66)/1000:2
@@ -104,12 +112,13 @@ export default function Render({floor,items,active,close,apply}:{floor:Floor;ite
         renderer.setSize(w,w*9/16,false)
         if(!pt){
           const tracer=new WebGLPathTracer(renderer)
-          tracer.minSamples=1;tracer.renderDelay=0;tracer.fadeDuration=0;tracer.bounces=5;tracer.transmissiveBounces=7
-          tracer.filterGlossyFactor=.5;const resolution=floor.front&&!single?(w>1400?2048:1024):items.some(i=>i.k.startsWith('case-'))&&(single||items.length<=8)?1024:512
+          tracer.minSamples=1;tracer.renderDelay=0;tracer.fadeDuration=0;tracer.transmissiveBounces=7
+          tracer.filterGlossyFactor=.5;const resolution=(floor.front||floor.id==='v24-fpm1')&&!single?(w>1400?2048:1024):items.some(i=>i.k.startsWith('case-'))&&(single||items.length<=8)?1024:512
           tracer.textureSize.set(resolution,resolution)
           tracer.setScene(scene,camera);pt=tracer
         }
         const tracer=pt
+        tracer.bounces=w>=1920&&!floor.openAir?7:5
         tracer.tiles.set(w>1400?4:2,w>1400?3:2)
         tracer.updateCamera();tracer.reset()
         const frame=()=>{
@@ -119,7 +128,7 @@ export default function Render({floor,items,active,close,apply}:{floor:Floor;ite
             const n=Math.floor(tracer.samples+.00001)
             if(n>=samples){
               denoise.map=tracer.target.texture
-              denoise.threshold=floor.openAir?Math.max(.085,.82/Math.sqrt(samples)):Math.min(1.5,Math.max(.25,5.5/Math.sqrt(samples)))
+              denoise.threshold=floor.openAir?Math.max(.085,.82/Math.sqrt(samples)):Math.min(1.28,Math.max(.17,3.6/Math.sqrt(samples)))
               quad.render(renderer);stop();note('렌더 완료 · '+w+' × '+w*9/16+' px · '+n+'회');return
             }
             note('빛 추적 중 · '+n+' / '+samples+'회');raf=requestAnimationFrame(frame)
@@ -130,7 +139,7 @@ export default function Render({floor,items,active,close,apply}:{floor:Floor;ite
       })
     }
     ctrl.current={run,stop:()=>{stop();note('중지됨 · 현재 화면 저장 가능')},camera:position,exposure:n=>{renderer.toneMappingExposure=n;preview()}}
-    position(floor.openAir&&!single?9:target?.k.startsWith('case-')?.08:.35);enable(true)
+    position((floor.openAir||floor.id==='v24-fpm1'&&!active)&&!single?9:target?.k.startsWith('case-')?.08:.35);enable(true)
    }catch(e){console.error(e);enable(false);fail()}
    return ()=>{alive=false;cancelAnimationFrame(raf);ctrl.current=null;orbit?.dispose();release(pt);env?.dispose();denoise.dispose();quad.dispose();clear(scene);r?.dispose();r?.forceContextLoss()}
  },[prepared,target,items,floor,single,warm,wood])
@@ -155,6 +164,7 @@ export default function Render({floor,items,active,close,apply}:{floor:Floor;ite
     {activeRender?<button onClick={()=>ctrl.current?.stop()}>계산 중지</button>:<button className="primary" disabled={!ready} onClick={()=>ctrl.current?.run(width,count)}>고화질 렌더 시작</button>}
     <div className="xpButtons"><button disabled={!ready||activeRender} onClick={()=>{const a=document.createElement('a');a.download=floor.venue+'-렌더.png';a.href=ref.current!.toDataURL();a.click()}}>PNG 저장</button>
     <button disabled={!ready||activeRender} onClick={()=>apply(ref.current!.toDataURL('image/jpeg',.96))}>기획서에 추가</button></div>
+    {study.count>0&&!single&&<small>사진 {study.count}장 참고 · {floor.front?'외관':floor.openAir?'야외':study.style} 마감 추정{floor.id==='v24-fpm1'?' · 공간 전경에서 출입구 방향을 확인하세요.':''}</small>}
     <small>사진 기반 기획 모형입니다. 마감과 채광은 가정한 설정입니다. 고화질 계산은 기기의 그래픽 성능에 따라 시간이 걸립니다.</small>
   </aside>
  </div></Layer>

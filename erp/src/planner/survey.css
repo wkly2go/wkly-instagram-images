@@ -1,0 +1,47 @@
+.studyBar,.studyBar>div,.studyTabs,.studyNote,.studyStrip,.studyLabel,.studyChecks,.studyChecks label{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.studyBar{padding:13px 22px;gap:12px;border-bottom:1px solid var(--line)}
+.studyBar .allSelect{width:auto;max-width:100%;margin:0}
+.studyBar button,.studyTabs button,.studyActions button{padding:8px 11px;font-size:13px}
+.studyGrid{display:grid;grid-template-columns:minmax(0,1fr) 310px}
+.studyGrid p,.studyGrid small,.studyGrid strong,.studyNote{font-size:12px;line-height:1.6;word-break:keep-all}
+.studyGrid strong{color:#a76125}
+.studyGrid small,.studyNote{color:#51675f}
+.studyMain{background:#eff2ef;padding:16px 20px;min-width:0}
+.studyTabs button[aria-pressed=true].wire{background:#bae7bc}
+.studyTabs .wire{margin-left:auto}
+.studyStage{height:clamp(310px,49svh,620px);margin:12px 0 8px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#192420;border-radius:10px;color:white}
+.studyStage canvas,.studyStage img{max-width:100%;max-height:100%;width:auto;height:auto;touch-action:none}
+.studyStage canvas{cursor:grab}
+.studyStage canvas:active{cursor:grabbing}
+.studyStage svg.plan{pointer-events:none;width:100%;height:100%;background:white;aspect-ratio:auto}
+.studyStage [role=alert]{padding:20px}
+.studyStrip{margin-top:10px}
+.studyStrip button{position:relative;display:block;overflow:hidden;width:112px;height:66px;padding:0;border:2px solid transparent}
+.studyStrip button.chosen{border-color:#087755;box-shadow:0 0 0 1px #087755}
+.studyStrip img{width:100%;height:100%;object-fit:cover}
+.studyStrip span{position:absolute;bottom:0;right:0;left:0;text-align:left;padding:12px 6px 5px;background:linear-gradient(transparent,#07150dd9);color:white;font-size:11px}
+.studySettings{display:flex;flex-direction:column;align-items:stretch;min-width:0;gap:14px;padding:21px}
+.studySettings h3{font-size:17px;margin:6px 0;letter-spacing:-.035em}
+.studyLabel,.studySettings a{font-size:12px;font-weight:680;color:#087057}
+.studyChecks{gap:16px}
+.studyChecks label,.studyRange{font-size:12px;font-weight:580;color:#375049}
+.studyChecks input{accent-color:#146249;margin:0;width:15px;height:15px}
+.studyRange{display:grid;grid-template-columns:60px 1fr 38px;align-items:center;gap:5px}
+.studyRange input{min-width:0;width:100%;margin:0;accent-color:#125641;padding:0}
+.studyRange span{text-align:right;font-variant-numeric:tabular-nums}
+.studyActions{margin-top:auto;display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.studyActions .primary{grid-column:1/-1;padding:12px}
+.studyReset{border-top:1px solid var(--line);padding-top:10px}
+@media(max-width:840px){
+ .studyGrid{grid-template-columns:minmax(0,1fr)}
+ .studyStage{height:clamp(220px,34svh,430px)}
+ .studyMain,.studyBar,.studySettings{padding:12px}
+ .studyStrip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+ .studyStrip button{height:54px;width:100%}
+ .studyStrip span{font-size:10px;padding:9px 3px 3px}
+ .studyBar{gap:7px}.studyBar .allSelect{width:100%}
+ .studyBar button,.studyTabs button{font-size:11px;white-space:nowrap;padding:7px}
+ .studyTabs,.studyBar>div{gap:4px}
+ .studySettings{gap:10px}.studyNote{font-size:11px}
+ .studyGrid svg:not(.plan){width:14px;height:14px}
+}

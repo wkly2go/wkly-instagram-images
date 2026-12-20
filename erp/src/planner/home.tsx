@@ -124,7 +124,7 @@ export function Home({data,prefix,start,hash}:Props){
   <div className="tools"><button onClick={()=>{list(savedPlans(prefix,data));setModal('saved')}}><FolderOpen/>저장한 기획<span>{plans.length}</span></button><button className="bag" onClick={()=>setModal('bag')}>내 기획 <span>{bag.length}</span></button></div>
  </div></div>
  <div className="bound">
-  <div className="titleline"><h1>팝업 기획실</h1><div className="arts"><button className="tryAll" onClick={()=>{location.hash='tour'}}>실내외 전체 체험</button><button onClick={()=>{location.hash='items'}}>사진 3D · {cases.length.toLocaleString('ko-KR')}건</button><button onClick={()=>browse(true)}>전체 공간 {facades.length}곳</button><button onClick={()=>ads(f)}>옥외광고 시안</button></div><div className="filters"> {data.floors.filter(f=>available.some(t=>t.floor===f.id)).map(floor=>{
+  <div className="titleline"><h1>팝업 기획실</h1><div className="arts"><button className="tryAll" onClick={()=>{location.hash='test'}}>공간 사진 3D 테스트</button><button onClick={()=>{location.hash='tour'}}>실내외 전체 체험</button><button onClick={()=>{location.hash='items'}}>사진 3D · {cases.length.toLocaleString('ko-KR')}건</button><button onClick={()=>browse(true)}>전체 공간 {facades.length}곳</button><button onClick={()=>ads(f)}>옥외광고 시안</button></div><div className="filters"> {data.floors.filter(f=>available.some(t=>t.floor===f.id)).map(floor=>{
     const t=available.find(t=>t.floor===floor.id)!
     return <button key={t.id} onClick={()=>switchTopic(t)} aria-pressed={t.id===s.id}>{floor.venue} {floor.name}<small>{t.label}</small></button>
   })}</div></div>

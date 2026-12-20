@@ -14,11 +14,12 @@ import {Home} from './home'
 import {useCasesLive} from './live'
 import {cases,withLab} from './archive'
 import {bounds,grounds,resizeGrounds,street} from './grounds'
-import {trialProject,scenePair} from './trialKit'
+import {trialProject,scenePair,testProject} from './trialKit'
 import './tour.css'
 import {loadPhotos} from './surfaces'
 import {transfer} from './brief'
 const ItemGallery=lazy(()=>import('./itemGallery'))
+const Survey=lazy(()=>import('./surveyLab'))
 const Lab=lazy(()=>import('./rehearsal'))
 const Ad=lazy(()=>import('./outdoor'))
 const Onsite=lazy(()=>import('./onsite'))
@@ -57,6 +58,8 @@ function Planner(){
     begin({...initial(data),title:f.venue+' 팝업 기획안',intent:'사례 모형을 배치해 공간의 분위기와 방문객 동선을 검토합니다.',floor:f.id,flow:f.flow,blocks:Object.fromEntries(data.floors.map(v=>[v.id,v.id===f.id?[placed]:[]]))})
     return ''
  }}/></Suspense>
+ const test=/^#test(?:\/([a-z0-9-]+))?$/.exec(hash)
+ if(test)return <Workspace live={live} begin={begin} key={hash} data={data} storageKey="test" source={testProject(data,test[1])}/>
  const match=/^#draft\/([a-f0-9-]{36})$/.exec(hash)
  if(hash==='#tour'||hash==='#studio'||hash==='#previous'||match){
    const key=hash==='#tour'?prefix+tourDraft:match?prefix+'-draft-'+match[1]:hash==='#previous'?prefix:prefix+'-real-studio'
@@ -77,7 +80,8 @@ type View='2D'|'나란히'|'3D'
 function Workspace({live,data:initialData,storageKey:key,source,begin}:{live:ReturnType<typeof useCasesLive>;begin:(p:Project)=>void;data:Studio;storageKey:string;source:Project}){
  const rawData=useRef(initialData).current
  const [p,save]=useState(source)
- const [layer,openLayer]=useState<'lab'|'render'|'gallery'|'items'|'adjust'|'ad'|'onsite'|''>('')
+ const testing=key==='test'
+ const [layer,openLayer]=useState<'lab'|'render'|'gallery'|'items'|'adjust'|'ad'|'onsite'|'survey'|''>(testing?'survey':'')
  const [pictures,attach]=useState<Record<string,{src:string;fingerprint:string;custom?:boolean}>>({})
  const data=useMemo(()=>{
    const floors=resizeGrounds(rawData.floors,p.fronts).map(f=>{
@@ -87,7 +91,7 @@ function Workspace({live,data:initialData,storageKey:key,source,begin}:{live:Ret
    })
    return {...rawData,floors}
  },[rawData,p.fronts,pictures])
- const tour=key.endsWith(tourDraft)
+ const tour=testing||key.endsWith(tourDraft)
  const [setup,showSetup]=useState(false)
  const [underlay,reference]=useState(true)
  const [zoom,magnify]=useState(1)
@@ -133,7 +137,7 @@ function Workspace({live,data:initialData,storageKey:key,source,begin}:{live:Ret
  const current=items.find(i=>i.id===selected)
  const model=(i:Item)=>data.library.find(m=>m.k===i.k)!
  const err=draft?check(f,draft,base):''
- const persist=()=>{try{localStorage.setItem(key,JSON.stringify(withLab(p)));state('이 기기에 저장됨')}catch{state('저장 실패 · 공간 확인')}}
+ const persist=()=>{if(testing)return;try{localStorage.setItem(key,JSON.stringify(withLab(p)));state('이 기기에 저장됨')}catch{state('저장 실패 · 공간 확인')}}
  useEffect(persist,[p])
  useEffect(()=>{if(notice){const t=setTimeout(()=>say(''),3900);return ()=>clearTimeout(t)}},[notice])
  const reset=()=>{moving.current=null;show(null);point(false)}
@@ -226,7 +230,7 @@ function Workspace({live,data:initialData,storageKey:key,source,begin}:{live:Ret
  const over=f.maxH.toLocaleString('ko-KR')+' mm'
  return <main>
  <header><a className="backHome" href="#home" onClick={e=>{if(storage.includes('실패')&&!window.confirm('저장 공간이 부족해 작업이 저장되지 않았습니다. 그래도 이동할까요?'))e.preventDefault()}}>← 기획실 홈</a><Wordmark/><span className="flag"><Globe/>{data.features.label}</span>
-   <div className="end"><button onClick={()=>{persist();say('현재 기기의 저장 상태를 확인했습니다.')}}><Save/>{storage}</button></div>
+   <div className="end">{testing?<><small>테스트 · 새로고침 시 초기화</small><button onClick={()=>begin(p)}><Save/>사본 저장</button></>:<button onClick={()=>{persist();say('현재 기기의 저장 상태를 확인했습니다.')}}><Save/>{storage}</button>}</div>
  </header>
  <div className="app">
  <div className="project">
@@ -248,6 +252,7 @@ function Workspace({live,data:initialData,storageKey:key,source,begin}:{live:Ret
      {a.front?'외부 3D':a.name}<span>{p.blocks[a.id].length}</span></button>)}</div>
   </div>
   <div className="testBtns">
+   <button className="on" disabled={!!draft} onClick={()=>openLayer('survey')}>공간 사진 3D</button>
    {canSeed&&<button onClick={fillPair}>실내외 예시 채우기</button>}
    {f.front&&<button aria-expanded={setup} onClick={()=>showSetup(!setup)}>외부 치수</button>}
    <button className="tryPhoto" onClick={()=>openLayer('lab')}><Scan/>사진 자동 변환 체험</button>
@@ -336,6 +341,9 @@ function Workspace({live,data:initialData,storageKey:key,source,begin}:{live:Ret
  <p>{f.front?'외부 배치 영역은 사용 가능 여부가 확정되지 않은 가상 범위입니다.':p.room?'직접 입력한 치수의 가상 공간입니다.':f.image?(f.approximate?'주요 사용 구역 위주로 표현한 기획용 도면입니다.':'더위클리 도면의 기준 치수로 맞춘 기획용 배치입니다.'):'이전 버전의 예시 평면입니다.'} 실제 시공 전에는 현장 확인이 필요합니다.</p></aside>
  </div></div>
  {notice&&<div role="status" className="toast" key={notice}>{notice}<button onClick={()=>say('')}><X/></button></div>}
+ {layer==='survey'&&<Suspense fallback={<div className="veil">공간 사진 준비 중…</div>}><Survey floor={f} floors={data.floors} items={base} loading={waiting} testing={testing} seed={()=>{if(testing&&!base.length)commit(testProject(data,f.id).blocks[f.id])}} switchFloor={switchFloor}
+    close={()=>openLayer('')} edit={()=>{openLayer('');mode('3D')}} render={()=>openLayer('render')}
+    apply={src=>{attach(a=>({...a,['photo'+f.id]:{src,fingerprint}}));openLayer('');say('현재 구역의 현장 사진 합성 시안을 기획서에 추가했습니다.')}}/></Suspense>}
  {layer==='lab'&&<Suspense fallback={<div className="veil">변환 준비 중…</div>}><Lab floor={f} close={()=>openLayer('')} apply={dropResult}/></Suspense>}
  {(layer==='items'||layer==='adjust')&&<Suspense fallback={<div className="veil">사례 모형 준비 중…</div>}><ItemGallery live={live} floor={f} edit={layer==='adjust'?current:undefined} close={()=>openLayer('')} apply={i=>{
    if(layer==='adjust'){

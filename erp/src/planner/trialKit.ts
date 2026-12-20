@@ -42,3 +42,14 @@ export function trialProject(data:Studio):Project{
 export function labSource(floor:Floor){
  return cases.find(c=>c.post===(floor.openAir?175262968:175262982))||cases[0]
 }
+
+// A disposable test is independent of visitor drafts and the saved tour.
+export function testProject(data:Studio,id:string):Project{
+ const start=data.floors.find(f=>f.id===id)??data.floors.find(f=>f.id==='v24-fpm1')!
+ const {inside,out,outside,indoors}=scenePair(data,start.post)
+ const blocks:Project['blocks']=Object.fromEntries(data.floors.map(f=>[f.id,[]]))
+ blocks[inside.id]=indoors;blocks[out.id]=outside
+ if(start!==inside&&start!==out)blocks[start.id]=arrangement(data,start,['sign','desk','island'])
+ return {layout:'wkly-real-1',floor:start.id,revision:1,title:start.venue+' 실내외 테스트',blocks,
+   intent:'사진과 도면의 차이, 배치와 동선을 검토합니다.',flow:start.flow}
+}

@@ -1,15 +1,16 @@
 import * as T from 'three'
+import {elevations,photographedSide,sideWall} from './elevations'
+import {materialStudy} from './survey'
 import {mat,box} from './fixtures'
 import {asset,facade} from './places'
 import {fronts} from './frontage'
 import {projectPoint,street} from './grounds'
 import {edges,type Floor} from './geometry'
 
-const images=new Map<string,HTMLImageElement>()
+export const images=new Map<string,HTMLImageElement>()
 const loading=new Map<string,Promise<boolean>>()
 const url=(f:Floor)=>f.backdrop||(street(f)?asset(facade(f)!.photo):'')
-export async function loadFront(f:Floor){
- const src=url(f)
+async function loadElevation(src:string){
  if(!src||images.has(src))return true
  if(loading.has(src))return loading.get(src)!
  const image=new Image()
@@ -19,7 +20,7 @@ export async function loadFront(f:Floor){
    image.onload=()=>{
      clearTimeout(timer)
      images.set(src,image)
-     if(images.size>6)images.delete(images.keys().next().value!)
+     if(images.size>12)images.delete(images.keys().next().value!)
      resolve(true)
    }
    image.onerror=()=>{clearTimeout(timer);resolve(false)}
@@ -28,7 +29,11 @@ export async function loadFront(f:Floor){
  loading.set(src,job)
  return job
 }
-export function frontReady(f:Floor){return !url(f)||images.has(url(f))}
+export async function loadFront(f:Floor){
+ const [ok]=await Promise.all([url(f),...elevations(f)].map(loadElevation))
+ return ok
+}
+export function frontReady(f:Floor){return [url(f),...elevations(f)].every(key=>!key||images.has(key))}
 
 function frontWall(g:T.Group,f:Floor,w:number,h:number,x:number,z:number){
  const image=images.get(url(f))
@@ -77,11 +82,12 @@ export function external(f:Floor,hidden=false,wood=false,warm=false){
    const slab=new T.Mesh(new T.ExtrudeGeometry(new T.Shape(poly),{depth:h,bevelEnabled:false}),mat(color,.85))
    slab.position.y=y;slab.rotation.x=-Math.PI/2;slab.castShadow=slab.receiveShadow=true;g.add(slab)
  }
+ const study=materialStudy(f)
  const iron=mat('#4b5353',.53,.41),stone=mat('#cecac1',.81),grout=mat(wood?'#876949':'#a7a8a0',.72)
- shape(poly.map(([a,c])=>new T.Vector2(a,-c)),.18,-.18,wood?'#bc9266':f.openAir==='garden'?'#a3b480':'#dad7ce')
+ shape(poly.map(([a,c])=>new T.Vector2(a,-c)),.18,-.18,wood?'#bc9266':f.openAir==='garden'?'#a3b480':study.ground||'#dad7ce')
  if(f.front){
    const h=f.front.height/1000,D=f.front.returnDepth/1000
-   const side=mat(warm?'#c2a48c':'#b3afa5',.78)
+   const side=mat(warm?'#c2a48c':study.wall||'#b3afa5',.78)
    const shell=new T.Group();shell.name='건물';g.add(shell)
    const front=t-f.front.relief/1000
    if(!hidden){
@@ -89,6 +95,10 @@ export function external(f:Floor,hidden=false,wood=false,warm=false){
      box(shell,iron,w+.12,.115,D+.16,x,h+.057,front-D/2)
      box(shell,stone,w-.2,.045,D-.2,x,h+.125,front-D/2)
      for(const edge of [l,r]){
+       if(photographedSide(f)===(edge===l?-1:1)){
+         sideWall(shell,f,images,edge,h,front-.02-D/2,D)
+         continue
+       }
        const n=Math.ceil(D/1.15)
        for(let j=0;j<=n;j++)box(shell,iron,.028,h,.028,edge,h/2,front-.035-j*D/n)
        for(let y=3.1;y<h-.22;y+=3.1)box(shell,iron,.035,.065,D,edge,y,front-.02-D/2)

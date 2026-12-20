@@ -12,7 +12,7 @@ export default function View({floor,items,active,actions}:{floor:Floor;items:Ite
  useLayoutEffect(()=>{
    try{ctrl.current=mount(canvas.current!,floor,()=>handle.current)}catch{fail(true)}
    let alive=true
-   if(floor.front&&!frontReady(floor))loadFront(floor).then(ok=>{
+   if(!frontReady(floor))loadFront(floor).then(ok=>{
      if(!alive)return
      if(ok)ctrl.current?.walls(hidden.current)
      else warn(true)
@@ -30,6 +30,6 @@ export default function View({floor,items,active,actions}:{floor:Floor;items:Ite
    <div className="corner"><span><Box/>{floor.openAir?'외부 3D':'3D'}</span>
    {floor.front&&<button onClick={()=>ctrl.current?.home(true)}>정면</button>}<button onClick={()=>{hidden.current=!full;ctrl.current?.walls(!full);set(!full)}}>{floor.openAir?floor.front?full?'건물 보기':'건물 숨기기':full?'구조물 보기':'구조물 낮추기':full?'낮은 벽':'높은 벽'}</button></div>
    <div className="zoom"><button title="확대" onClick={()=>ctrl.current?.zoom(1.25)}><Plus/></button><button title="축소" onClick={()=>ctrl.current?.zoom(.8)}><Minus/></button><button title="시점 복원" onClick={()=>ctrl.current?.home()}><Scan/></button></div>
-   <div className="low">{problem?'외관 사진 로드 실패 · 기본 건물 표시':'빈 바닥을 끌어 회전 · 휠로 확대'}</div>
+   <div className="low">{problem?'공간 사진 로드 실패 · 기본 마감 표시':'빈 바닥을 끌어 회전 · 휠로 확대'}</div>
  </div>
 }

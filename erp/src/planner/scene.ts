@@ -1,4 +1,6 @@
-import {external} from './outside'
+import {arcadeWall,photographedSide} from './elevations'
+import {materialStudy} from './survey'
+import {external,images} from './outside'
 import {surface} from './surfaces'
 import * as T from 'three'
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js'
@@ -9,13 +11,18 @@ type Action={choose:(id:string)=>void;move:(id:string,x:number,y:number)=>void;d
 export function envelope(f:Floor,full:boolean){
  if(f.openAir)return external(f,full)
  const g=new T.Group()
+ const study=materialStudy(f)
  const shape=new T.Shape(f.outline.map(([x,y])=>new T.Vector2(x/1000,-y/1000)))
- const base=new T.Mesh(new T.ExtrudeGeometry(shape,{depth:.085,bevelEnabled:false}),mat('#e5ddca'))
+ const base=new T.Mesh(new T.ExtrudeGeometry(shape,{depth:.085,bevelEnabled:false}),mat(study.ground||'#e5ddca'))
  base.rotation.x=-Math.PI/2;base.position.y=-.085;base.receiveShadow=true;g.add(base)
- const plaster=mat('#f4f1e7'),trim=mat('#685f54'),step=mat('#b59973')
- for(const [a,b] of edges(f.outline)){
+ const plaster=mat(study.wall||'#f4f1e7'),trim=mat('#685f54'),step=mat('#b59973')
+ for(const [index,[a,b]] of edges(f.outline).entries()){
   const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz)
   const h=full?f.maxH/1000:(dz<0||dx<0?.135:.40)
+  if(full&&f.id==='v24-fpm1'){
+   const wall=new T.Group();wall.position.set((a[0]+b[0])/2000,0,(a[1]+b[1])/2000);wall.rotation.y=-Math.atan2(dz,dx)
+   if(arcadeWall(wall,f,index,len/1000,h,images))g.add(wall)
+  }
   const doors=f.doors
   let spans=[[0,len]]
   for(const [ux,uy,opening] of doors){
@@ -94,7 +101,7 @@ export function mount(canvas:HTMLCanvasElement,f:Floor,get:()=>Action,print=fals
      const bbox=new T.Box3().setFromObject(space)
      bbox.max.y=Math.max(2.5,bbox.max.y)
      bbox.getCenter(controls.target)
-     camera.position.copy(controls.target).add((straight?new T.Vector3(0,1.5,22):f.front?new T.Vector3(9,8,22):new T.Vector3(10,17,19)).multiplyScalar(Math.max(1,f.ref/13000)))
+     camera.position.copy(controls.target).add((straight?new T.Vector3(0,1.5,22):f.front?new T.Vector3(9*(photographedSide(f)||1),8,22):new T.Vector3(10,17,19)).multiplyScalar(Math.max(1,f.ref/13000)))
      camera.lookAt(controls.target);controls.update();resize();return
    }
    controls.target.copy(center).add(new T.Vector3(0,.74,0));camera.position.copy(controls.target).add(new T.Vector3(f.id==='d1'?4:8,16,17).multiplyScalar(Math.max(1,f.ref/18000)))

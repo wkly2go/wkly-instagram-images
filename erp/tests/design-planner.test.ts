@@ -239,3 +239,59 @@ test('edited outdoor dimensions survive a reload with interior items intact',()=
  assert.equal(restore(text.replace('7200','-1'),data),null)
  assert.equal(restore(text.replace('6600','3000'),data),null)
 })
+
+import {testProject} from '../src/planner/trialKit.ts'
+import {surveys} from '../src/planner/viewIndex.ts'
+import {unpack,lens,frameLayout} from '../src/planner/survey.ts'
+test('every test link has an independent, valid layout and never edits the saved tour',()=>{
+ const original=trialProject(data),snapshot=JSON.stringify(original)
+ for(const f of data.floors){
+   const draft=testProject(data,f.id)
+   assert.equal(draft.floor,f.id)
+   assert.ok(draft.blocks[f.id].length>0)
+   for(const row of draft.blocks[f.id])assert.equal(check(f,row,draft.blocks[f.id]),'')
+   const fit=frameLayout(draft.blocks[f.id])
+   assert.ok(fit.radius>0&&Number.isFinite(fit.radius))
+   assert.ok(restore(JSON.stringify(draft),data))
+   draft.blocks[f.id].pop()
+ }
+ assert.equal(JSON.stringify(original),snapshot)
+ assert.equal(testProject(data,'').floor,'v24-fpm1')
+ assert.equal(testProject(data,'bad-key').blocks['v24-fpm1'].length,3)
+})
+test('venue photos have decodable geometry, valid depths and a reversible center projection',async()=>{
+ const seen=new Set<string>(),chunks=new Map<number,Record<string,string>>()
+ let multi=0
+ for(const f of data.floors){
+   const source=surveys[f.id]
+   if(!source){assert.ok(f.front&&!street(f));continue}
+   assert.ok(source.files.length)
+   if(source.files.length>1)multi++
+   if(!chunks.has(source.batch)){
+     const module=await import('../src/planner/angles'+source.batch+'.ts')
+     chunks.set(source.batch,module.default)
+   }
+   for(const [i,name] of source.files.entries()){
+     seen.add(name)
+     assert.match(name,/^[a-z0-9_-]+\.(jpg|png|webp|jpeg)$/i)
+     const depth=unpack(inflateSync(Buffer.from(chunks.get(source.batch)![name],'base64')))
+     assert.equal(depth.length,4800)
+     assert.equal(Math.max(...depth),1)
+     assert.equal(Math.min(...depth),0)
+     for(const a of [.65,1.5]){
+       const L=lens(f,i,a)
+       assert.ok(L.base>L.horizon+.05&&L.near<L.far)
+       for(const [u,v] of [[0,0],[1,1],[.23,.7]]){
+         const [x,y,z]=L.vertex(u,v,depth[1300])
+         assert.ok(z<0&&Math.abs(.5-x/(2*L.tan*a*z)-u)<1e-6)
+         assert.ok(Math.abs(L.horizon+y/(2*L.tan*z)-v)<1e-6)
+       }
+     }
+   }
+ }
+ assert.equal(Object.keys(surveys).length,87)
+ assert.equal(seen.size,231)
+ assert.equal(multi,74)
+ assert.throws(()=>unpack(new Uint8Array(50)))
+ assert.throws(()=>unpack(new Uint8Array(4800).fill(255)))
+})
