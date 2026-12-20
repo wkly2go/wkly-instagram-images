@@ -15,6 +15,20 @@ for(const [name,url,checksum] of files){
  const digest=bytes=>createHash('sha256').update(bytes).digest('hex')
  try{if(digest(Buffer.concat(await Promise.all(paths.map(p=>readFile(p)))))===checksum)continue}catch{}
  let ok=false
+ // Reuse the preview's verified weights first. Network misses fall through to the upstream release.
+ if(process.argv.includes('--planner')){
+   try{
+     const buffers=await Promise.all(paths.map(async file=>{
+       const r=await fetch('https://wkly-popup-demo.wkly-erp.pages.dev/case-ai/'+file.slice(root.length),
+         {credentials:'omit',redirect:'error',signal:AbortSignal.timeout(20000)})
+       if(!r.ok)throw Error('preview asset HTTP '+r.status)
+       return Buffer.from(await r.arrayBuffer())
+     }))
+     if(digest(Buffer.concat(buffers))!==checksum)throw Error('preview asset checksum mismatch')
+     for(const [index,file] of paths.entries())await writeFile(file,buffers[index])
+     ok=true
+   }catch(e){console.warn(name,e.message)}
+ }
  for(let k=0;k<2&&!ok;k++)try{
    const r=await fetch(url,{signal:AbortSignal.timeout(40000)})
    if(!r.ok)throw Error('HTTP '+r.status)

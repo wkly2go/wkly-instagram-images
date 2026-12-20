@@ -20,7 +20,16 @@ export function scenePair(data:Studio,post:number){
  insert('sign',.32,.73,348)
  insert('photo',.81,.22,349)
  insert('island',.75,.57)
- return {inside,out,outside,indoors:arrangement(data,inside,['sign','desk','island'])}
+ const xs=inside.outline.map(a=>a[0]),ys=inside.outline.map(a=>a[1])
+ const anchor=(a:number[],u:number)=>Math.min(...a)+u*(Math.max(...a)-Math.min(...a))
+ const indoors:Item[]=[]
+ for(const [i,start] of arrangement(data,inside,['sign','desk','island']).entries()){
+   const [u,v]=[[.31,.79],[.58,.58],[.79,.28]][i]
+   const next=findSpot(inside,{...start,x:anchor(xs,u),y:anchor(ys,v)},indoors)
+   if(!next)return {inside,out,outside,indoors:arrangement(data,inside,['sign','desk','island'])}
+   indoors.push(next)
+ }
+ return {inside,out,outside,indoors}
 }
 export function trialProject(data:Studio):Project{
  const {inside,out,outside,indoors}=scenePair(data,trialPost)
