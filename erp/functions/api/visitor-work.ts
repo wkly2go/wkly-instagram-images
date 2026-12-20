@@ -45,7 +45,7 @@ export async function previewEstimate(units:number,floor:string,today:string,loa
  const timer=setTimeout(()=>control.abort(),3200)
  try{
    const response=await load('https://hophgcpszenrvchvbkav.supabase.co/functions/v1/popup-preview-prices',{
-     method:'GET',redirect:'error',signal:control.signal,headers:{Accept:'application/json'}
+     method:'GET',redirect:'manual',signal:control.signal,headers:{Accept:'application/json'}
    })
    status.code='upstream-'+response.status
    if(response.ok){
