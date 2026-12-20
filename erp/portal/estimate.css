@@ -1,0 +1,142 @@
+/* Pop-up lab 03 / planning estimate */
+.A .labHead.signature .labSteps a{padding-inline:clamp(8px,1.12vw,19px)}
+.portal .pSteps.qSteps{grid-template-columns:repeat(5,minmax(0,1fr))}
+.portal .qSteps [href="#estimate"]{background:#ff0}
+.A main.estimate{gap:20px}
+.qGrid,.qMain,.qNumbers,.qRow,.qBillActions,.qBillActions>div{display:grid;align-items:start;min-width:0;gap:20px}
+.qGrid{grid-template-columns:minmax(0,2fr) minmax(328px,1fr);gap:24px}
+.qSetup,.qActions,.qHead,.qStrip,.qField>span+span,.qTitle,.qKeys,.qSummary dl div,.qBill dl div{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
+.qSetup,.qBox,.qSummary,.qDetails{background:white;border:2px solid #101013;box-shadow:4px 4px #101013;min-width:0}
+.qSetup{padding:15px 20px;flex-wrap:wrap;gap:14px}
+.qSetup b,.qSetup span{display:block}
+.qSetup b{font:900 21px/1.25 P,sans-serif;letter-spacing:-.04em}
+.qSetup span,.qConditions p,.qDetails p,.qDisclaimer{font-size:14px;font-weight:580;line-height:1.5;margin:5px 0 0}
+.qActions{flex-wrap:wrap;justify-content:start;gap:10px}
+.qBtn,.qActions select,.qStrip b{display:inline-flex;align-items:center;justify-content:center;cursor:pointer;background:#fff;border:2px solid #101013;border-radius:4px;color:#101013;font:800 15px/1.24 P,sans-serif;padding:11px 15px;min-height:44px;letter-spacing:-.03em;text-align:center}
+.qBtn,.qStrip b{box-shadow:2px 2px #101013}
+.qActions .qDemo,.qStrip b{background:#ff0}
+.qBtn:hover,.qStrip:hover b{background:#b0a3ff;color:black}
+.qHead{padding:16px 20px;background:#101013;color:white}
+.qHead h2{font:885 22px/1.2 P,sans-serif;letter-spacing:-.05em;margin:0}
+.qHead :is(span,small,a){font-size:14px;font-weight:750;letter-spacing:-.03em}
+.qHead a{color:#ff0}
+.qNumbers{grid-template-columns:1fr 1fr 1.45fr;padding:16px 20px 10px;gap:14px}
+.qPair{grid-template-columns:1fr 1fr}
+.qConditions p{padding:0 20px 15px;color:#45454b}
+.qField{display:block;min-width:0;position:relative;font-weight:780;font-size:15px;letter-spacing:-.025em}
+.qField>span+span{border:1.8px solid #101013;gap:5px;background:#fff;padding:0 10px;border-radius:3px;margin-top:5px}
+.qField>span+span:focus-within{outline:3px solid #3926ed;outline-offset:2px}
+.qField>span+span:has([aria-invalid=true]){outline-color:#e32900;background:#fff0ee}
+.qField input{width:100%;min-width:0;padding:0;border:none;outline:none;background:none;height:41px;text-align:right;color:#101013;font:800 17px P,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.025em}
+.qField i{font-style:normal;flex-shrink:0}
+.qRow{align-items:center;grid-template-columns:minmax(0,1.5fr) minmax(62px,.58fr) minmax(155px,1fr) minmax(122px,.9fr);padding:14px 20px;gap:12px;font-size:16px;font-weight:740;line-height:1.35}
+.qRow+.qRow{border-top:1px solid #101013}
+.qRow>:last-child{text-align:right;font-weight:830;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.qLegend{background:#f0efe6;font-size:14px;padding-block:9px}
+.qName{min-width:0;overflow-wrap:anywhere}
+.qName small{font-size:12px;color:#54545c;font-weight:580;display:block;margin-top:4px;line-height:1.35}
+.qName a small{color:#3325c2;display:inline-block;margin-left:4px;font-weight:750}
+.qFactor{font-size:14px;font-weight:670}
+.qRate{min-width:0;position:relative}
+.qRate .qField>span:first-child{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}
+.qRate .qField>span+span{margin:0;padding-left:8px}
+.qRate em{pointer-events:none;position:absolute;left:7px;top:-8px;color:#101013;background:#fff;font:800 11px/1.25 P,sans-serif;padding:1px 4px;border:1px solid}
+.qRate em[data-kind="예시"]{background:#ff0}.qRate em[data-kind="입력"]{background:#2cecbf}
+.qEmpty{padding:18px 20px;font-size:15px}.qEmpty a,.qSummary a{text-decoration:underline;font-weight:830}
+.qSide{position:sticky;top:94px;min-width:0}
+.qBill{border-width:2.5px}
+.qTotal{padding:22px 22px 20px;background:#2cecbf;border-bottom:2px solid #101013;background-image:radial-gradient(#10101324 1px,transparent 1px);background-size:11px 11px}
+.qTotal b{display:inline-block;background:black;color:white;padding:4px 10px;font-size:15px;font-weight:850;transform:rotate(-1deg)}
+.qTotal strong{display:block;font:900 clamp(30px,3.26vw,56px)/1.23 P,sans-serif;letter-spacing:-.055em;margin:7px 0;overflow-wrap:anywhere}
+.qTotal span{font-size:14px;font-weight:800}
+.qReceipt{padding:18px 22px 0}
+.qBill dl,.qSummary dl{display:grid;gap:10px;margin:0;line-height:1.4}
+.qBill dt,.qBill dd,.qSummary dt,.qSummary dd{margin:0;font-size:16px;min-width:0;overflow-wrap:anywhere}
+.qBill dd,.qSummary dd{font-weight:810;font-variant-numeric:tabular-nums}
+.qSplit{height:19px;border:2px solid #101013;background:#b0a3ff;margin:18px 0 5px}
+.qSplit span{display:block;height:100%;background:#ff0}
+.qKeys{font-size:13px;font-weight:740}
+.qReceipt p{margin:14px 0 0;line-height:1.5;font-size:14px;font-weight:580;overflow-wrap:anywhere}
+.qReceipt p.qOver,.qReceipt p.qSafe{padding:10px 12px;border:1.5px solid;background:#ffb6c4;font-weight:800;font-size:16px}
+.qReceipt p.qSafe{background:#cbffcd}
+.qBillActions{gap:12px;padding:18px 22px 20px}
+.qBillActions>div{grid-template-columns:1fr 1fr;gap:10px}
+.qBillActions .qBtn{padding-inline:6px}
+.qBillActions>a:last-child{font-size:15px;text-align:center;font-weight:760;padding:5px 0;text-decoration:underline}
+.qNext{font-size:18px;color:#ff0;background:#101013;min-height:50px}
+.qDisclaimer{font-size:13px;color:#45454b;margin-top:14px}
+.qDetails{padding:16px 20px;box-shadow:none}
+.qDetails summary{font-size:17px;font-weight:820;cursor:pointer}
+.qStrip{padding:11px 16px;border-bottom:2px solid;background:#fff;font-weight:810;font-size:16px;line-height:1.32}
+.qStrip b{white-space:nowrap;padding:8px 14px;min-height:36px}
+.qStrip small{font-size:13px;font-weight:650;display:inline-block;margin-left:10px;color:#4d4d58}
+.qSummary{color:black;margin:20px 0;padding:16px;background:#fff;box-shadow:3px 3px #101013;text-align:left;break-inside:avoid}
+.qTitle{background:#2cecbf;padding:12px;margin:-16px -16px 14px;flex-wrap:wrap;gap:5px;border-bottom:2px solid}
+.qTitle strong{font-size:22px;letter-spacing:-.045em}
+.qSummary p,.brief .qSummary p,#paper .qSummary p{font:620 14px/1.5 P,sans-serif;margin:7px 0;overflow-wrap:anywhere}
+.qSummary a{display:inline-block;color:#101013;font-size:15px}
+#paper .qSummary dl{border-block:1px dashed;margin:10px 0;padding-block:10px}
+@media(max-width:1140px){
+ .qGrid{gap:16px;grid-template-columns:minmax(0,1.9fr) minmax(300px,1fr)}
+ .qRow{grid-template-columns:minmax(0,1fr) 61px minmax(124px, .92fr) minmax(102px, .86fr);padding-inline:12px;gap:8px;font-size:15px}
+ .qRate .qField input{font-size:16px}
+ .qReceipt,.qBillActions,.qTotal{padding-inline:15px}
+ .qNumbers{gap:10px}
+ .A .labHead.signature .labSteps a{padding-inline:8px;font-size:14px}
+}
+@media(max-width:935px){
+ .qGrid{grid-template-columns:minmax(0,1fr)}
+ .qSide{position:static}
+ .qSetup{gap:10px}
+ .portal .pSteps.qSteps{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .A .labHead.signature .labSteps{display:grid;grid-template-columns:repeat(5,1fr);min-width:0}
+ .A .labHead.signature .labSteps a{padding-inline:4px;text-align:center}
+ .A .labHead.signature .labSteps a b{display:none}
+}
+@media(max-width:630px){
+ .A .labHead.signature .labSteps{width:100%;grid-template-columns:1fr 1.15fr 1.15fr .97fr 1.05fr}
+ .A .labHead.signature .labSteps a{padding:10px 1px;font-size:clamp(11px,3.1vw,13px);letter-spacing:-.045em}
+ .qMain,.A main.estimate{gap:15px}.qSetup,.qDetails{padding:12px}
+ .qSetup b{font-size:18px}
+ .qActions{gap:8px;width:100%}
+ .qActions>*{flex:1 1 auto}
+ .qActions .qBtn,.qActions select{font-size:13px;padding:9px 5px}
+ .qHead{padding:13px 12px}.qHead h2{font-size:18px}.qHead small,.qHead span,.qHead a{font-size:12px}
+ .qNumbers{grid-template-columns:1fr 1fr;padding:12px;gap:10px}
+ .qNumbers .qField:nth-child(3){grid-column:1/-1}
+ .qConditions p{padding:0 12px 14px;font-size:13px}
+ .qRow{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:12px 10px}
+ .qLegend{display:none}.qName{grid-column:1/-1;padding-right:74px}.qRow{position:relative}
+ .qName small{font-size:12px}.qFactor{position:absolute;right:12px;top:14px}
+ .qRate{grid-column:1}
+ .qStrip{padding:10px;gap:6px;font-size:14px}
+ .qStrip b{font-size:13px;padding:7px}
+ .qStrip small{display:block;font-size:12px;margin:3px 0 0}
+ .qBillActions>a:last-child{padding-block:10px}
+}
+@media print{.qSummary a{display:none}}
+
+
+.A .labHead.signature .labSteps{gap:0}
+.qActions select{width:auto;min-width:0;flex-shrink:0;padding-right:26px}
+.qMini{display:none}
+.qBill dl div{padding:0 0 8px}
+.qBill dl{gap:9px}
+.qReceipt p{max-height:124px;overflow:auto}
+@media(max-height:940px){.qSide{position:static}}
+@media(max-width:935px){
+ .qMini{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:10px 12px;border:2px solid #101013;background:#2cecbf;color:#101013;position:sticky;top:74px;z-index:7;text-align:left;box-shadow:3px 3px #101013;font:800 14px P,sans-serif;letter-spacing:-.04em}
+ .qMini strong{font-size:20px;overflow-wrap:anywhere}
+ .qMini b{font-size:12px;white-space:nowrap}
+ .qSide{scroll-margin-top:69px}
+ .qGrid input{scroll-margin-top:148px}
+ .qActions select{flex:auto}
+}
+@media(max-width:760px){
+ .qMini{top:60px;font-size:13px}
+ .qMini strong{font-size:18px}
+ .qMini span{flex-shrink:0}
+ .qActions .qBtn{min-height:40px}
+ .qSetup .qActions select{padding-right:6px;min-height:40px}
+}
+@media(max-width:350px){.qMini{font-size:12px;padding:9px 6px}.qMini strong{font-size:16px}}

@@ -1,0 +1,86 @@
+/* 더위클리 / 전체 사이트맵과 발행 정보 */
+footer.companyFoot{--ftink:#101013;border-top:3px solid var(--ftink);padding:0 0 22px;color:var(--ftink);background:#f7f6f1}
+.ftTitle,.ftTop,.ftList h3,.ftBrand>div,.ftFacts>div{display:flex;align-items:center}
+.ftTitle{gap:18px;padding:20px 0 18px}
+.ftTitle h2{font:900 23px/1.16 P,sans-serif;letter-spacing:-.045em}
+.ftTitle>span{height:2px;background:#101013;flex:1}
+.ftTop{gap:10px;border:2px solid #101013;background:white;padding:0 0 0 11px;height:34px;box-shadow:2px 2px #101013;font:800 14px P,sans-serif;margin-right:2px}
+.ftTop span{display:grid;place-items:center;background:#ff0;border-left:2px solid;width:33px;height:100%;font-size:18px;color:black}
+.ftTop:hover{background:black;color:white}
+.ftTop:active{transform:translate(2px,2px);box-shadow:none}
+#footLinks{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));margin-bottom:22px}
+.ftList{display:flex;flex-direction:column;align-items:flex-start;min-width:0}
+.ftList+.ftList{border-left:1px solid #a2a299;padding-left:clamp(14px,2.05vw,31px)}
+.ftList h3{font:860 18px/1.22 P,sans-serif;gap:10px;letter-spacing:-.04em;margin:0 0 8px}
+.ftList h3 b{display:inline-grid;place-items:center;background:var(--mark);width:30px;height:25px;border:2px solid;box-shadow:2px 2px;transform:rotate(-4deg);font:900 13px P,sans-serif}
+.ftList:nth-child(even) h3 b{transform:rotate(3deg)}
+.ftList a{display:flex;align-items:center;letter-spacing:-.023em;min-height:29px;font-size:15px;font-weight:620;line-height:1.3}
+.ftList a[aria-current]{font-weight:860;text-decoration:underline;text-decoration-color:var(--mark);text-decoration-thickness:4px;text-underline-offset:1px;text-decoration-skip-ink:none}
+.ftList a:is(:hover,:focus-visible){background:var(--mark);box-shadow:4px 0 var(--mark),-4px 0 var(--mark);text-decoration:none}
+.companyFoot :is(a,button):focus-visible{outline:3px solid #3426ed;outline-offset:3px}
+.ftDetails{display:grid;grid-template-columns:316px minmax(0,1fr);gap:clamp(15px,2vw,28px)}
+.ftBrand{border:2px solid #101013;background:white;display:flex;flex-direction:column}
+.ftLogo{padding:11px 13px 9px;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;flex:1}
+.ftLogo img{width:100%;height:auto;max-width:315px}
+.ftLogo span{font-size:12.5px;font-weight:755;line-height:1.25;letter-spacing:-.038em;text-align:center}
+.ftBrand>div{border-top:2px solid;min-height:36px;letter-spacing:-.035em}
+.ftBrand>div>*{display:grid;place-items:center;height:100%}
+.ftBrand b{width:39%;font:850 13px P,sans-serif;letter-spacing:-.025em;border-right:2px solid;background:#ff0}
+.ftBrand strong{flex:1;font:820 15px P,sans-serif}
+.ftFacts{padding:16px 21px 12px;background:#17171a;color:#f2f2ef;font:520 13px/1.61 P,sans-serif;letter-spacing:-.017em}
+.ftFacts>div{flex-wrap:wrap;gap:0 16px}.ftFacts span{display:block}
+.ftFacts>div+div{margin-top:2px}
+.ftFacts .ftPolicy{margin-top:6px;gap:0 20px}
+.ftPolicy a{display:inline-flex;align-items:center;min-height:25px;font-weight:740;color:white;text-underline-offset:3px}
+.ftPolicy a:nth-child(n+3),.ftPolicy a:hover{text-decoration:underline}
+.ftPolicy a:is(:hover,:focus-visible){color:yellow}
+.ftFacts small{display:block;color:#c6c6cc;font:670 11px P,sans-serif;letter-spacing:.03em;border-top:1px solid #606065;margin-top:8px;padding-top:8px}
+@media(max-width:1130px){
+ .ftList h3{font-size:16px;gap:7px}.ftList h3 b{width:27px;height:24px;font-size:12px}
+ .ftList a{font-size:14px}.ftList+.ftList{padding-left:13px}
+ .ftFacts{font-size:12.5px;padding:13px 16px}
+ .ftFacts>div,.ftFacts .ftPolicy{column-gap:13px}
+}
+@media(max-width:955px){
+ #footLinks{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:23px}
+ .ftList:nth-child(4){border:none;padding-left:0}.ftList+.ftList:not(:nth-child(4)){padding-left:8%}
+ .ftList a{min-height:33px;font-size:15px}.ftList h3{font-size:18px}
+ .ftDetails{grid-template-columns:280px minmax(0,1fr);gap:12px}
+ .ftBrand strong{font-size:13px}.ftBrand b{font-size:12px}
+ .ftLogo span{font-size:12px}
+}
+@media(max-width:720px){
+ .ftDetails{grid-template-columns:1fr}.ftBrand{display:grid;grid-template-columns:1fr 1fr}
+ .ftBrand>div{border-top:none;border-left:2px solid;flex-direction:column}.ftBrand>div>*{width:100%;height:50%}
+ .ftBrand b{border:0;border-bottom:2px solid;font-size:14px}.ftBrand strong{font-size:16px}
+ .ftLogo span{font-size:11px}.ftLogo{padding:10px}
+ .ftFacts{font-size:13px}
+}
+@media(max-width:580px){
+ footer.companyFoot{padding-bottom:15px}
+ .ftTitle{padding:16px 0;gap:12px}.ftTitle h2{font-size:20px}
+ .ftTop{height:35px;font-size:13px}
+ #footLinks{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;margin-bottom:14px}
+ #footLinks .ftList{padding:0;align-items:stretch;border:0}
+ #footLinks .ftList:nth-child(n+3){border-top:1px solid #101013;padding-top:15px;margin-top:9px}
+ .ftList h3{font-size:17px;gap:9px;margin:0 0 7px}
+ .ftList a{min-height:36px;font-size:15px;width:100%}
+ .ftBrand{display:flex;align-items:stretch}.ftBrand>div{border:0;border-top:2px solid;flex-direction:row}
+ .ftBrand>div>*{height:100%}.ftBrand b{width:39%;border:0;border-right:2px solid;font-size:13px}.ftBrand strong{font-size:15px}
+ .ftLogo{gap:6px;padding:10px 14px}.ftLogo span{font-size:13px}
+ .ftDetails{gap:8px}.ftFacts{padding:14px 13px;font-size:12.5px;line-height:1.6}
+ .ftFacts>div,.ftFacts .ftPolicy{column-gap:12px}
+ .ftPolicy a{min-height:34px}.ftFacts small{margin-top:6px}
+}
+@media(max-width:360px){
+ .ftList h3{font-size:15px}.ftList a{font-size:14px}
+ .ftLogo span{font-size:11.5px}.ftBrand strong{font-size:13.5px}.ftBrand b{font-size:12px}
+ .ftFacts{font-size:12px}.ftFacts a{font-size:12px}
+}
+@media(min-width:1131px){footer.companyFoot{padding-bottom:19px}#footLinks{margin-bottom:19px}}
+@media(max-width:580px){
+ .ftFacts .ftPolicy{display:grid;grid-template-columns:max-content 1fr;column-gap:16px}
+ .ftPolicy a{min-height:31px}
+ .ftList a{min-height:34px}
+}
+@media(max-width:360px){.ftFacts .ftPolicy{column-gap:11px}}

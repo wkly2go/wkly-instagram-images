@@ -1,0 +1,82 @@
+/* 더위클리 운영 홈의 지도 카드, 지역 탭, 위치 라벨 */
+.A .duo .pink{background:var(--map-tone,#0f0fbd)}
+.A .mapbox{color:var(--map-ink);background:var(--map-color)}
+.A .mapbox.largeMap{box-shadow:0 0 0 15px var(--map-color)}
+.A .mapbox .geoTrend{height:35px;width:35px;display:grid;place-items:center;border-radius:50%;border:1.6px solid black;color:black;background:white}
+.A .mapbox .citytitle{gap:10px}
+.A .mapbox .citytitle h3{font-size:22px;letter-spacing:-.055em}
+.A .pink .mapbox>.flex{min-height:4.5cqw}
+.A .largeMap>.flex{min-height:54px}
+.A .mapbox .tog{color:#101013;background:white;border-radius:40px}
+.A .mapbox .tog button,.A .mapbox .regions button{border-radius:40px}
+.A .mapbox .mapText strong{font-weight:720;letter-spacing:-.035em}
+.A .mapbox .mapText strong small{font-weight:520;font-size:.8em;letter-spacing:0}
+.A .mapbox .mapText span{font-weight:370}
+.A .mapbox .regions{border-radius:0;background:#000;gap:4px;padding:6px;justify-content:space-between}
+.A .mapbox .regions button{font-weight:620;letter-spacing:-.04em;color:white;border:1px solid white;padding-inline:0;gap:4px}
+.A .mapbox .regions button.on{background:#fff;color:#000;font-weight:840}
+.A .mapbox .regions button b,.A .mapbox .regions button:not(.on) b{background:#FFE100;color:black;font-weight:880;border-radius:99px;line-height:1.45;min-width:1.45em;padding:0 3px}
+.A .mapbox .regions button:is(:hover,:focus-visible){box-shadow:inset 0 0 0 1px white}
+.A .mapbox .regions button:focus-visible{outline:2px solid #ffe100;outline-offset:1px}
+.geoMap{font:650 13px/1.35 P,sans-serif;color:#101013;background:#f8f8f8}
+.geoMap .geoBase,.geoMap .geoStations,.geoMap .geoPins,.geoMap .geoStatus{position:absolute;inset:0}
+.geoMap .geoBase{z-index:0;touch-action:pan-y}
+.geoMap .geoBase canvas{display:block;filter:grayscale(1) contrast(1.08)}
+.geoMap .geoPins,.geoMap .geoStations{z-index:1;pointer-events:none;overflow:hidden}
+.geoStations span{position:absolute;white-space:nowrap;color:#484848;font:690 12px/16px P,sans-serif;text-shadow:1.5px 0 #fff,-1.5px 0 #fff,0 1.5px #fff,0 -1.5px #fff,1px 1px #fff,-1px -1px #fff,1px -1px #fff,-1px 1px #fff}
+.geoStations i{position:absolute;border:1.5px solid #777;background:white;width:8px;height:8px;border-radius:50%;margin:-4px}
+.geoMap .geoPin{position:absolute;pointer-events:auto;display:block;width:32px;height:32px;margin:-16px 0 0 -16px;border:0}
+.geoMap .geoPin>b{display:block;width:20px;height:20px;position:absolute;left:6px;top:6px;background:var(--map-color);border:2.5px solid #000;border-radius:50%;box-shadow:2px 2px 0 #000}
+.geoMap .geoPin>span{position:absolute;white-space:nowrap;background:#fff;color:#090909;padding:6px 9px;border:1.5px solid #000;border-radius:32px;box-shadow:3px 3px 0 -1px white,3px 3px 0 #000;font:860 12px/1.16 P,sans-serif;letter-spacing:-.035em}
+.geoMap .geoPin:is(:hover,:focus-visible,.isFocused){z-index:4}
+.geoMap .geoPin:is(:hover,:focus-visible,.isFocused)>b{outline:3px solid #ffe100;outline-offset:1px}
+.geoMap .geoPin:is(:hover,:focus-visible,.isFocused)>span{background:#ffe100}
+.geoMap .geoList,.geoMap .geoZoom,.geoMap .maplink,.geoMap .geoAuto,.geoMap .geoAttribution{position:absolute;z-index:3}
+.geoMap .geoList,.A .geoMap .maplink,.geoMap .geoZoom{bottom:23px;border:1.5px solid black;border-radius:40px;display:flex;align-items:center;justify-content:center;min-height:32px}
+.geoMap .geoList{left:10px;background:black;color:#fff;font-weight:830;padding:5px 12px;gap:4px}
+.geoMap .geoList i{width:11px;height:11px;border:1.5px solid #fff;background:var(--map-color);border-radius:50%;margin-right:3px}
+.geoMap .geoList b{font-weight:800;margin-left:3px}
+.A .geoMap .maplink,.geoMap .geoZoom{right:10px;left:auto;top:auto;background:#fff;color:black;box-shadow:2px 2px black}
+.A .geoMap .maplink{padding:6px 11px;font-size:12px}
+.geoMap .geoZoom{overflow:hidden}
+.geoMap .geoZoom button{height:30px;width:33px;display:grid;place-items:center;font:760 18px/1 P,sans-serif}
+.geoMap .geoZoom button+button{border-left:1px solid black}
+.geoMap .geoZoom button:last-child{font-size:12px;width:40px}
+.geoMap:has(.maplink) .geoZoom{display:none}
+.geoMap .geoAuto{right:10px;top:10px;background:#fff;color:#000;border:1.5px solid #000;border-radius:50%;width:29px;height:29px;font:900 12px/1 P,sans-serif;box-shadow:1px 1px black}
+.geoMap .geoList:hover,.geoMap .geoAuto:hover,.geoMap .geoZoom button:hover,.A .geoMap .maplink:hover{background:#ffe100;color:black}
+.geoMap .geoAttribution{right:0;bottom:0;display:flex;gap:3px;background:#fffffff2;color:#222;font:550 10px/16px P,Arial,sans-serif;letter-spacing:-.01em;padding:0 4px;white-space:nowrap}
+.geoMap .geoAttribution a:hover{text-decoration:underline}
+.geoMap .geoSheetHead [data-expand]{border:1.5px solid #101013;background:white;padding:2px 7px;border-radius:20px;color:#101013;min-height:27px;font-size:12px;margin-left:auto;margin-right:9px}
+.geoMap .geoSheetHead [data-expand]:hover{background:#101013;color:white}
+.geoMap .geoRow>div button:hover,.geoMap .geoRow>div a:hover{background:#FFE100;color:black}
+@media(max-width:1030px){.A .mapbox .citytitle h3{font-size:18px}.A .mapbox .citytitle{gap:5px}.A .mapbox .geoTrend{width:30px;height:30px}}
+@media(max-width:760px){.A .mapbox.largeMap{box-shadow:0 0 0 10px var(--map-color)}.A .mapbox>.flex,.A .pink .mapbox>.flex,.A .largeMap>.flex{min-height:43px}.A .mapbox .regions button{font-size:12px;line-height:16px;padding:6px 0}.A .mapbox .regions button b{display:none}.geoMap .geoPin>span{padding:6px 8px;font-size:11.5px}.geoMap .geoAttribution{font-size:9px}.geoMap .geoSheetHead{padding-inline:5px;font-size:12px}.geoMap .geoSheetHead [data-expand]{margin-right:3px;padding:3px 5px;font-size:11px}}
+@media(min-width:761px) and (max-width:1120px){.A .pink .regions button b{display:none}.A .pink .mapbox .citytitle h3{font-size:16px}}
+@media(max-width:374px){.A .mapbox .citytitle h3{font-size:16px}.A .mapbox .regions button{font-size:11px}.A .mapbox .geoTrend{width:26px;height:26px}}
+
+.geoMap .geoSheet,.geoMap .geoStatus{background:#f9f8f1;display:flex;flex-direction:column}
+.geoMap .geoSheet{position:absolute;inset:8px 8px auto;z-index:5;max-height:calc(100% - 33px);border:2px solid;box-shadow:3px 3px #101013}
+.geoMap .geoSheetHead{flex:none;display:flex;align-items:center;justify-content:space-between;background:#ffe100;padding:5px 10px;border-bottom:2px solid}
+.geoMap .geoSheetHead button{font-size:13px;font-weight:800;min-height:30px;padding:0 4px}
+.geoRows{overflow:auto;overscroll-behavior:contain}
+.geoRow{padding:10px 12px;background:white}.geoRow+.geoRow{border-top:1px solid}
+.geoRow>a{display:grid;gap:4px}.geoRow>a strong{font-size:15px;line-height:1.35}
+.geoRow>a span{font-size:12px;font-weight:560;color:#454545}
+.geoRow>div{display:flex;gap:12px;align-items:center;margin-top:6px}
+.geoRow>div>*{display:flex;align-items:center;padding:5px 8px;min-height:30px;border:1.5px solid #101013;background:#fff;border-radius:4px;font-size:12px;font-weight:760}
+.geoRow>div button{background:var(--map-color);color:var(--map-ink)}
+.geoMap .geoStatus{justify-content:center;align-items:center;text-align:center;gap:6px;z-index:2}
+.geoStatus button{background:white;padding:7px 15px;border:2px solid;margin-top:5px}
+.geoMap [hidden],.geoMap:not([data-state=ready]) .geoZoom{display:none}
+
+.geoMap .geoAuto{display:flex;align-items:center;justify-content:center;gap:3px;letter-spacing:0}
+.geoMap .geoAuto i{width:3px;height:10px;background:black}
+.geoMap .geoSheetHead{gap:2px}
+.A .mapbox .regions button b{letter-spacing:0}
+.A .mapbox .mapText>span{padding-right:.07em}
+@media(min-width:761px) and (max-width:980px){.A .mapbox .citytitle h3{font-size:16px}.A .mapbox .geoTrend{width:26px;height:26px}.A .mapbox .citytitle{gap:4px}}
+/* 밀집한 지점에서 옆 마커가 이웃 핀의 클릭 영역을 가리지 않도록 한다. */
+.geoMap .geoPin{pointer-events:none}
+.geoMap .geoPin>b,.geoMap .geoPin>span{pointer-events:auto}
+.geoMap .geoPin>b:after{content:"";position:absolute;inset:-5px;border-radius:50%}

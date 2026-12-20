@@ -1,0 +1,129 @@
+/* WKLY · 인스타그램 편집 규칙과 짧은 상단 */
+@font-face{font-family:FeedKR;src:url(assets/Pretendard-Black.otf) format("opentype");font-weight:900;font-display:swap}
+@font-face{font-family:FeedEN;src:url(assets/Inter.ttf) format("truetype");font-weight:100 900;font-display:swap}
+body.A{--cover:FeedKR,P,sans-serif;--idx:FeedEN,P,sans-serif}
+.A :is(.signature,.leadA .mast,.detailInfo) h1,.A .subject h2,.A .picker h2,.A .splitcard h2{font-family:var(--cover);font-weight:900;letter-spacing:-.045em}
+.A :is(.guidePlus .introLine em,.guidePlus .introLine em b,.pathline,.dayflag,.aiTitle em,.heading em,.detailInfo em,.picker em,.news>span){font-family:var(--idx);font-variant-numeric:tabular-nums;font-weight:900}
+.A .guides.guidePlus>.introLine.signature{min-height:92px;padding:11px clamp(18px,1.65vw,28px);gap:0}
+.A .guides.guidePlus>.introLine.signature>div:first-child{width:calc(100% - 156px)}
+.A .guides.guidePlus .signature h1{font:900 clamp(23px,1.94vw,31px)/1.14 var(--cover);letter-spacing:-.045em;margin:7px 0 0;word-break:keep-all}
+.A .guidePlus .introLine.signature em{gap:9px;font-size:12px;line-height:1}
+.A .guidePlus .introLine.signature em b{padding:3px 6px;font:900 12px/1 var(--idx);box-shadow:2px 2px #101013}
+.A .signature .artCluster,.A .guides.guidePlus .introLine.signature .artCluster{width:148px;right:1.2%}
+.A .guides.guidePlus .signature mark{border:2px solid #101013;padding:0 .15em;box-shadow:2px 2px #101013;white-space:nowrap}
+.A [data-mast=schedule] mark,.A [data-mast=trend] mark{background:#ffff00}
+.A .guidePlus .signature[data-mast=interview] mark{box-shadow:3px 3px white,5px 5px #101013}
+.A .guidePlus .signature[data-mast=space] mark{border-color:#101013;box-shadow:3px 3px #cf0}
+.A .guidePlus .signature[data-mast=items] em b{background:#ffff00;transform:rotate(-6deg)}
+.A .guidePlus .signature[data-mast=trend] em b{background:#111;color:#ffff00;border-color:#111;transform:none}
+.A .guides.guidePlus .jump{padding:6px clamp(16px,1.65vw,28px)}
+.A .guides.guidePlus>.jump>*{min-height:44px;font-size:16px}
+.A .signature.crumb{padding:6px 105px 6px 19px;min-height:56px;font-size:15px}
+.A .signature.crumb .artCluster{width:88px}
+.A .signature:is(.heading,.helpTop){min-height:96px;padding:13px 180px 13px 22px}
+.A .signature:is(.heading,.helpTop) em{font-size:12px;line-height:1.1;margin:0 0 5px}
+.A .signature:is(.heading,.helpTop) h1{font-size:clamp(25px,2.1vw,34px);line-height:1.1;margin:0}
+.A .signature:is(.heading,.helpTop) p{font-size:15px;line-height:1.4;margin:6px 0 0}
+.A .labHead.signature,.A main.layout .labHead.signature{min-height:0;padding:5px 15px 5px 7px}
+.A .labHead.signature .artCluster,.A main.layout .labHead.signature .artCluster{width:99px}
+.A .labHead.signature h1,.A main.layout .labHead.signature h1{font:900 28px/1.12 var(--cover);letter-spacing:-.045em}
+.A .signature.statement,.A .signature.finished{padding:22px;min-height:0}
+.A .signature.statement h1,.A .signature.finished h1{font:900 clamp(27px,2.3vw,38px)/1.14 var(--cover);margin:8px 0}
+.A .signature.statement .artCluster,.A .signature.finished .artCluster{width:130px;margin-bottom:6px}
+.A .signature.aiSignature{padding:15px 24px 19px}
+.A .signature.aiSignature .aiTitle h1{font-size:34px;line-height:1.08;letter-spacing:-.045em;margin:8px 0 4px}
+.A .signature.aiSignature .aiTitle em{font:900 11px/1 var(--idx);padding:4px 7px;box-shadow:2px 2px #111}
+.A .aiTitle p{font-size:15px}.A .aiTitle .searchArt{width:155px;margin:0 1% 0 0}
+.A .aiSignature .queryBox{margin-top:12px}
+.A .leadA{padding:1.6cqw 2.35cqw 1.9cqw}
+.A .leadA .mast{margin:1.8cqw 0}
+.A .leadA .mast h1{font-size:7.25cqw;line-height:1.13;letter-spacing:-.045em}
+.A .leadA .mast h1 span{display:inline-block;padding:0 .09em .03em;background:white;color:#101013;border:.23cqw solid #101013;box-shadow:.38cqw .38cqw #101013;transform:rotate(-1.5deg);text-shadow:none;-webkit-text-stroke:0}
+.A .leadA .mast .motion{width:16cqw;top:-1.3cqw;right:.2cqw}
+.A .leadA .mast .burst{top:.2cqw;right:2cqw;width:12.6cqw}
+.A .leadA .ask{margin:1.35cqw 0 1cqw}
+.A .card.schedule .pic .dayflag,.A .ticket .tag{background:#cf0;color:#101013}
+.A .card.items .pic>b{background:#ffff00;color:#101013;transform:rotate(-3deg);box-shadow:2px 2px #101013}
+.A .card.interview .pic>b,.A .coverStory b{background:white;color:#101013;box-shadow:3px 3px #ff9bcd,5px 5px #101013}
+.A .card.space .pic>b{border:2px solid #101013;box-shadow:3px 3px #cf0;color:#101013;background:white}
+.A .card.trend .pic>b{background:#101013;color:#ffff00}
+.A .card.project .pic>b,.A .card.crew .pic>b{background:#6cdaff;color:#101013;border:2px solid #101013}
+.A .card.project .pic:after,.A .card.crew .pic:after{content:"";position:absolute;inset:auto 0 0;height:9px;background:repeating-linear-gradient(90deg,#111 0 8px,#fff 8px 15px) center/100% 5px no-repeat,#111;pointer-events:none}
+.A .feedCheck{width:72px;height:12px;display:inline-block;background:repeating-conic-gradient(#101013 0 25%,#ffff00 25% 50%) 0 0/12px 12px;vertical-align:middle;flex:none}
+.A .leadA .feedCheck{display:block;margin-top:1.25cqw;width:100%;height:10px;background-size:10px 10px}
+.A .signature[data-mast=items] .feedCheck{background-color:#fff}
+.A .signature.labHead{background-image:linear-gradient(#1112 1px,transparent 1px),linear-gradient(90deg,#1112 1px,transparent 1px);background-size:16px 16px}
+@media(max-width:1000px){
+.A .guides.guidePlus>.introLine.signature{min-height:86px}
+.A .guides.guidePlus .signature h1{font-size:21px}
+.A .leadA .mast h1{font-size:6.7cqw}
+.A .labHead.signature h1,.A main.layout .labHead.signature h1{font-size:24px}
+.A .guides.guidePlus>.jump>*{font-size:14px}
+}
+@media(max-width:690px){
+.A .guides.guidePlus>.introLine.signature{min-height:86px;padding:9px 12px 11px}
+.A .guides.guidePlus>.introLine.signature>div:first-child{width:77%}
+.A .guidePlus .introLine.signature em{font-size:10px;gap:6px}
+.A .guidePlus .introLine.signature em b{font-size:10px;border-width:1.5px;padding:2px 4px}
+.A .guides.guidePlus .signature h1{font-size:clamp(16px,4.45vw,20px);margin-top:6px;line-height:1.22}
+.A .guides.guidePlus .signature mark{display:table;margin-top:2px;border-width:1.5px}
+.A .signature .artCluster,.A .guides.guidePlus .introLine.signature .artCluster{width:min(25%,115px);right:.5%}
+.A .feedCheck{width:40px;height:8px;background-size:8px 8px}
+.A .guides.guidePlus .jump{padding:3px 7px}
+.A .guides.guidePlus>.jump>*{min-height:44px;font-size:clamp(11px,3.05vw,14px);gap:4px}
+.A .signature.crumb{min-height:45px;padding:7px 75px 7px 11px;font-size:12px}
+.A .signature.crumb .artCluster{width:70px}
+.A .signature:is(.heading,.helpTop){padding:11px 24% 12px 12px;min-height:80px}
+.A .signature:is(.heading,.helpTop) em{font-size:10px}
+.A .signature:is(.heading,.helpTop) h1{font-size:21px}
+.A .signature:is(.heading,.helpTop) p{font-size:13px;margin:4px 0 0}
+.A .labHead.signature,.A main.layout .labHead.signature{padding:4px 8px 9px;gap:5px}
+.A .labHead.signature .artCluster,.A main.layout .labHead.signature .artCluster{width:62px}
+.A .labHead.signature h1,.A main.layout .labHead.signature h1{font-size:21px}
+.A .signature.statement,.A .signature.finished{padding:15px}
+.A .signature.statement h1,.A .signature.finished h1{font-size:23px}
+.A .signature.statement .artCluster,.A .signature.finished .artCluster{width:96px}
+.A .signature.aiSignature{padding:11px 12px 14px}
+.A .signature.aiSignature .aiTitle h1{font-size:22px;max-width:100%;margin:8px 0 5px}
+.A .signature.aiSignature .aiTitle h1 span{display:inline}
+.A .signature.aiSignature .aiTitle p{font-size:12px;max-width:75%;line-height:1.3}
+.A .signature.aiSignature .aiTitle .searchArt{width:24%;right:0;top:6%;margin:0}
+.A .leadA{padding:3.6cqw 3.8cqw}
+.A .leadA .mast{margin:3.6cqw 0 4.2cqw}
+.A .leadA .mast h1{font-size:10.6cqw}
+.A .leadA .mast h1 span{border-width:2px;box-shadow:3px 3px #101013}
+.A .leadA .mast .burst{width:20.6cqw;right:2cqw;top:1cqw}
+.A .leadA .mast .motion{width:27cqw;right:-1cqw;top:0}
+.A .leadA .ask{margin:3.6cqw 0 2.4cqw}
+.A .leadA .feedCheck{margin-top:3cqw;height:8px;background-size:8px 8px}
+}
+@media(max-width:360px){.A .guides.guidePlus .signature h1{font-size:15px}.A .signature.aiSignature .aiTitle h1{font-size:19px}.A .guides.guidePlus>.jump>*{gap:3px;font-size:10.5px}}
+.A .guides.guidePlus em i.feedCheck{padding:0;margin:0 0 0 3px;border-radius:0;border:0;box-shadow:none;transform:none}
+.A .guidePlus .signature[data-mast=schedule] mark,.A .guidePlus .signature[data-mast=trend] mark{background:#ffff00}
+.A .guidePlus .signature[data-mast=project] mark{box-shadow:3px 3px #101013}
+.A .guidePlus .signature[data-mast=crew] mark{background:#cf0}
+.A .signature.crumb .pathline{min-height:30px}
+
+
+/* 홈 첫 화면의 검색과 결과 */
+.A .leadA .homeAiTitle{display:flex;justify-content:space-between;align-items:center;gap:8px;position:relative;scroll-margin-top:0}
+.A .leadA .homeAiTitle h2{font:900 clamp(24px,2.25cqw,36px)/1.2 var(--cover);color:var(--ink);letter-spacing:-.045em;margin:0}
+.A .leadA .homeAiTitle mark{display:inline-block;background:var(--ink);color:var(--y);line-height:1.08;padding:.07em .2em .12em;transform:rotate(-1.5deg)}
+.A .leadA .homeAiTitle p{font-size:clamp(14px,1.25cqw,19px);line-height:1.4;margin:8px 0 0;font-weight:650}
+.A .homeAiTitle .searchArt{width:clamp(86px,9.5cqw,145px);height:auto;flex:none;margin-right:1cqw;pointer-events:none}
+.A .leadA .ask{margin-top:1cqw;box-shadow:4px 4px var(--ink)}
+.A .leadA .ask button{color:#ffff00;min-height:44px;font-weight:850}
+.A .leadA .ask input{font-size:16px}
+.A .leadA .ask b{flex:none}
+.A .leadA .ask:focus-within{outline:3px solid #3426ed;outline-offset:3px}
+.A .leadA .hints button{min-height:38px}
+@media(max-width:760px){
+ .A .leadA .homeAiTitle{gap:4px;scroll-margin-top:0}
+ .A .leadA .homeAiTitle h2{font-size:clamp(20px,5.7cqw,26px)}
+ .A .leadA .homeAiTitle p{font-size:clamp(12px,3.52cqw,15px);margin-top:6px}
+ .A .homeAiTitle .searchArt{width:22%;max-width:100px;margin:0}
+ .A .leadA .ask{margin-top:12px;box-shadow:3px 3px var(--ink)}
+ .A .leadA .ask button{min-height:40px}
+ .A .leadA .hints button{min-height:40px}
+}
+@media(max-width:370px){.A .homeAiTitle .searchArt{width:18%}.A .leadA .homeAiTitle p{font-size:11.5px}}

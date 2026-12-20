@@ -1,0 +1,9 @@
+.cloudBar,.cloudBar>div{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.cloudBar{margin-top:16px;justify-content:space-between;border:2px solid #101013;box-shadow:4px 4px #101013;background:#2cecbd;color:#101013;padding:10px 14px;font:730 15px/1.35 P,sans-serif;letter-spacing:-.035em}
+.cloudBar b{background:white;border:2px solid;padding:4px 9px;transform:rotate(-2deg);font-size:14px;white-space:nowrap}
+.cloudBar .cloudJump,.cloudBar select{padding:10px 14px;border:2px solid #101013;border-radius:5px;font:780 15px/1.35 P,sans-serif;min-height:42px;color:#101013;background:white;white-space:nowrap}
+.cloudBar .cloudJump{display:inline-flex;align-items:center;justify-content:center;background:#101013;color:white}
+.cloudBar .cloudJump:hover,.cloudBar .cloudJump:focus-visible{background:#ff0;color:#101013}
+@media(max-width:900px){.cloudBar>div span{display:none}.cloudBar>div{flex-wrap:nowrap;gap:6px}.cloudBar{padding:8px;gap:6px}.cloudBar .cloudJump,.cloudBar select{font-size:13px;padding:9px 10px}.cloudBar b{font-size:12px}.cloudBar select{min-width:0;max-width:100%}}
+@media(max-width:530px){.cloudBar:has(select)>div:first-child{display:none}.cloudBar>div:has(select){width:100%}.cloudBar select{flex:1}.cloudBar:has(select) a{flex-shrink:0}}
+@media print{.cloudBar{display:none!important}}

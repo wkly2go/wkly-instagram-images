@@ -1,0 +1,57 @@
+/* WKLY · 반복하는 사진은 화면 너비 대신 역할에 따라 프레임을 선택한다. */
+:root{
+  --wk-poster:4 / 5;
+  --wk-card:4 / 3;
+  --wk-wide:16 / 9;
+  --wk-thumb:1 / 1;
+  --wk-mat:#f5f4ec;
+}
+.A .card .pic, .A .recordLinks img {
+  --wk-role:card;
+  aspect-ratio:var(--wk-card);
+  height:auto;
+  flex-shrink:0;
+}
+.A .card .pic {box-sizing:content-box;width:100%}
+.A .card.overlay .pic,.A .card.schedule .pic,.A .mini img {
+  --wk-role:poster;
+  aspect-ratio:var(--wk-poster);
+  height:auto;
+}
+.A .card.wide .pic,.A .comparison img {
+  --wk-role:wide;
+  aspect-ratio:var(--wk-wide);
+  height:auto;
+}
+.A .draft .catalogCard .photoItem,.A .linkedItems a img,.A .refstrip img,
+.A .savedline img,.A .miniShots img {
+  --wk-role:thumb;
+  aspect-ratio:var(--wk-thumb);
+  height:auto;
+}
+.A .draft .catalogCard .photoItem{box-sizing:content-box}
+.A .linkedItems a img,.A .miniShots img{flex:none;align-self:center}
+.A .linkedItems a img{width:62px;height:62px}
+@media(max-width:760px){
+  .A .venueIntro .card .pic{
+    --wk-role:thumb;
+    aspect-ratio:var(--wk-thumb);
+    height:auto;
+    align-self:center;
+  }
+}
+/* 목록은 피사체에 초점을 맞추고, 읽어야 하는 자료는 원본을 보존한다. */
+.A :is(.card .pic,.comparison,.photoItem,.recordLinks,.linkedItems,.refstrip,.savedline,.miniShots) img{
+  object-fit:cover;
+  object-position:var(--wk-focus,50% 50%);
+}
+.A .card.schedule .pic img,.A .mini img,.A .deck.poster img,.A .read figure img,
+.A .splitcard img[data-kind="schedule"] {
+  object-fit:contain;
+  background:var(--wk-mat);
+  transform:none;
+}
+/* 일정 카드에서 상단 버튼과 하단 날짜가 포스터 문구를 덮지 않는다. */
+.A .card.schedule .pic{background:var(--wk-mat)}
+.A .card.schedule .pic img{padding:50px 0 41px}
+@media(max-width:760px){.A .card.schedule .pic img{padding:41px 0 33px}}

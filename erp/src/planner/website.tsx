@@ -80,7 +80,7 @@ export default function Website({hash,data,start}:Props){
  }
  return <div className="webLab">
   <div className="webHead"><div className="webWidth">
-    <a href="#web" aria-label="더위클리 기획실 초기 화면" onClick={()=>{review(undefined);warn('');choose(data.floors[0]);select(byKind.get('case-175380112')!);filter('추천');change(0);window.scrollTo(0,0)}}><img src={wordmark} alt="WKLY"/></a>
+    <a href="/portal/" aria-label="더위클리 홈페이지 시험판"><img src={wordmark} alt="WKLY"/></a>
     <nav aria-label="팝업 기획"><a href="#items">팝업 아이템</a><a href="#home">공간 탐색</a><a className="current" href="#web" onClick={()=>{review(undefined);warn('')}}>팝업 기획실</a></nav>
     <a href="#saved"><FolderOpen/>저장한 기획</a>
   </div></div>
