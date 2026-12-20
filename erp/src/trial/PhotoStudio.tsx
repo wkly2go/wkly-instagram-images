@@ -3,8 +3,8 @@ import * as T from 'three'
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js'
 import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js'
 import VisionWorker from './vision.worker?worker&inline'
-import {catalogPages} from './selection'
-import {validImage,type Card} from './gallery'
+import {useCases} from './useCases'
+import {validImage,categories,pageSize,searchCases,type Card} from './gallery'
 import {analyze,dimensions,forms,footprintXY,texture,fallback,clamp,type Crop,type Form,type Vision} from './scan'
 import {fromScan,make,finishes,takeoff,examples,type Example} from './catalog'
 import {buildDisplay} from './model'
@@ -66,8 +66,10 @@ const focus:Record<number,Crop>={175262977:[.33,.321,.74,.94],175262932:[.08,.03
 
 const order=(a:Card)=>recommended.includes(a.post)?recommended.indexOf(a.post):100
 export default function PhotoStudio({choose,close}:{choose:(e:Example)=>void;close:()=>void}){
- const [cards,list]=useState<Card[]>(catalogPages[0]),[current,set]=useState<Card|null>(null)
- const [page,go]=useState(1),[browse,report]=useState(''),[search,query]=useState('')
+ const {cards,status:browse,working,refresh}=useCases()
+ const [current,set]=useState<Card|null>(null)
+ const [group,filter]=useState(''),[sort,arrange]=useState('recommended')
+ const [page,go]=useState(1),[search,query]=useState('')
  const [image,show]=useState(''),[state,note]=useState(''),[v,setV]=useState<Vision|null>(null)
  const [windowBox,crop]=useState<Crop>(all),[drag,draw]=useState<Crop|null>(null),start=useRef<number[]|null>(null)
  const [width,change]=useState(1000),[depth,setD]=useState(0),[height,setH]=useState(0)
@@ -77,18 +79,6 @@ export default function PhotoStudio({choose,close}:{choose:(e:Example)=>void;clo
  const worker=useRef<Worker|null>(null),seq=useRef(0),local=useRef('')
  function reset(){crop(all);cut(112);whole(false);mode('auto');select(-1);change(1000);setD(0);setH(0)}
  useEffect(()=>()=>{seq.current++;worker.current?.terminate();if(local.current)URL.revokeObjectURL(local.current)},[])
- useEffect(()=>{
-   const ctrl=new AbortController(),saved=catalogPages[page-1]??[]
-   list(saved);report('사진 목록 확인 중…')
-   if(location.protocol==='file:'){report('연습판 · 저장된 사례 목록');return}
-   fetch('/api/studio-photos?page='+page,{signal:ctrl.signal}).then(r=>r.json()).then(r=>{
-     if(ctrl.signal.aborted)return
-     const photos=(r.cards as Card[]).filter(c=>validImage(c.img)&&Number.isSafeInteger(c.post))
-     if(!photos.length)throw Error()
-     report('홈페이지 최신 목록');list(photos)
-   }).catch(()=>{if(!ctrl.signal.aborted)report(saved.length?'저장된 사례 목록':'목록을 가져오지 못했습니다. 이전 페이지나 내 사진을 사용하세요.')})
-   return ()=>ctrl.abort()
- },[page])
  const open=(card:Card,file?:File)=>{
    if(local.current){URL.revokeObjectURL(local.current);local.current=''}
    const id=++seq.current
@@ -150,21 +140,53 @@ export default function PhotoStudio({choose,close}:{choose:(e:Example)=>void;clo
    return [100*(a+(c-a)*edge[k*2+Number(j>n)]/1000),100*(b+(d-b)*k/n)].join(',')
  }).join(' '):''
  const back=()=>{seq.current++;set(null);setV(null);fail('');note('')}
- const filtered=cards.filter(x=>(x.brand+x.group+x.post).toLowerCase().includes(search.toLowerCase().trim())).sort((a,b)=>order(a)-order(b))
+ const filtered=useMemo(()=>{
+   const hits=searchCases(cards,search,group)
+   if(sort==='recommended')hits.sort((a,b)=>order(a)-order(b))
+   if(sort==='recent')hits.sort((a,b)=>b.img.slice(0,8).localeCompare(a.img.slice(0,8)))
+   if(sort==='brand')hits.sort((a,b)=>a.brand.localeCompare(b.brand,'ko'))
+   return hits
+ },[cards,group,search,sort])
+ const groups=useMemo(()=>{
+   const counts=new Map<string,number>()
+   for(const c of cards)counts.set(c.group,(counts.get(c.group)??0)+1)
+   return Array.from(new Set([...categories,...counts.keys()])).filter(k=>counts.has(k)).map(k=>[k,counts.get(k)] as const)
+ },[cards])
+ const total=Math.max(1,Math.ceil(filtered.length/pageSize)),shown=Math.min(page,total)
+ const visible=filtered.slice((shown-1)*pageSize,shown*pageSize)
+ const clear=()=>{query('');filter('');go(1)}
  const preset=(f:Form|'auto'|'fit')=>{mode(f);setD(0);select(-1);graphic(f!=='fit'&&!!current?.post)}
  return <div className="trial-shade"><section className="trial-modal scan" role="dialog" aria-label="사진 자동 모델링">
   <div className="studio-title"><h2>사진 → 2D·3D</h2>{current&&<button onClick={back}>← 사진 목록</button>}<button onClick={close}>닫기</button></div>
   {!current?<><p>더위클리 사진을 누르면 물체의 윤곽과 상대 깊이를 분석합니다. 처음에는 약 43MB의 분석 파일을 받습니다.</p>
-   <div className="scan-toolbar"><input type="search" value={search} onChange={e=>query(e.target.value)} placeholder="브랜드 · 분류 검색" aria-label="사진 검색"/>
+   <div className="scan-toolbar case-filters">
+    <input type="search" value={search} onChange={e=>{query(e.target.value);go(1)}} placeholder="전체 사례에서 브랜드·분류 검색" aria-label="사진 검색"/>
+    <select aria-label="사례 분류" value={group} onChange={e=>{filter(e.target.value);go(1)}}>
+      <option value="">전체 분류 ({cards.length.toLocaleString('ko-KR')})</option>{groups.map(([k,n])=><option key={k} value={k}>{k} ({n})</option>)}
+    </select>
+    <select aria-label="사진 정렬" value={sort} onChange={e=>{arrange(e.target.value);go(1)}}>
+     <option value="recommended">추천순</option><option value="recent">사진 최신순</option><option value="brand">브랜드순</option><option value="board">홈페이지순</option>
+    </select>
     <label className="file-link">내 사진 열기<input type="file" hidden accept="image/jpeg,image/png,image/webp" onChange={e=>{
      const f=e.target.files?.[0];if(!f)return
      if(f.size>16e6||!['image/png','image/jpeg','image/webp'].includes(f.type)){fail('16MB 이하 JPG·PNG·WebP를 선택하세요.');return}
      open({post:0,group:'사진',brand:'개인 사진',img:''},f)
-    }}/></label><span>{browse} · {filtered.length}장</span>
-    <button disabled={page<=1} onClick={()=>go(page-1)}>이전</button>{page}쪽<button disabled={page>=(location.protocol==='file:'?2:50)} onClick={()=>go(page+1)}>다음</button>
-   </div><small>기기에서 분석합니다. 원본은 업로드하지 않습니다. 한 물체가 정면에 크게 보이는 사진이 좋습니다.</small>
-   <div className="scan-gallery">{filtered.map(c=><button key={c.post} onClick={()=>open(c)}>
-    <img src={sourceOf(c)} alt={c.brand} loading="lazy" referrerPolicy="no-referrer"/><b>{c.brand}</b><small>{c.group} · 자동 변환 ↗</small></button>)}</div>
+    }}/></label>
+   </div>
+   <div className="case-results">
+     <strong>{filtered.length.toLocaleString('ko-KR')}장</strong>
+     {(group||search)&&<button onClick={clear}>검색 초기화</button>}
+     <small role="status">{browse}</small>{refresh&&<button disabled={working} onClick={refresh}>전체 갱신</button>}
+     <div className="case-pages">
+       <button disabled={shown<=1} onClick={()=>go(shown-1)}>이전</button>
+       <select aria-label="사례 페이지" value={shown} onChange={e=>go(+e.target.value)}>{Array.from({length:total},(_,i)=><option key={i} value={i+1}>{i+1} / {total}쪽</option>)}</select>
+       <button disabled={shown>=total} onClick={()=>go(shown+1)}>다음</button>
+     </div>
+   </div>
+   <small>이 기기에서 분석하며 원본은 업로드하지 않습니다. 대상이 정면에 크게 보이는 사진을 고르세요.</small>
+   {!visible.length&&<p className="scan-empty">일치하는 사진이 없습니다. 분류나 검색어를 바꿔 보세요.</p>}
+   <div className="scan-gallery" key={JSON.stringify([group,search,sort,shown])}>{visible.map(c=><button key={c.post} onClick={()=>open(c)}>
+    <img src={sourceOf(c)} alt={c.brand} loading="lazy" referrerPolicy="no-referrer" onError={e=>{e.currentTarget.alt='미리보기 불가 · '+c.brand}}/><b title={c.brand}>{c.brand}</b><small>{c.group} · 자동 변환 ↗</small></button>)}</div>
   </>:<>
    <p className="scan-note" role="status">{current.brand} · {state}</p>
    <div className="scan-stage">

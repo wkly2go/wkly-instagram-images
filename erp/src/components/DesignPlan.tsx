@@ -123,7 +123,7 @@ export function DesignPlan({ project, base }: { project: DesignProject; base: De
   const [noteDraft, setNoteDraft] = useState<Pt | null>(null)
   const [tab, setTab] = useState<Tab>('sel')
   const [target, setTarget] = useState<Target>('wall')
-  const [photoOpen,showPhoto]=useState(false)
+  const [photoOpen,showPhoto]=useState(()=>new URLSearchParams(location.search).get('photo')==='1')
   const [placing, setPlacing] = useState<(LibraryFixture & { example?:Example }) | null>(null)
   const [preset, setPreset] = useState({ name: '', trade_code: '', unit: 'EA', w: '1200', d: '600', h: '900', measure: 'count' as PlanItem['measure'], section: '' })
   const [wallT, setWallT] = useState({ wall: 150, newwall: 100 })
@@ -712,7 +712,7 @@ export function DesignPlan({ project, base }: { project: DesignProject; base: De
         <div className="trial-actions">
           <b>{project.name} <small>{revision()? 'V'+revision() : '시작 도면'}</small></b>
           <button type="button" className="trial-primary scan-open" onClick={()=>showPhoto(true)} disabled={loading||loadFailed}>사진 → 2D·3D</button>
-          {photoOpen&&<Guard what="사진 모델링"><Suspense fallback={<span>사진 도구 준비 중…</span>}><PhotoStudio close={()=>showPhoto(false)} choose={e=>{setPlacing({...e,example:e,unit:'EA',measure:'count'});setTool('item');setNoteDraft(null);setTab('sel');if(layout==='3d')setLayout('split');showPhoto(false);revealCanvas();say('평면에서 모델을 놓을 위치를 누르세요.')}}/></Suspense></Guard>}
+          {photoOpen&&!loading&&!loadFailed&&<Guard what="사진 모델링"><Suspense fallback={<span>사진 도구 준비 중…</span>}><PhotoStudio close={()=>showPhoto(false)} choose={e=>{setPlacing({...e,example:e,unit:'EA',measure:'count'});setTool('item');setNoteDraft(null);setTab('sel');if(layout==='3d')setLayout('split');showPhoto(false);revealCanvas();say('평면에서 모델을 놓을 위치를 누르세요.')}}/></Suspense></Guard>}
           <Catalog choose={e=>{ setPlacing({ ...e,example:e,unit:'EA',measure:'count' });setTool('item');setNoteDraft(null);setTab('sel'); if(layout==='3d')setLayout('split');revealCanvas() }} />
           <button onClick={()=>setRenderOpen(true)} disabled={loading||loadFailed}>실사 렌더</button>
           <button onClick={()=>void reload(false)} disabled={dirty||loading}>팀 최신본</button>

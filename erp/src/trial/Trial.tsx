@@ -28,6 +28,7 @@ export function Trial(){
   },[])
   useEffect(()=>{const t=setTimeout(()=>say(''),4800);return ()=>clearTimeout(t)},[message])
   const changed=()=>{if(document.body.dataset.edited==='yes'){say('먼저 지금 저장을 누르거나 충돌을 해결하세요.');return true}return false}
+  const photos=new URLSearchParams(location.search).get('photo')==='1'
   if(!me)return <main className="trial-login"><form onSubmit={async e=>{
     e.preventDefault();const form=new FormData(e.currentTarget)
     load(true);error('')
@@ -38,12 +39,12 @@ export function Trial(){
   }}>
     <div className="wordmark">ARTERIOR <em>Studio</em></div>
     <div className="trial-tag">WKLY DESK &nbsp; / &nbsp; 직원 전용 시험판</div>
-    <h1>설계 협업실</h1>
-    <p>인트라넷 계정으로 로그인하세요. 로그인 후 상단의 ‘사진 → 2D·3D’에서 변환할 수 있습니다. 시험 도면은 활성 직원끼리 공유합니다.</p>
+    <h1>{photos?'사진 → 2D·3D':'설계 협업실'}</h1>
+    <p>인트라넷 계정으로 로그인하세요. {photos?'로그인하면 더위클리 사례 사진 목록이 열립니다.':'로그인 후 상단의 ‘사진 → 2D·3D’에서 변환할 수 있습니다.'} 시험 도면은 활성 직원끼리 공유합니다.</p>
     <label>회사 이메일<input name="email" type="email" autoComplete="username" placeholder="name@thewklyn.com" required/></label>
     <label>비밀번호<input name="password" type="password" autoComplete="current-password" required/></label>
     {err&&<p role="alert">{err}</p>}
-    <button disabled={loading}>{loading?'확인 중…':'시험 도면 열기  →'}</button>
+    <button disabled={loading}>{loading?'확인 중…':photos?'로그인하고 사진 고르기 →':'시험 도면 열기  →'}</button>
     <small>운영 견적·발주와 분리된 공간입니다. 가상 자료만 사용하세요.</small>
   </form></main>
   return <AppProvider me={me} profiles={[me]} toast={say} bump={bump} version={version} openQuick={()=>{}}>
