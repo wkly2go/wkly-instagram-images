@@ -244,7 +244,28 @@ Deno.serve(async req => {
     const caller = createClient(URL_, ANON, { global: { headers: { Authorization: authorization } }, auth: { persistSession: false } })
     const { data: admin } = await caller.rpc('is_admin')
     if (admin !== true) return json({ error: '관리자만 쓸 수 있습니다.' }, 403)
-    const body = (await req.json().catch(() => ({}))) as { action?: string }
+    const body = (await req.json().catch(() => ({}))) as { action?: string; user?: string; pass?: string; label?: string }
+    if (body.action === 'personal_add') {
+      // 대표 개인 네이버 메일 (2026-12-20) — 로그인만 확인하고 금고 'PA_<id>' 에 넣음 · 메일은 가져오지 않음(비서가 1:1 에서만 읽음)
+      const { data: who } = await caller.auth.getUser()
+      if (!who?.user?.id) return json({ error: '로그인이 필요합니다.' }, 401)
+      let user = String(body.user ?? '').trim().toLowerCase()
+      const pass = String(body.pass ?? '').trim()
+      if (!/^[a-z0-9._-]{3,40}(@naver\.com)?$/.test(user)) return json({ ok: false, error: '네이버 아이디(또는 아이디@naver.com)를 확인해 주세요.' })
+      if (pass.length < 8 || pass.length > 64 || /\s/.test(pass)) return json({ ok: false, error: '애플리케이션 비밀번호 형식을 확인해 주세요.' })
+      if (!user.includes('@')) user += '@naver.com'
+      try {
+        const imap = await connect(user.replace(/@naver\.com$/, ''), pass)
+        try { await imap.cmd('LOGOUT') } catch { /* ignore */ }
+        imap.close()
+      } catch (e) {
+        const msg = (e instanceof Error ? e.message : String(e)).replace(pass, '***')
+        return json({ ok: false, error: `네이버 로그인 실패: ${msg} — 네이버 메일 › 환경설정 › POP3/IMAP 사용함, 2단계 인증의 애플리케이션 비밀번호인지 확인해 주세요.` })
+      }
+      const { data: id, error } = await sb.rpc('personal_account_save', { p_owner: who.user.id, p_provider: 'naver', p_email: user, p_label: (body.label ?? '').slice(0, 30) || null, p_secret: pass, p_scopes: 'imap-read' })
+      if (error) return json({ ok: false, error: error.message })
+      return json({ ok: true, id, account: user })
+    }
     if (body.action === 'test') {
       const [user, pass] = await Promise.all([secret('NAVER_MAIL_USER'), secret('NAVER_MAIL_APP_PASSWORD')])
       if (!user || !pass) return json({ ok: false, error: '아이디와 애플리케이션 비밀번호를 먼저 넣어 주세요.' })
