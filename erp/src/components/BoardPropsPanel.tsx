@@ -1,9 +1,9 @@
 // 화이트보드 오른쪽 속성 패널 — 피그마 차례 그대로: 정렬 · 위치 · 레이아웃 · 외형 · 글씨체 · 채우기 · 외곽선
 // (2026-11-29 대표 '피그마와 동일한 사용자 환경을 만들어' · 계산은 lib/boardProps.ts)
-import { AlignCenter, AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignLeft, AlignRight, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround, SlidersHorizontal, Columns3, Rows3 } from 'lucide-react'
+import { AlignCenter, AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignLeft, AlignRight, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround, List, SlidersHorizontal, Columns3, Rows3 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { BOARD_FONT } from '../lib/boardFonts'
-import { FONT_SIZES, alignTo, angleOf, boxOf, distribute, editable, fontSizeOf, gapOf, isColor, moveTo, resizeTo, rotateTo, setFontSize, setShapeStyle, setTextStyle, stack, styleOf, type Align, type PEl } from '../lib/boardProps'
+import { FONT_SIZES, alignTo, angleOf, boxOf, bulletOf, toggleBullets, distribute, editable, fontSizeOf, gapOf, isColor, moveTo, resizeTo, rotateTo, setFontSize, setShapeStyle, setTextStyle, stack, styleOf, type Align, type PEl } from '../lib/boardProps'
 
 type Edit = (fn: (els: readonly PEl[], ids: readonly string[]) => readonly PEl[]) => void
 const FAMILIES: { id: number; name: string }[] = [
@@ -104,6 +104,7 @@ export function BoardPropsPanel({ all, ids, selKey, frame, edit, more, onMore }:
             {([['left', '왼쪽 정렬', <AlignLeft size={14} key="l" />], ['center', '가운데 정렬', <AlignCenter size={14} key="c" />], ['right', '오른쪽 정렬', <AlignRight size={14} key="r" />]] as const).map(([how, title, icon]) => (
               <button key={how} type="button" className={`icon-btn${st.textAlign === how ? ' on' : ''}`} title={title} aria-label={title} aria-pressed={st.textAlign === how} onClick={() => edit((els, s) => setTextStyle(els, s, { textAlign: how }))}>{icon}</button>
             ))}
+            {(() => { const on = bulletOf(all, ids) === true; return <button type="button" className={`icon-btn${on ? ' on' : ''}`} title={on ? '글머리 빼기' : '글머리 기호 (· ) — 줄마다 앞에 붙임 · 다시 누르면 뺌'} aria-label="글머리 기호" aria-pressed={on} onClick={() => edit((els, s) => toggleBullets(els, s))}><List size={14} /></button> })()}
           </span>
         </div>
         <h6>글자 색</h6>

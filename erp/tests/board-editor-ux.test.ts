@@ -49,7 +49,7 @@ test('편집기: 단추를 누른 뒤 초점을 판으로 · 미리보기는 내
   const core = src('components/BoardEditorCore.tsx')
   assert.match(core, /onClick=\{backToCanvas\}/)
   assert.match(core, /if \(e\.detail === 0\) return/)                       // 키보드로 누른 단추는 초점을 옮기지 않음
-  assert.match(core, /\.slide-insert, \.board-figma, \.slide-present/)       // 우리 창이 열려 있으면 그대로
+  assert.match(core, /\.slide-insert:not\(\[hidden\]\), \.board-figma, \.slide-present/)       // 우리 창이 열려 있으면 그대로
   assert.match(core, /const frames = pageList\(els as never as PageBox\[\]\)/) // 섹션은 PDF 쪽으로 세지 않음
   const panel = src('components/SlidePanel.tsx')
   assert.match(panel, /\.rev \?\? /)

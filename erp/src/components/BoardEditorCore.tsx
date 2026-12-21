@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Excalidraw, MainMenu, exportToBlob, exportToSvg } from '@excalidraw/excalidraw'
 import '@excalidraw/excalidraw/index.css'
 import { convertToExcalidrawElements } from '@excalidraw/excalidraw'
-import { ArrowLeft, LibraryBig, Frame, LayoutPanelTop, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Download, FileDown, FileUp, Figma, FolderUp, Link2, Map as MapIcon, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, Plus, Presentation, Upload, Users, X } from 'lucide-react'
+import { ArrowLeft, LibraryBig, Frame, LayoutPanelTop, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Download, FileDown, FileUp, Figma, FolderUp, Link2, Map as MapIcon, Mic, SquarePlus, Wrench, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, Plus, Presentation, Upload, Users, X } from 'lucide-react'
 import { Link } from '../lib/router'
 import { boardFilePath, boardLink, boardTitle, driveFileName, copyText, mergeElements, pool, saveDelay, sceneForSave, sceneSignature, EMBED_OK, type BoardElement, type BoardFileRef, type BoardScene } from '../lib/board'
 import type { BoardApi, BoardLive, BoardPeer, ProjectBoard } from '../lib/boardApi'
@@ -30,6 +30,7 @@ import { BOARD_FONT, installBoardFonts, svgFontsForFigma } from '../lib/boardFon
 import { arrangeSlides, cloneSlide, documentToSlides, imageSlide, moveAfter, placeSlides, removeSlide, shiftOrder, slidesToContent, type SEl, type SlideSpec } from '../lib/slideMaker'
 import { fileTitle, readSlideImage, readSlideText, sizeLabel, slideFileKind } from '../lib/slideFiles'
 import { SlideInsert } from './SlideInsert'
+import { BoardMeeting, type MeetingSource } from './BoardMeeting'
 import { SlidePanel, SlidePresent } from './SlidePanel'
 import '../pages/Board.css'
 
@@ -79,6 +80,8 @@ interface BoardEditorCoreProps {
   figmaSync?: FigmaSyncSource
   /** 드라이브에 저장 (팀원 화면만 넘김): 만든 PDF 를 그 프로젝트 드라이브에 올림 */
   saveToDrive?: (file: File, projectId: string) => Promise<void>
+  /** 회의 녹음 → 드라이브 03.회의록 · 결재 회의록 (팀원 화면만 넘김 · 2026-12-21) */
+  meeting?: MeetingSource
 }
 
 /** 휴대폰으로 보는 폭 (Board.css 의 휴대폰 규칙과 같은 값) */
@@ -87,7 +90,7 @@ const PHONE_MQ = '(max-width: 640px)'
 const frameEls = (skeleton: readonly unknown[], opts?: { regenerateIds: boolean }) =>
   keepFrameBoxes(convertToExcalidrawElements(skeleton as never, opts as never), skeleton) as ReturnType<typeof convertToExcalidrawElements>
 
-export default function BoardEditorCore({ id, embedded = false, onClose, api, me, toast, guest = false, readOnly = false, figma, figmaSync, saveToDrive }: BoardEditorCoreProps) {
+export default function BoardEditorCore({ id, embedded = false, onClose, api, me, toast, guest = false, readOnly = false, figma, figmaSync, saveToDrive, meeting }: BoardEditorCoreProps) {
   const wrap = useRef<HTMLDivElement>(null)
   // 태블릿 세로(터치 · 폭 1024px 이하)는 넓게 펼친 채로 시작 — 왼쪽 메뉴 · 슬라이드 목록을 빼면 그리기 판이 360px 남짓이었음 (단추로 되돌림)
   const [full, setFull] = useState(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 1024px) and (pointer: coarse)').matches)
@@ -129,6 +132,10 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
   const peersRef = useRef<BoardPeer[]>([])
   const fitted = useRef(false)
   const [insertOpen, setInsertOpen] = useState(false)
+  // 회의 녹음 창 (녹음 중에는 창을 닫아도 붙어 있음 — recLive 가 머리 줄 마이크에 빨간 점)
+  const [meetOpen, setMeetOpen] = useState(false)
+  const [meetMounted, setMeetMounted] = useState(false)
+  const [recLive, setRecLive] = useState(false)
   const [present, setPresent] = useState<number | null>(null)
   const lastPage = useRef<string | null>(null)
   /** 휴대폰의 '앞 · 다음 슬라이드' 단추가 보여 주는 지금 슬라이드 */
@@ -683,7 +690,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
       const a = document.activeElement
       if (a && a !== document.body && a !== btn && !btn.contains(a)) return
       // 우리 창(슬라이드 넣기 · 피그마 · 발표)이나 화면 전체 창이 열려 있으면 그대로 — Excalidraw 는 색 고르기 칸에도 dialog 표시를 달아 두므로 이름으로 가림
-      if (wrap.current?.querySelector('.slide-insert, .board-figma, .slide-present') || document.querySelector('.scrim')) return
+      if (wrap.current?.querySelector('.slide-insert:not([hidden]), .board-figma, .slide-present') || document.querySelector('.scrim')) return
       wrap.current?.querySelector<HTMLElement>('.excalidraw-container')?.focus({ preventScroll: true })
     }, 0)
   }
@@ -1259,23 +1266,24 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
         {!embedded && (board?.project_id ? <Link to={`/projects?id=${board.project_id}`} className="board-back" title="프로젝트로" aria-label="프로젝트로"><ArrowLeft size={14} />{!phone && ' 프로젝트'}</Link> : <Link to="/boards" className="board-back" title="화이트보드 목록으로" aria-label="화이트보드 목록으로"><ArrowLeft size={14} />{!phone && ' 화이트보드'}</Link>)}
         <input className="board-title" value={title} maxLength={60} aria-label="보드 이름" onChange={e => setTitle(e.target.value)} onBlur={() => void rename()} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} disabled={!board || guest} />
         <span className={`board-state s-${state.replace(/\s/g, '')}`} role="status">{state}</span>
-        {(!guest || others.length > 0) && <span className="board-peers" title={others.map(p => p.name).join(', ')}><Users size={13} /> {others.length ? `${others.map(p => p.name).join(' · ')} 함께 보는 중` : '혼자 보는 중'}</span>}
+        {(!guest || others.length > 0) && <span className="board-peers" title={others.length ? `${others.map(p => p.name).join(' · ')} 함께 보는 중` : '혼자 보는 중'} aria-label={others.length ? `${others.length}명 함께 보는 중` : '혼자 보는 중'}><Users size={13} />{others.length > 0 && ` ${others.length + 1}`}</span>}
         {!readOnly && <>
           <span className="board-make" role="group" aria-label="만들기">
           <button type="button" className="btn btn-primary btn-sm" onClick={() => setInsertOpen(v => !v)} disabled={!board} aria-expanded={insertOpen} title="틀(회의록 · 제목 + 본문 · 두 칸 …)을 골라 글을 적고 슬라이드로 넣기 · 개요를 붙여 넣으면 여러 장"><Plus size={13} /> 슬라이드 넣기</button>
-          <button type="button" className="btn btn-outline btn-sm" onClick={() => addPage(pageKind)} disabled={!board} title="빈 페이지 한 장을 마지막 페이지 옆에 놓음 (PDF · PPT 한 장)">빈 {PAGE_SIZES[pageKind].name === 'A4' ? '페이지' : '슬라이드'}</button>
+          <button type="button" className="icon-btn board-ib" onClick={() => addPage(pageKind)} disabled={!board} title={`빈 ${PAGE_SIZES[pageKind].name === 'A4' ? '페이지' : '슬라이드'} — 마지막 페이지 옆에 한 장 (PDF · PPT 한 장)`} aria-label={`빈 ${PAGE_SIZES[pageKind].name === 'A4' ? '페이지' : '슬라이드'} 넣기`}><SquarePlus size={14} /></button>
           <select value={pageKind} onChange={e => setPageKind(e.target.value as PageKind)} aria-label="새 페이지 크기" title="새 페이지 크기">
-            {(Object.keys(PAGE_SIZES) as PageKind[]).map(k => <option key={k} value={k}>{PAGE_SIZES[k].label}</option>)}
+            {(Object.keys(PAGE_SIZES) as PageKind[]).map(k => <option key={k} value={k}>{PAGE_SIZES[k].label.replace('슬라이드 ', '')}</option>)}
           </select>
-          <button type="button" className="btn btn-outline btn-sm" onClick={() => anyIn.current?.click()} disabled={!board || !!busy} title="어떤 파일이든 슬라이드로 — PDF · PPT · 사진 · 워드 · 한글 · 엑셀 · 글 (여러 개 · 보드에 끌어다 놓아도 됨)"><FileUp size={13} /> {busy || '파일 넣기'}</button>
-          <button type="button" className="btn btn-outline btn-sm" onClick={drawFrame} title="프레임 그리기 — 끌어서 원하는 크기로 (PDF · PPT 한 장이 됨)"><Frame size={13} /> 프레임</button>
-          <button type="button" className="btn btn-outline btn-sm" onClick={addSection} title="섹션 — 고른 것들을 이름 있는 색 구역으로 묶음 (고른 것이 없으면 빈 구역)"><LayoutPanelTop size={13} /> 섹션</button>
+          <button type="button" className="icon-btn board-ib" onClick={() => anyIn.current?.click()} disabled={!board || !!busy} title="파일 넣기 — 어떤 파일이든 슬라이드로: PDF · PPT · 사진 · 워드 · 한글 · 엑셀 · 글 (여러 개 · 보드에 끌어다 놓아도 됨)" aria-label="파일 넣기"><FileUp size={14} />{busy && <span className="board-ib-t">{busy}</span>}</button>
+          <button type="button" className="icon-btn board-ib" onClick={drawFrame} title="프레임 그리기 — 끌어서 원하는 크기로 (PDF · PPT 한 장이 됨)" aria-label="프레임 그리기"><Frame size={14} /></button>
+          <button type="button" className="icon-btn board-ib" onClick={addSection} title="섹션 — 고른 것들을 이름 있는 색 구역으로 묶음 (고른 것이 없으면 빈 구역)" aria-label="섹션 만들기"><LayoutPanelTop size={14} /></button>
+          <button type="button" className={`icon-btn board-ib board-recbtn${meetOpen ? ' on' : ''}${recLive ? ' live' : ''}`} onClick={() => { setMeetMounted(true); setMeetOpen(v => !v) }} disabled={!board} aria-expanded={meetOpen} title="회의 녹음 — 녹음 · 받아쓰기 → 드라이브 03.회의록 저장 · 회의록 슬라이드 · 결재 회의록" aria-label="회의 녹음"><Mic size={14} />{recLive && <i className="board-rec-dot" aria-hidden="true" />}</button>
           </span>
         </>}
-        <button type="button" className={`btn btn-outline btn-sm board-slidesbtn${slidesOn ? ' on' : ''}`} onClick={() => toggleSlides(!slidesOn)} aria-pressed={slidesOn} title={slidesOn ? '슬라이드 목록 닫기' : '슬라이드 목록 — 순서 · 복제 · 지우기 · 발표 (파워포인트 왼쪽 칸처럼)'}><Presentation size={13} /> 슬라이드 {pages.length || ''}</button>
-        <button type="button" className={`btn btn-outline btn-sm board-toolsbtn${toolsOn ? ' on' : ''}`} onClick={() => toggleTools(!toolsOn)} aria-expanded={toolsOn} title={toolsOn ? '도구 줄 · 전체 보기 지도 접기' : '페이지 · 내보내기 · 피그마 · 전체 보기 지도 펼치기'}>{toolsOn ? <ChevronUp size={13} /> : <ChevronDown size={13} />} 도구</button>
-        {figmaSync && !readOnly && board && <button type="button" className={`btn btn-outline btn-sm board-flinkbtn${Object.keys(linkPending).length ? ' pending' : ''}`} onClick={() => setLinksOpen(v => !v)} aria-expanded={linksOpen} title={links.length ? `이어 둔 피그마 페이지 ${links.length}개 — ${liveCount(links) ? '보드를 열어 둔 동안 15초쯤마다 살펴 바뀌면 바로 맞춤' : '피그마가 바뀌면 알림'}${Object.keys(linkPending).length ? ' (피그마가 바뀜)' : ''}` : '피그마 페이지를 이 보드에 이어 두고, 피그마가 바뀌면 보드를 맞춤'}><Figma size={13} /> 피그마 연결{links.length ? ` ${links.length}` : ''}{liveCount(links) > 0 && <span className="board-flink-live">실시간</span>}{Object.keys(linkPending).length > 0 && <i className="board-flink-dot" aria-hidden="true" />}</button>}
-        {!guest && board && <button type="button" className="btn btn-outline btn-sm board-linkbtn" onClick={() => void copyLink()} title="이 보드 주소 복사 — AI 에게 붙여 주면 이 보드를 찾아 고칩니다"><Link2 size={13} /> 주소 복사</button>}
+        <button type="button" className={`icon-btn board-ib board-slidesbtn${slidesOn ? ' on' : ''}`} onClick={() => toggleSlides(!slidesOn)} aria-pressed={slidesOn} title={slidesOn ? '슬라이드 목록 닫기' : '슬라이드 목록 — 순서 · 복제 · 지우기 · 발표 (파워포인트 왼쪽 칸처럼)'} aria-label="슬라이드 목록"><Presentation size={14} />{pages.length > 0 && <span className="board-ib-t">{pages.length}</span>}</button>
+        <button type="button" className={`icon-btn board-ib board-toolsbtn${toolsOn ? ' on' : ''}`} onClick={() => toggleTools(!toolsOn)} aria-expanded={toolsOn} title={toolsOn ? '도구 줄 · 전체 보기 지도 접기' : '도구 — 페이지 · 내보내기 · 피그마 · 전체 보기 지도 펼치기'} aria-label="도구"><Wrench size={14} />{toolsOn ? <ChevronUp size={11} /> : <ChevronDown size={11} />}</button>
+        {figmaSync && !readOnly && board && <button type="button" aria-label="피그마 연결" className={`icon-btn board-ib board-flinkbtn${Object.keys(linkPending).length ? ' pending' : ''}`} onClick={() => setLinksOpen(v => !v)} aria-expanded={linksOpen} title={links.length ? `이어 둔 피그마 페이지 ${links.length}개 — ${liveCount(links) ? '보드를 열어 둔 동안 15초쯤마다 살펴 바뀌면 바로 맞춤' : '피그마가 바뀌면 알림'}${Object.keys(linkPending).length ? ' (피그마가 바뀜)' : ''}` : '피그마 페이지를 이 보드에 이어 두고, 피그마가 바뀌면 보드를 맞춤'}><Figma size={14} />{links.length > 0 && <span className="board-ib-t">{links.length}</span>}{liveCount(links) > 0 && <span className="board-flink-live">실시간</span>}{Object.keys(linkPending).length > 0 && <i className="board-flink-dot" aria-hidden="true" />}</button>}
+        {!guest && board && <button type="button" className="icon-btn board-ib board-linkbtn" onClick={() => void copyLink()} title="주소 복사 — AI 에게 붙여 주면 이 보드를 찾아 고칩니다" aria-label="보드 주소 복사"><Link2 size={14} /></button>}
         {board && <button type="button" className={`icon-btn board-mapbtn${mapOn ? ' on' : ''}`} onClick={() => toggleMap(!mapOn)} title={mapOn ? '전체 보기 지도 숨기기' : '전체 보기 지도 — 보드 전체에서 지금 위치를 보고 눌러서 이동'} aria-label="전체 보기 지도" aria-pressed={mapOn}><MapIcon size={14} /></button>}
         {isFull && !phone && (navEdge > 0 || navHidden) && <button type="button" className="icon-btn board-navbtn" onClick={toggleNav} title={navHidden ? '왼쪽 메뉴 보이기' : '왼쪽 메뉴 숨기기 (최대 크기)'} aria-label={navHidden ? '왼쪽 메뉴 보이기' : '왼쪽 메뉴 숨기기'} aria-pressed={navHidden}>{navHidden ? <PanelLeftOpen size={14} /> : <PanelLeftClose size={14} />}</button>}
         {!phone && <button type="button" className="icon-btn board-full" onClick={toggleFull} title={full ? '넓게 펼치기 끝' : '넓게 펼치기 (왼쪽 메뉴는 그대로)'} aria-label={full ? '넓게 펼치기 끝' : '넓게 펼치기'}>{full ? <Minimize2 size={14} /> : <Maximize2 size={14} />}</button>}
@@ -1342,6 +1350,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
       <input ref={pptIn} type="file" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation" hidden onChange={e => void importPptx(e.target.files?.[0])} />
       <input ref={pdfIn} type="file" accept=".pdf,application/pdf" hidden onChange={e => void importPdf(e.target.files?.[0])} />
       <input ref={anyIn} type="file" multiple hidden onChange={e => void importFiles([...(e.target.files ?? [])])} />
+      {meetMounted && board && !readOnly && !guest && <BoardMeeting boardId={board.id} projectId={board.project_id ?? null} boardTitle={board.title} source={meeting} hidden={!meetOpen} onClose={() => setMeetOpen(false)} onLive={setRecLive} onSlides={specs => insertSlides(specs, 'slide', 'end')} toast={toast} />}
       {insertOpen && !readOnly && <SlideInsert defaultKind={pageKind} hasCurrent={pages.length > 0} onClose={() => setInsertOpen(false)} onInsert={(specs, kind, after) => void insertSlides(specs, kind, after)} />}
       {present !== null && <SlidePresent count={presentList.current.length} start={present} render={renderPresent} onClose={closePresent} />}
       {linksOpen && board && figmaSync && !readOnly && <BoardFigmaLinks links={links} pending={linkPending} busy={linkBusy} outline={figmaSync.outline}

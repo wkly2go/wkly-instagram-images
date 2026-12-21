@@ -11,6 +11,12 @@ export type SubmitKind = (typeof SUBMIT_KINDS)[number]
 export const TALK_DIR = '01.협의자료'
 export const CONTRACT_DIR = '04.계약서'
 export const SENT_DIR = '02.발신'
+/** 회의 녹음 · 회의록 (2026-12-21 대표 '회의록 작성을 위한 저장 기능과 녹음 기능') — 01.협의자료/03.회의록/<YYMMDD>_회의 */
+export const MEETING_DIR = '03.회의록'
+/** 회의 자리 (프로젝트 폴더 아래) — day = YYYYMMDD (한국 날짜) */
+export const meetingDirs = (day: string): string[] => [TALK_DIR, MEETING_DIR, `${day.slice(2)}_회의`]
+/** 회의 자리에 올릴 수 있는 것: 녹음(소리 · 웹 녹음은 video/webm 으로 오기도 함) · 받아쓴 글 */
+export const meetingFileOk = (mime: string) => /^(audio\/|video\/(webm|mp4)|text\/plain)/.test(mime)
 
 /** 폴더 이름 비교 열쇠 — 맥에서 만든 폴더(풀어쓴 한글 NFD) · '02. 발신' 처럼 빈칸이 끼어도 같은 폴더 */
 export const folderKey = (name: string) => name.normalize('NFC').replace(/\s+/g, '').toLowerCase()

@@ -4,6 +4,7 @@ import { useMemo } from 'react'
 import { useApp } from '../lib/app'
 import BoardEditorCore from './BoardEditorCore'
 import { BoardFigmaImport } from './BoardFigmaImport'
+import type { MeetingSource } from './BoardMeeting'
 
 export default function BoardEditor({ id, embedded = false, onClose }: { id: string; embedded?: boolean; onClose?: () => void }) {
   const { api, me, toast } = useApp()
@@ -14,7 +15,22 @@ export default function BoardEditor({ id, embedded = false, onClose }: { id: str
     const g = await uploadLarge('', file, s.folder_id, async () => s.url)
     await api.inboxUploadDone(projectId, { file_id: g.id, folder_id: s.folder_id, kind: s.kind, name: file.name })
   }
+  // 회의 녹음 (2026-12-21): 녹음 · 받아쓴 글 · 회의록 글 → 프로젝트 드라이브 01.협의자료/03.회의록/<YYMMDD>_회의 (새 파일만) · 회의록은 보고 · 결재 '회의록'으로
+  const meeting = useMemo<MeetingSource>(() => ({
+    async upload(file, projectId, day) {
+      const s = await api.meetingUploadStart(projectId, { name: file.name, mime: file.type || 'application/octet-stream', size: file.size, day })
+      if (!s) return null
+      const { uploadLarge } = await import('../lib/gdrive')
+      const g = await uploadLarge('', file, s.folder_id, async () => s.url)
+      // 우리가 올린 것 — 드라이브 자동 정리가 수신 자료로 다시 올리지 않게 기록
+      if (g.id) await api.submitDocDone(projectId, { file_id: g.id, folder_id: s.folder_id }).catch(() => null)
+      return { url: g.webViewLink ?? (g.id ? `https://drive.google.com/file/d/${g.id}/view` : ''), folderUrl: `https://drive.google.com/drive/folders/${s.folder_id}`, path: s.path }
+    },
+    async saveMinutes(p) {
+      await api.createApproval({ kind: '회의록', title: p.title, content: p.content, approver_id: null, target_id: null, amount: null, payload: { project_id: p.projectId, board_id: p.boardId } as never })
+    },
+  }), [api])
   // 피그마 페이지 연결: 피그마는 읽기만(주소로 프레임 목록 · 요소 · 바뀐 시각)
   const figmaSync = useMemo(() => ({ outline: (url: string) => api.figmaOutline(url), content: (url: string, ids: string[], have?: string[]) => api.figmaContentByUrl(url, ids, have), probe: (keys: string[]) => api.figmaProbe(keys) }), [api])
-  return <BoardEditorCore id={id} embedded={embedded} onClose={onClose} api={api} me={{ id: me.id, name: me.name }} toast={toast} figma={p => <BoardFigmaImport {...p} />} figmaSync={figmaSync} saveToDrive={saveToDrive} />
+  return <BoardEditorCore id={id} embedded={embedded} onClose={onClose} api={api} me={{ id: me.id, name: me.name }} toast={toast} figma={p => <BoardFigmaImport {...p} />} figmaSync={figmaSync} saveToDrive={saveToDrive} meeting={meeting} />
 }
