@@ -74,3 +74,26 @@
   .lp-grid > .lp-money:nth-child(12)::before { content: '입금'; }
   :is(#_#_#_#_, .lp) input.lp-in.num[aria-label$='일수'] { text-align: left; }
 }
+
+/* 인력사무소 입금 한 건 (2026-12-21) — 머리: 업체 · 은행 · 계좌 · 예금주 · 입금 예정일 · 입금 · 입금 합계 (좁으면 다음 줄로) */
+.lp-agency { margin-top: 6px; border-top: 2px solid var(--ink-strong); }
+.lp-ahead { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 6px 4px; background: color-mix(in srgb, var(--ink-soft) 18%, transparent); border-bottom: 1px solid var(--v8-line); }
+.lp-atitle { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+.lp-atitle b { color: var(--tx-title); font-weight: 600; }
+.lp-atitle span { color: var(--tx-sub); }
+.lp-af { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.lp-af > span { color: var(--tx-sub); white-space: nowrap; }
+:is(#_#_#_#_, .lp) .lp-af .lp-in { width: 96px; }
+:is(#_#_#_#_, .lp) .lp-af-name .lp-in { width: 104px; }
+:is(#_#_#_#_, .lp) .lp-af-no .lp-in { width: 190px; font-family: var(--mono); }
+:is(#_#_#_#_, .lp) .lp-af-date .lp-in { width: 124px; }
+.lp-af-chk { gap: 6px; cursor: pointer; }
+:is(#_#_#_#_, .lp) .lp-ahead :is(input, select).lp-in { border-color: var(--fx-stroke) !important; background: var(--nm-face) !important; }
+:is(#_#_#_#_, .lp) .lp-ahead input.lp-in.lp-need { border-color: var(--red) !important; }
+.lp-copy { display: inline-flex; padding: 2px; border: 0; background: none; color: var(--tx-sub); cursor: pointer; }
+.lp-copy:hover { color: var(--tx-title); }
+.lp-atotal { margin-left: auto; display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+.lp-atotal > span { color: var(--tx-sub); }
+.lp-ahead .lp-x { white-space: nowrap; }
+.lp-agency.is-paid .lp-ahead .lp-in { color: var(--tx-sub); }
+.lp-worker .lp-dot { text-align: center; }

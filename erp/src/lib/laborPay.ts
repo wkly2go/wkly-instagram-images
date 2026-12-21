@@ -89,7 +89,7 @@ export const hasRrn = (s: string) => RRN_RE.test(s)
 /** 결제 한 건의 노무비 정보 (예전에 금액만 적은 줄은 null) */
 export function laborOf(p: Pick<Payment, 'labor'>): LaborInfo | null {
   const l = p.labor as Partial<LaborInfo> | null | undefined
-  if (!l || typeof l !== 'object' || (l.kind !== '일용' && l.kind !== '사업')) return null
+  if (!l || typeof l !== 'object' || (l as { mode?: string }).mode === 'agency' || (l.kind !== '일용' && l.kind !== '사업')) return null
   const input: LaborInput = { kind: l.kind, dates: String(l.dates ?? ''), job: String(l.job ?? ''), days: int(l.days), rate: int(l.rate), other: int(l.other), misc: int(l.misc), agency: String(l.agency ?? '') }
   return { ...input, ...laborCalc(input) }
 }
@@ -104,6 +104,57 @@ export const laborTitle = (l: LaborInput) => [l.job.trim() || (l.kind === '사�
 export function laborPatch(i: LaborInput): Partial<Payment> {
   const info = laborInfo(i)
   return { labor: info, amount: info.total, vat: 0, contract_type: contractOf(i.kind), tax_invoice: '해당 없음', title: laborTitle(i) }
+}
+
+// ───────── 인력사무소 대행 (2026-12-21 대표 '노무비 합산해서 인력업체에 입금 · 어디 업체 · 계좌 기록하고 결제 올릴 수 있게') ─────────
+//  인력사무소가 대행하면 실제로 돈이 나가는 곳은 인력사무소 한 곳 → 결제(payments) 한 건 = 인력사무소 입금
+//  (payee = 인력사무소 · 계좌 = 인력사무소 계좌 · amount = 사람들 입금액 합계). 사람마다 공제 명세는 그 결제의 labor.workers 에.
+//  그래서 결제 대장 · 장부 · 이번 주 지급은 다른 업체 결제처럼 '인력사무소 한 줄'로 보이고 돈이 두 번 잡히지 않음.
+
+export interface Worker extends LaborInfo {
+  /** 줄 구분용 (화면이 만듦) */
+  id: string
+  name: string
+}
+export interface AgencyLabor {
+  mode: 'agency'
+  agency: string
+  workers: Worker[]
+}
+
+const wid = () => Math.random().toString(36).slice(2, 10)
+
+/** 사람 한 명 (적은 값 → 계산까지) */
+export function makeWorker(name: string, i: LaborInput, id = wid()): Worker {
+  return { ...laborInfo({ ...i, agency: '' }), id, name: name.trim() }
+}
+
+/** 인력사무소 대행 결제면 그 명세 (공제는 지금 규칙으로 다시 계산) */
+export function agencyOf(p: Pick<Payment, 'labor' | 'payee'>): AgencyLabor | null {
+  const l = p.labor as Partial<AgencyLabor> | null | undefined
+  if (!l || typeof l !== 'object' || l.mode !== 'agency') return null
+  const workers = (Array.isArray(l.workers) ? l.workers : []).map(w => {
+    const x = w as Partial<Worker>
+    const input: LaborInput = { kind: x.kind === '사업' ? '사업' : '일용', dates: String(x.dates ?? ''), job: String(x.job ?? ''), days: int(x.days), rate: int(x.rate), other: int(x.other), misc: int(x.misc), agency: '' }
+    return makeWorker(String(x.name ?? ''), input, String(x.id ?? wid()))
+  })
+  return { mode: 'agency', agency: String(l.agency ?? p.payee ?? ''), workers }
+}
+
+/** 인력사무소 결제 칸 (금액 = 사람들 입금액 합계) */
+export function agencyPatch(agency: string, workers: Worker[]): Partial<Payment> {
+  const name = agencyName(agency)
+  const total = workers.reduce((n, w) => n + w.total, 0)
+  const kinds = new Set(workers.map(w => w.kind))
+  return {
+    labor: { mode: 'agency', agency: name, workers } satisfies AgencyLabor,
+    payee: name,
+    amount: total,
+    vat: 0,
+    contract_type: kinds.size === 1 && kinds.has('사업') ? '사업소득(3.3%)' : '일용근로',
+    tax_invoice: '해당 없음',
+    title: `${name} 노무비 ${workers.length}명`,
+  }
 }
 
 /** 일용 일수가 회사 기준을 넘음 → 사업소득 전환 안내 */
@@ -122,8 +173,15 @@ export interface LaborRow {
   info: LaborInfo | null
   /** 지급 · 예정 날짜 (YYYY-MM-DD) — 집행일 */
   date: string
+  /** 사람 이름 (인력사무소 대행이면 명세의 이름) */
+  name: string
+  /** 이 사람 입금액 (대행이면 명세의 입금액 · 아니면 결제 금액) */
+  amount: number
+  paid: boolean
+  /** 대행 인력사무소 (직접 지급이면 '') */
+  agency: string
+  key: string
 }
-
 export const laborDate = (p: Payment) => p.paid_date ?? p.due_date ?? p.requested_date ?? p.created_at.slice(0, 10)
 
 export interface LaborSum {
@@ -145,8 +203,8 @@ export function sumRows(rows: LaborRow[]): LaborSum {
   const s: LaborSum = { n: 0, days: 0, gross: 0, ins: 0, tax: 0, local: 0, other: 0, misc: 0, total: 0, paid: 0, legacy: 0 }
   for (const r of rows) {
     s.n++
-    s.total += r.p.amount
-    if (r.p.status === '완료' || r.p.paid_date) s.paid += r.p.amount
+    s.total += r.amount
+    if (r.paid) s.paid += r.amount
     if (!r.info) { s.legacy++; continue }
     s.days += r.info.days
     s.gross += r.info.gross
@@ -172,4 +230,14 @@ export function groupRows<K extends string>(rows: LaborRow[], key: (r: LaborRow)
 }
 
 /** 사람별 — 같은 이름(띄어쓰기 무시)을 한 사람으로 */
-export const personKey = (r: LaborRow) => (r.p.payee ?? '').replace(/\s+/g, '') || '이름 없음'
+export const personKey = (r: LaborRow) => r.name.replace(/\s+/g, '') || '이름 없음'
+
+/** 결제 한 건 → 모아 보기 줄 (대행 결제는 사람마다 한 줄) */
+export function rowsOfPayment(p: Payment): LaborRow[] {
+  const date = laborDate(p)
+  const paid = p.status === '완료' || !!p.paid_date
+  const a = agencyOf(p)
+  if (a) return a.workers.map(w => ({ p, info: { ...w, agency: a.agency }, date, name: w.name, amount: w.total, paid, agency: a.agency, key: `${p.id}:${w.id}` }))
+  const info = laborOf(p)
+  return [{ p, info, date, name: p.payee ?? '', amount: p.amount, paid, agency: info?.agency ?? '', key: p.id }]
+}
