@@ -1,7 +1,7 @@
 // 노무비 공제 계산 = 회사 근로자사업소득 엑셀 수식 (값은 엑셀을 LibreOffice 로 다시 계산한 결과)
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { agencyName, hasRrn, laborCalc, laborOf, laborPatch, laborTitle, shouldSwitch, sumRows, groupRows, personKey } from '../src/lib/laborPay.ts'
+import { agencyName, agencyOf, agencyPatch, makeWorker, rowsOfPayment, hasRrn, laborCalc, laborOf, laborPatch, laborTitle, shouldSwitch, sumRows, groupRows, personKey } from '../src/lib/laborPay.ts'
 import { classifyLaborFile, duplicateKey, laborRows, ledgerSheet, exportName } from '../src/lib/laborLedger.ts'
 
 const daily = (days: number, rate: number, other = 0, misc = 0) => laborCalc({ kind: '일용', days, rate, other, misc })
@@ -90,4 +90,28 @@ test('드라이브 02.근로자사업소득 파일 나누기', () => {
   assert.equal(classifyLaborFile('노무비_가민이태원 › 더좋은인력 › 근로자사업소득_가민_이태원_6월 1차_더좋은인력', '주)더좋은인력 통장사본.PNG').kind, '인력사무소 서류')
   assert.equal(classifyLaborFile('OLD', 'x.xlsx').kind, '예전 자료')
   assert.equal(duplicateKey('주)더좋은인력 통장사본 (1).PNG', '335853'), duplicateKey('주)더좋은인력 통장사본.PNG', '335853'))
+})
+
+test('인력사무소 입금 한 건: 금액 = 사람들 입금액 합계 · 모아 보기는 사람마다 한 줄', () => {
+  const w = (name: string, days: number, rate: number) => makeWorker(name, { kind: '일용', dates: '12/7-12/17', job: '일용', days, rate, other: 0, misc: 0, agency: '' })
+  const ws = [w('김태훈', 6, 170000), w('박남준', 4, 170000), w('정한주', 1, 120000)]
+  const patch = agencyPatch('*일가인력 위임', ws)
+  assert.equal(patch.payee, '일가인력')
+  assert.equal(patch.amount, 1010820 + 673880 + 118920)
+  assert.equal(patch.title, '일가인력 노무비 3명')
+  const p = pay({ ...patch, status: '완료', paid_date: '2026-12-21' })
+  assert.equal(laborOf(p), null)
+  const a = agencyOf(p)!
+  assert.equal(a.workers.length, 3)
+  assert.equal(a.workers[0].total, 1010820)
+  const rows = rowsOfPayment(p)
+  assert.deepEqual(rows.map(r => [r.name, r.amount, r.agency, r.paid]), [['김태훈', 1010820, '일가인력', true], ['박남준', 673880, '일가인력', true], ['정한주', 118920, '일가인력', true]])
+  const all = laborRows([p, pay({ ...laborPatch({ kind: '사업', dates: '', job: '목공', days: 1, rate: 100000, other: 0, misc: 0, agency: '' }), payee: '노성윤' })], new Set(['p1']))
+  assert.equal(all.length, 4)
+  const s = sumRows(all)
+  assert.equal(s.total, patch.amount! + 96700)
+  assert.equal(groupRows(all, r => r.agency || '직접').length, 2)
+  // 명세가 바뀌면 다시 계산 (저장된 계산값을 믿지 않음)
+  const tampered = pay({ labor: { mode: 'agency', agency: '일가인력', workers: [{ ...ws[0], total: 1 }] } })
+  assert.equal(agencyOf(tampered)!.workers[0].total, 1010820)
 })
