@@ -1,0 +1,55 @@
+/* 아트리어 근로자사업소득 관리 — 옆으로 밀지 않음: 칸이 좁으면 덜 쓰는 칸을 숨김 */
+.ll { container-type: inline-size; padding: 2px 2px 8px; }
+.ll-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.ll-tabs { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--v8-line); }
+.ll-tabs button { padding: 4px 10px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--tx-sub); font: inherit; cursor: pointer; white-space: nowrap; }
+.ll-tabs button.on { color: var(--tx-title); border-bottom-color: var(--ink-strong); font-weight: 600; }
+.ll-month { height: 28px; min-width: 120px; }
+.ll-tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); border-top: 2px solid var(--ink-strong); border-bottom: 1px solid var(--v8-line); margin-bottom: 10px; }
+.ll-tile { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; min-width: 0; }
+.ll-tile + .ll-tile { border-left: 1px solid var(--v8-line); }
+.ll-tile span { color: var(--tx-sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ll-tile b { font: 600 var(--fs-title) / 1.2 var(--mono); color: var(--tx-title); white-space: nowrap; }
+.ll-tile small { color: var(--tx-sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ll-legacy { grid-column: 1 / -1; margin: 0; padding: 4px 8px; color: var(--tx-sub); border-top: 1px solid var(--v8-line); }
+.ll-red { color: var(--red) !important; }
+.ll-warn { color: var(--red); font-style: normal; }
+.ll-sec { margin: 0 0 12px; }
+.ll-sec h4 { margin: 0 0 4px; font-size: var(--fs-sub); font-weight: 600; color: var(--tx-title); }
+.ll-sec h4 span { color: var(--tx-sub); font-weight: 400; margin-left: 4px; }
+.ll-table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+:is(#_, .ll-table) :is(th, td) { padding: 3px 6px; border-bottom: 1px solid var(--v8-line); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: top; background: none; }
+:is(#_, .ll-table) th { color: var(--tx-sub); font-weight: 400; border-bottom-color: var(--fx-stroke-strong); }
+:is(#_, .ll-table) .num { text-align: right; font-family: var(--mono); }
+:is(#_, .ll-table) tfoot td { border-top: 2px solid var(--ink-strong); border-bottom: 0; font-weight: 600; color: var(--tx-title); }
+:is(#_, .ll-table) tr.is-paid td { color: var(--tx-sub); }
+.ll-d { width: 56px; } .ll-proj { width: 22%; } .ll-n { width: 76px; } .ll-k { width: 128px; } .ll-m { width: 100px; } .ll-a { width: 84px; } .ll-c { width: 48px; }
+.ll-groups td:first-child { white-space: normal; }
+.ll-sub { color: var(--tx-sub); white-space: normal; }
+.ll-link { padding: 0; border: 0; background: none; color: var(--tx-title); font: inherit; text-align: left; cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ll-link:hover { text-decoration: underline; }
+.ll-empty, .ll-note { color: var(--tx-sub); margin: 8px 2px; }
+.ll-meta { color: var(--tx-sub); }
+.ll-files-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.ll-rule { border-left: 3px solid var(--ink-strong); padding: 4px 10px; margin-bottom: 10px; }
+.ll-rule ol { margin: 4px 0 0; padding-left: 18px; }
+.ll-rule li { margin: 2px 0; }
+.ll-rule code { font-family: var(--mono); }
+.ll-fgroup { display: grid; grid-template-columns: 180px 1fr; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--v8-line); }
+.ll-fname { font-weight: 600; color: var(--tx-title); }
+.ll-flist { display: flex; flex-wrap: wrap; gap: 4px 10px; min-width: 0; }
+.ll-file { padding: 0; border: 0; background: none; color: var(--tx-body); font: inherit; text-align: left; cursor: pointer; }
+.ll-file:hover { text-decoration: underline; }
+
+@container (max-width: 1100px) { .ll-a, .ll-c { display: none; } .ll-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } .ll-tile:nth-child(4) { border-left: 0; } .ll-tile:nth-child(n + 4) { border-top: 1px solid var(--v8-line); } }
+@container (max-width: 860px) { .ll-w, .ll-groups :is(th, td):nth-child(5) { display: none; } .ll-proj { width: 30%; } }
+@container (max-width: 640px) {
+  .ll-proj, .ll-k, .ll-g, .ll-groups :is(th, td):is(:nth-child(3), :nth-child(4)) { display: none; }
+  .ll-d { width: 58px; } .ll-n { width: auto; }
+  :is(#_, .ll-table) :is(th, td) { padding: 3px 4px; }
+  :is(#_, .ll-table) tfoot td:first-child { width: auto; }
+  .ll-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ll-tile:nth-child(odd) { border-left: 0; } .ll-tile:nth-child(n + 3) { border-top: 1px solid var(--v8-line); } .ll-tile:nth-child(4) { border-left: 1px solid var(--v8-line); }
+  .ll-fgroup { grid-template-columns: 1fr; }
+  .ll-m { width: 88px; }
+}

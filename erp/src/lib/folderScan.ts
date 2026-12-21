@@ -21,7 +21,7 @@ export const REFERENCE_RE = /운행기록부|경조사|매입장|매출장|잔�
 
 export type FileKind = '장부 자료' | '참고 자료' | '압축' | 'PDF' | '이미지' | '문서' | '프로그램' | '개인 자료' | '기타'
 export function fileKind(name: string, mime = ''): FileKind {
-  if (PRIVATE_RE.test(name)) return '개인 자료'
+  if (PRIVATE_RE.test(name.normalize('NFC'))) return '개인 자료'
   // 엑셀이지만 거래 내역이 아닌 표: 세무사 잔액 확인표 · 매입장 · 운행기록부 · 경조사비 · 카드 청구 요약 (2026-11-12 운행기록부를 거래로 잘못 읽은 일)
   if ((mime === SHEET_MIME || SHEET_RE.test(name)) && REFERENCE_RE.test(name)) return '참고 자료'
   if (mime === SHEET_MIME || SHEET_RE.test(name)) return '장부 자료'
@@ -55,7 +55,7 @@ export async function scanDriveFolder(token: string, rootIds: string[], maxDepth
     for (const f of list) {
       const here = path ? `${path} › ${f.name}` : f.name
       if (f.mimeType === FOLDER_MIME) {
-        if (PRIVATE_RE.test(f.name)) skippedFolders.push(here)
+        if (PRIVATE_RE.test(f.name.normalize('NFC'))) skippedFolders.push(here)
         else if (depth + 1 < maxDepth) queue.push({ id: f.id, path: here, depth: depth + 1 })
         continue
       }

@@ -1,8 +1,9 @@
 import './Projects.css'
-import { useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useState } from 'react'
 import { AlarmInput } from '../components/AlarmInput'
 import { ChevronDown, AlarmClock, ArrowLeft, Building2, CalendarDays, CalendarRange, GanttChart, LayoutDashboard, ListChecks, Network, Users, Wallet, Plus, CheckCircle2, CircleSlash, FolderOpen, Search, Mail, Copy } from 'lucide-react'
 import { ProjectMaterials } from '../components/ProjectMaterials'
+const LaborLedger = lazy(() => import('../components/LaborLedger').then(m => ({ default: m.LaborLedger })))
 import { SiteBody } from './Site'
 import { SiteLogsSection } from '../components/SiteLogs'
 import { ProjectDriveSection, useProjectFolderSync } from '../components/DriveFiles'
@@ -260,6 +261,8 @@ export default function Projects() {
                     {layout === 'cards' ? <ProjectCards projects={rows} tasks={data.tasks} /> : <ProjectBoard list={rows} data={data} loading={loading} onOpen={id => go({ id })} />}
                     {/* 이 자리에서 바로 만들기 (대표 지시 2026-10-23 "프로젝트를 열어서 바로 생성") */}
                     <QuickProject division={k} onCreated={id => go({ id })} onMore={() => setNewDiv(k)} />
+                    {/* 아트리어 근로자사업소득 관리 (2026-12-21) — 각 프로젝트 노무비가 저절로 모임 · 펼칠 때만 불러옴 */}
+                    {k === 'AR' && <LaborMgmt projects={data.projects.filter(p => projectBrand(p) === 'AR')} onOpen={id => go({ id })} />}
                   </section>
                 )
               })}
@@ -291,6 +294,17 @@ export default function Projects() {
       {newDiv && <ProjectForm key={`new-${newDiv}`} project={null} division={newDiv} clients={data.clients} onClose={() => setNewDiv(null)} onSaved={id => go({ id })} />}
       {assigning && <TaskAssignModal projects={data.projects} tasks={data.tasks} onClose={() => setAssigning(false)} />}
     </Shell>
+  )
+}
+
+/** 아트리어 근로자사업소득 관리 — 접힌 칸 · 펼치면 LaborLedger 를 불러옴 */
+function LaborMgmt({ projects, onOpen }: { projects: Project[]; onOpen: (id: string) => void }) {
+  const [open, setOpen] = useState(() => { try { return localStorage.getItem('wkly-labor-open') === '1' } catch { return false } })
+  return (
+    <details className="labor-mgmt" open={open} data-no-fold onToggle={e => { const o = (e.currentTarget as HTMLDetailsElement).open; setOpen(o); try { localStorage.setItem('wkly-labor-open', o ? '1' : '0') } catch { /* 기억 못 해도 됨 */ } }}>
+      <summary><Wallet size={14} /> <span className="t-bodyb">아트리어 근로자사업소득 관리</span> <span className="t-cap">각 프로젝트 노무비가 저절로 모임 · 공제 · 원천세 · 월별 대장 엑셀</span></summary>
+      {open && <Suspense fallback={<p className="t-cap">불러오는 중…</p>}><LaborLedger projects={projects} onOpen={onOpen} /></Suspense>}
+    </details>
   )
 }
 
