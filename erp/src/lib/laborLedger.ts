@@ -3,7 +3,7 @@
 //  - 월별(집행일 기준) 사업소득대장 · 사람별 · 프로젝트별 · 인력사무소별
 //  - 회사 양식과 같은 엑셀(사업소득대장 · 수식 포함)로 내보내기 — 주민번호 · 주소 칸은 비워 둠(인트라넷에 저장하지 않음)
 //  - 드라이브 02.근로자사업소득 폴더 파일을 종류별로 나눠 보여 줌(신분증 폴더는 열지 않음)
-import { laborDate, laborOf, type LaborRow } from './laborPay.ts'
+import { rowsOfPayment, type LaborRow } from './laborPay.ts'
 import type { Payment } from './types.ts'
 
 /** 드라이브 'ARTERIOR_2026 › AR0000 현장 결제 대장 › 02.근로자사업소득' */
@@ -14,8 +14,8 @@ export const LABOR_FOLDER_URL = `https://drive.google.com/drive/folders/${LABOR_
 export function laborRows(payments: Payment[], projectIds: Set<string>): LaborRow[] {
   return payments
     .filter(p => p.category === '노무비' && p.direction === '지급' && p.status !== '취소' && !p.is_estimate && p.project_id && projectIds.has(p.project_id))
-    .map(p => ({ p, info: laborOf(p), date: laborDate(p) }))
-    .sort((a, b) => a.date.localeCompare(b.date) || (a.p.payee ?? '').localeCompare(b.p.payee ?? '', 'ko'))
+    .flatMap(rowsOfPayment)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name, 'ko'))
 }
 
 export const monthOf = (date: string) => date.slice(0, 7)
@@ -57,10 +57,10 @@ export function ledgerSheet(rows: LaborRow[], projectName: (id: string) => strin
       put(`B${r}`, i + 1)
       put(`C${r}`, l?.dates || x.p.title || x.date)
       put(`D${r}`, l?.job || (daily ? '일용' : ''))
-      put(`E${r}`, x.p.payee ?? '')
+      put(`E${r}`, x.name)
       if (!l) {
         // 예전 줄: 금액만 적힘(이미 입금한 돈) — 수식으로 공제를 또 빼지 않고 값 그대로 · 비고에 '공제 확인'
-        put(`N${r}`, x.p.amount); put(`V${r}`, 0); put(`W${r}`, x.p.amount); put(`X${r}`, 0); put(`Y${r}`, x.p.amount); put(`Z${r}`, x.date)
+        put(`N${r}`, x.amount); put(`V${r}`, 0); put(`W${r}`, x.amount); put(`X${r}`, 0); put(`Y${r}`, x.amount); put(`Z${r}`, x.date)
         put(`AA${r}`, [x.p.project_id ? projectName(x.p.project_id) : '', '예전 줄 — 금액만 적힘 · 공제 확인 필요'].filter(Boolean).join(' · '))
         r++
         return
@@ -84,7 +84,7 @@ export function ledgerSheet(rows: LaborRow[], projectName: (id: string) => strin
       put(`X${r}`, l.misc)
       fx(`Y${r}`, `W${r}+X${r}`)
       put(`Z${r}`, x.date)
-      put(`AA${r}`, [x.p.project_id ? projectName(x.p.project_id) : '', l.agency ? `${l.agency} 대행` : ''].filter(Boolean).join(' · '))
+      put(`AA${r}`, [x.p.project_id ? projectName(x.p.project_id) : '', x.agency ? `${x.agency} 대행` : ''].filter(Boolean).join(' · '))
       r++
     })
     const last = r - 1

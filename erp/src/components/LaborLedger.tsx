@@ -70,7 +70,7 @@ export function LaborLedger({ projects, onOpen }: { projects: Project[]; onOpen:
       {view === 'month' && <MonthTable rows={rows} pname={pname} onOpen={onOpen} />}
       {view === 'person' && <Groups rows={rows} by={personKey} label="성명" extra={g => { const days = g.rows.reduce((n, r) => n + (r.info?.kind === '일용' ? r.info.days : 0), 0); return shouldSwitch({ kind: '일용', days }) ? <span className="ll-warn">일용 {days}일 · 사업소득 전환 검토</span> : null }} sub={g => [...new Set(g.rows.map(r => (r.p.project_id ? byId.get(r.p.project_id)?.code : '') ?? ''))].filter(Boolean).join(' · ')} />}
       {view === 'project' && <Groups rows={rows} by={r => r.p.project_id ?? ''} label="프로젝트" name={pname} onOpen={onOpen} />}
-      {view === 'agency' && <Groups rows={rows} by={r => r.info?.agency || '직접 지급'} label="인력사무소" sub={g => g.key === '직접 지급' ? '근로자에게 바로 입금' : '입금 합계를 인력사무소로 한 번에'} />}
+      {view === 'agency' && <Groups rows={rows} by={r => r.agency || '직접 지급'} label="인력사무소" sub={g => g.key === '직접 지급' ? '근로자에게 바로 입금' : '입금 합계를 인력사무소로 한 번에'} />}
       {view === 'files' && <FolderView />}
       <p className="ll-note">
         각 프로젝트 › 협력업체 관리 › <b>노무비</b>에 적으면 여기에 저절로 모입니다(집행일 기준 월). 주민등록번호 · 주소는 인트라넷에 저장하지 않습니다 — 신고용 원본은 드라이브 근로자사업소득 엑셀에 두세요. 원천세 · 지급명세서 기한은 입출금 장부 › 세무 · 결산에서 봅니다.
@@ -125,18 +125,18 @@ function MonthTable({ rows, pname, onOpen }: { rows: LaborRow[]; pname: (id: str
               <tbody>
                 {list.map(r => {
                   const l = r.info
-                  const paid = r.p.status === '완료' || !!r.p.paid_date
+                  const paid = r.paid
                   return (
-                    <tr key={r.p.id} className={paid ? 'is-paid' : ''}>
+                    <tr key={r.key} className={paid ? 'is-paid' : ''}>
                       <td className="ll-d">{r.date.slice(5).replace('-', '.')}</td>
                       <td className="ll-proj"><button type="button" className="ll-link" onClick={() => r.p.project_id && onOpen(r.p.project_id)} title={pname(r.p.project_id ?? '')}>{pname(r.p.project_id ?? '')}</button></td>
                       <td className="ll-w" title={l ? `${l.dates} ${l.job}` : r.p.title}>{l ? [l.dates, l.job].filter(Boolean).join(' · ') : r.p.title}</td>
-                      <td className="ll-n">{r.p.payee}</td>
+                      <td className="ll-n">{r.name}</td>
                       <td className="num ll-k">{l ? `${l.days} × ${l.rate.toLocaleString('ko-KR')}` : '–'}</td>
                       <td className="num ll-m ll-g">{l ? won(l.gross) : '–'}</td>
                       <td className="num ll-m" title={l ? [l.ins ? `고용보험 ${won(l.ins)}` : '', `소득세 ${won(l.tax)}`, `주민세 ${won(l.local)}`, l.other ? `기타 ${won(l.other)}` : ''].filter(Boolean).join(' · ') : '예전 줄 — 공제 정보 없음'}>{l ? won(l.deduct) : '–'}</td>
-                      <td className="num ll-m"><b>{won(r.p.amount)}</b></td>
-                      <td className="ll-a">{l?.agency || '직접'}</td>
+                      <td className="num ll-m"><b>{won(r.amount)}</b></td>
+                      <td className="ll-a">{r.agency || '직접'}</td>
                       <td className="ll-c">{paid ? '완료' : <span className="ll-red">예정</span>}</td>
                     </tr>
                   )
