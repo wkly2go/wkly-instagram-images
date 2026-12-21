@@ -233,3 +233,48 @@ export function gapOf(els: readonly PEl[], ids: readonly string[], axis: 'h' | '
   const gaps = sorted.slice(1).map((e, i) => Math.round(pos(e) - pos(sorted[i]) - len(sorted[i])))
   return gaps.every(v => v === gaps[0]) && gaps[0] >= 0 ? gaps[0] : null
 }
+
+// ── 2026-12-21 글머리 (대표 '텍스트에 불릿을 넣어줘') ─────────────────────────────────
+/** 글머리로 보는 줄 머리: '· ' '• ' '- ' '* ' '1. ' '1) ' */
+const BULLET_HEAD = /^(\s*)(?:[·•\-*]|\d+[.)])\s+/
+export const BULLET = '· '
+/** 줄마다 글머리 붙이기 · 빼기 (빈 줄은 그대로 · 이미 있으면 그대로) */
+export function bulletLines(text: string, on: boolean): string {
+  return text.split('\n').map(l => {
+    if (!l.trim()) return l
+    if (on) return BULLET_HEAD.test(l) ? l : `${BULLET}${l.trimStart()}`
+    return l.replace(BULLET_HEAD, '$1')
+  }).join('\n')
+}
+const textOf = (e: PEl) => String((e.originalText as string | undefined) ?? (e.text as string | undefined) ?? '')
+const allBulleted = (t: string) => { const ls = t.split('\n').filter(l => l.trim()); return ls.length > 0 && ls.every(l => BULLET_HEAD.test(l)) }
+/** 고른 글이 모두 글머리인지 — 글이 없으면 undefined */
+export function bulletOf(els: readonly PEl[], ids: readonly string[]): boolean | undefined {
+  const texts = textsOf(els, ids)
+  return texts.length ? texts.every(e => allBulleted(textOf(e))) : undefined
+}
+/** 글머리 켜고 끄기: 모두 글머리면 빼고, 아니면 붙임 · 글 상자 폭은 '· ' 만큼 늘리거나 줄임(글자 크기의 0.55배 — Excalidraw 가 다시 고칠 때 정확히 잼) */
+export function toggleBullets<T extends PEl>(els: readonly T[], ids: readonly string[], now = Date.now()): readonly T[] {
+  const texts = textsOf(els, ids)
+  if (!texts.length) return els
+  const on = !texts.every(e => allBulleted(textOf(e)))
+  const s = new Set(texts.map(e => e.id))
+  let changed = false
+  const next = els.map(e => {
+    if (!s.has(e.id)) return e
+    const before = textOf(e)
+    const after = bulletLines(before, on)
+    if (after === before) return e
+    changed = true
+    const patch: Partial<PEl> = { originalText: after, text: e.containerId || e.autoResize === false ? bulletLines(String(e.text ?? before), on) : after }
+    if (!e.containerId && e.autoResize !== false) {
+      const d = (Number(e.fontSize) || 20) * 0.55 * (on ? 1 : -1)
+      const w = Math.max(1, e.width + d)
+      patch.width = w
+      if (e.textAlign === 'center') patch.x = e.x - (w - e.width) / 2
+      else if (e.textAlign === 'right') patch.x = e.x - (w - e.width)
+    }
+    return bump(e, patch, now)
+  })
+  return changed ? next : els
+}

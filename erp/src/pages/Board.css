@@ -305,3 +305,38 @@ html[data-board-full] .app-page .topbar { display: none !important; }
   .board-page.is-phone .board-ppanel { display: none; }
 }
 
+
+/* ── 2026-12-21 머리 줄 아이콘 압축 (대표 '아이콘을 콤펙트하게 만들어' — 두 줄로 넘치던 머리 줄) ── */
+.board-bar .board-ib { width: auto; min-width: 28px; padding: 0 6px; gap: 3px; position: relative; flex: 0 0 auto; }
+.board-ib-t { font-size: var(--fs-body); line-height: 1; white-space: nowrap; color: inherit; }
+.board-make { gap: 4px; }
+.board-peers { white-space: nowrap; }
+/* 녹음 중 표시 — 빨강은 지금 녹음 중일 때만 */
+.board-rec-dot { position: absolute; top: -3px; right: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
+.board-recbtn.on { border-color: var(--fx-stroke-strong); background: var(--v9-accent-tint); }
+
+/* ── 2026-12-21 글 고치는 칸 단순하게 (대표 '박스를 간단하게 만들어' — 공통 입력 칸 테 · 둥근 모서리 · 초점 테가 겹쳐 세 겹으로 보이던 것) ── */
+:is(#_, .board-page) .excalidraw textarea.excalidraw-wysiwyg,
+:is(#_, .board-page) .excalidraw textarea.excalidraw-wysiwyg:focus,
+:is(#_, .board-page) .excalidraw textarea.excalidraw-wysiwyg:focus-visible { border: 0 !important; outline: 0 !important; border-radius: 0 !important; box-shadow: none !important; background: transparent !important; }
+
+/* ── 2026-12-21 회의 녹음 창 ── */
+.bmeet { width: min(560px, calc(100% - 24px)); }
+.bmeet .slide-insert-head { flex-wrap: nowrap; }
+.bmeet-live { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; color: var(--tx-body); }
+.bmeet-live i { width: 8px; height: 8px; border-radius: 50%; background: var(--tx-sub); }
+.bmeet-live i.on { background: var(--red); }
+.bmeet-body { overflow-y: auto; padding: 12px; display: grid; gap: 10px; }
+.bmeet-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.bmeet-body p { margin: 0; }
+.bmeet-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.bmeet-field { display: grid; gap: 4px; min-width: 0; }
+.bmeet-field > span { color: var(--tx-sub); white-space: nowrap; }
+.bmeet-field input, .bmeet-field textarea { width: 100%; min-width: 0; font: inherit; resize: vertical; }
+.bmeet-interim { color: var(--tx-sub); font-style: italic; }
+.bmeet .slide-insert-foot .grow { flex: 1 1 auto; }
+@media (max-width: 640px) { .bmeet-grid { grid-template-columns: 1fr; } }
+/* 머리 줄 한 줄 유지 — 사이를 좁히고 보드 이름 칸을 줄임 (1100px 에서 지도 · 넓게 · 닫기가 둘째 줄로 내려가던 것) */
+.board-bar { column-gap: 6px; }
+.board-bar .board-title { flex: 1 1 140px; min-width: 110px; }
+:is(#_, .board-bar) .board-make select { width: 70px; min-width: 0; flex: 0 0 auto; padding-left: 8px; padding-right: 20px; }
