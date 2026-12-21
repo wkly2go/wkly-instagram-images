@@ -41,6 +41,10 @@ export interface AdminConsoleApi {
   /** 관리자용 열쇠를 금고에 넣고 바로 한 번 받아 봄 (열쇠는 다시 보여 주지 않음) */
   setAnthropicAdminKey(value: string): Promise<ConsoleCost>
   refreshAnthropicCost(): Promise<ConsoleCost>
+  /** 자동으로 도는 일 (예약 작업 · 영업 맥박 단계 · 관리자만 · 읽기만) */
+  adminAutomation(): Promise<import('./automation').AutomationOverview | null>
+  /** 대표 확인 목록 — 바깥 설정이 끝났는지 (관리자만 · 읽기만) */
+  ownerChecklist(): Promise<import('./ownerChecklist').OwnerChecklistState | null>
 }
 /** 관리자용 열쇠 모양인지 (일반 API 열쇠 sk-ant-api… 는 거절) */
 export const isAdminKey = (v: string) => /^sk-ant-admin[0-9A-Za-z_-]{20,300}$/.test(v.trim())

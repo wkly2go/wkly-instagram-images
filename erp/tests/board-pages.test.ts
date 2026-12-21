@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { nextPagePlace, pageLabel, pageList, PAGE_GAP, PAGE_ROW, PAGE_SIZES } from '../src/lib/boardPages.ts'
+import { fitView, nextPagePlace, openTarget, pageBlocks, pageLabel, pageList, PAGE_GAP, PAGE_ROW, PAGE_SIZES } from '../src/lib/boardPages.ts'
+import { placeSlides } from '../src/lib/slideMaker.ts'
 import { pptFit, pptSlideSize, pptTexts } from '../src/lib/pptxExport.ts'
 import { parseXml, pptxToContent, resolvePath, wrapText } from '../src/lib/pptxImport.ts'
 
@@ -15,6 +16,50 @@ test('첫 페이지는 0,0 · 다음은 오른쪽 · 한 줄이 차면 아래', 
   assert.deepEqual([next.x, next.y, next.width, next.name], [0, 1080 + PAGE_GAP, PAGE_SIZES.a4p.w, `A4 ${PAGE_ROW + 1}`])
   // 페이지 없이 그림만 있으면 그 오른쪽
   assert.equal(nextPagePlace([{ id: 'r', type: 'rectangle', x: 100, y: 50, width: 200, height: 80 }], 'slide').x, 300 + PAGE_GAP)
+})
+
+test('새 페이지는 이미 있는 것과 겹치지 않는다', () => {
+  const hit = (a: { x: number; y: number; width: number; height: number }, b: { x: number; y: number; width: number; height: number }) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+  // 슬라이드 두 장 위에 손으로 그린 작은 프레임이 '마지막 페이지'가 되는 경우 — 예전엔 그 오른쪽(슬라이드 위)에 놓였음
+  const drawn = [frame('a', 0, 0), frame('b', 2040, 0), frame('mine', 500, 300, 400, 300)]
+  const next = nextPagePlace(drawn, 'slide')
+  assert.ok(drawn.every(f => !hit(next, f)), JSON.stringify(next))
+  assert.deepEqual([next.x, next.y], [0, 1080 + PAGE_GAP])
+  // 페이지들 아래에도 메모가 있으면 그 아래로
+  const note = { id: 'n', type: 'rectangle', x: 200, y: 1300, width: 600, height: 400 }
+  const lower = nextPagePlace([...drawn, note], 'slide')
+  assert.ok([...drawn, note].every(f => !hit(lower, f)))
+  assert.deepEqual([lower.x, lower.y], [0, 1700 + PAGE_GAP])
+  // 프레임 안에 든 요소(바탕 사각형 등) · 섹션 구역은 막는 것으로 치지 않는다
+  const inside = { id: 'bg', type: 'rectangle', x: 0, y: 0, width: 5000, height: 1080, frameId: 'a' }
+  const zone = { ...frame('zone', -100, -100, 6000, 1400), customData: { section: true } }
+  assert.equal(nextPagePlace([frame('a', 0, 0), inside, zone], 'slide').x, 1920 + PAGE_GAP)
+  assert.deepEqual(pageBlocks([frame('a', 0, 0), inside, zone, { ...note, isDeleted: true }]).map(e => e.id), ['a'])
+  // 여러 장을 이어 놓아도 서로 겹치지 않음
+  const boxes: { x: number; y: number; width: number; height: number }[] = [...drawn]
+  const many = placeSlides(drawn, 7, 'slide')
+  for (const p of many) { assert.ok(boxes.every(b => !hit(p, b)), JSON.stringify(p)); boxes.push(p) }
+})
+
+test('보드를 열 때: 전체가 10% 로도 안 들어오면 첫 페이지를 맞춤 · 들어오면 전체', () => {
+  const three = [frame('a', 0, 0), frame('b', 2040, 0), frame('c', 4080, 0)]
+  assert.equal(openTarget(three, { width: 374, height: 788 }), 'a')          // 휴대폰: 6000px × 10% = 600 > 374
+  assert.equal(openTarget(three, { width: 1100, height: 700 }), null)        // PC: 한 화면에 들어옴
+  assert.equal(openTarget([frame('a', 0, 0)], { width: 374, height: 788 }), null)
+  const tall = Array.from({ length: 60 }, (_, i) => frame(`p${i}`, (i % 5) * 2040, Math.floor(i / 5) * 1200))
+  assert.equal(openTarget(tall, { width: 1400, height: 800 }), 'p0')         // 슬라이드 60장: 세로가 넘침 → 첫 장
+  assert.equal(openTarget([{ id: 'r', type: 'rectangle', x: 0, y: 0, width: 90000, height: 10 }], { width: 374, height: 788 }), null) // 페이지가 없으면 전체
+  assert.equal(openTarget(three, { width: 0, height: 0 }), null)
+})
+
+test('페이지를 화면에 꼭 맞게: 배율은 10% 단위로 내려 잡지 않고 · 가운데에', () => {
+  const v = fitView({ x: 2040, y: 0, width: 1920, height: 1080 }, { width: 374, height: 788 })
+  assert.ok(Math.abs(v.zoom - (374 / 1920) * 0.94) < 1e-9)
+  // 화면 자리 = (요소 + 스크롤) × 배율 → 슬라이드 가운데가 화면 가운데
+  assert.ok(Math.abs((2040 + 960 + v.scrollX) * v.zoom - 187) < 1e-6)
+  assert.ok(Math.abs((540 + v.scrollY) * v.zoom - 394) < 1e-6)
+  assert.equal(fitView({ x: 0, y: 0, width: 90000, height: 10 }, { width: 374, height: 788 }).zoom, 0.1)   // 가장 작은 배율 아래로는 안 내려감
+  assert.equal(fitView({ x: 0, y: 0, width: 1, height: 1 }, { width: 374, height: 788 }).zoom, 30)
 })
 
 test('페이지 순서 = 위 → 아래, 왼쪽 → 오른쪽 · 지운 것 제외', () => {

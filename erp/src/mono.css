@@ -113,6 +113,8 @@ html:not([data-theme="dark"]) .topbar :is(.top-ai, .one-box) svg { color: var(--
 
 /* ---------- 채팅: 내 말풍선 먹색 ---------- */
 html:not([data-theme="dark"]) .bubble.mine, html:not([data-theme="dark"]) .msg.mine .bubble { background: var(--v9-ink); color: #fff; }
+/* 내 말풍선(먹색 바탕) 안의 링크는 바탕과 같은 색이라 안 보였음 → 글자색을 따라감 (밑줄로 구분) */
+html:not([data-theme="dark"]) :is(.bubble.mine, .msg.mine .bubble) .auto-link { color: inherit; }
 
 /* ---------- 달력 오늘 · 고른 날 ---------- */
 html:not([data-theme="dark"]) :is(.mini-cal .today) { box-shadow: var(--neon-glow); }

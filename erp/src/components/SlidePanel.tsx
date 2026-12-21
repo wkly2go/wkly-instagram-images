@@ -1,11 +1,11 @@
 // 슬라이드 목록 (파워포인트 왼쪽 칸처럼 · 2026-12-11 대표 'ppt와 같은 기능')
 //  - 번호 · 이름 · 누르면 그 슬라이드로 · 앞뒤로 옮기기 · 복제 · 지우기 · 새 슬라이드 · 글 상자 · 파일 넣기 · 발표
-//  - 그림 미리보기는 render 가 돌려준 주소를 한 번만 그림(슬라이드가 바뀌면 다시)
+//  - 그림 미리보기는 render 가 돌려준 주소를 한 번만 그림(슬라이드 안의 내용이 바뀌면 다시 · 쓰고 난 주소는 놓아 줌)
 import { useEffect, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, Copy, FileUp, Play, Plus, Trash2, Type, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Copy, FileUp, Layers, Play, Plus, Trash2, Type, X } from 'lucide-react'
 import { pageLabel, type PageBox } from '../lib/boardPages'
 
-export function SlidePanel({ pages, current, readOnly, onGo, onMove, onDuplicate, onDelete, onNew, onText, onFiles, onPresent, onClose, thumb, busy }: {
+export function SlidePanel({ pages, current, readOnly, onGo, onMove, onDuplicate, onDelete, onNew, onText, onFiles, onPresent, onClose, onLayers, thumb, busy }: {
   pages: PageBox[]
   current: string | null
   readOnly: boolean
@@ -18,27 +18,44 @@ export function SlidePanel({ pages, current, readOnly, onGo, onMove, onDuplicate
   onFiles: () => void
   onPresent: (from: number) => void
   onClose: () => void
+  /** 레이어 목록으로 바꾸기 (피그마 왼쪽 칸 · 2026-12-19) */
+  onLayers?: () => void
   /** 슬라이드 그림 (작은 JPEG 주소) */
   thumb: (id: string) => Promise<string | null>
   busy: string
 }) {
   const [thumbs, setThumbs] = useState<Record<string, string>>({})
   const sig = useRef<Record<string, string>>({})
-  // 미리보기: 슬라이드 자리 · 이름이 바뀐 것만, 한 장씩 차례로
+  /** 지금 보여 주는 그림 주소 — 바꾸거나 닫을 때 놓아 줌 (그림은 브라우저 메모리에 있음) */
+  const urls = useRef<Record<string, string>>({})
+  useEffect(() => () => { for (const u of Object.values(urls.current)) URL.revokeObjectURL(u) }, [])
+  // 미리보기: 슬라이드 크기 · 안의 내용(rev)이 바뀐 것만, 한 장씩 차례로
+  //  - 처음 그리는 슬라이드는 바로, 고치는 중인 슬라이드는 손을 뗀 뒤(0.8초)에 다시 그림
   useEffect(() => {
     let alive = true
-    void (async () => {
-      for (const p of pages) {
-        const k = `${Math.round(p.width)}x${Math.round(p.height)}:${(p as { version?: number }).version ?? ''}`
-        if (sig.current[p.id] === k && thumbs[p.id]) continue
+    const keyOf = (p: PageBox) => `${Math.round(p.width)}x${Math.round(p.height)}:${(p as { rev?: number }).rev ?? (p as { version?: number }).version ?? ''}`
+    const ids = new Set(pages.map(p => p.id))
+    const gone = Object.keys(urls.current).filter(id => !ids.has(id))
+    if (gone.length) {
+      for (const id of gone) { URL.revokeObjectURL(urls.current[id]); delete urls.current[id]; delete sig.current[id] }
+      setThumbs(t => { const n = { ...t }; for (const id of gone) delete n[id]; return n })
+    }
+    const todo = pages.filter(p => sig.current[p.id] !== keyOf(p) || !urls.current[p.id])
+    if (!todo.length) return
+    const timer = window.setTimeout(() => void (async () => {
+      for (const p of todo) {
+        const k = keyOf(p)
         const url = await thumb(p.id).catch(() => null)
-        if (!alive) return
+        if (!alive) { if (url) URL.revokeObjectURL(url); return }
         sig.current[p.id] = k
-        if (url) setThumbs(t => ({ ...t, [p.id]: url }))
+        if (!url) continue
+        const old = urls.current[p.id]
+        urls.current[p.id] = url
+        setThumbs(t => ({ ...t, [p.id]: url }))
+        if (old) window.setTimeout(() => URL.revokeObjectURL(old), 1500)
       }
-    })()
-    return () => { alive = false }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    })(), todo.some(p => !urls.current[p.id]) ? 0 : 800)
+    return () => { alive = false; window.clearTimeout(timer) }
   }, [pages, thumb])
 
   const curIdx = Math.max(0, pages.findIndex(p => p.id === current))
@@ -47,6 +64,7 @@ export function SlidePanel({ pages, current, readOnly, onGo, onMove, onDuplicate
       <div className="slide-panel-head">
         <b>슬라이드 {pages.length}</b>
         <button type="button" className="icon-btn" onClick={() => onPresent(curIdx)} disabled={!pages.length} title="발표 — 지금 슬라이드부터 화면 가득 (← → 로 넘김 · Esc 끝)" aria-label="발표"><Play size={14} /></button>
+        {onLayers && <button type="button" className="icon-btn" onClick={onLayers} title="레이어 목록 — 요소를 이름으로 고르고 순서 · 잠금 (피그마 왼쪽 칸처럼)" aria-label="레이어 목록"><Layers size={14} /></button>}
         <button type="button" className="icon-btn" onClick={onClose} title="슬라이드 목록 닫기" aria-label="슬라이드 목록 닫기"><X size={14} /></button>
       </div>
       {!readOnly && <div className="slide-panel-tools">
@@ -82,6 +100,7 @@ export function SlidePresent({ count, start, render, onClose }: { count: number;
   const [url, setUrl] = useState<string | null>(null)
   const cache = useRef<Record<number, string>>({})
   const box = useRef<HTMLDivElement>(null)
+  useEffect(() => () => { for (const u of Object.values(cache.current)) URL.revokeObjectURL(u) }, [])
   useEffect(() => {
     let alive = true
     const show = async (n: number) => {

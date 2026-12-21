@@ -10,6 +10,7 @@ const fs = require('fs')
 const crypto = require('crypto')
 const { autoUpdater } = require('electron-updater')
 const { GITHUB_FEED, SUPABASE_FEED, fetchFeed, macZipUrl } = require('./update-feed')
+const { openLink } = require('./open-chrome')
 
 // 개발 시험용: 설치본이 아닐 때만 WKLY_APP_URL 로 주소를 바꿀 수 있음
 const APP_URL = (!app.isPackaged && process.env.WKLY_APP_URL) || 'https://wkly-erp.pages.dev'
@@ -187,7 +188,7 @@ function webPrefs() {
   }
 }
 
-/** 인트라넷 주소 밖 링크는 기본 브라우저로, 빠른 창은 프로그램 안 새 창으로 */
+/** 인트라넷 주소 밖 링크는 크롬으로 (없으면 기본 브라우저), 빠른 창은 프로그램 안 새 창으로 */
 function wireContents(contents) {
   contents.setWindowOpenHandler(({ url }) => {
     if (sameOrigin(url)) {
@@ -195,7 +196,7 @@ function wireContents(contents) {
       const quick = isQuick(url)
       return { action: 'allow', overrideBrowserWindowOptions: { icon: ICON, autoHideMenuBar: true, alwaysOnTop: quick, webPreferences: webPrefs() } }
     }
-    if (/^https?:|^mailto:|^webcal:/.test(url)) shell.openExternal(url)
+    if (/^https?:|^mailto:|^webcal:/.test(url)) openLink(url)
     return { action: 'deny' }
   })
   contents.on('did-create-window', (w, { url }) => {
@@ -207,7 +208,7 @@ function wireContents(contents) {
   contents.on('will-navigate', (e, url) => {
     if (!sameOrigin(url) && !url.startsWith('file:')) {
       e.preventDefault()
-      shell.openExternal(url)
+      openLink(url)
     }
   })
 }
@@ -496,7 +497,7 @@ function installUpdate() {
     if (macFallbackShown) return
     macFallbackShown = true
     updateLog(`swap not possible: ${process.execPath}`)
-    shell.openExternal(DOWNLOAD_PAGE)
+    openLink(DOWNLOAD_PAGE)
   }
 }
 
@@ -751,7 +752,7 @@ function setupSearchView() {
     const wc = searchView.webContents
     if (action === 'back' && wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack()
     else if (action === 'forward' && wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward()
-    else if (action === 'external') shell.openExternal(wc.getURL())
+    else if (action === 'external') openLink(wc.getURL())
   })
   ipcMain.on('search-close', () => closeSearch())
   ipcMain.on('search-zoom', (_e, z) => {

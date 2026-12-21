@@ -1,7 +1,7 @@
 import './Projects.css'
 import { Suspense, lazy, useEffect, useState } from 'react'
 import { AlarmInput } from '../components/AlarmInput'
-import { ChevronDown, AlarmClock, ArrowLeft, Building2, CalendarDays, CalendarRange, GanttChart, LayoutDashboard, ListChecks, Network, Users, Wallet, Plus, CheckCircle2, CircleSlash, FolderOpen, Search, Mail, Copy } from 'lucide-react'
+import { ChevronDown, AlarmClock, ArrowLeft, Building2, CalendarDays, CalendarRange, GanttChart, LayoutDashboard, ListChecks, Network, Users, Wallet, Plus, CheckCircle2, CircleSlash, FolderOpen, Search, Mail, Copy, Archive } from 'lucide-react'
 import { ProjectMaterials } from '../components/ProjectMaterials'
 const LaborLedger = lazy(() => import('../components/LaborLedger').then(m => ({ default: m.LaborLedger })))
 import { SiteBody } from './Site'
@@ -12,6 +12,7 @@ import { SubmitDocs } from '../components/SubmitDocs'
 import { usePanelWide, useRightPanel } from '../components/RightPanel'
 import type { ApprovalSummary } from '../lib/types'
 import { useAction, useApp, useAsync } from '../lib/app'
+import { closeoutDue } from '../lib/closeout'
 import { dateLabel, todayKey, weekRange, periodLabel } from '../lib/date'
 import { Link, useRouter, withQuery } from '../lib/router'
 import { PROJECT_CATEGORIES, PROJECT_STATUSES, type ChatRoomSummary, type Client, type Contact, type Project, type ProjectStatus, type Task, type WorkLog, projectBrand, projectDriveUrl, DIVISIONS, DIVISION_KEYS, type Division, mailSubjectPrefix, gmailComposeUrl } from '../lib/types'
@@ -39,6 +40,10 @@ import { ask } from '../components/Ask'
 import { TaskDetailPage } from '../components/TaskDetailPage'
 import { ProjectCards } from '../components/ProjectCards'
 import { NEXT_TASK_STATUS, TaskBoard, alarmLabel } from '../components/TaskBoard'
+const ProjectArchive = lazy(() => import('../components/ProjectArchive').then(m => ({ default: m.ProjectArchive })))
+const TaskTemplate = lazy(() => import('../components/TaskTemplate').then(m => ({ default: m.TaskTemplate })))
+// 마감 점검 (2026-12-20): 완료인데 마감 확인 전이거나 종료일이 지난 진행 프로젝트에서만 불러옴
+const ProjectCloseout = lazy(() => import('../components/ProjectCloseout').then(m => ({ default: m.ProjectCloseout })))
 
 interface Data {
   projects: Project[]
@@ -152,6 +157,7 @@ export default function Projects() {
     { key: 'mine', label: '내 할 일', icon: <ListChecks size={I} /> },
     { key: 'tasks', label: '팀 할 일', icon: <Users size={I} /> },
     { key: 'payments', label: '결제 대장', icon: <Wallet size={I} /> },
+    { key: 'archive', label: '끝난 프로젝트 카드', icon: <Archive size={I} /> },
   ]
   const activeTab = tabs.some(t => t.key === view) ? view : null
   const payFocus = view === 'payments' && !!query.get('project') && query.get('project') !== 'none'
@@ -188,6 +194,8 @@ export default function Projects() {
         </div>
       ) : view === 'payments' ? (
         <Payments projects={data.projects} clients={data.clients} />
+      ) : view === 'archive' ? (
+        <Suspense fallback={null}><ProjectArchive projects={data.projects} clients={data.clients} tasks={data.tasks} /></Suspense>
       ) : view === 'org' ? (
         <OrgSection />
       ) : view === 'schedule' ? (
@@ -608,6 +616,7 @@ function ProjectDetail({ project: p, data, onEdit, onBack, panel = false }: { pr
   const myTodos = tasks.filter(t => !t.origin && ((!!t.assignee_id && t.created_by === t.assignee_id) || (!!t.created_by && agentIds.has(t.created_by)) || (!t.phase && !t.start_date)))
   const todoSorted = [...myTodos.filter(t => t.status !== '완료'), ...myTodos.filter(t => t.status === '완료')]
   const [todoAll, setTodoAll] = useState(false)
+  const [tplOpen, setTplOpen] = useState(false)
   const client = data.clients.find(c => c.id === p.client_id)
   // One picker, grouped by status (2026-12-12 '중복된 데이타는 없애': the separate status-scope select sat next to the status badge)
   const pickGroups = (['진행', '제안 · 견적', '문의', 'NIC', '보류', '완료'] as const)
@@ -751,6 +760,7 @@ function ProjectDetail({ project: p, data, onEdit, onBack, panel = false }: { pr
       {/* 2026-11-28 대표 '(피그잼 · 피그마 칸) 삭제하고 화이트보드를 상단으로': the whiteboard is the first section; the Figma section
           is gone from this screen (linked Figma files stay in the DB and still feed the whiteboard's 피그마 불러오기) */}
       {/* 제출 · 계약 자료 맨 위 (2026-12-17 대표 '우리가 제출하고 계약하는 자료를 모아 두는 곳을 따로 · 구글드라이브와 연동시키는 화면을 맨 위로') */}
+      {closeoutDue(p, todayKey()) && <Suspense fallback={null}><ProjectCloseout key={p.id} project={p} tasks={tasks} onEdit={onEdit} /></Suspense>}
       <SubmitDocs project={p} />
       <ProjectBoards project={p} />
       {/* 순서 (대표 지시 2026-10-31): ① 할 일 · 프로젝트 개요 · 입출금 알람 (한 줄) ② 재무 ③ 프로젝트 일정 ④ 협력업체 관리 ⑤ 현장 작업일지 */}
@@ -777,6 +787,10 @@ function ProjectDetail({ project: p, data, onEdit, onBack, panel = false }: { pr
               {todoAll ? '접기 ▲' : `${todoSorted.length - 5}개 더 보기 ▼`}
             </button>
           )}
+          {/* 지난 프로젝트의 할 일 틀 (2026-12-19) — 누를 때만 불러옴 */}
+          {tplOpen
+            ? <Suspense fallback={null}><TaskTemplate project={p} projects={data.projects} tasks={data.tasks} onClose={() => setTplOpen(false)} /></Suspense>
+            : <button type="button" className="btn btn-ghost btn-sm todo-more" onClick={() => setTplOpen(true)} title="비슷한 지난 프로젝트의 할 일을 이 프로젝트 날짜에 맞춰 불러옵니다">지난 프로젝트의 할 일 틀 불러오기</button>}
           <TaskAdder projectId={p.id} defaultAssignee={me.id} />
         </div>
       <ProjectVizLoader project={p} part="alarm" />

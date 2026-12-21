@@ -20,7 +20,8 @@ import { SiteSurveySection } from '../components/SiteSurvey'
 import { Button, SectionHead } from '../components/ui'
 import { useAction, useApp, useAsync } from '../lib/app'
 import { MARK_VIEW_WIDTH, markSizes, markTag } from '../lib/siteMarks'
-import type { Project, SiteMark, SitePlan, SiteShot, SiteSurveyItem } from '../lib/types'
+import { renderPending } from '../lib/siteMarkRender'
+import type { Project, SiteDriveStatus, SiteMark, SitePlan, SiteShot, SiteSurveyItem } from '../lib/types'
 
 type Tab = 'check' | 'photo' | 'plan' | 'field'
 const LAST = 'wkly-site-project'
@@ -312,8 +313,15 @@ function PhotoTab({ project, projects }: { project: Project; projects: Project[]
   })
   const open = shots.find(s => s.id === openId) ?? null
   const savingHint = useSavingDataHint()
+  // 이 프로젝트의 밀린 치수선 그림을 만들고(드라이브 자동 저장용) 저장 상태를 한 줄로
+  useEffect(() => {
+    const t = window.setTimeout(() => void renderPending(api, { projectId: project.id, limit: 6 }), 2500)
+    return () => window.clearTimeout(t)
+  }, [api, project.id, version])
+  const { data: drive } = useAsync(() => api.siteDriveStatus(project.id).catch(() => null as SiteDriveStatus | null), [project.id, version], null as SiteDriveStatus | null)
   return (
     <section className="section">
+      {drive && drive.total > 0 && <DriveLine s={drive} />}
       <div className="site-upload">
         <label className={`btn btn-blue site-cam ${busy ? 'disabled' : ''}`}>
           <Camera size={18} /> 사진 찍기
@@ -363,6 +371,24 @@ function PhotoTab({ project, projects }: { project: Project; projects: Project[]
       {/* 화면 전체를 덮는 편집 창은 맨 바깥(body)에 (부모 칸에 잘리지 않게) */}
       {open && createPortal(<MeasureEditor key={open.id} shot={open} items={items} onClose={() => setOpenId(null)} onSaved={reload} />, document.body)}
     </section>
+  )
+}
+
+/** 드라이브 자동 저장 한 줄 — 원본 · 치수선이 프로젝트 드라이브 '03.현장일보 › 01.현장사진 › 날짜_실측사진'에 몇 장 들어갔는지 */
+function DriveLine({ s }: { s: SiteDriveStatus }) {
+  const waiting = s.total - s.orig + (s.marked_total - s.marked)
+  return (
+    <div className="site-drive">
+      <span className="t-cap grow">
+        드라이브 자동 저장 · 원본 {s.orig}/{s.total}{s.marked_total > 0 ? ` · 치수선 ${s.marked}/${s.marked_total}` : ''}
+        {s.failed > 0 ? <b className="t-red"> · 저장 못 함 {s.failed}</b> : waiting > 0 ? ' · 나머지는 1시간 안에 저절로' : ''}
+      </span>
+      {s.folder_id && (
+        <a className="btn btn-outline btn-sm" href={`https://drive.google.com/drive/folders/${s.folder_id}`} target="_blank" rel="noreferrer">
+          폴더 열기
+        </a>
+      )}
+    </div>
   )
 }
 
@@ -458,6 +484,8 @@ function MeasureEditor({ shot, items, onClose, onSaved }: { shot: SiteShot; item
   const save = () =>
     run(async () => {
       await api.saveSitePhoto({ id: shot.id, project_id: shot.project_id, path: shot.path, marks: marks.filter(m => Math.hypot(m.x2 - m.x1, m.y2 - m.y1) > 0.005), memo: memo.trim() || null, survey_item_id: itemId || null })
+      // 치수선 그림을 만들어 두면 서버가 10분 뒤 드라이브 '치수선' 폴더로 복사 (기다리지 않음)
+      void renderPending(api, { projectId: shot.project_id, limit: 2 })
       // 체크리스트 항목과 연결했고 그 항목 치수가 비어 있으면 첫 치수 값을 가로에 채움
       const it = items.find(i => i.id === itemId)
       const v = Number((marks.find(m => m.value)?.value ?? '').replace(/[^\d.]/g, ''))

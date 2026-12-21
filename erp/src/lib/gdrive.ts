@@ -129,6 +129,23 @@ export async function googleConnectCode(clientId: string): Promise<string> {
   })
 }
 
+/** 대표 개인 구글 계정 넣기 (2026-12-20) — 계정 고르기 창 · 읽기만(캘린더 · 지메일 · 드라이브) · 회사 연결과 따로 저장 */
+export async function googlePersonalCode(clientId: string): Promise<string> {
+  const g = await gisReady()
+  return new Promise((resolve, reject) => {
+    const c = g.accounts.oauth2.initCodeClient({
+      client_id: clientId,
+      scope: 'openid email https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/drive.readonly',
+      ux_mode: 'popup',
+      access_type: 'offline',
+      prompt: 'select_account consent',
+      callback: (r: { code?: string; error?: string }) => (r.code ? resolve(r.code) : reject(new Error('구글 계정을 넣지 못했습니다.'))),
+      error_callback: () => reject(new Error('구글 로그인 창이 닫혔습니다.')),
+    })
+    c.requestCode()
+  })
+}
+
 /** 한 번 로그인한 PC: 토큰이 끝나면 다음 클릭(사용자 동작이라 창이 막히지 않음) 때 조용히 다시 받음 */
 let renewArmed = false
 function scheduleRenew() {

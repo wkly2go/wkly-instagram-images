@@ -8,6 +8,7 @@ import { byDivision, dashKpis, dayFlow, nearDeadlines, teamLoad, teamRequests, w
 import { Link } from '../lib/router'
 import { DIVISIONS, type ApprovalSummary, type LeaveRecord, type Project, type Task, type WorkPlan } from '../lib/types'
 import { Shell } from '../components/Shell'
+import { PhonePushLine } from '../components/PushSetup'
 import { SectionHead } from '../components/ui'
 import './Dashboard.css'
 
@@ -48,6 +49,7 @@ export default function Dashboard() {
   return (
     <Shell active="home">
       <div className="dash dash-one dash-paper" data-no-fold>
+        <PhonePushLine />
         <header className="dash-head">
           <div>
             <h1>{me.name}님, {hello}</h1>
@@ -69,7 +71,7 @@ export default function Dashboard() {
             <b>{k.dueToday}</b><span className="dash-kpi-ic" aria-hidden="true"><CalendarClock size={18} /></span>
             <span className="dash-kpi-foot">앞으로 7일 {k.week}건</span>
           </Link>
-          <Link to="/projects?view=tasks" className={`dash-kpi${k.late ? ' bad' : ''}`}>
+          <Link to="/overdue?scope=all" className={`dash-kpi${k.late ? ' bad' : ''}`} title="밀린 할 일 정리">
             <span className="dash-kpi-l">지연</span>
             <b>{k.late}</b><span className="dash-kpi-ic" aria-hidden="true"><AlarmClock size={18} /></span>
             <span className="dash-kpi-foot">{k.late ? '마감이 지난 할 일' : '지연 없음'}</span>
@@ -93,7 +95,9 @@ export default function Dashboard() {
               </div>
               <div className="dfl-chart" role="img" aria-label="지난 2주 끝낸 일과 앞으로 2주 마감 예정">
                 <b className="dfl-tick t-top">{flowMax}</b><b className="dfl-tick t-mid">{Math.round(flowMax / 2)}</b><b className="dfl-tick t-zero">0</b>
-                {flow.map(d => {
+                {flow.map((d, i) => {
+                  // '오늘' 바로 옆 칸이 월요일이면 주 시작 날짜 글이 '오늘'과 겹침 → 옆 칸은 날짜 글을 뺌 (점선은 그대로)
+                  const nearToday = flow[i - 1]?.date === today || flow[i + 1]?.date === today
                   const pct = (v: number) => (v > 0 ? `${Math.max(4, (v / flowMax) * 100)}%` : '0')
                   const sum = d.done + d.late + d.due
                   return (
@@ -104,7 +108,7 @@ export default function Dashboard() {
                         {d.late > 0 && <i className="k-late" style={{ height: pct(d.late) }} />}
                         {d.done > 0 && <i className="k-done" style={{ height: pct(d.done) }} />}
                       </div>
-                      <span>{d.date === today ? '오늘' : dow(d.date) === 1 ? d.date.slice(5).replace('-', '.') : ''}</span>
+                      <span>{d.date === today ? '오늘' : dow(d.date) === 1 && !nearToday ? d.date.slice(5).replace('-', '.') : ''}</span>
                     </div>
                   )
                 })}

@@ -1,0 +1,70 @@
+name: Sync public cases to popup preview
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/popup-preview-sync.yml'
+  schedule:
+    - cron: '3-59/5 * * * *'
+    - cron: '41 17 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: popup-preview-sync
+  cancel-in-progress: false
+
+jobs:
+  photos:
+    if: github.repository == 'wkly2go/wkly-instagram-images' && github.ref == 'refs/heads/main' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 13
+    steps:
+      - name: Read only the preview sources
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: wkly-popup-demo
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /erp/scripts/popup-sync.py
+            /erp/scripts/planner-cases.py
+            /erp/src/planner/records.ts
+            /erp/src/planner/popup-updates.json
+      - id: scan
+        name: Find new public case posts after pinned items
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha256sum -c <<'SUM'
+          f0a77887865558c1f14ff6925074c688a5aa44a6ab02942b18f3c23166289007  erp/scripts/popup-sync.py
+          5083ad63a0950c84d1eabda783acf16ee9ce91371c8a7bac75e51a044ce14450  erp/scripts/planner-cases.py
+          SUM
+          flags=()
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" || "${{ github.event.schedule }}" == "41 17 * * *" ]]; then flags+=(--full); fi
+          python3 -I erp/scripts/popup-sync.py scan --work "$RUNNER_TEMP/ai" "${flags[@]}"
+      - name: Convert and validate only missing depth fields
+        if: steps.scan.outputs.count != '0'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/env"
+          py="$RUNNER_TEMP/env/bin/python"
+          "$py" -I -m pip install --disable-pip-version-check --only-binary=:all: --quiet numpy==2.3.5 pillow==12.1.1 scipy==1.16.3 onnxruntime==1.23.2
+          "$py" -I erp/scripts/popup-sync.py compute --work "$RUNNER_TEMP/ai"
+      - name: Publish only the model feed to the demo branch
+        if: steps.scan.outputs.count != '0'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          file=erp/src/planner/popup-updates.json
+          git add -- "$file"
+          if git diff --cached --quiet; then exit 0; fi
+          test "$(git diff --cached --name-only)" = "$file"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Add new 3D cases to visitor preview"
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push "https://github.com/$GITHUB_REPOSITORY.git" HEAD:refs/heads/wkly-popup-demo

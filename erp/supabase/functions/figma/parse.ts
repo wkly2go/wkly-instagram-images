@@ -199,3 +199,35 @@ export function flattenFrame(root: FNode, max = 2500): { els: FlatEl[]; truncate
   }
   return { els, truncated }
 }
+
+/** 피그마가 403 으로 거절했을 때 사람에게 보일 글 — 'File not exportable' 은 열쇠 문제가 아니라
+ *  파일 주인이 '보는 사람은 복사 · 공유 · 내보내기 못 함'으로 막아 둔 것 (2026-12-19 포켓몬 협업 파일) */
+export function refusalMessage(body: string): string {
+  if (/not exportable/i.test(body)) {
+    return '이 피그마 파일은 주인이 ‘보는 사람은 복사 · 내보내기 못 함’으로 막아 두어 읽을 수 없습니다. 파일 주인에게 그 설정을 풀어 달라고 하거나 편집 권한을 받아 주세요.'
+  }
+  return '피그마가 거절했습니다. 열쇠가 만료됐거나 이 파일을 볼 권한이 없습니다.'
+}
+
+/** 보드 요소 id 에 쓰는 노드 id 꼴 (화면 figmaToBoard.ts safe 와 같아야 함) */
+export const safeNodeId = (s: string) => s.replace(/[^0-9a-z]/gi, '_')
+
+/** 실시간 맞추기: 보드에 이미 있는 그림(have = 안전한 꼴 id)은 다시 받지 않음 */
+export function rastersToFetch<T extends { id: string }>(rasters: T[], have: unknown): { want: T[]; kept: number } {
+  const set = new Set(Array.isArray(have) ? have.filter((x): x is string => typeof x === 'string').slice(0, 400) : [])
+  if (!set.size) return { want: rasters, kept: 0 }
+  const want = rasters.filter(r => !set.has(safeNodeId(r.id)))
+  return { want, kept: rasters.length - want.length }
+}
+
+/** 피그마 429(요청 한도) 응답 머리말 → 몇 초 뒤 다시 · 보기 좌석 한도인지 */
+export function rateInfo(h: { get(name: string): string | null }): { retry_after: number; low: boolean; plan: string } {
+  const n = Number(h.get('retry-after'))
+  return { retry_after: Number.isFinite(n) && n > 0 ? Math.round(n) : 120, low: (h.get('x-figma-rate-limit-type') ?? '').toLowerCase() === 'low', plan: (h.get('x-figma-plan-tier') ?? '').toLowerCase() }
+}
+export function rateMessage(r: { retry_after: number; low: boolean }): string {
+  const wait = r.retry_after < 3600 ? `${Math.max(1, Math.ceil(r.retry_after / 60))}분` : r.retry_after < 172_800 ? `${Math.ceil(r.retry_after / 3600)}시간` : `${Math.ceil(r.retry_after / 86_400)}일`
+  return r.low
+    ? `피그마가 이 파일 읽기를 막았습니다 — 열쇠 주인이 이 파일에서 ‘보기’ 좌석이라 한 달에 20번쯤만 읽을 수 있습니다. ${wait} 뒤 다시 되고, 파일이 있는 팀에서 편집(Full) · 개발(Dev) 좌석이면 풀립니다.`
+    : `피그마 요청 한도에 걸렸습니다. ${wait} 뒤 다시 해 주세요.`
+}

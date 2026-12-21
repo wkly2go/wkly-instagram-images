@@ -3,11 +3,12 @@
 //  - 읽기만 · 누르면 지메일에서 그 대화를 엶
 //  - 2026-11-21 '연결 고치기': 자동 연결이 틀린 대화는 떼고, 빠진 대화는 찾아 붙임(같은 대화 전체 · 다시 동기화돼도 유지 · RPC mail_project_set)
 import { useState } from 'react'
-import { FileText, Link2, Mail, Paperclip, RefreshCw, Search, X } from 'lucide-react'
+import { FileText, Inbox, Link2, Mail, Paperclip, RefreshCw, Search, X } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
 import { shortDate } from '../lib/date'
 import { gmailThreadUrl, type MailFile, type MailItem, type Project } from '../lib/types'
 import { openLink } from './WebSearch'
+import { Link } from '../lib/router'
 import { SectionHead } from './ui'
 
 /** toolsOnly: '대화 모아 보기' 안에서 메일 칩을 골랐을 때 — 메일 줄은 모아 보기가 보여 주므로 새로고침 · 받은 파일만 (2026-11-20) */
@@ -57,7 +58,10 @@ export function ProjectMails({ project, toolsOnly = false }: { project: Project;
           <span className="t-cap">회사 메일함 · 연번 · 프로젝트 이름으로 자동 연결 (10분마다) · 줄을 누르면 지메일에서 엽니다</span>
           {refreshBtn}
         </span>
-        <MailLinkFix project={project} threads={threads} />
+        <span className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <MailLinkFix project={project} threads={threads} />
+          <Link className="btn btn-outline btn-sm" to={`/mail-links?project=${project.id}`} title="어느 프로젝트에도 안 붙은 메일을 보낸 사람별로 보고, 한 번만 프로젝트를 정합니다"><Inbox size={13} /> 안 붙은 메일</Link>
+        </span>
         {files}
       </div>
     )

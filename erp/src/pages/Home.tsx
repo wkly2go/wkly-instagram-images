@@ -7,7 +7,7 @@ import { Link } from '../lib/router'
 import { type ApprovalSummary, type ChatRoomSummary, type Project, type Task, type WorkLog } from '../lib/types'
 import { CheckInCard } from '../components/CheckIn'
 import { Shell } from '../components/Shell'
-import { PushSetupCard } from '../components/PushSetup'
+import { PhonePushLine, PushSetupCard } from '../components/PushSetup'
 import { KindTag, Empty, SectionHead, StatusBadge } from '../components/ui'
 import { DecideButtons } from '../components/ApprovalParts'
 import { HomeMyTasks } from '../components/HomeMyTasks'
@@ -119,6 +119,7 @@ export default function Home() {
 
       <CheckInCard />
       <PushSetupCard />
+      <PhonePushLine />
       <SectionHead title="승인 대기" count={toDecide.length} right={<Link to="/approvals">전체 보기 ›</Link>} />
       {toDecide.length === 0 ? (
         mine.length ? (

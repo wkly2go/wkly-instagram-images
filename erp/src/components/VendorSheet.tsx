@@ -693,6 +693,13 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
       <span className="vs-cell">
         <span className={`vs-amt${isDone(cur) ? ' done' : isToday(cur) ? ' today' : isLate(cur) ? ' late' : ''}`} title={[cur.stage, cur.paid_date ? `결제 ${cur.paid_date}` : '미결제', cur.tax_invoice === '발행' ? '계산서 발행' : cur.tax_invoice === '미발행' ? '계산서 미발행' : ''].filter(Boolean).join(' · ')}>
           <b className="vs-money">{manwon(cur.amount)}</b>
+          {/* 부가세 별도 금액 (2026-12-20 대표 '부가세 별도 금액을 노출시켜') — 부가세가 든 결제만, 주고받는 금액 바로 아래 줄 */}
+          {(cur.vat ?? 0) > 0 && (
+            <span className="vs-supply" title={`부가세 별도 금액(공급가) ${manwon(supplyOf(cur))} · 부가세 ${manwon(cur.vat ?? 0)} · 합계 ${manwon(cur.amount)}`}>
+              <span>별도</span>
+              <b>{manwon(supplyOf(cur))}</b>
+            </span>
+          )}
           <em className="vs-day">
             {isDone(cur)
               ? (cur.paid_date ?? '').slice(5).replace('-', '.')
@@ -772,14 +779,22 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
   }, [])
   // 금액 글자 폭 어림 (숫자 8.6px · 쉼표 4.6px) — 금액이 칸보다 넓어 옆 칸과 겹치지 않게 칸 폭을 금액에 맞춤
   const moneyW = (n: number) => [...(manwon(n) || '0')].reduce((w, ch) => w + (ch === ',' ? 4.6 : 8.6), 0)
+  // '별도 N' 줄이 넓은 표의 단계 칸 안에 한 줄로 들어갈 칸 폭: 이름표 두 글자(28) + 사이(4) + 고정폭 금액(쉼표도 숫자와 같은 폭 8.45px) + 칸 여백 · 테(10).
+  // 넓은 표는 필요 폭의 96% 까지 눌릴 수 있어 그만큼 넉넉히 잡음(실제 글자 폭을 재서 맞춘 값) · 부가세가 없는 결제는 그 줄이 없음
+  const supplyW = (supply: number, withVat: boolean) => (withVat ? Math.ceil((28 + 4 + (manwon(supply) || '0').length * 8.45 + 10) / 0.96) : 0)
   const stageAmounts = (k: string) => {
     const by = (dir: Payment['direction']) => (k === 'midLast' ? vendors.filter(v => v.dir === dir).flatMap(v => v.mids) : vendors.filter(v => v.dir === dir).map(v => pick(v, k))).filter((p): p is Payment => !!p)
-    const rows = vendors.map(v => pick(v, k)).filter((p): p is Payment => !!p).map(p => p.amount)
-    return { rows, totals: (['지급', '수금'] as const).map(d => by(d).reduce((n, p) => n + p.amount, 0)).filter(Boolean) }
+    const list = vendors.map(v => pick(v, k)).filter((p): p is Payment => !!p)
+    const paid = by('지급')
+    return {
+      rows: list.map(p => p.amount),
+      totals: (['지급', '수금'] as const).map(d => by(d).reduce((n, p) => n + p.amount, 0)).filter(Boolean),
+      supply: [...list.map(p => supplyW(supplyOf(p), (p.vat ?? 0) > 0)), supplyW(paid.reduce((n, p) => n + supplyOf(p), 0), paid.some(p => (p.vat ?? 0) > 0))],
+    }
   }
   const stageW = (k: string) => {
-    const { rows, totals } = stageAmounts(k)
-    return rows.length ? Math.max(116, Math.ceil(Math.max(...rows.map(moneyW), ...totals.map(moneyW))) + 12) : 48
+    const { rows, totals, supply } = stageAmounts(k)
+    return rows.length ? Math.max(116, Math.ceil(Math.max(...rows.map(moneyW), ...totals.map(moneyW))) + 12, ...supply) : 48
   }
   const contractW = Math.max(132, 36 + Math.ceil(Math.max(0, ...vendors.map(v => moneyW(v.contract ?? 0)), ...groups.map(g => moneyW(g.total) + 14))) + 12)
   const WIDE_COLS = [42, 104, 86, 74, 88, 138, 86, 120, 62, contractW] // 견적서 · 세금계산서 칸 = 체크 칸 + '올리기' 단추가 들어갈 폭 · 카드결제 칸 = 체크 칸 + 단계 이름
@@ -1228,7 +1243,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
         {open && (
           <tr className="vs-edit vs-out">
             <td colSpan={span}>
-              <VendorListPanel group={g} projectId={projectId} onOpen={onOpen} proofUp={proofUp} receiptBusy={receiptBusy} pickReceipts={pickReceipts} drop={dropProps(key, g)} dropOn={dropAt === key}
+              <VendorListPanel group={g} projectId={projectId} onOpen={onOpen} proofUp={proofUp} receiptBusy={receiptBusy} pickReceipts={pickReceipts} drop={dropProps(key, g)} dropOn={dropAt === key} bankbooks={bankbooks}
                 pickProof={(p, label) => ((proofFor.current = { id: p.id, label, tax: false }), proofPick.current?.click())} />
             </td>
           </tr>
@@ -1325,7 +1340,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
             if (!vs.length && !gs.length) return null
             const stageTotal = (k: string) => {
               const list = (k === 'midLast' ? vs.flatMap(v => v.mids) : vs.map(v => pick(v, k))).filter((p): p is Payment => !!p)
-              return { all: list.reduce((n, p) => n + p.amount, 0), done: list.filter(isDone).reduce((n, p) => n + p.amount, 0) }
+              return { all: list.reduce((n, p) => n + p.amount, 0), done: list.filter(isDone).reduce((n, p) => n + p.amount, 0), supply: list.reduce((n, p) => n + supplyOf(p), 0) }
             }
             const totals = stages.map(st => stageTotal(st.key))
             // 누적 내역(쿠팡 · 노무비 · 운영비)은 단계 칸이 없으므로 전체 합계에만 더함
@@ -1352,6 +1367,7 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
                     {t.all ? (
                       <span className="vs-amt vs-split">
                         <b className="vs-money">{manwon(t.all)}</b>
+                        {t.supply !== t.all ? <span className="vs-supply" title="이 칸 결제의 부가세 별도 금액(공급가) 합계"><span>별도</span><b>{manwon(t.supply)}</b></span> : null}
                         {t.done ? <em className="vs-done">{dir === '지급' ? '지급' : '수금'}{' '}<b className="vs-money">{manwon(t.done)}</b></em> : null}
                         {t.all > t.done ? <em className="vs-total-left">{dir === '지급' ? '미결제' : '미수'}{' '}<b className="vs-money">{manwon(t.all - t.done)}</b></em> : null}
                       </span>

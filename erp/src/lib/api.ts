@@ -1,4 +1,7 @@
 import type { BuildStats, CapabilityResult } from './capability'
+import type { DocVersion, DocVersionStatus } from './submitDocs'
+import type { SenderAction, SenderRule, UnlinkedSender } from './mailSenders'
+import type { CheckStatus, UsageCheck } from './usageChecks'
 import type { TimelineItem } from './projectTimeline'
 import type { BankQuestion, BankQuestionDraft, InterviewFile, InterviewForm, InterviewFormPatch } from './interviewForms'
 import type { SalesStrategyApi } from './salesStrategy'
@@ -10,6 +13,7 @@ import type { CollabApi } from './collabApi'
 import type { BoardApi } from './boardApi'
 import type { FigmaApi } from './figmaApi'
 import type { NaverMailApi } from './naverMailApi'
+import type { PersonalAccountsApi } from './personalAccountsApi'
 import type { BoardAiApi } from './boardAiApi'
 import type { AdminConsoleApi } from './adminConsole'
 import type { CompanyApi } from './companyApi'
@@ -43,6 +47,9 @@ import type { LedgerEntry, LedgerFile, LedgerRecurring, LedgerStatus, MaterialIt
   SiteLog,
   SiteSurveyItem,
   SiteShot,
+  SiteMark,
+  SiteMarkPending,
+  SiteDriveStatus,
   SitePlan,
   ProjectContact,
   ProjectMember,
@@ -193,7 +200,7 @@ export type AgentDraft = { agent_id: string; seq: number; text: string; status: 
  * - supabaseApi: 실제 운영 (Supabase)
  * - demoApi: 환경변수가 없을 때 브라우저 저장소로 동작하는 체험판
  */
-export interface Api extends SalesStrategyApi, SalesApi, GrowthApi, SalesReportApi, DesignApi, IlwiApi, GovApi, AcctApi, CollabApi, BoardApi, FigmaApi, NaverMailApi, BoardAiApi, AdminConsoleApi, CompanyApi, AdAutopilotApi, VideoEditsApi, CompetitorApi, ApiAgentsApi {
+export interface Api extends SalesStrategyApi, SalesApi, GrowthApi, SalesReportApi, DesignApi, IlwiApi, GovApi, AcctApi, CollabApi, BoardApi, FigmaApi, NaverMailApi, PersonalAccountsApi, BoardAiApi, AdminConsoleApi, CompanyApi, AdAutopilotApi, VideoEditsApi, CompetitorApi, ApiAgentsApi {
   mode: 'supabase' | 'demo'
 
   // 인증
@@ -390,6 +397,12 @@ export interface Api extends SalesStrategyApi, SalesApi, GrowthApi, SalesReportA
   listSitePhotos(projectId: string): Promise<SiteShot[]>
   saveSitePhoto(p: Partial<SiteShot> & { project_id: string; path: string }): Promise<SiteShot>
   deleteSitePhoto(id: string): Promise<void>
+  /** 치수선 그림을 만들어야 할 사진 (projectId 가 없으면 모든 프로젝트) · 드라이브 자동 저장용 (2026-12-20) */
+  listSiteMarkPending(projectId: string | null, limit?: number): Promise<SiteMarkPending[]>
+  /** 화면이 그린 치수선 그림을 보관함에 두고 기록 — 서버가 10분 뒤 드라이브 '치수선' 폴더로 복사 */
+  saveSiteMarked(p: { photo_id: string; project_id: string; marks: SiteMark[] }, image: Blob): Promise<void>
+  /** 실측 사진 드라이브 자동 저장 상태 */
+  siteDriveStatus(projectId: string): Promise<SiteDriveStatus>
   listSitePlans(projectId: string): Promise<SitePlan[]>
   saveSitePlan(p: Partial<SitePlan> & { project_id: string; path: string }): Promise<SitePlan>
   deleteSitePlan(id: string): Promise<void>
@@ -430,6 +443,14 @@ export interface Api extends SalesStrategyApi, SalesApi, GrowthApi, SalesReportA
   adminOverview(): Promise<AdminOverview>
   /** 능력 지표 (관리자) — 서버 함수가 아직 없으면 null */
   adminCapability(refresh: boolean): Promise<CapabilityResult | null>
+  /** 메뉴 접기 (2026-12-20): 접어 둔 메뉴 열쇠 — 모든 팀원이 읽고, 관리자만 바꿈 */
+  getFoldedMenus(): Promise<string[]>
+  setFoldedMenus(keys: string[]): Promise<void>
+  /** 실사용 확인 목록 (실제 기기 · 계정으로 해 보는 2분짜리 확인) */
+  listUsageChecks(): Promise<UsageCheck[]>
+  markUsageCheck(id: string, status: CheckStatus, note?: string | null): Promise<void>
+  /** 맡기기 — 그 사람 할 일로 만들고 할 일 id 를 돌려줌 */
+  assignUsageCheck(id: string, userId: string, due?: string | null): Promise<string>
   /** 빌드 값(묶음 크기 · 시험 수 · 설명서 수)을 능력 지표에 넘김 */
   adminCapabilityBuild(stats: BuildStats): Promise<void>
   /** 팀원(사람·AI) 계정 만들기: Supabase Edge Function 'admin-create-user' */
@@ -548,10 +569,10 @@ export interface Api extends SalesStrategyApi, SalesApi, GrowthApi, SalesReportA
   punchAttendance(kind: '출근' | '외근' | '재택' | '현장 직출' | '퇴근', source: AccessSource): Promise<{ kind: string; at: string }>
   listAttendance(day: string): Promise<Attendance[]>
   // 개인 메모장 (본인 것만)
-  /** 주간 보고: 그 주(월요일)의 팀 전체 보고 (총평 · 계획 · 제출 여부) */
+  /** 주간 보고: 그 주(월요일)의 팀 전체 보고 (총평 · 계획) */
   listWeeklyReports(weekStart: string): Promise<WeeklyReport[]>
-  /** 내 주간 보고 저장 (그 주에 한 건 · submit 이면 제출 시각 기록, false 면 제출 취소) */
-  saveWeeklyReport(r: { week_start: string; summary: string | null; next_plan: string | null; submit?: boolean }): Promise<WeeklyReport>
+  /** 내 주간 보고 저장 (그 주에 한 건 · 제출 단계는 2026-12-20 없앰 — 금요일 자동 채움 · 월요일 대표에게 취합본) */
+  saveWeeklyReport(r: { week_start: string; summary: string | null; next_plan: string | null }): Promise<WeeklyReport>
   listNotes(): Promise<Note[]>
   saveNote(n: { id?: string; content: string; pinned?: boolean }): Promise<Note>
   deleteNote(id: string): Promise<void>
@@ -609,6 +630,11 @@ export interface Api extends SalesStrategyApi, SalesApi, GrowthApi, SalesReportA
   listProjectMails(projectId: string, clientId: string | null): Promise<MailItem[]>
   /** 메일 → 프로젝트 손으로 붙이기 · 떼기 (2026-11-21 · 같은 대화 전체 · 바뀐 메일 수) */
   setMailProject(mailId: string, projectId: string, on: boolean): Promise<number>
+  /** 안 붙은 메일을 상대(보낸 사람)별로 — 자동 규칙으로 못 붙은 것만 */
+  listUnlinkedSenders(days: number): Promise<UnlinkedSender[]>
+  listSenderRules(): Promise<SenderRule[]>
+  /** 상대 규칙 정하기 · 바꾸기 · 풀기(none). 붙이기면 그 프로젝트에 붙은 메일 수, 그 밖에는 아직 안 붙은 메일 수 */
+  setSenderRule(addr: string, action: SenderAction, projectId?: string | null): Promise<number>
   /** 이 프로젝트에 아직 안 붙은 메일 찾기 (제목 · 보낸 사람 · 받는 사람) */
   searchMailsToLink(projectId: string, q: string): Promise<MailItem[]>
   /** 슬랙 (0088 · slack-import 함수): 연결 상태 · 토큰 저장(관리자) · 채널 목록 · 프로젝트 연결 · 가져오기 */
@@ -637,6 +663,9 @@ export interface Api extends SalesStrategyApi, SalesApi, GrowthApi, SalesReportA
   /** 저장한 문서 id 를 돌려줌 (체험 모드는 null) */
   addProjectDoc(row: { project_id: string; kind: ProjectDoc['kind']; name: string; url: string }): Promise<string | null>
   removeProjectDoc(id: string): Promise<void>
+  /** 견적 · 계약 차수 기록 (project_documents — 제목 · 차수 · 상태 · 공급가 · 드라이브 주소 · 2026-12-20 화면에 보임) */
+  listProjectDocuments(projectId: string): Promise<DocVersion[]>
+  setProjectDocumentStatus(id: string, status: DocVersionStatus): Promise<void>
   /** 협력업체 통장사본 (업체 기억 payee_book · 키 = payeeKey(업체 이름)) */
   listPayeeBankbooks(): Promise<Record<string, { url: string; name: string | null }>>
   setPayeeBankbook(payee: string, url: string | null, name: string | null): Promise<void>

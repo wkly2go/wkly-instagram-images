@@ -8,11 +8,28 @@ export interface BoardElement { id: string; version: number; versionNonce: numbe
 export interface BoardFileRef { id: string; mimeType: string; path: string; created: number }
 export interface BoardScene { elements: BoardElement[]; files: Record<string, BoardFileRef>; background?: string }
 
-/** DB 에서 읽은 값을 안전하게 그림 자료로 (모양이 틀린 줄은 버림) */
+/** 보드에 넣을 수 있는 웹 임베드 주소: 영상 · 피그마만 (서버 collab-board/board.ts EMBED_OK 와 같아야 함 — 시험이 확인) */
+export const EMBED_OK = /^https:\/\/([a-z0-9-]+\.)*(youtube\.com|youtu\.be|vimeo\.com|figma\.com)\//i
+
+/** 받은 요소에서 위험한 것을 뺌 (바꿀 것이 없으면 받은 그대로 돌려줌)
+ *  - 만든 웹 페이지 틀(customData.generationData 의 HTML): 편집기가 그 안의 스크립트를 돌리므로 지움
+ *  - 웹 임베드(embeddable): 영상 · 피그마 주소가 아니면 주소를 비움 (빈 틀만 남음) */
+export function safeElement(e: BoardElement): BoardElement {
+  let out = e
+  const cd = e.customData as Record<string, unknown> | null | undefined
+  if (cd && typeof cd === 'object' && 'generationData' in cd) {
+    const { generationData: _drop, ...rest } = cd
+    out = { ...out, customData: rest }
+  }
+  if (e.type === 'embeddable' && e.link != null && !(typeof e.link === 'string' && EMBED_OK.test(e.link))) out = { ...out, link: null }
+  return out
+}
+
+/** DB 에서 읽은 값을 안전하게 그림 자료로 (모양이 틀린 줄은 버림 · 위험한 틀은 뺌) */
 export function readScene(raw: unknown): BoardScene {
   const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   const elements = Array.isArray(o.elements)
-    ? (o.elements as unknown[]).filter((e): e is BoardElement => !!e && typeof e === 'object' && typeof (e as BoardElement).id === 'string' && typeof (e as BoardElement).version === 'number')
+    ? (o.elements as unknown[]).filter((e): e is BoardElement => !!e && typeof e === 'object' && typeof (e as BoardElement).id === 'string' && typeof (e as BoardElement).version === 'number').map(safeElement)
     : []
   const files: Record<string, BoardFileRef> = {}
   if (o.files && typeof o.files === 'object')
@@ -131,3 +148,26 @@ export function driveFileName(title: string, now: Date): string {
   const name = title.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || '화이트보드'
   return `${day}_${name}_화이트보드.pdf`
 }
+
+// ── 목록 · 미리보기 (2026-12-19) ──
+/** 목록 줄의 요소 수: 서버가 센 숫자(count)가 있으면 그것, 예전 방식으로 받았으면 그림의 요소(지운 것 제외)를 여기서 셈 */
+export function withCount<T extends { count?: number | null; elements?: { isDeleted?: boolean }[] | null }>(rows: readonly T[]): (Omit<T, 'elements' | 'count'> & { count: number })[] {
+  return rows.map(({ elements, count, ...b }) => ({ ...b, count: typeof count === 'number' ? count : Array.isArray(elements) ? elements.filter(e => !e?.isDeleted).length : 0 }))
+}
+/** 여러 방식으로 차례로 읽기: 앞의 것이 실패(error)하면 다음 것 — 마지막으로 해 본 결과를 돌려줌 */
+export async function readWithFallback<R extends { error: unknown }>(tries: readonly (() => PromiseLike<R>)[]): Promise<R> {
+  let r = await tries[0]()
+  for (let i = 1; i < tries.length && r.error; i++) r = await tries[i]()
+  return r
+}
+/** 미리보기 파일 이름 preview-<올린 시각 36진>.jpg → 시각 (그 꼴이 아니면 null) */
+export function previewTime(name: string): number | null {
+  const m = /^preview-([0-9a-z]+)\.jpg$/.exec(name)
+  const t = m ? parseInt(m[1], 36) : NaN
+  return Number.isFinite(t) ? t : null
+}
+/** 지울 지난 미리보기: 방금 올린 것 · 보드가 지금 가리키는 것 · 1분 안에 올라온 것(다른 화면이 막 올린 것)은 둠 · 미리보기 꼴이 아닌 파일(붙인 사진)은 절대 넣지 않음 */
+export function stalePreviews(names: readonly string[], mine: string, current: string | null | undefined, now = Date.now()): string[] {
+  return names.filter(n => { const t = previewTime(n); return t !== null && n !== mine && n !== current && t < now - 60_000 })
+}
+

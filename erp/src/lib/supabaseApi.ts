@@ -1,4 +1,8 @@
 import type { CapabilityResult } from './capability'
+import { cleanFolded } from './menuFold'
+import type { DocVersion } from './submitDocs'
+import type { SenderRule, UnlinkedSender } from './mailSenders'
+import type { UsageCheck } from './usageChecks'
 import { getCompany } from './company'
 import { createSupabaseSalesStrategyApi } from './salesStrategyApi'
 import { createSupabaseDesignApi } from './designApi'
@@ -9,6 +13,7 @@ import { createSupabaseCollabApi } from './collabApi'
 import { createSupabaseBoardApi } from './boardApi'
 import { createSupabaseFigmaApi } from './figmaApi'
 import { createSupabaseNaverMailApi } from './naverMailApi'
+import { createSupabasePersonalAccountsApi } from './personalAccountsApi'
 import { createSupabaseBoardAiApi } from './boardAiApi'
 import { createSupabaseAdminConsoleApi } from './adminConsoleApi'
 import { createSupabaseCompanyApi } from './companyApi'
@@ -102,6 +107,8 @@ import type {
   SiteLog,
   SiteSurveyItem,
   SiteShot,
+  SiteMarkPending,
+  SiteDriveStatus,
   SitePlan,
   MeetingRecording,
   LedgerEntry,
@@ -239,6 +246,7 @@ export function createSupabaseApi(url: string, key: string): Api {
     ...createSupabaseBoardApi(sb),
     ...createSupabaseFigmaApi(sb),
     ...createSupabaseNaverMailApi(sb),
+    ...createSupabasePersonalAccountsApi(sb),
     ...createSupabaseBoardAiApi(sb),
     ...createSupabaseAdminConsoleApi(sb),
     ...createSupabaseCompanyApi(sb),
@@ -793,6 +801,21 @@ export function createSupabaseApi(url: string, key: string): Api {
       return (await save('site_photos', { ...p, updated_at: new Date().toISOString() })) as SiteShot
     },
     deleteSitePhoto: id => remove('site_photos', id),
+    async listSiteMarkPending(projectId, limit = 4) {
+      return must(await sb.rpc('site_marked_pending', { p_project: projectId, p_limit: limit })) as SiteMarkPending[]
+    },
+    async saveSiteMarked(p, image) {
+      // 그릴 때마다 새 이름(보관함은 덮어쓰기를 막아 둠) · 전 그림은 지울 수 있으면 지움
+      const path = `${p.project_id}/marked-${p.photo_id}-${Date.now()}.jpg`
+      const up = await sb.storage.from('site-photos').upload(path, image, { contentType: 'image/jpeg', upsert: false })
+      if (up.error) throw new ApiError(`치수선 그림을 올리지 못했습니다: ${up.error.message}`)
+      const old = (await sb.from('site_photo_marked').select('path').eq('photo_id', p.photo_id).maybeSingle()).data as { path: string } | null
+      must(await sb.from('site_photo_marked').upsert({ photo_id: p.photo_id, path, marks: p.marks, rendered_at: new Date().toISOString() }, { onConflict: 'photo_id' }))
+      if (old?.path && old.path !== path) await removeStoredObject(sb, 'site-photos', old.path).catch(() => undefined)
+    },
+    async siteDriveStatus(projectId) {
+      return must(await sb.rpc('site_drive_status', { p_project: projectId })) as SiteDriveStatus
+    },
     async listSitePlans(projectId) {
       return must(await sb.from('site_plans').select('*').eq('project_id', projectId).order('created_at', { ascending: false })) as SitePlan[]
     },
@@ -863,9 +886,9 @@ export function createSupabaseApi(url: string, key: string): Api {
           if (filter.clientId) q = q.eq('client_id', filter.clientId)
           return q.order('due_date', { nullsFirst: false }).order('created_at').order('id')
         })
-      // 관리자는 원본(계좌 포함), 구성원은 계좌 · 예금주를 비운 공개 보기
-      const rows = await read('payments')
-      return rows.length ? rows : read('payments_shared')
+      // 활성 팀원은 결제 표를 그대로 읽는다(RLS payments_select). 예전에는 줄이 없으면 공개 보기(payments_shared)를
+      // 한 번 더 읽었는데, 권한이 같아진 뒤로는 빈 프로젝트마다 쓸모없는 요청이 한 번 더 나갔다.
+      return read('payments')
     },
     savePayment: p => save('payments', p) as Promise<Payment>,
     async listMaterialMoves(projectId) {
@@ -922,6 +945,22 @@ export function createSupabaseApi(url: string, key: string): Api {
 
     async adminOverview() {
       return must(await sb.rpc('admin_overview')) as AdminOverview
+    },
+    async getFoldedMenus() {
+      const { data } = await sb.from('app_settings').select('value').eq('key', 'menu_folded').maybeSingle()
+      return cleanFolded((data as { value?: unknown } | null)?.value)
+    },
+    async setFoldedMenus(keys) {
+      must(await sb.rpc('menu_fold_set', { p_keys: cleanFolded(keys) }))
+    },
+    async listUsageChecks() {
+      return must(await sb.from('usage_checks').select('id, key, area, title, device, who, steps, expect, path, since, status, note, checked_by, checked_at, assignee_id, task_id, sort').order('sort')) as UsageCheck[]
+    },
+    async markUsageCheck(id, status, note) {
+      must(await sb.rpc('usage_check_mark', { p_id: id, p_status: status, p_note: note ?? null }))
+    },
+    async assignUsageCheck(id, userId, due) {
+      return must(await sb.rpc('usage_check_assign', { p_id: id, p_user: userId, p_due: due ?? null })) as string
     },
     async adminCapability(refresh) {
       const { data, error } = await sb.rpc('admin_capability', { p_refresh: refresh })
@@ -1267,7 +1306,6 @@ export function createSupabaseApi(url: string, key: string): Api {
     async saveWeeklyReport(r) {
       const { data } = await sb.auth.getSession()
       const row: Record<string, unknown> = { user_id: data.session?.user.id, week_start: r.week_start, summary: r.summary, next_plan: r.next_plan, updated_at: new Date().toISOString() }
-      if (r.submit !== undefined) row.submitted_at = r.submit ? new Date().toISOString() : null
       return must(await sb.from('weekly_reports').upsert(row, { onConflict: 'user_id,week_start' }).select().single()) as WeeklyReport
     },
     async listNotes() {
@@ -1544,6 +1582,15 @@ export function createSupabaseApi(url: string, key: string): Api {
       if (error) throw new ApiError(error.message)
       return (data as number) ?? 0
     },
+    async listUnlinkedSenders(days) {
+      return must(await sb.rpc('mail_unlinked_senders', { p_days: days })) as UnlinkedSender[]
+    },
+    async listSenderRules() {
+      return must(await sb.from('mail_sender_rules').select('addr, action, project_id, updated_at, created_by').neq('action', 'none').order('updated_at', { ascending: false }).limit(500)) as SenderRule[]
+    },
+    async setSenderRule(addr, action, projectId) {
+      return must(await sb.rpc('mail_sender_rule_set', { p_addr: addr, p_action: action, p_project: projectId ?? null })) as number
+    },
     async searchMailsToLink(projectId, q) {
       const t = q.trim().replace(/[%,()]/g, ' ').trim()
       if (t.length < 2) return []
@@ -1663,6 +1710,15 @@ export function createSupabaseApi(url: string, key: string): Api {
     },
     async removeProjectDoc(id) {
       const { error } = await sb.from('project_docs').delete().eq('id', id)
+      if (error) throw new ApiError(error.message)
+    },
+    async listProjectDocuments(projectId) {
+      const { data, error } = await sb.from('project_documents').select('id, project_id, kind, title, version, doc_date, amount_supply, status, url, drive_id, note, is_latest, created_at').eq('project_id', projectId).order('doc_date', { ascending: false }).limit(300)
+      if (error) throw new ApiError(error.message)
+      return (data ?? []) as DocVersion[]
+    },
+    async setProjectDocumentStatus(id, status) {
+      const { error } = await sb.from('project_documents').update({ status }).eq('id', id)
       if (error) throw new ApiError(error.message)
     },
     async listPayeeBankbooks() {
@@ -1809,11 +1865,18 @@ export function createSupabaseApi(url: string, key: string): Api {
       return data as Awaited<ReturnType<Api['gmailSync']>>
     },
     async listDriveIndex(projectId) {
-      let q = sb.from('drive_index').select('id,project_id,name,mime_type,parent_id,path,url,icon_url,size,modified_at,modified_by').order('modified_at', { ascending: false, nullsFirst: false })
-      q = projectId ? q.eq('project_id', projectId).limit(2000) : q.limit(3000)
-      // 숨김 파일(._ · .DS_Store 등)은 목록에서 뺌
-      // 숨김 파일 · 참고 자료 폴더는 목록에서 뺌
-      return (must(await q) as DriveIndexFile[]).filter(f => !isHiddenName(f.name) && !isReferencePath(f.name, f.path))
+      const columns = 'id,project_id,name,mime_type,parent_id,path,url,icon_url,size,modified_at,modified_by'
+      // 숨김 파일(._ · .DS_Store 등) · 참고 자료 폴더는 목록에서 뺌
+      const shown = (rows: DriveIndexFile[]) => rows.filter(f => !isHiddenName(f.name) && !isReferencePath(f.name, f.path))
+      if (!projectId) return shown(must(await sb.from('drive_index').select(columns).order('modified_at', { ascending: false, nullsFirst: false }).limit(3000)) as DriveIndexFile[])
+      // 2026-12-18 대표 '프로젝트에 현장사진이 없어졌어': 서버는 한 번에 1,000줄까지만 줘서(limit 2000 을 달라고 해도)
+      // 파일이 1,000개 넘는 프로젝트는 예전 현장 사진 · 계약서 폴더가 목록에서 빠졌음 → 끝까지 나눠 받음.
+      // 같은 시각에 바뀐 파일이 쪽 경계에서 빠지거나 겹치지 않게 id 로 순서를 고정 · 같은 순간 여러 칸이 부르면 한 번만 받음
+      return reads.run(`drive_index:${projectId}`, async () => {
+        const rows = await pageAll<DriveIndexFile>(() => sb.from('drive_index').select(columns).eq('project_id', projectId).order('modified_at', { ascending: false, nullsFirst: false }).order('id'))
+        const seen = new Set<string>()
+        return shown(rows.filter(r => !seen.has(r.id) && !!seen.add(r.id)))
+      })
     },
     driveAccessToken: () => invokeDrive<{ token: string; expires_at: number }>({ action: 'token' }),
     async driveSync(full) {

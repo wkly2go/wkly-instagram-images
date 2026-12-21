@@ -12,8 +12,10 @@ import { useApp, useAsync } from '../lib/app'
 import type { ProjectDoc } from '../lib/api'
 import { uploadLarge } from '../lib/gdrive'
 import { saveOrderList } from '../lib/orderListFile'
-import { SUBMIT_KINDS, kstDay, projectDocKind, submitItems, vendorNamesOf, type SubmitItem, type SubmitKind } from '../lib/submitDocs'
+import { manwon } from '../lib/date'
+import { DOC_VERSION_STATUSES, SUBMIT_KINDS, confirmedQuoteTotal, kstDay, projectDocKind, submitItems, vendorNamesOf, versionGroups, withoutVersioned, type DocVersion, type DocVersionStatus, type SubmitItem, type SubmitKind, type VersionGroup } from '../lib/submitDocs'
 import type { DriveIndexFile, Project } from '../lib/types'
+import { ask } from './Ask'
 import { SectionHead } from './ui'
 import { openLink } from './WebSearch'
 import './SubmitDocs.css'
@@ -43,19 +45,28 @@ export function SubmitDocs({ project }: { project: Project }) {
   const [tick, setTick] = useState(0)
   const { data } = useAsync(
     async () => {
-      const [files, docs, pays, lines] = await Promise.all([
+      const [files, docs, pays, lines, versions, finances] = await Promise.all([
         api.listDriveIndex(project.id).catch(() => [] as DriveIndexFile[]),
         api.listProjectDocs(project.id).catch(() => [] as ProjectDoc[]),
         api.listPayments({ projectId: project.id }).catch(() => []),
         api.listBudgetLines(project.id).catch(() => []),
+        api.listProjectDocuments(project.id).catch(() => [] as DocVersion[]),
+        api.listFinances().catch(() => []),
       ])
-      return { files, docs, vendors: vendorNamesOf(pays, lines) }
+      return { files, docs, vendors: vendorNamesOf(pays, lines), versions, contract: finances.find(f => f.project_id === project.id)?.contract_amount ?? null }
     },
     [api, project.id, version, tick],
-    null as null | { files: DriveIndexFile[]; docs: ProjectDoc[]; vendors: string[] },
+    null as null | { files: DriveIndexFile[]; docs: ProjectDoc[]; vendors: string[]; versions: DocVersion[]; contract: number | null },
   )
-  const items = useMemo(() => submitItems(data?.files ?? [], data?.docs ?? [], data?.vendors ?? []), [data])
-  const total = SUBMIT_KINDS.reduce((n, k) => n + items[k].length, 0)
+  // 차수 기록(project_documents)에 든 파일은 파일 목록에서 빼고 '차수 이력'으로만 보임 (2026-12-20)
+  const versions = data?.versions ?? []
+  const items = useMemo(() => withoutVersioned(submitItems(data?.files ?? [], data?.docs ?? [], data?.vendors ?? []), data?.versions ?? []), [data])
+  const history = useMemo<Partial<Record<SubmitKind, VersionGroup[]>>>(() => ({ 계약서: versionGroups(data?.versions ?? [], '계약서'), '최종 견적서': versionGroups(data?.versions ?? [], '견적서') }), [data])
+  const verCount = (k: SubmitKind) => (history[k] ?? []).reduce((n, g) => n + 1 + g.older.length, 0)
+  const total = SUBMIT_KINDS.reduce((n, k) => n + items[k].length + verCount(k), 0)
+  const confirmed = confirmedQuoteTotal(versions)
+  const [old, setOld] = useState<Record<string, boolean>>({})
+  const [saving, setSaving] = useState(false)
   const [up, setUp] = useState<{ kind: SubmitKind; ratio: number; n: number; of: number } | null>(null)
   const [drag, setDrag] = useState<SubmitKind | null>(null)
   const [more, setMore] = useState<Partial<Record<SubmitKind, boolean>>>({})
@@ -105,12 +116,61 @@ export function SubmitDocs({ project }: { project: Project }) {
     bump()
   }
 
+  const setStatus = async (r: DocVersion, status: DocVersionStatus) => {
+    if (saving || status === r.status) return
+    setSaving(true)
+    try {
+      await api.setProjectDocumentStatus(r.id, status)
+      toast(`${r.version ? `${r.version} · ` : ''}${status}(으)로 바꿨습니다.`)
+    } catch (e) {
+      toast(e instanceof Error ? e.message : '상태를 바꾸지 못했습니다.')
+    } finally {
+      setSaving(false)
+      setTick(t => t + 1)
+    }
+  }
+  // 확정 견적 합계 → 매출 계약 금액 (사람이 누를 때만 · 부가세 별도)
+  const applyContract = async () => {
+    if (!(await ask(`확정된 견적 합계 ${manwon(confirmed)} 을(를) 매출 계약 금액(부가세 별도)으로 넣을까요?\n지금 값: ${data?.contract ? manwon(data.contract) : '없음'}`))) return
+    setSaving(true)
+    try {
+      await api.saveFinance({ project_id: project.id, contract_amount: confirmed })
+      toast('매출 계약 금액에 넣었습니다. 협력업체 관리의 발주처 줄 계약 · 목표 마진이 이 금액으로 계산됩니다.')
+      bump()
+    } catch (e) {
+      toast(e instanceof Error ? e.message : '넣지 못했습니다.')
+    } finally {
+      setSaving(false)
+      setTick(t => t + 1)
+    }
+  }
+  const verRow = (r: DocVersion, latest: boolean) => (
+    <div key={r.id} className={`sd-vr${latest ? ' latest' : ''}${r.status === '폐기' ? ' off' : ''}`}>
+      <button type="button" className="link-btn sd-vname" onClick={() => openLink(r.url)} title={`${r.title}${r.version ? ` · ${r.version}` : ''} 열기`}>
+        {r.version || '차수 없음'}
+      </button>
+      <b className="sd-vamt">{r.amount_supply != null ? manwon(r.amount_supply) || '0' : ''}</b>
+      <span className="sd-vmeta">
+        {dayLabel(r.doc_date)}
+        {r.note ? ` · ${r.note}` : ''}
+      </span>
+      <select className="sd-vst" value={r.status} disabled={saving} onChange={e => void setStatus(r, e.target.value as DocVersionStatus)} aria-label={`${r.title} ${r.version ?? ''} 상태`}>
+        {DOC_VERSION_STATUSES.map(st => (
+          <option key={st} value={st}>
+            {st}
+          </option>
+        ))}
+      </select>
+    </div>
+  )
+
   return (
     <section className="sdocs" aria-label="제출 · 계약 자료">
       <SectionHead title="제출 · 계약 자료" count={total ? String(total) : undefined} right={<span className="t-cap">구글 드라이브 › 01.협의자료 와 늘 연동 · 직접 넣은 파일도 5분 안에</span>} />
       <div className="sd-grid">
         {SUBMIT_KINDS.map(kind => {
           const list = items[kind]
+          const groups = history[kind] ?? []
           const open = !!more[kind]
           const shown = open ? list : list.slice(0, SHOW)
           return (
@@ -130,7 +190,7 @@ export function SubmitDocs({ project }: { project: Project }) {
             >
               <div className="sd-head">
                 <b>{kind}</b>
-                <span className="sd-n">{list.length}</span>
+                <span className="sd-n">{list.length + verCount(kind)}</span>
                 <span className="grow" />
                 <button
                   type="button"
@@ -146,6 +206,40 @@ export function SubmitDocs({ project }: { project: Project }) {
                 </button>
               </div>
               <div className="sd-where">드라이브 › {HINT[kind]}</div>
+              {/* 차수 이력 (2026-12-20): 같은 제목의 견적 · 계약을 차수 · 상태 · 공급가로 — 최신 차수가 위, 이전 차수는 접어 둠 */}
+              {groups.length > 0 && (
+                <div className="sd-ver">
+                  <div className="sd-ver-h">
+                    <b>차수 이력</b>
+                    <span className="t-cap">금액은 부가세 별도</span>
+                  </div>
+                  {groups.map(g => {
+                    const key = `${kind}|${g.title}`
+                    const showOld = !!old[key]
+                    return (
+                      <div key={key} className="sd-vg">
+                        <div className="sd-vt">{g.title}</div>
+                        {verRow(g.latest, true)}
+                        {showOld && g.older.map(r => verRow(r, false))}
+                        {g.older.length > 0 && (
+                          <button type="button" className="link-btn t-cap sd-more" onClick={() => setOld(o => ({ ...o, [key]: !showOld }))}>
+                            {showOld ? '이전 차수 접기' : `이전 차수 ${g.older.length}개 보기`}
+                          </button>
+                        )}
+                      </div>
+                    )
+                  })}
+                  {kind === '최종 견적서' && confirmed > 0 && confirmed !== (data?.contract ?? 0) && (
+                    <div className="sd-vsum">
+                      <span>확정 견적 합계 <b>{manwon(confirmed)}</b></span>
+                      <span>매출 계약 <b>{data?.contract ? manwon(data.contract) : '없음'}</b></span>
+                      <button type="button" className="btn btn-outline btn-sm" disabled={saving} onClick={() => void applyContract()} title="확정된 견적 합계를 매출 계약 금액(부가세 별도)으로 넣습니다">
+                        매출 계약에 넣기
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
               {shown.map(it => (
                 <div key={it.key} className="sd-file">
                   <FileText size={13} aria-hidden="true" />
@@ -163,7 +257,7 @@ export function SubmitDocs({ project }: { project: Project }) {
                   )}
                 </div>
               ))}
-              {!list.length && <span className="tx-sub sd-empty">{data ? '없음 · 끌어다 놓아도 됩니다' : '불러오는 중…'}</span>}
+              {!list.length && !groups.length && <span className="tx-sub sd-empty">{data ? '없음 · 끌어다 놓아도 됩니다' : '불러오는 중…'}</span>}
               {list.length > SHOW && (
                 <button type="button" className="link-btn t-cap sd-more" onClick={() => setMore(m => ({ ...m, [kind]: !open }))}>
                   {open ? '접기' : `${list.length - SHOW}개 더 보기`}

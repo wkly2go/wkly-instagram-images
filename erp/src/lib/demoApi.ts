@@ -7,6 +7,7 @@ import { createDemoCollabApi } from './collabApi'
 import { createDemoBoardApi } from './boardApi'
 import { createDemoFigmaApi } from './figmaApi'
 import { createDemoNaverMailApi } from './naverMailApi'
+import { createDemoPersonalAccountsApi } from './personalAccountsApi'
 import { createDemoBoardAiApi } from './boardAiApi'
 import { createDemoAdminConsoleApi } from './adminConsoleApi'
 import { createDemoCompanyApi } from './companyApi'
@@ -25,6 +26,10 @@ import { DEMO_INTERVIEW_QUESTIONS, type BankQuestion, type InterviewForm } from 
 import type { MaterialMove, MaterialStockRow, SalesInterview, SlackLink, SlackMessage } from './types'
 import { ApiError, groupIps, type Api, type DriveFolder, type ImportResult, type MessageEvent, type OrderLine } from './api'
 import { addDays, nextMonday, toDateKey, todayKey } from './date'
+import type { DocVersion } from './submitDocs'
+import { cleanFolded } from './menuFold'
+import { defaultDue, failNoteOk, type UsageCheck } from './usageChecks'
+import type { SenderRule, UnlinkedSender } from './mailSenders'
 import { DEFAULT_REPORT_BODY } from './reports'
 import { isTaskLogText, taskLogText } from './taskLog'
 
@@ -89,6 +94,7 @@ import type {
   SiteLog,
   SiteSurveyItem,
   SiteShot,
+  SiteDriveStatus,
   SitePlan,
   MeetingRecording,
   LedgerEntry,
@@ -426,6 +432,9 @@ function seed(): Store {
     labor(objetWeek, '오태민', '전기 배선', 300_000, '사업소득(3.3%)', '예정', 4, 6),
     pay('지급', objetWeek, '모던인력(주)', '현장 운영 스태프 2인', 600_000, '예정', 4, { category: '노무비', ...ACC(7), account_holder: '주식회사 모던인력' }),
     adv(objetWeek, '동네철물', '철물·소모품', 86_000, -3), adv(objetWeek, '퀵다방', '퀵 배송', 33_000, -2), adv(objetWeek, '현장 식대', '설치일 식대 (6인)', 54_000, -3),
+    // 운영비 중 계좌 이체 (누적 내역 목록의 계좌 칸 — 2026-12-18 대표 '계좌번호 외부에서 확인가능하게'): 계좌 있는 줄 · 아직 없는 줄
+    pay('지급', objetWeek, '용달 운송', '집기 운송비 (편도)', 140_000, '예정', 2, { category: '운영비', stage: '내역', bank_name: '농협', account_no: '000-0000-0000-08', account_holder: '박지훈' }),
+    pay('지급', objetWeek, '장비 렌탈', '고소작업대 1일', 170_000, '예정', 3, { category: '운영비', stage: '내역' }),
     pay('지급', objetWeek, '현장 운영비', '현장 운영 인건비 (예상)', 600_000, '예정', 14, { category: '운영비', contract_type: '기타', is_estimate: true, memo: '철수일 추가 인력 예상' }),
     // 가을 캠페인
     pay('수금', autumn, loop, '착수금 30%', 11_400_000, '완료', -25, { stage: '계약금' }), pay('수금', autumn, loop, '중도금 40%', 15_200_000, '청구', -5, { stage: '중도금' }),
@@ -519,6 +528,31 @@ export function createDemoApi(): Api {
   let demoQuestions: BankQuestion[] = DEMO_INTERVIEW_QUESTIONS.map(q => ({ ...q }))
   let demoForms: InterviewForm[] = []
   let store: Store
+  /** 체험 모드에서 접어 둔 메뉴 (새로 고치면 처음으로) */
+  let demoFolded: string[] = []
+  /** 체험 모드의 보낸 사람 규칙 (새로 고치면 처음으로) */
+  let demoSenderRules: SenderRule[] = []
+  /** 체험 모드의 실사용 확인 목록 — 실제 목록(서버)의 일부만 (새로 고치면 처음으로) */
+  let demoChecks: UsageCheck[] | null = null
+  const checkList = (): UsageCheck[] => {
+    if (demoChecks) return demoChecks
+    const c = (n: number, key: string, area: string, device: string, who: string, title: string, steps: string, expect: string, path: string | null, extra: Partial<UsageCheck> = {}): UsageCheck => ({
+      id: `chk-${n}`, key, area, device, who, title, steps, expect, path, since: '2026-12-13', status: '대기', note: null, checked_by: null, checked_at: null, assignee_id: null, task_id: null, sort: n * 10, ...extra,
+    })
+    demoChecks = [
+      c(1, 'cam-project-photo', '휴대폰 촬영 · 현장 사진', '휴대폰', '누구나', '휴대폰으로 찍은 현장 사진이 프로젝트 현장사진 폴더에 들어가는지', "휴대폰 아래 메뉴 '촬영' › '사진'을 누릅니다.\n'저장할 곳'에서 프로젝트를 고르고 한 장 찍어 저장합니다.\n'현장' › '현장 사진' 탭에서 그 프로젝트의 오늘 날짜 줄을 봅니다.", "오늘 날짜 줄에 방금 사진이 보이고, 드라이브 그 프로젝트의 현장사진 폴더에 파일이 있습니다.", '/site'),
+      c(2, 'cam-album', '휴대폰 촬영 · 현장 사진', '휴대폰', '누구나', '앨범에서 여러 장을 골라 한 번에 올리기', "'촬영' › '앨범'을 누르고 이미 찍어 둔 사진을 3장 이상 고릅니다.\n'현장' › '현장 사진' 탭에서 찍은 날짜마다 묶여 보이는지 봅니다.", '고른 사진이 모두 보이고, 누워 보이는 사진이 없습니다.', '/site', { assignee_id: U.haneul }),
+      c(3, 'phone-push', '휴대폰 · 아이패드 앱', '휴대폰', '누구나', '휴대폰 알림 켜기', "휴대폰에서 홈을 열어 맨 위 '이 휴대폰으로 알림 받기'의 '알림 켜기'를 누릅니다.\n다른 사람이 채팅에서 나를 @로 부릅니다.", '휴대폰에 알림이 뜨고, 누르면 그 대화가 열립니다.', '/', { status: '됨', checked_by: U.doyun, checked_at: at(-1, '10:20') }),
+      c(4, 'ipad-install', '휴대폰 · 아이패드 앱', '아이패드', '누구나', '아이패드에 앱으로 설치', "아이패드에서 위쪽 '앱 설치'를 눌러 안내대로 설치합니다.\n홈 화면 아이콘으로 엽니다.", "앱처럼 열리고, 위쪽에 '이전 화면' · 새로고침 · 촬영 단추가 있으며 아래 메뉴는 없습니다.", '/'),
+      c(5, 'submit-upload', '드라이브 · 문서', 'PC', '누구나', '제출 · 계약 자료 올리기', "프로젝트 화면 맨 위 '제출 · 계약 자료'의 '디자인 시안' 칸에 파일을 끌어다 놓습니다.\n드라이브에서 그 프로젝트의 '01.협의자료 › 02.발신' 폴더를 엽니다.", "칸에 파일이 바로 보이고, 드라이브에 '오늘날짜 - 디자인 시안' 폴더와 파일이 생깁니다.", '/projects'),
+      c(6, 'receipt-drop', '결제 · 정산', 'PC', '누구나', '영수증을 끌어다 놓으면 자동 기입', "실제 영수증 사진이나 PDF 를 협력업체 관리의 '운영비' 줄에 끌어다 놓습니다.", '날짜 · 금액 · 가게가 맞게 읽혀 줄이 하나 생깁니다.', '/projects', { status: '안 됨', note: '편의점 영수증 사진인데 금액이 부가세 뺀 값으로 들어갔습니다.', checked_by: U.seoyeon, checked_at: at(-2, '16:05') }),
+      c(7, 'board-hwpx', '화이트보드', '바깥 프로그램', '누구나', "화이트보드 '한글' 내보내기 파일이 한글에서 열리는지", "화이트보드 '도구' › '한글'로 파일을 받습니다.\n한글 프로그램으로 엽니다.", '슬라이드마다 제목 · 본문 글이 들어 있는 문서가 열립니다.', '/boards'),
+      c(8, 'weekly-digest', '알림 · 자동', 'PC', '대표', '월요일 아침 주간 보고 취합 알림', "월요일 09:10 뒤 알림함에서 '지난주 주간 보고 취합'을 엽니다.", '팀원마다 기록 · 끝낸 일 · 기록한 날이 한 줄씩 있고, 누르면 그 주 주간 보고가 열립니다.', '/team?tab=weekly'),
+    ]
+    return demoChecks
+  }
+  /** 체험 모드에서 바꾼 차수 상태 (새로 고치면 처음으로) */
+  const demoVerStatus: Record<string, DocVersion['status']> = {}
   try {
     const raw = localStorage.getItem(KEY)
     store = raw ? (JSON.parse(raw) as Store) : seed()
@@ -703,6 +737,7 @@ export function createDemoApi(): Api {
     ...createDemoBoardApi(),
     ...createDemoFigmaApi(),
     ...createDemoNaverMailApi(),
+    ...createDemoPersonalAccountsApi(),
     ...createDemoBoardAiApi(),
     ...createDemoAdminConsoleApi(),
     ...createDemoCompanyApi(),
@@ -1750,6 +1785,15 @@ export function createDemoApi(): Api {
       if (!l.id && store.site_logs.some(x => x.project_id === l.project_id && x.log_date === l.log_date)) throw new ApiError('그 날짜의 작업일지가 이미 있습니다.')
       return upsert<'site_logs', SiteLog>('site_logs', l, () => ({ id: '', project_id: '', log_date: todayKey(), weather: null, site_manager: null, staff: null, labor: [], materials: [], today_work: null, next_work: null, photos: [], events: null, signs: {}, drive_file_id: null, drive_url: null, synced_at: null, created_by: self, created_at: now(), updated_at: now() }))
     },
+    // 체험 모드: 드라이브가 없으니 그림을 만들지 않고, 저장 상태는 사진 수만 보여 줌
+    async listSiteMarkPending() { requireMe(); return [] },
+    async saveSiteMarked() { requireMe() },
+    async siteDriveStatus(projectId) {
+      requireMe()
+      const list = (store.site_photos ?? []).filter(x => x.project_id === projectId)
+      const marked = list.filter(x => x.marks.length).length
+      return { total: list.length, orig: list.length, marked_total: marked, marked, failed: 0, folder_id: list.length ? 'demo-folder' : null, last_at: list.length ? now() : null } satisfies SiteDriveStatus
+    },
     async uploadSitePhoto(_projectId, file) {
       requireMe()
       // 체험용: 이 브라우저 안에서만 보이는 미리보기 주소
@@ -1887,6 +1931,41 @@ export function createDemoApi(): Api {
     },
 
     // 능력 지표: 체험 모드에는 자료를 두지 않는다 (대표 지시 '목업은 올리지 마')
+    async getFoldedMenus() {
+      return demoFolded
+    },
+    async setFoldedMenus(keys) {
+      demoFolded = cleanFolded(keys)
+    },
+    async listUsageChecks() {
+      return checkList().map(c => ({ ...c }))
+    },
+    async markUsageCheck(id, status, note) {
+      const self = requireMe()
+      const c = checkList().find(x => x.id === id)
+      if (!c) throw new ApiError('확인 항목을 찾지 못했습니다.')
+      if (status === '안 됨' && !failNoteOk(note ?? '')) throw new ApiError('무엇이 안 됐는지 한 줄 적어 주세요.')
+      const back = status === '대기'
+      Object.assign(c, { status, note: back ? null : note?.trim() || null, checked_by: back ? null : self, checked_at: back ? null : now() })
+      // 서버와 같게: 결과를 적으면 맡긴 할 일도 끝냄
+      const t = !back && c.task_id ? store.tasks.find(x => x.id === c.task_id) : undefined
+      if (t && t.status !== '완료') await this.saveTask({ id: t.id, status: '완료' })
+    },
+    async assignUsageCheck(id, userId, due) {
+      const self = requireMe()
+      const c = checkList().find(x => x.id === id)
+      if (!c) throw new ApiError('확인 항목을 찾지 못했습니다.')
+      if (userId !== self && store.profiles.find(p => p.id === self)?.role !== 'admin') throw new ApiError('다른 사람에게 맡기는 것은 관리자만 할 수 있습니다.')
+      if (c.status !== '대기') throw new ApiError('이미 결과가 적힌 항목입니다. 다시 해 보려면 먼저 대기로 되돌려 주세요.')
+      const open = c.task_id ? store.tasks.find(t => t.id === c.task_id && t.status !== '완료') : undefined
+      const due_date = due ?? defaultDue(todayKey())
+      const saved = await this.saveTask(open
+        ? { id: open.id, assignee_id: userId, due_date }
+        : { title: `[실사용 확인] ${c.title}`, assignee_id: userId, due_date, memo: `확인 화면: /checks?id=${c.id}\n\n순서\n${c.steps}\n\n이렇게 되면 됨: ${c.expect}`, origin_ref: `usecheck:${c.id}` })
+      c.assignee_id = userId
+      c.task_id = saved.id
+      return saved.id
+    },
     async adminCapability() {
       return null
     },
@@ -2382,7 +2461,6 @@ export function createDemoApi(): Api {
       }
       row.summary = r.summary
       row.next_plan = r.next_plan
-      if (r.submit !== undefined) row.submitted_at = r.submit ? now() : null
       row.updated_at = now()
       persist()
       emit('weekly_reports')
@@ -2662,6 +2740,24 @@ export function createDemoApi(): Api {
     async searchMailsToLink() {
       return []
     },
+    // 안 붙은 메일: 체험 모드에는 메일이 없으므로 지어낸 [시험] 상대 둘 (새로 고치면 처음으로)
+    async listUnlinkedSenders(days) {
+      const ignored = new Set(demoSenderRules.filter(r => r.action !== 'none').map(r => r.addr))
+      const all: UnlinkedSender[] = [
+        { addr: 'manager@objetlab.example', name: '[시험] 정민지', n: 6, n_all: 9, last_at: at(-1, '14:20'), subjects: ['RE: 철수 일정 확인 부탁드립니다', '철수 일정 확인 부탁드립니다', '현장 사진 보내드립니다', '세금계산서 발행 요청'], client_name: '오브제랩', suggest_project: store.projects[0]?.id ?? null, suggest_n: 4 },
+        { addr: 'news@letter.example', name: '[시험] 주간 뉴스레터', n: 4, n_all: 12, last_at: at(-2, '09:00'), subjects: ['이번 주 팝업 소식', '12월 둘째 주 소식'], client_name: null, suggest_project: null, suggest_n: null },
+      ]
+      return all.filter(s => !ignored.has(s.addr)).map(s => ({ ...s, n: days <= 30 ? Math.min(s.n, 3) : s.n }))
+    },
+    async listSenderRules() {
+      return demoSenderRules.filter(r => r.action !== 'none').map(r => ({ ...r }))
+    },
+    async setSenderRule(addr, action, projectId) {
+      const self = requireMe()
+      if (action === 'project' && !projectId) throw new ApiError('프로젝트를 골라 주세요.')
+      demoSenderRules = [...demoSenderRules.filter(r => r.addr !== addr), { addr, action, project_id: action === 'project' ? projectId ?? null : null, updated_at: now(), created_by: self }]
+      return action === 'project' ? 6 : 0
+    },
     // 데모: 드라이브 연결 없음 → 올리기 안 됨
     async listMailFiles() {
       return []
@@ -2787,6 +2883,19 @@ export function createDemoApi(): Api {
       return null
     },
     async removeProjectDoc() {},
+    async listProjectDocuments(projectId) {
+      // 체험 모드: 차수 이력 화면을 볼 수 있게 오브제 위크에만 보기 세 건 (지어낸 값)
+      const p = store.projects.find(x => x.id === projectId)
+      if (!p || !p.name.includes('오브제')) return []
+      const row = (n: number, version: string, amount: number, status: DocVersion['status'], latest: boolean, title = '오브제 위크 팝업 제작 · 운영 견적서'): DocVersion => ({
+        id: `demo-ver-${n}`, project_id: projectId, kind: '견적서', title, version, doc_date: addDays(todayKey(), -12 + n), amount_supply: amount, status: demoVerStatus[`demo-ver-${n}`] ?? status,
+        url: 'https://example.com/demo-estimate.pdf', drive_id: null, note: n === 3 ? '철수 · 원상복구 포함 · 부가세 별도' : null, is_latest: latest, created_at: '2026-12-01T02:00:00.000Z',
+      })
+      return [row(1, '1차', 43_000_000, '제출', false), row(2, '2차', 46_500_000, '협의중', false), row(3, '3차', 45_000_000, '확정', true), row(4, '1차', 3_200_000, '초안', true, '오브제 위크 추가 집기 견적서')]
+    },
+    async setProjectDocumentStatus(id, status) {
+      demoVerStatus[id] = status
+    },
     async listPayeeBankbooks() {
       // 체험 모드: 업체 줄 '통장' 단추를 볼 수 있게 보기 한 건
       return { 그린테이블: { url: 'https://example.com/demo-bankbook.jpg', name: '그린테이블_통장사본.jpg' } }

@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { frameColors, isSection, sectionBox, setFrameColors, syncFrameBgs, wrapInFrame, type FEl } from '../src/lib/boardFrames.ts'
+import { frameColors, isSection, sectionBox, setFrameColors, syncFrameBgs, wrapInFrame, type FEl, keepFrameBoxes } from '../src/lib/boardFrames.ts'
 import { pageList } from '../src/lib/boardPages.ts'
 
 const el = (id: string, o: Partial<FEl> = {}): FEl => ({ id, type: 'rectangle', x: 0, y: 0, width: 100, height: 100, version: 1, versionNonce: 1, ...o })
@@ -76,3 +76,25 @@ test('슬라이드 기본 흰 바탕: 바탕 없던 페이지에만 · 섹션 ·
   assert.equal(out[0].backgroundColor, '#ffffff')
   assert.equal(whiteSlides(out as never, make), out)   // 두 번째는 바꿀 것 없음
 })
+
+test('뼈대 변환 뒤 프레임 자리는 적은 그대로 — 0 인 자리가 밀리지 않음', () => {
+  const skeleton = [
+    { type: 'text', x: 120, y: 90, text: '제목' },
+    { type: 'frame', x: 0, y: 0, width: 1920, height: 1080, children: ['t'] },
+    { type: 'frame', x: 2040, y: 0, width: 1920, height: 1080, children: [] },
+  ]
+  // Excalidraw 가 돌려주는 모양: 0 이던 자리는 안의 것 − 10 으로 바뀌어 있음
+  const converted = [
+    { id: 'n1', type: 'text', x: 120, y: 90, width: 200, height: 40 },
+    { id: 'n2', type: 'frame', x: 110, y: 80, width: 1920, height: 1080 },
+    { id: 'n3', type: 'frame', x: 2040, y: -10, width: 1920, height: 1080 },
+  ]
+  const fixed = keepFrameBoxes(converted, skeleton)
+  assert.deepEqual(fixed.map(e => [e.id, e.x, e.y]), [['n1', 120, 90], ['n2', 0, 0], ['n3', 2040, 0]])
+  assert.equal(fixed[0], converted[0])                      // 프레임이 아닌 것은 그대로
+  const same = [{ id: 'a', type: 'frame', x: 5, y: 7, width: 10, height: 10 }]
+  assert.equal(keepFrameBoxes(same, [{ type: 'frame', x: 5, y: 7, width: 10, height: 10 }]), same) // 이미 맞으면 받은 그대로
+  assert.equal(keepFrameBoxes(converted, [{ type: 'frame', x: 0, y: 0 }]), converted)              // 수가 다르면 건드리지 않음
+  assert.equal(keepFrameBoxes(converted, []), converted)
+})
+

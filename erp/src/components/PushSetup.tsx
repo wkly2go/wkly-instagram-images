@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useApp } from '../lib/app'
 import { friendlyError } from '../lib/api'
 import { usePush, useInstall } from '../lib/push'
+import { installDevice } from '../lib/installDevice'
 import { Badge, Button } from './ui'
 
 const isMac = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform || navigator.userAgent)
@@ -66,8 +67,8 @@ export function PushSetupCard() {
       setGuide(true)
     }
   }
-  // PC 프로그램은 늘 켜져 있어 따로 설정할 필요 없음
-  if (isDesktopApp()) return null
+  // PC 프로그램은 늘 켜져 있어 따로 설정할 필요 없음 · 휴대폰 · 태블릿은 PhonePushLine 이 맡음
+  if (isDesktopApp() || deviceKind() !== 'pc') return null
   return (
     <div className="setup-card">
       <div className="row wrap">
@@ -152,5 +153,73 @@ export function PushToggle() {
     <Button size="sm" disabled={push.busy} onClick={() => run(push.enable, 'PC 알림을 켰습니다. 창을 닫아 둬도 채팅·알림이 옵니다.')}>
       켜기
     </Button>
+  )
+}
+
+const PHONE_HIDE = 'wkly-phone-push-hide'
+const deviceKind = () => (typeof navigator === 'undefined' ? 'pc' : installDevice(navigator.userAgent, navigator.maxTouchPoints || 0))
+
+/**
+ * 휴대폰 · 태블릿 홈 맨 위: 이 기기로 알림 받기 (2026-12-20 — 휴대폰에 알림을 켠 사람이 한 명도 없어
+ * 자리에 없으면 문의 · 결재 · 멘션이 닿지 않았음). 켜면 사라지고, 닫으면 2주 뒤 다시 보임. PC 는 PushSetupCard 가 맡음.
+ */
+export function PhonePushLine() {
+  const { api, toast } = useApp()
+  const push = usePush(api)
+  const app = useInstall()
+  const [hidden, setHidden] = useState(() => {
+    try {
+      return Number(localStorage.getItem(PHONE_HIDE) || 0) > Date.now()
+    } catch {
+      return false
+    }
+  })
+  const kind = deviceKind()
+  // 개발 서버에서 모양 확인: ?phonepush=off | denied | app (체험 모드에는 푸시가 없어 평소엔 안 보임)
+  const preview = import.meta.env.DEV ? /[?&]phonepush=(off|denied|app)\b/.exec(window.location.search)?.[1] : undefined
+  const state = preview === 'app' ? 'unsupported' : ((preview as 'off' | 'denied' | undefined) ?? push.state)
+  if (kind === 'pc' || hidden || state === 'demo' || state === 'on') return null
+  // 아이폰 · 아이패드는 홈 화면에 추가한 앱에서만 알림을 켤 수 있음 — 그 밖의 '지원 안 함'은 안내할 것이 없음
+  const needsApp = state === 'unsupported' && (preview === 'app' || ((kind === 'ipad' || kind === 'iphone') && !app.installed))
+  if (state === 'unsupported' && !needsApp) return null
+  const hide = () => {
+    try {
+      localStorage.setItem(PHONE_HIDE, String(Date.now() + 14 * 86400000))
+    } catch {
+      /* noop */
+    }
+    setHidden(true)
+  }
+  const enable = async () => {
+    try {
+      await push.enable()
+      toast('이 기기의 알림을 켰습니다. 문의 · 결재 · 멘션이 여기로 옵니다.')
+    } catch (e) {
+      toast(friendlyError(e))
+    }
+  }
+  return (
+    <div className="setup-card" role="note">
+      <div className="row wrap">
+        <span className="t-bodyb grow">{kind === 'ipad' || kind === 'android-tablet' ? '이 태블릿' : '이 휴대폰'}으로 알림 받기</span>
+        {needsApp ? (
+          <a className="btn btn-outline btn-sm" href="/install.html">홈 화면에 추가하는 방법</a>
+        ) : state === 'denied' ? null : (
+          <Button size="sm" onClick={enable} disabled={push.busy}>
+            {push.busy ? '켜는 중…' : '알림 켜기'}
+          </Button>
+        )}
+        <button type="button" className="btn btn-ghost btn-sm" onClick={hide} title="2주 동안 보지 않기">
+          닫기
+        </button>
+      </div>
+      <span className="t-cap">
+        {needsApp
+          ? '아이폰 · 아이패드는 홈 화면에 추가한 앱으로 열어야 알림을 켤 수 있습니다.'
+          : state === 'denied'
+            ? '이 기기에서 알림이 차단돼 있습니다. 브라우저 설정 › 사이트 설정 › 알림에서 허용으로 바꿔 주세요.'
+            : '문의 답장 · 결재 · 멘션을 자리에 없어도 놓치지 않습니다.'}
+      </span>
+    </div>
   )
 }

@@ -47,3 +47,53 @@
 .acon-steps { margin: 0 0 8px; padding-left: 18px; font-size: var(--fs-body); color: var(--tx-body); line-height: 1.6; }
 .acon-keyrow { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 0; }
 .acon-keyrow .input { flex: 1 1 220px; min-width: 0; }
+
+/* 자동으로 도는 일 (2026-12-19): 묶음마다 접기 · 줄 = 이름 | 언제 | 마지막 실행 | 상태 — 칸이 좁으면 두 줄 · 옆으로 밀지 않음 */
+.auto { container-type: inline-size; container-name: auto; }
+.auto-group { border-top: 1px solid var(--fx-stroke); }
+.auto-group > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 7px 2px; cursor: pointer; }
+.auto-group > summary b { color: var(--tx-title); font-weight: 600; }
+.auto-group > summary span { color: var(--tx-sub); white-space: nowrap; }
+.auto-group > summary em { font-style: normal; font-weight: 600; white-space: nowrap; }
+.auto-list { list-style: none; margin: 0 0 6px; padding: 0; }
+.auto-list li { display: grid; grid-template-columns: minmax(0, 1fr) 190px 150px 150px; gap: 2px 12px; align-items: start; padding: 5px 2px 5px 14px; border-top: 1px solid var(--v8-line); }
+.auto-list li.off { color: var(--ink-mid); }
+.auto-name { display: grid; gap: 1px; min-width: 0; }
+.auto-name b { font-weight: 600; color: var(--tx-body); }
+.auto-list li.off .auto-name b { color: var(--ink-mid); }
+.auto-name span { color: var(--tx-sub); }
+.auto-last, .auto-state { white-space: nowrap; }
+.auto-when, .auto-last, .auto-state { font-variant-numeric: tabular-nums; }
+.auto-last i, .auto-state i { font-style: normal; color: var(--tx-sub); }
+.auto .red { color: var(--red); }
+@container auto (max-width: 820px) {
+  .auto-list li { grid-template-columns: minmax(0, 1fr) auto; }
+  .auto-name { grid-column: 1 / -1; }
+  .auto-when { grid-column: 1; }
+  .auto-last { grid-column: 2; justify-self: end; }
+  .auto-state { grid-column: 1 / -1; }
+}
+@container auto (max-width: 460px) {
+  .auto-list li { grid-template-columns: minmax(0, 1fr); padding-left: 6px; }
+  .auto-when, .auto-last, .auto-state { grid-column: 1; justify-self: start; white-space: normal; }
+}
+
+/* 대표 확인 목록 (OwnerChecklist) */
+.owl-item { border-top: 1px solid var(--fx-stroke); padding: 6px 0; }
+.owl-item > summary { display: flex; align-items: center; gap: 8px; cursor: pointer; min-height: 36px; list-style: none; }
+.owl-item > summary::-webkit-details-marker { display: none; }
+.owl-item > summary b { flex: 1 1 auto; min-width: 0; }
+.owl-item.done > summary b { color: var(--tx-sub); font-weight: 400; }
+.owl-ok, .owl-todo { flex: 0 0 auto; white-space: nowrap; padding: 2px 8px; border: 1px solid var(--fx-stroke); border-radius: 6px; }
+.owl-todo { border-color: var(--ink-strong); color: var(--tx-title); font-weight: 600; }
+.owl-ok { color: var(--tx-sub); }
+.owl-why, .owl-after { margin: 4px 0; color: var(--tx-sub); }
+.owl-steps { margin: 6px 0; padding-left: 22px; display: grid; gap: 4px; }
+.owl-links { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.owl-links .btn { white-space: normal; text-align: left; }
+
+/* 실사용 확인 요약 (2026-12-20) — 안 된 것만 제목 · 내용 한 줄씩 */
+.ucc-fails { list-style: none; margin: 8px 0 0; padding: 0; }
+.ucc-fails li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; padding: 6px 0; border-top: 1px solid var(--fx-stroke); }
+.ucc-fails li > a { font-weight: 600; color: var(--tx-title); }
+.ucc-fails li > span { color: var(--red); }

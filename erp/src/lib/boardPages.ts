@@ -11,7 +11,7 @@ export const PAGE_GAP = 120
 /** 한 줄에 놓는 페이지 수 (넘으면 아랫줄로) */
 export const PAGE_ROW = 5
 
-export interface PageBox { id: string; x: number; y: number; width: number; height: number; name?: string | null; type: string; isDeleted?: boolean; customData?: Record<string, unknown> | null }
+export interface PageBox { id: string; x: number; y: number; width: number; height: number; name?: string | null; type: string; isDeleted?: boolean; frameId?: string | null; customData?: Record<string, unknown> | null }
 
 /** 페이지 목록: 위 → 아래, 왼쪽 → 오른쪽 (PDF · PPT 쪽 순서와 같음) */
 export function pageList<T extends PageBox>(els: readonly T[]): T[] {
@@ -19,7 +19,17 @@ export function pageList<T extends PageBox>(els: readonly T[]): T[] {
   return els.filter(e => !e.isDeleted && (e.type === 'frame' || e.type === 'magicframe') && !e.customData?.section).sort((a, b) => a.y - b.y || a.x - b.x)
 }
 
-/** 새 페이지를 놓을 자리: 마지막 페이지 오른쪽 · 한 줄이 차면 그 줄 아래 첫 칸 · 페이지가 없으면 다른 요소 오른쪽(없으면 0,0) */
+type Box = { x: number; y: number; width: number; height: number }
+const isFrame = (e: PageBox) => e.type === 'frame' || e.type === 'magicframe'
+const overlaps = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+
+/** 새 페이지가 덮으면 안 되는 것: 지우지 않은 맨 위 요소 (프레임 안에 든 것은 그 프레임이 대신함 · 섹션은 바탕 구역이라 제외) */
+export function pageBlocks(els: readonly PageBox[]): PageBox[] {
+  return els.filter(e => !e.isDeleted && !e.frameId && !(isFrame(e) && e.customData?.section))
+}
+
+/** 새 페이지를 놓을 자리: 마지막 페이지 오른쪽 · 한 줄이 차면 그 줄 아래 첫 칸 · 페이지가 없으면 다른 요소 오른쪽(없으면 0,0)
+ *  그 자리에 이미 무언가 있으면(손으로 그린 프레임이 '마지막 페이지'가 된 경우 등) 겹치지 않게 페이지들 아래 → 모든 요소 아래 순으로 옮김 */
 export function nextPagePlace(els: readonly PageBox[], kind: PageKind): { x: number; y: number; width: number; height: number; name: string } {
   const size = PAGE_SIZES[kind]
   const pages = pageList(els)
@@ -32,10 +42,34 @@ export function nextPagePlace(els: readonly PageBox[], kind: PageKind): { x: num
   }
   const last = pages[pages.length - 1]
   const row = pages.filter(p => Math.abs(p.y - last.y) < 1)
-  if (row.length >= PAGE_ROW) {
-    return at(Math.min(...row.map(p => p.x)), Math.max(...row.map(p => p.y + p.height)) + PAGE_GAP)
-  }
-  return at(Math.max(...row.map(p => p.x + p.width)) + PAGE_GAP, last.y)
+  const first = row.length >= PAGE_ROW
+    ? at(Math.min(...row.map(p => p.x)), Math.max(...row.map(p => p.y + p.height)) + PAGE_GAP)
+    : at(Math.max(...row.map(p => p.x + p.width)) + PAGE_GAP, last.y)
+  const blocks = pageBlocks(els)
+  const free = (c: Box) => !blocks.some(b => overlaps(c, b))
+  if (free(first)) return first
+  const left = Math.min(...pages.map(p => p.x))
+  const under = at(left, Math.max(...pages.map(p => p.y + p.height)) + PAGE_GAP)
+  if (free(under)) return under
+  return at(left, Math.max(...blocks.map(b => b.y + b.height)) + PAGE_GAP)
+}
+
+/** 보드를 열 때 맞춰 보여 줄 페이지: 전체가 가장 작은 배율(10%)로도 한 화면에 안 들어오면 첫 페이지 id, 들어오면 null(전체 맞춤)
+ *  — 전체 맞춤은 배율이 10% 에서 멈춘 채 가운데 어딘가를 보여 줘서, 휴대폰 · 슬라이드가 많은 보드에서 첫 장이 잘리거나 안 보였음 */
+export function openTarget(els: readonly PageBox[], view: { width: number; height: number }, minZoom = 0.1): string | null {
+  const live = els.filter(e => !e.isDeleted)
+  const pages = pageList(live)
+  if (!pages.length || !(view.width > 0 && view.height > 0)) return null
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+  for (const e of live) { x0 = Math.min(x0, e.x); y0 = Math.min(y0, e.y); x1 = Math.max(x1, e.x + e.width); y1 = Math.max(y1, e.y + e.height) }
+  return (x1 - x0) * minZoom > view.width || (y1 - y0) * minZoom > view.height ? pages[0].id : null
+}
+
+/** 상자 하나를 화면에 꼭 맞게 보는 배율 · 스크롤 (화면 자리 = (요소 자리 + 스크롤) × 배율)
+ *  — Excalidraw 의 맞춤은 배율을 10% 단위로 내려 잡아서(0.19 → 0.1) 좁은 화면에서는 슬라이드가 반쪽 크기로 보였음 */
+export function fitView(box: { x: number; y: number; width: number; height: number }, view: { width: number; height: number }, pad = 0.94, min = 0.1, max = 30): { zoom: number; scrollX: number; scrollY: number } {
+  const zoom = Math.min(max, Math.max(min, Math.min(view.width / Math.max(1, box.width), view.height / Math.max(1, box.height)) * pad))
+  return { zoom, scrollX: view.width / (2 * zoom) - (box.x + box.width / 2), scrollY: view.height / (2 * zoom) - (box.y + box.height / 2) }
 }
 
 /** 목록에 보일 이름 */

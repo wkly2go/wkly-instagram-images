@@ -7,7 +7,9 @@ import { useMemo, useRef, useState } from 'react'
 import { Plus, X } from 'lucide-react'
 import { useAction, useApp } from '../lib/app'
 import { manwon, todayKey } from '../lib/date'
-import { lineDate, lineDraft, type ListGroup } from '../lib/vendorList'
+import { accountView, lineDate, lineDraft, type ListGroup } from '../lib/vendorList'
+import { payeeKey } from '../lib/payeeMemory'
+import { openLink } from './WebSearch'
 import {
   DAILY_SWITCH_DAYS, LABOR_KINDS, agencyName, hasRrn, kindOfContract, laborCalc, laborOf, laborPatch, shouldSwitch,
   type LaborInput, type LaborKind,
@@ -56,7 +58,9 @@ const EMPTY = (agency = '', kind: LaborKind = '일용'): Draft => ({ kind, dates
 const deductText = (c: ReturnType<typeof laborCalc>, kind: LaborKind) =>
   [kind === '일용' ? `고용보험 ${won(c.ins)}` : null, `소득세 ${won(c.tax)}`, `주민세 ${won(c.local)}`].filter(Boolean).join(' · ')
 
-export function LaborPanel({ group, projectId, onOpen }: { group: ListGroup; projectId: string; onOpen: (p: Payment) => void }) {
+type Bankbooks = Record<string, { url: string; name: string | null }>
+
+export function LaborPanel({ group, projectId, onOpen, bankbooks }: { group: ListGroup; projectId: string; onOpen: (p: Payment) => void; bankbooks?: Bankbooks }) {
   const { api, toast } = useApp()
   const { busy, run } = useAction()
   const [d, setD] = useState<Draft>(() => EMPTY())
@@ -132,7 +136,7 @@ export function LaborPanel({ group, projectId, onOpen }: { group: ListGroup; pro
                 <b className="lp-money">{won(t)}</b>
               </div>
             )}
-            {lines.map(p => <Row key={`${p.id}:${p.updated_at}`} p={p} busy={busy} onOpen={onOpen} run={run} guard={rrnGuard} />)}
+            {lines.map(p => <Row key={`${p.id}:${p.updated_at}`} p={p} bankbooks={bankbooks} busy={busy} onOpen={onOpen} run={run} guard={rrnGuard} />)}
           </div>
         )
       })}
@@ -172,14 +176,15 @@ export function LaborPanel({ group, projectId, onOpen }: { group: ListGroup; pro
   )
 }
 
-function Row({ p, busy, onOpen, run, guard }: {
+function Row({ p, bankbooks, busy, onOpen, run, guard }: {
   p: Payment
+  bankbooks?: Bankbooks
   busy: boolean
   onOpen: (p: Payment) => void
   run: (fn: () => Promise<unknown>, ok?: string) => Promise<boolean>
   guard: (d: Draft) => boolean
 }) {
-  const { api } = useApp()
+  const { api, toast } = useApp()
   const start = useMemo(() => draftOf(p), [p])
   const [d, setD] = useState<Draft>(start)
   const legacy = !laborOf(p)
@@ -230,7 +235,31 @@ function Row({ p, busy, onOpen, run, guard }: {
           <X size={12} />
         </button>
       </span>
+      {!d.agency.trim() && <Account p={p} bankbooks={bankbooks} onOpen={onOpen} toast={toast} />}
       {shouldSwitch(input) && <p className="lp-warn lp-span">일용 {d.days}일 — 회사 기준({DAILY_SWITCH_DAYS}일 이상)으로는 사업소득으로 바꿔 신고합니다.</p>}
     </div>
+  )
+}
+
+/** 직접 주는 사람의 계좌 (대행이면 인력사무소로 입금하니 안 보임) — 번호를 누르면 복사 · 없으면 '계좌 넣기'(자세히 창) */
+function Account({ p, bankbooks, onOpen, toast }: { p: Payment; bankbooks?: Bankbooks; onOpen: (p: Payment) => void; toast: (m: string) => void }) {
+  const a = accountView(p)
+  const bb = bankbooks?.[payeeKey(p.payee)]
+  const name = p.payee ?? ''
+  if (!a) return <span className="lp-acct"><button type="button" className="vl-acc-add" onClick={() => onOpen(p)} title="직접 입금할 계좌가 아직 없습니다 — 자세히 창의 은행 · 계좌번호 칸에 적으면 다음 줄에도 저절로 채워집니다">계좌 넣기</button></span>
+  return (
+    <span className="lp-acct">
+      <span className="lp-acct-k">계좌</span>
+      <button type="button" className="vl-acc" title={`${a.title} — 누르면 계좌번호 복사`} aria-label={`${name} 계좌번호 ${a.no} 복사`}
+        onClick={() => {
+          const done = navigator.clipboard?.writeText(a.copy)
+          if (!done) return toast(`${name} 계좌: ${a.title}`)
+          void done.then(() => toast(`${name} 계좌번호를 복사했습니다.`), () => toast(`${name} 계좌: ${a.title}`))
+        }}>
+        {a.no}
+      </button>
+      {a.line && <span className="lp-acct-k">{a.line}</span>}
+      {bb && <button type="button" className="vs-est" onClick={() => openLink(bb.url)} title="통장사본 열기">통장</button>}
+    </span>
   )
 }

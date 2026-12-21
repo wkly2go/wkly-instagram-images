@@ -2,6 +2,10 @@ import { useDesktopOnly } from '../lib/attendance'
 import { AdminFigmaKey } from '../components/AdminFigmaKey'
 import { AdminNaverMail } from '../components/AdminNaverMail'
 import { AdminConsole } from '../components/AdminConsole'
+import { OwnerChecklist } from '../components/OwnerChecklist'
+import { UsageChecksCard } from '../components/UsageChecksCard'
+import { AdminAutomation } from '../components/AdminAutomation'
+import { AdminMenuFold } from '../components/AdminMenuFold'
 import { Fragment, useState } from 'react'
 import { Pencil } from 'lucide-react'
 import { useAction, useApp, useAsync } from '../lib/app'
@@ -74,12 +78,16 @@ export default function Admin() {
         <span className="t-cap">{lastBackup ? `마지막 백업 ${shortDate(lastBackup)}` : '백업 기록 없음'}</span>
       </div>
       {error && <div className="err">{error}</div>}
+      <OwnerChecklist />
+      <UsageChecksCard />
       <AdminConsole />
       <AdminFigmaKey />
       <AdminNaverMail />
       <AdminReports />
       <CapabilityBoard />
       <SystemStatus overview={data.overview} />
+      <AdminAutomation />
+      <AdminMenuFold />
       <PmAgent tokens={data.tokens} approvals={data.approvals} />
       <Members />
       <DesktopAttendance />

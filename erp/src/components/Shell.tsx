@@ -3,6 +3,7 @@ import { useMyAgents } from './AgentDesk'
 import { InstallSteps, MobileAppBar, TopAppButton, installHere } from './InstallCard'
 import { useTheme } from '../lib/theme'
 import { menuColor } from '../lib/menuColors'
+import { FOLD_EVENT, FOLD_GROUP, readFoldedCache, splitFolded, writeFoldedCache } from '../lib/menuFold'
 import { startPcBridge } from '../lib/pcBridge'
 import { RefreshCw, Smartphone } from 'lucide-react'
 import { Camera, Images, Video, FolderArchive, PencilRuler, Truck, Inbox, Calculator, Sigma, Building2, Layers, GraduationCap, Ruler, BookOpen, Bookmark, Bot, ListTodo, Plus, Search, Briefcase, HardDrive, ChevronDown, ChevronLeft, PenLine, ChevronRight, CircleHelp, PanelLeftClose, PanelLeftOpen, ClipboardCheck, FolderKanban, Home, Library, Megaphone, MessageCircle, MoreHorizontal, Settings, Users, UserRound, Landmark, FileQuestion, HandCoins, type LucideIcon } from 'lucide-react'
@@ -117,7 +118,7 @@ const ICONS: Record<TabKey, LucideIcon> = {
 const MAIN_TABS: TabKey[] = ['home', 'my', 'approvals', 'chat', 'projects', 'site']
 const SHORT: Partial<Record<TabKey, string>> = { my: '내 업무', approvals: '보고서', site: '현장' }
 const NAV_SHUT_KEY = 'wkly-side-groups-open'
-const NAV_GROUPS: { label: string; icon?: LucideIcon; tabs: TabKey[] }[] = [
+export const NAV_GROUPS: { label: string; icon?: LucideIcon; tabs: TabKey[] }[] = [
   { label: '업무', icon: Briefcase, tabs: ['my', 'reportTemplates', 'approvals', 'projects'] },
   { label: '협업·자료', icon: Users, tabs: ['chat', 'drive', 'boards', 'company', 'team'] },
   // 2026-11-29 대표 '마케팅으로 변경해' · '설계 견적을 관리 위로 이동시켜'
@@ -220,10 +221,28 @@ function PhotoBox() {
  * 왼쪽 메뉴 (2026-10-23 "오른쪽 탭은 삭제, 다른 방법"): 아이콘 · 이름 · 처리할 숫자를 한 줄씩
  *  - 맨 위 '+ 새로 만들기' 하나로 할 일 · 결재 · 프로젝트 · 업무 일지 · 메시지 · AI 지시
  */
+/** 접어 둔 메뉴 (2026-12-20 관리 › 메뉴 접기): 이 브라우저의 사본으로 바로 그리고, 서버 값을 한 번 읽어 맞춤 */
+function useFoldedMenus(): string[] {
+  const { api } = useApp()
+  const [folded, setFolded] = useState<string[]>(readFoldedCache)
+  useEffect(() => {
+    let on = true
+    const same = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i])
+    const sync = () => setFolded(prev => { const next = readFoldedCache(); return same(prev, next) ? prev : next })
+    void api.getFoldedMenus().then(keys => { if (on && !same(keys, readFoldedCache())) writeFoldedCache(keys) }).catch(() => {})
+    window.addEventListener(FOLD_EVENT, sync)
+    return () => { on = false; window.removeEventListener(FOLD_EVENT, sync) }
+  }, [api])
+  return folded
+}
+
 function SideNav({ active, summary, onExpand }: { active: TabKey; summary: Summary; onExpand: () => void }) {
   const { me } = useApp()
   const { navigate } = useRouter()
   const tabs = TABS.filter(t => !t.admin || me.role === 'admin')
+  const foldedKeys = useFoldedMenus()
+  const split = splitFolded<TabKey, (typeof NAV_GROUPS)[number]>(NAV_GROUPS, foldedKeys)
+  const navGroups = [...split.groups, { label: FOLD_GROUP, icon: FolderArchive, tabs: split.folded }]
   // 큰 묶음(업무 · 설계·견적 …) 접기 (대표 지시 2026-11-16 · 2026-11-22 '접으면 모두 접히게' — 지금 보는 화면 줄도 숨김, 숨은 숫자 합은 묶음 이름 옆)
   const [shut, setShut] = useState<string[]>(() => {
     try {
@@ -248,7 +267,7 @@ function SideNav({ active, summary, onExpand }: { active: TabKey; summary: Summa
   return (
     <nav className="side-nav" aria-label="메뉴">
       <NewMenu onExpand={onExpand} />
-      {NAV_GROUPS.map(group => {
+      {navGroups.map(group => {
         const items = group.tabs.map(key => tabs.find(t => t.key === key)).filter((t): t is typeof tabs[number] => !!t)
         if (!items.length) return null
         // 2026-11-28 대표 '메뉴들을 아이콘으로 만들고 기본 아이콘을 누르면 확장되는 방식': each group is one raised icon tile,
@@ -678,6 +697,12 @@ export function ShellFrame({ children, initial }: { children: ReactNode; initial
   const { api, me } = useApp()
   // 내 비서 ↔ 이 PC: PC 프로그램 안에서만 켜짐 (브라우저 · 휴대폰에서는 아무 일도 안 함)
   useEffect(() => startPcBridge(api, me.id), [api, me.id])
+  // 현장 실측 사진 드라이브 자동 저장: PC(마우스)에서 1분 켜 두면 밀린 치수선 그림을 10장까지 만듦 (20분에 한 번 · 누를 때만 불러오는 코드)
+  useEffect(() => {
+    if (typeof window === 'undefined' || window.matchMedia?.('(pointer: coarse)').matches) return
+    const t = window.setTimeout(() => void import('../lib/siteMarkRender').then(m => m.backfillMarked(api)).catch(() => undefined), 60_000)
+    return () => window.clearTimeout(t)
+  }, [api])
   const { path } = useRouter()
   const summary = useSummary()
   const [{ active, flush }, setState] = useState<ShellState>(initial ?? { active: 'home', flush: false })
@@ -787,7 +812,9 @@ function MobileNav({ active, summary }: { active: TabKey; summary: Summary }) {
     if (!more) setInstall(false)
   }, [more])
   const tabs = TABS.filter(t => !t.admin || me.role === 'admin')
-  const rest = tabs.filter(t => !MAIN_TABS.includes(t.key))
+  const foldedKeys = useFoldedMenus()
+  // 접어 둔 메뉴는 더보기 맨 뒤로 (2026-12-20 관리 › 메뉴 접기 · 없애지 않음)
+  const rest = [...tabs.filter(t => !MAIN_TABS.includes(t.key) && !foldedKeys.includes(t.key)), ...tabs.filter(t => !MAIN_TABS.includes(t.key) && foldedKeys.includes(t.key))]
   const dotOf = (k: TabKey) => (k === 'approvals' && !summary.countsError ? summary.pendingToDecide : k === 'chat' ? summary.unread : 0)
   const restActive = rest.some(t => t.key === active)
   // 2026-11-29 대표 '하단에 카메라를 넣고': the phone camera opens straight away; shots are saved to the drive folder by CameraSave

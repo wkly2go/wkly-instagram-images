@@ -16,6 +16,7 @@ import { Board, BoardHead } from '../components/Board'
 import { usePanelWide, useRightPanel } from '../components/RightPanel'
 import { Button, Chip, Field, KindBadge, KindTag, Modal, StatusBadge, ViewTabs } from '../components/ui'
 import { MeetingRecorder } from '../components/MeetingRecorder'
+import { MeetingTodos } from '../components/MeetingTodos'
 import { ReportDashboard } from '../components/ReportDashboard'
 import { DailyReport, DecideButtons, reportSections } from '../components/ApprovalParts'
 
@@ -232,6 +233,7 @@ function ApprovalDetail({ a, onBack }: { a: Approval; onBack: () => void }) {
       )}
       {a.kind === '업무 보고' && a.payload.user_id && a.payload.date && <ReportLogs userId={a.payload.user_id} date={a.payload.date} />}
       {a.content && a.kind !== '일일 보고' && <div className="panel doc-panel"><ReportBody body={a.content} showTitle /></div>}
+      {(a.kind === '회의록' || a.kind === '회의 결정') && <MeetingTodos a={a} />}
       <DocFullText texts={[a.content, typeof a.payload?.body === 'string' ? a.payload.body : null]} />
       {target && a.target_id && (
         <Link to={target} className="t-small">

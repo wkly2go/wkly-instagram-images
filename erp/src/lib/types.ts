@@ -355,6 +355,11 @@ export interface Project {
   contract_file_name?: string | null
   /** 구분 (0046): AR 아트리어 · TW 더위클리 · RS 공통 회사운영업무 */
   division?: Division
+  /** 끝난 프로젝트 카드: 다음에 참고할 점 (2026-12-19) */
+  lessons?: string | null
+  /** 마감 점검을 확인한 시각 · 사람 (2026-12-20 · 비어 있으면 완료 프로젝트에 '마감 점검' 칸이 뜸 · 완료에서 다른 상태로 되돌리면 서버가 비움) */
+  closeout_at?: string | null
+  closeout_by?: string | null
   created_by: string | null
   created_at: string
   updated_at: string
@@ -1186,6 +1191,23 @@ export interface SiteShot {
   plan_x: number | null
   plan_y: number | null
   created_at: string
+}
+/** 치수선 그림을 아직 만들지 않은 실측 사진 (site_marked_pending · 2026-12-20) */
+export interface SiteMarkPending {
+  id: string
+  project_id: string
+  path: string
+  marks: SiteMark[]
+}
+/** 한 프로젝트 실측 사진의 드라이브 자동 저장 상태 (site_drive_status · 2026-12-20) */
+export interface SiteDriveStatus {
+  total: number
+  orig: number
+  marked_total: number
+  marked: number
+  failed: number
+  folder_id: string | null
+  last_at: string | null
 }
 /** 프로젝트 도면 (0087) */
 export interface SitePlan {

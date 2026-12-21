@@ -1,0 +1,33 @@
+/* 안 붙은 메일 (2026-12-20) — 지면 꼴 · 회색 토큰만 · 옆으로 밀지 않음 */
+.mlk { container-type: inline-size; container-name: mlk; }
+.mlk-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.mlk-head h1 { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: var(--fs-title); white-space: nowrap; }
+.mlk-sum { color: var(--tx-sub); white-space: nowrap; }
+.mlk-lead { margin: 0; color: var(--tx-sub); }
+.mlk-lead b { color: var(--tx-body); font-weight: 600; }
+.mlk-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.mlk-chips .chip { white-space: nowrap; }
+.mlk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 0; border-top: 2px solid var(--ink-strong); border-bottom: 1px solid var(--fx-stroke); }
+.mlk-search { display: inline-flex; align-items: center; gap: 6px; flex: 1 1 220px; min-width: 0; color: var(--tx-sub); }
+.mlk-search .input { width: 100%; min-width: 0; }
+.mlk-empty { padding: 24px 0; color: var(--tx-sub); }
+.mlk-list { list-style: none; margin: 0; padding: 0; }
+.mlk-item { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 360px); align-items: start; gap: 8px 16px; padding: 10px 0; border-bottom: 1px solid var(--fx-stroke); }
+.mlk-item.rule { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.mlk-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mlk-who > b { font-weight: 600; color: var(--tx-title); }
+.mlk-meta { display: flex; flex-wrap: wrap; gap: 0 10px; color: var(--tx-sub); }
+.mlk-meta > span { white-space: nowrap; }
+.mlk-subj { list-style: none; margin: 2px 0 0; padding: 0; color: var(--tx-body); }
+.mlk-subj li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mlk-act { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.mlk-act select { width: 100%; min-width: 0; max-width: 100%; }
+.mlk-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.mlk-btns .btn { white-space: nowrap; }
+.mlk-hint { color: var(--tx-sub); }
+@container mlk (max-width: 640px) {
+  .mlk-item { grid-template-columns: minmax(0, 1fr); }
+}
+@media (pointer: coarse) {
+  .mlk-btns .btn { min-height: 40px; }
+}
