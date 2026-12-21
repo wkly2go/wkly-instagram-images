@@ -14,6 +14,7 @@ import { inclFromSupply, supplyFromIncl, vendorContract } from '../lib/vendorCon
 import { loadVendorSort, nextSort, saveVendorSort, settledLast, softBreaks, sortVendors, type VendorSort } from '../lib/vendorSort'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Copy, FileText, Plus, Trash2, Upload, X } from 'lucide-react'
+import { laborOf } from '../lib/laborPay'
 import { useAction, useApp, useAsync } from '../lib/app'
 import type { ProjectDoc } from '../lib/api'
 import { saveOrderList } from '../lib/orderListFile'
@@ -389,7 +390,8 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
     // 계약만 있고 아직 결제가 없는 업체
     // 결제가 누적 내역 묶음(인터넷 구매 · 노무비 · 운영비)으로 들어간 업체의 계약 줄은 따로 세우지 않음
     //  — 2026-12-13 오류 확인: 묶음으로 옮긴 뒤 '결제 없는 계약' 줄이 하나 더 생겨 잔금이 계약만큼 남아 보였음
-    const inLists = new Set(split.groups.flatMap(g => g.lines.map(p => payeeKey(p.payee ?? ''))))
+    //  노무비 줄의 대행 인력사무소(예: 제일인력)도 같음 — 사람마다 나눠 적은 노무비가 그 인력사무소 계약을 채움 (2026-12-21)
+    const inLists = new Set(split.groups.flatMap(g => g.lines.flatMap(p => [payeeKey(p.payee ?? ''), ...(laborOf(p)?.agency ? [payeeKey(laborOf(p)!.agency)] : [])])))
     for (const l of lines) {
       if (!l.payee || usedLines.has(l.id) || inLists.has(payeeKey(l.payee))) continue
       out.push({ key: `line|${l.id}`, dir: '지급', payee: l.payee, category: l.category, title: l.item ?? l.category, contractType: null, bank: null, account: null, holder: null, invoice: null, items: [], line: l, mids: [], months: {}, contract: l.contract_amount != null ? inclFromSupply(l.contract_amount) : null, paid: 0 })

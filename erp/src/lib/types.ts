@@ -818,6 +818,8 @@ export interface Payment {
   proof_name?: string | null
   /** 카드로 결제함 (계약 형태와 별개 · 결제 한 건마다) */
   card_paid?: boolean
+  /** 노무비 공제 계산 (근무일자 · 일수 · 단가 · 공제 · 입금액 — lib/laborPay.ts) · 주민번호는 넣지 않음 */
+  labor?: unknown | null
   status: PaymentStatus
   /** 예상 비용 (아직 실제 결제가 아님) */
   is_estimate: boolean
