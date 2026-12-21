@@ -36,3 +36,10 @@
 .detail-body > .proj-detail .proj-overview > span { flex: none; white-space: nowrap; }
 .detail-body > .proj-detail .proj-overview > span.po-desc { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 @container (max-width: 900px) { .detail-body > .proj-detail .proj-overview:is(#_, .proj-overview) { flex-wrap: wrap; } .detail-body > .proj-detail .proj-overview > span.po-desc { flex-basis: 100%; } }
+
+/* 아트리어 근로자사업소득 관리 (2026-12-21) — 아트리어 프로젝트 칸 맨 아래 접기 칸 */
+.labor-mgmt { margin-top: 8px; border-top: 2px solid var(--ink-strong); }
+.labor-mgmt > summary { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; padding: 8px 2px; cursor: pointer; list-style: none; }
+.labor-mgmt > summary::-webkit-details-marker { display: none; }
+.labor-mgmt > summary svg { align-self: center; color: var(--tx-sub); }
+.labor-mgmt > summary .t-cap { color: var(--tx-sub); }

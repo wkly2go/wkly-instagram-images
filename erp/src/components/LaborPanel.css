@@ -1,0 +1,76 @@
+/* 노무비 지급 내역 (근로자사업소득 엑셀 꼴) — 업체별 결제 표의 펼친 칸 안. 옆으로 밀지 않음: 넓으면 한 줄, 좁으면 두 줄 */
+.lp { padding: 6px 2px 8px; container-type: inline-size; }
+.lp-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin: 0 0 4px; }
+.lp-head b { font-weight: 600; color: var(--tx-title); }
+.lp-meta { color: var(--tx-sub); }
+.lp-grid {
+  display: grid; align-items: center; column-gap: 4px;
+  grid-template-columns: 108px 64px minmax(72px, 1fr) minmax(60px, .7fr) minmax(72px, .8fr) 40px 78px 84px 72px 64px 64px 90px minmax(72px, .8fr) 28px 72px;
+  padding: 2px 4px; border-bottom: 1px solid var(--v8-line);
+}
+.lp-grid > * { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lp-cols { color: var(--tx-sub); border-bottom: 1px solid var(--fx-stroke-strong); padding-top: 4px; padding-bottom: 4px; }
+.lp-grid .num { text-align: right; font-family: var(--mono); }
+.lp-grid .c { text-align: center; }
+.lp-calc { color: var(--tx-sub); }
+.lp-money { color: var(--vs-money-out, var(--tx-title)); font-family: var(--mono); font-weight: 600; }
+.lp-row.is-paid :is(.lp-in, .lp-money) { color: var(--tx-sub); }
+.lp-row.is-legacy .lp-calc { color: var(--ink-soft); }
+:is(#_#_#_#_, .lp) :is(input, select).lp-in { width: 100%; min-width: 0; height: 24px; padding: 0 4px; border: 1px solid transparent !important; border-radius: 3px !important; background: transparent !important; box-shadow: none !important; color: var(--tx-body); font: 400 var(--fs-body) / 1.2 var(--font); text-overflow: ellipsis; }
+:is(#_#_#_#_, .lp) :is(input, select).lp-in:hover { border-color: var(--fx-stroke-strong) !important; }
+:is(#_#_#_#_, .lp) :is(input, select).lp-in:focus { border-color: var(--ink-strong) !important; background: var(--nm-face) !important; outline: none; }
+:is(#_#_#_#_, .lp) input.lp-in.num { text-align: right; font-family: var(--mono); }
+:is(#_#_#_#_, .lp) .lp-new :is(input, select).lp-in { border-color: var(--fx-stroke) !important; background: var(--nm-face) !important; }
+.lp input[type='checkbox'] { width: 15px; height: 15px; margin: 0; accent-color: var(--ink-strong); cursor: pointer; vertical-align: middle; }
+.lp-x { text-align: right; }
+.lp-add { grid-column: span 2; text-align: right; }
+.lp-new { background: color-mix(in srgb, var(--ink-soft) 14%, transparent); }
+.lp-sub { display: flex; align-items: baseline; gap: 8px; padding: 6px 4px 2px; border-bottom: 1px solid var(--v8-line); color: var(--tx-sub); }
+.lp-sub b:first-child { color: var(--tx-title); font-weight: 600; }
+.lp-group + .lp-group { margin-top: 4px; }
+.lp-warn { margin: 2px 4px; color: var(--red); white-space: normal; }
+.lp-span { grid-column: 1 / -1; grid-row: 3; }
+/* 직접 지급 계좌 — 근무일자 칸 아래 한 줄 */
+.lp-grid > .lp-acct { grid-column: 3 / 8; grid-row: 2; display: flex; align-items: baseline; gap: 6px; padding: 0 4px; }
+.lp-acct-k { color: var(--tx-sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lp-acct .vl-acc { padding: 0; border: 0; background: none; font: 400 var(--fs-body) / 1.3 var(--mono); color: var(--tx-body); cursor: pointer; white-space: nowrap; }
+.lp-acct .vl-acc:hover { text-decoration: underline; }
+.lp-acct .vl-acc-add { padding: 0; border: 0; background: none; color: var(--tx-sub); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.lp-note { margin: 4px 4px 0; color: var(--tx-sub); }
+.lp-foot { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; padding: 6px 4px 0; border-top: 2px solid var(--ink-strong); color: var(--tx-sub); }
+.lp-foot b { font-family: var(--mono); color: var(--tx-title); font-weight: 600; white-space: nowrap; }
+.lp-foot .lp-left { color: var(--red); }
+.lp-foot > span { white-space: nowrap; }
+
+/* 좁은 칸: 한 사람을 세 줄로 — ① 집행일 · 구분 · 성명 · 근무일자 · 업무 ② 단가 · 일수 · 기타 공제 · 잡비 · 대행 · 지급 ③ 사업소득 · 공제 · 입금 */
+@container (max-width: 1150px) {
+  .lp-cols { display: none; }
+  .lp-grid {
+    grid-template-columns: 112px 64px repeat(4, minmax(0, 1fr)) 78px;
+    grid-template-areas: 'date kind name name dates job x' 'rate rate days other misc agency chk' 'gross gross deduct deduct total total .';
+    row-gap: 2px; padding-top: 5px; padding-bottom: 5px;
+  }
+  .lp-grid > :nth-child(1) { grid-area: date; }
+  .lp-grid > :nth-child(2) { grid-area: kind; }
+  .lp-grid > :nth-child(3) { grid-area: dates; }
+  .lp-grid > :nth-child(4) { grid-area: job; }
+  .lp-grid > :nth-child(5) { grid-area: name; }
+  .lp-grid > :nth-child(6) { grid-area: days; }
+  .lp-grid > :nth-child(7) { grid-area: rate; }
+  .lp-grid > :nth-child(8) { grid-area: gross; text-align: left; }
+  .lp-grid > :nth-child(9) { grid-area: deduct; text-align: left; }
+  .lp-grid > :nth-child(10) { grid-area: other; }
+  .lp-grid > :nth-child(11) { grid-area: misc; }
+  .lp-grid > :nth-child(12) { grid-area: total; text-align: left; }
+  .lp-grid > :nth-child(13) { grid-area: agency; }
+  .lp-grid > :nth-child(14) { grid-area: chk; }
+  .lp-grid > :nth-child(15) { grid-area: x; }
+  .lp-grid > .lp-span { grid-area: auto; grid-row: 5; grid-column: 1 / -1; }
+  .lp-grid > .lp-acct { grid-area: auto; grid-row: 4; grid-column: 1 / -1; }
+  .lp-new .lp-add { grid-column: auto; }
+  .lp-calc::before, .lp-money::before { color: var(--tx-sub); font-family: var(--font); font-weight: 400; margin-right: 6px; }
+  .lp-grid > .lp-calc:nth-child(8)::before { content: '사업소득'; }
+  .lp-grid > .lp-calc:nth-child(9)::before { content: '공제'; }
+  .lp-grid > .lp-money:nth-child(12)::before { content: '입금'; }
+  :is(#_#_#_#_, .lp) input.lp-in.num[aria-label$='일수'] { text-align: left; }
+}

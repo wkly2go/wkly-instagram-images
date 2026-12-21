@@ -14,6 +14,7 @@ import { payeeKey } from '../lib/payeeMemory'
 import { docLabel } from '../lib/vendorDocs'
 import { LABOR_TYPES, type Payment } from '../lib/types'
 import { openLink } from './WebSearch'
+import { LaborPanel } from './LaborPanel'
 
 const parseMoney = (s: string) => Number(s.replace(/[^\d]/g, '')) || 0
 const money = (n: number) => (n ? n.toLocaleString('ko-KR') : '')
@@ -22,7 +23,14 @@ const blurOnEnter = (e: React.KeyboardEvent) => e.key === 'Enter' && (e.target a
 /** 줄의 구매처: 목록에 있는 이름이면 그 이름(쿠팡(주) → 쿠팡), 아니면 적힌 이름 그대로 */
 const storeOf = (p: Payment) => { const raw = (p.payee ?? '').trim(); return NET_STORE_NAMES.includes(raw) ? raw : /[·,및&]/.test(raw) ? raw : netStoreName(raw) ?? (raw || '기타') }
 
-export function VendorListPanel({ group, projectId, onOpen, pickProof, proofUp, pickReceipts, receiptBusy, drop, dropOn, bankbooks }: {
+type Props = Parameters<typeof ListPanel>[0]
+
+/** 노무비 묶음은 근로자사업소득 양식(공제 자동 계산 · 2026-12-21) · 나머지는 날짜 · 내용 · 금액 목록 */
+export function VendorListPanel(props: Props) {
+  return props.group.category === '노무비' ? <LaborPanel group={props.group} projectId={props.projectId} onOpen={props.onOpen} bankbooks={props.bankbooks} /> : <ListPanel {...props} />
+}
+
+function ListPanel({ group, projectId, onOpen, pickProof, proofUp, pickReceipts, receiptBusy, drop, dropOn, bankbooks }: {
   group: ListGroup
   projectId: string
   onOpen: (p: Payment) => void
