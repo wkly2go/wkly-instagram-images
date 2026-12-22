@@ -4,6 +4,7 @@ import { ApiError } from '../api'
 import type { SpendResult } from '../adAutopilotApi'
 import { adDays } from './ads'
 import type { ContentAd, ContentAdDraft } from './ads'
+import { demoTrash } from './trashApi'
 import { emptyDoc, weekOf, type SeriesKey, type StudioItem, type StudioPhoto } from './model'
 
 export type StudioRow = Omit<StudioItem, 'created_at' | 'updated_by'>
@@ -117,7 +118,7 @@ export function createDemoStudioApi(me: () => { id: string; role: string }): Stu
       Object.assign(r, structuredClone(x), { revision: x.revision + 1, updated_at: now() })
       return r.revision
     },
-    async removeStudio(id) { items = all().filter(x => x.id !== id) },
+    async removeStudio(id) { const r = get(id); items = all().filter(x => x.id !== id); demoTrash('studio', id, r.title, () => { all().push(r) }) },
     async linkStudio(id, review) { get(id).review_id = review },
     async studioPhotos(ids) { return photos.filter(p => ids.includes(p.id)) },
     async addStudioPhoto(item, work, orig) { const id = crypto.randomUUID(), p = { id, item_id: item, name: orig.name, path: id }; files.set(id, work); photos.push(p); return p },
@@ -130,7 +131,7 @@ export function createDemoStudioApi(me: () => { id: string; role: string }): Stu
     },
     async requestContentAd(id) { patch(id, { status: '승인 요청', note: '' }) },
     async returnContentAd(id, note) { admin(); patch(id, { status: '준비', note }) },
-    async removeContentAd(id) { patch(id, { status: '내림' }) },
+    async removeContentAd(id) { const was = ad(id).status; patch(id, { status: '내림' }); demoTrash('ad', id, ad(id).headline, () => patch(id, { status: was === '승인 요청' ? '준비' : was })) },
     async createContentAd(id) { admin(); patch(id, { status: '멈춤' }) },
     async launchContentAd(id, total) {
       admin()

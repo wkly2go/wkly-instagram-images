@@ -1,6 +1,7 @@
 // 콘텐츠 검수함 통신 (DB 20261222160000_content_reviews · 서버 함수 review-sync)
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ApiError } from './api'
+import { demoTrash } from './studio/trashApi'
 import { reviewPath, type Review, type ReviewFile, type ReviewKind, type ReviewNote, type ReviewRoles, type ReviewUpload } from './contentReview'
 
 export interface ContentReviewApi {
@@ -142,7 +143,7 @@ export function createDemoContentReviewApi(me: DemoMe, people: () => { id: strin
       if (r.status === '승인') add(r, '게시', url.trim())
       r.status = '게시함'; r.posted_url = url.trim() || null; r.posted_at ??= new Date().toISOString(); touch(r)
     },
-    async removeReview(id) { const r = get(id); r.status = '내림' },
+    async removeReview(id) { const r = get(id), was = r.status; if (was === '게시함') throw new ApiError('게시한 콘텐츠는 기록으로 남겨 지울 수 없습니다.'); r.status = '내림'; demoTrash('review', id, r.title, () => { r.status = was; touch(r) }) },
     async reviewFileUrl(f) { return urls.get(f.path ?? '') ?? '' },
     async syncReviews() { return { added: 0, folder: null } },
   }

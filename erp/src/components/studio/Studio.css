@@ -96,3 +96,9 @@
   .st-adform > .st-two { grid-template-columns: minmax(0, 1fr); }
   .st-adpics > img, .st-adpics > span { width: calc((100% - 18px) / 4); height: auto; aspect-ratio: 4 / 5; }
 }
+
+/* 지운 자료 (2026-12-23) */
+.st-trash { display: flex; flex-direction: column; gap: 12px; max-width: 760px; }
+.st-trash li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--fx-stroke); }
+.st-trash li > span { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.st-trash b { font-weight: 600; color: var(--tx-title); }
