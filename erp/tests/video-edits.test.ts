@@ -81,7 +81,7 @@ test('멘트 확인: 자리 이름 · 비울 수 있는 것은 공간 소개뿐'
 })
 
 test('멘트 확인 DB: 맥 함수는 열쇠를 먼저 보고, 팀원 함수는 로그인 없는 사람에게 닫혀 있다', () => {
-  const review = readFileSync(new URL('../supabase/migrations/20261223210000_video_script_review.sql', import.meta.url), 'utf8')
+  const review = readFileSync(new URL('../supabase/migrations/20261223230000_video_script_review.sql', import.meta.url), 'utf8')
   assert.match(review, /agent_video_script_save[\s\S]*?begin\s+perform private\.video_worker_check\(p_token\)/)
   assert.match(review, /revoke all on function public\.video_script_confirm\(uuid, jsonb\) from public, anon/)
   assert.match(review, /if not public\.is_active_member\(\)/)

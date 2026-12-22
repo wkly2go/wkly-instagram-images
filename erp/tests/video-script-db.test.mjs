@@ -21,7 +21,7 @@ test('멘트 확인: 저장 → 고치기 → 그 멘트로 만들기', async ()
     create function public.is_active_member() returns boolean language sql as $$ select coalesce(current_setting('t.member', true), 'on') = 'on' $$;
     create function public.is_admin() returns boolean language sql as $$ select false $$;
     create table public.sent(title text, body text); create function public.notify(a uuid, b text, c text, d text, e text) returns void language sql as $$ insert into public.sent values (c, d) $$;`)
-  await db.exec(jobs); await db.exec(read('20261127161000_video_worker_token.sql')); await db.exec(read('20261223210000_video_script_review.sql'))
+  await db.exec(jobs); await db.exec('alter table public.video_edit_jobs add column removed_at timestamptz'); await db.exec(read('20261127161000_video_worker_token.sql')); await db.exec(read('20261223230000_video_script_review.sql'))
   await db.query(`insert into private.video_worker_tokens(token_hash, name) values (encode(sha256(convert_to($1, 'UTF8')), 'hex'), 't')`, [KEY])
   const { rows: [{ id }] } = await db.query(`insert into public.video_edit_jobs(title, source_folder, review_script) values ('응원봉', 'a', true) returning id`)
   const claim = async () => (await db.query(`select public.agent_video_job_claim($1, 'mac') j`, [KEY])).rows[0].j

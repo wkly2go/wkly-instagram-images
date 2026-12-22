@@ -24,7 +24,7 @@ begin
     on conflict (worker) do update set seen_at = now();
   update public.video_edit_jobs set status = '대기', worker = null, claimed_at = null
    where status = '편집 중' and claimed_at < now() - interval '40 minutes';
-  select * into v_job from public.video_edit_jobs where status = '대기' order by created_at limit 1 for update skip locked;
+  select * into v_job from public.video_edit_jobs where status = '대기' and removed_at is null order by created_at limit 1 for update skip locked;
   if not found then return null; end if;
   update public.video_edit_jobs set status = '편집 중', worker = left(coalesce(p_worker, 'mac'), 80), claimed_at = now(), error = null where id = v_job.id;
   if v_job.parent_id is not null then
@@ -60,7 +60,7 @@ returns void language plpgsql security definer set search_path = '' as $$
 declare v_job public.video_edit_jobs; v_blocks jsonb := '[]'::jsonb; v_block jsonb; v_say text; v_i int := 0; v_space int := 0;
 begin
   if not public.is_active_member() then raise exception '팀원만 할 수 있습니다.'; end if;
-  select * into v_job from public.video_edit_jobs where id = p_id and status = '멘트 확인' for update;
+  select * into v_job from public.video_edit_jobs where id = p_id and status = '멘트 확인' and removed_at is null for update;
   if not found then raise exception '멘트를 확인할 수 있는 요청이 아닙니다 (이미 만들기 시작했거나 취소됨).'; end if;
   if coalesce(jsonb_typeof(p->'says'), '') <> 'array' or jsonb_array_length(p->'says') <> jsonb_array_length(v_job.plan->'blocks')
     or coalesce(jsonb_typeof(p->'facts'), '') <> 'array' or jsonb_array_length(p->'facts') > 3
