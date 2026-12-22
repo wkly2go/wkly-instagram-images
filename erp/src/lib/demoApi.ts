@@ -1,5 +1,7 @@
 import { createDemoSalesStrategyApi } from './salesStrategyApi'
+import { movePins } from './drawingPins'
 import { createDemoDesignApi } from './designApi'
+import { demoShares } from './estimateShare'
 import { createDemoIlwiApi } from './ilwiApi'
 import { createDemoGovApi } from './govApi'
 import { createDemoAcctApi } from './acctApi'
@@ -97,6 +99,7 @@ import type {
   SiteShot,
   SiteDriveStatus,
   SitePlan,
+  DrawingPin,
   MeetingRecording,
   LedgerEntry,
   LedgerRecurring,
@@ -143,6 +146,7 @@ interface Store {
   site_survey_items?: SiteSurveyItem[]
   site_photos?: SiteShot[]
   site_plans?: SitePlan[]
+  drawing_pins?: DrawingPin[]
   meeting_recordings?: MeetingRecording[]
   budget_lines: BudgetLine[]
   research_items: ResearchItem[]
@@ -484,7 +488,7 @@ function seed(): Store {
   const notifications = [
     nt(U.admin, '일일 보고', `일일 보고 도착 · ${y.slice(5).replace('-', '/')} 프로젝트 일일 보고`, 'WKLY 총괄 · 확인이 필요해요', '/approvals', [0, '08:30']),
     nt(U.admin, '할 일', '새 할 일 배정 · 플랜트 하우스 협업 제안 메일', 'WKLY 총괄이 리서치에서 만들어 배정했어요', '/projects?view=mine', [0, '08:31']),
-    nt(U.admin, '승인', '승인 요청 · 촬영 소품 구매', '이도윤 · 128,000원', '/approvals', [0, '09:44']),
+    nt(U.admin, '승인', '승인 요청 · 촬영 소품 구매', '이도윤 · 128,000원', `/approvals?id=${approvals.find(a => a.title === '촬영 소품 구매')?.id ?? ''}`, [0, '09:44']),
     nt(U.doyun, '할 일', '새 할 일 배정 · 인플루언서 리스트 정리', 'WKLY 총괄이 배정했어요', '/projects?view=mine', [-3, '08:30']),
     nt(U.haneul, '승인', '반려됨 · 그린테이블 견적 조정 요청', '금액 근거 자료 첨부 후 다시 요청해 주세요.', '/approvals?view=mine', [-3, '16:00'], true),
   ]
@@ -1401,8 +1405,8 @@ export function createDemoApi(): Api {
       logActivity(row.id, self, '요청', null)
       const kind: NotificationKind = row.kind === '일일 보고' ? '일일 보고' : '승인'
       const title = `${row.kind === '일일 보고' ? '일일 보고 도착' : '승인 요청'} · ${row.title}`
-      if (approver) notify(approver, kind, title, nameOf(self), '/approvals')
-      else for (const p of adminsExcept(self)) notify(p.id, kind, title, nameOf(self), '/approvals')
+      if (approver) notify(approver, kind, title, nameOf(self), `/approvals?id=${row.id}`)
+      else for (const p of adminsExcept(self)) notify(p.id, kind, title, nameOf(self), `/approvals?id=${row.id}`)
       // 서버 approvals_card 와 같게: 프로젝트 결재는 그 프로젝트 방에 카드로
       const projId = row.kind === '프로젝트' ? row.target_id : (row.payload?.project_id as string | undefined)
       const projRoom = projId ? store.chat_rooms.find(r => r.project_id === projId && !r.members && !r.is_archived) : undefined
@@ -1758,6 +1762,36 @@ export function createDemoApi(): Api {
       requireMe()
       store.site_plans = (store.site_plans ?? []).filter(x => x.id !== id)
       store.site_photos = (store.site_photos ?? []).map(x => (x.plan_id === id ? { ...x, plan_id: null, plan_x: null, plan_y: null } : x))
+      persist()
+    },
+    async listDrawingPins(projectId, fileKey) {
+      requireMe()
+      return clone((store.drawing_pins ?? []).filter(x => x.project_id === projectId && x.file_key === fileKey).sort((a, b) => a.created_at.localeCompare(b.created_at)))
+    },
+    async addDrawingPin(p) {
+      const row: DrawingPin = { ...p, id: uid(), status: '열림', created_by: requireMe(), created_at: now(), resolved_at: null, resolved_by: null }
+      ;(store.drawing_pins ??= []).push(row)
+      persist()
+      return clone(row)
+    },
+    async setDrawingPinStatus(id, status) {
+      const self = requireMe()
+      const row = (store.drawing_pins ?? []).find(x => x.id === id)
+      if (!row) throw new ApiError('권한이 없거나 이미 처리된 항목입니다.')
+      Object.assign(row, { status, resolved_at: status === '해결' ? now() : null, resolved_by: status === '해결' ? self : null })
+      persist()
+      return clone(row)
+    },
+    async deleteDrawingPin(id) {
+      const self = requireMe()
+      const row = (store.drawing_pins ?? []).find(x => x.id === id)
+      if (!row || !(row.created_by === self || isAdmin())) throw new ApiError('권한이 없거나 이미 처리된 항목입니다.')
+      store.drawing_pins = (store.drawing_pins ?? []).filter(x => x.id !== id)
+      persist()
+    },
+    async moveDrawingPins(fileKey, from, to) {
+      requireMe()
+      store.drawing_pins = movePins(store.drawing_pins ?? [], fileKey, from, to)
       persist()
     },
     async listSurvey(projectId) {
@@ -2910,6 +2944,9 @@ export function createDemoApi(): Api {
       return { 그린테이블: { url: 'https://example.com/demo-bankbook.jpg', name: '그린테이블_통장사본.jpg' } }
     },
     async setPayeeBankbook() {},
+    async listEstimateShares(estimateIds) { return demoShares.list(localStorage, estimateIds) },
+    async createEstimateShare(estimateId, snapshot) { return demoShares.create(localStorage, estimateId, snapshot, me) },
+    async revokeEstimateShare(id) { demoShares.revoke(localStorage, id) },
     async listOrderLines(projectId) {
       return [...demoOrderLines(projectId)]
     },

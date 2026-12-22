@@ -1,0 +1,69 @@
+/* 견적 고객 확인 — 고객 화면 (2026-12-22) · 밝은 화면만 · 휴대폰 우선 · 색은 토큰만 · 옆으로 밀지 않음 */
+.esp { min-height: 100dvh; background: var(--v8-bg); color: var(--tx-body); font-family: var(--font); font-size: var(--fs-body); word-break: keep-all; overflow-wrap: break-word; -webkit-text-size-adjust: 100%; }
+.esp-center { display: flex; align-items: center; justify-content: center; padding: 24px 16px; }
+.esp-wrap { max-width: 860px; margin: 0 auto; padding: 20px 14px 40px; display: grid; gap: 14px; min-width: 0; }
+.esp-card { background: var(--nm-face); border: 1px solid var(--fx-stroke); border-radius: 12px; padding: 18px 16px; min-width: 0; }
+/* 칸 폭을 minmax(0, 1fr) 로 — 빈칸 없는 긴 제목이 카드를 밀어내지 않고 안에서 접히게 */
+.esp-msg { max-width: 480px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; justify-items: start; }
+.esp-msg h1, .esp-head h1 { margin: 0; font-size: var(--fs-title); font-weight: 700; line-height: 1.4; color: var(--tx-title); }
+.esp-msg p { margin: 0; line-height: 1.7; }
+.esp-head { border-top: 3px solid var(--v9-ink); display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.esp-kicker { color: var(--tx-sub); font-weight: 600; }
+.esp-meta { margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.esp-meta span { border: 1px solid var(--v8-line); border-radius: 999px; padding: 2px 12px; background: var(--nm-field); color: var(--tx-sub); white-space: nowrap; }
+.esp-banner { margin: 0; padding: 12px 14px; border: 1px solid var(--fx-stroke-strong); border-radius: 10px; background: var(--nm-field); color: var(--tx-title); font-weight: 600; line-height: 1.6; }
+
+.esp-lines { display: grid; min-width: 0; }
+.esp-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.5fr) 64px 48px 104px 116px; gap: 4px 10px; align-items: start; padding: 8px 0; border-bottom: 1px solid var(--v8-line); }
+.esp-row > span { min-width: 0; }
+.esp .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.esp-th { color: var(--tx-sub); font-weight: 600; border-bottom: 1px solid var(--fx-stroke); }
+.esp-th > span { white-space: nowrap; }
+.esp-gname { padding: 12px 0 4px; font-weight: 700; color: var(--tx-title); }
+.esp-item { font-weight: 600; color: var(--tx-title); }
+.esp-spec { color: var(--tx-sub); }
+.esp-amt { font-weight: 600; color: var(--tx-title); }
+.esp-sub { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--fx-stroke); color: var(--tx-sub); font-weight: 600; }
+
+.esp-totals { margin: 16px 0 0 auto; max-width: 340px; display: grid; gap: 6px; }
+.esp-totals > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.esp-totals dt { color: var(--tx-sub); white-space: nowrap; }
+.esp-totals dd { margin: 0; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--tx-title); }
+.esp-totals .total { margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--v9-ink); }
+.esp-totals .total dt, .esp-totals .total dd { font-size: var(--fs-sub); font-weight: 700; color: var(--tx-title); }
+
+.esp-answer { display: grid; gap: 12px; }
+.esp-answer h2 { margin: 0; font-size: var(--fs-sub); font-weight: 700; color: var(--tx-title); }
+.esp-answer label { display: grid; gap: 4px; min-width: 0; }
+.esp-answer label > span { color: var(--tx-sub); }
+.esp-answer label small { font-size: var(--fs-body); margin-left: 6px; }
+.esp-answer input, .esp-answer textarea { width: 100%; min-width: 0; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--fx-stroke); border-radius: 8px; background: var(--nm-field); color: inherit; font: inherit; }
+.esp-answer input { height: 44px; padding-block: 0; }
+.esp-answer textarea { resize: vertical; line-height: 1.6; }
+.esp-answer input:focus-visible, .esp-answer textarea:focus-visible { outline: 2px solid var(--v9-ink); outline-offset: 1px; }
+.esp-send { display: flex; flex-wrap: wrap; gap: 8px; }
+.esp-btn { min-height: 46px; padding: 0 22px; border: 1px solid var(--v9-ink); border-radius: 8px; background: var(--v9-ink); color: var(--nm-face); font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.esp-btn.ghost { background: var(--nm-face); color: var(--v9-ink); border-color: var(--fx-stroke-strong); }
+.esp-btn:disabled { opacity: .6; cursor: default; }
+.esp-btn:focus-visible { outline: 2px solid var(--tx-title); outline-offset: 2px; }
+.esp-error { margin: 0; color: var(--red); font-weight: 600; line-height: 1.6; }
+.esp-hint, .esp-foot { margin: 0; color: var(--tx-sub); }
+.esp-foot { text-align: center; }
+
+/* 좁은 화면: 한 줄 = 품목 · 규격 위, 수량 단위 × 단가 … 금액 아래 */
+@media (max-width: 640px) {
+  .esp-th { display: none; }
+  .esp-row { grid-template-columns: auto auto minmax(0, 1fr) auto; grid-template-areas: "item item item item" "spec spec spec spec" "qty unit price amt"; gap: 2px 6px; }
+  .esp-item { grid-area: item; }
+  .esp-spec { grid-area: spec; }
+  .esp-spec:empty { display: none; }
+  .esp-qty { grid-area: qty; }
+  .esp-unit { grid-area: unit; }
+  .esp-price { grid-area: price; }
+  .esp .esp-qty, .esp .esp-price { text-align: left; }
+  .esp-qty, .esp-unit, .esp-price { color: var(--tx-sub); }
+  .esp-price::before { content: '× '; }
+  .esp-amt { grid-area: amt; }
+  .esp-totals { max-width: none; margin-left: 0; }
+  .esp-send .esp-btn { flex: 1 1 100%; }
+}

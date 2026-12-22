@@ -14,7 +14,10 @@ import { ProjectOptions } from '../components/ProjectOptions'
 import { createPortal } from 'react-dom'
 import { Camera, Check, ImagePlus, Images, ListChecks, MapPin, Trash2, Upload, X } from 'lucide-react'
 
-const ProjectFieldPhotos = lazy(() => import('../components/FieldPhotos'))
+// 도면 핀(하자 · 질의 · 지시)은 고를 때만 불러옴 (2026-12-22)
+const DrawingPins = lazy(() => import('../components/DrawingPins'))
+// 현장 사진 탭: 사진 · 영상 | 현장 일보(읽기 전용 모아 보기) — 열 때만 불러옴
+const SiteFieldTab = lazy(() => import('../components/SiteDayLog'))
 import { Shell } from '../components/Shell'
 import { SiteSurveySection } from '../components/SiteSurvey'
 import { Button, SectionHead } from '../components/ui'
@@ -248,7 +251,7 @@ export function SiteBody({ projectId }: { projectId?: string }) {
       ) : tab === 'field' ? (
         // 2026-12-12 '현장사진을 이곳에 통합해': phone shots and the project drive's site folders, viewed inside the intranet
         <Suspense fallback={<section className="section"><span className="t-cap">불러오는 중…</span></section>}>
-          <ProjectFieldPhotos key={project.id} projectId={project.id} always />
+          <SiteFieldTab key={project.id} projectId={project.id} />
         </Suspense>
       ) : (
         <section className="section">
@@ -575,11 +578,13 @@ function PlanTab({ project, projects }: { project: Project; projects: Project[] 
   const [placing, setPlacing] = useState<string | null>(null)
   const [movingPlan, setMovingPlan] = useState(false)
   const [peek, setPeek] = useState<string | null>(null)
+  /** 도면 위에 무엇을 놓을지: 사진(기본) · 하자 · 질의 · 지시 핀 */
+  const [layer, setLayer] = useState<'photo' | 'pin'>('photo')
   const { url: planUrl, retry: retryPlan } = useSignedUrl(plan?.path)
   const box = useRef<HTMLDivElement>(null)
   const { upload: uploadShots, busy: shotBusy } = useUpload(project, s => {
     reload()
-    if (s[0]) setPlacing(s[0].id)
+    if (s[0]) (setLayer('photo'), setPlacing(s[0].id))
   })
   const addPlan = (files: FileList | null) =>
     files?.[0] &&
@@ -631,11 +636,12 @@ function PlanTab({ project, projects }: { project: Project; projects: Project[] 
             plan &&
             void run(async () => {
               await api.saveSitePlan({ id: plan.id, project_id: to, path: plan.path, name: plan.name })
+              await api.moveDrawingPins(plan.path, project.id, to)
               for (const s of data.shots.filter(x => x.plan_id === plan.id)) await api.saveSitePhoto({ id: s.id, project_id: to, path: s.path, survey_item_id: null, plan_id: plan.id, plan_x: s.plan_x, plan_y: s.plan_y })
               setMovingPlan(false)
               setPlanId(null)
               reload()
-            }, `도면 '${plan.name}'과 핀 사진을 ${projects.find(p => p.id === to)?.name ?? '다른 프로젝트'}(으)로 옮겼습니다.`)
+            }, `도면 '${plan.name}'과 핀 사진 · 도면 핀(하자 · 질의 · 지시)을 ${projects.find(p => p.id === to)?.name ?? '다른 프로젝트'}(으)로 옮겼습니다.`)
           }
         />
       ) : (
@@ -655,8 +661,22 @@ function PlanTab({ project, projects }: { project: Project; projects: Project[] 
           ))}
         </div>
       )}
+      {plan && (
+        <div className="site-plan-pick" role="group" aria-label="도면 위에 놓을 것">
+          <button type="button" className={`chip ${layer === 'photo' ? 'active' : ''}`} aria-pressed={layer === 'photo'} onClick={() => setLayer('photo')}>
+            사진 배치
+          </button>
+          <button type="button" className={`chip ${layer === 'pin' ? 'active' : ''}`} aria-pressed={layer === 'pin'} onClick={() => (setLayer('pin'), setPlacing(null), setPeek(null))}>
+            하자 · 질의 · 지시 핀
+          </button>
+        </div>
+      )}
       {!plan ? (
         <div className="site-empty">도면이 없습니다. [도면 올리기]로 평면도 이미지를 올리세요.</div>
+      ) : layer === 'pin' ? (
+        <Suspense fallback={<span className="t-cap">불러오는 중…</span>}>
+          <DrawingPins key={plan.id} projectId={project.id} fileKey={plan.path} src={planUrl} name={plan.name} onImageError={retryPlan} />
+        </Suspense>
       ) : (
         <>
           {placing && <div className="site-hint on">도면에서 이 사진을 찍은 자리를 누르세요 · <button type="button" onClick={() => setPlacing(null)}>취소</button></div>}

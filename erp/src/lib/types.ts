@@ -1218,6 +1218,24 @@ export interface SitePlan {
   created_at: string
 }
 
+/** 도면 핀 (20261222121000): 도면 그림 위 번호 핀 — 자리는 그림의 0..1 비율 */
+export interface DrawingPin {
+  id: string
+  project_id: string
+  /** 도면을 가리키는 이름 (현장 도면은 site_plans.path) */
+  file_key: string
+  page: number
+  x: number
+  y: number
+  kind: '하자' | '질의' | '지시'
+  note: string
+  status: '열림' | '해결'
+  created_by: string | null
+  created_at: string
+  resolved_at: string | null
+  resolved_by: string | null
+}
+
 /** 현장 실측 체크리스트 한 줄 (0084) */
 export type SurveyStatus = '미확인' | '확인' | '추가확인' | '해당없음'
 export interface SiteSurveyItem {

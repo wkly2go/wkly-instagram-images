@@ -1,0 +1,17 @@
+/* 견적 고객 확인 링크 (2026-12-22) — 설계 › 견적 화면의 한 칸 · 평평한 면 + 옅은 선 · 색은 토큰만 */
+.est-share { border: 1px solid var(--fx-stroke); border-radius: 10px; background: var(--nm-face); padding: 10px 12px; display: grid; gap: 8px; min-width: 0; }
+.est-share-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.est-share-head strong { font-size: var(--fs-sub); color: var(--tx-title); white-space: nowrap; }
+.est-share-gap { flex: 1 1 0; }
+.est-share-note { margin: 0; color: var(--tx-sub); font-size: var(--fs-body); line-height: 1.6; }
+.est-share-note.red { color: var(--red); }
+.est-share-new { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; align-items: center; padding: 8px; border: 1px solid var(--fx-stroke-strong); border-radius: 8px; background: var(--nm-field); }
+.est-share-new .input { min-width: 0; width: 100%; text-overflow: ellipsis; }
+.est-share-new p { grid-column: 1 / -1; margin: 0; color: var(--tx-sub); font-size: var(--fs-body); }
+.est-share-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.est-share-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 6px 0; border-top: 1px solid var(--v8-line); min-width: 0; }
+/* 고객이 적은 이름 · 남긴 말은 빈칸 없이 길 수 있다 — 줄 안에서 줄어들어 접히게(칸 밖으로 밀려 나가지 않게) */
+.est-share-list li > * { min-width: 0; max-width: 100%; }
+.est-share-list .when { color: var(--tx-sub); white-space: nowrap; }
+.est-share-list .who { color: var(--tx-title); font-weight: 600; }
+.est-share-list .said { flex: 1 1 100%; margin: 0; padding: 6px 10px; border-left: 2px solid var(--fx-stroke-strong); color: var(--tx-body); line-height: 1.6; white-space: pre-wrap; }

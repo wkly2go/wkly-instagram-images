@@ -7,6 +7,7 @@ import type { TimelineItem } from './projectTimeline'
 import type { BankQuestion, BankQuestionDraft, InterviewFile, InterviewForm, InterviewFormPatch } from './interviewForms'
 import type { SalesStrategyApi } from './salesStrategy'
 import type { DesignApi } from './design'
+import type { EstimateShareApi } from './estimateShare'
 import type { IlwiApi } from './ilwi'
 import type { GovApi } from './gov'
 import type { AcctApi } from './acct'
@@ -52,6 +53,7 @@ import type { LedgerEntry, LedgerFile, LedgerRecurring, LedgerStatus, MaterialIt
   SiteMarkPending,
   SiteDriveStatus,
   SitePlan,
+  DrawingPin,
   ProjectContact,
   ProjectMember,
   AccessInfo,
@@ -201,7 +203,7 @@ export type AgentDraft = { agent_id: string; seq: number; text: string; status: 
  * - supabaseApi: 실제 운영 (Supabase)
  * - demoApi: 환경변수가 없을 때 브라우저 저장소로 동작하는 체험판
  */
-export interface Api extends SalesStrategyApi, SalesApi, GrowthApi, SalesReportApi, DesignApi, IlwiApi, GovApi, AcctApi, CollabApi, BoardApi, FigmaApi, NaverMailApi, PersonalAccountsApi, BoardAiApi, AdminConsoleApi, CompanyApi, AdAutopilotApi, VideoEditsApi, CompetitorApi, ApiAgentsApi {
+export interface Api extends SalesStrategyApi, SalesApi, GrowthApi, SalesReportApi, DesignApi, IlwiApi, GovApi, AcctApi, CollabApi, BoardApi, FigmaApi, NaverMailApi, PersonalAccountsApi, BoardAiApi, AdminConsoleApi, CompanyApi, AdAutopilotApi, VideoEditsApi, CompetitorApi, ApiAgentsApi, EstimateShareApi {
   mode: 'supabase' | 'demo'
 
   // 인증
@@ -407,6 +409,13 @@ export interface Api extends SalesStrategyApi, SalesApi, GrowthApi, SalesReportA
   listSitePlans(projectId: string): Promise<SitePlan[]>
   saveSitePlan(p: Partial<SitePlan> & { project_id: string; path: string }): Promise<SitePlan>
   deleteSitePlan(id: string): Promise<void>
+  /** 도면 핀 (20261222121000) — 누를 때만 씀 · 알림 없음 */
+  listDrawingPins(projectId: string, fileKey: string): Promise<DrawingPin[]>
+  addDrawingPin(p: Pick<DrawingPin, 'project_id' | 'file_key' | 'page' | 'x' | 'y' | 'kind' | 'note'>): Promise<DrawingPin>
+  setDrawingPinStatus(id: string, status: DrawingPin['status']): Promise<DrawingPin>
+  deleteDrawingPin(id: string): Promise<void>
+  /** 도면을 다른 프로젝트로 옮길 때 그 도면의 핀도 함께(핀이 없어도 오류 아님) */
+  moveDrawingPins(fileKey: string, from: string, to: string): Promise<void>
   /** 현장 실측 체크리스트 (프로젝트별) */
   listSurvey(projectId: string): Promise<SiteSurveyItem[]>
   saveSurveyItem(i: Partial<SiteSurveyItem> & { project_id: string; item: string }): Promise<SiteSurveyItem>

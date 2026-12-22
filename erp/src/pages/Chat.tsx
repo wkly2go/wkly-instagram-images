@@ -1,7 +1,6 @@
 import { UserPic } from '../components/UserPic'
 import { ProjectOptions } from '../components/ProjectOptions'
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { Linkify } from '../components/ui'
 import { RoomMembersModal } from '../components/RoomMembers'
 import { PanelLeft, ArrowLeft, AtSign, BellOff, Bookmark, Check, ChevronDown, ChevronRight, Folder, Pin, Plus, Search, Send, Trash2, UserPlus } from 'lucide-react'
 import { useAction, useApp, useAsync } from '../lib/app'
@@ -11,8 +10,8 @@ import { parseSlash, parseTaskText, remindIso, slashMenu } from '../lib/slash'
 import { approvalKindOf, ROOM_LEVEL_LABEL, type RoomLevel } from '../lib/types'
 import { useMyAgents } from '../components/AgentDesk'
 import { dateTimeLabel, relativeLabel, todayKey } from '../lib/date'
-import { Link, normalizePath, useRouter, withQuery } from '../lib/router'
-import type { AppNotification, ChatRoomSummary, NotificationKind, Project, SavedItem } from '../lib/types'
+import { Link, useRouter, withQuery } from '../lib/router'
+import type { AppNotification, ChatRoomSummary, Project, SavedItem } from '../lib/types'
 import { Shell } from '../components/Shell'
 import { AssistantSettingsButton } from '../components/AssistantSettings'
 import { Badge, Button, Empty, Field, Modal } from '../components/ui'
@@ -20,18 +19,14 @@ import { AssignTaskButton } from '../components/AssignTask'
 import { CardDataProvider } from '../components/ChatCards'
 import { RoomSummaryButton } from '../components/RoomSummary'
 import { continueList } from '../lib/listInput'
+import { inInbox } from '../lib/inboxTriage'
 import { AgentTyping, AttachButton, DropHint, MessageList, pastedFiles, useFileDrop } from '../components/ChatMessages'
 
 // 이 방에서 찾기 (종류 칩) — 누를 때만 불러옴
 const ChatSearch = lazy(() => import('../components/ChatSearch'))
 
-const ACTIVITY_KINDS: NotificationKind[] = ['멘션', '승인', '할 일', '알람']
-const ACTIVITY_FILTERS: [string, NotificationKind[]][] = [
-  ['전체', ACTIVITY_KINDS],
-  ['멘션 · 답글', ['멘션']],
-  ['결재', ['승인']],
-  ['할 일', ['할 일', '알람']],
-]
+// 활동 받은함 (나를 부른 것 · 결재 · 할 일 훑기) — 활동을 열 때만 불러옴
+const ActivityInbox = lazy(() => import('../components/ActivityInbox'))
 
 
 /** 채팅방 고정 (대표 지시 2026-11-04 "프로젝트 채팅창 고정 가능하게"): 고정한 방은 목록 맨 위 '고정' 칸에 늘 보임 · 이 PC에 기억 */
@@ -136,7 +131,7 @@ export default function Chat() {
   const { data: saved, reload: reloadSaved } = useAsync(() => api.listSaved().catch(() => [] as SavedItem[]), [version], [] as SavedItem[])
   const { data: notes } = useAsync(() => api.listNotifications(100), [version], [] as AppNotification[])
   // 활동: 멘션 · 답글 + 결재 · 할 일 알림 (2026-10-23)
-  const mentions = notes.filter(n => ACTIVITY_KINDS.includes(n.kind))
+  const mentions = notes.filter(inInbox)
   const unreadMentions = mentions.filter(n => !n.read_at).length
   // 프로젝트 방: 내 방(알림 전체이거나 나를 부름)만 펼치고 나머지는 접어 둠
   // 묶음 접기 (프로젝트 대화 · 채팅방 · 1:1) · 이 PC 에 기억 (2026-10-28)
@@ -325,7 +320,7 @@ export default function Chat() {
         </div>
         {/* 채팅은 한 칸: 방 목록 옆에서 대화가 왼쪽→오른쪽으로 펼쳐짐 */}
         <div className="pane-detail expand-in" key={activity ? 'activity' : savedView ? 'saved' : room?.id ?? 'none'}>
-          {activity ? <Activity list={mentions} /> : savedView ? <Saved list={saved} reload={reloadSaved} /> : room ? <Room room={room} /> : <Empty>채팅방을 고르세요.</Empty>}
+          {activity ? <Suspense fallback={null}><ActivityInbox list={mentions} rooms={rooms} /></Suspense> : savedView ? <Saved list={saved} reload={reloadSaved} /> : room ? <Room room={room} /> : <Empty>채팅방을 고르세요.</Empty>}
         </div>
       </div>
       {dmPicking && (
@@ -384,56 +379,6 @@ function Saved({ list, reload }: { list: SavedItem[]; reload: () => void }) {
               <Check size={14} />
             </button>
           </div>
-        ))}
-      </div>
-    </div>
-  )
-}
-
-/** 나를 부른 메시지 · 내 글에 달린 답글 모아 보기. 누르면 그 방(스레드)으로 */
-function Activity({ list: all }: { list: AppNotification[] }) {
-  const { api, bump } = useApp()
-  const { navigate } = useRouter()
-  const [filter, setFilter] = useState(0)
-  const list = all.filter(n => ACTIVITY_FILTERS[filter][1].includes(n.kind))
-  const open = async (n: AppNotification) => {
-    if (!n.read_at) await api.markNotificationsRead([n.id]).catch(() => undefined)
-    bump()
-    if (n.link) navigate(normalizePath(n.link))
-  }
-  const unread = list.filter(n => !n.read_at)
-  return (
-    <div className="chat-room">
-      <div className="chat-head">
-        <button type="button" className="icon-btn back-btn" onClick={() => navigate('/chat')} aria-label="채팅방 목록">
-          <ArrowLeft size={18} />
-        </button>
-        <span className="t-bodyb">활동</span>
-        <span className="chips" role="tablist" aria-label="활동 종류">
-          {ACTIVITY_FILTERS.map(([label], i) => (
-            <button key={label} type="button" role="tab" aria-selected={filter === i} className={`chip ${filter === i ? 'active' : ''}`} onClick={() => setFilter(i)}>
-              {label}
-              {i > 0 && all.some(n => !n.read_at && ACTIVITY_FILTERS[i][1].includes(n.kind)) ? ` ${all.filter(n => !n.read_at && ACTIVITY_FILTERS[i][1].includes(n.kind)).length}` : ''}
-            </button>
-          ))}
-        </span>
-        <span className="grow" />
-        {unread.length > 0 && (
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => api.markNotificationsRead(unread.map(n => n.id)).then(bump).catch(() => undefined)}>
-            모두 읽음
-          </button>
-        )}
-      </div>
-      <div className="chat-body">
-        {list.length === 0 && <Empty>아직 없습니다. 다른 사람이 @이름 으로 부르거나, 내 글에 답글이 달리거나, 결재 · 할 일이 오면 여기에 모입니다.</Empty>}
-        {list.map(n => (
-          <button key={n.id} type="button" className={`activity-row ${n.read_at ? '' : 'unread'}`} onClick={() => void open(n)}>
-            <span className="col gap-2 grow" style={{ minWidth: 0 }}>
-              <span className="t-smallb">{n.title}</span>
-              {n.body && <span className="t-small activity-body"><Linkify text={n.body} /></span>}
-            </span>
-            <span className="t-meta nowrap">{relativeLabel(n.created_at)}</span>
-          </button>
         ))}
       </div>
     </div>

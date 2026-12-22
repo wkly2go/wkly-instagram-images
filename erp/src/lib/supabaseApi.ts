@@ -7,6 +7,7 @@ import type { Poll } from './polls'
 import { getCompany } from './company'
 import { createSupabaseSalesStrategyApi } from './salesStrategyApi'
 import { createSupabaseDesignApi } from './designApi'
+import { ESTIMATE_SHARE_COLS, newShareToken, shareTokenHash, snapshotLeaks, type EstimateShare } from './estimateShare'
 import { createSupabaseIlwiApi } from './ilwiApi'
 import { createSupabaseGovApi } from './govApi'
 import { createSupabaseAcctApi } from './acctApi'
@@ -111,6 +112,7 @@ import type {
   SiteMarkPending,
   SiteDriveStatus,
   SitePlan,
+  DrawingPin,
   MeetingRecording,
   LedgerEntry,
   LedgerFile,
@@ -824,6 +826,20 @@ export function createSupabaseApi(url: string, key: string): Api {
       return (await save('site_plans', p)) as SitePlan
     },
     deleteSitePlan: id => remove('site_plans', id),
+    async listDrawingPins(projectId, fileKey) {
+      return (await pageAll<DrawingPin>(() => sb.from('drawing_pins').select('*').eq('project_id', projectId).eq('file_key', fileKey).order('created_at').order('id'))).map(p => ({ ...p, x: Number(p.x), y: Number(p.y) }))
+    },
+    async addDrawingPin(p) {
+      return must(await sb.from('drawing_pins').insert({ project_id: p.project_id, file_key: p.file_key, page: p.page, x: p.x, y: p.y, kind: p.kind, note: p.note }).select().single()) as DrawingPin
+    },
+    async setDrawingPinStatus(id, status) {
+      return mustAffect(await sb.from('drawing_pins').update({ status }).eq('id', id).select())[0] as DrawingPin
+    },
+    deleteDrawingPin: id => remove('drawing_pins', id),
+    async moveDrawingPins(fileKey, from, to) {
+      // 핀이 없는 도면도 있으니 0건은 정상(mustAffect 쓰지 않음)
+      must(await sb.from('drawing_pins').update({ project_id: to }).eq('project_id', from).eq('file_key', fileKey))
+    },
     async listSurvey(projectId) {
       return must(await sb.from('site_survey_items').select('*').eq('project_id', projectId).order('no')) as SiteSurveyItem[]
     },
@@ -1754,6 +1770,25 @@ export function createSupabaseApi(url: string, key: string): Api {
     },
     async setPayeeBankbook(payee, url, name) {
       const { error } = await sb.rpc('payee_bankbook_set', { p_payee: payee, p_url: url, p_name: name })
+      if (error) throw new ApiError(error.message)
+    },
+    // 견적 고객 확인 링크 (lib/estimateShare.ts): 토큰은 여기서 만들어 한 번만 돌려주고 DB 에는 sha256 만 넣는다
+    async listEstimateShares(estimateIds) {
+      if (!estimateIds.length) return []
+      const { data, error } = await sb.from('estimate_shares').select(ESTIMATE_SHARE_COLS).in('estimate_id', estimateIds).order('created_at', { ascending: false }).limit(200)
+      if (error) throw new ApiError(error.message)
+      return (data ?? []) as unknown as EstimateShare[]
+    },
+    async createEstimateShare(estimateId, snapshot) {
+      const leaks = snapshotLeaks(snapshot)
+      if (leaks.length) throw new ApiError(`고객용 사본에 넣을 수 없는 칸이 있습니다: ${leaks.join(', ')}`)
+      const token = newShareToken()
+      const { data, error } = await sb.from('estimate_shares').insert({ estimate_id: estimateId, token_hash: await shareTokenHash(token), snapshot }).select(ESTIMATE_SHARE_COLS).single()
+      if (error) throw new ApiError(error.message)
+      return { share: data as unknown as EstimateShare, token }
+    },
+    async revokeEstimateShare(id) {
+      const { error } = await sb.from('estimate_shares').update({ revoked_at: new Date().toISOString() }).eq('id', id).is('revoked_at', null)
       if (error) throw new ApiError(error.message)
     },
     async listOrderLines(projectId) {

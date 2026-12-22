@@ -1,0 +1,40 @@
+/* 도면 핀 (DrawingPins.tsx · 열 때만 불러옴) — 색은 토큰만 · 그림자 없음 · 옆으로 밀기 없음 */
+.dpin { container-type: inline-size; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.dpin-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.dpin-count { flex: 1 1 auto; white-space: nowrap; }
+.dpin-check { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-body); color: var(--v9-ink); white-space: nowrap; cursor: pointer; }
+.dpin-hint { padding: 8px 12px; border: 1px solid var(--fx-stroke); border-left: 3px solid var(--v9-ink); border-radius: 6px; background: var(--nm-field); font-size: var(--fs-body); color: var(--v9-ink); }
+.dpin-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-items: start; }
+@container (min-width: 820px) {
+  .dpin-body { grid-template-columns: minmax(0, 1fr) 320px; }
+}
+.dpin-stage { position: relative; width: 100%; line-height: 0; border: 1px solid var(--fx-stroke); border-radius: 6px; background: var(--nm-face); overflow: hidden; touch-action: manipulation; }
+.dpin-stage.adding { cursor: crosshair; border-color: var(--v9-ink, var(--ink)); outline: 2px solid var(--v9-ink, var(--ink)); outline-offset: -2px; }
+.dpin-stage img { display: block; width: 100%; height: auto; pointer-events: none; }
+.dpin-wait { display: block; padding: 40px 12px; text-align: center; line-height: 1.5; }
+.dpin-pin { position: absolute; transform: translate(-50%, -50%); display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 24px; padding: 0 5px; border: 2px solid var(--nm-face, var(--white)); border-radius: 999px; background: var(--v9-ink, var(--ink)); color: var(--nm-face, var(--white)); font: 700 var(--fs-body)/1 var(--mono); white-space: nowrap; cursor: pointer; }
+.dpin-pin.done { border-color: var(--fx-stroke-strong, var(--line)); background: var(--nm-flat, var(--paper)); color: var(--gray); }
+.dpin-pin.on { outline: 3px solid var(--v9-ink, var(--ink)); outline-offset: 2px; z-index: 1; }
+.dpin-pin.draft { border-style: dashed; border-color: var(--v9-ink, var(--ink)); background: var(--nm-face, var(--white)); pointer-events: none; }
+.dpin-stage.adding .dpin-pin:not(.draft) { cursor: crosshair; }
+.dpin-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.dpin-form { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--fx-stroke-strong); border-radius: 6px; background: var(--nm-field); }
+.dpin-kinds, .dpin-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.dpin-note { width: 100%; box-sizing: border-box; resize: vertical; font-size: var(--fs-body); }
+.dpin-empty { margin: 0; padding: 12px; border: 1px dashed var(--v8-line); border-radius: 6px; }
+.dpin-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border: 1px solid var(--fx-stroke); border-radius: 6px; background: var(--nm-field); }
+.dpin-row { display: flex; align-items: flex-start; gap: 6px; padding: 8px; min-width: 0; }
+.dpin-row + .dpin-row { border-top: 1px solid var(--v8-line); }
+.dpin-row.on { background: var(--nm-flat); }
+.dpin-row-main { flex: 1 1 0; min-width: 0; display: flex; align-items: flex-start; gap: 8px; padding: 0; border: 0; background: none; text-align: left; font: inherit; color: var(--v9-ink); cursor: pointer; }
+.dpin-no { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 24px; padding: 0 5px; border-radius: 999px; background: var(--v9-ink, var(--ink)); color: var(--nm-face, var(--white)); font: 700 var(--fs-body)/1 var(--mono); }
+.dpin-row.done .dpin-no { background: var(--nm-flat, var(--paper)); color: var(--gray); border: 1px solid var(--fx-stroke-strong, var(--line)); }
+.dpin-text { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.dpin-line { display: flex; align-items: center; gap: 6px; font-size: var(--fs-body); white-space: nowrap; }
+.dpin-open { padding: 0 6px; border: 1px solid var(--v9-ink); border-radius: 999px; font-weight: 600; }
+.dpin-closed { padding: 0 6px; border: 1px solid var(--fx-stroke); border-radius: 999px; color: var(--gray); }
+.dpin-memo { font-size: var(--fs-body); line-height: 1.45; }
+.dpin-row.done .dpin-memo { color: var(--gray); }
+.dpin-row-act { flex: none; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.dpin-meta { display: flex; flex-wrap: wrap; column-gap: 10px; }
+.dpin-meta > span { white-space: nowrap; }
