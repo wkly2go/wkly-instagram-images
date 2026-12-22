@@ -14,9 +14,10 @@ import { ProjectOptions } from '../components/ProjectOptions'
 import { createPortal } from 'react-dom'
 import { Camera, Check, ImagePlus, Images, ListChecks, MapPin, Trash2, Upload, X } from 'lucide-react'
 
-const ProjectFieldPhotos = lazy(() => import('../components/FieldPhotos'))
 // 도면 핀(하자 · 질의 · 지시)은 고를 때만 불러옴 (2026-12-22)
 const DrawingPins = lazy(() => import('../components/DrawingPins'))
+// 현장 사진 탭: 사진 · 영상 | 현장 일보(읽기 전용 모아 보기) — 열 때만 불러옴
+const SiteFieldTab = lazy(() => import('../components/SiteDayLog'))
 import { Shell } from '../components/Shell'
 import { SiteSurveySection } from '../components/SiteSurvey'
 import { Button, SectionHead } from '../components/ui'
@@ -250,7 +251,7 @@ export function SiteBody({ projectId }: { projectId?: string }) {
       ) : tab === 'field' ? (
         // 2026-12-12 '현장사진을 이곳에 통합해': phone shots and the project drive's site folders, viewed inside the intranet
         <Suspense fallback={<section className="section"><span className="t-cap">불러오는 중…</span></section>}>
-          <ProjectFieldPhotos key={project.id} projectId={project.id} always />
+          <SiteFieldTab key={project.id} projectId={project.id} />
         </Suspense>
       ) : (
         <section className="section">
