@@ -7,7 +7,7 @@ import { useState } from 'react'
 import { ExternalLink, Pause, Play, Rocket } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
 import { dateTimeLabel } from '../lib/date'
-import type { MetaDraft } from '../lib/adAutopilotApi'
+import { approveText, type MetaDraft } from '../lib/adAutopilotApi'
 import { ask } from './Ask'
 
 const won = (n: number | null) => (n == null ? '총예산' : `하루 ${n.toLocaleString('ko-KR')}`) // 금액은 숫자와 콤마만
@@ -26,8 +26,12 @@ export function MetaAdLaunch({ campaignId, ready, title }: { campaignId: string;
     await run('create', () => api.metaCreate(campaignId), '메타에 멈춤 상태로 만들었습니다. 광고 관리자에서 미리 보기를 확인한 뒤 켜 주세요.')
   }
   const launch = async () => {
-    if (!(await ask(`켜면 바로 광고비가 나가기 시작합니다 (${won(d?.daily_budget ?? null)}).\n긴급 정지 · 하루 한도를 확인한 뒤 켭니다. 켤까요?`))) return
-    await run('launch', () => api.metaSwitch(campaignId, true), '광고를 켰습니다. 매일 아침 자동 운영이 수치를 받아 판단합니다.')
+    setBusy('launch')
+    try {
+      let r = await api.metaSwitch(campaignId, true)
+      while (r.confirm) { if (!(await ask(approveText(title, r.confirm)))) return; r = await api.metaSwitch(campaignId, true, r.confirm.total) }
+      toast('광고를 켰습니다.')
+    } catch (e) { toast(e instanceof Error ? e.message : '처리하지 못했습니다.') } finally { setBusy(null); setTick(t => t + 1) }
   }
   const managerUrl = d?.meta_campaign_id && d.meta_campaign_id !== '[시험]' ? `https://adsmanager.facebook.com/adsmanager/manage/campaigns?selected_campaign_ids=${d.meta_campaign_id}` : 'https://adsmanager.facebook.com/'
   return <div className="md-handoff md-meta-launch">

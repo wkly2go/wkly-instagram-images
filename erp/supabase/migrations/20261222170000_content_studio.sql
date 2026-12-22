@@ -2,7 +2,7 @@
 -- 한 메뉴에서 제작 → 검수 → 게시 → 광고. 검수 · 게시는 20261222160000_content_reviews 그대로, 여기는 앞(제작)과 뒤(광고)만 더함.
 --  - 제작: 글 · 사진 자리(doc)를 저장하고 그림은 화면이 그림. 여럿이 고치므로 저장 번호(revision)가 다르면 거절(남의 것을 덮지 않음).
 --  - 사진: 보관함 studio-photos 에는 줄인 작업 사본 · 원본은 review-sync 가 드라이브로 옮긴 뒤 보관함에서 지움.
---  - 광고: 팀원이 준비 · 승인 요청, 만들기 · 켜기 · 끄기는 서버 함수 ad-autopilot 이 관리자만(메타에는 늘 '멈춤'으로 먼저 만듦). 예약 · 자동 제작 없음.
+--  - 광고: 팀원이 준비 · 승인 요청, 만들기는 관리자, 켜기는 대표가 총액 · 기간을 보고 최종 승인할 때만, 끄기는 팀원 누구나(서버 함수 ad-autopilot · 메타에는 늘 '멈춤'으로 먼저 만듦). 예약 · 자동 제작 없음.
 
 create table if not exists public.studio_items (
   id uuid primary key,
@@ -266,7 +266,7 @@ insert into public.usage_checks (key, area, device, who, title, steps, expect, p
    E'''팝업 아이템 8''을 만들어 글과 사진을 채웁니다.\n''릴스 만들기''를 누릅니다.\n받은 영상을 휴대폰 인스타그램에서 올리기 직전까지 열어 봅니다.',
    '19초 세로 영상이 끊기지 않고 나오고 인스타그램이 영상을 받아들입니다.', '/review', '2026-12-22', 1230),
   ('studio-ad', '제작실', 'PC', '관리자', '승인한 콘텐츠로 메타 광고가 만들어지는지',
-   E'광고 탭에서 승인한 콘텐츠를 골라 기간과 하루 예산을 적고 승인을 요청합니다.\n''승인하고 만들기''를 누릅니다.\n''메타에서 미리 보기''로 모양을 확인합니다.\n집행할 광고일 때만 ''켜기''를 누릅니다.',
+   E'광고 탭에서 승인한 콘텐츠를 골라 기간과 하루 예산을 적고 승인을 요청합니다.\n''승인하고 만들기''를 누릅니다.\n''메타에서 미리 보기''로 모양을 확인합니다.\n집행할 광고일 때만 ''최종 승인하고 켜기''를 누르고 총액과 기간을 확인합니다.',
    '메타 광고 관리자에 멈춤 상태로 보이고, 켜기 전에는 광고비가 나가지 않습니다.', '/review?s=ads', '2026-12-22', 1240)
 on conflict (key) do update set area = excluded.area, device = excluded.device, who = excluded.who, title = excluded.title,
   steps = excluded.steps, expect = excluded.expect, path = excluded.path, since = excluded.since, sort = excluded.sort;

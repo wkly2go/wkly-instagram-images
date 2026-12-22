@@ -9,7 +9,7 @@ import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.1
 import { canExecute, evaluate, fatigue, judge, KIND_LABEL, leadsOf, type AdDay, type AutopilotSettings, type InsightDay, type MetaAd, type MetaCampaign, type Proposal } from './rules.ts'
 import { naverCampaign, naverClient, naverCounts, naverDaily, naverDays, NaverError } from './naver.ts'
 import { buildMetaSpec, launchProblem, metaProblems, type CampaignDoc, type MetaIds } from './metaCreate.ts'
-import { campaignDaily, contentAdProblem, contentAdSpec, liveDaily, monthProblem, shortcode, type AdMedia, type ContentAd, type RawAdset, type RawBudget } from './contentAd.ts'
+import { adQuote, campaignDaily, contentAdProblem, contentAdSpec, liveDaily, monthProblem, shortcode, type AdMedia, type Quote, type ContentAd, type RawAdset, type RawBudget } from './contentAd.ts'
 
 const URL_ = Deno.env.get('SUPABASE_URL')!
 const ANON = Deno.env.get('SUPABASE_ANON_KEY')!
@@ -263,7 +263,7 @@ async function run(auto: boolean) {
     }).select('id').single()
     if (ins.error) continue
     let tag = '제안'
-    if (auto && canExecute(s, false)) {
+    if (auto && canExecute(s, false, p.kind)) {
       try {
         const r = await executeAny(s, { id: ins.data.id, platform: platformOf.get(p.campaign_id) ?? 'meta', ...p })
         await record('실패', ins.data, r, null)
@@ -291,13 +291,15 @@ async function notifyCeo(title: string, body: string) {
   }
 }
 
-async function admin(authorization: string | null): Promise<string> {
+async function admin(authorization: string | null, spend = false): Promise<string> {
   if (!authorization) throw new Fail('로그인이 필요합니다.', 401)
   const c: SupabaseClient = createClient(URL_, ANON, { global: { headers: { Authorization: authorization } }, auth: { persistSession: false, autoRefreshToken: false } })
   const { data: { user } } = await c.auth.getUser()
   if (!user) throw new Fail('로그인이 필요합니다.', 401)
-  const p = await sb.from('profiles').select('active,role,is_agent').eq('id', user.id).single()
+  const p = await sb.from('profiles').select('active,role,is_agent,title').eq('id', user.id).single()
   if (!p.data?.active || p.data.is_agent || p.data.role !== 'admin') throw new Fail('관리자만 쓸 수 있습니다.', 403)
+  // 돈이 나가는 일(켜기 · 다시 켜기 · 예산 늘리기)은 대표의 최종 승인만 (2026-12-22 대표 지시)
+  if (spend && p.data.title !== '대표') throw new Fail('광고비가 나가는 일은 대표만 승인할 수 있습니다.', 403)
   return user.id
 }
 
@@ -379,19 +381,35 @@ async function metaCreate(id: string, me: string) {
   }
 }
 
-/** 켜기(대표 승인) · 끄기 — 켜기 전에 긴급 정지 · 하루 한도 확인 */
-async function metaSwitch(id: string, on: boolean, me: string) {
+/** 최종 승인: 한도를 먼저 보고, 화면에 보여 준 총액과 메타의 지금 총액이 같을 때만 null. 다르거나 아직 안 봤으면 보여 줄 금액을 돌려줌 */
+async function needApproval(tk: string, s: Settings, camp: string, adset: string, approved: unknown): Promise<{ ok: false; confirm: Quote } | null> {
+  const today = kstToday(), acct = s.meta_account_id
+  if (!acct) throw new Fail('메타 광고 계정 번호를 먼저 넣어 주세요.', 409)
+  const [md, ms, nv, c, set] = await Promise.all([
+    metaDailyNow(tk, acct), monthSpend(tk, acct), naverNow(s, today),
+    meta<RawBudget>(tk, camp, { fields: 'status,daily_budget,lifetime_budget,budget_remaining,stop_time' }),
+    meta<RawBudget & { start_time?: string }>(tk, adset, { fields: 'status,daily_budget,lifetime_budget,budget_remaining,start_time,end_time' }),
+  ])
+  const q = adQuote(c, set, new Date())
+  if (!q) throw new Fail('끝나는 날이 없어 전체 금액을 확인할 수 없습니다. 끝나는 날을 정해 주세요.', 409)
+  if (q.end < today) throw new Fail('끝나는 날이 지났습니다. 새로 준비해 주세요.', 409)
+  if (!(q.total > 0)) throw new Fail('광고 예산을 확인할 수 없습니다. 메타 광고 관리자에서 예산을 확인해 주세요.', 409)
+  const active = md + nv.daily
+  const p = launchProblem(s.daily_cap, active, q.daily, s.kill_switch) ?? monthProblem(s.monthly_cap, ms + nv.spent, active, q, today)
+  if (p) throw new Fail(p, 409)
+  return approved === q.total ? null : { ok: false, confirm: q }
+}
+
+/** 켜기(대표 최종 승인) · 끄기(바로) */
+async function metaSwitch(id: string, on: boolean, me: string | null, approved?: unknown) {
   const d = await draftRow(id)
   if (!d?.meta_campaign_id || !d.meta_adset_id || !d.meta_ad_id) throw new Fail('메타에 만든 광고가 없습니다.', 404)
   const tk = await token()
   if (on) {
     if (d.status === '켜짐') throw new Fail('이미 켜져 있습니다.', 409)
     const s = await settings()
-    if (!s.meta_account_id) throw new Fail('메타 광고 계정 번호를 먼저 넣어 주세요.', 409)
-    const [md, nv] = await Promise.all([metaDailyNow(tk, s.meta_account_id), naverNow(s, kstToday())])
-    const activeDaily = md + nv.daily
-    const p = launchProblem(s.daily_cap, activeDaily, d.daily_budget, s.kill_switch)
-    if (p) throw new Fail(p, 409)
+    const wait = await needApproval(tk, s, d.meta_campaign_id, d.meta_adset_id, approved)
+    if (wait) return wait
     for (const obj of [d.meta_ad_id, d.meta_adset_id, d.meta_campaign_id]) await meta(tk, obj, { status: 'ACTIVE' }, 'POST')
     await saveDraft(id, { status: '켜짐', launched_by: me, launched_at: new Date().toISOString(), error: null })
     return { ok: true, status: '켜짐' }
@@ -447,6 +465,7 @@ async function contentCreate(id: string, me: string) {
   if (!s.meta_account_id) throw new Fail('메타 광고 계정 번호를 먼저 넣어 주세요.', 409)
   const { data } = await sb.from('content_review_files').select('name,mime,path').eq('review_id', a.review_id).eq('version', a.review.version).not('path', 'is', null).order('sort')
   const files = (data ?? []) as { name: string; mime: string; path: string }[]
+  const clip = files.find(f => f.mime.startsWith('video/'))
   const problem = contentAdProblem(a, files, { pageId: s.meta_page_id ?? undefined, igUserId: s.meta_ig_user_id })
   if (problem) throw new Fail(problem, 409)
   const ids: MetaIds = { pageId: s.meta_page_id!, igUserId: s.meta_ig_user_id }
@@ -458,7 +477,7 @@ async function contentCreate(id: string, me: string) {
   try {
     let media: AdMedia
     if (a.source === '게시물') media = await adPost(tk, ids.igUserId!, a.review.posted_url)
-    else if (files[0].mime.startsWith('video/')) media = await adVideo(tk, acct, a, files[0])
+    else if (clip) media = await adVideo(tk, acct, a, clip)
     else { const hashes: string[] = []; for (const f of files) hashes.push(await imageHash(tk, acct, 'review-files', f)); media = { hashes } }
     const spec = contentAdSpec(a, a.review.title, ids, media)
     camp = (await meta<{ id: string }>(tk, `${acct}/campaigns`, spec.campaign, 'POST')).id
@@ -473,7 +492,7 @@ async function contentCreate(id: string, me: string) {
     throw e
   }
 }
-async function contentSwitch(id: string, on: boolean, me: string) {
+async function contentSwitch(id: string, on: boolean, me: string | null, approved?: unknown) {
   const a = await contentAd(id)
   if (!a.meta_campaign_id || !a.meta_adset_id || !a.meta_ad_id) throw new Fail('메타에 만든 광고가 없습니다.', 404)
   const tk = await token()
@@ -487,13 +506,9 @@ async function contentSwitch(id: string, on: boolean, me: string) {
   const today = kstToday()
   if (a.end_date < today) throw new Fail('끝나는 날이 지났습니다. 복사해서 새로 준비해 주세요.', 409)
   const s = await settings()
-  if (!s.meta_account_id) throw new Fail('메타 광고 계정 번호를 먼저 넣어 주세요.', 409)
-  // 광고 관리자에서 예산을 바꿨을 수 있어 이 광고도 메타의 지금 값으로
-  const [md, ms, nv, mine] = await Promise.all([metaDailyNow(tk, s.meta_account_id), monthSpend(tk, s.meta_account_id), naverNow(s, today), meta<RawBudget>(tk, a.meta_adset_id, { fields: 'status,daily_budget,lifetime_budget,budget_remaining,end_time' })])
-  const daily = campaignDaily({ status: 'ACTIVE' }, [{ ...mine, status: 'ACTIVE', campaign_id: a.meta_campaign_id }])
-  const active = md + nv.daily, spent = ms + nv.spent
-  const p = launchProblem(s.daily_cap, active, daily, s.kill_switch) ?? monthProblem(s.monthly_cap, spent, active, { daily, start: a.start_date, end: a.end_date }, today)
-  if (p) throw new Fail(p, 409)
+  // 광고 관리자에서 예산 · 기간을 바꿨을 수 있어 승인 금액은 메타의 지금 값으로
+  const wait = await needApproval(tk, s, a.meta_campaign_id, a.meta_adset_id, approved)
+  if (wait) return wait
   // 캠페인을 맨 나중에 — 앞에서 실패하면 돈이 나가지 않음
   for (const obj of [a.meta_ad_id, a.meta_adset_id, a.meta_campaign_id]) await meta(tk, obj, { status: 'ACTIVE' }, 'POST')
   await saveAd(id, { status: '켜짐', launched_by: me, launched_at: new Date().toISOString() })
@@ -551,9 +566,12 @@ Deno.serve(async req => {
       }
     }
     if (action === 'content_stats') { await member(req.headers.get('authorization')); return json(await contentStats()) }
-    const me = await admin(req.headers.get('authorization'))
+    // 멈추기는 승인 없이 팀원 누구나 바로
+    if (action === 'content_pause') { await member(req.headers.get('authorization')); return json(await contentSwitch(String(body.id ?? ''), false, null)) }
+    const spend = ['content_launch', 'meta_launch'].includes(action)
+    const me = await admin(req.headers.get('authorization'), spend)
     if (action === 'content_create') return json(await contentCreate(String(body.id ?? ''), me))
-    if (action === 'content_launch' || action === 'content_pause') return json(await contentSwitch(String(body.id ?? ''), action === 'content_launch', me))
+    if (action === 'content_launch') return json(await contentSwitch(String(body.id ?? ''), true, me, body.approved_total))
     if (action === 'check_naver') {
       const s = await settings()
       const list = await (await naver(s)).campaigns()
@@ -579,6 +597,13 @@ Deno.serve(async req => {
       const s = await settings()
       if (s.kill_switch) throw new Fail('긴급 정지 중이라 실행하지 않습니다. 정지를 풀고 다시 승인해 주세요.', 409)
       if (s.mode === 'suggest' || s.mode === 'off') throw new Fail("지금 모드는 '제안만'이라 메타에 반영하지 않습니다. 모드를 '승인 뒤 실행'으로 바꿔 주세요.", 409)
+      if (a.kind === 'scale_up') {
+        await admin(req.headers.get('authorization'), true)
+        if (!s.meta_account_id) throw new Fail('메타 광고 계정 번호를 먼저 넣어 주세요.', 409)
+        const [md, nv] = await Promise.all([metaDailyNow(await token(), s.meta_account_id), naverNow(s, kstToday())])
+        const p = launchProblem(s.daily_cap, md + nv.daily, (a.to_budget ?? 0) - (a.from_budget ?? 0), s.kill_switch)
+        if (p) throw new Fail(p, 409)
+      }
       if (a.day !== kstToday()) throw new Fail('어제 이전 제안이라 실행하지 않습니다. 오늘 판단을 기다려 주세요.', 409)
       try {
         const r = await executeAny(s, a)
@@ -591,7 +616,7 @@ Deno.serve(async req => {
       }
     }
     if (action === 'meta_create') return json(await metaCreate(String(body.campaign_id ?? ''), me))
-    if (action === 'meta_launch') return json(await metaSwitch(String(body.campaign_id ?? ''), true, me))
+    if (action === 'meta_launch') return json(await metaSwitch(String(body.campaign_id ?? ''), true, me, body.approved_total))
     if (action === 'meta_pause') return json(await metaSwitch(String(body.campaign_id ?? ''), false, me))
     throw new Fail('알 수 없는 요청입니다.')
   } catch (e) {

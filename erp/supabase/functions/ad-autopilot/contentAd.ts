@@ -42,7 +42,8 @@ export function contentAdProblem(a: ContentAd, files: { mime: string }[], ids: P
   if (a.source === '게시물') return ids.igUserId ? null : '인스타그램 번호가 없습니다. 광고 › 자동 운영 › 연결에서 넣어 주세요.'
   if (!files.length) return '광고에 쓸 파일이 없습니다.'
   const videos = files.filter(f => f.mime.startsWith('video/')).length
-  if (videos && files.length > 1) return '영상 광고는 영상 하나만 쓸 수 있습니다.'
+  if (videos > 1) return '영상 광고는 영상 하나만 쓸 수 있습니다.'
+  if (videos) return null // 함께 올린 사진은 릴스 표지라 광고에는 쓰지 않음
   if (files.length > 10) return '사진 광고는 10장까지 쓸 수 있습니다.'
   if (files.some(f => f.mime === 'image/webp')) return '메타 광고에는 JPG나 PNG 사진만 쓸 수 있습니다.'
   return null
@@ -104,6 +105,19 @@ export function campaignDaily(c: RawBudget, adsets: RawAdset[], now = Date.now()
 }
 export function liveDaily(campaigns: (RawBudget & { id: string })[], adsets: RawAdset[], now = Date.now()): number {
   return campaigns.filter(c => c.status === 'ACTIVE').reduce((n, c) => n + campaignDaily(c, adsets.filter(s => s.campaign_id === c.id), now), 0)
+}
+
+/** 켜기 전에 승인할 금액: 지금 메타에 있는 예산 · 기간 그대로. 끝나는 날이 없으면 null */
+export interface Quote { daily: number; start: string; end: string; total: number }
+export function adQuote(c: RawBudget, set: RawBudget & { start_time?: string }, now: Date): Quote | null {
+  const end = set.end_time ?? c.stop_time
+  if (!end || !Date.parse(end)) return null
+  const today = kst(now), last = kst(new Date(end)), first = set.start_time && Date.parse(set.start_time) ? kst(new Date(set.start_time)) : today
+  const start = first > today ? first : today
+  const daily = campaignDaily({ ...c, status: 'ACTIVE' }, [{ ...set, status: 'ACTIVE', campaign_id: '' }], now.getTime())
+  const whole = [c, set].find(x => Number(x.lifetime_budget ?? 0) > 0)
+  const days = last < start ? 0 : Math.round((Date.parse(last) - Date.parse(start)) / 86400_000) + 1
+  return { daily, start, end: last, total: whole ? Math.round(Number(whole.budget_remaining ?? whole.lifetime_budget)) : daily * days }
 }
 
 /** 켜면 이번 달 한도를 넘는지 (한도 0 = 확인 안 함) — 켜진 광고를 월말까지, 이 광고는 이번 달 안의 날만 */

@@ -8,7 +8,7 @@
 .ve-link { border: 0; background: none; padding: 0; color: var(--tx-key); text-decoration: underline; cursor: pointer; font: inherit; }
 .ve-field { display: flex; flex-direction: column; gap: 6px; }
 .ve-field > span { font-weight: 600; font-size: var(--fs-body); }
-.ve-field input, .ve-field textarea { width: 100%; }
+.ve-field input, .ve-field textarea { width: 100%; padding: 6px 10px; }
 .ve-help { color: var(--tx-sub); font-size: var(--fs-body); }
 .ve-empty { margin: 0; color: var(--tx-sub); }
 .ve-chips { display: flex; flex-wrap: wrap; gap: 6px; }

@@ -8,7 +8,7 @@ import { createServer } from 'vite'
 // This verifies form/URL state, not browser layout, production roles or RLS.
 const require = createRequire(import.meta.url)
 const { JSDOM } = require('jsdom')
-let dom, server, React, act, createRoot, within, user, api, RouterProvider, AppProvider, Sales, Leads, Ads, Agents, Projects, normalizePath, CommandPalette, GrowthWorkspace, MeetingRecorder, MeetingStartUncertainError, root, originals
+let dom, server, React, act, createRoot, within, user, api, RouterProvider, AppProvider, Sales, Leads, Ads, Agents, Projects, Review, normalizePath, CommandPalette, GrowthWorkspace, MeetingRecorder, MeetingStartUncertainError, root, originals
 
 before(async () => {
   dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', { url: 'http://localhost/sales', pretendToBeVisual: true })
@@ -46,6 +46,7 @@ before(async () => {
   ;({ default: Agents } = await server.ssrLoadModule('/src/pages/Agents.tsx'))
   ;({ normalizePath } = await server.ssrLoadModule('/src/lib/router.tsx'))
   ;({ default: Ads } = await server.ssrLoadModule('/src/pages/Ads.tsx'))
+  ;({ default: Review } = await server.ssrLoadModule('/src/pages/Review.tsx'))
   ;({ CommandPalette } = await server.ssrLoadModule('/src/components/CommandPalette.tsx'))
   ;({ GrowthWorkspace } = await server.ssrLoadModule('/src/components/GrowthWorkspace.tsx'))
   ;({ MeetingRecorder } = await server.ssrLoadModule('/src/components/MeetingRecorder.tsx'))
@@ -71,7 +72,7 @@ async function mount(role, kind = 'sales', props = {}, initialUrl) {
   root = createRoot(document.getElementById('root'))
   await act(async () => root.render(React.createElement(RouterProvider, null,
     React.createElement(AppProvider, { me, profiles, version: 0, bump() {}, toast() {}, openQuick() {} },
-      (kind === 'ads' || kind === 'agents') ? React.createElement(React.Fragment, null, React.createElement(kind === 'agents' ? Agents : Ads), React.createElement(CommandPalette)) :
+      (kind === 'ads' || kind === 'agents' || kind === 'review') ? React.createElement(React.Fragment, null, React.createElement(kind === 'agents' ? Agents : kind === 'review' ? Review : Ads), React.createElement(CommandPalette)) :
         React.createElement(kind === 'projects' ? Projects : kind === 'sales' ? Sales : kind === 'leads' ? Leads : kind === 'meeting' ? MeetingRecorder : GrowthWorkspace, kind === 'sales' ? {} : kind === 'meeting' ? props : { kind })))))
   // 2026-11-15: the stored-data screens sit in an administrator-only section that starts closed.
   if (kind === 'sales') { const toggle = within(document.body).queryByText('저장된 영업 DB · 자료와 진행 기록 보기 (관리자 점검용)'); if (toggle && !toggle.closest('details').open) await act(async () => user.click(toggle)) }
@@ -94,7 +95,7 @@ test('unified ads menu reaches every existing screen and preserves performance f
   assert.equal(menu.getByRole('button', { name: '리서치·검색', exact: true }).getAttribute('aria-current'), 'page')
   assert.equal(screen.getByRole('region', { name: '해외 사례', exact: true }) != null, true)
   const groups = [
-    ['콘텐츠·배포', [['content', '콘텐츠·배포']]],
+    ['인터뷰·흐름', [['interview', '인터뷰 피드'], ['flow', '자동화 흐름']]],
     ['캠페인 준비', [['studio', '캠페인 준비']]],
     ['소재 관리', [['creatives', '우리 소재']]],
     ['성과·보고서', [[null, '대시보드'], ['platform', '매체별 성과'], ['charts', '추이 그래프'], ['daily-table', '일별 수치'], ['daily', '일일 보고']]],
@@ -113,30 +114,33 @@ test('unified ads menu reaches every existing screen and preserves performance f
   }
 })
 
-test('unified ads menu keeps unsaved content when a tab change is declined', async () => {
-  const screen = await mount('admin', 'ads', {}, '/ads?tab=content&period=7&platform=Meta')
-  await click(screen.getByRole('button', { name: '+ 콘텐츠 만들기', exact: true }))
+test('content studio keeps unsaved content when a step change is declined', async () => {
+  const screen = await mount('admin', 'review', {}, '/review?m=text')
+  await click(await screen.findByRole('button', { name: '+ 콘텐츠 만들기', exact: true }))
   const editor = panel('새 콘텐츠·배포')
   await type(editor.getByLabelText('제목 *'), '보존할 인스타그램 초안')
   let confirmations = 0
   window.confirm = () => { confirmations++; return false }
-  // The modal obscures the menu for pointer input; dispatching the navigation
+  // The modal obscures the tabs for pointer input; dispatching the navigation
   // event also verifies keyboard/programmatic tab changes respect the guard.
-  const target = within(screen.getByRole('navigation', { name: '광고 업무', exact: true })).getByRole('button', { name: '성과·보고서', exact: true })
+  const target = [...document.querySelectorAll('[aria-label="단계"] button')].find(b => b.textContent === '광고')
   await act(async () => target.click())
   assert.equal(confirmations, 1)
-  assert.equal(query('tab'), 'content')
+  assert.equal(query('m'), 'text')
   assert.equal(editor.getByLabelText('제목 *').value, '보존할 인스타그램 초안')
   window.confirm = () => true
   await act(async () => target.click())
-  assert.equal(query('tab'), null)
-  assert.equal(query('period'), '7')
-  assert.equal(query('platform'), 'Meta')
+  assert.equal(query('s'), 'ads')
   assert.equal(screen.queryByRole('dialog', { name: '새 콘텐츠·배포', exact: true }), null)
 })
 
+test('old content and video addresses open the content studio', async () => {
+  await mount('member', 'ads', {}, '/ads?tab=content')
+  assert.equal(location.pathname + location.search, '/review?m=text')
+})
+
 test('channel names in global search lead to the same advertising workspace', async () => {
-  const screen = await mount('member', 'ads', {}, '/ads?tab=content')
+  const screen = await mount('member', 'ads', {}, '/ads')
   await act(async () => user.keyboard('{Control>}k{/Control}'))
   const search = panel('전체 검색 · 빠른 이동')
   for (const channel of ['인스타그램', '블로그', '유튜브', '캠페인', '소재']) {

@@ -44,6 +44,12 @@ export interface AdAgentLog { id: string; report_date: string; run_at: string | 
 export const AD_AGENT_CODE = 'AD'
 export const AD_AGENT_JOB = 'AD 광고 자동화'
 
+export interface SpendQuote { daily: number; start: string; end: string; total: number }
+export interface SpendResult { ok: boolean; status?: string; confirm?: SpendQuote }
+const day = (d: string) => `${Number(d.slice(5, 7))}.${Number(d.slice(8, 10))}`
+/** 광고비 최종 승인 창에 보여 줄 글 (2026-12-22 대표 '광고 자금 집행은 최종 승인을 받은 후 하도록해') */
+export const approveText = (name: string, q: SpendQuote) => `광고비 최종 승인\n\n${name}\n총액: 최대 ${q.total.toLocaleString('ko-KR')}\n기간: ${day(q.start)} – ${day(q.end)}\n하루: ${q.daily.toLocaleString('ko-KR')}\n\n승인하고 광고를 켤까요?`
+
 export interface AdAutopilotApi {
   adAgentLogs(): Promise<AdAgentLog[]>
   autopilotStatus(): Promise<AutopilotStatus | null>
@@ -59,7 +65,8 @@ export interface AdAutopilotApi {
   autopilotDecide(id: string, approve: boolean): Promise<{ ok: boolean; status: string; result?: string }>
   metaDraft(campaignId: string): Promise<MetaDraft | null>
   metaCreate(campaignId: string): Promise<{ ok: boolean; status: string; images: number }>
-  metaSwitch(campaignId: string, on: boolean): Promise<{ ok: boolean; status: string }>
+  /** 켜기는 두 번: 승인할 금액을 받고(confirm) → 그 총액으로 다시 불러야 켜짐 */
+  metaSwitch(campaignId: string, on: boolean, approvedTotal?: number): Promise<SpendResult>
 }
 
 export const MODE_LABEL: Record<AutopilotMode, string> = { off: '끔', suggest: '제안만', approve: '승인 뒤 실행', auto: '자동 실행' }
@@ -67,7 +74,7 @@ export const MODE_HELP: Record<AutopilotMode, string> = {
   off: '매일 아침 받기 · 판단을 하지 않습니다.',
   suggest: '매일 아침 수치를 받아 판단하고 제안만 남깁니다. 메타는 바꾸지 않습니다.',
   approve: '제안을 대표가 승인하면 그 자리에서 메타에 반영합니다.',
-  auto: '규칙과 한도 안에서 바로 반영하고 결과를 알립니다. 증액은 월 · 하루 한도 안에서만.',
+  auto: '멈춤과 예산 줄이기는 바로 반영하고 결과를 알립니다. 예산 늘리기는 대표가 승인해야 반영합니다.',
 }
 export const KIND_LABEL: Record<AutopilotAction['kind'], string> = { pause: '멈춤', scale_up: '예산 늘림', scale_down: '예산 줄임' }
 
@@ -119,7 +126,7 @@ export function createSupabaseAdAutopilotApi(sb: SupabaseClient): AdAutopilotApi
       return (r.data ?? null) as MetaDraft | null
     },
     async metaCreate(campaignId) { return await call('meta_create', { campaign_id: campaignId }) },
-    async metaSwitch(campaignId, on) { return await call(on ? 'meta_launch' : 'meta_pause', { campaign_id: campaignId }) },
+    async metaSwitch(campaignId, on, total) { return await call(on ? 'meta_launch' : 'meta_pause', { campaign_id: campaignId, approved_total: total }) },
   }
 }
 

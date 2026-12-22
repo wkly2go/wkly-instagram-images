@@ -1,7 +1,7 @@
 import test from 'node:test'
 import { naverCounts, naverDaily, weeks } from '../supabase/functions/ad-autopilot/naver.ts'
 import assert from 'node:assert/strict'
-import { campaignDaily, contentAdProblem, contentAdSpec, liveDaily, monthProblem, shortcode, targeting, type ContentAd } from '../supabase/functions/ad-autopilot/contentAd.ts'
+import { adQuote, campaignDaily, contentAdProblem, contentAdSpec, liveDaily, monthProblem, shortcode, targeting, type ContentAd } from '../supabase/functions/ad-autopilot/contentAd.ts'
 import { judge, DEFAULT_SETTINGS } from '../supabase/functions/ad-autopilot/rules.ts'
 
 const now = new Date('2026-12-22T03:00:00Z')
@@ -45,7 +45,8 @@ test('만들기 전에 막을 것', () => {
   assert.equal(contentAdProblem(ad(), [jpg], ids, now), null)
   assert.ok(contentAdProblem(ad({ end_date: '2026-12-21' }), [jpg], ids, now))
   assert.ok(contentAdProblem(ad(), [], ids, now))
-  assert.ok(contentAdProblem(ad(), [mp4, jpg], ids, now))
+  assert.ok(contentAdProblem(ad(), [mp4, mp4], ids, now))
+  assert.equal(contentAdProblem(ad(), [mp4, jpg], ids, now), null) // 릴스와 표지
   assert.ok(contentAdProblem(ad(), [{ mime: 'image/webp' }], ids, now))
   assert.ok(contentAdProblem(ad(), [jpg], {}, now))
   assert.equal(contentAdProblem(ad({ source: '게시물' }), [], ids, now), null)
@@ -94,4 +95,12 @@ test('네이버 하루치: 캠페인 예산 → 없으면 광고그룹 합 → �
 test('네이버 기간은 7일씩 빠짐없이', () => {
   assert.deepEqual(weeks('2026-12-01', '2026-12-16'), [{ since: '2026-12-01', until: '2026-12-07' }, { since: '2026-12-08', until: '2026-12-14' }, { since: '2026-12-15', until: '2026-12-16' }])
   assert.deepEqual(weeks('2026-12-01', '2026-12-01'), [{ since: '2026-12-01', until: '2026-12-01' }])
+})
+
+test('최종 승인 금액: 메타의 지금 예산과 기간으로, 끝이 없으면 승인할 수 없음', () => {
+  const set = { status: 'PAUSED', daily_budget: '10000', start_time: '2026-12-20T00:00:00+0900', end_time: '2026-12-28T23:59:00+0900' }
+  assert.deepEqual(adQuote({ status: 'PAUSED' }, set, now), { daily: 10000, start: '2026-12-22', end: '2026-12-28', total: 70000 })
+  assert.equal(adQuote({ status: 'PAUSED' }, { ...set, start_time: '2026-12-27T00:00:00+0900' }, now)!.total, 20000)
+  assert.equal(adQuote({ status: 'PAUSED', lifetime_budget: '50000', budget_remaining: '30000' }, { status: 'PAUSED', end_time: set.end_time }, now)!.total, 30000)
+  assert.equal(adQuote({ status: 'PAUSED' }, { ...set, end_time: undefined }, now), null)
 })

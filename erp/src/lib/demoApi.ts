@@ -7,6 +7,7 @@ import { createDemoGovApi } from './govApi'
 import { createDemoAcctApi } from './acctApi'
 import { createDemoCollabApi } from './collabApi'
 import { createDemoContentReviewApi } from './contentReviewApi'
+import { createDemoStudioApi } from './studio/studioApi'
 import { createDemoBoardApi } from './boardApi'
 import { createDemoFigmaApi } from './figmaApi'
 import { createDemoNaverMailApi } from './naverMailApi'
@@ -745,6 +746,7 @@ export function createDemoApi(): Api {
     ...createDemoAcctApi(),
     ...createDemoCollabApi(),
     ...createDemoContentReviewApi(() => ({ id: requireMe(), role: meProfile()?.role ?? 'member' }), () => store.profiles),
+    ...createDemoStudioApi(() => ({ id: requireMe(), role: meProfile()?.role ?? 'member' })),
     ...createDemoBoardApi(),
     ...createDemoFigmaApi(),
     ...createDemoNaverMailApi(),

@@ -134,10 +134,10 @@ export function judge(today: string, campaigns: MetaCampaign[], days: InsightDay
   return out.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))
 }
 
-/** 실행해도 되나: 긴급 정지 · 모드 · (승인 모드면) 대표 승인 */
-export function canExecute(s: Pick<AutopilotSettings, 'mode' | 'kill_switch'>, approved: boolean): boolean {
+/** 실행해도 되나: 긴급 정지 · 모드 · 대표 승인. 돈이 더 나가는 일(예산 늘림)은 자동 모드에서도 승인이 있어야 함 (2026-12-22 대표 '광고 자금 집행은 최종 승인을 받은 후 하도록해') */
+export function canExecute(s: Pick<AutopilotSettings, 'mode' | 'kill_switch'>, approved: boolean, kind: ActionKind): boolean {
   if (s.kill_switch) return false
-  if (s.mode === 'auto') return true
+  if (s.mode === 'auto') return approved || kind !== 'scale_up'
   if (s.mode === 'approve') return approved
   return false
 }
