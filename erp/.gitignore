@@ -6,3 +6,4 @@ dist
 .DS_Store
 *.tsbuildinfo
 screen-audit-out
+tools/video-worker/**/__pycache__/
