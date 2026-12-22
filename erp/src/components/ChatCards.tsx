@@ -27,6 +27,11 @@ export function CardDataProvider({ children }: { children: ReactNode }) {
   return <Ctx.Provider value={{ ...data, reload }}>{children}</Ctx.Provider>
 }
 
+/** 방이 불러 둔 할 일 · 결재 목록 (방 밖에서는 null) — 글 속 주소 카드가 같이 씀 */
+export function useCardData(): CardData | null {
+  return useContext(Ctx)
+}
+
 export function CardView({ card }: { card: ChatCard }) {
   const data = useContext(Ctx)
   if (card.kind === 'task') return <TaskCard card={card} task={data?.tasks.find(t => t.id === card.id)} reload={data?.reload} />

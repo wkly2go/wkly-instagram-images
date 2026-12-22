@@ -19,6 +19,7 @@ import { Empty } from './ui'
 import { ImageViewer } from './ImageViewer'
 import { canView, FileViewer } from './FileViewer'
 import { openLink } from './WebSearch'
+import { smartLinks } from '../lib/smartLink'
 
 /** 나중에 보기: 그냥 저장 · 1시간 뒤 · 내일 9시 · 다음 주 월 9시 (2026-10-23) */
 function LaterMenu({ m, onDone }: { m: ChatMessage; onDone: () => void }) {
@@ -392,6 +393,7 @@ export function MessageList({ messages, reads = [], members, onRemove, onEdit, o
                 setTags(prev => ({ ...prev, [m.id]: next.map(id => ({ project_id: id, auto: (prev[m.id] ?? []).find(t => t.project_id === id)?.auto ?? false })) }))
               }} />
             )}
+            {editId !== m.id && <SmartLinks text={m.content} />}
             {onTagProject && !!tags[m.id]?.length && (
               <div className="msg-projects">
                 {tags[m.id].map(t => (
@@ -510,6 +512,13 @@ export function MessageList({ messages, reads = [], members, onRemove, onEdit, o
 /** 비서가 보낸 사용 안내 '[[안내:id]]' 는 글에서 빼고 아래에 카드로 */
 // 출력 단추 부품은 따로 불러옴(첫 화면 묶음 한도) — 불러오는 동안은 표시만 뗀 글
 // 메시지 → 할 일 창은 누를 때만 불러옴(일정표 코드가 채팅 묶음에 들어가지 않게)
+const SmartLinkCards = lazy(() => import('./SmartLinkCards'))
+/** 글 속 인트라넷 주소(프로젝트 · 할 일 · 결재 · 화이트보드 · 거래처)는 글 아래 카드로 — 바깥 주소는 카드 없음 */
+function SmartLinks({ text }: { text: string }) {
+  const links = smartLinks(text, window.location.origin)
+  if (!links.length) return null
+  return <Suspense fallback={null}><SmartLinkCards links={links} /></Suspense>
+}
 const MessageToTask = lazy(() => import('./MessageToTask'))
 const PrintableText = lazy(() => import('./PrintableText').then(m => ({ default: m.PrintableText })))
 const stripPrint = (text: string) => text.replace(/\[\[(?:파일)?출력[^\]\n]*\]\]/g, '').trim()
