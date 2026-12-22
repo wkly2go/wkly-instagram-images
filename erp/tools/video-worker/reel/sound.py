@@ -137,11 +137,11 @@ def mix(path, frames, bed, effects, voices):
         n = min(len(wave), len(words) - a)
         words[a:a + n] += wave[:n]
         lo, hi = max(0, a - 7000), min(len(words), a + n + 14000)
-        duck[lo:hi] = np.minimum(duck[lo:hi], np.interp(np.arange(lo, hi), [lo, a, a + n, hi], [1, .36, .36, 1]))
+        duck[lo:hi] = np.minimum(duck[lo:hi], np.interp(np.arange(lo, hi), [lo, a, a + n, hi], [1, .3, .3, 1]))
     out = effects * (.55 + .45 * duck[:, None])
     if bed is not None:
         out = out + bed * duck[:, None] * (.85 if voices else 1.1)
-    out = out + words[:, None] * 1.0
+    out = out + words[:, None] * 1.4
     fade = RATE // 3
     out[-fade:] *= np.linspace(1, 0, fade)[:, None]
     out = np.tanh(out * 1.1)

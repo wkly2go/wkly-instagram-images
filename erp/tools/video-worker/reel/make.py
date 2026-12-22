@@ -45,6 +45,8 @@ def timeline(plan, voices, durations):
         else:
             spoken = round((look.syllables(block['say']) / 6.0 if block['say'] else float(block.get('seconds') or 4)) * FPS)
         beats = max(4, -(-(spoken + VOICE_LEAD + (9 if i < last else 16)) // FPB))
+        if not i:
+            beats = max(beats, MIN_BEATS * min(3, len(block['shots'])))     # 여는 말은 짧아도 컷 세 개는 보이게
         if i == last:
             beats += -(at // FPB + beats) % 4
         shots, start = [], at
@@ -85,7 +87,7 @@ def lettering(plan, blocks):
         title = plan['title'] if i in (0, last) else f'{i:02} {b["label"]}'
         kicker = plan['place'] if i in (0, last) else f'POPUP ITEM · {b["label"]}'
         face = look.fit(title, look.title_font, 84 if i in (0, last) else 80, look.MAX_TEXT, 48)
-        b['kicker'] = look.Layer(kicker, look.fit(kicker, look.body_font, 30, look.MAX_TEXT, 20), look.LEFT, look.KICKER_Y)
+        b['kicker'] = look.Layer(kicker, look.fit(kicker, look.body_font, 36, look.MAX_TEXT, 24), look.LEFT, look.KICKER_Y - 8)
         b['title'] = look.Layer(title, face, look.LEFT, look.TITLE_Y + 40 - face.size // 2)
         for s in b['says']:
             size = 46
