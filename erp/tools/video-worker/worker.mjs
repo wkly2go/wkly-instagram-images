@@ -16,7 +16,7 @@ import fs from 'node:fs/promises'
 import { createReadStream, existsSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { cleanReel, MISSING_LIMIT, ruleReel, spread, toRender } from './reel-plan.mjs'
+import { cleanReel, MISSING_LIMIT, rematch, ruleReel, spread, toRender } from './reel-plan.mjs'
 
 const run = promisify(execFile)
 const HOME = os.homedir()
@@ -198,12 +198,20 @@ async function processJob(job) {
       try { const p = await probe(file); if (p.duration >= 1) clips.push({ file, ...p }) } catch (e) { unread.push(path.basename(file)); log('읽지 못한 파일', path.basename(file), String(e.message).slice(0, 80)) }
     }
     if (!clips.length || unread.length > picked.length * MISSING_LIMIT) throw new Error(`촬영 영상 ${picked.length}개 중 ${unread.length}개를 드라이브에서 내려받지 못했습니다. 맥의 구글 드라이브가 켜져 있는지 확인한 뒤 다시 요청해 주세요.`)
-    const sheets = []
-    for (const [i, c] of clips.entries()) sheets.push(await contactSheet(c, i, tmp))
-
-    let plan = null
-    try { plan = cleanReel(await askServer(job, clips, sheets), clips) } catch (e) { log('AI 지시서 없음 → 규칙으로 대신:', String(e.message).slice(0, 160)) }
-    if (!plan) plan = ruleReel(clips, job.target_seconds, job.title.replace(/^\[[^\]]*\]\s*/, ''))
+    // 멘트를 사람이 확인한 요청이면 그 지시서 그대로 만든다
+    let plan = job.script ? rematch(job.script, clips, f => path.basename(f).normalize('NFC')) : null
+    if (job.script && !plan) throw new Error('멘트를 확인하는 사이 촬영 폴더의 영상이 바뀌었습니다. 다시 요청해 주세요.')
+    if (!plan) {
+      const sheets = []
+      for (const [i, c] of clips.entries()) sheets.push(await contactSheet(c, i, tmp))
+      try { plan = cleanReel(await askServer(job, clips, sheets), clips) } catch (e) { log('AI 지시서 없음 → 규칙으로 대신:', String(e.message).slice(0, 160)) }
+      if (!plan) plan = ruleReel(clips, job.target_seconds, job.title.replace(/^\[[^\]]*\]\s*/, ''))
+      if (job.review && plan.by === 'claude') {
+        await rpc('agent_video_script_save', { p_id: job.id, p_plan: { ...plan, title_caption: plan.title, clips: clips.map(c => path.basename(c.file).normalize('NFC')), unread } })
+        log('멘트 확인을 기다림:', job.title)
+        return
+      }
+    }
 
     const { voices, note } = await speak(plan, tmp)
     const { final, preview, made } = await render(plan, clips, voices, tmp)

@@ -93,6 +93,12 @@ def knock(desk, frame, note, strong):
     desk.put(frame, .8 * body + .5 * click + .4 * tone, .34 if strong else .15)
 
 
+def stamp(desk, frame):
+    """도장: 낮고 짧은 쿵"""
+    t = clock(.4)
+    desk.put(frame, np.sin(TAU * (48 * t + 100 * (1 - np.exp(-30 * t)) / 30)) * np.exp(-9 * t) + .35 * desk.noise(t, 600, 5000) * np.exp(-60 * t), .5)
+
+
 def tick(desk, frame, i):
     t = clock(.03)
     desk.put(frame, desk.noise(t, 2200 + 500 * (i % 3), 9000) * np.exp(-240 * t), .085, (i % 5 - 2) * .1)

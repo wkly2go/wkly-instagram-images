@@ -175,11 +175,11 @@ export function autoReelRequest(r: AutoResult, opt: AutoReelOption): VideoEditIn
   const instructions = [
     `이 영상은 캠페인 '${r.title}' 와 함께 나갑니다.`,
     `보는 사람: ${r.audience || '팝업 · 공간을 찾는 브랜드 담당자'}`,
-    `첫 자막(궁금하게 · 14자 안팎으로 줄여서): ${r.headline}`,
-    ...(points.length ? [`가운데 장면에서 보여 줄 것: ${points.join(' · ')}`] : []),
-    '자막에는 화면에 보이는 사실만 씁니다. 위 문장의 날짜 · 가격 · 숫자는 자막에 옮기지 않습니다.',
+    `시작 멘트(궁금하게 · 짧게 줄여서): ${r.headline}`,
+    ...(points.length ? [`공간 소개에서 보여 줄 것: ${points.join(' · ')}`] : []),
+    '멘트에는 화면에 보이는 사실만 씁니다. 위 문장의 날짜 · 가격 · 숫자는 멘트에 옮기지 않습니다.',
   ].join('\n').slice(0, 2000)
-  return { title: `[릴스] ${r.title}`.slice(0, 120), source_folder: opt.folder, template: opt.template, instructions, target_seconds: opt.seconds }
+  return { title: `[릴스] ${r.title}`.slice(0, 120), source_folder: opt.folder, template: opt.template, instructions, target_seconds: opt.seconds, review_script: true }
 }
 
 /** 콘텐츠 한 건에서 원본으로 쓸 글: 네이버 블로그 → 홈페이지 → 가장 긴 채널 순, 본문 300자 이상만 */

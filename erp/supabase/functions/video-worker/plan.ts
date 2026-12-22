@@ -13,8 +13,8 @@ export interface PlanJob { title: string; template: string; instructions: string
 export interface PlanClip { name: string; duration: number; times: number[]; image: string }
 
 export const TEMPLATES: Record<string, string> = {
-  cuts: '팝업 소개: 여는 말에서 가장 눈에 띄는 장면, 그 뒤 볼거리를 하나씩.',
-  walkthrough: '공간 걸어 보기: 여는 말 뒤로는 입구 → 안쪽 순서로 흐름이 이어지게.',
+  cuts: '팝업 소개: 시작 멘트에서 가장 눈에 띄는 장면, 공간 소개에서 볼거리를 하나씩.',
+  walkthrough: '공간 걸어 보기: 공간 소개를 입구 → 안쪽 순서로 흐름이 이어지게.',
   detail: '디테일: 소품 · 마감 · 굿즈를 가까이 찍은 장면 위주로.',
 }
 
@@ -40,11 +40,13 @@ export const PLAN_SYSTEM = `너는 더위클리(팝업스토어 매거진) 릴�
 
 완성 모양: 화면 아래 왼쪽에 노란 제목('01 비디오 월')과 그 아래 대사가 타자 치듯 나오고, 같은 대사를 이십 대 여성 목소리가 읽는다. 대사 길이가 곧 화면 길이다.
 
-블록 구성:
-- 첫 블록은 여는 말. 궁금하게 만드는 한 문장(12~20자)과 가장 눈에 띄는 컷 3개. label 은 빈 글. 간판 · 빈 입구처럼 느린 장면으로 시작하지 않는다.
-- 가운데 블록들은 볼거리 하나씩. label 은 그 볼거리 이름(2~8자), say 는 1~2문장(20~45자), 컷 2~4개.
-- 마지막 블록은 닫는 말. 보는 사람이 댓글로 답할 수 있는 짧은 질문(8~18자)과 컷 2개. label 은 빈 글.
-- 가운데 블록 수는 목표 길이에 맞춘다: 15초 2개 · 20초 3개 · 30초 5개 · 45초 7개 · 60초 8개. 모든 say 의 글자 수 합은 목표 초 × 5 안팎.
+순서는 늘 같다: 움직이는 여는 화면(intro) → 시작 멘트(open) → 브랜드 소개(brand) → 공간 소개(space 여러 개) → 마지막 멘트(close) → 움직이는 닫는 화면(저절로 붙음).
+- intro: 말 없이 2초. name 은 큰 글자로 나올 이름(10자 이내, 예: 'HYBE 응원봉'), tags 는 볼거리 이름 3~6개(각 6자 이내), lines 는 안내 줄 2~3개(각 24자 이내: 무엇을 하는 팝업인지 / 운영 기간 / 해시태그 2~3개), shots 는 가장 눈에 띄는 넓은 컷 2개. 운영 기간을 모르면 그 줄은 뺀다.
+- open: 궁금하게 만드는 한 문장(12~20자)과 눈에 띄는 컷 3개. label 은 빈 글. 간판 · 빈 입구처럼 느린 장면은 쓰지 않는다.
+- brand: 누가 연 무슨 팝업인지 1~2문장(25~48자). label 은 브랜드 이름(16자 이내). 간판 · 입구 · 로고가 보이는 컷 2~3개. 브랜드 이름은 간판이나 요청 글로 확인된 것만. 확인이 안 되면 보이는 것만으로 어떤 팝업인지 말하고 label 은 팝업 이름.
+- space: 볼거리 하나씩. label 은 그 볼거리 이름(2~8자), say 는 1~2문장(20~45자), 컷 2~4개.
+- close: 기간과 장소를 아는 만큼 한 문장 + 보는 사람이 댓글로 답할 수 있는 짧은 질문. 합쳐서 45자 이내, 컷 3개. label 은 빈 글. facts 에는 확인된 것만 [['주소','…'],['기간','12.15 – 12.27'],['운영','12:00 – 20:00']] 꼴로(이름 2~3자 · 값 24자 이내). 모르면 빈 목록.
+- space 블록 수는 목표 길이에 맞춘다: 20초 1개 · 30초 3개 · 45초 5개 · 60초 8개. 모든 say 의 글자 수 합은 (목표 초 - 4) × 5 안팎.
 
 컷:
 - 서로 다른 클립을 되도록 많이 쓴다. 넓은 장면과 가까운 장면을 번갈아. 같은 순간을 두 번 쓰지 않는다.
@@ -62,7 +64,7 @@ title 은 이 릴스의 제목(12자 이내, 예: '하이브 응원봉 팝업'),
 요청한 사람이 목소리나 음악을 빼 달라고 하면 voice · music 을 false 로.
 
 다른 말 없이 JSON 하나만 출력:
-{"place":"","title":"","voice":true,"music":true,"blocks":[{"label":"","say":"","read":"","shots":[{"clip":1,"start":0.0,"seconds":1.5,"people":false}]}],"note":"고른 이유 한 줄"}`
+{"place":"","title":"","voice":true,"music":true,"intro":{"name":"","tags":[""],"lines":[""],"shots":[{"clip":1,"start":0.0,"seconds":1.0}]},"blocks":[{"role":"open","label":"","facts":[],"say":"","read":"","shots":[{"clip":1,"start":0.0,"seconds":1.5,"people":false}]}],"note":"고른 이유 한 줄"}`
 
 /** 클립 설명 한 줄 (사진 바로 앞에 붙임) */
 export function clipLine(c: Pick<PlanClip, 'name' | 'duration' | 'times'>, index: number): string {

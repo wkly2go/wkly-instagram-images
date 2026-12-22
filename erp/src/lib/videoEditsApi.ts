@@ -6,7 +6,7 @@ import { ApiError } from './api'
 import type { CreativeSource } from './creativeReport'
 import type { FlowTrend, MarketingCalendar, MarketingFlow } from './marketingFlow'
 
-import type { VideoEditInput, VideoEditJob, VideoSourceFolder } from './videoEdits'
+import type { VideoEditInput, VideoEditJob, VideoScript, VideoSourceFolder } from './videoEdits'
 export * from './videoEdits'
 
 export interface VideoEditsApi {
@@ -15,6 +15,8 @@ export interface VideoEditsApi {
   videoWorkerSeen(): Promise<string | null>
   videoRequest(input: VideoEditInput): Promise<void>
   videoCancel(id: string): Promise<void>
+  /** 멘트를 고쳐 '이대로 만들기' (DB 함수 video_script_confirm) */
+  videoScriptConfirm(id: string, script: VideoScript): Promise<void>
   videoPreviewUrl(path: string): Promise<string>
   /** 마케팅 자동화 한 화면 흐름 숫자 (DB 함수 marketing_flow) */
   marketingFlow(): Promise<MarketingFlow | null>
@@ -41,10 +43,14 @@ export function createSupabaseVideoEditsApi(sb: SupabaseClient): VideoEditsApi {
     },
     async videoWorkerSeen() { const r = await sb.rpc('video_worker_seen'); fail(r.error); return (r.data as string | null) ?? null },
     async videoRequest(input) {
-      const r = await sb.from('video_edit_jobs').insert({ title: input.title.trim(), source_folder: input.source_folder, template: input.template, instructions: input.instructions.trim() || null, target_seconds: input.target_seconds, parent_id: input.parent_id ?? null })
+      const r = await sb.from('video_edit_jobs').insert({ title: input.title.trim(), source_folder: input.source_folder, template: input.template, instructions: input.instructions.trim() || null, target_seconds: input.target_seconds, review_script: input.review_script, parent_id: input.parent_id ?? null })
       fail(r.error)
     },
     async videoCancel(id) { const r = await sb.rpc('video_edit_cancel', { p_id: id }); fail(r.error) },
+    async videoScriptConfirm(id, script) {
+      const p = { says: script.says, facts: script.facts.filter(f => f[1].trim()), lines: script.lines.filter(l => l.trim()) }
+      const r = await sb.rpc('video_script_confirm', { p_id: id, p }); fail(r.error)
+    },
     async marketingFlow() { const r = await sb.rpc('marketing_flow'); fail(r.error); return (r.data as MarketingFlow | null) ?? null },
     async marketingTrend() { const r = await sb.rpc('marketing_flow_trend'); fail(r.error); return (r.data as FlowTrend | null) ?? null },
     async marketingCalendar(weekStart) { const r = await sb.rpc('marketing_calendar', { p_start: weekStart ?? null }); fail(r.error); return (r.data as MarketingCalendar | null) ?? null },
@@ -66,6 +72,10 @@ export function createDemoVideoEditsApi(): VideoEditsApi {
   const harness = import.meta.env.DEV && import.meta.env.VITE_VIDEO_HARNESS === '1'
   const now = Date.now()
   let jobs: VideoEditJob[] = harness ? [
+    { id: 'v3', created_at: new Date(now - 6 * 60_000).toISOString(), created_by: null, title: '[시험] 용산 팝업 소개', source_folder: '#WKLY_2026/01. 매거진 촬영본/[시험] 11월/용산/시험 팝업/원본', template: 'cuts', instructions: null, target_seconds: 45, status: '멘트 확인', parent_id: null, claimed_at: null, finished_at: null, plan: { by: 'claude', intro: { name: '[시험] 용산 팝업', lines: ['[시험] 공식 굿즈 전시 팝업', '12월 15일부터 12월 27일까지 운영'] }, blocks: [
+      { role: 'open', label: '', say: '[시험] 이것만 모아 놓은 팝업, 가 봤어?' }, { role: 'brand', label: '시험 브랜드', say: '[시험] 시험 브랜드가 연 공식 팝업이야. 굿즈를 한곳에서 볼 수 있어.' },
+      { role: 'space', label: '비디오 월', say: '[시험] 들어가면 벽 한 면이 전부 화면이야.' }, { role: 'space', label: '육각 단상', say: '[시험] 가운데 육각 단상을 빙 둘러보면 돼.' },
+      { role: 'close', label: '', say: '[시험] 12월 27일까지 열려. 넌 뭐가 제일 끌려?', facts: [['기간', '12.15 – 12.27']] }] }, result_path: null, preview_path: null, duration_seconds: null, error: null },
     { id: 'v2', created_at: new Date(now - 4 * 60_000).toISOString(), created_by: null, title: '[시험] 성수 팝업 둘러보기', source_folder: '#WKLY_2026/01. 매거진 촬영본/[시험] 11월/성수/4주차_시험 팝업/원본', template: 'walkthrough', instructions: '입구 간판부터 시작', target_seconds: 30, status: '편집 중', parent_id: null, claimed_at: new Date(now - 3 * 60_000).toISOString(), finished_at: null, plan: null, result_path: null, preview_path: null, duration_seconds: null, error: null },
     { id: 'v1', created_at: new Date(now - 3 * 3600_000).toISOString(), created_by: null, title: '[시험] 한남 팝업 빠른 컷', source_folder: '#WKLY_2026/01. 매거진 촬영본/[시험] 11월/한남/3주차_시험 팝업/원본', template: 'cuts', instructions: null, target_seconds: 20, status: '완료', parent_id: null, claimed_at: null, finished_at: new Date(now - 3 * 3600_000 + 7 * 60_000).toISOString(), plan: { by: 'claude', title_caption: '[시험] 한남 팝업', note: '[시험] 밝고 흔들림 적은 장면 위주', clips_used: 3, voice: true, voice_note: '', unread: ['IMG_0007.MOV'], blocks: [{ label: '', say: '[시험] 이 문, 어디로 이어질까?' }, { label: '포토존', say: '[시험] 벽 한 면이 전부 거울이야.' }, { label: '', say: '[시험] 넌 어디서 찍을래?' }], segments: [{ clip: 1, start: 2, duration: 2.5, caption: '' }, { clip: 3, start: 0.5, duration: 2, caption: '[시험] 포토존' }, { clip: 4, start: 6, duration: 3, caption: '' }] }, result_path: '#WKLY_2026/01. 매거진 촬영본/[시험] 11월/한남/3주차_시험 팝업/원본/편집본/[시험] 한남 팝업 빠른 컷_261127-1203.mp4', preview_path: null, duration_seconds: 19.5, error: null },
     { id: 'v0', created_at: new Date(now - 26 * 3600_000).toISOString(), created_by: null, title: '[시험] 빈 폴더 요청', source_folder: '#WKLY_2026/03. 영상 제작/[시험] 빈 폴더', template: 'detail', instructions: null, target_seconds: 15, status: '실패', parent_id: null, claimed_at: null, finished_at: new Date(now - 26 * 3600_000 + 60_000).toISOString(), plan: null, result_path: null, preview_path: null, duration_seconds: null, error: '폴더에 영상 파일이 없습니다.' },
@@ -83,6 +93,7 @@ export function createDemoVideoEditsApi(): VideoEditsApi {
       jobs = [{ id: `v${jobs.length + 3}`, created_at: new Date().toISOString(), created_by: null, title: input.title.trim(), source_folder: input.source_folder, template: input.template, instructions: input.instructions.trim() || null, target_seconds: input.target_seconds, status: '대기', parent_id: input.parent_id ?? null, claimed_at: null, finished_at: null, plan: null, result_path: null, preview_path: null, duration_seconds: null, error: null }, ...jobs]
     },
     async videoCancel(id) { jobs = jobs.map(j => (j.id === id && j.status === '대기' ? { ...j, status: '취소' } : j)) },
+    async videoScriptConfirm(id, script) { jobs = jobs.map(j => (j.id === id && j.plan ? { ...j, status: '대기', plan: { ...j.plan, blocks: j.plan.blocks!.map((b, i) => ({ ...b, say: script.says[i] })) } } : j)) },
     async marketingFlow() {
       if (!harness) return null
       return { at: new Date(now).toISOString(),

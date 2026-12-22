@@ -80,7 +80,7 @@ test('릴스 편집 요청: 캠페인 말을 지시로 · 요청 규칙 통과 �
   assert.equal(req.target_seconds, 30)
   assert.match(req.instructions, /연말 팝업, 장소부터 정하세요/)
   assert.match(req.instructions, /장 1 · 장 2/)
-  assert.match(req.instructions, /날짜 · 가격 · 숫자는 자막에 옮기지 않습니다/)
+  assert.match(req.instructions, /날짜 · 가격 · 숫자는 멘트에 옮기지 않습니다/)
   assert.equal(videoInputProblem(req), null)
   assert.equal(videoInputProblem(autoReelRequest(r, { folder: '', template: 'cuts', seconds: 20 })), '촬영 폴더를 골라 주세요.')
   const long = autoReelRequest({ ...r, title: '가'.repeat(300), headline: '나'.repeat(3000) }, { folder: 'a', template: 'cuts', seconds: 20 })
