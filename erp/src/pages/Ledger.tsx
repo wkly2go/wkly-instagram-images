@@ -24,6 +24,8 @@ import { LEDGER_CATEGORIES, LEDGER_METHODS, type LedgerDirection, type LedgerEnt
 const IDLE_MS = 10 * 60_000
 // 세무 · 결산 (2026-11-27 대표 지시 '경리 회계관련 전문성있게 고도화') — 열 때만 불러옴
 const AccountingHub = lazy(() => import('../components/Accounting'))
+// 영수증 ↔ 출금 짝 제안 — 이 달 칸에서만 쓰니 누를 때 불러옴
+const ReceiptMatch = lazy(() => import('../components/ReceiptMatch'))
 type LedgerTab = 'month' | 'recurring' | 'compare' | 'invoice' | 'stats' | 'folder' | 'acct'
 const LEDGER_TABS: LedgerTab[] = ['month', 'recurring', 'compare', 'invoice', 'stats', 'folder', 'acct']
 const TAB_KEY = 'wkly-ledger-tab'
@@ -403,6 +405,10 @@ function LedgerBoard({ onLock, onExpired }: { onLock: () => void; onExpired: () 
           })}
         </section>
       </div>
+
+      <Suspense fallback={null}>
+        <ReceiptMatch month={month} monthEnd={monthEnd(month)} stamp={rows} onSaved={() => setReloadKey(k => k + 1)} />
+      </Suspense>
 
       {/* 입력: 한 줄 · Enter 로 기록 */}
       <form className={`ledger-form ${f.direction === '입금' ? 'in' : 'out'}`} onSubmit={save}>

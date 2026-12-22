@@ -1,0 +1,22 @@
+/* 영수증 짝 제안 (장부 › 이 달) — 평평한 면 + 옅은 선 한 줄 · 금액은 오른쪽 맞춤 · 한 덩어리 */
+.rcm { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--fx-stroke); border-radius: 10px; }
+.rcm-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.rcm-h > b { font-size: var(--fs-sub); color: var(--v9-ink); white-space: nowrap; }
+.rcm-h > b.t-red { color: var(--red); }
+.rcm-h + .rcm-list { margin-bottom: 4px; }
+.rcm-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.rcm-row { display: grid; grid-template-columns: minmax(0, 1fr) 104px minmax(0, 1fr) 64px; align-items: center; gap: 4px 12px; padding: 6px 0; border-top: 1px solid var(--v8-line); font-size: var(--fs-body); }
+.rcm-side { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.rcm-date { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--v9-ink); }
+.rcm-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rcm-flag { flex: none; white-space: nowrap; }
+.rcm-amt { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--v9-ink); }
+.rcm-ok { justify-self: end; white-space: nowrap; }
+.rcm-count { justify-self: end; white-space: nowrap; }
+@media (max-width: 640px) {
+  .rcm-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .rcm-row > .rcm-side:nth-child(1) { grid-column: 1; grid-row: 1; }
+  .rcm-row > .rcm-amt { grid-column: 2; grid-row: 1; }
+  .rcm-row > .rcm-side:nth-child(3) { grid-column: 1; grid-row: 2; }
+  .rcm-row > :last-child { grid-column: 2; grid-row: 2; }
+}
