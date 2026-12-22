@@ -88,3 +88,5 @@
   .rv-decide, .rv-up-btns { padding-right: 72px; }
 }
 @media (pointer: coarse) and (max-width: 640px) { .rv-decide { bottom: calc(70px + env(safe-area-inset-bottom)); padding-bottom: 8px; } }
+
+.rv-asked { margin: 0; padding: 8px 10px; border: 1px solid var(--fx-stroke); border-radius: 3px; white-space: pre-wrap; }

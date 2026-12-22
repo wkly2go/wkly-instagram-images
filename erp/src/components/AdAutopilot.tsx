@@ -4,7 +4,7 @@
 // ② 안전장치: 모드(끔 · 제안만 · 승인 뒤 실행 · 자동 실행) · 월/하루 한도 · 한 번 바꾸는 폭 · 목표 문의당 비용 · 긴급 정지
 // ③ 오늘 판단: 매일 07:07 서버가 수치를 받아 규칙으로 판단한 제안 → 승인(메타에 바로 반영) · 거절
 // ④ 기록: 지난 판단 · 실행 결과 전부 · 메타 캠페인 목록
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Bot, KeyRound, OctagonX, Play, RefreshCw, ShieldCheck } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
 import { dateTimeLabel } from '../lib/date'
@@ -18,6 +18,7 @@ import './AdAutopilot.css'
 
 const won = (n: number | null | undefined) => (n == null ? '–' : Math.round(n).toLocaleString('ko-KR')) // 금액은 숫자와 콤마만
 const MODES: AutopilotMode[] = ['off', 'suggest', 'approve', 'auto']
+const monthDaysLeft = () => { const d = new Date(Date.now() + 9 * 3600_000); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate() - d.getUTCDate() + 1 }
 const numIn = (v: string) => { const n = Number(v.replace(/[^\d]/g, '')); return Number.isFinite(n) ? n : 0 }
 
 export function AdAutopilot() {
@@ -30,9 +31,20 @@ export function AdAutopilot() {
   const [logOpen, setLogOpen] = useState<string | null>(null)
   const [form, setForm] = useState<AutopilotSettings | null>(null)
   const [tokenValue, setTokenValue] = useState('')
-  const [naverKey, setNaverKey] = useState({ key: '', secret: '' })
+  const [naverKey, setNaverKey] = useState({ id: '', key: '', secret: '' })
   const [busy, setBusy] = useState<string | null>(null)
-  useEffect(() => { if (status.data) setForm({ ...status.data.settings }) }, [status.data])
+  // 새로 읽어도 적던 칸은 그대로: 저장된 값과 다르게 적은 것만 남기고 나머지를 새 값으로 (2026-12-22 고객 번호를 적고 '열쇠 넣기'를 누르면 지워지던 것)
+  const base = useRef<AutopilotSettings | null>(null)
+  useEffect(() => {
+    if (!status.data) return
+    const next = status.data.settings, was = base.current
+    base.current = next
+    setForm(f => {
+      if (!f || !was) return { ...next }
+      const mine = (Object.keys(f) as (keyof AutopilotSettings)[]).filter(k => f[k] !== was[k])
+      return { ...next, ...Object.fromEntries(mine.map(k => [k, f[k]])) }
+    })
+  }, [status.data])
 
   if (!admin) return <p className="ap-note">광고 자동 운영은 관리자만 볼 수 있습니다.</p>
   const st = status.data
@@ -47,16 +59,28 @@ export function AdAutopilot() {
   const capPct = st && st.settings.monthly_cap > 0 ? Math.min(100, Math.round((st.mtd_spend / st.settings.monthly_cap) * 100)) : null
   const connected = !!(st?.token && st.settings.meta_account_id) || !!(st?.naver_token && st.settings.naver_customer_id)
   const naverReady = !!(st?.naver_token && st.settings.naver_customer_id)
+  const metaReady = !!(st?.token && st.settings.meta_account_id)
+  // 고객 번호와 열쇠를 한 칸에서 저장한다(2026-12-22 — 칸이 떨어져 있어 고객 번호가 빠졌음). 저장하지 않은 다른 설정은 건드리지 않는다.
+  const naverFull = !!naverKey.key.trim() && !!naverKey.secret.trim()
+  const naverHalf = !naverFull && !!(naverKey.key.trim() || naverKey.secret.trim())
+  const naverId = naverKey.id || st?.settings.naver_customer_id || ''
+  const naverSave = !!naverId && !naverHalf && (naverFull || (!!st?.naver_token && naverId !== (st?.settings.naver_customer_id ?? '')))
+  const saveNaver = () => run('nkey', async () => {
+    if (!st) return
+    if (naverFull) await api.setNaverAdsKeys(naverKey.key, naverKey.secret)
+    if (naverId !== (st.settings.naver_customer_id ?? '')) await api.saveAutopilot({ ...st.settings, naver_customer_id: naverId })
+    setNaverKey({ id: '', key: '', secret: '' })
+  }, '저장했습니다. 계정 확인을 눌러 주세요.')
   const score = ruleScorecard(actions.data)
   const scored = score.some(r => r.executed > 0)
 
   const save = () => form && run('save', async () => {
-    if (form.mode === 'auto' && !(await ask('자동 실행으로 바꾸면 매일 아침 규칙과 한도 안에서 메타 캠페인을 바로 멈추거나 예산을 바꿉니다. 바꿀까요?'))) throw new Error('바꾸지 않았습니다.')
+    if (form.mode === 'auto' && !(await ask('자동 실행으로 바꾸면 매일 아침 규칙과 한도 안에서 캠페인을 바로 멈추거나 예산을 줄입니다. 예산 늘리기는 승인해야 반영됩니다. 바꿀까요?'))) throw new Error('바꾸지 않았습니다.')
     await api.saveAutopilot(form)
   }, '자동 운영 설정을 저장했습니다.')
   const kill = (on: boolean) => run('kill', () => api.autopilotKill(on), on ? '긴급 정지했습니다. 어떤 실행도 하지 않습니다.' : '긴급 정지를 풀었습니다.')
   const decide = (a: AutopilotAction, approve: boolean) => run(a.id, async () => {
-    if (approve && !(await ask(`${a.campaign_name}${a.ad_name ? ` › ${a.ad_name}` : ''}\n${a.ad_id ? '소재 ' : ''}${KIND_LABEL[a.kind]}${a.kind === 'pause' ? '' : ` ${won(a.from_budget)} → ${won(a.to_budget)}`}\n메타에 바로 반영할까요?`))) throw new Error('반영하지 않았습니다.')
+    if (approve && !(await ask(`${a.campaign_name}${a.ad_name ? ` › ${a.ad_name}` : ''}\n${a.ad_id ? '소재 ' : ''}${KIND_LABEL[a.kind]}${a.kind === 'pause' ? '' : ` ${won(a.from_budget)} → ${won(a.to_budget)}`}${a.kind === 'scale_up' ? `\n이번 달 말까지 최대 ${won(((a.to_budget ?? 0) - (a.from_budget ?? 0)) * monthDaysLeft())} 더 나갑니다.\n광고비를 늘리도록 최종 승인할까요?` : '\n바로 반영할까요?'}`))) throw new Error('반영하지 않았습니다.')
     const r = await api.autopilotDecide(a.id, approve)
     if (r.result) toast(r.result)
   }, approve ? undefined : '거절했습니다.')
@@ -153,14 +177,13 @@ export function AdAutopilot() {
             <label className="ap-f"><span>메타 광고 계정 번호</span><input value={form.meta_account_id ?? ''} placeholder="act_ 뒤 숫자" onChange={e => set('meta_account_id', e.target.value.replace(/^act_/, '').replace(/[^\d]/g, '') || null)} /><small>광고 관리자 주소의 act= 뒤 숫자</small></label>
             <label className="ap-f"><span>더위클리 페이스북 페이지 번호</span><input value={form.meta_page_id ?? ''} placeholder="숫자" onChange={e => set('meta_page_id', e.target.value.replace(/[^\d]/g, '') || null)} /><small>광고에 내 이름으로 나갈 페이지 · 페이지 › 정보 › 페이지 ID (광고 만들기에 필요)</small></label>
             <label className="ap-f"><span>인스타그램 번호</span><input value={form.meta_ig_user_id ?? ''} placeholder="숫자" onChange={e => set('meta_ig_user_id', e.target.value.replace(/[^\d]/g, '') || null)} /><small>@theweekly_magazine (기본값이 들어가 있음)</small></label>
-            <label className="ap-f"><span>네이버 검색광고 고객 번호</span><input inputMode="numeric" value={form.naver_customer_id ?? ''} placeholder="searchad.naver.com 오른쪽 위 숫자" onChange={e => set('naver_customer_id', e.target.value.replace(/[^\d]/g, '') || null)} /><small>네이버와 메타 한도는 합계로 셉니다</small></label>
           </div>
         </section>
       )}
 
       {/* 연결 */}
       <section className="ap-sec">
-        <SectionHead title="메타 광고 계정 연결" right={connected ? <Button kind="outline" size="sm" disabled={!!busy} onClick={() => void run('check', async () => { const r = await api.autopilotCheck(); toast(`연결됨: ${r.name} · ${r.currency} · ${r.timezone}`) })}>{busy === 'check' ? '확인 중…' : '계정 확인'}</Button> : undefined} />
+        <SectionHead title="메타 광고 계정 연결" right={metaReady ? <Button kind="outline" size="sm" disabled={!!busy} onClick={() => void run('check', async () => { const r = await api.autopilotCheck(); toast(`메타 연결됨: ${r.name} · ${r.currency} · ${r.timezone}`) })}>{busy === 'check' ? '확인 중…' : '계정 확인'}</Button> : undefined} />
         <p className="ap-note">{st?.token ? '열쇠가 들어 있습니다 (다시 보여 주지 않음). 바꿀 때만 아래에 새 열쇠를 넣으세요.' : '메타 비즈니스 설정 › 사용자 › 시스템 사용자에서 광고 계정을 배정하고 ads_management · ads_read 권한으로 만든 토큰을 넣어 주세요. 대화로 보내지 말고 여기에만 넣습니다.'}</p>
         <form className="ap-token" onSubmit={e => { e.preventDefault(); if (tokenValue.trim()) void run('token', async () => { await api.setMetaAdsToken(tokenValue); setTokenValue('') }, '열쇠를 금고에 넣었습니다.') }}>
           <input type="password" autoComplete="off" value={tokenValue} onChange={e => setTokenValue(e.target.value)} placeholder="시스템 사용자 접근 토큰" aria-label="메타 광고 열쇠" />
@@ -171,11 +194,12 @@ export function AdAutopilot() {
       {/* 네이버 검색광고 연결 (4단계) */}
       <section className="ap-sec">
         <SectionHead title="네이버 검색광고 연결" right={naverReady ? <Button kind="outline" size="sm" disabled={!!busy} onClick={() => void run('checkn', async () => { const r = await api.autopilotCheckNaver(); toast(`네이버 연결됨: 캠페인 ${r.campaigns}개 · 켜짐 ${r.active}개`) })}>{busy === 'checkn' ? '확인 중…' : '계정 확인'}</Button> : undefined} />
-        <p className="ap-note">{st?.naver_token ? '네이버 열쇠가 들어 있습니다 (다시 보여 주지 않음). 바꿀 때만 아래에 넣으세요.' : '네이버 검색광고(searchad.naver.com) › 도구 › API 사용 관리에서 엑세스라이선스와 비밀키를 받아 넣어 주세요. 대화로 보내지 말고 여기에만 넣습니다. 고객 번호는 위 안전장치 칸에 넣고 저장합니다.'}</p>
-        <form className="ap-token" onSubmit={e => { e.preventDefault(); if (naverKey.key.trim() && naverKey.secret.trim()) void run('nkey', async () => { await api.setNaverAdsKeys(naverKey.key, naverKey.secret); setNaverKey({ key: '', secret: '' }) }, '네이버 열쇠를 금고에 넣었습니다.') }}>
-          <input type="password" autoComplete="off" value={naverKey.key} onChange={e => setNaverKey({ ...naverKey, key: e.target.value })} placeholder="엑세스라이선스" aria-label="네이버 엑세스라이선스" />
-          <input type="password" autoComplete="off" value={naverKey.secret} onChange={e => setNaverKey({ ...naverKey, secret: e.target.value })} placeholder="비밀키" aria-label="네이버 비밀키" />
-          <Button type="submit" disabled={!naverKey.key.trim() || !naverKey.secret.trim() || !!busy}><KeyRound size={13} /> {st?.naver_token ? '열쇠 바꾸기' : '열쇠 넣기'}</Button>
+        <p className="ap-note">{naverReady ? '고객 번호와 열쇠가 들어 있습니다. 바꿀 때만 다시 넣으세요.' : st?.naver_token ? '열쇠는 들어 있습니다. 고객 번호만 넣고 저장해 주세요.' : '네이버 검색광고(searchad.naver.com)의 도구 › API 관리 화면에 있는 세 가지를 넣어 주세요. 대화로 보내지 말고 여기에만 넣습니다.'}</p>
+        <form className="ap-token ap-naver" onSubmit={e => { e.preventDefault(); if (naverSave) void saveNaver() }}>
+          <input inputMode="numeric" autoComplete="off" value={naverId} onChange={e => setNaverKey({ ...naverKey, id: e.target.value.replace(/[^\d]/g, '') })} placeholder="고객 번호 (CUSTOMER_ID)" aria-label="네이버 고객 번호" />
+          <input type="password" autoComplete="off" value={naverKey.key} onChange={e => setNaverKey({ ...naverKey, key: e.target.value })} placeholder={st?.naver_token ? '엑세스라이선스 (들어 있음)' : '엑세스라이선스'} aria-label="네이버 엑세스라이선스" />
+          <input type="password" autoComplete="off" value={naverKey.secret} onChange={e => setNaverKey({ ...naverKey, secret: e.target.value })} placeholder={st?.naver_token ? '비밀키 (들어 있음)' : '비밀키'} aria-label="네이버 비밀키" />
+          <Button type="submit" disabled={!naverSave || !!busy}><KeyRound size={13} /> {busy === 'nkey' ? '저장 중…' : '저장'}</Button>
         </form>
       </section>
 

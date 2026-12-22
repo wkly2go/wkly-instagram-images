@@ -72,11 +72,13 @@ test('예산이 광고 세트에 있는 캠페인(daily_budget 없음)은 예산
 })
 
 test('실행 여부: 긴급 정지 · 모드 · 승인', () => {
-  assert.equal(canExecute({ mode: 'auto', kill_switch: true }, true), false)
-  assert.equal(canExecute({ mode: 'auto', kill_switch: false }, false), true)
-  assert.equal(canExecute({ mode: 'approve', kill_switch: false }, false), false)
-  assert.equal(canExecute({ mode: 'approve', kill_switch: false }, true), true)
-  assert.equal(canExecute({ mode: 'suggest', kill_switch: false }, true), false)
+  assert.equal(canExecute({ mode: 'auto', kill_switch: true }, true, 'pause'), false)
+  assert.equal(canExecute({ mode: 'auto', kill_switch: false }, false, 'pause'), true)
+  assert.equal(canExecute({ mode: 'auto', kill_switch: false }, false, 'scale_up'), false) // 돈이 더 나가는 일은 늘 승인 뒤
+  assert.equal(canExecute({ mode: 'auto', kill_switch: false }, true, 'scale_up'), true)
+  assert.equal(canExecute({ mode: 'approve', kill_switch: false }, false, 'pause'), false)
+  assert.equal(canExecute({ mode: 'approve', kill_switch: false }, true, 'scale_up'), true)
+  assert.equal(canExecute({ mode: 'suggest', kill_switch: false }, true, 'pause'), false)
 })
 
 test('도움 함수: 문의 수 · 계정 번호 · 남은 날 · 천 원 단위', () => {

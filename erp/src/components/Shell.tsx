@@ -70,8 +70,8 @@ export const TABS: { key: TabKey; label: string; path: string; admin?: boolean; 
   { key: 'designMaterials', label: '자재', path: '/design-materials', keywords: ['마감재', '자재 코드', '스펙'] },
   { key: 'designLearn', label: '학습 자료', path: '/design-learn', keywords: ['도면 세트', '스펙북', '표본', '학습'] },
   { key: 'agents', label: 'AI 팀·비용', path: '/agents', keywords: ['AI팀', 'AI 팀', 'AI 사용', '사용량', '비용', '예산', 'API', '에이전트'] },
-  // 콘텐츠 검수함: 밖에서 만든 완성본을 전 직원이 보고 검수자가 승인 (2026-12-22 대표 지시)
-  { key: 'review', label: '검수함', path: '/review', keywords: ['검수', '승인', '콘텐츠', '릴스', '피드', '완성본'] },
+  // 콘텐츠 제작실: 제작 → 검수 → 게시 → 광고 (2026-12-22 대표 지시 · 메뉴 열쇠 이름은 검수함 때 그대로)
+  { key: 'review', label: '콘텐츠 제작실', path: '/review', keywords: ['제작실', '편집실', '캐러셀', '검수함', '검수', '승인', '콘텐츠', '릴스', '피드', '완성본'] },
   // 광고는 팀원 모두에게 공개 (대표 지시 2026-11-06)
   { key: 'ads', label: '광고·콘텐츠', path: '/ads', keywords: ['인스타그램', 'Instagram', 'Meta', '블로그', '유튜브', '캠페인', '소재', '마케팅', 'SEO'] },
   { key: 'ledger', label: '입출금 장부', path: '/ledger', admin: true },
@@ -119,7 +119,7 @@ const ICONS: Record<TabKey, LucideIcon> = {
   admin: Settings,
 }
 const MAIN_TABS: TabKey[] = ['home', 'my', 'approvals', 'chat', 'projects', 'site']
-const SHORT: Partial<Record<TabKey, string>> = { my: '내 업무', approvals: '보고서', site: '현장' }
+const SHORT: Partial<Record<TabKey, string>> = { my: '내 업무', approvals: '보고서', site: '현장', review: '제작실' }
 const NAV_SHUT_KEY = 'wkly-side-groups-open'
 export const NAV_GROUPS: { label: string; icon?: LucideIcon; tabs: TabKey[] }[] = [
   { label: '업무', icon: Briefcase, tabs: ['my', 'reportTemplates', 'approvals', 'projects'] },

@@ -94,7 +94,7 @@ export function buildMetaSpec(doc: CampaignDoc, ids: MetaIds, now = new Date()):
     }),
   }
   if (!awareness) adset.destination_type = 'WEBSITE'
-  if (doc.startDate && doc.startDate > today) adset.start_time = `${doc.startDate}T00:00:00+0900`
+  if (doc.startDate && doc.startDate > today) adset.start_time = `${doc.startDate}T08:00:00+0900`
   if (doc.endDate) adset.end_time = `${doc.endDate}T23:59:00+0900`
   let daily: number | null = null
   if (doc.dailyBudget) { daily = Math.round(doc.dailyBudget); adset.daily_budget = String(daily) }
@@ -133,6 +133,6 @@ export function buildMetaSpec(doc: CampaignDoc, ids: MetaIds, now = new Date()):
 export function launchProblem(dailyCap: number, activeDaily: number, thisDaily: number | null, kill: boolean): string | null {
   if (kill) return '긴급 정지 중이라 켤 수 없습니다. 자동 운영에서 정지를 풀어 주세요.'
   if (dailyCap > 0 && thisDaily != null && activeDaily + thisDaily > dailyCap)
-    return `켜진 광고 하루 예산 합계(${activeDaily.toLocaleString('ko-KR')}원) + 이 광고(${thisDaily.toLocaleString('ko-KR')}원)가 하루 한도 ${dailyCap.toLocaleString('ko-KR')}원을 넘습니다.`
+    return `켜진 광고 하루 예산 합계(${activeDaily.toLocaleString('ko-KR')}) + 이 광고(${thisDaily.toLocaleString('ko-KR')})가 하루 한도 ${dailyCap.toLocaleString('ko-KR')}을 넘습니다.`
   return null
 }

@@ -1,10 +1,11 @@
 // 콘텐츠 검수함 ↔ 드라이브 (2026-12-22 · 화면 /review · DB 20261222160000_content_reviews)
 //  ① 화면에서 올린 원본 · 수정 요청서 → 드라이브에 새 파일로   ② 드라이브 '올리기'에 새로 놓인 폴더 · 고친 버전 → 검수함으로   ③ 다 쓴 미리보기 사본 지우기
+//  ④ 콘텐츠 제작실에서 올린 원본 사진 → 드라이브 '제작 원본 사진/<제목>' (보관함에는 줄인 작업 사본만 남김 · 20261222170000_content_studio)
 //  - 부르는 곳: 10분마다 예약(x-sync-key = GDRIVE_SYNC_KEY) · 화면에서 올리거나 '지금 확인'을 누른 팀원(로그인)
 //  - 드라이브에는 새 폴더 · 새 파일만 만든다(기존 파일을 고치거나 지우지 않음). 보관함(review-files)은 미리보기 사본일 뿐
 //  - verify_jwt false 로 배포 (예약 호출은 로그인이 없음 — 아래에서 직접 확인)
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
-import { byName, captionFile, DROP, fileName, folderName, isMedia, isVersionDir, kindOf, MAX_BYTES, mediaExt, nfc, requestName, requestText, ROOT, settled, type DriveFile } from './rules.ts'
+import { byName, captionFile, DROP, fileName, folderName, isMedia, isVersionDir, kindOf, MAX_BYTES, mediaExt, nfc, PHOTOS, requestName, requestText, ROOT, settled, type DriveFile } from './rules.ts'
 
 const URL_ = Deno.env.get('SUPABASE_URL')!
 const sb = createClient(URL_, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } })
@@ -146,6 +147,38 @@ async function push(token: string, drop: string, late: () => boolean, errors: st
   return done
 }
 
+interface StudioPhoto { id: string; item_id: string; name: string; mime: string; path: string; title: string; folder: string | null; created_at: string }
+/** ④ 제작실 원본 사진 → 드라이브. 옮긴 것이 확인된 뒤에만 보관함 원본을 지움 */
+async function pushPhotos(token: string, drop: string, late: () => boolean, errors: string[]): Promise<number> {
+  const { data, error } = await sb.rpc('studio_photo_claim')
+  if (error) throw new Error(error.message)
+  const list = data as StudioPhoto[]
+  const made = new Map<string, string>()
+  let base: string | null = null
+  let done = 0
+  for (const f of list) {
+    if (late()) break
+    try {
+      let folder = f.folder ?? made.get(f.item_id)
+      if (!folder) {
+        base ??= await child(token, PHOTOS, (await gd<{ parents: string[] }>(token, `files/${drop}?fields=parents&supportsAllDrives=true`)).parents[0])
+        folder = await mkdir(token, folderName(f.title, f.created_at), base)
+        const { error: e } = await sb.from('studio_items').update({ drive_folder_id: folder }).eq('id', f.item_id)
+        if (e) throw new Error(e.message)
+        made.set(f.item_id, folder)
+      }
+      const { data: blob, error: e } = await sb.storage.from('studio-photos').download(f.path)
+      if (e || !blob) throw new Error('보관함 사진을 받지 못했습니다.')
+      const id = await put(token, folder, f.name, f.mime, blob)
+      const { error: saved } = await sb.from('studio_photos').update({ drive_file_id: id, orig_path: null }).eq('id', f.id)
+      if (saved) throw new Error(saved.message)
+      await sb.storage.from('studio-photos').remove([f.path])
+      done++
+    } catch (e) { errors.push(`${f.title}: ${msg(e)}`) }
+  }
+  return done
+}
+
 /** 드라이브 파일 하나를 미리보기 사본으로. 100MB 를 넘으면 사본 없이 드라이브 링크만 */
 async function preview(token: string, f: DriveFile, path: string): Promise<string | null> {
   if (Number(f.size) > MAX_BYTES) return null
@@ -243,9 +276,10 @@ Deno.serve(async req => {
     const token = await accessToken()
     const drop = await dropFolder(token)
     const sent = await push(token, drop, late, errors)
+    const photos = await pushPhotos(token, drop, late, errors)
     const added = await pull(token, drop, late, errors)
     const swept = late() ? 0 : await sweep()
-    return json({ ok: true, sent, added, swept, folder: drop, errors })
+    return json({ ok: true, sent, photos, added, swept, folder: drop, errors })
   } catch (e) {
     return json({ error: msg(e), errors }, 500)
   }

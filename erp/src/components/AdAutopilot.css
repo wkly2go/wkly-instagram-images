@@ -82,3 +82,7 @@ html[data-theme="dark"] .ap-score-card { background: #15291c; border-color: var(
 .ap-log.on .ap-log-head { border-bottom: 1px solid var(--v8-line); }
 .ap-log-body { padding: 12px 14px; }
 html[data-theme="dark"] .ap-log { background: #15291c; border-color: var(--line); color: var(--ink); }
+
+/* 네이버: 고객 번호와 열쇠를 한 줄에 · 좁으면 줄을 나눔 */
+.ap-naver { flex-wrap: wrap; }
+.ap-naver input { flex: 1 1 200px; }

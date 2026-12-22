@@ -35,6 +35,25 @@ export function naverDays(rows: NaverStatRow[], names: Map<string, string>): Ins
   return out
 }
 
+export interface NaverGroupRaw { userLock?: boolean; status?: string; dailyBudget?: number; useDailyBudget?: boolean }
+const gone = (x: { userLock?: boolean; status?: string }) => x.userLock === true || /DELETED/i.test(x.status ?? '')
+/** 하루 한도에 셀 캠페인: 사람이 끄지 않은 것 모두 (오늘 예산을 다 써 잠시 멈춘 것도 내일 다시 나가므로 셈) */
+export const naverCounts = (c: NaverCampaignRaw) => !gone(c)
+/** 캠페인 하나의 하루치. 캠페인에 하루 예산이 없으면 켜진 광고그룹의 합, 하나라도 예산이 없으면 null(끝을 모름) */
+export function naverDaily(c: NaverCampaignRaw, groups: NaverGroupRaw[]): number | null {
+  if (c.useDailyBudget && c.dailyBudget) return Math.round(c.dailyBudget)
+  const on = groups.filter(g => !gone(g))
+  if (on.some(g => !g.useDailyBudget || !g.dailyBudget)) return null
+  return on.reduce((n, g) => n + Math.round(g.dailyBudget!), 0)
+}
+/** 기간을 7일씩 나눔 — /stats 가 긴 기간을 거절해도 받을 수 있게 */
+export function weeks(since: string, until: string): { since: string; until: string }[] {
+  const out: { since: string; until: string }[] = []
+  const day = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400_000).toISOString().slice(0, 10)
+  for (let a = since; a <= until; a = day(a, 7)) { const b = day(a, 6); out.push({ since: a, until: b < until ? b : until }) }
+  return out
+}
+
 export class NaverError extends Error {
   status: number
   constructor(msg: string, status = 502) { super(msg); this.status = status }
@@ -65,13 +84,14 @@ export function naverClient(apiKey: string, secret: string, customer: string) {
   return {
     campaigns: () => call<NaverCampaignRaw[]>('GET', '/ncc/campaigns'),
     campaign: (id: string) => call<NaverCampaignRaw>('GET', `/ncc/campaigns/${id}`),
+    groups: (id: string) => call<NaverGroupRaw[]>('GET', '/ncc/adgroups', { nccCampaignId: id }),
     /** 일별 수치 (ids 는 100개씩) */
     async stats(ids: string[], since: string, until: string): Promise<NaverStatRow[]> {
       const out: NaverStatRow[] = []
-      for (let i = 0; i < ids.length; i += 100) {
+      for (const w of weeks(since, until)) for (let i = 0; i < ids.length; i += 100) {
         const r = await call<{ data?: NaverStatRow[] }>('GET', '/stats', {
           ids: ids.slice(i, i + 100).join(','), fields: JSON.stringify(['impCnt', 'clkCnt', 'salesAmt', 'ccnt']),
-          timeRange: JSON.stringify({ since, until }), timeIncrement: '1',
+          timeRange: JSON.stringify(w), timeIncrement: '1',
         })
         out.push(...(r?.data ?? []))
       }
@@ -80,8 +100,8 @@ export function naverClient(apiKey: string, secret: string, customer: string) {
     /** 기간 합계 비용 (이번 달 쓴 돈) */
     async spend(ids: string[], since: string, until: string): Promise<number> {
       let sum = 0
-      for (let i = 0; i < ids.length; i += 100) {
-        const r = await call<{ data?: NaverStatRow[] }>('GET', '/stats', { ids: ids.slice(i, i + 100).join(','), fields: JSON.stringify(['salesAmt']), timeRange: JSON.stringify({ since, until }) })
+      for (const w of weeks(since, until)) for (let i = 0; i < ids.length; i += 100) {
+        const r = await call<{ data?: NaverStatRow[] }>('GET', '/stats', { ids: ids.slice(i, i + 100).join(','), fields: JSON.stringify(['salesAmt']), timeRange: JSON.stringify(w) })
         for (const row of r?.data ?? []) sum += Number(row.salesAmt ?? 0) || 0
       }
       return Math.round(sum)

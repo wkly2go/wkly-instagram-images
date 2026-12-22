@@ -3,6 +3,7 @@ export interface DriveFile { id: string; name: string; mimeType: string; size?: 
 
 export const ROOT = '콘텐츠 검수함 (인트라넷)'
 export const DROP = '올리기'
+export const PHOTOS = '제작 원본 사진'
 export const MAX_BYTES = 100 * 1024 * 1024
 /** 올라가는 중인 폴더를 반쯤 등록하지 않게: 마지막 파일이 놓이고 이만큼 조용해야 올림 */
 export const QUIET_MS = 3 * 60_000
