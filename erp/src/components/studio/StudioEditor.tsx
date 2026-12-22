@@ -58,6 +58,7 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
   const flush = useCallback((): Promise<boolean> => {
     window.clearTimeout(timer.current)
     going.current ??= (async () => {
+      await Promise.resolve() // 고친 것이 없으면 바로 끝나 finally 가 먼저 돌고, 끝난 약속이 남아 다음 저장이 막힌다
       try {
         while (dirty.current && !stuck.current) {
           dirty.current = false

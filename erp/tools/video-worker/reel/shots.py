@@ -1,0 +1,151 @@
+"""촬영 원본 한 컷 → 흔들림을 잡고 색을 맞춘 1080×1920 화면들. 원본은 읽기만 한다."""
+import json
+import os
+import subprocess as sp
+
+import cv2
+import numpy as np
+
+from .look import FPS, H, W
+
+FFMPEG = os.environ.get('WKLY_FFMPEG', 'ffmpeg')
+FFPROBE = os.environ.get('WKLY_FFPROBE', 'ffprobe')
+# 흔들림을 잡고 남는 가장자리를 가릴 여유 (8%)
+PW, PH = 1168, 2076
+SW, SH = 216, 384
+
+
+def probe(path):
+    out = sp.run([FFPROBE, '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height:format=duration', '-of', 'json', str(path)],
+                 capture_output=True, text=True, timeout=120, check=True).stdout
+    info = json.loads(out)
+    return float(info['format']['duration'])
+
+
+def decode(path, start, frames, speed, w, h, focus=.5, gray=False):
+    pix = 'gray' if gray else 'rgb24'
+    vf = (f'setpts=(PTS-STARTPTS)/{speed:.5f},fps={FPS},scale={w}:{h}:force_original_aspect_ratio=increase:flags=bicubic,'
+          f'crop={w}:{h}:(iw-{w})*{focus:.3f}:(ih-{h})/2,tpad=stop_mode=clone:stop_duration=1')
+    cmd = [FFMPEG, '-v', 'error', '-hwaccel', 'auto', '-ss', f'{start:.3f}', '-i', str(path), '-an', '-vf', vf, '-frames:v', str(frames), '-f', 'rawvideo', '-pix_fmt', pix, '-']
+    size = w * h * (1 if gray else 3)
+    with sp.Popen(cmd, stdout=sp.PIPE, stderr=sp.PIPE) as proc:
+        for _ in range(frames):
+            data = proc.stdout.read(size)
+            if len(data) != size:
+                raise ValueError(f'{os.path.basename(str(path))} 을 끝까지 읽지 못했습니다. {proc.stderr.read(300).decode("utf-8", "replace")}')
+            yield np.frombuffer(data, np.uint8).reshape((h, w) if gray else (h, w, 3))
+
+
+def path_of(gray):
+    """화면 사이의 움직임 (가로 · 세로 · 기울기)을 더한 길"""
+    track = [np.zeros(3)]
+    for a, b in zip(gray, gray[1:]):
+        step = np.zeros(3)
+        pts = cv2.goodFeaturesToTrack(a, 160, .01, 7)
+        if pts is not None and len(pts) >= 12:
+            moved, ok, _ = cv2.calcOpticalFlowPyrLK(a, b, pts, None)
+            good = ok.ravel() == 1
+            if good.sum() >= 12:
+                m, inside = cv2.estimateAffinePartial2D(pts[good], moved[good], ransacReprojThreshold=1.5)
+                if m is not None and inside.mean() > .4:
+                    # 화면 가운데 기준으로 움직인 양
+                    c = np.array([SW / 2, SH / 2])
+                    step = np.append(m[:, :2] @ c + m[:, 2] - c, np.arctan2(m[1, 0], m[0, 0]))
+        track.append(track[-1] + step)
+    return np.array(track)
+
+
+def smooth(track, sigma=11):
+    n = len(track)
+    if n < 4:
+        return np.zeros_like(track)
+    pad = min(3 * sigma, n - 1)
+    ext = np.pad(track, ((pad, pad), (0, 0)), mode='reflect', reflect_type='odd')
+    k = np.exp(-.5 * (np.arange(-3 * sigma, 3 * sigma + 1) / sigma) ** 2)
+    k /= k.sum()
+    soft = np.column_stack([np.convolve(np.pad(ext[:, i], len(k) // 2, mode='edge'), k, mode='valid') for i in range(3)])[pad:pad + n]
+    off = soft - track
+    lim = np.array([(PW - W) / 2 / PW * SW * .92, (PH - H) / 2 / PH * SH * .92, .02])
+    # 한계에 닿으면 자르지 않고 전체를 줄인다 (갑자기 튀지 않게)
+    return off / np.maximum(1, np.abs(off).max(axis=0) / lim)
+
+
+def grade(sample):
+    """컷마다 밝기 · 대비를 맞춘다. 조명 색은 살리고 흰색 치우침만 조금 고친다"""
+    lum = sample @ np.float32([.299, .587, .114])
+    lo, mid, hi = np.percentile(lum, [2, 50, 98])
+    x = np.arange(256, dtype=np.float32)
+    gain = np.clip(236 / max(hi, 120), .95, 1.12)
+    y = np.clip((x - min(lo, 18) * .7) * gain, 0, 255) / 255
+    gamma = np.clip(np.log(.44) / np.log(np.clip(mid * gain / 255, .12, .9)), .84, 1.1)
+    y = y ** gamma
+    y = y + .05 * (y - .5) * (1 - (2 * y - 1) ** 2) * 2
+    near = sample[(lum > 150) & (np.ptp(sample, axis=-1) < 40)]
+    wb = np.ones(3)
+    if len(near) > 200:
+        m = near.mean(axis=0)
+        wb = 1 + np.clip(m.mean() / m - 1, -.05, .05) * .6
+    return np.clip(np.stack([y * 255 * w for w in wb], axis=-1), 0, 255).astype(np.uint8).reshape(1, 256, 3)
+
+
+def vivid(frame, amount=1.03):
+    gray = cv2.cvtColor(cv2.cvtColor(frame, cv2.COLOR_RGB2GRAY), cv2.COLOR_GRAY2RGB)
+    return cv2.addWeighted(frame, amount, gray, 1 - amount, 0)
+
+
+class FaceBlur:
+    """방문객 얼굴 가리기. 사람 얼굴이 보인다고 표시된 컷에만 쓴다 (포스터 · 포토카드는 그대로)"""
+
+    def __init__(self):
+        from deface.centerface import CenterFace
+        self.net = CenterFace(in_shape=(540, 960), backend='opencv')
+        self.last = []
+
+    def __call__(self, frame, fresh):
+        if fresh:
+            dets, _ = self.net(frame, threshold=.3)
+            found = [d[:4] for d in dets]
+            self.last = [(b, 6) for b in found] + [(b, n - 1) for b, n in self.last if n > 1 and not any(near(b, f) for f in found)]
+        for (x1, y1, x2, y2), _ in self.last:
+            cx, cy, rx, ry = (x1 + x2) / 2, (y1 + y2) / 2, (x2 - x1) * .75 + 6, (y2 - y1) * .75 + 6
+            a, b, c, d = max(0, int(cy - ry)), min(H, int(cy + ry)), max(0, int(cx - rx)), min(W, int(cx + rx))
+            if b - a < 4 or d - c < 4:
+                continue
+            box = frame[a:b, c:d]
+            soft = cv2.GaussianBlur(box, (0, 0), max(6, rx * .35))
+            mask = np.zeros(box.shape[:2], np.float32)
+            cv2.ellipse(mask, (int(cx) - c, int(cy) - a), (int(rx * .92), int(ry * .92)), 0, 0, 360, 1, -1)
+            mask = cv2.GaussianBlur(mask, (0, 0), 5)[..., None]
+            frame[a:b, c:d] = (box * (1 - mask) + soft * mask).astype(np.uint8)
+
+
+def near(a, b):
+    return abs((a[0] + a[2]) - (b[0] + b[2])) < (b[2] - b[0]) * 2 and abs((a[1] + a[3]) - (b[1] + b[3])) < (b[3] - b[1]) * 2
+
+
+def frames_of(path, shot, faces=None):
+    """shot: start · frames · speed · focus · push(양수면 다가감, 음수면 물러남) · people"""
+    args = (path, shot['start'], shot['frames'], shot['speed'])
+    small = list(decode(*args, SW, SH, shot['focus'], True))
+    off = smooth(path_of(small))
+    lut = None
+    n = max(1, shot['frames'] - 1)
+    push = shot['push']
+    if faces:
+        faces.last = []
+    for i, src in enumerate(decode(*args, PW, PH, shot['focus'])):
+        if lut is None:
+            lut = grade(src[::16, ::16].reshape(-1, 3).astype(np.float32))
+        t = i / n
+        t = t * t * (3 - 2 * t)
+        zoom = 1 + abs(push) * (t if push > 0 else 1 - t)
+        dx, dy, da = off[i]
+        m = cv2.getRotationMatrix2D((PW / 2, PH / 2), -np.degrees(da), zoom)
+        m[:, 2] += (W - PW) / 2 + dx * PW / SW, (H - PH) / 2 + dy * PH / SH
+        frame = cv2.warpAffine(src, m, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT_101)
+        frame = vivid(cv2.LUT(frame, lut))
+        soft = cv2.GaussianBlur(frame, (0, 0), 1.6)
+        frame = cv2.addWeighted(frame, 1.25, soft, -.25, 0)
+        if faces and shot.get('people'):
+            faces(frame, i % 2 == 0)
+        yield frame
