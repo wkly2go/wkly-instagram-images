@@ -1,0 +1,26 @@
+/* 자금 계획 › 가정해 보기 — 평평한 면 + 옅은 선 · 색은 토큰만 · 옆으로 밀지 않음 */
+.cash-sc-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.cash-sc-set { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 10px; align-content: start; margin: 0; padding: 10px 12px; min-width: 0; border: 1px solid var(--v8-line); border-radius: 10px; }
+.cash-sc-set > legend { padding: 0 4px; font-size: var(--fs-body); font-weight: 600; color: var(--v9-ink); }
+.cash-sc-f { display: grid; gap: 4px; min-width: 0; }
+.cash-sc-f.cash-sc-wide { grid-column: 1 / -1; }
+.cash-sc-f > .input, .cash-sc-f > .select { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
+.cash-sc-num { text-align: right; font-variant-numeric: tabular-nums; }
+.cash-sc-note { margin: 0; }
+
+.cash-sc-grid { display: grid; grid-template-columns: minmax(0, 1fr); }
+.cash-sc-row { display: grid; grid-template-columns: minmax(0, 1.3fr) repeat(3, minmax(0, 1fr)); gap: 8px; align-items: baseline; padding: 7px 8px; border-bottom: 1px solid var(--v8-line); font-size: var(--fs-body); }
+.cash-sc-row > * { min-width: 0; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cash-sc-row > :first-child { text-align: left; }
+.cash-sc-row > b { font-weight: 600; }
+.cash-sc-row > b:not(.t-red) { color: var(--v9-ink); }
+.cash-sc-head { border-bottom-color: var(--fx-stroke); }
+.cash-sc-head > * { font-weight: 600; }
+
+@media (max-width: 640px) {
+  .cash-sc-form { grid-template-columns: minmax(0, 1fr); }
+  /* 좁은 화면: 구간 이름은 한 줄을 다 쓰고, 금액 셋은 그 아래 같은 세로 자리에 */
+  .cash-sc-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px 6px; }
+  .cash-sc-row > :first-child { grid-column: 1 / -1; }
+  .cash-sc-head > :first-child { display: none; }
+}

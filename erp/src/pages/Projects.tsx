@@ -42,6 +42,7 @@ import { ProjectCards } from '../components/ProjectCards'
 import { NEXT_TASK_STATUS, TaskBoard, alarmLabel } from '../components/TaskBoard'
 const ProjectArchive = lazy(() => import('../components/ProjectArchive').then(m => ({ default: m.ProjectArchive })))
 const TaskTemplate = lazy(() => import('../components/TaskTemplate').then(m => ({ default: m.TaskTemplate })))
+const TaskStarter = lazy(() => import('../components/TaskStarter').then(m => ({ default: m.TaskStarter })))
 // 마감 점검 (2026-12-20): 완료인데 마감 확인 전이거나 종료일이 지난 진행 프로젝트에서만 불러옴
 const ProjectCloseout = lazy(() => import('../components/ProjectCloseout').then(m => ({ default: m.ProjectCloseout })))
 
@@ -787,6 +788,8 @@ function ProjectDetail({ project: p, data, onEdit, onBack, panel = false }: { pr
               {todoAll ? '접기 ▲' : `${todoSorted.length - 5}개 더 보기 ▼`}
             </button>
           )}
+          {/* 템플릿으로 시작 — 이 프로젝트에 할 일이 하나도 없을 때만 (종류별 기본 순서 · 만들기를 눌러야 넣음) */}
+          {tasks.length === 0 && <Suspense fallback={null}><TaskStarter key={p.id} project={p} /></Suspense>}
           {/* 지난 프로젝트의 할 일 틀 (2026-12-19) — 누를 때만 불러옴 */}
           {tplOpen
             ? <Suspense fallback={null}><TaskTemplate project={p} projects={data.projects} tasks={data.tasks} onClose={() => setTplOpen(false)} /></Suspense>

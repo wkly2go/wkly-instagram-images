@@ -36,6 +36,7 @@ Codex 공동 개발은 끝났다(2026-11-16 종료 · 2026-11-20 대표 지시 '
 ## 꼭 지킬 기술 규칙 (인계 기록에서 뽑음 · 최신 순)
 날짜는 그 규칙이 생긴 인계 기록 — 자세한 사정은 `erp/docs/handover/<그 달>.md` 에서 날짜로 찾는다. 새 규칙이 생기면 여기에도 한 줄.
 
+- (12/22) 템플릿으로 만드는 할 일은 담당 없이(assignee_id null) — 담당을 넣으면 근무 계획 현장 직출 · 배정 알림이 함께 나감 · 링크 판정 규칙은 `lib/linkPattern.ts` 한 곳(ui.tsx Linkify 와 채팅 검색이 같이 씀) · 예산 대비 실적의 예상 최종 원가는 예산 줄마다 max 를 낸 합.
 - (12/22) 광고 매체 색(Ads.tsx P_COLOR)은 회색 단계 — --blue · --pink · --green 은 모노톤에서 모두 같은 먹색이라 되돌리지 말 것 · 광고 이상 신호(adShift)는 화면 열 때 계산만(예약 · 알림 금지) · 장부 분류 기억은 확인 필요 아닌 줄에서만 배움.
 - (12/22) 일정표(Schedule GanttView)는 칸 폭에 맞는 만큼만 + '이전 · 오늘 · 다음' — `.gantt` 에 min-width: max-content · `.gantt-wrap` 에 overflow-x 를 되살리지 말 것 · 일정표 막대(.g-bar)를 상태 구분 없이 한 색으로 덮지 말 것(글자가 바탕과 같아짐).
 - (12/21) 화이트보드 회의 녹음 파일은 드라이브 `01.협의자료/03.회의록/<YYMMDD>_회의` 에 새 파일로(drive-upload mode 'meeting' + docs_done) — 보관함에 두지 말 것 · AI 요약 · 자동 요약을 붙이지 말 것 · Excalidraw 글 칸(textarea.excalidraw-wysiwyg)에 공통 입력 칸 테를 되살리지 말 것.

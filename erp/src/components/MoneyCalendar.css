@@ -1,0 +1,41 @@
+/* 돈 달력 (자금 계획) — 평평한 면 + 옅은 선 · 색은 토큰만 · 빨강은 지남 · 모자람만 · 좁으면 날짜 목록 */
+.mcal-week { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.mcal-week > b { font-size: var(--fs-title); font-weight: 700; color: var(--v9-ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mcal-week > span { white-space: nowrap; }
+.mcal-late { margin: 0; }
+.mcal-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mcal-nav > b { white-space: nowrap; }
+.mcal-sum { margin-left: auto; font-variant-numeric: tabular-nums; }
+.mcal-legend { margin: 0; }
+
+.mcal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.mcal-wd { padding: 2px 6px; color: var(--tx-sub); font-weight: 600; white-space: nowrap; }
+.mcal-cell { display: flex; flex-direction: column; align-items: stretch; gap: 2px; min-width: 0; min-height: 84px; padding: 6px; border: 1px solid var(--v8-line); border-radius: 8px; background: transparent; color: var(--v9-ink); font: inherit; font-size: var(--fs-body); text-align: left; cursor: pointer; }
+.mcal-cell.empty { border-color: transparent; cursor: default; }
+.mcal-cell:hover:not(.empty) { border-color: var(--fx-stroke-strong, var(--v9-ink)); }
+.mcal-cell.today { background: var(--nm-face); }
+.mcal-cell.today > .mcal-d { font-weight: 700; }
+.mcal-cell.on { border-color: var(--v9-ink); }
+.mcal-d { color: var(--tx-sub); }
+.mcal-tax { align-self: flex-start; padding: 0 6px; border: 1px solid var(--fx-stroke); border-radius: 999px; color: var(--tx-sub); white-space: nowrap; }
+.mcal-in, .mcal-out { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mcal-in { font-weight: 600; }
+.mcal-out { color: var(--tx-sub); }
+
+.mcal-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.mcal-day { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 10px 12px; border: 1px solid var(--v8-line); border-radius: 8px; }
+.mcal-day.today { background: var(--nm-face); }
+.mcal-day > p { margin: 0; }
+.mcal-day-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.mcal-day-head > b { white-space: nowrap; }
+.mcal-item { display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; align-items: baseline; gap: 8px; padding-top: 6px; border-top: 1px solid var(--v8-line); }
+.mcal-item > .acct-tag { justify-self: start; }
+.mcal-item-what { min-width: 0; overflow-wrap: break-word; }
+.mcal-item-amt { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; }
+
+@media (max-width: 480px) {
+  .mcal-sum { margin-left: 0; flex-basis: 100%; }
+  /* 좁으면 내용은 구분 · 금액 줄 아래 한 줄 전체로 (금액 한 건은 한 줄) */
+  .mcal-item { grid-template-columns: minmax(0, 1fr) auto; }
+  .mcal-item-what { grid-column: 1 / -1; grid-row: 2; }
+}
