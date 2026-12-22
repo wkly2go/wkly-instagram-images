@@ -110,6 +110,7 @@ import type {
   SiteMarkPending,
   SiteDriveStatus,
   SitePlan,
+  DrawingPin,
   MeetingRecording,
   LedgerEntry,
   LedgerFile,
@@ -823,6 +824,16 @@ export function createSupabaseApi(url: string, key: string): Api {
       return (await save('site_plans', p)) as SitePlan
     },
     deleteSitePlan: id => remove('site_plans', id),
+    async listDrawingPins(projectId, fileKey) {
+      return (must(await sb.from('drawing_pins').select('*').eq('project_id', projectId).eq('file_key', fileKey).order('created_at').limit(1000)) as DrawingPin[]).map(p => ({ ...p, x: Number(p.x), y: Number(p.y) }))
+    },
+    async addDrawingPin(p) {
+      return must(await sb.from('drawing_pins').insert({ project_id: p.project_id, file_key: p.file_key, page: p.page, x: p.x, y: p.y, kind: p.kind, note: p.note }).select().single()) as DrawingPin
+    },
+    async setDrawingPinStatus(id, status) {
+      return mustAffect(await sb.from('drawing_pins').update({ status }).eq('id', id).select())[0] as DrawingPin
+    },
+    deleteDrawingPin: id => remove('drawing_pins', id),
     async listSurvey(projectId) {
       return must(await sb.from('site_survey_items').select('*').eq('project_id', projectId).order('no')) as SiteSurveyItem[]
     },
