@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { naverCounts, naverDaily, weeks } from '../supabase/functions/ad-autopilot/naver.ts'
 import assert from 'node:assert/strict'
 import { campaignDaily, contentAdProblem, contentAdSpec, liveDaily, monthProblem, shortcode, targeting, type ContentAd } from '../supabase/functions/ad-autopilot/contentAd.ts'
 import { judge, DEFAULT_SETTINGS } from '../supabase/functions/ad-autopilot/rules.ts'
@@ -80,4 +81,17 @@ test('자동 운영 증액: 광고 세트에 예산이 있는 캠페인도 하�
   const a = { id: 'a', name: 'a', status: 'ACTIVE', daily_budget: 20000 }
   assert.equal(judge('2026-12-22', [a], days, s, 0)[0].kind, 'scale_up')
   assert.equal(judge('2026-12-22', [a, { id: 'b', name: 'b', status: 'ACTIVE', daily_budget: null, other_daily: 39000 }], days, s, 0).length, 0)
+})
+
+test('네이버 하루치: 캠페인 예산 → 없으면 광고그룹 합 → 하나라도 끝이 없으면 null', () => {
+  const c = { nccCampaignId: 'c', name: 'n' }
+  assert.equal(naverDaily({ ...c, useDailyBudget: true, dailyBudget: 15000 }, []), 15000)
+  assert.equal(naverDaily(c, [{ useDailyBudget: true, dailyBudget: 5000 }, { useDailyBudget: true, dailyBudget: 7000 }, { userLock: true }]), 12000)
+  assert.equal(naverDaily(c, [{ useDailyBudget: true, dailyBudget: 5000 }, {}]), null)
+  assert.equal(naverCounts({ ...c, status: 'PAUSED' }), true)
+  assert.equal(naverCounts({ ...c, userLock: true }), false)
+})
+test('네이버 기간은 7일씩 빠짐없이', () => {
+  assert.deepEqual(weeks('2026-12-01', '2026-12-16'), [{ since: '2026-12-01', until: '2026-12-07' }, { since: '2026-12-08', until: '2026-12-14' }, { since: '2026-12-15', until: '2026-12-16' }])
+  assert.deepEqual(weeks('2026-12-01', '2026-12-01'), [{ since: '2026-12-01', until: '2026-12-01' }])
 })

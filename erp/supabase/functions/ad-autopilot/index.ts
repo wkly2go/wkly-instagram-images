@@ -7,7 +7,7 @@
 //  - 2단계: 소재(광고) 피로 멈춤(마지막 소재는 안 멈춤) · 실행 7일 뒤 효과 확인(effect) → 화면 '규칙 성적표'.
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.117.3'
 import { canExecute, evaluate, fatigue, judge, KIND_LABEL, leadsOf, type AdDay, type AutopilotSettings, type InsightDay, type MetaAd, type MetaCampaign, type Proposal } from './rules.ts'
-import { naverCampaign, naverClient, naverDays, NaverError } from './naver.ts'
+import { naverCampaign, naverClient, naverCounts, naverDaily, naverDays, NaverError } from './naver.ts'
 import { buildMetaSpec, launchProblem, metaProblems, type CampaignDoc, type MetaIds } from './metaCreate.ts'
 import { campaignDaily, contentAdProblem, contentAdSpec, liveDaily, monthProblem, shortcode, type AdMedia, type ContentAd, type RawAdset, type RawBudget } from './contentAd.ts'
 
@@ -309,10 +309,23 @@ async function draftRow(id: string) {
 }
 const saveDraft = (id: string, v: Record<string, unknown>) => sb.from('ad_meta_drafts').upsert({ campaign_id: id, ...v, updated_at: new Date().toISOString() })
 
-/** 지금 켜진 광고의 하루 합계 — 받아 둔 표가 아니라 메타의 지금 값 (광고 세트 예산 · 총예산 포함) + 네이버 */
-async function activeDailyNow(tk: string, acct: string): Promise<number> {
-  const [campaigns, adsets, nv] = await Promise.all([liveCampaigns(tk, acct), liveAdsets(tk, acct), sb.from('ad_naver_campaigns').select('daily_budget').eq('user_lock', false).eq('use_daily_budget', true)])
-  return liveDaily(campaigns, adsets) + (nv.data ?? []).reduce((n, x) => n + (x.daily_budget ?? 0), 0)
+/** 네이버의 지금 하루 예산 합계와 이번 달 비용 — 연결 전이면 0. 연결했는데 못 읽으면 오류(한도를 모른 채 켜지 않음) */
+async function naverNow(s: Settings, today: string): Promise<{ daily: number; spent: number }> {
+  if (!s.naver_customer_id || !(await naverKeys())) return { daily: 0, spent: 0 }
+  const nv = await naver(s)
+  const all = (await nv.campaigns()) ?? []
+  let daily = 0
+  for (const c of all.filter(naverCounts)) {
+    const d = naverDaily(c, c.useDailyBudget && c.dailyBudget ? [] : (await nv.groups(c.nccCampaignId)) ?? [])
+    if (d == null) throw new Fail(`네이버 캠페인 '${c.name}'에 하루 예산이 없어 한도를 확인할 수 없습니다. 네이버 광고에서 하루 예산을 정하거나 캠페인을 꺼 주세요.`, 409)
+    daily += d
+  }
+  return { daily, spent: all.length ? await nv.spend(all.map(c => c.nccCampaignId), `${today.slice(0, 8)}01`, today) : 0 }
+}
+/** 지금 켜진 광고의 하루 합계 — 받아 둔 표가 아니라 메타의 지금 값 (광고 세트 예산 · 총예산 포함) */
+async function metaDailyNow(tk: string, acct: string): Promise<number> {
+  const [campaigns, adsets] = await Promise.all([liveCampaigns(tk, acct), liveAdsets(tk, acct)])
+  return liveDaily(campaigns, adsets)
 }
 async function imageHash(tk: string, acct: string, bucket: string, f: { path: string; name: string }): Promise<string> {
   const d = await sb.storage.from(bucket).download(f.path)
@@ -375,7 +388,8 @@ async function metaSwitch(id: string, on: boolean, me: string) {
     if (d.status === '켜짐') throw new Fail('이미 켜져 있습니다.', 409)
     const s = await settings()
     if (!s.meta_account_id) throw new Fail('메타 광고 계정 번호를 먼저 넣어 주세요.', 409)
-    const activeDaily = await activeDailyNow(tk, s.meta_account_id)
+    const [md, nv] = await Promise.all([metaDailyNow(tk, s.meta_account_id), naverNow(s, kstToday())])
+    const activeDaily = md + nv.daily
     const p = launchProblem(s.daily_cap, activeDaily, d.daily_budget, s.kill_switch)
     if (p) throw new Fail(p, 409)
     for (const obj of [d.meta_ad_id, d.meta_adset_id, d.meta_campaign_id]) await meta(tk, obj, { status: 'ACTIVE' }, 'POST')
@@ -475,8 +489,9 @@ async function contentSwitch(id: string, on: boolean, me: string) {
   const s = await settings()
   if (!s.meta_account_id) throw new Fail('메타 광고 계정 번호를 먼저 넣어 주세요.', 409)
   // 광고 관리자에서 예산을 바꿨을 수 있어 이 광고도 메타의 지금 값으로
-  const [active, spent, mine] = await Promise.all([activeDailyNow(tk, s.meta_account_id), monthSpend(tk, s.meta_account_id), meta<RawBudget>(tk, a.meta_adset_id, { fields: 'status,daily_budget,lifetime_budget,budget_remaining,end_time' })])
+  const [md, ms, nv, mine] = await Promise.all([metaDailyNow(tk, s.meta_account_id), monthSpend(tk, s.meta_account_id), naverNow(s, today), meta<RawBudget>(tk, a.meta_adset_id, { fields: 'status,daily_budget,lifetime_budget,budget_remaining,end_time' })])
   const daily = campaignDaily({ status: 'ACTIVE' }, [{ ...mine, status: 'ACTIVE', campaign_id: a.meta_campaign_id }])
+  const active = md + nv.daily, spent = ms + nv.spent
   const p = launchProblem(s.daily_cap, active, daily, s.kill_switch) ?? monthProblem(s.monthly_cap, spent, active, { daily, start: a.start_date, end: a.end_date }, today)
   if (p) throw new Fail(p, 409)
   // 캠페인을 맨 나중에 — 앞에서 실패하면 돈이 나가지 않음
