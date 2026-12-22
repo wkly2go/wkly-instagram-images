@@ -99,9 +99,10 @@ def stamp(desk, frame):
     desk.put(frame, np.sin(TAU * (48 * t + 100 * (1 - np.exp(-30 * t)) / 30)) * np.exp(-9 * t) + .35 * desk.noise(t, 600, 5000) * np.exp(-60 * t), .5)
 
 
-def tick(desk, frame, i):
-    t = clock(.03)
-    desk.put(frame, desk.noise(t, 2200 + 500 * (i % 3), 9000) * np.exp(-240 * t), .085, (i % 5 - 2) * .1)
+def pop(desk, frame, i):
+    """큰 글자가 튀어나오는 소리: 위로 휘는 짧은 뽁"""
+    t = clock(.13)
+    desk.put(frame - 1, np.sin(TAU * (420 + 60 * (i % 4)) * (t + 2.6 * t * t)) * np.exp(-30 * t) * (1 - np.exp(-900 * t)), .2, (i % 3 - 1) * .2)
 
 
 def master_voice(x):

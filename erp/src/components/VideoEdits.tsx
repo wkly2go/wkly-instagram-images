@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Clapperboard, Download, RefreshCw, RotateCcw, X } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
 import { dateTimeLabel } from '../lib/date'
-import { VIDEO_SECONDS, VIDEO_TEMPLATES, folderLabel, folderMismatch, roleLabel, scriptOf, scriptProblem, scriptSeconds, videoInputProblem, videoMadeLine, workerState, type VideoEditInput, type VideoEditJob, type VideoPlan, type VideoSourceFolder } from '../lib/videoEditsApi'
+import { VIDEO_SECONDS, VIDEO_TEMPLATES, folderLabel, failHelp, folderMismatch, roleLabel, scriptOf, scriptProblem, scriptSeconds, videoInputProblem, videoMadeLine, workerState, type VideoEditInput, type VideoEditJob, type VideoPlan, type VideoSourceFolder } from '../lib/videoEditsApi'
 import { Button, SectionHead } from './ui'
 import './VideoEdits.css'
 
@@ -50,7 +50,7 @@ export function VideoEdits() {
     } catch (e) { toast(e instanceof Error ? e.message : '요청하지 못했습니다.') } finally { setBusy(false) }
   }
   const again = (job: VideoEditJob) => {
-    setForm({ title: job.title, source_folder: job.source_folder, template: job.template, instructions: '', target_seconds: VIDEO_SECONDS.includes(job.target_seconds) ? job.target_seconds : 20, review_script: true, parent_id: job.status === '완료' ? job.id : null })
+    setForm({ title: job.title, source_folder: job.source_folder, template: job.template, instructions: '', target_seconds: VIDEO_SECONDS.includes(job.target_seconds) ? job.target_seconds : 30, review_script: true, parent_id: job.status === '완료' ? job.id : null })
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
@@ -150,7 +150,7 @@ function JobRow({ job, open, mine, onToggle, onAgain, onCancel }: { job: VideoEd
       {open && <div className="ve-job-body">
         <p className="ve-meta">촬영 폴더: {l.parent ? `${l.parent} › ` : ''}{l.name}</p>
         {job.instructions && <p className="ve-meta">지시: {job.instructions}</p>}
-        {job.status === '실패' && <p className="ve-error">실패한 이유: {job.error ?? '알 수 없음'}</p>}
+        {job.status === '실패' && <div role="alert"><p className="ve-error">{failHelp(job.error).why}</p><p className="ve-meta">{failHelp(job.error).todo}</p></div>}
         {job.status === '편집 중' && <p className="ve-meta">맥이 편집하고 있습니다. 원본을 내려받고 목소리를 녹음하느라 십여 분 걸립니다.</p>}
         {job.status === '멘트 확인' && job.plan && <Script key={job.id} job={job} plan={job.plan} />}
         {job.status === '완료' && <>
@@ -186,6 +186,7 @@ function Script({ job, plan }: { job: VideoEditJob; plan: VideoPlan }) {
   return (
     <div className="ve-script">
       <p className="ve-meta">AI 가 영상을 보고 쓴 멘트입니다. 사실과 다른 곳이 없는지 보고 고쳐 주세요. 공간 소개는 비우면 그 장면이 빠집니다.</p>
+      {plan.intro?.say && <p className="ve-meta">여는 화면에서는 "이 팝업 뭐지? 더위클리! {plan.intro.say}", 닫는 화면에서는 "팝업 갈 땐? 더위클리!"라고 말합니다.</p>}
       {plan.intro && <div className="ve-field"><span>여는 화면 안내 줄</span>
         {[0, 1, 2].map(i => <input key={i} aria-label={`안내 줄 ${i + 1}`} maxLength={30} value={script.lines[i] ?? ''} onChange={e => setScript({ ...script, lines: [0, 1, 2].map(n => (n === i ? e.target.value : script.lines[n] ?? '')) })} />)}
       </div>}

@@ -1,8 +1,9 @@
 """편집 지시서(plan.json) + 촬영 원본 → 릴스 한 편.
   python -m reel.make plan.json out.mp4 [--preview preview.mp4]
 plan.json: {place, title, clips:[경로], voice:[wav 또는 null], music:true,
-            intro:{name, tags:[볼거리 이름], lines:[안내 줄], shots:[…]} (없으면 여는 화면 없음), outro:true (노란 끝 화면),
-            blocks:[{role, label, say, facts:[[이름, 값]], shots:[{clip,start,seconds,people,focus}]}]}
+            extra_voice:{name} (여는 화면에서 이름 부르는 말 wav),
+            intro:{name, say, tags:[볼거리 이름], lines:[안내 줄], shots:[…]} (없으면 여는 화면 없음), outro:true (노란 끝 화면),
+            blocks:[{role, label, say, hits:[크게 나올 낱말], facts:[[이름, 값]], shots:[{clip,start,seconds,people,focus}]}]}
             role: open 시작 멘트 · brand 브랜드 소개 · space 공간 소개 · close 마지막 멘트
 컷은 박자에 맞추고, 글은 말에 맞춘다. 목소리가 없으면 읽는 속도로 길이를 잡는다."""
 import argparse
@@ -14,14 +15,13 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from . import look, motion, sound
+from . import kinetic, look, motion, sound
 from .look import FPS, H, W
 from .shots import FFMPEG, FaceBlur, frames_of, probe
 
 FPB = 14               # 한 박자 = 14프레임 (분당 128.6박)
 MIN_BEATS = 2          # 한 컷의 가장 짧은 길이 (0.93초)
-SLIDE = 7              # 장이 바뀔 때 미는 프레임 수
-VOICE_LEAD = 3
+SLIDE = 7              # 볼거리가 바뀔 때 미는 프레임 수
 
 
 def split_beats(total, wants):
@@ -37,128 +37,154 @@ def split_beats(total, wants):
     return out
 
 
+def share(total, wants, pin=0):
+    """컷 길이 나누기. pin(둘째 문장이 시작되는 박자)이 있으면 컷 하나를 거기서 바꾼다 (말하는 것과 보이는 것이 같게)"""
+    n, whole = min(len(wants), max(1, total // MIN_BEATS)), sum(wants)
+    fits = [m for m in range(1, n) if pin >= m * MIN_BEATS and total - pin >= (n - m) * MIN_BEATS]
+    if not pin or not fits:
+        return split_beats(total, wants)
+    m = min(fits, key=lambda m: abs(sum(wants[:m]) / whole * total - pin))
+    return split_beats(pin, wants[:m]) + split_beats(total - pin, wants[m:n])
+
+
+def signature():
+    """여닫는 화면에서 늘 하는 두 마디"""
+    return {k: sound.load(look.HERE / 'voice' / f'{k}.wav', True) for k in ('intro', 'outro')}
+
+
 def role_of(plan, i):
     return plan['blocks'][i].get('role') or ('open' if not i else 'close' if i == len(plan['blocks']) - 1 else 'space')
 
 
-def timeline(plan, voices, durations):
+def spoken(say, wave, rest=0.0):
+    """말의 길이(초)와 낱말마다 시작하는 때. 목소리가 없으면 읽는 속도로 잡는다"""
+    if wave is not None:
+        seconds = len(wave) / sound.RATE
+    else:
+        seconds = look.syllables(say) / 6.0 if say else rest
+    return seconds, kinetic.word_times(say, seconds, wave, sound.RATE) if say else []
+
+
+def intro_cues(plan, voices):
+    """여는 화면의 때: 물음 → 더위클리 → 표지"""
+    ask, words = spoken(motion.INTRO_SAY, voices.get('intro'))
+    name, _ = spoken(plan['intro'].get('say') or '', voices.get('name'))
+    burst = 2 + round(words[-1][1] * FPS)
+    cover = 2 + round(ask * FPS) + 5
+    total = -(-(cover + max(48, round(name * FPS) + 14)) // FPB) * FPB
+    return dict(ask=[(w, 2 + round(t * FPS)) for w, t in words[:-1]], burst=burst, cover=cover, total=total, voices=[(2, 'intro'), (cover + 1, 'name')])
+
+
+def outro_cues(voices):
+    length, words = spoken(motion.OUTRO_SAY, voices.get('outro'))
+    burst, lock = 5 + round(words[-1][1] * FPS), 5 + round(length * FPS) + 8
+    return dict(ask=[(w, 5 + round(t * FPS)) for w, t in words[:-1]], burst=burst, lock=lock, total=-(-(lock + 48) // FPB) * FPB, voices=[(5, 'outro')])
+
+
+CHAPTERS = {'brand': ('브랜드 소개', kinetic.YELLOW, kinetic.BLACK), 'space': ('공간 소개', kinetic.PURPLE, kinetic.WHITE), 'close': ('마지막으로', kinetic.YELLOW, kinetic.BLACK)}
+
+
+def timeline(plan, voices, durations, extra):
     """블록 · 컷 · 글의 시작과 끝을 프레임으로 정한다"""
     at, blocks, turn = 0, [], 0
     last = len(plan['blocks']) - 1
-    lead = motion.INTRO_BEATS if plan.get('intro') else 0
+    seen = set()
 
-    def cut(picks, beats, start):
-        """컷마다 길이를 나누고, 원본이 짧으면 조금 느리게 한다"""
+    def cut(picks, frames, start, pin=0):
+        """컷마다 길이를 박자로 나누고, 원본이 짧으면 조금 느리게 한다"""
         nonlocal turn
-        shots = []
+        shots, beats, spare = [], frames // FPB, frames % FPB
         picks = [s for s in picks if 0 <= s['clip'] < len(durations)]
-        for want, n in zip(picks, split_beats(beats, [max(.5, float(s.get('seconds') or 2)) for s in picks])):
-            frames, length = n * FPB, durations[want['clip']]
-            need = frames / FPS
+        for n, (want, size) in enumerate(zip(picks, share(beats, [max(.5, float(s.get('seconds') or 2)) for s in picks], pin))):
+            count, length = size * FPB + (0 if n else spare), durations[want['clip']]
+            need = count / FPS
             speed = float(np.clip(length / (need + .1), .6, 1.0))
             begin = float(np.clip(want.get('start') or 0, 0, max(0, length - need * speed - .05)))
-            shots.append(dict(clip=want['clip'], start=begin, frames=frames, speed=speed, at=start, people=bool(want.get('people')),
-                              focus=float(np.clip(want.get('focus', .5), 0, 1)), push=.045 if turn % 2 == 0 else -.045))
-            start += frames
+            shots.append(dict(clip=want['clip'], start=begin, frames=count, speed=speed, at=start, people=bool(want.get('people')),
+                              focus=float(np.clip(want.get('focus', .5), 0, 1)), push=.09 if turn % 2 == 0 else -.09,
+                              # 긴 컷은 가운데 박자에서 한 번 확 다가간다
+                              jump=count // FPB // 2 * FPB if count >= 4 * FPB else 0))
+            start += count
             turn += 1
         return shots, start
 
-    if lead:
-        shots, at = cut(plan['intro']['shots'], lead, 0)
-        blocks.append(dict(role='intro', start=0, end=at, shots=shots, says=[], label='', facts=[], voice_at=0))
+    if plan.get('intro'):
+        cues = intro_cues(plan, extra)
+        shots, at = cut((plan['intro']['shots'] * 4)[:max(2, min(4, len(plan['intro']['shots'])))], cues['total'], 0)
+        blocks.append(dict(role='intro', start=0, end=at, shots=shots, says=[], cues=cues, chapter=None, tag=None, facts=None))
+    spaces = [i for i in range(last + 1) if role_of(plan, i) == 'space' and plan['blocks'][i].get('label')]
     for i, block in enumerate(plan['blocks']):
-        if voices[i] is not None:
-            spoken = round(len(voices[i]) / sound.SAMPLE)
-        else:
-            spoken = round((look.syllables(block['say']) / 6.0 if block['say'] else float(block.get('seconds') or 4)) * FPS)
-        beats = max(4, -(-(spoken + VOICE_LEAD + (9 if i < last else 16)) // FPB))
+        role, wave = role_of(plan, i), voices[i]
+        seconds, words = spoken(block['say'], wave, float(block.get('seconds') or 4))
+        chapter = None
+        if role in CHAPTERS and role not in seen and block['say']:
+            title, back, ink = CHAPTERS[role]
+            sub = {'brand': block.get('label') or plan['title'], 'space': f'볼거리 {len(spaces)}가지' if len(spaces) > 1 else block.get('label') or plan['title'], 'close': '언제, 어디서?' if block.get('facts') else plan['title']}[role]
+            chapter = kinetic.Chapter(title, sub, back, ink)
+        seen.add(role)
+        lead = kinetic.CHAPTER_LEAD if chapter else 4
+        beats = max(4, -(-(lead + round(seconds * FPS) + (6 if i < last else 12)) // FPB))
         if not i:
             beats = max(beats, MIN_BEATS * min(3, len(block['shots'])))     # 여는 말은 짧아도 컷 세 개는 보이게
-        if i == last:
-            beats += -(at // FPB + beats + (motion.OUTRO_BEATS if plan.get('outro') else 0)) % 4
-        shots, start = cut(block['shots'], beats, at)
-        lines, pos = look.phrases(block['say']), at + VOICE_LEAD
-        weight = sum(look.syllables(x) + 1.5 for x in lines)
+        turns = [t for (w, _), (_, t) in zip(words, words[1:]) if w[-1] in '.!?…']
+        shots, end = cut(block['shots'], beats * FPB, at, round((lead + turns[0] * FPS) / FPB) if turns else 0)
+        times = [(w, at + lead + round(t * FPS)) for w, t in words]
+        parts = [[times[j] for j in part] for part in kinetic.chunks(block['say'])] if words else []
         says = []
-        for x in lines:
-            end = pos + spoken * (look.syllables(x) + 1.5) / weight
-            says.append(dict(text=x, start=round(pos), end=round(end)))
-            pos = end
-        for a, b in zip(says, says[1:]):
-            a['end'] = b['start']
-        if says:
-            says[-1]['end'] = start
-        blocks.append(dict(role=role_of(plan, i), start=at, end=start, shots=shots, says=says, label=block.get('label') or '', facts=block.get('facts') or [], voice_at=at + VOICE_LEAD))
-        at = start
+        for n, part in enumerate(parts):
+            stop = parts[n + 1][0][1] - 1 if n + 1 < len(parts) else end
+            says.append(kinetic.Caption(part, part[0][1], stop, block.get('hits') or [], len(blocks) + n, 1.25 if role == 'open' else 1.0))
+        tag = None
+        if role == 'space' and i in spaces:
+            tag = kinetic.Tag(spaces.index(i) + 1, len(spaces), block['label'])
+        elif role == 'brand' and block.get('label'):
+            tag = kinetic.Tag(0, 0, block['label'])
+        facts = kinetic.Facts(block['facts'], [at + lead + 14 + 9 * n for n in range(3)]) if block.get('facts') else None
+        blocks.append(dict(role=role, start=at, end=end, shots=shots, says=says, voice_at=at + lead, chapter=chapter, tag=tag, facts=facts, label=block.get('label') or ''))
+        at = end
     if plan.get('outro'):
-        blocks.append(dict(role='outro', start=at, end=at + motion.OUTRO_BEATS * FPB, shots=[], says=[], label='', facts=[], voice_at=at))
-        at += motion.OUTRO_BEATS * FPB
+        cues = outro_cues(extra)
+        # 마지막 컷이 뒤에서 계속 움직이도록 끝 화면에도 컷을 하나 둔다
+        shots, _ = cut([dict((plan.get('intro') or plan['blocks'][0])['shots'][0], seconds=9)], -(-cues['burst'] // FPB + -1) * FPB, at)
+        blocks.append(dict(role='outro', start=at, end=at + cues['total'], shots=shots, says=[], cues=cues, chapter=None, tag=None, facts=None))
+        at += cues['total']
     return blocks, at
 
 
-def lettering(plan, blocks):
-    """블록마다 머리글 · 제목 · 본문 글 층을 미리 그린다"""
-    count = 0
-    for b in blocks:
-        b['kicker'] = b['title'] = None
-        ends = b['role'] in ('open', 'close')
-        if b['role'] in ('intro', 'outro') or not ends and not b['label']:
-            continue
-        count += b['role'] == 'space'
-        title = plan['title'] if ends else b['label'] if b['role'] == 'brand' else f'{count:02} {b["label"]}'
-        kicker = {'open': plan['place'], 'brand': 'BRAND', 'close': 'VENUE' if b['facts'] else plan['place']}.get(b['role'], f'POPUP ITEM · {b["label"]}')
-        face = look.fit(title, look.title_font, 84 if ends else 80, look.MAX_TEXT, 48)
-        b['kicker'] = look.Layer(kicker, look.fit(kicker, look.body_font, 36, look.MAX_TEXT, 24), look.LEFT, look.KICKER_Y - 8)
-        b['title'] = look.Layer(title, face, look.LEFT, look.TITLE_Y + 40 - face.size // 2)
-        face = look.font('Pretendard-ExtraBold.woff2', 36)
-        b['rows'] = [(look.Layer(k, face, look.LEFT, 1492 + 54 * n), look.Layer(v, face, look.LEFT + 130, 1492 + 54 * n)) for n, (k, v) in enumerate(b['facts'][:3])]
-        for s in b['says']:
-            size = 46
-            while size > 34 and len(look.wrap(s['text'], look.body_font(size))) > 2:
-                size -= 2
-            face = look.body_font(size)
-            s['layers'] = [look.Layer(line, face, look.LEFT, look.BODY_Y + j * look.BODY_STEP) for j, line in enumerate(look.wrap(s['text'], face))]
-
-
-def write_text(frame, f, b):
-    t = f - b['start']
-    if b['title']:
-        b['kicker'].draw(frame, t * 1.8)
-        b['title'].draw(frame, (t - 2) / 1.6)
-        for n, row in enumerate(b['rows']):
-            for layer in row:
-                layer.draw(frame, (t - 14 - 7 * n) * 1.4)
-    for s in b['says']:
-        if s['start'] <= f < s['end']:
-            shown = (f - s['start'] + 1) * max(1.0, len(s['text']) / max(6, (s['end'] - s['start']) * .55))
-            for layer in s['layers']:
-                layer.draw(frame, shown)
-                shown -= len(layer.text)
-
-
-def dress(frame, f, b, opener):
+def dress(frame, f, b, ends):
     """한 프레임 위에 글과 움직임을 얹는다"""
-    if b['role'] == 'intro':
-        opener.draw(frame, f - b['start'], b['end'] - b['start'])
+    t = f - b['start']
+    if b['role'] in ends:
+        ends[b['role']].draw(frame, t)
         return
-    look.base(frame)
-    write_text(frame, f, b)
-    if b['role'] == 'outro':
-        motion.outro(frame, f - b['start'], b['end'] - b['start'])
+    clean = frame.copy() if any(s.slot is None and f >= s.start - 2 for s in b['says']) else None
+    look.base(frame, f)
+    if b['tag']:
+        b['tag'].draw(frame, t - (kinetic.CHAPTER - 10 if b['chapter'] else 3))
+    if b['facts']:
+        b['facts'].draw(frame, f)
+    last = None
+    for s in b['says']:
+        if s.slot is None and clean is not None and f >= s.start - 2:
+            s.place(clean, last, (2,) if b['facts'] else ())
+        last = s.slot
+        if s.start - 2 <= f < s.end:
+            s.draw(frame, f)
+    if b['chapter'] and t < kinetic.CHAPTER + 4:
+        b['chapter'].draw(frame, t)
 
 
 def picture(plan, blocks):
     faces = FaceBlur() if any(s['people'] for b in blocks for s in b['shots']) else None
     tail = None
     for i, b in enumerate(blocks):
-        if b['role'] == 'outro':
-            for f in range(b['start'], b['end']):
-                yield f, b, tail.copy()
-            continue
-        side = 1 if i % 2 else -1
+        side, f = 1 if i % 2 else -1, b['start']
         for j, shot in enumerate(b['shots']):
             for k, frame in enumerate(frames_of(plan['clips'][shot['clip']], shot, faces)):
-                if tail is not None and not j and k < SLIDE:
+                f = shot['at'] + k
+                if f >= b['end']:
+                    break
+                if tail is not None and not j and k < SLIDE and not b['chapter']:
                     x = 1 - (1 - (k + 1) / (SLIDE + 1)) ** 3
                     cut = round(W * x)
                     joined = np.empty_like(frame)
@@ -169,38 +195,54 @@ def picture(plan, blocks):
                     blur = round(70 * (1 - x)) | 1
                     out = cv2.blur(joined, (blur, 1)) if blur > 3 else joined
                 else:
-                    out = frame
+                    out = tail if b['chapter'] and tail is not None and k < 7 else frame
                 clean = frame
-                yield shot['at'] + k, b, out.copy()
+                yield f, b, out.copy()
         tail = clean
+        for f in range(f + 1, b['end']):
+            yield f, b, tail.copy()
 
 
-def soundtrack(path, blocks, total, voices, with_music):
+def soundtrack(path, blocks, total, voices, extra, with_music):
     fx = sound.Desk(total, 77)
+    said = []
     for i, b in enumerate(blocks):
-        if b['role'] == 'intro':
-            for f, note in ((1, 69), (6, 76)):
-                sound.knock(fx, f, note, True)
-            sound.whoosh(fx, 9, 1)
-            sound.stamp(fx, 19)
-            sound.whoosh(fx, 24, -1)
-            sound.knock(fx, 57, 88, False)
-            continue
-        if i:
-            sound.whoosh(fx, b['start'], 1 if i % 2 else -1)
-        if b['role'] == 'outro':
-            sound.stamp(fx, b['start'] + 9)
+        at = b['start']
+        if b['role'] in ('intro', 'outro'):
+            c = b['cues']
+            for n, (_, f) in enumerate(c['ask']):
+                sound.pop(fx, at + f, n)
+            sound.stamp(fx, at + c['burst'])
+            sound.whoosh(fx, at + c['burst'], 1)
             for n, note in enumerate((69, 73, 76, 81)):
-                sound.knock(fx, b['start'] + 9 + n * 2, note, False)
+                sound.knock(fx, at + c['burst'] + 3 + n * 2, note, False)
+            later = at + c.get('cover', c.get('lock', 0))
+            sound.whoosh(fx, later, -1)
+            sound.stamp(fx, later + 24 if b['role'] == 'intro' else later + 5)
+            if b['role'] == 'intro':
+                sound.knock(fx, later + 45, 88, False)
+            said += [(at + f, extra[key]) for f, key in c['voices'] if extra.get(key) is not None]
             continue
-        sound.knock(fx, b['start'] + 2, (69, 73, 76, 81)[i % 4], True)
-        for j in range(0, min(len(b['title'].text), 14) if b['title'] else 0, 2):
-            sound.tick(fx, b['start'] + 3 + j * 1.6, j)
+        if b['chapter']:
+            sound.whoosh(fx, at + 2, 1)
+            sound.stamp(fx, at + 5)
+            sound.whoosh(fx, at + kinetic.CHAPTER - 6, -1)
+        elif i:
+            sound.whoosh(fx, at, 1 if i % 2 else -1)
+            sound.knock(fx, at + 2, (69, 73, 76, 81)[i % 4], True)
+        for n, s in enumerate(b['says']):
+            for f in s.heavy:
+                sound.pop(fx, f, n)
+        for f in b['facts'].starts[:len(b['facts'].rows)] if b['facts'] else ():
+            sound.knock(fx, f + 4, 76, False)
         for shot in b['shots'][1:]:
             sound.knock(fx, shot['at'], 64, False)
-    # 드럼은 여는 화면이 끝나면서 들어오고, 끝 화면(없으면 마지막 멘트)에서 빠진다
-    bed = sound.music(total, FPB, blocks[1]['start'] // FPB if blocks[0]['role'] == 'intro' else 2, blocks[-1]['start'] // FPB + (0 if blocks[-1]['role'] == 'outro' else 2)) if with_music else None
-    sound.mix(path, total, bed, fx.out, [(b['voice_at'], v) for b, v in zip([b for b in blocks if b['role'] not in ('intro', 'outro')], voices) if v is not None])
+    spoken_blocks = [b for b in blocks if b['role'] not in ('intro', 'outro')]
+    said += [(b['voice_at'], v) for b, v in zip(spoken_blocks, voices) if v is not None]
+    # 드럼은 '더위클리!'와 함께 들어와 끝 화면까지 간다
+    first, end = blocks[0], blocks[-1]
+    bed = sound.music(total, FPB, first['cues']['burst'] // FPB if first['role'] == 'intro' else 2, (end['start'] + end['cues']['lock']) // FPB + 1 if end['role'] == 'outro' else end['start'] // FPB + 2) if with_music else None
+    sound.mix(path, total, bed, fx.out, said)
 
 
 def loudness(src, dst):
@@ -209,20 +251,26 @@ def loudness(src, dst):
 
 def make(plan, out, preview=None):
     voices = [sound.load(v, plan.get('voice_ready', False)) if v else None for v in (plan.get('voice') or [None] * len(plan['blocks']))]
+    extra = {k: sound.load(v, plan.get('voice_ready', False)) for k, v in (plan.get('extra_voice') or {}).items() if v}
+    if any(v is not None for v in voices):
+        extra = {**signature(), **extra}
     durations = [probe(c) for c in plan['clips']]
-    blocks, total = timeline(plan, voices, durations)
-    lettering(plan, blocks)
-    opener = motion.Intro(plan['intro'].get('name') or plan['title'], plan['intro'].get('tags') or [], plan['intro'].get('lines') or []) if plan.get('intro') else None
+    blocks, total = timeline(plan, voices, durations, extra)
+    ends = {}
+    if plan.get('intro'):
+        ends['intro'] = motion.Intro(plan['intro'].get('name') or plan['title'], plan['intro'].get('tags') or [], plan['intro'].get('lines') or [], blocks[0]['cues'])
+    if plan.get('outro'):
+        ends['outro'] = motion.Outro(blocks[-1]['cues'])
     with tempfile.TemporaryDirectory() as tmp:
         raw, wav = Path(tmp) / 'raw.wav', Path(tmp) / 'mix.wav'
-        soundtrack(raw, blocks, total, voices, plan.get('music', True))
+        soundtrack(raw, blocks, total, voices, extra, plan.get('music', True))
         loudness(raw, wav)
         cmd = [FFMPEG, '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-', '-i', str(wav),
                '-c:v', 'libx264', '-preset', 'medium', '-crf', '17', '-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
                '-vf', 'scale=out_color_matrix=bt709:out_range=tv', '-c:a', 'aac', '-b:a', '256k', '-t', f'{total / FPS:.3f}', '-movflags', '+faststart', str(out)]
         with sp.Popen(cmd, stdin=sp.PIPE) as proc:
             for f, b, frame in picture(plan, blocks):
-                dress(frame, f, b, opener)
+                dress(frame, f, b, ends)
                 proc.stdin.write(frame.tobytes())
             proc.stdin.close()
             if proc.wait():
@@ -230,7 +278,7 @@ def make(plan, out, preview=None):
     if preview:
         sp.run([FFMPEG, '-v', 'error', '-y', '-i', str(out), '-vf', 'scale=720:1280', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '25', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', str(preview)], check=True, timeout=900)
     return dict(seconds=round(total / FPS, 1), cuts=sum(len(b['shots']) for b in blocks), clips=len({s['clip'] for b in blocks for s in b['shots']}),
-                voice=any(v is not None for v in voices), segments=[dict(clip=s['clip'] + 1, start=round(s['start'], 2), duration=round(s['frames'] / FPS, 2), caption=b['label'] if j == 0 else '')
+                voice=any(v is not None for v in voices), segments=[dict(clip=s['clip'] + 1, start=round(s['start'], 2), duration=round(s['frames'] / FPS, 2), caption=b.get('label', '') if j == 0 else '')
                                                                     for b in blocks for j, s in enumerate(b['shots'])])
 
 

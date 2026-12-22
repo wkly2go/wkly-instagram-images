@@ -75,11 +75,11 @@ def grade(sample):
     lum = sample @ np.float32([.299, .587, .114])
     lo, mid, hi = np.percentile(lum, [2, 50, 98])
     x = np.arange(256, dtype=np.float32)
-    gain = np.clip(236 / max(hi, 120), .95, 1.12)
+    gain = np.clip(244 / max(hi, 120), .97, 1.2)
     y = np.clip((x - min(lo, 18) * .7) * gain, 0, 255) / 255
-    gamma = np.clip(np.log(.44) / np.log(np.clip(mid * gain / 255, .12, .9)), .84, 1.1)
+    gamma = np.clip(np.log(.5) / np.log(np.clip(mid * gain / 255, .12, .9)), .68, 1.05)
     y = y ** gamma
-    y = y + .05 * (y - .5) * (1 - (2 * y - 1) ** 2) * 2
+    y = y + .12 * (y - .5) * (1 - (2 * y - 1) ** 2) * 2
     near = sample[(lum > 150) & (np.ptp(sample, axis=-1) < 40)]
     wb = np.ones(3)
     if len(near) > 200:
@@ -88,7 +88,7 @@ def grade(sample):
     return np.clip(np.stack([y * 255 * w for w in wb], axis=-1), 0, 255).astype(np.uint8).reshape(1, 256, 3)
 
 
-def vivid(frame, amount=1.03):
+def vivid(frame, amount=1.2):
     gray = cv2.cvtColor(cv2.cvtColor(frame, cv2.COLOR_RGB2GRAY), cv2.COLOR_GRAY2RGB)
     return cv2.addWeighted(frame, amount, gray, 1 - amount, 0)
 
@@ -124,7 +124,7 @@ def near(a, b):
 
 
 def frames_of(path, shot, faces=None):
-    """shot: start · frames · speed · focus · push(양수면 다가감, 음수면 물러남) · people"""
+    """shot: start · frames · speed · focus · push(양수면 다가감, 음수면 물러남) · people · jump(이 프레임에서 확 다가감)"""
     args = (path, shot['start'], shot['frames'], shot['speed'])
     small = list(decode(*args, SW, SH, shot['focus'], True))
     off = smooth(path_of(small))
@@ -138,7 +138,9 @@ def frames_of(path, shot, faces=None):
             lut = grade(src[::16, ::16].reshape(-1, 3).astype(np.float32))
         t = i / n
         t = t * t * (3 - 2 * t)
-        zoom = 1 + abs(push) * (t if push > 0 else 1 - t)
+        zoom = 1 + abs(push) * (t if push > 0 else 1 - t) + .07 * np.exp(-i / 3.2)
+        if shot.get('jump') and i >= shot['jump']:
+            zoom += .16 + .05 * np.exp(-(i - shot['jump']) / 3)
         dx, dy, da = off[i]
         m = cv2.getRotationMatrix2D((PW / 2, PH / 2), -np.degrees(da), zoom)
         m[:, 2] += (W - PW) / 2 + dx * PW / SW, (H - PH) / 2 + dy * PH / SH

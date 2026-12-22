@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { cleanReel, readAloud, rematch, ruleReel, spread, toRender } from '../tools/video-worker/reel-plan.mjs'
+import { cleanReel, readAloud, readLines, rematch, ruleReel, spread, toRender } from '../tools/video-worker/reel-plan.mjs'
 
 // 릴스 지시서 규칙 (2026-12-23 대표 '컨텐츠 제작소의 릴스 퀄리티가 너무 낮아')
 const clips = Array.from({ length: 6 }, (_, i) => ({ file: `/d/${i}.MOV`, duration: 4 + i }))
@@ -53,7 +53,8 @@ test('AI 를 못 쓸 때도 클립을 고르게 쓰고 목소리는 넣지 않�
   assert.equal(plan.voice, false)
   for (const s of shots) assert.ok(s.start >= 0 && s.start + s.seconds <= clips[s.clip - 1].duration + 0.02)
   const total = shots.reduce((a, s) => a + s.seconds, 0)
-  assert.ok(total > 15 && total < 25)
+  // 여닫는 화면 9초쯤을 더해 목표 길이가 된다
+  assert.ok(total > 12 && total < 18, String(total))
 })
 
 test('편집기에 넘길 때 클립 번호는 0부터', () => {
@@ -96,4 +97,23 @@ test('확인한 지시서: 폴더 순서가 바뀌어도 파일 이름으로 다
   assert.deepEqual(next.blocks[0].shots.map((s: { clip: number }) => s.clip), [6, 5])
   assert.equal(next.blocks[0].read, '삼층 가 봤어?')
   assert.equal(rematch(plan, clips.slice(0, 2), name), null)
+})
+
+test('여닫는 화면의 말을 함께 녹음하고, 편집기에 자리대로 넘긴다', () => {
+  const plan = cleanReel(good(), clips)!
+  const lines = readLines(plan)
+  assert.deepEqual(lines.slice(4), ['오늘은, 응원봉 팝업!'])
+  const r = toRender(plan, clips, lines.map((_: string, i: number) => `/v/${i}.wav`))
+  assert.deepEqual(r.voice, ['/v/0.wav', '/v/1.wav', '/v/2.wav', '/v/3.wav'])
+  assert.deepEqual(r.extra_voice, { name: '/v/4.wav' })
+  assert.deepEqual(toRender(plan, clips, null).extra_voice, { name: null })
+  // 설치할 때 그림 · 글꼴 · 녹음이 빠지면 맥에서 멈춘다
+  const install = readFileSync(new URL('../tools/video-worker/install.sh', import.meta.url), 'utf8')
+  for (const need of ['reel/lockup.png', 'Pretendard-Black.woff2', 'reel/voice/*.wav']) assert.ok(install.includes(need), need)
+})
+
+test('크게 나올 낱말은 대사에 있는 것만', () => {
+  const raw = good()
+  Object.assign(raw.blocks[2], { hits: ['화면', '없는 말', '!!'] })
+  assert.deepEqual(cleanReel(raw, clips)!.blocks[2].hits, ['화면'])
 })

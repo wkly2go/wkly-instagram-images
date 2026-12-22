@@ -9,7 +9,7 @@ export interface VideoPlan {
   /** 2026-12-23 새 편집 방식부터: 대사 · 목소리 · 내려받지 못한 파일 */
   blocks?: VideoPlanBlock[]; clips_used?: number; voice?: boolean; voice_note?: string; unread?: string[]
   /** 여는 화면 (2026-12-23) */
-  intro?: { name: string; tags?: string[]; lines?: string[] } | null
+  intro?: { name: string; say?: string; tags?: string[]; lines?: string[] } | null
 }
 export interface VideoEditJob {
   id: string; created_at: string; created_by: string | null; title: string; source_folder: string
@@ -27,7 +27,8 @@ export const VIDEO_TEMPLATES: { key: VideoTemplate; label: string; help: string 
   { key: 'walkthrough', label: '공간 걸어 보기', help: '입구에서 안쪽으로 흐름이 이어지게 보여 줍니다.' },
   { key: 'detail', label: '디테일', help: '소품 · 마감 · 굿즈를 가까이 찍은 장면 위주입니다.' },
 ]
-export const VIDEO_SECONDS = [20, 30, 45, 60]
+/** 여는 화면부터 닫는 화면까지 다 들어가야 해서 30초부터 */
+export const VIDEO_SECONDS = [30, 45, 60]
 const FACT_NAMES = ['주소', '기간', '운영']
 
 /** 작업 처리기가 5분 안에 다녀갔으면 켜져 있는 것으로 본다 */
@@ -63,8 +64,8 @@ export function scriptProblem(plan: VideoPlan, s: VideoScript): string | null {
   if (!blocks.some((b, i) => b.role === 'space' && s.says[i]?.trim())) return '공간 소개 멘트가 하나는 있어야 합니다.'
   return null
 }
-/** 말하는 길이 어림 (1초에 5.5자 · 여는 화면과 닫는 화면 5초) */
-export const scriptSeconds = (says: string[]) => Math.round(5 + says.reduce((a, t) => a + (t.trim() ? t.replace(/[^가-힣A-Za-z0-9]/g, '').length / 5.5 + 0.7 : 0), 0))
+/** 말하는 길이 어림 (1초에 5.5자 · 여닫는 화면과 장 화면 10초) */
+export const scriptSeconds = (says: string[]) => Math.round(10 + says.reduce((a, t) => a + (t.trim() ? t.replace(/[^가-힣A-Za-z0-9]/g, '').length / 5.5 + 0.7 : 0), 0))
 
 const words = (t: string) => t.normalize('NFC').toLowerCase().split(/[^0-9a-z가-힣]+/).filter(w => w.length > 1 && !/^(팝업|스토어|둘러보기|릴스|영상|원본|소개|빠른|편집본|\d+)$/.test(w))
 /** 제목과 고른 폴더가 서로 다른 팝업으로 보이면 알려 준다 (막지는 않음) */
@@ -81,6 +82,16 @@ export function videoMadeLine(plan: VideoPlan): string {
   if (plan.voice !== undefined) parts.push(plan.voice ? 'AI 목소리' : '목소리 없음')
   parts.push(plan.by === 'claude' ? 'AI 가 이야기와 장면을 정했습니다' : 'AI 를 쓰지 못해 고르게 나눠 이었습니다')
   return parts.join(' · ')
+}
+
+/** 실패한 이유를 쉬운 말로, 그리고 무엇을 하면 되는지 */
+export function failHelp(error: string | null): { why: string; todo: string } {
+  const e = error ?? ''
+  if (/내려받지 못|읽을 수 있는 영상이 없/.test(e)) return { why: /내려받지 못/.test(e) ? e : '촬영 영상을 드라이브에서 내려받지 못했습니다.', todo: '맥북에어가 켜져 있고 인터넷과 구글 드라이브가 연결됐는지 본 뒤 다시 요청을 눌러 주세요.' }
+  if (/폴더를 찾지 못|허용된 촬영 폴더/.test(e)) return { why: '고른 촬영 폴더를 드라이브에서 찾지 못했습니다. 이름이 바뀌었거나 옮겨졌을 수 있습니다.', todo: '다시 요청을 누르고 촬영 폴더를 새로 골라 주세요.' }
+  if (/영상 파일이 없/.test(e)) return { why: '고른 폴더에 영상이 없습니다.', todo: '영상을 넣은 뒤 다시 요청하거나 다른 폴더를 골라 주세요.' }
+  if (/영상이 바뀌었/.test(e)) return { why: '멘트를 확인하는 사이 촬영 폴더의 영상이 바뀌었습니다.', todo: '다시 요청을 눌러 주세요. 멘트는 새로 씁니다.' }
+  return { why: '영상을 만드는 중에 프로그램이 멈췄습니다.', todo: `다시 요청을 눌러 주세요. 또 실패하면 이 내용을 개발 쪽에 보내 주세요: ${e || '기록 없음'}` }
 }
 
 export function videoInputProblem(input: VideoEditInput): string | null {

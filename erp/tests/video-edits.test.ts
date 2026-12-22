@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { folderLabel, folderMismatch, roleLabel, scriptOf, scriptProblem, videoInputProblem, videoMadeLine, workerState } from '../src/lib/videoEdits.ts'
+import { failHelp, folderLabel, folderMismatch, roleLabel, scriptOf, scriptProblem, videoInputProblem, videoMadeLine, workerState } from '../src/lib/videoEdits.ts'
 
 // 영상 편집 요청 (2026-11-27): 인트라넷은 요청만 쌓고, 맥 작업 처리기가 열쇠로 정해진 함수만 부른다
 const sql = readFileSync(new URL('../supabase/migrations/20261127160000_video_edit_jobs.sql', import.meta.url), 'utf8')
@@ -85,4 +85,13 @@ test('멘트 확인 DB: 맥 함수는 열쇠를 먼저 보고, 팀원 함수는 
   assert.match(review, /agent_video_script_save[\s\S]*?begin\s+perform private\.video_worker_check\(p_token\)/)
   assert.match(review, /revoke all on function public\.video_script_confirm\(uuid, jsonb\) from public, anon/)
   assert.match(review, /if not public\.is_active_member\(\)/)
+})
+
+test('실패 안내: 기술 말 대신 이유와 할 일', () => {
+  assert.match(failHelp('읽을 수 있는 영상이 없습니다.').why, /드라이브에서 내려받지 못/)
+  assert.match(failHelp('촬영 영상 24개 중 20개를 드라이브에서 내려받지 못했습니다.').why, /24개 중 20개/)
+  assert.match(failHelp('폴더에 영상 파일이 없습니다.').why, /영상이 없습니다/)
+  assert.match(failHelp('드라이브에서 이 촬영 폴더를 찾지 못했습니다.').todo, /새로 골라/)
+  assert.match(failHelp('Segmentation fault').todo, /Segmentation fault/)
+  assert.ok(failHelp(null).todo)
 })

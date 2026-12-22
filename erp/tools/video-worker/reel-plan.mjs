@@ -33,11 +33,15 @@ function cleanShots(raw, clips, used) {
 
 const ORDER = { open: 0, brand: 1, space: 2, close: 3 }
 
+/** 크게 나올 낱말: 대사에 정말 있는 것만 */
+const cleanHits = (raw, say) => (Array.isArray(raw) ? raw : []).map(h => line(h, 10).replace(/[^0-9A-Za-z가-힣]/g, '')).filter(h => h && say.split(' ').some(w => w.replace(/[^0-9A-Za-z가-힣]/g, '').startsWith(h))).slice(0, 4)
+
 /** 여는 화면: 이름 · 볼거리 이름 · 안내 줄. 컷이 없으면 첫 블록의 컷을 빌린다 */
 function cleanIntro(raw, title, clips, borrowed) {
   const list = (v, n, size) => (Array.isArray(v) ? v : []).map(x => line(x, size)).filter(Boolean).slice(0, n)
   const shots = cleanShots(raw?.shots, clips, new Set()).slice(0, 2)
-  return { name: line(raw?.name, 12) || line(title, 12), tags: list(raw?.tags, 6, 7), lines: list(raw?.lines, 3, 30), shots: shots.length ? shots : borrowed.slice(0, 2) }
+  const name = line(raw?.name, 12) || line(title, 12), say = line(raw?.say, 26) || `오늘은, ${name}!`
+  return { name, say, read: line(raw?.read, 60) || readAloud(say), tags: list(raw?.tags, 6, 7), lines: list(raw?.lines, 3, 30), shots: shots.length ? shots : borrowed.slice(0, 2) }
 }
 
 export function cleanFacts(raw) {
@@ -69,6 +73,8 @@ export function rematch(plan, clips, name) {
   if (!blocks.length || blocks.some(b => !b.shots.length)) return null
   const intro = plan.intro && { ...plan.intro, shots: move(plan.intro.shots) }
   if (intro && !intro.shots.length) intro.shots = blocks[0].shots.slice(0, 2)
+  // 고친 멘트에 없는 낱말은 크게 나올 낱말에서 뺀다
+  for (const b of blocks) b.hits = cleanHits(b.hits, b.say ?? '')
   return { ...plan, blocks, intro }
 }
 
@@ -79,7 +85,7 @@ export function cleanReel(raw, clips) {
     const say = line(b?.say, 90), shots = cleanShots(b?.shots, clips, used)
     if (!say || !shots.length) continue
     if (!(b.role in ORDER)) return null
-    blocks.push({ role: b.role, label: line(b.label, b.role === 'brand' ? 18 : 14), say, read: line(b.read, 160) || readAloud(say), facts: b.role === 'close' ? cleanFacts(b.facts) : [], shots })
+    blocks.push({ role: b.role, label: line(b.label, b.role === 'brand' ? 18 : 14), say, read: line(b.read, 160) || readAloud(say), hits: cleanHits(b.hits, say), facts: b.role === 'close' ? cleanFacts(b.facts) : [], shots })
     if (blocks.length >= 12) break
   }
   const title = line(raw?.title, 18)
@@ -97,10 +103,10 @@ export function cleanReel(raw, clips) {
 
 /** AI 를 못 쓸 때: 말 없이 클립을 고르게 이어 붙인다 (제목만) */
 export function ruleReel(clips, target, title) {
-  const count = Math.max(4, Math.round((target - 5) / 1.9)), shots = []
+  const count = Math.max(4, Math.round((target - 9) / 1.6)), shots = []
   for (let i = 0; i < count; i++) {
     const at = i % clips.length, lap = Math.floor(i / clips.length), clip = clips[at]
-    const seconds = Math.min(i < 3 ? 1.2 : i % 2 ? 1.8 : 2.4, clip.duration)
+    const seconds = Math.min(i < 3 ? 1.2 : i % 2 ? 1.5 : 2, clip.duration)
     const middle = clip.duration * (lap % 2 ? 0.25 : 0.5) + lap * 0.4
     shots.push({ clip: at + 1, start: Number(Math.max(0, Math.min(clip.duration - seconds, middle - seconds / 2)).toFixed(2)), seconds: Number(seconds.toFixed(2)), people: true })
   }
@@ -113,10 +119,16 @@ export function ruleReel(clips, target, title) {
   return { by: 'rule', place: '팝업 아이템', title: name, note: '', voice: false, music: true, intro: cleanIntro(null, name, clips, shots), outro: true, blocks }
 }
 
-/** 파이썬 편집기에 넘길 모양 (클립 번호를 0부터로) */
+/** 녹음할 글: 멘트 다음에 여는 화면에서 이름 부르는 말 (늘 같은 '이 팝업 뭐지? 더위클리!' · '팝업 갈 땐? 더위클리!'는 reel/voice 의 녹음을 쓴다) */
+export function readLines(plan) {
+  return [...plan.blocks.map(b => b.read), ...(plan.intro ? [plan.intro.read] : [])]
+}
+
+/** 파이썬 편집기에 넘길 모양 (클립 번호를 0부터로 · voices 는 readLines 순서) */
 export function toRender(plan, clips, voices) {
   const move = shots => shots.map(s => ({ ...s, clip: s.clip - 1 }))
   return {
+    extra_voice: { name: voices?.[plan.blocks.length] ?? null },
     place: plan.place, title: plan.title, clips: clips.map(c => c.file), music: plan.music,
     voice: plan.blocks.map((_, i) => voices?.[i] ?? null), voice_ready: true,
     intro: plan.intro ? { ...plan.intro, shots: move(plan.intro.shots) } : null, outro: !!plan.outro,

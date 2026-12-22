@@ -16,7 +16,7 @@ import fs from 'node:fs/promises'
 import { createReadStream, existsSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { cleanReel, MISSING_LIMIT, rematch, ruleReel, spread, toRender } from './reel-plan.mjs'
+import { cleanReel, MISSING_LIMIT, readLines, rematch, ruleReel, spread, toRender } from './reel-plan.mjs'
 
 const run = promisify(execFile)
 const HOME = os.homedir()
@@ -151,7 +151,7 @@ async function speak(plan, tmp) {
   const python = path.join(VOICE_HOME, '.venv/bin/python')
   if (!VOICE_HOME || !existsSync(python)) return { voices: null, note: '이 맥에서 목소리 도구를 찾지 못해 목소리 없이 만들었습니다.' }
   try {
-    const out = await call(python, [path.join(DIR, 'reel/voice_bridge.py'), VOICE_HOME], { input: JSON.stringify({ out: tmp, lines: plan.blocks.map(b => b.read) }), timeout: 8 * 60e3, env: { PATH: `${path.dirname(FFMPEG)}:${process.env.PATH}` } })
+    const out = await call(python, [path.join(DIR, 'reel/voice_bridge.py'), VOICE_HOME], { input: JSON.stringify({ out: tmp, lines: readLines(plan) }), timeout: 8 * 60e3, env: { PATH: `${path.dirname(FFMPEG)}:${process.env.PATH}` } })
     const rows = JSON.parse(out.split('\n').find(l => l.startsWith('WKLY_VOICE ')).slice(11))
     const missing = rows.filter(r => !r).length
     if (missing > rows.length / 3) return { voices: null, note: '발음이 맞게 녹음되지 않아 목소리 없이 만들었습니다.' }
@@ -187,7 +187,7 @@ async function processJob(job) {
     if (rel.includes('..') || !cfg.scan_roots.some(r => rel === r || rel.startsWith(r + '/'))) throw new Error('허용된 촬영 폴더가 아닙니다.')
     let folderAbs = path.join(cfg.drive_root, rel)
     if (!existsSync(folderAbs)) folderAbs = path.join(cfg.drive_root, rel.normalize('NFD'))
-    if (!existsSync(folderAbs)) throw new Error('드라이브에서 폴더를 찾지 못했습니다 (동기화 확인).')
+    if (!existsSync(folderAbs)) throw new Error('드라이브에서 이 촬영 폴더를 찾지 못했습니다.')
     const files = await listVideos(folderAbs)
     if (!files.length) throw new Error('폴더에 영상 파일이 없습니다.')
     // 클립이 많으면 고르게 뽑아 본다
@@ -197,7 +197,7 @@ async function processJob(job) {
       if (why) { unread.push(path.basename(file)); log('받지 못한 파일', path.basename(file), why); continue }
       try { const p = await probe(file); if (p.duration >= 1) clips.push({ file, ...p }) } catch (e) { unread.push(path.basename(file)); log('읽지 못한 파일', path.basename(file), String(e.message).slice(0, 80)) }
     }
-    if (!clips.length || unread.length > picked.length * MISSING_LIMIT) throw new Error(`촬영 영상 ${picked.length}개 중 ${unread.length}개를 드라이브에서 내려받지 못했습니다. 맥의 구글 드라이브가 켜져 있는지 확인한 뒤 다시 요청해 주세요.`)
+    if (!clips.length || unread.length > picked.length * MISSING_LIMIT) throw new Error(`촬영 영상 ${picked.length}개 중 ${unread.length || picked.length}개를 드라이브에서 내려받지 못했습니다.`)
     // 멘트를 사람이 확인한 요청이면 그 지시서 그대로 만든다
     let plan = job.script ? rematch(job.script, clips, f => path.basename(f).normalize('NFC')) : null
     if (job.script && !plan) throw new Error('멘트를 확인하는 사이 촬영 폴더의 영상이 바뀌었습니다. 다시 요청해 주세요.')

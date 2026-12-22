@@ -8,11 +8,12 @@ set -eu
 cd "$(dirname "$0")"
 DEST="${1:-$HOME/.wkly-video-worker}"
 export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$PATH"
-mkdir -p "$DEST/reel/fonts"
+mkdir -p "$DEST/reel/fonts" "$DEST/reel/voice"
 [[ -f "$DEST/worker.mjs" ]] && ! cmp -s worker.mjs "$DEST/worker.mjs" && cp "$DEST/worker.mjs" "$DEST/worker.mjs.old"
 cp worker.mjs reel-plan.mjs "$DEST/"
-cp reel/*.py reel/requirements.txt "$DEST/reel/"
-cp reel/D2Coding-Bold.woff2 reel/D2Coding-LICENSE.txt ../../public/fonts/board/Pretendard-ExtraBold.woff2 ../../public/fonts/board/Pretendard-LICENSE.txt "$DEST/reel/fonts/"
+cp reel/*.py reel/lockup.png reel/requirements.txt "$DEST/reel/"
+cp reel/voice/*.wav "$DEST/reel/voice/"
+cp reel/D2Coding-Bold.woff2 reel/D2Coding-LICENSE.txt ../../public/fonts/board/Pretendard-ExtraBold.woff2 ../../public/fonts/board/Pretendard-Black.woff2 ../../public/fonts/board/Pretendard-LICENSE.txt "$DEST/reel/fonts/"
 if [[ ! -x "$DEST/venv/bin/python" ]]; then
   if command -v uv >/dev/null; then uv venv --python 3.12 "$DEST/venv"; else python3 -m venv "$DEST/venv"; fi
 fi
@@ -23,7 +24,7 @@ else
   "$DEST/venv/bin/python" -m pip install -q -r reel/requirements.txt
   "$DEST/venv/bin/python" -m pip install -q --no-deps deface==1.5.0
 fi
-(cd "$DEST" && venv/bin/python -c "from reel import make, shots; shots.FaceBlur(); print('설치 완료')")
+(cd "$DEST" && venv/bin/python -c "from reel import make, motion, shots; shots.FaceBlur(); motion.Outro(motion.TRY); make.signature(); print('설치 완료')")
 
 if [[ -n "${VOICE_HOME:-}" && -f "$DEST/config.json" ]]; then
   node -e 'const fs=require("fs"),[f,v]=process.argv.slice(1),c=JSON.parse(fs.readFileSync(f,"utf8"));c.voice_home=v;fs.writeFileSync(f,JSON.stringify(c,null,2))' "$DEST/config.json" "$VOICE_HOME"
