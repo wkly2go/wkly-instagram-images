@@ -6,7 +6,7 @@
 const APP_HOSTS = new Set(['wkly-erp.pages.dev'])
 
 /** 인트라넷 화면이 아닌 경로: 외부인 화면 · 공개 문서 · 파일 */
-const OUTSIDE = /^\/(?:c|i|privacy|data-deletion|health|api)(?:\/|$)|\.[a-z0-9]{2,12}$/i
+const OUTSIDE = /^\/(?:c|i|e|privacy|data-deletion|health|api)(?:\/|$)|\.[a-z0-9]{2,12}$/i
 
 /** 인트라넷 화면 주소면 옮길 경로(쿼리 포함)를, 아니면 null */
 export function inAppPath(href: string, origin: string): string | null {

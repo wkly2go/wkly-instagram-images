@@ -1,5 +1,6 @@
 import { createDemoSalesStrategyApi } from './salesStrategyApi'
 import { createDemoDesignApi } from './designApi'
+import { demoShares } from './estimateShare'
 import { createDemoIlwiApi } from './ilwiApi'
 import { createDemoGovApi } from './govApi'
 import { createDemoAcctApi } from './acctApi'
@@ -2906,6 +2907,9 @@ export function createDemoApi(): Api {
       return { 그린테이블: { url: 'https://example.com/demo-bankbook.jpg', name: '그린테이블_통장사본.jpg' } }
     },
     async setPayeeBankbook() {},
+    async listEstimateShares(estimateIds) { return demoShares.list(localStorage, estimateIds) },
+    async createEstimateShare(estimateId, snapshot) { return demoShares.create(localStorage, estimateId, snapshot, me) },
+    async revokeEstimateShare(id) { demoShares.revoke(localStorage, id) },
     async listOrderLines(projectId) {
       return [...demoOrderLines(projectId)]
     },

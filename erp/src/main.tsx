@@ -31,8 +31,11 @@ const start = () =>
 const guest = /^\/c(\/|$)/.test(window.location.pathname)
 // 인터뷰지 (/i/<토큰> · 2026-11-19): 브랜드 담당자가 로그인 없이 답하는 화면 하나만 (src/pages/InterviewFormPage.tsx)
 const interviewForm = /^\/i\//.test(window.location.pathname)
+// 견적 고객 확인 (/e/<토큰> · 2026-12-22): 고객이 로그인 없이 견적 사본을 보고 답하는 화면 하나만 (src/pages/EstimateSharePage.tsx)
+const estimateShare = /^\/e\//.test(window.location.pathname)
 // 설계 화면 시험용 자료는 개발 서버에서 따로 켰을 때만 (운영 · 체험 모드 배포에는 들어가지 않음 · src/dev/designHarness.ts)
 if (interviewForm) void import('./pages/InterviewFormPage').then(m => m.mountInterviewForm(document.getElementById('root')!))
+else if (estimateShare) void import('./pages/EstimateSharePage').then(m => m.mountEstimateShare(document.getElementById('root')!))
 else if (guest)
   void (async () => {
     if (import.meta.env.DEV && import.meta.env.VITE_COLLAB_HARNESS) (await import('./dev/collabHarness')).installGuestHarness()
@@ -54,7 +57,7 @@ for (const ev of ['dragover', 'drop'] as const)
   })
 
 // 휴대폰: 모든 기록지 표를 위아래 카드로 (칸 이름 붙이기) · 긴 글은 접고 '더 보기' 로 펼침 (외부 협업방 화면에는 쓰지 않음)
-if (!guest) {
+if (!guest && !estimateShare) {
   startStackTables()
   startFoldLong()
   startFoldCards()
