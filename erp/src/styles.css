@@ -538,8 +538,10 @@ button.kpi:hover, a.kpi:hover { border-color: var(--blue); }
 .stackbar i { display: block; border-radius: 4px; min-width: 4px; }
 
 /* ---------- 업무 일정표 (간트) ---------- */
-.gantt-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--white); }
-.gantt { display: grid; grid-auto-rows: minmax(34px, auto); min-width: max-content; position: relative; }
+.gantt-wrap { border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--white); }
+.gantt { display: grid; grid-auto-rows: minmax(34px, auto); position: relative; }
+.gantt .g-head { white-space: nowrap; min-width: 0; }
+.gantt-nav { align-items: center; gap: 6px; }
 .g-head { display: flex; align-items: center; justify-content: center; font-size: var(--fs-cap); font-weight: 600; color: var(--blue); background: var(--paper); border-bottom: 1px solid var(--line); border-left: 1px solid var(--line); padding: 4px 2px; }
 .g-head.g-label { justify-content: flex-start; padding-left: 10px; border-left: 0; position: sticky; left: 0; z-index: 3; }
 .g-month { border-bottom: 1px solid var(--line); }

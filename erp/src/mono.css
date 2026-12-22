@@ -102,7 +102,9 @@ html:not([data-theme="dark"]) :is(.table, .board, .pay-grid) thead th { backgrou
 html:not([data-theme="dark"]) :is(.table, .board) tbody tr:hover { background: #f7f7f5; }
 
 /* ---------- 진행 막대 · 미터 ---------- */
-html:not([data-theme="dark"]) :is(.meter > *, .dash-prog i, .g-bar) { background-color: var(--v9-ink); }
+html:not([data-theme="dark"]) :is(.meter > *, .dash-prog i) { background-color: var(--v9-ink); }
+/* 일정표 막대는 상태별 색(완료 · 진행 중 · 할 일 — 아래 범례와 같음) · 글자가 바탕과 같은 색이 되지 않게 먹색으로 덮지 않음 */
+html:not([data-theme="dark"]) .g-bar.s-done { background-color: var(--v9-ink); color: var(--white); }
 
 /* ---------- 섹션 제목 앞 막대: 네온 ---------- */
 html:not([data-theme="dark"]) .section-head::before, html:not([data-theme="dark"]) .sec-head::before { background: var(--v9-accent); box-shadow: 3px 0 10px color-mix(in srgb, var(--v9-accent) 70%, transparent); }

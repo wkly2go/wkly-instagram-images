@@ -100,7 +100,8 @@ export default function TeamDashboard() {
                       {d.out > 0 && <i className="k-late" style={{ height: pct(d.out) }} />}
                       {d.office > 0 && <i className="k-done" style={{ height: pct(d.office) }} />}
                     </div>
-                    <span>{d.date === today ? '오늘' : dow(d.date) === 1 ? d.date.slice(5).replace('-', '.') : ''}</span>
+                    {/* 월요일 날짜는 '오늘' 바로 옆이면 빼서 두 이름표가 겹치지 않게 */}
+                    <span>{d.date === today ? '오늘' : dow(d.date) === 1 && addDays(d.date, 1) !== today && addDays(d.date, -1) !== today ? d.date.slice(5).replace('-', '.') : ''}</span>
                   </div>
                 )
               })}
