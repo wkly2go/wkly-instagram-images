@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { TASK_TEMPLATES, planFrom, suggestTemplate, templateRef } from '../src/lib/taskTemplates.ts'
+import { TASK_TEMPLATES, defaultStart, planFrom, savedMessage, suggestTemplate, templateRef, templateTask } from '../src/lib/taskTemplates.ts'
 
 const dow = (k: string) => new Date(`${k}T00:00:00Z`).getUTCDay()
 const tpl = (k: string) => TASK_TEMPLATES.find(t => t.key === k)!
@@ -53,4 +53,30 @@ test('먼저 골라 둘 템플릿 · 출처', () => {
   assert.equal(suggestTemplate({ category: '캠페인', name: '가을 페스티벌' }), 'festival')
   assert.equal(suggestTemplate({ category: '기타', name: '' }), 'popup')
   assert.equal(templateRef('popup'), 'template:popup')
+})
+
+test('처음 시작일은 프로젝트 시작일과 오늘 중 늦은 날', () => {
+  assert.equal(defaultStart('2026-10-01', '2026-12-22'), '2026-12-22') // 지난 시작일 → 오늘
+  assert.equal(defaultStart('2027-02-01', '2026-12-22'), '2027-02-01')
+  assert.equal(defaultStart(null, '2026-12-22'), '2026-12-22')
+  assert.equal(defaultStart('', '2026-12-22'), '2026-12-22')
+  assert.equal(defaultStart('27.02.01', '2026-12-22'), '2026-12-22')
+})
+
+test('저장하는 할 일은 담당을 비움 (출근 계획 · 배정 알림이 저절로 생기지 않게)', () => {
+  for (const t of TASK_TEMPLATES) for (const l of planFrom(t, '2027-01-04')) {
+    const row = templateTask('p1', t.key, l)
+    assert.equal(row.assignee_id, null, `${t.key} ${l.title}`)
+    assert.equal(row.project_id, 'p1')
+    assert.equal(row.origin_ref, `template:${t.key}`)
+    assert.equal(row.status, '할 일')
+    assert.deepEqual([row.title, row.phase, row.start_date, row.due_date], [l.title, l.phase, l.start_date, l.due_date])
+    assert.ok(!('origin' in row))
+  }
+})
+
+test('만든 뒤 알림: 모두 · 중간에 멈춤', () => {
+  const titles = tpl('popup').steps.map(s => s.title)
+  assert.equal(savedMessage(titles, 6), '할 일 6건을 만들었습니다. 프로젝트 일정에서 보입니다.')
+  assert.equal(savedMessage(titles, 3), '6건 중 3건을 만들었습니다(기획 · 디자인 · 제작 발주). 나머지(설치 · 운영 · 철수)는 직접 추가해 주세요.')
 })

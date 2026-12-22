@@ -56,6 +56,38 @@ test('인력사무소 대행 노무비 — 결제 한 건을 한 번만 셈 (사
   assert.equal(costAmount(pay({ amount: 500_000, labor: { mode: 'agency', agency: '일가인력', workers: [] } })), 500_000)
 })
 
+test('업체가 둘인 공사 구분 — 한 업체의 남은 계약이 다른 업체 지출을 가리지 않음 (예산 줄마다 큰 쪽)', () => {
+  const a = line({ category: '목공', payee: '가나목공', budget_amount: 9_000_000, contract_amount: 9_000_000 })
+  const b = line({ category: '목공', payee: '다라목공', budget_amount: 1_000_000 })
+  const r = budgetActual([a, b], [
+    pay({ budget_line_id: a.id, amount: 3_000_000, status: '완료' }),
+    pay({ budget_line_id: b.id, amount: 3_000_000, status: '완료' }),
+  ])
+  assert.equal(r.rows.length, 1)
+  const x = r.rows[0]
+  assert.deepEqual([x.contract, x.budget, x.actual, x.committed], [9_000_000, 10_000_000, 6_000_000, 0])
+  assert.deepEqual([x.forecast, x.remain, x.variance, x.over], [12_000_000, 6_000_000, -2_000_000, true])
+  // 줄 연결이 없으면 업체 이름(빈칸 무시)으로 · 그래도 못 붙이면 그대로 더함
+  const r2 = budgetActual([a, b], [
+    pay({ payee: '다라 목공', amount: 3_000_000, status: '완료' }),
+    pay({ payee: '모르는 업체', amount: 500_000, status: '예정' }),
+  ])
+  assert.deepEqual([r2.rows[0].forecast, r2.rows[0].remain, r2.rows[0].variance], [12_500_000, 9_500_000, -2_500_000])
+})
+
+test('완료된 인력사무소 대행 결제 — 명세를 다시 계산하지 않고 대장의 결제 금액 그대로', () => {
+  const ws = [makeWorker('김', { kind: '일용', dates: '12/1', job: '철거', days: 2, rate: 150_000, other: 0, misc: 0, agency: '' })]
+  const patch = agencyPatch('일가인력', ws)
+  // 옛 결제: 저장된 금액이 지금 수식으로 다시 계산한 명세 합과 다름
+  const old = pay({ category: '노무비', ...patch, amount: patch.amount + 1_230, status: '완료' })
+  assert.equal(costAmount(old), patch.amount + 1_230)
+  assert.equal(costAmount(pay({ category: '노무비', ...patch, amount: 330_000, vat: 30_000, status: '완료' })), 300_000)
+  // 아직 안 나간 대행 결제는 사람들 입금액 합
+  assert.equal(costAmount(pay({ category: '노무비', ...patch, amount: patch.amount + 1_230, status: '예정' })), patch.amount)
+  const r = budgetActual([], [old])
+  assert.deepEqual([r.rows.length, r.rows[0].actual], [1, patch.amount + 1_230])
+})
+
 test('빈 줄은 빼고 · 업체 이름 줄임', () => {
   assert.equal(budgetActual([], []).rows.length, 0)
   assert.equal(budgetActual([line({ budget_amount: 0 })], []).rows.length, 1)

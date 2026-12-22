@@ -1,4 +1,5 @@
 import { useFirstLoading } from '../lib/app'
+import { fullLinkRe } from '../lib/linkPattern'
 import { useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
@@ -247,14 +248,8 @@ const LINK_RE = /\[([^\]\n]{1,120})\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>
  *  - https://… · [이름](https://…) 에 더해, 'www.…' 와 'xxx.co.kr/…' 처럼 주소만 적힌 것, 메일 주소(mailto)도 링크로
  *  - 도메인은 흔한 끝자리(.com · .kr · .co.kr · .net · .org · .io · .ai 등)만 — 파일 이름(report.pdf) · 숫자(1.5) 는 링크로 안 바꿈
  */
-const TLD = '(?:co\\.kr|or\\.kr|go\\.kr|ac\\.kr|ne\\.kr|re\\.kr|com|net|org|kr|io|ai|co|me|so|app|dev|shop|store|studio|design|xyz|info|biz|tv|jp|cn|uk|de|fr|it|es|us|eu|asia|global|page|site|link|ly)'
-const FULL_LINK_RE = new RegExp(
-  '\\[([^\\]\\n]{1,120})\\]\\((https?:\\/\\/[^\\s)]+)\\)' + // [이름](주소)
-    '|(https?:\\/\\/[^\\s<>"\'`]+)' + // https://…
-    '|([A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,})' + // 메일 주소
-    `|(?<![\\w@./-])((?:www\\.)?[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\\.[A-Za-z0-9-]+)*\\.${TLD}(?![A-Za-z0-9-])(?:\\/[^\\s<>"'\`]*)?)`, // www.… · xxx.co.kr
-  'g',
-)
+// 규칙은 lib/linkPattern.ts — 채팅 찾기 '링크' 칩과 같은 규칙을 씀
+const FULL_LINK_RE = fullLinkRe()
 export function Linkify({ text }: { text: string | null | undefined }) {
   if (!text) return null
   const out: (string | JSX.Element)[] = []

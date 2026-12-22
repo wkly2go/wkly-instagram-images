@@ -16,7 +16,7 @@ function Row({ name, sub, c, noBudget, total }: { name: string; sub?: string; c:
       <td className="ba-name">
         <span className="strong">{name}</span>
         {sub && <span className="t-cap ba-sub">{sub}</span>}
-        {noBudget && <span className="t-cap t-red ba-sub">예산에 없음</span>}
+        {noBudget && <span className="t-red ba-sub">예산에 없음</span>}
         <span className="t-cap ba-in">
           <span className="ba-in-c">계약 {num(c.contract)}</span>
           <span className="ba-in-c">약정 {num(c.committed)}</span>
@@ -76,7 +76,7 @@ export function BudgetActualTable({ lines, payments }: { lines: BudgetLine[]; pa
             </tbody>
           </table>
           <span className="t-cap ba-note">
-            VAT 별도 · 약정 = 아직 안 나간 결제 + 예상 비용 · 예상 최종 원가 = 계약과 (실지급 + 약정) 중 큰 쪽 · 차액 = 실행 예산 − 예상 최종 원가{ba.hasBudget ? '' : ' · 실행 예산을 넣으면 차액이 나옵니다'}
+            VAT 별도 · 약정 = 아직 안 나간 결제 + 예상 비용 · 예상 최종 원가 = 업체(예산 줄)마다 계약과 (실지급 + 약정) 중 큰 쪽의 합 · 차액 = 실행 예산 − 예상 최종 원가{ba.hasBudget ? '' : ' · 실행 예산을 넣으면 차액이 나옵니다'}
           </span>
         </>
       )}

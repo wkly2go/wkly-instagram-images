@@ -28,6 +28,8 @@ export type ScenarioResult = {
   rows: ScenarioRow[]
   /** 가정이 하나라도 들어갔는지 */
   changed: boolean
+  /** 가정 때문에 30 · 60 · 90일 뒤 잔액이 하나라도 달라졌는지 (차이가 모두 0이면 false) */
+  moved: boolean
   /** 미룬 받을 돈이 실제로 들어갔는지 */
   shiftApplied: boolean
   /** 더한 나갈 돈이 90일 안에 들어갔는지 */
@@ -39,9 +41,10 @@ export type ScenarioResult = {
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const push = (d: string | null, days: number) => (d ? addDays(d, days) : null)
 
-/** 미룰 수 있는 받을 돈 (flows 안의 자리와 함께) — 90일 안에 들어올 날짜가 하나라도 있는 것만 */
+/** 미룰 수 있는 받을 돈 (flows 안의 자리와 함께) — 표가 쓰는 날짜(기대 exp · 늦으면 low)가 있는 것만
+ *  60일 넘게 밀린 미수는 빠른 날짜(high)만 있어 미뤄도 표가 안 바뀌므로 뺌 */
 export function shiftable(flows: Flow[]): { index: number; flow: Flow }[] {
-  return flows.map((flow, index) => ({ index, flow })).filter(x => x.flow.kind === '받을 돈' && !!(x.flow.exp ?? x.flow.high ?? x.flow.low))
+  return flows.map((flow, index) => ({ index, flow })).filter(x => x.flow.kind === '받을 돈' && !!(x.flow.exp ?? x.flow.low))
 }
 
 /** 가정을 넣은 들고 나는 돈 목록 (원래 목록은 그대로 둠) */
@@ -82,5 +85,6 @@ export function cashScenario(input: { today: string; opening: number; flows: Flo
   const base = cashBuckets({ today, opening, flows, vat })
   const sc = scenarioFlows(flows, input.scenario, today)
   const scen = cashBuckets({ today, opening, flows: sc.flows, vat })
-  return { rows: base.map((b, i) => rowOf(b, scen[i])), changed: sc.shiftApplied || sc.extraApplied, shiftApplied: sc.shiftApplied, extraApplied: sc.extraApplied, notes: sc.notes }
+  const rows = base.map((b, i) => rowOf(b, scen[i]))
+  return { rows, changed: sc.shiftApplied || sc.extraApplied, moved: rows.some(r => r.diffExp !== 0 || r.diffLow !== 0), shiftApplied: sc.shiftApplied, extraApplied: sc.extraApplied, notes: sc.notes }
 }

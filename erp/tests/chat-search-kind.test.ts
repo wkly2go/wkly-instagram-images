@@ -16,10 +16,24 @@ test('사진과 파일을 나눔 — 카드 메시지는 파일이 아님', () =
   assert.deepEqual(messageKinds(card), ['all'])
 })
 
-test('링크: https · www 만 — 파일 이름 · 숫자 · 메일은 아님', () => {
+test('링크: https · www — 파일 이름 · 숫자 · 메일은 아님', () => {
   assert.equal(hasLink(msg(1, '여기 봐 주세요 https://thewklyn.com/popup')), true)
   assert.equal(hasLink(msg(1, 'www.naver.com 참고')), true)
   assert.equal(hasLink(msg(1, 'report.pdf 1.5배 info@thewklyn.com')), false)
+})
+
+test('링크: 채팅이 링크로 바꾸는 것과 같은 규칙 — 주소만 적은 것 · [이름](주소)도', () => {
+  assert.equal(hasLink(msg(1, 'thewklyn.com/popup 봐 주세요')), true)
+  assert.equal(hasLink(msg(1, '홈페이지는 atelier.co.kr 입니다')), true)
+  assert.equal(hasLink(msg(1, '[자료](https://a.b/c)')), true)
+  assert.equal(hasLink(msg(1, 'naver.com')), true)
+  assert.equal(hasLink(msg(1, 'report.pdf 1.5배 info@thewklyn.com')), false)
+  assert.equal(hasLink(msg(1, '견적서_최종.pdf 2.5m 3.14')), false)
+  // 메일과 주소가 같이 있으면 링크 · 여러 번 불러도 같은 답(정규식 상태가 남지 않음)
+  const both = msg(1, 'info@thewklyn.com 으로 주시고 thewklyn.com 참고')
+  assert.equal(hasLink(both), true)
+  assert.equal(hasLink(both), true)
+  assert.equal(hasLink(msg(1, '')), false)
 })
 
 test('나를 부른 것: @내 이름 · 빈칸 무시 · 내가 쓴 글은 뺌', () => {

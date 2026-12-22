@@ -789,7 +789,7 @@ function ProjectDetail({ project: p, data, onEdit, onBack, panel = false }: { pr
             </button>
           )}
           {/* 템플릿으로 시작 — 이 프로젝트에 할 일이 하나도 없을 때만 (종류별 기본 순서 · 만들기를 눌러야 넣음) */}
-          {tasks.length === 0 && <Suspense fallback={null}><TaskStarter project={p} /></Suspense>}
+          {tasks.length === 0 && <Suspense fallback={null}><TaskStarter key={p.id} project={p} /></Suspense>}
           {/* 지난 프로젝트의 할 일 틀 (2026-12-19) — 누를 때만 불러옴 */}
           {tplOpen
             ? <Suspense fallback={null}><TaskTemplate project={p} projects={data.projects} tasks={data.tasks} onClose={() => setTplOpen(false)} /></Suspense>

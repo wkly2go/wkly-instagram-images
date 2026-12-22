@@ -80,3 +80,19 @@ export function suggestTemplate(project: { category?: string | null; name?: stri
 
 /** 만든 할 일의 출처 (tasks.origin_ref — origin 은 건드리지 않음) */
 export const templateRef = (key: string) => `template:${key}`
+
+/** 처음 보여 줄 시작일: 프로젝트 시작일과 오늘 중 늦은 날 (지난 프로젝트 시작일 그대로면 미리 보기가 전부 지연으로 보임 · 화면에서 고칠 수 있음) */
+export function defaultStart(projectStart: string | null | undefined, today: string): string {
+  return projectStart && DATE_RE.test(projectStart) && projectStart > today ? projectStart : today
+}
+
+/** 저장할 할 일 한 줄. 담당은 비워 둠 — 담당이 있으면 서버가 현장 단계 · 제목의 평일마다 '현장 직출' 출근 계획을 넣고 '새 할 일 배정' 알림을 보내는데, 템플릿 날짜는 짐작이라 만든 뒤 사람이 정함 */
+export function templateTask(projectId: string, tplKey: string, l: TemplateLine) {
+  return { project_id: projectId, title: l.title, phase: l.phase, start_date: l.start_date, due_date: l.due_date, status: '할 일' as const, assignee_id: null, origin_ref: templateRef(tplKey) }
+}
+
+/** 만든 뒤 알림 글. made = 앞에서부터 만든 건수 — 중간에 멈췄으면 만든 것 · 못 만든 것을 이름으로 알려 줌 */
+export function savedMessage(titles: string[], made: number): string {
+  if (made >= titles.length) return `할 일 ${titles.length}건을 만들었습니다. 프로젝트 일정에서 보입니다.`
+  return `${titles.length}건 중 ${made}건을 만들었습니다(${titles.slice(0, made).join(' · ')}). 나머지(${titles.slice(made).join(' · ')})는 직접 추가해 주세요.`
+}

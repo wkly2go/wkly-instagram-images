@@ -89,3 +89,23 @@ test('미룰 수 있는 것은 날짜가 있는 받을 돈뿐', () => {
   const list = shiftable([...flows, F({ label: '오래된 미수', low: null, exp: null, high: null })])
   assert.deepEqual(list.map(x => x.index), [0, 2])
 })
+
+test('표가 쓰는 날짜(기대 · 늦으면)가 없는 받을 돈은 미룰 목록에서 뺌 — 60일 넘게 밀린 미수는 빠른 날짜만 있음', () => {
+  const stale = F({ label: '60일 넘게 밀린 미수', overdue: true, low: null, exp: null, high: '2026-12-08' })
+  const lowOnly = F({ label: '늦은 날짜만', low: '2027-01-10', exp: null, high: null })
+  const all = [...flows, stale, lowOnly]
+  assert.deepEqual(shiftable(all).map(x => x.index), [0, 2, 4])
+  // 그 줄을 억지로 미뤄도 표는 그대로 (고르게 두면 안 되는 까닭)
+  const r = cashScenario({ today: TODAY, opening: 5_000_000, flows: all, scenario: { shift: { index: 3, days: 30 } } })
+  assert.equal(r.moved, false)
+})
+
+test('가정을 넣었어도 차이가 모두 0이면 moved 는 false', () => {
+  // 하루 미뤄도 같은 구간 안
+  const same = cashScenario({ ...base, scenario: { shift: { index: 0, days: 1 } } })
+  assert.equal(same.changed, true)
+  assert.equal(same.moved, false)
+  assert.equal(cashScenario({ ...base, scenario: { shift: { index: 0, days: 20 } } }).moved, true)
+  assert.equal(cashScenario({ ...base, scenario: { extra: { date: '2027-01-15', amount: 2_500_000 } } }).moved, true)
+  assert.equal(cashScenario({ ...base, scenario: {} }).moved, false)
+})

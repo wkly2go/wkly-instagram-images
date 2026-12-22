@@ -1,6 +1,8 @@
 // 채팅 찾기 종류 거르기 — 전체 · 파일 · 사진 · 링크 · 나를 부른 것.
 // 화면을 열 때 이미 불러온 글만 나눔(서버를 따로 부르지 않음 · 저장 없음).
 
+import { hasWebLink } from './linkPattern.ts'
+
 export type SearchKind = 'all' | 'file' | 'photo' | 'link' | 'mention'
 
 export const SEARCH_KINDS: [SearchKind, string][] = [
@@ -23,9 +25,6 @@ export interface SearchMessage {
 }
 
 const IMAGE_EXT = /\.(?:jpe?g|png|gif|webp|heic|heif|bmp|avif)$/i
-// https://… · www.… — 파일 이름(report.pdf) · 숫자(1.5) · 메일 주소는 링크로 안 봄
-const URL_RE = /https?:\/\/[^\s<>"'`]+|(?<![\w@./-])www\.[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/i
-
 const fileOf = (m: SearchMessage) => (m.attachment && !m.attachment.card && m.attachment.name ? m.attachment : null)
 
 export function isPhoto(m: SearchMessage): boolean {
@@ -39,8 +38,9 @@ export function isFile(m: SearchMessage): boolean {
   return !!fileOf(m) && !isPhoto(m)
 }
 
+/** 채팅이 누를 수 있는 링크로 바꾸는 것과 같은 규칙(lib/linkPattern.ts) — 메일 주소 · 파일 이름(report.pdf) · 숫자(1.5)는 뺌 */
 export function hasLink(m: SearchMessage): boolean {
-  return URL_RE.test(m.content ?? '')
+  return hasWebLink(m.content)
 }
 
 /** '@내 이름' — 이름 사이 빈칸은 무시('@김 하늘'도 맞음) · 내가 쓴 글은 뺌 */

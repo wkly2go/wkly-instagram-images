@@ -1,7 +1,7 @@
 // 돈 달력 (자금 계획) 계산 규칙 시험
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { moneyItems, monthDays, monthGrid, next7, nextMonday, nextWeekday, taxDeadlines } from '../src/lib/moneyCalendar.ts'
+import { moneyItems, monthDays, monthGrid, next7, nextWeekday, undatedPayDay, taxDeadlines } from '../src/lib/moneyCalendar.ts'
 import type { Payment, TaxInvoice } from '../src/lib/types.ts'
 
 let seq = 1
@@ -32,10 +32,32 @@ test('세금 기한: 원천세 · 4대보험 매달 10일, 부가세는 1 · 4 �
   assert.ok(!taxDeadlines('2027-02').some(t => t.label === '부가세'))
 })
 
-test('다음 주 월요일', () => {
-  assert.equal(nextMonday('2026-12-22'), '2026-12-28')
-  assert.equal(nextMonday('2026-12-28'), '2027-01-04') // 월요일이면 다음 주
-  assert.equal(nextMonday('2026-12-27'), '2026-12-28') // 일요일
+test('예정일 없는 지급을 놓는 날: 다가오는 월요일, 오늘이 월요일이면 오늘', () => {
+  assert.equal(undatedPayDay('2026-12-22'), '2026-12-28') // 화
+  assert.equal(undatedPayDay('2026-12-28'), '2026-12-28') // 월요일이면 오늘 (다음 주로 밀면 7일 밖)
+  assert.equal(undatedPayDay('2026-12-27'), '2026-12-28') // 일요일
+})
+
+test('예정일 없는 지급은 어느 요일에 봐도 앞으로 7일 순현금에 들어감 (월요일 포함)', () => {
+  // 2026-12-21(월) ~ 12-27(일) 하루씩
+  for (let d = 21; d <= 27; d++) {
+    const today = `2026-12-${d}`
+    const { items } = moneyItems({ today, invoices: [], payments: [P({ direction: '지급', status: '대기', title: '날짜 없는 지급', amount: 800_000, due_date: null, requested_date: null })] })
+    const n = next7(items, today)
+    assert.ok(items[0].date >= n.from && items[0].date <= n.to, `${today} → ${items[0].date}`)
+    assert.equal(n.outSum, 800_000, today)
+    assert.equal(items[0].overdue, false)
+    assert.match(items[0].note ?? '', /예정일 없음/)
+  }
+  const mon = moneyItems({ today: '2026-12-21', invoices: [], payments: [P({ direction: '지급', status: '대기', due_date: null })] }).items[0]
+  assert.equal(mon.date, '2026-12-21')
+  assert.match(mon.note ?? '', /오늘\(월요일\)로 봄/)
+})
+
+test('미수 계산서: 이어진 결제가 넘겨받은 결제 대장에 없으면(다른 회사 결제) 안 이어진 것으로 셈', () => {
+  const r = moneyItems({ today: TODAY, payments: [], invoices: [T({ payment_id: 'other-company-pay', total: 1_100_000 })] })
+  assert.equal(r.items.length, 0)
+  assert.deepEqual(r.undatedInvoices, { count: 1, amount: 1_100_000 })
 })
 
 test('결제 대장 → 입금 · 지급 · 노무비, 끝난 것 · 음수는 뺌', () => {

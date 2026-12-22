@@ -8,6 +8,8 @@
 .ba-table td.num { white-space: nowrap; }
 .ba-name > span { display: block; }
 .ba-name > .ba-in { display: none; }
+/* '예산에 없음' — .t-cap 을 같이 쓰면 밝은 화면에서 회색이 이김 → 캡션 크기만 맞추고 빨강은 여기서 */
+.ba-sub.t-red { font-size: var(--fs-cap); font-weight: 400; color: var(--red); }
 .ba-in { flex-wrap: wrap; gap: 0 8px; }
 .ba-in > span { white-space: nowrap; }
 .ba-in .ba-in-a { display: none; }

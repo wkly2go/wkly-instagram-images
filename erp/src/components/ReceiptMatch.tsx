@@ -2,9 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { Button } from './ui'
 import { useApp } from '../lib/app'
 import { friendlyError } from '../lib/api'
-import { addDays, manwon, shortDate } from '../lib/date'
+import { manwon, shortDate } from '../lib/date'
 import { LIST_STAGE, NET_STAGE, lineDate } from '../lib/vendorList'
-import { MATCH_DAYS, duplicateReceipts, memoWithTag, proposeMatches, type MatchProposal, type ReceiptIn } from '../lib/receiptMatch'
+import { MATCH_DAYS, canAttach, duplicateReceipts, matchWindows, memoWithTag, proposeMatches, type MatchProposal, type ReceiptIn } from '../lib/receiptMatch'
 import type { LedgerEntry, Payment } from '../lib/types'
 import './ReceiptMatch.css'
 
@@ -25,8 +25,8 @@ export default function ReceiptMatch({ month, monthEnd, stamp, onSaved }: { mont
   const [pays, setPays] = useState<Payment[] | null>(null)
   const [ledger, setLedger] = useState<LedgerEntry[]>([])
   const [busy, setBusy] = useState<number | null>(null)
-  const from = addDays(`${month}-01`, -MATCH_DAYS)
-  const to = addDays(monthEnd, MATCH_DAYS)
+  // 영수증은 이 달 ±3일, 장부 줄은 그 두 배(±6일) — 달 끝 영수증이 사흘 더 앞뒤 줄에 이미 붙어 있으면 그 표시를 봐야 다시 제안하지 않음
+  const { from, to, ledgerFrom: lFrom, ledgerTo: lTo } = matchWindows(`${month}-01`, monthEnd)
 
   useEffect(() => {
     let on = true
@@ -35,14 +35,14 @@ export default function ReceiptMatch({ month, monthEnd, stamp, onSaved }: { mont
       on = false
     }
   }, [api])
-  // 달 경계의 짝(±3일)도 보려고 앞뒤 사흘을 더 받음 — 잠겼으면 조용히 비움(잠금 화면은 장부가 띄움)
+  // 달 경계의 짝(±3일)과 이미 붙인 표시를 보려고 앞뒤 엿새를 더 받음 — 잠겼으면 조용히 비움(잠금 화면은 장부가 띄움)
   useEffect(() => {
     let on = true
-    api.listLedger(from, to).then(r => on && setLedger(r)).catch(() => on && setLedger([]))
+    api.listLedger(lFrom, lTo).then(r => on && setLedger(r)).catch(() => on && setLedger([]))
     return () => {
       on = false
     }
-  }, [api, from, to, stamp])
+  }, [api, lFrom, lTo, stamp])
 
   const { proposals, dups } = useMemo(() => {
     const receipts: Rc[] = (pays ?? [])
@@ -64,7 +64,15 @@ export default function ReceiptMatch({ month, monthEnd, stamp, onSaved }: { mont
     if (busy != null) return
     setBusy(p.entry.id)
     try {
-      await api.saveLedger({ id: p.entry.id, memo: memoWithTag(p.entry.memo, p.receipt.id), project_id: p.entry.project_id ?? p.receipt.project_id } as Partial<LedgerEntry> as LedgerEntry)
+      // 누르기 직전의 장부를 다시 받아 확인 — 그 사이 다른 줄에 붙었거나(다른 달 화면 · 다른 사람) 이 줄에 다른 영수증이 붙었으면 저장하지 않음
+      const fresh = await api.listLedger(lFrom, lTo)
+      setLedger(fresh)
+      if (!canAttach(fresh, p.receipt.id, p.entry.id)) {
+        toast('이미 다른 출금 줄에 붙은 영수증이거나 이 줄에 다른 영수증이 붙어 있어 붙이지 않았습니다.')
+        return
+      }
+      const now = fresh.find(e => e.id === p.entry.id) ?? p.entry
+      await api.saveLedger({ id: p.entry.id, memo: memoWithTag(now.memo, p.receipt.id), project_id: now.project_id ?? p.receipt.project_id } as Partial<LedgerEntry> as LedgerEntry)
       toast('영수증을 이 출금 줄에 붙였습니다.')
       onSaved()
     } catch (e) {

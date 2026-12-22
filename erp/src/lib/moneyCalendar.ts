@@ -1,6 +1,6 @@
 // 돈 달력 (장부 › 세무 · 결산 › 자금 계획) — 날짜별 입금 예정 · 지급 예정 · 세금 기한
 //  - 입금 예정: 결제 대장 수금(예정 · 청구)의 예정일. 미수 계산서는 결제 대장 수금과 이어져 있으면 그 날짜에 '계산서 발행'으로 표시
-//  - 지급 예정: 결제 대장 지급(대기 · 예정) — 노무비는 따로 구분. 예정일이 없으면 다음 주 월요일(결제 대장 규칙)
+//  - 지급 예정: 결제 대장 지급(대기 · 예정) — 노무비는 따로 구분. 예정일이 없으면 다가오는 월요일(오늘이 월요일이면 오늘 · 결제 대장 규칙) — 늘 앞으로 7일 안
 //  - 세금 기한: 부가세 1 · 4 · 7 · 10월 25일, 원천세 · 4대보험 매달 10일 — 주말이면 다음 평일(공휴일은 모름)
 //  - 숫자를 지어내지 않는다: 날짜 없는 미수 계산서 · 수금은 달력에 넣지 않고 따로 센다
 import type { Payment, TaxInvoice } from './types'
@@ -36,10 +36,9 @@ export function nextWeekday(key: string): string {
   return w === 6 ? addDays(key, 2) : w === 0 ? addDays(key, 1) : key
 }
 
-/** 오늘 다음에 오는 월요일 (오늘이 월요일이면 다음 주) */
-export function nextMonday(today: string): string {
-  const w = dow(today)
-  return addDays(today, ((8 - w) % 7) || 7)
+/** 예정일 없는 지급을 놓는 날 — 다가오는 월요일, 오늘이 월요일이면 오늘 (늘 오늘 ~ 오늘 + 6일 안이라 7일 순현금에 빠지지 않음) */
+export function undatedPayDay(today: string): string {
+  return addDays(today, (8 - dow(today)) % 7)
 }
 
 /** 그 달에 '보이는' 세금 기한 — 밀려서 이 달에 들어온 것 포함, 밀려 나간 것 제외 */
@@ -89,12 +88,12 @@ export function moneyItems(input: { today: string; payments: Payment[]; invoices
       items.push({ date, kind: '입금', label: p.title, who, amount, overdue: date < today, note: notes.length ? notes.join(' · ') : null })
     } else if (p.direction === '지급' && OPEN_OUT.includes(p.status)) {
       const raw = p.due_date ?? p.requested_date
-      const date = raw ?? nextMonday(today)
-      const notes = [!raw ? '예정일 없음 · 다음 주 월요일로 봄' : null, raw && raw < today ? `${daysBetween(raw, today)}일 지남` : null, p.is_estimate ? '예상' : null].filter(Boolean)
+      const date = raw ?? undatedPayDay(today)
+      const notes = [!raw ? (date === today ? '예정일 없음 · 오늘(월요일)로 봄' : '예정일 없음 · 다가오는 월요일로 봄') : null, raw && raw < today ? `${daysBetween(raw, today)}일 지남` : null, p.is_estimate ? '예상' : null].filter(Boolean)
       items.push({ date, kind: isLabor(p) ? '노무비' : '지급', label: p.title, who, amount, overdue: !!raw && raw < today, note: notes.length ? notes.join(' · ') : null })
     }
   }
-  // 결제 대장 수금과 안 이어진(또는 이어진 수금에 날짜가 없는) 미수 계산서 — 받을 날을 모르므로 달력에 안 넣음
+  // 이 회사 결제 대장 수금과 안 이어진 미수 계산서 — 이어진 결제가 없거나, 넘겨받은 결제 대장(이 회사 것)에 없거나(다른 회사 결제), 취소된 수금 · 지급 줄에 이어진 것. 받을 날을 모르므로 달력에 안 넣음
   for (const inv of open) {
     const p = inv.payment_id ? byId.get(inv.payment_id) : undefined
     if (p && (p.status === '완료' || (OPEN_IN.includes(p.status) && (p.due_date ?? p.requested_date)))) continue

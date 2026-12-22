@@ -11,8 +11,8 @@ import { useWidth } from '../lib/useWidth'
 import type { Payment, TaxInvoice } from '../lib/types'
 
 const WEEK = ['일', '월', '화', '수', '목', '금', '토']
-/** 이 폭보다 좁으면 격자 대신 날짜 목록 (칸에 금액 한 건이 한 줄로 안 들어감) */
-const GRID_MIN = 760
+/** 이 폭보다 좁으면 격자 대신 날짜 목록 (칸에 금액 한 건이 한 줄로 안 들어감 — 9자리 '+145,000,000' 이 760 ~ 768px 에서 칸보다 2px 넓었음) */
+const GRID_MIN = 800
 
 export default function MoneyCalendar({ today, payments, invoices, company }: { today: string; payments: Payment[]; invoices: TaxInvoice[]; company: CompanyKey }) {
   const [ref, width] = useWidth<HTMLElement>(0, 0, true)
@@ -71,15 +71,16 @@ export default function MoneyCalendar({ today, payments, invoices, company }: { 
           </Button>
         )}
         <span className="mcal-sum acct-sub">
-          이 달 입금 예정 {manwon(monthIn) || '0'} · 지급 예정 {manwon(monthOut) || '0'}
+          이 달 입금 예정 {manwon(monthIn)} · 지급 예정 {manwon(monthOut)}
         </span>
       </div>
 
-      {grid ? (
+      {/* 폭을 재기 전(첫 그림 · width 0)에는 본문을 그리지 않음 — 넓은 화면에 날짜 목록이 한 번 비치지 않게 */}
+      {width <= 0 ? null : grid ? (
         <>
-          <div className="mcal-grid" role="grid" aria-label={`${month} 달력`}>
+          <div className="mcal-grid">
             {WEEK.map(w => (
-              <span key={w} className="mcal-wd" role="columnheader">
+              <span key={w} className="mcal-wd" aria-hidden="true">
                 {w}
               </span>
             ))}
@@ -90,10 +91,9 @@ export default function MoneyCalendar({ today, payments, invoices, company }: { 
                   <button
                     key={d.date}
                     type="button"
-                    role="gridcell"
                     className={`mcal-cell${d.date === today ? ' today' : ''}${d.date === picked ? ' on' : ''}`}
                     aria-pressed={d.date === picked}
-                    aria-label={`${shortDate(d.date)} ${cellLabel(d)}`}
+                    aria-label={`${shortDate(d.date)} (${weekday(d.date)}) ${cellLabel(d)}`}
                     onClick={() => setPicked(d.date)}
                   >
                     <span className="mcal-d">{Number(d.date.slice(8))}</span>
@@ -128,7 +128,7 @@ export default function MoneyCalendar({ today, payments, invoices, company }: { 
           날짜가 없어 달력에 못 넣은 것:
           {all.undatedIn.count > 0 && ` 수금 ${all.undatedIn.count}건 ${manwon(all.undatedIn.amount)}`}
           {all.undatedIn.count > 0 && all.undatedInvoices.count > 0 && ' ·'}
-          {all.undatedInvoices.count > 0 && ` 결제 대장과 안 이어진 미수 계산서 ${all.undatedInvoices.count}건 ${manwon(all.undatedInvoices.amount)}`} — 결제 대장에 수금 예정일을 넣으면 달력에 들어갑니다.
+          {all.undatedInvoices.count > 0 && ` 이 회사 결제 대장과 안 이어진 미수 계산서 ${all.undatedInvoices.count}건 ${manwon(all.undatedInvoices.amount)}`} — 결제 대장에 수금 예정일을 넣으면 달력에 들어갑니다.
         </p>
       )}
       <p className="acct-sub">세금 기한은 부가세 1 · 4 · 7 · 10월 25일, 원천세 · 4대보험 매달 10일 기준이며 주말이면 다음 평일로 옮겼습니다 (공휴일 · 회사별 신고 주기는 세무 일정 화면에서 확인).</p>

@@ -55,7 +55,7 @@ export default function CashScenario({ today, opening, flows, vat }: { today: st
               <option value="">{options.length === 0 ? '미룰 받을 돈이 없습니다' : '고르기'}</option>
               {options.map(o => (
                 <option key={o.index} value={o.index}>
-                  {md(o.flow.exp ?? o.flow.high ?? o.flow.low)} · {o.flow.who || o.flow.label} · {manwon(o.flow.amount)}
+                  {md(o.flow.exp ?? o.flow.low)} · {o.flow.who || o.flow.label} · {manwon(o.flow.amount)}
                 </option>
               ))}
             </select>
@@ -137,7 +137,7 @@ export default function CashScenario({ today, opening, flows, vat }: { today: st
         <Button kind="ghost" size="sm" onClick={reset} disabled={!touched}>
           처음으로
         </Button>
-        <span className="t-cap">{result.changed ? '가정을 넣은 값입니다 — 결제 대장 · 장부는 바뀌지 않습니다.' : '받을 돈을 미루거나 나갈 돈을 넣으면 가정 값이 바뀝니다.'}</span>
+        <span className="t-cap">{!result.changed ? '받을 돈을 미루거나 나갈 돈을 넣으면 가정 값이 바뀝니다.' : result.moved ? '가정을 넣은 값입니다 — 결제 대장 · 장부는 바뀌지 않습니다.' : '이 가정으로는 90일 안 잔액이 달라지지 않습니다.'}</span>
       </div>
     </section>
   )

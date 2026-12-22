@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { duplicateReceipts, memoTags, memoWithTag, proposeMatches, receiptTag, vendorHit, vendorKey, type EntryIn, type ReceiptIn } from '../src/lib/receiptMatch.ts'
+import { attachedEntry, canAttach, duplicateReceipts, matchWindows, memoTags, memoWithTag, proposeMatches, receiptTag, vendorHit, vendorKey, type EntryIn, type ReceiptIn } from '../src/lib/receiptMatch.ts'
 
 const rc = (id: string, date: string, amount: number, vendor: string | null = null): ReceiptIn => ({ id, date, amount, vendor })
 let n = 0
@@ -89,4 +89,38 @@ test('가게 이름 비교', () => {
   assert.equal(vendorHit('다이소 성수', { counterparty: '아성다이소', memo: null }), true)
   assert.equal(vendorHit('A', { counterparty: 'A마트', memo: null }), false) // 한 글자는 보지 않음
   assert.equal(vendorHit(null, { counterparty: '쿠팡', memo: null }), false)
+})
+
+test('달 끝 영수증이 사흘 더 앞의 줄에 이미 붙어 있으면 다음 달 화면이 다시 제안하지 않음', () => {
+  // 영수증 11-30 은 11-27 카드 줄에 붙어 있음 · 12월 화면에는 같은 금액의 12-02 줄이 있음
+  const r = rc('aaaa1111-x', '2026-11-30', 33000, '다이소')
+  const tagged = en({ entry_date: '2026-11-27', amount: 33000, memo: '영수증#aaaa1111' })
+  const free = en({ entry_date: '2026-12-02', amount: 33000 })
+  const all = [tagged, free, en({ entry_date: '2026-12-10', amount: 7000 })]
+  assert.equal(proposeMatches([r], all).proposals.length, 0)
+  assert.equal(proposeMatches([r], all).done[0].entry.id, tagged.id)
+
+  // 화면이 받는 범위: 영수증은 그 달 ±3일, 장부 줄은 ±6일 — 12월 화면이 11-27 줄까지 받아야 위와 같아짐
+  const w = matchWindows('2026-12-01', '2026-12-31')
+  assert.deepEqual(w, { from: '2026-11-28', to: '2027-01-03', ledgerFrom: '2026-11-25', ledgerTo: '2027-01-06' })
+  assert.ok(r.date >= w.from && r.date <= w.to)
+  const fetched = all.filter(e => e.entry_date >= w.ledgerFrom && e.entry_date <= w.ledgerTo)
+  assert.equal(fetched.includes(tagged), true)
+  assert.equal(proposeMatches([r], fetched).proposals.length, 0)
+  // 예전 범위(장부도 ±3일)로 받으면 11-27 줄이 빠져 12-02 줄에 또 제안됨 — 그래서 넓힘
+  const narrow = all.filter(e => e.entry_date >= w.from && e.entry_date <= w.to)
+  assert.equal(proposeMatches([r], narrow).proposals.length, 1)
+  // 달 끝 쪽도 같음: 영수증 01-03 ↔ 붙은 줄 01-06
+  assert.ok('2027-01-06' <= w.ledgerTo)
+})
+
+test("'확인'을 누를 때: 이미 붙은 영수증 · 이미 영수증이 붙은 줄은 거절", () => {
+  const tagged = en({ entry_date: '2026-11-27', amount: 33000, memo: '다이소 · 영수증#aaaa1111' })
+  const free = en({ entry_date: '2026-12-02', amount: 33000 })
+  assert.equal(attachedEntry([tagged, free], 'aaaa1111-x')?.id, tagged.id)
+  assert.equal(attachedEntry([free], 'aaaa1111-x'), undefined)
+  assert.equal(canAttach([tagged, free], 'aaaa1111-x', free.id), false) // 영수증이 다른 줄에 이미 붙음
+  assert.equal(canAttach([tagged, free], 'bbbb2222-y', tagged.id), false) // 그 줄에 다른 영수증이 붙어 있음
+  assert.equal(canAttach([tagged], 'bbbb2222-y', free.id), false) // 붙일 줄이 사라짐
+  assert.equal(canAttach([tagged, free], 'bbbb2222-y', free.id), true)
 })

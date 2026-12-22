@@ -59,6 +59,35 @@ export function memoWithTag(memo: string | null | undefined, receiptId: string):
   return `${base.slice(0, MEMO_MAX - tail.length)}${tail}`
 }
 
+const shiftDay = (key: string, n: number) => {
+  const [y, m, d] = key.split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10)
+}
+
+/** 화면이 받을 범위: 영수증은 그 달 ±days, 장부 줄은 ±days 의 두 배.
+ *  달 끝 영수증(예: 11-30)은 사흘 더 앞의 줄(11-27)에 이미 붙어 있을 수 있어, 그 줄을 못 보면 다음 달 화면이 같은 영수증을 다른 줄에 또 제안함 */
+export function matchWindows(monthStart: string, monthEnd: string, days = MATCH_DAYS) {
+  return {
+    from: shiftDay(monthStart, -days),
+    to: shiftDay(monthEnd, days),
+    ledgerFrom: shiftDay(monthStart, -days * 2),
+    ledgerTo: shiftDay(monthEnd, days * 2),
+  }
+}
+
+/** 이 영수증 표시가 이미 적힌 장부 줄 (없으면 undefined) — '확인'을 누를 때 한 번 더 봄 */
+export function attachedEntry<E extends Pick<EntryIn, 'id' | 'memo'>>(entries: E[], receiptId: string): E | undefined {
+  const tag = receiptTag(receiptId)
+  return entries.find(e => memoTags(e.memo).includes(tag))
+}
+
+/** '확인'을 눌러도 되는지: 영수증이 어느 줄에도 안 붙어 있고, 붙일 줄에 다른 영수증 표시가 없어야 함 */
+export function canAttach<E extends Pick<EntryIn, 'id' | 'memo'>>(entries: E[], receiptId: string, entryId: number): boolean {
+  if (attachedEntry(entries, receiptId)) return false
+  const target = entries.find(e => e.id === entryId)
+  return !!target && memoTags(target.memo).length === 0
+}
+
 const dayGap = (a: string, b: string) => Math.round(Math.abs(Date.parse(a) - Date.parse(b)) / DAY)
 
 /** 가게 이름 앞 세 글자가 장부 줄의 거래처 · 메모에 있거나, 거래처 앞 세 글자가 가게 이름에 있으면 같은 가게 (한 글자는 보지 않음) */
