@@ -19,7 +19,7 @@ create or replace function public.agent_video_job_claim(p_token text, p_worker t
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare v_job public.video_edit_jobs; v_parent jsonb;
 begin
-  perform public.agent_token_check(p_token, 'video_worker');
+  perform private.video_worker_check(p_token);
   insert into private.video_worker_state (worker, seen_at) values (left(coalesce(p_worker, 'mac'), 80), now())
     on conflict (worker) do update set seen_at = now();
   update public.video_edit_jobs set status = '대기', worker = null, claimed_at = null
@@ -41,7 +41,7 @@ create or replace function public.agent_video_script_save(p_token text, p_id uui
 returns void language plpgsql security definer set search_path = '' as $$
 declare v_job public.video_edit_jobs;
 begin
-  perform public.agent_token_check(p_token, 'video_worker');
+  perform private.video_worker_check(p_token);
   if coalesce(jsonb_typeof(p_plan->'blocks'), '') <> 'array' or length(p_plan::text) > 60000 then raise exception '지시서 형식이 맞지 않습니다.'; end if;
   update public.video_edit_jobs set status = '멘트 확인', plan = p_plan, worker = null, claimed_at = null
    where id = p_id and status = '편집 중' and review_script and script_ok_at is null returning * into v_job;

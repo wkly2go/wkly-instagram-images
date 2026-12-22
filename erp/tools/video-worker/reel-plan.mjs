@@ -97,7 +97,7 @@ export function cleanReel(raw, clips) {
 
 /** AI 를 못 쓸 때: 말 없이 클립을 고르게 이어 붙인다 (제목만) */
 export function ruleReel(clips, target, title) {
-  const count = Math.max(4, Math.round((target - 4) / 1.9)), shots = []
+  const count = Math.max(4, Math.round((target - 5) / 1.9)), shots = []
   for (let i = 0; i < count; i++) {
     const at = i % clips.length, lap = Math.floor(i / clips.length), clip = clips[at]
     const seconds = Math.min(i < 3 ? 1.2 : i % 2 ? 1.8 : 2.4, clip.duration)

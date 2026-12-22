@@ -50,7 +50,13 @@ def wrap(text, face, limit=MAX_TEXT):
             line = word
         else:
             line = trial
-    return lines + [line] if line else lines
+    lines = lines + [line] if line else lines
+    if len(lines) == 2:
+        # 둘째 줄에 낱말 하나만 남지 않게 두 줄 길이를 비슷하게
+        words = text.split()
+        cuts = [(' '.join(words[:i]), ' '.join(words[i:])) for i in range(1, len(words))]
+        lines = list(min(cuts, key=lambda c: max(face.getlength(c[0]), face.getlength(c[1]))))
+    return lines
 
 
 def phrases(say):

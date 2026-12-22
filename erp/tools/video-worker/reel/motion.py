@@ -9,7 +9,7 @@ from PIL import Image, ImageDraw
 from . import look
 from .look import H, HERE, W, YELLOW
 
-INTRO_BEATS, OUTRO_BEATS = 4, 5
+INTRO_BEATS, OUTRO_BEATS = 6, 5
 WHITE, BLACK = (255, 255, 255), (0, 0, 0)
 PIXELS = {'I': ('111', '010', '010', '010', '010', '010', '111'), 'T': ('11111', '00100', '00100', '00100', '00100', '00100', '00100'),
           'E': ('11111', '10000', '10000', '11110', '10000', '10000', '11111'), 'M': ('10001', '11011', '10101', '10101', '10001', '10001', '10001')}
@@ -99,7 +99,7 @@ def info(lines):
 
 
 class Intro:
-    """0.0초 What's → 이름 → ITEM 도장 → 안내 칸 → 누르기"""
+    """0.0초 What's → 이름 → ITEM 도장 → 안내 칸 → 마우스가 와서 누르기"""
 
     def __init__(self, name, tags, lines):
         self.lead = plate('What’s', look.body_font(124), 34, 14, 3)
@@ -148,8 +148,8 @@ class Intro:
         if s > .5:
             hit = ease((s - .5) / .16)
             paste(frame, self.item, 800, 1180, 2.4 - 1.4 * hit, 16 + 14 * (1 - hit), hit)
-        k = ease((s - .85) / .45)
-        press = 1 - .22 * np.exp(-((s - 1.42) / .06) ** 2)
+        k = ease((s - 1.3) / .5)
+        press = 1 - .22 * np.exp(-((s - 1.9) / .06) ** 2)
         paste(frame, self.arrow, 1010 - 800 * k, 1000 - 180 * k, press, 0, min(1, k * 4))
 
 

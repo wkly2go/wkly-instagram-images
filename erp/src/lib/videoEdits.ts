@@ -63,8 +63,8 @@ export function scriptProblem(plan: VideoPlan, s: VideoScript): string | null {
   if (!blocks.some((b, i) => b.role === 'space' && s.says[i]?.trim())) return '공간 소개 멘트가 하나는 있어야 합니다.'
   return null
 }
-/** 말하는 길이 어림 (1초에 5.5자 · 여는 화면과 닫는 화면 4초) */
-export const scriptSeconds = (says: string[]) => Math.round(4 + says.reduce((a, t) => a + (t.trim() ? t.replace(/[^가-힣A-Za-z0-9]/g, '').length / 5.5 + 0.7 : 0), 0))
+/** 말하는 길이 어림 (1초에 5.5자 · 여는 화면과 닫는 화면 5초) */
+export const scriptSeconds = (says: string[]) => Math.round(5 + says.reduce((a, t) => a + (t.trim() ? t.replace(/[^가-힣A-Za-z0-9]/g, '').length / 5.5 + 0.7 : 0), 0))
 
 const words = (t: string) => t.normalize('NFC').toLowerCase().split(/[^0-9a-z가-힣]+/).filter(w => w.length > 1 && !/^(팝업|스토어|둘러보기|릴스|영상|원본|소개|빠른|편집본|\d+)$/.test(w))
 /** 제목과 고른 폴더가 서로 다른 팝업으로 보이면 알려 준다 (막지는 않음) */

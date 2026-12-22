@@ -184,7 +184,7 @@ def soundtrack(path, blocks, total, voices, with_music):
             sound.whoosh(fx, 9, 1)
             sound.stamp(fx, 19)
             sound.whoosh(fx, 24, -1)
-            sound.knock(fx, 42, 88, False)
+            sound.knock(fx, 57, 88, False)
             continue
         if i:
             sound.whoosh(fx, b['start'], 1 if i % 2 else -1)
