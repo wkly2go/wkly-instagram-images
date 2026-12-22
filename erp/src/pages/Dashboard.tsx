@@ -10,6 +10,7 @@ import { DIVISIONS, type ApprovalSummary, type LeaveRecord, type Project, type T
 import { Shell } from '../components/Shell'
 import { PhonePushLine } from '../components/PushSetup'
 import { PollLine } from '../components/PollLine'
+import { ReviewLine } from '../components/ReviewLine'
 import { SectionHead } from '../components/ui'
 import './Dashboard.css'
 
@@ -52,6 +53,7 @@ export default function Dashboard() {
       <div className="dash dash-one dash-paper" data-no-fold>
         <PhonePushLine />
         <PollLine />
+        <ReviewLine />
         <header className="dash-head">
           <div>
             <h1>{me.name}님, {hello}</h1>

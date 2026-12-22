@@ -22,6 +22,7 @@ export const MENU_COLORS: Record<string, string> = {
   designMaterials: '#9a6a2f',
   designLearn: '#3d8f5f',
   agents: '#6a45e8',
+  review: '#7d5a9e',
   ads: '#d1457a',
   ledger: '#12805c',
   interviewQuestions: '#a04fc0',

@@ -12,6 +12,7 @@ import { createSupabaseIlwiApi } from './ilwiApi'
 import { createSupabaseGovApi } from './govApi'
 import { createSupabaseAcctApi } from './acctApi'
 import { createSupabaseCollabApi } from './collabApi'
+import { createSupabaseContentReviewApi } from './contentReviewApi'
 import { createSupabaseBoardApi } from './boardApi'
 import { createSupabaseFigmaApi } from './figmaApi'
 import { createSupabaseNaverMailApi } from './naverMailApi'
@@ -246,6 +247,7 @@ export function createSupabaseApi(url: string, key: string): Api {
     ...createSupabaseGovApi(sb),
     ...createSupabaseAcctApi(sb),
     ...createSupabaseCollabApi(sb),
+    ...createSupabaseContentReviewApi(sb),
     ...createSupabaseBoardApi(sb),
     ...createSupabaseFigmaApi(sb),
     ...createSupabaseNaverMailApi(sb),
