@@ -3,6 +3,7 @@ import { cleanFolded } from './menuFold'
 import type { DocVersion } from './submitDocs'
 import type { SenderRule, UnlinkedSender } from './mailSenders'
 import type { UsageCheck } from './usageChecks'
+import type { Poll } from './polls'
 import { getCompany } from './company'
 import { createSupabaseSalesStrategyApi } from './salesStrategyApi'
 import { createSupabaseDesignApi } from './designApi'
@@ -977,6 +978,29 @@ export function createSupabaseApi(url: string, key: string): Api {
     },
     async assignUsageCheck(id, userId, due) {
       return must(await sb.rpc('usage_check_assign', { p_id: id, p_user: userId, p_due: due ?? null })) as string
+    },
+    async currentPoll(light) {
+      const { data, error } = await sb.rpc('poll_current', { p_light: !!light })
+      if (error) throw error
+      return (data ?? null) as Poll | null
+    },
+    async votePoll(pollId, optionIds) {
+      must(await sb.rpc('poll_vote', { p_poll: pollId, p_options: optionIds }))
+    },
+    async savePollOption(pollId, o) {
+      must(await sb.rpc('poll_option_save', { p_poll: pollId, p_id: o.id ?? null, p_name: o.name, p_name_en: o.name_en, p_note: o.note, p_image: o.image }))
+    },
+    async hidePollOption(optionId, hidden) {
+      must(await sb.rpc('poll_option_hide', { p_id: optionId, p_hidden: hidden }))
+    },
+    async savePoll(p) {
+      must(await sb.rpc('poll_save', { p_poll: p.id, p_title: p.title, p_description: p.description, p_image: p.image, p_max: p.max_choices }))
+    },
+    async openPoll(pollId, closeDate, notify) {
+      must(await sb.rpc('poll_open', { p_poll: pollId, p_close: closeDate, p_notify: notify }))
+    },
+    async closePoll(pollId) {
+      must(await sb.rpc('poll_close', { p_poll: pollId }))
     },
     async adminCapability(refresh) {
       const { data, error } = await sb.rpc('admin_capability', { p_refresh: refresh })

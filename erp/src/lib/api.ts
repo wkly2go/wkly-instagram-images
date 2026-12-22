@@ -2,6 +2,7 @@ import type { BuildStats, CapabilityResult } from './capability'
 import type { DocVersion, DocVersionStatus } from './submitDocs'
 import type { SenderAction, SenderRule, UnlinkedSender } from './mailSenders'
 import type { CheckStatus, UsageCheck } from './usageChecks'
+import type { Poll, PollOptionInput } from './polls'
 import type { TimelineItem } from './projectTimeline'
 import type { BankQuestion, BankQuestionDraft, InterviewFile, InterviewForm, InterviewFormPatch } from './interviewForms'
 import type { SalesStrategyApi } from './salesStrategy'
@@ -408,7 +409,7 @@ export interface Api extends SalesStrategyApi, SalesApi, GrowthApi, SalesReportA
   listSitePlans(projectId: string): Promise<SitePlan[]>
   saveSitePlan(p: Partial<SitePlan> & { project_id: string; path: string }): Promise<SitePlan>
   deleteSitePlan(id: string): Promise<void>
-  /** 도면 핀 (20261222120000) — 누를 때만 씀 · 알림 없음 */
+  /** 도면 핀 (20261222121000) — 누를 때만 씀 · 알림 없음 */
   listDrawingPins(projectId: string, fileKey: string): Promise<DrawingPin[]>
   addDrawingPin(p: Pick<DrawingPin, 'project_id' | 'file_key' | 'page' | 'x' | 'y' | 'kind' | 'note'>): Promise<DrawingPin>
   setDrawingPinStatus(id: string, status: DrawingPin['status']): Promise<DrawingPin>
@@ -460,6 +461,15 @@ export interface Api extends SalesStrategyApi, SalesApi, GrowthApi, SalesReportA
   markUsageCheck(id: string, status: CheckStatus, note?: string | null): Promise<void>
   /** 맡기기 — 그 사람 할 일로 만들고 할 일 id 를 돌려줌 */
   assignUsageCheck(id: string, userId: string, due?: string | null): Promise<string>
+  /** 팀 투표 (화면 /vote) — 지금 투표 하나. light = 홈 한 줄용 (후보 · 그림 없이) */
+  currentPoll(light?: boolean): Promise<Poll | null>
+  votePoll(pollId: string, optionIds: string[]): Promise<void>
+  savePollOption(pollId: string, option: PollOptionInput): Promise<void>
+  hidePollOption(optionId: string, hidden: boolean): Promise<void>
+  savePoll(poll: Pick<Poll, 'id' | 'title' | 'description' | 'image' | 'max_choices'>): Promise<void>
+  /** 열기 · 마감일 바꾸기 (그날 18시까지) */
+  openPoll(pollId: string, closeDate: string, notify: boolean): Promise<void>
+  closePoll(pollId: string): Promise<void>
   /** 빌드 값(묶음 크기 · 시험 수 · 설명서 수)을 능력 지표에 넘김 */
   adminCapabilityBuild(stats: BuildStats): Promise<void>
   /** 팀원(사람·AI) 계정 만들기: Supabase Edge Function 'admin-create-user' */

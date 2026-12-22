@@ -10,6 +10,7 @@ import { Shell } from '../components/Shell'
 import { PhonePushLine, PushSetupCard } from '../components/PushSetup'
 import { KindTag, Empty, SectionHead, StatusBadge } from '../components/ui'
 import { DecideButtons } from '../components/ApprovalParts'
+import { PollLine } from '../components/PollLine'
 import { HomeMyTasks } from '../components/HomeMyTasks'
 import { HomeSentTasks } from '../components/HomeSentTasks'
 
@@ -51,6 +52,7 @@ export default function Home() {
 
   return (
     <Shell active="my">
+      <PollLine />
       {/* 홈 맨 위: 인사 · 오늘 할 일 3개 · 숫자 카드 (디자인 개편 2단계 · 2026-11-16) */}
       <div className="home-hero-wrap">
       <section className="home-hero" aria-label="오늘 한눈에">

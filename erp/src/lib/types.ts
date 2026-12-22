@@ -1218,7 +1218,7 @@ export interface SitePlan {
   created_at: string
 }
 
-/** 도면 핀 (20261222120000): 도면 그림 위 번호 핀 — 자리는 그림의 0..1 비율 */
+/** 도면 핀 (20261222121000): 도면 그림 위 번호 핀 — 자리는 그림의 0..1 비율 */
 export interface DrawingPin {
   id: string
   project_id: string

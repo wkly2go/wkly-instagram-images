@@ -31,6 +31,7 @@ import { addDays, nextMonday, toDateKey, todayKey } from './date'
 import type { DocVersion } from './submitDocs'
 import { cleanFolded } from './menuFold'
 import { defaultDue, failNoteOk, type UsageCheck } from './usageChecks'
+import { createDemoPoll } from './pollDemo'
 import type { SenderRule, UnlinkedSender } from './mailSenders'
 import { DEFAULT_REPORT_BODY } from './reports'
 import { isTaskLogText, taskLogText } from './taskLog'
@@ -538,6 +539,8 @@ export function createDemoApi(): Api {
   let demoSenderRules: SenderRule[] = []
   /** 체험 모드의 실사용 확인 목록 — 실제 목록(서버)의 일부만 (새로 고치면 처음으로) */
   let demoChecks: UsageCheck[] | null = null
+  /** 체험 모드의 팀 투표 (새로 고치면 처음으로) */
+  const demoPoll = createDemoPoll(() => ({ id: requireMe(), admin: isAdmin(), eligible: store.profiles.filter(p => p.active && !p.is_agent).length }))
   const checkList = (): UsageCheck[] => {
     if (demoChecks) return demoChecks
     const c = (n: number, key: string, area: string, device: string, who: string, title: string, steps: string, expect: string, path: string | null, extra: Partial<UsageCheck> = {}): UsageCheck => ({
@@ -1976,6 +1979,7 @@ export function createDemoApi(): Api {
     async listUsageChecks() {
       return checkList().map(c => ({ ...c }))
     },
+    ...demoPoll,
     async markUsageCheck(id, status, note) {
       const self = requireMe()
       const c = checkList().find(x => x.id === id)
