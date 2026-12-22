@@ -5,7 +5,7 @@ import { closeLabel, pollLine, ranked, togglePick, type Poll, type PollOption } 
 
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8')
 const o = (id: string, votes: number, over: Partial<PollOption> = {}): PollOption => ({ id, name: id, name_en: null, note: null, image: null, mine: false, hidden: false, votes, ...over })
-const poll = (over: Partial<Poll> = {}): Poll => ({ id: 'p', title: '캐릭터 이름 정하기', description: null, image: null, status: '진행', closes_at: '2026-12-29T09:00:00Z', max_choices: 3, max_adds: 2, voters: 2, eligible: 6, my_votes: [], options: [], ...over })
+const poll = (over: Partial<Poll> = {}): Poll => ({ id: 'p', title: '캐릭터 이름 정하기', description: null, image: null, status: '진행', closes_at: '2026-12-29T09:00:00Z', max_choices: 3, max_adds: 2, voters: 2, eligible: 6, my_votes: [], options: [], cast: [], ...over })
 
 test('picking stops at the limit and a picked one can be taken back', () => {
   assert.deepEqual(togglePick(['a', 'b'], 'c', 3), ['a', 'b', 'c'])
@@ -38,4 +38,18 @@ test('server: votes cannot be read directly, and every function is closed to ano
   assert.match(sql, /from public, anon;\ngrant execute/)
   // 투표 전에는 표 수를 보내지 않음
   assert.match(sql, /'votes', case when v_show then/)
+})
+
+test('all six characters are shown, and only the one being named is marked — not by a candidate name', () => {
+  const sql = read('../supabase/migrations/20261222150000_poll_cast.sql')
+  const cast = JSON.parse(/cast_members = '(\[[\s\S]*?\])'::jsonb/.exec(sql)![1]) as { name: string; image: string; voting?: boolean }[]
+  assert.equal(cast.length, 6)
+  assert.deepEqual(cast.filter(c => c.voting).map(c => c.name), ['핑크 핀'])
+  const names = [...read('../supabase/migrations/20261222120000_team_polls.sql').matchAll(/^ {2}\('([^']+)', '[A-Z]+'/gm)].map(m => m[1])
+  assert.equal(names.length, 11)
+  assert.ok(cast.every(c => !names.includes(c.name)))
+  assert.ok(cast.every(c => readFileSync(new URL(`../public${c.image}`, import.meta.url)).length > 0))
+  // 투표 전에는 표 수를 보내지 않는 것은 그대로
+  assert.match(sql, /'votes', case when v_show then/)
+  assert.match(sql, /security definer set search_path = ''/)
 })
