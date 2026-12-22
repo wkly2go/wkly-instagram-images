@@ -40,7 +40,10 @@ def timeline(plan, voices, durations):
     at, blocks, turn = 0, [], 0
     last = len(plan['blocks']) - 1
     for i, block in enumerate(plan['blocks']):
-        spoken = round(len(voices[i]) / sound.SAMPLE) if voices[i] is not None else round(look.syllables(block['say']) / 6.0 * FPS)
+        if voices[i] is not None:
+            spoken = round(len(voices[i]) / sound.SAMPLE)
+        else:
+            spoken = round((look.syllables(block['say']) / 6.0 if block['say'] else float(block.get('seconds') or 4)) * FPS)
         beats = max(4, -(-(spoken + VOICE_LEAD + (9 if i < last else 16)) // FPB))
         if i == last:
             beats += -(at // FPB + beats) % 4
@@ -65,7 +68,8 @@ def timeline(plan, voices, durations):
             pos = end
         for a, b in zip(says, says[1:]):
             a['end'] = b['start']
-        says[-1]['end'] = start
+        if says:
+            says[-1]['end'] = start
         blocks.append(dict(start=at, end=start, shots=shots, says=says, label=block.get('label') or '', voice_at=at + VOICE_LEAD))
         at = start
     return blocks, at
@@ -75,6 +79,9 @@ def lettering(plan, blocks):
     """블록마다 머리글 · 제목 · 본문 글 층을 미리 그린다"""
     last = len(blocks) - 1
     for i, b in enumerate(blocks):
+        b['kicker'] = b['title'] = None
+        if i not in (0, last) and not b['label']:
+            continue
         title = plan['title'] if i in (0, last) else f'{i:02} {b["label"]}'
         kicker = plan['place'] if i in (0, last) else f'POPUP ITEM · {b["label"]}'
         face = look.fit(title, look.title_font, 84 if i in (0, last) else 80, look.MAX_TEXT, 48)
@@ -90,8 +97,9 @@ def lettering(plan, blocks):
 
 def write_text(frame, f, b):
     t = f - b['start']
-    b['kicker'].draw(frame, t * 1.8)
-    b['title'].draw(frame, (t - 2) / 1.6)
+    if b['title']:
+        b['kicker'].draw(frame, t * 1.8)
+        b['title'].draw(frame, (t - 2) / 1.6)
     for s in b['says']:
         if s['start'] <= f < s['end']:
             shown = (f - s['start'] + 1) * max(1.0, len(s['text']) / max(6, (s['end'] - s['start']) * .55))
@@ -130,7 +138,7 @@ def soundtrack(path, blocks, total, voices, with_music):
         if i:
             sound.whoosh(fx, b['start'], 1 if i % 2 else -1)
         sound.knock(fx, b['start'] + 2, (69, 73, 76, 81)[i % 4], True)
-        for j in range(0, min(len(b['title'].text), 14), 2):
+        for j in range(0, min(len(b['title'].text), 14) if b['title'] else 0, 2):
             sound.tick(fx, b['start'] + 3 + j * 1.6, j)
         for shot in b['shots'][1:]:
             sound.knock(fx, shot['at'], 64, False)

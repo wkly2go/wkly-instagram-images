@@ -37,6 +37,8 @@
 .ve-job.on .ve-job-head { border-bottom: 1px solid var(--v8-line); }
 .ve-job-body { padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
 .ve-meta { margin: 0; color: var(--tx-sub); overflow-wrap: break-word; }
+.ve-says { margin: 0; padding-left: 20px; color: var(--tx-body); display: flex; flex-direction: column; gap: 4px; }
+.ve-says b { font-weight: 600; margin-right: 8px; }
 .ve-error { margin: 0; color: var(--red); }
 .ve-video { width: min(100%, 300px); aspect-ratio: 9 / 16; background: #f0f0f0; border-radius: 10px; }
 @media (max-width: 640px) {
