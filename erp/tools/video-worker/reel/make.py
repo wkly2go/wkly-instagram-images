@@ -195,7 +195,7 @@ def picture(plan, blocks):
                     blur = round(70 * (1 - x)) | 1
                     out = cv2.blur(joined, (blur, 1)) if blur > 3 else joined
                 else:
-                    out = tail if b['chapter'] and tail is not None and k < 7 else frame
+                    out = tail if b['chapter'] and tail is not None and not j and k < 7 else frame
                 clean = frame
                 yield f, b, out.copy()
         tail = clean
