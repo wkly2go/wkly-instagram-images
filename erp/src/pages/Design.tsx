@@ -516,7 +516,7 @@ function EstimateView({ project, base, jobs, jobTick }: { project: DesignProject
           {files.map(f => <li key={f.id}><FileButton id={f.id} label={DOC_LABELS[f.kind] ?? f.kind} /> {f.drive_path && <span className="t-cap">드라이브 › {f.drive_path}</span>}</li>)}
           {project.drive_url && <li><a href={project.drive_url} target="_blank" rel="noreferrer">프로젝트 드라이브 폴더 열기</a></li>}
         </ul>}
-        <Suspense fallback={null}><EstimateSharePanel project={project} base={base} est={est} lines={lines} confirmed={confirmed} /></Suspense>
+        <Suspense fallback={null}><EstimateSharePanel key={est.id} project={project} base={base} est={est} lines={lines} confirmed={confirmed} /></Suspense>
         <TableFind value={find} onChange={setFind} shown={shown.length} total={lines.length} label="견적 품목 찾기" />
         {word && shown.length === 0 ? <Empty>찾는 낱말에 맞는 품목이 없습니다.</Empty> : (
         <div className="table-wrap design-table-fix"><table className="table">

@@ -10,6 +10,8 @@
 .est-share-new p { grid-column: 1 / -1; margin: 0; color: var(--tx-sub); font-size: var(--fs-body); }
 .est-share-list { list-style: none; margin: 0; padding: 0; display: grid; }
 .est-share-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 6px 0; border-top: 1px solid var(--v8-line); min-width: 0; }
+/* 고객이 적은 이름 · 남긴 말은 빈칸 없이 길 수 있다 — 줄 안에서 줄어들어 접히게(칸 밖으로 밀려 나가지 않게) */
+.est-share-list li > * { min-width: 0; max-width: 100%; }
 .est-share-list .when { color: var(--tx-sub); white-space: nowrap; }
 .est-share-list .who { color: var(--tx-title); font-weight: 600; }
 .est-share-list .said { flex: 1 1 100%; margin: 0; padding: 6px 10px; border-left: 2px solid var(--fx-stroke-strong); color: var(--tx-body); line-height: 1.6; white-space: pre-wrap; }

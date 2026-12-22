@@ -14,7 +14,8 @@
 .sdl-list li + li { border-top: 1px solid var(--v8-line); }
 .sdl-list li > .t-cap { grid-column: 2; }
 .sdl-list li > .t-cap:empty { display: none; }
-.sdl-tag { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--v9-ink); font-weight: 600; }
+/* 업무 이름은 사람이 적는 글 — 자르지 않고 낱말 단위로 줄 바꿈 (열 폭 76px 그대로) */
+.sdl-tag { min-width: 0; color: var(--v9-ink); font-weight: 600; }
 .sdl-name { min-width: 0; }
 .sdl-days { min-width: 0; padding: 10px 12px; border: 1px solid var(--fx-stroke); border-radius: 6px; }
 .sdl-daylist { list-style: none; margin: 6px 0 0; padding: 0; max-height: 420px; overflow-y: auto; }

@@ -2,11 +2,12 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, type KeyboardEven
 import { ArrowLeft, Check, ListPlus } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
 import { relativeLabel } from '../lib/date'
-import { approvalIdOf, chatRefOf, clampIndex, filterInbox, inboxClass, inboxCounts, inboxReduce, INBOX_FILTERS, type InboxAction, type InboxFilter } from '../lib/inboxTriage'
+import { approvalIdOf, chatRefOf, clampIndex, filterInbox, inboxClass, inboxCounts, inboxReduce, INBOX_FILTERS, yieldsToGo, type InboxAction, type InboxFilter } from '../lib/inboxTriage'
 import { useRouter } from '../lib/router'
 import type { AppNotification, ApprovalSummary, ChatRoomSummary } from '../lib/types'
 import { DecideButtons } from './ApprovalParts'
 import { notifPath } from './Notifications'
+import { GO_KEYS } from './Shortcuts'
 import { Empty, Linkify } from './ui'
 import './ActivityInbox.css'
 
@@ -73,15 +74,21 @@ export default function ActivityInbox({ list: all, rooms }: { list: AppNotificat
   }
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    // 할 일 창이 열려 있는 동안(넓은 화면에서는 옆 칸이라 목록이 그대로 보임)은 받은함 키를 받지 않음 — 쓰던 창이 바뀌지 않게
+    if (taskFor) return
+    // 단축키 보기 같은 덮는 창이 떠 있으면 그 뒤의 목록은 움직이지 않음
+    if (document.querySelector('.scrim')) return
     const target = e.target as HTMLElement
     // 열린 창(반려 사유 · 할 일) 안에서 누른 키는 그 창의 것
     if (!wrap.current?.contains(target) || target.closest(IN_DIALOG)) return
     const isTyping = typing(target)
     // 'G T'(개인 업무로 이동) 같은 이동 키의 둘째 글자는 받은함이 가로채지 않음
     const letter = /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : ''
-    const afterG = Date.now() - goAt.current < 1200
-    goAt.current = letter === 'g' && !isTyping && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey ? Date.now() : 0
-    if (afterG) return
+    const plain = !isTyping && !e.ctrlKey && !e.metaKey && !e.altKey && !e.nativeEvent.isComposing
+    const toGo = plain && goAt.current > 0 && yieldsToGo(Date.now() - goAt.current, letter, Object.keys(GO_KEYS))
+    goAt.current = letter === 'g' && plain && !e.shiftKey ? Date.now() : 0
+    // 이동 글자가 아니면(G 다음 J 등) 받은함이 그대로 받음
+    if (toGo) return
     // 단추 · 링크 위의 Enter 는 그 단추의 것
     if (e.key === 'Enter' && target.closest('button, a')) return
     const next = inboxReduce(at, list.length, { key: e.key, code: e.code, ctrl: e.ctrlKey, meta: e.metaKey, alt: e.altKey, shift: e.shiftKey, composing: e.nativeEvent.isComposing, typing: isTyping })
@@ -169,7 +176,13 @@ export default function ActivityInbox({ list: all, rooms }: { list: AppNotificat
                   <ListPlus size={13} aria-hidden="true" /> 할 일
                 </button>
                 {!n.read_at && (
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => void markRead(n)} title="읽음으로 (E)">
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => {
+                      void markRead(n)
+                      // 읽음이 되면 이 단추가 사라짐 — 초점을 목록으로 돌려 J K 가 이어지게
+                      wrap.current?.focus({ preventScroll: true })
+                    }}
+                    title="읽음으로 (E)"
+                  >
                     <Check size={13} aria-hidden="true" /> 읽음
                   </button>
                 )}
@@ -180,7 +193,7 @@ export default function ActivityInbox({ list: all, rooms }: { list: AppNotificat
       </div>
       {taskFor && (
         <Suspense fallback={null}>
-          <InboxToTask n={taskFor} projectId={chatProject(taskFor)} onClose={closeTask} />
+          <InboxToTask key={taskFor.id} n={taskFor} projectId={chatProject(taskFor)} onClose={closeTask} />
         </Suspense>
       )}
     </div>

@@ -71,4 +71,14 @@ export function cleanNote(raw: string): string | null {
   return t ? t.slice(0, PIN_NOTE_MAX) : null
 }
 
+/** 고른 핀이 지금 보이는 목록에 없으면(예: '열림만'에서 해결됨 · 지워짐) 고르기를 푼다 */
+export function keepPicked(picked: string | null, shown: { id: string }[]): string | null {
+  return picked != null && shown.some(p => p.id === picked) ? picked : null
+}
+
+/** 도면을 다른 프로젝트로 옮길 때: 그 도면(file_key)의 핀만 새 프로젝트로. 해당 핀이 없으면 그대로(0건도 정상) */
+export function movePins<T extends { project_id: string; file_key: string }>(pins: T[], fileKey: string, from: string, to: string): T[] {
+  return pins.map(p => (p.project_id === from && p.file_key === fileKey ? { ...p, project_id: to } : p))
+}
+
 export const isPinKind = (v: unknown): v is PinKind => (PIN_KINDS as readonly unknown[]).includes(v)

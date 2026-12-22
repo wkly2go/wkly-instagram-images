@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { approvalIdOf, chatRefOf, clampIndex, filterInbox, inboxClass, inboxCounts, inboxReduce, keyIntent, taskPreset, type InboxItem } from '../src/lib/inboxTriage.ts'
+import { approvalIdOf, chatRefOf, clampIndex, filterInbox, inboxClass, inboxCounts, inboxReduce, keyIntent, kstDateOf, taskPreset, yieldsToGo, type InboxItem } from '../src/lib/inboxTriage.ts'
 
 const n = (id: number, kind: string, over: Partial<InboxItem> = {}): InboxItem => ({ id, kind, title: `알림 ${id}`, body: null, link: null, read_at: null, ...over })
 
@@ -82,4 +82,31 @@ test('줄 이동 · 실행', () => {
   assert.deepEqual(inboxReduce(7, 3, { key: 'e' }), { index: 2, action: 'read' })
   assert.deepEqual(inboxReduce(0, 0, { key: 't' }), { index: -1, action: null })
   assert.deepEqual(inboxReduce(1, 3, { key: 't', typing: true }), { index: 1, action: null })
+})
+
+test('기한은 알림이 온 날(한국 날짜) 기준 · 채팅 알림만', () => {
+  assert.equal(kstDateOf('2026-12-17T03:00:00Z'), '2026-12-17')
+  // UTC 15시 = 한국 다음 날 0시
+  assert.equal(kstDateOf('2026-12-17T15:30:00Z'), '2026-12-18')
+  assert.equal(kstDateOf(null), null)
+  assert.equal(kstDateOf('아님'), null)
+  const old = n(20, '멘션', { body: '@박기호 내일까지 견적서 보내 주세요', link: '/chat?room=r9&thread=5', created_at: '2026-12-17T15:30:00Z' })
+  assert.equal(taskPreset(old, '2026-12-22').due, '2026-12-19')
+  // 온 때를 모르면 오늘 기준
+  assert.equal(taskPreset({ ...old, created_at: null }, '2026-12-22').due, '2026-12-23')
+  // 채팅이 아닌 알림은 본문에서 날짜를 읽지 않음
+  assert.equal(taskPreset(n(21, '승인', { title: '승인 요청 · 도면 v1.2', body: '내일까지 v1.2 확인', link: '/approvals?id=ab' }), '2026-12-22').due, null)
+  assert.equal(taskPreset(n(22, '알람', { title: '현장 미팅', body: '12/30 오전' }), '2026-12-22').due, null)
+  // 방 주소가 없는 멘션도 채팅 알림이 아님
+  assert.equal(taskPreset(n(23, '멘션', { body: '내일까지', link: '/my' }), '2026-12-22').due, null)
+})
+
+test('G 다음 키 — 이동 글자만 양보', () => {
+  const go = ['h', 't', 'p', 'c', 'a', 'd', 'w']
+  assert.equal(yieldsToGo(300, 't', go), true)
+  assert.equal(yieldsToGo(300, 'j', go), false)
+  assert.equal(yieldsToGo(300, 'e', go), false)
+  assert.equal(yieldsToGo(300, '', go), false)
+  assert.equal(yieldsToGo(1200, 't', go), false)
+  assert.equal(yieldsToGo(-5, 't', go), false)
 })

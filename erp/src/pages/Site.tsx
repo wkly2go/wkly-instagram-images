@@ -636,11 +636,12 @@ function PlanTab({ project, projects }: { project: Project; projects: Project[] 
             plan &&
             void run(async () => {
               await api.saveSitePlan({ id: plan.id, project_id: to, path: plan.path, name: plan.name })
+              await api.moveDrawingPins(plan.path, project.id, to)
               for (const s of data.shots.filter(x => x.plan_id === plan.id)) await api.saveSitePhoto({ id: s.id, project_id: to, path: s.path, survey_item_id: null, plan_id: plan.id, plan_x: s.plan_x, plan_y: s.plan_y })
               setMovingPlan(false)
               setPlanId(null)
               reload()
-            }, `도면 '${plan.name}'과 핀 사진을 ${projects.find(p => p.id === to)?.name ?? '다른 프로젝트'}(으)로 옮겼습니다.`)
+            }, `도면 '${plan.name}'과 핀 사진 · 도면 핀(하자 · 질의 · 지시)을 ${projects.find(p => p.id === to)?.name ?? '다른 프로젝트'}(으)로 옮겼습니다.`)
           }
         />
       ) : (

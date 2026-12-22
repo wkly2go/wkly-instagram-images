@@ -4,6 +4,8 @@
 --  고객(anon)은 표를 직접 못 본다. 서버 함수 둘만 쓴다: estimate_share_view(토큰) · estimate_share_respond(토큰, 답, 이름, 남길 말)
 --    없는 링크 · 만료 · 끈 링크는 모두 같은 답(null / false). 답은 한 번만. 메일 · 문자 · 알림 없음(결과는 견적 화면을 열 때 보임)
 --  팀원(authenticated)은 읽기 · 만들기 · 끄기(revoked_at)만 — 고객의 답 칸은 팀원도 못 고친다(칸 단위 권한). 지우기 없음.
+--    끈 링크는 다시 켤 수 없다: 고칠 수 있는 줄은 아직 안 끈 줄뿐(using) · 고친 뒤에는 revoked_at 이 차 있어야 함(with check)
+--    견적이 지워진 링크(estimate_id null)는 목록에 안 보여 끌 수 없으므로 함수가 열어 주지 않는다
 create table if not exists public.estimate_shares (
   id uuid primary key default gen_random_uuid(),
   estimate_id uuid references design.estimates (id) on delete set null,
@@ -35,7 +37,8 @@ create policy estimate_shares_select on public.estimate_shares for select to aut
 create policy estimate_shares_insert on public.estimate_shares for insert to authenticated
   with check ((select public.is_active_member()) and estimate_id is not null and created_by = (select auth.uid()));
 create policy estimate_shares_update on public.estimate_shares for update to authenticated
-  using ((select public.is_active_member())) with check ((select public.is_active_member()));
+  using ((select public.is_active_member()) and revoked_at is null)
+  with check ((select public.is_active_member()) and revoked_at is not null);
 
 revoke all on table public.estimate_shares from public;
 revoke all on table public.estimate_shares from anon;
@@ -52,15 +55,17 @@ language sql stable security definer set search_path = '' as $$
   from public.estimate_shares s
   where p_token ~ '^[0-9a-f]{64}$'
     and s.token_hash = encode(sha256(convert_to(p_token, 'UTF8')), 'hex')
-    and s.revoked_at is null and s.expires_at > now()
+    and s.revoked_at is null and s.expires_at > now() and s.estimate_id is not null
 $$;
 
 -- 답 남기기 (로그인 없음): 살아 있는 동안 한 번만. 길이 · 값은 여기서 다시 본다(넘치면 자르지 않고 거절)
+--  앞뒤 빈 글자는 화면(lib/estimateShare.ts shareTrim)과 같은 목록으로 뗀다 — 빈칸 · 탭 · 줄 바꿈 · 쪽 넘김 · 세로 탭 · U+00A0 · U+3000
+--  한 번만 = update 한 문장의 where responded_at is null (읽고 나서 쓰지 않음 · 동시에 두 번 눌러도 한 건만)
 create or replace function public.estimate_share_respond(p_token text, p_response text, p_name text, p_note text) returns boolean
 language plpgsql security definer set search_path = '' as $$
 declare
-  v_name text := btrim(coalesce(p_name, ''));
-  v_note text := btrim(coalesce(p_note, ''));
+  v_name text := btrim(coalesce(p_name, ''), E' \t\n\r\f\u000B\u00A0\u3000');
+  v_note text := btrim(coalesce(p_note, ''), E' \t\n\r\f\u000B\u00A0\u3000');
   n integer;
 begin
   if p_token is null or p_token !~ '^[0-9a-f]{64}$' then return false; end if;
@@ -69,13 +74,14 @@ begin
   update public.estimate_shares
      set responded_at = now(), response = p_response, responder_name = v_name, responder_note = nullif(v_note, '')
    where token_hash = encode(sha256(convert_to(p_token, 'UTF8')), 'hex')
-     and revoked_at is null and expires_at > now() and responded_at is null;
+     and revoked_at is null and expires_at > now() and responded_at is null and estimate_id is not null;
   get diagnostics n = row_count;
   return n = 1;
 end $$;
 
-revoke all on function public.estimate_share_view(text) from public;
-revoke all on function public.estimate_share_respond(text, text, text, text) from public;
+-- 실행 권한: public 과 (Supabase 기본 권한으로 붙는) anon · authenticated 를 먼저 떼고 필요한 것만 다시 준다
+revoke all on function public.estimate_share_view(text) from public, anon, authenticated;
+revoke all on function public.estimate_share_respond(text, text, text, text) from public, anon, authenticated;
 grant execute on function public.estimate_share_view(text) to anon, authenticated;
 grant execute on function public.estimate_share_respond(text, text, text, text) to anon, authenticated;
 

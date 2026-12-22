@@ -1,13 +1,14 @@
 // 현장 일보 모아 보기 (현장 실측 › 현장 사진 탭 안 · 열 때만 불러옴)
 //  이미 있는 자료를 고른 하루로 묶어 보여 주기만 한다 — 그날 현장 사진 묶음 · 노무(인원 · 이름) · 할 일 · 실측.
 //  읽기 전용: 저장 · PDF · 드라이브 쓰기 · 자동 요약 없음. 화면을 열 때 계산한다.
+//  (사진 칸은 현장 사진 탭과 같은 부품이라 사람이 누르는 '돌리기'는 여기서도 됨 — 머리글에 적어 둠)
 //  현장 사진은 이 프로젝트로 찍어 올린 것만(현장 사진 탭과 같은 묶음) — 팝업 취재 자료는 여기 넣지 않는다.
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../lib/app'
 import { todayKey, weekday } from '../lib/date'
 import { dayGroups, fieldCountLabel, siteFolders, type FieldFile, type SiteFolder } from '../lib/fieldPhotos'
 import { rowsOfPayment } from '../lib/laborPay'
-import { dailyLog, dayLabel, jobCounts, recordDays, stepDay, type DailySource } from '../lib/siteDaily'
+import { dailyLog, dayLabel, recordDays, stepDay, workerHead, type DailySource } from '../lib/siteDaily'
 import type { FieldUpload, Payment, SiteShot, Task } from '../lib/types'
 import ProjectFieldPhotos, { FieldPhotoGrid } from './FieldPhotos'
 import { Button, Chip } from './ui'
@@ -37,6 +38,8 @@ function SiteDayLog({ projectId }: { projectId: string }) {
   const { api, profileName, version } = useApp()
   const [src, setSrc] = useState<DailySource<FieldFile, Task> | null>(null)
   const [day, setDay] = useState(todayKey())
+  // 가장 최근 기록 있는 날로 옮기는 것은 처음 불러올 때 한 번만 (다시 읽을 때마다 고른 날이 바뀌지 않게)
+  const first = useRef(true)
   useEffect(() => {
     let alive = true
     void Promise.all([
@@ -50,11 +53,14 @@ function SiteDayLog({ projectId }: { projectId: string }) {
       const labor = payments
         .filter(p => p.category === '노무비' && p.direction === '지급' && p.status !== '취소' && !p.is_estimate)
         .flatMap(rowsOfPayment)
-        .map(r => ({ key: r.key, name: r.name, job: r.info?.job ?? '', dates: r.info?.dates ?? '', date: r.date, agency: r.agency, paid: r.paid }))
+        .map(r => ({ key: r.key, name: r.name, job: r.info?.job ?? '', dates: r.info?.dates ?? '', days: r.info?.days ?? 0, date: r.date, agency: r.agency, paid: r.paid }))
       const next: DailySource<FieldFile, Task> = { photos: dayGroups(uploads, folders).days, labor, tasks, shots }
       setSrc(next)
       // 오늘 기록이 없으면 가장 최근 기록이 있는 날부터
-      setDay(d => (d === todayKey() && dailyLog(next, d).empty ? recordDays(next)[0]?.day ?? d : d))
+      if (first.current) {
+        first.current = false
+        setDay(d => (d === todayKey() && dailyLog(next, d).empty ? recordDays(next)[0]?.day ?? d : d))
+      }
     })
     return () => {
       alive = false
@@ -74,7 +80,7 @@ function SiteDayLog({ projectId }: { projectId: string }) {
     <section className="section sdl" aria-label="현장 일보">
       <div className="section-h sdl-top">
         <span className="t-bodyb">현장 일보</span>
-        <span className="t-cap">이미 있는 기록을 하루로 묶어 보기만 합니다 · 저장 · 인쇄 · 드라이브 쓰기 없음</span>
+        <span className="t-cap">이미 있는 기록을 하루로 묶어 봅니다 · 저장 · 인쇄 · 드라이브 쓰기 없음 (사진 돌리기는 됨)</span>
       </div>
       <div className="sdl-step">
         <Button kind="ghost" size="sm" onClick={() => setDay(d => stepDay(d, -1))}>이전</Button>
@@ -102,7 +108,7 @@ function SiteDayLog({ projectId }: { projectId: string }) {
           <div className="sdl-block">
             <div className="sdl-h">
               <b>노무</b>
-              <span className="t-cap">{log.workers.length ? `${log.workers.length}명 · ${jobCounts(log.workers)}` : '없음'}</span>
+              <span className="t-cap">{log.workers.length ? workerHead(log.workers) : '없음'}</span>
             </div>
             {log.workers.length > 0 && (
               <ul className="sdl-list">
@@ -110,7 +116,7 @@ function SiteDayLog({ projectId }: { projectId: string }) {
                   <li key={w.key}>
                     <span className="sdl-tag">{w.job || '업무 미정'}</span>
                     <span className="sdl-name">{w.name}</span>
-                    <span className="t-cap">{[w.agency && `${w.agency} 대행`, w.byPaidDate && '근무일자 없음 · 집행일 기준'].filter(Boolean).join(' · ')}</span>
+                    <span className="t-cap">{[w.agency && `${w.agency} 대행`, w.loose && `기간 중 ${w.days}일 · 날짜 미확정`, w.byPaidDate && '근무일자 없음 · 집행일 기준'].filter(Boolean).join(' · ')}</span>
                   </li>
                 ))}
               </ul>

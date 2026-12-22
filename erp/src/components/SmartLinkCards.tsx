@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Building2, CheckSquare, FolderOpen, PenLine, Stamp } from 'lucide-react'
 import { useApp } from '../lib/app'
 import type { Api } from '../lib/api'
 import { Link } from '../lib/router'
 import { todayKey } from '../lib/date'
+import { SMART_LINK_MAX } from '../lib/smartLink'
 import type { SmartKind, SmartLink } from '../lib/smartLink'
 import { useCardData } from './ChatCards'
 import './SmartLinkCards.css'
@@ -18,7 +19,7 @@ interface Info { title: string; status: string; warn?: boolean }
 type InfoMap = Map<string, Info>
 
 const KEEP_MS = 60_000
-const cache = new WeakMap<Api, Partial<Record<SmartKind, { at: number; p: Promise<InfoMap> }>>>()
+const cache = new WeakMap<Api, Partial<Record<SmartKind, { at: number; version: number; p: Promise<InfoMap> }>>>()
 
 const taskInfo = (t: { title: string; status: string; due_date?: string | null }): Info => {
   const late = !!t.due_date && t.status !== '완료' && t.due_date < todayKey()
@@ -34,16 +35,17 @@ async function fetchKind(api: Api, kind: SmartKind): Promise<InfoMap> {
   return new Map((await api.listClients()).map(c => [c.id, { title: c.name, status: c.category }]))
 }
 
-function loadKind(api: Api, kind: SmartKind): Promise<InfoMap> {
+/** version = 전역 새로 고침 번호 — 바뀌면 기억한 것을 버리고 다시 읽음(상태 낱말이 옛것으로 남지 않게) */
+function loadKind(api: Api, kind: SmartKind, version: number): Promise<InfoMap> {
   let per = cache.get(api)
   if (!per) cache.set(api, (per = {}))
   const hit = per[kind]
-  if (hit && Date.now() - hit.at < KEEP_MS) return hit.p
-  const p = fetchKind(api, kind).catch(() => {
-    delete per[kind] // 실패는 기억하지 않음
+  if (hit && hit.version === version && Date.now() - hit.at < KEEP_MS) return hit.p
+  const p: Promise<InfoMap> = fetchKind(api, kind).catch(() => {
+    if (per[kind]?.p === p) delete per[kind] // 실패는 기억하지 않음
     return new Map() as InfoMap
   })
-  per[kind] = { at: Date.now(), p }
+  per[kind] = { at: Date.now(), version, p }
   return p
 }
 
@@ -56,7 +58,8 @@ const KIND: Record<SmartKind, { label: string; icon: typeof FolderOpen }> = {
 }
 
 export default function SmartLinkCards({ links }: { links: SmartLink[] }) {
-  const { api } = useApp()
+  const { api, version } = useApp()
+  const ref = useRef<HTMLDivElement>(null)
   const loaded = useCardData()
   const [found, setFound] = useState<Record<string, Info>>({})
   const key = links.map(l => `${l.kind}:${l.id}`).join('|')
@@ -64,7 +67,7 @@ export default function SmartLinkCards({ links }: { links: SmartLink[] }) {
   useEffect(() => {
     let live = true
     const kinds = [...new Set(links.map(l => l.kind))].filter(k => !(loaded && (k === 'task' || k === 'approval')))
-    Promise.all(kinds.map(k => loadKind(api, k).then(map => [k, map] as const))).then(pairs => {
+    Promise.all(kinds.map(k => loadKind(api, k, version).then(map => [k, map] as const))).then(pairs => {
       if (!live) return
       const next: Record<string, Info> = {}
       for (const [k, map] of pairs) for (const l of links) if (l.kind === k && map.has(l.id)) next[`${k}:${l.id}`] = map.get(l.id)!
@@ -72,17 +75,25 @@ export default function SmartLinkCards({ links }: { links: SmartLink[] }) {
     })
     return () => { live = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, key, !!loaded])
+  }, [api, key, !!loaded, version])
 
   const infoOf = (l: SmartLink): Info | undefined => {
     if (loaded && l.kind === 'task') { const t = loaded.tasks.find(x => x.id === l.id); return t && taskInfo(t) }
     if (loaded && l.kind === 'approval') { const a = loaded.approvals.find(x => x.id === l.id); return a && approvalInfo(a) }
     return found[`${l.kind}:${l.id}`]
   }
-  const shown = links.map(l => ({ l, info: infoOf(l) })).filter((x): x is { l: SmartLink; info: Info } => !!x.info)
+  const shown = links.map(l => ({ l, info: infoOf(l) })).filter((x): x is { l: SmartLink; info: Info } => !!x.info).slice(0, SMART_LINK_MAX)
+
+  // 카드는 글이 그려진 뒤에 늦게 붙음 — 맨 아래를 보고 있었으면 맨 아래에 그대로 둠(위를 읽는 중이면 안 건드림)
+  useLayoutEffect(() => {
+    const el = ref.current
+    const box = el?.closest('.chat-body')
+    if (el && box && box.scrollHeight - box.scrollTop - box.clientHeight <= el.offsetHeight + 12) box.scrollTop = box.scrollHeight
+  }, [shown.length])
+
   if (!shown.length) return null
   return (
-    <div className="smart-links">
+    <div className="smart-links" ref={ref}>
       {shown.map(({ l, info }) => {
         const Icon = KIND[l.kind].icon
         return (

@@ -3,12 +3,12 @@
 //   - 저장 · 해결 · 지우기는 모두 단추를 누를 때만(알림 · 예약 · 자동 요약 없음)
 //   - 사진 첨부 없음(파일은 드라이브 규칙을 따라야 해서 이 판에서는 글만)
 //   - 열 때만 불러옴(pages/Site.tsx 에서 lazy)
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import { Button } from './ui'
 import { useAction, useApp, useAsync } from '../lib/app'
 import { shortDate, toDateKey } from '../lib/date'
-import { PIN_KINDS, PIN_NOTE_MAX, cleanNote, clickToRatio, countOpen, numberPins, ratioToPercent, visiblePins, type PinKind } from '../lib/drawingPins'
+import { PIN_KINDS, PIN_NOTE_MAX, cleanNote, clickToRatio, countOpen, keepPicked, numberPins, ratioToPercent, visiblePins, type PinKind } from '../lib/drawingPins'
 import type { DrawingPin } from '../lib/types'
 import './DrawingPins.css'
 
@@ -29,6 +29,11 @@ export default function DrawingPins({ projectId, fileKey, src, name, page = 1, o
   const shown = visiblePins(pins, { page, openOnly })
   const open = countOpen(pins)
   const clean = cleanNote(note)
+  // '열림만'에서 해결했거나 지운 핀은 고르기를 푼다(불러오는 동안의 빈 목록에서는 그대로)
+  const pickedShown = keepPicked(picked, shown) != null
+  useEffect(() => {
+    if (!loading && picked != null && !pickedShown) setPicked(null)
+  }, [loading, picked, pickedShown])
 
   const stop = () => {
     setAdding(false)
@@ -76,7 +81,12 @@ export default function DrawingPins({ projectId, fileKey, src, name, page = 1, o
                 type="button"
                 className={`dpin-pin ${p.status === '해결' ? 'done' : ''} ${picked === p.id ? 'on' : ''}`}
                 style={ratioToPercent(p.x, p.y)}
-                onClick={e => (e.stopPropagation(), !adding && pick(p.id, false))}
+                onClick={e => {
+                  // 핀을 놓는 중에는 기존 핀 위를 눌러도 그 자리에 새 핀(막지 않고 판의 tap 으로 넘김)
+                  if (adding) return
+                  e.stopPropagation()
+                  pick(p.id, false)
+                }}
                 aria-label={`${no.get(p.id)}번 ${p.kind} ${p.status}`}
                 aria-pressed={picked === p.id}
               >

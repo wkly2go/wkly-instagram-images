@@ -15,8 +15,10 @@ export const sharePath = (token: string) => `/e/${token}`
 
 /** 고객에게 보이는 한 줄 */
 export interface ShareLine { section: string; item: string; spec: string; unit: string; qty: number; price: number; amount: number }
-/** 합계: items 품목 합계 · extra 제경비(공급가액 − 품목 합계) · supply 공급가액 · vat 부가세 · total 합계 */
-export interface ShareTotals { items: number; extra: number; supply: number; vat: number; total: number }
+/** 합계: 견적에 저장된 값 그대로 — supply 공급가액 · vat 부가세 · total 합계.
+ *  공급가액 − 품목 합계 같은 값을 여기서 새로 계산해 이름을 붙이지 않는다(절사 · 대행 수수료가 섞여 음수가 되거나 이름이 틀림).
+ *  저장된 합계(EstimateTotals)의 나머지 칸(공과잡비 · 기업이윤 · 조정 등)은 고객용으로 이름 붙은 항목이 아니라 옮기지 않는다 */
+export interface ShareTotals { supply: number; vat: number; total: number }
 export interface ShareSnapshot { v: 1; title: string; revision: number; lines: ShareLine[]; totals: ShareTotals }
 
 /** 견적 화면이 가진 줄 — 이 중 고객용 칸만 골라 옮긴다 (그 밖의 칸이 딸려 와도 버림) */
@@ -56,20 +58,18 @@ export function buildShareSnapshot(src: ShareSource): ShareSnapshot {
     price: int(l.unit_price),
     amount: int(l.amount),
   }))
-  const items = lines.reduce((s, l) => s + l.amount, 0)
-  const supply = int(src.totals.supply)
   return {
     v: 1,
     title: text(src.title, 120),
     revision: int(src.revision),
     lines,
-    totals: { items, extra: supply - items, supply, vat: int(src.totals.vat), total: int(src.totals.total) },
+    totals: { supply: int(src.totals.supply), vat: int(src.totals.vat), total: int(src.totals.total) },
   }
 }
 
 const TOP_KEYS = ['v', 'title', 'revision', 'lines', 'totals']
 const LINE_KEYS = ['section', 'item', 'spec', 'unit', 'qty', 'price', 'amount']
-const TOTAL_KEYS = ['items', 'extra', 'supply', 'vat', 'total']
+const TOTAL_KEYS = ['supply', 'vat', 'total']
 const extraKeys = (o: unknown, allowed: string[], at: string) =>
   o && typeof o === 'object' && !Array.isArray(o) ? Object.keys(o).filter(k => !allowed.includes(k)).map(k => `${at}${k}`) : [`${at}(모양이 다름)`]
 /** 사본에 허락한 칸 말고 다른 칸이 있으면 그 이름들 (없으면 빈 목록) — 저장 직전에 한 번 더 본다 */
@@ -133,14 +133,22 @@ export interface EstimateShareApi {
 
 // ── 고객 쪽 (서버 함수 estimate_share_view · estimate_share_respond 와 같은 규칙) ──
 export interface ShareView { snapshot: ShareSnapshot; expires_at: string; response: ShareResponse | null; responded_at: string | null }
+/** 앞뒤에서 떼는 빈 글자 — 서버 함수 estimate_share_respond 의 btrim 글자 목록과 같아야 한다(시험이 마이그레이션 글과 견줌).
+ *  빈칸 · 탭 · 줄 바꿈(\n \r) · 쪽 넘김 · 세로 탭 · 줄 안 바꾸는 빈칸(U+00A0) · 전각 빈칸(U+3000) */
+export const SHARE_TRIM_SQL = String.raw`E' \t\n\r\f\u000B\u00A0\u3000'`
+const TRIM_RE = /^[ \t\n\r\f\v\u00a0\u3000]+|[ \t\n\r\f\v\u00a0\u3000]+$/g
+/** 이름 · 남길 말 다듬기 — 화면 · 체험 보관 · 서버가 같은 규칙 (빈 글자뿐이면 빈 글) */
+export const shareTrim = (v: string) => String(v ?? '').replace(TRIM_RE, '')
+/** 글자 수 — 서버 char_length 와 같게 코드 포인트로 센다 */
+const chars = (v: string) => [...v].length
 /** 답을 보낼 수 있는지 — 서버도 같은 것을 다시 본다 */
 export function respondProblem(response: string, name: string, note: string): string | null {
   if (!(SHARE_RESPONSES as readonly string[]).includes(response)) return '확인 또는 수정 요청을 골라 주세요.'
-  const n = name.trim()
+  const n = shareTrim(name), t = shareTrim(note)
   if (!n) return '이름을 적어 주세요.'
-  if (n.length > SHARE_NAME_MAX) return `이름은 ${SHARE_NAME_MAX}자까지 적을 수 있습니다.`
-  if (note.trim().length > SHARE_NOTE_MAX) return `남기실 말은 ${SHARE_NOTE_MAX}자까지 적을 수 있습니다.`
-  if (response === '수정 요청' && !note.trim()) return '고칠 내용을 적어 주세요.'
+  if (chars(n) > SHARE_NAME_MAX) return `이름은 ${SHARE_NAME_MAX}자까지 적을 수 있습니다.`
+  if (chars(t) > SHARE_NOTE_MAX) return `남기실 말은 ${SHARE_NOTE_MAX}자까지 적을 수 있습니다.`
+  if (response === '수정 요청' && !t) return '고칠 내용을 적어 주세요.'
   return null
 }
 
@@ -181,7 +189,7 @@ export const demoShares = {
     const rows = demoRead(st)
     const r = rows.find(x => x.token_hash === h)
     if (!r || !live(r, now) || r.responded_at) return false
-    demoWrite(st, rows.map(x => (x === r ? { ...x, responded_at: now.toISOString(), response: response as ShareResponse, responder_name: name.trim(), responder_note: note.trim() || null } : x)))
+    demoWrite(st, rows.map(x => (x === r ? { ...x, responded_at: now.toISOString(), response: response as ShareResponse, responder_name: shareTrim(name), responder_note: shareTrim(note) || null } : x)))
     return true
   },
 }

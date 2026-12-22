@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ErrorBoundary } from '../components/ErrorBoundary'
 import { manwon } from '../lib/date'
-import { SHARE_NAME_MAX, SHARE_NOTE_MAX, SHARE_TOKEN_RE, respondProblem, shareGroups, type ShareResponse, type ShareView } from '../lib/estimateShare'
+import { SHARE_NAME_MAX, SHARE_NOTE_MAX, SHARE_TOKEN_RE, respondProblem, shareGroups, shareTrim, type ShareResponse, type ShareView } from '../lib/estimateShare'
 import { respondShare, viewShare } from '../lib/estimateShareGuest'
 import './EstimateSharePage.css'
 
@@ -50,7 +50,7 @@ function EstimateSharePage({ token }: { token: string | null }) {
     if (problem) { setError(problem); return }
     setBusy(true)
     setError(null)
-    const ok = await respondShare(token, response, name.trim(), note.trim())
+    const ok = await respondShare(token, response, shareTrim(name), shareTrim(note))
     setBusy(false)
     if (ok === null) { setError('보내지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.'); return }
     if (!ok) { setError('답을 받을 수 없는 링크입니다. 이미 답을 보내셨거나 기한이 지났습니다.'); void load(); return }
@@ -111,8 +111,6 @@ function EstimateSharePage({ token }: { token: string | null }) {
             ))}
           </div>
           <dl className="esp-totals">
-            <div><dt>품목 합계</dt><dd>{manwon(s.totals.items)}</dd></div>
-            {s.totals.extra !== 0 && <div><dt>제경비</dt><dd>{manwon(s.totals.extra)}</dd></div>}
             <div><dt>공급가액</dt><dd>{manwon(s.totals.supply)}</dd></div>
             <div><dt>부가세</dt><dd>{manwon(s.totals.vat)}</dd></div>
             <div className="total"><dt>합계</dt><dd>{manwon(s.totals.total)}</dd></div>

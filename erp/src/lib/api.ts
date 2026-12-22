@@ -413,6 +413,8 @@ export interface Api extends SalesStrategyApi, SalesApi, GrowthApi, SalesReportA
   addDrawingPin(p: Pick<DrawingPin, 'project_id' | 'file_key' | 'page' | 'x' | 'y' | 'kind' | 'note'>): Promise<DrawingPin>
   setDrawingPinStatus(id: string, status: DrawingPin['status']): Promise<DrawingPin>
   deleteDrawingPin(id: string): Promise<void>
+  /** 도면을 다른 프로젝트로 옮길 때 그 도면의 핀도 함께(핀이 없어도 오류 아님) */
+  moveDrawingPins(fileKey: string, from: string, to: string): Promise<void>
   /** 현장 실측 체크리스트 (프로젝트별) */
   listSurvey(projectId: string): Promise<SiteSurveyItem[]>
   saveSurveyItem(i: Partial<SiteSurveyItem> & { project_id: string; item: string }): Promise<SiteSurveyItem>

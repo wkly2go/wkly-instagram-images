@@ -826,7 +826,7 @@ export function createSupabaseApi(url: string, key: string): Api {
     },
     deleteSitePlan: id => remove('site_plans', id),
     async listDrawingPins(projectId, fileKey) {
-      return (must(await sb.from('drawing_pins').select('*').eq('project_id', projectId).eq('file_key', fileKey).order('created_at').limit(1000)) as DrawingPin[]).map(p => ({ ...p, x: Number(p.x), y: Number(p.y) }))
+      return (await pageAll<DrawingPin>(() => sb.from('drawing_pins').select('*').eq('project_id', projectId).eq('file_key', fileKey).order('created_at').order('id'))).map(p => ({ ...p, x: Number(p.x), y: Number(p.y) }))
     },
     async addDrawingPin(p) {
       return must(await sb.from('drawing_pins').insert({ project_id: p.project_id, file_key: p.file_key, page: p.page, x: p.x, y: p.y, kind: p.kind, note: p.note }).select().single()) as DrawingPin
@@ -835,6 +835,10 @@ export function createSupabaseApi(url: string, key: string): Api {
       return mustAffect(await sb.from('drawing_pins').update({ status }).eq('id', id).select())[0] as DrawingPin
     },
     deleteDrawingPin: id => remove('drawing_pins', id),
+    async moveDrawingPins(fileKey, from, to) {
+      // 핀이 없는 도면도 있으니 0건은 정상(mustAffect 쓰지 않음)
+      must(await sb.from('drawing_pins').update({ project_id: to }).eq('project_id', from).eq('file_key', fileKey))
+    },
     async listSurvey(projectId) {
       return must(await sb.from('site_survey_items').select('*').eq('project_id', projectId).order('no')) as SiteSurveyItem[]
     },

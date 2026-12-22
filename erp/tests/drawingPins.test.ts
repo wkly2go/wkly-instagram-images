@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cleanNote, clickToRatio, countOpen, isPinKind, numberPins, ratioToPercent, ratioToPx, visiblePins, type PinLike } from '../src/lib/drawingPins.ts'
+import { cleanNote, clickToRatio, countOpen, isPinKind, keepPicked, movePins, numberPins, ratioToPercent, ratioToPx, visiblePins, type PinLike } from '../src/lib/drawingPins.ts'
 
 const pin = (id: string, at: string, p: Partial<PinLike> = {}): PinLike => ({ id, page: 1, x: 0.5, y: 0.5, status: '열림', created_at: at, ...p })
 
@@ -62,4 +62,29 @@ test('메모 다듬기', () => {
 test('종류 확인', () => {
   assert.equal(isPinKind('하자'), true)
   assert.equal(isPinKind('메모'), false)
+})
+
+test("'열림만'에서 해결된 핀은 고르기가 풀림", () => {
+  const pins = [pin('a', '2026-12-01T00:00:00Z'), pin('b', '2026-12-02T00:00:00Z')]
+  assert.equal(keepPicked('a', visiblePins(pins, { openOnly: true })), 'a')
+  const after = pins.map(p => (p.id === 'a' ? { ...p, status: '해결' as const } : p))
+  assert.equal(keepPicked('a', visiblePins(after, { openOnly: true })), null)
+  assert.equal(keepPicked('a', visiblePins(after)), 'a')
+  assert.equal(keepPicked('없는핀', visiblePins(after)), null)
+  assert.equal(keepPicked(null, visiblePins(after)), null)
+})
+
+test('도면을 옮기면 그 도면의 핀만 새 프로젝트로 · 핀이 없어도 그대로', () => {
+  const rows = [
+    { id: '1', project_id: 'p1', file_key: 'a.jpg' },
+    { id: '2', project_id: 'p1', file_key: 'b.jpg' },
+    { id: '3', project_id: 'p2', file_key: 'a.jpg' },
+    { id: '4', project_id: 'p1', file_key: 'a.jpg' },
+  ]
+  const moved = movePins(rows, 'a.jpg', 'p1', 'p3')
+  assert.deepEqual(moved.map(r => r.project_id), ['p3', 'p1', 'p2', 'p3'])
+  assert.deepEqual(moved.filter(r => r.project_id === 'p3' && r.file_key === 'a.jpg').map(r => r.id), ['1', '4'])
+  assert.equal(rows[0].project_id, 'p1')
+  assert.deepEqual(movePins(rows, '없는도면.jpg', 'p1', 'p3'), rows)
+  assert.deepEqual(movePins([], 'a.jpg', 'p1', 'p3'), [])
 })

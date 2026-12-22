@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { dailyLog, dayLabel, jobCounts, kstDay, laborDays, recordDays, stepDay, workDates, type DailySource } from '../src/lib/siteDaily.ts'
+import { dailyLog, dayLabel, jobCounts, kstDay, laborDays, recordDays, stepDay, workDates, workerHead, type DailySource } from '../src/lib/siteDaily.ts'
 
 test('kstDay: 시각은 한국 날짜로 · 날짜 글자는 그대로', () => {
   assert.equal(kstDay('2026-12-08'), '2026-12-08')
@@ -35,11 +35,11 @@ test('workDates: 1월에 집행한 12월 근무는 앞 해 · 못 읽으면 빈 
 })
 
 test('laborDays: 근무일자를 못 읽으면 집행일로', () => {
-  assert.deepEqual(laborDays({ key: 'a', name: '김', dates: '12/8', date: '2026-12-20' }), { days: ['2026-12-08'], byPaidDate: false })
-  assert.deepEqual(laborDays({ key: 'a', name: '김', dates: '', date: '2026-12-20' }), { days: ['2026-12-20'], byPaidDate: true })
+  assert.deepEqual(laborDays({ key: 'a', name: '김', dates: '12/8', date: '2026-12-20' }), { days: ['2026-12-08'], byPaidDate: false, loose: false })
+  assert.deepEqual(laborDays({ key: 'a', name: '김', dates: '', date: '2026-12-20' }), { days: ['2026-12-20'], byPaidDate: true, loose: false })
   // 아직 지급 전인 예정일은 일한 날이 아님
-  assert.deepEqual(laborDays({ key: 'a', name: '김', dates: '', date: '2026-12-26', paid: false }), { days: [], byPaidDate: true })
-  assert.deepEqual(laborDays({ key: 'a', name: '김', dates: '12/8', date: '2026-12-26', paid: false }), { days: ['2026-12-08'], byPaidDate: false })
+  assert.deepEqual(laborDays({ key: 'a', name: '김', dates: '', date: '2026-12-26', paid: false }), { days: [], byPaidDate: true, loose: false })
+  assert.deepEqual(laborDays({ key: 'a', name: '김', dates: '12/8', date: '2026-12-26', paid: false }), { days: ['2026-12-08'], byPaidDate: false, loose: false })
 })
 
 const src: DailySource<{ id: string }> = {
@@ -94,7 +94,7 @@ test('recordDays: 기록 있는 날만 · 최근 날 먼저 · 진행한 일은 
   const days = recordDays(src)
   assert.deepEqual(days.map(d => d.day), ['2026-12-09', '2026-12-08', '2026-12-07', '2026-12-05', '2026-12-03'])
   const d8 = days.find(d => d.day === '2026-12-08')!
-  assert.deepEqual(d8, { day: '2026-12-08', photos: 3, workers: 3, done: 2, shots: 1 })
+  assert.deepEqual(d8, { day: '2026-12-08', photos: 3, workers: 3, loose: 0, done: 2, shots: 1 })
   assert.equal(dayLabel(d8), '사진 3 · 인원 3 · 끝낸 일 2 · 실측 1')
   assert.equal(dayLabel(days.find(d => d.day === '2026-12-09')!), '실측 1')
   // 12/10 은 진행 중인 일의 기간 안이지만 기록 있는 날이 아님
@@ -104,5 +104,96 @@ test('recordDays: 기록 있는 날만 · 최근 날 먼저 · 진행한 일은 
 test('jobCounts: 업무별 인원 (금액 없음)', () => {
   const d = dailyLog(src, '2026-12-08')
   assert.equal(jobCounts(d.workers), '목공 1 · 전기 1 · 철거 1')
-  assert.equal(jobCounts([{ key: 'k', name: '무', job: '', agency: '', byPaidDate: false }]), '업무 미정 1')
+  assert.equal(jobCounts([{ key: 'k', name: '무', job: '', agency: '', byPaidDate: false, loose: false, days: 0 }]), '업무 미정 1')
+})
+
+test('workDates: 해를 넘기는 기간', () => {
+  assert.deepEqual(workDates('12/30-1/2', '2027-01-05'), ['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02'])
+  assert.deepEqual(workDates('12/30~1/2', '2026-12-31'), ['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02'])
+  // 끝 날이 시작 날보다 작으면 다음 달
+  assert.deepEqual(workDates('12/30~2', '2026-12-31'), ['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02'])
+  // 연도를 적은 거꾸로 기간은 시작일만
+  assert.deepEqual(workDates('2026.12.30~2026.12.2', '2026-12-31'), ['2026-12-30'])
+})
+
+test('workDates: 12월 기준일의 1월은 다음 해', () => {
+  assert.deepEqual(workDates('1/5', '2026-12-28'), ['2027-01-05'])
+  assert.deepEqual(workDates('1/2-1/3', '2026-12-28'), ['2027-01-02', '2027-01-03'])
+  // 기준일이 12월이 아니면 그대로
+  assert.deepEqual(workDates('1/5', '2026-03-10'), ['2026-01-05'])
+})
+
+test('workDates: 쉼표 뒤 숫자만 있는 조각은 같은 달', () => {
+  assert.deepEqual(workDates('12/7, 8, 9', '2026-12-20'), ['2026-12-07', '2026-12-08', '2026-12-09'])
+  assert.deepEqual(workDates('12/7,8', '2026-12-20'), ['2026-12-07', '2026-12-08'])
+  assert.deepEqual(workDates('12월 7일, 8일, 10~11일', '2026-12-20'), ['2026-12-07', '2026-12-08', '2026-12-10', '2026-12-11'])
+  // 앞 날짜 없이 숫자만 있으면 읽지 않음
+  assert.deepEqual(workDates('8, 9', '2026-12-20'), [])
+})
+
+test('workDates: 요일 괄호 · 일수 꼬리 · 빈칸 하나', () => {
+  assert.deepEqual(workDates('12/7(월)', '2026-12-20'), ['2026-12-07'])
+  assert.deepEqual(workDates('12/7(월), 12/8 (화요일)', '2026-12-20'), ['2026-12-07', '2026-12-08'])
+  assert.deepEqual(workDates('12/7-12/9 (3일)', '2026-12-20'), ['2026-12-07', '2026-12-08', '2026-12-09'])
+  assert.deepEqual(workDates('12/7 12/8', '2026-12-20'), ['2026-12-07', '2026-12-08'])
+  assert.deepEqual(workDates('12/7 - 12/8', '2026-12-20'), ['2026-12-07', '2026-12-08'])
+  // 빈칸 뒤 '6일'은 일수 — 6일 날짜로 읽지 않음
+  assert.deepEqual(workDates('12/7-12/9 3일', '2026-12-20'), ['2026-12-07', '2026-12-08', '2026-12-09'])
+  assert.deepEqual(workDates('2026. 12. 8.', '2026-12-20'), ['2026-12-08'])
+})
+
+test('workDates: 소수는 날짜가 아님', () => {
+  assert.deepEqual(workDates('1.5', '2026-12-20'), [])
+  assert.deepEqual(workDates('1.5일', '2026-12-20'), [])
+  assert.deepEqual(workDates('12/7 1.5공수', '2026-12-20'), ['2026-12-07'])
+  // 점으로 적은 날짜는 그대로 읽음
+  assert.deepEqual(workDates('12.8', '2026-12-20'), ['2026-12-08'])
+  assert.deepEqual(workDates('1.5, 1.6', '2027-01-20'), ['2027-01-05', '2027-01-06'])
+})
+
+test('laborDays · dailyLog: 기간이 일한 일수보다 길면 날짜 미확정', () => {
+  const r = { key: 'a', name: '김목수', job: '목공', dates: '12/7-12/17', days: 6, date: '2026-12-20' }
+  const l = laborDays(r)
+  assert.equal(l.days.length, 11)
+  assert.equal(l.loose, true)
+  // 일수가 기간과 같거나 일수를 모르면 확정
+  assert.equal(laborDays({ ...r, days: 11 }).loose, false)
+  assert.equal(laborDays({ ...r, days: 0 }).loose, false)
+  assert.equal(laborDays({ ...r, days: undefined }).loose, false)
+  const s: DailySource<unknown> = {
+    photos: [],
+    labor: [r, { key: 'b', name: '이전기', job: '전기', dates: '12/8', days: 1, date: '2026-12-20' }, { key: 'c', name: '박도장', job: '도장', dates: '12/8-12/9', days: 2, date: '2026-12-20' }],
+    tasks: [],
+    shots: [],
+  }
+  const d = dailyLog(s, '2026-12-08')
+  const kim = d.workers.find(w => w.name === '김목수')!
+  assert.equal(kim.loose, true)
+  assert.equal(kim.days, 6)
+  assert.equal(d.workers.find(w => w.name === '이전기')!.loose, false)
+  assert.equal(workerHead(d.workers), '2명 · 날짜 미확정 1명 · 도장 1 · 전기 1')
+  assert.equal(workerHead(dailyLog(s, '2026-12-10').workers), '날짜 미확정 1명')
+  const days = recordDays(s)
+  const d8 = days.find(x => x.day === '2026-12-08')!
+  assert.equal(d8.workers, 2)
+  assert.equal(d8.loose, 1)
+  assert.equal(dayLabel(d8), '인원 2 · 날짜 미확정 1')
+  assert.equal(dayLabel(days.find(x => x.day === '2026-12-10')!), '날짜 미확정 1')
+})
+
+test('dailyLog: 같은 사람의 확정 줄이 미확정 줄보다 우선', () => {
+  const s: DailySource<unknown> = {
+    photos: [],
+    labor: [
+      { key: 'a', name: '김목수', job: '목공', dates: '12/7-12/17', days: 6, date: '2026-12-20' },
+      { key: 'b', name: '김 목수', job: '목공', dates: '12/8', days: 1, date: '2026-12-21' },
+    ],
+    tasks: [],
+    shots: [],
+  }
+  const d = dailyLog(s, '2026-12-08')
+  assert.equal(d.workers.length, 1)
+  assert.equal(d.workers[0].loose, false)
+  const d8 = recordDays(s).find(x => x.day === '2026-12-08')!
+  assert.deepEqual([d8.workers, d8.loose], [1, 0])
 })

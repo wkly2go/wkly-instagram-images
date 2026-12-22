@@ -8,12 +8,14 @@ export type SmartKind = 'project' | 'task' | 'board' | 'approval' | 'client'
 export interface SmartLink {
   kind: SmartKind
   id: string
-  /** 눌렀을 때 옮길 경로(쿼리 포함) — 글에 적힌 그대로 */
+  /** 눌렀을 때 옮길 경로(쿼리 포함) — 경로 끝 빗금만 뗀 것('/projects/?id=' → '/projects?id=') */
   path: string
 }
 
 /** 한 글에 보여 줄 카드 수 */
 export const SMART_LINK_MAX = 3
+/** 한 글에서 찾아 둘 후보 수 — 앞의 주소가 지워진 id 여도 뒤의 주소 카드가 나오게 넉넉히(보여 줄 때 SMART_LINK_MAX 로 자름) */
+export const SMART_LINK_SCAN = 6
 
 const ID = /^[\w-]{1,64}$/
 
@@ -44,7 +46,7 @@ export function parseSmartPath(path: string): SmartLink | null {
     kind = 'client'
     id = pick('id')
   }
-  return kind && id ? { kind, id, path } : null
+  return kind && id ? { kind, id, path: pathname + path.slice(cut) } : null
 }
 
 /** 주소 하나 → 대상 (우리 인트라넷 주소가 아니면 null) */
@@ -54,7 +56,7 @@ export function parseSmartLink(url: string, origin: string): SmartLink | null {
   return path ? parseSmartPath(path) : null
 }
 
-/** 글 속 인트라넷 주소들 → 대상 목록 (같은 대상은 한 번 · 최대 SMART_LINK_MAX 개) */
+/** 글 속 인트라넷 주소들 → 대상 목록 (같은 대상은 한 번 · 후보는 최대 SMART_LINK_SCAN 개 — 카드는 이름을 찾은 것 중 SMART_LINK_MAX 개만) */
 export function smartLinks(text: string | null | undefined, origin: string): SmartLink[] {
   if (!text || !text.includes('?')) return []
   const out: SmartLink[] = []
@@ -67,7 +69,7 @@ export function smartLinks(text: string | null | undefined, origin: string): Sma
     const hit = parseSmartLink(url, origin)
     if (!hit || out.some(o => o.kind === hit.kind && o.id === hit.id)) continue
     out.push(hit)
-    if (out.length >= SMART_LINK_MAX) break
+    if (out.length >= SMART_LINK_SCAN) break
   }
   return out
 }

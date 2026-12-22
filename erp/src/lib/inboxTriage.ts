@@ -15,6 +15,8 @@ export interface InboxItem {
   body: string | null
   link: string | null
   read_at: string | null
+  /** 알림이 온 때 — 본문의 '내일'을 이 날 기준으로 읽음 */
+  created_at?: string | null
 }
 
 /** 칩 순서 · 이름 */
@@ -85,9 +87,16 @@ export interface InboxTaskPreset {
   room: string | null
 }
 
+/** 그 시각의 한국 날짜(YYYY-MM-DD) — 못 읽으면 null */
+export function kstDateOf(iso: string | null | undefined): string | null {
+  const t = iso ? Date.parse(iso) : NaN
+  return Number.isFinite(t) ? new Date(t + 9 * 3600_000).toISOString().slice(0, 10) : null
+}
+
 /**
  * 알림 → 할 일 창에 미리 채울 값.
- * 채팅(나를 부른 것): 본문(메시지 앞부분)에서 제목 · 기한, 그 밖: 알림 제목 그대로.
+ * 채팅(나를 부른 것): 본문(메시지 앞부분)에서 제목 · 기한, 그 밖: 알림 제목 그대로(기한은 비움 — 본문의 'v1.2' 같은 글자를 날짜로 읽지 않음).
+ * 기한의 '오늘 · 내일'은 알림이 온 날(한국 날짜) 기준 — 닷새 전 '내일까지'가 오늘의 내일이 되지 않게. 온 때를 모르면 today.
  * 출처: 스레드가 있으면 'chat:<스레드 첫 글 번호>' · 없으면 'notif:<알림 번호>'
  */
 export function taskPreset(n: InboxItem, today: string): InboxTaskPreset {
@@ -99,7 +108,7 @@ export function taskPreset(n: InboxItem, today: string): InboxTaskPreset {
       title,
       memo: `채팅에서: ${body || n.title}`.slice(0, 520),
       ref: chat.thread ? `chat:${chat.thread}` : `notif:${n.id}`,
-      due: dueHint(body, today),
+      due: dueHint(body, kstDateOf(n.created_at) ?? today),
       room: chat.room,
     }
   }
@@ -110,7 +119,7 @@ export function taskPreset(n: InboxItem, today: string): InboxTaskPreset {
     title: title.length > 60 ? `${title.slice(0, 59)}…` : title,
     memo: [`알림에서: ${n.title}`, body].filter(Boolean).join('\n').slice(0, 520),
     ref: `notif:${n.id}`,
-    due: dueHint(body, today),
+    due: null,
     room: null,
   }
 }
@@ -166,4 +175,15 @@ export function inboxReduce(index: number, count: number, e: InboxKey): InboxCur
   if (!intent || count <= 0) return { index: at, action: null }
   if (intent.kind === 'move') return { index: clampIndex(at + intent.delta, count), action: null }
   return { index: at, action: intent.action }
+}
+
+/** 'G' 를 누른 뒤 이동 키(G T 등)를 기다리는 시간 — Shortcuts 와 같음 */
+export const GO_WAIT_MS = 1200
+
+/**
+ * 'G' 바로 다음 키를 받은함이 양보할지 — 이동 글자(G T · G C …)일 때만.
+ * 그 밖의 키(G 다음 J 등)는 받은함이 그대로 받는다.
+ */
+export function yieldsToGo(sinceG: number, letter: string, goLetters: readonly string[]): boolean {
+  return sinceG >= 0 && sinceG < GO_WAIT_MS && goLetters.includes(letter)
 }

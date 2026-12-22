@@ -1,9 +1,9 @@
-/* 채팅 글 속 인트라넷 주소 카드 — 평평한 면 + 옅은 선 한 줄 */
+/* 채팅 글 속 인트라넷 주소 카드 — 평평한 면 + 옅은 선 한 줄 · 어두운 화면에서도 정의된 토큰만(--white · --line · --gray · --ink) */
 .smart-links { display: flex; flex-direction: column; gap: 4px; margin: 2px 0 4px 44px; max-width: min(420px, calc(100% - 44px)); min-width: 0; }
 .msg.mine .smart-links { margin-left: 0; margin-right: 0; align-self: flex-end; max-width: min(420px, 100%); }
-.smart-link { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 5px 10px; border: 1px solid var(--fx-stroke); border-radius: 8px; background: var(--v8-card); color: var(--v9-ink); font-size: var(--fs-body); text-decoration: none; text-align: left; }
-.smart-link:hover { border-color: var(--fx-stroke-strong); }
-.smart-link-kind { display: inline-flex; align-items: center; gap: 3px; flex: none; white-space: nowrap; color: var(--tx-sub); }
+.smart-link { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 5px 10px; border: 1px solid var(--fx-stroke, var(--line)); border-radius: 8px; background: var(--white); color: var(--v9-ink, var(--ink)); font-size: var(--fs-body); text-decoration: none; text-align: left; }
+.smart-link:hover { border-color: var(--fx-stroke-strong, var(--gray)); }
+.smart-link-kind { display: inline-flex; align-items: center; gap: 3px; flex: none; white-space: nowrap; color: var(--gray); }
 .smart-link-title { flex: 1 1 auto; min-width: 0; font-weight: 600; }
-.smart-link-status { flex: none; white-space: nowrap; padding: 0 7px; border: 1px solid var(--v8-line); border-radius: 999px; color: var(--tx-sub); }
+.smart-link-status { flex: none; white-space: nowrap; padding: 0 7px; border: 1px solid var(--line); border-radius: 999px; color: var(--gray); }
 .smart-link-status.warn { color: var(--red); border-color: var(--red); }

@@ -3,10 +3,11 @@
 .esp-center { display: flex; align-items: center; justify-content: center; padding: 24px 16px; }
 .esp-wrap { max-width: 860px; margin: 0 auto; padding: 20px 14px 40px; display: grid; gap: 14px; min-width: 0; }
 .esp-card { background: var(--nm-face); border: 1px solid var(--fx-stroke); border-radius: 12px; padding: 18px 16px; min-width: 0; }
-.esp-msg { max-width: 480px; display: grid; gap: 12px; justify-items: start; }
+/* 칸 폭을 minmax(0, 1fr) 로 — 빈칸 없는 긴 제목이 카드를 밀어내지 않고 안에서 접히게 */
+.esp-msg { max-width: 480px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; justify-items: start; }
 .esp-msg h1, .esp-head h1 { margin: 0; font-size: var(--fs-title); font-weight: 700; line-height: 1.4; color: var(--tx-title); }
 .esp-msg p { margin: 0; line-height: 1.7; }
-.esp-head { border-top: 3px solid var(--v9-ink); display: grid; gap: 6px; }
+.esp-head { border-top: 3px solid var(--v9-ink); display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .esp-kicker { color: var(--tx-sub); font-weight: 600; }
 .esp-meta { margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .esp-meta span { border: 1px solid var(--v8-line); border-radius: 999px; padding: 2px 12px; background: var(--nm-field); color: var(--tx-sub); white-space: nowrap; }

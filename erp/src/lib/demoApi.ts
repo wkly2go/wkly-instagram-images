@@ -1,4 +1,5 @@
 import { createDemoSalesStrategyApi } from './salesStrategyApi'
+import { movePins } from './drawingPins'
 import { createDemoDesignApi } from './designApi'
 import { demoShares } from './estimateShare'
 import { createDemoIlwiApi } from './ilwiApi'
@@ -1783,6 +1784,11 @@ export function createDemoApi(): Api {
       const row = (store.drawing_pins ?? []).find(x => x.id === id)
       if (!row || !(row.created_by === self || isAdmin())) throw new ApiError('권한이 없거나 이미 처리된 항목입니다.')
       store.drawing_pins = (store.drawing_pins ?? []).filter(x => x.id !== id)
+      persist()
+    },
+    async moveDrawingPins(fileKey, from, to) {
+      requireMe()
+      store.drawing_pins = movePins(store.drawing_pins ?? [], fileKey, from, to)
       persist()
     },
     async listSurvey(projectId) {
