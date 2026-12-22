@@ -1,6 +1,6 @@
 // 설계·견적 — 인테리어 디자인 자동화 (2026-11-15 통합 1차): 프로젝트별 수량표 → 견적 → 공정, 검토함, 단가 · 협력사 · 자재 · 학습 자료
 // 금액 계산은 작업 처리기(견적 엔진)만 한다. 실행 단가 · 발주는 관리자에게만 보인다 (DB 정책 0125).
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { bidRows } from '../lib/bidCompare'
 import { Shell, type TabKey } from '../components/Shell'
 import { Badge, Button, Empty, Field, SectionHead } from '../components/ui'
@@ -34,6 +34,8 @@ import './Design.css'
 
 type Tab = 'projects' | 'cards' | 'prices' | 'vendors' | 'materials' | 'knowledge'
 const EMPTY_BASE: DesignBase = { trades: [], units: [] }
+// 견적 고객 확인 링크 칸은 견적 탭을 열 때만 불러온다
+const EstimateSharePanel = lazy(() => import('../components/EstimateSharePanel'))
 const num = (v: string | number | null | undefined) => (v == null || v === '' ? 0 : Number(v))
 
 /** 왼쪽 메뉴 '설계·견적' 묶음의 화면들 (2026-11-15 대표 지시 '별도의 메뉴로 만들어서 세분화') — 주소가 곧 화면 */
@@ -514,6 +516,7 @@ function EstimateView({ project, base, jobs, jobTick }: { project: DesignProject
           {files.map(f => <li key={f.id}><FileButton id={f.id} label={DOC_LABELS[f.kind] ?? f.kind} /> {f.drive_path && <span className="t-cap">드라이브 › {f.drive_path}</span>}</li>)}
           {project.drive_url && <li><a href={project.drive_url} target="_blank" rel="noreferrer">프로젝트 드라이브 폴더 열기</a></li>}
         </ul>}
+        <Suspense fallback={null}><EstimateSharePanel project={project} base={base} est={est} lines={lines} confirmed={confirmed} /></Suspense>
         <TableFind value={find} onChange={setFind} shown={shown.length} total={lines.length} label="견적 품목 찾기" />
         {word && shown.length === 0 ? <Empty>찾는 낱말에 맞는 품목이 없습니다.</Empty> : (
         <div className="table-wrap design-table-fix"><table className="table">
