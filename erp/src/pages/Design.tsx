@@ -532,7 +532,7 @@ function EstimateView({ project, base, jobs, jobTick }: { project: DesignProject
         <TableFind value={find} onChange={setFind} shown={shown.length} total={lines.length} label="견적 품목 찾기" />
         {word && shown.length === 0 ? <Empty>찾는 낱말에 맞는 품목이 없습니다.</Empty> : internal ? (
           <Suspense fallback={<p className="t-cap">불러오는 중…</p>}>
-            <EstimateInternal lines={lines} groups={groups} filtered={!!word} groupLabel={bySection ? '구분' : '공종'} />
+            <EstimateInternal variant={est.variant} lines={lines} groups={groups} filtered={!!word} groupLabel={bySection ? '구분' : '공종'} />
           </Suspense>
         ) : (
         <div className="table-wrap design-table-fix"><table className="table">

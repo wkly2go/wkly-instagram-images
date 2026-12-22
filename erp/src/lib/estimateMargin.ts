@@ -50,7 +50,7 @@ export interface MarginTotals {
   cost: number
   margin: number | null
   rate: number | null
-  /** 실행 단가를 못 찾은 줄 수 */
+  /** 이윤을 못 낸 줄 수 — 실행 단가를 못 찾았거나 견적 단가가 없는 줄 */
   unknown: number
   /** 이윤이 0 보다 작은 줄 수 */
   negative: number
@@ -62,18 +62,20 @@ export const marginKey = (r: { trade_code: string; item: string; spec: string | 
   [r.trade_code, norm(r.item), norm(r.spec), norm(r.unit)].join('|')
 
 /**
- * 품목마다 쓸 실행 단가 하나 — 승인된 것만 · 업체마다 가장 최근 기준일 · 그중 가장 싼 곳
- * (단가 탭 '협력사 단가 비교'의 '최저'와 같은 기준).
+ * 품목마다 쓸 실행 단가 하나 — 승인된 것만 · 업체마다 가장 최근 기준일 · 그중 가장 싼 곳.
+ * 단가 탭 '협력사 단가 비교'와는 바탕이 다르다: 여기는 승인된 단가만 본다(승인 전 단가로 이윤을 내지 않음).
+ * 0 원 · 음수 · 숫자가 아닌 단가는 '모름'으로 친다(원가 0 = 이윤율 100% 로 보이지 않게).
  */
 export function pickCosts(costs: MarginCostIn[]): Map<string, { cost_price: number; vendor_id: string | null }> {
   const latest = new Map<string, Map<string, MarginCostIn>>()
   for (const c of costs) {
-    if (!c.approved || !Number.isFinite(c.cost_price) || c.cost_price < 0) continue
+    if (!c.approved || !Number.isFinite(c.cost_price) || c.cost_price <= 0) continue
     const key = marginKey(c)
     const byVendor = latest.get(key) ?? new Map<string, MarginCostIn>()
     const v = c.vendor_id ?? ''
     const prev = byVendor.get(v)
-    if (!prev || c.effective_date > prev.effective_date) byVendor.set(v, c)
+    // 같은 업체 · 같은 기준일이 둘이면 더 싼 쪽(받는 순서에 따라 결과가 달라지지 않게)
+    if (!prev || c.effective_date > prev.effective_date || (c.effective_date === prev.effective_date && c.cost_price < prev.cost_price)) byVendor.set(v, c)
     latest.set(key, byVendor)
   }
   const out = new Map<string, { cost_price: number; vendor_id: string | null }>()
@@ -120,4 +122,75 @@ export function rateText(rate: number | null | undefined): string {
   if (rate == null || !Number.isFinite(rate)) return '–'
   const v = Math.round(rate * 1000) / 10
   return `${v < 0 ? '−' : ''}${Math.abs(v).toFixed(1)}%`
+}
+
+export interface TotalCell { label: string; value: number | null; rate?: boolean }
+
+/**
+ * 합계 칸 — 늘 '매출 − 원가 = 이윤'이 맞게 보이도록 한다.
+ * 모든 줄의 원가를 알면 매출 · 원가 · 이윤 · 이윤율, 모르는 줄이 섞이면 전체 매출을 따로 두고
+ * '원가 아는 줄 매출' · 원가 · 이윤 · 이윤율(모두 원가를 아는 줄끼리)을 보여 준다.
+ */
+export function totalCells(t: MarginTotals): TotalCell[] {
+  const known = t.margin != null
+  const tail: TotalCell[] = [
+    { label: '원가', value: known ? t.cost : null },
+    { label: '이윤', value: t.margin },
+    { label: '이윤율', value: t.rate, rate: true },
+  ]
+  if (t.unknown === 0) return [{ label: '매출', value: t.revenue }, ...tail]
+  return [{ label: '전체 매출', value: t.revenue }, { label: '원가 아는 줄 매출', value: known ? t.knownRevenue : null }, ...tail]
+}
+
+/** 실행 단가를 품목 이름으로 다시 찾을 때 쓸 낱말 — 기호 · 빈칸에서 끊은 것 중 가장 긴 것 (없으면 '') */
+export function searchWord(item: string): string {
+  let best = ''
+  for (const w of item.split(/[^\p{L}\p{N}]+/u)) if (w.length > best.length) best = w
+  return best
+}
+
+/**
+ * 견적 줄에 견줄 실행 단가 모두 받기. 서버는 한 번에 page 줄까지만 주므로(공종 하나에 그보다 많으면 말없이 잘림),
+ * 꽉 찬 공종은 그 공종의 견적 품목 이름으로 하나씩 다시 받아 합친다.
+ * cut = 이름으로 받은 것도 꽉 차서(또는 찾을 낱말이 없어서) 일부만 받음 · refined = 이름으로 다시 받은 공종이 있음.
+ */
+export async function loadCosts<C extends MarginCostIn & { id?: string }>(
+  lines: { trade_code: string; item: string }[],
+  list: (search: string, trade: string) => Promise<C[]>,
+  page = 400,
+): Promise<{ costs: C[]; cut: boolean; refined: boolean }> {
+  const trades = [...new Set(lines.map(l => l.trade_code))].sort()
+  const first = await Promise.all(trades.map(t => list('', t)))
+  const seen = new Set<string>()
+  const costs: C[] = []
+  const add = (rows: C[]) => {
+    for (const c of rows) {
+      const k = c.id ?? [marginKey(c), c.vendor_id, c.effective_date, c.cost_price, c.approved].join('|')
+      if (seen.has(k)) continue
+      seen.add(k)
+      costs.push(c)
+    }
+  }
+  let cut = false, refined = false
+  const again: { trade: string; word: string }[] = []
+  trades.forEach((t, i) => {
+    add(first[i])
+    if (first[i].length < page) return
+    refined = true
+    const words = new Set<string>()
+    for (const l of lines) {
+      if (l.trade_code !== t) continue
+      const w = searchWord(l.item)
+      if (w) words.add(w); else cut = true
+    }
+    for (const word of words) again.push({ trade: t, word })
+  })
+  for (let i = 0; i < again.length; i += 6) {
+    const got = await Promise.all(again.slice(i, i + 6).map(a => list(a.word, a.trade)))
+    for (const rows of got) {
+      add(rows)
+      if (rows.length >= page) cut = true
+    }
+  }
+  return { costs, cut, refined }
 }
