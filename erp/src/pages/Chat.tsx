@@ -1,9 +1,9 @@
 import { UserPic } from '../components/UserPic'
 import { ProjectOptions } from '../components/ProjectOptions'
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { Linkify } from '../components/ui'
 import { RoomMembersModal } from '../components/RoomMembers'
-import { PanelLeft, ArrowLeft, AtSign, BellOff, Bookmark, Check, ChevronDown, ChevronRight, Folder, Pin, Plus, Send, Trash2, UserPlus } from 'lucide-react'
+import { PanelLeft, ArrowLeft, AtSign, BellOff, Bookmark, Check, ChevronDown, ChevronRight, Folder, Pin, Plus, Search, Send, Trash2, UserPlus } from 'lucide-react'
 import { useAction, useApp, useAsync } from '../lib/app'
 import { friendlyError } from '../lib/api'
 import { countedUnread, ENDED_PROJECT_STATUSES, ENDED_ROOMS_LABEL, pokeChat, roomDivisionOf, roomTitle, useChatTick, useRoomMessages } from '../lib/chat'
@@ -21,6 +21,9 @@ import { CardDataProvider } from '../components/ChatCards'
 import { RoomSummaryButton } from '../components/RoomSummary'
 import { continueList } from '../lib/listInput'
 import { AgentTyping, AttachButton, DropHint, MessageList, pastedFiles, useFileDrop } from '../components/ChatMessages'
+
+// 이 방에서 찾기 (종류 칩) — 누를 때만 불러옴
+const ChatSearch = lazy(() => import('../components/ChatSearch'))
 
 const ACTIVITY_KINDS: NotificationKind[] = ['멘션', '승인', '할 일', '알람']
 const ACTIVITY_FILTERS: [string, NotificationKind[]][] = [
@@ -556,6 +559,8 @@ function Room({ room }: { room: ChatRoomSummary }) {
   const [confirmDel, setConfirmDel] = useState(false)
   const canDelete = me.role === 'admin' || room.created_by === me.id || !!room.members?.includes(me.id)
   const [inviting, setInviting] = useState(false)
+  const [finding, setFinding] = useState(false)
+  useEffect(() => setFinding(false), [room.id])
   const removeRoom = async () => {
     if (await run(() => api.deleteRoom(room.id), '채팅방을 삭제했습니다.')) {
       bump()
@@ -582,6 +587,9 @@ function Room({ room }: { room: ChatRoomSummary }) {
         )}
         <span className="grow" />
         {room.description && !confirmDel && <span className="t-cap truncate">{room.description}</span>}
+        <button type="button" className="icon-btn chat-find" aria-pressed={finding} aria-label="이 방에서 찾기" onClick={() => setFinding(v => !v)} title="이 방에서 찾기 · 파일 · 사진 · 링크 · 나를 부른 것">
+          <Search size={16} />
+        </button>
         <RoomPinButton id={room.id} />
         <RoomSummaryButton room={room} className="btn btn-sm btn-outline room-sum" />
         {/* 이 대화를 왼쪽 채팅 칸에 고정 (대표 지시 2026-11-10) — 다른 화면을 보면서 이 방으로 계속 대화 */}
@@ -637,6 +645,11 @@ function Room({ room }: { room: ChatRoomSummary }) {
           ))}
       </div>
       {inviting && <RoomMembersModal room={room} onClose={() => setInviting(false)} />}
+      {finding && (
+        <Suspense fallback={null}>
+          <ChatSearch roomId={room.id} messages={messages} onClose={() => setFinding(false)} />
+        </Suspense>
+      )}
       <div
         className="chat-body"
         ref={bodyRef}

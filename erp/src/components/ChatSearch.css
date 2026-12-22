@@ -1,0 +1,15 @@
+/* 이 방에서 찾기 (채팅방 머리 아래 · 평평한 면 + 옅은 선) */
+.chat-search { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--v8-line); max-height: 46%; min-height: 0; }
+.chat-search-top { display: flex; align-items: center; gap: 6px; }
+.chat-search-top .input { flex: 1; min-width: 0; }
+.chat-search-list { display: flex; flex-direction: column; gap: 4px; overflow-y: auto; min-height: 0; }
+.chat-search-row { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; padding: 7px 10px; background: transparent; border: 1px solid var(--fx-stroke); border-radius: 8px; cursor: pointer; color: var(--v9-ink); font-size: var(--fs-body); }
+.chat-search-row:hover, .chat-search-row:focus-visible { border-color: var(--fx-stroke-strong); }
+.chat-search-meta { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.chat-search-meta > * { white-space: nowrap; }
+.chat-search-text { min-width: 0; word-break: keep-all; overflow-wrap: break-word; }
+.msg.chat-search-hit { outline: 1px solid var(--fx-stroke-strong); outline-offset: 2px; border-radius: 8px; }
+.chat-find[aria-pressed="true"] { border: 1px solid var(--fx-stroke-strong); }
+@media (max-width: 640px) {
+  .chat-search { padding: 8px 10px; max-height: 52%; }
+}
