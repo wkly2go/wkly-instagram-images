@@ -686,7 +686,9 @@ export function createDemoApi(): Api {
       camps.forEach(([platform, campaign, budget], k) => {
         const impressions = 800 + ((i * 37 + k * 91) % 900)
         const clicks = Math.round(impressions * (0.006 + (k % 3) * 0.004))
-        rows.push({ date: d, platform, campaign, impressions, clicks, cost: Math.round(budget * (0.7 + ((i + k) % 5) * 0.08)), conversions: platform === 'Google' ? (i + k) % 3 : null, note: null, updated_at: now() })
+        // 체험: Meta 팝업은 최근 3일 비용이 뛰어 '크게 달라진 캠페인'에 나옴
+        const jump = platform === 'Meta' && campaign === '팝업' && i <= 3 ? 1.8 : 1
+        rows.push({ date: d, platform, campaign, impressions, clicks, cost: Math.round(budget * (0.7 + ((i + k) % 5) * 0.08) * jump), conversions: platform === 'Google' ? (i + k) % 3 : null, note: null, updated_at: now() })
       })
     }
     store.ad_daily = rows

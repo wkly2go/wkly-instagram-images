@@ -19,8 +19,10 @@ import { SeoPanel } from '../components/SeoPanel'
 import { MarketingDesk } from '../components/MarketingDesk'
 import { adFreshness, adPeriod, inquiryTotals, parseAdRange, resultLabel, selectAdRows, type AdRange } from '../lib/adWorkspace'
 import './Ads.css'
+import { adShifts, type AdShift } from '../lib/adShift'
 
-const P_COLOR: Record<AdPlatform, string> = { Google: 'var(--blue)', Meta: 'var(--pink)', Naver: 'var(--green)', 기타: 'var(--gray)' }
+// 매체 색: 모노톤 테마에서는 --blue · --pink · --green 이 모두 같은 먹색이라 쌓은 막대가 구분되지 않았음(2026-12-22) → 회색 단계로 나눔
+const P_COLOR: Record<AdPlatform, string> = { Google: 'var(--v9-ink)', Meta: 'color-mix(in srgb, var(--v9-ink) 50%, var(--white))', Naver: 'color-mix(in srgb, var(--v9-ink) 25%, var(--white))', 기타: 'var(--v8-line)' }
 const won = (n: number) => Math.round(n).toLocaleString('ko-KR') // 금액은 숫자와 콤마만
 const num = (n: number) => Math.round(n).toLocaleString('ko-KR')
 const pct = (a: number, b: number) => (b ? `${((a / b) * 100).toFixed(2)}%` : '–')
@@ -282,12 +284,35 @@ function Flags({ campaigns }: { campaigns: AdCampaign[] }) {
   )
 }
 
+/** 최근 3일이 앞 7일보다 40% 넘게 움직인 캠페인 (2026-12-22 · 화면을 열 때 계산 · 알림 없음) */
+function Shifts({ rows }: { rows: AdDaily[] }) {
+  const list = adShifts(rows)
+  if (!list.length) return null
+  const fmt = (m: AdShift['metric'], v: number) => (m === 'CTR' ? `${v.toFixed(2)}%` : manwon(Math.round(v)))
+  return (
+    <details className="ads-attention">
+      <summary><TriangleAlert size={17} /><strong>최근 3일 크게 달라진 캠페인</strong><span className="ads-count">{list.length}</span><span className="ads-details-hint">앞 7일과 비교</span><ChevronDown size={16} className="ads-details-chevron" /></summary>
+      <div className="ads-attention-list">
+        {list.map(x => (
+          <div key={`${x.platform}${x.campaign}${x.metric}`}>
+            <strong>{x.platform} · {x.campaign}</strong>
+            <span className={x.bad ? 't-red' : undefined}>
+              {x.metric === 'CTR' ? '클릭률' : '클릭당 비용'} {fmt(x.metric, x.before)} → {fmt(x.metric, x.now)} ({x.change > 0 ? '▲' : '▼'}{Math.round(Math.abs(x.change) * 100)}%){x.bad ? ' · 확인 필요' : ''}
+            </span>
+          </div>
+        ))}
+      </div>
+    </details>
+  )
+}
+
 function Summary({ rows, prev, days, platforms, campaigns, goTab }: { rows: AdDaily[]; prev: AdDaily[]; days: string[]; platforms: AdPlatform[]; campaigns: AdCampaign[]; goTab: (t: Tab) => void }) {
   return (
     <>
       <Kpis rows={rows} prev={prev} days={days} />
       <LatestReport goTab={goTab} />
       <Flags campaigns={campaigns.filter(c => platforms.includes(c.platform))} />
+      <Shifts rows={[...prev, ...rows].filter(r => platforms.includes(r.platform))} />
       <SectionHead title="매체별 한눈에" right={<button type="button" className="link-btn" onClick={() => goTab('platform')}>매체별 보고서 →</button>} />
       <PlatformCards rows={rows} days={days} platforms={platforms} campaigns={campaigns} />
       <SectionHead title="일별 광고비" right={<button type="button" className="link-btn" onClick={() => goTab('charts')}>모든 그래프 →</button>} />

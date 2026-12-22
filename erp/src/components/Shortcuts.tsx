@@ -19,6 +19,13 @@ export const SHORTCUTS: [string, string][] = [
   ['Ctrl Enter', '(찾기 창에서) AI 에게 보내기'],
   ['Shift Enter', '(찾기 창에서) 인터넷 검색'],
   ['Alt 1 ~ 9', '메뉴 이동 (홈 · 보고서 결제 · 채팅 …)'],
+  ['G H', '홈으로 (G 를 누르고 바로 다음 글자)'],
+  ['G T', '개인 업무 (내 할 일)'],
+  ['G P', '프로젝트'],
+  ['G C', '채팅'],
+  ['G A', '보고서 · 결재'],
+  ['G D', '드라이브'],
+  ['G W', '업무 · 근태'],
   ['Alt ↑ ↓', '채팅방 위 · 아래로'],
   ['Alt Shift ↑ ↓', '안 읽은 채팅방으로'],
   ['Esc', '채팅방 읽음 처리 · 창 닫기'],
@@ -26,12 +33,28 @@ export const SHORTCUTS: [string, string][] = [
   ['?', '이 단축키 보기'],
 ]
 
+/** G 다음 글자 → 메뉴 (Linear 식 이동 키 · 2026-12-22 그룹웨어 리서치) */
+export const GO_KEYS: Record<string, string> = { h: '/', t: '/my', p: '/projects', c: '/chat', a: '/approvals', d: '/drive', w: '/team' }
+
 export function Shortcuts() {
   const { me } = useApp()
   const { navigate } = useRouter()
   const [open, setOpen] = useState(false)
   useEffect(() => {
+    let goAt = 0
     const onKey = (e: KeyboardEvent) => {
+      // 입력 칸 · 조합 중 · 다른 키와 함께일 때는 건드리지 않음(아이폰 입력이 막히지 않게)
+      if (!typing(e.target) && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing) {
+        // 한글 자판이면 e.key 가 'ㅎ' 이므로 자판 자리(e.code)로 봄
+        const k = /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : ''
+        if (goAt && Date.now() - goAt < 1200 && GO_KEYS[k]) {
+          goAt = 0
+          e.preventDefault()
+          navigate(GO_KEYS[k])
+          return
+        }
+        goAt = k === 'g' && !e.shiftKey ? Date.now() : 0
+      }
       if (e.key === 'Escape' && open) return setOpen(false)
       if (e.altKey && !e.ctrlKey && !e.metaKey && /^Digit[1-9]$/.test(e.code)) {
         const tabs = TABS.filter(t => !t.admin || me.role === 'admin')

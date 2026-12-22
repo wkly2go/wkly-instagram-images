@@ -32,18 +32,18 @@ const PHASE_ORDER = ['디자인 기획', '디자인 개발', '디자인 보고',
 // 업무 지시 (새 업무 · 고치기)
 // ---------------------------------------------------------------------
 
-export function TaskAssignModal({ task, projects, tasks, presetProject, presetAssignee, presetDate, onClose }: { task?: Task; projects: Project[]; tasks: Task[]; presetProject?: string | null; presetAssignee?: string | null; /** 캘린더에서 날짜를 눌러 만들 때 그 날 */ presetDate?: string | null; onClose: () => void }) {
+export function TaskAssignModal({ task, projects, tasks, presetProject, presetAssignee, presetDate, presetTitle, presetMemo, presetRef, onClose }: { task?: Task; projects: Project[]; tasks: Task[]; presetProject?: string | null; presetAssignee?: string | null; /** 캘린더에서 날짜를 눌러 만들 때 그 날 */ presetDate?: string | null; /** 채팅 메시지 → 할 일 (2026-12-22): 제목 · 메모 · 출처(origin_ref) 미리 채움 */ presetTitle?: string; presetMemo?: string; presetRef?: string | null; onClose: () => void }) {
   const { api, me, profiles } = useApp()
   const { busy, run } = useAction()
   const [f, setF] = useState({
-    title: task?.title ?? '',
+    title: task?.title ?? presetTitle ?? '',
     assignee_id: task?.assignee_id ?? presetAssignee ?? '',
     project_id: task?.project_id ?? presetProject ?? '',
     phase: task?.phase ?? '',
     start_date: task?.start_date ?? presetDate ?? '',
     due_date: task?.due_date ?? presetDate ?? '',
     status: task?.status ?? ('할 일' as TaskStatus),
-    memo: task?.memo ?? '',
+    memo: task?.memo ?? presetMemo ?? '',
   })
   // 완료할 때 후속 업무 (대표 지시 2026-11-18 '업무완료 후 후속 업무 작성도 필요해') — 같은 프로젝트 · 단계로 새 할 일을 바로 만듦
   const [follow, setFollow] = useState({ on: false, title: '', assignee_id: task?.assignee_id ?? presetAssignee ?? '', due_date: '' })
@@ -83,6 +83,7 @@ export function TaskAssignModal({ task, projects, tasks, presetProject, presetAs
     if (bad) return
     const draft = {
       ...(task ? { id: task.id } : {}),
+      ...(!task && presetRef ? { origin_ref: presetRef } : {}),
       title: f.title.trim(),
       assignee_id: f.assignee_id,
       project_id: f.project_id || null,

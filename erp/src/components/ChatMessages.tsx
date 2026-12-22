@@ -6,7 +6,7 @@ import { Linkify } from './ui'
 import { chatBlocks } from '../lib/chatText'
 import { useEffect, useRef, useState, type DragEvent, Suspense, lazy } from 'react'
 import { createPortal } from 'react-dom'
-import { Bookmark, Check, Download, FileText, FolderInput, Loader2, Copy, MessageSquare, MessageSquareQuote, Paperclip, Pencil, Printer, Send, SmilePlus, Trash2, X } from 'lucide-react'
+import { Bookmark, Check, ListTodo, Download, FileText, FolderInput, Loader2, Copy, MessageSquare, MessageSquareQuote, Paperclip, Pencil, Printer, Send, SmilePlus, Trash2, X } from 'lucide-react'
 import { Link } from '../lib/router'
 import { projectPickItems } from './ProjectOptions'
 import type { Project } from '../lib/types'
@@ -138,6 +138,7 @@ export function MessageList({ messages, reads = [], members, onRemove, onEdit, o
   const { api, projects: projectNames } = useProjectTags(messages, onTagProject)
   const [tags, setTags] = useState<Record<number, { project_id: string; auto: boolean }[]>>({})
   const [projId, setProjId] = useState<number | null>(null)
+  const [taskMsg, setTaskMsg] = useState<ChatMessage | null>(null)
   const idsKey = messages.filter(x => !x.pending && x.id > 0).map(x => x.id).slice(-300).join(',')
   useEffect(() => {
     if (!onTagProject) return
@@ -347,6 +348,11 @@ export function MessageList({ messages, reads = [], members, onRemove, onEdit, o
                       <FolderInput size={13} />
                     </button>
                   )}
+                  {!m.pending && (
+                    <button type="button" className="icon-btn sm del" onClick={() => setTaskMsg(m)} aria-label="할 일로 만들기" title="할 일로 만들기 (제목 · 기한 · 담당을 미리 채움)">
+                      <ListTodo size={13} />
+                    </button>
+                  )}
                   {onReact && (
                     <button type="button" className="icon-btn sm del" onClick={() => setPickId(pickId === m.id ? null : m.id)} aria-label="반응 남기기" title="반응 남기기">
                       <SmilePlus size={13} />
@@ -479,6 +485,11 @@ export function MessageList({ messages, reads = [], members, onRemove, onEdit, o
     <>
       {messages.length === 0 && <Empty>첫 메시지를 남겨 보세요.</Empty>}
       {top.map((m, i) => row(m, top[i - 1], false))}
+      {taskMsg && (
+        <Suspense fallback={null}>
+          <MessageToTask m={taskMsg} projectId={tags[taskMsg.id]?.[0]?.project_id ?? null} onClose={() => setTaskMsg(null)} />
+        </Suspense>
+      )}
       {pick &&
         createPortal(
           <span className="quote-pick" style={{ left: pick.x, top: pick.y }} onMouseDown={e => e.preventDefault()}>
@@ -498,6 +509,8 @@ export function MessageList({ messages, reads = [], members, onRemove, onEdit, o
 /** 맨 앞의 '> ' 줄은 인용(고른 부분)으로 보여 줌 */
 /** 비서가 보낸 사용 안내 '[[안내:id]]' 는 글에서 빼고 아래에 카드로 */
 // 출력 단추 부품은 따로 불러옴(첫 화면 묶음 한도) — 불러오는 동안은 표시만 뗀 글
+// 메시지 → 할 일 창은 누를 때만 불러옴(일정표 코드가 채팅 묶음에 들어가지 않게)
+const MessageToTask = lazy(() => import('./MessageToTask'))
 const PrintableText = lazy(() => import('./PrintableText').then(m => ({ default: m.PrintableText })))
 const stripPrint = (text: string) => text.replace(/\[\[(?:파일)?출력[^\]\n]*\]\]/g, '').trim()
 function QuotedText({ text }: { text: string }) {
