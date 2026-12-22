@@ -1,4 +1,4 @@
-// 브랜드가 인터뷰지(/i/<토큰>)에서 올린 사진 · 자료 목록 — 서면 인터뷰 화면 · 광고 › 인터뷰 피드 공용 (2026-11-20)
+// 브랜드가 인터뷰지(/i/<토큰>)에서 올린 사진 · 자료 목록 — 서면 인터뷰 화면 · 콘텐츠 제작실 › 인터뷰 기사 공용 (2026-11-20)
 import { useApp, useAsync } from '../lib/app'
 import { dateTimeLabel } from '../lib/date'
 import type { InterviewFile } from '../lib/interviewForms'
