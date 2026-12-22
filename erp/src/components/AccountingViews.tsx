@@ -9,6 +9,7 @@ import { COMPANIES, companyOfInvoice, type CompanyKey } from '../lib/company'
 import { dLabel, monthRange } from '../lib/acct'
 import { PURCHASE_CLASSES, recentVatPeriods, summaryChecks, vatPeriod, vatPrep, type PurchaseClass } from '../lib/acctVat'
 import { cashPlan } from '../lib/acctCash'
+import CashScenario from './CashScenario'
 import { closeReport } from '../lib/acctClose'
 import { buildJournal, trialBalance } from '../lib/acctJournal'
 import { downloadWorkbook, journalSheets, vatSheets } from '../lib/acctExport'
@@ -385,6 +386,7 @@ function CashView({ data, company }: { data: AcctData; company: CompanyKey }) {
           </table>
         </div>
       </section>
+      <CashScenario today={data.today} opening={plan.opening} flows={plan.flows} vat={vat} />
       <section className="acct-card" aria-label="통장">
         <header>
           <h3>시작 잔액 통장</h3>

@@ -64,7 +64,7 @@ export type Flow = {
   note: string | null
 }
 
-type CashBucket = { label: string; to: string; inLow: number; inExp: number; inHigh: number; out: number; endLow: number; endExp: number; endHigh: number; outLow: number }
+export type CashBucket = { label: string; to: string; inLow: number; inExp: number; inHigh: number; out: number; endLow: number; endExp: number; endHigh: number; outLow: number }
 type CashPlan = { opening: number; accounts: AccountBalance[]; flows: Flow[]; buckets: CashBucket[]; undated: Flow[]; risks: string[] }
 
 const OPEN_IN = ['예정', '청구']
@@ -126,6 +126,30 @@ function paymentFlows(payments: Payment[], today: string, delays: ReturnType<typ
   return { flows, undated }
 }
 
+/** 통장 시작 잔액 + 들고 나는 돈 → 30 · 60 · 90일 뒤 잔액 (자금 계획과 '가정해 보기'가 같이 씀) */
+export function cashBuckets(input: { today: string; opening: number; flows: Flow[]; vat?: { expected: number; high: number } | null }): CashBucket[] {
+  const { today, opening, flows } = input
+  const ends = [30, 60, 90].map(n => addDays(today, n))
+  let cumLow = opening
+  let cumExp = opening
+  let cumHigh = opening
+  return ends.map((to, i) => {
+    const from = i === 0 ? today : ends[i - 1]
+    const within = (d: string | null) => !!d && d > from && d <= to
+    const inLow = flows.filter(f => f.kind === '받을 돈' && within(f.low)).reduce((n, f) => n + f.amount, 0)
+    const inExp = flows.filter(f => f.kind === '받을 돈' && within(f.exp)).reduce((n, f) => n + f.amount, 0)
+    const inHigh = flows.filter(f => f.kind === '받을 돈' && within(f.high)).reduce((n, f) => n + f.amount, 0)
+    const out = flows.filter(f => f.kind === '낼 돈' && within(f.exp)).reduce((n, f) => n + f.amount, 0)
+    // 낮은 값 시나리오는 부가세를 '많이 낼 때'로
+    const vatExtra = input.vat && flows.some(f => f.source === '부가세' && within(f.exp)) ? Math.max(0, input.vat.high - Math.max(0, input.vat.expected)) : 0
+    const outLow = out + vatExtra
+    cumLow += inLow - outLow
+    cumExp += inExp - out
+    cumHigh += inHigh - out
+    return { label: `${(i + 1) * 30}일`, to, inLow, inExp, inHigh, out, outLow, endLow: cumLow, endExp: cumExp, endHigh: cumHigh }
+  })
+}
+
 export function cashPlan(input: {
   today: string
   ledger: LedgerEntry[]
@@ -148,25 +172,7 @@ export function cashPlan(input: {
   }
   flows.sort((a, b) => (a.exp ?? a.high ?? '9999').localeCompare(b.exp ?? b.high ?? '9999'))
 
-  const ends = [30, 60, 90].map(n => addDays(today, n))
-  let cumLow = opening
-  let cumExp = opening
-  let cumHigh = opening
-  const buckets: CashBucket[] = ends.map((to, i) => {
-    const from = i === 0 ? today : ends[i - 1]
-    const within = (d: string | null) => !!d && d > from && d <= to
-    const inLow = flows.filter(f => f.kind === '받을 돈' && within(f.low)).reduce((n, f) => n + f.amount, 0)
-    const inExp = flows.filter(f => f.kind === '받을 돈' && within(f.exp)).reduce((n, f) => n + f.amount, 0)
-    const inHigh = flows.filter(f => f.kind === '받을 돈' && within(f.high)).reduce((n, f) => n + f.amount, 0)
-    const out = flows.filter(f => f.kind === '낼 돈' && within(f.exp)).reduce((n, f) => n + f.amount, 0)
-    // 낮은 값 시나리오는 부가세를 '많이 낼 때'로
-    const vatExtra = input.vat && flows.some(f => f.source === '부가세' && within(f.exp)) ? Math.max(0, input.vat.high - Math.max(0, input.vat.expected)) : 0
-    const outLow = out + vatExtra
-    cumLow += inLow - outLow
-    cumExp += inExp - out
-    cumHigh += inHigh - out
-    return { label: `${(i + 1) * 30}일`, to, inLow, inExp, inHigh, out, outLow, endLow: cumLow, endExp: cumExp, endHigh: cumHigh }
-  })
+  const buckets = cashBuckets({ today, opening, flows, vat: input.vat })
 
   const risks: string[] = []
   const neg = buckets.find(b => b.endLow < 0)
