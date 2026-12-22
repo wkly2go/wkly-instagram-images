@@ -155,6 +155,24 @@ export default function Chat() {
       return next
     })
   const pins = usePins()
+  // 안 읽은 방만 (2026-12-22 · 카카오톡 '안 읽음' 폴더) — 사람마다 이 기기에 기억
+  const [unreadOnly, setUnreadOnly] = useState(() => {
+    try {
+      return localStorage.getItem('wkly-chat-unread-only') === '1'
+    } catch {
+      return false
+    }
+  })
+  const flipUnread = () =>
+    setUnreadOnly(v => {
+      try {
+        localStorage.setItem('wkly-chat-unread-only', v ? '0' : '1')
+      } catch {
+        /* 저장 못 해도 화면은 그대로 */
+      }
+      return !v
+    })
+  const unreadRooms = rooms.filter(r => countedUnread(r) > 0).length
   const pinnedRooms = pins.map(id => rooms.find(r => r.id === id)).filter((r): r is ChatRoomSummary => !!r)
   const unpinned = rooms.filter(r => !pins.includes(r.id))
   const isAiRoom = (r: ChatRoomSummary) => !!r.members?.some(id => id !== me.id && profiles.find(x => x.id === id)?.is_agent)
@@ -261,7 +279,13 @@ export default function Chat() {
                 {saved.length > 0 && <span className="t-meta">{saved.length}</span>}
               </div>
             </Link>
-            {groups.map(([label, list]) => (
+            <div className="row chat-only">
+              <button type="button" className={`chip ${unreadOnly ? 'active' : ''}`} aria-pressed={unreadOnly} onClick={flipUnread} title="안 읽은 메시지가 있는 방만 보기">
+                안 읽은 방만{unreadRooms > 0 ? ` ${unreadRooms}` : ''}
+              </button>
+            </div>
+            {unreadOnly && unreadRooms === 0 && <span className="item t-cap">안 읽은 방이 없습니다.</span>}
+            {groups.map(([label, all]) => [label, unreadOnly ? all.filter(r => countedUnread(r) > 0 || r.id === roomId) : all] as const).filter(([, list]) => !unreadOnly || list.length > 0).map(([label, list]) => (
               <div key={label}>
                 <div className="room-group">
                   <button type="button" className="room-fold grow" onClick={() => toggleFold(label)} aria-expanded={!shut(label)} title={shut(label) ? '펼치기' : '접기'}>

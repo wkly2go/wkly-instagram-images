@@ -5,7 +5,7 @@ import { useApp } from '../lib/app'
 import { driveApi, driveIdOf, listChildren, newFolder, FOLDER_MIME, type GFile } from '../lib/gdrive'
 import { fileKind, scanDriveFolder, sheetsInZip, LEDGER_FILE_RE, SECURE_MAIL_RE, type ScannedFile, REFERENCE_RE } from '../lib/folderScan'
 import { runSettlement } from '../lib/invoiceSettle'
-import { attachEvidence, classify, detectKind, parseInvoiceSummary, setStaffNames, parseBank, parseCardLike, readGrid, type Evidence, type LedgerRow } from '../lib/ledgerImport'
+import { attachEvidence, classify, detectKind, learnFrom, learnKey, parseInvoiceSummary, setLearned, setStaffNames, parseBank, parseCardLike, readGrid, type Evidence, type LedgerRow } from '../lib/ledgerImport'
 import { LEDGER_CATEGORIES, LEDGER_TRANSFER_CATEGORIES, type LedgerEntry, type LedgerFile, type Payment } from '../lib/types'
 import { parseHometax } from './TaxInvoices'
 import { Button } from './ui'
@@ -115,6 +115,8 @@ async function loadStaff(api: ReturnType<typeof useApp>['api']) {
     api.listLedger(`${y - 2}-01-01`, `${y}-12-31`).catch(() => [] as LedgerEntry[]),
   ])
   setStaffNames([...people.map(p => p.name), ...rows.filter(r => r.category === '인건비' && r.counterparty).map(r => r.counterparty!)])
+  // 사람이 고른 분류 기억 (2026-12-22) — 같은 거래처가 다시 오면 그 분류로
+  setLearned(learnFrom(rows))
 }
 
 interface LedgerInput {
@@ -488,9 +490,17 @@ export function LedgerFolder({ onExpired }: { onExpired: () => void }) {
       setScanning(false)
     }
   }
+  // 한 줄을 고르면 같은 거래처 · 같은 입출금의 '확인 필요' 줄도 함께 (2026-12-22 · Xero 식 기억) — 다음 가져오기부터는 자동
   const fix = async (r: LedgerEntry, category: string) => {
     const transfer = LEDGER_TRANSFER_CATEGORIES.includes(category)
-    await api.saveLedger({ id: r.id, category, needs_review: false, is_transfer: transfer } as Partial<LedgerEntry> as LedgerEntry).then(load, () => toast('저장하지 못했습니다.'))
+    const same = r.counterparty ? yearRows.filter(x => x.id !== r.id && x.needs_review && x.counterparty && learnKey(x.counterparty, x.direction) === learnKey(r.counterparty!, r.direction)) : []
+    try {
+      for (const x of [r, ...same]) await api.saveLedger({ id: x.id, category, needs_review: false, is_transfer: transfer } as Partial<LedgerEntry> as LedgerEntry)
+      if (same.length) toast(`같은 거래처 '${r.counterparty}' ${same.length}건도 '${category}'로 함께 바꿨습니다. 다음 가져오기부터 자동으로 분류합니다.`)
+    } catch {
+      toast('저장하지 못했습니다.')
+    }
+    await load()
   }
 
   if (folder === undefined) return <span className="t-cap">불러오는 중…</span>

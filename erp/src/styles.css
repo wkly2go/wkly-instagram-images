@@ -4203,3 +4203,6 @@ tr.lg-review td:first-child { box-shadow: inset 3px 0 0 var(--ink-mid); }
 .vf-stage .vf-vat .vf-field > span { flex: 0 0 52px; text-align: left; }
 .vf-stage .vf-vat .vf-field .input { flex: 1 1 auto; height: 28px; }
 .vf-stage .vf-vat .input[readonly] { background: var(--paper, #f6f6f6); color: var(--tx-body, #2a2d33); }
+
+/* 채팅 방 목록 위 '안 읽은 방만' (2026-12-22) */
+.chat-only { padding: 6px 10px 2px; }

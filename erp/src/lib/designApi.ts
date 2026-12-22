@@ -358,7 +358,7 @@ export function createDemoDesignApi(): DesignApi {
   const none = async () => { throw new ApiError('설계·견적은 운영 계정에서 실제 자료로만 사용할 수 있습니다.') }
   return {
     async getDesignOverview() { return { projects: 0, prices: 0, vendors: 0, candidates: 0, materials: 0, knowledge: 0, pending: 0 } },
-    async getDesignBase() { return { trades: [], units: [] } },
+    async getDesignBase() { return { trades: [{ code: 'IN', name: '내장', group_name: '건축', sort: 1 }], units: [] } },
     async listDesignProjects() { return [] },
     async listDesignCandidates() { return [] },
     startDesign: none, updateDesignProject: none,
@@ -393,8 +393,19 @@ export function createDemoDesignApi(): DesignApi {
     async comparePriceRefs() { return [] },
     async suggestPriceRefs() { return [] },
     addUnitPrice: none,
-    async listUnitCosts() { return [] },
-    async listDesignVendors() { return [] },
+    // 체험: 같은 품목을 두 곳 이상이 낸 실행 단가 (협력사 단가 비교 화면 확인용)
+    async listUnitCosts() {
+      const c = (id: string, item: string, spec: string, unit: string, cost_price: number, vendor_id: string, effective_date: string) => ({ id, trade_code: 'IN', item, spec, unit, cost_price, vendor_id, effective_date, source_doc: '체험 견적서', approved: true })
+      return [
+        c('dc1', '석고보드 시공', '9.5T 2겹', '㎡', 18500, 'dv1', '2026-11-20'), c('dc2', '석고보드 시공', '9.5T 2겹', '㎡', 21000, 'dv2', '2026-12-02'), c('dc3', '석고보드 시공', '9.5T 2겹', '㎡', 26500, 'dv3', '2026-12-10'),
+        c('dc4', '수성 페인트', '2회 도장', '㎡', 9800, 'dv2', '2026-12-02'), c('dc5', '수성 페인트', '2회 도장', '㎡', 11200, 'dv3', '2026-12-10'),
+        c('dc6', '포디움 제작', 'MDF 도장 1200×600×900', 'EA', 420000, 'dv1', '2026-12-05'),
+      ]
+    },
+    async listDesignVendors() {
+      const v = (id: string, name: string) => ({ id, client_id: null, name, trades: ['IN'], contact_name: null, phone: null, status: 'partner' as const, region: '서울', source_url: null, source_note: null })
+      return [v('dv1', '체험 내장 A'), v('dv2', '체험 내장 B'), v('dv3', '체험 내장 C')]
+    },
     async listDesignMaterials() { return [] },
     async listKnowledge() { return [] },
     async listDesignCards() { return [] },

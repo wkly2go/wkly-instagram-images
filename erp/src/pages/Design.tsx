@@ -1,6 +1,7 @@
 // 설계·견적 — 인테리어 디자인 자동화 (2026-11-15 통합 1차): 프로젝트별 수량표 → 견적 → 공정, 검토함, 단가 · 협력사 · 자재 · 학습 자료
 // 금액 계산은 작업 처리기(견적 엔진)만 한다. 실행 단가 · 발주는 관리자에게만 보인다 (DB 정책 0125).
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { bidRows } from '../lib/bidCompare'
 import { Shell, type TabKey } from '../components/Shell'
 import { Badge, Button, Empty, Field, SectionHead } from '../components/ui'
 import { useAction, useApp, useAsync } from '../lib/app'
@@ -826,6 +827,8 @@ function PricesTab({ base }: { base: DesignBase }) {
   const { data: vendors } = useAsync(() => (kind === 'cost' && admin ? api.listDesignVendors() : Promise.resolve([])), [kind, admin], [])
   const [group, setGroup] = useState('')
   const [cls, setCls] = useState('')
+  // 같은 품목을 낸 업체끼리 비교 (2026-12-22 · 견적 비교표)
+  const [compare, setCompare] = useState(false)
   const { data: g2b } = useAsync(() => (kind === 'g2b' ? api.listG2bItems(q, cls) : Promise.resolve({ rows: [], total: 0 })), [kind, q, cls, version], { rows: [], total: 0 })
   const { data: g2bGroups } = useAsync(() => (kind === 'g2b' ? api.listG2bGroups() : Promise.resolve([])), [kind], [])
   const { data: refs } = useAsync(() => (kind === 'ref' ? api.listPriceRefs(q, group) : Promise.resolve({ rows: [], total: 0 })), [kind, q, group, version], { rows: [], total: 0 })
@@ -865,10 +868,33 @@ function PricesTab({ base }: { base: DesignBase }) {
             <tbody>{g2b.rows.map(r => <tr key={r.ident_no}><td className="nowrap strong">{r.ident_no}</td><td className="nowrap t-cap">{r.class_name ?? r.class_no}</td><td className="max">{r.name}</td><td>{r.maker}</td><td className="nowrap t-cap">{r.kind}</td></tr>)}</tbody>
           </table></div>)}
       </>}
-      {kind === 'g2b' ? null : kind === 'ref'
+      {kind === 'cost' && admin && (
+        <div className="row wrap">
+          <button type="button" className={`chip${compare ? ' active' : ''}`} aria-pressed={compare} onClick={() => setCompare(v => !v)}>같은 품목 업체 비교{bidRows(costs).length ? ` ${bidRows(costs).length}` : ''}</button>
+          <span className="t-cap">같은 품목 · 규격 · 단위를 두 곳 이상이 낸 단가만 · 업체마다 가장 최근 것 · 가장 싼 곳과의 차이</span>
+        </div>
+      )}
+      {kind === 'cost' && compare ? (
+        bidRows(costs).length === 0 ? <Empty>두 곳 이상이 같은 품목 단가를 낸 것이 아직 없습니다.</Empty> : (
+          <div className="table-wrap"><table className="table bid-table">
+            <thead><tr><th>공종</th><th>품목 · 규격</th><th>단위</th><th>업체별 단가 (싼 순)</th><th className="num">차이</th></tr></thead>
+            <tbody>{bidRows(costs).map(r => (
+              <tr key={r.key}>
+                <td className="nowrap">{tradeName(base, r.trade_code)}</td>
+                <td>{r.item}{r.spec ? <span className="t-cap"> · {r.spec}</span> : null}</td>
+                <td className="nowrap">{r.unit}</td>
+                <td><ol className="bid-list">{r.bids.map((b, i) => (
+                  <li key={b.vendor_id}><b>{vname(b.vendor_id) || '업체'}</b> <span className="num">{b.cost_price.toLocaleString('ko-KR')}</span>{i === 0 ? <Badge tone="blue">최저</Badge> : <span className="t-cap"> +{Math.round(b.over * 100)}%</span>} <span className="t-cap">{b.effective_date}</span></li>
+                ))}</ol></td>
+                <td className={`num${r.spread >= 0.3 ? ' t-red' : ''}`}>{Math.round(r.spread * 100)}%</td>
+              </tr>
+            ))}</tbody>
+          </table></div>
+        )
+      ) : kind === 'g2b' ? null : kind === 'ref'
         ? <p className="t-cap">조달청 가격정보(시설자재 · 시장시공가격) · 나라장터 쇼핑몰 계약 단가(건자재 · 조명) · 조명 시중 판매가 {refs.total.toLocaleString('ko-KR')}건{refs.total > refs.rows.length ? ` 중 ${refs.rows.length}건` : ''} · 품목 · 규격 · 단위마다 기호가 하나씩 붙어 있고, 가격이 새로 고시돼도 기호는 그대로입니다. 수량표의 '물가 기준에서 찾아 넣기'에 기호나 이름을 넣어 씁니다. 부가세 별도 · 우리 단가는 바꾸지 않습니다.</p>
         : <p className="t-cap">{count >= 400 ? '400건까지만 보입니다. 공종이나 낱말로 좁혀 보세요.' : `${count}건`} · 견적에는 '승인'된 단가 중 가장 최근 것만 쓰입니다.{kind === 'sell' && matches.length > 0 ? ` · 물가 기준과 견준 것 ${matches.length}건` : ''}</p>}
-      {kind === 'g2b' ? null : kind === 'ref' ? (refs.rows.length === 0 ? <Empty>아직 받은 물가 기준이 없습니다. 조달청 가격정보를 받는 대로 여기에 쌓입니다.</Empty> : (
+      {(kind === 'cost' && compare) || kind === 'g2b' ? null : kind === 'ref' ? (refs.rows.length === 0 ? <Empty>아직 받은 물가 기준이 없습니다. 조달청 가격정보를 받는 대로 여기에 쌓입니다.</Empty> : (
         <div className="table-wrap"><table className="table">
           <thead><tr><th>기호</th><th>출처</th><th>품명</th><th>규격</th><th>단위</th><th className="num">단가</th><th className="num">재료 · 노무 · 경비</th><th>지역</th><th>기준일</th></tr></thead>
           <tbody>{refs.rows.map(r => <tr key={r.id}><td className="nowrap strong">{r.code}</td><td className="nowrap t-cap">{r.source_name.replace('조달청 ', '')}</td><td>{r.item}</td><td className="max">{r.spec}</td><td>{r.unit}</td><td className="num">{Math.round(r.price).toLocaleString('ko-KR')}</td><td className="num t-cap">{[r.material, r.labor, r.expense].some(x => x != null) ? [r.material, r.labor, r.expense].map(x => (x == null ? '-' : Math.round(x).toLocaleString('ko-KR'))).join(' · ') : ''}</td><td className="nowrap">{r.region}</td><td className="nowrap">{r.notice_date ?? ''}</td></tr>)}</tbody>

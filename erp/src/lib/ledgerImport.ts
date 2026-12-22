@@ -8,7 +8,7 @@
  *  - 분류: 결제 대장(완료)과 금액 · 날짜가 맞으면 그 분류 · 거래처 이름만 참고, 아니면 낱말 규칙, 그래도 모르면 '확인 필요'
  *  - 카드대금 · 내 통장끼리 이체는 is_transfer (합계에서 뺌, 카드는 카드 사용내역으로 따로 잡힘)
  */
-import { LEDGER_CATEGORIES, type LedgerDirection, type Payment } from './types'
+import { LEDGER_CATEGORIES, LEDGER_TRANSFER_CATEGORIES, type LedgerDirection, type Payment } from './types.ts'
 
 type LedgerFileKind = '은행' | '카드' | '현금영수증' | '세금계산서' | '계산서 합계표' | '카드 청구 요약' | '알 수 없음'
 export interface LedgerRow {
@@ -316,6 +316,39 @@ const OWNER = '박기호'
 export function setStaffNames(names: string[]) {
   STAFF = new Set(names.map(n => n.trim()).filter(n => /^[가-힣]{2,4}$/.test(n)))
 }
+/**
+ * 사람이 고른 분류 기억 (2026-12-22 · 회계 리서치 1번: Xero 은행 규칙 · Memory)
+ * 장부에서 '확인 필요'가 아닌 줄의 거래처 · 입출금별 분류를 모아, 같은 거래처가 다시 오면 그 분류로.
+ * 한 거래처에 분류가 갈리면(가장 많은 것이 80% 미만) 쓰지 않음 — 사람에게 다시 물음.
+ */
+let LEARNED = new Map<string, string>()
+export const learnKey = (who: string, dir: LedgerDirection) => `${dir}|${clean(who)}`
+export function learnFrom(rows: { counterparty: string | null; direction: LedgerDirection; category: string; needs_review?: boolean; method?: string }[]) {
+  const tally = new Map<string, Map<string, number>>()
+  for (const r of rows) {
+    if (r.needs_review || !r.counterparty || clean(r.counterparty).length < 2) continue
+    const k = learnKey(r.counterparty, r.direction)
+    const m = tally.get(k) ?? new Map<string, number>()
+    m.set(r.category, (m.get(r.category) ?? 0) + 1)
+    tally.set(k, m)
+  }
+  const out = new Map<string, string>()
+  for (const [k, m] of tally) {
+    const total = [...m.values()].reduce((a, b) => a + b, 0)
+    const [cat, n] = [...m.entries()].sort((a, b) => b[1] - a[1])[0]
+    if (n / total >= 0.8) out.set(k, cat)
+  }
+  return out
+}
+export function setLearned(map: Map<string, string>) {
+  LEARNED = map
+}
+/** 기억에서 찾기 — 없으면 null */
+export function learnedOf(who: string, dir: LedgerDirection) {
+  const cat = LEARNED.get(learnKey(who, dir))
+  return cat ? { category: cat, project_id: null, counterparty: who, is_transfer: LEDGER_TRANSFER_CATEGORIES.includes(cat), needs_review: false, matched: null, learned: true } : null
+}
+
 export function classify(desc: string, dir: LedgerDirection, amount: number, date: string, payments: Payment[]) {
   const who = desc.split(' · ')[0].trim()
   // 대표 ↔ 회사 자금 (100만 원 단위 송금 · 대표가 넣은 돈) = 가지급 · 가수 (합계 제외)
@@ -346,6 +379,9 @@ export function classify(desc: string, dir: LedgerDirection, amount: number, dat
       needs_review: false,
       matched: hit.id,
     }
+  // 1.5) 사람이 전에 고른 분류 (같은 거래처 · 같은 입출금)
+  const mem = learnedOf(who, dir)
+  if (mem) return mem
   // 2) 낱말 규칙
   for (const r of RULES) if ((!r.dir || r.dir === dir) && r.re.test(desc)) return { category: r.cat, project_id: null, counterparty: null, is_transfer: !!r.transfer, needs_review: false, matched: null }
   // 3) 계좌이체 기본값 (대표 지시 '전부 반영' 2026-11-11): 회사 · 사람에게 보낸 돈 = 외주 · 협력사, 회사에서 받은 돈 = 매출
