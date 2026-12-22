@@ -29,9 +29,12 @@ export function targeting(a: Pick<ContentAd, 'area' | 'gender' | 'age_min' | 'ag
     ...(open ? {} : { age_max: a.age_max }),
     ...(a.gender === '모두' ? {} : { genders: [a.gender === '남성' ? 1 : 2] }),
     targeting_automation: { advantage_audience: open ? 1 : 0 },
+    // 정치 · 민감한 글 옆에 나가지 않게 가장 엄격한 단계 (회사 규칙: 정치 콘텐츠 제외)
+    brand_safety_content_filter_levels: ['FEED_STRICT', 'FACEBOOK_STRICT', 'AN_STRICT'],
   }
 }
 
+const span = (from: string, to: string) => (to < from ? 0 : Math.round((Date.parse(to) - Date.parse(from)) / 86400_000) + 1)
 const kst = (now: Date) => new Date(now.getTime() + 9 * 3600_000).toISOString().slice(0, 10)
 
 /** 만들기 전에 막을 것 (승인 요청 때 DB 도 같은 것을 봄 — 그 뒤 날짜가 지났을 수 있음) */
@@ -54,13 +57,15 @@ export function contentAdSpec(a: ContentAd, title: string, ids: MetaIds, media: 
   const aware = a.goal === '인지도'
   const link = adLink({ landingUrl: a.landing_url, title })
   const cta = { type: metaCta(a.cta), value: { link } }
+  const today = kst(now), start = a.start_date > today ? a.start_date : today
+  // 예산은 '하루'가 아니라 '총액'으로 — 하루 예산은 메타가 넘겨 쓸 수 있어, 대표가 승인한 총액을 넘지 않는다고 보장되는 것은 총액뿐
   const adset: Record<string, string> = {
-    name, status: 'PAUSED', billing_event: 'IMPRESSIONS', optimization_goal: aware ? 'REACH' : 'LINK_CLICKS',
+    name, status: 'PAUSED', billing_event: 'IMPRESSIONS', optimization_goal: aware ? 'REACH' : 'LANDING_PAGE_VIEWS',
     bid_strategy: 'LOWEST_COST_WITHOUT_CAP', targeting: JSON.stringify(targeting(a)),
-    daily_budget: String(a.daily_budget), end_time: `${a.end_date}T23:59:00+0900`,
+    lifetime_budget: String(a.daily_budget * span(start, a.end_date)), end_time: `${a.end_date}T23:59:00+0900`,
   }
   if (!aware) adset.destination_type = 'WEBSITE'
-  if (a.start_date > kst(now)) adset.start_time = `${a.start_date}T00:00:00+0900`
+  if (a.start_date > today) adset.start_time = `${a.start_date}T08:00:00+0900`
   const creative: Record<string, string> = { name }
   if ('post' in media) {
     // 이미 올린 게시물 그대로 (좋아요 · 댓글이 이어짐)
@@ -85,7 +90,7 @@ export function contentAdSpec(a: ContentAd, title: string, ids: MetaIds, media: 
 export const shortcode = (url: string | null | undefined): string | null => /instagram\.com\/(?:[\w.]+\/)?(?:p|reel|reels|tv)\/([\w-]+)/.exec(url ?? '')?.[1] ?? null
 
 // ── 하루 한도: 예산이 캠페인이 아니라 광고 세트에 있거나 총예산으로 잡힌 광고까지 셈 (2026-12-22 · 전에는 0 으로 셌음)
-export interface RawBudget { status: string; daily_budget?: string; lifetime_budget?: string; budget_remaining?: string; end_time?: string; stop_time?: string }
+export interface RawBudget { status: string; daily_budget?: string; lifetime_budget?: string; budget_remaining?: string; start_time?: string; end_time?: string; stop_time?: string }
 export interface RawAdset extends RawBudget { campaign_id: string }
 /** 한 줄의 하루치. 총예산은 남은 돈 ÷ 남은 날 */
 function perDay(b: RawBudget, now: number): number {
@@ -96,7 +101,8 @@ function perDay(b: RawBudget, now: number): number {
   const whole = Number(b.lifetime_budget ?? 0)
   if (!(whole > 0)) return 0
   const left = Math.min(whole, Number(b.budget_remaining ?? whole))
-  return Math.round(left / (end ? Math.max(1, Math.ceil((end - now) / 86400_000)) : 1))
+  const from = Math.max(now, Date.parse(b.start_time ?? '') || now)
+  return Math.round(left / (end ? Math.max(1, Math.ceil((end - from) / 86400_000)) : 1))
 }
 /** 캠페인 하나의 하루치: 캠페인에 예산이 있으면 그것, 없으면 켜진 광고 세트의 합 */
 export function campaignDaily(c: RawBudget, adsets: RawAdset[], now = Date.now()): number {
@@ -109,15 +115,19 @@ export function liveDaily(campaigns: (RawBudget & { id: string })[], adsets: Raw
 
 /** 켜기 전에 승인할 금액: 지금 메타에 있는 예산 · 기간 그대로. 끝나는 날이 없으면 null */
 export interface Quote { daily: number; start: string; end: string; total: number }
-export function adQuote(c: RawBudget, set: RawBudget & { start_time?: string }, now: Date): Quote | null {
+export function adQuote(c: RawBudget, set: RawBudget, now: Date): Quote | null {
   const end = set.end_time ?? c.stop_time
   if (!end || !Date.parse(end)) return null
   const today = kst(now), last = kst(new Date(end)), first = set.start_time && Date.parse(set.start_time) ? kst(new Date(set.start_time)) : today
   const start = first > today ? first : today
-  const daily = campaignDaily({ ...c, status: 'ACTIVE' }, [{ ...set, status: 'ACTIVE', campaign_id: '' }], now.getTime())
+  const days = span(start, last)
   const whole = [c, set].find(x => Number(x.lifetime_budget ?? 0) > 0)
-  const days = last < start ? 0 : Math.round((Date.parse(last) - Date.parse(start)) / 86400_000) + 1
-  return { daily, start, end: last, total: whole ? Math.round(Number(whole.budget_remaining ?? whole.lifetime_budget)) : daily * days }
+  if (whole) {
+    const total = Math.round(Number(whole.budget_remaining ?? whole.lifetime_budget))
+    return { daily: days ? Math.round(total / days) : 0, start, end: last, total }
+  }
+  const daily = campaignDaily({ ...c, status: 'ACTIVE' }, [{ ...set, status: 'ACTIVE', campaign_id: '' }], now.getTime())
+  return { daily, start, end: last, total: daily * days }
 }
 
 /** 켜면 이번 달 한도를 넘는지 (한도 0 = 확인 안 함) — 켜진 광고를 월말까지, 이 광고는 이번 달 안의 날만 */
@@ -130,4 +140,20 @@ export function monthProblem(cap: number, spent: number, activeDaily: number, ad
   const days = from > to ? 0 : Math.round((Date.parse(to) - Date.parse(from)) / 86400_000) + 1
   const total = spent + activeDaily * left + ad.daily * days
   return total > cap ? `켜진 광고와 이 광고를 이번 달 끝까지 돌리면 ${total.toLocaleString('ko-KR')}으로, 월 한도 ${cap.toLocaleString('ko-KR')}을 넘습니다. 기간이나 하루 예산을 줄여 주세요.` : null
+}
+
+/** 늦게 켜거나 껐다 켤 때: 남은 날 × 하루 예산까지만 쓰게 총액을 줄임 (늘리지는 않음). 줄일 것이 없으면 null */
+export function fitBudget(set: RawBudget, daily: number, now: Date): number | null {
+  const whole = Number(set.lifetime_budget ?? 0), end = Date.parse(set.end_time ?? '')
+  if (!(whole > 0) || !end || end <= now.getTime()) return null
+  const spent = whole - Math.min(whole, Number(set.budget_remaining ?? whole))
+  const today = kst(now), begin = Date.parse(set.start_time ?? '') ? kst(new Date(set.start_time!)) : today
+  const want = spent + daily * span(begin > today ? begin : today, kst(new Date(end)))
+  return want < whole ? want : null
+}
+
+/** 밤 10시부터 아침 7시에는 광고비가 나가기 시작하지 않게 (회사 규칙). 시작하는 날이 내일 뒤면 켜 둬도 됨 */
+export function nightProblem(start: string, now: Date): string | null {
+  const hour = (now.getUTCHours() + 9) % 24
+  return start <= kst(now) && (hour >= 22 || hour < 7) ? '밤 10시부터 아침 7시 사이에는 광고를 켜지 않습니다. 아침 7시 뒤에 켜 주세요.' : null
 }

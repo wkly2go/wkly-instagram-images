@@ -15,6 +15,7 @@ import { relativeLabel } from '../lib/date'
 import { useRouter } from '../lib/router'
 import { ContentAds } from '../components/studio/ContentAds'
 import '../components/studio/Studio.css'
+import { DESIGN_OPEN } from '../lib/studio/model'
 import './Review.css'
 
 const StudioMake = lazy(() => import('../components/studio/StudioMake'))
@@ -75,7 +76,7 @@ export default function Review() {
           </span>}
         </header>}
         {!editing && <ViewTabs label="단계" active={step} onPick={k => { setUpload(null); setTab(null); navigate(k === 'make' ? '/review' : `/review?s=${k}`) }} items={STEPS.map(s => ({ key: s.key, label: s.label, count: s.key === 'check' ? list.filter(r => r.status === '검수 대기' || r.status === '수정 요청').length || undefined : undefined }))} />}
-        {step === 'make' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><StudioMake reviews={list} /></Suspense> : step === 'ads' ? <ContentAds reviews={list} /> : <div className="rv-cols">
+        {step === 'make' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><StudioMake reviews={list} onUpload={() => { navigate('/review?s=check'); setUpload({ files: [], of: null }) }} /></Suspense> : step === 'ads' ? <ContentAds reviews={list} /> : <div className="rv-cols">
           <section className="rv-list" aria-label="검수 목록">
             <ViewTabs label="검수 상태" active={tab} onPick={setTab} items={tabs.map(k => ({ key: k, label: k, count: k === '게시함' ? undefined : list.filter(r => r.status === k).length }))} />
             {error ? <p className="rv-sub">{error} <button type="button" className="btn btn-outline btn-sm" onClick={reload}>다시 불러오기</button></p>
@@ -114,7 +115,7 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
   const { navigate } = useRouter()
   const { run, busy } = useAction()
   // 제작 탭에서 만든 것이면 거기서 바로 이어 고침
-  const made = useAsync(() => api.studioOfReview(item.id), [api, item.id], null as string | null).data
+  const made = useAsync(() => (DESIGN_OPEN ? api.studioOfReview(item.id) : Promise.resolve(null)), [api, item.id], null as string | null).data
   const [version, setVersion] = useState(item.version)
   const files = useMemo(() => filesOf(item, version), [item, version])
   const [at, setAt] = useState(0)
@@ -134,6 +135,8 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
   const may = canDecide(me, roles, item) && now
   const name = (u: string | null) => profiles.find(p => p.id === u)?.name ?? '드라이브'
   const notes = item.notes.filter(n => n.version === version)
+  // 고친 버전을 볼 때 무엇을 고쳐 달라고 했는지 바로 보이게
+  const asked = version > 1 ? [...item.notes].reverse().find(n => n.version === version - 1 && n.kind === '수정 요청') : undefined
 
   const show = (n: ReviewNote) => {
     const i = files.findIndex(f => f.id === n.file_id)
@@ -154,6 +157,38 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
       a.download = f.name
       a.click()
     } catch (e) { toast(friendlyError(e)) }
+  }
+  // 게시할 때: 휴대폰은 공유 창(인스타그램 · 사진에 저장), PC 는 한꺼번에 받기
+  const [pack, setPack] = useState<File[] | null>(null)
+  const [packing, setPacking] = useState(false)
+  const all = files.filter(f => f.path)
+  const takeAll = async () => {
+    setPacking(true)
+    try {
+      let got = pack
+      if (!got) {
+        got = []
+        for (const f of all) got.push(new File([await (await fetch(await api.reviewFileUrl(f))).blob()], f.name, { type: f.mime }))
+        setPack(got)
+      }
+      if (window.matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: got })) {
+        try { await navigator.share({ files: got }) } catch (e) {
+          const why = e instanceof DOMException ? e.name : ''
+          if (why === 'NotAllowedError') toast('준비됐습니다. 한 번 더 눌러 주세요.'); else if (why !== 'AbortError') throw e
+        }
+        return
+      }
+      for (const f of got) {
+        const a = document.createElement('a')
+        a.href = URL.createObjectURL(f); a.download = f.name; a.click()
+        await new Promise(ok => window.setTimeout(ok, 400))
+        URL.revokeObjectURL(a.href)
+      }
+    } catch (e) { toast(friendlyError(e)) } finally { setPacking(false) }
+  }
+  const posted = async () => {
+    if (item.status === '승인' && !url.trim() && !(await ask('게시물 주소 없이 표시할까요? 주소를 적으면 올린 게시물 그대로 광고할 수 있습니다. 주소는 나중에도 적을 수 있습니다.'))) return
+    if (await run(() => api.postedReview(item.id, url), '게시로 표시했습니다.')) onMoved('게시함')
   }
   const remove = async () => {
     if (!(await ask(`'${item.title}'을 목록에서 내릴까요? 드라이브의 파일은 그대로 있습니다.`))) return
@@ -190,6 +225,7 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
           </section>
           <section>
             <h3>의견과 기록</h3>
+            {asked && <p className="rv-asked"><b>지난 수정 요청</b> {asked.body}</p>}
             <ul className="rv-notes">
               {notes.map(n => {
                 const where = spotLabel(n, files)
@@ -215,9 +251,11 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
           {(item.status === '승인' || item.status === '게시함') && now && (
             <section>
               <h3>게시</h3>
+              {item.status === '승인' && all.length > 0 && <p className="rv-sub rv-how">파일을 받고 게시 문구를 복사해 인스타그램에 올린 뒤, 게시물 주소를 적어 주세요.</p>}
+              {all.length > 0 && <Button kind="outline" size="sm" disabled={packing} onClick={() => void takeAll()}><Download size={13} /> {packing ? '준비하는 중' : all.length > 1 ? `파일 ${all.length}개 모두 받기` : '파일 받기'}</Button>}
               <div className="rv-post">
                 <input className="input" type="url" inputMode="url" value={url} placeholder="게시물 주소 (https://)" aria-label="게시물 주소" onChange={e => setUrl(e.target.value)} />
-                <Button kind={item.status === '승인' ? 'primary' : 'outline'} disabled={busy || (item.status === '게시함' && url.trim() === (item.posted_url ?? ''))} onClick={() => void run(() => api.postedReview(item.id, url), '게시로 표시했습니다.').then(ok => { if (ok) onMoved('게시함') })}>{item.status === '승인' ? '게시했어요' : '주소 저장'}</Button>
+                <Button kind={item.status === '승인' ? 'primary' : 'outline'} disabled={busy || (item.status === '게시함' && url.trim() === (item.posted_url ?? ''))} onClick={() => void posted()}>{item.status === '승인' ? '게시했어요' : '주소 저장'}</Button>
               </div>
               {item.posted_url && <a className="rv-link" href={item.posted_url} target="_blank" rel="noreferrer"><ExternalLink size={13} /> 게시물 열기</a>}
             </section>
@@ -225,7 +263,7 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
           <div className="rv-more">
             {made && ['검수 대기', '수정 요청'].includes(item.status) && now && <Button kind={item.status === '수정 요청' ? 'primary' : 'outline'} size="sm" onClick={() => navigate(`/review?edit=${made}`)}><Pencil size={13} /> 제작에서 고치기</Button>}
             {(item.status === '승인' || item.status === '게시함') && now && <Button kind="outline" size="sm" onClick={() => navigate(`/review?s=ads&new=${item.id}`)}><Megaphone size={13} /> 광고 준비</Button>}
-            {file?.path && <Button kind="outline" size="sm" onClick={() => void save(file)}><Download size={13} /> {files.length > 1 ? '이 파일 받기' : '파일 받기'}</Button>}
+            {file?.path && !(all.length === 1 && (item.status === '승인' || item.status === '게시함') && now) && <Button kind="outline" size="sm" onClick={() => void save(file)}><Download size={13} /> {files.length > 1 ? '이 파일 받기' : '파일 받기'}</Button>}
             {item.drive_folder_id && <a className="btn btn-outline btn-sm" href={driveFolderUrl(item.drive_folder_id)} target="_blank" rel="noreferrer"><FolderOpen size={13} /> 드라이브 폴더</a>}
             {!made && ['검수 대기', '수정 요청'].includes(item.status) && now && <Button kind="outline" size="sm" onClick={onUpload}><Upload size={13} /> 고친 버전 올리기</Button>}
             {item.status !== '게시함' && (me.role === 'admin' || item.created_by === me.id) && <Button kind="outline" size="sm" disabled={busy} onClick={() => void remove()}><X size={13} /> 내리기</Button>}

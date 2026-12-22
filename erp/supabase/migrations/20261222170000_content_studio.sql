@@ -259,14 +259,11 @@ revoke all on function public.content_ad_claim(uuid, uuid), public.studio_photo_
 grant execute on function public.content_ad_claim(uuid, uuid), public.studio_photo_claim() to service_role;
 
 insert into public.usage_checks (key, area, device, who, title, steps, expect, path, since, sort) values
-  ('studio-make', '제작실', 'PC', '누구나', '캐러셀을 만들어 검수에 보낼 수 있는지',
-   E'마케팅 › ''콘텐츠 제작실''에서 시리즈 하나의 ''새로 만들기''를 누릅니다.\n글을 적고 사진을 올립니다.\n''검수 보내기''를 누릅니다.',
-   '검수 탭에 완성된 그림과 게시 문구가 올라옵니다. 15분 안에 드라이브에도 원본 사진과 완성본이 저장됩니다.', '/review', '2026-12-22', 1220),
-  ('studio-reel', '제작실', 'PC', '누구나', '크롬에서 릴스 영상이 만들어지는지',
-   E'''팝업 아이템 8''을 만들어 글과 사진을 채웁니다.\n''릴스 만들기''를 누릅니다.\n받은 영상을 휴대폰 인스타그램에서 올리기 직전까지 열어 봅니다.',
-   '19초 세로 영상이 끊기지 않고 나오고 인스타그램이 영상을 받아들입니다.', '/review', '2026-12-22', 1230),
+  ('studio-post', '제작실', '휴대폰', '누구나', '승인한 사진을 휴대폰에서 인스타그램으로 보낼 수 있는지',
+   E'게시 탭에서 승인한 콘텐츠를 엽니다.\n''파일 모두 받기''를 누릅니다. 준비됐다고 나오면 한 번 더 누릅니다.\n공유 창에서 인스타그램이나 사진에 저장을 고릅니다.',
+   '사진이 순서대로 모두 넘어갑니다.', '/review?s=post', '2026-12-22', 1220),
   ('studio-ad', '제작실', 'PC', '관리자', '승인한 콘텐츠로 메타 광고가 만들어지는지',
-   E'광고 탭에서 승인한 콘텐츠를 골라 기간과 하루 예산을 적고 승인을 요청합니다.\n''승인하고 만들기''를 누릅니다.\n''메타에서 미리 보기''로 모양을 확인합니다.\n집행할 광고일 때만 ''최종 승인하고 켜기''를 누르고 총액과 기간을 확인합니다.',
+   E'광고 탭에서 승인한 콘텐츠를 골라 기간과 하루 예산을 적고 승인을 요청합니다.\n''메타에 만들기''를 누릅니다.\n''메타에서 미리 보기''로 모양을 확인합니다.\n집행할 광고일 때만 ''최종 승인하고 켜기''를 누르고 총액과 기간을 확인합니다.',
    '메타 광고 관리자에 멈춤 상태로 보이고, 켜기 전에는 광고비가 나가지 않습니다.', '/review?s=ads', '2026-12-22', 1240)
 on conflict (key) do update set area = excluded.area, device = excluded.device, who = excluded.who, title = excluded.title,
   steps = excluded.steps, expect = excluded.expect, path = excluded.path, since = excluded.since, sort = excluded.sort;

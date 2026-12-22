@@ -1,7 +1,7 @@
 import test from 'node:test'
 import { naverCounts, naverDaily, weeks } from '../supabase/functions/ad-autopilot/naver.ts'
 import assert from 'node:assert/strict'
-import { adQuote, campaignDaily, contentAdProblem, contentAdSpec, liveDaily, monthProblem, shortcode, targeting, type ContentAd } from '../supabase/functions/ad-autopilot/contentAd.ts'
+import { adQuote, campaignDaily, contentAdProblem, contentAdSpec, fitBudget, liveDaily, monthProblem, nightProblem, shortcode, targeting, type ContentAd } from '../supabase/functions/ad-autopilot/contentAd.ts'
 import { judge, DEFAULT_SETTINGS } from '../supabase/functions/ad-autopilot/rules.ts'
 
 const now = new Date('2026-12-22T03:00:00Z')
@@ -16,8 +16,8 @@ const jpg = { mime: 'image/jpeg' }, mp4 = { mime: 'video/mp4' }
 test('모두 멈춤으로 만들고 끝나는 날과 하루 예산이 늘 들어감', () => {
   const s = contentAdSpec(ad(), '성수 팝업', ids, { hashes: ['h1', 'h2'] }, now)
   assert.deepEqual([s.campaign.status, s.adset.status, s.ad('x', 'y').status], ['PAUSED', 'PAUSED', 'PAUSED'])
-  assert.equal(s.adset.daily_budget, '20000')
-  assert.equal(s.adset.start_time, '2026-12-24T00:00:00+0900')
+  assert.equal(s.adset.lifetime_budget, '140000')
+  assert.equal(s.adset.start_time, '2026-12-24T08:00:00+0900')
   assert.equal(s.adset.end_time, '2026-12-30T23:59:00+0900')
   const story = JSON.parse(s.creative.object_story_spec)
   assert.equal(story.link_data.child_attachments.length, 2)
@@ -103,4 +103,24 @@ test('최종 승인 금액: 메타의 지금 예산과 기간으로, 끝이 없�
   assert.equal(adQuote({ status: 'PAUSED' }, { ...set, start_time: '2026-12-27T00:00:00+0900' }, now)!.total, 20000)
   assert.equal(adQuote({ status: 'PAUSED', lifetime_budget: '50000', budget_remaining: '30000' }, { status: 'PAUSED', end_time: set.end_time }, now)!.total, 30000)
   assert.equal(adQuote({ status: 'PAUSED' }, { ...set, end_time: undefined }, now), null)
+})
+
+test('총액 예산: 승인한 총액이 메타의 상한이 되고, 늦게 켜면 남은 날만큼 줄어듦', () => {
+  const now = new Date('2026-12-22T03:00:00Z')
+  const s = contentAdSpec(ad({ start_date: '2026-12-22', end_date: '2026-12-28', daily_budget: 10000 }), 't', ids, { hashes: ['h'] }, now)
+  assert.equal(s.adset.lifetime_budget, '70000')
+  assert.equal(s.adset.daily_budget, undefined)
+  const set = { status: 'PAUSED', lifetime_budget: '70000', budget_remaining: '70000', end_time: s.adset.end_time }
+  assert.deepEqual(adQuote({ status: 'PAUSED' }, set, now), { daily: 10000, start: '2026-12-22', end: '2026-12-28', total: 70000 })
+  assert.equal(fitBudget(set, 10000, now), null)
+  assert.equal(fitBudget(set, 10000, new Date('2026-12-26T03:00:00Z')), 30000)
+  assert.equal(fitBudget({ ...set, budget_remaining: '55000' }, 10000, new Date('2026-12-26T03:00:00Z')), 45000) // 이미 15,000 씀
+  assert.equal(fitBudget({ ...set, lifetime_budget: undefined, daily_budget: '10000' }, 10000, now), null)
+})
+test('밤에는 켜지 않음 (시작하는 날이 내일이면 괜찮음)', () => {
+  const night = new Date('2026-12-22T13:30:00Z') // 22:30
+  assert.ok(nightProblem('2026-12-22', night))
+  assert.equal(nightProblem('2026-12-23', night), null)
+  assert.ok(nightProblem('2026-12-23', new Date('2026-12-22T21:59:00Z'))) // 06:59
+  assert.equal(nightProblem('2026-12-23', new Date('2026-12-22T22:00:00Z')), null) // 07:00
 })

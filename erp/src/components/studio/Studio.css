@@ -86,3 +86,13 @@
 }
 @media (pointer: coarse) { .rv :is(.st-pages button, .st-photo summary) { min-height: 44px; } .st-photo summary { display: flex; align-items: center; } }
 @media (max-width: 760px) { .st-panel { padding-bottom: 76px; } }
+
+/* 광고로 나갈 사진 · 영상 (승인하는 사람이 보고 누르게) */
+.st-adpics { display: flex; flex-wrap: wrap; gap: 6px; }
+.st-adpics > * { width: 96px; height: 120px; object-fit: cover; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--v9-canvas); }
+.st-adpics > video { width: 150px; height: 266px; object-fit: contain; }
+@media (max-width: 640px) {
+  /* 고르기 글자가 잘리지 않게 한 줄에 하나씩 (나이 두 칸은 나란히) */
+  .st-adform > .st-two { grid-template-columns: minmax(0, 1fr); }
+  .st-adpics > img, .st-adpics > span { width: calc((100% - 18px) / 4); height: auto; aspect-ratio: 4 / 5; }
+}

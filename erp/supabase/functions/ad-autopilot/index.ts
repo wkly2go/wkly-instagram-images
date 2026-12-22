@@ -9,7 +9,7 @@ import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.1
 import { canExecute, evaluate, fatigue, judge, KIND_LABEL, leadsOf, type AdDay, type AutopilotSettings, type InsightDay, type MetaAd, type MetaCampaign, type Proposal } from './rules.ts'
 import { naverCampaign, naverClient, naverCounts, naverDaily, naverDays, NaverError } from './naver.ts'
 import { buildMetaSpec, launchProblem, metaProblems, type CampaignDoc, type MetaIds } from './metaCreate.ts'
-import { adQuote, campaignDaily, contentAdProblem, contentAdSpec, liveDaily, monthProblem, shortcode, type AdMedia, type Quote, type ContentAd, type RawAdset, type RawBudget } from './contentAd.ts'
+import { adQuote, campaignDaily, contentAdProblem, contentAdSpec, fitBudget, liveDaily, monthProblem, nightProblem, shortcode, type AdMedia, type Quote, type ContentAd, type RawAdset, type RawBudget } from './contentAd.ts'
 
 const URL_ = Deno.env.get('SUPABASE_URL')!
 const ANON = Deno.env.get('SUPABASE_ANON_KEY')!
@@ -105,7 +105,7 @@ async function metaAll<T>(tk: string, path: string, params: Record<string, strin
 interface RawCampaign { id: string; name: string; status: string; effective_status?: string; objective?: string; daily_budget?: string; lifetime_budget?: string }
 const BUDGET = 'id,status,daily_budget,lifetime_budget,budget_remaining'
 const liveCampaigns = (tk: string, acct: string) => metaAll<RawBudget & { id: string }>(tk, `act_${acct}/campaigns`, { fields: `${BUDGET},stop_time`, effective_status: '["ACTIVE"]', limit: '200' })
-const liveAdsets = (tk: string, acct: string) => metaAll<RawAdset>(tk, `act_${acct}/adsets`, { fields: `${BUDGET},campaign_id,end_time`, limit: '300' })
+const liveAdsets = (tk: string, acct: string) => metaAll<RawAdset>(tk, `act_${acct}/adsets`, { fields: `${BUDGET},campaign_id,start_time,end_time`, limit: '300' })
 const monthSpend = async (tk: string, acct: string) => Math.round(Number((await meta<{ data?: { spend?: string }[] }>(tk, `act_${acct}/insights`, { fields: 'spend', date_preset: 'this_month' })).data?.[0]?.spend ?? 0))
 interface RawInsight { date_start: string; campaign_id: string; campaign_name: string; impressions?: string; clicks?: string; spend?: string; actions?: { action_type?: string; value?: string }[] }
 interface RawAd { id: string; name: string; campaign_id: string; status: string; effective_status?: string; creative?: { thumbnail_url?: string } }
@@ -388,12 +388,14 @@ async function needApproval(tk: string, s: Settings, camp: string, adset: string
   const [md, ms, nv, c, set] = await Promise.all([
     metaDailyNow(tk, acct), monthSpend(tk, acct), naverNow(s, today),
     meta<RawBudget>(tk, camp, { fields: 'status,daily_budget,lifetime_budget,budget_remaining,stop_time' }),
-    meta<RawBudget & { start_time?: string }>(tk, adset, { fields: 'status,daily_budget,lifetime_budget,budget_remaining,start_time,end_time' }),
+    meta<RawBudget>(tk, adset, { fields: 'status,daily_budget,lifetime_budget,budget_remaining,start_time,end_time' }),
   ])
   const q = adQuote(c, set, new Date())
   if (!q) throw new Fail('끝나는 날이 없어 전체 금액을 확인할 수 없습니다. 끝나는 날을 정해 주세요.', 409)
   if (q.end < today) throw new Fail('끝나는 날이 지났습니다. 새로 준비해 주세요.', 409)
   if (!(q.total > 0)) throw new Fail('광고 예산을 확인할 수 없습니다. 메타 광고 관리자에서 예산을 확인해 주세요.', 409)
+  const night = nightProblem(q.start, new Date())
+  if (night) throw new Fail(night, 409)
   const active = md + nv.daily
   const p = launchProblem(s.daily_cap, active, q.daily, s.kill_switch) ?? monthProblem(s.monthly_cap, ms + nv.spent, active, q, today)
   if (p) throw new Fail(p, 409)
@@ -506,6 +508,8 @@ async function contentSwitch(id: string, on: boolean, me: string | null, approve
   const today = kstToday()
   if (a.end_date < today) throw new Fail('끝나는 날이 지났습니다. 복사해서 새로 준비해 주세요.', 409)
   const s = await settings()
+  const fit = fitBudget(await meta<RawBudget>(tk, a.meta_adset_id, { fields: 'status,lifetime_budget,budget_remaining,start_time,end_time' }), a.daily_budget, new Date())
+  if (fit) await meta(tk, a.meta_adset_id, { lifetime_budget: String(fit) }, 'POST')
   // 광고 관리자에서 예산 · 기간을 바꿨을 수 있어 승인 금액은 메타의 지금 값으로
   const wait = await needApproval(tk, s, a.meta_campaign_id, a.meta_adset_id, approved)
   if (wait) return wait

@@ -7,7 +7,7 @@ import { friendlyError } from '../../lib/api'
 import { useAction, useApp } from '../../lib/app'
 import type { Review } from '../../lib/contentReview'
 import { useRouter } from '../../lib/router'
-import { allSlots, autoCaption, captionOf, CUTS, fieldsOf, hasLead, isReel, missing, pageCount, pageName, seriesOf, setField, slotName, slotsOf, tourPages, weekOf, type StudioDoc } from '../../lib/studio/model'
+import { CARDS, DESIGN_OPEN, allSlots, autoCaption, captionOf, CUTS, fieldsOf, hasLead, isReel, missing, pageCount, pageName, seriesOf, setField, slotName, slotsOf, tourPages, weekOf, type StudioDoc } from '../../lib/studio/model'
 import { addPicture, loadPictures, pageFile, PHOTO_ACCEPT, photoProblem, type Pictures } from '../../lib/studio/pictures'
 import type { StudioRow } from '../../lib/studio/studioApi'
 import { ask } from '../Ask'
@@ -27,7 +27,7 @@ export function StudioEditor({ id, reviews }: { id: string; reviews: Review[] })
     api.studioItem(id).then(x => { if (live) { if (x) setItem(x); else setError('지웠거나 찾을 수 없는 콘텐츠입니다.') } }).catch(e => { if (live) setError(friendlyError(e)) })
     return () => { live = false }
   }, [api, id, round])
-  if (error) return <Empty>{error} <Button kind="outline" size="sm" onClick={() => navigate('/review')}>목록으로</Button></Empty>
+  if (error) return <Empty>{error} <Button kind="outline" size="sm" onClick={() => navigate(CARDS)}>목록으로</Button></Empty>
   if (!item) return <Empty>불러오는 중</Empty>
   return <Editor key={`${item.id}-${round}`} start={item} reviews={reviews} onReload={() => setRound(round + 1)} />
 }
@@ -127,7 +127,7 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
   const full = (): boolean => {
     const m = missing(key, now.current.doc)
     setHoles(m)
-    if (m.length) toast('아직 빈 곳이 있습니다. 아래 목록에서 눌러 채워 주세요.')
+    if (m.length) toast("아직 빈 곳이 있습니다. '남은 것'을 눌러 채워 주세요.")
     return !m.length
   }
   const job = async (fn: () => Promise<void>) => {
@@ -136,6 +136,7 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
 
   // ── 검수 보내기
   const send = () => job(async () => {
+    if (!DESIGN_OPEN) return
     if (!full()) return
     setWork('저장하는 중')
     if (!(await flush())) return
@@ -146,7 +147,8 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
     } else for (let n = 0; n < count; n++) { setWork(`그림 만드는 중 ${n + 1} / ${count}`); files.push(await pageFile(key, d, p, n, `${n + 1}.jpg`)) }
     const rid = review?.id ?? crypto.randomUUID()
     await api.submitReview({ id: rid, version: (review?.version ?? 0) + 1, title: now.current.title.trim(), kind: reel ? '릴스' : '피드', caption: captionOf(key, d), files }, (a, b) => setWork(`올리는 중 ${a + 1} / ${b}`))
-    await api.linkStudio(start.id, rid)
+    // 올리기는 끝났는데 잇기만 끊기면 다시 보낼 때 같은 것이 둘 생김 → 한 번 더
+    await api.linkStudio(start.id, rid).catch(() => new Promise(ok => window.setTimeout(ok, 1500)).then(() => api.linkStudio(start.id, rid)))
     bump()
     toast('검수에 보냈습니다.')
     navigate(`/review?id=${rid}`)
@@ -157,7 +159,7 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
   }
   const remove = async () => {
     if (!(await ask(`'${title}'을 지울까요? 검수함과 드라이브에 올린 것은 그대로 있습니다.`))) return
-    if (await run(() => api.removeStudio(start.id), '지웠습니다.')) { dirty.current = false; navigate('/review') }
+    if (await run(() => api.removeStudio(start.id), '지웠습니다.')) { dirty.current = false; navigate(CARDS) }
   }
   const map = async (schedule: boolean) => {
     if (schedule === !!doc.schedule) return
@@ -169,17 +171,27 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
   const fields = fieldsOf(key, doc, page), here = slotsOf(key, doc, page)
   const off = busy || !!work
   return (
-    <div className="st st-edit-wrap">
+    <div className="st st-edit-wrap" onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault() }}
+      onDrop={e => {
+        // 사진을 화면에 끌어다 놓기: 한 장이면 지금 장에, 여러 장이면 빈자리에 차례로
+        const f = [...e.dataTransfer.files]
+        if (!f.length) return
+        e.preventDefault()
+        if (off || locked) return
+        const to = f.length === 1 && here.length ? [here.find(s => !doc.photos[s]) ?? here[0]] : empty
+        if (to.length) void upload(f, to); else toast('사진을 넣을 빈자리가 없습니다. 바꿀 장을 고른 뒤 한 장씩 놓아 주세요.')
+      }}>
       <header className="st-ehead">
-        <button type="button" className="icon-btn" aria-label="목록으로" onClick={() => navigate(start.week === weekOf() ? '/review' : `/review?week=${start.week}`)}><ArrowLeft size={18} /></button>
+        <button type="button" className="icon-btn" aria-label="목록으로" onClick={() => navigate(start.week === weekOf() ? CARDS : `${CARDS}&week=${start.week}`)}><ArrowLeft size={18} /></button>
         <input className="input st-title" value={title} maxLength={80} aria-label="제목" onChange={e => setTitle(e.target.value)} />
         <Badge tone={state.tone}>{state.text}</Badge>
         <span className="rv-sub st-saved" role="status">{work ?? (saved === '겹침' ? '저장 멈춤' : saved === '실패' ? '저장하지 못함' : saved)}</span>
         {work?.startsWith('영상') ? <Button kind="outline" size="sm" onClick={() => stop.current?.abort()}>멈추기</Button>
-          : <Button kind="primary" size="sm" disabled={off || locked || saved === '겹침'} onClick={() => void send()}><Send size={13} /> {review ? '고친 버전 보내기' : '검수 보내기'}</Button>}
+          : <Button kind="primary" size="sm" disabled={off || locked || saved === '겹침' || !DESIGN_OPEN} onClick={() => void send()}><Send size={13} /> {review ? '고친 버전 보내기' : '검수 보내기'}</Button>}
       </header>
       {saved === '겹침' && <p className="st-note" role="alert">그사이 다른 사람이 이 콘텐츠를 고쳤습니다. 덮어쓰지 않도록 저장을 멈췄습니다. 여기서 고친 내용이 필요하면 먼저 '복사'를 누르세요. <Button kind="outline" size="sm" onClick={onReload}>새로 불러오기</Button> <Button kind="outline" size="sm" disabled={off} onClick={() => { stuck.current = false; dirty.current = false; void copy() }}>복사</Button></p>}
       {saved === '실패' && <p className="st-note" role="alert">저장하지 못했습니다. 인터넷 연결을 확인해 주세요. <Button kind="outline" size="sm" onClick={() => void flush()}>다시 저장</Button></p>}
+      {!DESIGN_OPEN && <p className="st-note">새 디자인은 확정 전이라 미리 보기만 됩니다. 검수로 보낼 수 없습니다.</p>}
       {locked && <p className="st-note">이미 {review!.status === '승인' ? '승인한' : '게시한'} 콘텐츠입니다. 고쳐서 다시 쓰려면 복사해 주세요. <Button kind="outline" size="sm" disabled={off} onClick={() => void copy()}><Copy size={13} /> 복사</Button></p>}
       {review?.status === '수정 요청' && <p className="st-note"><b>고칠 점</b> {[...review.notes].reverse().find(n => n.kind === '수정 요청')?.body}</p>}
       {holes.length > 0 && <div className="st-note" role="alert"><b>남은 것</b>{holes.map(h => <button key={h.page} type="button" className="rv-spot" onClick={() => { if (h.page < 0) setSide('게시글'); else { setSide('장'); setPage(h.page) } }}>{h.page < 0 ? '게시글' : `${h.page + 1}. ${pageName(key, doc, h.page)}`}: {h.text}</button>)}</div>}

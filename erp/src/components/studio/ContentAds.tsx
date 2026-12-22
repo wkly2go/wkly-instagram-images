@@ -97,6 +97,7 @@ function AdView({ ad, review, onBack }: { ad: ContentAd; review: Review | null; 
         <dl className="st-stats">{([['노출', ad.stats.impressions], ['본 사람', ad.stats.reach], ['링크 클릭', ad.stats.clicks], ['쓴 광고비', ad.stats.spend], ['문의', ad.stats.leads]] as const).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{num(v)}</dd></div>)}
           {ad.stats_at && <p className="rv-sub">메타에서 받음 <span>{relativeLabel(ad.stats_at)}</span></p>}</dl>
       )}
+      {review && <AdPicture review={review} />}
       <dl className="st-facts">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{k === '열 주소' && /^https:\/\//.test(v) ? <a href={v} target="_blank" rel="noreferrer">{v}</a> : v}</dd></div>)}</dl>
       <div className="rv-more">
         {ad.meta_campaign_id && <a className="btn btn-outline btn-sm" href={adManagerUrl(ad.meta_campaign_id)} target="_blank" rel="noreferrer"><ExternalLink size={13} /> 메타에서 미리 보기</a>}
@@ -109,17 +110,27 @@ function AdView({ ad, review, onBack }: { ad: ContentAd; review: Review | null; 
       ) : (
         <footer className="rv-decide">
           {ad.status === '승인 요청' && !admin && <span className="rv-sub">관리자의 승인을 기다리고 있습니다.</span>}
+          {admin && (draftish || ad.status === '승인 요청') && <span className="rv-sub">멈춘 채로 만들어져 광고비는 나가지 않습니다.</span>}
           {ad.status === '만드는 중' && <span className="rv-sub">메타에 만들고 있습니다.</span>}
           {ad.status === '멈춤' && !boss && <span className="rv-sub">대표가 최종 승인하면 켜집니다.</span>}
           {draftish && !admin && <Button kind="primary" disabled={busy || !!problem || !live} onClick={() => void run(() => api.requestContentAd(ad.id), '승인을 요청했습니다.')}>승인 요청</Button>}
           {admin && ad.status === '승인 요청' && <Button kind="outline" disabled={busy} onClick={() => setNote('')}>돌려보내기</Button>}
-          {admin && (draftish || ad.status === '승인 요청') && <Button kind="primary" disabled={busy || !!problem || !live} onClick={() => void make()}>{busy ? '만드는 중' : ad.status === '실패' ? '다시 만들기' : '승인하고 만들기'}</Button>}
+          {admin && (draftish || ad.status === '승인 요청') && <Button kind="primary" disabled={busy || !!problem || !live} onClick={() => void make()}>{busy ? '만드는 중' : ad.status === '실패' ? '다시 만들기' : '메타에 만들기'}</Button>}
           {boss && ad.status === '멈춤' && <Button kind="primary" disabled={busy || over || !live} onClick={() => void launch()}><Play size={16} /> 최종 승인하고 켜기</Button>}
           {ad.status === '켜짐' && <Button kind="outline" disabled={busy} onClick={() => void run(() => api.pauseContentAd(ad.id), '광고를 껐습니다.')}><Pause size={16} /> 끄기</Button>}
         </footer>
       )}
     </article>
   )
+}
+
+/** 승인하는 사람이 무엇이 나가는지 보고 누르게: 광고로 나갈 사진 · 영상 */
+function AdPicture({ review }: { review: Review }) {
+  const { api } = useApp()
+  const files = useMemo(() => { const all = filesOf(review, review.version).filter(f => f.path), film = all.filter(isVideo); return film.length ? film : all }, [review])
+  const urls = useAsync(() => Promise.all(files.map(f => api.reviewFileUrl(f))), [api, files], [] as string[]).data
+  if (!files.length) return null
+  return <div className="st-adpics" aria-label="광고로 나갈 파일">{files.map((f, i) => urls[i] ? isVideo(f) ? <video key={f.id} src={urls[i]} controls playsInline preload="metadata" aria-label={f.name} /> : <img key={f.id} src={urls[i]} alt={f.name} /> : <span key={f.id} />)}</div>
 }
 
 function AdForm({ ad, from, review, ready, onPick, onDone, onBack }: { ad: ContentAd | null; from: ContentAd | null; review: Review; ready: Review[]; onPick?: (id: string) => void; onDone: (id: string | null) => void; onBack?: () => void }) {

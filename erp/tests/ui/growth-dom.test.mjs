@@ -134,6 +134,17 @@ test('content studio keeps unsaved content when a step change is declined', asyn
   assert.equal(screen.queryByRole('dialog', { name: '새 콘텐츠·배포', exact: true }), null)
 })
 
+test('unconfirmed new designs stay hidden from members, and admins cannot send them to review', async () => {
+  let screen = await mount('member', 'review', {}, '/review?edit=demo-interview')
+  await screen.findByRole('button', { name: '+ 콘텐츠 만들기', exact: true })
+  assert.equal(screen.queryByRole('button', { name: '새 디자인 (확정 전)', exact: true }), null)
+  assert.equal(screen.queryByRole('button', { name: '검수 보내기' }), null)
+  await act(async () => root.unmount())
+  root = undefined
+  screen = await mount('admin', 'review', {}, '/review?edit=demo-interview')
+  assert.equal((await screen.findByRole('button', { name: '검수 보내기' })).disabled, true)
+})
+
 test('old content and video addresses open the content studio', async () => {
   await mount('member', 'ads', {}, '/ads?tab=content')
   assert.equal(location.pathname + location.search, '/review?m=text')

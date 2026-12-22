@@ -48,7 +48,7 @@ export interface SpendQuote { daily: number; start: string; end: string; total: 
 export interface SpendResult { ok: boolean; status?: string; confirm?: SpendQuote }
 const day = (d: string) => `${Number(d.slice(5, 7))}.${Number(d.slice(8, 10))}`
 /** 광고비 최종 승인 창에 보여 줄 글 (2026-12-22 대표 '광고 자금 집행은 최종 승인을 받은 후 하도록해') */
-export const approveText = (name: string, q: SpendQuote) => `광고비 최종 승인\n\n${name}\n총액: 최대 ${q.total.toLocaleString('ko-KR')}\n기간: ${day(q.start)} – ${day(q.end)}\n하루: ${q.daily.toLocaleString('ko-KR')}\n\n승인하고 광고를 켤까요?`
+export const approveText = (name: string, q: SpendQuote) => `광고비 최종 승인\n\n${name}\n총액: 최대 ${q.total.toLocaleString('ko-KR')}\n기간: ${day(q.start)} – ${day(q.end)}\n하루 평균: ${q.daily.toLocaleString('ko-KR')}\n\n승인하고 광고를 켤까요?`
 
 export interface AdAutopilotApi {
   adAgentLogs(): Promise<AdAgentLog[]>

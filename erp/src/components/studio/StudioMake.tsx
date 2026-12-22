@@ -1,10 +1,10 @@
 // 제작실 첫 화면: 주마다 여섯 시리즈 (2026-12-22)
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Plus, Upload } from 'lucide-react'
 import { useAction, useApp, useAsync } from '../../lib/app'
 import type { Review } from '../../lib/contentReview'
 import { useRouter } from '../../lib/router'
-import { addWeeks, defaultTitle, emptyDoc, SERIES, seriesOf, slotsOf, weekLabel, weekOf, type SeriesKey } from '../../lib/studio/model'
+import { addWeeks, CARDS, defaultTitle, DESIGN_OPEN, emptyDoc, SERIES, seriesOf, slotsOf, weekLabel, weekOf, type SeriesKey } from '../../lib/studio/model'
 import { loadPictures, type Pictures } from '../../lib/studio/pictures'
 import type { StudioRow } from '../../lib/studio/studioApi'
 import { Badge, Button, Empty, ViewTabs, type Tone } from '../ui'
@@ -14,22 +14,27 @@ import './Studio.css'
 
 const Texts = lazy(() => import('../GrowthWorkspace').then(m => ({ default: () => <m.GrowthWorkspace kind="content" embedded /> })))
 const Videos = lazy(() => import('../VideoEdits').then(m => ({ default: m.VideoEdits })))
-const KINDS = [{ key: 'six', label: '캐러셀과 릴스' }, { key: 'text', label: '글' }, { key: 'video', label: '촬영 영상 편집' }] as const
-type Kind = (typeof KINDS)[number]['key']
+type Kind = 'six' | 'text' | 'video'
+const REST: { key: Kind; label: string }[] = [{ key: 'text', label: '글' }, { key: 'video', label: '촬영 영상 편집' }]
 
 export const stateOf = (item: Pick<StudioRow, 'review_id'>, reviews: Review[]): { text: string; tone: Tone } => {
   const r = reviews.find(x => x.id === item.review_id)
   return r ? { text: r.status, tone: ({ '검수 대기': 'yellow', '수정 요청': 'red', 승인: 'green', 게시함: 'gray', 내림: 'gray' } as const)[r.status] } : { text: '작성 중', tone: 'outline' }
 }
 
-export default function StudioMake({ reviews }: { reviews: Review[] }) {
+export default function StudioMake({ reviews, onUpload }: { reviews: Review[]; onUpload: () => void }) {
   const { query, navigate } = useRouter()
-  const edit = query.get('edit')
-  const kind: Kind = KINDS.find(k => k.key === query.get('m'))?.key ?? 'six'
+  const { me } = useApp()
+  const cards = DESIGN_OPEN || me.role === 'admin'
+  const kinds = DESIGN_OPEN ? [{ key: 'six' as Kind, label: '캐러셀과 릴스' }, ...REST] : cards ? [...REST, { key: 'six' as Kind, label: '새 디자인 (확정 전)' }] : REST
+  const edit = cards ? query.get('edit') : null
+  const kind = kinds.find(k => k.key === (query.get('edit') ? 'six' : query.get('m')))?.key ?? kinds[0].key
   if (edit) return <StudioEditor key={edit} id={edit} reviews={reviews} />
   return (
     <div className="st">
-      <ViewTabs label="만들 것" active={kind} onPick={k => navigate(k === 'six' ? '/review' : `/review?m=${k}`)} items={[...KINDS]} />
+      <ViewTabs label="만들 것" active={kind} onPick={k => navigate(`/review?m=${k}`)} items={kinds} />
+      {!DESIGN_OPEN && (kind === 'six' ? <p className="st-note">대표가 디자인을 확정하기 전이라 팀원에게는 보이지 않고, 검수로 보낼 수 없습니다.</p>
+        : <p className="st-note">캐러셀과 릴스는 지금 인스타그램에 올라가는 디자인으로 만들어 완성본으로 올려 주세요. <Button kind="outline" size="sm" onClick={onUpload}><Upload size={13} /> 완성본 올리기</Button></p>)}
       {kind === 'six' ? <Week reviews={reviews} /> : <Suspense fallback={<Empty>불러오는 중</Empty>}>{kind === 'text' ? <Texts /> : <Videos />}</Suspense>}
     </div>
   )
@@ -43,7 +48,7 @@ function Week({ reviews }: { reviews: Review[] }) {
   const week = /^\d{4}-\d{2}-\d{2}$/.test(asked) ? weekOf(new Date(`${asked}T03:00:00Z`)) : weekOf()
   const { data: items, loading, error, reload } = useAsync(() => api.studioWeek(week), [api, version, week], [] as StudioRow[])
   const [more, setMore] = useState<SeriesKey>('interview')
-  const to = (w: string) => navigate(w === weekOf() ? '/review' : `/review?week=${w}`)
+  const to = (w: string) => navigate(w === weekOf() ? CARDS : `${CARDS}&week=${w}`)
   const make = async (series: SeriesKey) => {
     const doc = emptyDoc(series), id = crypto.randomUUID()
     if (await run(() => api.saveStudio({ id, revision: 0, series, week, doc, title: defaultTitle(series, doc) }))) navigate(`/review?edit=${id}`)
