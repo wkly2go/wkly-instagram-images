@@ -8,6 +8,7 @@ import { createDemoAcctApi } from './acctApi'
 import { createDemoCollabApi } from './collabApi'
 import { createDemoContentReviewApi } from './contentReviewApi'
 import { createDemoStudioApi } from './studio/studioApi'
+import { createDemoTrashApi } from './studio/trashApi'
 import { createDemoBoardApi } from './boardApi'
 import { createDemoFigmaApi } from './figmaApi'
 import { createDemoNaverMailApi } from './naverMailApi'
@@ -747,6 +748,7 @@ export function createDemoApi(): Api {
     ...createDemoCollabApi(),
     ...createDemoContentReviewApi(() => ({ id: requireMe(), role: meProfile()?.role ?? 'member' }), () => store.profiles),
     ...createDemoStudioApi(() => ({ id: requireMe(), role: meProfile()?.role ?? 'member' })),
+    ...createDemoTrashApi(),
     ...createDemoBoardApi(),
     ...createDemoFigmaApi(),
     ...createDemoNaverMailApi(),

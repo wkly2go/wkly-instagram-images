@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ApiError } from './api'
+import { demoTrash, putTrash } from './studio/trashApi'
 import type { Profile } from './types'
 import { validateGrowth, type GrowthApi, type GrowthItem, type GrowthSummary, type AiState } from './growth'
 import { newSalesDraft, type SalesApi } from './sales'
@@ -57,6 +58,7 @@ export function createSupabaseGrowthApi(sb: SupabaseClient): GrowthApi {
     },
     async getGrowth(id){const r=await sb.from('growth_items').select('*').eq('id',id).single().retry(false);fail(r.error,r.status);return r.data as GrowthItem},
     async saveGrowth(id,draft,revision){const submitted=structuredClone(draft),e=validateGrowth(submitted);if(e)throw new ApiError(e);const r=await sb.rpc('growth_save',{p_id:id,p_document:submitted,p_expected_revision:revision}).retry(false);fail(r.error,r.status);return r.data as GrowthItem},
+    async removeText(id){await putTrash(sb,'text',id)},
     async linkGrowthSales(id,revision){const r=await sb.rpc('growth_link_sales',{p_id:id,p_expected_revision:revision});fail(r.error);return r.data as string},
     async backfillMailLeads(){const r=await sb.rpc('growth_backfill_mail');fail(r.error);return r.data as number},
     async getAiState(){const results=await Promise.all([sb.from('growth_ai_models').select('*').order('key'),sb.from('growth_ai_budgets').select('*').order('starts_at',{ascending:false}).limit(5),sb.from('growth_ai_usage').select('id,task,status,reserved_usd,actual_usd,created_at').order('created_at',{ascending:false}).limit(100)]);results.forEach(r=>fail(r.error));return {models:results[0].data??[],budgets:results[1].data??[],usage:results[2].data??[]} as AiState},
@@ -90,6 +92,7 @@ export function createDemoGrowthApi(viewer:()=>Profile|undefined,sales:SalesApi)
       if(sk(d)&&items.some(x=>x.id!==id&&x.kind===d.kind&&sk(x)===sk(d)))throw new ApiError('같은 공고 또는 연락처가 이미 있습니다.')
       for(const v of d.document.versions??[]){const prev=old?.document.versions?.find(x=>x.channel===v.channel);if(['승인','발행'].includes(v.status)){if(!prev||['original','division','source_url'].some(k=>old?.document[k as keyof typeof d.document]!==d.document[k as keyof typeof d.document])||['title','body','tags','rights'].some(k=>prev[k as keyof typeof prev]!==v[k as keyof typeof v]))throw new ApiError('초안으로 저장한 뒤 다시 승인해 주세요.');if(u.role!=='admin'&&!['승인','발행'].includes(prev.status))throw new ApiError('관리자가 승인해야 합니다.')}}
       const now=new Date().toISOString(),saved={...structuredClone(d),id,revision:rev+1,linked_sales_id:old?.linked_sales_id??null,created_by:old?.created_by??u.id,created_at:old?.created_at??now,updated_at:now};localStorage.setItem(key,JSON.stringify([...items.filter(x=>x.id!==id),saved]));return saved},
+    async removeText(id){user();const r=get().find(x=>x.id===id);if(!r)throw new ApiError('이미 지웠거나 없는 자료입니다.');localStorage.setItem(key,JSON.stringify(get().filter(x=>x.id!==id)));demoTrash('text',id,r.title,()=>localStorage.setItem(key,JSON.stringify([...get(),r])))},
     async linkGrowthSales(id,rev){const u=user(),items=get(),r=items.find(x=>x.id===id);if(!r||(u.role!=='admin'&&r.owner_id!==u.id))throw new ApiError('담당자 또는 관리자만 연결할 수 있습니다.');if(r.linked_sales_id)return r.linked_sales_id;if(r.revision!==rev)throw new ApiError('다시 불러와 주세요.');if(r.kind==='content'||['제외','취소','종료'].includes(r.status)||(r.kind==='contact'&&r.status!=='확인')||r.document.qualification==='불충족')throw new ApiError('검토·확인한 영업 대상만 연결해 주세요.');const sid=crypto.randomUUID();await sales.saveSales(sid,{...newSalesDraft(r.owner_id),title:r.title,division:r.document.division,source:r.kind==='tender'?'나라장터':'기타',source_url:r.document.source_url,next_action:'대상 확인 및 첫 연락 준비',description:[r.document.note,r.document.agency,r.document.evidence,r.document.email,r.document.instagram].filter(Boolean).join('\n')},0);r.linked_sales_id=sid;r.revision++;localStorage.setItem(key,JSON.stringify(items));return sid},
     async backfillMailLeads(){throw new ApiError('체험 모드에서는 실제 메일을 가져오지 않습니다.')},
     async getAiState(){return {models:[],budgets:[],usage:[]}},

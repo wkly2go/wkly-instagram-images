@@ -159,7 +159,7 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
     if (await run(async () => { await flush(); await api.saveStudio({ id: to, revision: 0, series: key, week: weekOf(), doc: now.current.doc, title: `${now.current.title.slice(0, 75)} 복사` }) }, '이번 주에 복사했습니다.')) navigate(`/review?edit=${to}`)
   }
   const remove = async () => {
-    if (!(await ask(`'${title}'을 지울까요? 검수함과 드라이브에 올린 것은 그대로 있습니다.`))) return
+    if (!(await ask(`'${title}'을 지울까요? 검수함과 드라이브에 올린 것은 그대로 있고, '지운 자료'에서 되돌릴 수 있습니다.`))) return
     if (await run(() => api.removeStudio(start.id), '지웠습니다.')) { dirty.current = false; navigate(CARDS) }
   }
   const map = async (schedule: boolean) => {

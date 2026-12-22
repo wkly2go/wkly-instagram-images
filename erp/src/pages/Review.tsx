@@ -3,7 +3,7 @@
 // 왼쪽에서 고르고 오른쪽에서 결정. 완성본은 드라이브 '올리기' 폴더에 넣으면 저절로 올라오고(review-sync), 급하면 여기에 바로 끌어다 놓음.
 // 승인 단추는 검수자에게만 보이고 서버도 다시 확인한다. 게시는 사람이 앱에서 하고 여기에는 주소만 남김.
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Check, ChevronLeft, ChevronRight, Copy, Download, ExternalLink, Film, FolderOpen, Images, Megaphone, Pencil, RefreshCw, Upload, X } from 'lucide-react'
+import { ArrowLeft, Check, ChevronLeft, ChevronRight, Copy, Download, ExternalLink, Film, FolderOpen, Images, Megaphone, Pencil, RefreshCw, Trash2, Upload, X } from 'lucide-react'
 import { ask } from '../components/Ask'
 import { Shell } from '../components/Shell'
 import { Avatar, Badge, Button, Empty, Linkify, ViewTabs, type Tone } from '../components/ui'
@@ -14,6 +14,7 @@ import { canDecide, clock, driveFileUrl, driveFolderUrl, filesLabel, filesOf, is
 import { relativeLabel } from '../lib/date'
 import { useRouter } from '../lib/router'
 import { ContentAds } from '../components/studio/ContentAds'
+import { StudioTrash } from '../components/studio/StudioTrash'
 import '../components/studio/Studio.css'
 import { DESIGN_OPEN } from '../lib/studio/model'
 import './Review.css'
@@ -43,12 +44,13 @@ export default function Review() {
   const step: Step = id ? STEPS.find(s => s.tabs.some(t => t === open?.status))?.key ?? 'check' : STEPS.find(s => s.key === query.get('s'))?.key ?? 'make'
   const tabs = STEPS.find(s => s.key === step)!.tabs
   const tab = picked && tabs.includes(picked) ? picked : open && open.status !== '내림' ? open.status : tabs[0] ?? '검수 대기'
-  const desk = tabs.length > 0
+  const desk = tabs.length > 0 && query.get('s') !== 'trash'
   const shown = list.filter(r => r.status === tab)
   // PC 에서는 고르지 않아도 맨 위 항목이 바로 보임 (휴대폰은 목록부터)
   const [wide] = useState(() => window.matchMedia('(min-width: 1000px)').matches)
   const view = open ?? (wide && !id ? shown[0] ?? null : null)
   const go = (next: string | null) => navigate(next ? `/review?id=${next}` : `/review?s=${desk ? step : 'check'}`)
+  const trash = !id && query.get('s') === 'trash'
   const editing = step === 'make' && !!query.get('edit')
 
   const sync = async () => {
@@ -69,14 +71,15 @@ export default function Review() {
         onDrop={e => { if (!desk) return; e.preventDefault(); setDrag(false); const files = [...e.dataTransfer.files]; if (files.length) setUpload(u => ({ files: [...(u?.files ?? []), ...files], of: u?.of ?? null })) }}
       >
         {!editing && <header className="rv-head">
-          <h1>콘텐츠 제작실</h1>
-          {step === 'check' && <span className="rv-head-btns">
-            <Button kind="outline" size="sm" disabled={syncing} onClick={() => void sync()}><RefreshCw size={13} /> {syncing ? '확인 중' : '드라이브 확인'}</Button>
-            <Button kind="primary" size="sm" onClick={() => setUpload({ files: [], of: null })}><Upload size={13} /> 완성본 올리기</Button>
-          </span>}
+          <h1>{trash ? '지운 자료' : '콘텐츠 제작실'}</h1>
+          <span className="rv-head-btns">
+            {trash ? <Button kind="outline" size="sm" onClick={() => navigate('/review')}><ArrowLeft size={13} /> 제작실로</Button> : <Button kind="outline" size="sm" onClick={() => { setUpload(null); navigate('/review?s=trash') }}><Trash2 size={13} /> 지운 자료</Button>}
+            {step === 'check' && <><Button kind="outline" size="sm" disabled={syncing} onClick={() => void sync()}><RefreshCw size={13} /> {syncing ? '확인 중' : '드라이브 확인'}</Button>
+            <Button kind="primary" size="sm" onClick={() => setUpload({ files: [], of: null })}><Upload size={13} /> 완성본 올리기</Button></>}
+          </span>
         </header>}
-        {!editing && <ViewTabs label="단계" active={step} onPick={k => { setUpload(null); setTab(null); navigate(k === 'make' ? '/review' : `/review?s=${k}`) }} items={STEPS.map(s => ({ key: s.key, label: s.label, count: s.key === 'check' ? list.filter(r => r.status === '검수 대기' || r.status === '수정 요청').length || undefined : undefined }))} />}
-        {step === 'make' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><StudioMake reviews={list} onUpload={() => { navigate('/review?s=check'); setUpload({ files: [], of: null }) }} /></Suspense> : step === 'ads' ? <ContentAds reviews={list} /> : <div className="rv-cols">
+        {!editing && !trash && <ViewTabs label="단계" active={step} onPick={k => { setUpload(null); setTab(null); navigate(k === 'make' ? '/review' : `/review?s=${k}`) }} items={STEPS.map(s => ({ key: s.key, label: s.label, count: s.key === 'check' ? list.filter(r => r.status === '검수 대기' || r.status === '수정 요청').length || undefined : undefined }))} />}
+        {trash ? <StudioTrash /> : step === 'make' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><StudioMake reviews={list} onUpload={() => { navigate('/review?s=check'); setUpload({ files: [], of: null }) }} /></Suspense> : step === 'ads' ? <ContentAds reviews={list} /> : <div className="rv-cols">
           <section className="rv-list" aria-label="검수 목록">
             <ViewTabs label="검수 상태" active={tab} onPick={setTab} items={tabs.map(k => ({ key: k, label: k, count: k === '게시함' ? undefined : list.filter(r => r.status === k).length }))} />
             {error ? <p className="rv-sub">{error} <button type="button" className="btn btn-outline btn-sm" onClick={reload}>다시 불러오기</button></p>
@@ -101,7 +104,7 @@ export default function Review() {
           <section className="rv-main" aria-label="검수할 콘텐츠">
             {upload ? <UploadForm key={upload.of?.id ?? 'new'} start={upload.files} of={upload.of} onClose={() => setUpload(null)} onDone={next => { setUpload(null); setTab(null); go(next) }} />
               : view ? <Detail key={`${view.id}-${view.version}`} item={view} roles={roles} onBack={() => go(null)} onUpload={() => setUpload({ files: [], of: view })} onMoved={() => setTab(null)} />
-              : id && !loading ? <Empty>내렸거나 찾을 수 없는 항목입니다.</Empty>
+              : id && !loading ? <Empty>지웠거나 찾을 수 없는 항목입니다.</Empty>
               : <div className="rv-guide"><b>목록에서 하나를 고르세요.</b><span>완성본은 드라이브의 '콘텐츠 검수함 (인트라넷) › 올리기' 안에 제목으로 폴더를 만들어 넣으면 15분 안에 올라옵니다. 게시 문구는 같은 폴더의 '글.txt'에 적습니다.</span><span>파일을 이 화면에 끌어다 놓아도 됩니다.</span></div>}
           </section>
         </div>}
@@ -191,8 +194,8 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
     if (await run(() => api.postedReview(item.id, url), '게시로 표시했습니다.')) onMoved('게시함')
   }
   const remove = async () => {
-    if (!(await ask(`'${item.title}'을 목록에서 내릴까요? 드라이브의 파일은 그대로 있습니다.`))) return
-    if (await run(() => api.removeReview(item.id), '목록에서 내렸습니다.')) onBack()
+    if (!(await ask(`'${item.title}'을 지울까요? 드라이브의 파일은 그대로 있고, '지운 자료'에서 되돌릴 수 있습니다.`))) return
+    if (await run(() => api.removeReview(item.id), '지웠습니다.')) onBack()
   }
 
   return (
@@ -266,7 +269,7 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
             {file?.path && !(all.length === 1 && (item.status === '승인' || item.status === '게시함') && now) && <Button kind="outline" size="sm" onClick={() => void save(file)}><Download size={13} /> {files.length > 1 ? '이 파일 받기' : '파일 받기'}</Button>}
             {item.drive_folder_id && <a className="btn btn-outline btn-sm" href={driveFolderUrl(item.drive_folder_id)} target="_blank" rel="noreferrer"><FolderOpen size={13} /> 드라이브 폴더</a>}
             {!made && ['검수 대기', '수정 요청'].includes(item.status) && now && <Button kind="outline" size="sm" onClick={onUpload}><Upload size={13} /> 고친 버전 올리기</Button>}
-            {item.status !== '게시함' && (me.role === 'admin' || item.created_by === me.id) && <Button kind="outline" size="sm" disabled={busy} onClick={() => void remove()}><X size={13} /> 내리기</Button>}
+            {item.status !== '게시함' && (me.role === 'admin' || item.created_by === me.id) && <Button kind="outline" size="sm" disabled={busy} onClick={() => void remove()}><Trash2 size={13} /> 지우기</Button>}
           </div>
         </div>
       </div>
