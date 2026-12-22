@@ -984,7 +984,8 @@ export function createSupabaseApi(url: string, key: string): Api {
     async currentPoll(light) {
       const { data, error } = await sb.rpc('poll_current', { p_light: !!light })
       if (error) throw error
-      return (data ?? null) as Poll | null
+      const poll = data as (Omit<Poll, 'cast'> & { cast?: Poll['cast'] }) | null
+      return poll ? { ...poll, cast: poll.cast ?? [] } : null
     },
     async votePoll(pollId, optionIds) {
       must(await sb.rpc('poll_vote', { p_poll: pollId, p_options: optionIds }))

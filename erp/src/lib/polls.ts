@@ -17,6 +17,9 @@ export interface PollOption {
   votes: number | null
 }
 
+/** 투표 화면에 함께 보이는 캐릭터 (고르는 후보가 아님) */
+export interface PollCast { name: string; motif: string; note: string; image: string; /** 지금 이름을 투표하는 캐릭터 */ voting?: boolean }
+
 export interface Poll {
   id: string
   title: string
@@ -33,6 +36,7 @@ export interface Poll {
   eligible: number
   my_votes: string[]
   options: PollOption[]
+  cast: PollCast[]
 }
 
 export interface PollOptionInput { id?: string; name: string; name_en: string; note: string; image: string | null }
