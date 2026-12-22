@@ -9,6 +9,16 @@
 .vote-head > div { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .vote-head h1 { margin: 0; font-size: var(--fs-title); font-weight: 700; color: var(--tx-title); }
 
+/* 캐릭터 가족: 고르는 칸이 아니라 보기만 — 테 없이 그림과 글만, 투표 중인 하나만 바탕 */
+.vote h2 { margin: 0; font-size: var(--fs-sub); font-weight: 600; color: var(--tx-title); }
+.vote-cast { display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); }
+.vote-cast ul { list-style: none; margin: 4px 0 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.vote-cast li { min-width: 0; padding: 8px 4px; border-radius: 3px; display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; }
+.vote-cast li.on { background: var(--v9-accent-tint); }
+.vote-cast img { width: 100%; max-width: 132px; height: auto; }
+.vote-cast b { color: var(--tx-title); font-weight: 600; white-space: nowrap; }
+.vote-cast-tag { color: var(--tx-title); white-space: nowrap; }
+
 .vote-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .vote-list > li { min-width: 0; }
 .vote-opt, .vote-res { width: 100%; min-height: 64px; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); color: var(--tx-body); font: inherit; text-align: left; }
@@ -64,6 +74,7 @@ ol.vote-list { grid-template-columns: minmax(0, 1fr); }
 @container vote (max-width: 600px) {
   .vote-list, .vote-form { grid-template-columns: minmax(0, 1fr); }
   .vote-head > img { width: 88px; height: 88px; }
+  .vote-cast ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (pointer: coarse) { .vote .btn { min-height: 44px; } .vote-notify { min-height: 44px; } }
 /* 휴대폰: 아래 메뉴 위에 붙고, 떠 있는 비서 단추가 '투표하기'를 가리지 않게 오른쪽을 비움 */

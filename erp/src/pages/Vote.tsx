@@ -59,10 +59,28 @@ function PollView({ poll, admin }: { poll: Poll; admin: boolean }) {
         </div>
       </header>
 
+      {poll.cast.length > 0 && (
+        <section className="vote-cast" aria-labelledby="vote-cast-h">
+          <h2 id="vote-cast-h">캐릭터 가족</h2>
+          <p className="vote-sub">이번 투표는 {poll.cast.find(c => c.voting)?.name ?? '주인공'}의 이름만 정합니다. 다른 캐릭터 이름은 가칭입니다.</p>
+          <ul>
+            {poll.cast.map(c => (
+              <li key={c.name} className={c.voting ? 'on' : ''}>
+                <img src={c.image} alt={`${c.name}, ${c.motif} 캐릭터`} width={460} height={440} />
+                <b>{c.name}</b>
+                <span className="vote-cast-tag">{c.voting ? '이름 투표 중' : c.motif}</span>
+                <span className="vote-note">{c.note}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {admin && <AdminBox key={poll.id} poll={poll} />}
 
       {poll.status === '준비' ? null : choosing ? (
         <>
+          <h2 className="vote-h2">이름 후보</h2>
           <ul className="vote-list" aria-label="후보">
             {shown.map(o => {
               const on = picks.includes(o.id)
