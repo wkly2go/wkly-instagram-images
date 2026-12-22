@@ -9,7 +9,7 @@
 .rv-sub { color: var(--tx-sub); }
 .rv-sub > span { white-space: nowrap; }
 .rv-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-.rv-head-btns { display: flex; gap: 6px; }
+.rv-head-btns { display: flex; flex-wrap: wrap; gap: 6px; }
 .rv-cols { display: grid; grid-template-columns: minmax(0, 356px) minmax(0, 1fr); gap: 16px; align-items: start; }
 .rv-list, .rv-main { min-width: 0; }
 .rv-list { display: flex; flex-direction: column; gap: 10px; }

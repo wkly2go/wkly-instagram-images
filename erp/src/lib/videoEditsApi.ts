@@ -4,6 +4,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ApiError } from './api'
 import type { CreativeSource } from './creativeReport'
+import { demoTrash, putTrash } from './studio/trashApi'
 import type { FlowTrend, MarketingCalendar, MarketingFlow } from './marketingFlow'
 
 import type { VideoEditInput, VideoEditJob, VideoScript, VideoSourceFolder } from './videoEdits'
@@ -17,6 +18,8 @@ export interface VideoEditsApi {
   videoCancel(id: string): Promise<void>
   /** 멘트를 고쳐 '이대로 만들기' (DB 함수 video_script_confirm) */
   videoScriptConfirm(id: string, script: VideoScript): Promise<void>
+  /** 지우기 — '지운 자료'에서 되돌릴 수 있음 */
+  removeVideo(id: string): Promise<void>
   videoPreviewUrl(path: string): Promise<string>
   /** 마케팅 자동화 한 화면 흐름 숫자 (DB 함수 marketing_flow) */
   marketingFlow(): Promise<MarketingFlow | null>
@@ -51,6 +54,7 @@ export function createSupabaseVideoEditsApi(sb: SupabaseClient): VideoEditsApi {
       const p = { says: script.says, facts: script.facts.filter(f => f[1].trim()), lines: script.lines.filter(l => l.trim()) }
       const r = await sb.rpc('video_script_confirm', { p_id: id, p }); fail(r.error)
     },
+    async removeVideo(id) { await putTrash(sb, 'video', id) },
     async marketingFlow() { const r = await sb.rpc('marketing_flow'); fail(r.error); return (r.data as MarketingFlow | null) ?? null },
     async marketingTrend() { const r = await sb.rpc('marketing_flow_trend'); fail(r.error); return (r.data as FlowTrend | null) ?? null },
     async marketingCalendar(weekStart) { const r = await sb.rpc('marketing_calendar', { p_start: weekStart ?? null }); fail(r.error); return (r.data as MarketingCalendar | null) ?? null },
@@ -94,6 +98,12 @@ export function createDemoVideoEditsApi(): VideoEditsApi {
     },
     async videoCancel(id) { jobs = jobs.map(j => (j.id === id && j.status === '대기' ? { ...j, status: '취소' } : j)) },
     async videoScriptConfirm(id, script) { jobs = jobs.map(j => (j.id === id && j.plan ? { ...j, status: '대기', plan: { ...j.plan, blocks: j.plan.blocks!.map((b, i) => ({ ...b, say: script.says[i] })) } } : j)) },
+    async removeVideo(id) {
+      const j = jobs.find(x => x.id === id)
+      if (!j) throw new ApiError('이미 지웠거나 없는 자료입니다.')
+      jobs = jobs.filter(x => x.id !== id)
+      demoTrash('video', id, j.title, () => { jobs = [...jobs, j.status === '대기' || j.status === '멘트 확인' ? { ...j, status: '취소' as const } : j].sort((a, b) => b.created_at.localeCompare(a.created_at)) })
+    },
     async marketingFlow() {
       if (!harness) return null
       return { at: new Date(now).toISOString(),

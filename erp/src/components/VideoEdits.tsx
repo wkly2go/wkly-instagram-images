@@ -4,10 +4,12 @@
 // 2026-12-23 대표 '릴스 퀄리티가 너무 낮아' → 대사 · AI 목소리 · 음악 · 기존 인스타 릴스 모양 제목 (tools/video-worker/reel)
 // 2026-12-23 대표 '인트로와 아웃트로 · 시작멘트 · 브랜드 소개 · 공간소개 · 마지막멘트' → 순서를 고정하고, 만들기 전에 멘트를 보고 고친다 (끌 수 있음)
 import { useEffect, useMemo, useState } from 'react'
-import { Clapperboard, Download, RefreshCw, RotateCcw, X } from 'lucide-react'
+import { Clapperboard, Download, RefreshCw, RotateCcw, Trash2, X } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
 import { dateTimeLabel } from '../lib/date'
 import { VIDEO_SECONDS, VIDEO_TEMPLATES, folderLabel, failHelp, folderMismatch, roleLabel, scriptOf, scriptProblem, scriptSeconds, videoInputProblem, videoMadeLine, workerState, type VideoEditInput, type VideoEditJob, type VideoPlan, type VideoSourceFolder } from '../lib/videoEditsApi'
+import { canRemoveVideo } from '../lib/studio/trash'
+import { ask } from './Ask'
 import { Button, SectionHead } from './ui'
 import './VideoEdits.css'
 
@@ -52,6 +54,11 @@ export function VideoEdits() {
   const again = (job: VideoEditJob) => {
     setForm({ title: job.title, source_folder: job.source_folder, template: job.template, instructions: '', target_seconds: VIDEO_SECONDS.includes(job.target_seconds) ? job.target_seconds : 30, review_script: true, parent_id: job.status === '완료' ? job.id : null })
     window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  const remove = async (job: VideoEditJob) => {
+    if (!(await ask(`'${job.title}' 요청을 지울까요?${job.status === '완료' ? ' 드라이브의 완성본과 촬영 원본은 그대로 있습니다.' : ''} '지운 자료'에서 되돌릴 수 있습니다.`))) return
+    try { await api.removeVideo(job.id); toast("지웠습니다. '지운 자료'에서 되돌릴 수 있습니다."); bump() } catch (e) { toast(e instanceof Error ? e.message : '지우지 못했습니다.') }
   }
 
   return (
@@ -120,7 +127,7 @@ export function VideoEdits() {
         {jobs.data.length === 0 ? <p className="ve-empty">아직 요청이 없습니다.</p> : (
           <ul className="ve-jobs">
             {jobs.data.map(job => <JobRow key={job.id} job={job} open={open === job.id} mine={job.created_by === me.id || me.role === 'admin'}
-              onToggle={() => setOpen(open === job.id ? null : job.id)} onAgain={() => again(job)}
+              onToggle={() => setOpen(open === job.id ? null : job.id)} onAgain={() => again(job)} onRemove={canRemoveVideo(me, job) ? () => void remove(job) : undefined}
               onCancel={async () => { try { await api.videoCancel(job.id); toast('요청을 취소했습니다.'); bump() } catch (e) { toast(e instanceof Error ? e.message : '취소하지 못했습니다.') } }} />)}
           </ul>
         )}
@@ -129,7 +136,7 @@ export function VideoEdits() {
   )
 }
 
-function JobRow({ job, open, mine, onToggle, onAgain, onCancel }: { job: VideoEditJob; open: boolean; mine: boolean; onToggle: () => void; onAgain: () => void; onCancel: () => void }) {
+function JobRow({ job, open, mine, onToggle, onAgain, onRemove, onCancel }: { job: VideoEditJob; open: boolean; mine: boolean; onToggle: () => void; onAgain: () => void; onRemove?: () => void; onCancel: () => void }) {
   const { api, toast } = useApp()
   const [url, setUrl] = useState<string | null>(null)
   useEffect(() => {
@@ -142,11 +149,11 @@ function JobRow({ job, open, mine, onToggle, onAgain, onCancel }: { job: VideoEd
   const template = VIDEO_TEMPLATES.find(t => t.key === job.template)?.label ?? job.template
   return (
     <li className={`ve-job s-${job.status.replace(' ', '')}${open ? ' on' : ''}`}>
-      <button type="button" className="ve-job-head" aria-expanded={open} onClick={onToggle}>
+      <div className="ve-job-top"><button type="button" className="ve-job-head" aria-expanded={open} onClick={onToggle}>
         <span className="ve-status">{job.status}</span>
         <b>{job.title}</b>
         <small>{template} · {job.duration_seconds ? `${job.duration_seconds}초` : `목표 ${job.target_seconds}초`} · {dateTimeLabel(job.created_at)}</small>
-      </button>
+      </button>{onRemove && <button type="button" className="ve-del" aria-label={`${job.title} 지우기`} title="지우기" onClick={onRemove}><Trash2 size={16} /></button>}</div>
       {open && <div className="ve-job-body">
         <p className="ve-meta">촬영 폴더: {l.parent ? `${l.parent} › ` : ''}{l.name}</p>
         {job.instructions && <p className="ve-meta">지시: {job.instructions}</p>}
