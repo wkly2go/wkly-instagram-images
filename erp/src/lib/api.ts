@@ -51,6 +51,7 @@ import type { LedgerEntry, LedgerFile, LedgerRecurring, LedgerStatus, MaterialIt
   SiteMarkPending,
   SiteDriveStatus,
   SitePlan,
+  DrawingPin,
   ProjectContact,
   ProjectMember,
   AccessInfo,
@@ -406,6 +407,11 @@ export interface Api extends SalesStrategyApi, SalesApi, GrowthApi, SalesReportA
   listSitePlans(projectId: string): Promise<SitePlan[]>
   saveSitePlan(p: Partial<SitePlan> & { project_id: string; path: string }): Promise<SitePlan>
   deleteSitePlan(id: string): Promise<void>
+  /** 도면 핀 (20261222120000) — 누를 때만 씀 · 알림 없음 */
+  listDrawingPins(projectId: string, fileKey: string): Promise<DrawingPin[]>
+  addDrawingPin(p: Pick<DrawingPin, 'project_id' | 'file_key' | 'page' | 'x' | 'y' | 'kind' | 'note'>): Promise<DrawingPin>
+  setDrawingPinStatus(id: string, status: DrawingPin['status']): Promise<DrawingPin>
+  deleteDrawingPin(id: string): Promise<void>
   /** 현장 실측 체크리스트 (프로젝트별) */
   listSurvey(projectId: string): Promise<SiteSurveyItem[]>
   saveSurveyItem(i: Partial<SiteSurveyItem> & { project_id: string; item: string }): Promise<SiteSurveyItem>

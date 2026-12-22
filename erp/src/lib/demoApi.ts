@@ -96,6 +96,7 @@ import type {
   SiteShot,
   SiteDriveStatus,
   SitePlan,
+  DrawingPin,
   MeetingRecording,
   LedgerEntry,
   LedgerRecurring,
@@ -142,6 +143,7 @@ interface Store {
   site_survey_items?: SiteSurveyItem[]
   site_photos?: SiteShot[]
   site_plans?: SitePlan[]
+  drawing_pins?: DrawingPin[]
   meeting_recordings?: MeetingRecording[]
   budget_lines: BudgetLine[]
   research_items: ResearchItem[]
@@ -1755,6 +1757,31 @@ export function createDemoApi(): Api {
       requireMe()
       store.site_plans = (store.site_plans ?? []).filter(x => x.id !== id)
       store.site_photos = (store.site_photos ?? []).map(x => (x.plan_id === id ? { ...x, plan_id: null, plan_x: null, plan_y: null } : x))
+      persist()
+    },
+    async listDrawingPins(projectId, fileKey) {
+      requireMe()
+      return clone((store.drawing_pins ?? []).filter(x => x.project_id === projectId && x.file_key === fileKey).sort((a, b) => a.created_at.localeCompare(b.created_at)))
+    },
+    async addDrawingPin(p) {
+      const row: DrawingPin = { ...p, id: uid(), status: '열림', created_by: requireMe(), created_at: now(), resolved_at: null, resolved_by: null }
+      ;(store.drawing_pins ??= []).push(row)
+      persist()
+      return clone(row)
+    },
+    async setDrawingPinStatus(id, status) {
+      const self = requireMe()
+      const row = (store.drawing_pins ?? []).find(x => x.id === id)
+      if (!row) throw new ApiError('권한이 없거나 이미 처리된 항목입니다.')
+      Object.assign(row, { status, resolved_at: status === '해결' ? now() : null, resolved_by: status === '해결' ? self : null })
+      persist()
+      return clone(row)
+    },
+    async deleteDrawingPin(id) {
+      const self = requireMe()
+      const row = (store.drawing_pins ?? []).find(x => x.id === id)
+      if (!row || !(row.created_by === self || isAdmin())) throw new ApiError('권한이 없거나 이미 처리된 항목입니다.')
+      store.drawing_pins = (store.drawing_pins ?? []).filter(x => x.id !== id)
       persist()
     },
     async listSurvey(projectId) {
