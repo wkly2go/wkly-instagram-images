@@ -7,6 +7,7 @@ import { Bot, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { useAction, useApp, useAsync } from '../lib/app'
 import { addDays, addMonths, mondayOf, monthGrid, shortDate, toDateKey, todayKey, weekday, periodLabel } from '../lib/date'
 import { Link, useRouter, withQuery } from '../lib/router'
+import { useWidth } from '../lib/useWidth'
 import { TASK_STATUSES, type LeaveRecord, type PersonalEvent, type Project, type Task, type TaskStatus } from '../lib/types'
 import { Badge, Button, Chip, Empty, Field, Modal, StatusBadge } from '../components/ui'
 import { GoogleCalendarModal, googleEventLink } from '../components/GoogleCalendar'
@@ -275,6 +276,10 @@ export function Gantt({ projects, tasks }: { projects: Project[]; tasks: Task[] 
   const [editing, setEditing] = useState<Task | 'new' | null>(null)
   // NIC(계약 전) 프로젝트는 접어 둠 (대표 지시 2026-10-28)
   const [showNic, setShowNic] = useState(false)
+  const [wrapRef, wrapW] = useWidth<HTMLDivElement>(1100, 320, true)
+  // null = 오늘 근처에서 시작 · 프로젝트를 바꾸면 다시 오늘 근처로
+  const [winOff, setWinOff] = useState<number | null>(null)
+  useEffect(() => setWinOff(null), [projectId])
   const nicCount = active.filter(p => p.status === 'NIC').length
 
   // 같은 내용(제목 · 담당자가 같은 할 일)은 한 줄로 합침 (대표 지시 2026-10-31 "동일 내용 합치고")
@@ -305,17 +310,30 @@ export function Gantt({ projects, tasks }: { projects: Project[]; tasks: Task[] 
   const first = known[0] ?? addDays(today, -14)
   const from = daily ? addDays(first < today ? first : today, -1) : mondayOf(first)
   const lastDay = [known[known.length - 1] ?? addDays(today, 56), today].sort().reverse()[0]
-  const weeks = daily ? Math.min(150, Math.max(14, daysBetween(from, lastDay) + 2)) : Math.min(60, Math.max(8, weeksBetween(from, mondayOf(lastDay)) + 1))
-  const cols = Array.from({ length: weeks }, (_, i) => addDays(from, daily ? i : i * 7))
-  const todayCol = daily ? daysBetween(from, today) : weeksBetween(from, mondayOf(today))
+  const total = daily ? Math.min(150, Math.max(14, daysBetween(from, lastDay) + 2)) : Math.min(60, Math.max(8, weeksBetween(from, mondayOf(lastDay)) + 1))
+  const allCols = Array.from({ length: total }, (_, i) => addDays(from, daily ? i : i * 7))
+  const todayAll = daily ? daysBetween(from, today) : weeksBetween(from, mondayOf(today))
+  // 옆으로 미는 스크롤 금지(2026-12-11) — 칸 폭에 들어가는 만큼만 보이고 '이전 · 오늘 · 다음'으로 옮김
+  const labelW = wrapW < 600 ? 120 : 200
+  const fit = Math.max(7, Math.floor((wrapW - labelW - 2) / (daily ? 28 : 36)))
+  const weeks = Math.min(total, fit)
+  const maxOff = total - weeks
+  const autoOff = Math.max(0, Math.min(maxOff, todayAll - (daily ? 2 : 1)))
+  const off = Math.max(0, Math.min(maxOff, winOff ?? autoOff))
+  const cols = allCols.slice(off, off + weeks)
+  const todayCol = todayAll - off
   const months: { label: string; span: number }[] = []
   for (const c of cols) {
     const label = `${Number(c.slice(5, 7))}월`
     if (months.length && months[months.length - 1].label === label) months[months.length - 1].span++
     else months.push({ label, span: 1 })
   }
-  const colOf = (d: string) => Math.max(0, Math.min(weeks - 1, daily ? daysBetween(from, d) : weeksBetween(from, mondayOf(d))))
-  const grid = { gridTemplateColumns: `minmax(150px, 200px) repeat(${weeks}, minmax(${daily ? 26 : 30}px, 1fr))` }
+  const colAll = (d: string) => (daily ? daysBetween(from, d) : weeksBetween(from, mondayOf(d)))
+  const colOf = (d: string) => Math.max(0, Math.min(weeks - 1, colAll(d) - off))
+  /** 막대가 지금 보이는 구간에 걸치는지 */
+  const inView = (s: string, e: string) => colAll(e) >= off && colAll(s) < off + weeks
+  const grid = { gridTemplateColumns: `${labelW}px repeat(${weeks}, minmax(0, 1fr))` }
+  const move = (n: number) => setWinOff(Math.max(0, Math.min(maxOff, off + n)))
 
   const groups = useMemo(() => {
     const m = new Map<string, Task[]>()
@@ -363,7 +381,23 @@ export function Gantt({ projects, tasks }: { projects: Project[]; tasks: Task[] 
           </span>
         </div>
       )}
-      <div className="gantt-wrap">
+      {maxOff > 0 && (
+        <div className="row wrap gantt-nav">
+          <Button kind="ghost" size="sm" onClick={() => move(-Math.max(1, weeks - 2))} disabled={off === 0} aria-label="이전 기간">
+            <ChevronLeft size={16} aria-hidden="true" /> 이전
+          </Button>
+          <Button kind="ghost" size="sm" onClick={() => setWinOff(null)} disabled={off === autoOff}>
+            오늘
+          </Button>
+          <Button kind="ghost" size="sm" onClick={() => move(Math.max(1, weeks - 2))} disabled={off === maxOff} aria-label="다음 기간">
+            다음 <ChevronRight size={16} aria-hidden="true" />
+          </Button>
+          <span className="t-cap">
+            {shortDate(cols[0])} ~ {shortDate(addDays(cols[cols.length - 1], daily ? 0 : 6))} · 전체 {shortDate(allCols[0])} ~ {shortDate(addDays(allCols[total - 1], daily ? 0 : 6))}
+          </span>
+        </div>
+      )}
+      <div className="gantt-wrap" ref={wrapRef}>
         <div className="gantt" style={grid} role="table" aria-label="업무 일정표">
           <span className="g-head g-label" style={{ gridRow: '1 / span 2', gridColumn: 1 }}>
             {project ? '업무 상세' : '프로젝트'}
@@ -388,7 +422,7 @@ export function Gantt({ projects, tasks }: { projects: Project[]; tasks: Task[] 
                   <small className="g-wd">{weekday(c)}</small>
                 </>
               ) : (
-                `${i + 1}주`
+                `${i + off + 1}주`
               )}
             </span>
           ))}
@@ -411,7 +445,7 @@ export function Gantt({ projects, tasks }: { projects: Project[]; tasks: Task[] 
                             <span className="t-cap">{profileName(t.assignee_id)}</span>
                           </button>
                           {cells(r)}
-                          <button
+                          {inView(s, e) && <button
                             type="button"
                             className={`g-bar s-${t.status === '완료' ? 'done' : t.status === '진행 중' ? 'doing' : 'todo'} ${late ? 'late' : ''}`}
                             style={{ gridRow: r, gridColumn: `${colOf(s) + 2} / ${colOf(e) + 3}` }}
@@ -419,7 +453,7 @@ export function Gantt({ projects, tasks }: { projects: Project[]; tasks: Task[] 
                             title={`${t.title} · ${profileName(t.assignee_id)} · ${shortDate(s)}~${shortDate(e)} · ${late ? '지연' : t.status}`}
                           >
                             {t.title}
-                          </button>
+                          </button>}
                         </div>
                       )
                     })}
@@ -453,7 +487,7 @@ export function Gantt({ projects, tasks }: { projects: Project[]; tasks: Task[] 
                       </span>
                     </button>
                     {cells(r)}
-                    {s && e && (
+                    {s && e && inView(s, e) && (
                       <button
                         type="button"
                         className={`g-bar ${p.status === '진행' ? 's-doing' : 's-todo'}`}
