@@ -9,6 +9,7 @@ import { COMPANIES, companyOfInvoice, type CompanyKey } from '../lib/company'
 import { dLabel, monthRange } from '../lib/acct'
 import { PURCHASE_CLASSES, recentVatPeriods, summaryChecks, vatPeriod, vatPrep, type PurchaseClass } from '../lib/acctVat'
 import { cashPlan } from '../lib/acctCash'
+import MoneyCalendar from './MoneyCalendar'
 import { closeReport } from '../lib/acctClose'
 import { buildJournal, trialBalance } from '../lib/acctJournal'
 import { downloadWorkbook, journalSheets, vatSheets } from '../lib/acctExport'
@@ -343,6 +344,7 @@ function CashView({ data, company }: { data: AcctData; company: CompanyKey }) {
           </div>
         ))}
       </div>
+      <MoneyCalendar today={data.today} payments={data.payments} invoices={data.invoices} company={company} />
       {company === 'TW' && <p className="acct-note warn">정기 출금 표에는 회사 구분이 없어 아트리어 것으로 봅니다 — 더위클리 자금 계획에는 넣지 않았습니다.</p>}
       {plan.risks.length > 0 && (
         <section className="acct-card" aria-label="위험">
