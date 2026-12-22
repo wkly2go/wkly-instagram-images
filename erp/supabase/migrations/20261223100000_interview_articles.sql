@@ -22,13 +22,7 @@ alter table public.interview_articles enable row level security;
 revoke all on table public.interview_articles from anon, authenticated;
 grant select on table public.interview_articles to authenticated;
 grant all on table public.interview_articles to service_role;
-drop policy if exists interview_articles_read on public.interview_articles;
 create policy interview_articles_read on public.interview_articles for select to authenticated using ((select public.is_active_member()));
-
--- 홈페이지 기사는 전문이 게시 문구 칸에 들어가 검수자가 다 읽고 승인한다 (인스타그램 등은 5,000자 그대로)
-alter table public.content_reviews drop constraint if exists content_reviews_caption_check;
-alter table public.content_reviews add constraint content_reviews_caption_check
-  check (char_length(caption) <= case when kind = '홈페이지' then 20000 else 5000 end);
 
 -- 저장: 그사이 남이 고쳤으면 거절. 처음 쓰기 시작하면 '자료 수령' → '제작'
 create or replace function public.interview_article_save(p_interview uuid, p_revision integer, p_doc jsonb)
@@ -85,7 +79,6 @@ begin
     from public.interview_articles a where a.feed_review_id = new.id and s.id = a.interview_id;
   return null;
 end $$;
-drop trigger if exists interview_article_posted on public.content_reviews;
 create trigger interview_article_posted after update of status, posted_url on public.content_reviews
   for each row when (new.status = '게시함') execute function private.interview_article_posted();
 

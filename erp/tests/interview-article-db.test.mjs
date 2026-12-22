@@ -24,7 +24,8 @@ before(async () => {
   create table usage_checks(key text primary key,area text,device text,who text,title text,steps text,expect text,path text,since date,sort int);`)
   await db.exec(await sql('20261222160000_content_reviews.sql'))
   await db.exec(await sql('20261223100000_interview_articles.sql'))
-  await db.exec(await sql('20261223100000_interview_articles.sql')) // 두 번 돌려도 같아야 함
+  await db.exec(await sql('20261223100100_review_caption_home.sql'))
+  await db.exec(await sql('20261223100100_review_caption_home.sql')) // 두 번 돌려도 같아야 함
 })
 after(() => db.close())
 async function as(user, q, args = [], role = 'authenticated') {
