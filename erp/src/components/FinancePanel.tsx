@@ -1,6 +1,6 @@
 import { isOpsProject } from '../lib/monthlyPay'
 import { commaInput } from '../lib/moneyInput'
-import { useState, type ReactNode } from 'react'
+import { lazy, Suspense, useState, type ReactNode } from 'react'
 import { useAction, useApp, useAsync } from '../lib/app'
 import { manwon, todayKey } from '../lib/date'
 import { projectMoney } from '../lib/finance'
@@ -11,6 +11,9 @@ import { PaymentForm, parseMoney } from './PaymentForm'
 import { ProjectDocs } from './ProjectDocs'
 import { VendorSheet } from './VendorSheet'
 import { Help } from './ui'
+
+// 예산 대비 실적 표 — 재무 칸 아래에서 따로 불러옴
+const BudgetActualTable = lazy(() => import('./BudgetActual').then(m => ({ default: m.BudgetActualTable })))
 
 interface Data {
   finance: ProjectFinance | undefined
@@ -68,6 +71,11 @@ export function FinancePanel({ project, clients, projects, viz, part }: { projec
           {/* 세분화 (대표 지시 2026-10-31 "재무 항목을 더 세분화하고 시각화") */}
           {/* 연체 · 7일 안 입출금 · 계산서 · 부가세 · 업체 수는 입출금 알람으로 옮김 (대표 지시 2026-10-31) */}
         </>
+      )}
+      {(data.lines.length > 0 || data.payments.some(p => p.direction === '지급')) && (
+        <Suspense fallback={null}>
+          <BudgetActualTable lines={data.lines} payments={data.payments} />
+        </Suspense>
       )}
       {viz}
     </section>
