@@ -32,6 +32,9 @@ import type { DesignJob } from '../lib/design'
 import { DesignPriceSuggest } from '../components/DesignPriceSuggest'
 import './Design.css'
 
+// 견적 내부용 보기(원가 · 이윤) — 관리자가 고를 때만 불러옴
+const EstimateInternal = lazy(() => import('../components/EstimateInternal'))
+
 type Tab = 'projects' | 'cards' | 'prices' | 'vendors' | 'materials' | 'knowledge'
 const EMPTY_BASE: DesignBase = { trades: [], units: [] }
 // 견적 고객 확인 링크 칸은 견적 탭을 열 때만 불러온다
@@ -478,6 +481,10 @@ function EstimateView({ project, base, jobs, jobTick }: { project: DesignProject
   const files = docs.filter(d => d.version === revision)
   const missing = lines.filter(l => l.unit_price == null).length
   const [suggest, setSuggest] = useState<string | null>(null)
+  // 내부용(원가 · 이윤)은 관리자만 — 실행 단가를 볼 수 있는 사람과 같음. 기본은 고객에게 보이는 그대로(고객용)
+  const admin = me.role === 'admin'
+  const [inner, setInner] = useState(false)
+  const internal = admin && inner
   return (
     <div className="design-block">
       <SectionHead title="견적" count={revisions.length ? `${revisions[0]}차` : undefined} right={
@@ -517,8 +524,17 @@ function EstimateView({ project, base, jobs, jobTick }: { project: DesignProject
           {project.drive_url && <li><a href={project.drive_url} target="_blank" rel="noreferrer">프로젝트 드라이브 폴더 열기</a></li>}
         </ul>}
         <Suspense fallback={null}><EstimateSharePanel key={est.id} project={project} base={base} est={est} lines={lines} confirmed={confirmed} /></Suspense>
+        {admin && <div className="row wrap" role="group" aria-label="견적 보기">
+          <button type="button" className={`chip${internal ? '' : ' active'}`} aria-pressed={!internal} onClick={() => setInner(false)}>고객용</button>
+          <button type="button" className={`chip${internal ? ' active' : ''}`} aria-pressed={internal} onClick={() => setInner(true)}>내부용</button>
+          <span className="t-cap">{internal ? '원가 · 이윤 · 업체가 함께 보입니다 (관리자만)' : '고객에게 나가는 내용만 보입니다'}</span>
+        </div>}
         <TableFind value={find} onChange={setFind} shown={shown.length} total={lines.length} label="견적 품목 찾기" />
-        {word && shown.length === 0 ? <Empty>찾는 낱말에 맞는 품목이 없습니다.</Empty> : (
+        {word && shown.length === 0 ? <Empty>찾는 낱말에 맞는 품목이 없습니다.</Empty> : internal ? (
+          <Suspense fallback={<p className="t-cap">불러오는 중…</p>}>
+            <EstimateInternal lines={lines} groups={groups} filtered={!!word} groupLabel={bySection ? '구분' : '공종'} />
+          </Suspense>
+        ) : (
         <div className="table-wrap design-table-fix"><table className="table">
           <thead><tr><th>{bySection ? '구분' : '공종'}</th><th>품목</th><th>규격</th><th className="num">수량</th><th>단위</th><th className="num">단가</th><th className="num">금액</th></tr></thead>
           <tbody>{groups.flatMap(g => [

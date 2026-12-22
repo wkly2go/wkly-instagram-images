@@ -1,0 +1,35 @@
+/* 견적 내부용 보기 (관리자만) — 옆으로 밀지 않음: 칸 폭 고정 · 표가 놓인 칸이 좁으면(880px 아래 · 휴대폰) 한 줄 = 카드 한 장 */
+.ei { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ei-totals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.ei-totals > div { min-width: 0; padding: 8px 10px; border: 1px solid var(--fx-stroke); background: var(--nm-face); }
+.ei-totals dt { font-size: var(--fs-body); color: var(--tx-sub); white-space: nowrap; }
+.ei-totals dd { margin: 0; font-size: var(--fs-sub); font-weight: 700; color: var(--v9-ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ei-note { margin: 0; font-size: var(--fs-body); color: var(--tx-sub); }
+.ei .red, .ei-note.red { color: var(--red); }
+.ei-wrap { container: eitable / inline-size; max-width: 100%; border: 1px solid var(--fx-stroke); background: var(--nm-face); }
+.ei-table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: var(--fs-body); color: var(--tx-body); }
+.ei-table col.k-sec { width: 104px; } .ei-table col.k-qty { width: 84px; } .ei-table col.k-won { width: 118px; } .ei-table col.k-rate { width: 72px; }
+.ei-table th { padding: 6px 8px; white-space: nowrap; text-align: center; font-weight: 600; color: var(--tx-title); background: var(--v8-line); border-bottom: 1px solid var(--fx-stroke-strong); }
+.ei-table td { padding: 6px 8px; vertical-align: top; border-bottom: 1px solid var(--fx-stroke); }
+.ei-table td.n { padding-left: 6px; padding-right: 6px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ei-sec { font-weight: 600; color: var(--tx-title); }
+.ei-item b { display: block; font-weight: 600; color: var(--tx-title); }
+.ei-item span { display: block; color: var(--tx-sub); }
+.ei-sub td, .ei-total td { font-weight: 700; background: var(--v8-line); }
+.ei-total td { border-top: 2px solid var(--v9-ink); border-bottom: 0; }
+.ei-neg td:first-child { border-left: 2px solid var(--red); }
+
+@container eitable (max-width: 880px) {
+  .ei-table, .ei-table tbody, .ei-table tfoot, .ei-table tr, .ei-table td { display: block; width: auto; }
+  .ei-table colgroup, .ei-table thead { display: none; }
+  .ei-table tr { padding: 8px 10px; border-bottom: 1px solid var(--fx-stroke-strong); }
+  .ei-table td, .ei-table td.n { padding: 2px 0; border: 0; background: none; }
+  .ei-table td.ei-sec:empty { display: none; }
+  .ei-table td.n { display: flex; justify-content: space-between; gap: 12px; }
+  .ei-table td.n::before { content: attr(data-l); color: var(--tx-sub); font-weight: 400; }
+  .ei-table tr.ei-sub, .ei-table tr.ei-total { background: var(--v8-line); }
+  .ei-table tr.ei-total { border-top: 2px solid var(--v9-ink); border-bottom: 0; }
+  .ei-table tr.ei-neg { border-left: 2px solid var(--red); }
+  .ei-neg td:first-child { border-left: 0; }
+}
+@media (max-width: 520px) { .ei-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
