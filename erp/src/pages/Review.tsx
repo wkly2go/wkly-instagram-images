@@ -14,7 +14,9 @@ import { canDecide, clock, driveFileUrl, driveFolderUrl, filesLabel, filesOf, is
 import { relativeLabel } from '../lib/date'
 import { useRouter } from '../lib/router'
 import { ContentAds } from '../components/studio/ContentAds'
+import { InterviewPost } from '../components/studio/InterviewPost'
 import '../components/studio/Studio.css'
+import '../components/studio/Interview.css'
 import { DESIGN_OPEN } from '../lib/studio/model'
 import './Review.css'
 
@@ -49,7 +51,7 @@ export default function Review() {
   const [wide] = useState(() => window.matchMedia('(min-width: 1000px)').matches)
   const view = open ?? (wide && !id ? shown[0] ?? null : null)
   const go = (next: string | null) => navigate(next ? `/review?id=${next}` : `/review?s=${desk ? step : 'check'}`)
-  const editing = step === 'make' && !!query.get('edit')
+  const editing = step === 'make' && (!!query.get('edit') || !!query.get('iv'))
 
   const sync = async () => {
     setSyncing(true)
@@ -116,6 +118,9 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
   const { run, busy } = useAction()
   // 제작 탭에서 만든 것이면 거기서 바로 이어 고침
   const made = useAsync(() => (DESIGN_OPEN ? api.studioOfReview(item.id) : Promise.resolve(null)), [api, item.id], null as string | null).data
+  const article = useAsync(() => api.articleOfReview(item.id), [api, item.id], null).data
+  const fixAt = made ? `/review?edit=${made}` : article ? `/review?m=interview&iv=${article.interview_id}&t=${article.home_review_id === item.id ? 'home' : 'feed'}` : null
+  const homeDoc = article?.home_review_id === item.id ? article.home_doc : null
   const [version, setVersion] = useState(item.version)
   const files = useMemo(() => filesOf(item, version), [item, version])
   const [at, setAt] = useState(0)
@@ -251,7 +256,8 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
           {(item.status === '승인' || item.status === '게시함') && now && (
             <section>
               <h3>게시</h3>
-              {item.status === '승인' && all.length > 0 && <p className="rv-sub rv-how">파일을 받고 게시 문구를 복사해 인스타그램에 올린 뒤, 게시물 주소를 적어 주세요.</p>}
+              {item.status === '승인' && all.length > 0 && <p className="rv-sub rv-how">{item.kind === '홈페이지' ? '사진을 받고 글을 옮겨 홈페이지에 올린 뒤, 게시물 주소를 적어 주세요.' : '파일을 받고 게시 문구를 복사해 인스타그램에 올린 뒤, 게시물 주소를 적어 주세요.'}</p>}
+              {item.status === '승인' && homeDoc && <InterviewPost doc={homeDoc} />}
               {all.length > 0 && <Button kind="outline" size="sm" disabled={packing} onClick={() => void takeAll()}><Download size={13} /> {packing ? '준비하는 중' : all.length > 1 ? `파일 ${all.length}개 모두 받기` : '파일 받기'}</Button>}
               <div className="rv-post">
                 <input className="input" type="url" inputMode="url" value={url} placeholder="게시물 주소 (https://)" aria-label="게시물 주소" onChange={e => setUrl(e.target.value)} />
@@ -261,11 +267,11 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
             </section>
           )}
           <div className="rv-more">
-            {made && ['검수 대기', '수정 요청'].includes(item.status) && now && <Button kind={item.status === '수정 요청' ? 'primary' : 'outline'} size="sm" onClick={() => navigate(`/review?edit=${made}`)}><Pencil size={13} /> 제작에서 고치기</Button>}
+            {fixAt && ['검수 대기', '수정 요청'].includes(item.status) && now && <Button kind={item.status === '수정 요청' ? 'primary' : 'outline'} size="sm" onClick={() => navigate(fixAt)}><Pencil size={13} /> 제작에서 고치기</Button>}
             {(item.status === '승인' || item.status === '게시함') && now && <Button kind="outline" size="sm" onClick={() => navigate(`/review?s=ads&new=${item.id}`)}><Megaphone size={13} /> 광고 준비</Button>}
             {file?.path && !(all.length === 1 && (item.status === '승인' || item.status === '게시함') && now) && <Button kind="outline" size="sm" onClick={() => void save(file)}><Download size={13} /> {files.length > 1 ? '이 파일 받기' : '파일 받기'}</Button>}
             {item.drive_folder_id && <a className="btn btn-outline btn-sm" href={driveFolderUrl(item.drive_folder_id)} target="_blank" rel="noreferrer"><FolderOpen size={13} /> 드라이브 폴더</a>}
-            {!made && ['검수 대기', '수정 요청'].includes(item.status) && now && <Button kind="outline" size="sm" onClick={onUpload}><Upload size={13} /> 고친 버전 올리기</Button>}
+            {!fixAt && ['검수 대기', '수정 요청'].includes(item.status) && now && <Button kind="outline" size="sm" onClick={onUpload}><Upload size={13} /> 고친 버전 올리기</Button>}
             {item.status !== '게시함' && (me.role === 'admin' || item.created_by === me.id) && <Button kind="outline" size="sm" disabled={busy} onClick={() => void remove()}><X size={13} /> 내리기</Button>}
           </div>
         </div>
