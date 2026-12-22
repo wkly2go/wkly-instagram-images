@@ -1,0 +1,54 @@
+// 제작실 사진과 그림 (2026-12-22) — 사진 받기 · 줄인 사본 만들기 · 한 장을 JPG 로
+import type { StudioApi } from './studioApi'
+import { drawPage, loadStudio } from './engine'
+import { drawData, isReel, type SeriesKey, type StudioDoc } from './model'
+
+export type Pictures = Record<string, ImageBitmap>
+export const PHOTO_ACCEPT = 'image/jpeg,image/png,image/webp'
+export const PHOTO_MAX = 40 * 1024 * 1024
+// 사진 id → 그림. 화면을 오가도 다시 받지 않음(너무 많으면 오래된 것부터 놓음)
+const got = new Map<string, Promise<ImageBitmap>>()
+const keep = (id: string, p: Promise<ImageBitmap>) => {
+  got.delete(id)
+  got.set(id, p)
+  p.catch(() => got.delete(id))
+  while (got.size > 80) got.delete(got.keys().next().value!)
+  return p
+}
+export async function loadPictures(api: StudioApi, doc: StudioDoc, slots: string[]): Promise<Pictures> {
+  const need = slots.filter(s => doc.photos[s])
+  const miss = [...new Set(need.map(s => doc.photos[s]))].filter(id => !got.has(id))
+  for (const p of await api.studioPhotos(miss)) if (!got.has(p.id)) void keep(p.id, api.studioPhotoFile(p).then(b => createImageBitmap(b)))
+  const out: Pictures = {}
+  await Promise.all(need.map(async s => { const p = got.get(doc.photos[s]); if (p) out[s] = await p }))
+  return out
+}
+
+export const photoProblem = (f: File) => (!PHOTO_ACCEPT.split(',').includes(f.type) ? `${f.name}: JPG, PNG, WEBP 사진만 올릴 수 있습니다.` : f.size > PHOTO_MAX ? `${f.name}: 40MB가 넘습니다.` : null)
+/** 원본은 드라이브로, 화면에서는 긴 변 2400 사본을 씀 */
+export async function addPicture(api: StudioApi, item: string, file: File): Promise<string> {
+  const raw = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => { throw new Error(`${file.name}: 이 사진을 읽지 못했습니다.`) })
+  const k = Math.min(1, 2400 / Math.max(raw.width, raw.height))
+  const c = document.createElement('canvas')
+  c.width = Math.round(raw.width * k)
+  c.height = Math.round(raw.height * k)
+  const x = c.getContext('2d')!
+  x.fillStyle = '#fff' // 투명한 PNG 바탕
+  x.fillRect(0, 0, c.width, c.height)
+  x.drawImage(raw, 0, 0, c.width, c.height)
+  raw.close()
+  const work = await toJpg(c, 0.92)
+  const p = await api.addStudioPhoto(item, work, file)
+  void keep(p.id, createImageBitmap(work))
+  return p.id
+}
+
+const toJpg = (c: HTMLCanvasElement, q: number) => new Promise<Blob>((ok, no) => c.toBlob(b => (b ? ok(b) : no(new Error('그림을 만들지 못했습니다.'))), 'image/jpeg', q))
+export function paint(key: SeriesKey, doc: StudioDoc, pics: Pictures, n: number, preview: boolean): HTMLCanvasElement {
+  return drawPage(key, drawData(key, doc, preview), n, pics, doc.adjust, { feed: !isReel(key) }) as HTMLCanvasElement
+}
+/** 검수함에 올릴 한 장 */
+export async function pageFile(key: SeriesKey, doc: StudioDoc, pics: Pictures, n: number, name: string): Promise<File> {
+  await loadStudio()
+  return new File([await toJpg(paint(key, doc, pics, n, false), 0.95)], name, { type: 'image/jpeg' })
+}

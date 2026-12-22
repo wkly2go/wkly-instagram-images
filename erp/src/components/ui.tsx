@@ -6,7 +6,7 @@ import { X } from 'lucide-react'
 import { detailSlot, usePanelWide } from './RightPanel'
 import type { ApprovalStatus, LogKind, ProjectStatus, TaskStatus, TodayStatus } from '../lib/types'
 
-type BtnKind = 'blue' | 'yellow' | 'outline' | 'ghost'
+type BtnKind = 'primary' | 'blue' | 'yellow' | 'outline' | 'ghost'
 
 export function Button({ kind = 'blue', size, block, className = '', ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { kind?: BtnKind; size?: 'sm'; block?: boolean }) {
   return <button type="button" className={`btn btn-${kind} ${size === 'sm' ? 'btn-sm' : ''} ${block ? 'btn-block' : ''} ${className}`} {...rest} />

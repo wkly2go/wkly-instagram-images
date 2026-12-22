@@ -35,7 +35,7 @@ test('모두 멈춤으로 만들고 목표에 맞는 최적화', () => {
   assert.equal(s.campaign.objective, 'OUTCOME_TRAFFIC')
   assert.equal(s.adset.optimization_goal, 'LINK_CLICKS')
   assert.equal(s.adset.daily_budget, '20000')
-  assert.equal(s.adset.start_time, '2026-11-25T00:00:00+0900')
+  assert.equal(s.adset.start_time, '2026-11-25T08:00:00+0900')
   assert.equal(s.ad('a', 'c').status, 'PAUSED')
   const aw = buildMetaSpec(doc({ goal: 'awareness', startDate: '2026-11-01', dailyBudget: null, totalBudget: 500000 }), ids, now)
   assert.equal(aw.campaign.objective, 'OUTCOME_AWARENESS')

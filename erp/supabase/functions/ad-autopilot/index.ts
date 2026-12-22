@@ -7,8 +7,9 @@
 //  - 2단계: 소재(광고) 피로 멈춤(마지막 소재는 안 멈춤) · 실행 7일 뒤 효과 확인(effect) → 화면 '규칙 성적표'.
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.117.3'
 import { canExecute, evaluate, fatigue, judge, KIND_LABEL, leadsOf, type AdDay, type AutopilotSettings, type InsightDay, type MetaAd, type MetaCampaign, type Proposal } from './rules.ts'
-import { naverCampaign, naverClient, naverDays, NaverError } from './naver.ts'
-import { buildMetaSpec, launchProblem, metaProblems, type CampaignDoc } from './metaCreate.ts'
+import { naverCampaign, naverClient, naverCounts, naverDaily, naverDays, NaverError } from './naver.ts'
+import { buildMetaSpec, launchProblem, metaProblems, type CampaignDoc, type MetaIds } from './metaCreate.ts'
+import { adQuote, campaignDaily, contentAdProblem, contentAdSpec, fitBudget, liveDaily, monthProblem, nightProblem, shortcode, type AdMedia, type Quote, type ContentAd, type RawAdset, type RawBudget } from './contentAd.ts'
 
 const URL_ = Deno.env.get('SUPABASE_URL')!
 const ANON = Deno.env.get('SUPABASE_ANON_KEY')!
@@ -102,6 +103,10 @@ async function metaAll<T>(tk: string, path: string, params: Record<string, strin
 }
 
 interface RawCampaign { id: string; name: string; status: string; effective_status?: string; objective?: string; daily_budget?: string; lifetime_budget?: string }
+const BUDGET = 'id,status,daily_budget,lifetime_budget,budget_remaining'
+const liveCampaigns = (tk: string, acct: string) => metaAll<RawBudget & { id: string }>(tk, `act_${acct}/campaigns`, { fields: `${BUDGET},stop_time`, effective_status: '["ACTIVE"]', limit: '200' })
+const liveAdsets = (tk: string, acct: string) => metaAll<RawAdset>(tk, `act_${acct}/adsets`, { fields: `${BUDGET},campaign_id,start_time,end_time`, limit: '300' })
+const monthSpend = async (tk: string, acct: string) => Math.round(Number((await meta<{ data?: { spend?: string }[] }>(tk, `act_${acct}/insights`, { fields: 'spend', date_preset: 'this_month' })).data?.[0]?.spend ?? 0))
 interface RawInsight { date_start: string; campaign_id: string; campaign_name: string; impressions?: string; clicks?: string; spend?: string; actions?: { action_type?: string; value?: string }[] }
 interface RawAd { id: string; name: string; campaign_id: string; status: string; effective_status?: string; creative?: { thumbnail_url?: string } }
 interface RawAdInsight { date_start: string; ad_id: string; impressions?: string; clicks?: string; spend?: string; frequency?: string; actions?: { action_type?: string; value?: string }[] }
@@ -110,7 +115,9 @@ const intOrNull = (v: string | undefined) => (v == null || v === '' ? null : Mat
 /** 받기: 캠페인 목록 · 지난 14일 일별 수치(어제까지) · 이번 달 광고비 → ad_meta_campaigns · ad_daily(Meta) */
 async function sync(tk: string, acct: string, today: string) {
   const raw = await metaAll<RawCampaign>(tk, `act_${acct}/campaigns`, { fields: 'id,name,status,effective_status,objective,daily_budget,lifetime_budget', limit: '200' })
-  const campaigns: MetaCampaign[] = raw.map(c => ({ id: c.id, name: c.name, status: c.status, daily_budget: intOrNull(c.daily_budget) }))
+  // 예산이 광고 세트에 있는 캠페인도 하루 합계에 넣음 (증액 한도 계산이 실제보다 작게 나오지 않게)
+  const sets = raw.some(c => c.status === 'ACTIVE' && !c.daily_budget) ? await liveAdsets(tk, acct) : []
+  const campaigns: MetaCampaign[] = raw.map(c => ({ id: c.id, name: c.name, status: c.status, daily_budget: intOrNull(c.daily_budget), other_daily: c.status === 'ACTIVE' && !c.daily_budget ? campaignDaily(c, sets.filter(x => x.campaign_id === c.id)) : null }))
   if (raw.length) {
     const up = await sb.from('ad_meta_campaigns').upsert(raw.map(c => ({ id: c.id, name: c.name.slice(0, 300), status: c.status, effective_status: c.effective_status ?? null, objective: c.objective ?? null, daily_budget: intOrNull(c.daily_budget), lifetime_budget: intOrNull(c.lifetime_budget), synced_at: new Date().toISOString() })))
     if (up.error) throw new Fail(`캠페인 저장 실패: ${up.error.message}`, 500)
@@ -138,8 +145,7 @@ async function sync(tk: string, acct: string, today: string) {
     if (up.error) throw new Fail(`수치 저장 실패: ${up.error.message}`, 500)
   }
   // 이번 달 쓴 돈 (오늘 포함 · 메타 기준)
-  const month = await meta<{ data?: { spend?: string }[] }>(tk, `act_${acct}/insights`, { fields: 'spend', date_preset: 'this_month' })
-  const mtd = Math.round(Number(month.data?.[0]?.spend ?? 0))
+  const mtd = await monthSpend(tk, acct)
   // 소재(광고) 목록 · 일별 수치 · 지난 7일 빈도 (소재 피로 판단용 · 실패해도 캠페인 판단은 이어감)
   let ads: MetaAd[] = [], adDays: AdDay[] = [], freq: Record<string, number> = {}, adError: string | null = null
   try {
@@ -257,7 +263,7 @@ async function run(auto: boolean) {
     }).select('id').single()
     if (ins.error) continue
     let tag = '제안'
-    if (auto && canExecute(s, false)) {
+    if (auto && canExecute(s, false, p.kind)) {
       try {
         const r = await executeAny(s, { id: ins.data.id, platform: platformOf.get(p.campaign_id) ?? 'meta', ...p })
         await record('실패', ins.data, r, null)
@@ -285,13 +291,15 @@ async function notifyCeo(title: string, body: string) {
   }
 }
 
-async function admin(authorization: string | null): Promise<string> {
+async function admin(authorization: string | null, spend = false): Promise<string> {
   if (!authorization) throw new Fail('로그인이 필요합니다.', 401)
   const c: SupabaseClient = createClient(URL_, ANON, { global: { headers: { Authorization: authorization } }, auth: { persistSession: false, autoRefreshToken: false } })
   const { data: { user } } = await c.auth.getUser()
   if (!user) throw new Fail('로그인이 필요합니다.', 401)
-  const p = await sb.from('profiles').select('active,role,is_agent').eq('id', user.id).single()
+  const p = await sb.from('profiles').select('active,role,is_agent,title').eq('id', user.id).single()
   if (!p.data?.active || p.data.is_agent || p.data.role !== 'admin') throw new Fail('관리자만 쓸 수 있습니다.', 403)
+  // 돈이 나가는 일(켜기 · 다시 켜기 · 예산 늘리기)은 대표의 최종 승인만 (2026-12-22 대표 지시)
+  if (spend && p.data.title !== '대표') throw new Fail('광고비가 나가는 일은 대표만 승인할 수 있습니다.', 403)
   return user.id
 }
 
@@ -302,6 +310,36 @@ async function draftRow(id: string) {
   return data as null | { status: string; meta_campaign_id: string | null; meta_adset_id: string | null; meta_ad_id: string | null; daily_budget: number | null; updated_at: string }
 }
 const saveDraft = (id: string, v: Record<string, unknown>) => sb.from('ad_meta_drafts').upsert({ campaign_id: id, ...v, updated_at: new Date().toISOString() })
+
+/** 네이버의 지금 하루 예산 합계와 이번 달 비용 — 연결 전이면 0. 연결했는데 못 읽으면 오류(한도를 모른 채 켜지 않음) */
+async function naverNow(s: Settings, today: string): Promise<{ daily: number; spent: number }> {
+  if (!s.naver_customer_id || !(await naverKeys())) return { daily: 0, spent: 0 }
+  const nv = await naver(s)
+  const all = (await nv.campaigns()) ?? []
+  let daily = 0
+  for (const c of all.filter(naverCounts)) {
+    const d = naverDaily(c, c.useDailyBudget && c.dailyBudget ? [] : (await nv.groups(c.nccCampaignId)) ?? [])
+    if (d == null) throw new Fail(`네이버 캠페인 '${c.name}'에 하루 예산이 없어 한도를 확인할 수 없습니다. 네이버 광고에서 하루 예산을 정하거나 캠페인을 꺼 주세요.`, 409)
+    daily += d
+  }
+  return { daily, spent: all.length ? await nv.spend(all.map(c => c.nccCampaignId), `${today.slice(0, 8)}01`, today) : 0 }
+}
+/** 지금 켜진 광고의 하루 합계 — 받아 둔 표가 아니라 메타의 지금 값 (광고 세트 예산 · 총예산 포함) */
+async function metaDailyNow(tk: string, acct: string): Promise<number> {
+  const [campaigns, adsets] = await Promise.all([liveCampaigns(tk, acct), liveAdsets(tk, acct)])
+  return liveDaily(campaigns, adsets)
+}
+async function imageHash(tk: string, acct: string, bucket: string, f: { path: string; name: string }): Promise<string> {
+  const d = await sb.storage.from(bucket).download(f.path)
+  if (d.error || !d.data) throw new Fail(`이미지를 읽지 못했습니다: ${f.name}`, 500)
+  const buf = new Uint8Array(await d.data.arrayBuffer())
+  let bin = ''
+  for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000))
+  const up = await meta<{ images?: Record<string, { hash?: string }> }>(tk, `${acct}/adimages`, { bytes: btoa(bin) }, 'POST')
+  const h = Object.values(up.images ?? {})[0]?.hash
+  if (!h) throw new Fail(`메타가 이미지를 받지 못했습니다: ${f.name}`, 502)
+  return h
+}
 
 /** 준비 완료 캠페인 → 메타에 모두 '멈춤'으로 만들기 */
 async function metaCreate(id: string, me: string) {
@@ -325,15 +363,7 @@ async function metaCreate(id: string, me: string) {
   try {
     const hashes: string[] = []
     for (const a of imgs) {
-      const f = await sb.storage.from('marketing-assets').download(a.path)
-      if (f.error || !f.data) throw new Fail(`이미지를 읽지 못했습니다: ${a.name}`, 500)
-      const buf = new Uint8Array(await f.data.arrayBuffer())
-      let bin = ''
-      for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000))
-      const up = await meta<{ images?: Record<string, { hash?: string }> }>(tk, `${acct}/adimages`, { bytes: btoa(bin) }, 'POST')
-      const h = Object.values(up.images ?? {})[0]?.hash
-      if (!h) throw new Fail(`메타가 이미지를 받지 못했습니다: ${a.name}`, 502)
-      hashes.push(h)
+      hashes.push(await imageHash(tk, acct, 'marketing-assets', a))
     }
     const camp = await meta<{ id: string }>(tk, `${acct}/campaigns`, spec.campaign, 'POST')
     await saveDraft(id, { meta_campaign_id: camp.id })
@@ -351,20 +381,37 @@ async function metaCreate(id: string, me: string) {
   }
 }
 
-/** 켜기(대표 승인) · 끄기 — 켜기 전에 긴급 정지 · 하루 한도 확인 */
-async function metaSwitch(id: string, on: boolean, me: string) {
+/** 최종 승인: 한도를 먼저 보고, 화면에 보여 준 총액과 메타의 지금 총액이 같을 때만 null. 다르거나 아직 안 봤으면 보여 줄 금액을 돌려줌 */
+async function needApproval(tk: string, s: Settings, camp: string, adset: string, approved: unknown): Promise<{ ok: false; confirm: Quote } | null> {
+  const today = kstToday(), acct = s.meta_account_id
+  if (!acct) throw new Fail('메타 광고 계정 번호를 먼저 넣어 주세요.', 409)
+  const [md, ms, nv, c, set] = await Promise.all([
+    metaDailyNow(tk, acct), monthSpend(tk, acct), naverNow(s, today),
+    meta<RawBudget>(tk, camp, { fields: 'status,daily_budget,lifetime_budget,budget_remaining,stop_time' }),
+    meta<RawBudget>(tk, adset, { fields: 'status,daily_budget,lifetime_budget,budget_remaining,start_time,end_time' }),
+  ])
+  const q = adQuote(c, set, new Date())
+  if (!q) throw new Fail('끝나는 날이 없어 전체 금액을 확인할 수 없습니다. 끝나는 날을 정해 주세요.', 409)
+  if (q.end < today) throw new Fail('끝나는 날이 지났습니다. 새로 준비해 주세요.', 409)
+  if (!(q.total > 0)) throw new Fail('광고 예산을 확인할 수 없습니다. 메타 광고 관리자에서 예산을 확인해 주세요.', 409)
+  const night = nightProblem(q.start, new Date())
+  if (night) throw new Fail(night, 409)
+  const active = md + nv.daily
+  const p = launchProblem(s.daily_cap, active, q.daily, s.kill_switch) ?? monthProblem(s.monthly_cap, ms + nv.spent, active, q, today)
+  if (p) throw new Fail(p, 409)
+  return approved === q.total ? null : { ok: false, confirm: q }
+}
+
+/** 켜기(대표 최종 승인) · 끄기(바로) */
+async function metaSwitch(id: string, on: boolean, me: string | null, approved?: unknown) {
   const d = await draftRow(id)
   if (!d?.meta_campaign_id || !d.meta_adset_id || !d.meta_ad_id) throw new Fail('메타에 만든 광고가 없습니다.', 404)
   const tk = await token()
   if (on) {
     if (d.status === '켜짐') throw new Fail('이미 켜져 있습니다.', 409)
     const s = await settings()
-    const { data: act } = await sb.from('ad_meta_campaigns').select('id,daily_budget').eq('status', 'ACTIVE')
-    const { data: live } = await sb.from('ad_meta_drafts').select('meta_campaign_id,daily_budget').eq('status', '켜짐')
-    const liveIds = new Set((live ?? []).map(x => x.meta_campaign_id))
-    const activeDaily = (act ?? []).filter(x => !liveIds.has(x.id)).reduce((n, x) => n + (x.daily_budget ?? 0), 0) + (live ?? []).reduce((n, x) => n + (x.daily_budget ?? 0), 0)
-    const p = launchProblem(s.daily_cap, activeDaily, d.daily_budget, s.kill_switch)
-    if (p) throw new Fail(p, 409)
+    const wait = await needApproval(tk, s, d.meta_campaign_id, d.meta_adset_id, approved)
+    if (wait) return wait
     for (const obj of [d.meta_ad_id, d.meta_adset_id, d.meta_campaign_id]) await meta(tk, obj, { status: 'ACTIVE' }, 'POST')
     await saveDraft(id, { status: '켜짐', launched_by: me, launched_at: new Date().toISOString(), error: null })
     return { ok: true, status: '켜짐' }
@@ -372,6 +419,129 @@ async function metaSwitch(id: string, on: boolean, me: string) {
   await meta(tk, d.meta_campaign_id, { status: 'PAUSED' }, 'POST')
   await saveDraft(id, { status: '멈춤' })
   return { ok: true, status: '멈춤' }
+}
+
+// ── 콘텐츠 제작실 광고 (2026-12-22 · contentAd.ts · 표 content_ads) ─────────────
+type ReviewRow = { title: string; status: string; version: number; posted_url: string | null }
+async function contentAd(id: string): Promise<ContentAd & { review: ReviewRow }> {
+  if (!UUID.test(id)) throw new Fail('광고를 찾지 못했습니다.', 404)
+  const { data } = await sb.from('content_ads').select('*,review:content_reviews(title,status,version,posted_url)').eq('id', id).maybeSingle()
+  if (!data) throw new Fail('광고를 찾지 못했습니다.', 404)
+  return data as ContentAd & { review: ReviewRow }
+}
+const saveAd = async (id: string, v: Record<string, unknown>) => {
+  const { error } = await sb.from('content_ads').update({ ...v, updated_at: new Date().toISOString() }).eq('id', id)
+  if (error) throw new Fail(`광고 상태를 저장하지 못했습니다: ${error.message}`, 500)
+}
+/** 영상 올리기 — 메타가 다 바꿀 때까지 기다림. 늦으면 번호를 남겨 다시 눌렀을 때 이어서 */
+async function adVideo(tk: string, acct: string, a: ContentAd, f: { path: string; name: string }): Promise<AdMedia> {
+  let video = a.meta_video_id
+  if (!video) {
+    const link = await sb.storage.from('review-files').createSignedUrl(f.path, 3600)
+    if (!link.data) throw new Fail('영상을 읽지 못했습니다.', 500)
+    video = (await meta<{ id: string }>(tk, `${acct}/advideos`, { file_url: link.data.signedUrl, name: f.name.slice(0, 100) }, 'POST')).id
+    await saveAd(a.id, { meta_video_id: video })
+  }
+  for (let i = 0; i < 18; i++) {
+    const v = await meta<{ status?: { video_status?: string }; picture?: string }>(tk, video, { fields: 'status,picture' })
+    if (v.status?.video_status === 'error') { await saveAd(a.id, { meta_video_id: null }); throw new Fail('메타가 영상을 처리하지 못했습니다. 영상 형식을 확인해 주세요.', 502) }
+    if (v.status?.video_status === 'ready' && v.picture) return { video, thumb: v.picture }
+    await new Promise(r => setTimeout(r, 5000))
+  }
+  throw new Fail('메타가 영상을 처리하는 중입니다. 몇 분 뒤 다시 눌러 주세요.', 409)
+}
+/** 올린 게시물 찾기: 최근 게시물에서 주소가 같은 것 */
+async function adPost(tk: string, ig: string, url: string | null): Promise<AdMedia> {
+  const code = shortcode(url)
+  if (!code) throw new Fail('게시 기록에 인스타그램 게시물 주소를 먼저 적어 주세요.', 409)
+  const list = await metaAll<{ id: string; permalink?: string; boost_eligibility_info?: { eligible_to_boost?: boolean } }>(tk, `${ig}/media`, { fields: 'id,permalink,boost_eligibility_info', limit: '50' })
+  const hit = list.find(m => shortcode(m.permalink) === code)
+  if (!hit) throw new Fail("인스타그램에서 이 게시물을 찾지 못했습니다. 주소를 확인하거나 '새 광고'로 바꿔 주세요.", 404)
+  if (hit.boost_eligibility_info?.eligible_to_boost === false) throw new Fail("인스타그램이 광고로 쓸 수 없다고 한 게시물입니다(음원 등). '새 광고'로 바꿔 주세요.", 409)
+  return { post: hit.id }
+}
+/** 승인 요청한 광고 → 메타에 '멈춤'으로. 중간에 실패하면 만들던 캠페인을 치움 */
+async function contentCreate(id: string, me: string) {
+  const a = await contentAd(id)
+  const s = await settings() as Settings & { meta_page_id: string | null; meta_ig_user_id: string | null }
+  if (!s.meta_account_id) throw new Fail('메타 광고 계정 번호를 먼저 넣어 주세요.', 409)
+  const { data } = await sb.from('content_review_files').select('name,mime,path').eq('review_id', a.review_id).eq('version', a.review.version).not('path', 'is', null).order('sort')
+  const files = (data ?? []) as { name: string; mime: string; path: string }[]
+  const clip = files.find(f => f.mime.startsWith('video/'))
+  const problem = contentAdProblem(a, files, { pageId: s.meta_page_id ?? undefined, igUserId: s.meta_ig_user_id })
+  if (problem) throw new Fail(problem, 409)
+  const ids: MetaIds = { pageId: s.meta_page_id!, igUserId: s.meta_ig_user_id }
+  const tk = await token()
+  const claim = await sb.rpc('content_ad_claim', { p_id: id, p_admin: me })
+  if (claim.error) throw new Fail(claim.error.message, 409)
+  const acct = `act_${s.meta_account_id}`
+  let camp: string | null = null
+  try {
+    let media: AdMedia
+    if (a.source === '게시물') media = await adPost(tk, ids.igUserId!, a.review.posted_url)
+    else if (clip) media = await adVideo(tk, acct, a, clip)
+    else { const hashes: string[] = []; for (const f of files) hashes.push(await imageHash(tk, acct, 'review-files', f)); media = { hashes } }
+    const spec = contentAdSpec(a, a.review.title, ids, media)
+    camp = (await meta<{ id: string }>(tk, `${acct}/campaigns`, spec.campaign, 'POST')).id
+    const adset = (await meta<{ id: string }>(tk, `${acct}/adsets`, { ...spec.adset, campaign_id: camp }, 'POST')).id
+    const creative = (await meta<{ id: string }>(tk, `${acct}/adcreatives`, spec.creative, 'POST')).id
+    const ad = (await meta<{ id: string }>(tk, `${acct}/ads`, spec.ad(adset, creative), 'POST')).id
+    await saveAd(id, { status: '멈춤', meta_campaign_id: camp, meta_adset_id: adset, meta_creative_id: creative, meta_ad_id: ad })
+    return { ok: true, status: '멈춤' }
+  } catch (e) {
+    if (camp) await meta(tk, camp, { status: 'DELETED' }, 'POST').catch(() => undefined)
+    await saveAd(id, { status: '실패', error: (e instanceof Error ? e.message : '만들지 못했습니다.').slice(0, 500) })
+    throw e
+  }
+}
+async function contentSwitch(id: string, on: boolean, me: string | null, approved?: unknown) {
+  const a = await contentAd(id)
+  if (!a.meta_campaign_id || !a.meta_adset_id || !a.meta_ad_id) throw new Fail('메타에 만든 광고가 없습니다.', 404)
+  const tk = await token()
+  if (!on) {
+    await meta(tk, a.meta_campaign_id, { status: 'PAUSED' }, 'POST')
+    await saveAd(id, { status: '멈춤' })
+    return { ok: true, status: '멈춤' }
+  }
+  if (a.status !== '멈춤') throw new Fail('멈춰 있는 광고만 켤 수 있습니다.', 409)
+  if (!['승인', '게시함'].includes(a.review.status)) throw new Fail('콘텐츠 승인이 취소되어 켤 수 없습니다.', 409)
+  const today = kstToday()
+  if (a.end_date < today) throw new Fail('끝나는 날이 지났습니다. 복사해서 새로 준비해 주세요.', 409)
+  const s = await settings()
+  const fit = fitBudget(await meta<RawBudget>(tk, a.meta_adset_id, { fields: 'status,lifetime_budget,budget_remaining,start_time,end_time' }), a.daily_budget, new Date())
+  if (fit) await meta(tk, a.meta_adset_id, { lifetime_budget: String(fit) }, 'POST')
+  // 광고 관리자에서 예산 · 기간을 바꿨을 수 있어 승인 금액은 메타의 지금 값으로
+  const wait = await needApproval(tk, s, a.meta_campaign_id, a.meta_adset_id, approved)
+  if (wait) return wait
+  // 캠페인을 맨 나중에 — 앞에서 실패하면 돈이 나가지 않음
+  for (const obj of [a.meta_ad_id, a.meta_adset_id, a.meta_campaign_id]) await meta(tk, obj, { status: 'ACTIVE' }, 'POST')
+  await saveAd(id, { status: '켜짐', launched_by: me, launched_at: new Date().toISOString() })
+  return { ok: true, status: '켜짐' }
+}
+/** 성과 받기: 팀원 누구나 · 읽기만 · 10분에 한 번. 밖에서 멈춘 광고는 상태도 맞춤 */
+async function contentStats() {
+  const old = new Date(Date.now() - 10 * 60_000).toISOString()
+  const { data } = await sb.from('content_ads').select('id,status,meta_campaign_id').in('status', ['켜짐', '멈춤']).not('meta_campaign_id', 'is', null).or(`stats_at.is.null,stats_at.lt.${old}`).order('updated_at', { ascending: false }).limit(20)
+  if (!data?.length) return { ok: true, updated: 0 }
+  const tk = await token()
+  let updated = 0
+  for (const a of data) {
+    const [c, i] = await Promise.all([
+      meta<{ status?: string; effective_status?: string }>(tk, a.meta_campaign_id, { fields: 'status,effective_status' }),
+      meta<{ data?: { impressions?: string; reach?: string; inline_link_clicks?: string; spend?: string; actions?: { action_type?: string; value?: string }[] }[] }>(tk, `${a.meta_campaign_id}/insights`, { fields: 'impressions,reach,inline_link_clicks,spend,actions', date_preset: 'maximum' }),
+    ])
+    const d = i.data?.[0]
+    const now = c.status === 'ACTIVE' ? '켜짐' : '멈춤'
+    // updated_at 은 그대로 (사람이 고친 때) — 그사이 사람이 켜거나 끈 것은 덮지 않음
+    await sb.from('content_ads').update({ stats: { impressions: Number(d?.impressions ?? 0), reach: Number(d?.reach ?? 0), clicks: Number(d?.inline_link_clicks ?? 0), spend: Math.round(Number(d?.spend ?? 0)), leads: leadsOf(d?.actions) }, stats_at: new Date().toISOString(), status: now }).eq('id', a.id).eq('status', a.status)
+    updated++
+  }
+  return { ok: true, updated }
+}
+async function member(authorization: string | null) {
+  if (!authorization) throw new Fail('로그인이 필요합니다.', 401)
+  const c = createClient(URL_, ANON, { global: { headers: { Authorization: authorization } }, auth: { persistSession: false, autoRefreshToken: false } })
+  if ((await c.rpc('is_active_member')).data !== true) throw new Fail('팀원만 쓸 수 있습니다.', 403)
 }
 
 Deno.serve(async req => {
@@ -399,7 +569,13 @@ Deno.serve(async req => {
         return json({ error: msg }, 200)
       }
     }
-    const me = await admin(req.headers.get('authorization'))
+    if (action === 'content_stats') { await member(req.headers.get('authorization')); return json(await contentStats()) }
+    // 멈추기는 승인 없이 팀원 누구나 바로
+    if (action === 'content_pause') { await member(req.headers.get('authorization')); return json(await contentSwitch(String(body.id ?? ''), false, null)) }
+    const spend = ['content_launch', 'meta_launch'].includes(action)
+    const me = await admin(req.headers.get('authorization'), spend)
+    if (action === 'content_create') return json(await contentCreate(String(body.id ?? ''), me))
+    if (action === 'content_launch') return json(await contentSwitch(String(body.id ?? ''), true, me, body.approved_total))
     if (action === 'check_naver') {
       const s = await settings()
       const list = await (await naver(s)).campaigns()
@@ -425,6 +601,13 @@ Deno.serve(async req => {
       const s = await settings()
       if (s.kill_switch) throw new Fail('긴급 정지 중이라 실행하지 않습니다. 정지를 풀고 다시 승인해 주세요.', 409)
       if (s.mode === 'suggest' || s.mode === 'off') throw new Fail("지금 모드는 '제안만'이라 메타에 반영하지 않습니다. 모드를 '승인 뒤 실행'으로 바꿔 주세요.", 409)
+      if (a.kind === 'scale_up') {
+        await admin(req.headers.get('authorization'), true)
+        if (!s.meta_account_id) throw new Fail('메타 광고 계정 번호를 먼저 넣어 주세요.', 409)
+        const [md, nv] = await Promise.all([metaDailyNow(await token(), s.meta_account_id), naverNow(s, kstToday())])
+        const p = launchProblem(s.daily_cap, md + nv.daily, (a.to_budget ?? 0) - (a.from_budget ?? 0), s.kill_switch)
+        if (p) throw new Fail(p, 409)
+      }
       if (a.day !== kstToday()) throw new Fail('어제 이전 제안이라 실행하지 않습니다. 오늘 판단을 기다려 주세요.', 409)
       try {
         const r = await executeAny(s, a)
@@ -437,7 +620,7 @@ Deno.serve(async req => {
       }
     }
     if (action === 'meta_create') return json(await metaCreate(String(body.campaign_id ?? ''), me))
-    if (action === 'meta_launch') return json(await metaSwitch(String(body.campaign_id ?? ''), true, me))
+    if (action === 'meta_launch') return json(await metaSwitch(String(body.campaign_id ?? ''), true, me, body.approved_total))
     if (action === 'meta_pause') return json(await metaSwitch(String(body.campaign_id ?? ''), false, me))
     throw new Fail('알 수 없는 요청입니다.')
   } catch (e) {

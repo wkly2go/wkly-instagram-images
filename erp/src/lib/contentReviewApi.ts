@@ -1,0 +1,149 @@
+// 콘텐츠 검수함 통신 (DB 20261222160000_content_reviews · 서버 함수 review-sync)
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { ApiError } from './api'
+import { reviewPath, type Review, type ReviewFile, type ReviewKind, type ReviewNote, type ReviewRoles, type ReviewUpload } from './contentReview'
+
+export interface ContentReviewApi {
+  listReviews(): Promise<Review[]>
+  /** 홈 한 줄용: 검수 대기 · 수정 요청만, 파일 · 의견 없이 */
+  openReviews(): Promise<Review[]>
+  reviewRoles(): Promise<ReviewRoles>
+  saveReviewRoles(roles: ReviewRoles): Promise<void>
+  submitReview(input: ReviewUpload, onStep?: (done: number, total: number) => void): Promise<void>
+  decideReview(id: string, version: number, ok: boolean, body: string): Promise<void>
+  noteReview(id: string, version: number, body: string, fileId: string | null, atSec: number | null): Promise<void>
+  postedReview(id: string, url: string): Promise<void>
+  removeReview(id: string): Promise<void>
+  /** 미리보기 주소 (1시간) */
+  reviewFileUrl(file: ReviewFile, download?: boolean): Promise<string>
+  /** 드라이브와 지금 맞추기 — 새로 올라온 항목 수 */
+  syncReviews(): Promise<{ added: number; folder: string | null }>
+}
+
+const COLS = 'id,title,kind,caption,status,version,created_by,drive_folder_id,posted_url,posted_at,created_at,updated_at'
+
+export function createSupabaseContentReviewApi(sb: SupabaseClient): ContentReviewApi {
+  const fail = (e: { message: string } | null) => { if (e) throw new ApiError(e.message) }
+  const sync = async () => {
+    const { data, error } = await sb.functions.invoke('review-sync', { body: {} })
+    const d = data as { added?: number; folder?: string; error?: string } | null
+    if (error || d?.error) throw new ApiError(d?.error ?? '드라이브와 맞추지 못했습니다. 잠시 뒤 다시 해 주세요.')
+    return { added: d?.added ?? 0, folder: d?.folder ?? null }
+  }
+  return {
+    async listReviews() {
+      const r = await sb.from('content_reviews')
+        .select(`${COLS},files:content_review_files(id,version,sort,name,mime,size,path,drive_file_id),notes:content_review_notes(id,version,user_id,kind,body,file_id,at_sec,created_at)`)
+        .neq('status', '내림').order('updated_at', { ascending: false }).limit(200)
+      fail(r.error)
+      return ((r.data ?? []) as unknown as Review[]).map(x => ({ ...x, notes: [...x.notes].sort((a, b) => a.id - b.id) }))
+    },
+    async openReviews() {
+      const r = await sb.from('content_reviews').select(COLS).in('status', ['검수 대기', '수정 요청']).order('updated_at', { ascending: false }).limit(100)
+      fail(r.error)
+      return ((r.data ?? []) as unknown as Review[]).map(x => ({ ...x, files: [], notes: [] }))
+    },
+    async reviewRoles() {
+      const r = await sb.from('content_review_roles').select('makers,reviewers').maybeSingle()
+      fail(r.error)
+      return (r.data as ReviewRoles | null) ?? { makers: [], reviewers: [] }
+    },
+    async saveReviewRoles(x) { fail((await sb.rpc('content_review_roles_save', { p_makers: x.makers, p_reviewers: x.reviewers })).error) },
+    async submitReview(x, onStep) {
+      const files: { path: string; name: string }[] = []
+      for (const f of x.files) {
+        onStep?.(files.length, x.files.length)
+        const path = reviewPath(x.id, x.version, crypto.randomUUID(), f.type)
+        fail((await sb.storage.from('review-files').upload(path, f, { contentType: f.type })).error)
+        files.push({ path, name: f.name })
+      }
+      fail((await sb.rpc('content_review_submit', { p_id: x.id, p_version: x.version, p_title: x.title, p_kind: x.kind, p_caption: x.caption, p_files: files })).error)
+      // 원본을 드라이브로 — 기다리지 않음(못 보내면 10분마다 도는 예약이 다시 보냄)
+      void sync().catch(() => undefined)
+    },
+    async decideReview(id, version, ok, body) {
+      fail((await sb.rpc('content_review_decide', { p_id: id, p_version: version, p_ok: ok, p_body: body })).error)
+      if (!ok) void sync().catch(() => undefined)
+    },
+    async noteReview(id, version, body, fileId, atSec) { fail((await sb.rpc('content_review_note', { p_id: id, p_version: version, p_body: body, p_file: fileId, p_at: atSec })).error) },
+    async postedReview(id, url) { fail((await sb.rpc('content_review_posted', { p_id: id, p_url: url })).error) },
+    async removeReview(id) { fail((await sb.rpc('content_review_remove', { p_id: id })).error) },
+    async reviewFileUrl(f, download) {
+      if (!f.path) throw new ApiError('미리보기가 없습니다. 드라이브에서 열어 주세요.')
+      const r = await sb.storage.from('review-files').createSignedUrl(f.path, 3600, download ? { download: f.name } : undefined)
+      if (r.error || !r.data) throw new ApiError('파일을 열지 못했습니다.')
+      return r.data.signedUrl
+    },
+    syncReviews: sync,
+  }
+}
+
+type DemoMe = () => { id: string; role: string }
+/** 체험 모드 — 서버 함수와 같은 기준으로 메모리에서만. 그림은 지어낸 예시 */
+export function createDemoContentReviewApi(me: DemoMe, people: () => { id: string; role: string; is_agent?: boolean; active: boolean }[]): ContentReviewApi {
+  const ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString()
+  const urls = new Map<string, string>()
+  let seq = 1
+  const pic = (label: string, tone: string) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1350"><rect width="1080" height="1350" fill="${tone}"/><rect x="90" y="930" width="900" height="300" fill="#fff"/><text x="540" y="1105" font-size="76" font-family="sans-serif" font-weight="700" text-anchor="middle" fill="#1f2126">${label}</text></svg>`)}`
+  const photos = (id: string, version: number, labels: string[]): ReviewFile[] => labels.map((l, i) => {
+    const f = { id: `${id}-${version}-${i}`, version, sort: i + 1, name: `${i + 1}.jpg`, mime: 'image/jpeg', size: 820_000, path: `${id}/${version}/${i}`, drive_file_id: `demo-${id}-${i}` }
+    urls.set(f.path, pic(l, ['#d9d9d6', '#c9ccd2', '#dfe1e5', '#cfcfca'][i % 4]))
+    return f
+  })
+  const note = (version: number, kind: ReviewNote['kind'], body: string, at: string, user: string | null = null, file: string | null = null): ReviewNote => ({ id: seq++, version, user_id: user, kind, body, file_id: file, at_sec: null, created_at: at })
+  const base = (id: string, title: string, kind: ReviewKind, caption: string, status: Review['status'], version: number, h: number): Review => ({ id, title, kind, caption, status, version, created_by: null, drive_folder_id: `demo-${id}`, posted_url: null, posted_at: null, created_at: ago(h + 2), updated_at: ago(h), files: [], notes: [] })
+  let seeded: Review[] | null = null
+  let roles: ReviewRoles = { makers: [], reviewers: [] }
+  const all = () => {
+    if (seeded) return seeded
+    const staff = people().filter(p => p.active && !p.is_agent && p.role !== 'admin').map(p => p.id)
+    const who = staff[0] ?? null
+    const a = base('demo-1', '[예시] 이번 주 성수 팝업 모음', '피드', '이번 주말 성수에서 들를 만한 팝업을 모았습니다.\n\n1. 오브제 위크\n2. 플랜트 하우스\n3. 종이 연구소\n\n운영 시간은 각 공간의 공지를 확인해 주세요.\n\n#더위클리 #성수팝업', '검수 대기', 1, 1)
+    a.files = photos(a.id, 1, ['성수 팝업 모음', '오브제 위크', '플랜트 하우스', '종이 연구소'])
+    a.notes = [note(1, '올림', '', ago(3)), note(1, '의견', '두 번째 장 제목을 조금 더 크게 하면 좋겠습니다.', ago(1.5), who, a.files[1].id)]
+    const b = base('demo-2', '[예시] 브랜드 인터뷰 예고', '스토리', '이번 주 인터뷰가 곧 올라옵니다.', '검수 대기', 2, 5)
+    b.files = [...photos(b.id, 1, ['인터뷰 예고']), ...photos(b.id, 2, ['인터뷰 예고 (고침)'])]
+    b.notes = [note(1, '올림', '', ago(30)), note(1, '수정 요청', '날짜를 넣어 주세요.', ago(26), who), note(2, '올림', '', ago(5))]
+    const c = base('demo-3', '[예시] 한남 전시 소개', '피드', '한남에서 열리는 전시를 소개합니다.', '수정 요청', 1, 20)
+    c.files = photos(c.id, 1, ['한남 전시', '전시 안내'])
+    c.notes = [note(1, '올림', '', ago(28)), note(1, '수정 요청', '마지막 장에 관람 시간을 넣어 주세요.', ago(20), who)]
+    const d = base('demo-4', '[예시] 주말 플리마켓', '피드', '주말 플리마켓 소식입니다.', '승인', 1, 26)
+    d.files = photos(d.id, 1, ['주말 플리마켓'])
+    d.notes = [note(1, '올림', '', ago(40)), note(1, '승인', '', ago(26), who)]
+    return (seeded = [a, b, c, d])
+  }
+  const get = (id: string) => { const r = all().find(x => x.id === id); if (!r) throw new ApiError('항목을 찾지 못했습니다.'); return r }
+  const touch = (r: Review) => { r.updated_at = new Date().toISOString() }
+  const add = (r: Review, kind: ReviewNote['kind'], body: string, file: string | null = null, at: number | null = null) => { r.notes.push({ ...note(r.version, kind, body, new Date().toISOString(), me().id, file), at_sec: at }) }
+  const reviewer = () => { if (me().role !== 'admin' && !roles.reviewers.includes(me().id)) throw new ApiError('검수자만 할 수 있습니다.') }
+  const copy = () => structuredClone(all().filter(r => r.status !== '내림').sort((x, y) => y.updated_at.localeCompare(x.updated_at)))
+  return {
+    async listReviews() { return copy() },
+    async openReviews() { return copy().filter(r => r.status === '검수 대기' || r.status === '수정 요청') },
+    async reviewRoles() { return structuredClone(roles) },
+    async saveReviewRoles(x) { if (me().role !== 'admin') throw new ApiError('관리자만 할 수 있습니다.'); roles = structuredClone(x) },
+    async submitReview(x) {
+      let r = all().find(y => y.id === x.id)
+      if (!r) { r = { ...base(x.id, x.title, x.kind, x.caption, '검수 대기', 1, 0), created_by: me().id, drive_folder_id: null }; all().push(r) } else Object.assign(r, { title: x.title, kind: x.kind, caption: x.caption, version: x.version, status: '검수 대기' })
+      x.files.forEach((f, i) => { const path = reviewPath(x.id, x.version, String(i), f.type); urls.set(path, URL.createObjectURL(f)); r.files.push({ id: `${x.id}-${x.version}-${i}`, version: x.version, sort: i + 1, name: f.name, mime: f.type, size: f.size, path, drive_file_id: null }) })
+      touch(r); add(r, '올림', '')
+    },
+    async decideReview(id, version, ok, body) {
+      reviewer()
+      const r = get(id)
+      if (r.version !== version || !(r.status === '검수 대기' || (r.status === '승인' && !ok))) throw new ApiError('그사이 내용이 바뀌었습니다. 화면을 새로 고쳐 주세요.')
+      if (!ok && !body.trim()) throw new ApiError('고칠 점을 적어 주세요.')
+      r.status = ok ? '승인' : '수정 요청'; touch(r); add(r, ok ? '승인' : '수정 요청', body.trim())
+    },
+    async noteReview(id, _v, body, file, at) { if (!body.trim()) throw new ApiError('의견을 적어 주세요.'); add(get(id), '의견', body.trim(), file, at) },
+    async postedReview(id, url) {
+      const r = get(id)
+      if (url.trim() && !url.trim().startsWith('https://')) throw new ApiError('게시물 주소는 https:// 로 시작해야 합니다.')
+      if (r.status === '승인') add(r, '게시', url.trim())
+      r.status = '게시함'; r.posted_url = url.trim() || null; r.posted_at ??= new Date().toISOString(); touch(r)
+    },
+    async removeReview(id) { const r = get(id); r.status = '내림' },
+    async reviewFileUrl(f) { return urls.get(f.path ?? '') ?? '' },
+    async syncReviews() { return { added: 0, folder: null } },
+  }
+}

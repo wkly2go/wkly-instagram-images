@@ -26,7 +26,7 @@ const ROUTES = [
   // 프로젝트 화면은 위쪽 탭(목록 · 일정표 · 결제 대장 …)을 누르며 모두 봄
   '/', '/my', '/research', '/approvals', '/projects', '/chat', '/drive', '/boards', '/company', '/team', '/clients',
   '/sales', '/leads', '/ads', '/gov', '/site', '/design', '/design-orders', '/design-cards', '/design-prices', '/ilwi', '/design-vendors',
-  '/design-materials', '/design-learn', '/agents', '/ledger', '/admin', '/help', '/download', '/vote',
+  '/design-materials', '/design-learn', '/agents', '/ledger', '/admin', '/help', '/download', '/vote', '/review', '/review?edit=demo-interview', '/review?s=check', '/review?s=post', '/review?s=ads&ad=demo-ad', '/review?s=ads&new=demo-4', '/ads?tab=autopilot',
   'detail:오브제 위크', 'detail:한남 플래그십',
 ]
 

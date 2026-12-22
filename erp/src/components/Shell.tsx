@@ -6,7 +6,7 @@ import { menuColor } from '../lib/menuColors'
 import { FOLD_EVENT, FOLD_GROUP, readFoldedCache, splitFolded, writeFoldedCache } from '../lib/menuFold'
 import { startPcBridge } from '../lib/pcBridge'
 import { RefreshCw, Smartphone } from 'lucide-react'
-import { Camera, Images, Video, FolderArchive, PencilRuler, Truck, Inbox, Calculator, Sigma, Building2, Layers, GraduationCap, Ruler, BookOpen, Bookmark, Bot, ListTodo, Plus, Search, Briefcase, HardDrive, ChevronDown, ChevronLeft, PenLine, ChevronRight, CircleHelp, PanelLeftClose, PanelLeftOpen, ClipboardCheck, FolderKanban, Home, Library, Megaphone, MessageCircle, MoreHorizontal, Settings, Users, UserRound, Landmark, FileQuestion, HandCoins, type LucideIcon } from 'lucide-react'
+import { BadgeCheck, Camera, Images, Video, FolderArchive, PencilRuler, Truck, Inbox, Calculator, Sigma, Building2, Layers, GraduationCap, Ruler, BookOpen, Bookmark, Bot, ListTodo, Plus, Search, Briefcase, HardDrive, ChevronDown, ChevronLeft, PenLine, ChevronRight, CircleHelp, PanelLeftClose, PanelLeftOpen, ClipboardCheck, FolderKanban, Home, Library, Megaphone, MessageCircle, MoreHorizontal, Settings, Users, UserRound, Landmark, FileQuestion, HandCoins, type LucideIcon } from 'lucide-react'
 import { accessSource, isDesktopApp } from '../lib/desktop'
 import { useAttendance } from '../lib/attendance'
 const AssignTaskModal = lazy(() => import('./AssignTask').then(m => ({ default: m.AssignTaskModal })))
@@ -41,7 +41,7 @@ const MultiCamera = lazy(() => import('./MultiCamera'))
 const TopClock = lazy(() => import('./TopClock'))
 const AssistantFloat = lazy(() => import('./AssistantFloat').then(m => ({ default: m.AssistantFloat })))
 
-export type TabKey = 'design' | 'designOrders' | 'designCards' | 'designPrices' | 'ilwi' | 'designVendors' | 'designMaterials' | 'designLearn' | 'tenders' | 'leads' | 'sales' | 'home' | 'my' | 'reportTemplates' | 'approvals' | 'chat' | 'work' | 'projects' | 'clients' | 'library' | 'drive' | 'boards' | 'company' | 'team' | 'site' | 'agents' | 'ads' | 'ledger' | 'interviewQuestions' | 'gov' | 'admin'
+export type TabKey = 'design' | 'designOrders' | 'designCards' | 'designPrices' | 'ilwi' | 'designVendors' | 'designMaterials' | 'designLearn' | 'tenders' | 'leads' | 'sales' | 'home' | 'my' | 'reportTemplates' | 'approvals' | 'chat' | 'work' | 'projects' | 'clients' | 'library' | 'drive' | 'boards' | 'company' | 'team' | 'site' | 'agents' | 'review' | 'ads' | 'ledger' | 'interviewQuestions' | 'gov' | 'admin'
 
 export const TABS: { key: TabKey; label: string; path: string; admin?: boolean; keywords?: string[] }[] = [
   // 홈 = 회사 대시보드 · 개인 일은 '개인 업무' (대표 지시 2026-11-28 '홈 화면은 개인만 사용하는 공간으로 · 개인 업무로 이름 변경 · 홈은 대시보드로')
@@ -70,6 +70,8 @@ export const TABS: { key: TabKey; label: string; path: string; admin?: boolean; 
   { key: 'designMaterials', label: '자재', path: '/design-materials', keywords: ['마감재', '자재 코드', '스펙'] },
   { key: 'designLearn', label: '학습 자료', path: '/design-learn', keywords: ['도면 세트', '스펙북', '표본', '학습'] },
   { key: 'agents', label: 'AI 팀·비용', path: '/agents', keywords: ['AI팀', 'AI 팀', 'AI 사용', '사용량', '비용', '예산', 'API', '에이전트'] },
+  // 콘텐츠 제작실: 제작 → 검수 → 게시 → 광고 (2026-12-22 대표 지시 · 메뉴 열쇠 이름은 검수함 때 그대로)
+  { key: 'review', label: '콘텐츠 제작실', path: '/review', keywords: ['제작실', '편집실', '캐러셀', '검수함', '검수', '승인', '콘텐츠', '릴스', '피드', '완성본'] },
   // 광고는 팀원 모두에게 공개 (대표 지시 2026-11-06)
   { key: 'ads', label: '광고·콘텐츠', path: '/ads', keywords: ['인스타그램', 'Instagram', 'Meta', '블로그', '유튜브', '캠페인', '소재', '마케팅', 'SEO'] },
   { key: 'ledger', label: '입출금 장부', path: '/ledger', admin: true },
@@ -109,6 +111,7 @@ const ICONS: Record<TabKey, LucideIcon> = {
   designMaterials: Layers,
   designLearn: GraduationCap,
   agents: Bot,
+  review: BadgeCheck,
   ads: Megaphone,
   ledger: Landmark,
   interviewQuestions: FileQuestion,
@@ -116,13 +119,13 @@ const ICONS: Record<TabKey, LucideIcon> = {
   admin: Settings,
 }
 const MAIN_TABS: TabKey[] = ['home', 'my', 'approvals', 'chat', 'projects', 'site']
-const SHORT: Partial<Record<TabKey, string>> = { my: '내 업무', approvals: '보고서', site: '현장' }
+const SHORT: Partial<Record<TabKey, string>> = { my: '내 업무', approvals: '보고서', site: '현장', review: '제작실' }
 const NAV_SHUT_KEY = 'wkly-side-groups-open'
 export const NAV_GROUPS: { label: string; icon?: LucideIcon; tabs: TabKey[] }[] = [
   { label: '업무', icon: Briefcase, tabs: ['my', 'reportTemplates', 'approvals', 'projects'] },
   { label: '협업·자료', icon: Users, tabs: ['chat', 'drive', 'boards', 'company', 'team'] },
   // 2026-11-29 대표 '마케팅으로 변경해' · '설계 견적을 관리 위로 이동시켜'
-  { label: '마케팅', icon: Megaphone, tabs: ['sales', 'leads', 'ads', 'gov'] }, // 정부지원사업은 마케팅 묶음 (2026-11-29 대표 지시 · 여전히 관리자에게만 보임)
+  { label: '마케팅', icon: Megaphone, tabs: ['review', 'sales', 'leads', 'ads', 'gov'] }, // 정부지원사업은 마케팅 묶음 (2026-11-29 대표 지시 · 여전히 관리자에게만 보임)
   // 설계·견적 (인테리어 디자인 자동화) — 별도 묶음으로 세분화 (대표 지시 2026-11-15)
   { label: '설계·견적', icon: PencilRuler, tabs: ['site', 'design', 'designOrders', 'designCards', 'designPrices', 'ilwi', 'designVendors', 'designMaterials', 'designLearn'] },
   // AI 팀·비용은 관리 묶음으로 (대표 지시 2026-11-16) — 팀원에게는 이 묶음에 AI 팀·비용만 보이므로 이름을 '관리'로 보여 줌

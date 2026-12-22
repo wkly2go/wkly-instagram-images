@@ -22,7 +22,8 @@ export interface AutopilotSettings {
 }
 
 export interface InsightDay { date: string; campaign_id: string; campaign_name: string; impressions: number; clicks: number; spend: number; leads: number }
-export interface MetaCampaign { id: string; name: string; status: string; daily_budget: number | null }
+/** other_daily: 예산이 캠페인이 아니라 광고 세트 · 총예산에 있을 때의 하루치 (하루 합계에만 씀) */
+export interface MetaCampaign { id: string; name: string; status: string; daily_budget: number | null; other_daily?: number | null }
 
 export interface Metrics { spend: number; impressions: number; clicks: number; leads: number; ctr: number | null; cpc: number | null; cpl: number | null; prev_spend: number; prev_leads: number
   /** 멈춤 효과를 견줄 기준 (캠페인 멈춤 = 계정 전체 · 소재 멈춤 = 그 캠페인) 7일 문의당 · 클릭당 비용 */
@@ -83,7 +84,7 @@ export function judge(today: string, campaigns: MetaCampaign[], days: InsightDay
   const step = Math.min(50, Math.max(5, s.max_step_pct || 20)) / 100
   const t = s.target_cpl && s.target_cpl > 0 ? s.target_cpl : null
   // 하루 예산 합계 (증액 한도 계산용 · 앞에서 바꾼 것을 반영해 나감)
-  let dailySum = active.reduce((a, c) => a + (c.daily_budget ?? 0), 0)
+  let dailySum = active.reduce((a, c) => a + (c.daily_budget ?? c.other_daily ?? 0), 0)
   const daysLeft = daysLeftInMonth(today)
   const scaleUps: { c: MetaCampaign; m: Metrics; why: string; score: number }[] = []
 
@@ -99,7 +100,7 @@ export function judge(today: string, campaigns: MetaCampaign[], days: InsightDay
       pause = `클릭당 비용 ${won(m.cpc)}이 계정 평균 ${won(aCpc)}의 1.5배를 넘고 클릭률 ${m.ctr.toFixed(2)}%도 평균 ${aCtr.toFixed(2)}%보다 낮습니다.`
     if (pause) {
       out.push({ campaign_id: c.id, campaign_name: c.name, kind: 'pause', from_budget: c.daily_budget, to_budget: null, reason: pause, metrics: { ...m, base_cpl: acct.leads ? acct.spend / acct.leads : null, base_cpc: aCpc } })
-      dailySum -= c.daily_budget ?? 0
+      dailySum -= c.daily_budget ?? c.other_daily ?? 0
       continue
     }
     if (c.daily_budget == null || c.daily_budget <= 0) continue // 예산이 광고 세트 쪽에 있는 캠페인은 예산을 바꾸지 않음
@@ -133,10 +134,10 @@ export function judge(today: string, campaigns: MetaCampaign[], days: InsightDay
   return out.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))
 }
 
-/** 실행해도 되나: 긴급 정지 · 모드 · (승인 모드면) 대표 승인 */
-export function canExecute(s: Pick<AutopilotSettings, 'mode' | 'kill_switch'>, approved: boolean): boolean {
+/** 실행해도 되나: 긴급 정지 · 모드 · 대표 승인. 돈이 더 나가는 일(예산 늘림)은 자동 모드에서도 승인이 있어야 함 (2026-12-22 대표 '광고 자금 집행은 최종 승인을 받은 후 하도록해') */
+export function canExecute(s: Pick<AutopilotSettings, 'mode' | 'kill_switch'>, approved: boolean, kind: ActionKind): boolean {
   if (s.kill_switch) return false
-  if (s.mode === 'auto') return true
+  if (s.mode === 'auto') return approved || kind !== 'scale_up'
   if (s.mode === 'approve') return approved
   return false
 }
