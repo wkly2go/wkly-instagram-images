@@ -1,0 +1,28 @@
+/* 예산 대비 실적 (프로젝트 재무 칸) — 평평한 표 · 옆으로 밀지 않음 · 좁으면 칸을 이름 아래 줄로 내림 */
+.ba { container-type: inline-size; margin-top: 10px; border-top: 1px solid var(--v8-line); padding-top: 8px; }
+.ba-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; width: 100%; padding: 2px 0; border: 0; background: none; text-align: left; cursor: pointer; color: inherit; font: inherit; }
+.ba-sum { display: flex; flex-wrap: wrap; gap: 2px 10px; flex: 1 1 0; min-width: 0; }
+.ba-sum > span, .ba-fold { white-space: nowrap; }
+.ba-table { margin-top: 6px; table-layout: auto; }
+.ba-table th { white-space: nowrap; }
+.ba-table td.num { white-space: nowrap; }
+.ba-name > span { display: block; }
+.ba-name > .ba-in { display: none; }
+.ba-in { flex-wrap: wrap; gap: 0 8px; }
+.ba-in > span { white-space: nowrap; }
+.ba-in .ba-in-a { display: none; }
+.ba-total td { border-top: 1px solid var(--fx-stroke-strong); font-weight: 600; }
+.ba-note { display: block; margin-top: 6px; }
+
+/* 휴대폰(640px 이하)은 공통 규칙대로 위아래 카드(lib/stackTables) — 칸을 숨기지 않음 */
+@media (min-width: 641px) {
+  @container (max-width: 860px) {
+    .ba-table .ba-c { display: none; }
+    .ba-table .ba-in { display: flex; }
+  }
+  @container (max-width: 520px) {
+    .ba-table .ba-a { display: none; }
+    .ba-in .ba-in-a { display: inline; }
+    .ba-table th, .ba-table td { padding-left: 4px; padding-right: 4px; }
+  }
+}
