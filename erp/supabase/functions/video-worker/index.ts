@@ -29,10 +29,11 @@ async function makePlan(admin: SupabaseClient, jobId: string, rawClips: unknown)
 
   const { data: job, error } = await admin.from('video_edit_jobs').select('title,template,instructions,target_seconds,parent_id').eq('id', jobId).single()
   if (error || !job) return json({ error: '요청을 찾지 못했습니다.' }, 404)
-  let parentSegments: unknown
+  let parentPlan: unknown
   if (job.parent_id) {
     const { data: parent } = await admin.from('video_edit_jobs').select('plan').eq('id', job.parent_id).maybeSingle()
-    parentSegments = (parent?.plan as { segments?: unknown } | null)?.segments
+    const p = parent?.plan as { title?: string; place?: string; blocks?: unknown; clips?: unknown } | null
+    if (p?.blocks) parentPlan = { title: p.title, place: p.place, blocks: p.blocks, clips: p.clips }
   }
 
   const content: Anthropic.Messages.ContentBlockParam[] = []
@@ -40,11 +41,11 @@ async function makePlan(admin: SupabaseClient, jobId: string, rawClips: unknown)
     content.push({ type: 'text', text: clipLine(c, i) })
     content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: c.image } })
   })
-  content.push({ type: 'text', text: planRequest({ ...job, parent_segments: parentSegments }) })
+  content.push({ type: 'text', text: planRequest({ ...job, parent_plan: parentPlan }) })
 
   try {
     const client = new Anthropic({ apiKey })
-    const res = await client.messages.create({ model: PLAN_MODEL, max_tokens: 2500, system: PLAN_SYSTEM, messages: [{ role: 'user', content }] })
+    const res = await client.messages.create({ model: PLAN_MODEL, max_tokens: 6000, system: PLAN_SYSTEM, messages: [{ role: 'user', content }] })
     const u = res.usage as { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null }
     await admin.rpc('ai_usage_record', {
       p_source: 'video-plan', p_agent: null, p_model: PLAN_MODEL, p_input: u.input_tokens ?? 0, p_output: u.output_tokens ?? 0,
