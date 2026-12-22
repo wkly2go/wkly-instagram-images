@@ -11,11 +11,9 @@ alter table public.content_reviews add column if not exists removed_at timestamp
 alter table public.content_ads add column if not exists removed_at timestamptz, add column if not exists removed_by uuid references public.profiles (id) on delete set null, add column if not exists removed_from text;
 
 -- 읽기에서 빼면 목록 · 주간 달력 · 마케팅 숫자(모두 부르는 사람 권한으로 읽음)에서 한꺼번에 빠진다
-drop policy if exists video_edit_jobs_read on public.video_edit_jobs;
-create policy video_edit_jobs_read on public.video_edit_jobs for select to authenticated
+alter policy video_edit_jobs_read on public.video_edit_jobs
   using ((select public.is_active_member()) and removed_at is null);
-drop policy if exists growth_read on public.growth_items;
-create policy growth_read on public.growth_items for select to authenticated
+alter policy growth_read on public.growth_items
   using ((select public.is_active_member()) and removed_at is null);
 
 create or replace function public.content_trash_put(p_kind text, p_id uuid)
@@ -120,3 +118,10 @@ returns void language sql security definer set search_path = '' as $$ select pub
 
 revoke all on function public.content_trash_put(text, uuid), public.content_trash_restore(text, uuid), public.content_trash_list() from public, anon;
 grant execute on function public.content_trash_put(text, uuid), public.content_trash_restore(text, uuid), public.content_trash_list() to authenticated;
+
+insert into public.usage_checks (key, area, device, who, title, steps, expect, path, since, sort) values
+  ('studio-trash', '제작실', 'PC', '모두', '영상 요청을 지우고 되돌릴 수 있는지',
+   E'''제작'' › ''촬영 영상 편집''의 요청 기록에서 필요 없는 요청의 휴지통을 누르고 ''확인''을 누릅니다.\n위의 ''지운 자료''를 누릅니다.\n그 요청의 ''되돌리기''를 누릅니다.',
+   '지우면 목록에서 사라지고, 되돌리면 다시 보입니다. 드라이브 파일은 그대로 있습니다.', '/review', '2026-12-23', 1260)
+on conflict (key) do update set area = excluded.area, device = excluded.device, who = excluded.who, title = excluded.title,
+  steps = excluded.steps, expect = excluded.expect, path = excluded.path, since = excluded.since, sort = excluded.sort;

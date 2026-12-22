@@ -13,9 +13,11 @@ import { StudioEditor } from './StudioEditor'
 import './Studio.css'
 
 const Texts = lazy(() => import('../GrowthWorkspace').then(m => ({ default: () => <m.GrowthWorkspace kind="content" embedded /> })))
+const Interviews = lazy(() => import('./InterviewDesk').then(m => ({ default: m.InterviewDesk })))
+const InterviewEdit = lazy(() => import('./InterviewEditor').then(m => ({ default: m.InterviewEditor })))
 const Videos = lazy(() => import('../VideoEdits').then(m => ({ default: m.VideoEdits })))
-type Kind = 'six' | 'text' | 'video'
-const REST: { key: Kind; label: string }[] = [{ key: 'text', label: '글' }, { key: 'video', label: '촬영 영상 편집' }]
+type Kind = 'six' | 'text' | 'interview' | 'video'
+const REST: { key: Kind; label: string }[] = [{ key: 'text', label: '글' }, { key: 'interview', label: '인터뷰 기사' }, { key: 'video', label: '촬영 영상 편집' }]
 
 export const stateOf = (item: Pick<StudioRow, 'review_id'>, reviews: Review[]): { text: string; tone: Tone } => {
   const r = reviews.find(x => x.id === item.review_id)
@@ -29,13 +31,15 @@ export default function StudioMake({ reviews, onUpload }: { reviews: Review[]; o
   const kinds = DESIGN_OPEN ? [{ key: 'six' as Kind, label: '캐러셀과 릴스' }, ...REST] : cards ? [...REST, { key: 'six' as Kind, label: '새 디자인 (확정 전)' }] : REST
   const edit = cards ? query.get('edit') : null
   const kind = kinds.find(k => k.key === (query.get('edit') ? 'six' : query.get('m')))?.key ?? kinds[0].key
+  const iv = kind === 'interview' ? query.get('iv') : null
+  if (iv) return <Suspense fallback={<Empty>불러오는 중</Empty>}><InterviewEdit key={iv} id={iv} reviews={reviews} /></Suspense>
   if (edit) return <StudioEditor key={edit} id={edit} reviews={reviews} />
   return (
     <div className="st">
       <ViewTabs label="만들 것" active={kind} onPick={k => navigate(`/review?m=${k}`)} items={kinds} />
-      {!DESIGN_OPEN && (kind === 'six' ? <p className="st-note">대표가 디자인을 확정하기 전이라 팀원에게는 보이지 않고, 검수로 보낼 수 없습니다.</p>
+      {!DESIGN_OPEN && kind !== 'interview' && (kind === 'six' ? <p className="st-note">대표가 디자인을 확정하기 전이라 팀원에게는 보이지 않고, 검수로 보낼 수 없습니다.</p>
         : <p className="st-note">캐러셀과 릴스는 지금 인스타그램에 올라가는 디자인으로 만들어 완성본으로 올려 주세요. <Button kind="outline" size="sm" onClick={onUpload}><Upload size={13} /> 완성본 올리기</Button></p>)}
-      {kind === 'six' ? <Week reviews={reviews} /> : <Suspense fallback={<Empty>불러오는 중</Empty>}>{kind === 'text' ? <Texts /> : <Videos />}</Suspense>}
+      {kind === 'six' ? <Week reviews={reviews} /> : <Suspense fallback={<Empty>불러오는 중</Empty>}>{kind === 'text' ? <Texts /> : kind === 'interview' ? <Interviews reviews={reviews} /> : <Videos />}</Suspense>}
     </div>
   )
 }
