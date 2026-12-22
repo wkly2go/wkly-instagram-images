@@ -483,7 +483,7 @@ function seed(): Store {
   const notifications = [
     nt(U.admin, '일일 보고', `일일 보고 도착 · ${y.slice(5).replace('-', '/')} 프로젝트 일일 보고`, 'WKLY 총괄 · 확인이 필요해요', '/approvals', [0, '08:30']),
     nt(U.admin, '할 일', '새 할 일 배정 · 플랜트 하우스 협업 제안 메일', 'WKLY 총괄이 리서치에서 만들어 배정했어요', '/projects?view=mine', [0, '08:31']),
-    nt(U.admin, '승인', '승인 요청 · 촬영 소품 구매', '이도윤 · 128,000원', '/approvals', [0, '09:44']),
+    nt(U.admin, '승인', '승인 요청 · 촬영 소품 구매', '이도윤 · 128,000원', `/approvals?id=${approvals.find(a => a.title === '촬영 소품 구매')?.id ?? ''}`, [0, '09:44']),
     nt(U.doyun, '할 일', '새 할 일 배정 · 인플루언서 리스트 정리', 'WKLY 총괄이 배정했어요', '/projects?view=mine', [-3, '08:30']),
     nt(U.haneul, '승인', '반려됨 · 그린테이블 견적 조정 요청', '금액 근거 자료 첨부 후 다시 요청해 주세요.', '/approvals?view=mine', [-3, '16:00'], true),
   ]
@@ -1398,8 +1398,8 @@ export function createDemoApi(): Api {
       logActivity(row.id, self, '요청', null)
       const kind: NotificationKind = row.kind === '일일 보고' ? '일일 보고' : '승인'
       const title = `${row.kind === '일일 보고' ? '일일 보고 도착' : '승인 요청'} · ${row.title}`
-      if (approver) notify(approver, kind, title, nameOf(self), '/approvals')
-      else for (const p of adminsExcept(self)) notify(p.id, kind, title, nameOf(self), '/approvals')
+      if (approver) notify(approver, kind, title, nameOf(self), `/approvals?id=${row.id}`)
+      else for (const p of adminsExcept(self)) notify(p.id, kind, title, nameOf(self), `/approvals?id=${row.id}`)
       // 서버 approvals_card 와 같게: 프로젝트 결재는 그 프로젝트 방에 카드로
       const projId = row.kind === '프로젝트' ? row.target_id : (row.payload?.project_id as string | undefined)
       const projRoom = projId ? store.chat_rooms.find(r => r.project_id === projId && !r.members && !r.is_archived) : undefined

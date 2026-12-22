@@ -1,0 +1,16 @@
+/* 활동 받은함 (채팅 › 활동) — 줄마다 종류 · 제목 · 시각 / 본문 / 단추 */
+.inbox:focus { outline: none; }
+.inbox .chat-head .chips { flex-wrap: wrap; row-gap: 4px; }
+.inbox .chat-head .chip { white-space: nowrap; }
+.inbox-keys { color: var(--v9-ink); }
+.inbox-row { flex-direction: column; gap: 4px; align-items: stretch; flex: none; }
+.inbox-row.cur { border-color: var(--v9-ink); outline: 1px solid var(--v9-ink); outline-offset: -2px; }
+.inbox-top { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
+.inbox-title { flex: 1; min-width: 0; }
+.inbox-kind { color: var(--v9-ink); }
+.inbox-acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
+.inbox-acts .btn { white-space: nowrap; }
+.inbox-acts .btn svg { vertical-align: -2px; }
+@media (hover: none) {
+  .inbox-keys { display: none; }
+}
