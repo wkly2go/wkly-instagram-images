@@ -16,8 +16,11 @@
 //                        를 찾거나 만들고 그곳 이어 올리기 주소 (빈칸 · 풀어쓴 한글이 달라도 같은 폴더로 봄)
 //    mode 'docs_done'  : 올린 파일이 그 프로젝트 폴더 01.협의자료 안인지 확인하고 드라이브 색인에 '예전 파일'로 적음
 //                        (화면에 바로 보이고 · 5분 동기화가 우리 팀이 낸 자료를 수신방 '수신 자료'로 올리지 않게)
+//  - 2026-12-21 회의 녹음 (대표 '회의록 작성을 위한 저장 기능과 녹음 기능' · 화이트보드 '회의 녹음')
+//    mode 'meeting'    : 프로젝트 폴더 / 01.협의자료 / 03.회의록 / <YYMMDD>_회의 를 찾거나 만들고 그곳 이어 올리기 주소
+//                        (녹음 · 받아쓴 글만 · 새 폴더 · 새 파일만) · 올린 뒤 기록은 'docs_done' 그대로(03.회의록 도 받음)
 import { canonical } from '../field-photos-move/rules.ts'
-import { CONTRACT_DIR, SENT_DIR, SUBMIT_KINDS, TALK_DIR, folderKey, kstDay, submitDirs, type SubmitKind } from './submitDocs.ts'
+import { CONTRACT_DIR, MEETING_DIR, SENT_DIR, SUBMIT_KINDS, TALK_DIR, folderKey, kstDay, meetingDirs, meetingFileOk, submitDirs, type SubmitKind } from './submitDocs.ts'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
 
 const cors = {
@@ -220,6 +223,31 @@ Deno.serve(async req => {
       return json({ error: e instanceof Error ? e.message : '제출 · 계약 자료 폴더 준비 실패' }, 500)
     }
   }
+  // ── 회의 녹음 · 받아쓴 글 → 프로젝트 드라이브 01.협의자료/03.회의록/<YYMMDD>_회의
+  if (b.mode === 'meeting') {
+    try {
+      if (!b.project_id || !b.name || typeof b.size !== 'number') return json({ error: '파일 정보가 없습니다.' }, 400)
+      if (!meetingFileOk(b.mime ?? '')) return json({ error: '녹음 · 받아쓴 글만 올릴 수 있습니다.' }, 400)
+      const p = await project(b.project_id)
+      if (!p) return json({ error: '프로젝트를 찾지 못했습니다.' }, 404)
+      const root = rootOf(p)
+      if (!root) return json({ error: 'no_folder' }, 409)
+      const day = /^\d{8}$/.test(b.day ?? '') ? b.day! : kstDay()
+      const token = await accessToken()
+      let at = root
+      const names: string[] = []
+      for (const n of meetingDirs(day)) {
+        const f = await childLoose(token, n, at)
+        at = f.id
+        names.push(f.name)
+      }
+      const url = await session(token, origin, { name: b.name, mime: b.mime, size: b.size }, at)
+      if (!url) return json({ error: '올리기 주소를 받지 못했습니다.' }, 502)
+      return json({ url, folder_id: at, path: names.join('/') })
+    } catch (e) {
+      return json({ error: e instanceof Error ? e.message : '회의록 폴더 준비 실패' }, 500)
+    }
+  }
   if (b.mode === 'docs_done') {
     try {
       if (!b.project_id || !b.file_id || !b.folder_id) return json({ error: '올린 파일 정보가 없습니다.' }, 400)
@@ -242,7 +270,7 @@ Deno.serve(async req => {
         cur = up.parent
       }
       const keys = names.map(folderKey)
-      if (cur !== root || keys[0] !== folderKey(TALK_DIR) || (keys[1] !== folderKey(CONTRACT_DIR) && keys[1] !== folderKey(SENT_DIR)))
+      if (cur !== root || keys[0] !== folderKey(TALK_DIR) || (keys[1] !== folderKey(CONTRACT_DIR) && keys[1] !== folderKey(SENT_DIR) && keys[1] !== folderKey(MEETING_DIR)))
         return json({ error: '제출 · 계약 자료 자리에 올린 파일이 아닙니다.' }, 403)
       const now = new Date().toISOString()
       const row = {

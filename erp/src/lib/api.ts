@@ -692,6 +692,8 @@ export interface Api extends SalesStrategyApi, SalesApi, GrowthApi, SalesReportA
   submitDocStart(projectId: string, kind: string, f: { name: string; mime: string; size: number; day: string }): Promise<{ url: string; folder_id: string; path: string } | null>
   /** 올린 파일을 드라이브 색인에 적음 (화면에 바로 · 수신방 '수신 자료'로 안 올라감) */
   submitDocDone(projectId: string, f: { file_id: string; folder_id: string }): Promise<DriveIndexFile | null>
+  /** 회의 녹음 · 받아쓴 글 (2026-12-21 화이트보드 '회의 녹음'): 프로젝트 드라이브 01.협의자료/03.회의록/<YYMMDD>_회의 이어 올리기 주소 · 폴더가 없으면 null · 올린 뒤 submitDocDone 으로 기록 */
+  meetingUploadStart(projectId: string, f: { name: string; mime: string; size: number; day: string }): Promise<{ url: string; folder_id: string; path: string } | null>
   saveFieldUpload(row: Pick<FieldUpload, 'shot_on' | 'place' | 'memo' | 'project_id' | 'folder_id' | 'folder_url' | 'files'> & { in_project?: boolean }): Promise<FieldUpload>
   gmailStatus(): Promise<{ connected: boolean; synced_at?: string; fetched?: number; saved?: number; failed?: number; pending?: boolean; backfill_pending?: boolean; refresh_pending?: boolean } | null>
   /** 프로젝트 메일 새로고침: 회사 메일함 최근 2일 바로 받기 (팀원 누구나 · 1분에 한 번) */

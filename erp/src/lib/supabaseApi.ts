@@ -1813,6 +1813,16 @@ export function createSupabaseApi(url: string, key: string): Api {
       }
       return { url: d.url, folder_id: d.folder_id, path: d.path ?? '' }
     },
+    async meetingUploadStart(projectId, f) {
+      const { data, error } = await sb.functions.invoke('drive-upload', { body: { mode: 'meeting', project_id: projectId, ...f, origin: window.location.origin } })
+      const d = data as { url?: string; folder_id?: string; path?: string; error?: string } | null
+      if (error || !d?.url || !d.folder_id) {
+        const body = error && 'context' in error ? ((await (error.context as Response).clone().json().catch(() => null)) as { error?: string } | null) : d
+        if (body?.error === 'no_folder') return null
+        throw new ApiError(body?.error ?? '회의록 폴더 준비에 실패했습니다.')
+      }
+      return { url: d.url, folder_id: d.folder_id, path: d.path ?? '' }
+    },
     async submitDocDone(projectId, f) {
       const { data, error } = await sb.functions.invoke('drive-upload', { body: { mode: 'docs_done', project_id: projectId, ...f } })
       const d = data as { file?: DriveIndexFile; error?: string } | null
