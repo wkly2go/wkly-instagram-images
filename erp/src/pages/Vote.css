@@ -1,0 +1,71 @@
+/* 팀 투표 (2026-12-22) — 회색 토큰만 · 줄 하나에 후보 하나 · 넓으면 두 줄로 나란히 */
+.vote { container-type: inline-size; container-name: vote; display: flex; flex-direction: column; gap: 14px; max-width: 880px; font-size: var(--fs-body); }
+.vote-back { align-self: flex-start; }
+.vote p { margin: 0; }
+.vote-sub { color: var(--tx-sub); }
+.vote-sub > span { white-space: nowrap; }
+.vote-head { display: flex; align-items: center; gap: 16px; }
+.vote-head > img { flex: none; width: 120px; height: 120px; object-fit: contain; border-radius: 3px; }
+.vote-head > div { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.vote-head h1 { margin: 0; font-size: var(--fs-title); font-weight: 700; color: var(--tx-title); }
+
+.vote-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.vote-list > li { min-width: 0; }
+.vote-opt, .vote-res { width: 100%; min-height: 64px; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); color: var(--tx-body); font: inherit; text-align: left; }
+.vote-opt { height: 100%; cursor: pointer; }
+.vote-opt.on { border-color: var(--ink-strong); background: var(--v9-accent-tint); outline: 1px solid var(--ink-strong); outline-offset: -2px; }
+.vote-opt:disabled:not(.on) { cursor: default; color: var(--tx-sub); }
+.vote-opt:focus-visible { outline: 2px solid var(--ink-strong); outline-offset: 1px; }
+.vote :is(.vote-opt, .vote-res, .vote-edit li) > img { flex: none; width: 56px; height: 56px; object-fit: contain; }
+.vote-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.vote-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+.vote-name b { font-size: var(--fs-sub); font-weight: 600; color: var(--tx-title); }
+.vote-name span, .vote-note { color: var(--tx-sub); }
+.vote-name .vote-mine { color: var(--tx-title); font-weight: 600; white-space: nowrap; }
+.vote-mark { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border: 1px solid var(--fx-stroke-strong); border-radius: 3px; background: var(--nm-face); }
+.vote-opt.on .vote-mark { background: var(--ink-strong); border-color: var(--ink-strong); color: var(--nm-face); }
+
+.vote-res { flex-wrap: wrap; gap: 6px 12px; box-sizing: border-box; }
+ol.vote-list { grid-template-columns: minmax(0, 1fr); }
+.vote-res.top { border-color: var(--ink-strong); }
+.vote-n { flex: none; white-space: nowrap; font-weight: 600; color: var(--tx-title); font-variant-numeric: tabular-nums; }
+.vote-gauge { flex: 0 0 100%; height: 6px; background: var(--nm-flat); }
+.vote-gauge i { display: block; height: 100%; background: var(--ink-mid); }
+.vote-res.top .vote-gauge i { background: var(--ink-strong); }
+
+.vote-add { align-self: flex-start; }
+.vote-bar { position: sticky; bottom: 0; display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--fx-stroke-strong); border-radius: 3px; background: var(--nm-face); }
+.vote-bar > span { flex: 1; min-width: 0; }
+.vote-bar b { white-space: nowrap; }
+.vote-bar .btn { flex: none; white-space: nowrap; min-height: 40px; }
+
+.vote-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 10px; padding: 12px; border: 1px solid var(--fx-stroke); border-radius: 3px; width: 100%; box-sizing: border-box; }
+.vote-form label { display: flex; flex-direction: column; gap: 3px; min-width: 0; color: var(--tx-sub); }
+.vote-form :is(.input, .select) { width: 100%; min-width: 0; }
+.vote-form .wide { grid-column: 1 / -1; }
+.vote-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.vote-admin { border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); padding: 10px 12px; }
+.vote-admin > summary { cursor: pointer; font-size: var(--fs-sub); font-weight: 600; color: var(--tx-title); }
+.vote-admin > * + * { margin-top: 10px; }
+.vote-admin-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.vote-img { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.vote-img > img { width: 44px; height: 44px; object-fit: contain; }
+.vote-img label { position: relative; cursor: pointer; }
+.vote-img input[type="file"] { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; font-size: 0; }
+.vote-edit { list-style: none; margin: 0; padding: 0; }
+.vote-edit li { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--fx-stroke); }
+.vote-edit li.off .vote-text { opacity: .55; text-decoration: line-through; }
+.vote-edit .vote-btns { flex: none; }
+.vote-open { padding-top: 10px; border-top: 1px solid var(--fx-stroke); }
+.vote-open label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.vote-open input[type="date"] { width: 150px; }
+
+@container vote (max-width: 600px) {
+  .vote-list, .vote-form { grid-template-columns: minmax(0, 1fr); }
+  .vote-head > img { width: 88px; height: 88px; }
+}
+@media (pointer: coarse) { .vote .btn { min-height: 44px; } .vote-notify { min-height: 44px; } }
+/* 휴대폰: 아래 메뉴 위에 붙고, 떠 있는 비서 단추가 '투표하기'를 가리지 않게 오른쪽을 비움 */
+@media (max-width: 760px) { .vote-bar { flex-wrap: wrap; padding-right: 72px; } }
+@media (pointer: coarse) and (max-width: 640px) { .vote-bar { bottom: calc(70px + env(safe-area-inset-bottom)); } }

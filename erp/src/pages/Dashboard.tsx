@@ -9,6 +9,7 @@ import { Link } from '../lib/router'
 import { DIVISIONS, type ApprovalSummary, type LeaveRecord, type Project, type Task, type WorkPlan } from '../lib/types'
 import { Shell } from '../components/Shell'
 import { PhonePushLine } from '../components/PushSetup'
+import { PollLine } from '../components/PollLine'
 import { SectionHead } from '../components/ui'
 import './Dashboard.css'
 
@@ -50,6 +51,7 @@ export default function Dashboard() {
     <Shell active="home">
       <div className="dash dash-one dash-paper" data-no-fold>
         <PhonePushLine />
+        <PollLine />
         <header className="dash-head">
           <div>
             <h1>{me.name}님, {hello}</h1>
