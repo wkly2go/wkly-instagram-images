@@ -1,7 +1,7 @@
 // 영상 편집 요청 (2026-11-27 대표 지시 '인트라넷에서 명령을 내려 완성 · 폰으로도 사용 가능 · 완전 자동')
 // 광고·콘텐츠 › 콘텐츠·배포 › 영상 편집 (팀원 모두)
 // ① 드라이브 촬영 폴더와 틀을 골라 요청 (영상은 올리지 않음) ② 항상 켜 둔 맥이 편집 ③ 완성본은 드라이브 '편집본' 폴더 + 여기서 미리보기 · 내려받기
-// 2026-12-23 대표 '릴스 퀄리티가 너무 낮아' → 대사 · AI 목소리 · 음악 · 기존 인스타 릴스 모양 제목 (tools/video-worker/reel)
+// 2026-12-23 대표 '릴스 퀄리티가 너무 낮아' → 대사 · AI 목소리 · 기존 인스타 릴스 모양 제목 (tools/video-worker/reel)
 // 2026-12-23 대표 '시작멘트 · 브랜드 소개 · 공간소개 · 마지막멘트' → 순서를 고정하고, 만들기 전에 멘트를 보고 고친다 (끌 수 있음)
 // 2026-12-23 대표 '공간소개 릴스는 왓츠 아이템' → 표지도 함께 만든다 (reel/cover.py)
 import { useEffect, useMemo, useState } from 'react'
@@ -127,7 +127,7 @@ export function VideoEdits() {
         </label>
 
         <label className="ve-check"><input type="checkbox" checked={form.review_script} onChange={e => setForm({ ...form, review_script: e.target.checked })} /> 만들기 전에 멘트를 먼저 보고 고치기</label>
-        <div><SaveTemplate label="이 설정을 템플릿으로 저장" hint="구성, 길이, 지시, 멘트 먼저 보기를 저장합니다. 제목과 촬영 폴더는 담지 않습니다. 기간이나 장소처럼 이번에만 쓰는 내용은 지시에서 빼고 저장해 주세요." make={name => ({ kind: 'reel', series: null, name, body: reelBody(form) })} /></div>
+        <div><SaveTemplate kind="reel" series={null} label="이 설정을 템플릿으로 저장" hint="구성, 길이, 지시, 멘트 먼저 보기를 저장합니다. 제목과 촬영 폴더는 담지 않습니다. 기간이나 장소처럼 이번에만 쓰는 내용은 지시에서 빼고 저장해 주세요." make={name => ({ kind: 'reel', series: null, name, body: reelBody(form) })} /></div>
 
         <div className="ve-actions">
           <Button kind="blue" disabled={busy || !!problem} onClick={() => void submit()}><Clapperboard size={14} /> {busy ? '요청 중…' : '편집 요청'}</Button>

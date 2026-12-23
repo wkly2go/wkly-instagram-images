@@ -10,6 +10,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 W, H, FPS = 1080, 1920, 30
 YELLOW, WHITE, BLACK = (255, 255, 0), (255, 255, 255), (0, 0, 0)
+INK = WHITE   # 영상 위에 얹는 글(제목 · 이름 · 안내 · 자막)은 모두 이 한 가지 색 (2026-12-23 대표 '한가지 색으로 통일해'). 노랑은 아래 띠와 끝 화면에만
 HERE = Path(__file__).resolve().parent
 FONTS = [HERE / 'fonts', HERE.parents[2] / 'public/fonts/board', HERE]
 
@@ -197,13 +198,13 @@ def white(mask):
 
 
 class Lines:
-    """왼쪽에 맞춘 노란 글 몇 줄 (첫 화면의 제목 · 볼거리 이름 · 마지막 화면의 안내). 천천히 나타났다 사라진다"""
+    """왼쪽에 맞춘 글 몇 줄 (첫 화면의 제목 · 볼거리 이름 · 마지막 화면의 안내). 천천히 나타났다 사라진다"""
 
     def __init__(self, rows, y, start, end):
         """rows: [(글, 글꼴)]"""
         self.start, self.end, self.rows, top, wide = start, end, [], y, 0
         for text, face in rows:
-            art = shaded(text, face, YELLOW)
+            art = shaded(text, face, INK)
             self.rows.append((art, 58 + art.shape[1] / 2, y + face.size * .65))
             wide = max(wide, face.getlength(text))
             y += round(face.size * 1.3)

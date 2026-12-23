@@ -70,25 +70,58 @@ function newPage(key: ClassicKey, kind: string, used: string[]): string[] {
   let last = Math.max(0, ...used.map(s => Number(s.slice(1)) || 0))
   return [kind, k.slots.map(() => `c${++last}`).join(','), ...k.texts.map(x => x.start ?? x.options?.[0] ?? '')]
 }
+/** 처음부터 있는 템플릿 (2026-12-23 대표 '여러가지 템플릿을 저장해서 제작하는 방식도 좋은거 같아'). 디자인은 네 가지 그대로이고 장 구성만 다름 */
+const reps = (kind: string, n: number) => Array<string>(n).fill(kind)
+export const STARTERS: { id: string; series: ClassicKey; name: string; kinds?: string[]; region?: string }[] = [
+  { id: 'interview', series: 'interview', name: '인터뷰 기본' },
+  { id: 'interview-short', series: 'interview', name: '인터뷰 짧게', kinds: ['cover', ...reps('photo', 2), ...reps('qa', 2), 'end'] },
+  { id: 'interview-photo', series: 'interview', name: '인터뷰 사진 많이', kinds: ['cover', ...reps('photo', 7), 'qa', 'end'] },
+  { id: 'tour', series: 'tour', name: '성수 5곳', region: '성수' },
+  { id: 'tour-yeouido', series: 'tour', name: '여의도 5곳', region: '여의도' },
+  { id: 'tour-hongdae', series: 'tour', name: '홍대 5곳', region: '홍대' },
+  { id: 'tour-short', series: 'tour', name: '3곳 짧게', kinds: ['map', ...reps('popup', 3), 'end'] },
+  { id: 'tour-crowd', series: 'tour', name: '혼잡도와 7곳', kinds: ['map', 'crowd', ...reps('popup', 7), 'end'] },
+  { id: 'venue', series: 'venue', name: '공간 대관 기본' },
+  { id: 'trend', series: 'trend', name: '트렌드 기본' },
+  { id: 'trend-short', series: 'trend', name: '트렌드 짧게', kinds: ['cover', 'wide', ...reps('tall', 2), 'insight', 'end'] },
+  { id: 'trend-cases', series: 'trend', name: '트렌드 사례 모음', kinds: ['cover', ...reps('tall', 6), 'insight', 'end'] },
+]
+export function starterDoc(s: (typeof STARTERS)[number], today: string): StudioDoc {
+  const doc = classicDoc(s.series, today, s.kinds)
+  if (s.region) doc.pages[0][2] = s.region
+  return doc
+}
 const usedSlots = (d: StudioDoc) => d.pages.flatMap(p => (p[1] ? p[1].split(',') : []))
 
-export function classicDoc(key: ClassicKey, today: string): StudioDoc {
+export function classicDoc(key: ClassicKey, today: string, kinds = START[key]): StudioDoc {
   const doc: StudioDoc = { classic: true, pages: [], info: SHARED[key].map(() => ''), lead: '', caption: null, photos: {}, adjust: {} }
   if (key === 'trend') doc.info = [today.slice(2).replaceAll('-', '. ')]
-  for (const kind of START[key]) doc.pages.push(newPage(key, kind, usedSlots(doc)))
+  for (const kind of kinds) doc.pages.push(newPage(key, kind, usedSlots(doc)))
   // 인터뷰 사진 장은 지금 게시물처럼 제목이 아래 · 위로 번갈아
-  if (key === 'interview') doc.pages.filter(p => p[0] === 'photo').forEach((p, i) => { p[5] = i === 1 || i === 2 ? '위' : '아래' })
+  if (key === 'interview') doc.pages.filter(p => p[0] === 'photo').forEach((p, i) => { p[5] = i % 4 === 1 || i % 4 === 2 ? '위' : '아래' })
   return doc
 }
 
-/** 템플릿으로 저장할 모양: 장 구성과 제목 자리만. 사진은 늘 빼고, 글은 words 일 때만 담음 */
-export function templateDoc(key: ClassicKey, d: StudioDoc, words: boolean): StudioDoc {
-  const pages = d.pages.map(p => [p[0], p[1], ...(KINDS[key][p[0]]?.texts ?? []).map((x, i) => (words || x.options ? p[i + 2] ?? '' : x.start ?? ''))])
-  return { classic: true, pages, info: SHARED[key].map((_, i) => (words ? d.info?.[i] ?? '' : '')), lead: words ? d.lead : '', caption: words ? d.caption : null, photos: {}, adjust: {} }
+// ── 고정한 글: 템플릿으로 만든 콘텐츠마다 똑같이 들어가는 글 칸 ('장.칸' 또는 함께 쓰는 글 'i.번호')
+export const fixKey = (at: Field['at']) => (at[0] === 'info' ? `i.${at[1]}` : `${at[1]}.${at[2]}`)
+export const unfix = (d: StudioDoc, key: string): StudioDoc => ({ ...d, fixed: d.fixed?.filter(k => k !== key) })
+/** 장을 더하거나 빼거나 옮기면 고정한 칸의 장 번호도 따라감. to 가 null 이면 빠진 장 */
+const refix = (d: StudioDoc, to: (n: number) => number | null): Pick<StudioDoc, 'fixed'> => (d.fixed ? { fixed: d.fixed.flatMap(k => { const [n, c] = k.split('.'); if (n === 'i') return [k]; const at = to(Number(n)); return at === null ? [] : [`${at}.${c}`] }) } : {})
+
+/** 템플릿으로 저장할 모양: 장 구성과 제목 자리, 그리고 keep 에 고른 글(고정한 글). 사진 · 게시글은 늘 뺌 */
+export function templateDoc(key: ClassicKey, d: StudioDoc, keep: string[]): StudioDoc {
+  const has = new Set(keep)
+  const pages = d.pages.map((p, n) => [p[0], p[1], ...(KINDS[key][p[0]]?.texts ?? []).map((x, i) => (x.options || has.has(`${n}.${i + 2}`) ? p[i + 2] ?? '' : x.start ?? ''))])
+  return { classic: true, pages, info: SHARED[key].map((_, i) => (has.has(`i.${i}`) ? d.info?.[i] ?? '' : '')), lead: '', caption: null, photos: {}, adjust: {}, fixed: keep }
+}
+/** 고정할지 고를 수 있는 글: 적어 둔 칸만. 만드는 날로 바뀌는 트렌드 리포트 날짜는 뺌 */
+export function fixable(key: ClassicKey, d: StudioDoc): { key: string; label: string; value: string }[] {
+  return d.pages.flatMap((_, n) => classicFields(key, d, n).filter(f => !f.options && f.value.trim() && !(key === 'trend' && f.at[0] === 'info'))
+    .map(f => ({ key: fixKey(f.at), label: `${f.at[0] === 'info' ? '함께 쓰는 글' : `${n + 1}. ${classicName(key, d, n)}`} · ${short(f.label)}`, value: f.value.trim() })))
 }
 /** 고른 템플릿으로 새 콘텐츠. 트렌드 리포트의 날짜는 오늘로 */
 export function docFromTemplate(key: ClassicKey, body: StudioDoc, today: string): StudioDoc {
-  const doc = templateDoc(key, body, true)
+  const doc: StudioDoc = { ...structuredClone(body), photos: {}, adjust: {} }
   return key === 'trend' ? { ...doc, info: classicDoc(key, today).info } : doc
 }
 
@@ -116,17 +149,17 @@ export const removable = (key: SeriesKey, d: StudioDoc, n: number) => !!d.classi
 export function addPage(key: SeriesKey, d: StudioDoc, kind: string, after: number): { doc: StudioDoc; at: number } {
   if (!isClassic(key)) return { doc: d, at: after }
   const at = Math.min(after + 1, d.pages.length - 1)
-  return { doc: { ...d, pages: [...d.pages.slice(0, at), newPage(key, kind, [...usedSlots(d), ...Object.keys(d.photos)]), ...d.pages.slice(at)] }, at }
+  return { doc: { ...d, ...refix(d, n => (n < at ? n : n + 1)), pages: [...d.pages.slice(0, at), newPage(key, kind, [...usedSlots(d), ...Object.keys(d.photos)]), ...d.pages.slice(at)] }, at }
 }
 export function removePage(d: StudioDoc, n: number): StudioDoc {
   const gone = classicSlots(d, n), keep = <T,>(x: Record<string, T>) => Object.fromEntries(Object.entries(x).filter(([k]) => !gone.includes(k.replace('pin:', ''))))
-  return { ...d, pages: d.pages.filter((_, i) => i !== n), photos: keep(d.photos), adjust: keep(d.adjust) }
+  return { ...d, ...refix(d, i => (i === n ? null : i > n ? i - 1 : i)), pages: d.pages.filter((_, i) => i !== n), photos: keep(d.photos), adjust: keep(d.adjust) }
 }
 export function movePage(key: SeriesKey, d: StudioDoc, n: number, by: -1 | 1): StudioDoc {
   if (!canMove(key, d, n, by)) return d
   const pages = [...d.pages]
   ;[pages[n], pages[n + by]] = [pages[n + by], pages[n]]
-  return { ...d, pages }
+  return { ...d, ...refix(d, i => (i === n ? n + by : i === n + by ? n : i)), pages }
 }
 export const canMove = (key: SeriesKey, d: StudioDoc, n: number, by: -1 | 1) => removable(key, d, n) && n + by > 0 && n + by < d.pages.length - 1
 
@@ -161,4 +194,4 @@ export function classicPreview(key: SeriesKey, d: StudioDoc): StudioDoc {
   const pages = d.pages.map((row, n) => { const next = [...row]; kindOf(key, d, n).texts.forEach((x, i) => { if (!x.free && !next[i + 2]?.trim()) next[i + 2] = short(x.label) }); return next })
   return { ...d, pages, info: d.info?.map((v, i) => (v.trim() || !isClassic(key) || SHARED[key][i].free ? v : short(SHARED[key][i].label))) }
 }
-const short = (s: string) => s.replace(/\s*\(.*\)$/, '')
+export const short = (s: string) => s.replace(/\s*\(.*\)$/, '')

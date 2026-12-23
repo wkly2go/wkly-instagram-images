@@ -7,7 +7,7 @@ import { friendlyError } from '../../lib/api'
 import { useAction, useApp } from '../../lib/app'
 import type { Review } from '../../lib/contentReview'
 import { useRouter } from '../../lib/router'
-import { addable, addPage, templateDoc, type ClassicKey, canMove, MAP, movePage, pinsOf, removable, removePage } from '../../lib/studio/classicModel'
+import { addable, addPage, fixable, fixKey, templateDoc, unfix, type ClassicKey, canMove, MAP, movePage, pinsOf, removable, removePage } from '../../lib/studio/classicModel'
 import { CARDS, CARRY, allSlots, autoCaption, captionOf, CUTS, fieldsOf, hasLead, isReel, missing, pageCount, pageName, seriesOf, setField, slotName, slotsOf, tourPages, usable, weekOf, type StudioDoc } from '../../lib/studio/model'
 import { addPicture, loadPictures, pageFile, PHOTO_ACCEPT, photoProblem, type Pictures } from '../../lib/studio/pictures'
 import type { StudioRow } from '../../lib/studio/studioApi'
@@ -189,7 +189,8 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
     if (next >= 0) setPin(next)
   }
 
-  const fields = fieldsOf(key, doc, page), here = slotsOf(key, doc, page)
+  const all = fieldsOf(key, doc, page), isFixed = (f: (typeof all)[number]) => !!doc.fixed?.includes(fixKey(f.at))
+  const fields = all.filter(f => !isFixed(f)), fixed = all.filter(isFixed), here = slotsOf(key, doc, page)
   const off = busy || !!work
   return (
     <div className="st st-edit-wrap" onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault() }}
@@ -239,6 +240,9 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
                 {f.options ? <select className="select" value={f.value} onChange={e => { const v = e.target.value; setDoc(d => setField(d, f.at, v)) }}>{f.options.map(o => <option key={o}>{o}</option>)}</select> : f.long ? <textarea className="input" rows={3} maxLength={f.max ?? 600} value={f.value} onChange={e => { const v = e.target.value; setDoc(d => setField(d, f.at, v)) }} /> : <input className="input" maxLength={120} value={f.value} onChange={e => { const v = e.target.value; setDoc(d => setField(d, f.at, v)) }} />}
               </label>
             ))}
+            {fixed.length > 0 && <details className="st-fixed"><summary>템플릿에서 고정한 글 {fixed.length}칸</summary>
+              {fixed.map(f => <div key={f.at.join('-')}><span><b>{f.label}</b><span>{f.value}</span></span><Button kind="outline" size="sm" disabled={off} aria-label={`${f.label} 고치기`} onClick={() => setDoc(d => unfix(d, fixKey(f.at)))}>고치기</Button></div>)}
+            </details>}
             {here.map(s => <Photo key={s} name={slotName(key, s, doc)} pic={pics[s]} adjust={doc.adjust[s] ?? [1, 0.5, 0.5]} busy={off} onPick={f => void upload([f], [s])} onAdjust={a => setDoc(d => ({ ...d, adjust: { ...d.adjust, [s]: a } }))} />)}
             {more.length > 0 && <span className="rv-more">{more.map(m => <Button key={m.kind} kind="outline" size="sm" disabled={off || count >= 20} onClick={() => { const r = addPage(key, now.current.doc, m.kind, page); setDoc(() => r.doc); setPage(r.at) }}><Plus size={13} /> {m.name} 장 넣기</Button>)}</span>}
             {empty.length > 1 && <label className="btn btn-outline btn-sm st-pick"><Images size={13} /> 빈자리 {empty.length}곳에 사진 한꺼번에 넣기<input type="file" multiple accept={PHOTO_ACCEPT} disabled={off} onChange={e => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) void upload(f, empty) }} /></label>}
@@ -261,7 +265,7 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
           </section>}
           <span className="rv-more st-foot">
             <Button kind="outline" size="sm" disabled={off} onClick={() => void copy()}><Copy size={13} /> 복사</Button>
-            {doc.classic && <SaveTemplate hint="장 순서와 제목 자리를 저장합니다. 사진은 담지 않습니다." words="적어 둔 글도 함께 저장" make={(name, words) => ({ kind: 'carousel', series: key as ClassicKey, name, body: templateDoc(key as ClassicKey, now.current.doc, words) })} />}
+            {doc.classic && <SaveTemplate kind="carousel" series={key as ClassicKey} hint="장 순서와 제목 자리, 고정할 글을 저장합니다. 사진은 담지 않습니다." texts={fixable(key as ClassicKey, doc)} picked={doc.fixed} make={(name, keep) => ({ kind: 'carousel', series: key as ClassicKey, name, body: templateDoc(key as ClassicKey, now.current.doc, keep) })} />}
             {(me.role === 'admin' || start.created_by === me.id) && <Button kind="outline" size="sm" disabled={off} onClick={() => void remove()}><Trash2 size={13} /> 지우기</Button>}
           </span>
         </div>

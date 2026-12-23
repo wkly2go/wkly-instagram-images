@@ -2,7 +2,7 @@
 // 더위클리 릴스 작업 처리기 (맥에서 늘 돌림 · 2026-11-27 · 새 편집 방식 2026-12-23)
 //  인트라넷의 '영상 편집 요청'을 1분마다 확인 → 드라이브 촬영 원본을 읽어 장면 사진을 만들고
 //  → 인트라넷 서버 함수(video-worker · Claude Console)가 이야기 · 장면 · 대사를 정하고
-//  → reel/ (파이썬)이 흔들림 · 색을 고치고 제목 · 대사 · AI 목소리 · 음악을 넣어 9:16 영상을 만든다.
+//  → reel/ (파이썬)이 흔들림 · 색을 고치고 제목 · 대사 · AI 목소리 · 마우스 포인터 · 효과음을 넣어 9:16 영상을 만든다.
 //  · 글 쓰는 AI 는 이 맥에서 부르지 않는다 (2026-11-27 대표 지시 'ai들은 모두 클로드 콘솔에'). 목소리는 이 맥에 깔린 무료 모델(V44 편집실)
 //  · 드라이브에 '온라인 전용'으로 있는 파일은 내려받고, 못 받은 파일은 숨기지 않고 화면에 적는다
 //  · 원본은 읽기만 한다. 완성본은 같은 폴더의 '편집본' 폴더에 새 파일로 둔다 (기존 파일을 고치거나 지우지 않음)
@@ -16,7 +16,7 @@ import fs from 'node:fs/promises'
 import { createReadStream, existsSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { cleanReel, MISSING_LIMIT, readLines, rematch, spread, toCover, toRender } from './reel-plan.mjs'
+import { MISSING_LIMIT, cleanReel, readLines, rematch, setPoints, spread, toCover, toRender } from './reel-plan.mjs'
 
 const run = promisify(execFile)
 const HOME = os.homedir()
@@ -108,10 +108,36 @@ async function askServer(job, clips, sheets) {
     token: TOKEN, job_id: job.id, action: 'plan',
     clips: await Promise.all(clips.map(async (c, i) => ({ name: path.basename(c.file), duration: Number(c.duration.toFixed(1)), times: sheets[i].times, image: (await fs.readFile(sheets[i].file)).toString('base64') }))),
   }
+  return await post(body, '지시서 요청')
+}
+
+async function post(body, what) {
   const res = await fetch(`${cfg.url}/functions/v1/video-worker`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: cfg.anon }, body: JSON.stringify(body), signal: AbortSignal.timeout(300000) })
   const j = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(j.error || `지시서 요청 ${res.status}`)
+  if (!res.ok) throw new Error(j.error || `${what} ${res.status}`)
   return j
+}
+
+/** 마우스 포인터가 누를 자리를 정한다 (2026-12-23 대표 '마우스 포인트를 아이템이나 공간에'). 완성본과 같은 화면을 서버의 AI 에게 보이고 물건의 자리를 받는다.
+ *  두 번 해도 못 정하면 포인터 없이 만들고 그 사실을 화면에 적는다 (엉뚱한 곳을 가리키지 않는다) */
+async function aim(job, plan, clips, voices, tmp) {
+  const file = path.join(tmp, 'aim.json')
+  let why = ''
+  try {
+    await fs.writeFile(file, JSON.stringify(toRender(plan, clips, voices)))
+    const out = await call(PYTHON, ['-m', 'reel.make', file, tmp, '--snaps'], { cwd: DIR, env: { WKLY_FFMPEG: FFMPEG, WKLY_FFPROBE: FFPROBE }, timeout: 8 * 60e3 })
+    const snaps = JSON.parse(out.trim().split('\n').pop())
+    const views = await Promise.all(snaps.map(async ({ file: f, ...s }) => ({ ...s, image: (await fs.readFile(f)).toString('base64') })))
+    for (let n = 0; n < 2; n++) {
+      const got = await post({ token: TOKEN, job_id: job.id, action: 'point', snaps: views }, '포인터 자리 요청')
+      if (got.points && setPoints(plan, got.points, snaps)) return ''
+      why = got.reason || '가리킬 물건을 찾지 못했습니다.'
+      if (!got.again) break
+    }
+  } catch (e) { why = e.message }
+  setPoints(plan, [], [])
+  log('포인터 자리 실패:', why)
+  return '마우스 포인터는 가리킬 자리를 정하지 못해 넣지 않았습니다.'
 }
 
 /** 명령을 돌리고 글을 받는다. 오래 걸리는 일이라 시간 한도를 둔다 */
@@ -159,7 +185,7 @@ async function speak(plan, tmp) {
   const python = path.join(VOICE_HOME, '.venv/bin/python')
   if (!VOICE_HOME || !existsSync(python)) return { voices: null, note: '이 맥에서 목소리 도구를 찾지 못했습니다.' }
   try {
-    const out = await call(python, [path.join(DIR, 'reel/voice_bridge.py'), VOICE_HOME], { input: JSON.stringify({ out: tmp, lines: readLines(plan) }), timeout: 8 * 60e3, env: { PATH: `${path.dirname(FFMPEG)}:${process.env.PATH}` } })
+    const out = await call(python, [path.join(DIR, 'reel/voice_bridge.py'), VOICE_HOME], { input: JSON.stringify({ out: tmp, lines: readLines(plan) }), timeout: 15 * 60e3, env: { PATH: `${path.dirname(FFMPEG)}:${process.env.PATH}` } })
     const rows = JSON.parse(out.split('\n').find(l => l.startsWith('WKLY_VOICE ')).slice(11))
     const missing = rows.filter(r => !r).length
     if (missing > rows.length / 3) return { voices: null, note: '발음이 맞게 녹음되지 않았습니다.' }
@@ -242,10 +268,11 @@ async function processJob(job) {
 
     const { voices, note } = await speak(plan, tmp)
     if (plan.voice && !voices) throw new Error(`${note} 목소리 없는 영상을 완성본으로 남기지 않고 멈췄습니다. 다시 요청해 주세요.`)
+    const missed = await aim(job, plan, clips, voices, tmp)
     const { final, preview, made } = await render(plan, clips, voices, tmp)
     const cover = await drawCover(plan, clips, tmp)
     // 화면에 보여 줄 것: 무엇을 썼고 무엇을 못 썼는지
-    Object.assign(plan, { title_caption: plan.title, clips: clips.map(c => path.basename(c.file)), segments: made.segments, clips_used: made.clips, voice: made.voice, voice_note: note, unread })
+    Object.assign(plan, { title_caption: plan.title, clips: clips.map(c => path.basename(c.file)), segments: made.segments, clips_used: made.clips, voice: made.voice, voice_note: [note, missed].filter(Boolean).join(' '), unread })
     const outDir = path.join(folderAbs, OUT_DIR)
     await fs.mkdir(outDir, { recursive: true })
     const stamp = new Date(Date.now() + 9 * 3600e3).toISOString().slice(2, 16).replace(/[-:]/g, '').replace('T', '-')

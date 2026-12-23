@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { checkClips, clipLine, creditOpen, MAX_CLIPS, parsePlan, planRequest, PLAN_MAX_TOKENS, PLAN_MODEL, PLAN_SYSTEM } from '../supabase/functions/video-worker/plan.ts'
-import { BYE } from '../tools/video-worker/reel-plan.mjs'
+import { checkClips, checkSnaps, clipLine, creditOpen, MAX_CLIPS, parsePlan, parsePoints, planRequest, PLAN_MAX_TOKENS, PLAN_MODEL, PLAN_SYSTEM, snapLine } from '../supabase/functions/video-worker/plan.ts'
+import { BYE, HELLO } from '../tools/video-worker/reel-plan.mjs'
 
 const img = '/9j/' + 'A'.repeat(200)
 const clip = (over: Record<string, unknown> = {}) => ({ name: 'IMG_0001.MOV', duration: 12.34, times: [0.8, 2.3, 3.9], image: img, ...over })
@@ -64,6 +64,43 @@ test('서버 함수: 열쇠 확인 뒤에만 AI · 사용량 기록 · 한도 �
   // 멘트 없는 영상을 완성본으로 남기지 않는다: 답을 못 읽으면 한 번 더 묻고, 그래도 안 되면 실패
   assert.match(worker, /n <= 2 && !plan/)
   assert.match(worker, /멘트 없는 영상을 완성본으로 남기지 않고 멈췄습니다/)
-  assert.match(fn, /max_tokens: PLAN_MAX_TOKENS/)
+  assert.match(fn, /'video-plan', PLAN_SYSTEM, PLAN_MAX_TOKENS/)
+  // 포인터 자리도 같은 한도 안에서, 열쇠를 확인한 뒤에만
+  assert.ok(fn.indexOf("rpc('agent_video_job_check'") < fn.indexOf("body.action === 'point'"))
+  for (const source of ['video-plan', 'video-point']) assert.ok(fn.indexOf(`closed(admin, '${source}'`) < fn.indexOf(`ask(admin, '${source}'`))
   assert.ok(PLAN_MAX_TOKENS >= 12_000)
+})
+
+test('포인터 자리: 화면을 검사하고, 픽셀로 받은 답을 화면 비율로 바꾸며 화면 밖은 뺀다', () => {
+  const snap = { block: 1, shot: 0, label: 'HYBE', say: '한자리에\n모였어요.', image: img }
+  const ok = checkSnaps([snap]) as { say: string }[]
+  assert.equal(ok[0].say, '한자리에 모였어요.')
+  assert.match(checkSnaps([]) as string, /없습니다/)
+  assert.match(checkSnaps([{ ...snap, image: 'x' }]) as string, /형식/)
+  assert.match(checkSnaps([{ ...snap, shot: -1 }]) as string, /번호/)
+  assert.match(snapLine(snap), /block 1 · 컷 shot 0/)
+  assert.deepEqual(parsePoints('{"points":[{"block":1,"shot":0,"what":"간판","x":270,"y":480},{"block":2,"shot":0,"x":900,"y":480},{"block":3,"shot":0}]}'), [{ block: 1, shot: 0, x: 0.5, y: 0.5 }])
+  assert.deepEqual(parsePoints('{"points":[]}'), [])
+  assert.equal(parsePoints('모르겠어요'), null)
+})
+
+test('릴스에 배경음악을 넣지 않는다 (2026-12-23 대표)', () => {
+  assert.doesNotMatch(PLAN_SYSTEM, /"music"/)
+  const sound = readFileSync(new URL('../tools/video-worker/reel/sound.py', import.meta.url), 'utf8')
+  assert.doesNotMatch(sound, /def music/)
+})
+
+test('릴스 멘트: 팝업 소개와 공간 설명이 들어가고 처지는 말로 끝내지 않는다 (2026-12-23 대표)', () => {
+  assert.match(PLAN_SYSTEM, /- brand: 이 팝업이 어떤 팝업인지 소개한다/)
+  assert.match(PLAN_SYSTEM, /- space 첫 번째: 공간을 설명한다/)
+  assert.match(PLAN_SYSTEM, /어느 한 문장도 가라앉거나/)
+})
+
+test('목소리: 여는 멘트는 과장하지 않고 한 번에 읽고, 처진 문장은 다시 녹음한다 (2026-12-23 대표)', () => {
+  const read = (f: string) => readFileSync(new URL(`../tools/video-worker/reel/${f}`, import.meta.url), 'utf8')
+  assert.ok(read('voice_cut.py').includes(`HELLO = '${HELLO}'`))
+  assert.doesNotMatch(read('voice_cut.py') + read('voice_bridge.py'), /SHOUT/)
+  // 화면 글자는 한 가지 색
+  for (const f of ['look.py', 'words.py']) assert.match(read(f), /shaded\(text, face, INK\)/)
+  assert.match(read('voice_bridge.py'), /if dull\(i\)/)
 })

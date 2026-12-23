@@ -91,6 +91,27 @@
 .st-save label { display: flex; flex-direction: column; gap: 4px; color: var(--tx-sub); }
 .st-save .st-check, .st-panel .st-save label.st-check { flex-direction: row; align-items: center; gap: 8px; color: var(--tx-body); cursor: pointer; }
 
+.st-pick-view > header input { width: 220px; margin-left: auto; }
+.st-fix { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.st-fixlist { max-height: 320px; overflow-y: auto; border: 1px solid var(--fx-stroke); border-radius: 3px; }
+.st-save .st-fixlist label.st-check { align-items: flex-start; padding: 8px; }
+.st-fixlist label + label { border-top: 1px solid var(--fx-stroke); }
+.st-fixlist input { flex: none; margin-top: 3px; }
+:is(.st-fixlist label, .st-fixed > div) > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; white-space: pre-line; }
+.st-fixed { border: 1px solid var(--fx-stroke); border-radius: 3px; }
+.st-fixed summary { padding: 8px 10px; cursor: pointer; color: var(--tx-title); }
+.st-fixed > div { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 8px 10px; border-top: 1px solid var(--fx-stroke); }
+.st-fixed .btn { flex: none; }
+/* 표로 여러 개 만들기 */
+.st-table { display: flex; flex-direction: column; gap: 12px; min-width: 0; max-width: 1000px; }
+.st-table > header { display: flex; align-items: center; gap: 6px; }
+.st-table > ol { display: flex; flex-direction: column; gap: 12px; }
+.st-table > ol > li { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 14px; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); }
+.st-count { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.st-count .select { width: auto; }
+.st-made { cursor: default; }
+.st-bad { color: var(--red); }
+
 @container rv (max-width: 1000px) {
   .st-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .st-tgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -104,6 +125,8 @@
   .st-more { margin-left: 0; width: 100%; }
   .st-more .select { flex: 1; min-width: 0; }
   .st-pick-two { grid-template-columns: minmax(0, 1fr); }
+  .st-pick-view > header { flex-wrap: wrap; }
+  .st-pick-view > header input { width: 100%; margin-left: 0; }
   .st-pick-show { position: static; order: -1; }
   .st-tpages { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
   .st-tpages .rv-sub { display: none; }
