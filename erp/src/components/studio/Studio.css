@@ -24,6 +24,11 @@
 .st-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 10px 12px; border: 1px solid var(--fx-stroke-strong); border-radius: 3px; background: var(--nm-face); color: var(--tx-body); white-space: pre-wrap; }
 .st-note .rv-spot { white-space: normal; text-align: left; }
 .st-edit { display: grid; grid-template-columns: 84px minmax(0, 1fr) minmax(0, 380px); gap: 16px; align-items: start; }
+.st-canvas canvas.point { cursor: crosshair; }
+.st-pins { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; border: 0; }
+.st-pins > .rv-sub { flex-basis: 100%; }
+.st-pins button { padding: 5px 9px; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); color: var(--tx-body); font: inherit; text-align: left; cursor: pointer; }
+.st-pins [aria-pressed='true'] { border-color: var(--ink-strong); outline: 1px solid var(--ink-strong); }
 .st-pages { display: flex; flex-direction: column; gap: 8px; }
 .st-pages.many { display: grid; grid-template-columns: 1fr; gap: 4px; }
 .st-pages button { width: 100%; padding: 0; display: block; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); color: var(--tx-title); font: inherit; text-align: center; cursor: pointer; overflow: hidden; }

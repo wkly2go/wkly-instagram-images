@@ -6,12 +6,12 @@
 //    (대표 지시 'ai들은 모두 클로드 콘솔에' — 맥의 Claude Code 개인 로그인을 쓰지 않는다). 사용량은 ai_usage_log 에 적고 월 한도 · 크레딧 · 하루 횟수를 지킨다.
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4'
-import { checkClips, clipLine, creditOpen, DAILY_PLAN_LIMIT, parsePlan, PLAN_MODEL, PLAN_SYSTEM, planRequest } from './plan.ts'
+import { checkClips, clipLine, creditOpen, DAILY_PLAN_LIMIT, parsePlan, PLAN_MAX_TOKENS, PLAN_MODEL, PLAN_SYSTEM, planRequest } from './plan.ts'
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
 
-/** 지시서를 못 만들면 plan null + 이유 — 맥은 규칙으로 대신 자른다 (요청 자체는 실패가 아님) */
+/** 지시서를 못 만들면 plan null + 이유 — 맥은 영상을 만들지 않고 그 이유로 실패를 알린다. again: 한 번 더 물어볼 만한 때 */
 async function makePlan(admin: SupabaseClient, jobId: string, rawClips: unknown): Promise<Response> {
   const clips = checkClips(rawClips)
   if (typeof clips === 'string') return json({ error: clips }, 400)
@@ -23,9 +23,9 @@ async function makePlan(admin: SupabaseClient, jobId: string, rawClips: unknown)
     admin.rpc('ai_month_state'),
     admin.from('ai_usage_log').select('id', { count: 'exact', head: true }).eq('source', 'video-plan').gte('created_at', new Date(Date.now() - 86_400_000).toISOString()),
   ])
-  if (!creditOpen(credit.data?.value as never, Date.now())) return json({ plan: null, reason: '남은 AI 크레딧이 없어 규칙으로 자릅니다.' })
-  if (month.data && (month.data as { ok?: boolean }).ok === false) return json({ plan: null, reason: '이번 달 AI 한도에 닿아 규칙으로 자릅니다.' })
-  if ((today.count ?? 0) >= DAILY_PLAN_LIMIT) return json({ plan: null, reason: '오늘 AI 지시서 횟수를 다 써 규칙으로 자릅니다.' })
+  if (!creditOpen(credit.data?.value as never, Date.now())) return json({ plan: null, reason: '남은 AI 크레딧이 없어 멘트를 쓰지 못했습니다.' })
+  if (month.data && (month.data as { ok?: boolean }).ok === false) return json({ plan: null, reason: '이번 달 AI 한도에 닿아 멘트를 쓰지 못했습니다.' })
+  if ((today.count ?? 0) >= DAILY_PLAN_LIMIT) return json({ plan: null, reason: '오늘 AI 지시서 횟수를 다 써 멘트를 쓰지 못했습니다.' })
 
   const { data: job, error } = await admin.from('video_edit_jobs').select('title,template,instructions,target_seconds,parent_id').eq('id', jobId).single()
   if (error || !job) return json({ error: '요청을 찾지 못했습니다.' }, 404)
@@ -45,7 +45,7 @@ async function makePlan(admin: SupabaseClient, jobId: string, rawClips: unknown)
 
   try {
     const client = new Anthropic({ apiKey })
-    const res = await client.messages.create({ model: PLAN_MODEL, max_tokens: 6000, system: PLAN_SYSTEM, messages: [{ role: 'user', content }] })
+    const res = await client.messages.create({ model: PLAN_MODEL, max_tokens: PLAN_MAX_TOKENS, system: PLAN_SYSTEM, messages: [{ role: 'user', content }] })
     const u = res.usage as { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null }
     await admin.rpc('ai_usage_record', {
       p_source: 'video-plan', p_agent: null, p_model: PLAN_MODEL, p_input: u.input_tokens ?? 0, p_output: u.output_tokens ?? 0,
@@ -53,7 +53,9 @@ async function makePlan(admin: SupabaseClient, jobId: string, rawClips: unknown)
     })
     const text = res.content.map(b => (b.type === 'text' ? b.text : '')).join('')
     const plan = parsePlan(text)
-    return json(plan ? { plan, model: PLAN_MODEL } : { plan: null, reason: 'AI 답이 지시서 형식이 아니어서 규칙으로 자릅니다.' })
+    if (plan && res.stop_reason !== 'max_tokens') return json({ plan, model: PLAN_MODEL })
+    console.error('지시서를 읽지 못함', jobId, res.stop_reason, u.output_tokens, text.length)
+    return json({ plan: null, again: true, reason: `AI 가 쓴 지시서를 읽지 못했습니다 (${res.stop_reason} · ${u.output_tokens ?? 0}).` })
   } catch (e) {
     return json({ plan: null, reason: `AI 를 부르지 못했습니다: ${(e instanceof Error ? e.message : String(e)).slice(0, 200)}` })
   }

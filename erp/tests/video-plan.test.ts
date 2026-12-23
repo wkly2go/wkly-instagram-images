@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { checkClips, clipLine, creditOpen, MAX_CLIPS, parsePlan, planRequest, PLAN_MODEL, PLAN_SYSTEM } from '../supabase/functions/video-worker/plan.ts'
+import { checkClips, clipLine, creditOpen, MAX_CLIPS, parsePlan, planRequest, PLAN_MAX_TOKENS, PLAN_MODEL, PLAN_SYSTEM } from '../supabase/functions/video-worker/plan.ts'
 import { BYE } from '../tools/video-worker/reel-plan.mjs'
 
 const img = '/9j/' + 'A'.repeat(200)
@@ -61,5 +61,9 @@ test('서버 함수: 열쇠 확인 뒤에만 AI · 사용량 기록 · 한도 �
   const worker = readFileSync(new URL('../tools/video-worker/worker.mjs', import.meta.url), 'utf8')
   assert.doesNotMatch(worker, /--allowedTools|cfg\.claude|askClaude/)
   assert.match(worker, /action: 'plan'/)
-  assert.match(worker, /ruleReel\(/)
+  // 멘트 없는 영상을 완성본으로 남기지 않는다: 답을 못 읽으면 한 번 더 묻고, 그래도 안 되면 실패
+  assert.match(worker, /n <= 2 && !plan/)
+  assert.match(worker, /멘트 없는 영상을 완성본으로 남기지 않고 멈췄습니다/)
+  assert.match(fn, /max_tokens: PLAN_MAX_TOKENS/)
+  assert.ok(PLAN_MAX_TOKENS >= 12_000)
 })

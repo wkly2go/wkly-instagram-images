@@ -16,7 +16,7 @@ import fs from 'node:fs/promises'
 import { createReadStream, existsSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { cleanReel, MISSING_LIMIT, readLines, rematch, ruleReel, spread, toCover, toRender } from './reel-plan.mjs'
+import { cleanReel, MISSING_LIMIT, readLines, rematch, spread, toCover, toRender } from './reel-plan.mjs'
 
 const run = promisify(execFile)
 const HOME = os.homedir()
@@ -111,8 +111,7 @@ async function askServer(job, clips, sheets) {
   const res = await fetch(`${cfg.url}/functions/v1/video-worker`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: cfg.anon }, body: JSON.stringify(body), signal: AbortSignal.timeout(300000) })
   const j = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(j.error || `지시서 요청 ${res.status}`)
-  if (!j.plan) throw new Error(j.reason || '지시서를 받지 못했습니다.')
-  return j.plan
+  return j
 }
 
 /** 명령을 돌리고 글을 받는다. 오래 걸리는 일이라 시간 한도를 둔다 */
@@ -145,20 +144,29 @@ async function download(file, until) {
   return why || '내려받지 못함'
 }
 
-/** 대사를 문장마다 녹음한다. 실패하면 목소리 없이 간다 */
+/** 저장 공간이 모자라면 받다가 멈추니 시작하기 전에 본다. 드라이브에서 내려올 촬영분 + 만드는 동안 쓰는 3GB */
+async function roomFor(files) {
+  const { bavail, bsize } = await fs.statfs(os.tmpdir())
+  let need = 3e9
+  for (const f of files) { const s = await fs.stat(f); need += Math.max(0, s.size - s.blocks * 512) }
+  const free = bavail * bsize, gb = n => (n / 1e9).toFixed(1)
+  if (free < need) throw new Error(`영상을 만드는 맥의 저장 공간이 모자랍니다. ${gb(need)}GB가 필요한데 ${gb(free)}GB 남았습니다. 맥에서 안 쓰는 파일을 비운 뒤 다시 요청해 주세요.`)
+}
+
+/** 대사를 문장마다 녹음한다. 목소리가 통째로 빠지면 완성으로 치지 않는다(voices null → processJob 이 실패로 알림) */
 async function speak(plan, tmp) {
   if (!plan.voice) return { voices: null, note: '' }
   const python = path.join(VOICE_HOME, '.venv/bin/python')
-  if (!VOICE_HOME || !existsSync(python)) return { voices: null, note: '이 맥에서 목소리 도구를 찾지 못해 목소리 없이 만들었습니다.' }
+  if (!VOICE_HOME || !existsSync(python)) return { voices: null, note: '이 맥에서 목소리 도구를 찾지 못했습니다.' }
   try {
     const out = await call(python, [path.join(DIR, 'reel/voice_bridge.py'), VOICE_HOME], { input: JSON.stringify({ out: tmp, lines: readLines(plan) }), timeout: 8 * 60e3, env: { PATH: `${path.dirname(FFMPEG)}:${process.env.PATH}` } })
     const rows = JSON.parse(out.split('\n').find(l => l.startsWith('WKLY_VOICE ')).slice(11))
     const missing = rows.filter(r => !r).length
-    if (missing > rows.length / 3) return { voices: null, note: '발음이 맞게 녹음되지 않아 목소리 없이 만들었습니다.' }
+    if (missing > rows.length / 3) return { voices: null, note: '발음이 맞게 녹음되지 않았습니다.' }
     return { voices: rows.map(r => r?.path ?? null), note: missing ? `대사 ${missing}개는 발음이 맞지 않아 글로만 나옵니다.` : '' }
   } catch (e) {
     log('목소리 실패:', e.message)
-    return { voices: null, note: '목소리를 만들지 못해 글과 음악으로만 만들었습니다.' }
+    return { voices: null, note: '목소리를 녹음하지 못했습니다.' }
   }
 }
 
@@ -201,7 +209,9 @@ async function processJob(job) {
     const files = await listVideos(folderAbs)
     if (!files.length) throw new Error('폴더에 영상 파일이 없습니다.')
     // 클립이 많으면 고르게 뽑아 본다
-    const picked = spread(files), clips = [], unread = [], until = Date.now() + FETCH_MS
+    const picked = spread(files)
+    await roomFor(picked)
+    const clips = [], unread = [], until = Date.now() + FETCH_MS
     for (const file of picked) {
       const why = await download(file, until)
       if (why) { unread.push(path.basename(file)); log('받지 못한 파일', path.basename(file), why); continue }
@@ -214,9 +224,16 @@ async function processJob(job) {
     if (!plan) {
       const sheets = []
       for (const [i, c] of clips.entries()) sheets.push(await contactSheet(c, i, tmp))
-      try { plan = cleanReel(await askServer(job, clips, sheets), clips) } catch (e) { log('AI 지시서 없음 → 규칙으로 대신:', String(e.message).slice(0, 160)) }
-      if (!plan) plan = ruleReel(clips, job.target_seconds, job.title.replace(/^\[[^\]]*\]\s*/, ''))
-      if (job.review && plan.by === 'claude') {
+      // 멘트 없이 장면만 이은 영상은 완성본으로 남기지 않는다 (2026-12-23). 답을 못 읽은 때만 한 번 더 묻고, 그래도 없으면 실패로 알림
+      for (let n = 1; n <= 2 && !plan; n++) {
+        const got = await askServer(job, clips, sheets)
+        plan = cleanReel(got.plan, clips)
+        if (plan) break
+        const why = got.reason || 'AI 가 쓴 지시서에 빠진 것이 있습니다.'
+        log(`지시서 ${n}번째 실패:`, why)
+        if (n === 2 || (!got.plan && !got.again)) throw new Error(`${why} 멘트 없는 영상을 완성본으로 남기지 않고 멈췄습니다.`)
+      }
+      if (job.review) {
         await rpc('agent_video_script_save', { p_id: job.id, p_plan: { ...plan, title_caption: plan.title, clips: clips.map(c => path.basename(c.file).normalize('NFC')), unread } })
         log('멘트 확인을 기다림:', job.title)
         return
@@ -224,6 +241,7 @@ async function processJob(job) {
     }
 
     const { voices, note } = await speak(plan, tmp)
+    if (plan.voice && !voices) throw new Error(`${note} 목소리 없는 영상을 완성본으로 남기지 않고 멈췄습니다. 다시 요청해 주세요.`)
     const { final, preview, made } = await render(plan, clips, voices, tmp)
     const cover = await drawCover(plan, clips, tmp)
     // 화면에 보여 줄 것: 무엇을 썼고 무엇을 못 썼는지

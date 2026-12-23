@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight, Plus, Upload } from 'lucide-react'
 import { useAction, useApp, useAsync } from '../../lib/app'
 import type { Review } from '../../lib/contentReview'
 import { useRouter } from '../../lib/router'
-import { addWeeks, CARDS, defaultTitle, DESIGN_OPEN, emptyDoc, SERIES, seriesOf, slotsOf, weekLabel, weekOf, type SeriesKey } from '../../lib/studio/model'
+import { addWeeks, CARDS, CARRY, CLASSIC, defaultTitle, DESIGN_OPEN, emptyDoc, SERIES, seriesOf, slotsOf, weekLabel, weekOf, type SeriesKey } from '../../lib/studio/model'
 import { loadPictures, type Pictures } from '../../lib/studio/pictures'
 import type { StudioRow } from '../../lib/studio/studioApi'
 import { Badge, Button, Empty, ViewTabs, type Tone } from '../ui'
@@ -16,8 +16,8 @@ const Texts = lazy(() => import('../GrowthWorkspace').then(m => ({ default: () =
 const Interviews = lazy(() => import('./InterviewDesk').then(m => ({ default: m.InterviewDesk })))
 const InterviewEdit = lazy(() => import('./InterviewEditor').then(m => ({ default: m.InterviewEditor })))
 const Videos = lazy(() => import('../VideoEdits').then(m => ({ default: m.VideoEdits })))
-type Kind = 'six' | 'text' | 'interview' | 'video'
-const REST: { key: Kind; label: string }[] = [{ key: 'text', label: '글' }, { key: 'interview', label: '인터뷰 기사' }, { key: 'video', label: '촬영 영상 편집' }]
+type Kind = 'carousel' | 'six' | 'text' | 'interview' | 'video'
+const REST: { key: Kind; label: string }[] = [{ key: 'carousel', label: '캐러셀' }, { key: 'text', label: '글' }, { key: 'interview', label: '인터뷰 기사' }, { key: 'video', label: '촬영 영상 편집' }]
 
 export const stateOf = (item: Pick<StudioRow, 'review_id'>, reviews: Review[]): { text: string; tone: Tone } => {
   const r = reviews.find(x => x.id === item.review_id)
@@ -28,36 +28,38 @@ export default function StudioMake({ reviews, onUpload }: { reviews: Review[]; o
   const { query, navigate } = useRouter()
   const { me } = useApp()
   const cards = DESIGN_OPEN || me.role === 'admin'
-  const kinds = DESIGN_OPEN ? [{ key: 'six' as Kind, label: '캐러셀과 릴스' }, ...REST] : cards ? [...REST, { key: 'six' as Kind, label: '새 디자인 (확정 전)' }] : REST
-  const edit = cards ? query.get('edit') : null
-  const kind = kinds.find(k => k.key === (query.get('edit') ? 'six' : query.get('m')))?.key ?? kinds[0].key
+  const kinds = DESIGN_OPEN ? [...REST, { key: 'six' as Kind, label: '새 디자인' }] : cards ? [...REST, { key: 'six' as Kind, label: '새 디자인 (확정 전)' }] : REST
+  const edit = query.get('edit')
+  const kind = kinds.find(k => k.key === query.get('m'))?.key ?? kinds[0].key
   const iv = kind === 'interview' ? query.get('iv') : null
   if (iv) return <Suspense fallback={<Empty>불러오는 중</Empty>}><InterviewEdit key={iv} id={iv} reviews={reviews} /></Suspense>
   if (edit) return <StudioEditor key={edit} id={edit} reviews={reviews} />
   return (
     <div className="st">
       <ViewTabs label="만들 것" active={kind} onPick={k => navigate(`/review?m=${k}`)} items={kinds} />
-      {!DESIGN_OPEN && kind !== 'interview' && (kind === 'six' ? <p className="st-note">대표가 디자인을 확정하기 전이라 팀원에게는 보이지 않고, 검수로 보낼 수 없습니다.</p>
-        : <p className="st-note">캐러셀과 릴스는 지금 인스타그램에 올라가는 디자인으로 만들어 완성본으로 올려 주세요. <Button kind="outline" size="sm" onClick={onUpload}><Upload size={13} /> 완성본 올리기</Button></p>)}
-      {kind === 'six' ? <Week reviews={reviews} /> : <Suspense fallback={<Empty>불러오는 중</Empty>}>{kind === 'text' ? <Texts /> : kind === 'interview' ? <Interviews reviews={reviews} /> : <Videos />}</Suspense>}
+      {kind === 'six' && !DESIGN_OPEN && <p className="st-note">대표가 디자인을 확정하기 전이라 팀원에게는 보이지 않고, 검수로 보낼 수 없습니다.</p>}
+      {kind === 'carousel' && <p className="st-note">지금 인스타그램에 올라가는 디자인으로 만듭니다. 글과 사진을 넣고 '검수 보내기'를 누르세요. 다른 곳에서 만든 것은 <Button kind="outline" size="sm" onClick={onUpload}><Upload size={13} /> 완성본 올리기</Button></p>}
+      {kind === 'six' || kind === 'carousel' ? <Week key={kind} classic={kind === 'carousel'} reviews={reviews} /> : <Suspense fallback={<Empty>불러오는 중</Empty>}>{kind === 'text' ? <Texts /> : kind === 'interview' ? <Interviews reviews={reviews} /> : <Videos />}</Suspense>}
     </div>
   )
 }
 
-function Week({ reviews }: { reviews: Review[] }) {
+function Week({ classic, reviews }: { classic: boolean; reviews: Review[] }) {
+  const list = classic ? CLASSIC : SERIES, home = classic ? CARRY : CARDS
   const { api, version } = useApp()
   const { query, navigate } = useRouter()
   const { run, busy } = useAction()
   const asked = query.get('week') ?? ''
   const week = /^\d{4}-\d{2}-\d{2}$/.test(asked) ? weekOf(new Date(`${asked}T03:00:00Z`)) : weekOf()
-  const { data: items, loading, error, reload } = useAsync(() => api.studioWeek(week), [api, version, week], [] as StudioRow[])
+  const { data: all, loading, error, reload } = useAsync(() => api.studioWeek(week), [api, version, week], [] as StudioRow[])
+  const items = all.filter(i => !!i.doc.classic === classic)
   const [more, setMore] = useState<SeriesKey>('interview')
-  const to = (w: string) => navigate(w === weekOf() ? CARDS : `${CARDS}&week=${w}`)
+  const to = (w: string) => navigate(w === weekOf() ? home : `${home}&week=${w}`)
   const make = async (series: SeriesKey) => {
-    const doc = emptyDoc(series), id = crypto.randomUUID()
+    const doc = emptyDoc(series, new Date(), classic), id = crypto.randomUUID()
     if (await run(() => api.saveStudio({ id, revision: 0, series, week, doc, title: defaultTitle(series, doc) }))) navigate(`/review?edit=${id}`)
   }
-  const cards = SERIES.flatMap((s): { s: typeof s; i: StudioRow | null }[] => { const mine = items.filter(i => i.series === s.key); return mine.length ? mine.map(i => ({ s, i })) : [{ s, i: null }] })
+  const cards = list.flatMap((s): { s: typeof s; i: StudioRow | null }[] => { const mine = items.filter(i => i.series === s.key); return mine.length ? mine.map(i => ({ s, i })) : [{ s, i: null }] })
   return (
     <section className="st-week">
       <header>
@@ -66,7 +68,7 @@ function Week({ reviews }: { reviews: Review[] }) {
         <button type="button" className="icon-btn" aria-label="다음 주" onClick={() => to(addWeeks(week, 1))}><ChevronRight size={18} /></button>
         {week !== weekOf() && <Button kind="outline" size="sm" onClick={() => to(weekOf())}>이번 주</Button>}
         <span className="st-more">
-          <select className="select" aria-label="더 만들 시리즈" value={more} onChange={e => setMore(e.target.value as SeriesKey)}>{SERIES.map(s => <option key={s.key} value={s.key}>{s.name}</option>)}</select>
+          <select className="select" aria-label="더 만들 시리즈" value={more} onChange={e => setMore(e.target.value as SeriesKey)}>{list.map(s => <option key={s.key} value={s.key}>{s.name}</option>)}</select>
           <Button kind="outline" size="sm" disabled={busy || loading} onClick={() => void make(more)}><Plus size={13} /> 하나 더</Button>
         </span>
       </header>
@@ -75,7 +77,7 @@ function Week({ reviews }: { reviews: Review[] }) {
           {cards.map(({ s, i }) => (
             <li key={i?.id ?? s.key}>
               {i ? <Card item={i} reviews={reviews} onOpen={() => navigate(`/review?edit=${i.id}`)} />
-                : <button type="button" className="st-card none" disabled={busy || loading} onClick={() => void make(s.key)}><span className="st-blank"><Plus size={22} aria-hidden="true" /></span><span className="st-info"><b>{s.name}</b><span className="rv-sub">{s.form} {s.pages}{s.form === '릴스' ? '장면' : '장'}</span><span className="rv-sub">{loading ? '불러오는 중' : '새로 만들기'}</span></span></button>}
+                : <button type="button" className="st-card none" disabled={busy || loading} onClick={() => void make(s.key)}>{classic ? <span className="st-cover"><PageCanvas series={s.key} doc={sample(s.key)} pics={NONE} page={0} width={480} label={`${s.name} 디자인`} /></span> : <span className="st-blank"><Plus size={22} aria-hidden="true" /></span>}<span className="st-info"><b>{s.name}</b><span className="rv-sub">{s.form} {s.pages}{s.form === '릴스' ? '장면' : '장'}</span><span className="rv-sub">{loading ? '불러오는 중' : '새로 만들기'}</span></span></button>}
             </li>
           ))}
         </ul>
@@ -85,6 +87,9 @@ function Week({ reviews }: { reviews: Review[] }) {
 }
 
 const NONE: Pictures = {}
+/** 아직 안 만든 칸에 보일 디자인 견본 (다시 그리지 않게 한 번만 만듦) */
+const samples: Partial<Record<SeriesKey, ReturnType<typeof emptyDoc>>> = {}
+const sample = (key: SeriesKey) => samples[key] ??= emptyDoc(key, new Date(), true)
 function Card({ item, reviews, onOpen }: { item: StudioRow; reviews: Review[]; onOpen: () => void }) {
   const { api } = useApp()
   const [pics, setPics] = useState<Pictures>(NONE)

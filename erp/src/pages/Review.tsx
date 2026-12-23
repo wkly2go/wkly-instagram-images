@@ -18,7 +18,6 @@ import { StudioTrash } from '../components/studio/StudioTrash'
 import { InterviewPost } from '../components/studio/InterviewPost'
 import '../components/studio/Studio.css'
 import '../components/studio/Interview.css'
-import { DESIGN_OPEN } from '../lib/studio/model'
 import './Review.css'
 
 const StudioMake = lazy(() => import('../components/studio/StudioMake'))
@@ -120,7 +119,7 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
   const { navigate } = useRouter()
   const { run, busy } = useAction()
   // 제작 탭에서 만든 것이면 거기서 바로 이어 고침
-  const made = useAsync(() => (DESIGN_OPEN ? api.studioOfReview(item.id) : Promise.resolve(null)), [api, item.id], null as string | null).data
+  const made = useAsync(() => api.studioOfReview(item.id), [api, item.id], null as string | null).data
   const article = useAsync(() => api.articleOfReview(item.id), [api, item.id], null).data
   const fixAt = made ? `/review?edit=${made}` : article ? `/review?m=interview&iv=${article.interview_id}&t=${article.home_review_id === item.id ? 'home' : 'feed'}` : null
   const homeDoc = article?.home_review_id === item.id ? article.home_doc : null

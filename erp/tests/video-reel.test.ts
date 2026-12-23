@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { BYE, bookend, cleanReel, readAloud, readLines, rematch, ruleReel, spread, toCover, toRender } from '../tools/video-worker/reel-plan.mjs'
+import { BYE, bookend, cleanReel, readAloud, readLines, rematch, spread, toCover, toRender } from '../tools/video-worker/reel-plan.mjs'
 
 // 릴스 지시서 규칙 (2026-12-23 대표 '컨텐츠 제작소의 릴스 퀄리티가 너무 낮아')
 const clips = Array.from({ length: 6 }, (_, i) => ({ file: `/d/${i}.MOV`, duration: 4 + i }))
@@ -44,17 +44,6 @@ test('AI 지시서가 모자라면 쓰지 않는다', () => {
   assert.equal(cleanReel(null, clips), null)
   assert.equal(cleanReel({ ...good(), title: '' }, clips), null)
   assert.equal(cleanReel({ ...good(), blocks: good().blocks.slice(0, 2) }, clips), null)
-})
-
-test('AI 를 못 쓸 때도 클립을 고르게 쓰고 목소리는 넣지 않는다', () => {
-  const plan = ruleReel(clips, 24, '성수 팝업')
-  const shots = plan.blocks.flatMap(b => b.shots)
-  assert.equal(new Set(shots.map(s => s.clip)).size, 6)
-  assert.equal(plan.voice, false)
-  for (const s of shots) assert.ok(s.start >= 0 && s.start + s.seconds <= clips[s.clip - 1].duration + 0.02)
-  const total = shots.reduce((a, s) => a + s.seconds, 0)
-  // 끝 화면 3초쯤을 더해 목표 길이가 된다
-  assert.ok(total > 18 && total < 24, String(total))
 })
 
 test('편집기에 넘길 때 클립 번호는 0부터', () => {

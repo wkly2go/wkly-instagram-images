@@ -3,6 +3,8 @@
 //  - 여기는 네트워크 없는 함수만 (시험 tests/video-plan.test.ts)
 
 export const PLAN_MODEL = 'claude-opus-5-5'
+/** 답 길이 한도. 6000 이던 때 멘트가 긴 지시서가 중간에 끊겨 못 읽었음 (2026-12-23 · 보통 3000–5500) */
+export const PLAN_MAX_TOKENS = 12_000
 export const MAX_CLIPS = 40
 /** 장면 사진 한 장(base64 글자 수) 한도 — 약 210KB (40장이 요청 한도 12MB 안에 들게) */
 export const MAX_IMAGE_CHARS = 280_000
@@ -85,7 +87,7 @@ export function planRequest(job: PlanJob): string {
 요청한 사람의 지시: ${(job.instructions ?? '').slice(0, 2000) || '없음'}${parent}`
 }
 
-/** 답에서 JSON 을 꺼낸다. 형식이 아니면 null (맥이 규칙으로 대신 자름) */
+/** 답에서 JSON 을 꺼낸다. 형식이 아니면 null (맥이 한 번 더 묻고, 그래도 안 되면 실패로 알림) */
 export function parsePlan(text: string): Record<string, unknown> | null {
   const a = text.indexOf('{'), b = text.lastIndexOf('}')
   if (a < 0 || b <= a) return null
