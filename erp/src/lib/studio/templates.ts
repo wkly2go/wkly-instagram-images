@@ -5,7 +5,7 @@ import type { VideoEditInput } from '../videoEdits'
 import type { ClassicKey } from './classicModel'
 import type { StudioDoc } from './model'
 
-export type ReelBody = Pick<VideoEditInput, 'template' | 'target_seconds' | 'review_script' | 'instructions'>
+export type ReelBody = Pick<VideoEditInput, 'template' | 'target_seconds' | 'review_script' | 'instructions' | 'look'>
 interface Saved { id: string; name: string; created_by: string | null; created_at: string }
 export type CarouselTemplate = Saved & { kind: 'carousel'; series: ClassicKey; body: StudioDoc }
 export type ReelTemplate = Saved & { kind: 'reel'; series: null; body: ReelBody }
@@ -14,10 +14,10 @@ export type NewTemplate = Omit<CarouselTemplate, keyof Saved> & { name: string }
 
 /** 고치기 · 지우기는 만든 사람과 관리자만 */
 export const canRemoveTemplate = (me: { id: string; role: string }, t: Saved) => me.role === 'admin' || t.created_by === me.id
-export const reelBody = (f: VideoEditInput): ReelBody => ({ template: f.template, target_seconds: f.target_seconds, review_script: f.review_script, instructions: f.instructions.trim() })
+export const reelBody = (f: VideoEditInput): ReelBody => ({ template: f.template, target_seconds: f.target_seconds, review_script: f.review_script, instructions: f.instructions.trim(), ...(f.look && Object.keys(f.look).length ? { look: f.look } : {}) })
 /** 릴스 템플릿을 요청에 담기. 이미 적은 지시(기간 · 장소 등)는 지우지 않고, 앞서 고른 템플릿의 지시만 새것으로 바꿈 */
 export function withReel(f: VideoEditInput, body: ReelBody, before?: ReelBody): VideoEditInput {
   let own = f.instructions.trim()
   if (before?.instructions && own.includes(before.instructions)) own = own.replace(before.instructions, () => '').trim()
-  return { ...f, ...body, instructions: [own, own.includes(body.instructions) ? '' : body.instructions].filter(Boolean).join('\n').slice(0, 2000) }
+  return { ...f, ...body, look: body.look ?? null, instructions: [own, own.includes(body.instructions) ? '' : body.instructions].filter(Boolean).join('\n').slice(0, 2000) }
 }

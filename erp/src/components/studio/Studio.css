@@ -24,7 +24,6 @@
 .st-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 10px 12px; border: 1px solid var(--fx-stroke-strong); border-radius: 3px; background: var(--nm-face); color: var(--tx-body); white-space: pre-wrap; }
 .st-note .rv-spot { white-space: normal; text-align: left; }
 .st-edit { display: grid; grid-template-columns: 84px minmax(0, 1fr) minmax(0, 380px); gap: 16px; align-items: start; }
-.st-canvas canvas.point { cursor: crosshair; }
 .st-pins { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; border: 0; }
 .st-pins > .rv-sub { flex-basis: 100%; }
 .st-pins button { padding: 5px 9px; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); color: var(--tx-body); font: inherit; text-align: left; cursor: pointer; }
@@ -112,6 +111,60 @@
 .st-made { cursor: default; }
 .st-bad { color: var(--red); }
 
+/* 화면에서 바로 고치기 (2026-12-23 · CanvasEdit · LayerPanel) */
+.ce { position: relative; width: 100%; background: var(--nm-face); }
+.st-canvas .ce > canvas { position: absolute; inset: 0; width: 100%; height: 100%; max-height: none; }
+.ce-top { position: absolute; inset: 0; overflow: hidden; outline: none; touch-action: pan-y; user-select: none; cursor: default; }
+.ce-top:focus-visible { outline: 2px solid var(--ink-strong); outline-offset: 2px; }
+.ce-top.point { cursor: crosshair; }
+.ce-pick { position: absolute; outline: 2px solid var(--v9-ink); cursor: move; touch-action: none; }
+.ce-pick.lock { outline-style: dashed; cursor: default; }
+.ce-dot, .ce-turn { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border: 2px solid var(--v9-ink); border-radius: 50%; background: var(--nm-face); touch-action: none; }
+/* 손가락으로도 잡히게 누르는 자리를 넓힘 */
+.ce-dot::after, .ce-turn::after { content: ''; position: absolute; inset: -8px; }
+.ce-dot:is(.nw, .se) { cursor: nwse-resize; }
+.ce-dot:is(.ne, .sw) { cursor: nesw-resize; }
+.ce-dot:is(.n, .s) { cursor: ns-resize; }
+.ce-dot:is(.e, .w) { cursor: ew-resize; }
+.ce-turn { left: 50%; top: calc(100% + 22px); cursor: grab; }
+.ce-line { position: absolute; pointer-events: none; background: var(--ink-strong); }
+.ce-line.v { top: 0; bottom: 0; width: 1px; }
+.ce-line.h { left: 0; right: 0; height: 1px; }
+.ce-type { position: absolute; padding: 0; border: 0; outline: 2px solid var(--v9-ink); background: var(--nm-face); color: var(--tx-title); resize: none; overflow: hidden; word-break: keep-all; }
+.ce-type.dark { background: var(--v9-ink); color: var(--nm-face); }
+.ce-bar { width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; }
+.ce-bar > .select { width: auto; }
+.ce-add, .ce-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.ce-add { justify-content: center; }
+.ce-tool { width: 32px; height: 32px; display: grid; place-items: center; padding: 0; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); color: var(--tx-title); cursor: pointer; }
+.ce-tool:disabled { opacity: .4; cursor: default; }
+.ce-tool[aria-pressed='true'], .ce-none[aria-pressed='true'] { border-color: var(--ink-strong); outline: 1px solid var(--ink-strong); }
+.ce-menu { position: relative; }
+.ce-menu > div { position: absolute; z-index: 5; top: calc(100% + 4px); right: 0; width: 190px; display: flex; flex-direction: column; border: 1px solid var(--fx-stroke-strong); border-radius: 3px; background: var(--nm-face); }
+.ce-menu > div button, .ce-list button { width: 100%; padding: 8px 10px; display: flex; align-items: center; gap: 6px; border: 0; background: none; color: var(--tx-body); font: inherit; text-align: left; cursor: pointer; }
+.ce-menu > div button:hover, .ce-list button:hover, .ce-list [aria-pressed='true'] { background: var(--nm-flat); color: var(--tx-title); }
+.ce-panel { display: flex; flex-direction: column; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--fx-stroke-strong); }
+.ce-panel > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ce-panel > header b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ce-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.ce-row.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ce-colors { display: flex; flex-direction: column; gap: 6px; color: var(--tx-sub); }
+.ce-colors > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ce-colors button:not(.ce-none), .st-panel .ce-any { width: 26px; height: 26px; padding: 0; border: 1px solid var(--fx-stroke-strong); border-radius: 50%; cursor: pointer; }
+.ce-colors button[aria-pressed='true'] { outline: 2px solid var(--ink-strong); outline-offset: 1px; }
+.st-panel .ce-any { overflow: hidden; }
+.ce-any input { width: 40px; height: 40px; margin: -8px; padding: 0; border: 0; cursor: pointer; }
+.ce-none { padding: 4px 8px; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); color: var(--tx-body); font: inherit; cursor: pointer; }
+.ce-range input { width: 100%; accent-color: var(--v9-ink); }
+.ce-panel details .ce-colors { margin-top: 10px; }
+.ce-panel summary, .ce-list summary { cursor: pointer; color: var(--tx-title); }
+.ce-panel .st-photo { padding-top: 0; border-top: 0; }
+.ce-list ol { margin: 8px 0 0; padding: 0; list-style: none; max-height: 300px; overflow-y: auto; border: 1px solid var(--fx-stroke); border-radius: 3px; }
+.ce-list li + li { border-top: 1px solid var(--fx-stroke); }
+.ce-photos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.ce-photos button { width: 100%; aspect-ratio: 1; padding: 0; display: block; overflow: hidden; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-flat); cursor: pointer; }
+.ce-photos img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
 @container rv (max-width: 1000px) {
   .st-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .st-tgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -137,6 +190,7 @@
   .st-pages.many { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .st-ads.has-pick .rv-list { display: none; }
 }
+@media (pointer: coarse) { .ce-tool { width: 44px; height: 44px; } .ce-dot::after, .ce-turn::after { inset: -14px; } .ce-colors button:not(.ce-none), .st-panel .ce-any { width: 36px; height: 36px; } }
 @media (pointer: coarse) { .rv :is(.st-pages button, .st-photo summary) { min-height: 44px; } .st-photo summary { display: flex; align-items: center; } }
 @media (max-width: 760px) { .st-panel { padding-bottom: 76px; } }
 

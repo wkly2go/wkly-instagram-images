@@ -2,6 +2,7 @@
 //  · 로그인 확인 끔(verify_jwt false) — 대신 작업 처리기 열쇠(scope video_worker)를 DB 가 확인한다
 //  · 요청 받기 · 끝내기는 DB 함수 agent_video_job_* 를 작업 처리기가 직접 부른다
 //  · action 없음: 미리보기 올릴 주소를 만들어 준다 · action 'cover': 표지 미리보기(JPEG) 올릴 주소
+//  · action 'clips' · 'voice': 편집 화면에서 보는 작은 촬영 영상 · 멘트 소리 올릴 주소 (임시 사본 — 2주 지나면 지움 · 원본은 드라이브)
 //  · action 'plan': 맥이 보낸 장면 사진으로 편집 지시서를 Claude Console(API · 서버 함수 비밀 ANTHROPIC_API_KEY)에 묻는다
 //  · action 'point': 완성될 화면을 보이고 마우스 포인터가 누를 물건의 자리를 묻는다 (2026-12-23). 지키는 것은 'plan' 과 같다
 //    (대표 지시 'ai들은 모두 클로드 콘솔에' — 맥의 Claude Code 개인 로그인을 쓰지 않는다). 사용량은 ai_usage_log 에 적고 월 한도 · 크레딧 · 하루 횟수를 지킨다.
@@ -94,6 +95,14 @@ async function makePlan(admin: SupabaseClient, jobId: string, rawClips: unknown)
   }
 }
 
+const NAMES: Record<string, string> = { cover: '.jpg', clips: '-clips.mp4', voice: '-voice.m4a' }
+/** 편집 화면용 임시 사본은 두 주만 둔다. 완성본 미리보기와 표지는 건드리지 않는다 */
+async function dropOld(admin: SupabaseClient) {
+  const { data } = await admin.storage.from('video-edits').list('previews', { limit: 1000, sortBy: { column: 'created_at', order: 'asc' } })
+  const old = (data ?? []).filter(f => /^[0-9a-f-]{36}-(clips\.mp4|voice\.m4a)$/.test(f.name) && Date.parse(f.created_at) < Date.now() - 14 * 86_400_000)
+  if (old.length) await admin.storage.from('video-edits').remove(old.map(f => `previews/${f.name}`))
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method !== 'POST') return json({ error: 'POST 만 받습니다.' }, 405)
   if (Number(req.headers.get('content-length') ?? 0) > 12_000_000) return json({ error: '요청이 너무 큽니다.' }, 413)
@@ -111,7 +120,9 @@ Deno.serve(async (req: Request) => {
   if (body.action === 'plan') return await makePlan(admin, jobId, body.clips)
   if (body.action === 'point') return await makePoints(admin, jobId, body.snaps)
 
-  const target = body.action === 'cover' ? path.replace(/\.mp4$/, '.jpg') : path
+  if (body.action && !(body.action in NAMES)) return json({ error: '모르는 요청입니다.' }, 400)
+  if (body.action === 'clips') await dropOld(admin).catch(e => console.error('지난 사본 정리 실패', e))
+  const target = body.action ? path.replace(/\.mp4$/, NAMES[body.action]) : path
   const { data, error: signError } = await admin.storage.from('video-edits').createSignedUploadUrl(target, { upsert: true })
   if (signError || !data) return json({ error: signError?.message ?? '올릴 주소를 만들지 못했습니다.' }, 500)
   return json({ path: target, upload_url: data.signedUrl })

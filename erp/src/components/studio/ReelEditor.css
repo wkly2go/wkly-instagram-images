@@ -1,0 +1,42 @@
+/* 릴스 편집 (2026-12-23) — 틀은 Studio.css 의 st-edit · ce 를 함께 씀 */
+.re .st-title { margin: 0; font-size: var(--fs-sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.re-stage { aspect-ratio: 9 / 16; max-width: calc(min(56vh, 620px) * 9 / 16); }
+.re-play { width: 100%; display: flex; align-items: center; gap: 8px; }
+.re-play > .rv-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.re-clock { white-space: nowrap; color: var(--tx-title); font-variant-numeric: tabular-nums; }
+.re-bar { position: relative; width: 100%; height: 56px; display: flex; border: 1px solid var(--fx-stroke-strong); border-radius: 3px; background: var(--nm-face); cursor: pointer; touch-action: none; user-select: none; }
+.re-bar:focus-visible { outline: 2px solid var(--ink-strong); outline-offset: 2px; }
+.re-block { flex-basis: 0; min-width: 0; display: flex; border-bottom: 4px solid transparent; }
+.re-block + .re-block { border-left: 2px solid var(--v9-ink); }
+.re-block.on { border-bottom-color: var(--v9-ink); }
+.re-block > span { flex-basis: 0; min-width: 0; overflow: hidden; }
+.re-block > span + span { border-left: 1px solid var(--nm-face); }
+.st-canvas .re-block canvas { width: 100%; height: 100%; max-height: none; object-fit: cover; }
+.re-end { background: var(--nm-flat); }
+.re-head { position: absolute; top: -4px; bottom: -4px; width: 3px; margin-left: -1px; background: var(--ink-strong); outline: 1px solid var(--nm-face); pointer-events: none; }
+.re-scenes canvas, .st-pages.many.re-scenes canvas { aspect-ratio: 1; object-fit: cover; background: var(--nm-flat); }
+.re .st-panel h3 { margin: 0; font-size: var(--fs-body); font-weight: 600; color: var(--tx-title); }
+.re-between { display: flex; justify-content: space-between; gap: 8px; }
+.re-between > span { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.re-voice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 8px; }
+.re-text { display: flex; align-items: flex-end; gap: 6px; }
+.re-text > label { flex: 1; }
+.re .st-panel details > label { margin-top: 8px; }
+.re .st-panel summary { cursor: pointer; color: var(--tx-title); }
+.re .st-panel label.st-check { flex-direction: row; align-items: center; gap: 8px; color: var(--tx-body); cursor: pointer; }
+.re-cuts, .re-look { display: flex; flex-direction: column; gap: 10px; padding-top: 12px; border-top: 1px solid var(--fx-stroke); }
+.re-look > .btn { align-self: flex-start; }
+.re-cuts > .btn { align-self: flex-start; }
+.re-cuts ol, .re-shelf ul { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.re-cuts ol button, .re-shelf li button { width: 100%; padding: 0; display: block; overflow: hidden; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); color: var(--tx-body); font: inherit; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
+.re-cuts ol button.on { border-color: var(--ink-strong); outline: 2px solid var(--ink-strong); color: var(--tx-title); }
+.re-cuts ol button.add { height: 100%; min-height: 60px; display: grid; place-content: center; justify-items: center; gap: 4px; }
+:is(.re-cuts, .re-shelf) canvas { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; display: block; background: var(--nm-flat); }
+.re-shelf { display: flex; flex-direction: column; gap: 10px; }
+.re-shelf > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.re-shelf ul { grid-template-columns: repeat(4, minmax(0, 1fr)); max-height: 60vh; overflow-y: auto; }
+.re-foot { margin: 0; padding-top: 12px; border-top: 1px solid var(--fx-stroke); }
+@container rv (max-width: 760px) {
+  .re-stage { max-width: calc(52vh * 9 / 16); }
+  .re-cuts ol { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}

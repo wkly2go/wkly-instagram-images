@@ -1,9 +1,13 @@
 """편집 지시서(plan.json) + 촬영 원본 → 릴스 한 편.
   python -m reel.make plan.json out.mp4 [--preview preview.mp4]
   python -m reel.make plan.json 폴더 --snaps      포인터로 누를 자리를 고를 화면들 (pointer.py)
+  --voice voice.m4a 는 멘트만 이어 붙인 소리 (편집 화면에서 미리 듣는 것)
 plan.json: {place, title, clips:[경로], voice:[wav 또는 null], outro:true (노란 끝 화면),
             blocks:[{role, label, say, facts:[[이름, 값]], point:{shot,x,y}, shots:[{clip,start,seconds,people,focus}]}]}
             role: open 시작 멘트 · brand 브랜드 소개 · space 공간 소개 · close 마지막 멘트
+편집 화면(인트라넷)에서 고친 것은 덧붙는 칸이고, 없으면 늘 쓰는 모양이다 (값은 reel-plan.mjs tidy 가 확인):
+  look: {logo · note · sub: {x, y, k(크기 배율), off}, mute: [끌 효과음]} 전체 · blocks[].put: {note, sub} 그 장면만
+  blocks[].hold 컷 길이를 적은 초 그대로 · texts:[{s,x,y,k}] 더 넣은 글 · quiet 효과음 끔 · shots[].sound 컷이 바뀔 때 효과음
 사람이 이야기하듯 목소리가 이끈다. 화면 글은 첫 제목 · 볼거리 이름 · 한 줄 자막 · 마지막 안내뿐이다.
 움직이는 그림은 여는 로고 (look.Intro) 와 물건을 짚는 마우스 포인터뿐이고, 배경음악 없이 로고 · 글 · 끝 화면 · 누르는 때에만 짧은 효과음이 난다 (cues).
 목소리가 없으면 읽는 속도로 길이를 잡는다."""
@@ -28,6 +32,7 @@ SHORT = 34             # 한 컷의 가장 짧은 길이
 END = 66               # 노란 끝 화면
 OPENING = 48           # 말이 없을 때 여는 로고가 머무는 프레임
 MELT = 10              # 끝 화면으로 넘어가는 프레임
+BEAT = 15              # 사람이 정한 컷의 가장 짧은 길이
 SNAP = 540, 960        # 누를 자리를 고를 화면의 크기
 
 
@@ -44,9 +49,27 @@ def split(total, wants, pin=0):
     return np.diff([0, *edges, total]).tolist()
 
 
+def held(size, wants):
+    """사람이 정한 길이 그대로. 말보다 짧으면 마지막 컷이 말이 끝날 때까지 이어지고, 길면 말이 끝난 뒤에도 보여 준다"""
+    cuts = [max(BEAT, round(w * FPS)) for w in wants]
+    cuts[-1] += max(0, size - sum(cuts))
+    return cuts
+
+
+def lines_at(rows, spot, start, end, y=400):
+    """rows: [(글, 글꼴 만들기, 크기, 가장 작은 크기)]. 옮기거나 키운 자리(spot)를 따른다"""
+    if spot.get('off'):
+        return None
+    k, x = spot.get('k') or 1, spot.get('x', 58)
+    room = max(200, min(900 * max(1, k), W - 40 - x))
+    return look.Lines([(t, look.fit(t, make, round(size * k), room, round(low * min(1, k)))) for t, make, size, low in rows], spot.get('y', y), start, end, x)
+
+
 def timeline(plan, voices, durations):
     """멘트 · 컷 · 자막의 시작과 끝을 프레임으로 정한다"""
     at, blocks, turn, last = 0, [], 0, len(plan['blocks']) - 1
+    style = plan.get('look') or {}
+    corner = look.Corner(style.get('logo'))
     for i, block in enumerate(plan['blocks']):
         say, wave = block['say'], voices[i]
         seconds = len(wave) / sound.RATE if wave is not None else look.syllables(say) / 6 if say else float(block.get('seconds') or 4)
@@ -56,63 +79,73 @@ def timeline(plan, voices, durations):
         turns = [t for (w, _), (_, t) in zip(spoken, spoken[1:]) if re.search(r'[.!?…]$', w)]
         picks = [s for s in block['shots'] if 0 <= s['clip'] < len(durations)]
         shots, start = [], at
-        for want, frames in zip(picks, split(size, [max(.5, float(s.get('seconds') or 2)) for s in picks], lead + round(turns[0] * FPS) if turns else 0)):
+        wants = [max(.5, float(s.get('seconds') or 2)) for s in picks]
+        cuts = held(size, wants) if block.get('hold') else split(size, wants, lead + round(turns[0] * FPS) if turns else 0)
+        size = sum(cuts)
+        put = {**style, **(block.get('put') or {})}
+        spot, under = put.get('note') or {}, put.get('sub') or {}
+        for want, frames in zip(picks, cuts):
             length = durations[want['clip']]
             speed = float(np.clip(length / (frames / FPS + .1), .6, 1))
             begin = float(np.clip(want.get('start') or 0, 0, max(0, length - frames / FPS * speed - .05)))
-            shots.append(dict(clip=want['clip'], start=begin, frames=frames, speed=speed, at=start, people=bool(want.get('people')),
+            shots.append(dict(clip=want['clip'], start=begin, frames=frames, speed=speed, at=start, people=bool(want.get('people')), sound=want.get('sound'),
                               focus=float(np.clip(want.get('focus', .5), 0, 1)), push=.04 if turn % 2 == 0 else -.04))
             start += frames
             turn += 1
         end, said = at + size, at + lead + round(seconds * FPS)
         times = [(w, at + lead + round(t * FPS)) for w, t in spoken]
-        parts = words.chunks(say) if spoken else []
+        parts = words.chunks(say) if spoken and not under.get('off') else []
         says = []
         for n, part in enumerate(parts):
             stop = times[parts[n + 1][0]][1] if n + 1 < len(parts) else said + 5
-            says.append(words.Subtitle(' '.join(times[j][0] for j in part), times[part[0]][1] - 1, stop))
+            says.append(words.Subtitle(' '.join(times[j][0] for j in part), times[part[0]][1] - 1, stop, under))
         note = intro = None
         if not i:
-            intro = look.Intro(at, at + (min(75, max(36, lead + round(turns[0] * FPS))) if turns else OPENING))
-            title = look.fit(plan['title'], look.title_font, 118, 900, 48)
-            note = look.Lines([(plan['place'], look.fit(plan['place'], look.body_font, 46, 900, 30)), (plan['title'], title)], 400, intro.end - 3, end)
+            intro = look.Intro(at, at + (min(75, max(36, lead + round(turns[0] * FPS))) if turns else OPENING), corner)
+            note = lines_at([(plan['place'], look.body_font, 46, 30), (plan['title'], look.title_font, 118, 48)], spot, intro.end - 3, end)
         elif i == 1 and block.get('role') == 'brand':
             # 여는 소개가 이어지는 동안 제목을 그대로 둔다
             note = blocks[0]['note']
-            note.end = end
+            if note:
+                note.end = end
         elif i == last and block.get('facts'):
             # 언제 · 어디인지 말하는 동안 왼쪽 위에 적어 둔다
-            note = look.Lines([(v, look.fit(v, look.title_font, 58, 900, 36)) for _, v in block['facts']], 400, at + 6, end + 99)
+            note = lines_at([(v, look.title_font, 58, 36) for _, v in block['facts']], spot, at + 6, end + 99)
         point = block.get('point') if block.get('role') in ('brand', 'space') and pointer.usable(block.get('point'), shots) else None
         click = shots[point['shot']]['at'] + pointer.CLICK if point else None
         if block.get('label') and block.get('role') == 'space':
             # 첫 컷에서 누르면 이름도 그때 함께 나온다
-            note = look.Lines([(block['label'], look.fit(block['label'], look.title_font, 76, 900, 48))], 400, click if point and not point['shot'] else at + 2, end)
-        blocks.append(dict(intro=intro, start=at, end=end, shots=shots, says=says, voice_at=at + lead, note=note, point=point, click=click))
+            note = lines_at([(block['label'], look.title_font, 76, 48)], spot, click if point and not point['shot'] else at + 2, end)
+        texts = [lines_at([(t['s'], look.title_font, 60, 28)], t, at + 2, end) for t in block.get('texts') or [] if t.get('s')]
+        blocks.append(dict(texts=texts, quiet=bool(block.get('quiet')), heard=dict(seconds=round(seconds, 3), words=[round(t, 3) for _, t in spoken]),
+                           intro=intro, start=at, end=end, shots=shots, says=says, voice_at=at + lead, note=note, point=point, click=click))
         at = end
     return blocks, at + (END if plan.get('outro') else 0)
 
 
-def cues(blocks, total):
-    """효과음이 나는 때 [(프레임, 종류)]. 첫 낱말을 가리지 않게 글보다 조금 먼저 낸다"""
-    out, seen = [], None
+def cues(blocks, total, mute=()):
+    """효과음이 나는 때 [(프레임, 종류)]. 첫 낱말을 가리지 않게 글보다 조금 먼저 낸다. mute: 끈 것 (logo · title · label · click · end)"""
+    out, seen, extra = [], None, []
     for b in blocks:
+        extra += [(s['at'], s['sound']) for s in b['shots'] if s.get('sound')]
         if b['intro']:
             out += [(b['intro'].rise(i), f'letter{i}') for i in range(len(look.MARK))] + [(b['intro'].leave - 2, 'move')]
         if b['note'] and b['note'] is not seen:
             seen = b['note']
-            if seen.start != b['click']:
+            if seen.start != b['click'] and not b['quiet']:
                 out.append((seen.start, 'title') if b['intro'] else (seen.start - 5, 'label'))
-        if b['click'] is not None:
+        if b['click'] is not None and not b['quiet']:
             out.append((b['click'], 'click'))
     if total > blocks[-1]['end']:
         out.append((blocks[-1]['end'], 'end'))
-    return out
+    # 컷에 직접 붙인 소리(extra)는 끈 종류와 상관없이 난다
+    group = lambda kind: 'logo' if kind == 'move' or kind.startswith('letter') else kind
+    return [c for c in out if group(c[1]) not in mute] + extra
 
 
 def picture(plan, blocks, total):
     faces = FaceBlur() if any(s['people'] for b in blocks for s in b['shots']) else None
-    frame, corner = None, look.Calm(*look.CORNER, *look.logo().shape[::-1])
+    frame, corner = None, blocks[0]['intro'].to
     for b in blocks:
         for i, shot in enumerate(b['shots']):
             clean = frames_of(plan['clips'][shot['clip']], shot, faces)
@@ -132,9 +165,10 @@ def dress(frame, f, b, corner):
         intro.draw(frame, f)
     else:
         corner.draw(frame)
-    look.base(frame, corner=not intro)
-    if b['note']:
-        b['note'].draw(frame, f)
+    look.base(frame)
+    for note in (b['note'], *b['texts']):
+        if note:
+            note.draw(frame, f)
     for s in b['says']:
         if s.start <= f < s.end:
             s.draw(frame, f)
@@ -144,7 +178,8 @@ def snaps(plan, folder):
     """브랜드 · 공간 멘트의 컷마다 포인터가 누를 순간의 화면 한 장. 여기서 고른 자리가 영상에서도 같은 자리다"""
     out, names = [], [b['label'] for b in plan['blocks']]
     for n, b in enumerate(prepare(plan)[1]):
-        if plan['blocks'][n]['role'] not in ('brand', 'space'):
+        point = plan['blocks'][n].get('point') or {}
+        if plan['blocks'][n]['role'] not in ('brand', 'space') or plan['blocks'][n].get('nopoint') or point.get('hand'):
             continue
         for i, shot in enumerate(b['shots']):
             if shot['frames'] <= pointer.CLICK + 8:
@@ -165,12 +200,26 @@ def loudness(src, dst):
     sp.run([FFMPEG, '-v', 'error', '-y', '-i', str(src), '-af', 'loudnorm=I=-14.5:TP=-1.5:LRA=9', '-ar', '48000', str(dst)], check=True, timeout=300)
 
 
-def make(plan, out, preview=None):
+def spoken_track(voices, out):
+    """멘트만 0.4초 띄워 이어 붙인 소리와 저마다의 시작 초"""
+    gap, parts, at, spots = np.zeros(round(.4 * sound.RATE), np.float32), [], 0, []
+    for v in voices:
+        spots.append(None if v is None else round(at / sound.RATE, 3))
+        if v is not None:
+            parts += [v, gap]
+            at += len(v) + len(gap)
+    if parts:
+        sp.run([FFMPEG, '-v', 'error', '-y', '-f', 'f32le', '-ar', str(sound.RATE), '-ac', '1', '-i', '-', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', str(out)],
+               input=np.concatenate(parts).tobytes(), check=True, timeout=120)
+    return spots
+
+
+def make(plan, out, preview=None, voice=None):
     voices, blocks, total = prepare(plan)
     with tempfile.TemporaryDirectory() as tmp:
         raw, wav = Path(tmp) / 'raw.wav', Path(tmp) / 'mix.wav'
         said = [(b['voice_at'], v) for b, v in zip(blocks, voices) if v is not None]
-        sound.mix(raw, total, said, sound.effects(total, cues(blocks, total)))
+        sound.mix(raw, total, said, sound.effects(total, cues(blocks, total, (plan.get('look') or {}).get('mute') or ())))
         if said:
             loudness(raw, wav)
         else:
@@ -187,7 +236,7 @@ def make(plan, out, preview=None):
                 raise RuntimeError('영상 저장에 실패했습니다.')
     if preview:
         sp.run([FFMPEG, '-v', 'error', '-y', '-i', str(out), '-vf', 'scale=720:1280', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '25', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', str(preview)], check=True, timeout=900)
-    return dict(seconds=round(total / FPS, 1), cuts=sum(len(b['shots']) for b in blocks), clips=len({s['clip'] for b in blocks for s in b['shots']}),
+    return dict(heard=[b['heard'] for b in blocks], spots=spoken_track(voices, voice) if voice else None, seconds=round(total / FPS, 1), cuts=sum(len(b['shots']) for b in blocks), clips=len({s['clip'] for b in blocks for s in b['shots']}),
                 voice=any(v is not None for v in voices), points=sum(b['point'] is not None for b in blocks), segments=[dict(clip=s['clip'] + 1, start=round(s['start'], 2), duration=round(s['frames'] / FPS, 2), caption=block.get('label', '') if j == 0 else '')
                                                                     for b, block in zip(blocks, plan['blocks']) for j, s in enumerate(b['shots'])])
 
@@ -197,7 +246,8 @@ if __name__ == '__main__':
     ap.add_argument('plan')
     ap.add_argument('out')
     ap.add_argument('--preview')
+    ap.add_argument('--voice')
     ap.add_argument('--snaps', action='store_true')
     a = ap.parse_args()
     todo = json.loads(Path(a.plan).read_text())
-    print(json.dumps(snaps(todo, a.out) if a.snaps else make(todo, a.out, a.preview), ensure_ascii=False))
+    print(json.dumps(snaps(todo, a.out) if a.snaps else make(todo, a.out, a.preview, a.voice), ensure_ascii=False))

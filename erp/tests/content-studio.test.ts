@@ -11,7 +11,7 @@ test('주: 한국 날짜 월요일 기준', () => {
   assert.equal(weekLabel('2026-12-28'), '12.28 – 1.3')
 })
 test('여섯 시리즈: 장 수가 맞고, 다 채우면 남은 것이 없고, 미리보기에는 빈 글이 없음', () => {
-  for (const s of SERIES) {
+  for (const s of SERIES.filter(s => s.key !== 'free')) {
     const d = emptyDoc(s.key, now)
     assert.equal(pageCount(s.key, d), s.pages, s.key)
     assert.ok(missing(s.key, d).length > 0)
@@ -42,7 +42,7 @@ test('공간 대관 세 번째 장은 넓은 칸과 좁은 칸 사진 둘', () =
 // ── 지금 인스타그램에 올라가는 디자인 (2026-12-23)
 const CARRIED = ['interview', 'tour', 'venue', 'trend'] as const
 test('기존 디자인 네 가지: 다 채우면 남은 것이 없고, 미리보기에는 빈 글이 없음', () => {
-  assert.deepEqual(CLASSIC.map(s => s.key).sort(), [...CARRIED].sort())
+  assert.deepEqual(CLASSIC.map(s => s.key).sort(), [...CARRIED, 'free'].sort())
   for (const key of CARRIED) {
     const d = emptyDoc(key, now, true)
     assert.equal(d.classic, true)

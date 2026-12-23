@@ -19,7 +19,7 @@ test('캐러셀 템플릿: 네 디자인 모두 장 구성은 그대로, 사진 
     }
     assert.ok(!JSON.stringify(bare).includes('내 글') && bare.caption === null && bare.lead === '')
     assert.equal(full.caption, null)
-    if (s.key !== 'tour') assert.ok(JSON.stringify(full).includes('내 글'))
+    if (s.key !== 'tour' && s.key !== 'free') assert.ok(JSON.stringify(full).includes('내 글'))
     assert.equal(pageCount(s.key, docFromTemplate(s.key, bare, '2026-12-21')), pageCount(s.key, d))
   }
 })
@@ -60,12 +60,12 @@ test('기본 템플릿: 네 디자인 안의 장만 쓰고, 더할 수 있는 �
     const d = starterDoc(s, '2026-12-21'), slots = d.pages.flatMap(p => (p[1] ? p[1].split(',') : []))
     assert.ok(d.classic && d.pages.length <= 20 && new Set(slots).size === slots.length, s.id)
     for (const a of addable(s.series, d)) assert.ok(a.kind)
-    assert.equal(d.pages.at(-1)![0], 'end')
+    assert.equal(d.pages.at(-1)![0], s.series === 'free' ? 'page' : 'end')
   }
   assert.equal(starterDoc(STARTERS.find(s => s.id === 'tour-hongdae')!, '2026-12-21').pages[0][2], '홍대')
 })
 test('표: 복사한 표를 채워 붙이면 줄 바꿈과 따옴표까지 그대로, 고정한 글은 저절로', () => {
-  for (const s of STARTERS) {
+  for (const s of STARTERS.filter(s => s.series !== 'free')) {
     const base = starterDoc(s, '2026-12-21'), lines = sheetLines(s.series, base)
     assert.equal(new Set(lines.map(l => l.label)).size, lines.length, `${s.id} 칸 이름이 겹침`)
     assert.ok(readSheet(s.series, base, sheetText(s.series, base, 3), '2026-12-21').error, '채우지 않은 표')

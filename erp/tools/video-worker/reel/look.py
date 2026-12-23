@@ -140,37 +140,48 @@ def logo():
 
 
 @lru_cache(maxsize=1)
-def logo_shadow():
-    return cv2.GaussianBlur(cv2.dilate(logo(), np.ones((5, 5), np.uint8)), (0, 0), 5).astype(np.float32) / 255 * .45
-
-
-@lru_cache(maxsize=1)
 def strip_check():
     cell = 27
     yy, xx = np.mgrid[H - 2 * cell:H, 0:W]
     return ((yy - (H - 2 * cell)) // cell + xx // cell) % 2 == 0
 
 
-def base(frame, corner=True):
-    """왼쪽 위 흰 로고 · 맨 아래 체크 띠"""
+def base(frame):
+    """맨 아래 체크 띠"""
     check = strip_check()
     strip = frame[-check.shape[0]:]
     strip[check], strip[~check] = YELLOW, BLACK
-    if not corner:
-        return
-    mark, (x, y) = logo(), CORNER
-    box = frame[y:y + mark.shape[0], x:x + mark.shape[1]].astype(np.float32)
-    a = mark[..., None] / 255
-    box *= 1 - logo_shadow()[..., None]
-    frame[y:y + mark.shape[0], x:x + mark.shape[1]] = (box * (1 - a) + np.float32(WHITE) * a).astype(np.uint8)
+
+
+class Corner:
+    """본편 내내 떠 있는 흰 로고. 늘 왼쪽 위 CORNER 이고, 편집 화면에서 옮겼으면 그 자리"""
+
+    def __init__(self, spot=None):
+        spot = spot or {}
+        self.off, self.width = bool(spot.get('off')), round(CORNER_WIDTH * (spot.get('k') or 1))
+        self.mark = draw_mark(self.width) if self.width != CORNER_WIDTH else logo()
+        h, w = self.mark.shape
+        self.x, self.y = int(np.clip(spot.get('x', CORNER[0]), 0, W - w)), int(np.clip(spot.get('y', CORNER[1]), 0, H - h))
+        self.shadow = cv2.GaussianBlur(cv2.dilate(self.mark, np.ones((5, 5), np.uint8)), (0, 0), 5).astype(np.float32) / 255 * .45
+        self.back = Calm(self.x, self.y, w, h)
+
+    def draw(self, frame):
+        if self.off:
+            return
+        self.back.draw(frame)
+        h, w = self.mark.shape
+        box = frame[self.y:self.y + h, self.x:self.x + w].astype(np.float32)
+        a = self.mark[..., None] / 255
+        box *= 1 - self.shadow[..., None]
+        frame[self.y:self.y + h, self.x:self.x + w] = (box * (1 - a) + np.float32(WHITE) * a).astype(np.uint8)
 
 
 class Intro:
-    """여는 화면: 어두워진 첫 장면 위에 흰 로고 글자가 차례로 올라오고, 작아지며 왼쪽 위 제자리로 간다. 그 뒤로는 base 의 로고가 이어받는다"""
+    """여는 화면: 어두워진 첫 장면 위에 흰 로고 글자가 차례로 올라오고, 작아지며 제자리(Corner)로 간다. 그 뒤로는 Corner 가 이어받는다"""
     BIG, MOVE = 640, 15
 
-    def __init__(self, start, leave):
-        self.start, self.leave, self.end = start, leave, leave + self.MOVE
+    def __init__(self, start, leave, corner):
+        self.start, self.leave, self.end, self.to = start, leave, leave + self.MOVE, corner
         self.parts = [draw_mark(self.BIG, [shape]) for shape in MARK]
         self.whole = draw_mark(self.BIG)
 
@@ -183,10 +194,11 @@ class Intro:
         dim = 1 - .5 * (1 - go)
         frame[:] = cv2.convertScaleAbs(frame, alpha=dim)
         if f >= self.leave:
-            scale = 1 + (CORNER_WIDTH / self.BIG - 1) * go
-            x = W / 2 + (CORNER[0] + CORNER_WIDTH / 2 - W / 2) * go
-            y = 860 + (CORNER[1] + self.whole.shape[0] * CORNER_WIDTH / self.BIG / 2 - 860) * go
-            paste(frame, white(self.whole), x, y, scale)
+            to = self.to
+            scale = 1 + (to.width / self.BIG - 1) * go
+            x = W / 2 + (to.x + to.width / 2 - W / 2) * go
+            y = 860 + (to.y + self.whole.shape[0] * to.width / self.BIG / 2 - 860) * go
+            paste(frame, white(self.whole), x, y, scale, 0, 1 - go if to.off else 1)
             return
         for i, part in enumerate(self.parts):
             t = ease((f - self.rise(i)) / 11)
@@ -200,16 +212,16 @@ def white(mask):
 class Lines:
     """왼쪽에 맞춘 글 몇 줄 (첫 화면의 제목 · 볼거리 이름 · 마지막 화면의 안내). 천천히 나타났다 사라진다"""
 
-    def __init__(self, rows, y, start, end):
-        """rows: [(글, 글꼴)]"""
+    def __init__(self, rows, y, start, end, x=58):
+        """rows: [(글, 글꼴)] · x: 왼쪽 끝"""
         self.start, self.end, self.rows, top, wide = start, end, [], y, 0
         for text, face in rows:
             art = shaded(text, face, INK)
-            self.rows.append((art, 58 + art.shape[1] / 2, y + face.size * .65))
+            self.rows.append((art, x + art.shape[1] / 2, y + face.size * .65))
             wide = max(wide, face.getlength(text))
             y += round(face.size * 1.3)
         # 벽 글씨와 겹쳐도 읽히게 글 전체의 뒤를 한 번에 고요하게 (2026-12-23 하이브 편의 날짜가 벽의 팀 이름과 겹침)
-        self.back = Calm(58, top, wide + 40, y - top)
+        self.back = Calm(x, top, wide + 40, y - top)
 
     def draw(self, frame, f):
         show = min(1, (f - self.start + 1) / 9, (self.end - f) / 9)

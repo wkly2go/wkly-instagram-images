@@ -77,15 +77,17 @@ def halve(words, part):
 class Subtitle:
     """흰 글자 한 줄. 튀거나 움직이지 않고 말하는 동안만 보인다"""
 
-    def __init__(self, text, start, end):
-        self.start, self.end = start, end
+    def __init__(self, text, start, end, spot=None):
+        """spot: 편집 화면에서 옮긴 자리 {x, y, k} (가운데 · 크기 배율)"""
+        self.start, self.end, spot = start, end, spot or {}
+        self.x, self.y, k = spot.get('x', W / 2), spot.get('y', Y), spot.get('k') or 1
         text = re.sub(r'[.,]$', '', text)
-        face = look.fit(text, look.title_font, 60, 920, 40)
+        face = look.fit(text, look.title_font, round(60 * k), 920 if k <= 1 else 1000, round(40 * min(1, k)))
         self.art = look.shaded(text, face, INK)
         wide = face.getlength(text)
-        self.back = look.Calm((W - wide) / 2 - 12, Y - face.size * .62, wide + 24, face.size * 1.24)
+        self.back = look.Calm(self.x - wide / 2 - 12, self.y - face.size * .62, wide + 24, face.size * 1.24)
 
     def draw(self, frame, f):
         show = min(1, (f - self.start + 1) / 3, (self.end - f) / 3)
         self.back.draw(frame, show)
-        look.paste(frame, self.art, W / 2, Y, 1, 0, show)
+        look.paste(frame, self.art, self.x, self.y, 1, 0, show)

@@ -46,7 +46,7 @@ test('작업 처리기 함수는 모두 열쇠를 먼저 확인한다', () => {
 })
 
 test('작업 처리기: 원본은 읽기만 · 완성본은 편집본 폴더에 새 파일 · 허용 폴더 밖은 거절', () => {
-  assert.doesNotMatch(worker, /fs\.(unlink|rm)\((?!tmp)/)
+  assert.doesNotMatch(worker, /fs\.(unlink|rm)\((?!tmp|path\.join\(VOICES, )/)
   assert.match(worker, /COPYFILE_EXCL/)
   assert.match(worker, /rel\.includes\('\.\.'\)/)
   assert.match(worker, /허용된 촬영 폴더가 아닙니다/)
