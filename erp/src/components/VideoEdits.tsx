@@ -10,7 +10,9 @@ import { useApp, useAsync } from '../lib/app'
 import { dateTimeLabel } from '../lib/date'
 import { VIDEO_SECONDS, VIDEO_TEMPLATES, folderLabel, failHelp, folderMismatch, roleLabel, scriptOf, scriptProblem, scriptSeconds, videoInputProblem, videoMadeLine, workerState, type VideoCover, type VideoEditInput, type VideoEditJob, type VideoPlan, type VideoSourceFolder } from '../lib/videoEditsApi'
 import { canRemoveVideo } from '../lib/studio/trash'
+import { canRemoveTemplate, reelBody, withReel, type ReelTemplate } from '../lib/studio/templates'
 import { ask } from './Ask'
+import { SaveTemplate } from './studio/SaveTemplate'
 import { Button, SectionHead } from './ui'
 import './VideoEdits.css'
 
@@ -22,7 +24,9 @@ export function VideoEdits() {
   const jobs = useAsync<VideoEditJob[]>(() => api.videoJobs().catch(() => []), [api, version], [])
   const folders = useAsync<VideoSourceFolder[]>(() => api.videoFolders().catch(() => []), [api, version], [])
   const seen = useAsync<string | null>(() => api.videoWorkerSeen().catch(() => null), [api, version], null)
+  const templates = useAsync<ReelTemplate[]>(() => api.studioTemplates('reel'), [api, version], [])
   const [form, setForm] = useState<VideoEditInput>(EMPTY)
+  const [used, setUsed] = useState<ReelTemplate | null>(null)
   const [find, setFind] = useState('')
   const [busy, setBusy] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
@@ -49,14 +53,19 @@ export function VideoEdits() {
     try {
       await api.videoRequest(form)
       toast(worker === 'on' ? (form.review_script ? '요청했습니다. 멘트가 준비되면 알림이 옵니다.' : '요청했습니다. 끝나면 알림이 옵니다.') : '요청을 쌓아 두었습니다. 작업 처리기(맥)가 켜지면 편집합니다.')
-      setForm(EMPTY); setFind(''); bump()
+      setForm(EMPTY); setUsed(null); setFind(''); bump()
     } catch (e) { toast(e instanceof Error ? e.message : '요청하지 못했습니다.') } finally { setBusy(false) }
   }
   const again = (job: VideoEditJob) => {
+    setUsed(null)
     setForm({ title: job.title, source_folder: job.source_folder, template: job.template, instructions: '', target_seconds: VIDEO_SECONDS.includes(job.target_seconds) ? job.target_seconds : 30, review_script: true, parent_id: job.status === '완료' ? job.id : null })
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
+  const dropTemplate = async (t: ReelTemplate) => {
+    if (!(await ask(`'${t.name}' 템플릿을 지울까요? 이 템플릿으로 요청한 영상은 그대로 있고, '지운 자료'에서 되돌릴 수 있습니다.`))) return
+    try { await api.removeStudioTemplate(t.id); setUsed(null); toast('템플릿을 지웠습니다.'); bump() } catch (e) { toast(e instanceof Error ? e.message : '지우지 못했습니다.') }
+  }
   const remove = async (job: VideoEditJob) => {
     if (!(await ask(`'${job.title}' 요청을 지울까요?${job.status === '완료' ? ' 드라이브의 완성본과 촬영 원본은 그대로 있습니다.' : ''} '지운 자료'에서 되돌릴 수 있습니다.`))) return
     try { await api.removeVideo(job.id); toast("지웠습니다. '지운 자료'에서 되돌릴 수 있습니다."); bump() } catch (e) { toast(e instanceof Error ? e.message : '지우지 못했습니다.') }
@@ -98,11 +107,13 @@ export function VideoEdits() {
           </>}
         </div>
 
-        <div className="ve-field"><span>틀</span>
-          <div className="ve-chips" role="radiogroup" aria-label="편집 틀">
-            {VIDEO_TEMPLATES.map(t => <button key={t.key} type="button" role="radio" aria-checked={form.template === t.key} className={`chip${form.template === t.key ? ' active' : ''}`} onClick={() => setForm({ ...form, template: t.key })}>{t.label}</button>)}
+        <div className="ve-field"><span>템플릿</span>
+          <div className="ve-tpl" role="radiogroup" aria-label="릴스 템플릿">
+            {VIDEO_TEMPLATES.map(t => <button key={t.key} type="button" role="radio" aria-checked={!used && form.template === t.key} onClick={() => { setForm(withReel(form, { ...reelBody(form), template: t.key, instructions: '' }, used?.body)); setUsed(null) }}><b>{t.label}</b><small>{t.help}</small></button>)}
+            {templates.data.map(t => <button key={t.id} type="button" role="radio" aria-checked={used?.id === t.id} onClick={() => { setForm(withReel(form, t.body, used?.body)); setUsed(t) }}><b>{t.name}</b><small>저장한 템플릿 · {VIDEO_TEMPLATES.find(v => v.key === t.body.template)!.label} · {t.body.target_seconds}초{t.body.instructions ? ' · 지시 포함' : ''}</small></button>)}
           </div>
-          <small className="ve-help">{VIDEO_TEMPLATES.find(t => t.key === form.template)!.help}</small>
+          {templates.error && <small className="ve-help">저장한 템플릿을 불러오지 못했습니다. {templates.error}</small>}
+          {used && canRemoveTemplate(me, used) && <button type="button" className="ve-link ve-tpl-del" onClick={() => void dropTemplate(used)}>'{used.name}' 템플릿 지우기</button>}
         </div>
 
         <div className="ve-field"><span>길이</span>
@@ -116,6 +127,7 @@ export function VideoEdits() {
         </label>
 
         <label className="ve-check"><input type="checkbox" checked={form.review_script} onChange={e => setForm({ ...form, review_script: e.target.checked })} /> 만들기 전에 멘트를 먼저 보고 고치기</label>
+        <div><SaveTemplate label="이 설정을 템플릿으로 저장" hint="구성, 길이, 지시, 멘트 먼저 보기를 저장합니다. 제목과 촬영 폴더는 담지 않습니다. 기간이나 장소처럼 이번에만 쓰는 내용은 지시에서 빼고 저장해 주세요." make={name => ({ kind: 'reel', series: null, name, body: reelBody(form) })} /></div>
 
         <div className="ve-actions">
           <Button kind="blue" disabled={busy || !!problem} onClick={() => void submit()}><Clapperboard size={14} /> {busy ? '요청 중…' : '편집 요청'}</Button>

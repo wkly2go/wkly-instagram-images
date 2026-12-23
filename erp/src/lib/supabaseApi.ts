@@ -15,6 +15,7 @@ import { createSupabaseCollabApi } from './collabApi'
 import { createSupabaseContentReviewApi } from './contentReviewApi'
 import { createSupabaseStudioApi } from './studio/studioApi'
 import { createSupabaseTrashApi } from './studio/trashApi'
+import { createSupabaseTemplateApi } from './studio/templateApi'
 import { createSupabaseInterviewArticleApi } from './studio/interviewArticleApi'
 import { createSupabaseBoardApi } from './boardApi'
 import { createSupabaseFigmaApi } from './figmaApi'
@@ -253,6 +254,7 @@ export function createSupabaseApi(url: string, key: string): Api {
     ...createSupabaseContentReviewApi(sb),
     ...createSupabaseStudioApi(sb),
     ...createSupabaseTrashApi(sb),
+    ...createSupabaseTemplateApi(sb),
     ...createSupabaseInterviewArticleApi(sb),
     ...createSupabaseBoardApi(sb),
     ...createSupabaseFigmaApi(sb),

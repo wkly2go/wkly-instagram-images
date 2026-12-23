@@ -1,7 +1,7 @@
 // 콘텐츠 제작실 › 지우기 규칙 (2026-12-23 대표 '인트라넷의 자료 삭제 가능하게만들어' · 서버 content_trash_* 가 같은 기준으로 다시 확인)
-export type TrashKind = 'video' | 'text' | 'studio' | 'review' | 'ad'
+export type TrashKind = 'video' | 'text' | 'studio' | 'review' | 'ad' | 'template'
 export interface TrashItem { kind: TrashKind; id: string; title: string; removed_at: string; removed_by: string | null; can: boolean }
-export const TRASH_LABEL: Record<TrashKind, string> = { video: '촬영 영상', text: '글', studio: '캐러셀과 릴스', review: '완성본', ad: '광고' }
+export const TRASH_LABEL: Record<TrashKind, string> = { video: '촬영 영상', text: '글', studio: '캐러셀과 릴스', review: '완성본', ad: '광고', template: '템플릿' }
 
 type Me = { id: string; role: string }
 const STUCK_MS = 40 * 60_000
@@ -16,4 +16,4 @@ export function textKeepReason(g: { status: string; campaign_id: string | null; 
 }
 
 /** 되돌린 뒤 어디에 있는지 */
-export const restoredText = (k: TrashKind) => k === 'video' ? "되돌렸습니다. 제작 › '촬영 영상 편집'에 있습니다." : k === 'text' ? "되돌렸습니다. 제작 › '글'에 있습니다." : k === 'studio' ? '되돌렸습니다. 만든 주의 제작 목록에 있습니다.' : k === 'ad' ? "되돌렸습니다. '광고'에 있습니다." : '되돌렸습니다. 지우기 전 단계에 있습니다.'
+export const restoredText = (k: TrashKind) => k === 'video' ? "되돌렸습니다. 제작 › '촬영 영상 편집'에 있습니다." : k === 'text' ? "되돌렸습니다. 제작 › '글'에 있습니다." : k === 'studio' ? '되돌렸습니다. 만든 주의 제작 목록에 있습니다.' : k === 'ad' ? "되돌렸습니다. '광고'에 있습니다." : k === 'template' ? "되돌렸습니다. 제작 › '캐러셀'이나 '촬영 영상 편집'의 템플릿 목록에 있습니다." : '되돌렸습니다. 지우기 전 단계에 있습니다.'
