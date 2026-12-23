@@ -82,7 +82,10 @@ class Subtitle:
         text = re.sub(r'[.,]$', '', text)
         face = look.fit(text, look.title_font, 60, 920, 40)
         self.art = look.shaded(text, face, WHITE)
+        wide = face.getlength(text)
+        self.back = look.Calm((W - wide) / 2 - 12, Y - face.size * .62, wide + 24, face.size * 1.24)
 
     def draw(self, frame, f):
         show = min(1, (f - self.start + 1) / 3, (self.end - f) / 3)
+        self.back.draw(frame, show)
         look.paste(frame, self.art, W / 2, Y, 1, 0, show)

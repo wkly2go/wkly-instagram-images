@@ -88,22 +88,24 @@ def timeline(plan, voices, durations):
 
 def picture(plan, blocks, total):
     faces = FaceBlur() if any(s['people'] for b in blocks for s in b['shots']) else None
-    frame = None
+    frame, corner = None, look.Calm(*look.CORNER, *look.logo().shape[::-1])
     for b in blocks:
         for shot in b['shots']:
             for k, clean in enumerate(frames_of(plan['clips'][shot['clip']], shot, faces)):
                 frame = clean
-                dress(frame, shot['at'] + k, b)
+                dress(frame, shot['at'] + k, b, corner)
                 yield frame
     for k in range(total - blocks[-1]['end']):
         card, a = look.end_card(), min(1, (k + 1) / MELT)
         yield card if a == 1 else (frame * (1 - a) + card * a).astype(np.uint8)
 
 
-def dress(frame, f, b):
+def dress(frame, f, b, corner):
     intro = b['intro'] if b['intro'] and f < b['intro'].end else None
     if intro:
         intro.draw(frame, f)
+    else:
+        corner.draw(frame)
     look.base(frame, corner=not intro)
     if b['note']:
         b['note'].draw(frame, f)

@@ -74,6 +74,43 @@ def shaded(text, face, color):
     return np.dstack([rgb, alpha]).astype(np.uint8)
 
 
+class Calm:
+    """글자 뒤 자리를 고요하게. 뒤에 다른 글씨가 있거나 너무 밝을 때만 흐리고 어둡게 하며, 가장자리는 풀어 상자로 보이지 않게 한다"""
+    EDGE = 30
+
+    def __init__(self, x, y, w, h):
+        """글자가 놓이는 자리 (왼쪽 · 위 · 너비 · 높이)"""
+        e = self.EDGE
+        self.box = max(0, round(x) - e), max(0, round(y) - e), min(W, round(x + w) + e), min(H, round(y + h) + e)
+        x0, y0, x1, y1 = self.box
+        mask = np.zeros((y1 - y0, x1 - x0), np.float32)
+        mask[e // 2:-(e // 2), e // 2:-(e // 2)] = 1
+        self.mask = cv2.GaussianBlur(mask, (0, 0), e / 3)[..., None]
+        self.now = None
+
+    def draw(self, frame, show=1.0):
+        x0, y0, x1, y1 = self.box
+        part = frame[y0:y1, x0:x1]
+        want = clutter(part)
+        # 갑자기 켜지거나 꺼지지 않게 조금씩 따라간다
+        self.now = want if self.now is None else self.now + float(np.clip(want - self.now, -.1, .1))
+        k = self.now * show
+        if k < .03:
+            return
+        soft = cv2.GaussianBlur(part, (0, 0), 14) * (1 - .55 * k)
+        a = self.mask * min(1, k * 1.4)
+        part[:] = (part * (1 - a) + soft * a).astype(np.uint8)
+
+
+def clutter(part):
+    """흰 글자가 묻히는 정도 0~1: 글씨 같은 날카로운 무늬가 많거나 바탕이 밝을수록 크다"""
+    gray = cv2.cvtColor(part, cv2.COLOR_RGB2GRAY)
+    small = cv2.resize(gray, None, fx=.5, fy=.5, interpolation=cv2.INTER_AREA)
+    busy = float((cv2.absdiff(small, cv2.GaussianBlur(small, (0, 0), 4)) > 26).mean())
+    bright = float((small > 175).mean())
+    return float(np.clip(max((busy - .08) / .14, (bright - .3) / .4), 0, 1))
+
+
 def syllables(text):
     return max(1, len(re.sub(r'[^가-힣A-Za-z0-9]', '', text)))
 

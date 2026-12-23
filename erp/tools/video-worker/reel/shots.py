@@ -110,7 +110,7 @@ class FaceBlur:
     def __call__(self, frame, fresh):
         if fresh:
             dets, _ = self.net(frame, threshold=.3)
-            found = [d[:4] for d in dets]
+            found = [d[:4] for d in dets if not green(frame, d[:4])]
             self.last = [(b, 6) for b in found] + [(b, n - 1) for b, n in self.last if n > 1 and not any(near(b, f) for f in found)]
         for (x1, y1, x2, y2), _ in self.last:
             cx, cy, rx, ry = (x1 + x2) / 2, (y1 + y2) / 2, (x2 - x1) * .75 + 6, (y2 - y1) * .75 + 6
@@ -123,6 +123,16 @@ class FaceBlur:
             cv2.ellipse(mask, (int(cx) - c, int(cy) - a), (int(rx * .92), int(ry * .92)), 0, 0, 360, 1, -1)
             mask = cv2.GaussianBlur(mask, (0, 0), 5)[..., None]
             frame[a:b, c:d] = (box * (1 - mask) + soft * mask).astype(np.uint8)
+
+
+def green(frame, box):
+    """초록 인형 · 식물을 얼굴로 잘못 본 것. 사람 얼굴이면 얼굴 자리에 진한 초록이 이만큼 섞이지 않는다"""
+    x1, y1, x2, y2 = (max(0, int(v)) for v in box)
+    part = frame[y1:y2, x1:x2]
+    if not part.size:
+        return False
+    hue, sat, val = cv2.split(cv2.cvtColor(part, cv2.COLOR_RGB2HSV))
+    return float(((hue > 32) & (hue < 85) & (sat > 95) & (val > 40)).mean()) > .25
 
 
 def near(a, b):
