@@ -147,10 +147,9 @@ def strip_check():
 
 
 def base(frame):
-    """맨 아래 체크 띠"""
+    """맨 아래 체크 띠. 노란 칸만 그리고 나머지 칸은 영상이 그대로 비친다 (2026-12-24 대표 '검정은 배경으로')"""
     check = strip_check()
-    strip = frame[-check.shape[0]:]
-    strip[check], strip[~check] = YELLOW, BLACK
+    frame[-check.shape[0]:][check] = YELLOW
 
 
 class Corner:
