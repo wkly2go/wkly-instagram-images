@@ -46,7 +46,7 @@ export default function StudioMake({ reviews, onUpload }: { reviews: Review[]; o
 }
 
 function Week({ classic, reviews }: { classic: boolean; reviews: Review[] }) {
-  const list = classic ? CLASSIC : SERIES, home = classic ? CARRY : CARDS
+  const list = classic ? CLASSIC : SERIES.filter(s => s.key !== 'free'), home = classic ? CARRY : CARDS
   const { api, version } = useApp()
   const { query, navigate } = useRouter()
   const { run, busy } = useAction()

@@ -1,9 +1,10 @@
 // 콘텐츠 제작실 자료 모양 · 규칙 (2026-12-22 · 화면 pages/Studio.tsx · 그림 engine.ts · 시험 tests/content-studio.test.ts)
 // 디자인 코드(engine.ts)는 맥 편집실과 같은 배열 자리(pages[장][칸])를 쓰므로 칸 순서를 바꾸지 말 것. 0 = 장 이름 · 1 = 사진 자리 · 2부터 글.
 
+import { NEW, type Layer } from './layers.ts'
 import { classicCaption, classicDoc, classicFields, classicName, classicPages, classicSlotName, classicSlots, classicTitle, KINDS, pinsOf, type ClassicKey } from './classicModel.ts'
 
-export type SeriesKey = 'interview' | 'tour' | 'brand' | 'items' | 'venue' | 'trend'
+export type SeriesKey = 'interview' | 'tour' | 'brand' | 'items' | 'venue' | 'trend' | 'free'
 export type Adjust = [zoom: number, x: number, y: number]
 export interface StudioDoc {
   /** 지금 인스타그램에 올라가는 디자인(classicModel.ts). 없으면 확정 전 새 디자인 */
@@ -23,6 +24,10 @@ export interface StudioDoc {
   adjust: Record<string, Adjust>
   /** 템플릿에서 고정한 글 칸 (classicModel.ts fixKey) */
   fixed?: string[]
+  /** 직접 편집한 장 (장 순서 그대로 · null 은 지금 디자인 그대로 · layers.ts) */
+  free?: (Layer[] | null)[]
+  /** 화면 크기 (layers.ts SIZES · 없으면 피드 3:4) */
+  size?: string
 }
 export interface StudioItem {
   id: string; series: SeriesKey; title: string; week: string; doc: StudioDoc; revision: number; review_id: string | null
@@ -43,6 +48,7 @@ export const SERIES: { key: SeriesKey; name: string; form: '캐러셀' | '릴스
   { key: 'items', name: '팝업 아이템 8', form: '릴스', pages: 10 },
   { key: 'venue', name: '공간 대관', form: '캐러셀', pages: 7 },
   { key: 'trend', name: '트렌드 리포트', form: '캐러셀', pages: 7 },
+  { key: 'free', name: '자유 디자인', form: '캐러셀', pages: 1 },
 ]
 /** 지금 인스타그램 디자인으로 만드는 네 가지 — 팀원 모두 씀 */
 export const CLASSIC = SERIES.filter((s): s is typeof s & { key: ClassicKey } => s.key in KINDS).map(s => ({ ...s, pages: classicPages(s.key) }))
@@ -180,9 +186,11 @@ export function autoCaption(key: SeriesKey, d: StudioDoc): string {
 }
 export const captionOf = (key: SeriesKey, d: StudioDoc) => d.caption ?? autoCaption(key, d)
 /** 게시글 첫 문장을 따로 적는 시리즈 */
-export const hasLead = (key: SeriesKey, d?: StudioDoc) => (d?.classic ? key === 'tour' : ['tour', 'brand', 'items', 'venue'].includes(key))
+export const hasLead = (key: SeriesKey, d?: StudioDoc) => (d?.classic ? key === 'tour' || key === 'free' : ['tour', 'brand', 'items', 'venue'].includes(key))
 
 /** 검수에 보내기 전에 남은 것: 장 번호와 까닭. 없으면 빈 목록 */
+/** 글을 새로 넣으면 들어 있는 예시 글 */
+const SAMPLE = [true, false].map(big => NEW.text(1080, 1440, big).s!)
 export function missing(key: SeriesKey, d: StudioDoc): { page: number; text: string }[] {
   const out: { page: number; text: string }[] = []
   const seen = new Set<string>()
@@ -192,6 +200,9 @@ export function missing(key: SeriesKey, d: StudioDoc): { page: number; text: str
     slots.forEach(s => seen.add(s))
     const pins = d.classic && key === 'tour' && !n ? pinsOf(d).filter(p => !p.at) : []
     const parts = [blank.length ? (blank.length > 2 ? `글 ${blank.length}칸` : blank.map(f => f.label).join(', ')) : '', slots.length ? `사진 ${slots.length}장` : '', pins.length ? `지도 자리 ${pins.map(p => p.letter).join(', ')}` : ''].filter(Boolean)
+    const kept = d.free?.[n]?.filter(l => l.t === 'text' && SAMPLE.includes(l.s!)).length
+    if (kept) parts.push(`아직 안 바꾼 글 ${kept}개`)
+    if (key === 'free' && !d.free?.[n]?.length) parts.push('빈 장')
     if (parts.length) out.push({ page: n, text: parts.join(', ') })
   }
   if (hasLead(key, d) && d.caption == null && !d.lead.trim()) out.push({ page: -1, text: '게시글 첫 문장' })

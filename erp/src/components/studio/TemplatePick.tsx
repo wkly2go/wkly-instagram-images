@@ -77,7 +77,7 @@ export function TemplatePick({ week, back }: { week: string; back: string }) {
           <p className="rv-sub"><span>{seriesOf(pick.series).name}</span> · <span>{count}장</span>{!!pick.doc.fixed?.length && <> · <span>고정한 글 {pick.doc.fixed.length}칸</span></>}{pick.saved && profiles.find(p => p.id === pick.saved!.created_by) && <> · <span>{profiles.find(p => p.id === pick.saved!.created_by)!.name} 저장</span></>}</p>
           <span className="rv-more">
             <Button kind="primary" disabled={busy} onClick={() => void make()}><Plus size={14} /> 이 템플릿으로 만들기</Button>
-            <Button kind="outline" disabled={busy} onClick={() => setTable(true)}><Table2 size={14} /> 표로 여러 개 만들기</Button>
+            {pick.series !== 'free' && <Button kind="outline" disabled={busy} onClick={() => setTable(true)}><Table2 size={14} /> 표로 여러 개 만들기</Button>}
             {pick.saved && canRemoveTemplate(me, pick.saved) && <Button kind="outline" disabled={busy} onClick={() => void rename(pick.saved!)}><Pencil size={14} /> 이름 바꾸기</Button>}
             {pick.saved && canRemoveTemplate(me, pick.saved) && <Button kind="outline" disabled={busy} onClick={() => void remove(pick.saved!)}><Trash2 size={14} /> 지우기</Button>}
           </span>

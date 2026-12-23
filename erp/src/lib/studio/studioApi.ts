@@ -20,6 +20,8 @@ export interface StudioApi {
   /** 검수함에 올린 뒤 이어 두기 */
   linkStudio(id: string, review: string): Promise<void>
   studioPhotos(ids: string[]): Promise<StudioPhoto[]>
+  /** 사진함: 제작실에 올린 사진을 최근 것부터 12장씩 */
+  studioLibrary(from: number): Promise<StudioPhoto[]>
   /** work = 화면에서 쓰는 줄인 사본 · orig = 드라이브로 갈 원본 */
   addStudioPhoto(item: string, work: Blob, orig: File): Promise<StudioPhoto>
   studioPhotoFile(photo: StudioPhoto): Promise<Blob>
@@ -61,6 +63,7 @@ export function createSupabaseStudioApi(sb: SupabaseClient): StudioApi {
     async removeStudio(id) { ok(await sb.rpc('studio_item_remove', { p_id: id })) },
     async linkStudio(id, review) { ok(await sb.rpc('studio_item_sent', { p_id: id, p_review: review })) },
     async studioPhotos(ids) { return ids.length ? (ok(await sb.from('studio_photos').select('id,item_id,name,path').in('id', ids)) ?? []) as StudioPhoto[] : [] },
+    async studioLibrary(from) { return (ok(await sb.from('studio_photos').select('id,item_id,name,path').order('created_at', { ascending: false }).order('id').range(from, from + 11)) ?? []) as StudioPhoto[] },
     async addStudioPhoto(item, work, orig) {
       const id = crypto.randomUUID()
       const path = `${item}/${id}.jpg`, first = `${item}/${id}-orig.${EXT[orig.type]}`
@@ -121,6 +124,7 @@ export function createDemoStudioApi(me: () => { id: string; role: string }): Stu
     async removeStudio(id) { const r = get(id); items = all().filter(x => x.id !== id); demoTrash('studio', id, r.title, () => { all().push(r) }) },
     async linkStudio(id, review) { get(id).review_id = review },
     async studioPhotos(ids) { return photos.filter(p => ids.includes(p.id)) },
+    async studioLibrary(from) { return [...photos].reverse().slice(from, from + 12) },
     async addStudioPhoto(item, work, orig) { const id = crypto.randomUUID(), p = { id, item_id: item, name: orig.name, path: id }; files.set(id, work); photos.push(p); return p },
     async studioPhotoFile(p) { return files.get(p.path)! },
     async contentAds() { return structuredClone(allAds().filter(a => a.status !== '내림')) },
