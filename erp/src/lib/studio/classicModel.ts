@@ -81,6 +81,17 @@ export function classicDoc(key: ClassicKey, today: string): StudioDoc {
   return doc
 }
 
+/** 템플릿으로 저장할 모양: 장 구성과 제목 자리만. 사진은 늘 빼고, 글은 words 일 때만 담음 */
+export function templateDoc(key: ClassicKey, d: StudioDoc, words: boolean): StudioDoc {
+  const pages = d.pages.map(p => [p[0], p[1], ...(KINDS[key][p[0]]?.texts ?? []).map((x, i) => (words || x.options ? p[i + 2] ?? '' : x.start ?? ''))])
+  return { classic: true, pages, info: SHARED[key].map((_, i) => (words ? d.info?.[i] ?? '' : '')), lead: words ? d.lead : '', caption: words ? d.caption : null, photos: {}, adjust: {} }
+}
+/** 고른 템플릿으로 새 콘텐츠. 트렌드 리포트의 날짜는 오늘로 */
+export function docFromTemplate(key: ClassicKey, body: StudioDoc, today: string): StudioDoc {
+  const doc = templateDoc(key, body, true)
+  return key === 'trend' ? { ...doc, info: classicDoc(key, today).info } : doc
+}
+
 const field = (x: Text, at: Field['at'], value: string): Field => ({ label: x.free ? `${x.label} (없으면 비움)` : x.label, at, value, long: !!x.long, need: !x.free, options: x.options, max: x.max })
 export function classicFields(key: SeriesKey, d: StudioDoc, n: number): Field[] {
   const own = kindOf(key, d, n).texts.map((x, i) => field(x, ['pages', n, i + 2], d.pages[n][i + 2] ?? ''))

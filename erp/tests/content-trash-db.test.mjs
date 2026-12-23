@@ -26,7 +26,7 @@ before(async () => {
   create table mail_index(id text primary key,thread_id text,from_addr text,from_name text,labels text[],subject text,sent_at timestamptz,synced_at timestamptz);
   create function public.agent_token_check(text,text)returns uuid language sql as $$select null::uuid$$;
   create table usage_checks(key text primary key,area text,device text,who text,title text,steps text,expect text,path text,since date,sort int);`)
-  for (const f of ['20261222160000_content_reviews', '20261222170000_content_studio', '0113_sales_pipeline', '0114_growth_workspace', '0117_growth_approval_context', '20261117130000_growth_instagram_publish', '20261127160000_video_edit_jobs', '20261223220000_content_trash'])
+  for (const f of ['20261222160000_content_reviews', '20261222170000_content_studio', '0113_sales_pipeline', '0114_growth_workspace', '0117_growth_approval_context', '20261117130000_growth_instagram_publish', '20261127160000_video_edit_jobs', '20261223220000_content_trash', '20261224010000_studio_templates'])
     await db.exec(await readFile(new URL(`../supabase/migrations/${f}.sql`, import.meta.url), 'utf8'))
   await as(ADMIN, 'select content_review_roles_save($1,$2)', [[MAKER], [LEAD, AI, GONE]])
 })
@@ -120,4 +120,26 @@ test('제작: 지운 것을 되돌리면 다시 보임 · 비로그인은 부를
   assert.equal((await list(AI)).length, 0)
   for (const q of ["select content_trash_put('studio',$1)", "select content_trash_restore('studio',$1)"]) await assert.rejects(as(null, q, [id], 'anon'), code('42501'))
   await assert.rejects(as(null, 'select * from content_trash_list()', [], 'anon'), code('42501'))
+})
+
+test('템플릿: 저장 규칙 · 지우기와 되돌리기 · 만든 사람과 관리자만', async () => {
+  const save = (who, kind, series, name, body, id = randomUUID()) => as(who, 'select studio_template_save($1,$2,$3,$4,$5::jsonb)', [id, kind, series, name, JSON.stringify(body)]).then(() => id)
+  const doc = { classic: true, pages: [['cover', 'c1'], ['end', '']], photos: {} }, reel = { template: 'cuts', target_seconds: 45, review_script: true, instructions: '' }
+  const id = await save(MAKER, 'carousel', 'interview', ' 인터뷰 짧게 ', doc)
+  await save(OTHER, 'reel', null, '인터뷰 짧게', reel) // 종류가 다르면 같은 이름도 됨
+  assert.equal((await row('studio_templates', id)).name, '인터뷰 짧게')
+  assert.equal(await seen(OTHER, 'studio_templates', id), 1)
+  assert.equal(await seen(GONE, 'studio_templates', id), 0)
+  await assert.rejects(save(OTHER, 'carousel', 'venue', '인터뷰 짧게', doc), code('22023'))
+  for (const who of [AI, GONE]) await assert.rejects(save(who, 'reel', null, '안 됨', reel), code('42501'))
+  // 사진이 든 것 · 확정 전 새 디자인 · 모르는 시리즈 · 모자란 릴스 설정은 표가 거절
+  for (const [kind, series, body] of [['carousel', 'interview', { ...doc, photos: { c1: 'x' } }], ['carousel', 'interview', { ...doc, classic: undefined }], ['carousel', 'items', doc], ['carousel', null, doc], ['reel', null, { ...reel, template: 'x' }], ['reel', null, { ...reel, target_seconds: 500 }], ['reel', null, { template: 'cuts' }], ['reel', 'venue', reel]])
+    await assert.rejects(save(MAKER, kind, series, `거절 ${JSON.stringify(body)}`.slice(0, 40), body), code('23514'))
+  await assert.rejects(as(MAKER, "insert into studio_templates(id,kind,name,body) values(gen_random_uuid(),'reel','직접','{}')"), code('42501'))
+  await assert.rejects(put(OTHER, 'template', id), code('42501'))
+  await put(MAKER, 'template', id)
+  assert.equal(await seen(MAKER, 'studio_templates', id), 0)
+  assert.equal((await list(MAKER)).find(x => x.id === id).kind, 'template')
+  await back(ADMIN, 'template', id)
+  assert.equal(await seen(OTHER, 'studio_templates', id), 1)
 })

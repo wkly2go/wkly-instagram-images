@@ -1,6 +1,6 @@
 // 제작실 첫 화면: 주마다 여섯 시리즈 (2026-12-22)
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { ChevronLeft, ChevronRight, Plus, Upload } from 'lucide-react'
+import { ChevronLeft, ChevronRight, LayoutTemplate, Plus, Upload } from 'lucide-react'
 import { useAction, useApp, useAsync } from '../../lib/app'
 import type { Review } from '../../lib/contentReview'
 import { useRouter } from '../../lib/router'
@@ -10,6 +10,7 @@ import type { StudioRow } from '../../lib/studio/studioApi'
 import { Badge, Button, Empty, ViewTabs, type Tone } from '../ui'
 import { PageCanvas } from './PageCanvas'
 import { StudioEditor } from './StudioEditor'
+import { TemplatePick } from './TemplatePick'
 import './Studio.css'
 
 const Texts = lazy(() => import('../GrowthWorkspace').then(m => ({ default: () => <m.GrowthWorkspace kind="content" embedded /> })))
@@ -59,6 +60,7 @@ function Week({ classic, reviews }: { classic: boolean; reviews: Review[] }) {
     const doc = emptyDoc(series, new Date(), classic), id = crypto.randomUUID()
     if (await run(() => api.saveStudio({ id, revision: 0, series, week, doc, title: defaultTitle(series, doc) }))) navigate(`/review?edit=${id}`)
   }
+  if (classic && query.get('pick')) return <TemplatePick week={week} back={week === weekOf() ? home : `${home}&week=${week}`} />
   const cards = list.flatMap((s): { s: typeof s; i: StudioRow | null }[] => { const mine = items.filter(i => i.series === s.key); return mine.length ? mine.map(i => ({ s, i })) : [{ s, i: null }] })
   return (
     <section className="st-week">
@@ -67,9 +69,9 @@ function Week({ classic, reviews }: { classic: boolean; reviews: Review[] }) {
         <h2>{weekLabel(week)}</h2>
         <button type="button" className="icon-btn" aria-label="다음 주" onClick={() => to(addWeeks(week, 1))}><ChevronRight size={18} /></button>
         {week !== weekOf() && <Button kind="outline" size="sm" onClick={() => to(weekOf())}>이번 주</Button>}
-        <span className="st-more">
+        <span className="st-more">{classic ? <Button kind="primary" size="sm" onClick={() => navigate(`${CARRY}&pick=1${week === weekOf() ? '' : `&week=${week}`}`)}><LayoutTemplate size={13} /> 템플릿 고르기</Button> : <>
           <select className="select" aria-label="더 만들 시리즈" value={more} onChange={e => setMore(e.target.value as SeriesKey)}>{list.map(s => <option key={s.key} value={s.key}>{s.name}</option>)}</select>
-          <Button kind="outline" size="sm" disabled={busy || loading} onClick={() => void make(more)}><Plus size={13} /> 하나 더</Button>
+          <Button kind="outline" size="sm" disabled={busy || loading} onClick={() => void make(more)}><Plus size={13} /> 하나 더</Button></>}
         </span>
       </header>
       {error ? <p className="rv-sub">{error} <Button kind="outline" size="sm" onClick={reload}>다시 불러오기</Button></p> : (

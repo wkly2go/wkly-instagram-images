@@ -7,13 +7,14 @@ import { friendlyError } from '../../lib/api'
 import { useAction, useApp } from '../../lib/app'
 import type { Review } from '../../lib/contentReview'
 import { useRouter } from '../../lib/router'
-import { addable, addPage, canMove, MAP, movePage, pinsOf, removable, removePage } from '../../lib/studio/classicModel'
+import { addable, addPage, templateDoc, type ClassicKey, canMove, MAP, movePage, pinsOf, removable, removePage } from '../../lib/studio/classicModel'
 import { CARDS, CARRY, allSlots, autoCaption, captionOf, CUTS, fieldsOf, hasLead, isReel, missing, pageCount, pageName, seriesOf, setField, slotName, slotsOf, tourPages, usable, weekOf, type StudioDoc } from '../../lib/studio/model'
 import { addPicture, loadPictures, pageFile, PHOTO_ACCEPT, photoProblem, type Pictures } from '../../lib/studio/pictures'
 import type { StudioRow } from '../../lib/studio/studioApi'
 import { ask } from '../Ask'
 import { Badge, Button, Empty, ViewTabs } from '../ui'
 import { PageCanvas } from './PageCanvas'
+import { SaveTemplate } from './SaveTemplate'
 import { stateOf } from './StudioMake'
 
 export function StudioEditor({ id, reviews }: { id: string; reviews: Review[] }) {
@@ -260,6 +261,7 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
           </section>}
           <span className="rv-more st-foot">
             <Button kind="outline" size="sm" disabled={off} onClick={() => void copy()}><Copy size={13} /> 복사</Button>
+            {doc.classic && <SaveTemplate hint="장 순서와 제목 자리를 저장합니다. 사진은 담지 않습니다." words="적어 둔 글도 함께 저장" make={(name, words) => ({ kind: 'carousel', series: key as ClassicKey, name, body: templateDoc(key as ClassicKey, now.current.doc, words) })} />}
             {(me.role === 'admin' || start.created_by === me.id) && <Button kind="outline" size="sm" disabled={off} onClick={() => void remove()}><Trash2 size={13} /> 지우기</Button>}
           </span>
         </div>
