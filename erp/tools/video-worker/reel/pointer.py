@@ -1,5 +1,5 @@
 """마우스 포인터: 이야기하는 물건 위로 다가가 한 번 누르고, 카메라가 움직여도 그 물건에 붙어 있다.
-누를 자리는 plan 의 blocks[].point = {shot: 몇째 컷, x, y (0..1)} — 누르는 순간의 완성 화면 (snaps) 을 보고 정한 것이다.
+누를 자리는 plan 의 blocks[].point = {shot: 몇째 컷, x, y (0..1), hand: 사람이 찍었는지} — 누르는 순간의 완성 화면 (snaps) 을 보고 정한 것이다.
 물건을 못 찾은 멘트에는 point 가 없고, 포인터도 나오지 않는다."""
 from functools import lru_cache
 
@@ -19,7 +19,10 @@ LEFT, RIGHT, TOP, BOTTOM = .05, .9, .33, .67
 
 
 def usable(point, shots):
-    return bool(point) and 0 <= point['shot'] < len(shots) and LEFT <= point['x'] <= RIGHT and TOP <= point['y'] <= BOTTOM and shots[point['shot']]['frames'] > CLICK + 8
+    if not point or not 0 <= point['shot'] < len(shots):
+        return False
+    # 사람이 편집 화면에서 찍은 자리는 글을 비켜 놓았을 수 있으니 그대로 따른다
+    return (point.get('hand') or LEFT <= point['x'] <= RIGHT and TOP <= point['y'] <= BOTTOM) and shots[point['shot']]['frames'] > CLICK + 8
 
 
 @lru_cache(maxsize=1)

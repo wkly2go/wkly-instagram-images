@@ -1,4 +1,6 @@
 // 영상 편집 요청의 순수 규칙 · 형식 (화면과 시험이 함께 씀 · 서버 호출 없음)
+import type { ReelLook } from './studio/reelEdit'
+
 export type VideoTemplate = 'cuts' | 'walkthrough' | 'detail'
 type VideoJobStatus = '대기' | '편집 중' | '멘트 확인' | '완료' | '실패' | '취소'
 interface VideoPlanSegment { clip: number; start: number; duration: number; caption: string }
@@ -16,10 +18,11 @@ export interface VideoEditJob {
   id: string; created_at: string; created_by: string | null; title: string; source_folder: string
   template: VideoTemplate; instructions: string | null; target_seconds: number; status: VideoJobStatus
   parent_id: string | null; claimed_at: string | null; finished_at: string | null
+  script_ok_at?: string | null; /** 화면에서 고친 횟수 (같이 고칠 때 겹침 확인) */ rev?: number; look?: ReelLook | null
   plan: VideoPlan | null; result_path: string | null; preview_path: string | null; duration_seconds: number | null; error: string | null
 }
 export interface VideoSourceFolder { path: string; files: number; bytes: number | null; newest_at: string | null }
-export interface VideoEditInput { title: string; source_folder: string; template: VideoTemplate; instructions: string; target_seconds: number; review_script: boolean; parent_id?: string | null }
+export interface VideoEditInput { title: string; source_folder: string; template: VideoTemplate; instructions: string; target_seconds: number; review_script: boolean; parent_id?: string | null; /** 고른 템플릿의 글자 · 로고 자리 */ look?: ReelLook | null }
 /** 팀원이 고친 멘트: says 는 지시서 블록 순서 그대로, 공간 소개를 비우면 그 장면은 빠진다 */
 export interface VideoScript { says: string[]; facts: [string, string][]; cover: VideoCover }
 
@@ -30,7 +33,7 @@ export const VIDEO_TEMPLATES: { key: VideoTemplate; label: string; help: string 
 ]
 /** 시작 · 브랜드 · 공간 · 마지막 멘트가 다 들어가야 해서 30초부터 */
 export const VIDEO_SECONDS = [30, 45, 60]
-const FACT_NAMES = ['주소', '기간', '운영']
+export const FACT_NAMES = ['주소', '기간', '운영']
 
 /** 작업 처리기가 5분 안에 다녀갔으면 켜져 있는 것으로 본다 */
 export function workerState(seenAt: string | null, now = Date.now()): 'on' | 'off' | 'never' {

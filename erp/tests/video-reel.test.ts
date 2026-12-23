@@ -129,3 +129,29 @@ test('포인터: 물어본 화면에 있는 자리만 붙이고, 다시 만들 �
   assert.equal(setPoints(plan, null, snaps), 0)
   assert.equal('point' in plan.blocks[1], false)
 })
+
+test('편집 화면에서 고친 지시서: 넘치는 값만 다듬고 고친 것은 그대로 둔다', async () => {
+  const { proxySeconds, setPoints, tidy, tidyLook, voiceKey, wantsPoint } = await import('../tools/video-worker/reel-plan.mjs')
+  const clips = [{ file: 'a.mov', duration: 6 }, { file: 'b.mov', duration: 2 }], shots = [{ clip: 1, start: 1, seconds: 2, people: false }]
+  const plan = { title: '시험', place: '시험 건물', look: { note: { x: 5000, k: 9 }, mute: ['click', '모름'] }, blocks: [
+    { role: 'open', say: '안녕하세요.', shots }, { role: 'brand', label: '시험', say: '소개예요.', shots, take: 2, read: '소개예요오' },
+    { role: 'space', label: '벽', say: '벽이에요.', shots: [{ clip: 2, start: 9, seconds: 5, people: true, sound: '모름' }, ...shots], point: { shot: 1, x: 0.2, y: 0.3, hand: true }, put: { note: { x: 80, y: 500 } }, texts: [{ s: '글', x: 10, y: 5 }, { s: ' ' }], hold: true },
+    { role: 'close', say: '또 만나요.', facts: [['기간', '12.27까지']], shots }] }
+  const t = tidy(structuredClone(plan), clips)!
+  assert.deepEqual(t.look, { note: { x: 1040, k: 2 }, mute: ['click'] })
+  assert.deepEqual(tidyLook(null), {})
+  const b = t.blocks[2]
+  assert.deepEqual(b.shots[0], { clip: 2, start: 0, seconds: 2, people: true }, '촬영본보다 길게 쓰지 않는다')
+  assert.deepEqual([b.put.note.x, b.texts.length, b.hold, b.point.hand], [80, 1, true, true])
+  assert.equal(t.blocks[0].shots[0].people, false)
+  assert.equal(voiceKey(t.blocks[1]), '소개예요오|2')
+  assert.equal(tidy({ ...plan, blocks: plan.blocks.slice(1) }, clips), null)
+  // 사람이 찍은 포인터는 AI 답이 바꾸지 못하고, 다 정해졌으면 묻지 않는다
+  assert.equal(wantsPoint(t), true)
+  setPoints(t, [{ block: 2, shot: 0, x: 0.9, y: 0.9 }], [{ block: 2, shot: 0 }])
+  assert.deepEqual(t.blocks[2].point, { shot: 1, x: 0.2, y: 0.3, hand: true })
+  t.blocks[1].nopoint = true
+  assert.equal(wantsPoint(t), false)
+  assert.deepEqual(proxySeconds(clips, t.blocks), [6, 2])
+  assert.ok(proxySeconds([{ duration: 600 }, { duration: 20 }], [{ shots: [{ clip: 1, start: 0, seconds: 2 }] }]).reduce((a: number, x: number) => a + x, 0) <= 481)
+})

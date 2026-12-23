@@ -11,12 +11,13 @@
 //        node worker.mjs --once     (한 번만 확인)
 //        node worker.mjs --scan     (폴더 목록만 올리기)
 import { execFile, spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { promisify } from 'node:util'
 import fs from 'node:fs/promises'
 import { createReadStream, existsSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { MISSING_LIMIT, cleanReel, readLines, rematch, setPoints, spread, toCover, toRender } from './reel-plan.mjs'
+import { MISSING_LIMIT, cleanReel, proxySeconds, readLines, rematch, setPoints, spread, tidy, tidyLook, toCover, toRender, voiceKey, wantsPoint } from './reel-plan.mjs'
 
 const run = promisify(execFile)
 const HOME = os.homedir()
@@ -121,6 +122,7 @@ async function post(body, what) {
 /** 마우스 포인터가 누를 자리를 정한다 (2026-12-23 대표 '마우스 포인트를 아이템이나 공간에'). 완성본과 같은 화면을 서버의 AI 에게 보이고 물건의 자리를 받는다.
  *  두 번 해도 못 정하면 포인터 없이 만들고 그 사실을 화면에 적는다 (엉뚱한 곳을 가리키지 않는다) */
 async function aim(job, plan, clips, voices, tmp) {
+  if (!wantsPoint(plan)) { setPoints(plan, [], []); return '' }
   const file = path.join(tmp, 'aim.json')
   let why = ''
   try {
@@ -179,28 +181,65 @@ async function roomFor(files) {
   if (free < need) throw new Error(`영상을 만드는 맥의 저장 공간이 모자랍니다. ${gb(need)}GB가 필요한데 ${gb(free)}GB 남았습니다. 맥에서 안 쓰는 파일을 비운 뒤 다시 요청해 주세요.`)
 }
 
-/** 대사를 문장마다 녹음한다. 목소리가 통째로 빠지면 완성으로 치지 않는다(voices null → processJob 이 실패로 알림) */
-async function speak(plan, tmp) {
+const VOICES = path.join(DIR, 'voices')
+const voiceFile = b => path.join(VOICES, `${createHash('sha256').update(voiceKey(b)).digest('hex').slice(0, 24)}.wav`)
+
+/** 대사를 문장마다 녹음한다. 사람이 고쳐 다시 만드는 것(kept)은 안 바뀐 문장의 앞 녹음을 그대로 쓴다. 목소리가 통째로 빠지면 완성으로 치지 않는다(voices null → processJob 이 실패로 알림) */
+async function speak(plan, tmp, kept) {
   if (!plan.voice) return { voices: null, note: '' }
   const python = path.join(VOICE_HOME, '.venv/bin/python')
   if (!VOICE_HOME || !existsSync(python)) return { voices: null, note: '이 맥에서 목소리 도구를 찾지 못했습니다.' }
+  await fs.mkdir(VOICES, { recursive: true })
+  const have = plan.blocks.map(b => (kept && existsSync(voiceFile(b)) ? voiceFile(b) : null)), todo = have.flatMap((v, i) => (v ? [] : [i]))
+  if (!todo.length) return { voices: have, note: '' }
   try {
-    const out = await call(python, [path.join(DIR, 'reel/voice_bridge.py'), VOICE_HOME], { input: JSON.stringify({ out: tmp, lines: readLines(plan) }), timeout: 15 * 60e3, env: { PATH: `${path.dirname(FFMPEG)}:${process.env.PATH}` } })
+    const lines = readLines(plan), out = await call(python, [path.join(DIR, 'reel/voice_bridge.py'), VOICE_HOME], { input: JSON.stringify({ out: tmp, lines: todo.map(i => lines[i]) }), timeout: 15 * 60e3, env: { PATH: `${path.dirname(FFMPEG)}:${process.env.PATH}` } })
     const rows = JSON.parse(out.split('\n').find(l => l.startsWith('WKLY_VOICE ')).slice(11))
     const missing = rows.filter(r => !r).length
-    if (missing > rows.length / 3) return { voices: null, note: '발음이 맞게 녹음되지 않았습니다.' }
-    return { voices: rows.map(r => r?.path ?? null), note: missing ? `대사 ${missing}개는 발음이 맞지 않아 글로만 나옵니다.` : '' }
+    if (missing > plan.blocks.length / 3) return { voices: null, note: '발음이 맞게 녹음되지 않았습니다.' }
+    for (const [n, i] of todo.entries()) if (rows[n]) { await fs.copyFile(rows[n].path, voiceFile(plan.blocks[i])); have[i] = rows[n].path }
+    return { voices: have, note: missing ? `대사 ${missing}개는 발음이 맞지 않아 글로만 나옵니다.` : '' }
   } catch (e) {
     log('목소리 실패:', e.message)
     return { voices: null, note: '목소리를 녹음하지 못했습니다.' }
   }
 }
 
+/** 한 달 지난 녹음은 지운다 (이 처리기가 만든 사본만) */
+async function dropOldVoices() {
+  for (const f of await fs.readdir(VOICES).catch(() => [])) {
+    const s = await fs.stat(path.join(VOICES, f)).catch(() => null)
+    if (s && f.endsWith('.wav') && Date.now() - s.mtimeMs > 30 * 86400e3) await fs.rm(path.join(VOICES, f), { force: true })
+  }
+}
+
+/** 편집 화면에서 보는 작은 영상: 촬영분을 완성본과 같은 구도로 줄여 한 파일로 잇는다. 못 만들어도 영상은 살린다 */
+async function makeProxy(job, plan, clips, tmp) {
+  if (plan.proxy && Date.now() - Date.parse(plan.proxy.made) < 12 * 86400e3) return plan.proxy
+  const until = Date.now() + 6 * 60e3
+  try {
+    const seconds = proxySeconds(clips, plan.blocks), parts = [], marks = []
+    let at = 0
+    const rate = Math.round(Math.min(500, 48 * 8e3 / seconds.reduce((a, b) => a + b, 0)))
+    for (const [i, c] of clips.entries()) {
+      const part = path.join(tmp, `proxy${i}.mp4`)
+      await call(FFMPEG, ['-v', 'error', '-y', '-hwaccel', 'auto', '-i', c.file, '-t', String(seconds[i]), '-an', '-vf', 'fps=30,scale=360:640:force_original_aspect_ratio=increase,crop=360:640', '-c:v', 'libx264', '-preset', 'veryfast', '-b:v', `${rate}k`, '-maxrate', `${rate * 2}k`, '-bufsize', `${rate * 2}k`, '-g', '10', '-pix_fmt', 'yuv420p', '-video_track_timescale', '15360', part], { timeout: Math.max(1000, until - Date.now()) })
+      const { duration } = await probe(part)
+      parts.push(`file '${part}'`); marks.push({ at: Number(at.toFixed(3)), seconds: Number(duration.toFixed(3)) })
+      at += duration
+    }
+    const list = path.join(tmp, 'proxy.txt'), file = path.join(tmp, 'proxy.mp4')
+    await fs.writeFile(list, parts.join('\n'))
+    await call(FFMPEG, ['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', '-movflags', '+faststart', file], { timeout: 60e3 })
+    return { path: await uploadPreview(job.id, file, 'clips'), made: new Date().toISOString(), clips: marks }
+  } catch (e) { log('편집용 영상 실패:', e.message); return undefined }
+}
+
 async function render(plan, clips, voices, tmp) {
-  const file = path.join(tmp, 'plan.json'), final = path.join(tmp, 'final.mp4'), preview = path.join(tmp, 'preview.mp4')
+  const file = path.join(tmp, 'plan.json'), final = path.join(tmp, 'final.mp4'), preview = path.join(tmp, 'preview.mp4'), voice = path.join(tmp, 'voice.m4a')
   await fs.writeFile(file, JSON.stringify(toRender(plan, clips, voices)))
-  const out = await call(PYTHON, ['-m', 'reel.make', file, final, '--preview', preview], { cwd: DIR, env: { WKLY_FFMPEG: FFMPEG, WKLY_FFPROBE: FFPROBE }, timeout: 17 * 60e3 })
-  return { final, preview, made: JSON.parse(out.trim().split('\n').pop()) }
+  const out = await call(PYTHON, ['-m', 'reel.make', file, final, '--preview', preview, '--voice', voice], { cwd: DIR, env: { WKLY_FFMPEG: FFMPEG, WKLY_FFPROBE: FFPROBE }, timeout: 17 * 60e3 })
+  return { final, preview, voice, made: JSON.parse(out.trim().split('\n').pop()) }
 }
 
 /** '왓츠 아이템' 표지. 표지를 못 그려도 영상은 살린다 */
@@ -213,12 +252,13 @@ async function drawCover(plan, clips, tmp) {
   } catch (e) { log('표지 실패:', e.message); return null }
 }
 
+const TYPES = { video: 'video/mp4', cover: 'image/jpeg', clips: 'video/mp4', voice: 'audio/mp4' }
 async function uploadPreview(jobId, file, kind = 'video') {
-  const res = await fetch(`${cfg.url}/functions/v1/video-worker`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: cfg.anon }, body: JSON.stringify({ token: TOKEN, job_id: jobId, ...(kind === 'cover' ? { action: 'cover' } : {}) }) })
+  const res = await fetch(`${cfg.url}/functions/v1/video-worker`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: cfg.anon }, body: JSON.stringify({ token: TOKEN, job_id: jobId, ...(kind === 'video' ? {} : { action: kind }) }) })
   const j = await res.json()
   if (!res.ok) throw new Error(j.error || `미리보기 주소 ${res.status}`)
   const size = (await fs.stat(file)).size
-  const put = await fetch(j.upload_url, { method: 'PUT', headers: { 'Content-Type': kind === 'cover' ? 'image/jpeg' : 'video/mp4', 'Content-Length': String(size), 'x-upsert': 'true' }, body: createReadStream(file), duplex: 'half' })
+  const put = await fetch(j.upload_url, { method: 'PUT', headers: { 'Content-Type': TYPES[kind], 'Content-Length': String(size), 'x-upsert': 'true' }, body: createReadStream(file), duplex: 'half' })
   if (!put.ok) throw new Error(`미리보기 올리기 ${put.status}: ${(await put.text()).slice(0, 200)}`)
   return j.path
 }
@@ -245,8 +285,10 @@ async function processJob(job) {
     }
     if (!clips.length || unread.length > picked.length * MISSING_LIMIT) throw new Error(`촬영 영상 ${picked.length}개 중 ${unread.length || picked.length}개를 드라이브에서 내려받지 못했습니다.`)
     // 멘트를 사람이 확인한 요청이면 그 지시서 그대로 만든다
-    let plan = job.script ? rematch(job.script, clips, f => path.basename(f).normalize('NFC')) : null
-    if (job.script && !plan) throw new Error('멘트를 확인하는 사이 촬영 폴더의 영상이 바뀌었습니다. 다시 요청해 주세요.')
+    const given = job.script ?? job.draft
+    let plan = given ? rematch(given, clips, f => path.basename(f).normalize('NFC')) : null
+    if (plan) plan = tidy(plan, clips)
+    if (given && !plan) throw new Error('멘트를 확인하는 사이 촬영 폴더의 영상이 바뀌었습니다. 다시 요청해 주세요.')
     if (!plan) {
       const sheets = []
       for (const [i, c] of clips.entries()) sheets.push(await contactSheet(c, i, tmp))
@@ -259,20 +301,25 @@ async function processJob(job) {
         log(`지시서 ${n}번째 실패:`, why)
         if (n === 2 || (!got.plan && !got.again)) throw new Error(`${why} 멘트 없는 영상을 완성본으로 남기지 않고 멈췄습니다.`)
       }
-      if (job.review) {
-        await rpc('agent_video_script_save', { p_id: job.id, p_plan: { ...plan, title_caption: plan.title, clips: clips.map(c => path.basename(c.file).normalize('NFC')), unread } })
-        log('멘트 확인을 기다림:', job.title)
-        return
-      }
+      plan.look = tidyLook(job.look)
+    }
+    plan.proxy = await makeProxy(job, plan, clips, tmp)
+    if (job.review) {
+      await rpc('agent_video_script_save', { p_id: job.id, p_plan: { ...plan, title_caption: plan.title, clips: clips.map(c => path.basename(c.file).normalize('NFC')), unread } })
+      log('멘트 확인을 기다림:', job.title)
+      return
     }
 
-    const { voices, note } = await speak(plan, tmp)
+    const { voices, note } = await speak(plan, tmp, !!given)
     if (plan.voice && !voices) throw new Error(`${note} 목소리 없는 영상을 완성본으로 남기지 않고 멈췄습니다. 다시 요청해 주세요.`)
     const missed = await aim(job, plan, clips, voices, tmp)
-    const { final, preview, made } = await render(plan, clips, voices, tmp)
+    const { final, preview, voice, made } = await render(plan, clips, voices, tmp)
     const cover = await drawCover(plan, clips, tmp)
+    // 다시 고칠 때 편집 화면에서 들을 멘트 소리와 낱말마다의 때
+    plan.blocks.forEach((b, i) => { b.heard = voices?.[i] ? { say: b.say, take: b.take ?? 0, at: made.spots[i], ...made.heard[i] } : undefined })
+    plan.voice_track = made.voice ? await uploadPreview(job.id, voice, 'voice').catch(e => { log('멘트 소리 올리기 실패:', e.message); return null }) : null
     // 화면에 보여 줄 것: 무엇을 썼고 무엇을 못 썼는지
-    Object.assign(plan, { title_caption: plan.title, clips: clips.map(c => path.basename(c.file)), segments: made.segments, clips_used: made.clips, voice: made.voice, voice_note: [note, missed].filter(Boolean).join(' '), unread })
+    Object.assign(plan, { title_caption: plan.title, clips: clips.map(c => path.basename(c.file).normalize('NFC')), segments: made.segments, clips_used: made.clips, voice: made.voice, voice_note: [note, missed].filter(Boolean).join(' '), unread })
     const outDir = path.join(folderAbs, OUT_DIR)
     await fs.mkdir(outDir, { recursive: true })
     const stamp = new Date(Date.now() + 9 * 3600e3).toISOString().slice(2, 16).replace(/[-:]/g, '').replace('T', '-')
@@ -310,7 +357,7 @@ log(`작업 처리기 시작 (${WORKER})`)
 let lastScan = 0
 for (;;) {
   try {
-    if (Date.now() - lastScan > 30 * 60e3) { await scanFolders(); lastScan = Date.now() }
+    if (Date.now() - lastScan > 30 * 60e3) { await scanFolders(); await dropOldVoices(); lastScan = Date.now() }
     await tick()
   } catch (e) { log('오류:', e.message) }
   await new Promise(r => setTimeout(r, 60e3))

@@ -48,3 +48,61 @@ test('멘트 확인: 저장 → 고치기 → 그 멘트로 만들기', async ()
   assert.deepEqual([next.script.blocks[3].facts, next.script.cover], [[['기간', '12.15 – 12.27']], { name: 'HYBE 응원봉', tags: ['비디오 월'], lines: ['새 줄'], photo: { clip: 2 } }])
   await assert.rejects(confirm(edit), /멘트를 확인할 수 있는 요청이 아닙니다/)
 })
+
+test('화면에서 고치기: 저장 번호 · 빈칸 · 이대로 만들기 · 완성본 다시 고치기', async () => {
+  const db = new PGlite()
+  await db.exec(`create schema storage; create table storage.buckets(id text, allowed_mime_types text[]); insert into storage.buckets values ('video-edits', '{video/mp4}'); create role anon; create role authenticated; create role service_role; create schema auth; create schema private;
+    create table public.profiles(id uuid primary key); insert into public.profiles values ('${ME}');
+    create table public.usage_checks(key text primary key, area text, device text, who text, title text, steps text, expect text, path text, since date, sort int);
+    create function auth.uid() returns uuid language sql as $$ select '${ME}'::uuid $$;
+    create function public.is_active_member() returns boolean language sql as $$ select coalesce(current_setting('t.member', true), 'on') = 'on' $$;
+    create function public.is_admin() returns boolean language sql as $$ select false $$;
+    create function public.notify(a uuid, b text, c text, d text, e text) returns void language sql as $$ select $$;`)
+  await db.exec(read('20261127160000_video_edit_jobs.sql').split('-- 미리보기 보관함')[0])
+  await db.exec('alter table public.video_edit_jobs add column removed_at timestamptz')
+  for (const f of ['20261127161000_video_worker_token.sql', '20261223230000_video_script_review.sql', '20261224040000_reel_editor.sql']) await db.exec(read(f))
+  await db.exec(read('20261224040000_reel_editor.sql')) // 두 번 적용해도 같아야 함
+  await db.query(`insert into private.video_worker_tokens(token_hash, name) values (encode(sha256(convert_to($1, 'UTF8')), 'hex'), 't')`, [KEY])
+  const claim = async () => (await db.query(`select public.agent_video_job_claim($1, 'mac') j`, [KEY])).rows[0].j
+  const row = async i => (await db.query('select * from public.video_edit_jobs where id = $1', [i])).rows[0]
+  const save = (i, rev, p, make = false) => db.query('select public.video_plan_save($1, $2, $3, $4) r', [i, rev, JSON.stringify(p), make]).then(r => r.rows[0].r)
+  const again = i => db.query('select public.video_edit_again($1) r', [i]).then(r => r.rows[0].r)
+  const { rows: [{ id }] } = await db.query(`insert into public.video_edit_jobs(title, source_folder, review_script, look) values ('응원봉', 'a', true, '{"note":{"y":500}}') returning id`)
+  assert.deepEqual((await claim()).look, { note: { y: 500 } }, '고른 템플릿의 자리가 맥에 간다')
+
+  const full = { ...plan, place: '하이브', clips: ['a.mov', 'b.mov'], look: { note: { y: 500 } }, proxy: { path: `${id}/clips-1.mp4`, made: new Date().toISOString(), clips: [] },
+    blocks: plan.blocks.map(b => ({ ...b, shots: b.shots.map(s => ({ ...s, start: 0, seconds: 2, people: true })) })) }
+  await assert.rejects(save(id, 0, full), /고칠 수 있는 요청이 아닙니다/, '맥이 만드는 중에는 못 고침')
+  await db.query('select public.agent_video_script_save($1, $2, $3)', [KEY, id, JSON.stringify(full)])
+
+  const blank = structuredClone(full); blank.blocks[2].say = ''
+  assert.equal(await save(id, 0, { ...blank, clips: ['남의것'], proxy: { path: '남의것' } }), 1, '고치는 중에는 빈칸을 저장함')
+  assert.deepEqual([(await row(id)).plan.clips, (await row(id)).plan.proxy.path], [full.clips, full.proxy.path], '촬영 파일 이름과 편집용 영상 자리는 화면이 바꾸지 못함')
+  await assert.rejects(save(id, 0, full), /다른 사람이 먼저/)
+  await assert.rejects(save(id, 1, blank, true), /1자부터 90자/)
+  const swap = structuredClone(full); swap.blocks.reverse()
+  await assert.rejects(save(id, 1, swap), /순서/)
+  await assert.rejects(save(id, 1, { ...full, blocks: full.blocks.map(b => ({ ...b, shots: [] })) }), /컷이 1개부터/)
+  await assert.rejects(save(id, 1, { ...full, blocks: full.blocks.map(b => ({ ...b, shots: [{ clip: 'x', start: 0, seconds: 1 }] })) }), /컷 형식/)
+  await db.exec(`set t.member = 'off'`); await assert.rejects(save(id, 1, full), /팀원만/); await assert.rejects(again(id), /팀원만/); await db.exec(`set t.member = 'on'`)
+  const put = structuredClone(full); put.blocks[2].put = { note: { x: 80 } }; put.look = { sub: { off: true } }
+  assert.equal(await save(id, 1, put, true), 2)
+  const got = await claim()
+  assert.deepEqual([got.review, got.draft, got.script.look, got.script.blocks[2].put], [false, null, put.look, put.blocks[2].put])
+  await assert.rejects(again(id), /완성된 영상만/)
+
+  // 완성본은 그대로 두고 새 요청으로
+  await db.query(`update public.video_edit_jobs set status = '완료', plan = plan || '{"segments":[1],"voice_note":"x"}' where id = $1`, [id])
+  const next = await again(id)
+  assert.equal(await again(id), next, '두 번 눌러도 하나')
+  const copy = await row(next)
+  assert.deepEqual([copy.status, copy.parent_id, copy.script_ok_at, copy.plan.segments, copy.plan.blocks[2].put, copy.rev], ['멘트 확인', id, null, undefined, put.blocks[2].put, 0])
+  assert.equal((await row(id)).status, '완료')
+  // 편집용 영상이 오래됐으면 맥이 먼저 준비한다
+  await db.query(`delete from public.video_edit_jobs where id = $1`, [next])
+  await db.query(`update public.video_edit_jobs set plan = jsonb_set(plan, '{proxy,made}', '"2026-01-01T00:00:00Z"') where id = $1`, [id])
+  const old = await again(id), ready = await claim()
+  assert.deepEqual([ready.id, ready.review, ready.script, ready.draft.blocks.length], [old, true, null, 5])
+  await db.query(`update public.video_edit_jobs set status = '완료', plan = '{"segments":[]}' where id = $1`, [old])
+  await assert.rejects(again(old), /예전 방식/)
+})

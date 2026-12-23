@@ -17,6 +17,7 @@ const Texts = lazy(() => import('../GrowthWorkspace').then(m => ({ default: () =
 const Interviews = lazy(() => import('./InterviewDesk').then(m => ({ default: m.InterviewDesk })))
 const InterviewEdit = lazy(() => import('./InterviewEditor').then(m => ({ default: m.InterviewEditor })))
 const Videos = lazy(() => import('../VideoEdits').then(m => ({ default: m.VideoEdits })))
+const Reel = lazy(() => import('./ReelEditor').then(m => ({ default: m.ReelEditor })))
 type Kind = 'carousel' | 'six' | 'text' | 'interview' | 'video'
 const REST: { key: Kind; label: string }[] = [{ key: 'carousel', label: '캐러셀' }, { key: 'text', label: '글' }, { key: 'interview', label: '인터뷰 기사' }, { key: 'video', label: '촬영 영상 편집' }]
 
@@ -34,6 +35,8 @@ export default function StudioMake({ reviews, onUpload }: { reviews: Review[]; o
   const kind = kinds.find(k => k.key === query.get('m'))?.key ?? kinds[0].key
   const iv = kind === 'interview' ? query.get('iv') : null
   if (iv) return <Suspense fallback={<Empty>불러오는 중</Empty>}><InterviewEdit key={iv} id={iv} reviews={reviews} /></Suspense>
+  const film = kind === 'video' ? query.get('reel') : null
+  if (film) return <Suspense fallback={<Empty>불러오는 중</Empty>}><Reel key={film} id={film} /></Suspense>
   if (edit) return <StudioEditor key={edit} id={edit} reviews={reviews} />
   return (
     <div className="st">

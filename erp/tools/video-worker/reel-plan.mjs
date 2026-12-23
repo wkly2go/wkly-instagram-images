@@ -77,13 +77,64 @@ export function readAloud(say) {
 
 /** 사람이 확인한 지시서를 다시 쓸 때: 그사이 폴더가 바뀌었을 수 있으니 파일 이름으로 클립 번호를 다시 맞춘다. 못 맞추면 null */
 export function rematch(plan, clips, name) {
-  const at = (plan.clips ?? []).map(n => clips.findIndex(c => name(c.file) === n) + 1)
+  const at = (plan.clips ?? []).map(n => clips.findIndex(c => name(c.file) === n.normalize('NFC')) + 1)
   const move = shots => (shots ?? []).map(s => ({ ...s, clip: at[s.clip - 1] })).filter(s => s.clip > 0)
   const blocks = (plan.blocks ?? []).map(b => ({ ...b, read: line(b.read, 160) || readAloud(b.say ?? ''), shots: move(b.shots) }))
   if (!blocks.length || blocks.some(b => !b.shots.length)) return null
   const { clip, start, people } = move([plan.cover?.photo ?? {}])[0] ?? blocks[0].shots[0]
-  return { ...plan, blocks, cover: { ...plan.cover, photo: { clip, start, people } } }
+  // 편집 화면에 보일 작은 영상은 클립 순서가 그대로일 때만 다시 쓴다
+  const proxy = plan.proxy?.clips?.length === clips.length && at.every((n, i) => n === i + 1) ? plan.proxy : undefined
+  return { ...plan, proxy, blocks, cover: { ...plan.cover, photo: { clip, start, people } } }
 }
+
+/** 편집 화면에서 끌 수 있는 효과음 · 컷이 바뀔 때 넣을 수 있는 소리 (reel/make.py cues) */
+export const MUTES = ['logo', 'title', 'label', 'click', 'end']
+export const HITS = ['label', 'move', 'click']
+const within = (v, low, high, d) => Math.max(low, Math.min(high, num(v, d)))
+const spot = v => (v && typeof v === 'object' ? { ...('x' in v ? { x: Math.round(within(v.x, 0, 1040, 58)) } : {}), ...('y' in v ? { y: Math.round(within(v.y, 40, 1800, 400)) } : {}), k: Number(within(v.k, 0.5, 2, 1).toFixed(2)), ...(v.off ? { off: true } : {}) } : undefined)
+const drop = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined))
+
+/** 릴스 전체의 글자 · 로고 자리와 끌 효과음. 고친 것이 없으면 빈 것 */
+export function tidyLook(raw) {
+  const mute = MUTES.filter(m => Array.isArray(raw?.mute) && raw.mute.includes(m))
+  return drop({ logo: spot(raw?.logo), note: spot(raw?.note), sub: spot(raw?.sub), mute: mute.length ? mute : undefined })
+}
+
+/** 사람이 편집 화면에서 고친 지시서: 값이 넘치지 않게 다듬는다 (멘트 · 컷을 새로 고르지는 않음) */
+export function tidy(plan, clips) {
+  const blocks = (plan.blocks ?? []).slice(0, 14).map(b => {
+    const shots = b.shots.slice(0, 8).map(s => {
+      const length = clips[s.clip - 1].duration, seconds = Math.min(within(s.seconds, 0.5, 8, 2), length)
+      return drop({ clip: s.clip, start: Number(within(s.start, 0, Math.max(0, length - seconds), 0).toFixed(2)), seconds: Number(seconds.toFixed(2)), people: s.people !== false, focus: s.focus == null ? undefined : within(s.focus, 0, 1, 0.5), sound: HITS.includes(s.sound) ? s.sound : undefined })
+    })
+    const p = b.point, put = drop({ note: spot(b.put?.note), sub: spot(b.put?.sub) })
+    const texts = (Array.isArray(b.texts) ? b.texts : []).map(t => ({ ...spot({ x: t?.x, y: t?.y, k: t?.k }), s: line(t?.s, 40) })).filter(t => t.s).slice(0, 3)
+    return drop({
+      role: b.role, label: brief(b.label, b.role === 'brand' ? 18 : 14), say: line(b.say, 90), read: line(b.read, 160) || readAloud(line(b.say, 90)), facts: b.role === 'close' ? cleanFacts(b.facts) : [], shots,
+      take: within(b.take, 0, 99, 0) || undefined, hold: b.hold ? true : undefined, quiet: b.quiet ? true : undefined, nopoint: b.nopoint ? true : undefined,
+      put: Object.keys(put).length ? put : undefined, texts: texts.length ? texts : undefined, heard: b.heard,
+      point: p?.hand && shots[p.shot] ? { shot: p.shot, x: within(p.x, 0.03, 0.97, 0.5), y: within(p.y, 0.05, 0.93, 0.5), hand: true } : undefined,
+    })
+  })
+  blocks.sort((a, b) => ORDER[a.role] - ORDER[b.role])
+  const count = role => blocks.filter(b => b.role === role).length
+  if (blocks.some(b => !b.say || !(b.role in ORDER)) || count('open') !== 1 || count('brand') !== 1 || !count('space') || count('close') !== 1) return null
+  return { ...plan, title: brief(plan.title, 18), place: brief(plan.place, 32) || '팝업 아이템', look: tidyLook(plan.look), blocks }
+}
+
+/** 편집 화면용 작은 영상에 클립마다 담을 초. 모두 더해 limit 초 안에서 고르게, 쓰는 컷은 빠지지 않게 */
+export function proxySeconds(clips, blocks, limit = 480) {
+  const need = clips.map((_, i) => Math.max(0, ...(blocks ?? []).flatMap(b => b.shots.filter(s => s.clip === i + 1).map(s => s.start + s.seconds + 0.5))))
+  let low = 0, high = Math.max(...clips.map(c => c.duration))
+  if (clips.reduce((a, c) => a + c.duration, 0) > limit) {
+    for (let n = 0; n < 30; n++) { const mid = (low + high) / 2; if (clips.reduce((a, c) => a + Math.min(c.duration, mid), 0) > limit) high = mid; else low = mid }
+    high = low
+  }
+  return clips.map((c, i) => Number(Math.min(c.duration, Math.max(high, need[i])).toFixed(2)))
+}
+
+/** 같은 말을 다시 녹음하지 않게 녹음마다 붙이는 이름. take 를 올리면 새로 녹음한다 */
+export const voiceKey = b => `${b.read}|${b.take ?? 0}`
 
 /** 시작 · 마지막 멘트의 정해진 말을 붙인다 (AI 가 이미 적었으면 겹치지 않게) */
 export function bookend(role, say, limit) {
@@ -123,18 +174,23 @@ export const readLines = plan => plan.blocks.map(b => b.read)
 /** 파이썬 편집기에 넘길 모양 (클립 번호를 0부터로) */
 export function toRender(plan, clips, voices) {
   return {
-    place: plan.place, title: plan.title, clips: clips.map(c => c.file),
+    place: plan.place, title: plan.title, look: plan.look ?? {}, clips: clips.map(c => c.file),
     voice: plan.blocks.map((_, i) => voices?.[i] ?? null), voice_ready: false, outro: !!plan.outro,
     blocks: plan.blocks.map(b => ({ ...b, shots: b.shots.map(s => ({ ...s, clip: s.clip - 1 })) })),
   }
 }
 
-/** 포인터로 누를 자리를 멘트에 붙인다. 앞서 붙어 있던 자리는 컷 길이가 달라졌을 수 있어 버린다. 붙인 수를 돌려준다
+/** 아직 자리를 정하지 않은 멘트가 있는지 (사람이 찍었거나 뺀 것은 묻지 않는다) */
+export const wantsPoint = plan => plan.blocks.some(b => (b.role === 'brand' || b.role === 'space') && !b.nopoint && !b.point?.hand)
+
+/** 포인터로 누를 자리를 멘트에 붙인다. 사람이 찍은 자리(hand)와 뺀 것(nopoint)은 그대로 둔다. 앞서 붙어 있던 자리는 컷 길이가 달라졌을 수 있어 버린다. 붙인 수를 돌려준다
  *  answer: 서버가 준 [{ block, shot, x, y }] (화면 비율 0..1) · snaps: 물어본 화면 (reel.make --snaps) */
 export function setPoints(plan, answer, snaps) {
   let count = 0
   plan.blocks.forEach((b, i) => {
+    if (b.point?.hand) { count++; return }
     delete b.point
+    if (b.nopoint) return
     const p = (Array.isArray(answer) ? answer : []).find(p => p?.block === i && snaps.some(s => s.block === i && s.shot === p.shot))
     if (!p || ![p.x, p.y].every(v => Number.isFinite(v) && v > 0 && v < 1)) return
     b.point = { shot: p.shot, x: Number(p.x.toFixed(3)), y: Number(p.y.toFixed(3)) }
