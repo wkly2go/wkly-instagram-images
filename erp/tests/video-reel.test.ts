@@ -119,7 +119,7 @@ test('멘트 순서대로 녹음해 자리대로 넘기고, 설치할 때 그림
 
 test('시작 멘트와 마지막 멘트의 정해진 말은 늘 한 번만 들어간다', () => {
   for (const say of ['오늘은 팝업이야.', '왓츠 아이템! 오늘은 팝업이야.', '더위클리 왓츠 아이템! 오늘은 팝업이야.']) assert.equal(bookend('open', say, 90), '더위클리 왓츠 아이템! 오늘은 팝업이야.')
-  for (const say of ['1층에서 해.', `1층에서 해. ${BYE}`, '1층에서 해. 더위클리 왓츠 아이템, 다음에는 어디로?']) assert.equal(bookend('close', say, 90), `1층에서 해. ${BYE}`)
+  for (const say of ['1층에서 해.', `1층에서 해. ${BYE}`, '1층에서 해. 팔로우하고 다음 팝업도 같이 보자. 더위클리 왓츠 아이템, 다음에는 어디를 갈까?', '1층에서 해. 더위클리 왓츠 아이템, 다음에는 어디로?']) assert.equal(bookend('close', say, 90), `1층에서 해. ${BYE}`)
   assert.ok(bookend('close', '가'.repeat(90), 90).length <= 90)
   assert.ok(cleanReel(good(), clips)!.blocks[3].read.endsWith(BYE))
 })

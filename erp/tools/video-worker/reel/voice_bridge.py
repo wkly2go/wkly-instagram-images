@@ -46,6 +46,7 @@ def record(todo, seed):
         _, fit, rate, parts = min(pool, key=lambda row: row[0])
         for i, part in zip(group, parts):
             path = out / f'voice{i:02}.wav'
+            part = vc.quicken(part, rate, lines[i])
             wavfile.write(path, rate, (np.clip(part, -.999, .999) * 32767).astype(np.int16))
             rows[i] = dict(path=str(path), match=round(fit, 3), seconds=round(len(part) / rate, 2))
     return left
