@@ -1,5 +1,5 @@
 """기존 인스타그램 릴스 모양 (@theweekly_magazine 팝업 아이템 · 2026-12).
-노란 WKLY 로고 · 제목 · 아래 체크 띠 · 끝 화면. 글은 조용히 나타나고, 이야기는 목소리가 이끈다."""
+흰 WKLY 로고 · 노란 제목 · 아래 체크 띠 · 끝 화면. 글은 조용히 나타나고, 이야기는 목소리가 이끈다."""
 import re
 from functools import lru_cache
 from pathlib import Path
@@ -78,19 +78,27 @@ def syllables(text):
     return max(1, len(re.sub(r'[^가-힣A-Za-z0-9]', '', text)))
 
 
-@lru_cache(maxsize=1)
-def logo():
-    scale, width = 4, 205
-    k = width * scale / 320
-    im = Image.new('L', (width * scale, round(101.03 * k)))
+MARK = [[(0, 21.9), (0, 66.8), (30.9, 101), (53, 76.7), (42, 60.4), (44, 59), (72.3, 101), (102.8, 67.8), (102.8, 21.9)],
+        [(183.3, 21.9), (154.6, 60.4), (183.3, 99.5), (107.8, 99.5), (107.8, 21.9)],
+        [(226.6, 21.9), (226.6, 60.7), (248.5, 60.7), (248.5, 99.5), (188.2, 99.5), (188.2, 21.9)],
+        [(280.9, 21.9), (280.9, 49.9), (276.5, 49.9), (276.5, 21.9), (237.4, 21.9), (258.8, 73.8), (258.8, 99.5), (298.5, 99.5), (298.5, 74.7), (320, 21.9)],
+        [(301.5, 0), (320, 0), (320, 18.5), (301.5, 18.5)]]
+CORNER, CORNER_WIDTH = (84, 298), 205
+
+
+def draw_mark(width, shapes=MARK):
+    """WKLY 로고(회사 로고 파일과 같은 도형)를 이 너비로"""
+    k = width * 4 / 320
+    im = Image.new('L', (width * 4, round(101.03 * k)))
     pen = ImageDraw.Draw(im)
-    for shape in ([(301.5, 0), (320, 0), (320, 18.5), (301.5, 18.5)],
-                  [(280.9, 21.9), (280.9, 49.9), (276.5, 49.9), (276.5, 21.9), (237.4, 21.9), (258.8, 73.8), (258.8, 99.5), (298.5, 99.5), (298.5, 74.7), (320, 21.9)],
-                  [(226.6, 21.9), (226.6, 60.7), (248.5, 60.7), (248.5, 99.5), (188.2, 99.5), (188.2, 21.9)],
-                  [(183.3, 21.9), (154.6, 60.4), (183.3, 99.5), (107.8, 99.5), (107.8, 21.9)],
-                  [(0, 21.9), (0, 66.8), (30.9, 101), (53, 76.7), (42, 60.4), (44, 59), (72.3, 101), (102.8, 67.8), (102.8, 21.9)]):
+    for shape in shapes:
         pen.polygon([(x * k, y * k) for x, y in shape], fill=255)
     return np.asarray(im.resize((width, round(101.03 * width / 320)), Image.Resampling.LANCZOS))
+
+
+@lru_cache(maxsize=1)
+def logo():
+    return draw_mark(CORNER_WIDTH)
 
 
 @lru_cache(maxsize=1)
@@ -105,21 +113,50 @@ def strip_check():
     return ((yy - (H - 2 * cell)) // cell + xx // cell) % 2 == 0
 
 
-def base(frame):
-    """왼쪽 위 로고 · 맨 아래 체크 띠"""
+def base(frame, corner=True):
+    """왼쪽 위 흰 로고 · 맨 아래 체크 띠"""
     check = strip_check()
     strip = frame[-check.shape[0]:]
     strip[check], strip[~check] = YELLOW, BLACK
-    mark = logo()
-    y, x = 298, 84
+    if not corner:
+        return
+    mark, (x, y) = logo(), CORNER
     box = frame[y:y + mark.shape[0], x:x + mark.shape[1]].astype(np.float32)
     a = mark[..., None] / 255
     box *= 1 - logo_shadow()[..., None]
-    frame[y:y + mark.shape[0], x:x + mark.shape[1]] = (box * (1 - a) + np.float32(YELLOW) * a).astype(np.uint8)
+    frame[y:y + mark.shape[0], x:x + mark.shape[1]] = (box * (1 - a) + np.float32(WHITE) * a).astype(np.uint8)
+
+
+class Intro:
+    """여는 화면: 어두워진 첫 장면 위에 흰 로고 글자가 차례로 올라오고, 작아지며 왼쪽 위 제자리로 간다. 그 뒤로는 base 의 로고가 이어받는다"""
+    BIG, MOVE = 640, 15
+
+    def __init__(self, start, leave):
+        self.start, self.leave, self.end = start, leave, leave + self.MOVE
+        self.parts = [draw_mark(self.BIG, [shape]) for shape in MARK]
+        self.whole = draw_mark(self.BIG)
+
+    def draw(self, frame, f):
+        go = ease((f - self.leave) / self.MOVE)
+        dim = 1 - .5 * (1 - go)
+        frame[:] = cv2.convertScaleAbs(frame, alpha=dim)
+        if f >= self.leave:
+            scale = 1 + (CORNER_WIDTH / self.BIG - 1) * go
+            x = W / 2 + (CORNER[0] + CORNER_WIDTH / 2 - W / 2) * go
+            y = 860 + (CORNER[1] + self.whole.shape[0] * CORNER_WIDTH / self.BIG / 2 - 860) * go
+            paste(frame, white(self.whole), x, y, scale)
+            return
+        for i, part in enumerate(self.parts):
+            t = ease((f - self.start - 2 - i * 4) / 11)
+            paste(frame, white(part), W / 2, 860 + 46 * (1 - t), 1, 0, t)
+
+
+def white(mask):
+    return np.dstack([np.full((*mask.shape, 3), 255, np.uint8), mask])
 
 
 class Lines:
-    """왼쪽에 맞춘 노란 글 몇 줄 (첫 화면의 제목 · 마지막 화면의 안내). 천천히 나타났다 사라진다"""
+    """왼쪽에 맞춘 노란 글 몇 줄 (첫 화면의 제목 · 볼거리 이름 · 마지막 화면의 안내). 천천히 나타났다 사라진다"""
 
     def __init__(self, rows, y, start, end):
         """rows: [(글, 글꼴)]"""

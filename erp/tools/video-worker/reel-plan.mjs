@@ -1,12 +1,16 @@
 // 릴스 지시서를 다듬는 규칙 (파일 · 네트워크를 쓰지 않는 함수만 · 시험 tests/video-reel.test.ts)
 //  지시서: { place, title, cover: { name, tags, lines, photo }, outro, blocks: [{ role, label, say, read, facts, shots: [{ clip(1부터), start, seconds, people }] }] }
 //  순서는 늘 같다 (2026-12-23 대표 지시): 시작 멘트(open) → 브랜드 소개(brand) → 공간 소개(space …) → 마지막 멘트(close) → 노란 끝 화면
+//  시작은 늘 HELLO, 끝은 늘 BYE (2026-12-23 대표 '오프닝 멘트를 더위클리 왓츠 아이템으로 · 마감 멘트는 팔로우 요청 · 다음에는 어디를 갈까')
 //  표지(cover)는 '왓츠 아이템' 한 가지 모양 (reel/cover.py)
 
 /** 한 번에 살펴볼 클립 수 */
 export const LOOK_CLIPS = 40
 /** 받지 못한 파일이 이보다 많으면(비율) 만들지 않고 알린다 */
 export const MISSING_LIMIT = 0.5
+
+export const HELLO = '더위클리 왓츠 아이템!'
+export const BYE = '팔로우하고 다음 팝업도 같이 보자. 더위클리 왓츠 아이템, 다음에는 어디를 갈까?'
 
 const line = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n)
 const num = (v, d) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Number(v) : d)
@@ -72,14 +76,24 @@ export function rematch(plan, clips, name) {
   return { ...plan, blocks, cover: { ...plan.cover, photo: { clip, start, people } } }
 }
 
+/** 시작 · 마지막 멘트의 정해진 말을 붙인다 (AI 가 이미 적었으면 겹치지 않게) */
+export function bookend(role, say, limit) {
+  if (role === 'open') return `${HELLO} ${line(say.replace(/^(더위클리\s*)?왓츠\s*아이템\s*[!.,]?\s*/, ''), limit - HELLO.length - 1)}`.trim()
+  if (role === 'close') {
+    const body = say.replace(/\s*팔로우하고[^]*$|\s*(더위클리\s*)?왓츠\s*아이템[^]*$/, '')
+    return `${line(body, limit - BYE.length - 1)} ${BYE}`.trim()
+  }
+  return say
+}
+
 /** AI 가 준 지시서를 확인한다. 쓸 수 없으면 null (그때는 ruleReel) */
 export function cleanReel(raw, clips) {
   const used = new Set(), blocks = []
   for (const b of Array.isArray(raw?.blocks) ? raw.blocks : []) {
-    const say = line(b?.say, 90), shots = cleanShots(b?.shots, clips, used)
+    const say = bookend(b?.role, line(b?.say, 90), 90), shots = cleanShots(b?.shots, clips, used)
     if (!say || !shots.length) continue
     if (!(b.role in ORDER)) return null
-    blocks.push({ role: b.role, label: line(b.label, b.role === 'brand' ? 18 : 14), say, read: line(b.read, 160) || readAloud(say), facts: b.role === 'close' ? cleanFacts(b.facts) : [], shots })
+    blocks.push({ role: b.role, label: line(b.label, b.role === 'brand' ? 18 : 14), say, read: line(b.read, 160) ? bookend(b.role, line(b.read, 160), 160) : readAloud(say), facts: b.role === 'close' ? cleanFacts(b.facts) : [], shots })
     if (blocks.length >= 12) break
   }
   const title = line(raw?.title, 18)

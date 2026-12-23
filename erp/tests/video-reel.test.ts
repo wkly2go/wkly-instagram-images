@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { cleanReel, readAloud, readLines, rematch, ruleReel, spread, toCover, toRender } from '../tools/video-worker/reel-plan.mjs'
+import { BYE, bookend, cleanReel, readAloud, readLines, rematch, ruleReel, spread, toCover, toRender } from '../tools/video-worker/reel-plan.mjs'
 
 // 릴스 지시서 규칙 (2026-12-23 대표 '컨텐츠 제작소의 릴스 퀄리티가 너무 낮아')
 const clips = Array.from({ length: 6 }, (_, i) => ({ file: `/d/${i}.MOV`, duration: 4 + i }))
@@ -24,7 +24,7 @@ test('AI 지시서: 시작 · 마지막 멘트에는 이름표가 없고, 읽는
   const plan = cleanReel(good(), clips)!
   assert.deepEqual(plan.blocks.map(b => b.label), ['', 'HYBE', '비디오 월', ''])
   assert.equal(plan.blocks[2].read, '비티에스 화면이야.')
-  assert.equal(plan.blocks[0].read, '가 봤어?')
+  assert.equal(plan.blocks[0].read, '더위클리 왓츠 아이템! 가 봤어?')
   assert.equal(plan.voice, true)
   assert.equal(cleanReel({ ...good(), voice: false }, clips)!.voice, false)
 })
@@ -115,4 +115,11 @@ test('멘트 순서대로 녹음해 자리대로 넘기고, 설치할 때 그림
   assert.deepEqual(toRender(plan, clips, null).voice, [null, null, null, null])
   const install = readFileSync(new URL('../tools/video-worker/install.sh', import.meta.url), 'utf8')
   for (const need of ['reel/lockup.png', 'reel/cover.png', 'Pretendard-Bold.woff2', 'Pretendard-Regular.woff2']) assert.ok(install.includes(need), need)
+})
+
+test('시작 멘트와 마지막 멘트의 정해진 말은 늘 한 번만 들어간다', () => {
+  for (const say of ['오늘은 팝업이야.', '왓츠 아이템! 오늘은 팝업이야.', '더위클리 왓츠 아이템! 오늘은 팝업이야.']) assert.equal(bookend('open', say, 90), '더위클리 왓츠 아이템! 오늘은 팝업이야.')
+  for (const say of ['1층에서 해.', `1층에서 해. ${BYE}`, '1층에서 해. 더위클리 왓츠 아이템, 다음에는 어디로?']) assert.equal(bookend('close', say, 90), `1층에서 해. ${BYE}`)
+  assert.ok(bookend('close', '가'.repeat(90), 90).length <= 90)
+  assert.ok(cleanReel(good(), clips)!.blocks[3].read.endsWith(BYE))
 })

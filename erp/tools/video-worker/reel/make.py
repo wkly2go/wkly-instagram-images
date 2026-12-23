@@ -1,9 +1,10 @@
 """편집 지시서(plan.json) + 촬영 원본 → 릴스 한 편.
   python -m reel.make plan.json out.mp4 [--preview preview.mp4]
 plan.json: {place, title, clips:[경로], voice:[wav 또는 null], music:true, outro:true (노란 끝 화면),
-            blocks:[{role, say, facts:[[이름, 값]], shots:[{clip,start,seconds,people,focus}]}]}
+            blocks:[{role, label, say, facts:[[이름, 값]], shots:[{clip,start,seconds,people,focus}]}]}
             role: open 시작 멘트 · brand 브랜드 소개 · space 공간 소개 · close 마지막 멘트
-사람이 이야기하듯 목소리가 이끈다. 화면 글은 첫 제목 · 한 줄 자막 · 마지막 안내뿐이고 효과음은 없다.
+사람이 이야기하듯 목소리가 이끈다. 화면 글은 첫 제목 · 볼거리 이름 · 한 줄 자막 · 마지막 안내뿐이고 효과음은 없다.
+움직이는 그림은 여는 로고 하나뿐이다 (look.Intro).
 목소리가 없으면 읽는 속도로 길이를 잡는다."""
 import argparse
 import json
@@ -18,10 +19,11 @@ from . import look, sound, words
 from .look import FPS, H, W
 from .shots import FFMPEG, FaceBlur, frames_of, probe
 
-LEAD = 8               # 화면이 시작되고 첫 말이 나올 때까지
+LEAD = 12              # 화면이 시작되고 첫 말이 나올 때까지
 REST = 9               # 멘트 사이 쉬는 프레임
 SHORT = 34             # 한 컷의 가장 짧은 길이
 END = 66               # 노란 끝 화면
+OPENING = 48           # 말이 없을 때 여는 로고가 머무는 프레임
 MELT = 10              # 끝 화면으로 넘어가는 프레임
 
 
@@ -65,14 +67,21 @@ def timeline(plan, voices, durations):
         for n, part in enumerate(parts):
             stop = times[parts[n + 1][0]][1] if n + 1 < len(parts) else said + 5
             says.append(words.Subtitle(' '.join(times[j][0] for j in part), times[part[0]][1] - 1, stop))
-        note = None
+        note = intro = None
         if not i:
+            intro = look.Intro(at, at + (min(75, max(36, lead + round(turns[0] * FPS))) if turns else OPENING))
             title = look.fit(plan['title'], look.title_font, 118, 900, 60)
-            note = look.Lines([(plan['place'], look.body_font(46)), (plan['title'], title)], 400, at + 2, end)
+            note = look.Lines([(plan['place'], look.body_font(46)), (plan['title'], title)], 400, intro.end - 3, end)
+        elif i == 1 and block.get('role') == 'brand':
+            # 여는 소개가 이어지는 동안 제목을 그대로 둔다
+            note = blocks[0]['note']
+            note.end = end
         elif i == last and block.get('facts'):
             # 언제 · 어디인지 말하는 동안 왼쪽 위에 적어 둔다
             note = look.Lines([(v, look.fit(v, look.title_font, 58, 900, 36)) for _, v in block['facts']], 400, at + 6, end + 99)
-        blocks.append(dict(start=at, end=end, shots=shots, says=says, voice_at=at + lead, note=note))
+        elif block.get('label') and block.get('role') == 'space':
+            note = look.Lines([(block['label'], look.fit(block['label'], look.title_font, 76, 900, 48))], 400, at + 2, end)
+        blocks.append(dict(intro=intro, start=at, end=end, shots=shots, says=says, voice_at=at + lead, note=note))
         at = end
     return blocks, at + (END if plan.get('outro') else 0)
 
@@ -92,7 +101,10 @@ def picture(plan, blocks, total):
 
 
 def dress(frame, f, b):
-    look.base(frame)
+    intro = b['intro'] if b['intro'] and f < b['intro'].end else None
+    if intro:
+        intro.draw(frame, f)
+    look.base(frame, corner=not intro)
     if b['note']:
         b['note'].draw(frame, f)
     for s in b['says']:
