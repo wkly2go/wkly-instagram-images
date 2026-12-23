@@ -185,7 +185,7 @@ async function speak(plan, tmp) {
   const python = path.join(VOICE_HOME, '.venv/bin/python')
   if (!VOICE_HOME || !existsSync(python)) return { voices: null, note: '이 맥에서 목소리 도구를 찾지 못했습니다.' }
   try {
-    const out = await call(python, [path.join(DIR, 'reel/voice_bridge.py'), VOICE_HOME], { input: JSON.stringify({ out: tmp, lines: readLines(plan) }), timeout: 8 * 60e3, env: { PATH: `${path.dirname(FFMPEG)}:${process.env.PATH}` } })
+    const out = await call(python, [path.join(DIR, 'reel/voice_bridge.py'), VOICE_HOME], { input: JSON.stringify({ out: tmp, lines: readLines(plan) }), timeout: 15 * 60e3, env: { PATH: `${path.dirname(FFMPEG)}:${process.env.PATH}` } })
     const rows = JSON.parse(out.split('\n').find(l => l.startsWith('WKLY_VOICE ')).slice(11))
     const missing = rows.filter(r => !r).length
     if (missing > rows.length / 3) return { voices: null, note: '발음이 맞게 녹음되지 않았습니다.' }

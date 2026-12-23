@@ -1,6 +1,6 @@
 // 릴스 지시서를 다듬는 규칙 (파일 · 네트워크를 쓰지 않는 함수만 · 시험 tests/video-reel.test.ts)
 //  지시서: { place, title, cover: { name, tags, lines, photo }, outro, blocks: [{ role, label, say, read, facts, shots: [{ clip(1부터), start, seconds, people }] }] }
-//  순서는 늘 같다 (2026-12-23 대표 지시): 시작 멘트(open) → 브랜드 소개(brand) → 공간 소개(space …) → 마지막 멘트(close) → 노란 끝 화면
+//  순서는 늘 같다 (2026-12-23 대표 지시): 시작 멘트(open) → 팝업 소개(brand) → 공간 · 아이템 소개(space …) → 마지막 멘트(close) → 노란 끝 화면
 //  시작은 늘 HELLO, 끝은 늘 BYE (2026-12-23 대표 '오프닝 멘트를 더위클리 왓츠 아이템으로 · 마감 멘트는 팔로우 요청 · 다음에는 어디를 갈까')
 //  멘트는 처음부터 끝까지 존댓말 (2026-12-23 대표 '멘트를 존댓말로')
 //  표지(cover)는 '왓츠 아이템' 한 가지 모양 (reel/cover.py)
@@ -11,7 +11,7 @@ export const LOOK_CLIPS = 40
 export const MISSING_LIMIT = 0.5
 
 export const HELLO = '더위클리 왓츠 아이템!'
-export const BYE = '팔로우하시고 다음 팝업도 같이 봐요. 더위클리 왓츠 아이템, 다음에는 어디를 갈까요?'
+export const BYE = '팔로우하시고 다음 팝업도 같이 봐요! 더위클리 왓츠 아이템, 다음에는 어디를 갈까요?'
 
 const line = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n)
 /** 화면에 보이는 짧은 글: 길면 낱말 중간이 아니라 '·' 나 빈칸에서 줄인다 (2026-12-23 '홀리데이 위'에서 잘림). 빈칸 없는 긴 이름은 그대로 두고 그릴 때 글자를 줄인다 */

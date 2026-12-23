@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { checkClips, checkSnaps, clipLine, creditOpen, MAX_CLIPS, parsePlan, parsePoints, planRequest, PLAN_MAX_TOKENS, PLAN_MODEL, PLAN_SYSTEM, snapLine } from '../supabase/functions/video-worker/plan.ts'
-import { BYE } from '../tools/video-worker/reel-plan.mjs'
+import { BYE, HELLO } from '../tools/video-worker/reel-plan.mjs'
 
 const img = '/9j/' + 'A'.repeat(200)
 const clip = (over: Record<string, unknown> = {}) => ({ name: 'IMG_0001.MOV', duration: 12.34, times: [0.8, 2.3, 3.9], image: img, ...over })
@@ -88,4 +88,16 @@ test('릴스에 배경음악을 넣지 않는다 (2026-12-23 대표)', () => {
   assert.doesNotMatch(PLAN_SYSTEM, /"music"/)
   const sound = readFileSync(new URL('../tools/video-worker/reel/sound.py', import.meta.url), 'utf8')
   assert.doesNotMatch(sound, /def music/)
+})
+
+test('릴스 멘트: 팝업 소개와 공간 설명이 들어가고 처지는 말로 끝내지 않는다 (2026-12-23 대표)', () => {
+  assert.match(PLAN_SYSTEM, /- brand: 이 팝업이 어떤 팝업인지 소개한다/)
+  assert.match(PLAN_SYSTEM, /- space 첫 번째: 공간을 설명한다/)
+  assert.match(PLAN_SYSTEM, /어느 한 문장도 가라앉거나/)
+})
+
+test('목소리: 시리즈 이름은 따로 외치고, 처진 문장은 다시 녹음한다 (2026-12-23 대표)', () => {
+  const read = (f: string) => readFileSync(new URL(`../tools/video-worker/reel/${f}`, import.meta.url), 'utf8')
+  assert.ok(read('voice_cut.py').includes(`HELLO, SHOUT = '${HELLO}'`))
+  assert.match(read('voice_bridge.py'), /if dull\(i\)/)
 })

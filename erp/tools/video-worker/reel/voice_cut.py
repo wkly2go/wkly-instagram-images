@@ -1,6 +1,6 @@
 """두세 문장을 한 번에 읽은 녹음을 고르고, 문장마다 잘라 낸다.
 한 문장씩 따로 읽히면 말이 끊겨 기계처럼 들려서, 이어서 읽힌 뒤 쉬는 자리에서 자른다.
-음높이는 손대지 않고 밝게 읽은 녹음을 고른다. 빠르기는 목표에 모자란 만큼만, 티 나지 않는 데까지 올린다(quicken)."""
+음높이는 손대지 않고, 문장마다 가장 밝게 읽은 녹음을 고른다(한 문장만 처져도 우울하게 들린다). 빠르기는 목표에 모자란 만큼만, 티 나지 않는 데까지 올린다(quicken)."""
 import re
 import subprocess as sp
 from difflib import SequenceMatcher
@@ -8,10 +8,16 @@ from difflib import SequenceMatcher
 import numpy as np
 
 SPEAKER = 'sohee'
-STYLE = ('통통 튀는 이십 대 여자. 입꼬리를 올리고 활짝 웃으면서, 높은 톤으로 조금 빠르고 리듬감 있게 말한다. '
-         '문장 끝을 가볍게 올려 맺고, 처지거나 늘어지지 않는다.')
+# 같은 뜻의 한국어 지시보다 이 영어 지시가 문장마다 더 높고 밝게 읽는다 (2026-12-23 같은 멘트로 견줌: 가운데 높이 255 → 290Hz 안팎)
+STYLE = ('A very bright, cheerful young woman beaming with joy. High, sparkling voice, bouncy and energetic, slightly fast. '
+         'Every sentence stays lively from the first word to the last.')
 TEMPERATURE = .8
-SPEED, PITCH = 6.2, 260   # 바라는 빠르기(1초에 글자 수) · 목소리 높이(Hz)
+# 시리즈 이름은 예능처럼 과장해서 따로 읽는다 (2026-12-23 대표 '개그맨이 강조하는 듯한 어투로 재미있게')
+HELLO, SHOUT = '더위클리 왓츠 아이템!', '더위클리이~ 왓츠! 아이템~!'
+SHOUT_STYLE = ('A hilarious comedy show host shouting the show title. Wildly exaggerated, playful, dramatic emphasis on every word, '
+               'big pitch swings, stretching the last word upward with a grin.')
+SHOUT_TEMPERATURE, BREATH = .95, .14   # 외친 뒤 다음 말까지 쉬는 시간(초)
+SPEED, PITCH, DULL, SHRILL = 6.2, 280, 245, 320   # 바라는 빠르기(1초에 글자 수) · 목소리 높이(Hz) · 이보다 낮으면 처지게 들려 다시 읽는다 · 이보다 높으면 혼자 튄다
 LONG, SHORT = .3, .22   # 이보다 긴 쉼은 이만큼으로 줄인다(초)
 
 
@@ -104,14 +110,32 @@ def tidy(x, rate):
     return np.concatenate(out)
 
 
-def score(text, words, x, rate):
-    """작을수록 좋다: 발음이 맞고, 처지지 않고 밝게 읽은 것"""
+def score(text, fit, x, rate, tone):
+    """문장 하나의 점수. 작을수록 좋다: 발음이 맞고(fit), 처지지 않고 밝게 읽은 것(tone = pitch)"""
     speed = len(plain(text)) / (len(x) / rate)
-    return 5 * (1 - match(text, words)) + .25 * abs(speed - SPEED) + .012 * max(0, PITCH - pitch(x, rate))
+    return 5 * (1 - fit) + .25 * abs(speed - SPEED) + .012 * max(0, PITCH - tone) + .008 * max(0, tone - SHRILL)
+
+
+def swing(x, rate):
+    """목소리가 오르내리는 폭(반음). 시리즈 이름은 폭이 큰 것이 재미있게 들린다"""
+    low, high = np.percentile(tones(x, rate) or [1], [10, 90])
+    return float(12 * np.log2(high / low))
+
+
+def join(shout, rest, rate):
+    """시리즈 이름을 외친 소리와 이어지는 소개를 한 문장으로. 외친 소리가 묻히거나 튀지 않게 크기를 맞춘다"""
+    level = lambda x: np.sqrt(np.mean(np.square(x)) + 1e-12)
+    shout = shout * min(1.15 * level(rest) / level(shout), .97 / (np.abs(shout).max() + 1e-9))
+    return np.concatenate([shout, np.zeros(round(BREATH * rate), np.float32), rest]).astype(np.float32)
 
 
 def pitch(x, rate):
     """목소리 높이(Hz)의 가운데 값. 처진 목소리는 낮다"""
+    return float(np.median(tones(x, rate) or [0]))
+
+
+def tones(x, rate):
+    """0.02초마다 잰 목소리 높이(Hz)"""
     step, size, found = rate // 50, rate // 20, []
     low, high = rate // 420, rate // 130
     loud = .3 * np.sqrt(np.mean(np.square(x)) + 1e-12)
@@ -124,7 +148,7 @@ def pitch(x, rate):
         if like.max() > .75:
             # 한 옥타브 낮게 잡지 않게, 비슷하게 맞는 것 가운데 가장 높은 소리를 고른다
             found.append(rate / (low + int(np.argmax(like > like.max() - .04))))
-    return float(np.median(found)) if found else 0.0
+    return found
 
 
 def quicken(x, rate, text):
