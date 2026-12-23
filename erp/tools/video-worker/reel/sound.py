@@ -1,4 +1,4 @@
-"""소리: 직접 만든 잔잔한 배경음 · 목소리 섞기 (외부 음원 없음)"""
+"""소리: 직접 만든 배경음과 효과음 · 목소리 섞기 (외부 음원 없음)"""
 import numpy as np
 from scipy import signal
 from scipy.io import wavfile
@@ -34,14 +34,16 @@ CHORDS = [(33, (57, 61, 64, 68)), (30, (57, 61, 64, 66)), (38, (57, 61, 66, 69))
 LEAD = [(.5, 73), (1.5, 76), (2, 81), (3.5, 76), (4, 78), (5, 73), (6.5, 69), (8, 71), (9.5, 74), (11, 78), (12.5, 76), (14, 73), (15.5, 71)]
 
 
-def music(frames, fpb=14):
-    """말 뒤에 깔리는 배경음. 북과 효과음은 쓰지 않는다"""
+def music(frames, fpb=13):
+    """말 뒤에 깔리는 밝은 배경음. 북 없이 가벼운 셰이커로만 박자를 준다"""
     desk = Desk(frames)
+    shaker = hiss(.07, 5200, 11000) * np.exp(-60 * clock(.07))
     beats = frames // fpb
     for beat in range(beats):
         at = beat * fpb
         bar = beat // 4
         root, chord = CHORDS[bar % 4]
+        desk.put(at + fpb / 2, shaker, .05, .25)
         if beat % 4 == 0:
             for offset, vel in ((0, 1), (1.5, .55), (2.75, .6)):
                 if beat + offset >= beats:
@@ -59,14 +61,56 @@ def music(frames, fpb=14):
         if beat < beats:
             t = clock(1.2)
             x = TAU * hz(note) * t
-            desk.put(beat * fpb, (np.sin(x + .7 * np.exp(-9 * t) * np.sin(2.02 * x)) + .3 * np.sin(2.005 * x) * np.exp(-3 * t)) * np.exp(-4 * t) * (1 - np.exp(-900 * t)), .05, .2)
+            desk.put(beat * fpb, (np.sin(x + .7 * np.exp(-9 * t) * np.sin(2.02 * x)) + .3 * np.sin(2.005 * x) * np.exp(-3 * t)) * np.exp(-4 * t) * (1 - np.exp(-900 * t)), .06, .2)
+    return desk.out
+
+
+def hiss(sec, low, high):
+    """바람 같은 잡음 (늘 같은 소리)"""
+    x = np.random.default_rng(7).standard_normal(round(sec * RATE))
+    x = signal.sosfilt(signal.butter(2, (low, high), 'bandpass', fs=RATE, output='sos'), x)
+    return x / np.abs(x).max()
+
+
+def pluck(note, sec=.35):
+    """맑은 실로폰 같은 한 음"""
+    t = clock(sec)
+    x = TAU * hz(note) * t
+    return (np.sin(x) * np.exp(-11 * t) + .35 * np.sin(3.01 * x) * np.exp(-26 * t)) * (1 - np.exp(-1500 * t)) * np.minimum(1, (sec - t) * 40)
+
+
+def swish(sec):
+    """휙 지나가는 소리: 가운데에서 가장 크다"""
+    t = np.linspace(0, 1, round(sec * RATE))
+    return hiss(sec, 700, 5200) * np.sin(np.pi * t ** .7) ** 2
+
+
+def effects(frames, cues):
+    """움직이는 그림에 붙는 효과음. cues: [(프레임, 'letter0'~'letter4' | 'move' | 'title' | 'label' | 'end')]"""
+    desk = Desk(frames)
+    for at, kind in cues:
+        if kind.startswith('letter'):
+            i = int(kind[6:])
+            desk.put(at, pluck((69, 73, 76, 81, 88)[i]), .2, (i - 2) * .2)
+        elif kind == 'move':
+            desk.put(at, swish(.45), .32, -.2)
+        elif kind == 'title':
+            for k, note in enumerate((76, 81)):
+                desk.put(at + k * 2.5, pluck(note), .23, -.3)
+        elif kind == 'label':
+            for k, note in enumerate((81, 85)):
+                desk.put(at + k * 2, pluck(note, .25), .25, -.3)
+        elif kind == 'end':
+            desk.put(at - 4, swish(.5), .28)
+            for k, note in enumerate((69, 73, 76, 81)):
+                desk.put(at + 5 + k * 2.5, pluck(note, .9), .17, (k - 1.5) * .25)
     return desk.out
 
 
 def master_voice(x):
     """목소리 다듬기: 낮은 울림 없애기 · 또렷함 · 크기 고르게"""
     x = signal.sosfiltfilt(signal.butter(2, 85, 'highpass', fs=RATE, output='sos'), x)
-    x = x + .14 * signal.sosfilt(signal.butter(2, (1800, 4600), 'bandpass', fs=RATE, output='sos'), x)
+    x = x + .22 * signal.sosfilt(signal.butter(2, (2000, 7000), 'bandpass', fs=RATE, output='sos'), x)
     env = np.sqrt(np.maximum(signal.sosfiltfilt(signal.butter(1, 9, fs=RATE, output='sos'), x * x), 1e-9))
     x = x / np.maximum(env / np.percentile(env, 90), .25) ** .4
     env = np.sqrt(np.maximum(signal.sosfiltfilt(signal.butter(1, 9, fs=RATE, output='sos'), x * x), 1e-9))
@@ -93,8 +137,8 @@ def load(path, ready=False):
     return x.astype(np.float32) if ready else master_voice(x)
 
 
-def mix(path, frames, bed, voices):
-    """voices: [(시작 프레임, 파형)]. 말하는 동안 배경음을 낮춘다"""
+def mix(path, frames, bed, voices, hits=None):
+    """voices: [(시작 프레임, 파형)]. 말하는 동안 배경음은 많이, 효과음(hits)은 조금 낮춘다"""
     out = np.zeros((frames * SAMPLE, 2), np.float32)
     words, duck = np.zeros(len(out), np.float32), np.ones(len(out), np.float32)
     for start, wave in voices:
@@ -105,6 +149,8 @@ def mix(path, frames, bed, voices):
         duck[lo:hi] = np.minimum(duck[lo:hi], np.interp(np.arange(lo, hi), [lo, a, a + n, hi], [1, .3, .3, 1]))
     if bed is not None:
         out += bed * duck[:, None] * (.6 if voices else 1.1)
+    if hits is not None:
+        out += hits * (.35 + .65 * duck[:, None])
     out += words[:, None] * 1.4
     fade = RATE // 2
     out[-fade:] *= np.linspace(1, 0, fade)[:, None]

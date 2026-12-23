@@ -1,15 +1,18 @@
 """두세 문장을 한 번에 읽은 녹음을 고르고, 문장마다 잘라 낸다.
-한 문장씩 따로 읽히면 말이 끊겨 기계처럼 들려서, 이어서 읽힌 뒤 쉬는 자리에서 자른다. 빠르기와 음높이는 바꾸지 않는다."""
+한 문장씩 따로 읽히면 말이 끊겨 기계처럼 들려서, 이어서 읽힌 뒤 쉬는 자리에서 자른다.
+음높이는 손대지 않고 밝게 읽은 녹음을 고른다. 빠르기는 목표에 모자란 만큼만, 티 나지 않는 데까지 올린다(quicken)."""
 import re
+import subprocess as sp
 from difflib import SequenceMatcher
 
 import numpy as np
 
 SPEAKER = 'sohee'
-STYLE = ('밝고 발랄한 이십 대 여자. 친구에게 신나는 소식을 들려주듯 가볍고 경쾌하게, 미소를 머금은 목소리로 말한다. '
-         '성우나 광고처럼 꾸미지 않는다.')
+STYLE = ('통통 튀는 이십 대 여자. 입꼬리를 올리고 활짝 웃으면서, 높은 톤으로 조금 빠르고 리듬감 있게 말한다. '
+         '문장 끝을 가볍게 올려 맺고, 처지거나 늘어지지 않는다.')
 TEMPERATURE = .8
-LONG, SHORT = .42, .32  # 이보다 긴 쉼은 이만큼으로 줄인다(초)
+SPEED, PITCH = 6.2, 260   # 바라는 빠르기(1초에 글자 수) · 목소리 높이(Hz)
+LONG, SHORT = .3, .22   # 이보다 긴 쉼은 이만큼으로 줄인다(초)
 
 
 DIGITS, LETTERS = '영일이삼사오육칠팔구', dict(zip('abcdefghijklmnopqrstuvwxyz', '에이 비 씨 디 이 에프 지 에이치 아이 제이 케이 엘 엠 엔 오 피 큐 알 에스 티 유 브이 더블유 엑스 와이 제트'.split()))
@@ -102,6 +105,33 @@ def tidy(x, rate):
 
 
 def score(text, words, x, rate):
-    """작을수록 좋다: 발음이 맞고, 처지지도 서두르지도 않는 읽기"""
+    """작을수록 좋다: 발음이 맞고, 처지지 않고 밝게 읽은 것"""
     speed = len(plain(text)) / (len(x) / rate)
-    return 5 * (1 - match(text, words)) + .25 * abs(speed - 5.6)
+    return 5 * (1 - match(text, words)) + .25 * abs(speed - SPEED) + .012 * max(0, PITCH - pitch(x, rate))
+
+
+def pitch(x, rate):
+    """목소리 높이(Hz)의 가운데 값. 처진 목소리는 낮다"""
+    step, size, found = rate // 50, rate // 20, []
+    low, high = rate // 420, rate // 130
+    loud = .3 * np.sqrt(np.mean(np.square(x)) + 1e-12)
+    for a in range(0, len(x) - size - high, step):
+        part = x[a:a + size + high]
+        if np.sqrt(np.mean(part ** 2)) < loud:
+            continue
+        head = part[:size]
+        like = np.array([head @ part[k:k + size] / np.sqrt((head @ head) * (part[k:k + size] @ part[k:k + size]) + 1e-9) for k in range(low, high)])
+        if like.max() > .75:
+            # 한 옥타브 낮게 잡지 않게, 비슷하게 맞는 것 가운데 가장 높은 소리를 고른다
+            found.append(rate / (low + int(np.argmax(like > like.max() - .04))))
+    return float(np.median(found)) if found else 0.0
+
+
+def quicken(x, rate, text):
+    """목표보다 느리면 그만큼만 빠르게(많아야 10%). 음높이는 그대로"""
+    k = min(1.1, SPEED * len(x) / rate / max(1, len(plain(text))))
+    if k < 1.02:
+        return x
+    raw = sp.run(['ffmpeg', '-v', 'error', '-f', 'f32le', '-ar', str(rate), '-ac', '1', '-i', '-', '-af', f'atempo={k:.3f}', '-f', 'f32le', '-'],
+                 input=np.asarray(x, np.float32).tobytes(), stdout=sp.PIPE, check=True, timeout=60).stdout
+    return np.frombuffer(raw, np.float32)

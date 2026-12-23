@@ -3,8 +3,8 @@
 plan.json: {place, title, clips:[경로], voice:[wav 또는 null], music:true, outro:true (노란 끝 화면),
             blocks:[{role, label, say, facts:[[이름, 값]], shots:[{clip,start,seconds,people,focus}]}]}
             role: open 시작 멘트 · brand 브랜드 소개 · space 공간 소개 · close 마지막 멘트
-사람이 이야기하듯 목소리가 이끈다. 화면 글은 첫 제목 · 볼거리 이름 · 한 줄 자막 · 마지막 안내뿐이고 효과음은 없다.
-움직이는 그림은 여는 로고 하나뿐이다 (look.Intro).
+사람이 이야기하듯 목소리가 이끈다. 화면 글은 첫 제목 · 볼거리 이름 · 한 줄 자막 · 마지막 안내뿐이다.
+움직이는 그림은 여는 로고 하나뿐이고 (look.Intro), 로고 · 글 · 끝 화면이 나타날 때마다 짧은 효과음이 난다 (cues).
 목소리가 없으면 읽는 속도로 길이를 잡는다."""
 import argparse
 import json
@@ -20,7 +20,7 @@ from .look import FPS, H, W
 from .shots import FFMPEG, FaceBlur, frames_of, probe
 
 LEAD = 12              # 화면이 시작되고 첫 말이 나올 때까지
-REST = 9               # 멘트 사이 쉬는 프레임
+REST = 6               # 멘트 사이 쉬는 프레임
 SHORT = 34             # 한 컷의 가장 짧은 길이
 END = 66               # 노란 끝 화면
 OPENING = 48           # 말이 없을 때 여는 로고가 머무는 프레임
@@ -86,6 +86,20 @@ def timeline(plan, voices, durations):
     return blocks, at + (END if plan.get('outro') else 0)
 
 
+def cues(blocks, total):
+    """효과음이 나는 때 [(프레임, 종류)]. 첫 낱말을 가리지 않게 글보다 조금 먼저 낸다"""
+    out, seen = [], None
+    for b in blocks:
+        if b['intro']:
+            out += [(b['intro'].rise(i), f'letter{i}') for i in range(len(look.MARK))] + [(b['intro'].leave - 2, 'move')]
+        if b['note'] and b['note'] is not seen:
+            seen = b['note']
+            out.append((seen.start, 'title') if b['intro'] else (seen.start - 5, 'label'))
+    if total > blocks[-1]['end']:
+        out.append((blocks[-1]['end'], 'end'))
+    return out
+
+
 def picture(plan, blocks, total):
     faces = FaceBlur() if any(s['people'] for b in blocks for s in b['shots']) else None
     frame, corner = None, look.Calm(*look.CORNER, *look.logo().shape[::-1])
@@ -123,7 +137,8 @@ def make(plan, out, preview=None):
     blocks, total = timeline(plan, voices, [probe(c) for c in plan['clips']])
     with tempfile.TemporaryDirectory() as tmp:
         raw, wav = Path(tmp) / 'raw.wav', Path(tmp) / 'mix.wav'
-        sound.mix(raw, total, sound.music(total) if plan.get('music', True) else None, [(b['voice_at'], v) for b, v in zip(blocks, voices) if v is not None])
+        sound.mix(raw, total, sound.music(total) if plan.get('music', True) else None, [(b['voice_at'], v) for b, v in zip(blocks, voices) if v is not None],
+                  sound.effects(total, cues(blocks, total)))
         loudness(raw, wav)
         cmd = [FFMPEG, '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-', '-i', str(wav),
                '-c:v', 'libx264', '-preset', 'medium', '-crf', '17', '-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',

@@ -173,6 +173,10 @@ class Intro:
         self.parts = [draw_mark(self.BIG, [shape]) for shape in MARK]
         self.whole = draw_mark(self.BIG)
 
+    def rise(self, i):
+        """i 번째 글자가 올라오기 시작하는 프레임"""
+        return self.start + 2 + i * 4
+
     def draw(self, frame, f):
         go = ease((f - self.leave) / self.MOVE)
         dim = 1 - .5 * (1 - go)
@@ -184,7 +188,7 @@ class Intro:
             paste(frame, white(self.whole), x, y, scale)
             return
         for i, part in enumerate(self.parts):
-            t = ease((f - self.start - 2 - i * 4) / 11)
+            t = ease((f - self.rise(i)) / 11)
             paste(frame, white(part), W / 2, 860 + 46 * (1 - t), 1, 0, t)
 
 
