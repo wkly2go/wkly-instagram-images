@@ -59,7 +59,7 @@ def draw(photo, name, tags=(), lines=()):
     # 제목 두 칸
     box(pen, 164, 904, 1214, 1264, 14)
     box(pen, 126, 870, 1176, 1230, 14)
-    face = look.fit(name, look.title_font, 216, 1190, 96)
+    face = look.fit(name, look.title_font, 216, 1190, 72)
     right = max(1400, min(2008, round(674 + 84 + width(name, face) + 116)))
     box(pen, 712, 1210, right + 38, 1558, 14)
     box(pen, 674, 1176, right, 1524, 14)

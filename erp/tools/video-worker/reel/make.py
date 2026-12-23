@@ -70,8 +70,8 @@ def timeline(plan, voices, durations):
         note = intro = None
         if not i:
             intro = look.Intro(at, at + (min(75, max(36, lead + round(turns[0] * FPS))) if turns else OPENING))
-            title = look.fit(plan['title'], look.title_font, 118, 900, 60)
-            note = look.Lines([(plan['place'], look.body_font(46)), (plan['title'], title)], 400, intro.end - 3, end)
+            title = look.fit(plan['title'], look.title_font, 118, 900, 48)
+            note = look.Lines([(plan['place'], look.fit(plan['place'], look.body_font, 46, 900, 30)), (plan['title'], title)], 400, intro.end - 3, end)
         elif i == 1 and block.get('role') == 'brand':
             # 여는 소개가 이어지는 동안 제목을 그대로 둔다
             note = blocks[0]['note']

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { BYE, bookend, cleanReel, readAloud, readLines, rematch, spread, toCover, toRender } from '../tools/video-worker/reel-plan.mjs'
+import { BYE, bookend, brief, cleanReel, readAloud, readLines, rematch, spread, toCover, toRender } from '../tools/video-worker/reel-plan.mjs'
 
 // 릴스 지시서 규칙 (2026-12-23 대표 '컨텐츠 제작소의 릴스 퀄리티가 너무 낮아')
 const clips = Array.from({ length: 6 }, (_, i) => ({ file: `/d/${i}.MOV`, duration: 4 + i }))
@@ -111,4 +111,12 @@ test('시작 멘트와 마지막 멘트의 정해진 말은 늘 한 번만 들�
   for (const say of ['1층에서 해.', `1층에서 해. ${BYE}`, '1층에서 해. 팔로우하고 다음 팝업도 같이 보자. 더위클리 왓츠 아이템, 다음에는 어디를 갈까?', '1층에서 해. 더위클리 왓츠 아이템, 다음에는 어디로?']) assert.equal(bookend('close', say, 90), `1층에서 해. ${BYE}`)
   assert.ok(bookend('close', '가'.repeat(90), 90).length <= 90)
   assert.ok(cleanReel(good(), clips)!.blocks[3].read.endsWith(BYE))
+})
+
+test('화면에 보이는 글은 길어도 낱말 중간에서 자르지 않는다', () => {
+  assert.equal(cleanReel({ ...good(), place: 'objet by kundal · 홀리데이 위시즈' }, clips)!.place, 'objet by kundal · 홀리데이 위시즈')
+  assert.equal(brief('objet by kundal · 홀리데이 위시즈 성수 연무장길 팝업', 32), 'objet by kundal')
+  assert.equal(brief('크리스마스 한정 굿즈 매대', 10), '크리스마스 한정')
+  assert.equal(brief('오브제바이쿤달홀리데이위시즈팝업', 14), '오브제바이쿤달홀리데이위시즈팝업')
+  assert.equal(brief('소원 트리', 14), '소원 트리')
 })
