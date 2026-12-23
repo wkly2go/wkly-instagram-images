@@ -119,7 +119,7 @@ export const readLines = plan => plan.blocks.map(b => b.read)
 export function toRender(plan, clips, voices) {
   return {
     place: plan.place, title: plan.title, clips: clips.map(c => c.file), music: plan.music,
-    voice: plan.blocks.map((_, i) => voices?.[i] ?? null), voice_ready: true, outro: !!plan.outro,
+    voice: plan.blocks.map((_, i) => voices?.[i] ?? null), voice_ready: false, outro: !!plan.outro,
     blocks: plan.blocks.map(b => ({ ...b, shots: b.shots.map(s => ({ ...s, clip: s.clip - 1 })) })),
   }
 }
