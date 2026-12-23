@@ -96,8 +96,11 @@ test('릴스 멘트: 팝업 소개와 공간 설명이 들어가고 처지는 �
   assert.match(PLAN_SYSTEM, /어느 한 문장도 가라앉거나/)
 })
 
-test('목소리: 시리즈 이름은 따로 외치고, 처진 문장은 다시 녹음한다 (2026-12-23 대표)', () => {
+test('목소리: 여는 멘트는 과장하지 않고 한 번에 읽고, 처진 문장은 다시 녹음한다 (2026-12-23 대표)', () => {
   const read = (f: string) => readFileSync(new URL(`../tools/video-worker/reel/${f}`, import.meta.url), 'utf8')
-  assert.ok(read('voice_cut.py').includes(`HELLO, SHOUT = '${HELLO}'`))
+  assert.ok(read('voice_cut.py').includes(`HELLO = '${HELLO}'`))
+  assert.doesNotMatch(read('voice_cut.py') + read('voice_bridge.py'), /SHOUT/)
+  // 화면 글자는 한 가지 색
+  for (const f of ['look.py', 'words.py']) assert.match(read(f), /shaded\(text, face, INK\)/)
   assert.match(read('voice_bridge.py'), /if dull\(i\)/)
 })

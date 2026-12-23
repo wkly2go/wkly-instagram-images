@@ -12,11 +12,11 @@ SPEAKER = 'sohee'
 STYLE = ('A very bright, cheerful young woman beaming with joy. High, sparkling voice, bouncy and energetic, slightly fast. '
          'Every sentence stays lively from the first word to the last.')
 TEMPERATURE = .8
-# 시리즈 이름은 예능처럼 과장해서 따로 읽는다 (2026-12-23 대표 '개그맨이 강조하는 듯한 어투로 재미있게')
-HELLO, SHOUT = '더위클리 왓츠 아이템!', '더위클리이~ 왓츠! 아이템~!'
-SHOUT_STYLE = ('A hilarious comedy show host shouting the show title. Wildly exaggerated, playful, dramatic emphasis on every word, '
-               'big pitch swings, stretching the last word upward with a grin.')
-SHOUT_TEMPERATURE, BREATH = .95, .14   # 외친 뒤 다음 말까지 쉬는 시간(초)
+# 여는 멘트는 꾸미지 않고 사람이 말하듯 한 번에 이어 읽는다 (2026-12-23 대표 '인트로 멘트 억양이 이상해 사람처럼 멘트하고 웃기게 하지마')
+HELLO = '더위클리 왓츠 아이템!'
+OPEN_STYLE = ("A friendly young woman warmly greeting a friend and introducing today's place. Natural everyday conversation, light smile, "
+              'relaxed and even intonation, clear pronunciation, not acting, not exaggerated.')
+OPEN_TEMPERATURE = .7
 SPEED, PITCH, DULL, SHRILL = 6.2, 280, 245, 320   # 바라는 빠르기(1초에 글자 수) · 목소리 높이(Hz) · 이보다 낮으면 처지게 들려 다시 읽는다 · 이보다 높으면 혼자 튄다
 LONG, SHORT = .3, .22   # 이보다 긴 쉼은 이만큼으로 줄인다(초)
 
@@ -116,17 +116,11 @@ def score(text, fit, x, rate, tone):
     return 5 * (1 - fit) + .25 * abs(speed - SPEED) + .012 * max(0, PITCH - tone) + .008 * max(0, tone - SHRILL)
 
 
-def swing(x, rate):
-    """목소리가 오르내리는 폭(반음). 시리즈 이름은 폭이 큰 것이 재미있게 들린다"""
-    low, high = np.percentile(tones(x, rate) or [1], [10, 90])
-    return float(12 * np.log2(high / low))
-
-
-def join(shout, rest, rate):
-    """시리즈 이름을 외친 소리와 이어지는 소개를 한 문장으로. 외친 소리가 묻히거나 튀지 않게 크기를 맞춘다"""
-    level = lambda x: np.sqrt(np.mean(np.square(x)) + 1e-12)
-    shout = shout * min(1.15 * level(rest) / level(shout), .97 / (np.abs(shout).max() + 1e-9))
-    return np.concatenate([shout, np.zeros(round(BREATH * rate), np.float32), rest]).astype(np.float32)
+def jump(x, rate, line, words):
+    """시리즈 이름과 이어지는 소개의 높이 차(반음). 작을수록 한 사람이 이어 말한 것처럼 들린다"""
+    parts = cut(x, rate, [HELLO, line[len(HELLO):]], words)
+    tone = [pitch(p, rate) for p in parts or []]
+    return abs(12 * np.log2(tone[0] / tone[1])) if parts and all(tone) else 3.0
 
 
 def pitch(x, rate):

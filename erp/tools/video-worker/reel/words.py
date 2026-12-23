@@ -6,7 +6,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from . import look
-from .look import W, WHITE
+from .look import INK, W
 
 LINE = 17              # 자막 한 줄의 글자 수
 Y = 1400               # 자막 높이 (아래 인스타그램 글자리는 피함)
@@ -81,7 +81,7 @@ class Subtitle:
         self.start, self.end = start, end
         text = re.sub(r'[.,]$', '', text)
         face = look.fit(text, look.title_font, 60, 920, 40)
-        self.art = look.shaded(text, face, WHITE)
+        self.art = look.shaded(text, face, INK)
         wide = face.getlength(text)
         self.back = look.Calm((W - wide) / 2 - 12, Y - face.size * .62, wide + 24, face.size * 1.24)
 
