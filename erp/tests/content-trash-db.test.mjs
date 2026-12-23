@@ -26,7 +26,7 @@ before(async () => {
   create table mail_index(id text primary key,thread_id text,from_addr text,from_name text,labels text[],subject text,sent_at timestamptz,synced_at timestamptz);
   create function public.agent_token_check(text,text)returns uuid language sql as $$select null::uuid$$;
   create table usage_checks(key text primary key,area text,device text,who text,title text,steps text,expect text,path text,since date,sort int);`)
-  for (const f of ['20261222160000_content_reviews', '20261222170000_content_studio', '0113_sales_pipeline', '0114_growth_workspace', '0117_growth_approval_context', '20261117130000_growth_instagram_publish', '20261127160000_video_edit_jobs', '20261223220000_content_trash', '20261224010000_studio_templates'])
+  for (const f of ['20261222160000_content_reviews', '20261222170000_content_studio', '0113_sales_pipeline', '0114_growth_workspace', '0117_growth_approval_context', '20261117130000_growth_instagram_publish', '20261127160000_video_edit_jobs', '20261223220000_content_trash', '20261224010000_studio_templates', '20261224020000_studio_template_update'])
     await db.exec(await readFile(new URL(`../supabase/migrations/${f}.sql`, import.meta.url), 'utf8'))
   await as(ADMIN, 'select content_review_roles_save($1,$2)', [[MAKER], [LEAD, AI, GONE]])
 })
@@ -142,4 +142,21 @@ test('템플릿: 저장 규칙 · 지우기와 되돌리기 · 만든 사람과 
   assert.equal((await list(MAKER)).find(x => x.id === id).kind, 'template')
   await back(ADMIN, 'template', id)
   assert.equal(await seen(OTHER, 'studio_templates', id), 1)
+})
+
+test('템플릿 고치기: 만든 사람과 관리자만 · 이름만 바꾸거나 내용까지 · 표 규칙은 그대로', async () => {
+  const doc = { classic: true, pages: [['cover', 'c1'], ['end', '']], photos: {} }, id = randomUUID()
+  const save = (who, x, name) => as(who, 'select studio_template_save($1,$2,$3,$4,$5::jsonb)', [x, 'carousel', 'venue', name, JSON.stringify(doc)])
+  const fix = (who, name, body = null, x = id) => as(who, 'select studio_template_update($1,$2,$3::jsonb)', [x, name, body && JSON.stringify(body)])
+  await save(MAKER, id, '고칠 것'); await save(OTHER, randomUUID(), '다른 것')
+  await fix(MAKER, ' 새 이름 ')
+  assert.deepEqual([(await row('studio_templates', id)).name, (await row('studio_templates', id)).body], ['새 이름', doc])
+  await fix(ADMIN, '새 이름', { ...doc, fixed: ['0.2'] })
+  assert.deepEqual((await row('studio_templates', id)).body.fixed, ['0.2'])
+  for (const who of [OTHER, AI, GONE]) await assert.rejects(fix(who, '남이'), code('42501'))
+  await assert.rejects(as(null, 'select studio_template_update($1,$2)', [id, 'x'], 'anon'), code('42501'))
+  for (const [name, x] of [['다른 것', id], [' ', id], ['없음', randomUUID()]]) await assert.rejects(fix(MAKER, name, null, x), code('22023'))
+  await assert.rejects(fix(MAKER, '새 이름', { ...doc, photos: { c1: 'x' } }), code('23514'))
+  await put(MAKER, 'template', id)
+  await assert.rejects(fix(MAKER, '지운 것'), code('22023'))
 })

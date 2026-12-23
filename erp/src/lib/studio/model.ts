@@ -21,6 +21,8 @@ export interface StudioDoc {
   /** 사진 자리 → 사진 id */
   photos: Record<string, string>
   adjust: Record<string, Adjust>
+  /** 템플릿에서 고정한 글 칸 (classicModel.ts fixKey) */
+  fixed?: string[]
 }
 export interface StudioItem {
   id: string; series: SeriesKey; title: string; week: string; doc: StudioDoc; revision: number; review_id: string | null

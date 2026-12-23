@@ -12,6 +12,7 @@ export type ReelTemplate = Saved & { kind: 'reel'; series: null; body: ReelBody 
 export type Template = CarouselTemplate | ReelTemplate
 export type NewTemplate = Omit<CarouselTemplate, keyof Saved> & { name: string } | Omit<ReelTemplate, keyof Saved> & { name: string }
 
+/** 고치기 · 지우기는 만든 사람과 관리자만 */
 export const canRemoveTemplate = (me: { id: string; role: string }, t: Saved) => me.role === 'admin' || t.created_by === me.id
 export const reelBody = (f: VideoEditInput): ReelBody => ({ template: f.template, target_seconds: f.target_seconds, review_script: f.review_script, instructions: f.instructions.trim() })
 /** 릴스 템플릿을 요청에 담기. 이미 적은 지시(기간 · 장소 등)는 지우지 않고, 앞서 고른 템플릿의 지시만 새것으로 바꿈 */

@@ -127,7 +127,7 @@ export function VideoEdits() {
         </label>
 
         <label className="ve-check"><input type="checkbox" checked={form.review_script} onChange={e => setForm({ ...form, review_script: e.target.checked })} /> 만들기 전에 멘트를 먼저 보고 고치기</label>
-        <div><SaveTemplate label="이 설정을 템플릿으로 저장" hint="구성, 길이, 지시, 멘트 먼저 보기를 저장합니다. 제목과 촬영 폴더는 담지 않습니다. 기간이나 장소처럼 이번에만 쓰는 내용은 지시에서 빼고 저장해 주세요." make={name => ({ kind: 'reel', series: null, name, body: reelBody(form) })} /></div>
+        <div><SaveTemplate kind="reel" series={null} label="이 설정을 템플릿으로 저장" hint="구성, 길이, 지시, 멘트 먼저 보기를 저장합니다. 제목과 촬영 폴더는 담지 않습니다. 기간이나 장소처럼 이번에만 쓰는 내용은 지시에서 빼고 저장해 주세요." make={name => ({ kind: 'reel', series: null, name, body: reelBody(form) })} /></div>
 
         <div className="ve-actions">
           <Button kind="blue" disabled={busy || !!problem} onClick={() => void submit()}><Clapperboard size={14} /> {busy ? '요청 중…' : '편집 요청'}</Button>
