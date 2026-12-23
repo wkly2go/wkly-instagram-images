@@ -14,6 +14,14 @@ export const HELLO = '더위클리 왓츠 아이템!'
 export const BYE = '팔로우하시고 다음 팝업도 같이 봐요. 더위클리 왓츠 아이템, 다음에는 어디를 갈까요?'
 
 const line = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n)
+/** 화면에 보이는 짧은 글: 길면 낱말 중간이 아니라 '·' 나 빈칸에서 줄인다 (2026-12-23 '홀리데이 위'에서 잘림). 빈칸 없는 긴 이름은 그대로 두고 그릴 때 글자를 줄인다 */
+export function brief(v, n) {
+  const text = line(v, 60)
+  if (text.length <= n) return text
+  const cut = (head, sep) => { const at = head.lastIndexOf(sep); return at > 1 ? head.slice(0, at) : '' }
+  const head = text.slice(0, n + 1)
+  return (cut(head, ' · ') || cut(head, ' ') || text.split(' ')[0]).replace(/[\s·,/(&-]+$/, '')
+}
 const num = (v, d) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Number(v) : d)
 
 /** 많으면 앞뒤로 고르게 뽑는다 */
@@ -41,13 +49,13 @@ const ORDER = { open: 0, brand: 1, space: 2, close: 3 }
 
 /** '왓츠 아이템' 표지에 들어갈 것. 사진을 고르지 않았으면 첫 컷에서 뽑는다 */
 function cleanCover(raw, title, clips, first) {
-  const list = (v, n, size) => (Array.isArray(v) ? v : []).map(x => line(x, size)).filter(Boolean).slice(0, n)
+  const list = (v, n, size) => (Array.isArray(v) ? v : []).map(x => brief(x, size)).filter(Boolean).slice(0, n)
   const photo = cleanShots([raw?.photo], clips, new Set())[0] ?? first
-  return { name: line(raw?.name, 14) || line(title, 14), tags: list(raw?.tags, 6, 10), lines: list(raw?.lines, 3, 30), photo: { clip: photo.clip, start: photo.start, people: photo.people } }
+  return { name: brief(raw?.name, 14) || brief(title, 14), tags: list(raw?.tags, 6, 10), lines: list(raw?.lines, 3, 30), photo: { clip: photo.clip, start: photo.start, people: photo.people } }
 }
 
 export function cleanFacts(raw) {
-  return (Array.isArray(raw) ? raw : []).map(r => [line(r?.[0], 3), line(r?.[1], 26)]).filter(([k, v]) => k && v).slice(0, 3)
+  return (Array.isArray(raw) ? raw : []).map(r => [line(r?.[0], 3), brief(r?.[1], 26)]).filter(([k, v]) => k && v).slice(0, 3)
 }
 
 const DIGIT = ['', '일', '이', '삼', '사', '오', '육', '칠', '팔', '구'], UNIT = ['', '십', '백', '천']
@@ -94,10 +102,10 @@ export function cleanReel(raw, clips) {
     const say = bookend(b?.role, line(b?.say, 90), 90), shots = cleanShots(b?.shots, clips, used)
     if (!say || !shots.length) continue
     if (!(b.role in ORDER)) return null
-    blocks.push({ role: b.role, label: line(b.label, b.role === 'brand' ? 18 : 14), say, read: line(b.read, 160) ? bookend(b.role, line(b.read, 160), 160) : readAloud(say), facts: b.role === 'close' ? cleanFacts(b.facts) : [], shots })
+    blocks.push({ role: b.role, label: brief(b.label, b.role === 'brand' ? 18 : 14), say, read: line(b.read, 160) ? bookend(b.role, line(b.read, 160), 160) : readAloud(say), facts: b.role === 'close' ? cleanFacts(b.facts) : [], shots })
     if (blocks.length >= 12) break
   }
-  const title = line(raw?.title, 18)
+  const title = brief(raw?.title, 18)
   // 순서가 섞여 와도 정해진 순서로. 네 가지가 다 있어야 한다
   blocks.sort((a, b) => ORDER[a.role] - ORDER[b.role])
   const count = role => blocks.filter(b => b.role === role).length
@@ -106,7 +114,7 @@ export function cleanReel(raw, clips) {
     if (b.role === 'open' || b.role === 'close') b.label = ''
     else if (!b.label) return null
   }
-  return { by: 'claude', place: line(raw.place, 24) || '팝업 아이템', title, note: line(raw.note, 300), voice: raw.voice !== false, music: raw.music !== false, cover: cleanCover(raw.cover, title, clips, blocks[0].shots[0]), outro: true, blocks }
+  return { by: 'claude', place: brief(raw.place, 32) || '팝업 아이템', title, note: line(raw.note, 300), voice: raw.voice !== false, music: raw.music !== false, cover: cleanCover(raw.cover, title, clips, blocks[0].shots[0]), outro: true, blocks }
 }
 
 /** 녹음할 글 (멘트 순서 그대로) */
