@@ -73,6 +73,9 @@ export function drawReel(x: Ctx, plan: ReelPlan, t: Timing, f: number, source: C
     x.drawImage(source, (W - w) / 2, (H - h) / 2, w, h)
   } else { x.fillStyle = '#8f95a1'; x.fillRect(0, 0, W, H) }
 
+  const pointing = time.click != null && b.point && cut.index === b.point.shot ? b.point : null
+  // 완성본(make.py picture)처럼 포인터 위에 글자가 온다
+  if (pointing) pointer(x, f - cut.at, pointing.x * W, pointing.y * H, cut.frames)
   const logo = plan.look?.logo ?? {}, lw = LOGO.w * (logo.k || 1), lx = Math.min(W - lw, logo.x ?? LOGO.x), ly = logo.y ?? LOGO.y
   if (time.intro && f < time.intro.end) {
     const go = ease((f - time.intro.leave) / 15)
@@ -104,11 +107,7 @@ export function drawReel(x: Ctx, plan: ReelPlan, t: Timing, f: number, source: C
     x.save(); x.globalAlpha = Math.max(0, Math.min(1, (f - said.at + 1) / 3, (said.end - f) / 3)); shaded(x, said.s, cx - r.wide / 2, cy); x.restore()
     items.push({ id: 'sub', name: '자막', x: cx - r.wide / 2, y: cy - r.size * 0.65, w: r.wide, h: r.size * 1.3 })
   }
-  if (time.click != null && b.point && cut.index === b.point.shot) {
-    const px = b.point.x * W, py = b.point.y * H
-    pointer(x, f - cut.at, px, py, cut.frames)
-    if (f - cut.at > CLICK - 15) items.push({ id: 'point', name: '포인터', x: px - 14, y: py - 10, w: 104, h: 140 })
-  }
+  if (pointing && f - cut.at > CLICK - 15) items.push({ id: 'point', name: '포인터', x: pointing.x * W - 14, y: pointing.y * H - 10, w: 104, h: 140 })
   return items
 }
 

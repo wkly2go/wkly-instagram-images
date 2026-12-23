@@ -148,7 +148,7 @@ function Editor({ job, start, onReload }: { job: VideoEditJob; start: ReelPlan; 
     const p = new ReelPlayer(now.current.plan, timeline(now.current.plan), paint, () => setPlaying(false)), gone = new AbortController()
     player.current = p
     let made: FrameStrip | null = null, url = ''
-    loadReelArt().then(() => { if (gone.signal.aborted) return; drawn.current = true; p.seek(timeline(now.current.plan).blocks[0].intro!.end + 12) }).catch(() => toast('글꼴과 로고를 불러오지 못했습니다. 새로 고쳐 주세요.'))
+    loadReelArt().then(() => { if (gone.signal.aborted) return; drawn.current = true; const first = timeline(now.current.plan).blocks[0], at = first.intro!.end + 12; p.seek(at); setCut(cutAt(first, at).index) }).catch(() => toast('글꼴과 로고를 불러오지 못했습니다. 새로 고쳐 주세요.'))
     const get = async (path: string) => { const r = await fetch(path, { signal: gone.signal }); if (!r.ok) throw new Error(String(r.status)); return r }
     const { proxy, voice_track: track } = now.current.plan
     if (proxy?.path) void (async () => {
@@ -321,7 +321,7 @@ function Editor({ job, start, onReload }: { job: VideoEditJob; start: ReelPlan; 
               <label className="st-check"><input type="checkbox" checked={shot.people} onChange={e => { const v = e.target.checked; change(p => setShot(p, n, c, { people: v })) }} /> 얼굴 흐리게 (완성본에서 보입니다)</label>
               <label>이 컷이 나올 때 소리<select className="select" value={shot.sound ?? ''} onChange={e => { const v = e.target.value as HitSound | ''; change(p => setShot(p, n, c, { sound: v || undefined })) }}><option value="">없음</option>{HITS.map(h => <option key={h.key} value={h.key}>{h.name}</option>)}</select></label>
             </section>
-            {mark && <div className="re-voice"><span className="rv-sub">{block.nopoint ? '이 장면에는 포인터가 없습니다.' : block.point ? '포인터를 끌어 옮길 수 있습니다.' : '포인터 자리는 만들 때 저절로 정합니다.'}</span>
+            {mark && <div className="re-voice"><span className="rv-sub">{block.nopoint ? '이 장면에는 포인터가 없습니다.' : block.point ? '포인터를 끌어 옮길 수 있습니다. 완성본에서는 카메라가 움직이면 그 물건을 따라갑니다.' : '포인터 자리는 만들 때 저절로 정합니다.'}</span>
               {(block.nopoint || block.point) && <Button kind="outline" size="sm" onClick={() => change(p => setBlock(p, n, { nopoint: undefined, point: undefined }))}>저절로 정하기</Button>}
               {!block.nopoint && <Button kind="outline" size="sm" onClick={() => hide('point')}>포인터 빼기</Button>}</div>}
             <label className="st-check"><input type="checkbox" checked={!block.quiet} onChange={e => { const v = e.target.checked; change(p => setBlock(p, n, { quiet: v ? undefined : true })) }} /> 이 장면의 효과음</label>
