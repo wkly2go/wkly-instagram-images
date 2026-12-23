@@ -61,8 +61,10 @@ function checker(l: number, t: number, w: number, s: number, a: string, b: strin
   x.fillStyle = a
   for (let i = 0; i * s < w; i++) x.fillRect(l + i * s, t + (i % 2) * s, Math.min(s, w - i * s), s)
 }
-const MARK = new Path2D('M108.805 13.078L91.805 36.118L108.805 59.517H63.984V13.078ZM134.519 13.078V36.297H147.55V59.517H111.75V13.078ZM0 13.078V39.952L18.355 60.253L31.454 45.853L24.94 36.118L26.122 35.292L42.93 60.415L61.013 40.534V13.078ZM166.767 13.082V29.849H164.193V13.082H140.969L153.677 44.163V59.521H177.232V44.663L190 13.078ZM190 0H179.016V11.058H190Z')
-const logo = (l: number, t: number, w: number, c: string) => save(() => { x.translate(l, t); x.scale(w / 190, w / 190); x.fillStyle = c; x.fill(MARK) })
+let markPath: Path2D | undefined
+/** 로고. 화면을 열 때가 아니라 처음 그릴 때 만듦 */
+const mark = () => (markPath ??= new Path2D('M108.805 13.078L91.805 36.118L108.805 59.517H63.984V13.078ZM134.519 13.078V36.297H147.55V59.517H111.75V13.078ZM0 13.078V39.952L18.355 60.253L31.454 45.853L24.94 36.118L26.122 35.292L42.93 60.415L61.013 40.534V13.078ZM166.767 13.082V29.849H164.193V13.082H140.969L153.677 44.163V59.521H177.232V44.663L190 13.078ZM190 0H179.016V11.058H190Z'))
+const logo = (l: number, t: number, w: number, c: string) => save(() => { x.translate(l, t); x.scale(w / 190, w / 190); x.fillStyle = c; x.fill(mark()) })
 /** 검정 그림을 다른 색으로 */
 function tint(name: string, l: number, t: number, c: string) {
   const im = art[name], q = document.createElement('canvas'), v = q.getContext('2d')!

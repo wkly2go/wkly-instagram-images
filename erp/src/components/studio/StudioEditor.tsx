@@ -17,7 +17,7 @@ import { PageCanvas } from './PageCanvas'
 import { stateOf } from './StudioMake'
 
 export function StudioEditor({ id, reviews }: { id: string; reviews: Review[] }) {
-  const { api } = useApp()
+  const { api, me } = useApp()
   const { navigate } = useRouter()
   const [item, setItem] = useState<StudioRow | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -25,9 +25,9 @@ export function StudioEditor({ id, reviews }: { id: string; reviews: Review[] })
   useEffect(() => {
     let live = true
     setItem(null)
-    api.studioItem(id).then(x => { if (live) { if (x) setItem(x); else setError('지웠거나 찾을 수 없는 콘텐츠입니다.') } }).catch(e => { if (live) setError(friendlyError(e)) })
+    api.studioItem(id).then(x => { if (live) { if (x && (usable(x.doc) || me.role === 'admin')) setItem(x); else setError('지웠거나 찾을 수 없는 콘텐츠입니다.') } }).catch(e => { if (live) setError(friendlyError(e)) })
     return () => { live = false }
-  }, [api, id, round])
+  }, [api, id, round, me.role])
   if (error) return <Empty>{error} <Button kind="outline" size="sm" onClick={() => navigate(CARDS)}>목록으로</Button></Empty>
   if (!item) return <Empty>불러오는 중</Empty>
   return <Editor key={`${item.id}-${round}`} start={item} reviews={reviews} onReload={() => setRound(round + 1)} />

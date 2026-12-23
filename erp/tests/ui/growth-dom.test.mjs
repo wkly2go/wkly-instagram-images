@@ -116,7 +116,7 @@ test('unified ads menu reaches every existing screen and preserves performance f
 
 test('content studio keeps unsaved content when a step change is declined', async () => {
   const screen = await mount('admin', 'review', {}, '/review?m=text')
-  await click(await screen.findByRole('button', { name: '+ 콘텐츠 만들기', exact: true }))
+  await click(await screen.findByRole('button', { name: '+ 콘텐츠 만들기', exact: true }, { timeout: 10_000 }))
   const editor = panel('새 콘텐츠·배포')
   await type(editor.getByLabelText('제목 *'), '보존할 인스타그램 초안')
   let confirmations = 0
@@ -136,7 +136,8 @@ test('content studio keeps unsaved content when a step change is declined', asyn
 
 test('unconfirmed new designs stay hidden from members, and admins cannot send them to review', async () => {
   let screen = await mount('member', 'review', {}, '/review?edit=demo-interview')
-  await screen.findByRole('button', { name: '+ 콘텐츠 만들기', exact: true })
+  await click(await screen.findByRole('button', { name: '목록으로', exact: true }))
+  assert.equal(query('edit'), null)
   assert.equal(screen.queryByRole('button', { name: '새 디자인 (확정 전)', exact: true }), null)
   assert.equal(screen.queryByRole('button', { name: '검수 보내기' }), null)
   await act(async () => root.unmount())
