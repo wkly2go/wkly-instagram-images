@@ -51,7 +51,7 @@ export function createSupabaseVideoEditsApi(sb: SupabaseClient): VideoEditsApi {
     },
     async videoCancel(id) { const r = await sb.rpc('video_edit_cancel', { p_id: id }); fail(r.error) },
     async videoScriptConfirm(id, script) {
-      const p = { says: script.says, facts: script.facts.filter(f => f[1].trim()), lines: script.lines.filter(l => l.trim()) }
+      const p = { says: script.says, facts: script.facts.filter(f => f[1].trim()), cover: { name: script.cover.name.trim(), tags: script.cover.tags.map(t => t.trim()).filter(Boolean), lines: script.cover.lines.map(l => l.trim()).filter(Boolean) } }
       const r = await sb.rpc('video_script_confirm', { p_id: id, p }); fail(r.error)
     },
     async removeVideo(id) { await putTrash(sb, 'video', id) },
@@ -76,8 +76,8 @@ export function createDemoVideoEditsApi(): VideoEditsApi {
   const harness = import.meta.env.DEV && import.meta.env.VITE_VIDEO_HARNESS === '1'
   const now = Date.now()
   let jobs: VideoEditJob[] = harness ? [
-    { id: 'v3', created_at: new Date(now - 6 * 60_000).toISOString(), created_by: null, title: '[시험] 용산 팝업 소개', source_folder: '#WKLY_2026/01. 매거진 촬영본/[시험] 11월/용산/시험 팝업/원본', template: 'cuts', instructions: null, target_seconds: 45, status: '멘트 확인', parent_id: null, claimed_at: null, finished_at: null, plan: { by: 'claude', intro: { name: '[시험] 용산 팝업', lines: ['[시험] 공식 굿즈 전시 팝업', '12월 15일부터 12월 27일까지 운영'] }, blocks: [
-      { role: 'open', label: '', say: '[시험] 이것만 모아 놓은 팝업, 가 봤어?' }, { role: 'brand', label: '시험 브랜드', say: '[시험] 시험 브랜드가 연 공식 팝업이야. 굿즈를 한곳에서 볼 수 있어.' },
+    { id: 'v3', created_at: new Date(now - 6 * 60_000).toISOString(), created_by: null, title: '[시험] 용산 팝업 소개', source_folder: '#WKLY_2026/01. 매거진 촬영본/[시험] 11월/용산/시험 팝업/원본', template: 'cuts', instructions: null, target_seconds: 45, status: '멘트 확인', parent_id: null, claimed_at: null, finished_at: null, plan: { by: 'claude', cover: { name: '[시험] 용산 팝업', tags: ['비디오 월', '육각 단상'], lines: ['[시험] 공식 굿즈 전시 팝업', '12월 15일부터 12월 27일까지 운영', '#용산팝업 #시험'] }, blocks: [
+      { role: 'open', label: '', say: '[시험] 왓츠 아이템! 오늘은 이것만 모아 놓은 팝업이야.' }, { role: 'brand', label: '시험 브랜드', say: '[시험] 시험 브랜드가 연 공식 팝업이야. 굿즈를 한곳에서 볼 수 있어.' },
       { role: 'space', label: '비디오 월', say: '[시험] 들어가면 벽 한 면이 전부 화면이야.' }, { role: 'space', label: '육각 단상', say: '[시험] 가운데 육각 단상을 빙 둘러보면 돼.' },
       { role: 'close', label: '', say: '[시험] 12월 27일까지 열려. 넌 뭐가 제일 끌려?', facts: [['기간', '12.15 – 12.27']] }] }, result_path: null, preview_path: null, duration_seconds: null, error: null },
     { id: 'v2', created_at: new Date(now - 4 * 60_000).toISOString(), created_by: null, title: '[시험] 성수 팝업 둘러보기', source_folder: '#WKLY_2026/01. 매거진 촬영본/[시험] 11월/성수/4주차_시험 팝업/원본', template: 'walkthrough', instructions: '입구 간판부터 시작', target_seconds: 30, status: '편집 중', parent_id: null, claimed_at: new Date(now - 3 * 60_000).toISOString(), finished_at: null, plan: null, result_path: null, preview_path: null, duration_seconds: null, error: null },

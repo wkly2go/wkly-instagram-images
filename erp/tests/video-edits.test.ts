@@ -71,13 +71,14 @@ test('완성본 한 줄: 몇 개를 썼고 목소리가 들어갔는지', () => 
 })
 
 test('멘트 확인: 자리 이름 · 비울 수 있는 것은 공간 소개뿐', () => {
-  const plan = { blocks: [{ role: 'open' as const, label: '', say: '가' }, { role: 'brand' as const, label: 'HYBE', say: '나' }, { role: 'space' as const, label: '비디오 월', say: '다' }, { role: 'space' as const, label: '단상', say: '라' }, { role: 'close' as const, label: '', say: '마', facts: [['기간', '12.15 – 12.27']] as [string, string][] }] }
+  const plan = { cover: { name: 'HYBE 응원봉', tags: [], lines: [] }, blocks: [{ role: 'open' as const, label: '', say: '가' }, { role: 'brand' as const, label: 'HYBE', say: '나' }, { role: 'space' as const, label: '비디오 월', say: '다' }, { role: 'space' as const, label: '단상', say: '라' }, { role: 'close' as const, label: '', say: '마', facts: [['기간', '12.15 – 12.27']] as [string, string][] }] }
   assert.deepEqual(plan.blocks.map((_, i) => roleLabel(plan.blocks, i)), ['시작 멘트', '브랜드 소개 · HYBE', '공간 소개 · 비디오 월', '공간 소개 · 단상', '마지막 멘트'])
   const s = scriptOf(plan)
   assert.deepEqual(s.facts, [['주소', ''], ['기간', '12.15 – 12.27'], ['운영', '']])
   assert.equal(scriptProblem(plan, { ...s, says: ['가', '나', '', '라', '마'] }), null)
   assert.match(scriptProblem(plan, { ...s, says: ['가', '', '다', '라', '마'] })!, /비울 수 없습니다/)
   assert.match(scriptProblem(plan, { ...s, says: ['가', '나', '', ' ', '마'] })!, /하나는/)
+  assert.match(scriptProblem(plan, { ...s, cover: { ...s.cover, name: '' } })!, /표지/)
 })
 
 test('멘트 확인 DB: 맥 함수는 열쇠를 먼저 보고, 팀원 함수는 로그인 없는 사람에게 닫혀 있다', () => {

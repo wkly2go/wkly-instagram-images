@@ -16,7 +16,7 @@ import fs from 'node:fs/promises'
 import { createReadStream, existsSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { cleanReel, MISSING_LIMIT, readLines, rematch, ruleReel, spread, toRender } from './reel-plan.mjs'
+import { cleanReel, MISSING_LIMIT, readLines, rematch, ruleReel, spread, toCover, toRender } from './reel-plan.mjs'
 
 const run = promisify(execFile)
 const HOME = os.homedir()
@@ -169,12 +169,22 @@ async function render(plan, clips, voices, tmp) {
   return { final, preview, made: JSON.parse(out.trim().split('\n').pop()) }
 }
 
-async function uploadPreview(jobId, file) {
-  const res = await fetch(`${cfg.url}/functions/v1/video-worker`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: cfg.anon }, body: JSON.stringify({ token: TOKEN, job_id: jobId }) })
+/** '왓츠 아이템' 표지. 표지를 못 그려도 영상은 살린다 */
+async function drawCover(plan, clips, tmp) {
+  const file = path.join(tmp, 'cover.json'), cover = path.join(tmp, 'cover.png'), small = path.join(tmp, 'cover.jpg')
+  try {
+    await fs.writeFile(file, JSON.stringify(toCover(plan, clips)))
+    await call(PYTHON, ['-m', 'reel.cover', file, cover, small], { cwd: DIR, env: { WKLY_FFMPEG: FFMPEG, WKLY_FFPROBE: FFPROBE }, timeout: 120e3 })
+    return { cover, small }
+  } catch (e) { log('표지 실패:', e.message); return null }
+}
+
+async function uploadPreview(jobId, file, kind = 'video') {
+  const res = await fetch(`${cfg.url}/functions/v1/video-worker`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: cfg.anon }, body: JSON.stringify({ token: TOKEN, job_id: jobId, ...(kind === 'cover' ? { action: 'cover' } : {}) }) })
   const j = await res.json()
   if (!res.ok) throw new Error(j.error || `미리보기 주소 ${res.status}`)
   const size = (await fs.stat(file)).size
-  const put = await fetch(j.upload_url, { method: 'PUT', headers: { 'Content-Type': 'video/mp4', 'Content-Length': String(size), 'x-upsert': 'true' }, body: createReadStream(file), duplex: 'half' })
+  const put = await fetch(j.upload_url, { method: 'PUT', headers: { 'Content-Type': kind === 'cover' ? 'image/jpeg' : 'video/mp4', 'Content-Length': String(size), 'x-upsert': 'true' }, body: createReadStream(file), duplex: 'half' })
   if (!put.ok) throw new Error(`미리보기 올리기 ${put.status}: ${(await put.text()).slice(0, 200)}`)
   return j.path
 }
@@ -215,6 +225,7 @@ async function processJob(job) {
 
     const { voices, note } = await speak(plan, tmp)
     const { final, preview, made } = await render(plan, clips, voices, tmp)
+    const cover = await drawCover(plan, clips, tmp)
     // 화면에 보여 줄 것: 무엇을 썼고 무엇을 못 썼는지
     Object.assign(plan, { title_caption: plan.title, clips: clips.map(c => path.basename(c.file)), segments: made.segments, clips_used: made.clips, voice: made.voice, voice_note: note, unread })
     const outDir = path.join(folderAbs, OUT_DIR)
@@ -224,6 +235,10 @@ async function processJob(job) {
     const outFile = path.join(outDir, `${safe}_${stamp}.mp4`)
     await fs.copyFile(final, outFile, fs.constants.COPYFILE_EXCL)
     const previewPath = await uploadPreview(job.id, preview)
+    if (cover) {
+      await fs.copyFile(cover.cover, outFile.replace(/\.mp4$/, '_표지.png'), fs.constants.COPYFILE_EXCL)
+      plan.cover.path = await uploadPreview(job.id, cover.small, 'cover').catch(e => { log('표지 미리보기 실패:', e.message); return null })
+    }
     const duration = made.seconds
     await rpc('agent_video_job_finish', { p_id: job.id, p: { ok: true, plan, result_path: `${rel}/${OUT_DIR}/${path.basename(outFile)}`, preview_path: previewPath, duration_seconds: Number(duration.toFixed(1)) } })
     log(`완료: ${path.basename(outFile)} · ${duration.toFixed(1)}초 · 장면 ${plan.segments.length} · ${plan.by}`)

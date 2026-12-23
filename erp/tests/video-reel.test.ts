@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { cleanReel, readAloud, readLines, rematch, ruleReel, spread, toRender } from '../tools/video-worker/reel-plan.mjs'
+import { cleanReel, readAloud, readLines, rematch, ruleReel, spread, toCover, toRender } from '../tools/video-worker/reel-plan.mjs'
 
 // 릴스 지시서 규칙 (2026-12-23 대표 '컨텐츠 제작소의 릴스 퀄리티가 너무 낮아')
 const clips = Array.from({ length: 6 }, (_, i) => ({ file: `/d/${i}.MOV`, duration: 4 + i }))
@@ -53,14 +53,13 @@ test('AI 를 못 쓸 때도 클립을 고르게 쓰고 목소리는 넣지 않�
   assert.equal(plan.voice, false)
   for (const s of shots) assert.ok(s.start >= 0 && s.start + s.seconds <= clips[s.clip - 1].duration + 0.02)
   const total = shots.reduce((a, s) => a + s.seconds, 0)
-  // 여닫는 화면 9초쯤을 더해 목표 길이가 된다
-  assert.ok(total > 12 && total < 18, String(total))
+  // 끝 화면 3초쯤을 더해 목표 길이가 된다
+  assert.ok(total > 18 && total < 24, String(total))
 })
 
 test('편집기에 넘길 때 클립 번호는 0부터', () => {
   const r = toRender(cleanReel(good(), clips)!, clips, ['/v/0.wav', null, '/v/2.wav'])
   assert.equal(r.blocks[0].shots[0].clip, 0)
-  assert.equal(r.intro!.shots[0].clip, 0)
   assert.equal(r.outro, true)
   assert.deepEqual(r.voice, ['/v/0.wav', null, '/v/2.wav', null])
 })
@@ -79,7 +78,6 @@ test('순서는 늘 시작 → 브랜드 → 공간 → 마지막, 하나라도 
   assert.deepEqual(cleanReel(mixed, clips)!.blocks.map(b => b.role), ['open', 'brand', 'space', 'close'])
   for (const role of ['open', 'brand', 'space', 'close']) assert.equal(cleanReel({ ...good(), blocks: good().blocks.filter(b => b.role !== role) }, clips), null, role)
   assert.deepEqual(cleanReel(good(), clips)!.blocks[3].facts, [['기간', '12.15 – 12.27']])
-  assert.deepEqual(cleanReel(good(), clips)!.intro.shots.map((s: { clip: number }) => s.clip), [1, 2])
 })
 
 test('고친 멘트의 숫자는 소리 나는 대로 읽는다', () => {
@@ -99,21 +97,22 @@ test('확인한 지시서: 폴더 순서가 바뀌어도 파일 이름으로 다
   assert.equal(rematch(plan, clips.slice(0, 2), name), null)
 })
 
-test('여닫는 화면의 말을 함께 녹음하고, 편집기에 자리대로 넘긴다', () => {
-  const plan = cleanReel(good(), clips)!
-  const lines = readLines(plan)
-  assert.deepEqual(lines.slice(4), ['오늘은, 응원봉 팝업!'])
-  const r = toRender(plan, clips, lines.map((_: string, i: number) => `/v/${i}.wav`))
-  assert.deepEqual(r.voice, ['/v/0.wav', '/v/1.wav', '/v/2.wav', '/v/3.wav'])
-  assert.deepEqual(r.extra_voice, { name: '/v/4.wav' })
-  assert.deepEqual(toRender(plan, clips, null).extra_voice, { name: null })
-  // 설치할 때 그림 · 글꼴 · 녹음이 빠지면 맥에서 멈춘다
-  const install = readFileSync(new URL('../tools/video-worker/install.sh', import.meta.url), 'utf8')
-  for (const need of ['reel/lockup.png', 'Pretendard-Black.woff2', 'reel/voice/*.wav']) assert.ok(install.includes(need), need)
+test('왓츠 아이템 표지: 사진을 안 고르면 첫 컷, 고르면 그 장면 · 폴더가 바뀌면 다시 맞춘다', () => {
+  const plain = cleanReel(good(), clips)!
+  assert.deepEqual([plain.cover.name, plain.cover.photo], ['응원봉 팝업', { clip: 1, start: 0.5, people: false }])
+  const raw = { ...good(), cover: { name: 'HYBE 응원봉', tags: ['비디오 월', '', '모니터 타워'], lines: ['공식 전시', '12월 27일까지', '#용산팝업', '넘침'], photo: { clip: 4, start: 1 } } }
+  const plan = cleanReel(raw, clips)!
+  assert.deepEqual([plan.cover.tags, plan.cover.lines.length], [['비디오 월', '모니터 타워'], 3])
+  // 얼굴이 있는지 안 적혀 있으면 흐리게 한다
+  assert.deepEqual(toCover(plan, clips), { name: 'HYBE 응원봉', tags: ['비디오 월', '모니터 타워'], lines: ['공식 전시', '12월 27일까지', '#용산팝업'], people: true, photo: { clip: '/d/3.MOV', at: 1 } })
+  const name = (f: string) => f.split('/').pop()!
+  assert.equal(rematch({ ...plan, clips: clips.map(c => name(c.file)) }, [...clips].reverse(), name)!.cover.photo.clip, 3)
 })
 
-test('크게 나올 낱말은 대사에 있는 것만', () => {
-  const raw = good()
-  Object.assign(raw.blocks[2], { hits: ['화면', '없는 말', '!!'] })
-  assert.deepEqual(cleanReel(raw, clips)!.blocks[2].hits, ['화면'])
+test('멘트 순서대로 녹음해 자리대로 넘기고, 설치할 때 그림 · 글꼴이 빠지지 않는다', () => {
+  const plan = cleanReel(good(), clips)!
+  assert.equal(readLines(plan).length, 4)
+  assert.deepEqual(toRender(plan, clips, null).voice, [null, null, null, null])
+  const install = readFileSync(new URL('../tools/video-worker/install.sh', import.meta.url), 'utf8')
+  for (const need of ['reel/lockup.png', 'reel/cover.png', 'Pretendard-Bold.woff2', 'Pretendard-Regular.woff2']) assert.ok(install.includes(need), need)
 })

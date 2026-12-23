@@ -1,6 +1,7 @@
 // 릴스 지시서를 다듬는 규칙 (파일 · 네트워크를 쓰지 않는 함수만 · 시험 tests/video-reel.test.ts)
-//  지시서: { place, title, intro: { name, tags, lines, shots }, outro, blocks: [{ role, label, say, read, facts, shots: [{ clip(1부터), start, seconds, people }] }] }
-//  순서는 늘 같다 (2026-12-23 대표 지시): 여는 화면 → 시작 멘트(open) → 브랜드 소개(brand) → 공간 소개(space …) → 마지막 멘트(close) → 닫는 화면
+//  지시서: { place, title, cover: { name, tags, lines, photo }, outro, blocks: [{ role, label, say, read, facts, shots: [{ clip(1부터), start, seconds, people }] }] }
+//  순서는 늘 같다 (2026-12-23 대표 지시): 시작 멘트(open) → 브랜드 소개(brand) → 공간 소개(space …) → 마지막 멘트(close) → 노란 끝 화면
+//  표지(cover)는 '왓츠 아이템' 한 가지 모양 (reel/cover.py)
 
 /** 한 번에 살펴볼 클립 수 */
 export const LOOK_CLIPS = 40
@@ -33,15 +34,11 @@ function cleanShots(raw, clips, used) {
 
 const ORDER = { open: 0, brand: 1, space: 2, close: 3 }
 
-/** 크게 나올 낱말: 대사에 정말 있는 것만 */
-const cleanHits = (raw, say) => (Array.isArray(raw) ? raw : []).map(h => line(h, 10).replace(/[^0-9A-Za-z가-힣]/g, '')).filter(h => h && say.split(' ').some(w => w.replace(/[^0-9A-Za-z가-힣]/g, '').startsWith(h))).slice(0, 4)
-
-/** 여는 화면: 이름 · 볼거리 이름 · 안내 줄. 컷이 없으면 첫 블록의 컷을 빌린다 */
-function cleanIntro(raw, title, clips, borrowed) {
+/** '왓츠 아이템' 표지에 들어갈 것. 사진을 고르지 않았으면 첫 컷에서 뽑는다 */
+function cleanCover(raw, title, clips, first) {
   const list = (v, n, size) => (Array.isArray(v) ? v : []).map(x => line(x, size)).filter(Boolean).slice(0, n)
-  const shots = cleanShots(raw?.shots, clips, new Set()).slice(0, 2)
-  const name = line(raw?.name, 12) || line(title, 12), say = line(raw?.say, 26) || `오늘은, ${name}!`
-  return { name, say, read: line(raw?.read, 60) || readAloud(say), tags: list(raw?.tags, 6, 7), lines: list(raw?.lines, 3, 30), shots: shots.length ? shots : borrowed.slice(0, 2) }
+  const photo = cleanShots([raw?.photo], clips, new Set())[0] ?? first
+  return { name: line(raw?.name, 14) || line(title, 14), tags: list(raw?.tags, 6, 10), lines: list(raw?.lines, 3, 30), photo: { clip: photo.clip, start: photo.start, people: photo.people } }
 }
 
 export function cleanFacts(raw) {
@@ -71,11 +68,8 @@ export function rematch(plan, clips, name) {
   const move = shots => (shots ?? []).map(s => ({ ...s, clip: at[s.clip - 1] })).filter(s => s.clip > 0)
   const blocks = (plan.blocks ?? []).map(b => ({ ...b, read: line(b.read, 160) || readAloud(b.say ?? ''), shots: move(b.shots) }))
   if (!blocks.length || blocks.some(b => !b.shots.length)) return null
-  const intro = plan.intro && { ...plan.intro, shots: move(plan.intro.shots) }
-  if (intro && !intro.shots.length) intro.shots = blocks[0].shots.slice(0, 2)
-  // 고친 멘트에 없는 낱말은 크게 나올 낱말에서 뺀다
-  for (const b of blocks) b.hits = cleanHits(b.hits, b.say ?? '')
-  return { ...plan, blocks, intro }
+  const { clip, start, people } = move([plan.cover?.photo ?? {}])[0] ?? blocks[0].shots[0]
+  return { ...plan, blocks, cover: { ...plan.cover, photo: { clip, start, people } } }
 }
 
 /** AI 가 준 지시서를 확인한다. 쓸 수 없으면 null (그때는 ruleReel) */
@@ -85,7 +79,7 @@ export function cleanReel(raw, clips) {
     const say = line(b?.say, 90), shots = cleanShots(b?.shots, clips, used)
     if (!say || !shots.length) continue
     if (!(b.role in ORDER)) return null
-    blocks.push({ role: b.role, label: line(b.label, b.role === 'brand' ? 18 : 14), say, read: line(b.read, 160) || readAloud(say), hits: cleanHits(b.hits, say), facts: b.role === 'close' ? cleanFacts(b.facts) : [], shots })
+    blocks.push({ role: b.role, label: line(b.label, b.role === 'brand' ? 18 : 14), say, read: line(b.read, 160) || readAloud(say), facts: b.role === 'close' ? cleanFacts(b.facts) : [], shots })
     if (blocks.length >= 12) break
   }
   const title = line(raw?.title, 18)
@@ -97,13 +91,12 @@ export function cleanReel(raw, clips) {
     if (b.role === 'open' || b.role === 'close') b.label = ''
     else if (!b.label) return null
   }
-  const intro = cleanIntro(raw.intro, title, clips, blocks[0].shots)
-  return { by: 'claude', place: line(raw.place, 24) || '팝업 아이템', title, note: line(raw.note, 300), voice: raw.voice !== false, music: raw.music !== false, intro, outro: true, blocks }
+  return { by: 'claude', place: line(raw.place, 24) || '팝업 아이템', title, note: line(raw.note, 300), voice: raw.voice !== false, music: raw.music !== false, cover: cleanCover(raw.cover, title, clips, blocks[0].shots[0]), outro: true, blocks }
 }
 
 /** AI 를 못 쓸 때: 말 없이 클립을 고르게 이어 붙인다 (제목만) */
 export function ruleReel(clips, target, title) {
-  const count = Math.max(4, Math.round((target - 9) / 1.6)), shots = []
+  const count = Math.max(4, Math.round((target - 3) / 1.6)), shots = []
   for (let i = 0; i < count; i++) {
     const at = i % clips.length, lap = Math.floor(i / clips.length), clip = clips[at]
     const seconds = Math.min(i < 3 ? 1.2 : i % 2 ? 1.5 : 2, clip.duration)
@@ -116,22 +109,23 @@ export function ruleReel(clips, target, title) {
     blocks.push({ role: 'space', label: '', say: '', read: '', facts: [], seconds: Number(part.reduce((a, s) => a + s.seconds, 0).toFixed(2)), shots: part })
   }
   const name = line(title, 18) || '팝업'
-  return { by: 'rule', place: '팝업 아이템', title: name, note: '', voice: false, music: true, intro: cleanIntro(null, name, clips, shots), outro: true, blocks }
+  return { by: 'rule', place: '팝업 아이템', title: name, note: '', voice: false, music: true, cover: cleanCover(null, name, clips, shots[0]), outro: true, blocks }
 }
 
-/** 녹음할 글: 멘트 다음에 여는 화면에서 이름 부르는 말 (늘 같은 '이 팝업 뭐지? 더위클리!' · '팝업 갈 땐? 더위클리!'는 reel/voice 의 녹음을 쓴다) */
-export function readLines(plan) {
-  return [...plan.blocks.map(b => b.read), ...(plan.intro ? [plan.intro.read] : [])]
-}
+/** 녹음할 글 (멘트 순서 그대로) */
+export const readLines = plan => plan.blocks.map(b => b.read)
 
-/** 파이썬 편집기에 넘길 모양 (클립 번호를 0부터로 · voices 는 readLines 순서) */
+/** 파이썬 편집기에 넘길 모양 (클립 번호를 0부터로) */
 export function toRender(plan, clips, voices) {
-  const move = shots => shots.map(s => ({ ...s, clip: s.clip - 1 }))
   return {
-    extra_voice: { name: voices?.[plan.blocks.length] ?? null },
     place: plan.place, title: plan.title, clips: clips.map(c => c.file), music: plan.music,
-    voice: plan.blocks.map((_, i) => voices?.[i] ?? null), voice_ready: true,
-    intro: plan.intro ? { ...plan.intro, shots: move(plan.intro.shots) } : null, outro: !!plan.outro,
-    blocks: plan.blocks.map(b => ({ ...b, shots: move(b.shots) })),
+    voice: plan.blocks.map((_, i) => voices?.[i] ?? null), voice_ready: true, outro: !!plan.outro,
+    blocks: plan.blocks.map(b => ({ ...b, shots: b.shots.map(s => ({ ...s, clip: s.clip - 1 })) })),
   }
+}
+
+/** 표지 그리기에 넘길 모양 */
+export function toCover(plan, clips) {
+  const { name, tags, lines, photo } = plan.cover
+  return { name, tags, lines, people: photo.people, photo: { clip: clips[photo.clip - 1].file, at: photo.start } }
 }

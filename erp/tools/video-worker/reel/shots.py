@@ -36,6 +36,12 @@ def decode(path, start, frames, speed, w, h, focus=.5, gray=False):
             yield np.frombuffer(data, np.uint8).reshape((h, w) if gray else (h, w, 3))
 
 
+def still(path, at, size):
+    """표지에 쓸 한 장 (색만 맞춘다)"""
+    photo = next(decode(path, at, 1, 1, *size))
+    return vivid(cv2.LUT(photo, grade(photo[::32, ::32].reshape(-1, 3).astype(np.float32))))
+
+
 def path_of(gray):
     """화면 사이의 움직임 (가로 · 세로 · 기울기)을 더한 길"""
     track = [np.zeros(3)]
@@ -108,7 +114,7 @@ class FaceBlur:
             self.last = [(b, 6) for b in found] + [(b, n - 1) for b, n in self.last if n > 1 and not any(near(b, f) for f in found)]
         for (x1, y1, x2, y2), _ in self.last:
             cx, cy, rx, ry = (x1 + x2) / 2, (y1 + y2) / 2, (x2 - x1) * .75 + 6, (y2 - y1) * .75 + 6
-            a, b, c, d = max(0, int(cy - ry)), min(H, int(cy + ry)), max(0, int(cx - rx)), min(W, int(cx + rx))
+            a, b, c, d = max(0, int(cy - ry)), min(frame.shape[0], int(cy + ry)), max(0, int(cx - rx)), min(frame.shape[1], int(cx + rx))
             if b - a < 4 or d - c < 4:
                 continue
             box = frame[a:b, c:d]
@@ -124,7 +130,7 @@ def near(a, b):
 
 
 def frames_of(path, shot, faces=None):
-    """shot: start · frames · speed · focus · push(양수면 다가감, 음수면 물러남) · people · jump(이 프레임에서 확 다가감)"""
+    """shot: start · frames · speed · focus · push(양수면 다가감, 음수면 물러남) · people"""
     args = (path, shot['start'], shot['frames'], shot['speed'])
     small = list(decode(*args, SW, SH, shot['focus'], True))
     off = smooth(path_of(small))
@@ -138,9 +144,7 @@ def frames_of(path, shot, faces=None):
             lut = grade(src[::16, ::16].reshape(-1, 3).astype(np.float32))
         t = i / n
         t = t * t * (3 - 2 * t)
-        zoom = 1 + abs(push) * (t if push > 0 else 1 - t) + .07 * np.exp(-i / 3.2)
-        if shot.get('jump') and i >= shot['jump']:
-            zoom += .16 + .05 * np.exp(-(i - shot['jump']) / 3)
+        zoom = 1 + abs(push) * (t if push > 0 else 1 - t)
         dx, dy, da = off[i]
         m = cv2.getRotationMatrix2D((PW / 2, PH / 2), -np.degrees(da), zoom)
         m[:, 2] += (W - PW) / 2 + dx * PW / SW, (H - PH) / 2 + dy * PH / SH

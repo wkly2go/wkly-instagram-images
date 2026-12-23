@@ -1,5 +1,5 @@
 """기존 인스타그램 릴스 모양 (@theweekly_magazine 팝업 아이템 · 2026-12).
-노란 WKLY 로고 · 아래 체크 띠 · 글꼴과 색. 큰 자막과 장 화면은 kinetic.py, 여닫는 화면은 motion.py."""
+노란 WKLY 로고 · 제목 · 아래 체크 띠 · 끝 화면. 글은 조용히 나타나고, 이야기는 목소리가 이끈다."""
 import re
 from functools import lru_cache
 from pathlib import Path
@@ -40,12 +40,6 @@ def ease(t):
     return 1 - (1 - min(1.0, max(0.0, t))) ** 3
 
 
-def spring(t):
-    """0에서 1로, 살짝 넘쳤다가 돌아온다"""
-    t = max(0.0, t)
-    return 1 - np.exp(-6.5 * t) * np.cos(9.5 * t) if t < 1.2 else 1.0
-
-
 def paste(frame, art, cx, cy, scale=1.0, angle=0.0, opacity=1.0):
     """art: RGBA. 가운데를 (cx, cy)에 맞춘다"""
     if scale <= .01 or opacity <= 0:
@@ -65,6 +59,19 @@ def paste(frame, art, cx, cy, scale=1.0, angle=0.0, opacity=1.0):
     a = part[..., 3:].astype(np.float32) * (opacity / 255)
     box = frame[y0:y1, x0:x1]
     box[:] = (box * (1 - a) + part[..., :3] * a).astype(np.uint8)
+
+
+def shaded(text, face, color):
+    """글자 한 줄. 밝은 바탕에서도 읽히게 뒤만 부드럽게 어둡게"""
+    pad = 26
+    ink = Image.new('L', (round(face.getlength(text)) + pad * 2, round(face.size * 1.3) + pad * 2))
+    ImageDraw.Draw(ink).text((pad, ink.height / 2), text, font=face, fill=255, anchor='lm')
+    ink = np.asarray(ink)
+    soft = cv2.GaussianBlur(cv2.dilate(ink, np.ones((7, 7), np.uint8)), (0, 0), 7).astype(np.float32) * .8
+    a = ink / 255
+    alpha = soft * (1 - a) + 255 * a
+    rgb = np.float32(color) * np.minimum(1, ink[..., None] / np.maximum(alpha[..., None], 1))
+    return np.dstack([rgb, alpha]).astype(np.uint8)
 
 
 def syllables(text):
@@ -98,14 +105,42 @@ def strip_check():
     return ((yy - (H - 2 * cell)) // cell + xx // cell) % 2 == 0
 
 
-def base(frame, f=0):
-    """왼쪽 위 로고 · 맨 아래 흐르는 체크 띠. 화면은 어둡게 덮지 않는다"""
-    check = np.roll(strip_check(), f * 2, axis=1)
+def base(frame):
+    """왼쪽 위 로고 · 맨 아래 체크 띠"""
+    check = strip_check()
     strip = frame[-check.shape[0]:]
     strip[check], strip[~check] = YELLOW, BLACK
     mark = logo()
-    y, x = 298, 70
+    y, x = 298, 84
     box = frame[y:y + mark.shape[0], x:x + mark.shape[1]].astype(np.float32)
     a = mark[..., None] / 255
     box *= 1 - logo_shadow()[..., None]
     frame[y:y + mark.shape[0], x:x + mark.shape[1]] = (box * (1 - a) + np.float32(YELLOW) * a).astype(np.uint8)
+
+
+class Lines:
+    """왼쪽에 맞춘 노란 글 몇 줄 (첫 화면의 제목 · 마지막 화면의 안내). 천천히 나타났다 사라진다"""
+
+    def __init__(self, rows, y, start, end):
+        """rows: [(글, 글꼴)]"""
+        self.start, self.end, self.rows = start, end, []
+        for text, face in rows:
+            art = shaded(text, face, YELLOW)
+            self.rows.append((art, 58 + art.shape[1] / 2, y + face.size * .65))
+            y += round(face.size * 1.3)
+
+    def draw(self, frame, f):
+        show = min(1, (f - self.start + 1) / 9, (self.end - f) / 9)
+        for art, x, y in self.rows:
+            paste(frame, art, x, y, 1, 0, show)
+
+
+@lru_cache(maxsize=1)
+def end_card():
+    """기존 릴스의 노란 끝 화면: THE WEEKLY · 더위클리 줄 · 주소"""
+    ink = np.asarray(Image.open(HERE / 'lockup.png').convert('L'))
+    ys, xs = np.nonzero(ink > 20)
+    ink = ink[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    card = np.full((H, W, 3), YELLOW, np.uint8)
+    paste(card, np.dstack([np.zeros((*ink.shape, 3), np.uint8), ink]), W / 2, H / 2)
+    return card

@@ -53,7 +53,7 @@ end $$;
 revoke all on function public.agent_video_script_save(text, uuid, jsonb) from public;
 grant execute on function public.agent_video_script_save(text, uuid, jsonb) to anon, authenticated, service_role;
 
--- 팀원이 멘트를 고치고 만들기: p = { says: [멘트, …(블록 순서 그대로)], facts: [[이름, 값]], lines: [여는 화면 안내 줄] }
+-- 팀원이 멘트를 고치고 만들기: p = { says: [멘트, …(블록 순서 그대로)], facts: [[이름, 값]], cover: { name, tags: [..6], lines: [..3] } }
 --  고칠 수 있는 것은 글뿐(컷 · 목소리 설정은 그대로). 공간 소개 멘트를 비우면 그 장면은 빠진다. 고친 멘트의 읽는 말은 맥이 다시 만든다
 create or replace function public.video_script_confirm(p_id uuid, p jsonb)
 returns void language plpgsql security definer set search_path = '' as $$
@@ -64,9 +64,11 @@ begin
   if not found then raise exception '멘트를 확인할 수 있는 요청이 아닙니다 (이미 만들기 시작했거나 취소됨).'; end if;
   if coalesce(jsonb_typeof(p->'says'), '') <> 'array' or jsonb_array_length(p->'says') <> jsonb_array_length(v_job.plan->'blocks')
     or coalesce(jsonb_typeof(p->'facts'), '') <> 'array' or jsonb_array_length(p->'facts') > 3
-    or coalesce(jsonb_typeof(p->'lines'), '') <> 'array' or jsonb_array_length(p->'lines') > 3 or length(p::text) > 6000 then
+    or coalesce(jsonb_typeof(p->'cover'->'tags'), '') <> 'array' or jsonb_array_length(p->'cover'->'tags') > 6
+    or coalesce(jsonb_typeof(p->'cover'->'lines'), '') <> 'array' or jsonb_array_length(p->'cover'->'lines') > 3 or length(p::text) > 6000 then
     raise exception '멘트 형식이 맞지 않습니다.';
   end if;
+  if char_length(btrim(coalesce(p->'cover'->>'name', ''))) not between 1 and 14 then raise exception '표지 이름은 14자까지 적어 주세요.'; end if;
   for v_block in select b from jsonb_array_elements(v_job.plan->'blocks') with ordinality t(b, n) order by n loop
     v_say := btrim(regexp_replace(coalesce(p->'says'->>v_i, ''), '\s+', ' ', 'g'));
     v_i := v_i + 1;
@@ -82,7 +84,8 @@ begin
   end loop;
   if v_space = 0 then raise exception '공간 소개 멘트가 하나는 있어야 합니다.'; end if;
   update public.video_edit_jobs set status = '대기', script_ok_at = now(), script_ok_by = auth.uid(),
-    plan = v_job.plan || jsonb_build_object('blocks', v_blocks, 'intro', coalesce(v_job.plan->'intro', '{}'::jsonb) || jsonb_build_object('lines', p->'lines'))
+    plan = v_job.plan || jsonb_build_object('blocks', v_blocks, 'cover', coalesce(v_job.plan->'cover', '{}'::jsonb)
+      || jsonb_build_object('name', btrim(p->'cover'->>'name'), 'tags', p->'cover'->'tags', 'lines', p->'cover'->'lines'))
    where id = p_id;
 end $$;
 revoke all on function public.video_script_confirm(uuid, jsonb) from public, anon;
@@ -97,3 +100,6 @@ begin
      and (created_by = auth.uid() or public.is_admin());
   if not found then raise exception '취소할 수 있는 요청이 아닙니다 (이미 편집을 시작했거나 내 요청이 아님).'; end if;
 end $$;
+
+-- 표지 미리보기(JPEG)도 같은 보관함에 (previews/<요청>.jpg)
+update storage.buckets set allowed_mime_types = array['video/mp4', 'image/jpeg'] where id = 'video-edits';
