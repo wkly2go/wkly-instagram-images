@@ -201,14 +201,20 @@ class Lines:
 
     def __init__(self, rows, y, start, end):
         """rows: [(글, 글꼴)]"""
-        self.start, self.end, self.rows = start, end, []
+        self.start, self.end, self.rows, top, wide = start, end, [], y, 0
         for text, face in rows:
             art = shaded(text, face, YELLOW)
             self.rows.append((art, 58 + art.shape[1] / 2, y + face.size * .65))
+            wide = max(wide, face.getlength(text))
             y += round(face.size * 1.3)
+        # 벽 글씨와 겹쳐도 읽히게 글 전체의 뒤를 한 번에 고요하게 (2026-12-23 하이브 편의 날짜가 벽의 팀 이름과 겹침)
+        self.back = Calm(58, top, wide + 40, y - top)
 
     def draw(self, frame, f):
         show = min(1, (f - self.start + 1) / 9, (self.end - f) / 9)
+        if show <= 0:
+            return
+        self.back.draw(frame, show)
         for art, x, y in self.rows:
             paste(frame, art, x, y, 1, 0, show)
 

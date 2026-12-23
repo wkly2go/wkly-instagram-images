@@ -87,7 +87,7 @@ export function bookend(role, say, limit) {
   return say
 }
 
-/** AI 가 준 지시서를 확인한다. 쓸 수 없으면 null (그때는 ruleReel) */
+/** AI 가 준 지시서를 확인한다. 쓸 수 없으면 null (worker.mjs 가 한 번 더 묻고, 그래도 안 되면 실패로 알림) */
 export function cleanReel(raw, clips) {
   const used = new Set(), blocks = []
   for (const b of Array.isArray(raw?.blocks) ? raw.blocks : []) {
@@ -107,24 +107,6 @@ export function cleanReel(raw, clips) {
     else if (!b.label) return null
   }
   return { by: 'claude', place: line(raw.place, 24) || '팝업 아이템', title, note: line(raw.note, 300), voice: raw.voice !== false, music: raw.music !== false, cover: cleanCover(raw.cover, title, clips, blocks[0].shots[0]), outro: true, blocks }
-}
-
-/** AI 를 못 쓸 때: 말 없이 클립을 고르게 이어 붙인다 (제목만) */
-export function ruleReel(clips, target, title) {
-  const count = Math.max(4, Math.round((target - 3) / 1.6)), shots = []
-  for (let i = 0; i < count; i++) {
-    const at = i % clips.length, lap = Math.floor(i / clips.length), clip = clips[at]
-    const seconds = Math.min(i < 3 ? 1.2 : i % 2 ? 1.5 : 2, clip.duration)
-    const middle = clip.duration * (lap % 2 ? 0.25 : 0.5) + lap * 0.4
-    shots.push({ clip: at + 1, start: Number(Math.max(0, Math.min(clip.duration - seconds, middle - seconds / 2)).toFixed(2)), seconds: Number(seconds.toFixed(2)), people: true })
-  }
-  const blocks = []
-  for (let i = 0; i < shots.length; i += 4) {
-    const part = shots.slice(i, i + 4)
-    blocks.push({ role: 'space', label: '', say: '', read: '', facts: [], seconds: Number(part.reduce((a, s) => a + s.seconds, 0).toFixed(2)), shots: part })
-  }
-  const name = line(title, 18) || '팝업'
-  return { by: 'rule', place: '팝업 아이템', title: name, note: '', voice: false, music: true, cover: cleanCover(null, name, clips, shots[0]), outro: true, blocks }
 }
 
 /** 녹음할 글 (멘트 순서 그대로) */

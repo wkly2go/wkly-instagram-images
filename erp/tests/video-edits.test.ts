@@ -95,4 +95,7 @@ test('실패 안내: 기술 말 대신 이유와 할 일', () => {
   assert.match(failHelp('드라이브에서 이 촬영 폴더를 찾지 못했습니다.').todo, /새로 골라/)
   assert.match(failHelp('Segmentation fault').todo, /Segmentation fault/)
   assert.ok(failHelp(null).todo)
+  assert.match(failHelp('영상을 만드는 맥의 저장 공간이 모자랍니다. 맥에서 안 쓰는 파일을 비운 뒤 다시 요청해 주세요.').todo, /비운 뒤/)
+  assert.equal(failHelp('목소리를 녹음하지 못했습니다. 목소리 없는 영상을 완성본으로 남기지 않고 멈췄습니다.').why, '목소리를 녹음하지 못했습니다.')
+  assert.deepEqual(failHelp('이번 달 AI 한도에 닿아 멘트를 쓰지 못했습니다. 멘트 없는 영상을 완성본으로 남기지 않고 멈췄습니다.'), { why: '이번 달 AI 한도에 닿아 멘트를 쓰지 못했습니다.', todo: 'AI 사용 한도를 확인한 뒤 다시 요청을 눌러 주세요.' })
 })
