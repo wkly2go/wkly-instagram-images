@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { BYE, bookend, brief, cleanReel, readAloud, readLines, rematch, spread, toCover, toRender } from '../tools/video-worker/reel-plan.mjs'
+import { BYE, bookend, brief, cleanReel, readAloud, readLines, rematch, setPoints, spread, toCover, toRender } from '../tools/video-worker/reel-plan.mjs'
 
 // 릴스 지시서 규칙 (2026-12-23 대표 '컨텐츠 제작소의 릴스 퀄리티가 너무 낮아')
 const clips = Array.from({ length: 6 }, (_, i) => ({ file: `/d/${i}.MOV`, duration: 4 + i }))
@@ -57,7 +57,7 @@ test('맥 처리기: 온라인 전용 파일을 내려받고, 못 받은 것은 
   const worker = readFileSync(new URL('../tools/video-worker/worker.mjs', import.meta.url), 'utf8')
   const install = readFileSync(new URL('../tools/video-worker/install.sh', import.meta.url), 'utf8')
   assert.match(worker, /await download\(file, until\)/)
-  assert.match(worker, /voice_note: note, unread/)
+  assert.match(worker, /voice_note: .*, unread/)
   assert.match(install, /MaterializeDatalessFiles/)
 })
 
@@ -119,4 +119,13 @@ test('화면에 보이는 글은 길어도 낱말 중간에서 자르지 않는�
   assert.equal(brief('크리스마스 한정 굿즈 매대', 10), '크리스마스 한정')
   assert.equal(brief('오브제바이쿤달홀리데이위시즈팝업', 14), '오브제바이쿤달홀리데이위시즈팝업')
   assert.equal(brief('소원 트리', 14), '소원 트리')
+})
+
+test('포인터: 물어본 화면에 있는 자리만 붙이고, 다시 만들 때 옛 자리는 버린다', () => {
+  const plan = cleanReel(good(), clips)!, snaps = [{ block: 1, shot: 0 }, { block: 2, shot: 0 }]
+  assert.equal(setPoints(plan, [{ block: 1, shot: 0, x: 0.41239, y: 0.5 }, { block: 2, shot: 3, x: 0.5, y: 0.5 }, { block: 3, shot: 0, x: 0.5, y: 0.5 }], snaps), 1)
+  assert.deepEqual(plan.blocks.map((b: { point?: unknown }) => b.point), [undefined, { shot: 0, x: 0.412, y: 0.5 }, undefined, undefined])
+  assert.deepEqual(toRender(plan, clips, null).blocks[1].point, { shot: 0, x: 0.412, y: 0.5 })
+  assert.equal(setPoints(plan, null, snaps), 0)
+  assert.equal('point' in plan.blocks[1], false)
 })

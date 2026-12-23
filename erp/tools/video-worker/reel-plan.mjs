@@ -114,7 +114,7 @@ export function cleanReel(raw, clips) {
     if (b.role === 'open' || b.role === 'close') b.label = ''
     else if (!b.label) return null
   }
-  return { by: 'claude', place: brief(raw.place, 32) || '팝업 아이템', title, note: line(raw.note, 300), voice: raw.voice !== false, music: raw.music !== false, cover: cleanCover(raw.cover, title, clips, blocks[0].shots[0]), outro: true, blocks }
+  return { by: 'claude', place: brief(raw.place, 32) || '팝업 아이템', title, note: line(raw.note, 300), voice: raw.voice !== false, cover: cleanCover(raw.cover, title, clips, blocks[0].shots[0]), outro: true, blocks }
 }
 
 /** 녹음할 글 (멘트 순서 그대로) */
@@ -123,10 +123,24 @@ export const readLines = plan => plan.blocks.map(b => b.read)
 /** 파이썬 편집기에 넘길 모양 (클립 번호를 0부터로) */
 export function toRender(plan, clips, voices) {
   return {
-    place: plan.place, title: plan.title, clips: clips.map(c => c.file), music: plan.music,
+    place: plan.place, title: plan.title, clips: clips.map(c => c.file),
     voice: plan.blocks.map((_, i) => voices?.[i] ?? null), voice_ready: false, outro: !!plan.outro,
     blocks: plan.blocks.map(b => ({ ...b, shots: b.shots.map(s => ({ ...s, clip: s.clip - 1 })) })),
   }
+}
+
+/** 포인터로 누를 자리를 멘트에 붙인다. 앞서 붙어 있던 자리는 컷 길이가 달라졌을 수 있어 버린다. 붙인 수를 돌려준다
+ *  answer: 서버가 준 [{ block, shot, x, y }] (화면 비율 0..1) · snaps: 물어본 화면 (reel.make --snaps) */
+export function setPoints(plan, answer, snaps) {
+  let count = 0
+  plan.blocks.forEach((b, i) => {
+    delete b.point
+    const p = (Array.isArray(answer) ? answer : []).find(p => p?.block === i && snaps.some(s => s.block === i && s.shot === p.shot))
+    if (!p || ![p.x, p.y].every(v => Number.isFinite(v) && v > 0 && v < 1)) return
+    b.point = { shot: p.shot, x: Number(p.x.toFixed(3)), y: Number(p.y.toFixed(3)) }
+    count++
+  })
+  return count
 }
 
 /** 표지 그리기에 넘길 모양 */
