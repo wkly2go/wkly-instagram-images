@@ -176,7 +176,7 @@ def dress(frame, f, b, corner):
 
 def snaps(plan, folder):
     """브랜드 · 공간 멘트의 컷마다 포인터가 누를 순간의 화면 한 장. 여기서 고른 자리가 영상에서도 같은 자리다"""
-    out, names = [], [b['label'] for b in plan['blocks']]
+    out, names, faces = [], [b['label'] for b in plan['blocks']], None
     for n, b in enumerate(prepare(plan)[1]):
         point = plan['blocks'][n].get('point') or {}
         if plan['blocks'][n]['role'] not in ('brand', 'space') or plan['blocks'][n].get('nopoint') or point.get('hand'):
@@ -184,7 +184,10 @@ def snaps(plan, folder):
         for i, shot in enumerate(b['shots']):
             if shot['frames'] <= pointer.CLICK + 8:
                 continue
-            frame = next(islice(frames_of(plan['clips'][shot['clip']], shot), pointer.CLICK, None))
+            frame = next(islice(frames_of(plan['clips'][shot['clip']], shot), pointer.CLICK, None)).copy()
+            if shot['people']:  # 이 화면은 서버와 AI 로 나가니 방문객 얼굴을 먼저 가린다
+                faces = faces or FaceBlur()
+                faces(frame, True)
             file = Path(folder) / f'snap{n:02}-{i}.jpg'
             cv2.imwrite(str(file), cv2.cvtColor(cv2.resize(frame, SNAP, interpolation=cv2.INTER_AREA), cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, 82])
             out.append(dict(block=n, shot=i, label=names[n], say=plan['blocks'][n]['say'], file=str(file)))
