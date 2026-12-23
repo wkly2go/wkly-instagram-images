@@ -1,7 +1,7 @@
 // 영상 편집 작업 처리기(맥)용 창구 (2026-11-27)
 //  · 로그인 확인 끔(verify_jwt false) — 대신 작업 처리기 열쇠(scope video_worker)를 DB 가 확인한다
 //  · 요청 받기 · 끝내기는 DB 함수 agent_video_job_* 를 작업 처리기가 직접 부른다
-//  · action 없음: 미리보기 올릴 주소를 만들어 준다
+//  · action 없음: 미리보기 올릴 주소를 만들어 준다 · action 'cover': 표지 미리보기(JPEG) 올릴 주소
 //  · action 'plan': 맥이 보낸 장면 사진으로 편집 지시서를 Claude Console(API · 서버 함수 비밀 ANTHROPIC_API_KEY)에 묻는다
 //    (대표 지시 'ai들은 모두 클로드 콘솔에' — 맥의 Claude Code 개인 로그인을 쓰지 않는다). 사용량은 ai_usage_log 에 적고 월 한도 · 크레딧 · 하루 횟수를 지킨다.
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
@@ -75,7 +75,8 @@ Deno.serve(async (req: Request) => {
 
   if (body.action === 'plan') return await makePlan(admin, jobId, body.clips)
 
-  const { data, error: signError } = await admin.storage.from('video-edits').createSignedUploadUrl(path, { upsert: true })
+  const target = body.action === 'cover' ? path.replace(/\.mp4$/, '.jpg') : path
+  const { data, error: signError } = await admin.storage.from('video-edits').createSignedUploadUrl(target, { upsert: true })
   if (signError || !data) return json({ error: signError?.message ?? '올릴 주소를 만들지 못했습니다.' }, 500)
-  return json({ path, upload_url: data.signedUrl })
+  return json({ path: target, upload_url: data.signedUrl })
 })

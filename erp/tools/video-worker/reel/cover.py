@@ -1,0 +1,113 @@
+"""'왓츠 아이템'(What's ITEM) 표지 — 공간 소개 릴스가 늘 쓰는 모양. 바뀌는 것은 사진과 글뿐이다.
+  python -m reel.cover cover.json out.png [small.jpg]   (2160×3840 · 미리보기 720×1280)
+cover.json: {photo: 사진 경로 또는 {clip: 영상 경로, at: 초}, people: 방문객 얼굴 흐림,
+             name: 팝업 이름, tags: [눈여겨볼 것 여섯까지], lines: [한 줄 소개, 기간, 해시태그]}"""
+import json
+import sys
+from functools import lru_cache
+
+import cv2
+import numpy as np
+from PIL import Image, ImageDraw
+
+from . import look
+from .look import BLACK, HERE, WHITE
+from .shots import FaceBlur, still
+
+SIZE = (2160, 3840)
+TIGHT = .03            # 글자 사이를 좁히는 정도
+# 맨 위는 검정, 아래로 갈수록 사진이 드러난다 (높이, 사진이 보이는 정도)
+SHADE = ((540, 0), (660, .13), (720, .25), (840, .41), (960, .53), (1080, .65), (1200, .76), (1380, .92), (1560, 1))
+
+
+def box(pen, x0, y0, x1, y1, line):
+    pen.rectangle((x0, y0, x1 - 1, y1 - 1), fill=WHITE, outline=BLACK, width=line)
+
+
+def width(text, face):
+    return face.getlength(text) - face.size * TIGHT * max(0, len(text) - 1)
+
+
+def tight(pen, x, y, text, face, fill, bold=0):
+    """글자 사이를 조금 좁혀 쓴다"""
+    for i, c in enumerate(text):
+        pen.text((x + face.getlength(text[:i]) - face.size * TIGHT * i, y), c, font=face, fill=fill, anchor='lm', stroke_width=bold, stroke_fill=fill)
+
+
+@lru_cache(maxsize=1)
+def art():
+    """'What's' 글자 · 화살표 · 노란 ITEM · 세모 줄"""
+    return Image.open(HERE / 'cover.png').convert('RGBA')
+
+
+def backdrop(photo):
+    """사진(RGB)을 세로 화면에 꽉 채우고 위쪽을 어둡게"""
+    w, h = SIZE
+    k = max(w / photo.shape[1], h / photo.shape[0])
+    big = cv2.resize(photo, None, fx=k, fy=k, interpolation=cv2.INTER_AREA if k < 1 else cv2.INTER_LANCZOS4)
+    y, x = (big.shape[0] - h) // 2, (big.shape[1] - w) // 2
+    show = np.interp(np.arange(h), *zip(*SHADE))[:, None, None]
+    return Image.fromarray((big[y:y + h, x:x + w] * show).astype(np.uint8))
+
+
+def draw(photo, name, tags=(), lines=()):
+    im = backdrop(photo)
+    pen = ImageDraw.Draw(im)
+    mark = Image.fromarray(look.logo()).resize((392, round(look.logo().shape[0] * 392 / look.logo().shape[1])), Image.Resampling.LANCZOS)
+    im.paste(WHITE, (884, 644), mark)
+
+    # 제목 두 칸
+    box(pen, 164, 904, 1214, 1264, 14)
+    box(pen, 126, 870, 1176, 1230, 14)
+    face = look.fit(name, look.title_font, 216, 1190, 96)
+    right = max(1400, min(2008, round(674 + 84 + width(name, face) + 116)))
+    box(pen, 712, 1210, right + 38, 1558, 14)
+    box(pen, 674, 1176, right, 1524, 14)
+    pen.rectangle((674, 1176, 1161, 1215), fill=WHITE)      # 두 칸이 이어지는 자리
+    pen.rectangle((688, 1216, 1161, 1229), fill=WHITE)
+    tight(pen, 750, 1350, name, face, BLACK, 1)
+
+    # 눈여겨볼 것 (세 줄 · 두 칸)
+    small, x = look.font('Pretendard-Regular.woff2', 54), 1252
+    for column in (tags[:3], tags[3:6]):
+        for i, tag in enumerate(column):
+            tight(pen, x, 952 + 68 * i, tag, small, WHITE, 1)
+        x += max([width(t, small) for t in column] or [0]) + 46
+
+    # 소개 · 기간 · 해시태그
+    for x, y in ((269, 2798), (223, 2851), (176, 2903)):
+        box(pen, x, y, x + 1715, y + 342, 10)
+    lines = [t for t in lines if t][:3]
+    face = look.font('Pretendard-Bold.woff2', 64)
+    for size in range(64, 43, -2):
+        face = look.font('Pretendard-Bold.woff2', size)
+        if max([face.getlength(t) for t in lines] or [0]) <= 1560:
+            break
+    for i, line in enumerate(lines):
+        pen.text((256, 2982 + 93 * i + (3 - len(lines)) * 46), line, font=face, fill=BLACK, anchor='lm')
+
+    for y in (0, 1):
+        for x in range(1 - y, 42, 2):
+            pen.rectangle((x * 52, 3736 + y * 52, x * 52 + 51, 3787 + y * 52), fill=look.YELLOW)
+    im.paste(art(), (100, 880), art())
+    return im
+
+
+def main(spec, out, small=None):
+    job = json.loads(open(spec, encoding='utf-8').read())
+    photo = job['photo']
+    if isinstance(photo, dict):
+        photo = still(photo['clip'], photo.get('at') or 0, SIZE)
+    else:
+        photo = np.asarray(Image.open(photo).convert('RGB'))
+    if job.get('people'):
+        photo = photo.copy()
+        FaceBlur()(photo, True)
+    im = draw(photo, job['name'], job.get('tags') or [], job.get('lines') or [])
+    im.save(out)
+    if small:
+        im.resize((720, 1280), Image.Resampling.LANCZOS).save(small, quality=86)
+
+
+if __name__ == '__main__':
+    main(*sys.argv[1:4])

@@ -116,7 +116,7 @@ export function AutoCampaignPanel({ onCampaign }: { onCampaign?: (id: string) =>
   const choose = (p: AnalysisPick) => { setPicks(v => ({ ...v, chosen: p, open: false })); setInput(v => ({ ...v, topic: v.topic.trim() ? v.topic : p.title.slice(0, 500), reference: pickReference(p) })) }
   const unchoose = () => { setPicks(v => ({ ...v, chosen: null })); setInput(v => ({ ...v, reference: '' })) }
   // 릴스 편집도 함께 요청: 켤 때만 촬영 폴더를 불러옴 · 폴더를 골라야 요청함
-  const [reel, setReel] = useState<Reel>({ on: false, loading: false, folders: [], seen: null, find: '', folder: '', template: 'cuts', seconds: 20 })
+  const [reel, setReel] = useState<Reel>({ on: false, loading: false, folders: [], seen: null, find: '', folder: '', template: 'cuts', seconds: 30 })
   const toggleReel = async () => {
     if (reel.on) { setReel(v => ({ ...v, on: false })); return }
     setReel(v => ({ ...v, on: true, loading: !v.folders.length }))

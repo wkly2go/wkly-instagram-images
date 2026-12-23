@@ -37,6 +37,7 @@
 .ve-status { padding: 2px 9px; border-radius: 999px; background: #ededed; color: var(--tx-sub); white-space: nowrap; }
 .ve-job.s-완료 .ve-status { background: #ebebeb; color: var(--tx-key); }
 .ve-job.s-편집중 .ve-status { background: var(--v9-accent-tint); color: var(--v9-accent); }
+.ve-job.s-멘트확인 .ve-status { background: var(--v9-accent-tint); color: var(--tx-key); font-weight: 600; }
 .ve-job.s-대기 .ve-status { background: var(--v9-accent-tint); color: var(--tx-sub); }
 .ve-job.s-실패 .ve-status { background: #fde8e6; color: var(--red); }
 .ve-job.on .ve-job-top { border-bottom: 1px solid var(--v8-line); }
@@ -44,9 +45,16 @@
 .ve-meta { margin: 0; color: var(--tx-sub); overflow-wrap: break-word; }
 .ve-says { margin: 0; padding-left: 20px; color: var(--tx-body); display: flex; flex-direction: column; gap: 4px; }
 .ve-says b { font-weight: 600; margin-right: 8px; }
+.ve-check { display: flex; align-items: center; gap: 8px; min-height: 32px; cursor: pointer; }
+.ve-script { display: flex; flex-direction: column; gap: 12px; }
+.ve-fact { display: flex; align-items: center; gap: 10px; }
+.ve-fact em { flex: none; width: 46px; font-style: normal; color: var(--tx-sub); white-space: nowrap; }
+.ve-fact input { flex: 1; min-width: 0; }
 .ve-error { margin: 0; color: var(--red); }
 .ve-video { width: min(100%, 300px); aspect-ratio: 9 / 16; background: #f0f0f0; border-radius: 10px; }
 @media (max-width: 640px) {
+  .ve-fact { flex-wrap: wrap; gap: 4px; }
+  .ve-fact input { flex: 1 0 100%; }
   .ve-card { padding: 12px; }
   .ve-job-head small { margin-left: 0; flex-basis: 100%; }
   .ve-folders em { grid-column: 1; grid-row: auto; }

@@ -1,12 +1,16 @@
 // 영상 편집 요청의 순수 규칙 · 형식 (화면과 시험이 함께 씀 · 서버 호출 없음)
 export type VideoTemplate = 'cuts' | 'walkthrough' | 'detail'
-type VideoJobStatus = '대기' | '편집 중' | '완료' | '실패' | '취소'
+type VideoJobStatus = '대기' | '편집 중' | '멘트 확인' | '완료' | '실패' | '취소'
 interface VideoPlanSegment { clip: number; start: number; duration: number; caption: string }
-interface VideoPlanBlock { label: string; say: string }
-interface VideoPlan {
+type VideoRole = 'open' | 'brand' | 'space' | 'close'
+interface VideoPlanBlock { label: string; say: string; role?: VideoRole; facts?: [string, string][] }
+export interface VideoCover { name: string; tags: string[]; lines: string[] }
+export interface VideoPlan {
   by?: 'claude' | 'rule'; title_caption?: string; note?: string; segments?: VideoPlanSegment[]; clips?: string[]
   /** 2026-12-23 새 편집 방식부터: 대사 · 목소리 · 내려받지 못한 파일 */
   blocks?: VideoPlanBlock[]; clips_used?: number; voice?: boolean; voice_note?: string; unread?: string[]
+  /** '왓츠 아이템' 표지 (2026-12-23) · path 는 미리보기 그림 */
+  cover?: VideoCover & { path?: string | null }
 }
 export interface VideoEditJob {
   id: string; created_at: string; created_by: string | null; title: string; source_folder: string
@@ -15,14 +19,18 @@ export interface VideoEditJob {
   plan: VideoPlan | null; result_path: string | null; preview_path: string | null; duration_seconds: number | null; error: string | null
 }
 export interface VideoSourceFolder { path: string; files: number; bytes: number | null; newest_at: string | null }
-export interface VideoEditInput { title: string; source_folder: string; template: VideoTemplate; instructions: string; target_seconds: number; parent_id?: string | null }
+export interface VideoEditInput { title: string; source_folder: string; template: VideoTemplate; instructions: string; target_seconds: number; review_script: boolean; parent_id?: string | null }
+/** 팀원이 고친 멘트: says 는 지시서 블록 순서 그대로, 공간 소개를 비우면 그 장면은 빠진다 */
+export interface VideoScript { says: string[]; facts: [string, string][]; cover: VideoCover }
 
 export const VIDEO_TEMPLATES: { key: VideoTemplate; label: string; help: string }[] = [
-  { key: 'cuts', label: '팝업 소개', help: '눈에 띄는 장면으로 시작해 볼거리를 하나씩 보여 줍니다.' },
+  { key: 'cuts', label: '팝업 소개', help: '공간 소개에서 볼거리를 하나씩 보여 줍니다.' },
   { key: 'walkthrough', label: '공간 걸어 보기', help: '입구에서 안쪽으로 흐름이 이어지게 보여 줍니다.' },
   { key: 'detail', label: '디테일', help: '소품 · 마감 · 굿즈를 가까이 찍은 장면 위주입니다.' },
 ]
-export const VIDEO_SECONDS = [15, 20, 30, 45, 60]
+/** 시작 · 브랜드 · 공간 · 마지막 멘트가 다 들어가야 해서 30초부터 */
+export const VIDEO_SECONDS = [30, 45, 60]
+const FACT_NAMES = ['주소', '기간', '운영']
 
 /** 작업 처리기가 5분 안에 다녀갔으면 켜져 있는 것으로 본다 */
 export function workerState(seenAt: string | null, now = Date.now()): 'on' | 'off' | 'never' {
@@ -39,6 +47,28 @@ export function folderLabel(path: string): { name: string; parent: string } {
   return { name: generic ? `${parts[parts.length - 1]} / ${name}` : name, parent: (generic ? parts.slice(0, -1) : parts).slice(-3).join(' › ') }
 }
 
+/** 멘트가 릴스의 어느 자리인지 */
+export function roleLabel(blocks: VideoPlanBlock[], i: number): string {
+  const b = blocks[i], role = b.role ?? (i === 0 ? 'open' : i === blocks.length - 1 ? 'close' : 'space')
+  if (role === 'open') return '시작 멘트'
+  if (role === 'close') return '마지막 멘트'
+  return `${role === 'brand' ? '브랜드 소개' : '공간 소개'}${b.label ? ` · ${b.label}` : ''}`
+}
+export function scriptOf(plan: VideoPlan): VideoScript {
+  const blocks = plan.blocks ?? [], had = blocks.find(b => b.role === 'close')?.facts ?? []
+  return { says: blocks.map(b => b.say), facts: FACT_NAMES.map(k => [k, had.find(f => f[0] === k)?.[1] ?? '']), cover: { name: plan.cover?.name ?? '', tags: plan.cover?.tags ?? [], lines: plan.cover?.lines ?? [] } }
+}
+export function scriptProblem(plan: VideoPlan, s: VideoScript): string | null {
+  const blocks = plan.blocks ?? []
+  if (s.says.some(t => t.trim().length > 90)) return '멘트는 한 칸에 90자까지입니다.'
+  if (blocks.some((b, i) => b.role !== 'space' && !s.says[i]?.trim())) return '시작 멘트 · 브랜드 소개 · 마지막 멘트는 비울 수 없습니다.'
+  if (!blocks.some((b, i) => b.role === 'space' && s.says[i]?.trim())) return '공간 소개 멘트가 하나는 있어야 합니다.'
+  if (!s.cover.name.trim()) return '표지에 적을 팝업 이름을 적어 주세요.'
+  return null
+}
+/** 말하는 길이 어림 (1초에 6자 · 멘트 사이 0.3초 · 끝 화면 3초) */
+export const scriptSeconds = (says: string[]) => Math.round(3 + says.reduce((a, t) => a + (t.trim() ? t.replace(/[^가-힣A-Za-z0-9]/g, '').length / 6 + 0.3 : 0), 0))
+
 const words = (t: string) => t.normalize('NFC').toLowerCase().split(/[^0-9a-z가-힣]+/).filter(w => w.length > 1 && !/^(팝업|스토어|둘러보기|릴스|영상|원본|소개|빠른|편집본|\d+)$/.test(w))
 /** 제목과 고른 폴더가 서로 다른 팝업으로 보이면 알려 준다 (막지는 않음) */
 export function folderMismatch(title: string, path: string): boolean {
@@ -54,6 +84,16 @@ export function videoMadeLine(plan: VideoPlan): string {
   if (plan.voice !== undefined) parts.push(plan.voice ? 'AI 목소리' : '목소리 없음')
   parts.push(plan.by === 'claude' ? 'AI 가 이야기와 장면을 정했습니다' : 'AI 를 쓰지 못해 고르게 나눠 이었습니다')
   return parts.join(' · ')
+}
+
+/** 실패한 이유를 쉬운 말로, 그리고 무엇을 하면 되는지 */
+export function failHelp(error: string | null): { why: string; todo: string } {
+  const e = error ?? ''
+  if (/내려받지 못|읽을 수 있는 영상이 없/.test(e)) return { why: /내려받지 못/.test(e) ? e : '촬영 영상을 드라이브에서 내려받지 못했습니다.', todo: '맥북에어가 켜져 있고 인터넷과 구글 드라이브가 연결됐는지 본 뒤 다시 요청을 눌러 주세요.' }
+  if (/폴더를 찾지 못|허용된 촬영 폴더/.test(e)) return { why: '고른 촬영 폴더를 드라이브에서 찾지 못했습니다. 이름이 바뀌었거나 옮겨졌을 수 있습니다.', todo: '다시 요청을 누르고 촬영 폴더를 새로 골라 주세요.' }
+  if (/영상 파일이 없/.test(e)) return { why: '고른 폴더에 영상이 없습니다.', todo: '영상을 넣은 뒤 다시 요청하거나 다른 폴더를 골라 주세요.' }
+  if (/영상이 바뀌었/.test(e)) return { why: '멘트를 확인하는 사이 촬영 폴더의 영상이 바뀌었습니다.', todo: '다시 요청을 눌러 주세요. 멘트는 새로 씁니다.' }
+  return { why: '영상을 만드는 중에 프로그램이 멈췄습니다.', todo: `다시 요청을 눌러 주세요. 또 실패하면 이 내용을 개발 쪽에 보내 주세요: ${e || '기록 없음'}` }
 }
 
 export function videoInputProblem(input: VideoEditInput): string | null {

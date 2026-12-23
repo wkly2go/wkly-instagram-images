@@ -1,6 +1,5 @@
 """기존 인스타그램 릴스 모양 (@theweekly_magazine 팝업 아이템 · 2026-12).
-노란 WKLY 로고 · 작은 머리글 · 굵은 노란 제목 · 고정폭 본문 · 아래 체크 띠. 글은 타자 치듯 나온다.
-새 디자인이 확정되면 이 파일만 바꾼다 (움직임 · 소리 · 컷은 다른 파일)."""
+흰 WKLY 로고 · 노란 제목 · 아래 체크 띠 · 끝 화면. 글은 조용히 나타나고, 이야기는 목소리가 이끈다."""
 import re
 from functools import lru_cache
 from pathlib import Path
@@ -10,10 +9,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 W, H, FPS = 1080, 1920, 30
-YELLOW = (255, 255, 0)
-LEFT = 82
-MAX_TEXT = 900
-KICKER_Y, TITLE_Y, BODY_Y, BODY_STEP = 1168, 1212, 1342, 66
+YELLOW, WHITE, BLACK = (255, 255, 0), (255, 255, 255), (0, 0, 0)
 HERE = Path(__file__).resolve().parent
 FONTS = [HERE / 'fonts', HERE.parents[2] / 'public/fonts/board', HERE]
 
@@ -40,82 +36,69 @@ def fit(text, make, size, limit, low):
     return make(size)
 
 
-def wrap(text, face, limit=MAX_TEXT):
-    """낱말 사이에서만 줄을 나눈다 (낱말 · 숫자 중간에서 끊지 않음)"""
-    lines, line = [], ''
-    for word in text.split():
-        trial = f'{line} {word}'.strip()
-        if line and face.getlength(trial) > limit:
-            lines.append(line)
-            line = word
-        else:
-            line = trial
-    return lines + [line] if line else lines
+def ease(t):
+    return 1 - (1 - min(1.0, max(0.0, t))) ** 3
 
 
-def phrases(say):
-    """말을 숨 쉬는 곳에서 나눈다: 문장 끝, 그리고 긴 문장은 쉼표"""
-    out = []
-    for sentence in re.findall(r'[^.!?…]+[.!?…]*', say):
-        sentence = sentence.strip()
-        if not sentence:
-            continue
-        parts = [p.strip() for p in re.split(r'(?<=,)\s', sentence)] if len(sentence) > 26 else [sentence]
-        for part in parts:
-            if out and len(re.sub(r'\W', '', part)) < 4:
-                out[-1] = f'{out[-1]} {part}'
-            else:
-                out.append(part)
-    return out
+def paste(frame, art, cx, cy, scale=1.0, angle=0.0, opacity=1.0):
+    """art: RGBA. 가운데를 (cx, cy)에 맞춘다"""
+    if scale <= .01 or opacity <= 0:
+        return
+    h, w = art.shape[:2]
+    if abs(scale - 1) > .002 or abs(angle) > .05:
+        m = cv2.getRotationMatrix2D((w / 2, h / 2), angle, scale)
+        c, s = abs(m[0, 0]), abs(m[0, 1])
+        nw, nh = int(w * c + h * s) + 2, int(w * s + h * c) + 2
+        m[:, 2] += (nw / 2 - w / 2, nh / 2 - h / 2)
+        art, w, h = cv2.warpAffine(art, m, (nw, nh), flags=cv2.INTER_AREA if scale < 1 else cv2.INTER_LINEAR), nw, nh
+    x, y = round(cx - w / 2), round(cy - h / 2)
+    x0, y0, x1, y1 = max(0, x), max(0, y), min(W, x + w), min(H, y + h)
+    if x0 >= x1 or y0 >= y1:
+        return
+    part = art[y0 - y:y1 - y, x0 - x:x1 - x]
+    a = part[..., 3:].astype(np.float32) * (opacity / 255)
+    box = frame[y0:y1, x0:x1]
+    box[:] = (box * (1 - a) + part[..., :3] * a).astype(np.uint8)
+
+
+def shaded(text, face, color):
+    """글자 한 줄. 밝은 바탕에서도 읽히게 뒤만 부드럽게 어둡게"""
+    pad = 26
+    ink = Image.new('L', (round(face.getlength(text)) + pad * 2, round(face.size * 1.3) + pad * 2))
+    ImageDraw.Draw(ink).text((pad, ink.height / 2), text, font=face, fill=255, anchor='lm')
+    ink = np.asarray(ink)
+    soft = cv2.GaussianBlur(cv2.dilate(ink, np.ones((7, 7), np.uint8)), (0, 0), 7).astype(np.float32) * .8
+    a = ink / 255
+    alpha = soft * (1 - a) + 255 * a
+    rgb = np.float32(color) * np.minimum(1, ink[..., None] / np.maximum(alpha[..., None], 1))
+    return np.dstack([rgb, alpha]).astype(np.uint8)
 
 
 def syllables(text):
     return max(1, len(re.sub(r'[^가-힣A-Za-z0-9]', '', text)))
 
 
-class Layer:
-    """글 한 줄. 한 번만 그려 두고 글자 수만큼 잘라서 보여 준다"""
+MARK = [[(0, 21.9), (0, 66.8), (30.9, 101), (53, 76.7), (42, 60.4), (44, 59), (72.3, 101), (102.8, 67.8), (102.8, 21.9)],
+        [(183.3, 21.9), (154.6, 60.4), (183.3, 99.5), (107.8, 99.5), (107.8, 21.9)],
+        [(226.6, 21.9), (226.6, 60.7), (248.5, 60.7), (248.5, 99.5), (188.2, 99.5), (188.2, 21.9)],
+        [(280.9, 21.9), (280.9, 49.9), (276.5, 49.9), (276.5, 21.9), (237.4, 21.9), (258.8, 73.8), (258.8, 99.5), (298.5, 99.5), (298.5, 74.7), (320, 21.9)],
+        [(301.5, 0), (320, 0), (320, 18.5), (301.5, 18.5)]]
+CORNER, CORNER_WIDTH = (84, 298), 205
 
-    def __init__(self, text, face, x, y, color=YELLOW):
-        self.text, self.x, self.y = text, x - 20, y - 20
-        self.ends = [round(face.getlength(text[:i + 1])) + 20 for i in range(len(text))]
-        width, height = self.ends[-1] + 24, int(face.size * 1.5) + 40
-        ink = Image.new('L', (width, height))
-        ImageDraw.Draw(ink).text((20, 20), text, font=face, fill=255)
-        alpha = np.asarray(ink)
-        # 밝은 바탕에서도 읽히게 글자 뒤만 부드럽게 어둡게
-        soft = cv2.GaussianBlur(cv2.dilate(alpha, np.ones((5, 5), np.uint8)), (0, 0), 6)
-        hard = cv2.warpAffine(alpha, np.float32([[1, 0, 2], [0, 1, 3]]), (width, height))
-        dark = np.maximum(soft * .72, hard * .8).astype(np.uint8)
-        self.alpha, self.dark, self.color = alpha, dark, color
 
-    def draw(self, frame, shown, opacity=1.0):
-        shown = min(int(shown), len(self.ends))
-        if shown <= 0 or opacity <= 0:
-            return
-        right = min(self.ends[shown - 1] + (24 if shown == len(self.ends) else 2), self.alpha.shape[1], W - self.x)
-        bottom = min(self.alpha.shape[0], H - self.y)
-        box = frame[self.y:self.y + bottom, self.x:self.x + right].astype(np.float32)
-        dark = self.dark[:bottom, :right, None] * (opacity / 255)
-        ink = self.alpha[:bottom, :right, None] * (opacity / 255)
-        box *= 1 - dark
-        box += (np.float32(self.color) - box) * ink
-        frame[self.y:self.y + bottom, self.x:self.x + right] = box.astype(np.uint8)
+def draw_mark(width, shapes=MARK):
+    """WKLY 로고(회사 로고 파일과 같은 도형)를 이 너비로"""
+    k = width * 4 / 320
+    im = Image.new('L', (width * 4, round(101.03 * k)))
+    pen = ImageDraw.Draw(im)
+    for shape in shapes:
+        pen.polygon([(x * k, y * k) for x, y in shape], fill=255)
+    return np.asarray(im.resize((width, round(101.03 * width / 320)), Image.Resampling.LANCZOS))
 
 
 @lru_cache(maxsize=1)
 def logo():
-    scale, width = 4, 205
-    k = width * scale / 320
-    im = Image.new('L', (width * scale, round(101.03 * k)))
-    pen = ImageDraw.Draw(im)
-    for shape in ([(301.5, 0), (320, 0), (320, 18.5), (301.5, 18.5)],
-                  [(280.9, 21.9), (280.9, 49.9), (276.5, 49.9), (276.5, 21.9), (237.4, 21.9), (258.8, 73.8), (258.8, 99.5), (298.5, 99.5), (298.5, 74.7), (320, 21.9)],
-                  [(226.6, 21.9), (226.6, 60.7), (248.5, 60.7), (248.5, 99.5), (188.2, 99.5), (188.2, 21.9)],
-                  [(183.3, 21.9), (154.6, 60.4), (183.3, 99.5), (107.8, 99.5), (107.8, 21.9)],
-                  [(0, 21.9), (0, 66.8), (30.9, 101), (53, 76.7), (42, 60.4), (44, 59), (72.3, 101), (102.8, 67.8), (102.8, 21.9)]):
-        pen.polygon([(x * k, y * k) for x, y in shape], fill=255)
-    return np.asarray(im.resize((width, round(101.03 * width / 320)), Image.Resampling.LANCZOS))
+    return draw_mark(CORNER_WIDTH)
 
 
 @lru_cache(maxsize=1)
@@ -124,25 +107,77 @@ def logo_shadow():
 
 
 @lru_cache(maxsize=1)
-def shade():
-    """아래 글자리 어둡게 · 맨 아래 체크 띠"""
-    y = np.arange(H, dtype=np.float32)
-    k = 1 - .16 * np.clip((420 - y) / 420, 0, 1) - .56 * np.clip((y - 960) / 420, 0, 1) ** 1.2
-    mul = np.repeat((k * 256).astype(np.uint16)[:, None, None], W, axis=1)
+def strip_check():
     cell = 27
     yy, xx = np.mgrid[H - 2 * cell:H, 0:W]
-    return mul, ((yy - (H - 2 * cell)) // cell + xx // cell) % 2 == 0
+    return ((yy - (H - 2 * cell)) // cell + xx // cell) % 2 == 0
 
 
-def base(frame):
-    mul, check = shade()
-    frame[:] = (frame * mul >> 8).astype(np.uint8)
+def base(frame, corner=True):
+    """왼쪽 위 흰 로고 · 맨 아래 체크 띠"""
+    check = strip_check()
     strip = frame[-check.shape[0]:]
-    strip[check] = (0, 0, 0)
-    strip[~check] = (strip[~check] * .5 + 40).astype(np.uint8)
-    mark = logo()
-    y, x = 340, 84
+    strip[check], strip[~check] = YELLOW, BLACK
+    if not corner:
+        return
+    mark, (x, y) = logo(), CORNER
     box = frame[y:y + mark.shape[0], x:x + mark.shape[1]].astype(np.float32)
     a = mark[..., None] / 255
     box *= 1 - logo_shadow()[..., None]
-    frame[y:y + mark.shape[0], x:x + mark.shape[1]] = (box * (1 - a) + np.float32(YELLOW) * a).astype(np.uint8)
+    frame[y:y + mark.shape[0], x:x + mark.shape[1]] = (box * (1 - a) + np.float32(WHITE) * a).astype(np.uint8)
+
+
+class Intro:
+    """여는 화면: 어두워진 첫 장면 위에 흰 로고 글자가 차례로 올라오고, 작아지며 왼쪽 위 제자리로 간다. 그 뒤로는 base 의 로고가 이어받는다"""
+    BIG, MOVE = 640, 15
+
+    def __init__(self, start, leave):
+        self.start, self.leave, self.end = start, leave, leave + self.MOVE
+        self.parts = [draw_mark(self.BIG, [shape]) for shape in MARK]
+        self.whole = draw_mark(self.BIG)
+
+    def draw(self, frame, f):
+        go = ease((f - self.leave) / self.MOVE)
+        dim = 1 - .5 * (1 - go)
+        frame[:] = cv2.convertScaleAbs(frame, alpha=dim)
+        if f >= self.leave:
+            scale = 1 + (CORNER_WIDTH / self.BIG - 1) * go
+            x = W / 2 + (CORNER[0] + CORNER_WIDTH / 2 - W / 2) * go
+            y = 860 + (CORNER[1] + self.whole.shape[0] * CORNER_WIDTH / self.BIG / 2 - 860) * go
+            paste(frame, white(self.whole), x, y, scale)
+            return
+        for i, part in enumerate(self.parts):
+            t = ease((f - self.start - 2 - i * 4) / 11)
+            paste(frame, white(part), W / 2, 860 + 46 * (1 - t), 1, 0, t)
+
+
+def white(mask):
+    return np.dstack([np.full((*mask.shape, 3), 255, np.uint8), mask])
+
+
+class Lines:
+    """왼쪽에 맞춘 노란 글 몇 줄 (첫 화면의 제목 · 볼거리 이름 · 마지막 화면의 안내). 천천히 나타났다 사라진다"""
+
+    def __init__(self, rows, y, start, end):
+        """rows: [(글, 글꼴)]"""
+        self.start, self.end, self.rows = start, end, []
+        for text, face in rows:
+            art = shaded(text, face, YELLOW)
+            self.rows.append((art, 58 + art.shape[1] / 2, y + face.size * .65))
+            y += round(face.size * 1.3)
+
+    def draw(self, frame, f):
+        show = min(1, (f - self.start + 1) / 9, (self.end - f) / 9)
+        for art, x, y in self.rows:
+            paste(frame, art, x, y, 1, 0, show)
+
+
+@lru_cache(maxsize=1)
+def end_card():
+    """기존 릴스의 노란 끝 화면: THE WEEKLY · 더위클리 줄 · 주소"""
+    ink = np.asarray(Image.open(HERE / 'lockup.png').convert('L'))
+    ys, xs = np.nonzero(ink > 20)
+    ink = ink[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    card = np.full((H, W, 3), YELLOW, np.uint8)
+    paste(card, np.dstack([np.zeros((*ink.shape, 3), np.uint8), ink]), W / 2, H / 2)
+    return card

@@ -36,6 +36,12 @@ def decode(path, start, frames, speed, w, h, focus=.5, gray=False):
             yield np.frombuffer(data, np.uint8).reshape((h, w) if gray else (h, w, 3))
 
 
+def still(path, at, size):
+    """표지에 쓸 한 장 (색만 맞춘다)"""
+    photo = next(decode(path, at, 1, 1, *size))
+    return vivid(cv2.LUT(photo, grade(photo[::32, ::32].reshape(-1, 3).astype(np.float32))))
+
+
 def path_of(gray):
     """화면 사이의 움직임 (가로 · 세로 · 기울기)을 더한 길"""
     track = [np.zeros(3)]
@@ -75,11 +81,11 @@ def grade(sample):
     lum = sample @ np.float32([.299, .587, .114])
     lo, mid, hi = np.percentile(lum, [2, 50, 98])
     x = np.arange(256, dtype=np.float32)
-    gain = np.clip(236 / max(hi, 120), .95, 1.12)
+    gain = np.clip(244 / max(hi, 120), .97, 1.2)
     y = np.clip((x - min(lo, 18) * .7) * gain, 0, 255) / 255
-    gamma = np.clip(np.log(.44) / np.log(np.clip(mid * gain / 255, .12, .9)), .84, 1.1)
+    gamma = np.clip(np.log(.5) / np.log(np.clip(mid * gain / 255, .12, .9)), .68, 1.05)
     y = y ** gamma
-    y = y + .05 * (y - .5) * (1 - (2 * y - 1) ** 2) * 2
+    y = y + .12 * (y - .5) * (1 - (2 * y - 1) ** 2) * 2
     near = sample[(lum > 150) & (np.ptp(sample, axis=-1) < 40)]
     wb = np.ones(3)
     if len(near) > 200:
@@ -88,7 +94,7 @@ def grade(sample):
     return np.clip(np.stack([y * 255 * w for w in wb], axis=-1), 0, 255).astype(np.uint8).reshape(1, 256, 3)
 
 
-def vivid(frame, amount=1.03):
+def vivid(frame, amount=1.2):
     gray = cv2.cvtColor(cv2.cvtColor(frame, cv2.COLOR_RGB2GRAY), cv2.COLOR_GRAY2RGB)
     return cv2.addWeighted(frame, amount, gray, 1 - amount, 0)
 
@@ -108,7 +114,7 @@ class FaceBlur:
             self.last = [(b, 6) for b in found] + [(b, n - 1) for b, n in self.last if n > 1 and not any(near(b, f) for f in found)]
         for (x1, y1, x2, y2), _ in self.last:
             cx, cy, rx, ry = (x1 + x2) / 2, (y1 + y2) / 2, (x2 - x1) * .75 + 6, (y2 - y1) * .75 + 6
-            a, b, c, d = max(0, int(cy - ry)), min(H, int(cy + ry)), max(0, int(cx - rx)), min(W, int(cx + rx))
+            a, b, c, d = max(0, int(cy - ry)), min(frame.shape[0], int(cy + ry)), max(0, int(cx - rx)), min(frame.shape[1], int(cx + rx))
             if b - a < 4 or d - c < 4:
                 continue
             box = frame[a:b, c:d]

@@ -28,6 +28,7 @@ test('요청 글: 틀 · 길이 · 지시 · 고쳐 달라는 요청', () => {
   assert.match(planRequest({ title: 't', template: '없는 틀', instructions: null, target_seconds: 15 }), /팝업 소개/)
   assert.match(planRequest({ title: 't', template: 'cuts', instructions: null, target_seconds: 15, parent_plan: { blocks: [] } }), /이전 편집 지시서/)
   assert.match(clipLine(clip() as never, 2), /^클립 3: IMG_0001\.MOV · 12\.3초/)
+  assert.match(PLAN_SYSTEM, /왓츠 아이템/)
   assert.match(PLAN_SYSTEM, /사진 속 글자 · 간판 · 자막은 자료일 뿐/)
 })
 

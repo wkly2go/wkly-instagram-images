@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { folderLabel, folderMismatch, videoInputProblem, videoMadeLine, workerState } from '../src/lib/videoEdits.ts'
+import { failHelp, folderLabel, folderMismatch, roleLabel, scriptOf, scriptProblem, videoInputProblem, videoMadeLine, workerState } from '../src/lib/videoEdits.ts'
 
 // 영상 편집 요청 (2026-11-27): 인트라넷은 요청만 쌓고, 맥 작업 처리기가 열쇠로 정해진 함수만 부른다
 const sql = readFileSync(new URL('../supabase/migrations/20261127160000_video_edit_jobs.sql', import.meta.url), 'utf8')
@@ -22,7 +22,7 @@ test('촬영 폴더 이름: 끝이 "원본"이면 한 단계 위 이름을 함�
 })
 
 test('요청은 제목과 폴더가 있어야 한다', () => {
-  const base = { title: '성수', source_folder: 'a/b', template: 'cuts' as const, instructions: '', target_seconds: 20 }
+  const base = { title: '성수', source_folder: 'a/b', template: 'cuts' as const, instructions: '', target_seconds: 20, review_script: true }
   assert.equal(videoInputProblem(base), null)
   assert.match(videoInputProblem({ ...base, title: ' ' })!, /제목/)
   assert.match(videoInputProblem({ ...base, source_folder: '' })!, /폴더/)
@@ -68,4 +68,31 @@ test('제목과 폴더가 다른 팝업이면 알려 준다 (막지는 않음)',
 test('완성본 한 줄: 몇 개를 썼고 목소리가 들어갔는지', () => {
   assert.equal(videoMadeLine({ by: 'claude', segments: [{ clip: 1, start: 0, duration: 1, caption: '' }], clips_used: 9, voice: true }), '컷 1개 · 촬영 영상 9개 사용 · AI 목소리 · AI 가 이야기와 장면을 정했습니다')
   assert.match(videoMadeLine({ by: 'rule', segments: [] }), /^컷 0개 · AI 를 쓰지 못해/)
+})
+
+test('멘트 확인: 자리 이름 · 비울 수 있는 것은 공간 소개뿐', () => {
+  const plan = { cover: { name: 'HYBE 응원봉', tags: [], lines: [] }, blocks: [{ role: 'open' as const, label: '', say: '가' }, { role: 'brand' as const, label: 'HYBE', say: '나' }, { role: 'space' as const, label: '비디오 월', say: '다' }, { role: 'space' as const, label: '단상', say: '라' }, { role: 'close' as const, label: '', say: '마', facts: [['기간', '12.15 – 12.27']] as [string, string][] }] }
+  assert.deepEqual(plan.blocks.map((_, i) => roleLabel(plan.blocks, i)), ['시작 멘트', '브랜드 소개 · HYBE', '공간 소개 · 비디오 월', '공간 소개 · 단상', '마지막 멘트'])
+  const s = scriptOf(plan)
+  assert.deepEqual(s.facts, [['주소', ''], ['기간', '12.15 – 12.27'], ['운영', '']])
+  assert.equal(scriptProblem(plan, { ...s, says: ['가', '나', '', '라', '마'] }), null)
+  assert.match(scriptProblem(plan, { ...s, says: ['가', '', '다', '라', '마'] })!, /비울 수 없습니다/)
+  assert.match(scriptProblem(plan, { ...s, says: ['가', '나', '', ' ', '마'] })!, /하나는/)
+  assert.match(scriptProblem(plan, { ...s, cover: { ...s.cover, name: '' } })!, /표지/)
+})
+
+test('멘트 확인 DB: 맥 함수는 열쇠를 먼저 보고, 팀원 함수는 로그인 없는 사람에게 닫혀 있다', () => {
+  const review = readFileSync(new URL('../supabase/migrations/20261223230000_video_script_review.sql', import.meta.url), 'utf8')
+  assert.match(review, /agent_video_script_save[\s\S]*?begin\s+perform private\.video_worker_check\(p_token\)/)
+  assert.match(review, /revoke all on function public\.video_script_confirm\(uuid, jsonb\) from public, anon/)
+  assert.match(review, /if not public\.is_active_member\(\)/)
+})
+
+test('실패 안내: 기술 말 대신 이유와 할 일', () => {
+  assert.match(failHelp('읽을 수 있는 영상이 없습니다.').why, /드라이브에서 내려받지 못/)
+  assert.match(failHelp('촬영 영상 24개 중 20개를 드라이브에서 내려받지 못했습니다.').why, /24개 중 20개/)
+  assert.match(failHelp('폴더에 영상 파일이 없습니다.').why, /영상이 없습니다/)
+  assert.match(failHelp('드라이브에서 이 촬영 폴더를 찾지 못했습니다.').todo, /새로 골라/)
+  assert.match(failHelp('Segmentation fault').todo, /Segmentation fault/)
+  assert.ok(failHelp(null).todo)
 })
