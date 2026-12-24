@@ -258,7 +258,7 @@ export function setRings(plan, photos, rings) {
   plan.cover = plan.covers[0]
 }
 
-/** 다시 확인할 장면: 컷마다 고른 순간의 앞뒤 4초, 커버 사진은 앞뒤 0.5초. item 이면 말하는 물건이 보이는지, 아니면 방문객 얼굴이 지나가는지 본다 */
+/** 다시 확인할 장면: 컷마다 고른 순간의 앞뒤(아이템 4초 · 배경 3초), 커버 사진은 앞뒤 0.5초. item 이면 말하는 물건이 보이는지, 아니면 방문객 얼굴이 지나가는지 본다 */
 export function shotViews(plan, clips) {
   const view = (at, s, mid, wide, name, item = false) => {
     const length = clips[s.clip - 1].duration, from = Math.max(0, Math.min(mid - wide / 2, length - wide))
@@ -268,14 +268,15 @@ export function shotViews(plan, clips) {
     ...(plan.cover_photos ?? []).map((p, cover) => view({ cover }, p, p.start, 1, '배경: 커버 사진')),
     ...plan.blocks.flatMap((b, block) => b.card?.kind === 'when' ? [] : b.shots.map((s, shot) => {
       const item = b.role === 'space' && !!b.label && !b.card
-      return view({ block, shot }, s, s.start + s.seconds / 2, 8, item ? `아이템: ${b.label}${b.about ? ` (${b.about})` : ''} — ${b.say}` : '배경', item)
+      return view({ block, shot }, s, s.start + s.seconds / 2, item ? 8 : 6, item ? `아이템: ${b.label}${b.about ? ` (${b.about})` : ''} — ${b.say}` : '배경', item)
     })),
   ].slice(0, 40)
 }
 /** 물건이 보이는 때, 방문객 얼굴이 없는 때로 컷을 옮긴다. 얼굴을 피할 수 없으면 people 을 켜서 가린다.
     어느 장면에도 안 보이는 아이템은 뺀다(하나는 남긴다). 뺀 이름을 돌려준다 */
 export function setSpans(plan, views, spans, clips) {
-  const found = i => spans.find(s => s.view === i)
+  // 처음에 '방문객이 보인다'고 한 컷은 다른 때로 옮겼을 때만 가림을 끈다
+  const found = i => spans.find(s => s.view === i), hide = (s, old, start) => s.people === true || (old.people && Math.abs(start - old.start) < 1)
   views.forEach((v, i) => {
     const photo = v.cover == null ? null : plan.cover_photos[v.cover]
     if (!photo || !found(i)?.people) return
@@ -287,10 +288,13 @@ export function setSpans(plan, views, spans, clips) {
     if (!mine.length) return b
     const shots = mine.flatMap(i => {
       const s = found(i), old = b.shots[views[i].shot], length = clips[old.clip - 1].duration
-      if (!views[i].item) return s ? [{ ...old, start: Number(Math.max(s.from, Math.min(old.start, s.to - 4), 0).toFixed(2)), people: s.people === true }] : [old]
+      if (!views[i].item) {
+        const start = s ? Math.max(s.from, Math.min(old.start, s.to - 4), 0) : 0
+        return [s ? { ...old, start: Number(start.toFixed(2)), people: hide(s, old, start) } : old]
+      }
       if (!s) return []
       const start = Math.max(0, Math.min(s.from - 0.1, length - 0.8))
-      return [{ ...old, start: Number(start.toFixed(2)), seconds: Number(Math.max(0.8, Math.min(5, s.to + 0.2 - start, length - start)).toFixed(2)), people: s.people === true }]
+      return [{ ...old, start: Number(start.toFixed(2)), seconds: Number(Math.max(0.8, Math.min(5, s.to + 0.2 - start, length - start)).toFixed(2)), people: hide(s, old, start) }]
     })
     return shots.length ? { ...b, shots } : null
   })

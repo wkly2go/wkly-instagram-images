@@ -159,9 +159,11 @@ test('컷 다시 확인: 아이템은 보이는 때로, 배경은 방문객 얼�
   assert.ok(!views.some(v => v.block != null && v.clip === 4), '달력 카드 뒤는 보지 않는다')
   const n = (clip: number) => views.findIndex(v => v.block != null && v.clip === clip)
   const spans = parseSpans(JSON.stringify({ spans: [{ view: 0, from: 0, to: 1, people: true }, { view: n(7), from: 3, to: 4.2 }, { view: n(5), from: 0.4, to: 2, people: true }, { view: n(3), from: 5, to: 8 }, { view: n(6), from: 0, to: 8, people: true }, { view: 99, from: 1, to: 2 }] }), views.length)!
+  plan.blocks[0].shots[0].people = true // 사람이 보인다고 한 컷: 옮기지 않으면 그대로 가린다
+  spans.push({ view: n(1), from: 0, to: 6, people: false })
   assert.deepEqual(setSpans(plan, views, spans, clips), ['하트 모자'])
   const of = (clip: number) => { const s = plan.blocks.flatMap((b: { shots: { clip: number; start: number; seconds: number; people: boolean }[] }) => b.shots).find((s: { clip: number }) => s.clip === clip); return [s.start, s.seconds, s.people] }
-  assert.deepEqual([of(7), of(5), of(3), of(6), of(1)], [[2.9, 1.5, false], [0.3, 1.9, true], [5, 2, false], [1, 2, true], [1, 2, false]])
+  assert.deepEqual([of(7), of(5), of(3), of(6), of(1)], [[2.9, 1.5, false], [0.3, 1.9, true], [5, 2, false], [1, 2, true], [1, 2, true]])
   assert.deepEqual([plan.cover.photo.people, plan.cover_photos[1].people], [true, false])
 })
 
