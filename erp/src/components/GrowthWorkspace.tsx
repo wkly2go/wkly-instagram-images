@@ -219,7 +219,7 @@ function GrowthDetail({id,channel,onChannelChange,onClose,onChanged,onPlanCandid
   const {api,toast}=useApp(),state=useAsync(()=>api.getGrowth(id),[id],null)
   if(state.loading)return <Modal title="자료 열기" onClose={onClose}><p>불러오는 중…</p></Modal>
   if(!state.data||state.error)return <Modal title="자료 열기" onClose={onClose}><p role="alert">{state.error??'자료가 없습니다.'}</p><Button onClick={state.reload}>다시 확인</Button></Modal>
-  return <GrowthEditor key={state.data.revision} kind={state.data.kind} initial={state.data} channel={channel} onChannelChange={onChannelChange} onClose={onClose} onSaved={row=>{state.setData(row);onChanged()}} onRemoved={()=>{toast("지웠습니다. '지운 자료'에서 되돌릴 수 있습니다.");onChanged();onClose()}} onPlanCandidate={onPlanCandidate}/>
+  return <GrowthEditor key={state.data.revision} kind={state.data.kind} initial={state.data} channel={channel} onChannelChange={onChannelChange} onClose={onClose} onSaved={row=>{state.setData(row);onChanged()}} onRemoved={()=>{toast('드랍했습니다. 일주일 뒤 삭제됩니다.');onChanged();onClose()}} onPlanCandidate={onPlanCandidate}/>
 }
 
 function GrowthEditor({kind,initial,seed,channel,onChannelChange,onClose,onSaved,onRemoved,onPlanCandidate,contactPlanOpen=false,inline=false}:{kind:GrowthKind;initial:GrowthItem|null;seed?:GrowthDraft;onClose:()=>void;onSaved:(row:GrowthItem)=>void;onRemoved?:()=>void;onPlanCandidate?:PlanCandidate;contactPlanOpen?:boolean;inline?:boolean}&ChannelSelection){
@@ -241,7 +241,7 @@ function GrowthEditor({kind,initial,seed,channel,onChannelChange,onClose,onSaved
   // 콘텐츠 글 지우기 (2026-12-23) — 저장된 것 기준 · 서버가 다시 확인
   const keep = initial && kind === 'content' ? textKeepReason(initial) : null
   const removeText = async () => {
-    if (!initial || lock.current || aiBusy || !(await ask(`'${initial.title}' 글을 지울까요? '지운 자료'에서 되돌릴 수 있습니다.`))) return
+    if (!initial || lock.current || aiBusy || !(await ask(`'${initial.title}' 글을 드랍할까요? 일주일 뒤 삭제되고, 그전에는 '드랍한 게시물'에서 되살릴 수 있습니다.`))) return
     lock.current=true;setBusy(true);setError('')
     try { await api.removeText(initial.id);onRemoved?.() }
     catch(e){setError(friendlyError(e))}
@@ -316,7 +316,7 @@ function GrowthEditor({kind,initial,seed,channel,onChannelChange,onClose,onSaved
       {draft.campaign_id&&<Link to={`/ads?tab=studio&id=${draft.campaign_id}`} className="btn btn-outline">연결 광고 캠페인</Link>}
       {linkNeedsRefresh&&<Button kind="outline" disabled={working} onClick={refreshLinked}>연결 자료 다시 확인</Button>}
       <small>저장 버전 {initial.revision}{dirty?' · 저장 후 연결 가능':''}</small>
-      {kind==='content'&&editable&&onRemoved&&(keep?<small>{keep}</small>:<Button kind="outline" size="sm" disabled={working} onClick={()=>void removeText()}>글 지우기</Button>)}
+      {kind==='content'&&editable&&onRemoved&&(keep?<small>{keep}</small>:<Button kind="outline" size="sm" disabled={working} onClick={()=>void removeText()}>드랍</Button>)}
     </div>}
     {editable&&<AiAssist disabled={busy||linkNeedsRefresh} onBusyChange={setAiBusy} onDraftChange={setAiDirty} resultScope={v?.channel??kind} task={kind==='contact'?'classify':'write'} context={kind==='content'?`${v?.channel}\n원본: ${x.original}`:JSON.stringify(x)} onResult={text=>kind==='content'?channelPatch({body:text}):doc({note:appendGrowthNote(x.note,text)})}/>}
   </GrowthEditorPanel>

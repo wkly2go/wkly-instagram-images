@@ -24,6 +24,7 @@ before(async () => {
   create table usage_checks(key text primary key,area text,device text,who text,title text,steps text,expect text,path text,since date,sort int);`)
   await db.exec(await readFile(new URL('../supabase/migrations/20261222160000_content_reviews.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('../supabase/migrations/20261222170000_content_studio.sql', import.meta.url), 'utf8'))
+  await db.exec(await readFile(new URL('../supabase/migrations/20261225010000_studio_versions.sql', import.meta.url), 'utf8'))
   await as(ADMIN, 'select content_review_roles_save($1,$2)', [[MAKER], [LEAD, AI, GONE]])
 })
 after(() => db.close())
@@ -144,4 +145,28 @@ test('밖에서는 아무것도 못 봄', async () => {
     assert.equal((await as(GONE, `select * from ${t}`)).length, 0)
     await assert.rejects(as(null, `select * from ${t}`, [], 'anon'), code('42501'))
   }
+})
+
+test('제작 이전 버전: 고치기 전 모양을 10분에 한 벌씩 40벌까지 · 팀원은 보기만', async () => {
+  const id = randomUUID(), keep = (rev, n, title = '제목') => as(MAKER, "select studio_item_save($1,$2,'interview',$3,'2026-12-21',$4::jsonb)", [id, rev, title, JSON.stringify({ pages: [], n })])
+  const kept = async () => (await as(OTHER, 'select title,doc,saved_by from studio_versions where item_id=$1 order by id', [id])).map(v => v.doc.n)
+  await keep(0, 0)
+  await keep(1, 0, '제목만 고침')
+  assert.deepEqual(await kept(), [])
+  await keep(2, 1)
+  await keep(3, 2)
+  assert.deepEqual(await kept(), [0])
+  assert.equal((await as(OTHER, 'select title from studio_versions where item_id=$1', [id]))[0].title, '제목만 고침')
+  for (let n = 3; n <= 45; n++) {
+    await db.exec("update studio_versions set created_at=now()-interval '11 minutes'")
+    await keep(n + 1, n)
+  }
+  const all = await kept()
+  assert.deepEqual([all.length, all.at(-1), all[0]], [40, 44, 5])
+  await assert.rejects(as(MAKER, 'delete from studio_versions where item_id=$1', [id]), code('42501'))
+  await assert.rejects(as(MAKER, "insert into studio_versions(item_id,title,doc,saved_at) values($1,'x','{}',now())", [id]), code('42501'))
+  assert.equal((await as(GONE, 'select id from studio_versions')).length, 0)
+  await assert.rejects(as(null, 'select id from studio_versions', [], 'anon'), code('42501'))
+  await db.query('delete from studio_items where id=$1', [id])
+  assert.deepEqual(await kept(), [])
 })

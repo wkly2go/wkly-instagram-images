@@ -45,7 +45,7 @@ export function TemplatePick({ week, back }: { week: string; back: string }) {
     if (name && name !== t.name) await run(() => api.updateStudioTemplate(t.id, name), '이름을 바꿨습니다.')
   }
   const remove = async (t: CarouselTemplate) => {
-    if (await ask(`'${t.name}' 템플릿을 지울까요? 이 템플릿으로 이미 만든 콘텐츠는 그대로 있고, '지운 자료'에서 되돌릴 수 있습니다.`)) await run(() => api.removeStudioTemplate(t.id), '템플릿을 지웠습니다.')
+    if (await ask(`'${t.name}' 템플릿을 지울까요? 이 템플릿으로 이미 만든 콘텐츠는 그대로 있고, '드랍한 게시물'에서 되살릴 수 있습니다.`)) await run(() => api.removeStudioTemplate(t.id), '템플릿을 지웠습니다.')
   }
   if (table) return <TemplateTable series={pick.series} name={pick.name} doc={pick.doc} week={week} today={today()} close={() => setTable(false)} done={back} />
   return (

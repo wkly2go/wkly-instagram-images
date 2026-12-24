@@ -2,10 +2,14 @@
 //  - 적기(record): 같은 그리기 코드를 돌리되 그리지 않고 요소 목록으로 받아 적음 → 화면에서 하나씩 고르고 옮길 수 있음
 import type { Pictures } from './pictures'
 import type { Adjust, StudioDoc } from './model'
-import { textOf, type FontKey, type Layer, type Look } from './layers.ts'
+import { textOf, WEIGHTS, type FontKey, type Layer, type Look } from './layers.ts'
+import { ICONS } from './icons.ts'
+import { isPath, trace } from './shapes.ts'
+import { plainTone, toned } from './tone.ts'
 
 export const INK = '#000000', PAPER = '#ffffff', YELLOW = '#ffff00', LIME = '#ccff00', PINK = '#ff3b9d'
-export const FAMILY: Record<FontKey, string> = { noto: "'Noto Studio', 'Pretendard Studio', sans-serif", pre: "'Pretendard Studio', 'Noto Studio', sans-serif", mono: "'Space Mono Studio', 'Noto Studio', 'Pretendard Studio', monospace", jet: "'JetBrains Studio', 'Pretendard Studio', monospace" }
+const own = (name: string) => `'${name} Studio', 'Noto Studio', 'Pretendard Studio', sans-serif`
+export const FAMILY: Record<FontKey, string> = { blackhan: own('BlackHan'), dohyeon: own('DoHyeon'), jua: own('Jua'), myeongjo: own('Myeongjo'), gowun: own('Gowun'), gaegu: own('Gaegu'), pen: own('Pen'), bebas: own('Bebas'), playfair: own('Playfair'), noto: "'Noto Studio', 'Pretendard Studio', sans-serif", pre: "'Pretendard Studio', 'Noto Studio', sans-serif", mono: "'Space Mono Studio', 'Noto Studio', 'Pretendard Studio', monospace", jet: "'JetBrains Studio', 'Pretendard Studio', monospace" }
 
 export let x: CanvasRenderingContext2D
 export let art: Record<string, HTMLImageElement> = {}
@@ -52,6 +56,18 @@ export function loadClassic(): Promise<void> {
     art = Object.fromEntries(names.map((n, i) => [n, imgs[i]]))
   })().catch(e => { ready = null; throw e })
 }
+
+/** 골라 쓰는 글꼴 (모두 OFL · public/studio/fonts/FONT-LICENSES.txt). 그 글꼴을 쓰는 장을 열 때만 받음 */
+const faces = new Map<FontKey, Promise<void>>()
+const more = (f: FontKey) => !['noto', 'pre', 'mono', 'jet'].includes(f)
+export function loadFonts(keys: FontKey[]): Promise<unknown> {
+  return Promise.all([...new Set(keys)].filter(more).map(key => {
+    if (!faces.has(key)) faces.set(key, Promise.all(WEIGHTS[key].map(async w => { document.fonts.add(await new FontFace(FAMILY[key].split("'")[1], `url(/studio/fonts/${key}-${w}.woff2)`, { weight: String(w) }).load()) })).then(() => undefined).catch(e => { faces.delete(key); throw e }))
+    return faces.get(key)
+  }))
+}
+/** 직접 편집한 장에서 쓰는 글꼴 */
+export const fontsIn = (d: StudioDoc): FontKey[] => [...new Set((d.free ?? []).flatMap(p => (p ?? []).flatMap(l => (l.look?.font && more(l.look.font) ? [l.look.font] : []))))]
 
 // ── 도형
 export function save(fn: () => void) { x.save(); fn(); x.restore() }
@@ -127,13 +143,14 @@ export function glass(l: number, t: number, w: number, h: number) {
   x.lineWidth = 1.5; x.strokeStyle = 'rgba(255,255,255,.55)'; x.strokeRect(l + .75, t + .75, w - 1.5, h - 1.5)
 }
 /** 사진: 자리를 꽉 채움. whole 이면 자르지 않고 다 보임(도면) */
-export function photo(slot: string | undefined, l: number, t: number, w: number, h: number, whole = false, r: number | number[] = 0) {
+export function photo(slot: string | undefined, l: number, t: number, w: number, h: number, whole = false, r: number | number[] = 0, more: Pick<Layer, 'mask' | 'tone'> = {}) {
   if (note('photo', l, t, w, h, { slot, ...(whole ? { whole } : {}), ...(r ? { rd: r } : {}) })) return
   const im = slot ? pics[slot] : undefined
-  if (!im) { x.fillStyle = '#d3d5da'; x.beginPath(); x.roundRect(l, t, w, h, r); x.fill(); say('사진', l, t + h / 2 - 28, w, { size: 40, wt: 700, col: '#6b6f78', align: 'center' }); return }
+  const frame = () => { x.beginPath(); if (more.mask === 'oval') x.ellipse(l + w / 2, t + h / 2, w / 2, h / 2, 0, 0, 7); else if (more.mask) trace(x, more.mask, l, t, w, h); else x.roundRect(l, t, w, h, r) }
+  if (!im) { x.fillStyle = '#d3d5da'; frame(); x.fill(); say('사진', l, t + h / 2 - 28, w, { size: Math.min(40, w / 5), wt: 700, col: '#6b6f78', align: 'center' }); return }
   const [zoom, px, py] = moves[slot!] ?? [1, 0.5, 0.5]
   const k = (whole ? Math.min : Math.max)(w / im.width, h / im.height) * zoom
-  save(() => { x.beginPath(); x.roundRect(l, t, w, h, r); x.clip(); if (whole) box(l, t, w, h, PAPER); x.drawImage(im, l + (w - im.width * k) * px, t + (h - im.height * k) * py, im.width * k, im.height * k) })
+  save(() => { frame(); x.clip(); if (whole) box(l, t, w, h, PAPER); x.drawImage(plainTone(more.tone) ? im : toned(im, more.tone!), l + (w - im.width * k) * px, t + (h - im.height * k) * py, im.width * k, im.height * k) })
 }
 
 // ── 글
@@ -205,6 +222,15 @@ export function say(text: string | undefined, l: number, t: number, w: number, o
         p += b.w
       })
     }
+    // 줄마다 까는 바탕 · 밑줄 · 테두리 (글자를 줄이면 함께 줄어듦)
+    const wide = flat.reduce((a, b) => a + b.lead + b.w, 0) - trail, z = size / o.size
+    if (o.bg) { const pad = size * 0.24, tall = size * 1.32; x.fillStyle = o.bg[0]; x.beginPath(); x.roundRect(at - pad, y + (size * ratio - tall) / 2, wide + 2 * pad, tall, Math.min(o.bg[1] * z, tall / 2)); x.fill() }
+    if (o.un) { x.fillStyle = o.col ?? INK; x.fillRect(at, base + size * 0.13, wide, Math.max(2, size * 0.06)) }
+    if (o.out) {
+      let p = at
+      x.lineWidth = o.out[1] * z; x.strokeStyle = o.out[0]; x.lineJoin = 'round'
+      for (const b of flat) { p += b.lead; put(size, b.hot ? o.hotWt ?? wt : wt, font, sp); x.strokeText(b.s, p, base); p += b.w }
+    }
     for (const b of flat) {
       at += b.lead
       put(size, b.hot ? o.hotWt ?? wt : wt, font, sp)
@@ -225,13 +251,15 @@ export const no = (n: number) => String(n).padStart(2, '0')
 function draw(l: Layer, d: StudioDoc, n: number) {
   const { x: a, y: b, w, h } = l, r = l.rd ?? 0, line = l.line ?? 0
   if (l.t === 'text') say(textOf(l, d, n), a, b, w, l.look!)
-  else if (l.t === 'photo') photo(l.slot, a, b, w, h, l.whole, r)
+  else if (l.t === 'photo') photo(l.slot, a, b, w, h, l.whole, r, l)
   else if (l.t === 'art') {
     const p = PARTS[l.name!]
     if (p) { const [pl, pt, pw, ph] = p.box(d, n); x.translate(a, b); x.scale(w / pw, h / ph); x.translate(-pl, -pt); p.draw(d, n) }
     else if (l.name === 'logo') logo(a, b, w, l.fill ?? INK)
     else if (art[l.name!]) stamp(l.name!, a, b, l.fill ?? undefined, w, h)
   }
+  else if (l.t === 'icon') icon(l.name!, a, b, w, h, l.fill ?? INK, line || 2)
+  else if (l.k === 'line') rule(l)
   else if (l.k === 'fade') fade(a, b, w, h, l.stops!, r)
   else if (l.k === 'glass') glass(a, b, w, h)
   else if (l.k === 'bubble') bubble(a, b, w, h, l.tip ?? 0.5, !!l.up, l.fill ?? 'transparent', line, l.ink)
@@ -239,15 +267,36 @@ function draw(l: Layer, d: StudioDoc, n: number) {
   else if (l.k === 'tris') { const k = Math.max(1, l.n ?? 1), one = Math.min(l.cell ?? w, w), step = k > 1 ? (w - one) / (k - 1) : 0; tris(a, b, one, h, step, k, l.fill!, !!line) }
   else {
     x.beginPath()
-    if (l.k === 'oval') x.ellipse(a + w / 2, b + h / 2, Math.max(0, w - line) / 2, Math.max(0, h - line) / 2, 0, 0, 7)
+    if (isPath(l.k)) trace(x, l.k, a + line / 2, b + line / 2, Math.max(0, w - line), Math.max(0, h - line))
+    else if (l.k === 'oval') x.ellipse(a + w / 2, b + h / 2, Math.max(0, w - line) / 2, Math.max(0, h - line) / 2, 0, 0, 7)
     else x.roundRect(a + line / 2, b + line / 2, w - line, h - line, r)
     if (l.fill) { x.fillStyle = l.fill; x.fill() }
-    if (line) { x.lineWidth = line; x.strokeStyle = l.ink ?? INK; x.stroke() }
+    if (line) { x.lineWidth = line; x.strokeStyle = l.ink ?? INK; if (isPath(l.k)) x.lineJoin = 'round'; if (l.dash) x.setLineDash([line * 3, line * 2]); x.stroke() }
   }
+}
+const drawn = new Map<string, Path2D>()
+/** 24×24 칸에 그린 선 아이콘. line 은 그 칸에서의 굵기 */
+export function icon(name: string, l: number, t: number, w: number, h: number, c: string, line = 2) {
+  const d = ICONS[name]?.[1]
+  if (!d) return
+  let p = drawn.get(name)
+  if (!p) { p = new Path2D(); for (const one of d.split('|')) p.addPath(new Path2D(one)); drawn.set(name, p) }
+  save(() => { x.translate(l, t); x.scale(w / 24, h / 24); x.lineWidth = line; x.lineCap = x.lineJoin = 'round'; x.strokeStyle = c; x.stroke(p!) })
+}
+/** 곧은 선: 칸의 가운데를 가로지름. 기울이면 어느 쪽으로든 */
+function rule(l: Layer) {
+  const line = l.line ?? 6, tip = Math.max(14, line * 3.2), y = l.y + l.h / 2, ends = l.tips ?? 0, a = l.x + (ends > 1 ? tip * 0.8 : 0), b = l.x + l.w - (ends ? tip * 0.8 : 0)
+  x.strokeStyle = x.fillStyle = l.ink ?? INK; x.lineWidth = line
+  if (l.dash) x.setLineDash([line * 3, line * 2])
+  x.beginPath(); x.moveTo(a, y); x.lineTo(b, y); x.stroke()
+  const head = (at: number, to: 1 | -1) => { x.beginPath(); x.moveTo(at, y); x.lineTo(at - to * tip, y - tip * 0.62); x.lineTo(at - to * tip, y + tip * 0.62); x.closePath(); x.fill() }
+  if (ends) head(l.x + l.w, 1)
+  if (ends > 1) head(l.x, -1)
 }
 export function drawLayers(list: Layer[], d: StudioDoc, n: number, skip?: string) {
   for (const l of list) if (l.id !== skip) save(() => {
     if (l.r) { const cx = l.x + l.w / 2, cy = l.y + l.h / 2; x.translate(cx, cy); x.rotate(l.r * Math.PI / 180); x.translate(-cx, -cy) }
+    if ((l.fx || l.fy) && l.t !== 'text') { const cx = l.x + l.w / 2, cy = l.y + l.h / 2; x.translate(cx, cy); x.scale(l.fx ? -1 : 1, l.fy ? -1 : 1); x.translate(-cx, -cy) }
     if (l.o != null) x.globalAlpha = l.o
     draw(l, d, n)
   })

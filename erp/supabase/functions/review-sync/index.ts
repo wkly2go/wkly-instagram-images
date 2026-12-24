@@ -1,11 +1,13 @@
 // 콘텐츠 검수함 ↔ 드라이브 (2026-12-22 · 화면 /review · DB 20261222160000_content_reviews)
 //  ① 화면에서 올린 원본 · 수정 요청서 → 드라이브에 새 파일로   ② 드라이브 '올리기'에 새로 놓인 폴더 · 고친 버전 → 검수함으로   ③ 다 쓴 미리보기 사본 지우기
 //  ④ 콘텐츠 제작실에서 올린 원본 사진 → 드라이브 '제작 원본 사진/<제목>' (보관함에는 줄인 작업 사본만 남김 · 20261222170000_content_studio)
+//  ⑤ 드랍한 지 일주일이 지난 게시물 지우기 (2026-12-24 대표 '드랍된 게시물은 별도로 표시하고 일주일지나면 삭제해' · 20261225020000_studio_posts_drops)
+//     제작실이 만든 완성본 · 표지 · 화면에서 올린 폴더만 드라이브 휴지통으로(완전히 지우지 않음). 촬영 원본 · 제작 원본 사진 · 사람이 드라이브에 넣은 폴더는 건드리지 않는다
 //  - 부르는 곳: 10분마다 예약(x-sync-key = GDRIVE_SYNC_KEY) · 화면에서 올리거나 '지금 확인'을 누른 팀원(로그인)
-//  - 드라이브에는 새 폴더 · 새 파일만 만든다(기존 파일을 고치거나 지우지 않음). 보관함(review-files)은 미리보기 사본일 뿐
+//  - ⑤ 말고는 드라이브에 새 폴더 · 새 파일만 만든다(기존 파일을 고치거나 지우지 않음). 보관함(review-files)은 미리보기 사본일 뿐
 //  - verify_jwt false 로 배포 (예약 호출은 로그인이 없음 — 아래에서 직접 확인)
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
-import { byName, captionFile, DROP, fileName, folderName, isMedia, isVersionDir, kindOf, MAX_BYTES, mediaExt, nfc, PHOTOS, requestName, requestText, ROOT, settled, type DriveFile } from './rules.ts'
+import { byName, captionFile, DROP, fileName, folderName, isMedia, isVersionDir, kindOf, MAX_BYTES, mediaExt, nfc, OUTPUT_DIR, outputNames, PHOTOS, requestName, requestText, ROOT, settled, type DriveFile } from './rules.ts'
 
 const URL_ = Deno.env.get('SUPABASE_URL')!
 const sb = createClient(URL_, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } })
@@ -257,6 +259,48 @@ async function sweep(): Promise<number> {
   return paths.length
 }
 
+interface Due { kind: string; id: string; title: string; bucket: string | null; paths: string[]; result: string | null; folder: string | null }
+/** 드라이브 휴지통으로. 이미 없거나 우리 권한이 아니면 그대로 두고 사유만 남김 (그 밖의 오류는 다음 차례에 다시) */
+async function toTrash(token: string, id: string): Promise<string> {
+  const r = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?supportsAllDrives=true&fields=id`, { method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: '{"trashed":true}' })
+  await r.body?.cancel()
+  if (r.ok) return '휴지통'
+  if (r.status === 404 || r.status === 403) return `남김 ${r.status}`
+  throw new Error(`드라이브 휴지통 오류 ${r.status}`)
+}
+/** 편집본 폴더 안의 그 이름 하나만. 같은 이름이 여럿이면 고르지 않음 */
+async function output(token: string, name: string): Promise<string | null> {
+  const q = `(name = '${esc(name)}' or name = '${esc(name.normalize('NFD'))}') and trashed = false`
+  const { files = [] } = await gd<{ files?: { id: string; parents?: string[] }[] }>(token, `files?${new URLSearchParams({ q, fields: 'files(id,parents)', pageSize: '5', ...LIST })}`)
+  if (files.length !== 1 || !files[0].parents?.[0]) return null
+  const dir = await gd<{ name: string }>(token, `files/${files[0].parents[0]}?fields=name&supportsAllDrives=true`)
+  return nfc(dir.name) === OUTPUT_DIR ? files[0].id : null
+}
+/** ⑤ 드랍한 지 일주일이 지난 것 */
+async function purge(token: string, drop: string, late: () => boolean, errors: string[]): Promise<number> {
+  const { data, error } = await sb.rpc('content_drop_due')
+  if (error) throw new Error(error.message)
+  let done = 0
+  for (const x of data as Due[]) {
+    if (late()) break
+    try {
+      const drive: Record<string, string> = {}
+      for (const name of outputNames(x.result) ?? []) { const id = await output(token, name); if (id) drive[id] = await toTrash(token, id) }
+      if (x.folder) {
+        // '올리기' 바로 아래 폴더일 때만
+        const at = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(x.folder)}?fields=parents&supportsAllDrives=true`, { headers: { Authorization: `Bearer ${token}` } })
+        if (!at.ok && at.status !== 404) throw new Error(`드라이브 오류 ${at.status}`)
+        if (at.ok && ((await at.json()) as { parents?: string[] }).parents?.includes(drop)) drive[x.folder] = await toTrash(token, x.folder)
+      }
+      if (x.bucket && x.paths.length) { const { error: e } = await sb.storage.from(x.bucket).remove(x.paths); if (e) throw new Error(e.message) }
+      const { error: e } = await sb.rpc('content_drop_done', { p_kind: x.kind, p_id: x.id, p_detail: { result: x.result, drive } })
+      if (e) throw new Error(e.message)
+      done++
+    } catch (e) { errors.push(`${x.title}: ${msg(e)}`) }
+  }
+  return done
+}
+
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (req.method !== 'POST') return json({ error: 'POST 만 됩니다.' }, 405)
@@ -279,7 +323,8 @@ Deno.serve(async req => {
     const photos = await pushPhotos(token, drop, late, errors)
     const added = await pull(token, drop, late, errors)
     const swept = late() ? 0 : await sweep()
-    return json({ ok: true, sent, photos, added, swept, folder: drop, errors })
+    const purged = late() ? 0 : await purge(token, drop, late, errors)
+    return json({ ok: true, sent, photos, added, swept, purged, folder: drop, errors })
   } catch (e) {
     return json({ error: msg(e), errors }, 500)
   }

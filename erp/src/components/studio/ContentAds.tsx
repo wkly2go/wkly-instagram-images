@@ -5,7 +5,7 @@ import { ArrowLeft, Copy, ExternalLink, Pause, Play, Plus, Trash2 } from 'lucide
 import { approveText } from '../../lib/adAutopilotApi'
 import { friendlyError } from '../../lib/api'
 import { useAction, useApp, useAsync } from '../../lib/app'
-import { filesOf, isVideo, type Review } from '../../lib/contentReview'
+import { canAdvertise, filesOf, isVideo, type Review } from '../../lib/contentReview'
 import { relativeLabel, todayKey } from '../../lib/date'
 import { useRouter } from '../../lib/router'
 import { AD_AREAS, AD_CTAS, adDays, adManagerUrl, draftOf, draftProblem, isInstagram, newDraft, type AdStatus, type ContentAd, type ContentAdDraft } from '../../lib/studio/ads'
@@ -28,7 +28,7 @@ export function ContentAds({ reviews }: { reviews: Review[] }) {
     return () => { live = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api])
-  const ready = reviews.filter(r => r.status === '승인' || r.status === '게시함')
+  const ready = reviews.filter(canAdvertise)
   const make = query.get('new'), of = ready.find(r => r.id === make)
   const id = query.get('ad'), copied = ads.find(a => a.id === query.get('copy'))
   const [wide] = useState(() => window.matchMedia('(min-width: 1000px)').matches)
@@ -80,7 +80,7 @@ function AdView({ ad, review, onBack }: { ad: ContentAd; review: Review | null; 
       bump()
     } catch (e) { toast(friendlyError(e)) }
   }
-  const remove = async () => { if (await ask(`'${name}' 광고를 지울까요? '지운 자료'에서 되돌릴 수 있습니다.`)) if (await run(() => api.removeContentAd(ad.id), '지웠습니다.')) onBack() }
+  const remove = async () => { if (await ask(`'${name}' 광고를 지울까요? '드랍한 게시물'에서 되살릴 수 있습니다.`)) if (await run(() => api.removeContentAd(ad.id), '지웠습니다.')) onBack() }
   const rows: [string, string][] = [
     ['광고 방식', ad.source === '게시물' ? '올린 게시물 그대로' : '새 광고로 만들기'], ['목적', ad.goal === '트래픽' ? '홈페이지 방문' : '많은 사람에게 보이기'],
     ['열 주소', ad.landing_url], ...(ad.source === '새 광고' ? [['제목', ad.headline], ['문구', ad.body]] as [string, string][] : []), ['단추', ad.cta],

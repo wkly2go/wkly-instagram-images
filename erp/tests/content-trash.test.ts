@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { canRemoveVideo, textKeepReason } from '../src/lib/studio/trash.ts'
+import { canRemoveVideo, dropLabel, textKeepReason } from '../src/lib/studio/trash.ts'
 
 const me = { id: 'a', role: 'member' }, admin = { id: 'z', role: 'admin' }
 const now = Date.parse('2026-12-23T01:00:00Z')
@@ -21,4 +21,12 @@ test('글: 발행 기록과 캠페인 연결은 이유를 알려 줌', () => {
   assert.match(textKeepReason(g('작성 중', { publication_url: 'https://example.com' }))!, /기록/)
   assert.match(textKeepReason(g('작성 중', {}, 'c'))!, /미연결/)
   assert.equal(textKeepReason({ status: '작성 중', campaign_id: null, document: {} }), null)
+})
+
+test('삭제 예정일은 한국 날짜로', () => {
+  const at = Date.parse('2026-12-24T14:00:00Z') // 한국 23시
+  assert.equal(dropLabel('2026-12-31T14:00:00Z', at), '12월 31일 삭제 (7일 남음)')
+  assert.equal(dropLabel('2026-12-24T16:00:00Z', at), '12월 25일 삭제 (1일 남음)')
+  assert.equal(dropLabel('2026-12-24T14:30:00Z', at), '12월 24일 삭제 (오늘)')
+  assert.equal(dropLabel('2026-12-24T13:00:00Z', at), '곧 삭제')
 })
