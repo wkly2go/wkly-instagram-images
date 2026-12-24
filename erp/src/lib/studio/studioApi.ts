@@ -5,7 +5,8 @@ import type { SpendResult } from '../adAutopilotApi'
 import { adDays } from './ads'
 import type { ContentAd, ContentAdDraft } from './ads'
 import { demoTrash } from './trashApi'
-import { emptyDoc, weekOf, type SeriesKey, type StudioItem, type StudioPhoto } from './model'
+import type { Layer } from './layers'
+import { emptyDoc, weekOf, type Adjust, type SeriesKey, type StudioDoc, type StudioItem, type StudioPhoto } from './model'
 
 export type StudioRow = Omit<StudioItem, 'created_at' | 'updated_by'>
 /** 고치는 동안 서버가 남긴 이전 모양 */
@@ -13,6 +14,8 @@ export interface StudioVersion { id: number; title: string; doc: StudioItem['doc
 export type StudioSave = Pick<StudioItem, 'id' | 'revision' | 'series' | 'title' | 'week' | 'doc'>
 export interface StudioApi {
   studioWeek(week: string): Promise<StudioRow[]>
+  /** 제안서 목록: 최근에 고친 것부터. doc 에는 표지 장만 들어 있음(가볍게) */
+  studioProposals(): Promise<StudioRow[]>
   studioItem(id: string): Promise<StudioRow | null>
   /** 이 검수 항목을 만든 제작 항목 */
   studioOfReview(review: string): Promise<string | null>
@@ -48,6 +51,8 @@ const COLS = 'id,series,title,week,doc,revision,review_id,created_by,updated_at'
 const AD_COLS = 'id,review_id,source,goal,landing_url,headline,body,cta,area,gender,age_min,age_max,start_date,end_date,daily_budget,status,note,error,meta_campaign_id,meta_ad_id,stats,stats_at,created_by,updated_at'
 const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }
 
+const coverDoc = (d: Pick<StudioDoc, 'pages' | 'free' | 'info' | 'photos' | 'adjust'>): StudioDoc => ({ classic: true, size: 'a4', lead: '', caption: null, pages: d.pages.slice(0, 1), free: d.free?.slice(0, 1), info: d.info, photos: d.photos, adjust: d.adjust })
+
 export function createSupabaseStudioApi(sb: SupabaseClient): StudioApi {
   const ok = <T>(r: { data: T; error: { message: string } | null }): T => { if (r.error) throw new ApiError(r.error.message); return r.data }
   const call = async (action: string, id?: string, total?: number): Promise<{ updated?: number } & SpendResult> => {
@@ -60,7 +65,11 @@ export function createSupabaseStudioApi(sb: SupabaseClient): StudioApi {
     return data
   }
   return {
-    async studioWeek(week) { return (ok(await sb.from('studio_items').select(COLS).eq('week', week).is('removed_at', null).order('created_at')) ?? []) as unknown as StudioRow[] },
+    async studioWeek(week) { return (ok(await sb.from('studio_items').select(COLS).eq('week', week).neq('series', 'proposal').is('removed_at', null).order('created_at')) ?? []) as unknown as StudioRow[] },
+    async studioProposals() {
+      const rows = (ok(await sb.from('studio_items').select('id,series,title,week,revision,review_id,created_by,updated_at,cover:doc->pages->0,free:doc->free->0,info:doc->info,photos:doc->photos,adjust:doc->adjust').eq('series', 'proposal').is('removed_at', null).order('updated_at', { ascending: false }).limit(200)) ?? []) as unknown as (Omit<StudioRow, 'doc'> & { cover: string[]; free: Layer[] | null; info: string[]; photos: Record<string, string>; adjust: Record<string, Adjust> })[]
+      return rows.map(({ cover, free, info, photos, adjust, ...r }) => ({ ...r, doc: coverDoc({ pages: [cover], free: [free], info, photos, adjust }) }))
+    },
     async studioItem(id) { return ok(await sb.from('studio_items').select(COLS).eq('id', id).is('removed_at', null).maybeSingle()) as unknown as StudioRow | null },
     async studioOfReview(review) { return (ok(await sb.from('studio_items').select('id').eq('review_id', review).is('removed_at', null).maybeSingle()) as { id: string } | null)?.id ?? null },
     async saveStudio(x) { return ok(await sb.rpc('studio_item_save', { p_id: x.id, p_revision: x.revision, p_series: x.series, p_title: x.title, p_week: x.week, p_doc: x.doc })) as number },
@@ -116,7 +125,8 @@ export function createDemoStudioApi(me: () => { id: string; role: string }): Stu
   const patch = (id: string, v: Partial<ContentAd>) => { Object.assign(ad(id), v, { updated_at: now() }) }
   const admin = () => { if (me().role !== 'admin') throw new ApiError('관리자만 할 수 있습니다.') }
   return {
-    async studioWeek(week) { return structuredClone(all().filter(x => x.week === week)) },
+    async studioWeek(week) { return structuredClone(all().filter(x => x.week === week && x.series !== 'proposal')) },
+    async studioProposals() { return structuredClone(all().filter(x => x.series === 'proposal').map(x => ({ ...x, doc: coverDoc(x.doc) })).sort((a, b) => b.updated_at.localeCompare(a.updated_at))) },
     async studioItem(id) { return structuredClone(all().find(x => x.id === id) ?? null) },
     async studioOfReview(review) { return all().find(x => x.review_id === review)?.id ?? null },
     async saveStudio(x) {

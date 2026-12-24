@@ -49,6 +49,18 @@
 .st-photo summary { cursor: pointer; color: var(--tx-title); }
 .st-photo details label { margin-top: 6px; }
 .st-photo input[type='range'] { width: 100%; accent-color: var(--v9-ink); }
+.st-photo .ce-tools { display: flex; gap: 4px; }
+/* 제안서: 글자 색 · 색상 칸 (2026-12-24) */
+.dk-tints { padding-bottom: 12px; border-bottom: 1px solid var(--fx-stroke); }
+.dk-tints summary { cursor: pointer; color: var(--tx-title); }
+.dk-tints > div { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.dk-tints .btn { align-self: flex-start; }
+.dk-color { display: grid; grid-template-columns: 32px minmax(0, 1fr) 96px; gap: 8px; align-items: center; color: var(--tx-sub); }
+.dk-color.bare { grid-template-columns: 32px 96px; }
+.dk-color > span { overflow-wrap: break-word; }
+.dk-panel .dk-color input[type='color'] { width: 32px; height: 32px; padding: 2px; border: 1px solid var(--fx-stroke-strong); border-radius: 3px; background: var(--nm-face); cursor: pointer; }
+.dk-color .input { min-width: 0; font-variant-numeric: tabular-nums; }
+.dk-color > .rv-spot { grid-column: 2 / -1; justify-self: end; }
 .st-film, .st-foot { padding-top: 12px; border-top: 1px solid var(--fx-stroke); }
 .st-film { display: flex; flex-direction: column; gap: 8px; }
 .st-film video { width: 100%; max-height: 420px; background: var(--nm-flat); }
@@ -149,9 +161,16 @@
 .ce-photos button { width: 100%; aspect-ratio: 1; padding: 0; display: block; overflow: hidden; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-flat); cursor: pointer; }
 .ce-photos img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
+/* 제안서 (2026-12-24) — 한 장 1528 × 1080 */
+.st-decks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 12px; margin: 0; padding: 0; list-style: none; }
+.st-decks li { display: flex; min-width: 0; }
+.st-deck { width: 100%; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.st-decks canvas { width: 100%; height: auto; display: block; }
+.st-deck canvas { border: 1px solid var(--fx-stroke); }
 .ce-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 
 @container rv (max-width: 1000px) {
+  .st-decks { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .st-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .st-tgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .st-pick-two { grid-template-columns: minmax(0, 1fr) minmax(0, 340px); }
@@ -174,6 +193,7 @@
   .st-canvas canvas { max-height: 52vh; }
   .st-pages, .st-pages.many { order: -1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
   .st-pages.many { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .st-decks { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 8px; }
   .st-ads.has-pick .rv-list { display: none; }
 }
 @media (pointer: coarse) { .ce-tool { width: 44px; height: 44px; } .ce-dot::after, .ce-turn::after { inset: -14px; } .ce-colors button:not(.ce-none), .ce-any { width: 36px; height: 36px; } }

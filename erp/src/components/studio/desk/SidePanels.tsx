@@ -8,7 +8,7 @@ import { art } from '../../../lib/studio/brush'
 import { newSlot } from '../../../lib/studio/classicModel'
 import { findIcons, iconName } from '../../../lib/studio/icons'
 import { NEW, patch, reorder, sizeOf, type Layer, type ShapeKind } from '../../../lib/studio/layers'
-import { ART_ADD, artName, layerName, SHAPE_ADD, shapeName } from '../../../lib/studio/names'
+import { ART_ADD, artName, DECK_ART, layerName, SHAPE_ADD, shapeName } from '../../../lib/studio/names'
 import type { StudioDoc, StudioPhoto } from '../../../lib/studio/model'
 import { PHOTO_ACCEPT } from '../../../lib/studio/pictures'
 import { PATHS } from '../../../lib/studio/shapes'
@@ -72,12 +72,12 @@ function Thumb({ photo }: { photo: StudioPhoto }) {
 }
 
 export function TextPanel({ doc, off, onAdd }: { doc: StudioDoc; off: boolean; onAdd: (list: Layer[]) => void }) {
-  const { w: W, h: H } = sizeOf(doc), make = (key: string) => placed(textSet(key), W, H)
+  const { w: W, h: H } = sizeOf(doc), make = (key: string) => placed(textSet(key), W, H), deck = doc.size === 'a4', font = deck ? 'deck' : 'noto'
   return <>
-    <Button kind="primary" size="sm" disabled={off} onClick={() => onAdd([NEW.text(W, H, true)])}>제목 넣기</Button>
-    <Button kind="outline" size="sm" disabled={off} onClick={() => onAdd([NEW.text(W, H)])}>본문 넣기</Button>
-    <h3>글 묶음</h3>
-    <ul className="dk-sets">{TEXT_SETS.map(s => <li key={s.key}><Put name label={s.name} off={off} carry={() => ({ kind: 'layers', make: () => make(s.key) })} onAdd={() => onAdd(make(s.key))}><Mini w={250} h={84} list={s.make()} /></Put></li>)}</ul>
+    <Button kind="primary" size="sm" disabled={off} onClick={() => onAdd([NEW.text(W, H, true, font)])}>제목 넣기</Button>
+    <Button kind="outline" size="sm" disabled={off} onClick={() => onAdd([NEW.text(W, H, false, font)])}>본문 넣기</Button>
+    {!deck && <><h3>글 묶음</h3>
+    <ul className="dk-sets">{TEXT_SETS.map(s => <li key={s.key}><Put name label={s.name} off={off} carry={() => ({ kind: 'layers', make: () => make(s.key) })} onAdd={() => onAdd(make(s.key))}><Mini w={250} h={84} list={s.make()} /></Put></li>)}</ul></>}
   </>
 }
 
@@ -100,8 +100,8 @@ export function PartPanel({ doc, layers, off, used, onAdd, onChange }: { doc: St
     {!icons.length && <span className="rv-sub">맞는 아이콘이 없습니다. 다른 말로 찾아 보세요.</span>}
     <ul className="dk-shapes">{some.map(n => <li key={n}>{put(iconName(n), () => [NEW.icon(n, W, H)], <Mini w={52} h={52} pad={12} list={[{ id: 'i', t: 'icon', name: n, x: 0, y: 0, w: 24, h: 24, fill: '#333842', line: 2 }]} />)}</li>)}</ul>
     {some.length < icons.length && <Button kind="outline" size="sm" onClick={() => setAll(true)}>아이콘 {icons.length}개 모두 보기</Button>}
-    <h3>더위클리 로고와 글자</h3>
-    <ul className="dk-shapes two">{ART_ADD.map(n => <li key={n}>{put(artName(n), () => [wordmark(n)], <Mini w={112} h={60} list={[wordmark(n)]} />)}</li>)}</ul>
+    <h3>{doc.size === 'a4' ? '로고' : '더위클리 로고와 글자'}</h3>
+    <ul className="dk-shapes two">{(doc.size === 'a4' ? DECK_ART : ART_ADD).map(n => <li key={n}>{put(artName(n), () => [wordmark(n)], <Mini w={112} h={60} list={[wordmark(n)]} />)}</li>)}</ul>
   </>
 }
 

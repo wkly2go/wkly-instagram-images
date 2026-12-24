@@ -2,6 +2,7 @@
 //  - 적기(record): 같은 그리기 코드를 돌리되 그리지 않고 요소 목록으로 받아 적음 → 화면에서 하나씩 고르고 옮길 수 있음
 import type { Pictures } from './pictures'
 import type { Adjust, StudioDoc } from './model'
+import { tintOf, type Tint } from './proposalModel.ts'
 import { textOf, WEIGHTS, type FontKey, type Layer, type Look } from './layers.ts'
 import { ICONS } from './icons.ts'
 import { isPath, trace } from './shapes.ts'
@@ -9,7 +10,7 @@ import { plainTone, toned } from './tone.ts'
 
 export const INK = '#000000', PAPER = '#ffffff', YELLOW = '#ffff00', LIME = '#ccff00', PINK = '#ff3b9d'
 const own = (name: string) => `'${name} Studio', 'Noto Studio', 'Pretendard Studio', sans-serif`
-export const FAMILY: Record<FontKey, string> = { blackhan: own('BlackHan'), dohyeon: own('DoHyeon'), jua: own('Jua'), myeongjo: own('Myeongjo'), gowun: own('Gowun'), gaegu: own('Gaegu'), pen: own('Pen'), bebas: own('Bebas'), playfair: own('Playfair'), noto: "'Noto Studio', 'Pretendard Studio', sans-serif", pre: "'Pretendard Studio', 'Noto Studio', sans-serif", mono: "'Space Mono Studio', 'Noto Studio', 'Pretendard Studio', monospace", jet: "'JetBrains Studio', 'Pretendard Studio', monospace" }
+export const FAMILY: Record<FontKey, string> = { blackhan: own('BlackHan'), dohyeon: own('DoHyeon'), jua: own('Jua'), myeongjo: own('Myeongjo'), gowun: own('Gowun'), gaegu: own('Gaegu'), pen: own('Pen'), bebas: own('Bebas'), playfair: own('Playfair'), noto: "'Noto Studio', 'Pretendard Studio', sans-serif", pre: "'Pretendard Studio', 'Noto Studio', sans-serif", mono: "'Space Mono Studio', 'Noto Studio', 'Pretendard Studio', monospace", jet: "'JetBrains Studio', 'Pretendard Studio', monospace", deck: "'Pretendard Deck', 'Pretendard Studio', sans-serif", abo: "'Aboreto Studio', 'Pretendard Deck', 'Pretendard Studio', sans-serif", serif: "'Oranienbaum Studio', 'Pretendard Deck', serif" }
 
 export let x: CanvasRenderingContext2D
 export let art: Record<string, HTMLImageElement> = {}
@@ -21,21 +22,26 @@ export function using(ctx: CanvasRenderingContext2D, photos: Pictures, adjust: R
 }
 
 // ── 받아 적기
-let notes: Layer[] | null = null, bundle: string | undefined
+let notes: Layer[] | null = null, bundle: string | undefined, hue: Tint | undefined, cell = false
 export function record(fn: () => void): Layer[] {
   const out: Layer[] = notes = []
   using(document.createElement('canvas').getContext('2d')!, {}, {}, () => { try { fn() } finally { notes = null; bundle = undefined } })
   return out
 }
+/** 지금 받아 적는 중인지. 장 번호를 글자 대신 {{p}} 로 남길 때 씀 */
+export const noting = () => !!notes
 /** 적는 중이면 요소로 적고 true. 지금의 기울기 · 투명도도 함께 */
 function note(t: Layer['t'], l: number, y: number, w: number, h: number, more: Partial<Layer>): boolean {
   if (!notes) return false
   const m = x.getTransform(), r = Math.atan2(m.b, m.a) * 180 / Math.PI, c = m.transformPoint({ x: l + w / 2, y: y + h / 2 }), at = (v: number) => Math.round(v * 100) / 100
-  notes.push({ id: `a${notes.length}`, t, x: at(c.x - w / 2), y: at(c.y - h / 2), w: at(w), h: at(h), ...(Math.abs(r) > 0.01 ? { r: at(r) } : {}), ...(x.globalAlpha < 1 ? { o: at(x.globalAlpha) } : {}), ...(bundle ? { g: bundle } : {}), ...more })
+  notes.push({ id: `a${notes.length}`, t, x: at(c.x - w / 2), y: at(c.y - h / 2), w: at(w), h: at(h), ...(Math.abs(r) > 0.01 ? { r: at(r) } : {}), ...(x.globalAlpha < 1 ? { o: at(x.globalAlpha) } : {}), ...(bundle ? { g: bundle } : {}), ...(hue ? { tint: hue } : {}), ...(cell ? { auto: true } : {}), ...more })
   return true
 }
 /** 함께 움직일 것 묶기 */
 export function together(fn: () => void) { const was = bundle; bundle ??= notes ? `g${notes.length}` : undefined; fn(); bundle = was }
+/** 제안서: 색을 바꿀 수 있는 글 · 저절로 놓이는 사진이라고 함께 적음 */
+export function hued(t: Tint, fn: () => void) { const was = hue; hue = t; fn(); hue = was }
+export function celled(fn: () => void) { cell = true; fn(); cell = false }
 /** 장 수 · 지도처럼 자료에서 그리는 조각 (classic.ts 가 채움) */
 export const PARTS: Record<string, { box: (d: StudioDoc, n: number) => [number, number, number, number]; draw: (d: StudioDoc, n: number) => void }> = {}
 export function part(name: string, d: StudioDoc, n: number) { const p = PARTS[name]; if (!note('art', ...p.box(d, n), { name })) p.draw(d, n) }
@@ -57,9 +63,25 @@ export function loadClassic(): Promise<void> {
   })().catch(e => { ready = null; throw e })
 }
 
+/** 제안서에만 쓰는 글꼴과 회사 로고 (proposal.ts) */
+let deck: Promise<void> | null = null
+export function loadDeck(): Promise<void> {
+  return deck ??= (async () => {
+    const at = '/studio/proposal/', names = ['arterior', 'arterior-wkly']
+    const face = async (family: string, file: string, weight: number | string) => { document.fonts.add(await new FontFace(family, `url(${file})`, { weight: String(weight) }).load()) }
+    const [imgs] = await Promise.all([
+      Promise.all(names.map(n => image(`${at}${n}.webp`))), loadClassic(),
+      ...([[300, `${at}Pretendard-Light`], [400, '/fonts/board/Pretendard-Regular'], [600, `${at}Pretendard-SemiBold`], [700, '/fonts/board/Pretendard-Bold']] as const).map(([w, f]) => face('Pretendard Deck', `${f}.woff2`, w)),
+      // 굵기를 넓게 적어 두어야 브라우저가 억지로 굵게 그리지 않음
+      face('Aboreto Studio', `${at}aboreto-400.woff2`, '100 900'),
+      face('Oranienbaum Studio', `${at}oranienbaum-400.woff2`, 400),
+    ])
+    art = { ...art, ...Object.fromEntries(names.map((n, i) => [n, imgs[i]])) }
+  })().catch(e => { deck = null; throw e })
+}
 /** 골라 쓰는 글꼴 (모두 OFL · public/studio/fonts/FONT-LICENSES.txt). 그 글꼴을 쓰는 장을 열 때만 받음 */
 const faces = new Map<FontKey, Promise<void>>()
-const more = (f: FontKey) => !['noto', 'pre', 'mono', 'jet'].includes(f)
+const more = (f: FontKey) => !['noto', 'pre', 'mono', 'jet', 'deck', 'abo', 'serif'].includes(f)
 export function loadFonts(keys: FontKey[]): Promise<unknown> {
   return Promise.all([...new Set(keys)].filter(more).map(key => {
     if (!faces.has(key)) faces.set(key, Promise.all(WEIGHTS[key].map(async w => { document.fonts.add(await new FontFace(FAMILY[key].split("'")[1], `url(/studio/fonts/${key}-${w}.woff2)`, { weight: String(w) }).load()) })).then(() => undefined).catch(e => { faces.delete(key); throw e }))
@@ -71,8 +93,8 @@ export const fontsIn = (d: StudioDoc): FontKey[] => [...new Set((d.free ?? []).f
 
 // ── 도형
 export function save(fn: () => void) { x.save(); fn(); x.restore() }
-export function box(l: number, t: number, w: number, h: number, c: string) {
-  if (note('shape', l, t, w, h, { k: 'box', fill: c, ...(w >= 1080 && h > 1000 ? { lock: true } : {}) })) return
+export function box(l: number, t: number, w: number, h: number, c: string, lock = w >= 1080 && h > 1000) {
+  if (note('shape', l, t, w, h, { k: 'box', fill: c, ...(lock ? { lock: true } : {}) })) return
   x.fillStyle = c; x.fillRect(l, t, w, h)
 }
 /** 테 있는 판. out: 테가 상자 바깥에 */
@@ -84,9 +106,9 @@ export function plate(l: number, t: number, w: number, h: number, c: string | nu
   if (c) { x.fillStyle = c; x.fill() }
   x.lineWidth = line; x.strokeStyle = INK; x.stroke()
 }
-export function fade(l: number, t: number, w: number, h: number, stops: [number, string][], r: number | number[] = 0) {
-  if (note('shape', l, t, w, h, { k: 'fade', stops, lock: true, ...(r ? { rd: r } : {}) })) return
-  const g = x.createLinearGradient(0, t, 0, t + h)
+export function fade(l: number, t: number, w: number, h: number, stops: [number, string][], r: number | number[] = 0, side = false) {
+  if (note('shape', l, t, w, h, { k: 'fade', stops, lock: true, ...(side ? { side } : {}), ...(r ? { rd: r } : {}) })) return
+  const g = side ? x.createLinearGradient(l, 0, l + w, 0) : x.createLinearGradient(0, t, 0, t + h)
   for (const [at, c] of stops) g.addColorStop(at, c)
   x.beginPath(); x.roundRect(l, t, w, h, r)
   x.fillStyle = g; x.fill()
@@ -143,14 +165,14 @@ export function glass(l: number, t: number, w: number, h: number) {
   x.lineWidth = 1.5; x.strokeStyle = 'rgba(255,255,255,.55)'; x.strokeRect(l + .75, t + .75, w - 1.5, h - 1.5)
 }
 /** 사진: 자리를 꽉 채움. whole 이면 자르지 않고 다 보임(도면) */
-export function photo(slot: string | undefined, l: number, t: number, w: number, h: number, whole = false, r: number | number[] = 0, more: Pick<Layer, 'mask' | 'tone'> = {}) {
-  if (note('photo', l, t, w, h, { slot, ...(whole ? { whole } : {}), ...(r ? { rd: r } : {}) })) return
+export function photo(slot: string | undefined, l: number, t: number, w: number, h: number, whole = false, r: number | number[] = 0, more: Pick<Layer, 'mask' | 'tone' | 'mul'> = {}) {
+  if (note('photo', l, t, w, h, { slot, ...(whole ? { whole } : {}), ...(more.mul ? { mul: true } : {}), ...(r ? { rd: r } : {}) })) return
   const im = slot ? pics[slot] : undefined
   const frame = () => { x.beginPath(); if (more.mask === 'oval') x.ellipse(l + w / 2, t + h / 2, w / 2, h / 2, 0, 0, 7); else if (more.mask) trace(x, more.mask, l, t, w, h); else x.roundRect(l, t, w, h, r) }
-  if (!im) { x.fillStyle = '#d3d5da'; frame(); x.fill(); say('사진', l, t + h / 2 - 28, w, { size: Math.min(40, w / 5), wt: 700, col: '#6b6f78', align: 'center' }); return }
+  if (!im) { x.fillStyle = '#d3d5da'; frame(); x.fill(); if (w < 1400) say('사진', l, t + h / 2 - 28, w, { size: Math.min(40, w / 5), wt: 700, col: '#6b6f78', align: 'center' }); return }
   const [zoom, px, py] = moves[slot!] ?? [1, 0.5, 0.5]
   const k = (whole ? Math.min : Math.max)(w / im.width, h / im.height) * zoom
-  save(() => { frame(); x.clip(); if (whole) box(l, t, w, h, PAPER); x.drawImage(plainTone(more.tone) ? im : toned(im, more.tone!), l + (w - im.width * k) * px, t + (h - im.height * k) * py, im.width * k, im.height * k) })
+  save(() => { frame(); x.clip(); if (more.mul) x.globalCompositeOperation = 'multiply'; else if (whole) box(l, t, w, h, PAPER); x.drawImage(plainTone(more.tone) ? im : toned(im, more.tone!), l + (w - im.width * k) * px, t + (h - im.height * k) * py, im.width * k, im.height * k) })
 }
 
 // ── 글
@@ -193,15 +215,19 @@ function layout(text: string, w: number, size: number, o: Look): { rows: Row[]; 
   }
   return { rows, wide, space }
 }
-/** 글 넣기. t 는 첫 줄 칸의 위. 쓴 높이를 돌려줌 */
-export function say(text: string | undefined, l: number, t: number, w: number, o: Look, dry = false): number {
-  if (!text?.trim()) return 0
-  const wt = o.wt ?? 700, font = o.font ?? 'noto', sp = o.sp ?? -0.03, ratio = (o.lh ?? o.size * 1.45) / o.size
+/** 칸에 들어가는 글자 크기를 찾음 */
+function fitIn(text: string, w: number, o: Look) {
+  const ratio = (o.lh ?? o.size * 1.45) / o.size
   let size = o.size, got = layout(text, w, size, o)
   const tall = () => got.rows.length * size * ratio + got.rows.reduce((a, r) => a + r.gap, 0) * size / o.size
   // 낱말이 칸보다 넓거나, 줄이 많거나, 칸을 넘으면 글자를 줄임. 낱말 가운데를 자르지 않음
   while (size > 9 && (got.wide || got.rows.length > (o.rows ?? 99) || tall() > (o.fit ?? 1e9) + 1)) { size -= Math.max(0.5, size * 0.015); got = layout(text, w, size, o) }
-  const total = tall()
+  return { size, got, ratio, total: tall() }
+}
+/** 글 넣기. t 는 첫 줄 칸의 위. 쓴 높이를 돌려줌 */
+export function say(text: string | undefined, l: number, t: number, w: number, o: Look, dry = false): number {
+  if (!text?.trim()) return 0
+  const wt = o.wt ?? 700, font = o.font ?? 'noto', sp = o.sp ?? -0.03, { size, got, ratio, total } = fitIn(text, w, o)
   if (dry) return total
   if (note('text', l, t, w, o.fit ?? total, { s: text, look: { ...o, ...(x.shadowBlur ? { sh: [String(x.shadowColor), x.shadowBlur] } : {}) } })) return total
   if (o.sh) { x.shadowColor = o.sh[0]; x.shadowBlur = o.sh[1] }
@@ -213,6 +239,9 @@ export function say(text: string | undefined, l: number, t: number, w: number, o
     const trail = size * sp // 마지막 글자 뒤 자간은 빼고 맞춤
     let at = o.align === 'center' ? l + (w - row.w + trail) / 2 : o.align === 'right' ? l + w - row.w + trail : l
     const space = o.justify && !row.last && row.words.length > 1 ? got.space + (w - row.w) / (row.words.length - 1) : got.space
+    if (o.chip) { const pad = o.chip[1]; box(at - pad, y, row.w - trail + 2 * pad, size * ratio, o.chip[0]) }
+    let ink: string | CanvasGradient = o.col ?? INK
+    if (o.col2) { ink = x.createLinearGradient(at, 0, at + row.w, 0); ink.addColorStop(0, o.col ?? INK); ink.addColorStop(1, o.col2) }
     const flat = row.words.flatMap((bits, i) => bits.map((b, j) => ({ ...b, lead: i && !j ? space : 0 })))
     if (o.mark) {
       let p = at
@@ -234,7 +263,7 @@ export function say(text: string | undefined, l: number, t: number, w: number, o
     for (const b of flat) {
       at += b.lead
       put(size, b.hot ? o.hotWt ?? wt : wt, font, sp)
-      x.fillStyle = b.hot ? o.hotCol ?? o.col ?? INK : o.col ?? INK
+      x.fillStyle = b.hot ? o.hotCol ?? ink : ink
       x.fillText(b.s, at, base)
       at += b.w
     }
@@ -248,7 +277,10 @@ export const no = (n: number) => String(n).padStart(2, '0')
 
 
 // ── 요소 그리기 (직접 편집한 장)
-function draw(l: Layer, d: StudioDoc, n: number) {
+/** 색을 따로 고를 수 있는 요소에 지금 색을 입힘 */
+export const tinted = (l: Layer, d: StudioDoc, n: number): Layer => { if (!l.tint) return l; const c = tintOf(d, n, l.tint); return l.t === 'text' ? { ...l, look: { ...l.look!, col: c } } : { ...l, fill: c } }
+function draw(was: Layer, d: StudioDoc, n: number) {
+  const l = tinted(was, d, n)
   const { x: a, y: b, w, h } = l, r = l.rd ?? 0, line = l.line ?? 0
   if (l.t === 'text') say(textOf(l, d, n), a, b, w, l.look!)
   else if (l.t === 'photo') photo(l.slot, a, b, w, h, l.whole, r, l)
@@ -260,7 +292,7 @@ function draw(l: Layer, d: StudioDoc, n: number) {
   }
   else if (l.t === 'icon') icon(l.name!, a, b, w, h, l.fill ?? INK, line || 2)
   else if (l.k === 'line') rule(l)
-  else if (l.k === 'fade') fade(a, b, w, h, l.stops!, r)
+  else if (l.k === 'fade') fade(a, b, w, h, l.stops!, r, l.side)
   else if (l.k === 'glass') glass(a, b, w, h)
   else if (l.k === 'bubble') bubble(a, b, w, h, l.tip ?? 0.5, !!l.up, l.fill ?? 'transparent', line, l.ink)
   else if (l.k === 'check') { if (Math.abs(h - 2 * l.cell!) > 0.5) { x.beginPath(); x.rect(a, b, w, h); x.clip() } for (let y = 0; y < h - 0.5; y += 2 * l.cell!) checker(a, b + y, w, l.cell!, l.fill!, l.fill2 ?? null) }
@@ -301,9 +333,18 @@ export function drawLayers(list: Layer[], d: StudioDoc, n: number, skip?: string
     draw(l, d, n)
   })
 }
+/** 칸보다 글이 길어 글자가 줄었으면 [원래 크기, 줄어든 크기] */
+export function shrunk(l: Layer, d: StudioDoc, n: number): [number, number] | null {
+  const s = l.t === 'text' ? textOf(l, d, n) : ''
+  if (!s.trim()) return null
+  let size = 0
+  using(x ?? document.createElement('canvas').getContext('2d')!, {}, {}, () => { size = fitIn(s, l.w, l.look!).size })
+  return size < l.look!.size - 0.01 ? [l.look!.size, size] : null
+}
 /** 글의 실제 높이 (글 상자는 높이를 적어 두지 않고 글에 맞춤) */
 export function textHeight(l: Layer, d: StudioDoc, n: number): number {
   let h = 0
   using(x ?? document.createElement('canvas').getContext('2d')!, {}, {}, () => { h = say(textOf(l, d, n) || '가', l.x, l.y, l.w, l.look!, true) })
-  return l.look!.fit ? Math.max(l.look!.fit, h) : h
+  // 제안서는 글 칸을 넉넉히 잡아 두어, 고른 테는 실제 글 높이로
+  return l.look!.fit && (l.look!.mid || d.size !== 'a4') ? Math.max(l.look!.fit, h) : h
 }

@@ -17,10 +17,11 @@ import './Studio.css'
 const Texts = lazy(() => import('../GrowthWorkspace').then(m => ({ default: () => <m.GrowthWorkspace kind="content" embedded /> })))
 const Interviews = lazy(() => import('./InterviewDesk').then(m => ({ default: m.InterviewDesk })))
 const InterviewEdit = lazy(() => import('./InterviewEditor').then(m => ({ default: m.InterviewEditor })))
+const Proposals = lazy(() => import('./ProposalDesk').then(m => ({ default: m.ProposalDesk })))
 const Videos = lazy(() => import('../VideoEdits').then(m => ({ default: m.VideoEdits })))
 const Reel = lazy(() => import('./ReelEditor').then(m => ({ default: m.ReelEditor })))
-type Kind = 'carousel' | 'six' | 'text' | 'interview' | 'video'
-const REST: { key: Kind; label: string }[] = [{ key: 'carousel', label: '캐러셀' }, { key: 'text', label: '글' }, { key: 'interview', label: '인터뷰 기사' }, { key: 'video', label: '촬영 영상 편집' }]
+type Kind = 'carousel' | 'six' | 'text' | 'interview' | 'video' | 'proposal'
+const REST: { key: Kind; label: string }[] = [{ key: 'carousel', label: '캐러셀' }, { key: 'text', label: '글' }, { key: 'interview', label: '인터뷰 기사' }, { key: 'video', label: '촬영 영상 편집' }, { key: 'proposal', label: '제안서' }]
 
 export const stateOf = (item: Pick<StudioRow, 'review_id'>, reviews: Review[]): { text: string; tone: Tone } => {
   const r = reviews.find(x => x.id === item.review_id)
@@ -44,7 +45,7 @@ export default function StudioMake({ reviews, onUpload }: { reviews: Review[]; o
       <ViewTabs label="만들 것" active={kind} onPick={k => navigate(`/review?m=${k}`)} items={kinds} />
       {kind === 'six' && !DESIGN_OPEN && <p className="st-note">대표가 디자인을 확정하기 전이라 팀원에게는 보이지 않고, 검수로 보낼 수 없습니다.</p>}
       {kind === 'carousel' && <p className="st-note">지금 인스타그램에 올라가는 디자인으로 만듭니다. 글과 사진을 넣고 '검수 보내기'를 누르세요. 다른 곳에서 만든 것은 <Button kind="outline" size="sm" onClick={onUpload}><Upload size={13} /> 완성본 올리기</Button></p>}
-      {kind === 'six' || kind === 'carousel' ? <Week key={kind} classic={kind === 'carousel'} reviews={reviews} /> : <Suspense fallback={<Empty>불러오는 중</Empty>}>{kind === 'text' ? <Texts /> : kind === 'interview' ? <Interviews reviews={reviews} /> : <Videos reviews={reviews} />}</Suspense>}
+      {kind === 'six' || kind === 'carousel' ? <Week key={kind} classic={kind === 'carousel'} reviews={reviews} /> : <Suspense fallback={<Empty>불러오는 중</Empty>}>{kind === 'text' ? <Texts /> : kind === 'interview' ? <Interviews reviews={reviews} /> : kind === 'proposal' ? <Proposals /> : <Videos reviews={reviews} />}</Suspense>}
     </div>
   )
 }

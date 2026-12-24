@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Copy, Plus, Trash2 } from 'lucide-react'
 import { addable, canMove, removable } from '../../../lib/studio/classicModel'
-import { pageName, type SeriesKey, type StudioDoc } from '../../../lib/studio/model'
+import { maxPages, pageName, type SeriesKey, type StudioDoc } from '../../../lib/studio/model'
 import type { Pictures } from '../../../lib/studio/pictures'
 import { PageCanvas } from '../PageCanvas'
 import { Pop, Tool } from './bits'
@@ -12,7 +12,7 @@ export function PageStrip({ series, doc, pics, page, holes, off, onGo, onMove, o
   onGo: (n: number) => void; onMove: (from: number, to: number) => void; onCopy: () => void; onRemove: () => void; onAdd: (kind: string) => void
 }) {
   const [held, setHeld] = useState<number | null>(null), [to, setTo] = useState<number | null>(null), at = useRef<HTMLOListElement>(null)
-  const kinds = addable(series, doc), full = doc.pages.length >= 20, movable = (n: number) => !off && removable(series, doc, n)
+  const kinds = addable(series, doc), full = doc.pages.length >= maxPages(series), movable = (n: number) => !off && removable(series, doc, n)
   useEffect(() => { const li = at.current?.children[page] as HTMLElement | undefined, box = at.current; if (li && box) box.scrollTo({ left: li.offsetLeft - (box.clientWidth - li.clientWidth) / 2, behavior: 'smooth' }) }, [page])
   const canDrop = (n: number) => held != null && n !== held && canMove(series, doc, held, n > held ? 1 : -1) && removable(series, doc, n)
   return (
@@ -23,7 +23,7 @@ export function PageStrip({ series, doc, pics, page, holes, off, onGo, onMove, o
             <button type="button" className={n === page ? 'on' : ''} aria-current={n === page || undefined} aria-label={`${n + 1}번째 ${name}${holes.has(n) ? ', 채울 것이 있음' : ''}`} draggable={movable(n)}
               onDragStart={e => { setHeld(n); e.dataTransfer.setData('text/plain', ''); e.dataTransfer.effectAllowed = 'move' }} onDragOver={e => { if (canDrop(n)) { e.preventDefault(); setTo(n) } }} onDragLeave={() => setTo(t => (t === n ? null : t))}
               onDrop={e => { if (canDrop(n)) { e.preventDefault(); e.stopPropagation(); onMove(held!, n) } setHeld(null); setTo(null) }} onDragEnd={() => { setHeld(null); setTo(null) }}
-              onClick={() => onGo(n)}><PageCanvas series={series} doc={doc} pics={pics} page={n} width={160} wait={500} label="" /></button>
+              onClick={() => onGo(n)}><PageCanvas series={series} doc={doc} pics={pics} page={n} width={doc.size === 'a4' ? 240 : 160} wait={500} label="" /></button>
             <span>{n + 1}{series === 'free' ? '' : ` ${name}`}{holes.has(n) && <i className="dk-hole" title="채울 것이 있습니다" />}</span>
           </li>) })}
       </ol>

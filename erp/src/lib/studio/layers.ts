@@ -4,13 +4,15 @@
 import type { PathKind } from './shapes.ts'
 import type { Field, StudioDoc } from './model'
 
-export type FontKey = 'noto' | 'pre' | 'mono' | 'jet' | 'blackhan' | 'dohyeon' | 'jua' | 'myeongjo' | 'gowun' | 'gaegu' | 'pen' | 'bebas' | 'playfair'
+export type FontKey = 'noto' | 'pre' | 'mono' | 'jet' | 'blackhan' | 'dohyeon' | 'jua' | 'myeongjo' | 'gowun' | 'gaegu' | 'pen' | 'bebas' | 'playfair' | 'deck' | 'serif' | 'abo'
 export interface Look {
   size: number; lh?: number; wt?: number; hotWt?: number; font?: FontKey; col?: string; hotCol?: string
   /** 강조한 말 뒤에 칠할 색 */ mark?: string
   sp?: number; align?: 'left' | 'center' | 'right'; justify?: boolean
   /** 이 높이를 넘으면 글자를 줄임 */ fit?: number; rows?: number; gap?: number; mid?: boolean
   /** 그림자 [색, 번짐] */ sh?: [string, number]
+  /** 글 뒤에 붙는 이름표 판 [색, 좌우 여백]. 높이는 줄 간격 */ chip?: [string, number]
+  /** 왼쪽 col 에서 오른쪽 col2 로 이어지는 색 */ col2?: string
   /** 테두리 [색, 굵기] · 줄마다 까는 바탕 [색, 둥글기] · 밑줄 */ out?: [string, number]; bg?: [string, number]; un?: boolean
 }
 export type ShapeKind = 'box' | 'oval' | 'tris' | 'check' | 'bubble' | 'fade' | 'glass' | PathKind | 'line'
@@ -24,23 +26,31 @@ export interface Layer {
   k?: ShapeKind; fill?: string | null; fill2?: string | null; line?: number; ink?: string
   /** 세모 줄: 개수 · 간격 · 하나의 너비, 체크: 칸 크기, 말풍선: 꼬리 자리(0~1) · 위쪽인지 */ n?: number; step?: number; cell?: number; tip?: number; up?: boolean
   stops?: [number, string][]
+  /** 그늘을 왼쪽에서 오른쪽으로 */ side?: boolean
+  /** 사진의 흰 바탕을 뒤 색에 스며들게 (도면) */ mul?: boolean
   /** 사진 틀 모양 · 보정 [밝기, 대비, 채도, 따뜻함] (모두 0 이 원본, -1~1) */ mask?: MaskKind; tone?: Tone
   /** 좌우 · 위아래 뒤집기 */ fx?: boolean; fy?: boolean
   /** 선: 점선 · 화살표 끝 */ dash?: boolean; tips?: 0 | 1 | 2
   name?: string
+  /** 제안서: 바꿀 수 있는 색 [열쇠, 처음 색] (proposalModel.ts) · 저절로 놓인 사진과 이름표 */ tint?: [string, string]; auto?: boolean
 }
 export type Tone = [bright: number, contrast: number, color: number, warm: number]
 export type MaskKind = 'oval' | PathKind
 export interface Box { x: number; y: number; w: number; h: number }
 
 export const FONTS: { key: FontKey; name: string }[] = [{ key: 'noto', name: '노토 산스' }, { key: 'pre', name: '프리텐다드' }, { key: 'blackhan', name: '검은고딕' }, { key: 'dohyeon', name: '도현' }, { key: 'jua', name: '주아' }, { key: 'myeongjo', name: '나눔명조' }, { key: 'gowun', name: '고운바탕' }, { key: 'gaegu', name: '개구쟁이' }, { key: 'pen', name: '나눔손글씨 펜' }, { key: 'mono', name: '스페이스 모노 (영문)' }, { key: 'jet', name: '제트브레인 모노 (영문)' }, { key: 'bebas', name: '베바스 (영문)' }, { key: 'playfair', name: '플레이페어 (영문)' }]
-export const WEIGHTS: Record<FontKey, number[]> = { noto: [500, 700, 900], pre: [400, 700, 800, 900], mono: [700], jet: [700], blackhan: [400], dohyeon: [400], jua: [400], myeongjo: [400, 800], gowun: [700], gaegu: [700], pen: [400], bebas: [400], playfair: [800] }
+/** 제안서에서 고를 수 있는 글꼴 */
+const DECK_FONTS: typeof FONTS = [{ key: 'deck', name: '프리텐다드' }, { key: 'abo', name: '아보레토 (영문)' }, { key: 'serif', name: '오라니엔바움 (영문)' }]
+export const fontsOf = (d: StudioDoc) => (d.size === 'a4' ? DECK_FONTS : FONTS)
+export const WEIGHTS: Record<FontKey, number[]> = { noto: [500, 700, 900], pre: [400, 700, 800, 900], mono: [700], jet: [700], blackhan: [400], dohyeon: [400], jua: [400], myeongjo: [400, 800], gowun: [700], gaegu: [700], pen: [400], bebas: [400], playfair: [800], deck: [300, 400, 600, 700], serif: [400], abo: [400, 600] }
 /** 지금 인스타그램 디자인에 쓰는 색 */
 export const COLORS: [string, string][] = [['#000000', '검정'], ['#ffffff', '흰색'], ['#ffff00', '노랑'], ['#ccff00', '연두'], ['#ff3b9d', '분홍'], ['#1d44f2', '파랑'], ['#23833f', '초록'], ['#ff39b9', '진분홍'], ['#1a2c56', '남색'], ['#606060', '회색']]
 export const SIZES: { key: string; name: string; w: number; h: number }[] = [
   { key: 'feed', name: '피드 3:4', w: 1080, h: 1440 }, { key: 'feed45', name: '피드 4:5', w: 1080, h: 1350 }, { key: 'story', name: '스토리 · 릴스 표지 9:16', w: 1080, h: 1920 }, { key: 'square', name: '정사각형 1:1', w: 1080, h: 1080 },
 ]
-export const sizeOf = (d: StudioDoc) => SIZES.find(s => s.key === d.size) ?? SIZES[0]
+/** 제안서 한 장 (A4 가로 비율 · 2026-12-24 대표가 정한 크기) */
+const A4 = { key: 'a4', name: 'A4 가로', w: 1528, h: 1080 }
+export const sizeOf = (d: StudioDoc) => (d.size === 'a4' ? A4 : SIZES.find(s => s.key === d.size) ?? SIZES[0])
 export const freeOf = (d: StudioDoc, n: number): Layer[] | null => d.free?.[n] ?? null
 export const withFree = (d: StudioDoc, n: number, list: Layer[] | null): StudioDoc => {
   const free = d.pages.map((_, i) => (i === n ? list : d.free?.[i] ?? null))
@@ -80,6 +90,17 @@ export function fieldIn(l: Layer, n: number): { at: Field['at']; ln: number | nu
 }
 /** 이 장에 남아 있는 글 칸 ('2' 또는 'i0') */
 export const boundIn = (list: Layer[]) => new Set(list.flatMap(l => [...(l.s ?? '').matchAll(TOKEN)].map(m => m[2])))
+/** 직접 편집한 장에서 표에 줄을 더 적어 화면에 안 나오는 글 (줄마다 나뉜 요소는 처음 나눈 줄 수만큼만 있음) */
+export function hiddenLines(d: StudioDoc, n: number): string[] {
+  const all = (freeOf(d, n) ?? []).flatMap(l => [...(l.s ?? '').matchAll(TOKEN)]), out: string[] = []
+  for (const key of new Set(all.map(m => m[2]))) {
+    const mine = all.filter(m => m[2] === key), seen = new Set(mine.map(m => Number(m[3])))
+    if (mine.some(m => m[3] == null)) continue
+    // 하나라도 남아 있는 줄 다음에 더 적은 것만 (일부러 지운 줄은 빼고)
+    out.push(...linesOf(read(d, n, key)).slice(Math.max(...seen) + 1))
+  }
+  return out
+}
 export function typedOf(l: Layer, d: StudioDoc, n: number): string {
   const f = fieldIn(l, n)
   if (!f) return textOf(l, d, n)
@@ -184,10 +205,10 @@ export function refit(list: Layer[], from: { w: number; h: number }, to: { w: nu
 
 // ── 새 요소
 export const NEW = {
-  text: (W: number, H: number, big = false): Layer => ({ id: newId(), t: 'text', x: W / 2 - 400, y: H / 2 - 60, w: 800, h: big ? 120 : 60, s: big ? '제목을 적어 주세요' : '내용을 적어 주세요', look: { size: big ? 84 : 36, lh: big ? 110 : 54, wt: big ? 900 : 700, font: 'noto', col: '#000000', align: 'center' } }),
+  text: (W: number, H: number, big = false, font: FontKey = 'noto'): Layer => ({ id: newId(), t: 'text', x: W / 2 - 400, y: H / 2 - 60, w: 800, h: big ? 120 : 60, s: big ? '제목을 적어 주세요' : '내용을 적어 주세요', look: { size: big ? 84 : 36, lh: big ? 110 : 54, wt: big && font === 'noto' ? 900 : 700, font, col: '#000000', align: 'center' } }),
   photo: (slot: string, W: number, H: number, ratio = 0.8): Layer => { const w = Math.min(640, H * 0.6 / ratio); return { id: newId(), t: 'photo', slot, x: round((W - w) / 2), y: round((H - w * ratio) / 2), w: round(w), h: round(w * ratio) } },
   shape: (k: ShapeKind, W: number, H: number): Layer => ({ id: newId(), t: 'shape', k, x: W / 2 - 200, y: H / 2 - (k === 'tris' || k === 'check' ? 20 : 100), w: 400, h: k === 'tris' ? 30 : k === 'check' ? 28 : 200, fill: k === 'tris' ? '#000000' : k === 'check' ? '#ffff00' : '#ffffff', ...(k === 'check' ? { fill2: '#000000', cell: 14 } : k === 'tris' ? { n: 10, step: 41, cell: 28 } : { line: 6, ink: '#000000' }), ...(k === 'bubble' ? { tip: 0.5, up: false } : {}) }),
   icon: (name: string, W: number, H: number): Layer => ({ id: newId(), t: 'icon', name, x: W / 2 - 90, y: H / 2 - 90, w: 180, h: 180, fill: '#000000', line: 2 }),
   line: (W: number, H: number, more: Partial<Layer> = {}): Layer => ({ id: newId(), t: 'shape', k: 'line', x: W / 2 - 250, y: H / 2 - 20, w: 500, h: 40, line: 6, ink: '#000000', ...more }),
-  art: (name: string, w: number, h: number, W: number, H: number): Layer => ({ id: newId(), t: 'art', name, x: round((W - w) / 2), y: round((H - h) / 2), w, h, fill: name === 'logo' || name.startsWith('weekly') ? '#000000' : undefined }),
+  art: (name: string, w: number, h: number, W: number, H: number): Layer => ({ id: newId(), t: 'art', name, x: round((W - w) / 2), y: round((H - h) / 2), w, h, fill: name === 'logo' || name.startsWith('arterior') || name.startsWith('weekly') ? '#000000' : undefined }),
 }

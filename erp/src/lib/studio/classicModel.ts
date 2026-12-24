@@ -4,10 +4,11 @@
 //  - **두 별표** 로 감싼 말은 강조: 인터뷰는 굵게, 공간 대관은 분홍 칠, 트렌드 리포트는 노란 글자
 import { boundIn, freeOf, freeSlots, withFree, type Layer } from './layers.ts'
 import type { Field, SeriesKey, StudioDoc } from './model'
+import { cellsOf, isZone, PROPOSAL_KINDS, PROPOSAL_SHARED, PROPOSAL_START, proposalStart, ZONE } from './proposalModel.ts'
 
 export type ClassicKey = Exclude<SeriesKey, 'brand' | 'items'>
-interface Text { label: string; long?: boolean; /** 비워도 되는 칸 */ free?: boolean; options?: string[]; max?: number; start?: string }
-interface Kind { name: string; slots: string[]; texts: Text[]; /** 더하거나 지울 수 있는 장. 숫자는 가장 많은 장 수 */ many?: number }
+export interface Text { label: string; long?: boolean; /** 비워도 되는 칸 */ free?: boolean; options?: string[]; max?: number; start?: string; /** 비어 있을 때 미리보기에 보이는 예시 글 */ hint?: string; /** 색 고르기 칸 */ color?: boolean; /** 입력 칸으로 보이지 않음 (제안서 글자 색) */ tint?: boolean }
+export interface Kind { name: string; slots: string[]; texts: Text[]; /** 더하거나 지울 수 있는 장. 숫자는 가장 많은 장 수 */ many?: number }
 
 const t = (label: string, more: Omit<Text, 'label'> = {}): Text => ({ label, ...more })
 const LONG = { long: true }, FREE = { free: true }
@@ -50,6 +51,7 @@ export const KINDS: Record<ClassicKey, Record<string, Kind>> = {
   },
   // 빈 화면에서 직접 만드는 것 — 글 · 사진은 모두 요소(layers.ts)
   free: { page: { name: '빈', slots: [], many: 20, texts: [] } },
+  proposal: PROPOSAL_KINDS,
 }
 /** 모든 장에 함께 쓰는 글 (표지 장에서 적음) */
 export const SHARED: Record<ClassicKey, Text[]> = {
@@ -58,6 +60,7 @@ export const SHARED: Record<ClassicKey, Text[]> = {
   tour: [],
   trend: [t('날짜 (예: 26. 12. 22)')],
   free: [],
+  proposal: PROPOSAL_SHARED,
 }
 const START: Record<ClassicKey, string[]> = {
   interview: ['cover', 'photo', 'photo', 'photo', 'photo', 'qa', 'qa', 'qa', 'end'],
@@ -65,6 +68,7 @@ const START: Record<ClassicKey, string[]> = {
   tour: ['map', 'popup', 'popup', 'popup', 'popup', 'popup', 'end'],
   trend: ['cover', 'wide', 'tall', 'tall', 'tall', 'insight', 'tall', 'end'],
   free: ['page'],
+  proposal: PROPOSAL_START,
 }
 export const classicPages = (key: ClassicKey) => START[key].length
 const isClassic = (key: SeriesKey): key is ClassicKey => key in KINDS
@@ -109,6 +113,7 @@ export function classicDoc(key: ClassicKey, today: string, kinds = START[key]): 
   for (const kind of kinds) doc.pages.push(newPage(key, kind, usedSlots(doc)))
   // 인터뷰 사진 장은 지금 게시물처럼 제목이 아래 · 위로 번갈아
   if (key === 'interview') doc.pages.filter(p => p[0] === 'photo').forEach((p, i) => { p[5] = i % 4 === 1 || i % 4 === 2 ? '위' : '아래' })
+  if (key === 'proposal') { doc.size = 'a4'; doc.info = ['', today.replaceAll('-', '.')]; proposalStart(doc.pages) }
   return doc
 }
 
@@ -142,19 +147,21 @@ export function docFromTemplate(key: ClassicKey, body: StudioDoc, today: string)
   return key === 'trend' ? { ...doc, info: classicDoc(key, today).info } : doc
 }
 
-const field = (x: Text, at: Field['at'], value: string): Field => ({ label: x.free ? `${x.label} (없으면 비움)` : x.label, at, value, long: !!x.long, need: !x.free, options: x.options, max: x.max })
+const field = (x: Text, at: Field['at'], value: string): Field => ({ label: x.free ? `${x.label} (없으면 비움)` : x.label, at, value, long: !!x.long, need: !x.free, options: x.options, max: x.max, hint: x.hint, color: x.color })
 export function classicFields(key: SeriesKey, d: StudioDoc, n: number): Field[] {
   // 직접 편집하며 지운 글은 입력 칸에서도 뺌
   const free = freeOf(d, n), left = free && boundIn(free)
-  const own = kindOf(key, d, n).texts.flatMap((x, i) => (left && !x.options && !left.has(String(i + 2)) ? [] : [field(x, ['pages', n, i + 2], d.pages[n][i + 2] ?? '')]))
+  const own = kindOf(key, d, n).texts.flatMap((x, i) => (x.tint || (left && !x.options && !x.color && !left.has(String(i + 2))) || (isZone(d, n) && (i + 2 >= ZONE.tags + cellsOf(d.pages[n]).length || (d.pages[n][ZONE.plan] === '빼기' && (i + 2 === ZONE.floor || i + 2 === ZONE.marks)))) ? [] : [field(x, ['pages', n, i + 2], d.pages[n][i + 2] ?? '')]))
   const shared = n || !isClassic(key) ? [] : SHARED[key].map((x, i) => field(x, ['info', i], d.info?.[i] ?? ''))
   if (shared.length) shared[0].head = '모든 장에 함께 쓰는 글'
   return [...own, ...shared]
 }
-export const classicSlots = (d: StudioDoc, n: number) => (freeOf(d, n) ? freeSlots(freeOf(d, n)!) : d.pages[n]?.[1] ? d.pages[n][1].split(',') : [])
+export const classicSlots = (d: StudioDoc, n: number) => (freeOf(d, n) ? freeSlots(freeOf(d, n)!) : d.pages[n]?.[1] ? d.pages[n][1].split(',').slice(isZone(d, n) && d.pages[n][ZONE.plan] === '빼기' ? 1 : 0) : [])
 export function classicSlotName(key: SeriesKey, d: StudioDoc, slot: string): string {
   const n = d.pages.findIndex((_, i) => classicSlots(d, i).includes(slot))
-  return n < 0 ? '사진' : kindOf(key, d, n).slots[d.pages[n][1].split(',').indexOf(slot)] ?? '사진'
+  if (n < 0) return '사진'
+  const at = d.pages[n][1].split(',').indexOf(slot)
+  return kindOf(key, d, n).slots[at] ?? (isZone(d, n) && at > 0 ? `사진 ${at}` : '사진')
 }
 export function classicName(key: SeriesKey, d: StudioDoc, n: number): string {
   if (key === 'free') return '장'
@@ -169,7 +176,10 @@ export const removable = (key: SeriesKey, d: StudioDoc, n: number) => !!d.classi
 export function addPage(key: SeriesKey, d: StudioDoc, kind: string, after: number): { doc: StudioDoc; at: number } {
   if (!isClassic(key)) return { doc: d, at: after }
   const at = key === 'free' ? after + 1 : Math.min(after + 1, d.pages.length - 1)
-  return { doc: { ...d, ...refix(d, n => (n < at ? n : n + 1)), pages: [...d.pages.slice(0, at), newPage(key, kind, usedSlots(d)), ...d.pages.slice(at)] }, at }
+  const page = newPage(key, kind, usedSlots(d))
+  // 구역 번호는 지금까지의 구역 다음 번호로
+  if (key === 'proposal' && kind === 'zone') page[3] = `ZONE ${String(d.pages.filter(p => p[0] === 'zone').length + 1).padStart(2, '0')}`
+  return { doc: { ...d, ...refix(d, n => (n < at ? n : n + 1)), pages: [...d.pages.slice(0, at), page, ...d.pages.slice(at)] }, at }
 }
 export function removePage(d: StudioDoc, n: number): StudioDoc {
   const gone = classicSlots(d, n), keep = <T,>(x: Record<string, T>) => Object.fromEntries(Object.entries(x).filter(([k]) => !gone.includes(k.replace('pin:', ''))))
@@ -177,11 +187,11 @@ export function removePage(d: StudioDoc, n: number): StudioDoc {
 }
 /** 이 장 복제: 사진도 같은 것으로, 바로 뒤에 */
 export function copyPage(key: SeriesKey, d: StudioDoc, n: number): StudioDoc {
-  const { doc, at } = addPage(key, d, d.pages[n][0], n), from = classicSlots(d, n), adjust = { ...doc.adjust }, photos = { ...doc.photos }
+  const { doc, at } = addPage(key, d, d.pages[n][0], n), from = new Set([...d.pages[n][1].split(',').filter(Boolean), ...classicSlots(d, n)]), adjust = { ...doc.adjust }, photos = { ...doc.photos }, ratio = { ...doc.ratio }
   let last = Number(newSlot(doc).slice(1))
-  const to: Record<string, string> = Object.fromEntries(d.pages[n][1].split(',').filter(Boolean).map((s, i) => [s, doc.pages[at][1].split(',')[i]]))
-  for (const s of from) { to[s] ??= `c${last++}`; if (photos[s]) photos[to[s]] = photos[s]; if (adjust[s]) adjust[to[s]] = adjust[s] }
-  const list = freeOf(d, n), next = { ...doc, photos, adjust, pages: doc.pages.map((p, i) => (i === at ? [p[0], p[1], ...d.pages[n].slice(2)] : p)) }
+  const to: Record<string, string> = Object.fromEntries(d.pages[n][1].split(',').filter(Boolean).flatMap((s, i) => { const t = doc.pages[at][1].split(',')[i]; return t ? [[s, t]] : [] }))
+  for (const s of from) { to[s] ??= `c${last++}`; if (photos[s]) photos[to[s]] = photos[s]; if (adjust[s]) adjust[to[s]] = adjust[s]; if (ratio[s]) ratio[to[s]] = ratio[s] }
+  const list = freeOf(d, n), next = { ...doc, photos, adjust, ...(d.ratio ? { ratio } : {}), pages: doc.pages.map((p, i) => (i === at ? [p[0], d.pages[n][1].split(',').filter(Boolean).map(s => to[s]).join(), ...d.pages[n].slice(2)] : p)) }
   return list ? withFree(next, at, list.map(l => (l.slot ? { ...l, slot: to[l.slot] } : l))) : next
 }
 export function movePage(key: SeriesKey, d: StudioDoc, n: number, by: -1 | 1): StudioDoc {
@@ -224,11 +234,11 @@ export function classicCaption(key: SeriesKey, d: StudioDoc): string {
   if (key === 'free') out = [d.lead, '#더위클리 #팝업스토어']
   return out.map(s => s.trim().replace(/ {3,}/g, '  ')).filter(Boolean).join('\n\n')
 }
-export const classicTitle = (key: SeriesKey, d: StudioDoc) => one(key === 'free' ? '' : key === 'tour' ? `${d.pages[0][3]} ${d.pages[0][2]}` : key === 'trend' ? d.pages[0][2] : d.pages[0][4])
+export const classicTitle = (key: SeriesKey, d: StudioDoc) => one(key === 'free' ? '' : key === 'proposal' ? d.pages[0][2] : key === 'tour' ? `${d.pages[0][3]} ${d.pages[0][2]}` : key === 'trend' ? d.pages[0][2] : d.pages[0][4])
 
 /** 미리보기: 빈 칸 자리에 칸 이름 (비워도 되는 칸은 비워 둠) */
 export function classicPreview(key: SeriesKey, d: StudioDoc): StudioDoc {
-  const pages = d.pages.map((row, n) => { const next = [...row]; kindOf(key, d, n).texts.forEach((x, i) => { if (!x.free && !next[i + 2]?.trim()) next[i + 2] = short(x.label) }); return next })
-  return { ...d, pages, info: d.info?.map((v, i) => (v.trim() || !isClassic(key) || SHARED[key][i].free ? v : short(SHARED[key][i].label))) }
+  const pages = d.pages.map((row, n) => { const next = [...row]; kindOf(key, d, n).texts.forEach((x, i) => { if (!x.free && !next[i + 2]?.trim()) next[i + 2] = x.hint ?? short(x.label) }); return next })
+  return { ...d, pages, info: d.info?.map((v, i) => (v.trim() || !isClassic(key) || SHARED[key][i].free ? v : SHARED[key][i].hint ?? short(SHARED[key][i].label))) }
 }
 export const short = (s: string) => s.replace(/\s*\(.*\)$/, '')

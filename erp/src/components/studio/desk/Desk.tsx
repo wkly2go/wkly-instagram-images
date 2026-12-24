@@ -21,17 +21,17 @@ const TABS: { key: Tab; Icon: typeof Type }[] = [{ key: '내용', Icon: FileText
 const STEPS = [0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2, 3]
 export interface Landing { frame?: Layer | null; at?: { x: number; y: number }; /** 고른 사진을 바꾸지 않고 늘 새로 */ fresh?: boolean }
 
-export function Desk({ series, doc, names, pics, page, layers, picked, off, locked, holes, blank, tab, header, notes, fields, caption, settings, onTab, onPick, onGo, onChange, onType, onAdjust, onUndo, onRedo, onPoint, onFiles, onPhoto, onMove, onCopy, onRemove, onAddPage }: {
+export function Desk({ series, doc, names, pics, page, layers, picked, off, locked, holes, blank, tab, header, notes, fields, caption, settings, onTab, onPick, onGo, onChange, onType, onTint, onAdjust, onUndo, onRedo, onPoint, onFiles, onPhoto, onMove, onCopy, onRemove, onAddPage }: {
   series: SeriesKey; doc: StudioDoc; /** 빈 칸에 칸 이름을 넣은 것 */ names: StudioDoc; pics: Pictures; page: number; layers: Layer[]; picked: string[]; off: boolean; locked: boolean
   holes: { page: number; text: string }[]; /** 빈 사진 자리 수 */ blank: number; tab: Tab | null
   header: (wide: ReactNode) => ReactNode; notes: ReactNode; fields: ReactNode; caption: ReactNode; settings: ReactNode
   onTab: (t: Tab | null) => void; onPick: (ids: string[]) => void; onGo: (n: number) => void
-  onChange: (list: Layer[], tag?: string) => void; onType: (id: string, v: string) => void; onAdjust: (slot: string, a: Adjust) => void
+  onChange: (list: Layer[], tag?: string) => void; onType: (id: string, v: string) => void; /** 제안서에서 색을 바꿀 수 있는 글 */ onTint: (keys: string[], c: string) => void; onAdjust: (slot: string, a: Adjust) => void
   onUndo: () => void; onRedo: () => void; onPoint?: (x: number, y: number) => void
   onFiles: (f: File[], to?: Landing) => void; onPhoto: (id: string, to?: Landing) => void
   onMove: (from: number, to: number) => void; onCopy: () => void; onRemove: () => void; onAddPage: (kind: string) => void
 }) {
-  const { w: W, h: H } = sizeOf(doc), tick = useFonts(doc), root = useRef<HTMLDivElement>(null)
+  const { w: W, h: H } = sizeOf(doc), deck = doc.size === 'a4', tick = useFonts(doc), root = useRef<HTMLDivElement>(null)
   useEffect(() => { root.current?.scrollIntoView({ block: 'start' }) }, []) // 목록에서 내려온 자리 그대로 열리면 그림이 가려짐
   const { wide, button, over } = useWide()
   const [zoom, setZoom] = useState<number | null>(null), [room, setRoom] = useState({ w: 0, h: 0 }), stage = useRef<HTMLDivElement>(null)
@@ -56,7 +56,7 @@ export function Desk({ series, doc, names, pics, page, layers, picked, off, lock
   useEffect(() => { if (crop && !picked.includes(crop)) setCrop(null) }, [crop, picked])
 
   const boxes = () => placedOf(layers, doc, page)
-  const acts = actsOf({ doc, layers, picked, boxes, onChange, onPick })
+  const acts = actsOf({ doc, page, layers, picked, boxes, onChange, onPick })
   const add = (list: Layer[]) => { onChange([...layers, ...list]); onPick(list.map(l => l.id)) }
   const used = useMemo(() => usedColors(doc), [doc]), busy = off || locked
   const text = acts.one?.t === 'text' ? acts.one : null
@@ -82,18 +82,18 @@ export function Desk({ series, doc, names, pics, page, layers, picked, off, lock
     })
   }
   const view = (
-    <div ref={root} className={`dk${wide ? ' wide' : ''}`} onClick={back}>
+    <div ref={root} className={`dk${wide ? ' wide' : ''}${deck ? ' deck' : ''}`} onClick={back}>
       {header(button)}
       {notes}
       <div className={`dk-body${tab ? '' : ' shut'}`}>
-        <nav className="dk-rail" aria-label="도구">{TABS.map(({ key, Icon }) => <button key={key} type="button" aria-pressed={tab === key} onClick={() => onTab(tab === key ? null : key)}><Icon size={18} aria-hidden="true" /><span>{key}</span></button>)}</nav>
+        <nav className="dk-rail" aria-label="도구">{TABS.filter(t => !deck || t.key !== '게시글').map(({ key, Icon }) => <button key={key} type="button" aria-pressed={tab === key} onClick={() => onTab(tab === key ? null : key)}><Icon size={18} aria-hidden="true" /><span>{key}</span></button>)}</nav>
         {panel}
         <div className="dk-main">
-          <div className="dk-bar">{locked ? <p className="dk-hint">보기만 할 수 있습니다.</p> : <TopTools doc={doc} pics={pics} acts={acts} off={off} crop={crop} onCrop={setCrop} onAdjust={onAdjust} onPhoto={f => onFiles([f], { frame: acts.one })} onStrong={() => { onTab('내용'); window.setTimeout(() => document.querySelector<HTMLTextAreaElement>('.dk-words textarea')?.focus(), 60) }} />}</div>
+          <div className="dk-bar">{locked ? <p className="dk-hint">보기만 할 수 있습니다.</p> : <TopTools doc={doc} page={page} onTint={onTint} pics={pics} acts={acts} off={off} crop={crop} onCrop={setCrop} onAdjust={onAdjust} onPhoto={f => onFiles([f], { frame: acts.one })} onStrong={() => { onTab('내용'); window.setTimeout(() => document.querySelector<HTMLTextAreaElement>('.dk-words textarea')?.focus(), 60) }} />}</div>
           <div ref={stage} className={`dk-stage${zoom && zoom > fit ? ' big' : ''}`} onPointerDown={e => { if (e.target === e.currentTarget || (e.target as HTMLElement).classList.contains('dk-hold')) { setCrop(null); onPick([]) } }}>
             <div className="dk-hold">{room.w > 0 && <CanvasEdit series={series} doc={doc} pics={pics} page={page} layers={layers} picked={picked} width={Math.round(W * scale)} tick={tick} acts={acts} crop={crop} onCrop={setCrop} onPick={onPick} onChange={onChange} onType={onType} onAdjust={onAdjust} onUndo={onUndo} onRedo={onRedo} onPoint={onPoint}
               onMenu={(x, y, at) => setMenu({ x, y, at })} onDropped={(what, at, frame) => { if (what instanceof File) onFiles([what], { frame, at, fresh: !frame }); else if (what.kind === 'photo') onPhoto(what.id, { frame, at, fresh: !frame }); else { const list = what.make(), l = Math.min(...list.map(b => b.x)), r = Math.max(...list.map(b => b.x + b.w)), t = Math.min(...list.map(b => b.y)), b = Math.max(...list.map(q => q.y + q.h)); add(list.map(q => ({ ...q, x: Math.round(q.x + at.x - (l + r) / 2), y: Math.round(q.y + at.y - (t + b) / 2) }))) } }}
-              onPasteFile={f => onFiles([f], { fresh: !(acts.one?.t === 'photo' && !(acts.one.slot && doc.photos[acts.one.slot])) })} onPasteText={s => { const l = NEW.text(W, H); add([{ ...l, s: s.slice(0, 900) }]) }} locked={locked} label={`${page + 1}번째 장`} />}</div>
+              onPasteFile={f => onFiles([f], { fresh: !(acts.one?.t === 'photo' && !(acts.one.slot && doc.photos[acts.one.slot])) })} onPasteText={s => { const l = NEW.text(W, H, false, deck ? 'deck' : 'noto'); add([{ ...l, s: s.slice(0, 900) }]) }} locked={locked} label={`${page + 1}번째 장`} />}</div>
           </div>
           <div className="dk-zoom" role="group" aria-label="화면 크기 보기"><Tool label="작게 보기" onClick={() => stepZoom(-1)}><Minus size={14} /></Tool><button type="button" className="ce-tool wide" title="화면에 맞추기" aria-label={`지금 ${Math.round(scale * 100)}%. 누르면 화면에 맞춤`} onClick={() => setZoom(null)}>{Math.round(scale * 100)}%</button><Tool label="크게 보기" onClick={() => stepZoom(1)}><Plus size={14} /></Tool></div>
           <PageStrip series={series} doc={doc} pics={pics} page={page} holes={new Set(holes.map(h => h.page))} off={busy} onGo={onGo} onMove={onMove} onCopy={onCopy} onRemove={onRemove} onAdd={onAddPage} />

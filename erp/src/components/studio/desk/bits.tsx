@@ -1,6 +1,6 @@
 // 제작실 편집 화면의 작은 부품 (2026-12-24)
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { drawLayers, fontsIn, loadClassic, loadFonts, using } from '../../../lib/studio/brush'
+import { drawLayers, fontsIn, loadClassic, loadDeck, loadFonts, using } from '../../../lib/studio/brush'
 import { around, COLORS, type Layer } from '../../../lib/studio/layers'
 import type { StudioDoc } from '../../../lib/studio/model'
 
@@ -56,7 +56,7 @@ export function Mini({ list, w, h, pad = 8 }: { list: Layer[]; w: number; h: num
   const at = useRef<HTMLCanvasElement>(null), key = JSON.stringify(list.map(({ id: _id, g: _g, slot: _s, ...l }) => l))
   useEffect(() => {
     let live = true
-    void Promise.all([loadClassic(), loadFonts(fontsIn({ ...EMPTY, free: [list] }))]).then(() => {
+    void Promise.all([list.some(l => l.name?.startsWith('arterior')) ? loadDeck() : loadClassic(), loadFonts(fontsIn({ ...EMPTY, free: [list] }))]).then(() => {
       const c = at.current
       if (!live || !c) return
       const z = 2, x = c.getContext('2d')!, b = around(list), k = Math.min((w - 2 * pad) / b.w, (h - 2 * pad) / b.h)

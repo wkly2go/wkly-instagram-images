@@ -97,6 +97,7 @@
 .dk-strip li.to::before { content: ''; position: absolute; top: 0; height: 78px; left: -6px; width: 3px; background: var(--ink-strong); }
 .dk-strip li.to.after::before { left: auto; right: -6px; }
 .dk-hole { position: absolute; top: 5px; right: 5px; width: 9px; height: 9px; border: 1px solid var(--nm-face); border-radius: 50%; background: var(--red); }
+.dk.deck .dk-strip li { width: 108px; }
 .dk-strip-tools { flex: none; display: flex; gap: 4px; }
 .dk-strip .dk-pop > div { top: auto; bottom: calc(100% + 6px); max-height: 320px !important; }
 

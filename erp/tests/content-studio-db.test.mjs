@@ -147,6 +147,18 @@ test('밖에서는 아무것도 못 봄', async () => {
   }
 })
 
+test('제안서: 큰 자료까지 저장되고 검수로는 이어지지 않음', async () => {
+  for (const f of ['20261224030000_studio_free_design', '20261226010000_studio_proposal']) {
+    const sql = await readFile(new URL(`../supabase/migrations/${f}.sql`, import.meta.url), 'utf8')
+    await db.exec(sql.split('\n').some(l => l.includes('studio_templates')) ? sql.split(';').filter(q => !q.includes('studio_templates')).join(';') : sql)
+  }
+  const big = JSON.stringify({ pages: [['cover', '', 'x'.repeat(300000)]] }), id = randomUUID()
+  const put = (series, key) => as(MAKER, 'select studio_item_save($1,0,$2,$3,$4,$5::jsonb)', [key, series, '제목', '2026-12-21', big])
+  await put('proposal', id)
+  await assert.rejects(put('interview', randomUUID()), code('23514'))
+  const review = await submit(MAKER)
+  await assert.rejects(db.query('update studio_items set review_id=$1 where id=$2', [review, id]), code('23514'))
+})
 test('제작 이전 버전: 고치기 전 모양을 10분에 한 벌씩 40벌까지 · 팀원은 보기만', async () => {
   const id = randomUUID(), keep = (rev, n, title = '제목') => as(MAKER, "select studio_item_save($1,$2,'interview',$3,'2026-12-21',$4::jsonb)", [id, rev, title, JSON.stringify({ pages: [], n })])
   const kept = async () => (await as(OTHER, 'select title,doc,saved_by from studio_versions where item_id=$1 order by id', [id])).map(v => v.doc.n)

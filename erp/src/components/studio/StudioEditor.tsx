@@ -6,15 +6,20 @@ import { ArrowLeft, Copy, Download, Eye, Film, History, ImagePlus, Images, ListC
 import { friendlyError } from '../../lib/api'
 import { useAction, useApp } from '../../lib/app'
 import type { Review } from '../../lib/contentReview'
+import { imagesToPdf } from '../../lib/imagePdf'
 import { useRouter } from '../../lib/router'
+import { shrunk } from '../../lib/studio/brush'
+import { layersOf, relaid } from '../../lib/studio/classic'
 import { addPage, fixable, fixKey, templateDoc, unfix, type ClassicKey, classicPreview, copyPage, movePageTo, newSlot, pinsOf, removePage } from '../../lib/studio/classicModel'
-import { freeOf, NEW, patch, refit, SIZES, sizeOf, typeInto, withFree, type Layer } from '../../lib/studio/layers'
-import { CARDS, CARRY, allSlots, autoCaption, captionOf, CUTS, fieldsOf, hasLead, isReel, missing, pageCount, pageName, seriesOf, setField, slotName, slotsOf, tourPages, usable, weekOf, type StudioDoc } from '../../lib/studio/model'
-import { addPicture, loadPictures, pageFile, PHOTO_ACCEPT, photoProblem, type Pictures } from '../../lib/studio/pictures'
+import { freeOf, hiddenLines, NEW, patch, refit, SIZES, sizeOf, textOf, typeInto, withFree, type Layer } from '../../lib/studio/layers'
+import { CARDS, CARRY, allSlots, autoCaption, captionOf, CUTS, defaultTitle, fieldsOf, hasLead, isReel, missing, pageCount, pageName, PROPOSALS, seriesOf, setField, slotName, slotsOf, tourPages, usable, weekOf, type StudioDoc } from '../../lib/studio/model'
+import { addPicture, deckPage, loadPictures, pageFile, PHOTO_ACCEPT, photoProblem, type Pictures } from '../../lib/studio/pictures'
+import { addCell, CELL_MAX, cellsOf, dropCell, isZone, moveCell, setAllTints, setTint, tintOf } from '../../lib/studio/proposalModel'
 import type { StudioRow } from '../../lib/studio/studioApi'
 import { ask } from '../Ask'
 import { Badge, Button, Empty, ViewTabs } from '../ui'
 import { useLayers } from './CanvasEdit'
+import { CellPicker, CellTools, ColorField, TintPanel } from './DeckTools'
 import { Pop, Tool } from './desk/bits'
 import { Desk, type Landing, type Tab } from './desk/Desk'
 import { Preview } from './desk/Preview'
@@ -55,7 +60,7 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
   const [pics, setPics] = useState<Pictures>(NONE)
   const [work, setWork] = useState<string | null>(null)
   const [holes, setHoles] = useState<ReturnType<typeof missing>>([])
-  const key = start.series, reel = isReel(key), count = pageCount(key, doc), ready = usable(doc), back = doc.classic ? CARRY : CARDS
+  const key = start.series, reel = isReel(key), count = pageCount(key, doc), ready = usable(doc), deck = key === 'proposal', back = deck ? PROPOSALS : doc.classic ? CARRY : CARDS
   const [pin, setPin] = useState(0)
   const [placing, setPlacing] = useState(() => !!start.doc.classic && key === 'tour' && pinsOf(start.doc).some(p => !p.at))
   // ── 직접 편집: 고른 요소
@@ -96,7 +101,11 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
   const touch = () => { dirty.current = true; if (!stuck.current) setSaved('저장 전'); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => void flush(), 1000) }
   // ── 되돌리기: 같은 것을 이어서 고치는 동안(tag 가 같고 0.8초 안)은 한 번으로 묶음
   const past = useRef<StudioDoc[]>([]), ahead = useRef<StudioDoc[]>([]), last = useRef({ tag: '', t: 0 })
-  const put = (d: StudioDoc) => { now.current.doc = d; setDocState(d); setHoles([]); touch() }
+  const put = (d: StudioDoc) => {
+    // 제안서 제목은 표지의 한글 제목을 따라감 (직접 고친 뒤에는 그대로)
+    if (deck && now.current.title === defaultTitle(key, now.current.doc)) { now.current.title = defaultTitle(key, d); setTitleState(now.current.title) }
+    now.current.doc = d; setDocState(d); setHoles([]); touch()
+  }
   const setDoc = (fn: (d: StudioDoc) => StudioDoc, tag = '') => {
     const was = now.current.doc, t = Date.now()
     if (!tag || last.current.tag !== tag || t - last.current.t > 800) past.current = [...past.current.slice(-59), was]
@@ -130,14 +139,34 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
     loadPictures(api, now.current.doc, allSlots(key, now.current.doc)).then(p => { if (live) setPics(p) }).catch(e => { if (live) toast(friendlyError(e)) })
     return () => { live = false }
   }, [api, key, photoKey, toast])
+  /** 사진이 바뀐 구역 장이 직접 편집한 장이면 사진 자리만 새로 나눔 */
+  const reflow = (d: StudioDoc, slot: string) => { const n = deck ? d.pages.findIndex(p => p[0] === 'zone' && cellsOf(p).includes(slot)) : -1; return n < 0 ? d : relaid(d, n) }
+  const uploadCells = async (all: File[], n: number) => {
+    const bad = all.map(photoProblem).find(Boolean), room = CELL_MAX - cellsOf(now.current.doc.pages[n]).length, files = all.slice(0, room)
+    if (bad) { toast(bad); return }
+    try {
+      for (let i = 0; i < files.length; i++) {
+        setWork(`사진 올리는 중 ${i + 1} / ${files.length}`)
+        let ratio = 1
+        const photo = await addPicture(api, start.id, files[i], !deck, (w, h) => { ratio = w / h })
+        setDoc(d => relaid(addCell(d, n, newSlot(d), photo, ratio), n))
+      }
+      if (all.length > room) toast(`한 장에 사진은 ${CELL_MAX}장까지라 ${room}장만 넣었습니다.`)
+    } catch (e) { toast(friendlyError(e)) } finally { setWork(null) }
+  }
   const upload = async (files: File[], to: string[]) => {
     const bad = files.map(photoProblem).find(Boolean)
     if (bad) { toast(bad); return }
     try {
       for (let i = 0; i < Math.min(files.length, to.length); i++) {
         setWork(`사진 올리는 중 ${i + 1} / ${Math.min(files.length, to.length)}`)
-        const photo = await addPicture(api, start.id, files[i])
-        setDoc(d => { const adjust = { ...d.adjust }; delete adjust[to[i]]; return { ...d, adjust, photos: { ...d.photos, [to[i]]: photo } } })
+        let ratio = 1
+        const photo = await addPicture(api, start.id, files[i], !deck, (w, h) => { ratio = w / h })
+        setDoc(d => {
+          const adjust = { ...d.adjust }
+          delete adjust[to[i]]
+          return reflow({ ...d, adjust, photos: { ...d.photos, [to[i]]: photo }, ...(deck ? { ratio: { ...d.ratio, [to[i]]: ratio } } : {}) }, to[i])
+        })
       }
       if (files.length > to.length) toast(`빈자리가 ${to.length}곳이라 ${to.length}장만 넣었습니다.`)
     } catch (e) { toast(friendlyError(e)) } finally { setWork(null) }
@@ -195,7 +224,7 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
     if (await run(async () => { await flush(); await api.saveStudio({ id: to, revision: 0, series: key, week: weekOf(), doc: now.current.doc, title: `${now.current.title.slice(0, 75)} 복사` }) }, '이번 주에 복사했습니다.')) navigate(`/review?edit=${to}`)
   }
   const remove = async () => {
-    if (!(await ask(`'${title}'을 드랍할까요? 일주일 뒤 삭제되고, 그전에는 '드랍한 게시물'에서 되살릴 수 있습니다. 검수함과 드라이브에 올린 것은 그대로 있습니다.`))) return
+    if (!(await ask(`'${title}'을 드랍할까요? 일주일 뒤 삭제되고, 그전에는 '드랍한 게시물'에서 되살릴 수 있습니다. ${deck ? '드라이브에 올린 사진은' : '검수함과 드라이브에 올린 것은'} 그대로 있습니다.`))) return
     if (await run(() => api.removeStudio(start.id), '드랍했습니다. 일주일 뒤 삭제됩니다.')) { dirty.current = false; navigate(back) }
   }
   const map = async (schedule: boolean) => {
@@ -229,17 +258,24 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
   // ── 직접 편집: 처음 고치면 그 장만 요소로 적어 둠
   const go = (n: number) => { setPage(n); setPicked([]) }
   const change = (list: Layer[], tag = '') => setDoc(d => withFree(d, page, list), tag && `${tag}:${picked.join()}`)
+  const tint = (k: string, c: string | null) => setDoc(d => setTint(d, page, k, c), `tint:${k}`)
   const type = (lid: string, v: string) => setDoc(d => typeInto(d, page, layers, lid, v), `type:${lid}`)
   /** 사진을 이 장에 넣기: 놓은 자리 · 고른 사진 · 이 장의 빈자리 차례로 보고, 없으면 새로 */
   const putPhoto = (photo: string, w: number, h: number, to: Landing = {}) => {
     const d = now.current.doc, list = layersNow.current, one = picked.length === 1 ? list.find(l => l.id === picked[0] && l.t === 'photo') : undefined
+    // 구역 장: 자리를 따로 고르지 않았으면 사진 목록에 더하고 저절로 나눔
+    if (isZone(d, page) && !(to.frame ?? (to.fresh ? undefined : one))?.slot) {
+      if (cellsOf(d.pages[page]).length >= CELL_MAX) { toast(`한 장에 사진은 ${CELL_MAX}장까지입니다.`); return }
+      setDoc(x => relaid(addCell(x, page, newSlot(x), photo, w / h), page))
+      return
+    }
     const frame = to.frame ?? (to.fresh ? undefined : one ?? list.find(l => l.t === 'photo' && !(l.slot && d.photos[l.slot])))
     const slot = frame?.slot || newSlot(d), l = frame ? null : NEW.photo(slot, sizeOf(d).w, sizeOf(d).h, h / w)
     if (l && to.at) { l.x = Math.round(to.at.x - l.w / 2); l.y = Math.round(to.at.y - l.h / 2) }
     setDoc(x => {
       const adjust = { ...x.adjust }
       delete adjust[slot]
-      const next = { ...x, adjust, photos: { ...x.photos, [slot]: photo } }
+      const next = reflow({ ...x, adjust, photos: { ...x.photos, [slot]: photo }, ...(deck ? { ratio: { ...x.ratio, [slot]: w / h } } : {}) }, slot)
       return l ? withFree(next, page, [...list, l]) : frame!.slot ? next : withFree(next, page, patch(list, [frame!.id], () => ({ slot })))
     })
     setPicked([(l ?? frame)!.id])
@@ -249,11 +285,12 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
   const files = (list: File[], to?: Landing) => job(async () => {
     const bad = list.map(photoProblem).find(Boolean)
     if (bad) { toast(bad); return }
+    if (isZone(doc, page) && list.length > 1) { await uploadCells(list, page); return }
     const at = list.length > 1 ? [...here.filter(s => !doc.photos[s]), ...empty.filter(s => !here.includes(s))].slice(0, list.length) : []
     if (at.length) await upload(list.slice(0, at.length), at)
     for (const [i, f] of list.slice(at.length).entries()) {
       setWork(list.length > 1 ? `사진 올리는 중 ${at.length + i + 1} / ${list.length}` : '사진 올리는 중')
-      const { width, height } = await sizeUp(f, f.name), id = await addPicture(api, start.id, f)
+      const { width, height } = await sizeUp(f, f.name), id = await addPicture(api, start.id, f, !deck)
       const step = { x: sizeOf(doc).w / 2 + (i % 5) * 40, y: sizeOf(doc).h / 2 + (i % 5) * 40 }
       putPhoto(id, width, height, list.length > 1 ? { fresh: true, at: step } : to)
     }
@@ -266,7 +303,36 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
   const reset = async () => {
     if (await ask('이 장에서 옮기거나 바꾼 모양을 버리고 원래 디자인으로 되돌릴까요? 칸에 적은 글은 그대로 남습니다.')) { setPicked([]); setDoc(d => withFree(d, page, null)) }
   }
+  const give = (out: Blob, name: string) => {
+    const a = document.createElement('a'), url = URL.createObjectURL(out)
+    a.href = url
+    a.download = name
+    a.style.display = 'none'
+    document.body.append(a)
+    a.click()
+    a.remove()
+    window.setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  }
+  // ── 제안서: 장마다 그려 PDF 한 부로
+  /** 칸보다 글이 길어 눈에 띄게 작아졌거나(85% 아래) 화면에 안 나오는 글이 있는 장 */
+  const tight = (d: StudioDoc, n: number, list: Layer[]) => ({ small: list.flatMap(l => { const s = shrunk(l, d, n); return s && s[1] < s[0] * 0.85 ? [{ id: l.id, text: textOf(l, d, n).replaceAll('**', '').slice(0, 20), size: s }] : [] }), hidden: hiddenLines(d, n) })
+  const warn = useMemo(() => (deck && layers.length ? tight(doc, page, layers) : null), [deck, doc, page, layers])
+  const savePdf = () => job(async () => {
+    const d = now.current.doc, blank = missing(key, d), bad = d.pages.flatMap((_, n) => { const t = tight(d, n, layersOf(key, d, n)); return t.small.length || t.hidden.length ? [n + 1] : [] })
+    if (blank.length && !(await ask(`아직 빈 곳이 ${blank.length}장에 있습니다. 빈 사진 자리는 회색으로 나옵니다. 그대로 저장할까요?`))) return
+    if (bad.length && !(await ask(`글이 칸보다 길어 작아졌거나 안 보이는 장이 있습니다: ${bad.join(', ')}장. 그대로 저장할까요?`))) return
+    const made: { jpeg: Uint8Array; width: number; height: number }[] = []
+    for (let n = 0; n < d.pages.length; n++) {
+      setWork(`PDF 만드는 중 ${n + 1} / ${d.pages.length}`)
+      const one = await deckPage(api, d, n, slotsOf(key, d, n))
+      made.push({ ...one, jpeg: new Uint8Array(await one.jpeg.arrayBuffer()) })
+    }
+    const name = now.current.title.trim() || '제안서'
+    give(new Blob([imagesToPdf(made, name) as Uint8Array<ArrayBuffer>], { type: 'application/pdf' }), `${name}.pdf`)
+    toast('PDF를 저장했습니다.')
+  })
   const save = (all: boolean, ext: 'jpg' | 'png') => job(async () => {
+    if (deck) { setWork('그림 만드는 중'); give((await deckPage(api, now.current.doc, page, slotsOf(key, now.current.doc, page))).jpeg, `${title.trim() || '제안서'} ${page + 1}.jpg`); return }
     const d = now.current.doc, p = await loadPictures(api, d, slots), files: File[] = []
     for (const n of all ? doc.pages.keys() : [page]) { setWork(`그림 만드는 중 ${n + 1} / ${count}`); files.push(await pageFile(key, d, p, n, `${n + 1}.${ext}`)) }
     let out: Blob = files[0]
@@ -276,14 +342,7 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
       for (const f of files) box[f.name] = new Uint8Array(await f.arrayBuffer())
       out = new Blob([zipSync(box, { level: 0 }) as Uint8Array<ArrayBuffer>], { type: 'application/zip' })
     }
-    const a = document.createElement('a'), url = URL.createObjectURL(out)
-    a.href = url
-    a.download = `${title.trim() || '콘텐츠'}${all ? '.zip' : ` ${page + 1}.${ext}`}`
-    a.style.display = 'none'
-    document.body.append(a)
-    a.click()
-    a.remove()
-    window.setTimeout(() => URL.revokeObjectURL(url), 10_000)
+    give(out, `${title.trim() || '콘텐츠'}${all ? '.zip' : ` ${page + 1}.${ext}`}`)
   })
   // 화면 어디서든 되돌리기 (글을 적는 칸 안에서는 그 칸의 되돌리기)
   const keysNow = useRef({ undo, redo })
@@ -313,22 +372,29 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
       {review?.status === '수정 요청' && <p className="st-note"><b>고칠 점</b> {[...review.notes].reverse().find(n => n.kind === '수정 요청')?.body}</p>}
   </>
   const cells = <>
+            {warn && (warn.small.length > 0 || warn.hidden.length > 0) && <div className="st-note" role="status">
+              {warn.small.length > 0 && <span>글이 칸보다 길어 글자가 작아졌습니다. 글을 줄이거나 장을 나눠 주세요.</span>}
+              {warn.small.map(s => <button key={s.id} type="button" className="rv-spot" onClick={() => setPicked([s.id])}>{s.text}</button>)}
+              {warn.hidden.length > 0 && <span>직접 편집한 장이라 새로 더한 줄이 화면에 안 나옵니다: {warn.hidden.join(', ')}. '글자'에서 따로 넣거나 원래 디자인으로 되돌려 주세요.</span>}
+            </div>}
             {pins.length > 0 && <fieldset className="st-pins"><legend>지도에 표시할 자리</legend>
               <span className="rv-sub">글자를 고르고 왼쪽 지도에서 그 팝업 자리를 누르세요.</span>
               {pins.map((p, i) => <button key={p.key} type="button" aria-pressed={placing && i === pin} onClick={() => { setPin(i); setPlacing(true); setPicked([]) }}>{p.letter} {p.name || '이름 없음'}{p.at ? '' : ' (아직)'}</button>)}
               {placing && <Button kind="outline" size="sm" onClick={() => setPlacing(false)}><MapPin size={13} /> 자리 찍기 끝내기</Button>}
             </fieldset>}
             {key === 'tour' && page === 0 && !doc.classic && <label>형식<select className="select" value={doc.schedule ? '1' : '0'} onChange={e => void map(e.target.value === '1')}><option value="1">지역별 일정 (지도)</option><option value="0">현장 사진</option></select></label>}
+            {deck && layers.length > 0 && <TintPanel doc={doc} names={names} page={page} layers={layers} off={off || locked} onOne={tint} onAll={c => setDoc(d => setAllTints(d, c), 'tint:all')} />}
             {fields.map(f => (
               <label key={f.at.join('-')}>{f.head && <b>{f.head}</b>}{f.label}
-                {f.options ? <select className="select" value={f.value} onChange={e => { const v = e.target.value; setDoc(d => setField(d, f.at, v), `f:${f.at.join()}`) }}>{f.options.map(o => <option key={o}>{o}</option>)}</select> : f.long ? <textarea className="input" rows={3} maxLength={f.max ?? 600} value={f.value} onChange={e => { const v = e.target.value; setDoc(d => setField(d, f.at, v), `f:${f.at.join()}`) }} /> : <input className="input" maxLength={120} value={f.value} onChange={e => { const v = e.target.value; setDoc(d => setField(d, f.at, v), `f:${f.at.join()}`) }} />}
+                {f.color ? <ColorField bare label={f.label} value={tintOf(doc, page, [`@${f.at[2]}`, ''])} off={off || locked} onPick={c => setDoc(d => setField(d, f.at, c), `f:${f.at.join()}`)} /> : f.options ? <select className="select" value={f.value} onChange={e => { const v = e.target.value; setDoc(d => setField(d, f.at, v), `f:${f.at.join()}`) }}>{f.options.map(o => <option key={o}>{o}</option>)}</select> : f.long ? <textarea className="input" rows={3} maxLength={f.max ?? 600} placeholder={f.hint} value={f.value} onChange={e => { const v = e.target.value; setDoc(d => setField(d, f.at, v), `f:${f.at.join()}`) }} /> : <input className="input" maxLength={120} placeholder={f.hint} value={f.value} onChange={e => { const v = e.target.value; setDoc(d => setField(d, f.at, v), `f:${f.at.join()}`) }} />}
               </label>
             ))}
             {fixed.length > 0 && <details className="st-fixed"><summary>템플릿에서 고정한 글 {fixed.length}칸</summary>
               {fixed.map(f => <div key={f.at.join('-')}><span><b>{f.label}</b><span>{f.value}</span></span><Button kind="outline" size="sm" disabled={off} aria-label={`${f.label} 고치기`} onClick={() => setDoc(d => unfix(d, fixKey(f.at)))}>고치기</Button></div>)}
             </details>}
-            {here.map(s => <Photo key={s} name={slotName(key, s, doc)} pic={pics[s]} adjust={doc.adjust[s] ?? [1, 0.5, 0.5]} busy={off} onPick={f => void upload([f], [s])} onAdjust={a => setDoc(d => ({ ...d, adjust: { ...d.adjust, [s]: a } }), `adjust:${s}`)} />)}
-            {empty.length > 1 && <label className="btn btn-outline btn-sm st-pick"><Images size={13} /> 빈자리 {empty.length}곳에 사진 한꺼번에 넣기<input type="file" multiple accept={PHOTO_ACCEPT} disabled={off} onChange={e => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) void upload(f, empty) }} /></label>}
+            {deck && isZone(doc, page) && <CellPicker page={doc.pages[page]} off={off} onAdd={f => void uploadCells(f, page)} />}
+            {here.map(s => <Photo key={s} tools={deck && isZone(doc, page) && cellsOf(doc.pages[page]).includes(s) ? <CellTools page={doc.pages[page]} slot={s} off={off} onMove={by => setDoc(d => relaid(moveCell(d, page, s, by), page))} onDrop={() => setDoc(d => relaid(dropCell(d, page, s), page))} /> : undefined} name={slotName(key, s, doc)} pic={pics[s]} adjust={doc.adjust[s] ?? [1, 0.5, 0.5]} busy={off} onPick={f => void upload([f], [s])} onAdjust={a => setDoc(d => ({ ...d, adjust: { ...d.adjust, [s]: a } }), `adjust:${s}`)} />)}
+            {empty.length > 1 && <label className="btn btn-outline btn-sm st-pick"><Images size={13} /> 빈자리 {empty.length}곳에 {deck ? '' : '사진 '}한꺼번에 넣기<input type="file" multiple accept={PHOTO_ACCEPT} disabled={off} onChange={e => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) void upload(f, empty) }} /></label>}
   </>
   const caption = <>
             {hasLead(key, doc) && doc.caption == null && <label>첫 문장<textarea className="input" rows={3} maxLength={500} value={doc.lead} onChange={e => { const v = e.target.value; setDoc(d => ({ ...d, lead: v }), 'lead') }} /></label>}
@@ -338,24 +404,25 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
   </>
   const foot = <>
     <Button kind="outline" size="sm" disabled={off} onClick={() => void copy()}><Copy size={13} /> 복사</Button>
-    {doc.classic && <SaveTemplate kind="carousel" series={key as ClassicKey} hint="장 순서와 제목 자리, 고정할 글을 저장합니다. 사진은 담지 않습니다." texts={fixable(key as ClassicKey, doc)} picked={doc.fixed} make={(name, keep) => ({ kind: 'carousel', series: key as ClassicKey, name, body: templateDoc(key as ClassicKey, now.current.doc, keep) })} />}
+    {doc.classic && !deck && <SaveTemplate kind="carousel" series={key as ClassicKey} hint="장 순서와 제목 자리, 고정할 글을 저장합니다. 사진은 담지 않습니다." texts={fixable(key as ClassicKey, doc)} picked={doc.fixed} make={(name, keep) => ({ kind: 'carousel', series: key as ClassicKey, name, body: templateDoc(key as ClassicKey, now.current.doc, keep) })} />}
     {(me.role === 'admin' || start.created_by === me.id) && <Button kind="outline" size="sm" disabled={off} onClick={() => void remove()}><Trash2 size={13} /> 드랍</Button>}
   </>
   const head = (wide?: ReactNode) => (
     <header className="st-ehead">
       <button type="button" className="icon-btn" aria-label="목록으로" onClick={() => navigate(start.week === weekOf() ? back : `${back}&week=${start.week}`)}><ArrowLeft size={18} /></button>
       <input className="input st-title" value={title} maxLength={80} aria-label="제목" onChange={e => setTitle(e.target.value)} />
-      <Badge tone={state.tone}>{state.text}</Badge>
+      {!deck && <Badge tone={state.tone}>{state.text}</Badge>}
       <span className="rv-sub st-saved" role="status">{work ?? (saved === '겹침' ? '저장 멈춤' : saved === '실패' ? '저장하지 못함' : saved)}</span>
       {doc.classic && <span className="ce-tools dk-headtools">
         <Tool label="되돌리기 (Ctrl Z)" off={locked || !past.current.length} onClick={undo}><Undo2 size={16} /></Tool>
         <Tool label="다시 하기 (Ctrl Shift Z)" off={locked || !ahead.current.length} onClick={redo}><Redo2 size={16} /></Tool>
         {!locked && (left.length ? <Pop wide right label="남은 것 보기" face={<><ListChecks size={15} /> 남은 것 {left.length}</>}>{shut => <ul className="dk-list">{left.map((h, i) => <li key={i}><button type="button" onClick={() => { shut(); toHole(h.page) }}><b>{h.page < 0 ? '게시글' : `${h.page + 1}번째 장`}</b> {h.text}</button></li>)}</ul>}</Pop> : <span className="rv-sub dk-full">다 채웠습니다</span>)}
-        <Tool wide label="인스타그램 미리 보기" onClick={() => setLook('미리 보기')}><Eye size={15} /> 미리 보기</Tool>
-        <Pop wide right label="그림으로 받기" off={off} face={<><Download size={15} /> 받기</>}>{shut => <ul className="dk-list">{([[false, 'jpg', '이 장 JPG'], ...(count > 1 ? [[true, 'jpg', '모든 장 JPG']] : []), [false, 'png', '이 장 PNG (더 또렷함)'], ...(count > 1 ? [[true, 'png', '모든 장 PNG']] : [])] as [boolean, 'jpg' | 'png', string][]).map(([a, ext, name]) => <li key={name}><button type="button" onClick={() => { shut(); void save(a, ext) }}>{name}</button></li>)}</ul>}</Pop>
+        {!deck && <Tool wide label="인스타그램 미리 보기" onClick={() => setLook('미리 보기')}><Eye size={15} /> 미리 보기</Tool>}
+        <Pop wide right label="그림으로 받기" off={off} face={<><Download size={15} /> 받기</>}>{shut => <ul className="dk-list">{([[false, 'jpg', '이 장 JPG'], ...(deck ? [] : [...(count > 1 ? [[true, 'jpg', '모든 장 JPG']] : []), [false, 'png', '이 장 PNG (더 또렷함)'], ...(count > 1 ? [[true, 'png', '모든 장 PNG']] : [])])] as [boolean, 'jpg' | 'png', string][]).map(([a, ext, name]) => <li key={name}><button type="button" onClick={() => { shut(); void save(a, ext) }}>{name}</button></li>)}</ul>}</Pop>
         {wide}
       </span>}
       {work?.startsWith('영상') ? <Button kind="outline" size="sm" onClick={() => stop.current?.abort()}>멈추기</Button>
+        : deck ? <Button kind="primary" size="sm" disabled={off || !layers.length} onClick={() => void savePdf()}><Download size={13} /> PDF 저장</Button>
         : <Button kind="primary" size="sm" disabled={off || locked || saved === '겹침' || !ready} onClick={() => void send()}><Send size={13} /> {review ? '고친 버전 보내기' : '검수 보내기'}</Button>}
     </header>
   )
@@ -367,15 +434,15 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
           {freeOf(doc, page) && key !== 'free' && <Button kind="outline" size="sm" disabled={off || locked} onClick={() => void reset()}><Undo2 size={13} /> 이 장을 원래 디자인으로</Button>}
           {cells}
         </>} caption={<fieldset className="dk-plain" disabled={locked}>{caption}</fieldset>} settings={<>
-          <label>화면 크기<select className="select" disabled={off || locked} value={sizeOf(doc).key} onChange={e => { setPicked([]); resize(e.target.value) }}>{SIZES.map(s => <option key={s.key} value={s.key}>{s.name}</option>)}</select></label>
-          <span className="rv-sub">크기를 바꾸면 넣은 것을 새 크기에 맞춰 옮깁니다.</span>
+          {!deck && <><label>화면 크기<select className="select" disabled={off || locked} value={sizeOf(doc).key} onChange={e => { setPicked([]); resize(e.target.value) }}>{SIZES.map(s => <option key={s.key} value={s.key}>{s.name}</option>)}</select></label>
+          <span className="rv-sub">크기를 바꾸면 넣은 것을 새 크기에 맞춰 옮깁니다.</span></>}
           <h3>이전 버전</h3>
           <span className="rv-sub">고치는 동안 10분마다 저절로 남긴 것을 보고 되돌릴 수 있습니다.</span>
           <Button kind="outline" size="sm" onClick={() => setLook('이전 버전')}><History size={13} /> 이전 버전 보기</Button>
-          <h3>이 콘텐츠</h3>
+          <h3>{deck ? '이 제안서' : '이 콘텐츠'}</h3>
           <span className="rv-more">{foot}</span>
         </>}
-        onTab={setTab} onPick={setPicked} onGo={n => { if (n !== page) go(n) }} onChange={change} onType={type} onAdjust={(s, a) => setDoc(d => ({ ...d, adjust: { ...d.adjust, [s]: a } }), `adjust:${s}`)} onUndo={undo} onRedo={redo} onPoint={placing && pins.length && !locked ? point : undefined}
+        onTab={setTab} onPick={setPicked} onGo={n => { if (n !== page) go(n) }} onChange={change} onType={type} onTint={(keys, c) => setDoc(d => keys.reduce((a, k) => setTint(a, page, k, c), d), `tint:${keys.join()}`)} onAdjust={(s, a) => setDoc(d => ({ ...d, adjust: { ...d.adjust, [s]: a } }), `adjust:${s}`)} onUndo={undo} onRedo={redo} onPoint={placing && pins.length && !locked ? point : undefined}
         onFiles={(f, to) => void files(f, to)} onPhoto={(p, to) => void reuse(p, to)} onMove={shift} onRemove={() => void drop()}
         onCopy={() => { setDoc(d => copyPage(key, d, page)); go(page + 1) }} onAddPage={kind => { const r = addPage(key, now.current.doc, kind, page); setDoc(() => r.doc); go(r.at) }} />
       {look === '미리 보기' && <Preview series={key} doc={doc} pics={pics} caption={captionOf(key, doc)} start={page} onClose={() => setLook(null)} />}
@@ -425,7 +492,7 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
   )
 }
 
-function Photo({ name, pic, adjust: [zoom, x, y], busy, onPick, onAdjust }: { name: string; pic: ImageBitmap | undefined; adjust: [number, number, number]; busy: boolean; onPick: (f: File) => void; onAdjust: (a: [number, number, number]) => void }) {
+function Photo({ name, pic, adjust: [zoom, x, y], busy, tools, onPick, onAdjust }: { name: string; tools?: ReactNode; pic: ImageBitmap | undefined; adjust: [number, number, number]; busy: boolean; onPick: (f: File) => void; onAdjust: (a: [number, number, number]) => void }) {
   const at = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const c = at.current
@@ -444,6 +511,7 @@ function Photo({ name, pic, adjust: [zoom, x, y], busy, onPick, onAdjust }: { na
           <label>좌우<input type="range" min={0} max={1} step={0.01} value={x} onChange={e => onAdjust([zoom, Number(e.target.value), y])} /></label>
           <label>위아래<input type="range" min={0} max={1} step={0.01} value={y} onChange={e => onAdjust([zoom, x, Number(e.target.value)])} /></label>
         </details>}
+        {tools}
       </div>
     </div>
   )

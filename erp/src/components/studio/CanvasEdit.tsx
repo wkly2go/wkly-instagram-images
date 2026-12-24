@@ -3,19 +3,19 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import { touching } from '../../lib/studio/arrange'
 import { layersOf } from '../../lib/studio/classic'
-import { FAMILY, fontsIn, loadClassic, loadFonts, textHeight } from '../../lib/studio/brush'
+import { FAMILY, fontsIn, loadFonts, textHeight } from '../../lib/studio/brush'
 import { around, hit, moved, resized, sizeOf, snap, textOf, typedOf, withFree, withGroup, type Box, type Handle, type Layer } from '../../lib/studio/layers'
 import { classicPreview } from '../../lib/studio/classicModel'
 import type { Adjust, SeriesKey, StudioDoc } from '../../lib/studio/model'
-import type { Pictures } from '../../lib/studio/pictures'
+import { loadArt, type Pictures } from '../../lib/studio/pictures'
 import { board, carrying, MARK, type Acts, type Carry, type Placed } from './desk/acts'
 import { CropView } from './desk/CropView'
 import { PageCanvas } from './PageCanvas'
 
 /** 이 장의 요소. 글꼴을 받기 전에는 자리를 알 수 없어 빈 목록 */
 export function useLayers(series: SeriesKey, doc: StudioDoc, page: number): Layer[] {
-  const [ready, setReady] = useState(false)
-  useEffect(() => { let live = true; loadClassic().then(() => { if (live) setReady(true) }).catch(() => undefined); return () => { live = false } }, [])
+  const [ready, setReady] = useState(false), set = !!doc.classic && (doc.size === 'a4' ? 'deck' : 'feed')
+  useEffect(() => { let live = true; loadArt(doc).then(() => { if (live) setReady(true) }).catch(() => undefined); return () => { live = false } }, [set]) // eslint-disable-line react-hooks/exhaustive-deps
   return useMemo(() => (ready && doc.classic && doc.pages[page] ? layersOf(series, doc, page) : []), [ready, series, doc, page])
 }
 /** 고른 글꼴을 받으면 바뀌는 수 (받기 전에 잰 글 높이를 다시 재게) */
@@ -225,7 +225,7 @@ export function CanvasEdit({ series, doc, pics, page, layers, picked, width, tic
   const ring = (b: Placed | undefined, cls: string) => b && <i className={cls} style={{ left: b.x * k, top: b.y * k, width: b.w * k, height: b.h * k, transform: b.r ? `rotate(${b.r}deg)` : undefined }} />
   return (
     <div className="ce" style={{ width, height: Math.round(H * k) }}>
-      <PageCanvas series={series} doc={shown} pics={pics} page={page} width={Math.min(1080, Math.max(720, Math.round(width * Math.min(2, window.devicePixelRatio || 1))))} wait={draft ? 0 : 30} label={label} skip={typing ?? undefined} />
+      <PageCanvas series={series} doc={shown} pics={pics} page={page} width={Math.min(W, Math.max(720, Math.round(width * Math.min(2, window.devicePixelRatio || 1))))} wait={draft ? 0 : 30} label={label} skip={typing ?? undefined} />
       <div ref={at} className={`ce-top${onPoint ? ' point' : ''}`} tabIndex={0} role="application" aria-label={`${label}. 요소를 누르면 고르고, 끌면 옮기고, 두 번 누르면 글을 고치거나 사진을 자릅니다`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel} onPointerLeave={() => setOver(null)} onKeyDown={keys}
         onCopy={copy} onCut={e => copy(e, true)} onPaste={paste} onContextMenu={menu} onDragOver={hover} onDragLeave={() => setLanding(null)} onDrop={drop}>
         {over && !picked.includes(over) && !net && ring(boxes.find(b => b.id === over), 'ce-over')}

@@ -1,8 +1,8 @@
 // 고른 요소의 도구 줄 (2026-12-24): 고른 것에 맞는 것만 그림 위에. 자주 쓰는 것은 한 번에, 나머지는 펼쳐서
 import { useEffect, useRef } from 'react'
 import { AlignCenter, AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignLeft, AlignRight, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround, ArrowDownToLine, ArrowUpToLine, Check, ChevronDown, Copy, Crop, FlipHorizontal, FlipVertical, Group, ImagePlus, Lock, LockOpen, Minus, MoveDown, MoveUp, PaintRoller, Pencil, Plus, Trash2, Underline, Ungroup } from 'lucide-react'
-import { FAMILY, loadFonts } from '../../../lib/studio/brush'
-import { FONTS, WEIGHTS, type Layer, type Look, type MaskKind, type Tone } from '../../../lib/studio/layers'
+import { FAMILY, loadFonts, tinted } from '../../../lib/studio/brush'
+import { fontsOf, WEIGHTS, type Layer, type Look, type MaskKind, type Tone } from '../../../lib/studio/layers'
 import type { Adjust, StudioDoc } from '../../../lib/studio/model'
 import { PHOTO_ACCEPT, type Pictures } from '../../../lib/studio/pictures'
 import { MASKS, PATHS } from '../../../lib/studio/shapes'
@@ -11,7 +11,7 @@ import { board, type Acts } from './acts'
 import { Colors, Mini, Num, Pop, Range, Tool } from './bits'
 import { ZOOM } from './CropView'
 
-const WEIGHT: Record<number, string> = { 400: '얇게', 500: '보통', 700: '굵게', 800: '더 굵게', 900: '가장 굵게' }
+const WEIGHT: Record<number, string> = { 300: '더 얇게', 600: '조금 굵게', 400: '얇게', 500: '보통', 700: '굵게', 800: '더 굵게', 900: '가장 굵게' }
 const swatch = (c: string | null | undefined) => <i className={`dk-swatch${c ? '' : ' none'}`} style={c ? { background: c } : undefined} />
 /** 이 콘텐츠에 쓴 색 */
 export function usedColors(doc: StudioDoc): string[] {
@@ -19,17 +19,19 @@ export function usedColors(doc: StudioDoc): string[] {
   return [...new Set(all.flatMap(c => (c && /^#[0-9a-f]{6}$/i.test(c) ? [c.toLowerCase()] : [])))].slice(0, 12)
 }
 
-export function TopTools({ doc, pics, acts, off, crop, onCrop, onAdjust, onPhoto, onStrong }: {
-  doc: StudioDoc; pics: Pictures; acts: Acts; off: boolean
+export function TopTools({ doc, page, pics, acts, off, crop, onCrop, onAdjust, onTint, onPhoto, onStrong }: {
+  doc: StudioDoc; page: number; pics: Pictures; acts: Acts; off: boolean
   crop: string | null; onCrop: (id: string | null) => void
-  onAdjust: (slot: string, a: Adjust) => void
+  onAdjust: (slot: string, a: Adjust) => void; onTint: (keys: string[], c: string) => void
   /** 사진 바꾸기 */ onPhoto: (f: File) => void
   /** 글의 일부만 강조하러 가기 */ onStrong: () => void
 }) {
-  const { mine, one, locked, grouped, set } = acts
+  const { locked, grouped, set } = acts, mine = acts.mine.map(l => tinted(l, doc, page)), one = mine.length === 1 ? mine[0] : null, FONTS = fontsOf(doc)
   if (!mine.length) return <p className="dk-hint">글이나 사진을 누르면 여기에 고칠 수 있는 것이 나옵니다. 글은 두 번 눌러 바로 고칩니다.</p>
   const used = usedColors(doc), texts = mine.filter(l => l.t === 'text'), look = texts.length === mine.length ? texts[0].look! : null
   const style = (o: Partial<Look>, tag?: string) => set(l => (l.look ? { look: { ...l.look, ...o } } : {}), tag)
+  // 제안서에서 색을 바꿀 수 있는 글은 장의 '글자 색'과 같은 곳에 적음
+  const recolor = (c: string) => { if (texts.every(l => l.tint && l.tint[0][0] !== '~')) onTint(texts.map(l => l.tint![0]), c); else set(l => (l.look ? { tint: undefined, look: { ...l.look, col: c } } : {}), 'col') }
   const lh = look ? (look.lh ?? look.size * 1.45) / look.size : 0
   const size = (v: number) => set(l => (l.look ? { look: { ...l.look, size: v, lh: (l.look.lh ?? l.look.size * 1.45) / l.look.size * v, fit: undefined, rows: undefined } } : {}), 'size')
   const adjust = one?.slot ? doc.adjust[one.slot] ?? [1, 0.5, 0.5] as Adjust : null, shapes = mine.every(l => l.t === 'shape' && l.k !== 'fade' && l.k !== 'glass')
@@ -45,10 +47,10 @@ export function TopTools({ doc, pics, acts, off, crop, onCrop, onAdjust, onPhoto
   return (
     <div className="dk-tools" role="toolbar" aria-label="고른 요소">
       {look && <>
-        <Pop wide label="글꼴" off={dead} onOpen={() => void loadFonts(FONTS.map(f => f.key))} face={<><span className="dk-font">{FONTS.find(f => f.key === (look.font ?? 'noto'))!.name.replace(/ \(.*/, '')}</span><ChevronDown size={14} /></>}>{shut => <ul className="dk-fonts">{FONTS.map(f => <li key={f.key}><button type="button" aria-pressed={(look.font ?? 'noto') === f.key} style={{ fontFamily: FAMILY[f.key] }} onClick={() => { const has = WEIGHTS[f.key]; style({ font: f.key, wt: has.includes(look.wt ?? 700) ? look.wt : has.at(-1), hotWt: undefined }); shut() }}>{f.name}</button></li>)}</ul>}</Pop>
+        <Pop wide label="글꼴" off={dead} onOpen={() => void loadFonts(FONTS.map(f => f.key))} face={<><span className="dk-font">{(FONTS.find(f => f.key === (look.font ?? 'noto')) ?? FONTS[0]).name.replace(/ \(.*/, '')}</span><ChevronDown size={14} /></>}>{shut => <ul className="dk-fonts">{FONTS.map(f => <li key={f.key}><button type="button" aria-pressed={(look.font ?? 'noto') === f.key} style={{ fontFamily: FAMILY[f.key] }} onClick={() => { const has = WEIGHTS[f.key]; style({ font: f.key, wt: has.includes(look.wt ?? 700) ? look.wt : has.at(-1), hotWt: undefined }); shut() }}>{f.name}</button></li>)}</ul>}</Pop>
         <span className="dk-size"><Tool label="글자 작게" off={dead} onClick={() => size(Math.max(8, Math.round(look.size) - 2))}><Minus size={14} /></Tool><Num label="" value={look.size} min={8} max={500} onChange={size} /><Tool label="글자 크게" off={dead} onClick={() => size(Math.min(500, Math.round(look.size) + 2))}><Plus size={14} /></Tool></span>
         {WEIGHTS[look.font ?? 'noto'].length > 1 && <Pop wide label="굵기" off={dead} face={<>{WEIGHT[look.wt ?? 700]}<ChevronDown size={14} /></>}>{shut => <ul className="dk-list">{WEIGHTS[look.font ?? 'noto'].map(w => <li key={w}><button type="button" aria-pressed={(look.wt ?? 700) === w} onClick={() => { style({ wt: w }); shut() }}>{WEIGHT[w]}</button></li>)}</ul>}</Pop>}
-        <Pop label="글자색" off={dead} face={swatch(look.col ?? '#000000')}>{() => <Colors label="글자색" used={used} value={look.col ?? '#000000'} onPick={v => style({ col: v ?? '#000000' }, 'col')} />}</Pop>
+        <Pop label="글자색" off={dead} face={swatch(look.col ?? '#000000')}>{() => <Colors label="글자색" used={used} value={look.col ?? '#000000'} onPick={v => recolor(v ?? '#000000')} />}</Pop>
         {([['left', '왼쪽 맞춤', AlignLeft], ['center', '가운데 맞춤', AlignCenter], ['right', '오른쪽 맞춤', AlignRight]] as const).map(([k, name, Icon]) => <Tool key={k} label={name} off={dead} on={(look.align ?? 'left') === k} onClick={() => style({ align: k, justify: undefined })}><Icon size={16} /></Tool>)}
         <Pop wide label="글자 간격과 강조" off={dead} face={<>간격 · 강조<ChevronDown size={14} /></>}>{shut => <>
           <Range label={`줄 간격 ${lh.toFixed(2)}`} value={lh} min={0.8} max={2.6} step={0.02} onChange={v => set(l => (l.look ? { look: { ...l.look, lh: v * l.look.size } } : {}), 'lh')} />
@@ -67,7 +69,7 @@ export function TopTools({ doc, pics, acts, off, crop, onCrop, onAdjust, onPhoto
         <Tool wide label="이 장 바탕으로" off={dead} onClick={acts.behind}>바탕으로</Tool>
       </>}
       {shapes && one && <>
-        {one.k !== 'line' && <Pop label="채우기 색" off={dead} face={swatch(one.fill)}>{() => <Colors label="채우기" used={used} value={one.fill} none={one.k === 'check' || one.k === 'tris' ? undefined : '없음'} onPick={v => set(() => ({ fill: v }), 'fill')} />}</Pop>}
+        {one.k !== 'line' && <Pop label="채우기 색" off={dead} face={swatch(one.fill)}>{() => <Colors label="채우기" used={used} value={one.fill} none={one.k === 'check' || one.k === 'tris' ? undefined : '없음'} onPick={v => { if (one.tint && v) onTint([one.tint[0]], v); else set(() => ({ fill: v, tint: undefined }), 'fill') }} />}</Pop>}
         {one.k === 'check' && <Pop label="사이 색" off={dead} face={swatch(one.fill2)}>{() => <Colors label="사이 색" used={used} value={one.fill2} none="없음" onPick={v => set(() => ({ fill2: v }), 'fill2')} />}</Pop>}
         {one.k === 'line' ? <Pop wide label="선 모양" off={dead} face={<>선<ChevronDown size={14} /></>}>{() => <>
           <Range label={`굵기 ${one.line ?? 6}`} value={one.line ?? 6} min={1} max={40} step={1} onChange={v => set(() => ({ line: v }), 'line')} />
