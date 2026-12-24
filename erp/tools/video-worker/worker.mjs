@@ -18,7 +18,7 @@ import fs from 'node:fs/promises'
 import { createReadStream, existsSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { MISSING_LIMIT, cleanTwo, itemViews, proxySeconds, readLines, rematch, setPoints, setRings, setSpans, spread, tidy, tidyLook, toCover, toRender, voiceKey, wantsPoint } from './reel-plan.mjs'
+import { MISSING_LIMIT, cleanTwo, proxySeconds, readLines, rematch, setPoints, setRings, setSpans, shotViews, spread, tidy, tidyLook, toCover, toRender, voiceKey, wantsPoint } from './reel-plan.mjs'
 
 const run = promisify(execFile)
 const HOME = os.homedir()
@@ -147,9 +147,9 @@ async function coverPhotos(job, plan, clips, tmp, fresh) {
   }
 }
 
-/** 아이템 멘트가 말하는 물건이 정말 보이는 때를 서버의 AI 에게 다시 확인한다 (2026-12-24 시험 편에서 다른 물건이 보임). 못 해도 처음 고른 장면으로 만든다 */
-async function checkItems(job, plan, clips, tmp) {
-  const views = itemViews(plan, clips)
+/** 아이템 멘트가 말하는 물건이 정말 보이는 때, 지나가는 방문객 얼굴이 없는 때를 서버의 AI 에게 다시 확인한다 (2026-12-24 시험 편에서 다른 물건과 옆얼굴이 보임). 못 해도 처음 고른 장면으로 만든다 */
+async function checkShots(job, plan, clips, tmp) {
+  const views = shotViews(plan, clips)
   if (!views.length) return ''
   try {
     const list = []
@@ -157,11 +157,11 @@ async function checkItems(job, plan, clips, tmp) {
       const { file, times } = await contactSheet(clips[v.clip - 1], i, tmp, { from: v.from, to: v.to, width: 288, name: 'item' })
       list.push({ name: v.name, duration: clips[v.clip - 1].duration, times, image: (await fs.readFile(file)).toString('base64') })
     }
-    const got = await post({ token: TOKEN, job_id: job.id, action: 'items', clips: list }, '아이템 장면 확인')
+    const got = await post({ token: TOKEN, job_id: job.id, action: 'items', clips: list }, '장면 확인')
     if (!got.spans) throw new Error(got.reason)
     const gone = setSpans(plan, views, got.spans, clips)
     return gone.length ? `영상에서 또렷이 보이지 않아 뺀 아이템: ${gone.join(', ')}.` : ''
-  } catch (e) { log('아이템 장면 확인 실패:', e.message); return '' }
+  } catch (e) { log('장면 확인 실패:', e.message); return '' }
 }
 
 async function post(body, what) {
@@ -359,7 +359,7 @@ async function processJob(job) {
         if (n === 2 || (!got.plan && !got.again)) throw new Error(`${why} 멘트 없는 영상을 완성본으로 남기지 않고 멈췄습니다.`)
       }
       plan.look = tidyLook(job.look)
-      const unseen = await checkItems(job, plan, clips, tmp)
+      const unseen = await checkShots(job, plan, clips, tmp)
       plan.research_note = [missed, ended && `${Number(ended.slice(5, 7))}월 ${Number(ended.slice(8))}일에 끝난 팝업이라 지난 일로 말합니다.`, unseen].filter(Boolean).join(' ') || undefined
       await coverPhotos(job, plan, clips, tmp, true)
     } else if (plan.form === 'two' && job.review) await coverPhotos(job, plan, clips, tmp, false)

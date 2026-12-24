@@ -95,9 +95,9 @@ export function drawHook(x: Ctx, c: ReelCover, photos: Source[], mark: Mark) {
   } else {
     dim(x, [[0, 0.45], [1000, 1], [1450, 1], [H, 0.45]])
     if (ring) {
-      const rx = clip(ring.w * W * 0.58, 120, 470), mid = clip(ring.x * W, rx * 1.09 + 24, W - rx * 1.09 - 24), ry = clip(ring.h * H * 0.58, 110, 400)
+      const rx = clip(ring.w * W * 0.58, 120, 470), mid = clip(ring.x * W, rx * 1.09 + 24, W - rx * 1.09 - 24), tall = clip(ring.h * H * 0.58, 110, 400), foot = ring.y * H + tall, top = Math.max(ring.y * H - tall, 930), low = (top + foot) / 2, ry = Math.max(110, (foot - top) / 2)
       x.beginPath()
-      for (let i = 0; i < 120; i++) { const t = -2.2 + 6.65 * i / 119, w = 1 + 0.035 * Math.sin(t * 1.7) + 0.012 * (t + 2.2); x.lineTo(mid + rx * w * Math.cos(t), ring.y * H + ry * w * Math.sin(t)) }
+      for (let i = 0; i < 120; i++) { const t = -2.2 + 6.65 * i / 119, w = 1 + 0.035 * Math.sin(t * 1.7) + 0.012 * (t + 2.2); x.lineTo(mid + rx * w * Math.cos(t), low + ry * w * Math.sin(t)) }
       x.lineCap = 'round'; x.lineJoin = 'round'
       for (const [color, w] of [[BLACK, 24], [YELLOW, 14]] as const) { x.strokeStyle = color; x.lineWidth = w; x.stroke() }
     }

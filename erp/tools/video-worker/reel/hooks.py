@@ -79,7 +79,11 @@ def ask(photos, rings, c):
         wobble = 1 + .035 * np.sin(t * 1.7) + .012 * (t + 2.2)
         rx, ry = np.clip(r['w'] * W * .58, 120, 470), np.clip(r['h'] * H * .58, 110, 400)
         mid = np.clip(r['x'] * W, rx * 1.09 + 24, W - rx * 1.09 - 24)   # 화면 밖으로 나가지 않게
-        dots = np.stack([mid + rx * wobble * np.cos(t), r['y'] * H + ry * wobble * np.sin(t)], 1).round().astype(np.int32)
+        # 제목(930 위)과 겹치지 않게 아래쪽만 두른다
+        foot_y = r['y'] * H + ry
+        top_y = max(r['y'] * H - ry, 930)
+        low, ry = (top_y + foot_y) / 2, max(110, (foot_y - top_y) / 2)
+        dots = np.stack([mid + rx * wobble * np.cos(t), low + ry * wobble * np.sin(t)], 1).round().astype(np.int32)
         for color, wide in ((BLACK, 24), (YELLOW, 14)):
             cv2.polylines(fr, [dots], False, color, wide, cv2.LINE_AA)
     logo(fr, 372)

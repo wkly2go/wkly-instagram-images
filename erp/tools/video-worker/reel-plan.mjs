@@ -258,25 +258,43 @@ export function setRings(plan, photos, rings) {
   plan.cover = plan.covers[0]
 }
 
-/** 아이템 멘트마다 확인할 장면: 고른 순간의 앞뒤 4초 */
-export function itemViews(plan, clips) {
-  return plan.blocks.flatMap((b, block) => (b.role === 'space' && b.label && !b.card ? b.shots.map((s, shot) => {
-    const length = clips[s.clip - 1].duration, mid = s.start + s.seconds / 2, from = Math.max(0, Math.min(mid - 4, length - 8))
-    return { block, shot, clip: s.clip, from: Number(from.toFixed(2)), to: Number(Math.min(length, from + 8).toFixed(2)), name: `${b.label}${b.about ? ` (${b.about})` : ''} — ${b.say}`.slice(0, 118) }
-  }) : [])).slice(0, 24)
+/** 다시 확인할 장면: 컷마다 고른 순간의 앞뒤 4초, 커버 사진은 앞뒤 0.5초. item 이면 말하는 물건이 보이는지, 아니면 방문객 얼굴이 지나가는지 본다 */
+export function shotViews(plan, clips) {
+  const view = (at, s, mid, wide, name, item = false) => {
+    const length = clips[s.clip - 1].duration, from = Math.max(0, Math.min(mid - wide / 2, length - wide))
+    return { ...at, clip: s.clip, item, from: Number(from.toFixed(2)), to: Number(Math.min(length, from + wide).toFixed(2)), name: name.slice(0, 118) }
+  }
+  return [
+    ...(plan.cover_photos ?? []).map((p, cover) => view({ cover }, p, p.start, 1, '배경: 커버 사진')),
+    ...plan.blocks.flatMap((b, block) => b.card?.kind === 'when' ? [] : b.shots.map((s, shot) => {
+      const item = b.role === 'space' && !!b.label && !b.card
+      return view({ block, shot }, s, s.start + s.seconds / 2, 8, item ? `아이템: ${b.label}${b.about ? ` (${b.about})` : ''} — ${b.say}` : '배경', item)
+    })),
+  ].slice(0, 40)
 }
-/** 물건이 보이는 때로 컷을 옮긴다. 어느 장면에도 안 보이는 아이템은 뺀다(하나는 남긴다). 뺀 이름을 돌려준다 */
+/** 물건이 보이는 때, 방문객 얼굴이 없는 때로 컷을 옮긴다. 얼굴을 피할 수 없으면 people 을 켜서 가린다.
+    어느 장면에도 안 보이는 아이템은 뺀다(하나는 남긴다). 뺀 이름을 돌려준다 */
 export function setSpans(plan, views, spans, clips) {
+  const found = i => spans.find(s => s.view === i)
+  views.forEach((v, i) => {
+    const photo = v.cover == null ? null : plan.cover_photos[v.cover]
+    if (!photo || !found(i)?.people) return
+    for (const c of plan.covers) for (const p of [c.photo, ...(c.more ?? [])]) if (p.clip === photo.clip && p.start === photo.start) p.people = true
+    photo.people = true
+  })
   const blocks = plan.blocks.map((b, block) => {
     const mine = views.flatMap((v, i) => (v.block === block ? [i] : []))
     if (!mine.length) return b
-    const shots = mine.flatMap(i => spans.filter(s => s.view === i).slice(0, 1).map(s => {
-      const old = b.shots[views[i].shot], length = clips[old.clip - 1].duration, start = Math.max(0, Math.min(s.from - 0.1, length - 0.8))
-      return { ...old, start: Number(start.toFixed(2)), seconds: Number(Math.max(0.8, Math.min(5, s.to + 0.2 - start, length - start)).toFixed(2)), people: old.people || s.people === true }
-    }))
+    const shots = mine.flatMap(i => {
+      const s = found(i), old = b.shots[views[i].shot], length = clips[old.clip - 1].duration
+      if (!views[i].item) return s ? [{ ...old, start: Number(Math.max(s.from, Math.min(old.start, s.to - 4), 0).toFixed(2)), people: s.people === true }] : [old]
+      if (!s) return []
+      const start = Math.max(0, Math.min(s.from - 0.1, length - 0.8))
+      return [{ ...old, start: Number(start.toFixed(2)), seconds: Number(Math.max(0.8, Math.min(5, s.to + 0.2 - start, length - start)).toFixed(2)), people: s.people === true }]
+    })
     return shots.length ? { ...b, shots } : null
   })
-  if (!blocks.some(b => b?.role === 'space')) { const keep = plan.blocks.findIndex(b => b.role === 'space'); blocks[keep] = plan.blocks[keep] }
+  if (!blocks.some(b => b?.role === 'space')) { const keep = plan.blocks.findIndex(b => b.role === 'space'); if (keep >= 0) blocks[keep] = plan.blocks[keep] }
   const gone = plan.blocks.filter((_, i) => !blocks[i]).map(b => b.label)
   plan.blocks = blocks.filter(Boolean)
   return gone

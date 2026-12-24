@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { alike, checkResearch, fillPlan, headline, hiddenNames, parseRings, parseSpans, readSpaces, researchText, syllableBudget } from '../supabase/functions/video-worker/reel.ts'
-import { cleanCard, cleanTwo, itemViews, rematch, setRings, setSpans, syllables, tidy, toCover, toRender, TWO_LIMIT, wantsPoint } from '../tools/video-worker/reel-plan.mjs'
+import { cleanCard, cleanTwo, rematch, setRings, setSpans, shotViews, syllables, tidy, toCover, toRender, TWO_LIMIT, wantsPoint } from '../tools/video-worker/reel-plan.mjs'
 import { COVERS, coversOf, photosOf, pickCover } from '../src/lib/studio/reelCovers.ts'
 import { LIMIT, planProblem, timeline, type ReelPlan } from '../src/lib/studio/reelEdit.ts'
 import { roleLabel, scriptOf, scriptProblem } from '../src/lib/videoEdits.ts'
@@ -133,8 +133,8 @@ test('맥 처리기: 자료를 먼저 찾고, 커버를 영상 앞에 넣고, �
 })
 
 test('기사 제목 끝에 붙은 매체 이름은 화면에 나오지 않는다', () => {
-  assert.equal(headline('BTS부터 코르티스까지…하이브, 응원봉 1200개로 미디어아트 전시 - ZDNet korea'), 'BTS부터 코르티스까지…하이브, 응원봉 1200개로 미디어아트 전시')
-  assert.equal(headline('응원봉 1200여개가 미디어 아트로…하이브, 용산 사옥에 팝업 개점 < 산업 < 기사본문 - 핀포인트뉴스'), '응원봉 1200여개가 미디어 아트로…하이브, 용산 사옥에 팝업 개점')
+  assert.equal(headline('BTS부터 코르티스까지…하이브, 응원봉 1200개로 미디어아트 전시 - ZDNet korea'), 'BTS부터 코르티스까지… 하이브, 응원봉 1200개로 미디어아트 전시')
+  assert.equal(headline('응원봉 1200여개가 미디어 아트로…하이브, 용산 사옥에 팝업 개점 < 산업 < 기사본문 - 핀포인트뉴스'), '응원봉 1200여개가 미디어 아트로… 하이브, 용산 사옥에 팝업 개점')
   assert.equal(headline('팝업 - 성수'), '팝업 - 성수')
 })
 
@@ -151,12 +151,22 @@ test('끝난 팝업은 지난 일로, 기사가 아닌 쪽은 발췌하지 않�
   assert.deepEqual(kinds(fillPlan(p, { ...r, articles: [{ ...r.articles[0], news: false }] }, '', '2026-12-20')), ['when'])
 })
 
-test('아이템은 정말 보이는 때로 옮기고, 안 보이면 뺀다', () => {
-  const clips = Array.from({ length: 8 }, () => ({ duration: 6 })), item = (label: string, clip: number) => ({ role: 'space', label, about: '', say: `${label}입니다.`, shots: [shot(clip)] })
-  const plan = cleanTwo(raw([item('장미 비니', 7), item('하트 모자', 8)]), clips)!, views = itemViews(plan, clips)
-  assert.deepEqual(views.map((v: { clip: number }) => v.clip), [7, 8, 5])
-  const spans = parseSpans('{"spans":[{"view":0,"from":3,"to":4.2},{"view":2,"from":0.4,"to":2,"people":true},{"view":9,"from":1,"to":2}]}', views.length)!
+test('컷 다시 확인: 아이템은 보이는 때로, 배경은 방문객 얼굴이 없는 때로, 커버 사진은 가릴지 정한다', () => {
+  const clips = Array.from({ length: 8 }, () => ({ duration: 12 })), item = (label: string, clip: number) => ({ role: 'space', label, about: '', say: `${label}입니다.`, shots: [shot(clip)] })
+  const plan = cleanTwo(raw([item('장미 비니', 7), item('하트 모자', 8)]), clips)!, views = shotViews(plan, clips) as { block?: number; cover?: number; clip: number; item: boolean; name: string }[]
+  assert.equal(views.filter(v => v.cover != null).length, 4)
+  assert.deepEqual(views.filter(v => v.item).map(v => v.clip), [7, 8, 5])
+  assert.ok(!views.some(v => v.block != null && v.clip === 4), '달력 카드 뒤는 보지 않는다')
+  const n = (clip: number) => views.findIndex(v => v.block != null && v.clip === clip)
+  const spans = parseSpans(JSON.stringify({ spans: [{ view: 0, from: 0, to: 1, people: true }, { view: n(7), from: 3, to: 4.2 }, { view: n(5), from: 0.4, to: 2, people: true }, { view: n(3), from: 5, to: 8 }, { view: n(6), from: 0, to: 8, people: true }, { view: 99, from: 1, to: 2 }] }), views.length)!
   assert.deepEqual(setSpans(plan, views, spans, clips), ['하트 모자'])
-  const left = plan.blocks.filter((b: { label: string; role: string }) => b.role === 'space' && b.label)
-  assert.deepEqual(left.map((b: { shots: { start: number; seconds: number; people: boolean }[] }) => [b.shots[0].start, b.shots[0].seconds, b.shots[0].people]), [[2.9, 1.5, left[0].shots[0].people], [0.3, 1.9, true]])
+  const of = (clip: number) => { const s = plan.blocks.flatMap((b: { shots: { clip: number; start: number; seconds: number; people: boolean }[] }) => b.shots).find((s: { clip: number }) => s.clip === clip); return [s.start, s.seconds, s.people] }
+  assert.deepEqual([of(7), of(5), of(3), of(6), of(1)], [[2.9, 1.5, false], [0.3, 1.9, true], [5, 2, false], [1, 2, true], [1, 2, false]])
+  assert.deepEqual([plan.cover.photo.people, plan.cover_photos[1].people], [true, false])
+})
+
+test('이름표 글은 중간에서 끊지 않고, 기사 제목 뒤의 사이트 이름은 뺀다', () => {
+  assert.equal(headline("'신인감독' 팝업 스토어 12월 오픈…22일부터 사전 예약 : 네이트 연예"), "'신인감독' 팝업 스토어 12월 오픈… 22일부터 사전 예약")
+  const j = JSON.parse(answer()), make = (hours: string, book: string) => checkResearch(JSON.stringify({ ...j, popup: { ...j.popup, hours, book } }), found, spaces, '')!.popup
+  assert.deepEqual([make('월~목 10:30~19:30, 금~일 10:30~20:00', '네이버 예약 (예약 없이 현장 입장 가능)').hours, make('매일 12:00~20:00 (입장 마감 19:30)', '네이버 예약 (예약 없이 현장 입장 가능)').hours, make('', '네이버 예약 (예약 없이 현장 입장 가능)').book], ['', '매일 12:00~20:00', '네이버 예약'])
 })
