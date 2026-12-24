@@ -200,6 +200,13 @@ export function movePage(key: SeriesKey, d: StudioDoc, n: number, by: -1 | 1): S
   ;[pages[n], pages[n + by]] = [pages[n + by], pages[n]]
   return { ...d, ...refix(d, i => (i === n ? n + by : i === n + by ? n : i)), pages }
 }
+/** 끌어 놓은 자리까지 한 칸씩. 옮길 수 없는 장(표지 · 마지막)을 만나면 그 앞에서 멈춤 */
+export function movePageTo(key: SeriesKey, d: StudioDoc, from: number, to: number): { doc: StudioDoc; at: number } {
+  const by = to > from ? 1 : -1
+  let at = from
+  while (at !== to && canMove(key, d, at, by)) { d = movePage(key, d, at, by); at += by }
+  return { doc: d, at }
+}
 export const canMove = (key: SeriesKey, d: StudioDoc, n: number, by: -1 | 1) => removable(key, d, n) && (key === 'free' ? n + by >= 0 && n + by < d.pages.length : n + by > 0 && n + by < d.pages.length - 1)
 
 // ── 팝업 순례 지도: 팝업마다 A, B, C … 자리는 adjust['pin:<사진 자리>'] = [1, 가로, 세로] (지도 안 0~1)

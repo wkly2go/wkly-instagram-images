@@ -399,16 +399,16 @@ def steps(fr, c, t, first, _):
 
 DRAW = dict(number=number, news=news, why=why, turn=turn, when=calendar, steps=steps)
 NOTE = '*이해를 돕기 위한 그래픽입니다'
-DIM = dict(number=.55, news=.8, why=.6)
+DIM = dict(number=.33, news=.48, why=.36)      # 2026-12-24 밝게
 
 
 # ── 늘 있는 것
 @lru_cache(maxsize=1)
 def shade():
-    """제목과 자막 뒤만 어둡게 (곱하는 값 0..255)"""
+    """제목과 자막 뒤만 아주 옅게 어둡게 (곱하는 값 0..255). 글자 둘레의 그림자가 있어 더 어둡게 하지 않는다"""
     y = np.arange(H, dtype=np.float32)
-    top, low = np.clip((620 - y) / 200, 0, 1), np.interp(y, [1030, 1110, 1270, 1500], [0, .55, .55, .15])
-    return np.repeat(np.repeat((255 * (1 - .35 * top) * (1 - low)).astype(np.uint8)[:, None, None], W, 1), 3, 2)
+    top, low = np.clip((560 - y) / 180, 0, 1), np.interp(y, [1030, 1120, 1330, 1460], [0, .2, .2, 0])
+    return np.repeat(np.repeat((255 * (1 - .08 * top) * (1 - low)).astype(np.uint8)[:, None, None], W, 1), 3, 2)
 
 
 @lru_cache(maxsize=1)

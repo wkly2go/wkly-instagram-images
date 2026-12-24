@@ -140,9 +140,11 @@ export function drawCover(x: Ctx, plan: ReelPlan, photos: (CanvasImageSource | n
   const two = isTwo(plan), [px, py, k] = closer(two ? c.photo.ring : undefined)
   if (source) x.drawImage(source, -px * k * W, -py * k * H, k * W, k * H); else { x.fillStyle = '#8f95a1'; x.fillRect(0, 0, W, H) }
   const g = x.createLinearGradient(0, 0, 0, H)
-  for (const [y, v] of two ? [[440, 0], [500, .2], [620, .45], [760, .68], [900, .85], [1080, 1]] : [[540, 0], [660, .13], [720, .25], [840, .41], [960, .53], [1080, .65], [1200, .76], [1380, .92], [1560, 1]]) g.addColorStop(y / 3840, `rgba(0,0,0,${1 - v})`)
-  x.fillStyle = g; x.fillRect(0, 0, W, H)
+  for (const [y, v] of two ? [] : [[540, 0], [660, .13], [720, .25], [840, .41], [960, .53], [1080, .65], [1200, .76], [1380, .92], [1560, 1]]) g.addColorStop(y / 3840, `rgba(0,0,0,${1 - v})`)
+  if (!two) { x.fillStyle = g; x.fillRect(0, 0, W, H) }
   x.save(); x.scale(0.5, 0.5)
+  // 로고와 흰 글 뒤만 옅게 어둡게 (cover.py VEIL)
+  if (two) for (const [l, t, r, b] of [[1230, 965, 1880, 1155], [870, 640, 1290, 775]]) { x.save(); x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowBlur = 144 * x.getTransform().a; x.shadowOffsetX = 9000; x.fillStyle = BLACK; x.fillRect(l - 9000 / x.getTransform().a, t, r - l, b - t); x.restore() }
   const box = (l: number, t: number, r: number, b: number, line: number) => { x.fillStyle = BLACK; x.fillRect(l, t, r - l, b - t); x.fillStyle = WHITE; x.fillRect(l + line, t + line, r - l - 2 * line, b - t - 2 * line) }
   const tight = (text: string, size: number, font: string) => { x.font = font; x.letterSpacing = `${-size * 0.03}px`; const w = x.measureText(text).width + size * 0.03; return w }
   x.fillStyle = WHITE; mark(x, 884, 644, 392)
@@ -155,9 +157,11 @@ export function drawCover(x: Ctx, plan: ReelPlan, photos: (CanvasImageSource | n
     const list = c.lines.filter(l => l.trim()).slice(0, 2), wide = (s: number) => Math.max(0, ...list.map(l => tight(l, s, `700 ${s}px ${PLAIN}`)))
     let size = 62
     while (size > 40 && wide(size) > 780) size -= 2
-    wide(size); x.fillStyle = WHITE
-    // 밝은 사진에서도 읽히게 글 뒤만 옅게 어둡게
-    x.save(); x.shadowColor = 'rgba(0,0,0,.75)'; x.shadowBlur = 28 * x.getTransform().a; for (let n = 0; n < 2; n++) list.forEach((l, i) => write(x, l, 1252, 1030 + 87 * i)); x.restore()
+    wide(size)
+    // 밝은 사진에서도 읽히게 얇은 먹색 테를 두른다 (write 와 같은 자리)
+    x.strokeStyle = '#1c1c20'; x.lineWidth = 14; x.lineJoin = 'round'
+    list.forEach((l, i) => { const m = x.measureText(l); x.strokeText(l, 1252, 1030 + 87 * i + (m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2) })
+    x.fillStyle = WHITE; list.forEach((l, i) => write(x, l, 1252, 1030 + 87 * i))
     x.letterSpacing = '0px'
     x.drawImage(art.cover, 0, 0, art.cover.width, art.cover.height * 1300 / 1910, 100, 880, 1980, 1300)
     drawRoute(x); x.restore()

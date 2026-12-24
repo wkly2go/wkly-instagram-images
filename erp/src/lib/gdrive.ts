@@ -146,6 +146,24 @@ export async function googlePersonalCode(clientId: string): Promise<string> {
   })
 }
 
+/** 유튜브 채널 연결 (2026-12-24 · 제작실 '배포하기') — 올리기와 채널 이름 읽기만. 구글 계정과 채널은 창에서 고른다 */
+export async function youtubeCode(clientId: string): Promise<string> {
+  const g = await gisReady()
+  return new Promise((resolve, reject) => {
+    const c = g.accounts.oauth2.initCodeClient({
+      client_id: clientId,
+      scope: 'https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly',
+      ux_mode: 'popup',
+      access_type: 'offline',
+      include_granted_scopes: false,
+      prompt: 'select_account consent',
+      callback: (r: { code?: string; error?: string }) => (r.code ? resolve(r.code) : reject(new Error('유튜브 연결을 마치지 못했습니다.'))),
+      error_callback: () => reject(new Error('구글 로그인 창이 닫혔습니다.')),
+    })
+    c.requestCode()
+  })
+}
+
 /** 한 번 로그인한 PC: 토큰이 끝나면 다음 클릭(사용자 동작이라 창이 막히지 않음) 때 조용히 다시 받음 */
 let renewArmed = false
 function scheduleRenew() {

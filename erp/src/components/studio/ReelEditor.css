@@ -1,6 +1,6 @@
 /* 릴스 편집 (2026-12-23) — 틀은 Studio.css 의 st-edit · ce 를 함께 씀 */
 .re .st-title { margin: 0; font-size: var(--fs-sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.re-stage { aspect-ratio: 9 / 16; max-width: calc(min(56vh, 620px) * 9 / 16); }
+.re-stage { width: 100%; aspect-ratio: 9 / 16; max-width: calc(min(48vh, 620px) * 9 / 16); }
 .re-play { width: 100%; display: flex; align-items: center; gap: 8px; }
 .re-play > .rv-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .re-clock { white-space: nowrap; color: var(--tx-title); font-variant-numeric: tabular-nums; }
@@ -15,6 +15,10 @@
 .re-end { background: var(--nm-flat); }
 .re-head { position: absolute; top: -4px; bottom: -4px; width: 3px; margin-left: -1px; background: var(--ink-strong); outline: 1px solid var(--nm-face); pointer-events: none; }
 .re-scenes canvas, .st-pages.many.re-scenes canvas { aspect-ratio: 1; object-fit: cover; background: var(--nm-flat); }
+.re-scenes li { position: relative; }
+.re-scenes li:is(.before, .after)::after { content: ''; position: absolute; left: 0; right: 0; height: 4px; background: var(--ink-strong); }
+.re-scenes li.before::after { top: -5px; }
+.re-scenes li.after::after { bottom: -5px; }
 .re .st-panel h3 { margin: 0; font-size: var(--fs-body); font-weight: 600; color: var(--tx-title); }
 .re-between { display: flex; justify-content: space-between; gap: 8px; }
 .re-between > span { white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -36,7 +40,44 @@
 .re-shelf > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .re-shelf ul { grid-template-columns: repeat(4, minmax(0, 1fr)); max-height: 60vh; overflow-y: auto; }
 .re-foot { margin: 0; padding-top: 12px; border-top: 1px solid var(--fx-stroke); }
+/* 넓게 보기: 화면 하나에 장면 · 그림 · 시간표가 모두 들어오고 양쪽만 위아래로 넘긴다 */
+@media (min-width: 1000px) {
+  .dk-over .re { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 10px 14px 12px; }
+  .dk-over .re .st-edit { flex: 1; min-height: 0; align-items: stretch; grid-template-rows: minmax(0, 1fr); }
+  .dk-over .re :is(.st-pages, .st-panel) { min-height: 0; overflow-y: auto; align-content: start; }
+  .dk-over .re .st-pages { padding: 3px; }
+  .dk-over .re .st-canvas { position: static; justify-content: space-between; min-height: 0; }
+  .dk-over .re-stage { max-width: calc((100vh - 372px) * 9 / 16); }
+}
+/* 이 장면의 컷 시간표 (2026-12-24 · ReelCuts) */
+.rc { width: 100%; display: flex; flex-direction: column; gap: 6px; }
+.rc-bar { display: flex; flex-wrap: wrap; gap: 4px; }
+.rc-tool { height: 30px; display: inline-flex; align-items: center; gap: 5px; padding: 0 9px; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); color: var(--tx-title); font: inherit; white-space: nowrap; cursor: pointer; }
+.rc-tool:disabled { opacity: .4; cursor: default; }
+.rc-row { position: relative; width: 100%; height: 72px; display: flex; background: var(--nm-face); touch-action: pan-y; user-select: none; }
+.rc-row:focus-visible, .rc-trim > div:focus-visible { outline: 2px solid var(--ink-strong); outline-offset: 2px; }
+.rc-cut { position: relative; flex-basis: 0; min-width: 0; padding: 0; overflow: hidden; border: 1px solid var(--fx-stroke-strong); border-radius: 3px; background: var(--nm-flat); color: var(--tx-title); font: inherit; cursor: grab; }
+.rc-cut.on { border: 3px solid var(--v9-ink); }
+.rc-film { position: absolute; inset: 0; display: flex; pointer-events: none; }
+.rc-film > i { flex: 1 1 0; min-width: 0; overflow: hidden; }
+.re :is(.rc-cut, .rc-trim) canvas { width: 100%; height: 100%; max-height: none; object-fit: cover; display: block; }
+.rc-time { position: absolute; left: 4px; bottom: 4px; padding: 0 4px; border-radius: 2px; background: var(--nm-face); white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none; }
+.rc-edge { position: absolute; z-index: 1; top: 0; bottom: 0; width: 16px; margin-left: -8px; cursor: ew-resize; touch-action: none; }
+.rc-edge.end { margin-left: -14px; }
+.rc-edge::after { content: ''; position: absolute; top: 18px; bottom: 18px; left: 5px; width: 6px; border: 1px solid var(--v9-ink); border-radius: 3px; background: var(--nm-face); }
+.rc-slot { position: absolute; z-index: 4; top: -5px; bottom: -5px; width: 4px; margin-left: -2px; background: var(--ink-strong); pointer-events: none; }
+.rc-head { position: absolute; z-index: 2; top: -4px; bottom: -4px; width: 3px; margin-left: -1px; background: var(--ink-strong); outline: 1px solid var(--nm-face); pointer-events: none; }
+.rc-more { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; }
+.rc-trim { display: flex; flex-direction: column; gap: 4px; color: var(--tx-sub); }
+.rc-trim > div { position: relative; height: 60px; overflow: hidden; border: 1px solid var(--fx-stroke-strong); border-radius: 3px; background: var(--nm-flat); cursor: grab; touch-action: pan-y; user-select: none; }
+.rc-off { position: absolute; top: 0; bottom: 0; background: var(--nm-face); opacity: .72; pointer-events: none; }
+.rc-win { position: absolute; top: 0; bottom: 0; border: 3px solid var(--v9-ink); border-radius: 3px; pointer-events: none; }
+.re-type { position: absolute; z-index: 3; display: flex; flex-direction: column; border: 2px solid var(--v9-ink); border-radius: 3px; background: var(--nm-face); cursor: text; user-select: text; }
+.re-type textarea { width: 100%; padding: 6px 8px; border: 0; outline: 0 !important; box-shadow: none; background: transparent; color: var(--tx-title); font: inherit; font-size: var(--fs-sub); resize: none; overflow: hidden; word-break: keep-all; }
+.re-type > span { display: flex; justify-content: space-between; gap: 8px; padding: 0 8px 4px; color: var(--tx-sub); white-space: nowrap; }
+.re-type b { font-weight: 400; font-variant-numeric: tabular-nums; }
+@media (pointer: coarse) { .rc-tool { height: 44px; } .rc-edge { width: 32px; margin-left: -16px; } .rc-edge.end { margin-left: -26px; } .rc-edge::after { left: 13px; } .re-type textarea { font-size: 16px; } }
 @container rv (max-width: 760px) {
-  .re-stage { max-width: calc(52vh * 9 / 16); }
+  .re-stage { max-width: calc(46vh * 9 / 16); }
   .re-cuts ol { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }

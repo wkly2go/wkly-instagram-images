@@ -1,6 +1,6 @@
 // 제작실 사진과 그림 (2026-12-22) — 사진 받기 · 줄인 사본 만들기 · 한 장을 JPG 로
 import type { StudioApi } from './studioApi'
-import { loadDeck } from './brush'
+import { fontsIn, loadDeck, loadFonts } from './brush'
 import { drawClassic, loadClassic } from './classic'
 import { drawPage, loadStudio } from './engine'
 import { drawData, isReel, type SeriesKey, type StudioDoc } from './model'
@@ -70,15 +70,16 @@ export async function addPicture(api: StudioApi, item: string, file: File, fine 
   return p.id
 }
 
-const toJpg = (c: HTMLCanvasElement, q: number) => new Promise<Blob>((ok, no) => c.toBlob(b => (b ? ok(b) : no(new Error('그림을 만들지 못했습니다.'))), 'image/jpeg', q))
+const toJpg = (c: HTMLCanvasElement, q: number, type = 'image/jpeg') => new Promise<Blob>((ok, no) => c.toBlob(b => (b ? ok(b) : no(new Error('그림을 만들지 못했습니다.'))), type, q))
 /** 그리기 전에 글꼴과 그림 받기 */
-export const loadArt = (doc: StudioDoc): Promise<unknown> => (doc.size === 'a4' ? loadDeck() : doc.classic ? loadClassic() : loadStudio())
+export const loadArt = (doc: StudioDoc): Promise<unknown> => (doc.size === 'a4' ? loadDeck() : doc.classic ? Promise.all([loadClassic(), loadFonts(fontsIn(doc))]) : loadStudio())
 export function paint(key: SeriesKey, doc: StudioDoc, pics: Pictures, n: number, preview: boolean, skip?: string): HTMLCanvasElement {
   if (doc.classic) return drawClassic(key, doc, n, pics, preview, skip)
   return drawPage(key, drawData(key, doc, preview), n, pics, doc.adjust, { feed: !isReel(key) }) as HTMLCanvasElement
 }
-/** 검수함에 올릴 한 장 */
+/** 검수함에 올릴 한 장 (JPG). 이름이 .png 면 PNG */
 export async function pageFile(key: SeriesKey, doc: StudioDoc, pics: Pictures, n: number, name: string): Promise<File> {
   await loadArt(doc)
-  return new File([await toJpg(paint(key, doc, pics, n, false), 0.95)], name, { type: 'image/jpeg' })
+  const type = name.endsWith('.png') ? 'image/png' : 'image/jpeg'
+  return new File([await toJpg(paint(key, doc, pics, n, false), 0.95, type)], name, { type })
 }

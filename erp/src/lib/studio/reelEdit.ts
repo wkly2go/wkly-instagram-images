@@ -177,10 +177,47 @@ export function openPlan(p: VideoPlan | null): ReelPlan | null {
 }
 export const setBlock = (p: ReelPlan, n: number, part: Partial<ReelBlock>): ReelPlan => ({ ...p, blocks: p.blocks.map((b, i) => (i === n ? { ...b, ...part } : b)) })
 export const setSay = (p: ReelPlan, n: number, say: string) => setBlock(p, n, { say, read: '' })
+/** 컷이 촬영본의 start 초에서 시작해 보이게. 아이템 장면은 앞뒤로 조금 넓혀 쓰므로 그만큼 맞춘다 */
+export function trimShot(p: ReelPlan, n: number, shot: number, start: number): ReelPlan {
+  const q = setShot(p, n, shot, { start }), got = timeline(q).blocks[n].cuts[shot]?.start ?? start
+  return Math.abs(got - start) < 0.02 ? q : setShot(p, n, shot, { start: Math.round((start * 2 - got) * 100) / 100 })
+}
+/** 화면에 보이는 컷마다의 길이(초). 시작 멘트 끝에 붙는 로고 시간은 컷의 길이가 아니다 */
+export const shown = (now: BlockTime, i: number) => { const c = now.cuts[i], tail = i === now.cuts.length - 1 ? now.end - (now.stop ?? now.end) : 0; return Math.round((c.frames - tail) / FPS * 100) / 100 }
+const LEAST = BEAT / FPS
+/** 보고 있는 길이 그대로 굳힌 컷들. 안 나오던 컷은 keep 까지만 남긴다 */
+function frozen(b: ReelBlock, now: BlockTime, keep = 0): ReelShot[] {
+  if (b.hold) return b.shots
+  return b.shots.map((s, i) => (now.cuts[i] ? { ...s, seconds: shown(now, i) } : s)).slice(0, Math.max(now.cuts.length, keep + 1))
+}
 /** 보고 있는 길이 그대로 굳힌 뒤 한 컷만 바꾼다 */
 export function setSeconds(p: ReelPlan, n: number, shot: number, seconds: number, now: BlockTime): ReelPlan {
-  const b = p.blocks[n], shots = b.shots.map((s, i) => ({ ...s, seconds: i === shot ? Math.round(clip(seconds, 0.5, 8) * 10) / 10 : b.hold ? s.seconds : now.cuts[i] ? Math.round(now.cuts[i].frames / FPS * 100) / 100 : s.seconds }))
-  return setBlock(p, n, { shots: b.hold ? shots : shots.slice(0, Math.max(now.cuts.length, shot + 1)), hold: true })
+  return setBlock(p, n, { shots: frozen(p.blocks[n], now, shot).map((s, i) => (i === shot ? { ...s, seconds: Math.round(clip(seconds, LEAST, 8) * 100) / 100 } : s)), hold: true })
+}
+/** 두 컷 사이를 끈다: 한쪽이 길어진 만큼 다른 쪽이 짧아져 장면의 길이는 그대로. 한 영상을 나눈 자리면 끊긴 곳이 함께 옮겨간다 */
+export function rollCut(p: ReelPlan, n: number, i: number, by: number, now: BlockTime): ReelPlan {
+  const a = now.cuts[i], c = now.cuts[i + 1]
+  if (!a || !c) return p
+  const x = shown(now, i), y = shown(now, i + 1), d = clip(by, Math.min(0, LEAST - x), Math.max(0, y - LEAST)), cent = (v: number) => Math.round(v * 100) / 100
+  const joined = a.shot.clip === c.shot.clip && Math.abs(a.start + a.frames / FPS * a.speed - c.start) < 0.12
+  return setBlock(p, n, { hold: true, shots: frozen(p.blocks[n], now).map((s, j) => (j === i ? { ...s, seconds: cent(x + d) } : j === i + 1 ? { ...s, seconds: cent(y - d), ...(joined ? { start: cent(Math.max(0, c.start + d * c.speed)) } : {}) } : s)) })
+}
+/** 재생 위치에서 이 컷을 둘로 나눌 수 있는가 (양쪽 모두 0.5초보다 길어야) */
+export const canSplit = (b: ReelBlock, now: BlockTime, shot: number, frame: number) => { const c = now.cuts[shot]; return !!c && b.shots.length < MAX_SHOTS && frame - c.at >= BEAT && shown(now, shot) * FPS - (frame - c.at) >= BEAT }
+export function splitShot(p: ReelPlan, n: number, shot: number, frame: number, now: BlockTime): ReelPlan {
+  const b = p.blocks[n], c = now.cuts[shot]
+  if (!canSplit(b, now, shot, frame)) return p
+  const first = (frame - c.at) / FPS, cent = (v: number) => Math.round(v * 100) / 100, shots = [...frozen(b, now, shot)], one = shots[shot]
+  shots.splice(shot, 1, { ...one, start: cent(c.start), seconds: cent(first) }, { ...one, seconds: cent(shown(now, shot) - first), sound: undefined })
+  const next = setBlock(p, n, { shots, hold: true, ...(b.point && b.point.shot > shot ? { point: { ...b.point, shot: b.point.shot + 1 } } : {}) })
+  // 뒤쪽은 앞쪽이 실제로 끝나는 화면에서 이어진다 (길이가 굳으면 느리게 틀던 속도가 달라질 수 있어 다시 잰다)
+  const head = timeline(next).blocks[n].cuts[shot]
+  return setShot(next, n, shot + 1, { start: cent(head.start + head.frames / FPS * head.speed) })
+}
+export function copyShot(p: ReelPlan, n: number, shot: number): ReelPlan {
+  const b = p.blocks[n]
+  if (b.shots.length >= MAX_SHOTS) return p
+  return setBlock(p, n, { shots: [...b.shots.slice(0, shot + 1), { ...b.shots[shot], sound: undefined }, ...b.shots.slice(shot + 1)], ...(b.point && b.point.shot > shot ? { point: { ...b.point, shot: b.point.shot + 1 } } : {}) })
 }
 export const setShot = (p: ReelPlan, n: number, shot: number, part: Partial<ReelShot>) => setBlock(p, n, { shots: p.blocks[n].shots.map((s, i) => (i === shot ? { ...s, ...part } : s)) })
 /** 컷의 순서를 바꾸거나 빼도 포인터는 가리키던 컷을 따라간다. 그 컷이 빠지면 자리도 지운다 */
@@ -196,6 +233,12 @@ export function moveShot(p: ReelPlan, n: number, from: number, to: number): Reel
 }
 export const dropShot = (p: ReelPlan, n: number, shot: number) => (p.blocks[n].shots.length < 2 ? p : setBlock(p, n, reshot(p.blocks[n], p.blocks[n].shots.map((_, i) => i).filter(i => i !== shot))))
 export const addShot = (p: ReelPlan, n: number, clipNo: number) => (p.blocks[n].shots.length >= MAX_SHOTS ? p : setBlock(p, n, { shots: [...p.blocks[n].shots, newShot(clipNo)] }))
+/** 멘트가 짧아 빠지는 컷이 있으면, 보이던 길이는 그대로 두고 빠지던 컷을 1초씩 붙여 모두 나오게 */
+export function showAll(p: ReelPlan, n: number): ReelPlan {
+  const b = p.blocks[n], now = timeline(p).blocks[n]
+  if (now.cuts.length >= b.shots.length) return p
+  return setBlock(p, n, { hold: true, shots: b.shots.map((s, i) => ({ ...s, seconds: now.cuts[i] ? shown(now, i) : 1 })) })
+}
 /** 새로 넣는 컷은 얼굴이 보일 수 있으니 흐리게부터 */
 export const newShot = (clipNo: number): ReelShot => ({ clip: clipNo, start: 0.3, seconds: 2, people: true })
 export function canMove(p: ReelPlan, n: number, by: number) { return p.blocks[n]?.role === 'space' && p.blocks[n + by]?.role === 'space' }

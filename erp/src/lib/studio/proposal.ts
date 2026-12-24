@@ -62,7 +62,7 @@ const zone: Draw = (d, n, v, s) => {
   })
   if (!plan) return
   say(v[ZONE.floor], l, 657, w, deck(16, 600, DIM, { lh: 22, rows: 1 }))
-  photo(s[0], l + 14, 692, w - 28, 318, true, 0, true)
+  photo(s[0], l + 14, 692, w - 28, 318, true, 0, { mul: true })
   rows(v[ZONE.marks]).forEach((t, i) => marker(t, l + 16 + (i % 9) * 36, 1026 + Math.floor(i / 9) * 26, 10))
 }
 /** 도면 위에 끌어다 놓는 검은 번호표 */
@@ -189,7 +189,7 @@ const DRAW: Record<string, Draw> = {
     ;[[v[5], v[6], s[0]], [v[7], v[8], s[1]]].forEach(([floor, list, slot], side) => {
       const l = L + half * side, x = l + 484, w = side ? 156 : 160, all = rows(list), h = Math.min(42, 560 / Math.max(1, all.length))
       say(floor, l + 24, 282, 200, deck(20, 700, INK, { lh: 28, rows: 1 }))
-      photo(slot, l + 24, 322, 440, 600, true, 0, true)
+      photo(slot, l + 24, 322, 440, 600, true, 0, { mul: true })
       all.forEach((t, i) => {
         box(x, 322 + h * i, w, 1, RULE)
         accent(d, n, 'no', BROWN, col => say(no(k + i + 1), x, 322 + h * i, 26, deck(14, 600, col, { lh: h, rows: 1 })))
