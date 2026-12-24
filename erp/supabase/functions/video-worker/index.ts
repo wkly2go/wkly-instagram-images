@@ -11,7 +11,7 @@
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4'
 import { checkClips, checkSnaps, clipLine, creditOpen, DAILY_PLAN_LIMIT, parsePlan, parsePoints, PLAN_MAX_TOKENS, PLAN_MODEL, planRequest, POINT_MAX_TOKENS, POINT_SYSTEM, snapLine } from './plan.ts'
-import { checkResearch, fillPlan, parseRings, readSpaces, REEL_SYSTEM, RESEARCH_MAX_TOKENS, RESEARCH_SEARCHES, RESEARCH_SYSTEM, researchRequest, researchText, RING_SYSTEM, SPACES_URL, syllableBudget, type Found, type Research, type Space } from './reel.ts'
+import { checkResearch, fillPlan, ITEM_SYSTEM, parseRings, parseSpans, readSpaces, REEL_SYSTEM, RESEARCH_MAX_TOKENS, RESEARCH_SEARCHES, RESEARCH_SYSTEM, researchRequest, researchText, RING_SYSTEM, SPACES_URL, syllableBudget, type Found, type Research, type Space } from './reel.ts'
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
@@ -76,6 +76,8 @@ async function makePoints(admin: SupabaseClient, jobId: string, rawSnaps: unknow
   }
 }
 
+const seoulDay = () => new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10)
+
 /** 그 팝업의 기사 · 기간 · 장소. 못 찾아도 영상은 만든다(보이는 것만으로) — research null + 이유 */
 async function makeResearch(admin: SupabaseClient, jobId: string): Promise<Response> {
   const stop = await closed(admin, 'video-research', '기사를 찾지 못했습니다.')
@@ -84,7 +86,7 @@ async function makeResearch(admin: SupabaseClient, jobId: string): Promise<Respo
   if (error || !job) return json({ error: '요청을 찾지 못했습니다.' }, 404)
   // 목록을 못 읽으면 협업 공간이 아닌 것으로 본다(소개를 넣지 않음)
   const spaces: Space[] = await fetch(SPACES_URL, { signal: AbortSignal.timeout(15_000) }).then(r => (r.ok ? r.text() : '')).then(readSpaces).catch(() => [])
-  const today = new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10)
+  const today = seoulDay()
   try {
     const { text, end, found } = await ask(admin, 'video-research', RESEARCH_SYSTEM, RESEARCH_MAX_TOKENS, [{ type: 'text', text: researchRequest(job, job.source_folder, spaces, today) }], RESEARCH_SEARCHES)
     const research = checkResearch(text, found, spaces, `${job.title} ${job.instructions ?? ''}`)
@@ -113,6 +115,23 @@ async function makeRings(admin: SupabaseClient, jobId: string, raw: unknown): Pr
   }
 }
 
+/** 아이템 멘트마다 그 물건이 보이는 시간. 못 정하면 spans null — 맥은 처음 고른 장면을 그대로 쓴다 */
+async function makeSpans(admin: SupabaseClient, jobId: string, rawClips: unknown): Promise<Response> {
+  const views = checkClips(rawClips)
+  if (typeof views === 'string') return json({ error: views }, 400)
+  const stop = await closed(admin, 'video-point', '아이템이 보이는 장면을 확인하지 못했습니다.')
+  if (stop) return json({ spans: null, reason: stop })
+  try {
+    const { text, end } = await ask(admin, 'video-point', ITEM_SYSTEM, POINT_MAX_TOKENS, views.flatMap((v, i) => [{ type: 'text', text: `사진 ${i}: ${v.name} · 왼쪽 위부터 오른쪽으로, 윗줄 다음 아랫줄 · 각 칸 시각(초): ${v.times.join(', ')}` }, photo(v.image)] as Content))
+    const spans = parseSpans(text, views.length)
+    if (spans) return json({ spans })
+    console.error('아이템 장면을 읽지 못함', jobId, end)
+    return json({ spans: null, reason: `아이템 장면 답을 읽지 못했습니다 (${end}).` })
+  } catch (e) {
+    return json({ spans: null, reason: failed(e) })
+  }
+}
+
 /** 지시서를 못 만들면 plan null + 이유 — 맥은 영상을 만들지 않고 그 이유로 실패를 알린다. again: 한 번 더 물어볼 만한 때 */
 async function makePlan(admin: SupabaseClient, jobId: string, body: { clips?: unknown; research?: unknown; form?: string; fix?: string }): Promise<Response> {
   if (body.form !== 'two') return json({ plan: null, reason: '영상 만드는 맥의 프로그램이 예전 버전입니다. 새 버전으로 바꾼 뒤 다시 요청해 주세요.' })
@@ -129,20 +148,20 @@ async function makePlan(admin: SupabaseClient, jobId: string, body: { clips?: un
     const p = parent?.plan as { form?: string; title?: string; place?: string; blocks?: Record<string, unknown>[]; clips?: unknown } | null
     if (p?.blocks) parentPlan = { form: p.form, title: p.title, place: p.place, blocks: p.blocks.map(({ role, label, about, card, say, shots }) => ({ role, label, about, card, say, shots })), clips: p.clips }
   }
-  const research = (body.research ?? null) as Research | null
+  const research = (body.research ?? null) as Research | null, today = seoulDay()
 
   const content: Content = []
   clips.forEach((c, i) => {
     content.push({ type: 'text', text: clipLine(c, i) })
     content.push(photo(c.image))
   })
-  content.push({ type: 'text', text: `${planRequest({ ...job, parent_plan: parentPlan })}\n목표 글자 수: 모든 say 를 더해 ${syllableBudget(job.target_seconds)}자 이하${researchText(research)}${body.fix ? `\n\n앞서 쓴 지시서의 문제: ${String(body.fix).slice(0, 300)} 이 문제를 고쳐 다시 쓴다.` : ''}` })
+  content.push({ type: 'text', text: `${planRequest({ ...job, parent_plan: parentPlan })}\n목표 글자 수: 모든 say 를 더해 ${syllableBudget(job.target_seconds)}자 이하${researchText(research, today)}${body.fix ? `\n\n앞서 쓴 지시서의 문제: ${String(body.fix).slice(0, 300)} 이 문제를 고쳐 다시 쓴다.` : ''}` })
 
   try {
     const { text, end } = await ask(admin, 'video-plan', REEL_SYSTEM, PLAN_MAX_TOKENS, content)
     const raw = parsePlan(text)
     if (raw) {
-      const { plan, why } = fillPlan(raw, research, `${job.title} ${job.instructions ?? ''} ${JSON.stringify((parentPlan as { blocks?: unknown } | undefined)?.blocks ?? '')}`)
+      const { plan, why } = fillPlan(raw, research, `${job.title} ${job.instructions ?? ''} ${JSON.stringify((parentPlan as { blocks?: unknown } | undefined)?.blocks ?? '')}`, today)
       return why ? json({ plan: null, again: true, fix: why, reason: `AI 가 쓴 멘트에서 확인할 수 없는 내용을 뺄 수 없었습니다: ${why}` }) : json({ plan, model: PLAN_MODEL })
     }
     console.error('지시서를 읽지 못함', jobId, end)
@@ -177,6 +196,7 @@ Deno.serve(async (req: Request) => {
   if (body.action === 'plan') return await makePlan(admin, jobId, body)
   if (body.action === 'research') return await makeResearch(admin, jobId)
   if (body.action === 'rings') return await makeRings(admin, jobId, body.photos)
+  if (body.action === 'items') return await makeSpans(admin, jobId, body.clips)
   if (body.action === 'point') return await makePoints(admin, jobId, body.snaps)
 
   if (body.action && !(body.action in NAMES)) return json({ error: '모르는 요청입니다.' }, 400)

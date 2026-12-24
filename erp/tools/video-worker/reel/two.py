@@ -96,14 +96,14 @@ def timeline(plan, voices, durations, cutting):
         size = sum(cuts)
         if not i:
             cuts[-1] += LOGO
-        shots = shots_of(picks, cuts, at, durations, len(sum((b['shots'] for b in blocks), [])))
+        shots = shots_of(picks, cuts, at, durations, len(sum((b['shots'] for b in blocks), [])), bool(block['role'] == 'space' and block.get('label') and not block.get('card')))
         end, stop = at + size + (0 if i else LOGO), at + size
         put = {**style, **(block.get('put') or {})}
         times = [(w, at + lead + round(t * FPS)) for w, t in spoken]
         rows = [] if (put.get('sub') or {}).get('off') else captions(say)
         says = []
         for n, row in enumerate(rows):
-            off = times[rows[n + 1][0][0]][1] if n + 1 < len(rows) else min(stop, at + lead + said + 4)
+            off = times[rows[n + 1][0][0]][1] - 1 if n + 1 < len(rows) else min(stop, at + lead + said + 4)
             says.append(dict(text=[re.sub(r'[.,]$', '', ' '.join(times[j][0] for j in line)) for line in row], at=max(at, times[row[0][0]][1] - 1) if n else at, end=off))
         card = card_at(block.get('card'), times, at, stop)
         name = None

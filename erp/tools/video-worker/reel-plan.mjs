@@ -245,7 +245,8 @@ export function cleanCovers(raw, clips, first, title) {
   add('lens', raw?.lens, at(raw?.lens))
   add('band', raw?.band, at(raw?.band))
   const item = cleanCover({ ...raw?.item, photo: undefined }, title, clips, photos[0])
-  if (item.name) out.push({ style: 'item', ...item, photo: photos[0] })
+  // 고르지 않으면 맨 앞의 왓츠 아이템 (2026-12-24 대표 '이게 커버')
+  if (item.name) out.unshift({ style: 'item', ...item, photo: photos[0] })
   return { photos, covers: out }
 }
 
@@ -255,6 +256,30 @@ export function setRings(plan, photos, rings) {
   const put = p => (box.has(key(p)) ? { ...p, ring: box.get(key(p)) } : p)
   plan.covers = plan.covers.filter(c => c.style !== 'lens' || box.has(key(c.photo))).map(c => drop({ ...c, photo: put(c.photo), more: c.more?.map(put) }))
   plan.cover = plan.covers[0]
+}
+
+/** 아이템 멘트마다 확인할 장면: 고른 순간의 앞뒤 4초 */
+export function itemViews(plan, clips) {
+  return plan.blocks.flatMap((b, block) => (b.role === 'space' && b.label && !b.card ? b.shots.map((s, shot) => {
+    const length = clips[s.clip - 1].duration, mid = s.start + s.seconds / 2, from = Math.max(0, Math.min(mid - 4, length - 8))
+    return { block, shot, clip: s.clip, from: Number(from.toFixed(2)), to: Number(Math.min(length, from + 8).toFixed(2)), name: `${b.label}${b.about ? ` (${b.about})` : ''} — ${b.say}`.slice(0, 118) }
+  }) : [])).slice(0, 24)
+}
+/** 물건이 보이는 때로 컷을 옮긴다. 어느 장면에도 안 보이는 아이템은 뺀다(하나는 남긴다). 뺀 이름을 돌려준다 */
+export function setSpans(plan, views, spans, clips) {
+  const blocks = plan.blocks.map((b, block) => {
+    const mine = views.flatMap((v, i) => (v.block === block ? [i] : []))
+    if (!mine.length) return b
+    const shots = mine.flatMap(i => spans.filter(s => s.view === i).slice(0, 1).map(s => {
+      const old = b.shots[views[i].shot], length = clips[old.clip - 1].duration, start = Math.max(0, Math.min(s.from - 0.1, length - 0.8))
+      return { ...old, start: Number(start.toFixed(2)), seconds: Number(Math.max(0.8, Math.min(5, s.to + 0.2 - start, length - start)).toFixed(2)), people: old.people || s.people === true }
+    }))
+    return shots.length ? { ...b, shots } : null
+  })
+  if (!blocks.some(b => b?.role === 'space')) { const keep = plan.blocks.findIndex(b => b.role === 'space'); blocks[keep] = plan.blocks[keep] }
+  const gone = plan.blocks.filter((_, i) => !blocks[i]).map(b => b.label)
+  plan.blocks = blocks.filter(Boolean)
+  return gone
 }
 
 /** AI 가 쓴 새 모양의 지시서를 확인한다. 쓸 수 없으면 null */

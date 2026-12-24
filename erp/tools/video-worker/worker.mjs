@@ -18,7 +18,7 @@ import fs from 'node:fs/promises'
 import { createReadStream, existsSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { MISSING_LIMIT, cleanTwo, proxySeconds, readLines, rematch, setPoints, setRings, spread, tidy, tidyLook, toCover, toRender, voiceKey, wantsPoint } from './reel-plan.mjs'
+import { MISSING_LIMIT, cleanTwo, itemViews, proxySeconds, readLines, rematch, setPoints, setRings, setSpans, spread, tidy, tidyLook, toCover, toRender, voiceKey, wantsPoint } from './reel-plan.mjs'
 
 const run = promisify(execFile)
 const HOME = os.homedir()
@@ -95,12 +95,12 @@ async function listVideos(folderAbs) {
 }
 
 /** 클립마다 장면 사진 8칸(4×2)을 한 장으로 */
-async function contactSheet(clip, index, tmp) {
+async function contactSheet(clip, index, tmp, { from = 0, to = clip.duration, width = 240, name = 'clip' } = {}) {
   const cells = 8
-  const step = Math.max(clip.duration / cells, 0.5)
-  const times = Array.from({ length: cells }, (_, i) => Math.min(clip.duration - 0.1, step * i + step / 2)).map(t => Math.max(0, Number(t.toFixed(1))))
-  const file = path.join(tmp, `clip${String(index + 1).padStart(2, '0')}.jpg`)
-  await run(FFMPEG, ['-v', 'error', '-y', '-i', clip.file, '-vf', `fps=1/${step.toFixed(3)},scale=240:-2,tile=4x2`, '-frames:v', '1', '-q:v', '9', file], { timeout: 180000 })
+  const step = Math.max((to - from) / cells, from || name !== 'clip' ? 0.1 : 0.5)
+  const times = Array.from({ length: cells }, (_, i) => Math.min(clip.duration - 0.1, from + step * i + step / 2)).map(t => Math.max(0, Number(t.toFixed(1))))
+  const file = path.join(tmp, `${name}${String(index + 1).padStart(2, '0')}.jpg`)
+  await run(FFMPEG, ['-v', 'error', '-y', ...(from ? ['-ss', from.toFixed(2)] : []), '-i', clip.file, '-vf', `fps=1/${step.toFixed(3)},scale=${width}:-2,tile=4x2`, '-frames:v', '1', '-q:v', '9', file], { timeout: 180000 })
   return { file, times }
 }
 
@@ -145,6 +145,23 @@ async function coverPhotos(job, plan, clips, tmp, fresh) {
     log('커버 사진 실패:', e.message)
     if (fresh) setRings(plan, list, [])
   }
+}
+
+/** 아이템 멘트가 말하는 물건이 정말 보이는 때를 서버의 AI 에게 다시 확인한다 (2026-12-24 시험 편에서 다른 물건이 보임). 못 해도 처음 고른 장면으로 만든다 */
+async function checkItems(job, plan, clips, tmp) {
+  const views = itemViews(plan, clips)
+  if (!views.length) return ''
+  try {
+    const list = []
+    for (const [i, v] of views.entries()) {
+      const { file, times } = await contactSheet(clips[v.clip - 1], i, tmp, { from: v.from, to: v.to, width: 288, name: 'item' })
+      list.push({ name: v.name, duration: clips[v.clip - 1].duration, times, image: (await fs.readFile(file)).toString('base64') })
+    }
+    const got = await post({ token: TOKEN, job_id: job.id, action: 'items', clips: list }, '아이템 장면 확인')
+    if (!got.spans) throw new Error(got.reason)
+    const gone = setSpans(plan, views, got.spans, clips)
+    return gone.length ? `영상에서 또렷이 보이지 않아 뺀 아이템: ${gone.join(', ')}.` : ''
+  } catch (e) { log('아이템 장면 확인 실패:', e.message); return '' }
 }
 
 async function post(body, what) {
@@ -329,20 +346,21 @@ async function processJob(job) {
     if (given && !plan) throw new Error('멘트를 확인하는 사이 촬영 폴더의 영상이 바뀌었습니다. 다시 요청해 주세요.')
     if (!plan) {
       const { research, missed } = await lookUp(job), sheets = []
-      let fix = ''
+      let fix = '', ended = ''
       for (const [i, c] of clips.entries()) sheets.push(await contactSheet(c, i, tmp))
       // 멘트 없이 장면만 이은 영상은 완성본으로 남기지 않는다 (2026-12-23). 답을 못 읽은 때만 한 번 더 묻고, 그래도 없으면 실패로 알림
       for (let n = 1; n <= 2 && !plan; n++) {
         const got = await askServer(job, clips, sheets, research, fix)
         plan = got.plan ? cleanTwo(got.plan, clips) : null
-        if (plan) break
+        if (plan) { ended = got.plan.ended ?? ''; break }
         fix = got.fix ?? (got.plan ? '빠진 장면이나 커버 문구가 있습니다. 순서와 칸을 모두 채웁니다.' : '')
         const why = got.reason || 'AI 가 쓴 지시서에 빠진 것이 있습니다.'
         log(`지시서 ${n}번째 실패:`, why)
         if (n === 2 || (!got.plan && !got.again)) throw new Error(`${why} 멘트 없는 영상을 완성본으로 남기지 않고 멈췄습니다.`)
       }
       plan.look = tidyLook(job.look)
-      plan.research_note = missed || undefined
+      const unseen = await checkItems(job, plan, clips, tmp)
+      plan.research_note = [missed, ended && `${Number(ended.slice(5, 7))}월 ${Number(ended.slice(8))}일에 끝난 팝업이라 지난 일로 말합니다.`, unseen].filter(Boolean).join(' ') || undefined
       await coverPhotos(job, plan, clips, tmp, true)
     } else if (plan.form === 'two' && job.review) await coverPhotos(job, plan, clips, tmp, false)
     plan.proxy = await makeProxy(job, plan, clips, tmp)

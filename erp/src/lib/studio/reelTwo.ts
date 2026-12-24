@@ -45,7 +45,7 @@ export function timelineTwo(plan: ReelPlan): Timing {
     const end = stop + (i ? 0 : LOGO), times = words.map(([w, t]): [string, number] => [w, at + lead + round(t * FPS)]), rows = put.sub?.off || !times.length ? [] : captions(b.say)
     const says = rows.map((row, n): Line => {
       const lines = row.map(l => l.map(j => times[j][0]).join(' ').replace(/[.,]$/, ''))
-      return { s: lines.join('\n'), at: n ? Math.max(at, times[row[0][0]][1] - 1) : at, end: n + 1 < rows.length ? times[rows[n + 1][0][0]][1] : Math.min(stop, at + lead + said + 4) }
+      return { s: lines.join('\n'), at: n ? Math.max(at, times[row[0][0]][1] - 1) : at, end: n + 1 < rows.length ? times[rows[n + 1][0][0]][1] - 1 : Math.min(stop, at + lead + said + 4) }
     })
     const card = cardTime(b.card, times, at, stop), ask = i ? null : times[times.length - 1]?.[1] ?? at
     const note = b.label && !card && !put.note?.off ? { at: at + 3, end: stop } : null

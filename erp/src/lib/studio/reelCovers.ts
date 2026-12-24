@@ -5,7 +5,7 @@ import { clip, H, round, W, type CoverPhoto, type CoverStyle, type ReelCover, ty
 import { at, big, BLACK, fitted, han, head, middle, plate, soft, WHITE, YELLOW, type Ctx } from './reelTwo.ts'
 
 export const COVERS: { key: CoverStyle; name: string }[] = [
-  { key: 'ask', name: '동그라미와 질문' }, { key: 'number', name: '큰 숫자' }, { key: 'grid', name: '네 칸 고르기' }, { key: 'lens', name: '돋보기' }, { key: 'band', name: '노란 판' }, { key: 'item', name: '왓츠 아이템' },
+  { key: 'item', name: '왓츠 아이템' }, { key: 'ask', name: '동그라미와 질문' }, { key: 'number', name: '큰 숫자' }, { key: 'grid', name: '네 칸 고르기' }, { key: 'lens', name: '돋보기' }, { key: 'band', name: '노란 판' },
 ]
 export const coverName = (s: CoverStyle | undefined) => COVERS.find(c => c.key === s)?.name ?? '커버'
 type Mark = (left: number, top: number, width: number) => void
@@ -95,9 +95,9 @@ export function drawHook(x: Ctx, c: ReelCover, photos: Source[], mark: Mark) {
   } else {
     dim(x, [[0, 0.45], [1000, 1], [1450, 1], [H, 0.45]])
     if (ring) {
-      const rx = clip(ring.w * W * 0.58, 120, 500), ry = clip(ring.h * H * 0.58, 110, 400)
+      const rx = clip(ring.w * W * 0.58, 120, 470), mid = clip(ring.x * W, rx * 1.09 + 24, W - rx * 1.09 - 24), ry = clip(ring.h * H * 0.58, 110, 400)
       x.beginPath()
-      for (let i = 0; i < 120; i++) { const t = -2.2 + 6.65 * i / 119, w = 1 + 0.035 * Math.sin(t * 1.7) + 0.012 * (t + 2.2); x.lineTo(ring.x * W + rx * w * Math.cos(t), ring.y * H + ry * w * Math.sin(t)) }
+      for (let i = 0; i < 120; i++) { const t = -2.2 + 6.65 * i / 119, w = 1 + 0.035 * Math.sin(t * 1.7) + 0.012 * (t + 2.2); x.lineTo(mid + rx * w * Math.cos(t), ring.y * H + ry * w * Math.sin(t)) }
       x.lineCap = 'round'; x.lineJoin = 'round'
       for (const [color, w] of [[BLACK, 24], [YELLOW, 14]] as const) { x.strokeStyle = color; x.lineWidth = w; x.stroke() }
     }

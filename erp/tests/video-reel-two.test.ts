@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { alike, checkResearch, fillPlan, headline, hiddenNames, parseRings, readSpaces, researchText, syllableBudget } from '../supabase/functions/video-worker/reel.ts'
-import { cleanCard, cleanTwo, rematch, setRings, syllables, tidy, toCover, toRender, TWO_LIMIT, wantsPoint } from '../tools/video-worker/reel-plan.mjs'
+import { alike, checkResearch, fillPlan, headline, hiddenNames, parseRings, parseSpans, readSpaces, researchText, syllableBudget } from '../supabase/functions/video-worker/reel.ts'
+import { cleanCard, cleanTwo, itemViews, rematch, setRings, setSpans, syllables, tidy, toCover, toRender, TWO_LIMIT, wantsPoint } from '../tools/video-worker/reel-plan.mjs'
 import { COVERS, coversOf, photosOf, pickCover } from '../src/lib/studio/reelCovers.ts'
 import { LIMIT, planProblem, timeline, type ReelPlan } from '../src/lib/studio/reelEdit.ts'
 import { roleLabel, scriptOf, scriptProblem } from '../src/lib/videoEdits.ts'
@@ -85,19 +85,19 @@ test('맥: 새 모양을 다듬고 59초를 넘을 것 같으면 뒤쪽 아이�
 
 test('커버: 모양마다 문구가 다르고, 물건을 모르면 돋보기를 빼고, 고른 것만 바뀐다', () => {
   const plan = cleanTwo(raw(), clips)!
-  assert.deepEqual(plan.covers.map((c: { style: string }) => c.style), ['ask', 'number', 'grid', 'lens', 'band', 'item'])
+  assert.deepEqual(plan.covers.map((c: { style: string }) => c.style), ['item', 'ask', 'number', 'grid', 'lens', 'band'])
   assert.equal(new Set(plan.covers.map((c: { name: string }) => c.name)).size, 6)
   setRings(plan, plan.cover_photos, [{ photo: 0, x: 0.5, y: 0.6, w: 0.3, h: 0.2 }])
-  assert.deepEqual([plan.cover.style, plan.cover.photo.ring, plan.covers.some((c: { style: string }) => c.style === 'lens')], ['ask', { x: 0.5, y: 0.6, w: 0.3, h: 0.2 }, false])
+  assert.deepEqual([plan.cover.style, plan.covers[1].photo.ring, plan.covers.some((c: { style: string }) => c.style === 'lens')], ['item', { x: 0.5, y: 0.6, w: 0.3, h: 0.2 }, false])
   const edited = { ...plan, cover: { ...plan.cover, name: '고친 줄' } } as ReelPlan, grid = pickCover(edited, 'grid')
   assert.deepEqual([grid.cover.style, photosOf(grid.cover).length], ['grid', 4])
-  assert.equal(pickCover(grid, 'ask').cover.name, '고친 줄', '다른 것을 봤다 돌아와도 고친 문구가 남는다')
+  assert.equal(pickCover(grid, 'item').cover.name, '고친 줄', '다른 것을 봤다 돌아와도 고친 문구가 남는다')
   assert.equal(coversOf({ cover: plan.cover }).length, 1)
   assert.equal(pickCover(edited, 'lens'), edited)
   assert.ok(COVERS.length === 6)
   // 사진 셋뿐이면 네 칸은 없다 · 숫자가 없으면 숫자 커버도 없다
   const few = cleanTwo({ ...raw(), cover: { ...cover(), photos: cover().photos.slice(0, 3), number: null } }, clips)!
-  assert.deepEqual(few.covers.map((c: { style: string }) => c.style), ['ask', 'lens', 'band', 'item'])
+  assert.deepEqual(few.covers.map((c: { style: string }) => c.style), ['item', 'ask', 'lens', 'band'])
   const spec = toCover(grid, clips)
   assert.deepEqual([spec.style, spec.photos.length, spec.photos[3].clip], ['grid', 4, '/a/4.mov'])
   assert.equal(toCover(pickCover(grid, 'item'), clips).photos, undefined, '왓츠 아이템은 예전 그리기 그대로')
@@ -108,7 +108,7 @@ test('고친 지시서: 새 칸이 남고, 촬영 파일 순서가 바뀌면 커
   const plan = { ...cleanTwo(raw(), clips)!, clips: clips.map(c => c.name) }, same = tidy(plan, clips)!
   assert.deepEqual([same.form, same.blocks[1].about, same.blocks[3].card.kind, same.covers.length], ['two', '용산구 한강대로 42', 'when', 6])
   const turned = rematch(plan, [...clips].reverse(), (f: string) => f.split('/').pop()!)!
-  assert.deepEqual([turned.cover.photo.clip, turned.covers[2].more.map((p: { clip: number }) => p.clip)], [12, [11, 10, 9]])
+  assert.deepEqual([turned.cover.photo.clip, turned.covers[3].more.map((p: { clip: number }) => p.clip)], [12, [11, 10, 9]])
   const spec = toRender(plan, clips, null, { cover_frame: '/c.png', keep: true })
   assert.deepEqual([spec.form, spec.cover_frame, spec.keep, spec.blocks[3].card.until], ['two', '/c.png', true, '2026-12-27'])
 })
@@ -120,7 +120,7 @@ test('화면: 59초 확인 · 이름 · 커버까지 함께 보내기', () => {
   assert.match(planProblem({ ...plan, blocks: [...plan.blocks.slice(0, 2), ...Array.from({ length: 9 }, () => ({ ...plan.blocks[2], say: say(80) })), plan.blocks[4]] })!.text, /59초/)
   assert.match(planProblem({ ...plan, blocks: plan.blocks.map((b, i) => (i === 2 ? { ...b, card: { kind: 'number' as const, value: '' } } : b)) })!.text, /숫자를/)
   assert.deepEqual(plan.blocks.map((_, i) => roleLabel(plan.blocks, i, true)), ['여는 질문', '시험 사옥 1층', '비디오 월', '기간', '마지막 질문'])
-  assert.equal(scriptOf(plan).cover.style, 'ask')
+  assert.equal(scriptOf(plan).cover.style, 'item')
   assert.match(scriptProblem(plan, { ...scriptOf(plan), cover: { ...scriptOf(plan).cover, name: '' } })!, /커버/)
 })
 
@@ -136,4 +136,27 @@ test('기사 제목 끝에 붙은 매체 이름은 화면에 나오지 않는다
   assert.equal(headline('BTS부터 코르티스까지…하이브, 응원봉 1200개로 미디어아트 전시 - ZDNet korea'), 'BTS부터 코르티스까지…하이브, 응원봉 1200개로 미디어아트 전시')
   assert.equal(headline('응원봉 1200여개가 미디어 아트로…하이브, 용산 사옥에 팝업 개점 < 산업 < 기사본문 - 핀포인트뉴스'), '응원봉 1200여개가 미디어 아트로…하이브, 용산 사옥에 팝업 개점')
   assert.equal(headline('팝업 - 성수'), '팝업 - 성수')
+})
+
+test('끝난 팝업은 지난 일로, 기사가 아닌 쪽은 발췌하지 않고, 왜가 없는 왜 카드는 뺀다', () => {
+  const r = checkResearch(answer(), found, spaces, '')!
+  const p = raw([{ role: 'space', ref: 1, card: { kind: 'news', mark: '응원봉' }, say: '첫 전시라고 합니다.', shots: [shot(4)] }, { role: 'space', card: { kind: 'why' }, say: '어떤 브랜드일까요?', shots: [shot(5)] }])
+  const live = fillPlan(p, r, '', '2026-12-20'), kinds = (x: { plan: Record<string, unknown> }) => (x.plan.blocks as { card?: { kind: string } | null }[]).map(b => b.card?.kind).filter(Boolean)
+  assert.deepEqual([live.why, live.plan.ended, kinds(live)], ['', null, ['when', 'news']])
+  const over = fillPlan(p, r, '', '2026-12-28')
+  assert.match(over.why, /끝난 팝업/)
+  assert.deepEqual([over.plan.ended, kinds(over)], ['2026-12-27', ['news']])
+  assert.match(researchText(r, '2026-12-28'), /이미 끝남/)
+  assert.match(researchText(r, '2026-12-01'), /아직 안 열림/)
+  assert.deepEqual(kinds(fillPlan(p, { ...r, articles: [{ ...r.articles[0], news: false }] }, '', '2026-12-20')), ['when'])
+})
+
+test('아이템은 정말 보이는 때로 옮기고, 안 보이면 뺀다', () => {
+  const clips = Array.from({ length: 8 }, () => ({ duration: 6 })), item = (label: string, clip: number) => ({ role: 'space', label, about: '', say: `${label}입니다.`, shots: [shot(clip)] })
+  const plan = cleanTwo(raw([item('장미 비니', 7), item('하트 모자', 8)]), clips)!, views = itemViews(plan, clips)
+  assert.deepEqual(views.map((v: { clip: number }) => v.clip), [7, 8, 5])
+  const spans = parseSpans('{"spans":[{"view":0,"from":3,"to":4.2},{"view":2,"from":0.4,"to":2,"people":true},{"view":9,"from":1,"to":2}]}', views.length)!
+  assert.deepEqual(setSpans(plan, views, spans, clips), ['하트 모자'])
+  const left = plan.blocks.filter((b: { label: string; role: string }) => b.role === 'space' && b.label)
+  assert.deepEqual(left.map((b: { shots: { start: number; seconds: number; people: boolean }[] }) => [b.shots[0].start, b.shots[0].seconds, b.shots[0].people]), [[2.9, 1.5, left[0].shots[0].people], [0.3, 1.9, true]])
 })
