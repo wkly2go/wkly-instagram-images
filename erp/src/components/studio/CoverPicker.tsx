@@ -57,7 +57,8 @@ export function CoverFields({ cover, onChange }: { cover: Pick<ReelCover, 'style
   const line = (name: string, i: number, max: number) => <label key={name}>{name}<input className="input" maxLength={max} value={cover.lines[i] ?? ''} onChange={e => put('lines', i, e.target.value)} /></label>
   const tag = (name: string, i: number, max: number) => <label key={name}>{name}<input className="input" maxLength={max} value={cover.tags[i] ?? ''} onChange={e => put('tags', i, e.target.value)} /></label>
   const first = (name: string) => <label>{name}<input className="input" maxLength={14} value={cover.name} onChange={e => onChange({ name: e.target.value }, 'cname')} /></label>
-  if (!cover.style || cover.style === 'item') return <div className="cp-fields">{first('이름')}<div className="cp-row">{[0, 1, 2, 3, 4, 5].map(i => tag(`볼거리 ${i + 1}`, i, 10))}</div>{line('소개', 0, 30)}{line('기간', 1, 30)}{line('태그', 2, 30)}</div>
+  if (!cover.style) return <div className="cp-fields">{first('이름')}<div className="cp-row">{[0, 1, 2, 3, 4, 5].map(i => tag(`볼거리 ${i + 1}`, i, 10))}</div>{line('소개', 0, 30)}{line('기간', 1, 30)}{line('태그', 2, 30)}</div>
+  if (cover.style === 'item') return <div className="cp-fields">{first('이름')}{line('한 줄 문구', 0, 20)}{line('브랜드', 1, 16)}</div>
   return <div className="cp-fields">{first('첫 줄')}{line('둘째 줄', 0, 14)}
     {cover.style === 'number' && <div className="cp-row two">{tag('숫자', 0, 8)}{tag('단위', 1, 5)}</div>}
     {cover.style === 'ask' && <div className="cp-row two">{tag('동그란 표시 윗줄', 0, 8)}{tag('동그란 표시 아랫줄', 1, 8)}</div>}

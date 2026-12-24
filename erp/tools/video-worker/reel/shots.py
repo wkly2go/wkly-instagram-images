@@ -112,13 +112,16 @@ class FaceBlur:
     def __call__(self, frame, fresh):
         if fresh:
             view = frame if frame.shape[1] == W else cv2.resize(frame, (W, H), interpolation=cv2.INTER_AREA)
-            found = [d[:4] for d in self.net(view, threshold=.3)[0]]
-            for box in self.small(view):
-                if not any(near(box, f) for f in found):
-                    found.append(box)
-            found = [b * frame.shape[1] / W for b in found if not tinted(view, b)]
+            found = [b * frame.shape[1] / W for b in self.find(view)]
             self.last = [(b, self.HOLD) for b in found] + [(b, n - 1) for b, n in self.last if n > 1 and not any(near(b, f) for f in found)]
         self.cover(frame)
+
+    def find(self, view):
+        found = [d[:4] for d in self.net(view, threshold=.3)[0]]
+        for box in self.small(view):
+            if not any(near(box, f) for f in found):
+                found.append(box)
+        return [b for b in found if not tinted(view, b)]
 
     def small(self, frame):
         for y in self.BANDS:

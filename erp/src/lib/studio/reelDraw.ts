@@ -2,7 +2,7 @@
 //  - 흔들림 잡기 · 색 맞추기 · 얼굴 흐리기는 완성본에서만. 여기서는 자리와 때를 보는 것
 import { CLICK, FPS, H, LOGO, NOTE, noteHome, SUB, W, type BlockTime, type ItemId, type ReelPlan, type Spot, type Timing } from './reelEdit'
 import { dressTwo, isTwo } from './reelTwo'
-import { drawHook } from './reelCovers'
+import { closer, drawHook, drawRoute } from './reelCovers'
 
 const YELLOW = '#ffff00', WHITE = '#ffffff', BLACK = '#000000'
 const TITLE = "'Reel Title', 'Pretendard Studio', sans-serif", BODY = "'Reel Body', monospace", PLAIN = "'Reel Plain', sans-serif"
@@ -133,13 +133,14 @@ function strip(x: Ctx, bottom: number, cell: number) {
 }
 function ending(x: Ctx) { x.fillStyle = YELLOW; x.fillRect(0, 0, W, H); x.drawImage(art.lockup, (W - art.lockup.width) / 2, (H - art.lockup.height) / 2) }
 
-/** 표지. '왓츠 아이템' 은 reel/cover.py, 나머지 모양은 reel/hooks.py(reelCovers.ts) 와 같은 자리. photos: photosOf 와 같은 순서. 예전 모양의 지시서와 '왓츠 아이템' 은 첫 사진만 쓴다 */
+/** 표지. '왓츠 루트'(예전 모양은 왓츠 아이템)는 reel/cover.py, 나머지 모양은 reel/hooks.py(reelCovers.ts) 와 같은 자리. photos: photosOf 와 같은 순서. 예전 모양의 지시서와 '왓츠 아이템' 은 첫 사진만 쓴다 */
 export function drawCover(x: Ctx, plan: ReelPlan, photos: (CanvasImageSource | null)[], c = plan.cover) {
   const source = photos[0] ?? null
   if (isTwo(plan) && c.style !== 'item') { drawHook(x, c, photos, (left, top, width) => mark(x, left, top, width)); return }
-  if (source) x.drawImage(source, 0, 0, W, H); else { x.fillStyle = '#8f95a1'; x.fillRect(0, 0, W, H) }
+  const two = isTwo(plan), [px, py, k] = closer(two ? c.photo.ring : undefined)
+  if (source) x.drawImage(source, -px * k * W, -py * k * H, k * W, k * H); else { x.fillStyle = '#8f95a1'; x.fillRect(0, 0, W, H) }
   const g = x.createLinearGradient(0, 0, 0, H)
-  for (const [y, v] of [[540, 0], [660, .13], [720, .25], [840, .41], [960, .53], [1080, .65], [1200, .76], [1380, .92], [1560, 1]]) g.addColorStop(y / 3840, `rgba(0,0,0,${1 - v})`)
+  for (const [y, v] of two ? [[440, 0], [500, .2], [620, .45], [760, .68], [900, .85], [1080, 1]] : [[540, 0], [660, .13], [720, .25], [840, .41], [960, .53], [1080, .65], [1200, .76], [1380, .92], [1560, 1]]) g.addColorStop(y / 3840, `rgba(0,0,0,${1 - v})`)
   x.fillStyle = g; x.fillRect(0, 0, W, H)
   x.save(); x.scale(0.5, 0.5)
   const box = (l: number, t: number, r: number, b: number, line: number) => { x.fillStyle = BLACK; x.fillRect(l, t, r - l, b - t); x.fillStyle = WHITE; x.fillRect(l + line, t + line, r - l - 2 * line, b - t - 2 * line) }
@@ -150,6 +151,18 @@ export function drawCover(x: Ctx, plan: ReelPlan, photos: (CanvasImageSource | n
   box(712, 1210, right + 38, 1558, 14); box(674, 1176, right, 1524, 14)
   x.fillStyle = WHITE; x.fillRect(674, 1176, 488, 40); x.fillRect(688, 1216, 474, 14)
   x.fillStyle = BLACK; tight(c.name, f.size, `${f.size}px ${TITLE}`); write(x, c.name, 750, 1350)
+  if (two) {
+    const list = c.lines.filter(l => l.trim()).slice(0, 2), wide = (s: number) => Math.max(0, ...list.map(l => tight(l, s, `700 ${s}px ${PLAIN}`)))
+    let size = 62
+    while (size > 40 && wide(size) > 780) size -= 2
+    wide(size); x.fillStyle = WHITE
+    // 밝은 사진에서도 읽히게 글 뒤만 옅게 어둡게
+    x.save(); x.shadowColor = 'rgba(0,0,0,.75)'; x.shadowBlur = 28 * x.getTransform().a; for (let n = 0; n < 2; n++) list.forEach((l, i) => write(x, l, 1252, 1030 + 87 * i)); x.restore()
+    x.letterSpacing = '0px'
+    x.drawImage(art.cover, 0, 0, art.cover.width, art.cover.height * 1300 / 1910, 100, 880, 1980, 1300)
+    drawRoute(x); x.restore()
+    return
+  }
   let left = 1252
   for (const col of [c.tags.slice(0, 3), c.tags.slice(3, 6)]) {
     let most = 0

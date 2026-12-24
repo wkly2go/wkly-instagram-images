@@ -240,13 +240,13 @@ def spoken_track(voices, out):
 
 
 def shorten(plan, voices, blocks, total, durations):
-    """59초를 넘으면 셋째 아이템부터, 둘만 남으면 '바뀐 것' · '왜' 를 먼저 뺀다. 말을 빠르게 하지는 않는다. 사람이 고친 지시서(keep)는 그대로 둔다. 뺀 장면의 번호도 돌려준다"""
+    """59초를 넘으면 셋째 아이템부터(요청한 사람이 꼽은 것은 남김), 둘만 남으면 '바뀐 것' · '왜' 를 먼저 뺀다. 말을 빠르게 하지는 않는다. 사람이 고친 지시서(keep)는 그대로 둔다. 뺀 장면의 번호도 돌려준다"""
     gone, keep = [], list(range(len(plan['blocks'])))
     while plan.get('form') == 'two' and not plan.get('keep') and total > LIMIT:
         kind = lambda b: (b.get('card') or {}).get('kind')
         free = [i for i, b in enumerate(plan['blocks']) if b['role'] == 'space' and not b.get('card')]
-        if len(free) <= 2:
-            free = [i for k in ('why', 'turn') for i, b in enumerate(plan['blocks']) if kind(b) == k] or free
+        spare = [i for i in free if not plan['blocks'][i].get('asked')] if len(free) > 2 else []
+        free = spare or [i for k in ('why', 'turn') for i, b in enumerate(plan['blocks']) if kind(b) == k] or free
         if not free or len(plan['blocks']) <= 4:
             break
         i = free[-1]

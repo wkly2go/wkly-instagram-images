@@ -1,11 +1,11 @@
 // 질문으로 여는 릴스의 커버 여러 장 (2026-12-24 대표 '커버는 다양하게 만들어서 선택할 수 있게해')
 //  - tools/video-worker/reel/hooks.py 와 같은 그림 · 같은 자리 — 한쪽을 고치면 함께 고칠 것
-//  - 글 칸은 모양이 달라도 같다: name 첫 줄 · lines[0] 둘째 줄 · lines[1] 맨 아래 한 줄 · tags 숫자와 단위 ('왓츠 아이템' 만 예전 칸)
+//  - 글 칸은 모양이 달라도 같다: name 첫 줄 · lines[0] 둘째 줄 · lines[1] 맨 아래 한 줄 · tags 숫자와 단위 (item '왓츠 루트' 는 name 이름 · lines[0] 한 줄 문구 · lines[1] 브랜드)
 import { clip, H, round, W, type CoverPhoto, type CoverStyle, type ReelCover, type ReelPlan, type Ring } from './reelEdit.ts'
 import { at, big, BLACK, fitted, han, head, middle, plate, soft, WHITE, YELLOW, type Ctx } from './reelTwo.ts'
 
 export const COVERS: { key: CoverStyle; name: string }[] = [
-  { key: 'item', name: '왓츠 아이템' }, { key: 'ask', name: '동그라미와 질문' }, { key: 'number', name: '큰 숫자' }, { key: 'grid', name: '네 칸 고르기' }, { key: 'lens', name: '돋보기' }, { key: 'band', name: '노란 판' },
+  { key: 'item', name: '왓츠 루트' }, { key: 'ask', name: '동그라미와 질문' }, { key: 'number', name: '큰 숫자' }, { key: 'grid', name: '네 칸 고르기' }, { key: 'lens', name: '돋보기' }, { key: 'band', name: '노란 판' },
 ]
 export const coverName = (s: CoverStyle | undefined) => COVERS.find(c => c.key === s)?.name ?? '커버'
 type Mark = (left: number, top: number, width: number) => void
@@ -103,4 +103,24 @@ export function drawHook(x: Ctx, c: ReelCover, photos: Source[], mark: Mark) {
     }
     logo(x, mark, 372); titles(x, c, 560); burst(x, c); foot(x, c)
   }
+}
+
+// 왓츠 루트의 ROUTE (cover.py ROUTE 와 같은 칸)
+const ROUTE = [
+  [[1, 0, 4, 1], [0, 1, 1, 7], [5, 1, 1, 3], [1, 4, 4, 1], [5, 5, 1, 3]], [[1, 0, 4, 1], [0, 1, 1, 6], [5, 1, 1, 6], [1, 7, 4, 1]], [[0, 0, 1, 7], [5, 0, 1, 7], [1, 7, 4, 1]],
+  [[0, 0, 6, 1], [2.5, 1, 1.1, 7]], [[1, 0, 5, 1], [0, 1, 1, 6], [1, 3.4, 4.4, 1], [1, 7, 5, 1]],
+].flatMap((letter, i) => letter.map(([x, y, w, h]) => [i * 6.9 + x, y, w, h]))
+/** 노란 ROUTE. 바깥 네모의 가운데가 (cx, cy) 에 오게 기울여 그린다 (2160×3840 자리) */
+export function drawRoute(x: Ctx, cx = 1579, cy = 3033, unit = 24, edge = 1.4) {
+  const turn = -17.5 * Math.PI / 180, [c, s] = [Math.cos(turn), Math.sin(turn)], xs: number[] = [], ys: number[] = []
+  for (const [l, t, w, h] of ROUTE) for (const a of [l - edge, l + w + edge]) for (const b of [t - edge, t + h + edge]) { xs.push(a * c - b * s); ys.push(a * s + b * c) }
+  x.save(); x.translate(cx - (Math.min(...xs) + Math.max(...xs)) / 2 * unit, cy - (Math.min(...ys) + Math.max(...ys)) / 2 * unit); x.rotate(turn)
+  for (const [pad, ink] of [[edge, BLACK], [0, YELLOW]] as const) { x.fillStyle = ink; for (const [l, t, w, h] of ROUTE) x.fillRect((l - pad) * unit, (t - pad) * unit, (w + 2 * pad) * unit, (h + 2 * pad) * unit) }
+  x.restore()
+}
+/** 물건이 제목 아래를 크게 채우게 사진에서 쓸 자리: 왼쪽 · 위 · 배율 */
+export function closer(ring?: Ring): [number, number, number] {
+  if (!ring) return [0, 0, 1]
+  const k = clip(Math.min(0.92 / ring.w, 0.56 / ring.h), 1, 1.6)
+  return [clip(ring.x - 0.5 / k, 0, 1 - 1 / k), clip(ring.y - 0.68 / k, 0, 1 - 1 / k), k]
 }

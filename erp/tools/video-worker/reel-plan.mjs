@@ -115,7 +115,7 @@ export function tidy(plan, clips) {
     const texts = (Array.isArray(b.texts) ? b.texts : []).map(t => ({ ...spot({ x: t?.x, y: t?.y, k: t?.k }), s: line(t?.s, 40) })).filter(t => t.s).slice(0, 3)
     return drop({
       about: brief(b.about, 18) || undefined, source: line(b.source, 40) || undefined, card: cleanCard(b.card),
-      role: b.role, label: brief(b.label, b.role === 'brand' ? 18 : 14), say: line(b.say, 90), read: line(b.read, 160) || readAloud(line(b.say, 90)), facts: b.role === 'close' ? cleanFacts(b.facts) : [], shots,
+      asked: b.asked === true ? true : undefined, role: b.role, label: brief(b.label, b.role === 'brand' ? 18 : 14), say: line(b.say, 90), read: line(b.read, 160) || readAloud(line(b.say, 90)), facts: b.role === 'close' ? cleanFacts(b.facts) : [], shots,
       take: within(b.take, 0, 99, 0) || undefined, hold: b.hold ? true : undefined, quiet: b.quiet ? true : undefined, nopoint: b.nopoint ? true : undefined,
       put: Object.keys(put).length ? put : undefined, texts: texts.length ? texts : undefined, heard: b.heard,
       point: p?.hand && shots[p.shot] ? { shot: p.shot, x: within(p.x, 0.03, 0.97, 0.5), y: within(p.y, 0.05, 0.93, 0.5), hand: true } : undefined,
@@ -209,7 +209,7 @@ export function setPoints(plan, answer, snaps) {
 export function toCover(plan, clips) {
   const { name, tags, lines, photo, style, more } = plan.cover, still = p => drop({ clip: clips[p.clip - 1].file, at: p.start, people: p.people, ring: p.ring })
   if (plan.form === 'two' && style !== 'item') return { style: style ?? 'ask', name, tags, lines, photos: [photo, ...(style === 'grid' ? more ?? [] : [])].map(still) }
-  return { name, tags, lines, people: photo.people, photo: { clip: clips[photo.clip - 1].file, at: photo.start } }
+  return drop({ style: plan.form === 'two' ? 'item' : undefined, ring: plan.form === 'two' ? photo.ring : undefined, name, tags, lines, people: photo.people, photo: { clip: clips[photo.clip - 1].file, at: photo.start } })
 }
 
 // ── 질문으로 여는 릴스 (form 'two' · 2026-12-24)
@@ -246,8 +246,8 @@ export function cleanCovers(raw, clips, first, title) {
   add('lens', raw?.lens, at(raw?.lens))
   add('band', raw?.band, at(raw?.band))
   const item = cleanCover({ ...raw?.item, photo: undefined }, title, clips, photos[0])
-  // 고르지 않으면 맨 앞의 왓츠 아이템 (2026-12-24 대표 '이게 커버')
-  if (item.name) out.unshift({ style: 'item', ...item, photo: photos[0] })
+  // 고르지 않으면 맨 앞의 What's · ROUTE (2026-12-24 대표 '이게 커버' → '첨부 이미지처럼 · 하단은 루트로'). 글은 이름 · 한 줄 문구 · 브랜드
+  if (item.name) out.unshift({ style: 'item', ...item, tags: [], lines: item.lines.slice(0, 2), photo: photos[0] })
   return { photos, covers: out }
 }
 
@@ -273,6 +273,14 @@ export function shotViews(plan, clips) {
     })),
   ].slice(0, 40)
 }
+/** 가림을 켜지 않은 컷과 커버 사진. 얼굴처럼 보이는 곳을 찾아 실제 방문객인지 한 번 더 묻는다 (faces.py) */
+export function bareShots(plan, clips) {
+  const at = (s, seconds) => ({ clip: clips[s.clip - 1].file, start: s.start, seconds: Number(Math.max(0.1, Math.min(seconds, clips[s.clip - 1].duration - s.start - 0.1)).toFixed(2)) })
+  return [
+    ...(plan.cover_photos ?? []).filter(p => !p.people).map(p => ({ ...at(p, 0.1), hide: () => { for (const q of [p, ...plan.covers.flatMap(c => [c.photo, ...(c.more ?? [])])]) if (q.clip === p.clip && q.start === p.start) q.people = true } })),
+    ...plan.blocks.flatMap(b => b.card?.kind === 'when' ? [] : b.shots.filter(s => !s.people).map(s => ({ ...at(s, 4.5), hide: () => { s.people = true } }))),
+  ]
+}
 /** 물건이 보이는 때, 방문객 얼굴이 없는 때로 컷을 옮긴다. 얼굴을 피할 수 없으면 people 을 켜서 가린다.
     어느 장면에도 안 보이는 아이템은 뺀다(하나는 남긴다). 뺀 이름을 돌려준다 */
 export function setSpans(plan, views, spans, clips) {
@@ -288,10 +296,12 @@ export function setSpans(plan, views, spans, clips) {
     const mine = views.flatMap((v, i) => (v.block === block ? [i] : []))
     if (!mine.length) return b
     const shots = mine.flatMap(i => {
-      const s = found(i), old = b.shots[views[i].shot], length = clips[old.clip - 1].duration
-      if (!views[i].item) {
+      const v = views[i], s = found(i), old = b.shots[v.shot], length = clips[old.clip - 1].duration
+      if (!v.item) {
         const start = s ? Math.max(s.from, Math.min(old.start, s.to - 4), 0) : 0
-        return [s ? { ...old, start: Number(start.toFixed(2)), people: hide(s, old, start) } : old]
+        // 얼굴이 없는 때가 한 컷(3초 남짓)보다 짧으면 앞뒤의 얼굴까지 나오므로 가린다
+        const few = s && s.to - s.from < 3 && v.to - v.from - (s.to - s.from) > 1.5
+        return [s ? { ...old, start: Number(start.toFixed(2)), people: few || hide(s, old, start) } : old]
       }
       if (!s) return []
       const start = Math.max(0, Math.min(s.from - 0.1, length - 0.8))
@@ -299,13 +309,13 @@ export function setSpans(plan, views, spans, clips) {
     })
     return shots.length ? { ...b, shots } : null
   })
-  // 짧게만 보이는 아이템은 같은 파일의 이웃 아이템을 침범하지 않는 데까지 3초로 넓힌다
+  // 짧게만 보이는 아이템은 2.4초로 넓힌다(0.6배로 늦춰 4초). 같은 파일의 이웃 아이템과는 0.4초를 띄운다
   const items = blocks.flatMap((b, i) => (b && views.some(v => v.block === i && v.item) ? b.shots : []))
   for (const s of items) {
-    const end = s.start + s.seconds, near = items.filter(o => o !== s && o.clip === s.clip), short = 3 - s.seconds
+    const end = s.start + s.seconds, near = items.filter(o => o !== s && o.clip === s.clip), short = 2.4 - s.seconds
     if (short <= 0) continue
-    const before = Math.max(0, s.start - Math.max(0, ...near.filter(o => o.start < s.start).map(o => o.start + o.seconds)))
-    const after = Math.max(0, Math.min(clips[s.clip - 1].duration, ...near.filter(o => o.start >= s.start).map(o => o.start)) - end)
+    const before = Math.max(0, s.start - Math.max(0, ...near.filter(o => o.start < s.start).map(o => o.start + o.seconds + 0.4)))
+    const after = Math.max(0, Math.min(clips[s.clip - 1].duration, ...near.filter(o => o.start >= s.start).map(o => o.start - 0.4)) - end)
     const left = Math.min(before, Math.max(short / 2, short - after)), right = Math.min(after, short - left)
     s.start = Number((s.start - left).toFixed(2)); s.seconds = Number((s.seconds + left + right).toFixed(2))
   }
@@ -323,7 +333,7 @@ export function cleanTwo(raw, clips) {
     if (!say || !shots.length) continue
     if (!(b.role in ORDER)) return null
     const middle = b.role === 'brand' || b.role === 'space', card = middle ? cleanCard(b.card) : undefined
-    blocks.push(drop({ role: b.role, label: middle && !card ? brief(b.label, 14) : '', about: middle && !card ? brief(b.about, 18) || undefined : undefined, card, source: line(b.source, 40) || undefined, say, read: line(b.read, 160) || readAloud(say), facts: [], shots }))
+    blocks.push(drop({ role: b.role, label: middle && !card ? brief(b.label, 14) : '', about: middle && !card ? brief(b.about, 18) || undefined : undefined, card, source: line(b.source, 40) || undefined, asked: b.role === 'space' && !card && b.asked === true ? true : undefined, say, read: line(b.read, 160) || readAloud(say), facts: [], shots }))
     if (blocks.length >= 14) break
   }
   // 날짜 카드는 마지막 질문 바로 앞으로
@@ -331,7 +341,8 @@ export function cleanTwo(raw, clips) {
   const count = role => blocks.filter(b => b.role === role).length, title = brief(raw?.title, 18), place = brief(raw?.place, 18)
   // 59초가 넘을 것 같으면 뒤쪽 아이템부터 뺀다
   while (blocks.reduce((a, b) => a + syllables(b.say), 0) > TWO_LIMIT) {
-    const at = blocks.findLastIndex(b => b.role === 'space' && !b.card)
+    const last = f => blocks.findLastIndex(b => b.role === 'space' && f(b)), spare = last(b => !b.card && !b.asked), why = last(b => b.card?.kind === 'turn' || b.card?.kind === 'why')
+    const at = spare >= 0 ? spare : why >= 0 ? why : last(b => !b.card)
     if (at < 0 || count('space') < 2) break
     blocks.splice(at, 1)
   }

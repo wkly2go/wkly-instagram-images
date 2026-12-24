@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { alike, checkResearch, fillPlan, headline, hiddenNames, parseRings, parseSpans, readSpaces, researchText, syllableBudget } from '../supabase/functions/video-worker/reel.ts'
-import { cleanCard, cleanTwo, readAloud, rematch, setRings, setSpans, shotViews, syllables, tidy, toCover, toRender, TWO_LIMIT, wantsPoint } from '../tools/video-worker/reel-plan.mjs'
+import { bareShots, cleanCard, cleanTwo, readAloud, rematch, setRings, setSpans, shotViews, syllables, tidy, toCover, toRender, TWO_LIMIT, wantsPoint } from '../tools/video-worker/reel-plan.mjs'
 import { COVERS, coversOf, photosOf, pickCover } from '../src/lib/studio/reelCovers.ts'
 import { LIMIT, planProblem, timeline, type ReelPlan } from '../src/lib/studio/reelEdit.ts'
 import { roleLabel, scriptOf, scriptProblem } from '../src/lib/videoEdits.ts'
@@ -163,7 +163,7 @@ test('컷 다시 확인: 아이템은 보이는 때로, 배경은 방문객 얼�
   spans.push({ view: n(1), from: 0, to: 6, people: false })
   assert.deepEqual(setSpans(plan, views, spans, clips), ['하트 모자'])
   const of = (clip: number) => { const s = plan.blocks.flatMap((b: { shots: { clip: number; start: number; seconds: number; people: boolean }[] }) => b.shots).find((s: { clip: number }) => s.clip === clip); return [s.start, s.seconds, s.people] }
-  assert.deepEqual([of(7), of(5), of(3), of(6), of(1)], [[2.15, 3, false], [0, 3, true], [5, 2, false], [1, 2, true], [1, 2, true]])
+  assert.deepEqual([of(7), of(5), of(3), of(6), of(1)], [[2.45, 2.4, false], [0.05, 2.4, true], [5, 2, false], [1, 2, true], [1, 2, true]])
   assert.deepEqual([plan.cover.photo.people, plan.cover_photos[1].people], [true, false])
 })
 
@@ -178,7 +178,31 @@ test('같은 파일의 이웃 아이템: 짧게 보이는 물건은 옆 물건 �
   const plan = cleanTwo(raw([item('세 번째', 5), item('네 번째', 7)]), clips)!, views = shotViews(plan, clips) as { name: string }[], at = (l: string) => views.findIndex(v => v.name.includes(l))
   setSpans(plan, views, [{ view: at('세 번째'), from: 5.6, to: 6.4 }, { view: at('네 번째'), from: 7.1, to: 7.9 }, { view: at('비디오 월'), from: 1, to: 6 }], clips)
   const w = (l: string) => { const s = plan.blocks.find((b: { label: string }) => b.label === l).shots[0]; return [s.start, Number((s.start + s.seconds).toFixed(2))] }
-  assert.ok(w('세 번째')[1] <= 7 && w('네 번째')[0] >= w('세 번째')[1], JSON.stringify([w('세 번째'), w('네 번째')]))
-  assert.ok(w('세 번째')[1] - w('세 번째')[0] >= 2.99)
+  assert.ok(w('세 번째')[1] <= 7 && w('네 번째')[0] >= w('세 번째')[1] + 0.39, JSON.stringify([w('세 번째'), w('네 번째')]))
+  assert.ok(w('세 번째')[1] - w('세 번째')[0] >= 1.6)
   assert.equal(readAloud('높이 4m에 폭은 17.5m'), '높이 사 미터에 폭은 십칠 점 오 미터')
+})
+
+test('방문객 얼굴 다시 확인: 가리지 않은 컷과 커버 사진만 보고, 방문객이면 그 컷과 그 사진을 쓰는 커버를 모두 가린다', () => {
+  const clips = Array.from({ length: 8 }, (_, i) => ({ file: `${i + 1}.mov`, duration: 12 })), plan = cleanTwo(raw([]), clips)!
+  plan.blocks[0].shots[0].people = true
+  const list = bareShots(plan, clips), hidden = plan.blocks[0].shots[0]
+  assert.ok(!list.some((s: { clip: string; start: number; seconds: number }) => s.seconds > 1 && s.clip === `${hidden.clip}.mov` && s.start === hidden.start))
+  for (const s of list) s.hide()
+  assert.ok(plan.covers.every((c: { photo: { people: boolean } }) => c.photo.people) && plan.blocks.every((b: { card?: { kind: string }; shots: { people: boolean }[] }) => b.card?.kind === 'when' || b.shots.every(s => s.people)))
+  assert.deepEqual(bareShots(plan, clips), [])
+})
+
+test('요청한 아이템은 남기고 왜 장면을 먼저 뺀다 · 예약 앱 이름은 카드에 쓰지 않는다 · 영어 기사 제목은 카드로 쓰지 않는다', () => {
+  const clips = Array.from({ length: 10 }, () => ({ duration: 12 })), long = '가나다라마바사아자차카타파하'.repeat(6)
+  const item = (label: string, clip: number) => ({ role: 'space', label, asked: true, say: `${label} ${long}`, shots: [shot(clip)] })
+  const why = { role: 'space', card: { kind: 'why' }, say: `왜 ${long}`, shots: [shot(7)] }
+  const plan = cleanTwo(raw([why, item('하나', 8), item('둘', 9), item('셋', 10)]), clips)!
+  assert.ok(!plan.blocks.some((b: { card?: { kind: string } }) => b.card?.kind === 'why'))
+  assert.ok(plan.blocks.filter((b: { asked?: boolean }) => b.asked).length >= 2)
+  const j = JSON.parse(answer()), r = checkResearch(JSON.stringify({ ...j, popup: { ...j.popup, book: '위버스 스팟' } }), found, spaces, '')!
+  const card = (fillPlan({ blocks: [{ role: 'space', say: '예약이 필요합니다', card: { kind: 'when' } }] }, r, '').plan.blocks as { card: { book: string } }[])[0].card
+  assert.equal(card.book, '예약 필요')
+  const en = 'HYBE light stick exhibition opens in Seoul', url = found[0].url
+  assert.equal(checkResearch(JSON.stringify({ ...j, articles: [{ ...j.articles[0], title: en, url, news: true }] }), [{ ...found[0], title: en }], spaces, '')!.articles[0].news, false)
 })

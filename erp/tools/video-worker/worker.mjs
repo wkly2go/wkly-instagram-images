@@ -18,7 +18,7 @@ import fs from 'node:fs/promises'
 import { createReadStream, existsSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { MISSING_LIMIT, cleanTwo, proxySeconds, readLines, rematch, setPoints, setRings, setSpans, shotViews, spread, tidy, tidyLook, toCover, toRender, voiceKey, wantsPoint } from './reel-plan.mjs'
+import { MISSING_LIMIT, bareShots, cleanTwo, proxySeconds, readLines, rematch, setPoints, setRings, setSpans, shotViews, spread, tidy, tidyLook, toCover, toRender, voiceKey, wantsPoint } from './reel-plan.mjs'
 
 const run = promisify(execFile)
 const HOME = os.homedir()
@@ -162,6 +162,24 @@ async function checkShots(job, plan, clips, tmp) {
     const gone = setSpans(plan, views, got.spans, clips)
     return gone.length ? `영상에서 또렷이 보이지 않아 뺀 아이템: ${gone.join(', ')}.` : ''
   } catch (e) { log('장면 확인 실패:', e.message); return '' }
+}
+
+/** 가리지 않기로 한 컷에 지나가는 방문객 얼굴이 남았는지, 이 맥의 얼굴 찾기로 걸러 조각만 서버의 AI 에게 묻는다. 인쇄된 얼굴 · 화면 속 얼굴은 그대로 둔다 (2026-12-24 시험 편에서 멀리 앉은 사람을 놓침) */
+async function checkFaces(job, plan, clips, tmp) {
+  const shots = bareShots(plan, clips), file = path.join(tmp, 'faces.json')
+  if (!shots.length) return ''
+  try {
+    await fs.writeFile(file, JSON.stringify({ shots }))
+    const out = await call(PYTHON, ['-m', 'reel.faces', file, tmp], { cwd: DIR, env: { WKLY_FFMPEG: FFMPEG, WKLY_FFPROBE: FFPROBE }, timeout: 6 * 60e3 })
+    const found = JSON.parse(out.trim().split('\n').pop())
+    if (!found.length) return ''
+    const list = await Promise.all(found.map(async f => ({ name: `조각: 얼굴처럼 보이는 곳 ${f.count}개`, duration: 1, times: [], image: (await fs.readFile(f.file)).toString('base64') })))
+    const got = await post({ token: TOKEN, job_id: job.id, action: 'items', clips: list }, '얼굴 확인')
+    if (!got.spans) throw new Error(got.reason)
+    for (const s of got.spans) if (s.people) shots[found[s.view].shot].hide()
+    log(`얼굴 확인: ${found.length}컷 가운데 ${got.spans.filter(s => s.people).length}컷을 더 가림`)
+    return ''
+  } catch (e) { log('얼굴 확인 실패:', e.message); return '지나가는 방문객 얼굴이 남았는지 다시 확인하지 못했습니다. 완성본에서 한번 봐 주세요.' }
 }
 
 async function post(body, what) {
@@ -359,7 +377,7 @@ async function processJob(job) {
         if (n === 2 || (!got.plan && !got.again)) throw new Error(`${why} 멘트 없는 영상을 완성본으로 남기지 않고 멈췄습니다.`)
       }
       plan.look = tidyLook(job.look)
-      const unseen = await checkShots(job, plan, clips, tmp)
+      const unseen = [await checkShots(job, plan, clips, tmp), await checkFaces(job, plan, clips, tmp)].filter(Boolean).join(' ')
       plan.research_note = [missed, ended && `${Number(ended.slice(5, 7))}월 ${Number(ended.slice(8))}일에 끝난 팝업이라 지난 일로 말합니다.`, unseen].filter(Boolean).join(' ') || undefined
       await coverPhotos(job, plan, clips, tmp, true)
     } else if (plan.form === 'two' && job.review) await coverPhotos(job, plan, clips, tmp, false)
