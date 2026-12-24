@@ -11,7 +11,7 @@
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4'
 import { checkClips, checkSnaps, clipLine, creditOpen, DAILY_PLAN_LIMIT, ITEM_MAX_TOKENS, parsePlan, parsePoints, PLAN_MAX_TOKENS, PLAN_MODEL, planRequest, POINT_MAX_TOKENS, POINT_SYSTEM, snapLine } from './plan.ts'
-import { checkResearch, fillPlan, ITEM_SYSTEM, parseRings, parseSpans, readSpaces, REEL_SYSTEM, RESEARCH_MAX_TOKENS, RESEARCH_SEARCHES, RESEARCH_SYSTEM, researchRequest, researchText, RING_SYSTEM, SPACES_URL, syllableBudget, type Found, type Research, type Space } from './reel.ts'
+import { checkResearch, fillPlan, ITEM_SYSTEM, parseRings, parseSpans, readSpaces, REEL_SYSTEM, RESEARCH_MAX_TOKENS, RESEARCH_SEARCHES, RESEARCH_SYSTEM, researchRequest, researchText, RING_SYSTEM, SPACES_URL, stepless, syllableBudget, type Found, type Research, type Space } from './reel.ts'
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
@@ -162,6 +162,9 @@ async function makePlan(admin: SupabaseClient, jobId: string, body: { clips?: un
     const raw = parsePlan(text)
     if (raw) {
       const { plan, why } = fillPlan(raw, research, `${job.title} ${job.instructions ?? ''} ${JSON.stringify((parentPlan as { blocks?: unknown } | undefined)?.blocks ?? '')}`, today)
+      // 그림이 빠진 것은 한 번만 다시 묻는다 (또 빠져도 만들기를 멈추지 않는다)
+      const bare = why || body.fix ? '' : stepless(plan)
+      if (bare) return json({ plan: null, again: true, fix: bare, reason: bare })
       return why ? json({ plan: null, again: true, fix: why, reason: `AI 가 쓴 멘트에서 확인할 수 없는 내용을 뺄 수 없었습니다: ${why}` }) : json({ plan, model: PLAN_MODEL })
     }
     console.error('지시서를 읽지 못함', jobId, end)

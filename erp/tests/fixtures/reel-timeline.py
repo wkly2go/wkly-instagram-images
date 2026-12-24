@@ -68,6 +68,7 @@ def two(hand):
         dict(role='space', label='', card=dict(kind='news', press='시험일보', head='응원봉으로 만든 화면'), say='응원봉으로 만든 첫 전시라고 하는데요.', shots=[shot(5, 3, 2)]),
         dict(role='space', label='', card=dict(kind='why'), say='근데 왜 응원봉으로 전시를 열었을까요? 전시로도 즐기게 하겠다는 겁니다.', shots=[shot(1, 4, 2)]),
         dict(role='space', label='', card=dict(kind='turn', **{'from': '공연장', 'to': '전시장'}), say='공연장에서 흔들던 응원봉이 전시장으로 온 거죠.', shots=[shot(6, 0, 3)]),
+        dict(role='space', label='', card=dict(kind='steps', steps=[dict(label='영상 재생', icon='screen'), dict(label='응원봉 신호', icon='light'), dict(label='색 바꾸기')]), say='원리는 이렇습니다. 영상이 나오면 신호를 받은 응원봉이 색을 바꾸는 겁니다.', shots=[shot(1, 6, 2)]),
         dict(role='space', label='투명한 돔', about='안에 꽃', say='투명한 돔 안에는 꽃을 넣었습니다.', shots=[shot(2, 0, 2)]),
         dict(role='space', label='', card=dict(kind='when', open='2026-12-15', until='2026-12-27', book='현장 예약'), say='12월 27일까지 열리고요, 현장에서 미리 예약해야 들어갈 수 있습니다.', shots=[shot(3, 9, 3)]),
         dict(role='close', label='', say='여러분은 어느 쪽이 가장 궁금하신가요? 댓글로 알려 주세요.', shots=[shot(4, 1, 2), shot(5, 0, 2)]),
@@ -75,8 +76,8 @@ def two(hand):
     if hand:
         p['look'] = dict(mute=['label'], sub=dict(y=1100))
         p['blocks'][1].update(hold=True, texts=[dict(s='더한 글', x=80, y=900, k=1)])
-        p['blocks'][6].update(put=dict(note=dict(off=True), sub=dict(off=True)), quiet=True)
-        p['blocks'][8]['shots'][0]['sound'] = 'click'
+        p['blocks'][7].update(put=dict(note=dict(off=True), sub=dict(off=True)), quiet=True)
+        p['blocks'][9]['shots'][0]['sound'] = 'click'
     return p
 
 
@@ -107,6 +108,6 @@ def trace(plan, voices):
 none = [None] * 5
 said = [voice(s, i) for i, s in enumerate((6.2, 4.9, 3.1, 6.4, 5.3))]
 cases = dict(base=trace(copy.deepcopy(BASE), none), voiced=trace(copy.deepcopy(BASE), said), edited=trace(edited(), none), both=trace(edited(), said),
-             two=trace(two(False), [None] * 9), two_voiced=trace(two(True), [voice(s, 20 + i) for i, s in enumerate((4.1, 5.8, 5.2, 3.0, 5.4, 3.6, 2.9, 5.1, 4.4))]))
+             two=trace(two(False), [None] * 10), two_voiced=trace(two(True), [voice(s, 20 + i) for i, s in enumerate((4.1, 5.8, 5.2, 3.0, 5.4, 3.6, 5.6, 2.9, 5.1, 4.4))]))
 Path(__file__).with_suffix('.json').write_text(json.dumps(cases, ensure_ascii=False, separators=(',', ':')))
 print({k: v['total'] for k, v in cases.items()})

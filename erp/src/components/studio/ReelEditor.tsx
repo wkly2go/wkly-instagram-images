@@ -8,8 +8,8 @@ import { useApp } from '../../lib/app'
 import { useRouter } from '../../lib/router'
 import { photosOf, pickCover } from '../../lib/studio/reelCovers'
 import { blockAt, cutAt, drawCover, drawReel, loadReelArt, seconds, type Item } from '../../lib/studio/reelDraw'
-import { isTwo } from '../../lib/studio/reelTwo'
-import { addBlock, addShot, canDrop, canMove, CARDS, clipSeconds, clock, dropBlock, dropShot, filmAt, FPS, fresh, HITS, homeSpot, MAX_BLOCKS, MAX_SHOTS, MAX_TEXTS, moveBlock, moveShot, MUTES, newCard, noteHome, openPlan, planProblem, resetSpot, ROLE, setBlock, setSay, setSeconds, setShot, setSpot, spotOf, spreadSpot, timeline, toRecord, type CoverPhoto, type HitSound, type ItemId, type ReelCard, type ReelPlan, type Spot } from '../../lib/studio/reelEdit'
+import { ICONS, isTwo } from '../../lib/studio/reelTwo'
+import { addBlock, addShot, canDrop, canMove, CARDS, clipSeconds, clock, dropBlock, dropShot, filmAt, FPS, fresh, HITS, homeSpot, MAX_BLOCKS, MAX_SHOTS, MAX_TEXTS, moveBlock, moveShot, MUTES, newCard, noteHome, openPlan, planProblem, resetSpot, ROLE, setBlock, setSay, setSeconds, setShot, setSpot, spotOf, spreadSpot, timeline, toRecord, type CoverPhoto, type HitSound, type ItemId, type ReelCard, type ReelPlan, type ReelStep, type Spot } from '../../lib/studio/reelEdit'
 import { FrameStrip, ReelPlayer } from '../../lib/studio/reelPlayer'
 import { reelBody } from '../../lib/studio/templates'
 import { FACT_NAMES, roleLabel, type VideoEditJob } from '../../lib/videoEditsApi'
@@ -256,6 +256,8 @@ function Editor({ job, start, onReload }: { job: VideoEditJob; start: ReelPlan; 
   const setFace = (photo: CoverPhoto) => { const i = Math.min(cell, faces.length - 1); setCover(i ? { more: plan.cover.more!.map((p, j) => (j === i - 1 ? photo : p)) } : { photo }, '') }
   const face = faces[Math.min(cell, faces.length - 1)]
   const setCard = (part: Partial<ReelCard>, tag: string) => change(p => setBlock(p, n, { card: { ...p.blocks[n].card, ...part } as ReelCard }), tag && `card${n}${tag}`)
+  const steps = block.card?.kind === 'steps' ? block.card.steps : []
+  const setStep = (i: number, part: Partial<ReelStep>, tag: string) => setCard({ steps: steps.map((s, j) => (j === i ? { ...s, ...part } : s)) }, tag)
   const cardText = (label: string, key: string, max: number, type = 'text') => <label key={key}>{label}<input className="input" type={type} maxLength={max} value={(block.card as unknown as Record<string, string>)?.[key] ?? ''} onChange={e => setCard({ [key]: e.target.value || undefined } as Partial<ReelCard>, key)} /></label>
 
   return (
@@ -313,6 +315,15 @@ function Editor({ job, start, onReload }: { job: VideoEditJob; start: ReelPlan; 
             {two && block.card?.kind === 'number' && <>{cardText('숫자', 'value', 8)}{cardText('단위', 'unit', 5)}{cardText('무엇의 숫자', 'name', 16)}</>}
             {two && block.card?.kind === 'news' && <>{cardText('매체', 'press', 14)}{cardText('날짜', 'date', 12)}{cardText('기사 제목', 'head', 90)}{cardText('형광펜 칠할 말 (제목에 있는 그대로)', 'mark', 60)}{/^https?:\/\//.test(block.card.url ?? '') && <a href={block.card.url} target="_blank" rel="noreferrer">기사 열기</a>}</>}
             {two && block.card?.kind === 'turn' && <>{cardText('앞', 'from', 8)}{cardText('뒤', 'to', 8)}</>}
+            {two && block.card?.kind === 'steps' && <>
+              {block.card.steps.map((s, i) => <div key={i} className="re-text">
+                <label>{i + 1}단계 이름<input className="input" maxLength={8} value={s.label} onChange={e => setStep(i, { label: e.target.value }, `step${i}`)} /></label>
+                <label>그림<select className="select" value={s.icon ?? ''} onChange={e => setStep(i, { icon: e.target.value || undefined }, '')}><option value="">숫자</option>{Object.entries(ICONS).map(([k, v]) => <option key={k} value={k}>{v.name}</option>)}</select></label>
+                {i === 2 && <button type="button" className="icon-btn" aria-label="3단계 빼기" onClick={() => setCard({ steps: steps.slice(0, 2) }, '')}><Trash2 size={16} /></button>}
+              </div>)}
+              <p className="rv-sub">멘트에 나오는 낱말로 이름을 시작하면 그 말을 할 때 그림이 나옵니다.</p>
+              {steps.length < 3 && <Button kind="outline" size="sm" onClick={() => setCard({ steps: [...steps, { label: '' }] }, '')}><Plus size={13} /> 단계 더하기</Button>}
+            </>}
             {two && block.card?.kind === 'when' && <>{cardText('여는 날', 'open', 10, 'date')}{cardText('끝나는 날', 'until', 10, 'date')}{cardText('시간', 'hours', 24)}{cardText('예약 방법', 'book', 16)}</>}
             {(two ? inside && !block.card : block.role === 'space') && <label>화면에 적을 이름<input ref={keep('label')} className="input" maxLength={14} value={block.label} onChange={e => { const v = e.target.value; change(p => setBlock(p, n, { label: v }), `label${n}`) }} /></label>}
             {two && inside && !block.card && <label>이름 옆 짧은 설명<input className="input" maxLength={18} value={block.about ?? ''} onChange={e => { const v = e.target.value; change(p => setBlock(p, n, { about: v || undefined }), `about${n}`) }} /></label>}

@@ -1,9 +1,12 @@
 // 질문으로 여는 릴스(지시서 form 'two' · 2026-12-24 대표 '2안만 사용해')의 시간표와 화면 그림
 //  - tools/video-worker/reel/two.py 와 같은 계산 · 같은 자리 — 한쪽을 고치면 함께 고칠 것 (tests/reel-edit.test.ts 가 시간표를 견줌)
 //  - 종이 결 · 찢은 가장자리 · 빙글 도는 넘김 · 로고가 깨졌다 맞춰지는 것은 완성본에서만
-import { cutsOf, FPS, H, held, clip, round, split, W, chunks, wordTimes, type BlockTime, type CutTime, type ItemId, type Line, type ReelCard, type ReelPlan, type Spot, type Timing } from './reelEdit.ts'
+import { cutsOf, FPS, H, held, clip, round, split, W, chunks, wordTimes, type BlockTime, type CutTime, type ItemId, type Line, type ReelCard, type ReelPlan, type ReelStep, type Spot, type Timing } from './reelEdit.ts'
+import art from '../../../tools/video-worker/reel/icons.json' with { type: 'json' }
 
+export const ICONS = art as unknown as Record<string, { name: string; art: unknown[][] }>
 const LEAD = 4, REST = 3, LOGO = 40, TAIL = 10, END = 30, MID = 800, TITLE_Y = 400
+const NOTE = '*이해를 돕기 위한 그래픽입니다'
 export const MARK2 = { x: 465, y: 176, w: 150 }, NAME = { x: 540, y: 1022 }, SUB2 = { x: 540, y: 1192 }
 export const isTwo = (p: { form?: string }) => p.form === 'two'
 
@@ -17,7 +20,18 @@ export function captions(say: string): number[][][] {
   }
   return out
 }
-export interface CardTime { card: ReelCard; at: number; end: number; first: number; second: number }
+export interface CardTime { card: ReelCard; at: number; end: number; first: number; second: number; /** 단계마다 나타나는 때 */ marks?: number[] }
+/** 이름의 첫 낱말이 말에 나오는 때, 없으면 고르게 나눈 자리. 뒤 단계는 늘 앞 단계보다 뒤 (two.py marks) */
+function marks(steps: ReelStep[], times: [string, number][]): number[] {
+  let last = -1
+  return steps.map((s, i) => {
+    const key = s.label.split(/\s/)[0], room = times.length - steps.length + i
+    let at = times.findIndex(([w], j) => j > last && j <= room && w.startsWith(key))
+    if (at < 0) at = Math.max(last + 1, Math.min(room, Math.floor(times.length * (i + 0.5) / steps.length)))
+    last = Math.min(at, times.length - 1)
+    return times[last][1]
+  })
+}
 function when(times: [string, number][], test: RegExp | null, share: number): number {
   const hit = test && times.find(([w]) => test.test(w))
   return hit ? hit[1] : times[Math.min(times.length - 1, Math.floor(times.length * share))][1]
@@ -27,6 +41,7 @@ function cardTime(card: ReelCard | undefined, times: [string, number][], at: num
   if (card.kind === 'number') return { card, at, end, first: at + 27, second: end }
   if (card.kind === 'news') return { card, at, end, first: when(times, null, 0.4), second: end }
   if (card.kind === 'turn') return { card, at, end, first: when(times, null, 0.55), second: end }
+  if (card.kind === 'steps') { const m = marks(card.steps, times); return { card, at, end, first: m[0], second: m[1], marks: m } }
   if (card.kind === 'when') return { card, at, end, first: when(times, /까지/, 0.3), second: when(times, /예약|예매/, 0.6) }
   const from = when(times, /왜/, 0), stop = times.findIndex(([w, t], i) => i < times.length - 1 && t >= from && /[.!?…]$/.test(w))
   return { card, at: from, end: stop < 0 ? end : times[stop + 1][1], first: from, second: end }
@@ -53,9 +68,9 @@ export function timelineTwo(plan: ReelPlan): Timing {
     if (ask != null) sounds.push([stop + 2, 'chime'])
     if (!b.quiet) {
       if (ask != null) sounds.push([ask, 'title'])
-      if (card && ['number', 'turn', 'when'].includes(card.card.kind)) sounds.push([Math.max(0, at - 3), 'label'])
+      if (card && ['number', 'turn', 'when', 'steps'].includes(card.card.kind)) sounds.push([Math.max(0, at - 3), 'label'])
       if (note) sounds.push([note.at, 'label'])
-      if (card) { sounds.push([card.first, 'title']); if (card.second < stop && card.card.kind === 'when' && card.card.book) sounds.push([card.second, 'label']) }
+      if (card) { for (const m of card.marks ?? [card.first]) sounds.push([m, 'title']); if (card.second < stop && card.card.kind === 'when' && card.card.book) sounds.push([card.second, 'label']) }
     }
     blocks.push({ start: at, end, voice: at + lead, seconds, cuts, says, note, intro: null, click: null, card, ask, stop })
     at = end
@@ -110,6 +125,32 @@ export function weeks(open: string | undefined, until: string): { from: Date; to
   return { from, to, rows: Array.from({ length: n }, (_, i) => new Date(last.getTime() - (n - 1 - i) * 6048e5)) }
 }
 
+function icon(x: Ctx, name: string) {
+  x.save(); x.scale(1.15, 1.15); x.translate(-100, -100)
+  for (const [kind, ...v] of ICONS[name].art as [string, ...unknown[]][]) {
+    x.beginPath()
+    if (kind === 'r') { const [a, b, c, d, r, ink] = v as [number, number, number, number, number, string]; x.fillStyle = ink; x.roundRect(a, b, c - a, d - b, r); x.fill() }
+    else if (kind === 'e') { const [a, b, c, d, ink] = v as [number, number, number, number, string]; x.fillStyle = ink; x.ellipse((a + c) / 2, (b + d) / 2, (c - a) / 2, (d - b) / 2, 0, 0, Math.PI * 2); x.fill() }
+    else {
+      const spots = v[0] as number[]
+      for (let i = 0; i < spots.length; i += 2) x.lineTo(spots[i], spots[i + 1])
+      if (kind === 'p') { x.fillStyle = v[1] as string; x.fill() } else { x.lineWidth = v[1] as number; x.lineCap = 'butt'; x.strokeStyle = v[2] as string; x.stroke() }
+    }
+  }
+  x.restore()
+}
+function drawSteps(x: Ctx, steps: ReelStep[], now: number, at0: number[]) {
+  const three = steps.length > 2, xs = three ? [200, 540, 880] : [310, 770]
+  steps.forEach((s, i) => {
+    const u = now - at0[i] / FPS, cx = xs[i], on = u > 0
+    if (i && on) for (let j = -1; j < 2; j++) if (ease(u / 0.3) * 3 > j + 1) { x.fillStyle = WHITE; x.beginPath(); x.arc((xs[i - 1] + cx) / 2 + j * 20, MID, 6, 0, Math.PI * 2); x.fill() }
+    at(x, cx, MID - 180, 1 + 0.25 * Math.max(0, 1 - Math.abs(u) / 0.15), 0, 1, () => plate(x, String(i + 1), han(46), on ? WHITE : '#c8beeb', on ? BLACK : '#6048aa', 22, 10, 30))
+    if (!on) return
+    at(x, cx, MID + (1 - ease(u / 0.3)) * 120, back(u / 0.34), 3 * Math.sin(Math.floor(now * 12) / 2.4 + i), 1, () => (s.icon && ICONS[s.icon] ? icon(x, s.icon) : big(x, String(i + 1), 190, YELLOW, 9)))
+    at(x, cx, MID + 172, back((u - 0.12) / 0.3), [-2, 1, 2][i], 1, () => plate(x, s.label, han(fitted(x, s.label, 54, three ? 270 : 380, han)), BLACK, YELLOW, 18, 12))
+  })
+}
+
 function drawCard(x: Ctx, c: ReelCard, t: number, first: number, second: number) {
   if (c.kind === 'number') {
     const value = c.value || '0', unit = c.unit ?? '', whole = value.replace(/,/g, '')
@@ -151,7 +192,7 @@ function drawCard(x: Ctx, c: ReelCard, t: number, first: number, second: number)
       const end = 470 + 140 * go, tip = 140 * go * 0.42
       x.strokeStyle = color; x.lineWidth = w; x.lineCap = 'round'; x.lineJoin = 'round'; x.beginPath(); x.moveTo(470, MID); x.lineTo(end, MID); x.moveTo(end - tip, MID - tip); x.lineTo(end, MID); x.lineTo(end - tip, MID + tip); x.stroke()
     }
-  } else if (/^\d{4}-\d\d-\d\d$/.test(c.until)) {
+  } else if (c.kind === 'when' && /^\d{4}-\d\d-\d\d$/.test(c.until)) {
     const w = weeks(c.open, c.until), high = 130 + 84 * w.rows.length, y0 = MID - (high + 70) / 2, drop = (1 - ease(t / 0.3)) * 700
     x.fillStyle = '#faf8f0'; x.fillRect(90, y0 - drop, 900, high)
     at(x, 540, y0 + 56, back((t - 0.12) / 0.3), 0, 1, () => { x.font = han(60); x.fillStyle = BLACK; middle(x, `${w.to.getUTCMonth() + 1}월 ${w.to.getUTCDate()}일까지`, 0, 0) })
@@ -167,7 +208,7 @@ function drawCard(x: Ctx, c: ReelCard, t: number, first: number, second: number)
 }
 
 const DIM: Partial<Record<ReelCard['kind'], number>> = { number: 0.55, news: 0.8, why: 0.6 }
-const SHEET: Partial<Record<ReelCard['kind'], string>> = { turn: '#ece8de', when: '#4860e2' }
+const SHEET: Partial<Record<ReelCard['kind'], string>> = { turn: '#ece8de', when: '#4860e2', steps: '#8062d6' }
 
 /** 촬영 화면은 이미 그려져 있다. 그 위에 이 릴스의 모든 것을 얹고, 고를 수 있는 것의 자리를 돌려준다. mark: 로고 도형 그리기 */
 export function dressTwo(x: Ctx, plan: ReelPlan, t: Timing, n: number, f: number, mark: (left: number, top: number, width: number) => void): Box[] {
@@ -176,7 +217,8 @@ export function dressTwo(x: Ctx, plan: ReelPlan, t: Timing, n: number, f: number
   if (card) {
     const kind = card.card.kind
     x.fillStyle = SHEET[kind] ?? `rgba(0,0,0,${DIM[kind]! * (kind === 'why' ? ease(sec(card.at) / 0.15) : 1)})`; x.fillRect(0, 0, W, H)
-    drawCard(x, card.card, sec(card.at), sec(card.first), sec(card.second))
+    if (card.card.kind === 'steps') drawSteps(x, card.card.steps, f / FPS, card.marks!)
+    else drawCard(x, card.card, sec(card.at), sec(card.first), sec(card.second))
   }
   const stop = time.stop ?? time.end
   if (time.ask != null) {
@@ -219,7 +261,8 @@ export function dressTwo(x: Ctx, plan: ReelPlan, t: Timing, n: number, f: number
     const size = Math.min(...rows.map(r => fitted(x, r, Math.round(58 * (spot.k || 1)), 960, head, 34))), line = Math.round(size * 1.24), w = Math.max(...rows.map(r => wide(x, r, head(size))))
     x.save(); soft(x); x.fillStyle = WHITE; x.font = head(size)
     rows.forEach((r, i) => middle(x, r, cx, cy - line * (rows.length - 1 - i)))
-    if (b.source) { x.font = `400 30px ${PLAIN}`; x.fillStyle = '#e1e1e1'; middle(x, b.source, cx, cy + size * 0.5 + 26) }
+    const source = b.source || (card?.card.kind === 'steps' ? NOTE : '')
+    if (source) { x.font = `400 30px ${PLAIN}`; x.fillStyle = '#e1e1e1'; middle(x, source, cx, cy + size * 0.5 + 26) }
     x.restore()
     items.push({ id: 'sub', name: '자막', x: cx - w / 2, y: cy - line * (rows.length - 1) - size * 0.65, w, h: line * (rows.length - 1) + size * 1.3 })
   }

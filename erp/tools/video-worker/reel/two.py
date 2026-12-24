@@ -3,11 +3,13 @@
   title 첫 줄(흰색) · place 둘째 줄(노란색)
   blocks[].label 이름표 · about 이름표 옆 짧은 설명 · source 자막 아래 출처 · card 움직이는 그림 하나:
     number {value, unit, name} 숫자가 올라간다 · news {press, date, head, mark} 기사 제목과 형광펜 · why {} 왜? · turn {from, to} 앞뒤로 바뀐 것
-    when {open, until, hours, book} 달력 (날짜는 2026-12-27 꼴)
+    when {open, until, hours, book} 달력 (날짜는 2026-12-27 꼴) · steps {steps: [{label, icon}]} 원리 · 순서를 두세 단계 그림으로 (그림은 icons.json)
 자막은 1260 아래로 내려가지 않는다 (틱톡이 그 아래를 가린다). 같은 시간 계산과 자리가 src/lib/studio/reelTwo.ts 에도 있다. 한쪽을 고치면 함께 고칠 것."""
+import json
 import re
 from datetime import date, timedelta
 from functools import lru_cache
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -22,8 +24,8 @@ TAIL, END = 10, 30     # 마지막 말 뒤 · 노란 끝 화면
 TITLE, MARK, NAME, SUB = (540, 400), (465, 176, 150), (540, 1022), (540, 1192)
 MID = 800              # 움직이는 그림의 가운데 높이 (제목과 자막 사이 540~1060)
 TURN = 4               # 화면이 빙글 도는 프레임
-BLUE, GREEN, NAVY, CREAM = (72, 96, 226), (150, 196, 52), (38, 46, 92), (236, 232, 222)
-FULL = ('turn', 'when')   # 촬영 영상 대신 종이 바탕을 쓰는 그림
+BLUE, GREEN, NAVY, CREAM, PURPLE = (72, 96, 226), (150, 196, 52), (38, 46, 92), (236, 232, 222), (128, 98, 214)
+FULL = ('turn', 'when', 'steps')   # 촬영 영상 대신 종이 바탕을 쓰는 그림
 
 
 def han(size):
@@ -61,6 +63,19 @@ def when(spoken, test, share):
     return spoken[min(len(spoken) - 1, int(len(spoken) * share))][1]
 
 
+def marks(steps, times):
+    """단계마다 나타나는 때: 이름의 첫 낱말이 말에 나오는 때, 없으면 고르게 나눈 자리. 뒤 단계는 늘 앞 단계보다 뒤"""
+    out, last = [], -1
+    for i, s in enumerate(steps):
+        key, room = re.split(r'\s', s['label'])[0], len(times) - len(steps) + i      # 남은 단계가 들어갈 자리를 남긴다
+        at = next((j for j in range(last + 1, room + 1) if times[j][0].startswith(key)), None)
+        if at is None:
+            at = max(last + 1, min(room, int(len(times) * (i + .5) / len(steps))))
+        last = min(at, len(times) - 1)
+        out.append(times[last][1])
+    return out
+
+
 def card_at(card, times, start, end):
     """움직이는 그림의 시작 · 끝과 그 안에서 무언가 일어나는 두 때 (프레임)"""
     kind = (card or {}).get('kind')
@@ -74,6 +89,9 @@ def card_at(card, times, start, end):
         return dict(card, at=at, end=stop, first=at, second=end)
     if kind == 'turn':
         return dict(card, at=start, end=end, first=when(times, r'^$', .55), second=end)
+    if kind == 'steps':
+        at = marks(card['steps'], times)
+        return dict(card, at=start, end=end, first=at[0], second=at[1], marks=at)
     if kind == 'when':
         return dict(card, at=start, end=end, first=when(times, '까지', .3), second=when(times, '예약|예매', .6))
     return None
@@ -132,7 +150,7 @@ def cues(blocks, total, mute=()):
         if b['name']:
             out.append((b['name']['at'], 'label'))
         if b['card']:
-            out.append((b['card']['first'], 'title'))
+            out += [(at, 'title') for at in b['card'].get('marks') or [b['card']['first']]]
             if b['card']['second'] < b['stop'] and b['card'].get('book'):
                 out.append((b['card']['second'], 'label'))
     if total > blocks[-1]['end']:
@@ -186,7 +204,7 @@ def shadow(art, blur=12, dy=10, k=.4):
     return np.dstack([a[..., :3] * al * 255 / np.maximum(alpha[..., None], 1), alpha]).astype(np.uint8)
 
 
-@lru_cache(maxsize=4)
+@lru_cache(maxsize=5)
 def paper(color):
     """종이 바탕: 잔결 · 섬유 · 가장자리로 갈수록 조금 어둡게"""
     r, h, w = np.random.default_rng(3), H // 2, W // 2
@@ -345,7 +363,42 @@ def calendar(fr, c, t, first, second):
         paste(fr, plate(c['book'], fitted(c['book'], 46, 420 if c.get('hours') else 860), BLACK, (*YELLOW, 255), 22, 12), 776 if c.get('hours') else 540, y, back(second / .3), 1.5)
 
 
-DRAW = dict(number=number, news=news, why=why, turn=turn, when=calendar)
+@lru_cache(maxsize=32)
+def icon(name):
+    """icons.json 의 도형으로 그린 그림 (200×200 자리)"""
+    im, pen = canvas(800, 800)
+    for kind, *v in json.loads(Path(__file__).with_name('icons.json').read_text('utf8'))[name]['art']:
+        if kind == 'r':
+            pen.rounded_rectangle([n * 4 for n in v[:4]], v[4] * 4, fill=v[5])
+        elif kind == 'e':
+            pen.ellipse([n * 4 for n in v[:4]], fill=v[4])
+        elif kind == 'p':
+            pen.polygon([n * 4 for n in v[0]], fill=v[1])
+        else:
+            pen.line([n * 4 for n in v[0]], fill=v[2], width=v[1] * 4)
+    return np.asarray(im.resize((230, 230), Image.Resampling.LANCZOS)).copy()
+
+
+def steps(fr, c, t, first, _):
+    """번호 · 그림 · 이름이 말하는 차례대로 나타난다. 번호는 처음부터 보인다"""
+    now, n = c['at'] / FPS + t, len(c['steps'])
+    xs = (310, 770) if n == 2 else (200, 540, 880)
+    for i, s in enumerate(c['steps']):
+        u, x = now - c['marks'][i] / FPS, xs[i]
+        if i and u > 0:
+            a, gap = xs[i - 1], (x - xs[i - 1]) / 2
+            for j in range(-1, 2):
+                if ease(u / .3) * 3 > j + 1:
+                    cv2.circle(fr, (int(a + gap + j * 20), MID), 6, WHITE, -1, cv2.LINE_AA)
+        paste(fr, plate(str(i + 1), 46, WHITE if u > 0 else (200, 190, 235), (*(BLACK if u > 0 else (96, 72, 170)), 255), 22, 10, 30), x, MID - 180, 1 + .25 * max(0, 1 - abs(u) / .15))
+        if u <= 0:
+            continue
+        paste(fr, icon(s['icon']) if s.get('icon') else text(str(i + 1), 190, YELLOW, 9), x, MID + (1 - ease(u / .3)) * 120, back(u / .34), 3 * np.sin(int(now * 12) / 2.4 + i))
+        paste(fr, plate(s['label'], fitted(s['label'], 54, 270 if n == 3 else 380), BLACK, (*YELLOW, 255), 18, 12), x, MID + 172, back((u - .12) / .3), (-2, 1, 2)[i])
+
+
+DRAW = dict(number=number, news=news, why=why, turn=turn, when=calendar, steps=steps)
+NOTE = '*이해를 돕기 위한 그래픽입니다'
 DIM = dict(number=.55, news=.8, why=.6)
 
 
@@ -449,7 +502,7 @@ def dress(frame, f, b, following, plan):
     sec = lambda at: (f - at) / FPS
     if card:
         if card['kind'] in FULL:
-            frame[:] = paper(CREAM if card['kind'] == 'turn' else BLUE)
+            frame[:] = paper(dict(turn=CREAM, steps=PURPLE).get(card['kind'], BLUE))
         else:
             dim = DIM[card['kind']] * (ease(sec(card['at']) / .15) if card['kind'] == 'why' else 1)
             frame[:] = cv2.convertScaleAbs(frame, alpha=1 - dim)
@@ -480,4 +533,4 @@ def dress(frame, f, b, following, plan):
     spot = b['put'].get('sub') or {}
     for s in b['says']:
         if s['at'] <= f < s['end']:
-            paste(frame, caption(tuple(s['text']), b['block'].get('source') or '', spot.get('k') or 1), spot.get('x', SUB[0]), spot.get('y', SUB[1]))
+            paste(frame, caption(tuple(s['text']), b['block'].get('source') or (NOTE if card and card['kind'] == 'steps' else ''), spot.get('k') or 1), spot.get('x', SUB[0]), spot.get('y', SUB[1]))

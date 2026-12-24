@@ -55,7 +55,7 @@ export function folderLabel(path: string): { name: string; parent: string } {
 }
 
 /** 멘트가 릴스의 어느 자리인지 */
-const CARD: Record<ReelCard['kind'], string> = { number: '숫자', news: '기사', why: '왜?', turn: '바뀐 것', when: '기간' }
+const CARD: Record<ReelCard['kind'], string> = { number: '숫자', news: '기사', why: '왜?', turn: '바뀐 것', steps: '원리 · 순서', when: '기간' }
 export function roleLabel(blocks: VideoPlanBlock[], i: number, two = false): string {
   const b = blocks[i], role = b.role ?? (i === 0 ? 'open' : i === blocks.length - 1 ? 'close' : 'space')
   if (two) return role === 'open' ? '여는 질문' : role === 'close' ? '마지막 질문' : b.card ? CARD[b.card.kind] : b.label || (role === 'brand' ? '소개' : '장면')

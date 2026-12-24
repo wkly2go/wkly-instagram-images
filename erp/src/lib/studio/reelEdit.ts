@@ -12,12 +12,15 @@ export interface Spot { x?: number; y?: number; k?: number; off?: boolean }
 export interface ReelLook { logo?: Spot; note?: Spot; sub?: Spot; mute?: MuteKey[] }
 export interface ReelShot { clip: number; start: number; seconds: number; people: boolean; /** 방문객이 아니어서 가리지 않을 자리 */ clear?: number[][]; focus?: number; sound?: HitSound }
 export interface ReelText { s: string; x: number; y: number; k?: number }
+/** 원리 · 순서의 한 단계: 이름(말에 나오는 낱말로 시작)과 그림 (tools/video-worker/reel/icons.json) */
+export interface ReelStep { label: string; icon?: string }
 /** 움직이는 그림 하나 (form 'two' · reel/two.py). 날짜는 2026-12-27 꼴 */
 export type ReelCard =
   | { kind: 'number'; value: string; unit?: string; name?: string }
   | { kind: 'news'; press: string; date?: string; head: string; mark?: string; url?: string }
   | { kind: 'why' }
   | { kind: 'turn'; from: string; to: string }
+  | { kind: 'steps'; steps: ReelStep[] }
   | { kind: 'when'; open?: string; until: string; hours?: string; book?: string }
 export interface Ring { x: number; y: number; w: number; h: number }
 export interface CoverPhoto { clip: number; start: number; people: boolean; clear?: number[][]; /** 커버에서 가리킬 물건 (화면 비율 · 가운데와 크기) */ ring?: Ring }
@@ -246,12 +249,13 @@ function without<T extends object, K extends keyof T>(o: T | undefined, key: K):
   return Object.keys(next).length ? next : undefined
 }
 
-export const CARDS: { key: ReelCard['kind']; name: string }[] = [{ key: 'number', name: '큰 숫자' }, { key: 'news', name: '기사 제목' }, { key: 'why', name: '왜?' }, { key: 'turn', name: '바뀐 것 (앞 → 뒤)' }, { key: 'when', name: '달력' }]
-export const newCard = (kind: ReelCard['kind']): ReelCard => (kind === 'number' ? { kind, value: '' } : kind === 'news' ? { kind, press: '', head: '' } : kind === 'turn' ? { kind, from: '', to: '' } : kind === 'when' ? { kind, until: '' } : { kind })
+export const CARDS: { key: ReelCard['kind']; name: string }[] = [{ key: 'number', name: '큰 숫자' }, { key: 'news', name: '기사 제목' }, { key: 'why', name: '왜?' }, { key: 'turn', name: '바뀐 것 (앞 → 뒤)' }, { key: 'steps', name: '원리 · 순서' }, { key: 'when', name: '달력' }]
+export const newCard = (kind: ReelCard['kind']): ReelCard => (kind === 'number' ? { kind, value: '' } : kind === 'news' ? { kind, press: '', head: '' } : kind === 'turn' ? { kind, from: '', to: '' } : kind === 'steps' ? { kind, steps: [{ label: '' }, { label: '' }, { label: '' }] } : kind === 'when' ? { kind, until: '' } : { kind })
 export function cardProblem(c: ReelCard): string | null {
   if (c.kind === 'number' && !c.value.trim()) return '숫자를 적어 주세요.'
   if (c.kind === 'news' && (!c.press.trim() || !c.head.trim())) return '기사의 매체와 제목을 적어 주세요.'
   if (c.kind === 'turn' && (!c.from.trim() || !c.to.trim())) return '앞과 뒤를 모두 적어 주세요.'
+  if (c.kind === 'steps' && c.steps.some(s => !s.label.trim())) return '단계마다 이름을 적어 주세요.'
   if (c.kind === 'when' && !/^\d{4}-\d\d-\d\d$/.test(c.until)) return '끝나는 날을 골라 주세요.'
   return null
 }

@@ -40,6 +40,7 @@
 .ve-job-head small { color: var(--tx-sub); margin-left: auto; }
 .ve-job-top { display: flex; align-items: center; }
 .ve-job-top .ve-job-head { flex: 1; min-width: 0; width: auto; }
+.ve-job-top > .btn { flex: none; margin-right: 8px; white-space: nowrap; }
 .ve-del { flex: none; min-width: 44px; min-height: 44px; display: grid; place-items: center; border: 0; background: none; color: var(--tx-sub); cursor: pointer; }
 .ve-del:hover { color: var(--tx-title); }
 .ve-del:focus-visible { outline: 2px solid var(--ink-strong); outline-offset: -4px; }
@@ -68,7 +69,7 @@
   .ve-card { padding: 12px; }
   .ve-job-head small { margin-left: 0; flex-basis: 100%; }
   .ve-folders em { grid-column: 1; grid-row: auto; }
-  .ve-actions .btn { min-height: 44px; }
+  .ve-actions .btn, .ve-job-top > .btn { min-height: 44px; }
 }
 html[data-theme="dark"] .ve-worker.on, html[data-theme="dark"] .ve-picked { background: #15291c; border-color: var(--line); color: var(--ink); }
 html[data-theme="dark"] .ve-worker.off, html[data-theme="dark"] .ve-worker.never { background: #2a2614; border-color: var(--line); color: var(--ink); }
