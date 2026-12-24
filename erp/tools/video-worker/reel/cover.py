@@ -172,7 +172,7 @@ def pick(photo, people, size=SIZE, clear=None, bright=True):
     if people:
         im = im.copy()
         p = photo if isinstance(photo, dict) else {}
-        FaceBlur()(im, True, p.get('at') or 0, clear or p.get('clear'))
+        FaceBlur()(im, p.get('at') or 0, clear or p.get('clear'))
     return brighten(im, lift(im, .85, .6, 1.35), 1.2) if bright else im
 
 

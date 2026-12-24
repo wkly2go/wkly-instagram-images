@@ -119,22 +119,41 @@ def brighten(frame, curve, color=1.05):
 
 class FaceBlur:
     """방문객 얼굴 가리기. 사람 얼굴이 보인다고 표시된 컷에만 쓴다 (포스터 · 포토카드는 그대로).
-    멀리 작게 보이는 사람은 사람 높이의 띠를 두 배로 키워 한 번 더 찾고, 잠깐 놓친 얼굴도 이어서 가린다"""
-    BANDS, TILES, HOLD = (520, 960), (0, 270, 540), 18
+    멀리 작게 보이는 사람은 사람 높이의 띠를 두 배로 키워 한 번 더 찾는다. 모든 화면에서 찾고(하나 걸러 찾으면 카메라가 빨리 움직일 때 얼굴이 드러남 · 2026-12-24),
+    잠깐 놓친 얼굴은 그 둘레가 움직인 만큼 자리를 옮겨 이어서 가린다"""
+    BANDS, TILES, HOLD = (520, 960), (0, 270, 540), 36
 
     def __init__(self):
         from deface.centerface import CenterFace
         self.net = CenterFace(in_shape=(540, 960), backend='opencv')
-        self.last = []
+        self.reset()
 
-    def __call__(self, frame, fresh, at=0, clear=()):
+    def reset(self):
+        """다른 컷으로 넘어갈 때 앞 컷에서 찾은 자리를 비운다"""
+        self.last, self.before = [], None
+
+    def __call__(self, frame, at=0, clear=()):
         """clear: 방문객이 아닌 것으로 확인된 자리 [(영상의 때, x1, y1, x2, y2)]. at 은 이 화면의 때"""
-        if fresh:
-            view = frame if frame.shape[1] == W else cv2.resize(frame, (W, H), interpolation=cv2.INTER_AREA)
-            known = [c[1:] for c in clear or () if abs(c[0] - at) <= .35]
-            found = [b * frame.shape[1] / W for b in self.find(view) if not any(near(k, b) for k in known)]
-            self.last = [(b, self.HOLD) for b in found] + [(b, n - 1) for b, n in self.last if n > 1 and not any(near(b, f) for f in found)]
-        self.cover(frame)
+        view = frame if frame.shape[1] == W else cv2.resize(frame, (W, H), interpolation=cv2.INTER_AREA)
+        gray, size = cv2.cvtColor(view, cv2.COLOR_RGB2GRAY), frame.shape[1] / W
+        held = [(self.follow(gray, b), n - 1) for b, n in self.last if n > 1]
+        known = [c[1:] for c in clear or () if abs(c[0] - at) <= .35]
+        found = [b for b in self.find(view) if not any(near(k, b) for k in known)]
+        self.last = [(b, self.HOLD) for b in found] + [(b, n) for b, n in held if not any(near(b, f) for f in found)]
+        self.before = gray
+        self.cover(frame, size)
+
+    def follow(self, gray, box):
+        """앞 화면의 자리를 그 둘레가 움직인 만큼 옮긴다"""
+        x1, y1, x2, y2 = box
+        px, py = (x2 - x1) * .3, (y2 - y1) * .3
+        spots = np.float32([[x, y] for x in np.linspace(x1 - px, x2 + px, 5) for y in np.linspace(y1 - py, y2 + py, 5)]).reshape(-1, 1, 2)
+        moved, ok, _ = cv2.calcOpticalFlowPyrLK(self.before, gray, spots, None, winSize=(31, 31), maxLevel=3)
+        good = ok.ravel() == 1
+        if good.sum() < 5:
+            return box
+        dx, dy = np.median((moved - spots)[good].reshape(-1, 2), axis=0)
+        return np.array([x1 + dx, y1 + dy, x2 + dx, y2 + dy])
 
     def find(self, view):
         found = [d[:4] for d in self.net(view, threshold=.3)[0]]
@@ -152,8 +171,9 @@ class FaceBlur:
                     if d[3] < 960 and d[3] - d[1] < 400:
                         yield d[:4] / 2 + np.array([x, y, x, y])
 
-    def cover(self, frame):
-        for (x1, y1, x2, y2), _ in self.last:
+    def cover(self, frame, size=1):
+        for box, _ in self.last:
+            x1, y1, x2, y2 = box * size
             cx, cy, rx, ry = (x1 + x2) / 2, (y1 + y2) / 2, (x2 - x1) * .75 + 6, (y2 - y1) * .75 + 6
             a, b, c, d = max(0, int(cy - ry)), min(frame.shape[0], int(cy + ry)), max(0, int(cx - rx)), min(frame.shape[1], int(cx + rx))
             if b - a < 4 or d - c < 4:
@@ -190,7 +210,7 @@ def frames_of(path, shot, faces=None):
     n = max(1, shot['frames'] - 1)
     push = shot['push']
     if faces:
-        faces.last = []
+        faces.reset()
     for i, src in enumerate(decode(*args, PW, PH, shot['focus'])):
         if lut is None:
             lut = grade(src[::16, ::16].reshape(-1, 3).astype(np.float32))
@@ -205,7 +225,7 @@ def frames_of(path, shot, faces=None):
         soft = cv2.GaussianBlur(frame, (0, 0), 1.6)
         frame = cv2.addWeighted(frame, 1.25, soft, -.25, 0)
         if faces and shot.get('people'):
-            faces(frame, i % 2 == 0, shot['start'] + i / FPS * shot['speed'], shot.get('clear'))
+            faces(frame, shot['start'] + i / FPS * shot['speed'], shot.get('clear'))
         if shot.get('bright'):      # 얼굴은 밝히기 전 화면에서 찾는다
             curve = lift(frame) if curve is None else curve
             frame = brighten(frame, curve)

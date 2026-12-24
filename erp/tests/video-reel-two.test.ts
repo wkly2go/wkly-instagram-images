@@ -263,3 +263,10 @@ test('원리 · 순서는 단계 그림으로: 모르는 그림은 숫자로, �
   const plan = { ...cleanTwo(raw(), clips)!, clips: clips.map(c => c.name) } as unknown as ReelPlan
   assert.match(planProblem({ ...plan, blocks: plan.blocks.map((b, i) => (i === 2 ? { ...b, card: { kind: 'steps' as const, steps: [{ label: '' }, { label: 'ㄱ' }] } } : b)) })!.text, /단계마다/)
 })
+
+test('방문객 얼굴은 모든 화면에서 찾고, 놓친 얼굴은 움직인 만큼 옮겨 가린다', () => {
+  const shots = readFileSync(new URL('../tools/video-worker/reel/shots.py', import.meta.url), 'utf8')
+  assert.match(shots, /faces\(frame, shot\['start'\]/)
+  assert.doesNotMatch(shots, /i % 2 == 0/)
+  assert.match(shots, /self\.follow\(gray, b\)/)
+})
