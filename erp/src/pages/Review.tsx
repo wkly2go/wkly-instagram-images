@@ -17,6 +17,7 @@ import { ContentAds } from '../components/studio/ContentAds'
 import { StudioTrash } from '../components/studio/StudioTrash'
 import { PostedLinks } from '../components/studio/PostedLinks'
 import { PostList, ReelPublish } from '../components/studio/ReelPublish'
+import { publishTo } from '../lib/reelPublish'
 import { InterviewPost } from '../components/studio/InterviewPost'
 import '../components/studio/Studio.css'
 import '../components/studio/Interview.css'
@@ -163,8 +164,8 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
     const t = file && isVideo(file) && spot ? Math.round(sec * 10) / 10 : null
     if (await run(() => api.noteReview(item.id, version, body, spot && file ? file.id : null, t), '의견을 남겼습니다.')) setBody('')
   }
-  // 영상 하나짜리 릴스는 검수자가 여기서 바로 세 채널에 올린다
-  const canPublish = now && isReviewer(me, roles) && item.kind === '릴스' && files.length === 1 && isVideo(files[0]) && (item.status !== '검수 대기' || may)
+  // 영상 하나짜리 릴스는 세 채널에, 사진 피드는 인스타그램에 검수자가 여기서 바로 올린다
+  const canPublish = now && isReviewer(me, roles) && publishTo(item.kind, files).length > 0 && (item.status !== '검수 대기' || may)
   const pub = canPublish && item.status === '검수 대기' && query.get('pub') === '1'
   const save = async (f: ReviewFile) => {
     try {

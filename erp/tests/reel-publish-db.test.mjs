@@ -32,6 +32,7 @@ before(async () => {
   await db.exec(`create table net.calls(id bigint generated always as identity,url text,body jsonb);
   create function net.http_post(url text,body jsonb default '{}',params jsonb default '{}',headers jsonb default '{}',timeout_milliseconds int default 1000)returns bigint language sql as $$insert into net.calls(url,body)values(url,body)returning id$$;`)
   await db.exec(await sql('20261224080000_youtube_direct.sql'))
+  await db.exec(await sql('20261225030000_feed_publish.sql'))
   await as(ADMIN, 'select content_review_roles_save($1,$2)', [[MAKER], [LEAD]])
 })
 after(() => db.close())
@@ -148,8 +149,9 @@ test('채팅 승인: 승인 기록이 남고 서버 함수를 한 번 부르며,
 test('채팅 승인: 제작실 밖에서 만든 완성본은 드라이브 번호로 항목을 만든다', async () => {
   const o = await order({ drive: 'drive_file_00001', name: '모던하우스.mp4', size: 10, label: '모던하우스' })
   const c = (await server('select reel_order_claim($1) c', [o]))[0].c.order
-  const { posts, drive } = await begin(c.review_id, [{ service: 'youtube', via: 'youtube' }])
+  const { posts, drive, files } = await begin(c.review_id, [{ service: 'youtube', via: 'youtube' }])
   assert.equal(drive, 'drive_file_00001')
+  assert.deepEqual(files, [{ drive, name: '모던하우스.mp4' }])
   await mark(posts.youtube, '올림', 'v2', 'https://www.youtube.com/shorts/v2')
   assert.equal((await row(c.review_id)).status, '게시함')
 })
@@ -170,4 +172,24 @@ test('손으로 올린 채널을 적어 두면 그 채널은 막히고 나머지
   assert.equal((await row(id)).posted_url, 'https://www.instagram.com/reel/h/')
   await assert.rejects(begin(id, ['tiktok']), code('23505'))
   await begin(id, ['youtube'])
+})
+async function feed(files, kind = '피드') {
+  const id = (await db.query("insert into content_reviews(title,kind,caption,status,created_by) values('시험 캐러셀',$1,'글','승인',$2) returning id", [kind, MAKER])).rows[0].id
+  for (const [i, f] of files.entries()) await db.query("insert into content_review_files(review_id,version,sort,name,mime,size,path,drive_file_id) values($1,1,$2,$3,$4,10,$5,$6)", [id, files.length - i, `${files.length - i}.jpg`, f.mime ?? 'image/jpeg', `${id}/v1/${i}.jpg`, f.drive === undefined ? `d-${randomUUID()}` : f.drive])
+  return id
+}
+test('피드는 사진을 순서대로, 인스타그램에만, 한 번만 올린다', async () => {
+  const id = await feed([{ drive: 'photo-3' }, { drive: 'photo-2', mime: 'image/png' }, { drive: 'photo-1' }])
+  await assert.rejects(begin(id, ['tiktok']), code('22023'))
+  await assert.rejects(begin(id, ['instagram', 'youtube']), code('22023'))
+  await assert.rejects(begin(id, ['instagram'], MAKER), code('42501'))
+  const { posts, files, kind } = await begin(id, ['instagram'])
+  assert.deepEqual([kind, files.map(f => f.drive)], ['피드', ['photo-1', 'photo-2', 'photo-3']])
+  await assert.rejects(begin(id, ['instagram']), code('23505'))
+  await mark(posts.instagram, '올림', 'b9', 'https://www.instagram.com/p/a/')
+  assert.deepEqual([(await row(id)).status, (await row(id)).posted_url], ['게시함', 'https://www.instagram.com/p/a/'])
+  await assert.rejects(begin(await feed([{}, { drive: 'photo-2' }]), ['instagram']), code('23505'))
+})
+test('피드: 영상이 섞였거나, 원본이 드라이브에 없거나, 20장을 넘거나, 다른 종류면 막는다', async () => {
+  for (const id of [await feed([{}, { mime: 'video/mp4' }]), await feed([{}, { drive: null }]), await feed(Array.from({ length: 21 }, () => ({}))), await feed([]), await feed([{}], '스토리')]) await assert.rejects(begin(id, ['instagram']), code('22023'))
 })
