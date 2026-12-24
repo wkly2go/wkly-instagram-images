@@ -28,7 +28,7 @@ function dim(x: Ctx, stops: [number, number][]) {
   x.fillStyle = g; x.fillRect(0, 0, W, H)
 }
 function sized(x: Ctx, s: string, size: number, ink: string, edge: number, y: number, lean = 3) {
-  at(x, 540, y, 1, lean, 1, () => { x.save(); soft(x); big(x, s, size, ink, edge); x.restore(); x.fillStyle = ink; x.font = han(size); middle(x, s, 0, 0) })
+  at(x, 540, y, 1, lean, 1, () => { x.save(); x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowBlur = 18 * x.getTransform().a; big(x, s, size, ink, edge); x.restore(); x.fillStyle = ink; x.font = han(size); middle(x, s, 0, 0) })
 }
 function titles(x: Ctx, c: ReelCover, y: number, most = 230) {
   for (const [s, ink] of [[c.name, WHITE], [c.lines[0] ?? '', YELLOW]] as const) if (s.trim()) {

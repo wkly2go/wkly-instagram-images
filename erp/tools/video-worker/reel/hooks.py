@@ -36,7 +36,7 @@ def titles(fr, c, y, most=230, lean=-3):
     for s, ink in ((c['name'], WHITE), (line(c, 0), YELLOW)):
         if s:
             size = fitted(s, most, 960)
-            paste(fr, shadow(text(s, size, ink, max(10, size // 13)), 12, 10, .55), 540, y, 1, lean)
+            paste(fr, shadow(text(s, size, ink, max(10, size // 13)), 9, 0, .35), 540, y, 1, lean)
             y += round(size * 1.12)
     return y
 
@@ -101,12 +101,12 @@ def number(photos, rings, c):
         paste(fr, plate(s, fitted(s, 110, 900), WHITE, (*BLACK, 255), 24, 16, 10), 540, 520)
     value, unit = tag(c, 0), tag(c, 1)
     size = fitted(value, 460, 960)
-    paste(fr, shadow(text(value, size, YELLOW, max(12, size // 18)), 12, 10, .55), 540, 830, 1, -3)
+    paste(fr, shadow(text(value, size, YELLOW, max(12, size // 18)), 9, 0, .35), 540, 830, 1, -3)
     if unit:
-        paste(fr, shadow(text(unit, 150, YELLOW, 11), 12, 10, .55), 540, 830 + size * .46 + 110, 1, -3)
+        paste(fr, shadow(text(unit, 150, YELLOW, 11), 9, 0, .35), 540, 830 + size * .46 + 110, 1, -3)
     s = line(c, 0)
     if s:
-        paste(fr, shadow(text(s, fitted(s, 150, 960), WHITE, 11), 12, 10, .55), 540, 1370, 1, -3)
+        paste(fr, shadow(text(s, fitted(s, 150, 960), WHITE, 11), 9, 0, .35), 540, 1370, 1, -3)
     foot(fr, c)
     return fr
 
