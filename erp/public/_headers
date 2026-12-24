@@ -5,10 +5,13 @@
   Cache-Control: no-cache
 /version.json
   Cache-Control: no-store
+/asset-list.json
+  Cache-Control: no-store
 /sw.js
   Cache-Control: no-cache
 /manifest.webmanifest
   Cache-Control: no-cache
+# 없는 파일은 assets/404.html 이 404 · 보관 안 함으로 답함 (그 파일이 없으면 첫 화면 HTML 이 '1년 보관'으로 나가 브라우저에 박힘 — 지우지 말 것)
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
 # 아이폰 앱 설치 프로파일 (웹 클립): 이 형식이어야 아이폰이 설치 화면을 띄움
