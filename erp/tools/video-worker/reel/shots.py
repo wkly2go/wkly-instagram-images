@@ -25,7 +25,7 @@ def probe(path):
 def decode(path, start, frames, speed, w, h, focus=.5, gray=False):
     pix = 'gray' if gray else 'rgb24'
     vf = (f'setpts=(PTS-STARTPTS)/{speed:.5f},fps={FPS},scale={w}:{h}:force_original_aspect_ratio=increase:flags=bicubic,'
-          f'crop={w}:{h}:(iw-{w})*{focus:.3f}:(ih-{h})/2,tpad=stop_mode=clone:stop_duration=1')
+          f'crop={w}:{h}:(iw-{w})*{focus:.3f}:(ih-{h})/2,tpad=stop_mode=clone:stop_duration={frames / FPS + 1:.2f}')
     cmd = [FFMPEG, '-v', 'error', '-hwaccel', 'auto', '-ss', f'{start:.3f}', '-i', str(path), '-an', '-vf', vf, '-frames:v', str(frames), '-f', 'rawvideo', '-pix_fmt', pix, '-']
     size = w * h * (1 if gray else 3)
     with sp.Popen(cmd, stdout=sp.PIPE, stderr=sp.PIPE) as proc:

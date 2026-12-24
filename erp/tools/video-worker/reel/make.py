@@ -64,11 +64,13 @@ def shots_of(picks, cuts, at, durations, turn, stay=False):
     out = []
     for n, (want, frames) in enumerate(zip(picks, cuts)):
         length = durations[want['clip']]
-        speed = float(np.clip(length / (frames / FPS + .1), .6, 1))
+        # 0.6배로도 못 채우는 짧은 파일만 0.4배까지 (그보다 모자라면 마지막 화면이 멈춰 있는다)
+        slow = float(np.clip(length / (frames / FPS + .1), .4, .6))
+        speed = float(np.clip(length / (frames / FPS + .1), slow, 1))
         begin = want.get('start') or 0
         if stay:
             need, room = frames / FPS, min(length - begin, max(.5, float(want.get('seconds') or 2)))
-            speed = float(np.clip(room / (need + .1), .6, 1))
+            speed = float(np.clip(room / (need + .1), slow, 1))
             begin -= max(0, need * speed + .05 - room) / 2
         begin = float(np.clip(begin, 0, max(0, length - frames / FPS * speed - .05)))
         out.append(dict(clip=want['clip'], start=begin, frames=frames, speed=speed, at=at, people=bool(want.get('people')), sound=want.get('sound'),
