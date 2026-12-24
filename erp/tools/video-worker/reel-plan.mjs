@@ -349,6 +349,8 @@ export function setSpans(plan, views, spans, clips) {
 export function fillShort(plan, clips, seen = new Map()) {
   const isItem = b => b.role === 'space' && !!b.label && !b.card, length = s => clips[s.clip - 1].duration
   const spare = plan.blocks.flatMap((b, from) => (isItem(b) || b.card ? [] : b.shots.map(s => ({ s, from })))), used = new Map()
+  // 이미 여러 번 나온 촬영본은 뒤로 미룬다 (같은 선반 영상이 세 번 나온 시험 편)
+  for (const s of plan.blocks.flatMap(b => b.shots)) used.set(s.clip, (used.get(s.clip) ?? 0) + 1)
   plan.blocks.forEach((b, i) => {
     const need = syllables(b.say) / 6.2, room = () => b.shots.reduce((a, s) => a + (isItem(b) ? (seen.get(s) ?? s.seconds) / 0.5 : length(s) / 0.6), 0)
     for (let n = 0; n < 2 && need - room() > 0.3; n++) {
