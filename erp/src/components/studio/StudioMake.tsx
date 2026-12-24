@@ -2,7 +2,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { ChevronLeft, ChevronRight, LayoutTemplate, Plus, Upload } from 'lucide-react'
 import { useAction, useApp, useAsync } from '../../lib/app'
-import type { Review } from '../../lib/contentReview'
+import { statusLabel, type Review } from '../../lib/contentReview'
 import { useRouter } from '../../lib/router'
 import { addWeeks, CARDS, CARRY, CLASSIC, defaultTitle, DESIGN_OPEN, emptyDoc, SERIES, seriesOf, slotsOf, weekLabel, weekOf, type SeriesKey } from '../../lib/studio/model'
 import { loadPictures, type Pictures } from '../../lib/studio/pictures'
@@ -23,7 +23,7 @@ const REST: { key: Kind; label: string }[] = [{ key: 'carousel', label: '캐러�
 
 export const stateOf = (item: Pick<StudioRow, 'review_id'>, reviews: Review[]): { text: string; tone: Tone } => {
   const r = reviews.find(x => x.id === item.review_id)
-  return r ? { text: r.status, tone: ({ '검수 대기': 'yellow', '수정 요청': 'red', 승인: 'green', 게시함: 'gray', 내림: 'gray' } as const)[r.status] } : { text: '작성 중', tone: 'outline' }
+  return r ? { text: statusLabel(r), tone: ({ '검수 대기': 'yellow', '수정 요청': 'red', 승인: 'green', 게시함: 'gray', 내림: 'gray' } as const)[r.status] } : { text: '작성 중', tone: 'outline' }
 }
 
 export default function StudioMake({ reviews, onUpload }: { reviews: Review[]; onUpload: () => void }) {
@@ -43,7 +43,7 @@ export default function StudioMake({ reviews, onUpload }: { reviews: Review[]; o
       <ViewTabs label="만들 것" active={kind} onPick={k => navigate(`/review?m=${k}`)} items={kinds} />
       {kind === 'six' && !DESIGN_OPEN && <p className="st-note">대표가 디자인을 확정하기 전이라 팀원에게는 보이지 않고, 검수로 보낼 수 없습니다.</p>}
       {kind === 'carousel' && <p className="st-note">지금 인스타그램에 올라가는 디자인으로 만듭니다. 글과 사진을 넣고 '검수 보내기'를 누르세요. 다른 곳에서 만든 것은 <Button kind="outline" size="sm" onClick={onUpload}><Upload size={13} /> 완성본 올리기</Button></p>}
-      {kind === 'six' || kind === 'carousel' ? <Week key={kind} classic={kind === 'carousel'} reviews={reviews} /> : <Suspense fallback={<Empty>불러오는 중</Empty>}>{kind === 'text' ? <Texts /> : kind === 'interview' ? <Interviews reviews={reviews} /> : <Videos />}</Suspense>}
+      {kind === 'six' || kind === 'carousel' ? <Week key={kind} classic={kind === 'carousel'} reviews={reviews} /> : <Suspense fallback={<Empty>불러오는 중</Empty>}>{kind === 'text' ? <Texts /> : kind === 'interview' ? <Interviews reviews={reviews} /> : <Videos reviews={reviews} />}</Suspense>}
     </div>
   )
 }

@@ -46,6 +46,7 @@
 .ve-del:focus-visible { outline: 2px solid var(--ink-strong); outline-offset: -4px; }
 .ve-status { padding: 2px 9px; border-radius: 999px; background: #ededed; color: var(--tx-sub); white-space: nowrap; }
 .ve-job.s-완료 .ve-status { background: #ebebeb; color: var(--tx-key); }
+.ve-job .ve-status.out { color: var(--tx-title); font-weight: 600; }
 .ve-job.s-편집중 .ve-status { background: var(--v9-accent-tint); color: var(--v9-accent); }
 .ve-job.s-멘트확인 .ve-status { background: var(--v9-accent-tint); color: var(--tx-key); font-weight: 600; }
 .ve-job.s-대기 .ve-status { background: var(--v9-accent-tint); color: var(--tx-sub); }

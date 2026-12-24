@@ -153,6 +153,17 @@ test('채팅 승인: 제작실 밖에서 만든 완성본은 드라이브 번호
   await mark(posts.youtube, '올림', 'v2', 'https://www.youtube.com/shorts/v2')
   assert.equal((await row(c.review_id)).status, '게시함')
 })
+test('제작실 밖에서 올린 릴스도 배포 기록으로 남고, 두 번 적히지 않는다', async () => {
+  const p = { title: '크리스마스 릴스', by: LEAD, posted_at: now(), folder: '촬영/크리스마스', urls: { instagram: 'https://www.instagram.com/reel/x1/', youtube: 'https://www.youtube.com/shorts/x1' } }
+  const record = x => db.query('select private.reel_posted_record($1::jsonb) id', [JSON.stringify(x)]).then(r => r.rows[0].id)
+  const id = await record(p), r = await row(id)
+  assert.deepEqual([r.status, r.source_folder, r.posted_url], ['게시함', '촬영/크리스마스', p.urls.instagram])
+  assert.deepEqual((await as(MAKER, 'select service, status from reel_posts where review_id=$1 order by service', [id])), [{ service: 'instagram', status: '올림' }, { service: 'youtube', status: '올림' }])
+  await assert.rejects(record(p), code('23505'))
+  await assert.rejects(record({ ...p, urls: {} }), code('22023'))
+  await assert.rejects(record({ ...p, by: MAKER, urls: { tiktok: 'https://www.tiktok.com/@a/video/9' } }), code('42501'))
+  await assert.rejects(as(ADMIN, "select private.reel_posted_record('{}')"), code('42501'))
+})
 test('손으로 올린 채널을 적어 두면 그 채널은 막히고 나머지만 올릴 수 있다', async () => {
   const { id } = await reel()
   await db.query('select private.reel_posted_by_hand($1,$2,$3::jsonb)', [id, LEAD, JSON.stringify({ instagram: 'https://www.instagram.com/reel/h/', tiktok: 'https://www.tiktok.com/@a/video/1' })])

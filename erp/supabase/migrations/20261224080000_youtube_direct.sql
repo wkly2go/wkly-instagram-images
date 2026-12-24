@@ -124,6 +124,22 @@ begin
   update public.content_reviews set status = '게시함', posted_url = coalesce(posted_url, p_urls ->> 'instagram', p_urls ->> 'youtube', p_urls ->> 'tiktok'), posted_at = coalesce(posted_at, now()), updated_at = now() where id = r.id;
 end $$;
 
+-- 제작실 밖에서 만들어 올린 릴스의 배포 기록 (목록에 '배포완료'로 보이고, 같은 촬영본을 다시 올리기 전에 알려 줌). 아무 데도 올리지 않는다
+--  p: { title, caption, urls, posted_at, by, folder(촬영 폴더 · 없어도 됨) }
+alter table public.content_reviews add column if not exists source_folder text check (char_length(source_folder) <= 500);
+create or replace function private.reel_posted_record(p jsonb)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare v_by uuid := (p ->> 'by')::uuid; v_at timestamptz := (p ->> 'posted_at')::timestamptz; v_id uuid;
+begin
+  if v_at is null or v_at > now() then raise exception '올린 시각이 필요합니다.' using errcode = '22023'; end if;
+  if coalesce(jsonb_typeof(p -> 'urls'), '') <> 'object' or p -> 'urls' = '{}'::jsonb then raise exception '게시물 주소가 필요합니다.' using errcode = '22023'; end if;
+  if exists (select 1 from jsonb_each_text(p -> 'urls') u join public.reel_posts o on o.url = u.value) then raise exception '이미 적어 둔 게시물입니다.' using errcode = '23505'; end if;
+  insert into public.content_reviews (title, kind, caption, status, created_by, source_folder, posted_at)
+    values (left(btrim(p ->> 'title'), 80), '릴스', left(btrim(coalesce(p ->> 'caption', '')), 5000), '승인', v_by, p ->> 'folder', v_at) returning id into v_id;
+  perform private.reel_posted_by_hand(v_id, v_by, p -> 'urls');
+  return v_id;
+end $$;
+
 -- 한 번만 시작된다. 이미 시작한 것은 항목 번호만 돌려주고 다시 올리지 않는다
 create or replace function public.reel_order_claim(p_id uuid)
 returns jsonb language plpgsql security definer set search_path = '' as $$
@@ -139,7 +155,7 @@ create or replace function public.reel_order_fail(p_id uuid, p_error text)
 returns void language sql security definer set search_path = '' as $$ update public.reel_orders set error = left(p_error, 400) where id = p_id $$;
 
 revoke all on function public.youtube_token_get(), public.youtube_token_set(text), public.publish_ready(), public.reel_order_claim(uuid), public.reel_order_fail(uuid, text) from public, anon, authenticated;
-revoke all on function private.reel_order(jsonb), private.reel_order_check(uuid), private.reel_posted_by_hand(uuid, uuid, jsonb) from public, anon, authenticated, service_role;
+revoke all on function private.reel_order(jsonb), private.reel_order_check(uuid), private.reel_posted_by_hand(uuid, uuid, jsonb), private.reel_posted_record(jsonb) from public, anon, authenticated, service_role;
 grant execute on function public.publish_ready() to authenticated;
 grant execute on function public.youtube_token_get(), public.youtube_token_set(text), public.reel_order_claim(uuid), public.reel_order_fail(uuid, text) to service_role;
 

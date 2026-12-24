@@ -9,7 +9,19 @@ import { useRouter } from '../../lib/router'
 import type { Review } from '../../lib/contentReview'
 import { bodyFor, busyPost, lastPosts, publishProblem, slotText, SERVICE_NAME, SERVICES, type Channel, type PublishLinks, type ReelPost, type Service } from '../../lib/reelPublish'
 
-const STATE: Record<ReelPost['status'], string> = { 준비: '영상을 옮기는 중', '올리는 중': '올리는 중', 예약: '예약', 올림: '올림', 실패: '올리지 못함', '확인 필요': '확인 필요' }
+const STATE: Record<ReelPost['status'], string> = { 준비: '영상을 옮기는 중', '올리는 중': '올리는 중', 예약: '예약', 올림: '배포완료', 실패: '올리지 못함', '확인 필요': '확인 필요' }
+
+/** 채널마다 어디까지 됐는지 */
+export function PostList({ posts }: { posts: ReelPost[] }) {
+  return <ul className="rp-state" aria-live="polite">
+    {lastPosts(posts).map(p => <li key={p.id} className={p.status === '실패' || p.status === '확인 필요' ? 'bad' : undefined}>
+      <span><b>{SERVICE_NAME[p.service]}</b> <span>{p.account}</span></span>
+      <span className="rp-now">{p.status === '예약' && p.due_at ? `${slotText(p.due_at)} 공개 예약` : STATE[p.status]}</span>
+      {p.url && <a className="rv-link" href={p.url} target="_blank" rel="noreferrer"><ExternalLink size={13} /> 게시물 열기</a>}
+      {p.error && <p>{p.error}</p>}
+    </li>)}
+  </ul>
+}
 
 export function ReelPublish({ item, start, onPosted }: { item: Review; start: boolean; onPosted: () => void }) {
   const { api, me, version, bump, toast } = useApp()
@@ -26,7 +38,7 @@ export function ReelPublish({ item, start, onPosted }: { item: Review; start: bo
     const t = setTimeout(() => { void api.refreshPosts(item.id).catch(() => {}).then(() => setTurn(n => n + 1)) }, 10_000)
     return () => clearTimeout(t)
   }, [api, item.id, working, posts.data])
-  // 다 끝나면 목록의 '승인'도 '게시함'으로
+  // 다 끝나면 목록의 '승인'도 '배포완료'로
   const finished = !working && item.status === '승인' && last.some(p => p.status === '올림')
   useEffect(() => { if (finished) { bump(); onPosted() } }, [finished]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -35,13 +47,7 @@ export function ReelPublish({ item, start, onPosted }: { item: Review; start: bo
   if (ready.data === null) return ready.error ? <p className="rv-sub" role="alert">{ready.error}</p> : null
   return (
     <div className="rp">
-      {last.length > 0 && <ul className="rp-state" aria-live="polite">
-        {last.map(p => <li key={p.id} className={p.status === '실패' || p.status === '확인 필요' ? 'bad' : undefined}>
-          <span><b>{SERVICE_NAME[p.service]}</b> <span>{p.account}</span></span>
-          {p.url ? <a className="rv-link" href={p.url} target="_blank" rel="noreferrer"><ExternalLink size={13} /> 게시물 열기</a> : <span className="rp-now">{p.status === '예약' && p.due_at ? `${slotText(p.due_at)} 공개 예약` : STATE[p.status]}</span>}
-          {p.error && <p>{p.error}</p>}
-        </li>)}
-      </ul>}
+      {last.length > 0 && <PostList posts={last} />}
       {!ready.data.buffer && !ready.data.youtube ? (me.role === 'admin' ? <div><Button kind="primary" onClick={() => navigate('/review?m=video')}>채널 연결하러 가기</Button></div> : <p className="rv-sub">관리자가 채널을 연결하면 여기서 바로 올릴 수 있습니다.</p>)
         : left.length > 0 && !working && (open
           ? <Form item={item} left={left} onClose={() => setOpen(false)} onSent={() => { setOpen(false); toast('올리기 시작했습니다. 이 화면을 닫아도 계속됩니다.'); setTurn(n => n + 1); bump() }} />

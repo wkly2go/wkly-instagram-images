@@ -1,6 +1,8 @@
 // 콘텐츠 검수함 (2026-12-22 대표 지시 · 기획 '제작은 Claude · 맥 편집실, 인트라넷은 검수함 한 화면') — 규칙만 모음, 화면은 pages/Review.tsx
 // 누가 승인할 수 있는지는 서버(content_review_*)도 같은 기준으로 다시 판단한다.
 
+import { lastPosts, SERVICE_NAME, type ReelPost } from './reelPublish.ts'
+
 export type ReviewStatus = '검수 대기' | '수정 요청' | '승인' | '게시함' | '내림'
 export type ReviewKind = '피드' | '릴스' | '스토리' | '홈페이지' | '기타'
 export const REVIEW_KINDS: ReviewKind[] = ['피드', '릴스', '스토리', '홈페이지', '기타']
@@ -15,9 +17,24 @@ export interface Review {
   created_by: string | null; drive_folder_id: string | null; posted_url: string | null; posted_at: string | null
   created_at: string; updated_at: string
   files: ReviewFile[]; notes: ReviewNote[]
+  /** 채널에 올린 기록 (릴스) */ posts?: ReelPost[]
+  /** 이 완성본을 만든 제작 요청과 촬영 폴더 */ reel_job_id?: string | null; source_folder?: string | null
 }
 export interface ReviewRoles { makers: string[]; reviewers: string[] }
 export interface ReviewUpload { id: string; version: number; title: string; kind: ReviewKind; caption: string; files: File[] }
+
+// 올라간 것은 어디서나 '배포완료' (2026-12-24 대표 '인트라넷에 배포한 컨텐츠는 배포완료라고 표현해'). DB 값은 '게시함' 그대로 두고 화면 말만 바꾼다
+/** 화면에 보이는 상태. 올린 채널 가운데 아직 안 올라갔거나 실패한 곳이 있으면 '일부 배포' */
+export const statusLabel = (r: Pick<Review, 'status' | 'posts'>) => r.status !== '게시함' ? r.status : lastPosts(r.posts ?? []).some(p => p.status !== '올림') ? '일부 배포' : '배포완료'
+/** 올라간 채널: '인스타그램, 틱톡' (기록이 없으면 빈 글) */
+export const postedOn = (r: Pick<Review, 'posts'>) => lastPosts(r.posts ?? []).filter(p => p.status === '올림').map(p => SERVICE_NAME[p.service]).join(', ')
+/** 제작 요청이 배포된 것인지: 이 완성본이면 그 항목, 같은 촬영본의 다른 완성본이면 other */
+export function releaseOf(job: { id: string; source_folder: string }, reviews: Review[]): { item: Review; other: boolean } | null {
+  const done = reviews.filter(r => r.status === '게시함'), mine = done.find(r => r.reel_job_id === job.id)
+  if (mine) return { item: mine, other: false }
+  const near = done.find(r => r.source_folder && r.source_folder === job.source_folder)
+  return near ? { item: near, other: true } : null
+}
 
 type Me = { id: string; role: string; is_agent?: boolean }
 /** 이 사람이 검수자인지 (관리자는 늘 가능) */

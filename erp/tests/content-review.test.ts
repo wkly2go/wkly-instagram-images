@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { canDecide, filesLabel, filesOf, reviewLine, reviewPath, spotLabel, uploadProblem, type Review, type ReviewFile } from '../src/lib/contentReview.ts'
+import { canDecide, filesLabel, filesOf, postedOn, releaseOf, reviewLine, reviewPath, spotLabel, statusLabel, uploadProblem, type Review, type ReviewFile } from '../src/lib/contentReview.ts'
 import { captionFile, fileName, folderName, isVersionDir, kindOf, QUIET_MS, requestText, settled, type DriveFile } from '../supabase/functions/review-sync/rules.ts'
 
 const file = (id: string, over: Partial<ReviewFile> = {}): ReviewFile => ({ id, version: 1, sort: 1, name: `${id}.jpg`, mime: 'image/jpeg', size: 10, path: id, drive_file_id: null, ...over })
@@ -69,4 +69,18 @@ test('caption, kind, version folder names (맥의 풀어쓴 한글 포함)', () 
 test('the request file tells what to fix and where to put the next version', () => {
   const t = requestText({ title: '릴스', version: 1, body: '자막 위치', notes: [{ body: '너무 빨라요', at_sec: 12, file: 'a.mp4' }] })
   assert.match(t, /자막 위치/); assert.match(t, /- \[a\.mp4 0:12\] 너무 빨라요/); assert.match(t, /'v2' 폴더/)
+})
+
+const post = (service: 'instagram' | 'youtube' | 'tiktok', status: '올림' | '실패' | '예약', at = '1') => ({ id: service + at, review_id: 'r', version: 1, service, account: '', status, url: null, error: null, due_at: null, created_at: at })
+test('올라간 것은 배포완료, 덜 올라간 채널이 있으면 일부 배포', () => {
+  assert.equal(statusLabel(item('r', { status: '승인' })), '승인')
+  assert.equal(statusLabel(item('r', { status: '게시함' })), '배포완료')
+  assert.equal(statusLabel(item('r', { status: '게시함', posts: [post('instagram', '올림'), post('tiktok', '실패')] })), '일부 배포')
+  assert.equal(statusLabel(item('r', { status: '게시함', posts: [post('tiktok', '실패'), post('tiktok', '올림', '2')] })), '배포완료')
+  assert.equal(postedOn({ posts: [post('tiktok', '올림'), post('instagram', '올림'), post('youtube', '예약')] }), '인스타그램, 틱톡')
+})
+test('제작 요청이 배포된 것인지, 같은 촬영본의 다른 버전이 배포된 것인지', () => {
+  const list = [item('a', { status: '게시함', reel_job_id: 'j1', source_folder: 'f' }), item('b', { status: '승인', reel_job_id: 'j3', source_folder: 'g' })]
+  assert.deepEqual([releaseOf({ id: 'j1', source_folder: 'f' }, list)?.other, releaseOf({ id: 'j2', source_folder: 'f' }, list)?.other], [false, true])
+  assert.equal(releaseOf({ id: 'j3', source_folder: 'g' }, list), null)
 })
