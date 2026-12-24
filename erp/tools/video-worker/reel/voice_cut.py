@@ -227,13 +227,90 @@ def quicken(x, rate, text, speed=SPEED, most=1.1):
     return np.frombuffer(raw, np.float32)
 
 
+def periods(x, rate):
+    """0.01초마다 목청이 한 번 떨리는 길이(표본 수). 목청이 울리지 않는 데(ㅅ · ㅎ · 쉼)는 0"""
+    step, size, low, high = rate // 100, rate // 40, rate // 450, rate // 120
+    loud, n = .12 * np.percentile(np.abs(x), 98), len(x) // step
+    y, raw = np.concatenate([np.zeros(size), x, np.zeros(size + high)]), np.zeros(n)
+    for i in range(n):
+        part = y[i * step + size // 2:][:size + high]   # 가운데가 i * step 근처
+        if np.sqrt(np.mean(part[:size] ** 2)) < loud:
+            continue
+        dot = np.correlate(part, part[:size], 'valid')
+        power = np.concatenate([[0], np.cumsum(part ** 2)])
+        like = dot[low:high] / np.sqrt(dot[0] * (power[size + low:size + high] - power[low:high]) + 1e-9)
+        if like.max() > .7:
+            k = int(np.argmax(like > like.max() - .04))   # 비슷하게 맞는 것 가운데 가장 짧은 떨림, 거기서 봉우리까지
+            while k + 1 < len(like) and like[k + 1] > like[k]:
+                k += 1
+            raw[i] = low + k
+    out = raw.copy()
+    for i in range(n):   # 혼자 튀는 값(한 옥타브 틀린 것)은 둘레의 가운데 값으로, 한두 칸짜리 울림은 버린다
+        near = raw[max(0, i - 3):i + 4]
+        near = near[near > 0]
+        if raw[i]:
+            out[i] = 0 if len(near) < 3 else np.median(near) if abs(np.log2(raw[i] / np.median(near))) > .2 else raw[i]
+    return out
+
+
+def shift_pitch(x, rate, semis):
+    """높이만 semis 반음 옮긴다. 길이와 음색(포먼트)은 그대로(PSOLA — 떨림 한 번씩을 잘라 간격만 바꿔 다시 놓는다). 따로 깔 프로그램이 없다"""
+    x = np.asarray(x, np.float64)
+    step, flat, ratio = rate // 100, rate // 200, 2 ** (semis / 12)
+    track = periods(x, rate)
+    if abs(semis) < .05 or not track.any():
+        return x.astype(np.float32)
+    at = lambda t: track[min(len(track) - 1, int(t) // step)]
+    marks, t = [], 0   # (자리, 떨림 길이, 울리는지)
+    while t < len(x):
+        p = int(at(t))
+        if not p:
+            marks.append((t, flat, False))
+            t += flat
+            continue
+        if not marks or not marks[-1][2]:   # 울림이 시작되는 데: 첫 떨림의 가장 큰 자리
+            t += int(np.argmax(x[t:t + p]))
+        else:                               # 앞 떨림과 가장 닮은 자리
+            back, r = marks[-1][0], p // 2
+            shape, best = x[max(0, back - r):back + r], None
+            for k in range(-p // 6, p // 6 + 1):
+                part = x[max(0, t + k - r):t + k + r]
+                if len(part) == len(shape):
+                    v = float(part @ shape) / np.sqrt(float(part @ part) + 1e-9)
+                    best = max(best or (v, k), (v, k))
+            t += best[1] if best else 0
+        marks.append((t, p, True))
+        t += p
+    out, weight, i = np.zeros(len(x)), np.zeros(len(x)), 0
+
+    def put(to, mark, reach):
+        w = np.hanning(2 * reach + 1)
+        a = max(0, reach - mark, reach - to)
+        b = min(2 * reach + 1, len(x) - mark + reach, len(x) - to + reach)
+        if b > a:
+            out[to - reach + a:to - reach + b] += x[mark - reach + a:mark - reach + b] * w[a:b]
+            weight[to - reach + a:to - reach + b] += w[a:b]
+    while i < len(marks):
+        t, p, ring = marks[i]
+        if not ring:
+            put(t, t, p)
+            i += 1
+            continue
+        j = i
+        while j < len(marks) and marks[j][2]:
+            j += 1
+        spots, to = np.array([m[0] for m in marks[i:j]]), float(t)
+        while to <= spots[-1] + 1:
+            _, p, _ = marks[i + (k := int(np.argmin(np.abs(spots - to))))]
+            put(int(round(to)), int(spots[k]), p)
+            to += p / ratio
+        i = j
+    done = np.where(weight > .05, out / np.maximum(weight, .5), 0)
+    return (done * np.sqrt(np.mean(x ** 2) / (np.mean(done ** 2) + 1e-12))).astype(np.float32)
+
+
 def settle(x, rate, text, tone):
-    """고른 문장을 기준 높이 쪽으로 차이의 70%만(많아야 1.5반음) 옮기고 빠르기를 맞춘다. 음색(포먼트)은 그대로. 이 맥의 ffmpeg 에 rubberband 가 없으면 빠르기만"""
+    """고른 문장을 기준 높이 쪽으로 차이의 70%만(많아야 1.5반음) 옮기고 빠르기를 맞춘다. 음색은 그대로"""
     own = pitch(x, rate)
     shift = float(np.clip(.7 * 12 * np.log2(tone / own), -1.5, 1.5)) if tone and own else 0
-    k = float(np.clip(STORY_SPEED * len(x) / rate / max(1, len(plain(text))), 1, 1.15))
-    done = sp.run(['ffmpeg', '-v', 'error', '-f', 'f32le', '-ar', str(rate), '-ac', '1', '-i', '-', '-af',
-                   f'rubberband=tempo={k:.4f}:pitch={2 ** (shift / 12):.5f}:formant=preserved:pitchq=quality', '-ar', str(rate), '-f', 'f32le', '-'],
-                  input=np.asarray(x, np.float32).tobytes(), capture_output=True, timeout=60)
-    out = np.frombuffer(done.stdout, np.float32)
-    return out if done.returncode == 0 and len(out) > rate // 4 else quicken(x, rate, text, STORY_SPEED, 1.15)
+    return quicken(shift_pitch(x, rate, shift), rate, text, STORY_SPEED, 1.15)
