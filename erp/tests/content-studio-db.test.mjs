@@ -147,7 +147,7 @@ test('밖에서는 아무것도 못 봄', async () => {
 })
 
 test('제안서: 큰 자료까지 저장되고 검수로는 이어지지 않음', async () => {
-  for (const f of ['20261224030000_studio_free_design', '20261224060000_studio_proposal']) {
+  for (const f of ['20261224030000_studio_free_design', '20261224080000_studio_proposal']) {
     const sql = await readFile(new URL(`../supabase/migrations/${f}.sql`, import.meta.url), 'utf8')
     await db.exec(sql.split('\n').some(l => l.includes('studio_templates')) ? sql.split(';').filter(q => !q.includes('studio_templates')).join(';') : sql)
   }
