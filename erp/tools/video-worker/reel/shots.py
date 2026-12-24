@@ -99,6 +99,24 @@ def vivid(frame, amount=1.2):
     return cv2.addWeighted(frame, amount, gray, 1 - amount, 0)
 
 
+def lift(frame, flat=.3, aim=.64, most=1.6):
+    """화면의 가운데 밝기를 재서 밝히는 곡선을 정한다 (2026-12-24 대표 '영상을 밝게 보정해'). 어두운 곳과 중간만 올리고 밝은 곳의 결은 남긴다"""
+    light = cv2.cvtColor(frame[::8, ::8], cv2.COLOR_RGB2LAB)[..., 0]
+    lo, hi = np.percentile(light, (1, 99.7)) / 255
+    lo, hi = lo * flat, min(1, max(hi * 1.01, .72))
+    x = np.clip((np.arange(256) / 255 - lo) / (hi - lo), 0, 1)
+    mid = min(max((float(np.median(light)) / 255 - lo) / (hi - lo), .08), .9)
+    up = float(np.clip((aim - mid) / (mid * (1 - mid) ** 1.5), .3, most))
+    return (np.clip(x + up * x * (1 - x) ** 1.5, 0, 1) * 255).round().astype(np.uint8)
+
+
+def brighten(frame, curve, color=1.05):
+    """밝기만 곡선대로. color: 색의 진하기"""
+    tone = np.clip((np.arange(256) - 128) * color + 128, 0, 255).astype(np.uint8)
+    light, a, b = cv2.split(cv2.cvtColor(frame, cv2.COLOR_RGB2LAB))
+    return cv2.cvtColor(cv2.merge([cv2.LUT(light, curve), cv2.LUT(a, tone), cv2.LUT(b, tone)]), cv2.COLOR_LAB2RGB)
+
+
 class FaceBlur:
     """방문객 얼굴 가리기. 사람 얼굴이 보인다고 표시된 컷에만 쓴다 (포스터 · 포토카드는 그대로).
     멀리 작게 보이는 사람은 사람 높이의 띠를 두 배로 키워 한 번 더 찾고, 잠깐 놓친 얼굴도 이어서 가린다"""
@@ -164,11 +182,11 @@ def near(a, b):
 
 
 def frames_of(path, shot, faces=None):
-    """shot: start · frames · speed · focus · push(양수면 다가감, 음수면 물러남) · people · clear(가리지 않을 자리)"""
+    """shot: start · frames · speed · focus · push(양수면 다가감, 음수면 물러남) · people · clear(가리지 않을 자리) · bright(밝게)"""
     args = (path, shot['start'], shot['frames'], shot['speed'])
     small = list(decode(*args, SW, SH, shot['focus'], True))
     off = smooth(path_of(small))
-    lut = None
+    lut = curve = None
     n = max(1, shot['frames'] - 1)
     push = shot['push']
     if faces:
@@ -188,4 +206,7 @@ def frames_of(path, shot, faces=None):
         frame = cv2.addWeighted(frame, 1.25, soft, -.25, 0)
         if faces and shot.get('people'):
             faces(frame, i % 2 == 0, shot['start'] + i / FPS * shot['speed'], shot.get('clear'))
+        if shot.get('bright'):      # 얼굴은 밝히기 전 화면에서 찾는다
+            curve = lift(frame) if curve is None else curve
+            frame = brighten(frame, curve)
         yield frame

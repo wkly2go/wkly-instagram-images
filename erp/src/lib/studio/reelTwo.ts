@@ -207,7 +207,7 @@ function drawCard(x: Ctx, c: ReelCard, t: number, first: number, second: number)
   }
 }
 
-const DIM: Partial<Record<ReelCard['kind'], number>> = { number: 0.55, news: 0.8, why: 0.6 }
+const DIM: Partial<Record<ReelCard['kind'], number>> = { number: 0.33, news: 0.48, why: 0.36 }
 const SHEET: Partial<Record<ReelCard['kind'], string>> = { turn: '#ece8de', when: '#4860e2', steps: '#8062d6' }
 
 /** 촬영 화면은 이미 그려져 있다. 그 위에 이 릴스의 모든 것을 얹고, 고를 수 있는 것의 자리를 돌려준다. mark: 로고 도형 그리기 */
@@ -230,7 +230,7 @@ export function dressTwo(x: Ctx, plan: ReelPlan, t: Timing, n: number, f: number
     } else if (f >= time.ask) at(x, 540, MID, back(sec(time.ask) / 0.34), 6 * Math.sin(Math.floor(sec(time.ask) * 12) / 2), 1, () => big(x, '?', 300, YELLOW, 10))
   }
   const g = x.createLinearGradient(0, 0, 0, H)
-  for (const [y, k] of [[0, 0.35], [420, 0.35], [620, 0], [1030, 0], [1110, 0.55], [1270, 0.55], [1500, 0.15], [H, 0.15]]) g.addColorStop(y / H, `rgba(0,0,0,${k})`)
+  for (const [y, k] of [[0, 0.08], [380, 0.08], [560, 0], [1030, 0], [1120, 0.2], [1330, 0.2], [1460, 0], [H, 0]]) g.addColorStop(y / H, `rgba(0,0,0,${k})`)
   x.fillStyle = g; x.fillRect(0, 0, W, H)
 
   const logo = look.logo ?? {}

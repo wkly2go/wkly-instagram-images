@@ -166,7 +166,7 @@ def picture(plan, blocks, total):
     frame, corner = None, None if fresh else blocks[0]['intro'].to
     for b, following in zip(blocks, [*blocks[1:], None]):
         for i, shot in enumerate(b['shots']):
-            clean = frames_of(plan['clips'][shot['clip']], shot, faces)
+            clean = frames_of(plan['clips'][shot['clip']], dict(shot, bright=fresh), faces)
             here = b['point'] and b['point']['shot'] == i
             for frame, k, spot in pointer.follow(clean, b['point']) if here else ((c, k, None) for k, c in enumerate(clean)):
                 if fresh:

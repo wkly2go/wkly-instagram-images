@@ -15,7 +15,7 @@ from PIL import Image, ImageDraw
 
 from . import hooks, look
 from .look import BLACK, HERE, WHITE
-from .shots import FaceBlur, still
+from .shots import FaceBlur, brighten, lift, still
 
 SIZE = (2160, 3840)
 TIGHT = .03            # 글자 사이를 좁히는 정도
@@ -103,7 +103,8 @@ def draw(photo, name, tags=(), lines=()):
 
 
 # 듀오마트 릴스(2026-12-23 게시)의 커버 — 그림 · 자리는 src/lib/studio/reelCovers.ts drawRoute 와 같게
-ROUTE_SHADE = ((440, 0), (500, .2), (620, .45), (760, .68), (900, .85), (1080, 1))
+# 2026-12-24 대표 '커버를 밝게': 위쪽 검은 그늘은 없애고 로고와 흰 글 뒤만 옅게 어둡게 (왼쪽, 위, 오른쪽, 아래)
+VEIL, DEEP = ((1230, 965, 1880, 1155), (870, 640, 1290, 775)), .6
 # 한 칸 단위 (x, y, 가로, 세로): 가로 6 · 세로 8칸, 꼭짓점만 닿는 픽셀 글자
 ROUTE = (((1, 0, 4, 1), (0, 1, 1, 7), (5, 1, 1, 3), (1, 4, 4, 1), (5, 5, 1, 3)),
          ((1, 0, 4, 1), (0, 1, 1, 6), (5, 1, 1, 6), (1, 7, 4, 1)),
@@ -133,7 +134,7 @@ def closer(ring):
     """물건(가운데와 크기 비율)이 제목 아래를 크게 채우게 사진에서 쓸 자리: (왼쪽, 위, 배율). 물건을 모르면 사진 그대로"""
     if not ring:
         return 0, 0, 1
-    k = float(np.clip(min(.92 / ring['w'], .56 / ring['h']), 1, 1.6))
+    k = float(np.clip(min(.92 / ring['w'], .56 / ring['h']), 1, 2))
     x, y = np.clip(ring['x'] - .5 / k, 0, 1 - 1 / k), np.clip(ring['y'] - .68 / k, 0, 1 - 1 / k)
     return float(x), float(y), k
 
@@ -143,7 +144,11 @@ def route_cover(photo, name, lines=(), ring=None):
     x, y, k = closer(ring)
     m = np.float32([[k * w / photo.shape[1], 0, -x * k * w], [0, k * h / photo.shape[0], -y * k * h]])
     big = cv2.warpAffine(photo, m, (w, h), flags=cv2.INTER_LANCZOS4, borderMode=cv2.BORDER_REPLICATE)
-    im = Image.fromarray((big * np.interp(np.arange(h), *zip(*ROUTE_SHADE))[:, None, None]).astype(np.uint8))
+    veil = np.zeros((h // 8, w // 8), np.uint8)
+    for x0, y0, x1, y1 in VEIL:
+        cv2.rectangle(veil, (x0 // 8, y0 // 8), (x1 // 8, y1 // 8), 255, -1)
+    keep = (255 - cv2.resize(cv2.GaussianBlur(veil, (0, 0), 9), (w, h)) * DEEP).astype(np.uint8)
+    im = Image.fromarray(cv2.multiply(big, cv2.merge([keep] * 3), scale=1 / 255))
     titles(im, name)
     pen = ImageDraw.Draw(im)
     lines, size = [t for t in lines if t.strip()][:2], 62
@@ -151,12 +156,9 @@ def route_cover(photo, name, lines=(), ring=None):
     while size > 40 and max([width(t, small) for t in lines] or [0]) > 780:
         size -= 2
         small = look.font('Pretendard-Bold.woff2', size)
-    # 밝은 사진에서도 읽히게 글 뒤만 옅게 어둡게
-    veil = Image.new('L', (900, 280), 0)
+    # 밝은 사진에서도 읽히게 얇은 먹색 테를 두른다
     for i, t in enumerate(lines):
-        tight(ImageDraw.Draw(veil), 52, 100 + 87 * i, t, small, 255, 10)
-    veil = cv2.GaussianBlur(np.asarray(veil), (0, 0), 14)
-    im.paste(BLACK, (1200, 930), Image.fromarray((veil * .75).astype(np.uint8)))
+        tight(pen, 1252, 1030 + 87 * i, t, small, (28, 28, 32), 7)
     for i, t in enumerate(lines):
         tight(pen, 1252, 1030 + 87 * i, t, small, WHITE, 1)
     top = art().crop((0, 0, art().width, 1300))        # What's 와 화살표만
@@ -165,13 +167,13 @@ def route_cover(photo, name, lines=(), ring=None):
     return im
 
 
-def pick(photo, people, size=SIZE, clear=None):
+def pick(photo, people, size=SIZE, clear=None, bright=True):
     im = still(photo['clip'], photo.get('at') or 0, size) if isinstance(photo, dict) else np.asarray(Image.open(photo).convert('RGB'))
     if people:
         im = im.copy()
         p = photo if isinstance(photo, dict) else {}
         FaceBlur()(im, True, p.get('at') or 0, clear or p.get('clear'))
-    return im
+    return brighten(im, lift(im, .85, .6, 1.35), 1.2) if bright else im
 
 
 def strip(spec, out):
@@ -193,7 +195,7 @@ def main(spec, out, small=None):
     elif job.get('style') == 'item':
         im = route_cover(pick(job['photo'], job.get('people'), clear=job.get('clear')), job['name'], job.get('lines') or [], job.get('ring'))
     else:
-        im = draw(pick(job['photo'], job.get('people')), job['name'], job.get('tags') or [], job.get('lines') or [])
+        im = draw(pick(job['photo'], job.get('people'), bright=False), job['name'], job.get('tags') or [], job.get('lines') or [])
     im.save(out)
     if small:
         im.resize((720, 1280), Image.Resampling.LANCZOS).save(small, quality=86)
