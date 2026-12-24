@@ -87,7 +87,7 @@ export interface Timing { blocks: BlockTime[]; total: number; sounds: [number, s
 
 export function pointOk(b: ReelBlock, cuts: { frames: number }[]): boolean {
   const p = b.point
-  return !!p && !b.nopoint && (b.role === 'brand' || b.role === 'space') && p.shot >= 0 && p.shot < cuts.length && (!!p.hand || (p.x >= 0.05 && p.x <= 0.9 && p.y >= 0.33 && p.y <= 0.67)) && cuts[p.shot].frames > CLICK + 8
+  return !!p && !b.nopoint && (b.role === 'brand' || b.role === 'space') && p.shot >= 0 && p.shot < cuts.length && (!!p.hand || (p.x >= 0.05 && p.x <= 0.9 && p.y >= 0.33 && p.y <= 0.625)) && cuts[p.shot].frames > CLICK + 8
 }
 
 export function timeline(plan: ReelPlan): Timing {
