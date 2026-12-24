@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AlignCenter, AlignCenterHorizontal, AlignCenterVertical, AlignLeft, AlignRight, ArrowDownToLine, ArrowUpToLine, Copy, Group, ImagePlus, Images, Lock, LockOpen, MoveDown, MoveUp, Shapes, Trash2, Type, Ungroup, X } from 'lucide-react'
 import { friendlyError } from '../../lib/api'
 import { useApp } from '../../lib/app'
-import { art, textHeight } from '../../lib/studio/brush'
+import { art, textHeight, tinted } from '../../lib/studio/brush'
 import { around, ART_ADD, artName, cloned, COLORS, DECK_ART, fontsOf, layerName, moved, NEW, newId, patch, reorder, SHAPE_ADD, shapeName, sizeOf, typedOf, WEIGHTS, type Layer, type Look, type ShapeKind } from '../../lib/studio/layers'
 import type { StudioDoc, StudioPhoto } from '../../lib/studio/model'
 import { PHOTO_ACCEPT } from '../../lib/studio/pictures'
@@ -30,13 +30,14 @@ function Num({ label, value, min, max, step = 1, onChange }: { label: string; va
 }
 const Range = ({ label, value, min, max, step, onChange }: { label: string; value: number; min: number; max: number; step: number; onChange: (v: number) => void }) => <label className="ce-range">{label}<input type="range" min={min} max={max} step={step} value={value} onChange={e => onChange(Number(e.target.value))} /></label>
 
-export function LayerPanel({ doc, names, page, layers, picked, busy, onChange, onType, onPick, onPhoto, photo }: {
+export function LayerPanel({ doc, names, page, layers, picked, busy, onChange, onType, onPick, onPhoto, onTint, photo }: {
   doc: StudioDoc; /** 빈 칸에 칸 이름을 넣은 것 */ names: StudioDoc; page: number; layers: Layer[]; picked: string[]; busy: boolean
   onChange: Edit; onType: (id: string, v: string) => void; onPick: (ids: string[]) => void
   onPhoto: (slot: string, f: File) => void
+  /** 제안서에서 색을 바꿀 수 있는 글: 장의 '글자 색'과 같은 곳에 저장 */ onTint: (keys: string[], c: string) => void
   /** 사진 자르기 칸 */ photo: (slot: string) => ReactNode
 }) {
-  const mine = layers.filter(l => picked.includes(l.id)), one = mine.length === 1 ? mine[0] : null, { w: W, h: H } = sizeOf(doc)
+  const mine = layers.filter(l => picked.includes(l.id)).map(l => tinted(l, doc, page)), one = mine.length === 1 ? mine[0] : null, { w: W, h: H } = sizeOf(doc)
   const area = useRef<HTMLTextAreaElement>(null)
   if (!mine.length) return null
   const ids = mine.map(l => l.id), lock = mine.every(l => l.lock), texts = mine.filter(l => l.t === 'text'), look = texts[0]?.look
@@ -84,7 +85,7 @@ export function LayerPanel({ doc, names, page, layers, picked, busy, onChange, o
           {([['left', '왼쪽 맞춤', AlignLeft], ['center', '가운데 맞춤', AlignCenter], ['right', '오른쪽 맞춤', AlignRight]] as const).map(([k, name, Icon]) => <Tool key={k} label={name} on={(look.align ?? 'left') === k} onClick={() => style({ align: k, justify: undefined })}><Icon size={16} /></Tool>)}
           {one?.t === 'text' && <Button kind="outline" size="sm" onMouseDown={e => e.preventDefault()} onClick={strong}>고른 말 강조</Button>}
         </div>
-        <Colors label="글자색" value={look.col ?? '#000000'} onPick={v => style({ col: v ?? '#000000' }, 'col')} />
+        <Colors label="글자색" value={look.col ?? '#000000'} onPick={v => { const c = v ?? '#000000'; if (texts.every(l => l.tint && l.tint[0][0] !== '~')) onTint(texts.map(l => l.tint![0]), c); else onChange(patch(layers, texts.map(l => l.id), l => ({ tint: undefined, look: { ...l.look!, col: c } })), 'col') }} />
         <details><summary>강조한 말</summary>
           <Colors label="글자색" value={look.hotCol} none="같게" onPick={v => style({ hotCol: v ?? undefined }, 'hot')} />
           <Colors label="뒤에 칠할 색" value={look.mark} none="없음" onPick={v => style({ mark: v ?? undefined }, 'mark')} />
@@ -95,7 +96,7 @@ export function LayerPanel({ doc, names, page, layers, picked, busy, onChange, o
         {!one.slot && <label className="btn btn-outline btn-sm st-pick"><ImagePlus size={13} /> 사진 넣기<input type="file" accept={PHOTO_ACCEPT} disabled={busy} onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onPhoto('', f) }} /></label>}
       </>}
       {one?.t === 'shape' && one.k !== 'fade' && one.k !== 'glass' && <>
-        <Colors label="채우기" value={one.fill} none={one.k === 'check' || one.k === 'tris' ? undefined : '없음'} onPick={v => set(() => ({ fill: v }), 'fill')} />
+        <Colors label="채우기" value={one.fill} none={one.k === 'check' || one.k === 'tris' ? undefined : '없음'} onPick={v => { if (one.tint && v) onTint([one.tint[0]], v); else set(() => ({ fill: v, tint: undefined }), 'fill') }} />
         {one.k === 'check' && <Colors label="사이 색" value={one.fill2} none="없음" onPick={v => set(() => ({ fill2: v }), 'fill2')} />}
         {one.k !== 'check' && one.k !== 'tris' && <><Range label={`테 굵기 ${one.line ?? 0}`} value={one.line ?? 0} min={0} max={30} step={1} onChange={v => set(() => ({ line: v || undefined, ink: one.ink ?? '#000000' }), 'line')} />{!!one.line && <Colors label="테 색" value={one.ink} onPick={v => set(() => ({ ink: v ?? '#000000' }), 'ink')} />}</>}
         {one.k === 'tris' && <Num label="개수" value={one.n ?? 1} min={1} max={60} onChange={v => set(() => ({ n: Math.round(v) }), 'n')} />}

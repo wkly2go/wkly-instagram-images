@@ -1,7 +1,7 @@
 // 제작실 편집: 왼쪽 장 목록 · 가운데 완성 모습 · 오른쪽 글과 사진 (2026-12-22)
 //  - 고치면 저절로 저장. 그사이 다른 사람이 고쳤으면 덮지 않고 알려 줌
 //  - '검수 보내기'가 완성본(JPG · 릴스 MP4)을 만들어 검수함에 올림. 게시와 광고는 승인 뒤
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowLeft, ArrowUp, Copy, Download, Film, ImagePlus, Images, MapPin, Music, Plus, Redo2, Send, Trash2, Undo2 } from 'lucide-react'
 import { friendlyError } from '../../lib/api'
 import { useAction, useApp } from '../../lib/app'
@@ -9,15 +9,17 @@ import type { Review } from '../../lib/contentReview'
 import { imagesToPdf } from '../../lib/imagePdf'
 import { useRouter } from '../../lib/router'
 import { shrunk } from '../../lib/studio/brush'
-import { layersOf } from '../../lib/studio/classic'
+import { layersOf, relaid } from '../../lib/studio/classic'
 import { addable, addPage, fixable, fixKey, templateDoc, unfix, type ClassicKey, canMove, classicPreview, copyPage, movePage, newSlot, pinsOf, removable, removePage } from '../../lib/studio/classicModel'
 import { freeOf, hiddenLines, NEW, patch, refit, SIZES, sizeOf, textOf, typeInto, withFree, type Layer } from '../../lib/studio/layers'
 import { CARDS, CARRY, allSlots, autoCaption, captionOf, CUTS, defaultTitle, fieldsOf, hasLead, isReel, maxPages, missing, pageCount, pageName, PROPOSALS, seriesOf, setField, slotName, slotsOf, tourPages, usable, weekOf, type StudioDoc, type StudioPhoto } from '../../lib/studio/model'
 import { addPicture, deckPage, loadPictures, pageFile, PHOTO_ACCEPT, photoProblem, type Pictures } from '../../lib/studio/pictures'
+import { addCell, CELL_MAX, cellsOf, dropCell, isZone, moveCell, setAllTints, setTint, tintOf } from '../../lib/studio/proposalModel'
 import type { StudioRow } from '../../lib/studio/studioApi'
 import { ask } from '../Ask'
 import { Badge, Button, Empty, ViewTabs } from '../ui'
 import { CanvasEdit, useLayers } from './CanvasEdit'
+import { CellPicker, CellTools, ColorField, TintPanel } from './DeckTools'
 import { AddBar, LayerList, LayerPanel, PhotoLibrary } from './LayerPanel'
 import { PageCanvas } from './PageCanvas'
 import { SaveTemplate } from './SaveTemplate'
@@ -61,7 +63,7 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
   // ── 직접 편집: 고른 요소
   const [picked, setPicked] = useState<string[]>([])
   const [shelf, setShelf] = useState(false)
-  const [extra, setExtra] = useState('zone6')
+  const [extra, setExtra] = useState('zone')
   const layers = useLayers(key, doc, page), names = useMemo(() => (doc.classic ? classicPreview(key, doc) : doc), [key, doc])
   const review = reviews.find(r => r.id === start.review_id && r.status !== '내림') ?? null
   const locked = review?.status === '승인' || review?.status === '게시함'
@@ -133,14 +135,34 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
     loadPictures(api, now.current.doc, allSlots(key, now.current.doc)).then(p => { if (live) setPics(p) }).catch(e => { if (live) toast(friendlyError(e)) })
     return () => { live = false }
   }, [api, key, photoKey, toast])
+  /** 사진이 바뀐 구역 장이 직접 편집한 장이면 사진 자리만 새로 나눔 */
+  const reflow = (d: StudioDoc, slot: string) => { const n = deck ? d.pages.findIndex(p => p[0] === 'zone' && cellsOf(p).includes(slot)) : -1; return n < 0 ? d : relaid(d, n) }
+  const uploadCells = async (all: File[], n: number) => {
+    const bad = all.map(photoProblem).find(Boolean), room = CELL_MAX - cellsOf(now.current.doc.pages[n]).length, files = all.slice(0, room)
+    if (bad) { toast(bad); return }
+    try {
+      for (let i = 0; i < files.length; i++) {
+        setWork(`사진 올리는 중 ${i + 1} / ${files.length}`)
+        let ratio = 1
+        const photo = await addPicture(api, start.id, files[i], !deck, (w, h) => { ratio = w / h })
+        setDoc(d => relaid(addCell(d, n, newSlot(d), photo, ratio), n))
+      }
+      if (all.length > room) toast(`한 장에 사진은 ${CELL_MAX}장까지라 ${room}장만 넣었습니다.`)
+    } catch (e) { toast(friendlyError(e)) } finally { setWork(null) }
+  }
   const upload = async (files: File[], to: string[]) => {
     const bad = files.map(photoProblem).find(Boolean)
     if (bad) { toast(bad); return }
     try {
       for (let i = 0; i < Math.min(files.length, to.length); i++) {
         setWork(`사진 올리는 중 ${i + 1} / ${Math.min(files.length, to.length)}`)
-        const photo = await addPicture(api, start.id, files[i], !deck)
-        setDoc(d => { const adjust = { ...d.adjust }; delete adjust[to[i]]; return { ...d, adjust, photos: { ...d.photos, [to[i]]: photo } } })
+        let ratio = 1
+        const photo = await addPicture(api, start.id, files[i], !deck, (w, h) => { ratio = w / h })
+        setDoc(d => {
+          const adjust = { ...d.adjust }
+          delete adjust[to[i]]
+          return reflow({ ...d, adjust, photos: { ...d.photos, [to[i]]: photo }, ...(deck ? { ratio: { ...d.ratio, [to[i]]: ratio } } : {}) }, to[i])
+        })
       }
       if (files.length > to.length) toast(`빈자리가 ${to.length}곳이라 ${to.length}장만 넣었습니다.`)
     } catch (e) { toast(friendlyError(e)) } finally { setWork(null) }
@@ -236,11 +258,16 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
   const putPhoto = (photo: string, w: number, h: number) => {
     const one = picked.length === 1 ? layers.find(l => l.id === picked[0] && l.t === 'photo') : undefined
     const slot = one?.slot || newSlot(now.current.doc)
+    if (!one && isZone(now.current.doc, page)) {
+      if (cellsOf(now.current.doc.pages[page]).length >= CELL_MAX) { toast(`한 장에 사진은 ${CELL_MAX}장까지입니다.`); return }
+      setDoc(d => relaid(addCell(d, page, slot, photo, w / h), page))
+      return
+    }
     const l = one ? null : NEW.photo(slot, sizeOf(doc).w, sizeOf(doc).h, h / w)
     setDoc(d => {
       const adjust = { ...d.adjust }
       delete adjust[slot]
-      const next = { ...d, adjust, photos: { ...d.photos, [slot]: photo } }
+      const next = reflow({ ...d, adjust, photos: { ...d.photos, [slot]: photo }, ...(deck ? { ratio: { ...d.ratio, [slot]: w / h } } : {}) }, slot)
       return l ? withFree(next, page, [...layers, l]) : one!.slot ? next : withFree(next, page, patch(layers, [one!.id], () => ({ slot })))
     })
     if (l) setPicked([l.id])
@@ -332,7 +359,8 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
         e.preventDefault()
         if (off || locked) return
         const hole = here.find(s => !doc.photos[s])
-        if (doc.classic && f.length === 1 && !hole && !picked.length && layers.length) { void insert(f[0]); return }
+        if (doc.classic && !isZone(doc, page) && f.length === 1 && !hole && !picked.length && layers.length) { void insert(f[0]); return }
+        if (deck && isZone(doc, page)) { void uploadCells(f, page); return }
         const to = f.length === 1 && here.length ? [here.find(s => !doc.photos[s]) ?? here[0]] : empty
         if (to.length) void upload(f, to); else toast('사진을 넣을 빈자리가 없습니다. 바꿀 장을 고른 뒤 한 장씩 놓아 주세요.')
       }}>
@@ -369,7 +397,7 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
         </div>
         <div className="st-panel">
           {doc.classic && !locked && shelf && <PhotoLibrary onPick={p => void reuse(p)} onClose={() => setShelf(false)} />}
-          {doc.classic && !locked && side === '장' && <LayerPanel key={picked.join()} doc={doc} names={names} page={page} layers={layers} picked={picked} busy={off} onChange={change} onType={type} onPick={setPicked} onPhoto={(_, f) => void insert(f)}
+          {doc.classic && !locked && side === '장' && <LayerPanel key={picked.join()} doc={doc} names={names} page={page} layers={layers} picked={picked} busy={off} onChange={change} onType={type} onPick={setPicked} onPhoto={(_, f) => void insert(f)} onTint={(keys, c) => setDoc(d => keys.reduce((a, k) => setTint(a, page, k, c), d), `tint:${keys.join()}`)}
             photo={s => <Photo name={slotName(key, s, doc)} pic={pics[s]} adjust={doc.adjust[s] ?? [1, 0.5, 0.5]} busy={off} onPick={f => void upload([f], [s])} onAdjust={a => setDoc(d => ({ ...d, adjust: { ...d.adjust, [s]: a } }), `adjust:${s}`)} />} />}
           {warn && (warn.small.length > 0 || warn.hidden.length > 0) && <div className="st-note" role="status">
             {warn.small.length > 0 && <span>글이 칸보다 길어 글자가 작아졌습니다. 글을 줄이거나 장을 나눠 주세요.</span>}
@@ -393,15 +421,17 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
               {placing && <Button kind="outline" size="sm" onClick={() => setPlacing(false)}><MapPin size={13} /> 자리 찍기 끝내기</Button>}
             </fieldset>}
             {key === 'tour' && page === 0 && !doc.classic && <label>형식<select className="select" value={doc.schedule ? '1' : '0'} onChange={e => void map(e.target.value === '1')}><option value="1">지역별 일정 (지도)</option><option value="0">현장 사진</option></select></label>}
+            {deck && layers.length > 0 && <TintPanel doc={doc} names={names} page={page} layers={layers} off={off || locked} onOne={(k, c) => setDoc(d => setTint(d, page, k, c), `tint:${k}`)} onAll={c => setDoc(d => setAllTints(d, c), 'tint:all')} />}
             {fields.map(f => (
               <label key={f.at.join('-')}>{f.head && <b>{f.head}</b>}{f.label}
-                {f.options ? <select className="select" value={f.value} onChange={e => { const v = e.target.value; setDoc(d => setField(d, f.at, v), `f:${f.at.join()}`) }}>{f.options.map(o => <option key={o}>{o}</option>)}</select> : f.long ? <textarea className="input" rows={3} maxLength={f.max ?? 600} placeholder={f.hint} value={f.value} onChange={e => { const v = e.target.value; setDoc(d => setField(d, f.at, v), `f:${f.at.join()}`) }} /> : <input className="input" maxLength={120} placeholder={f.hint} value={f.value} onChange={e => { const v = e.target.value; setDoc(d => setField(d, f.at, v), `f:${f.at.join()}`) }} />}
+                {f.color ? <ColorField bare label={f.label} value={tintOf(doc, page, [`@${f.at[2]}`, ''])} off={off || locked} onPick={c => setDoc(d => setField(d, f.at, c), `f:${f.at.join()}`)} /> : f.options ? <select className="select" value={f.value} onChange={e => { const v = e.target.value; setDoc(d => setField(d, f.at, v), `f:${f.at.join()}`) }}>{f.options.map(o => <option key={o}>{o}</option>)}</select> : f.long ? <textarea className="input" rows={3} maxLength={f.max ?? 600} placeholder={f.hint} value={f.value} onChange={e => { const v = e.target.value; setDoc(d => setField(d, f.at, v), `f:${f.at.join()}`) }} /> : <input className="input" maxLength={120} placeholder={f.hint} value={f.value} onChange={e => { const v = e.target.value; setDoc(d => setField(d, f.at, v), `f:${f.at.join()}`) }} />}
               </label>
             ))}
             {fixed.length > 0 && <details className="st-fixed"><summary>템플릿에서 고정한 글 {fixed.length}칸</summary>
               {fixed.map(f => <div key={f.at.join('-')}><span><b>{f.label}</b><span>{f.value}</span></span><Button kind="outline" size="sm" disabled={off} aria-label={`${f.label} 고치기`} onClick={() => setDoc(d => unfix(d, fixKey(f.at)))}>고치기</Button></div>)}
             </details>}
-            {here.map(s => <Photo key={s} name={slotName(key, s, doc)} pic={pics[s]} adjust={doc.adjust[s] ?? [1, 0.5, 0.5]} busy={off} onPick={f => void upload([f], [s])} onAdjust={a => setDoc(d => ({ ...d, adjust: { ...d.adjust, [s]: a } }), `adjust:${s}`)} />)}
+            {deck && isZone(doc, page) && <CellPicker page={doc.pages[page]} off={off} onAdd={f => void uploadCells(f, page)} />}
+            {here.map(s => <Photo key={s} tools={deck && isZone(doc, page) && cellsOf(doc.pages[page]).includes(s) ? <CellTools page={doc.pages[page]} slot={s} off={off} onMove={by => setDoc(d => relaid(moveCell(d, page, s, by), page))} onDrop={() => setDoc(d => relaid(dropCell(d, page, s), page))} /> : undefined} name={slotName(key, s, doc)} pic={pics[s]} adjust={doc.adjust[s] ?? [1, 0.5, 0.5]} busy={off} onPick={f => void upload([f], [s])} onAdjust={a => setDoc(d => ({ ...d, adjust: { ...d.adjust, [s]: a } }), `adjust:${s}`)} />)}
             {deck && more.length > 0 && <span className="st-addpage"><select className="select" aria-label="넣을 장" value={extra} onChange={e => setExtra(e.target.value)}>{more.map(m => <option key={m.kind} value={m.kind}>{m.name}</option>)}</select><Button kind="outline" size="sm" disabled={off || count >= most} onClick={() => { const r = addPage(key, now.current.doc, more.find(m => m.kind === extra)?.kind ?? more[0].kind, page); setDoc(() => r.doc); go(r.at) }}><Plus size={13} /> 다음에 장 넣기</Button></span>}
             {!deck && more.length > 0 && <span className="rv-more">{more.map(m => <Button key={m.kind} kind="outline" size="sm" disabled={off || count >= most} onClick={() => { const r = addPage(key, now.current.doc, m.kind, page); setDoc(() => r.doc); go(r.at) }}><Plus size={13} /> {m.name} 장 넣기</Button>)}</span>}
             {doc.classic && layers.length > 0 && <LayerList doc={names} page={page} layers={layers} picked={picked} onPick={setPicked} />}
@@ -434,7 +464,7 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
   )
 }
 
-function Photo({ name, pic, adjust: [zoom, x, y], busy, onPick, onAdjust }: { name: string; pic: ImageBitmap | undefined; adjust: [number, number, number]; busy: boolean; onPick: (f: File) => void; onAdjust: (a: [number, number, number]) => void }) {
+function Photo({ name, pic, adjust: [zoom, x, y], busy, tools, onPick, onAdjust }: { name: string; tools?: ReactNode; pic: ImageBitmap | undefined; adjust: [number, number, number]; busy: boolean; onPick: (f: File) => void; onAdjust: (a: [number, number, number]) => void }) {
   const at = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const c = at.current
@@ -453,6 +483,7 @@ function Photo({ name, pic, adjust: [zoom, x, y], busy, onPick, onAdjust }: { na
           <label>좌우<input type="range" min={0} max={1} step={0.01} value={x} onChange={e => onAdjust([zoom, Number(e.target.value), y])} /></label>
           <label>위아래<input type="range" min={0} max={1} step={0.01} value={y} onChange={e => onAdjust([zoom, x, Number(e.target.value)])} /></label>
         </details>}
+        {tools}
       </div>
     </div>
   )

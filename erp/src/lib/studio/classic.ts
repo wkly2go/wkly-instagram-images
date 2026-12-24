@@ -4,7 +4,7 @@ import type { Pictures } from './pictures'
 import type { SeriesKey, StudioDoc } from './model'
 import { art, box, bubble, checker, drawLayers, fade, glass, INK, LIME, logo, no, PAPER, part, PARTS, photo, PINK, plate, record, save, say, stamp, together, tri, tris, using, wideOf, x, YELLOW } from './brush.ts'
 import { classicFields, classicPreview, classicSlots, HOURS, LEVELS, MAP, pinsOf } from './classicModel.ts'
-import { boundIn, freeOf, refit, sizeOf, type Layer, type Look } from './layers.ts'
+import { boundIn, freeOf, newId, refit, sizeOf, withFree, type Layer, type Look } from './layers.ts'
 import { proposal } from './proposal.ts'
 export { loadClassic } from './brush.ts'
 
@@ -377,7 +377,7 @@ export function layersOf(key: SeriesKey, doc: StudioDoc, n: number): Layer[] {
   const full = classicPreview(key, doc), marked: StudioDoc = { ...full, info: [...(full.info ?? [])], pages: full.pages.map(p => [...p]) }
   // 같은 그림을 글 칸마다 표시를 넣어 한 번 더 받아 적어, 어느 글이 어느 칸에서 왔는지 앎
   const sign = (v: string, k: string) => (v.trim() ? v.split('\n').filter(l => l.trim()).map((_, i, all) => `\u0001a${k}${all.length > 1 ? `:${i}` : ''}\u0002`).join('\n') : v)
-  for (const f of classicFields(key, { ...full, free: undefined }, n)) if (!f.options) {
+  for (const f of classicFields(key, { ...full, free: undefined }, n)) if (!f.options && !f.color) {
     if (f.at[0] === 'info') marked.info![f.at[1]] = sign(f.value, `i${f.at[1]}`)
     else marked.pages[n][f.at[2]] = sign(f.value, String(f.at[2]))
   }
@@ -390,7 +390,7 @@ export function layersOf(key: SeriesKey, doc: StudioDoc, n: number): Layer[] {
     return { ...l, s: s.replace(/(\u0001[aA]i?\d+):0\u0002(?:\n\u0001[aA]i?\d+:\d+\u0002)+/gi, '$1\u0002').replace(MARK, link) }
   }), baseOf(key, doc), sizeOf(doc))
   // 비워 둔 칸(없으면 비움)의 글도 자리를 남겨 둠 — 직접 편집한 뒤에 적어도 나오게
-  const has = boundIn(out), blank = classicFields(key, { ...full, free: undefined }, n).filter(f => !f.options && !f.value.trim())
+  const has = boundIn(out), blank = classicFields(key, { ...full, free: undefined }, n).filter(f => !f.options && !f.color && !f.value.trim())
   if (blank.length) {
     const all: StudioDoc = { ...full, info: [...(full.info ?? [])], pages: full.pages.map(p => [...p]) }
     for (const f of blank) if (f.at[0] === 'info') all.info![f.at[1]] = `\u0001ai${f.at[1]}\u0002`; else all.pages[n][f.at[2]] = `\u0001a${f.at[2]}\u0002`
@@ -400,6 +400,14 @@ export function layersOf(key: SeriesKey, doc: StudioDoc, n: number): Layer[] {
   kept[n] = out
   seen.set(doc, kept)
   return out
+}
+
+/** 직접 편집한 구역 장: 사진을 더하거나 빼면 저절로 놓인 사진과 이름표만 새로 나누고, 손댄 다른 것은 그대로 둠 */
+export function relaid(d: StudioDoc, n: number): StudioDoc {
+  const own = freeOf(d, n)
+  if (!own) return d
+  const fresh = layersOf('proposal', { ...d, free: undefined }, n).filter(l => l.auto).map(l => ({ ...l, id: newId() })), at = own.findIndex(l => l.auto), rest = own.filter(l => !l.auto), cut = at < 0 ? rest.filter(l => l.lock).length : at
+  return withFree(d, n, [...rest.slice(0, cut), ...fresh, ...rest.slice(cut)])
 }
 
 /** 한 장 그리기. preview 면 빈 칸에 칸 이름을 보여 줌 · skip 은 그리지 않을 요소(글을 고치는 동안) · scale 은 완성본을 더 촘촘하게(제안서 PDF) */

@@ -52,8 +52,9 @@ export async function deckPage(api: StudioApi, doc: StudioDoc, n: number, slots:
 
 export const photoProblem = (f: File) => (!PHOTO_ACCEPT.split(',').includes(f.type) ? `${f.name}: JPG, PNG, WEBP 사진만 올릴 수 있습니다.` : f.size > PHOTO_MAX ? `${f.name}: 40MB가 넘습니다.` : null)
 /** 원본은 드라이브로, 화면에서는 긴 변 2400 사본을 씀 */
-export async function addPicture(api: StudioApi, item: string, file: File, fine = true): Promise<string> {
+export async function addPicture(api: StudioApi, item: string, file: File, fine = true, size?: (w: number, h: number) => void): Promise<string> {
   const raw = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => { throw new Error(`${file.name}: 이 사진을 읽지 못했습니다.`) })
+  size?.(raw.width, raw.height)
   const k = Math.min(1, 2400 / Math.max(raw.width, raw.height))
   const c = document.createElement('canvas')
   c.width = Math.round(raw.width * k)

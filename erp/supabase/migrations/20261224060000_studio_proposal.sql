@@ -1,6 +1,6 @@
 -- 콘텐츠 제작실 › 제안서 (2026-12-24 대표 "콘텐츠 제작실에 '제안서' 항목 넣어주고")
 --  새 표는 없고 studio_items 의 종류(series)에 'proposal' 을 더한다. 이미 있는 콘텐츠는 바뀌지 않는다.
---  제안서는 21장이 기본이고 장마다 직접 편집할 수 있어 크기 한도를 따로 둔다. PDF 로만 받고 검수 · 게시 · 광고로는 넘어가지 못하게 막는다.
+--  제안서는 14장으로 시작해 40장까지 늘릴 수 있고 장마다 직접 편집할 수 있어 크기 한도를 따로 둔다. PDF 로만 받고 검수 · 게시 · 광고로는 넘어가지 못하게 막는다.
 alter table public.studio_items drop constraint studio_items_series_check;
 alter table public.studio_items add constraint studio_items_series_check check (series in ('interview', 'tour', 'brand', 'items', 'venue', 'trend', 'free', 'proposal'));
 alter table public.studio_items drop constraint studio_items_doc_check;

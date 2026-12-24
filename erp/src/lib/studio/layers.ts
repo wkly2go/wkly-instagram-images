@@ -3,7 +3,7 @@
 //  - 글 요소의 {{2}} · {{4:0}} · {{i0}} 는 장에 적은 글 칸(pages[장][2] · 4번 칸의 첫 줄 · info[0]). 그래서 입력 칸 · 표 · 템플릿 · 게시글이 그대로 이어짐
 import type { Field, StudioDoc } from './model'
 
-export type FontKey = 'noto' | 'pre' | 'mono' | 'jet' | 'deck' | 'serif'
+export type FontKey = 'noto' | 'pre' | 'mono' | 'jet' | 'deck' | 'serif' | 'abo'
 export interface Look {
   size: number; lh?: number; wt?: number; hotWt?: number; font?: FontKey; col?: string; hotCol?: string
   /** 강조한 말 뒤에 칠할 색 */ mark?: string
@@ -27,14 +27,15 @@ export interface Layer {
   /** 그늘을 왼쪽에서 오른쪽으로 */ side?: boolean
   /** 사진의 흰 바탕을 뒤 색에 스며들게 (도면) */ mul?: boolean
   name?: string
+  /** 제안서: 바꿀 수 있는 색 [열쇠, 처음 색] (proposalModel.ts) · 저절로 놓인 사진과 이름표 */ tint?: [string, string]; auto?: boolean
 }
 export interface Box { x: number; y: number; w: number; h: number }
 
 export const FONTS: { key: FontKey; name: string }[] = [{ key: 'noto', name: '노토 산스' }, { key: 'pre', name: '프리텐다드' }, { key: 'mono', name: '스페이스 모노 (영문)' }, { key: 'jet', name: '제트브레인 모노 (영문)' }]
 /** 제안서에서 고를 수 있는 글꼴 */
-const DECK_FONTS: typeof FONTS = [{ key: 'deck', name: '프리텐다드' }, { key: 'serif', name: '오라니엔바움 (영문 제목)' }]
+const DECK_FONTS: typeof FONTS = [{ key: 'deck', name: '프리텐다드' }, { key: 'abo', name: '아보레토 (영문)' }, { key: 'serif', name: '오라니엔바움 (영문)' }]
 export const fontsOf = (d: StudioDoc) => (d.size === 'a4' ? DECK_FONTS : FONTS)
-export const WEIGHTS: Record<FontKey, number[]> = { noto: [500, 700, 900], pre: [400, 700, 800, 900], mono: [700], jet: [700], deck: [300, 400, 600, 700], serif: [400] }
+export const WEIGHTS: Record<FontKey, number[]> = { noto: [500, 700, 900], pre: [400, 700, 800, 900], mono: [700], jet: [700], deck: [300, 400, 600, 700], serif: [400], abo: [400, 600] }
 /** 지금 인스타그램 디자인에 쓰는 색 */
 export const COLORS: [string, string][] = [['#000000', '검정'], ['#ffffff', '흰색'], ['#ffff00', '노랑'], ['#ccff00', '연두'], ['#ff3b9d', '분홍'], ['#1d44f2', '파랑'], ['#23833f', '초록'], ['#ff39b9', '진분홍'], ['#1a2c56', '남색'], ['#606060', '회색']]
 export const SIZES: { key: string; name: string; w: number; h: number }[] = [

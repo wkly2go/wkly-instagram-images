@@ -2,10 +2,11 @@
 //  - 적기(record): 같은 그리기 코드를 돌리되 그리지 않고 요소 목록으로 받아 적음 → 화면에서 하나씩 고르고 옮길 수 있음
 import type { Pictures } from './pictures'
 import type { Adjust, StudioDoc } from './model'
+import { tintOf, type Tint } from './proposalModel.ts'
 import { textOf, type FontKey, type Layer, type Look } from './layers.ts'
 
 export const INK = '#000000', PAPER = '#ffffff', YELLOW = '#ffff00', LIME = '#ccff00', PINK = '#ff3b9d'
-export const FAMILY: Record<FontKey, string> = { noto: "'Noto Studio', 'Pretendard Studio', sans-serif", pre: "'Pretendard Studio', 'Noto Studio', sans-serif", mono: "'Space Mono Studio', 'Noto Studio', 'Pretendard Studio', monospace", jet: "'JetBrains Studio', 'Pretendard Studio', monospace", deck: "'Pretendard Deck', 'Pretendard Studio', sans-serif", serif: "'Oranienbaum Studio', 'Pretendard Deck', serif" }
+export const FAMILY: Record<FontKey, string> = { noto: "'Noto Studio', 'Pretendard Studio', sans-serif", pre: "'Pretendard Studio', 'Noto Studio', sans-serif", mono: "'Space Mono Studio', 'Noto Studio', 'Pretendard Studio', monospace", jet: "'JetBrains Studio', 'Pretendard Studio', monospace", deck: "'Pretendard Deck', 'Pretendard Studio', sans-serif", abo: "'Aboreto Studio', 'Pretendard Deck', 'Pretendard Studio', sans-serif", serif: "'Oranienbaum Studio', 'Pretendard Deck', serif" }
 
 export let x: CanvasRenderingContext2D
 export let art: Record<string, HTMLImageElement> = {}
@@ -17,7 +18,7 @@ export function using(ctx: CanvasRenderingContext2D, photos: Pictures, adjust: R
 }
 
 // ── 받아 적기
-let notes: Layer[] | null = null, bundle: string | undefined
+let notes: Layer[] | null = null, bundle: string | undefined, hue: Tint | undefined, cell = false
 export function record(fn: () => void): Layer[] {
   const out: Layer[] = notes = []
   using(document.createElement('canvas').getContext('2d')!, {}, {}, () => { try { fn() } finally { notes = null; bundle = undefined } })
@@ -29,11 +30,14 @@ export const noting = () => !!notes
 function note(t: Layer['t'], l: number, y: number, w: number, h: number, more: Partial<Layer>): boolean {
   if (!notes) return false
   const m = x.getTransform(), r = Math.atan2(m.b, m.a) * 180 / Math.PI, c = m.transformPoint({ x: l + w / 2, y: y + h / 2 }), at = (v: number) => Math.round(v * 100) / 100
-  notes.push({ id: `a${notes.length}`, t, x: at(c.x - w / 2), y: at(c.y - h / 2), w: at(w), h: at(h), ...(Math.abs(r) > 0.01 ? { r: at(r) } : {}), ...(x.globalAlpha < 1 ? { o: at(x.globalAlpha) } : {}), ...(bundle ? { g: bundle } : {}), ...more })
+  notes.push({ id: `a${notes.length}`, t, x: at(c.x - w / 2), y: at(c.y - h / 2), w: at(w), h: at(h), ...(Math.abs(r) > 0.01 ? { r: at(r) } : {}), ...(x.globalAlpha < 1 ? { o: at(x.globalAlpha) } : {}), ...(bundle ? { g: bundle } : {}), ...(hue ? { tint: hue } : {}), ...(cell ? { auto: true } : {}), ...more })
   return true
 }
 /** 함께 움직일 것 묶기 */
 export function together(fn: () => void) { const was = bundle; bundle ??= notes ? `g${notes.length}` : undefined; fn(); bundle = was }
+/** 제안서: 색을 바꿀 수 있는 글 · 저절로 놓이는 사진이라고 함께 적음 */
+export function hued(t: Tint, fn: () => void) { const was = hue; hue = t; fn(); hue = was }
+export function celled(fn: () => void) { cell = true; fn(); cell = false }
 /** 장 수 · 지도처럼 자료에서 그리는 조각 (classic.ts 가 채움) */
 export const PARTS: Record<string, { box: (d: StudioDoc, n: number) => [number, number, number, number]; draw: (d: StudioDoc, n: number) => void }> = {}
 export function part(name: string, d: StudioDoc, n: number) { const p = PARTS[name]; if (!note('art', ...p.box(d, n), { name })) p.draw(d, n) }
@@ -60,10 +64,12 @@ let deck: Promise<void> | null = null
 export function loadDeck(): Promise<void> {
   return deck ??= (async () => {
     const at = '/studio/proposal/', names = ['arterior', 'arterior-wkly']
-    const face = async (family: string, file: string, weight: number) => { document.fonts.add(await new FontFace(family, `url(${file})`, { weight: String(weight) }).load()) }
+    const face = async (family: string, file: string, weight: number | string) => { document.fonts.add(await new FontFace(family, `url(${file})`, { weight: String(weight) }).load()) }
     const [imgs] = await Promise.all([
       Promise.all(names.map(n => image(`${at}${n}.webp`))), loadClassic(),
       ...([[300, `${at}Pretendard-Light`], [400, '/fonts/board/Pretendard-Regular'], [600, `${at}Pretendard-SemiBold`], [700, '/fonts/board/Pretendard-Bold']] as const).map(([w, f]) => face('Pretendard Deck', `${f}.woff2`, w)),
+      // 굵기를 넓게 적어 두어야 브라우저가 억지로 굵게 그리지 않음
+      face('Aboreto Studio', `${at}aboreto-400.woff2`, '100 900'),
       face('Oranienbaum Studio', `${at}oranienbaum-400.woff2`, 400),
     ])
     art = { ...art, ...Object.fromEntries(names.map((n, i) => [n, imgs[i]])) }
@@ -246,7 +252,10 @@ export const no = (n: number) => String(n).padStart(2, '0')
 
 
 // ── 요소 그리기 (직접 편집한 장)
-function draw(l: Layer, d: StudioDoc, n: number) {
+/** 색을 따로 고를 수 있는 요소에 지금 색을 입힘 */
+export const tinted = (l: Layer, d: StudioDoc, n: number): Layer => { if (!l.tint) return l; const c = tintOf(d, n, l.tint); return l.t === 'text' ? { ...l, look: { ...l.look!, col: c } } : { ...l, fill: c } }
+function draw(was: Layer, d: StudioDoc, n: number) {
+  const l = tinted(was, d, n)
   const { x: a, y: b, w, h } = l, r = l.rd ?? 0, line = l.line ?? 0
   if (l.t === 'text') say(textOf(l, d, n), a, b, w, l.look!)
   else if (l.t === 'photo') photo(l.slot, a, b, w, h, l.whole, r, l.mul)

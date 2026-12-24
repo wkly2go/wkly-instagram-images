@@ -49,6 +49,18 @@
 .st-photo summary { cursor: pointer; color: var(--tx-title); }
 .st-photo details label { margin-top: 6px; }
 .st-photo input[type='range'] { width: 100%; accent-color: var(--v9-ink); }
+.st-photo .ce-tools { display: flex; gap: 4px; }
+/* 제안서: 글자 색 · 색상 칸 (2026-12-24) */
+.dk-tints { padding-bottom: 12px; border-bottom: 1px solid var(--fx-stroke); }
+.dk-tints summary { cursor: pointer; color: var(--tx-title); }
+.dk-tints > div { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.dk-tints .btn { align-self: flex-start; }
+.dk-color { display: grid; grid-template-columns: 32px minmax(0, 1fr) 96px; gap: 8px; align-items: center; color: var(--tx-sub); }
+.dk-color.bare { grid-template-columns: 32px 96px; }
+.dk-color > span { overflow-wrap: break-word; }
+.st-panel .dk-color input[type='color'] { width: 32px; height: 32px; padding: 2px; border: 1px solid var(--fx-stroke-strong); border-radius: 3px; background: var(--nm-face); cursor: pointer; }
+.dk-color .input { min-width: 0; font-variant-numeric: tabular-nums; }
+.dk-color > .rv-spot { grid-column: 2 / -1; justify-self: end; }
 .st-film, .st-foot { padding-top: 12px; border-top: 1px solid var(--fx-stroke); }
 .st-film { display: flex; flex-direction: column; gap: 8px; }
 .st-film video { width: 100%; max-height: 420px; background: var(--nm-flat); }
