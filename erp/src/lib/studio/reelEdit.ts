@@ -2,6 +2,7 @@
 //  - 고친 것은 지시서(video_edit_jobs.plan)에 덧붙는 칸이고, 없으면 늘 쓰는 모양. 영상은 맥이 같은 지시서로 만든다 (tools/video-worker/reel)
 //  - timeline 은 reel/make.py timeline 과 같은 계산 — 한쪽을 고치면 함께 고칠 것 (tests/reel-edit.test.ts 가 파이썬 결과와 견줌)
 import type { VideoPlan } from '../videoEdits'
+import { isTwo, MARK2, NAME, SUB2, timelineTwo, type CardTime } from './reelTwo.ts'
 
 export type ReelRole = 'open' | 'brand' | 'space' | 'close'
 export type HitSound = 'label' | 'move' | 'click'
@@ -11,21 +12,38 @@ export interface Spot { x?: number; y?: number; k?: number; off?: boolean }
 export interface ReelLook { logo?: Spot; note?: Spot; sub?: Spot; mute?: MuteKey[] }
 export interface ReelShot { clip: number; start: number; seconds: number; people: boolean; focus?: number; sound?: HitSound }
 export interface ReelText { s: string; x: number; y: number; k?: number }
+/** 움직이는 그림 하나 (form 'two' · reel/two.py). 날짜는 2026-12-27 꼴 */
+export type ReelCard =
+  | { kind: 'number'; value: string; unit?: string; name?: string }
+  | { kind: 'news'; press: string; date?: string; head: string; mark?: string; url?: string }
+  | { kind: 'why' }
+  | { kind: 'turn'; from: string; to: string }
+  | { kind: 'when'; open?: string; until: string; hours?: string; book?: string }
+export interface Ring { x: number; y: number; w: number; h: number }
+export interface CoverPhoto { clip: number; start: number; people: boolean; /** 커버에서 가리킬 물건 (화면 비율 · 가운데와 크기) */ ring?: Ring }
+export type CoverStyle = 'ask' | 'number' | 'grid' | 'lens' | 'band' | 'item'
+export type ReelCover = ReelPlan['cover']
 export interface ReelBlock {
   role: ReelRole; label: string; say: string; read?: string; facts?: [string, string][]; shots: ReelShot[]
   /** 다시 녹음한 횟수 */ take?: number; /** 컷 길이를 적은 초 그대로 */ hold?: boolean; /** 이 장면의 효과음 끄기 */ quiet?: boolean
   point?: { shot: number; x: number; y: number; hand?: boolean }; nopoint?: boolean
+  /** 이름표 옆 짧은 설명 · 자막 아래 출처 · 움직이는 그림 (form 'two') */ about?: string; source?: string; card?: ReelCard
   put?: { note?: Spot; sub?: Spot }; texts?: ReelText[]
   /** 앞서 녹음한 멘트의 길이와 낱말마다의 때 */ heard?: { say: string; take: number; at: number; seconds: number; words: number[] }
 }
 export interface ReelPlan extends Omit<VideoPlan, 'blocks' | 'cover'> {
+  /** 'two': 질문으로 여는 릴스 (title 첫 줄 · place 둘째 줄). 없으면 예전 '왓츠 아이템' */ form?: 'two'
   title: string; place: string; blocks: ReelBlock[]; look?: ReelLook; outro?: boolean; clips: string[]
-  cover: { name: string; tags: string[]; lines: string[]; photo: { clip: number; start: number; people: boolean }; path?: string | null }
+  cover: { name: string; tags: string[]; lines: string[]; photo: CoverPhoto; /** 커버 모양 (form 'two' · reelCovers.ts) */ style?: CoverStyle; /** 네 칸 커버의 나머지 사진 */ more?: CoverPhoto[]; path?: string | null }
+  /** 고를 수 있는 커버들 (모양마다 문구가 다름). cover 가 지금 고른 것 */ covers?: ReelCover[]
+  /** 커버 사진들을 옆으로 이은 그림. 편집용 영상 없이도 고르는 화면을 그린다 */ photos?: { path: string; made: string; list: CoverPhoto[] }
   proxy?: { path: string; made: string; clips: { at: number; seconds: number }[] }
   voice_track?: string | null
 }
 
 export const W = 1080, H = 1920, FPS = 30
+/** 질문으로 여는 릴스의 가장 긴 길이 (2026-12-24 대표 '59초로 만들어') */
+export const LIMIT = 59 * FPS
 const LEAD = 12, REST = 6, SHORT = 34, BEAT = 15, END = 66, OPENING = 48, MOVE = 15
 export const CLICK = 20
 export const NOTE = { x: 58, y: 400 }, SUB = { x: 540, y: 1400 }, LOGO = { x: 84, y: 298, w: 205 }
@@ -36,17 +54,17 @@ export const MAX_BLOCKS = 14, MAX_SHOTS = 8, MAX_TEXTS = 3
 
 // ── 말과 글 (reel/words.py)
 /** 파이썬처럼 .5 는 짝수로 */
-const round = (v: number) => { const f = Math.floor(v), d = v - f; return d > 0.5 || (d === 0.5 && f % 2 !== 0) ? f + 1 : f }
-const clip = (v: number, low: number, high: number) => Math.max(low, Math.min(high, v))
+export const round = (v: number) => { const f = Math.floor(v), d = v - f; return d > 0.5 || (d === 0.5 && f % 2 !== 0) ? f + 1 : f }
+export const clip = (v: number, low: number, high: number) => Math.max(low, Math.min(high, v))
 export const syllables = (t: string) => Math.max(1, t.replace(/[^가-힣A-Za-z0-9]/g, '').length)
 const weight = (w: string) => syllables(w) + (w.match(/\d/g)?.length ?? 0) * 0.8
 const splitWords = (say: string) => say.trim().split(/\s+/).filter(Boolean)
 export const fresh = (b: ReelBlock) => (b.heard && b.heard.say === b.say && b.heard.take === (b.take ?? 0) ? b.heard : null)
 
-function wordTimes(b: ReelBlock): { seconds: number; words: [string, number][] } {
+export function wordTimes(b: ReelBlock, pace = 6): { seconds: number; words: [string, number][] } {
   const list = splitWords(b.say), heard = fresh(b)
   if (heard && heard.words.length === list.length) return { seconds: heard.seconds, words: list.map((w, i) => [w, heard.words[i]]) }
-  const seconds = syllables(b.say) / 6, total = list.reduce((a, w) => a + weight(w), 0)
+  const seconds = syllables(b.say) / pace, total = list.reduce((a, w) => a + weight(w), 0)
   let at = 0
   return { seconds, words: list.map(w => { const t = at; at += seconds * weight(w) / total; return [w, t] }) }
 }
@@ -65,7 +83,7 @@ export function chunks(say: string): number[][] {
 }
 
 // ── 시간표 (reel/make.py)
-function split(total: number, wants: number[], pin: number): number[] {
+export function split(total: number, wants: number[], pin: number): number[] {
   const n = Math.min(wants.length, Math.max(1, Math.floor(total / SHORT))), use = wants.slice(0, n), sum = use.reduce((a, b) => a + b, 0), edges: number[] = []
   if (n > 1) {
     let run = 0
@@ -75,14 +93,14 @@ function split(total: number, wants: number[], pin: number): number[] {
   }
   return [...edges, total].map((e, i) => e - (i ? edges[i - 1] : 0))
 }
-function held(size: number, wants: number[]): number[] {
+export function held(size: number, wants: number[]): number[] {
   const cuts = wants.map(w => Math.max(BEAT, round(w * FPS)))
   cuts[cuts.length - 1] += Math.max(0, size - cuts.reduce((a, b) => a + b, 0))
   return cuts
 }
 export interface CutTime { shot: ReelShot; index: number; at: number; frames: number; start: number; speed: number; push: number }
 export interface Line { s: string; at: number; end: number }
-export interface BlockTime { start: number; end: number; voice: number; seconds: number; cuts: CutTime[]; says: Line[]; note: { at: number; end: number } | null; intro: { leave: number; end: number } | null; click: number | null }
+export interface BlockTime { start: number; end: number; voice: number; seconds: number; cuts: CutTime[]; says: Line[]; note: { at: number; end: number } | null; intro: { leave: number; end: number } | null; click: number | null; /** form 'two': 움직이는 그림 · 물음표가 뜨는 때 · 말이 끝나는 때(그 뒤는 로고) */ card?: CardTime | null; ask?: number | null; stop?: number }
 export interface Timing { blocks: BlockTime[]; total: number; sounds: [number, string][] }
 
 export function pointOk(b: ReelBlock, cuts: { frames: number }[]): boolean {
@@ -90,7 +108,18 @@ export function pointOk(b: ReelBlock, cuts: { frames: number }[]): boolean {
   return !!p && !b.nopoint && (b.role === 'brand' || b.role === 'space') && p.shot >= 0 && p.shot < cuts.length && (!!p.hand || (p.x >= 0.05 && p.x <= 0.9 && p.y >= 0.33 && p.y <= 0.625)) && cuts[p.shot].frames > CLICK + 8
 }
 
+/** 컷마다 영상에서 가져올 자리와 속도 (reel/make.py shots_of) */
+export function cutsOf(plan: ReelPlan, b: ReelBlock, frames: number[], at: number, turn: number): CutTime[] {
+  let start = at
+  return frames.map((f, n): CutTime => {
+    const shot = b.shots[n], length = plan.proxy?.clips[shot.clip - 1]?.seconds ?? 999, speed = clip(length / (f / FPS + 0.1), 0.6, 1)
+    const cut = { shot, index: n, at: start, frames: f, start: clip(shot.start, 0, Math.max(0, length - f / FPS * speed - 0.05)), speed, push: (turn + n) % 2 ? -0.04 : 0.04 }
+    start += f
+    return cut
+  })
+}
 export function timeline(plan: ReelPlan): Timing {
+  if (isTwo(plan)) return timelineTwo(plan)
   const last = plan.blocks.length - 1, look = plan.look ?? {}, blocks: BlockTime[] = []
   let at = 0, turn = 0
   plan.blocks.forEach((b, i) => {
@@ -98,14 +127,9 @@ export function timeline(plan: ReelPlan): Timing {
     const turns = words.slice(1).filter((_, n) => /[.!?…]$/.test(words[n][0])).map(w => w[1])
     const wants = b.shots.map(s => Math.max(0.5, s.seconds || 2)), size = lead + said + (i === last ? 20 : REST)
     const frames = b.hold ? held(size, wants) : split(size, wants, turns.length ? lead + round(turns[0] * FPS) : 0), put = { ...look, ...b.put }
-    let start = at
-    const cuts = frames.map((f, n): CutTime => {
-      const shot = b.shots[n], length = plan.proxy?.clips[shot.clip - 1]?.seconds ?? 999
-      const speed = clip(length / (f / FPS + 0.1), 0.6, 1), cut = { shot, index: n, at: start, frames: f, start: clip(shot.start, 0, Math.max(0, length - f / FPS * speed - 0.05)), speed, push: turn % 2 ? -0.04 : 0.04 }
-      start += f; turn++
-      return cut
-    })
-    const end = start, times = words.map(([w, t]): [string, number] => [w, at + lead + round(t * FPS)]), parts = put.sub?.off ? [] : chunks(b.say)
+    const cuts = cutsOf(plan, b, frames, at, turn)
+    turn += cuts.length
+    const end = at + frames.reduce((a, f) => a + f, 0), times = words.map(([w, t]): [string, number] => [w, at + lead + round(t * FPS)]), parts = put.sub?.off ? [] : chunks(b.say)
     const says = parts.map((p, n): Line => ({ s: p.map(j => times[j][0]).join(' ').replace(/[.,]$/, ''), at: times[p[0]][1] - 1, end: n + 1 < parts.length ? times[parts[n + 1][0]][1] : at + lead + said + 5 }))
     const intro = i ? null : (() => { const leave = at + (turns.length ? Math.min(75, Math.max(36, lead + round(turns[0] * FPS))) : OPENING); return { leave, end: leave + MOVE } })()
     const click = pointOk(b, cuts) ? cuts[b.point!.shot].at + CLICK : null
@@ -181,9 +205,11 @@ export function addBlock(p: ReelPlan, clipNo: number): { plan: ReelPlan; at: num
   return { at, plan: { ...p, blocks: [...p.blocks.slice(0, at), { role: 'space', label: '', say: '', facts: [], shots: [newShot(clipNo)] }, ...p.blocks.slice(at)] } }
 }
 
+/** 옮기지 않은 것의 자리 */
+export const homeSpot = (p: ReelPlan, id: ItemId): { x: number; y: number } => ({ logo: isTwo(p) ? MARK2 : LOGO, note: isTwo(p) ? NAME : NOTE, sub: isTwo(p) ? SUB2 : SUB } as Partial<Record<ItemId, { x: number; y: number }>>)[id] ?? { x: 0, y: 0 }
 export type ItemId = 'logo' | 'note' | 'sub' | 'point' | `text${number}`
 /** 이 글의 자리가 적힌 장면. 브랜드 소개에는 시작 멘트의 제목이 이어지므로 시작 멘트에 적는다 */
-export const noteHome = (p: ReelPlan, n: number) => (n === 1 && p.blocks[1].role === 'brand' ? 0 : n)
+export const noteHome = (p: ReelPlan, n: number) => (!isTwo(p) && n === 1 && p.blocks[1].role === 'brand' ? 0 : n)
 export function spotOf(p: ReelPlan, n: number, id: ItemId): Spot {
   if (id === 'logo') return p.look?.logo ?? {}
   if (id === 'note') return p.blocks[noteHome(p, n)].put?.note ?? p.look?.note ?? {}
@@ -216,13 +242,27 @@ function without<T extends object, K extends keyof T>(o: T | undefined, key: K):
   return Object.keys(next).length ? next : undefined
 }
 
+export const CARDS: { key: ReelCard['kind']; name: string }[] = [{ key: 'number', name: '큰 숫자' }, { key: 'news', name: '기사 제목' }, { key: 'why', name: '왜?' }, { key: 'turn', name: '바뀐 것 (앞 → 뒤)' }, { key: 'when', name: '달력' }]
+export const newCard = (kind: ReelCard['kind']): ReelCard => (kind === 'number' ? { kind, value: '' } : kind === 'news' ? { kind, press: '', head: '' } : kind === 'turn' ? { kind, from: '', to: '' } : kind === 'when' ? { kind, until: '' } : { kind })
+export function cardProblem(c: ReelCard): string | null {
+  if (c.kind === 'number' && !c.value.trim()) return '숫자를 적어 주세요.'
+  if (c.kind === 'news' && (!c.press.trim() || !c.head.trim())) return '기사의 매체와 제목을 적어 주세요.'
+  if (c.kind === 'turn' && (!c.from.trim() || !c.to.trim())) return '앞과 뒤를 모두 적어 주세요.'
+  if (c.kind === 'when' && !/^\d{4}-\d\d-\d\d$/.test(c.until)) return '끝나는 날을 골라 주세요.'
+  return null
+}
 export function planProblem(p: ReelPlan): { block: number; text: string } | null {
   if (!p.title.trim()) return { block: 0, text: '제목을 적어 주세요.' }
   for (const [i, b] of p.blocks.entries()) {
     if (!b.say.trim()) return { block: i, text: `${i + 1}번 장면의 멘트를 적어 주세요.` }
     if (b.say.length > 90) return { block: i, text: `${i + 1}번 장면의 멘트가 90자를 넘습니다.` }
   }
-  if (!p.cover.name.trim()) return { block: -1, text: '표지에 적을 이름을 적어 주세요.' }
+  if (!p.cover.name.trim()) return { block: -1, text: isTwo(p) ? '커버의 첫 줄을 적어 주세요.' : '표지에 적을 이름을 적어 주세요.' }
+  if (isTwo(p)) {
+    const n = p.blocks.findIndex(b => b.card && cardProblem(b.card))
+    if (n >= 0) return { block: n, text: `${n + 1}번 장면: ${cardProblem(p.blocks[n].card!)}` }
+    if (timeline(p).total > LIMIT) return { block: p.blocks.length - 1, text: '59초를 넘습니다. 멘트를 줄이거나 장면을 하나 빼 주세요.' }
+  }
   return null
 }
 /** 새로 녹음할 멘트 수 */

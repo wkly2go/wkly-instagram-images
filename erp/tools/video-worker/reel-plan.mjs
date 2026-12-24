@@ -4,6 +4,8 @@
 //  시작은 늘 HELLO, 끝은 늘 BYE (2026-12-23 대표 '오프닝 멘트를 더위클리 왓츠 아이템으로 · 마감 멘트는 팔로우 요청 · 다음에는 어디를 갈까')
 //  멘트는 처음부터 끝까지 존댓말 (2026-12-23 대표 '멘트를 존댓말로')
 //  표지(cover)는 '왓츠 아이템' 한 가지 모양 (reel/cover.py)
+//  위는 예전 모양(form 이 없는 것)의 규칙이다. 2026-12-24 대표 '2안만 사용해' 부터 새 릴스는 모두 form 'two' — 질문으로 열고, 정해진 인사 · 포인터가 없고, 59초 안 (맨 아래 cleanTwo · reel/two.py)
+//  form 'two' 의 덧붙는 칸: blocks[].about 이름 옆 설명 · source 출처 · card 움직이는 그림 / cover.style · more · covers 고를 수 있는 커버들 (reel/hooks.py)
 
 /** 한 번에 살펴볼 클립 수 */
 export const LOOK_CLIPS = 40
@@ -81,10 +83,11 @@ export function rematch(plan, clips, name) {
   const move = shots => (shots ?? []).map(s => ({ ...s, clip: at[s.clip - 1] })).filter(s => s.clip > 0)
   const blocks = (plan.blocks ?? []).map(b => ({ ...b, read: line(b.read, 160) || readAloud(b.say ?? ''), shots: move(b.shots) }))
   if (!blocks.length || blocks.some(b => !b.shots.length)) return null
-  const { clip, start, people } = move([plan.cover?.photo ?? {}])[0] ?? blocks[0].shots[0]
+  const pick = p => { const m = move([p ?? {}])[0]; return m && drop({ clip: m.clip, start: m.start, people: m.people, ring: m.ring }) }
+  const first = blocks[0].shots[0], recover = c => drop({ ...c, photo: pick(c?.photo) ?? { clip: first.clip, start: first.start, people: first.people }, more: c?.more?.map(pick).filter(Boolean) })
   // 편집 화면에 보일 작은 영상은 클립 순서가 그대로일 때만 다시 쓴다
   const proxy = plan.proxy?.clips?.length === clips.length && at.every((n, i) => n === i + 1) ? plan.proxy : undefined
-  return { ...plan, proxy, blocks, cover: { ...plan.cover, photo: { clip, start, people } } }
+  return drop({ ...plan, proxy, photos: proxy && plan.photos, blocks, cover: recover(plan.cover), covers: plan.covers?.map(recover) })
 }
 
 /** 편집 화면에서 끌 수 있는 효과음 · 컷이 바뀔 때 넣을 수 있는 소리 (reel/make.py cues) */
@@ -110,6 +113,7 @@ export function tidy(plan, clips) {
     const p = b.point, put = drop({ note: spot(b.put?.note), sub: spot(b.put?.sub) })
     const texts = (Array.isArray(b.texts) ? b.texts : []).map(t => ({ ...spot({ x: t?.x, y: t?.y, k: t?.k }), s: line(t?.s, 40) })).filter(t => t.s).slice(0, 3)
     return drop({
+      about: brief(b.about, 18) || undefined, source: line(b.source, 40) || undefined, card: cleanCard(b.card),
       role: b.role, label: brief(b.label, b.role === 'brand' ? 18 : 14), say: line(b.say, 90), read: line(b.read, 160) || readAloud(line(b.say, 90)), facts: b.role === 'close' ? cleanFacts(b.facts) : [], shots,
       take: within(b.take, 0, 99, 0) || undefined, hold: b.hold ? true : undefined, quiet: b.quiet ? true : undefined, nopoint: b.nopoint ? true : undefined,
       put: Object.keys(put).length ? put : undefined, texts: texts.length ? texts : undefined, heard: b.heard,
@@ -119,7 +123,7 @@ export function tidy(plan, clips) {
   blocks.sort((a, b) => ORDER[a.role] - ORDER[b.role])
   const count = role => blocks.filter(b => b.role === role).length
   if (blocks.some(b => !b.say || !(b.role in ORDER)) || count('open') !== 1 || count('brand') !== 1 || !count('space') || count('close') !== 1) return null
-  return { ...plan, title: brief(plan.title, 18), place: brief(plan.place, 32) || '팝업 아이템', look: tidyLook(plan.look), blocks }
+  return { ...plan, title: brief(plan.title, 18), place: brief(plan.place, 32) || (plan.form === 'two' ? '' : '팝업 아이템'), look: tidyLook(plan.look), blocks }
 }
 
 /** 편집 화면용 작은 영상에 클립마다 담을 초. 모두 더해 limit 초 안에서 고르게, 쓰는 컷은 빠지지 않게 */
@@ -171,17 +175,18 @@ export function cleanReel(raw, clips) {
 /** 녹음할 글 (멘트 순서 그대로) */
 export const readLines = plan => plan.blocks.map(b => b.read)
 
-/** 파이썬 편집기에 넘길 모양 (클립 번호를 0부터로) */
-export function toRender(plan, clips, voices) {
+/** 파이썬 편집기에 넘길 모양 (클립 번호를 0부터로). cover_frame: 맨 앞에 넣을 커버 그림 · keep: 사람이 고친 것이라 장면을 빼지 않음 */
+export function toRender(plan, clips, voices, { cover_frame, keep } = {}) {
   return {
     place: plan.place, title: plan.title, look: plan.look ?? {}, clips: clips.map(c => c.file),
     voice: plan.blocks.map((_, i) => voices?.[i] ?? null), voice_ready: false, outro: !!plan.outro,
+    ...(plan.form === 'two' ? { form: 'two', cover_frame, keep } : {}),
     blocks: plan.blocks.map(b => ({ ...b, shots: b.shots.map(s => ({ ...s, clip: s.clip - 1 })) })),
   }
 }
 
 /** 아직 자리를 정하지 않은 멘트가 있는지 (사람이 찍었거나 뺀 것은 묻지 않는다) */
-export const wantsPoint = plan => plan.blocks.some(b => (b.role === 'brand' || b.role === 'space') && !b.nopoint && !b.point?.hand)
+export const wantsPoint = plan => plan.form !== 'two' && plan.blocks.some(b => (b.role === 'brand' || b.role === 'space') && !b.nopoint && !b.point?.hand)
 
 /** 포인터로 누를 자리를 멘트에 붙인다. 사람이 찍은 자리(hand)와 뺀 것(nopoint)은 그대로 둔다. 앞서 붙어 있던 자리는 컷 길이가 달라졌을 수 있어 버린다. 붙인 수를 돌려준다
  *  answer: 서버가 준 [{ block, shot, x, y }] (화면 비율 0..1) · snaps: 물어본 화면 (reel.make --snaps) */
@@ -201,6 +206,79 @@ export function setPoints(plan, answer, snaps) {
 
 /** 표지 그리기에 넘길 모양 */
 export function toCover(plan, clips) {
-  const { name, tags, lines, photo } = plan.cover
+  const { name, tags, lines, photo, style, more } = plan.cover, still = p => drop({ clip: clips[p.clip - 1].file, at: p.start, people: p.people, ring: p.ring })
+  if (plan.form === 'two' && style !== 'item') return { style: style ?? 'ask', name, tags, lines, photos: [photo, ...(style === 'grid' ? more ?? [] : [])].map(still) }
   return { name, tags, lines, people: photo.people, photo: { clip: clips[photo.clip - 1].file, at: photo.start } }
+}
+
+// ── 질문으로 여는 릴스 (form 'two' · 2026-12-24)
+
+const DAY = /^20\d\d-\d\d-\d\d$/
+/** 움직이는 그림 하나를 다듬는다. 꼭 있어야 할 것이 없으면 undefined */
+export function cleanCard(c) {
+  const t = (v, n) => line(v, n) || undefined
+  if (c?.kind === 'number' && t(c.value, 8)) return drop({ kind: 'number', value: t(c.value, 8), unit: t(c.unit, 5), name: t(c.name, 16) })
+  if (c?.kind === 'news' && t(c.press, 14) && t(c.head, 90)) return drop({ kind: 'news', press: t(c.press, 14), date: t(c.date, 12), head: t(c.head, 90), mark: c.mark && line(c.head, 90).includes(line(c.mark, 60)) ? t(c.mark, 60) : undefined, url: /^https?:\/\//.test(c.url ?? '') ? String(c.url).slice(0, 400) : undefined })
+  if (c?.kind === 'why') return { kind: 'why' }
+  if (c?.kind === 'turn' && t(c.from, 8) && t(c.to, 8)) return { kind: 'turn', from: t(c.from, 8), to: t(c.to, 8) }
+  if (c?.kind === 'when' && DAY.test(c.until ?? '')) return drop({ kind: 'when', open: DAY.test(c.open ?? '') ? c.open : undefined, until: c.until, hours: t(c.hours, 24), book: t(c.book, 16) })
+  return undefined
+}
+
+export const syllables = say => line(say, 200).replace(/[^0-9A-Za-z가-힣]/g, '').length
+/** 59초에 들어가는 글자 수 (말하는 빠르기 6.2 · 로고와 쉬는 시간 4초) */
+export const TWO_LIMIT = 340
+
+/** 커버 여러 장: 모양마다 문구가 다르다. 문구나 사진이 모자란 모양은 뺀다. 첫 것이 기본 */
+export function cleanCovers(raw, clips, first, title) {
+  const photos = (Array.isArray(raw?.photos) ? raw.photos : []).slice(0, 4).map(p => cleanShots([p], clips, new Set())[0]).filter(Boolean).map(({ clip, start, people }) => ({ clip, start, people }))
+  if (!photos.length) photos.push({ clip: first.clip, start: first.start, people: first.people })
+  const foot = brief(raw?.foot, 30), at = v => photos[num(v?.photo, 0)] ?? photos[0], out = []
+  const add = (style, v, photo, tags = [], more) => {
+    const [a, b] = Array.isArray(v?.lines) ? v.lines.map(l => line(l, 14)) : []
+    if (a && b) out.push(drop({ style, name: a, lines: [b, foot], tags, photo, more }))
+  }
+  const badge = (Array.isArray(raw?.ask?.badge) ? raw.ask.badge : []).map(t => line(t, 8)).slice(0, 2), value = line(raw?.number?.value, 8)
+  add('ask', raw?.ask, photos[0], badge[0] ? badge : [])
+  if (value) add('number', raw.number, photos[0], [value, line(raw.number.unit, 5)].filter(Boolean))
+  if (photos.length === 4) add('grid', raw?.grid, photos[0], [], photos.slice(1))
+  add('lens', raw?.lens, at(raw?.lens))
+  add('band', raw?.band, at(raw?.band))
+  const item = cleanCover({ ...raw?.item, photo: undefined }, title, clips, photos[0])
+  if (item.name) out.push({ style: 'item', ...item, photo: photos[0] })
+  return { photos, covers: out }
+}
+
+/** 커버 사진마다 찾은 물건의 자리를 붙인다. 돋보기는 물건을 모르면 뺀다 */
+export function setRings(plan, photos, rings) {
+  const key = p => `${p.clip}:${p.start}`, box = new Map((rings ?? []).flatMap(r => (photos[r.photo] ? [[key(photos[r.photo]), { x: r.x, y: r.y, w: r.w, h: r.h }]] : [])))
+  const put = p => (box.has(key(p)) ? { ...p, ring: box.get(key(p)) } : p)
+  plan.covers = plan.covers.filter(c => c.style !== 'lens' || box.has(key(c.photo))).map(c => drop({ ...c, photo: put(c.photo), more: c.more?.map(put) }))
+  plan.cover = plan.covers[0]
+}
+
+/** AI 가 쓴 새 모양의 지시서를 확인한다. 쓸 수 없으면 null */
+export function cleanTwo(raw, clips) {
+  const used = new Set(), blocks = []
+  for (const b of Array.isArray(raw?.blocks) ? raw.blocks : []) {
+    const say = line(b?.say, 90), shots = cleanShots(b?.shots, clips, used)
+    if (!say || !shots.length) continue
+    if (!(b.role in ORDER)) return null
+    const middle = b.role === 'brand' || b.role === 'space', card = middle ? cleanCard(b.card) : undefined
+    blocks.push(drop({ role: b.role, label: middle && !card ? brief(b.label, 14) : '', about: middle && !card ? brief(b.about, 18) || undefined : undefined, card, source: line(b.source, 40) || undefined, say, read: line(b.read, 160) || readAloud(say), facts: [], shots }))
+    if (blocks.length >= 14) break
+  }
+  // 날짜 카드는 마지막 질문 바로 앞으로
+  blocks.sort((a, b) => ORDER[a.role] - ORDER[b.role] || (a.card?.kind === 'when') - (b.card?.kind === 'when'))
+  const count = role => blocks.filter(b => b.role === role).length, title = brief(raw?.title, 18), place = brief(raw?.place, 18)
+  // 59초가 넘을 것 같으면 뒤쪽 아이템부터 뺀다
+  while (blocks.reduce((a, b) => a + syllables(b.say), 0) > TWO_LIMIT) {
+    const at = blocks.findLastIndex(b => b.role === 'space' && !b.card)
+    if (at < 0 || count('space') < 2) break
+    blocks.splice(at, 1)
+  }
+  if (!title || !place || count('open') !== 1 || count('brand') !== 1 || !count('space') || count('close') !== 1) return null
+  const { photos, covers } = cleanCovers(raw.cover, clips, blocks[0].shots[0], title)
+  if (!covers.length) return null
+  return { form: 'two', by: 'claude', title, place, note: line(raw.note, 300), voice: raw.voice !== false, cover: covers[0], covers, cover_photos: photos, sources: (Array.isArray(raw.sources) ? raw.sources : []).slice(0, 4), partner: raw.partner ?? null, outro: true, blocks }
 }

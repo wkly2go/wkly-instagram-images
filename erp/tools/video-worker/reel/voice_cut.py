@@ -17,6 +17,9 @@ HELLO = '더위클리 왓츠 아이템!'
 OPEN_STYLE = ("A friendly young woman warmly greeting a friend and introducing today's place. Natural everyday conversation, light smile, "
               'relaxed and even intonation, clear pronunciation, not acting, not exaggerated.')
 OPEN_TEMPERATURE = .7
+# 질문으로 여는 릴스(form 'two' · 2026-12-24): 뉴스를 풀어 주는 진행자. 견본에서 고른 말투
+STORY_STYLE = ('이십 대 후반 여자 진행자. 재미있는 뉴스를 친구에게 풀어 설명하듯 또렷하고 자연스럽게, 조금 빠르게 말한다. '
+               '궁금한 대목은 살짝 올리고, 문장 끝은 가볍고 깔끔하게 맺는다. 과장하거나 처지지 않는다.')
 SPEED, PITCH, DULL, SHRILL = 6.2, 280, 245, 320   # 바라는 빠르기(1초에 글자 수) · 목소리 높이(Hz) · 이보다 낮으면 처지게 들려 다시 읽는다 · 이보다 높으면 혼자 튄다
 LONG, SHORT = .3, .22   # 이보다 긴 쉼은 이만큼으로 줄인다(초)
 
@@ -62,7 +65,13 @@ def rests(x, rate):
 
 
 def cut(x, rate, lines, words):
-    """받아쓴 낱말 시각으로 문장 경계를 짐작하고, 가장 가까운 쉬는 자리에서 자른다. 자리를 못 찾으면 None"""
+    """문장마다 자른 소리. 자리를 못 찾으면 None"""
+    marks = seams(x, rate, lines, words)
+    return None if marks is None else [tidy(x[round(a * rate):round(b * rate)], rate) for a, b in zip(marks, marks[1:])]
+
+
+def seams(x, rate, lines, words):
+    """받아쓴 낱말 시각으로 문장 경계를 짐작하고, 가장 가까운 쉬는 자리에서 자른다. 처음과 끝을 더한 때들(초). 자리를 못 찾으면 None"""
     gaps, marks, heard = rests(x, rate), [], ''.join(plain(w[0]) for w in words)
     pairs = SequenceMatcher(None, plain(''.join(lines)), heard, autojunk=False).get_matching_blocks()
     times = []
@@ -82,8 +91,7 @@ def cut(x, rate, lines, words):
         if not spots:
             return None
         marks.append(min(spots)[1])
-    edges = [0, *marks, len(x) / rate]
-    return [tidy(x[round(a * rate):round(b * rate)], rate) for a, b in zip(edges, edges[1:])]
+    return [0, *marks, len(x) / rate]
 
 
 def tidy(x, rate):
@@ -145,9 +153,56 @@ def tones(x, rate):
     return found
 
 
-def quicken(x, rate, text):
+# ── 처음부터 끝까지 한 목소리로 (form 'two' · 2026-12-24 대표 '목소리가 갑자기 변하는데 일정하게 만들어')
+#  두 문장씩 따로 읽고 문장마다 밝은 것을 골랐더니 이어지는 자리에서 높이와 음색이 달라졌다.
+#  그래서 멘트 전체를 한 번에 이어 읽은 녹음 하나를 바탕으로 쓰고, 발음이 틀린 문장만 가장 비슷한 목소리로 바꾼다.
+STORY_SPEED = 6.6   # 1초에 글자 수. 같은 날 대표 '아주 조금 빠르게 진행해' (6.2 → 6.6)
+GOOD = .86          # 이보다 발음이 안 맞으면 다른 녹음에서 찾는다
+
+
+def timbre(x, rate):
+    """음색: 소리 나는 동안의 대역별 세기(dB)에서 전체 크기를 뺀 것"""
+    size = rate // 25
+    rows = x[:len(x) // size * size].reshape(-1, size)
+    level = np.sqrt((rows ** 2).mean(1))
+    rows = rows[level > .25 * np.percentile(level, 95)] * np.hanning(size)
+    power = (np.abs(np.fft.rfft(rows)) ** 2).mean(0)
+    edge = np.unique(np.geomspace(150, 7500, 19) * size / rate // 1).astype(int)
+    band = np.array([10 * np.log10(power[a:max(a + 1, b)].mean() + 1e-12) for a, b in zip(edge, edge[1:])])
+    return band - band.mean()
+
+
+def voiceprint(parts, rate):
+    """견줄 목소리: (가운데 높이 Hz, 음색)"""
+    x = np.concatenate(parts)
+    return pitch(x, rate), timbre(x, rate)
+
+
+def apart(x, rate, near):
+    """견줄 목소리와 얼마나 다른지. 높이 1반음 = 음색 1.5dB = 1"""
+    tone = pitch(x, rate)
+    if not tone or not near[0]:
+        return 9.0
+    return abs(12 * np.log2(tone / near[0])) + float(np.sqrt(np.mean((timbre(x, rate) - near[1]) ** 2))) / 1.5
+
+
+def split_take(x, rate, lines, words):
+    """이어 읽은 녹음을 문장마다 [(소리, 발음이 맞는 정도)]. 못 나누면 None"""
+    marks = seams(x, rate, lines, words)
+    if marks is None:
+        return None
+    out = []
+    for line, a, b in zip(lines, marks, marks[1:]):
+        part = tidy(x[round(a * rate):round(b * rate)], rate)
+        if len(part) < rate // 3:
+            return None
+        out.append((part, match(line, [w for w in words if a <= (w[1] + w[2]) / 2 < b])))
+    return out
+
+
+def quicken(x, rate, text, speed=SPEED):
     """목표보다 느리면 그만큼만 빠르게(많아야 10%). 음높이는 그대로"""
-    k = min(1.1, SPEED * len(x) / rate / max(1, len(plain(text))))
+    k = min(1.1, speed * len(x) / rate / max(1, len(plain(text))))
     if k < 1.02:
         return x
     raw = sp.run(['ffmpeg', '-v', 'error', '-f', 'f32le', '-ar', str(rate), '-ac', '1', '-i', '-', '-af', f'atempo={k:.3f}', '-f', 'f32le', '-'],

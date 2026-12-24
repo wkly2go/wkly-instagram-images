@@ -3,22 +3,24 @@
 // ① 드라이브 촬영 폴더와 틀을 골라 요청 (영상은 올리지 않음) ② 항상 켜 둔 맥이 편집 ③ 완성본은 드라이브 '편집본' 폴더 + 여기서 미리보기 · 내려받기
 // 2026-12-23 대표 '릴스 퀄리티가 너무 낮아' → 대사 · AI 목소리 · 기존 인스타 릴스 모양 제목 (tools/video-worker/reel)
 // 2026-12-23 대표 '시작멘트 · 브랜드 소개 · 공간소개 · 마지막멘트' → 순서를 고정하고, 만들기 전에 멘트를 보고 고친다 (끌 수 있음)
-// 2026-12-23 대표 '공간소개 릴스는 왓츠 아이템' → 표지도 함께 만든다 (reel/cover.py)
+// 2026-12-24 대표 '2안만 사용해' → 질문으로 여는 59초 릴스(form 'two')로만 만들고, 커버는 여러 장 가운데 고른다 (studio/CoverPicker.tsx). 예전 '왓츠 아이템' 요청은 그대로 열리고 고칠 수 있음
 import { useEffect, useMemo, useState } from 'react'
 import { Clapperboard, Download, RefreshCw, RotateCcw, SquarePen, Trash2, X } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
 import { dateTimeLabel } from '../lib/date'
-import { VIDEO_SECONDS, VIDEO_TEMPLATES, folderLabel, failHelp, folderMismatch, roleLabel, scriptOf, scriptProblem, scriptSeconds, videoInputProblem, videoMadeLine, workerState, type VideoCover, type VideoEditInput, type VideoEditJob, type VideoPlan, type VideoSourceFolder } from '../lib/videoEditsApi'
+import { VIDEO_SECONDS, VIDEO_TEMPLATES, folderLabel, failHelp, folderMismatch, roleLabel, scriptOf, scriptProblem, scriptSeconds, secondsLabel, videoInputProblem, videoMadeLine, workerState, type VideoCover, type VideoEditInput, type VideoEditJob, type VideoPlan, type VideoSourceFolder } from '../lib/videoEditsApi'
 import { canRemoveVideo } from '../lib/studio/trash'
 import { canRemoveTemplate, reelBody, withReel, type ReelTemplate } from '../lib/studio/templates'
 import { useRouter } from '../lib/router'
-import { openPlan } from '../lib/studio/reelEdit'
+import { pickCover } from '../lib/studio/reelCovers'
+import { openPlan, type ReelPlan } from '../lib/studio/reelEdit'
 import { ask } from './Ask'
+import { CoverFields, CoverPicker, useCoverPhotos } from './studio/CoverPicker'
 import { SaveTemplate } from './studio/SaveTemplate'
 import { Button, SectionHead } from './ui'
 import './VideoEdits.css'
 
-const EMPTY: VideoEditInput = { title: '', source_folder: '', template: 'cuts', instructions: '', target_seconds: 45, review_script: true }
+const EMPTY: VideoEditInput = { title: '', source_folder: '', template: 'cuts', instructions: '', target_seconds: 60, review_script: true }
 const gb = (n: number | null) => (n == null ? '' : n >= 1e9 ? `${(n / 1e9).toFixed(1)}GB` : `${Math.max(1, Math.round(n / 1e6))}MB`)
 
 export function VideoEdits() {
@@ -112,7 +114,7 @@ export function VideoEdits() {
         <div className="ve-field"><span>템플릿</span>
           <div className="ve-tpl" role="radiogroup" aria-label="릴스 템플릿">
             {VIDEO_TEMPLATES.map(t => <button key={t.key} type="button" role="radio" aria-checked={!used && form.template === t.key} onClick={() => { setForm(withReel(form, { ...reelBody(form), template: t.key, instructions: '' }, used?.body)); setUsed(null) }}><b>{t.label}</b><small>{t.help}</small></button>)}
-            {templates.data.map(t => <button key={t.id} type="button" role="radio" aria-checked={used?.id === t.id} onClick={() => { setForm(withReel(form, t.body, used?.body)); setUsed(t) }}><b>{t.name}</b><small>저장한 템플릿 · {VIDEO_TEMPLATES.find(v => v.key === t.body.template)!.label} · {t.body.target_seconds}초{t.body.instructions ? ' · 지시 포함' : ''}</small></button>)}
+            {templates.data.map(t => <button key={t.id} type="button" role="radio" aria-checked={used?.id === t.id} onClick={() => { setForm(withReel(form, t.body, used?.body)); setUsed(t) }}><b>{t.name}</b><small>저장한 템플릿 · {VIDEO_TEMPLATES.find(v => v.key === t.body.template)!.label} · {secondsLabel(t.body.target_seconds)}{t.body.instructions ? ' · 지시 포함' : ''}</small></button>)}
           </div>
           {templates.error && <small className="ve-help">저장한 템플릿을 불러오지 못했습니다. {templates.error}</small>}
           {used && canRemoveTemplate(me, used) && <button type="button" className="ve-link ve-tpl-del" onClick={() => void dropTemplate(used)}>'{used.name}' 템플릿 지우기</button>}
@@ -120,7 +122,7 @@ export function VideoEdits() {
 
         <div className="ve-field"><span>길이</span>
           <div className="ve-chips" role="radiogroup" aria-label="목표 길이">
-            {VIDEO_SECONDS.map(s => <button key={s} type="button" role="radio" aria-checked={form.target_seconds === s} className={`chip${form.target_seconds === s ? ' active' : ''}`} onClick={() => setForm({ ...form, target_seconds: s })}>{s}초</button>)}
+            {VIDEO_SECONDS.map(s => <button key={s} type="button" role="radio" aria-checked={form.target_seconds === s} className={`chip${form.target_seconds === s ? ' active' : ''}`} onClick={() => setForm({ ...form, target_seconds: s })}>{secondsLabel(s)}</button>)}
           </div>
         </div>
 
@@ -133,7 +135,7 @@ export function VideoEdits() {
 
         <div className="ve-actions">
           <Button kind="blue" disabled={busy || !!problem} onClick={() => void submit()}><Clapperboard size={14} /> {busy ? '요청 중…' : '편집 요청'}</Button>
-          <small className="ve-help">'왓츠 아이템' 이름으로 시작 멘트, 브랜드 소개, 공간 소개, 마지막 멘트를 이어 말하는 릴스와 표지를 함께 만듭니다. 운영 기간이나 가격처럼 영상에 안 보이는 내용은 위에 적은 것만 씁니다. 원본은 고치지 않고 '편집본' 폴더에 새 파일로 저장합니다.</small>
+          <small className="ve-help">궁금한 질문으로 시작해 브랜드 이야기와 아이템을 풀어 주는 59초 이내 릴스와 커버 여러 장을 만듭니다. 팝업 소식은 기사를 찾아 확인된 것만 쓰고 출처를 화면에 적습니다. 공간 소개는 홈페이지에 있는 협업 공간일 때만 넣습니다. 원본은 고치지 않고 '편집본' 폴더에 새 파일로 저장합니다.</small>
         </div>
       </section>
 
@@ -184,7 +186,7 @@ function JobRow({ job, open, mine, onToggle, onAgain, onRemove, onCancel }: { jo
       <div className="ve-job-top"><button type="button" className="ve-job-head" aria-expanded={open} onClick={onToggle}>
         <span className="ve-status">{job.status}</span>
         <b>{job.title}</b>
-        <small>{template} · {job.duration_seconds ? `${job.duration_seconds}초` : `목표 ${job.target_seconds}초`} · {dateTimeLabel(job.created_at)}</small>
+        <small>{template} · {job.duration_seconds ? `${job.duration_seconds}초` : `목표 ${secondsLabel(job.target_seconds)}`} · {dateTimeLabel(job.created_at)}</small>
       </button>{onRemove && <button type="button" className="ve-del" aria-label={`${job.title} 지우기`} title="지우기" onClick={onRemove}><Trash2 size={16} /></button>}</div>
       {open && <div className="ve-job-body">
         <p className="ve-meta">촬영 폴더: {l.parent ? `${l.parent} › ` : ''}{l.name}</p>
@@ -197,7 +199,8 @@ function JobRow({ job, open, mine, onToggle, onAgain, onRemove, onCancel }: { jo
           {job.preview_path ? (url ? <video className="ve-video" src={url} controls playsInline preload="metadata" /> : <p className="ve-meta">미리보기를 여는 중…</p>) : <p className="ve-meta">미리보기는 없습니다. 드라이브에서 열어 주세요.</p>}
           {job.result_path && <p className="ve-meta">완성본 (드라이브): {job.result_path}{coverPath ? ' · 표지는 같은 폴더의 _표지.png' : ''}</p>}
           {job.plan?.segments && <p className="ve-meta">{videoMadeLine(job.plan)}{job.plan.note ? ` · ${job.plan.note}` : ''}</p>}
-          {job.plan?.blocks?.some(b => b.say) && <ol className="ve-says">{job.plan.blocks.map((b, i) => <li key={i}><b>{roleLabel(job.plan!.blocks!, i)}</b>{b.say}</li>)}</ol>}
+          {job.plan?.blocks?.some(b => b.say) && <ol className="ve-says">{job.plan.blocks.map((b, i) => <li key={i}><b>{roleLabel(job.plan!.blocks!, i, job.plan!.form === 'two')}</b>{b.say}</li>)}</ol>}
+          {job.plan && <Sources plan={job.plan} />}
           {job.plan?.voice_note && <p className="ve-meta">{job.plan.voice_note}</p>}
           {!!job.plan?.unread?.length && <p className="ve-error">드라이브에서 내려받지 못해 빠진 영상 {job.plan.unread.length}개: {job.plan.unread.join(', ')}</p>}
         </>}
@@ -220,7 +223,10 @@ function Script({ job, plan }: { job: VideoEditJob; plan: VideoPlan }) {
   const [script, setScript] = useState(() => scriptOf(plan))
   const [tags, setTags] = useState(script.cover.tags.join(', '))
   const [busy, setBusy] = useState(false)
-  const blocks = plan.blocks ?? [], cover = script.cover
+  const blocks = plan.blocks ?? [], cover = script.cover, two = plan.form === 'two' ? openPlan(plan) : null
+  const [draft, setDraft] = useState(two), photoOf = useCoverPhotos(two?.photos)
+  /** 고른 커버와 고친 문구를 보낼 것에도 옮긴다 */
+  const dress = (p: ReelPlan) => { setDraft(p); setScript({ ...script, cover: p.cover }) }
   const setCover = (part: Partial<VideoCover>) => setScript({ ...script, cover: { ...cover, ...part } })
   const problem = scriptProblem(plan, script)
   const make = async () => {
@@ -230,11 +236,15 @@ function Script({ job, plan }: { job: VideoEditJob; plan: VideoPlan }) {
   }
   return (
     <div className="ve-script">
-      <p className="ve-meta">AI 가 영상을 보고 쓴 멘트입니다. 사실과 다른 곳이 없는지 보고 고쳐 주세요. 공간 소개는 비우면 그 장면이 빠집니다.</p>
-      {blocks.map((_, i) => <label key={i} className="ve-field"><span>{roleLabel(blocks, i)}</span>
+      <p className="ve-meta">AI 가 영상을 보고 쓴 멘트입니다. 사실과 다른 곳이 없는지 보고 고쳐 주세요. {two ? '아이템 멘트는' : '공간 소개는'} 비우면 그 장면이 빠집니다.</p>
+      {two && <Sources plan={plan} />}
+      {blocks.map((_, i) => <label key={i} className="ve-field"><span>{roleLabel(blocks, i, !!two)}</span>
         <textarea rows={2} maxLength={90} value={script.says[i]} onChange={e => setScript({ ...script, says: script.says.map((t, n) => (n === i ? e.target.value : t)) })} />
       </label>)}
-      <div className="ve-field"><span>'왓츠 아이템' 표지</span>
+      {draft ? <div className="ve-field"><span>커버 고르기</span>
+        <CoverPicker plan={draft} photoOf={photoOf} onPick={style => dress(pickCover(draft, style))} />
+        <CoverFields cover={draft.cover} onChange={part => dress({ ...draft, cover: { ...draft.cover, ...part } })} />
+      </div> : <><div className="ve-field"><span>'왓츠 아이템' 표지</span>
         <label className="ve-fact"><em>이름</em><input maxLength={14} value={cover.name} onChange={e => setCover({ name: e.target.value })} /></label>
         <label className="ve-fact"><em>볼거리</em><input maxLength={70} value={tags} onChange={e => { setTags(e.target.value); setCover({ tags: e.target.value.split(',').map(t => t.trim().slice(0, 10)).filter(Boolean).slice(0, 6) }) }} /></label>
         {COVER_LINES.map((name, i) => <label key={name} className="ve-fact"><em>{name}</em>
@@ -245,11 +255,18 @@ function Script({ job, plan }: { job: VideoEditJob; plan: VideoPlan }) {
         {script.facts.map(([name, value], i) => <label key={name} className="ve-fact"><em>{name}</em>
           <input maxLength={26} value={value} onChange={e => setScript({ ...script, facts: script.facts.map((f, n) => (n === i ? [f[0], e.target.value] : f)) })} />
         </label>)}
-      </div>
+      </div></>}
       <div className="ve-actions">
         <Button kind="blue" disabled={busy || !!problem} onClick={() => void make()}><Clapperboard size={14} /> {busy ? '보내는 중…' : '이대로 만들기'}</Button>
-        <small className="ve-help" role="status">{problem ?? `약 ${scriptSeconds(script.says)}초`}</small>
+        <small className="ve-help" role="status">{problem ?? `약 ${scriptSeconds(script.says, !!two)}초${two && scriptSeconds(script.says, true) > 59 ? '. 59초를 넘으면 뒤쪽 아이템 장면이 빠집니다.' : ''}`}</small>
       </div>
     </div>
   )
+}
+
+/** 멘트에 쓴 기사. 사람이 바로 열어 맞는지 볼 수 있게 */
+function Sources({ plan }: { plan: VideoPlan }) {
+  const list = (plan.sources ?? []).filter(s => /^https?:\/\//.test(s.url))
+  if (!list.length) return null
+  return <div className="ve-meta">참고한 기사<ul className="ve-src">{list.map(s => <li key={s.url}><a href={s.url} target="_blank" rel="noreferrer">{s.press} · {s.title}</a></li>)}</ul></div>
 }

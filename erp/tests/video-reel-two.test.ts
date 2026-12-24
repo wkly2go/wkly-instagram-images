@@ -1,0 +1,133 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { alike, checkResearch, fillPlan, hiddenNames, parseRings, readSpaces, researchText, syllableBudget } from '../supabase/functions/video-worker/reel.ts'
+import { cleanCard, cleanTwo, rematch, setRings, syllables, tidy, toCover, toRender, TWO_LIMIT, wantsPoint } from '../tools/video-worker/reel-plan.mjs'
+import { COVERS, coversOf, photosOf, pickCover } from '../src/lib/studio/reelCovers.ts'
+import { LIMIT, planProblem, timeline, type ReelPlan } from '../src/lib/studio/reelEdit.ts'
+import { roleLabel, scriptOf, scriptProblem } from '../src/lib/videoEdits.ts'
+
+// 질문으로 여는 릴스 (2026-12-24 대표 '2안만 사용해' · '커버는 다양하게 만들어서 선택할 수 있게해')
+const clips = Array.from({ length: 12 }, (_, i) => ({ file: `/a/${i + 1}.mov`, name: `${i + 1}.mov`, duration: 8 }))
+const shot = (clip: number) => ({ clip, start: 1, seconds: 2, people: false })
+const say = (n: number, end = '습니다.') => '가나다라마바사아자차'.repeat(9).slice(0, n - 3) + end
+const cover = () => ({
+  photos: [1, 2, 3, 4].map(c => ({ clip: c, start: 1, people: false })), foot: '시험 팝업 · 용산',
+  ask: { lines: ['이게 전부', '응원봉?'], badge: ['1,200', '여 개'] }, number: { value: '17.5', unit: 'm', lines: ['화면 폭이', '이만큼?'] }, grid: { lines: ['이 중에', '내 것은?'] },
+  lens: { photo: 1, lines: ['자세히 보면', '다르다?'] }, band: { photo: 2, lines: ['응원봉으로', '화면을 만들었다'] }, item: { name: '시험 팝업', tags: ['비디오 월'], lines: ['소개', '기간', '#태그'] },
+})
+const raw = (more: Record<string, unknown>[] = []) => ({ title: '응원봉 천 개가', place: '화면이 됐다고?', voice: true, cover: cover(), blocks: [
+  { role: 'open', say: '이걸로 화면을 만들 수 있을까요?', shots: [shot(1), shot(2)] }, { role: 'brand', label: '시험 사옥 1층', about: '용산구 한강대로 42', say: '용산에 가면 볼 수 있는데요.', shots: [shot(3)] },
+  { role: 'space', card: { kind: 'when', open: '2026-12-15', until: '2026-12-27' }, say: '12월 27일까지 열립니다.', shots: [shot(4)] },
+  ...more, { role: 'space', label: '비디오 월', about: '벽 한 면', say: '벽 한 면이 전부 화면입니다.', shots: [shot(5)] }, { role: 'close', say: '어느 쪽이 궁금하신가요?', shots: [shot(6)] }] })
+
+const spaces = readSpaces('# 목록\n\n## [시험 갤러리](https://x/1)\n원문: https://x/1\n발행처: 더위클리\n지역·게시: 성수\n서울 성동구 시험로 35에 있는 3층짜리 공간입니다.\n- Q. 주차?\n')
+const found = [{ url: 'https://www.news.kr/a?id=1', title: '하이브, 응원봉 팝업 용산서 연다 - 시험일보' }]
+const answer = (over: Record<string, unknown> = {}) => JSON.stringify({ popup: { name: '응원봉 팝업', brand: '하이브', open: '2026-12-15', until: '2026-12-27', hours: '매일 12:00~20:00', book: '위버스 예약', ref: 1 }, venue: { name: '시험 갤러리', address: '성동구 시험로 35', area: '성수동' }, partner: '시험 갤러리',
+  articles: [{ id: 1, press: '시험일보', date: '2026-12-15', title: '하이브, 응원봉 팝업 용산서 연다', url: 'https://news.kr/a?id=1', facts: ['14팀 1,200여 개'] }, { id: 2, press: '없는신문', date: '', title: '지어낸 기사', url: 'https://fake.kr/1', facts: ['999개'] }], ...over })
+
+test('자료: 검색에 실제로 나온 기사만, 협업 공간은 길 이름과 번호까지 같을 때만', () => {
+  assert.deepEqual(spaces, [{ name: '시험 갤러리', about: '서울 성동구 시험로 35에 있는 3층짜리 공간입니다.' }])
+  const r = checkResearch(answer(), found, spaces, '하이브 응원봉')!
+  assert.deepEqual([r.articles.map(a => a.press), r.popup.until, r.partner?.name], [['시험일보'], '2026-12-27', '시험 갤러리'])
+  assert.equal(checkResearch(answer({ venue: { name: '시험 갤러리', address: '성동구 시험로 99' } }), found, spaces, '')!.partner, null, '이름만 같은 곳')
+  assert.equal(checkResearch(answer({ venue: { name: '시험 갤러리', address: '성동구 시험로 3' } }), found, spaces, '')!.partner, null, '번지 앞자리만 같은 곳')
+  const none = checkResearch(answer(), [], spaces, '하이브 응원봉 12월 27일까지')!
+  assert.deepEqual([none.articles, none.popup.open, none.popup.until, none.popup.hours, none.partner], [[], '', '2026-12-27', '', null], '기사가 없으면 요청 글에 적힌 것만')
+  assert.ok(alike('응원봉 팝업 용산서 연다', found[0].title)); assert.ok(!alike('전혀 다른 제목', found[0].title))
+  assert.equal(checkResearch('모르겠습니다', found, spaces, ''), null)
+})
+
+test('지시서 채우기: 확인 안 된 기사 · 숫자 · 공간 소개는 빼고, 카드는 자료의 글자 그대로', () => {
+  const r = checkResearch(answer({ partner: '' }), found, spaces, '')
+  const plan = { ...raw(), cover: { ...cover(), foot: '999개', ask: { lines: ['이게 전부', '1200개?'], badge: ['1,200'] } }, blocks: [
+    { role: 'open', say: '질문일까요?', ref: 0 }, { role: 'brand', say: '1,200여 개가 있습니다.', ref: 1 }, { role: 'space', say: '기사입니다.', ref: 1, card: { kind: 'news', mark: '응원봉 팝업' } }, { role: 'space', say: '지어낸 기사.', ref: 2 },
+    { role: 'space', say: '999개가 모였습니다.', ref: 0 }, { role: 'space', say: '공간은 넓습니다.', partner: true }, { role: 'space', say: '언제까지일까요.', card: { kind: 'when', until: '2030-01-01' } }, { role: 'close', say: '끝.' }] }
+  const got = fillPlan(plan, r, ''), blocks = got.plan.blocks as Record<string, never>[]
+  assert.equal(got.why, '')
+  assert.deepEqual(blocks.map(b => b.say), ['질문일까요?', '1,200여 개가 있습니다.', '기사입니다.', '언제까지일까요.', '끝.'])
+  assert.deepEqual(blocks[2].card, { kind: 'news', press: '시험일보', date: '2026.12.15', head: '하이브, 응원봉 팝업 용산서 연다', mark: '응원봉 팝업', url: 'https://www.news.kr/a?id=1' })
+  assert.equal(blocks[1].source, '출처 : 시험일보')
+  assert.deepEqual([(blocks[3].card as { until: string }).until, (got.plan.cover as { foot: string; number: null }).foot, (got.plan.cover as { number: null }).number], ['2026-12-27', '', null])
+  assert.match(fillPlan({ ...plan, title: '무려 777개' }, r, '').why, /777/)
+  assert.ok(syllableBudget(60) <= TWO_LIMIT)
+})
+
+test('공간 이름: 홈페이지에 공개된 협업 공간만 쓰고, 나머지는 멘트 · 이름표 · 커버에서 빠진다', () => {
+  const at = { venue: { name: '스테이지99 성수', address: '성동구 연무장길 1', area: '성수동' }, partner: '' }, r = checkResearch(answer(at), found, spaces, '')!
+  assert.deepEqual(hiddenNames(r), ['스테이지99'])
+  assert.doesNotMatch(researchText(r), /스테이지99/)
+  const plan = { ...raw(), blocks: [{ role: 'open', say: '질문일까요?' }, { role: 'brand', label: '스테이지99 성수', about: '1층', say: '성수동에 있습니다.' }, { role: 'space', say: '스테이지 99는 넓습니다.' }, { role: 'space', label: '꽃', say: '꽃입니다.' }, { role: 'close', say: '끝.' }], cover: { ...cover(), foot: '팝업 · 스테이지99', band: { photo: 0, lines: ['스테이지99', '가 봤다'] } } }
+  const got = fillPlan(plan, r, '스테이지99에서 함'), text = JSON.stringify(got.plan)
+  assert.equal(got.why, '')
+  assert.doesNotMatch(text, /스테이지/)
+  assert.deepEqual([(got.plan.blocks as { label: string }[])[1].label, (got.plan.cover as { foot: string }).foot], ['응원봉 팝업', '응원봉 팝업 · 성수동'])
+  assert.match(fillPlan({ ...plan, blocks: [{ role: 'brand', say: '스테이지99에 있습니다.' }] }, r, '').why, /협업 공간이 아닌/)
+  // 협업 공간이면 이름을 그대로 쓴다
+  assert.deepEqual(hiddenNames(checkResearch(answer(), found, spaces, '')), [])
+})
+
+test('맥: 새 모양을 다듬고 59초를 넘을 것 같으면 뒤쪽 아이템부터 뺀다', () => {
+  const plan = cleanTwo(raw(), clips)!
+  assert.deepEqual([plan.form, plan.title, plan.place, plan.outro], ['two', '응원봉 천 개가', '화면이 됐다고?', true])
+  assert.deepEqual(plan.blocks.map((b: { label: string; card?: { kind: string } }) => b.card?.kind ?? b.label), ['', '시험 사옥 1층', '비디오 월', 'when', ''], '날짜는 마지막 질문 앞으로')
+  assert.equal(plan.blocks[1].about, '용산구 한강대로 42')
+  assert.doesNotMatch(JSON.stringify(plan.blocks), /왓츠 아이템/)
+  assert.equal(wantsPoint(plan), false)
+  const long = cleanTwo(raw(Array.from({ length: 7 }, (_, i) => ({ role: 'space', label: `${i}번`, say: say(60), shots: [shot(7 + i % 5)] }))), clips)!
+  assert.ok(long.blocks.reduce((a: number, b: { say: string }) => a + syllables(b.say), 0) <= TWO_LIMIT)
+  assert.ok(long.blocks.some((b: { card?: unknown }) => b.card), '날짜 카드는 남는다')
+  assert.equal(cleanTwo({ ...raw(), place: '' }, clips), null)
+  assert.equal(cleanTwo({ ...raw(), blocks: raw().blocks.slice(1) }, clips), null)
+  assert.equal(cleanCard({ kind: 'when', until: '12월' }), undefined)
+  assert.equal(cleanCard({ kind: 'news', press: '시험일보', head: '제목', mark: '없는 말' })!.mark, undefined)
+})
+
+test('커버: 모양마다 문구가 다르고, 물건을 모르면 돋보기를 빼고, 고른 것만 바뀐다', () => {
+  const plan = cleanTwo(raw(), clips)!
+  assert.deepEqual(plan.covers.map((c: { style: string }) => c.style), ['ask', 'number', 'grid', 'lens', 'band', 'item'])
+  assert.equal(new Set(plan.covers.map((c: { name: string }) => c.name)).size, 6)
+  setRings(plan, plan.cover_photos, [{ photo: 0, x: 0.5, y: 0.6, w: 0.3, h: 0.2 }])
+  assert.deepEqual([plan.cover.style, plan.cover.photo.ring, plan.covers.some((c: { style: string }) => c.style === 'lens')], ['ask', { x: 0.5, y: 0.6, w: 0.3, h: 0.2 }, false])
+  const edited = { ...plan, cover: { ...plan.cover, name: '고친 줄' } } as ReelPlan, grid = pickCover(edited, 'grid')
+  assert.deepEqual([grid.cover.style, photosOf(grid.cover).length], ['grid', 4])
+  assert.equal(pickCover(grid, 'ask').cover.name, '고친 줄', '다른 것을 봤다 돌아와도 고친 문구가 남는다')
+  assert.equal(coversOf({ cover: plan.cover }).length, 1)
+  assert.equal(pickCover(edited, 'lens'), edited)
+  assert.ok(COVERS.length === 6)
+  // 사진 셋뿐이면 네 칸은 없다 · 숫자가 없으면 숫자 커버도 없다
+  const few = cleanTwo({ ...raw(), cover: { ...cover(), photos: cover().photos.slice(0, 3), number: null } }, clips)!
+  assert.deepEqual(few.covers.map((c: { style: string }) => c.style), ['ask', 'lens', 'band', 'item'])
+  const spec = toCover(grid, clips)
+  assert.deepEqual([spec.style, spec.photos.length, spec.photos[3].clip], ['grid', 4, '/a/4.mov'])
+  assert.equal(toCover(pickCover(grid, 'item'), clips).photos, undefined, '왓츠 아이템은 예전 그리기 그대로')
+  assert.deepEqual(parseRings('{"rings":[{"photo":0,"left":0,"top":0,"right":540,"bottom":960},{"photo":9,"left":0,"top":0,"right":100,"bottom":100},{"photo":1,"left":9,"top":9,"right":12,"bottom":12}]}', 2), [{ photo: 0, x: 0.5, y: 0.5, w: 1, h: 1 }])
+})
+
+test('고친 지시서: 새 칸이 남고, 촬영 파일 순서가 바뀌면 커버 사진도 따라간다', () => {
+  const plan = { ...cleanTwo(raw(), clips)!, clips: clips.map(c => c.name) }, same = tidy(plan, clips)!
+  assert.deepEqual([same.form, same.blocks[1].about, same.blocks[3].card.kind, same.covers.length], ['two', '용산구 한강대로 42', 'when', 6])
+  const turned = rematch(plan, [...clips].reverse(), (f: string) => f.split('/').pop()!)!
+  assert.deepEqual([turned.cover.photo.clip, turned.covers[2].more.map((p: { clip: number }) => p.clip)], [12, [11, 10, 9]])
+  const spec = toRender(plan, clips, null, { cover_frame: '/c.png', keep: true })
+  assert.deepEqual([spec.form, spec.cover_frame, spec.keep, spec.blocks[3].card.until], ['two', '/c.png', true, '2026-12-27'])
+})
+
+test('화면: 59초 확인 · 이름 · 커버까지 함께 보내기', () => {
+  const plan = { ...cleanTwo(raw(), clips)!, clips: clips.map(c => c.name) } as unknown as ReelPlan
+  assert.equal(planProblem(plan), null)
+  assert.ok(timeline(plan).total <= LIMIT)
+  assert.match(planProblem({ ...plan, blocks: [...plan.blocks.slice(0, 2), ...Array.from({ length: 9 }, () => ({ ...plan.blocks[2], say: say(80) })), plan.blocks[4]] })!.text, /59초/)
+  assert.match(planProblem({ ...plan, blocks: plan.blocks.map((b, i) => (i === 2 ? { ...b, card: { kind: 'number' as const, value: '' } } : b)) })!.text, /숫자를/)
+  assert.deepEqual(plan.blocks.map((_, i) => roleLabel(plan.blocks, i, true)), ['여는 질문', '시험 사옥 1층', '비디오 월', '기간', '마지막 질문'])
+  assert.equal(scriptOf(plan).cover.style, 'ask')
+  assert.match(scriptProblem(plan, { ...scriptOf(plan), cover: { ...scriptOf(plan).cover, name: '' } })!, /커버/)
+})
+
+test('맥 처리기: 자료를 먼저 찾고, 커버를 영상 앞에 넣고, 말투는 새 모양의 것으로', () => {
+  const read = (f: string) => readFileSync(new URL(`../tools/video-worker/${f}`, import.meta.url), 'utf8'), worker = read('worker.mjs')
+  assert.match(worker, /action: 'research'/); assert.match(worker, /action: 'rings'/); assert.match(worker, /cover_frame/)
+  assert.match(worker, /keep: !!given\?\.hand/, '멘트만 확인한 것은 59초에 맞추고, 장면까지 고친 것은 그대로')
+  assert.match(read('reel/voice_bridge.py'), /STORY_STYLE/)
+  assert.match(read('install.sh'), /BlackHanSans\.woff2/)
+})

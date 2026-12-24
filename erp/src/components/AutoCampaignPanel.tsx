@@ -17,7 +17,7 @@ import { CARD_SIZE, drawCardEnd, drawCardSlide, type CardLogo } from '../lib/car
 import { newGrowth, type GrowthItem, type GrowthSummary } from '../lib/growth'
 import { defaultMarketingCampaign, marketingTodayKST, type MarketingBrand, type MarketingCampaign } from '../lib/marketing'
 import { Link } from '../lib/router'
-import { VIDEO_SECONDS, VIDEO_TEMPLATES, folderLabel, videoInputProblem, workerState, type VideoSourceFolder, type VideoTemplate } from '../lib/videoEdits'
+import { VIDEO_SECONDS, VIDEO_TEMPLATES, folderLabel, secondsLabel, videoInputProblem, workerState, type VideoSourceFolder, type VideoTemplate } from '../lib/videoEdits'
 import { Button, Modal } from './ui'
 import './AutoCampaignPanel.css'
 
@@ -269,7 +269,7 @@ export function AutoCampaignPanel({ onCampaign }: { onCampaign?: (id: string) =>
                 </select>
               </label>
               <label><span>편집 방식</span><select value={reel.template} onChange={e => setReel(v => ({ ...v, template: e.target.value as VideoTemplate }))}>{VIDEO_TEMPLATES.map(t => <option key={t.key} value={t.key}>{t.label}</option>)}</select></label>
-              <label><span>길이</span><select value={reel.seconds} onChange={e => setReel(v => ({ ...v, seconds: Number(e.target.value) }))}>{VIDEO_SECONDS.map(n => <option key={n} value={n}>{n}초</option>)}</select></label>
+              <label><span>길이</span><select value={reel.seconds} onChange={e => setReel(v => ({ ...v, seconds: Number(e.target.value) }))}>{VIDEO_SECONDS.map(n => <option key={n} value={n}>{secondsLabel(n)}</option>)}</select></label>
               <small className="auto-camp-reel-help">{VIDEO_TEMPLATES.find(t => t.key === reel.template)!.help} {workerState(reel.seen) === 'on' ? '작업 처리기(맥)가 켜져 있어 몇 분 안에 편집을 시작합니다.' : '작업 처리기(맥)가 꺼져 있으면 켜질 때 편집합니다.'}</small>
             </div>
           ))}

@@ -10,7 +10,8 @@ plan.json: {place, title, clips:[경로], voice:[wav 또는 null], outro:true (�
   blocks[].hold 컷 길이를 적은 초 그대로 · texts:[{s,x,y,k}] 더 넣은 글 · quiet 효과음 끔 · shots[].sound 컷이 바뀔 때 효과음
 사람이 이야기하듯 목소리가 이끈다. 화면 글은 첫 제목 · 볼거리 이름 · 한 줄 자막 · 마지막 안내뿐이다.
 움직이는 그림은 여는 로고 (look.Intro) 와 물건을 짚는 마우스 포인터뿐이고, 배경음악 없이 로고 · 글 · 끝 화면 · 누르는 때에만 짧은 효과음이 난다 (cues).
-목소리가 없으면 읽는 속도로 길이를 잡는다."""
+목소리가 없으면 읽는 속도로 길이를 잡는다.
+form 이 'two' 면 질문으로 여는 새 모양이다 (two.py · 2026-12-24 부터 새 릴스는 모두 이것). cover_frame: 맨 앞 몇 프레임에 넣을 커버 그림."""
 import argparse
 import json
 import re
@@ -22,7 +23,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from . import look, pointer, sound, words
+from . import look, pointer, sound, two, words
 from .look import FPS, H, W
 from .shots import FFMPEG, FaceBlur, frames_of, probe
 
@@ -34,6 +35,8 @@ OPENING = 48           # 말이 없을 때 여는 로고가 머무는 프레임
 MELT = 10              # 끝 화면으로 넘어가는 프레임
 BEAT = 15              # 사람이 정한 컷의 가장 짧은 길이
 SNAP = 540, 960        # 누를 자리를 고를 화면의 크기
+COVER = 3              # 커버를 맨 앞에 보이는 프레임 (틱톡은 영상 속 한 장면만 커버로 쓸 수 있다)
+LIMIT = 59 * FPS       # 질문으로 여는 릴스의 가장 긴 길이 (2026-12-24 대표 '59초로 만들어')
 
 
 def split(total, wants, pin=0):
@@ -56,6 +59,19 @@ def held(size, wants):
     return cuts
 
 
+def shots_of(picks, cuts, at, durations, turn):
+    """컷마다 영상에서 가져올 자리와 속도"""
+    out = []
+    for n, (want, frames) in enumerate(zip(picks, cuts)):
+        length = durations[want['clip']]
+        speed = float(np.clip(length / (frames / FPS + .1), .6, 1))
+        begin = float(np.clip(want.get('start') or 0, 0, max(0, length - frames / FPS * speed - .05)))
+        out.append(dict(clip=want['clip'], start=begin, frames=frames, speed=speed, at=at, people=bool(want.get('people')), sound=want.get('sound'),
+                        focus=float(np.clip(want.get('focus', .5), 0, 1)), push=.04 if (turn + n) % 2 == 0 else -.04))
+        at += frames
+    return out
+
+
 def lines_at(rows, spot, start, end, y=400):
     """rows: [(글, 글꼴 만들기, 크기, 가장 작은 크기)]. 옮기거나 키운 자리(spot)를 따른다"""
     if spot.get('off'):
@@ -67,6 +83,8 @@ def lines_at(rows, spot, start, end, y=400):
 
 def timeline(plan, voices, durations):
     """멘트 · 컷 · 자막의 시작과 끝을 프레임으로 정한다"""
+    if plan.get('form') == 'two':
+        return two.timeline(plan, voices, durations, (split, held, shots_of))
     at, blocks, turn, last = 0, [], 0, len(plan['blocks']) - 1
     style = plan.get('look') or {}
     corner = look.Corner(style.get('logo'))
@@ -78,20 +96,13 @@ def timeline(plan, voices, durations):
         size = lead + round(seconds * FPS) + (20 if i == last else REST)
         turns = [t for (w, _), (_, t) in zip(spoken, spoken[1:]) if re.search(r'[.!?…]$', w)]
         picks = [s for s in block['shots'] if 0 <= s['clip'] < len(durations)]
-        shots, start = [], at
         wants = [max(.5, float(s.get('seconds') or 2)) for s in picks]
         cuts = held(size, wants) if block.get('hold') else split(size, wants, lead + round(turns[0] * FPS) if turns else 0)
         size = sum(cuts)
         put = {**style, **(block.get('put') or {})}
         spot, under = put.get('note') or {}, put.get('sub') or {}
-        for want, frames in zip(picks, cuts):
-            length = durations[want['clip']]
-            speed = float(np.clip(length / (frames / FPS + .1), .6, 1))
-            begin = float(np.clip(want.get('start') or 0, 0, max(0, length - frames / FPS * speed - .05)))
-            shots.append(dict(clip=want['clip'], start=begin, frames=frames, speed=speed, at=start, people=bool(want.get('people')), sound=want.get('sound'),
-                              focus=float(np.clip(want.get('focus', .5), 0, 1)), push=.04 if turn % 2 == 0 else -.04))
-            start += frames
-            turn += 1
+        shots = shots_of(picks, cuts, at, durations, turn)
+        turn += len(shots)
         end, said = at + size, at + lead + round(seconds * FPS)
         times = [(w, at + lead + round(t * FPS)) for w, t in spoken]
         parts = words.chunks(say) if spoken and not under.get('off') else []
@@ -144,15 +155,18 @@ def cues(blocks, total, mute=()):
 
 
 def picture(plan, blocks, total):
-    faces = FaceBlur() if any(s['people'] for b in blocks for s in b['shots']) else None
-    frame, corner = None, blocks[0]['intro'].to
-    for b in blocks:
+    faces, fresh = FaceBlur() if any(s['people'] for b in blocks for s in b['shots']) else None, plan.get('form') == 'two'
+    frame, corner = None, None if fresh else blocks[0]['intro'].to
+    for b, following in zip(blocks, [*blocks[1:], None]):
         for i, shot in enumerate(b['shots']):
             clean = frames_of(plan['clips'][shot['clip']], shot, faces)
             here = b['point'] and b['point']['shot'] == i
             for frame, k, spot in pointer.follow(clean, b['point']) if here else ((c, k, None) for k, c in enumerate(clean)):
-                pointer.draw(frame, k, spot, shot['frames'])
-                dress(frame, shot['at'] + k, b, corner)
+                if fresh:
+                    two.dress(frame, shot['at'] + k, b, following, plan)
+                else:
+                    pointer.draw(frame, k, spot, shot['frames'])
+                    dress(frame, shot['at'] + k, b, corner)
                 yield frame
     for k in range(total - blocks[-1]['end']):
         card, a = look.end_card(), min(1, (k + 1) / MELT)
@@ -195,9 +209,9 @@ def snaps(plan, folder):
     return out
 
 
-def prepare(plan):
+def prepare(plan, durations=None):
     voices = [sound.load(v, plan.get('voice_ready', False)) if v else None for v in (plan.get('voice') or [None] * len(plan['blocks']))]
-    return voices, *timeline(plan, voices, [probe(c) for c in plan['clips']])
+    return voices, *timeline(plan, voices, durations or [probe(c) for c in plan['clips']])
 
 
 def loudness(src, dst):
@@ -218,12 +232,36 @@ def spoken_track(voices, out):
     return spots
 
 
+def shorten(plan, voices, blocks, total, durations):
+    """59초를 넘으면 뒤쪽 아이템 장면부터 뺀다. 말을 빠르게 하지는 않는다. 사람이 고친 지시서(keep)는 그대로 둔다. 뺀 장면의 번호도 돌려준다"""
+    gone, keep = [], list(range(len(plan['blocks'])))
+    while plan.get('form') == 'two' and not plan.get('keep') and total > LIMIT:
+        free = [i for i, b in enumerate(plan['blocks']) if b['role'] == 'space' and not b.get('card')]
+        if not free or len(plan['blocks']) <= 4:
+            break
+        i = free[-1]
+        gone.append(keep.pop(i))
+        plan = {**plan, 'blocks': plan['blocks'][:i] + plan['blocks'][i + 1:]}
+        voices = voices[:i] + voices[i + 1:]
+        blocks, total = timeline(plan, voices, durations)
+    return plan, voices, blocks, total, sorted(gone)
+
+
+def covered(frames, file):
+    """맨 앞 COVER 프레임을 커버 그림으로"""
+    card = cv2.cvtColor(cv2.resize(cv2.imread(str(file)), (W, H), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2RGB)
+    for k, frame in enumerate(frames):
+        yield card if k < COVER else frame
+
+
 def make(plan, out, preview=None, voice=None):
-    voices, blocks, total = prepare(plan)
+    durations = [probe(c) for c in plan['clips']]
+    voices, blocks, total = prepare(plan, durations)
+    plan, voices, blocks, total, gone = shorten(plan, voices, blocks, total, durations)
     with tempfile.TemporaryDirectory() as tmp:
         raw, wav = Path(tmp) / 'raw.wav', Path(tmp) / 'mix.wav'
         said = [(b['voice_at'], v) for b, v in zip(blocks, voices) if v is not None]
-        sound.mix(raw, total, said, sound.effects(total, cues(blocks, total, (plan.get('look') or {}).get('mute') or ())))
+        sound.mix(raw, total, said, sound.effects(total, (two.cues if plan.get('form') == 'two' else cues)(blocks, total, (plan.get('look') or {}).get('mute') or ())))
         if said:
             loudness(raw, wav)
         else:
@@ -233,14 +271,15 @@ def make(plan, out, preview=None, voice=None):
                '-c:v', 'libx264', '-preset', 'medium', '-crf', '17', '-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
                '-vf', 'scale=out_color_matrix=bt709:out_range=tv', '-c:a', 'aac', '-b:a', '256k', '-t', f'{total / FPS:.3f}', '-movflags', '+faststart', str(out)]
         with sp.Popen(cmd, stdin=sp.PIPE) as proc:
-            for frame in picture(plan, blocks, total):
+            frames = picture(plan, blocks, total)
+            for frame in covered(frames, plan['cover_frame']) if plan.get('cover_frame') else frames:
                 proc.stdin.write(frame.tobytes())
             proc.stdin.close()
             if proc.wait():
                 raise RuntimeError('영상 저장에 실패했습니다.')
     if preview:
         sp.run([FFMPEG, '-v', 'error', '-y', '-i', str(out), '-vf', 'scale=720:1280', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '25', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', str(preview)], check=True, timeout=900)
-    return dict(heard=[b['heard'] for b in blocks], spots=spoken_track(voices, voice) if voice else None, seconds=round(total / FPS, 1), cuts=sum(len(b['shots']) for b in blocks), clips=len({s['clip'] for b in blocks for s in b['shots']}),
+    return dict(gone=gone, heard=[b['heard'] for b in blocks], spots=spoken_track(voices, voice) if voice else None, seconds=round(total / FPS, 1), cuts=sum(len(b['shots']) for b in blocks), clips=len({s['clip'] for b in blocks for s in b['shots']}),
                 voice=any(v is not None for v in voices), points=sum(b['point'] is not None for b in blocks), segments=[dict(clip=s['clip'] + 1, start=round(s['start'], 2), duration=round(s['frames'] / FPS, 2), caption=block.get('label', '') if j == 0 else '')
                                                                     for b, block in zip(blocks, plan['blocks']) for j, s in enumerate(b['shots'])])
 

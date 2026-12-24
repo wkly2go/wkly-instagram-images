@@ -72,3 +72,5 @@ html[data-theme="dark"] .ve-worker.on, html[data-theme="dark"] .ve-picked { back
 html[data-theme="dark"] .ve-worker.off, html[data-theme="dark"] .ve-worker.never { background: #2a2614; border-color: var(--line); color: var(--ink); }
 html[data-theme="dark"] .ve-job, html[data-theme="dark"] .ve-folders { background: #15291c; border-color: var(--line); color: var(--ink); }
 html[data-theme="dark"] .ve-folders button:hover { background: #1b3424; }
+.ve-src { margin: 4px 0 0; padding-left: 20px; }
+.ve-src a { color: var(--tx-key); }

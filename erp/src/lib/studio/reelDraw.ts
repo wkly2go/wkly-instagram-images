@@ -1,6 +1,8 @@
 // 릴스 편집 화면의 그림: 촬영 화면 위에 로고 · 글 · 포인터를 완성본(tools/video-worker/reel)과 같은 자리 · 크기로 얹는다
 //  - 흔들림 잡기 · 색 맞추기 · 얼굴 흐리기는 완성본에서만. 여기서는 자리와 때를 보는 것
 import { CLICK, FPS, H, LOGO, NOTE, noteHome, SUB, W, type BlockTime, type ItemId, type ReelPlan, type Spot, type Timing } from './reelEdit'
+import { dressTwo, isTwo } from './reelTwo'
+import { drawHook } from './reelCovers'
 
 const YELLOW = '#ffff00', WHITE = '#ffffff', BLACK = '#000000'
 const TITLE = "'Reel Title', 'Pretendard Studio', sans-serif", BODY = "'Reel Body', monospace", PLAIN = "'Reel Plain', sans-serif"
@@ -20,7 +22,7 @@ export function loadReelArt(): Promise<void> {
     const face = async (family: string, file: string, weight = 'normal') => { document.fonts.add(await new FontFace(family, `url(${file})`, { weight }).load()) }
     const image = async (src: string) => { const im = new Image(); im.src = src; await im.decode(); return im }
     const [lockup, cover] = await Promise.all([image('/studio/reel/lockup.webp'), image('/studio/reel/cover.webp'),
-      face('Reel Title', '/fonts/board/Pretendard-ExtraBold.woff2'), face('Reel Body', '/studio/reel/D2Coding-Bold.woff2'), face('Reel Plain', '/fonts/board/Pretendard-Regular.woff2', '400'), face('Reel Plain', '/fonts/board/Pretendard-Bold.woff2', '700')])
+      face('Reel Title', '/fonts/board/Pretendard-ExtraBold.woff2'), face('Reel Hook', '/studio/reel/BlackHanSans.woff2'), face('Reel Body', '/studio/reel/D2Coding-Bold.woff2'), face('Reel Plain', '/fonts/board/Pretendard-Regular.woff2', '400'), face('Reel Plain', '/fonts/board/Pretendard-Bold.woff2', '700')])
     art = { lockup, cover }
   })().catch(e => { ready = null; throw e })
 }
@@ -72,6 +74,8 @@ export function drawReel(x: Ctx, plan: ReelPlan, t: Timing, f: number, source: C
     const p = Math.min(1, (f - cut.at) / Math.max(1, cut.frames - 1)), s = p * p * (3 - 2 * p), z = 1 + Math.abs(cut.push) * (cut.push > 0 ? s : 1 - s), w = 1168 * z, h = 2076 * z
     x.drawImage(source, (W - w) / 2, (H - h) / 2, w, h)
   } else { x.fillStyle = '#8f95a1'; x.fillRect(0, 0, W, H) }
+
+  if (isTwo(plan)) return dressTwo(x, plan, t, n, f, (left, top, width) => mark(x, left, top, width))
 
   const pointing = time.click != null && b.point && cut.index === b.point.shot ? b.point : null
   // 완성본(make.py picture)처럼 포인터 위에 글자가 온다
@@ -129,8 +133,10 @@ function strip(x: Ctx, bottom: number, cell: number) {
 }
 function ending(x: Ctx) { x.fillStyle = YELLOW; x.fillRect(0, 0, W, H); x.drawImage(art.lockup, (W - art.lockup.width) / 2, (H - art.lockup.height) / 2) }
 
-/** '왓츠 아이템' 표지 (reel/cover.py 와 같은 자리 · 절반 크기로 그림) */
-export function drawCover(x: Ctx, c: ReelPlan['cover'], source: CanvasImageSource | null) {
+/** 표지. '왓츠 아이템' 은 reel/cover.py, 나머지 모양은 reel/hooks.py(reelCovers.ts) 와 같은 자리. photos: photosOf 와 같은 순서. 예전 모양의 지시서와 '왓츠 아이템' 은 첫 사진만 쓴다 */
+export function drawCover(x: Ctx, plan: ReelPlan, photos: (CanvasImageSource | null)[], c = plan.cover) {
+  const source = photos[0] ?? null
+  if (isTwo(plan) && c.style !== 'item') { drawHook(x, c, photos, (left, top, width) => mark(x, left, top, width)); return }
   if (source) x.drawImage(source, 0, 0, W, H); else { x.fillStyle = '#8f95a1'; x.fillRect(0, 0, W, H) }
   const g = x.createLinearGradient(0, 0, 0, H)
   for (const [y, v] of [[540, 0], [660, .13], [720, .25], [840, .41], [960, .53], [1080, .65], [1200, .76], [1380, .92], [1560, 1]]) g.addColorStop(y / 3840, `rgba(0,0,0,${1 - v})`)

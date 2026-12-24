@@ -1,7 +1,9 @@
 """'왓츠 아이템'(What's ITEM) 표지 — 공간 소개 릴스가 늘 쓰는 모양. 바뀌는 것은 사진과 글뿐이다.
   python -m reel.cover cover.json out.png [small.jpg]   (2160×3840 · 미리보기 720×1280)
 cover.json: {photo: 사진 경로 또는 {clip: 영상 경로, at: 초}, people: 방문객 얼굴 흐림,
-             name: 팝업 이름, tags: [눈여겨볼 것 여섯까지], lines: [한 줄 소개, 기간, 해시태그]}"""
+             name: 팝업 이름, tags: [눈여겨볼 것 여섯까지], lines: [한 줄 소개, 기간, 해시태그]}
+  style 이 있으면(item 말고) 질문으로 여는 릴스의 커버를 1080×1920 으로 그린다 (hooks.py). photos: [{clip, at, people, ring}]
+  python -m reel.cover photos.json out.jpg --strip     커버에 쓸 사진들을 540×960 으로 옆으로 이은 한 장. AI 에게 보일 out.0.jpg … 도 만든다(얼굴 늘 가림)"""
 import json
 import sys
 from functools import lru_cache
@@ -10,7 +12,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw
 
-from . import look
+from . import hooks, look
 from .look import BLACK, HERE, WHITE
 from .shots import FaceBlur, still
 
@@ -93,21 +95,39 @@ def draw(photo, name, tags=(), lines=()):
     return im
 
 
+def pick(photo, people, size=SIZE):
+    im = still(photo['clip'], photo.get('at') or 0, size) if isinstance(photo, dict) else np.asarray(Image.open(photo).convert('RGB'))
+    if people:
+        im = im.copy()
+        FaceBlur()(im, True)
+    return im
+
+
+def strip(spec, out):
+    shots = json.loads(open(spec, encoding='utf-8').read())['photos']
+    row = []
+    for n, p in enumerate(shots):
+        im = pick(p, p.get('people'), (look.W, look.H))
+        row.append(cv2.resize(im, (540, 960), interpolation=cv2.INTER_AREA))
+        safe = row[-1] if p.get('people') else cv2.resize(pick(p, True, (look.W, look.H)), (540, 960), interpolation=cv2.INTER_AREA)
+        Image.fromarray(safe).save(f'{out[:-4]}.{n}.jpg', quality=82)
+    Image.fromarray(np.hstack(row)).save(out, quality=84)
+
+
 def main(spec, out, small=None):
     job = json.loads(open(spec, encoding='utf-8').read())
-    photo = job['photo']
-    if isinstance(photo, dict):
-        photo = still(photo['clip'], photo.get('at') or 0, SIZE)
+    if job.get('style') not in (None, 'item'):
+        shots = job['photos']
+        im = Image.fromarray(hooks.draw(job['style'], [pick(p, p.get('people'), (look.W, look.H)) for p in shots], [p.get('ring') for p in shots], job))
     else:
-        photo = np.asarray(Image.open(photo).convert('RGB'))
-    if job.get('people'):
-        photo = photo.copy()
-        FaceBlur()(photo, True)
-    im = draw(photo, job['name'], job.get('tags') or [], job.get('lines') or [])
+        im = draw(pick(job['photo'], job.get('people')), job['name'], job.get('tags') or [], job.get('lines') or [])
     im.save(out)
     if small:
         im.resize((720, 1280), Image.Resampling.LANCZOS).save(small, quality=86)
 
 
 if __name__ == '__main__':
-    main(*sys.argv[1:4])
+    if sys.argv[3:4] == ['--strip']:
+        strip(*sys.argv[1:3])
+    else:
+        main(*sys.argv[1:4])

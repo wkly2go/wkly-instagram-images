@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { addBlock, addShot, canDrop, canMove, dropBlock, dropShot, fresh, moveBlock, moveShot, newShot, openPlan, planProblem, resetSpot, setBlock, setSay, setSeconds, setShot, setSpot, spotOf, spreadSpot, timeline, toRecord, type ReelPlan } from '../src/lib/studio/reelEdit.ts'
 import { reelBody, withReel } from '../src/lib/studio/templates.ts'
 
-type Case = { plan: ReelPlan; total: number; sounds: [number, string][]; blocks: { start: number; end: number; voice: number; click: number | null; note: [number, number] | null; leave: number | null; cuts: number[][]; says: [string, number, number][] }[] }
+type Case = { plan: ReelPlan; total: number; sounds: [number, string][]; blocks: { start: number; end: number; voice: number; click: number | null; note: [number, number] | null; leave: number | null; card?: number[] | null; ask?: number | null; stop?: number; cuts: number[][]; says: [string, number, number][] }[] }
 const cases = JSON.parse(readFileSync(new URL('./fixtures/reel-timeline.json', import.meta.url), 'utf8')) as Record<string, Case>
 const base = () => structuredClone({ ...cases.voiced.plan, clips: ['a', 'b', 'c', 'd', 'e', 'f'], cover: { name: '시험', tags: [], lines: [], photo: { clip: 1, start: 0, people: true } } }) as ReelPlan
 
@@ -15,6 +15,7 @@ for (const [name, c] of Object.entries(cases)) test(`시간표가 완성본과 �
   t.blocks.forEach((b, i) => {
     const w = c.blocks[i]
     assert.deepEqual([b.start, b.end, b.voice, b.click, b.note && [b.note.at, b.note.end], b.intro?.leave ?? null], [w.start, w.end, w.voice, w.click, w.note, w.leave], `${i + 1}번 장면`)
+    if (w.stop != null) assert.deepEqual([b.card ? [b.card.at, b.card.end, b.card.first, b.card.second] : null, b.ask, b.stop], [w.card, w.ask, w.stop], `${i + 1}번 장면의 움직이는 그림`)
     assert.deepEqual(b.cuts.map(x => [x.at, x.frames, x.push]), w.cuts.map(x => [x[0], x[1], x[4]]))
     b.cuts.forEach((x, n) => { assert.ok(Math.abs(x.start - w.cuts[n][2]) < 0.01); assert.ok(Math.abs(x.speed - w.cuts[n][3]) < 0.01) })
     assert.deepEqual(b.says.map(s => [s.s, s.at, s.end]), w.says)
