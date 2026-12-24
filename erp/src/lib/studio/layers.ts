@@ -3,13 +3,15 @@
 //  - 글 요소의 {{2}} · {{4:0}} · {{i0}} 는 장에 적은 글 칸(pages[장][2] · 4번 칸의 첫 줄 · info[0]). 그래서 입력 칸 · 표 · 템플릿 · 게시글이 그대로 이어짐
 import type { Field, StudioDoc } from './model'
 
-export type FontKey = 'noto' | 'pre' | 'mono' | 'jet'
+export type FontKey = 'noto' | 'pre' | 'mono' | 'jet' | 'deck' | 'serif'
 export interface Look {
   size: number; lh?: number; wt?: number; hotWt?: number; font?: FontKey; col?: string; hotCol?: string
   /** 강조한 말 뒤에 칠할 색 */ mark?: string
   sp?: number; align?: 'left' | 'center' | 'right'; justify?: boolean
   /** 이 높이를 넘으면 글자를 줄임 */ fit?: number; rows?: number; gap?: number; mid?: boolean
   /** 그림자 [색, 번짐] */ sh?: [string, number]
+  /** 글 뒤에 붙는 이름표 판 [색, 좌우 여백]. 높이는 줄 간격 */ chip?: [string, number]
+  /** 왼쪽 col 에서 오른쪽 col2 로 이어지는 색 */ col2?: string
 }
 export type ShapeKind = 'box' | 'oval' | 'tris' | 'check' | 'bubble' | 'fade' | 'glass'
 /** x · y · w · h 는 돌리기 전 바깥 테두리 (그림 단위 px) */
@@ -22,18 +24,25 @@ export interface Layer {
   k?: ShapeKind; fill?: string | null; fill2?: string | null; line?: number; ink?: string
   /** 세모 줄: 개수 · 간격 · 하나의 너비, 체크: 칸 크기, 말풍선: 꼬리 자리(0~1) · 위쪽인지 */ n?: number; step?: number; cell?: number; tip?: number; up?: boolean
   stops?: [number, string][]
+  /** 그늘을 왼쪽에서 오른쪽으로 */ side?: boolean
+  /** 사진의 흰 바탕을 뒤 색에 스며들게 (도면) */ mul?: boolean
   name?: string
 }
 export interface Box { x: number; y: number; w: number; h: number }
 
 export const FONTS: { key: FontKey; name: string }[] = [{ key: 'noto', name: '노토 산스' }, { key: 'pre', name: '프리텐다드' }, { key: 'mono', name: '스페이스 모노 (영문)' }, { key: 'jet', name: '제트브레인 모노 (영문)' }]
-export const WEIGHTS: Record<FontKey, number[]> = { noto: [500, 700, 900], pre: [400, 700, 800, 900], mono: [700], jet: [700] }
+/** 제안서에서 고를 수 있는 글꼴 */
+const DECK_FONTS: typeof FONTS = [{ key: 'deck', name: '프리텐다드' }, { key: 'serif', name: '오라니엔바움 (영문 제목)' }]
+export const fontsOf = (d: StudioDoc) => (d.size === 'a4' ? DECK_FONTS : FONTS)
+export const WEIGHTS: Record<FontKey, number[]> = { noto: [500, 700, 900], pre: [400, 700, 800, 900], mono: [700], jet: [700], deck: [300, 400, 600, 700], serif: [400] }
 /** 지금 인스타그램 디자인에 쓰는 색 */
 export const COLORS: [string, string][] = [['#000000', '검정'], ['#ffffff', '흰색'], ['#ffff00', '노랑'], ['#ccff00', '연두'], ['#ff3b9d', '분홍'], ['#1d44f2', '파랑'], ['#23833f', '초록'], ['#ff39b9', '진분홍'], ['#1a2c56', '남색'], ['#606060', '회색']]
 export const SIZES: { key: string; name: string; w: number; h: number }[] = [
   { key: 'feed', name: '피드 3:4', w: 1080, h: 1440 }, { key: 'feed45', name: '피드 4:5', w: 1080, h: 1350 }, { key: 'story', name: '스토리 · 릴스 표지 9:16', w: 1080, h: 1920 }, { key: 'square', name: '정사각형 1:1', w: 1080, h: 1080 },
 ]
-export const sizeOf = (d: StudioDoc) => SIZES.find(s => s.key === d.size) ?? SIZES[0]
+/** 제안서 한 장 (A4 가로 비율 · 2026-12-24 대표가 정한 크기) */
+const A4 = { key: 'a4', name: 'A4 가로', w: 1528, h: 1080 }
+export const sizeOf = (d: StudioDoc) => (d.size === 'a4' ? A4 : SIZES.find(s => s.key === d.size) ?? SIZES[0])
 export const freeOf = (d: StudioDoc, n: number): Layer[] | null => d.free?.[n] ?? null
 export const withFree = (d: StudioDoc, n: number, list: Layer[] | null): StudioDoc => {
   const free = d.pages.map((_, i) => (i === n ? list : d.free?.[i] ?? null))
@@ -73,6 +82,17 @@ export function fieldIn(l: Layer, n: number): { at: Field['at']; ln: number | nu
 }
 /** 이 장에 남아 있는 글 칸 ('2' 또는 'i0') */
 export const boundIn = (list: Layer[]) => new Set(list.flatMap(l => [...(l.s ?? '').matchAll(TOKEN)].map(m => m[2])))
+/** 직접 편집한 장에서 표에 줄을 더 적어 화면에 안 나오는 글 (줄마다 나뉜 요소는 처음 나눈 줄 수만큼만 있음) */
+export function hiddenLines(d: StudioDoc, n: number): string[] {
+  const all = (freeOf(d, n) ?? []).flatMap(l => [...(l.s ?? '').matchAll(TOKEN)]), out: string[] = []
+  for (const key of new Set(all.map(m => m[2]))) {
+    const mine = all.filter(m => m[2] === key), seen = new Set(mine.map(m => Number(m[3])))
+    if (mine.some(m => m[3] == null)) continue
+    // 하나라도 남아 있는 줄 다음에 더 적은 것만 (일부러 지운 줄은 빼고)
+    out.push(...linesOf(read(d, n, key)).slice(Math.max(...seen) + 1))
+  }
+  return out
+}
 export function typedOf(l: Layer, d: StudioDoc, n: number): string {
   const f = fieldIn(l, n)
   if (!f) return textOf(l, d, n)
@@ -177,13 +197,14 @@ export function refit(list: Layer[], from: { w: number; h: number }, to: { w: nu
 
 // ── 새 요소
 export const NEW = {
-  text: (W: number, H: number, big = false): Layer => ({ id: newId(), t: 'text', x: W / 2 - 400, y: H / 2 - 60, w: 800, h: big ? 120 : 60, s: big ? '제목을 적어 주세요' : '내용을 적어 주세요', look: { size: big ? 84 : 36, lh: big ? 110 : 54, wt: big ? 900 : 700, font: 'noto', col: '#000000', align: 'center' } }),
+  text: (W: number, H: number, big = false, font: FontKey = 'noto'): Layer => ({ id: newId(), t: 'text', x: W / 2 - 400, y: H / 2 - 60, w: 800, h: big ? 120 : 60, s: big ? '제목을 적어 주세요' : '내용을 적어 주세요', look: { size: big ? 84 : 36, lh: big ? 110 : 54, wt: big && font === 'noto' ? 900 : 700, font, col: '#000000', align: 'center' } }),
   photo: (slot: string, W: number, H: number, ratio = 0.8): Layer => { const w = Math.min(640, H * 0.6 / ratio); return { id: newId(), t: 'photo', slot, x: round((W - w) / 2), y: round((H - w * ratio) / 2), w: round(w), h: round(w * ratio) } },
   shape: (k: ShapeKind, W: number, H: number): Layer => ({ id: newId(), t: 'shape', k, x: W / 2 - 200, y: H / 2 - (k === 'tris' || k === 'check' ? 20 : 100), w: 400, h: k === 'tris' ? 30 : k === 'check' ? 28 : 200, fill: k === 'tris' ? '#000000' : k === 'check' ? '#ffff00' : '#ffffff', ...(k === 'check' ? { fill2: '#000000', cell: 14 } : k === 'tris' ? { n: 10, step: 41, cell: 28 } : { line: 6, ink: '#000000' }), ...(k === 'bubble' ? { tip: 0.5, up: false } : {}) }),
-  art: (name: string, w: number, h: number, W: number, H: number): Layer => ({ id: newId(), t: 'art', name, x: round((W - w) / 2), y: round((H - h) / 2), w, h, fill: name === 'logo' || name.startsWith('weekly') ? '#000000' : undefined }),
+  art: (name: string, w: number, h: number, W: number, H: number): Layer => ({ id: newId(), t: 'art', name, x: round((W - w) / 2), y: round((H - h) / 2), w, h, fill: name === 'logo' || name.startsWith('arterior') || name.startsWith('weekly') ? '#000000' : undefined }),
 }
-const ART: Record<string, string> = { logo: '더위클리 로고', interview: 'INTERVIEW 글자', venue: 'VENUE 글자', trend: 'TREND 글자', weekly: 'THE WEEKLY 글자', 'weekly-tour': 'THE WEEKLY 글자 (순례)', cursor: '마우스 화살표', dots: '장 표시', map: '지도', pins: '지도 이름표', bars: '혼잡도 그래프', arrow: '화살표' }
+const ART: Record<string, string> = { logo: '더위클리 로고', interview: 'INTERVIEW 글자', venue: 'VENUE 글자', trend: 'TREND 글자', weekly: 'THE WEEKLY 글자', 'weekly-tour': 'THE WEEKLY 글자 (순례)', cursor: '마우스 화살표', dots: '장 표시', map: '지도', pins: '지도 이름표', bars: '혼잡도 그래프', arrow: '화살표', arterior: '아트리어 로고', 'arterior-wkly': '아트리어 · 더위클리 로고' }
 export const ART_ADD = ['logo', 'interview', 'venue', 'trend', 'weekly', 'cursor']
+export const DECK_ART = ['arterior', 'arterior-wkly', 'logo']
 const SHAPE: Record<ShapeKind, string> = { box: '네모', oval: '동그라미', tris: '세모 줄', check: '체크 띠', bubble: '말풍선', fade: '그늘', glass: '흐린 유리판' }
 export const SHAPE_ADD: ShapeKind[] = ['box', 'oval', 'bubble', 'tris', 'check', 'glass']
 export const shapeName = (k: ShapeKind) => SHAPE[k]

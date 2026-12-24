@@ -2,17 +2,17 @@
 //  - 그림은 완성본과 같은 코드(PageCanvas)가 그리고, 여기서는 그 위에 고른 테 · 손잡이 · 맞춤선만 얹음
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { layersOf } from '../../lib/studio/classic'
-import { FAMILY, loadClassic, textHeight } from '../../lib/studio/brush'
+import { FAMILY, textHeight } from '../../lib/studio/brush'
 import { around, cloned, hit, moved, resized, sizeOf, snap, textOf, typedOf, withFree, withGroup, type Box, type Handle, type Layer } from '../../lib/studio/layers'
 import { classicPreview } from '../../lib/studio/classicModel'
 import type { SeriesKey, StudioDoc } from '../../lib/studio/model'
-import type { Pictures } from '../../lib/studio/pictures'
+import { loadArt, type Pictures } from '../../lib/studio/pictures'
 import { PageCanvas } from './PageCanvas'
 
 /** 이 장의 요소. 글꼴을 받기 전에는 자리를 알 수 없어 빈 목록 */
 export function useLayers(series: SeriesKey, doc: StudioDoc, page: number): Layer[] {
-  const [ready, setReady] = useState(false)
-  useEffect(() => { let live = true; loadClassic().then(() => { if (live) setReady(true) }).catch(() => undefined); return () => { live = false } }, [])
+  const [ready, setReady] = useState(false), set = !!doc.classic && (doc.size === 'a4' ? 'deck' : 'feed')
+  useEffect(() => { let live = true; loadArt(doc).then(() => { if (live) setReady(true) }).catch(() => undefined); return () => { live = false } }, [set]) // eslint-disable-line react-hooks/exhaustive-deps
   return useMemo(() => (ready && doc.classic && doc.pages[page] ? layersOf(series, doc, page) : []), [ready, series, doc, page])
 }
 /** 글 상자의 높이를 글에 맞춘 자리 */
@@ -146,7 +146,7 @@ export function CanvasEdit({ series, doc, pics, page, layers, picked, onPick, on
   const text = typing ? now.find(l => l.id === typing) : undefined, side: Handle[] = !free || typing ? [] : mine.length > 1 ? ['nw', 'ne', 'sw', 'se'] : one!.t === 'text' ? ['nw', 'ne', 'sw', 'se', 'w', 'e'] : ['nw', 'ne', 'sw', 'se', 'n', 's', 'w', 'e']
   return (
     <div className="ce" style={{ aspectRatio: `${W} / ${H}`, maxWidth: `calc(min(76vh, 760px) * ${W / H})` }}>
-      <PageCanvas series={series} doc={shown} pics={pics} page={page} width={Math.min(1080, Math.max(720, Math.round(W * k * Math.min(2, window.devicePixelRatio || 1))))} wait={draft ? 0 : 30} label={label} skip={typing ?? undefined} />
+      <PageCanvas series={series} doc={shown} pics={pics} page={page} width={Math.min(W, Math.max(720, Math.round(W * k * Math.min(2, window.devicePixelRatio || 1))))} wait={draft ? 0 : 30} label={label} skip={typing ?? undefined} />
       <div ref={at} className={`ce-top${onPoint ? ' point' : ''}`} tabIndex={0} role="application" aria-label={`${label}. 요소를 누르면 고르고, 끌면 옮기고, 두 번 누르면 글을 고칩니다`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel} onKeyDown={keys}>
         {outline && !typing && <div className={`ce-pick${free ? '' : ' lock'}`} style={{ left: outline.x * k, top: outline.y * k, width: outline.w * k, height: outline.h * k, transform: outline.r ? `rotate(${outline.r}deg)` : undefined }}>
           {side.map(h => <i key={h} className={`ce-dot ${h}`} style={{ left: `${HANDLES[h][0] * 100}%`, top: `${HANDLES[h][1] * 100}%` }} onPointerDown={e => { e.stopPropagation(); at.current!.focus({ preventScroll: true }); begin(e, 'size', picked, h) }} />)}

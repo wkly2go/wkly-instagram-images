@@ -4,7 +4,7 @@ import { AlignCenter, AlignCenterHorizontal, AlignCenterVertical, AlignLeft, Ali
 import { friendlyError } from '../../lib/api'
 import { useApp } from '../../lib/app'
 import { art, textHeight } from '../../lib/studio/brush'
-import { around, ART_ADD, artName, cloned, COLORS, FONTS, layerName, moved, NEW, newId, patch, reorder, SHAPE_ADD, shapeName, sizeOf, typedOf, WEIGHTS, type Layer, type Look, type ShapeKind } from '../../lib/studio/layers'
+import { around, ART_ADD, artName, cloned, COLORS, DECK_ART, fontsOf, layerName, moved, NEW, newId, patch, reorder, SHAPE_ADD, shapeName, sizeOf, typedOf, WEIGHTS, type Layer, type Look, type ShapeKind } from '../../lib/studio/layers'
 import type { StudioDoc, StudioPhoto } from '../../lib/studio/model'
 import { PHOTO_ACCEPT } from '../../lib/studio/pictures'
 import { Button } from '../ui'
@@ -72,8 +72,8 @@ export function LayerPanel({ doc, names, page, layers, picked, busy, onChange, o
       {one?.t === 'text' && <label>글<textarea ref={area} className="input" rows={3} maxLength={900} value={typedOf(one, doc, page)} onChange={e => onType(one.id, e.target.value)} /></label>}
       {look && <>
         <div className="ce-row">
-          <label>글꼴<select className="select" value={look.font ?? 'noto'} onChange={e => { const font = e.target.value as Look['font'], has = WEIGHTS[font!]; style({ font, wt: has.includes(look.wt ?? 700) ? look.wt : has.at(-1), hotWt: undefined }) }}>{FONTS.map(f => <option key={f.key} value={f.key}>{f.name}</option>)}</select></label>
-          <label>굵기<select className="select" value={look.wt ?? 700} onChange={e => style({ wt: Number(e.target.value) })}>{WEIGHTS[look.font ?? 'noto'].map(w => <option key={w} value={w}>{{ 400: '얇게', 500: '보통', 700: '굵게', 800: '더 굵게', 900: '가장 굵게' }[w]}</option>)}</select></label>
+          <label>글꼴<select className="select" value={look.font ?? 'noto'} onChange={e => { const font = e.target.value as Look['font'], has = WEIGHTS[font!]; style({ font, wt: has.includes(look.wt ?? 700) ? look.wt : has.at(-1), hotWt: undefined }) }}>{fontsOf(doc).map(f => <option key={f.key} value={f.key}>{f.name}</option>)}</select></label>
+          <label>굵기<select className="select" value={look.wt ?? 700} onChange={e => style({ wt: Number(e.target.value) })}>{WEIGHTS[look.font ?? 'noto'].map(w => <option key={w} value={w}>{{ 300: '더 얇게', 600: '조금 굵게', 400: '얇게', 500: '보통', 700: '굵게', 800: '더 굵게', 900: '가장 굵게' }[w]}</option>)}</select></label>
         </div>
         <div className="ce-row three">
           <Num label="크기" value={look.size} min={8} max={400} onChange={v => style({ size: v, lh: (look.lh ?? look.size * 1.45) / look.size * v, fit: undefined }, 'size')} />
@@ -110,7 +110,7 @@ export function LayerPanel({ doc, names, page, layers, picked, busy, onChange, o
 
 /** 넣기: 글 · 사진 · 도형 · 로고 */
 export function AddBar({ doc, busy, layers, onAdd, onPhotos, onLibrary }: { doc: StudioDoc; busy: boolean; layers: Layer[]; onAdd: (l: Layer) => void; onPhotos: (f: File) => void; onLibrary: () => void }) {
-  const { w: W, h: H } = sizeOf(doc)
+  const { w: W, h: H } = sizeOf(doc), deck = doc.size === 'a4', font = deck ? 'deck' : 'noto'
   const [open, setOpen] = useState(false), box = useRef<HTMLSpanElement>(null)
   useEffect(() => {
     if (!open) return
@@ -121,14 +121,14 @@ export function AddBar({ doc, busy, layers, onAdd, onPhotos, onLibrary }: { doc:
   const add = (l: Layer) => { setOpen(false); onAdd(l) }, off = busy || !layers.length
   return (
     <div className="ce-add" role="toolbar" aria-label="넣기">
-      <Button kind="outline" size="sm" disabled={off} onClick={() => add(NEW.text(W, H, true))}><Type size={13} /> 제목</Button>
-      <Button kind="outline" size="sm" disabled={off} onClick={() => add(NEW.text(W, H))}><Type size={13} /> 글</Button>
+      <Button kind="outline" size="sm" disabled={off} onClick={() => add(NEW.text(W, H, true, font))}><Type size={13} /> 제목</Button>
+      <Button kind="outline" size="sm" disabled={off} onClick={() => add(NEW.text(W, H, false, font))}><Type size={13} /> 글</Button>
       <label className="btn btn-outline btn-sm st-pick"><ImagePlus size={13} /> 사진<input type="file" accept={PHOTO_ACCEPT} disabled={off} aria-label="사진 넣기" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onPhotos(f) }} /></label>
       <Button kind="outline" size="sm" disabled={off} onClick={onLibrary}><Images size={13} /> 사진함</Button>
       <span className="ce-menu" ref={box}><Button kind="outline" size="sm" disabled={off} aria-expanded={open} onClick={() => setOpen(!open)}><Shapes size={13} /> 도형 · 로고</Button>
         {open && <div>
           {SHAPE_ADD.map((k: ShapeKind) => <button key={k} type="button" onClick={() => add(NEW.shape(k, W, H))}>{shapeName(k)}</button>)}
-          {ART_ADD.map(n => <button key={n} type="button" onClick={() => { const im = art[n], w = n === 'logo' ? 300 : Math.min(im.width, 500); add(NEW.art(n, w, n === 'logo' ? w * 60.415 / 190 : w * im.height / im.width, W, H)) }}>{artName(n)}</button>)}
+          {(deck ? DECK_ART : ART_ADD).map(n => <button key={n} type="button" onClick={() => { const im = art[n], w = n === 'logo' ? 300 : Math.min(im.width, 500); add(NEW.art(n, w, n === 'logo' ? w * 60.415 / 190 : w * im.height / im.width, W, H)) }}>{artName(n)}</button>)}
         </div>}
       </span>
     </div>

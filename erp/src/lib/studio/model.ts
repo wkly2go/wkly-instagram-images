@@ -4,7 +4,7 @@
 import { NEW, type Layer } from './layers.ts'
 import { classicCaption, classicDoc, classicFields, classicName, classicPages, classicSlotName, classicSlots, classicTitle, KINDS, pinsOf, type ClassicKey } from './classicModel.ts'
 
-export type SeriesKey = 'interview' | 'tour' | 'brand' | 'items' | 'venue' | 'trend' | 'free'
+export type SeriesKey = 'interview' | 'tour' | 'brand' | 'items' | 'venue' | 'trend' | 'free' | 'proposal'
 export type Adjust = [zoom: number, x: number, y: number]
 export interface StudioDoc {
   /** 지금 인스타그램에 올라가는 디자인(classicModel.ts). 없으면 확정 전 새 디자인 */
@@ -53,7 +53,12 @@ export const SERIES: { key: SeriesKey; name: string; form: '캐러셀' | '릴스
 /** 지금 인스타그램 디자인으로 만드는 네 가지 — 팀원 모두 씀 */
 export const CLASSIC = SERIES.filter((s): s is typeof s & { key: ClassicKey } => s.key in KINDS).map(s => ({ ...s, pages: classicPages(s.key) }))
 export const usable = (d: StudioDoc) => DESIGN_OPEN || !!d.classic
-export const seriesOf = (k: SeriesKey) => SERIES.find(s => s.key === k)!
+/** 제안서 (2026-12-24) — 인스타그램에 올리는 것이 아니라 PDF 로 받음. 주별 목록 · 검수 · 게시 · 광고에 넣지 않으려고 SERIES 와 따로 둠 */
+const PROPOSAL: (typeof SERIES)[number] = { key: 'proposal', name: '제안서', form: '캐러셀', pages: 21 }
+export const PROPOSALS = '/review?m=proposal'
+export const seriesOf = (k: SeriesKey) => (k === 'proposal' ? PROPOSAL : SERIES.find(s => s.key === k)!)
+/** 한 콘텐츠에 넣을 수 있는 장 수 */
+export const maxPages = (k: SeriesKey) => (k === 'proposal' ? 40 : 20)
 export const isReel = (k: SeriesKey) => seriesOf(k).form === '릴스'
 /** 릴스 장면이 바뀌는 때 (1/30초) — 맥 편집실과 같은 길이: 13초 · 19초 */
 export const CUTS: Partial<Record<SeriesKey, number[]>> = { brand: [0, 45, 105, 180, 255, 330, 390], items: [0, 45, 103, 161, 219, 277, 335, 393, 451, 510, 570] }
@@ -98,7 +103,7 @@ export function emptyDoc(key: SeriesKey, now = new Date(), classic = false): Stu
   return doc
 }
 
-export interface Field { label: string; at: ['pages' | 'body', number, number] | ['info', number]; value: string; long: boolean; head?: string; need: boolean; options?: string[]; max?: number }
+export interface Field { label: string; at: ['pages' | 'body', number, number] | ['info', number]; value: string; long: boolean; head?: string; need: boolean; options?: string[]; max?: number; hint?: string }
 const L = {
   interview: [['인터뷰 대상', '분류', '한 줄 주제', '도입 문구'], ['제목', '기간', '도입 문구'], ...Array<string[]>(3).fill(['질문', '핵심 문장', '답변 요약']), ['대상', '마무리 질문', '저장 안내', '계정']],
   brand: [['브랜드명', '지역', '시즌 또는 기간'], ...Array<string[]>(4).fill(['장면 제목', '설명 또는 주소']), ['마무리 문구', '계정 또는 링크']],
@@ -208,4 +213,4 @@ export function missing(key: SeriesKey, d: StudioDoc): { page: number; text: str
   if (hasLead(key, d) && d.caption == null && !d.lead.trim()) out.push({ page: -1, text: '게시글 첫 문장' })
   return out
 }
-export const defaultTitle = (key: SeriesKey, d: StudioDoc) => `${seriesOf(key).name} ${(d.classic ? classicTitle(key, d) : key === 'venue' ? d.info![0] : key === 'trend' ? d.pages[0][5] : key === 'tour' && d.schedule ? d.pages[0][5].replace(' 기준', '') : d.pages[0][2]) || '새 콘텐츠'}`.slice(0, 80)
+export const defaultTitle = (key: SeriesKey, d: StudioDoc) => key === 'proposal' ? (classicTitle(key, d) || '새 제안서').slice(0, 80) : `${seriesOf(key).name} ${(d.classic ? classicTitle(key, d) : key === 'venue' ? d.info![0] : key === 'trend' ? d.pages[0][5] : key === 'tour' && d.schedule ? d.pages[0][5].replace(' 기준', '') : d.pages[0][2]) || '새 콘텐츠'}`.slice(0, 80)

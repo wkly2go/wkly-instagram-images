@@ -5,6 +5,7 @@ import type { SeriesKey, StudioDoc } from './model'
 import { art, box, bubble, checker, drawLayers, fade, glass, INK, LIME, logo, no, PAPER, part, PARTS, photo, PINK, plate, record, save, say, stamp, together, tri, tris, using, wideOf, x, YELLOW } from './brush.ts'
 import { classicFields, classicPreview, classicSlots, HOURS, LEVELS, MAP, pinsOf } from './classicModel.ts'
 import { boundIn, freeOf, refit, sizeOf, type Layer, type Look } from './layers.ts'
+import { proposal } from './proposal.ts'
 export { loadClassic } from './brush.ts'
 
 const W = 1080, H = 1440
@@ -362,7 +363,9 @@ function trend(d: StudioDoc, n: number) {
   box(32, 1375.6, 1016, 32.4, INK); checker(32, 1375.6, 1016, 14.2, YELLOW, INK)
 }
 
-const DRAW: Partial<Record<SeriesKey, (d: StudioDoc, n: number) => unknown>> = { interview, venue, tour, trend, free: () => box(0, 0, W, H, PAPER) }
+const DRAW: Partial<Record<SeriesKey, (d: StudioDoc, n: number) => unknown>> = { interview, venue, tour, trend, free: () => box(0, 0, W, H, PAPER), proposal }
+/** 그림 코드가 쓰는 화면 크기. 제안서만 1528 × 1080 */
+const baseOf = (key: SeriesKey, d: StudioDoc) => (key === 'proposal' ? sizeOf(d) : { w: W, h: H })
 
 /** 이 장을 요소로 나눔: 직접 편집한 장이면 적어 둔 것, 아니면 지금 디자인을 받아 적은 것. 글은 장의 글 칸과 이어 둠 */
 const seen = new WeakMap<StudioDoc, (Layer[] | undefined)[]>()
@@ -385,28 +388,29 @@ export function layersOf(key: SeriesKey, doc: StudioDoc, n: number): Layer[] {
     if (!s.includes('\u0001')) return l.t === 'text' ? { ...l, s: l.s!.replace(new RegExp(`${no(n + 1)} / (${no(count)}|${no(count - 1)})$`), (_, t: string) => `{{p}} / ${t === no(count) ? '{{t}}' : '{{t1}}'}`) } : l
     // 여러 줄 칸이 통째로 들어간 글은 칸 하나로
     return { ...l, s: s.replace(/(\u0001[aA]i?\d+):0\u0002(?:\n\u0001[aA]i?\d+:\d+\u0002)+/gi, '$1\u0002').replace(MARK, link) }
-  }), { w: W, h: H }, sizeOf(doc))
+  }), baseOf(key, doc), sizeOf(doc))
   // 비워 둔 칸(없으면 비움)의 글도 자리를 남겨 둠 — 직접 편집한 뒤에 적어도 나오게
   const has = boundIn(out), blank = classicFields(key, { ...full, free: undefined }, n).filter(f => !f.options && !f.value.trim())
   if (blank.length) {
     const all: StudioDoc = { ...full, info: [...(full.info ?? [])], pages: full.pages.map(p => [...p]) }
     for (const f of blank) if (f.at[0] === 'info') all.info![f.at[1]] = `\u0001ai${f.at[1]}\u0002`; else all.pages[n][f.at[2]] = `\u0001a${f.at[2]}\u0002`
     const more = record(() => DRAW[key]!(all, n)).map(l => ({ ...l, id: `b${l.id}`, g: undefined, s: l.s?.replace(MARK, link) }))
-    out.push(...refit(more.filter(l => l.t === 'text' && [...boundIn([l])].some(k => !has.has(k))), { w: W, h: H }, sizeOf(doc)))
+    out.push(...refit(more.filter(l => l.t === 'text' && [...boundIn([l])].some(k => !has.has(k))), baseOf(key, doc), sizeOf(doc)))
   }
   kept[n] = out
   seen.set(doc, kept)
   return out
 }
 
-/** 한 장 그리기. preview 면 빈 칸에 칸 이름을 보여 줌 · skip 은 그리지 않을 요소(글을 고치는 동안) */
-export function drawClassic(key: SeriesKey, doc: StudioDoc, page: number, photos: Pictures, preview: boolean, skip?: string): HTMLCanvasElement {
+/** 한 장 그리기. preview 면 빈 칸에 칸 이름을 보여 줌 · skip 은 그리지 않을 요소(글을 고치는 동안) · scale 은 완성본을 더 촘촘하게(제안서 PDF) */
+export function drawClassic(key: SeriesKey, doc: StudioDoc, page: number, photos: Pictures, preview: boolean, skip?: string, scale = 1): HTMLCanvasElement {
   const c = document.createElement('canvas'), { w, h } = sizeOf(doc), d = preview ? classicPreview(key, doc) : doc
-  c.width = w; c.height = h
+  c.width = w * scale; c.height = h * scale
   const ctx = c.getContext('2d', { alpha: false })!
   ctx.imageSmoothingQuality = 'high'
+  ctx.scale(scale, scale)
   ctx.fillStyle = PAPER; ctx.fillRect(0, 0, w, h)
-  const own = freeOf(doc, page) ?? (skip || h !== H ? layersOf(key, doc, page) : null)
+  const own = freeOf(doc, page) ?? (skip || h !== baseOf(key, doc).h ? layersOf(key, doc, page) : null)
   using(ctx, photos, doc.adjust, () => { if (own) drawLayers(own, d, page, skip); else DRAW[key]!(d, page) })
   return c
 }
