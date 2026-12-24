@@ -147,11 +147,11 @@ export const REEL_SYSTEM = `너는 더위클리(팝업스토어 매거진) 릴�
 - grid: 사진 네 칸에서 고르게 하는 질문. lines 두 줄(각 3~8자, 예: '이 중에' / '내 응원봉은?').
 - lens: 돋보기로 한 물건을 들여다보는 질문. photo 는 photos 의 번호, lines 두 줄(각 3~8자, 예: '자세히 보면' / '화면이 아니다?').
 - band: 질문이 아니라 사실을 말하는 두 줄. photo 는 photos 의 번호, lines 두 줄(각 4~10자, 예: '응원봉으로' / '화면을 만들었다').
-- item: What's 표지. name 은 팝업 이름(10자 이내, 예: '듀오마트 서울'), lines 는 두 줄: 무엇이 재미있는지 한 줄 문구(8~16자, 예: '듀오링고 세계관이 편의점에!') / 브랜드 이름(12자 이내, 예: '듀오링고 코리아'). 고르지 않으면 이 커버를 쓴다.
+- item: What's 표지. name 은 브랜드명(10자 이내, 예: '듀오링고'. 팝업 이름에 브랜드가 없으면 팝업 이름), lines 는 슬로건 한 줄: 무엇이 재미있는지(8~16자, 예: '듀오링고 세계관이 편의점에!'). 고르지 않으면 이 커버를 쓴다.
 
 요청한 사람이 목소리를 빼 달라고 하면 voice 를 false 로. note 는 고른 이유 한 줄.
 다른 말 없이 JSON 하나만 출력:
-{"title":"","place":"","voice":true,"blocks":[{"role":"open","label":"","about":"","card":null,"ref":0,"partner":false,"asked":false,"say":"","read":"","shots":[{"clip":1,"start":0.0,"seconds":2,"people":false}]}],"cover":{"photos":[{"clip":1,"start":0.0,"people":false}],"foot":"","ask":{"lines":["",""],"badge":[]},"number":{"value":"","unit":"","lines":["",""]},"grid":{"lines":["",""]},"lens":{"photo":0,"lines":["",""]},"band":{"photo":0,"lines":["",""]},"item":{"name":"","lines":["",""]}},"note":""}`
+{"title":"","place":"","voice":true,"blocks":[{"role":"open","label":"","about":"","card":null,"ref":0,"partner":false,"asked":false,"say":"","read":"","shots":[{"clip":1,"start":0.0,"seconds":2,"people":false}]}],"cover":{"photos":[{"clip":1,"start":0.0,"people":false}],"foot":"","ask":{"lines":["",""],"badge":[]},"number":{"value":"","unit":"","lines":["",""]},"grid":{"lines":["",""]},"lens":{"photo":0,"lines":["",""]},"band":{"photo":0,"lines":["",""]},"item":{"name":"","lines":[""]}},"note":""}`
 
 /** 목표 길이에 들어갈 대사의 글자 수. 1초에 6.2자, 로고 · 쉬는 시간 · 끝 화면 4초 */
 export const syllableBudget = (seconds: number) => Math.round((Math.min(59, seconds) - 4) * 6.1)

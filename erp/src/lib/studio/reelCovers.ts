@@ -1,6 +1,6 @@
 // 질문으로 여는 릴스의 커버 여러 장 (2026-12-24 대표 '커버는 다양하게 만들어서 선택할 수 있게해')
 //  - tools/video-worker/reel/hooks.py 와 같은 그림 · 같은 자리 — 한쪽을 고치면 함께 고칠 것
-//  - 글 칸은 모양이 달라도 같다: name 첫 줄 · lines[0] 둘째 줄 · lines[1] 맨 아래 한 줄 · tags 숫자와 단위 (item '왓츠 루트' 는 name 이름 · lines[0] 한 줄 문구 · lines[1] 브랜드)
+//  - 글 칸은 모양이 달라도 같다: name 첫 줄 · lines[0] 둘째 줄 · lines[1] 맨 아래 한 줄 · tags 숫자와 단위 (item '왓츠 루트' 는 name 브랜드명 · lines[0] 슬로건)
 import { clip, H, round, W, type CoverPhoto, type CoverStyle, type ReelCover, type ReelPlan, type Ring } from './reelEdit.ts'
 import { at, big, BLACK, fitted, han, head, middle, plate, soft, WHITE, YELLOW, type Ctx } from './reelTwo.ts'
 
