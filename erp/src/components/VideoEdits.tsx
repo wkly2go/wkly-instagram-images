@@ -5,10 +5,11 @@
 // 2026-12-23 대표 '시작멘트 · 브랜드 소개 · 공간소개 · 마지막멘트' → 순서를 고정하고, 만들기 전에 멘트를 보고 고친다 (끌 수 있음)
 // 2026-12-24 대표 '2안만 사용해' → 질문으로 여는 59초 릴스(form 'two')로만 만들고, 커버는 여러 장 가운데 고른다 (studio/CoverPicker.tsx). 예전 '왓츠 아이템' 요청은 그대로 열리고 고칠 수 있음
 import { useEffect, useMemo, useState } from 'react'
-import { Clapperboard, Download, RefreshCw, RotateCcw, SquarePen, Trash2, X } from 'lucide-react'
+import { Clapperboard, Download, RefreshCw, RotateCcw, Send, SquarePen, Trash2, X } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
 import { dateTimeLabel } from '../lib/date'
 import { VIDEO_SECONDS, VIDEO_TEMPLATES, folderLabel, failHelp, folderMismatch, roleLabel, scriptOf, scriptProblem, scriptSeconds, secondsLabel, videoInputProblem, videoMadeLine, workerState, type VideoCover, type VideoEditInput, type VideoEditJob, type VideoPlan, type VideoSourceFolder } from '../lib/videoEditsApi'
+import { isReviewer, type ReviewRoles } from '../lib/contentReview'
 import { canRemoveVideo } from '../lib/studio/trash'
 import { canRemoveTemplate, reelBody, withReel, type ReelTemplate } from '../lib/studio/templates'
 import { useRouter } from '../lib/router'
@@ -154,9 +155,17 @@ export function VideoEdits() {
 }
 
 function JobRow({ job, open, mine, onToggle, onAgain, onRemove, onCancel }: { job: VideoEditJob; open: boolean; mine: boolean; onToggle: () => void; onAgain: () => void; onRemove?: () => void; onCancel: () => void }) {
-  const { api, bump, toast } = useApp()
+  const { api, me, bump, toast } = useApp()
   const { navigate } = useRouter()
   const [opening, setOpening] = useState(false)
+  // 배포하기(2026-12-24 대표): 파일을 옮기지 않고 완성본이 바로 검수 · 게시 화면으로 이어진다
+  const roles = useAsync(() => (open && job.status === '완료' ? api.reviewRoles() : Promise.resolve(null)), [api, open, job.status], null as ReviewRoles | null).data
+  const reviewer = !!roles && isReviewer(me, roles)
+  const [sending, setSending] = useState(false)
+  const publish = async () => {
+    setSending(true)
+    try { const id = await api.reelToReview(job.id); bump(); navigate(`/review?id=${id}${reviewer ? '&pub=1' : ''}`); if (!reviewer) toast('검수를 부탁했습니다. 승인되면 알림이 옵니다.') } catch (e) { toast(e instanceof Error ? e.message : '열지 못했습니다.'); setSending(false) }
+  }
   /** 완성본은 그대로 두고 복사한 요청을 연다 */
   const onScreen = async () => {
     if (job.status === '멘트 확인') { navigate(`/review?m=video&reel=${job.id}`); return }
@@ -205,6 +214,7 @@ function JobRow({ job, open, mine, onToggle, onAgain, onRemove, onCancel }: { jo
           {!!job.plan?.unread?.length && <p className="ve-error">드라이브에서 내려받지 못해 빠진 영상 {job.plan.unread.length}개: {job.plan.unread.join(', ')}</p>}
         </>}
         <div className="ve-actions">
+          {job.status === '완료' && job.result_path && <Button kind="primary" size="sm" disabled={sending} onClick={() => void publish()}><Send size={13} /> {sending ? '여는 중' : reviewer ? '배포하기' : '검수 올리기'}</Button>}
           {screen && <Button kind="outline" size="sm" disabled={opening} onClick={() => void onScreen()}><SquarePen size={13} /> 화면에서 고치기</Button>}
           {job.status === '완료' && url && <a className="btn btn-outline btn-sm" href={url} download={`${job.title}.mp4`}><Download size={13} /> 미리보기 내려받기</a>}
           {(job.status === '완료' || job.status === '실패' || job.status === '취소') && <Button kind="outline" size="sm" onClick={onAgain}><RotateCcw size={13} /> {job.status === '완료' ? '고쳐서 다시 요청' : '다시 요청'}</Button>}

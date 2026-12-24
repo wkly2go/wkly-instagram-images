@@ -7,6 +7,7 @@ import { createDemoGovApi } from './govApi'
 import { createDemoAcctApi } from './acctApi'
 import { createDemoCollabApi } from './collabApi'
 import { createDemoContentReviewApi } from './contentReviewApi'
+import { createDemoReelPublishApi } from './reelPublishApi'
 import { createDemoStudioApi } from './studio/studioApi'
 import { createDemoTrashApi } from './studio/trashApi'
 import { createDemoTemplateApi } from './studio/templateApi'
@@ -740,6 +741,7 @@ export function createDemoApi(): Api {
   }
   const withCanDecide = (a: Approval): Approval => ({ ...a, can_decide: isAdmin() || (!!me && a.approver_id === me) })
 
+  const reviews = createDemoContentReviewApi(() => ({ id: requireMe(), role: meProfile()?.role ?? 'member' }), () => store.profiles)
   return {
     ...createDemoSalesApi(meProfile),
     ...createDemoSalesStrategyApi(),
@@ -748,7 +750,8 @@ export function createDemoApi(): Api {
     ...createDemoGovApi(),
     ...createDemoAcctApi(),
     ...createDemoCollabApi(),
-    ...createDemoContentReviewApi(() => ({ id: requireMe(), role: meProfile()?.role ?? 'member' }), () => store.profiles),
+    ...reviews,
+    ...createDemoReelPublishApi(async () => 'demo-reel', (id, url) => reviews.postedReview(id, url)),
     ...createDemoStudioApi(() => ({ id: requireMe(), role: meProfile()?.role ?? 'member' })),
     ...createDemoTrashApi(),
     ...createDemoTemplateApi(() => requireMe()),

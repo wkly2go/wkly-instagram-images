@@ -1,7 +1,7 @@
 // 콘텐츠 제작실 /review (2026-12-22 대표 '편집실을 인트라넷에 만드는걸로 해' · '컨텐츠 제작실에서 광고 집행까지') — 제작 → 검수 → 게시 → 광고 한 화면
 // 제작은 components/studio/StudioMake · 광고는 components/studio/ContentAds, 검수와 게시는 이 파일.
 // 왼쪽에서 고르고 오른쪽에서 결정. 완성본은 드라이브 '올리기' 폴더에 넣으면 저절로 올라오고(review-sync), 급하면 여기에 바로 끌어다 놓음.
-// 승인 단추는 검수자에게만 보이고 서버도 다시 확인한다. 게시는 사람이 앱에서 하고 여기에는 주소만 남김.
+// 승인 단추는 검수자에게만 보이고 서버도 다시 확인한다. 릴스는 검수자가 '배포하기'로 바로 올리고(2026-12-24), 나머지는 사람이 앱에서 올린 뒤 주소만 남김.
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, Copy, Download, ExternalLink, Film, FolderOpen, Images, Megaphone, Pencil, RefreshCw, Trash2, Upload, X } from 'lucide-react'
 import { ask } from '../components/Ask'
@@ -10,11 +10,12 @@ import { Avatar, Badge, Button, Empty, Linkify, ViewTabs, type Tone } from '../c
 import { friendlyError } from '../lib/api'
 import { useAction, useApp, useAsync } from '../lib/app'
 import { copyText } from '../lib/board'
-import { canDecide, clock, driveFileUrl, driveFolderUrl, filesLabel, filesOf, isVideo, REVIEW_KINDS, REVIEW_TABS, spotLabel, uploadProblem, type Review as Item, type ReviewFile, type ReviewKind, type ReviewNote, type ReviewRoles, type ReviewStatus } from '../lib/contentReview'
+import { canDecide, clock, driveFileUrl, driveFolderUrl, filesLabel, filesOf, isReviewer, isVideo, REVIEW_KINDS, REVIEW_TABS, spotLabel, uploadProblem, type Review as Item, type ReviewFile, type ReviewKind, type ReviewNote, type ReviewRoles, type ReviewStatus } from '../lib/contentReview'
 import { relativeLabel } from '../lib/date'
 import { useRouter } from '../lib/router'
 import { ContentAds } from '../components/studio/ContentAds'
 import { StudioTrash } from '../components/studio/StudioTrash'
+import { ReelPublish } from '../components/studio/ReelPublish'
 import { InterviewPost } from '../components/studio/InterviewPost'
 import '../components/studio/Studio.css'
 import '../components/studio/Interview.css'
@@ -116,7 +117,7 @@ export default function Review() {
 
 function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles: ReviewRoles; onBack: () => void; onUpload: () => void; onMoved: (s: '승인' | '수정 요청' | '게시함') => void }) {
   const { api, me, profiles, toast } = useApp()
-  const { navigate } = useRouter()
+  const { navigate, query } = useRouter()
   const { run, busy } = useAction()
   // 제작 탭에서 만든 것이면 거기서 바로 이어 고침
   const made = useAsync(() => api.studioOfReview(item.id), [api, item.id], null as string | null).data
@@ -157,6 +158,8 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
     const t = file && isVideo(file) && spot ? Math.round(sec * 10) / 10 : null
     if (await run(() => api.noteReview(item.id, version, body, spot && file ? file.id : null, t), '의견을 남겼습니다.')) setBody('')
   }
+  // 영상 하나짜리 릴스는 검수자가 여기서 바로 세 채널에 올린다
+  const canPublish = now && isReviewer(me, roles) && item.kind === '릴스' && files.length === 1 && isVideo(files[0]) && (item.status !== '검수 대기' || may)
   const save = async (f: ReviewFile) => {
     try {
       const a = document.createElement('a')
@@ -255,15 +258,18 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
               </div>
             </form>
           </section>
+          {canPublish && item.status === '검수 대기' && query.get('pub') === '1' && <section><h3>배포</h3><ReelPublish key={item.id} item={item} start onPosted={() => onMoved('게시함')} /></section>}
           {(item.status === '승인' || item.status === '게시함') && now && (
             <section>
               <h3>게시</h3>
-              {item.status === '승인' && all.length > 0 && <p className="rv-sub rv-how">{item.kind === '홈페이지' ? '사진을 받고 글을 옮겨 홈페이지에 올린 뒤, 게시물 주소를 적어 주세요.' : '파일을 받고 게시 문구를 복사해 인스타그램에 올린 뒤, 게시물 주소를 적어 주세요.'}</p>}
+              {canPublish && <ReelPublish key={item.id} item={item} start={query.get('pub') === '1'} onPosted={() => onMoved('게시함')} />}
+              {canPublish && item.status === '승인' && <p className="rv-sub rv-how">직접 올렸으면 게시물 주소만 적어 주세요.</p>}
+              {!canPublish && item.status === '승인' && all.length > 0 && <p className="rv-sub rv-how">{item.kind === '홈페이지' ? '사진을 받고 글을 옮겨 홈페이지에 올린 뒤, 게시물 주소를 적어 주세요.' : '파일을 받고 게시 문구를 복사해 인스타그램에 올린 뒤, 게시물 주소를 적어 주세요.'}</p>}
               {item.status === '승인' && homeDoc && <InterviewPost doc={homeDoc} />}
               {all.length > 0 && <Button kind="outline" size="sm" disabled={packing} onClick={() => void takeAll()}><Download size={13} /> {packing ? '준비하는 중' : all.length > 1 ? `파일 ${all.length}개 모두 받기` : '파일 받기'}</Button>}
               <div className="rv-post">
                 <input className="input" type="url" inputMode="url" value={url} placeholder="게시물 주소 (https://)" aria-label="게시물 주소" onChange={e => setUrl(e.target.value)} />
-                <Button kind={item.status === '승인' ? 'primary' : 'outline'} disabled={busy || (item.status === '게시함' && url.trim() === (item.posted_url ?? ''))} onClick={() => void posted()}>{item.status === '승인' ? '게시했어요' : '주소 저장'}</Button>
+                <Button kind={item.status === '승인' && !canPublish ? 'primary' : 'outline'} disabled={busy || (item.status === '게시함' && url.trim() === (item.posted_url ?? ''))} onClick={() => void posted()}>{item.status === '승인' ? '게시했어요' : '주소 저장'}</Button>
               </div>
               {item.posted_url && <a className="rv-link" href={item.posted_url} target="_blank" rel="noreferrer"><ExternalLink size={13} /> 게시물 열기</a>}
             </section>

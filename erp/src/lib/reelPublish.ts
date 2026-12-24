@@ -1,0 +1,74 @@
+// 제작실 '배포하기' (2026-12-24 대표 '이트라넷에 배포하기 버튼도 만들어') — 채널마다 올릴 글. 화면(ReelPublish)과 서버 함수(reel-publish)가 같이 쓴다
+export type Service = 'instagram' | 'youtube' | 'tiktok'
+export type PostStatus = '준비' | '올리는 중' | '예약' | '올림' | '실패' | '확인 필요'
+export interface ReelPost { id: string; review_id: string; version: number; service: Service; account: string; status: PostStatus; url: string | null; error: string | null; due_at: string | null; created_at: string }
+export interface Channel { service: Service; id: string; name: string; problem?: string; /** 오늘 한도를 다 써서 예약되는 시각 (ISO) */ at?: string }
+
+export const SERVICES: Service[] = ['instagram', 'youtube', 'tiktok']
+export const SERVICE_NAME: Record<Service, string> = { instagram: '인스타그램', youtube: '유튜브 쇼츠', tiktok: '틱톡' }
+/** 한 번에 보낼 수 있는 파일 크기 (Buffer) */
+export const PUBLISH_MAX = 100 * 1024 * 1024
+/** 해시태그 수: 유튜브는 3개까지, 나머지는 5개까지 */
+const TAGS: Record<Service, number> = { instagram: 5, youtube: 3, tiktok: 5 }
+const LIMIT: Record<Service, number> = { instagram: 2200, youtube: 5000, tiktok: 2200 }
+const TAG = /#[^\s#]+/g
+
+const squash = (s: string) => s.replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim()
+
+/** 채널에 올라갈 글 그대로: 해시태그는 맨 뒤로 모아 채널마다 정해 둔 수만 남긴다 */
+export function bodyFor(service: Service, caption: string): string {
+  const tags = [...new Set(caption.match(TAG) ?? [])].slice(0, TAGS[service])
+  const text = squash(caption.replace(TAG, ''))
+  return [text, tags.join(' ')].filter(Boolean).join('\n\n')
+}
+
+/** 올리기 전에 막을 것 (없으면 null) */
+export function publishProblem(caption: string, title: string, services: Service[]): string | null {
+  if (!services.length) return '올릴 채널을 하나 이상 골라 주세요.'
+  if (!caption.replace(TAG, '').trim()) return '게시 글을 적어 주세요.'
+  const long = services.find(s => [...bodyFor(s, caption)].length > LIMIT[s])
+  if (long) return `${SERVICE_NAME[long]} 글은 ${LIMIT[long].toLocaleString()}자까지입니다.`
+  if (services.includes('youtube')) {
+    if (!title.trim()) return '유튜브 제목을 적어 주세요.'
+    if ([...title.trim()].length > 100) return '유튜브 제목은 100자까지입니다.'
+    if (/[<>]/.test(title + caption)) return '유튜브 글에는 < 와 > 를 쓸 수 없습니다.'
+  }
+  return null
+}
+
+interface PlanLike {
+  title?: string; title_caption?: string; place?: string
+  blocks?: { role?: string; label?: string; about?: string; say?: string; card?: { kind: string; open?: string; until?: string; hours?: string; book?: string }; facts?: [string, string][] }[]
+  cover?: { name?: string }; covers?: { style?: string; name?: string }[]
+}
+const day = (d?: string) => (d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? `${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일` : '')
+
+/** 지시서에서 게시 글과 유튜브 제목을 뽑는다. 사람이 이미 확인한 멘트와 이름만 쓰고 새 말을 지어내지 않는다 */
+export function draftPost(plan: PlanLike | null | undefined, title: string): { caption: string; title: string } {
+  const blocks = plan?.blocks ?? [], of = (role: string) => blocks.find(b => b.role === role)
+  const brand = of('brand'), close = of('close'), when = blocks.find(b => b.card?.kind === 'when')?.card
+  const name = (plan?.covers?.find(c => c.style === 'item')?.name || plan?.cover?.name || title).trim()
+  const dates = [day(when?.open), when?.until ? `${day(when.until)}까지` : ''].filter(Boolean).join('부터 ')
+  const items = blocks.filter(b => b.role === 'space' && !b.card && b.label).map(b => b.label)
+  const rows = [
+    [of('open')?.say, [brand?.label, brand?.about].filter(Boolean).join(', ')].filter(Boolean).join('\n'),
+    [dates && `기간: ${dates}`, when?.hours && `운영: ${when.hours}`, when?.book && `방문: ${when.book}`, ...(close?.facts ?? []).filter(f => f[1]).map(f => `${f[0]}: ${f[1]}`), items.length > 0 && `볼거리: ${items.join(', ')}`].filter(Boolean).join('\n'),
+    close?.say ?? '',
+    [...new Set([name, '팝업스토어', '더위클리', '팝업추천', '주말나들이'].map(t => `#${t.replace(/[^0-9A-Za-z가-힣_]/g, '')}`).filter(t => t.length > 1))].join(' '),
+  ]
+  const ask = [plan?.title ?? plan?.title_caption, plan?.place].filter(Boolean).join(' ')
+  return { caption: squash(rows.filter(Boolean).join('\n\n')), title: [ask, name].filter(Boolean).filter((t, i, a) => !i || !a[0].includes(t)).join(' | ').slice(0, 100) || title.slice(0, 100) }
+}
+
+/** 채널마다 가장 나중 기록 */
+export const lastPosts = (posts: ReelPost[]) => SERVICES.flatMap(s => posts.filter(p => p.service === s).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 1))
+/** 결과를 기다리는 것. 예약은 그 시각이 지나야 결과를 받아 온다 */
+export const busyPost = (p: ReelPost, now = Date.now()) => p.status === '준비' || p.status === '올리는 중' || (p.status === '예약' && !!p.due_at && Date.parse(p.due_at) <= now)
+
+/** 하루 한도를 넘을 때 볼 시각: 다음 날부터 이레 동안 한국 시간 낮 12시 */
+export const laterSlots = (now: Date) => Array.from({ length: 7 }, (_, i) => {
+  const kst = new Date(now.getTime() + 9 * 3600_000 + (i + 1) * 86_400_000).toISOString().slice(0, 10)
+  return new Date(`${kst}T12:00:00+09:00`).toISOString()
+})
+/** '12월 25일 12:00' (한국 시간) */
+export const slotText = (iso: string) => { const k = new Date(Date.parse(iso) + 9 * 3600_000).toISOString(); return `${Number(k.slice(5, 7))}월 ${Number(k.slice(8, 10))}일 ${k.slice(11, 16)}` }
