@@ -10,7 +10,7 @@
 //    (대표 지시 'ai들은 모두 클로드 콘솔에' — 맥의 Claude Code 개인 로그인을 쓰지 않는다). 사용량은 ai_usage_log 에 적고 월 한도 · 크레딧 · 하루 횟수를 지킨다.
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4'
-import { checkClips, checkSnaps, clipLine, creditOpen, DAILY_PLAN_LIMIT, parsePlan, parsePoints, PLAN_MAX_TOKENS, PLAN_MODEL, planRequest, POINT_MAX_TOKENS, POINT_SYSTEM, snapLine } from './plan.ts'
+import { checkClips, checkSnaps, clipLine, creditOpen, DAILY_PLAN_LIMIT, ITEM_MAX_TOKENS, parsePlan, parsePoints, PLAN_MAX_TOKENS, PLAN_MODEL, planRequest, POINT_MAX_TOKENS, POINT_SYSTEM, snapLine } from './plan.ts'
 import { checkResearch, fillPlan, ITEM_SYSTEM, parseRings, parseSpans, readSpaces, REEL_SYSTEM, RESEARCH_MAX_TOKENS, RESEARCH_SEARCHES, RESEARCH_SYSTEM, researchRequest, researchText, RING_SYSTEM, SPACES_URL, syllableBudget, type Found, type Research, type Space } from './reel.ts'
 
 const json = (body: unknown, status = 200) =>
@@ -122,7 +122,7 @@ async function makeSpans(admin: SupabaseClient, jobId: string, rawClips: unknown
   const stop = await closed(admin, 'video-point', '아이템이 보이는 장면을 확인하지 못했습니다.')
   if (stop) return json({ spans: null, reason: stop })
   try {
-    const { text, end } = await ask(admin, 'video-point', ITEM_SYSTEM, POINT_MAX_TOKENS, views.flatMap((v, i) => [{ type: 'text', text: `사진 ${i}: ${v.name} · 왼쪽 위부터 오른쪽으로, 윗줄 다음 아랫줄 · 각 칸 시각(초): ${v.times.join(', ')}` }, photo(v.image)] as Content))
+    const { text, end } = await ask(admin, 'video-point', ITEM_SYSTEM, ITEM_MAX_TOKENS, views.flatMap((v, i) => [{ type: 'text', text: `사진 ${i}: ${v.name} · 왼쪽 위부터 오른쪽으로, 윗줄 다음 아랫줄 · 각 칸 시각(초): ${v.times.join(', ')}` }, photo(v.image)] as Content))
     const spans = parseSpans(text, views.length)
     if (spans) return json({ spans })
     console.error('아이템 장면을 읽지 못함', jobId, end)

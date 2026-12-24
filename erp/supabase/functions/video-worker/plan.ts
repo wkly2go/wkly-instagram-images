@@ -41,6 +41,8 @@ const isJpeg = (v: unknown): v is string => typeof v === 'string' && v.startsWit
 
 /** 포인터 자리 답의 길이 한도 */
 export const POINT_MAX_TOKENS = 4_000
+/** 아이템 장면 · 얼굴 조각 답의 길이 한도 (사진이 스무 장을 넘기도 해서 4,000 에서 잘린 적이 있음) */
+export const ITEM_MAX_TOKENS = 12_000
 /** 자리를 물을 때 보내는 화면의 크기 (reel/make.py SNAP 과 같게) */
 const SNAP_W = 540, SNAP_H = 960
 

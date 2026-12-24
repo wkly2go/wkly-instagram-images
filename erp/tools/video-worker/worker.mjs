@@ -147,6 +147,16 @@ async function coverPhotos(job, plan, clips, tmp, fresh) {
   }
 }
 
+/** 장면 · 얼굴 사진을 묻는다. 답을 읽지 못하면 한 번만 더 */
+async function askItems(job, clips, what) {
+  for (let n = 1; ; n++) {
+    const got = await post({ token: TOKEN, job_id: job.id, action: 'items', clips }, what)
+    if (got.spans) return got.spans
+    if (n === 2) throw new Error(got.reason)
+    log(`${what} 다시 묻기:`, got.reason)
+  }
+}
+
 /** 아이템 멘트가 말하는 물건이 정말 보이는 때, 지나가는 방문객 얼굴이 없는 때를 서버의 AI 에게 다시 확인한다 (2026-12-24 시험 편에서 다른 물건과 옆얼굴이 보임). 못 해도 처음 고른 장면으로 만든다 */
 async function checkShots(job, plan, clips, tmp) {
   const views = shotViews(plan, clips)
@@ -157,11 +167,9 @@ async function checkShots(job, plan, clips, tmp) {
       const { file, times } = await contactSheet(clips[v.clip - 1], i, tmp, { from: v.from, to: v.to, width: 288, name: 'item' })
       list.push({ name: v.name, duration: clips[v.clip - 1].duration, times, image: (await fs.readFile(file)).toString('base64') })
     }
-    const got = await post({ token: TOKEN, job_id: job.id, action: 'items', clips: list }, '장면 확인')
-    if (!got.spans) throw new Error(got.reason)
-    const gone = setSpans(plan, views, got.spans, clips)
+    const gone = setSpans(plan, views, await askItems(job, list, '장면 확인'), clips)
     return gone.length ? `영상에서 또렷이 보이지 않아 뺀 아이템: ${gone.join(', ')}.` : ''
-  } catch (e) { log('장면 확인 실패:', e.message); return '' }
+  } catch (e) { log('장면 확인 실패:', e.message); return '멘트가 말하는 물건이 장면에 보이는지 다시 확인하지 못했습니다. 완성본에서 한번 봐 주세요.' }
 }
 
 /** 지나가는 방문객 얼굴이 남았는지, 이 맥의 얼굴 찾기로 걸러 조각만 서버의 AI 에게 묻는다. 인쇄된 얼굴 · 화면 속 얼굴 · 꽃과 옷은 가리지 않는다 (2026-12-24 시험 편에서 멀리 앉은 사람을 놓침) */
@@ -174,10 +182,8 @@ async function checkFaces(job, plan, clips, tmp) {
     const found = JSON.parse(out.trim().split('\n').pop())
     if (!found.length) return ''
     const list = await Promise.all(found.map(async f => ({ name: `조각: 얼굴처럼 보이는 곳 ${f.count}칸`, duration: 1, times: [], image: (await fs.readFile(f.file)).toString('base64') })))
-    const got = await post({ token: TOKEN, job_id: job.id, action: 'items', clips: list }, '얼굴 확인')
-    if (!got.spans) throw new Error(got.reason)
     let more = 0
-    for (const s of got.spans) { const f = found[s.view]; if (shots[f.shot].settle(f.spots, s.real?.length ? s.real : s.people ? f.spots.map((_, i) => i + 1) : [])) more++ }
+    for (const s of await askItems(job, list, '얼굴 확인')) { const f = found[s.view]; if (shots[f.shot].settle(f.spots, s.real?.length ? s.real : s.people ? f.spots.map((_, i) => i + 1) : [])) more++ }
     log(`얼굴 확인: ${found.length}컷 가운데 ${more}컷을 더 가림`)
     return ''
   } catch (e) { log('얼굴 확인 실패:', e.message); return '지나가는 방문객 얼굴이 남았는지 다시 확인하지 못했습니다. 완성본에서 한번 봐 주세요.' }
