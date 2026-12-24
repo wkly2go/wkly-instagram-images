@@ -17,10 +17,9 @@ HELLO = '더위클리 왓츠 아이템!'
 OPEN_STYLE = ("A friendly young woman warmly greeting a friend and introducing today's place. Natural everyday conversation, light smile, "
               'relaxed and even intonation, clear pronunciation, not acting, not exaggerated.')
 OPEN_TEMPERATURE = .7
-# 질문으로 여는 릴스(form 'two' · 2026-12-24): 뉴스를 풀어 주는 진행자. 견본에서 고른 말투
-STORY_STYLE = ('이십 대 후반 여자 진행자. 밝고 또렷한 목소리로 재미있는 뉴스를 친구에게 풀어 설명하듯 조금 빠르게 말한다. '
-               '처음부터 끝까지 같은 높이와 같은 음색, 같은 빠르기를 지킨다. 문장 사이를 길게 쉬지 않고, 과장하거나 처지지 않는다.')
-STORY_TEMPERATURE = .6
+# 질문으로 여는 릴스(form 'two' · 2026-12-24 대표 '나레이션을 좀더 경쾌하게'): 차분한 진행자 말투(한국어 지시 · .6)는 평평하게 들려 밝고 통통 튀는 말투로
+STORY_STYLE = STYLE + ' The same voice and the same pace in every sentence.'
+STORY_TEMPERATURE = TEMPERATURE
 SPEED, PITCH, DULL, SHRILL = 6.2, 280, 245, 320   # 바라는 빠르기(1초에 글자 수) · 목소리 높이(Hz) · 이보다 낮으면 처지게 들려 다시 읽는다 · 이보다 높으면 혼자 튄다
 LONG, SHORT = .3, .22   # 이보다 긴 쉼은 이만큼으로 줄인다(초)
 
@@ -163,10 +162,10 @@ def tones(x, rate):
 # ── 처음부터 끝까지 한 목소리로 (form 'two' · 2026-12-24 대표 '목소리가 갑자기 변하는데 일정하게 만들어')
 #  문장마다 가장 밝은 녹음을 골랐더니 이어지는 자리에서 높이와 음색이 달라졌다. 전체를 한 번에 이어 읽어도 문장마다 229~316Hz 로 흔들렸다.
 #  그래서 여러 벌을 읽어 기준 목소리(높이와 음색)를 정하고, 문장마다 거기에 가장 가까운 것을 고른 뒤, 남은 차이만 음색을 둔 채 조금 옮긴다(settle).
-STORY_SPEED = 6.6   # 1초에 글자 수. 같은 날 대표 '아주 조금 빠르게 진행해' (6.2 → 6.6)
+STORY_SPEED = 6.9   # 1초에 글자 수. 같은 날 대표 '아주 조금 빠르게 진행해' (6.2 → 6.6) · '좀더 경쾌하게' (→ 6.9)
 GOOD = .86          # 이보다 발음이 안 맞는 녹음은 쓰지 않는다
 FAR = 3.5           # 기준 목소리와 이보다 다르면 다시 읽는다
-BRIGHT = (255, 285)  # 기준 목소리의 높이(Hz). 처지지도 튀지도 않는 데
+BRIGHT = (275, 305)  # 기준 목소리의 높이(Hz). 처지지도 튀지도 않는 데
 
 
 def timbre(x, rate):

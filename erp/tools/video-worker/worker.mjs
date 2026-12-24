@@ -260,8 +260,9 @@ async function roomFor(files) {
 }
 
 const VOICES = path.join(DIR, 'voices')
-/** 말투가 다른 모양끼리는 같은 문장이라도 녹음을 나눠 둔다 */
-const voiceAt = (b, form) => path.join(VOICES, `${createHash('sha256').update((form ? `${form}|` : '') + voiceKey(b)).digest('hex').slice(0, 24)}.wav`)
+/** 말투가 다른 모양끼리는 같은 문장이라도 녹음을 나눠 둔다. TONE 은 말투(voice_cut.py STORY_STYLE)를 바꿀 때 함께 바꾼다 — 안 바꾸면 앞 말투의 녹음이 그대로 나온다 */
+const TONE = 'bright'
+const voiceAt = (b, form) => path.join(VOICES, `${createHash('sha256').update((form ? `${form}|${TONE}|` : '') + voiceKey(b)).digest('hex').slice(0, 24)}.wav`)
 
 /** 대사를 문장마다 녹음한다. 사람이 고쳐 다시 만드는 것(kept)은 안 바뀐 문장의 앞 녹음을 그대로 쓴다. 목소리가 통째로 빠지면 완성으로 치지 않는다(voices null → processJob 이 실패로 알림) */
 async function speak(plan, tmp, kept) {

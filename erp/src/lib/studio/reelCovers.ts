@@ -121,6 +121,6 @@ export function drawRoute(x: Ctx, cx = 1579, cy = 3033, unit = 24, edge = 1.4) {
 /** 물건이 제목 아래를 크게 채우게 사진에서 쓸 자리: 왼쪽 · 위 · 배율 */
 export function closer(ring?: Ring): [number, number, number] {
   if (!ring) return [0, 0, 1]
-  const k = clip(Math.min(0.92 / ring.w, 0.56 / ring.h), 1, 1.6)
+  const k = clip(Math.min(0.92 / ring.w, 0.56 / ring.h), 1, 2)
   return [clip(ring.x - 0.5 / k, 0, 1 - 1 / k), clip(ring.y - 0.68 / k, 0, 1 - 1 / k), k]
 }

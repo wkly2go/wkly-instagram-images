@@ -2,6 +2,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ApiError } from './api'
 import { demoTrash } from './studio/trashApi'
+import type { PostStatus, Service } from './reelPublish'
 import { reviewPath, type Review, type ReviewFile, type ReviewKind, type ReviewNote, type ReviewRoles, type ReviewUpload } from './contentReview'
 
 export interface ContentReviewApi {
@@ -34,10 +35,10 @@ export function createSupabaseContentReviewApi(sb: SupabaseClient): ContentRevie
   return {
     async listReviews() {
       const r = await sb.from('content_reviews')
-        .select(`${COLS},files:content_review_files(id,version,sort,name,mime,size,path,drive_file_id),notes:content_review_notes(id,version,user_id,kind,body,file_id,at_sec,created_at)`)
+        .select(`${COLS},files:content_review_files(id,version,sort,name,mime,size,path,drive_file_id),notes:content_review_notes(id,version,user_id,kind,body,file_id,at_sec,created_at),posts:reel_posts(id,review_id,version,service,account,status,url,error,due_at,created_at),reel_job_id,source_folder,job:video_edit_jobs(source_folder)`)
         .neq('status', '내림').order('updated_at', { ascending: false }).limit(200)
       fail(r.error)
-      return ((r.data ?? []) as unknown as Review[]).map(x => ({ ...x, notes: [...x.notes].sort((a, b) => a.id - b.id) }))
+      return ((r.data ?? []) as unknown as (Review & { job: { source_folder: string } | null })[]).map(({ job, ...x }) => ({ ...x, source_folder: x.source_folder ?? job?.source_folder ?? null, notes: [...x.notes].sort((a, b) => a.id - b.id) }))
     },
     async openReviews() {
       const r = await sb.from('content_reviews').select(COLS).in('status', ['검수 대기', '수정 요청']).order('updated_at', { ascending: false }).limit(100)
@@ -117,7 +118,16 @@ export function createDemoContentReviewApi(me: DemoMe, people: () => { id: strin
       e.files = [{ id: 'demo-reel-f', version: 1, sort: 1, name: '예시 릴스.mp4', mime: 'video/mp4', size: 9_700_000, path: 'demo-reel', drive_file_id: 'demo-reel' }]
       urls.set('demo-reel', '/demo-reel.mp4')
       e.notes = [note(1, '올림', '', ago(1))]
-      return (seeded = [a, b, c, d, e])
+      const sent = (id: string, title: string, h: number, jobId: string | null, posts: [Service, PostStatus][]) => {
+        const r = base(id, title, '릴스', '', '게시함', 1, h)
+        r.reel_job_id = jobId
+        r.posts = posts.map(([service, status]) => ({ id: `${id}-${service}`, review_id: id, version: 1, service, account: '', status, url: status === '올림' ? 'https://example.com/' : null, error: status === '실패' ? '채널 연결이 끊겼습니다.' : null, due_at: null, created_at: ago(h) }))
+        return r
+      }
+      const f = sent('demo-sent', '[예시] 한남 팝업 릴스', 3, 'v1', [['instagram', '올림'], ['youtube', '올림'], ['tiktok', '올림']])
+      const g = sent('demo-part', '[예시] 잠실 팝업 릴스', 6, null, [['instagram', '올림'], ['youtube', '올림'], ['tiktok', '실패']])
+      f.source_folder = '#WKLY_2026/01. 매거진 촬영본/[시험] 11월/한남/3주차_시험 팝업/원본'
+      return (seeded = [a, b, c, d, e, f, g])
     }
     return (seeded = [a, b, c, d])
   }

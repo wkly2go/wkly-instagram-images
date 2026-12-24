@@ -10,12 +10,12 @@ import { Avatar, Badge, Button, Empty, Linkify, ViewTabs, type Tone } from '../c
 import { friendlyError } from '../lib/api'
 import { useAction, useApp, useAsync } from '../lib/app'
 import { copyText } from '../lib/board'
-import { canDecide, clock, driveFileUrl, driveFolderUrl, filesLabel, filesOf, isReviewer, isVideo, REVIEW_KINDS, REVIEW_TABS, spotLabel, uploadProblem, type Review as Item, type ReviewFile, type ReviewKind, type ReviewNote, type ReviewRoles, type ReviewStatus } from '../lib/contentReview'
+import { canDecide, clock, driveFileUrl, driveFolderUrl, filesLabel, filesOf, isReviewer, isVideo, postedOn, REVIEW_KINDS, REVIEW_TABS, spotLabel, statusLabel, uploadProblem, type Review as Item, type ReviewFile, type ReviewKind, type ReviewNote, type ReviewRoles, type ReviewStatus } from '../lib/contentReview'
 import { relativeLabel } from '../lib/date'
 import { useRouter } from '../lib/router'
 import { ContentAds } from '../components/studio/ContentAds'
 import { StudioTrash } from '../components/studio/StudioTrash'
-import { ReelPublish } from '../components/studio/ReelPublish'
+import { PostList, ReelPublish } from '../components/studio/ReelPublish'
 import { InterviewPost } from '../components/studio/InterviewPost'
 import '../components/studio/Studio.css'
 import '../components/studio/Interview.css'
@@ -83,24 +83,24 @@ export default function Review() {
         {!editing && !trash && <ViewTabs label="단계" active={step} onPick={k => { setUpload(null); setTab(null); navigate(k === 'make' ? '/review' : `/review?s=${k}`) }} items={STEPS.map(s => ({ key: s.key, label: s.label, count: s.key === 'check' ? list.filter(r => r.status === '검수 대기' || r.status === '수정 요청').length || undefined : undefined }))} />}
         {trash ? <StudioTrash /> : step === 'make' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><StudioMake reviews={list} onUpload={() => { navigate('/review?s=check'); setUpload({ files: [], of: null }) }} /></Suspense> : step === 'ads' ? <ContentAds reviews={list} /> : <div className="rv-cols">
           <section className="rv-list" aria-label="검수 목록">
-            <ViewTabs label="검수 상태" active={tab} onPick={setTab} items={tabs.map(k => ({ key: k, label: k, count: k === '게시함' ? undefined : list.filter(r => r.status === k).length }))} />
+            <ViewTabs label="검수 상태" active={tab} onPick={setTab} items={tabs.map(k => ({ key: k, label: k === '게시함' ? '배포완료' : k, count: k === '게시함' ? undefined : list.filter(r => r.status === k).length }))} />
             {error ? <p className="rv-sub">{error} <button type="button" className="btn btn-outline btn-sm" onClick={reload}>다시 불러오기</button></p>
               : shown.length ? (
                 <ul>
                   {shown.map(r => {
                     const files = filesOf(r, r.version)
-                    const Icon = files.some(isVideo) ? Film : Images
+                    const Icon = files.some(isVideo) || r.kind === '릴스' ? Film : Images
                     return (
                       <li key={r.id}>
                         <button type="button" className={`rv-row${r.id === view?.id ? ' on' : ''}`} aria-current={r.id === view?.id || undefined} onClick={() => { setUpload(null); setTab(tab); go(r.id) }}>
                           <Icon size={18} aria-hidden="true" />
-                          <span><b>{r.title}</b><span className="rv-sub"><span>{r.kind}</span> · <span>{filesLabel(files)}</span>{r.version > 1 && <> · <span>{r.version}번째 버전</span></>} · <span>{relativeLabel(r.updated_at)}</span></span></span>
+                          <span><b>{r.title}</b><span className="rv-sub"><span>{r.kind}</span>{files.length > 0 && <> · <span>{filesLabel(files)}</span></>}{r.version > 1 && <> · <span>{r.version}번째 버전</span></>} · <span>{relativeLabel(r.updated_at)}</span></span>{r.status === '게시함' && <span className="rv-sub"><span>{statusLabel(r)}</span>{postedOn(r) && <> · <span>{postedOn(r)}</span></>}</span>}</span>
                         </button>
                       </li>
                     )
                   })}
                 </ul>
-              ) : <Empty>{loading ? '불러오는 중' : tab === '검수 대기' ? '검수할 것이 없습니다.' : `'${tab}' 항목이 없습니다.`}</Empty>}
+              ) : <Empty>{loading ? '불러오는 중' : tab === '검수 대기' ? '검수할 것이 없습니다.' : `${tab === '게시함' ? '배포한 콘텐츠가' : `'${tab}' 항목이`} 없습니다.`}</Empty>}
             {me.role === 'admin' && step === 'check' && <Roles roles={roles} />}
           </section>
           <section className="rv-main" aria-label="검수할 콘텐츠">
@@ -160,6 +160,7 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
   }
   // 영상 하나짜리 릴스는 검수자가 여기서 바로 세 채널에 올린다
   const canPublish = now && isReviewer(me, roles) && item.kind === '릴스' && files.length === 1 && isVideo(files[0]) && (item.status !== '검수 대기' || may)
+  const pub = canPublish && item.status === '검수 대기' && query.get('pub') === '1'
   const save = async (f: ReviewFile) => {
     try {
       const a = document.createElement('a')
@@ -198,7 +199,7 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
   }
   const posted = async () => {
     if (item.status === '승인' && !url.trim() && !(await ask('게시물 주소 없이 표시할까요? 주소를 적으면 올린 게시물 그대로 광고할 수 있습니다. 주소는 나중에도 적을 수 있습니다.'))) return
-    if (await run(() => api.postedReview(item.id, url), '게시로 표시했습니다.')) onMoved('게시함')
+    if (await run(() => api.postedReview(item.id, url), '배포완료로 표시했습니다.')) onMoved('게시함')
   }
   const remove = async () => {
     if (!(await ask(`'${item.title}'을 지울까요? 드라이브의 파일은 그대로 있고, '지운 자료'에서 되돌릴 수 있습니다.`))) return
@@ -210,7 +211,7 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
       <header>
         <button type="button" className="icon-btn rv-back" onClick={onBack} aria-label="목록으로"><ArrowLeft size={18} /></button>
         <h2>{item.title}</h2>
-        <Badge tone={TONE[item.status]}>{item.status}</Badge>
+        <Badge tone={statusLabel(item) === '일부 배포' ? 'yellow' : TONE[item.status]}>{statusLabel(item)}</Badge>
         {item.version > 1 && (
           <select className="select rv-ver" aria-label="버전" value={version} onChange={e => { setVersion(Number(e.target.value)); setAt(0) }}>
             {Array.from({ length: item.version }, (_, i) => item.version - i).map(v => <option key={v} value={v}>{v === item.version ? `지금 버전 (${v})` : `${v}번째 버전`}</option>)}
@@ -219,7 +220,7 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
       </header>
       <div className="rv-body">
         <div className="rv-view">
-          {file ? <Media key={file.id} file={file} video={video} jump={jump} onTime={setSec} /> : <Empty>파일이 없습니다.</Empty>}
+          {file ? <Media key={file.id} file={file} video={video} jump={jump} onTime={setSec} /> : <Empty>{item.status === '게시함' ? '제작실 밖에서 올린 콘텐츠라 파일이 없습니다. 게시물 주소로 열어 주세요.' : '파일이 없습니다.'}</Empty>}
           {files.length > 1 && (
             <nav className="rv-pages" aria-label="사진 넘기기">
               <button type="button" className="icon-btn" aria-label="앞 사진" disabled={at === 0} onClick={() => setAt(at - 1)}><ChevronLeft size={18} /></button>
@@ -229,10 +230,11 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
           )}
         </div>
         <div className="rv-side">
-          <section>
+          {/* '배포하기'로 들어오면 올리는 칸이 맨 위에 (글은 그 칸에서 고친다) */}
+          {pub ? <section><h3>배포</h3><ReelPublish key={item.id} item={item} start onPosted={() => onMoved('게시함')} /></section> : <section>
             <h3>게시 문구 {item.caption && <Button kind="outline" size="sm" onClick={() => void copyText(item.caption).then(ok => toast(ok ? '게시 문구를 복사했습니다.' : '복사하지 못했습니다. 글을 직접 선택해 주세요.'))}><Copy size={13} /> 복사</Button>}</h3>
             <p className="rv-cap">{item.caption || <span className="rv-sub">적힌 문구가 없습니다.</span>}</p>
-          </section>
+          </section>}
           <section>
             <h3>의견과 기록</h3>
             {asked && <p className="rv-asked"><b>지난 수정 요청</b> {asked.body}</p>}
@@ -243,7 +245,7 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
                   <li key={n.id}>
                     <Avatar name={name(n.user_id)} size="xs" />
                     <div>
-                      <span className="rv-sub"><b>{name(n.user_id)}</b> {n.kind !== '의견' && <span>{n.kind === '올림' ? '올렸습니다' : n.kind === '게시' ? '게시했습니다' : n.kind === '승인' ? '승인했습니다' : '수정을 요청했습니다'}</span>} <span>{relativeLabel(n.created_at)}</span></span>
+                      <span className="rv-sub"><b>{name(n.user_id)}</b> {n.kind !== '의견' && <span>{n.kind === '올림' ? '올렸습니다' : n.kind === '게시' ? '배포완료로 표시했습니다' : n.kind === '승인' ? '승인했습니다' : '수정을 요청했습니다'}</span>} <span>{relativeLabel(n.created_at)}</span></span>
                       {(where || n.body) && <p>{where && <button type="button" className="rv-spot" onClick={() => show(n)}>{where}</button>} <Linkify text={n.body} /></p>}
                     </div>
                   </li>
@@ -258,20 +260,20 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
               </div>
             </form>
           </section>
-          {canPublish && item.status === '검수 대기' && query.get('pub') === '1' && <section><h3>배포</h3><ReelPublish key={item.id} item={item} start onPosted={() => onMoved('게시함')} /></section>}
           {(item.status === '승인' || item.status === '게시함') && now && (
             <section>
               <h3>게시</h3>
               {canPublish && <ReelPublish key={item.id} item={item} start={query.get('pub') === '1'} onPosted={() => onMoved('게시함')} />}
+              {!canPublish && !!item.posts?.length && <PostList posts={item.posts} />}
               {canPublish && item.status === '승인' && <p className="rv-sub rv-how">직접 올렸으면 게시물 주소만 적어 주세요.</p>}
               {!canPublish && item.status === '승인' && all.length > 0 && <p className="rv-sub rv-how">{item.kind === '홈페이지' ? '사진을 받고 글을 옮겨 홈페이지에 올린 뒤, 게시물 주소를 적어 주세요.' : '파일을 받고 게시 문구를 복사해 인스타그램에 올린 뒤, 게시물 주소를 적어 주세요.'}</p>}
               {item.status === '승인' && homeDoc && <InterviewPost doc={homeDoc} />}
               {all.length > 0 && <Button kind="outline" size="sm" disabled={packing} onClick={() => void takeAll()}><Download size={13} /> {packing ? '준비하는 중' : all.length > 1 ? `파일 ${all.length}개 모두 받기` : '파일 받기'}</Button>}
               <div className="rv-post">
                 <input className="input" type="url" inputMode="url" value={url} placeholder="게시물 주소 (https://)" aria-label="게시물 주소" onChange={e => setUrl(e.target.value)} />
-                <Button kind={item.status === '승인' && !canPublish ? 'primary' : 'outline'} disabled={busy || (item.status === '게시함' && url.trim() === (item.posted_url ?? ''))} onClick={() => void posted()}>{item.status === '승인' ? '게시했어요' : '주소 저장'}</Button>
+                <Button kind={item.status === '승인' && !canPublish ? 'primary' : 'outline'} disabled={busy || (item.status === '게시함' && url.trim() === (item.posted_url ?? ''))} onClick={() => void posted()}>{item.status === '승인' ? '배포완료로 표시' : '주소 저장'}</Button>
               </div>
-              {item.posted_url && <a className="rv-link" href={item.posted_url} target="_blank" rel="noreferrer"><ExternalLink size={13} /> 게시물 열기</a>}
+              {item.posted_url && !item.posts?.length && <a className="rv-link" href={item.posted_url} target="_blank" rel="noreferrer"><ExternalLink size={13} /> 게시물 열기</a>}
             </section>
           )}
           <div className="rv-more">
@@ -295,7 +297,7 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
           ) : (
             <>
               <Button kind="outline" disabled={busy} onClick={() => setFixing(true)}>수정 요청</Button>
-              {item.status === '검수 대기' && <Button kind="primary" disabled={busy} onClick={() => void decide(true)}><Check size={16} /> 승인</Button>}
+              {item.status === '검수 대기' && !pub && <Button kind="primary" disabled={busy} onClick={() => void decide(true)}><Check size={16} /> 승인</Button>}
             </>
           )}
         </footer>

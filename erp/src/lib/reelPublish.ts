@@ -2,7 +2,8 @@
 export type Service = 'instagram' | 'youtube' | 'tiktok'
 export type PostStatus = '준비' | '올리는 중' | '예약' | '올림' | '실패' | '확인 필요'
 export interface ReelPost { id: string; review_id: string; version: number; service: Service; account: string; status: PostStatus; url: string | null; error: string | null; due_at: string | null; created_at: string }
-export interface Channel { service: Service; id: string; name: string; problem?: string; /** 오늘 한도를 다 써서 예약되는 시각 (ISO) */ at?: string }
+export interface Channel { service: Service; id: string; name: string; problem?: string; /** 고칠 수 있는 곳 */ fix?: string; /** Buffer 를 거치지 않고 유튜브에 바로 */ direct?: boolean; /** 오늘 한도를 다 써서 예약되는 시각 (ISO) */ at?: string }
+export interface PublishLinks { buffer: boolean; youtube: boolean }
 
 export const SERVICES: Service[] = ['instagram', 'youtube', 'tiktok']
 export const SERVICE_NAME: Record<Service, string> = { instagram: '인스타그램', youtube: '유튜브 쇼츠', tiktok: '틱톡' }

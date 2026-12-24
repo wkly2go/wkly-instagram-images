@@ -166,7 +166,7 @@ def picture(plan, blocks, total):
     frame, corner = None, None if fresh else blocks[0]['intro'].to
     for b, following in zip(blocks, [*blocks[1:], None]):
         for i, shot in enumerate(b['shots']):
-            clean = frames_of(plan['clips'][shot['clip']], shot, faces)
+            clean = frames_of(plan['clips'][shot['clip']], dict(shot, bright=fresh), faces)
             here = b['point'] and b['point']['shot'] == i
             for frame, k, spot in pointer.follow(clean, b['point']) if here else ((c, k, None) for k, c in enumerate(clean)):
                 if fresh:
@@ -206,10 +206,9 @@ def snaps(plan, folder):
             if shot['frames'] <= pointer.CLICK + 8:
                 continue
             frame = next(islice(frames_of(plan['clips'][shot['clip']], shot), pointer.CLICK, None)).copy()
-            # 이 화면은 서버와 AI 로 나간다. 얼굴이 보인다는 표시가 없어도 늘 찾아 가리고, 앞 화면에서 찾은 자리는 비운다
+            # 이 화면은 서버와 AI 로 나간다. 얼굴이 보인다는 표시가 없어도 늘 찾아 가린다
             faces = faces or FaceBlur()
-            faces.last = []
-            faces(frame, True)
+            faces(frame)
             file = Path(folder) / f'snap{n:02}-{i}.jpg'
             cv2.imwrite(str(file), cv2.cvtColor(cv2.resize(frame, SNAP, interpolation=cv2.INTER_AREA), cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, 82])
             out.append(dict(block=n, shot=i, label=names[n], say=plan['blocks'][n]['say'], file=str(file)))
