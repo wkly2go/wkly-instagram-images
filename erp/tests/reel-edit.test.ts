@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { addBlock, addShot, canDrop, canMove, dropBlock, dropShot, fresh, moveBlock, moveShot, newShot, openPlan, planProblem, resetSpot, setBlock, setSay, setSeconds, setShot, setSpot, spotOf, spreadSpot, timeline, toRecord, type ReelPlan } from '../src/lib/studio/reelEdit.ts'
+import { addBlock, addShot, canDrop, canMove, canSplit, copyShot, dropBlock, dropShot, fresh, moveBlock, moveShot, newShot, openPlan, planProblem, resetSpot, rollCut, setBlock, setSay, setSeconds, setShot, setSpot, showAll, splitShot, spotOf, spreadSpot, timeline, toRecord, type ReelPlan } from '../src/lib/studio/reelEdit.ts'
 import { reelBody, withReel } from '../src/lib/studio/templates.ts'
 
 type Case = { plan: ReelPlan; total: number; sounds: [number, string][]; blocks: { start: number; end: number; voice: number; click: number | null; note: [number, number] | null; leave: number | null; card?: number[] | null; ask?: number | null; stop?: number; cuts: number[][]; says: [string, number, number][] }[] }
@@ -40,6 +40,36 @@ test('컷 길이를 바꾸면 보이던 길이로 굳고 그 컷만 달라진다
   assert.equal(after.cuts[0].frames, t.cuts[0].frames)
   assert.equal(after.cuts[1].frames, 90)
   assert.ok(after.end - after.start >= t.voice - t.start + Math.round(t.seconds * 30), '말이 잘리지 않음')
+})
+
+test('컷 사이를 끌면 두 컷만 달라지고 장면 길이는 그대로', () => {
+  const p = base()
+  for (const n of [0, 3]) {
+    const t = timeline(p).blocks[n], q = rollCut(p, n, 0, 0.4, t), after = timeline(q).blocks[n]
+    assert.equal(after.end - after.start, t.end - t.start)
+    assert.ok(Math.abs(after.cuts[0].frames - t.cuts[0].frames - 12) <= 1)
+    assert.ok(Math.abs(t.cuts[1].frames - after.cuts[1].frames - 12) <= 1)
+    const far = timeline(rollCut(p, n, 0, -99, t)).blocks[n]
+    assert.equal(far.cuts[0].frames, 15, '0.5초보다 짧아지지 않음')
+  }
+})
+
+test('재생 위치에서 나누면 길이와 화면이 이어진다', () => {
+  for (const c of Object.values(cases)) c.plan.blocks.forEach((b, n) => {
+    const p = c.plan, now = timeline(p).blocks[n], cut = now.cuts[0], frame = cut.at + 20
+    if (!canSplit(b, now, 0, frame)) { assert.equal(splitShot(p, n, 0, frame, now), p); return }
+    const kept = structuredClone(p), q = splitShot(p, n, 0, frame, now), after = timeline(q).blocks[n]
+    assert.deepEqual(p, kept, '앞 지시서는 그대로')
+    assert.equal(after.cuts.length, now.cuts.length + 1)
+    assert.ok(Math.abs((after.end - after.start) - (now.end - now.start)) <= 1)
+    // 촬영본이 컷보다 짧으면 뒤쪽은 앞에서부터 느리게 다시 쓴다
+    if ((p.proxy?.clips[b.shots[0].clip - 1]?.seconds ?? 999) > cut.start + cut.frames / 30 + 0.1) assert.ok(Math.abs(after.cuts[0].start + after.cuts[0].frames / 30 * after.cuts[0].speed - after.cuts[1].start) < 0.12, `${n + 1}번 장면`)
+  })
+  const p = base()
+  const full = Array.from({ length: 6 }).reduce<ReelPlan>(q => copyShot(q, 2, 0), p), seen = timeline(full).blocks[2].cuts.length
+  assert.ok(seen < full.blocks[2].shots.length, '멘트보다 많은 컷은 빠짐')
+  assert.equal(timeline(showAll(full, 2)).blocks[2].cuts.length, full.blocks[2].shots.length)
+  assert.equal(copyShot(p, 3, 0).blocks[3].point!.shot, p.blocks[3].point!.shot + (p.blocks[3].point!.shot > 0 ? 1 : 0))
 })
 
 test('컷을 옮기거나 빼도 포인터는 가리키던 컷을 따라간다', () => {

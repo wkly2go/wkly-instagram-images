@@ -20,6 +20,21 @@
 .rv-row:focus-visible { outline: 2px solid var(--ink-strong); outline-offset: 1px; }
 .rv-row > svg { flex: none; }
 .rv-row > span { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+/* 배포완료 한 건: 여는 단추와 매체 링크가 한 칸 */
+.rv-sent { border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); }
+.rv-sent.on { border-color: var(--ink-strong); background: var(--v9-accent-tint); }
+.rv-sent > .rv-row, .rv-sent > .rv-row.on { border: 0; background: none; }
+.rv-row > span:not(.badge) { flex: 1; }
+.rv-row > .badge { flex: none; }
+.rv-out { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.rv-sent > .rv-out { padding: 0 12px 10px 40px; }
+.rv-out > * { white-space: nowrap; }
+button.rv-link { padding: 0; border: 0; background: none; font: inherit; text-decoration: underline; cursor: pointer; }
+.rv-places { display: flex; flex-direction: column; max-height: 320px; overflow-y: auto; }
+.rv-places li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 0; border-top: 1px solid var(--fx-stroke); }
+.rv-places li > span { flex: 1 1 160px; min-width: 0; display: flex; flex-direction: column; }
+.rv-places b { font-weight: 600; color: var(--tx-title); }
+.rv-places .rv-link { align-self: center; white-space: nowrap; }
 .rv-row b { font-weight: 600; color: var(--tx-title); }
 
 .rv-main { border: 1px solid var(--fx-stroke-strong); border-radius: 3px; background: var(--nm-face); padding: 14px; }

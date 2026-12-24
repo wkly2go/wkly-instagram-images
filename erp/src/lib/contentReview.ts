@@ -1,7 +1,7 @@
 // 콘텐츠 검수함 (2026-12-22 대표 지시 · 기획 '제작은 Claude · 맥 편집실, 인트라넷은 검수함 한 화면') — 규칙만 모음, 화면은 pages/Review.tsx
 // 누가 승인할 수 있는지는 서버(content_review_*)도 같은 기준으로 다시 판단한다.
 
-import { lastPosts, SERVICE_NAME, type ReelPost } from './reelPublish.ts'
+import { lastPosts, SERVICE_NAME, type ReelPost, type Service } from './reelPublish.ts'
 
 export type ReviewStatus = '검수 대기' | '수정 요청' | '승인' | '게시함' | '내림'
 export type ReviewKind = '피드' | '릴스' | '스토리' | '홈페이지' | '기타'
@@ -12,12 +12,16 @@ export const REVIEW_FILES_MAX = 20
 
 export interface ReviewFile { id: string; version: number; sort: number; name: string; mime: string; size: number; path: string | null; drive_file_id: string | null }
 export interface ReviewNote { id: number; version: number; user_id: string | null; kind: '의견' | '수정 요청' | '승인' | '게시' | '올림'; body: string; file_id: string | null; at_sec: number | null; created_at: string }
+export type PostMedia = Service | 'homepage'
+/** 채널에 올린 기록(reel_posts) 밖의 게시물: 홈페이지 글 · 피드 · 여러 글 한 묶음 (표 content_posts) */
+export interface ContentPost { id: string; media: PostMedia; label: string; url: string; posted_at: string; created_by: string | null }
 export interface Review {
   id: string; title: string; kind: ReviewKind; caption: string; status: ReviewStatus; version: number
   created_by: string | null; drive_folder_id: string | null; posted_url: string | null; posted_at: string | null
   created_at: string; updated_at: string
   files: ReviewFile[]; notes: ReviewNote[]
   /** 채널에 올린 기록 (릴스) */ posts?: ReelPost[]
+  /** 그 밖에 배포한 곳의 주소 */ links?: ContentPost[]
   /** 이 완성본을 만든 제작 요청과 촬영 폴더 */ reel_job_id?: string | null; source_folder?: string | null
 }
 export interface ReviewRoles { makers: string[]; reviewers: string[] }
@@ -26,8 +30,36 @@ export interface ReviewUpload { id: string; version: number; title: string; kind
 // 올라간 것은 어디서나 '배포완료' (2026-12-24 대표 '인트라넷에 배포한 컨텐츠는 배포완료라고 표현해'). DB 값은 '게시함' 그대로 두고 화면 말만 바꾼다
 /** 화면에 보이는 상태. 올린 채널 가운데 아직 안 올라갔거나 실패한 곳이 있으면 '일부 배포' */
 export const statusLabel = (r: Pick<Review, 'status' | 'posts'>) => r.status !== '게시함' ? r.status : lastPosts(r.posts ?? []).some(p => p.status !== '올림') ? '일부 배포' : '배포완료'
-/** 올라간 채널: '인스타그램, 틱톡' (기록이 없으면 빈 글) */
-export const postedOn = (r: Pick<Review, 'posts'>) => lastPosts(r.posts ?? []).filter(p => p.status === '올림').map(p => SERVICE_NAME[p.service]).join(', ')
+// 어디에 배포했는지는 링크와 함께 (2026-12-24 대표 '어떤 매체애 배포했는지 링크와함께 표기하고 개발실에서 배포한 자료도 동일하게 표기해')
+export const MEDIA_NAME: Record<PostMedia, string> = { ...SERVICE_NAME, homepage: '홈페이지' }
+const MEDIA: [PostMedia, RegExp][] = [
+  ['instagram', /^https:\/\/(www\.)?instagram\.com\/./], ['youtube', /^https:\/\/(((www|m)\.)?youtube\.com|youtu\.be)\/./],
+  ['tiktok', /^https:\/\/((www|vt|vm)\.)?tiktok\.com\/./], ['homepage', /^https:\/\/((www\.)?thewklyn\.com|wkly\.imweb\.me)\/./],
+]
+/** 주소로 매체 알아보기 (서버 private.post_media 와 같은 규칙) */
+export const mediaOf = (url: string): PostMedia | null => MEDIA.find(([, re]) => re.test(url))?.[0] ?? null
+export interface PostedLink { media: PostMedia | null; label: string; url: string; /** 뺄 수 있는 기록 */ id?: string; created_by?: string | null }
+/** 이 콘텐츠가 올라간 곳 모두: 채널에 올린 기록 → 따로 적은 주소. 같은 주소는 한 번만 */
+export function linksOf(r: Pick<Review, 'posts' | 'links' | 'posted_url'>): PostedLink[] {
+  const all: PostedLink[] = [
+    ...lastPosts(r.posts ?? []).flatMap(p => (p.status === '올림' && p.url ? [{ media: p.service, label: '', url: p.url }] : [])),
+    ...(r.links ?? []).map(l => ({ media: l.media, label: l.label, url: l.url, id: l.id, created_by: l.created_by })),
+    ...(r.posted_url ? [{ media: mediaOf(r.posted_url), label: '', url: r.posted_url }] : []),
+  ]
+  const order = (m: PostMedia | null) => (m ? MEDIA.findIndex(x => x[0] === m) : MEDIA.length)
+  return all.filter((x, i) => all.findIndex(y => y.url === x.url) === i).sort((a, b) => order(a.media) - order(b.media))
+}
+/** 매체마다 묶음. 주소 없이 올라갔다고만 남은 채널은 url 이 빈 채로 */
+export function postedGroups(r: Pick<Review, 'posts' | 'links' | 'posted_url'>): { name: string; links: PostedLink[] }[] {
+  const out: { name: string; links: PostedLink[] }[] = []
+  for (const l of linksOf(r)) { const name = l.media ? MEDIA_NAME[l.media] : '게시물', had = out.find(g => g.name === name); if (had) had.links.push(l); else out.push({ name, links: [l] }) }
+  for (const p of lastPosts(r.posts ?? [])) if (p.status === '올림' && !p.url && !out.some(g => g.name === SERVICE_NAME[p.service])) out.push({ name: SERVICE_NAME[p.service], links: [] })
+  return out
+}
+/** 광고로 쓸 수 있는지: 파일이 있거나 인스타그램에 올라간 게시물이 있을 때 (홈페이지 글 기록만 있는 것은 빼고) */
+export const canAdvertise = (r: Review) => (r.status === '승인' || r.status === '게시함') && (r.files.length > 0 || linksOf(r).some(l => l.media === 'instagram'))
+/** 목록에 보일 때: 배포완료는 올린 날, 나머지는 바뀐 때 */
+export const shownAt = (r: Pick<Review, 'status' | 'posted_at' | 'updated_at'>) => (r.status === '게시함' && r.posted_at) || r.updated_at
 /** 제작 요청이 배포된 것인지: 이 완성본이면 그 항목, 같은 촬영본의 다른 완성본이면 other */
 export function releaseOf(job: { id: string; source_folder: string }, reviews: Review[]): { item: Review; other: boolean } | null {
   const done = reviews.filter(r => r.status === '게시함'), mine = done.find(r => r.reel_job_id === job.id)

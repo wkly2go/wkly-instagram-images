@@ -8,6 +8,7 @@ import { addWeeks, CARDS, CARRY, CLASSIC, defaultTitle, DESIGN_OPEN, emptyDoc, S
 import { loadPictures, type Pictures } from '../../lib/studio/pictures'
 import type { StudioRow } from '../../lib/studio/studioApi'
 import { Badge, Button, Empty, ViewTabs, type Tone } from '../ui'
+import { PostedLinks } from './PostedLinks'
 import { PageCanvas } from './PageCanvas'
 import { StudioEditor } from './StudioEditor'
 import { TemplatePick } from './TemplatePick'
@@ -63,6 +64,7 @@ function Week({ classic, reviews }: { classic: boolean; reviews: Review[] }) {
     const doc = emptyDoc(series, new Date(), classic), id = crypto.randomUUID()
     if (await run(() => api.saveStudio({ id, revision: 0, series, week, doc, title: defaultTitle(series, doc) }))) navigate(`/review?edit=${id}`)
   }
+  const sentOf = (i: StudioRow) => reviews.find(r => r.id === i.review_id && r.status === '게시함')
   if (classic && query.get('pick')) return <TemplatePick week={week} back={week === weekOf() ? home : `${home}&week=${week}`} />
   const cards = list.flatMap((s): { s: typeof s; i: StudioRow | null }[] => { const mine = items.filter(i => i.series === s.key); return mine.length ? mine.map(i => ({ s, i })) : [{ s, i: null }] })
   return (
@@ -81,7 +83,7 @@ function Week({ classic, reviews }: { classic: boolean; reviews: Review[] }) {
         <ul className="st-grid">
           {cards.map(({ s, i }) => (
             <li key={i?.id ?? s.key}>
-              {i ? <Card item={i} reviews={reviews} onOpen={() => navigate(`/review?edit=${i.id}`)} />
+              {i ? <><Card item={i} reviews={reviews} onOpen={() => navigate(`/review?edit=${i.id}`)} />{sentOf(i) && <PostedLinks item={sentOf(i)!} onMore={() => navigate(`/review?id=${i.review_id}`)} />}</>
                 : <button type="button" className="st-card none" disabled={busy || loading} onClick={() => void make(s.key)}>{classic ? <span className="st-cover"><PageCanvas series={s.key} doc={sample(s.key)} pics={NONE} page={0} width={480} label={`${s.name} 디자인`} /></span> : <span className="st-blank"><Plus size={22} aria-hidden="true" /></span>}<span className="st-info"><b>{s.name}</b><span className="rv-sub">{s.form} {s.pages}{s.form === '릴스' ? '장면' : '장'}</span><span className="rv-sub">{loading ? '불러오는 중' : '새로 만들기'}</span></span></button>}
             </li>
           ))}

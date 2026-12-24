@@ -3,7 +3,7 @@
 import { useMemo } from 'react'
 import { ChevronRight, ExternalLink } from 'lucide-react'
 import { useApp, useAsync } from '../../lib/app'
-import type { Review } from '../../lib/contentReview'
+import { linksOf as postLinks, MEDIA_NAME, mediaOf, type Review } from '../../lib/contentReview'
 import { byUpload, daysBetween, INTERVIEW_QUESTIONS, mdWithDay, todayKst, uploadConflicts } from '../../lib/interviews'
 import { Link, useRouter } from '../../lib/router'
 import type { ArticleLinks } from '../../lib/studio/interviewArticleApi'
@@ -71,10 +71,10 @@ export function InterviewDesk({ reviews }: { reviews: Review[] }) {
         <h2>최근에 올린 인터뷰</h2>
         <ul className="iva-list">
           {done.map(r => {
-            const home = reviews.find(x => x.id === linksOf(r.id)?.home_review_id)?.posted_url
+            const a = linksOf(r.id), sent = reviews.filter(x => x.status === '게시함' && (x.id === a?.home_review_id || x.id === a?.feed_review_id))
+            const places = [...(r.post_url ? [{ media: mediaOf(r.post_url), url: r.post_url }] : []), ...sent.flatMap(postLinks)].filter((x, i, all) => all.findIndex(y => y.url === x.url) === i)
             return <li key={r.id}><div className="rv-row iva-done"><span className="iva-name"><b>{r.brand}</b>{r.event_name && <span>{r.event_name}</span>}</span><span className="iva-links">
-              {r.post_url && <a className="btn btn-outline btn-sm" href={r.post_url} target="_blank" rel="noreferrer"><ExternalLink size={13} /> 인스타그램</a>}
-              {home && <a className="btn btn-outline btn-sm" href={home} target="_blank" rel="noreferrer"><ExternalLink size={13} /> 홈페이지</a>}
+              {places.map(x => <a key={x.url} className="btn btn-outline btn-sm" href={x.url} target="_blank" rel="noreferrer"><ExternalLink size={13} /> {x.media ? MEDIA_NAME[x.media] : '게시물'}</a>)}
               {r.content_id && <Link className="btn btn-outline btn-sm" to={`/review?m=text&item=${r.content_id}`}>예전 초안</Link>}
               <Button kind="outline" size="sm" onClick={() => navigate(articlePath(r.id))}>기사</Button>
             </span></div></li>

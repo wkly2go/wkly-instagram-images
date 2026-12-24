@@ -9,7 +9,8 @@ import { Clapperboard, Download, RefreshCw, RotateCcw, Send, SquarePen, Trash2, 
 import { useApp, useAsync } from '../lib/app'
 import { dateTimeLabel } from '../lib/date'
 import { VIDEO_SECONDS, VIDEO_TEMPLATES, folderLabel, failHelp, folderMismatch, roleLabel, scriptOf, scriptProblem, scriptSeconds, secondsLabel, videoInputProblem, videoMadeLine, workerState, type VideoCover, type VideoEditInput, type VideoEditJob, type VideoPlan, type VideoSourceFolder } from '../lib/videoEditsApi'
-import { isReviewer, postedOn, releaseOf, statusLabel, type Review, type ReviewRoles } from '../lib/contentReview'
+import { PostedLinks } from './studio/PostedLinks'
+import { isReviewer, releaseOf, statusLabel, type Review, type ReviewRoles } from '../lib/contentReview'
 import { canRemoveVideo } from '../lib/studio/trash'
 import { canRemoveTemplate, reelBody, withReel, type ReelTemplate } from '../lib/studio/templates'
 import { useRouter } from '../lib/router'
@@ -73,12 +74,12 @@ export function VideoEdits({ reviews }: { reviews: Review[] }) {
   }
 
   const dropTemplate = async (t: ReelTemplate) => {
-    if (!(await ask(`'${t.name}' 템플릿을 지울까요? 이 템플릿으로 요청한 영상은 그대로 있고, '지운 자료'에서 되돌릴 수 있습니다.`))) return
+    if (!(await ask(`'${t.name}' 템플릿을 지울까요? 이 템플릿으로 요청한 영상은 그대로 있고, '드랍한 게시물'에서 되살릴 수 있습니다.`))) return
     try { await api.removeStudioTemplate(t.id); setUsed(null); toast('템플릿을 지웠습니다.'); bump() } catch (e) { toast(e instanceof Error ? e.message : '지우지 못했습니다.') }
   }
   const remove = async (job: VideoEditJob) => {
-    if (!(await ask(`'${job.title}' 요청을 지울까요?${job.status === '완료' ? ' 드라이브의 완성본과 촬영 원본은 그대로 있습니다.' : ''} '지운 자료'에서 되돌릴 수 있습니다.`))) return
-    try { await api.removeVideo(job.id); toast("지웠습니다. '지운 자료'에서 되돌릴 수 있습니다."); bump() } catch (e) { toast(e instanceof Error ? e.message : '지우지 못했습니다.') }
+    if (!(await ask(`'${job.title}' ${job.status === '완료' ? '영상을' : '요청을'} 드랍할까요? 일주일 뒤 삭제되고, 그전에는 '드랍한 게시물'에서 되살릴 수 있습니다. 촬영 원본은 그대로 있습니다.`))) return
+    try { await api.removeVideo(job.id); toast('드랍했습니다. 일주일 뒤 삭제됩니다.'); bump() } catch (e) { toast(e instanceof Error ? e.message : '드랍하지 못했습니다.') }
   }
 
   return (
@@ -89,7 +90,7 @@ export function VideoEdits({ reviews }: { reviews: Review[] }) {
         {jobs.data.length === 0 ? <p className="ve-empty">아직 요청이 없습니다.</p> : (
           <ul className="ve-jobs">
             {(all ? jobs.data : jobs.data.slice(0, FEW)).map(job => <JobRow key={job.id} job={job} release={releaseOf(job, reviews)} reviewer={!!roles.data && isReviewer(me, roles.data)} open={open === job.id} mine={job.created_by === me.id || me.role === 'admin'}
-              onToggle={() => setOpen(open === job.id ? null : job.id)} onAgain={() => again(job)} onRemove={canRemoveVideo(me, job) ? () => void remove(job) : undefined}
+              onToggle={() => setOpen(open === job.id ? null : job.id)} onAgain={() => again(job)} onRemove={canRemoveVideo(me, job) && !reviews.some(r => r.reel_job_id === job.id) ? () => void remove(job) : undefined}
               onCancel={async () => { try { await api.videoCancel(job.id); toast('요청을 취소했습니다.'); bump() } catch (e) { toast(e instanceof Error ? e.message : '취소하지 못했습니다.') } }} />)}
           </ul>
         )}
@@ -210,9 +211,10 @@ function JobRow({ job, release, reviewer, open, mine, onToggle, onAgain, onRemov
         <span className={`ve-status${done ? ' out' : ''}`}>{done ? statusLabel(done) : job.status}</span>
         <b>{job.title}</b>
         <small>{template} · {job.duration_seconds ? `${job.duration_seconds}초` : `목표 ${secondsLabel(job.target_seconds)}`} · {dateTimeLabel(job.created_at)}{job.status === '완료' && release?.other && ' · 다른 버전 배포완료'}</small>
-      </button>{now && send('outline')}{onRemove && <button type="button" className="ve-del" aria-label={`${job.title} 지우기`} title="지우기" onClick={onRemove}><Trash2 size={16} /></button>}</div>
+      </button>{now && send('outline')}{onRemove && <button type="button" className="ve-del" aria-label={`${job.title} 드랍`} title="드랍" onClick={onRemove}><Trash2 size={16} /></button>}</div>
+      {done && <PostedLinks item={done} onMore={() => navigate(`/review?id=${done.id}`)} />}
       {open && <div className="ve-job-body">
-        {done && <p className="ve-meta">{postedOn(done) ? `올린 곳: ${postedOn(done)}` : '배포한 영상입니다.'}</p>}
+        
         <p className="ve-meta">촬영 폴더: {l.parent ? `${l.parent} › ` : ''}{l.name}</p>
         {job.instructions && <p className="ve-meta">지시: {job.instructions}</p>}
         {job.status === '실패' && <div role="alert"><p className="ve-error">{failHelp(job.error).why}</p><p className="ve-meta">{failHelp(job.error).todo}</p></div>}

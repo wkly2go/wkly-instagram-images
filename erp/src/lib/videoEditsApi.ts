@@ -23,7 +23,7 @@ export interface VideoEditsApi {
   videoPlanSave(id: string, rev: number, plan: ReelPlan, make: boolean): Promise<number>
   /** 완성본을 화면에서 고치기: 복사한 새 요청의 id (완성본은 그대로 · 만들기는 시작하지 않음) */
   videoEditAgain(id: string): Promise<string>
-  /** 지우기 — '지운 자료'에서 되돌릴 수 있음 */
+  /** 지우기 — 일주일 뒤 삭제, 그전에는 '드랍한 게시물'에서 되살림 */
   removeVideo(id: string): Promise<void>
   videoPreviewUrl(path: string): Promise<string>
   /** 마케팅 자동화 한 화면 흐름 숫자 (DB 함수 marketing_flow) */

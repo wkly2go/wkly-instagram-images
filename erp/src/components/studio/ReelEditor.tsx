@@ -9,16 +9,20 @@ import { useRouter } from '../../lib/router'
 import { photosOf, pickCover } from '../../lib/studio/reelCovers'
 import { blockAt, cutAt, drawCover, drawReel, loadReelArt, seconds, type Item } from '../../lib/studio/reelDraw'
 import { ICONS, isTwo } from '../../lib/studio/reelTwo'
-import { addBlock, addShot, canDrop, canMove, CARDS, clipSeconds, clock, dropBlock, dropShot, filmAt, FPS, fresh, HITS, homeSpot, MAX_BLOCKS, MAX_SHOTS, MAX_TEXTS, moveBlock, moveShot, MUTES, newCard, noteHome, openPlan, planProblem, resetSpot, ROLE, setBlock, setSay, setSeconds, setShot, setSpot, spotOf, spreadSpot, timeline, toRecord, type CoverPhoto, type HitSound, type ItemId, type ReelCard, type ReelPlan, type ReelStep, type Spot } from '../../lib/studio/reelEdit'
+import { addBlock, addShot, canDrop, canMove, CARDS, clipSeconds, clock, dropBlock, filmAt, FPS, fresh, HITS, homeSpot, MAX_BLOCKS, MAX_SHOTS, MAX_TEXTS, moveBlock, MUTES, newCard, openPlan, planProblem, resetSpot, ROLE, setBlock, setSay, setSeconds, setShot, setSpot, showAll, shown, spotOf, spreadSpot, timeline, toRecord, trimShot, type CoverPhoto, type HitSound, type ItemId, type ReelCard, type ReelPlan, type ReelStep, type Spot } from '../../lib/studio/reelEdit'
 import { FrameStrip, ReelPlayer } from '../../lib/studio/reelPlayer'
 import { reelBody } from '../../lib/studio/templates'
 import { FACT_NAMES, roleLabel, type VideoEditJob } from '../../lib/videoEditsApi'
 import { Button, Empty, ViewTabs } from '../ui'
 import { CoverFields, CoverPicker, useCoverPhotos } from './CoverPicker'
-import { ReelCanvas } from './ReelCanvas'
+import { ReelCanvas, type Typing } from './ReelCanvas'
+import { ReelCuts, ReelTrim } from './ReelCuts'
+import { useWide } from './desk/wide'
 import { SaveTemplate } from './SaveTemplate'
 import './ReelEditor.css'
 
+/** 질문으로 여는 릴스의 두 줄 제목 자리 (reelTwo.ts TITLE_Y) */
+const TITLES = [{ key: 'title', y: 275, h: 124 }, { key: 'place', y: 401, h: 124 }]
 const LIST = '/review?m=video'
 
 export function ReelEditor({ id }: { id: string }) {
@@ -69,6 +73,7 @@ function Editor({ job, start, onReload }: { job: VideoEditJob; start: ReelPlan; 
   const [picked, setPicked] = useState<ItemId | null>(null)
   const [items, setItems] = useState<Item[]>([])
   const [playing, setPlaying] = useState(false)
+  const { wide, button, over } = useWide()
   const [placing, setPlacing] = useState(false)
   const [shelf, setShelf] = useState<'swap' | 'add' | 'block' | null>(null)
   const [sending, setSending] = useState(false)
@@ -131,7 +136,7 @@ function Editor({ job, start, onReload }: { job: VideoEditJob; start: ReelPlan; 
   }, [flush])
 
   // ── 화면
-  const canvas = useRef<HTMLCanvasElement>(null), head = useRef<HTMLElement>(null), told = useRef<HTMLSpanElement>(null), bar = useRef<HTMLDivElement>(null)
+  const canvas = useRef<HTMLCanvasElement>(null), head = useRef<HTMLElement>(null), told = useRef<HTMLSpanElement>(null), spot = useRef<HTMLElement>(null), bar = useRef<HTMLDivElement>(null)
   const view = useRef({ timing, n: 0, cover: false, shots: [] as (ImageBitmap | null)[] })
   view.current.timing = timing
   view.current.cover = side === '커버'
@@ -143,6 +148,7 @@ function Editor({ job, start, onReload }: { job: VideoEditJob; start: ReelPlan; 
     if (v.cover) { drawCover(x, now.current.plan, v.shots); setItems([]); return }
     const list = drawReel(x, now.current.plan, v.timing, f, source)
     if (head.current) head.current.style.left = `${f / v.timing.total * 100}%`
+    if (spot.current) { const t = v.timing.blocks[v.n], k = t ? (f - t.start) / (t.end - t.start) : -1; spot.current.style.left = `${k * 100}%`; spot.current.hidden = k < 0 || k > 1 }
     if (told.current) told.current.textContent = `${clock(f)} / ${clock(v.timing.total)}`
     const p = player.current, b = blockAt(v.timing, f)
     if (p?.playing) { if (b >= 0 && b !== v.n) { v.n = b; setN(b); setCut(0) } } else setItems(list)
@@ -172,7 +178,7 @@ function Editor({ job, start, onReload }: { job: VideoEditJob; start: ReelPlan; 
     })()
     return () => { gone.abort(); p.close(); made?.close(); player.current = null; if (url) URL.revokeObjectURL(url) }
   }, [api, paint, toast])
-  useEffect(() => { player.current?.set(plan, timing) }, [plan, timing, side])
+  useEffect(() => { player.current?.set(plan, timing) }, [plan, timing, side, wide])
   // 커버 사진: 함께 온 사진 묶음에 있으면 그것으로, 없으면 편집용 영상에서
   const photoOf = useCoverPhotos(plan.photos), [big, setBig] = useState<Map<string, ImageBitmap>>(new Map()), [cell, setCell] = useState(0)
   const faces = photosOf(plan.cover), spots = faces.map(p => `${p.clip}:${p.start}`).join(' ')
@@ -205,10 +211,34 @@ function Editor({ job, start, onReload }: { job: VideoEditJob; start: ReelPlan; 
   const slide = (e: { clientX: number }) => { const r = bar.current!.getBoundingClientRect(); setPicked(null); seek((e.clientX - r.left) / r.width * timing.total) }
 
   // ── 고치기
+  /** 왼쪽 목록에서 끌고 있는 장면 (아이템 장면끼리만 순서를 바꾼다) */
+  const [haul, setHaul] = useState<{ from: number; to: number } | null>(null), lift = useRef<{ i: number; x: number; y: number } | null>(null), skip = useRef(false)
   const field = useRef<Record<string, HTMLElement | null>>({})
   const keep = (key: string) => (el: HTMLElement | null) => { field.current[key] = el }
   const pick = (id: ItemId | null) => { if (playing) player.current?.pause(); setPicked(id); if (id) setSide('장면') }
-  const edit = (id: ItemId) => { setSide('장면'); if (id === 'note' && noteHome(plan, n) !== n) go(0); requestAnimationFrame(() => field.current[id === 'note' ? 'label' : id === 'sub' ? 'say' : id]?.focus()) }
+  // 화면 위에서 바로 적기: 어느 글인지와 처음 누른 자리만 기억하고, 값은 늘 지시서에서
+  const [typing, setTyping] = useState<{ key: string; box: Typing['box'] } | null>(null)
+  const words = (key: string): Omit<Typing, 'box'> | null => {
+    if (key === 'title') return { key, name: two ? '제목 첫 줄' : '제목', value: plan.title, max: 18 }
+    if (key === 'place') return { key, name: '제목 둘째 줄', value: plan.place, max: 18 }
+    if (key === 'sub') return { key, name: '멘트', value: block.say, max: 90, long: true }
+    if (key === 'label') return { key, name: '이름', value: block.label, max: 14 }
+    const t = key.startsWith('text') ? block.texts?.[Number(key.slice(4))] : undefined
+    return t ? { key, name: '더한 글', value: t.s, max: 40 } : null
+  }
+  const type = (v: string) => {
+    const key = typing!.key
+    if (key === 'title' || key === 'place') change(p => ({ ...p, [key]: v }), key)
+    else if (key === 'sub') change(p => setSay(p, n, v), `say${n}`)
+    else if (key === 'label') change(p => setBlock(p, n, { label: v }), `label${n}`)
+    else change(p => setBlock(p, n, { texts: p.blocks[n].texts!.map((x, j) => (`text${j}` === key ? { ...x, s: v } : x)) }), `${key}-${n}`)
+  }
+  const edit = (id: ItemId) => {
+    const key = id === 'note' ? (two || block.role === 'space' ? 'label' : block.role === 'close' ? '' : 'title') : id, item = items.find(i => i.id === id)
+    setSide('장면')
+    if (key && item && words(key)) setTyping({ key, box: item })
+    else requestAnimationFrame(() => field.current[id === 'note' ? 'label' : id]?.focus())
+  }
   const move = (id: ItemId, part: Spot, tag: string) => change(p => setSpot(p, n, id, part), tag)
   const hide = (id: ItemId) => {
     setPicked(null)
@@ -231,7 +261,7 @@ function Editor({ job, start, onReload }: { job: VideoEditJob; start: ReelPlan; 
   }
   const choose = (clip: number) => {
     if (shelf === 'block') { const r = addBlock(now.current.plan, clip); change(() => r.plan); go(r.at); requestAnimationFrame(() => field.current.label?.focus()) }
-    else if (shelf === 'add') { change(p => addShot(p, n, clip)); go(n, Math.min(block.shots.length, MAX_SHOTS - 1)) }
+    else if (shelf === 'add') { change(p => showAll(addShot(p, n, clip), n)); go(n, Math.min(block.shots.length, MAX_SHOTS - 1)) }
     else { change(p => setShot(p, n, cut, { clip, start: 0.3, people: true, focus: undefined })); go(n, cut) }
     setShelf(null)
   }
@@ -249,7 +279,7 @@ function Editor({ job, start, onReload }: { job: VideoEditJob; start: ReelPlan; 
   const name = (i: number) => (two ? roleLabel(plan.blocks, i, true) : plan.blocks[i].role === 'space' ? plan.blocks[i].label || '이름 없음' : ROLE[plan.blocks[i].role])
   const thumb = (clip: number, at: number, label = '') => <Thumb strip={strip} at={filmAt(plan, clip, at)} label={label} />
   const shot = block.shots[Math.min(cut, block.shots.length - 1)], c = Math.min(cut, block.shots.length - 1), length = clipSeconds(plan, shot.clip), here = time.cuts[c]
-  const long = here ? here.frames / FPS : shot.seconds
+  const long = here ? shown(time, c) : shot.seconds
   const inside = block.role === 'brand' || block.role === 'space', mark = inside && !two
   const setCover = (part: Partial<ReelPlan['cover']>, tag: string) => change(p => ({ ...p, cover: { ...p.cover, ...part } }), tag)
   /** 네 칸 커버는 고른 칸의 사진만 바꾼다 */
@@ -260,12 +290,13 @@ function Editor({ job, start, onReload }: { job: VideoEditJob; start: ReelPlan; 
   const setStep = (i: number, part: Partial<ReelStep>, tag: string) => setCard({ steps: steps.map((s, j) => (j === i ? { ...s, ...part } : s)) }, tag)
   const cardText = (label: string, key: string, max: number, type = 'text') => <label key={key}>{label}<input className="input" type={type} maxLength={max} value={(block.card as unknown as Record<string, string>)?.[key] ?? ''} onChange={e => setCard({ [key]: e.target.value || undefined } as Partial<ReelCard>, key)} /></label>
 
-  return (
+  return over(
     <div className="st re">
       <header className="st-ehead">
         <button type="button" className="icon-btn" aria-label="목록으로" onClick={() => navigate(LIST)}><ArrowLeft size={18} /></button>
         <h2 className="st-title">{job.title}</h2>
         <span className="rv-sub st-saved" role="status">{saved === '겹침' ? '저장 멈춤' : saved === '실패' ? '저장하지 못함' : saved}</span>
+        {button}
         <Button kind="primary" size="sm" disabled={sending || saved === '겹침'} onClick={() => void make()}><Clapperboard size={13} /> {sending ? '보내는 중' : '이대로 만들기'}</Button>
       </header>
       {saved === '겹침' && <p className="st-note" role="alert">그사이 다른 사람이 고쳤거나 만들기를 시작했습니다. 덮어쓰지 않도록 저장을 멈췄습니다. <Button kind="outline" size="sm" onClick={() => { dirty.current = false; onReload() }}>새로 불러오기</Button></p>}
@@ -274,7 +305,11 @@ function Editor({ job, start, onReload }: { job: VideoEditJob; start: ReelPlan; 
       {sound === '실패' && <p className="st-note" role="status">소리를 받지 못해 소리 없이 재생합니다.</p>}
       <div className="st-edit">
         <ol className={`st-pages re-scenes${plan.blocks.length > 7 ? ' many' : ''}`} aria-label="장면 목록">
-          {plan.blocks.map((b, i) => <li key={i}><button type="button" className={i === n && side !== '커버' ? 'on' : ''} aria-current={(i === n && side !== '커버') || undefined} aria-label={`${i + 1}번째 장면 ${name(i)}`} title={name(i)} onClick={() => go(i)}>{thumb(b.shots[0].clip, b.shots[0].start)}<span>{i + 1}</span></button></li>)}
+          {plan.blocks.map((b, i) => <li key={i} data-scene={i} className={haul?.to === i && haul.to !== haul.from ? (haul.to > haul.from ? 'after' : 'before') : undefined}><button type="button" className={i === n && side !== '커버' ? 'on' : ''} aria-current={(i === n && side !== '커버') || undefined} aria-label={`${i + 1}번째 장면 ${name(i)}`} title={b.role === 'space' ? `${name(i)} · 끌어서 순서 바꾸기` : name(i)}
+            onPointerDown={e => { if (!e.button && e.pointerType !== 'touch' && b.role === 'space') { lift.current = { i, x: e.clientX, y: e.clientY }; e.currentTarget.setPointerCapture(e.pointerId) } }}
+            onPointerMove={e => { const d = lift.current; if (!d || (!haul && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8)) return; const over = Number(document.elementsFromPoint(e.clientX, e.clientY).map(x => x.closest<HTMLElement>('[data-scene]')).find(Boolean)?.dataset.scene ?? d.i); setHaul({ from: d.i, to: plan.blocks[over].role === 'space' ? over : d.i }) }}
+            onPointerUp={() => { lift.current = null; if (!haul) return; const { from, to } = haul; setHaul(null); skip.current = true; window.setTimeout(() => { skip.current = false }); if (from !== to) { change(p => moveBlock(p, from, to - from)); go(to) } }} onPointerCancel={() => { lift.current = null; setHaul(null) }}
+            onClick={() => { if (!skip.current) go(i) }}>{thumb(b.shots[0].clip, b.shots[0].start)}<span>{i + 1}</span></button></li>)}
         </ol>
         <div className="st-canvas tall">
           <div className="ce-bar">
@@ -282,7 +317,9 @@ function Editor({ job, start, onReload }: { job: VideoEditJob; start: ReelPlan; 
             <Button kind="outline" size="sm" disabled={(block.texts?.length ?? 0) >= MAX_TEXTS || side === '커버'} onClick={addText}><Type size={13} /> 글 더하기</Button>
             {mark && side !== '커버' && <button type="button" className="btn btn-outline btn-sm" aria-pressed={placing} onClick={() => { player.current?.pause(); setPicked(null); setPlacing(!placing) }}><MousePointer2 size={13} /> {placing ? '찍기 그만두기' : '포인터 찍기'}</button>}
           </div>
-          <ReelCanvas canvas={canvas} items={playing || side === '커버' ? [] : items} picked={picked} spot={id => spotOf(plan, n, id)} homeOf={id => homeSpot(plan, id)} centred={id => id === 'sub' || (two && id === 'note')} placing={placing} locked={sending} onPick={pick} onMove={move} onPoint={point} onEdit={edit} onUndo={undo} onRedo={redo} onPlay={play} onDelete={hide} />
+          <ReelCanvas canvas={canvas} items={playing || side === '커버' ? [] : items} picked={picked} spot={id => spotOf(plan, n, id)} homeOf={id => homeSpot(plan, id)} centred={id => id === 'sub' || (two && id === 'note')} placing={placing} locked={sending}
+            titles={two ? TITLES : undefined} typing={typing && words(typing.key) ? { ...words(typing.key)!, box: typing.box } : null} onType={type} onTyped={() => setTyping(null)} onTitle={key => { setSide('장면'); setTyping({ key, box: { x: 60, w: 960, ...TITLES.find(t => t.key === key)! } }) }}
+            onPick={pick} onMove={move} onPoint={point} onEdit={edit} onUndo={undo} onRedo={redo} onPlay={play} onDelete={hide} />
           {placing && <p className="rv-sub">화면에서 가리킬 물건을 누르세요.</p>}
           {side !== '커버' && <>
             <div className="re-play">
@@ -297,6 +334,8 @@ function Editor({ job, start, onReload }: { job: VideoEditJob; start: ReelPlan; 
               {timing.total > time.end && plan.outro !== false && <div className="re-block re-end" style={{ flexGrow: timing.total - timing.blocks[timing.blocks.length - 1].end }} />}
               <i ref={head} className="re-head" />
             </div>
+            <ReelCuts plan={plan} n={n} time={time} picked={c} head={spot} frame={() => player.current?.frame ?? time.start} thumb={thumb} change={change} onSeek={f => { setPicked(null); seek(f) }}
+              onPick={i => { player.current?.pause(); setSide('장면'); setCut(i); setShelf(null) }} onAdd={() => { setSide('장면'); setShelf('add') }} onSwap={() => { setSide('장면'); setShelf('swap') }} />
           </>}
         </div>
         <div className="st-panel">
@@ -336,17 +375,9 @@ function Editor({ job, start, onReload }: { job: VideoEditJob; start: ReelPlan; 
             {block.texts?.map((t, i) => <div key={i} className="re-text"><label>더한 글 {i + 1}<input ref={keep(`text${i}`)} className="input" maxLength={40} value={t.s} onFocus={() => setPicked(`text${i}`)} onChange={e => { const v = e.target.value; change(p => setBlock(p, n, { texts: p.blocks[n].texts!.map((x, j) => (j === i ? { ...x, s: v } : x)) }), `text${n}-${i}`) }} /></label><button type="button" className="icon-btn" aria-label={`더한 글 ${i + 1} 빼기`} onClick={() => hide(`text${i}`)}><Trash2 size={16} /></button></div>)}
 
             <section className="re-cuts">
-              <h3>컷 <span className="rv-sub">{block.shots.length}개</span></h3>
-              <ol>{block.shots.map((s, i) => <li key={i}><button type="button" className={i === c ? 'on' : ''} aria-pressed={i === c} aria-label={`${i + 1}번 컷`} onClick={() => go(n, i)}>{thumb(s.clip, s.start)}<span>{time.cuts[i] ? seconds(time.cuts[i].frames) : '안 나옴'}</span></button></li>)}
-                {block.shots.length < MAX_SHOTS && <li><button type="button" className="add" aria-label="컷 더하기" onClick={() => setShelf('add')}><Plus size={16} /><span>더하기</span></button></li>}</ol>
-              <span className="rv-more">
-                <Button kind="outline" size="sm" onClick={() => setShelf('swap')}>영상 바꾸기</Button>
-                <button type="button" className="icon-btn" aria-label="앞 컷으로" disabled={c === 0} onClick={() => { change(p => moveShot(p, n, c, c - 1)); go(n, c - 1) }}><ArrowUp size={16} /></button>
-                <button type="button" className="icon-btn" aria-label="뒤 컷으로" disabled={c >= block.shots.length - 1} onClick={() => { change(p => moveShot(p, n, c, c + 1)); go(n, c + 1) }}><ArrowDown size={16} /></button>
-                <button type="button" className="icon-btn" aria-label="이 컷 빼기" disabled={block.shots.length < 2} onClick={() => { change(p => dropShot(p, n, c)); go(n, Math.max(0, c - 1)) }}><Trash2 size={16} /></button>
-              </span>
+              <h3>{c + 1}번 컷 <span className="rv-sub">{seconds(Math.round(long * FPS))}</span></h3>
+              {length > 0 && <ReelTrim length={length} start={here ? here.start : shot.start} used={here ? here.frames / FPS * here.speed : long} thumb={at => thumb(shot.clip, at)} onChange={v => { change(p => trimShot(p, n, c, v), `start${n}-${c}`); if (here && player.current) player.current.frame = here.at + 2 }} />}
               <label className="ce-range"><span className="re-between">길이<span>{long.toFixed(1)}초</span></span><input type="range" min={0.5} max={8} step={0.1} value={long} onChange={e => { const v = Number(e.target.value); change(p => setSeconds(p, n, c, v, time), `long${n}-${c}`) }} /></label>
-              {length > 0 && <label className="ce-range"><span className="re-between">영상에서 시작할 곳<span>{shot.start.toFixed(1)}초 / {length.toFixed(1)}초</span></span><input type="range" min={0} max={Math.max(0.1, length - Math.min(long, length))} step={0.1} value={shot.start} onChange={e => { const v = Number(e.target.value); change(p => setShot(p, n, c, { start: v }), `start${n}-${c}`); if (here) player.current && (player.current.frame = here.at + 2) }} /></label>}
               {block.hold && <Button kind="outline" size="sm" onClick={() => change(p => setBlock(p, n, { hold: undefined }))}>길이를 멘트에 맞추기</Button>}
               <label className="st-check"><input type="checkbox" checked={shot.people} onChange={e => { const v = e.target.checked; change(p => setShot(p, n, c, { people: v })) }} /> 얼굴 흐리게 (완성본에서 보입니다)</label>
               <label>이 컷이 나올 때 소리<select className="select" value={shot.sound ?? ''} onChange={e => { const v = e.target.value as HitSound | ''; change(p => setShot(p, n, c, { sound: v || undefined })) }}><option value="">없음</option>{HITS.map(h => <option key={h.key} value={h.key}>{h.name}</option>)}</select></label>

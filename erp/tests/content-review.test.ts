@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { canDecide, filesLabel, filesOf, postedOn, releaseOf, reviewLine, reviewPath, spotLabel, statusLabel, uploadProblem, type Review, type ReviewFile } from '../src/lib/contentReview.ts'
-import { captionFile, fileName, folderName, isVersionDir, kindOf, QUIET_MS, requestText, settled, type DriveFile } from '../supabase/functions/review-sync/rules.ts'
+import { canAdvertise, canDecide, filesLabel, filesOf, linksOf, mediaOf, postedGroups, releaseOf, reviewLine, reviewPath, spotLabel, statusLabel, type Review, type ReviewFile, uploadProblem } from '../src/lib/contentReview.ts'
+import { captionFile, fileName, folderName, isVersionDir, kindOf, outputNames, QUIET_MS, requestText, settled, type DriveFile } from '../supabase/functions/review-sync/rules.ts'
 
 const file = (id: string, over: Partial<ReviewFile> = {}): ReviewFile => ({ id, version: 1, sort: 1, name: `${id}.jpg`, mime: 'image/jpeg', size: 10, path: id, drive_file_id: null, ...over })
 const item = (id: string, over: Partial<Review> = {}): Review => ({ id, title: id, kind: '피드', caption: '', status: '검수 대기', version: 1, created_by: null, drive_folder_id: null, posted_url: null, posted_at: null, created_at: '', updated_at: '', files: [], notes: [], ...over })
@@ -77,10 +77,32 @@ test('올라간 것은 배포완료, 덜 올라간 채널이 있으면 일부 �
   assert.equal(statusLabel(item('r', { status: '게시함' })), '배포완료')
   assert.equal(statusLabel(item('r', { status: '게시함', posts: [post('instagram', '올림'), post('tiktok', '실패')] })), '일부 배포')
   assert.equal(statusLabel(item('r', { status: '게시함', posts: [post('tiktok', '실패'), post('tiktok', '올림', '2')] })), '배포완료')
-  assert.equal(postedOn({ posts: [post('tiktok', '올림'), post('instagram', '올림'), post('youtube', '예약')] }), '인스타그램, 틱톡')
+  assert.deepEqual(postedGroups({ posts: [post('tiktok', '올림'), post('instagram', '올림'), post('youtube', '예약')], posted_url: null }).map(g => g.name).sort(), ['인스타그램', '틱톡'])
 })
 test('제작 요청이 배포된 것인지, 같은 촬영본의 다른 버전이 배포된 것인지', () => {
   const list = [item('a', { status: '게시함', reel_job_id: 'j1', source_folder: 'f' }), item('b', { status: '승인', reel_job_id: 'j3', source_folder: 'g' })]
   assert.deepEqual([releaseOf({ id: 'j1', source_folder: 'f' }, list)?.other, releaseOf({ id: 'j2', source_folder: 'f' }, list)?.other], [false, true])
   assert.equal(releaseOf({ id: 'j3', source_folder: 'g' }, list), null)
+})
+
+test('배포한 곳: 매체와 링크를 모으고 같은 주소는 한 번만', () => {
+  const post = (service: 'instagram' | 'youtube' | 'tiktok', status: '올림' | '실패', url: string | null) => ({ id: service, review_id: 'r', version: 1, service, account: '', status, url, error: null, due_at: null, created_at: '2026-12-24T00:00:00Z' })
+  const link = (id: string, media: 'homepage' | 'instagram', url: string) => ({ id, media, label: '', url, posted_at: '', created_by: null })
+  const r = { posts: [post('tiktok', '올림', null), post('instagram', '올림', 'https://www.instagram.com/reel/A/'), post('youtube', '실패', null)], links: [link('1', 'homepage', 'https://www.thewklyn.com/a'), link('2', 'homepage', 'https://www.thewklyn.com/b')], posted_url: 'https://www.instagram.com/reel/A/' }
+  assert.equal(linksOf(r).length, 3)
+  assert.deepEqual(postedGroups(r).map(g => [g.name, g.links.length]), [['인스타그램', 1], ['홈페이지', 2], ['틱톡', 0]])
+  assert.deepEqual(['https://youtu.be/x', 'https://m.youtube.com/shorts/x', 'https://www.tiktok.com/@a/video/1', 'https://thewklyn.com/x', 'https://evil.com/instagram.com/x', 'http://www.instagram.com/x'].map(mediaOf), ['youtube', 'youtube', 'tiktok', 'homepage', null, null])
+})
+
+test('광고 고르기: 파일도 인스타그램 게시물도 없는 홈페이지 기록은 빠짐', () => {
+  const r = (over: object) => ({ status: '게시함', files: [], links: [], posts: [], posted_url: null, ...over }) as unknown as Parameters<typeof canAdvertise>[0]
+  assert.equal(canAdvertise(r({ posted_url: 'https://www.thewklyn.com/a' })), false)
+  assert.equal(canAdvertise(r({ posted_url: 'https://www.instagram.com/p/a/' })), true)
+  assert.equal(canAdvertise(r({ status: '승인', files: [{}] })), true)
+  assert.equal(canAdvertise(r({ status: '검수 대기', files: [{}] })), false)
+})
+
+test('드랍한 영상을 지울 때는 편집본 폴더의 완성본 이름일 때만', () => {
+  assert.deepEqual(outputNames('촬영/러퓸/영상/편집본/러퓸 팝업_261224-1638.mp4'), ['러퓸 팝업_261224-1638.mp4', '러퓸 팝업_261224-1638_표지.png'])
+  for (const p of [null, '', '촬영/러퓸/영상/IMG_1.mp4', '촬영/편집본/IMG_1.mp4', '촬영/영상/러퓸_261224-1638.mp4', '러퓸_261224-1638.mp4']) assert.equal(outputNames(p), null)
 })

@@ -9,7 +9,7 @@ export interface TemplateApi {
   saveStudioTemplate(x: NewTemplate): Promise<void>
   /** 이름을 바꾸거나, body 를 주면 내용까지 새것으로. 이미 만든 콘텐츠는 그대로 */
   updateStudioTemplate(id: string, name: string, body?: Template['body']): Promise<void>
-  /** 지우기 — '지운 자료'에서 되돌릴 수 있음 */
+  /** 지우기 — '드랍한 게시물'에서 되살릴 수 있음 */
   removeStudioTemplate(id: string): Promise<void>
 }
 

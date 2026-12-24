@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { ApiError } from './api'
 import { demoTrash } from './studio/trashApi'
 import type { PostStatus, Service } from './reelPublish'
-import { reviewPath, type Review, type ReviewFile, type ReviewKind, type ReviewNote, type ReviewRoles, type ReviewUpload } from './contentReview'
+import { linksOf, mediaOf, reviewPath, type Review, type ReviewFile, type ReviewKind, type ReviewNote, type ReviewRoles, type ReviewUpload } from './contentReview'
 
 export interface ContentReviewApi {
   listReviews(): Promise<Review[]>
@@ -15,6 +15,9 @@ export interface ContentReviewApi {
   decideReview(id: string, version: number, ok: boolean, body: string): Promise<void>
   noteReview(id: string, version: number, body: string, fileId: string | null, atSec: number | null): Promise<void>
   postedReview(id: string, url: string): Promise<void>
+  /** 배포완료인 콘텐츠에 다른 매체 주소 더하기 · 잘못 적은 것 빼기 */
+  addPost(id: string, url: string): Promise<void>
+  dropPost(postId: string): Promise<void>
   removeReview(id: string): Promise<void>
   /** 미리보기 주소 (1시간) */
   reviewFileUrl(file: ReviewFile, download?: boolean): Promise<string>
@@ -35,7 +38,7 @@ export function createSupabaseContentReviewApi(sb: SupabaseClient): ContentRevie
   return {
     async listReviews() {
       const r = await sb.from('content_reviews')
-        .select(`${COLS},files:content_review_files(id,version,sort,name,mime,size,path,drive_file_id),notes:content_review_notes(id,version,user_id,kind,body,file_id,at_sec,created_at),posts:reel_posts(id,review_id,version,service,account,status,url,error,due_at,created_at),reel_job_id,source_folder,job:video_edit_jobs(source_folder)`)
+        .select(`${COLS},files:content_review_files(id,version,sort,name,mime,size,path,drive_file_id),notes:content_review_notes(id,version,user_id,kind,body,file_id,at_sec,created_at),posts:reel_posts(id,review_id,version,service,account,status,url,error,due_at,created_at),links:content_posts(id,media,label,url,posted_at,created_by),reel_job_id,source_folder,job:video_edit_jobs(source_folder)`)
         .neq('status', '내림').order('updated_at', { ascending: false }).limit(200)
       fail(r.error)
       return ((r.data ?? []) as unknown as (Review & { job: { source_folder: string } | null })[]).map(({ job, ...x }) => ({ ...x, source_folder: x.source_folder ?? job?.source_folder ?? null, notes: [...x.notes].sort((a, b) => a.id - b.id) }))
@@ -69,6 +72,8 @@ export function createSupabaseContentReviewApi(sb: SupabaseClient): ContentRevie
     },
     async noteReview(id, version, body, fileId, atSec) { fail((await sb.rpc('content_review_note', { p_id: id, p_version: version, p_body: body, p_file: fileId, p_at: atSec })).error) },
     async postedReview(id, url) { fail((await sb.rpc('content_review_posted', { p_id: id, p_url: url })).error) },
+    async addPost(id, url) { fail((await sb.rpc('content_post_add', { p_review: id, p_url: url })).error) },
+    async dropPost(id) { fail((await sb.rpc('content_post_remove', { p_id: id })).error) },
     async removeReview(id) { fail((await sb.rpc('content_review_remove', { p_id: id })).error) },
     async reviewFileUrl(f, download) {
       if (!f.path) throw new ApiError('미리보기가 없습니다. 드라이브에서 열어 주세요.')
@@ -121,13 +126,18 @@ export function createDemoContentReviewApi(me: DemoMe, people: () => { id: strin
       const sent = (id: string, title: string, h: number, jobId: string | null, posts: [Service, PostStatus][]) => {
         const r = base(id, title, '릴스', '', '게시함', 1, h)
         r.reel_job_id = jobId
-        r.posts = posts.map(([service, status]) => ({ id: `${id}-${service}`, review_id: id, version: 1, service, account: '', status, url: status === '올림' ? 'https://example.com/' : null, error: status === '실패' ? '채널 연결이 끊겼습니다.' : null, due_at: null, created_at: ago(h) }))
+        r.posts = posts.map(([service, status]) => ({ id: `${id}-${service}`, review_id: id, version: 1, service, account: '', status, url: status === '올림' ? ({ instagram: 'https://www.instagram.com/theweekly_magazine/', youtube: 'https://www.youtube.com/', tiktok: 'https://www.tiktok.com/' } as const)[service] + `?${id}` : null, error: status === '실패' ? '채널 연결이 끊겼습니다.' : null, due_at: null, created_at: ago(h) }))
         return r
       }
       const f = sent('demo-sent', '[예시] 한남 팝업 릴스', 3, 'v1', [['instagram', '올림'], ['youtube', '올림'], ['tiktok', '올림']])
       const g = sent('demo-part', '[예시] 잠실 팝업 릴스', 6, null, [['instagram', '올림'], ['youtube', '올림'], ['tiktok', '실패']])
       f.source_folder = '#WKLY_2026/01. 매거진 촬영본/[시험] 11월/한남/3주차_시험 팝업/원본'
-      return (seeded = [a, b, c, d, e, f, g])
+      const h = base('demo-posts', '[예시] 팝업 아이템 시험 브랜드 12건', '홈페이지', '', '게시함', 1, 5)
+      h.posted_at = ago(5); h.drive_folder_id = null
+      h.links = [...Array.from({ length: 12 }, (_, i) => ({ id: `demo-l${i}`, media: 'homepage' as const, label: `예시 아이템 ${i + 1}번 이름이 조금 긴 것`, url: `https://www.thewklyn.com/?demo=${i}`, posted_at: ago(5), created_by: null })), { id: 'demo-lx', media: 'instagram' as const, label: '', url: 'https://www.instagram.com/theweekly_magazine/?demo', posted_at: ago(5), created_by: null }]
+      const day = (n: number) => new Date(Date.now() - n * 86400_000).toISOString()
+      demoTrash('video', 'demo-old1', '[예시] 한남 팝업 릴스', () => undefined, day(2), null); demoTrash('studio', 'demo-old2', '[예시] 성수 팝업 모음 처음 만든 안', () => undefined, day(6.6), me().id)
+      return (seeded = [a, b, c, d, e, f, g, h])
     }
     return (seeded = [a, b, c, d])
   }
@@ -161,7 +171,14 @@ export function createDemoContentReviewApi(me: DemoMe, people: () => { id: strin
       if (r.status === '승인') add(r, '게시', url.trim())
       r.status = '게시함'; r.posted_url = url.trim() || null; r.posted_at ??= new Date().toISOString(); touch(r)
     },
-    async removeReview(id) { const r = get(id), was = r.status; if (was === '게시함') throw new ApiError('게시한 콘텐츠는 기록으로 남겨 지울 수 없습니다.'); r.status = '내림'; demoTrash('review', id, r.title, () => { r.status = was; touch(r) }) },
+    async addPost(id, url) {
+      const r = get(id), u = url.trim(), media = mediaOf(u)
+      if (!media) throw new ApiError('인스타그램, 유튜브, 틱톡, 더위클리 홈페이지 주소만 적을 수 있습니다.')
+      if (all().some(x => linksOf(x).some(l => l.url === u))) throw new ApiError('이미 적어 둔 주소입니다.')
+      ;(r.links ??= []).push({ id: `demo-post-${seq++}`, media, label: '', url: u, posted_at: new Date().toISOString(), created_by: me().id })
+    },
+    async dropPost(postId) { for (const r of all()) r.links = r.links?.filter(l => l.id !== postId) },
+    async removeReview(id) { const r = get(id), was = r.status; if (was === '게시함') throw new ApiError('배포한 콘텐츠는 기록으로 남겨 드랍할 수 없습니다.'); r.status = '내림'; demoTrash('review', id, r.title, () => { r.status = was; touch(r) }) },
     async reviewFileUrl(f) { return urls.get(f.path ?? '') ?? '' },
     async syncReviews() { return { added: 0, folder: null } },
   }
