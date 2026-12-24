@@ -144,7 +144,7 @@ export function drawCover(x: Ctx, plan: ReelPlan, photos: (CanvasImageSource | n
   if (!two) { x.fillStyle = g; x.fillRect(0, 0, W, H) }
   x.save(); x.scale(0.5, 0.5)
   // 로고와 흰 글 뒤만 옅게 어둡게 (cover.py VEIL)
-  if (two) for (const [l, t, r, b] of [[1230, 965, 1880, 1155], [870, 640, 1290, 775]]) { x.save(); x.shadowColor = 'rgba(0,0,0,.6)'; x.shadowBlur = 144 * x.getTransform().a; x.shadowOffsetX = 9000; x.fillStyle = BLACK; x.fillRect(l - 9000 / x.getTransform().a, t, r - l, b - t); x.restore() }
+  if (two) for (const [l, t, r, b] of [[1230, 965, 1880, 1155], [870, 640, 1290, 775]]) { x.save(); x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowBlur = 144 * x.getTransform().a; x.shadowOffsetX = 9000; x.fillStyle = BLACK; x.fillRect(l - 9000 / x.getTransform().a, t, r - l, b - t); x.restore() }
   const box = (l: number, t: number, r: number, b: number, line: number) => { x.fillStyle = BLACK; x.fillRect(l, t, r - l, b - t); x.fillStyle = WHITE; x.fillRect(l + line, t + line, r - l - 2 * line, b - t - 2 * line) }
   const tight = (text: string, size: number, font: string) => { x.font = font; x.letterSpacing = `${-size * 0.03}px`; const w = x.measureText(text).width + size * 0.03; return w }
   x.fillStyle = WHITE; mark(x, 884, 644, 392)
