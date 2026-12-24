@@ -2,7 +2,7 @@
 import { cutAt, blockAt } from './reelDraw'
 import { FPS, fresh, type ReelPlan, type Timing } from './reelEdit'
 
-const SOUNDS = ['letter0', 'letter1', 'letter2', 'letter3', 'letter4', 'move', 'title', 'label', 'click', 'end']
+const SOUNDS = ['letter0', 'letter1', 'letter2', 'letter3', 'letter4', 'move', 'title', 'label', 'click', 'end', 'chime', 'finish']
 const quiet = (p: Promise<unknown> | undefined) => { p?.catch(() => undefined) }
 function film(url: string) { const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url; return v }
 

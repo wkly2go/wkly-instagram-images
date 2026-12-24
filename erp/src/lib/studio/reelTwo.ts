@@ -50,7 +50,7 @@ export function timelineTwo(plan: ReelPlan): Timing {
     const card = cardTime(b.card, times, at, stop), ask = i ? null : times[times.length - 1]?.[1] ?? at
     const note = b.label && !card && !put.note?.off ? { at: at + 3, end: stop } : null
     for (const c of cuts) if (c.shot.sound) extra.push([c.at, c.shot.sound])
-    if (ask != null) sounds.push([stop, 'move'])
+    if (ask != null) sounds.push([stop + 2, 'chime'])
     if (!b.quiet) {
       if (ask != null) sounds.push([ask, 'title'])
       if (card && ['number', 'turn', 'when'].includes(card.card.kind)) sounds.push([Math.max(0, at - 3), 'label'])
@@ -61,8 +61,8 @@ export function timelineTwo(plan: ReelPlan): Timing {
     at = end
   })
   const total = at + (plan.outro === false ? 0 : END), mute = plan.look?.mute ?? []
-  if (total > at) sounds.push([at, 'end'])
-  return { blocks, total, sounds: [...sounds.filter(([, k]) => !mute.includes((k === 'move' ? 'logo' : k) as never)), ...extra] }
+  if (total > at) sounds.push([at - 12, 'finish'])
+  return { blocks, total, sounds: [...sounds.filter(([, k]) => !mute.includes((k === 'chime' ? 'logo' : k === 'finish' ? 'end' : k) as never)), ...extra] }
 }
 
 // ── 그림

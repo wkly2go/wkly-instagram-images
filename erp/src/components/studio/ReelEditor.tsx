@@ -164,7 +164,7 @@ function Editor({ job, start, onReload }: { job: VideoEditJob; start: ReelPlan; 
     })()
     void (async () => {
       try {
-        const [voice, hits] = await Promise.all([track ? api.videoPreviewUrl(track).then(get).then(r => r.arrayBuffer()) : null, get('/studio/reel/sounds.m4a').then(r => r.arrayBuffer())])
+        const [voice, hits] = await Promise.all([track ? api.videoPreviewUrl(track).then(get).then(r => r.arrayBuffer()) : null, get('/studio/reel/sounds.m4a?v=2').then(r => r.arrayBuffer())])
         if (gone.signal.aborted) return
         await p.hear(voice, hits)
         if (!gone.signal.aborted) setSound('준비됨')

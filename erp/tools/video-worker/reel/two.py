@@ -122,7 +122,7 @@ def cues(blocks, total, mute=()):
     for b in blocks:
         extra += [(s['at'], s['sound']) for s in b['shots'] if s.get('sound')]
         if b['ask'] is not None:
-            out.append((b['stop'], 'move'))
+            out.append((b['stop'] + 2, 'chime'))   # 로고가 또렷해질 때(0.65초) 딩
         if b['quiet']:
             continue
         if b['ask'] is not None:
@@ -136,8 +136,8 @@ def cues(blocks, total, mute=()):
             if b['card']['second'] < b['stop'] and b['card'].get('book'):
                 out.append((b['card']['second'], 'label'))
     if total > blocks[-1]['end']:
-        out.append((blocks[-1]['end'], 'end'))
-    group = lambda kind: 'logo' if kind == 'move' else kind
+        out.append((blocks[-1]['end'] - 12, 'finish'))
+    group = lambda kind: {'chime': 'logo', 'finish': 'end'}.get(kind, kind)
     return [c for c in out if group(c[1]) not in mute] + extra
 
 

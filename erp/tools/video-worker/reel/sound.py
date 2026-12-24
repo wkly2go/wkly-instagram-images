@@ -6,6 +6,7 @@ from scipy.io import wavfile
 RATE = 48000
 SAMPLE = RATE // 30
 TAU = 2 * np.pi
+CHIME = 17.4
 
 
 def clock(sec):
@@ -56,8 +57,32 @@ def tick(note, sec=.045):
     return x / np.abs(x).max() * np.minimum(1, (sec - t) * 200)
 
 
+def wood(note, sec=.5):
+    """통통 튀는 나무 실로폰"""
+    t, f = clock(sec), hz(note)
+    x = np.sin(TAU * f * t) * np.exp(-9 * t) + .38 * np.sin(TAU * 3.93 * f * t) * np.exp(-34 * t) + .12 * np.sin(TAU * 9.2 * f * t) * np.exp(-80 * t)
+    return x * (1 - np.exp(-2500 * t)) * np.minimum(1, (sec - t) * 20)
+
+
+def bell(note, sec=1.1):
+    """맑은 종"""
+    t, f = clock(sec), hz(note)
+    x = np.sin(TAU * f * t) * np.exp(-4.5 * t) + .4 * np.sin(TAU * 2.756 * f * t) * np.exp(-9 * t) + .18 * np.sin(TAU * 5.4 * f * t) * np.exp(-20 * t)
+    return x * (1 - np.exp(-2500 * t)) * np.minimum(1, (sec - t) * 8)
+
+
+def chime(desk, at, gain=.35):
+    """로고 소리: 또르르 올라가 딩. at 에서 시작해 17프레임 뒤에 큰 음이 난다"""
+    for i, note in enumerate((76, 81, 85, 88)):
+        desk.put(at + 3 + i * 3.3, wood(note), .5 * gain, (i - 1.5) * .25)
+    for note, g in ((69, .3), (81, .3), (85, .24), (93, .3)):
+        desk.put(at + CHIME, wood(note, .7), g * gain)
+    desk.put(at + CHIME, bell(93), .2 * gain, .2)
+    desk.put(at + CHIME + 3, bell(100, .8), .09 * gain, -.3)
+
+
 def effects(frames, cues):
-    """움직이는 그림에 붙는 효과음. cues: [(프레임, 'letter0'~'letter4' | 'move' | 'title' | 'label' | 'click' | 'end')]"""
+    """움직이는 그림에 붙는 효과음. cues: [(프레임, 'letter0'~'letter4' | 'move' | 'title' | 'label' | 'click' | 'end' | 'chime' | 'finish')]"""
     desk = Desk(frames)
     for at, kind in cues:
         if kind.startswith('letter'):
@@ -75,6 +100,8 @@ def effects(frames, cues):
             # 누르고 떼는 두 소리. 말하는 가운데 묻히지 않게 다른 효과음보다 크게
             desk.put(at, tick(88), 1.9)
             desk.put(at + 2.6, tick(93), 1.2)
+        elif kind in ('chime', 'finish'):
+            chime(desk, at)
         elif kind == 'end':
             desk.put(at - 4, swish(.5), .28)
             for k, note in enumerate((69, 73, 76, 81)):
