@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { alike, checkResearch, fillPlan, headline, hiddenNames, parseRings, parseSpans, readSpaces, researchText, syllableBudget } from '../supabase/functions/video-worker/reel.ts'
-import { cleanCard, cleanTwo, rematch, setRings, setSpans, shotViews, syllables, tidy, toCover, toRender, TWO_LIMIT, wantsPoint } from '../tools/video-worker/reel-plan.mjs'
+import { cleanCard, cleanTwo, readAloud, rematch, setRings, setSpans, shotViews, syllables, tidy, toCover, toRender, TWO_LIMIT, wantsPoint } from '../tools/video-worker/reel-plan.mjs'
 import { COVERS, coversOf, photosOf, pickCover } from '../src/lib/studio/reelCovers.ts'
 import { LIMIT, planProblem, timeline, type ReelPlan } from '../src/lib/studio/reelEdit.ts'
 import { roleLabel, scriptOf, scriptProblem } from '../src/lib/videoEdits.ts'
@@ -163,7 +163,7 @@ test('컷 다시 확인: 아이템은 보이는 때로, 배경은 방문객 얼�
   spans.push({ view: n(1), from: 0, to: 6, people: false })
   assert.deepEqual(setSpans(plan, views, spans, clips), ['하트 모자'])
   const of = (clip: number) => { const s = plan.blocks.flatMap((b: { shots: { clip: number; start: number; seconds: number; people: boolean }[] }) => b.shots).find((s: { clip: number }) => s.clip === clip); return [s.start, s.seconds, s.people] }
-  assert.deepEqual([of(7), of(5), of(3), of(6), of(1)], [[2.9, 1.5, false], [0.3, 1.9, true], [5, 2, false], [1, 2, true], [1, 2, true]])
+  assert.deepEqual([of(7), of(5), of(3), of(6), of(1)], [[2.15, 3, false], [0, 3, true], [5, 2, false], [1, 2, true], [1, 2, true]])
   assert.deepEqual([plan.cover.photo.people, plan.cover_photos[1].people], [true, false])
 })
 
@@ -171,4 +171,14 @@ test('이름표 글은 중간에서 끊지 않고, 기사 제목 뒤의 사이�
   assert.equal(headline("'신인감독' 팝업 스토어 12월 오픈…22일부터 사전 예약 : 네이트 연예"), "'신인감독' 팝업 스토어 12월 오픈… 22일부터 사전 예약")
   const j = JSON.parse(answer()), make = (hours: string, book: string) => checkResearch(JSON.stringify({ ...j, popup: { ...j.popup, hours, book } }), found, spaces, '')!.popup
   assert.deepEqual([make('월~목 10:30~19:30, 금~일 10:30~20:00', '네이버 예약 (예약 없이 현장 입장 가능)').hours, make('매일 12:00~20:00 (입장 마감 19:30)', '네이버 예약 (예약 없이 현장 입장 가능)').hours, make('', '네이버 예약 (예약 없이 현장 입장 가능)').book], ['', '매일 12:00~20:00', '네이버 예약'])
+})
+
+test('같은 파일의 이웃 아이템: 짧게 보이는 물건은 옆 물건 앞까지만 넓힌다 · 소수점은 소리 나는 대로', () => {
+  const clips = Array.from({ length: 8 }, () => ({ duration: 12 })), item = (label: string, start: number) => ({ role: 'space', label, about: '', say: `${label}입니다.`, shots: [{ ...shot(7), start }] })
+  const plan = cleanTwo(raw([item('세 번째', 5), item('네 번째', 7)]), clips)!, views = shotViews(plan, clips) as { name: string }[], at = (l: string) => views.findIndex(v => v.name.includes(l))
+  setSpans(plan, views, [{ view: at('세 번째'), from: 5.6, to: 6.4 }, { view: at('네 번째'), from: 7.1, to: 7.9 }, { view: at('비디오 월'), from: 1, to: 6 }], clips)
+  const w = (l: string) => { const s = plan.blocks.find((b: { label: string }) => b.label === l).shots[0]; return [s.start, Number((s.start + s.seconds).toFixed(2))] }
+  assert.ok(w('세 번째')[1] <= 7 && w('네 번째')[0] >= w('세 번째')[1], JSON.stringify([w('세 번째'), w('네 번째')]))
+  assert.ok(w('세 번째')[1] - w('세 번째')[0] >= 2.99)
+  assert.equal(readAloud('높이 4m에 폭은 17.5m'), '높이 사 미터에 폭은 십칠 점 오 미터')
 })

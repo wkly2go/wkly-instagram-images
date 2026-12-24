@@ -67,9 +67,10 @@ function sino(n) {
   if (n >= 10000) return `${n < 20000 ? '' : sino(Math.floor(n / 10000))}만${n % 10000 ? ` ${sino(n % 10000)}` : ''}`
   return String(n).split('').map((d, i, a) => { const u = a.length - 1 - i; return d === '0' ? '' : (d === '1' && u ? '' : DIGIT[d]) + UNIT[u] }).join('')
 }
+const LOUD = { mm: ' 밀리미터', cm: ' 센티미터', km: ' 킬로미터', kg: ' 킬로그램', m: ' 미터', '%': ' 퍼센트' }
 /** 사람이 고친 멘트를 소리 나는 대로: 숫자만 바꾼다 (영어는 목소리 도구가 읽는 대로) */
 export function readAloud(say) {
-  return say.replace(/(\d),(?=\d{3})/g, '$1').replace(/(\d+)(\s*)(개|명|시|살|곳|가지|벌|잔)?/g, (_, d, gap, unit) => {
+  return say.replace(/(\d),(?=\d{3})/g, '$1').replace(/(\d)\s*(mm|cm|km|kg|m|%)(?![a-z])/gi, (_, d, u) => d + LOUD[u.toLowerCase()]).replace(/(\d+)\.(\d+)/g, (_, a, b) => `${sino(Number(a))} 점 ${[...b].map(d => DIGIT[d] || '영').join(' ')}`).replace(/(\d+)(\s*)(개|명|시|살|곳|가지|벌|잔)?/g, (_, d, gap, unit) => {
     const n = Number(d)
     if (n > 99999999) return d + gap + (unit ?? '')
     if (unit && n > 0 && n < 100) return `${n === 20 ? '스무' : TENS[Math.floor(n / 10)] + ONES[n % 10]} ${unit}`
@@ -298,6 +299,16 @@ export function setSpans(plan, views, spans, clips) {
     })
     return shots.length ? { ...b, shots } : null
   })
+  // 짧게만 보이는 아이템은 같은 파일의 이웃 아이템을 침범하지 않는 데까지 3초로 넓힌다
+  const items = blocks.flatMap((b, i) => (b && views.some(v => v.block === i && v.item) ? b.shots : []))
+  for (const s of items) {
+    const end = s.start + s.seconds, near = items.filter(o => o !== s && o.clip === s.clip), short = 3 - s.seconds
+    if (short <= 0) continue
+    const before = Math.max(0, s.start - Math.max(0, ...near.filter(o => o.start < s.start).map(o => o.start + o.seconds)))
+    const after = Math.max(0, Math.min(clips[s.clip - 1].duration, ...near.filter(o => o.start >= s.start).map(o => o.start)) - end)
+    const left = Math.min(before, Math.max(short / 2, short - after)), right = Math.min(after, short - left)
+    s.start = Number((s.start - left).toFixed(2)); s.seconds = Number((s.seconds + left + right).toFixed(2))
+  }
   if (!blocks.some(b => b?.role === 'space')) { const keep = plan.blocks.findIndex(b => b.role === 'space'); if (keep >= 0) blocks[keep] = plan.blocks[keep] }
   const gone = plan.blocks.filter((_, i) => !blocks[i]).map(b => b.label)
   plan.blocks = blocks.filter(Boolean)

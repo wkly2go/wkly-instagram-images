@@ -40,8 +40,13 @@ def number(text):
     return out or '영'
 
 
+UNITS = {'mm': '밀리미터', 'cm': '센티미터', 'km': '킬로미터', 'kg': '킬로그램', 'm': '미터', '%': '퍼센트'}
+
+
 def plain(text):
-    """소리 나는 글자만. 숫자와 영문도 읽는 소리로"""
+    """소리 나는 글자만. 숫자와 단위, 영문도 읽는 소리로 (17.5m → 십칠점오미터)"""
+    text = re.sub(r'(?<=\d)\s*(mm|cm|km|kg|m|%)(?![a-z])', lambda m: UNITS[m[1]], text.lower())
+    text = re.sub(r'(\d+)\.(\d+)', lambda m: number(m[1]) + '점' + ''.join(DIGITS[int(c)] for c in m[2]), text.replace(',', ''))
     text = re.sub(r'\d+', lambda m: number(m[0]), text.lower())
     text = re.sub(r'\b[a-z]{2,4}\b', lambda m: ''.join(LETTERS[c] for c in m[0]), text, flags=re.A)
     return re.sub('[^가-힣a-z]', '', text)

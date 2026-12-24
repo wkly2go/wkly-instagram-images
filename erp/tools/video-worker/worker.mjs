@@ -370,8 +370,15 @@ async function processJob(job) {
       return
     }
 
-    const { voices, note } = await speak(plan, tmp, !!given)
+    let { voices, note } = await speak(plan, tmp, !!given)
     if (plan.voice && !voices) throw new Error(`${note} 목소리 없는 영상을 완성본으로 남기지 않고 멈췄습니다. 다시 요청해 주세요.`)
+    if (plan.form === 'two' && plan.voice) {
+      // 소리 없이 자막만 나오는 장면을 남기지 않는다: AI 가 쓴 아이템 · 설명 멘트는 빼고, 사람이 확인한 멘트나 여는 · 닫는 멘트면 멈춘다
+      const mute = plan.blocks.filter((_, i) => !voices[i])
+      if (mute.length && (given || mute.some(b => b.role !== 'space') || !plan.blocks.some((b, i) => b.role === 'space' && voices[i]))) throw new Error(`이 멘트를 맞는 발음으로 녹음하지 못했습니다: '${mute[0].say}' 글을 조금 바꿔 다시 요청해 주세요.`)
+      note = mute.length ? `발음이 맞게 녹음되지 않아 뺀 장면: ${mute.map(b => b.label || b.say.slice(0, 14)).join(', ')}.` : note
+      plan.blocks = plan.blocks.filter((_, i) => voices[i]); voices = voices.filter(Boolean)
+    }
     const missed = await aim(job, plan, clips, voices, tmp)
     const two = plan.form === 'two', cover = await drawCover(plan, clips, tmp)
     const { final, preview, voice, made } = await render(plan, clips, voices, tmp, { cover_frame: two ? cover?.cover : undefined, keep: !!given?.hand })
