@@ -98,13 +98,14 @@ def draw(frame, k, spot, frames):
         return
     go = look.ease((k - CLICK + GLIDE) / (GLIDE - 3))
     away = (1 - go) * FROM[0], (1 - go) ** 1.5 * FROM[1]
-    x, y = float(np.clip(spot[0], 30, W - 30)), float(np.clip(spot[1], 30, H - 30))
-    show = min(1, (k - CLICK + GLIDE + 1) / 5, (frames - k) / 5)
+    x, y = float(spot[0]), float(spot[1])
+    out = max(-x, x - W, -y, y - H, 0)  # 카메라가 지나가 물건이 화면 밖으로 나가면 포인터도 함께 나가며 사라진다
+    show = min(1, (k - CLICK + GLIDE + 1) / 5, (frames - k) / 5) * max(0, 1 - out / 60)
     after = k - CLICK
     if 0 <= after < 12:
         t = look.ease(after / 12)
         ring = np.zeros((220, 220), np.uint8)
         cv2.circle(ring, (110, 110), round(24 + 70 * t), 255, max(2, round(9 * (1 - t))), cv2.LINE_AA)
-        look.paste(frame, look.white(ring), x, y, 1, 0, (1 - t) * .95)
+        look.paste(frame, look.white(ring), x, y, 1, 0, (1 - t) * .95 * max(0, 1 - out / 60))
     press = .82 if -2 <= after < 2 else .92 if after in (-3, 2) else 1
     look.paste(frame, arrow(), x + away[0], y + away[1], press, 0, show)

@@ -88,7 +88,7 @@ export function drawReel(x: Ctx, plan: ReelPlan, t: Timing, f: number, source: C
     x.save(); x.fillStyle = WHITE; x.shadowColor = 'rgba(0,0,0,.5)'; x.shadowBlur = 10 * x.getTransform().a; mark(x, lx, ly, lw); x.restore()
     items.push({ id: 'logo', name: '로고', x: lx, y: ly, w: lw, h: lw * TALL })
   }
-  strip(x, H, 27, true)
+  strip(x, H, 27)
 
   const lines = (id: ItemId, name: string, list: Row[], spot: Spot, home: { x: number; y: number }, from: number, end: number) => {
     const show = Math.min(1, (f - from + 1) / 9, (end - f) / 9)
@@ -122,8 +122,8 @@ function pointer(x: Ctx, k: number, px: number, py: number, frames: number) {
   x.lineJoin = 'round'; x.lineWidth = 13 * press; x.strokeStyle = BLACK; x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 14 * x.getTransform().a; x.stroke(); x.shadowBlur = 0; x.fillStyle = WHITE; x.fill()
   x.restore()
 }
-function strip(x: Ctx, bottom: number, cell: number, dark: boolean) {
-  if (dark) { x.fillStyle = BLACK; x.fillRect(0, bottom - 2 * cell, W, 2 * cell) }
+/** 아래 체크 띠: 노란 칸만 그리고 나머지는 영상이 그대로 비친다 */
+function strip(x: Ctx, bottom: number, cell: number) {
   x.fillStyle = YELLOW
   for (let r = 0; r < 2; r++) for (let c = r; c * cell < W; c += 2) x.fillRect(c * cell, bottom - (2 - r) * cell, cell, cell)
 }
@@ -160,6 +160,6 @@ export function drawCover(x: Ctx, c: ReelPlan['cover'], source: CanvasImageSourc
   list.forEach((l, i) => write(x, l, 256, 2982 + 93 * i + (3 - list.length) * 46))
   x.drawImage(art.cover, 100, 880)
   x.restore()
-  strip(x, H, 26, false)
+  strip(x, H, 26)
 }
 export const seconds = (frames: number) => `${(frames / FPS).toFixed(1)}초`
