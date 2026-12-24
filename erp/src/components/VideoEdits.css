@@ -77,3 +77,15 @@ html[data-theme="dark"] .ve-job, html[data-theme="dark"] .ve-folders { backgroun
 html[data-theme="dark"] .ve-folders button:hover { background: #1b3424; }
 .ve-src { margin: 4px 0 0; padding-left: 20px; }
 .ve-src a { color: var(--tx-key); }
+
+/* 채널 연결 (관리자 · studio/ChannelSetup) */
+.cs-list { list-style: none; margin: 0; padding: 0; }
+.cs-list > li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 0; border-bottom: 1px solid var(--fx-stroke); }
+.cs-list > li:last-child { border-bottom: 0; }
+.cs-list > li > div { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.cs-list > li > div > span { color: var(--tx-sub); }
+.cs-list > li > div > .ve-error { color: var(--red); }
+.cs-key { flex-basis: 100%; min-width: 0; }
+.cs-key ol { margin: 0 0 8px; padding-left: 20px; list-style: decimal; color: var(--tx-sub); }
+.cs-key > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.cs-key .input { flex: 1 1 220px; min-width: 0; }

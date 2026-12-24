@@ -17,6 +17,7 @@ import { pickCover } from '../lib/studio/reelCovers'
 import { openPlan, type ReelPlan } from '../lib/studio/reelEdit'
 import { ask } from './Ask'
 import { CoverFields, CoverPicker, useCoverPhotos } from './studio/CoverPicker'
+import { ChannelSetup } from './studio/ChannelSetup'
 import { SaveTemplate } from './studio/SaveTemplate'
 import { Button, SectionHead } from './ui'
 import './VideoEdits.css'
@@ -94,6 +95,8 @@ export function VideoEdits() {
         )}
         {jobs.data.length > FEW && <Button kind="outline" size="sm" onClick={() => setAll(!all)}>{all ? '최근 것만 보기' : `전체 ${jobs.data.length}개 보기`}</Button>}
       </section>
+
+      {me.role === 'admin' && <ChannelSetup />}
 
       <section ref={asking} className="card ve-card">
         <SectionHead title="영상 편집 요청" right={<Button kind="outline" size="sm" onClick={bump}><RefreshCw size={13} /> 새로고침</Button>} />

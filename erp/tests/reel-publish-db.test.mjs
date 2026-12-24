@@ -29,6 +29,9 @@ before(async () => {
   await db.exec(await sql('20261222160000_content_reviews.sql'))
   await db.exec('alter table content_reviews add column if not exists removed_at timestamptz')
   await db.exec(await sql('20261224070000_reel_publish.sql'))
+  await db.exec(`create table net.calls(id bigint generated always as identity,url text,body jsonb);
+  create function net.http_post(url text,body jsonb default '{}',params jsonb default '{}',headers jsonb default '{}',timeout_milliseconds int default 1000)returns bigint language sql as $$insert into net.calls(url,body)values(url,body)returning id$$;`)
+  await db.exec(await sql('20261224080000_youtube_direct.sql'))
   await as(ADMIN, 'select content_review_roles_save($1,$2)', [[MAKER], [LEAD]])
 })
 after(() => db.close())
@@ -39,7 +42,7 @@ async function as(user, q, args = [], role = 'authenticated') {
 }
 const server = (q, args) => as(null, q, args, 'service_role')
 const code = c => e => e.code === c
-async function reel(approve = true, drive = 'drive-1') {
+async function reel(approve = true, drive = `drive-${randomUUID()}`) {
   const [{ id: job }] = (await db.query("insert into video_edit_jobs(title,status,created_by) values('시험 릴스','완료',$1) returning id", [MAKER])).rows
   const [{ id }] = await server("select reel_review_save($1,$2,'시험 릴스','글',$4,10,$3) id", [job, MAKER, drive, `${job}/v1/a.mp4`])
   if (approve) await as(LEAD, "select content_review_decide($1,1,true,'')", [id])
@@ -104,4 +107,56 @@ test('사람이 이미 게시로 적은 릴스는 다시 올리지 않는다', a
   const { id } = await reel()
   await as(LEAD, "select content_review_posted($1,'https://www.instagram.com/reel/c/')", [id])
   await assert.rejects(begin(id, ALL), code('22023'))
+})
+test('유튜브 토큰은 서버만 읽고, 화면은 연결됐는지만 안다', async () => {
+  const t = 't'.repeat(40)
+  for (const q of ["select youtube_token_set('" + t + "')", 'select youtube_token_get()']) await assert.rejects(as(ADMIN, q), code('42501'))
+  assert.equal((await as(LEAD, 'select publish_ready() r'))[0].r.youtube, false)
+  await server('select youtube_token_set($1)', [t])
+  assert.equal((await as(LEAD, 'select publish_ready() r'))[0].r.youtube, true)
+  assert.equal((await server('select youtube_token_get() t'))[0].t, t)
+})
+test('같은 원본 파일은 다른 항목으로도 같은 채널에 다시 올라가지 않는다', async () => {
+  const a = await reel(true, 'same-file-0001'), b = await reel(true, 'same-file-0001')
+  const { posts } = await begin(a.id, [{ service: 'youtube', via: 'youtube' }])
+  await mark(posts.youtube, '올림', 'vid', 'https://www.youtube.com/shorts/vid')
+  await assert.rejects(begin(b.id, ['youtube']), code('23505'))
+  await begin(b.id, ['tiktok'])
+})
+const now = () => new Date().toISOString()
+const order = p => db.query('select private.reel_order($1::jsonb) id', [JSON.stringify({ services: ['youtube'], caption: '글', title: '제목', by: LEAD, approval: '올려', approved_at: now(), ...p })]).then(r => r.rows[0].id)
+test('채팅 승인: 승인한 말 · 시각 · 검수자가 없으면 시작되지 않고, 직원 권한으로는 부를 수 없다', async () => {
+  const { id } = await reel(false)
+  await assert.rejects(order({ review: id, approval: ' ' }), code('22023'))
+  await assert.rejects(order({ review: id, approved_at: null }), code('22023'))
+  await assert.rejects(order({ review: id, by: MAKER }), code('42501'))
+  await assert.rejects(as(ADMIN, "select private.reel_order('{}')"), code('42501'))
+  await assert.rejects(server("select private.reel_order('{}')"), code('42501'))
+  assert.equal((await row(id)).status, '검수 대기')
+})
+test('채팅 승인: 승인 기록이 남고 서버 함수를 한 번 부르며, 두 번째부터는 결과만 확인한다', async () => {
+  const { id } = await reel(false), o = await order({ review: id, approval: '이거 배포해' })
+  assert.deepEqual([(await row(id)).status, (await row(id)).decided_by], ['승인', LEAD])
+  assert.equal((await db.query("select body from content_review_notes where review_id=$1 and kind='승인'", [id])).rows[0].body, '채팅에서 승인: 이거 배포해')
+  assert.deepEqual((await db.query('select body from net.calls order by id desc limit 1')).rows[0].body, { action: 'order', id: o })
+  const first = (await server('select reel_order_claim($1) c', [o]))[0].c, second = (await server('select reel_order_claim($1) c', [o]))[0].c
+  assert.deepEqual([first.order.review_id, first.order.approved_by, first.order.services], [id, LEAD, ['youtube']])
+  assert.deepEqual(second, { review: id })
+  assert.equal((await server('select reel_order_claim($1) c', [randomUUID()]))[0].c, null)
+  assert.equal((await as(MAKER, 'select approval from reel_orders where id=$1', [o]))[0].approval, '이거 배포해')
+})
+test('채팅 승인: 제작실 밖에서 만든 완성본은 드라이브 번호로 항목을 만든다', async () => {
+  const o = await order({ drive: 'drive_file_00001', name: '모던하우스.mp4', size: 10, label: '모던하우스' })
+  const c = (await server('select reel_order_claim($1) c', [o]))[0].c.order
+  const { posts, drive } = await begin(c.review_id, [{ service: 'youtube', via: 'youtube' }])
+  assert.equal(drive, 'drive_file_00001')
+  await mark(posts.youtube, '올림', 'v2', 'https://www.youtube.com/shorts/v2')
+  assert.equal((await row(c.review_id)).status, '게시함')
+})
+test('손으로 올린 채널을 적어 두면 그 채널은 막히고 나머지만 올릴 수 있다', async () => {
+  const { id } = await reel()
+  await db.query('select private.reel_posted_by_hand($1,$2,$3::jsonb)', [id, LEAD, JSON.stringify({ instagram: 'https://www.instagram.com/reel/h/', tiktok: 'https://www.tiktok.com/@a/video/1' })])
+  assert.equal((await row(id)).posted_url, 'https://www.instagram.com/reel/h/')
+  await assert.rejects(begin(id, ['tiktok']), code('23505'))
+  await begin(id, ['youtube'])
 })

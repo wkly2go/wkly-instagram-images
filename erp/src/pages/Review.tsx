@@ -160,6 +160,7 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
   }
   // 영상 하나짜리 릴스는 검수자가 여기서 바로 세 채널에 올린다
   const canPublish = now && isReviewer(me, roles) && item.kind === '릴스' && files.length === 1 && isVideo(files[0]) && (item.status !== '검수 대기' || may)
+  const pub = canPublish && item.status === '검수 대기' && query.get('pub') === '1'
   const save = async (f: ReviewFile) => {
     try {
       const a = document.createElement('a')
@@ -229,10 +230,11 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
           )}
         </div>
         <div className="rv-side">
-          <section>
+          {/* '배포하기'로 들어오면 올리는 칸이 맨 위에 (글은 그 칸에서 고친다) */}
+          {pub ? <section><h3>배포</h3><ReelPublish key={item.id} item={item} start onPosted={() => onMoved('게시함')} /></section> : <section>
             <h3>게시 문구 {item.caption && <Button kind="outline" size="sm" onClick={() => void copyText(item.caption).then(ok => toast(ok ? '게시 문구를 복사했습니다.' : '복사하지 못했습니다. 글을 직접 선택해 주세요.'))}><Copy size={13} /> 복사</Button>}</h3>
             <p className="rv-cap">{item.caption || <span className="rv-sub">적힌 문구가 없습니다.</span>}</p>
-          </section>
+          </section>}
           <section>
             <h3>의견과 기록</h3>
             {asked && <p className="rv-asked"><b>지난 수정 요청</b> {asked.body}</p>}
@@ -258,7 +260,6 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
               </div>
             </form>
           </section>
-          {canPublish && item.status === '검수 대기' && query.get('pub') === '1' && <section><h3>배포</h3><ReelPublish key={item.id} item={item} start onPosted={() => onMoved('게시함')} /></section>}
           {(item.status === '승인' || item.status === '게시함') && now && (
             <section>
               <h3>게시</h3>
@@ -295,7 +296,7 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
           ) : (
             <>
               <Button kind="outline" disabled={busy} onClick={() => setFixing(true)}>수정 요청</Button>
-              {item.status === '검수 대기' && <Button kind="primary" disabled={busy} onClick={() => void decide(true)}><Check size={16} /> 승인</Button>}
+              {item.status === '검수 대기' && !pub && <Button kind="primary" disabled={busy} onClick={() => void decide(true)}><Check size={16} /> 승인</Button>}
             </>
           )}
         </footer>

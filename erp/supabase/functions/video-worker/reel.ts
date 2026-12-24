@@ -206,7 +206,8 @@ export function fillPlan(plan: Record<string, unknown>, r: Research | null, give
     if (card && seen.has(String(card.kind))) card = null
     if (card) seen.add(String(card.kind))
     next.card = card
-    if (article) { next.source = `출처 : ${article.press}`; used.add(article.id) }
+    // 단계 그림은 우리가 그린 것이라 매체 이름 대신 '이해를 돕기 위한 그래픽' 이 나오게 비워 둔다
+    if (article) { if (card?.kind !== 'steps') next.source = `출처 : ${article.press}`; used.add(article.id) }
     blocks.push(next)
   }
   if (names([plan.title, plan.place])) why = '제목에 협업 공간이 아닌 곳의 이름이 있습니다. 동네로 바꿉니다.'
