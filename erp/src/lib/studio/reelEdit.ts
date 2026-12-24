@@ -113,10 +113,10 @@ export function cutsOf(plan: ReelPlan, b: ReelBlock, frames: number[], at: numbe
   let start = at
   return frames.map((f, n): CutTime => {
     const shot = b.shots[n], length = plan.proxy?.clips[shot.clip - 1]?.seconds ?? 999, need = f / FPS
-    // 아이템 장면은 물건이 보이는 순간을 벗어나지 않게 먼저 느리게 하고, 그래도 모자라면 앞뒤로 고르게 넓힌다
+    // 아이템 장면은 물건이 보이는 순간을 벗어나지 않게 먼저 느리게(0.5배까지) 하고, 그래도 모자라면 앞뒤로 고르게 넓힌다
     const stay = plan.form === 'two' && b.role === 'space' && !!b.label && !b.card, room = stay ? Math.min(length - shot.start, Math.max(0.5, shot.seconds || 2)) : length
     // 0.6배로도 못 채우는 짧은 파일만 0.4배까지 (그보다 모자라면 마지막 화면이 멈춰 있는다)
-    const slow = clip(length / (need + 0.1), 0.4, 0.6), speed = clip(room / (need + 0.1), slow, 1), from = stay ? shot.start - Math.max(0, need * speed + 0.05 - room) / 2 : shot.start
+    const slow = clip(length / (need + 0.1), 0.4, 0.6), speed = clip(room / (need + 0.1), stay ? Math.min(slow, 0.5) : slow, 1), from = stay ? shot.start - Math.max(0, need * speed + 0.05 - room) / 2 : shot.start
     const cut = { shot, index: n, at: start, frames: f, start: clip(from, 0, Math.max(0, length - f / FPS * speed - 0.05)), speed, push: (turn + n) % 2 ? -0.04 : 0.04 }
     start += f
     return cut

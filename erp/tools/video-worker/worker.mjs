@@ -378,7 +378,7 @@ async function processJob(job) {
       }
       plan.look = tidyLook(job.look)
       const unseen = [await checkShots(job, plan, clips, tmp), await checkFaces(job, plan, clips, tmp)].filter(Boolean).join(' ')
-      plan.research_note = [missed, ended && `${Number(ended.slice(5, 7))}월 ${Number(ended.slice(8))}일에 끝난 팝업이라 지난 일로 말합니다.`, unseen].filter(Boolean).join(' ') || undefined
+      plan.research_note = [missed, ended && `${Number(ended.slice(5, 7))}월 ${Number(ended.slice(8))}일에 끝난 팝업이라 지난 일로 말합니다.`, !ended && !plan.blocks.some(b => b.card?.kind === 'when') && '마지막 날을 확인하지 못해 영상에 날짜가 없습니다. 올리기 전에 확인해 주세요.', unseen].filter(Boolean).join(' ') || undefined
       await coverPhotos(job, plan, clips, tmp, true)
     } else if (plan.form === 'two' && job.review) await coverPhotos(job, plan, clips, tmp, false)
     plan.proxy = await makeProxy(job, plan, clips, tmp)

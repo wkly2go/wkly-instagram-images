@@ -206,3 +206,17 @@ test('요청한 아이템은 남기고 왜 장면을 먼저 뺀다 · 예약 앱
   const en = 'HYBE light stick exhibition opens in Seoul', url = found[0].url
   assert.equal(checkResearch(JSON.stringify({ ...j, articles: [{ ...j.articles[0], title: en, url, news: true }] }), [{ ...found[0], title: en }], spaces, '')!.articles[0].news, false)
 })
+
+test('아이템 장면은 물건이 보이는 때를 벗어나지 않게 0.5배까지 늦추고, 배경 장면은 0.6배까지만 늦춘다', async () => {
+  const { cutsOf } = await import('../src/lib/studio/reelEdit.ts')
+  const plan = { form: 'two', proxy: { clips: [{ seconds: 12 }] } } as never, cut = (label: string) => cutsOf(plan, { role: 'space', label, say: '', shots: [{ clip: 1, start: 4, seconds: 3 }] } as never, [180], 0, 0)[0]
+  const item = cut('클로버'), end = item.start + 180 / 30 * item.speed
+  assert.equal(item.speed, 0.5)
+  assert.ok(item.start >= 3.95 && end <= 7.05, `${item.start}~${end}`)
+  assert.equal(cut('').speed, 1)
+})
+
+test('배경 장면에는 멘트를 함께 보여 말하는 것이 보이는 때를 고르게 한다', () => {
+  const clips = Array.from({ length: 8 }, () => ({ duration: 12 })), plan = cleanTwo(raw([]), clips)!, views = shotViews(plan, clips) as { name: string }[], close = plan.blocks.at(-1)
+  assert.ok(views.some(v => v.name === `배경: ${close.say}`.slice(0, 118)))
+})

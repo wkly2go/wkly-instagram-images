@@ -60,7 +60,7 @@ def held(size, wants):
 
 
 def shots_of(picks, cuts, at, durations, turn, stay=False):
-    """컷마다 영상에서 가져올 자리와 속도. stay: 물건이 보이는 순간(start 부터 seconds)을 벗어나지 않게 먼저 느리게 하고, 그래도 모자라면 앞뒤로 고르게 넓힌다"""
+    """컷마다 영상에서 가져올 자리와 속도. stay: 물건이 보이는 순간(start 부터 seconds)을 벗어나지 않게 먼저 느리게(0.5배까지) 하고, 그래도 모자라면 앞뒤로 고르게 넓힌다"""
     out = []
     for n, (want, frames) in enumerate(zip(picks, cuts)):
         length = durations[want['clip']]
@@ -70,7 +70,7 @@ def shots_of(picks, cuts, at, durations, turn, stay=False):
         begin = want.get('start') or 0
         if stay:
             need, room = frames / FPS, min(length - begin, max(.5, float(want.get('seconds') or 2)))
-            speed = float(np.clip(room / (need + .1), slow, 1))
+            speed = float(np.clip(room / (need + .1), min(slow, .5), 1))
             begin -= max(0, need * speed + .05 - room) / 2
         begin = float(np.clip(begin, 0, max(0, length - frames / FPS * speed - .05)))
         out.append(dict(clip=want['clip'], start=begin, frames=frames, speed=speed, at=at, people=bool(want.get('people')), sound=want.get('sound'),

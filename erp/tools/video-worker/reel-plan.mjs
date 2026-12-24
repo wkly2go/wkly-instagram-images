@@ -269,7 +269,7 @@ export function shotViews(plan, clips) {
     ...(plan.cover_photos ?? []).map((p, cover) => view({ cover }, p, p.start, 1, '배경: 커버 사진')),
     ...plan.blocks.flatMap((b, block) => b.card?.kind === 'when' ? [] : b.shots.map((s, shot) => {
       const item = b.role === 'space' && !!b.label && !b.card
-      return view({ block, shot }, s, s.start + s.seconds / 2, item ? 8 : 6, item ? `아이템: ${b.label}${b.about ? ` (${b.about})` : ''} — ${b.say}` : '배경', item)
+      return view({ block, shot }, s, s.start + s.seconds / 2, item ? 8 : 6, item ? `아이템: ${b.label}${b.about ? ` (${b.about})` : ''} — ${b.say}` : `배경${b.card || !b.say ? '' : `: ${b.say}`}`, item)
     })),
   ].slice(0, 40)
 }
