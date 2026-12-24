@@ -18,7 +18,7 @@ import fs from 'node:fs/promises'
 import { createReadStream, existsSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { MISSING_LIMIT, bareShots, cleanTwo, proxySeconds, readLines, rematch, setPoints, setRings, setSpans, shotViews, spread, tidy, tidyLook, toCover, toRender, voiceKey, wantsPoint } from './reel-plan.mjs'
+import { MISSING_LIMIT, cleanTwo, faceShots, proxySeconds, readLines, rematch, setPoints, setRings, setSpans, shotViews, spread, tidy, tidyLook, toCover, toRender, voiceKey, wantsPoint } from './reel-plan.mjs'
 
 const run = promisify(execFile)
 const HOME = os.homedir()
@@ -133,7 +133,7 @@ async function coverPhotos(job, plan, clips, tmp, fresh) {
   const list = plan.cover_photos ?? [], spec = path.join(tmp, 'photos.json'), out = path.join(tmp, 'photos.jpg')
   if (!list.length || (plan.photos && Date.now() - Date.parse(plan.photos.made) < 12 * 86400e3)) return
   try {
-    await fs.writeFile(spec, JSON.stringify({ photos: list.map(p => ({ clip: clips[p.clip - 1].file, at: p.start, people: p.people })) }))
+    await fs.writeFile(spec, JSON.stringify({ photos: list.map(p => ({ clip: clips[p.clip - 1].file, at: p.start, people: p.people, clear: p.clear })) }))
     await call(PYTHON, ['-m', 'reel.cover', spec, out, '--strip'], { cwd: DIR, env: { WKLY_FFMPEG: FFMPEG, WKLY_FFPROBE: FFPROBE }, timeout: 240e3 })
     plan.photos = { path: await uploadPreview(job.id, out, 'photos'), made: new Date().toISOString(), list }
     if (!fresh) return
@@ -164,20 +164,21 @@ async function checkShots(job, plan, clips, tmp) {
   } catch (e) { log('장면 확인 실패:', e.message); return '' }
 }
 
-/** 가리지 않기로 한 컷에 지나가는 방문객 얼굴이 남았는지, 이 맥의 얼굴 찾기로 걸러 조각만 서버의 AI 에게 묻는다. 인쇄된 얼굴 · 화면 속 얼굴은 그대로 둔다 (2026-12-24 시험 편에서 멀리 앉은 사람을 놓침) */
+/** 지나가는 방문객 얼굴이 남았는지, 이 맥의 얼굴 찾기로 걸러 조각만 서버의 AI 에게 묻는다. 인쇄된 얼굴 · 화면 속 얼굴 · 꽃과 옷은 가리지 않는다 (2026-12-24 시험 편에서 멀리 앉은 사람을 놓침) */
 async function checkFaces(job, plan, clips, tmp) {
-  const shots = bareShots(plan, clips), file = path.join(tmp, 'faces.json')
+  const shots = faceShots(plan, clips), file = path.join(tmp, 'faces.json')
   if (!shots.length) return ''
   try {
     await fs.writeFile(file, JSON.stringify({ shots }))
     const out = await call(PYTHON, ['-m', 'reel.faces', file, tmp], { cwd: DIR, env: { WKLY_FFMPEG: FFMPEG, WKLY_FFPROBE: FFPROBE }, timeout: 6 * 60e3 })
     const found = JSON.parse(out.trim().split('\n').pop())
     if (!found.length) return ''
-    const list = await Promise.all(found.map(async f => ({ name: `조각: 얼굴처럼 보이는 곳 ${f.count}개`, duration: 1, times: [], image: (await fs.readFile(f.file)).toString('base64') })))
+    const list = await Promise.all(found.map(async f => ({ name: `조각: 얼굴처럼 보이는 곳 ${f.count}칸`, duration: 1, times: [], image: (await fs.readFile(f.file)).toString('base64') })))
     const got = await post({ token: TOKEN, job_id: job.id, action: 'items', clips: list }, '얼굴 확인')
     if (!got.spans) throw new Error(got.reason)
-    for (const s of got.spans) if (s.people) shots[found[s.view].shot].hide()
-    log(`얼굴 확인: ${found.length}컷 가운데 ${got.spans.filter(s => s.people).length}컷을 더 가림`)
+    let more = 0
+    for (const s of got.spans) { const f = found[s.view]; if (shots[f.shot].settle(f.spots, s.real?.length ? s.real : s.people ? f.spots.map((_, i) => i + 1) : [])) more++ }
+    log(`얼굴 확인: ${found.length}컷 가운데 ${more}컷을 더 가림`)
     return ''
   } catch (e) { log('얼굴 확인 실패:', e.message); return '지나가는 방문객 얼굴이 남았는지 다시 확인하지 못했습니다. 완성본에서 한번 봐 주세요.' }
 }

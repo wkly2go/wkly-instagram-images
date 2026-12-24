@@ -10,7 +10,7 @@ export type MuteKey = 'logo' | 'title' | 'label' | 'click' | 'end'
 /** 글자 · 로고 자리: x · y (1080×1920) · k 크기 배율 · off 숨김. 없는 값은 늘 쓰는 자리 */
 export interface Spot { x?: number; y?: number; k?: number; off?: boolean }
 export interface ReelLook { logo?: Spot; note?: Spot; sub?: Spot; mute?: MuteKey[] }
-export interface ReelShot { clip: number; start: number; seconds: number; people: boolean; focus?: number; sound?: HitSound }
+export interface ReelShot { clip: number; start: number; seconds: number; people: boolean; /** 방문객이 아니어서 가리지 않을 자리 */ clear?: number[][]; focus?: number; sound?: HitSound }
 export interface ReelText { s: string; x: number; y: number; k?: number }
 /** 움직이는 그림 하나 (form 'two' · reel/two.py). 날짜는 2026-12-27 꼴 */
 export type ReelCard =
@@ -20,7 +20,7 @@ export type ReelCard =
   | { kind: 'turn'; from: string; to: string }
   | { kind: 'when'; open?: string; until: string; hours?: string; book?: string }
 export interface Ring { x: number; y: number; w: number; h: number }
-export interface CoverPhoto { clip: number; start: number; people: boolean; /** 커버에서 가리킬 물건 (화면 비율 · 가운데와 크기) */ ring?: Ring }
+export interface CoverPhoto { clip: number; start: number; people: boolean; clear?: number[][]; /** 커버에서 가리킬 물건 (화면 비율 · 가운데와 크기) */ ring?: Ring }
 export type CoverStyle = 'ask' | 'number' | 'grid' | 'lens' | 'band' | 'item'
 export type ReelCover = ReelPlan['cover']
 export interface ReelBlock {

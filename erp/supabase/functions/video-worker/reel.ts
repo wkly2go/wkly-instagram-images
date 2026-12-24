@@ -116,7 +116,7 @@ export const REEL_SYSTEM = `너는 더위클리(팝업스토어 매거진) 릴�
   · 공간 소개: 자료에 '협업 공간'이 있을 때만 하나. partner 를 true 로 하고 그 소개에 있는 사실과 눈에 보이는 것으로 공간을 설명한다. label 은 공간 이름. 협업 공간이 아니면 공간이나 건물을 설명하는 멘트를 쓰지 않는다.
   · 끝난 팝업: 자료의 상태가 '이미 끝남'이면 지금 가 볼 수 있는 것처럼 말하지 않는다. brand 부터 지난 일로 말하고('지난 12월 18일까지 성수동에서 열렸던 팝업인데요', '선보였습니다'), 언제까지 장면을 넣지 않는다. '아직 안 열림'이면 언제 열리는지 앞으로의 일로 말한다.
   card 가 있는 장면은 label 과 about 을 빈 글로 둔다. 같은 card 를 두 번 쓰지 않고, card 장면이 셋 넘게 이어지지 않게 한다.
-- close: 이야기를 한 마디로 닫고 댓글을 부르는 질문(30~50자, 예: '공연장 밖으로 나온 응원봉, 여러분은 어느 팀 응원봉이 가장 궁금하신가요? 댓글로 알려 주세요.'). 컷 2~3개. label 은 빈 글.
+- close: 이야기를 한 마디로 닫고 댓글을 부르는 질문(30~50자, 예: '공연장 밖으로 나온 응원봉, 여러분은 어느 팀 응원봉이 가장 궁금하신가요? 댓글로 알려 주세요.'). 컷 2~3개. 첫 컷에는 첫마디가 말하는 물건이 크게 보여야 한다(앞에서 쓴 클립이어도 된다). label 은 빈 글.
 - 길이: 완성본이 59초를 넘으면 안 된다. 모든 say 의 글자 수(빈칸과 기호 빼고)를 더해 목표 글자 수를 넘기지 않는다. 넘치면 바뀐 것 · 왜 · 요청하지 않은 셋째 아이템 순으로 장면을 뺀다. 요청한 아이템이 셋이 넘으면 왜 장면을 처음부터 넣지 않고, 아이템 멘트를 한 문장으로 짧게 쓴다.
 
 사실:
@@ -250,15 +250,16 @@ export const ITEM_SYSTEM = `너는 더위클리(팝업스토어 매거진) 릴�
 조각 사진: 빠짐없이 답한다. from 과 to 는 0.
 - 한 칸이라도 그 자리에 실제로 있던 사람(방문객 · 직원)의 얼굴이면 people true. 옆얼굴, 마스크 쓴 얼굴, 작고 흐린 얼굴도 센다.
 - 모든 칸이 인쇄된 사진 · 포스터 · 포토카드 · 등신대 · 화면 속 얼굴이거나, 인형 · 물건 · 무늬 · 뒷머리면 people false. 회색 빈칸은 세지 않는다.
+- real: 실제로 있던 사람의 얼굴인 칸의 번호(왼쪽 위가 1, 오른쪽으로, 윗줄 다음 아랫줄)를 모두. 사람인지 아닌지 헷갈리는 칸도 넣는다. 없으면 빈 목록.
 
 다른 말 없이 JSON 하나만 출력. view 는 사진 번호:
-{"spans":[{"view":0,"what":"보이는 물건","from":1.2,"to":2.8,"people":false}]}`
+{"spans":[{"view":0,"what":"보이는 물건","from":1.2,"to":2.8,"people":false,"real":[]}]}`
 
 /** 아이템이 보이는 시간. 못 읽으면 null */
-export function parseSpans(text: string, count: number): { view: number; from: number; to: number; people: boolean }[] | null {
+export function parseSpans(text: string, count: number): { view: number; from: number; to: number; people: boolean; real: number[] }[] | null {
   const raw = readJson(text)
   if (!Array.isArray(raw?.spans)) return null
-  return (raw.spans as Record<string, unknown>[]).map(s => ({ view: Number(s?.view), from: Number(s?.from), to: Number(s?.to), people: s?.people === true }))
+  return (raw.spans as Record<string, unknown>[]).map(s => ({ view: Number(s?.view), from: Number(s?.from), to: Number(s?.to), people: s?.people === true, real: (Array.isArray(s?.real) ? s.real : []).map(Number).filter(n => Number.isInteger(n) && n >= 1 && n <= 8) }))
     .filter(s => Number.isInteger(s.view) && s.view >= 0 && s.view < count && Number.isFinite(s.from) && Number.isFinite(s.to) && s.from >= 0 && s.to >= s.from)
 }
 

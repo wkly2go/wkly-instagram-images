@@ -109,10 +109,12 @@ class FaceBlur:
         self.net = CenterFace(in_shape=(540, 960), backend='opencv')
         self.last = []
 
-    def __call__(self, frame, fresh):
+    def __call__(self, frame, fresh, at=0, clear=()):
+        """clear: 방문객이 아닌 것으로 확인된 자리 [(영상의 때, x1, y1, x2, y2)]. at 은 이 화면의 때"""
         if fresh:
             view = frame if frame.shape[1] == W else cv2.resize(frame, (W, H), interpolation=cv2.INTER_AREA)
-            found = [b * frame.shape[1] / W for b in self.find(view)]
+            known = [c[1:] for c in clear or () if abs(c[0] - at) <= .35]
+            found = [b * frame.shape[1] / W for b in self.find(view) if not any(near(k, b) for k in known)]
             self.last = [(b, self.HOLD) for b in found] + [(b, n - 1) for b, n in self.last if n > 1 and not any(near(b, f) for f in found)]
         self.cover(frame)
 
@@ -162,7 +164,7 @@ def near(a, b):
 
 
 def frames_of(path, shot, faces=None):
-    """shot: start · frames · speed · focus · push(양수면 다가감, 음수면 물러남) · people"""
+    """shot: start · frames · speed · focus · push(양수면 다가감, 음수면 물러남) · people · clear(가리지 않을 자리)"""
     args = (path, shot['start'], shot['frames'], shot['speed'])
     small = list(decode(*args, SW, SH, shot['focus'], True))
     off = smooth(path_of(small))
@@ -185,5 +187,5 @@ def frames_of(path, shot, faces=None):
         soft = cv2.GaussianBlur(frame, (0, 0), 1.6)
         frame = cv2.addWeighted(frame, 1.25, soft, -.25, 0)
         if faces and shot.get('people'):
-            faces(frame, i % 2 == 0)
+            faces(frame, i % 2 == 0, shot['start'] + i / FPS * shot['speed'], shot.get('clear'))
         yield frame

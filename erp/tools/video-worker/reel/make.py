@@ -73,7 +73,7 @@ def shots_of(picks, cuts, at, durations, turn, stay=False):
             speed = float(np.clip(room / (need + .1), min(slow, .5), 1))
             begin -= max(0, need * speed + .05 - room) / 2
         begin = float(np.clip(begin, 0, max(0, length - frames / FPS * speed - .05)))
-        out.append(dict(clip=want['clip'], start=begin, frames=frames, speed=speed, at=at, people=bool(want.get('people')), sound=want.get('sound'),
+        out.append(dict(clip=want['clip'], start=begin, frames=frames, speed=speed, at=at, people=bool(want.get('people')), clear=want.get('clear'), sound=want.get('sound'),
                         focus=float(np.clip(want.get('focus', .5), 0, 1)), push=.04 if (turn + n) % 2 == 0 else -.04))
         at += frames
     return out

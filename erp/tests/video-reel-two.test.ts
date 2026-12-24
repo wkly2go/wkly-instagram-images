@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { alike, checkResearch, fillPlan, headline, hiddenNames, parseRings, parseSpans, readSpaces, researchText, syllableBudget } from '../supabase/functions/video-worker/reel.ts'
-import { bareShots, cleanCard, cleanTwo, readAloud, rematch, setRings, setSpans, shotViews, syllables, tidy, toCover, toRender, TWO_LIMIT, wantsPoint } from '../tools/video-worker/reel-plan.mjs'
+import { cleanCard, cleanTwo, faceShots, readAloud, rematch, setRings, setSpans, shotViews, syllables, tidy, toCover, toRender, TWO_LIMIT, wantsPoint } from '../tools/video-worker/reel-plan.mjs'
 import { COVERS, coversOf, photosOf, pickCover } from '../src/lib/studio/reelCovers.ts'
 import { LIMIT, planProblem, timeline, type ReelPlan } from '../src/lib/studio/reelEdit.ts'
 import { roleLabel, scriptOf, scriptProblem } from '../src/lib/videoEdits.ts'
@@ -174,7 +174,7 @@ test('이름표 글은 중간에서 끊지 않고, 기사 제목 뒤의 사이�
 })
 
 test('같은 파일의 이웃 아이템: 짧게 보이는 물건은 옆 물건 앞까지만 넓힌다 · 소수점은 소리 나는 대로', () => {
-  const clips = Array.from({ length: 8 }, () => ({ duration: 12 })), item = (label: string, start: number) => ({ role: 'space', label, about: '', say: `${label}입니다.`, shots: [{ ...shot(7), start }] })
+  const clips = Array.from({ length: 8 }, () => ({ duration: 12 })), item = (label: string, start: number) => ({ role: 'space', label, about: '', say: `${label}입니다.`, asked: true, shots: [{ ...shot(7), start }] })
   const plan = cleanTwo(raw([item('세 번째', 5), item('네 번째', 7)]), clips)!, views = shotViews(plan, clips) as { name: string }[], at = (l: string) => views.findIndex(v => v.name.includes(l))
   setSpans(plan, views, [{ view: at('세 번째'), from: 5.6, to: 6.4 }, { view: at('네 번째'), from: 7.1, to: 7.9 }, { view: at('비디오 월'), from: 1, to: 6 }], clips)
   const w = (l: string) => { const s = plan.blocks.find((b: { label: string }) => b.label === l).shots[0]; return [s.start, Number((s.start + s.seconds).toFixed(2))] }
@@ -183,14 +183,25 @@ test('같은 파일의 이웃 아이템: 짧게 보이는 물건은 옆 물건 �
   assert.equal(readAloud('높이 4m에 폭은 17.5m'), '높이 사 미터에 폭은 십칠 점 오 미터')
 })
 
-test('방문객 얼굴 다시 확인: 가리지 않은 컷과 커버 사진만 보고, 방문객이면 그 컷과 그 사진을 쓰는 커버를 모두 가린다', () => {
-  const clips = Array.from({ length: 8 }, (_, i) => ({ file: `${i + 1}.mov`, duration: 12 })), plan = cleanTwo(raw([]), clips)!
-  plan.blocks[0].shots[0].people = true
-  const list = bareShots(plan, clips), hidden = plan.blocks[0].shots[0]
-  assert.ok(!list.some((s: { clip: string; start: number; seconds: number }) => s.seconds > 1 && s.clip === `${hidden.clip}.mov` && s.start === hidden.start))
-  for (const s of list) s.hide()
-  assert.ok(plan.covers.every((c: { photo: { people: boolean } }) => c.photo.people) && plan.blocks.every((b: { card?: { kind: string }; shots: { people: boolean }[] }) => b.card?.kind === 'when' || b.shots.every(s => s.people)))
-  assert.deepEqual(bareShots(plan, clips), [])
+test('방문객 얼굴 다시 확인: 실제 사람이 있을 때만 가리고, 포스터 · 꽃처럼 사람이 아닌 자리는 가리지 않게 적는다', () => {
+  const clips = Array.from({ length: 8 }, (_, i) => ({ file: `${i + 1}.mov`, duration: 12 })), plan = cleanTwo(raw([]), clips)!, person = [1, 100, 100, 200, 220], poster = [1, 700, 100, 800, 220], beside = [1, 230, 100, 330, 220]
+  const list = faceShots(plan, clips) as { seconds: number; settle: (spots: number[][][], real: number[]) => boolean }[], cuts = list.filter(s => s.seconds > 1), photo = list.find(s => s.seconds <= 1)!, shot = plan.blocks[0].shots[0]
+  shot.people = false
+  assert.equal(cuts[0].settle([[poster]], []), false)
+  assert.deepEqual([shot.people, shot.clear], [false, undefined])
+  assert.equal(cuts[0].settle([[person], [poster], [beside]], [1]), true)
+  assert.deepEqual([shot.people, shot.clear], [true, [poster]], '사람 바로 옆은 그대로 가린다')
+  assert.equal(cuts[0].settle([[poster]], []), false)
+  photo.settle([[person]], [1])
+  assert.ok(plan.covers.filter((c: { photo: { clip: number; start: number } }) => c.photo.clip === plan.cover_photos[0].clip && c.photo.start === plan.cover_photos[0].start).every((c: { photo: { people: boolean } }) => c.photo.people))
+  assert.deepEqual(tidy({ ...plan, clips: clips.map(c => c.file) }, clips).blocks[0].shots[0].clear, [poster])
+  assert.deepEqual(parseSpans('{"spans":[{"view":0,"from":0,"to":0,"people":true,"real":[2,"3",11]}]}', 1)![0].real, [2, 3])
+})
+
+test('스치듯 보이는 아이템은 다른 아이템이 둘 넘게 남을 때만 빼고, 요청한 것은 둔다', () => {
+  const clips = Array.from({ length: 8 }, () => ({ duration: 12 })), item = (label: string, clip: number, asked = false) => ({ role: 'space', label, about: '', say: `${label}입니다.`, asked, shots: [shot(clip)] })
+  const gone = (asked: boolean) => { const plan = cleanTwo(raw([item('장미 비니', 7), item('하트 모자', 8, asked)]), clips)!, views = shotViews(plan, clips) as { item: boolean; clip: number }[]; return setSpans(plan, views, views.flatMap((v, i) => (v.item ? [{ view: i, from: 2, to: v.clip === 8 ? 2.8 : 5, people: false }] : [])), clips) }
+  assert.deepEqual([gone(false), gone(true)], [['하트 모자'], []])
 })
 
 test('요청한 아이템은 남기고 왜 장면을 먼저 뺀다 · 예약 앱 이름은 카드에 쓰지 않는다 · 영어 기사 제목은 카드로 쓰지 않는다', () => {

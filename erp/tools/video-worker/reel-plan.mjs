@@ -84,7 +84,7 @@ export function rematch(plan, clips, name) {
   const move = shots => (shots ?? []).map(s => ({ ...s, clip: at[s.clip - 1] })).filter(s => s.clip > 0)
   const blocks = (plan.blocks ?? []).map(b => ({ ...b, read: line(b.read, 160) || readAloud(b.say ?? ''), shots: move(b.shots) }))
   if (!blocks.length || blocks.some(b => !b.shots.length)) return null
-  const pick = p => { const m = move([p ?? {}])[0]; return m && drop({ clip: m.clip, start: m.start, people: m.people, ring: m.ring }) }
+  const pick = p => { const m = move([p ?? {}])[0]; return m && drop({ clip: m.clip, start: m.start, people: m.people, clear: m.clear, ring: m.ring }) }
   const first = blocks[0].shots[0], recover = c => drop({ ...c, photo: pick(c?.photo) ?? { clip: first.clip, start: first.start, people: first.people }, more: c?.more?.map(pick).filter(Boolean) })
   // 편집 화면에 보일 작은 영상은 클립 순서가 그대로일 때만 다시 쓴다
   const proxy = plan.proxy?.clips?.length === clips.length && at.every((n, i) => n === i + 1) ? plan.proxy : undefined
@@ -98,6 +98,9 @@ const within = (v, low, high, d) => Math.max(low, Math.min(high, num(v, d)))
 const spot = v => (v && typeof v === 'object' ? { ...('x' in v ? { x: Math.round(within(v.x, 0, 1040, 58)) } : {}), ...('y' in v ? { y: Math.round(within(v.y, 40, 1800, 400)) } : {}), k: Number(within(v.k, 0.5, 2, 1).toFixed(2)), ...(v.off ? { off: true } : {}) } : undefined)
 const drop = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined))
 
+/** 얼굴로 잘못 볼 수 있지만 방문객이 아닌 자리 [때, x1, y1, x2, y2] (1080×1920) */
+const cleanClear = v => { const rows = (Array.isArray(v) ? v : []).filter(r => Array.isArray(r) && r.length === 5 && r.every(Number.isFinite)).slice(0, 60); return rows.length ? rows : undefined }
+
 /** 릴스 전체의 글자 · 로고 자리와 끌 효과음. 고친 것이 없으면 빈 것 */
 export function tidyLook(raw) {
   const mute = MUTES.filter(m => Array.isArray(raw?.mute) && raw.mute.includes(m))
@@ -109,7 +112,7 @@ export function tidy(plan, clips) {
   const blocks = (plan.blocks ?? []).slice(0, 14).map(b => {
     const shots = b.shots.slice(0, 8).map(s => {
       const length = clips[s.clip - 1].duration, seconds = Math.min(within(s.seconds, 0.5, 8, 2), length)
-      return drop({ clip: s.clip, start: Number(within(s.start, 0, Math.max(0, length - seconds), 0).toFixed(2)), seconds: Number(seconds.toFixed(2)), people: s.people !== false, focus: s.focus == null ? undefined : within(s.focus, 0, 1, 0.5), sound: HITS.includes(s.sound) ? s.sound : undefined })
+      return drop({ clip: s.clip, start: Number(within(s.start, 0, Math.max(0, length - seconds), 0).toFixed(2)), seconds: Number(seconds.toFixed(2)), people: s.people !== false, clear: s.focus == null ? cleanClear(s.clear) : undefined, focus: s.focus == null ? undefined : within(s.focus, 0, 1, 0.5), sound: HITS.includes(s.sound) ? s.sound : undefined })
     })
     const p = b.point, put = drop({ note: spot(b.put?.note), sub: spot(b.put?.sub) })
     const texts = (Array.isArray(b.texts) ? b.texts : []).map(t => ({ ...spot({ x: t?.x, y: t?.y, k: t?.k }), s: line(t?.s, 40) })).filter(t => t.s).slice(0, 3)
@@ -207,9 +210,9 @@ export function setPoints(plan, answer, snaps) {
 
 /** 표지 그리기에 넘길 모양 */
 export function toCover(plan, clips) {
-  const { name, tags, lines, photo, style, more } = plan.cover, still = p => drop({ clip: clips[p.clip - 1].file, at: p.start, people: p.people, ring: p.ring })
+  const { name, tags, lines, photo, style, more } = plan.cover, still = p => drop({ clip: clips[p.clip - 1].file, at: p.start, people: p.people, clear: p.clear, ring: p.ring })
   if (plan.form === 'two' && style !== 'item') return { style: style ?? 'ask', name, tags, lines, photos: [photo, ...(style === 'grid' ? more ?? [] : [])].map(still) }
-  return drop({ style: plan.form === 'two' ? 'item' : undefined, ring: plan.form === 'two' ? photo.ring : undefined, name, tags, lines, people: photo.people, photo: { clip: clips[photo.clip - 1].file, at: photo.start } })
+  return drop({ style: plan.form === 'two' ? 'item' : undefined, ring: plan.form === 'two' ? photo.ring : undefined, name, tags, lines, people: photo.people, clear: photo.clear, photo: { clip: clips[photo.clip - 1].file, at: photo.start } })
 }
 
 // ── 질문으로 여는 릴스 (form 'two' · 2026-12-24)
@@ -273,14 +276,24 @@ export function shotViews(plan, clips) {
     })),
   ].slice(0, 40)
 }
-/** 가림을 켜지 않은 컷과 커버 사진. 얼굴처럼 보이는 곳을 찾아 실제 방문객인지 한 번 더 묻는다 (faces.py) */
-export function bareShots(plan, clips) {
+/** 얼굴처럼 보이는 곳을 찾아 실제 방문객인지 한 번 더 물을 컷과 커버 사진 (faces.py). settle 에 조각의 자리(spots)와 실제 사람인 조각 번호(1부터)를 주면
+    사람이 있을 때만 가리고, 사람이 아닌 조각의 자리(포스터 · 꽃 · 옷)는 가리지 않게 적는다. 더 가리게 됐으면 true */
+export function faceShots(plan, clips) {
   const at = (s, seconds) => ({ clip: clips[s.clip - 1].file, start: s.start, seconds: Number(Math.max(0.1, Math.min(seconds, clips[s.clip - 1].duration - s.start - 0.1)).toFixed(2)) })
+  const settle = twins => (spots, real) => {
+    const more = real.length > 0 && !twins[0].people, person = real.flatMap(n => spots[n - 1] ?? [])
+    // 실제 사람 가까이에 있는 조각은 그대로 가린다
+    const close = (a, b) => Math.abs(a[0] - b[0]) < 0.7 && Math.abs(a[1] + a[3] - b[1] - b[3]) < 4 * (b[3] - b[1]) && Math.abs(a[2] + a[4] - b[2] - b[4]) < 4 * (b[4] - b[2])
+    const clear = cleanClear(spots.flatMap((s, i) => (real.includes(i + 1) ? [] : s)).filter(s => !person.some(p => close(s, p))))
+    for (const s of twins) { if (real.length) s.people = true; if (s.people && clear) s.clear = clear }
+    return more
+  }
   return [
-    ...(plan.cover_photos ?? []).filter(p => !p.people).map(p => ({ ...at(p, 0.1), hide: () => { for (const q of [p, ...plan.covers.flatMap(c => [c.photo, ...(c.more ?? [])])]) if (q.clip === p.clip && q.start === p.start) q.people = true } })),
-    ...plan.blocks.flatMap(b => b.card?.kind === 'when' ? [] : b.shots.filter(s => !s.people).map(s => ({ ...at(s, 4.5), hide: () => { s.people = true } }))),
+    ...(plan.cover_photos ?? []).map(p => ({ ...at(p, 0.1), settle: settle([p, ...plan.covers.flatMap(c => [c.photo, ...(c.more ?? [])]).filter(q => q.clip === p.clip && q.start === p.start)]) })),
+    ...plan.blocks.flatMap(b => b.card?.kind === 'when' ? [] : b.shots.map(s => ({ ...at(s, 4.5), settle: settle([s]) }))),
   ]
 }
+
 /** 물건이 보이는 때, 방문객 얼굴이 없는 때로 컷을 옮긴다. 얼굴을 피할 수 없으면 people 을 켜서 가린다.
     어느 장면에도 안 보이는 아이템은 뺀다(하나는 남긴다). 뺀 이름을 돌려준다 */
 export function setSpans(plan, views, spans, clips) {
@@ -309,6 +322,9 @@ export function setSpans(plan, views, spans, clips) {
     })
     return shots.length ? { ...b, shots } : null
   })
+  // 스치듯(1.2초 미만) 보이는 아이템은 다른 아이템이 둘 넘게 남으면 뺀다. 요청한 사람이 꼽은 것은 둔다
+  const brief = b => !b.asked && views.some(v => plan.blocks[v.block] === b && v.item) && views.every((v, i) => plan.blocks[v.block] !== b || !found(i) || found(i).to - found(i).from < 1.2)
+  for (const [i, b] of plan.blocks.entries()) if (blocks[i] && brief(b) && blocks.filter((k, n) => k && views.some(v => v.block === n && v.item)).length > 2) blocks[i] = null
   // 짧게만 보이는 아이템은 2.4초로 넓힌다(0.6배로 늦춰 4초). 같은 파일의 이웃 아이템과는 0.4초를 띄운다
   const items = blocks.flatMap((b, i) => (b && views.some(v => v.block === i && v.item) ? b.shots : []))
   for (const s of items) {

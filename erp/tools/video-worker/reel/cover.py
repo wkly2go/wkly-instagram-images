@@ -165,11 +165,12 @@ def route_cover(photo, name, lines=(), ring=None):
     return im
 
 
-def pick(photo, people, size=SIZE):
+def pick(photo, people, size=SIZE, clear=None):
     im = still(photo['clip'], photo.get('at') or 0, size) if isinstance(photo, dict) else np.asarray(Image.open(photo).convert('RGB'))
     if people:
         im = im.copy()
-        FaceBlur()(im, True)
+        p = photo if isinstance(photo, dict) else {}
+        FaceBlur()(im, True, p.get('at') or 0, clear or p.get('clear'))
     return im
 
 
@@ -190,7 +191,7 @@ def main(spec, out, small=None):
         shots = job['photos']
         im = Image.fromarray(hooks.draw(job['style'], [pick(p, p.get('people'), (look.W, look.H)) for p in shots], [p.get('ring') for p in shots], job))
     elif job.get('style') == 'item':
-        im = route_cover(pick(job['photo'], job.get('people')), job['name'], job.get('lines') or [], job.get('ring'))
+        im = route_cover(pick(job['photo'], job.get('people'), clear=job.get('clear')), job['name'], job.get('lines') or [], job.get('ring'))
     else:
         im = draw(pick(job['photo'], job.get('people')), job['name'], job.get('tags') or [], job.get('lines') or [])
     im.save(out)
