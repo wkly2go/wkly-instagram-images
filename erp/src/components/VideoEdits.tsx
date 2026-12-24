@@ -127,7 +127,7 @@ export function VideoEdits() {
         </div>
 
         <label className="ve-field"><span>브랜드 · 기간 · 장소, 그 밖의 지시 (아는 만큼)</span>
-          <textarea rows={3} maxLength={2000} value={form.instructions} placeholder="예: 하이브 공식 응원봉 팝업. 12월 27일까지, 용산 하이브 1층, 12:00 – 20:00. 굿즈 장면을 길게." onChange={e => setForm({ ...form, instructions: e.target.value })} />
+          <textarea rows={3} maxLength={2000} value={form.instructions} placeholder="예: 하이브 공식 응원봉 팝업. 12월 27일까지, 용산, 12:00 – 20:00. 굿즈 장면을 길게." onChange={e => setForm({ ...form, instructions: e.target.value })} />
         </label>
 
         <label className="ve-check"><input type="checkbox" checked={form.review_script} onChange={e => setForm({ ...form, review_script: e.target.checked })} /> 만들기 전에 멘트를 먼저 보고 고치기</label>
@@ -135,7 +135,7 @@ export function VideoEdits() {
 
         <div className="ve-actions">
           <Button kind="blue" disabled={busy || !!problem} onClick={() => void submit()}><Clapperboard size={14} /> {busy ? '요청 중…' : '편집 요청'}</Button>
-          <small className="ve-help">궁금한 질문으로 시작해 브랜드 이야기와 아이템을 풀어 주는 59초 이내 릴스와 커버 여러 장을 만듭니다. 팝업 소식은 기사를 찾아 확인된 것만 쓰고 출처를 화면에 적습니다. 공간 소개는 홈페이지에 있는 협업 공간일 때만 넣습니다. 원본은 고치지 않고 '편집본' 폴더에 새 파일로 저장합니다.</small>
+          <small className="ve-help">궁금한 질문으로 시작해 브랜드 이야기와 아이템을 풀어 주는 59초 이내 릴스와 커버 여러 장을 만듭니다. 팝업 소식은 기사를 찾아 확인된 것만 쓰고 출처를 화면에 적습니다. 공간 이름과 소개는 홈페이지에 공개된 협력업체일 때만 넣고, 그 밖에는 동네와 주소만 씁니다. 원본은 고치지 않고 '편집본' 폴더에 새 파일로 저장합니다.</small>
         </div>
       </section>
 
@@ -239,7 +239,7 @@ function Script({ job, plan }: { job: VideoEditJob; plan: VideoPlan }) {
       <p className="ve-meta">AI 가 영상을 보고 쓴 멘트입니다. 사실과 다른 곳이 없는지 보고 고쳐 주세요. {two ? '아이템 멘트는' : '공간 소개는'} 비우면 그 장면이 빠집니다.</p>
       {two && <Sources plan={plan} />}
       {blocks.map((_, i) => <label key={i} className="ve-field"><span>{roleLabel(blocks, i, !!two)}</span>
-        <textarea rows={2} maxLength={90} value={script.says[i]} onChange={e => setScript({ ...script, says: script.says.map((t, n) => (n === i ? e.target.value : t)) })} />
+        <textarea className="ve-say" rows={Math.max(2, Math.ceil(script.says[i].length / 24))} maxLength={90} value={script.says[i]} onChange={e => setScript({ ...script, says: script.says.map((t, n) => (n === i ? e.target.value : t)) })} />
       </label>)}
       {draft ? <div className="ve-field"><span>커버 고르기</span>
         <CoverPicker plan={draft} photoOf={photoOf} onPick={style => dress(pickCover(draft, style))} />

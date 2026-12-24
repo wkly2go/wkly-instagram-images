@@ -56,7 +56,7 @@ export function ReelEditor({ id }: { id: string }) {
 }
 
 type Saved = '저장됨' | '저장 중' | '저장 전' | '겹침' | '실패'
-type Side = '장면' | '모양과 소리' | '표지'
+type Side = '장면' | '모양과 소리' | '커버'
 
 function Editor({ job, start, onReload }: { job: VideoEditJob; start: ReelPlan; onReload: () => void }) {
   const { api, bump, toast } = useApp()
@@ -134,7 +134,7 @@ function Editor({ job, start, onReload }: { job: VideoEditJob; start: ReelPlan; 
   const canvas = useRef<HTMLCanvasElement>(null), head = useRef<HTMLElement>(null), told = useRef<HTMLSpanElement>(null), bar = useRef<HTMLDivElement>(null)
   const view = useRef({ timing, n: 0, cover: false, shots: [] as (ImageBitmap | null)[] })
   view.current.timing = timing
-  view.current.cover = side === '표지'
+  view.current.cover = side === '커버'
   const player = useRef<ReelPlayer | null>(null), drawn = useRef(false)
   const paint = useCallback((f: number, source: CanvasImageSource | null) => {
     const x = canvas.current?.getContext('2d'), v = view.current
@@ -173,18 +173,18 @@ function Editor({ job, start, onReload }: { job: VideoEditJob; start: ReelPlan; 
     return () => { gone.abort(); p.close(); made?.close(); player.current = null; if (url) URL.revokeObjectURL(url) }
   }, [api, paint, toast])
   useEffect(() => { player.current?.set(plan, timing) }, [plan, timing, side])
-  // 표지 사진: 함께 온 사진 묶음에 있으면 그것으로, 없으면 편집용 영상에서
+  // 커버 사진: 함께 온 사진 묶음에 있으면 그것으로, 없으면 편집용 영상에서
   const photoOf = useCoverPhotos(plan.photos), [big, setBig] = useState<Map<string, ImageBitmap>>(new Map()), [cell, setCell] = useState(0)
   const faces = photosOf(plan.cover), spots = faces.map(p => `${p.clip}:${p.start}`).join(' ')
   const faceOf = (p: CoverPhoto) => big.get(`${p.clip}:${p.start}`) ?? photoOf(p)
   view.current.shots = faces.map(faceOf)
   useEffect(() => {
-    if (!strip || side !== '표지') return
+    if (!strip || side !== '커버') return
     let live = true
     for (const spot of spots.split(' ')) { const [clip, at] = spot.split(':').map(Number); void strip.get(filmAt(now.current.plan, clip, at), true).then(b => { if (live && b) setBig(m => (m.has(spot) ? m : new Map(m).set(spot, b))) }) }
     return () => { live = false }
   }, [strip, side, spots])
-  useEffect(() => { if (side === '표지') player.current?.set(now.current.plan, view.current.timing) }, [side, big, photoOf])
+  useEffect(() => { if (side === '커버') player.current?.set(now.current.plan, view.current.timing) }, [side, big, photoOf])
 
   const seek = (f: number) => {
     const p = player.current
@@ -198,10 +198,10 @@ function Editor({ job, start, onReload }: { job: VideoEditJob; start: ReelPlan; 
     const t = timeline(now.current.plan).blocks[i], from = c > 0 ? t.cuts[Math.min(c, t.cuts.length - 1)].at + 2 : c === 0 ? t.start + 2 : Math.min(t.end - 12, Math.max(t.note?.at ?? 0, t.says[0]?.at ?? 0, t.intro?.end ?? t.start) + 10)
     view.current.n = i
     setN(i); setCut(cutAt(t, from).index); setPicked(null); setPlacing(false); setShelf(null)
-    if (side === '표지') setSide('장면')
+    if (side === '커버') setSide('장면')
     requestAnimationFrame(() => player.current?.seek(from))
   }
-  const play = () => { const p = player.current; if (!p || side === '표지') return; if (p.playing) p.pause(); else { setPicked(null); setPlacing(false); setPlaying(true); void p.play() } }
+  const play = () => { const p = player.current; if (!p || side === '커버') return; if (p.playing) p.pause(); else { setPicked(null); setPlacing(false); setPlaying(true); void p.play() } }
   const slide = (e: { clientX: number }) => { const r = bar.current!.getBoundingClientRect(); setPicked(null); seek((e.clientX - r.left) / r.width * timing.total) }
 
   // ── 고치기
@@ -236,7 +236,7 @@ function Editor({ job, start, onReload }: { job: VideoEditJob; start: ReelPlan; 
     setShelf(null)
   }
   const make = async () => {
-    if (problem) { toast(problem.text); if (problem.block < 0) setSide('표지'); else go(problem.block); return }
+    if (problem) { toast(problem.text); if (problem.block < 0) setSide('커버'); else go(problem.block); return }
     player.current?.pause()
     setSending(true)
     if (!(await flush())) { setSending(false); return }
@@ -272,17 +272,17 @@ function Editor({ job, start, onReload }: { job: VideoEditJob; start: ReelPlan; 
       {sound === '실패' && <p className="st-note" role="status">소리를 받지 못해 소리 없이 재생합니다.</p>}
       <div className="st-edit">
         <ol className={`st-pages re-scenes${plan.blocks.length > 7 ? ' many' : ''}`} aria-label="장면 목록">
-          {plan.blocks.map((b, i) => <li key={i}><button type="button" className={i === n && side !== '표지' ? 'on' : ''} aria-current={(i === n && side !== '표지') || undefined} aria-label={`${i + 1}번째 장면 ${name(i)}`} title={name(i)} onClick={() => go(i)}>{thumb(b.shots[0].clip, b.shots[0].start)}<span>{i + 1}</span></button></li>)}
+          {plan.blocks.map((b, i) => <li key={i}><button type="button" className={i === n && side !== '커버' ? 'on' : ''} aria-current={(i === n && side !== '커버') || undefined} aria-label={`${i + 1}번째 장면 ${name(i)}`} title={name(i)} onClick={() => go(i)}>{thumb(b.shots[0].clip, b.shots[0].start)}<span>{i + 1}</span></button></li>)}
         </ol>
         <div className="st-canvas tall">
           <div className="ce-bar">
             <span className="ce-tools"><button type="button" className="ce-tool" aria-label="되돌리기" title="되돌리기 (Ctrl Z)" disabled={!past.current.length} onClick={undo}><Undo2 size={16} /></button><button type="button" className="ce-tool" aria-label="다시 하기" title="다시 하기 (Ctrl Shift Z)" disabled={!ahead.current.length} onClick={redo}><Redo2 size={16} /></button></span>
-            <Button kind="outline" size="sm" disabled={(block.texts?.length ?? 0) >= MAX_TEXTS || side === '표지'} onClick={addText}><Type size={13} /> 글 더하기</Button>
-            {mark && side !== '표지' && <button type="button" className="btn btn-outline btn-sm" aria-pressed={placing} onClick={() => { player.current?.pause(); setPicked(null); setPlacing(!placing) }}><MousePointer2 size={13} /> {placing ? '찍기 그만두기' : '포인터 찍기'}</button>}
+            <Button kind="outline" size="sm" disabled={(block.texts?.length ?? 0) >= MAX_TEXTS || side === '커버'} onClick={addText}><Type size={13} /> 글 더하기</Button>
+            {mark && side !== '커버' && <button type="button" className="btn btn-outline btn-sm" aria-pressed={placing} onClick={() => { player.current?.pause(); setPicked(null); setPlacing(!placing) }}><MousePointer2 size={13} /> {placing ? '찍기 그만두기' : '포인터 찍기'}</button>}
           </div>
-          <ReelCanvas canvas={canvas} items={playing || side === '표지' ? [] : items} picked={picked} spot={id => spotOf(plan, n, id)} homeOf={id => homeSpot(plan, id)} centred={id => id === 'sub' || (two && id === 'note')} placing={placing} locked={sending} onPick={pick} onMove={move} onPoint={point} onEdit={edit} onUndo={undo} onRedo={redo} onPlay={play} onDelete={hide} />
+          <ReelCanvas canvas={canvas} items={playing || side === '커버' ? [] : items} picked={picked} spot={id => spotOf(plan, n, id)} homeOf={id => homeSpot(plan, id)} centred={id => id === 'sub' || (two && id === 'note')} placing={placing} locked={sending} onPick={pick} onMove={move} onPoint={point} onEdit={edit} onUndo={undo} onRedo={redo} onPlay={play} onDelete={hide} />
           {placing && <p className="rv-sub">화면에서 가리킬 물건을 누르세요.</p>}
-          {side !== '표지' && <>
+          {side !== '커버' && <>
             <div className="re-play">
               <button type="button" className="ce-tool" aria-label={playing ? '멈추기' : '재생'} title="재생 (스페이스)" onClick={play}>{playing ? <Pause size={16} /> : <Play size={16} />}</button>
               <span ref={told} className="re-clock" />
@@ -298,7 +298,7 @@ function Editor({ job, start, onReload }: { job: VideoEditJob; start: ReelPlan; 
           </>}
         </div>
         <div className="st-panel">
-          <ViewTabs<Side> label="고칠 곳" active={side} onPick={s => { player.current?.pause(); setPicked(null); setPlacing(false); setShelf(null); setSide(s) }} items={[{ key: '장면', label: '장면' }, { key: '모양과 소리', label: '모양과 소리' }, { key: '표지', label: '표지' }]} />
+          <ViewTabs<Side> label="고칠 곳" active={side} onPick={s => { player.current?.pause(); setPicked(null); setPlacing(false); setShelf(null); setSide(s) }} items={[{ key: '장면', label: '장면' }, { key: '모양과 소리', label: '모양과 소리' }, { key: '커버', label: '커버' }]} />
           {shelf ? <section className="re-shelf" aria-label="촬영 영상 고르기">
             <header><b>{shelf === 'block' ? '새 장면에 쓸 영상' : shelf === 'add' ? '더할 영상' : '바꿀 영상'}</b><Button kind="outline" size="sm" onClick={() => setShelf(null)}>닫기</Button></header>
             <ul>{plan.clips.map((_, i) => <li key={i}><button type="button" aria-label={`${i + 1}번 촬영 영상 고르기`} onClick={() => choose(i + 1)}>{thumb(i + 1, Math.min(1, clipSeconds(plan, i + 1) / 2))}<span>{i + 1}번</span></button></li>)}</ul>
@@ -364,9 +364,9 @@ function Editor({ job, start, onReload }: { job: VideoEditJob; start: ReelPlan; 
           </> : <>
             {(plan.covers?.length ?? 0) > 1 && <><p className="rv-sub">쓸 커버를 고르세요. 모양마다 문구가 따로 있습니다.</p><CoverPicker plan={plan} photoOf={faceOf} onPick={style => { setCell(0); change(p => pickCover(p, style)) }} /></>}
             <CoverFields cover={plan.cover} onChange={setCover} />
-            {(strip || plan.photos) && <section className="re-cuts"><h3>표지 사진</h3>
+            {(strip || plan.photos) && <section className="re-cuts"><h3>커버 사진</h3>
               {faces.length > 1 && <ViewTabs<string> label="바꿀 칸" active={String(Math.min(cell, faces.length - 1))} onPick={k => setCell(Number(k))} items={faces.map((_, i) => ({ key: String(i), label: `${i + 1}번 칸` }))} />}
-              {strip && <ol>{plan.blocks.flatMap((b, i) => b.shots.slice(0, 2).map((s, j) => <li key={`${i}-${j}`}><button type="button" className={face.clip === s.clip && face.start === s.start ? 'on' : ''} aria-pressed={face.clip === s.clip && face.start === s.start} aria-label={`${i + 1}번 장면 ${j + 1}번 컷을 표지로`} onClick={() => setFace({ clip: s.clip, start: s.start, people: s.people })}>{thumb(s.clip, s.start)}</button></li>))}</ol>}</section>}
+              {strip && <ol>{plan.blocks.flatMap((b, i) => b.shots.slice(0, 2).map((s, j) => <li key={`${i}-${j}`}><button type="button" className={face.clip === s.clip && face.start === s.start ? 'on' : ''} aria-pressed={face.clip === s.clip && face.start === s.start} aria-label={`${i + 1}번 장면 ${j + 1}번 컷을 커버로`} onClick={() => setFace({ clip: s.clip, start: s.start, people: s.people })}>{thumb(s.clip, s.start)}</button></li>))}</ol>}</section>}
           </>}
           <p className="rv-sub re-foot">{record ? `새로 녹음할 멘트 ${record}개. ` : ''}약 {Math.round(timing.total / FPS)}초. '이대로 만들기'를 누르면 새 완성본이 나오고 앞 완성본은 그대로 있습니다.</p>
         </div>

@@ -9,6 +9,8 @@
 .ve-field { display: flex; flex-direction: column; gap: 6px; }
 .ve-field > span { font-weight: 600; font-size: var(--fs-body); }
 .ve-field input, .ve-field textarea { width: 100%; padding: 6px 10px; }
+/* 멘트가 칸 아래로 잘리지 않게 글만큼 커진다 */
+.ve-field .ve-say { field-sizing: content; min-height: 60px; }
 .ve-help { color: var(--tx-sub); font-size: var(--fs-body); }
 .ve-empty { margin: 0; color: var(--tx-sub); }
 .ve-chips { display: flex; flex-wrap: wrap; gap: 6px; }

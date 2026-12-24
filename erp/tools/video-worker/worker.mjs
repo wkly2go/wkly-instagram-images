@@ -10,6 +10,7 @@
 //  실행: node worker.mjs            (계속 돌기)
 //        node worker.mjs --once     (한 번만 확인)
 //        node worker.mjs --scan     (폴더 목록만 올리기)
+//        WKLY_WORKER_DIR=<따로 설치한 폴더> node <그 폴더>/worker.mjs --job <요청.json>   (올리기 전 시험: 그 요청 하나만 · 대기 목록은 건드리지 않음 · config 의 function 으로 시험용 서버 함수를 씀)
 import { execFile, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { promisify } from 'node:util'
@@ -21,7 +22,7 @@ import { MISSING_LIMIT, cleanTwo, proxySeconds, readLines, rematch, setPoints, s
 
 const run = promisify(execFile)
 const HOME = os.homedir()
-const DIR = path.join(HOME, '.wkly-video-worker')
+const DIR = process.env.WKLY_WORKER_DIR || path.join(HOME, '.wkly-video-worker')
 const cfg = JSON.parse(await fs.readFile(path.join(DIR, 'config.json'), 'utf8'))
 const TOKEN = (await fs.readFile(path.join(DIR, 'token'), 'utf8')).trim()
 const WORKER = cfg.worker || os.hostname()
@@ -147,7 +148,7 @@ async function coverPhotos(job, plan, clips, tmp, fresh) {
 }
 
 async function post(body, what) {
-  const res = await fetch(`${cfg.url}/functions/v1/video-worker`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: cfg.anon }, body: JSON.stringify(body), signal: AbortSignal.timeout(300000) })
+  const res = await fetch(`${cfg.url}/functions/v1/${cfg.function || 'video-worker'}`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: cfg.anon }, body: JSON.stringify(body), signal: AbortSignal.timeout(300000) })
   const j = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(j.error || `${what} ${res.status}`)
   return j
@@ -291,7 +292,7 @@ async function drawCover(plan, clips, tmp) {
 
 const TYPES = { video: 'video/mp4', cover: 'image/jpeg', photos: 'image/jpeg', clips: 'video/mp4', voice: 'audio/mp4' }
 async function uploadPreview(jobId, file, kind = 'video') {
-  const res = await fetch(`${cfg.url}/functions/v1/video-worker`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: cfg.anon }, body: JSON.stringify({ token: TOKEN, job_id: jobId, ...(kind === 'video' ? {} : { action: kind }) }) })
+  const res = await fetch(`${cfg.url}/functions/v1/${cfg.function || 'video-worker'}`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: cfg.anon }, body: JSON.stringify({ token: TOKEN, job_id: jobId, ...(kind === 'video' ? {} : { action: kind }) }) })
   const j = await res.json()
   if (!res.ok) throw new Error(j.error || `미리보기 주소 ${res.status}`)
   const size = (await fs.stat(file)).size
@@ -399,6 +400,7 @@ async function tick() {
 const arg = process.argv[2]
 if (arg === '--scan') { await scanFolders(); process.exit(0) }
 if (arg === '--once') { await tick(); process.exit(0) }
+if (arg === '--job') { await processJob(JSON.parse(await fs.readFile(process.argv[3], 'utf8'))); process.exit(0) }
 log(`작업 처리기 시작 (${WORKER})`)
 let lastScan = 0
 for (;;) {

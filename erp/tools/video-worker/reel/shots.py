@@ -100,7 +100,9 @@ def vivid(frame, amount=1.2):
 
 
 class FaceBlur:
-    """방문객 얼굴 가리기. 사람 얼굴이 보인다고 표시된 컷에만 쓴다 (포스터 · 포토카드는 그대로)"""
+    """방문객 얼굴 가리기. 사람 얼굴이 보인다고 표시된 컷에만 쓴다 (포스터 · 포토카드는 그대로).
+    멀리 작게 보이는 사람은 사람 높이의 띠를 두 배로 키워 한 번 더 찾고, 잠깐 놓친 얼굴도 이어서 가린다"""
+    BANDS, TILES, HOLD = (520, 960), (0, 270, 540), 18
 
     def __init__(self):
         from deface.centerface import CenterFace
@@ -109,9 +111,25 @@ class FaceBlur:
 
     def __call__(self, frame, fresh):
         if fresh:
-            dets, _ = self.net(frame, threshold=.3)
-            found = [d[:4] for d in dets if not green(frame, d[:4])]
-            self.last = [(b, 6) for b in found] + [(b, n - 1) for b, n in self.last if n > 1 and not any(near(b, f) for f in found)]
+            view = frame if frame.shape[1] == W else cv2.resize(frame, (W, H), interpolation=cv2.INTER_AREA)
+            found = [d[:4] for d in self.net(view, threshold=.3)[0]]
+            for box in self.small(view):
+                if not any(near(box, f) for f in found):
+                    found.append(box)
+            found = [b * frame.shape[1] / W for b in found if not tinted(view, b)]
+            self.last = [(b, self.HOLD) for b in found] + [(b, n - 1) for b, n in self.last if n > 1 and not any(near(b, f) for f in found)]
+        self.cover(frame)
+
+    def small(self, frame):
+        for y in self.BANDS:
+            for x in self.TILES:
+                tile = np.zeros((H, W, 3), np.uint8)
+                tile[:960] = cv2.resize(frame[y:y + 480, x:x + 540], (W, 960), interpolation=cv2.INTER_LINEAR)
+                for d in self.net(tile, threshold=.22)[0]:
+                    if d[3] < 960 and d[3] - d[1] < 400:
+                        yield d[:4] / 2 + np.array([x, y, x, y])
+
+    def cover(self, frame):
         for (x1, y1, x2, y2), _ in self.last:
             cx, cy, rx, ry = (x1 + x2) / 2, (y1 + y2) / 2, (x2 - x1) * .75 + 6, (y2 - y1) * .75 + 6
             a, b, c, d = max(0, int(cy - ry)), min(frame.shape[0], int(cy + ry)), max(0, int(cx - rx)), min(frame.shape[1], int(cx + rx))
@@ -125,14 +143,15 @@ class FaceBlur:
             frame[a:b, c:d] = (box * (1 - mask) + soft * mask).astype(np.uint8)
 
 
-def green(frame, box):
-    """초록 인형 · 식물을 얼굴로 잘못 본 것. 사람 얼굴이면 얼굴 자리에 진한 초록이 이만큼 섞이지 않는다"""
+def tinted(frame, box):
+    """초록 인형 · 식물, 파란 꽃을 얼굴로 잘못 본 것. 사람 얼굴이면 얼굴 자리에 진한 초록이나 파랑이 이만큼 섞이지 않는다"""
     x1, y1, x2, y2 = (max(0, int(v)) for v in box)
     part = frame[y1:y2, x1:x2]
     if not part.size:
         return False
     hue, sat, val = cv2.split(cv2.cvtColor(part, cv2.COLOR_RGB2HSV))
-    return float(((hue > 32) & (hue < 85) & (sat > 95) & (val > 40)).mean()) > .25
+    green, blue = (hue > 32) & (hue < 85) & (sat > 95) & (val > 40), (hue > 100) & (hue < 135) & (sat > 110) & (val > 70)
+    return float(max(green.mean(), blue.mean())) > .25
 
 
 def near(a, b):

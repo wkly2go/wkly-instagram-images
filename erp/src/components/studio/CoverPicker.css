@@ -1,5 +1,5 @@
 /* 릴스 커버 고르기 (2026-12-24) */
-.cp-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.cp-list { max-width: 620px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .cp-list button { min-width: 0; padding: 0 0 6px; display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); color: var(--tx-body); font: inherit; cursor: pointer; }
 .cp-list button > span { padding: 0 6px; }
 .cp-list canvas { width: 100%; height: auto; aspect-ratio: 9 / 16; display: block; background: var(--nm-flat); }
