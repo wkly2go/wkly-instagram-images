@@ -12,7 +12,7 @@ W, H, FPS = 1080, 1920, 30
 YELLOW, WHITE, BLACK = (255, 255, 0), (255, 255, 255), (0, 0, 0)
 INK = WHITE   # 영상 위에 얹는 글(제목 · 이름 · 안내 · 자막)은 모두 이 한 가지 색 (2026-12-23 대표 '한가지 색으로 통일해'). 노랑은 아래 띠와 끝 화면에만
 HERE = Path(__file__).resolve().parent
-FONTS = [HERE / 'fonts', HERE.parents[2] / 'public/fonts/board', HERE]
+FONTS = [HERE / 'fonts', HERE.parents[2] / 'public/fonts/board', HERE.parents[2] / 'public/studio/reel', HERE]
 
 
 @lru_cache(maxsize=32)

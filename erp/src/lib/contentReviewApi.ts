@@ -111,6 +111,14 @@ export function createDemoContentReviewApi(me: DemoMe, people: () => { id: strin
     const d = base('demo-4', '[예시] 주말 플리마켓', '피드', '주말 플리마켓 소식입니다.', '승인', 1, 26)
     d.files = photos(d.id, 1, ['주말 플리마켓'])
     d.notes = [note(1, '올림', '', ago(40)), note(1, '승인', '', ago(26), who)]
+    // 화면 확인용 릴스 (VITE_VIDEO_HARNESS=1 · 배포에는 없음)
+    if (import.meta.env?.DEV && import.meta.env.VITE_VIDEO_HARNESS === '1') {
+      const e = base('demo-reel', '[예시] 성수 팝업 릴스', '릴스', '이게 전부 조명이라고요?\n성수동 시험 팝업\n\n기간: 12월 15일부터 12월 27일까지\n볼거리: 비디오 월, 육각 단상, 포토존\n\n여러분은 어느 쪽이 궁금하신가요?\n\n#시험팝업 #팝업스토어 #더위클리 #팝업추천 #주말나들이', '검수 대기', 1, 1)
+      e.files = [{ id: 'demo-reel-f', version: 1, sort: 1, name: '예시 릴스.mp4', mime: 'video/mp4', size: 9_700_000, path: 'demo-reel', drive_file_id: 'demo-reel' }]
+      urls.set('demo-reel', '/demo-reel.mp4')
+      e.notes = [note(1, '올림', '', ago(1))]
+      return (seeded = [a, b, c, d, e])
+    }
     return (seeded = [a, b, c, d])
   }
   const get = (id: string) => { const r = all().find(x => x.id === id); if (!r) throw new ApiError('항목을 찾지 못했습니다.'); return r }

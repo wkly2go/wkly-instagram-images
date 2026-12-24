@@ -11,8 +11,8 @@ export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$PATH"
 mkdir -p "$DEST/reel/fonts"
 [[ -f "$DEST/worker.mjs" ]] && ! cmp -s worker.mjs "$DEST/worker.mjs" && cp "$DEST/worker.mjs" "$DEST/worker.mjs.old"
 cp worker.mjs reel-plan.mjs "$DEST/"
-cp reel/*.py reel/lockup.png reel/cover.png reel/requirements.txt "$DEST/reel/"
-cp reel/D2Coding-Bold.woff2 reel/D2Coding-LICENSE.txt ../../public/fonts/board/Pretendard-ExtraBold.woff2 ../../public/fonts/board/Pretendard-Bold.woff2 ../../public/fonts/board/Pretendard-Regular.woff2 ../../public/fonts/board/Pretendard-LICENSE.txt "$DEST/reel/fonts/"
+cp reel/*.py reel/lockup.png reel/cover.png reel/requirements.txt reel/icons.json "$DEST/reel/"
+cp reel/D2Coding-Bold.woff2 reel/D2Coding-LICENSE.txt ../../public/fonts/board/Pretendard-ExtraBold.woff2 ../../public/fonts/board/Pretendard-Bold.woff2 ../../public/fonts/board/Pretendard-Regular.woff2 ../../public/fonts/board/Pretendard-LICENSE.txt ../../public/studio/reel/BlackHanSans.woff2 ../../public/studio/reel/BlackHanSans-LICENSE.txt "$DEST/reel/fonts/"
 if [[ ! -x "$DEST/venv/bin/python" ]]; then
   if command -v uv >/dev/null; then uv venv --python 3.12 "$DEST/venv"; else python3 -m venv "$DEST/venv"; fi
 fi
@@ -23,7 +23,7 @@ else
   "$DEST/venv/bin/python" -m pip install -q -r reel/requirements.txt
   "$DEST/venv/bin/python" -m pip install -q --no-deps deface==1.5.0
 fi
-(cd "$DEST" && venv/bin/python -c "from reel import cover, look, make, shots; shots.FaceBlur(); look.end_card(); cover.draw(look.end_card(), '가', ['나'], ['다']); print('설치 완료')")
+(cd "$DEST" && venv/bin/python -c "from reel import cover, hooks, look, make, shots, two; shots.FaceBlur(); look.end_card(); cover.draw(look.end_card(), '가', ['나'], ['다']); two.title('가', '나'); hooks.draw('ask', [look.end_card()], [None], dict(name='가', lines=['나', '다'])); print('설치 완료')")
 
 if [[ -n "${VOICE_HOME:-}" && -f "$DEST/config.json" ]]; then
   node -e 'const fs=require("fs"),[f,v]=process.argv.slice(1),c=JSON.parse(fs.readFileSync(f,"utf8"));c.voice_home=v;fs.writeFileSync(f,JSON.stringify(c,null,2))' "$DEST/config.json" "$VOICE_HOME"
