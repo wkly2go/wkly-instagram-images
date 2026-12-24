@@ -58,6 +58,12 @@ export function alike(a: string, b: string): boolean {
   return want.length > 0 && want.filter(w => have.includes(plain(w))).length / want.length >= 0.7
 }
 
+/** 검색 결과 제목 끝에 붙은 매체 · 사이트 이름을 뗀다 ('… 전시 - ZDNet korea', '… 개점 < 산업 < 기사본문 - 핀포인트뉴스') */
+export function headline(title: string): string {
+  const cut = title.replace(/\s+[<|]\s.*$/, '').replace(/\s+[-–—]\s+[^-–—]{1,20}$/, '').trim()
+  return cut.length >= 8 ? cut : title
+}
+
 /** 모델이 정리한 자료를 검색 결과와 견준다. 검색에 없던 기사와 거기서만 나온 사실은 버린다 */
 export function checkResearch(text: string, found: Found[], spaces: Space[], given: string): Research | null {
   const raw = readJson(text) as Record<string, Record<string, unknown>> | null
@@ -66,7 +72,7 @@ export function checkResearch(text: string, found: Found[], spaces: Space[], giv
   for (const a of (Array.isArray(raw.articles) ? raw.articles : []) as Record<string, unknown>[]) {
     const url = String(a?.url ?? ''), hit = found.find(f => same(f.url, url)), title = line(a?.title, 90), press = line(a?.press, 14)
     if (!hit || !/^https?:/.test(url) || !title || !press || !alike(title, hit.title)) continue
-    articles.push({ id: Number(a.id), press, date: day(a.date), title, url: hit.url, facts: (Array.isArray(a.facts) ? a.facts : []).map(f => line(f, 120)).filter(Boolean).slice(0, 6) })
+    articles.push({ id: Number(a.id), press, date: day(a.date), title: headline(title), url: hit.url, facts: (Array.isArray(a.facts) ? a.facts : []).map(f => line(f, 120)).filter(Boolean).slice(0, 6) })
     if (articles.length >= 4) break
   }
   const p = raw.popup ?? {}, v = raw.venue ?? {}, ref = Number(p.ref ?? 0), sure = articles.some(a => a.id === ref)
@@ -98,14 +104,14 @@ export const REEL_SYSTEM = `너는 더위클리(팝업스토어 매거진) 릴�
 - space 로 이야기를 잇는다. 하나마다 1~2문장(30~60자), 컷 1~3개. 이런 것을 섞는다.
   · 기사 발췌: 기사가 있으면 앞쪽에 하나만. card 는 {"kind":"news","mark":"형광펜으로 칠할 부분"}, ref 는 그 기사 번호. mark 는 그 기사 제목 안에 있는 글자 그대로. say 는 기사가 전하는 핵심 사실.
   · 큰 숫자: 자료에서 확인된 놀라운 숫자가 있으면. card 는 {"kind":"number","value":"17.5","unit":"m","name":"화면의 폭"}.
-  · 왜?: 궁금한 점을 묻고 바로 답한다(예: '근데 하이브는 왜 응원봉으로 전시를 열었을까요? 공연장에서 흔들던 응원봉을, 전시로도 즐기게 하겠다는 겁니다.'). 답이 자료에 있을 때만. card 는 {"kind":"why"}.
+  · 왜?: 궁금한 점을 묻고 바로 답한다(예: '근데 하이브는 왜 응원봉으로 전시를 열었을까요? 공연장에서 흔들던 응원봉을, 전시로도 즐기게 하겠다는 겁니다.'). 둘째 문장은 그 질문에 바로 답하는 까닭이어야 한다. 전시 구성 · 볼거리 · 상품을 살 수 있다는 말은 까닭이 아니다. 자료에 까닭이 없으면 이 장면을 넣지 않는다. card 는 {"kind":"why"}.
   · 바뀐 것: 무엇이 무엇으로 바뀌었는지. card 는 {"kind":"turn","from":"공연장","to":"전시장"}(각 6자 이내). 꼭 맞을 때만, 많아야 하나.
-  · 아이템: 눈에 띄는 물건 하나씩. label 은 이름(10자 이내), about 은 눈에 보이는 특징(14자 이내, 예: '길쭉한 네모 모양'). say 에서도 그 이름과 특징을 말한다. 아이템은 적어도 두 개.
+  · 아이템: 눈에 띄는 물건 하나씩. label 은 이름(10자 이내), about 은 눈에 보이는 특징(14자 이내, 예: '길쭉한 네모 모양'). say 에서도 그 이름과 특징을 말한다. 컷은 그 물건이 화면 가운데에 있는 순간만 고른다(옆에 다른 물건이 더 크게 보이면 쓰지 않는다). 아이템은 적어도 두 개.
   · 언제까지: 자료에 마지막 날이 있으면 close 바로 앞에 하나. card 는 {"kind":"when"}. say 는 '12월 27일까지 열리고요, 위버스 스팟에서 미리 예약해야 들어갈 수 있습니다.' 꼴.
   · 공간 소개: 자료에 '협업 공간'이 있을 때만 하나. partner 를 true 로 하고 그 소개에 있는 사실과 눈에 보이는 것으로 공간을 설명한다. label 은 공간 이름. 협업 공간이 아니면 공간이나 건물을 설명하는 멘트를 쓰지 않는다.
   card 가 있는 장면은 label 과 about 을 빈 글로 둔다. 같은 card 를 두 번 쓰지 않고, card 장면이 셋 넘게 이어지지 않게 한다.
 - close: 이야기를 한 마디로 닫고 댓글을 부르는 질문(30~50자, 예: '공연장 밖으로 나온 응원봉, 여러분은 어느 팀 응원봉이 가장 궁금하신가요? 댓글로 알려 주세요.'). 컷 2~3개. label 은 빈 글.
-- 길이: 완성본이 59초를 넘으면 안 된다. 모든 say 의 글자 수(빈칸과 기호 빼고)를 더해 목표 글자 수를 넘기지 않는다. 넘치면 문장을 줄이지 말고 아이템 장면을 뺀다.
+- 길이: 완성본이 59초를 넘으면 안 된다. 모든 say 의 글자 수(빈칸과 기호 빼고)를 더해 목표 글자 수를 넘기지 않는다. 넘치면 아이템은 둘을 남기고, 바뀐 것 · 왜 · 셋째 아이템 순으로 장면을 뺀다.
 
 사실:
 - 사진에 보이는 것, 자료에 있는 것, 요청한 사람이 적어 준 것만 말한다. 그 밖의 숫자 · 날짜 · 이유 · 효과를 지어내지 않는다. 가격은 말하지 않는다.
@@ -116,7 +122,7 @@ export const REEL_SYSTEM = `너는 더위클리(팝업스토어 매거진) 릴�
 
 말투:
 - 처음부터 끝까지 존댓말. '~는데요', '~고요', '~습니다', '~는 겁니다', '~거든요', '~을까요?'를 섞어 이야기가 이어지게 한다. 같은 말끝을 세 번 잇지 않는다.
-- '근데', '원리는 이렇습니다', '여기 모인'처럼 말할 때 쓰는 이음말로 앞뒤를 잇는다. 한 문장은 30자 안팎. 느낌표를 쓰지 않는다. 과장된 광고 말투('놓치지 마세요', '특별한 경험', '역대급', '대박')와 이모지를 쓰지 않는다.
+- '근데', '원리는 이렇습니다', '여기 모인'처럼 말할 때 쓰는 이음말로 앞뒤를 잇는다. 한 문장은 30자 안팎. 날짜 수는 '열세 날'이 아니라 '13일 동안'으로 쓴다. 느낌표를 쓰지 않는다. 과장된 광고 말투('놓치지 마세요', '특별한 경험', '역대급', '대박')와 이모지를 쓰지 않는다.
 - read 는 say 를 소리 나는 대로 한글로만 적은 것(BTS → 비티에스, 17.5m → 십칠 점 오 미터, 1,200여 개 → 천이백여 개). 바꿀 것이 없으면 say 와 똑같이.
 
 컷:

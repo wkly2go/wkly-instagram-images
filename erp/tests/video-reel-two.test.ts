@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { alike, checkResearch, fillPlan, hiddenNames, parseRings, readSpaces, researchText, syllableBudget } from '../supabase/functions/video-worker/reel.ts'
+import { alike, checkResearch, fillPlan, headline, hiddenNames, parseRings, readSpaces, researchText, syllableBudget } from '../supabase/functions/video-worker/reel.ts'
 import { cleanCard, cleanTwo, rematch, setRings, syllables, tidy, toCover, toRender, TWO_LIMIT, wantsPoint } from '../tools/video-worker/reel-plan.mjs'
 import { COVERS, coversOf, photosOf, pickCover } from '../src/lib/studio/reelCovers.ts'
 import { LIMIT, planProblem, timeline, type ReelPlan } from '../src/lib/studio/reelEdit.ts'
@@ -130,4 +130,10 @@ test('맥 처리기: 자료를 먼저 찾고, 커버를 영상 앞에 넣고, �
   assert.match(worker, /keep: !!given\?\.hand/, '멘트만 확인한 것은 59초에 맞추고, 장면까지 고친 것은 그대로')
   assert.match(read('reel/voice_bridge.py'), /STORY_STYLE/)
   assert.match(read('install.sh'), /BlackHanSans\.woff2/)
+})
+
+test('기사 제목 끝에 붙은 매체 이름은 화면에 나오지 않는다', () => {
+  assert.equal(headline('BTS부터 코르티스까지…하이브, 응원봉 1200개로 미디어아트 전시 - ZDNet korea'), 'BTS부터 코르티스까지…하이브, 응원봉 1200개로 미디어아트 전시')
+  assert.equal(headline('응원봉 1200여개가 미디어 아트로…하이브, 용산 사옥에 팝업 개점 < 산업 < 기사본문 - 핀포인트뉴스'), '응원봉 1200여개가 미디어 아트로…하이브, 용산 사옥에 팝업 개점')
+  assert.equal(headline('팝업 - 성수'), '팝업 - 성수')
 })
