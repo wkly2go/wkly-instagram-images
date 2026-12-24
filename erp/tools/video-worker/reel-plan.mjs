@@ -326,7 +326,7 @@ export function setSpans(plan, views, spans, clips) {
   const brief = b => !b.asked && views.some(v => plan.blocks[v.block] === b && v.item) && views.every((v, i) => plan.blocks[v.block] !== b || !found(i) || found(i).to - found(i).from < 1.2)
   for (const [i, b] of plan.blocks.entries()) if (blocks[i] && brief(b) && blocks.filter((k, n) => k && views.some(v => v.block === n && v.item)).length > 2) blocks[i] = null
   // 짧게만 보이는 아이템은 2.4초로 넓힌다(0.6배로 늦춰 4초). 같은 파일의 이웃 아이템과는 0.4초를 띄운다
-  const items = blocks.flatMap((b, i) => (b && views.some(v => v.block === i && v.item) ? b.shots : []))
+  const items = blocks.flatMap((b, i) => (b && views.some(v => v.block === i && v.item) ? b.shots : [])), seen = new Map(items.map(s => [s, s.seconds]))
   for (const s of items) {
     const end = s.start + s.seconds, near = items.filter(o => o !== s && o.clip === s.clip), short = 2.4 - s.seconds
     if (short <= 0) continue
@@ -336,9 +336,30 @@ export function setSpans(plan, views, spans, clips) {
     s.start = Number((s.start - left).toFixed(2)); s.seconds = Number((s.seconds + left + right).toFixed(2))
   }
   if (!blocks.some(b => b?.role === 'space')) { const keep = plan.blocks.findIndex(b => b.role === 'space'); if (keep >= 0) blocks[keep] = plan.blocks[keep] }
-  const gone = plan.blocks.filter((_, i) => !blocks[i]).map(b => b.label)
-  plan.blocks = blocks.filter(Boolean)
-  return gone
+  const out = plan.blocks.filter((_, i) => !blocks[i]), clipsOf = list => new Set(list.flatMap(b => b.shots.map(s => s.clip))), left = blocks.filter(Boolean), stay = clipsOf(left), lost = clipsOf(out)
+  // 뺀 아이템만 찍힌 사진의 커버도 뺀다 (맨 앞의 기본 커버는 둔다)
+  if (out.length) plan.covers = plan.covers.filter((c, i) => !i || c.style === 'grid' || !lost.has(c.photo.clip) || stay.has(c.photo.clip))
+  plan.blocks = left
+  fillShort(plan, clips, seen)
+  return out.map(b => b.label)
+}
+
+/** 촬영본이 멘트보다 짧아 심하게 느려지거나 멈출 장면에, 이미 확인한 배경 컷을 이어 붙인다 (2026-12-24 시험 편: 2.2초 파일로 6초를 채움).
+    아이템은 물건이 실제로 보이는 길이(seen)로 재고, 특징을 말하는 둘째 문장에 물건이 보이게 배경을 앞에 둔다 */
+export function fillShort(plan, clips, seen = new Map()) {
+  const isItem = b => b.role === 'space' && !!b.label && !b.card, length = s => clips[s.clip - 1].duration
+  const spare = plan.blocks.flatMap((b, from) => (isItem(b) || b.card ? [] : b.shots.map(s => ({ s, from })))), used = new Map()
+  plan.blocks.forEach((b, i) => {
+    const need = syllables(b.say) / 6.2, room = () => b.shots.reduce((a, s) => a + (isItem(b) ? (seen.get(s) ?? s.seconds) / 0.5 : length(s) / 0.6), 0)
+    for (let n = 0; n < 2 && need - room() > 0.3; n++) {
+      const near = new Set([...b.shots, plan.blocks[i - 1]?.shots.at(-1), plan.blocks[i + 1]?.shots[0]].filter(Boolean).map(s => s.clip))
+      const pick = spare.filter(p => p.from !== i && !near.has(p.s.clip)).sort((x, y) => (used.get(x.s.clip) ?? 0) - (used.get(y.s.clip) ?? 0) || length(y.s) - length(x.s))[0]
+      if (!pick) return
+      used.set(pick.s.clip, (used.get(pick.s.clip) ?? 0) + 1)
+      if (isItem(b)) { b.shots.unshift({ ...pick.s, seconds: 2 }); return }
+      b.shots.push({ ...pick.s, seconds: 2 })
+    }
+  })
 }
 
 /** AI 가 쓴 새 모양의 지시서를 확인한다. 쓸 수 없으면 null */

@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { alike, checkResearch, fillPlan, headline, hiddenNames, parseRings, parseSpans, readSpaces, researchText, syllableBudget } from '../supabase/functions/video-worker/reel.ts'
-import { cleanCard, cleanTwo, faceShots, readAloud, rematch, setRings, setSpans, shotViews, syllables, tidy, toCover, toRender, TWO_LIMIT, wantsPoint } from '../tools/video-worker/reel-plan.mjs'
+import { cleanCard, cleanTwo, faceShots, fillShort, readAloud, rematch, setRings, setSpans, shotViews, syllables, tidy, toCover, toRender, TWO_LIMIT, wantsPoint } from '../tools/video-worker/reel-plan.mjs'
 import { COVERS, coversOf, photosOf, pickCover } from '../src/lib/studio/reelCovers.ts'
 import { LIMIT, planProblem, timeline, type ReelPlan } from '../src/lib/studio/reelEdit.ts'
 import { roleLabel, scriptOf, scriptProblem } from '../src/lib/videoEdits.ts'
@@ -230,4 +230,23 @@ test('아이템 장면은 물건이 보이는 때를 벗어나지 않게 0.5배�
 test('배경 장면에는 멘트를 함께 보여 말하는 것이 보이는 때를 고르게 한다', () => {
   const clips = Array.from({ length: 8 }, () => ({ duration: 12 })), plan = cleanTwo(raw([]), clips)!, views = shotViews(plan, clips) as { name: string }[], close = plan.blocks.at(-1)
   assert.ok(views.some(v => v.name === `배경: ${close.say}`.slice(0, 118)))
+})
+
+test('짧은 촬영본: 멘트를 못 채우는 장면에 배경 컷을 잇고, 뺀 아이템의 사진으로 만든 커버는 뺀다', () => {
+  const lens = [8, 8, 2.2, 8, 8, 8, 8, 8], clips = lens.map(duration => ({ duration })), long = say(42)
+  const plan = cleanTwo(raw([{ role: 'space', label: '하트 모자', about: '', say: say(38), asked: true, shots: [shot(7)] }]), clips)!
+  plan.blocks[1].say = long
+  const before = plan.blocks.map((b: { shots: unknown[] }) => b.shots.length)
+  fillShort(plan, clips)
+  const added = plan.blocks.map((b: { shots: unknown[] }, i: number) => b.shots.length - before[i])
+  assert.deepEqual(added, [0, 1, 1, 0, 0, 0])
+  const at = (i: number) => plan.blocks[i].shots.map((s: { clip: number }) => s.clip)
+  assert.ok(at(1).every((c: number) => c === 3 || [1, 6].includes(c)) && new Set(at(1)).size === 2, '이미 확인한 배경 컷만')
+  assert.equal(at(2)[1], 7, '물건은 특징을 말하는 뒤쪽에')
+
+  const again = cleanTwo({ ...raw([{ role: 'space', label: '검은 가방', about: '', say: '검은 가방입니다.', shots: [shot(7)] }]), cover: { ...cover(), photos: [1, 7, 3, 4].map(c => ({ clip: c, start: 1, people: false })) } }, clips)!
+  const views = shotViews(again, clips) as { item: boolean; clip: number }[]
+  assert.ok(again.covers.some((c: { style: string }) => c.style === 'lens'))
+  assert.deepEqual(setSpans(again, views, views.flatMap((v, i) => (v.item && v.clip === 5 ? [{ view: i, from: 0, to: 6, people: false }] : [])), clips), ['검은 가방'])
+  assert.deepEqual(again.covers.map((c: { style: string }) => c.style), ['item', 'ask', 'number', 'grid', 'band'], '가방만 찍힌 돋보기만 빠진다')
 })
