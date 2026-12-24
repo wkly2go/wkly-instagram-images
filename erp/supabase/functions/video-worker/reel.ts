@@ -111,6 +111,7 @@ export const REEL_SYSTEM = `너는 더위클리(팝업스토어 매거진) 릴�
   · 큰 숫자: 자료에서 확인된 놀라운 숫자가 있으면. card 는 {"kind":"number","value":"17.5","unit":"m","name":"화면의 폭"}.
   · 왜?: '왜'로 묻고 바로 답한다. 말에 '왜'가 들어간다(예: '근데 하이브는 왜 응원봉으로 전시를 열었을까요? 공연장에서 흔들던 응원봉을, 전시로도 즐기게 하겠다는 겁니다.'). 둘째 문장은 그 질문에 바로 답하는 까닭이어야 한다. 전시 구성 · 볼거리 · 상품을 살 수 있다는 말은 까닭이 아니다. 자료에 까닭이 없으면 이 장면을 넣지 않는다. card 는 {"kind":"why"}.
   · 바뀐 것: 무엇이 무엇으로 바뀌었는지. card 는 {"kind":"turn","from":"공연장","to":"전시장"}(각 6자 이내). 꼭 맞을 때만, 많아야 하나.
+  · 원리나 순서: 무엇이 어떻게 움직이는지, 체험을 어떤 차례로 하는지 말하는 장면('원리는 이렇습니다', '순서는 이렇습니다')에는 반드시 단계 그림을 넣는다. card 는 {"kind":"steps","steps":[{"label":"선물 카드","icon":"card"},{"label":"향 맡기","icon":"scent"},{"label":"편지 쓰기","icon":"letter"}]}. 두 개나 세 개, 말하는 차례대로. label 은 7자 이내이고 say 에 나오는 낱말로 시작한다(그 말을 할 때 그림이 나온다). icon 은 이 중에서만 고른다: card(카드) · scent(향수병) · letter(편지) · gift(선물) · screen(화면) · light(응원봉) · music(음악) · phone(휴대폰) · camera(카메라) · ticket(입장권) · stamp(도장) · bag(쇼핑백) · look(돋보기) · talk(말풍선) · cup(컵) · pick(고르기). 맞는 것이 없으면 icon 을 비운다(숫자가 나온다).
   · 아이템: 눈에 띄는 물건 하나씩. label 은 이름(10자 이내), about 은 눈에 보이는 특징(14자 이내, 예: '길쭉한 네모 모양'). say 에서도 그 이름과 특징을 말한다. 컷은 그 물건이 화면 가운데에 있는 순간만 고른다(옆에 다른 물건이 더 크게 보이면 쓰지 않는다). 아이템은 적어도 두 개. 요청한 사람이 이름을 꼽아 소개해 달라고 한 물건은 모두 넣고 asked 를 true 로 한다.
   · 언제까지: 자료에 마지막 날이 있으면 close 바로 앞에 하나. card 는 {"kind":"when"}. say 는 '12월 27일까지 열리고요, 미리 예약해야 들어갈 수 있습니다.' 꼴. 예약하는 앱이나 사이트 이름은 말하지 않는다.
   · 공간 소개: 자료에 '협업 공간'이 있을 때만 하나. partner 를 true 로 하고 그 소개에 있는 사실과 눈에 보이는 것으로 공간을 설명한다. label 은 공간 이름. 협업 공간이 아니면 공간이나 건물을 설명하는 멘트를 쓰지 않는다.
@@ -201,6 +202,7 @@ export function fillPlan(plan: Record<string, unknown>, r: Research | null, give
     else if (card?.kind === 'when') card = r?.popup.until ? { kind: 'when', open: r.popup.open || undefined, until: r.popup.until, hours: r.popup.hours || undefined, book: r.popup.book ? (/예약 ?(없|안|불)|무료|자유|대기/.test(r.popup.book) ? r.popup.book : '예약 필요') : undefined } : null
     else if (card?.kind === 'why' && !/왜/.test(String(b?.say))) card = null
     else if (card?.kind === 'number' && stray(card.value).length) card = null
+    else if (card?.kind === 'steps' && (names(card.steps) || stray(JSON.stringify(card.steps ?? '')).length)) card = null
     if (card && seen.has(String(card.kind))) card = null
     if (card) seen.add(String(card.kind))
     next.card = card
@@ -216,6 +218,12 @@ export function fillPlan(plan: Record<string, unknown>, r: Research | null, give
   if (c.ask && cover.ask && stray(JSON.stringify(c.ask.badge ?? [])).length) cover.ask = { ...c.ask, badge: [] }
   if (stray(c.foot).length) cover.foot = ''
   return { plan: { ...plan, form: 'two', blocks, cover, sources: (r?.articles ?? []).filter(a => used.has(a.id)).map(({ press, title, url, date }) => ({ press, title, url, date })), partner: r?.partner?.name ?? null, ended: ended ? r!.popup.until : null }, why }
+}
+
+/** 원리나 순서를 말하는데 단계 그림이 빠졌는지. 빠졌으면 다시 쓰게 할 말 (2026-12-24 대표 '원리는 이렇습니다 하면서 모션그래픽 나오는거 왜 빠졌어?') */
+export function stepless(plan: Record<string, unknown>): string {
+  const b = (plan.blocks as { role?: string; say?: string; card?: { kind?: string } | null }[]).find(x => x.role === 'space' && /(원리|순서|방법)[은는] ?(이렇|간단)/.test(String(x.say ?? '')) && x.card?.kind !== 'steps')
+  return b ? `'${String(b.say).slice(0, 80)}' 장면에 단계 그림(card steps)이 없습니다. 말하는 차례대로 단계 두세 개를 넣습니다.` : ''
 }
 
 export const RING_SYSTEM = `너는 더위클리(팝업스토어 매거진) 릴스의 커버를 만드는 디자이너다. 커버에 쓸 사진이 한 장에서 네 장 온다. 사진마다 보는 사람의 눈이 가야 할 물건 하나를 찾아 그 물건을 감싸는 네모를 적는다.

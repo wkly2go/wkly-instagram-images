@@ -1,4 +1,4 @@
-// 릴스 지시서를 다듬는 규칙 (파일 · 네트워크를 쓰지 않는 함수만 · 시험 tests/video-reel.test.ts)
+// 릴스 지시서를 다듬는 규칙 (읽는 파일은 그림 이름표 reel/icons.json 뿐 · 시험 tests/video-reel.test.ts)
 //  지시서: { place, title, cover: { name, tags, lines, photo }, outro, blocks: [{ role, label, say, read, facts, shots: [{ clip(1부터), start, seconds, people }] }] }
 //  순서는 늘 같다 (2026-12-23 대표 지시): 시작 멘트(open) → 팝업 소개(brand) → 공간 · 아이템 소개(space …) → 마지막 멘트(close) → 노란 끝 화면
 //  시작은 늘 HELLO, 끝은 늘 BYE (2026-12-23 대표 '오프닝 멘트를 더위클리 왓츠 아이템으로 · 마감 멘트는 팔로우 요청 · 다음에는 어디를 갈까')
@@ -6,6 +6,8 @@
 //  표지(cover)는 '왓츠 아이템' 한 가지 모양 (reel/cover.py)
 //  위는 예전 모양(form 이 없는 것)의 규칙이다. 2026-12-24 대표 '2안만 사용해' 부터 새 릴스는 모두 form 'two' — 질문으로 열고, 정해진 인사 · 포인터가 없고, 59초 안 (맨 아래 cleanTwo · reel/two.py)
 //  form 'two' 의 덧붙는 칸: blocks[].about 이름 옆 설명 · source 출처 · card 움직이는 그림 / cover.style · more · covers 고를 수 있는 커버들 (reel/hooks.py)
+
+import { readFileSync } from 'node:fs'
 
 /** 한 번에 살펴볼 클립 수 */
 export const LOOK_CLIPS = 40
@@ -217,6 +219,7 @@ export function toCover(plan, clips) {
 
 // ── 질문으로 여는 릴스 (form 'two' · 2026-12-24)
 
+const ICONS = JSON.parse(readFileSync(new URL('./reel/icons.json', import.meta.url), 'utf8'))
 const DAY = /^20\d\d-\d\d-\d\d$/
 /** 움직이는 그림 하나를 다듬는다. 꼭 있어야 할 것이 없으면 undefined */
 export function cleanCard(c) {
@@ -225,6 +228,10 @@ export function cleanCard(c) {
   if (c?.kind === 'news' && t(c.press, 14) && t(c.head, 90)) return drop({ kind: 'news', press: t(c.press, 14), date: t(c.date, 12), head: t(c.head, 90), mark: c.mark && line(c.head, 90).includes(line(c.mark, 60)) ? t(c.mark, 60) : undefined, url: /^https?:\/\//.test(c.url ?? '') ? String(c.url).slice(0, 400) : undefined })
   if (c?.kind === 'why') return { kind: 'why' }
   if (c?.kind === 'turn' && t(c.from, 8) && t(c.to, 8)) return { kind: 'turn', from: t(c.from, 8), to: t(c.to, 8) }
+  if (c?.kind === 'steps') {
+    const steps = (Array.isArray(c.steps) ? c.steps : []).slice(0, 3).map(s => drop({ label: t(s?.label, 8), icon: Object.hasOwn(ICONS, s?.icon ?? '') ? s.icon : undefined })).filter(s => s.label)
+    return steps.length > 1 ? { kind: 'steps', steps } : undefined
+  }
   if (c?.kind === 'when' && DAY.test(c.until ?? '')) return drop({ kind: 'when', open: DAY.test(c.open ?? '') ? c.open : undefined, until: c.until, hours: t(c.hours, 24), book: t(c.book, 16) })
   return undefined
 }

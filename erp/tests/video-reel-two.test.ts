@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { alike, checkResearch, fillPlan, headline, hiddenNames, parseRings, parseSpans, readSpaces, researchText, syllableBudget } from '../supabase/functions/video-worker/reel.ts'
+import { alike, checkResearch, fillPlan, headline, hiddenNames, parseRings, parseSpans, readSpaces, researchText, stepless, syllableBudget } from '../supabase/functions/video-worker/reel.ts'
 import { cleanCard, cleanTwo, faceShots, fillShort, readAloud, rematch, setRings, setSpans, shotViews, syllables, tidy, toCover, toRender, TWO_LIMIT, wantsPoint } from '../tools/video-worker/reel-plan.mjs'
 import { COVERS, coversOf, photosOf, pickCover } from '../src/lib/studio/reelCovers.ts'
 import { LIMIT, planProblem, timeline, type ReelPlan } from '../src/lib/studio/reelEdit.ts'
@@ -249,4 +249,17 @@ test('짧은 촬영본: 멘트를 못 채우는 장면에 배경 컷을 잇고, 
   assert.ok(again.covers.some((c: { style: string }) => c.style === 'lens'))
   assert.deepEqual(setSpans(again, views, views.flatMap((v, i) => (v.item && v.clip === 5 ? [{ view: i, from: 0, to: 6, people: false }] : [])), clips), ['검은 가방'])
   assert.deepEqual(again.covers.map((c: { style: string }) => c.style), ['item', 'ask', 'number', 'grid', 'band'], '가방만 찍힌 돋보기만 빠진다')
+})
+
+test('원리 · 순서는 단계 그림으로: 모르는 그림은 숫자로, 빠지면 한 번 다시 쓰게 한다', () => {
+  const say = '순서는 이렇습니다. 선물 카드를 받고, 향을 맡은 다음 편지를 쓰는 겁니다.'
+  const steps = [{ label: '선물 카드', icon: 'card' }, { label: '향 맡기', icon: '없는것' }, { label: '편지 쓰기', icon: 'letter' }]
+  assert.deepEqual(cleanCard({ kind: 'steps', steps }), { kind: 'steps', steps: [{ label: '선물 카드', icon: 'card' }, { label: '향 맡기' }, { label: '편지 쓰기', icon: 'letter' }] })
+  assert.equal(cleanCard({ kind: 'steps', steps: steps.slice(0, 1) }), undefined)
+  const block = (card: unknown) => fillPlan({ blocks: [{ role: 'space', say, card }] }, null, '').plan
+  assert.match(stepless(block(null)), /단계 그림/)
+  assert.equal(stepless(block({ kind: 'steps', steps })), '')
+  assert.match(stepless(block({ kind: 'steps', steps: [{ label: '37도 물' }, { label: '향' }] })), /단계 그림/, '자료에 없는 숫자가 든 그림은 뺀다')
+  const plan = { ...cleanTwo(raw(), clips)!, clips: clips.map(c => c.name) } as unknown as ReelPlan
+  assert.match(planProblem({ ...plan, blocks: plan.blocks.map((b, i) => (i === 2 ? { ...b, card: { kind: 'steps' as const, steps: [{ label: '' }, { label: 'ㄱ' }] } } : b)) })!.text, /단계마다/)
 })
