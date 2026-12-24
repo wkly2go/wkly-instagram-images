@@ -266,7 +266,7 @@ test('원리 · 순서는 단계 그림으로: 모르는 그림은 숫자로, �
 
 test('방문객 얼굴은 모든 화면에서 찾고, 놓친 얼굴은 움직인 만큼 옮겨 가린다', () => {
   const shots = readFileSync(new URL('../tools/video-worker/reel/shots.py', import.meta.url), 'utf8')
-  assert.match(shots, /faces\(frame, shot\['start'\]/)
+  assert.match(shots, /faces\.film\(steady\(\)/)
   assert.doesNotMatch(shots, /i % 2 == 0/)
-  assert.match(shots, /self\.follow\(gray, b\)/)
+  assert.match(shots, /self\.follow\(self\.before, gray, b\)/)
 })

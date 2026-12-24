@@ -121,7 +121,7 @@ class FaceBlur:
     """방문객 얼굴 가리기. 사람 얼굴이 보인다고 표시된 컷에만 쓴다 (포스터 · 포토카드는 그대로).
     멀리 작게 보이는 사람은 사람 높이의 띠를 두 배로 키워 한 번 더 찾는다. 모든 화면에서 찾고(하나 걸러 찾으면 카메라가 빨리 움직일 때 얼굴이 드러남 · 2026-12-24),
     잠깐 놓친 얼굴은 그 둘레가 움직인 만큼 자리를 옮겨 이어서 가린다"""
-    BANDS, TILES, HOLD = (520, 960), (0, 270, 540), 36
+    BANDS, TILES, HOLD, BACK = (520, 960), (0, 270, 540), 36, 8
 
     def __init__(self):
         from deface.centerface import CenterFace
@@ -132,23 +132,52 @@ class FaceBlur:
         """다른 컷으로 넘어갈 때 앞 컷에서 찾은 자리를 비운다"""
         self.last, self.before = [], None
 
-    def __call__(self, frame, at=0, clear=()):
-        """clear: 방문객이 아닌 것으로 확인된 자리 [(영상의 때, x1, y1, x2, y2)]. at 은 이 화면의 때"""
+    def look(self, frame, at=0, clear=()):
+        """이 화면에서 가릴 자리. clear: 방문객이 아닌 것으로 확인된 자리 [(영상의 때, x1, y1, x2, y2)]. at 은 이 화면의 때. 나오는 것: (흑백 화면, 가릴 자리 모두, 그중 처음 보는 얼굴)"""
         view = frame if frame.shape[1] == W else cv2.resize(frame, (W, H), interpolation=cv2.INTER_AREA)
-        gray, size = cv2.cvtColor(view, cv2.COLOR_RGB2GRAY), frame.shape[1] / W
-        held = [(self.follow(gray, b), n - 1) for b, n in self.last if n > 1]
+        gray = cv2.cvtColor(view, cv2.COLOR_RGB2GRAY)
+        held = [(self.follow(self.before, gray, b), n - 1) for b, n in self.last if n > 1]
         known = [c[1:] for c in clear or () if abs(c[0] - at) <= .35]
         found = [b for b in self.find(view) if not any(near(k, b) for k in known)]
-        self.last = [(b, self.HOLD) for b in found] + [(b, n) for b, n in held if not any(near(b, f) for f in found)]
+        new = [f for f in found if not any(same(b, f) for b, _ in held)]
+        self.last = [(b, self.HOLD) for b in found] + [(b, n) for b, n in held if not any(same(b, f) for f in found)]
         self.before = gray
-        self.cover(frame, size)
+        return gray, [b for b, _ in self.last], new
 
-    def follow(self, gray, box):
-        """앞 화면의 자리를 그 둘레가 움직인 만큼 옮긴다"""
+    def __call__(self, frame, at=0, clear=()):
+        """사진 한 장"""
+        self.reset()
+        self.cover(frame, self.look(frame, at, clear)[1], frame.shape[1] / W)
+
+    def film(self, frames, clear=()):
+        """frames: (화면, 때)를 차례로. 처음 찾은 얼굴은 앞 화면들까지 거슬러 가며 가린다 — 얼굴이 막 나타날 때는 한두 화면 늦게 찾힌다"""
+        self.reset()
+        wait = []
+        for frame, at in frames:
+            gray, boxes, new = self.look(frame, at, clear)
+            for box in new:
+                after = gray
+                for _, before, had in reversed(wait):
+                    box, after = self.follow(after, before, box), before
+                    if any(same(box, b) for b in had):
+                        break
+                    had.append(box)
+            wait.append((frame, gray, boxes))
+            if len(wait) > self.BACK:
+                yield self.done(*wait.pop(0))
+        for item in wait:
+            yield self.done(*item)
+
+    def done(self, frame, _, boxes):
+        self.cover(frame, boxes, frame.shape[1] / W)
+        return frame
+
+    def follow(self, one, two, box):
+        """화면 one 의 자리를 그 둘레가 화면 two 까지 움직인 만큼 옮긴다"""
         x1, y1, x2, y2 = box
         px, py = (x2 - x1) * .3, (y2 - y1) * .3
         spots = np.float32([[x, y] for x in np.linspace(x1 - px, x2 + px, 5) for y in np.linspace(y1 - py, y2 + py, 5)]).reshape(-1, 1, 2)
-        moved, ok, _ = cv2.calcOpticalFlowPyrLK(self.before, gray, spots, None, winSize=(31, 31), maxLevel=3)
+        moved, ok, _ = cv2.calcOpticalFlowPyrLK(one, two, spots, None, winSize=(31, 31), maxLevel=3)
         good = ok.ravel() == 1
         if good.sum() < 5:
             return box
@@ -158,7 +187,7 @@ class FaceBlur:
     def find(self, view):
         found = [d[:4] for d in self.net(view, threshold=.3)[0]]
         for box in self.small(view):
-            if not any(near(box, f) for f in found):
+            if not any(same(box, f) for f in found):
                 found.append(box)
         return [b for b in found if not tinted(view, b)]
 
@@ -171,8 +200,8 @@ class FaceBlur:
                     if d[3] < 960 and d[3] - d[1] < 400:
                         yield d[:4] / 2 + np.array([x, y, x, y])
 
-    def cover(self, frame, size=1):
-        for box, _ in self.last:
+    def cover(self, frame, boxes, size=1):
+        for box in boxes:
             x1, y1, x2, y2 = box * size
             cx, cy, rx, ry = (x1 + x2) / 2, (y1 + y2) / 2, (x2 - x1) * .75 + 6, (y2 - y1) * .75 + 6
             a, b, c, d = max(0, int(cy - ry)), min(frame.shape[0], int(cy + ry)), max(0, int(cx - rx)), min(frame.shape[1], int(cx + rx))
@@ -197,6 +226,12 @@ def tinted(frame, box):
     return float(max(green.mean(), blue.mean())) > .25
 
 
+def same(a, b):
+    """같은 얼굴인지: 작은 쪽의 절반 넘게 겹칠 때만. 가까이 붙은 두 사람을 하나로 치면 한 사람이 드러난다"""
+    w, h = min(a[2], b[2]) - max(a[0], b[0]), min(a[3], b[3]) - max(a[1], b[1])
+    return w > 0 and h > 0 and w * h > .5 * min((a[2] - a[0]) * (a[3] - a[1]), (b[2] - b[0]) * (b[3] - b[1]))
+
+
 def near(a, b):
     return abs((a[0] + a[2]) - (b[0] + b[2])) < (b[2] - b[0]) * 2 and abs((a[1] + a[3]) - (b[1] + b[3])) < (b[3] - b[1]) * 2
 
@@ -206,27 +241,31 @@ def frames_of(path, shot, faces=None):
     args = (path, shot['start'], shot['frames'], shot['speed'])
     small = list(decode(*args, SW, SH, shot['focus'], True))
     off = smooth(path_of(small))
-    lut = curve = None
+    lut = None
     n = max(1, shot['frames'] - 1)
     push = shot['push']
-    if faces:
-        faces.reset()
-    for i, src in enumerate(decode(*args, PW, PH, shot['focus'])):
-        if lut is None:
-            lut = grade(src[::16, ::16].reshape(-1, 3).astype(np.float32))
-        t = i / n
-        t = t * t * (3 - 2 * t)
-        zoom = 1 + abs(push) * (t if push > 0 else 1 - t)
-        dx, dy, da = off[i]
-        m = cv2.getRotationMatrix2D((PW / 2, PH / 2), -np.degrees(da), zoom)
-        m[:, 2] += (W - PW) / 2 + dx * PW / SW, (H - PH) / 2 + dy * PH / SH
-        frame = cv2.warpAffine(src, m, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT_101)
-        frame = vivid(cv2.LUT(frame, lut))
-        soft = cv2.GaussianBlur(frame, (0, 0), 1.6)
-        frame = cv2.addWeighted(frame, 1.25, soft, -.25, 0)
-        if faces and shot.get('people'):
-            faces(frame, shot['start'] + i / FPS * shot['speed'], shot.get('clear'))
-        if shot.get('bright'):      # 얼굴은 밝히기 전 화면에서 찾는다
+
+    def steady():
+        nonlocal lut
+        for i, src in enumerate(decode(*args, PW, PH, shot['focus'])):
+            if lut is None:
+                lut = grade(src[::16, ::16].reshape(-1, 3).astype(np.float32))
+            t = i / n
+            t = t * t * (3 - 2 * t)
+            zoom = 1 + abs(push) * (t if push > 0 else 1 - t)
+            dx, dy, da = off[i]
+            m = cv2.getRotationMatrix2D((PW / 2, PH / 2), -np.degrees(da), zoom)
+            m[:, 2] += (W - PW) / 2 + dx * PW / SW, (H - PH) / 2 + dy * PH / SH
+            frame = cv2.warpAffine(src, m, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT_101)
+            frame = vivid(cv2.LUT(frame, lut))
+            soft = cv2.GaussianBlur(frame, (0, 0), 1.6)
+            yield cv2.addWeighted(frame, 1.25, soft, -.25, 0), shot['start'] + i / FPS * shot['speed']
+
+    # 얼굴은 밝히기 전 화면에서 찾는다
+    shown = faces.film(steady(), shot.get('clear')) if faces and shot.get('people') else (frame for frame, _ in steady())
+    curve = None
+    for frame in shown:
+        if shot.get('bright'):
             curve = lift(frame) if curve is None else curve
             frame = brighten(frame, curve)
         yield frame
