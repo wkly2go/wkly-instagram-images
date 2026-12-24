@@ -2,15 +2,13 @@
 //  - 촬영 화면은 ReelPlayer 가, 그 위의 글 · 로고 · 포인터는 완성본과 같은 자리로 reelDraw 가 그림
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react'
 import type { Item } from '../../lib/studio/reelDraw'
-import { H, LOGO, NOTE, SUB, W, type ItemId, type Spot } from '../../lib/studio/reelEdit'
+import { H, NOTE, W, type ItemId, type Spot } from '../../lib/studio/reelEdit'
 
-const HOME: Partial<Record<ItemId, { x: number; y: number }>> = { logo: LOGO, note: NOTE, sub: SUB }
-/** 자리의 기준점: 자막은 글 가운데, 나머지는 왼쪽 위 */
-export const homeOf = (id: ItemId) => HOME[id] ?? { x: 0, y: 0 }
 const GAP = 14 // 이만큼 가까우면 붙음 (그림 px)
 
-export function ReelCanvas({ canvas, items, picked, spot, placing, locked, onPick, onMove, onPoint, onEdit, onUndo, onRedo, onPlay, onDelete }: {
+export function ReelCanvas({ canvas, items, picked, spot, homeOf, centred, placing, locked, onPick, onMove, onPoint, onEdit, onUndo, onRedo, onPlay, onDelete }: {
   canvas: RefObject<HTMLCanvasElement>; items: Item[]; picked: ItemId | null; spot: (id: ItemId) => Spot
+  /** 자리의 기준점. centred 는 글 가운데, 나머지는 왼쪽 위 */ homeOf: (id: ItemId) => { x: number; y: number }; centred: (id: ItemId) => boolean
   placing: boolean; locked: boolean
   onPick: (id: ItemId | null) => void
   onMove: (id: ItemId, part: Spot, tag: string) => void
@@ -60,14 +58,14 @@ export function ReelCanvas({ canvas, items, picked, spot, placing, locked, onPic
     if (!d.on && Math.hypot(dx, dy) * k < 4) return
     d.on = true
     if (d.kind === 'size') {
-      const wide = d.id === 'sub' ? dx * 2 : dx
+      const wide = centred(d.id) ? dx * 2 : dx
       onMove(d.id, { k: Math.round(Math.min(2, Math.max(0.5, d.from.k * (d.item.w + wide) / Math.max(1, d.item.w))) * 100) / 100 }, d.tag)
       return
     }
     let x = d.from.x + dx, y = d.from.y + dy
     const guide: typeof lines = {}, off = d.item.x - d.from.x // 기준점에서 그려진 상자까지
     if (!e.altKey && d.id !== 'point') {
-      const home = homeOf(d.id), near = [[540 - off - d.item.w / 2, 540], ...(d.id === 'sub' || d.id === 'logo' ? [] : [[NOTE.x, NOTE.x + off]]), ...(home.x ? [[home.x, home.x + off]] : [])]
+      const home = homeOf(d.id), near = [[540 - off - d.item.w / 2, 540], ...(centred(d.id) || d.id === 'logo' ? [] : [[NOTE.x, NOTE.x + off]]), ...(home.x ? [[home.x, home.x + off]] : [])]
       const best = near.map(([to, line]) => ({ to, line, far: Math.abs(x - to) })).sort((a, b) => a.far - b.far)[0]
       if (best.far < GAP) { x = best.to; guide.v = best.line }
       if (home.y && Math.abs(y - home.y) < GAP) { y = home.y; guide.h = home.y }

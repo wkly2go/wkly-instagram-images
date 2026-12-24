@@ -17,11 +17,12 @@ test('멘트 확인: 저장 → 고치기 → 그 멘트로 만들기', async ()
   const jobs = read('20261127160000_video_edit_jobs.sql').split('-- 미리보기 보관함')[0]
   await db.exec(`create schema storage; create table storage.buckets(id text, allowed_mime_types text[]); create role anon; create role authenticated; create role service_role; create schema auth; create schema private;
     create table public.profiles(id uuid primary key); insert into public.profiles values ('${ME}');
+    create table public.usage_checks(key text primary key, area text, device text, who text, title text, steps text, expect text, path text, since date, sort int);
     create function auth.uid() returns uuid language sql as $$ select '${ME}'::uuid $$;
     create function public.is_active_member() returns boolean language sql as $$ select coalesce(current_setting('t.member', true), 'on') = 'on' $$;
     create function public.is_admin() returns boolean language sql as $$ select false $$;
     create table public.sent(title text, body text); create function public.notify(a uuid, b text, c text, d text, e text) returns void language sql as $$ insert into public.sent values (c, d) $$;`)
-  await db.exec(jobs); await db.exec('alter table public.video_edit_jobs add column removed_at timestamptz'); await db.exec(read('20261127161000_video_worker_token.sql')); await db.exec(read('20261223230000_video_script_review.sql'))
+  await db.exec(jobs); await db.exec('alter table public.video_edit_jobs add column removed_at timestamptz'); await db.exec(read('20261127161000_video_worker_token.sql')); for (const f of ['20261223230000_video_script_review.sql', '20261224040000_reel_editor.sql', '20261224060000_reel_two_covers.sql']) await db.exec(read(f))
   await db.query(`insert into private.video_worker_tokens(token_hash, name) values (encode(sha256(convert_to($1, 'UTF8')), 'hex'), 't')`, [KEY])
   const { rows: [{ id }] } = await db.query(`insert into public.video_edit_jobs(title, source_folder, review_script) values ('응원봉', 'a', true) returning id`)
   const claim = async () => (await db.query(`select public.agent_video_job_claim($1, 'mac') j`, [KEY])).rows[0].j
@@ -47,6 +48,14 @@ test('멘트 확인: 저장 → 고치기 → 그 멘트로 만들기', async ()
   assert.deepEqual([next.script.blocks[0].read, next.script.blocks[1].say, next.script.blocks[1].read], ['가 봤어?', '하이브가 연 팝업이야.', ''])
   assert.deepEqual([next.script.blocks[3].facts, next.script.cover], [[['기간', '12.15 – 12.27']], { name: 'HYBE 응원봉', tags: ['비디오 월'], lines: ['새 줄'], photo: { clip: 2 } }])
   await assert.rejects(confirm(edit), /멘트를 확인할 수 있는 요청이 아닙니다/)
+
+  // 커버 고르기: 모양 이름만 보내면 그 모양의 사진이 함께 온다. 없는 모양은 거절
+  const covers = [{ style: 'ask', name: '이게 전부', tags: [], lines: ['응원봉?'], photo: { clip: 1, ring: { x: 0.5, y: 0.5, w: 0.2, h: 0.2 } } }, { style: 'grid', name: '이 중에', tags: [], lines: ['하나는?', ''], photo: { clip: 3 }, more: [{ clip: 4 }] }]
+  await db.query(`update public.video_edit_jobs set status = '멘트 확인', script_ok_at = null, plan = plan || $2 where id = $1`, [id, JSON.stringify({ form: 'two', cover: covers[0], covers })])
+  const two = { ...edit, says: next.script.blocks.map(b => b.say), facts: [] }
+  await assert.rejects(confirm({ ...two, cover: { ...edit.cover, style: 'lens' } }), /고른 커버/)
+  await confirm({ ...two, cover: { style: 'grid', name: '골라 봐', tags: [], lines: ['내 것은?', ''] } })
+  assert.deepEqual((await claim()).script.cover, { ...covers[1], name: '골라 봐', lines: ['내 것은?', ''] })
 })
 
 test('화면에서 고치기: 저장 번호 · 빈칸 · 이대로 만들기 · 완성본 다시 고치기', async () => {
@@ -60,8 +69,8 @@ test('화면에서 고치기: 저장 번호 · 빈칸 · 이대로 만들기 · 
     create function public.notify(a uuid, b text, c text, d text, e text) returns void language sql as $$ select $$;`)
   await db.exec(read('20261127160000_video_edit_jobs.sql').split('-- 미리보기 보관함')[0])
   await db.exec('alter table public.video_edit_jobs add column removed_at timestamptz')
-  for (const f of ['20261127161000_video_worker_token.sql', '20261223230000_video_script_review.sql', '20261224040000_reel_editor.sql']) await db.exec(read(f))
-  await db.exec(read('20261224040000_reel_editor.sql')) // 두 번 적용해도 같아야 함
+  for (const f of ['20261127161000_video_worker_token.sql', '20261223230000_video_script_review.sql', '20261224040000_reel_editor.sql', '20261224060000_reel_two_covers.sql']) await db.exec(read(f))
+  await db.exec(read('20261224060000_reel_two_covers.sql')) // 두 번 적용해도 같아야 함
   await db.query(`insert into private.video_worker_tokens(token_hash, name) values (encode(sha256(convert_to($1, 'UTF8')), 'hex'), 't')`, [KEY])
   const claim = async () => (await db.query(`select public.agent_video_job_claim($1, 'mac') j`, [KEY])).rows[0].j
   const row = async i => (await db.query('select * from public.video_edit_jobs where id = $1', [i])).rows[0]
@@ -89,6 +98,7 @@ test('화면에서 고치기: 저장 번호 · 빈칸 · 이대로 만들기 · 
   assert.equal(await save(id, 1, put, true), 2)
   const got = await claim()
   assert.deepEqual([got.review, got.draft, got.script.look, got.script.blocks[2].put], [false, null, put.look, put.blocks[2].put])
+  assert.equal('covers' in got.script || 'hand' in got.script, false, '예전 모양의 지시서에는 새 칸이 생기지 않음')
   await assert.rejects(again(id), /완성된 영상만/)
 
   // 완성본은 그대로 두고 새 요청으로
@@ -105,4 +115,13 @@ test('화면에서 고치기: 저장 번호 · 빈칸 · 이대로 만들기 · 
   assert.deepEqual([ready.id, ready.review, ready.script, ready.draft.blocks.length], [old, true, null, 5])
   await db.query(`update public.video_edit_jobs set status = '완료', plan = '{"segments":[]}' where id = $1`, [old])
   await assert.rejects(again(old), /예전 방식/)
+
+  // 질문으로 여는 릴스: 고른 커버와 모양마다의 문구가 함께 저장되고, 사람이 고친 것이라고 적힌다
+  const { rows: [{ id: b }] } = await db.query(`insert into public.video_edit_jobs(title, source_folder, status, plan) values ('둘', 'a', '멘트 확인', $1) returning id`, [JSON.stringify({ ...full, form: 'two' })])
+  const face = { style: 'grid', name: '이 중에', tags: [], lines: ['하나는?', ''], photo: { clip: 1, start: 0 }, more: [{ clip: 2, start: 1 }] }
+  await assert.rejects(save(b, 0, { ...full, cover: { ...face, style: '없는 모양' } }), /커버 형식/)
+  await assert.rejects(save(b, 0, { ...full, cover: { ...face, more: [1, 2, 3, 4] } }), /커버 형식/)
+  await save(b, 0, { ...full, cover: face, covers: [face, { ...face, style: 'ask' }] })
+  const saved = (await row(b)).plan
+  assert.deepEqual([saved.cover, saved.covers.length, saved.hand, saved.form], [face, 2, true, 'two'])
 })

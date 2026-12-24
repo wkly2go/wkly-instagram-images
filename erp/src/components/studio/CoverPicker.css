@@ -1,0 +1,12 @@
+/* 릴스 커버 고르기 (2026-12-24) */
+.cp-list { max-width: 620px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.cp-list button { min-width: 0; padding: 0 0 6px; display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); color: var(--tx-body); font: inherit; cursor: pointer; }
+.cp-list button > span { padding: 0 6px; }
+.cp-list canvas { width: 100%; height: auto; aspect-ratio: 9 / 16; display: block; background: var(--nm-flat); }
+.cp-list [aria-checked='true'] { border-color: var(--ink-strong); outline: 2px solid var(--ink-strong); color: var(--tx-title); font-weight: 600; }
+.cp-list button:focus-visible { outline: 2px solid var(--ink-strong); outline-offset: 2px; }
+.cp-fields { display: flex; flex-direction: column; gap: 10px; }
+.cp-fields label { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.cp-fields .input { width: 100%; min-width: 0; }
+.cp-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; align-items: end; }
+.cp-row.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }

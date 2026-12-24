@@ -1,7 +1,10 @@
 """'왓츠 아이템'(What's ITEM) 표지 — 공간 소개 릴스가 늘 쓰는 모양. 바뀌는 것은 사진과 글뿐이다.
   python -m reel.cover cover.json out.png [small.jpg]   (2160×3840 · 미리보기 720×1280)
+  2026-12-24 대표 '커버를 첨부 이미지처럼(듀오마트 릴스) · 하단은 루트로' — 새 릴스(style 'item')는 노란 ROUTE 모양(route_cover). 아래 draw 는 예전 왓츠 아이템 편을 고쳐 만들 때만.
 cover.json: {photo: 사진 경로 또는 {clip: 영상 경로, at: 초}, people: 방문객 얼굴 흐림,
-             name: 팝업 이름, tags: [눈여겨볼 것 여섯까지], lines: [한 줄 소개, 기간, 해시태그]}"""
+             name: 팝업 이름, tags: [눈여겨볼 것 여섯까지], lines: [한 줄 소개, 기간, 해시태그]}
+  style 이 있으면(item 말고) 질문으로 여는 릴스의 커버를 1080×1920 으로 그린다 (hooks.py). photos: [{clip, at, people, ring}]
+  python -m reel.cover photos.json out.jpg --strip     커버에 쓸 사진들을 540×960 으로 옆으로 이은 한 장. AI 에게 보일 out.0.jpg … 도 만든다(얼굴 늘 가림)"""
 import json
 import sys
 from functools import lru_cache
@@ -10,7 +13,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw
 
-from . import look
+from . import hooks, look
 from .look import BLACK, HERE, WHITE
 from .shots import FaceBlur, still
 
@@ -50,8 +53,8 @@ def backdrop(photo):
     return Image.fromarray((big[y:y + h, x:x + w] * show).astype(np.uint8))
 
 
-def draw(photo, name, tags=(), lines=()):
-    im = backdrop(photo)
+def titles(im, name):
+    """로고와 제목 두 칸"""
     pen = ImageDraw.Draw(im)
     mark = Image.fromarray(look.logo()).resize((392, round(look.logo().shape[0] * 392 / look.logo().shape[1])), Image.Resampling.LANCZOS)
     im.paste(WHITE, (884, 644), mark)
@@ -66,6 +69,12 @@ def draw(photo, name, tags=(), lines=()):
     pen.rectangle((674, 1176, 1161, 1215), fill=WHITE)      # 두 칸이 이어지는 자리
     pen.rectangle((688, 1216, 1161, 1229), fill=WHITE)
     tight(pen, 750, 1350, name, face, BLACK, 1)
+
+
+def draw(photo, name, tags=(), lines=()):
+    im = backdrop(photo)
+    titles(im, name)
+    pen = ImageDraw.Draw(im)
 
     # 눈여겨볼 것 (세 줄 · 두 칸)
     small, x = look.font('Pretendard-Regular.woff2', 54), 1252
@@ -93,21 +102,105 @@ def draw(photo, name, tags=(), lines=()):
     return im
 
 
+# 듀오마트 릴스(2026-12-23 게시)의 커버 — 그림 · 자리는 src/lib/studio/reelCovers.ts drawRoute 와 같게
+ROUTE_SHADE = ((440, 0), (500, .2), (620, .45), (760, .68), (900, .85), (1080, 1))
+# 한 칸 단위 (x, y, 가로, 세로): 가로 6 · 세로 8칸, 꼭짓점만 닿는 픽셀 글자
+ROUTE = (((1, 0, 4, 1), (0, 1, 1, 7), (5, 1, 1, 3), (1, 4, 4, 1), (5, 5, 1, 3)),
+         ((1, 0, 4, 1), (0, 1, 1, 6), (5, 1, 1, 6), (1, 7, 4, 1)),
+         ((0, 0, 1, 7), (5, 0, 1, 7), (1, 7, 4, 1)),
+         ((0, 0, 6, 1), (2.5, 1, 1.1, 7)),
+         ((1, 0, 5, 1), (0, 1, 1, 6), (1, 3.4, 4.4, 1), (1, 7, 5, 1)))
+UNIT, LEAN, EDGE, PITCH, SPOT = 24, 17.5, 1.4, 6.9, (1579, 3033)
+
+
+@lru_cache(maxsize=1)
+def route():
+    """노란 ROUTE. 네 배로 그려 기울인 뒤 줄인다"""
+    u = UNIT * 4
+    im = Image.new('RGBA', (40 * u, 16 * u), (0, 0, 0, 0))
+    pen = ImageDraw.Draw(im)
+    for pad, ink in ((EDGE, (*BLACK, 255)), (0, (*look.YELLOW, 255))):
+        for i, letter in enumerate(ROUTE):
+            for x, y, w, h in letter:
+                x0, y0 = 3 + i * PITCH + x, 4 + y
+                pen.rectangle([round(v * u) for v in (x0 - pad, y0 - pad, x0 + w + pad, y0 + h + pad)], fill=ink)
+    im = im.rotate(LEAN, Image.Resampling.BICUBIC, expand=True)
+    im = im.crop(im.getbbox())
+    return im.resize((im.width // 4, im.height // 4), Image.Resampling.LANCZOS)
+
+
+def closer(ring):
+    """물건(가운데와 크기 비율)이 제목 아래를 크게 채우게 사진에서 쓸 자리: (왼쪽, 위, 배율). 물건을 모르면 사진 그대로"""
+    if not ring:
+        return 0, 0, 1
+    k = float(np.clip(min(.92 / ring['w'], .56 / ring['h']), 1, 1.6))
+    x, y = np.clip(ring['x'] - .5 / k, 0, 1 - 1 / k), np.clip(ring['y'] - .68 / k, 0, 1 - 1 / k)
+    return float(x), float(y), k
+
+
+def route_cover(photo, name, lines=(), ring=None):
+    w, h = SIZE
+    x, y, k = closer(ring)
+    m = np.float32([[k * w / photo.shape[1], 0, -x * k * w], [0, k * h / photo.shape[0], -y * k * h]])
+    big = cv2.warpAffine(photo, m, (w, h), flags=cv2.INTER_LANCZOS4, borderMode=cv2.BORDER_REPLICATE)
+    im = Image.fromarray((big * np.interp(np.arange(h), *zip(*ROUTE_SHADE))[:, None, None]).astype(np.uint8))
+    titles(im, name)
+    pen = ImageDraw.Draw(im)
+    lines, size = [t for t in lines if t.strip()][:2], 62
+    small = look.font('Pretendard-Bold.woff2', size)
+    while size > 40 and max([width(t, small) for t in lines] or [0]) > 780:
+        size -= 2
+        small = look.font('Pretendard-Bold.woff2', size)
+    # 밝은 사진에서도 읽히게 글 뒤만 옅게 어둡게
+    veil = Image.new('L', (900, 280), 0)
+    for i, t in enumerate(lines):
+        tight(ImageDraw.Draw(veil), 52, 100 + 87 * i, t, small, 255, 10)
+    veil = cv2.GaussianBlur(np.asarray(veil), (0, 0), 14)
+    im.paste(BLACK, (1200, 930), Image.fromarray((veil * .75).astype(np.uint8)))
+    for i, t in enumerate(lines):
+        tight(pen, 1252, 1030 + 87 * i, t, small, WHITE, 1)
+    top = art().crop((0, 0, art().width, 1300))        # What's 와 화살표만
+    im.paste(top, (100, 880), top)
+    im.paste(route(), (SPOT[0] - route().width // 2, SPOT[1] - route().height // 2), route())
+    return im
+
+
+def pick(photo, people, size=SIZE, clear=None):
+    im = still(photo['clip'], photo.get('at') or 0, size) if isinstance(photo, dict) else np.asarray(Image.open(photo).convert('RGB'))
+    if people:
+        im = im.copy()
+        p = photo if isinstance(photo, dict) else {}
+        FaceBlur()(im, True, p.get('at') or 0, clear or p.get('clear'))
+    return im
+
+
+def strip(spec, out):
+    shots = json.loads(open(spec, encoding='utf-8').read())['photos']
+    row = []
+    for n, p in enumerate(shots):
+        im = pick(p, p.get('people'), (look.W, look.H))
+        row.append(cv2.resize(im, (540, 960), interpolation=cv2.INTER_AREA))
+        safe = row[-1] if p.get('people') else cv2.resize(pick(p, True, (look.W, look.H)), (540, 960), interpolation=cv2.INTER_AREA)
+        Image.fromarray(safe).save(f'{out[:-4]}.{n}.jpg', quality=82)
+    Image.fromarray(np.hstack(row)).save(out, quality=84)
+
+
 def main(spec, out, small=None):
     job = json.loads(open(spec, encoding='utf-8').read())
-    photo = job['photo']
-    if isinstance(photo, dict):
-        photo = still(photo['clip'], photo.get('at') or 0, SIZE)
+    if job.get('style') not in (None, 'item'):
+        shots = job['photos']
+        im = Image.fromarray(hooks.draw(job['style'], [pick(p, p.get('people'), (look.W, look.H)) for p in shots], [p.get('ring') for p in shots], job))
+    elif job.get('style') == 'item':
+        im = route_cover(pick(job['photo'], job.get('people'), clear=job.get('clear')), job['name'], job.get('lines') or [], job.get('ring'))
     else:
-        photo = np.asarray(Image.open(photo).convert('RGB'))
-    if job.get('people'):
-        photo = photo.copy()
-        FaceBlur()(photo, True)
-    im = draw(photo, job['name'], job.get('tags') or [], job.get('lines') or [])
+        im = draw(pick(job['photo'], job.get('people')), job['name'], job.get('tags') or [], job.get('lines') or [])
     im.save(out)
     if small:
         im.resize((720, 1280), Image.Resampling.LANCZOS).save(small, quality=86)
 
 
 if __name__ == '__main__':
-    main(*sys.argv[1:4])
+    if sys.argv[3:4] == ['--strip']:
+        strip(*sys.argv[1:3])
+    else:
+        main(*sys.argv[1:4])

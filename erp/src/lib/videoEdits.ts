@@ -1,17 +1,19 @@
 // 영상 편집 요청의 순수 규칙 · 형식 (화면과 시험이 함께 씀 · 서버 호출 없음)
-import type { ReelLook } from './studio/reelEdit'
+import type { CoverStyle, ReelCard, ReelLook } from './studio/reelEdit'
 
 export type VideoTemplate = 'cuts' | 'walkthrough' | 'detail'
 type VideoJobStatus = '대기' | '편집 중' | '멘트 확인' | '완료' | '실패' | '취소'
 interface VideoPlanSegment { clip: number; start: number; duration: number; caption: string }
 type VideoRole = 'open' | 'brand' | 'space' | 'close'
-interface VideoPlanBlock { label: string; say: string; role?: VideoRole; facts?: [string, string][] }
-export interface VideoCover { name: string; tags: string[]; lines: string[] }
+interface VideoPlanBlock { label: string; say: string; role?: VideoRole; facts?: [string, string][]; source?: string; card?: ReelCard }
+export interface VideoCover { /** 커버 모양 (form 'two') */ style?: CoverStyle; name: string; tags: string[]; lines: string[] }
 export interface VideoPlan {
   by?: 'claude' | 'rule'; title_caption?: string; note?: string; segments?: VideoPlanSegment[]; clips?: string[]
   /** 2026-12-23 새 편집 방식부터: 대사 · 목소리 · 내려받지 못한 파일 */
   blocks?: VideoPlanBlock[]; clips_used?: number; voice?: boolean; voice_note?: string; unread?: string[]
-  /** '왓츠 아이템' 표지 (2026-12-23) · path 는 미리보기 그림 */
+  /** 'two': 질문으로 여는 릴스 (2026-12-24) */ form?: 'two'
+  /** 멘트에 쓴 기사들 */ sources?: { press: string; title: string; url: string }[]
+  /** 표지 (2026-12-23) · path 는 미리보기 그림 */
   cover?: VideoCover & { path?: string | null }
 }
 export interface VideoEditJob {
@@ -33,6 +35,8 @@ export const VIDEO_TEMPLATES: { key: VideoTemplate; label: string; help: string 
 ]
 /** 시작 · 브랜드 · 공간 · 마지막 멘트가 다 들어가야 해서 30초부터 */
 export const VIDEO_SECONDS = [30, 45, 60]
+/** 60은 '59초까지'로 만든다 (2026-12-24 대표 '59초로 만들어' · 저장값은 그대로) */
+export const secondsLabel = (s: number) => `${s === 60 ? 59 : s}초`
 export const FACT_NAMES = ['주소', '기간', '운영']
 
 /** 작업 처리기가 5분 안에 다녀갔으면 켜져 있는 것으로 본다 */
@@ -51,26 +55,28 @@ export function folderLabel(path: string): { name: string; parent: string } {
 }
 
 /** 멘트가 릴스의 어느 자리인지 */
-export function roleLabel(blocks: VideoPlanBlock[], i: number): string {
+const CARD: Record<ReelCard['kind'], string> = { number: '숫자', news: '기사', why: '왜?', turn: '바뀐 것', when: '기간' }
+export function roleLabel(blocks: VideoPlanBlock[], i: number, two = false): string {
   const b = blocks[i], role = b.role ?? (i === 0 ? 'open' : i === blocks.length - 1 ? 'close' : 'space')
+  if (two) return role === 'open' ? '여는 질문' : role === 'close' ? '마지막 질문' : b.card ? CARD[b.card.kind] : b.label || (role === 'brand' ? '소개' : '장면')
   if (role === 'open') return '시작 멘트'
   if (role === 'close') return '마지막 멘트'
   return `${role === 'brand' ? '브랜드 소개' : '공간 소개'}${b.label ? ` · ${b.label}` : ''}`
 }
 export function scriptOf(plan: VideoPlan): VideoScript {
   const blocks = plan.blocks ?? [], had = blocks.find(b => b.role === 'close')?.facts ?? []
-  return { says: blocks.map(b => b.say), facts: FACT_NAMES.map(k => [k, had.find(f => f[0] === k)?.[1] ?? '']), cover: { name: plan.cover?.name ?? '', tags: plan.cover?.tags ?? [], lines: plan.cover?.lines ?? [] } }
+  return { says: blocks.map(b => b.say), facts: FACT_NAMES.map(k => [k, had.find(f => f[0] === k)?.[1] ?? '']), cover: { ...(plan.cover?.style ? { style: plan.cover.style } : {}), name: plan.cover?.name ?? '', tags: plan.cover?.tags ?? [], lines: plan.cover?.lines ?? [] } }
 }
 export function scriptProblem(plan: VideoPlan, s: VideoScript): string | null {
   const blocks = plan.blocks ?? []
   if (s.says.some(t => t.trim().length > 90)) return '멘트는 한 칸에 90자까지입니다.'
-  if (blocks.some((b, i) => b.role !== 'space' && !s.says[i]?.trim())) return '시작 멘트 · 브랜드 소개 · 마지막 멘트는 비울 수 없습니다.'
-  if (!blocks.some((b, i) => b.role === 'space' && s.says[i]?.trim())) return '공간 소개 멘트가 하나는 있어야 합니다.'
-  if (!s.cover.name.trim()) return '표지에 적을 팝업 이름을 적어 주세요.'
+  if (blocks.some((b, i) => b.role !== 'space' && !s.says[i]?.trim())) return plan.form === 'two' ? '여는 질문, 소개, 마지막 질문은 비울 수 없습니다.' : '시작 멘트 · 브랜드 소개 · 마지막 멘트는 비울 수 없습니다.'
+  if (!blocks.some((b, i) => b.role === 'space' && s.says[i]?.trim())) return plan.form === 'two' ? '아이템 장면이 하나는 있어야 합니다.' : '공간 소개 멘트가 하나는 있어야 합니다.'
+  if (!s.cover.name.trim()) return plan.form === 'two' ? '커버의 첫 줄을 적어 주세요.' : '표지에 적을 팝업 이름을 적어 주세요.'
   return null
 }
 /** 말하는 길이 어림 (1초에 6자 · 멘트 사이 0.3초 · 끝 화면 3초) */
-export const scriptSeconds = (says: string[]) => Math.round(3 + says.reduce((a, t) => a + (t.trim() ? t.replace(/[^가-힣A-Za-z0-9]/g, '').length / 6 + 0.3 : 0), 0))
+export const scriptSeconds = (says: string[], two = false) => Math.round((two ? 2.7 : 3) + says.reduce((a, t) => a + (t.trim() ? t.replace(/[^가-힣A-Za-z0-9]/g, '').length / (two ? 6.5 : 6) + 0.3 : 0), 0))
 
 const words = (t: string) => t.normalize('NFC').toLowerCase().split(/[^0-9a-z가-힣]+/).filter(w => w.length > 1 && !/^(팝업|스토어|둘러보기|릴스|영상|원본|소개|빠른|편집본|\d+)$/.test(w))
 /** 제목과 고른 폴더가 서로 다른 팝업으로 보이면 알려 준다 (막지는 않음) */

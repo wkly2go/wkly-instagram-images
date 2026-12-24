@@ -15,7 +15,7 @@ GLIDE = 15             # 다가오는 프레임
 FROM = 300, 380        # 물건의 오른쪽 아래에서 다가온다
 TALL = 128             # 화살표 높이
 # 제목 · 자막을 가리지 않는 자리
-LEFT, RIGHT, TOP, BOTTOM = .05, .9, .33, .67
+LEFT, RIGHT, TOP, BOTTOM = .05, .9, .33, .625
 
 
 def usable(point, shots):

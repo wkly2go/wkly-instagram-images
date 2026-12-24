@@ -59,6 +59,27 @@ def voice(seconds, seed):
     return wave
 
 
+def two(hand):
+    """질문으로 여는 릴스 (form 'two'): 움직이는 그림마다 하나씩"""
+    p = dict(form='two', title='응원봉 천이백 개가', place='화면이 됐다고?', outro=True, blocks=[
+        dict(role='open', label='', say='콘서트장에서 흔드는 응원봉, 이걸로 화면을 만들 수 있을까요?', shots=[shot(1, 0.5, 2), shot(2, 0.2, 2.5)]),
+        dict(role='brand', label='시험 사옥 1층', about='시험로 42', say='요즘 시험 사옥 1층에 가면 볼 수 있는데요. 시험 브랜드가 연 공식 팝업입니다.', shots=[shot(3, 6, 2), shot(5, 1, 2)]),
+        dict(role='space', label='', card=dict(kind='number', value='1,200', unit='여 개', name='응원봉'), say='여기 모인 응원봉이 무려 1,200여 개. 14개 팀을 한자리에 모았습니다.', shots=[shot(4, 0, 2), shot(6, 2, 1)]),
+        dict(role='space', label='', card=dict(kind='news', press='시험일보', head='응원봉으로 만든 화면'), say='응원봉으로 만든 첫 전시라고 하는데요.', shots=[shot(5, 3, 2)]),
+        dict(role='space', label='', card=dict(kind='why'), say='근데 왜 응원봉으로 전시를 열었을까요? 전시로도 즐기게 하겠다는 겁니다.', shots=[shot(1, 4, 2)]),
+        dict(role='space', label='', card=dict(kind='turn', **{'from': '공연장', 'to': '전시장'}), say='공연장에서 흔들던 응원봉이 전시장으로 온 거죠.', shots=[shot(6, 0, 3)]),
+        dict(role='space', label='투명한 돔', about='안에 꽃', say='투명한 돔 안에는 꽃을 넣었습니다.', shots=[shot(2, 0, 2)]),
+        dict(role='space', label='', card=dict(kind='when', open='2026-12-15', until='2026-12-27', book='현장 예약'), say='12월 27일까지 열리고요, 현장에서 미리 예약해야 들어갈 수 있습니다.', shots=[shot(3, 9, 3)]),
+        dict(role='close', label='', say='여러분은 어느 쪽이 가장 궁금하신가요? 댓글로 알려 주세요.', shots=[shot(4, 1, 2), shot(5, 0, 2)]),
+    ])
+    if hand:
+        p['look'] = dict(mute=['label'], sub=dict(y=1100))
+        p['blocks'][1].update(hold=True, texts=[dict(s='더한 글', x=80, y=900, k=1)])
+        p['blocks'][6].update(put=dict(note=dict(off=True), sub=dict(off=True)), quiet=True)
+        p['blocks'][8]['shots'][0]['sound'] = 'click'
+    return p
+
+
 def trace(plan, voices):
     raw = copy.deepcopy(plan)
     for b in raw['blocks']:
@@ -67,9 +88,11 @@ def trace(plan, voices):
     blocks, total = make.timeline(raw, voices, LENGTHS)
     out = []
     for b in blocks:
-        out.append(dict(start=b['start'], end=b['end'], voice=b['voice_at'], click=b['click'], note=[b['note'].start, b['note'].end] if b['note'] else None,
+        note = [b['name']['at'], b['name']['end']] if b.get('name') else [b['note'].start, b['note'].end] if b['note'] else None
+        card = b.get('card') and [b['card'][k] for k in ('at', 'end', 'first', 'second')]
+        out.append(dict(start=b['start'], end=b['end'], voice=b['voice_at'], click=b['click'], note=note, **(dict(card=card or None, ask=b['ask'], stop=b['stop']) if 'ask' in b else {}),
                         leave=b['intro'].leave if b['intro'] else None, cuts=[[s['at'], s['frames'], round(s['start'], 4), round(s['speed'], 4), s['push']] for s in b['shots']],
-                        says=[[s.text, s.start, s.end] for s in b['says']]))
+                        says=[['\n'.join(s['text']), s['at'], s['end']] if isinstance(s, dict) else [s.text, s.start, s.end] for s in b['says']]))
     for b, t, v in zip(plan['blocks'], blocks, voices):
         if v is not None:
             b['heard'] = dict(say=b['say'], take=0, at=0, **t['heard'])
@@ -78,11 +101,12 @@ def trace(plan, voices):
         clips.append(dict(at=at, seconds=d))
         at += d
     plan['proxy'] = dict(path='x', made='', clips=clips)
-    return dict(plan=plan, total=total, blocks=out, sounds=make.cues(blocks, total, (plan.get('look') or {}).get('mute') or ()))
+    return dict(plan=plan, total=total, blocks=out, sounds=(make.two if plan.get('form') else make).cues(blocks, total, (plan.get('look') or {}).get('mute') or ()))
 
 
 none = [None] * 5
 said = [voice(s, i) for i, s in enumerate((6.2, 4.9, 3.1, 6.4, 5.3))]
-cases = dict(base=trace(copy.deepcopy(BASE), none), voiced=trace(copy.deepcopy(BASE), said), edited=trace(edited(), none), both=trace(edited(), said))
+cases = dict(base=trace(copy.deepcopy(BASE), none), voiced=trace(copy.deepcopy(BASE), said), edited=trace(edited(), none), both=trace(edited(), said),
+             two=trace(two(False), [None] * 9), two_voiced=trace(two(True), [voice(s, 20 + i) for i, s in enumerate((4.1, 5.8, 5.2, 3.0, 5.4, 3.6, 2.9, 5.1, 4.4))]))
 Path(__file__).with_suffix('.json').write_text(json.dumps(cases, ensure_ascii=False, separators=(',', ':')))
 print({k: v['total'] for k, v in cases.items()})

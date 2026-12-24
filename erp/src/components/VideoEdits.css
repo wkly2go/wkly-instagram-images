@@ -9,6 +9,8 @@
 .ve-field { display: flex; flex-direction: column; gap: 6px; }
 .ve-field > span { font-weight: 600; font-size: var(--fs-body); }
 .ve-field input, .ve-field textarea { width: 100%; padding: 6px 10px; }
+/* 멘트가 칸 아래로 잘리지 않게 글만큼 커진다 */
+.ve-field .ve-say { field-sizing: content; min-height: 60px; }
 .ve-help { color: var(--tx-sub); font-size: var(--fs-body); }
 .ve-empty { margin: 0; color: var(--tx-sub); }
 .ve-chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -72,3 +74,5 @@ html[data-theme="dark"] .ve-worker.on, html[data-theme="dark"] .ve-picked { back
 html[data-theme="dark"] .ve-worker.off, html[data-theme="dark"] .ve-worker.never { background: #2a2614; border-color: var(--line); color: var(--ink); }
 html[data-theme="dark"] .ve-job, html[data-theme="dark"] .ve-folders { background: #15291c; border-color: var(--line); color: var(--ink); }
 html[data-theme="dark"] .ve-folders button:hover { background: #1b3424; }
+.ve-src { margin: 4px 0 0; padding-left: 20px; }
+.ve-src a { color: var(--tx-key); }

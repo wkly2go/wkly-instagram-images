@@ -56,7 +56,7 @@ export function createSupabaseVideoEditsApi(sb: SupabaseClient): VideoEditsApi {
     },
     async videoCancel(id) { const r = await sb.rpc('video_edit_cancel', { p_id: id }); fail(r.error) },
     async videoScriptConfirm(id, script) {
-      const p = { says: script.says, facts: script.facts.filter(f => f[1].trim()), cover: { name: script.cover.name.trim(), tags: script.cover.tags.map(t => t.trim()).filter(Boolean), lines: script.cover.lines.map(l => l.trim()).filter(Boolean) } }
+      const p = { says: script.says, facts: script.facts.filter(f => f[1].trim()), cover: { ...(script.cover.style ? { style: script.cover.style } : {}), name: script.cover.name.trim(), tags: script.cover.tags.map(t => t.trim()).filter(Boolean), lines: script.cover.style && script.cover.style !== 'item' ? script.cover.lines.map(l => l.trim()) : script.cover.lines.map(l => l.trim()).filter(Boolean) } }
       const r = await sb.rpc('video_script_confirm', { p_id: id, p }); fail(r.error)
     },
     async videoPlanSave(id, rev, plan, make) { const r = await sb.rpc('video_plan_save', { p_id: id, p_rev: rev, p_plan: plan, p_make: make }); fail(r.error); return r.data as number },
