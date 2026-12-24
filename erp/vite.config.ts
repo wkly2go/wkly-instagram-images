@@ -59,6 +59,8 @@ const versionFile = (): Plugin => ({
       runbook: existsSync(here('./docs/RUNBOOK.md')),
     }
     this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ id: BUILD_ID, stats }) })
+    // 이 버전의 화면 파일 이름 목록: 브라우저가 틀린 답을 보관한 파일을 찾아 다시 받을 때 씀 (src/lib/staleChunk.ts)
+    this.emitFile({ type: 'asset', fileName: 'asset-list.json', source: JSON.stringify(Object.keys(bundle).filter(f => /^assets\/.+\.(m?js|css)$/.test(f))) })
   },
 })
 

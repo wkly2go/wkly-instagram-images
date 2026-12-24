@@ -36,6 +36,7 @@ Codex 공동 개발은 끝났다(2026-11-16 종료 · 2026-11-20 대표 지시 '
 ## 꼭 지킬 기술 규칙 (인계 기록에서 뽑음 · 최신 순)
 날짜는 그 규칙이 생긴 인계 기록 — 자세한 사정은 `erp/docs/handover/<그 달>.md` 에서 날짜로 찾는다. 새 규칙이 생기면 여기에도 한 줄.
 
+- (12/24) `erp/public/assets/404.html` 을 지우지 말 것(없으면 빠진 화면 파일 자리에 첫 화면 HTML 이 '1년 보관'으로 나가 새로고침해도 '새 버전' 안내가 안 풀림) · 맨 위 `public/404.html` 은 만들지 말 것(/review 같은 주소가 모두 404) · 새 버전으로 여는 단추는 `lib/staleChunk.ts` openLatest 하나로(그냥 reload 로 되돌리지 말 것).
 - (12/23) 제작실 직접 고치기: 릴스 시간 계산은 `tools/video-worker/reel/make.py` 와 `lib/studio/reelEdit.ts`, 그림은 `look.py` 와 `reelDraw.ts` 가 같은 것 — 한쪽만 고치지 말 것(고치면 `tests/fixtures/reel-timeline.py` 다시) · 고친 것은 지시서의 덧붙는 칸에만(없으면 늘 쓰는 모양) · 완성본을 직접 바꾸지 말고 복사본으로(video_edit_again) · 캐러셀은 고친 장만 `doc.free` 로(예전 글 칸 · 템플릿이 그대로 열려야 함) · 편집용 영상과 멘트 소리는 보관함 임시 사본(2주).
 - (12/23) 제작실 기본 템플릿(classicModel.ts STARTERS)은 지금 네 디자인의 장 구성만 다르게 할 것 · 장을 더하고 옮기고 빼는 코드는 고정 글(doc.fixed)의 장 번호도 함께 옮길 것(refix) · 표로 만들기는 작성 중 콘텐츠까지만(검수 보내기 · 게시를 붙이지 말 것) · 유료 캔바 연결을 붙이지 말 것.
 - (12/23) 제작실 템플릿(studio_templates)에 사진 · 확정 전 새 디자인을 담지 말 것 · 고르기만으로 제작이나 요청을 시작하지 말 것 · 저장은 studio_template_save, 고치기는 studio_template_update, 지우기는 content_trash_put('template') 로만.

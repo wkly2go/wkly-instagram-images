@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { desktop } from './desktop'
+import { latestId, openLatest } from './staleChunk'
 
 /**
  * 새 버전 알림: 새로 배포되면 위에 '새 버전' 띠만 띄운다. 저절로 새로고침하지 않는다
@@ -9,25 +10,6 @@ import { desktop } from './desktop'
  */
 const PHONE = typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches || window.matchMedia?.('(max-width: 640px)').matches)
 const CHECK_MS = PHONE ? 30 * 1000 : 60 * 1000
-
-async function latestId(): Promise<string | null> {
-  try {
-    const r = await fetch(`/version.json?t=${Date.now()}`, { cache: 'no-store' })
-    if (!r.ok) return null
-    return ((await r.json()) as { id?: string }).id ?? null
-  } catch {
-    return null
-  }
-}
-
-function reload() {
-  // 서비스 워커도 새 것으로 바꾼 뒤 새로고침
-  navigator.serviceWorker
-    ?.getRegistration('/')
-    .then(r => r?.update())
-    .catch(() => undefined)
-    .finally(() => window.location.reload())
-}
 
 export function UpdateBanner() {
   const [ready, setReady] = useState(false)
@@ -90,7 +72,7 @@ export function UpdateBanner() {
   return (
     <div className="update-bar" role="status">
       <span>인트라넷 새 버전이 있습니다. 필요하실 때 눌러서 바꾸세요.</span>
-      <button type="button" onClick={reload}>
+      <button type="button" onClick={() => void openLatest()}>
         업데이트
       </button>
     </div>

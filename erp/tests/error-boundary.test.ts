@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { isStaleChunkError } from '../src/lib/staleChunk.ts'
+import { isStaleChunkError, refetchWrongAssets } from '../src/lib/staleChunk.ts'
 
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8')
 
@@ -33,7 +33,28 @@ test('every page, the quick window, the app root and both public pages sit insid
 
 test('the guard never reloads by itself (updates only when the person presses the button)', () => {
   const src = read('../src/components/ErrorBoundary.tsx')
-  const reloads = [...src.matchAll(/window\.location\.reload\(\)/g)].length
-  const inClick = [...src.matchAll(/onClick=\{\(\) => window\.location\.reload\(\)\}/g)].length
+  const reloads = [...src.matchAll(/window\.location\.reload\(\)|openLatest\(\)/g)].length
+  const inClick = [...src.matchAll(/onClick=\{\(\) => (?:window\.location\.reload\(\)|\{ this\.setState\(\{ opening: true \}\); void openLatest\(\) \})\}/g)].length
+  assert.ok(reloads > 1)
   assert.equal(reloads, inClick)
+})
+
+test('a missing chunk answers 404 instead of the first page, so browsers never keep the wrong file for a year', () => {
+  // Cloudflare Pages: the nearest 404.html wins over the single-page fallback, and its answer is sent with no-store
+  assert.ok(read('../public/assets/404.html').length > 0)
+  assert.throws(() => read('../public/404.html'), '맨 위 404.html 을 두면 /review 같은 주소가 모두 404 가 됨')
+})
+
+test('opening the new version refetches only the files the browser kept wrongly', async () => {
+  const reply = (type: string, status = 200) => ({ ok: status < 400, status, headers: { get: () => type }, json: async () => ['assets/good.js', 'assets/bad.js', 'assets/bad.css', 'assets/none.js'] })
+  const again: string[] = []
+  const get = async (url: string, o: RequestInit) => {
+    if (url.startsWith('/asset-list.json')) return reply('application/json')
+    if (o.cache === 'reload') { again.push(url); return reply('application/javascript') }
+    assert.equal(o.cache, 'only-if-cached')
+    if (url.includes('none')) throw new TypeError('Failed to fetch')
+    return url.includes('bad') ? reply('text/html; charset=utf-8') : reply('application/javascript')
+  }
+  assert.equal(await refetchWrongAssets(get as unknown as typeof fetch), 2)
+  assert.deepEqual(again.sort(), ['/assets/bad.css', '/assets/bad.js'])
 })
