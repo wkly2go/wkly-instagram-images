@@ -1,0 +1,107 @@
+import { before, after, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { PGlite } from '@electric-sql/pglite'
+
+const db = new PGlite()
+const ADMIN = randomUUID(), LEAD = randomUUID(), MAKER = randomUUID()
+const sql = name => readFile(new URL(`../supabase/migrations/${name}`, import.meta.url), 'utf8')
+before(async () => {
+  await db.exec(`create role authenticated;create role anon;create role service_role bypassrls;create schema auth;create schema private;create schema storage;create schema cron;create schema vault;create schema net;
+  create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+  create table profiles(id uuid primary key,role text,active boolean,is_agent boolean default false);
+  insert into profiles values('${ADMIN}','admin',true,false),('${LEAD}','member',true,false),('${MAKER}','member',true,false);
+  create function public.is_active_member()returns boolean language sql stable security definer set search_path='' as $$select exists(select 1 from public.profiles where id=auth.uid() and active)$$;
+  create function public.is_admin()returns boolean language sql stable security definer set search_path='' as $$select exists(select 1 from public.profiles where id=auth.uid() and active and role='admin')$$;
+  create table notifications(id bigint generated always as identity,user_id uuid,kind text,title text,body text,link text);
+  create function public.notify(p_user uuid,p_kind text,p_title text,p_body text,p_link text)returns bigint language sql security definer set search_path='' as $$insert into public.notifications(user_id,kind,title,body,link)values(p_user,p_kind,p_title,p_body,p_link)returning id$$;
+  create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+  create table storage.objects(bucket_id text,name text,metadata jsonb,created_at timestamptz default now());alter table storage.objects enable row level security;
+  grant usage on schema storage,auth,public to authenticated,anon,service_role;
+  create function cron.schedule(text,text,text)returns bigint language sql as $$select 1::bigint$$;
+  create table vault.secrets(id uuid primary key default gen_random_uuid(),name text,secret text);
+  create view vault.decrypted_secrets as select name,secret as decrypted_secret from vault.secrets;
+  create function vault.create_secret(text,text,text)returns uuid language sql as $$insert into vault.secrets(secret,name)values($1,$2)returning id$$;
+  create function vault.update_secret(uuid,text)returns void language sql as $$update vault.secrets set secret=$2 where id=$1$$;
+  create table usage_checks(key text primary key,area text,device text,who text,title text,steps text,expect text,path text,since date,sort int);
+  create table video_edit_jobs(id uuid primary key default gen_random_uuid(),title text,status text,created_by uuid,removed_at timestamptz);`)
+  await db.exec(await sql('20261222160000_content_reviews.sql'))
+  await db.exec('alter table content_reviews add column if not exists removed_at timestamptz')
+  await db.exec(await sql('20261224070000_reel_publish.sql'))
+  await as(ADMIN, 'select content_review_roles_save($1,$2)', [[MAKER], [LEAD]])
+})
+after(() => db.close())
+async function as(user, q, args = [], role = 'authenticated') {
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)", [user ?? ''])
+  await db.exec('set role ' + role)
+  try { return (await db.query(q, args)).rows } finally { await db.exec('reset role') }
+}
+const server = (q, args) => as(null, q, args, 'service_role')
+const code = c => e => e.code === c
+async function reel(approve = true, drive = 'drive-1') {
+  const [{ id: job }] = (await db.query("insert into video_edit_jobs(title,status,created_by) values('시험 릴스','완료',$1) returning id", [MAKER])).rows
+  const [{ id }] = await server("select reel_review_save($1,$2,'시험 릴스','글',$4,10,$3) id", [job, MAKER, drive, `${job}/v1/a.mp4`])
+  if (approve) await as(LEAD, "select content_review_decide($1,1,true,'')", [id])
+  return { id, job }
+}
+const begin = async (id, services, user = LEAD, version = 1) => (await server('select reel_publish_begin($1,$2,$3,$4::jsonb) b', [id, version, user, JSON.stringify(services.map(s => (typeof s === 'string' ? { service: s } : s)))]))[0].b
+const mark = (post, status, buffer = null, url = null, error = null) => server('select reel_publish_mark($1,$2,$3,$4,$5)', [post, status, buffer, url, error])
+const row = async id => (await db.query('select * from content_reviews where id=$1', [id])).rows[0]
+const ALL = ['instagram', 'youtube', 'tiktok']
+
+test('열쇠는 관리자만 넣고 직원 화면은 있는지만 안다', async () => {
+  const k = 'k'.repeat(30)
+  await assert.rejects(as(LEAD, 'select buffer_key_set($1)', [k]), code('42501'))
+  assert.equal((await as(LEAD, 'select buffer_key_ready() r'))[0].r, false)
+  await as(ADMIN, 'select buffer_key_set($1)', [k])
+  assert.equal((await as(LEAD, 'select buffer_key_ready() r'))[0].r, true)
+  await assert.rejects(as(ADMIN, 'select buffer_key_get()'), code('42501'))
+  assert.equal((await server('select buffer_key_get() k'))[0].k, k)
+})
+test('직원이 게시 함수를 직접 부르거나 기록을 고칠 수 없다', async () => {
+  const { id } = await reel()
+  for (const q of ["select reel_publish_begin($1,1,auth.uid(),'[]')", "select reel_publish_mark($1,'올림')", "insert into reel_posts(review_id,version,service) values($1,1,'tiktok')"]) await assert.rejects(as(ADMIN, q, [id]), code('42501'))
+})
+test('같은 릴스를 두 번 열어도 검수 항목은 하나', async () => {
+  const { id, job } = await reel(false)
+  assert.equal((await server("select reel_review_save($1,$2,'a','b','x/y.mp4',1,'d') id", [job, MAKER]))[0].id, id)
+})
+test('승인 · 검수자 · 지금 버전 · 드라이브 원본이 모두 맞아야 시작된다', async () => {
+  const wait = await reel(false), ok = await reel(), none = await reel(true, null)
+  await assert.rejects(begin(wait.id, ALL), code('22023'))
+  await assert.rejects(begin(ok.id, ALL, MAKER), code('42501'))
+  await assert.rejects(begin(ok.id, ALL, LEAD, 2), code('40001'))
+  await assert.rejects(begin(none.id, ALL), code('22023'))
+  await assert.rejects(begin(ok.id, []), code('22023'))
+  assert.deepEqual(Object.keys((await begin(ok.id, ALL)).posts).sort(), [...ALL].sort())
+})
+test('한 채널에 두 번 올라가지 않고, 실패한 채널만 다시 올린다', async () => {
+  const { id } = await reel(), { posts } = await begin(id, ALL)
+  await assert.rejects(begin(id, ['tiktok']), code('23505'))
+  await mark(posts.instagram, '올림', 'b1', 'https://www.instagram.com/reel/a/')
+  await mark(posts.tiktok, '실패', null, null, '거절')
+  assert.equal((await row(id)).status, '승인')
+  await mark(posts.youtube, '확인 필요', null, null, '모름')
+  const r = await row(id)
+  assert.deepEqual([r.status, r.posted_url], ['게시함', 'https://www.instagram.com/reel/a/'])
+  await assert.rejects(begin(id, ['youtube']), code('23505'))
+  await begin(id, ['tiktok'])
+})
+test('한도 때문에 예약한 유튜브는 나머지 게시를 막지 않고, 올라간 뒤 주소가 남는다', async () => {
+  const { id } = await reel(), at = '2026-12-26T03:00:00.000Z'
+  const { posts } = await begin(id, ['instagram', { service: 'youtube', at }])
+  await mark(posts.youtube, '예약', 'b2')
+  await mark(posts.instagram, '올림', 'b1', 'https://www.instagram.com/reel/b/')
+  assert.equal((await row(id)).status, '게시함')
+  await assert.rejects(begin(id, ['youtube']), code('23505'))
+  await mark(posts.youtube, '올림', null, 'https://www.youtube.com/shorts/x')
+  const p = (await as(MAKER, "select status,url,due_at from reel_posts where id=$1", [posts.youtube]))[0]
+  assert.deepEqual([p.status, p.url, p.due_at.toISOString()], ['올림', 'https://www.youtube.com/shorts/x', at])
+  assert.equal((await db.query("select count(*)::int n from content_review_notes where review_id=$1 and kind='게시'", [id])).rows[0].n, 1)
+})
+test('사람이 이미 게시로 적은 릴스는 다시 올리지 않는다', async () => {
+  const { id } = await reel()
+  await as(LEAD, "select content_review_posted($1,'https://www.instagram.com/reel/c/')", [id])
+  await assert.rejects(begin(id, ALL), code('22023'))
+})
