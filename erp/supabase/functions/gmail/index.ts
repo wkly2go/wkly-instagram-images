@@ -23,6 +23,8 @@ const sb = createClient(URL_, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth
 const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me'
 
 class NotConnected extends Error {}
+class Gone extends Error {}
+class Busy extends Error {}
 async function secret(name: string): Promise<string | null> {
   const { data } = await sb.rpc('gdrive_secret_get', { p_name: name })
   return typeof data === 'string' && data ? data : null
@@ -46,10 +48,18 @@ async function accessToken(): Promise<string> {
   return cached.token
 }
 async function gmail<T>(path: string): Promise<T> {
-  const r = await fetch(`${GMAIL}/${path}`, { headers: { Authorization: `Bearer ${await accessToken()}` } })
-  if (r.status === 403) throw new NotConnected("지메일 권한이 없습니다. 드라이브 설정에서 '다시 연결'을 눌러 지메일 읽기도 허용해 주세요.")
-  if (!r.ok) throw new Error(`지메일 오류 ${r.status}: ${(await r.text()).slice(0, 200)}`)
-  return (await r.json()) as T
+  for (let turn = 0; ; turn++) {
+    const r = await fetch(`${GMAIL}/${path}`, { headers: { Authorization: `Bearer ${await accessToken()}` } })
+    if (r.ok) return (await r.json()) as T
+    if (r.status === 404) throw new Gone('지메일에서 지워진 메일입니다.')
+    const text = (await r.text()).slice(0, 2000)
+    // 403 은 권한이 없을 때와 1분 읽기 양을 넘었을 때가 같은 번호 — 넘었을 때는 잠시 쉬고 다시(못 받으면 다음 차례에 이어 받음)
+    const busy = r.status === 429 || (r.status === 403 && /ratelimitexceeded|quotaexceeded/i.test(text))
+    if (busy && turn < 3) { await new Promise(ok => setTimeout(ok, 1500 * 2 ** turn)); continue }
+    if (busy) throw new Busy('지메일이 잠시 막았습니다. 조금 뒤 이어서 가져옵니다.')
+    if (r.status === 403) throw new NotConnected("지메일 권한이 없습니다. 드라이브 설정에서 '다시 연결'을 눌러 지메일 읽기도 허용해 주세요.")
+    throw new Error(`지메일 오류 ${r.status}: ${text.slice(0, 200)}`)
+  }
 }
 
 interface Part { filename?: string; mimeType?: string; parts?: Part[] }
@@ -107,7 +117,8 @@ async function sync(days: number, key: SyncKey = 'gmail_sync') {
       return data.map(row => row.id as string)
     },
     message: async id => {
-      const m = await gmail<Msg>('messages/' + encodeURIComponent(id) + '?format=full&fields=id,threadId,labelIds,snippet,internalDate,payload(headers,parts(filename,mimeType,parts(filename,mimeType,parts(filename))))')
+      const m = await gmail<Msg>('messages/' + encodeURIComponent(id) + '?format=full&fields=id,threadId,labelIds,snippet,internalDate,payload(headers,parts(filename,mimeType,parts(filename,mimeType,parts(filename))))').catch(e => { if (e instanceof Gone) return null; throw e })
+      if (!m) return null
       if (m.id !== id || !m.threadId) throw new Error('메일 식별 정보를 확인하지 못했습니다.')
       const from = addr(header(m, 'from')), to = addr((header(m, 'to') ?? '').split(',')[0] ?? null), att = files(m.payload?.parts)
       return {
@@ -227,6 +238,9 @@ async function shortcut(target: string, name: string, parent: string) {
   await gd('files?fields=id&supportsAllDrives=true', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, mimeType: 'application/vnd.google-apps.shortcut', parents: [parent], shortcutDetails: { targetId: target } }) }).catch(() => undefined)
 }
 
+// 지메일이 잠시 막힌 것은 '첨부 없음'으로 넘기지 않는다 — 저장한 것으로 적히면 그 첨부는 다시 받지 않음
+const orNull = (e: unknown) => { if (e instanceof Busy) throw e; return null }
+
 async function saveFiles(deadline: number): Promise<{ mails: number; files: number }> {
   const { data: st } = await sb.from('app_settings').select('value').eq('key', 'mail_files_since').maybeSingle()
   const since = typeof st?.value === 'string' ? st.value : '2026-10-01'
@@ -250,7 +264,7 @@ async function saveFiles(deadline: number): Promise<{ mails: number; files: numb
     const bill = !mine && service && !BOUNCE.test(addr) && BILL.test(m.subject ?? '')
     const skip = mine || (service && !bill)
     if (!skip) {
-      const full = await gmail<{ payload?: FullPart }>(`messages/${m.id}?format=full`).catch(() => null)
+      const full = await gmail<{ payload?: FullPart }>(`messages/${m.id}?format=full`).catch(orNull)
       const { vendor, tax } = bill ? { vendor: billName(addr), tax: false } : await vendorOf(m)
       const day = (m.sent_at ?? new Date().toISOString()).slice(0, 10)
       const yymmdd = day.slice(2).replace(/-/g, '')
@@ -273,7 +287,7 @@ async function saveFiles(deadline: number): Promise<{ mails: number; files: numb
             ? await ensureFolder(vendor, (await ensureFolder(day.slice(0, 7), (await ensureFolder('세금계산서', root))!))!)
             : await ensureFolder(clean(m.subject ?? '제목 없음', 70), (await ensureFolder(vendor, (await ensureFolder(yymmdd, root))!))!) // 날짜별 폴더 (2026-11-01): 수신방/<YYMMDD>/<거래처>/<메일 제목>
         }
-        const att = await gmail<{ data?: string }>(`messages/${m.id}/attachments/${part.body!.attachmentId}`).catch(() => null)
+        const att = await gmail<{ data?: string }>(`messages/${m.id}/attachments/${part.body!.attachmentId}`).catch(orNull)
         if (!att?.data) continue
         const fileName = tax ? clean(`${yymmdd}_${(m.subject?.match(/\(([^()]*)\)\s*$/)?.[1] ?? vendor)}_세금계산서${name.match(/\.[^.]+$/)?.[0] ?? '.html'}`, 150) : name
         const up = await uploadBytes(b64(att.data), fileName, mime, parent!)

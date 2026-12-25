@@ -29,15 +29,22 @@ async function accessToken(): Promise<string> {
 interface Part { filename?: string; mimeType?: string; body?: { data?: string; attachmentId?: string }; parts?: Part[] }
 interface Msg { id: string; internalDate?: string; payload?: Part & { headers?: { name: string; value: string }[] } }
 const bytes = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))
+const wait = (ms: number) => new Promise(ok => setTimeout(ok, ms))
 const flat = (p: Part | undefined): Part[] => (p ? [p, ...(p.parts ?? []).flatMap(flat)] : [])
 
 async function read(token: string, days: number): Promise<{ events: SubEvent[]; mails: number; missed: number }> {
   const get = async <T>(path: string): Promise<T | null> => {
-    const r = await fetch(`${GMAIL}/${path}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(30_000) })
-    if (r.status === 404) return null // 찾은 뒤 지워진 메일
-    if (r.status === 401 || r.status === 403) throw new Known('지메일 읽기 권한이 없습니다. 드라이브 설정에서 다시 연결해 주세요.')
-    if (!r.ok) throw new Error(`gmail ${r.status}`)
-    return await r.json() as T
+    for (let turn = 0; ; turn++) {
+      const r = await fetch(`${GMAIL}/${path}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(30_000) })
+      if (r.ok) return await r.json() as T
+      if (r.status === 404) return null // 찾은 뒤 지워진 메일
+      // 403 은 권한이 없을 때와 잠깐 너무 많이 물었을 때가 같은 번호라 까닭을 보고 가른다
+      const why = String((await r.json().catch(() => null) as { error?: { errors?: { reason?: string }[] } } | null)?.error?.errors?.[0]?.reason ?? '').replace(/[^\w]/g, '').slice(0, 40)
+      if ((r.status === 429 || r.status >= 500 || /ratelimit|quota/i.test(why)) && turn < 4) { await wait(2000 * 2 ** turn); continue }
+      console.error('subs-sync gmail', r.status, why)
+      if (r.status === 401 || r.status === 403) throw new Known(/ratelimit|quota/i.test(why) ? '지메일이 잠시 막았습니다. 조금 뒤 다시 확인해 주세요.' : '지메일 읽기 권한이 없습니다. 드라이브 설정에서 다시 연결해 주세요.')
+      throw new Error(`gmail ${r.status}`)
+    }
   }
   const search = async (q: string) => {
     const ids: string[] = []
@@ -61,7 +68,10 @@ async function read(token: string, days: number): Promise<{ events: SubEvent[]; 
   const events: SubEvent[] = []
   let missed = 0
   const each = async (ids: string[], one: (id: string) => Promise<void>) => {
-    for (let i = 0; i < ids.length; i += 5) await Promise.all(ids.slice(i, i + 5).map(id => one(id).catch(e => { if (e instanceof Known) throw e; missed++; console.error('subs-sync mail', e instanceof Error ? e.name : 'error') })))
+    // 지메일은 1분에 읽는 양이 정해져 있어 다섯 통씩 1.2초 간격으로 (회사 메일 가져오기와 같은 계정을 나눠 씀)
+    for (let i = 0; i < ids.length; i += 5) {
+      await Promise.all([wait(1200), ...ids.slice(i, i + 5).map(id => one(id).catch(e => { if (e instanceof Known) throw e; missed++; console.error('subs-sync mail', e instanceof Error ? e.name : 'error') }))])
+    }
   }
   const ids = [...new Set([...known, ...found])]
   await each(ids, async id => {
