@@ -1,7 +1,6 @@
 /* 제작실 › 인터뷰 기사 (2026-12-22) — Review.css 의 .rv 안에서 씀 · 회색 토큰만 */
 .iva, .iva-edit, .iva-form > section, .iva-side, .iva-side > section { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .iva-edit { gap: 12px; }
-.iva-edit > .view-tabs { align-self: flex-start; }
 .iva h2:not(:first-child) { margin-top: 14px; }
 .iva-list { display: flex; flex-direction: column; gap: 6px; }
 .iva-list .rv-row { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1.5fr) 16px; gap: 6px 14px; text-decoration: none; }

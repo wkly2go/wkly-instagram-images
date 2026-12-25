@@ -35,7 +35,7 @@ export function flowSteps(f: MarketingFlow): FlowStep[] {
       lines: [`이번 주 리서치 자료 ${research}건`, `경쟁사 ${f.analyze.competitors}곳 · 새 글 ${f.analyze.competitor_posts_7d}건`],
       todo: research + f.analyze.competitor_posts_7d === 0 ? '이번 주 들어온 자료가 없습니다. 수집 상태를 확인하세요.' : null,
       tone: research + f.analyze.competitor_posts_7d === 0 ? 'todo' : 'ok' },
-    { key: 'create', title: '제작', link: '/review?m=plan', linkLabel: '한 번에 만들기',
+    { key: 'create', title: '제작', link: '/review?s=ads&tab=plan', linkLabel: '한 번에 만들기',
       lines: [`준비 중 캠페인 ${drafts}건`, `영상 편집 ${waitingVideo ? `진행 ${waitingVideo}건` : `완료 ${n(f.create.video, '완료')}건 (2주)`}`],
       todo: drafts > 0 ? `준비 중인 캠페인 ${drafts}건을 마무리하세요.` : null,
       tone: drafts > 0 ? 'todo' : f.create.campaigns_14d > 0 ? 'ok' : 'idle' },

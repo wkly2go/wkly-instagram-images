@@ -14,6 +14,7 @@ import { copyText } from '../lib/board'
 import { canAdvertise, canDecide, clock, driveFileUrl, driveFolderUrl, filesLabel, filesOf, isReviewer, isVideo, linksOf, MEDIA_NAME, REVIEW_KINDS, REVIEW_TABS, shownAt, spotLabel, statusLabel, uploadProblem, type Review as Item, type ReviewFile, type ReviewKind, type ReviewNote, type ReviewRoles, type ReviewStatus } from '../lib/contentReview'
 import { relativeLabel } from '../lib/date'
 import { useRouter } from '../lib/router'
+import { planMoved } from '../lib/studio/makeTabs'
 import { ContentAds } from '../components/studio/ContentAds'
 import { StudioTrash } from '../components/studio/StudioTrash'
 import { PostedLinks } from '../components/studio/PostedLinks'
@@ -44,13 +45,16 @@ export default function Review() {
   const { data: list, loading, error, reload } = useAsync(() => api.listReviews(), [api, version], [] as Item[])
   const roles = useAsync(() => api.reviewRoles(), [api, version], { makers: [], reviewers: [] } as ReviewRoles).data
   const id = query.get('id')
+  // '광고 기획 · 소재'는 광고 단계의 '기획 자료'로 옮김 (예전 링크)
+  const oldPlan = query.get('m') === 'plan'
+  useEffect(() => { if (oldPlan) navigate(planMoved(query), { replace: true }) }, [oldPlan, query, navigate])
   const open = list.find(r => r.id === id) ?? null
   const [picked, setTab] = useState<(typeof REVIEW_TABS)[number] | null>(null)
   const [upload, setUpload] = useState<{ files: File[]; of: Item | null } | null>(null)
   const [syncing, setSyncing] = useState(false)
   const [drag, setDrag] = useState(false)
   // 알림에서 바로 열면 그 항목이 든 탭으로
-  const step: Step = id ? STEPS.find(s => s.tabs.some(t => t === open?.status))?.key ?? 'check' : STEPS.find(s => s.key === query.get('s'))?.key ?? (['m', 'edit', 'iv', 'week', 'pick'].some(k => query.get(k)) ? 'make' : 'board')
+  const step: Step = id ? STEPS.find(s => s.tabs.some(t => t === open?.status))?.key ?? 'check' : oldPlan ? 'ads' : STEPS.find(s => s.key === query.get('s'))?.key ?? (['m', 'edit', 'iv', 'week', 'pick'].some(k => query.get(k)) ? 'make' : 'board')
   const tabs = STEPS.find(s => s.key === step)!.tabs
   const tab = picked && tabs.includes(picked) ? picked : open && open.status !== '내림' ? open.status : tabs[0] ?? '검수 대기'
   // 배포 단계의 '댓글': 우리 게시물에 달린 댓글과 자동 답글
@@ -98,9 +102,9 @@ export default function Review() {
         </header>
         {!trash && <ViewTabs label="단계" active={step} onPick={k => { setUpload(null); setTab(null); navigate(`/review?s=${k}`) }} items={STEPS.map(s => ({ key: s.key, label: s.label, count: s.key === 'check' ? list.filter(r => r.status === '검수 대기' || r.status === '수정 요청').length || undefined : undefined }))} />}
         </div>}
-        {trash ? <StudioTrash /> : talk ? <><ViewTabs<string> label="검수 상태" active="comments" onPick={pickTab} items={tabItems} /><Suspense fallback={<Empty>불러오는 중</Empty>}><CommentDesk roles={roles} /></Suspense></> : step === 'make' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><StudioMake reviews={list} onUpload={() => { navigate('/review?s=check'); setUpload({ files: [], of: null }) }} /></Suspense> : step === 'board' || step === 'ads' || step === 'research' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><AdsWork key={step} stage={step} boost={<ContentAds reviews={list} />} /></Suspense> : <div className="rv-cols">
+        {!trash && (step === 'check' || step === 'post') && <ViewTabs<string> label="검수 상태" active={talk ? 'comments' : tab} onPick={pickTab} items={tabItems} />}
+        {trash ? <StudioTrash /> : talk ? <Suspense fallback={<Empty>불러오는 중</Empty>}><CommentDesk roles={roles} /></Suspense> : step === 'make' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><StudioMake reviews={list} onUpload={() => { navigate('/review?s=check'); setUpload({ files: [], of: null }) }} /></Suspense> : step === 'board' || step === 'ads' || step === 'research' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><AdsWork key={step} stage={step} boost={<ContentAds reviews={list} />} /></Suspense> : <div className="rv-cols">
           <section className="rv-list" aria-label="검수 목록">
-            <ViewTabs<string> label="검수 상태" active={tab} onPick={pickTab} items={tabItems} />
             {error ? <p className="rv-sub">{error} <button type="button" className="btn btn-outline btn-sm" onClick={reload}>다시 불러오기</button></p>
               : shown.length ? (
                 <ul>

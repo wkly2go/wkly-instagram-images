@@ -10,6 +10,7 @@ import { createDemoContentReviewApi } from './contentReviewApi'
 import { createDemoContentPerfApi } from './contentPerfApi'
 import { createDemoAdPlanApi } from './adPlan'
 import { createDemoAbTestApi } from './abTestApi'
+import { createDemoContentPlansApi } from './contentPlansApi'
 import { createDemoReelPublishApi } from './reelPublishApi'
 import { createDemoCommentApi } from './commentApi'
 import { createDemoBacklinkApi } from './studio/backlinkDemo'
@@ -764,6 +765,7 @@ export function createDemoApi(): Api {
     ...createDemoContentPerfApi(),
     ...createDemoAdPlanApi(),
     ...createDemoAbTestApi(),
+    ...createDemoContentPlansApi(),
     ...createDemoTrafficApi(),
     ...createDemoSearchIndexApi(),
     ...createDemoConnectApi(),

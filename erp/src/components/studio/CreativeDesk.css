@@ -1,0 +1,11 @@
+/* 제작 › 광고 소재 */
+.cd { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.cd > ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 12px; }
+.cd > ul > li { display: flex; min-width: 0; }
+.cd-card { flex: 1; min-width: 0; padding: 0; display: flex; flex-direction: column; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); color: var(--tx-body); font: inherit; text-align: left; cursor: pointer; overflow: hidden; }
+.cd-card:focus-visible { outline: 2px solid var(--ink-strong); outline-offset: 1px; }
+.cd-pics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--nm-flat); }
+.cd-pics > * { width: 100%; aspect-ratio: 4 / 5; object-fit: contain; display: block; background: var(--nm-flat); }
+.cd-info { display: flex; flex-direction: column; gap: 6px; padding: 10px; }
+.cd-info > span { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; color: var(--tx-sub); }
+.cd-info > span > span { white-space: nowrap; }

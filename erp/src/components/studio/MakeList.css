@@ -1,0 +1,35 @@
+/* 제작 › 만들 목록 — 칸 폭 900px 부터 두 칸, 옆으로 밀지 않음 */
+.ml { display: flex; flex-direction: column; gap: 12px; min-width: 0; color: var(--tx-body); }
+.ml.is-wide { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); align-items: start; }
+.ml-list, .ml-start { padding: 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.ml-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.ml-kinds { display: flex; flex-wrap: wrap; gap: 6px; }
+.ml-kinds button { padding: 5px 9px; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); color: var(--tx-body); font: inherit; white-space: nowrap; cursor: pointer; }
+.ml-kinds [aria-pressed='true'] { border-color: var(--ink-strong); outline: 1px solid var(--ink-strong); }
+.ml-list table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+html .ml-list:is(#_, .ml-list) table { border: 0 !important; border-radius: 0 !important; background: none !important; }
+html .ml-list:is(#_, .ml-list) :is(th, td) { padding: 9px 8px 9px 0; border: 0; border-bottom: 1px solid var(--fx-stroke); background: none; vertical-align: top; text-align: left; }
+html .ml-list:is(#_, .ml-list) thead th { font-weight: 400; color: var(--tx-sub); white-space: nowrap; }
+html .ml-list:is(#_, .ml-list) .ml-g th { padding-top: 18px; font-weight: 600; color: var(--tx-title); white-space: nowrap; }
+html .ml-list:is(#_, .ml-list) .ml-k { width: 96px; white-space: nowrap; }
+html .ml-list:is(#_, .ml-list) .ml-s { width: 88px; white-space: nowrap; }
+html .ml-list:is(#_, .ml-list) .ml-d { width: 96px; padding-right: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.ml-d > span { display: block; white-space: nowrap; }
+.ml-maybe { color: var(--tx-sub); }
+.ml-list td b { font-weight: 600; color: var(--tx-title); }
+.ml-sub { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; color: var(--tx-sub); }
+.ml-kin { white-space: nowrap; }
+.ml-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding: 12px; border: 1px solid var(--fx-stroke-strong); border-radius: 3px; }
+.ml-form :is(.input, .select) { width: 100%; min-width: 0; }
+.ml-full { grid-column: 1 / -1; }
+.ml-act { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ml-act label { flex: 1 1 160px; display: flex; align-items: center; gap: 6px; }
+.ml-start ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.ml-start li { display: flex; min-width: 0; }
+.ml-start li button { flex: 1; min-width: 0; padding: 10px; display: flex; flex-direction: column; gap: 4px; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); color: var(--tx-sub); font: inherit; text-align: left; cursor: pointer; }
+.ml-start li b { font-weight: 600; color: var(--tx-title); }
+.ml :is(.ml-kinds, .ml-start) button:focus-visible { outline: 2px solid var(--ink-strong); outline-offset: 1px; }
+html .ml-list.is-narrow:is(#_, .ml-list) .ml-s { width: 80px; }
+html .ml-list.is-narrow:is(#_, .ml-list) .ml-d { width: 74px; }
+.ml-list.is-narrow .ml-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ml-start li:last-child:nth-child(odd) { grid-column: 1 / -1; }

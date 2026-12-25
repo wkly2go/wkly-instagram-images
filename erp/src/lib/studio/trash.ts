@@ -16,7 +16,7 @@ export function textKeepReason(g: { status: string; campaign_id: string | null; 
 }
 
 /** 되돌린 뒤 어디에 있는지 */
-export const restoredText = (k: TrashKind) => k === 'video' ? "되살렸습니다. 제작 › '촬영 영상 편집'에 있습니다." : k === 'text' ? "되살렸습니다. 제작 › '글'에 있습니다." : k === 'studio' ? '되살렸습니다. 만든 주의 제작 목록에 있습니다.' : k === 'ad' ? "되살렸습니다. '광고'에 있습니다." : k === 'template' ? "되살렸습니다. 제작 › '캐러셀'이나 '촬영 영상 편집'의 템플릿 목록에 있습니다." : '되살렸습니다. 드랍하기 전 단계에 있습니다.'
+export const restoredText = (k: TrashKind) => k === 'video' ? "되살렸습니다. 제작 › '릴스'에 있습니다." : k === 'text' ? "되살렸습니다. 제작 › '글'에 있습니다." : k === 'studio' ? '되살렸습니다. 만든 주의 제작 목록에 있습니다.' : k === 'ad' ? "되살렸습니다. '광고'에 있습니다." : k === 'template' ? "되살렸습니다. 제작 › '캐러셀'이나 '촬영 영상 편집'의 템플릿 목록에 있습니다." : '되살렸습니다. 드랍하기 전 단계에 있습니다.'
 
 export const DROP_DAYS = 7
 /** '12월 31일 삭제 (6일 남음)' — 한국 날짜 */
