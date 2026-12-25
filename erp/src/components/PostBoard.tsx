@@ -2,12 +2,12 @@
 //  위에 광고 집행안과 계정 숫자(한 줄씩), 아래에 개선할 것과 보고 · 게시물 · 유입과 광고. 새 숫자도 이 한 페이지에 더하고 화면을 나누지 않는다.
 //  넓은 창에서는 세 칸이 창 높이에 맞아 스크롤 없이 한 화면(대표 '한화면에서 모두 볼 수 있게 만들어' · lib/useOneScreen), 좁으면 위아래로.
 //  대표 '정말 중요한곳에 많은정보와 공간을 배당하고 여백은 최재한 줄여': 승인 칸은 한 줄, 자리는 숫자에 쓴다.
-//  어디에서 올렸든(제작실 · 개발실 · 앱) 한 줄에 한 콘텐츠, 매체마다 조회와 링크. 매체끼리 조회를 더하지 않고, 못 잰 값은 '확인 안 됨'.
+//  어디에서 올렸든(제작실 · 개발실 · 앱) 한 줄에 한 콘텐츠, 매체마다 조회와 링크. 매체끼리 조회를 더하지 않고, 못 잰 값은 '확인 안 됨'(올린 지 얼마 안 됐으면 '집계 전').
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, ExternalLink, Megaphone } from 'lucide-react'
 import { friendlyError } from '../lib/api'
 import { useApp, useAsync } from '../lib/app'
-import { boardRows, channelLatest, filterRows, fitRows, groupRows, latest, mediaViews, sinceLabel, titleIn, type BoardPost, type BoardRow, type ChannelMetric, type ContentReport, type PerfKey, type PostCat, type PostPerf } from '../lib/contentPerf'
+import { boardRows, channelLatest, filterRows, fitRows, groupRows, latest, mediaViews, noViews, sinceLabel, titleIn, type BoardPost, type BoardRow, type ChannelMetric, type ContentReport, type PerfKey, type PostCat, type PostPerf } from '../lib/contentPerf'
 import { canAdvertise, MEDIA_NAME, type PostMedia, type Review } from '../lib/contentReview'
 import { addDays, manwon, shortDate, timeLabel, todayKey, toDateKey } from '../lib/date'
 import { Link } from '../lib/router'
@@ -151,7 +151,7 @@ function Reaction({ row }: { row: BoardRow }) {
 function Cell({ row, media, onOpen }: { row: BoardRow; media: PostMedia; onOpen: () => void }) {
   const v = mediaViews(row, media), first = row.posts.find(p => p.media === media)
   if (!first) return <span role="cell" className="pb-cell none"><span className="pb-m">{MEDIA_NAME[media]}</span><span aria-label="올리지 않음">–</span></span>
-  const text = v.views == null ? '확인 안 됨' : num(v.views)
+  const text = v.views == null ? noViews(row.at) : num(v.views)
   return (
     <span role="cell" className="pb-cell">
       <span className="pb-m">{MEDIA_NAME[media]}</span>
@@ -167,7 +167,7 @@ function Details({ row }: { row: BoardRow }) {
   return (
     <div className="pb-more">
       {measured.map(p => <Post key={p.ref} post={p} />)}
-      {links.length > 0 && <ul className="pb-links">{links.map(p => <li key={p.ref}><a href={p.url} target="_blank" rel="noreferrer"><ExternalLink size={13} aria-hidden="true" /> {MEDIA_NAME[p.media]}{p.label && ` ${p.label}`}</a> <span className="pb-sub">조회 확인 안 됨</span></li>)}</ul>}
+      {links.length > 0 && <ul className="pb-links">{links.map(p => <li key={p.ref}><a href={p.url} target="_blank" rel="noreferrer"><ExternalLink size={13} aria-hidden="true" /> {MEDIA_NAME[p.media]}{p.label && ` ${p.label}`}</a> <span className="pb-sub">조회 {noViews(row.at)}</span></li>)}</ul>}
       {row.review && <div className="pb-btns">
         <Link className="btn btn-outline btn-sm" to={`/review?id=${row.review.id}`}>제작실에서 열기</Link>
         {canAdvertise(row.review) && <Link className="btn btn-outline btn-sm" to={`/review?s=ads&new=${row.review.id}`}><Megaphone size={13} /> 광고 준비</Link>}

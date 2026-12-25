@@ -134,3 +134,17 @@ test('개선할 것: 보고와 함께 들어오고, 반영하면 규칙은 켜�
   // 예전처럼 items 없이 불러도 됨
   await q('select private.content_report_put($1::jsonb)', [JSON.stringify({ day: '2026-12-28', next: 'n' })])
 })
+test('홈페이지 글마다 조회: 방문 기록이 시작한 뒤 올린 글만, 0 은 0 으로', async () => {
+  await db.exec(`create type extensions.http_header as(field varchar,value varchar);create function extensions.http_header(varchar,varchar)returns extensions.http_header language sql as $$select row($1,$2)::extensions.http_header$$;
+  create type extensions.http_request as(method varchar,uri varchar,headers extensions.http_header[],content_type varchar,content varchar);create table sent(b jsonb);
+  create function extensions.http(r extensions.http_request)returns extensions.http_response language plpgsql as $$begin insert into public.sent values(r.content::jsonb);return row(200,'json','','{"since":"2026-12-17T03:25:00Z","posts":[{"idx":11,"views":9,"visitors":6},{"idx":12,"views":0,"visitors":0},{"idx":13,"views":2,"visitors":1}]}')::extensions.http_response;end$$;
+  create table if not exists content_reviews(id uuid primary key,title text);create table content_posts(review_id uuid,media text,url text,label text default '',posted_at timestamptz);
+  insert into content_reviews values('00000000-0000-0000-0000-0000000000a1','팝업 아이템 2건');
+  insert into content_posts values('00000000-0000-0000-0000-0000000000a1','homepage','https://www.thewklyn.com/trend/?bmode=view&idx=11','',now()),('00000000-0000-0000-0000-0000000000a1','homepage','https://www.thewklyn.com/trend/?bmode=view&idx=12','둘째',now()),('00000000-0000-0000-0000-0000000000a1','homepage','https://www.thewklyn.com/trend/?bmode=view&idx=13','','2026-12-10'),('00000000-0000-0000-0000-0000000000a1','instagram','https://www.instagram.com/p/AAAAA/','',now());`)
+  await db.exec(await read('20261225110000_homepage_post_views'))
+  assert.equal((await q('select private.homepage_posts_tick() t'))[0].t, '홈페이지: 연결 안 됨')
+  await db.exec(`insert into vault.secrets values('HOME_TRAFFIC_KEY','K');insert into app_settings values('homepage_publishable_key','"pub"',now())`)
+  assert.equal((await q('select private.homepage_posts_tick() t'))[0].t, '홈페이지 2')
+  assert.deepEqual((await q('select b from sent'))[0].b.p_ids.sort(), [11, 12, 13])
+  assert.deepEqual((await q("select ref,title,views::int v,reach::int r from post_metrics where media='homepage' and ref in('homepage:11','homepage:12','homepage:13') order by ref")), [{ ref: 'homepage:11', title: '팝업 아이템 2건', v: 9, r: 6 }, { ref: 'homepage:12', title: '둘째', v: 0, r: 0 }])
+})
