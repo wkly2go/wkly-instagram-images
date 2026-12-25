@@ -6,11 +6,27 @@
 export interface TrialMedia { name: string; amount: number }
 export interface TrialPlan { id: string; total: number; start_on: string; end_on: string; media: TrialMedia[]
   /** ChatGPT 에 실제로 맡긴 돈 · 부가세 전(가입이 안 되면 0). 없으면 집행안의 금액 */
-  chatgpt?: number | null }
+  chatgpt?: number | null
+  /** 광고를 내지 않는 날 (공휴일) */
+  off_days?: string[] }
+/** 승인한 집행안보다 좁은 범위 (app_settings 'ad_trial_limits' · 2026-12-25 대표가 고친 기획서 전체 승인). 줄이기만 하고 늘리지 못함 */
+export interface TrialLimits { plan_id?: string; total?: number; start_on?: string; end_on?: string; off_days?: string[]; drop?: string[] }
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+export function narrowPlan(p: TrialPlan, l: TrialLimits | null | undefined): TrialPlan {
+  if (!l || l.plan_id !== p.id) return p
+  return {
+    ...p,
+    total: Number(l.total) > 0 ? Math.min(p.total, Number(l.total)) : p.total,
+    start_on: DAY.test(l.start_on ?? '') && l.start_on! > p.start_on ? l.start_on! : p.start_on,
+    end_on: DAY.test(l.end_on ?? '') && l.end_on! < p.end_on ? l.end_on! : p.end_on,
+    media: (p.media ?? []).filter(m => !(l.drop ?? []).includes(m.name)),
+    off_days: (l.off_days ?? []).filter(d => DAY.test(d)),
+  }
+}
 export type TrialPlatform = 'meta' | 'naver' | 'google'
 /** 기간 안에서 쓴 돈. ok_at = 마지막으로 제대로 받은 때 */
 export interface PlatformSpend { spent: number; today: number; ok_at: string | null }
-export type StopReason = '총액' | '하루' | '누락' | '멈춤'
+export type StopReason = '총액' | '하루' | '누락' | '멈춤' | '휴일'
 export interface Verdict { stop: boolean; reason: StopReason | null; resume: boolean; freeze: boolean; spent: number; cap: number; note: string }
 
 /** 끄는 데 걸리는 틈(한 시간에 한 번 점검 · 구글 비용은 늦게 들어옴)에 쓸 돈을 남겨 둠 */
@@ -37,6 +53,15 @@ export function adCap(p: TrialPlan): number {
 export function daysLeft(p: TrialPlan, today: string): number {
   return Math.max(0, Math.round((Date.parse(p.end_on) - Date.parse(today < p.start_on ? p.start_on : today)) / 86400_000) + 1)
 }
+/** 오늘부터 끝까지 실제로 나가는 날 (요일 1 = 월 … 7 = 일 · 쉬는 날은 뺌) */
+export function runDays(p: TrialPlan, today: string, days: number[]): number {
+  let n = 0
+  for (let t = Date.parse(today < p.start_on ? p.start_on : today); t <= Date.parse(p.end_on); t += 86400_000) {
+    const d = new Date(t)
+    if (days.includes(d.getUTCDay() || 7) && !p.off_days?.includes(d.toISOString().slice(0, 10))) n++
+  }
+  return n
+}
 const age = (at: string | null, now: number) => (at ? now - Date.parse(at) : Infinity)
 
 /** 지금 멈출지 · 다시 켜도 되는지 · 예산을 늘리지 말아야 하는지. use = 이 안에서 서버가 비용을 받아야 하는 매체 */
@@ -59,6 +84,7 @@ export function judgeTrial(p: TrialPlan, seen: Partial<Record<TrialPlatform, Pla
     return { stop: !!reason, reason, resume: !reason && !freeze && hour >= 8 && hour < 22, freeze: freeze || !!reason, spent, cap, note }
   }
   if (spent >= cap - MARGIN) return out(freeze ? '누락' : '총액', freeze ? '광고비 숫자가 늦어 다 쓴 것으로 셈하니 상한에 닿습니다.' : '쓴 광고비가 승인한 총액에 거의 닿았습니다.')
+  if (p.off_days?.includes(new Date(t + 9 * 3600_000).toISOString().slice(0, 10))) return out('휴일', '오늘은 광고를 쉬는 날입니다. 다음 날 다시 켭니다.')
   if (today >= dayCap) return out('하루', '오늘 쓴 광고비가 하루 한도에 닿았습니다. 내일 아침에 다시 켭니다.')
   if (missing) return out('누락', '광고비 숫자를 하루 넘게 받지 못했습니다. 숫자가 돌아오면 다시 켭니다.')
   return out(null, '')
@@ -87,3 +113,5 @@ export function googleDays(raw: unknown): GoogleDay[] | null {
   return out
 }
 export const idList = (raw: unknown) => (Array.isArray(raw) ? raw.map(String).filter(x => /^\d{1,20}$/.test(x)).slice(0, 500) : [])
+/** 숫자를 기다리기 시작하는 때: 집행을 시작하는 날 0시(한국)보다 이르지 않게 */
+export const startedAt = (p: TrialPlan, at: string) => { const first = new Date(Date.parse(`${p.start_on}T00:00:00+09:00`)).toISOString(); return at > first ? at : first }

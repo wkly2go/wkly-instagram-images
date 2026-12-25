@@ -11,8 +11,8 @@ import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.1
 import { canExecute, evaluate, fatigue, judge, KIND_LABEL, leadsOf, type AdDay, type AutopilotSettings, type InsightDay, type MetaAd, type MetaCampaign, type Proposal } from './rules.ts'
 import { naverCampaign, naverClient, naverCounts, naverDaily, naverDays, NaverError } from './naver.ts'
 import { buildMetaSpec, launchProblem, metaProblems, type CampaignDoc, type MetaIds } from './metaCreate.ts'
-import { adCap, daysLeft, googleDays, idList, judgeTrial, mediaOf, resumable, trialLimits, type PlatformSpend, type TrialPlan, type TrialPlatform, type Verdict } from './trial.ts'
-import { launchTime, metaPlanSpec, planAdProblems, planBudgetProblem, planLink, siteChannel, type MetaPlanSpec, type NaverChannel, type NaverPlanSpec, type PlanAdRow } from './planAds.ts'
+import { adCap, daysLeft, googleDays, idList, judgeTrial, mediaOf, narrowPlan, resumable, startedAt, trialLimits, type PlatformSpend, type TrialLimits, type TrialPlan, type TrialPlatform, type Verdict } from './trial.ts'
+import { hourCodes, launchTime, metaPlanSpec, planAdProblems, planBudgetProblem, planLink, siteChannel, type MetaPlanSpec, type NaverChannel, type NaverPlanSpec, type PlanAdRow } from './planAds.ts'
 import { adQuote, campaignDaily, contentAdProblem, contentAdSpec, fitBudget, liveDaily, monthProblem, nightProblem, shortcode, type AdMedia, type Quote, type ContentAd, type RawAdset, type RawBudget } from './contentAd.ts'
 
 const URL_ = Deno.env.get('SUPABASE_URL')!
@@ -222,11 +222,19 @@ const saveTrial = async (v: Record<string, unknown>) => {
   const { error } = await sb.from('ad_trial_state').update(v).eq('id', 1)
   if (error) throw new Fail(`집행 상태를 저장하지 못했습니다: ${error.message}`, 500)
 }
+/** 나중에 더 작게 승인한 범위(app_settings 'ad_trial_limits')로 좁힘 — 못 읽으면 넓은 채로 쓰지 않고 멈춤 */
+async function narrowed(p: TrialPlan): Promise<TrialPlan> {
+  const { data, error } = await sb.from('app_settings').select('value').eq('key', 'ad_trial_limits').maybeSingle()
+  if (error) throw new Fail(`집행 범위를 읽지 못했습니다: ${error.message}`, 500)
+  return narrowPlan(p, data?.value as TrialLimits | undefined)
+}
 /** 지금 유효한 집행안. 못 읽으면 오류 — '없음'으로 보면 광고를 모두 끝내 버림 */
 async function trialPlan(): Promise<TrialPlan | null> {
   const { data, error } = await sb.rpc('ad_trial_plan')
   if (error) throw new Fail(`집행안을 읽지 못했습니다: ${error.message}`, 500)
-  return data ? { ...(data as TrialPlan), chatgpt: (await trialState()).chatgpt } : null
+  if (!data) return null
+  const plan = await narrowed(data as TrialPlan)
+  return kstToday() > plan.end_on ? null : { ...plan, chatgpt: (await trialState()).chatgpt }
 }
 async function trialStart(plan: TrialPlan): Promise<TrialState> {
   const st = await trialState()
@@ -240,7 +248,7 @@ const forget = async (platform: TrialPlatform, ids: string[]) => { if (ids.lengt
 async function notePaused(platform: TrialPlatform, list: { id: string; name: string }[], reason: string, note: string) {
   if (!list.length) return
   const day = kstToday()
-  if (reason === '하루' || reason === '누락') await sb.from('ad_trial_paused').upsert(list.map(c => ({ platform, campaign_id: c.id, reason, day })))
+  if (reason === '하루' || reason === '누락' || reason === '휴일') await sb.from('ad_trial_paused').upsert(list.map(c => ({ platform, campaign_id: c.id, reason: reason === '휴일' ? '하루' : reason, day })))
   await sb.from('ad_autopilot_actions').upsert(list.map(c => ({ day, platform, campaign_id: c.id, campaign_name: c.name.slice(0, 300), kind: 'pause', reason: note, status: '실행', auto: true, executed_at: new Date().toISOString(), result: '집행안 한도에 따라 멈췄습니다.' })), { onConflict: 'day,campaign_id', ignoreDuplicates: true })
 }
 /** 메타 · 네이버의 켜진 캠페인을 모두 멈춤. 하나가 실패해도 나머지는 이어 가고 실패를 돌려줌 */
@@ -282,19 +290,19 @@ async function guard(): Promise<{ skipped?: string; verdict?: Verdict; seen?: Se
     await notifyCeo('[광고 집행] 집행을 끝냈습니다', '메타와 네이버 광고를 모두 껐습니다. 구글 광고는 한 시간 안에 스크립트가 끕니다.')
     return { skipped: '집행안이 끝나 모두 멈췄습니다.' }
   }
-  const before = await trialStart(plan), today = kstToday(), now = new Date().toISOString()
+  const before = await trialStart(plan), today = kstToday(), now = new Date().toISOString(), since = plan.start_on < today ? plan.start_on : today
   const mine: Seen = {}, errors: string[] = []
   if (on.meta) try {
-    const rows = await metaAll<{ date_start: string; spend?: string }>(await token(), `act_${s.meta_account_id}/insights`, { fields: 'spend', time_increment: '1', limit: '200', time_range: JSON.stringify({ since: plan.start_on, until: today }) })
+    const rows = await metaAll<{ date_start: string; spend?: string }>(await token(), `act_${s.meta_account_id}/insights`, { fields: 'spend', time_increment: '1', limit: '200', time_range: JSON.stringify({ since, until: today }) })
     mine.meta = { spent: Math.round(rows.reduce((n, r) => n + Number(r.spend ?? 0), 0)), today: Math.round(Number(rows.find(r => r.date_start === today)?.spend ?? 0)), ok_at: now }
   } catch (e) { errors.push(`메타: ${e instanceof Error ? e.message : '실패'}`) }
   if (on.naver) try {
     const nv = await naver(s), ids = ((await nv.campaigns()) ?? []).map(c => c.nccCampaignId)
-    mine.naver = { spent: ids.length ? await nv.spend(ids, plan.start_on, today) : 0, today: ids.length ? await nv.spend(ids, today, today) : 0, ok_at: now }
+    mine.naver = { spent: ids.length ? await nv.spend(ids, since, today) : 0, today: ids.length ? await nv.spend(ids, today, today) : 0, ok_at: now }
   } catch (e) { errors.push(`네이버: ${e instanceof Error ? e.message : '실패'}`) }
   // 그사이 구글 스크립트가 적은 값을 덮지 않게 다시 읽고 내 것만 바꿈
   const seen: Seen = { ...(await trialState()).seen, ...mine }
-  const verdict = judgeTrial(plan, seen, inUse(plan, on, seen), before.started_at ?? now, new Date())
+  const verdict = judgeTrial(plan, seen, inUse(plan, on, seen), startedAt(plan, before.started_at ?? now), new Date())
   await saveTrial({ seen, verdict, checked_at: now })
   if (verdict.stop) {
     if (verdict.reason === '총액') await sb.from('ad_trial_paused').delete().in('platform', ['meta', 'naver'])
@@ -307,8 +315,8 @@ async function guard(): Promise<{ skipped?: string; verdict?: Verdict; seen?: Se
       await forget(r.platform as TrialPlatform, [r.campaign_id])
     } catch (e) { errors.push(`다시 켜기 ${r.campaign_id}: ${e instanceof Error ? e.message : '실패'}`) }
   }
-  if (!verdict.stop && launchTime(new Date())) errors.push(...await launchPlanAds(plan, s, today))
-  if (verdict.reason && verdict.reason !== before.verdict?.reason) await notifyCeo(verdict.reason === '총액' ? '[광고 집행] 총액에 닿아 모두 멈췄습니다' : verdict.reason === '하루' ? '[광고 집행] 오늘 한도에 닿아 멈췄습니다' : '[광고 집행] 광고비 숫자가 안 들어와 멈췄습니다', [verdict.note, ...errors].join('\n'))
+  if (!verdict.stop && today >= plan.start_on && launchTime(new Date())) errors.push(...await launchPlanAds(plan, s, today))
+  if (verdict.reason && verdict.reason !== before.verdict?.reason) await notifyCeo(verdict.reason === '총액' ? '[광고 집행] 총액에 닿아 모두 멈췄습니다' : verdict.reason === '하루' ? '[광고 집행] 오늘 한도에 닿아 멈췄습니다' : verdict.reason === '휴일' ? '[광고 집행] 오늘은 광고를 쉽니다' : '[광고 집행] 광고비 숫자가 안 들어와 멈췄습니다', [verdict.note, ...errors].join('\n'))
   return { verdict, seen, errors }
 }
 
@@ -323,13 +331,13 @@ const savePlanAd = async (id: string, v: Record<string, unknown>) => {
   if (error) throw new Fail(`집행안의 광고를 저장하지 못했습니다: ${error.message}`, 500)
 }
 /** 꺼 둔 채 만들기. 만든 번호를 한 단계마다 적어, 중간에 실패하면 그다음부터 이어 만듦(두 번 만들지 않게) */
-async function preparePlanAds(): Promise<{ made: string[]; errors: string[]; channels?: unknown; naver_targets?: unknown; meta_access?: unknown }> {
+async function preparePlanAds(): Promise<{ made: string[]; errors: string[]; channels?: unknown; naver_hours?: unknown; meta_access?: unknown }> {
   const { data: p, error } = await sb.from('ad_plans').select('id,total,start_on,end_on,media').in('status', ['승인 대기', '승인']).order('created_at', { ascending: false }).limit(1).maybeSingle()
   if (error) throw new Fail(`집행안을 읽지 못했습니다: ${error.message}`, 500)
   if (!p) throw new Fail('올린 집행안이 없습니다.', 409)
-  const plan = p as TrialPlan, all = await planRows(plan.id), s = await settings() as Settings & { meta_page_id: string | null; meta_ig_user_id: string | null }
+  const plan = await narrowed(p as TrialPlan), all = await planRows(plan.id), s = await settings() as Settings & { meta_page_id: string | null; meta_ig_user_id: string | null }
   const made: string[] = [], errors: string[] = []
-  let channels: unknown, naver_targets: unknown
+  let channels: unknown, naver_hours: unknown
   if (s.naver_customer_id && await naverKeys()) try { channels = await (await naver(s)).channels() } catch (e) { errors.push(`네이버 사이트 목록: ${e instanceof Error ? e.message : '실패'}`) }
   for (const r of all.filter(x => x.status === '대기' || x.status === '실패')) {
     const ids = { ...r.ids }, step = async (k: string, v: string) => { ids[k] = v; await savePlanAd(r.id, { ids }) }
@@ -355,6 +363,9 @@ async function preparePlanAds(): Promise<{ made: string[]; errors: string[]; cha
         const n = r.spec as NaverPlanSpec, nv = await naver(s), ch = siteChannel((channels ?? []) as NaverChannel[], n.site)
         if (!ch) throw new Fail(`네이버 검색광고에 ${n.site} 사이트가 등록되어 있지 않습니다.`, 409)
         if (!ids.campaign) await step('campaign', (await nv.addCampaign({ name: n.name, useDailyBudget: true, dailyBudget: n.daily })).nccCampaignId)
+        else if (ids.daily !== String(n.daily)) await nv.setBudget(ids.campaign, n.daily)
+        await step('daily', String(n.daily))
+        let codes: string[] | undefined
         for (const [i, g] of n.groups.entries()) {
           if (!ids[`group${i}`]) {
             const made = await nv.addGroup({ nccCampaignId: ids.campaign, adgroupType: 'WEB_SITE', name: g.name, pcChannelId: ch.nccBusinessChannelId, mobileChannelId: ch.nccBusinessChannelId, bidAmt: n.bid, useDailyBudget: false, dailyBudget: 0, useKeywordPlus: false, useCntsNetworkBidAmt: true, contentsNetworkBidAmt: 70 })
@@ -366,11 +377,11 @@ async function preparePlanAds(): Promise<{ made: string[]; errors: string[]; cha
             const link = planLink(g.landing ?? n.landing, 'naver', n.name, `${g.name}-${j + 1}`)
             await step(`ad${i}_${j}`, (await nv.addAd(ids[`group${i}`], { headline: a.headline, description: a.description, pc: { final: link }, mobile: { final: link } })).nccAdId)
           }
-          if (n.week !== undefined && ids[`week${i}`] !== JSON.stringify(n.week)) { await nv.week(ids[`group${i}`], n.week); await step(`week${i}`, JSON.stringify(n.week)) }
+          if (n.hours && ids[`hours${i}`] !== JSON.stringify(n.hours)) { codes ??= hourCodes(await nv.hourCodes(), n.hours); await nv.setHours(ids[`group${i}`], codes); await step(`hours${i}`, JSON.stringify(n.hours)) }
         }
         // 새 소재를 다 만든 뒤에 예전 소재를 끔 — 중간에 실패해도 소재가 없는 묶음이 생기지 않게
         for (const id of n.off_ads ?? []) if (!ids[`off_${id}`]) { await nv.pauseAd(id); await step(`off_${id}`, '끔') }
-        naver_targets = await nv.targets(ids.group0).catch(e => String(e?.message ?? e))
+        naver_hours = await nv.schedule(ids.group0).then(l => l.map(c => c.dictionaryCode)).catch(e => String(e?.message ?? e))
       }
       await savePlanAd(r.id, { status: '준비', error: null })
       made.push(r.spec.name)
@@ -389,7 +400,7 @@ async function preparePlanAds(): Promise<{ made: string[]; errors: string[]; cha
     ])
     meta_access = { permissions: (perm.data ?? []).map(p => `${p.permission}:${p.status}`), account: acct }
   } catch (e) { meta_access = { error: e instanceof Error ? e.message : '실패' } }
-  return { made, errors, channels, naver_targets, meta_access }
+  return { made, errors, channels, naver_hours, meta_access }
 }
 /** 승인된 집행안의 준비된 광고를 켬 — guard 에서만 부름. 한 번 켠 것은 다시 켜지 않음(사람이 끈 것을 되살리지 않게) */
 async function launchPlanAds(plan: TrialPlan, s: Settings, today: string): Promise<string[]> {
@@ -423,9 +434,9 @@ async function google(body: Record<string, unknown>) {
     return { active: true, start: (st.started_at ?? new Date().toISOString()).slice(0, 10), google_cap: 0, stop: true, final: true, resume: [] }
   }
   const st = await trialStart(plan)
-  if (body.step === 'hello') return { active: true, start: plan.start_on, google_cap: Math.min(mediaOf(plan, 'google'), adCap(plan)) }
+  if (body.step === 'hello') return { active: true, start: plan.start_on < today ? plan.start_on : today, google_cap: Math.min(mediaOf(plan, 'google'), adCap(plan)) }
   const s = await settings(), on = await connected(s)
-  const verdictOf = (seen: Seen) => judgeTrial(plan, seen, inUse(plan, on, seen), st.started_at ?? new Date().toISOString(), new Date())
+  const verdictOf = (seen: Seen) => judgeTrial(plan, seen, inUse(plan, on, seen), startedAt(plan, st.started_at ?? new Date().toISOString()), new Date())
   if (body.step === 'done') {
     const v = verdictOf(st.seen), ids = idList(body.paused)
     await notePaused('google', ids.map(id => ({ id, name: `구글 캠페인 ${id}` })), v.reason ?? '멈춤', v.note || '집행안 한도에 따라 멈췄습니다.')
