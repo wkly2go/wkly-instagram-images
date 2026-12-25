@@ -2,7 +2,7 @@
 // 서명: X-Signature = base64(HMAC-SHA256(비밀키, `${timestamp}.${METHOD}.${경로}`)) · 머리말 X-Timestamp · X-API-KEY(엑세스라이선스) · X-Customer(고객 번호)
 // 읽기: 캠페인 목록 /ncc/campaigns · 일별 수치 /stats (노출 impCnt · 클릭 clkCnt · 비용 salesAmt · 전환 ccnt = 문의로 셈)
 // 쓰기: 캠페인 멈춤 PUT /ncc/campaigns/{id}?fields=userLock · 하루 예산 PUT ...?fields=budget — 이 둘뿐
-// 순수 함수(서명 · 변환)는 시험 tests/ad-autopilot.test.ts 가 확인. 실제 계정으로는 아직 시험 못 함(열쇠 입력 전).
+// 순수 함수(서명 · 변환)는 시험 tests/ad-autopilot.test.ts 가 확인. 읽기는 2026-12-25 실제 계정으로 확인, 쓰기는 아직.
 import type { InsightDay, MetaCampaign } from './rules.ts'
 
 export const NAVER_BASE = 'https://api.searchad.naver.com'
@@ -85,15 +85,14 @@ export function naverClient(apiKey: string, secret: string, customer: string) {
     campaigns: () => call<NaverCampaignRaw[]>('GET', '/ncc/campaigns'),
     campaign: (id: string) => call<NaverCampaignRaw>('GET', `/ncc/campaigns/${id}`),
     groups: (id: string) => call<NaverGroupRaw[]>('GET', '/ncc/adgroups', { nccCampaignId: id }),
-    /** 일별 수치 (ids 는 100개씩) */
+    /** 일별 수치. 날짜별로 나눠 받기(timeIncrement=1)는 캠페인 하나씩만 됨 — ids 로 묶으면 네이버가 400 '지원하지 않는 기능'(2026-12-25 실제 계정 확인). 답에 캠페인 번호가 없어 붙여 돌려줌 */
     async stats(ids: string[], since: string, until: string): Promise<NaverStatRow[]> {
       const out: NaverStatRow[] = []
-      for (const w of weeks(since, until)) for (let i = 0; i < ids.length; i += 100) {
+      for (const id of ids) for (const w of weeks(since, until)) {
         const r = await call<{ data?: NaverStatRow[] }>('GET', '/stats', {
-          ids: ids.slice(i, i + 100).join(','), fields: JSON.stringify(['impCnt', 'clkCnt', 'salesAmt', 'ccnt']),
-          timeRange: JSON.stringify(w), timeIncrement: '1',
+          id, fields: JSON.stringify(['impCnt', 'clkCnt', 'salesAmt', 'ccnt']), timeRange: JSON.stringify(w), timeIncrement: '1',
         })
-        out.push(...(r?.data ?? []))
+        out.push(...(r?.data ?? []).map(x => ({ ...x, id })))
       }
       return out
     },
@@ -107,6 +106,8 @@ export function naverClient(apiKey: string, secret: string, customer: string) {
       return Math.round(sum)
     },
     pause: (id: string) => call('PUT', `/ncc/campaigns/${id}`, { fields: 'userLock' }, { nccCampaignId: id, userLock: true }),
+    /** 다시 켜기: 승인된 집행안이 하루 한도로 멈춘 것만 (trial.ts) */
+    resume: (id: string) => call('PUT', `/ncc/campaigns/${id}`, { fields: 'userLock' }, { nccCampaignId: id, userLock: false }),
     setBudget: (id: string, budget: number) => call('PUT', `/ncc/campaigns/${id}`, { fields: 'budget' }, { nccCampaignId: id, dailyBudget: budget, useDailyBudget: true }),
   }
 }

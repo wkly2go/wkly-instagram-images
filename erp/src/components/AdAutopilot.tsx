@@ -13,6 +13,7 @@ import { ruleScorecard } from '../lib/adScorecard'
 import { Link } from '../lib/router'
 import { ask } from './Ask'
 import { ReportBody } from './Reports'
+import { GoogleAdsGuard } from './GoogleAdsGuard'
 import { Button, SectionHead } from './ui'
 import './AdAutopilot.css'
 
@@ -203,6 +204,8 @@ export function AdAutopilot() {
         </form>
       </section>
 
+      <GoogleAdsGuard />
+
       {/* 캠페인 · 기록 */}
       {camps.data.length > 0 && (
         <section className="ap-sec">
@@ -225,7 +228,7 @@ function ActionCard({ a, busy, canRun, killed, onDecide }: { a: AutopilotAction;
   return (
     <li className={`ap-card k-${a.kind} s-${a.status}`}>
       <div className="ap-card-top">
-        {a.platform === 'naver' && <span className="ap-plat">네이버</span>}
+        {(a.platform === 'naver' || a.platform === 'google') && <span className="ap-plat">{a.platform === 'naver' ? '네이버' : '구글'}</span>}
         <span className="ap-kind">{a.ad_id ? '소재 ' : ''}{KIND_LABEL[a.kind]}</span>
         <b className="ap-camp">{a.campaign_name}{a.ad_name && <span className="ap-ad"> › {a.ad_name}</span>}</b>
         {a.kind !== 'pause' && <span className="ap-budget">{won(a.from_budget)} → {won(a.to_budget)}</span>}

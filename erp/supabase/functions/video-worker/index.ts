@@ -11,7 +11,7 @@
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4'
 import { checkClips, checkSnaps, clipLine, creditOpen, DAILY_PLAN_LIMIT, ITEM_MAX_TOKENS, parsePlan, parsePoints, PLAN_MAX_TOKENS, PLAN_MODEL, planRequest, POINT_MAX_TOKENS, POINT_SYSTEM, snapLine } from './plan.ts'
-import { checkResearch, fillPlan, ITEM_SYSTEM, parseRings, parseSpans, readSpaces, REEL_SYSTEM, RESEARCH_MAX_TOKENS, RESEARCH_SEARCHES, RESEARCH_SYSTEM, researchRequest, researchText, RING_SYSTEM, SPACES_URL, stepless, syllableBudget, type Found, type Research, type Space } from './reel.ts'
+import { checkResearch, fillPlan, ITEM_SYSTEM, parseRings, parseSpans, readSpaces, reelSystem, RESEARCH_MAX_TOKENS, RESEARCH_SEARCHES, RESEARCH_SYSTEM, researchRequest, researchText, RING_SYSTEM, SPACES_URL, stepless, syllableBudget, weakOpen, type Found, type Research, type Space } from './reel.ts'
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
@@ -133,7 +133,7 @@ async function makeSpans(admin: SupabaseClient, jobId: string, rawClips: unknown
 }
 
 /** 지시서를 못 만들면 plan null + 이유 — 맥은 영상을 만들지 않고 그 이유로 실패를 알린다. again: 한 번 더 물어볼 만한 때 */
-async function makePlan(admin: SupabaseClient, jobId: string, body: { clips?: unknown; research?: unknown; form?: string; fix?: string }): Promise<Response> {
+async function makePlan(admin: SupabaseClient, jobId: string, body: { clips?: unknown; research?: unknown; form?: string; fix?: string; hook?: boolean }): Promise<Response> {
   if (body.form !== 'two') return json({ plan: null, reason: '영상 만드는 맥의 프로그램이 예전 버전입니다. 새 버전으로 바꾼 뒤 다시 요청해 주세요.' })
   const clips = checkClips(body.clips)
   if (typeof clips === 'string') return json({ error: clips }, 400)
@@ -149,6 +149,9 @@ async function makePlan(admin: SupabaseClient, jobId: string, body: { clips?: un
     if (p?.blocks) parentPlan = { form: p.form, title: p.title, place: p.place, blocks: p.blocks.map(({ role, label, about, card, say, shots }) => ({ role, label, about, card, say, shots })), clips: p.clips }
   }
   const research = (body.research ?? null) as Research | null, today = seoulDay()
+  // 첫 3초 규칙: 설정이 켜져 있고, 맥의 프로그램이 이 모양을 그릴 줄 알 때만
+  const { data: rule } = body.hook ? await admin.from('app_settings').select('value').eq('key', 'reel_hook').maybeSingle() : { data: null }
+  const hook = (rule?.value as { on?: boolean } | null)?.on === true
 
   const content: Content = []
   clips.forEach((c, i) => {
@@ -158,12 +161,13 @@ async function makePlan(admin: SupabaseClient, jobId: string, body: { clips?: un
   content.push({ type: 'text', text: `${planRequest({ ...job, parent_plan: parentPlan })}\n목표 글자 수: 모든 say 를 더해 ${syllableBudget(job.target_seconds)}자 이하${researchText(research, today)}${body.fix ? `\n\n앞서 쓴 지시서의 문제: ${String(body.fix).slice(0, 300)} 이 문제를 고쳐 다시 쓴다.` : ''}` })
 
   try {
-    const { text, end } = await ask(admin, 'video-plan', REEL_SYSTEM, PLAN_MAX_TOKENS, content)
+    const { text, end } = await ask(admin, 'video-plan', reelSystem(hook), PLAN_MAX_TOKENS, content)
     const raw = parsePlan(text)
     if (raw) {
       const { plan, why } = fillPlan(raw, research, `${job.title} ${job.instructions ?? ''} ${JSON.stringify((parentPlan as { blocks?: unknown } | undefined)?.blocks ?? '')}`, today)
-      // 그림이 빠진 것은 한 번만 다시 묻는다 (또 빠져도 만들기를 멈추지 않는다)
-      const bare = why || body.fix ? '' : stepless(plan)
+      if (hook) plan.hook = 1
+      // 그림이나 첫 답이 빠진 것은 한 번만 다시 묻는다 (또 빠져도 만들기를 멈추지 않는다)
+      const bare = why || body.fix ? '' : stepless(plan) || (hook ? weakOpen(plan) : '')
       if (bare) return json({ plan: null, again: true, fix: bare, reason: bare })
       return why ? json({ plan: null, again: true, fix: why, reason: `AI 가 쓴 멘트에서 확인할 수 없는 내용을 뺄 수 없었습니다: ${why}` }) : json({ plan, model: PLAN_MODEL })
     }
@@ -185,7 +189,7 @@ async function dropOld(admin: SupabaseClient) {
 Deno.serve(async (req: Request) => {
   if (req.method !== 'POST') return json({ error: 'POST 만 받습니다.' }, 405)
   if (Number(req.headers.get('content-length') ?? 0) > 12_000_000) return json({ error: '요청이 너무 큽니다.' }, 413)
-  let body: { token?: string; job_id?: string; action?: string; clips?: unknown; snaps?: unknown; photos?: unknown; research?: unknown; form?: string; fix?: string }
+  let body: { token?: string; job_id?: string; action?: string; clips?: unknown; snaps?: unknown; photos?: unknown; research?: unknown; form?: string; fix?: string; hook?: boolean }
   try { body = await req.json() } catch { return json({ error: '요청 형식이 맞지 않습니다.' }, 400) }
   const token = String(body.token ?? '')
   const jobId = String(body.job_id ?? '')

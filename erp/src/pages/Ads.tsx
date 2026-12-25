@@ -2,11 +2,12 @@ import { AdTeamPlan } from '../components/AdTeamPlan'
 import { AdAutopilot } from '../components/AdAutopilot'
 import { MarketingFlow } from '../components/MarketingFlow'
 import { AdCompetitors } from '../components/AdCompetitors'
+import { PostBoard } from '../components/PostBoard'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowRight, BarChart3, BookOpen, ChevronDown, ExternalLink, Images, Loader2, Megaphone, RefreshCw, Search, TriangleAlert } from 'lucide-react'
+import { ArrowRight, BarChart3, BookOpen, ChevronDown, ExternalLink, Images, LayoutDashboard, Loader2, Megaphone, Pencil, RefreshCw, Search, TriangleAlert } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
 import { addDays, dateTimeLabel, manwon, shortDate, todayKey } from '../lib/date'
-import { useRouter, withQuery } from '../lib/router'
+import { Link, useRouter, withQuery } from '../lib/router'
 import { AD_PLATFORMS, type AdCampaign, type AdCreative, type AdDaily, type AdPlatform, type AdReport, type AdReportKind, type SeoCheck } from '../lib/types'
 import { Shell } from '../components/Shell'
 import { Badge, Chip, Empty, Linkify, SectionHead } from '../components/ui'
@@ -25,29 +26,29 @@ const num = (n: number) => Math.round(n).toLocaleString('ko-KR')
 const pct = (a: number, b: number) => (b ? `${((a / b) * 100).toFixed(2)}%` : '–')
 const shortNum = (n: number) => (n >= 10000 ? `${(n / 10000).toFixed(n >= 100000 ? 0 : 1)}만` : num(n))
 
-type Tab = 'summary' | 'studio' | 'platform' | 'charts' | 'daily-table' | 'creatives' | 'competitors' | 'overseas' | 'daily' | 'seo' | 'team' | 'autopilot' | 'flow'
+type Tab = 'posts' | 'summary' | 'studio' | 'platform' | 'charts' | 'daily-table' | 'creatives' | 'competitors' | 'overseas' | 'daily' | 'seo' | 'team' | 'autopilot' | 'flow'
+// 네 묶음으로 단순하게 (2026-12-25 대표 '쉽게 사용할 수 있도록 단순화 시켜') — 탭 열쇠는 예전 링크와 알림이 쓰니 바꾸지 말 것
 const TABS: [Tab, string][] = [
-  ['flow', '자동화 흐름'],
-  ['summary', '대시보드'],
-  ['studio', '캠페인 준비'],
-  ['platform', '매체별 성과'],
-  ['charts', '추이 그래프'],
+  ['posts', '대시보드'],
+  ['summary', '광고 요약'],
+  ['platform', '매체별'],
+  ['charts', '추이'],
   ['daily-table', '일별 수치'],
-  ['creatives', '우리 소재'],
-  ['competitors', '경쟁사 분석'],
-  ['overseas', '해외 사례'],
   ['daily', '일일 보고'],
-  ['seo', '검색 노출 (SEO · AEO · GEO)'],
+  ['studio', '캠페인 준비'],
+  ['creatives', '우리 소재'],
   ['autopilot', '자동 운영'],
-  ['team', '광고 운영팀'],
+  ['team', '운영팀 결재'],
+  ['seo', '검색 노출'],
+  ['competitors', '경쟁사'],
+  ['overseas', '해외 사례'],
+  ['flow', '자동화 흐름'],
 ]
-const GROUPS = [
-  { label: '자동화 흐름', icon: Images, tabs: ['flow'] as Tab[], description: '자동화 흐름을 확인하세요. 글, 인터뷰 기사, 캐러셀, 릴스는 콘텐츠 제작실에서 만듭니다.' },
-  { label: '캠페인 준비', icon: Megaphone, tabs: ['studio'] as Tab[], description: '기획부터 소재 준비, 집행 전 확인까지 순서대로 진행하세요.' },
-  { label: '소재 관리', icon: Images, tabs: ['creatives'] as Tab[], description: '등록된 광고 소재와 성과를 확인하세요. 새 문구와 이미지는 캠페인 준비에서 관리합니다.' },
-  { label: '성과·보고서', icon: BarChart3, tabs: ['summary', 'platform', 'charts', 'daily-table', 'daily'] as Tab[], description: '대시보드에서 광고 현황을 확인하고, 매체별 성과·추이·일일 보고를 살펴보세요.' },
-  { label: '리서치·검색', icon: Search, tabs: ['competitors', 'overseas', 'seo'] as Tab[], description: '경쟁사·해외 광고 사례와 검색·AI 답변의 브랜드 노출을 확인하세요.' },
-  { label: '광고 운영팀', icon: Megaphone, tabs: ['autopilot', 'team'] as Tab[], description: '자동 운영: 매일 아침 메타 광고 수치를 받아 규칙으로 판단하고, 정한 한도 안에서 캠페인을 멈추거나 예산을 조정합니다. 광고 운영팀: 기획 · 소재 · 영상 결재.' },
+const GROUPS: { label: string; icon: typeof Images; tabs: Tab[] }[] = [
+  { label: '대시보드', icon: LayoutDashboard, tabs: ['posts'] },
+  { label: '광고 성과', icon: BarChart3, tabs: ['summary', 'platform', 'charts', 'daily-table', 'daily'] },
+  { label: '광고 준비', icon: Megaphone, tabs: ['studio', 'creatives', 'autopilot', 'team'] },
+  { label: '리서치', icon: Search, tabs: ['seo', 'competitors', 'overseas', 'flow'] },
 ]
 const NUMBER_TABS: Tab[] = ['summary', 'platform', 'charts', 'daily-table']
 type Period = ReturnType<typeof adPeriod>
@@ -77,14 +78,15 @@ const metricOf = (a: Agg, k: MetricKey): number | null =>
 export default function Ads() {
   const { query, path, navigate } = useRouter()
   const workspaceRef = useRef<HTMLDivElement>(null)
-  const tab = (TABS.some(([k]) => k === query.get('tab')) ? query.get('tab') : 'summary') as Tab
+  // 기간 · 매체만 적힌 예전 링크는 광고 성과로
+  const tab = (TABS.some(([k]) => k === query.get('tab')) ? query.get('tab') : query.get('period') || query.get('platform') ? 'summary' : 'posts') as Tab
   // 콘텐츠 · 영상 편집 · 인터뷰 피드는 콘텐츠 제작실로 옮김 (2026-12-22) — 예전 알림과 링크는 그 자리로
   const moved = query.get('tab') === 'content' ? 'text' : query.get('tab') === 'video' ? 'video' : query.get('tab') === 'interview' ? 'interview' : null
   const item = query.get('item')
   useEffect(() => { if (moved) navigate(`/review?m=${moved}${item ? `&item=${encodeURIComponent(item)}` : ''}`, { replace: true }) }, [moved, item, navigate])
   const setTab = (t: Tab) => {
     if (t === tab) return
-    navigate(withQuery(path, query, { tab: t === 'summary' ? null : t, id: null }))
+    navigate(withQuery(path, query, { tab: t === 'posts' && !query.get('period') && !query.get('platform') ? null : t, id: null }))
   }
   const group = GROUPS.find(g => g.tabs.includes(tab))!
   const range = parseAdRange(query.get('period'))
@@ -97,12 +99,12 @@ export default function Ads() {
   }, [tab])
   return (
     <Shell active="ads">
-      <div className={`ads-workspace${tab === 'studio' ? ' is-preparing' : ''}`} ref={workspaceRef}>
+      <div className={`ads-workspace${tab === 'studio' ? ' is-preparing' : tab === 'posts' ? ' is-board' : ''}`} ref={workspaceRef}>
         <header className="ads-heading">
-          <div><span className="ads-eyebrow">MARKETING WORKSPACE</span><h1>광고·콘텐츠 통합 관리</h1><p>인스타그램 광고와 블로그·유튜브 콘텐츠를 한곳에서 관리합니다.</p></div>
+          <h1>광고·콘텐츠</h1>
           <div className="ads-heading-actions">
-            <a className="btn" href="/manual/growth.html#ads" target="_blank" rel="noreferrer"><BookOpen size={16} /> 통합 메뉴 사용설명</a>
-            {tab !== 'studio' && <button type="button" className="btn primary ads-prepare-btn" onClick={() => setTab('studio')}><Megaphone size={16} /> 캠페인 준비하기 <ArrowRight size={15} /></button>}
+            <a className="btn" href="/manual/growth.html#ads" target="_blank" rel="noreferrer"><BookOpen size={16} /> 사용설명</a>
+            <Link className="btn" to="/review"><Pencil size={16} /> 콘텐츠 만들기</Link>
           </div>
         </header>
         <nav className="ads-nav" aria-label="광고 업무">
@@ -112,8 +114,7 @@ export default function Ads() {
           {group.tabs.map(t => <button key={t} type="button" aria-current={tab === t ? 'page' : undefined} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>{TABS.find(([key]) => key === t)![1]}</button>)}
         </nav>}
         <section className="ads-content" aria-label={TABS.find(([key]) => key === tab)![1]}>
-          <p className="ads-help">{group.description}</p>
-          {tab === 'autopilot' ? <AdAutopilot /> : tab === 'flow' ? <MarketingFlow /> : tab === 'team' ? <AdTeamPlan /> : tab === 'studio' ? <MarketingDesk key={query.get('id')??'default'} initialCampaignId={query.get('id')??undefined} /> : NUMBER_TABS.includes(tab) ? <NumbersWorkspace tab={tab} range={range} platform={platform} period={period} setRange={setRange} setPlatform={setPlatform} goTab={setTab} />
+          {tab === 'posts' ? <PostBoard /> : tab === 'autopilot' ? <AdAutopilot /> : tab === 'flow' ? <MarketingFlow /> : tab === 'team' ? <AdTeamPlan /> : tab === 'studio' ? <MarketingDesk key={query.get('id')??'default'} initialCampaignId={query.get('id')??undefined} /> : NUMBER_TABS.includes(tab) ? <NumbersWorkspace tab={tab} range={range} platform={platform} period={period} setRange={setRange} setPlatform={setPlatform} goTab={setTab} />
             : tab === 'creatives' ? <CreativeWorkspace period={period} />
             : tab === 'seo' ? <SearchWorkspace />
             : <>{tab === 'competitors' && <AdCompetitors />}<ReportWorkspace key={tab} kind={tab === 'competitors' ? '경쟁사 분석' : tab === 'overseas' ? '해외 사례' : '일일 보고'} /></>}

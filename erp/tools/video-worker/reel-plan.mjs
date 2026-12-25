@@ -5,6 +5,9 @@
 //  멘트는 처음부터 끝까지 존댓말 (2026-12-23 대표 '멘트를 존댓말로')
 //  표지(cover)는 '왓츠 아이템' 한 가지 모양 (reel/cover.py)
 //  위는 예전 모양(form 이 없는 것)의 규칙이다. 2026-12-24 대표 '2안만 사용해' 부터 새 릴스는 모두 form 'two' — 질문으로 열고, 정해진 인사 · 포인터가 없고, 59초 안 (맨 아래 cleanTwo · reel/two.py)
+//  blocks[].top: 그 장면의 위쪽 제목 두 줄 (2026-12-25 대표 '고정하지말고 카피문구를 다양하게'). 없으면 첫 제목(title · place)이 이어진다
+//  bar: 위쪽 제목의 바탕 'light'(흰 · 노란 바탕에 검은 글씨 · 색은 two.py BARS 와 reelTwo.ts LIGHT). 없는 예전 지시서는 검정 바탕 그대로 (2026-12-25 대표 '검정바탕말고 다른 방법을 사용해')
+//  hook: 첫 3초 규칙으로 쓴 지시서 (2026-12-25 · 서버 reel.ts HOOK_SWAPS). 첫 컷이 2.5초이고 첫 답 뒤에 로고가 나오며 큰 물음표가 없다. 없는 지시서는 예전 그대로
 //  form 'two' 의 덧붙는 칸: blocks[].about 이름 옆 설명 · source 출처 · card 움직이는 그림 / cover.style · more · covers 고를 수 있는 커버들 (reel/hooks.py)
 
 import { readFileSync } from 'node:fs'
@@ -119,7 +122,7 @@ export function tidy(plan, clips) {
     const p = b.point, put = drop({ note: spot(b.put?.note), sub: spot(b.put?.sub) })
     const texts = (Array.isArray(b.texts) ? b.texts : []).map(t => ({ ...spot({ x: t?.x, y: t?.y, k: t?.k }), s: line(t?.s, 40) })).filter(t => t.s).slice(0, 3)
     return drop({
-      about: brief(b.about, 18) || undefined, source: line(b.source, 40) || undefined, card: cleanCard(b.card),
+      top: b.role === 'open' ? undefined : cleanTop(b.top), about: brief(b.about, 18) || undefined, source: line(b.source, 40) || undefined, card: cleanCard(b.card),
       asked: b.asked === true ? true : undefined, role: b.role, label: brief(b.label, b.role === 'brand' ? 18 : 14), say: line(b.say, 90), read: line(b.read, 160) || readAloud(line(b.say, 90)), facts: b.role === 'close' ? cleanFacts(b.facts) : [], shots,
       take: within(b.take, 0, 99, 0) || undefined, hold: b.hold ? true : undefined, quiet: b.quiet ? true : undefined, nopoint: b.nopoint ? true : undefined,
       put: Object.keys(put).length ? put : undefined, texts: texts.length ? texts : undefined, heard: b.heard,
@@ -186,7 +189,7 @@ export function toRender(plan, clips, voices, { cover_frame, keep } = {}) {
   return {
     place: plan.place, title: plan.title, look: plan.look ?? {}, clips: clips.map(c => c.file),
     voice: plan.blocks.map((_, i) => voices?.[i] ?? null), voice_ready: false, outro: !!plan.outro,
-    ...(plan.form === 'two' ? { form: 'two', cover_frame, keep } : {}),
+    ...(plan.form === 'two' ? { form: 'two', hook: plan.hook, bar: plan.bar, cover_frame, keep } : {}),
     blocks: plan.blocks.map(b => ({ ...b, shots: b.shots.map(s => ({ ...s, clip: s.clip - 1 })) })),
   }
 }
@@ -235,6 +238,9 @@ export function cleanCard(c) {
   if (c?.kind === 'when' && DAY.test(c.until ?? '')) return drop({ kind: 'when', open: DAY.test(c.open ?? '') ? c.open : undefined, until: c.until, hours: t(c.hours, 24), book: t(c.book, 16) })
   return undefined
 }
+
+/** 장면의 위쪽 제목 두 줄. 둘 다 비면 undefined */
+export const cleanTop = v => { const rows = (Array.isArray(v) ? v : []).slice(0, 2).map(s => brief(s, 18)); return rows.some(Boolean) ? [rows[0] ?? '', rows[1] ?? ''] : undefined }
 
 export const syllables = say => line(say, 200).replace(/[^0-9A-Za-z가-힣]/g, '').length
 /** 59초에 들어가는 글자 수 (말하는 빠르기 6.2 · 로고와 쉬는 시간 4초) */
@@ -379,7 +385,7 @@ export function cleanTwo(raw, clips) {
     if (!say || !shots.length) continue
     if (!(b.role in ORDER)) return null
     const middle = b.role === 'brand' || b.role === 'space', card = middle ? cleanCard(b.card) : undefined
-    blocks.push(drop({ role: b.role, label: middle && !card ? brief(b.label, 14) : '', about: middle && !card ? brief(b.about, 18) || undefined : undefined, card, source: line(b.source, 40) || undefined, asked: b.role === 'space' && !card && b.asked === true ? true : undefined, say, read: line(b.read, 160) || readAloud(say), facts: [], shots }))
+    blocks.push(drop({ role: b.role, top: b.role === 'open' ? undefined : cleanTop(b.top), label: middle && !card ? brief(b.label, 14) : '', about: middle && !card ? brief(b.about, 18) || undefined : undefined, card, source: line(b.source, 40) || undefined, asked: b.role === 'space' && !card && b.asked === true ? true : undefined, say, read: line(b.read, 160) || readAloud(say), facts: [], shots }))
     if (blocks.length >= 14) break
   }
   // 날짜 카드는 마지막 질문 바로 앞으로
@@ -393,7 +399,9 @@ export function cleanTwo(raw, clips) {
     blocks.splice(at, 1)
   }
   if (!title || !place || count('open') !== 1 || count('brand') !== 1 || !count('space') || count('close') !== 1) return null
+  const lead = blocks[0].shots[0], hook = raw.hook ? 1 : undefined
+  if (hook && blocks[0].shots.length > 1) { lead.seconds = Math.min(2.5, clips[lead.clip - 1].duration); lead.start = Number(Math.min(lead.start, clips[lead.clip - 1].duration - lead.seconds).toFixed(2)) }
   const { photos, covers } = cleanCovers(raw.cover, clips, blocks[0].shots[0], title)
   if (!covers.length) return null
-  return { form: 'two', by: 'claude', title, place, note: line(raw.note, 300), voice: raw.voice !== false, cover: covers[0], covers, cover_photos: photos, sources: (Array.isArray(raw.sources) ? raw.sources : []).slice(0, 4), partner: raw.partner ?? null, outro: true, blocks }
+  return { form: 'two', ...(hook ? { hook } : {}), bar: 'light', by: 'claude', title, place, note: line(raw.note, 300), voice: raw.voice !== false, cover: covers[0], covers, cover_photos: photos, sources: (Array.isArray(raw.sources) ? raw.sources : []).slice(0, 4), partner: raw.partner ?? null, outro: true, blocks }
 }

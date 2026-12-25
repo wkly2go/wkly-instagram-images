@@ -30,7 +30,7 @@ export interface AutopilotAction {
   status: '제안' | '실행' | '거절' | '실패' | '만료'; auto: boolean; decided_at: string | null; executed_at: string | null; result: string | null
   /** 소재 멈춤이면 그 소재 */
   ad_id?: string | null; ad_name?: string | null
-  platform?: 'meta' | 'naver'
+  platform?: 'meta' | 'naver' | 'google'
   /** 실행 7일 뒤 효과 */
   effect?: '좋아짐' | '나빠짐' | '비슷' | null; effect_note?: string | null
 }
@@ -61,6 +61,8 @@ export interface AdAutopilotApi {
   autopilotCheck(): Promise<{ name: string; currency: string; status: number | null; timezone: string }>
   setNaverAdsKeys(key: string, secret: string): Promise<void>
   autopilotCheckNaver(): Promise<{ campaigns: number; active: number }>
+  /** 구글 애즈에 붙여 넣을 스크립트 — 부를 때마다 열쇠를 새로 만듦 */
+  googleGuardScript(): Promise<string>
   autopilotRun(): Promise<{ skipped?: string; proposals?: number; saved_rows?: number; campaigns?: number }>
   autopilotDecide(id: string, approve: boolean): Promise<{ ok: boolean; status: string; result?: string }>
   metaDraft(campaignId: string): Promise<MetaDraft | null>
@@ -71,7 +73,7 @@ export interface AdAutopilotApi {
 
 export const MODE_LABEL: Record<AutopilotMode, string> = { off: '끔', suggest: '제안만', approve: '승인 뒤 실행', auto: '자동 실행' }
 export const MODE_HELP: Record<AutopilotMode, string> = {
-  off: '매일 아침 받기 · 판단을 하지 않습니다.',
+  off: '매일 아침 광고 수치만 받고, 판단과 실행은 하지 않습니다.',
   suggest: '매일 아침 수치를 받아 판단하고 제안만 남깁니다. 메타는 바꾸지 않습니다.',
   approve: '제안을 대표가 승인하면 그 자리에서 메타에 반영합니다.',
   auto: '멈춤과 예산 줄이기는 바로 반영하고 결과를 알립니다. 예산 늘리기는 대표가 승인해야 반영합니다.',
@@ -118,6 +120,11 @@ export function createSupabaseAdAutopilotApi(sb: SupabaseClient): AdAutopilotApi
     async autopilotCheck() { return await call('check') },
     async setNaverAdsKeys(key, secret) { await rpc('ad_naver_keys_set', { p_key: key, p_secret: secret }) },
     async autopilotCheckNaver() { return await call('check_naver') },
+    async googleGuardScript() {
+      const src = (await import('./googleAdsGuard.js?raw')).default
+      const key = await rpc<string>('ad_google_key_new')
+      return src.replace('__URL__', `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ad-autopilot`).replace('__KEY__', key)
+    },
     async autopilotRun() { return await call('run') },
     async autopilotDecide(id, approve) { return await call('decide', { id, approve }) },
     async metaDraft(campaignId) {
@@ -153,6 +160,7 @@ export function createDemoAdAutopilotApi(): AdAutopilotApi {
     async autopilotCheck() { throw new ApiError('체험 모드에서는 계정을 확인할 수 없습니다.') },
     async setNaverAdsKeys() { throw new ApiError('체험 모드에서는 열쇠를 넣을 수 없습니다.') },
     async autopilotCheckNaver() { throw new ApiError('체험 모드에서는 계정을 확인할 수 없습니다.') },
+    async googleGuardScript() { throw new ApiError('체험 모드에서는 스크립트를 만들 수 없습니다.') },
     async autopilotRun() { throw new ApiError('체험 모드에서는 수치를 받을 수 없습니다.') },
     async autopilotDecide(id, approve) { const a = sample.find(x => x.id === id); if (a) a.status = approve ? '실행' : '거절'; return { ok: true, status: approve ? '실행' : '거절' } },
     async metaDraft(campaignId) { return drafts.get(campaignId) ?? null },
