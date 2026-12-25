@@ -4,7 +4,7 @@
 //  초안을 표에 넣는 데까지만 한다. 매체에 올리거나 광고를 켜거나 예산을 바꾸는 호출을 넣지 말 것
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
-import { again, collect, freshFirst, lacking, MAX_TOKENS, MODEL, nextMonday, request, resultLines, sumUp, SYSTEM, TOOL, type Daily, type Idea, type Item, type WeekPhoto } from './week.ts'
+import { again, call, collect, freshFirst, lacking, MODEL, nextMonday, request, resultLines, sumUp, type Daily, type Idea, type Item, type WeekPhoto } from './week.ts'
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
@@ -15,7 +15,10 @@ declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void }
 /** 화면에 그대로 보여도 되는 말 */
 class Told extends Error {}
 const said = (e: unknown) => (e instanceof Told ? e.message : '처리하지 못했습니다. 잠시 뒤 다시 해 주세요.')
-const log = (e: unknown) => { if (!(e instanceof Told)) console.error('ad-creative-week', e instanceof Error ? e.name : 'error') }
+const log = (e: unknown) => {
+  if (e instanceof Anthropic.APIError) console.error('ad-creative-week', 'AI', e.status, e.message.slice(0, 200))
+  else if (!(e instanceof Told)) console.error('ad-creative-week', e instanceof Error ? e.name : 'error')
+}
 async function rpc<T>(name: string, args?: Record<string, unknown>): Promise<T> {
   const { data, error } = await sb.rpc(name, args)
   if (error) throw new Told(error.message)
@@ -44,10 +47,10 @@ async function compose(week: string): Promise<{ items: Item[]; usd: number }> {
   const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') })
   let items: Item[] = [], usd = 0, content = ask
   for (let i = 0; i < TRIES; i++) {
-    const res = await client.messages.create({ model: MODEL, max_tokens: MAX_TOKENS, system: SYSTEM, tools: [TOOL as never], tool_choice: { type: 'tool', name: TOOL.name }, messages: [{ role: 'user', content }] })
+    const res = await client.messages.create(call(content))
     usd += rate.data ? (res.usage.input_tokens * rate.data.input_usd + res.usage.output_tokens * rate.data.output_usd) / 1e6 : 0
     await sb.rpc('ai_usage_record', { p_source: 'ad-creative-week', p_agent: null, p_model: MODEL, p_input: res.usage.input_tokens, p_output: res.usage.output_tokens, p_cache_read: res.usage.cache_read_input_tokens ?? 0, p_cache_write: res.usage.cache_creation_input_tokens ?? 0, p_web: 0 })
-    const out = res.content.find(b => b.type === 'tool_use')?.input as { ads?: Idea[] } | undefined
+    const out = (res.stop_reason === 'tool_use' ? res.content.find(b => b.type === 'tool_use')?.input : undefined) as { ads?: Idea[] } | undefined
     const got = collect(items, Array.isArray(out?.ads) ? out.ads : [], photos, week, past)
     items = got.items
     const need = lacking(items)
