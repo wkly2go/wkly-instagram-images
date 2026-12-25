@@ -24,6 +24,20 @@ test('AI 답을 못 읽거나 빠졌거나 규칙을 어기면 사람에게', ()
   assert.deepEqual(v.map(x => x.status), ['답글 준비', '사람 확인', '넘어감', '사람 확인'])
   assert.deepEqual(verdicts('모르겠어요', list).map(x => x.status), Array(4).fill('사람 확인'))
 })
+test('인스타그램에서 우리 글은 이름 없이 user 로 와도 우리 글로 보고, 누군지 모르는 답글이 있으면 사람에게', () => {
+  const at = new Date(NOW - 3_600_000).toISOString(), later = new Date(NOW - 60_000).toISOString()
+  const read = (reply: object) => readInstagram([{ id: 'm', comments_count: 2, comments: { data: [{ id: 'a', from: { username: 'guest' }, text: '좋아요', timestamp: at, replies: { data: [{ id: 'b', text: '답', timestamp: later, ...reply }] } }] } }], 'us', NOW)
+  assert.deepEqual([read({ user: { id: '1' } }).list, read({ user: { id: '1' } }).answered], [[], ['a']])
+  assert.deepEqual(read({ from: { username: 'us' } }).answered, ['a'])
+  const unknown = read({}).list
+  assert.deepEqual(unknown.map(x => [x.comment_id, x.author, x.followup]), [['a', 'guest', true]])
+  assert.ok(needsPerson(unknown[0]))
+  assert.equal(read({ from: { username: 'friend' } }).list[0].followup, false)
+})
+test('태그만 있는 글은 넘어가고 한마디라도 있으면 본다', () => {
+  assert.ok(skipReason('@theweekly_magazine #서울브루어리 #성수팝업#팝업스토어'))
+  assert.equal(skipReason('@friend 여기 가자 #성수팝업'), null)
+})
 test('숨기는 편이 나은 글은 저절로 숨기지 않고 권하기만', () => {
   assert.deepEqual(verdicts('{"answers":[{"n":1,"act":"hide","reply":"x","reason":"욕설"}]}', [{ post_text: '' }]), [{ status: '숨김 권함', reply: '', reason: '욕설' }])
 })

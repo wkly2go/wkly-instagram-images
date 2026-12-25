@@ -30,13 +30,14 @@ const PERSON: [RegExp, string][] = [
 ]
 /** 사람만 답할 댓글이면 이유. 아니면 null */
 export function needsPerson(c: Pick<Incoming, 'body' | 'followup'>): string | null {
-  if (c.followup) return '우리 답글에 다시 단 글입니다.'
+  if (c.followup) return '이미 답글이 오간 댓글입니다.'
   return PERSON.find(([k]) => k.test(c.body))?.[1] ?? null
 }
 /** 답하지 않을 댓글이면 이유 */
 export function skipReason(body: string): string | null {
   if (/https?:\/\/|www\.|\b[\w-]+\.(com|net|kr|me|ly|gg|shop|link)\b/i.test(body)) return '링크가 든 글이라 답하지 않습니다.'
-  if (!body.replace(/@[\w.가-힣_-]+/g, '').trim()) return '친구만 부른 글입니다.'
+  // 우리가 게시물마다 답글로 다는 해시태그도 여기서 넘어간다(인스타그램이 그 글의 작성자를 비워서 줌)
+  if (!body.replace(/[@#][^\s@#]+/g, '').trim()) return '친구나 해시태그만 적은 글입니다.'
   return null
 }
 
@@ -101,9 +102,11 @@ export function verdicts(text: string, list: Pick<Incoming, 'post_text'>[]): Ver
 }
 
 // ── 매체 답 읽기
-interface IgReply { id: string; text?: string; timestamp: string; username?: string }
+/** 우리가 쓴 글은 username 대신 user 로 온다(메타 문서 IG Comment). 이름이 비어 오기도 한다 */
+interface IgReply { id: string; text?: string; timestamp: string; username?: string; user?: unknown; from?: { username?: string } }
 interface IgMedia { id: string; permalink?: string; caption?: string; comments_count?: number; comments?: { data?: (IgReply & { replies?: { data?: IgReply[] } })[] } }
 export type Read = { list: Incoming[]; /** 우리가 이미 답한 댓글 */ answered: string[] }
+const igName = (x: IgReply) => x.username || x.from?.username || ''
 
 /** 한 묶음(맨 위 댓글과 답글)에서 새로 볼 글과 이미 답한 글. 우리 마지막 답글보다 앞의 것은 답한 것으로 본다 */
 function thread(items: { id: string; author: string; body: string; at: string; own: boolean }[], base: Pick<Incoming, 'platform' | 'thread_id' | 'post_url' | 'post_text'>, now: number): Read {
@@ -120,9 +123,13 @@ function thread(items: { id: string; author: string; body: string; at: string; o
 const join = (all: Read[]): Read => ({ list: all.flatMap(r => r.list), answered: all.flatMap(r => r.answered) })
 
 export function readInstagram(media: IgMedia[], ours: string, now: number): Read & { /** 댓글 수는 있는데 글을 하나도 못 받음 */ blind: boolean } {
-  const got = media.flatMap(m => (m.comments?.data ?? []).map(c => thread(
-    [c, ...(c.replies?.data ?? [])].map(x => ({ id: x.id, author: x.username ?? '', body: x.text ?? '', at: x.timestamp, own: x.username === ours })),
-    { platform: 'instagram', thread_id: c.id, post_url: m.permalink ?? '', post_text: (m.caption ?? '').slice(0, 2200) }, now)))
+  const got = media.flatMap(m => (m.comments?.data ?? []).map(c => {
+    const replies = c.replies?.data ?? [], own = (x: IgReply) => !!x.user || igName(x) === ours
+    const r = thread([c, ...replies].map(x => ({ id: x.id, author: igName(x), body: x.text ?? '', at: x.timestamp, own: own(x) })),
+      { platform: 'instagram', thread_id: c.id, post_url: m.permalink ?? '', post_text: (m.caption ?? '').slice(0, 2200) }, now)
+    // 누가 썼는지 모르는 답글이 있으면 우리가 이미 답했을 수 있다. 저절로 답하지 않고 사람에게
+    return replies.some(x => !own(x) && !igName(x)) ? { ...r, list: r.list.map(x => ({ ...x, followup: true })) } : r
+  }))
   return { ...join(got), blind: media.some(m => (m.comments_count ?? 0) > 0) && !media.some(m => m.comments?.data?.length) }
 }
 

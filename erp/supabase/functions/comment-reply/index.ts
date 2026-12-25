@@ -71,7 +71,7 @@ async function get<T>(platform: Platform, url: string, token: string): Promise<T
 async function instagram(): Promise<Read> {
   const token = await secret('INSTAGRAM_ACCESS_TOKEN')
   if (!token) throw new Told('인스타그램을 아직 연결하지 않았습니다.')
-  const b = await get<{ data?: Parameters<typeof readInstagram>[0] }>('instagram', `${GRAPH}/me/media?limit=30&fields=id,permalink,caption,comments_count,comments.limit(50){id,text,timestamp,username,replies.limit(20){id,text,timestamp,username}}`, token)
+  const b = await get<{ data?: Parameters<typeof readInstagram>[0] }>('instagram', `${GRAPH}/me/media?limit=30&fields=id,permalink,caption,comments_count,comments.limit(50){id,text,timestamp,username,user,from,replies.limit(20){id,text,timestamp,username,user,from}}`, token)
   const got = readInstagram(b.data ?? [], OUR_NAME, Date.now())
   if (got.blind) throw new Told('인스타그램이 댓글 수만 주고 글은 주지 않습니다. 메타 앱이 게시됐는지 확인해야 합니다.')
   return got
