@@ -99,7 +99,7 @@ export default function Ads() {
   }, [tab])
   return (
     <Shell active="ads">
-      <div className={`ads-workspace${tab === 'studio' ? ' is-preparing' : ''}`} ref={workspaceRef}>
+      <div className={`ads-workspace${tab === 'studio' ? ' is-preparing' : tab === 'posts' ? ' is-board' : ''}`} ref={workspaceRef}>
         <header className="ads-heading">
           <h1>광고·콘텐츠</h1>
           <div className="ads-heading-actions">

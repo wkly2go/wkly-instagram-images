@@ -1,5 +1,6 @@
 // 광고·콘텐츠 › 대시보드 (2026-12-25 대표 '게시물 배포 자료를 한곳에서 확인할 수 있도록 만들어' · '한페이지에서 모두 파악 가능하도록 대시보드 형태로 만들어')
-//  위에서부터 광고 집행안 승인 → 매일 보고 → 계정 숫자 → 유입 · 검색 · 광고 → 게시물. 새 숫자도 이 한 페이지에 더하고 화면을 나누지 않는다.
+//  위에서부터 광고 집행안(한 줄) → 매일 보고 → 계정 숫자 → 게시물과 유입 · 검색 · 광고(넓으면 나란히). 새 숫자도 이 한 페이지에 더하고 화면을 나누지 않는다.
+//  대표 '정말 중요한곳에 많은정보와 공간을 배당하고 여백은 최재한 줄여': 승인 칸은 한 줄, 자리는 숫자에 쓴다.
 //  어디에서 올렸든(제작실 · 개발실 · 앱) 한 줄에 한 콘텐츠, 매체마다 조회와 링크. 매체끼리 조회를 더하지 않고, 못 잰 값은 '확인 안 됨'.
 import { useMemo, useState, type ReactNode } from 'react'
 import { ChevronDown, ExternalLink, Megaphone } from 'lucide-react'
@@ -18,7 +19,7 @@ import './PostBoard.css'
 const MEDIA: PostMedia[] = ['instagram', 'youtube', 'tiktok', 'homepage']
 const num = (n: number) => n.toLocaleString('ko-KR', { maximumFractionDigits: 1 })
 const up = (n: number | null) => (n == null ? '' : n === 0 ? '변화 없음' : `${n > 0 ? '+' : '−'}${num(Math.abs(n))}`)
-const PAGE = 20
+const PAGE = 12
 const FACTS: [PerfKey, string][] = [['views', '조회'], ['ad_views', '광고로 나온 조회'], ['reach', '본 사람'], ['likes', '좋아요'], ['comments', '댓글'], ['saves', '저장'], ['shares', '공유'], ['watch', '평균 시청(초)']]
 const ACCOUNT: [PostMedia, string, string][] = [['instagram', 'followers', '인스타그램 팔로워'], ['youtube', 'subscribers', '유튜브 구독자'], ['tiktok', 'followers', '틱톡 팔로워'], ['homepage', 'active_users', '홈페이지 방문자']]
 
@@ -50,9 +51,10 @@ export function PostBoard() {
       <AdPlanCard />
       <DailyReport list={reports.data} />
       {strip.length > 0 && <dl className="pb-strip">{strip.map(s => <div key={s.label}><dt>{s.label}</dt><dd><b>{num(s.value)}</b> <span>{shortDate(s.day)}{s.up != null && ` ${up(s.up)}`}</span></dd></div>)}</dl>}
-      <Insights traffic={traffic.data} trafficError={!!traffic.error && !traffic.loading} ads={ads.data} />
-      <h2 className="pb-h">게시물</h2>
+      <div className="pb-main">
+      <section className="pb-posts" aria-label="게시물">
       <div className="pb-tools">
+        <h2 className="pb-h">게시물</h2>
         <input type="search" value={text} placeholder="게시물 이름" aria-label="게시물 찾기" onChange={e => { setText(e.target.value); reset() }} />
         <select aria-label="올린 기간" value={days ?? ''} onChange={e => { setDays(Number(e.target.value) || null); reset() }}><option value="7">최근 7일</option><option value="30">최근 30일</option><option value="">전체 기간</option></select>
         <select aria-label="매체" value={media ?? ''} onChange={e => { const m = (e.target.value || null) as PostMedia | null; setMedia(m); if (!m) setSort('new'); reset() }}><option value="">모든 매체</option>{MEDIA.map(m => <option key={m} value={m}>{MEDIA_NAME[m]}</option>)}</select>
@@ -69,6 +71,9 @@ export function PostBoard() {
         {shown.length > more && <Button kind="outline" onClick={() => setMore(more + PAGE)}>{shown.length - more}건 더 보기</Button>}
         <p className="pb-sub">숫자는 조회이고, 아래는 앞서 잰 값과의 차이입니다. 매체마다 조회를 세는 방법이 달라 서로 더하지 않습니다.</p>
       </>}
+      </section>
+      <Insights traffic={traffic.data} trafficError={!!traffic.error && !traffic.loading} ads={ads.data} />
+      </div>
     </div>
   )
 }
@@ -119,12 +124,20 @@ function Row({ row, open, onOpen }: { row: BoardRow; open: boolean; onOpen: () =
   return (
     <div className={`pb-item${open ? ' on' : ''}`} role="rowgroup">
       <div className="pb-row" role="row">
-        <span role="cell"><button type="button" className="pb-title" aria-expanded={open} onClick={onOpen}><ChevronDown size={16} aria-hidden="true" /><span><b>{row.title}</b><span className="pb-sub">{row.at && <span>{shortDate(toDateKey(row.at))} {timeLabel(row.at)}</span>} {row.at && <span>{sinceLabel(row.at)}</span>} {!row.review && <span>제작실 밖에서 올림</span>}</span></span></button></span>
+        <span role="cell"><button type="button" className="pb-title" aria-expanded={open} onClick={onOpen}><ChevronDown size={16} aria-hidden="true" /><span><b>{row.title}</b><span className="pb-sub">{row.at && <span>{shortDate(toDateKey(row.at))} {timeLabel(row.at)}</span>} {row.at && <span>{sinceLabel(row.at)}</span>} {!row.review && <span>제작실 밖에서 올림</span>}</span><Reaction row={row} /></span></button></span>
         {MEDIA.map(m => <Cell key={m} row={row} media={m} onOpen={onOpen} />)}
       </div>
       {open && <Details row={row} />}
     </div>
   )
+}
+
+/** 줄을 열지 않아도 보이는 반응: 인스타그램부터 차례로, 값이 있는 첫 매체 하나만 (매체끼리 더하지 않음) */
+function Reaction({ row }: { row: BoardRow }) {
+  const post = MEDIA.flatMap(m => row.posts.filter(p => p.media === m)).find(p => latest(p.perf, 'likes'))
+  if (!post) return null
+  const got = ([['likes', '좋아요'], ['saves', '저장'], ['shares', '공유'], ['watch', '평균 시청(초)']] as [PerfKey, string][]).flatMap(([k, label]) => { const v = latest(post.perf, k); return v ? [`${label} ${num(v.value)}`] : [] })
+  return <span className="pb-sub"><span>{MEDIA_NAME[post.media]}</span>{got.map(g => <span key={g}>{g}</span>)}</span>
 }
 
 function Cell({ row, media, onOpen }: { row: BoardRow; media: PostMedia; onOpen: () => void }) {

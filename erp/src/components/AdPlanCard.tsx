@@ -1,4 +1,5 @@
 // 대시보드 맨 위의 광고 집행안: 대표가 총액과 기간을 보고 승인, 멈추기는 누구나 바로 (2026-12-25)
+//  평소에는 한 줄(대표 '최종 승인칸은 결제만하면 끝나는 것이니깐 크기를 줄여도 좋아'). 나머지는 '내용 보기'와 승인 창에.
 import { useState } from 'react'
 import { CircleStop, ExternalLink } from 'lucide-react'
 import { useAction, useApp, useAsync } from '../lib/app'
@@ -22,22 +23,23 @@ export function AdPlanCard() {
   return (
     <>
       {live.map(p => (
-        <section key={p.id} className="pb-report pb-plan" aria-label="광고 집행안">
-          <header><h2>{p.title}</h2><span className="pb-sub">{p.status === '승인' ? '승인함' : '승인을 기다림'}</span></header>
-          <dl className="pb-facts">
-            <div><dt>총액</dt><dd>{manwon(p.total)} {p.vat && <span className="pb-sub">{p.vat}</span>}</dd></div>
-            <div><dt>기간</dt><dd>{shortDate(p.start_on)} – {shortDate(p.end_on)}</dd></div>
-          </dl>
-          {p.media.length > 0 && <table><thead><tr><th>매체</th><th>금액</th></tr></thead><tbody>{p.media.map(m => <tr key={m.name}><td>{m.name}{m.note && <span className="pb-sub"> {m.note}</span>}</td><td>{manwon(m.amount)}</td></tr>)}</tbody></table>}
-          {p.status === '승인 대기' && <p>총액을 넘기거나 기간을 늘리려면 새로 승인받습니다.</p>}
-          <details><summary>집행 기준 자세히</summary><dl>{([['목표', p.goal], ['한 달 뒤 판단 기준', p.success], ['소재 기준', p.creative_rules], ['자동으로 멈추는 조건', p.stop_rules], ['A/B 시험 순서', p.tests.map((t, i) => `${i + 1}. ${t.name} (${t.days}일)\n${t.what}\n판단: ${t.judge}`).join('\n\n')], ['설명', p.body]] as const).filter(x => x[1]).map(([k, v]) => <div key={k}><dt>{k}</dt><dd className="pre">{v}</dd></div>)}</dl></details>
-          {p.samples.length > 0 && <ul className="pb-links">{p.samples.filter(s => s.url.startsWith('https://')).map(s => <li key={s.url}><a href={s.url} target="_blank" rel="noreferrer"><ExternalLink size={13} aria-hidden="true" /> {s.label || '견본 소재'}</a></li>)}</ul>}
-          <Stamp plan={p} />
-          <div className="pb-btns">
-            {p.status === '승인' ? <Button kind="outline" disabled={busy} onClick={() => run(() => api.adPlanStop(p.id), '자동 집행을 멈췄습니다')}><CircleStop size={16} /> 자동 집행 멈추기</Button>
-              : admin ? <><Button className="primary" disabled={busy} onClick={() => open(p, true)}>승인</Button><Button kind="outline" disabled={busy} onClick={() => open(p, false)}>반려</Button></>
-              : <span className="pb-sub">대표가 승인하면 시작합니다.</span>}
+        <section key={p.id} className="pb-plan" aria-label="광고 집행안">
+          <div className="pb-plan-line">
+            <h2>{p.title}</h2>
+            <span><b>{manwon(p.total)}</b> {p.vat && <span className="pb-sub">{p.vat}</span>}</span>
+            <span>{shortDate(p.start_on)} – {shortDate(p.end_on)}</span>
+            <span className="pb-btns">
+              {p.status === '승인' ? <Button kind="outline" size="sm" disabled={busy} onClick={() => run(() => api.adPlanStop(p.id), '자동 집행을 멈췄습니다')}><CircleStop size={14} /> 자동 집행 멈추기</Button>
+                : admin ? <><Button className="primary" size="sm" disabled={busy} onClick={() => open(p, true)}>승인</Button><Button kind="outline" size="sm" disabled={busy} onClick={() => open(p, false)}>반려</Button></>
+                : <span className="pb-sub">대표 승인을 기다림</span>}
+            </span>
           </div>
+          <details><summary>내용 보기</summary>
+            <Split plan={p} />
+            <dl>{([['목표', p.goal], ['한 달 뒤 판단 기준', p.success], ['소재 기준', p.creative_rules], ['자동으로 멈추는 조건', p.stop_rules], ['A/B 시험 순서', p.tests.map((t, i) => `${i + 1}. ${t.name} (${t.days}일)\n${t.what}\n판단: ${t.judge}`).join('\n\n')], ['설명', p.body]] as const).filter(x => x[1]).map(([k, v]) => <div key={k}><dt>{k}</dt><dd className="pre">{v}</dd></div>)}</dl>
+            {p.samples.length > 0 && <ul className="pb-links">{p.samples.filter(s => s.url.startsWith('https://')).map(s => <li key={s.url}><a href={s.url} target="_blank" rel="noreferrer"><ExternalLink size={13} aria-hidden="true" /> {s.label || '견본 소재'}</a></li>)}</ul>}
+            <Stamp plan={p} />
+          </details>
         </section>
       ))}
       {past.length > 0 && <details className="pb-past"><summary>지난 광고 집행안 {past.length}건</summary><ul>{past.map(p => <li key={p.id}><b>{p.title}</b> <span>{manwon(p.total)}</span> <span>{shortDate(p.start_on)} – {shortDate(p.end_on)}</span> <span>{p.status === '승인' ? '기간 끝남' : p.status}</span><Stamp plan={p} /></li>)}</ul></details>}
@@ -47,6 +49,7 @@ export function AdPlanCard() {
       </>}>
         <p>{ask.plan.title}</p>
         <p>총액 {manwon(ask.plan.total)} {ask.plan.vat} · {shortDate(ask.plan.start_on)} – {shortDate(ask.plan.end_on)}</p>
+        {ask.approve && <Split plan={ask.plan} />}
         {ask.approve && <p>이 총액과 기간 안에서는 광고마다 다시 묻지 않고 자동으로 집행합니다. 총액이나 기간을 늘리려면 다시 승인받습니다.</p>}
         <Field label={ask.approve ? '남길 말 (선택)' : '반려 이유 (선택)'}><textarea rows={3} value={note} maxLength={1000} onChange={e => setNote(e.target.value)} /></Field>
       </Modal>}
@@ -66,6 +69,12 @@ export function AdChanges() {
       <Link to="/ads?tab=autopilot">모두 보기</Link>
     </section>
   )
+}
+
+/** 매체별 금액 */
+function Split({ plan: p }: { plan: AdPlan }) {
+  if (!p.media.length) return null
+  return <ul className="pb-split">{p.media.map(m => <li key={m.name}>{m.name} <b>{manwon(m.amount)}</b>{m.note && <span className="pb-sub"> {m.note}</span>}</li>)}</ul>
 }
 
 /** 누가 언제 정했는지 */
