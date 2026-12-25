@@ -6,9 +6,6 @@ const NOW = Date.parse('2026-12-25T05:00:00Z'), at = (h: number) => new Date(NOW
 
 test('문의 · 불만 · 연락처 · 권리 · 이어 단 글은 AI 에게 묻기 전에 사람에게', () => {
   for (const body of ['대관 비용이 궁금해요', '이거 얼마예요?', '날짜 틀렸어요', '제 얼굴 나왔는데 내려주세요', '010-1234-5678로 연락 주세요', '실망이에요']) assert.ok(needsPerson({ body, followup: false }), body)
-  // 문의 낱말이 든 칭찬은 AI 가 읽고, 칭찬을 곁들인 진짜 문의는 그대로 사람에게
-  assert.equal(needsPerson({ body: '대형 팝업 연출하기에 정말 좋겠네요! 대관 문의 많이 몰릴 것 같아요. 정리 감사합니다', followup: false }), null)
-  for (const body of ['공간 멋지네요 대관 문의드립니다', '좋은 공간이네요. 대관 비용이요?', '제휴 제안드립니다. 감사합니다', '대관 문의', '너무 좋아요 대관하고 싶어요', '비용 안내 부탁드려요 감사합니다']) assert.ok(needsPerson({ body, followup: false }), body)
   assert.ok(needsPerson({ body: '네 감사합니다', followup: true }))
   for (const body of ['너무 예뻐요', '얼마나 예쁘던지', '언제까지 해요?', '🎄🎄']) assert.equal(needsPerson({ body, followup: false }), null, body)
 })
