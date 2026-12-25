@@ -62,12 +62,12 @@ export function timelineTwo(plan: ReelPlan): Timing {
       const lines = row.map(l => l.map(j => times[j][0]).join(' ').replace(/[.,]$/, ''))
       return { s: lines.join('\n'), at: n ? Math.max(at, times[row[0][0]][1] - 1) : at, end: n + 1 < rows.length ? times[rows[n + 1][0][0]][1] - 1 : Math.min(stop, at + lead + said + 4) }
     })
-    const card = cardTime(b.card, times, at, stop), ask = i ? null : times[times.length - 1]?.[1] ?? at
+    const card = cardTime(b.card, times, at, stop), ask = i ? null : plan.hook ? stop : times[times.length - 1]?.[1] ?? at
     const note = b.label && !card && !put.note?.off ? { at: at + 3, end: stop } : null
     for (const c of cuts) if (c.shot.sound) extra.push([c.at, c.shot.sound])
     if (ask != null) sounds.push([stop + 2, 'chime'])
     if (!b.quiet) {
-      if (ask != null) sounds.push([ask, 'title'])
+      if (ask != null && ask < stop) sounds.push([ask, 'title'])
       if (card && ['number', 'turn', 'when', 'steps'].includes(card.card.kind)) sounds.push([Math.max(0, at - 3), 'label'])
       if (note) sounds.push([note.at, 'label'])
       if (card) { for (const m of card.marks ?? [card.first]) sounds.push([m, 'title']); if (card.second < stop && card.card.kind === 'when' && card.card.book) sounds.push([card.second, 'label']) }

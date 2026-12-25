@@ -147,11 +147,31 @@ export const REEL_SYSTEM = `너는 더위클리(팝업스토어 매거진) 릴�
 - grid: 사진 네 칸에서 고르게 하는 질문. lines 두 줄(각 3~8자, 예: '이 중에' / '내 응원봉은?').
 - lens: 돋보기로 한 물건을 들여다보는 질문. photo 는 photos 의 번호, lines 두 줄(각 3~8자, 예: '자세히 보면' / '화면이 아니다?').
 - band: 질문이 아니라 사실을 말하는 두 줄. photo 는 photos 의 번호, lines 두 줄(각 4~10자, 예: '응원봉으로' / '화면을 만들었다').
-- item: What's 표지. name 은 브랜드명(10자 이내, 예: '듀오링고'. 팝업 이름에 브랜드가 없으면 팝업 이름), lines 는 슬로건 한 줄: 요청 글이나 기사에 브랜드가 브랜드명과 함께 쓰는 문구가 있으면 그대로(지어내지 않는다), 없으면 무엇이 재미있는지(8~16자, 예: '듀오링고 세계관이 편의점에!'). 고르지 않으면 이 커버를 쓴다.
+- item: What's 표지. name 은 브랜드명(10자 이내, 예: '듀오링고'. 팝업 이름에 브랜드가 없으면 팝업 이름), lines 는 브랜드명 아래의 짧은 한 줄(8~18자)이다. 영상 첫 문장과 같은 약속을 장소와 얻는 것으로 말한다. 얻는 것은 무료 · 예약이나 대기 방법 · 숫자 · 크기 · 끝나는 날 가운데 자료나 요청 글로 확인된 하나(예: '예약 못 했다면 현장 QR 대기', '잠실에 생긴 런던, 일반 입장 무료'). 무료 · 예약 · 대기는 자료에 적힌 그대로만 쓰고, 조건이 있으면 조건도 쓴다. '안에 뭐가 있을까요?'처럼 어느 팝업에나 붙는 말은 쓰지 않는다. 얻는 것이 확인되지 않으면 브랜드가 브랜드명과 함께 쓰는 문구를 그대로 쓰고(지어내지 않는다), 그것도 없으면 영상에 보이는 가장 재미있는 것을 쓴다. 고르지 않으면 이 커버를 쓴다.
 
 요청한 사람이 목소리를 빼 달라고 하면 voice 를 false 로. note 는 고른 이유 한 줄.
 다른 말 없이 JSON 하나만 출력:
 {"title":"","place":"","voice":true,"blocks":[{"role":"open","label":"","about":"","card":null,"ref":0,"partner":false,"asked":false,"say":"","read":"","shots":[{"clip":1,"start":0.0,"seconds":2,"people":false}]}],"cover":{"photos":[{"clip":1,"start":0.0,"people":false}],"foot":"","ask":{"lines":["",""],"badge":[]},"number":{"value":"","unit":"","lines":["",""]},"grid":{"lines":["",""]},"lens":{"photo":0,"lines":["",""]},"band":{"photo":0,"lines":["",""]},"item":{"name":"","lines":[""]}},"note":""}`
+
+/** 첫 3초 규칙 (2026-12-25): 큰 물건 하나로 열고, 첫 문장에서 장소와 얻는 것을 말하고, 첫 답을 준 뒤에 로고가 나온다.
+ *  켜고 끄는 곳은 app_settings 'reel_hook' 의 on 하나. 켜져 있을 때 새로 쓴 지시서에만 hook 이 붙고, 이미 만든 지시서와 그 복사본은 그대로다.
+ *  제목의 자리나 띄워 두는 시간은 여기서 정하지 않는다 (2026-12-25 대표 '고정할 필요없어') */
+export const HOOK_SWAPS: [string, string][] = [
+  ["질문을 던지고 답을 하나씩 풀어 가는 이야기다.", "첫 5초 안에 첫 답을 주고, 나머지를 하나씩 풀어 가는 이야기다."],
+  ["위에는 두 줄짜리 질문 제목이", "위에는 두 줄짜리 제목이"],
+  ["순서: 질문(open)", "순서: 첫 약속과 첫 답(open)"],
+  ["합쳐서 하나의 질문이나 뜻밖의 사실(각 5~13자, 예: '응원봉 1,200여 개가' / '화면이 됐다고?').", "합쳐서 장소와 보는 사람이 얻는 것(각 5~13자, 예: '여의도 크리스마스' / '예약 못 했다면?')."],
+  ["- open: 한 문장짜리 질문(20~35자, 예: '콘서트장에서 흔드는 응원봉, 이걸로 화면을 만들 수 있을까요?'). 인사 · 자기소개 · 프로그램 이름을 말하지 않는다. 컷 2~3개, 가장 눈에 띄는 장면부터.",
+   "- open: 두 문장(모두 25~42자). 첫 문장(18자 이내)은 장소와 보는 사람이 얻는 것을 바로 말하고, 둘째 문장은 그 답을 바로 준다(예: '여의도 크리스마스, 예약 못 하셨나요? 현장에서 QR 코드로 대기하면 됩니다.'). 얻는 것은 무료 · 예약이나 대기 방법 · 숫자 · 크기 · 끝나는 날 가운데 자료나 요청 글로 확인된 하나이고, 없으면 영상에 보이는 가장 놀라운 것이다(예: '용산에 17m 화면이 생겼습니다. 전부 응원봉으로 만들었고요.'). '안에 뭐가 있을까요?', '여기는 어디일까요?'처럼 답을 미루는 질문을 쓰지 않는다. 인사 · 자기소개 · 프로그램 이름을 말하지 않는다. 컷은 2개. 첫 컷은 큰 물건 하나가 화면 가운데를 채우는 장면으로 2.5초(작은 물건이 흩어진 진열대 · 넓은 전경 · 사람이 많은 장면은 쓰지 않는다), 둘째 컷은 둘째 문장이 말하는 것."],
+]
+export const reelSystem = (hook: boolean) => (hook ? HOOK_SWAPS.reduce((s, [a, b]) => s.replace(a, () => b), REEL_SYSTEM) : REEL_SYSTEM)
+
+/** 첫 3초 규칙에 맞지 않는 첫 멘트. 맞지 않으면 다시 쓰게 할 말 */
+export function weakOpen(plan: Record<string, unknown>): string {
+  const say = String((plan.blocks as { role?: string; say?: string }[]).find(b => b.role === 'open')?.say ?? '').trim()
+  if (/(뭐가|뭐|무엇이|무엇|어디)\s?(가\s?)?(있을까|있나|일까)/.test(say)) return `첫 멘트 '${say.slice(0, 60)}' 이 답을 미루는 질문입니다. 장소와 얻는 것을 바로 말합니다.`
+  return /[?]$/.test(say) || !/[.?]\s/.test(say) ? `첫 멘트 '${say.slice(0, 60)}' 에 첫 답이 없습니다. 둘째 문장에서 바로 답합니다.` : ''
+}
 
 /** 목표 길이에 들어갈 대사의 글자 수. 1초에 6.2자, 로고 · 쉬는 시간 · 끝 화면 4초 */
 export const syllableBudget = (seconds: number) => Math.round((Math.min(59, seconds) - 4) * 6.1)
@@ -184,6 +204,8 @@ export function fillPlan(plan: Record<string, unknown>, r: Research | null, give
   const used = new Set<number>(), seen = new Set<string>(), blocks: Record<string, unknown>[] = []
   const hidden = hiddenNames(r), names = (v: unknown) => { const t = plain(typeof v === 'string' ? v : JSON.stringify(v ?? '')); return hidden.some(w => t.includes(w)) }
   const ended = !!(today && r?.popup.until && r.popup.until < today)
+  // 무료 · 대기처럼 보는 사람이 믿고 찾아올 말은 자료나 요청 글에 있을 때만
+  const source = `${JSON.stringify(r ?? {})} ${given}`, unsure = (s: unknown) => ['무료', '선착순', '대기'].filter(w => new RegExp(`${w}(?![업실])`).test(String(s ?? '')) && !source.includes(w))
   let why = ''
   for (const b of plan.blocks as Record<string, unknown>[]) {
     const article = r?.articles.find(a => a.id === Number(b?.ref)), next: Record<string, unknown> = { ...b }, space = b?.role === 'space'
@@ -196,6 +218,7 @@ export function fillPlan(plan: Record<string, unknown>, r: Research | null, give
     if (/까지만/.test(given) && /[로길]\s*\d/.test(String(next.about ?? ''))) next.about = ''
     const wrong = stray(b?.say)
     if (wrong.length) { if (space) continue; why = `자료에 없는 숫자(${wrong.join(', ')})를 말합니다.` }
+    if (b?.role === 'open' && unsure(b.say).length) why = `자료에 없는 말(${unsure(b.say).join(', ')})을 첫 멘트에서 약속합니다.`
     if (ended && card?.kind === 'when') continue
     if (ended && NOW.test(String(b?.say))) why = `이미 ${r!.popup.until} 에 끝난 팝업인데 지금 갈 수 있는 것처럼 말합니다. 지난 일로 바꿉니다.`
     if (card?.kind === 'news') card = article && article.news !== false && !names(article.title) ? { kind: 'news', press: article.press, date: article.date.replaceAll('-', '.'), head: article.title, mark: article.title.includes(headline(line(card.mark, 60))) ? headline(line(card.mark, 60)) : '', url: article.url } : null
@@ -212,11 +235,14 @@ export function fillPlan(plan: Record<string, unknown>, r: Research | null, give
   }
   if (names([plan.title, plan.place])) why = '제목에 협업 공간이 아닌 곳의 이름이 있습니다. 동네로 바꿉니다.'
   for (const s of [plan.title, plan.place]) if (stray(s).length) why = `제목에 자료에 없는 숫자(${stray(s).join(', ')})가 있습니다.`
+  if (unsure([plan.title, plan.place]).length) why = `제목에 자료에 없는 말(${unsure([plan.title, plan.place]).join(', ')})이 있습니다.`
   const c = (plan.cover ?? {}) as Record<string, Record<string, unknown>>, cover: Record<string, unknown> = { ...c }
   for (const key of ['ask', 'number', 'grid', 'lens', 'band']) if (c[key] && stray(JSON.stringify([c[key].lines, c[key].value])).length) cover[key] = null
   for (const key of ['ask', 'number', 'grid', 'lens', 'band', 'item']) if (names(c[key])) cover[key] = null
   if (names(c.foot)) cover.foot = [r!.popup.name, r!.venue.area].filter(Boolean).join(' · ').slice(0, 24)
   if (c.ask && cover.ask && stray(JSON.stringify(c.ask.badge ?? [])).length) cover.ask = { ...c.ask, badge: [] }
+  // What's 표지는 늘 쓰는 커버라 통째로 빼지 않고, 자료에 없는 숫자나 약속이 든 문구만 비운다
+  if (cover.item && (stray(JSON.stringify(c.item.lines ?? [])).length || unsure(c.item.lines).length)) cover.item = { ...c.item, lines: [] }
   if (stray(c.foot).length) cover.foot = ''
   return { plan: { ...plan, form: 'two', blocks, cover, sources: (r?.articles ?? []).filter(a => used.has(a.id)).map(({ press, title, url, date }) => ({ press, title, url, date })), partner: r?.partner?.name ?? null, ended: ended ? r!.popup.until : null }, why }
 }

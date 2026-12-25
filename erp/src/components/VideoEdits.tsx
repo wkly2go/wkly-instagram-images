@@ -210,7 +210,7 @@ function JobRow({ job, release, reviewer, open, mine, onToggle, onAgain, onRemov
       <div className="ve-job-top"><button type="button" className="ve-job-head" aria-expanded={open} onClick={onToggle}>
         <span className={`ve-status${done ? ' out' : ''}`}>{done ? statusLabel(done) : job.status}</span>
         <b>{job.title}</b>
-        <small>{template} · {job.duration_seconds ? `${job.duration_seconds}초` : `목표 ${secondsLabel(job.target_seconds)}`} · {dateTimeLabel(job.created_at)}{job.status === '완료' && release?.other && ' · 다른 버전 배포완료'}</small>
+        <small>{template}{job.plan?.hook ? ' · 첫 3초 규칙' : ''} · {job.duration_seconds ? `${job.duration_seconds}초` : `목표 ${secondsLabel(job.target_seconds)}`} · {dateTimeLabel(job.created_at)}{job.status === '완료' && release?.other && ' · 다른 버전 배포완료'}</small>
       </button>{now && send('outline')}{onRemove && <button type="button" className="ve-del" aria-label={`${job.title} 드랍`} title="드랍" onClick={onRemove}><Trash2 size={16} /></button>}</div>
       {done && <PostedLinks item={done} onMore={() => navigate(`/review?id=${done.id}`)} />}
       {open && <div className="ve-job-body">

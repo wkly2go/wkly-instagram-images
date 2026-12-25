@@ -107,7 +107,7 @@ async function contactSheet(clip, index, tmp, { from = 0, to = clip.duration, wi
 /** 편집 지시서를 인트라넷 서버 함수에 묻는다 (서버가 Claude Console 로 장면 사진을 봄). 이 맥에서는 AI 를 부르지 않는다 */
 async function askServer(job, clips, sheets, research, fix) {
   const body = {
-    token: TOKEN, job_id: job.id, action: 'plan', form: 'two', research, fix,
+    token: TOKEN, job_id: job.id, action: 'plan', form: 'two', hook: true, research, fix,
     clips: await Promise.all(clips.map(async (c, i) => ({ name: path.basename(c.file), duration: Number(c.duration.toFixed(1)), times: sheets[i].times, image: (await fs.readFile(sheets[i].file)).toString('base64') }))),
   }
   return await post(body, '지시서 요청')
