@@ -64,7 +64,7 @@ export function AdChanges() {
   return (
     <section className="pb-card" aria-label="광고에서 바꾼 것"><h2>광고에서 바꾼 것</h2>
       <ul className="pb-changes">{data.slice(0, 5).map(a => <li key={a.id}><b>{a.ad_name || a.campaign_name}</b> <span className="pb-sub">{shortDate(a.day)} {KIND_LABEL[a.kind]} {a.status}{a.from_budget != null && a.to_budget != null && ` ${manwon(a.from_budget)} → ${manwon(a.to_budget)}`}</span><span>{a.reason}</span></li>)}</ul>
-      <Link to="/ads?tab=autopilot">모두 보기</Link>
+      <Link to="/review?s=ads&tab=autopilot">모두 보기</Link>
     </section>
   )
 }

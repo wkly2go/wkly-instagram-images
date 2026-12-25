@@ -37,7 +37,7 @@ export function ContentAds({ reviews }: { reviews: Review[] }) {
   return (
     <div className={`rv-cols st-ads${id || make ? ' has-pick' : ''}`}>
       <section className="rv-list" aria-label="광고 목록">
-        <Button kind="outline" size="sm" className="st-new" disabled={!ready.length} onClick={() => navigate(`/review?s=ads&new=${ready[0].id}`)}><Plus size={13} /> 광고 준비</Button>
+        <Button kind="outline" size="sm" className="st-new" disabled={!ready.length} onClick={() => navigate(`/review?s=ads&new=${ready[0].id}`)}><Plus size={13} /> 광고 만들기</Button>
         {error ? <p className="rv-sub">{error} <Button kind="outline" size="sm" onClick={reload}>다시 불러오기</Button></p>
           : ads.length ? <ul>{ads.map(a => (
             <li key={a.id}><button type="button" className={`rv-row${a.id === open?.id ? ' on' : ''}`} aria-current={a.id === open?.id || undefined} onClick={() => navigate(`/review?s=ads&ad=${a.id}`)}>
@@ -152,7 +152,7 @@ function AdForm({ ad, from, review, ready, onPick, onDone, onBack }: { ad: Conte
   }
   return (
     <form className="rv-up st-adform" onSubmit={e => { e.preventDefault(); void save(true) }}>
-      <h2>{onBack && <button type="button" className="icon-btn rv-back" onClick={onBack} aria-label="목록으로"><ArrowLeft size={18} /></button>}광고 준비</h2>
+      <h2>{onBack && <button type="button" className="icon-btn rv-back" onClick={onBack} aria-label="목록으로"><ArrowLeft size={18} /></button>}광고 만들기</h2>
       <label>콘텐츠<select className="select" value={review.id} disabled={!onPick} onChange={e => onPick?.(e.target.value)}>{ready.map(r => <option key={r.id} value={r.id}>{r.title}</option>)}</select></label>
       <div className="st-two">
         <label>광고 방식<select className="select" value={d.source} onChange={e => set('source', e.target.value as ContentAdDraft['source'])}><option value="게시물" disabled={!isInstagram(review.posted_url)}>올린 게시물 그대로</option><option value="새 광고">새 광고로 만들기</option></select></label>
