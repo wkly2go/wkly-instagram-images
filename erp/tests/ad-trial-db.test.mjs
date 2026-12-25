@@ -34,17 +34,17 @@ const calls = async () => { const r = (await db.query('select body from net.call
 
 test('집행안 기능이 없거나 승인된 안이 없으면 아무것도 부르지 않음', async () => {
   assert.equal((await as(null, 'select ad_trial_plan() p', 'service_role'))[0].p, null)
-  await db.exec('select private.ad_trial_tick();select private.ad_autopilot_tick()')
+  await db.exec('select private.ad_trial_tick()')
   assert.deepEqual(await calls(), [])
 })
-test('승인된 안이 있으면 한 시간 점검과 아침 판단이 돌고, 끝난 뒤에는 멈출 것이 남은 동안만', async () => {
+test('승인된 안이 있으면 한 시간 점검이 돌고, 끝난 뒤에는 멈출 것이 남은 동안만', async () => {
   await db.exec(`create table ad_plans(id uuid default gen_random_uuid(),total int,start_on date,end_on date,media jsonb);insert into ad_plans(total,start_on,end_on,media)values(2000000,'2026-12-26','2027-01-24','[{"name":"메타","amount":1}]');
     create function private.ad_plan_live()returns setof ad_plans language sql stable as $$select * from public.ad_plans$$;`)
   const p = (await as(null, 'select ad_trial_plan() p', 'service_role'))[0].p
   assert.deepEqual([p.total, p.start_on, p.end_on, p.media[0].name], [2000000, '2026-12-26', '2027-01-24', '메타'])
-  await db.exec('select private.ad_trial_tick();select private.ad_autopilot_tick()')
-  assert.deepEqual(await calls(), ['guard', 'tick'])
-  await db.exec('delete from ad_plans;update ad_trial_state set running=true;select private.ad_trial_tick();select private.ad_autopilot_tick()')
+  await db.exec('select private.ad_trial_tick()')
+  assert.deepEqual(await calls(), ['guard'])
+  await db.exec('delete from ad_plans;update ad_trial_state set running=true;select private.ad_trial_tick()')
   assert.deepEqual(await calls(), ['guard'])
   await db.exec('update ad_trial_state set running=false;select private.ad_trial_tick()')
   assert.deepEqual(await calls(), [])

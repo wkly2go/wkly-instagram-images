@@ -76,26 +76,8 @@ begin
     timeout_milliseconds := 120000
   );
 end $$;
--- 아침 판단: 자동 운영을 꺼 두었어도 승인된 집행안이 있는 동안은 돈다
-create or replace function private.ad_autopilot_tick()
-returns void language plpgsql security definer set search_path = '' as $$
-declare v_key text;
-begin
-  if not exists (
-    select 1 from public.ad_autopilot_settings s where s.id = 1 and (s.mode <> 'off' or public.ad_trial_plan() is not null) and (
-      (s.meta_account_id is not null and exists (select 1 from vault.secrets where name = 'META_ADS_TOKEN'))
-      or (s.naver_customer_id is not null and exists (select 1 from vault.secrets where name = 'NAVER_SEARCHAD_KEY'))))
-  then return; end if;
-  select decrypted_secret into v_key from vault.decrypted_secrets where name = 'GDRIVE_SYNC_KEY';
-  if v_key is null then return; end if;
-  perform net.http_post(
-    url := 'https://hophgcpszenrvchvbkav.supabase.co/functions/v1/ad-autopilot',
-    headers := jsonb_build_object('Content-Type', 'application/json', 'x-sync-key', v_key),
-    body := '{"action":"tick"}'::jsonb,
-    timeout_milliseconds := 120000
-  );
-end $$;
-revoke all on function private.ad_trial_tick(), private.ad_autopilot_tick() from public, anon, authenticated;
+-- 아침 받기 · 판단(ad_autopilot_tick)은 20261225040000 이 이미 꺼져 있어도 돌게 했으므로 여기서 다시 만들지 않는다
+revoke all on function private.ad_trial_tick() from public, anon, authenticated;
 do $$
 begin
   if exists (select 1 from cron.job where jobname = 'ad_trial_guard') then perform cron.unschedule('ad_trial_guard'); end if;

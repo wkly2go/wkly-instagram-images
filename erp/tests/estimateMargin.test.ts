@@ -9,7 +9,7 @@ const cost = (item: string, cost_price: number, vendor_id: string | null, effect
 
 test('줄마다 원가 · 이윤 · 이윤율', () => {
   const r = estimateMargins([line('a', '석고보드 시공', 100, 30000)], [cost('석고보드 시공', 18000, 'v1', '2026-12-01')])
-  assert.deepEqual(r.lines[0], { id: 'a', revenue: 3000000, cost_price: 18000, cost: 1800000, margin: 1200000, rate: 0.4, vendor_id: 'v1' })
+  assert.deepEqual(r.lines[0], { id: 'a', revenue: 3000000, cost_price: 18000, cost: 1800000, margin: 1200000, rate: 0.4, vendor_id: 'v1', cost_date: '2026-12-01' })
   assert.deepEqual(r.totals, { revenue: 3000000, knownRevenue: 3000000, cost: 1800000, margin: 1200000, rate: 0.4, unknown: 0, negative: 0 })
 })
 
@@ -50,7 +50,7 @@ test('이윤이 0 보다 작은 줄을 센다', () => {
 })
 
 test('단가 없는 견적 줄은 매출 · 이윤 모두 모름', () => {
-  const m = lineMargin(line('a', '도장', 10, null), { cost_price: 100, vendor_id: null })
+  const m = lineMargin(line('a', '도장', 10, null), { cost_price: 100, vendor_id: null, effective_date: '2026-12-01' })
   assert.equal(m.revenue, null)
   assert.equal(m.cost, 1000)
   assert.equal(m.margin, null)
@@ -58,7 +58,7 @@ test('단가 없는 견적 줄은 매출 · 이윤 모두 모름', () => {
 })
 
 test('견적 금액이 0 이면 이윤율은 모름', () => {
-  const m = lineMargin({ ...line('a', '서비스', 1, 0) }, { cost_price: 100, vendor_id: null })
+  const m = lineMargin({ ...line('a', '서비스', 1, 0) }, { cost_price: 100, vendor_id: null, effective_date: '2026-12-01' })
   assert.equal(m.margin, -100)
   assert.equal(m.rate, null)
 })
@@ -70,7 +70,7 @@ test('실행 단가 고르기 — 승인된 것 · 업체마다 최근 · 그중
     cost('석고보드 시공', 250, 'v2', '2026-12-05'),
     cost('석고보드 시공', 50, 'v3', '2026-12-09', false), // 승인 전 — 쓰지 않음
   ])
-  assert.deepEqual([...picked.values()], [{ cost_price: 250, vendor_id: 'v2' }])
+  assert.deepEqual([...picked.values()], [{ cost_price: 250, vendor_id: 'v2', effective_date: '2026-12-05' }])
 })
 
 test('빈칸 · 대소문자가 달라도 같은 품목 · 규격이 다르면 다른 품목', () => {
@@ -91,7 +91,7 @@ test('이윤율 글자', () => {
 
 test('실행 단가 0 은 쓰지 않는다 — 다른 업체 단가를 고르고, 0 뿐이면 모름', () => {
   const picked = pickCosts([cost('석고보드 시공', 0, 'v1', '2026-12-09'), cost('석고보드 시공', 700, 'v2', '2026-12-01')])
-  assert.deepEqual([...picked.values()], [{ cost_price: 700, vendor_id: 'v2' }])
+  assert.deepEqual([...picked.values()], [{ cost_price: 700, vendor_id: 'v2', effective_date: '2026-12-01' }])
   const r = estimateMargins([line('a', '도장', 10, 5000)], [cost('도장', 0, 'v1', '2026-12-01'), cost('도장', -5, 'v2', '2026-12-01'), cost('도장', Number.NaN, 'v3', '2026-12-01')])
   assert.equal(r.lines[0].cost, null)
   assert.equal(r.lines[0].margin, null)
@@ -162,4 +162,11 @@ test('같은 업체 · 같은 기준일 단가가 둘이면 순서와 상관없�
   const k2 = [...pickCosts([b, a]).values()][0]
   assert.equal(k.cost_price, 18000)
   assert.equal(k2.cost_price, 18000)
+})
+
+test('원가 기준일 — 뽑힌 단가의 날짜 그대로(더 싼 옛 단가면 옛 날짜) · 원가를 모르면 없음', () => {
+  const r = estimateMargins([line('a', '석고보드 시공', 1, 1000), line('b', '없는 품목', 1, 1000)],
+    [cost('석고보드 시공', 300, 'v1', '2024-10-01'), cost('석고보드 시공', 500, 'v2', '2026-12-05')])
+  assert.equal(r.lines[0].cost_date, '2024-10-01')
+  assert.equal(r.lines[1].cost_date, null)
 })

@@ -73,7 +73,7 @@ export const TABS: { key: TabKey; label: string; path: string; admin?: boolean; 
   // 콘텐츠 제작실: 제작 → 검수 → 게시 → 광고 (2026-12-22 대표 지시 · 메뉴 열쇠 이름은 검수함 때 그대로)
   { key: 'review', label: '콘텐츠 제작실', path: '/review', keywords: ['제작실', '편집실', '캐러셀', '검수함', '검수', '승인', '콘텐츠', '릴스', '피드', '완성본'] },
   // 광고는 팀원 모두에게 공개 (대표 지시 2026-11-06)
-  { key: 'ads', label: '광고·콘텐츠', path: '/ads', keywords: ['인스타그램', 'Instagram', 'Meta', '블로그', '유튜브', '캠페인', '소재', '마케팅', 'SEO'] },
+  { key: 'ads', label: '광고·콘텐츠', path: '/ads', keywords: ['게시물 현황', '배포 현황', '성과', '조회수', '인스타그램', 'Instagram', 'Meta', '블로그', '유튜브', '틱톡', '캠페인', '소재', '마케팅', 'SEO'] },
   { key: 'ledger', label: '입출금 장부', path: '/ledger', admin: true },
   { key: 'interviewQuestions', label: '인터뷰 질문 은행', path: '/interview-questions', admin: true, keywords: ['인터뷰지', '질문 은행', '서면 인터뷰', '인터뷰 질문', '구글 폼'] },
   // 정부지원사업: 공고 자동 수집 · 회사별 판정 · 마감 알림 (2026-11-19 대표 지시 · 관리자 전용)

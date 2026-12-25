@@ -1,0 +1,107 @@
+// 게시물 기록 (DB 20261225040000) 과 광고 집행안 승인 (DB 20261225060000)
+import { before, after, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { PGlite } from '@electric-sql/pglite'
+
+const db = new PGlite()
+const ADMIN = randomUUID(), MAKER = randomUUID(), AI = randomUUID(), GONE = randomUUID()
+const read = f => readFile(new URL(`../supabase/migrations/${f}.sql`, import.meta.url), 'utf8')
+before(async () => {
+  await db.exec(`create role authenticated;create role anon;create role service_role bypassrls;create schema auth;create schema private;create schema cron;create schema vault;create schema net;create schema extensions;
+  create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+  create table profiles(id uuid primary key,name text,role text,active boolean,is_agent boolean default false);
+  insert into profiles values('${ADMIN}','대표','admin',true,false),('${MAKER}','팀원','member',true,false),('${AI}','AI','admin',true,true),('${GONE}','퇴사','member',false,false);
+  create function public.is_active_member()returns boolean language sql stable security definer set search_path='' as $$select exists(select 1 from public.profiles where id=auth.uid() and active)$$;
+  create table notifications(id bigint generated always as identity,user_id uuid,title text);
+  create function public.notify(p_user uuid,p_kind text,p_title text,p_body text,p_link text)returns bigint language sql security definer set search_path='' as $$insert into public.notifications(user_id,title)values(p_user,p_title)returning id$$;
+  grant usage on schema auth,public to authenticated,anon,service_role;
+  create function cron.schedule(text,text,text)returns bigint language sql as $$select 1::bigint$$;
+  create table vault.secrets(name text,secret text);create view vault.decrypted_secrets as select name,secret as decrypted_secret from vault.secrets;
+  insert into vault.secrets values('INSTAGRAM_ACCESS_TOKEN','SECRET-IG'),('YOUTUBE_API_KEY','SECRET-YT');
+  create type extensions.http_response as(status int,content_type varchar,headers text,content varchar);
+  create table extensions.fake(pattern text,status int,content text,ord int);
+  create function extensions.http_set_curlopt(text,text)returns boolean language sql as $$select true$$;
+  create function extensions.http_get(u text)returns extensions.http_response language sql as $$select row(status,'json','',content)::extensions.http_response from extensions.fake where u like pattern order by ord limit 1$$;
+  create table ad_autopilot_settings(id int primary key,mode text,kill_switch boolean default false,updated_by uuid,updated_at timestamptz);insert into ad_autopilot_settings values(1,'off');
+  create table usage_checks(key text primary key,area text,device text,who text,title text,steps text,expect text,path text,since date,sort int);`)
+  const posts = await read('20261225020000_studio_posts_drops')
+  await db.exec(posts.match(/create or replace function private\.post_media[\s\S]*?\$\$;/)[0])
+  await db.exec(await read('20261225040000_content_metrics'))
+  await db.exec(await read('20261225060000_ad_plans'))
+})
+after(() => db.close())
+async function as(user, sql, args = [], role = 'authenticated') {
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)", [user ?? ''])
+  await db.exec('set role ' + role)
+  try { return (await db.query(sql, args)).rows } finally { await db.exec('reset role') }
+}
+const q = async (sql, args = []) => (await db.query(sql, args)).rows
+const code = c => e => e.code === c
+const board = async () => (await as(MAKER, 'select post_performance(90) p'))[0].p
+
+test('같은 게시물은 주소가 달라도 한 건, 못 잰 값은 빈칸, 같은 날은 항목마다 마지막 값', async () => {
+  const at = h => new Date(Date.now() - h * 3600_000).toISOString(), base = { published_at: at(30), title: '글' }
+  const put = p => q('select private.post_metrics_put($1::jsonb) r', [JSON.stringify(p)])
+  const rows = [{ ...base, url: 'https://www.instagram.com/reel/A1/', measured_at: at(0.02), views: '10', likes: '' }, { ...base, url: 'https://www.instagram.com/p/A1/?x=1', measured_at: at(0.01), views: '', ad_views: '4' }, { ...base, url: 'https://example.com/x', measured_at: at(0) }]
+  assert.deepEqual((await put(rows))[0].r, { saved: 2, skipped: 1 })
+  assert.equal((await put(rows))[0].r.saved, 0)
+  const [p, ...rest] = await board()
+  assert.equal(rest.length, 0)
+  const d = p.days.at(-1)
+  assert.equal(p.ref, 'instagram:A1'); assert.equal(d.ad_views, 4); assert.equal(d.likes, null)
+})
+test('팀원은 읽기만, 끊긴 계정과 로그인 전에는 못 봄', async () => {
+  await assert.rejects(as(MAKER, "insert into content_reports(day) values(current_date)"), code('42501'))
+  await assert.rejects(as(null, 'select post_performance(7)', [], 'anon'), code('42501'))
+  assert.deepEqual((await as(GONE, 'select post_performance(90) p'))[0].p, [])
+})
+test('매일 받기: 한 매체가 실패해도 다른 매체는 저장, 열쇠는 어디에도 남지 않음', async () => {
+  const now = new Date().toISOString()
+  const ig = { data: [{ id: '9', permalink: 'https://www.instagram.com/reel/R9/', caption: '첫 줄\n둘째', timestamp: now.replace('Z', '+0000'), media_product_type: 'REELS', like_count: 3, comments_count: 0, insights: { data: [{ name: 'views', values: [{ value: 77 }] }, { name: 'saved', values: [{ value: 1 }] }] } }], paging: { next: 'x?access_token=SECRET-IG' } }
+  const f = (p, s, c, o) => q('insert into extensions.fake values($1,$2,$3,$4)', [p, s, JSON.stringify(c), o])
+  await f('%/me/media%', 200, ig, 1); await f('%/9/insights%', 200, { data: [{ values: [{ value: 3250 }] }] }, 1); await f('%/me?fields%', 200, { followers_count: 11894 }, 1); await f('%googleapis%', 403, {}, 9)
+  const out = (await q('select private.post_metrics_tick() t'))[0].t
+  assert.match(out, /instagram 1/); assert.match(out, /youtube 실패 403/)
+  const d = (await board()).find(p => p.ref === 'instagram:R9')
+  assert.equal(d.title, '첫 줄'); assert.equal(d.days[0].views, 77); assert.equal(d.days[0].watch, 3.25); assert.equal(d.days[0].reach, null)
+  assert.equal(Number((await q("select value from channel_metrics where media='instagram'"))[0].value), 11894)
+  assert.doesNotMatch(JSON.stringify([out, await q('select * from post_metrics')]), /SECRET/)
+})
+
+const plan = (over = {}) => ({ title: '한 달 시험', total: 2000000, start_on: new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10), end_on: new Date(Date.now() + 9 * 3600_000 + 29 * 86400_000).toISOString().slice(0, 10), media: [{ name: '메타', amount: 2000000 }], ...over })
+const putPlan = async p => (await q('select private.ad_plan_put($1::jsonb) id', [JSON.stringify(p)]))[0].id
+const decide = (u, id, p, yes = true) => as(u, 'select ad_plan_decide($1,$2,$3,$4,$5)', [id, yes, p.total, p.start_on, p.end_on])
+const live = async () => (await q('select id from private.ad_plan_live()')).map(r => r.id)
+
+test('집행안: 대표만, 본 총액 그대로일 때만 승인되고 기록은 고칠 수 없음', async () => {
+  const p = plan(), first = await putPlan(p), id = await putPlan(p)
+  assert.equal((await q('select status from ad_plans where id=$1', [first]))[0].status, '바뀜')
+  assert.deepEqual(await live(), [])
+  for (const u of [MAKER, AI, GONE]) await assert.rejects(decide(u, id, p), code('42501'))
+  await assert.rejects(decide(ADMIN, id, { ...p, total: 1 }), code('55000'))
+  await assert.rejects(decide(ADMIN, first, p), code('55000'))
+  await decide(ADMIN, id, p)
+  assert.deepEqual(await live(), [id])
+  const row = (await q('select * from ad_plans where id=$1', [id]))[0]
+  assert.equal(row.decided_by, ADMIN); assert.ok(row.decided_at)
+  await assert.rejects(q('update ad_plans set total=9000000 where id=$1', [id]), code('42501'))
+  await assert.rejects(as(ADMIN, 'update ad_plans set total=1'), code('42501'))
+  // 진행 중에는 다른 안을 겹쳐 승인할 수 없음
+  const next = await putPlan(p); await assert.rejects(decide(ADMIN, next, p), code('55000')); await decide(ADMIN, next, p, false)
+  assert.equal((await q('select status from ad_plans where id=$1', [next]))[0].status, '반려')
+  assert.ok((await q('select title from notifications')).every(n => !/\d/.test(n.title)))
+})
+test('멈추기는 팀원 누구나, 긴급 정지도 함께 켜지고 다시 살아나지 않음', async () => {
+  const [id] = await live()
+  await assert.rejects(as(GONE, 'select ad_plan_stop($1)', [id]), code('42501'))
+  await as(MAKER, 'select ad_plan_stop($1)', [id])
+  await as(MAKER, 'select ad_plan_stop($1)', [id])
+  const row = (await q('select status,stopped_by from ad_plans where id=$1', [id]))[0]
+  assert.deepEqual(row, { status: '멈춤', stopped_by: MAKER })
+  assert.equal((await q('select kill_switch k from ad_autopilot_settings'))[0].k, true)
+  assert.deepEqual(await live(), [])
+  await assert.rejects(q("update ad_plans set status='승인' where id=$1", [id]), code('42501'))
+  await assert.rejects(putPlan(plan({ total: 0 })), code('23514'))
+})

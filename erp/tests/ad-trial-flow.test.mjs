@@ -145,8 +145,8 @@ test('인트라넷에 닿지 못해도 구글 몫을 다 쓰면 스스로 멈춤
   gcost = [{ date: '2027-01-05', id: '71', cost: 800_000 }]; await google()
   assert.equal(g('71'), 'PAUSED')
 })
-test('아침 판단: 자동 운영이 꺼져 있어도 집행안이 있으면 돌고, 없으면 건너뜀', async () => {
+test('아침 판단: 자동 운영이 꺼져 있어도 집행안이 있으면 돌고, 없으면 수치만 받음', async () => {
   const tick = async () => (await post('tick', { 'x-sync-key': 'sync' })).body
   const r = await tick(); assert.equal(r.mode, 'auto'); assert.equal(r.mtd_spend, 10_000)
-  plan = null; assert.ok((await tick()).skipped)
+  plan = null; const off = await tick(); assert.equal(off.mode, 'off'); assert.equal(off.proposals, 0); assert.equal(off.executed, 0)
 })
