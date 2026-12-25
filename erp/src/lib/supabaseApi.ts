@@ -29,6 +29,7 @@ import { createSupabasePersonalAccountsApi } from './personalAccountsApi'
 import { createSupabaseBoardAiApi } from './boardAiApi'
 import { createSupabaseAdminConsoleApi } from './adminConsoleApi'
 import { createSupabaseCompanyApi } from './companyApi'
+import { createSupabasePlansApi } from './plansApi'
 import { createSupabaseAdAutopilotApi } from './adAutopilotApi'
 import { createSupabaseVideoEditsApi } from './videoEditsApi'
 import { createSupabaseApiAgentsApi } from './apiAgentsApi'
@@ -273,6 +274,7 @@ export function createSupabaseApi(url: string, key: string): Api {
     ...createSupabaseBoardAiApi(sb),
     ...createSupabaseAdminConsoleApi(sb),
     ...createSupabaseCompanyApi(sb),
+    ...createSupabasePlansApi(sb),
     ...createSupabaseAdAutopilotApi(sb),
     ...createSupabaseVideoEditsApi(sb),
     ...createSupabaseApiAgentsApi(sb),

@@ -24,7 +24,7 @@ export interface ApiAgentsApi {
   apiAgentRunNow(code: string): Promise<void>
 }
 
-export const MODEL_LABEL: Record<string, string> = { 'claude-sonnet-5-5': 'Sonnet 5.5', 'claude-haiku-5-5': 'Haiku 5.5', 'claude-opus-5-5': 'Opus 5.5' }
+export const MODEL_LABEL: Record<string, string> = { 'claude-sonnet-5-5': 'Sonnet 5.5', 'claude-haiku-5-5': 'Haiku 5.5', 'claude-opus-5-5': 'Opus 5.5', 'claude-opus-5-6': 'Opus 5.6', 'claude-fable-5-2': 'Fable 5.2' }
 const DOW = ['', '월', '화', '수', '목', '금', '토', '일']
 export const scheduleLabel = (a: Pick<ApiAgent, 'times' | 'weekdays'>) =>
   `${a.weekdays?.length ? (a.weekdays.join() === '1,2,3,4,5' ? '평일' : a.weekdays.map(d => DOW[d]).join('·')) : '매일'} ${a.times.join(' · ') || '시각 없음'}`
