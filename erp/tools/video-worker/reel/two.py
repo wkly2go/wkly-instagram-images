@@ -1,7 +1,7 @@
 """질문으로 여는 릴스 (2026-12-24 대표 '2안만 사용해'). 지시서에 form 'two' 가 있으면 make.py 가 이 모양으로 그린다. 없으면 예전 '왓츠 아이템' 모양이다.
 위에 두 줄 제목이 내내 있고, 촬영 영상은 화면 전체, 아래에 말과 함께 바뀌는 자막. 질문 → 로고 → 팝업 소개 → 숫자 · 기사 · 이유 · 아이템 → 기간 → 댓글 질문.
   hook 첫 3초 규칙(2026-12-25): 첫 장면이 답까지 말하므로 큰 물음표 없이 바로 로고로 넘어간다
-  title 첫 줄(흰색) · place 둘째 줄(노란색)
+  title 첫 줄(흰색) · place 둘째 줄(노란색) · blocks[].top [첫 줄, 둘째 줄] 그 장면에서 바뀌는 제목 (없으면 title · place) · bar 제목 바탕 (BARS)
   blocks[].label 이름표 · about 이름표 옆 짧은 설명 · source 자막 아래 출처 · card 움직이는 그림 하나:
     number {value, unit, name} 숫자가 올라간다 · news {press, date, head, mark} 기사 제목과 형광펜 · why {} 왜? · turn {from, to} 앞뒤로 바뀐 것
     when {open, until, hours, book} 달력 (날짜는 2026-12-27 꼴) · steps {steps: [{label, icon}]} 원리 · 순서를 두세 단계 그림으로 (그림은 icons.json)
@@ -26,6 +26,8 @@ TITLE, MARK, NAME, SUB = (540, 400), (465, 176, 150), (540, 1022), (540, 1192)
 MID = 800              # 움직이는 그림의 가운데 높이 (제목과 자막 사이 540~1060)
 TURN = 4               # 화면이 빙글 도는 프레임
 BLUE, GREEN, NAVY, CREAM, PURPLE = (72, 96, 226), (150, 196, 52), (38, 46, 92), (236, 232, 222), (128, 98, 214)
+BARS = dict(light=((BLACK, WHITE), (BLACK, YELLOW)))      # 위쪽 제목 두 줄의 (글자, 바탕). 지시서의 bar 가 없으면 예전 검정 바탕 (2026-12-25 대표 '검정바탕말고')
+DARK = (WHITE, BLACK), (YELLOW, BLACK)
 FULL = ('turn', 'when', 'steps')   # 촬영 영상 대신 종이 바탕을 쓰는 그림
 
 
@@ -412,13 +414,13 @@ def shade():
     return np.repeat(np.repeat((255 * (1 - .08 * top) * (1 - low)).astype(np.uint8)[:, None, None], W, 1), 3, 2)
 
 
-@lru_cache(maxsize=1)
-def title(first, second):
+@lru_cache(maxsize=16)
+def title(first, second, bar=None):
     im = np.zeros((300, W, 4), np.uint8)
-    for s, ink, y in ((first, WHITE, 87), (second, YELLOW, 213)):
+    for s, (ink, paper), y in zip((first, second), BARS.get(bar, DARK), (87, 213)):
         if not s:
             continue
-        p = plate(s, fitted(s, 98, 940), ink, (*BLACK, 255), 20, 12, 10)
+        p = plate(s, fitted(s, 98, 940), ink, (*paper, 255), 20, 12, 10)
         h, w = p.shape[:2]
         x, top = (W - w) // 2, y - h // 2
         box = im[top:top + h, x:x + w]
@@ -523,7 +525,8 @@ def dress(frame, f, b, following, plan):
     if not spot.get('off'):
         art = corner(round(MARK[2] * (spot.get('k') or 1)))
         paste(frame, art, spot.get('x', MARK[0]) + art.shape[1] / 2, spot.get('y', MARK[1]) + art.shape[0] / 2)
-    paste(frame, title(plan['title'], plan['place']), *TITLE)
+    top = b['block'].get('top')
+    paste(frame, title(*(top or (plan['title'], plan['place'])), plan.get('bar')), *TITLE, .85 + .15 * back(sec(b['start']) / .25) if top else 1)
     if b['name'] and b['name']['at'] <= f < b['name']['end']:
         nametag(frame, b['block']['label'], b['block'].get('about') or '', sec(b['name']['at']), b['put'].get('note') or {})
     for t in b['texts']:

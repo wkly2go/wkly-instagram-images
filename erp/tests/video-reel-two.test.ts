@@ -3,8 +3,9 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { alike, checkResearch, fillPlan, headline, HOOK_SWAPS, hiddenNames, parseRings, parseSpans, readSpaces, REEL_SYSTEM, reelSystem, researchText, stepless, syllableBudget, weakOpen } from '../supabase/functions/video-worker/reel.ts'
 import { cleanCard, cleanTwo, faceShots, fillShort, readAloud, rematch, setRings, setSpans, shotViews, syllables, tidy, toCover, toRender, TWO_LIMIT, wantsPoint } from '../tools/video-worker/reel-plan.mjs'
+import { topOf } from '../src/lib/studio/reelTwo.ts'
 import { COVERS, coversOf, photosOf, pickCover } from '../src/lib/studio/reelCovers.ts'
-import { LIMIT, planProblem, timeline, type ReelPlan } from '../src/lib/studio/reelEdit.ts'
+import { LIMIT, planProblem, setTop, timeline, type ReelPlan } from '../src/lib/studio/reelEdit.ts'
 import { roleLabel, scriptOf, scriptProblem } from '../src/lib/videoEdits.ts'
 
 // 질문으로 여는 릴스 (2026-12-24 대표 '2안만 사용해' · '커버는 다양하게 만들어서 선택할 수 있게해')
@@ -298,4 +299,19 @@ test('첫 3초 규칙: 답을 미루는 첫 멘트는 다시 쓰게 하고, 자�
   const p = raw(); p.blocks[0].say = '성수 팝업, 입장이 무료입니다. 그냥 들어가면 됩니다.'
   assert.match(fillPlan(p, null, '성수 팝업').why, /무료/)
   assert.equal(fillPlan(p, null, '성수 팝업 입장 무료').why, '')
+})
+
+test("위쪽 제목은 장면마다 다르게 (2026-12-25 대표 '고정하지말고 카피문구를 다양하게'): 확인 안 된 말이 들면 그 장면만 첫 제목으로", () => {
+  const p = raw(), set = (n: number, top: string[]) => Object.assign(p.blocks[n], { top })
+  set(0, ['무시', '됨']); set(1, ['용산에 가면', '볼 수 있다']); set(2, ['지금 가면', '입장 무료']); set(3, ['벽 하나가', '9999개?'])
+  const got = cleanTwo(fillPlan(p, null, '용산 응원봉 1,200여 개, 17.5m 화면, 12월 27일까지').plan, clips)!
+  assert.deepEqual(got.blocks.filter((b: { top?: string[] }) => b.top).map((b: { top?: string[] }) => b.top), [['용산에 가면', '볼 수 있다']])
+  assert.deepEqual(tidy(got, clips)!.blocks[1].top, ['용산에 가면', '볼 수 있다'])
+  assert.equal(got.bar, 'light'); assert.equal(toRender(got, clips, []).bar, 'light')
+  const plan = got as unknown as ReelPlan
+  assert.deepEqual(topOf(plan, plan.blocks[2]), [plan.title, plan.place])
+  const next = setTop(plan, 2, 1, '새 문구')
+  assert.deepEqual([next.blocks[2].top, next.place], [[plan.title, '새 문구'], plan.place])
+  assert.equal(setTop(setTop(next, 2, 0, ''), 2, 1, '').blocks[2].top, undefined)
+  assert.equal(setTop(plan, 0, 0, '첫 제목').title, '첫 제목')
 })
