@@ -15,6 +15,7 @@ import { Badge, Chip, Empty, Linkify, SectionHead } from '../ui'
 import { ReportBody } from '../Reports'
 import { CompareBars, DayChart, Spark, type Series } from '../AdCharts'
 import { SeoPanel } from '../SeoPanel'
+import { SearchIndex } from '../SearchIndex'
 import { AD_COMPANIES, adCompany, adFreshness, adPeriod, inquiryTotals, parseAdRange, resultLabel, selectAdRows, type AdCompany, type AdRange } from '../../lib/adWorkspace'
 import './AdsWork.css'
 import { adShifts, type AdShift } from '../../lib/adShift'
@@ -82,7 +83,7 @@ export default function AdsWork({ stage, boost }: { stage: AdsStage; boost: Reac
       <section className="ads-content" aria-label={tabs.find(([k]) => k === tab)![1]}>
         {tab === 'posts' ? <PostBoard /> : tab === 'boost' ? boost : tab === 'autopilot' ? <AdAutopilot /> : tab === 'flow' ? <MarketingFlow /> : tab === 'team' ? <AdTeamPlan />
           : NUMBER_TABS.includes(tab) ? <NumbersWorkspace tab={tab} range={range} platform={platform} company={company} period={period} setRange={setRange} setPlatform={setPlatform} setCompany={setCompany} goTab={setTab} />
-          : tab === 'seo' ? <SearchWorkspace />
+          : tab === 'seo' ? <><SearchIndex /><SearchWorkspace /></>
           : <>{tab === 'competitors' && <AdCompetitors />}<ReportWorkspace key={tab} kind={tab === 'competitors' ? '경쟁사 분석' : tab === 'overseas' ? '해외 사례' : '일일 보고'} /></>}
       </section>
     </div>

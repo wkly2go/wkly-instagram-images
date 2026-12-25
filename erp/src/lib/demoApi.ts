@@ -12,6 +12,7 @@ import { createDemoAdPlanApi } from './adPlan'
 import { createDemoReelPublishApi } from './reelPublishApi'
 import { createDemoCommentApi } from './commentApi'
 import { createDemoTrafficApi } from './trafficApi'
+import { createDemoSearchIndexApi } from './searchIndexApi'
 import { createDemoConnectApi } from './connectApi'
 import { createDemoStudioApi } from './studio/studioApi'
 import { createDemoTrashApi } from './studio/trashApi'
@@ -759,6 +760,7 @@ export function createDemoApi(): Api {
     ...createDemoContentPerfApi(),
     ...createDemoAdPlanApi(),
     ...createDemoTrafficApi(),
+    ...createDemoSearchIndexApi(),
     ...createDemoConnectApi(),
     ...createDemoCommentApi(),
     ...createDemoReelPublishApi(async () => 'demo-reel', (id, url) => reviews.postedReview(id, url)),
