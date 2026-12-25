@@ -5,7 +5,7 @@ import { ExternalLink } from 'lucide-react'
 import { useApp } from '../lib/app'
 import { todayKey } from '../lib/date'
 import type { CompanySub } from '../lib/companyApi'
-import { isAccountOnly } from '../lib/companyRules'
+import { isAccountOnly, isBought } from '../lib/companyRules'
 import { accountUrl, cancelGuide } from '../lib/subLinks'
 import { Modal } from './ui'
 
@@ -16,7 +16,7 @@ export function SubGo({ sub, onCancel }: { sub: CompanySub; onCancel: (s: Compan
   return (
     <div className="sub-go" onClick={e => e.stopPropagation()}>
       {url && <a className="btn btn-sm" href={url} {...out} aria-label={`${sub.name} 계정 열기`} title={url}>계정 열기</a>}
-      {sub.active && !isAccountOnly(sub) && (
+      {sub.active && !isAccountOnly(sub) && !isBought(sub) && (
         <button type="button" className="btn btn-sm" aria-label={`${sub.name} 해지하기`} onClick={() => onCancel(sub)}>{sub.ends_on ? '해지 예정' : '해지하기'}</button>
       )}
     </div>

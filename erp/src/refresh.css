@@ -245,7 +245,7 @@ html[data-topbar-event="birthday"] .tb-deco::before {
     radial-gradient(circle, var(--v9-accent-tint) 0 1.5px, transparent 2px);
   background-size: 64px 52px, 48px 44px, 72px 60px, 56px 48px, 40px 36px;
   background-position: 0 0, 22px 14px, 40px 28px, 12px 34px, 30px 6px;
-  animation: tb-confetti 9s linear infinite;
+  animation: tb-confetti 9s linear 1;
 }
 html[data-topbar-event="birthday"] .tb-deco::after { background: linear-gradient(90deg, var(--v9-accent-tint), var(--v9-accent), #9a9a9a, var(--v9-accent-tint), var(--v9-accent-tint)); }
 @keyframes tb-confetti { to { background-position: 0 52px, 22px 58px, 40px 88px, 12px 82px, 30px 42px; } }
@@ -258,7 +258,7 @@ html[data-topbar-event="christmas"] .tb-deco::before {
   background-image: radial-gradient(circle, var(--v9-accent-tint) 0 2px, transparent 2.5px), radial-gradient(circle, var(--v9-accent-tint) 0 1.5px, transparent 2px), radial-gradient(circle, var(--v9-accent-tint) 0 1px, transparent 1.5px);
   background-size: 46px 46px, 30px 30px, 22px 22px;
   background-position: 0 0, 15px 10px, 8px 4px;
-  animation: tb-snow 12s linear infinite;
+  animation: tb-snow 12s linear 1;
 }
 html[data-topbar-event="christmas"] .tb-deco::after { background: repeating-linear-gradient(135deg, var(--v9-accent-tint) 0 8px, #fff 8px 14px, var(--v9-accent) 14px 22px, #fff 22px 28px); }
 @keyframes tb-snow { to { background-position: 10px 46px, 5px 70px, 12px 48px; } }
@@ -268,7 +268,7 @@ html[data-topbar-event="christmas"] .tb-deco::after { background: repeating-line
 html[data-topbar-event="newyear"] .tb-deco::before, html[data-topbar-event="yearend"] .tb-deco::before, html[data-topbar-event="anniversary"] .tb-deco::before {
   background-image: radial-gradient(circle, var(--v9-accent) 0 1.5px, transparent 2px), radial-gradient(circle, #9a9a9a 0 1px, transparent 1.5px);
   background-size: 38px 30px, 26px 22px; background-position: 0 0, 13px 9px;
-  animation: tb-twinkle 2.8s ease-in-out infinite alternate;
+  animation: tb-twinkle 2.8s ease-in-out 4 alternate;
 }
 html[data-topbar-event="newyear"] .tb-deco::after, html[data-topbar-event="yearend"] .tb-deco::after { background: linear-gradient(90deg, var(--v9-accent-tint), var(--v9-accent), var(--v9-accent-tint), var(--v9-accent)); }
 @keyframes tb-twinkle { from { opacity: .45; } to { opacity: 1; } }

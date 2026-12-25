@@ -14,6 +14,7 @@ import './paper.css'
 import { startStackTables } from './lib/stackTables'
 import { startFoldLong } from './lib/foldLong'
 import { startFoldCards } from './lib/foldCards'
+import { startRestMotion } from './lib/restMotion'
 import { startIconTips } from './lib/iconTips'
 
 const start = () =>
@@ -61,5 +62,6 @@ if (!guest && !estimateShare) {
   startStackTables()
   startFoldLong()
   startFoldCards()
+  startRestMotion()
   startIconTips()
 }

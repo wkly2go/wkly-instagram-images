@@ -9,6 +9,7 @@ const sub = (o: Partial<CompanySub>): CompanySub => ({ id: 'x', name: 'A', compa
 test('monthly, yearly, free and unknown subscriptions are kept apart and summed on their own', () => {
   assert.equal(subGroup(sub({})), '월 구독'); assert.equal(subGroup(sub({ cycle: '연', check_note: '금액 확인' })), '연간 구독')
   assert.equal(subGroup(sub({ cycle: '기타', check_note: '주기 확인' })), '확인 필요'); assert.equal(subGroup(sub({ cycle: '기타' })), '그 밖')
+  assert.equal(subGroup(sub({ cycle: '구입' })), '구입한 프로그램'); assert.equal(subGroup(sub({ cycle: '구입', active: false })), '해지')
   assert.equal(subGroup(sub({ name: '[계정] 사진 채널', cycle: '기타' })), '무료')
   assert.equal(subGroup(sub({ name: '[계정] 코드', cycle: '기타', check_note: '요금제 확인' })), '확인 필요')
   assert.equal(subGroup(sub({ active: false, cycle: '연' })), '해지')

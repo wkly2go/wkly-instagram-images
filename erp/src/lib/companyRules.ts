@@ -3,7 +3,7 @@ import { safeSubUrl } from './subLinks.ts'
 
 export const COMPANIES = ['공통', '아트리어', '더위클리'] as const
 export type CompanyName = typeof COMPANIES[number]
-export const CYCLES = ['월', '연', '기타'] as const
+export const CYCLES = ['월', '연', '구입', '기타'] as const
 export const DOC_KINDS = ['자료', '양식'] as const
 export type DocKind = typeof DOC_KINDS[number]
 /** 분류 고르기에 먼저 보이는 이름 (직접 적어도 됨) */
@@ -21,6 +21,8 @@ export interface CompanySub {
   renew_source?: '직접' | '메일' | '계산'; ends_on?: string | null; check_note?: string; merged_into?: string | null
 }
 export type CompanySubInput = Pick<CompanySub, 'name' | 'company' | 'plan' | 'amount' | 'currency' | 'cycle' | 'renew_on' | 'account' | 'pay_with' | 'used_by' | 'url' | 'memo' | 'active'>
+  /** 구입한 날 — 한 번 사서 쓰는 프로그램('구입')만 사람이 적음. 구독의 결제 확인일은 서버가 적음 */
+  & { last_paid_on?: string | null }
 export interface CompanyDoc {
   id: string; kind: DocKind; category: string; company: CompanyName; title: string; note: string
   file_path: string; file_name: string; file_size: number; mime: string; admin_only: boolean; created_by: string | null; created_at: string
@@ -37,14 +39,18 @@ export function daysLeft(renewOn: string | null, today: string): number | null {
 /** 요금을 내지 않는 플랫폼 계정 줄 */
 export const isAccountOnly = (s: Pick<CompanySub, 'name'>) => s.name.startsWith('[계정]')
 
+/** 한 번 사서 계속 쓰는 프로그램 (2026-12-25 대표 '구독에서 구입한 프로그램은 별도로 구분해') — 구독 수 · 합계 · 해지에서 뺌 */
+export const isBought = (s: Pick<CompanySub, 'cycle'>) => s.cycle === '구입'
+
 /** 구독 목록의 묶음 (2026-12-25 대표 '월구독과 년간구독 무료들 구분해') — 보이는 순서 그대로 */
-export const SUB_GROUPS = ['월 구독', '연간 구독', '확인 필요', '그 밖', '무료', '해지'] as const
+export const SUB_GROUPS = ['월 구독', '연간 구독', '구입한 프로그램', '확인 필요', '그 밖', '무료', '해지'] as const
 export type SubGroup = typeof SUB_GROUPS[number]
-/** 주기나 요금제를 확인하지 못한 줄은 월 · 연으로 짐작하지 않고 '확인 필요'로. '그 밖'은 쓴 만큼 · 여러 해 · 영구 라이선스 */
+/** 주기나 요금제를 확인하지 못한 줄은 월 · 연으로 짐작하지 않고 '확인 필요'로. '그 밖'은 쓴 만큼 내거나 여러 해 치를 낸 것 */
 export function subGroup(s: Pick<CompanySub, 'name' | 'cycle' | 'active' | 'check_note'>): SubGroup {
   if (!s.active) return '해지'
   if (s.cycle === '월') return '월 구독'
   if (s.cycle === '연') return '연간 구독'
+  if (isBought(s)) return '구입한 프로그램'
   if (s.check_note) return '확인 필요'
   return isAccountOnly(s) ? '무료' : '그 밖'
 }
