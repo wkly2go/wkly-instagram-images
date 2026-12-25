@@ -4,7 +4,8 @@
 import { lastPosts, SERVICE_NAME, type ReelPost, type Service } from './reelPublish.ts'
 
 export type ReviewStatus = '검수 대기' | '수정 요청' | '승인' | '게시함' | '내림'
-export type ReviewKind = '피드' | '릴스' | '스토리' | '홈페이지' | '기타'
+export type ReviewKind = '피드' | '릴스' | '스토리' | '홈페이지' | '뉴스레터' | '기타'
+/** 직접 올릴 때 고르는 종류. 뉴스레터는 제작실 › 뉴스레터에서만 보냄 */
 export const REVIEW_KINDS: ReviewKind[] = ['피드', '릴스', '스토리', '홈페이지', '기타']
 export const REVIEW_TABS: Exclude<ReviewStatus, '내림'>[] = ['검수 대기', '수정 요청', '승인', '게시함']
 export const REVIEW_FILE_MAX = 100 * 1024 * 1024
@@ -57,7 +58,7 @@ export function postedGroups(r: Pick<Review, 'posts' | 'links' | 'posted_url'>):
   return out
 }
 /** 광고로 쓸 수 있는지: 파일이 있거나 인스타그램에 올라간 게시물이 있을 때 (홈페이지 글 기록만 있는 것은 빼고) */
-export const canAdvertise = (r: Review) => (r.status === '승인' || r.status === '게시함') && (r.files.length > 0 || linksOf(r).some(l => l.media === 'instagram'))
+export const canAdvertise = (r: Review) => r.kind !== '뉴스레터' && (r.status === '승인' || r.status === '게시함') && (r.files.length > 0 || linksOf(r).some(l => l.media === 'instagram'))
 /** 목록에 보일 때: 배포완료는 올린 날, 나머지는 바뀐 때 */
 export const shownAt = (r: Pick<Review, 'status' | 'posted_at' | 'updated_at'>) => (r.status === '게시함' && r.posted_at) || r.updated_at
 /** 제작 요청이 배포된 것인지: 이 완성본이면 그 항목, 같은 촬영본의 다른 완성본이면 other */
