@@ -15,13 +15,15 @@ import { TemplatePick } from './TemplatePick'
 import './Studio.css'
 
 const Texts = lazy(() => import('../GrowthWorkspace').then(m => ({ default: () => <m.GrowthWorkspace kind="content" embedded /> })))
+const Backlinks = lazy(() => import('./BacklinkDesk'))
 const Interviews = lazy(() => import('./InterviewDesk').then(m => ({ default: m.InterviewDesk })))
 const InterviewEdit = lazy(() => import('./InterviewEditor').then(m => ({ default: m.InterviewEditor })))
 const Videos = lazy(() => import('../VideoEdits').then(m => ({ default: m.VideoEdits })))
 const Plan = lazy(() => import('../MarketingDesk').then(m => ({ default: m.MarketingDesk })))
 const Reel = lazy(() => import('./ReelEditor').then(m => ({ default: m.ReelEditor })))
-type Kind = 'carousel' | 'six' | 'text' | 'interview' | 'video' | 'plan'
-const REST: { key: Kind; label: string }[] = [{ key: 'carousel', label: '캐러셀' }, { key: 'text', label: '글' }, { key: 'interview', label: '인터뷰 기사' }, { key: 'video', label: '촬영 영상 편집' }, { key: 'plan', label: '광고 기획 · 소재' }]
+type Kind = 'carousel' | 'six' | 'text' | 'backlink' | 'interview' | 'video' | 'plan'
+// '글' 탭은 뺌 (2026-12-25 대표 '글을 삭제하고 밸링크기사을 추가해') — 예전 글은 ?m=text 로만 열린다(다른 화면의 링크가 이 주소를 씀)
+const REST: { key: Kind; label: string }[] = [{ key: 'carousel', label: '캐러셀' }, { key: 'backlink', label: '백링크 기사' }, { key: 'interview', label: '인터뷰 기사' }, { key: 'video', label: '촬영 영상 편집' }, { key: 'plan', label: '광고 기획 · 소재' }]
 
 export const stateOf = (item: Pick<StudioRow, 'review_id'>, reviews: Review[]): { text: string; tone: Tone } => {
   const r = reviews.find(x => x.id === item.review_id)
@@ -34,7 +36,7 @@ export default function StudioMake({ reviews, onUpload }: { reviews: Review[]; o
   const cards = DESIGN_OPEN || me.role === 'admin'
   const kinds = DESIGN_OPEN ? [...REST, { key: 'six' as Kind, label: '새 디자인' }] : cards ? [...REST, { key: 'six' as Kind, label: '새 디자인 (확정 전)' }] : REST
   const edit = query.get('edit')
-  const kind = kinds.find(k => k.key === query.get('m'))?.key ?? kinds[0].key
+  const kind: Kind = query.get('m') === 'text' ? 'text' : kinds.find(k => k.key === query.get('m'))?.key ?? kinds[0].key
   const iv = kind === 'interview' ? query.get('iv') : null
   if (iv) return <Suspense fallback={<Empty>불러오는 중</Empty>}><InterviewEdit key={iv} id={iv} reviews={reviews} /></Suspense>
   const film = kind === 'video' ? query.get('reel') : null
@@ -45,7 +47,7 @@ export default function StudioMake({ reviews, onUpload }: { reviews: Review[]; o
       <ViewTabs label="만들 것" active={kind} onPick={k => navigate(`/review?m=${k}`)} items={kinds} />
       {kind === 'six' && !DESIGN_OPEN && <p className="st-note">대표가 디자인을 확정하기 전이라 팀원에게는 보이지 않고, 검수로 보낼 수 없습니다.</p>}
       {kind === 'carousel' && <p className="st-note">지금 인스타그램에 올라가는 디자인으로 만듭니다. 글과 사진을 넣고 '검수 보내기'를 누르세요. 다른 곳에서 만든 것은 <Button kind="outline" size="sm" onClick={onUpload}><Upload size={13} /> 완성본 올리기</Button></p>}
-      {kind === 'six' || kind === 'carousel' ? <Week key={kind} classic={kind === 'carousel'} reviews={reviews} /> : <Suspense fallback={<Empty>불러오는 중</Empty>}>{kind === 'plan' ? <div className="ads-workspace is-preparing"><Plan key={query.get('plan') ?? 'default'} initialCampaignId={query.get('plan') ?? undefined} /></div> : kind === 'text' ? <Texts /> : kind === 'interview' ? <Interviews reviews={reviews} /> : <Videos reviews={reviews} />}</Suspense>}
+      {kind === 'six' || kind === 'carousel' ? <Week key={kind} classic={kind === 'carousel'} reviews={reviews} /> : <Suspense fallback={<Empty>불러오는 중</Empty>}>{kind === 'plan' ? <div className="ads-workspace is-preparing"><Plan key={query.get('plan') ?? 'default'} initialCampaignId={query.get('plan') ?? undefined} /></div> : kind === 'text' ? <Texts /> : kind === 'backlink' ? <Backlinks /> : kind === 'interview' ? <Interviews reviews={reviews} /> : <Videos reviews={reviews} />}</Suspense>}
     </div>
   )
 }
