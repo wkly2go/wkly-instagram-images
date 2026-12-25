@@ -4,6 +4,7 @@ import { MarketingFlow } from '../MarketingFlow'
 import { AdCompetitors } from '../AdCompetitors'
 import { PostBoard } from '../PostBoard'
 import { AdPlanCard } from '../AdPlanCard'
+import { AdBatchCard } from './AdBatchCard'
 import { AbTests } from './AbTests'
 import { STAGE_TABS, stageOfTab, stagePath, type AdsStage, type AdsTab } from '../../lib/adsMoved'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -80,7 +81,7 @@ export default function AdsWork({ stage, boost }: { stage: AdsStage; boost: Reac
     <div className={`ads-workspace${tab === 'posts' ? ' is-board' : ''}`} ref={workspaceRef}>
       <ViewTabs label="자세히 보기" active={tab} onPick={setTab} items={tabs.map(([key, label]) => ({ key, label }))} />
       {/* 집행안 승인과 멈추기는 광고 단계에서도 늘 맨 위에 (대시보드는 PostBoard 가 보임) */}
-      {stage === 'ads' && <div className="pb"><AdPlanCard /></div>}
+      {stage === 'ads' && <><div className="pb"><AdPlanCard /></div><AdBatchCard /></>}
       <section className="ads-content" aria-label={tabs.find(([k]) => k === tab)![1]}>
         {tab === 'posts' ? <PostBoard /> : tab === 'boost' ? boost : tab === 'tests' ? <AbTests /> : tab === 'autopilot' ? <AdAutopilot /> : tab === 'flow' ? <MarketingFlow /> : tab === 'team' ? <AdTeamPlan /> : tab === 'plan' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><div className="is-preparing"><Plan key={query.get('plan') ?? 'default'} initialCampaignId={query.get('plan') ?? undefined} /></div></Suspense>
           : NUMBER_TABS.includes(tab) ? <NumbersWorkspace tab={tab} range={range} platform={platform} company={company} period={period} setRange={setRange} setPlatform={setPlatform} setCompany={setCompany} goTab={setTab} />
