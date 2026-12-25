@@ -7,7 +7,7 @@
 .st-week > header h2 { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .st-more { display: flex; gap: 6px; margin-left: auto; }
 .st-more .select { width: auto; }
-.st-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+.st-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
 .st-grid li { display: flex; min-width: 0; }
 .st-card { width: 100%; min-width: 0; padding: 0; display: flex; flex-direction: column; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); color: var(--tx-body); font: inherit; text-align: left; cursor: pointer; overflow: hidden; }
 .st-card:focus-visible, .st-pages button:focus-visible { outline: 2px solid var(--ink-strong); outline-offset: 1px; }
@@ -102,7 +102,7 @@
 .st-fixed > div { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 8px 10px; border-top: 1px solid var(--fx-stroke); }
 .st-fixed .btn { flex: none; }
 /* 표로 여러 개 만들기 */
-.st-table { display: flex; flex-direction: column; gap: 12px; min-width: 0; max-width: 1000px; }
+.st-table { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .st-table > header { display: flex; align-items: center; gap: 6px; }
 .st-table > ol { display: flex; flex-direction: column; gap: 12px; }
 .st-table > ol > li { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 14px; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); }
@@ -191,7 +191,9 @@
 }
 
 /* 드랍한 게시물 (2026-12-24) */
-.st-trash { display: flex; flex-direction: column; gap: 12px; max-width: 760px; }
+.st-trash { display: flex; flex-direction: column; gap: 12px; }
+/* 넓으면 두 줄로 나란히 (오른쪽을 비우지 않게) */
+@container rv (min-width: 900px) { .st-trash ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; } }
 .st-trash li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--fx-stroke); }
 .st-trash li > span { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .st-trash b { font-weight: 600; color: var(--tx-title); }

@@ -3,6 +3,7 @@
 // ① 드라이브 촬영 폴더와 틀을 골라 요청 (영상은 올리지 않음) ② 항상 켜 둔 맥이 편집 ③ 완성본은 드라이브 '편집본' 폴더 + 여기서 미리보기 · 내려받기
 // 2026-12-23 대표 '릴스 퀄리티가 너무 낮아' → 대사 · AI 목소리 · 기존 인스타 릴스 모양 제목 (tools/video-worker/reel)
 // 2026-12-23 대표 '시작멘트 · 브랜드 소개 · 공간소개 · 마지막멘트' → 순서를 고정하고, 만들기 전에 멘트를 보고 고친다 (끌 수 있음)
+// 2026-12-25 대표 '여백을 만들지 마 다른 컨템츠 넣어' → 넓으면 두 칸: 왼쪽 요청 기록 · 요청, 오른쪽 고른 영상(커버 · 재생) · 최근 배포 조회 · 채널 연결. 좁으면 예전처럼 줄을 펼침
 // 2026-12-24 대표 '2안만 사용해' → 질문으로 여는 59초 릴스(form 'two')로만 만들고, 커버는 여러 장 가운데 고른다 (studio/CoverPicker.tsx). 예전 '왓츠 아이템' 요청은 그대로 열리고 고칠 수 있음
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Clapperboard, Download, RefreshCw, RotateCcw, Send, SquarePen, Trash2, X } from 'lucide-react'
@@ -16,9 +17,11 @@ import { canRemoveTemplate, reelBody, withReel, type ReelTemplate } from '../lib
 import { useRouter } from '../lib/router'
 import { pickCover } from '../lib/studio/reelCovers'
 import { openPlan, type ReelPlan } from '../lib/studio/reelEdit'
+import { useWide } from '../lib/useWide'
 import { ask } from './Ask'
 import { CoverFields, CoverPicker, useCoverPhotos } from './studio/CoverPicker'
 import { ChannelSetup } from './studio/ChannelSetup'
+import { RecentResults } from './studio/RecentResults'
 import { SaveTemplate } from './studio/SaveTemplate'
 import { Button, SectionHead } from './ui'
 import './VideoEdits.css'
@@ -40,6 +43,7 @@ export function VideoEdits({ reviews }: { reviews: Review[] }) {
   const [find, setFind] = useState('')
   const [busy, setBusy] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
+  const { ref: room, wide } = useWide<HTMLDivElement>(WIDE)
 
   // 대기 · 편집 중인 요청이 있으면 화면이 보일 때 20초마다 다시 읽음
   const waiting = jobs.data.some(j => j.status === '대기' || j.status === '편집 중')
@@ -82,22 +86,26 @@ export function VideoEdits({ reviews }: { reviews: Review[] }) {
     try { await api.removeVideo(job.id); toast('드랍했습니다. 일주일 뒤 삭제됩니다.'); bump() } catch (e) { toast(e instanceof Error ? e.message : '드랍하지 못했습니다.') }
   }
 
+  const list = all ? jobs.data : jobs.data.slice(0, wide ? FEW_WIDE : FEW), few = wide ? FEW_WIDE : FEW
+  // 고르지 않았으면 볼 수 있는 가장 최근 완성본이 오른쪽에 보인다
+  const picked = wide ? jobs.data.find(j => j.id === open) ?? jobs.data.find(j => j.status === '완료' && j.preview_path) ?? jobs.data[0] ?? null : null
+  const rowOf = (job: VideoEditJob) => ({ job, release: releaseOf(job, reviews), reviewer: !!roles.data && isReviewer(me, roles.data), mine: job.created_by === me.id || me.role === 'admin', onAgain: () => again(job),
+    onCancel: async () => { try { await api.videoCancel(job.id); toast('요청을 취소했습니다.'); bump() } catch (e) { toast(e instanceof Error ? e.message : '취소하지 못했습니다.') } } })
+
   return (
-    <div className="ve">
+    <div className={`ve${wide ? ' two' : ''}`} ref={room}>
+      <div className="ve-col">
       {/* 완성본과 '배포하기'가 바로 보이게 요청 칸보다 위에 (2026-12-24 대표 '배포하기가 없어') */}
       <section className="card ve-card">
         <SectionHead title={`요청 기록${jobs.data.length ? ` ${jobs.data.length}` : ''}`} />
         {jobs.data.length === 0 ? <p className="ve-empty">아직 요청이 없습니다.</p> : (
           <ul className="ve-jobs">
-            {(all ? jobs.data : jobs.data.slice(0, FEW)).map(job => <JobRow key={job.id} job={job} release={releaseOf(job, reviews)} reviewer={!!roles.data && isReviewer(me, roles.data)} open={open === job.id} mine={job.created_by === me.id || me.role === 'admin'}
-              onToggle={() => setOpen(open === job.id ? null : job.id)} onAgain={() => again(job)} onRemove={canRemoveVideo(me, job) && !reviews.some(r => r.reel_job_id === job.id) ? () => void remove(job) : undefined}
-              onCancel={async () => { try { await api.videoCancel(job.id); toast('요청을 취소했습니다.'); bump() } catch (e) { toast(e instanceof Error ? e.message : '취소하지 못했습니다.') } }} />)}
+            {list.map(job => <JobRow key={job.id} {...rowOf(job)} open={wide ? picked?.id === job.id : open === job.id} aside={wide} onToggle={() => setOpen(!wide && open === job.id ? null : job.id)}
+              onRemove={canRemoveVideo(me, job) && !reviews.some(r => r.reel_job_id === job.id) ? () => void remove(job) : undefined} />)}
           </ul>
         )}
-        {jobs.data.length > FEW && <Button kind="outline" size="sm" onClick={() => setAll(!all)}>{all ? '최근 것만 보기' : `전체 ${jobs.data.length}개 보기`}</Button>}
+        {jobs.data.length > few && <Button kind="outline" size="sm" onClick={() => setAll(!all)}>{all ? '최근 것만 보기' : `전체 ${jobs.data.length}개 보기`}</Button>}
       </section>
-
-      {me.role === 'admin' && <ChannelSetup />}
 
       <section ref={asking} className="card ve-card">
         <SectionHead title="영상 편집 요청" right={<Button kind="outline" size="sm" onClick={bump}><RefreshCw size={13} /> 새로고침</Button>} />
@@ -160,27 +168,63 @@ export function VideoEdits({ reviews }: { reviews: Review[] }) {
           <small className="ve-help">궁금한 질문으로 시작해 브랜드 이야기와 아이템을 풀어 주는 59초 이내 릴스와 커버 여러 장을 만듭니다. 팝업 소식은 기사를 찾아 확인된 것만 쓰고 출처를 화면에 적습니다. 공간 이름과 소개는 홈페이지에 공개된 협력업체일 때만 넣고, 그 밖에는 동네와 주소만 씁니다. 원본은 고치지 않고 '편집본' 폴더에 새 파일로 저장합니다.</small>
         </div>
       </section>
+      </div>
+      <div className="ve-col">
+        {picked && <section className="card ve-card" aria-label="고른 영상">
+          <SectionHead title={picked.title} />
+          <JobBody key={picked.id} {...rowOf(picked)} aside />
+        </section>}
+        <RecentResults kind="reel" reviews={reviews} />
+        {me.role === 'admin' && <ChannelSetup />}
+      </div>
     </div>
   )
 }
 
-/** 처음에 보이는 요청 기록 수 */
-const FEW = 5
+/** 처음에 보이는 요청 기록 수 · 두 칸으로 나누는 폭 */
+const FEW = 5, FEW_WIDE = 7, WIDE = 900
 
-function JobRow({ job, release, reviewer, open, mine, onToggle, onAgain, onRemove, onCancel }: { job: VideoEditJob; release: ReturnType<typeof releaseOf>; reviewer: boolean; open: boolean; mine: boolean; onToggle: () => void; onAgain: () => void; onRemove?: () => void; onCancel: () => void }) {
+interface RowProps { job: VideoEditJob; release: ReturnType<typeof releaseOf>; reviewer: boolean; mine: boolean; onAgain: () => void; onCancel: () => void }
+/** 지금 형식이고 아직 배포 전이면 '배포하기'가 줄에 바로 보인다. 예전 형식과 같은 촬영본이 이미 배포된 것은 펼친 안에만 둔다 */
+const readyNow = (job: VideoEditJob, release: RowProps['release']) => job.plan?.form === 'two' && !release
+
+/** 완성본의 '배포하기'. 파일을 옮기지 않고 바로 검수 · 게시 화면으로 이어진다 */
+function SendButton({ job, release, reviewer, kind }: Pick<RowProps, 'job' | 'release' | 'reviewer'> & { kind: 'primary' | 'outline' }) {
   const { api, bump, toast } = useApp()
   const { navigate } = useRouter()
-  const [opening, setOpening] = useState(false)
   const [sending, setSending] = useState(false)
-  const done = release && !release.other ? release.item : null
+  if (job.status !== '완료' || !job.result_path || (release && !release.other)) return null
   const publish = async () => {
     if (release?.other && !(await ask(`같은 촬영본으로 만든 '${release.item.title}'이 이미 배포됐습니다. 이 영상을 따로 하나 더 올릴까요?`))) return
     setSending(true)
     try { const id = await api.reelToReview(job.id); bump(); navigate(`/review?id=${id}${reviewer ? '&pub=1' : ''}`); if (!reviewer) toast('검수를 부탁했습니다. 승인되면 알림이 옵니다.') } catch (e) { toast(e instanceof Error ? e.message : '열지 못했습니다.'); setSending(false) }
   }
-  // 완성본 줄의 단추. 파일을 옮기지 않고 바로 검수 · 게시 화면으로 이어진다. 지금 형식은 펼치지 않아도 보이고, 예전 형식과 같은 촬영본이 이미 배포된 것은 펼친 안에만 둔다
-  const now = job.plan?.form === 'two' && !release
-  const send = (kind: 'primary' | 'outline') => job.status === '완료' && job.result_path && !done && <Button kind={kind} size="sm" disabled={sending} aria-label={`${job.title} ${reviewer ? '배포하기' : '검수 올리기'}`} onClick={() => void publish()}><Send size={13} /> {sending ? '여는 중' : reviewer ? '배포하기' : '검수 올리기'}</Button>
+  return <Button kind={kind} size="sm" disabled={sending} aria-label={`${job.title} ${reviewer ? '배포하기' : '검수 올리기'}`} onClick={() => void publish()}><Send size={13} /> {sending ? '여는 중' : reviewer ? '배포하기' : '검수 올리기'}</Button>
+}
+
+function JobRow({ open, aside, onToggle, onRemove, ...row }: RowProps & { open: boolean; aside: boolean; onToggle: () => void; onRemove?: () => void }) {
+  const { navigate } = useRouter()
+  const { job, release, reviewer } = row, done = release && !release.other ? release.item : null
+  const template = VIDEO_TEMPLATES.find(t => t.key === job.template)?.label ?? job.template
+  return (
+    <li className={`ve-job s-${job.status.replace(' ', '')}${open ? ' on' : ''}`}>
+      <div className="ve-job-top"><button type="button" className="ve-job-head" {...(aside ? { 'aria-pressed': open } : { 'aria-expanded': open })} onClick={onToggle}>
+        <span className={`ve-status${done ? ' out' : ''}`}>{done ? statusLabel(done) : job.status}</span>
+        <b>{job.title}</b>
+        <small>{template}{job.plan?.hook ? ' · 첫 3초 규칙' : ''} · {job.duration_seconds ? `${job.duration_seconds}초` : `목표 ${secondsLabel(job.target_seconds)}`} · {dateTimeLabel(job.created_at)}{job.status === '완료' && release?.other && ' · 다른 버전 배포완료'}</small>
+      </button>{readyNow(job, release) && <SendButton job={job} release={release} reviewer={reviewer} kind="outline" />}{onRemove && <button type="button" className="ve-del" aria-label={`${job.title} 드랍`} title="드랍" onClick={onRemove}><Trash2 size={16} /></button>}</div>
+      {done && <PostedLinks item={done} onMore={() => navigate(`/review?id=${done.id}`)} />}
+      {open && !aside && <JobBody {...row} aside={false} />}
+    </li>
+  )
+}
+
+/** 고른 요청의 내용: 좁으면 그 줄 아래, 넓으면 오른쪽 칸(aside) */
+function JobBody({ job, release, reviewer, mine, onAgain, onCancel, aside }: RowProps & { aside: boolean }) {
+  const { api, bump, toast } = useApp()
+  const { navigate } = useRouter()
+  const [opening, setOpening] = useState(false)
+  const done = release && !release.other ? release.item : null
   /** 완성본은 그대로 두고 복사한 요청을 연다 */
   const onScreen = async () => {
     if (job.status === '멘트 확인') { navigate(`/review?m=video&reel=${job.id}`); return }
@@ -189,40 +233,36 @@ function JobRow({ job, release, reviewer, open, mine, onToggle, onAgain, onRemov
   }
   const screen = !!openPlan(job.plan) && (job.status === '멘트 확인' || job.status === '완료')
   const [url, setUrl] = useState<string | null>(null)
+  const [lost, setLost] = useState(false)
   const [coverUrl, setCoverUrl] = useState<string | null>(null)
   const coverPath = job.plan?.cover?.path
   useEffect(() => {
-    if (!open || !job.preview_path || url) return
+    if (!job.preview_path) return
     let alive = true
-    api.videoPreviewUrl(job.preview_path).then(u => { if (alive) setUrl(u) }).catch(e => toast(e instanceof Error ? e.message : '미리보기를 열지 못했습니다.'))
+    setLost(false)
+    api.videoPreviewUrl(job.preview_path).then(u => { if (alive) setUrl(u) }).catch(() => { if (alive) setLost(true) })
     return () => { alive = false }
-  }, [open, job.preview_path, url, api, toast])
+  }, [job.preview_path, api])
   useEffect(() => {
-    if (!open || !coverPath || coverUrl) return
+    if (!coverPath) return
     let alive = true
     api.videoPreviewUrl(coverPath).then(u => { if (alive) setCoverUrl(u) }).catch(() => {})
     return () => { alive = false }
-  }, [open, coverPath, coverUrl, api])
+  }, [coverPath, api])
   const l = folderLabel(job.source_folder)
-  const template = VIDEO_TEMPLATES.find(t => t.key === job.template)?.label ?? job.template
   return (
-    <li className={`ve-job s-${job.status.replace(' ', '')}${open ? ' on' : ''}`}>
-      <div className="ve-job-top"><button type="button" className="ve-job-head" aria-expanded={open} onClick={onToggle}>
-        <span className={`ve-status${done ? ' out' : ''}`}>{done ? statusLabel(done) : job.status}</span>
-        <b>{job.title}</b>
-        <small>{template}{job.plan?.hook ? ' · 첫 3초 규칙' : ''} · {job.duration_seconds ? `${job.duration_seconds}초` : `목표 ${secondsLabel(job.target_seconds)}`} · {dateTimeLabel(job.created_at)}{job.status === '완료' && release?.other && ' · 다른 버전 배포완료'}</small>
-      </button>{now && send('outline')}{onRemove && <button type="button" className="ve-del" aria-label={`${job.title} 드랍`} title="드랍" onClick={onRemove}><Trash2 size={16} /></button>}</div>
-      {done && <PostedLinks item={done} onMore={() => navigate(`/review?id=${done.id}`)} />}
-      {open && <div className="ve-job-body">
-        
+    <div className="ve-job-body">
         <p className="ve-meta">촬영 폴더: {l.parent ? `${l.parent} › ` : ''}{l.name}</p>
         {job.instructions && <p className="ve-meta">지시: {job.instructions}</p>}
         {job.status === '실패' && <div role="alert"><p className="ve-error">{failHelp(job.error).why}</p><p className="ve-meta">{failHelp(job.error).todo}</p></div>}
         {job.status === '편집 중' && <p className="ve-meta">맥이 편집하고 있습니다. 원본을 내려받고 목소리를 녹음하느라 십여 분 걸립니다.</p>}
         {job.status === '멘트 확인' && job.plan && <Script key={`${job.id}-${job.rev ?? 0}`} job={job} plan={job.plan} />}
         {job.status === '완료' && <>
-          {coverUrl && <img className="ve-video" src={coverUrl} alt={`${job.title} 표지`} />}
-          {job.preview_path ? (url ? <video className="ve-video" src={url} controls playsInline preload="metadata" /> : <p className="ve-meta">미리보기를 여는 중…</p>) : <p className="ve-meta">미리보기는 없습니다. 드라이브에서 열어 주세요.</p>}
+          <div className="ve-show">
+            {coverUrl && <img className="ve-video" src={coverUrl} alt={`${job.title} 표지`} />}
+            {url && <video className="ve-video" src={url} controls playsInline preload="metadata" aria-label={`${job.title} 영상`} />}
+          </div>
+          {!url && <p className="ve-meta">{!job.preview_path ? '미리보기는 없습니다. 드라이브에서 열어 주세요.' : lost ? '미리보기를 열지 못했습니다. 만든 지 2주가 지났으면 드라이브에서 열어 주세요.' : '미리보기를 여는 중…'}</p>}
           {job.result_path && <p className="ve-meta">완성본 (드라이브): {job.result_path}{coverPath ? ' · 표지는 같은 폴더의 _표지.png' : ''}</p>}
           {job.plan?.segments && <p className="ve-meta">{videoMadeLine(job.plan)}{job.plan.note ? ` · ${job.plan.note}` : ''}</p>}
           {job.plan?.blocks?.some(b => b.say) && <ol className="ve-says">{job.plan.blocks.map((b, i) => <li key={i}><b>{roleLabel(job.plan!.blocks!, i, job.plan!.form === 'two')}</b>{b.say}</li>)}</ol>}
@@ -232,14 +272,13 @@ function JobRow({ job, release, reviewer, open, mine, onToggle, onAgain, onRemov
         </>}
         <div className="ve-actions">
           {done && <Button kind="outline" size="sm" onClick={() => navigate(`/review?id=${done.id}`)}><Send size={13} /> 배포 기록 보기</Button>}
-          {!now && send(release ? 'outline' : 'primary')}
+          {(aside || !readyNow(job, release)) && <SendButton job={job} release={release} reviewer={reviewer} kind={release ? 'outline' : 'primary'} />}
           {screen && <Button kind="outline" size="sm" disabled={opening} onClick={() => void onScreen()}><SquarePen size={13} /> 화면에서 고치기</Button>}
           {job.status === '완료' && url && <a className="btn btn-outline btn-sm" href={url} download={`${job.title}.mp4`}><Download size={13} /> 미리보기 내려받기</a>}
           {(job.status === '완료' || job.status === '실패' || job.status === '취소') && <Button kind="outline" size="sm" onClick={onAgain}><RotateCcw size={13} /> {job.status === '완료' ? '고쳐서 다시 요청' : '다시 요청'}</Button>}
           {(job.status === '대기' || job.status === '멘트 확인') && mine && <Button kind="outline" size="sm" onClick={onCancel}><X size={13} /> 요청 취소</Button>}
         </div>
-      </div>}
-    </li>
+    </div>
   )
 }
 
