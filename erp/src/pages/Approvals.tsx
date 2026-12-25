@@ -67,7 +67,7 @@ function ApprovalContent() {
   const rejected = data.filter(a => a.status === '반려' && (a.can_decide || a.requested_by === me.id || me.role === 'admin'))
   const base = view === 'todo' ? todo : view === 'mine' ? data.filter(a => a.requested_by === me.id) : view === 'rejected' ? rejected : data
   const list = kind ? base.filter(a => a.kind === kind) : base
-  const go = (patch: Record<string, string | null>) => navigate(withQuery(path, query, patch), { replace: true })
+  const go = (patch: Record<string, string | null>) => navigate(withQuery(path, query, patch), { replace: !(patch.id && !query.get('id')) })
   const daily = data.filter(a => a.kind === '일일 보고' && a.status === '대기' && a.can_decide).length
   const wide = usePanelWide()
   useRightPanel(selectedId && wide ? `approval:${selectedId}` : null, '승인 상세', selectedId ? <ApprovalDetailLoader key={selectedId} id={selectedId} onBack={() => go({ id: null })} /> : null)

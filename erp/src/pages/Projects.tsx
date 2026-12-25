@@ -1,3 +1,4 @@
+import { ProjectJump, ProjectJumpPhone } from '../components/ProjectJump'
 import './Projects.css'
 import { Suspense, lazy, useEffect, useState } from 'react'
 import { AlarmInput } from '../components/AlarmInput'
@@ -756,7 +757,9 @@ function ProjectDetail({ project: p, data, onEdit, onBack, panel = false }: { pr
         )}
         <span className="po-vat" title="매출(계약 · 수금)은 부가세 별도, 매입(지급 · 업체 금액)은 부가세 포함. 마진은 양쪽 공급가로 계산합니다">매출 = VAT 별도 · 매입 = VAT 포함</span>
       </nav>
+      <ProjectJump />
       </div>
+      <ProjectJumpPhone name={p.name} />
       {/* 표지 사진 (2026-11-17 Houzz Pro 식 · 드라이브 사진에서 자동) */}
       {/* 2026-11-28 대표 '(피그잼 · 피그마 칸) 삭제하고 화이트보드를 상단으로': the whiteboard is the first section; the Figma section
           is gone from this screen (linked Figma files stay in the DB and still feed the whiteboard's 피그마 불러오기) */}

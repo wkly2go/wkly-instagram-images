@@ -176,7 +176,7 @@ export function NotificationBell() {
     <div className={`bell${unread.length ? ' has-unread' : ''}`} ref={box}>
       <button type="button" className="quick-btn" onClick={() => setOpen(o => !o)} aria-expanded={open} aria-label={`알림 ${unread.length}개`} title="알림">
         <Bell size={14} />
-        {unread.length > 0 && <span className="count">{unread.length > 99 ? '99+' : unread.length}</span>}
+        {unread.length > 0 && <span key={unread.length} className="count">{unread.length > 99 ? '99+' : unread.length}</span>}
       </button>
       {open && (
         <div className="notif-panel" role="dialog" aria-label="알림">

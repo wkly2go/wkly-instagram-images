@@ -20,6 +20,7 @@ html[data-theme="dark"] .ei {
 .ei-table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: var(--fs-body); color: var(--ei-body); }
 .ei-table col.k-sec { width: 104px; } .ei-table col.k-qty { width: 96px; } .ei-table col.k-won { width: 118px; } .ei-table col.k-rate { width: 72px; }
 .ei-table th { padding: 6px 8px; white-space: nowrap; text-align: center; font-weight: 600; color: var(--ei-title); background: var(--ei-band); border-bottom: 1px solid var(--ei-line-strong); }
+.ei-table thead th { position: sticky; top: calc(var(--design-stick, 0px) + 49px); z-index: 2; }
 .ei-table td { padding: 6px 8px; vertical-align: top; border-bottom: 1px solid var(--ei-line); }
 .ei-table td.n { padding-left: 6px; padding-right: 6px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ei-sec { font-weight: 600; color: var(--ei-title); }

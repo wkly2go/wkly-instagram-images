@@ -1,5 +1,4 @@
 /* 콘텐츠 제작실 (2026-12-22) — Review.css 의 .rv 안에서 씀 · 회색 토큰만 */
-.rv > .view-tabs, .st > .view-tabs { align-self: flex-start; flex-wrap: wrap; }
 .st, .st-week { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .st b { color: var(--tx-title); font-weight: 600; }
 .rv .badge { flex: none; white-space: nowrap; }
@@ -37,7 +36,6 @@
 .st-canvas { position: sticky; top: 8px; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-flat); }
 .st-canvas canvas { width: auto; height: auto; max-width: 100%; max-height: min(76vh, 760px); display: block; }
 .st-panel { min-width: 0; display: flex; flex-direction: column; gap: 12px; padding: 14px; border: 1px solid var(--fx-stroke-strong); border-radius: 3px; background: var(--nm-face); }
-.st-panel > .view-tabs { align-self: flex-start; }
 .st-panel label:not(.btn) { display: flex; flex-direction: column; gap: 4px; min-width: 0; color: var(--tx-sub); }
 .st-panel textarea[readonly] { background: var(--nm-flat); }
 .st-pick { position: relative; overflow: hidden; align-self: flex-start; cursor: pointer; }
@@ -75,7 +73,6 @@
 /* 템플릿 고르기 · 저장 (2026-12-23) */
 .st-pick-view { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .st-pick-view > header { display: flex; align-items: center; gap: 6px; }
-.st-pick-view > .view-tabs { align-self: flex-start; flex-wrap: wrap; }
 .st-pick-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 420px); gap: 16px; align-items: start; }
 .st-pick-list, .st-pick-list > section { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .st-pick-list { gap: 20px; }
@@ -166,7 +163,7 @@
   .st-pick-two { grid-template-columns: minmax(0, 1fr); }
   .st-pick-view > header { flex-wrap: wrap; }
   .st-pick-view > header input { width: 100%; margin-left: 0; }
-  .st-pick-show { position: static; order: -1; }
+  .st-pick-show { position: static; order: -1; scroll-margin-top: 60px; }
   .st-tpages { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
   .st-tpages .rv-sub { display: none; }
   .st-edit { grid-template-columns: minmax(0, 1fr); }

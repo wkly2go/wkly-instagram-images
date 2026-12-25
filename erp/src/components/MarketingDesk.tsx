@@ -437,7 +437,7 @@ export function MarketingDesk({ onDirtyChange, initialCampaignId }: { onDirtyCha
   return (
     <section className="marketing-desk" aria-label="마케팅 데스크">
       <header className="md-head">
-        <div><h2>광고 기획 · 소재</h2><p>기획 → 문구·소재 → 검토, 세 단계로 준비하세요.</p></div>
+        <div><h2>광고 기획 자료</h2><p>기획 → 문구·소재 → 검토, 세 단계로 준비하세요.</p></div>
         <div className="md-actions">
           <button type="button" className="md-button md-subtle" disabled={!!busy || loading} onClick={async () => { if (await mayLeave()) await load(draft?.id ?? initialCampaignId) }} aria-label="캠페인 새로고침"><RefreshCw size={15} /><span>새로고침</span></button>
           {canEdit && <button type="button" className="md-button md-primary" disabled={!!busy || loading || !!loadError} onClick={() => void createCampaign()}><Plus size={16} />새 캠페인</button>}

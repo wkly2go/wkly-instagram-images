@@ -117,7 +117,11 @@ html .pb:is(#_, .pb) .pb-tools input { flex: 1 1 200px; max-width: 320px; min-wi
 .one :is(.pb-fix, .pb-cards, .pb-table) { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
 .one .pb-posts { gap: 6px; min-height: 0; }
 .one .pb-table { flex: 1; }
-.one .pb-head { position: sticky; top: 0; z-index: 1; background: var(--nm-face); }
+.pb-head { position: sticky; top: -10px; z-index: 1; background: var(--nm-face); }
+@media (max-width: 1000px) { .pb-head { top: 57px; } }
+.one .pb-head { top: 0; }
+.one .pb-item { scroll-margin-top: 26px; }
+@media (max-width: 640px) { .pb-item { scroll-margin-block: 58px 72px; } }
 .one .pb-plan { padding-block: 4px; }
 .one .pb-strip b { font-size: var(--fs-sub); }
 .one .pb-row { grid-template-columns: minmax(0, 1fr) 74px 66px 64px 64px; gap: 0 6px; padding: 0 10px 0 6px; min-height: 26px; }

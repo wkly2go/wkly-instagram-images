@@ -6,13 +6,13 @@ import { PostBoard } from '../PostBoard'
 import { AdPlanCard } from '../AdPlanCard'
 import { AbTests } from './AbTests'
 import { STAGE_TABS, stageOfTab, stagePath, type AdsStage, type AdsTab } from '../../lib/adsMoved'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowRight, BarChart3, ChevronDown, ExternalLink, Loader2, RefreshCw, Search, TriangleAlert } from 'lucide-react'
 import { useApp, useAsync } from '../../lib/app'
 import { addDays, dateTimeLabel, manwon, shortDate, todayKey } from '../../lib/date'
 import { Link, useRouter, withQuery } from '../../lib/router'
 import { AD_PLATFORMS, type AdCampaign, type AdCreative, type AdDaily, type AdPlatform, type AdReport, type AdReportKind, type SeoCheck } from '../../lib/types'
-import { Badge, Chip, Empty, Linkify, SectionHead } from '../ui'
+import { Badge, Chip, Empty, Linkify, SectionHead, ViewTabs } from '../ui'
 import { ReportBody } from '../Reports'
 import { CompareBars, DayChart, Spark, type Series } from '../AdCharts'
 import { SeoPanel } from '../SeoPanel'
@@ -20,6 +20,8 @@ import { SearchIndex } from '../SearchIndex'
 import { AD_COMPANIES, adCompany, adFreshness, adPeriod, inquiryTotals, parseAdRange, resultLabel, selectAdRows, type AdCompany, type AdRange } from '../../lib/adWorkspace'
 import './AdsWork.css'
 import { adShifts, type AdShift } from '../../lib/adShift'
+
+const Plan = lazy(() => import('../MarketingDesk').then(m => ({ default: m.MarketingDesk })))
 
 // 매체 색: 모노톤 테마에서는 --blue · --pink · --green 이 모두 같은 먹색이라 쌓은 막대가 구분되지 않았음(2026-12-22) → 회색 단계로 나눔
 const P_COLOR: Record<AdPlatform, string> = { Google: 'var(--v9-ink)', Meta: 'color-mix(in srgb, var(--v9-ink) 50%, var(--white))', Naver: 'color-mix(in srgb, var(--v9-ink) 25%, var(--white))', ChatGPT: 'color-mix(in srgb, var(--v9-ink) 75%, var(--white))', 기타: 'var(--v8-line)' }
@@ -76,13 +78,11 @@ export default function AdsWork({ stage, boost }: { stage: AdsStage; boost: Reac
   }, [tab])
   return (
     <div className={`ads-workspace${tab === 'posts' ? ' is-board' : ''}`} ref={workspaceRef}>
-      <nav className="ads-subnav" aria-label="자세히 보기">
-        {tabs.map(([k, label]) => <button key={k} type="button" aria-current={tab === k ? 'page' : undefined} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>{label}</button>)}
-      </nav>
+      <ViewTabs label="자세히 보기" active={tab} onPick={setTab} items={tabs.map(([key, label]) => ({ key, label }))} />
       {/* 집행안 승인과 멈추기는 광고 단계에서도 늘 맨 위에 (대시보드는 PostBoard 가 보임) */}
       {stage === 'ads' && <div className="pb"><AdPlanCard /></div>}
       <section className="ads-content" aria-label={tabs.find(([k]) => k === tab)![1]}>
-        {tab === 'posts' ? <PostBoard /> : tab === 'boost' ? boost : tab === 'tests' ? <AbTests /> : tab === 'autopilot' ? <AdAutopilot /> : tab === 'flow' ? <MarketingFlow /> : tab === 'team' ? <AdTeamPlan />
+        {tab === 'posts' ? <PostBoard /> : tab === 'boost' ? boost : tab === 'tests' ? <AbTests /> : tab === 'autopilot' ? <AdAutopilot /> : tab === 'flow' ? <MarketingFlow /> : tab === 'team' ? <AdTeamPlan /> : tab === 'plan' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><div className="is-preparing"><Plan key={query.get('plan') ?? 'default'} initialCampaignId={query.get('plan') ?? undefined} /></div></Suspense>
           : NUMBER_TABS.includes(tab) ? <NumbersWorkspace tab={tab} range={range} platform={platform} company={company} period={period} setRange={setRange} setPlatform={setPlatform} setCompany={setCompany} goTab={setTab} />
           : tab === 'seo' ? <><SearchIndex /><SearchWorkspace /></>
           : <>{tab === 'competitors' && <AdCompetitors />}<ReportWorkspace key={tab} kind={tab === 'competitors' ? '경쟁사 분석' : tab === 'overseas' ? '해외 사례' : '일일 보고'} /></>}
@@ -130,7 +130,7 @@ function NumbersWorkspace({ tab, range, platform, company, period, setRange, set
       <div className="ads-data-meta"><span>{lastUpdate ? `최근 읽은 기록 갱신 ${dateTimeLabel(lastUpdate)}` : '조회 범위에 갱신 기록이 없습니다'}</span>{rows.length > 0 && <span>{days.length}일 중 {coveredDays}일 기록 · 합계는 수집된 기록 기준</span>}</div>
       {fresh.state === 'stale' && <div className="ads-inline-status ads-stale" role="status"><TriangleAlert size={15} /><span className="grow">마지막 광고 기록은 <strong>{shortDate(fresh.last)}</strong>입니다. 그 뒤 {fresh.gapDays}일 동안 받은 수치가 없습니다. 자동 운영에서 매체 연결을 확인하거나, 광고 운영팀에서 매체 수치 파일을 올려 주세요.</span><button type="button" className="link-btn" onClick={() => goTab('autopilot')}>자동 운영 연결 확인</button><button type="button" className="link-btn" onClick={() => goTab('team')}>수치 파일 올리기</button></div>}
       {rows.length === 0 ? <>
-        <div className="ads-empty"><BarChart3 size={30} /><h2>{days.length ? '선택한 기간에 광고 기록이 없습니다' : '이번 달의 일별 집계가 아직 없습니다'}</h2><p>{days.length ? '광고비와 성과를 확인할 기록이 없습니다. 기간 또는 매체를 바꿔 확인해 주세요.' : '최근 7일을 선택하면 지난달 말의 기록을 확인할 수 있습니다.'}</p><div className="ads-empty-actions">{range !== 30 && <button type="button" className="btn" onClick={() => setRange(days.length ? 30 : 7)}>{days.length ? '최근 30일 보기' : '최근 7일 보기'}</button>}{platform && <button type="button" className="btn" onClick={() => setPlatform(null)}>전체 매체 보기</button>}<Link className="btn primary" to="/review?m=plan">광고 기획하기 <ArrowRight size={14} /></Link></div></div>
+        <div className="ads-empty"><BarChart3 size={30} /><h2>{days.length ? '선택한 기간에 광고 기록이 없습니다' : '이번 달의 일별 집계가 아직 없습니다'}</h2><p>{days.length ? '광고비와 성과를 확인할 기록이 없습니다. 기간 또는 매체를 바꿔 확인해 주세요.' : '최근 7일을 선택하면 지난달 말의 기록을 확인할 수 있습니다.'}</p><div className="ads-empty-actions">{range !== 30 && <button type="button" className="btn" onClick={() => setRange(days.length ? 30 : 7)}>{days.length ? '최근 30일 보기' : '최근 7일 보기'}</button>}{platform && <button type="button" className="btn" onClick={() => setPlatform(null)}>전체 매체 보기</button>}<Link className="btn primary" to={stagePath('plan')}>광고 기획하기 <ArrowRight size={14} /></Link></div></div>
         {tab === 'summary' && <LatestReport goTab={goTab} />}
         {tab === 'summary' && <Flags campaigns={data.campaigns.filter(c => !platform || c.platform === platform)} />}
         {tab === 'platform' && platforms.length > 0 && <PlatformReport rows={rows} days={days} platforms={platforms} campaigns={data.campaigns} />}

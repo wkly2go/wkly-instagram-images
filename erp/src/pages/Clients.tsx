@@ -72,12 +72,12 @@ export default function Clients() {
   const reported = useMemo(() => new Set(extra.reports.map(r => r.client_id)), [extra.reports])
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
   const list = clients.filter(c => (company === 'all' || companiesOf(c).includes(company)) && (!cat || c.category === cat) && (!words.length || words.every(w => haystack.get(c.id)?.includes(w) || bodySearch.matches.some(m => m.word === w && m.client_id === c.id && extra.reports.some(r => r.id === m.id)))))
-  const go = (id: string | null) => navigate(withQuery(path, query, { id, view: null, pid: null }), { replace: true })
+  const go = (id: string | null) => navigate(withQuery(path, query, { id, view: null, pid: null }), { replace: !(id && !query.get('id')) })
   const people = query.get('view') === 'people'
   const setView = (v: 'people' | null) => navigate(withQuery(path, query, { view: v, pid: null }), { replace: true })
   const pid = query.get('pid')
   const person = people ? extra.contacts.find(x => x.id === pid) ?? null : null
-  const goPerson = (id: string | null) => navigate(withQuery(path, query, { pid: id }), { replace: true })
+  const goPerson = (id: string | null) => navigate(withQuery(path, query, { pid: id }), { replace: !(id && !query.get('pid')) })
   const wide = usePanelWide()
   useRightPanel(
     wide ? (people ? (person ? `contact:${person.id}` : null) : selected ? `client:${selected.id}` : null) : null,

@@ -7,7 +7,7 @@ import { Download, FolderCheck, FolderUp, Lock, Pencil, Plus, Trash2, Upload } f
 import { useApp, useAsync } from '../lib/app'
 import { todayKey } from '../lib/date'
 import { useRouter } from '../lib/router'
-import { COMPANIES, CYCLES, SUB_GROUPS, DOC_CATEGORIES, DOC_KINDS, MAX_FILE, daysLeft, docsFilter, driveWanted, fileSize, isAccountOnly, money, subGroup, subProblem, subTotal,
+import { COMPANIES, CYCLES, SUB_GROUPS, DOC_CATEGORIES, DOC_KINDS, MAX_FILE, daysLeft, docsFilter, driveWanted, fileSize, isAccountOnly, isBought, money, subGroup, subProblem, subTotal,
   type CompanyDoc, type CompanyDocInput, type CompanyName, type CompanySub, type CompanySubInput, type DocKind, type SubGroup } from '../lib/companyApi'
 import { SubMailLog, SubsSyncBar } from '../components/CompanySubsSync'
 import { Chip, Empty, Loading, Modal, SectionHead } from '../components/ui'
@@ -175,7 +175,7 @@ function Subs() {
   const [ending, setEnding] = useState<CompanySub | null>(null)
   const today = todayKey()
   const [only, setOnly] = useState<SubGroup | '전체'>('전체')
-  const live = subs.data.filter(s => s.active && !isAccountOnly(s))
+  const live = subs.data.filter(s => s.active && !isAccountOnly(s) && !isBought(s))
   // 2026-12-25 대표 '월구독과 년간구독 무료들 구분해': 묶음마다 줄 하나로 나누고 합계도 따로 (월 = 한 달 · 연 = 1년, 서로 나누거나 섞지 않음)
   const groups = SUB_GROUPS.map(g => ({ g, rows: subs.data.filter(s => subGroup(s) === g) })).filter(x => x.rows.length)
   const shown = groups.filter(x => only === '전체' || x.g === only)
@@ -184,26 +184,29 @@ function Subs() {
     const parts = [t.KRW > 0 || !t.USD ? money(t.KRW, 'KRW') : '', t.USD > 0 ? money(t.USD, 'USD') : ''].filter(Boolean)
     return { n: rows.length, parts, blank: t.blank }
   }
-  const month1 = sumOf('월 구독'), year1 = sumOf('연간 구독')
+  const month1 = sumOf('월 구독'), year1 = sumOf('연간 구독'), bought = sumOf('구입한 프로그램')
   const sumText = (x: typeof month1) => x.parts.map((p, i) => <span key={p}>{i > 0 && ' + '}<b>{p}</b></span>)
-  const GROUP_NOTE: Partial<Record<SubGroup, string>> = { '확인 필요': '결제 주기나 요금제를 아직 확인하지 못함', '그 밖': '쓴 만큼 내거나 여러 해 · 영구 라이선스' }
+  const GROUP_NOTE: Partial<Record<SubGroup, string>> = { '확인 필요': '결제 주기나 요금제를 아직 확인하지 못함', '구입한 프로그램': '한 번 사서 계속 씀', '그 밖': '쓴 만큼 내거나 여러 해 치를 낸 것' }
   // 2026-11-29 대표 '테이블 고도화 · 한눈에 식별 · 여백 금지': one compact two-line row per subscription — the long memo used to sit
   // in a narrow last column and stretch every row to hundreds of px. The memo now rides under the name on one clipped line.
   const dueText = (left: number | null) => (left == null ? '날짜 없음' : left === 0 ? '오늘' : left > 0 ? `D-${left}` : `${-left}일 지남`)
+  const cycleText = (c: CompanySub['cycle']) => (c === '기타' ? '주기 기타' : c === '구입' ? '한 번 구입' : `${c}마다`)
+  const boughtOn = (d: string) => `${d.slice(0, 4)}/${day(d)}`
   const row = (s: CompanySub) => {
     const left = daysLeft(s.renew_on, today)
     const perMonth = s.amount > 0 && s.cycle === '연' ? money(Math.round((s.amount / 12) * 100) / 100, s.currency) : ''
     return (
       <tr key={s.id} className={s.active ? undefined : 'ended'} onClick={() => setEdit(s)} title="눌러서 고치기">
-        <td className="s-due">{s.active
+        <td className="s-due">{s.active && isBought(s) ? <><b>구입</b><span>{s.last_paid_on ? boughtOn(s.last_paid_on) : '날짜 미입력'}</span></>
+          : s.active
           ? <><b className={left != null && left <= 7 ? 'soon' : left != null && left <= 30 ? 'near' : undefined}>{dueText(left)}</b><span>{s.ends_on ? `${day(s.ends_on)} 종료` : `${day(s.renew_on)}${s.renew_on && s.renew_source === '계산' ? ' 예상' : ''}`}</span></>
           : <><b>해지</b><span>–</span></>}</td>
         <td className="s-name"><div><b>{s.name}</b>{s.plan && <i>{s.plan}</i>}</div>{s.active && s.check_note ? <span className="check" title={s.check_note}>{s.check_note}</span>
-          : <span title={s.memo || undefined}>{s.active && s.last_paid_on ? `${s.last_paid_on.slice(0, 4) === today.slice(0, 4) ? '' : `${s.last_paid_on.slice(0, 4)}/`}${day(s.last_paid_on)} 결제 확인${s.memo ? ' · ' : ''}` : ''}{s.memo || (s.last_paid_on ? '' : '메모 없음')}</span>}<div className="go-in"><SubGo sub={s} onCancel={setEnding} /></div></td>
+          : <span title={s.memo || undefined}>{s.active && s.last_paid_on && !isBought(s) ? `${s.last_paid_on.slice(0, 4) === today.slice(0, 4) ? '' : `${s.last_paid_on.slice(0, 4)}/`}${day(s.last_paid_on)} 결제 확인${s.memo ? ' · ' : ''}` : ''}{s.memo || (s.last_paid_on ? '' : '메모 없음')}</span>}<div className="go-in"><SubGo sub={s} onCancel={setEnding} /></div></td>
         <td className="s-co">{s.company}</td>
-        <td className="s-amt num">{s.amount > 0 ? <><b>{money(s.amount, s.currency)}</b><span>{s.cycle === '기타' ? '주기 기타' : `${s.cycle}마다`}{perMonth && <em className="pm"> · 월 {perMonth}</em>}</span></>
-          : s.last_paid_amount && s.last_paid_currency ? <><b>{money(s.last_paid_amount, s.last_paid_currency)}</b><span>최근 결제</span></>
-          : <><b className="none">{isAccountOnly(s) ? '요금 없음' : '금액 미입력'}</b><span>{s.cycle === '기타' ? '주기 기타' : `${s.cycle}마다`}</span></>}</td>
+        <td className="s-amt num">{s.amount > 0 ? <><b>{money(s.amount, s.currency)}</b><span>{cycleText(s.cycle)}{perMonth && <em className="pm"> · 월 {perMonth}</em>}</span></>
+          : s.last_paid_amount && s.last_paid_currency ? <><b>{money(s.last_paid_amount, s.last_paid_currency)}</b><span>{isBought(s) ? '구입 금액' : '최근 결제'}</span></>
+          : <><b className="none">{isAccountOnly(s) ? '요금 없음' : '금액 미입력'}</b><span>{cycleText(s.cycle)}</span></>}</td>
         <td className="s-acct"><div title={s.account || undefined}>{s.account || '계정 미입력'}</div><span title={s.pay_with || undefined}>{s.pay_with || '결제 수단 미입력'}</span></td>
         <td className="s-who" title={s.used_by || undefined}>{s.used_by || '–'}</td>
         <td className="s-go"><SubGo sub={s} onCancel={setEnding} /></td>
@@ -221,6 +224,7 @@ function Subs() {
       <p className="company-sum">
         월 구독 <b>{month1.n}</b>개, 한 달 {sumText(month1)}<i> · </i>연간 구독 <b>{year1.n}</b>개, 1년 {sumText(year1)}
         {month1.blank + year1.blank > 0 && <i> (금액을 모르는 {month1.blank + year1.blank}개는 빠짐)</i>}
+        {bought.n > 0 && <><i> · </i>구입한 프로그램{'\u00a0'}<b>{bought.n}</b>개</>}
       </p>
       <SubsSyncBar />
       {subs.error ? <Empty>불러오지 못했습니다. {subs.error}</Empty> : subs.loading ? <Empty>불러오는 중</Empty>
@@ -240,12 +244,12 @@ function Subs() {
               <table className="subs-table">
                 <thead><tr><th className="s-due">다음 결제</th><th>프로그램 · 메모</th><th className="s-co">회사</th><th className="s-amt">금액</th><th className="s-acct">계정 · 결제 수단</th><th className="s-who">쓰는 사람</th><th className="s-go">바로 가기</th></tr></thead>
                 {shown.map(({ g, rows }) => {
-                  const x = g === '월 구독' ? month1 : g === '연간 구독' ? year1 : null
+                  const x = g === '월 구독' ? month1 : g === '연간 구독' ? year1 : g === '구입한 프로그램' && bought.blank < bought.n ? bought : null
                   return (
                     <tbody key={g}>
                       <tr className="grp">
                         <th colSpan={2} scope="rowgroup"><b>{g}</b> {rows.length}개{GROUP_NOTE[g] && <i>{GROUP_NOTE[g]}</i>}</th><th className="s-co" />
-                        <th className="s-amt">{x && <>{x.parts.map(p => <b key={p}>{p}</b>)}<span>{g === '월 구독' ? '한 달 합계' : '1년 합계'}</span></>}</th>
+                        <th className="s-amt">{x && <>{x.parts.map(p => <b key={p}>{p}</b>)}<span>{g === '월 구독' ? '한 달 합계' : g === '연간 구독' ? '1년 합계' : '구입 금액 합계'}</span></>}</th>
                         <th className="s-acct" /><th className="s-who" /><th className="s-go" />
                       </tr>
                       {rows.map(row)}
@@ -263,10 +267,16 @@ function Subs() {
   )
 }
 
+/** 치는 대로 콤마 (달러는 소수점 아래 두 자리까지) */
+const commaMoney = (v: string) => {
+  const [a, ...b] = v.replace(/[^0-9.]/g, '').split('.')
+  return a.replace(/^0+(?=\d)/, '').replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (b.length ? `.${b.join('').slice(0, 2)}` : '')
+}
+
 function SubForm({ sub, onClose }: { sub: CompanySub | null; onClose: () => void }) {
   const { api, bump, toast } = useApp()
   const [v, setV] = useState<CompanySubInput>(sub ? { ...BLANK_SUB, ...sub } : BLANK_SUB)
-  const [amount, setAmount] = useState(sub ? String(sub.amount) : '')
+  const [amount, setAmount] = useState(sub ? commaMoney(String(sub.amount)) : '')
   const [busy, setBusy] = useState(false)
   const set = <K extends keyof CompanySubInput>(k: K, x: CompanySubInput[K]) => setV(p => ({ ...p, [k]: x }))
   const next: CompanySubInput = { ...v, amount: Number(amount.replace(/,/g, '')) || 0 }
@@ -288,13 +298,15 @@ function SubForm({ sub, onClose }: { sub: CompanySub | null; onClose: () => void
         {text('plan', '요금제', '예: 프로페셔널 3명')}
         <label className="field"><span>회사</span><select className="input" value={v.company} onChange={e => set('company', e.target.value as CompanyName)}>{COMPANIES.map(c => <option key={c}>{c}</option>)}</select></label>
         <label className="field"><span>금액</span>
-          <span className="row gap-6">
-            <input className="input" inputMode="decimal" value={amount} placeholder="0" onChange={e => setAmount(e.target.value.replace(/[^0-9.,]/g, ''))} />
+          <span className="sub-amt">
+            <input className="input" inputMode="decimal" value={amount} placeholder="0" onChange={e => setAmount(commaMoney(e.target.value))} />
             <select className="input" aria-label="통화" value={v.currency} onChange={e => set('currency', e.target.value as 'KRW' | 'USD')}><option value="KRW">원</option><option value="USD">달러</option></select>
-            <select className="input" aria-label="결제 주기" value={v.cycle} onChange={e => set('cycle', e.target.value as CompanySub['cycle'])}>{CYCLES.map(c => <option key={c} value={c}>{c === '기타' ? '기타' : `${c}마다`}</option>)}</select>
+            <select className="input" aria-label="결제 주기" value={v.cycle} onChange={e => set('cycle', e.target.value as CompanySub['cycle'])}>{CYCLES.map(c => <option key={c} value={c}>{c === '기타' || c === '구입' ? c : `${c}마다`}</option>)}</select>
           </span>
         </label>
-        <label className="field"><span>다음 결제일</span><input className="input" type="date" value={v.renew_on ?? ''} onChange={e => set('renew_on', e.target.value || null)} /></label>
+        {isBought(v)
+          ? <label className="field"><span>구입한 날</span><input className="input" type="date" value={v.last_paid_on ?? ''} onChange={e => set('last_paid_on', e.target.value || null)} /></label>
+          : <label className="field"><span>다음 결제일</span><input className="input" type="date" value={v.renew_on ?? ''} onChange={e => set('renew_on', e.target.value || null)} /></label>}
         {text('account', '계정 (아이디)', '예: info@… · 비밀번호는 적지 않음')}
         {text('url', '계정 주소', '예: https://… · 계정 열기를 누르면 열림', 300)}
         {text('pay_with', '결제 수단', '예: 법인카드 끝 1234')}

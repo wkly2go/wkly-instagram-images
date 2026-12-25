@@ -37,7 +37,7 @@ export function InstagramPublish({ item, dirty, onPublished }: { item: GrowthIte
   const blocker = dirty ? '저장한 뒤 게시할 수 있습니다.'
     : v.status !== '승인' ? '인스타그램 버전을 승인 상태로 저장하면 여기서 바로 게시할 수 있습니다.'
     : !campaign ? '이미지가 있는 광고 캠페인을 연결해 주세요.'
-    : !assets.loading && !assets.data.length ? '연결 캠페인에 이미지가 없습니다. 제작 › 광고 기획 · 소재에서 이미지를 만들거나 올려 주세요.'
+    : !assets.loading && !assets.data.length ? '연결 캠페인에 이미지가 없습니다. 광고 › 기획 자료에서 이미지를 만들거나 올려 주세요.'
     : assets.data.length > 10 ? '이미지는 10장까지 올릴 수 있습니다.' : ''
   const run = async (label: string, fn: () => Promise<void>) => {
     setBusy(label); setError('')

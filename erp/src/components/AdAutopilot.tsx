@@ -242,7 +242,7 @@ function ActionCard({ a, busy, canRun, killed, onDecide }: { a: AutopilotAction;
       </div>
       {a.result && <p className="ap-result">{a.result}</p>}
       {a.effect && <p className={`ap-effect e-${a.effect}`}><b>7일 뒤 효과: {a.effect}</b> {a.effect_note}</p>}
-      {a.ad_id && <div className="ap-card-act"><Link to="/review?m=plan" className="btn btn-outline btn-sm">새 소재 한 번에 만들기 ›</Link></div>}
+      {a.ad_id && <div className="ap-card-act"><Link to="/review?s=ads&tab=plan" className="btn btn-outline btn-sm">새 소재 한 번에 만들기 ›</Link></div>}
       {onDecide && (
         <div className="ap-card-act">
           {canRun && !killed ? <Button size="sm" disabled={busy} onClick={() => onDecide(true)}><Play size={13} /> {busy ? '반영 중…' : '승인 · 메타에 반영'}</Button>

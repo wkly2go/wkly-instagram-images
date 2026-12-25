@@ -7,8 +7,8 @@ import { createDemoCompanySubsApi, createSupabaseCompanySubsApi, type CompanySub
 
 import { todayKey } from './date'
 import { endFields, safeSubUrl } from './subLinks'
-import { MAX_FILE, docPath, driveWanted, subProblem, type CompanyDoc, type CompanyDocInput, type CompanyName, type CompanySub, type CompanySubInput, type DocKind } from './companyRules'
-export { COMPANIES, CYCLES, DOC_KINDS, DOC_CATEGORIES, MAX_FILE, SUB_GROUPS, daysLeft, isAccountOnly, money, fileSize, docPath, subGroup, subProblem, subTotal, docsFilter, driveWanted } from './companyRules'
+import { MAX_FILE, docPath, driveWanted, isBought, subProblem, type CompanyDoc, type CompanyDocInput, type CompanyName, type CompanySub, type CompanySubInput, type DocKind } from './companyRules'
+export { COMPANIES, CYCLES, DOC_KINDS, DOC_CATEGORIES, MAX_FILE, SUB_GROUPS, daysLeft, isAccountOnly, isBought, money, fileSize, docPath, subGroup, subProblem, subTotal, docsFilter, driveWanted } from './companyRules'
 export type { CompanyName, DocKind, SubGroup, CompanySub, CompanySubInput, CompanyDoc, CompanyDocInput } from './companyRules'
 
 export interface CompanyApi extends CompanySubsApi {
@@ -46,7 +46,9 @@ export function createSupabaseCompanyApi(sb: SupabaseClient): CompanyApi {
       if (bad) throw new ApiError(bad)
       // 자동 갱신이 적는 칸(결제 확인일 등)을 열어 둔 사이의 옛 값으로 덮지 않게, 사람이 고치는 칸만 보냄
       const { company, plan, amount, currency, cycle, account, pay_with, used_by, url, memo, active } = v
-      const row = { company, plan, amount, currency, cycle, account, pay_with, used_by, memo, active, name: v.name.trim(), url: safeSubUrl(url) ?? '', renew_on: v.renew_on || null, updated_at: new Date().toISOString() }
+      const row = { company, plan, amount, currency, cycle, account, pay_with, used_by, memo, active, name: v.name.trim(), url: safeSubUrl(url) ?? '',
+        // 구입한 프로그램은 다음 결제가 없고, 구입한 날만 사람이 적음
+        ...(isBought(v) ? { renew_on: null, last_paid_on: v.last_paid_on || null } : { renew_on: v.renew_on || null }), updated_at: new Date().toISOString() }
       ok(id ? await sb.from('company_subscriptions').update(row).eq('id', id) : await sb.from('company_subscriptions').insert(row))
     },
     async endCompanySub(id, endsOn) {
@@ -95,7 +97,7 @@ export function createDemoCompanyApi(): CompanyApi {
       ({ id: title, kind, category, company, title, note: '', file_path: `${admin_only ? 'admin' : 'team'}/x`, file_name: file, file_size: size, mime: '', admin_only, created_by: null, created_at: at, drive_file_id: file.endsWith('.docx') || admin_only ? null : 'x', drive_url: null })
     const subs: CompanySub[] = [{ ...sub('[시험] 디자인 도구', '아트리어', '팀 3명', 48, 'USD', '월', '2027-01-02', '디자인팀'), last_paid_on: '2026-12-02', last_paid_amount: 48, last_paid_currency: 'USD', renew_source: '계산', url: 'https://example.com' },
       { ...sub('[시험] 글쓰기 도구', '더위클리', '', 0, 'KRW', '연', '2027-08-08', '모두'), check_note: '12.17 영수증 도착 · 금액과 요금제를 확인해 주세요' }, sub('[계정] [시험] 사진 채널', '더위클리', '무료 계정', 0, 'KRW', '기타', null, '마케팅'), sub('[시험] 문서 · 메일', '공통', '비즈니스 6명', 86400, 'KRW', '월', '2026-12-10', '모두'),
-      { ...sub('[시험] 주기를 모르는 도구', '아트리어', '', 0, 'KRW', '기타', null, ''), check_note: '결제 주기를 확인해 주세요', last_paid_on: '2026-04-08', last_paid_amount: 50000, last_paid_currency: 'KRW' }, sub('[시험] 영구 라이선스', '아트리어', '영구 · 4석', 0, 'KRW', '기타', null, '설계팀'),
+      { ...sub('[시험] 주기를 모르는 도구', '아트리어', '', 0, 'KRW', '기타', null, ''), check_note: '결제 주기를 확인해 주세요', last_paid_on: '2026-04-08', last_paid_amount: 50000, last_paid_currency: 'KRW' }, { ...sub('[시험] 영구 라이선스', '아트리어', '영구 · 4석', 2530000, 'KRW', '구입', null, '설계팀'), last_paid_on: '2025-12-02' }, sub('[시험] 쓴 만큼 내는 서버', '더위클리', '', 0, 'KRW', '기타', null, '개발'),
       sub('[시험] 도메인', '더위클리', '1년', 33000, 'KRW', '연', '2027-03-15', '대표'), sub('[시험] 예전 일정 도구', '공통', '기본', 12000, 'KRW', '월', null, '–', false)]
     const docs = [doc('[시험] 사업자등록증', '자료', '사업자등록증', '아트리어', 'sample.pdf', 210000, true), doc('[시험] 회사 소개서 2026', '자료', '회사 소개서', '더위클리', 'sample.pdf', 5400000),
       doc('[시험] 견적서 양식', '양식', '견적서', '아트리어', 'sample.xlsx', 48000), doc('[시험] 용역 계약서 양식', '양식', '계약서', '공통', 'sample.docx', 36000)]
