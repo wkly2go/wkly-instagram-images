@@ -1,4 +1,4 @@
-// 트렌드 나우 통신 (DB 20261225233000_trend_articles · 서버 함수 trend-cards)
+// 트렌드 나우 통신 (DB 20261225234500_trend_articles · 서버 함수 trend-cards)
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ApiError } from '../api'
 import { demoTrash, putTrash } from './trashApi'

@@ -1,4 +1,4 @@
-// 트렌드 나우 원고: 저장 · 캐러셀 잇기 · 홈페이지 검수 잇기 · 지우고 되살리기 (DB 20261225233000)
+// 트렌드 나우 원고: 저장 · 캐러셀 잇기 · 홈페이지 검수 잇기 · 지우고 되살리기 (DB 20261225234500)
 import { before, after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
@@ -28,7 +28,7 @@ before(async () => {
   create table mail_index(id text primary key,thread_id text,from_addr text,from_name text,labels text[],subject text,sent_at timestamptz,synced_at timestamptz);
   create function public.agent_token_check(text,text)returns uuid language sql as $$select null::uuid$$;
   create table usage_checks(key text primary key,area text,device text,who text,title text,steps text,expect text,path text,since date,sort int);`)
-  for (const f of ['20261222160000_content_reviews', '20261222170000_content_studio', '0113_sales_pipeline', '0114_growth_workspace', '0117_growth_approval_context', '20261117130000_growth_instagram_publish', '20261127160000_video_edit_jobs', '20261223220000_content_trash', '20261224010000_studio_templates', '20261224070000_reel_publish', '20261224080000_youtube_direct', '20261225010000_studio_versions', '20261225020000_studio_posts_drops', '20261225233000_trend_articles', '20261225233000_trend_articles'])
+  for (const f of ['20261222160000_content_reviews', '20261222170000_content_studio', '0113_sales_pipeline', '0114_growth_workspace', '0117_growth_approval_context', '20261117130000_growth_instagram_publish', '20261127160000_video_edit_jobs', '20261223220000_content_trash', '20261224010000_studio_templates', '20261224070000_reel_publish', '20261224080000_youtube_direct', '20261225010000_studio_versions', '20261225020000_studio_posts_drops', '20261225234500_trend_articles', '20261225234500_trend_articles'])
     await db.exec(await readFile(new URL(`../supabase/migrations/${f}.sql`, import.meta.url), 'utf8'))
   await as(ADMIN, 'select content_review_roles_save($1,$2)', [[MAKER], [LEAD]])
 })

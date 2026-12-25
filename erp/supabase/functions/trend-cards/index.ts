@@ -1,4 +1,4 @@
-// 트렌드 나우 원고로 카드 글과 게시글 쓰기 (2026-12-25 · DB 20261225233000_trend_articles · 규칙 rules.ts)
+// 트렌드 나우 원고로 카드 글과 게시글 쓰기 (2026-12-25 · DB 20261225234500_trend_articles · 규칙 rules.ts)
 //  검수자가 단추를 누를 때만 돈다(예약 없음). 쓴 글을 돌려줄 뿐 저장 · 검수 · 게시를 하지 않는다. 사람이 읽고 고친다
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
