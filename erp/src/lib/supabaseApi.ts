@@ -17,8 +17,10 @@ import { createSupabaseContentPerfApi } from './contentPerfApi'
 import { createSupabaseAdPlanApi } from './adPlan'
 import { createSupabaseAbTestApi } from './abTestApi'
 import { createSupabaseContentPlansApi } from './contentPlansApi'
+import type { AdPhotosApi } from './studio/adPhotosApi'
+import { lazyApi } from './lazyApi'
 import { createSupabaseReelPublishApi } from './reelPublishApi'
-import { createSupabaseCommentApi } from './commentApi'
+import type { CommentApi } from './commentApi'
 import { createSupabaseBacklinkApi } from './studio/backlinkApi'
 import { createSupabaseTrafficApi } from './trafficApi'
 import { createSupabaseSearchIndexApi } from './searchIndexApi'
@@ -268,8 +270,9 @@ export function createSupabaseApi(url: string, key: string): Api {
     ...createSupabaseAdPlanApi(sb),
     ...createSupabaseAbTestApi(sb),
     ...createSupabaseContentPlansApi(sb),
+    ...lazyApi<AdPhotosApi>(() => import('./studio/adPhotosApi').then(m => m.createSupabaseAdPhotosApi(sb)), { adPhotos: 1, setAdPhotoActive: 1 }),
     ...createSupabaseReelPublishApi(sb),
-    ...createSupabaseCommentApi(sb),
+    ...lazyApi<CommentApi>(() => import('./commentApi').then(m => m.createSupabaseCommentApi(sb)), { commentDesk: 1, listComments: 1, switchCommentReply: 1, checkComments: 1, sendComment: 1, skipComment: 1, hideComment: 1, connectYoutubeComments: 1 }),
     ...createSupabaseBacklinkApi(sb),
     ...createSupabaseTrafficApi(sb),
     ...createSupabaseSearchIndexApi(sb),

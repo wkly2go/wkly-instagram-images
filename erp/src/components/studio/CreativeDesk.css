@@ -9,3 +9,13 @@
 .cd-info { display: flex; flex-direction: column; gap: 6px; padding: 10px; }
 .cd-info > span { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; color: var(--tx-sub); }
 .cd-info > span > span { white-space: nowrap; }
+/* 광고에 쓸 수 있는 사진 */
+.cd-photos { display: flex; flex-direction: column; gap: 10px; min-width: 0; margin-top: 12px; }
+.cd-photos > ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: 12px; }
+.cd-photos li { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; color: var(--tx-body); }
+.cd-photos li > a { display: block; width: 100%; }
+.cd-photos img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-flat); }
+.cd-photos li b { font-weight: 600; color: var(--tx-title); }
+.cd-photos li .btn { margin-top: auto; }
+.cd-photos .is-off img { opacity: .45; }
+.cd-tags { display: flex; flex-wrap: wrap; gap: 4px; }

@@ -6,6 +6,7 @@ import { filesOf, isVideo, statusLabel, type Review } from '../../lib/contentRev
 import { relativeLabel } from '../../lib/date'
 import { Link, useRouter } from '../../lib/router'
 import { Badge, Button, Empty } from '../ui'
+import { AdPhotos } from './AdPhotos'
 import { stateOf } from './StudioMake'
 import './CreativeDesk.css'
 
@@ -15,6 +16,7 @@ export function CreativeDesk({ reviews, onUpload }: { reviews: Review[]; onUploa
     <section className="cd" aria-label="광고 소재">
       <p className="st-note">광고에 쓸 이미지를 모아 두는 곳입니다. 눌러서 확인하고 승인하면 됩니다. 광고를 켜는 일은 <Link to="/review?s=ads">광고</Link>에서 합니다. <Button kind="outline" size="sm" onClick={onUpload}><Upload size={13} /> 소재 올리기</Button></p>
       {!list.length ? <Empty>올라온 광고 소재가 없습니다. 제목에 '광고 소재'를 넣어 올리면 여기에 보입니다.</Empty> : <ul>{list.map(r => <li key={r.id}><Card r={r} /></li>)}</ul>}
+      <AdPhotos />
     </section>
   )
 }
