@@ -5,7 +5,13 @@ import { daysLeft, mediaOf, type TrialPlan } from './trial.ts'
 
 export interface PlanAdCopy { name: string; headline: string; text: string; description?: string; cta?: string; image: string }
 export interface MetaPlanSpec { name: string; budget: number; landing: string; age_min?: number; ads: PlanAdCopy[] }
-export interface NaverPlanSpec { name: string; daily: number; site: string; landing: string; bid: number; groups: { name: string; keywords: string[]; ads: { headline: string; description: string }[] }[] }
+export interface NaverPlanSpec { name: string; daily: number; site: string; landing: string; bid: number;
+  /** landing = 이 묶음만 다른 페이지로 (없으면 위의 landing) */
+  groups: { name: string; landing?: string; keywords: string[]; ads: { headline: string; description: string }[] }[]
+  /** 새 소재로 바꾸면서 끌 예전 소재 번호 (지우지 않음) */
+  off_ads?: string[]
+  /** 모든 광고그룹에 넣을 요일 · 시간 (네이버가 준 꼴 그대로) */
+  week?: unknown }
 export interface PlanAdRow { id: string; plan_id: string; platform: 'meta' | 'naver'; spec: MetaPlanSpec | NaverPlanSpec; status: '대기' | '준비' | '켜짐' | '실패'; ids: Record<string, string> }
 
 /** 소재 그림은 우리 저장소의 정해진 폴더에서만 */
@@ -38,6 +44,7 @@ export function planAdProblems(platform: 'meta' | 'naver', spec: MetaPlanSpec | 
     if (!(s.bid >= 70 && s.bid <= 5000)) out.push('입찰가는 70~5,000 사이여야 합니다.')
     if (!s.groups?.length) out.push('광고그룹이 없습니다.')
     for (const g of s.groups ?? []) {
+      if (g.landing !== undefined && !LAND.test(g.landing)) out.push(`광고그룹 '${g.name}'의 연결 주소는 우리 홈페이지여야 합니다.`)
       if (!g.keywords?.length || !g.ads?.length) out.push(`광고그룹 '${g.name}'에 키워드나 소재가 없습니다.`)
       for (const a of g.ads ?? []) if (a.headline.length > 15 || a.description.length < 20 || a.description.length > 45) out.push(`네이버 소재 글자 수(제목 15 · 설명 20~45)를 확인해 주세요: ${a.headline}`)
     }
