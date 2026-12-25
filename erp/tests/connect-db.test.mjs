@@ -18,7 +18,7 @@ before(async () => {
   create function vault.create_secret(s text,n text,d text)returns uuid language sql as $$insert into vault.secrets(name,secret)values(n,s)returning id$$;
   create function vault.update_secret(i uuid,s text)returns void language sql as $$update vault.secrets set secret=s where id=i$$;
   grant usage on schema auth,public to authenticated,anon,service_role;`)
-  await db.exec(await readFile(new URL('../supabase/migrations/20261225110000_connect_hub.sql', import.meta.url), 'utf8'))
+  await db.exec(await readFile(new URL('../supabase/migrations/20261225110700_connect_hub.sql', import.meta.url), 'utf8'))
 })
 after(() => db.close())
 async function as(role, user, sql, args = []) {
