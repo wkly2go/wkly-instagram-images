@@ -1,0 +1,20 @@
+/* 댓글과 자동 답글 (2026-12-25) — Review.css 의 .rv 안에서 씀 · 회색 토큰만, 빨강은 오류에만 */
+.cd { display: flex; flex-direction: column; gap: 12px; min-width: 0; max-width: 860px; color: var(--tx-body); }
+.cd > .view-tabs { align-self: flex-start; }
+.cd a { display: inline-flex; align-items: center; gap: 4px; color: var(--tx-title); white-space: nowrap; }
+.cd-bad { color: var(--red); }
+.cd-top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 16px; padding: 12px; border: 1px solid var(--fx-stroke-strong); border-radius: 3px; background: var(--nm-face); }
+.cd-state { flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.cd-btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.cd-media { flex-basis: 100%; }
+.cd-media li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 36px; padding: 4px 0; border-top: 1px solid var(--fx-stroke); }
+.cd-media b { width: 76px; font-weight: 600; color: var(--tx-title); white-space: nowrap; }
+.cd-list { display: flex; flex-direction: column; gap: 8px; }
+.cd-item { display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); }
+.cd-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.cd-head > a { margin-left: auto; }
+.cd-body { font-size: var(--fs-sub); font-weight: 600; color: var(--tx-title); white-space: pre-wrap; }
+.cd-reply { display: flex; flex-direction: column; gap: 2px; padding-left: 10px; border-left: 2px solid var(--fx-stroke-strong); }
+.cd-reply p { white-space: pre-wrap; }
+.cd-write { display: flex; flex-direction: column; gap: 6px; }
+.cd-write textarea { width: 100%; resize: vertical; }

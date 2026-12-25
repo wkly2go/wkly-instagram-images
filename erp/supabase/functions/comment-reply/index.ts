@@ -1,0 +1,231 @@
+// 우리 게시물 댓글에 자동 답글 (2026-12-25 · DB 20261225150000_comment_reply · 규칙 rules.ts)
+//  - tick    : 10분마다 예약(x-sync-key). '자동 답글'이 켜져 있을 때만 댓글을 읽고, 규칙을 지난 답글을 단다(한국 시간 8~22시)
+//  - check   : 검수자가 '지금 확인'. 꺼져 있으면 답글을 준비만 하고 달지 않는다
+//  - send    : 검수자가 고친 답글 하나를 단다
+//  - connect : 관리자가 유튜브 댓글 권한을 연결. 올리기용 연결(YOUTUBE_REFRESH_TOKEN)과 따로 둔다
+//  우리 게시물에 달린 댓글에만 답한다. 다른 계정의 게시물에 댓글을 다는 길을 넣지 말 것. 댓글 글 · 열쇠는 기록에 남기지 않는다
+import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
+import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
+import { DAY_MAX, FRESH_MS, JUDGE_MAX, judgeRequest, MAX_TOKENS, MODEL, needsPerson, openHour, readInstagram, readYoutube, SEND_MAX, skipReason, SYSTEM, verdicts, type Platform, type Read, type Verdict, type YtThread } from './rules.ts'
+
+const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
+const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
+const URL_ = Deno.env.get('SUPABASE_URL')!
+const sb = createClient(URL_, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } })
+const GRAPH = 'https://graph.instagram.com/v21.0', YT = 'https://www.googleapis.com/youtube/v3'
+const OUR_NAME = 'theweekly_magazine', OUR_CHANNEL = 'UCITLe5OTpW8s3Y9iAmDYqEw'
+const YT_SCOPE = 'https://www.googleapis.com/auth/youtube.force-ssl'
+
+/** 화면에 그대로 보여도 되는 말 */
+class Told extends Error {}
+/** 보냈는지 알 수 없음 */
+class Unsure extends Error {}
+const said = (e: unknown) => (e instanceof Told || e instanceof Unsure ? e.message : '처리하지 못했습니다. 잠시 뒤 다시 해 주세요.')
+async function rpc<T>(name: string, args?: Record<string, unknown>): Promise<T> {
+  const { data, error } = await sb.rpc(name, args)
+  if (error) throw new Told(error.message)
+  return data as T
+}
+const secret = (name: string) => rpc<string | null>('comment_secret_get', { p_name: name })
+
+async function googleToken(body: Record<string, string>) {
+  const [{ data }, sec] = await Promise.all([sb.from('app_settings').select('value').eq('key', 'google_oauth_client_id').maybeSingle(), secret('GOOGLE_CLIENT_SECRET')])
+  if (typeof data?.value !== 'string' || !sec) throw new Told('회사 구글 로그인 연결이 먼저 필요합니다. (드라이브 설정)')
+  const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: data.value, client_secret: sec, ...body }), signal: AbortSignal.timeout(20_000) })
+  return { ok: r.ok, body: await r.json().catch(() => ({})) as { access_token?: string; refresh_token?: string; scope?: string } }
+}
+/** 연결하지 않았으면 null */
+async function youtubeToken(): Promise<string | null> {
+  const refresh = await secret('YOUTUBE_COMMENT_REFRESH_TOKEN')
+  if (!refresh) return null
+  const t = await googleToken({ refresh_token: refresh, grant_type: 'refresh_token' })
+  if (!t.ok || !t.body.access_token) throw new Told('유튜브 댓글 연결이 끊겼습니다. 다시 연결해 주세요.')
+  return t.body.access_token
+}
+type Fault = { error?: { code?: number; message?: string; errors?: { reason?: string }[] } }
+function fault(platform: Platform, status: number, b: Fault): Told {
+  const reason = b.error?.errors?.[0]?.reason ?? '', code = b.error?.code
+  if (platform === 'youtube') {
+    if (/quota|rateLimit/i.test(reason)) return new Told('오늘 유튜브에 쓸 수 있는 양을 다 썼습니다. 내일 다시 됩니다.')
+    if (/accessNotConfigured/.test(reason)) return new Told('구글 클라우드에서 YouTube Data API를 켜야 합니다.')
+    if (/commentsDisabled/.test(reason)) return new Told('댓글을 막아 둔 영상입니다.')
+    if (/NotFound/i.test(reason)) return new Told('지워진 댓글입니다.')
+    if (status === 401 || status === 403) return new Told('유튜브 댓글 권한이 모자랍니다. 다시 연결해 주세요.')
+    return new Told(`유튜브 오류 ${status}`)
+  }
+  if (code === 190) return new Told('인스타그램 연결이 끊겼습니다. 외부 연결에서 다시 연결해 주세요.')
+  if (code === 10 || code === 200) return new Told('인스타그램 댓글 권한이 없습니다. 외부 연결에서 다시 연결해 주세요.')
+  if (code === 4 || code === 17 || code === 32) return new Told('인스타그램 요청이 많아 잠시 막혔습니다.')
+  if (code === 100) return new Told('지워졌거나 답글을 달 수 없는 댓글입니다.')
+  return new Told(`인스타그램 오류 ${status}${code ? ` (${code})` : ''}`)
+}
+async function get<T>(platform: Platform, url: string, token: string): Promise<T> {
+  const r = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(25_000), redirect: 'error' })
+  const b = await r.json().catch(() => ({}))
+  if (!r.ok || b?.error) throw fault(platform, r.status, b)
+  return b as T
+}
+
+// ── 읽기
+async function instagram(): Promise<Read> {
+  const token = await secret('INSTAGRAM_ACCESS_TOKEN')
+  if (!token) throw new Told('인스타그램을 아직 연결하지 않았습니다.')
+  const b = await get<{ data?: Parameters<typeof readInstagram>[0] }>('instagram', `${GRAPH}/me/media?limit=30&fields=id,permalink,caption,comments_count,comments.limit(50){id,text,timestamp,username,replies.limit(20){id,text,timestamp,username}}`, token)
+  const got = readInstagram(b.data ?? [], OUR_NAME, Date.now())
+  if (got.blind) throw new Told('인스타그램이 댓글 수만 주고 글은 주지 않습니다. 외부 연결에서 인스타그램을 다시 연결해 주세요.')
+  return got
+}
+async function youtube(): Promise<Read | null> {
+  const token = await youtubeToken()
+  if (!token) return null
+  const threads = (await get<{ items?: YtThread[] }>('youtube', `${YT}/commentThreads?part=snippet,replies&allThreadsRelatedToChannelId=${OUR_CHANNEL}&order=time&maxResults=50&textFormat=plainText`, token)).items ?? []
+  const ids = [...new Set(threads.map(t => t.snippet.videoId).filter(Boolean))] as string[]
+  const texts = new Map<string, string>(), mine = new Set<string>()
+  if (ids.length) {
+    const v = await get<{ items?: { id: string; snippet: { title: string; description: string; channelId: string } }[] }>('youtube', `${YT}/videos?part=snippet&id=${ids.map(encodeURIComponent).join(',')}`, token)
+    for (const x of v.items ?? []) { texts.set(x.id, `${x.snippet.title}\n${x.snippet.description}`); if (x.snippet.channelId === OUR_CHANNEL) mine.add(x.id) }
+  }
+  // 우리 채널을 언급한 남의 영상이 섞이지 않게
+  return readYoutube(threads.filter(t => mine.has(t.snippet.videoId ?? '')), texts, OUR_CHANNEL, Date.now())
+}
+async function collect() {
+  const info: Record<string, unknown> = {}
+  for (const [name, read] of [['instagram', instagram], ['youtube', youtube]] as const) {
+    try {
+      const got = await read()
+      if (!got) { info[name] = { ok: false, error: '아직 연결하지 않았습니다.' }; continue }
+      await rpc('comment_reply_collect', { p_platform: name, p_list: got.list, p_answered: got.answered })
+      info[name] = { ok: true }
+    } catch (e) {
+      if (!(e instanceof Told)) console.error('comment-reply', name, e instanceof Error ? e.name : 'error')
+      info[name] = { ok: false, error: said(e) }
+    }
+  }
+  return info
+}
+
+// ── 판단
+interface Row { id: string; platform: Platform; thread_id: string; post_text: string; body: string; reply: string; followup: boolean; commented_at: string }
+async function closed(): Promise<string> {
+  if (!Deno.env.get('ANTHROPIC_API_KEY')) return 'AI 열쇠가 서버에 없습니다.'
+  const [credit, month] = await Promise.all([sb.from('app_settings').select('value').eq('key', 'anthropic_free_credit').maybeSingle(), sb.rpc('ai_month_state')])
+  const c = credit.data?.value as { paid_allowed?: boolean; grants?: { left_usd?: number; expires_at?: string }[] } | null
+  if (c && !c.paid_allowed && !(c.grants ?? []).some(g => Number(g.left_usd ?? 0) > 0 && Date.parse(g.expires_at ?? '') > Date.now())) return '남은 AI 크레딧이 없습니다.'
+  return (month.data as { ok?: boolean } | null)?.ok === false ? '이번 달 AI 한도에 닿았습니다.' : ''
+}
+async function judge(): Promise<string | null> {
+  const { data, error } = await sb.from('comment_replies').select('id,platform,thread_id,post_text,body,reply,followup,commented_at').eq('status', '새 댓글').order('commented_at').limit(JUDGE_MAX)
+  if (error) throw new Told('댓글 목록을 읽지 못했습니다.')
+  const rows = (data ?? []) as Row[], out: (Verdict & { id: string })[] = [], ask: Row[] = []
+  for (const r of rows) {
+    const skip = skipReason(r.body), person = needsPerson(r)
+    if (skip) out.push({ id: r.id, status: '넘어감', reply: '', reason: skip })
+    else if (person) out.push({ id: r.id, status: '사람 확인', reply: '', reason: person })
+    else ask.push(r)
+  }
+  let stop: string | null = null
+  if (ask.length) {
+    stop = await closed() || null
+    if (!stop) try {
+      const { data: past } = await sb.from('comment_replies').select('reply').eq('status', '답함').neq('reply', '').order('sent_at', { ascending: false }).limit(15)
+      const res = await new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') }).messages.create({ model: MODEL, max_tokens: MAX_TOKENS, system: SYSTEM, messages: [{ role: 'user', content: judgeRequest(ask, (past ?? []).map(p => p.reply)) }] })
+      await sb.rpc('ai_usage_record', { p_source: 'comment-reply', p_agent: null, p_model: MODEL, p_input: res.usage.input_tokens, p_output: res.usage.output_tokens, p_cache_read: res.usage.cache_read_input_tokens ?? 0, p_cache_write: res.usage.cache_creation_input_tokens ?? 0, p_web: 0 })
+      const text = res.content.map(b => (b.type === 'text' ? b.text : '')).join('')
+      verdicts(text, ask).forEach((v, i) => out.push({ id: ask[i].id, ...v }))
+    } catch { stop = 'AI를 부르지 못했습니다. 다음 확인 때 다시 합니다.' }
+  }
+  if (out.length) await rpc('comment_reply_judged', { p_list: out })
+  return stop
+}
+
+// ── 달기
+async function post(row: Pick<Row, 'platform' | 'thread_id'>, text: string): Promise<string> {
+  const ig = row.platform === 'instagram'
+  const token = ig ? await secret('INSTAGRAM_ACCESS_TOKEN') : await youtubeToken()
+  if (!token) throw new Told('연결이 끊겼습니다. 다시 연결해 주세요.')
+  let r: Response
+  try {
+    r = await fetch(ig ? `${GRAPH}/${encodeURIComponent(row.thread_id)}/replies` : `${YT}/comments?part=snippet`, {
+      method: 'POST', signal: AbortSignal.timeout(25_000), redirect: 'error',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': ig ? 'application/x-www-form-urlencoded' : 'application/json' },
+      body: ig ? new URLSearchParams({ message: text }) : JSON.stringify({ snippet: { parentId: row.thread_id, textOriginal: text } }),
+    })
+  } catch { throw new Unsure('답이 오지 않아 달렸는지 알 수 없습니다. 게시물에서 확인해 주세요.') }
+  const b = await r.json().catch(() => ({})) as Fault & { id?: string }
+  if (r.status >= 500 || (r.ok && !b.id && !b.error)) throw new Unsure('답이 오지 않아 달렸는지 알 수 없습니다. 게시물에서 확인해 주세요.')
+  if (!r.ok || b.error) throw fault(row.platform, r.status, b)
+  return b.id!
+}
+/** by 가 없으면 자동. 같은 댓글을 두 번 집지 못하게 DB 가 한 번만 내준다 */
+async function send(id: string, by: string | null, text: string | null): Promise<void> {
+  const row = await rpc<Row | null>('comment_reply_claim', { p_id: id, p_by: by, p_text: text })
+  if (!row) throw new Told('이미 처리한 댓글입니다. 화면을 새로 고쳐 주세요.')
+  let reply: string
+  try { reply = await post(row, row.reply) }
+  catch (e) { await rpc('comment_reply_done', { p_id: id, p_status: e instanceof Unsure ? '확인 필요' : '실패', p_reply_id: null, p_error: said(e) }); throw e }
+  // 달린 뒤의 기록이 실패해도 '실패'로 바꾸지 않는다(다시 달면 두 번). '보내는 중'으로 남아 5분 뒤 '확인 필요'가 된다
+  await rpc('comment_reply_done', { p_id: id, p_status: '답함', p_reply_id: reply, p_error: null })
+}
+async function sendReady(): Promise<number> {
+  const now = new Date()
+  if (!openHour(now)) return 0
+  const { count, error: failed } = await sb.from('comment_replies').select('id', { count: 'exact', head: true }).is('sent_by', null).not('sent_at', 'is', null).gte('sent_at', new Date(+now - 86_400_000).toISOString())
+  // 하루 몇 개를 달았는지 모르면 달지 않는다
+  if (failed || count == null) return 0
+  const { data } = await sb.from('comment_replies').select('id').eq('status', '답글 준비').gte('commented_at', new Date(+now - FRESH_MS).toISOString()).order('commented_at').limit(Math.max(0, Math.min(SEND_MAX, DAY_MAX - count)))
+  let n = 0
+  for (const r of data ?? []) {
+    // 도는 사이에 껐으면 바로 멈춘다
+    if (!(await rpc<boolean>('comment_reply_on'))) break
+    try { await send(r.id, null, null); n++ } catch { /* 그 댓글의 상태에 적혀 있다 */ }
+  }
+  return n
+}
+async function run(auto: boolean) {
+  const on = await rpc<boolean>('comment_reply_on')
+  if (auto && !on) return { on }
+  const info = await collect(), stop = await judge(), sent = on ? await sendReady() : 0
+  await rpc('comment_reply_info', { p_info: { ran_at: new Date().toISOString(), ...info, ai: stop } })
+  return { on, sent }
+}
+
+Deno.serve(async req => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
+  if (req.method !== 'POST') return json({ error: 'POST 요청만 받습니다.' }, 405)
+  const b = await req.json().catch(() => ({})) as { action?: string; id?: string; text?: string; code?: string }
+  try {
+    if (b.action === 'tick') {
+      const want = await secret('GDRIVE_SYNC_KEY')
+      if (!want || req.headers.get('x-sync-key') !== want) return json({ error: '열쇠가 맞지 않습니다.' }, 403)
+      return json(await run(true))
+    }
+    const authorization = req.headers.get('Authorization') ?? ''
+    const caller = createClient(URL_, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: authorization } }, auth: { persistSession: false, autoRefreshToken: false } })
+    const { data: { user } } = await caller.auth.getUser(authorization.replace(/^Bearer /, ''))
+    if (!user) return json({ error: '로그인이 필요합니다.' }, 401)
+    if (b.action === 'connect') {
+      if ((await caller.rpc('is_admin')).data !== true) return json({ error: '관리자만 연결할 수 있습니다.' }, 403)
+      if (!b.code) return json({ error: '구글 로그인을 마치지 못했습니다.' }, 400)
+      const t = await googleToken({ code: b.code, redirect_uri: 'postmessage', grant_type: 'authorization_code' })
+      if (!t.ok || !t.body.access_token) throw new Told('유튜브를 연결하지 못했습니다. 다시 눌러 주세요.')
+      if (!t.body.scope?.split(' ').includes(YT_SCOPE)) throw new Told('댓글 권한을 허용하지 않았습니다. 다시 눌러 허용해 주세요.')
+      if (!t.body.refresh_token) throw new Told('구글이 계속 쓸 권한을 주지 않았습니다. 다시 눌러 주세요.')
+      const me = await get<{ items?: { id: string; snippet: { title: string } }[] }>('youtube', `${YT}/channels?part=snippet&mine=true`, t.body.access_token)
+      if (me.items?.[0]?.id !== OUR_CHANNEL) throw new Told(`더위클리 채널이 아닌 '${me.items?.[0]?.snippet.title ?? '채널 없는 계정'}'으로 로그인했습니다. 더위클리 채널을 골라 주세요.`)
+      await rpc('comment_youtube_token_set', { p_value: t.body.refresh_token })
+      return json({ ok: true })
+    }
+    if (!(await rpc<boolean>('comment_reply_may', { p_user: user.id }))) return json({ error: '검수자만 할 수 있습니다.' }, 403)
+    if (b.action === 'check') return json(await run(false))
+    if (b.action === 'send' && /^[0-9a-f-]{36}$/i.test(b.id ?? '')) {
+      const text = String(b.text ?? '').trim()
+      if (!text || [...text].length > 500) throw new Told('답글은 1자부터 500자까지입니다.')
+      await send(b.id!, user.id, text)
+      return json({ ok: true })
+    }
+    return json({ error: '요청 형식을 확인해 주세요.' }, 400)
+  } catch (e) {
+    if (!(e instanceof Told) && !(e instanceof Unsure)) console.error('comment-reply', e instanceof Error ? e.name : 'error')
+    return json({ error: said(e) }, 400)
+  }
+})
