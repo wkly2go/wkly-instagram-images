@@ -15,6 +15,7 @@ import { createSupabaseCollabApi } from './collabApi'
 import { createSupabaseContentReviewApi } from './contentReviewApi'
 import { createSupabaseContentPerfApi } from './contentPerfApi'
 import { createSupabaseAdPlanApi } from './adPlan'
+import { createSupabaseAbTestApi } from './abTestApi'
 import { createSupabaseReelPublishApi } from './reelPublishApi'
 import { createSupabaseTrafficApi } from './trafficApi'
 import { createSupabaseConnectApi } from './connectApi'
@@ -259,6 +260,7 @@ export function createSupabaseApi(url: string, key: string): Api {
     ...createSupabaseContentReviewApi(sb),
     ...createSupabaseContentPerfApi(sb),
     ...createSupabaseAdPlanApi(sb),
+    ...createSupabaseAbTestApi(sb),
     ...createSupabaseReelPublishApi(sb),
     ...createSupabaseTrafficApi(sb),
     ...createSupabaseConnectApi(sb),
