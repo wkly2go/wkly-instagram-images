@@ -18,6 +18,7 @@ import { createSupabaseAdPlanApi } from './adPlan'
 import { createSupabaseAbTestApi } from './abTestApi'
 import { createSupabaseReelPublishApi } from './reelPublishApi'
 import { createSupabaseCommentApi } from './commentApi'
+import { createSupabaseBacklinkApi } from './studio/backlinkApi'
 import { createSupabaseTrafficApi } from './trafficApi'
 import { createSupabaseSearchIndexApi } from './searchIndexApi'
 import { createSupabaseConnectApi } from './connectApi'
@@ -266,6 +267,7 @@ export function createSupabaseApi(url: string, key: string): Api {
     ...createSupabaseAbTestApi(sb),
     ...createSupabaseReelPublishApi(sb),
     ...createSupabaseCommentApi(sb),
+    ...createSupabaseBacklinkApi(sb),
     ...createSupabaseTrafficApi(sb),
     ...createSupabaseSearchIndexApi(sb),
     ...createSupabaseConnectApi(sb),
