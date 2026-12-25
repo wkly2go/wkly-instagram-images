@@ -63,7 +63,7 @@ export interface AdAutopilotApi {
   autopilotCheckNaver(): Promise<{ campaigns: number; active: number }>
   /** 구글 애즈에 붙여 넣을 스크립트 — 부를 때마다 열쇠를 새로 만듦 */
   googleGuardScript(): Promise<string>
-  /** 아트리어 구글 광고 계정에 넣는 보내기 전용 스크립트 (함수 ad-google-report) */
+  /** 아트리어 구글 광고 계정에 넣는, 수치를 회사 드라이브 시트에 적는 스크립트 (열쇠 없음 · 읽는 쪽은 함수 ad-google-report) */
   googleReportScript(): Promise<string>
   /** 아트리어 구글 광고 수치를 마지막으로 받은 때. 아직 없으면 null */
   googleReportInfo(): Promise<{ at: string; rows: number; last_day: string | null } | null>
@@ -131,8 +131,9 @@ export function createSupabaseAdAutopilotApi(sb: SupabaseClient): AdAutopilotApi
     },
     async googleReportScript() {
       const src = (await import('./googleAdsReport.js?raw')).default
-      const key = await rpc<string>('ad_report_key_new')
-      return src.replace('__URL__', `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ad-google-report`).replace('__KEY__', key)
+      const r = await sb.from('app_settings').select('value').eq('key', 'ad_google_report_sheet').maybeSingle()
+      if (r.error || typeof r.data?.value !== 'string') throw new ApiError(r.error?.message ?? '수치를 적어 둘 시트가 정해지지 않았습니다.')
+      return src.replace('__SHEET__', r.data.value)
     },
     async googleReportInfo() {
       const r = await sb.from('app_settings').select('value').eq('key', 'ad_google_report_info').maybeSingle()
