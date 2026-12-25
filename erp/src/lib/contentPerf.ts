@@ -1,0 +1,71 @@
+// 게시물 현황 (2026-12-25 대표 '게시물 배포 자료를 한곳에서 확인할 수 있도록 만들어' · '다양한 측정 기록들을 기록 보고하고') — 계산만, 화면은 components/PostBoard.tsx
+//  배포 기록(제작실 · 개발실)과 날마다 잰 숫자를 주소로 이어 게시물 한 건에 한 줄. 매체마다 조회를 세는 방법이 달라 더하지 않는다.
+import { linksOf, mediaOf, type PostMedia, type Review } from './contentReview.ts'
+
+export interface PerfDay { d: string; at: string; views: number | null; ad_views: number | null; reach: number | null; likes: number | null; comments: number | null; saves: number | null; shares: number | null; watch: number | null }
+export interface PostPerf { ref: string; media: PostMedia; url: string; title: string; published_at: string | null; days: PerfDay[] }
+export interface ChannelMetric { day: string; media: PostMedia; metric: string; value: number }
+export interface ContentReport { day: string; good: string; bad: string; next: string; body: string }
+
+/** 주소가 조금 달라도 같은 게시물이면 같은 이름 (서버 private.post_ref 와 같은 규칙) */
+export function postRef(raw: string): string | null {
+  const url = raw.trim(), media = mediaOf(url)
+  if (!media) return null
+  const id = { instagram: /\/(?:reel|reels|p|tv)\/([A-Za-z0-9_-]+)/, youtube: /(?:\/shorts\/|\/live\/|youtu\.be\/|[?&]v=)([A-Za-z0-9_-]{6,})/, tiktok: /\/(?:video|photo)\/(\d+)/, homepage: /[?&]idx=(\d+)/ }[media].exec(url)?.[1]
+  return `${media}:${id ?? url}`
+}
+
+export interface BoardPost { ref: string; media: PostMedia; url: string; label: string; perf: PostPerf | null }
+export interface BoardRow { key: string; title: string; kind: string; at: string | null; review: Review | null; posts: BoardPost[] }
+
+/** 배포완료 콘텐츠마다 한 줄 + 제작실 기록에 없이 매체에만 있는 게시물도 한 줄씩. 최근 것부터 */
+export function boardRows(reviews: Review[], perf: PostPerf[]): BoardRow[] {
+  const byRef = new Map(perf.map(p => [p.ref, p])), used = new Set<string>()
+  const rows: BoardRow[] = reviews.filter(r => r.status === '게시함').map(r => ({
+    key: r.id, title: r.title, kind: r.kind, at: r.posted_at ?? r.updated_at, review: r,
+    posts: linksOf(r).flatMap(l => {
+      const ref = postRef(l.url)
+      if (!ref || !l.media || used.has(ref)) return []
+      used.add(ref)
+      return [{ ref, media: l.media, url: l.url, label: l.label, perf: byRef.get(ref) ?? null }]
+    }),
+  }))
+  for (const p of perf) if (!used.has(p.ref)) rows.push({ key: p.ref, title: p.title || '제목 없는 게시물', kind: '', at: p.published_at, review: null, posts: [{ ref: p.ref, media: p.media, url: p.url, label: '', perf: p }] })
+  return rows.sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''))
+}
+
+export type PerfKey = Exclude<keyof PerfDay, 'd' | 'at'>
+/** 마지막으로 확인한 값과 그 앞날 값. 한 번도 못 잰 값은 null (0 으로 보이지 않게) */
+export function latest(p: PostPerf | null, key: PerfKey): { value: number; day: string; before: { value: number; day: string } | null } | null {
+  const seen = (p?.days ?? []).filter(x => x[key] != null)
+  const last = seen[seen.length - 1], prev = seen[seen.length - 2]
+  return last ? { value: last[key]!, day: last.d, before: prev ? { value: prev[key]!, day: prev.d } : null } : null
+}
+/** 한 줄의 한 매체 조회. 같은 매체에 글이 여럿이면(팝업 아이템 12건) 그 글들만 더함 */
+export function mediaViews(row: BoardRow, media: PostMedia): { count: number; views: number | null; up: number | null; measured: number } {
+  const posts = row.posts.filter(p => p.media === media)
+  const got = posts.flatMap(p => latest(p.perf, 'views') ?? [])
+  const grew = got.filter(g => g.before)
+  return { count: posts.length, measured: got.length, views: got.length ? got.reduce((s, g) => s + g.value, 0) : null, up: grew.length ? grew.reduce((s, g) => s + g.value - g.before!.value, 0) : null }
+}
+
+/** 올린 뒤 지난 시간 — 하루 된 것과 한 시간 된 것을 같이 견주지 않게 */
+export function sinceLabel(at: string | null, now = Date.now()): string {
+  if (!at) return ''
+  const h = Math.max(0, Math.floor((now - Date.parse(at)) / 3600_000))
+  return h < 1 ? '방금 올림' : h < 48 ? `${h}시간 지남` : `${Math.floor(h / 24)}일 지남`
+}
+
+/** 계정 숫자: 항목마다 마지막 값과 그 앞 기록 */
+export function channelLatest(list: ChannelMetric[], media: PostMedia, metric: string): { value: number; day: string; up: number | null } | null {
+  const seen = list.filter(x => x.media === media && x.metric === metric).sort((a, b) => a.day.localeCompare(b.day))
+  const last = seen[seen.length - 1], prev = seen[seen.length - 2]
+  return last ? { value: last.value, day: last.day, up: prev ? last.value - prev.value : null } : null
+}
+
+export function filterRows(rows: BoardRow[], f: { days: number | null; media: PostMedia | null; text: string; sort: 'new' | 'views' }, now = Date.now()): BoardRow[] {
+  const from = f.days ? new Date(now - f.days * 86400_000).toISOString() : '', text = f.text.trim().toLocaleLowerCase('ko-KR')
+  const out = rows.filter(r => (!from || (r.at != null && Date.parse(r.at) >= Date.parse(from))) && (!f.media || r.posts.some(p => p.media === f.media)) && (!text || r.title.toLocaleLowerCase('ko-KR').includes(text) || r.posts.some(p => p.label.toLocaleLowerCase('ko-KR').includes(text))))
+  // 조회 순은 매체 하나를 골랐을 때만 (매체끼리는 견줄 수 없음)
+  return f.sort === 'views' && f.media ? [...out].sort((a, b) => (mediaViews(b, f.media!).views ?? -1) - (mediaViews(a, f.media!).views ?? -1)) : out
+}

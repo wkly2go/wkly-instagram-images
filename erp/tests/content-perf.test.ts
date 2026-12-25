@@ -1,0 +1,56 @@
+// 대시보드 계산 (lib/contentPerf · lib/traffic)
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { boardRows, channelLatest, filterRows, latest, mediaViews, postRef, sinceLabel, type PerfDay, type PostPerf } from '../src/lib/contentPerf.ts'
+import { adLines, trafficLines, trafficTotal, type TrafficRow } from '../src/lib/traffic.ts'
+import type { Review } from '../src/lib/contentReview.ts'
+
+const day = (d: string, views: number | null): PerfDay => ({ d, at: `${d}T00:35:00Z`, views, ad_views: null, reach: null, likes: null, comments: null, saves: null, shares: null, watch: null })
+const perf = (url: string, days: PerfDay[], at = '2026-12-24T03:00:00Z'): PostPerf => ({ ref: postRef(url)!, media: postRef(url)!.split(':')[0] as PostPerf['media'], url, title: '제목', published_at: at, days })
+const IG = 'https://www.instagram.com/reel/AbC_1/', YT = 'https://www.youtube.com/shorts/abcdef12345'
+const review = (posts: { media: string; url: string; label: string }[], status = '게시함') => ({ id: 'r1', title: '릴스', kind: '릴스', status, posted_at: '2026-12-24T03:00:00Z', updated_at: '2026-12-24T03:00:00Z', posted_url: null, posts: [], links: posts }) as unknown as Review
+
+test('주소가 달라도 같은 게시물이면 같은 이름', () => {
+  assert.equal(postRef('https://www.instagram.com/p/AbC_1/?igsh=x'), postRef(IG))
+  assert.equal(postRef('https://www.youtube.com/watch?v=abcdef12345'), postRef(YT))
+  assert.equal(postRef('https://example.com/a'), null)
+})
+test('배포 기록과 잰 숫자가 한 줄로 이어지고, 매체에만 있는 글도 빠지지 않음', () => {
+  const rows = boardRows([review([{ media: 'instagram', url: IG, label: '' }, { media: 'youtube', url: YT, label: '' }]), review([], '검수 중')], [perf(IG, [day('2026-12-24', 100), day('2026-12-25', 150)]), perf('https://www.instagram.com/p/Only1/', [day('2026-12-25', 5)])])
+  assert.equal(rows.length, 2)
+  const r = rows.find(x => x.review)!
+  assert.deepEqual(mediaViews(r, 'instagram'), { count: 1, measured: 1, views: 150, up: 50 })
+  // 못 잰 값은 0 이 아니라 빈칸
+  assert.equal(mediaViews(r, 'youtube').views, null)
+  assert.equal(latest(perf(IG, [day('2026-12-24', 7), day('2026-12-25', null)]), 'views')!.day, '2026-12-24')
+})
+test('기간 · 매체 · 이름으로 거르고, 조회 순은 매체 하나일 때만', () => {
+  const rows = boardRows([], [perf(IG, [day('2026-12-25', 1)], '2026-12-25T00:00:00Z'), perf('https://www.instagram.com/p/Old1/', [day('2026-12-25', 900)], '2026-12-01T00:00:00Z')])
+  const now = Date.parse('2026-12-25T09:00:00Z'), f = { days: null, media: null, text: '', sort: 'views' as const }
+  assert.equal(filterRows(rows, { ...f, days: 7 }, now).length, 1)
+  assert.equal(filterRows(rows, f, now)[0].key, postRef(IG))
+  assert.equal(filterRows(rows, { ...f, media: 'instagram' }, now)[0].key, 'instagram:Old1')
+  assert.equal(filterRows(rows, { ...f, media: 'tiktok' }, now).length, 0)
+  assert.equal(sinceLabel('2026-12-25T08:00:00Z', now), '1시간 지남')
+})
+test('계정 숫자는 마지막 값과 앞 기록의 차이', () => {
+  assert.deepEqual(channelLatest([{ day: '2026-12-25', media: 'instagram', metric: 'followers', value: 12 }, { day: '2026-12-24', media: 'instagram', metric: 'followers', value: 10 }], 'instagram', 'followers'), { day: '2026-12-25', value: 12, up: 2 })
+})
+test('유입: 마지막 날 값 · 앞날 차이 · 7일 합, 없는 날은 빈칸', () => {
+  const t = (d: string, name: string, visitors: number): TrafficRow => ({ day: d, source: 'home', dim: 'portal', name, metrics: { visitors } })
+  const { day: d, lines } = trafficLines([t('2026-12-24', '네이버', 30), t('2026-12-23', '네이버', 20), t('2026-12-17', '네이버', 99), t('2026-12-23', '다음', 3)], 'home', 'portal', 'visitors')
+  assert.equal(d, '2026-12-24')
+  assert.deepEqual(lines, [{ name: '네이버', value: 30, up: 10, week: 50 }, { name: '다음', value: null, up: null, week: 3 }])
+  assert.equal(trafficTotal([], 'gsc'), null)
+})
+test('광고: 매체마다 마지막으로 받은 날과 7일 합', () => {
+  const [m, g] = adLines([{ date: '2026-12-21', platform: 'Meta', cost: 100, clicks: 1 }, { date: '2026-12-21', platform: 'Meta', cost: 50, clicks: 2 }, { date: '2026-12-10', platform: 'Meta', cost: 999, clicks: 9 }, { date: '2026-12-20', platform: 'Google', cost: 10, clicks: null }])
+  assert.deepEqual(m, { platform: 'Meta', day: '2026-12-21', cost: 150, clicks: 3, weekCost: 150, weekClicks: 3 })
+  assert.equal(g.day, '2026-12-20')
+})
+test('자동 운영이 꺼져 있으면 수치만 받고 판단하지 않음', () => {
+  const src = readFileSync(new URL('../supabase/functions/ad-autopilot/index.ts', import.meta.url), 'utf8')
+  assert.match(src, /= off \? \[\] : judge\(/)
+  assert.match(src, /if \(!off && [^\n]*fatigue\(/)
+})
