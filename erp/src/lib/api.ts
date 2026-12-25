@@ -15,6 +15,7 @@ import type { CollabApi } from './collabApi'
 import type { ContentReviewApi } from './contentReviewApi'
 import type { ContentPerfApi } from './contentPerfApi'
 import type { AdPlanApi } from './adPlan'
+import type { AbTestApi } from './abTestApi'
 import type { ReelPublishApi } from './reelPublishApi'
 import type { CommentApi } from './commentApi'
 import type { TrafficApi } from './trafficApi'
@@ -215,7 +216,7 @@ export type AgentDraft = { agent_id: string; seq: number; text: string; status: 
  * - supabaseApi: 실제 운영 (Supabase)
  * - demoApi: 환경변수가 없을 때 브라우저 저장소로 동작하는 체험판
  */
-export interface Api extends SalesStrategyApi, SalesApi, GrowthApi, SalesReportApi, DesignApi, IlwiApi, GovApi, AcctApi, CollabApi, BoardApi, FigmaApi, NaverMailApi, PersonalAccountsApi, BoardAiApi, AdminConsoleApi, CompanyApi, AdAutopilotApi, VideoEditsApi, CompetitorApi, ApiAgentsApi, EstimateShareApi, ContentReviewApi, ContentPerfApi, AdPlanApi, ReelPublishApi, CommentApi, TrafficApi, SearchIndexApi, ConnectApi, StudioApi, InterviewArticleApi, TrashApi, TemplateApi {
+export interface Api extends SalesStrategyApi, SalesApi, GrowthApi, SalesReportApi, DesignApi, IlwiApi, GovApi, AcctApi, CollabApi, BoardApi, FigmaApi, NaverMailApi, PersonalAccountsApi, BoardAiApi, AdminConsoleApi, CompanyApi, AdAutopilotApi, VideoEditsApi, CompetitorApi, ApiAgentsApi, EstimateShareApi, ContentReviewApi, ContentPerfApi, AdPlanApi, AbTestApi, ReelPublishApi, CommentApi, TrafficApi, SearchIndexApi, ConnectApi, StudioApi, InterviewArticleApi, TrashApi, TemplateApi {
   mode: 'supabase' | 'demo'
 
   // 인증

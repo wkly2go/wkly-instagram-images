@@ -4,6 +4,7 @@ import { MarketingFlow } from '../MarketingFlow'
 import { AdCompetitors } from '../AdCompetitors'
 import { PostBoard } from '../PostBoard'
 import { AdPlanCard } from '../AdPlanCard'
+import { AbTests } from './AbTests'
 import { STAGE_TABS, stageOfTab, stagePath, type AdsStage, type AdsTab } from '../../lib/adsMoved'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowRight, BarChart3, ChevronDown, ExternalLink, Loader2, RefreshCw, Search, TriangleAlert } from 'lucide-react'
@@ -81,7 +82,7 @@ export default function AdsWork({ stage, boost }: { stage: AdsStage; boost: Reac
       {/* 집행안 승인과 멈추기는 광고 단계에서도 늘 맨 위에 (대시보드는 PostBoard 가 보임) */}
       {stage === 'ads' && <div className="pb"><AdPlanCard /></div>}
       <section className="ads-content" aria-label={tabs.find(([k]) => k === tab)![1]}>
-        {tab === 'posts' ? <PostBoard /> : tab === 'boost' ? boost : tab === 'autopilot' ? <AdAutopilot /> : tab === 'flow' ? <MarketingFlow /> : tab === 'team' ? <AdTeamPlan />
+        {tab === 'posts' ? <PostBoard /> : tab === 'boost' ? boost : tab === 'tests' ? <AbTests /> : tab === 'autopilot' ? <AdAutopilot /> : tab === 'flow' ? <MarketingFlow /> : tab === 'team' ? <AdTeamPlan />
           : NUMBER_TABS.includes(tab) ? <NumbersWorkspace tab={tab} range={range} platform={platform} company={company} period={period} setRange={setRange} setPlatform={setPlatform} setCompany={setCompany} goTab={setTab} />
           : tab === 'seo' ? <><SearchIndex /><SearchWorkspace /></>
           : <>{tab === 'competitors' && <AdCompetitors />}<ReportWorkspace key={tab} kind={tab === 'competitors' ? '경쟁사 분석' : tab === 'overseas' ? '해외 사례' : '일일 보고'} /></>}
