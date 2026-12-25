@@ -90,6 +90,9 @@ export function mediaViews(row: Pick<BoardRow, 'posts'>, media: PostMedia): { co
   return { count: posts.length, measured: got.length, views: got.length ? got.reduce((s, g) => s + g.value, 0) : null, up: grew.length ? grew.reduce((s, g) => s + g.value - g.before!.value, 0) : null }
 }
 
+/** 조회가 비었을 때의 말: 세 시간마다 받으므로 올린 지 네 시간이 안 된 글은 아직 차례가 안 온 것. 0 은 숫자로 보임 */
+export const noViews = (at: string | null, now = Date.now()) => (at && now - Date.parse(at) < 4 * 3600_000 ? '집계 전' : '확인 안 됨')
+
 /** 올린 뒤 지난 시간 — 하루 된 것과 한 시간 된 것을 같이 견주지 않게 */
 export function sinceLabel(at: string | null, now = Date.now()): string {
   if (!at) return ''
