@@ -99,17 +99,14 @@ const host = (s: string) => s.replace(/^https?:\/\//, '').replace(/^www\./, '').
 export const siteChannel = (list: NaverChannel[], site: string) => list.find(c => (c.channelTp ?? 'SITE') === 'SITE' && [c.channelKey, c.businessInfo?.site, c.name].some(v => v && host(v) === host(site))) ?? null
 
 const WEEK = [['MON', '월'], ['TUE', '화'], ['WED', '수'], ['THU', '목'], ['FRI', '금'], ['SAT', '토'], ['SUN', '일']]
-/** 네이버의 요일 · 시간 코드 가운데 이 광고가 나가는 것. 하나라도 못 찾으면 넣지 않고 오류로 — 빠진 채 넣으면 엉뚱한 시간에 나감 */
+/** 네이버의 요일 · 시간 코드: 요일마다 '시작 · 끝' 하나(SDMON0820 = 월요일 08시부터 20시까지).
+ *  목록에 없거나 이름이 다르면 넣지 않고 오류로 — 엉뚱한 시간에 나가지 않게 */
 export function hourCodes(list: { dictionaryCode: string; name?: string; delFlag?: boolean }[], h: AdHours): string[] {
-  const out: string[] = []
-  for (const c of list) {
-    if (c.delFlag) continue
-    const m = [c.dictionaryCode, c.name ?? ''].map(t => t.match(/(MON|TUE|WED|THU|FRI|SAT|SUN|[월화수목금토일])\D*(\d{1,2})/i)).find(Boolean)
-    if (!m) continue
-    const day = WEEK.findIndex(w => w.includes(m[1].toUpperCase())) + 1, hour = Number(m[2])
-    if (h.days.includes(day) && hour >= h.from && hour < h.to) out.push(c.dictionaryCode)
-  }
-  if (new Set(out).size !== h.days.length * (h.to - h.from) || new Set(out).size !== out.length)
-    throw new Error(`네이버 요일 · 시간 코드를 알아보지 못했습니다(${out.length}개): ${list.slice(0, 3).map(c => `${c.dictionaryCode} ${c.name ?? ''}`).join(', ')} / 모두 ${list.length}개`)
-  return out
+  const two = (n: number) => String(n).padStart(2, '0')
+  return h.days.map(d => {
+    const [en, ko] = WEEK[d - 1], code = `SD${en}${two(h.from)}${two(h.to)}`, name = `${ko}요일 ${two(h.from)}시부터 ${two(h.to)}시까지`
+    const c = list.find(x => x.dictionaryCode === code && !x.delFlag)
+    if (c?.name !== name) throw new Error(`네이버 요일 · 시간 코드를 알아보지 못했습니다: ${code} ${c ? `이름 '${c.name ?? ''}'` : '없음'} (모두 ${list.length}개)`)
+    return code
+  })
 }

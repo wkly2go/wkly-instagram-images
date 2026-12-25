@@ -66,9 +66,8 @@ test('네이버는 평일 08~20시만: 쉬는 날을 뺀 날수로 예산을 세
   assert.equal(planBudgetProblem(p, 'naver', [{ platform: 'naver', spec: { ...N, daily: 14_350, hours } }], '2026-12-25'), null) // 19일
   assert.match(planBudgetProblem(p, 'naver', [{ platform: 'naver', spec: { ...N, daily: 14_400, hours } }], '2026-12-25') ?? '', /몫/)
   assert.ok(planAdProblems('naver', { ...N, hours: { ...hours, to: 8 } }).length)
-  const list = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'].flatMap(d => Array.from({ length: 24 }, (_, h) => ({ dictionaryCode: `SD${d}${String(h).padStart(2, '0')}${String(h + 1).padStart(2, '0')}` })))
-  const got = hourCodes(list, hours)
-  assert.equal(got.length, 60)
-  assert.ok(got.includes('SDMON0809') && got.includes('SDFRI1920') && !got.some(c => /SAT|SUN|0708|2021/.test(c)))
-  assert.throws(() => hourCodes(list.slice(5), { ...hours, from: 0 }), /코드/)
+  const list = [['MON', '월'], ['TUE', '화'], ['WED', '수'], ['THU', '목'], ['FRI', '금']].flatMap(([en, ko]) => [['08', '19'], ['08', '20'], ['09', '20']].map(([a, b]) => ({ dictionaryCode: `SD${en}${a}${b}`, name: `${ko}요일 ${a}시부터 ${b}시까지` })))
+  assert.deepEqual(hourCodes(list, hours), ['SDMON0820', 'SDTUE0820', 'SDWED0820', 'SDTHU0820', 'SDFRI0820'])
+  assert.throws(() => hourCodes(list, { ...hours, days: [1, 6] }), /코드/)
+  assert.throws(() => hourCodes(list.map(c => ({ ...c, name: '다른 이름' })), hours), /코드/)
 })
