@@ -57,6 +57,7 @@ const Overdue = lazy(() => import('./pages/Overdue'))
 const UsageChecks = lazy(() => import('./pages/UsageChecks'))
 const Vote = lazy(() => import('./pages/Vote'))
 const Review = lazy(() => import('./pages/Review'))
+const Connect = lazy(() => import('./pages/Connect'))
 const MailLinks = lazy(() => import('./pages/MailLinks'))
 
 const PAGES: Record<string, React.ComponentType> = {
@@ -95,6 +96,7 @@ const PAGES: Record<string, React.ComponentType> = {
   '/design-materials': Design,
   '/design-learn': Design,
   '/admin': Admin,
+  '/connect': Connect,
   '/ledger': Ledger,
   '/interview-questions': InterviewQuestions,
   '/gov': Gov,
