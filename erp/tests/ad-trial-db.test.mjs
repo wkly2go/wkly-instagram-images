@@ -21,7 +21,7 @@ before(async () => {
   insert into vault.secrets(name,secret)values('GDRIVE_SYNC_KEY','k'),('META_ADS_TOKEN','m');
   grant usage on schema public,auth to authenticated,anon,service_role;
   create table usage_checks(key text primary key,area text,device text,who text,title text,steps text,expect text,path text,since date,sort int);`)
-  for (const f of ['20261120210000_ad_autopilot.sql', '20261121000000_ad_autopilot_naver.sql', '20261225075000_ad_trial_guard.sql', '20261225131500_ad_google_report.sql']) await db.exec(await sql(f))
+  for (const f of ['20261120210000_ad_autopilot.sql', '20261121000000_ad_autopilot_naver.sql', '20261225075000_ad_trial_guard.sql', '20261225131600_ad_google_report.sql']) await db.exec(await sql(f))
   await db.exec(`update ad_autopilot_settings set mode='off',meta_account_id='12345'`)
 })
 after(() => db.close())

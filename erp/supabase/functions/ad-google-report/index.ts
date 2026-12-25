@@ -1,4 +1,4 @@
-// 아트리어 구글 광고 계정의 하루 비용 · 성과 받기 (2026-12-25 · DB 20261225131500_ad_google_report)
+// 아트리어 구글 광고 계정의 하루 비용 · 성과 받기 (2026-12-25 · DB 20261225131600_ad_google_report)
 //  구글 애즈 스크립트(src/lib/googleAdsReport.js)가 x-ad-key 열쇠로 부름 (verify_jwt false)
 //  받아 적기만 한다 — 광고를 켜거나 끄는 답을 돌려주지 않고, 못 받은 날은 줄을 만들지 않음. 마지막으로 받은 때는 app_settings.ad_google_report_info
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
