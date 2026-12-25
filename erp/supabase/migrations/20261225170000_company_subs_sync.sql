@@ -265,4 +265,10 @@ do $$ begin
     perform cron.schedule('company_subs_sync', '40 23 * * *', 'select private.company_subs_sync_tick()');
   end if;
 end $$;
+insert into public.usage_checks (key, area, device, who, title, steps, expect, path, since, sort) values
+  ('company-subs-sync', '협업·자료', 'PC', '관리자', '프로그램 구독이 회사 메일로 갱신되는지',
+   E'회사 자료에서 ''프로그램 구독''을 엽니다.\n''지금 확인''을 누릅니다.\n메일에서 찾은 결제가 보이면 ''추가''나 ''구독 아님''을 누릅니다.',
+   '마지막 확인 시각이 지금으로 바뀌고 빨간 오류 글이 없습니다.', '/company', '2026-12-25', 1290)
+on conflict (key) do update set area = excluded.area, device = excluded.device, who = excluded.who, title = excluded.title,
+  steps = excluded.steps, expect = excluded.expect, path = excluded.path, since = excluded.since, sort = excluded.sort;
 notify pgrst, 'reload schema';

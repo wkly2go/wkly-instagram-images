@@ -12,6 +12,7 @@ before(async () => {
   create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
   create table profiles(id uuid primary key,role text,active boolean,is_agent boolean default false);insert into profiles values('${ADMIN}','admin',true),('${MEMBER}','member',true);
   create function public.is_admin()returns boolean language sql stable security definer set search_path='' as $$select exists(select 1 from public.profiles where id=auth.uid() and active and role='admin')$$;
+  create table usage_checks(key text primary key,area text,device text,who text,title text,steps text,expect text,path text,since date,sort int);
   create table notifications(user_id uuid,kind text,title text,body text,link text);
   create view vault.decrypted_secrets as select 'GDRIVE_SYNC_KEY' as name,'k' as decrypted_secret;
   create table cron.job(jobname text);create function cron.schedule(a text,b text,c text)returns bigint language sql as $$insert into cron.job values(a);select 1::bigint$$;
