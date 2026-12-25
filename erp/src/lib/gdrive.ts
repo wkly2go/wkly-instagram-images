@@ -164,6 +164,24 @@ export async function youtubeCode(clientId: string): Promise<string> {
   })
 }
 
+/** 유튜브 댓글 읽기와 답글 (2026-12-25 · 댓글 자동 답글). 올리기 연결과 따로 둔다 */
+export async function youtubeCommentCode(clientId: string): Promise<string> {
+  const g = await gisReady()
+  return new Promise((resolve, reject) => {
+    const c = g.accounts.oauth2.initCodeClient({
+      client_id: clientId,
+      scope: 'https://www.googleapis.com/auth/youtube.force-ssl',
+      ux_mode: 'popup',
+      access_type: 'offline',
+      include_granted_scopes: false,
+      prompt: 'select_account consent',
+      callback: (r: { code?: string; error?: string }) => (r.code ? resolve(r.code) : reject(new Error('유튜브 연결을 마치지 못했습니다.'))),
+      error_callback: () => reject(new Error('구글 로그인 창이 닫혔습니다.')),
+    })
+    c.requestCode()
+  })
+}
+
 /** 홈페이지 방문 · 검색 통계 (2026-12-25 · 매일 성과 보고) — 애널리틱스와 서치 콘솔 읽기만 */
 export async function analyticsCode(clientId: string): Promise<string> {
   const g = await gisReady()

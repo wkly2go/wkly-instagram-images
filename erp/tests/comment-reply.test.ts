@@ -1,0 +1,51 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { judgeRequest, needsPerson, openHour, readInstagram, readYoutube, replyProblem, skipReason, verdicts } from '../supabase/functions/comment-reply/rules.ts'
+
+const NOW = Date.parse('2026-12-25T05:00:00Z'), at = (h: number) => new Date(NOW - h * 3600_000).toISOString()
+
+test('문의 · 불만 · 연락처 · 권리 · 이어 단 글은 AI 에게 묻기 전에 사람에게', () => {
+  for (const body of ['대관 비용이 궁금해요', '이거 얼마예요?', '날짜 틀렸어요', '제 얼굴 나왔는데 내려주세요', '010-1234-5678로 연락 주세요', '실망이에요']) assert.ok(needsPerson({ body, followup: false }), body)
+  assert.ok(needsPerson({ body: '네 감사합니다', followup: true }))
+  for (const body of ['너무 예뻐요', '얼마나 예쁘던지', '언제까지 해요?', '🎄🎄']) assert.equal(needsPerson({ body, followup: false }), null, body)
+})
+test('링크가 든 글과 친구만 부른 글에는 답하지 않음', () => {
+  assert.ok(skipReason('수익 보장 abc.com')); assert.ok(skipReason('@friend_1 @친구'))
+  assert.equal(skipReason('@friend_1 여기 가자'), null)
+})
+test('게시물에 없는 숫자 · 약속 · 링크 · 긴 답글은 저절로 나가지 않음', () => {
+  const post = '12월 31일까지 성수에서 열려요'
+  assert.equal(replyProblem('12월 31일까지 열려요.', post), null)
+  for (const bad of ['1월 3일까지 열려요.', '자세한 내용은 연락 드릴게요', '무료로 들어갈 수 있어요', 'https://a.com', '@a 반가워요', '가'.repeat(121), ' ']) assert.ok(replyProblem(bad, post), bad)
+})
+test('AI 답을 못 읽거나 빠졌거나 규칙을 어기면 사람에게', () => {
+  const list = [{ post_text: '12월 31일까지' }, { post_text: '' }, { post_text: '' }, { post_text: '' }]
+  const v = verdicts('답: {"answers":[{"n":1,"act":"reply","reply":"31일까지 열려요.","reason":"있음"},{"n":2,"act":"reply","reply":"10시에 열어요","reason":""},{"n":3,"act":"skip","reason":"맞팔"}]}', list)
+  assert.deepEqual(v.map(x => x.status), ['답글 준비', '사람 확인', '넘어감', '사람 확인'])
+  assert.deepEqual(verdicts('모르겠어요', list).map(x => x.status), Array(4).fill('사람 확인'))
+})
+test('저절로 다는 시각은 한국 시간 8시부터 22시 전', () => {
+  assert.equal(openHour(new Date('2026-12-24T22:59:00Z')), false); assert.equal(openHour(new Date('2026-12-24T23:00:00Z')), true)
+  assert.equal(openHour(new Date('2026-12-25T12:59:00Z')), true); assert.equal(openHour(new Date('2026-12-25T13:00:00Z')), false)
+})
+test('인스타그램: 우리 글 · 이미 답한 글 · 오래된 글을 빼고, 우리 답글 뒤의 글은 이어 단 글', () => {
+  const c = (id: string, username: string, h: number, replies: unknown[] = []) => ({ id, username, text: `글 ${id}`, timestamp: at(h), replies: { data: replies } })
+  const r = readInstagram([{ id: 'm', permalink: 'https://i/p/1', caption: '소개', comments_count: 6, comments: { data: [
+    c('new', 'a', 1), c('ours', 'us', 1), c('old', 'a', 24 * 15), c('done', 'a', 5, [c('r1', 'us', 4)]), c('more', 'a', 5, [c('r2', 'us', 4), c('r3', 'a', 3)]), c('chat', 'a', 5, [c('r4', 'b', 4)]),
+  ] as never } }], 'us', NOW)
+  assert.deepEqual(r.list.map(x => [x.comment_id, x.thread_id, x.followup]), [['new', 'new', false], ['r3', 'more', true], ['chat', 'chat', false]])
+  assert.deepEqual(r.answered, ['done', 'more'])
+  assert.equal(r.blind, false)
+  assert.equal(readInstagram([{ id: 'm', comments_count: 2 }], 'us', NOW).blind, true)
+  assert.equal(readInstagram([{ id: 'm', comments_count: 0 }], 'us', NOW).blind, false)
+})
+test('유튜브: 영상 글과 함께 읽고 우리 채널 글은 뺌', () => {
+  const s = (id: string, who: string, h: number) => ({ id, snippet: { textDisplay: '좋아요', authorDisplayName: who, authorChannelId: { value: who }, publishedAt: at(h) } })
+  const r = readYoutube([{ id: 't', snippet: { videoId: 'v', topLevelComment: s('t', 'a', 2) } }, { id: 'u', snippet: { videoId: 'v', topLevelComment: s('u', 'US', 2) } }], new Map([['v', '제목\n설명']]), 'US', NOW)
+  assert.equal(r.list.length, 1); assert.equal(r.list[0].post_text, '제목\n설명')
+})
+test('AI 에게는 같은 게시물 글을 한 번만, 쓴 사람 이름은 보내지 않음', () => {
+  const x = { platform: 'instagram' as const, post_text: '글', body: '안녕', author: 'secret_name' }
+  const q = judgeRequest([x, x], [])
+  assert.equal(JSON.parse(q).posts.length, 1); assert.doesNotMatch(q, /secret_name/)
+})

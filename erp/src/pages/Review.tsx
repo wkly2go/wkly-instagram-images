@@ -25,6 +25,7 @@ import '../components/studio/Interview.css'
 import './Review.css'
 
 const StudioMake = lazy(() => import('../components/studio/StudioMake'))
+const CommentDesk = lazy(() => import('../components/studio/CommentDesk'))
 const AdsWork = lazy(() => import('../components/studio/AdsWork'))
 
 const TONE: Record<ReviewStatus, Tone> = { '검수 대기': 'yellow', '수정 요청': 'red', 승인: 'green', 게시함: 'gray', 내림: 'gray' }
@@ -50,13 +51,21 @@ export default function Review() {
   const step: Step = id ? STEPS.find(s => s.tabs.some(t => t === open?.status))?.key ?? 'check' : STEPS.find(s => s.key === query.get('s'))?.key ?? (['m', 'edit', 'iv', 'week', 'pick'].some(k => query.get(k)) ? 'make' : 'board')
   const tabs = STEPS.find(s => s.key === step)!.tabs
   const tab = picked && tabs.includes(picked) ? picked : open && open.status !== '내림' ? open.status : tabs[0] ?? '검수 대기'
-  const desk = tabs.length > 0 && query.get('s') !== 'trash'
+  // 배포 단계의 '댓글': 우리 게시물에 달린 댓글과 자동 답글
+  const talk = step === 'post' && !id && query.get('t') === 'comments'
+  const desk = tabs.length > 0 && query.get('s') !== 'trash' && !talk
   const shown = list.filter(r => r.status === tab).sort((a, b) => (tab === '게시함' ? shownAt(b).localeCompare(shownAt(a)) : 0))
   // PC 에서는 고르지 않아도 맨 위 항목이 바로 보임 (휴대폰은 목록부터)
   const [wide] = useState(() => window.matchMedia('(min-width: 1000px)').matches)
   const view = open ?? (wide && !id ? shown[0] ?? null : null)
   const go = (next: string | null) => navigate(next ? `/review?id=${next}` : `/review?s=${desk ? step : 'check'}`)
   const trash = !id && query.get('s') === 'trash'
+  const tabItems = [...tabs.map(k => ({ key: k as string, label: k === '게시함' ? '배포완료' : k, count: k === '게시함' ? undefined : list.filter(r => r.status === k).length })), ...(step === 'post' ? [{ key: 'comments', label: '댓글' }] : [])]
+  const pickTab = (k: string) => {
+    if (k === 'comments') { setUpload(null); navigate('/review?s=post&t=comments'); return }
+    setTab(k as (typeof REVIEW_TABS)[number])
+    if (talk) navigate('/review?s=post')
+  }
   const editing = step === 'make' && (!!query.get('edit') || !!query.get('iv'))
 
   const sync = async () => {
@@ -87,9 +96,9 @@ export default function Review() {
         </header>
         {!trash && <ViewTabs label="단계" active={step} onPick={k => { setUpload(null); setTab(null); navigate(`/review?s=${k}`) }} items={STEPS.map(s => ({ key: s.key, label: s.label, count: s.key === 'check' ? list.filter(r => r.status === '검수 대기' || r.status === '수정 요청').length || undefined : undefined }))} />}
         </div>}
-        {trash ? <StudioTrash /> : step === 'make' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><StudioMake reviews={list} onUpload={() => { navigate('/review?s=check'); setUpload({ files: [], of: null }) }} /></Suspense> : step === 'board' || step === 'ads' || step === 'research' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><AdsWork key={step} stage={step} boost={<ContentAds reviews={list} />} /></Suspense> : <div className="rv-cols">
+        {trash ? <StudioTrash /> : talk ? <><ViewTabs<string> label="검수 상태" active="comments" onPick={pickTab} items={tabItems} /><Suspense fallback={<Empty>불러오는 중</Empty>}><CommentDesk roles={roles} /></Suspense></> : step === 'make' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><StudioMake reviews={list} onUpload={() => { navigate('/review?s=check'); setUpload({ files: [], of: null }) }} /></Suspense> : step === 'board' || step === 'ads' || step === 'research' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><AdsWork key={step} stage={step} boost={<ContentAds reviews={list} />} /></Suspense> : <div className="rv-cols">
           <section className="rv-list" aria-label="검수 목록">
-            <ViewTabs label="검수 상태" active={tab} onPick={setTab} items={tabs.map(k => ({ key: k, label: k === '게시함' ? '배포완료' : k, count: k === '게시함' ? undefined : list.filter(r => r.status === k).length }))} />
+            <ViewTabs<string> label="검수 상태" active={tab} onPick={pickTab} items={tabItems} />
             {error ? <p className="rv-sub">{error} <button type="button" className="btn btn-outline btn-sm" onClick={reload}>다시 불러오기</button></p>
               : shown.length ? (
                 <ul>
