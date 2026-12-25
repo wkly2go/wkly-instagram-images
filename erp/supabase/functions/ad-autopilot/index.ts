@@ -85,12 +85,12 @@ async function meta<T>(tk: string, path: string, params: Record<string, string> 
   const r = method === 'GET'
     ? await fetch(`${url}${url.includes('?') ? '&' : '?'}${qs}`, { headers: { Authorization: `Bearer ${tk}` } })
     : await fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${tk}`, 'Content-Type': 'application/x-www-form-urlencoded' }, body: qs })
-  const j = await r.json().catch(() => ({})) as { error?: { message?: string; code?: number } }
+  const j = await r.json().catch(() => ({})) as { error?: { message?: string; code?: number; error_subcode?: number; error_user_msg?: string } }
   if (!r.ok || j.error) {
     const m = j.error?.message ?? `HTTP ${r.status}`
     if (j.error?.code === 190) throw new Fail(`메타 열쇠가 만료됐거나 맞지 않습니다: ${m}`, 401)
     if (j.error?.code === 17 || j.error?.code === 4 || r.status === 429) throw new Fail(`메타 요청 한도에 걸렸습니다. 잠시 뒤 다시 해 주세요: ${m}`, 429)
-    throw new Fail(`메타 응답 오류: ${m}`, 502)
+    throw new Fail(`메타 응답 오류: ${[m, j.error?.error_user_msg, [j.error?.code, j.error?.error_subcode].filter(Boolean).join('/')].filter(Boolean).join(' · ')}`, 502)
   }
   return j as T
 }
@@ -323,7 +323,7 @@ const savePlanAd = async (id: string, v: Record<string, unknown>) => {
   if (error) throw new Fail(`집행안의 광고를 저장하지 못했습니다: ${error.message}`, 500)
 }
 /** 꺼 둔 채 만들기. 만든 번호를 한 단계마다 적어, 중간에 실패하면 그다음부터 이어 만듦(두 번 만들지 않게) */
-async function preparePlanAds(): Promise<{ made: string[]; errors: string[]; channels?: unknown }> {
+async function preparePlanAds(): Promise<{ made: string[]; errors: string[]; channels?: unknown; meta_access?: unknown }> {
   const { data: p, error } = await sb.from('ad_plans').select('id,total,start_on,end_on,media').in('status', ['승인 대기', '승인']).order('created_at', { ascending: false }).limit(1).maybeSingle()
   if (error) throw new Fail(`집행안을 읽지 못했습니다: ${error.message}`, 500)
   if (!p) throw new Fail('올린 집행안이 없습니다.', 409)
@@ -357,7 +357,7 @@ async function preparePlanAds(): Promise<{ made: string[]; errors: string[]; cha
         if (!ids.campaign) await step('campaign', (await nv.addCampaign({ name: n.name, useDailyBudget: true, dailyBudget: n.daily })).nccCampaignId)
         for (const [i, g] of n.groups.entries()) {
           if (!ids[`group${i}`]) {
-            const made = await nv.addGroup({ nccCampaignId: ids.campaign, name: g.name, pcChannelId: ch.nccBusinessChannelId, mobileChannelId: ch.nccBusinessChannelId, bidAmt: n.bid, useDailyBudget: false, dailyBudget: 0, useKeywordPlus: false, useCntsNetworkBidAmt: true, contentsNetworkBidAmt: 70 })
+            const made = await nv.addGroup({ nccCampaignId: ids.campaign, adgroupType: 'WEB_SITE', name: g.name, pcChannelId: ch.nccBusinessChannelId, mobileChannelId: ch.nccBusinessChannelId, bidAmt: n.bid, useDailyBudget: false, dailyBudget: 0, useKeywordPlus: false, useCntsNetworkBidAmt: true, contentsNetworkBidAmt: 70 })
             await step(`group${i}`, made.nccAdgroupId)
           }
           if (!ids[`keywords${i}`]) { await nv.addKeywords(ids[`group${i}`], g.keywords); await step(`keywords${i}`, String(g.keywords.length)) }
@@ -375,7 +375,16 @@ async function preparePlanAds(): Promise<{ made: string[]; errors: string[]; cha
       await savePlanAd(r.id, { status: '실패', error: msg.slice(0, 500) })
     }
   }
-  return { made, errors, channels }
+  // 메타가 거절했으면 열쇠에 어떤 권한이 있는지(이름만) 함께 적음 — 무엇을 바꿔야 하는지 바로 보이게
+  let meta_access: unknown
+  if (all.some(x => x.platform === 'meta') && errors.length && s.meta_account_id) try {
+    const tk = await token(), [perm, acct] = await Promise.all([
+      meta<{ data?: { permission: string; status: string }[] }>(tk, 'me/permissions').catch(e => ({ data: [], error: String(e?.message ?? e) })),
+      meta<Record<string, unknown>>(tk, `act_${s.meta_account_id}`, { fields: 'account_status,user_tasks' }).catch(e => ({ error: String(e?.message ?? e) })),
+    ])
+    meta_access = { permissions: (perm.data ?? []).map(p => `${p.permission}:${p.status}`), account: acct }
+  } catch (e) { meta_access = { error: e instanceof Error ? e.message : '실패' } }
+  return { made, errors, channels, meta_access }
 }
 /** 승인된 집행안의 준비된 광고를 켬 — guard 에서만 부름. 한 번 켠 것은 다시 켜지 않음(사람이 끈 것을 되살리지 않게) */
 async function launchPlanAds(plan: TrialPlan, s: Settings, today: string): Promise<string[]> {
