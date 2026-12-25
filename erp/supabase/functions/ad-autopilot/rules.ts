@@ -58,9 +58,9 @@ export function daysLeftInMonth(today: string): number {
 
 /**
  * 판단: 어제까지 7일(cur)과 그 앞 7일(prev)을 캠페인별로 합쳐 제안 목록을 만든다.
- * today = 한국 날짜 'YYYY-MM-DD' · mtdSpend = 이번 달 쓴 광고비(원)
+ * today = 한국 날짜 'YYYY-MM-DD' · mtdSpend = 이번 달 쓴 광고비(원) · period = 승인된 집행안이 돌 때는 달 대신 그 기간
  */
-export function judge(today: string, campaigns: MetaCampaign[], days: InsightDay[], s: AutopilotSettings, mtdSpend: number): Proposal[] {
+export function judge(today: string, campaigns: MetaCampaign[], days: InsightDay[], s: AutopilotSettings, mtdSpend: number, period: { name: string; daysLeft: number } = { name: '이번 달', daysLeft: daysLeftInMonth(today) }): Proposal[] {
   const curFrom = addDays(today, -7), curTo = addDays(today, -1)
   const prevFrom = addDays(today, -14), prevTo = addDays(today, -8)
   const active = campaigns.filter(c => c.status === 'ACTIVE')
@@ -76,7 +76,7 @@ export function judge(today: string, campaigns: MetaCampaign[], days: InsightDay
   const out: Proposal[] = []
   // 월 한도에 닿으면 켜진 캠페인을 모두 멈춤 제안 (다른 판단 없음)
   if (s.monthly_cap > 0 && mtdSpend >= s.monthly_cap) {
-    for (const c of active) out.push({ campaign_id: c.id, campaign_name: c.name, kind: 'pause', from_budget: c.daily_budget, to_budget: null, reason: `이번 달 광고비 ${won(mtdSpend)}이 월 한도 ${won(s.monthly_cap)}에 닿았습니다.`, metrics: metricsOf(cur.get(c.id) ?? zero(), prev.get(c.id) ?? zero()) })
+    for (const c of active) out.push({ campaign_id: c.id, campaign_name: c.name, kind: 'pause', from_budget: c.daily_budget, to_budget: null, reason: `${period.name} 광고비 ${won(mtdSpend)}이 한도 ${won(s.monthly_cap)}에 닿았습니다.`, metrics: metricsOf(cur.get(c.id) ?? zero(), prev.get(c.id) ?? zero()) })
     return out
   }
   const aCtr = acct.impressions ? (acct.clicks / acct.impressions) * 100 : null
@@ -85,7 +85,7 @@ export function judge(today: string, campaigns: MetaCampaign[], days: InsightDay
   const t = s.target_cpl && s.target_cpl > 0 ? s.target_cpl : null
   // 하루 예산 합계 (증액 한도 계산용 · 앞에서 바꾼 것을 반영해 나감)
   let dailySum = active.reduce((a, c) => a + (c.daily_budget ?? c.other_daily ?? 0), 0)
-  const daysLeft = daysLeftInMonth(today)
+  const daysLeft = period.daysLeft
   const scaleUps: { c: MetaCampaign; m: Metrics; why: string; score: number }[] = []
 
   for (const c of active) {

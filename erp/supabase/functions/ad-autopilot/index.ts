@@ -4,11 +4,13 @@
 //  - 규칙은 rules.ts (AI 없음 · 시험 tests/ad-autopilot.test.ts). 메타 쓰기는 캠페인 · 소재 '멈춤'과 캠페인 '하루 예산 변경'뿐.
 //  - 실행 직전에 메타의 지금 예산 · 상태를 다시 읽어 제안 때와 다르면 실행하지 않음(다른 사람이 바꾼 것을 덮지 않음).
 //  - 4단계: 네이버 검색광고(naver.ts) — 같은 규칙 · 한도(두 매체 합계) · 모드 · 기록. 네이버 쓰기는 캠페인 멈춤(userLock) · 하루 예산뿐.
+//  - 집행안(trial.ts · 2026-12-25): guard(한 시간마다) — 승인된 총액 · 하루 한도에 닿으면 모두 멈춤 · google — 구글 애즈 스크립트가 비용을 보내고 멈출지 물음(x-ad-key)
 //  - 2단계: 소재(광고) 피로 멈춤(마지막 소재는 안 멈춤) · 실행 7일 뒤 효과 확인(effect) → 화면 '규칙 성적표'.
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.117.3'
 import { canExecute, evaluate, fatigue, judge, KIND_LABEL, leadsOf, type AdDay, type AutopilotSettings, type InsightDay, type MetaAd, type MetaCampaign, type Proposal } from './rules.ts'
 import { naverCampaign, naverClient, naverCounts, naverDaily, naverDays, NaverError } from './naver.ts'
 import { buildMetaSpec, launchProblem, metaProblems, type CampaignDoc, type MetaIds } from './metaCreate.ts'
+import { adCap, daysLeft, googleDays, idList, judgeTrial, mediaOf, resumable, trialLimits, type PlatformSpend, type TrialPlan, type TrialPlatform, type Verdict } from './trial.ts'
 import { adQuote, campaignDaily, contentAdProblem, contentAdSpec, fitBudget, liveDaily, monthProblem, nightProblem, shortcode, type AdMedia, type Quote, type ContentAd, type RawAdset, type RawBudget } from './contentAd.ts'
 
 const URL_ = Deno.env.get('SUPABASE_URL')!
@@ -206,11 +208,159 @@ async function record(status: string, a: { id: string }, r: { ok: boolean; resul
   }).eq('id', a.id)
 }
 
+// ── 승인된 집행안의 한도 지키기 (2026-12-25 · trial.ts · 표 ad_trial_state · ad_trial_paused) ──
+type Seen = Partial<Record<TrialPlatform, PlatformSpend>>
+interface TrialState { plan_id: string | null; running: boolean; started_at: string | null; google_done: boolean; chatgpt: number | null; seen: Seen; verdict: Verdict | null }
+async function trialState(): Promise<TrialState> {
+  const { data, error } = await sb.from('ad_trial_state').select('*').eq('id', 1).single()
+  if (error || !data) throw new Fail('집행 상태를 읽지 못했습니다.', 500)
+  return data as TrialState
+}
+const saveTrial = async (v: Record<string, unknown>) => {
+  const { error } = await sb.from('ad_trial_state').update(v).eq('id', 1)
+  if (error) throw new Fail(`집행 상태를 저장하지 못했습니다: ${error.message}`, 500)
+}
+/** 지금 유효한 집행안. 못 읽으면 오류 — '없음'으로 보면 광고를 모두 끝내 버림 */
+async function trialPlan(): Promise<TrialPlan | null> {
+  const { data, error } = await sb.rpc('ad_trial_plan')
+  if (error) throw new Fail(`집행안을 읽지 못했습니다: ${error.message}`, 500)
+  return data ? { ...(data as TrialPlan), chatgpt: (await trialState()).chatgpt } : null
+}
+async function trialStart(plan: TrialPlan): Promise<TrialState> {
+  const st = await trialState()
+  if (st.running && st.plan_id === plan.id) return st
+  const fresh = st.plan_id === plan.id ? {} : { seen: {}, verdict: null, started_at: new Date().toISOString() }
+  await saveTrial({ plan_id: plan.id, running: true, google_done: false, ...fresh })
+  return trialState()
+}
+const forget = async (platform: TrialPlatform, ids: string[]) => { if (ids.length) await sb.from('ad_trial_paused').delete().eq('platform', platform).in('campaign_id', ids) }
+/** 멈춘 것을 기록: 다시 켤 수 있는 이유일 때만 ad_trial_paused 에 남김 */
+async function notePaused(platform: TrialPlatform, list: { id: string; name: string }[], reason: string, note: string) {
+  if (!list.length) return
+  const day = kstToday()
+  if (reason === '하루' || reason === '누락') await sb.from('ad_trial_paused').upsert(list.map(c => ({ platform, campaign_id: c.id, reason, day })))
+  await sb.from('ad_autopilot_actions').upsert(list.map(c => ({ day, platform, campaign_id: c.id, campaign_name: c.name.slice(0, 300), kind: 'pause', reason: note, status: '실행', auto: true, executed_at: new Date().toISOString(), result: '집행안 한도에 따라 멈췄습니다.' })), { onConflict: 'day,campaign_id', ignoreDuplicates: true })
+}
+/** 메타 · 네이버의 켜진 캠페인을 모두 멈춤. 하나가 실패해도 나머지는 이어 가고 실패를 돌려줌 */
+async function pauseAll(s: Settings, on: { meta: boolean; naver: boolean }, reason: string, note: string): Promise<string[]> {
+  const errors: string[] = []
+  const each = async (platform: 'meta' | 'naver', list: () => Promise<{ id: string; name: string }[]>, pause: (id: string) => Promise<unknown>) => {
+    try {
+      const done: { id: string; name: string }[] = []
+      for (const c of await list()) try { await pause(c.id); done.push(c) } catch (e) { errors.push(`${c.name}: ${e instanceof Error ? e.message : '실패'}`) }
+      await notePaused(platform, done, reason, note)
+    } catch (e) { errors.push(`${platform === 'meta' ? '메타' : '네이버'}: ${e instanceof Error ? e.message : '실패'}`) }
+  }
+  if (on.meta) {
+    const tk = await token()
+    await each('meta', async () => (await metaAll<RawCampaign>(tk, `act_${s.meta_account_id}/campaigns`, { fields: 'id,name,status', limit: '200' })).filter(c => c.status === 'ACTIVE'), id => meta(tk, id, { status: 'PAUSED' }, 'POST'))
+  }
+  if (on.naver) {
+    const nv = await naver(s)
+    await each('naver', async () => ((await nv.campaigns()) ?? []).filter(naverCounts).map(c => ({ id: c.nccCampaignId, name: c.name })), id => nv.pause(id))
+  }
+  return errors
+}
+const inUse = (plan: TrialPlan, on: { meta: boolean; naver: boolean }, seen: Seen): TrialPlatform[] => [
+  ...(on.meta || mediaOf(plan, 'meta') ? ['meta' as const] : []), ...(on.naver || mediaOf(plan, 'naver') ? ['naver' as const] : []), ...(mediaOf(plan, 'google') || seen.google ? ['google' as const] : [])]
+const connected = async (s: Settings) => ({ meta: !!s.meta_account_id && !!(await sb.rpc('ad_meta_token_get')).data, naver: !!s.naver_customer_id && !!(await naverKeys()) })
+
+/** 한 시간마다: 기간 안에서 쓴 돈을 다시 세고, 한도에 닿으면 멈추고, 하루 한도로 멈춘 것은 다음 날 아침 다시 켬 */
+async function guard(): Promise<{ skipped?: string; verdict?: Verdict; seen?: Seen; errors?: string[] }> {
+  const plan = await trialPlan()
+  const s = await settings(), on = await connected(s)
+  if (!plan) {
+    const st = await trialState()
+    if (!st.running) return { skipped: '승인된 집행안이 없습니다.' }
+    // 기간이 끝났거나 사람이 멈춤 → 모두 끄고 끝냄. 못 끈 것이 있으면 다음 시간에 다시
+    const errors = await pauseAll(s, on, '멈춤', '집행안의 기간이 끝났거나 멈춰서 껐습니다.')
+    if (errors.length) { await notifyCeo('[광고 집행] 끄지 못한 광고가 있습니다', `한 시간 뒤 다시 끕니다. 바로 끄려면 광고 관리자에서 멈춰 주세요.\n\n${errors.join('\n')}`); return { errors } }
+    await sb.from('ad_trial_paused').delete().in('platform', ['meta', 'naver'])
+    await saveTrial({ running: false, checked_at: new Date().toISOString() })
+    await notifyCeo('[광고 집행] 집행을 끝냈습니다', '메타와 네이버 광고를 모두 껐습니다. 구글 광고는 한 시간 안에 스크립트가 끕니다.')
+    return { skipped: '집행안이 끝나 모두 멈췄습니다.' }
+  }
+  const before = await trialStart(plan), today = kstToday(), now = new Date().toISOString()
+  const mine: Seen = {}, errors: string[] = []
+  if (on.meta) try {
+    const rows = await metaAll<{ date_start: string; spend?: string }>(await token(), `act_${s.meta_account_id}/insights`, { fields: 'spend', time_increment: '1', limit: '200', time_range: JSON.stringify({ since: plan.start_on, until: today }) })
+    mine.meta = { spent: Math.round(rows.reduce((n, r) => n + Number(r.spend ?? 0), 0)), today: Math.round(Number(rows.find(r => r.date_start === today)?.spend ?? 0)), ok_at: now }
+  } catch (e) { errors.push(`메타: ${e instanceof Error ? e.message : '실패'}`) }
+  if (on.naver) try {
+    const nv = await naver(s), ids = ((await nv.campaigns()) ?? []).map(c => c.nccCampaignId)
+    mine.naver = { spent: ids.length ? await nv.spend(ids, plan.start_on, today) : 0, today: ids.length ? await nv.spend(ids, today, today) : 0, ok_at: now }
+  } catch (e) { errors.push(`네이버: ${e instanceof Error ? e.message : '실패'}`) }
+  // 그사이 구글 스크립트가 적은 값을 덮지 않게 다시 읽고 내 것만 바꿈
+  const seen: Seen = { ...(await trialState()).seen, ...mine }
+  const verdict = judgeTrial(plan, seen, inUse(plan, on, seen), before.started_at ?? now, new Date())
+  await saveTrial({ seen, verdict, checked_at: now })
+  if (verdict.stop) {
+    if (verdict.reason === '총액') await sb.from('ad_trial_paused').delete().in('platform', ['meta', 'naver'])
+    errors.push(...await pauseAll(s, on, verdict.reason!, verdict.note))
+  } else if (verdict.resume) {
+    const { data } = await sb.from('ad_trial_paused').select('platform,campaign_id,reason,day').in('platform', ['meta', 'naver'])
+    for (const r of (data ?? []).filter(r => resumable(r.reason, r.day, today))) try {
+      if (r.platform === 'meta') await meta(await token(), r.campaign_id, { status: 'ACTIVE' }, 'POST')
+      else await (await naver(s)).resume(r.campaign_id)
+      await forget(r.platform as TrialPlatform, [r.campaign_id])
+    } catch (e) { errors.push(`다시 켜기 ${r.campaign_id}: ${e instanceof Error ? e.message : '실패'}`) }
+  }
+  if (verdict.reason && verdict.reason !== before.verdict?.reason) await notifyCeo(verdict.reason === '총액' ? '[광고 집행] 총액에 닿아 모두 멈췄습니다' : verdict.reason === '하루' ? '[광고 집행] 오늘 한도에 닿아 멈췄습니다' : '[광고 집행] 광고비 숫자가 안 들어와 멈췄습니다', [verdict.note, ...errors].join('\n'))
+  return { verdict, seen, errors }
+}
+
+/** 구글 애즈 스크립트(src/lib/googleAdsGuard.js): hello → report → done */
+async function google(body: Record<string, unknown>) {
+  const plan = await trialPlan(), today = kstToday()
+  if (!plan) {
+    const st = await trialState()
+    if (st.google_done) return { active: false }
+    // 끝난 집행안: 켜진 것을 모두 멈추게 하고, 다 멈췄다는 답을 받으면 손을 뗌
+    if (body.step === 'done' && body.final === true) { await sb.from('ad_trial_paused').delete().eq('platform', 'google'); await saveTrial({ google_done: true }) }
+    return { active: true, start: (st.started_at ?? new Date().toISOString()).slice(0, 10), google_cap: 0, stop: true, final: true, resume: [] }
+  }
+  const st = await trialStart(plan)
+  if (body.step === 'hello') return { active: true, start: plan.start_on, google_cap: Math.min(mediaOf(plan, 'google'), adCap(plan)) }
+  const s = await settings(), on = await connected(s)
+  const verdictOf = (seen: Seen) => judgeTrial(plan, seen, inUse(plan, on, seen), st.started_at ?? new Date().toISOString(), new Date())
+  if (body.step === 'done') {
+    const v = verdictOf(st.seen), ids = idList(body.paused)
+    await notePaused('google', ids.map(id => ({ id, name: `구글 캠페인 ${id}` })), v.reason ?? '멈춤', v.note || '집행안 한도에 따라 멈췄습니다.')
+    await forget('google', idList(body.resumed))
+    return { ok: true }
+  }
+  if (body.step !== 'report') throw new Fail('알 수 없는 요청입니다.')
+  const all = googleDays(body.days)
+  if (!all) throw new Fail('구글 비용의 꼴이 맞지 않습니다.')
+  const days = all.filter(d => d.date >= plan.start_on && d.date <= today)
+  const rows = new Map<string, { date: string; platform: string; campaign: string; impressions: number; clicks: number; cost: number; conversions: number; note: string; updated_at: string }>()
+  for (const d of days) {
+    const x = rows.get(`${d.date}|${d.name}`) ?? { date: d.date, platform: 'Google', campaign: d.name, impressions: 0, clicks: 0, cost: 0, conversions: 0, note: `google:${d.id} · 자동 받기`, updated_at: new Date().toISOString() }
+    x.impressions += d.impressions; x.clicks += d.clicks; x.cost += d.cost; x.conversions += Math.round(d.conversions)
+    rows.set(`${d.date}|${d.name}`, x)
+  }
+  if (rows.size) {
+    const up = await sb.from('ad_daily').upsert([...rows.values()], { onConflict: 'date,platform,campaign' })
+    if (up.error) throw new Fail(`구글 수치 저장 실패: ${up.error.message}`, 500)
+  }
+  const cost = (l: typeof days) => l.reduce((n, d) => n + d.cost, 0)
+  const seen: Seen = { ...(await trialState()).seen, google: { spent: cost(days), today: cost(days.filter(d => d.date === today)), ok_at: new Date().toISOString() } }
+  await saveTrial({ seen })
+  const v = verdictOf(seen)
+  if (v.reason === '총액') await sb.from('ad_trial_paused').delete().eq('platform', 'google')
+  const { data } = v.resume ? await sb.from('ad_trial_paused').select('campaign_id,reason,day').eq('platform', 'google') : { data: [] }
+  return { stop: v.stop, final: false, resume: (data ?? []).filter(r => resumable(r.reason, r.day, today)).map(r => r.campaign_id) }
+}
+
 /** 받기 → 판단 → 기록 → (자동이면) 실행 */
 async function run(auto: boolean) {
-  const s = await settings()
-  if (s.mode === 'off') return { skipped: '자동 운영이 꺼져 있습니다.' }
+  let s = await settings()
   const today = kstToday()
+  // 승인된 집행안이 도는 동안은 설정의 모드 · 월 한도 대신 집행안의 기간과 한도로
+  const plan = await trialPlan()
+  if (!plan && s.mode === 'off') return { skipped: '자동 운영이 꺼져 있습니다.' }
+  const trial = plan ? await guard() : null
+  if (plan) s = { ...s, mode: 'auto', ...trialLimits(plan, trial?.seen?.google) }
   const metaOn = !!s.meta_account_id && !!(await sb.rpc('ad_meta_token_get')).data
   const naverOn = !!s.naver_customer_id && !!(await naverKeys())
   if (!metaOn && !naverOn) throw new Fail('메타 광고 계정 번호 · 열쇠 또는 네이버 고객 번호 · 열쇠를 먼저 넣어 주세요.', 409)
@@ -235,7 +385,10 @@ async function run(auto: boolean) {
     } catch (e) { errors.push(`네이버: ${e instanceof Error ? e.message : '실패'}`) }
   }
   if (!platformOf.size && errors.length) throw new Fail(errors.join(' · '), 502)
-  const proposals: (Proposal & { ad_id?: string; ad_name?: string })[] = judge(today, campaigns, days, s, mtd)
+  if (plan) mtd = (trial?.seen?.meta?.spent ?? 0) + (trial?.seen?.naver?.spent ?? 0)
+  let proposals: (Proposal & { ad_id?: string; ad_name?: string })[] = judge(today, campaigns, days, s, mtd, plan ? { name: '집행안 기간의', daysLeft: daysLeft(plan, today) } : undefined)
+  // 숫자를 하나라도 못 받은 날은 예산을 늘리지 않음 (합계가 실제보다 작게 보임)
+  if (errors.length || trial?.verdict?.freeze) proposals = proposals.filter(p => p.kind !== 'scale_up')
   // 오늘 이미 판단한 캠페인은 건너뜀 (한 캠페인 하루 한 가지 · 캠페인 판단이 소재 판단보다 먼저)
   const { data: done } = await sb.from('ad_autopilot_actions').select('campaign_id').eq('day', today)
   const seen = new Set((done ?? []).map(r => r.campaign_id as string))
@@ -263,7 +416,7 @@ async function run(auto: boolean) {
     }).select('id').single()
     if (ins.error) continue
     let tag = '제안'
-    if (auto && canExecute(s, false, p.kind)) {
+    if (auto && canExecute(s, !!plan, p.kind)) {
       try {
         const r = await executeAny(s, { id: ins.data.id, platform: platformOf.get(p.campaign_id) ?? 'meta', ...p })
         await record('실패', ins.data, r, null)
@@ -417,6 +570,7 @@ async function metaSwitch(id: string, on: boolean, me: string | null, approved?:
     return { ok: true, status: '켜짐' }
   }
   await meta(tk, d.meta_campaign_id, { status: 'PAUSED' }, 'POST')
+  await forget('meta', [d.meta_campaign_id])
   await saveDraft(id, { status: '멈춤' })
   return { ok: true, status: '멈춤' }
 }
@@ -500,6 +654,7 @@ async function contentSwitch(id: string, on: boolean, me: string | null, approve
   const tk = await token()
   if (!on) {
     await meta(tk, a.meta_campaign_id, { status: 'PAUSED' }, 'POST')
+    await forget('meta', [a.meta_campaign_id])
     await saveAd(id, { status: '멈춤' })
     return { ok: true, status: '멈춤' }
   }
@@ -569,6 +724,16 @@ Deno.serve(async req => {
         return json({ error: msg }, 200)
       }
     }
+    if (action === 'guard') {
+      const { data: want } = await sb.rpc('gdrive_secret_get', { p_name: 'GDRIVE_SYNC_KEY' })
+      if (!want || req.headers.get('x-sync-key') !== want) return json({ error: '열쇠가 맞지 않습니다.' }, 403)
+      return json(await guard())
+    }
+    if (action === 'google') {
+      const { data: want } = await sb.rpc('ad_google_key_get')
+      if (!want || req.headers.get('x-ad-key') !== want) return json({ error: '열쇠가 맞지 않습니다.' }, 403)
+      return json(await google(body))
+    }
     if (action === 'content_stats') { await member(req.headers.get('authorization')); return json(await contentStats()) }
     // 멈추기는 승인 없이 팀원 누구나 바로
     if (action === 'content_pause') { await member(req.headers.get('authorization')); return json(await contentSwitch(String(body.id ?? ''), false, null)) }
@@ -605,7 +770,9 @@ Deno.serve(async req => {
         await admin(req.headers.get('authorization'), true)
         if (!s.meta_account_id) throw new Fail('메타 광고 계정 번호를 먼저 넣어 주세요.', 409)
         const [md, nv] = await Promise.all([metaDailyNow(await token(), s.meta_account_id), naverNow(s, kstToday())])
-        const p = launchProblem(s.daily_cap, md + nv.daily, (a.to_budget ?? 0) - (a.from_budget ?? 0), s.kill_switch)
+        const more = (a.to_budget ?? 0) - (a.from_budget ?? 0), today = kstToday()
+        const p = launchProblem(s.daily_cap, md + nv.daily, more, s.kill_switch)
+          ?? monthProblem(s.monthly_cap, (await monthSpend(await token(), s.meta_account_id)) + nv.spent, md + nv.daily, { daily: more, start: today, end: '9999-12-31' }, today)
         if (p) throw new Fail(p, 409)
       }
       if (a.day !== kstToday()) throw new Fail('어제 이전 제안이라 실행하지 않습니다. 오늘 판단을 기다려 주세요.', 409)
