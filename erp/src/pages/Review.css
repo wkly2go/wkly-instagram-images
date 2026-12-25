@@ -5,10 +5,15 @@
 .rv :is(ul, ol) { list-style: none; padding: 0; }
 .rv h1, .rv h2 { font-size: var(--fs-title); font-weight: 700; color: var(--tx-title); }
 .rv h3 { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; font-size: var(--fs-sub); font-weight: 600; color: var(--tx-title); }
+/* 옮겨 온 광고 · 리서치 · 광고 기획 화면의 작은 제목은 아이콘 옆에 그대로 */
+.rv :is(.marketing-desk, .ads-workspace:not(.is-board)) h3 { justify-content: flex-start; }
 .rv .btn { flex: none; white-space: nowrap; }
 .rv-sub { color: var(--tx-sub); }
 .rv-sub > span { white-space: nowrap; }
 .rv-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+/* 넓으면 제목 · 단계 · 단추를 한 줄에 (숫자에 자리를 더 줌) */
+.rv-top { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+@container rv (min-width: 860px) { .rv-top { flex-direction: row; align-items: center; gap: 20px; } .rv-top .rv-head { display: contents; } .rv-top h1 { white-space: nowrap; } .rv-top .view-tabs { order: 1; flex: 1; } .rv-top .rv-head-btns { order: 2; flex-wrap: nowrap; } }
 .rv-head-btns { display: flex; flex-wrap: wrap; gap: 6px; }
 .rv-cols { display: grid; grid-template-columns: minmax(0, 356px) minmax(0, 1fr); gap: 16px; align-items: start; }
 .rv-list, .rv-main { min-width: 0; }

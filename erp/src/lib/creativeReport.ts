@@ -80,13 +80,13 @@ export function creativeReport(src: CreativeSource): CreativeReport {
   for (const c of src.contents) {
     const key = `c:${c.id}`
     const placed = c.channels.filter(v => v.status === '발행' || v.url).map(v => v.channel)
-    byKey.set(key, { key, kind: '콘텐츠', title: c.title, link: `/ads?tab=content&item=${c.id}`, placed, sources: [], inquiries: 0, direct: 0, projects: 0, won: 0, money: NO_MONEY })
+    byKey.set(key, { key, kind: '콘텐츠', title: c.title, link: `/review?m=text&item=${c.id}`, placed, sources: [], inquiries: 0, direct: 0, projects: 0, won: 0, money: NO_MONEY })
     const slug = campaignSlug(c.title)
     if (!lookup.has(slug)) lookup.set(slug, key)
   }
   for (const m of src.campaigns) {
     const key = `m:${m.id}`
-    byKey.set(key, { key, kind: '광고', title: m.title || '(이름 없는 캠페인)', link: '/ads?tab=studio', placed: m.platform ? [PLATFORM_LABELS[m.platform] ?? m.platform] : [], sources: [], inquiries: 0, direct: 0, projects: 0, won: 0, money: NO_MONEY })
+    byKey.set(key, { key, kind: '광고', title: m.title || '(이름 없는 캠페인)', link: '/review?m=plan', placed: m.platform ? [PLATFORM_LABELS[m.platform] ?? m.platform] : [], sources: [], inquiries: 0, direct: 0, projects: 0, won: 0, money: NO_MONEY })
     if (!lookup.has(m.id)) lookup.set(m.id, key)
     const slug = campaignSlug(m.title, 'ad')
     if (!lookup.has(slug)) lookup.set(slug, key)

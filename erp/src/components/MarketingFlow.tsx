@@ -243,7 +243,7 @@ function WeekBoard() {
             <div className="mf-day-head"><span>{d.name}</span><b>{d.day}</b><em>{d.items.length || ''}</em></div>
             <div className="mf-day-body">
               {d.items.map(w => (
-                <Link key={`${w.type}-${w.id}-${w.planned}`} to={w.type === 'video' ? '/ads?tab=video' : `/ads?tab=content&item=${w.id}`} className={`mf-post ${w.type}${w.planned ? ' planned' : ''}`}>
+                <Link key={`${w.type}-${w.id}-${w.planned}`} to={w.type === 'video' ? '/review?m=video' : `/review?m=text&item=${w.id}`} className={`mf-post ${w.type}${w.planned ? ' planned' : ''}`}>
                   <span className="mf-post-ch">{w.type === 'video' && <Film size={12} />}{w.channels.join(' · ') || '채널 없음'}</span>
                   <span className="mf-post-title">{w.title}</span>
                   <span className="mf-post-tags"><span className={`mf-post-st${/발행|완료/.test(w.status) ? ' done' : ''}`}>{w.status}</span>{w.planned && <span className="mf-post-st plan">게시 예정</span>}</span>

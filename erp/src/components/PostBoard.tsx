@@ -95,7 +95,7 @@ export function PostBoard() {
 /** 유입 · 광고 · 검색. 자료마다 날짜가 달라 칸마다 그 값의 날짜를 적음 */
 function Insights({ traffic, trafficError, ads }: { traffic: TrafficRow[]; trafficError: boolean; ads: AdDaily[] }) {
   const portal = trafficLines(traffic, 'home', 'portal', 'visitors'), channel = trafficLines(traffic.filter(x => x.name !== '홈페이지 안 이동'), 'home', 'channel', 'visitors')
-  const words = trafficLines(traffic, 'gsc', 'query', 'clicks', 4), tube = trafficLines(traffic, 'youtube', 'source', 'views', 6)
+  const words = trafficLines(traffic, 'gsc', 'query', 'clicks', 4), langs = trafficLines(traffic, 'gsc', 'lang', 'clicks', 5), tube = trafficLines(traffic, 'youtube', 'source', 'views', 6)
   const engines = ([['구글', trafficTotal(traffic, 'gsc')], ['빙', trafficTotal(traffic, 'bing')]] as const).filter(e => e[1])
   const spend = adLines(ads), late = addDays(todayKey(), -2)
   return (
@@ -107,6 +107,7 @@ function Insights({ traffic, trafficError, ads }: { traffic: TrafficRow[]; traff
       {engines.length > 0 && <Card title="검색 성적" day={engines[0][1]!.day}>
         <table><thead><tr><th>검색</th><th>클릭</th><th>노출</th><th>평균 순위</th></tr></thead><tbody>{engines.map(([name, t]) => <tr key={name}><td>{name}{t!.day !== engines[0][1]!.day && <span className="pb-sub"> {shortDate(t!.day)}</span>}</td>{['clicks', 'impressions', 'position'].map(k => <td key={k}>{t!.now[k] == null ? '–' : num(t!.now[k]!)}</td>)}</tr>)}</tbody></table>
         {words.lines.length > 0 && <Lines unit="구글 검색어 · 클릭" lines={words.lines} />}
+        {langs.lines.length > 0 && <Lines unit="외국어 페이지 · 클릭" lines={langs.lines} />}
       </Card>}
       {tube.lines.length > 0 && <Card title="유튜브를 본 길" day={tube.day}><Lines unit="조회" lines={tube.lines} /></Card>}
       <AdChanges />
@@ -169,7 +170,7 @@ function Details({ row }: { row: BoardRow }) {
       {links.length > 0 && <ul className="pb-links">{links.map(p => <li key={p.ref}><a href={p.url} target="_blank" rel="noreferrer"><ExternalLink size={13} aria-hidden="true" /> {MEDIA_NAME[p.media]}{p.label && ` ${p.label}`}</a> <span className="pb-sub">조회 {noViews(row.at)}</span></li>)}</ul>}
       {row.review && <div className="pb-btns">
         <Link className="btn btn-outline btn-sm" to={`/review?id=${row.review.id}`}>제작실에서 열기</Link>
-        {canAdvertise(row.review) && <Link className="btn btn-outline btn-sm" to={`/review?s=ads&new=${row.review.id}`}><Megaphone size={13} /> 광고 준비</Link>}
+        {canAdvertise(row.review) && <Link className="btn btn-outline btn-sm" to={`/review?s=ads&new=${row.review.id}`}><Megaphone size={13} /> 광고 만들기</Link>}
       </div>}
     </div>
   )

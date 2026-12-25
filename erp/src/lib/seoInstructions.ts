@@ -24,7 +24,7 @@ const REMEASURE_GUIDE =
 export function remeasureInstructions(targets: SeoTarget[], max = INSTRUCTION_MAX): string[] {
   const lines = targets.map(t => `- [${t.kind}] ${clip(t.item, 80)} (${t.status})`)
   const head = (part: string, n: number) =>
-    `[검색 노출 다시 측정${part}] 광고 › 검색 노출 점검에서 '미측정' · '미흡'인 항목 ${n}개를 다시 측정해 seo_checks 에 오늘 날짜로 기록해 주세요.\n${REMEASURE_GUIDE}\n\n`
+    `[검색 노출 다시 측정${part}] 콘텐츠 제작실 › 리서치 › 검색 노출에서 '미측정' · '미흡'인 항목 ${n}개를 다시 측정해 seo_checks 에 오늘 날짜로 기록해 주세요.\n${REMEASURE_GUIDE}\n\n`
   // 머리글 길이는 가장 긴 경우(' 99/99', 항목 수 전체)로 잡아 넉넉히 나눈다
   const room = max - head(' 99/99', targets.length).length
   const groups: string[][] = [[]]
