@@ -323,13 +323,13 @@ const savePlanAd = async (id: string, v: Record<string, unknown>) => {
   if (error) throw new Fail(`집행안의 광고를 저장하지 못했습니다: ${error.message}`, 500)
 }
 /** 꺼 둔 채 만들기. 만든 번호를 한 단계마다 적어, 중간에 실패하면 그다음부터 이어 만듦(두 번 만들지 않게) */
-async function preparePlanAds(): Promise<{ made: string[]; errors: string[]; channels?: unknown; meta_access?: unknown }> {
+async function preparePlanAds(): Promise<{ made: string[]; errors: string[]; channels?: unknown; naver_targets?: unknown; meta_access?: unknown }> {
   const { data: p, error } = await sb.from('ad_plans').select('id,total,start_on,end_on,media').in('status', ['승인 대기', '승인']).order('created_at', { ascending: false }).limit(1).maybeSingle()
   if (error) throw new Fail(`집행안을 읽지 못했습니다: ${error.message}`, 500)
   if (!p) throw new Fail('올린 집행안이 없습니다.', 409)
   const plan = p as TrialPlan, all = await planRows(plan.id), s = await settings() as Settings & { meta_page_id: string | null; meta_ig_user_id: string | null }
   const made: string[] = [], errors: string[] = []
-  let channels: unknown
+  let channels: unknown, naver_targets: unknown
   if (s.naver_customer_id && await naverKeys()) try { channels = await (await naver(s)).channels() } catch (e) { errors.push(`네이버 사이트 목록: ${e instanceof Error ? e.message : '실패'}`) }
   for (const r of all.filter(x => x.status === '대기' || x.status === '실패')) {
     const ids = { ...r.ids }, step = async (k: string, v: string) => { ids[k] = v; await savePlanAd(r.id, { ids }) }
@@ -363,10 +363,14 @@ async function preparePlanAds(): Promise<{ made: string[]; errors: string[]; cha
           if (!ids[`media${i}`]) { await nv.searchOnly(ids[`group${i}`]); await step(`media${i}`, 'naver') }
           if (!ids[`keywords${i}`]) { await nv.addKeywords(ids[`group${i}`], g.keywords); await step(`keywords${i}`, String(g.keywords.length)) }
           for (const [j, a] of g.ads.entries()) if (!ids[`ad${i}_${j}`]) {
-            const link = planLink(n.landing, 'naver', n.name, `${g.name}-${j + 1}`)
+            const link = planLink(g.landing ?? n.landing, 'naver', n.name, `${g.name}-${j + 1}`)
             await step(`ad${i}_${j}`, (await nv.addAd(ids[`group${i}`], { headline: a.headline, description: a.description, pc: { final: link }, mobile: { final: link } })).nccAdId)
           }
+          if (n.week !== undefined && ids[`week${i}`] !== JSON.stringify(n.week)) { await nv.week(ids[`group${i}`], n.week); await step(`week${i}`, JSON.stringify(n.week)) }
         }
+        // 새 소재를 다 만든 뒤에 예전 소재를 끔 — 중간에 실패해도 소재가 없는 묶음이 생기지 않게
+        for (const id of n.off_ads ?? []) if (!ids[`off_${id}`]) { await nv.pauseAd(id); await step(`off_${id}`, '끔') }
+        naver_targets = await nv.targets(ids.group0).catch(e => String(e?.message ?? e))
       }
       await savePlanAd(r.id, { status: '준비', error: null })
       made.push(r.spec.name)
@@ -385,7 +389,7 @@ async function preparePlanAds(): Promise<{ made: string[]; errors: string[]; cha
     ])
     meta_access = { permissions: (perm.data ?? []).map(p => `${p.permission}:${p.status}`), account: acct }
   } catch (e) { meta_access = { error: e instanceof Error ? e.message : '실패' } }
-  return { made, errors, channels, meta_access }
+  return { made, errors, channels, naver_targets, meta_access }
 }
 /** 승인된 집행안의 준비된 광고를 켬 — guard 에서만 부름. 한 번 켠 것은 다시 켜지 않음(사람이 끈 것을 되살리지 않게) */
 async function launchPlanAds(plan: TrialPlan, s: Settings, today: string): Promise<string[]> {
@@ -540,7 +544,7 @@ async function notifyCeo(title: string, body: string) {
   for (const p of ceo ?? []) {
     const { count } = await sb.from('notifications').select('id', { count: 'exact', head: true }).eq('user_id', p.id).eq('title', title).gt('created_at', since)
     if (count) continue
-    await sb.from('notifications').insert({ user_id: p.id, kind: '시스템', title, body: body.slice(0, 3000), link: '/ads?tab=autopilot' })
+    await sb.from('notifications').insert({ user_id: p.id, kind: '시스템', title, body: body.slice(0, 3000), link: '/review?s=ads&tab=autopilot' })
   }
 }
 

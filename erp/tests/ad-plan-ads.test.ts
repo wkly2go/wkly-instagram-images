@@ -29,6 +29,11 @@ test('우리 홈페이지와 우리 저장소 그림만 · 네이버 글자 수'
   assert.ok(planAdProblems('naver', { ...N, bid: 9000 }).length)
   assert.ok(planAdProblems('naver', { ...N, groups: [{ ...N.groups[0], ads: [{ headline: '제목', description: '짧음' }] }] }).length)
 })
+test('네이버 묶음마다 다른 페이지로 열 수 있고, 그 주소도 우리 홈페이지여야 함', () => {
+  const g = N.groups[0]
+  assert.deepEqual(planAdProblems('naver', { ...N, groups: [g, { ...g, name: '대행', landing: 'https://www.thewklyn.com/inquiry' }] }), [])
+  assert.match(planAdProblems('naver', { ...N, groups: [{ ...g, landing: 'https://example.com/inquiry' }] }).join(), /대관/)
+})
 test('매체 몫(부가세 전)을 넘으면 막음 — 여러 개면 합쳐서', () => {
   const m = { platform: 'meta' as const, spec: M }, n = { platform: 'naver' as const, spec: N }
   assert.equal(planBudgetProblem(plan, 'meta', [m, n], '2026-12-25'), null)
