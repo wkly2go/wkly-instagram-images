@@ -52,6 +52,8 @@ html:not([data-theme="dark"]) .ast-panel .ast-head:is(#_, #_, .ast-head) { paddi
 .ast-panel .ast-head .icon-btn:is(#_, #_, .icon-btn) svg { width: 15px !important; height: 15px !important; }
 .ast-tabs { gap: 0; border: 1px solid var(--fx-stroke-strong); border-radius: 6px; overflow: hidden; flex: 0 1 auto; margin-right: auto; }
 .ast-tabs button { padding: 3px 10px; border-bottom: 0; border-left: 1px solid var(--fx-stroke); }
+.ast-tabs button:is(#_, button) { padding-left: 4px; padding-right: 4px; }
+@media (max-width: 1024px) { .ast-head > .ast-mark-sm:is(#_, .ast-mark-sm) { display: none; } }
 .ast-tabs button:first-child { border-left: 0; }
 .ast-tabs button.on:is(#_, button) { background: var(--ink-strong); color: var(--nm-face); border-bottom: 0; }
 .ast-tabs button.on .ast-badge { background: var(--nm-face); color: var(--red); }

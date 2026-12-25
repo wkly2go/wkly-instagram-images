@@ -3,7 +3,7 @@
 // 이 파일은 자료와 상태(되돌리기 · 자동 저장 · 같이 보기)를 맡고, 그리기는 DesignPlanCanvas, 기호는 DesignPlanSymbols, 댓글은 DesignPlanNotes 가 맡는다.
 // 정밀 모델 · 렌더(Enscape)는 스케치업에서 한다. 여기서는 블록 수준 배치와 수량까지.
 import { Component, lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react'
-import { AppWindow, Armchair, BrickWall, Columns2, Cuboid, DoorOpen, FileUp, Maximize2, MessageSquarePlus, Minimize2, MousePointer2, Redo2, Scan, SeparatorVertical, Square, Undo2, Users, ZoomIn, ZoomOut, type LucideIcon } from 'lucide-react'
+import { ArrowDown, AppWindow, Armchair, BrickWall, Columns2, Cuboid, DoorOpen, FileUp, Maximize2, MessageSquarePlus, Minimize2, MousePointer2, Redo2, Scan, SeparatorVertical, Square, Undo2, Users, ZoomIn, ZoomOut, type LucideIcon } from 'lucide-react'
 import { Button, Empty } from './ui'
 import { useAction, useApp, useAsync } from '../lib/app'
 import type { DesignBase, DesignJob, DesignProject, SpecItem } from '../lib/design'
@@ -847,6 +847,7 @@ export function DesignPlan({ project, base }: { project: DesignProject; base: De
           <span className="dpw-sep" />
           <button type="button" className="dpw-text" title="캐드 도면(DXF)의 벽을 평면으로 가져옵니다" onClick={() => setCadOpen(true)}><FileUp size={13} />캐드 가져오기</button>
           <Guard><DesignPlanExport plan={plan} name={project.name} look={look} /></Guard>
+          {!full && <button type="button" className="dpw-text" title="도면 위에서는 휠이 확대 · 축소라서, 도면 아래 내용으로 바로 갑니다" onClick={() => { const next = root.current?.nextElementSibling as HTMLElement | null; if (next) { next.style.scrollMarginTop = window.innerWidth <= 760 ? '116px' : '60px'; next.scrollIntoView() } }}><ArrowDown size={13} />도면 아래로</button>}
           <span className="dpw-gap" />
           {peers.length > 0 && <span className="dpw-peers" title={peers.map(p => p.name).join(', ')}><Users size={13} />지금 보는 사람{peers.slice(0, 4).map(p => <i key={p.id}>{p.name}</i>)}{peers.length > 4 && <i>+{peers.length - 4}</i>}</span>}
           <span className={`dpw-status${saveState === 'error' || loadFailed ? ' err' : ''}`} role="status">{status}{saveState === 'error' && <> — <button type="button" className="dpw-link" onClick={() => void save()}>다시 시도</button></>}{loadFailed && <> — <button type="button" className="dpw-link" onClick={() => setLoadTick(n => n + 1)}>다시 불러오기</button></>}</span>

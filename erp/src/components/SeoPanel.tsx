@@ -8,6 +8,7 @@ import { SEO_KINDS, type SeoCheck, type SeoKind, type SeoStatus } from '../lib/t
 import { Board, BoardHead, type BoardCol } from './Board'
 import { ReportBody } from './Reports'
 import { Badge, Chip, Linkify, type Tone } from './ui'
+import './SeoPanel.css'
 
 /** 검색 노출 점검 — 세 가지 엔진별로 무엇을 재는지와 최근 측정값 */
 const KIND_INFO: Record<SeoKind, { title: string; desc: string; tone: Tone; items: string[] }> = {
@@ -46,7 +47,7 @@ export function SeoPanel({ checks }: { checks: SeoCheck[] }) {
   useEffect(() => {
     const el = box.current
     if (!el || typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(([e]) => setNarrow(e.contentRect.width < 760))
+    const ro = new ResizeObserver(([e]) => setNarrow(e.contentRect.width < 1000))
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
@@ -132,7 +133,7 @@ export function SeoPanel({ checks }: { checks: SeoCheck[] }) {
   }
   // 세 표의 열 폭을 똑같이 고정 (표마다 내용에 따라 열이 밀리지 않게)
   const colsFor = (k: SeoKind): BoardCol<Row>[] => ([
-    { key: 'item', label: '측정 항목', width: narrow ? undefined : '24%', kind: 'title', cell: r => <span className="t-smallb" title={r.item}>{r.item}</span> },
+    { key: 'item', label: '측정 항목', width: narrow ? undefined : '20%', kind: 'title', cell: r => <span className="t-smallb" title={r.item}>{r.item}</span> },
     { key: 'status', label: '상태', width: 76, kind: 'center', cell: r => <Badge tone={STATUS_TONE[r.cur?.status ?? '미측정']}>{r.cur?.status ?? '미측정'}</Badge> },
     {
       key: 'score', label: '점수', width: 84, kind: 'num',
@@ -145,7 +146,7 @@ export function SeoPanel({ checks }: { checks: SeoCheck[] }) {
         </span>
       ),
     },
-    { key: 'value', label: '측정값', width: narrow ? '26%' : '18%', cell: r => <span className="t-small" title={r.cur?.value ?? undefined}>{r.cur?.value ?? '-'}</span> },
+    { key: 'value', label: '측정값', width: narrow ? '34%' : '26%', cell: r => <span className="t-small" title={r.cur?.value ?? undefined}>{r.cur?.value ?? '-'}</span> },
     { key: 'target', label: '목표', width: '12%', cell: r => <span className="t-small" title={r.cur?.target ?? undefined}>{r.cur?.target ?? '-'}</span> },
     { key: 'note', label: '비고 · 개선점', cell: r => <span className="cell-sub" title={r.cur?.note ?? undefined}>{r.cur?.note ?? '-'}</span> },
     { key: 'date', label: '측정일', width: 72, kind: 'center', cell: r => <span className="t-meta">{r.cur ? shortDate(r.cur.checked_on) : '-'}</span> },

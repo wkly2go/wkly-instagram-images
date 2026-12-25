@@ -107,3 +107,6 @@
 .sub-cancel .who { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .sub-cancel .done { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; padding-top: 12px; border-top: 1px solid var(--fx-stroke); }
 .sub-cancel .done .field { flex: 1 1 180px; min-width: 0; }
+/* 구독 금액 칸: 금액이 잘리지 않게 통화 · 주기 칸은 글자만큼만 */
+.company-form .sub-amt { display: grid; grid-template-columns: minmax(0, 1fr) 74px 80px; gap: 6px; }
+.company-form .sub-amt > .input { min-width: 0; width: 100%; padding-inline: 8px; }

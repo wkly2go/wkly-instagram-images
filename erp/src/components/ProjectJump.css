@@ -1,0 +1,12 @@
+/* 프로젝트 화면 바로 가기 (ProjectJump.tsx) */
+.pj-row { display: flex; flex-wrap: wrap; gap: 0 4px; padding: 0 0 4px; }
+.pj-row button { padding: 4px 8px; border: 0; background: none; font: inherit; font-size: var(--fs-body); color: var(--tx-sub); white-space: nowrap; cursor: pointer; }
+.pj-row button:hover { color: var(--tx-title); text-decoration: underline; text-underline-offset: 3px; }
+.pj-phone { display: none; }
+@media (pointer: coarse) { .pj-row button { min-height: 36px; } }
+@media (max-width: 640px) {
+  .pj-row { display: none; }
+  .proj-detail > .pj-phone:is(#_, .pj-phone) { position: sticky; top: 50px; z-index: 6; display: flex; align-items: center; gap: 8px; margin: 0; padding: 6px 0; border-bottom: 1px solid var(--fx-stroke-strong); background: var(--nm-face); }
+  .pj-phone b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-body); font-weight: 600; color: var(--tx-title); }
+  .pj-phone .select { flex: none; width: auto; min-height: 36px; }
+}

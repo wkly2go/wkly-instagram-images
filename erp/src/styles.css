@@ -1036,8 +1036,8 @@ button.kpi:hover, a.kpi:hover { border-color: var(--blue); }
 @media (max-width: 800px) { .board .hide-narrow { display: none; } }
 
 /* 알림 종: 안 읽은 알림이 있으면 흔들리고 숫자가 두근거림 */
-.bell.has-unread .quick-btn { animation: bell-ring 2.6s ease-in-out infinite; transform-origin: 50% 0; }
-.bell.has-unread .count { animation: count-pulse 1.6s ease-in-out infinite; }
+.bell.has-unread .quick-btn { animation: bell-ring 2.6s ease-in-out 3; transform-origin: 50% 0; }
+.bell.has-unread .count { animation: count-pulse 1.6s ease-in-out 5; }
 @keyframes bell-ring { 0%, 60%, 100% { transform: rotate(0); } 64% { transform: rotate(-12deg); } 68% { transform: rotate(10deg); } 72% { transform: rotate(-8deg); } 76% { transform: rotate(6deg); } 80% { transform: rotate(-3deg); } 84% { transform: rotate(0); } }
 @keyframes count-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.18); box-shadow: 0 0 0 4px rgba(255, 51, 51, .25); } }
 @media (prefers-reduced-motion: reduce) { .bell.has-unread .quick-btn, .bell.has-unread .count { animation: none; } }
@@ -1375,7 +1375,7 @@ html.detail-open .web-panel { max-width: 28vw; }
   .icon-btn { min-width: 36px; min-height: 36px; }
   .chip { min-height: 34px; }
   /* 프로필 · 작은 달력은 홈에서만 */
-  .app-page:not(.tab-home) .body > .profile { display: none; }
+  @media (max-width: 640px) { .app-page:not(.tab-home) .body > .profile { display: none; } }
   .pc-only { display: none !important; }
   /* 검색 결과 창: 검색어를 넣었을 때만 화면 전체로 */
   .web-panel { display: none; }

@@ -11,9 +11,11 @@ import './refresh.css'
 import './type.css'
 import './mono.css'
 import './paper.css'
+import './scroll.css'
 import { startStackTables } from './lib/stackTables'
 import { startFoldLong } from './lib/foldLong'
 import { startFoldCards } from './lib/foldCards'
+import { startRestMotion } from './lib/restMotion'
 import { startIconTips } from './lib/iconTips'
 
 const start = () =>
@@ -61,5 +63,6 @@ if (!guest && !estimateShare) {
   startStackTables()
   startFoldLong()
   startFoldCards()
+  startRestMotion()
   startIconTips()
 }

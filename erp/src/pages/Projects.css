@@ -32,9 +32,9 @@
 .detail-col:has(> .detail-body > .proj-detail) > .detail-head > span { display: none; }
 .detail-body > .proj-detail > .proj-sticky:is(#_#_, .proj-sticky) { top: -10px; margin-top: -10px; padding-top: 6px; }
 .detail-body > .proj-detail .proj-head { padding-right: 58px; }
-.detail-body > .proj-detail .proj-overview:is(#_, .proj-overview) { flex-wrap: nowrap; padding: 3px 0 4px; margin-bottom: 2px; }
+.detail-body > .proj-detail .proj-overview:is(#_, .proj-overview) { flex-wrap: wrap; padding: 3px 0 4px; margin-bottom: 2px; }
 .detail-body > .proj-detail .proj-overview > span { flex: none; white-space: nowrap; }
-.detail-body > .proj-detail .proj-overview > span.po-desc { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.detail-body > .proj-detail .proj-overview > span.po-desc { flex: 1 1 160px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 @container (max-width: 900px) { .detail-body > .proj-detail .proj-overview:is(#_, .proj-overview) { flex-wrap: wrap; } .detail-body > .proj-detail .proj-overview > span.po-desc { flex-basis: 100%; } }
 
 /* 아트리어 근로자사업소득 관리 (2026-12-21) — 아트리어 프로젝트 칸 맨 아래 접기 칸 */

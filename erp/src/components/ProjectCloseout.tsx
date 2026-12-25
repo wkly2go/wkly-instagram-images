@@ -13,7 +13,14 @@ import type { DriveIndexFile, Payment, Project, Task } from '../lib/types'
 import './ProjectCloseout.css'
 
 const MARK: Record<CloseState, string> = { todo: '확인 필요', ok: '끝남', na: '해당 없음' }
-const jump = (selector: string) => document.querySelector(selector)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+/** 위에 붙어 있는 프로젝트 머리 밑으로 가려지지 않게 그 높이만큼 띄워서 옮김 */
+const jump = (selector: string) => {
+  const el = document.querySelector<HTMLElement>(selector)
+  if (!el) return
+  const head = document.querySelector<HTMLElement>('.proj-sticky')
+  el.style.scrollMarginTop = `${head && getComputedStyle(head).position === 'sticky' ? head.offsetHeight + 8 : 60}px`
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000)
 
 export function ProjectCloseout({ project: p, tasks, onEdit }: { project: Project; tasks: Task[]; onEdit: () => void }) {
