@@ -150,15 +150,14 @@ export function drawCover(x: Ctx, plan: ReelPlan, photos: (CanvasImageSource | n
   x.fillStyle = WHITE; mark(x, 884, 644, 392)
   box(164, 904, 1214, 1264, 14); box(126, 870, 1176, 1230, 14)
   if (two) {
-    // 아래 칸은 화면 오른쪽 끝에 붙어 글 길이만큼 왼쪽으로 늘어나고, 글은 보이는 칸의 가운데 (cover.py names)
-    const name = c.name.trim(), slogan = c.lines.find(l => l.trim())?.trim() ?? ''
-    const sized = (s: string, size: number, low: number, font: (n: number) => string) => { while (size > low && tight(s, size, font(size)) > 1270) size -= 2; return { s, font: font(size), size, w: s ? tight(s, size, font(size)) : 0 } }
-    const big = sized(name, 216, 72, n => `${n}px ${TITLE}`), small = sized(slogan, 100, 56, n => `700 ${n}px ${PLAIN}`)
-    const left = Math.max(674, Math.min(1080, Math.round(2160 - 216 - Math.max(big.w, small.w)))), low = slogan ? 1680 : 1524, mid = (left + 14 + 2160) / 2
-    box(left + 38, 1210, 2220, low + 34, 14); box(left, 1176, 2220, low, 14)
-    x.fillStyle = WHITE; x.fillRect(left, 1176, 1162 - left, 40); x.fillRect(left + 14, 1216, 1148 - left, 14)
+    // 두 칸은 늘 같은 크기 · 같은 자리(아래 칸은 화면 오른쪽 끝)이고, 글이 칸에 맞춰 작아져 가운데에 (cover.py names · PLATE)
+    const name = c.name.trim(), slogan = c.lines.find(l => l.trim())?.trim() ?? '', left = 2160 - 1050, mid = left + 525
+    const sized = (s: string, size: number, low: number, font: (n: number) => string) => { while (size > low && tight(s, size, font(size)) > 930) size -= 2; return { s, font: font(size), size, w: s ? tight(s, size, font(size)) : 0 } }
+    const big = sized(name, slogan ? 196 : 216, 72, n => `${n}px ${TITLE}`), small = sized(slogan, 96, 48, n => `700 ${n}px ${PLAIN}`)
+    box(left + 38, 1210, 2198, 1570, 14); box(left, 1176, 2160, 1536, 14)
+    x.fillStyle = WHITE; x.fillRect(left, 1176, 1162 - left, 40)
     x.fillStyle = BLACK
-    for (const [t, y] of [[big, slogan ? 1366 : 1350], [small, 1548]] as const) if (t.s) { tight(t.s, t.size, t.font); write(x, t.s, mid - t.w / 2, y) }
+    for (const [t, y] of [[big, slogan ? 1312 : 1356], [small, 1454]] as const) if (t.s) { tight(t.s, t.size, t.font); write(x, t.s, mid - t.w / 2, y) }
     x.letterSpacing = '0px'
     x.drawImage(art.cover, 0, 0, art.cover.width, art.cover.height * 1300 / 1910, 100, 880, 1980, 1300)
     drawRoute(x); x.restore()
