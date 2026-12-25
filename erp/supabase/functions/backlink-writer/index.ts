@@ -6,7 +6,7 @@
 //  매체에 글을 올리거나 신청하거나 로그인하는 호출을 넣지 말 것(자동으로 링크를 만드는 일은 구글 스팸 정책 위반). 사람이 승인하고 사람이 올린다
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
-import { blocked, dueOutlet, FIX_MAX, fixRequest, idxOf, inspect, linkFor, links, linkState, MAX_TOKENS, MODEL, pageText, pickArea, pickTrend, popupPeriod, postedUrl, seoulDay, signed, systemPrompt, TOOL, writeRequest, type Check, type Draft, type Fact, type Outlet, type OutletKey, type Page, type Past, type Popup } from './rules.ts'
+import { blocked, call, dueOutlet, FIX_MAX, fixRequest, idxOf, inspect, linkFor, links, linkState, MODEL, pageText, pickArea, pickTrend, popupPeriod, postedUrl, seoulDay, signed, systemPrompt, writeRequest, type Check, type Draft, type Fact, type Outlet, type OutletKey, type Page, type Past, type Popup } from './rules.ts'
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
@@ -19,6 +19,10 @@ declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void }
 /** 화면에 그대로 보여도 되는 말 */
 class Told extends Error {}
 const said = (e: unknown) => (e instanceof Told ? e.message : '처리하지 못했습니다. 잠시 뒤 다시 해 주세요.')
+const log = (e: unknown) => {
+  if (e instanceof Anthropic.APIError) console.error('backlink-writer', 'AI', e.status, e.message.slice(0, 200))
+  else if (!(e instanceof Told)) console.error('backlink-writer', e instanceof Error ? e.name : 'error')
+}
 async function rpc<T>(name: string, args?: Record<string, unknown>): Promise<T> {
   const { data, error } = await sb.rpc(name, args)
   if (error) throw new Told(error.message)
@@ -138,11 +142,11 @@ async function compose(o: Outlet, facts: Fact[], link: string, others: { anchor:
   const say = (d: Draft, korean: string, checks: Check[], note = '') => `${ask}\n\n<지금 글>\n# ${d.title}\n${d.body}\n</지금 글>\n${korean ? `<지금 번역>\n${korean}\n</지금 번역>\n` : ''}\n${fixRequest(checks, note)}`
   let content = start ? say(start.draft, start.korean, start.checks, start.note) : ask, usd = 0, best: Written | null = null
   for (let i = 0; i <= FIX_MAX; i++) {
-    const res = await client.messages.stream({ model: MODEL, max_tokens: MAX_TOKENS, system: systemPrompt(rules), tools: [TOOL as never], tool_choice: { type: 'tool', name: TOOL.name }, messages: [{ role: 'user', content }] }).finalMessage()
+    const res = await client.messages.stream(call(systemPrompt(rules), content)).finalMessage()
     usd += rate ? (res.usage.input_tokens * rate.input_usd + res.usage.output_tokens * rate.output_usd) / 1e6 : 0
     await sb.rpc('ai_usage_record', { p_source: 'backlink-writer', p_agent: null, p_model: MODEL, p_input: res.usage.input_tokens, p_output: res.usage.output_tokens, p_cache_read: res.usage.cache_read_input_tokens ?? 0, p_cache_write: res.usage.cache_creation_input_tokens ?? 0, p_web: 0 })
-    const out = res.content.find(b => b.type === 'tool_use')?.input as { title?: string; body?: string; korean?: string } | undefined
-    if (res.stop_reason === 'max_tokens' || !out?.title || !out.body) { if (best) break; throw new Told('AI가 글을 끝까지 쓰지 못했습니다. 다시 눌러 주세요.') }
+    const out = (res.stop_reason === 'tool_use' ? res.content.find(b => b.type === 'tool_use')?.input : undefined) as { title?: string; body?: string; korean?: string } | undefined
+    if (!out?.title || !out.body) { if (best) break; throw new Told('AI가 글을 끝까지 쓰지 못했습니다. 다시 눌러 주세요.') }
     const draft = { title: out.title.trim().slice(0, 300), body: signed(out.body.replace(/\r/g, ''), o.lang).slice(0, 20000) }, korean = o.lang === 'ko' ? '' : (out.korean ?? '').slice(0, 20000)
     const checks = inspect({ outlet: o, draft, facts, link, past: others }), bad = (c: Check[]) => c.filter(x => !x.ok).length
     if (!best || bad(checks) <= bad(best.checks)) best = { draft, korean, checks, rounds: i + 1, usd }
@@ -162,7 +166,7 @@ async function writeNew(id: string, o: Outlet) {
     const w = await compose(o, m.facts, m.link, compare(list, id))
     await put(id, ['쓰는 중'], { title: w.draft.title, body: w.draft.body, korean: w.korean, checks: w.checks, rounds: w.rounds, usd: w.usd, error: null, status: blocked(w.checks) ? '고칠 것' : '확인 대기' })
   } catch (e) {
-    if (!(e instanceof Told)) console.error('backlink-writer', e instanceof Error ? e.name : 'error')
+    log(e)
     await failed(id, e)
   } finally { working.delete(id) }
 }
@@ -172,7 +176,7 @@ async function rewrite(row: Row, o: Outlet, note: string) {
     const w = await compose(o, row.sources, row.link_url, compare(await past(), row.id), { draft: row, korean: row.korean, checks: row.checks, note })
     await put(row.id, ['쓰는 중'], { title: w.draft.title, body: w.draft.body, korean: w.korean, checks: w.checks, rounds: row.rounds + w.rounds, usd: Number(row.usd) + w.usd, error: null, status: blocked(w.checks) ? '고칠 것' : '확인 대기' })
   } catch (e) {
-    if (!(e instanceof Told)) console.error('backlink-writer', e instanceof Error ? e.name : 'error')
+    log(e)
     // 앞선 글은 그대로 남긴다
     await sb.from('backlink_articles').update({ status: '고칠 것', error: said(e), updated_at: new Date().toISOString() }).eq('id', row.id).eq('status', '쓰는 중')
   } finally { working.delete(row.id) }
@@ -264,7 +268,7 @@ Deno.serve(async req => {
     }
     return json({ error: '요청 형식을 확인해 주세요.' }, 400)
   } catch (e) {
-    if (!(e instanceof Told)) console.error('backlink-writer', e instanceof Error ? e.name : 'error')
+    log(e)
     return json({ error: said(e) }, 400)
   }
 })

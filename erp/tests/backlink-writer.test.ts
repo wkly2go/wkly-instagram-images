@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { blocked, copied, dueOutlet, inspect, linkFor, linkState, pageText, pickArea, pickTrend, popupPeriod, postedUrl, signed, systemPrompt, toHtml, type Fact, type Outlet, type Page, type Past, type Popup } from '../supabase/functions/backlink-writer/rules.ts'
+import { blocked, call, copied, dueOutlet, inspect, linkFor, linkState, pageText, pickArea, pickTrend, popupPeriod, postedUrl, signed, systemPrompt, toHtml, type Fact, type Outlet, type Page, type Past, type Popup } from '../supabase/functions/backlink-writer/rules.ts'
 
 const LINK = 'https://www.thewklyn.com/trend/?bmode=view&idx=1'
 const FACT: Fact = { url: LINK, title: '소원 화면', text: '가나 광장 화면은 폭 40m다. 다라 백화점은 12월 1일부터 27일까지, 17:00부터 연다.' }
@@ -100,3 +100,9 @@ test('붙여 넣을 HTML 은 글을 글자로만, https 링크만 살림', () =>
   assert.ok(!toHtml('[x](javascript:alert(1)) [y](https://a"onmouseover="1)').includes('href="javascript') && !toHtml('[y](https://a"onmouseover="1)').includes('"onmouseover'))
 })
 test('저장한 규칙이 그대로 AI 지침에 들어감', () => assert.match(systemPrompt([{ title: '새 규칙', body: '이렇게 쓴다' }]), /1\. 새 규칙: 이렇게 쓴다/))
+
+test('도구를 강제로 고르지 않는다 (이 모델이 400 으로 거절함)', () => {
+  const r = call(systemPrompt([{ title: '링크', body: '한 번만' }]), '자료')
+  assert.deepEqual(r.tool_choice, { type: 'auto' })
+  assert.match(r.system, /반드시 save_article 도구를 한 번/)
+})
