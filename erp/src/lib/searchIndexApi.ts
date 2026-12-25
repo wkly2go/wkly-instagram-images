@@ -52,6 +52,10 @@ export function createDemoSearchIndexApi(): SearchIndexApi {
     { ...base, url: `${W}/POPUP-ITEMS/?bmode=view&idx=4`, kind: 'item', lang: 'ko', title: '구름 모양 테두리의 창 포토존', published_at: at(20) },
     { ...base, url: `${W}/schedule`, kind: 'page', lang: 'ko', title: null, published_at: null, google_state: 'indexed', google_note: '검색에 나옴', google_crawled_at: at(9), google_checked_at: at(4), google_link: link, bing_crawled_at: at(12), bing_checked_at: at(4) },
   ]
+  // 모음 페이지(언어마다)와 사진마다 나뉜 팝업 아이템 — 이름이 같은 글은 화면에서 한 줄로 묶인다
+  for (const lang of ['en', 'ja', 'zh-tw', 'zh-cn']) for (const t of ['kpop', 'character']) rows.push({ ...base, url: `${W}/schedule?ln=${lang}&topic=${t}`, kind: 'page', lang, title: null, published_at: null, google_state: 'waiting', google_note: '구글이 아직 모르는 글', google_checked_at: at(2), google_link: link, google_asked_at: lang === 'en' && t === 'kpop' ? at(0) : null, naver_sent_at: at(3) })
+  for (let i = 5; i < 9; i++) rows.push({ ...base, url: `${W}/POPUP-ITEMS/?bmode=view&idx=${i}`, kind: 'item', lang: 'ko', title: '구름 모양 테두리의 창 포토존', published_at: at(20), naver_sent_at: at(3) })
+  rows.push({ ...base, url: `${W}/space/?bmode=view&idx=9`, kind: 'space', lang: 'ko', title: '홍대 1층 대관 공간', published_at: at(200), google_state: 'problem', google_note: '색인을 막는 표시가 있음', google_checked_at: at(2) })
   const one = (url: string) => { const r = rows.find(x => x.url === url); if (!r) throw new ApiError('목록에 없는 글입니다.'); return r }
   return {
     async listIndexPages() { return structuredClone(rows) },

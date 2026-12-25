@@ -1,5 +1,5 @@
 /* 댓글과 자동 답글 (2026-12-25) — Review.css 의 .rv 안에서 씀 · 회색 토큰만, 빨강은 오류에만 */
-.cd { display: flex; flex-direction: column; gap: 12px; min-width: 0; max-width: 860px; color: var(--tx-body); }
+.cd { display: flex; flex-direction: column; gap: 12px; min-width: 0; color: var(--tx-body); }
 .cd-pick { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .cd-pick select { width: auto; flex: none; }
 .cd a { display: inline-flex; align-items: center; gap: 4px; color: var(--tx-title); white-space: nowrap; }
@@ -7,15 +7,24 @@
 .cd-top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 16px; padding: 12px; border: 1px solid var(--fx-stroke-strong); border-radius: 3px; background: var(--nm-face); }
 .cd-state { flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .cd-btns { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
-.cd-media { flex-basis: 100%; }
-.cd-media li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 36px; padding: 4px 0; border-top: 1px solid var(--fx-stroke); }
-.cd-media b { width: 76px; font-weight: 600; color: var(--tx-title); white-space: nowrap; }
-.cd-list { display: flex; flex-direction: column; gap: 8px; }
-.cd-item { display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); }
-.cd-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
-.cd-head > a { margin-left: auto; }
-.cd-body { font-size: var(--fs-sub); font-weight: 600; color: var(--tx-title); white-space: pre-wrap; }
-.cd-reply { display: flex; flex-direction: column; gap: 2px; padding-left: 10px; border-left: 2px solid var(--fx-stroke-strong); }
-.cd-reply p { white-space: pre-wrap; }
-.cd-write { display: flex; flex-direction: column; gap: 6px; }
-.cd-write textarea { width: 100%; resize: vertical; }
+.cd-media { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px 28px; padding-top: 10px; border-top: 1px solid var(--fx-stroke); }
+.cd-media li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 28px; }
+.cd-media b { font-weight: 600; color: var(--tx-title); white-space: nowrap; }
+/* 한 줄에 두 개 (2026-12-25 대표 '여백 낭비하지말고 한줄에 두개카드를 만들고 질문과 답변이 구분되게만들어') */
+.cd-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.cd-item { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 12px; border: 1px solid var(--fx-stroke-strong); border-radius: 3px; background: var(--nm-face); }
+.cd-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.cd-head .cd-btns { margin-left: auto; }
+.cd .cd-post { display: block; white-space: normal; color: var(--tx-body); }
+.cd-post svg { vertical-align: -2px; }
+/* 손님 댓글: 왼쪽 흰 칸 · 우리 답글: 오른쪽으로 들인 회색 칸 */
+.cd-q, .cd-a { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: 3px; }
+.cd-q { margin-right: 24px; border: 1px solid var(--fx-stroke-strong); }
+.cd-q p { font-size: var(--fs-sub); font-weight: 600; color: var(--tx-title); white-space: pre-wrap; }
+.cd-a { margin: auto 0 0 24px; background: color-mix(in srgb, var(--fx-stroke) 38%, var(--nm-face)); }
+.cd-a p { color: var(--tx-title); white-space: pre-wrap; }
+.cd-q b, .cd-a b { font-weight: 600; color: var(--tx-body); }
+.cd-write { display: flex; align-items: flex-end; gap: 6px; }
+.cd-write textarea { flex: 1; min-width: 0; min-height: 0; resize: vertical; }
+.cd-write button { flex: none; }
+@container (max-width: 760px) { .cd-list { grid-template-columns: minmax(0, 1fr); } }
