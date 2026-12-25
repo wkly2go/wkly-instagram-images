@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { launchTime, metaPlanSpec, planAdProblems, planBudgetProblem, planLink, siteChannel, type MetaPlanSpec, type NaverPlanSpec } from '../supabase/functions/ad-autopilot/planAds.ts'
+import { hourCodes, launchTime, metaPlanSpec, planAdProblems, planBudgetProblem, planLink, siteChannel, type MetaPlanSpec, type NaverPlanSpec } from '../supabase/functions/ad-autopilot/planAds.ts'
 
 const image = `https://raw.githubusercontent.com/wkly2go/wkly-instagram-images/${'a'.repeat(40)}/images/2026-12-ads/1.jpg`
 const M: MetaPlanSpec = { name: 'WKLY_유입_메타', budget: 418_000, landing: 'https://www.thewklyn.com/space', ads: [{ name: '질문형', headline: '제목', text: '본문', image }, { name: '답형', headline: '제목', text: '본문', image }] }
@@ -55,7 +55,20 @@ test('켜기는 승인된 집행안을 본 뒤 guard 에서만 부름', async ()
   const src = await readFile(new URL('../supabase/functions/ad-autopilot/index.ts', import.meta.url), 'utf8')
   assert.equal(src.match(/launchPlanAds\(/g)?.length, 2)
   const guard = src.slice(src.indexOf('async function guard('), src.indexOf('// ── 집행안의 광고'))
-  assert.match(guard, /if \(!verdict\.stop && launchTime\(new Date\(\)\)\) errors\.push\(\.\.\.await launchPlanAds/)
+  assert.match(guard, /if \(!verdict\.stop && today >= plan\.start_on && launchTime\(new Date\(\)\)\) errors\.push\(\.\.\.await launchPlanAds/)
   const prepare = src.slice(src.indexOf('async function preparePlanAds'), src.indexOf('/** 승인된 집행안의 준비된 광고를 켬'))
   assert.ok(!/resume\(|status: 'ACTIVE' }, 'POST'\)\s*\n\s*else/.test(prepare))
+})
+
+test('네이버는 평일 08~20시만: 쉬는 날을 뺀 날수로 예산을 세고, 코드를 못 알아보면 넣지 않음', () => {
+  const hours = { days: [1, 2, 3, 4, 5], from: 8, to: 20 }
+  const p = { ...plan, start_on: '2026-12-28', end_on: '2027-01-22', off_days: ['2027-01-01'] }
+  assert.equal(planBudgetProblem(p, 'naver', [{ platform: 'naver', spec: { ...N, daily: 14_350, hours } }], '2026-12-25'), null) // 19일
+  assert.match(planBudgetProblem(p, 'naver', [{ platform: 'naver', spec: { ...N, daily: 14_400, hours } }], '2026-12-25') ?? '', /몫/)
+  assert.ok(planAdProblems('naver', { ...N, hours: { ...hours, to: 8 } }).length)
+  const list = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'].flatMap(d => Array.from({ length: 24 }, (_, h) => ({ dictionaryCode: `SD${d}${String(h).padStart(2, '0')}${String(h + 1).padStart(2, '0')}` })))
+  const got = hourCodes(list, hours)
+  assert.equal(got.length, 60)
+  assert.ok(got.includes('SDMON0809') && got.includes('SDFRI1920') && !got.some(c => /SAT|SUN|0708|2021/.test(c)))
+  assert.throws(() => hourCodes(list.slice(5), { ...hours, from: 0 }), /코드/)
 })
