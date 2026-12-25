@@ -164,3 +164,14 @@ test('집행안의 준비된 광고: 승인된 집행안이 있을 때만 · 낮
   T.ad_plan_ads = row(600_000); await google(); await guard() // 메타 몫(500,000)을 넘음
   assert.deepEqual([m('2'), T.ad_plan_ads[0].status], ['PAUSED', '준비'])
 })
+
+test('쉬는 날에는 멈추고 다음 날 8시 뒤에 다시 켬 · 시작 전과 끝난 뒤', async () => {
+  T.app_settings = [{ key: 'ad_trial_limits', value: { plan_id: 'p1', total: 2_300_000, start_on: '2026-12-28', end_on: '2027-01-22', off_days: ['2027-01-05'], drop: ['예비'] } }]
+  await google(); await guard(); await google()
+  assert.deepEqual([m('1'), g('71')], ['PAUSED', 'PAUSED'])
+  assert.deepEqual(notes(), ['[광고 집행] 오늘은 광고를 쉽니다'])
+  clock = RealDate.parse('2027-01-05T23:30:00Z'); await google(); await guard(); await google()
+  assert.deepEqual([m('1'), g('71')], ['ACTIVE', 'ENABLED'])
+  clock = RealDate.parse('2027-01-23T01:00:00Z'); await guard(); await google()
+  assert.deepEqual([m('1'), g('71')], ['PAUSED', 'PAUSED'])
+})
