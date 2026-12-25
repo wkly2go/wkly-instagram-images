@@ -59,7 +59,8 @@ export class NaverError extends Error {
   constructor(msg: string, status = 502) { super(msg); this.status = status }
 }
 
-export interface NaverTargetRaw { nccTargetId: string; ownerId: string; targetTp: string; target?: unknown }
+export interface NaverCode { dictionaryCode: string; name?: string; value?: string; delFlag?: boolean }
+export interface NaverCriterion extends NaverCode { enable?: boolean; negative?: boolean }
 /** 매체 타기팅: 네이버 검색 화면만 */
 export const NAVER_SEARCH_ONLY = { type: 2, search: ['naver'], contents: [], black: { media: [], mediaGroup: [] }, white: { media: null, mediaGroup: null } }
 
@@ -122,13 +123,14 @@ export function naverClient(apiKey: string, secret: string, customer: string) {
       if (!t) throw new NaverError('광고그룹의 노출 매체 설정을 찾지 못했습니다.')
       await call('PUT', `/ncc/targets/${t.nccTargetId}`, {}, { nccTargetId: t.nccTargetId, ownerId: group, targetTp: t.targetTp, target: NAVER_SEARCH_ONLY })
     },
-    /** 광고그룹의 노출 설정 읽기 (요일 · 시간의 꼴을 보려고) */
-    targets: (group: string) => call<NaverTargetRaw[]>('GET', '/ncc/targets', { ownerId: group }),
-    /** 광고그룹이 나가는 요일 · 시간 */
-    async week(group: string, target: unknown): Promise<void> {
-      const t = (await call<NaverTargetRaw[]>('GET', '/ncc/targets', { ownerId: group })).find(x => x.targetTp === 'TIME_WEEKLY_TARGET')
-      if (!t) throw new NaverError('광고그룹의 요일 · 시간 설정을 찾지 못했습니다.')
-      await call('PUT', `/ncc/targets/${t.nccTargetId}`, {}, { nccTargetId: t.nccTargetId, ownerId: group, targetTp: t.targetTp, target })
+    /** 요일 · 시간 코드 목록 (SD) */
+    hourCodes: () => call<NaverCode[]>('GET', '/ncc/criterion-dictionary/SD'),
+    schedule: async (group: string) => ((await call<NaverCriterion[]>('GET', `/ncc/criterion/${group}`, { type: 'SD' })) ?? []).filter(c => c.enable !== false && !c.delFlag),
+    /** 광고그룹이 나가는 요일 · 시간. 보내지 않은 시간은 네이버가 '사용 안 함'으로 바꿈. 넣은 뒤 다시 읽어 맞는지 확인 */
+    async setHours(group: string, codes: string[]): Promise<void> {
+      await call('PUT', `/ncc/criterion/${group}/SD`, {}, codes.map(dictionaryCode => ({ customerId: Number(customer), ownerId: group, type: 'SD', dictionaryCode, enable: true, negative: false, bidWeight: 100 })))
+      const got = (await this.schedule(group)).map(c => c.dictionaryCode).sort().join()
+      if (got !== [...codes].sort().join()) throw new NaverError('네이버에 넣은 요일과 시간이 다르게 저장됐습니다.')
     },
     /** 소재 하나 끄기 (지우지 않음) */
     pauseAd: (id: string) => call('PUT', `/ncc/ads/${id}`, { fields: 'userLock' }, { nccAdId: id, userLock: true }),

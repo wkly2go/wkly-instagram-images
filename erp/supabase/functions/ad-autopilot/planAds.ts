@@ -1,7 +1,7 @@
 // 집행안의 광고: 승인 전에 '꺼 둔 채' 만들어 두고, 승인되면 서버가 켠다 (2026-12-25 대표 '너가 다하고 마지막 승인만 할 수 있게만들어')
 // 순수 함수만 — 서버 함수(index.ts)와 시험(tests/ad-plan-ads.test.ts)이 그대로 씀. 표는 ad_plan_ads.
 // 금액은 모두 부가세 전(매체에 넣는 값 그대로).
-import { daysLeft, mediaOf, type TrialPlan } from './trial.ts'
+import { daysLeft, mediaOf, runDays, type TrialPlan } from './trial.ts'
 
 export interface PlanAdCopy { name: string; headline: string; text: string; description?: string; cta?: string; image: string }
 export interface MetaPlanSpec { name: string; budget: number; landing: string; age_min?: number; ads: PlanAdCopy[] }
@@ -10,8 +10,9 @@ export interface NaverPlanSpec { name: string; daily: number; site: string; land
   groups: { name: string; landing?: string; keywords: string[]; ads: { headline: string; description: string }[] }[]
   /** 새 소재로 바꾸면서 끌 예전 소재 번호 (지우지 않음) */
   off_ads?: string[]
-  /** 모든 광고그룹에 넣을 요일 · 시간 (네이버가 준 꼴 그대로) */
-  week?: unknown }
+  /** 모든 광고그룹이 나가는 요일(1 = 월 … 7 = 일)과 시간(from 시부터 to 시 전까지). 없으면 늘 */
+  hours?: AdHours }
+export interface AdHours { days: number[]; from: number; to: number }
 export interface PlanAdRow { id: string; plan_id: string; platform: 'meta' | 'naver'; spec: MetaPlanSpec | NaverPlanSpec; status: '대기' | '준비' | '켜짐' | '실패'; ids: Record<string, string> }
 
 /** 소재 그림은 우리 저장소의 정해진 폴더에서만 */
@@ -42,6 +43,7 @@ export function planAdProblems(platform: 'meta' | 'naver', spec: MetaPlanSpec | 
     const s = spec as NaverPlanSpec
     if (!(s.daily >= 1000)) out.push('하루 예산이 없습니다.')
     if (!(s.bid >= 70 && s.bid <= 5000)) out.push('입찰가는 70~5,000 사이여야 합니다.')
+    if (s.hours && !(s.hours.days?.length && s.hours.days.every(d => Number.isInteger(d) && d >= 1 && d <= 7) && Number.isInteger(s.hours.from) && Number.isInteger(s.hours.to) && s.hours.from >= 0 && s.hours.to <= 24 && s.hours.from < s.hours.to)) out.push('나가는 요일과 시간을 확인해 주세요.')
     if (!s.groups?.length) out.push('광고그룹이 없습니다.')
     for (const g of s.groups ?? []) {
       if (g.landing !== undefined && !LAND.test(g.landing)) out.push(`광고그룹 '${g.name}'의 연결 주소는 우리 홈페이지여야 합니다.`)
@@ -52,10 +54,10 @@ export function planAdProblems(platform: 'meta' | 'naver', spec: MetaPlanSpec | 
   return out
 }
 
-/** 집행안의 그 매체 몫을 넘지 않는지 (rows = 같은 집행안 · 같은 매체의 광고 모두). 네이버는 하루 예산 × 남은 날 */
+/** 집행안의 그 매체 몫을 넘지 않는지 (rows = 같은 집행안 · 같은 매체의 광고 모두). 네이버는 하루 예산 × 실제로 나가는 날 */
 export function planBudgetProblem(plan: TrialPlan, platform: 'meta' | 'naver', rows: Pick<PlanAdRow, 'platform' | 'spec'>[], today: string): string | null {
-  const days = daysLeft(plan, today)
-  const want = rows.filter(r => r.platform === platform).reduce((n, r) => n + (platform === 'meta' ? (r.spec as MetaPlanSpec).budget : (r.spec as NaverPlanSpec).daily * days), 0)
+  const days = (h?: AdHours) => (h ? runDays(plan, today, h.days) : daysLeft(plan, today))
+  const want = rows.filter(r => r.platform === platform).reduce((n, r) => n + (platform === 'meta' ? (r.spec as MetaPlanSpec).budget : (r.spec as NaverPlanSpec).daily * days((r.spec as NaverPlanSpec).hours)), 0)
   return want > mediaOf(plan, platform) ? `광고 예산(${want.toLocaleString('ko-KR')})이 집행안의 몫(${mediaOf(plan, platform).toLocaleString('ko-KR')})을 넘습니다.` : null
 }
 
@@ -95,3 +97,16 @@ export interface NaverChannel { nccBusinessChannelId: string; name?: string; cha
 const host = (s: string) => s.replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[/?#].*$/, '').toLowerCase()
 /** 등록된 사이트 가운데 이 광고의 사이트 */
 export const siteChannel = (list: NaverChannel[], site: string) => list.find(c => (c.channelTp ?? 'SITE') === 'SITE' && [c.channelKey, c.businessInfo?.site, c.name].some(v => v && host(v) === host(site))) ?? null
+
+const WEEK = [['MON', '월'], ['TUE', '화'], ['WED', '수'], ['THU', '목'], ['FRI', '금'], ['SAT', '토'], ['SUN', '일']]
+/** 네이버의 요일 · 시간 코드: 요일마다 '시작 · 끝' 하나(SDMON0820 = 월요일 08시부터 20시까지).
+ *  목록에 없거나 이름이 다르면 넣지 않고 오류로 — 엉뚱한 시간에 나가지 않게 */
+export function hourCodes(list: { dictionaryCode: string; name?: string; delFlag?: boolean }[], h: AdHours): string[] {
+  const two = (n: number) => String(n).padStart(2, '0')
+  return h.days.map(d => {
+    const [en, ko] = WEEK[d - 1], code = `SD${en}${two(h.from)}${two(h.to)}`, name = `${ko}요일 ${two(h.from)}시부터 ${two(h.to)}시까지`
+    const c = list.find(x => x.dictionaryCode === code && !x.delFlag)
+    if (c?.name !== name) throw new Error(`네이버 요일 · 시간 코드를 알아보지 못했습니다: ${code} ${c ? `이름 '${c.name ?? ''}'` : '없음'} (모두 ${list.length}개)`)
+    return code
+  })
+}
