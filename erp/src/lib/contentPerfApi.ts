@@ -1,0 +1,74 @@
+// 게시물 현황 통신 (DB 20261225040000_content_metrics)
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { ApiError } from './api'
+import { addDays, todayKey, toDateKey } from './date'
+import type { PostMedia } from './contentReview'
+import type { TrafficRow } from './traffic'
+import { postRef, type ChannelMetric, type ContentReport, type PerfDay, type PostPerf } from './contentPerf'
+
+export interface ContentPerfApi {
+  /** 게시물마다 날짜별로 잰 숫자 (days 일 안에 올린 것) */
+  postPerformance(days: number): Promise<PostPerf[]>
+  channelMetrics(days: number): Promise<ChannelMetric[]>
+  contentReports(): Promise<ContentReport[]>
+  /** 홈페이지 유입 · 검색 · 유튜브 유입 경로 (DB 20261225050000_traffic_metrics) */
+  trafficMetrics(days: number): Promise<TrafficRow[]>
+}
+
+export function createSupabaseContentPerfApi(sb: SupabaseClient): ContentPerfApi {
+  const ok = <T,>(r: { data: unknown; error: { message: string } | null }) => { if (r.error) throw new ApiError(r.error.message); return (r.data ?? []) as T }
+  return {
+    async postPerformance(days) { return ok<PostPerf[]>(await sb.rpc('post_performance', { p_days: days })) },
+    async channelMetrics(days) { return ok<ChannelMetric[]>(await sb.from('channel_metrics').select('day,media,metric,value').gte('day', addDays(todayKey(), -days)).order('day').limit(900)).map(x => ({ ...x, value: Number(x.value) })) },
+    async contentReports() { return ok<ContentReport[]>(await sb.from('content_reports').select('day,good,bad,next,body').order('day', { ascending: false }).limit(30)) },
+    async trafficMetrics(days) {
+      // 검색어까지 있어 1,000줄을 넘을 수 있으니 나눠 받음
+      const out: TrafficRow[] = []
+      for (let at = 0; ; at += 1000) {
+        const part = ok<TrafficRow[]>(await sb.from('traffic_metrics').select('day,source,dim,name,metrics').gte('day', addDays(todayKey(), -days)).in('dim', ['total', 'portal', 'channel', 'query', 'source']).order('day').order('source').order('dim').order('name').range(at, at + 999))
+        out.push(...part)
+        if (part.length < 1000) return out
+      }
+    },
+  }
+}
+
+export function createDemoContentPerfApi(): ContentPerfApi {
+  const today = todayKey(), ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString()
+  const post = (media: PostMedia, url: string, title: string, hours: number, views: (number | null)[], rest: Partial<PerfDay> = {}): PostPerf => ({
+    ref: postRef(url)!, media, url, title, published_at: ago(hours),
+    days: views.map((v, i) => { const d = addDays(today, i + 1 - views.length); return { d, at: `${d}T00:35:00Z`, views: v, ad_views: null, reach: null, likes: null, comments: null, saves: null, shares: null, watch: null, ...(i === views.length - 1 ? rest : {}) } }),
+  })
+  return {
+    async postPerformance() {
+      return [
+        // 주소는 검수함 예시(demo-sent)와 같아 배포 기록과 한 줄로 이어짐
+        post('instagram', 'https://www.instagram.com/theweekly_magazine/?demo-sent', '[예시] 한남 팝업 릴스', 30, [4180, 12604], { ad_views: 1112, reach: 9021, likes: 150, comments: 0, saves: 13, shares: 50, watch: 19.18 }),
+        post('youtube', 'https://www.youtube.com/?demo-sent', '[예시] 한남 팝업 쇼츠', 29, [640, 1211], { likes: 7, comments: 3 }),
+        post('tiktok', 'https://www.tiktok.com/?demo-sent', '[예시] 한남 팝업', 29, [519], { likes: 8, comments: 1, shares: 0, watch: 14.9 }),
+        post('instagram', 'https://www.instagram.com/p/DEMO0002/', '[예시] 이번 주말에 들를 만한 연말 마켓을 모았습니다. 운영 시간은 공지를 확인해 주세요', 75, [180, 260, 322, 338], { reach: 300, likes: 2, comments: 0, saves: 0, shares: 0 }),
+      ]
+    },
+    async channelMetrics() {
+      const m = (n: number, media: PostMedia, metric: string, value: number): ChannelMetric => ({ day: addDays(today, -n), media, metric, value })
+      return [m(1, 'instagram', 'followers', 11893), m(0, 'instagram', 'followers', 11906), m(1, 'youtube', 'subscribers', 6), m(0, 'youtube', 'subscribers', 6), m(2, 'homepage', 'active_users', 871), m(1, 'homepage', 'active_users', 933)]
+    },
+    async contentReports() {
+      return [
+        { day: today, good: '[예시] 한남 팝업 릴스가 하루 만에 조회 12,604회를 넘었습니다. 끝까지 본 사람이 많고 공유가 50건입니다.', bad: '[예시] 크리스마스 릴스 다섯 편은 평균 3초 안에 넘겼습니다.', next: '[예시] 첫 화면에 제품이나 사람을 크게 두고, 제목은 질문으로 시작합니다.', body: '' },
+        { day: toDateKey(ago(26)), good: '[예시] 트렌드 글의 저장이 늘었습니다.', bad: '[예시] 유튜브는 조회가 100회를 넘지 못했습니다.', next: '[예시] 유튜브 제목에 장소 이름을 넣습니다.', body: '' },
+      ]
+    },
+    async trafficMetrics() {
+      const two = (n: number, source: TrafficRow['source'], dim: string, name: string, now: TrafficRow['metrics'], before: TrafficRow['metrics']): TrafficRow[] => [{ day: addDays(today, -n), source, dim, name, metrics: now }, { day: addDays(today, -n - 1), source, dim, name, metrics: before }]
+      const visit = (dim: string, name: string, now: number, before: number) => two(1, 'home', dim, name, { visitors: now, views: now * 2 }, { visitors: before, views: before * 2 })
+      const search = (source: 'gsc' | 'bing', dim: string, name: string, clicks: number, impressions: number, position: number) => two(3, source, dim, name, { clicks, impressions, position }, { clicks: Math.max(0, clicks - 3), impressions: impressions - 40, position: position + 0.4 })
+      return [
+        ...two(1, 'ga4', 'total', '전체', { visitors: 933 }, { visitors: 871 }), ...visit('portal', '네이버', 214, 190), ...visit('portal', '구글', 168, 175), ...visit('portal', '다음', 12, 9), ...visit('portal', '빙', 7, 7),
+        ...visit('channel', 'SNS', 121, 84), ...visit('channel', 'AI 답변', 18, 15), ...visit('channel', '광고', 9, 14), ...visit('channel', '직접 방문', 340, 322),
+        ...search('gsc', 'total', '', 61, 2840, 14.2), ...search('gsc', 'query', '[예시] 성수 팝업', 14, 610, 8.1), ...search('gsc', 'query', '[예시] 12월 팝업 일정', 9, 420, 6.4), ...search('gsc', 'query', '[예시] 팝업 대관', 4, 120, 11.8), ...search('bing', 'total', '', 5, 210, 9.3),
+        ...two(2, 'youtube', 'source', '쇼츠 피드', { views: 902 }, { views: 511 }), ...two(2, 'youtube', 'source', '유튜브 검색', { views: 44 }, { views: 40 }),
+      ]
+    },
+  }
+}

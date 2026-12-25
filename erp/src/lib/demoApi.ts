@@ -7,6 +7,8 @@ import { createDemoGovApi } from './govApi'
 import { createDemoAcctApi } from './acctApi'
 import { createDemoCollabApi } from './collabApi'
 import { createDemoContentReviewApi } from './contentReviewApi'
+import { createDemoContentPerfApi } from './contentPerfApi'
+import { createDemoAdPlanApi } from './adPlan'
 import { createDemoReelPublishApi } from './reelPublishApi'
 import { createDemoTrafficApi } from './trafficApi'
 import { createDemoStudioApi } from './studio/studioApi'
@@ -752,6 +754,8 @@ export function createDemoApi(): Api {
     ...createDemoAcctApi(),
     ...createDemoCollabApi(),
     ...reviews,
+    ...createDemoContentPerfApi(),
+    ...createDemoAdPlanApi(),
     ...createDemoTrafficApi(),
     ...createDemoReelPublishApi(async () => 'demo-reel', (id, url) => reviews.postedReview(id, url)),
     ...createDemoStudioApi(() => ({ id: requireMe(), role: meProfile()?.role ?? 'member' })),
