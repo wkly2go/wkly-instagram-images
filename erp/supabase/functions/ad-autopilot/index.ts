@@ -5,12 +5,14 @@
 //  - 실행 직전에 메타의 지금 예산 · 상태를 다시 읽어 제안 때와 다르면 실행하지 않음(다른 사람이 바꾼 것을 덮지 않음).
 //  - 4단계: 네이버 검색광고(naver.ts) — 같은 규칙 · 한도(두 매체 합계) · 모드 · 기록. 네이버 쓰기는 캠페인 멈춤(userLock) · 하루 예산뿐.
 //  - 집행안(trial.ts · 2026-12-25): guard(한 시간마다) — 승인된 총액 · 하루 한도에 닿으면 모두 멈춤 · google — 구글 애즈 스크립트가 비용을 보내고 멈출지 물음(x-ad-key)
+//  - 집행안의 광고(planAds.ts): prepare — 승인 전에 꺼 둔 채 만들기 · 승인되면 guard 가 켬
 //  - 2단계: 소재(광고) 피로 멈춤(마지막 소재는 안 멈춤) · 실행 7일 뒤 효과 확인(effect) → 화면 '규칙 성적표'.
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.117.3'
 import { canExecute, evaluate, fatigue, judge, KIND_LABEL, leadsOf, type AdDay, type AutopilotSettings, type InsightDay, type MetaAd, type MetaCampaign, type Proposal } from './rules.ts'
 import { naverCampaign, naverClient, naverCounts, naverDaily, naverDays, NaverError } from './naver.ts'
 import { buildMetaSpec, launchProblem, metaProblems, type CampaignDoc, type MetaIds } from './metaCreate.ts'
 import { adCap, daysLeft, googleDays, idList, judgeTrial, mediaOf, resumable, trialLimits, type PlatformSpend, type TrialPlan, type TrialPlatform, type Verdict } from './trial.ts'
+import { launchTime, metaPlanSpec, planAdProblems, planBudgetProblem, planLink, siteChannel, type MetaPlanSpec, type NaverChannel, type NaverPlanSpec, type PlanAdRow } from './planAds.ts'
 import { adQuote, campaignDaily, contentAdProblem, contentAdSpec, fitBudget, liveDaily, monthProblem, nightProblem, shortcode, type AdMedia, type Quote, type ContentAd, type RawAdset, type RawBudget } from './contentAd.ts'
 
 const URL_ = Deno.env.get('SUPABASE_URL')!
@@ -305,8 +307,95 @@ async function guard(): Promise<{ skipped?: string; verdict?: Verdict; seen?: Se
       await forget(r.platform as TrialPlatform, [r.campaign_id])
     } catch (e) { errors.push(`다시 켜기 ${r.campaign_id}: ${e instanceof Error ? e.message : '실패'}`) }
   }
+  if (!verdict.stop && launchTime(new Date())) errors.push(...await launchPlanAds(plan, s, today))
   if (verdict.reason && verdict.reason !== before.verdict?.reason) await notifyCeo(verdict.reason === '총액' ? '[광고 집행] 총액에 닿아 모두 멈췄습니다' : verdict.reason === '하루' ? '[광고 집행] 오늘 한도에 닿아 멈췄습니다' : '[광고 집행] 광고비 숫자가 안 들어와 멈췄습니다', [verdict.note, ...errors].join('\n'))
   return { verdict, seen, errors }
+}
+
+// ── 집행안의 광고 (2026-12-25 · planAds.ts · 표 ad_plan_ads): 승인 전에는 꺼 둔 채 만들기만, 켜기는 승인된 집행안이 살아 있을 때 guard 에서만 ──
+const planRows = async (plan: string) => {
+  const { data, error } = await sb.from('ad_plan_ads').select('id,plan_id,platform,spec,status,ids').eq('plan_id', plan).order('created_at')
+  if (error) throw new Fail(`집행안의 광고를 읽지 못했습니다: ${error.message}`, 500)
+  return (data ?? []) as PlanAdRow[]
+}
+const savePlanAd = async (id: string, v: Record<string, unknown>) => {
+  const { error } = await sb.from('ad_plan_ads').update({ ...v, updated_at: new Date().toISOString() }).eq('id', id)
+  if (error) throw new Fail(`집행안의 광고를 저장하지 못했습니다: ${error.message}`, 500)
+}
+/** 꺼 둔 채 만들기. 만든 번호를 한 단계마다 적어, 중간에 실패하면 그다음부터 이어 만듦(두 번 만들지 않게) */
+async function preparePlanAds(): Promise<{ made: string[]; errors: string[]; channels?: unknown }> {
+  const { data: p, error } = await sb.from('ad_plans').select('id,total,start_on,end_on,media').in('status', ['승인 대기', '승인']).order('created_at', { ascending: false }).limit(1).maybeSingle()
+  if (error) throw new Fail(`집행안을 읽지 못했습니다: ${error.message}`, 500)
+  if (!p) throw new Fail('올린 집행안이 없습니다.', 409)
+  const plan = p as TrialPlan, all = await planRows(plan.id), s = await settings() as Settings & { meta_page_id: string | null; meta_ig_user_id: string | null }
+  const made: string[] = [], errors: string[] = []
+  let channels: unknown
+  if (s.naver_customer_id && await naverKeys()) try { channels = await (await naver(s)).channels() } catch (e) { errors.push(`네이버 사이트 목록: ${e instanceof Error ? e.message : '실패'}`) }
+  for (const r of all.filter(x => x.status === '대기' || x.status === '실패')) {
+    const ids = { ...r.ids }, step = async (k: string, v: string) => { ids[k] = v; await savePlanAd(r.id, { ids }) }
+    try {
+      const bad = [...planAdProblems(r.platform, r.spec), planBudgetProblem(plan, r.platform, all, kstToday())].filter(Boolean)
+      if (bad.length) throw new Fail(bad.join(' / '), 409)
+      if (r.platform === 'meta') {
+        if (!s.meta_account_id || !s.meta_page_id) throw new Fail('메타 광고 계정과 페이지 번호가 없습니다.', 409)
+        const tk = await token(), acct = `act_${s.meta_account_id}`, m = metaPlanSpec(r.spec as MetaPlanSpec, plan, { pageId: s.meta_page_id, igUserId: s.meta_ig_user_id })
+        if (!ids.campaign) await step('campaign', (await meta<{ id: string }>(tk, `${acct}/campaigns`, m.campaign, 'POST')).id)
+        if (!ids.adset) await step('adset', (await meta<{ id: string }>(tk, `${acct}/adsets`, { ...m.adset, campaign_id: ids.campaign }, 'POST')).id)
+        for (const [i, a] of m.ads.entries()) {
+          if (ids[`ad${i}`]) continue
+          if (!ids[`image${i}`]) {
+            const img = await fetch(a.image)
+            if (!img.ok) throw new Fail(`소재 그림을 받지 못했습니다: ${a.name}`, 502)
+            await step(`image${i}`, await imageBytes(tk, acct, new Uint8Array(await img.arrayBuffer()), a.name))
+          }
+          if (!ids[`creative${i}`]) await step(`creative${i}`, (await meta<{ id: string }>(tk, `${acct}/adcreatives`, a.creative(ids[`image${i}`]), 'POST')).id)
+          await step(`ad${i}`, (await meta<{ id: string }>(tk, `${acct}/ads`, { name: a.name, adset_id: ids.adset, creative: JSON.stringify({ creative_id: ids[`creative${i}`] }), status: 'ACTIVE' }, 'POST')).id)
+        }
+      } else {
+        const n = r.spec as NaverPlanSpec, nv = await naver(s), ch = siteChannel((channels ?? []) as NaverChannel[], n.site)
+        if (!ch) throw new Fail(`네이버 검색광고에 ${n.site} 사이트가 등록되어 있지 않습니다.`, 409)
+        if (!ids.campaign) await step('campaign', (await nv.addCampaign({ name: n.name, useDailyBudget: true, dailyBudget: n.daily })).nccCampaignId)
+        for (const [i, g] of n.groups.entries()) {
+          if (!ids[`group${i}`]) {
+            const made = await nv.addGroup({ nccCampaignId: ids.campaign, name: g.name, pcChannelId: ch.nccBusinessChannelId, mobileChannelId: ch.nccBusinessChannelId, bidAmt: n.bid, useDailyBudget: false, dailyBudget: 0, useKeywordPlus: false, useCntsNetworkBidAmt: true, contentsNetworkBidAmt: 70 })
+            await step(`group${i}`, made.nccAdgroupId)
+          }
+          if (!ids[`keywords${i}`]) { await nv.addKeywords(ids[`group${i}`], g.keywords); await step(`keywords${i}`, String(g.keywords.length)) }
+          for (const [j, a] of g.ads.entries()) if (!ids[`ad${i}_${j}`]) {
+            const link = planLink(n.landing, 'naver', n.name, `${g.name}-${j + 1}`)
+            await step(`ad${i}_${j}`, (await nv.addAd(ids[`group${i}`], { headline: a.headline, description: a.description, pc: { final: link }, mobile: { final: link } })).nccAdId)
+          }
+        }
+      }
+      await savePlanAd(r.id, { status: '준비', error: null })
+      made.push(r.spec.name)
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : '만들지 못했습니다.'
+      errors.push(`${r.spec.name}: ${msg}`)
+      await savePlanAd(r.id, { status: '실패', error: msg.slice(0, 500) })
+    }
+  }
+  return { made, errors, channels }
+}
+/** 승인된 집행안의 준비된 광고를 켬 — guard 에서만 부름. 한 번 켠 것은 다시 켜지 않음(사람이 끈 것을 되살리지 않게) */
+async function launchPlanAds(plan: TrialPlan, s: Settings, today: string): Promise<string[]> {
+  const all = await planRows(plan.id), errors: string[] = [], on: string[] = []
+  for (const r of all.filter(x => x.status === '준비')) try {
+    const over = planBudgetProblem(plan, r.platform, all.filter(x => x.status === '준비' || x.status === '켜짐'), today)
+    if (over) throw new Fail(over, 409)
+    // 켜기 직전에 한 번 더: 그사이 멈췄으면 켜지 않음
+    if ((await trialPlan())?.id !== plan.id) return errors
+    if (r.platform === 'meta') await meta(await token(), r.ids.campaign, { status: 'ACTIVE' }, 'POST')
+    else await (await naver(s)).resume(r.ids.campaign)
+    await savePlanAd(r.id, { status: '켜짐', launched_at: new Date().toISOString(), error: null })
+    on.push(r.spec.name)
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : '실패'
+    errors.push(`켜기 ${r.spec.name}: ${msg}`)
+    await savePlanAd(r.id, { error: msg.slice(0, 500) })
+  }
+  if (on.length) await notifyCeo('[광고 집행] 승인하신 광고를 켰습니다', on.map(n => `· ${n}`).join('\n'))
+  return errors
 }
 
 /** 구글 애즈 스크립트(src/lib/googleAdsGuard.js): hello → report → done */
@@ -486,12 +575,14 @@ async function metaDailyNow(tk: string, acct: string): Promise<number> {
 async function imageHash(tk: string, acct: string, bucket: string, f: { path: string; name: string }): Promise<string> {
   const d = await sb.storage.from(bucket).download(f.path)
   if (d.error || !d.data) throw new Fail(`이미지를 읽지 못했습니다: ${f.name}`, 500)
-  const buf = new Uint8Array(await d.data.arrayBuffer())
+  return imageBytes(tk, acct, new Uint8Array(await d.data.arrayBuffer()), f.name)
+}
+async function imageBytes(tk: string, acct: string, buf: Uint8Array, name: string): Promise<string> {
   let bin = ''
   for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000))
   const up = await meta<{ images?: Record<string, { hash?: string }> }>(tk, `${acct}/adimages`, { bytes: btoa(bin) }, 'POST')
   const h = Object.values(up.images ?? {})[0]?.hash
-  if (!h) throw new Fail(`메타가 이미지를 받지 못했습니다: ${f.name}`, 502)
+  if (!h) throw new Fail(`메타가 이미지를 받지 못했습니다: ${name}`, 502)
   return h
 }
 
@@ -724,6 +815,13 @@ Deno.serve(async req => {
         await notifyCeo('[광고 자동 운영] 오늘 수치를 받지 못했습니다', `사유: ${msg}\n광고·콘텐츠 › 광고 운영팀 › 자동 운영에서 열쇠 · 계정 번호를 확인해 주세요.`)
         return json({ error: msg }, 200)
       }
+    }
+    if (action === 'prepare') {
+      const { data: want } = await sb.rpc('gdrive_secret_get', { p_name: 'GDRIVE_SYNC_KEY' })
+      if (!want || req.headers.get('x-sync-key') !== want) return json({ error: '열쇠가 맞지 않습니다.' }, 403)
+      const r = await preparePlanAds()
+      await sb.from('app_settings').upsert({ key: 'ad_plan_prepare_info', value: { at: new Date().toISOString(), ...r }, updated_at: new Date().toISOString() })
+      return json(r)
     }
     if (action === 'guard') {
       const { data: want } = await sb.rpc('gdrive_secret_get', { p_name: 'GDRIVE_SYNC_KEY' })

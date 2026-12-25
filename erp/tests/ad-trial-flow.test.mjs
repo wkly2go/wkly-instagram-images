@@ -150,3 +150,17 @@ test('아침 판단: 자동 운영이 꺼져 있어도 집행안이 있으면 �
   const r = await tick(); assert.equal(r.mode, 'auto'); assert.equal(r.mtd_spend, 10_000)
   plan = null; const off = await tick(); assert.equal(off.mode, 'off'); assert.equal(off.proposals, 0); assert.equal(off.executed, 0)
 })
+test('집행안의 준비된 광고: 승인된 집행안이 있을 때만 · 낮에만 · 몫 안에서 한 번만 켬', async () => {
+  const row = budget => [{ id: 'a1', plan_id: 'p1', platform: 'meta', spec: { name: '새 광고', budget }, status: '준비', ids: { campaign: '2' }, created_at: '' }], live = plan
+  T.ad_plan_ads = row(400_000)
+  plan = null; await guard(); assert.equal(m('2'), 'PAUSED')
+  plan = live; clock = RealDate.parse('2027-01-05T14:00:00Z'); await google(); await guard() // 23시
+  assert.equal(m('2'), 'PAUSED')
+  clock = RealDate.parse('2027-01-06T01:00:00Z'); await google(); await guard()
+  assert.deepEqual([m('2'), T.ad_plan_ads[0].status], ['ACTIVE', '켜짐'])
+  assert.ok(notes().includes('[광고 집행] 승인하신 광고를 켰습니다'))
+  camps[1].status = 'PAUSED'; await google(); await guard() // 사람이 끈 것은 되살리지 않음
+  assert.equal(m('2'), 'PAUSED')
+  T.ad_plan_ads = row(600_000); await google(); await guard() // 메타 몫(500,000)을 넘음
+  assert.deepEqual([m('2'), T.ad_plan_ads[0].status], ['PAUSED', '준비'])
+})
