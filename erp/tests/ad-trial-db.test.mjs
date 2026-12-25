@@ -21,7 +21,7 @@ before(async () => {
   insert into vault.secrets(name,secret)values('GDRIVE_SYNC_KEY','k'),('META_ADS_TOKEN','m');
   grant usage on schema public,auth to authenticated,anon,service_role;
   create table usage_checks(key text primary key,area text,device text,who text,title text,steps text,expect text,path text,since date,sort int);`)
-  for (const f of ['20261120210000_ad_autopilot.sql', '20261121000000_ad_autopilot_naver.sql', '20261225075000_ad_trial_guard.sql']) await db.exec(await sql(f))
+  for (const f of ['20261120210000_ad_autopilot.sql', '20261121000000_ad_autopilot_naver.sql', '20261225075000_ad_trial_guard.sql', '20261225131500_ad_google_report.sql']) await db.exec(await sql(f))
   await db.exec(`update ad_autopilot_settings set mode='off',meta_account_id='12345'`)
 })
 after(() => db.close())
@@ -54,6 +54,12 @@ test('권한: 열쇠는 관리자만 만들고 서버만 읽음 · 상태는 관
   assert.match(a, /^[0-9a-f]{64}$/); assert.notEqual(a, b)
   assert.equal((await as(null, 'select ad_google_key_get() k', 'service_role'))[0].k, b)
   await assert.rejects(as(MEMBER, 'select ad_google_key_new()'), /관리자만/)
+  // 아트리어 수치 받기 열쇠는 따로: 새로 만들어도 한도 지키기 열쇠가 그대로
+  const c = (await as(ADMIN, 'select ad_report_key_new() k'))[0].k
+  assert.equal((await as(null, 'select ad_report_key_get() k', 'service_role'))[0].k, c)
+  assert.equal((await as(null, 'select ad_google_key_get() k', 'service_role'))[0].k, b)
+  await assert.rejects(as(MEMBER, 'select ad_report_key_new()'), /관리자만/)
+  await assert.rejects(as(ADMIN, 'select ad_report_key_get()'), /permission denied/)
   for (const q of ['select ad_google_key_get()', 'select ad_trial_plan()', 'update ad_trial_state set running=true', "insert into ad_trial_paused(platform,campaign_id,reason)values('meta','1','하루')"]) await assert.rejects(as(ADMIN, q), /permission denied/)
   assert.equal((await as(MEMBER, 'select * from ad_trial_state')).length, 0)
   assert.equal((await as(ADMIN, 'select * from ad_trial_state')).length, 1)

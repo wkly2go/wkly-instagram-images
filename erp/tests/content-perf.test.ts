@@ -45,9 +45,10 @@ test('유입: 마지막 날 값 · 앞날 차이 · 7일 합, 없는 날은 빈�
   assert.deepEqual(lines, [{ name: '네이버', value: 30, up: 10, week: 50 }, { name: '다음', value: null, up: null, week: 3 }])
   assert.equal(trafficTotal([], 'gsc'), null)
 })
-test('광고: 매체마다 마지막으로 받은 날과 7일 합', () => {
-  const [m, g] = adLines([{ date: '2026-12-21', platform: 'Meta', cost: 100, clicks: 1 }, { date: '2026-12-21', platform: 'Meta', cost: 50, clicks: 2 }, { date: '2026-12-10', platform: 'Meta', cost: 999, clicks: 9 }, { date: '2026-12-20', platform: 'Google', cost: 10, clicks: null }])
-  assert.deepEqual(m, { platform: 'Meta', day: '2026-12-21', cost: 150, clicks: 3, weekCost: 150, weekClicks: 3 })
+test('광고: 회사 · 매체마다 마지막으로 받은 날과 7일 합', () => {
+  const [m, a, g] = adLines([{ date: '2026-12-21', platform: 'Meta', campaign: '대관', cost: 100, clicks: 1 }, { date: '2026-12-21', platform: 'Meta', campaign: '팝업', cost: 50, clicks: 2 }, { date: '2026-12-10', platform: 'Meta', campaign: '팝업', cost: 999, clicks: 9 }, { date: '2026-12-20', platform: 'Google', campaign: '검색', cost: 10, clicks: null }, { date: '2026-12-22', platform: 'Google', campaign: '[아트리어] 검색', cost: 30, clicks: 4 }])
+  assert.deepEqual([a.company, a.platform, a.day, a.weekCost], ['아트리어', 'Google', '2026-12-22', 30])
+  assert.deepEqual(m, { company: '더위클리', platform: 'Meta', day: '2026-12-21', cost: 150, clicks: 3, weekCost: 150, weekClicks: 3 })
   assert.equal(g.day, '2026-12-20')
 })
 test('자동 운영이 꺼져 있으면 수치만 받고 판단하지 않음', () => {
