@@ -7,15 +7,14 @@ import { Badge, Button, Empty, ViewTabs } from '../ui'
 import { friendlyError } from '../../lib/api'
 import { useAction, useApp, useAsync } from '../../lib/app'
 import { COMMENT_FRESH_MS, commentTab, sortComments, type CommentDeskState, type CommentTab, type PostComment } from '../../lib/commentApi'
-import { isReviewer, type Review, type ReviewRoles } from '../../lib/contentReview'
+import { isReviewer, type ReviewRoles } from '../../lib/contentReview'
 import { relativeLabel } from '../../lib/date'
 import { connectYoutubeComments } from '../../lib/googleConnect'
-import { RecentResults } from './RecentResults'
 import './CommentDesk.css'
 
 const NAME = { instagram: '인스타그램', youtube: '유튜브' }
 
-export default function CommentDesk({ roles, reviews }: { roles: ReviewRoles; reviews: Review[] }) {
+export default function CommentDesk({ roles }: { roles: ReviewRoles }) {
   const { api, me, version, bump, toast } = useApp()
   const { data: state, error } = useAsync(() => api.commentDesk(), [api, version], null as CommentDeskState | null)
   const { data: list, loading } = useAsync(() => api.listComments(), [api, version], [] as PostComment[])
@@ -39,7 +38,6 @@ export default function CommentDesk({ roles, reviews }: { roles: ReviewRoles; re
   const bad = (k: 'instagram' | 'youtube') => (state[k] && state.info?.[k] && !state.info[k]!.ok ? state.info[k]!.error : null)
   return (
     <div className="cd">
-      <div className="cd-side">
       <section className="cd-top" aria-label="자동 답글">
         <div className="cd-state">
           <h2>자동 답글 {state.on ? '켜짐' : '꺼짐'}</h2>
@@ -57,16 +55,12 @@ export default function CommentDesk({ roles, reviews }: { roles: ReviewRoles; re
           <li><b>틱톡</b><span className="rv-sub">앱에서 직접 답해 주세요.</span> <a href="https://www.tiktok.com/@theweekly_magazine" target="_blank" rel="noreferrer"><ExternalLink size={13} aria-hidden="true" /> 틱톡 열기</a></li>
         </ul>
       </section>
-      <div className="cd-more"><RecentResults kind="reel" reviews={reviews} /><RecentResults kind="feed" reviews={reviews} count={4} /></div>
-      </div>
-      <div className="cd-main">
       <div className="cd-pick">
         <ViewTabs label="댓글" active={tab} onPick={setTab} items={([['todo', '답할 것'], ['done', '답함'], ['hidden', '숨김'], ['skip', '넘어감']] as [CommentTab, string][]).map(([key, label]) => ({ key, label, count: mine.filter(c => commentTab(c.status) === key).length }))} />
         <select className="input" value={media} aria-label="매체" onChange={e => setMedia(e.target.value as typeof media)}><option value="">모든 매체</option><option value="instagram">인스타그램</option><option value="youtube">유튜브</option></select>
       </div>
       {shown.length ? <ul className="cd-list">{shown.map(c => <Item key={`${c.id}-${c.status}`} c={c} may={may} on={state.on} />)}</ul>
         : <Empty>{loading ? '불러오는 중' : tab === 'todo' ? '답할 댓글이 없습니다.' : tab === 'done' ? '답한 댓글이 없습니다.' : tab === 'hidden' ? '숨긴 댓글이 없습니다.' : '넘어간 댓글이 없습니다.'}</Empty>}
-      </div>
     </div>
   )
 }
@@ -85,26 +79,32 @@ function Item({ c, may, on }: { c: PostComment; may: boolean; on: boolean }) {
     if (on && !(await ask('이 댓글을 숨길까요? 다른 사람에게 보이지 않게 됩니다. 지우지 않으니 다시 보이게 할 수 있습니다.'))) return
     await run(() => api.hideComment(c.id, on), on ? '댓글을 숨겼습니다.' : '댓글을 다시 보이게 했습니다.')
   }
+  const who = (id: string | null, none: string) => profiles.find(p => p.id === id)?.name ?? none
+  const title = c.post_text.split('\n')[0].slice(0, 80) || '게시물 보기'
+  const open = may && !sent && !hidden && !wait, writes = open && c.status !== '확인 필요'
   return (
     <li className="cd-item">
       <div className="cd-head">
         <Badge tone={c.status === '사람 확인' || c.status === '숨김 권함' ? 'yellow' : c.status === '실패' || c.status === '확인 필요' ? 'red' : 'gray'}>{c.status === '사람 확인' ? '직접 확인' : c.status}</Badge>
-        <span className="rv-sub"><span>{NAME[c.platform]}</span> · <span>{c.author}</span> · <span>{relativeLabel(c.commented_at)}</span></span>
-        {c.post_url && <a href={c.post_url} target="_blank" rel="noreferrer"><ExternalLink size={13} aria-hidden="true" /> 게시물</a>}
-      </div>
-      <p className="rv-sub cd-post">{c.post_text.split('\n')[0].slice(0, 80)}</p>
-      <p className="cd-body">{c.body}</p>
-      {why && <p className={c.error ? 'cd-bad' : 'rv-sub'}>{why}</p>}
-      {sent ? c.reply && <div className="cd-reply"><p>{c.reply}</p><span className="rv-sub">{c.sent_by ? profiles.find(p => p.id === c.sent_by)?.name ?? '팀원' : '자동'}{c.sent_at && ` · ${relativeLabel(c.sent_at)}`}</span></div>
-        : hidden ? <div className="cd-btns"><span className="rv-sub">{profiles.find(p => p.id === c.hidden_by)?.name ?? '팀원'}{c.hidden_at && ` · ${relativeLabel(c.hidden_at)}`}</span>{may && <Button kind="outline" size="sm" disabled={busy} onClick={() => void hide(false)}>다시 보이기</Button>}</div>
-        : may && !wait && <div className="cd-write">
-          {c.status !== '확인 필요' && <textarea className="input" rows={2} maxLength={500} value={text} aria-label={`${c.author} 댓글에 답글`} placeholder="답글 쓰기" onChange={e => setText(e.target.value)} />}
-          <div className="cd-btns">
+        <span className="rv-sub"><span>{NAME[c.platform]}</span> · <span>{relativeLabel(c.commented_at)}</span></span>
+        {(open || (hidden && may)) && <div className="cd-btns">
+          {hidden ? <Button kind="outline" size="sm" disabled={busy} onClick={() => void hide(false)}>다시 보이기</Button> : <>
             <Button kind="outline" size="sm" disabled={busy} onClick={() => void hide(true)}>숨기기</Button>
             {c.status !== '넘어감' && <Button kind="outline" size="sm" disabled={busy} onClick={() => void run(() => api.skipComment(c.id), '넘어갔습니다.')}>넘어가기</Button>}
-            {c.status !== '확인 필요' && <Button kind="primary" size="sm" disabled={busy || !text.trim()} onClick={() => void send()}>답글 달기</Button>}
-          </div>
+          </>}
         </div>}
+      </div>
+      {c.post_url ? <a className="cd-post" href={c.post_url} target="_blank" rel="noreferrer">{title} <ExternalLink size={13} aria-hidden="true" /></a> : <p className="cd-post">{title}</p>}
+      <div className="cd-q"><b>댓글 · {c.author || '이름 없음'}</b><p>{c.body}</p></div>
+      {why && <p className={c.error ? 'cd-bad' : 'rv-sub'}>{why}</p>}
+      {hidden && <p className="rv-sub">{who(c.hidden_by, '팀원')}{c.hidden_at && ` · ${relativeLabel(c.hidden_at)}`}</p>}
+      {(writes || (!hidden && c.reply)) && <div className="cd-a">
+        <b>더위클리 답글{sent && <span className="rv-sub"> · {c.sent_by ? who(c.sent_by, '팀원') : '자동'}{c.sent_at && ` · ${relativeLabel(c.sent_at)}`}</span>}</b>
+        {writes ? <div className="cd-write">
+          <textarea className="input" rows={Math.min(5, Math.max(1, text.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 26)), 0)))} maxLength={500} value={text} aria-label={`${c.author} 댓글에 답글`} placeholder="답글 쓰기" onChange={e => setText(e.target.value)} />
+          <Button kind="primary" size="sm" disabled={busy || !text.trim()} onClick={() => void send()}>답글 달기</Button>
+        </div> : <p>{c.reply}</p>}
+      </div>}
     </li>
   )
 }
