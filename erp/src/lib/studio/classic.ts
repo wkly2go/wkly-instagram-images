@@ -266,6 +266,11 @@ Object.assign(PARTS, {
     box: d => { const w = gapOf(d) * (d.pages.length - 1) + 12; return [540 - w / 2, 75, w, 14] },
     draw: (d, n) => d.pages.forEach((_, i) => save(() => { x.globalAlpha *= i > n ? .55 : 1; tri(540 - (gapOf(d) * (d.pages.length - 1) + 12) / 2 + gapOf(d) * i, 75, 12, 14, i === n ? YELLOW : PAPER) })),
   },
+  // 검색창의 돋보기
+  search: {
+    box: () => [876, 176, 96, 96],
+    draw: () => save(() => { x.strokeStyle = INK; x.lineWidth = 13; x.beginPath(); x.arc(916, 216, 29, 0, 7); x.moveTo(937, 237); x.lineTo(966, 266); x.stroke() }),
+  },
 } satisfies typeof PARTS)
 
 // ── 팝업 순례
@@ -318,9 +323,28 @@ function tour(d: StudioDoc, n: number) {
 }
 
 // ── 트렌드 리포트
+/** 검색창 표지: 흰 검색창에 검색어, 아래에 질문. 사진이 가리지 않게 글은 위와 맨 아래에만 */
+function searchCover(v: string[], slot: string, d: StudioDoc, n: number) {
+  box(0, 0, W, H, YELLOW)
+  photo(slot, 16, 16, 1048, 1408)
+  fade(16, 16, 1048, 1408, [[0, 'rgba(16,17,30,.96)'], [.28, 'rgba(16,17,30,.8)'], [.44, 'rgba(16,17,30,0)'], [.78, 'rgba(16,17,30,0)'], [1, 'rgba(16,17,30,.92)']])
+  const mono: Look = { size: 19, lh: 25, font: MONO, sp: 0, col: PAPER, rows: 1 }
+  say('THE WEEKLY DATA', 66, 54, 300, mono); say(d.info?.[0], 714, 54, 300, { ...mono, align: 'right' })
+  logo(445, 52, 190, PAPER)
+  together(() => { box(66, 136, 948, 176, YELLOW); box(76, 146, 928, 156, PAPER); part('search', d, n) })
+  say(v[2], 108, 146, 746, { size: 112, lh: 156, wt: 900, sp: -.035, rows: 1, fit: 156, mid: true })
+  say(v[3], 66, 342, 948, { size: 92, lh: 105, wt: 900, sp: -.035, col: PAPER, hotCol: YELLOW, rows: 1, fit: 105, mid: true })
+  stamp('trend', 580, 468, undefined, 440, 440 * art.trend.height / art.trend.width)
+  const line: Look = { size: 42, lh: 61, wt: 700, sp: -.035, col: PAPER, hotCol: YELLOW, rows: 1, fit: 61, mid: true }, gap = v[5]?.trim() ? wideOf(v[5], 300, line) + 20 : 0
+  say(v[5], 66, 1259, 300, { ...line, col: YELLOW }); say(v[4], 66 + gap, 1259, 948 - gap, line)
+  say(v[6], 66, 1342, 700, { size: 22, lh: 32, wt: 500, sp: -.02, col: 'rgba(255,255,255,.85)', rows: 1 })
+  say('넘겨서 보기 >>>', 774, 1339, 240, { size: 26, lh: 38, wt: 900, sp: -.035, col: YELLOW, align: 'right', rows: 1 })
+  box(16, 1392, 1048, 32, INK); checker(16, 1392, 1048, 16, YELLOW, INK)
+}
 function trend(d: StudioDoc, n: number) {
   const v = d.pages[n], s = classicSlots(d, n), kind = v[0], cover = kind === 'cover', insight = kind === 'insight'
   if (kind === 'end') return outro(YELLOW, INK, PAPER)
+  if (kind === 'search') return searchCover(v, s[0], d, n)
   fade(0, 0, W, H, [[0, '#1a2c56'], [0.54, '#1a2c56'], [1, '#10111e']])
   const [t, h] = cover ? [330, 900] : kind === 'wide' ? [410, 580] : [200, 1000]
   const w = W / s.length

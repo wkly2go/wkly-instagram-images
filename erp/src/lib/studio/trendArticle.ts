@@ -1,7 +1,7 @@
 // 트렌드 나우: 원고 한 편에서 홈페이지 글과 인스타그램 캐러셀이 함께 나옴 (2026-12-25 대표 '모든 컨텐츠는 인트라넷에서 제작하는 거야' · 화면 components/studio/Trend*.tsx)
 //  - 홈페이지 글의 순서와 모양(표 · 클래스 이름)은 지금 올라가 있는 글 그대로. 래퍼 이름 wkly-minumsa-20261001 을 바꾸면 홈페이지 디자인이 안 먹음
 //  - 어떤 트렌드 기사든 결론은 공간 소개(2026-12-24 대표) → 공간 칸이 비면 검수로 보낼 수 없음
-//  - 캐러셀은 지금 인스타그램 디자인(classicModel.ts trend) 9장: 표지 · 사례 모양 여섯 · 인사이트 · 마지막. 자동 게시 · 예약 없음
+//  - 캐러셀은 지금 인스타그램 디자인(classicModel.ts trend) 9장: 검색창 표지 · 사례 모양 여섯 · 인사이트 · 마지막. 자동 게시 · 예약 없음
 import { cardIssues, PAGE_NAMES, type CardPage, type TrendCards } from '../../../supabase/functions/trend-cards/rules.ts'
 import { classicDoc } from './classicModel.ts'
 import type { StudioDoc } from './model'
@@ -166,11 +166,11 @@ export function articleHtml(d: TrendDoc): string {
 const credit = (p: TrendPhoto) => [p.alt.trim(), p.credit.trim() && `사진: ${p.credit.trim()}`].filter(Boolean).join(' | ')
 /** 원고의 카드 글로 채운 캐러셀. old 가 같은 장 구성이면 사진 · 직접 옮긴 모양은 그대로 두고 글만 바꿈 */
 export function trendCarousel(d: TrendDoc, day: string, old?: StudioDoc | null): StudioDoc {
-  const KINDS = ['cover', ...PAGE_NAMES.map(() => 'tall'), 'insight', 'end']
+  const KINDS = ['search', ...PAGE_NAMES.map(() => 'tall'), 'insight', 'end']
   const same = !!old?.classic && old.pages.length === KINDS.length && old.pages.every((p, i) => p[0] === KINDS[i])
   const doc = same ? structuredClone(old!) : classicDoc('trend', day, KINDS), c = d.cards, data = '자료 · 더위클리 트렌드 리포트'
   const put = (n: number, ...v: string[]) => { doc.pages[n] = [doc.pages[n][0], doc.pages[n][1], ...v] }
-  put(0, c.cover.title, c.cover.sub, c.cover.lines, data, credit(d.photos[0]))
+  put(0, c.cover.title, c.cover.sub, c.cover.lines, '공간', credit(d.photos[0]))
   c.pages.forEach((p, i) => put(i + 1, p.title, p.lines, i === 5 && d.space.name.trim() ? d.space.name.trim() : data, credit(d.photos[i + 1]), p.big, p.label))
   put(7, 'WKLY Insight', c.insight.sub, c.insight.lines, data, credit(d.photos[7]))
   doc.info = classicDoc('trend', day, ['end']).info

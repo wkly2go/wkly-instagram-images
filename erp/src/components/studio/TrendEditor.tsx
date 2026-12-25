@@ -232,8 +232,8 @@ function CardsForm({ doc, cards, pics, setDoc }: { doc: TrendDoc; cards: StudioD
   </div>
   return <>
     <section>
-      <p className="rv-sub">강조할 말은 **별표 두 개**로 감싸면 노란색이 됩니다. 마지막 9장은 늘 같은 화면입니다.</p>
-      {card(0, '표지', <><div className="iva-two">{one('제목', c.cover.title, v => cover({ title: v }))}{one('작은 글', c.cover.sub, v => cover({ sub: v }))}</div>{one('내용 (세 줄)', c.cover.lines, v => cover({ lines: v }), 3)}</>)}
+      <p className="rv-sub">2장부터는 강조할 말을 **별표 두 개**로 감싸면 노란색이 됩니다. 마지막 9장은 늘 같은 화면입니다.</p>
+      {card(0, '표지', <><div className="iva-two">{one('검색어', c.cover.title, v => cover({ title: v }))}{one('질문', c.cover.sub, v => cover({ sub: v }))}</div>{one('아래 한 줄', c.cover.lines, v => cover({ lines: v }))}</>)}
       {PAGE_NAMES.map((name, i) => card(i + 1, name, <><div className="iva-two">{one('제목 (두 줄)', c.pages[i].title, v => page(i, { title: v }), 2)}{one('내용 (세 줄)', c.pages[i].lines, v => page(i, { lines: v }), 3)}</div><div className="iva-two">{one('큰 숫자', c.pages[i].big, v => page(i, { big: v }), 1, '비우면 싣지 않습니다')}{one('숫자 설명', c.pages[i].label, v => page(i, { label: v }))}</div></>))}
       {card(7, '인사이트', <>{one('작은 제목', c.insight.sub, v => set({ insight: { ...c.insight, sub: v } }))}{one('내용 (세 줄)', c.insight.lines, v => set({ insight: { ...c.insight, lines: v } }), 3)}</>)}
     </section>

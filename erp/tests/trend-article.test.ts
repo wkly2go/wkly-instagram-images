@@ -70,7 +70,7 @@ test('카드 글: 길이 · 줄 수 · 원고에 없는 숫자를 잡는다', ()
   const c = structuredClone(d.cards)
   c.cover.title = '열두 글자가 훌쩍 넘는 제목'; c.pages[0].lines = '모두 987명이 왔어요.'; c.pages[1].label = '설명만'
   const got = cardIssues(c, articleText(d)).join('|')
-  assert.match(got, /표지 제목: 한 줄에 11자/); assert.match(got, /987/); assert.match(got, /큰 숫자가 없습니다/)
+  assert.match(got, /표지 검색어: 한 줄에 10자/); assert.match(got, /987/); assert.match(got, /큰 숫자가 없습니다/)
   assert.deepEqual(strange('12월 5일 3만 명', '2026.12.05 개막, 3만 명'), [])
   assert.equal(toCards({ ...c, pages: c.pages.slice(1) }), null)
   assert.equal(toCards({ ...c, caption: 3 })!.caption, '')
@@ -78,12 +78,12 @@ test('카드 글: 길이 · 줄 수 · 원고에 없는 숫자를 잡는다', ()
 test('캐러셀 9장: 다시 채워도 사진과 옮긴 모양은 남는다', () => {
   const d = trendDemo(), a = trendCarousel(d, '2026-12-30')
   assert.equal(a.pages.length, 9)
-  assert.equal(a.pages[0][2], d.cards.cover.title)
+  assert.deepEqual([a.pages[0][0], ...a.pages[0].slice(2, 6)], ['search', '미션 전시', '왜 차례로 열까?', '방 네 개를 순서대로 여는 전시장', '공간'])
   assert.deepEqual(homePhotoIds(a), [undefined, undefined, undefined])
   a.photos[a.pages[0][1]] = 'p0'; a.photos[a.pages[2][1]] = 'p2'; a.photos[a.pages[3][1]] = 'p3'
-  d.cards.cover.title = '새 **제목**'
+  d.cards.cover.title = '새 제목'
   const b = trendCarousel(d, '2026-12-30', a)
-  assert.equal(b.pages[0][2], '새 **제목**')
+  assert.equal(b.pages[0][2], '새 제목')
   assert.deepEqual(homePhotoIds(b), ['p0', 'p2', 'p3'])
   assert.deepEqual(b.photos, a.photos)
 })
