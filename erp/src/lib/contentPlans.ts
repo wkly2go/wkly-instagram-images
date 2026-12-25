@@ -12,6 +12,8 @@ export interface PlanDraft { title: string; kind: PlanKind; state: PlanState; du
 export interface ContentPlan extends PlanDraft { id: string }
 /** 제작실에서 만들던 캐러셀 가운데 아직 검수로 보내지 않은 것 */
 export interface StudioDraft { id: string; title: string; updated_at: string }
+/** 제작실 트렌드 나우 원고 */
+export interface TrendDraft { id: string; title: string; publish_on: string | null; studio_id: string | null; home_review_id: string | null }
 
 export interface MakeRow {
   key: string; title: string; kind: PlanKind; state: string; tone: 'outline' | 'yellow' | 'red' | 'green' | 'gray'
@@ -38,13 +40,16 @@ const kindOf = (r: Review): PlanKind => (isAdCreative(r) ? '광고 소재' : r.k
 const VIDEO_TONE: Partial<Record<VideoEditJob['status'], MakeRow['tone']>> = { 대기: 'outline', '편집 중': 'outline', '멘트 확인': 'yellow', 실패: 'red' }
 const REVIEW_TONE: Partial<Record<Review['status'], MakeRow['tone']>> = { '검수 대기': 'yellow', '수정 요청': 'red', 승인: 'green' }
 
-export function makeRows(x: { plans: ContentPlan[]; videos: VideoEditJob[]; interviews: SalesInterview[]; drafts: StudioDraft[]; reviews: Review[] }): MakeRow[] {
+export function makeRows(x: { plans: ContentPlan[]; videos: VideoEditJob[]; interviews: SalesInterview[]; drafts: StudioDraft[]; trends?: TrendDraft[]; reviews: Review[] }): MakeRow[] {
   const none = { due_on: null, due_time: null, due_sure: false, note: '', plan: null }
+  // 원고가 검수에 가기 전에는 원고 한 줄만. 이어진 캐러셀을 따로 보이면 같은 글이 두 줄이 됨
+  const trends = (x.trends ?? []).filter(t => !x.reviews.some(r => r.id === t.home_review_id && r.status !== '내림')), carried = new Set(trends.map(t => t.studio_id))
   const rows: MakeRow[] = [
     ...x.plans.filter(p => p.state !== '완료').map((p): MakeRow => ({ key: `plan:${p.id}`, title: p.title, kind: p.kind, state: p.state, tone: p.state === '확인 대기' ? 'yellow' : p.state === '보류' ? 'gray' : 'outline', due_on: p.due_on, due_time: p.due_time, due_sure: p.due_sure, note: p.note, link: p.link, plan: p })),
     ...x.videos.flatMap((v): MakeRow[] => (VIDEO_TONE[v.status] ? [{ ...none, key: `video:${v.id}`, title: v.title, kind: '릴스', state: v.status, tone: VIDEO_TONE[v.status]!, link: '/review?m=video' }] : [])),
     ...x.interviews.filter(i => i.stage === '자료 수령' || i.stage === '제작').map((i): MakeRow => ({ ...none, key: `interview:${i.id}`, title: i.brand, kind: '인터뷰', state: i.stage, tone: 'outline', due_on: i.upload_on, due_sure: !!i.upload_on, link: `/review?m=interview&iv=${i.id}` })),
-    ...x.drafts.map((d): MakeRow => ({ ...none, key: `studio:${d.id}`, title: d.title, kind: '캐러셀', state: '작성 중', tone: 'outline', link: `/review?edit=${d.id}` })),
+    ...trends.map((t): MakeRow => ({ ...none, key: `trend:${t.id}`, title: t.title || '제목 없는 트렌드 나우', kind: '홈페이지 글', state: '작성 중', tone: 'outline', due_on: t.publish_on, due_sure: !!t.publish_on, note: t.studio_id ? '캐러셀과 함께' : '', link: `/review?m=trend&trend=${t.id}` })),
+    ...x.drafts.filter(d => !carried.has(d.id)).map((d): MakeRow => ({ ...none, key: `studio:${d.id}`, title: d.title, kind: '캐러셀', state: '작성 중', tone: 'outline', link: `/review?edit=${d.id}` })),
     ...x.reviews.flatMap((r): MakeRow[] => (REVIEW_TONE[r.status] ? [{ ...none, key: `review:${r.id}`, title: r.title, kind: kindOf(r), state: statusLabel(r), tone: REVIEW_TONE[r.status]!, link: `/review?id=${r.id}` }] : [])),
   ]
   return rows

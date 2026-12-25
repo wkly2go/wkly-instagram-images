@@ -32,7 +32,7 @@ export function StudioTrash() {
       {error ? <p className="rv-sub">{error} <Button kind="outline" size="sm" onClick={reload}>다시 불러오기</Button></p>
         : !list.length ? <Empty>{loading ? '불러오는 중' : '드랍한 게시물이 없습니다.'}</Empty>
         : <>{posts.length > 0 && <ul>{posts.map(Row)}</ul>}
-          {rest.length > 0 && <><h2>지운 광고와 템플릿</h2><p className="rv-sub">저절로 삭제되지 않습니다.</p><ul>{rest.map(Row)}</ul></>}</>}
+          {rest.length > 0 && <><h2>지운 광고, 템플릿, 트렌드 글</h2><p className="rv-sub">저절로 삭제되지 않습니다.</p><ul>{rest.map(Row)}</ul></>}</>}
     </section>
   )
 }

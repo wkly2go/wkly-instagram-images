@@ -328,6 +328,8 @@ function trend(d: StudioDoc, n: number) {
   fade(0, 0, W, H, [[0, 'rgba(0,0,0,.5)'], [.14, 'rgba(0,0,0,.12)'], [.24, 'rgba(0,0,0,0)'], [.86, 'rgba(0,0,0,0)'], [.92, 'rgba(0,0,0,.8)'], [1, 'rgba(0,0,0,.92)']])
   save(() => { x.globalAlpha = cover ? .45 : 1; fade(32, 31, 1016, 1349, [[0, '#000'], [.19, '#000'], [.43, 'rgba(0,0,0,0)']]) })
   if (!cover) fade(32, 32, 1016, insight ? 330 : 508, [[0, 'rgba(0,0,0,.95)'], [.62, 'rgba(0,0,0,.78)'], [1, 'rgba(0,0,0,0)']])
+  // 큰 숫자를 적은 장은 숫자 뒤까지 그늘을 내림
+  if (kind === 'tall' && v[6]?.trim()) fade(32, 330, 1016, 450, [[0, 'rgba(0,0,0,.2)'], [.3, 'rgba(0,0,0,.6)'], [.75, 'rgba(0,0,0,.5)'], [1, 'rgba(0,0,0,0)']])
   const tall = cover ? 255 : insight ? 415 : 285, y = 1290 - tall
   glass(112, y, 856, tall)
   for (const [l, u, a, b] of [[0, 0, W, 32], [0, H - 32, W, 32], [0, 0, 32, H], [W - 32, 0, 32, H]]) box(l, u, a, b, YELLOW)
@@ -356,6 +358,8 @@ function trend(d: StudioDoc, n: number) {
     save(() => { x.shadowColor = 'rgba(0,0,0,.5)'; x.shadowBlur = 14; say(v[2], 112, 204, 856, { ...head(66, 84, 2), fit: 168 }) })
     box(112, 394, 856, 2, 'rgba(255,255,255,.55)')
     list(v[3], y + 39, 64); say(v[4], 156, y + 231, 780, grey)
+    if (v[6]?.trim()) say(v[6], 112, 440, 856, { size: 150, lh: 200, wt: 900, sp: -.03, col: YELLOW, hotCol: YELLOW, rows: 1 })
+    if (v[7]?.trim()) say(v[7], 112, 648, 856, { size: 28, lh: 40, wt: 700, sp: 0, col: PAPER, hotCol: YELLOW, rows: 1 })
   }
   say(cap, 112, 1322, 640, { size: 16, lh: 23, wt: 500, sp: 0, col: PAPER, rows: 1 })
   say(`${no(n + 1)} / ${no(total)}`, 768, 1320, 200, { size: 18, lh: 26, font: MONO, sp: 0, col: PAPER, align: 'right' })

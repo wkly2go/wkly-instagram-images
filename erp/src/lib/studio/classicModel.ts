@@ -44,7 +44,7 @@ export const KINDS: Record<ClassicKey, Record<string, Kind>> = {
   trend: {
     cover: { name: '표지', slots: ['표지 사진'], texts: [t(`제목 (강조 ${GOLD})`), t('제목 아래 글'), t('요점 (세 줄)', LONG), t('자료', { start: '자료 · 더위클리 트렌드 리포트' }), t('사진 설명', { start: '사진 · 더위클리' })] },
     wide: { name: '사진 세 장', slots: ['왼쪽 사진', '가운데 사진', '오른쪽 사진'], many: 3, texts: [t('제목 (두 줄까지)', LONG), t('내용 (세 줄)', LONG), t('자료'), t('사진 설명', { start: '사진 · 더위클리' })] },
-    tall: { name: '사례', slots: ['사진'], many: 8, texts: [t('제목 (두 줄까지)', LONG), t('내용 (세 줄)', LONG), t('팝업 이름과 기간'), t('사진 설명', { start: '사진 · 더위클리' })] },
+    tall: { name: '사례', slots: ['사진'], many: 8, texts: [t('제목 (두 줄까지)', LONG), t('내용 (세 줄)', LONG), t('팝업 이름과 기간'), t('사진 설명', { start: '사진 · 더위클리' }), t('큰 숫자 (예: 3만여 명)', FREE), t('큰 숫자 설명', FREE)] },
     insight: { name: '인사이트', slots: ['사진'], many: 2, texts: [t('제목', { start: 'WKLY Insight' }), t('작은 제목'), t('확인할 것 (세 줄)', LONG), t('자료', { start: '정리 · 더위클리' }), t('사진 설명', { start: '사진 · 더위클리' })] },
     end: { name: '마지막', slots: [], texts: [] },
   },
