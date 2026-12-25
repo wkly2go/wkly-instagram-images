@@ -34,7 +34,7 @@ export const cleanPlan = (p: PlanDraft): PlanDraft => ({ title: p.title.trim(), 
 
 /** 광고에 쓰는 이미지 묶음 (검수함에 '기타'로 들어온 것) */
 export const isAdCreative = (r: Pick<Review, 'kind' | 'title'>) => r.kind === '기타' && /광고/.test(r.title) && /소재/.test(r.title)
-const kindOf = (r: Review): PlanKind => (isAdCreative(r) ? '광고 소재' : r.kind === '릴스' ? '릴스' : r.kind === '피드' ? '캐러셀' : r.kind === '홈페이지' ? '홈페이지 글' : '기타')
+const kindOf = (r: Review): PlanKind => (isAdCreative(r) ? '광고 소재' : r.kind === '릴스' ? '릴스' : r.kind === '피드' ? '캐러셀' : r.kind === '홈페이지' ? '홈페이지 글' : r.kind === '뉴스레터' ? '뉴스레터' : '기타')
 const VIDEO_TONE: Partial<Record<VideoEditJob['status'], MakeRow['tone']>> = { 대기: 'outline', '편집 중': 'outline', '멘트 확인': 'yellow', 실패: 'red' }
 const REVIEW_TONE: Partial<Record<Review['status'], MakeRow['tone']>> = { '검수 대기': 'yellow', '수정 요청': 'red', 승인: 'green' }
 
