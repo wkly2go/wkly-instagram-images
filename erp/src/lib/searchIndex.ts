@@ -18,10 +18,13 @@ export interface IndexInfo {
 export const KIND: Record<IndexKind, string> = { page: '게시판', trend: '트렌드', interview: '인터뷰', popup: '팝업 일정', portfolio: '프로젝트', space: '공간', item: '팝업 아이템' }
 export const LANG: Record<string, string> = { ko: '한국어', en: '영어', ja: '일본어', 'zh-tw': '중국어 번체', 'zh-cn': '중국어 간체' }
 const BOARD: Record<string, string> = { '/': '홈', '/schedule': '팝업 일정', '/space': '공간', '/popup-portfolio': '프로젝트', '/POPUP-ITEMS': '팝업 아이템', '/interview': '인터뷰', '/trend': '트렌드', '/inquiry': '문의', '/ai-popup-search': 'AI 팝업 찾기', '/seongsu-popup-rental': '성수 팝업 대관', '/report': '리포트' }
+// 홈페이지 일정 화면의 분류 · 모음 이름. 새로 생기면 여기에 한 줄
+const AREA: Record<string, string> = { Emc7dtd6NT: '성수', '61nMJD1286': '여의도', '6021264317': '잠실', '0n5a7L6O21': '홍대', '3QaP77Ff0k': '용산', uLGV161559: '강남', '71Hp84056w': '도심', '7J8u4p382O': '페스티벌' }
+const TOPIC: Record<string, string> = { kpop: 'K-pop', character: '캐릭터', seongsu: '성수', hongdae: '홍대' }
 export function pageTitle(p: Pick<IndexPage, 'url' | 'title'>): string {
   if (p.title) return p.title
-  const u = new URL(p.url), name = BOARD[u.pathname] ?? u.pathname
-  return u.searchParams.has('category') ? `${name} 분류 화면` : `${name} 첫 화면`
+  const u = new URL(p.url), name = BOARD[u.pathname] ?? u.pathname, topic = u.searchParams.get('topic'), area = u.searchParams.get('category')
+  return topic ? `${TOPIC[topic] ?? topic} 팝업 모음` : area ? `${name} ${AREA[area] ?? area}` : `${name} 첫 화면`
 }
 
 const DAY = 86400_000
@@ -34,6 +37,18 @@ export function toAsk(pages: IndexPage[], engine: AskEngine, now = Date.now()): 
     ? p.google_state === 'waiting' && old(p.google_asked_at, 14)
     // 네이버에는 서버가 알린다. 알리지 못한 새 한국어 글만
     : p.lang === 'ko' && p.kind !== 'item' && !!p.published_at && !old(p.published_at, 7) && !p.naver_asked_at && !p.naver_sent_at).sort(byWorth)
+}
+/** 구글은 하루에 받아 주는 요청이 많지 않아 다섯 건씩만 권한다. 오늘 요청한 만큼 줄어든다 */
+export const DAILY = 5
+export function askToday(pages: IndexPage[], today: string, dayOf: (t: string) => string, now = Date.now()) {
+  const done = pages.filter(p => p.google_asked_at && dayOf(p.google_asked_at) === today).length
+  return { done, list: toAsk(pages, 'google', now).slice(0, Math.max(0, DAILY - done)) }
+}
+/** 이름이 같은 글(언어만 다른 글 · 사진마다 나뉜 팝업 아이템)을 한 줄로. 순서는 처음 나온 자리 */
+export function groupPages(pages: IndexPage[]): IndexPage[][] {
+  const m = new Map<string, IndexPage[]>()
+  for (const p of pages) { const k = `${p.kind} ${pageTitle(p)}`, g = m.get(k); if (g) g.push(p); else m.set(k, [p]) }
+  return [...m.values()]
 }
 export function indexCounts(pages: IndexPage[]) {
   const n = (f: (p: IndexPage) => unknown) => pages.filter(f).length
