@@ -1,5 +1,14 @@
 /* 영상 편집 요청 — 휴대폰에서도 한 손으로 쓸 수 있게 한 줄 흐름 */
-.ve { display: flex; flex-direction: column; gap: 14px; max-width: 760px; }
+.ve, .ve-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+/* 넓으면 두 칸 (폭은 lib/useWide 가 잼) · 오른쪽에 고른 영상과 성과, 채널 연결 */
+.ve.two { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: start; }
+.ve.two .ve-job-body { padding: 0; }
+.ve.two .ve-job.on { border-color: var(--ink-strong); }
+.ve.two .ve-job.on .ve-job-top { border-bottom: 0; }
+.ve.two .ve-job.on > .rv-out { padding-top: 0; }
+.ve-show { display: flex; flex-wrap: wrap; gap: 10px; }
+.ve.two .ve-show { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ve.two .ve-show .ve-video { width: 100%; }
 .ve-card { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
 .ve-worker { margin: 0; padding: 9px 12px; border-radius: 8px; font-size: var(--fs-body); border: 1px solid var(--v8-line); }
 .ve-worker.on { background: #f2f2f2; border-color: #dbdbdb; color: var(--tx-key); }

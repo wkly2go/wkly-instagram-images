@@ -1,0 +1,15 @@
+/* 최근 배포 성과 (제작 화면) — 옆으로 밀지 않고 칸 안에 맞춤 */
+.rr { container: rr / inline-size; padding: 16px; display: flex; flex-direction: column; gap: 8px; min-width: 0; color: var(--tx-body); }
+.rr table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+html .rr:is(#_, .rr) table { border: 0 !important; border-radius: 0 !important; background: none !important; }
+html .rr:is(#_, .rr) :is(th, td) { padding: 7px 0; border: 0; border-bottom: 1px solid var(--fx-stroke); background: none; vertical-align: top; }
+html .rr:is(#_, .rr) tbody tr:last-child td { border-bottom: 0; }
+html .rr:is(#_, .rr) :is(th, td):not(:first-child) { width: 82px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+html .rr:is(#_, .rr) th { text-align: left; font-weight: 400; color: var(--tx-sub); white-space: nowrap; }
+.rr td b { font-weight: 600; color: var(--tx-title); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.rr td:first-child .rr-sub { display: flex; flex-wrap: wrap; gap: 0 10px; }
+.rr-sub { margin: 0; color: var(--tx-sub); }
+.rr-sub > span { white-space: nowrap; }
+.rr a { color: var(--tx-title); }
+.rr-more { white-space: nowrap; }
+@container rr (max-width: 400px) { html .rr:is(#_, .rr) :is(th, td):not(:first-child) { width: 72px; } }
