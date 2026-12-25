@@ -76,6 +76,7 @@ export default function EstimateInternal({ lines, groups, filtered, groupLabel, 
                       <b>{l.item}</b>
                       {l.spec && <span>{l.spec}</span>}
                       {vendor && <span>업체 · {vendor}</span>}
+                      {m?.cost_date && <span>원가 기준일 · <time dateTime={m.cost_date}>{m.cost_date}</time></span>}
                       {l.note && <span>메모 · {l.note}</span>}
                     </td>
                     <td className="n" data-l="수량">{l.qty.toLocaleString('ko-KR')} {l.unit}</td>

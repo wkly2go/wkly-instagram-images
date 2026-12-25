@@ -40,7 +40,12 @@ export interface MarginLine {
   /** 이윤 ÷ 견적 금액 (0~1 · 모르거나 견적 금액이 0 이면 null) */
   rate: number | null
   vendor_id: string | null
+  /** 원가로 쓴 실행 단가의 기준일 (못 찾으면 null) */
+  cost_date: string | null
 }
+
+/** 품목마다 뽑힌 실행 단가 하나 */
+export interface PickedCost { cost_price: number; vendor_id: string | null; effective_date: string }
 
 export interface MarginTotals {
   /** 견적 줄 금액을 모두 더한 값 */
@@ -66,7 +71,7 @@ export const marginKey = (r: { trade_code: string; item: string; spec: string | 
  * 단가 탭 '협력사 단가 비교'와는 바탕이 다르다: 여기는 승인된 단가만 본다(승인 전 단가로 이윤을 내지 않음).
  * 0 원 · 음수 · 숫자가 아닌 단가는 '모름'으로 친다(원가 0 = 이윤율 100% 로 보이지 않게).
  */
-export function pickCosts(costs: MarginCostIn[]): Map<string, { cost_price: number; vendor_id: string | null }> {
+export function pickCosts(costs: MarginCostIn[]): Map<string, PickedCost> {
   const latest = new Map<string, Map<string, MarginCostIn>>()
   for (const c of costs) {
     if (!c.approved || !Number.isFinite(c.cost_price) || c.cost_price <= 0) continue
@@ -78,22 +83,22 @@ export function pickCosts(costs: MarginCostIn[]): Map<string, { cost_price: numb
     if (!prev || c.effective_date > prev.effective_date || (c.effective_date === prev.effective_date && c.cost_price < prev.cost_price)) byVendor.set(v, c)
     latest.set(key, byVendor)
   }
-  const out = new Map<string, { cost_price: number; vendor_id: string | null }>()
+  const out = new Map<string, PickedCost>()
   for (const [key, byVendor] of latest) {
     let low: MarginCostIn | null = null
     for (const c of byVendor.values()) if (!low || c.cost_price < low.cost_price) low = c
-    if (low) out.set(key, { cost_price: low.cost_price, vendor_id: low.vendor_id })
+    if (low) out.set(key, { cost_price: low.cost_price, vendor_id: low.vendor_id, effective_date: low.effective_date })
   }
   return out
 }
 
-export function lineMargin(line: MarginLineIn, cost: { cost_price: number; vendor_id: string | null } | undefined): MarginLine {
+export function lineMargin(line: MarginLineIn, cost: PickedCost | undefined): MarginLine {
   const revenue = line.amount != null ? line.amount : line.unit_price != null ? Math.round(line.qty * line.unit_price) : null
   const cost_price = cost ? cost.cost_price : null
   const total = cost_price != null ? Math.round(line.qty * cost_price) : null
   const margin = revenue != null && total != null ? revenue - total : null
   const rate = margin != null && revenue != null && revenue > 0 ? margin / revenue : null
-  return { id: line.id, revenue, cost_price, cost: total, margin, rate, vendor_id: cost ? cost.vendor_id : null }
+  return { id: line.id, revenue, cost_price, cost: total, margin, rate, vendor_id: cost ? cost.vendor_id : null, cost_date: cost ? cost.effective_date : null }
 }
 
 export function estimateMargins(lines: MarginLineIn[], costs: MarginCostIn[]): { lines: MarginLine[]; totals: MarginTotals } {
