@@ -1,4 +1,4 @@
-// 외부 연결 (DB 20261225100000_connect_hub · 서버 함수 connect) — 클로드의 커넥터처럼 주소 하나로 그 사이트의 로그인 창을 열어 연결
+// 외부 연결 (DB 20261225110000_connect_hub · 서버 함수 connect) — 클로드의 커넥터처럼 주소 하나로 그 사이트의 로그인 창을 열어 연결
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ApiError } from './api'
 
