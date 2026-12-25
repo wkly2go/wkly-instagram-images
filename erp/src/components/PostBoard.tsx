@@ -64,13 +64,12 @@ export function PostBoard() {
       <Improvements reports={reports.data} />
       <section className="pb-posts" aria-label="게시물">
       <div className="pb-tools">
-        <h2 className="pb-h">게시물</h2>
+        <h2 className="pb-h">게시물 <span className="pb-sub">{shown.length}건</span></h2>
         <input type="search" value={text} placeholder="찾기" aria-label="게시물 찾기" onChange={e => { setText(e.target.value); reset() }} />
         <select aria-label="카테고리" value={picked.length ? cat! : ''} onChange={e => { setCat((e.target.value || null) as PostCat | null); reset() }}><option value="">모든 카테고리</option>{groups.map(g => <option key={g.cat} value={g.cat}>{g.cat} {g.rows.length}건</option>)}</select>
         <select aria-label="올린 기간" value={days ?? ''} onChange={e => { setDays(Number(e.target.value) || null); reset() }}><option value="7">최근 7일</option><option value="30">최근 30일</option><option value="">전체 기간</option></select>
         <select aria-label="매체" value={media ?? ''} onChange={e => { const m = (e.target.value || null) as PostMedia | null; setMedia(m); if (!m) setSort('new'); reset() }}><option value="">모든 매체</option>{MEDIA.map(m => <option key={m} value={m}>{MEDIA_NAME[m]}</option>)}</select>
         {media && <select aria-label="순서" value={sort} onChange={e => setSort(e.target.value as 'new' | 'views')}><option value="new">최근 순</option><option value="views">조회 많은 순</option></select>}
-        <span className="pb-sub">{shown.length}건</span>
       </div>
       {reviews.error && <p className="pb-sub" role="alert">배포 기록을 불러오지 못했습니다. {friendlyError(reviews.error)} <Button kind="outline" size="sm" onClick={reviews.reload}>다시 불러오기</Button></p>}
       {perf.error && !perf.loading && <p className="pb-sub" role="alert">조회 숫자를 불러오지 못해 올린 목록만 보입니다. <Button kind="outline" size="sm" onClick={perf.reload}>다시 불러오기</Button></p>}
@@ -84,7 +83,7 @@ export function PostBoard() {
               {g.rows.length > n && <button type="button" className="pb-rest" onClick={() => setMore({ ...more, [g.cat]: (more[g.cat] ?? 0) + PAGE })}>{g.cat} {g.rows.length - n}건 더 보기</button>}
             </section>) })}
         </div>
-        <p className="pb-sub">숫자는 조회이고, 매체마다 세는 방법이 달라 서로 더하지 않습니다.</p>
+        <p className="pb-sub">숫자는 조회이고, 묶음 이름 줄은 매체마다의 합입니다. 매체끼리는 세는 방법이 달라 더하지 않습니다.</p>
       </>}
       </section>
       <Insights traffic={traffic.data} trafficError={!!traffic.error && !traffic.loading} ads={ads.data} />
@@ -125,7 +124,7 @@ const Rows = ({ lines }: { lines: TrafficLine[] }) => <>{lines.map(l => <tr key=
 /** 묶음 이름 · 건수 · 매체마다 조회 합 (같은 매체끼리만 더함) */
 function GroupHead({ cat, rows }: { cat: PostCat; rows: BoardRow[] }) {
   const posts = rows.flatMap(r => r.posts)
-  return <div className="pb-row pb-cat" role="row"><h3 role="rowheader">{cat} <span className="pb-sub">{rows.length}건</span></h3>{MEDIA.map(m => { const v = mediaViews({ posts }, m).views; return <span key={m} role="cell" className={v == null ? 'none' : undefined}>{v != null && <><span className="pb-m">{MEDIA_NAME[m]}</span><span>합 {num(v)}</span></>}</span> })}</div>
+  return <div className="pb-row pb-cat" role="row"><h3 role="rowheader">{cat} <span className="pb-sub">{rows.length}건</span></h3>{MEDIA.map(m => { const v = mediaViews({ posts }, m).views; return <span key={m} role="cell" className={v == null ? 'none' : undefined}>{v != null && <><span className="pb-m">{MEDIA_NAME[m]} 합</span><span>{num(v)}</span></>}</span> })}</div>
 }
 
 function Row({ row, title, open, onOpen }: { row: BoardRow; title: string; open: boolean; onOpen: () => void }) {

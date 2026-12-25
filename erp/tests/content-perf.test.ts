@@ -85,3 +85,8 @@ test('조회가 비었을 때: 갓 올린 글은 집계 전, 그 뒤로도 비�
   const now = Date.parse('2026-12-25T03:00:00Z')
   assert.equal(noViews('2026-12-25T00:10:00Z', now), '집계 전'); assert.equal(noViews('2026-12-24T13:36:00Z', now), '확인 안 됨'); assert.equal(noViews(null, now), '확인 안 됨')
 })
+test('휴대폰용 매체 줄 모양은 한 화면(.one)에서 켜지지 않음 (표 칸과 섞이면 이름과 숫자가 겹침)', () => {
+  const css = readFileSync(new URL('../src/components/PostBoard.css', import.meta.url), 'utf8')
+  const block = css.split('@container posts (max-width: 600px) {')[1].split('\n}')[0].trim().split('\n')
+  assert.ok(block.length > 5); for (const line of block) assert.match(line.trim(), /^\.pb:not\(\.one\) /)
+})
