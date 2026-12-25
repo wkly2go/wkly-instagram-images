@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { bingInfo, bingLeft, bingSend, each, EngineError, googleSitemaps, inspect, naverSend, readGoogle } from '../supabase/functions/search-index/engines.ts'
-import { bingSay, indexCounts, pageTitle, toAsk, type IndexPage } from '../src/lib/searchIndex.ts'
+import { askToday, bingSay, groupPages, indexCounts, pageTitle, toAsk, type IndexPage } from '../src/lib/searchIndex.ts'
 
 const U = 'https://www.thewklyn.com/trend/?bmode=view&idx=1', NOW = '2026-12-25T00:00:00.000Z'
 const reply = (body: unknown, status = 200) => (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch
@@ -62,4 +62,18 @@ test('확인 전은 어느 쪽에도 세지 않는다', () => {
   assert.deepEqual([n.all, n.checked, n.indexed, n.waiting, n.bingSent], [2, 1, 1, 0, 1])
   assert.equal(bingSay(page({})), '확인 전')
   assert.equal(pageTitle({ url: 'https://www.thewklyn.com/schedule?ln=en', title: null }), '팝업 일정 첫 화면')
+})
+test('모음과 분류 화면은 제 이름으로 부른다', () => {
+  const t = (q: string) => pageTitle({ url: `https://www.thewklyn.com/schedule?${q}`, title: null })
+  assert.deepEqual([t('ln=ja&topic=kpop'), t('category=Emc7dtd6NT'), t('ln=en&topic=new')], ['K-pop 팝업 모음', '팝업 일정 성수', 'new 팝업 모음'])
+})
+test('구글은 하루 다섯 건까지만 권하고, 오늘 요청한 만큼 줄인다', () => {
+  const now = Date.parse('2026-12-25T03:00:00Z'), day = (t: string) => t.slice(0, 10)
+  const wait = Array.from({ length: 9 }, (_, i) => page({ url: `w${i}`, google_state: 'waiting' })), asked = (n: number) => Array.from({ length: n }, (_, i) => page({ url: `a${i}`, google_state: 'waiting', google_asked_at: NOW }))
+  const n = (k: number) => { const r = askToday([...wait, ...asked(k)], '2026-12-25', day, now); return [r.done, r.list.length] }
+  assert.deepEqual([n(0), n(2), n(7)], [[0, 5], [2, 3], [7, 0]])
+})
+test('이름과 게시판이 같은 글만 한 줄로 묶는다', () => {
+  const g = groupPages([page({ url: 'a' }), page({ url: 'b', title: 'x' }), page({ url: 'c', lang: 'en' }), page({ url: 'd', kind: 'item' })])
+  assert.deepEqual(g.map(x => x.map(p => p.url)), [['a', 'c'], ['b'], ['d']])
 })
