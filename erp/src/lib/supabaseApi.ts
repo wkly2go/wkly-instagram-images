@@ -31,6 +31,7 @@ import { createSupabaseTrashApi } from './studio/trashApi'
 import { createSupabaseTemplateApi } from './studio/templateApi'
 import { createSupabaseInterviewArticleApi } from './studio/interviewArticleApi'
 import { createSupabaseLetterApi } from './studio/letterApi'
+import { createSupabaseTrendApi } from './studio/trendApi'
 import { createSupabaseBoardApi } from './boardApi'
 import { createSupabaseFigmaApi } from './figmaApi'
 import { createSupabaseNaverMailApi } from './naverMailApi'
@@ -284,6 +285,7 @@ export function createSupabaseApi(url: string, key: string): Api {
     ...createSupabaseTemplateApi(sb),
     ...createSupabaseInterviewArticleApi(sb),
     ...createSupabaseLetterApi(sb),
+    ...createSupabaseTrendApi(sb),
     ...createSupabaseBoardApi(sb),
     ...createSupabaseFigmaApi(sb),
     ...createSupabaseNaverMailApi(sb),

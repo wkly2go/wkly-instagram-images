@@ -46,7 +46,7 @@ const NONE: Pictures = {}
 function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Review[]; onReload: () => void }) {
   const { api, me, bump, toast } = useApp()
   const { run, busy } = useAction()
-  const { navigate } = useRouter()
+  const { navigate, query } = useRouter()
   const [doc, setDocState] = useState(start.doc)
   const [title, setTitleState] = useState(start.title)
   const [saved, setSaved] = useState<Saved>('저장됨')
@@ -55,7 +55,7 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
   const [pics, setPics] = useState<Pictures>(NONE)
   const [work, setWork] = useState<string | null>(null)
   const [holes, setHoles] = useState<ReturnType<typeof missing>>([])
-  const key = start.series, reel = isReel(key), count = pageCount(key, doc), ready = usable(doc), back = doc.classic ? CARRY : CARDS
+  const key = start.series, reel = isReel(key), count = pageCount(key, doc), ready = usable(doc), from = query.get('trend'), back = from ? `/review?m=trend&trend=${from}` : doc.classic ? CARRY : CARDS
   const [pin, setPin] = useState(0)
   const [placing, setPlacing] = useState(() => !!start.doc.classic && key === 'tour' && pinsOf(start.doc).some(p => !p.at))
   // ── 직접 편집: 고른 요소
@@ -343,7 +343,7 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
   </>
   const head = (wide?: ReactNode) => (
     <header className="st-ehead">
-      <button type="button" className="icon-btn" aria-label="목록으로" onClick={() => navigate(start.week === weekOf() ? back : `${back}&week=${start.week}`)}><ArrowLeft size={18} /></button>
+      <button type="button" className="icon-btn" aria-label="목록으로" onClick={() => navigate(from || start.week === weekOf() ? back : `${back}&week=${start.week}`)}><ArrowLeft size={18} /></button>
       <input className="input st-title" value={title} maxLength={80} aria-label="제목" onChange={e => setTitle(e.target.value)} />
       <Badge tone={state.tone}>{state.text}</Badge>
       <span className="rv-sub st-saved" role="status">{work ?? (saved === '겹침' ? '저장 멈춤' : saved === '실패' ? '저장하지 못함' : saved)}</span>

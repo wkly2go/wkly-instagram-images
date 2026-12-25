@@ -21,7 +21,7 @@ export function createSupabaseTrashApi(sb: SupabaseClient): TrashApi {
 /** 체험 모드: 메모리에서만. 지운 쪽이 되돌리는 방법을 함께 맡김 */
 const demo: (TrashItem & { back: () => void })[] = []
 export const demoTrash = (kind: TrashKind, id: string, title: string, back: () => void, at = new Date().toISOString(), by: string | null = 'me') => {
-  demo.unshift({ kind, id, title, removed_at: at, removed_by: by, can: true, drop_at: kind === 'ad' || kind === 'template' ? null : new Date(Date.parse(at) + DROP_DAYS * 86_400_000).toISOString(), back })
+  demo.unshift({ kind, id, title, removed_at: at, removed_by: by, can: true, drop_at: kind === 'ad' || kind === 'template' || kind === 'trend' ? null : new Date(Date.parse(at) + DROP_DAYS * 86_400_000).toISOString(), back })
 }
 export function createDemoTrashApi(): TrashApi {
   return {

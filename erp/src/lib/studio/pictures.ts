@@ -46,6 +46,24 @@ export async function addPicture(api: StudioApi, item: string, file: File): Prom
 }
 
 const toJpg = (c: HTMLCanvasElement, q: number, type = 'image/jpeg') => new Promise<Blob>((ok, no) => c.toBlob(b => (b ? ok(b) : no(new Error('그림을 만들지 못했습니다.'))), type, q))
+/** 홈페이지에 넣을 16:9 사진. 세로 사진은 자르지 않고 같은 사진을 흐리게 깐 바탕 가운데에 둠 (캔버스 filter 는 사파리가 못 써서 아주 작게 줄였다가 키움) */
+export async function widePhoto(photo: Blob, name: string): Promise<File> {
+  const img = await createImageBitmap(photo), W = 1440, H = 810
+  const c = document.createElement('canvas'), x = c.getContext('2d')!
+  c.width = W; c.height = H
+  x.imageSmoothingQuality = 'high'
+  const fit = (g: CanvasRenderingContext2D, w: number, h: number, k: number) => g.drawImage(img, (w - img.width * k) / 2, (h - img.height * k) / 2, img.width * k, img.height * k)
+  if (img.width / img.height >= 1.2) fit(x, W, H, Math.max(W / img.width, H / img.height))
+  else {
+    const s = document.createElement('canvas'); s.width = 24; s.height = 14
+    fit(s.getContext('2d')!, 24, 14, Math.max(24 / img.width, 14 / img.height))
+    x.drawImage(s, 0.5, 0.5, 23, 13, 0, 0, W, H)
+    fit(x, W, H, Math.min(W / img.width, H / img.height))
+  }
+  img.close()
+  return new File([await toJpg(c, 0.92)], name, { type: 'image/jpeg' })
+}
+
 /** 그리기 전에 글꼴과 그림 받기 */
 export const loadArt = (doc: StudioDoc): Promise<unknown> => (doc.classic ? Promise.all([loadClassic(), loadFonts(fontsIn(doc))]) : loadStudio())
 export function paint(key: SeriesKey, doc: StudioDoc, pics: Pictures, n: number, preview: boolean, skip?: string): HTMLCanvasElement {

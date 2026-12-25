@@ -43,8 +43,10 @@ export const KINDS: Record<ClassicKey, Record<string, Kind>> = {
   },
   trend: {
     cover: { name: '표지', slots: ['표지 사진'], texts: [t(`제목 (강조 ${GOLD})`), t('제목 아래 글'), t('요점 (세 줄)', LONG), t('자료', { start: '자료 · 더위클리 트렌드 리포트' }), t('사진 설명', { start: '사진 · 더위클리' })] },
+    // 검색창 표지 (2026-12-25 대표 '트랜드나우 새로운 커버를 적용해서'). 새로 만드는 것은 모두 이 표지, 위의 cover 는 예전에 만든 것을 열 때만
+    search: { name: '표지', slots: ['표지 사진'], texts: [t('검색어 (열 자 안팎)'), t('질문 한 줄'), t('아래 한 줄'), t('갈래', { start: '공간' }), t('사진 설명', { start: '사진 · 더위클리' })] },
     wide: { name: '사진 세 장', slots: ['왼쪽 사진', '가운데 사진', '오른쪽 사진'], many: 3, texts: [t('제목 (두 줄까지)', LONG), t('내용 (세 줄)', LONG), t('자료'), t('사진 설명', { start: '사진 · 더위클리' })] },
-    tall: { name: '사례', slots: ['사진'], many: 8, texts: [t('제목 (두 줄까지)', LONG), t('내용 (세 줄)', LONG), t('팝업 이름과 기간'), t('사진 설명', { start: '사진 · 더위클리' })] },
+    tall: { name: '사례', slots: ['사진'], many: 8, texts: [t('제목 (두 줄까지)', LONG), t('내용 (세 줄)', LONG), t('팝업 이름과 기간'), t('사진 설명', { start: '사진 · 더위클리' }), t('큰 숫자 (예: 3만여 명)', FREE), t('큰 숫자 설명', FREE)] },
     insight: { name: '인사이트', slots: ['사진'], many: 2, texts: [t('제목', { start: 'WKLY Insight' }), t('작은 제목'), t('확인할 것 (세 줄)', LONG), t('자료', { start: '정리 · 더위클리' }), t('사진 설명', { start: '사진 · 더위클리' })] },
     end: { name: '마지막', slots: [], texts: [] },
   },
@@ -63,7 +65,7 @@ const START: Record<ClassicKey, string[]> = {
   interview: ['cover', 'photo', 'photo', 'photo', 'photo', 'qa', 'qa', 'qa', 'end'],
   venue: ['cover', 'size', 'two', 'plan', 'use', 'four', 'keys', 'brands', 'save', 'end'],
   tour: ['map', 'popup', 'popup', 'popup', 'popup', 'popup', 'end'],
-  trend: ['cover', 'wide', 'tall', 'tall', 'tall', 'insight', 'tall', 'end'],
+  trend: ['search', 'wide', 'tall', 'tall', 'tall', 'insight', 'tall', 'end'],
   free: ['page'],
 }
 export const classicPages = (key: ClassicKey) => START[key].length
@@ -88,10 +90,10 @@ export const STARTERS: { id: string; series: ClassicKey; name: string; kinds?: s
   { id: 'tour-crowd', series: 'tour', name: '혼잡도와 7곳', kinds: ['map', 'crowd', ...reps('popup', 7), 'end'] },
   { id: 'venue', series: 'venue', name: '공간 대관 기본' },
   { id: 'trend', series: 'trend', name: '트렌드 기본' },
-  { id: 'trend-short', series: 'trend', name: '트렌드 짧게', kinds: ['cover', 'wide', ...reps('tall', 2), 'insight', 'end'] },
+  { id: 'trend-short', series: 'trend', name: '트렌드 짧게', kinds: ['search', 'wide', ...reps('tall', 2), 'insight', 'end'] },
   { id: 'free', series: 'free', name: '빈 화면 피드' },
   { id: 'free-story', series: 'free', name: '빈 화면 스토리', size: 'story' },
-  { id: 'trend-cases', series: 'trend', name: '트렌드 사례 모음', kinds: ['cover', ...reps('tall', 6), 'insight', 'end'] },
+  { id: 'trend-cases', series: 'trend', name: '트렌드 사례 모음', kinds: ['search', ...reps('tall', 6), 'insight', 'end'] },
 ]
 export function starterDoc(s: (typeof STARTERS)[number], today: string): StudioDoc {
   const doc = classicDoc(s.series, today, s.kinds)
