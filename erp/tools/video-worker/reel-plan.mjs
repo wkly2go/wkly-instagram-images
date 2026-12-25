@@ -256,8 +256,8 @@ export function cleanCovers(raw, clips, first, title) {
   add('lens', raw?.lens, at(raw?.lens))
   add('band', raw?.band, at(raw?.band))
   const item = cleanCover({ ...raw?.item, photo: undefined }, title, clips, photos[0])
-  // 고르지 않으면 맨 앞의 What's · ROUTE (2026-12-24 대표 '이게 커버' → '첨부 이미지처럼 · 하단은 루트로'). 글은 이름 · 한 줄 문구 · 브랜드
-  if (item.name) out.unshift({ style: 'item', ...item, tags: [], lines: item.lines.slice(0, 2), photo: photos[0] })
+  // 고르지 않으면 맨 앞의 What's · ROUTE (2026-12-24 대표 '이게 커버' → '첨부 이미지처럼 · 하단은 루트로'). 글은 브랜드명 · 슬로건 한 줄
+  if (item.name) out.unshift({ style: 'item', ...item, tags: [], lines: item.lines.slice(0, 1), photo: photos[0] })
   return { photos, covers: out }
 }
 

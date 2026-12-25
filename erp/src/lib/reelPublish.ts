@@ -9,6 +9,8 @@ export const SERVICES: Service[] = ['instagram', 'youtube', 'tiktok']
 export const SERVICE_NAME: Record<Service, string> = { instagram: '인스타그램', youtube: '유튜브 쇼츠', tiktok: '틱톡' }
 /** 한 번에 보낼 수 있는 파일 크기 (Buffer) */
 export const PUBLISH_MAX = 100 * 1024 * 1024
+/** 피드 사진 한 장의 크기 (인스타그램) */
+export const IMAGE_MAX = 8 * 1024 * 1024
 /** 해시태그 수: 유튜브는 3개까지, 나머지는 5개까지 */
 const TAGS: Record<Service, number> = { instagram: 5, youtube: 3, tiktok: 5 }
 const LIMIT: Record<Service, number> = { instagram: 2200, youtube: 5000, tiktok: 2200 }
@@ -35,6 +37,12 @@ export function publishProblem(caption: string, title: string, services: Service
     if (/[<>]/.test(title + caption)) return '유튜브 글에는 < 와 > 를 쓸 수 없습니다.'
   }
   return null
+}
+
+/** '배포하기'로 올릴 수 있는 채널. 영상 하나짜리 릴스는 세 채널, 사진 1~20장 피드는 인스타그램 (서버 reel_publish_begin 과 같은 규칙) */
+export function publishTo(kind: string, files: { mime: string }[]): Service[] {
+  if (kind === '릴스') return files.length === 1 && files[0].mime === 'video/mp4' ? SERVICES : []
+  return kind === '피드' && files.length > 0 && files.length <= 20 && files.every(f => f.mime === 'image/jpeg' || f.mime === 'image/png') ? ['instagram'] : []
 }
 
 interface PlanLike {

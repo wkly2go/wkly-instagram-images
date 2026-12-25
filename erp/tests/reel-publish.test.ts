@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { bodyFor, busyPost, draftPost, laterSlots, lastPosts, publishProblem, slotText, type ReelPost } from '../src/lib/reelPublish.ts'
+import { bodyFor, busyPost, draftPost, laterSlots, lastPosts, publishProblem, publishTo, slotText, type ReelPost } from '../src/lib/reelPublish.ts'
 
 test('채널마다 해시태그 수를 맞추고 글은 그대로 둔다', () => {
   const caption = '첫 줄\n둘째 줄 #하나\n\n#둘 #셋 #넷 #둘 #다섯 #여섯'
@@ -35,4 +35,13 @@ test('게시 글은 확인한 멘트와 이름만으로 만든다', () => {
   assert.match(d.caption, /볼거리: 비디오 월/)
   assert.equal(d.title, '이게 전부 조명? | 시험 팝업')
   assert.equal(draftPost(null, '이름').title, '이름')
+})
+test('영상 하나짜리 릴스는 세 채널, 사진 피드는 인스타그램에만', () => {
+  const v = { mime: 'video/mp4' }, j = { mime: 'image/jpeg' }, p = { mime: 'image/png' }
+  assert.deepEqual(publishTo('릴스', [v]), ['instagram', 'youtube', 'tiktok'])
+  assert.deepEqual(publishTo('릴스', [v, v]), [])
+  assert.deepEqual(publishTo('피드', [j, p]), ['instagram'])
+  for (const files of [[], [j, v], [{ mime: 'image/webp' }], Array(21).fill(j)]) assert.deepEqual(publishTo('피드', files), [])
+  assert.deepEqual(publishTo('스토리', [j]), [])
+  assert.deepEqual(publishTo('홈페이지', [j]), [])
 })

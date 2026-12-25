@@ -143,30 +143,30 @@ export function drawCover(x: Ctx, plan: ReelPlan, photos: (CanvasImageSource | n
   for (const [y, v] of two ? [] : [[540, 0], [660, .13], [720, .25], [840, .41], [960, .53], [1080, .65], [1200, .76], [1380, .92], [1560, 1]]) g.addColorStop(y / 3840, `rgba(0,0,0,${1 - v})`)
   if (!two) { x.fillStyle = g; x.fillRect(0, 0, W, H) }
   x.save(); x.scale(0.5, 0.5)
-  // 로고와 흰 글 뒤만 옅게 어둡게 (cover.py VEIL)
-  if (two) for (const [l, t, r, b] of [[1230, 965, 1880, 1155], [870, 640, 1290, 775]]) { x.save(); x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowBlur = 144 * x.getTransform().a; x.shadowOffsetX = 9000; x.fillStyle = BLACK; x.fillRect(l - 9000 / x.getTransform().a, t, r - l, b - t); x.restore() }
+  // 로고 뒤만 옅게 어둡게 (cover.py VEIL)
+  if (two) { x.save(); x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowBlur = 144 * x.getTransform().a; x.shadowOffsetX = 9000; x.fillStyle = BLACK; x.fillRect(870 - 9000 / x.getTransform().a, 640, 420, 135); x.restore() }
   const box = (l: number, t: number, r: number, b: number, line: number) => { x.fillStyle = BLACK; x.fillRect(l, t, r - l, b - t); x.fillStyle = WHITE; x.fillRect(l + line, t + line, r - l - 2 * line, b - t - 2 * line) }
   const tight = (text: string, size: number, font: string) => { x.font = font; x.letterSpacing = `${-size * 0.03}px`; const w = x.measureText(text).width + size * 0.03; return w }
   x.fillStyle = WHITE; mark(x, 884, 644, 392)
   box(164, 904, 1214, 1264, 14); box(126, 870, 1176, 1230, 14)
-  const f = fit(x, c.name, TITLE, 216, 1190, 72), wide = tight(c.name, f.size, `${f.size}px ${TITLE}`), right = Math.max(1400, Math.min(2008, Math.round(674 + 84 + wide + 116)))
-  box(712, 1210, right + 38, 1558, 14); box(674, 1176, right, 1524, 14)
-  x.fillStyle = WHITE; x.fillRect(674, 1176, 488, 40); x.fillRect(688, 1216, 474, 14)
-  x.fillStyle = BLACK; tight(c.name, f.size, `${f.size}px ${TITLE}`); write(x, c.name, 750, 1350)
   if (two) {
-    const list = c.lines.filter(l => l.trim()).slice(0, 2), wide = (s: number) => Math.max(0, ...list.map(l => tight(l, s, `700 ${s}px ${PLAIN}`)))
-    let size = 62
-    while (size > 40 && wide(size) > 780) size -= 2
-    wide(size)
-    // 밝은 사진에서도 읽히게 얇은 먹색 테를 두른다 (write 와 같은 자리)
-    x.strokeStyle = '#1c1c20'; x.lineWidth = 14; x.lineJoin = 'round'
-    list.forEach((l, i) => { const m = x.measureText(l); x.strokeText(l, 1252, 1030 + 87 * i + (m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2) })
-    x.fillStyle = WHITE; list.forEach((l, i) => write(x, l, 1252, 1030 + 87 * i))
+    // 두 칸은 늘 같은 크기 · 같은 자리(아래 칸은 화면 오른쪽 끝)이고, 글이 칸에 맞춰 작아져 가운데에 (cover.py names · PLATE)
+    const name = c.name.trim(), slogan = c.lines.find(l => l.trim())?.trim() ?? '', left = 2160 - 1050, mid = left + 525
+    const sized = (s: string, size: number, low: number, font: (n: number) => string) => { while (size > low && tight(s, size, font(size)) > 930) size -= 2; return { s, font: font(size), size, w: s ? tight(s, size, font(size)) : 0 } }
+    const big = sized(name, slogan ? 196 : 216, 72, n => `${n}px ${TITLE}`), small = sized(slogan, 96, 48, n => `700 ${n}px ${PLAIN}`)
+    box(left + 38, 1210, 2198, 1570, 14); box(left, 1176, 2160, 1536, 14)
+    x.fillStyle = WHITE; x.fillRect(left, 1176, 1162 - left, 40)
+    x.fillStyle = BLACK
+    for (const [t, y] of [[big, slogan ? 1312 : 1356], [small, 1454]] as const) if (t.s) { tight(t.s, t.size, t.font); write(x, t.s, mid - t.w / 2, y) }
     x.letterSpacing = '0px'
     x.drawImage(art.cover, 0, 0, art.cover.width, art.cover.height * 1300 / 1910, 100, 880, 1980, 1300)
     drawRoute(x); x.restore()
     return
   }
+  const f = fit(x, c.name, TITLE, 216, 1190, 72), wide = tight(c.name, f.size, `${f.size}px ${TITLE}`), right = Math.max(1400, Math.min(2008, Math.round(674 + 84 + wide + 116)))
+  box(712, 1210, right + 38, 1558, 14); box(674, 1176, right, 1524, 14)
+  x.fillStyle = WHITE; x.fillRect(674, 1176, 488, 40); x.fillRect(688, 1216, 474, 14)
+  x.fillStyle = BLACK; tight(c.name, f.size, `${f.size}px ${TITLE}`); write(x, c.name, 750, 1350)
   let left = 1252
   for (const col of [c.tags.slice(0, 3), c.tags.slice(3, 6)]) {
     let most = 0

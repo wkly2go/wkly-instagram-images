@@ -5,12 +5,13 @@
 //  - refresh : 올리는 중인 것의 결과와 게시물 주소를 받아 적음
 //  - connect : 관리자가 유튜브 채널을 연결 (구글 로그인 코드 → 갱신 토큰을 금고에)
 //  - order   : 대표가 채팅에서 승인한 것 (DB private.reel_order 만 번호를 만든다 · 한 번만 시작 · 두 번째부터는 결과만 받아 적음)
+//  릴스(영상 하나)는 세 채널, 피드(사진 1~20장)는 인스타그램 게시물 하나로
 //  인스타그램 · 틱톡은 Buffer, 유튜브는 연결했으면 바로(youtube.ts) 올리고 아니면 Buffer 로 올린다
 //  자동 게시는 없다. 하루 한도를 넘은 채널만 확인 창에 보여 준 날짜로 예약한다(무료 요금제는 유튜브 하루 한 편).
 //  드라이브 원본은 읽기만 한다. 열쇠는 금고 BUFFER_API_KEY 에만 있고 기록 · 답에 넣지 않는다
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
 import { apiOff, myChannel, processed, setCover, shortUrl, TRAVEL, uploadShort, YOUTUBE_SCOPE, YoutubeError, YoutubeUnsure } from './youtube.ts'
-import { bodyFor, draftPost, laterSlots, PUBLISH_MAX, publishProblem, SERVICE_NAME, SERVICES, type Channel, type Service } from '../../../src/lib/reelPublish.ts'
+import { bodyFor, draftPost, IMAGE_MAX, laterSlots, PUBLISH_MAX, publishProblem, SERVICE_NAME, SERVICES, type Channel, type Service } from '../../../src/lib/reelPublish.ts'
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -157,8 +158,8 @@ async function upload(k: string, org: string, name: string, file: Blob): Promise
   })
   const b = await r.json().catch(() => ({})) as { id?: string; status?: string }
   if (r.status === 401 || r.status === 403) throw new UserError('채널 열쇠에 파일 올리기 권한(assets:write)이 없습니다. 권한을 넣어 새로 만든 열쇠를 등록해 주세요.')
-  if (!r.ok || !b.id) throw new UserError(`영상을 Buffer 로 보내지 못했습니다 (${r.status}).`)
-  if (b.status === 'failed') throw new UserError('Buffer 가 이 영상을 읽지 못했습니다.')
+  if (!r.ok || !b.id) throw new UserError(`파일을 Buffer 로 보내지 못했습니다 (${r.status}).`)
+  if (b.status === 'failed') throw new UserError('Buffer 가 이 파일을 읽지 못했습니다.')
   return b.id
 }
 /** 커버는 영상 맨 앞에 들어 있어 첫 장면을 표지로 쓴다. AI 목소리라 AI 표시를 켠다 */
@@ -170,6 +171,9 @@ function input(s: Service, channelId: string, at: string | undefined, asset: str
   }[s]
   return { channelId, text, schedulingType: 'automatic', ...(at ? { mode: 'customScheduled', dueAt: at } : { mode: 'shareNow' }), assets: [{ video: { id: asset, ...(s === 'youtube' ? {} : { metadata: { thumbnailOffset: 0 } }) } }], metadata }
 }
+/** 피드: 사진을 순서대로 한 게시물로 */
+const feedInput = (channelId: string, at: string | undefined, assets: string[], text: string) =>
+  ({ channelId, text, schedulingType: 'automatic', ...(at ? { mode: 'customScheduled', dueAt: at } : { mode: 'shareNow' }), assets: assets.map(id => ({ image: { id } })), metadata: { instagram: { type: 'post', shouldShareToFeed: true } } })
 const mark = (id: string, status: string, more: { buffer?: string; url?: string | null; error?: string } = {}) =>
   rpc('reel_publish_mark', { p_post: id, p_status: status, p_buffer: more.buffer ?? null, p_url: more.url ?? null, p_error: more.error ?? null })
 
@@ -188,21 +192,26 @@ async function follow(all: Row[]): Promise<boolean> {
     if (p?.status === 'sent' && p.externalLink) await mark(r.id, '올림', { url: p.externalLink })
     // 주소는 조금 늦게 나오기도 한다. 10분이 지나도 없으면 주소 없이 적는다
     else if (p?.status === 'sent' && Date.now() - Date.parse(r.updated_at) > 10 * 60_000) await mark(r.id, '올림')
-    else if (p?.status === 'error') await mark(r.id, '실패', { error: p.error?.message || '채널이 영상을 받지 않았습니다.' })
+    else if (p?.status === 'error') await mark(r.id, '실패', { error: p.error?.message || '채널이 게시물을 받지 않았습니다.' })
     else wait = true
   }
   return wait
 }
 
-interface Begun { posts: Record<Service, string>; drive: string; name: string; title: string }
+interface Begun { posts: Record<Service, string>; kind: '릴스' | '피드'; files: { drive: string; name: string }[]; title: string }
 async function send({ k, org, list }: Links, begun: Begun, caption: string, title: string) {
   const mine = (c: Channel) => begun.posts[c.service], fail = async (cs: Channel[], e: unknown) => { for (const c of cs) await mark(mine(c), '실패', { error: said(e) }) }
-  let file: Blob
+  const feed = begun.kind === '피드', files: Blob[] = []
   try {
-    const r = await drive(await driveToken(), `files/${encodeURIComponent(begun.drive)}?alt=media&supportsAllDrives=true`)
-    if (!r.ok) throw new UserError(`드라이브에서 원본을 받지 못했습니다 (${r.status}).`)
-    file = await r.blob()
-    if (file.size > PUBLISH_MAX) throw new UserError('영상이 100MB를 넘어 올릴 수 없습니다.')
+    const token = await driveToken()
+    for (const x of begun.files) {
+      const r = await drive(token, `files/${encodeURIComponent(x.drive)}?alt=media&supportsAllDrives=true`)
+      if (!r.ok) throw new UserError(`드라이브에서 원본을 받지 못했습니다 (${r.status}).`)
+      const file = await r.blob()
+      if (file.size > (feed ? IMAGE_MAX : PUBLISH_MAX)) throw new UserError(feed ? `${x.name}: 사진이 8MB를 넘어 올릴 수 없습니다.` : '영상이 100MB를 넘어 올릴 수 없습니다.')
+      files.push(file)
+      if (files.reduce((n, x) => n + x.size, 0) > PUBLISH_MAX) throw new UserError('사진을 모두 더한 크기가 100MB를 넘어 올릴 수 없습니다.')
+    }
   } catch (e) { await fail(list, e); return }
   // 유튜브와 Buffer 는 서로 기다리지 않는다: 한쪽이 안 되어도 다른 쪽은 올라간다
   await Promise.all([toYoutube(list.filter(c => c.direct)), toBuffer(list.filter(c => !c.direct))])
@@ -218,20 +227,20 @@ async function send({ k, org, list }: Links, begun: Begun, caption: string, titl
         const token = await youtubeToken()
         if (!token) throw new YoutubeError('유튜브가 연결되지 않았습니다.')
         // begin 부터는 답을 못 받아도 올라갔을 수 있다
-        const video = await uploadShort(token, file, { title, description: bodyFor('youtube', caption) }, () => mark(id, '올리는 중'))
+        const video = await uploadShort(token, files[0], { title, description: bodyFor('youtube', caption) }, () => mark(id, '올리는 중'))
         await mark(id, '올리는 중', { buffer: video, url: shortUrl(video) })
       } catch (e) { await unsure(c, id, e, e instanceof YoutubeUnsure) }
     }
   }
   async function toBuffer(cs: Channel[]) {
     if (!cs.length || !k) return
-    let asset: string
-    try { asset = await upload(k, org, begun.name, file) } catch (e) { await fail(cs, e); return }
+    const assets: string[] = []
+    try { for (const [i, file] of files.entries()) assets.push(await upload(k, org, begun.files[i].name, file)) } catch (e) { await fail(cs, e); return }
     for (const c of cs) {
       const id = mine(c)
       try {
         await mark(id, '올리는 중')
-        const d = await gql<{ createPost: { __typename: string; message?: string; post?: BufferPost } }>(k, 'mutation ($input: CreatePostInput!) { createPost(input: $input) { __typename ... on PostActionSuccess { post { id status } } ... on MutationError { message } } }', { input: input(c.service, c.id, c.at, asset, bodyFor(c.service, caption), title) })
+        const d = await gql<{ createPost: { __typename: string; message?: string; post?: BufferPost } }>(k, 'mutation ($input: CreatePostInput!) { createPost(input: $input) { __typename ... on PostActionSuccess { post { id status } } ... on MutationError { message } } }', { input: feed ? feedInput(c.id, c.at, assets, bodyFor(c.service, caption)) : input(c.service, c.id, c.at, assets[0], bodyFor(c.service, caption), title) })
         if (!d.createPost.post) throw new UserError(d.createPost.message?.slice(0, 300) || `${SERVICE_NAME[c.service]}에 올리지 못했습니다.`)
         await mark(id, c.at ? '예약' : '올리는 중', { buffer: d.createPost.post.id })
       } catch (e) { await unsure(c, id, e, !(e instanceof UserError)) }

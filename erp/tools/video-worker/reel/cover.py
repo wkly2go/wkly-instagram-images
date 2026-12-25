@@ -103,8 +103,9 @@ def draw(photo, name, tags=(), lines=()):
 
 
 # 듀오마트 릴스(2026-12-23 게시)의 커버 — 그림 · 자리는 src/lib/studio/reelCovers.ts drawRoute 와 같게
-# 2026-12-24 대표 '커버를 밝게': 위쪽 검은 그늘은 없애고 로고와 흰 글 뒤만 옅게 어둡게 (왼쪽, 위, 오른쪽, 아래)
-VEIL, DEEP = ((1230, 965, 1880, 1155), (870, 640, 1290, 775)), .35
+# 2026-12-24 대표 '커버를 밝게': 위쪽 검은 그늘은 없애고 로고 뒤만 옅게 어둡게 (왼쪽, 위, 오른쪽, 아래)
+VEIL, DEEP = ((870, 640, 1290, 775),), .35
+PLATE = 1050, 360       # 제목 두 칸의 크기
 # 한 칸 단위 (x, y, 가로, 세로): 가로 6 · 세로 8칸, 꼭짓점만 닿는 픽셀 글자
 ROUTE = (((1, 0, 4, 1), (0, 1, 1, 7), (5, 1, 1, 3), (1, 4, 4, 1), (5, 5, 1, 3)),
          ((1, 0, 4, 1), (0, 1, 1, 6), (5, 1, 1, 6), (1, 7, 4, 1)),
@@ -139,6 +140,31 @@ def closer(ring):
     return float(x), float(y), k
 
 
+def names(im, name, slogan=''):
+    """로고 · 제목 두 칸 (2026-12-24 대표 '상부 왓츠는 고정 · 아래는 브랜드명과 슬로건 · 박스는 오른쪽 끝에서 시작 · 텍스트는 중앙 정렬',
+    2026-12-25 '브랜드명있는 박스 사이즈는 왓츠와 동일'). 두 칸은 늘 같은 크기 · 같은 자리(아래 칸은 화면 오른쪽 끝)이고, 글이 칸에 맞춰 작아진다"""
+    pen = ImageDraw.Draw(im)
+    mark = Image.fromarray(look.logo()).resize((392, round(look.logo().shape[0] * 392 / look.logo().shape[1])), Image.Resampling.LANCZOS)
+    im.paste(WHITE, (884, 644), mark)
+    left, top = SIZE[0] - PLATE[0], 870 + PLATE[1] - 54
+    for x, y in ((126, 870), (left, top)):
+        box(pen, x + 38, y + 34, x + 38 + PLATE[0], y + 34 + PLATE[1], 14)
+        box(pen, x, y, x + PLATE[0], y + PLATE[1], 14)
+    pen.rectangle((left, top, 1161, top + 39), fill=WHITE)      # 두 칸이 이어지는 자리
+    big = fit_tight(name, look.title_font, 196 if slogan else 216, 930, 72)
+    small = fit_tight(slogan, lambda n: look.font('Pretendard-Bold.woff2', n), 96, 930, 48)
+    mid = left + PLATE[0] / 2
+    tight(pen, mid - width(name, big) / 2, top + (136 if slogan else 180), name, big, BLACK, 1)
+    if slogan:
+        tight(pen, mid - width(slogan, small) / 2, top + 278, slogan, small, BLACK)
+
+
+def fit_tight(text, face, size, limit, low):
+    while size > low and width(text, face(size)) > limit:
+        size -= 2
+    return face(size)
+
+
 def route_cover(photo, name, lines=(), ring=None):
     w, h = SIZE
     x, y, k = closer(ring)
@@ -149,18 +175,7 @@ def route_cover(photo, name, lines=(), ring=None):
         cv2.rectangle(veil, (x0 // 8, y0 // 8), (x1 // 8, y1 // 8), 255, -1)
     keep = (255 - cv2.resize(cv2.GaussianBlur(veil, (0, 0), 9), (w, h)) * DEEP).astype(np.uint8)
     im = Image.fromarray(cv2.multiply(big, cv2.merge([keep] * 3), scale=1 / 255))
-    titles(im, name)
-    pen = ImageDraw.Draw(im)
-    lines, size = [t for t in lines if t.strip()][:2], 62
-    small = look.font('Pretendard-Bold.woff2', size)
-    while size > 40 and max([width(t, small) for t in lines] or [0]) > 780:
-        size -= 2
-        small = look.font('Pretendard-Bold.woff2', size)
-    # 밝은 사진에서도 읽히게 얇은 먹색 테를 두른다
-    for i, t in enumerate(lines):
-        tight(pen, 1252, 1030 + 87 * i, t, small, (28, 28, 32), 7)
-    for i, t in enumerate(lines):
-        tight(pen, 1252, 1030 + 87 * i, t, small, WHITE, 1)
+    names(im, name.strip(), next((t.strip() for t in lines if t.strip()), ''))
     top = art().crop((0, 0, art().width, 1300))        # What's 와 화살표만
     im.paste(top, (100, 880), top)
     im.paste(route(), (SPOT[0] - route().width // 2, SPOT[1] - route().height // 2), route())
