@@ -1,4 +1,4 @@
-// 구글 애즈 스크립트가 보낸 하루 · 캠페인별 수치를 ad_daily 줄로 (순수 계산 · 시험 tests/ad-google-report.test.ts)
+// 구글 애즈 스크립트가 시트에 적은 하루 · 캠페인별 수치를 ad_daily 줄로 (순수 계산 · 시험 tests/ad-google-report.test.mjs)
 export interface AdRow { date: string; platform: 'Google'; campaign: string; impressions: number; clicks: number; cost: number; conversions: number; note: string; updated_at: string }
 /** 이 이름표로 화면이 회사를 나눔 (src/lib/adWorkspace.ts adCompany) */
 export const LABEL = '[아트리어] '
@@ -24,4 +24,12 @@ export function rowsOf(raw: unknown, today: string, at: string): AdRow[] | null 
     out.set(key, x)
   }
   return [...out.values()]
+}
+/** 시트(TSV)를 풀기. 첫 줄 = 표식 · 계정 · 적은 때 · 줄 수. 줄 수가 모자라면(쓰는 중) null */
+export function sheetOf(tsv: string): { account: string; at: string; days: Record<string, unknown>[] } | null {
+  const [head, ...lines] = tsv.replace(/^\uFEFF/, '').split(/\r?\n/).map(l => l.split('\t'))
+  const n = Number(head[3])
+  if (head[0] !== 'wkly-ads-1' || !/^\d+$/.test(head[3] ?? '') || Number.isNaN(Date.parse(head[2])) || lines.length < n) return null
+  const num = (v?: string) => (v?.trim() ? Number(v) : NaN)
+  return { account: head[1], at: new Date(head[2]).toISOString(), days: lines.slice(0, n).map(([date, id, name, i, c, cost, conv]) => ({ date, id, name, impressions: num(i), clicks: num(c), cost: num(cost), conversions: num(conv) })) }
 }
