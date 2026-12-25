@@ -8,8 +8,8 @@ import { useApp } from '../../lib/app'
 import { useRouter } from '../../lib/router'
 import { photosOf, pickCover } from '../../lib/studio/reelCovers'
 import { blockAt, cutAt, drawCover, drawReel, loadReelArt, seconds, type Item } from '../../lib/studio/reelDraw'
-import { ICONS, isTwo } from '../../lib/studio/reelTwo'
-import { addBlock, addShot, canDrop, canMove, CARDS, clipSeconds, clock, dropBlock, filmAt, FPS, fresh, HITS, homeSpot, MAX_BLOCKS, MAX_SHOTS, MAX_TEXTS, moveBlock, MUTES, newCard, openPlan, planProblem, resetSpot, ROLE, setBlock, setSay, setSeconds, setShot, setSpot, showAll, shown, spotOf, spreadSpot, timeline, toRecord, trimShot, type CoverPhoto, type HitSound, type ItemId, type ReelCard, type ReelPlan, type ReelStep, type Spot } from '../../lib/studio/reelEdit'
+import { ICONS, isTwo, topOf } from '../../lib/studio/reelTwo'
+import { addBlock, addShot, canDrop, canMove, CARDS, clipSeconds, clock, dropBlock, filmAt, FPS, fresh, HITS, homeSpot, MAX_BLOCKS, MAX_SHOTS, MAX_TEXTS, moveBlock, MUTES, newCard, openPlan, planProblem, resetSpot, ROLE, setBlock, setSay, setSeconds, setShot, setSpot, setTop, showAll, shown, spotOf, spreadSpot, timeline, toRecord, trimShot, type CoverPhoto, type HitSound, type ItemId, type ReelCard, type ReelPlan, type ReelStep, type Spot } from '../../lib/studio/reelEdit'
 import { FrameStrip, ReelPlayer } from '../../lib/studio/reelPlayer'
 import { reelBody } from '../../lib/studio/templates'
 import { FACT_NAMES, roleLabel, type VideoEditJob } from '../../lib/videoEditsApi'
@@ -219,8 +219,8 @@ function Editor({ job, start, onReload }: { job: VideoEditJob; start: ReelPlan; 
   // 화면 위에서 바로 적기: 어느 글인지와 처음 누른 자리만 기억하고, 값은 늘 지시서에서
   const [typing, setTyping] = useState<{ key: string; box: Typing['box'] } | null>(null)
   const words = (key: string): Omit<Typing, 'box'> | null => {
-    if (key === 'title') return { key, name: two ? '제목 첫 줄' : '제목', value: plan.title, max: 18 }
-    if (key === 'place') return { key, name: '제목 둘째 줄', value: plan.place, max: 18 }
+    if (key === 'title') return { key, name: two ? '제목 첫 줄' : '제목', value: two ? topOf(plan, block)[0] : plan.title, max: 18 }
+    if (key === 'place') return { key, name: '제목 둘째 줄', value: topOf(plan, block)[1], max: 18 }
     if (key === 'sub') return { key, name: '멘트', value: block.say, max: 90, long: true }
     if (key === 'label') return { key, name: '이름', value: block.label, max: 14 }
     const t = key.startsWith('text') ? block.texts?.[Number(key.slice(4))] : undefined
@@ -228,7 +228,7 @@ function Editor({ job, start, onReload }: { job: VideoEditJob; start: ReelPlan; 
   }
   const type = (v: string) => {
     const key = typing!.key
-    if (key === 'title' || key === 'place') change(p => ({ ...p, [key]: v }), key)
+    if (key === 'title' || key === 'place') change(p => setTop(p, n, key === 'place' ? 1 : 0, v), `${key}${n}`)
     else if (key === 'sub') change(p => setSay(p, n, v), `say${n}`)
     else if (key === 'label') change(p => setBlock(p, n, { label: v }), `label${n}`)
     else change(p => setBlock(p, n, { texts: p.blocks[n].texts!.map((x, j) => (`text${j}` === key ? { ...x, s: v } : x)) }), `${key}-${n}`)
@@ -350,6 +350,10 @@ function Editor({ job, start, onReload }: { job: VideoEditJob; start: ReelPlan; 
             <h3>{n + 1}. {name(n)} <span className="rv-sub">{seconds(time.end - time.start)}</span></h3>
             {block.role === 'open' && <><label>{two ? '제목 첫 줄' : '제목'}<input ref={keep('label')} className="input" maxLength={18} value={plan.title} onChange={e => { const v = e.target.value; change(p => ({ ...p, title: v }), 'title') }} /></label>
               <label>{two ? '제목 둘째 줄' : '제목 윗줄'}<input className="input" maxLength={two ? 18 : 32} value={plan.place} onChange={e => { const v = e.target.value; change(p => ({ ...p, place: v }), 'place') }} /></label></>}
+            {two && block.role !== 'open' && <>
+              <label>위 제목 첫 줄<input className="input" maxLength={18} value={topOf(plan, block)[0]} onChange={e => { const v = e.target.value; change(p => setTop(p, n, 0, v), `title${n}`) }} /></label>
+              <label>위 제목 둘째 줄<input className="input" maxLength={18} value={topOf(plan, block)[1]} onChange={e => { const v = e.target.value; change(p => setTop(p, n, 1, v), `place${n}`) }} /></label>
+            </>}
             {two && inside && <label>움직이는 그림<select className="select" value={block.card?.kind ?? ''} onChange={e => { const v = e.target.value as ReelCard['kind'] | ''; change(p => setBlock(p, n, { card: v ? newCard(v) : undefined })) }}><option value="">없음 (이름만)</option>{CARDS.map(k => <option key={k.key} value={k.key}>{k.name}</option>)}</select></label>}
             {two && block.card?.kind === 'number' && <>{cardText('숫자', 'value', 8)}{cardText('단위', 'unit', 5)}{cardText('무엇의 숫자', 'name', 16)}</>}
             {two && block.card?.kind === 'news' && <>{cardText('매체', 'press', 14)}{cardText('날짜', 'date', 12)}{cardText('기사 제목', 'head', 90)}{cardText('형광펜 칠할 말 (제목에 있는 그대로)', 'mark', 60)}{/^https?:\/\//.test(block.card.url ?? '') && <a href={block.card.url} target="_blank" rel="noreferrer">기사 열기</a>}</>}
