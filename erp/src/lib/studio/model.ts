@@ -1,9 +1,14 @@
 // 콘텐츠 제작실 자료 모양 · 규칙 (2026-12-22 · 화면 pages/Studio.tsx · 그림 engine.ts · 시험 tests/content-studio.test.ts)
 // 디자인 코드(engine.ts)는 맥 편집실과 같은 배열 자리(pages[장][칸])를 쓰므로 칸 순서를 바꾸지 말 것. 0 = 장 이름 · 1 = 사진 자리 · 2부터 글.
 
-export type SeriesKey = 'interview' | 'tour' | 'brand' | 'items' | 'venue' | 'trend'
+import { NEW, type Layer } from './layers.ts'
+import { classicCaption, classicDoc, classicFields, classicName, classicPages, classicSlotName, classicSlots, classicTitle, KINDS, pinsOf, type ClassicKey } from './classicModel.ts'
+
+export type SeriesKey = 'interview' | 'tour' | 'brand' | 'items' | 'venue' | 'trend' | 'free'
 export type Adjust = [zoom: number, x: number, y: number]
 export interface StudioDoc {
+  /** 지금 인스타그램에 올라가는 디자인(classicModel.ts). 없으면 확정 전 새 디자인 */
+  classic?: boolean
   pages: string[][]
   /** 공간 대관만: 표지 글 · 장마다 [사진 자리, 분류, 제목, 세부, 설명] */
   info?: string[]
@@ -17,6 +22,12 @@ export interface StudioDoc {
   /** 사진 자리 → 사진 id */
   photos: Record<string, string>
   adjust: Record<string, Adjust>
+  /** 템플릿에서 고정한 글 칸 (classicModel.ts fixKey) */
+  fixed?: string[]
+  /** 직접 편집한 장 (장 순서 그대로 · null 은 지금 디자인 그대로 · layers.ts) */
+  free?: (Layer[] | null)[]
+  /** 화면 크기 (layers.ts SIZES · 없으면 피드 3:4) */
+  size?: string
 }
 export interface StudioItem {
   id: string; series: SeriesKey; title: string; week: string; doc: StudioDoc; revision: number; review_id: string | null
@@ -28,6 +39,8 @@ export interface StudioPhoto { id: string; item_id: string; name: string; path: 
  *  false 인 동안: 팀원 화면에 안 보이고, 관리자는 미리 보기만 · 검수로 보내지 못함. 대표가 디자인을 확정하면 true 로 */
 export const DESIGN_OPEN = false
 export const CARDS = '/review?m=six'
+/** 지금 디자인 캐러셀 목록 */
+export const CARRY = '/review?m=carousel'
 export const SERIES: { key: SeriesKey; name: string; form: '캐러셀' | '릴스'; pages: number }[] = [
   { key: 'interview', name: 'What’s 인터뷰', form: '캐러셀', pages: 6 },
   { key: 'tour', name: '팝업 순례', form: '캐러셀', pages: 6 },
@@ -35,7 +48,11 @@ export const SERIES: { key: SeriesKey; name: string; form: '캐러셀' | '릴스
   { key: 'items', name: '팝업 아이템 8', form: '릴스', pages: 10 },
   { key: 'venue', name: '공간 대관', form: '캐러셀', pages: 7 },
   { key: 'trend', name: '트렌드 리포트', form: '캐러셀', pages: 7 },
+  { key: 'free', name: '자유 디자인', form: '캐러셀', pages: 1 },
 ]
+/** 지금 인스타그램 디자인으로 만드는 네 가지 — 팀원 모두 씀 */
+export const CLASSIC = SERIES.filter((s): s is typeof s & { key: ClassicKey } => s.key in KINDS).map(s => ({ ...s, pages: classicPages(s.key) }))
+export const usable = (d: StudioDoc) => DESIGN_OPEN || !!d.classic
 export const seriesOf = (k: SeriesKey) => SERIES.find(s => s.key === k)!
 export const isReel = (k: SeriesKey) => seriesOf(k).form === '릴스'
 /** 릴스 장면이 바뀌는 때 (1/30초) — 맥 편집실과 같은 길이: 13초 · 19초 */
@@ -64,8 +81,9 @@ export const tourPages = (schedule: boolean, day: string): string[][] => schedul
      ...[1, 2, 3, 4].map(i => [`장면 ${i}`, `t${i}`, '', '', '']),
      ['저장', 't5', '다음 순례는 어디로?', '이번 주 코스는 저장하고 다음 코스는 팔로우로 받아보세요.']]
 
-export function emptyDoc(key: SeriesKey, now = new Date()): StudioDoc {
+export function emptyDoc(key: SeriesKey, now = new Date(), classic = false): StudioDoc {
   const day = kst(now)
+  if (classic) return classicDoc(key as ClassicKey, day)
   const doc: StudioDoc = { pages: [], lead: '', caption: null, photos: {}, adjust: {} }
   if (key === 'interview') doc.pages = [['커버', 's0', '', '현장 인터뷰', '', ''], ['현장', 's1', '', '', ''], ...[2, 3, 4].map(i => [`질문 ${i - 1}`, `s${i}`, '', '', '']), ['마무리', 's5', '', '여러분이 직접 묻고 싶은 건 무엇인가요?', '다음 인터뷰는 더위클리에서', TAG]]
   if (key === 'tour') { doc.schedule = true; doc.pages = tourPages(true, day) }
@@ -80,7 +98,7 @@ export function emptyDoc(key: SeriesKey, now = new Date()): StudioDoc {
   return doc
 }
 
-export interface Field { label: string; at: ['pages' | 'body', number, number] | ['info', number]; value: string; long: boolean; head?: string; need: boolean }
+export interface Field { label: string; at: ['pages' | 'body', number, number] | ['info', number]; value: string; long: boolean; head?: string; need: boolean; options?: string[]; max?: number }
 const L = {
   interview: [['인터뷰 대상', '분류', '한 줄 주제', '도입 문구'], ['제목', '기간', '도입 문구'], ...Array<string[]>(3).fill(['질문', '핵심 문장', '답변 요약']), ['대상', '마무리 질문', '저장 안내', '계정']],
   brand: [['브랜드명', '지역', '시즌 또는 기간'], ...Array<string[]>(4).fill(['장면 제목', '설명 또는 주소']), ['마무리 문구', '계정 또는 링크']],
@@ -98,6 +116,7 @@ function labels(key: SeriesKey, doc: StudioDoc, n: number): string[] {
 const LONG = /도입|요약|답변|설명|관찰|안내|이유|문구$|저장|주소$/
 /** 이 장의 입력 칸 */
 export function fieldsOf(key: SeriesKey, doc: StudioDoc, n: number): Field[] {
+  if (doc.classic) return classicFields(key, doc, n)
   if (key === 'venue') {
     if (!n) return ['공간명', '지역', '면적', '특징', '가까운 역', '한 줄 소개', '왼쪽 사진 이름', '오른쪽 사진 이름'].map((label, i) => ({ label, at: ['info', i], value: doc.info![i] ?? '', long: false, need: true }))
     return ['분류', '제목', '세부 정보', '설명'].map((label, i) => ({ label, at: ['body', n - 1, i + 1], value: doc.body![n - 1][i + 1] ?? '', long: i === 3, need: true }))
@@ -114,14 +133,16 @@ export function setField(doc: StudioDoc, at: Field['at'], value: string): Studio
   const [k, n, c] = at
   return { ...doc, [k]: doc[k]!.map((row, i) => { if (i !== n) return row; const next = [...row]; while (next.length <= c) next.push(''); next[c] = value; return next }) }
 }
-export const pageCount = (key: SeriesKey, doc: StudioDoc) => (key === 'venue' ? doc.body!.length + 1 : doc.pages.length)
+export const pageCount = (key: SeriesKey, doc: StudioDoc) => (key === 'venue' && !doc.classic ? doc.body!.length + 1 : doc.pages.length)
 export function pageName(key: SeriesKey, doc: StudioDoc, n: number): string {
+  if (doc.classic) return classicName(key, doc, n)
   if (key !== 'venue') return doc.pages[n][0]
   return n ? ['위치', '크기', '배치', '동선', '조명', '문의'][n - 1] : '커버'
 }
 
 /** 이 장에 들어가는 사진 자리 (여러 장에 함께 쓰는 자리는 처음 나오는 장에서 올림) */
 export function slotsOf(key: SeriesKey, doc: StudioDoc, n: number): string[] {
+  if (doc.classic) return classicSlots(doc, n)
   if (key === 'venue') return !n ? ['c19', 'c24'] : n === 3 ? ['c24', 'c9'] : [doc.body![n - 1][0]]
   if (key === 'tour' && doc.schedule) return []
   if (key === 'items' && (!n || n === 9)) return Array.from({ length: 8 }, (_, i) => `p${i}`)
@@ -130,7 +151,8 @@ export function slotsOf(key: SeriesKey, doc: StudioDoc, n: number): string[] {
 }
 export const allSlots = (key: SeriesKey, doc: StudioDoc) => [...new Set(Array.from({ length: pageCount(key, doc) }, (_, n) => slotsOf(key, doc, n)).flat())]
 /** 자리 이름 (사람이 읽는 것) */
-export function slotName(key: SeriesKey, slot: string): string {
+export function slotName(key: SeriesKey, slot: string, doc?: StudioDoc): string {
+  if (doc?.classic) return classicSlotName(key, doc, slot)
   if (key === 'items') return `아이템 ${Number(slot.slice(1)) + 1}`
   if (key === 'trend') return slot === 'tr0' ? '표지' : `사례 ${slot.slice(2)}`
   if (key === 'venue') return ({ c2: '위치', c19: '내부', c24: '외부', c9: '외부 (좁은 칸)', c1: '동선', c6: '조명', c18: '문의' } as Record<string, string>)[slot] ?? slot
@@ -149,6 +171,7 @@ const no = (n: number) => String(n).padStart(2, '0')
 const hash = (s: string) => (s.replace(/[^가-힣a-z0-9]/gi, '') ? `#${s.replace(/[^가-힣a-z0-9]/gi, '')}` : '')
 /** 본문에서 자동으로 쓰는 게시글 */
 export function autoCaption(key: SeriesKey, d: StudioDoc): string {
+  if (d.classic) return classicCaption(key, d)
   const p = d.pages
   let out: string[] = []
   if (key === 'interview') out = [`${p[0][2]}  /  What’s 인터뷰`, p[0][5], [p[1][2], p[1][3]].filter(Boolean).join('   /   '), ...p.slice(2, 5).map((r, i) => `${no(i + 1)}  ${r[2]}\n${r[4]}`), `${p[5][3]}\n${p[5][4]}  ${TAG}`, `#더위클리 #팝업스토어 ${hash(p[0][2])}`]
@@ -163,20 +186,26 @@ export function autoCaption(key: SeriesKey, d: StudioDoc): string {
 }
 export const captionOf = (key: SeriesKey, d: StudioDoc) => d.caption ?? autoCaption(key, d)
 /** 게시글 첫 문장을 따로 적는 시리즈 */
-export const hasLead = (key: SeriesKey) => ['tour', 'brand', 'items', 'venue'].includes(key)
+export const hasLead = (key: SeriesKey, d?: StudioDoc) => (d?.classic ? key === 'tour' || key === 'free' : ['tour', 'brand', 'items', 'venue'].includes(key))
 
 /** 검수에 보내기 전에 남은 것: 장 번호와 까닭. 없으면 빈 목록 */
+/** 글을 새로 넣으면 들어 있는 예시 글 */
+const SAMPLE = [true, false].map(big => NEW.text(1080, 1440, big).s!)
 export function missing(key: SeriesKey, d: StudioDoc): { page: number; text: string }[] {
   const out: { page: number; text: string }[] = []
   const seen = new Set<string>()
   for (let n = 0; n < pageCount(key, d); n++) {
-    const blank = fieldsOf(key, d, n).filter(f => !f.value.trim())
+    const blank = fieldsOf(key, d, n).filter(f => f.need && !f.value.trim())
     const slots = slotsOf(key, d, n).filter(s => !d.photos[s] && !seen.has(s))
     slots.forEach(s => seen.add(s))
-    const parts = [blank.length ? (blank.length > 2 ? `글 ${blank.length}칸` : blank.map(f => f.label).join(', ')) : '', slots.length ? `사진 ${slots.length}장` : ''].filter(Boolean)
+    const pins = d.classic && key === 'tour' && !n ? pinsOf(d).filter(p => !p.at) : []
+    const parts = [blank.length ? (blank.length > 2 ? `글 ${blank.length}칸` : blank.map(f => f.label).join(', ')) : '', slots.length ? `사진 ${slots.length}장` : '', pins.length ? `지도 자리 ${pins.map(p => p.letter).join(', ')}` : ''].filter(Boolean)
+    const kept = d.free?.[n]?.filter(l => l.t === 'text' && SAMPLE.includes(l.s!)).length
+    if (kept) parts.push(`아직 안 바꾼 글 ${kept}개`)
+    if (key === 'free' && !d.free?.[n]?.length) parts.push('빈 장')
     if (parts.length) out.push({ page: n, text: parts.join(', ') })
   }
-  if (hasLead(key) && d.caption == null && !d.lead.trim()) out.push({ page: -1, text: '게시글 첫 문장' })
+  if (hasLead(key, d) && d.caption == null && !d.lead.trim()) out.push({ page: -1, text: '게시글 첫 문장' })
   return out
 }
-export const defaultTitle = (key: SeriesKey, d: StudioDoc) => `${seriesOf(key).name} ${(key === 'venue' ? d.info![0] : key === 'trend' ? d.pages[0][5] : key === 'tour' && d.schedule ? d.pages[0][5].replace(' 기준', '') : d.pages[0][2]) || '새 콘텐츠'}`.slice(0, 80)
+export const defaultTitle = (key: SeriesKey, d: StudioDoc) => `${seriesOf(key).name} ${(d.classic ? classicTitle(key, d) : key === 'venue' ? d.info![0] : key === 'trend' ? d.pages[0][5] : key === 'tour' && d.schedule ? d.pages[0][5].replace(' 기준', '') : d.pages[0][2]) || '새 콘텐츠'}`.slice(0, 80)

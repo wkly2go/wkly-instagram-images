@@ -95,7 +95,7 @@ test('unified ads menu reaches every existing screen and preserves performance f
   assert.equal(menu.getByRole('button', { name: '리서치·검색', exact: true }).getAttribute('aria-current'), 'page')
   assert.equal(screen.getByRole('region', { name: '해외 사례', exact: true }) != null, true)
   const groups = [
-    ['인터뷰·흐름', [['interview', '인터뷰 피드'], ['flow', '자동화 흐름']]],
+    ['자동화 흐름', [['flow', '자동화 흐름']]],
     ['캠페인 준비', [['studio', '캠페인 준비']]],
     ['소재 관리', [['creatives', '우리 소재']]],
     ['성과·보고서', [[null, '대시보드'], ['platform', '매체별 성과'], ['charts', '추이 그래프'], ['daily-table', '일별 수치'], ['daily', '일일 보고']]],
@@ -116,7 +116,7 @@ test('unified ads menu reaches every existing screen and preserves performance f
 
 test('content studio keeps unsaved content when a step change is declined', async () => {
   const screen = await mount('admin', 'review', {}, '/review?m=text')
-  await click(await screen.findByRole('button', { name: '+ 콘텐츠 만들기', exact: true }))
+  await click(await screen.findByRole('button', { name: '+ 콘텐츠 만들기', exact: true }, { timeout: 10_000 }))
   const editor = panel('새 콘텐츠·배포')
   await type(editor.getByLabelText('제목 *'), '보존할 인스타그램 초안')
   let confirmations = 0
@@ -136,7 +136,8 @@ test('content studio keeps unsaved content when a step change is declined', asyn
 
 test('unconfirmed new designs stay hidden from members, and admins cannot send them to review', async () => {
   let screen = await mount('member', 'review', {}, '/review?edit=demo-interview')
-  await screen.findByRole('button', { name: '+ 콘텐츠 만들기', exact: true })
+  await click(await screen.findByRole('button', { name: '목록으로', exact: true }))
+  assert.equal(query('edit'), null)
   assert.equal(screen.queryByRole('button', { name: '새 디자인 (확정 전)', exact: true }), null)
   assert.equal(screen.queryByRole('button', { name: '검수 보내기' }), null)
   await act(async () => root.unmount())

@@ -173,7 +173,7 @@ function Row({ r, kind, today, clash, open, onToggle, children }: { r: SalesInte
   )
 }
 
-/** 업로드 일정 (지난 2주 ~ 앞으로 · 같은 날 겹침) — 광고·콘텐츠 '인터뷰 피드'에서도 씀 */
+/** 업로드 일정 (지난 2주 ~ 앞으로 · 같은 날 겹침) — 콘텐츠 제작실 '인터뷰 기사'에서도 씀 */
 export function InterviewSchedule({ rows, today, onPick }: { rows: SalesInterview[]; today: string; onPick: (id: string) => void }) {
   const dated = rows.filter(r => r.upload_on && !CLOSED.includes(r.stage) && daysBetween(today, r.upload_on) >= -14).sort(byUpload)
   const days = new Map<string, SalesInterview[]>()

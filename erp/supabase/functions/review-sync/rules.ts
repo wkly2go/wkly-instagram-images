@@ -35,6 +35,13 @@ export const kindOf = (files: { mimeType: string }[]) => (files.some(f => f.mime
 /** 'v2' · 'V2' · 'v 2' */
 export const isVersionDir = (name: string, version: number) => new RegExp(`^v\\s*0?${version}$`, 'i').test(nfc(name).trim())
 
+/** 드랍한 영상을 지울 때 드라이브에서 버릴 파일 이름. 맥이 '편집본' 폴더에 만든 완성본 꼴(<제목>_YYMMDD-HHMM.mp4)이 아니면 null — 촬영 원본을 건드리지 않게 */
+export const OUTPUT_DIR = '편집본'
+export function outputNames(path: string | null): string[] | null {
+  const parts = nfc(path ?? '').split('/'), name = parts.pop() ?? ''
+  return parts.pop() === OUTPUT_DIR && /_\d{6}-\d{4}\.mp4$/.test(name) ? [name, name.replace(/\.mp4$/, '_표지.png')] : null
+}
+
 const clean = (s: string) => nfc(s).replace(/[\\/:*?"<>|\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim()
 /** 화면에서 올린 것의 드라이브 폴더 이름 'YYMMDD 제목' (한국 날짜) */
 export function folderName(title: string, created: string): string {

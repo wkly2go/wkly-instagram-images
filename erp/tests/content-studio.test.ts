@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { allSlots, autoCaption, defaultTitle, drawData, emptyDoc, fieldsOf, missing, pageCount, SERIES, setField, slotsOf, tourPages, weekLabel, weekOf, type StudioDoc } from '../src/lib/studio/model.ts'
+import { allSlots, autoCaption, CLASSIC, defaultTitle, drawData, emptyDoc, fieldsOf, missing, pageCount, SERIES, setField, slotsOf, tourPages, weekLabel, weekOf, type StudioDoc } from '../src/lib/studio/model.ts'
 
 const now = new Date('2026-12-20T15:30:00Z') // 한국 21일 월요일 00:30
 const fill = (key: (typeof SERIES)[number]['key'], d: StudioDoc) => { for (let n = 0; n < pageCount(key, d); n++) for (const f of fieldsOf(key, d, n)) if (!f.value) d = setField(d, f.at, `${f.label}${n}`); return { ...d, lead: '첫 문장', photos: Object.fromEntries(allSlots(key, d).map(s => [s, 'x'])) } }
@@ -11,7 +11,7 @@ test('주: 한국 날짜 월요일 기준', () => {
   assert.equal(weekLabel('2026-12-28'), '12.28 – 1.3')
 })
 test('여섯 시리즈: 장 수가 맞고, 다 채우면 남은 것이 없고, 미리보기에는 빈 글이 없음', () => {
-  for (const s of SERIES) {
+  for (const s of SERIES.filter(s => s.key !== 'free')) {
     const d = emptyDoc(s.key, now)
     assert.equal(pageCount(s.key, d), s.pages, s.key)
     assert.ok(missing(s.key, d).length > 0)
@@ -39,3 +39,21 @@ test('팝업 순례: 일정형은 사진 없이 여섯 곳 · 사진형은 사�
   assert.equal(drawData('tour', d, false).asof, '2026-12')
 })
 test('공간 대관 세 번째 장은 넓은 칸과 좁은 칸 사진 둘', () => assert.deepEqual(slotsOf('venue', emptyDoc('venue', now), 3), ['c24', 'c9']))
+// ── 지금 인스타그램에 올라가는 디자인 (2026-12-23)
+const CARRIED = ['interview', 'tour', 'venue', 'trend'] as const
+test('기존 디자인 네 가지: 다 채우면 남은 것이 없고, 미리보기에는 빈 글이 없음', () => {
+  assert.deepEqual(CLASSIC.map(s => s.key).sort(), [...CARRIED, 'free'].sort())
+  for (const key of CARRIED) {
+    const d = emptyDoc(key, now, true)
+    assert.equal(d.classic, true)
+    assert.equal(pageCount(key, d), CLASSIC.find(s => s.key === key)!.pages, key)
+    assert.ok(missing(key, d).length > 0, key)
+    const full = fill(key, d)
+    // 팝업 순례는 지도 자리까지 찍어야 끝남
+    if (key === 'tour') assert.deepEqual(missing(key, full).map(m => m.text), ['지도 자리 A, B, C, D, E'])
+    const pins = Object.fromEntries(allSlots(key, d).map(x => [`pin:${x}`, [1, 0.5, 0.5] as [number, number, number]]))
+    assert.deepEqual(missing(key, key === 'tour' ? { ...full, adjust: pins } : full), [], key)
+    assert.equal(new Set(allSlots(key, d)).size, allSlots(key, d).length, `${key}: 사진 자리 이름이 겹치지 않음`)
+    assert.ok(!/undefined/.test(autoCaption(key, d) + defaultTitle(key, d)), key)
+  }
+})

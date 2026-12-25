@@ -1,11 +1,11 @@
 // 제작실 광고: 승인한 콘텐츠 → 광고 준비 → 관리자 승인 → 켜기 (2026-12-22 대표 '컨텐츠 제작실에서 광고 집행까지 가능하도록 만들어')
 //  - 메타에는 늘 멈춤으로 먼저 만들고, 켜기는 관리자가 한 번 더. 하루와 월 한도는 서버가 메타 · 네이버의 지금 값으로 다시 셈
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, Copy, ExternalLink, Pause, Play, Plus, X } from 'lucide-react'
+import { ArrowLeft, Copy, ExternalLink, Pause, Play, Plus, Trash2 } from 'lucide-react'
 import { approveText } from '../../lib/adAutopilotApi'
 import { friendlyError } from '../../lib/api'
 import { useAction, useApp, useAsync } from '../../lib/app'
-import { filesOf, isVideo, type Review } from '../../lib/contentReview'
+import { canAdvertise, filesOf, isVideo, type Review } from '../../lib/contentReview'
 import { relativeLabel, todayKey } from '../../lib/date'
 import { useRouter } from '../../lib/router'
 import { AD_AREAS, AD_CTAS, adDays, adManagerUrl, draftOf, draftProblem, isInstagram, newDraft, type AdStatus, type ContentAd, type ContentAdDraft } from '../../lib/studio/ads'
@@ -28,12 +28,12 @@ export function ContentAds({ reviews }: { reviews: Review[] }) {
     return () => { live = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api])
-  const ready = reviews.filter(r => r.status === '승인' || r.status === '게시함')
+  const ready = reviews.filter(canAdvertise)
   const make = query.get('new'), of = ready.find(r => r.id === make)
   const id = query.get('ad'), copied = ads.find(a => a.id === query.get('copy'))
   const [wide] = useState(() => window.matchMedia('(min-width: 1000px)').matches)
   const open = make ? null : ads.find(a => a.id === id) ?? (wide && !id ? ads[0] ?? null : null)
-  const title = (a: ContentAd) => reviews.find(r => r.id === a.review_id)?.title ?? '내린 콘텐츠'
+  const title = (a: ContentAd) => reviews.find(r => r.id === a.review_id)?.title ?? '지운 콘텐츠'
   return (
     <div className={`rv-cols st-ads${id || make ? ' has-pick' : ''}`}>
       <section className="rv-list" aria-label="광고 목록">
@@ -50,7 +50,7 @@ export function ContentAds({ reviews }: { reviews: Review[] }) {
       <section className="rv-main" aria-label="광고">
         {of ? <AdForm key={`new-${of.id}-${copied?.id ?? ''}`} ad={null} from={copied ?? null} review={of} ready={ready} onPick={r => navigate(`/review?s=ads&new=${r}`)} onDone={a => navigate(a ? `/review?s=ads&ad=${a}` : '/review?s=ads')} />
           : open ? <AdView key={open.id} ad={open} review={reviews.find(r => r.id === open.review_id) ?? null} onBack={() => navigate('/review?s=ads')} />
-          : id && !loading ? <Empty>내렸거나 찾을 수 없는 광고입니다.</Empty>
+          : id && !loading ? <Empty>지웠거나 찾을 수 없는 광고입니다.</Empty>
           : <div className="rv-guide"><b>승인한 콘텐츠로 광고를 준비합니다.</b><span>팀원이 내용과 예산을 적어 승인을 요청하면, 메타에 멈춤으로 만들고, 대표가 총액과 기간을 보고 최종 승인해야 켜집니다. 그 전에는 광고비가 나가지 않습니다.</span></div>}
       </section>
     </div>
@@ -63,7 +63,7 @@ function AdView({ ad, review, onBack }: { ad: ContentAd; review: Review | null; 
   const { run, busy } = useAction()
   const [edit, setEdit] = useState(false)
   const [note, setNote] = useState<string | null>(null)
-  const admin = me.role === 'admin', boss = admin && me.title === '대표', name = review?.title ?? '내린 콘텐츠'
+  const admin = me.role === 'admin', boss = admin && me.title === '대표', name = review?.title ?? '지운 콘텐츠'
   const draftish = ad.status === '준비' || ad.status === '실패'
   const problem = draftProblem(ad, review?.posted_url ?? null, todayKey())
   const over = !!ad.end_date && ad.end_date < todayKey()
@@ -80,7 +80,7 @@ function AdView({ ad, review, onBack }: { ad: ContentAd; review: Review | null; 
       bump()
     } catch (e) { toast(friendlyError(e)) }
   }
-  const remove = async () => { if (await ask(`'${name}' 광고를 목록에서 내릴까요?`)) if (await run(() => api.removeContentAd(ad.id), '내렸습니다.')) onBack() }
+  const remove = async () => { if (await ask(`'${name}' 광고를 지울까요? '드랍한 게시물'에서 되살릴 수 있습니다.`)) if (await run(() => api.removeContentAd(ad.id), '지웠습니다.')) onBack() }
   const rows: [string, string][] = [
     ['광고 방식', ad.source === '게시물' ? '올린 게시물 그대로' : '새 광고로 만들기'], ['목적', ad.goal === '트래픽' ? '홈페이지 방문' : '많은 사람에게 보이기'],
     ['열 주소', ad.landing_url], ...(ad.source === '새 광고' ? [['제목', ad.headline], ['문구', ad.body]] as [string, string][] : []), ['단추', ad.cta],
@@ -103,7 +103,7 @@ function AdView({ ad, review, onBack }: { ad: ContentAd; review: Review | null; 
         {ad.meta_campaign_id && <a className="btn btn-outline btn-sm" href={adManagerUrl(ad.meta_campaign_id)} target="_blank" rel="noreferrer"><ExternalLink size={13} /> 메타에서 미리 보기</a>}
         {review && live && (draftish || ad.status === '승인 요청') && <Button kind="outline" size="sm" disabled={busy} onClick={() => setEdit(true)}>고치기</Button>}
         {review && live && !draftish && <Button kind="outline" size="sm" onClick={() => navigate(`/review?s=ads&new=${ad.review_id}&copy=${ad.id}`)}><Copy size={13} /> 복사</Button>}
-        {ad.status !== '켜짐' && ad.status !== '만드는 중' && (admin || ad.created_by === me.id) && <Button kind="outline" size="sm" disabled={busy} onClick={() => void remove()}><X size={13} /> 내리기</Button>}
+        {ad.status !== '켜짐' && ad.status !== '만드는 중' && (admin || ad.created_by === me.id) && <Button kind="outline" size="sm" disabled={busy} onClick={() => void remove()}><Trash2 size={13} /> 지우기</Button>}
       </div>
       {note != null ? (
         <footer className="rv-decide"><textarea className="input" rows={3} autoFocus maxLength={500} value={note} aria-label="고칠 점" placeholder="고칠 점을 적어 주세요" onChange={e => setNote(e.target.value)} /><Button kind="outline" onClick={() => setNote(null)}>취소</Button><Button kind="primary" disabled={busy || !note.trim()} onClick={() => void run(() => api.returnContentAd(ad.id, note), '돌려보냈습니다.').then(ok => { if (ok) setNote(null) })}>돌려보내기</Button></footer>

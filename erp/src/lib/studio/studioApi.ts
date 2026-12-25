@@ -4,9 +4,12 @@ import { ApiError } from '../api'
 import type { SpendResult } from '../adAutopilotApi'
 import { adDays } from './ads'
 import type { ContentAd, ContentAdDraft } from './ads'
+import { demoTrash } from './trashApi'
 import { emptyDoc, weekOf, type SeriesKey, type StudioItem, type StudioPhoto } from './model'
 
 export type StudioRow = Omit<StudioItem, 'created_at' | 'updated_by'>
+/** 고치는 동안 서버가 남긴 이전 모양 */
+export interface StudioVersion { id: number; title: string; doc: StudioItem['doc']; saved_at: string; saved_by: string | null }
 export type StudioSave = Pick<StudioItem, 'id' | 'revision' | 'series' | 'title' | 'week' | 'doc'>
 export interface StudioApi {
   studioWeek(week: string): Promise<StudioRow[]>
@@ -16,9 +19,13 @@ export interface StudioApi {
   /** 새 저장 번호를 돌려줌. 그사이 남이 고쳤으면 오류 */
   saveStudio(x: StudioSave): Promise<number>
   removeStudio(id: string): Promise<void>
+  /** 이전 버전, 최근 것부터 */
+  studioVersions(id: string): Promise<StudioVersion[]>
   /** 검수함에 올린 뒤 이어 두기 */
   linkStudio(id: string, review: string): Promise<void>
   studioPhotos(ids: string[]): Promise<StudioPhoto[]>
+  /** 사진함: 제작실에 올린 사진을 최근 것부터 12장씩 */
+  studioLibrary(from: number): Promise<StudioPhoto[]>
   /** work = 화면에서 쓰는 줄인 사본 · orig = 드라이브로 갈 원본 */
   addStudioPhoto(item: string, work: Blob, orig: File): Promise<StudioPhoto>
   studioPhotoFile(photo: StudioPhoto): Promise<Blob>
@@ -58,8 +65,10 @@ export function createSupabaseStudioApi(sb: SupabaseClient): StudioApi {
     async studioOfReview(review) { return (ok(await sb.from('studio_items').select('id').eq('review_id', review).is('removed_at', null).maybeSingle()) as { id: string } | null)?.id ?? null },
     async saveStudio(x) { return ok(await sb.rpc('studio_item_save', { p_id: x.id, p_revision: x.revision, p_series: x.series, p_title: x.title, p_week: x.week, p_doc: x.doc })) as number },
     async removeStudio(id) { ok(await sb.rpc('studio_item_remove', { p_id: id })) },
+    async studioVersions(id) { return (ok(await sb.from('studio_versions').select('id,title,doc,saved_at,saved_by').eq('item_id', id).order('id', { ascending: false }).limit(40)) ?? []) as unknown as StudioVersion[] },
     async linkStudio(id, review) { ok(await sb.rpc('studio_item_sent', { p_id: id, p_review: review })) },
     async studioPhotos(ids) { return ids.length ? (ok(await sb.from('studio_photos').select('id,item_id,name,path').in('id', ids)) ?? []) as StudioPhoto[] : [] },
+    async studioLibrary(from) { return (ok(await sb.from('studio_photos').select('id,item_id,name,path').order('created_at', { ascending: false }).order('id').range(from, from + 11)) ?? []) as StudioPhoto[] },
     async addStudioPhoto(item, work, orig) {
       const id = crypto.randomUUID()
       const path = `${item}/${id}.jpg`, first = `${item}/${id}-orig.${EXT[orig.type]}`
@@ -88,6 +97,7 @@ export function createDemoStudioApi(me: () => { id: string; role: string }): Stu
   const now = () => new Date().toISOString()
   let items: StudioRow[] | null = null
   let ads: ContentAd[] | null = null
+  const kept = new Map<string, StudioVersion[]>()
   const all = () => {
     if (items) return items
     const row = (id: string, series: SeriesKey, title: string, review_id: string | null = null): StudioRow => ({ id, series, title, week: weekOf(), doc: emptyDoc(series), revision: 1, review_id, created_by: null, updated_at: now() })
@@ -114,12 +124,16 @@ export function createDemoStudioApi(me: () => { id: string; role: string }): Stu
       if (!x.revision) { all().push({ ...structuredClone(x), revision: 1, review_id: null, created_by: me().id, updated_at: now() }); return 1 }
       const r = get(x.id)
       if (r.revision !== x.revision) throw new ApiError('그사이 다른 사람이 고쳤습니다. 새로 불러온 뒤 이어서 고쳐 주세요.')
+      const old = kept.get(r.id) ?? []
+      if (JSON.stringify(r.doc) !== JSON.stringify(x.doc) && !(old[0] && Date.now() - old[0].id < 600_000)) kept.set(r.id, [{ id: Date.now(), title: r.title, doc: structuredClone(r.doc), saved_at: r.updated_at, saved_by: me().id }, ...old].slice(0, 40))
       Object.assign(r, structuredClone(x), { revision: x.revision + 1, updated_at: now() })
       return r.revision
     },
-    async removeStudio(id) { items = all().filter(x => x.id !== id) },
+    async removeStudio(id) { const r = get(id); items = all().filter(x => x.id !== id); demoTrash('studio', id, r.title, () => { all().push(r) }) },
+    async studioVersions(id) { return structuredClone(kept.get(id) ?? []) },
     async linkStudio(id, review) { get(id).review_id = review },
     async studioPhotos(ids) { return photos.filter(p => ids.includes(p.id)) },
+    async studioLibrary(from) { return [...photos].reverse().slice(from, from + 12) },
     async addStudioPhoto(item, work, orig) { const id = crypto.randomUUID(), p = { id, item_id: item, name: orig.name, path: id }; files.set(id, work); photos.push(p); return p },
     async studioPhotoFile(p) { return files.get(p.path)! },
     async contentAds() { return structuredClone(allAds().filter(a => a.status !== '내림')) },
@@ -130,7 +144,7 @@ export function createDemoStudioApi(me: () => { id: string; role: string }): Stu
     },
     async requestContentAd(id) { patch(id, { status: '승인 요청', note: '' }) },
     async returnContentAd(id, note) { admin(); patch(id, { status: '준비', note }) },
-    async removeContentAd(id) { patch(id, { status: '내림' }) },
+    async removeContentAd(id) { const was = ad(id).status; patch(id, { status: '내림' }); demoTrash('ad', id, ad(id).headline, () => patch(id, { status: was === '승인 요청' ? '준비' : was })) },
     async createContentAd(id) { admin(); patch(id, { status: '멈춤' }) },
     async launchContentAd(id, total) {
       admin()

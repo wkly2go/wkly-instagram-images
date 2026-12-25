@@ -129,6 +129,8 @@ export interface GrowthApi {
   listGrowth(f: GrowthFilter): Promise<{ items: GrowthSummary[]; hasMore: boolean }>
   getGrowth(id: string): Promise<GrowthItem>
   saveGrowth(id: string, draft: GrowthDraft, revision: number): Promise<GrowthItem>
+  /** 콘텐츠 글 지우기 — 일주일 뒤 삭제, 그전에는 '드랍한 게시물'에서 되살림 */
+  removeText(id: string): Promise<void>
   linkGrowthSales(id: string, revision: number): Promise<string>
   backfillMailLeads(): Promise<number>
   getAiState(): Promise<AiState>
