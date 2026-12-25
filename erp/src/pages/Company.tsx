@@ -8,7 +8,9 @@ import { todayKey } from '../lib/date'
 import { useRouter } from '../lib/router'
 import { COMPANIES, CYCLES, DOC_CATEGORIES, DOC_KINDS, MAX_FILE, daysLeft, docsFilter, driveWanted, fileSize, money, monthlyTotals, subProblem,
   type CompanyDoc, type CompanyDocInput, type CompanyName, type CompanySub, type CompanySubInput, type DocKind } from '../lib/companyApi'
+import { SubMailLog, SubsSyncBar } from '../components/CompanySubsSync'
 import { Chip, Empty, Modal, SectionHead } from '../components/ui'
+import { isAccountOnly } from '../lib/companySubsApi'
 import './Company.css'
 
 const day = (s: string | null) => (s ? `${s.slice(5, 7)}/${s.slice(8, 10)}` : '–')
@@ -170,7 +172,7 @@ function Subs() {
   const [edit, setEdit] = useState<CompanySub | 'new' | null>(null)
   const today = todayKey()
   const t = monthlyTotals(subs.data)
-  const live = subs.data.filter(s => s.active), ended = subs.data.filter(s => !s.active)
+  const live = subs.data.filter(s => s.active && !isAccountOnly(s)), free = subs.data.filter(s => s.active && isAccountOnly(s)), ended = subs.data.filter(s => !s.active)
   // 2026-11-29 대표 '테이블 고도화 · 한눈에 식별 · 여백 금지': one compact two-line row per subscription — the long memo used to sit
   // in a narrow last column and stretch every row to hundreds of px. The memo now rides under the name on one clipped line.
   const dueText = (left: number | null) => (left == null ? '날짜 없음' : left === 0 ? '오늘' : left > 0 ? `D-${left}` : `${-left}일 지남`)
@@ -180,11 +182,14 @@ function Subs() {
     return (
       <tr key={s.id} className={s.active ? undefined : 'ended'} onClick={() => setEdit(s)} title="눌러서 고치기">
         <td className="s-due">{s.active
-          ? <><b className={left != null && left <= 7 ? 'soon' : left != null && left <= 30 ? 'near' : undefined}>{dueText(left)}</b><span>{day(s.renew_on)}</span></>
+          ? <><b className={left != null && left <= 7 ? 'soon' : left != null && left <= 30 ? 'near' : undefined}>{dueText(left)}</b><span>{s.ends_on ? `${day(s.ends_on)} 종료` : `${day(s.renew_on)}${s.renew_on && s.renew_source === '계산' ? ' 예상' : ''}`}</span></>
           : <><b>해지</b><span>–</span></>}</td>
-        <td className="s-name"><div><b>{s.name}</b>{s.plan && <i>{s.plan}</i>}</div><span title={s.memo || undefined}>{s.memo || '메모 없음'}</span></td>
+        <td className="s-name"><div><b>{s.name}</b>{s.plan && <i>{s.plan}</i>}</div>{s.active && s.check_note ? <span className="check" title={s.check_note}>{s.check_note}</span>
+          : <span title={s.memo || undefined}>{s.active && s.last_paid_on ? `${day(s.last_paid_on)} 결제 확인${s.memo ? ' · ' : ''}` : ''}{s.memo || (s.last_paid_on ? '' : '메모 없음')}</span>}</td>
         <td className="s-co">{s.company}</td>
-        <td className="s-amt num">{s.amount > 0 ? <><b>{money(s.amount, s.currency)}</b><span>{s.cycle === '기타' ? '주기 기타' : `${s.cycle}마다`}{perMonth && ` · 월 ${perMonth}`}</span></> : <><b className="none">금액 미입력</b><span>{s.cycle === '기타' ? '주기 기타' : `${s.cycle}마다`}</span></>}</td>
+        <td className="s-amt num">{s.amount > 0 ? <><b>{money(s.amount, s.currency)}</b><span>{s.cycle === '기타' ? '주기 기타' : `${s.cycle}마다`}{perMonth && <em className="pm"> · 월 {perMonth}</em>}</span></>
+          : s.last_paid_amount && s.last_paid_currency ? <><b>{money(s.last_paid_amount, s.last_paid_currency)}</b><span>최근 결제</span></>
+          : <><b className="none">{isAccountOnly(s) ? '요금 없음' : '금액 미입력'}</b><span>{s.cycle === '기타' ? '주기 기타' : `${s.cycle}마다`}</span></>}</td>
         <td className="s-acct"><div title={s.account || undefined}>{s.account || '계정 미입력'}</div><span title={s.pay_with || undefined}>{s.pay_with || '결제 수단 미입력'}</span></td>
         <td className="s-who" title={s.used_by || undefined}>{s.used_by || '–'}</td>
       </tr>
@@ -192,15 +197,17 @@ function Subs() {
   }
   const soon = live.filter(s => { const l = daysLeft(s.renew_on, today); return l != null && l <= 7 }).length
   const month = live.filter(s => { const l = daysLeft(s.renew_on, today); return l != null && l <= 30 }).length
-  const blank = live.filter(s => !(s.amount > 0)).length
+  const blank = live.filter(s => !(s.amount > 0) && !s.last_paid_amount).length
+  const check = live.filter(s => s.check_note).length
   return (
     <section className="section" aria-label="프로그램 구독" data-no-fold>
-      <SectionHead title="프로그램 구독" count={t.active ? String(t.active) : undefined}
+      <SectionHead title="프로그램 구독" count={live.length ? String(live.length) : undefined}
         right={<button type="button" className="btn btn-blue btn-sm" title="구독 추가" onClick={() => setEdit('new')}><Plus size={13} /> 구독 추가</button>} />
       <p className="company-sum">
-        쓰는 중 <b>{t.active}</b>개 · 한 달 <b>{money(t.KRW, 'KRW')}</b>{t.USD > 0 && <> + <b>{money(t.USD, 'USD')}</b></>}
-        <i> (1년이면 {money(t.yearlyKRW, 'KRW')}{t.yearlyUSD > 0 && <> + {money(t.yearlyUSD, 'USD')}</>} · 연 구독은 12로 나눠 셈{t.other ? ` · 주기 '기타' ${t.other}개는 합계에서 뺌` : ''})</i>
+        쓰는 중 <b>{live.length}</b>개 · 한 달 <b>{money(t.KRW, 'KRW')}</b>{t.USD > 0 && <> + <b>{money(t.USD, 'USD')}</b></>}
+        <i> (1년이면 {money(t.yearlyKRW, 'KRW')}{t.yearlyUSD > 0 && <> + {money(t.yearlyUSD, 'USD')}</>} · 연 구독은 12로 나눠 셈{t.other > free.length ? ` · 주기 '기타' ${t.other - free.length}개는 합계에서 뺌` : ''})</i>
       </p>
+      <SubsSyncBar />
       {subs.error ? <Empty>불러오지 못했습니다. {subs.error}</Empty> : subs.loading ? <Empty>불러오는 중</Empty>
         : !subs.data.length ? <Empty>아직 적은 구독이 없습니다. 쓰고 있는 프로그램을 하나씩 넣어 두면 갱신 3일 전에 알려 드립니다.</Empty> : (
           <>
@@ -208,17 +215,19 @@ function Subs() {
               <span className={soon ? 'warn' : undefined}>7일 안 결제 <b>{soon}</b></span>
               <span>30일 안 결제 <b>{month}</b></span>
               <span className={blank ? 'warn' : undefined}>금액 미입력 <b>{blank}</b></span>
+              {check > 0 && <span className="warn">확인 필요 <b>{check}</b></span>}
+              {free.length > 0 && <span>무료 계정 <b>{free.length}</b></span>}
               {ended.length > 0 && <span>해지 <b>{ended.length}</b></span>}
             </div>
             <div className="company-scroll subs-wrap">
               <table className="subs-table">
                 <thead><tr><th className="s-due">다음 결제</th><th>프로그램 · 메모</th><th className="s-co">회사</th><th className="s-amt">금액</th><th className="s-acct">계정 · 결제 수단</th><th className="s-who">쓰는 사람</th></tr></thead>
-                <tbody>{live.map(row)}{ended.map(row)}</tbody>
+                <tbody>{live.map(row)}{free.map(row)}{ended.map(row)}</tbody>
               </table>
             </div>
           </>
         )}
-      <p className="t-cap">관리자만 보는 칸입니다. 비밀번호와 카드 번호 전체는 적지 않습니다. 갱신일이 지나면 다음 회차로 저절로 넘어가고, 갱신 3일 전(연 구독은 14일 전에도) 관리자에게 알림이 갑니다.</p>
+      <p className="t-cap">관리자만 보는 칸입니다. 비밀번호와 카드 번호 전체는 적지 않습니다. 금액과 결제일은 메일에 적힌 것만 넣고, 다음 결제일을 주기로 계산한 것은 '예상'이라고 적습니다. 직접 고친 값은 그 뒤에 온 결제 메일만 바꿉니다. 갱신 3일 전(연 구독은 14일 전에도) 관리자에게 알림이 갑니다.</p>
       {edit && <SubForm sub={edit === 'new' ? null : edit} onClose={() => setEdit(null)} />}
     </section>
   )
@@ -235,8 +244,7 @@ function SubForm({ sub, onClose }: { sub: CompanySub | null; onClose: () => void
   const save = async () => {
     setBusy(true)
     try {
-      const { id: _i, updated_at: _u, ...clean } = next as CompanySubInput & { id?: string; updated_at?: string }
-      await api.saveCompanySub(sub?.id ?? null, clean); toast('저장했습니다.'); bump(); onClose()
+      await api.saveCompanySub(sub?.id ?? null, next); toast('저장했습니다.'); bump(); onClose()
     } catch (e) { toast(e instanceof Error ? e.message : '저장하지 못했습니다.') } finally { setBusy(false) }
   }
   const text = (k: 'name' | 'plan' | 'account' | 'pay_with' | 'used_by' | 'memo', label: string, ph: string, max = 80) => (
@@ -262,6 +270,7 @@ function SubForm({ sub, onClose }: { sub: CompanySub | null; onClose: () => void
         {text('used_by', '쓰는 사람', '예: 디자인팀 3명')}
         {text('memo', '메모', '예: 연 결제로 바꾸면 할인', 200)}
         <label className="company-switch"><input type="checkbox" className="nm-switch" checked={v.active} onChange={e => set('active', e.target.checked)} /><span>{v.active ? '쓰는 중' : '해지함 — 합계 · 알림에서 빠집니다'}</span></label>
+        {sub && <SubMailLog subId={sub.id} />}
       </div>
       {bad && (v.name || amount) && <p className="t-red">{bad}</p>}
     </Modal>

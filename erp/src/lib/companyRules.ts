@@ -14,8 +14,11 @@ export const MAX_FILE = 50 * 1024 * 1024
 export interface CompanySub {
   id: string; name: string; company: CompanyName; plan: string; amount: number; currency: 'KRW' | 'USD'; cycle: typeof CYCLES[number]
   renew_on: string | null; account: string; pay_with: string; used_by: string; url: string; memo: string; active: boolean; updated_at: string
+  /** 아래는 자동 갱신(서버)이 적는 칸 — 화면은 읽기만 */
+  last_paid_on?: string | null; last_paid_amount?: number | null; last_paid_currency?: 'KRW' | 'USD' | null
+  renew_source?: '직접' | '메일' | '계산'; ends_on?: string | null; check_note?: string; merged_into?: string | null
 }
-export type CompanySubInput = Omit<CompanySub, 'id' | 'updated_at'>
+export type CompanySubInput = Pick<CompanySub, 'name' | 'company' | 'plan' | 'amount' | 'currency' | 'cycle' | 'renew_on' | 'account' | 'pay_with' | 'used_by' | 'url' | 'memo' | 'active'>
 export interface CompanyDoc {
   id: string; kind: DocKind; category: string; company: CompanyName; title: string; note: string
   file_path: string; file_name: string; file_size: number; mime: string; admin_only: boolean; created_by: string | null; created_at: string

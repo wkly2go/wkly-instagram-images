@@ -46,7 +46,7 @@
 .subs-table td > span { color: var(--tx-sub); }
 .subs-table b { font-weight: 600; color: var(--tx-title); }
 .subs-table i { font-style: normal; color: var(--tx-sub); margin-left: 6px; }
-.subs-table .s-due { width: 92px; }
+.subs-table .s-due { width: 106px; }
 .subs-table .s-due b { font-family: var(--mono); }
 .subs-table .s-due b.near { color: var(--tx-body); }
 .subs-table .s-due b.soon { color: var(--red); }
@@ -58,7 +58,7 @@
 .subs-table .s-who { width: 14%; }
 .subs-table tr.ended td, .subs-table tr.ended b { color: var(--tx-sub); }
 @container (max-width: 900px) { .subs-table .s-who { display: none; } .subs-table .s-acct { width: 26%; } }
-@container (max-width: 640px) { .subs-table .s-acct, .subs-table .s-co { display: none; } .subs-table .s-amt { width: 112px; } .subs-table .s-due { width: 70px; } .subs-table th, .subs-table td { padding: 6px 8px; } }
+@container (max-width: 640px) { .subs-table .s-acct, .subs-table .s-co { display: none; } .subs-table .s-amt { width: 112px; } .subs-table .s-amt .pm { display: none; } .subs-table .s-due { width: 90px; } .subs-table th, .subs-table td { padding: 6px 8px; } }
 
 .company-lock { white-space: nowrap; }
 .company-todrive { background: none; font: inherit; color: var(--tx-body); cursor: pointer; }
@@ -70,3 +70,17 @@
   .company-table:not(.subs) .c-title { flex: 1 1 100%; width: auto; }
   .company-table:not(.subs) .c-act { width: auto; margin-left: auto; }
 }
+
+/* 2026-12-25 구독 자동 갱신: 마지막 확인 줄 · 구독인지 고르기 · 고치기 창의 메일 기록 */
+.subs-sync { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 0 8px; color: var(--tx-sub); font-size: var(--fs-body); }
+.subs-sync .bad, .subs-table td > span.check { color: var(--red); }
+.subs-ask { display: grid; gap: 6px; margin: 0 0 8px; padding: 8px 10px; border: 1px solid var(--fx-stroke-strong); border-radius: 6px; font-size: var(--fs-body); }
+.subs-ask > b, .subs-log > b { font-weight: 600; color: var(--tx-title); }
+.subs-ask > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.subs-ask .t { flex: 1 1 180px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tx-body); }
+.subs-ask .t i { margin-left: 6px; font-style: normal; color: var(--tx-sub); }
+.subs-ask .n, .subs-ask .a, .subs-log span { white-space: nowrap; }
+.subs-ask .a { display: flex; gap: 6px; }
+.subs-log { grid-column: 1 / -1; display: grid; gap: 4px; padding-top: 8px; border-top: 1px solid var(--fx-stroke); font-size: var(--fs-body); }
+.subs-log > div { display: flex; flex-wrap: wrap; gap: 2px 12px; color: var(--tx-body); }
+.subs-table .pm { font-style: normal; }
