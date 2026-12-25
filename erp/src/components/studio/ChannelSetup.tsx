@@ -6,6 +6,7 @@ import { Button, SectionHead } from '../ui'
 import { friendlyError } from '../../lib/api'
 import { useApp, useAsync } from '../../lib/app'
 import { youtubeCode } from '../../lib/gdrive'
+import { TrafficSetup } from './TrafficSetup'
 import type { Channel, PublishLinks } from '../../lib/reelPublish'
 
 // 체험 모드에는 구글 로그인 창을 띄우지 않음
@@ -39,6 +40,7 @@ export function ChannelSetup() {
           {youtube?.problem && <Button kind="outline" size="sm" onClick={() => channels.reload()}>다시 확인</Button>}
           <Button kind={ready.data.youtube ? 'outline' : 'primary'} size="sm" disabled={busy} onClick={() => void connect()}><Link2 size={14} /> {busy ? '연결하는 중' : ready.data.youtube ? '다시 연결' : '유튜브 연결'}</Button></li>
         <li><div><b>인스타그램, 틱톡</b>{ready.data.buffer && <span>Buffer 열쇠가 등록돼 있습니다.</span>}</div>{!ready.data.buffer && <KeyForm />}</li>
+        <TrafficSetup />
       </ul>
     </section>
   )
