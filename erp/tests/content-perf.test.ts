@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { boardRows, categoryOf, channelLatest, filterRows, fitRows, groupRows, latest, mediaViews, postRef, sinceLabel, titleIn, type PerfDay, type PostPerf } from '../src/lib/contentPerf.ts'
+import { boardRows, categoryOf, channelLatest, filterRows, fitRows, groupRows, latest, mediaViews, noViews, postRef, sinceLabel, titleIn, type PerfDay, type PostPerf } from '../src/lib/contentPerf.ts'
 import { adLines, trafficLines, trafficTotal, type TrafficRow } from '../src/lib/traffic.ts'
 import { mediaGroups } from '../src/lib/adPlanMedia.ts'
 import type { Review } from '../src/lib/contentReview.ts'
@@ -80,4 +80,8 @@ test('한 화면: 줄 수 안에서 묶음마다 두 줄 이상, 남는 자리�
   for (const [counts, lines] of [[[8, 12, 13, 4, 1, 3, 1], 30], [[2, 1, 5, 1, 2], 20], [[40], 18]] as [number[], number][]) { const show = fitRows(counts, lines); assert.ok(used(counts, show) <= lines, String(show)); assert.ok(show.every((n, i) => n >= Math.min(2, counts[i]) && n <= counts[i])) }
   assert.deepEqual(fitRows([2, 1, 5, 1, 2], 20), [2, 1, 5, 1, 2])
   assert.deepEqual(fitRows([9, 9], 3), [2, 2])
+})
+test('조회가 비었을 때: 갓 올린 글은 집계 전, 그 뒤로도 비면 확인 안 됨', () => {
+  const now = Date.parse('2026-12-25T03:00:00Z')
+  assert.equal(noViews('2026-12-25T00:10:00Z', now), '집계 전'); assert.equal(noViews('2026-12-24T13:36:00Z', now), '확인 안 됨'); assert.equal(noViews(null, now), '확인 안 됨')
 })
