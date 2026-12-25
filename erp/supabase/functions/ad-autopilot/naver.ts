@@ -59,6 +59,7 @@ export class NaverError extends Error {
   constructor(msg: string, status = 502) { super(msg); this.status = status }
 }
 
+export interface NaverTargetRaw { nccTargetId: string; ownerId: string; targetTp: string; target?: unknown }
 /** 매체 타기팅: 네이버 검색 화면만 */
 export const NAVER_SEARCH_ONLY = { type: 2, search: ['naver'], contents: [], black: { media: [], mediaGroup: [] }, white: { media: null, mediaGroup: null } }
 
@@ -121,6 +122,16 @@ export function naverClient(apiKey: string, secret: string, customer: string) {
       if (!t) throw new NaverError('광고그룹의 노출 매체 설정을 찾지 못했습니다.')
       await call('PUT', `/ncc/targets/${t.nccTargetId}`, {}, { nccTargetId: t.nccTargetId, ownerId: group, targetTp: t.targetTp, target: NAVER_SEARCH_ONLY })
     },
+    /** 광고그룹의 노출 설정 읽기 (요일 · 시간의 꼴을 보려고) */
+    targets: (group: string) => call<NaverTargetRaw[]>('GET', '/ncc/targets', { ownerId: group }),
+    /** 광고그룹이 나가는 요일 · 시간 */
+    async week(group: string, target: unknown): Promise<void> {
+      const t = (await call<NaverTargetRaw[]>('GET', '/ncc/targets', { ownerId: group })).find(x => x.targetTp === 'TIME_WEEKLY_TARGET')
+      if (!t) throw new NaverError('광고그룹의 요일 · 시간 설정을 찾지 못했습니다.')
+      await call('PUT', `/ncc/targets/${t.nccTargetId}`, {}, { nccTargetId: t.nccTargetId, ownerId: group, targetTp: t.targetTp, target })
+    },
+    /** 소재 하나 끄기 (지우지 않음) */
+    pauseAd: (id: string) => call('PUT', `/ncc/ads/${id}`, { fields: 'userLock' }, { nccAdId: id, userLock: true }),
     addKeywords: (group: string, list: string[]) => call<unknown[]>('POST', '/ncc/keywords', { nccAdgroupId: group }, list.map(keyword => ({ keyword, useGroupBidAmt: true }))),
     addAd: (group: string, ad: Record<string, unknown>) => call<{ nccAdId: string }>('POST', '/ncc/ads', {}, { nccAdgroupId: group, customerId: Number(customer), type: 'TEXT_45', ad }),
     setBudget: (id: string, budget: number) => call('PUT', `/ncc/campaigns/${id}`, { fields: 'budget' }, { nccCampaignId: id, dailyBudget: budget, useDailyBudget: true }),
