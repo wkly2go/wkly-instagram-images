@@ -1,5 +1,6 @@
 """질문으로 여는 릴스 (2026-12-24 대표 '2안만 사용해'). 지시서에 form 'two' 가 있으면 make.py 가 이 모양으로 그린다. 없으면 예전 '왓츠 아이템' 모양이다.
 위에 두 줄 제목이 내내 있고, 촬영 영상은 화면 전체, 아래에 말과 함께 바뀌는 자막. 질문 → 로고 → 팝업 소개 → 숫자 · 기사 · 이유 · 아이템 → 기간 → 댓글 질문.
+  hook 첫 3초 규칙(2026-12-25): 첫 장면이 답까지 말하므로 큰 물음표 없이 바로 로고로 넘어간다
   title 첫 줄(흰색) · place 둘째 줄(노란색)
   blocks[].label 이름표 · about 이름표 옆 짧은 설명 · source 자막 아래 출처 · card 움직이는 그림 하나:
     number {value, unit, name} 숫자가 올라간다 · news {press, date, head, mark} 기사 제목과 형광펜 · why {} 왜? · turn {from, to} 앞뒤로 바뀐 것
@@ -128,7 +129,7 @@ def timeline(plan, voices, durations, cutting):
         if block.get('label') and not card and not (put.get('note') or {}).get('off'):
             name = dict(at=at + 3, end=stop)
         blocks.append(dict(start=at, end=end, stop=stop, shots=shots, says=says, voice_at=at + lead, card=card, name=name, put=put, block=block, whirl=bool(card and card['kind'] in ('number', *FULL)),
-                           ask=times[-1][1] if not i else None, quiet=bool(block.get('quiet')), heard=dict(seconds=round(seconds, 3), words=[round(t, 3) for _, t in spoken]),
+                           ask=None if i else stop if plan.get('hook') else times[-1][1], quiet=bool(block.get('quiet')), heard=dict(seconds=round(seconds, 3), words=[round(t, 3) for _, t in spoken]),
                            texts=[t for t in block.get('texts') or [] if t.get('s')], point=None, intro=None, click=None, note=None))
         at = end
     return blocks, at + (END if plan.get('outro') else 0)
@@ -143,7 +144,7 @@ def cues(blocks, total, mute=()):
             out.append((b['stop'] + 2, 'chime'))   # 로고가 또렷해질 때(0.65초) 딩
         if b['quiet']:
             continue
-        if b['ask'] is not None:
+        if b['ask'] is not None and b['ask'] < b['stop']:
             out.append((b['ask'], 'title'))
         if b['whirl']:
             out.append((max(0, b['start'] - 3), 'label'))

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { alike, checkResearch, fillPlan, headline, hiddenNames, parseRings, parseSpans, readSpaces, researchText, stepless, syllableBudget } from '../supabase/functions/video-worker/reel.ts'
+import { alike, checkResearch, fillPlan, headline, HOOK_SWAPS, hiddenNames, parseRings, parseSpans, readSpaces, REEL_SYSTEM, reelSystem, researchText, stepless, syllableBudget, weakOpen } from '../supabase/functions/video-worker/reel.ts'
 import { cleanCard, cleanTwo, faceShots, fillShort, readAloud, rematch, setRings, setSpans, shotViews, syllables, tidy, toCover, toRender, TWO_LIMIT, wantsPoint } from '../tools/video-worker/reel-plan.mjs'
 import { COVERS, coversOf, photosOf, pickCover } from '../src/lib/studio/reelCovers.ts'
 import { LIMIT, planProblem, timeline, type ReelPlan } from '../src/lib/studio/reelEdit.ts'
@@ -269,4 +269,33 @@ test('방문객 얼굴은 모든 화면에서 찾고, 놓친 얼굴은 움직인
   assert.match(shots, /faces\.film\(steady\(\)/)
   assert.doesNotMatch(shots, /i % 2 == 0/)
   assert.match(shots, /self\.follow\(self\.before, gray, b\)/)
+})
+
+test('왓츠 커버 문구: 확인된 숫자는 두고, 자료에 없는 숫자가 들면 문구만 비운다', () => {
+  const lines = (l: string) => { const got = fillPlan({ blocks: [], cover: { item: { name: '하이브', lines: [l] } } }, null, '응원봉 1,200개 · 일반 입장 무료').plan.cover as { item: { name: string; lines: string[] } }; return [got.item.name, ...got.item.lines] }
+  assert.deepEqual(lines('용산에 응원봉 1,200개'), ['하이브', '용산에 응원봉 1,200개'])
+  assert.deepEqual(lines('용산에 응원봉 9,999개'), ['하이브'])
+  const plan = cleanTwo({ ...raw(), cover: { ...cover(), item: { name: '시험 팝업', lines: [] } } }, clips)!
+  assert.deepEqual([plan.covers[0].style, plan.covers[0].name, plan.covers[0].lines], ['item', '시험 팝업', []], '문구가 없어도 What\'s 커버는 남는다')
+})
+
+test('첫 3초 규칙: 켰을 때만 지시가 바뀌고, 그 지시서에만 표시가 붙는다', () => {
+  for (const [a] of HOOK_SWAPS) assert.equal(REEL_SYSTEM.split(a).length, 2, a.slice(0, 40))
+  assert.equal(reelSystem(false), REEL_SYSTEM)
+  for (const [a, b] of HOOK_SWAPS) assert.ok(!reelSystem(true).includes(a) && reelSystem(true).includes(b))
+  const off = cleanTwo(raw(), clips)!, on = cleanTwo({ ...raw(), hook: 1 }, clips)!
+  assert.ok(!('hook' in off)); assert.equal(off.blocks[0].shots[0].seconds, 2)
+  assert.equal(on.hook, 1); assert.equal(on.blocks[0].shots[0].seconds, 2.5)
+  assert.equal(tidy(on, clips)!.hook, 1, '화면에서 고쳐도 표시가 남음')
+  assert.equal(toRender(on, clips, []).hook, 1); assert.equal(toRender(off, clips, []).hook, undefined)
+})
+
+test('첫 3초 규칙: 답을 미루는 첫 멘트는 다시 쓰게 하고, 자료에 없는 무료 · 대기는 약속하지 않는다', () => {
+  const open = (say: string) => weakOpen({ blocks: [{ role: 'open', say }] })
+  assert.match(open('여의도 한복판에 뉴욕이 나타났습니다. 이 안에는 뭐가 있을까요?'), /답을 미루는/)
+  assert.match(open('응원봉으로 화면을 만들 수 있을까요?'), /첫 답이 없/)
+  assert.equal(open('여의도 크리스마스, 예약 못 하셨나요? 현장에서 QR 코드로 대기하면 됩니다.'), '')
+  const p = raw(); p.blocks[0].say = '성수 팝업, 입장이 무료입니다. 그냥 들어가면 됩니다.'
+  assert.match(fillPlan(p, null, '성수 팝업').why, /무료/)
+  assert.equal(fillPlan(p, null, '성수 팝업 입장 무료').why, '')
 })

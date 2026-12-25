@@ -5,6 +5,7 @@
 //  멘트는 처음부터 끝까지 존댓말 (2026-12-23 대표 '멘트를 존댓말로')
 //  표지(cover)는 '왓츠 아이템' 한 가지 모양 (reel/cover.py)
 //  위는 예전 모양(form 이 없는 것)의 규칙이다. 2026-12-24 대표 '2안만 사용해' 부터 새 릴스는 모두 form 'two' — 질문으로 열고, 정해진 인사 · 포인터가 없고, 59초 안 (맨 아래 cleanTwo · reel/two.py)
+//  hook: 첫 3초 규칙으로 쓴 지시서 (2026-12-25 · 서버 reel.ts HOOK_SWAPS). 첫 컷이 2.5초이고 첫 답 뒤에 로고가 나오며 큰 물음표가 없다. 없는 지시서는 예전 그대로
 //  form 'two' 의 덧붙는 칸: blocks[].about 이름 옆 설명 · source 출처 · card 움직이는 그림 / cover.style · more · covers 고를 수 있는 커버들 (reel/hooks.py)
 
 import { readFileSync } from 'node:fs'
@@ -186,7 +187,7 @@ export function toRender(plan, clips, voices, { cover_frame, keep } = {}) {
   return {
     place: plan.place, title: plan.title, look: plan.look ?? {}, clips: clips.map(c => c.file),
     voice: plan.blocks.map((_, i) => voices?.[i] ?? null), voice_ready: false, outro: !!plan.outro,
-    ...(plan.form === 'two' ? { form: 'two', cover_frame, keep } : {}),
+    ...(plan.form === 'two' ? { form: 'two', hook: plan.hook, cover_frame, keep } : {}),
     blocks: plan.blocks.map(b => ({ ...b, shots: b.shots.map(s => ({ ...s, clip: s.clip - 1 })) })),
   }
 }
@@ -393,7 +394,9 @@ export function cleanTwo(raw, clips) {
     blocks.splice(at, 1)
   }
   if (!title || !place || count('open') !== 1 || count('brand') !== 1 || !count('space') || count('close') !== 1) return null
+  const lead = blocks[0].shots[0], hook = raw.hook ? 1 : undefined
+  if (hook && blocks[0].shots.length > 1) { lead.seconds = Math.min(2.5, clips[lead.clip - 1].duration); lead.start = Number(Math.min(lead.start, clips[lead.clip - 1].duration - lead.seconds).toFixed(2)) }
   const { photos, covers } = cleanCovers(raw.cover, clips, blocks[0].shots[0], title)
   if (!covers.length) return null
-  return { form: 'two', by: 'claude', title, place, note: line(raw.note, 300), voice: raw.voice !== false, cover: covers[0], covers, cover_photos: photos, sources: (Array.isArray(raw.sources) ? raw.sources : []).slice(0, 4), partner: raw.partner ?? null, outro: true, blocks }
+  return { form: 'two', ...(hook ? { hook } : {}), by: 'claude', title, place, note: line(raw.note, 300), voice: raw.voice !== false, cover: covers[0], covers, cover_photos: photos, sources: (Array.isArray(raw.sources) ? raw.sources : []).slice(0, 4), partner: raw.partner ?? null, outro: true, blocks }
 }
