@@ -18,7 +18,8 @@ export interface GmailSyncStore {
   saveState(expected: GmailSyncSnapshot, value: Record<string, unknown>): Promise<GmailSyncSnapshot>
   list(input: { since: number; until: number; pageToken: string | null; maxResults: 500 }): Promise<GmailSyncPage>
   existing(ids: string[]): Promise<string[]>
-  message(id: string): Promise<GmailSyncRow>
+  /** null = 목록을 받은 뒤 지메일에서 완전히 지워진 메일(404) */
+  message(id: string): Promise<GmailSyncRow | null>
   saveRows(rows: GmailSyncRow[]): Promise<void>
 }
 export interface GmailSyncResult {
@@ -95,13 +96,15 @@ export async function syncGmailWindow(store: GmailSyncStore, days: number, now =
     if ([...known].some(id => !ids.includes(id))) throw new Error('저장된 메일 조회 결과를 확인해 주세요.')
     const todo = ids.filter(id => !known.has(id)).slice(0, 400 - attempted)
     const rows: GmailSyncRow[] = []
+    const gone = new Set<string>()
     for (let i = 0; i < todo.length; i += 20) {
       const batch = todo.slice(i, i + 20)
       const responses = await Promise.allSettled(batch.map(id => store.message(id)))
       attempted += batch.length
       for (let j = 0; j < responses.length; j++) {
         const response = responses[j]
-        if (response.status === 'fulfilled' && response.value?.id === batch[j]) rows.push(response.value)
+        if (response.status === 'fulfilled' && response.value === null) gone.add(batch[j]) // 지워진 메일을 기다리면 뒤의 메일이 모두 막힌다(2026-11-30 ~ 12-25)
+        else if (response.status === 'fulfilled' && response.value?.id === batch[j]) rows.push(response.value)
         else result.failed++
       }
       // Keep failed and unattempted IDs on this page, without repeatedly hammering a broken API.
@@ -110,7 +113,7 @@ export async function syncGmailWindow(store: GmailSyncStore, days: number, now =
     for (let i = 0; i < rows.length; i += 200) await store.saveRows(rows.slice(i, i + 200))
     result.saved += rows.length
     const saved = new Set(rows.map(row => row.id))
-    cursor.pendingIds = ids.filter(id => !known.has(id) && !saved.has(id))
+    cursor.pendingIds = ids.filter(id => !known.has(id) && !saved.has(id) && !gone.has(id))
     if (cursor.pendingIds.length) {
       await checkpoint()
       break
