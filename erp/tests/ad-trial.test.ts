@@ -1,7 +1,7 @@
 // 승인된 집행안의 한도 계산 (2026-12-25 · supabase/functions/ad-autopilot/trial.ts)
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { adCap, daysLeft, googleDays, judgeTrial, mediaOf, resumable, trialLimits, type TrialPlan } from '../supabase/functions/ad-autopilot/trial.ts'
+import { adCap, daysLeft, googleDays, judgeTrial, mediaOf, narrowPlan, resumable, runDays, startedAt, trialLimits, type TrialPlan } from '../supabase/functions/ad-autopilot/trial.ts'
 import { judge, type InsightDay } from '../supabase/functions/ad-autopilot/rules.ts'
 
 const plan: TrialPlan = { id: 'p', total: 2_500_000, start_on: '2026-12-26', end_on: '2027-01-24', media: [
@@ -61,4 +61,17 @@ test('구글 줄: 하나라도 틀리면 전부 거절', () => {
   assert.equal(googleDays([ok])![0].cost, 1235)
   for (const bad of [{ ...ok, cost: 'x' }, { ...ok, cost: -1 }, { ...ok, date: '5일' }, null]) assert.equal(googleDays([ok, bad]), null)
   assert.equal(googleDays(undefined), null)
+})
+
+test('새로 승인한 범위는 좁히기만: 총액 · 기간 · 뺀 매체 · 쉬는 날', () => {
+  const l = { plan_id: 'p', total: 2_300_000, start_on: '2026-12-28', end_on: '2027-01-22', off_days: ['2027-01-01'], drop: ['예비'] }
+  const n = narrowPlan(plan, l)
+  assert.deepEqual([n.total, n.start_on, n.end_on, n.media.length], [2_300_000, '2026-12-28', '2027-01-22', plan.media.length - 1])
+  const wide = narrowPlan(plan, { plan_id: 'p', total: 9_000_000, start_on: '2026-01-01', end_on: '2028-01-01' })
+  assert.deepEqual([wide.total, wide.start_on, wide.end_on], [plan.total, plan.start_on, plan.end_on])
+  assert.equal(narrowPlan(plan, { ...l, plan_id: 'other' }).total, plan.total)
+  assert.equal(narrowPlan(plan, undefined).total, plan.total)
+  assert.equal(runDays(n, '2026-12-25', [1, 2, 3, 4, 5]), 19)
+  assert.equal(startedAt(n, '2026-12-25T02:00:00.000Z'), '2026-12-27T15:00:00.000Z')
+  assert.equal(go(s(0), s(0), new Date('2027-01-01T03:00:00Z'), n).reason, '휴일')
 })
