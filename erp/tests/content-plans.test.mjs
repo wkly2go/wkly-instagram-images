@@ -64,7 +64,7 @@ test('기획과 만드는 중인 것을 한 줄씩 모으고, 날짜가 확정�
 })
 test("제작 탭: 실제로 나가는 종류만 두고, '광고 기획 · 소재'는 광고 단계에서 열린다", () => {
   const q = s => new URLSearchParams(s)
-  assert.deepEqual(MAKE_TABS.map(t => t.label), ['만들 목록', '릴스', '캐러셀', '인터뷰 기사', '광고 소재'])
+  assert.deepEqual(MAKE_TABS.map(t => t.label), ['만들 목록', '릴스', '캐러셀', '인터뷰 기사', '백링크 기사', '광고 소재'])
   for (const t of MAKE_TABS) assert.equal(makeKind(q(makePath(t.key).split('?')[1]), false), t.key)
   assert.equal(makeKind(q('m=text'), false), 'text')
   assert.equal(makeKind(q('m=six'), false), 'list')
