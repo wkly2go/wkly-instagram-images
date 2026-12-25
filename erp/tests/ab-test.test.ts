@@ -55,7 +55,7 @@ test('끝난 시험에서 배운 것만 기획과 문구 요청에 들어가고,
 })
 
 test('저장은 함수로만 · 광고비를 바꾸는 코드가 없음', () => {
-  const sql = readFileSync(new URL('../supabase/migrations/20261225150000_ab_tests.sql', import.meta.url), 'utf8')
+  const sql = readFileSync(new URL('../supabase/migrations/20261225151000_ab_tests.sql', import.meta.url), 'utf8')
   assert.match(sql, /revoke all on table public\.ab_tests from anon, authenticated/)
   assert.doesNotMatch(sql, /grant (insert|update|delete)|ad_plans|ad_autopilot|content_ads/)
 })

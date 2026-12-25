@@ -1,4 +1,4 @@
-// A/B 테스트 저장 (DB 20261225150000_ab_tests)
+// A/B 테스트 저장 (DB 20261225151000_ab_tests)
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ApiError } from './api'
 import { addDays, todayKey } from './date'
