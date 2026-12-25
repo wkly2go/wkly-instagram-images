@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { collect, freshFirst, lacking, nextMonday, NEED, request, resultLines, sumUp, toItem, type Idea, type WeekPhoto } from '../supabase/functions/ad-creative-week/week.ts'
+import { call, collect, freshFirst, lacking, nextMonday, NEED, request, resultLines, sumUp, toItem, type Idea, type WeekPhoto } from '../supabase/functions/ad-creative-week/week.ts'
 
 const photo = (id: string, more: Partial<WeekPhoto> = {}): WeekPhoto => ({ id, title: '대관 공간 내부', source: '대관 공간', origin: 'https://www.thewklyn.com/space', width: 1200, height: 1200, has_text: false, active: true, image_url: '', ...more }) as WeekPhoto
 const idea = (channel: Idea['channel'], title: string, more: Partial<Idea> = {}): Idea => ({
@@ -44,4 +44,10 @@ test('함수는 매체를 부르거나 광고를 켜지 않는다', async () => 
   const { readFile } = await import('node:fs/promises')
   const src = await readFile(new URL('../supabase/functions/ad-creative-week/index.ts', import.meta.url), 'utf8')
   assert.doesNotMatch(src, /graph\.facebook|googleads|searchad|ad_plan|fetch\(/)
+})
+test('도구를 강제로 고르지 않는다 (이 모델은 400 으로 거절)', () => {
+  const c = call('글')
+  assert.equal(c.tool_choice.type, 'auto')
+  assert.match(c.system, /반드시 save_ads/)
+  assert.ok(c.max_tokens >= 16000)
 })
