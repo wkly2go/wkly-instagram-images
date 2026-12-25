@@ -6,6 +6,8 @@ export interface Usage { input: number; output: number; cacheRead: number; cache
 const PRICE: Record<string, { in: number; out: number; read: number; write: number }> = {
   'claude-sonnet-5-5': { in: 2, out: 10, read: 0.1, write: 2.5 },
   'claude-haiku-5-5': { in: 0.1, out: 0.5, read: 0.01, write: 0.125 },
+  'claude-opus-5-6': { in: 4, out: 20, read: 0.2, write: 5 },
+  'claude-fable-5-2': { in: 8, out: 40, read: 0.2, write: 10 },
   'claude-opus-5-5': { in: 4, out: 20, read: 0.2, write: 5 },
 }
 const WEB_SEARCH_USD = 0.01
