@@ -96,7 +96,7 @@ test('one studio menu reaches every former ads screen and preserves performance 
   assert.equal(await screen.findByRole('region', { name: '해외 사례', exact: true }, { timeout: 10_000 }) != null, true)
   const groups = [
     ['대시보드', [['posts', '한눈에'], ['summary', '광고 요약'], ['platform', '매체별'], ['charts', '추이'], ['daily-table', '일별 수치'], ['daily', '일일 보고']]],
-    ['광고', [['boost', '콘텐츠 광고'], ['autopilot', '자동 운영'], ['team', '운영팀 결재']]],
+    ['광고', [['boost', '콘텐츠 광고'], ['tests', 'A/B 테스트'], ['autopilot', '자동 운영'], ['team', '운영팀 결재']]],
     ['리서치', [['seo', '검색 노출'], ['competitors', '경쟁사'], ['overseas', '해외 사례'], ['flow', '자동화 흐름']]],
   ]
   for (const [name, tabs] of groups) {
@@ -112,6 +112,22 @@ test('performance filters stay while moving between the performance tabs', async
   const screen = await mount('member', 'review', {}, '/review?s=board&tab=summary&period=30&platform=Meta')
   await click(within(await screen.findByRole('navigation', { name: '자세히 보기', exact: true })).getByRole('button', { name: '매체별', exact: true }))
   assert.deepEqual([query('tab'), query('period'), query('platform')], ['platform', '30', 'Meta'])
+})
+
+test('A/B test result is chosen by a person and moves to the learned list', async () => {
+  const screen = await mount('member', 'review', {}, '/review?s=ads&tab=tests')
+  const card = within(await screen.findByRole('article', { name: '[예시] 검색 광고 문구', exact: true }, { timeout: 10_000 }))
+  await click(card.getByRole('button', { name: '결과 정하기', exact: true }))
+  const box = within(await screen.findByRole('dialog', { name: /결과$/ }))
+  await click(box.getByRole('radio', { name: /^B안/ }))
+  await type(box.getByRole('textbox'), '팝업을 앞세운다')
+  await click(box.getByRole('button', { name: '결과 남기기', exact: true }))
+  // 이 시험 틀은 저장 뒤 새로 읽기(bump)가 없어 탭을 다시 열어 확인
+  const tabs = within(screen.getByRole('navigation', { name: '자세히 보기', exact: true }))
+  await click(tabs.getByRole('button', { name: '자동 운영', exact: true }))
+  await click(tabs.getByRole('button', { name: 'A/B 테스트', exact: true }))
+  assert.equal(await screen.findByText('팝업을 앞세운다', {}, { timeout: 10_000 }) != null, true)
+  assert.equal(screen.queryByRole('article', { name: '[예시] 검색 광고 문구', exact: true }), null)
 })
 
 test('content studio keeps unsaved content when a step change is declined', async () => {

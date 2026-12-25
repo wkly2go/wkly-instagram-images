@@ -314,3 +314,9 @@
 /* 메타에 광고로 올리기 (2026-11-21) */
 .md-meta-launch { margin-top: 14px; border-top: 1px solid var(--line, #dedede); padding-top: 14px; }
 .md-meta-state { margin: 6px 0 0; color: var(--tx-sub); }
+
+/* 지난 A/B 테스트에서 배운 것 (2026-12-25) */
+.md-lessons { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--fx-stroke); border-radius: 3px; font-size: var(--fs-body); color: var(--tx-body); }
+.md-lessons b { font-weight: 600; color: var(--tx-title); }
+.md-lessons ul { margin: 4px 0; padding-left: 18px; }
+.md-lessons small { font-size: var(--fs-body); color: var(--tx-sub); }

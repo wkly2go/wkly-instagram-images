@@ -9,6 +9,7 @@ import { createDemoCollabApi } from './collabApi'
 import { createDemoContentReviewApi } from './contentReviewApi'
 import { createDemoContentPerfApi } from './contentPerfApi'
 import { createDemoAdPlanApi } from './adPlan'
+import { createDemoAbTestApi } from './abTestApi'
 import { createDemoReelPublishApi } from './reelPublishApi'
 import { createDemoCommentApi } from './commentApi'
 import { createDemoTrafficApi } from './trafficApi'
@@ -759,6 +760,7 @@ export function createDemoApi(): Api {
     ...reviews,
     ...createDemoContentPerfApi(),
     ...createDemoAdPlanApi(),
+    ...createDemoAbTestApi(),
     ...createDemoTrafficApi(),
     ...createDemoSearchIndexApi(),
     ...createDemoConnectApi(),

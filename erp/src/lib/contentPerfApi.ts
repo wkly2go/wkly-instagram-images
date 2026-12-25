@@ -30,7 +30,7 @@ export function createSupabaseContentPerfApi(sb: SupabaseClient): ContentPerfApi
       // 검색어까지 있어 1,000줄을 넘을 수 있으니 나눠 받음
       const out: TrafficRow[] = []
       for (let at = 0; ; at += 1000) {
-        const part = ok<TrafficRow[]>(await sb.from('traffic_metrics').select('day,source,dim,name,metrics').gte('day', addDays(todayKey(), -days)).in('dim', ['total', 'portal', 'channel', 'query', 'source']).order('day').order('source').order('dim').order('name').range(at, at + 999))
+        const part = ok<TrafficRow[]>(await sb.from('traffic_metrics').select('day,source,dim,name,metrics').gte('day', addDays(todayKey(), -days)).in('dim', ['total', 'portal', 'channel', 'query', 'source', 'lang']).order('day').order('source').order('dim').order('name').range(at, at + 999))
         out.push(...part)
         if (part.length < 1000) return out
       }
@@ -81,7 +81,7 @@ export function createDemoContentPerfApi(): ContentPerfApi {
       return [
         ...two(1, 'ga4', 'total', '전체', { visitors: 933 }, { visitors: 871 }), ...visit('portal', '네이버', 214, 190), ...visit('portal', '구글', 168, 175), ...visit('portal', '다음', 12, 9), ...visit('portal', '빙', 7, 7),
         ...visit('channel', 'SNS', 121, 84), ...visit('channel', 'AI 답변', 18, 15), ...visit('channel', '광고', 9, 14), ...visit('channel', '직접 방문', 340, 322),
-        ...search('gsc', 'total', '', 61, 2840, 14.2), ...search('gsc', 'query', '[예시] 성수 팝업', 14, 610, 8.1), ...search('gsc', 'query', '[예시] 12월 팝업 일정', 9, 420, 6.4), ...search('gsc', 'query', '[예시] 팝업 대관', 4, 120, 11.8), ...search('bing', 'total', '', 5, 210, 9.3),
+        ...search('gsc', 'total', '', 61, 2840, 14.2), ...search('gsc', 'query', '[예시] 성수 팝업', 14, 610, 8.1), ...search('gsc', 'query', '[예시] 12월 팝업 일정', 9, 420, 6.4), ...search('gsc', 'query', '[예시] 팝업 대관', 4, 120, 11.8), ...search('gsc', 'lang', '[예시] 중국어 번체', 18, 278, 5.7), ...search('bing', 'total', '', 5, 210, 9.3),
         ...two(2, 'youtube', 'source', '쇼츠 피드', { views: 902 }, { views: 511 }), ...two(2, 'youtube', 'source', '유튜브 검색', { views: 44 }, { views: 40 }),
       ]
     },
