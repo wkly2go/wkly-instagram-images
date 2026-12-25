@@ -100,7 +100,7 @@ export function trialLimits(p: TrialPlan, google: PlatformSpend | undefined): { 
 }
 
 export interface GoogleDay { date: string; id: string; name: string; impressions: number; clicks: number; cost: number; conversions: number }
-/** 구글 애즈 스크립트가 보낸 줄: 꼴이 틀린 줄이 하나라도 있으면 전부 거절(일부만 세면 실제보다 적어짐) */
+/** 구글 애즈 스크립트가 적은 줄: 꼴이 틀린 줄이 하나라도 있으면 전부 거절(일부만 세면 실제보다 적어짐) */
 export function googleDays(raw: unknown): GoogleDay[] | null {
   if (!Array.isArray(raw) || raw.length > 5000) return null
   const out: GoogleDay[] = []
@@ -112,6 +112,5 @@ export function googleDays(raw: unknown): GoogleDay[] | null {
   }
   return out
 }
-export const idList = (raw: unknown) => (Array.isArray(raw) ? raw.map(String).filter(x => /^\d{1,20}$/.test(x)).slice(0, 500) : [])
 /** 숫자를 기다리기 시작하는 때: 집행을 시작하는 날 0시(한국)보다 이르지 않게 */
 export const startedAt = (p: TrialPlan, at: string) => { const first = new Date(Date.parse(`${p.start_on}T00:00:00+09:00`)).toISOString(); return at > first ? at : first }
