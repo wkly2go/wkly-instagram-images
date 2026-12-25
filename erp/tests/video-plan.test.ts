@@ -64,7 +64,7 @@ test('서버 함수: 열쇠 확인 뒤에만 AI · 사용량 기록 · 한도 �
   // 멘트 없는 영상을 완성본으로 남기지 않는다: 답을 못 읽으면 한 번 더 묻고, 그래도 안 되면 실패
   assert.match(worker, /n <= 2 && !plan/)
   assert.match(worker, /멘트 없는 영상을 완성본으로 남기지 않고 멈췄습니다/)
-  assert.match(fn, /'video-plan', REEL_SYSTEM, PLAN_MAX_TOKENS/)
+  assert.match(fn, /'video-plan', reelSystem\(hook\), PLAN_MAX_TOKENS/)
   // 포인터 자리도 같은 한도 안에서, 열쇠를 확인한 뒤에만
   assert.ok(fn.indexOf("rpc('agent_video_job_check'") < fn.indexOf("body.action === 'point'"))
   for (const source of ['video-plan', 'video-point', 'video-research']) assert.ok(fn.indexOf(`closed(admin, '${source}'`) < fn.indexOf(`ask(admin, '${source}'`))
