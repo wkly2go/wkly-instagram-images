@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { CALLBACK, CLIENT_DOC, ConnectError, discover, exchange, introduce, issOk, loginUrl, renew, safeUrl, tools, type Plan } from '../supabase/functions/connect/mcp.ts'
-import { keyOf } from '../src/lib/connectCatalog.ts'
+import { KEY_SITES, LOGIN_SITES, keyOf } from '../src/lib/connectCatalog.ts'
 
 const J = (b: unknown, status = 200, headers: Record<string, string> = {}) => new Response(JSON.stringify(b), { status, headers: { 'content-type': 'application/json', ...headers } })
 interface Seen { url: string; init: RequestInit }
@@ -82,6 +82,11 @@ test('기능 목록: 이벤트 줄로 답해도, 여러 쪽이어도 이름만 �
   assert.deepEqual(await tools('https://mcp.site.com/mcp', 'T', f), [{ name: 'a', title: 'a', read: false }, { name: 'b', title: '보기', read: true }])
   assert.ok(!methods.includes('tools/call'))
   await assert.rejects(tools('https://mcp.site.com/mcp', 'T', async () => J({}, 401)), /다시 연결/)
+})
+test('같은 사이트를 로그인과 열쇠 두 줄로 보이지 않는다', () => {
+  const names = [...LOGIN_SITES, ...KEY_SITES].map(s => s.name)
+  assert.equal(new Set(names).size, names.length)
+  assert.ok(!LOGIN_SITES.some(s => s.url.includes('buffer.com')))
 })
 test('엉뚱한 글은 열쇠로 받지 않는다', () => {
   assert.equal(keyOf('bing', ` ${'a1'.repeat(16)}\n`), 'a1'.repeat(16))
