@@ -23,6 +23,9 @@ begin
       when h ~ '(^|\.)yahoo\.' then '야후'
       when h ~ '(^|\.)zum\.com$' then '줌'
       when h ~ '(^|\.)nate\.com$' then '네이트'
+      when h ~ '(^|\.)baidu\.com$' then '바이두'
+      when h ~ '(^|\.)(yandex\.[a-z.]+|ya\.ru)$' then '얀덱스'
+      when h ~ '(^|\.)duckduckgo\.com$' then '덕덕고'
       when h ~ '(instagram|facebook|threads|youtube|tiktok|twitter|x\.com|t\.co|kakao)' or s ~ '(instagram|facebook|meta|ig|youtube|tiktok|kakao)' then 'SNS'
       when h = '(internal)' then '홈페이지 안 이동'
       when h = '' and s = '' then '직접 방문'
@@ -33,10 +36,10 @@ begin
     -- quick: 어디서 왔는지 없고 5초도 안 머문 조회. 자동 프로그램이 섞여 있을 수 있어 따로 센다
     select 'total' dim, '전체' name, jsonb_build_object('views', count(*), 'visitors', count(distinct vid), 'quick', count(*) filter (where ch = '직접 방문' and coalesce(dwell_ms, 0) < 5000)) metrics from c having count(*) > 0
     union all
-    select case when ch in ('네이버', '구글', '다음', '빙', '야후', '줌', '네이트') then 'portal' else 'channel' end, ch, jsonb_build_object('views', count(*), 'visitors', count(distinct vid)) from c group by ch
+    select case when ch in ('네이버', '구글', '다음', '빙', '야후', '줌', '네이트', '바이두', '얀덱스', '덕덕고') then 'portal' else 'channel' end, ch, jsonb_build_object('views', count(*), 'visitors', count(distinct vid)) from c group by ch
     union all
     -- 포털에서 들어온 사람이 처음 본 게시판
-    select 'landing', left(ch || ' · ' || coalesce(nullif(board, ''), '기타'), 300), jsonb_build_object('views', count(*), 'visitors', count(distinct vid)) from c where ch in ('네이버', '구글', '다음', '빙', '야후', '줌', '네이트', 'AI 답변') group by 2
+    select 'landing', left(ch || ' · ' || coalesce(nullif(board, ''), '기타'), 300), jsonb_build_object('views', count(*), 'visitors', count(distinct vid)) from c where ch in ('네이버', '구글', '다음', '빙', '야후', '줌', '네이트', '바이두', '얀덱스', '덕덕고', 'AI 답변') group by 2
   ) x;
   return coalesce(v, '[]'::jsonb);
 end $function$;

@@ -41,6 +41,7 @@ export async function ga4(token: string, property: string, day: string, f: Fetch
 }
 
 // ── 구글 서치 콘솔 (값은 이틀쯤 늦게 나온다)
+const LANG: Record<string, string> = { en: '영어', ja: '일본어', 'zh-tw': '중국어 번체', 'zh-cn': '중국어 간체' }
 export function pickSite(sites: { siteUrl: string; permissionLevel?: string }[], host: string): string | null {
   const mine = sites.filter(s => s.permissionLevel !== 'siteUnverifiedUser').map(s => s.siteUrl)
   const bare = host.replace(/^www\./, '')
@@ -57,6 +58,18 @@ export async function gsc(token: string, host: string, from: string, to: string,
   const out = days.map(r => row(r.keys![0], 'total', '전체', r))
   for (const { day } of [...out]) for (const dim of ['query', 'page', 'country'] as const)
     for (const r of await ask({ startDate: day, endDate: day, dimensions: [dim], rowLimit: dim === 'country' ? 20 : 50 })) out.push(row(day, dim, r.keys![0], r))
+  // 외국어 페이지(주소에 ln=)는 하루 상위 50개 페이지에 잘 들지 않아 언어별로 따로 모은다
+  const sum = new Map<string, R & { day: string; lang: string }>()
+  for (const r of await ask({ startDate: from, endDate: to, dimensions: ['date', 'page'], rowLimit: 5000, dimensionFilterGroups: [{ filters: [{ dimension: 'page', operator: 'contains', expression: 'ln=' }] }] })) {
+    const lang = LANG[/[?&]ln=([\w-]+)/.exec(r.keys![1])?.[1].toLowerCase() ?? '']
+    if (!lang) continue
+    const k = `${r.keys![0]}|${lang}`, x = sum.get(k) ?? { day: r.keys![0], lang, clicks: 0, impressions: 0, position: 0 }
+    const all = x.impressions + r.impressions
+    x.position = all ? (x.position * x.impressions + r.position * r.impressions) / all : 0
+    x.clicks += r.clicks; x.impressions = all
+    sum.set(k, x)
+  }
+  for (const x of sum.values()) out.push(row(x.day, 'lang', x.lang, x))
   return out
 }
 

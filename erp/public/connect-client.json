@@ -1,0 +1,10 @@
+{
+  "client_id": "https://wkly-erp.pages.dev/connect-client.json",
+  "client_name": "WKLY 인트라넷",
+  "client_uri": "https://wkly-erp.pages.dev",
+  "logo_uri": "https://wkly-erp.pages.dev/icon-512.png",
+  "redirect_uris": ["https://hophgcpszenrvchvbkav.supabase.co/functions/v1/connect"],
+  "grant_types": ["authorization_code", "refresh_token"],
+  "response_types": ["code"],
+  "token_endpoint_auth_method": "none"
+}

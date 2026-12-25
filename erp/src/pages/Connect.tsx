@@ -1,0 +1,171 @@
+// 외부 연결 /connect (2026-12-25 대표 '클로드에서 mcp를 설치할때 외부싸이트에 자동으로 연결하는 방법을 우리 인트라넷에 넣어서 쉽게 설치하고 게정 연결하고 api 키 가져오고 하게 만들어')
+// 관리자만. ① 단추를 누르면 그 사이트의 로그인 창이 열리고 허용하면 끝 ② 로그인 연결을 받지 않는 곳은 열쇠 화면을 열고 복사한 열쇠를 한 번에 붙여 넣기
+// 토큰과 열쇠는 금고에만 있고 화면에 다시 나오지 않는다. 연결한 사이트의 기능은 이름만 보여 주고 실행하지 않는다
+import { useEffect, useState, type ReactNode } from 'react'
+import { ClipboardPaste, ExternalLink, Link2 } from 'lucide-react'
+import { ask } from '../components/Ask'
+import { Button, SectionHead } from '../components/ui'
+import { friendlyError, type Api, type DriveStatus } from '../lib/api'
+import type { AutopilotStatus } from '../lib/adAutopilotApi'
+import { useApp, useAsync } from '../lib/app'
+import type { Connection } from '../lib/connectApi'
+import { KEY_SITES, LOGIN_SITES, keyOf, type KeyId } from '../lib/connectCatalog'
+import { connectGoogleStats, connectYoutube } from '../lib/googleConnect'
+import type { PublishLinks } from '../lib/reelPublish'
+import { Link, useRouter } from '../lib/router'
+import type { TrafficStatus } from '../lib/trafficApi'
+import './Connect.css'
+
+const SAVE: Record<KeyId, (api: Api, v: string) => Promise<unknown>> = {
+  bing: async (api, v) => { await api.saveBingKey(v); await api.refreshTraffic() },
+  buffer: (api, v) => api.savePublishKey(v),
+  figma: (api, v) => api.setFigmaToken(v),
+  meta: (api, v) => api.setMetaAdsToken(v),
+  slack: (api, v) => api.slackSetToken(v),
+}
+/** 한 곳의 상태를 못 읽어도 나머지는 보여 준다 */
+const quiet = <T,>(p: Promise<T>) => p.catch(() => null)
+interface Now { drive: DriveStatus | null; publish: PublishLinks | null; traffic: TrafficStatus | null; insta: Awaited<ReturnType<Api['getInstagramStatus']>>; ads: AutopilotStatus | null; figma: { token: boolean; expires_at: string | null } | null; slack: { connected: boolean } | null }
+const load = async (api: Api): Promise<Now> => {
+  const [drive, publish, traffic, insta, ads, figma, slack] = await Promise.all([quiet(api.driveStatus()), quiet(api.publishReady()), quiet(api.trafficStatus()), quiet(api.getInstagramStatus()), quiet(api.autopilotStatus()), quiet(api.figmaTokenInfo()), quiet(api.slackStatus())])
+  return { drive, publish, traffic, insta, ads, figma, slack }
+}
+
+export default function Connect() {
+  const { me } = useApp()
+  return me.role === 'admin' ? <Hub /> : <p className="tx-sub">외부 연결은 관리자만 볼 수 있습니다.</p>
+}
+
+function Hub() {
+  const { api, version, bump, toast } = useApp()
+  const { query, navigate } = useRouter()
+  const [back] = useState(() => (query.get('done') ? { ok: query.get('done') === 'ok', msg: (query.get('msg') ?? '').slice(0, 200) } : null))
+  const now = useAsync(() => load(api), [api, version], null as Now | null).data
+  const mine = useAsync(() => api.listConnections(), [api, version], [] as Connection[])
+  const [busy, setBusy] = useState('')
+  const [url, setUrl] = useState('')
+  // 새로 고침해도 지난 결과가 다시 나오지 않게 주소를 비움
+  useEffect(() => { if (back) navigate('/connect', { replace: true }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const run = async (name: string, work: () => Promise<string | null | void>) => {
+    setBusy(name)
+    try { const said = await work(); if (said) toast(said) } catch (e) { toast(friendlyError(e)) } finally { setBusy(''); bump() }
+  }
+  const start = (at: string, name: string) => run(at, async () => {
+    const login = await api.startConnection(at, name)
+    if (!login) { setUrl(''); return `${name || '사이트'}에 연결했습니다.` }
+    location.href = login
+  })
+  const instagram = () => run('insta', async () => { location.href = await api.instagramOauthStart() })
+  const off = async (c: Connection) => {
+    if (await ask(`${c.name} 연결을 끊을까요? 그 사이트의 자료는 그대로입니다.`)) await run(c.id, async () => { await api.removeConnection(c.id); return `${c.name} 연결을 끊었습니다.` })
+  }
+  const g = now?.traffic, bad = [g?.info?.ga4, g?.info?.gsc].find(r => r && !r.ok)
+  const expires = now?.figma?.expires_at ? Math.ceil((Date.parse(now.figma.expires_at) - Date.now()) / 86400000) : null
+  const keys: Record<KeyId, { on: boolean; bad?: string }> = {
+    bing: { on: !!g?.bing, bad: g?.info?.bing && !g.info.bing.ok ? g.info.bing.error : undefined },
+    buffer: { on: !!now?.publish?.buffer },
+    figma: { on: !!now?.figma?.token, bad: expires !== null && expires <= 7 ? (expires > 0 ? `${expires}일 뒤 만료됩니다.` : '만료됐습니다.') : undefined },
+    meta: { on: !!now?.ads?.token },
+    slack: { on: !!now?.slack?.connected },
+  }
+  const login = (id: string, on: boolean, go: () => void) => <Button kind={on ? 'outline' : 'blue'} size="sm" disabled={!!busy} onClick={go}><Link2 size={14} /> {busy === id ? '여는 중' : on ? '다시 연결' : '연결'}</Button>
+  const extra = mine.data.filter(c => !LOGIN_SITES.some(s => s.url === c.url))
+
+  return (
+    <div className="col gap-12 cn">
+      <h1>외부 연결</h1>
+      {back && <p className={back.ok ? 'cn-said' : 'cn-said cn-bad'} role="status">{back.msg}</p>}
+
+      <section className="section" aria-label="로그인으로 연결">
+        <SectionHead title="로그인으로 연결" />
+        <p className="cn-lead">연결을 누르면 그 사이트의 로그인 창이 열립니다. 허용을 누르면 끝납니다.</p>
+        {!now ? <p className="tx-sub">상태를 확인하는 중</p> : <ul className="cn-list">
+          <Row name="구글 방문, 검색 통계" use="홈페이지 방문자와 구글 검색 성적" on={!!g?.google} bad={g?.google ? bad?.error : undefined} fix={bad?.fix}>{login('stats', !!g?.google, () => void run('stats', () => connectGoogleStats(api)))}</Row>
+          <Row name="유튜브" use="쇼츠 올리기와 채널 통계" on={!!now.publish?.youtube}>{login('youtube', !!now.publish?.youtube, () => void run('youtube', () => connectYoutube(api)))}</Row>
+          <Row name="인스타그램" use="게시물 통계와 DM" on={!!now.insta?.token} bad={now.insta?.token_error}>{login('insta', !!now.insta?.token, () => void instagram())}</Row>
+          <Row name="구글 드라이브, 메일" use="프로젝트 폴더와 메일" on={!!now.drive?.connected}><Link to="/drive" className="btn btn-outline btn-sm">드라이브 설정</Link></Row>
+          {LOGIN_SITES.map(s => {
+            const c = mine.data.find(x => x.url === s.url)
+            return c ? <Mine key={s.url} c={c} use={s.use} busy={busy} run={run} again={() => void start(s.url, s.name)} off={() => void off(c)} />
+              : <Row key={s.url} name={s.name} use={s.use} on={false}>{login(s.url, false, () => void start(s.url, s.name))}</Row>
+          })}
+          {extra.map(c => <Mine key={c.id} c={c} use={new URL(c.url).hostname} busy={busy} run={run} again={() => void start(c.url, c.name)} off={() => void off(c)} />)}
+        </ul>}
+        {mine.error && <p className="cn-bad">{mine.error}</p>}
+        <form className="cn-add" onSubmit={e => { e.preventDefault(); void start(url.trim(), '') }}>
+          <label htmlFor="cn-url">다른 사이트 추가</label>
+          <input id="cn-url" className="input" type="url" value={url} placeholder="https:// 로 시작하는 MCP 주소" onChange={e => setUrl(e.target.value)} />
+          <Button kind="outline" type="submit" disabled={!!busy || !url.trim()}>{busy && busy === url.trim() ? '찾는 중' : '연결'}</Button>
+        </form>
+      </section>
+
+      <section className="section" aria-label="열쇠로 연결">
+        <SectionHead title="열쇠로 연결" />
+        <p className="cn-lead">로그인 연결을 받지 않는 곳입니다. 열쇠 화면에서 만든 열쇠를 복사하고 돌아와 붙여 넣기를 누르면 바로 연결됩니다.</p>
+        {now && <ul className="cn-list">
+          {KEY_SITES.map(k => <KeyRow key={k.id} site={k} on={keys[k.id].on} bad={keys[k.id].bad} busy={busy} run={run} />)}
+          <Row name="네이버 검색광고" use="광고 성과와 집행" on={!!now.ads?.naver_token}><Link to="/ads?tab=autopilot" className="btn btn-outline btn-sm">광고 설정</Link></Row>
+        </ul>}
+      </section>
+    </div>
+  )
+}
+
+function Row({ name, use, on, bad, fix, children, below }: { name: string; use: string; on: boolean; bad?: string | null; fix?: string; children: ReactNode; below?: ReactNode }) {
+  return (
+    <li>
+      <div className="cn-name"><b>{name}</b><span>{use}</span>
+        {bad && <span className="cn-bad">{bad} {fix && <a href={fix} target="_blank" rel="noreferrer">켜는 화면 열기</a>}</span>}</div>
+      <span className={on ? 'cn-on' : 'cn-off'}>{on ? '연결됨' : '연결 안 됨'}</span>
+      <div className="cn-acts">{children}</div>
+      {below}
+    </li>
+  )
+}
+
+type Run = (name: string, work: () => Promise<string | null | void>) => Promise<void>
+function Mine({ c, use, busy, run, again, off }: { c: Connection; use: string; busy: string; run: Run; again: () => void; off: () => void }) {
+  const { api } = useApp()
+  return (
+    <Row name={c.name} use={use} on={!c.error} bad={c.error}
+      below={c.tools.length > 0 && <details className="cn-tools"><summary>할 수 있는 일 {c.tools.length}가지</summary><ul>{c.tools.map(t => <li key={t.name}>{t.title}</li>)}</ul></details>}>
+      {c.error ? <Button kind="blue" size="sm" disabled={!!busy} onClick={again}>다시 연결</Button>
+        : <Button kind="outline" size="sm" disabled={!!busy} onClick={() => void run(c.id, async () => { await api.checkConnection(c.id); return '잘 연결돼 있습니다.' })}>{busy === c.id ? '확인하는 중' : '확인'}</Button>}
+      <Button kind="outline" size="sm" disabled={!!busy} onClick={off}>끊기</Button>
+    </Row>
+  )
+}
+
+function KeyRow({ site, on, bad, busy, run }: { site: (typeof KEY_SITES)[number]; on: boolean; bad?: string; busy: string; run: Run }) {
+  const { api, toast } = useApp()
+  const [open, setOpen] = useState(false)
+  const [typed, setTyped] = useState<string | null>(null)
+  const save = (text: string) => {
+    const v = keyOf(site.id, text)
+    if (!v) { toast(`복사한 글이 ${site.name} 열쇠가 아닙니다. 열쇠를 다시 복사해 주세요.`); return }
+    void run(site.id, async () => { await SAVE[site.id](api, v); setOpen(false); setTyped(null); return `${site.name} 열쇠를 등록했습니다.` })
+  }
+  // 브라우저가 붙여 넣기를 막으면 직접 붙여 넣는 칸을 보여 준다
+  const paste = async () => {
+    let text: string
+    try { text = await navigator.clipboard.readText() } catch { setTyped(''); return }
+    save(text)
+  }
+  return (
+    <Row name={site.name} use={site.use} on={on} bad={bad}
+      below={open && <div className="cn-key">
+        <p>{site.steps}</p>
+        <div className="cn-acts">
+          <a className="btn btn-outline btn-sm" href={site.page} target="_blank" rel="noreferrer"><ExternalLink size={14} /> 열쇠 화면 열기</a>
+          {typed === null && <Button kind="blue" size="sm" disabled={!!busy} onClick={() => void paste()}><ClipboardPaste size={14} /> {busy === site.id ? '확인하는 중' : '붙여 넣고 연결'}</Button>}
+        </div>
+        {typed !== null && <form className="cn-add" autoComplete="off" onSubmit={e => { e.preventDefault(); save(typed) }}>
+          <input className="input" type="password" autoComplete="new-password" value={typed} autoFocus aria-label={`${site.name} 열쇠`} placeholder="열쇠 붙여 넣기" onChange={e => setTyped(e.target.value)} />
+          <Button kind="blue" type="submit" disabled={!!busy || !typed.trim()}>{busy === site.id ? '확인하는 중' : '연결'}</Button>
+        </form>}
+      </div>}>
+      <Button kind={on || open ? 'outline' : 'blue'} size="sm" disabled={!!busy} aria-expanded={open} onClick={() => setOpen(!open)}>{open ? '닫기' : on ? '열쇠 바꾸기' : '연결'}</Button>
+    </Row>
+  )
+}
