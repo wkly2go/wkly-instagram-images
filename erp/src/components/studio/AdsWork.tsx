@@ -1,23 +1,23 @@
-import { AdTeamPlan } from '../components/AdTeamPlan'
-import { AdAutopilot } from '../components/AdAutopilot'
-import { MarketingFlow } from '../components/MarketingFlow'
-import { AdCompetitors } from '../components/AdCompetitors'
-import { PostBoard } from '../components/PostBoard'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowRight, BarChart3, BookOpen, ChevronDown, ExternalLink, Images, LayoutDashboard, Loader2, Megaphone, Pencil, RefreshCw, Search, TriangleAlert } from 'lucide-react'
-import { useApp, useAsync } from '../lib/app'
-import { addDays, dateTimeLabel, manwon, shortDate, todayKey } from '../lib/date'
-import { Link, useRouter, withQuery } from '../lib/router'
-import { AD_PLATFORMS, type AdCampaign, type AdCreative, type AdDaily, type AdPlatform, type AdReport, type AdReportKind, type SeoCheck } from '../lib/types'
-import { Shell } from '../components/Shell'
-import { Badge, Chip, Empty, Linkify, SectionHead } from '../components/ui'
-import { ReportBody } from '../components/Reports'
-import { CompareBars, DayChart, Spark, type Series } from '../components/AdCharts'
-import { SeoPanel } from '../components/SeoPanel'
-import { MarketingDesk } from '../components/MarketingDesk'
-import { adFreshness, adPeriod, inquiryTotals, parseAdRange, resultLabel, selectAdRows, type AdRange } from '../lib/adWorkspace'
-import './Ads.css'
-import { adShifts, type AdShift } from '../lib/adShift'
+import { AdTeamPlan } from '../AdTeamPlan'
+import { AdAutopilot } from '../AdAutopilot'
+import { MarketingFlow } from '../MarketingFlow'
+import { AdCompetitors } from '../AdCompetitors'
+import { PostBoard } from '../PostBoard'
+import { AdPlanCard } from '../AdPlanCard'
+import { STAGE_TABS, stageOfTab, stagePath, type AdsStage, type AdsTab } from '../../lib/adsMoved'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { ArrowRight, BarChart3, ChevronDown, ExternalLink, Loader2, RefreshCw, Search, TriangleAlert } from 'lucide-react'
+import { useApp, useAsync } from '../../lib/app'
+import { addDays, dateTimeLabel, manwon, shortDate, todayKey } from '../../lib/date'
+import { Link, useRouter, withQuery } from '../../lib/router'
+import { AD_PLATFORMS, type AdCampaign, type AdCreative, type AdDaily, type AdPlatform, type AdReport, type AdReportKind, type SeoCheck } from '../../lib/types'
+import { Badge, Chip, Empty, Linkify, SectionHead } from '../ui'
+import { ReportBody } from '../Reports'
+import { CompareBars, DayChart, Spark, type Series } from '../AdCharts'
+import { SeoPanel } from '../SeoPanel'
+import { adFreshness, adPeriod, inquiryTotals, parseAdRange, resultLabel, selectAdRows, type AdRange } from '../../lib/adWorkspace'
+import './AdsWork.css'
+import { adShifts, type AdShift } from '../../lib/adShift'
 
 // 매체 색: 모노톤 테마에서는 --blue · --pink · --green 이 모두 같은 먹색이라 쌓은 막대가 구분되지 않았음(2026-12-22) → 회색 단계로 나눔
 const P_COLOR: Record<AdPlatform, string> = { Google: 'var(--v9-ink)', Meta: 'color-mix(in srgb, var(--v9-ink) 50%, var(--white))', Naver: 'color-mix(in srgb, var(--v9-ink) 25%, var(--white))', 기타: 'var(--v8-line)' }
@@ -26,30 +26,7 @@ const num = (n: number) => Math.round(n).toLocaleString('ko-KR')
 const pct = (a: number, b: number) => (b ? `${((a / b) * 100).toFixed(2)}%` : '–')
 const shortNum = (n: number) => (n >= 10000 ? `${(n / 10000).toFixed(n >= 100000 ? 0 : 1)}만` : num(n))
 
-type Tab = 'posts' | 'summary' | 'studio' | 'platform' | 'charts' | 'daily-table' | 'creatives' | 'competitors' | 'overseas' | 'daily' | 'seo' | 'team' | 'autopilot' | 'flow'
-// 네 묶음으로 단순하게 (2026-12-25 대표 '쉽게 사용할 수 있도록 단순화 시켜') — 탭 열쇠는 예전 링크와 알림이 쓰니 바꾸지 말 것
-const TABS: [Tab, string][] = [
-  ['posts', '대시보드'],
-  ['summary', '광고 요약'],
-  ['platform', '매체별'],
-  ['charts', '추이'],
-  ['daily-table', '일별 수치'],
-  ['daily', '일일 보고'],
-  ['studio', '캠페인 준비'],
-  ['creatives', '우리 소재'],
-  ['autopilot', '자동 운영'],
-  ['team', '운영팀 결재'],
-  ['seo', '검색 노출'],
-  ['competitors', '경쟁사'],
-  ['overseas', '해외 사례'],
-  ['flow', '자동화 흐름'],
-]
-const GROUPS: { label: string; icon: typeof Images; tabs: Tab[] }[] = [
-  { label: '대시보드', icon: LayoutDashboard, tabs: ['posts'] },
-  { label: '광고 성과', icon: BarChart3, tabs: ['summary', 'platform', 'charts', 'daily-table', 'daily'] },
-  { label: '광고 준비', icon: Megaphone, tabs: ['studio', 'creatives', 'autopilot', 'team'] },
-  { label: '리서치', icon: Search, tabs: ['seo', 'competitors', 'overseas', 'flow'] },
-]
+type Tab = AdsTab
 const NUMBER_TABS: Tab[] = ['summary', 'platform', 'charts', 'daily-table']
 type Period = ReturnType<typeof adPeriod>
 
@@ -74,21 +51,17 @@ const agg = (list: AdDaily[]): Agg => list.reduce((a, r) => ({ cost: a.cost + (r
 const metricOf = (a: Agg, k: MetricKey): number | null =>
   k === 'cost' ? a.cost : k === 'impressions' ? a.imp : k === 'clicks' ? a.clk : k === 'conversions' ? a.conv : k === 'ctr' ? (a.imp ? (a.clk / a.imp) * 100 : null) : k === 'cpl' ? (a.conv ? a.cost / a.conv : null) : a.clk ? a.cost / a.clk : null
 
-/** 업무별 탐색은 기존 tab 링크와 작성 중 이동 보호를 유지한다. */
-export default function Ads() {
+/** 제작실의 대시보드 · 광고 · 리서치 단계 안쪽 (2026-12-25 예전 광고·콘텐츠 화면을 옮김). 기간 · 매체 고르기는 주소에 남는다 */
+export default function AdsWork({ stage, boost }: { stage: AdsStage; boost: ReactNode }) {
   const { query, path, navigate } = useRouter()
   const workspaceRef = useRef<HTMLDivElement>(null)
-  // 기간 · 매체만 적힌 예전 링크는 광고 성과로
-  const tab = (TABS.some(([k]) => k === query.get('tab')) ? query.get('tab') : query.get('period') || query.get('platform') ? 'summary' : 'posts') as Tab
-  // 콘텐츠 · 영상 편집 · 인터뷰 피드는 콘텐츠 제작실로 옮김 (2026-12-22) — 예전 알림과 링크는 그 자리로
-  const moved = query.get('tab') === 'content' ? 'text' : query.get('tab') === 'video' ? 'video' : query.get('tab') === 'interview' ? 'interview' : null
-  const item = query.get('item')
-  useEffect(() => { if (moved) navigate(`/review?m=${moved}${item ? `&item=${encodeURIComponent(item)}` : ''}`, { replace: true }) }, [moved, item, navigate])
+  const tabs = STAGE_TABS[stage]
+  const tab = (tabs.find(([k]) => k === query.get('tab')) ?? tabs[0])[0]
   const setTab = (t: Tab) => {
     if (t === tab) return
-    navigate(withQuery(path, query, { tab: t === 'posts' && !query.get('period') && !query.get('platform') ? null : t, id: null }))
+    const keep = ['period', 'platform'].flatMap(k => (query.get(k) ? [`&${k}=${encodeURIComponent(query.get(k)!)}`] : [])).join('')
+    navigate(stagePath(t) + (stageOfTab(t) === 'board' ? keep : ''))
   }
-  const group = GROUPS.find(g => g.tabs.includes(tab))!
   const range = parseAdRange(query.get('period'))
   const platform = AD_PLATFORMS.find(p => p === query.get('platform')) ?? null
   const setRange = (r: AdRange) => navigate(withQuery(path, query, { period: r === 14 ? null : String(r) }))
@@ -98,31 +71,19 @@ export default function Ads() {
     workspaceRef.current?.closest('.main')?.scrollTo({ top: 0 })
   }, [tab])
   return (
-    <Shell active="ads">
-      <div className={`ads-workspace${tab === 'studio' ? ' is-preparing' : tab === 'posts' ? ' is-board' : ''}`} ref={workspaceRef}>
-        <div className="ads-top">
-        <header className="ads-heading">
-          <h1>광고·콘텐츠</h1>
-          <div className="ads-heading-actions">
-            <a className="btn" href="/manual/growth.html#ads" target="_blank" rel="noreferrer"><BookOpen size={16} /> 사용설명</a>
-            <Link className="btn" to="/review"><Pencil size={16} /> 콘텐츠 만들기</Link>
-          </div>
-        </header>
-        <nav className="ads-nav" aria-label="광고 업무">
-          {GROUPS.map(g => <button key={g.label} type="button" className={g === group ? 'active' : ''} aria-current={g === group ? 'page' : undefined} onClick={() => setTab(g.tabs.includes(tab) ? tab : g.tabs[0])}><g.icon size={18} /><span>{g.label}</span></button>)}
-        </nav>
-        </div>
-        {group.tabs.length > 1 && <nav className="ads-subnav" aria-label={`${group.label} 상세 메뉴`}>
-          {group.tabs.map(t => <button key={t} type="button" aria-current={tab === t ? 'page' : undefined} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>{TABS.find(([key]) => key === t)![1]}</button>)}
-        </nav>}
-        <section className="ads-content" aria-label={TABS.find(([key]) => key === tab)![1]}>
-          {tab === 'posts' ? <PostBoard /> : tab === 'autopilot' ? <AdAutopilot /> : tab === 'flow' ? <MarketingFlow /> : tab === 'team' ? <AdTeamPlan /> : tab === 'studio' ? <MarketingDesk key={query.get('id')??'default'} initialCampaignId={query.get('id')??undefined} /> : NUMBER_TABS.includes(tab) ? <NumbersWorkspace tab={tab} range={range} platform={platform} period={period} setRange={setRange} setPlatform={setPlatform} goTab={setTab} />
-            : tab === 'creatives' ? <CreativeWorkspace period={period} />
-            : tab === 'seo' ? <SearchWorkspace />
-            : <>{tab === 'competitors' && <AdCompetitors />}<ReportWorkspace key={tab} kind={tab === 'competitors' ? '경쟁사 분석' : tab === 'overseas' ? '해외 사례' : '일일 보고'} /></>}
-        </section>
-      </div>
-    </Shell>
+    <div className={`ads-workspace${tab === 'posts' ? ' is-board' : ''}`} ref={workspaceRef}>
+      <nav className="ads-subnav" aria-label="자세히 보기">
+        {tabs.map(([k, label]) => <button key={k} type="button" aria-current={tab === k ? 'page' : undefined} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>{label}</button>)}
+      </nav>
+      {/* 집행안 승인과 멈추기는 광고 단계에서도 늘 맨 위에 (대시보드는 PostBoard 가 보임) */}
+      {stage === 'ads' && <div className="pb"><AdPlanCard /></div>}
+      <section className="ads-content" aria-label={tabs.find(([k]) => k === tab)![1]}>
+        {tab === 'posts' ? <PostBoard /> : tab === 'boost' ? boost : tab === 'autopilot' ? <AdAutopilot /> : tab === 'flow' ? <MarketingFlow /> : tab === 'team' ? <AdTeamPlan />
+          : NUMBER_TABS.includes(tab) ? <NumbersWorkspace tab={tab} range={range} platform={platform} period={period} setRange={setRange} setPlatform={setPlatform} goTab={setTab} />
+          : tab === 'seo' ? <SearchWorkspace />
+          : <>{tab === 'competitors' && <AdCompetitors />}<ReportWorkspace key={tab} kind={tab === 'competitors' ? '경쟁사 분석' : tab === 'overseas' ? '해외 사례' : '일일 보고'} /></>}
+      </section>
+    </div>
   )
 }
 
@@ -162,7 +123,7 @@ function NumbersWorkspace({ tab, range, platform, period, setRange, setPlatform,
       <div className="ads-data-meta"><span>{lastUpdate ? `최근 읽은 기록 갱신 ${dateTimeLabel(lastUpdate)}` : '조회 범위에 갱신 기록이 없습니다'}</span>{rows.length > 0 && <span>{days.length}일 중 {coveredDays}일 기록 · 합계는 수집된 기록 기준</span>}</div>
       {fresh.state === 'stale' && <div className="ads-inline-status ads-stale" role="status"><TriangleAlert size={15} /><span className="grow">마지막 광고 기록은 <strong>{shortDate(fresh.last)}</strong>입니다. 그 뒤 {fresh.gapDays}일 동안 받은 수치가 없습니다. 자동 운영에서 매체 연결을 확인하거나, 광고 운영팀에서 매체 수치 파일을 올려 주세요.</span><button type="button" className="link-btn" onClick={() => goTab('autopilot')}>자동 운영 연결 확인</button><button type="button" className="link-btn" onClick={() => goTab('team')}>수치 파일 올리기</button></div>}
       {rows.length === 0 ? <>
-        <div className="ads-empty"><BarChart3 size={30} /><h2>{days.length ? '선택한 기간에 광고 기록이 없습니다' : '이번 달의 일별 집계가 아직 없습니다'}</h2><p>{days.length ? '광고비와 성과를 확인할 기록이 없습니다. 기간 또는 매체를 바꿔 확인해 주세요.' : '최근 7일을 선택하면 지난달 말의 기록을 확인할 수 있습니다.'}</p><div className="ads-empty-actions">{range !== 30 && <button type="button" className="btn" onClick={() => setRange(days.length ? 30 : 7)}>{days.length ? '최근 30일 보기' : '최근 7일 보기'}</button>}{platform && <button type="button" className="btn" onClick={() => setPlatform(null)}>전체 매체 보기</button>}<button type="button" className="btn primary" onClick={() => goTab('studio')}>캠페인 준비하기 <ArrowRight size={14} /></button></div></div>
+        <div className="ads-empty"><BarChart3 size={30} /><h2>{days.length ? '선택한 기간에 광고 기록이 없습니다' : '이번 달의 일별 집계가 아직 없습니다'}</h2><p>{days.length ? '광고비와 성과를 확인할 기록이 없습니다. 기간 또는 매체를 바꿔 확인해 주세요.' : '최근 7일을 선택하면 지난달 말의 기록을 확인할 수 있습니다.'}</p><div className="ads-empty-actions">{range !== 30 && <button type="button" className="btn" onClick={() => setRange(days.length ? 30 : 7)}>{days.length ? '최근 30일 보기' : '최근 7일 보기'}</button>}{platform && <button type="button" className="btn" onClick={() => setPlatform(null)}>전체 매체 보기</button>}<Link className="btn primary" to="/review?m=plan">광고 기획하기 <ArrowRight size={14} /></Link></div></div>
         {tab === 'summary' && <LatestReport goTab={goTab} />}
         {tab === 'summary' && <Flags campaigns={data.campaigns.filter(c => !platform || c.platform === platform)} />}
         {tab === 'platform' && platforms.length > 0 && <PlatformReport rows={rows} days={days} platforms={platforms} campaigns={data.campaigns} />}
@@ -182,15 +143,6 @@ function LatestReport({ goTab }: { goTab: (t: Tab) => void }) {
   if (error) return <div className="ads-inline-status" role="status">일일 보고를 불러오지 못했습니다. <button type="button" className="link-btn" onClick={reload}>다시 불러오기</button></div>
   if (!latest) return null
   return <button type="button" className="ad-report-card" onClick={() => goTab('daily')}><span className="row"><Badge tone="acid">최근 일일 보고</Badge><span className="t-bodyb grow truncate">{latest.title}</span><span className="t-meta">{shortDate(latest.report_date)}</span><ArrowRight size={15} /></span>{latest.summary && <span className="t-small pre clamp-3">{latest.summary}</span>}</button>
-}
-
-function CreativeWorkspace({ period }: { period: Period }) {
-  const { api, version } = useApp()
-  const { data, loading, error, reload } = useAsync(() => api.listAdCreatives(), [version], [] as AdCreative[])
-  const { data: rows, error: numbersError, loading: numbersLoading, reload: reloadNumbers } = useAsync(() => api.listAdDaily(period.from, period.to), [period.from, period.to, version], [] as AdDaily[])
-  if (loading) return <LoadState />
-  if (error) return <LoadState error={error} retry={reload} />
-  return <><SectionHead title="우리 소재" right={<button type="button" className="link-btn" disabled={numbersLoading} onClick={() => { reload(); reloadNumbers() }}><RefreshCw size={13} /> 새로고침</button>} /><p className="ads-help">캠페인과 문구로 등록된 소재를 찾을 수 있습니다. {period.days.length > 0 && `성과 표시는 ${shortDate(period.from)}–${shortDate(period.to)} 기록 기준입니다.`}</p>{numbersError && !numbersLoading && <span className="t-cap">소재별 성과를 불러오지 못했습니다. 등록된 소재를 먼저 표시합니다. <button type="button" className="link-btn" onClick={reloadNumbers}>성과 다시 불러오기</button></span>}<Creatives list={data.filter(c => c.side === '우리')} rows={numbersError || numbersLoading ? [] : selectAdRows(rows, period.from, period.to, null)} side="우리" /></>
 }
 
 function ReportWorkspace({ kind }: { kind: AdReportKind }) {

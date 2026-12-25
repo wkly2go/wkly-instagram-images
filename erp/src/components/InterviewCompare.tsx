@@ -128,7 +128,7 @@ function Dossier({ r, onEdit }: { r: SalesInterview; onEdit: (id: string) => voi
             {' '}{r.mail_threads.slice(0, 5).map((t, i) => <a key={t} href={inquiryMailUrl(t)} target="_blank" rel="noreferrer">대화 {i + 1} </a>)}
           </p>
         ) : <p className="t-cap">연락처 메일로 오간 메일 기록이 없습니다.</p>}
-        {r.content_id && <p className="t-cap"><a href={`/ads?tab=content&item=${r.content_id}`}>만든 콘텐츠 열기</a></p>}
+        {r.content_id && <p className="t-cap"><a href={`/review?m=text&item=${r.content_id}`}>만든 콘텐츠 열기</a></p>}
       </section>
       {reports.data.length > 0 && (
         <section>

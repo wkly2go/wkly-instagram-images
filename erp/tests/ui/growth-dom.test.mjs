@@ -45,7 +45,7 @@ before(async () => {
   ;({ default: Projects } = await server.ssrLoadModule('/src/pages/Projects.tsx'))
   ;({ default: Agents } = await server.ssrLoadModule('/src/pages/Agents.tsx'))
   ;({ normalizePath } = await server.ssrLoadModule('/src/lib/router.tsx'))
-  ;({ default: Ads } = await server.ssrLoadModule('/src/pages/Ads.tsx'))
+  ;({ default: Ads } = await server.ssrLoadModule('/src/pages/AdsMoved.tsx'))
   ;({ default: Review } = await server.ssrLoadModule('/src/pages/Review.tsx'))
   ;({ CommandPalette } = await server.ssrLoadModule('/src/components/CommandPalette.tsx'))
   ;({ GrowthWorkspace } = await server.ssrLoadModule('/src/components/GrowthWorkspace.tsx'))
@@ -89,28 +89,29 @@ function query(key) { return new URL(location.href).searchParams.get(key) }
 function closeButton(view) { return view.getAllByRole('button', { name: '닫기', exact: true }).at(-1) }
 async function openContactIntake(screen) { await click(screen.getByText('가져오기·수집 설정', { exact: true })) }
 
-test('unified ads menu reaches every existing screen and preserves performance filters', async () => {
-  const screen = await mount('member', 'ads', {}, '/ads?tab=overseas&period=30&platform=Meta&campaign=retained')
-  const menu = within(screen.getByRole('navigation', { name: '광고 업무', exact: true }))
-  assert.equal(menu.getByRole('button', { name: '리서치', exact: true }).getAttribute('aria-current'), 'page')
-  assert.equal(screen.getByRole('region', { name: '해외 사례', exact: true }) != null, true)
+test('one studio menu reaches every former ads screen and preserves performance filters', async () => {
+  const screen = await mount('member', 'review', {}, '/review?s=research&tab=overseas')
+  const steps = within(screen.getByRole('tablist', { name: '단계', exact: true }))
+  assert.equal(steps.getByRole('tab', { name: '리서치', exact: true }).getAttribute('aria-selected'), 'true')
+  assert.equal(await screen.findByRole('region', { name: '해외 사례', exact: true }, { timeout: 10_000 }) != null, true)
   const groups = [
-    ['대시보드', [['posts', '대시보드']]],
-    ['광고 성과', [['summary', '광고 요약'], ['platform', '매체별'], ['charts', '추이'], ['daily-table', '일별 수치'], ['daily', '일일 보고']]],
-    ['광고 준비', [['studio', '캠페인 준비'], ['creatives', '우리 소재'], ['autopilot', '자동 운영'], ['team', '운영팀 결재']]],
+    ['대시보드', [['posts', '한눈에'], ['summary', '광고 요약'], ['platform', '매체별'], ['charts', '추이'], ['daily-table', '일별 수치'], ['daily', '일일 보고']]],
+    ['광고', [['boost', '콘텐츠 광고'], ['autopilot', '자동 운영'], ['team', '운영팀 결재']]],
     ['리서치', [['seo', '검색 노출'], ['competitors', '경쟁사'], ['overseas', '해외 사례'], ['flow', '자동화 흐름']]],
   ]
   for (const [name, tabs] of groups) {
-    await click(menu.getByRole('button', { name, exact: true }))
-    for (const [tab, label] of tabs) {
-      if (tabs.length > 1) await click(within(screen.getByRole('navigation', { name: `${name} 상세 메뉴`, exact: true })).getByRole('button', { name: label, exact: true }))
-      assert.equal(query('tab'), tab)
-      assert.equal(query('period'), '30')
-      assert.equal(query('platform'), 'Meta')
-      assert.equal(query('campaign'), 'retained')
+    await click(steps.getByRole('tab', { name, exact: true }))
+    for (const [i, [tab, label]] of tabs.entries()) {
+      await click(within(await screen.findByRole('navigation', { name: '자세히 보기', exact: true })).getByRole('button', { name: label, exact: true }))
+      assert.equal(query('tab'), i ? tab : null)
       assert.equal(screen.getByRole('region', { name: label, exact: true }) != null, true)
     }
   }
+})
+test('performance filters stay while moving between the performance tabs', async () => {
+  const screen = await mount('member', 'review', {}, '/review?s=board&tab=summary&period=30&platform=Meta')
+  await click(within(await screen.findByRole('navigation', { name: '자세히 보기', exact: true })).getByRole('button', { name: '매체별', exact: true }))
+  assert.deepEqual([query('tab'), query('period'), query('platform')], ['platform', '30', 'Meta'])
 })
 
 test('content studio keeps unsaved content when a step change is declined', async () => {
@@ -156,10 +157,10 @@ test('channel names in global search lead to the same advertising workspace', as
   const search = panel('전체 검색 · 빠른 이동')
   for (const channel of ['인스타그램', '블로그', '유튜브', '캠페인', '소재']) {
     await type(search.getByRole('textbox', { name: '전체 검색', exact: true }), channel)
-    assert.equal(search.getAllByRole('option', { name: '광고·콘텐츠 메뉴', exact: true }).length, 1)
+    assert.equal(search.getAllByRole('option', { name: '콘텐츠 제작실 메뉴', exact: true }).length, 1)
   }
-  await click(search.getByRole('option', { name: '광고·콘텐츠 메뉴', exact: true }))
-  assert.equal(location.pathname, '/ads')
+  await click(search.getByRole('option', { name: '콘텐츠 제작실 메뉴', exact: true }))
+  assert.equal(location.pathname, '/review')
   assert.equal(query('tab'), null)
   assert.equal(screen.queryByRole('dialog', { name: '전체 검색 · 빠른 이동', exact: true }), null)
 })
@@ -853,9 +854,9 @@ test('missing linked campaign stays missing on retry even with another accessibl
   const previous = api.listMarketingCampaigns
   api.listMarketingCampaigns = async () => [{ ...defaultMarketingCampaign(), revision: 1 }]
   try {
-    const screen = await mount('admin', 'ads', {}, '/ads?tab=studio&id=' + crypto.randomUUID())
-    const view = within(screen.getByRole('region', { name: '마케팅 데스크', exact: true }))
-    assert.match(view.getByRole('alert').textContent, /연결된 캠페인을 찾을 수 없습니다/)
+    const screen = await mount('admin', 'review', {}, '/review?m=plan&plan=' + crypto.randomUUID())
+    const view = within(await screen.findByRole('region', { name: '마케팅 데스크', exact: true }))
+    assert.match((await view.findByRole('alert')).textContent, /연결된 캠페인을 찾을 수 없습니다/)
     await click(view.getByRole('button', { name: '다시 불러오기', exact: true }))
     assert.equal(view.queryByRole('alert') !== null, true)
     assert.equal(view.queryByLabelText('캠페인 이름') === null, true)
@@ -872,8 +873,8 @@ test('campaign editor recovers an acknowledged stored write without a second sav
     throw new Error('response lost')
   }
   try {
-    const screen = await mount('admin', 'ads', {}, '/ads?tab=studio')
-    const view = within(screen.getByRole('region', { name: '마케팅 데스크', exact: true }))
+    const screen = await mount('admin', 'review', {}, '/review?m=plan')
+    const view = within(await screen.findByRole('region', { name: '마케팅 데스크', exact: true }))
     await click(view.getByRole('button', { name: '새 캠페인', exact: true }))
     await type(view.getByLabelText('캠페인 이름'), '응답 유실 복구 검사')
     await click(view.getByRole('button', { name: '저장', exact: true }))

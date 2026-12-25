@@ -289,10 +289,10 @@ export function AutoCampaignPanel({ onCampaign }: { onCampaign?: (id: string) =>
             {publish.done !== null
               ? <p className="auto-camp-done"><Check size={14} /> 인스타그램에 게시했습니다. {publish.done && <a href={publish.done} target="_blank" rel="noreferrer">게시물 보기</a>}</p>
               : <Button onClick={() => setPublish(p => ({ ...p, open: true }))}><Send size={14} /> 승인하고 인스타그램에 게시</Button>}
-            <Link to={`/ads?tab=content&item=${made.item.id}`} className="btn btn-outline btn-sm">콘텐츠에서 다듬기</Link>
+            <Link to={`/review?m=text&item=${made.item.id}`} className="btn btn-outline btn-sm">콘텐츠에서 다듬기</Link>
             <button type="button" className="btn btn-outline btn-sm" onClick={() => onCampaign?.(made.campaign.id)}>캠페인 열기 (광고 집행 자료)</button>
           </div>
-          {made.reel && <p className={`auto-camp-reel-done${made.reel.ok ? '' : ' fail'}`} role="status"><Clapperboard size={14} /> {made.reel.text} <Link to="/ads?tab=video" className="md-text-button">영상 편집에서 보기</Link></p>}
+          {made.reel && <p className={`auto-camp-reel-done${made.reel.ok ? '' : ' fail'}`} role="status"><Clapperboard size={14} /> {made.reel.text} <Link to="/review?m=video" className="md-text-button">영상 편집에서 보기</Link></p>}
           <div className="auto-camp-channels">
             {(['네이버 블로그', '유튜브', '홈페이지'] as const).map(name => {
               const v = channel(name)
@@ -306,7 +306,7 @@ export function AutoCampaignPanel({ onCampaign }: { onCampaign?: (id: string) =>
               )
             })}
           </div>
-          {input.source && <p className="auto-camp-note">블로그는 원본 글을 그대로 씁니다 — <Link to={`/ads?tab=content&item=${input.source.id}`}>{input.source.title}</Link></p>}
+          {input.source && <p className="auto-camp-note">블로그는 원본 글을 그대로 씁니다 — <Link to={`/review?m=text&item=${input.source.id}`}>{input.source.title}</Link></p>}
           <p className="auto-camp-note">블로그 · 유튜브 · 홈페이지는 자동 게시 연결이 없어 글을 붙여 넣은 뒤 ‘콘텐츠에서 다듬기’에 발행 주소를 적어 주세요. 유료 광고는 ‘캠페인 열기’에서 예산을 정하고 광고 관리자에 올립니다.</p>
         </div>
       )}

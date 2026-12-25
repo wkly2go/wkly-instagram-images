@@ -111,7 +111,7 @@ function Hub() {
         <p className="cn-lead">로그인 연결을 받지 않는 곳입니다. 열쇠 화면에서 만든 열쇠를 복사하고 돌아와 붙여 넣기를 누르면 바로 연결됩니다.</p>
         {now && <ul className="cn-list">
           {KEY_SITES.map(k => <KeyRow key={k.id} site={k} on={keys[k.id].on} bad={keys[k.id].bad} busy={busy} run={run} />)}
-          <Row name="네이버 검색광고" use="광고 성과와 집행" on={!!now.ads?.naver_token}><Link to="/ads?tab=autopilot" className="btn btn-outline btn-sm">광고 설정</Link></Row>
+          <Row name="네이버 검색광고" use="광고 성과와 집행" on={!!now.ads?.naver_token}><Link to="/review?s=ads&tab=autopilot" className="btn btn-outline btn-sm">광고 설정</Link></Row>
         </ul>}
       </section>
 
