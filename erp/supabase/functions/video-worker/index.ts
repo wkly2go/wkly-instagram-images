@@ -11,7 +11,7 @@
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4'
 import { checkClips, checkSnaps, clipLine, creditOpen, DAILY_PLAN_LIMIT, ITEM_MAX_TOKENS, parsePlan, parsePoints, PLAN_MAX_TOKENS, PLAN_MODEL, planRequest, POINT_MAX_TOKENS, POINT_SYSTEM, snapLine } from './plan.ts'
-import { checkResearch, fillPlan, ITEM_SYSTEM, parseRings, parseSpans, readSpaces, reelSystem, RESEARCH_MAX_TOKENS, RESEARCH_SEARCHES, RESEARCH_SYSTEM, researchRequest, researchText, RING_SYSTEM, SPACES_URL, stepless, syllableBudget, weakOpen, type Found, type Research, type Space } from './reel.ts'
+import { checkResearch, fillPlan, ITEM_SYSTEM, learnedText, parseRings, parseSpans, readSpaces, reelSystem, RESEARCH_MAX_TOKENS, RESEARCH_SEARCHES, RESEARCH_SYSTEM, researchRequest, researchText, RING_SYSTEM, SPACES_URL, stepless, syllableBudget, weakOpen, type Found, type Research, type Space } from './reel.ts'
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
@@ -153,12 +153,15 @@ async function makePlan(admin: SupabaseClient, jobId: string, body: { clips?: un
   const { data: rule } = body.hook ? await admin.from('app_settings').select('value').eq('key', 'reel_hook').maybeSingle() : { data: null }
   const hook = (rule?.value as { on?: boolean } | null)?.on === true
 
+  // 대시보드 '개선할 것'에서 사람이 반영한 제작 규칙 (표 content_improvements). 못 읽어도 만들기를 멈추지 않는다
+  const { data: learned } = await admin.from('content_improvements').select('title').eq('action', '제작 규칙').eq('status', '반영').order('decided_at', { ascending: false }).limit(12)
+
   const content: Content = []
   clips.forEach((c, i) => {
     content.push({ type: 'text', text: clipLine(c, i) })
     content.push(photo(c.image))
   })
-  content.push({ type: 'text', text: `${planRequest({ ...job, parent_plan: parentPlan })}\n목표 글자 수: 모든 say 를 더해 ${syllableBudget(job.target_seconds)}자 이하${researchText(research, today)}${body.fix ? `\n\n앞서 쓴 지시서의 문제: ${String(body.fix).slice(0, 300)} 이 문제를 고쳐 다시 쓴다.` : ''}` })
+  content.push({ type: 'text', text: `${planRequest({ ...job, parent_plan: parentPlan })}\n목표 글자 수: 모든 say 를 더해 ${syllableBudget(job.target_seconds)}자 이하${researchText(research, today)}${learnedText((learned ?? []).map(x => x.title))}${body.fix ? `\n\n앞서 쓴 지시서의 문제: ${String(body.fix).slice(0, 300)} 이 문제를 고쳐 다시 쓴다.` : ''}` })
 
   try {
     const { text, end } = await ask(admin, 'video-plan', reelSystem(hook), PLAN_MAX_TOKENS, content)
