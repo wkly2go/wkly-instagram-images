@@ -3,7 +3,7 @@ export interface AdRow { date: string; platform: 'Google'; campaign: string; imp
 /** 이 이름표로 화면이 회사를 나눔 (src/lib/adWorkspace.ts adCompany) */
 export const LABEL = '[아트리어] '
 /** 더위클리 계정 — 여기에 잘못 붙이면 더위클리 비용이 아트리어로 들어가니 거절 */
-const WKLY = '8200017292'
+export const WKLY = '8200017292'
 
 /** 계정 번호가 없거나 더위클리 것이면 null */
 export function accountOf(raw: unknown): string | null {

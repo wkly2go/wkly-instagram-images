@@ -7,11 +7,12 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
 
-let handler, dir, T, plan, camps, insight, metaDown, gcamps, gcost, netDown, clock, failPause
+const SHEET = 'sheet-id-0123456789abcdef'
+let cells = [], account = '820-001-7292', handler, dir, T, plan, camps, insight, metaDown, gcamps, gcost, netDown, clock, failPause
 const RealDate = Date
 const iso = () => new RealDate(clock).toISOString()
 const KEYS = { ad_autopilot_settings: ['id'], ad_trial_state: ['id'], ad_trial_paused: ['platform', 'campaign_id'], ad_autopilot_actions: ['day', 'campaign_id'], ad_daily: ['date', 'platform', 'campaign'], app_settings: ['key'] }
-const RPC = { ad_trial_plan: () => plan, ad_meta_token_get: () => 'tk', ad_naver_keys_get: () => null, gdrive_secret_get: () => 'sync', ad_google_key_get: () => 'gkey' }
+const RPC = { ad_trial_plan: () => plan, ad_meta_token_get: () => 'tk', ad_naver_keys_get: () => null, gdrive_secret_get: () => 'sync' }
 function from(name) {
   const rows = (T[name] ??= []), where = []
   let op = 'select', val, opt = {}, one = false
@@ -31,6 +32,7 @@ function from(name) {
   }
   return q
 }
+const settings = () => [{ key: 'google_oauth_client_id', value: 'c' }, { key: 'ad_google_trial_sheet', value: SHEET }]
 const J = (b, status = 200) => new Response(JSON.stringify(b), { status })
 before(async () => {
   dir = await mkdtemp(join(tmpdir(), 'ad-trial-'))
@@ -43,6 +45,8 @@ before(async () => {
   globalThis.Date = class extends RealDate { constructor(...a) { super(...(a.length ? a : [clock])) } static now() { return clock } }
   globalThis.fetch = async (url, init = {}) => {
     const u = new URL(url), id = u.pathname.split('/').pop()
+    if (u.host === 'oauth2.googleapis.com') return J({ access_token: 't' })
+    if (u.pathname === `/drive/v3/files/${SHEET}/export`) return new Response(cells.map(r => r.join('\t')).join('\r\n'))
     assert.equal(u.host, 'graph.facebook.com', '메타 말고 다른 곳을 부르지 않음')
     if (init.method === 'POST') { if (failPause === id) return J({ error: { message: '거절' } }, 400); camps.find(c => c.id === id).status = init.body.get('status'); return J({ success: true }) }
     if (metaDown) return J({ error: { message: '점검 중' } }, 500)
@@ -57,46 +61,36 @@ beforeEach(() => {
   clock = RealDate.parse('2027-01-05T03:00:00Z')
   plan = { id: 'p1', total: 2_500_000, start_on: '2026-12-26', end_on: '2027-01-24', media: [{ name: '구글 검색', amount: 1_210_000 }, { name: 'ChatGPT', amount: 440_000 }, { name: '메타', amount: 550_000 }, { name: '예비', amount: 300_000 }] }
   T = { ad_autopilot_settings: [{ id: 1, mode: 'off', monthly_cap: 1_000_000, daily_cap: 60_000, max_step_pct: 20, kill_switch: false, target_cpl: null, min_spend: 30_000, meta_account_id: '12345', naver_customer_id: null }],
-    ad_trial_state: [{ id: 1, plan_id: null, running: false, started_at: null, google_done: true, chatgpt: null, seen: {}, verdict: null }], profiles: [{ id: 'ceo', active: true, is_agent: false, role: 'admin', title: '대표' }] }
+    ad_trial_state: [{ id: 1, plan_id: null, running: false, started_at: null, chatgpt: null, seen: {}, verdict: null }], app_settings: settings(), profiles: [{ id: 'ceo', active: true, is_agent: false, role: 'admin', title: '대표' }] }
   camps = [{ id: '1', name: '대관', status: 'ACTIVE', daily_budget: '9000' }, { id: '2', name: '사람이 끔', status: 'PAUSED', daily_budget: '9000' }]
   gcamps = [{ id: '71', status: 'ENABLED' }, { id: '72', status: 'PAUSED' }]
   insight = [{ date_start: '2027-01-05', spend: '10000' }]; gcost = [{ date: '2027-01-05', id: '71', cost: 20_000 }]
-  metaDown = netDown = false; failPause = null; props.clear()
+  metaDown = netDown = false; failPause = null; cells = []
 })
 const post = async (action, headers) => { const r = await handler(new Request('http://x', { method: 'POST', headers, body: JSON.stringify(typeof action === 'string' ? { action } : action) })); return { status: r.status, body: await r.json() } }
 const guard = async () => (await post('guard', { 'x-sync-key': 'sync' })).body
-const props = new Map()
-/** 구글 애즈 스크립트를 가짜 AdsApp 으로 실행 */
+/** 구글 애즈 스크립트를 가짜 AdsApp · 가짜 시트로 실행. 서버의 답은 미리 받아 둠(스크립트의 fetch 는 기다리지 않는 함수라) */
 async function google() {
-  const src = (await readFile(new URL('../src/lib/googleAdsGuard.js', import.meta.url), 'utf8')).replace('__URL__', 'http://x').replace('__KEY__', 'gkey')
-  const iter = l => { let i = 0; return { hasNext: () => i < l.length, next: () => l[i++] } }
+  const src = Object.entries({ SHEET, URL: 'http://x', START: '2026-12-26', END: '2027-01-24', CAP: '1100000' }).reduce((t, [k, v]) => t.replace(`__${k}__`, v), await readFile(new URL('../src/lib/googleAdsGuard.js', import.meta.url), 'utf8'))
+  assert.doesNotMatch(src, /__[A-Z]+__/)
+  const state = await post('google_state', {}), iter = l => { let i = 0; return { hasNext: () => i < l.length, next: () => l[i++] } }
+  assert.deepEqual(Object.keys(state.body), ['active', 'stop', 'resume'])
   const AdsApp = {
-    currentAccount: () => ({ getTimeZone: () => 'Asia/Seoul', getCustomerId: () => '831-789-7090' }),
+    currentAccount: () => ({ getTimeZone: () => 'Asia/Seoul', getCustomerId: () => account }),
     search: q => iter(/segments\.date/.test(q) ? gcost.map(d => ({ campaign: { id: d.id, name: `검색 ${d.id}` }, segments: { date: d.date }, metrics: { impressions: '10', clicks: '2', costMicros: String(d.cost * 1e6), conversions: 0 } })) : gcamps.filter(c => c.status === 'ENABLED').map(c => ({ campaign: { id: c.id } }))),
-    mutate: m => { const u = m.campaignOperation.update; assert.match(u.resourceName, /^customers\/8317897090\/campaigns\/\d+$/); gcamps.find(c => c.id === u.resourceName.split('/').pop()).status = u.status; return { isSuccessful: () => true, getErrorMessages: () => [] } },
+    mutate: m => { const u = m.campaignOperation.update; assert.match(u.resourceName, /^customers\/8200017292\/campaigns\/\d+$/); gcamps.find(c => c.id === u.resourceName.split('/').pop()).status = u.status; return { isSuccessful: () => true, getErrorMessages: () => [] } },
   }
   const Utilities = { formatDate: () => new RealDate(clock + 9 * 3600_000).toISOString().slice(0, 10) }
-  const PropertiesService = { getScriptProperties: () => ({ getProperty: k => props.get(k), setProperty: (k, v) => props.set(k, v) }) }
-  // 스크립트의 fetch 는 기다리지 않는 함수라, 필요한 답을 미리 받아 두며 같은 자리까지 다시 돌림
-  const answers = []
-  for (;;) {
-    let i = 0, need = null
-    const snap = structuredClone(gcamps), keep = new Map(props)
-    const UrlFetchApp = { fetch: (_, o) => { if (netDown) throw new Error('닿지 않음'); if (i < answers.length) { const a = answers[i++]; return { getResponseCode: () => a.status, getContentText: () => JSON.stringify(a.body) } } need = o; throw NEED } }
-    const NEED = new Error('need')
-    const main = new Function('AdsApp', 'Utilities', 'PropertiesService', 'UrlFetchApp', 'console', `${src}\n;return main`)(AdsApp, Utilities, PropertiesService, UrlFetchApp, { log() {} })
-    try { main() } catch (e) { if (e !== NEED) throw e }
-    if (!need) return
-    gcamps = snap; props.clear(); for (const [k, v] of keep) props.set(k, v)
-    answers.push(await post(JSON.parse(need.payload), need.headers))
-  }
+  const range = { setNumberFormat: () => range, setValues: v => { cells = v }, getValue: () => cells[0]?.[4] ?? '' }
+  const SpreadsheetApp = { openById: id => (assert.equal(id, SHEET), { getSheets: () => [{ getMaxRows: () => 1000, getRange: () => range }] }) }
+  const UrlFetchApp = { fetch: (_, o) => { if (netDown) throw new Error('닿지 않음'); assert.deepEqual([o.headers, o.payload], [undefined, '{"action":"google_state"}']); return { getResponseCode: () => state.status, getContentText: () => JSON.stringify(state.body) } } }
+  new Function('AdsApp', 'Utilities', 'SpreadsheetApp', 'UrlFetchApp', 'console', `${src}\n;main()`)(AdsApp, Utilities, SpreadsheetApp, UrlFetchApp, { log() {} })
 }
 const g = id => gcamps.find(c => c.id === id).status, m = id => camps.find(c => c.id === id).status
 const notes = () => (T.notifications ?? []).map(n => n.title)
 
 test('열쇠가 틀리면 거절 · 집행안이 없으면 아무것도 바꾸지 않음', async () => {
   assert.equal((await post('guard', {})).status, 403)
-  assert.equal((await post({ action: 'google', step: 'hello' }, { 'x-ad-key': 'wrong' })).status, 403)
   plan = null
   assert.ok((await guard()).skipped); await google()
   assert.deepEqual([m('1'), g('71')], ['ACTIVE', 'ENABLED'])
@@ -134,7 +128,7 @@ test('사람이 집행안을 멈추면 모두 끄고 손을 뗌 · 못 끈 것�
   await google(); await guard(); plan = null; failPause = '1'
   await guard(); assert.equal(T.ad_trial_state[0].running, true); assert.ok(notes().includes('[광고 집행] 끄지 못한 광고가 있습니다'))
   failPause = null; await guard(); await google()
-  assert.deepEqual([m('1'), g('71'), T.ad_trial_state[0].running, T.ad_trial_state[0].google_done], ['PAUSED', 'PAUSED', false, true])
+  assert.deepEqual([m('1'), g('71'), T.ad_trial_state[0].running], ['PAUSED', 'PAUSED', false])
   camps[0].status = 'ACTIVE'; gcamps[0].status = 'ENABLED' // 시험이 끝난 뒤 따로 승인받아 켠 광고
   await guard(); await google()
   assert.deepEqual([m('1'), g('71')], ['ACTIVE', 'ENABLED'])
@@ -166,7 +160,7 @@ test('집행안의 준비된 광고: 승인된 집행안이 있을 때만 · 낮
 })
 
 test('쉬는 날에는 멈추고 다음 날 8시 뒤에 다시 켬 · 시작 전과 끝난 뒤', async () => {
-  T.app_settings = [{ key: 'ad_trial_limits', value: { plan_id: 'p1', total: 2_300_000, start_on: '2026-12-28', end_on: '2027-01-22', off_days: ['2027-01-05'], drop: ['예비'] } }]
+  T.app_settings = [...settings(), { key: 'ad_trial_limits', value: { plan_id: 'p1', total: 2_300_000, start_on: '2026-12-28', end_on: '2027-01-22', off_days: ['2027-01-05'], drop: ['예비'] } }]
   await google(); await guard(); await google()
   assert.deepEqual([m('1'), g('71')], ['PAUSED', 'PAUSED'])
   assert.deepEqual(notes(), ['[광고 집행] 오늘은 광고를 쉽니다'])

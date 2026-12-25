@@ -4,22 +4,12 @@
 //  읽어 적기만 한다 — 광고도 시트도 바꾸지 않고, 못 받은 날은 줄을 만들지 않음. 스크립트가 마지막으로 적은 때는 app_settings.ad_google_report_info
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
 import { accountOf, rowsOf, sheetOf } from './rows.ts'
+import { readSheet } from './sheet.ts'
 
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } })
 const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } })
 const secret = async (name: string) => { const { data } = await sb.rpc('gdrive_secret_get', { p_name: name }); return typeof data === 'string' && data ? data : null }
 const setting = async (key: string) => (await sb.from('app_settings').select('value').eq('key', key).maybeSingle()).data?.value
-
-async function readSheet(id: string): Promise<string> {
-  const [client, sec, refresh] = await Promise.all([setting('google_oauth_client_id'), secret('GOOGLE_CLIENT_SECRET'), secret('GOOGLE_DRIVE_REFRESH_TOKEN')])
-  if (typeof client !== 'string' || !sec || !refresh) throw new Error('회사 구글 계정이 연결되지 않았습니다.')
-  const t = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: client, client_secret: sec, refresh_token: refresh, grant_type: 'refresh_token' }) })
-  const b = await t.json()
-  if (!t.ok || !b.access_token) throw new Error(`구글 연결 만료 (${b.error ?? t.status})`)
-  const r = await fetch(`https://www.googleapis.com/drive/v3/files/${id}/export?mimeType=${encodeURIComponent('text/tab-separated-values')}`, { headers: { Authorization: `Bearer ${b.access_token}` } })
-  if (!r.ok) throw new Error(`시트를 읽지 못했습니다 (${r.status})`)
-  return await r.text()
-}
 
 Deno.serve(async req => {
   if (req.method !== 'POST') return json({ error: 'POST 만 받습니다.' }, 405)
@@ -28,7 +18,7 @@ Deno.serve(async req => {
   const id = await setting('ad_google_report_sheet')
   if (typeof id !== 'string' || !/^[\w-]{20,}$/.test(id)) return json({ error: '시트가 정해지지 않았습니다.' }, 400)
   let tsv: string
-  try { tsv = await readSheet(id) } catch (e) { console.error(e); return json({ error: e instanceof Error ? e.message : '시트를 읽지 못했습니다.' }, 502) }
+  try { tsv = await readSheet(sb, id) } catch (e) { console.error(e); return json({ error: e instanceof Error ? e.message : '시트를 읽지 못했습니다.' }, 502) }
   if (!tsv.trim()) return json({ ok: true, saved: 0, waiting: true })
   const sheet = sheetOf(tsv)
   if (!sheet) return json({ error: '시트의 꼴이 맞지 않습니다.' }, 400)
