@@ -1,0 +1,74 @@
+// 제작 › 만들 목록과 제작 탭 (2026-12-25)
+import { after, before, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { PGlite } from '@electric-sql/pglite'
+import { cleanPlan, emptyPlan, isAdCreative, makeGroups, makeRows, PLAN_KINDS, PLAN_STATES, planProblem } from '../src/lib/contentPlans.ts'
+import { MAKE_TABS, makeKind, makePath, planMoved } from '../src/lib/studio/makeTabs.ts'
+
+const db = new PGlite(), MEMBER = randomUUID(), GONE = randomUUID()
+const sql = readFileSync(new URL('../supabase/migrations/20261225230000_content_plans.sql', import.meta.url), 'utf8')
+before(async () => {
+  await db.exec(`create role authenticated;create role anon;create role service_role bypassrls;create schema auth;create schema private;
+  create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+  create table profiles(id uuid primary key,active boolean);insert into profiles values('${MEMBER}',true),('${GONE}',false);
+  create function public.is_active_member()returns boolean language sql stable security definer set search_path='' as $$select exists(select 1 from public.profiles where id=auth.uid() and active)$$;
+  grant usage on schema auth,public to authenticated,anon,service_role;`)
+  await db.exec(sql)
+  await db.exec(sql) // 두 번 실행해도 같음
+})
+after(() => db.close())
+async function as(user, q, args = [], role = 'authenticated') {
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)", [user ?? ''])
+  await db.exec('set role ' + role)
+  try { return (await db.query(q, args)).rows } finally { await db.exec('reset role') }
+}
+const add = (user, x = {}, role) => { const p = cleanPlan({ ...emptyPlan(), title: '기획', ...x }), k = Object.keys(p); return as(user, `insert into content_plans(${k}) values(${k.map((_, i) => '$' + (i + 1))}) returning *`, Object.values(p), role) }
+
+test('팀원만 읽고 적고 고치며, 지우는 길은 없다', async () => {
+  const [row] = await add(MEMBER, { due_on: '2026-12-26', due_time: '09:00', due_sure: true, link: 'https://example.com/a' })
+  assert.equal(row.created_by, MEMBER)
+  const [saved] = await as(MEMBER, "update content_plans set state='완료' where id=$1 returning state,updated_by", [row.id])
+  assert.deepEqual(saved, { state: '완료', updated_by: MEMBER })
+  assert.equal((await as(GONE, 'select * from content_plans')).length, 0)
+  await assert.rejects(add(GONE), e => e.code === '42501')
+  await assert.rejects(as(null, 'select * from content_plans', [], 'anon'), e => e.code === '42501')
+  await assert.rejects(as(MEMBER, 'delete from content_plans'), e => e.code === '42501')
+  await assert.rejects(as(MEMBER, 'update content_plans set created_by=null'), e => e.code === '42501')
+})
+test('화면이 받는 값은 DB 도 받고, 화면이 막는 값은 DB 도 막는다', async () => {
+  for (const kind of PLAN_KINDS) await add(MEMBER, { kind })
+  for (const state of PLAN_STATES) await add(MEMBER, { state })
+  assert.equal(planProblem({ ...emptyPlan(), title: '가' }), null)
+  for (const bad of [{ title: ' ' }, { title: '가'.repeat(81) }, { note: '가'.repeat(301) }, { link: 'javascript:alert(1)' }, { link: 'http://a.kr' }]) {
+    assert.ok(planProblem({ ...emptyPlan(), title: '기획', ...bad }))
+    await assert.rejects(add(MEMBER, bad), e => e.code === '23514')
+  }
+  assert.deepEqual(cleanPlan({ ...emptyPlan(), title: ' 가 ', due_time: '09:00', due_sure: true }), { ...emptyPlan(), title: '가' })
+})
+test('기획과 만드는 중인 것을 한 줄씩 모으고, 날짜가 확정된 것부터 보인다', () => {
+  const plan = (id, x) => ({ ...emptyPlan(), id, title: id, ...x })
+  const review = (id, x) => ({ id, title: id, kind: '릴스', status: '검수 대기', files: [], posts: [], links: [], ...x })
+  const rows = makeRows({
+    plans: [plan('늦은', { due_on: '2026-12-28', due_sure: true }), plan('이른', { due_on: '2026-12-26', due_sure: true }), plan('제안', { due_on: '2026-12-25' }), plan('끝', { state: '완료' })],
+    videos: [{ id: 'v1', title: '편집', status: '멘트 확인' }, { id: 'v2', title: '끝난 것', status: '완료' }],
+    interviews: [{ id: 'i1', brand: '브랜드', stage: '제작', upload_on: null }, { id: 'i2', brand: '연락 전', stage: '답변', upload_on: null }],
+    drafts: [{ id: 's1', title: '캐러셀', updated_at: '' }],
+    reviews: [review('광고 소재 묶음', { kind: '기타' }), review('올라간 것', { status: '게시함' })],
+  })
+  const groups = makeGroups(rows)
+  assert.deepEqual(groups.map(g => [g.key, g.rows.map(r => r.title)]), [['date', ['이른', '늦은']], ['work', ['편집', '브랜드', '캐러셀', '광고 소재 묶음']], ['idea', ['제안']]])
+  assert.equal(rows.find(r => r.title === '광고 소재 묶음').kind, '광고 소재')
+  assert.equal(isAdCreative({ kind: '릴스', title: '광고 소재' }), false)
+})
+test("제작 탭: 실제로 나가는 종류만 두고, '광고 기획 · 소재'는 광고 단계에서 열린다", () => {
+  const q = s => new URLSearchParams(s)
+  assert.deepEqual(MAKE_TABS.map(t => t.label), ['만들 목록', '릴스', '캐러셀', '인터뷰 기사', '광고 소재'])
+  for (const t of MAKE_TABS) assert.equal(makeKind(q(makePath(t.key).split('?')[1]), false), t.key)
+  assert.equal(makeKind(q('m=text'), false), 'text')
+  assert.equal(makeKind(q('m=six'), false), 'list')
+  assert.equal(makeKind(q('m=six'), true), 'six')
+  assert.equal(makeKind(q('week=2026-12-21'), false), 'carousel')
+  assert.equal(planMoved(q('m=plan&plan=c1&topic=a')), '/review?s=ads&tab=plan&plan=c1&topic=a')
+})

@@ -1,0 +1,62 @@
+// 제작 › 만들 목록 (2026-12-25 대표 '지금 기획중인 우리 컨텐츠를 모두 리스트업해')
+//  아직 작업물이 없는 기획은 표 content_plans 에서, 만들고 있는 것은 제작실 자료(영상 · 캐러셀 · 인터뷰 · 검수)에서 바로 읽어 한 줄씩. 옮겨 적지 않음
+import { statusLabel, type Review } from './contentReview.ts'
+import type { SalesInterview } from './types.ts'
+import type { VideoEditJob } from './videoEdits.ts'
+
+export const PLAN_KINDS = ['릴스', '캐러셀', '홈페이지 글', '인터뷰', '뉴스레터', '백링크 기사', '광고 소재', '기타'] as const
+export type PlanKind = (typeof PLAN_KINDS)[number]
+export const PLAN_STATES = ['기획', '확인 대기', '보류', '완료'] as const
+export type PlanState = (typeof PLAN_STATES)[number]
+export interface PlanDraft { title: string; kind: PlanKind; state: PlanState; due_on: string | null; due_time: string | null; /** 날짜가 확정됐는지. false 면 '제안' */ due_sure: boolean; note: string; link: string }
+export interface ContentPlan extends PlanDraft { id: string }
+/** 제작실에서 만들던 캐러셀 가운데 아직 검수로 보내지 않은 것 */
+export interface StudioDraft { id: string; title: string; updated_at: string }
+
+export interface MakeRow {
+  key: string; title: string; kind: PlanKind; state: string; tone: 'outline' | 'yellow' | 'red' | 'green' | 'gray'
+  due_on: string | null; due_time: string | null; due_sure: boolean; note: string
+  /** 누르면 여는 곳. 기획만 있고 주소가 없으면 빈 글 */ link: string; plan: ContentPlan | null
+}
+export const emptyPlan = (): PlanDraft => ({ title: '', kind: '릴스', state: '기획', due_on: null, due_time: null, due_sure: false, note: '', link: '' })
+
+/** 저장 못 하는 까닭 (DB 의 check 와 같은 기준) */
+export function planProblem(p: PlanDraft): string | null {
+  if (!p.title.trim()) return '제목을 적어 주세요.'
+  if (p.title.trim().length > 80) return '제목은 80자까지 적을 수 있습니다.'
+  if (p.note.length > 300) return '메모는 300자까지 적을 수 있습니다.'
+  if (p.link.trim() && !/^(https:\/\/|\/[a-z])/.test(p.link.trim())) return '주소는 https:// 로 시작해야 합니다.'
+  if (p.link.trim().length > 500) return '주소가 너무 깁니다.'
+  return null
+}
+/** 날짜를 비우면 시각 · 확정도 함께 비움 */
+export const cleanPlan = (p: PlanDraft): PlanDraft => ({ title: p.title.trim(), kind: p.kind, state: p.state, due_on: p.due_on || null, due_time: p.due_on ? p.due_time || null : null, due_sure: !!p.due_on && p.due_sure, note: p.note.trim(), link: p.link.trim() })
+
+/** 광고에 쓰는 이미지 묶음 (검수함에 '기타'로 들어온 것) */
+export const isAdCreative = (r: Pick<Review, 'kind' | 'title'>) => r.kind === '기타' && /광고/.test(r.title) && /소재/.test(r.title)
+const kindOf = (r: Review): PlanKind => (isAdCreative(r) ? '광고 소재' : r.kind === '릴스' ? '릴스' : r.kind === '피드' ? '캐러셀' : r.kind === '홈페이지' ? '홈페이지 글' : '기타')
+const VIDEO_TONE: Partial<Record<VideoEditJob['status'], MakeRow['tone']>> = { 대기: 'outline', '편집 중': 'outline', '멘트 확인': 'yellow', 실패: 'red' }
+const REVIEW_TONE: Partial<Record<Review['status'], MakeRow['tone']>> = { '검수 대기': 'yellow', '수정 요청': 'red', 승인: 'green' }
+
+export function makeRows(x: { plans: ContentPlan[]; videos: VideoEditJob[]; interviews: SalesInterview[]; drafts: StudioDraft[]; reviews: Review[] }): MakeRow[] {
+  const none = { due_on: null, due_time: null, due_sure: false, note: '', plan: null }
+  const rows: MakeRow[] = [
+    ...x.plans.filter(p => p.state !== '완료').map((p): MakeRow => ({ key: `plan:${p.id}`, title: p.title, kind: p.kind, state: p.state, tone: p.state === '확인 대기' ? 'yellow' : p.state === '보류' ? 'gray' : 'outline', due_on: p.due_on, due_time: p.due_time, due_sure: p.due_sure, note: p.note, link: p.link, plan: p })),
+    ...x.videos.flatMap((v): MakeRow[] => (VIDEO_TONE[v.status] ? [{ ...none, key: `video:${v.id}`, title: v.title, kind: '릴스', state: v.status, tone: VIDEO_TONE[v.status]!, link: '/review?m=video' }] : [])),
+    ...x.interviews.filter(i => i.stage === '자료 수령' || i.stage === '제작').map((i): MakeRow => ({ ...none, key: `interview:${i.id}`, title: i.brand, kind: '인터뷰', state: i.stage, tone: 'outline', due_on: i.upload_on, due_sure: !!i.upload_on, link: `/review?m=interview&iv=${i.id}` })),
+    ...x.drafts.map((d): MakeRow => ({ ...none, key: `studio:${d.id}`, title: d.title, kind: '캐러셀', state: '작성 중', tone: 'outline', link: `/review?edit=${d.id}` })),
+    ...x.reviews.flatMap((r): MakeRow[] => (REVIEW_TONE[r.status] ? [{ ...none, key: `review:${r.id}`, title: r.title, kind: kindOf(r), state: statusLabel(r), tone: REVIEW_TONE[r.status]!, link: `/review?id=${r.id}` }] : [])),
+  ]
+  return rows
+}
+export interface MakeGroup { key: 'date' | 'work' | 'idea'; label: string; rows: MakeRow[] }
+/** 날짜가 확정된 것 → 만드는 중 · 확인할 것 → 기획. 한 줄은 한 묶음에만 */
+export function makeGroups(rows: MakeRow[]): MakeGroup[] {
+  const byDate = (a: MakeRow, b: MakeRow) => (a.due_on ?? '9').localeCompare(b.due_on ?? '9') || (a.due_time ?? '').localeCompare(b.due_time ?? '') || Number(a.state === '보류') - Number(b.state === '보류')
+  const date = rows.filter(r => r.due_on && r.due_sure).sort(byDate), rest = rows.filter(r => !(r.due_on && r.due_sure))
+  return ([
+    { key: 'date', label: '날짜가 정해진 것', rows: date },
+    { key: 'work', label: '만드는 중 · 확인할 것', rows: rest.filter(r => !r.plan) },
+    { key: 'idea', label: '기획 중', rows: rest.filter(r => r.plan).sort(byDate) },
+  ] as MakeGroup[]).filter(g => g.rows.length)
+}

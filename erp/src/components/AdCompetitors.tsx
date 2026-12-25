@@ -117,7 +117,7 @@ export function AdCompetitors() {
                 <li key={i.word}>
                   <div><b>{i.word}</b> <span className="tx-sub">{i.count}번 · {i.owners.join(', ')}</span></div>
                   <a className="tx-sub cmp-ex" href={i.example.url} target="_blank" rel="noreferrer">예: {i.example.title}</a>
-                  <Link className="btn btn-outline btn-sm" to={`/review?m=plan&topic=${encodeURIComponent(`${i.word} — 경쟁사들이 다루는 주제를 더위클리 관점으로 (참고: ${i.example.title})`)}`}><Sparkles size={13} /> 이 주제로 한 번에 만들기</Link>
+                  <Link className="btn btn-outline btn-sm" to={`/review?s=ads&tab=plan&topic=${encodeURIComponent(`${i.word} — 경쟁사들이 다루는 주제를 더위클리 관점으로 (참고: ${i.example.title})`)}`}><Sparkles size={13} /> 이 주제로 한 번에 만들기</Link>
                 </li>
               ))}
             </ul>

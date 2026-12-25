@@ -16,8 +16,8 @@
 .ads-eyebrow { color: var(--blue); font: 700 var(--fs-cap)/1.4 var(--display); letter-spacing: .1em; }
 .ads-heading h1 { margin: 4px 0 6px; color: var(--blue); font-size: var(--fs-num); line-height: 1.3; }
 .ads-heading p, .ads-help { margin: 0; color: var(--gray); font-size: var(--fs-sm); line-height: 1.65; }
-.ads-workspace.is-preparing .ads-heading :is(.ads-eyebrow, p), .ads-workspace .md-head .md-eyebrow { display: none; }
-.ads-workspace.is-preparing .ads-heading h1 { margin: 0; }
+.ads-workspace .is-preparing .ads-heading :is(.ads-eyebrow, p), .ads-workspace .md-head .md-eyebrow { display: none; }
+.ads-workspace .is-preparing .ads-heading h1 { margin: 0; }
 .ads-workspace .btn.primary { color: var(--white); background: var(--blue); border-color: var(--blue); }
 .ads-workspace .btn.primary:hover:not(:disabled) { background: var(--side-on); }
 .ads-nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--line); background: var(--paper); }

@@ -14,6 +14,7 @@ import { copyText } from '../lib/board'
 import { canAdvertise, canDecide, clock, driveFileUrl, driveFolderUrl, filesLabel, filesOf, isReviewer, isVideo, linksOf, MEDIA_NAME, REVIEW_KINDS, REVIEW_TABS, shownAt, spotLabel, statusLabel, uploadProblem, type Review as Item, type ReviewFile, type ReviewKind, type ReviewNote, type ReviewRoles, type ReviewStatus } from '../lib/contentReview'
 import { relativeLabel } from '../lib/date'
 import { useRouter } from '../lib/router'
+import { planMoved } from '../lib/studio/makeTabs'
 import { ContentAds } from '../components/studio/ContentAds'
 import { StudioTrash } from '../components/studio/StudioTrash'
 import { PostedLinks } from '../components/studio/PostedLinks'
@@ -42,13 +43,16 @@ export default function Review() {
   const { data: list, loading, error, reload } = useAsync(() => api.listReviews(), [api, version], [] as Item[])
   const roles = useAsync(() => api.reviewRoles(), [api, version], { makers: [], reviewers: [] } as ReviewRoles).data
   const id = query.get('id')
+  // '광고 기획 · 소재'는 광고 단계의 '기획 자료'로 옮김 (예전 링크)
+  const oldPlan = query.get('m') === 'plan'
+  useEffect(() => { if (oldPlan) navigate(planMoved(query), { replace: true }) }, [oldPlan, query, navigate])
   const open = list.find(r => r.id === id) ?? null
   const [picked, setTab] = useState<(typeof REVIEW_TABS)[number] | null>(null)
   const [upload, setUpload] = useState<{ files: File[]; of: Item | null } | null>(null)
   const [syncing, setSyncing] = useState(false)
   const [drag, setDrag] = useState(false)
   // 알림에서 바로 열면 그 항목이 든 탭으로
-  const step: Step = id ? STEPS.find(s => s.tabs.some(t => t === open?.status))?.key ?? 'check' : STEPS.find(s => s.key === query.get('s'))?.key ?? (['m', 'edit', 'iv', 'week', 'pick'].some(k => query.get(k)) ? 'make' : 'board')
+  const step: Step = id ? STEPS.find(s => s.tabs.some(t => t === open?.status))?.key ?? 'check' : oldPlan ? 'ads' : STEPS.find(s => s.key === query.get('s'))?.key ?? (['m', 'edit', 'iv', 'week', 'pick'].some(k => query.get(k)) ? 'make' : 'board')
   const tabs = STEPS.find(s => s.key === step)!.tabs
   const tab = picked && tabs.includes(picked) ? picked : open && open.status !== '내림' ? open.status : tabs[0] ?? '검수 대기'
   // 배포 단계의 '댓글': 우리 게시물에 달린 댓글과 자동 답글
