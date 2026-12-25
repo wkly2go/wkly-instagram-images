@@ -2,8 +2,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { boardRows, channelLatest, filterRows, latest, mediaViews, postRef, sinceLabel, type PerfDay, type PostPerf } from '../src/lib/contentPerf.ts'
+import { boardRows, categoryOf, channelLatest, filterRows, groupRows, latest, mediaViews, postRef, sinceLabel, titleIn, type PerfDay, type PostPerf } from '../src/lib/contentPerf.ts'
 import { adLines, trafficLines, trafficTotal, type TrafficRow } from '../src/lib/traffic.ts'
+import { mediaGroups } from '../src/lib/adPlanMedia.ts'
 import type { Review } from '../src/lib/contentReview.ts'
 
 const day = (d: string, views: number | null): PerfDay => ({ d, at: `${d}T00:35:00Z`, views, ad_views: null, reach: null, likes: null, comments: null, saves: null, shares: null, watch: null })
@@ -53,4 +54,24 @@ test('자동 운영이 꺼져 있으면 수치만 받고 판단하지 않음', (
   const src = readFileSync(new URL('../supabase/functions/ad-autopilot/index.ts', import.meta.url), 'utf8')
   assert.match(src, /= off \? \[\] : judge\(/)
   assert.match(src, /if \(!off && [^\n]*fatigue\(/)
+})
+test('카테고리: 영상 먼저, 나머지는 제목의 정해진 말로, 모르면 그 밖의 게시물', () => {
+  const at = (title: string, url: string, kind = '') => categoryOf({ title, kind, posts: [{ ref: url, media: postRef(url)!.split(':')[0] as PostPerf['media'], url, label: '', perf: null }] })
+  const P = 'https://www.instagram.com/p/A1/', H = 'https://www.thewklyn.com/x?idx=1'
+  assert.equal(at('러퓸 팝업', IG, '릴스'), '릴스 · 쇼츠')
+  assert.equal(at('도서관에 산타가', 'https://www.youtube.com/watch?v=abcdef12345'), '릴스 · 쇼츠')
+  assert.equal(at('TREND NOW 책을 권하는 팝업', H, '홈페이지'), 'TREND NOW')
+  assert.equal(at('THE WEEKLY POP-UP NEWS | BRAND INTERVIEW', P), '브랜드 인터뷰')
+  assert.equal(at('팝업 아이템 탑토이 12건', H, '홈페이지'), '팝업 아이템')
+  assert.equal(at('성수역 도보 5분, 대형 공간이 있다고요?', P), '공간 소개')
+  assert.equal(at('| 성수 12월 4주차 팝업리스트', P), '팝업리스트')
+  assert.equal(at('팬톤이 올해의 컬러를 발표했습니다.', P), '그 밖의 게시물')
+  assert.equal(titleIn('TREND NOW', 'TREND NOW 책을 권하는 팝업'), '책을 권하는 팝업')
+  const rows = boardRows([], [perf(P, [day('2026-12-25', 1)]), perf(IG, [day('2026-12-25', 1)])])
+  assert.deepEqual(groupRows(rows).map(g => [g.cat, g.rows.length]), [['릴스 · 쇼츠', 1], ['그 밖의 게시물', 1]])
+})
+test('집행안 금액을 회사마다 묶고 합이 그대로', () => {
+  const media = [{ name: '더위클리 · 메타', amount: 460000 }, { name: '아트리어 · 구글 검색', amount: 300000 }, { name: '더위클리 · 네이버 검색', amount: 300000 }, { name: '예비', amount: 200000, note: '먼저' }], g = mediaGroups(media)
+  assert.deepEqual(g.map(x => [x.name, x.amount, x.lines.length]), [['더위클리', 760000, 2], ['아트리어', 300000, 1], ['예비', 200000, 0]])
+  assert.equal(media[0].name, '더위클리 · 메타')
 })

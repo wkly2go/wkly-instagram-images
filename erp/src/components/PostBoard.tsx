@@ -6,7 +6,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { ChevronDown, ExternalLink, Megaphone } from 'lucide-react'
 import { friendlyError } from '../lib/api'
 import { useApp, useAsync } from '../lib/app'
-import { boardRows, channelLatest, filterRows, latest, mediaViews, sinceLabel, type BoardPost, type BoardRow, type ChannelMetric, type ContentReport, type PerfKey, type PostPerf } from '../lib/contentPerf'
+import { boardRows, channelLatest, filterRows, groupRows, latest, mediaViews, sinceLabel, titleIn, type BoardPost, type BoardRow, type ChannelMetric, type ContentReport, type PerfKey, type PostCat, type PostPerf } from '../lib/contentPerf'
 import { canAdvertise, MEDIA_NAME, type PostMedia, type Review } from '../lib/contentReview'
 import { addDays, manwon, shortDate, timeLabel, todayKey, toDateKey } from '../lib/date'
 import { Link } from '../lib/router'
@@ -19,7 +19,8 @@ import './PostBoard.css'
 const MEDIA: PostMedia[] = ['instagram', 'youtube', 'tiktok', 'homepage']
 const num = (n: number) => n.toLocaleString('ko-KR', { maximumFractionDigits: 1 })
 const up = (n: number | null) => (n == null ? '' : n === 0 ? '변화 없음' : `${n > 0 ? '+' : '−'}${num(Math.abs(n))}`)
-const PAGE = 12
+/** 묶음마다 먼저 보이는 줄 수 · '더 보기' 한 번에 느는 줄 수 */
+const FIRST = 4, PAGE = 12
 const FACTS: [PerfKey, string][] = [['views', '조회'], ['ad_views', '광고로 나온 조회'], ['reach', '본 사람'], ['likes', '좋아요'], ['comments', '댓글'], ['saves', '저장'], ['shares', '공유'], ['watch', '평균 시청(초)']]
 const ACCOUNT: [PostMedia, string, string][] = [['instagram', 'followers', '인스타그램 팔로워'], ['youtube', 'subscribers', '유튜브 구독자'], ['tiktok', 'followers', '틱톡 팔로워'], ['homepage', 'active_users', '홈페이지 방문자']]
 
@@ -30,7 +31,8 @@ export function PostBoard() {
   const [text, setText] = useState('')
   const [sort, setSort] = useState<'new' | 'views'>('new')
   const [open, setOpen] = useState<string | null>(null)
-  const [more, setMore] = useState(PAGE)
+  const [cat, setCat] = useState<PostCat | null>(null)
+  const [more, setMore] = useState<Partial<Record<PostCat, number>>>({})
   const reviews = useAsync(() => api.listReviews(), [api, version], [] as Review[])
   // 숫자를 못 받아도 올린 목록은 그대로 보인다
   const perf = useAsync(() => api.postPerformance(90), [api, version], [] as PostPerf[])
@@ -40,12 +42,13 @@ export function PostBoard() {
   const ads = useAsync(() => api.listAdDaily(addDays(todayKey(), -30), todayKey()), [api, version], [] as AdDaily[])
   const rows = useMemo(() => boardRows(reviews.data, perf.data), [reviews.data, perf.data])
   const shown = filterRows(rows, { days, media, text, sort })
+  const groups = groupRows(shown), picked = groups.filter(g => g.cat === cat), seen = picked.length ? picked : groups
   const strip = ACCOUNT.flatMap(([m, k, label]) => { const v = channelLatest(accounts.data, m, k); return v ? [{ label, ...v }] : [] })
   // 홈페이지 방문자는 구글 애널리틱스 값만. 우리 방문 기록의 전체에는 자동 프로그램이 섞여 몇 배로 부풀어(12/24 5,104 대 933) 머리 숫자로 쓰지 않는다
   const ga = trafficTotal(traffic.data, 'ga4'), at = strip.findIndex(x => x.label === '홈페이지 방문자')
   if (ga?.now.visitors != null && (at < 0 || ga.day >= strip[at].day)) strip.splice(at < 0 ? strip.length : at, 1, { label: '홈페이지 방문자', value: ga.now.visitors, day: ga.day, up: ga.before?.visitors != null ? ga.now.visitors - ga.before.visitors : null })
   const loading = (reviews.loading && !reviews.data.length) || (perf.loading && !perf.data.length)
-  const reset = () => setMore(PAGE)
+  const reset = () => setMore({})
   return (
     <div className="pb">
       <AdPlanCard />
@@ -63,13 +66,21 @@ export function PostBoard() {
       </div>
       {reviews.error && <p className="pb-sub" role="alert">배포 기록을 불러오지 못했습니다. {friendlyError(reviews.error)} <Button kind="outline" size="sm" onClick={reviews.reload}>다시 불러오기</Button></p>}
       {perf.error && !perf.loading && <p className="pb-sub" role="alert">조회 숫자를 불러오지 못해 올린 목록만 보입니다. <Button kind="outline" size="sm" onClick={perf.reload}>다시 불러오기</Button></p>}
+      {groups.length > 1 && <div className="pb-cats" role="group" aria-label="카테고리">
+        <button type="button" aria-pressed={!picked.length} onClick={() => setCat(null)}>전체 {shown.length}</button>
+        {groups.map(g => <button key={g.cat} type="button" aria-pressed={picked.length > 0 && g.cat === cat} onClick={() => setCat(g.cat)}>{g.cat} {g.rows.length}</button>)}
+      </div>}
       {shown.length === 0 ? <Empty>{loading ? '불러오는 중' : rows.length ? '조건에 맞는 게시물이 없습니다.' : '배포한 게시물이 없습니다.'}</Empty> : <>
         <div className="pb-table" role="table" aria-label="게시물 현황">
           <div className="pb-row pb-head" role="row"><span role="columnheader">게시물</span>{MEDIA.map(m => <span key={m} role="columnheader">{MEDIA_NAME[m]}</span>)}</div>
-          {shown.slice(0, more).map(r => <Row key={r.key} row={r} open={open === r.key} onOpen={() => setOpen(open === r.key ? null : r.key)} />)}
+          {seen.map(g => { const n = (picked.length ? PAGE : FIRST) + (more[g.cat] ?? 0); return (
+            <section key={g.cat} className="pb-group" aria-label={g.cat}>
+              <GroupHead cat={g.cat} rows={g.rows} />
+              {g.rows.slice(0, n).map(r => <Row key={r.key} row={r} title={titleIn(g.cat, r.title)} open={open === r.key} onOpen={() => setOpen(open === r.key ? null : r.key)} />)}
+              {g.rows.length > n && <button type="button" className="pb-rest" onClick={() => setMore({ ...more, [g.cat]: (more[g.cat] ?? 0) + PAGE })}>{g.cat} {g.rows.length - n}건 더 보기</button>}
+            </section>) })}
         </div>
-        {shown.length > more && <Button kind="outline" onClick={() => setMore(more + PAGE)}>{shown.length - more}건 더 보기</Button>}
-        <p className="pb-sub">숫자는 조회이고, 아래는 앞서 잰 값과의 차이입니다. 매체마다 조회를 세는 방법이 달라 서로 더하지 않습니다.</p>
+        <p className="pb-sub">숫자는 조회이고, 아래는 앞서 잰 값과의 차이입니다. 묶음 이름 옆은 그 매체에서 잰 조회의 합입니다. 매체마다 조회를 세는 방법이 달라 서로 더하지 않습니다.</p>
       </>}
       </section>
       <Insights traffic={traffic.data} trafficError={!!traffic.error && !traffic.loading} ads={ads.data} />
@@ -120,11 +131,17 @@ function DailyReport({ list }: { list: ContentReport[] }) {
   )
 }
 
-function Row({ row, open, onOpen }: { row: BoardRow; open: boolean; onOpen: () => void }) {
+/** 묶음 이름 · 건수 · 매체마다 조회 합 (같은 매체끼리만 더함) */
+function GroupHead({ cat, rows }: { cat: PostCat; rows: BoardRow[] }) {
+  const posts = rows.flatMap(r => r.posts)
+  return <div className="pb-row pb-cat" role="row"><h3 role="rowheader">{cat} <span className="pb-sub">{rows.length}건</span></h3>{MEDIA.map(m => { const v = mediaViews({ posts }, m).views; return <span key={m} role="cell" className={v == null ? 'none' : undefined}>{v != null && <><span className="pb-m">{MEDIA_NAME[m]}</span><span>합 {num(v)}</span></>}</span> })}</div>
+}
+
+function Row({ row, title, open, onOpen }: { row: BoardRow; title: string; open: boolean; onOpen: () => void }) {
   return (
     <div className={`pb-item${open ? ' on' : ''}`} role="rowgroup">
       <div className="pb-row" role="row">
-        <span role="cell"><button type="button" className="pb-title" aria-expanded={open} onClick={onOpen}><ChevronDown size={16} aria-hidden="true" /><span><b>{row.title}</b><span className="pb-sub">{row.at && <span>{shortDate(toDateKey(row.at))} {timeLabel(row.at)}</span>} {row.at && <span>{sinceLabel(row.at)}</span>} {!row.review && <span>제작실 밖에서 올림</span>}</span><Reaction row={row} /></span></button></span>
+        <span role="cell"><button type="button" className="pb-title" aria-expanded={open} onClick={onOpen}><ChevronDown size={16} aria-hidden="true" /><span><b>{title}</b><span className="pb-sub">{row.at && <span>{shortDate(toDateKey(row.at))} {timeLabel(row.at)}</span>} {row.at && <span>{sinceLabel(row.at)}</span>} {!row.review && <span>제작실 밖에서 올림</span>}</span><Reaction row={row} /></span></button></span>
         {MEDIA.map(m => <Cell key={m} row={row} media={m} onOpen={onOpen} />)}
       </div>
       {open && <Details row={row} />}

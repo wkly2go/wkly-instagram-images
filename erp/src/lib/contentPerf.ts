@@ -34,6 +34,28 @@ export function boardRows(reviews: Review[], perf: PostPerf[]): BoardRow[] {
   return rows.sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''))
 }
 
+/** 게시물 카테고리 (2026-12-25 대표 '메뉴나 카타고리별로 구분해'). 화면에 보이는 차례 */
+export const POST_CATS = ['릴스 · 쇼츠', 'TREND NOW', '브랜드 인터뷰', '팝업 아이템', '공간 소개', '팝업리스트', '그 밖의 게시물'] as const
+export type PostCat = typeof POST_CATS[number]
+/** 영상이면 릴스 · 쇼츠, 나머지는 제목의 정해진 말로. 말이 없으면 짐작하지 않고 '그 밖의 게시물' */
+export function categoryOf(row: Pick<BoardRow, 'title' | 'kind' | 'posts'>): PostCat {
+  if (row.kind === '릴스' || (!row.kind && row.posts.some(p => p.media === 'youtube' || p.media === 'tiktok' || /\/reels?\//.test(p.url)))) return '릴스 · 쇼츠'
+  if (/^TREND NOW/i.test(row.title)) return 'TREND NOW'
+  if (/인터뷰|BRAND INTERVIEW/i.test(row.title)) return '브랜드 인터뷰'
+  if (/팝업 아이템/.test(row.title)) return '팝업 아이템'
+  if (/공간이 있다고요|공간 소개/.test(row.title)) return '공간 소개'
+  if (/팝업 ?리스트/.test(row.title)) return '팝업리스트'
+  return '그 밖의 게시물'
+}
+/** 카테고리마다 묶음 (빈 묶음은 빼고, 묶음 안의 차례는 그대로) */
+export function groupRows(rows: BoardRow[]): { cat: PostCat; rows: BoardRow[] }[] {
+  const by = new Map<PostCat, BoardRow[]>()
+  for (const r of rows) { const c = categoryOf(r); by.set(c, [...(by.get(c) ?? []), r]) }
+  return POST_CATS.flatMap(cat => (by.has(cat) ? [{ cat, rows: by.get(cat)! }] : []))
+}
+/** 묶음 이름으로 이미 보이는 앞말은 줄에서 뺌 */
+export const titleIn = (cat: PostCat, title: string) => (cat === 'TREND NOW' ? title.replace(/^TREND NOW\s+/i, '') : cat === '팝업 아이템' ? title.replace(/^팝업 아이템\s+/, '') : title) || title
+
 export type PerfKey = Exclude<keyof PerfDay, 'd' | 'at'>
 /** 마지막으로 확인한 값과 그 앞날 값. 한 번도 못 잰 값은 null (0 으로 보이지 않게) */
 export function latest(p: PostPerf | null, key: PerfKey): { value: number; day: string; before: { value: number; day: string } | null } | null {
@@ -42,7 +64,7 @@ export function latest(p: PostPerf | null, key: PerfKey): { value: number; day: 
   return last ? { value: last[key]!, day: last.d, before: prev ? { value: prev[key]!, day: prev.d } : null } : null
 }
 /** 한 줄의 한 매체 조회. 같은 매체에 글이 여럿이면(팝업 아이템 12건) 그 글들만 더함 */
-export function mediaViews(row: BoardRow, media: PostMedia): { count: number; views: number | null; up: number | null; measured: number } {
+export function mediaViews(row: Pick<BoardRow, 'posts'>, media: PostMedia): { count: number; views: number | null; up: number | null; measured: number } {
   const posts = row.posts.filter(p => p.media === media)
   const got = posts.flatMap(p => latest(p.perf, 'views') ?? [])
   const grew = got.filter(g => g.before)

@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { CircleStop, ExternalLink } from 'lucide-react'
 import { useAction, useApp, useAsync } from '../lib/app'
 import type { AdPlan } from '../lib/adPlan'
+import { mediaGroups } from '../lib/adPlanMedia'
 import { KIND_LABEL, type AutopilotAction } from '../lib/adAutopilotApi'
 import { dateTimeLabel, manwon, shortDate, todayKey } from '../lib/date'
 import { Link } from '../lib/router'
@@ -35,8 +36,11 @@ export function AdPlanCard() {
             </span>
           </div>
           <details><summary>내용 보기</summary>
-            <Split plan={p} />
-            <dl>{([['목표', p.goal], ['한 달 뒤 판단 기준', p.success], ['소재 기준', p.creative_rules], ['자동으로 멈추는 조건', p.stop_rules], ['A/B 시험 순서', p.tests.map((t, i) => `${i + 1}. ${t.name} (${t.days}일)\n${t.what}\n판단: ${t.judge}`).join('\n\n')], ['설명', p.body]] as const).filter(x => x[1]).map(([k, v]) => <div key={k}><dt>{k}</dt><dd className="pre">{v}</dd></div>)}</dl>
+            <div className="pb-plan-body">
+              <Split plan={p} />
+              <dl className="pb-rules">{([['목표', p.goal], ['한 달 뒤 판단', p.success], ['저절로 멈춤', p.stop_rules], ['소재 기준', p.creative_rules], ['설명', p.body]] as const).filter(x => x[1]).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v.split('\n').filter(l => l.trim()).map((l, i) => <p key={i}>{l}</p>)}</dd></div>)}</dl>
+            </div>
+            {p.tests.length > 0 && <section className="pb-tests"><h3>A/B 시험 순서</h3><ol>{p.tests.map((t, i) => <li key={i}><b>{i + 1}. {t.name} <span className="pb-sub">{t.days}일</span></b><p>{t.what}</p><p className="pb-sub">판단: {t.judge}</p></li>)}</ol></section>}
             {p.samples.length > 0 && <ul className="pb-links">{p.samples.filter(s => s.url.startsWith('https://')).map(s => <li key={s.url}><a href={s.url} target="_blank" rel="noreferrer"><ExternalLink size={13} aria-hidden="true" /> {s.label || '견본 소재'}</a></li>)}</ul>}
             <Stamp plan={p} />
           </details>
@@ -71,10 +75,13 @@ export function AdChanges() {
   )
 }
 
-/** 매체별 금액 */
+/** 매체별 금액: 회사마다 묶고 금액은 한 세로줄에 (승인 창에서도 같은 표) */
 function Split({ plan: p }: { plan: AdPlan }) {
   if (!p.media.length) return null
-  return <ul className="pb-split">{p.media.map(m => <li key={m.name}>{m.name} <b>{manwon(m.amount)}</b>{m.note && <span className="pb-sub"> {m.note}</span>}</li>)}</ul>
+  return <div className="pb-split"><ul>{mediaGroups(p.media).flatMap(g => [
+    <li key={g.name} className="co"><span>{g.name}</span><b>{manwon(g.amount)}</b><span className="pb-sub">{g.note}</span></li>,
+    ...g.lines.map(m => <li key={`${g.name} ${m.name}`}><span>{m.name}</span><b>{manwon(m.amount)}</b><span className="pb-sub">{m.note}</span></li>),
+  ])}</ul></div>
 }
 
 /** 누가 언제 정했는지 */

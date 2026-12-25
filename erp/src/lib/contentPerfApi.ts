@@ -47,6 +47,9 @@ export function createDemoContentPerfApi(): ContentPerfApi {
         post('youtube', 'https://www.youtube.com/?demo-sent', '[예시] 한남 팝업 쇼츠', 29, [640, 1211], { likes: 7, comments: 3 }),
         post('tiktok', 'https://www.tiktok.com/?demo-sent', '[예시] 한남 팝업', 29, [519], { likes: 8, comments: 1, shares: 0, watch: 14.9 }),
         post('instagram', 'https://www.instagram.com/p/DEMO0002/', '[예시] 이번 주말에 들를 만한 연말 마켓을 모았습니다. 운영 시간은 공지를 확인해 주세요', 75, [180, 260, 322, 338], { reach: 300, likes: 2, comments: 0, saves: 0, shares: 0 }),
+        post('instagram', 'https://www.instagram.com/p/DEMO0003/', 'TREND NOW [예시] 소원을 적는 스크린: 종이 대신 화면에 뜨는 새해 소원', 5, [48], { likes: 0, saves: 0, shares: 0 }),
+        ...[1, 2, 3, 4, 5].map(n => post('instagram', `https://www.instagram.com/p/DEMO001${n}/`, `[예시] 시험 브랜드 ${n} 브랜드 인터뷰`, 20 + n * 20, [200 * n, 1230 * n], { likes: n, saves: 1, shares: 0 })),
+        post('instagram', 'https://www.instagram.com/p/DEMO0020/', '[예시] 성수역 도보 5분, 층고 4.2m 홀을 품은 공간이 있다고요?', 60, [410], { likes: 6, saves: 4, shares: 1 }),
       ]
     },
     async channelMetrics() {
