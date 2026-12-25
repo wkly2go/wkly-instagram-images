@@ -126,8 +126,10 @@ export function createSupabaseAdAutopilotApi(sb: SupabaseClient): AdAutopilotApi
     async autopilotCheckNaver() { return await call('check_naver') },
     async googleGuardScript() {
       const src = (await import('./googleAdsGuard.js?raw')).default
-      const key = await rpc<string>('ad_google_key_new')
-      return src.replace('__URL__', `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ad-autopilot`).replace('__KEY__', key)
+      const [sheet, limits] = await Promise.all(['ad_google_trial_sheet', 'ad_google_trial_local'].map(k => sb.from('app_settings').select('value').eq('key', k).maybeSingle()))
+      const l = limits.data?.value as { start: string; end: string; cap: number } | undefined
+      if (typeof sheet.data?.value !== 'string' || !l) throw new ApiError(sheet.error?.message ?? limits.error?.message ?? '구글 비용을 적어 둘 시트가 정해지지 않았습니다.')
+      return src.replace('__SHEET__', sheet.data.value).replace('__URL__', `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ad-autopilot`).replace('__START__', l.start).replace('__END__', l.end).replace('__CAP__', String(l.cap))
     },
     async googleReportScript() {
       const src = (await import('./googleAdsReport.js?raw')).default

@@ -4,14 +4,16 @@
 //  - 규칙은 rules.ts (AI 없음 · 시험 tests/ad-autopilot.test.ts). 메타 쓰기는 캠페인 · 소재 '멈춤'과 캠페인 '하루 예산 변경'뿐.
 //  - 실행 직전에 메타의 지금 예산 · 상태를 다시 읽어 제안 때와 다르면 실행하지 않음(다른 사람이 바꾼 것을 덮지 않음).
 //  - 4단계: 네이버 검색광고(naver.ts) — 같은 규칙 · 한도(두 매체 합계) · 모드 · 기록. 네이버 쓰기는 캠페인 멈춤(userLock) · 하루 예산뿐.
-//  - 집행안(trial.ts · 2026-12-25): guard(한 시간마다) — 승인된 총액 · 하루 한도에 닿으면 모두 멈춤 · google — 구글 애즈 스크립트가 비용을 보내고 멈출지 물음(x-ad-key)
+//  - 집행안(trial.ts · 2026-12-25): guard(한 시간마다) — 승인된 총액 · 하루 한도에 닿으면 모두 멈춤 · 구글 비용은 구글 애즈 스크립트가 적은 시트에서 읽음 · google_state — 그 스크립트가 멈출지 물음(열쇠 없음 · 읽기만 · 금액 없음)
 //  - 집행안의 광고(planAds.ts): prepare — 승인 전에 꺼 둔 채 만들기 · 승인되면 guard 가 켬
 //  - 2단계: 소재(광고) 피로 멈춤(마지막 소재는 안 멈춤) · 실행 7일 뒤 효과 확인(effect) → 화면 '규칙 성적표'.
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.117.3'
 import { canExecute, evaluate, fatigue, judge, KIND_LABEL, leadsOf, type AdDay, type AutopilotSettings, type InsightDay, type MetaAd, type MetaCampaign, type Proposal } from './rules.ts'
 import { naverCampaign, naverClient, naverCounts, naverDaily, naverDays, NaverError } from './naver.ts'
 import { buildMetaSpec, launchProblem, metaProblems, type CampaignDoc, type MetaIds } from './metaCreate.ts'
-import { adCap, daysLeft, googleDays, idList, judgeTrial, mediaOf, narrowPlan, resumable, startedAt, trialLimits, type PlatformSpend, type TrialLimits, type TrialPlan, type TrialPlatform, type Verdict } from './trial.ts'
+import { adCap, daysLeft, googleDays, judgeTrial, mediaOf, narrowPlan, resumable, startedAt, trialLimits, type PlatformSpend, type TrialLimits, type TrialPlan, type TrialPlatform, type Verdict } from './trial.ts'
+import { WKLY, sheetOf } from '../ad-google-report/rows.ts'
+import { readSheet } from '../ad-google-report/sheet.ts'
 import { hourCodes, launchTime, metaPlanSpec, planAdProblems, planBudgetProblem, planLink, siteChannel, type MetaPlanSpec, type NaverChannel, type NaverPlanSpec, type PlanAdRow } from './planAds.ts'
 import { adQuote, campaignDaily, contentAdProblem, contentAdSpec, fitBudget, liveDaily, monthProblem, nightProblem, shortcode, type AdMedia, type Quote, type ContentAd, type RawAdset, type RawBudget } from './contentAd.ts'
 
@@ -212,7 +214,7 @@ async function record(status: string, a: { id: string }, r: { ok: boolean; resul
 
 // ── 승인된 집행안의 한도 지키기 (2026-12-25 · trial.ts · 표 ad_trial_state · ad_trial_paused) ──
 type Seen = Partial<Record<TrialPlatform, PlatformSpend>>
-interface TrialState { plan_id: string | null; running: boolean; started_at: string | null; google_done: boolean; chatgpt: number | null; seen: Seen; verdict: Verdict | null }
+interface TrialState { plan_id: string | null; running: boolean; started_at: string | null; chatgpt: number | null; seen: Seen; verdict: Verdict | null }
 async function trialState(): Promise<TrialState> {
   const { data, error } = await sb.from('ad_trial_state').select('*').eq('id', 1).single()
   if (error || !data) throw new Fail('집행 상태를 읽지 못했습니다.', 500)
@@ -240,7 +242,7 @@ async function trialStart(plan: TrialPlan): Promise<TrialState> {
   const st = await trialState()
   if (st.running && st.plan_id === plan.id) return st
   const fresh = st.plan_id === plan.id ? {} : { seen: {}, verdict: null, started_at: new Date().toISOString() }
-  await saveTrial({ plan_id: plan.id, running: true, google_done: false, ...fresh })
+  await saveTrial({ plan_id: plan.id, running: true, ...fresh })
   return trialState()
 }
 const forget = async (platform: TrialPlatform, ids: string[]) => { if (ids.length) await sb.from('ad_trial_paused').delete().eq('platform', platform).in('campaign_id', ids) }
@@ -300,7 +302,8 @@ async function guard(): Promise<{ skipped?: string; verdict?: Verdict; seen?: Se
     const nv = await naver(s), ids = ((await nv.campaigns()) ?? []).map(c => c.nccCampaignId)
     mine.naver = { spent: ids.length ? await nv.spend(ids, since, today) : 0, today: ids.length ? await nv.spend(ids, today, today) : 0, ok_at: now }
   } catch (e) { errors.push(`네이버: ${e instanceof Error ? e.message : '실패'}`) }
-  // 그사이 구글 스크립트가 적은 값을 덮지 않게 다시 읽고 내 것만 바꿈
+  if (mediaOf(plan, 'google')) try { mine.google = await googleSpend(plan, today) } catch (e) { errors.push(`구글: ${e instanceof Error ? e.message : '실패'}`) }
+  // 못 받은 매체는 앞의 값을 그대로 둠
   const seen: Seen = { ...(await trialState()).seen, ...mine }
   const verdict = judgeTrial(plan, seen, inUse(plan, on, seen), startedAt(plan, before.started_at ?? now), new Date())
   await saveTrial({ seen, verdict, checked_at: now })
@@ -423,28 +426,14 @@ async function launchPlanAds(plan: TrialPlan, s: Settings, today: string): Promi
   return errors
 }
 
-/** 구글 애즈 스크립트(src/lib/googleAdsGuard.js): hello → report → done */
-async function google(body: Record<string, unknown>) {
-  const plan = await trialPlan(), today = kstToday()
-  if (!plan) {
-    const st = await trialState()
-    if (st.google_done) return { active: false }
-    // 끝난 집행안: 켜진 것을 모두 멈추게 하고, 다 멈췄다는 답을 받으면 손을 뗌
-    if (body.step === 'done' && body.final === true) { await sb.from('ad_trial_paused').delete().eq('platform', 'google'); await saveTrial({ google_done: true }) }
-    return { active: true, start: (st.started_at ?? new Date().toISOString()).slice(0, 10), google_cap: 0, stop: true, final: true, resume: [] }
-  }
-  const st = await trialStart(plan)
-  if (body.step === 'hello') return { active: true, start: plan.start_on < today ? plan.start_on : today, google_cap: Math.min(mediaOf(plan, 'google'), adCap(plan)) }
-  const s = await settings(), on = await connected(s)
-  const verdictOf = (seen: Seen) => judgeTrial(plan, seen, inUse(plan, on, seen), startedAt(plan, st.started_at ?? new Date().toISOString()), new Date())
-  if (body.step === 'done') {
-    const v = verdictOf(st.seen), ids = idList(body.paused)
-    await notePaused('google', ids.map(id => ({ id, name: `구글 캠페인 ${id}` })), v.reason ?? '멈춤', v.note || '집행안 한도에 따라 멈췄습니다.')
-    await forget('google', idList(body.resumed))
-    return { ok: true }
-  }
-  if (body.step !== 'report') throw new Fail('알 수 없는 요청입니다.')
-  const all = googleDays(body.days)
+/** 구글 애즈 스크립트(src/lib/googleAdsGuard.js)가 시트에 적은 비용 → ad_daily. ok_at 은 스크립트가 적은 때 — 스크립트가 멈추면 '늦은 숫자'로 셈 */
+async function googleSpend(plan: TrialPlan, today: string): Promise<PlatformSpend> {
+  const { data } = await sb.from('app_settings').select('value').eq('key', 'ad_google_trial_sheet').maybeSingle()
+  if (typeof data?.value !== 'string' || !/^[\w-]{20,}$/.test(data.value)) throw new Fail('구글 비용을 적는 시트가 정해지지 않았습니다.')
+  const sheet = sheetOf(await readSheet(sb, data.value))
+  if (!sheet) throw new Fail('구글 비용 시트가 비었거나 쓰는 중입니다.')
+  if (sheet.account.replace(/-/g, '') !== WKLY) throw new Fail('더위클리 구글 광고 계정의 비용이 아닙니다.')
+  const all = googleDays(sheet.days)
   if (!all) throw new Fail('구글 비용의 꼴이 맞지 않습니다.')
   const days = all.filter(d => d.date >= plan.start_on && d.date <= today)
   const rows = new Map<string, { date: string; platform: string; campaign: string; impressions: number; clicks: number; cost: number; conversions: number; note: string; updated_at: string }>()
@@ -458,12 +447,15 @@ async function google(body: Record<string, unknown>) {
     if (up.error) throw new Fail(`구글 수치 저장 실패: ${up.error.message}`, 500)
   }
   const cost = (l: typeof days) => l.reduce((n, d) => n + d.cost, 0)
-  const seen: Seen = { ...(await trialState()).seen, google: { spent: cost(days), today: cost(days.filter(d => d.date === today)), ok_at: new Date().toISOString() } }
-  await saveTrial({ seen })
-  const v = verdictOf(seen)
-  if (v.reason === '총액') await sb.from('ad_trial_paused').delete().eq('platform', 'google')
-  const { data } = v.resume ? await sb.from('ad_trial_paused').select('campaign_id,reason,day').eq('platform', 'google') : { data: [] }
-  return { stop: v.stop, final: false, resume: (data ?? []).filter(r => resumable(r.reason, r.day, today)).map(r => r.campaign_id) }
+  return { spent: cost(days), today: cost(days.filter(d => d.date === today)), ok_at: sheet.at }
+}
+/** 스크립트에 주는 답: 멈출지 · 다시 켜도 되는지뿐 (누구나 부를 수 있어 금액 · 이름을 넣지 않고 아무것도 바꾸지 않음) */
+async function googleState() {
+  const plan = await trialPlan()
+  if (!plan) return { active: false, stop: true, resume: false }
+  const st = await trialState(), s = await settings()
+  const v = judgeTrial(plan, st.seen, inUse(plan, await connected(s), st.seen), startedAt(plan, st.started_at ?? new Date().toISOString()), new Date())
+  return { active: true, stop: v.stop, resume: v.resume }
 }
 
 /** 받기 → 판단 → 기록 → (자동이면) 실행 */
@@ -853,11 +845,7 @@ Deno.serve(async req => {
       if (!want || req.headers.get('x-sync-key') !== want) return json({ error: '열쇠가 맞지 않습니다.' }, 403)
       return json(await guard())
     }
-    if (action === 'google') {
-      const { data: want } = await sb.rpc('ad_google_key_get')
-      if (!want || req.headers.get('x-ad-key') !== want) return json({ error: '열쇠가 맞지 않습니다.' }, 403)
-      return json(await google(body))
-    }
+    if (action === 'google_state') return json(await googleState())
     if (action === 'content_stats') { await member(req.headers.get('authorization')); return json(await contentStats()) }
     // 멈추기는 승인 없이 팀원 누구나 바로
     if (action === 'content_pause') { await member(req.headers.get('authorization')); return json(await contentSwitch(String(body.id ?? ''), false, null)) }
