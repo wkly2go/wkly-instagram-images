@@ -2,7 +2,6 @@
 //  매일 08:40 회사 메일의 결제 · 갱신 · 해지를 서버가 읽어 표를 고친다. 화면은 결과를 보이고, 처음 보는 곳만 관리자가 고른다
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ApiError } from './api'
-import type { CompanySub } from './companyRules'
 
 export interface CompanySubEvent {
   id: string; sub_id: string | null; service: string; sender: string; kind: string; happened_on: string; plan: string | null
@@ -16,9 +15,6 @@ export interface CompanySubsApi {
   /** 지금 메일을 확인 — 시킨 뒤 새 결과가 적힐 때까지 기다림(60초까지) */
   refreshCompanySubs(): Promise<CompanySubsStatus | null>
 }
-
-/** 요금을 내지 않는 플랫폼 계정 줄 */
-export const isAccountOnly = (s: Pick<CompanySub, 'name'>) => s.name.startsWith('[계정]')
 
 export function createSupabaseCompanySubsApi(sb: SupabaseClient): CompanySubsApi {
   const check = (error: { message: string } | null) => { if (error) throw new ApiError(error.message) }

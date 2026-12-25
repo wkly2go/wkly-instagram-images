@@ -1,4 +1,6 @@
 // 회사 자료실 순수 규칙 (시험 tests/company.test.ts) — 화면 · 저장 쪽은 companyApi.ts
+import { safeSubUrl } from './subLinks.ts'
+
 export const COMPANIES = ['공통', '아트리어', '더위클리'] as const
 export type CompanyName = typeof COMPANIES[number]
 export const CYCLES = ['월', '연', '기타'] as const
@@ -32,17 +34,24 @@ export function daysLeft(renewOn: string | null, today: string): number | null {
   if (!renewOn) return null
   return Math.round((Date.parse(`${renewOn}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000)
 }
-/** 한 달 기준 합계 — 통화별로 따로 (환율로 섞지 않음). 연 구독은 12로 나눔, '기타'는 빼고 건수만 */
-export function monthlyTotals(subs: readonly CompanySub[]): { KRW: number; USD: number; yearlyKRW: number; yearlyUSD: number; active: number; other: number } {
-  const t = { KRW: 0, USD: 0, yearlyKRW: 0, yearlyUSD: 0, active: 0, other: 0 }
-  for (const s of subs) {
-    if (!s.active) continue
-    t.active++
-    if (s.cycle === '기타') { t.other++; continue }
-    const month = s.cycle === '연' ? s.amount / 12 : s.amount
-    t[s.currency] += month
-    t[s.currency === 'KRW' ? 'yearlyKRW' : 'yearlyUSD'] += month * 12
-  }
+/** 요금을 내지 않는 플랫폼 계정 줄 */
+export const isAccountOnly = (s: Pick<CompanySub, 'name'>) => s.name.startsWith('[계정]')
+
+/** 구독 목록의 묶음 (2026-12-25 대표 '월구독과 년간구독 무료들 구분해') — 보이는 순서 그대로 */
+export const SUB_GROUPS = ['월 구독', '연간 구독', '확인 필요', '그 밖', '무료', '해지'] as const
+export type SubGroup = typeof SUB_GROUPS[number]
+/** 주기나 요금제를 확인하지 못한 줄은 월 · 연으로 짐작하지 않고 '확인 필요'로. '그 밖'은 쓴 만큼 · 여러 해 · 영구 라이선스 */
+export function subGroup(s: Pick<CompanySub, 'name' | 'cycle' | 'active' | 'check_note'>): SubGroup {
+  if (!s.active) return '해지'
+  if (s.cycle === '월') return '월 구독'
+  if (s.cycle === '연') return '연간 구독'
+  if (s.check_note) return '확인 필요'
+  return isAccountOnly(s) ? '무료' : '그 밖'
+}
+/** 묶음 한 곳의 합계 — 월 구독은 한 달, 연간 구독은 1년 값 그대로(서로 나누거나 섞지 않음 · 통화도 따로). blank = 금액을 몰라 빠진 줄 수 */
+export function subTotal(subs: readonly CompanySub[]): { KRW: number; USD: number; blank: number } {
+  const t = { KRW: 0, USD: 0, blank: 0 }
+  for (const s of subs) { if (s.amount > 0) t[s.currency] += s.amount; else t.blank++ }
   return t
 }
 export const money = (n: number, currency: 'KRW' | 'USD') =>
@@ -57,6 +66,7 @@ export function docPath(adminOnly: boolean, fileName: string, rand = Math.random
 export function subProblem(v: CompanySubInput): string | null {
   if (!v.name.trim()) return '프로그램 이름을 적어 주세요.'
   if (!Number.isFinite(v.amount) || v.amount < 0) return '금액을 숫자로 적어 주세요.'
+  if (v.url.trim() && !safeSubUrl(v.url)) return '계정 주소는 https:// 로 시작하는 주소만 적어 주세요.'
   if (/비밀번호|password|passwd|pw\s*[:=]/i.test(`${v.account} ${v.memo}`)) return '비밀번호는 적지 않습니다. 계정(아이디)만 적어 주세요.'
   if (/\b(?:\d[ -]?){13,16}\b/.test(`${v.pay_with} ${v.memo}`)) return '카드 번호 전체는 적지 않습니다. 끝 네 자리만 적어 주세요.'
   return null

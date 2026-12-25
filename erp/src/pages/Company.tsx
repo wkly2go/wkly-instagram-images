@@ -6,11 +6,11 @@ import { Download, FolderCheck, FolderUp, Lock, Pencil, Plus, Trash2, Upload } f
 import { useApp, useAsync } from '../lib/app'
 import { todayKey } from '../lib/date'
 import { useRouter } from '../lib/router'
-import { COMPANIES, CYCLES, DOC_CATEGORIES, DOC_KINDS, MAX_FILE, daysLeft, docsFilter, driveWanted, fileSize, money, monthlyTotals, subProblem,
-  type CompanyDoc, type CompanyDocInput, type CompanyName, type CompanySub, type CompanySubInput, type DocKind } from '../lib/companyApi'
+import { COMPANIES, CYCLES, SUB_GROUPS, DOC_CATEGORIES, DOC_KINDS, MAX_FILE, daysLeft, docsFilter, driveWanted, fileSize, isAccountOnly, money, subGroup, subProblem, subTotal,
+  type CompanyDoc, type CompanyDocInput, type CompanyName, type CompanySub, type CompanySubInput, type DocKind, type SubGroup } from '../lib/companyApi'
 import { SubMailLog, SubsSyncBar } from '../components/CompanySubsSync'
 import { Chip, Empty, Modal, SectionHead } from '../components/ui'
-import { isAccountOnly } from '../lib/companySubsApi'
+import { SubCancel, SubGo } from '../components/CompanySubGo'
 import './Company.css'
 
 const day = (s: string | null) => (s ? `${s.slice(5, 7)}/${s.slice(8, 10)}` : '–')
@@ -170,9 +170,21 @@ function Subs() {
   const { api, version } = useApp()
   const subs = useAsync<CompanySub[]>(() => api.listCompanySubs(), [api, version], [])
   const [edit, setEdit] = useState<CompanySub | 'new' | null>(null)
+  const [ending, setEnding] = useState<CompanySub | null>(null)
   const today = todayKey()
-  const t = monthlyTotals(subs.data)
-  const live = subs.data.filter(s => s.active && !isAccountOnly(s)), free = subs.data.filter(s => s.active && isAccountOnly(s)), ended = subs.data.filter(s => !s.active)
+  const [only, setOnly] = useState<SubGroup | '전체'>('전체')
+  const live = subs.data.filter(s => s.active && !isAccountOnly(s))
+  // 2026-12-25 대표 '월구독과 년간구독 무료들 구분해': 묶음마다 줄 하나로 나누고 합계도 따로 (월 = 한 달 · 연 = 1년, 서로 나누거나 섞지 않음)
+  const groups = SUB_GROUPS.map(g => ({ g, rows: subs.data.filter(s => subGroup(s) === g) })).filter(x => x.rows.length)
+  const shown = groups.filter(x => only === '전체' || x.g === only)
+  const sumOf = (g: SubGroup) => {
+    const rows = groups.find(x => x.g === g)?.rows ?? [], t = subTotal(rows)
+    const parts = [t.KRW > 0 || !t.USD ? money(t.KRW, 'KRW') : '', t.USD > 0 ? money(t.USD, 'USD') : ''].filter(Boolean)
+    return { n: rows.length, parts, blank: t.blank }
+  }
+  const month1 = sumOf('월 구독'), year1 = sumOf('연간 구독')
+  const sumText = (x: typeof month1) => x.parts.map((p, i) => <span key={p}>{i > 0 && ' + '}<b>{p}</b></span>)
+  const GROUP_NOTE: Partial<Record<SubGroup, string>> = { '확인 필요': '결제 주기나 요금제를 아직 확인하지 못함', '그 밖': '쓴 만큼 내거나 여러 해 · 영구 라이선스' }
   // 2026-11-29 대표 '테이블 고도화 · 한눈에 식별 · 여백 금지': one compact two-line row per subscription — the long memo used to sit
   // in a narrow last column and stretch every row to hundreds of px. The memo now rides under the name on one clipped line.
   const dueText = (left: number | null) => (left == null ? '날짜 없음' : left === 0 ? '오늘' : left > 0 ? `D-${left}` : `${-left}일 지남`)
@@ -185,13 +197,14 @@ function Subs() {
           ? <><b className={left != null && left <= 7 ? 'soon' : left != null && left <= 30 ? 'near' : undefined}>{dueText(left)}</b><span>{s.ends_on ? `${day(s.ends_on)} 종료` : `${day(s.renew_on)}${s.renew_on && s.renew_source === '계산' ? ' 예상' : ''}`}</span></>
           : <><b>해지</b><span>–</span></>}</td>
         <td className="s-name"><div><b>{s.name}</b>{s.plan && <i>{s.plan}</i>}</div>{s.active && s.check_note ? <span className="check" title={s.check_note}>{s.check_note}</span>
-          : <span title={s.memo || undefined}>{s.active && s.last_paid_on ? `${day(s.last_paid_on)} 결제 확인${s.memo ? ' · ' : ''}` : ''}{s.memo || (s.last_paid_on ? '' : '메모 없음')}</span>}</td>
+          : <span title={s.memo || undefined}>{s.active && s.last_paid_on ? `${day(s.last_paid_on)} 결제 확인${s.memo ? ' · ' : ''}` : ''}{s.memo || (s.last_paid_on ? '' : '메모 없음')}</span>}<div className="go-in"><SubGo sub={s} onCancel={setEnding} /></div></td>
         <td className="s-co">{s.company}</td>
         <td className="s-amt num">{s.amount > 0 ? <><b>{money(s.amount, s.currency)}</b><span>{s.cycle === '기타' ? '주기 기타' : `${s.cycle}마다`}{perMonth && <em className="pm"> · 월 {perMonth}</em>}</span></>
           : s.last_paid_amount && s.last_paid_currency ? <><b>{money(s.last_paid_amount, s.last_paid_currency)}</b><span>최근 결제</span></>
           : <><b className="none">{isAccountOnly(s) ? '요금 없음' : '금액 미입력'}</b><span>{s.cycle === '기타' ? '주기 기타' : `${s.cycle}마다`}</span></>}</td>
         <td className="s-acct"><div title={s.account || undefined}>{s.account || '계정 미입력'}</div><span title={s.pay_with || undefined}>{s.pay_with || '결제 수단 미입력'}</span></td>
         <td className="s-who" title={s.used_by || undefined}>{s.used_by || '–'}</td>
+        <td className="s-go"><SubGo sub={s} onCancel={setEnding} /></td>
       </tr>
     )
   }
@@ -204,8 +217,8 @@ function Subs() {
       <SectionHead title="프로그램 구독" count={live.length ? String(live.length) : undefined}
         right={<button type="button" className="btn btn-blue btn-sm" title="구독 추가" onClick={() => setEdit('new')}><Plus size={13} /> 구독 추가</button>} />
       <p className="company-sum">
-        쓰는 중 <b>{live.length}</b>개 · 한 달 <b>{money(t.KRW, 'KRW')}</b>{t.USD > 0 && <> + <b>{money(t.USD, 'USD')}</b></>}
-        <i> (1년이면 {money(t.yearlyKRW, 'KRW')}{t.yearlyUSD > 0 && <> + {money(t.yearlyUSD, 'USD')}</>} · 연 구독은 12로 나눠 셈{t.other > free.length ? ` · 주기 '기타' ${t.other - free.length}개는 합계에서 뺌` : ''})</i>
+        월 구독 <b>{month1.n}</b>개, 한 달 {sumText(month1)}<i> · </i>연간 구독 <b>{year1.n}</b>개, 1년 {sumText(year1)}
+        {month1.blank + year1.blank > 0 && <i> (금액을 모르는 {month1.blank + year1.blank}개는 빠짐)</i>}
       </p>
       <SubsSyncBar />
       {subs.error ? <Empty>불러오지 못했습니다. {subs.error}</Empty> : subs.loading ? <Empty>불러오는 중</Empty>
@@ -215,20 +228,35 @@ function Subs() {
               <span className={soon ? 'warn' : undefined}>7일 안 결제 <b>{soon}</b></span>
               <span>30일 안 결제 <b>{month}</b></span>
               <span className={blank ? 'warn' : undefined}>금액 미입력 <b>{blank}</b></span>
-              {check > 0 && <span className="warn">확인 필요 <b>{check}</b></span>}
-              {free.length > 0 && <span>무료 계정 <b>{free.length}</b></span>}
-              {ended.length > 0 && <span>해지 <b>{ended.length}</b></span>}
+              {check > 0 && <span className="warn">살펴볼 줄 <b>{check}</b></span>}
+            </div>
+            <div className="subs-pick" role="group" aria-label="구독 종류 고르기">
+              {[{ g: '전체' as const, n: subs.data.length }, ...groups.map(x => ({ g: x.g, n: x.rows.length }))].map(x =>
+                <button key={x.g} type="button" aria-pressed={only === x.g} onClick={() => setOnly(x.g)}>{x.g} <b>{x.n}</b></button>)}
             </div>
             <div className="company-scroll subs-wrap">
               <table className="subs-table">
-                <thead><tr><th className="s-due">다음 결제</th><th>프로그램 · 메모</th><th className="s-co">회사</th><th className="s-amt">금액</th><th className="s-acct">계정 · 결제 수단</th><th className="s-who">쓰는 사람</th></tr></thead>
-                <tbody>{live.map(row)}{free.map(row)}{ended.map(row)}</tbody>
+                <thead><tr><th className="s-due">다음 결제</th><th>프로그램 · 메모</th><th className="s-co">회사</th><th className="s-amt">금액</th><th className="s-acct">계정 · 결제 수단</th><th className="s-who">쓰는 사람</th><th className="s-go">바로 가기</th></tr></thead>
+                {shown.map(({ g, rows }) => {
+                  const x = g === '월 구독' ? month1 : g === '연간 구독' ? year1 : null
+                  return (
+                    <tbody key={g}>
+                      <tr className="grp">
+                        <th colSpan={2} scope="rowgroup"><b>{g}</b> {rows.length}개{GROUP_NOTE[g] && <i>{GROUP_NOTE[g]}</i>}</th><th className="s-co" />
+                        <th className="s-amt">{x && <>{x.parts.map(p => <b key={p}>{p}</b>)}<span>{g === '월 구독' ? '한 달 합계' : '1년 합계'}</span></>}</th>
+                        <th className="s-acct" /><th className="s-who" /><th className="s-go" />
+                      </tr>
+                      {rows.map(row)}
+                    </tbody>
+                  )
+                })}
               </table>
             </div>
           </>
         )}
       <p className="t-cap">관리자만 보는 칸입니다. 비밀번호와 카드 번호 전체는 적지 않습니다. 금액과 결제일은 메일에 적힌 것만 넣고, 다음 결제일을 주기로 계산한 것은 '예상'이라고 적습니다. 직접 고친 값은 그 뒤에 온 결제 메일만 바꿉니다. 갱신 3일 전(연 구독은 14일 전에도) 관리자에게 알림이 갑니다.</p>
       {edit && <SubForm sub={edit === 'new' ? null : edit} onClose={() => setEdit(null)} />}
+      {ending && <SubCancel sub={ending} onClose={() => setEnding(null)} />}
     </section>
   )
 }
@@ -247,7 +275,7 @@ function SubForm({ sub, onClose }: { sub: CompanySub | null; onClose: () => void
       await api.saveCompanySub(sub?.id ?? null, next); toast('저장했습니다.'); bump(); onClose()
     } catch (e) { toast(e instanceof Error ? e.message : '저장하지 못했습니다.') } finally { setBusy(false) }
   }
-  const text = (k: 'name' | 'plan' | 'account' | 'pay_with' | 'used_by' | 'memo', label: string, ph: string, max = 80) => (
+  const text = (k: 'name' | 'plan' | 'account' | 'pay_with' | 'used_by' | 'url' | 'memo', label: string, ph: string, max = 80) => (
     <label className="field"><span>{label}</span><input className="input" value={v[k]} maxLength={max} placeholder={ph} onChange={e => set(k, e.target.value)} /></label>
   )
   return (
@@ -266,6 +294,7 @@ function SubForm({ sub, onClose }: { sub: CompanySub | null; onClose: () => void
         </label>
         <label className="field"><span>다음 결제일</span><input className="input" type="date" value={v.renew_on ?? ''} onChange={e => set('renew_on', e.target.value || null)} /></label>
         {text('account', '계정 (아이디)', '예: info@… · 비밀번호는 적지 않음')}
+        {text('url', '계정 주소', '예: https://… · 계정 열기를 누르면 열림', 300)}
         {text('pay_with', '결제 수단', '예: 법인카드 끝 1234')}
         {text('used_by', '쓰는 사람', '예: 디자인팀 3명')}
         {text('memo', '메모', '예: 연 결제로 바꾸면 할인', 200)}
