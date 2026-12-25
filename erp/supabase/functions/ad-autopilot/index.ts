@@ -360,6 +360,7 @@ async function preparePlanAds(): Promise<{ made: string[]; errors: string[]; cha
             const made = await nv.addGroup({ nccCampaignId: ids.campaign, adgroupType: 'WEB_SITE', name: g.name, pcChannelId: ch.nccBusinessChannelId, mobileChannelId: ch.nccBusinessChannelId, bidAmt: n.bid, useDailyBudget: false, dailyBudget: 0, useKeywordPlus: false, useCntsNetworkBidAmt: true, contentsNetworkBidAmt: 70 })
             await step(`group${i}`, made.nccAdgroupId)
           }
+          if (!ids[`media${i}`]) { await nv.searchOnly(ids[`group${i}`]); await step(`media${i}`, 'naver') }
           if (!ids[`keywords${i}`]) { await nv.addKeywords(ids[`group${i}`], g.keywords); await step(`keywords${i}`, String(g.keywords.length)) }
           for (const [j, a] of g.ads.entries()) if (!ids[`ad${i}_${j}`]) {
             const link = planLink(n.landing, 'naver', n.name, `${g.name}-${j + 1}`)
