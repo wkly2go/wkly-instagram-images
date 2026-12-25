@@ -14,8 +14,8 @@ before(async () => {
   create table profiles(id uuid primary key,name text,role text,active boolean,is_agent boolean default false);
   insert into profiles values('${ADMIN}','대표','admin',true,false),('${MAKER}','팀원','member',true,false),('${AI}','AI','admin',true,true),('${GONE}','퇴사','member',false,false);
   create function public.is_active_member()returns boolean language sql stable security definer set search_path='' as $$select exists(select 1 from public.profiles where id=auth.uid() and active)$$;
-  create table notifications(id bigint generated always as identity,user_id uuid,title text);
-  create function public.notify(p_user uuid,p_kind text,p_title text,p_body text,p_link text)returns bigint language sql security definer set search_path='' as $$insert into public.notifications(user_id,title)values(p_user,p_title)returning id$$;
+  create table notifications(id bigint generated always as identity,user_id uuid,title text,kind text check(kind in('할 일','알람','승인','일일 보고','멘션','시스템','결제')));
+  create function public.notify(p_user uuid,p_kind text,p_title text,p_body text,p_link text)returns bigint language sql security definer set search_path='' as $$insert into public.notifications(user_id,title,kind)values(p_user,p_title,p_kind)returning id$$;
   grant usage on schema auth,public to authenticated,anon,service_role;
   create function cron.schedule(text,text,text)returns bigint language sql as $$select 1::bigint$$;
   create table vault.secrets(name text,secret text);create view vault.decrypted_secrets as select name,secret as decrypted_secret from vault.secrets;
@@ -30,6 +30,7 @@ before(async () => {
   await db.exec(posts.match(/create or replace function private\.post_media[\s\S]*?\$\$;/)[0])
   await db.exec(await read('20261225040000_content_metrics'))
   await db.exec(await read('20261225060000_ad_plans'))
+  await db.exec(await read('20261225080000_ad_plan_notice_kind'))
 })
 after(() => db.close())
 async function as(user, sql, args = [], role = 'authenticated') {

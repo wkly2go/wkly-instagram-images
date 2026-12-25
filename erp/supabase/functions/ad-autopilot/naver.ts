@@ -106,6 +106,8 @@ export function naverClient(apiKey: string, secret: string, customer: string) {
       return Math.round(sum)
     },
     pause: (id: string) => call('PUT', `/ncc/campaigns/${id}`, { fields: 'userLock' }, { nccCampaignId: id, userLock: true }),
+    /** 다시 켜기: 승인된 집행안이 하루 한도로 멈춘 것만 (trial.ts) */
+    resume: (id: string) => call('PUT', `/ncc/campaigns/${id}`, { fields: 'userLock' }, { nccCampaignId: id, userLock: false }),
     setBudget: (id: string, budget: number) => call('PUT', `/ncc/campaigns/${id}`, { fields: 'budget' }, { nccCampaignId: id, dailyBudget: budget, useDailyBudget: true }),
   }
 }
