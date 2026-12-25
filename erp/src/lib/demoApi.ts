@@ -9,8 +9,11 @@ import { createDemoCollabApi } from './collabApi'
 import { createDemoContentReviewApi } from './contentReviewApi'
 import { createDemoContentPerfApi } from './contentPerfApi'
 import { createDemoAdPlanApi } from './adPlan'
+import { createDemoAbTestApi } from './abTestApi'
 import { createDemoReelPublishApi } from './reelPublishApi'
+import { createDemoCommentApi } from './commentApi'
 import { createDemoTrafficApi } from './trafficApi'
+import { createDemoSearchIndexApi } from './searchIndexApi'
 import { createDemoConnectApi } from './connectApi'
 import { createDemoStudioApi } from './studio/studioApi'
 import { createDemoTrashApi } from './studio/trashApi'
@@ -758,8 +761,11 @@ export function createDemoApi(): Api {
     ...reviews,
     ...createDemoContentPerfApi(),
     ...createDemoAdPlanApi(),
+    ...createDemoAbTestApi(),
     ...createDemoTrafficApi(),
+    ...createDemoSearchIndexApi(),
     ...createDemoConnectApi(),
+    ...createDemoCommentApi(),
     ...createDemoReelPublishApi(async () => 'demo-reel', (id, url) => reviews.postedReview(id, url)),
     ...createDemoStudioApi(() => ({ id: requireMe(), role: meProfile()?.role ?? 'member' })),
     ...createDemoTrashApi(),

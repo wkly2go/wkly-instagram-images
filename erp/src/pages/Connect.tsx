@@ -9,9 +9,10 @@ import { friendlyError, type Api, type DriveStatus } from '../lib/api'
 import type { AutopilotStatus } from '../lib/adAutopilotApi'
 import { useApp, useAsync } from '../lib/app'
 import { shortDate } from '../lib/date'
+import type { CommentDeskState } from '../lib/commentApi'
 import type { Connection } from '../lib/connectApi'
 import { KEY_SITES, LOGIN_SITES, keyOf, type KeyId } from '../lib/connectCatalog'
-import { connectGoogleStats, connectYoutube } from '../lib/googleConnect'
+import { connectGoogleStats, connectYoutube, connectYoutubeComments } from '../lib/googleConnect'
 import type { PublishLinks } from '../lib/reelPublish'
 import { Link, useRouter } from '../lib/router'
 import { trafficLines, type TrafficRow } from '../lib/traffic'
@@ -28,10 +29,10 @@ const SAVE: Record<KeyId, (api: Api, v: string) => Promise<unknown>> = {
 }
 /** 한 곳의 상태를 못 읽어도 나머지는 보여 준다 */
 const quiet = <T,>(p: Promise<T>) => p.catch(() => null)
-interface Now { drive: DriveStatus | null; publish: PublishLinks | null; traffic: TrafficStatus | null; insta: Awaited<ReturnType<Api['getInstagramStatus']>>; ads: AutopilotStatus | null; figma: { token: boolean; expires_at: string | null } | null; slack: { connected: boolean } | null }
+interface Now { drive: DriveStatus | null; publish: PublishLinks | null; traffic: TrafficStatus | null; insta: Awaited<ReturnType<Api['getInstagramStatus']>>; ads: AutopilotStatus | null; figma: { token: boolean; expires_at: string | null } | null; slack: { connected: boolean } | null; talk: CommentDeskState | null }
 const load = async (api: Api): Promise<Now> => {
-  const [drive, publish, traffic, insta, ads, figma, slack] = await Promise.all([quiet(api.driveStatus()), quiet(api.publishReady()), quiet(api.trafficStatus()), quiet(api.getInstagramStatus()), quiet(api.autopilotStatus()), quiet(api.figmaTokenInfo()), quiet(api.slackStatus())])
-  return { drive, publish, traffic, insta, ads, figma, slack }
+  const [drive, publish, traffic, insta, ads, figma, slack, talk] = await Promise.all([quiet(api.driveStatus()), quiet(api.publishReady()), quiet(api.trafficStatus()), quiet(api.getInstagramStatus()), quiet(api.autopilotStatus()), quiet(api.figmaTokenInfo()), quiet(api.slackStatus()), quiet(api.commentDesk())])
+  return { drive, publish, traffic, insta, ads, figma, slack, talk }
 }
 
 export default function Connect() {
@@ -91,7 +92,8 @@ function Hub() {
           <Row name="구글 방문, 검색 통계" use="더위클리 홈페이지 방문자와 구글 검색 성적" on={!!g?.google} bad={g?.google ? bad?.error : undefined} fix={bad?.fix}>{login('stats', !!g?.google, () => void run('stats', () => connectGoogleStats(api)))}</Row>
           {g?.google && g.info?.gsc_art && <Row name="구글 통계 (아트리어)" use="아트리어 홈페이지 방문자와 구글 검색 성적" on={g.info.gsc_art.ok && !!g.info.ga4_art?.ok} state={g.info.gsc_art.ok && !g.info.ga4_art?.ok ? '검색만' : undefined} bad={[g.info.ga4_art, g.info.gsc_art].filter(r => r && !r.ok).map(r => r!.error).join(' ') || undefined}>{null}</Row>}
           <Row name="유튜브" use="쇼츠 올리기와 채널 통계" on={!!now.publish?.youtube}>{login('youtube', !!now.publish?.youtube, () => void run('youtube', () => connectYoutube(api)))}</Row>
-          <Row name="인스타그램" use="게시물 통계와 DM" on={!!now.insta?.token} bad={now.insta?.token_error}>{login('insta', !!now.insta?.token, () => void instagram())}</Row>
+          <Row name="유튜브 댓글" use="댓글 읽기와 답글" on={!!now.talk?.youtube} bad={now.talk?.youtube && now.talk.info?.youtube && !now.talk.info.youtube.ok ? now.talk.info.youtube.error : undefined}>{login('talk', !!now.talk?.youtube, () => void run('talk', () => connectYoutubeComments(api)))}</Row>
+          <Row name="인스타그램" use="게시물 통계, 댓글, DM" on={!!now.insta?.token} bad={now.insta?.token_error}>{login('insta', !!now.insta?.token, () => void instagram())}</Row>
           <Row name="구글 드라이브, 메일" use="프로젝트 폴더와 메일" on={!!now.drive?.connected}><Link to="/drive" className="btn btn-outline btn-sm">드라이브 설정</Link></Row>
           {LOGIN_SITES.map(s => {
             const c = mine.data.find(x => x.url === s.url)

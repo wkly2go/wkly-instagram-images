@@ -1,4 +1,4 @@
-// 사업계획서 표 · 권한 · 반영 (DB 20261225150000)
+// 사업계획서 표 · 권한 · 반영 (DB 20261225153000)
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
@@ -23,7 +23,7 @@ before(async () => {
   create table vault.decrypted_secrets(name text,decrypted_secret text);insert into vault.decrypted_secrets values('GDRIVE_SYNC_KEY','k');
   create table net.calls(body jsonb);create function net.http_post(url text,headers jsonb,body jsonb,timeout_milliseconds int)returns bigint language sql as $$insert into net.calls values(body)returning 1::bigint$$;
   grant usage on schema auth,public to authenticated,anon,service_role;`)
-  await db.exec(await readFile(new URL('../supabase/migrations/20261225150000_business_plans.sql', import.meta.url), 'utf8'))
+  await db.exec(await readFile(new URL('../supabase/migrations/20261225153000_business_plans.sql', import.meta.url), 'utf8'))
   await db.query(`insert into business_plans(key,title,body,admin_only,agent_code) values('team','팀',$1,false,'AD'),('boss','총괄',$1,true,null)`, [BODY])
 })
 after(() => db.close())
