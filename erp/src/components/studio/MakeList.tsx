@@ -16,7 +16,7 @@ import './MakeList.css'
 
 const HELP: Partial<Record<(typeof MAKE_TABS)[number]['key'], string>> = {
   video: '촬영 영상으로 만들고 인스타그램, 유튜브, 틱톡에 올립니다.', carousel: '인스타그램에 올릴 여러 장짜리 게시물입니다.',
-  interview: '받은 답변으로 홈페이지 기사와 캐러셀을 만듭니다.', creative: '광고에 쓸 이미지를 모으고 검수합니다.',
+  interview: '받은 답변으로 홈페이지 기사와 캐러셀을 만듭니다.', backlink: '외부 매체 여덟 곳에 실을 글을 씁니다.', creative: '광고에 쓸 이미지를 모으고 검수합니다.',
 }
 
 export function MakeList({ reviews }: { reviews: Review[] }) {

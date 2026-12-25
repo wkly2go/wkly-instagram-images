@@ -32,3 +32,4 @@ html .ml-list:is(#_, .ml-list) .ml-d { width: 96px; padding-right: 0; text-align
 html .ml-list.is-narrow:is(#_, .ml-list) .ml-s { width: 80px; }
 html .ml-list.is-narrow:is(#_, .ml-list) .ml-d { width: 74px; }
 .ml-list.is-narrow .ml-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ml-start button:last-child:nth-child(odd) { grid-column: 1 / -1; }
