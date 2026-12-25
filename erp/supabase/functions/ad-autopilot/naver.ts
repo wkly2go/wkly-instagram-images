@@ -1,7 +1,7 @@
 // 네이버 검색광고 API (2026-11-21 · 광고 자동 운영 4단계)
 // 서명: X-Signature = base64(HMAC-SHA256(비밀키, `${timestamp}.${METHOD}.${경로}`)) · 머리말 X-Timestamp · X-API-KEY(엑세스라이선스) · X-Customer(고객 번호)
 // 읽기: 캠페인 목록 /ncc/campaigns · 일별 수치 /stats (노출 impCnt · 클릭 clkCnt · 비용 salesAmt · 전환 ccnt = 문의로 셈)
-// 쓰기: 캠페인 멈춤 PUT /ncc/campaigns/{id}?fields=userLock · 하루 예산 PUT ...?fields=budget — 이 둘뿐
+// 쓰기: 캠페인 멈춤 · 켜기 PUT /ncc/campaigns/{id}?fields=userLock · 하루 예산 PUT ...?fields=budget · 집행안 광고 만들기 POST(늘 꺼 둔 채)
 // 순수 함수(서명 · 변환)는 시험 tests/ad-autopilot.test.ts 가 확인. 읽기는 2026-12-25 실제 계정으로 확인, 쓰기는 아직.
 import type { InsightDay, MetaCampaign } from './rules.ts'
 
@@ -60,7 +60,7 @@ export class NaverError extends Error {
 }
 
 export function naverClient(apiKey: string, secret: string, customer: string) {
-  const call = async <T>(method: 'GET' | 'PUT', path: string, query: Record<string, string> = {}, body?: unknown): Promise<T> => {
+  const call = async <T>(method: 'GET' | 'PUT' | 'POST', path: string, query: Record<string, string> = {}, body?: unknown): Promise<T> => {
     const ts = String(Date.now())
     const sig = await naverSignature(ts, method, path, secret)
     const qs = new URLSearchParams(query).toString()
@@ -106,8 +106,14 @@ export function naverClient(apiKey: string, secret: string, customer: string) {
       return Math.round(sum)
     },
     pause: (id: string) => call('PUT', `/ncc/campaigns/${id}`, { fields: 'userLock' }, { nccCampaignId: id, userLock: true }),
-    /** 다시 켜기: 승인된 집행안이 하루 한도로 멈춘 것만 (trial.ts) */
+    /** 켜기: 승인된 집행안의 광고(planAds.ts)와, 하루 한도로 멈춘 것을 다시 켤 때만 (trial.ts) */
     resume: (id: string) => call('PUT', `/ncc/campaigns/${id}`, { fields: 'userLock' }, { nccCampaignId: id, userLock: false }),
+    channels: () => call<Record<string, unknown>[]>('GET', '/ncc/channels'),
+    /** 만들기는 집행안의 광고만 · 캠페인은 늘 꺼 둔 채(userLock)로 */
+    addCampaign: (b: Record<string, unknown>) => call<NaverCampaignRaw>('POST', '/ncc/campaigns', {}, { ...b, customerId: Number(customer), campaignTp: 'WEB_SITE', userLock: true }),
+    addGroup: (b: Record<string, unknown>) => call<{ nccAdgroupId: string } & Record<string, unknown>>('POST', '/ncc/adgroups', {}, { ...b, customerId: Number(customer) }),
+    addKeywords: (group: string, list: string[]) => call<unknown[]>('POST', '/ncc/keywords', { nccAdgroupId: group }, list.map(keyword => ({ keyword, useGroupBidAmt: true }))),
+    addAd: (group: string, ad: Record<string, unknown>) => call<{ nccAdId: string }>('POST', '/ncc/ads', {}, { nccAdgroupId: group, customerId: Number(customer), type: 'TEXT_45', ad }),
     setBudget: (id: string, budget: number) => call('PUT', `/ncc/campaigns/${id}`, { fields: 'budget' }, { nccCampaignId: id, dailyBudget: budget, useDailyBudget: true }),
   }
 }
