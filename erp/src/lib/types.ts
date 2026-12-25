@@ -1029,7 +1029,7 @@ export interface AgentJobRequest {
   created_at: string
   handled_at: string | null
 }
-export const AD_PLATFORMS = ['Google', 'Meta', 'Naver', '기타'] as const
+export const AD_PLATFORMS = ['Google', 'Meta', 'Naver', 'ChatGPT', '기타'] as const
 export type AdPlatform = (typeof AD_PLATFORMS)[number]
 /** 홈페이지에서 들어온 문의 · 리포트 신청 · 구독 (표 web_inquiries) */
 export interface WebInquiry {

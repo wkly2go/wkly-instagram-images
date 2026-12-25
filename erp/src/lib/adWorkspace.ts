@@ -29,6 +29,13 @@ export function selectAdRows<T extends { date: string; platform: string }>(rows:
   return rows.filter(row => row.date >= from && row.date <= to && (platform === null || row.platform === platform))
 }
 
+export const AD_COMPANIES = ['더위클리', '아트리어'] as const
+export type AdCompany = (typeof AD_COMPANIES)[number]
+/** 광고 수치의 회사: 아트리어 계정에서 받은 것은 '[아트리어] ', 더위클리 계정 안의 아트리어 캠페인은 'AR_' 로 시작함 */
+export function adCompany(campaign: string): AdCompany {
+  return /^(\[아트리어\]|AR_)/.test(campaign) ? '아트리어' : '더위클리'
+}
+
 /** 매체가 '전환' 칸에 넣는 값의 이름. Google 은 전환(페이지 조회 포함), 그 밖(메타 · 네이버 자동 수집)은 문의 건수입니다. */
 export function resultLabel(platform: string): '전환' | '문의' {
   return platform === 'Google' ? '전환' : '문의'
