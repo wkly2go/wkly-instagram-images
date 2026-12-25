@@ -125,8 +125,10 @@ html .pb:is(#_, .pb) .pb-tools input { flex: 1 1 200px; max-width: 320px; min-wi
 .one .pb-title { padding: 0; }
 .one .pb-title > span { flex: 1; flex-direction: row; align-items: baseline; justify-content: space-between; gap: 10px; }
 .one .pb-title .pb-sub { flex: none; }
-.one .pb-tools { flex-wrap: wrap; gap: 6px; }
+.one .pb-tools { flex-wrap: nowrap; gap: 6px; }
 html .pb.one:is(#_, .pb) .pb-tools input { flex: 1 1 90px; }
+html .pb.one:is(#_, .pb) .pb-tools select { min-width: 0; flex: 0 1 auto; }
+.one .pb-tools > * { white-space: nowrap; }
 .one .pb-num svg { display: none; }
 .one a.pb-num { text-decoration: underline; text-decoration-color: var(--fx-stroke-strong); text-underline-offset: 3px; }
 .one :is(.tm, .pb-title .pb-sub + .pb-sub, .pb-title .pb-sub > span:nth-child(n + 2), .pb-cell > .pb-sub) { display: none; }

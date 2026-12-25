@@ -65,7 +65,7 @@ export function PostBoard() {
       <section className="pb-posts" aria-label="게시물">
       <div className="pb-tools">
         <h2 className="pb-h">게시물</h2>
-        <input type="search" value={text} placeholder="게시물 이름" aria-label="게시물 찾기" onChange={e => { setText(e.target.value); reset() }} />
+        <input type="search" value={text} placeholder="찾기" aria-label="게시물 찾기" onChange={e => { setText(e.target.value); reset() }} />
         <select aria-label="카테고리" value={picked.length ? cat! : ''} onChange={e => { setCat((e.target.value || null) as PostCat | null); reset() }}><option value="">모든 카테고리</option>{groups.map(g => <option key={g.cat} value={g.cat}>{g.cat} {g.rows.length}건</option>)}</select>
         <select aria-label="올린 기간" value={days ?? ''} onChange={e => { setDays(Number(e.target.value) || null); reset() }}><option value="7">최근 7일</option><option value="30">최근 30일</option><option value="">전체 기간</option></select>
         <select aria-label="매체" value={media ?? ''} onChange={e => { const m = (e.target.value || null) as PostMedia | null; setMedia(m); if (!m) setSort('new'); reset() }}><option value="">모든 매체</option>{MEDIA.map(m => <option key={m} value={m}>{MEDIA_NAME[m]}</option>)}</select>
