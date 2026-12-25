@@ -32,8 +32,8 @@ export function createDemoAdPlanApi(): AdPlanApi {
   const start = addDays(todayKey(), 3)
   let plan: AdPlan = {
     id: 'demo-plan', title: '[예시] 한 달 자동 광고 시험', total: 2000000, vat: '부가세 포함', start_on: start, end_on: addDays(start, 29),
-    media: [{ name: '메타', amount: 1000000, note: '인스타그램 릴스와 피드' }, { name: '네이버 검색', amount: 600000, note: '지금 켜져 있는 광고 포함' }, { name: '구글 검색', amount: 400000 }],
-    goal: '[예시] 팝업 문의', success: '[예시] 문의 한 건에 드는 광고비가 지난달보다 낮으면 계속합니다.', creative_rules: '[예시] 직접 촬영한 사진과 확인된 실적만 씁니다. 방문객 얼굴은 가립니다.', stop_rules: '[예시] 문의 없이 100,000을 쓴 소재는 멈춥니다.', tests: [{ name: '[예시] 첫 문구', what: '질문으로 시작하는 문구와 장소 이름으로 시작하는 문구', judge: '누른 비율이 높은 쪽', days: 7 }], body: '', samples: [],
+    media: [{ name: '더위클리 · 메타', amount: 800000, note: '대관 공간 사진 소재' }, { name: '더위클리 · 네이버 검색', amount: 500000, note: '지금 켜져 있는 광고 포함' }, { name: '아트리어 · 구글 검색(인테리어)', amount: 500000, note: '매장, 상가, 쇼룸 인테리어' }, { name: '예비', amount: 200000, note: '성과가 나온 광고에 먼저' }],
+    goal: '[예시] 팝업 문의', success: '[예시] 문의가 6건 이상이면 계속합니다.\n3~5건이면 잘된 매체만 남깁니다.\n0~2건이면 멈춥니다.', creative_rules: '[예시] 직접 촬영한 사진과 확인된 실적만 씁니다. 방문객 얼굴은 가립니다.', stop_rules: '[예시] 쓴 돈이 총액에 닿기 전에 모두 끕니다.\n하루 130,000에 닿으면 그날은 끕니다.', tests: [{ name: '[예시] 첫 문구', what: '질문으로 시작하는 문구와 장소 이름으로 시작하는 문구', judge: '누른 비율이 높은 쪽', days: 7 }, { name: '[예시] 도착 화면', what: '공간 소개 화면과 문의 화면', judge: '문의 화면까지 간 비율', days: 14 }], body: '[예시] 모든 금액은 카드로 나가는 부가세 포함 금액입니다.', samples: [],
     status: '승인 대기', created_at: new Date().toISOString(), decided_at: null, decide_note: '', stopped_at: null, decider: null, stopper: null,
   }
   return {

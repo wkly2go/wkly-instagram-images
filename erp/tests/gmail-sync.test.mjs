@@ -9,7 +9,7 @@ function fixture({ pages = [ids(1)], known = [], value = null } = {}) {
   let version = 0
   const mails = new Map(known.map(id => [id, { id, marker: 'existing' }]))
   const calls = { list: [], existing: [], message: [], saves: [], checkpoints: [] }
-  const failures = { read: false, list: false, existing: false, message: new Set(), save: 0, checkpoint: 0 }
+  const failures = { read: false, list: false, existing: false, message: new Set(), gone: new Set(), save: 0, checkpoint: 0 }
   const store = {
     async readState() {
       if (failures.read) throw new Error('read unavailable')
@@ -40,6 +40,7 @@ function fixture({ pages = [ids(1)], known = [], value = null } = {}) {
     async message(id) {
       calls.message.push(id)
       if (failures.message.has(id)) throw new Error('message unavailable')
+      if (failures.gone.has(id)) return null
       return { id, marker: 'new' }
     },
     async saveRows(rows) {
@@ -104,6 +105,14 @@ test('Gmail partial detail failures retain failed and unattempted IDs and do not
   assert.equal(f.mails.size, 27)
   assert.equal(f.calls.message.filter(id => id === 'mail0').length, 1)
   assert.equal(f.calls.message.filter(id => id === 'mail3').length, 2)
+})
+
+test('Gmail a mail deleted after listing is skipped so later mail keeps coming in', async () => {
+  const f = fixture({ pages: [ids(3), ids(2, 3)] })
+  f.failures.gone.add('mail1')
+  assert.deepEqual(await syncGmailWindow(f.store, 2, NOW), { fetched: 5, saved: 4, failed: 0, pending: false })
+  assert.equal(f.mails.has('mail1'), false)
+  assert.equal(f.state().cursor, null)
 })
 
 test('Gmail stored-ID lookup errors stop before message reads or writes and preserve the full page', async () => {

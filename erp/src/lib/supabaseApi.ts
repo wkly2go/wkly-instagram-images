@@ -15,8 +15,12 @@ import { createSupabaseCollabApi } from './collabApi'
 import { createSupabaseContentReviewApi } from './contentReviewApi'
 import { createSupabaseContentPerfApi } from './contentPerfApi'
 import { createSupabaseAdPlanApi } from './adPlan'
+import { createSupabaseAbTestApi } from './abTestApi'
 import { createSupabaseReelPublishApi } from './reelPublishApi'
+import { createSupabaseCommentApi } from './commentApi'
 import { createSupabaseTrafficApi } from './trafficApi'
+import { createSupabaseSearchIndexApi } from './searchIndexApi'
+import { createSupabaseConnectApi } from './connectApi'
 import { createSupabaseStudioApi } from './studio/studioApi'
 import { createSupabaseTrashApi } from './studio/trashApi'
 import { createSupabaseTemplateApi } from './studio/templateApi'
@@ -28,6 +32,7 @@ import { createSupabasePersonalAccountsApi } from './personalAccountsApi'
 import { createSupabaseBoardAiApi } from './boardAiApi'
 import { createSupabaseAdminConsoleApi } from './adminConsoleApi'
 import { createSupabaseCompanyApi } from './companyApi'
+import { createSupabasePlansApi } from './plansApi'
 import { createSupabaseAdAutopilotApi } from './adAutopilotApi'
 import { createSupabaseVideoEditsApi } from './videoEditsApi'
 import { createSupabaseApiAgentsApi } from './apiAgentsApi'
@@ -258,8 +263,12 @@ export function createSupabaseApi(url: string, key: string): Api {
     ...createSupabaseContentReviewApi(sb),
     ...createSupabaseContentPerfApi(sb),
     ...createSupabaseAdPlanApi(sb),
+    ...createSupabaseAbTestApi(sb),
     ...createSupabaseReelPublishApi(sb),
+    ...createSupabaseCommentApi(sb),
     ...createSupabaseTrafficApi(sb),
+    ...createSupabaseSearchIndexApi(sb),
+    ...createSupabaseConnectApi(sb),
     ...createSupabaseStudioApi(sb),
     ...createSupabaseTrashApi(sb),
     ...createSupabaseTemplateApi(sb),
@@ -271,6 +280,7 @@ export function createSupabaseApi(url: string, key: string): Api {
     ...createSupabaseBoardAiApi(sb),
     ...createSupabaseAdminConsoleApi(sb),
     ...createSupabaseCompanyApi(sb),
+    ...createSupabasePlansApi(sb),
     ...createSupabaseAdAutopilotApi(sb),
     ...createSupabaseVideoEditsApi(sb),
     ...createSupabaseApiAgentsApi(sb),

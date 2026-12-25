@@ -1,4 +1,5 @@
-// 콘텐츠 제작실 /review (2026-12-22 대표 '편집실을 인트라넷에 만드는걸로 해' · '컨텐츠 제작실에서 광고 집행까지') — 제작 → 검수 → 게시 → 광고 한 화면
+// 콘텐츠 제작실 /review (2026-12-22 대표 '편집실을 인트라넷에 만드는걸로 해' · '컨텐츠 제작실에서 광고 집행까지') — 제작 → 검수 → 배포 → 광고 한 화면
+// 2026-12-25 광고·콘텐츠 메뉴를 여기로 합침(대표 '광고 기획 제작 집행 배포 관리 테스트 분석 보고, 소재 제작까지 모두 관장하게'): 대시보드 · 제작 · 검수 · 배포 · 광고 · 리서치. 안쪽 탭은 lib/adsMoved · components/studio/AdsWork
 // 제작은 components/studio/StudioMake · 광고는 components/studio/ContentAds, 검수와 게시는 이 파일.
 // 왼쪽에서 고르고 오른쪽에서 결정. 완성본은 드라이브 '올리기' 폴더에 넣으면 저절로 올라오고(review-sync), 급하면 여기에 바로 끌어다 놓음.
 // 승인 단추는 검수자에게만 보이고 서버도 다시 확인한다. 릴스는 검수자가 '배포하기'로 바로 올리고(2026-12-24), 나머지는 사람이 앱에서 올린 뒤 주소만 남김.
@@ -24,13 +25,15 @@ import '../components/studio/Interview.css'
 import './Review.css'
 
 const StudioMake = lazy(() => import('../components/studio/StudioMake'))
+const CommentDesk = lazy(() => import('../components/studio/CommentDesk'))
+const AdsWork = lazy(() => import('../components/studio/AdsWork'))
 
 const TONE: Record<ReviewStatus, Tone> = { '검수 대기': 'yellow', '수정 요청': 'red', 승인: 'green', 게시함: 'gray', 내림: 'gray' }
 const ACCEPT = 'image/jpeg,image/png,image/webp,video/mp4'
-type Step = 'make' | 'check' | 'post' | 'ads'
+type Step = 'board' | 'make' | 'check' | 'post' | 'ads' | 'research'
 const STEPS: { key: Step; label: string; tabs: (typeof REVIEW_TABS)[number][] }[] = [
-  { key: 'make', label: '제작', tabs: [] }, { key: 'check', label: '검수', tabs: ['검수 대기', '수정 요청'] },
-  { key: 'post', label: '게시', tabs: ['승인', '게시함'] }, { key: 'ads', label: '광고', tabs: [] },
+  { key: 'board', label: '대시보드', tabs: [] }, { key: 'make', label: '제작', tabs: [] }, { key: 'check', label: '검수', tabs: ['검수 대기', '수정 요청'] },
+  { key: 'post', label: '배포', tabs: ['승인', '게시함'] }, { key: 'ads', label: '광고', tabs: [] }, { key: 'research', label: '리서치', tabs: [] },
 ]
 
 export default function Review() {
@@ -45,16 +48,24 @@ export default function Review() {
   const [syncing, setSyncing] = useState(false)
   const [drag, setDrag] = useState(false)
   // 알림에서 바로 열면 그 항목이 든 탭으로
-  const step: Step = id ? STEPS.find(s => s.tabs.some(t => t === open?.status))?.key ?? 'check' : STEPS.find(s => s.key === query.get('s'))?.key ?? 'make'
+  const step: Step = id ? STEPS.find(s => s.tabs.some(t => t === open?.status))?.key ?? 'check' : STEPS.find(s => s.key === query.get('s'))?.key ?? (['m', 'edit', 'iv', 'week', 'pick'].some(k => query.get(k)) ? 'make' : 'board')
   const tabs = STEPS.find(s => s.key === step)!.tabs
   const tab = picked && tabs.includes(picked) ? picked : open && open.status !== '내림' ? open.status : tabs[0] ?? '검수 대기'
-  const desk = tabs.length > 0 && query.get('s') !== 'trash'
+  // 배포 단계의 '댓글': 우리 게시물에 달린 댓글과 자동 답글
+  const talk = step === 'post' && !id && query.get('t') === 'comments'
+  const desk = tabs.length > 0 && query.get('s') !== 'trash' && !talk
   const shown = list.filter(r => r.status === tab).sort((a, b) => (tab === '게시함' ? shownAt(b).localeCompare(shownAt(a)) : 0))
   // PC 에서는 고르지 않아도 맨 위 항목이 바로 보임 (휴대폰은 목록부터)
   const [wide] = useState(() => window.matchMedia('(min-width: 1000px)').matches)
   const view = open ?? (wide && !id ? shown[0] ?? null : null)
   const go = (next: string | null) => navigate(next ? `/review?id=${next}` : `/review?s=${desk ? step : 'check'}`)
   const trash = !id && query.get('s') === 'trash'
+  const tabItems = [...tabs.map(k => ({ key: k as string, label: k === '게시함' ? '배포완료' : k, count: k === '게시함' ? undefined : list.filter(r => r.status === k).length })), ...(step === 'post' ? [{ key: 'comments', label: '댓글' }] : [])]
+  const pickTab = (k: string) => {
+    if (k === 'comments') { setUpload(null); navigate('/review?s=post&t=comments'); return }
+    setTab(k as (typeof REVIEW_TABS)[number])
+    if (talk) navigate('/review?s=post')
+  }
   const editing = step === 'make' && (!!query.get('edit') || !!query.get('iv'))
 
   const sync = async () => {
@@ -74,18 +85,20 @@ export default function Review() {
         onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDrag(false) }}
         onDrop={e => { if (!desk) return; e.preventDefault(); setDrag(false); const files = [...e.dataTransfer.files]; if (files.length) setUpload(u => ({ files: [...(u?.files ?? []), ...files], of: u?.of ?? null })) }}
       >
-        {!editing && <header className="rv-head">
+        {!editing && <div className="rv-top">
+        <header className="rv-head">
           <h1>{trash ? '드랍한 게시물' : '콘텐츠 제작실'}</h1>
           <span className="rv-head-btns">
-            {trash ? <Button kind="outline" size="sm" onClick={() => navigate('/review')}><ArrowLeft size={13} /> 제작실로</Button> : <Button kind="outline" size="sm" onClick={() => { setUpload(null); navigate('/review?s=trash') }}><Trash2 size={13} /> 드랍한 게시물</Button>}
+            {trash ? <Button kind="outline" size="sm" onClick={() => navigate('/review?s=make')}><ArrowLeft size={13} /> 제작실로</Button> : <Button kind="outline" size="sm" onClick={() => { setUpload(null); navigate('/review?s=trash') }}><Trash2 size={13} /> 드랍한 게시물</Button>}
             {step === 'check' && <><Button kind="outline" size="sm" disabled={syncing} onClick={() => void sync()}><RefreshCw size={13} /> {syncing ? '확인 중' : '드라이브 확인'}</Button>
             <Button kind="primary" size="sm" onClick={() => setUpload({ files: [], of: null })}><Upload size={13} /> 완성본 올리기</Button></>}
           </span>
-        </header>}
-        {!editing && !trash && <ViewTabs label="단계" active={step} onPick={k => { setUpload(null); setTab(null); navigate(k === 'make' ? '/review' : `/review?s=${k}`) }} items={STEPS.map(s => ({ key: s.key, label: s.label, count: s.key === 'check' ? list.filter(r => r.status === '검수 대기' || r.status === '수정 요청').length || undefined : undefined }))} />}
-        {trash ? <StudioTrash /> : step === 'make' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><StudioMake reviews={list} onUpload={() => { navigate('/review?s=check'); setUpload({ files: [], of: null }) }} /></Suspense> : step === 'ads' ? <ContentAds reviews={list} /> : <div className="rv-cols">
+        </header>
+        {!trash && <ViewTabs label="단계" active={step} onPick={k => { setUpload(null); setTab(null); navigate(`/review?s=${k}`) }} items={STEPS.map(s => ({ key: s.key, label: s.label, count: s.key === 'check' ? list.filter(r => r.status === '검수 대기' || r.status === '수정 요청').length || undefined : undefined }))} />}
+        </div>}
+        {trash ? <StudioTrash /> : talk ? <><ViewTabs<string> label="검수 상태" active="comments" onPick={pickTab} items={tabItems} /><Suspense fallback={<Empty>불러오는 중</Empty>}><CommentDesk roles={roles} /></Suspense></> : step === 'make' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><StudioMake reviews={list} onUpload={() => { navigate('/review?s=check'); setUpload({ files: [], of: null }) }} /></Suspense> : step === 'board' || step === 'ads' || step === 'research' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><AdsWork key={step} stage={step} boost={<ContentAds reviews={list} />} /></Suspense> : <div className="rv-cols">
           <section className="rv-list" aria-label="검수 목록">
-            <ViewTabs label="검수 상태" active={tab} onPick={setTab} items={tabs.map(k => ({ key: k, label: k === '게시함' ? '배포완료' : k, count: k === '게시함' ? undefined : list.filter(r => r.status === k).length }))} />
+            <ViewTabs<string> label="검수 상태" active={tab} onPick={pickTab} items={tabItems} />
             {error ? <p className="rv-sub">{error} <button type="button" className="btn btn-outline btn-sm" onClick={reload}>다시 불러오기</button></p>
               : shown.length ? (
                 <ul>
@@ -289,7 +302,7 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
           )}
           <div className="rv-more">
             {fixAt && ['검수 대기', '수정 요청'].includes(item.status) && now && <Button kind={item.status === '수정 요청' ? 'primary' : 'outline'} size="sm" onClick={() => navigate(fixAt)}><Pencil size={13} /> 제작에서 고치기</Button>}
-            {canAdvertise(item) && now && <Button kind="outline" size="sm" onClick={() => navigate(`/review?s=ads&new=${item.id}`)}><Megaphone size={13} /> 광고 준비</Button>}
+            {canAdvertise(item) && now && <Button kind="outline" size="sm" onClick={() => navigate(`/review?s=ads&new=${item.id}`)}><Megaphone size={13} /> 광고 만들기</Button>}
             {file?.path && !(all.length === 1 && (item.status === '승인' || item.status === '게시함') && now) && <Button kind="outline" size="sm" onClick={() => void save(file)}><Download size={13} /> {files.length > 1 ? '이 파일 받기' : '파일 받기'}</Button>}
             {item.drive_folder_id && <a className="btn btn-outline btn-sm" href={driveFolderUrl(item.drive_folder_id)} target="_blank" rel="noreferrer"><FolderOpen size={13} /> 드라이브 폴더</a>}
             {!fixAt && ['검수 대기', '수정 요청'].includes(item.status) && now && <Button kind="outline" size="sm" onClick={onUpload}><Upload size={13} /> 고친 버전 올리기</Button>}

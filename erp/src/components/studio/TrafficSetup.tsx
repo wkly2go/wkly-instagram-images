@@ -5,10 +5,9 @@ import { KeyRound, Link2 } from 'lucide-react'
 import { Button } from '../ui'
 import { friendlyError } from '../../lib/api'
 import { useApp, useAsync } from '../../lib/app'
-import { analyticsCode } from '../../lib/gdrive'
+import { connectGoogleStats } from '../../lib/googleConnect'
 import type { TrafficResult, TrafficStatus } from '../../lib/trafficApi'
 
-const demo = !import.meta.env.VITE_SUPABASE_URL
 const Problem = ({ r }: { r?: TrafficResult }) => r && !r.ok ? <span className="ve-error">{r.error} {r.fix && <a className="rv-link" href={r.fix} target="_blank" rel="noreferrer">켜는 화면 열기</a>}</span> : null
 
 export function TrafficSetup() {
@@ -21,12 +20,7 @@ export function TrafficSetup() {
     setBusy(name)
     try { toast(await work()) } catch (e) { toast(friendlyError(e)) } finally { setBusy(''); bump() }
   }
-  const google = () => run('google', async () => {
-    const id = demo ? 'demo' : await api.getGoogleClientId()
-    if (!id) return '회사 구글 로그인 연결이 먼저 필요합니다. (드라이브 설정)'
-    const r = await api.connectAnalytics(demo ? 'demo' : await analyticsCode(id))
-    return r.ga4?.ok && r.gsc?.ok ? '구글 방문과 검색 통계를 연결했습니다.' : '연결했습니다. 아래에 남은 일을 확인해 주세요.'
-  })
+  const google = () => run('google', () => connectGoogleStats(api))
   const bing = () => run('bing', async () => { await api.saveBingKey(key.trim()); setKey(''); await api.refreshTraffic(); return '빙 열쇠를 등록했습니다.' })
   const again = () => run('again', async () => { await api.refreshTraffic(); return '다시 확인했습니다.' })
   const { ga4, gsc, bing: b } = data.info ?? {}

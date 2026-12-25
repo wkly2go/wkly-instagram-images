@@ -19,6 +19,6 @@ test('다시 불러오기(reload) · 처음 읽기 · version 이 deps 에 없�
 test('useAsync 가 조용히 다시 읽을 때 불러오는 중으로 바꾸지 않음', () => {
   const src = readFileSync(new URL('../src/lib/app.tsx', import.meta.url), 'utf8')
   assert.ok(src.includes('if (!quiet) setLoading(true)'))
-  const ads = readFileSync(new URL('../src/pages/Ads.tsx', import.meta.url), 'utf8')
+  const ads = readFileSync(new URL('../src/components/studio/AdsWork.tsx', import.meta.url), 'utf8')
   assert.ok(!ads.includes('{loading ? <LoadState /> :'))
 })

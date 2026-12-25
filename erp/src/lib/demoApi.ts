@@ -9,8 +9,12 @@ import { createDemoCollabApi } from './collabApi'
 import { createDemoContentReviewApi } from './contentReviewApi'
 import { createDemoContentPerfApi } from './contentPerfApi'
 import { createDemoAdPlanApi } from './adPlan'
+import { createDemoAbTestApi } from './abTestApi'
 import { createDemoReelPublishApi } from './reelPublishApi'
+import { createDemoCommentApi } from './commentApi'
 import { createDemoTrafficApi } from './trafficApi'
+import { createDemoSearchIndexApi } from './searchIndexApi'
+import { createDemoConnectApi } from './connectApi'
 import { createDemoStudioApi } from './studio/studioApi'
 import { createDemoTrashApi } from './studio/trashApi'
 import { createDemoTemplateApi } from './studio/templateApi'
@@ -22,6 +26,7 @@ import { createDemoPersonalAccountsApi } from './personalAccountsApi'
 import { createDemoBoardAiApi } from './boardAiApi'
 import { createDemoAdminConsoleApi } from './adminConsoleApi'
 import { createDemoCompanyApi } from './companyApi'
+import { createDemoPlansApi } from './plansApi'
 import { createDemoAdAutopilotApi } from './adAutopilotApi'
 import { createDemoVideoEditsApi } from './videoEditsApi'
 import { createDemoApiAgentsApi } from './apiAgentsApi'
@@ -756,7 +761,11 @@ export function createDemoApi(): Api {
     ...reviews,
     ...createDemoContentPerfApi(),
     ...createDemoAdPlanApi(),
+    ...createDemoAbTestApi(),
     ...createDemoTrafficApi(),
+    ...createDemoSearchIndexApi(),
+    ...createDemoConnectApi(),
+    ...createDemoCommentApi(),
     ...createDemoReelPublishApi(async () => 'demo-reel', (id, url) => reviews.postedReview(id, url)),
     ...createDemoStudioApi(() => ({ id: requireMe(), role: meProfile()?.role ?? 'member' })),
     ...createDemoTrashApi(),
@@ -769,6 +778,7 @@ export function createDemoApi(): Api {
     ...createDemoBoardAiApi(),
     ...createDemoAdminConsoleApi(),
     ...createDemoCompanyApi(),
+    ...createDemoPlansApi(),
     ...createDemoAdAutopilotApi(),
     ...createDemoVideoEditsApi(),
     ...createDemoApiAgentsApi(),

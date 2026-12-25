@@ -14,8 +14,8 @@ before(async () => {
   create table profiles(id uuid primary key,name text,role text,active boolean,is_agent boolean default false);
   insert into profiles values('${ADMIN}','대표','admin',true,false),('${MAKER}','팀원','member',true,false),('${AI}','AI','admin',true,true),('${GONE}','퇴사','member',false,false);
   create function public.is_active_member()returns boolean language sql stable security definer set search_path='' as $$select exists(select 1 from public.profiles where id=auth.uid() and active)$$;
-  create table notifications(id bigint generated always as identity,user_id uuid,title text);
-  create function public.notify(p_user uuid,p_kind text,p_title text,p_body text,p_link text)returns bigint language sql security definer set search_path='' as $$insert into public.notifications(user_id,title)values(p_user,p_title)returning id$$;
+  create table notifications(id bigint generated always as identity,user_id uuid,title text,kind text check(kind in('할 일','알람','승인','일일 보고','멘션','시스템','결제')));
+  create function public.notify(p_user uuid,p_kind text,p_title text,p_body text,p_link text)returns bigint language sql security definer set search_path='' as $$insert into public.notifications(user_id,title,kind)values(p_user,p_title,p_kind)returning id$$;
   grant usage on schema auth,public to authenticated,anon,service_role;
   create function cron.schedule(text,text,text)returns bigint language sql as $$select 1::bigint$$;
   create table vault.secrets(name text,secret text);create view vault.decrypted_secrets as select name,secret as decrypted_secret from vault.secrets;
@@ -30,6 +30,11 @@ before(async () => {
   await db.exec(posts.match(/create or replace function private\.post_media[\s\S]*?\$\$;/)[0])
   await db.exec(await read('20261225040000_content_metrics'))
   await db.exec(await read('20261225060000_ad_plans'))
+  await db.exec(await read('20261225080000_ad_plan_notice_kind'))
+  await db.exec(`create table app_settings(key text primary key,value jsonb,updated_at timestamptz);create table content_review_roles(reviewers uuid[]);insert into content_review_roles values('{}');
+  create table tasks(id uuid primary key default gen_random_uuid(),title text,assignee_id uuid,due_date date,status text,memo text,created_by uuid,origin_ref text);`)
+  await db.exec((await read('20261222160000_content_reviews')).match(/create or replace function private\.review_is_reviewer[\s\S]*?\$\$;/)[0])
+  await db.exec(await read('20261225100000_content_improvements'))
 })
 after(() => db.close())
 async function as(user, sql, args = [], role = 'authenticated') {
@@ -104,4 +109,42 @@ test('멈추기는 팀원 누구나, 긴급 정지도 함께 켜지고 다시 �
   assert.deepEqual(await live(), [])
   await assert.rejects(q("update ad_plans set status='승인' where id=$1", [id]), code('42501'))
   await assert.rejects(putPlan(plan({ total: 0 })), code('23514'))
+})
+test('개선할 것: 보고와 함께 들어오고, 반영하면 규칙은 켜지고 할 일이 생김', async () => {
+  const items = [{ title: '첫 3초', action: '첫 3초 규칙', why: '넘긴 비율' }, { title: '제품을 크게', action: '제작 규칙' }, { title: '답글 달기', url: 'https://www.youtube.com/x' }]
+  const put = (day, list = items) => q('select private.content_report_put($1::jsonb)', [JSON.stringify({ day, good: 'g', items: list })])
+  await put('2026-12-25'); await put('2026-12-25'); await put('2026-12-26')
+  const list = async () => as(MAKER, 'select * from content_improvements order by created_at, title')
+  assert.equal((await list()).length, 3)
+  const by = Object.fromEntries((await list()).map(x => [x.title, x])), to = (who, t, s) => as(who, 'select content_improve($1,$2)', [by[t].id, s])
+  await assert.rejects(to(MAKER, '첫 3초', '반영'), code('42501'))
+  await assert.rejects(to(AI, '답글 달기', '반영'), code('42501'))
+  await assert.rejects(to(GONE, '답글 달기', '반영'), code('42501'))
+  await assert.rejects(as(null, 'select content_improve($1,$2)', [by['답글 달기'].id, '반영'], 'anon'), code('42501'))
+  await assert.rejects(as(ADMIN, "update content_improvements set status='반영'"), code('42501'))
+  const hook = async () => (await q("select value->>'on' v from app_settings where key='reel_hook'"))[0]?.v
+  await to(ADMIN, '첫 3초', '반영'); assert.equal(await hook(), 'true')
+  await put('2026-12-27'); assert.equal((await list()).length, 3)
+  await to(ADMIN, '첫 3초', '제안'); assert.equal(await hook(), 'false')
+  await to(ADMIN, '첫 3초', '넘김'); assert.equal(await hook(), 'false')
+  await to(MAKER, '답글 달기', '반영'); await to(MAKER, '답글 달기', '반영')
+  const tasks = await q('select * from tasks')
+  assert.equal(tasks.length, 1); assert.equal(tasks[0].assignee_id, MAKER); assert.match(tasks[0].memo, /youtube/)
+  await assert.rejects(to(MAKER, '답글 달기', '제안'), code('22023'))
+  // 예전처럼 items 없이 불러도 됨
+  await q('select private.content_report_put($1::jsonb)', [JSON.stringify({ day: '2026-12-28', next: 'n' })])
+})
+test('홈페이지 글마다 조회: 방문 기록이 시작한 뒤 올린 글만, 0 은 0 으로', async () => {
+  await db.exec(`create type extensions.http_header as(field varchar,value varchar);create function extensions.http_header(varchar,varchar)returns extensions.http_header language sql as $$select row($1,$2)::extensions.http_header$$;
+  create type extensions.http_request as(method varchar,uri varchar,headers extensions.http_header[],content_type varchar,content varchar);create table sent(b jsonb);
+  create function extensions.http(r extensions.http_request)returns extensions.http_response language plpgsql as $$begin insert into public.sent values(r.content::jsonb);return row(200,'json','','{"since":"2026-12-17T03:25:00Z","posts":[{"idx":11,"views":9,"visitors":6},{"idx":12,"views":0,"visitors":0},{"idx":13,"views":2,"visitors":1}]}')::extensions.http_response;end$$;
+  create table if not exists content_reviews(id uuid primary key,title text);create table content_posts(review_id uuid,media text,url text,label text default '',posted_at timestamptz);
+  insert into content_reviews values('00000000-0000-0000-0000-0000000000a1','팝업 아이템 2건');
+  insert into content_posts values('00000000-0000-0000-0000-0000000000a1','homepage','https://www.thewklyn.com/trend/?bmode=view&idx=11','',now()),('00000000-0000-0000-0000-0000000000a1','homepage','https://www.thewklyn.com/trend/?bmode=view&idx=12','둘째',now()),('00000000-0000-0000-0000-0000000000a1','homepage','https://www.thewklyn.com/trend/?bmode=view&idx=13','','2026-12-10'),('00000000-0000-0000-0000-0000000000a1','instagram','https://www.instagram.com/p/AAAAA/','',now());`)
+  await db.exec(await read('20261225110000_homepage_post_views'))
+  assert.equal((await q('select private.homepage_posts_tick() t'))[0].t, '홈페이지: 연결 안 됨')
+  await db.exec(`insert into vault.secrets values('HOME_TRAFFIC_KEY','K');insert into app_settings values('homepage_publishable_key','"pub"',now())`)
+  assert.equal((await q('select private.homepage_posts_tick() t'))[0].t, '홈페이지 2')
+  assert.deepEqual((await q('select b from sent'))[0].b.p_ids.sort(), [11, 12, 13])
+  assert.deepEqual((await q("select ref,title,views::int v,reach::int r from post_metrics where media='homepage' and ref in('homepage:11','homepage:12','homepage:13') order by ref")), [{ ref: 'homepage:11', title: '팝업 아이템 2건', v: 9, r: 6 }, { ref: 'homepage:12', title: '둘째', v: 0, r: 0 }])
 })

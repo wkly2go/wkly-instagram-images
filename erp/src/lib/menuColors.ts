@@ -27,6 +27,7 @@ export const MENU_COLORS: Record<string, string> = {
   ledger: '#12805c',
   interviewQuestions: '#a04fc0',
   gov: '#2c62b8',
+  connect: '#3f6f8f',
   admin: '#5b6472',
   leads: '#1d8fb0',
   sales: '#c9601a',

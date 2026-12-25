@@ -1,0 +1,35 @@
+/* A/B 테스트 (2026-12-25) — 회색 토큰만 · 넓으면 시험 카드를 나란히, 표는 칸 폭 안에서 줄 바꿈 */
+.ab { display: flex; flex-direction: column; gap: 16px; min-width: 0; font-size: var(--fs-body); color: var(--tx-body); }
+.ab :is(p, h2, h3, ul) { margin: 0; padding: 0; }
+.ab ul { list-style: none; }
+.ab h2 { font-size: var(--fs-sub); font-weight: 700; color: var(--tx-title); margin-bottom: 8px; }
+.ab b { font-weight: 600; color: var(--tx-title); }
+.ab-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.ab-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 12px; }
+.ab-card { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 12px 14px; border: 1px solid var(--fx-stroke-strong); border-radius: 3px; background: var(--nm-face); }
+.ab-card > header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; }
+.ab-card h3 { font-size: var(--fs-sub); font-weight: 600; color: var(--tx-title); }
+.ab-card > header .rv-sub { white-space: nowrap; }
+html .ab:is(#_, .ab) table { width: 100%; border: 0 !important; border-radius: 0 !important; border-collapse: collapse; background: none !important; font-size: var(--fs-body); }
+.ab .ab-card :is(th, td) { padding: 6px 0 6px 12px; border: 0; border-bottom: 1px solid var(--fx-stroke); background: none; text-align: left; font-weight: 400; color: var(--tx-body); }
+.ab .ab-card :is(th, td):first-child { width: 36px; padding-left: 0; white-space: nowrap; }
+.ab .ab-card thead th { color: var(--tx-sub); white-space: nowrap; }
+.ab .ab-card .n { width: 1%; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ab .ab-card tr.win :is(th, td) { font-weight: 700; color: var(--tx-title); }
+.ab-card > footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: auto; }
+.ab-card > footer > span { margin-right: auto; }
+.ab-rows li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid var(--fx-stroke); }
+.ab-rows li > div { min-width: 0; }
+.ab-rows li > button { flex: none; }
+.ab-form { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.ab-form :is(p, ul) { margin: 0; padding: 0; list-style: none; }
+.ab-form :is(input, select, textarea).input { width: 100%; min-width: 0; box-sizing: border-box; }
+.ab-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); gap: 10px; }
+.ab-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px; }
+.ab-sides fieldset { min-width: 0; margin: 0; padding: 10px 12px; border: 1px solid var(--fx-stroke-strong); border-radius: 3px; display: flex; flex-direction: column; gap: 8px; }
+.ab-sides legend { padding: 0 4px; font-weight: 600; color: var(--tx-title); }
+.ab-sides li { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 4px 0; border-top: 1px solid var(--fx-stroke); }
+.ab-sides li > span { min-width: 0; }
+.ab-sides li > button { flex: none; }
+.ab-picks { display: flex; flex-direction: column; gap: 8px; }
+.ab-picks label, .ab-check { display: flex; align-items: center; gap: 8px; }

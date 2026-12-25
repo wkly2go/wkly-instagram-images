@@ -1,7 +1,8 @@
 import { AutoCampaignPanel } from './AutoCampaignPanel'
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import { ArrowDownToLine, ArrowLeft, ArrowRight, Check, CheckCircle2, ChevronDown, Clipboard, ExternalLink, Eye, FileText, FolderOpen, ImagePlus, Loader2, Plus, RefreshCw, Save, Search, Trash2, Upload } from 'lucide-react'
-import { useApp } from '../lib/app'
+import { useApp, useAsync } from '../lib/app'
+import { lessonsOf, type AbTest } from '../lib/abTest'
 import { friendlyError } from '../lib/api'
 import { saveMarketingWithRecovery } from '../lib/marketingSave'
 import {
@@ -70,6 +71,7 @@ function CopyCheck({ issues }: { issues: ReturnType<typeof lintAdCopy> }) {
 
 export function MarketingDesk({ onDirtyChange, initialCampaignId }: { onDirtyChange?: (dirty: boolean) => void; initialCampaignId?: string }) {
   const { api, me, toast, profileName } = useApp()
+  const lessons = lessonsOf(useAsync(() => api.abTests(), [api], [] as AbTest[]).data) // 지난 A/B 테스트에서 배운 것 → 기획 · 문구 요청에 함께
   const canEdit = me.active && me.role === 'admin'
   const [campaigns, setCampaigns] = useState<MarketingCampaign[]>([])
   const [draft, setDraft] = useState<MarketingCampaign | null>(null)
@@ -435,7 +437,7 @@ export function MarketingDesk({ onDirtyChange, initialCampaignId }: { onDirtyCha
   return (
     <section className="marketing-desk" aria-label="마케팅 데스크">
       <header className="md-head">
-        <div><p className="md-eyebrow">WKLY MARKETING DESK</p><h2>캠페인 준비</h2><p>기획 → 문구·소재 → 검토, 세 단계로 준비하세요.</p></div>
+        <div><h2>광고 기획 · 소재</h2><p>기획 → 문구·소재 → 검토, 세 단계로 준비하세요.</p></div>
         <div className="md-actions">
           <button type="button" className="md-button md-subtle" disabled={!!busy || loading} onClick={async () => { if (await mayLeave()) await load(draft?.id ?? initialCampaignId) }} aria-label="캠페인 새로고침"><RefreshCw size={15} /><span>새로고침</span></button>
           {canEdit && <button type="button" className="md-button md-primary" disabled={!!busy || loading || !!loadError} onClick={() => void createCampaign()}><Plus size={16} />새 캠페인</button>}
@@ -471,7 +473,7 @@ export function MarketingDesk({ onDirtyChange, initialCampaignId }: { onDirtyCha
       {draft && <div className="md-workspace">
         <div className="md-editor">
           <div className="md-editor-head"><div><span className={`md-status ${draft.status}`}>{!isSaved ? '새 초안' : draft.status === 'ready' ? '준비 완료' : '작성 중'}</span><h3>{draft.title || '새 캠페인'}</h3></div><span className={`md-save-state${dirty ? ' unsaved' : ''}`} role="status">{pendingLabel ? <><Loader2 size={13} className="md-spin" />{pendingLabel}</> : dirty ? '변경 내용 저장 필요' : <><Check size={13} />저장됨 · {dateLabel(draft.updatedAt)}</>}</span></div>
-          <div className="md-steps" role="tablist" aria-label="캠페인 준비 단계" onKeyDown={event => { const nextIndex = event.key === 'ArrowRight' ? (stepIndex + 1) % 3 : event.key === 'ArrowLeft' ? (stepIndex + 2) % 3 : event.key === 'Home' ? 0 : event.key === 'End' ? 2 : null; if (nextIndex !== null) { event.preventDefault(); const next = STEPS[nextIndex].key; setStep(next); document.getElementById(`md-tab-${next}`)?.focus() } }}>{STEPS.map(({ key, label, description }, index) => <button type="button" key={key} role="tab" id={`md-tab-${key}`} aria-controls={`md-panel-${key}`} aria-selected={step === key} tabIndex={step === key ? 0 : -1} className={step === key ? 'active' : ''} onClick={() => setStep(key)}><span className="md-step-number">{checks.filter(item => item.step === key).every(item => item.done) ? <Check size={15} /> : `0${index + 1}`}</span><span className="md-step-copy"><strong>{label}</strong><small>{description}</small></span></button>)}</div>
+          <div className="md-steps" role="tablist" aria-label="광고 기획 단계" onKeyDown={event => { const nextIndex = event.key === 'ArrowRight' ? (stepIndex + 1) % 3 : event.key === 'ArrowLeft' ? (stepIndex + 2) % 3 : event.key === 'Home' ? 0 : event.key === 'End' ? 2 : null; if (nextIndex !== null) { event.preventDefault(); const next = STEPS[nextIndex].key; setStep(next); document.getElementById(`md-tab-${next}`)?.focus() } }}>{STEPS.map(({ key, label, description }, index) => <button type="button" key={key} role="tab" id={`md-tab-${key}`} aria-controls={`md-panel-${key}`} aria-selected={step === key} tabIndex={step === key ? 0 : -1} className={step === key ? 'active' : ''} onClick={() => setStep(key)}><span className="md-step-number">{checks.filter(item => item.step === key).every(item => item.done) ? <Check size={15} /> : `0${index + 1}`}</span><span className="md-step-copy"><strong>{label}</strong><small>{description}</small></span></button>)}</div>
 
           <div className="md-editor-toolbar" ref={toolbar}>
             <div className="md-stage-current"><span>{stepIndex + 1}/3</span><strong>{STEPS[stepIndex].label}</strong><small className={dirty ? 'md-warning-text' : ''}>{!canEdit ? '읽기 전용' : dirty ? '저장 필요' : '저장됨'}</small></div>
@@ -498,7 +500,8 @@ export function MarketingDesk({ onDirtyChange, initialCampaignId }: { onDirtyCha
           <fieldset className="md-fields" aria-label="캠페인 설정" disabled={!canEdit || !!busy}>
             {step === 'plan' && <div id="md-panel-plan" role="tabpanel" aria-labelledby="md-tab-plan">
               <div className="md-section-title"><h4>무엇을, 누구에게 알릴까요?</h4><span>기획</span></div>
-              {canEdit && <AiAssist task="write" context={adPlanRequest(buildMarketingAIPrompt(draft))} resultScope={draft.id + ':plan'} onResult={text => { const d = parseAdPlan(text); if (d) setPlanDraft(d); else toast('결과에서 타깃 · 약속을 찾지 못했습니다. 결과 글을 직접 옮겨 주세요.') }} />}
+              {lessons.length > 0 && <div className="md-lessons" role="note" aria-label="지난 시험에서 배운 것"><b>지난 시험에서 배운 것</b><ul>{lessons.map(l => <li key={l}>{l}</li>)}</ul><small>아래 AI 요청문에도 함께 들어갑니다.</small></div>}
+              {canEdit && <AiAssist task="write" context={adPlanRequest(buildMarketingAIPrompt(draft), lessons)} resultScope={draft.id + ':plan'} onResult={text => { const d = parseAdPlan(text); if (d) setPlanDraft(d); else toast('결과에서 타깃 · 약속을 찾지 못했습니다. 결과 글을 직접 옮겨 주세요.') }} />}
               {planDraft && <div className="md-plan-draft" role="group" aria-label="AI 캠페인 기획안">
                 <dl>{([['타깃', planDraft.audience], ['인사이트', planDraft.insight], ['약속', planDraft.promise], ['앵글', planDraft.angles], ['매체 · 예산', planDraft.channel], ['시험', planDraft.test], ['중단 기준', planDraft.stop], ['시즌', planDraft.season], ['검토할 사실', planDraft.check]] as [string, string][]).filter(([, v]) => v.trim()).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
                 <div className="md-actions"><button type="button" className="md-text-button" onClick={() => change({ audience: [planDraft.audience, planDraft.insight].filter(Boolean).join(' / ').slice(0, 1000), ...(planDraft.season && !/^없음/.test(planDraft.season) ? { seasonNote: planDraft.season.slice(0, 500) } : {}) })}>타깃 · 시즌을 기획에 넣기</button><button type="button" className="md-text-button" onClick={() => setPlanDraft(null)}>닫기</button></div>
@@ -534,7 +537,7 @@ export function MarketingDesk({ onDirtyChange, initialCampaignId }: { onDirtyCha
             {step === 'creative' && <div id="md-panel-creative" role="tabpanel" aria-labelledby="md-tab-creative">
               <div className="md-section-title"><h4>광고 문구를 다듬으세요</h4><span>소재 제작</span></div>
               <div className="md-copy-tools"><button type="button" className="md-button" onClick={() => void generateCopy()}><FileText size={14} />문구 초안 채우기</button><small>선택한 브랜드·목표에 맞는 고정 문구 예시입니다.</small></div>
-              {canEdit && <AiAssist task="write" context={adCopyRequest(draft, buildMarketingAIPrompt(draft))} resultScope={draft.id} onResult={text => { const v = parseAdCopyVariants(text); if (v.length) setCopyVariants(v); else toast('결과에서 제목 · 본문을 찾지 못했습니다. 결과 글을 직접 옮겨 주세요.') }} />}
+              {canEdit && <AiAssist task="write" context={adCopyRequest(draft, buildMarketingAIPrompt(draft), lessons)} resultScope={draft.id} onResult={text => { const v = parseAdCopyVariants(text); if (v.length) setCopyVariants(v); else toast('결과에서 제목 · 본문을 찾지 못했습니다. 결과 글을 직접 옮겨 주세요.') }} />}
               {copyVariants.length > 0 && <div className="md-variants" role="group" aria-label="AI 문구 안">{copyVariants.map((v, i) => <article key={i} className="md-variant">{v.angle && <span className="md-variant-angle">{v.angle}</span>}<b>{i + 1}안 · {v.headline}</b><p>{v.primaryText}</p>{v.proof && <small className="md-variant-proof">근거 · {v.proof}</small>}{v.description && <small>{v.description}</small>}<div className="md-actions"><span className="t-cap">버튼: {v.cta || '–'}</span><button type="button" className="md-text-button" onClick={() => change({ headline: v.headline, primaryText: v.primaryText || draft.primaryText, description: v.description || draft.description, cta: v.cta || draft.cta })}>이 안 적용</button></div></article>)}<button type="button" className="md-text-button" onClick={() => setCopyVariants([])}>안 닫기</button></div>}
               <div className="md-form-grid">
                 <FormField label="제목" hint={`${draft.headline.length}자 · 매체의 최종 글자 수 제한은 등록 화면에서 확인하세요.`} wide><input id="md-headline" value={draft.headline} onChange={event => change({ headline: event.target.value })} maxLength={300} placeholder="고객의 관심을 끌 핵심 한 문장" /></FormField>

@@ -13,6 +13,7 @@ import { ruleScorecard } from '../lib/adScorecard'
 import { Link } from '../lib/router'
 import { ask } from './Ask'
 import { ReportBody } from './Reports'
+import { GoogleAdsGuard } from './GoogleAdsGuard'
 import { Button, SectionHead } from './ui'
 import './AdAutopilot.css'
 
@@ -203,6 +204,8 @@ export function AdAutopilot() {
         </form>
       </section>
 
+      <GoogleAdsGuard />
+
       {/* 캠페인 · 기록 */}
       {camps.data.length > 0 && (
         <section className="ap-sec">
@@ -225,7 +228,7 @@ function ActionCard({ a, busy, canRun, killed, onDecide }: { a: AutopilotAction;
   return (
     <li className={`ap-card k-${a.kind} s-${a.status}`}>
       <div className="ap-card-top">
-        {a.platform === 'naver' && <span className="ap-plat">네이버</span>}
+        {(a.platform === 'naver' || a.platform === 'google') && <span className="ap-plat">{a.platform === 'naver' ? '네이버' : '구글'}</span>}
         <span className="ap-kind">{a.ad_id ? '소재 ' : ''}{KIND_LABEL[a.kind]}</span>
         <b className="ap-camp">{a.campaign_name}{a.ad_name && <span className="ap-ad"> › {a.ad_name}</span>}</b>
         {a.kind !== 'pause' && <span className="ap-budget">{won(a.from_budget)} → {won(a.to_budget)}</span>}
@@ -239,7 +242,7 @@ function ActionCard({ a, busy, canRun, killed, onDecide }: { a: AutopilotAction;
       </div>
       {a.result && <p className="ap-result">{a.result}</p>}
       {a.effect && <p className={`ap-effect e-${a.effect}`}><b>7일 뒤 효과: {a.effect}</b> {a.effect_note}</p>}
-      {a.ad_id && <div className="ap-card-act"><Link to="/ads?tab=studio" className="btn btn-outline btn-sm">새 소재 한 번에 만들기 ›</Link></div>}
+      {a.ad_id && <div className="ap-card-act"><Link to="/review?m=plan" className="btn btn-outline btn-sm">새 소재 한 번에 만들기 ›</Link></div>}
       {onDecide && (
         <div className="ap-card-act">
           {canRun && !killed ? <Button size="sm" disabled={busy} onClick={() => onDecide(true)}><Play size={13} /> {busy ? '반영 중…' : '승인 · 메타에 반영'}</Button>

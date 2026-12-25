@@ -41,7 +41,7 @@ const Help = lazy(() => import('./pages/Help'))
 const Team = lazy(() => import('./pages/Team'))
 const Site = lazy(() => import('./pages/Site').then(m => ({ default: m.Site })))
 const Agents = lazy(() => import('./pages/Agents'))
-const Ads = lazy(() => import('./pages/Ads'))
+const AdsMoved = lazy(() => import('./pages/AdsMoved'))
 const Drive = lazy(() => import('./pages/Drive'))
 const Ledger = lazy(() => import('./pages/Ledger'))
 const Design = lazy(() => import('./pages/Design'))
@@ -57,6 +57,7 @@ const Overdue = lazy(() => import('./pages/Overdue'))
 const UsageChecks = lazy(() => import('./pages/UsageChecks'))
 const Vote = lazy(() => import('./pages/Vote'))
 const Review = lazy(() => import('./pages/Review'))
+const Connect = lazy(() => import('./pages/Connect'))
 const MailLinks = lazy(() => import('./pages/MailLinks'))
 
 const PAGES: Record<string, React.ComponentType> = {
@@ -95,11 +96,12 @@ const PAGES: Record<string, React.ComponentType> = {
   '/design-materials': Design,
   '/design-learn': Design,
   '/admin': Admin,
+  '/connect': Connect,
   '/ledger': Ledger,
   '/interview-questions': InterviewQuestions,
   '/gov': Gov,
   '/agents': Agents,
-  '/ads': Ads,
+  '/ads': AdsMoved,
   '/help': Help,
   '/download': Download,
 }

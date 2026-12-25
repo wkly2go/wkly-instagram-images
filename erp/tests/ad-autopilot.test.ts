@@ -157,7 +157,7 @@ test('규칙 성적표: 실행한 것만 · 효과 확인한 것으로 성공률
 })
 
 // ── 4단계: 네이버 검색광고 ──
-import { naverCampaign, naverDays, naverSignature } from '../supabase/functions/ad-autopilot/naver.ts'
+import { naverCampaign, naverClient, naverDays, naverSignature } from '../supabase/functions/ad-autopilot/naver.ts'
 import { createHmac } from 'node:crypto'
 
 test('네이버 서명: HMAC-SHA256(비밀키, 시각.방법.경로) base64', async () => {
@@ -171,4 +171,17 @@ test('네이버 캠페인 · 일별 수치 변환', () => {
   assert.equal(naverCampaign({ nccCampaignId: 'c', name: 'x', useDailyBudget: false, dailyBudget: 9000 }).daily_budget, null)
   const d = naverDays([{ id: 'cmp-1', dateStart: '2026-11-19', impCnt: '120', clkCnt: 7, salesAmt: '4200.4', ccnt: 1 }, { id: 'cmp-1', impCnt: 1 }], new Map([['cmp-1', '파워링크']]))
   assert.deepEqual(d, [{ date: '2026-11-19', campaign_id: 'cmp-1', campaign_name: '파워링크', impressions: 120, clicks: 7, spend: 4200, leads: 1 }])
+})
+
+test('네이버 일별 수치는 캠페인 하나씩 받고 번호를 붙임', async () => {
+  const real = globalThis.fetch, asked: URLSearchParams[] = []
+  globalThis.fetch = (async (u: string | URL | Request) => {
+    asked.push(new URL(String(u)).searchParams)
+    return new Response(JSON.stringify({ data: [{ dateStart: '2026-12-24', dateEnd: '2026-12-24', impCnt: 10, clkCnt: 2, salesAmt: 300, ccnt: 0 }] }))
+  }) as typeof fetch
+  try {
+    const rows = await naverClient('k', 's', '1').stats(['cmp-a', 'cmp-b'], '2026-12-20', '2026-12-24')
+    assert.deepEqual(asked.map(q => [q.get('id'), q.has('ids'), q.get('timeIncrement')]), [['cmp-a', false, '1'], ['cmp-b', false, '1']])
+    assert.deepEqual(naverDays(rows, new Map()).map(d => [d.campaign_id, d.date, d.spend]), [['cmp-a', '2026-12-24', 300], ['cmp-b', '2026-12-24', 300]])
+  } finally { globalThis.fetch = real }
 })

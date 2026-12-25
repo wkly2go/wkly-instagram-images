@@ -1,0 +1,30 @@
+/* 외부 연결 (2026-12-25) — 줄마다 이름 · 상태 · 단추 하나. 상태와 단추는 줄이 달라도 같은 세로 자리 */
+.cn { container-type: inline-size; container-name: cn; max-width: 920px; }
+.cn h1 { margin: 0; font-size: var(--fs-title); }
+.cn-lead { margin: 0 0 4px; color: var(--tx-sub); }
+.cn-said { margin: 0; padding: 10px 12px; border: 1px solid var(--fx-stroke-strong); font-weight: 600; }
+.cn-bad, .cn-name > .cn-bad { color: var(--red); }
+.cn-bad a { color: inherit; white-space: nowrap; }
+.cn-list { list-style: none; margin: 0; padding: 0; }
+.cn-list > li { display: grid; grid-template-columns: minmax(0, 1fr) 76px 196px; align-items: center; gap: 6px 12px; padding: 10px 0; border-bottom: 1px solid var(--fx-stroke); }
+.cn-name { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.cn-name > span { color: var(--tx-sub); }
+.cn-on, .cn-off { white-space: nowrap; }
+.cn-on { font-weight: 600; }
+.cn-off { color: var(--tx-sub); }
+.cn-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.cn-tools, .cn-key { grid-column: 1 / -1; min-width: 0; }
+.cn-tools summary { width: fit-content; cursor: pointer; color: var(--tx-sub); }
+.cn-tools ul { margin: 6px 0 0; padding-left: 18px; columns: 2; }
+.cn-key { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--fx-stroke); }
+.cn-key p { margin: 0; }
+.cn-key .cn-acts { justify-content: flex-start; }
+.cn-add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.cn-key .cn-add { margin-top: 0; }
+.cn-add label { white-space: nowrap; }
+.cn-add .input { flex: 1 1 220px; min-width: 0; }
+@container cn (max-width: 560px) {
+  .cn-list > li { grid-template-columns: minmax(0, 1fr) auto; }
+  .cn-list > li > .cn-acts { grid-column: 1 / -1; justify-content: flex-start; }
+  .cn-tools ul { columns: 1; }
+}

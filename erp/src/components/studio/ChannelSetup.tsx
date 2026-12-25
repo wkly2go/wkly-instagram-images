@@ -5,12 +5,9 @@ import { KeyRound, Link2 } from 'lucide-react'
 import { Button, SectionHead } from '../ui'
 import { friendlyError } from '../../lib/api'
 import { useApp, useAsync } from '../../lib/app'
-import { youtubeCode } from '../../lib/gdrive'
+import { connectYoutube } from '../../lib/googleConnect'
 import { TrafficSetup } from './TrafficSetup'
 import type { Channel, PublishLinks } from '../../lib/reelPublish'
-
-// 체험 모드에는 구글 로그인 창을 띄우지 않음
-const demo = !import.meta.env.VITE_SUPABASE_URL
 
 export function ChannelSetup() {
   const { api, version, bump, toast } = useApp()
@@ -21,13 +18,7 @@ export function ChannelSetup() {
   if (!ready.data) return null
   const connect = async () => {
     setBusy(true)
-    try {
-      const id = demo ? 'demo' : await api.getGoogleClientId()
-      if (!id) { toast('회사 구글 로그인 연결이 먼저 필요합니다. (드라이브 설정)'); return }
-      const c = await api.connectYoutube(demo ? 'demo' : await youtubeCode(id))
-      toast(c?.problem ?? `유튜브 채널 '${c?.name ?? ''}'을 연결했습니다.`)
-      bump()
-    } catch (e) { toast(friendlyError(e)) } finally { setBusy(false) }
+    try { toast(await connectYoutube(api)); bump() } catch (e) { toast(friendlyError(e)) } finally { setBusy(false) }
   }
   return (
     <section className="card ve-card">

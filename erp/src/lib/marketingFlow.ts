@@ -31,19 +31,19 @@ export function flowSteps(f: MarketingFlow): FlowStep[] {
   const won = n(f.deals.by_status, '진행') + n(f.deals.by_status, '완료')
   const untagged = f.inquiries.total_30d - f.inquiries.tagged_30d
   return [
-    { key: 'analyze', title: '분석', link: '/ads?tab=competitors', linkLabel: '경쟁사 · 트렌드 보기',
+    { key: 'analyze', title: '분석', link: '/review?s=research&tab=competitors', linkLabel: '경쟁사 · 트렌드 보기',
       lines: [`이번 주 리서치 자료 ${research}건`, `경쟁사 ${f.analyze.competitors}곳 · 새 글 ${f.analyze.competitor_posts_7d}건`],
       todo: research + f.analyze.competitor_posts_7d === 0 ? '이번 주 들어온 자료가 없습니다. 수집 상태를 확인하세요.' : null,
       tone: research + f.analyze.competitor_posts_7d === 0 ? 'todo' : 'ok' },
-    { key: 'create', title: '제작', link: '/ads?tab=studio', linkLabel: '한 번에 만들기',
+    { key: 'create', title: '제작', link: '/review?m=plan', linkLabel: '한 번에 만들기',
       lines: [`준비 중 캠페인 ${drafts}건`, `영상 편집 ${waitingVideo ? `진행 ${waitingVideo}건` : `완료 ${n(f.create.video, '완료')}건 (2주)`}`],
       todo: drafts > 0 ? `준비 중인 캠페인 ${drafts}건을 마무리하세요.` : null,
       tone: drafts > 0 ? 'todo' : f.create.campaigns_14d > 0 ? 'ok' : 'idle' },
-    { key: 'publish', title: '승인 · 배포', link: '/ads?tab=content', linkLabel: '콘텐츠 · 배포',
+    { key: 'publish', title: '승인 · 배포', link: '/review?m=text', linkLabel: '콘텐츠 · 배포',
       lines: [`작성 중 ${writing}건 · 검수 ${review}건`, `발행 ${n(f.publish.content_status, '발행')}건`],
       todo: review > 0 ? `검수를 기다리는 콘텐츠 ${review}건이 있습니다.` : writing > 0 ? `작성 중인 콘텐츠 ${writing}건이 있습니다.` : null,
       tone: review + writing > 0 ? 'todo' : n(f.publish.content_status, '발행') > 0 ? 'ok' : 'idle' },
-    { key: 'ads', title: '광고', link: '/ads?tab=autopilot', linkLabel: '자동 운영',
+    { key: 'ads', title: '광고', link: '/review?s=ads&tab=autopilot', linkLabel: '자동 운영',
       lines: [s ? `켜진 광고 ${metaOn}건 · 판단 대기 ${f.ads.proposals}건` : '설정은 관리자만 봅니다', s?.kill_switch ? '긴급 정지 켜짐' : capsMissing && s ? '월 · 하루 한도 미입력' : '한도 입력됨'],
       todo: !s ? null : f.ads.proposals > 0 ? `규칙 제안 ${f.ads.proposals}건을 승인 · 거절하세요.` : capsMissing ? '월 · 하루 한도를 넣어야 광고가 시작됩니다.' : null,
       tone: !s ? 'idle' : f.ads.proposals > 0 || capsMissing ? 'todo' : 'ok' },
