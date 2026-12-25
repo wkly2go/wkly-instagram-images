@@ -55,7 +55,7 @@ before(async () => {
 after(async () => { globalThis.Date = RealDate; await rm(dir, { recursive: true, force: true }) })
 beforeEach(() => {
   clock = RealDate.parse('2027-01-05T03:00:00Z')
-  plan = { id: 'p1', total: 2_000_000, start_on: '2026-12-26', end_on: '2027-01-24', media: [{ name: '구글 검색', amount: 800_000 }, { name: 'ChatGPT', amount: 350_000 }, { name: '메타', amount: 460_000 }, { name: '예비', amount: 200_000 }] }
+  plan = { id: 'p1', total: 2_500_000, start_on: '2026-12-26', end_on: '2027-01-24', media: [{ name: '구글 검색', amount: 1_210_000 }, { name: 'ChatGPT', amount: 440_000 }, { name: '메타', amount: 550_000 }, { name: '예비', amount: 300_000 }] }
   T = { ad_autopilot_settings: [{ id: 1, mode: 'off', monthly_cap: 1_000_000, daily_cap: 60_000, max_step_pct: 20, kill_switch: false, target_cpl: null, min_spend: 30_000, meta_account_id: '12345', naver_customer_id: null }],
     ad_trial_state: [{ id: 1, plan_id: null, running: false, started_at: null, google_done: true, chatgpt: null, seen: {}, verdict: null }], profiles: [{ id: 'ceo', active: true, is_agent: false, role: 'admin', title: '대표' }] }
   camps = [{ id: '1', name: '대관', status: 'ACTIVE', daily_budget: '9000' }, { id: '2', name: '사람이 끔', status: 'PAUSED', daily_budget: '9000' }]
@@ -103,11 +103,11 @@ test('열쇠가 틀리면 거절 · 집행안이 없으면 아무것도 바꾸�
 })
 test('평소: 켜진 채로 두고 구글 비용을 광고 성과에 적음', async () => {
   await google(); const r = await guard()
-  assert.deepEqual([r.verdict.stop, r.verdict.spent, m('1'), g('71')], [false, 380_000, 'ACTIVE', 'ENABLED'])
+  assert.deepEqual([r.verdict.stop, r.verdict.spent, m('1'), g('71')], [false, 430_000, 'ACTIVE', 'ENABLED'])
   assert.deepEqual(T.ad_daily.map(d => [d.platform, d.cost]), [['Google', 20_000]])
 })
 test('하루 한도: 두 매체 모두 멈추고, 다음 날 8시 뒤에 서버가 멈춘 것만 다시 켬', async () => {
-  insight[0].spend = '50000'; await google(); await guard(); await google()
+  insight[0].spend = '80000'; await google(); await guard(); await google()
   assert.deepEqual([m('1'), g('71')], ['PAUSED', 'PAUSED'])
   assert.deepEqual(notes(), ['[광고 집행] 오늘 한도에 닿아 멈췄습니다'])
   clock = RealDate.parse('2027-01-05T21:00:00Z'); await google(); await guard(); await google() // 다음 날 6시
@@ -117,7 +117,7 @@ test('하루 한도: 두 매체 모두 멈추고, 다음 날 8시 뒤에 서버�
   assert.equal(T.ad_trial_paused.length, 0)
 })
 test('총액: 모두 멈추고 다음 날에도 다시 켜지 않음', async () => {
-  insight = [{ date_start: '2027-01-04', spend: '700000' }]; gcost = [{ date: '2027-01-04', id: '71', cost: 740_000 }]
+  insight = [{ date_start: '2027-01-04', spend: '700000' }]; gcost = [{ date: '2027-01-04', id: '71', cost: 1_150_000 }]
   await google(); await guard(); await google()
   assert.deepEqual([m('1'), g('71')], ['PAUSED', 'PAUSED'])
   clock += 24 * 3600_000; await google(); await guard(); await google()
@@ -142,7 +142,7 @@ test('사람이 집행안을 멈추면 모두 끄고 손을 뗌 · 못 끈 것�
 test('인트라넷에 닿지 못해도 구글 몫을 다 쓰면 스스로 멈춤', async () => {
   await google(); netDown = true; await google()
   assert.equal(g('71'), 'ENABLED')
-  gcost = [{ date: '2027-01-05', id: '71', cost: 800_000 }]; await google()
+  gcost = [{ date: '2027-01-05', id: '71', cost: 1_100_000 }]; await google()
   assert.equal(g('71'), 'PAUSED')
 })
 test('아침 판단: 자동 운영이 꺼져 있어도 집행안이 있으면 돌고, 없으면 수치만 받음', async () => {
