@@ -29,8 +29,13 @@ test('서치 콘솔: 확인된 사이트만 고르고, 자료가 있는 날만 �
   const { f, urls } = fake((u, b) => u.endsWith('/sites') ? J({ siteEntry: [{ siteUrl: 'sc-domain:a.com', permissionLevel: 'siteOwner' }] })
     : J({ rows: [{ keys: [(b.dimensions as string[])[0] === 'date' ? '2026-12-22' : '성수 팝업'], clicks: 3, impressions: 90, position: 4.26 }] }))
   const rows = await gsc('t', 'www.a.com', '2026-12-20', '2026-12-24', f)
-  assert.equal(urls.length, 5)
+  assert.equal(urls.length, 6)
   assert.deepEqual(rows[0], { day: '2026-12-22', source: 'gsc', dim: 'total', name: '전체', metrics: { clicks: 3, impressions: 90, position: 4.3 } })
+})
+test('서치 콘솔: 외국어 페이지는 언어별로 합친다', async () => {
+  const at = (ln: string, impressions: number, position: number) => ({ keys: ['2026-12-22', `https://www.a.com/trend?ln=${ln}&post=${impressions}`], clicks: 1, impressions, position })
+  const { f } = fake((u, b) => u.endsWith('/sites') ? J({ siteEntry: [{ siteUrl: 'https://www.a.com/', permissionLevel: 'siteOwner' }] }) : J({ rows: b.dimensionFilterGroups ? [at('en', 10, 4), at('en', 30, 8), at('zh-TW', 5, 2), at('xx', 5, 2)] : [] }))
+  assert.deepEqual((await gsc('t', 'www.a.com', '2026-12-20', '2026-12-24', f)).map(r => [r.dim, r.name, r.metrics]), [['lang', '영어', { clicks: 2, impressions: 40, position: 7 }], ['lang', '중국어 번체', { clicks: 1, impressions: 5, position: 2 }]])
 })
 test('빙: 오래된 날은 빼고, 오류에 열쇠를 옮기지 않는다', async () => {
   const at = (d: string) => `/Date(${Date.parse(`${d}T00:00:00Z`)}-0800)/`
