@@ -59,10 +59,8 @@ export class NaverError extends Error {
   constructor(msg: string, status = 502) { super(msg); this.status = status }
 }
 
-export const NAVER_SEARCH_ONLY = [
-  { targetTp: 'MEDIA_TARGET', target: { type: 2, search: ['naver'], contents: [], black: { media: [], mediaGroup: [] }, white: { media: null, mediaGroup: null } } },
-  { targetTp: 'PC_MOBILE_TARGET', target: { pc: true, mobile: true } },
-]
+/** 매체 타기팅: 네이버 검색 화면만 */
+export const NAVER_SEARCH_ONLY = { type: 2, search: ['naver'], contents: [], black: { media: [], mediaGroup: [] }, white: { media: null, mediaGroup: null } }
 
 export function naverClient(apiKey: string, secret: string, customer: string) {
   const call = async <T>(method: 'GET' | 'PUT' | 'POST', path: string, query: Record<string, string> = {}, body?: unknown): Promise<T> => {
@@ -118,7 +116,11 @@ export function naverClient(apiKey: string, secret: string, customer: string) {
     addCampaign: (b: Record<string, unknown>) => call<NaverCampaignRaw>('POST', '/ncc/campaigns', {}, { ...b, customerId: Number(customer), campaignTp: 'WEB_SITE', userLock: true }),
     addGroup: (b: Record<string, unknown>) => call<{ nccAdgroupId: string } & Record<string, unknown>>('POST', '/ncc/adgroups', {}, { ...b, customerId: Number(customer) }),
     /** 노출 매체를 네이버 검색으로만 (블로그 · 카페 같은 콘텐츠 매체와 제휴 사이트는 뺌) */
-    searchOnly: (group: string) => call('PUT', `/ncc/adgroups/${group}`, { fields: 'targets' }, { nccAdgroupId: group, targets: NAVER_SEARCH_ONLY }),
+    async searchOnly(group: string): Promise<void> {
+      const t = (await call<{ nccTargetId: string; ownerId: string; targetTp: string }[]>('GET', '/ncc/targets', { ownerId: group })).find(x => x.targetTp === 'MEDIA_TARGET')
+      if (!t) throw new NaverError('광고그룹의 노출 매체 설정을 찾지 못했습니다.')
+      await call('PUT', `/ncc/targets/${t.nccTargetId}`, {}, { nccTargetId: t.nccTargetId, ownerId: group, targetTp: t.targetTp, target: NAVER_SEARCH_ONLY })
+    },
     addKeywords: (group: string, list: string[]) => call<unknown[]>('POST', '/ncc/keywords', { nccAdgroupId: group }, list.map(keyword => ({ keyword, useGroupBidAmt: true }))),
     addAd: (group: string, ad: Record<string, unknown>) => call<{ nccAdId: string }>('POST', '/ncc/ads', {}, { nccAdgroupId: group, customerId: Number(customer), type: 'TEXT_45', ad }),
     setBudget: (id: string, budget: number) => call('PUT', `/ncc/campaigns/${id}`, { fields: 'budget' }, { nccCampaignId: id, dailyBudget: budget, useDailyBudget: true }),
