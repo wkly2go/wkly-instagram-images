@@ -4,23 +4,42 @@
 .pb :is(ol, ul) { list-style: none; }
 .pb-sub { color: var(--tx-sub); }
 .pb a { color: var(--tx-title); }
-.pb-report { display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; border: 1px solid var(--fx-stroke-strong); border-radius: 3px; background: var(--nm-face); }
+.pb-fix { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.pb-todo li { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; border-top: 1px solid var(--fx-stroke); }
+.pb-todo b, .pb-done b { font-weight: 600; color: var(--tx-title); }
+.pb-todo .pb-btns { padding-top: 4px; }
+.pb :is(.pb-done, .pb-report) summary { width: fit-content; color: var(--tx-sub); cursor: pointer; }
+.pb-done li { display: flex; align-items: flex-start; gap: 6px; padding: 4px 0; }
+.pb-done li > svg { flex: none; margin-top: 3px; }
+.pb-done li > span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.pb-done :is(a, button) { flex: none; padding: 0; border: 0; background: none; font: inherit; color: var(--tx-sub); text-decoration: underline; white-space: nowrap; cursor: pointer; }
+.pb-report { display: flex; flex-direction: column; gap: 4px; padding-top: 6px; border-top: 1px solid var(--fx-stroke-strong); }
 .pb-report > header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.pb :is(.pb-report, .pb-plan) h2 { font-size: var(--fs-sub); font-weight: 700; color: var(--tx-title); }
+.pb .pb-plan h2 { font-size: var(--fs-sub); font-weight: 700; color: var(--tx-title); }
 .pb-report dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 6px 20px; }
 .pb-report dt { font-weight: 600; color: var(--tx-title); }
 .pb-report details p { white-space: pre-wrap; padding-top: 8px; }
-.pb-report summary { cursor: pointer; }
-/* 광고 집행안: 평소 한 줄, 누르면 내용 */
+/* 광고 집행안: 한 줄, 내용은 창으로 */
 .pb-plan { padding: 6px 12px; border: 1px solid var(--fx-stroke-strong); border-radius: 3px; background: var(--nm-face); }
 .pb-plan-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
 .pb-plan-line > span { white-space: nowrap; }
 .pb-plan-line .pb-btns { margin-left: auto; }
-.pb-plan summary { width: fit-content; color: var(--tx-sub); cursor: pointer; }
-.pb-plan details dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 8px 20px; padding: 6px 0; }
-.pb-plan dt { font-weight: 600; color: var(--tx-title); }
-.pb-split { display: flex; flex-wrap: wrap; gap: 2px 20px; margin: 0; padding: 4px 0; list-style: none; }
-.pb .pre { white-space: pre-wrap; }
+/* 내용 보기: 왼쪽 매체별 금액, 오른쪽 기준(이름과 글을 나란히), 아래 시험 순서 */
+.pb-plan-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px 32px; align-items: start; padding: 8px 0; }
+.pb-split { container: split / inline-size; min-width: 0; }
+.pb-split ul { margin: 0; padding: 0; list-style: none; }
+.pb-split li { display: grid; grid-template-columns: minmax(0, 1fr) 88px minmax(0, 1.2fr); gap: 0 16px; padding: 4px 0; border-bottom: 1px solid var(--fx-stroke); }
+.pb-split li b { text-align: right; font-weight: 600; color: var(--tx-title); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pb-split li:not(.co) > span:first-child { padding-left: 14px; }
+.pb-split li.co:not(:first-child) { padding-top: 10px; }
+.pb-split li.co :is(span:first-child, b) { font-weight: 700; color: var(--tx-title); }
+.pb-rules > div { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 0 12px; padding: 4px 0; border-bottom: 1px solid var(--fx-stroke); }
+.pb-rules dt { font-weight: 600; color: var(--tx-title); white-space: nowrap; }
+.pb-tests { padding: 0 0 8px; }
+.pb-tests h3 { font-size: var(--fs-body); font-weight: 700; color: var(--tx-title); }
+.pb-tests ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 8px 32px; padding-top: 4px; }
+.pb-tests b { font-weight: 600; color: var(--tx-title); }
+.pb-tests b .pb-sub { font-weight: 400; }
 .pb-past ul { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; }
 .pb-past summary { cursor: pointer; }
 .pb-past li span { white-space: nowrap; }
@@ -44,7 +63,8 @@ html .pb:is(#_, .pb) table { border: 0 !important; border-radius: 0 !important; 
 .pb .pb-card :is(th, td):first-child { width: 40%; padding-left: 0; text-align: left; }
 .pb .pb-card td:first-child { white-space: normal; color: var(--tx-title); }
 .pb .pb-card th { font-weight: 400; color: var(--tx-sub); }
-.pb-card td.late { color: var(--red); }
+.pb-card .late { color: var(--red); }
+.pb .pb-card tbody.next tr:first-child td { border-top: 1px solid var(--fx-stroke-strong); }
 .pb-changes { display: flex; flex-direction: column; gap: 8px; }
 .pb-changes li { display: flex; flex-direction: column; }
 .pb-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -52,8 +72,15 @@ html .pb:is(#_, .pb) .pb-tools input { flex: 1 1 200px; max-width: 320px; min-wi
 .pb-table { border: 1px solid var(--fx-stroke-strong); border-radius: 3px; background: var(--nm-face); }
 .pb-row { display: grid; grid-template-columns: minmax(0, 1fr) repeat(4, 104px); gap: 0 8px; align-items: center; padding: 4px 12px 4px 6px; }
 .pb-head { padding-block: 6px; color: var(--tx-sub); border-bottom: 1px solid var(--fx-stroke-strong); white-space: nowrap; }
-.pb-head span:first-child { padding-left: 24px; }
-.pb-head span:not(:first-child) { text-align: right; }
+.pb-head > span:first-child { padding-left: 24px; }
+.pb-head > span:not(:first-child) { text-align: right; }
+/* 카테고리 묶음: 이름 줄은 연한 바탕, 매체 칸은 아래 줄과 같은 자리 */
+.pb-group + .pb-group { border-top: 1px solid var(--fx-stroke-strong); }
+.pb-cat { padding-block: 6px; background: var(--v9-accent-tint); border-bottom: 1px solid var(--fx-stroke); }
+.pb-cat h3 { padding-left: 24px; font-size: var(--fs-sub); font-weight: 700; color: var(--tx-title); }
+.pb-cat h3 .pb-sub { font-size: var(--fs-body); font-weight: 400; }
+.pb-cat > span { text-align: right; color: var(--tx-sub); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pb-rest { width: 100%; padding: 6px 12px; border: 0; border-top: 1px solid var(--fx-stroke); background: none; color: var(--tx-sub); font: inherit; cursor: pointer; }
 .pb-item + .pb-item { border-top: 1px solid var(--fx-stroke); }
 .pb-item.on { background: var(--v9-accent-tint); }
 .pb-title { width: 100%; display: flex; align-items: flex-start; gap: 6px; padding: 2px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
@@ -81,17 +108,47 @@ html .pb:is(#_, .pb) .pb-tools input { flex: 1 1 200px; max-width: 320px; min-wi
 .pb-days li { display: flex; flex-direction: column; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pb-links { display: flex; flex-direction: column; gap: 6px; }
 .pb-links li { display: flex; flex-wrap: wrap; gap: 2px 12px; }
-.pb-btns { display: flex; flex-wrap: wrap; gap: 6px; }
-.pb-posts > .btn { align-self: center; }
-@container pb (min-width: 1040px) { .pb-main { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); } }
+.pb-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+@container pb (min-width: 1040px) { .pb-main { grid-template-columns: minmax(0, 264px) minmax(0, 1fr) minmax(0, 284px); gap: 0 18px; } .pb-cards { columns: auto; } }
+/* 한 화면: 높이는 useOneScreen 이 정하고, 넘치는 칸은 그 칸 안에서만 위아래로 */
+.pb.one { gap: 6px; overflow: hidden; }
+.one .pb-main { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+.one :is(.pb-fix, .pb-cards, .pb-table) { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.one .pb-posts { gap: 6px; min-height: 0; }
+.one .pb-table { flex: 1; }
+.one .pb-head { position: sticky; top: 0; z-index: 1; background: var(--nm-face); }
+.one .pb-plan { padding-block: 4px; }
+.one .pb-strip b { font-size: var(--fs-sub); }
+.one .pb-row { grid-template-columns: minmax(0, 1fr) repeat(4, 66px); gap: 0 6px; padding: 0 10px 0 6px; min-height: 26px; }
+.one .pb-cat { min-height: 27px; }
+.one .pb-cat h3 { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+.one .pb-title { padding: 0; }
+.one .pb-title > span { flex: 1; flex-direction: row; align-items: baseline; justify-content: space-between; gap: 10px; }
+.one .pb-title .pb-sub { flex: none; }
+.one .pb-tools { flex-wrap: nowrap; gap: 6px; }
+html .pb.one:is(#_, .pb) .pb-tools input { flex: 1 1 90px; }
+html .pb.one:is(#_, .pb) .pb-tools select { min-width: 0; flex: 0 1 auto; }
+.one .pb-tools > * { white-space: nowrap; }
+.one .pb-num svg { display: none; }
+.one a.pb-num { text-decoration: underline; text-decoration-color: var(--fx-stroke-strong); text-underline-offset: 3px; }
+.one :is(.tm, .pb-title .pb-sub + .pb-sub, .pb-title .pb-sub > span:nth-child(n + 2), .pb-cell > .pb-sub) { display: none; }
+.one .pb-rest { padding-block: 2px; }
+.one .pb-card { margin-bottom: 6px; }
+.one .pb-card :is(th, td) { padding-block: 2px !important; }
+@container pb (min-width: 860px) { .pb-plan-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+@container split (max-width: 440px) { .pb-split li { grid-template-columns: minmax(0, 1fr) auto; } .pb-split li .pb-sub { grid-column: 1 / -1; } .pb-split li:not(.co) .pb-sub { padding-left: 14px; } .pb-split li .pb-sub:empty { display: none; } }
 @container posts (max-width: 860px) { .pb-row { grid-template-columns: minmax(0, 1fr) repeat(4, 80px); } }
 @container posts (max-width: 600px) {
   .pb-head { display: none; }
   .pb-row { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 8px 12px; }
+  .pb-cat { padding-block: 6px; }
+  .pb-cat h3 { padding-left: 0; }
+  .pb-cat > span { display: flex; justify-content: space-between; }
+  .pb-cat > span.none { display: none; }
   .pb-cell { display: grid; grid-template-columns: 1fr auto 72px; align-items: center; gap: 0 8px; padding-left: 24px; min-height: 32px; }
   .pb-cell > .pb-sub { text-align: right; }
   .pb-cell.none { display: none; }
   .pb-m { display: block; color: var(--tx-sub); }
   .pb-more { padding: 6px 12px 14px; }
 }
-@media (pointer: coarse) { .pb .pb-title { min-height: 44px; } .pb-plan summary { line-height: 44px; } .pb :is(.pb-num, .pb-links a, .pb-post h3 a) { min-height: 44px; } .pb .btn { min-height: 44px; } }
+@media (pointer: coarse) { .pb .pb-title { min-height: 44px; } .pb :is(.pb-num, .pb-links a, .pb-post h3 a) { min-height: 44px; } .pb :is(.btn, .pb-rest) { min-height: 44px; } }

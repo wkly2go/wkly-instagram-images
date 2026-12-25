@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { alike, checkResearch, fillPlan, headline, HOOK_SWAPS, hiddenNames, parseRings, parseSpans, readSpaces, REEL_SYSTEM, reelSystem, researchText, stepless, syllableBudget, weakOpen } from '../supabase/functions/video-worker/reel.ts'
+import { alike, checkResearch, fillPlan, headline, HOOK_SWAPS, hiddenNames, learnedText, parseRings, parseSpans, readSpaces, REEL_SYSTEM, reelSystem, researchText, stepless, syllableBudget, weakOpen } from '../supabase/functions/video-worker/reel.ts'
 import { cleanCard, cleanTwo, faceShots, fillShort, readAloud, rematch, setRings, setSpans, shotViews, syllables, tidy, toCover, toRender, TWO_LIMIT, wantsPoint } from '../tools/video-worker/reel-plan.mjs'
 import { topOf } from '../src/lib/studio/reelTwo.ts'
 import { COVERS, coversOf, photosOf, pickCover } from '../src/lib/studio/reelCovers.ts'
@@ -299,6 +299,11 @@ test('첫 3초 규칙: 답을 미루는 첫 멘트는 다시 쓰게 하고, 자�
   const p = raw(); p.blocks[0].say = '성수 팝업, 입장이 무료입니다. 그냥 들어가면 됩니다.'
   assert.match(fillPlan(p, null, '성수 팝업').why, /무료/)
   assert.equal(fillPlan(p, null, '성수 팝업 입장 무료').why, '')
+})
+test('성과를 보고 반영한 제작 규칙은 사실 규칙보다 뒤로, 없으면 아무 말도 덧붙이지 않음', () => {
+  assert.equal(learnedText([]), '')
+  const t = learnedText(['첫 화면에\n제품을 크게', 'x'.repeat(300)])
+  assert.match(t, /어긋나지 않는 만큼/); assert.match(t, /- 첫 화면에 제품을 크게\n/); assert.ok(t.length < 400)
 })
 
 test("위쪽 제목은 장면마다 다르게 (2026-12-25 대표 '고정하지말고 카피문구를 다양하게'): 확인 안 된 말이 들면 그 장면만 첫 제목으로", () => {

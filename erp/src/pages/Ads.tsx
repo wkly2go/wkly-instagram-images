@@ -100,6 +100,7 @@ export default function Ads() {
   return (
     <Shell active="ads">
       <div className={`ads-workspace${tab === 'studio' ? ' is-preparing' : tab === 'posts' ? ' is-board' : ''}`} ref={workspaceRef}>
+        <div className="ads-top">
         <header className="ads-heading">
           <h1>광고·콘텐츠</h1>
           <div className="ads-heading-actions">
@@ -110,6 +111,7 @@ export default function Ads() {
         <nav className="ads-nav" aria-label="광고 업무">
           {GROUPS.map(g => <button key={g.label} type="button" className={g === group ? 'active' : ''} aria-current={g === group ? 'page' : undefined} onClick={() => setTab(g.tabs.includes(tab) ? tab : g.tabs[0])}><g.icon size={18} /><span>{g.label}</span></button>)}
         </nav>
+        </div>
         {group.tabs.length > 1 && <nav className="ads-subnav" aria-label={`${group.label} 상세 메뉴`}>
           {group.tabs.map(t => <button key={t} type="button" aria-current={tab === t ? 'page' : undefined} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>{TABS.find(([key]) => key === t)![1]}</button>)}
         </nav>}
