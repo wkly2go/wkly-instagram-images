@@ -150,9 +150,9 @@ async function push(token: string, drop: string, late: () => boolean, errors: st
 }
 
 interface StudioPhoto { id: string; item_id: string; name: string; mime: string; path: string; title: string; folder: string | null; created_at: string }
-/** ④ 제작실 원본 사진 → 드라이브. 옮긴 것이 확인된 뒤에만 보관함 원본을 지움 */
-async function pushPhotos(token: string, drop: string, late: () => boolean, errors: string[]): Promise<number> {
-  const { data, error } = await sb.rpc('studio_photo_claim')
+/** ④ 제작실 · 팝업 원본 사진 → 드라이브. 옮긴 것이 확인된 뒤에만 보관함 원본을 지움 */
+async function pushPhotos(kind: 'studio' | 'popup', token: string, drop: string, late: () => boolean, errors: string[]): Promise<number> {
+  const { data, error } = await sb.rpc(`${kind}_photo_claim`)
   if (error) throw new Error(error.message)
   const list = data as StudioPhoto[]
   const made = new Map<string, string>()
@@ -165,14 +165,14 @@ async function pushPhotos(token: string, drop: string, late: () => boolean, erro
       if (!folder) {
         base ??= await child(token, PHOTOS, (await gd<{ parents: string[] }>(token, `files/${drop}?fields=parents&supportsAllDrives=true`)).parents[0])
         folder = await mkdir(token, folderName(f.title, f.created_at), base)
-        const { error: e } = await sb.from('studio_items').update({ drive_folder_id: folder }).eq('id', f.item_id)
+        const { error: e } = await sb.from(kind === 'popup' ? 'popups' : 'studio_items').update({ drive_folder_id: folder }).eq('id', f.item_id)
         if (e) throw new Error(e.message)
         made.set(f.item_id, folder)
       }
       const { data: blob, error: e } = await sb.storage.from('studio-photos').download(f.path)
       if (e || !blob) throw new Error('보관함 사진을 받지 못했습니다.')
       const id = await put(token, folder, f.name, f.mime, blob)
-      const { error: saved } = await sb.from('studio_photos').update({ drive_file_id: id, orig_path: null }).eq('id', f.id)
+      const { error: saved } = await sb.from(`${kind}_photos`).update({ drive_file_id: id, orig_path: null }).eq('id', f.id)
       if (saved) throw new Error(saved.message)
       await sb.storage.from('studio-photos').remove([f.path])
       done++
@@ -320,7 +320,7 @@ Deno.serve(async req => {
     const token = await accessToken()
     const drop = await dropFolder(token)
     const sent = await push(token, drop, late, errors)
-    const photos = await pushPhotos(token, drop, late, errors)
+    const photos = await pushPhotos('studio', token, drop, late, errors) + (late() ? 0 : await pushPhotos('popup', token, drop, late, errors))
     const added = await pull(token, drop, late, errors)
     const swept = late() ? 0 : await sweep()
     const purged = late() ? 0 : await purge(token, drop, late, errors)

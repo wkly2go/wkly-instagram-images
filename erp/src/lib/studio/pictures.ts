@@ -27,8 +27,8 @@ export async function loadPictures(api: StudioApi, doc: StudioDoc, slots: string
 }
 
 export const photoProblem = (f: File) => (!PHOTO_ACCEPT.split(',').includes(f.type) ? `${f.name}: JPG, PNG, WEBP 사진만 올릴 수 있습니다.` : f.size > PHOTO_MAX ? `${f.name}: 40MB가 넘습니다.` : null)
-/** 원본은 드라이브로, 화면에서는 긴 변 2400 사본을 씀 */
-export async function addPicture(api: StudioApi, item: string, file: File): Promise<string> {
+/** 화면에서 쓰는 긴 변 2400 사본 */
+export async function workCopy(file: File): Promise<Blob> {
   const raw = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => { throw new Error(`${file.name}: 이 사진을 읽지 못했습니다.`) })
   const k = Math.min(1, 2400 / Math.max(raw.width, raw.height))
   const c = document.createElement('canvas')
@@ -39,13 +39,17 @@ export async function addPicture(api: StudioApi, item: string, file: File): Prom
   x.fillRect(0, 0, c.width, c.height)
   x.drawImage(raw, 0, 0, c.width, c.height)
   raw.close()
-  const work = await toJpg(c, 0.92)
+  return toJpg(c, 0.92)
+}
+/** 원본은 드라이브로, 화면에서는 줄인 사본을 씀 */
+export async function addPicture(api: StudioApi, item: string, file: File): Promise<string> {
+  const work = await workCopy(file)
   const p = await api.addStudioPhoto(item, work, file)
   void keep(p.id, createImageBitmap(work))
   return p.id
 }
 
-const toJpg = (c: HTMLCanvasElement, q: number, type = 'image/jpeg') => new Promise<Blob>((ok, no) => c.toBlob(b => (b ? ok(b) : no(new Error('그림을 만들지 못했습니다.'))), type, q))
+export const toJpg = (c: HTMLCanvasElement, q: number, type = 'image/jpeg') => new Promise<Blob>((ok, no) => c.toBlob(b => (b ? ok(b) : no(new Error('그림을 만들지 못했습니다.'))), type, q))
 /** 홈페이지에 넣을 16:9 사진. 세로 사진은 자르지 않고 같은 사진을 흐리게 깐 바탕 가운데에 둠 (캔버스 filter 는 사파리가 못 써서 아주 작게 줄였다가 키움) */
 export async function widePhoto(photo: Blob, name: string): Promise<File> {
   const img = await createImageBitmap(photo), W = 1440, H = 810

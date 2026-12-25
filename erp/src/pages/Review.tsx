@@ -30,6 +30,7 @@ const StudioMake = lazy(() => import('../components/studio/StudioMake'))
 const CommentDesk = lazy(() => import('../components/studio/CommentDesk'))
 const LetterFrame = lazy(() => import('../components/studio/LetterFrame').then(m => ({ default: m.LetterFrame })))
 const LetterPost = lazy(() => import('../components/studio/LetterFrame').then(m => ({ default: m.LetterPost })))
+const PopupPost = lazy(() => import('../components/studio/PopupPost').then(m => ({ default: m.PopupPost })))
 const AdsWork = lazy(() => import('../components/studio/AdsWork'))
 
 const TONE: Record<ReviewStatus, Tone> = { '검수 대기': 'yellow', '수정 요청': 'red', 승인: 'green', 게시함: 'gray', 내림: 'gray' }
@@ -73,7 +74,7 @@ export default function Review() {
     setTab(k as (typeof REVIEW_TABS)[number])
     if (talk) navigate('/review?s=post')
   }
-  const editing = step === 'make' && (!!query.get('edit') || !!query.get('iv') || !!query.get('letter') || !!query.get('trend'))
+  const editing = step === 'make' && (!!query.get('edit') || !!query.get('iv') || !!query.get('letter') || !!query.get('trend') || !!query.get('popup'))
 
   const sync = async () => {
     setSyncing(true)
@@ -140,7 +141,7 @@ export default function Review() {
 }
 
 function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles: ReviewRoles; onBack: () => void; onUpload: () => void; onMoved: (s: '승인' | '수정 요청' | '게시함') => void }) {
-  const { api, me, profiles, toast } = useApp()
+  const { api, me, profiles, toast, version: turn } = useApp()
   const { navigate, query } = useRouter()
   const { run, busy } = useAction()
   // 제작 탭에서 만든 것이면 거기서 바로 이어 고침
@@ -149,7 +150,8 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
   const letter = useAsync(() => (item.kind === '뉴스레터' ? api.letterOfReview(item.id) : Promise.resolve(null)), [api, item.id, item.kind], null).data
   const letterDoc = letter?.sent_doc ?? null
   const trend = useAsync(() => (item.kind === '홈페이지' ? api.trendOfReview(item.id) : Promise.resolve(null)), [api, item.id, item.kind], null).data
-  const fixAt = trend ? `/review?m=trend&trend=${trend.id}` : letter ? `/review?m=letter&letter=${letter.id}` : made ? `/review?edit=${made}` : article ? `/review?m=interview&iv=${article.interview_id}&t=${article.home_review_id === item.id ? 'home' : 'feed'}` : null
+  const popup = useAsync(() => (item.kind === '홈페이지' ? api.popupOfReview(item.id) : Promise.resolve(null)), [api, turn, item.id, item.kind], null).data, things = popup?.item_review_id === item.id
+  const fixAt = popup ? `/review?m=${things ? 'item' : 'popup'}&popup=${popup.id}` : trend ? `/review?m=trend&trend=${trend.id}` : letter ? `/review?m=letter&letter=${letter.id}` : made ? `/review?edit=${made}` : article ? `/review?m=interview&iv=${article.interview_id}&t=${article.home_review_id === item.id ? 'home' : 'feed'}` : null
   const homeDoc = article?.home_review_id === item.id ? article.home_doc : null
   const [version, setVersion] = useState(item.version)
   const files = useMemo(() => filesOf(item, version), [item, version])
@@ -301,15 +303,16 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
                 {(l.id ? me.role === 'admin' || l.created_by === me.id : item.status === '게시함') && <button type="button" className="icon-btn" disabled={busy} aria-label={`${l.media ? MEDIA_NAME[l.media] : '게시물'} ${l.label} 주소 빼기`} title="주소 빼기" onClick={() => void (l.id ? run(() => api.dropPost(l.id!), '주소를 뺐습니다.') : run(() => api.postedReview(item.id, ''), '주소를 뺐습니다.'))}><X size={14} /></button>}
               </li>)}</ul>}
               {canPublish && item.status === '승인' && <p className="rv-sub rv-how">직접 올렸으면 게시물 주소만 적어 주세요.</p>}
-              {!canPublish && item.status === '승인' && all.length > 0 && <p className="rv-sub rv-how">{item.kind === '뉴스레터' ? '메일을 보낸 뒤, 웹에서 보는 주소가 있으면 적어 주세요.' : item.kind === '홈페이지' ? '사진을 받고 글을 옮겨 홈페이지에 올린 뒤, 게시물 주소를 적어 주세요.' : '파일을 받고 게시 문구를 복사해 인스타그램에 올린 뒤, 게시물 주소를 적어 주세요.'}</p>}
+              {!canPublish && !things && item.status === '승인' && all.length > 0 && <p className="rv-sub rv-how">{item.kind === '뉴스레터' ? '메일을 보낸 뒤, 웹에서 보는 주소가 있으면 적어 주세요.' : item.kind === '홈페이지' ? '사진을 받고 글을 옮겨 홈페이지에 올린 뒤, 게시물 주소를 적어 주세요.' : '파일을 받고 게시 문구를 복사해 인스타그램에 올린 뒤, 게시물 주소를 적어 주세요.'}</p>}
               {letter && letterDoc && <Suspense fallback={null}><LetterPost doc={letterDoc} issue={letter.id} /></Suspense>}
               {item.status === '승인' && homeDoc && <InterviewPost doc={homeDoc} />}
               {item.status === '승인' && trend?.home_doc && <TrendPost doc={trend.home_doc} />}
+              {(item.status === '승인' || things) && popup && <Suspense fallback={null}><PopupPost key={popup.id} row={popup} part={things ? 'item' : 'home'} open={item.status === '승인'} onDone={async first => { if (await run(() => api.postedReview(item.id, first), '배포완료로 표시했습니다.')) onMoved('게시함') }} /></Suspense>}
               {all.length > 0 && item.kind !== '뉴스레터' && <Button kind="outline" size="sm" disabled={packing} onClick={() => void takeAll()}><Download size={13} /> {packing ? '준비하는 중' : all.length > 1 ? `파일 ${all.length}개 모두 받기` : '파일 받기'}</Button>}
-              <div className="rv-post">
+              {!things && <div className="rv-post">
                 <input className="input" type="url" inputMode="url" value={url} placeholder={item.status === '게시함' ? '다른 매체에도 올렸으면 그 주소' : '게시물 주소 (https://)'} aria-label="게시물 주소" onChange={e => setUrl(e.target.value)} />
                 {item.status === '승인' ? <Button kind={canPublish ? 'outline' : 'primary'} disabled={busy} onClick={() => void posted()}>배포완료로 표시</Button> : <Button kind="outline" disabled={busy || !url.trim()} onClick={() => void addPost()}>주소 더하기</Button>}
-              </div>
+              </div>}
             </section>
           )}
           <div className="rv-more">

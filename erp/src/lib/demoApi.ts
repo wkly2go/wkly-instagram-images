@@ -26,6 +26,8 @@ import { createDemoTemplateApi } from './studio/templateApi'
 import { createDemoInterviewArticleApi } from './studio/interviewArticleApi'
 import { createDemoLetterApi } from './studio/letterApi'
 import { createDemoTrendApi } from './studio/trendApi'
+import type { PopupApi } from './studio/popupApi'
+import { POPUP_NAMES } from './studio/popupNames'
 import { createDemoBoardApi } from './boardApi'
 import { createDemoFigmaApi } from './figmaApi'
 import { createDemoNaverMailApi } from './naverMailApi'
@@ -783,6 +785,7 @@ export function createDemoApi(): Api {
     ...createDemoTemplateApi(() => requireMe()),
     ...createDemoLetterApi(),
     ...createDemoTrendApi(),
+    ...lazyApi<PopupApi>(() => import('./studio/popupDemo').then(m => m.createDemoPopupApi()), POPUP_NAMES),
     ...createDemoInterviewArticleApi(id => { demoInterviews = demoInterviews.map(r => (r.id === id && r.stage === '자료 수령' ? { ...r, stage: '제작' } : r)) }),
     ...createDemoBoardApi(),
     ...createDemoFigmaApi(),
