@@ -8,11 +8,13 @@ import { Button, SectionHead } from '../components/ui'
 import { friendlyError, type Api, type DriveStatus } from '../lib/api'
 import type { AutopilotStatus } from '../lib/adAutopilotApi'
 import { useApp, useAsync } from '../lib/app'
+import { shortDate } from '../lib/date'
 import type { Connection } from '../lib/connectApi'
 import { KEY_SITES, LOGIN_SITES, keyOf, type KeyId } from '../lib/connectCatalog'
 import { connectGoogleStats, connectYoutube } from '../lib/googleConnect'
 import type { PublishLinks } from '../lib/reelPublish'
 import { Link, useRouter } from '../lib/router'
+import { trafficLines, type TrafficRow } from '../lib/traffic'
 import type { TrafficStatus } from '../lib/trafficApi'
 import './Connect.css'
 
@@ -41,6 +43,7 @@ function Hub() {
   const { query, navigate } = useRouter()
   const [back] = useState(() => (query.get('done') ? { ok: query.get('done') === 'ok', msg: (query.get('msg') ?? '').slice(0, 200) } : null))
   const now = useAsync(() => load(api), [api, version], null as Now | null).data
+  const visits = useAsync(() => quiet(api.trafficMetrics(4)), [api, version], null as TrafficRow[] | null).data
   const mine = useAsync(() => api.listConnections(), [api, version], [] as Connection[])
   const [busy, setBusy] = useState('')
   const [url, setUrl] = useState('')
@@ -69,6 +72,8 @@ function Hub() {
     meta: { on: !!now?.ads?.token },
     slack: { on: !!now?.slack?.connected },
   }
+  const portal = trafficLines(visits ?? [], 'home', 'portal', 'visitors', 20)
+  const yahoo = portal.day ? { day: portal.day, now: portal.lines.find(l => l.name === '야후')?.value ?? 0 } : null
   const login = (id: string, on: boolean, go: () => void) => <Button kind={on ? 'outline' : 'blue'} size="sm" disabled={!!busy} onClick={go}><Link2 size={14} /> {busy === id ? '여는 중' : on ? '다시 연결' : '연결'}</Button>
   const extra = mine.data.filter(c => !LOGIN_SITES.some(s => s.url === c.url))
 
@@ -81,7 +86,8 @@ function Hub() {
         <SectionHead title="로그인으로 연결" />
         <p className="cn-lead">연결을 누르면 그 사이트의 로그인 창이 열립니다. 허용을 누르면 끝납니다.</p>
         {!now ? <p className="tx-sub">상태를 확인하는 중</p> : <ul className="cn-list">
-          <Row name="구글 방문, 검색 통계" use="홈페이지 방문자와 구글 검색 성적" on={!!g?.google} bad={g?.google ? bad?.error : undefined} fix={bad?.fix}>{login('stats', !!g?.google, () => void run('stats', () => connectGoogleStats(api)))}</Row>
+          <Row name="구글 방문, 검색 통계" use="더위클리 홈페이지 방문자와 구글 검색 성적" on={!!g?.google} bad={g?.google ? bad?.error : undefined} fix={bad?.fix}>{login('stats', !!g?.google, () => void run('stats', () => connectGoogleStats(api)))}</Row>
+          {g?.google && g.info?.gsc_art && <Row name="구글 통계 (아트리어)" use="아트리어 홈페이지 방문자와 구글 검색 성적" on={g.info.gsc_art.ok && !!g.info.ga4_art?.ok} state={g.info.gsc_art.ok && !g.info.ga4_art?.ok ? '검색만' : undefined} bad={[g.info.ga4_art, g.info.gsc_art].filter(r => r && !r.ok).map(r => r!.error).join(' ') || undefined}>{null}</Row>}
           <Row name="유튜브" use="쇼츠 올리기와 채널 통계" on={!!now.publish?.youtube}>{login('youtube', !!now.publish?.youtube, () => void run('youtube', () => connectYoutube(api)))}</Row>
           <Row name="인스타그램" use="게시물 통계와 DM" on={!!now.insta?.token} bad={now.insta?.token_error}>{login('insta', !!now.insta?.token, () => void instagram())}</Row>
           <Row name="구글 드라이브, 메일" use="프로젝트 폴더와 메일" on={!!now.drive?.connected}><Link to="/drive" className="btn btn-outline btn-sm">드라이브 설정</Link></Row>
@@ -108,16 +114,26 @@ function Hub() {
           <Row name="네이버 검색광고" use="광고 성과와 집행" on={!!now.ads?.naver_token}><Link to="/ads?tab=autopilot" className="btn btn-outline btn-sm">광고 설정</Link></Row>
         </ul>}
       </section>
+
+      {/* 야후는 사이트 관리 도구가 따로 없다(야후 도움말 SLN2217). '연결됨'이라고 적지 않는다 */}
+      <section className="section" aria-label="따로 연결하지 않는 곳">
+        <SectionHead title="따로 연결하지 않는 곳" />
+        <p className="cn-lead">다른 검색엔진의 결과를 받아 쓰는 곳입니다. 그 검색엔진에 등록되면 함께 나옵니다.{yahoo && ` 야후에서 온 방문자는 ${shortDate(yahoo.day)} ${yahoo.now}명입니다.`}</p>
+        {now && <ul className="cn-list">
+          <Row name="야후" use="빙의 검색 결과를 씁니다" on={false} state={keys.bing.on ? '빙에 포함' : '빙 연결 전'}>{null}</Row>
+          <Row name="야후 재팬" use="구글의 검색 기술을 씁니다. 계약은 2027년 3월 31일까지입니다" on={false} state={g?.google ? '구글에 포함' : '구글 연결 전'}>{null}</Row>
+        </ul>}
+      </section>
     </div>
   )
 }
 
-function Row({ name, use, on, bad, fix, children, below }: { name: string; use: string; on: boolean; bad?: string | null; fix?: string; children: ReactNode; below?: ReactNode }) {
+function Row({ name, use, on, state, bad, fix, children, below }: { name: string; use: string; on: boolean; /** '연결됨' 대신 적을 말 */ state?: string; bad?: string | null; fix?: string; children: ReactNode; below?: ReactNode }) {
   return (
     <li>
       <div className="cn-name"><b>{name}</b><span>{use}</span>
         {bad && <span className="cn-bad">{bad} {fix && <a href={fix} target="_blank" rel="noreferrer">켜는 화면 열기</a>}</span>}</div>
-      <span className={on ? 'cn-on' : 'cn-off'}>{on ? '연결됨' : '연결 안 됨'}</span>
+      <span className={on ? 'cn-on' : 'cn-off'}>{state ?? (on ? '연결됨' : '연결 안 됨')}</span>
       <div className="cn-acts">{children}</div>
       {below}
     </li>

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { addDays, bing, ga4, gsc, kstDay, metaAds, pickSite, SourceError, youtube } from '../supabase/functions/traffic-sync/sources.ts'
+import { addDays, asArt, bing, ga4, gsc, kstDay, metaAds, pickSite, SourceError, youtube } from '../supabase/functions/traffic-sync/sources.ts'
 
 const J = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status })
 /** 주소를 보고 답하는 가짜 서버 */
@@ -36,6 +36,10 @@ test('서치 콘솔: 외국어 페이지는 언어별로 합친다', async () =>
   const at = (ln: string, impressions: number, position: number) => ({ keys: ['2026-12-22', `https://www.a.com/trend?ln=${ln}&post=${impressions}`], clicks: 1, impressions, position })
   const { f } = fake((u, b) => u.endsWith('/sites') ? J({ siteEntry: [{ siteUrl: 'https://www.a.com/', permissionLevel: 'siteOwner' }] }) : J({ rows: b.dimensionFilterGroups ? [at('en', 10, 4), at('en', 30, 8), at('zh-TW', 5, 2), at('xx', 5, 2)] : [] }))
   assert.deepEqual((await gsc('t', 'www.a.com', '2026-12-20', '2026-12-24', f)).map(r => [r.dim, r.name, r.metrics]), [['lang', '영어', { clicks: 2, impressions: 40, position: 7 }], ['lang', '중국어 번체', { clicks: 1, impressions: 5, position: 2 }]])
+})
+test('아트리어 숫자는 다른 이름으로 적어 더위클리와 섞이지 않는다', () => {
+  const row = (source: 'ga4' | 'gsc') => ({ day: '2026-12-24', source, dim: 'total', name: '전체', metrics: { views: 1 } })
+  assert.deepEqual(asArt([row('ga4'), row('gsc')]).map(r => r.source), ['ga4_art', 'gsc_art'])
 })
 test('빙: 오래된 날은 빼고, 오류에 열쇠를 옮기지 않는다', async () => {
   const at = (d: string) => `/Date(${Date.parse(`${d}T00:00:00Z`)}-0800)/`

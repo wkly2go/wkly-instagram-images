@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { ApiError } from './api'
 
 export interface TrafficResult { ok: boolean; rows: number; last: string | null; error?: string; /** 사람이 열어 켤 주소 */ fix?: string }
-export type TrafficInfo = { ran_at: string } & Partial<Record<'home' | 'ga4' | 'gsc' | 'bing' | 'youtube' | 'meta_ad', TrafficResult>>
+export type TrafficInfo = { ran_at: string } & Partial<Record<'home' | 'ga4' | 'gsc' | 'ga4_art' | 'gsc_art' | 'bing' | 'youtube' | 'meta_ad', TrafficResult>>
 export interface TrafficStatus { google: boolean; bing: boolean; info: TrafficInfo | null }
 
 export interface TrafficApi {
@@ -45,7 +45,7 @@ export function createDemoTrafficApi(): TrafficApi {
   const s: TrafficStatus = { google: false, bing: false, info: null }
   const run = () => {
     const ok = { ok: true, rows: 1, last: '2026-12-23' }
-    s.info = { ran_at: new Date().toISOString(), ...(s.google ? { ga4: ok, gsc: ok } : {}), ...(s.bing ? { bing: ok } : {}) }
+    s.info = { ran_at: new Date().toISOString(), ...(s.google ? { ga4: ok, gsc: ok, gsc_art: ok, ga4_art: { ok: false, rows: 0, last: null, error: '아트리어 구글 애널리틱스: 회사 구글 계정에 볼 권한이 아직 없습니다.' } } : {}), ...(s.bing ? { bing: ok } : {}) }
     return s.info
   }
   return {

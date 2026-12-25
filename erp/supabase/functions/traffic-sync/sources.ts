@@ -1,8 +1,10 @@
 // 매일 성과 자료를 받는 곳들 (2026-12-25 대표 '왜빼? 다 포함해 · 모든 포탈에 유입량을 포함한 분석데이타를 일일보고해') — 모두 읽기만, 무료
 //  한 줄 = 하루 · 받은 곳 · 묶음 · 이름. 받지 못한 값은 0 으로 적지 않고 줄을 만들지 않는다
 export type Metrics = Record<string, number>
-export interface Row { day: string; source: 'home' | 'ga4' | 'gsc' | 'bing' | 'meta_ad' | 'youtube'; dim: string; name: string; metrics: Metrics }
+export interface Row { day: string; source: 'home' | 'ga4' | 'gsc' | 'ga4_art' | 'gsc_art' | 'bing' | 'meta_ad' | 'youtube'; dim: string; name: string; metrics: Metrics }
 type Fetch = typeof fetch
+/** 아트리어 홈페이지 것으로 적는다 — 더위클리 숫자와 섞이지 않게 source 를 나눔 */
+export const asArt = (rows: Row[]): Row[] => rows.map(r => ({ ...r, source: r.source === 'ga4' ? 'ga4_art' : 'gsc_art' }))
 
 /** 연결 · 권한 때문에 못 받은 것. fix 는 사람이 열 주소 */
 export class SourceError extends Error {
