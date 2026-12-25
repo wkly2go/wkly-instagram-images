@@ -26,13 +26,9 @@
 .ads-nav button:hover { color: var(--blue); background: var(--blue-tint); }
 .ads-nav button.active { background: var(--white); color: var(--blue); border-bottom-color: var(--blue); font-weight: 700; }
 .ads-nav svg { flex-shrink: 0; }
-.ads-subnav { display: flex; flex-wrap: wrap; gap: 6px; margin-top: -5px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
-.ads-subnav button { min-height: 34px; padding: 7px 13px; border: 1px solid transparent; background: transparent; color: var(--gray); font-size: var(--fs-sm); font-weight: 600; cursor: pointer; }
-.ads-subnav button:hover { background: var(--paper); }
-.ads-subnav button.active { background: var(--blue-tint); color: var(--blue); border-color: var(--acid); }
 .ads-content { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .ads-workspace :is(button, select, input):focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
-.ads-workspace :is(.ads-nav, .ads-subnav) button:focus-visible { outline-offset: -3px; }
+.ads-workspace .ads-nav button:focus-visible { outline-offset: -3px; }
 .ads-workspace select { max-width: 100%; min-width: 0; height: 36px; padding: 5px 28px 5px 10px; border: 1px solid var(--line); background-color: var(--white); font-size: var(--fs-sm); color: var(--blue); }
 .ads-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 20px; padding: 14px 16px; background: var(--paper); border: 1px solid var(--line); }
 .ads-period, .ads-channel { display: flex; flex-direction: column; gap: 6px; }
@@ -129,8 +125,6 @@ details[open] > summary > .ads-details-chevron { transform: rotate(180deg); }
   .ads-heading h1 { font-size: var(--fs-num); }
   .ads-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; border: 0; background: var(--line); padding: 1px; }
   .ads-nav button { flex-direction: row; min-height: 46px; border-right: 0; background: var(--paper); }
-  .ads-subnav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
-  .ads-subnav button { text-align: center; padding-inline: 6px; }
   .ads-filters { gap: 12px; padding: 12px; }
   .ads-period { flex: 1 1 200px; }
   .ads-segment button { flex: 1; padding-inline: 8px; }
@@ -221,7 +215,7 @@ details[open] > summary > .ads-details-chevron { transform: rotate(180deg); }
 .adteam-how .adteam-list { margin-top: 12px; }
 
 /* 2026-11-30 대표 '홈과 같은 색과 폰트 크기 디자인을 사용해': same paper look as the home dashboard — no boxes, shadows or rounded corners, ink rules and gray tokens only */
-html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) :is(.ads-nav, .ads-subnav, .ads-filters, .ads-segment, .ads-inline-status, .ads-empty, .ads-load-state, .ads-attention, .ads-disclosure) { background: transparent !important; box-shadow: none !important; border-radius: 0 !important; }
+html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) :is(.ads-nav, .ads-filters, .ads-segment, .ads-inline-status, .ads-empty, .ads-load-state, .ads-attention, .ads-disclosure) { background: transparent !important; box-shadow: none !important; border-radius: 0 !important; }
 html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-eyebrow { color: var(--tx-sub) !important; font-family: var(--mono); font-weight: 400; }
 html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-heading h1 { color: var(--tx-title) !important; font-size: var(--fs-title) !important; font-weight: 700; margin: 2px 0 3px; }
 html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) :is(.ads-heading p, .ads-help, .ads-data-meta, .ads-date-range span, .ads-empty p) { color: var(--tx-sub) !important; font-size: var(--fs-body) !important; }
@@ -231,9 +225,6 @@ html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-nav but
 html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-nav button:is(.active, :hover) { color: var(--tx-title) !important; }
 html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-nav button.active { border-bottom-color: var(--ink-strong) !important; font-weight: 700; }
 html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-nav button svg { color: inherit !important; }
-html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-subnav { gap: 0 16px; margin-top: -6px; padding-bottom: 0; border-bottom: 1px solid var(--v8-line) !important; }
-html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-subnav button { min-height: 32px; padding: 6px 0; border: 0 !important; border-bottom: 2px solid transparent !important; border-radius: 0 !important; background: transparent !important; box-shadow: none !important; color: var(--tx-sub) !important; font-size: var(--fs-body) !important; font-weight: 400; }
-html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-subnav button.active { border-bottom-color: var(--ink-strong) !important; color: var(--tx-title) !important; font-weight: 700; }
 html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-filters { padding: 8px 0 !important; border: 0 !important; border-top: 2px solid var(--ink-strong) !important; border-bottom: 1px solid var(--v8-line) !important; }
 html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-filter-label { color: var(--tx-sub); font-size: var(--fs-body); }
 html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-date-range strong { color: var(--tx-title) !important; font-family: var(--mono); font-size: var(--fs-sub); }
@@ -248,11 +239,12 @@ html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-empty {
 html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-empty > svg { padding: 0; background: transparent !important; color: var(--ink-mid) !important; }
 html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-empty h2 { color: var(--tx-title) !important; font-size: var(--fs-sub) !important; font-weight: 700; }
 html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-empty-actions { justify-content: flex-start; }
-html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-subnav { border-top: 0 !important; border-left: 0 !important; border-right: 0 !important; padding-inline: 0 !important; }
 /* 휴대폰: 묶음 탭 네 개(두 줄) · 아래 탭을 옆으로 밀지 않고 여러 줄로 — 화면 밖에 숨은 탭이 없게 (2026-12-11) */
 @media (max-width: 640px) {
   html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-nav { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; grid-auto-flow: row !important; overflow-x: visible !important; }
   html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-nav button { min-width: 0; padding-left: 4px; padding-right: 4px; }
-  html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-subnav { display: flex !important; flex-wrap: wrap !important; overflow-x: visible !important; gap: 0 14px !important; }
 }
 html:not([data-theme="dark"]) .ads-workspace:is(#_, .ads-workspace) .ads-segment button { white-space: nowrap; }
+/* 집행안 한 줄 아래에 빈 자리가 생기지 않게 (칸 폭을 0 으로 보고 높이를 잡던 것) */
+.ads-workspace > .pb { width: 100%; }
+@container ads (max-width: 900px) { .seo-board .board th, .seo-board .board td { padding-inline: 6px; } .seo-board .board td, .seo-board .board td > span:not(.badge) { white-space: normal; } }

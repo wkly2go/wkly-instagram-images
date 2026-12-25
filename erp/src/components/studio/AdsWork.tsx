@@ -12,7 +12,7 @@ import { useApp, useAsync } from '../../lib/app'
 import { addDays, dateTimeLabel, manwon, shortDate, todayKey } from '../../lib/date'
 import { Link, useRouter, withQuery } from '../../lib/router'
 import { AD_PLATFORMS, type AdCampaign, type AdCreative, type AdDaily, type AdPlatform, type AdReport, type AdReportKind, type SeoCheck } from '../../lib/types'
-import { Badge, Chip, Empty, Linkify, SectionHead } from '../ui'
+import { Badge, Chip, Empty, Linkify, SectionHead, ViewTabs } from '../ui'
 import { ReportBody } from '../Reports'
 import { CompareBars, DayChart, Spark, type Series } from '../AdCharts'
 import { SeoPanel } from '../SeoPanel'
@@ -78,9 +78,7 @@ export default function AdsWork({ stage, boost }: { stage: AdsStage; boost: Reac
   }, [tab])
   return (
     <div className={`ads-workspace${tab === 'posts' ? ' is-board' : ''}`} ref={workspaceRef}>
-      <nav className="ads-subnav" aria-label="자세히 보기">
-        {tabs.map(([k, label]) => <button key={k} type="button" aria-current={tab === k ? 'page' : undefined} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>{label}</button>)}
-      </nav>
+      <ViewTabs label="자세히 보기" active={tab} onPick={setTab} items={tabs.map(([key, label]) => ({ key, label }))} />
       {/* 집행안 승인과 멈추기는 광고 단계에서도 늘 맨 위에 (대시보드는 PostBoard 가 보임) */}
       {stage === 'ads' && <div className="pb"><AdPlanCard /></div>}
       <section className="ads-content" aria-label={tabs.find(([k]) => k === tab)![1]}>

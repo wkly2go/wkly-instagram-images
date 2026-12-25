@@ -14,11 +14,29 @@
 /* 넓으면 제목 · 단계 · 단추를 한 줄에 (숫자에 자리를 더 줌) */
 .rv-top { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 @container rv (min-width: 860px) { .rv-top { flex-direction: row; align-items: center; gap: 20px; } .rv-top .rv-head { display: contents; } .rv-top h1 { white-space: nowrap; } .rv-top .view-tabs { order: 1; flex: 1; } .rv-top .rv-head-btns { order: 2; flex-wrap: nowrap; } }
+/* 탭은 두 가지 모양뿐 (2026-12-25 대표 '표현을 모두 동일하게해') — 위 단계는 칸을 채운 단추, 그 아래 하위 탭은 어느 단계든 굵은 밑줄 글자 탭 · 화면 안에서 거르는 것은 작은 칸(고르면 짙은 테) */
+.rv :is(#_, .view-tabs) { flex-wrap: wrap; overflow: visible; align-self: stretch; gap: 0 22px; margin: 0; padding: 0; border-bottom: 1px solid var(--fx-stroke); }
+.rv :is(#_, .view-tabs) > .view-tab { height: auto; min-height: 38px; margin-bottom: -1px; padding: 0 2px; gap: 6px; border: 0 !important; border-bottom: 3px solid transparent !important; border-radius: 0 !important; background: transparent !important; box-shadow: none !important; color: var(--tx-body); font-size: var(--fs-sub); font-weight: 500; line-height: 1.4; }
+.rv :is(#_, .view-tabs) > .view-tab:hover { color: var(--tx-title); border-bottom-color: var(--fx-stroke-strong) !important; }
+.rv :is(#_, .view-tabs) > .view-tab.on { color: var(--tx-title); border-bottom-color: var(--ink-strong) !important; font-weight: 700; }
+.rv :is(#_, .view-tabs) > .view-tab:focus-visible { outline: 2px solid var(--ink-strong); outline-offset: 2px; }
+.rv :is(#_, .rv-top) > .view-tabs { gap: 6px; border-bottom: 0; }
+.rv :is(#_, .rv-top) > .view-tabs > .view-tab { min-height: 36px; margin: 0; padding: 0 14px; border: 1px solid var(--fx-stroke-strong) !important; border-radius: 6px !important; background: var(--nm-face) !important; color: var(--tx-title); font-weight: 600; }
+.rv :is(#_, .rv-top) > .view-tabs > .view-tab.on { border-color: var(--ink-strong) !important; background: var(--ink-strong) !important; color: var(--nm-face); }
+.rv :is(#_, .rv-top) > .view-tabs > .view-tab.on > .view-tab-n { background: var(--nm-face) !important; color: var(--tx-title) !important; }
+.rv :is(#_, .view-tabs) .view-tab-n { box-shadow: none !important; font-size: var(--fs-body); font-weight: 700; line-height: 20px; }
+/* 화면 안에서 거르거나 고르는 것: 하위 탭 바로 아래가 아닌 탭 · 칩 · 기간 고르기 · 만들 목록 종류 */
+.rv :is(#_, :not(.rv, .st, .ads-workspace, .rv-top)) > .view-tabs { align-self: flex-start; gap: 6px; border-bottom: 0; }
+.rv :is(#_, :not(.rv, .st, .ads-workspace, .rv-top)) > .view-tabs > .view-tab { min-height: 32px; margin: 0; padding: 0 10px; border: 1px solid var(--fx-stroke) !important; border-radius: 3px !important; background: var(--nm-face) !important; font-size: var(--fs-body); }
+.rv :is(#_, :not(.rv, .st, .ads-workspace, .rv-top)) > .view-tabs > .view-tab.on, .rv :is(#_, .ml-kinds) > [aria-pressed='true'], .rv :is(#_, .chip):is(.on, .active) { border-color: var(--ink-strong) !important; outline: 1px solid var(--ink-strong); background: var(--v9-accent-tint) !important; box-shadow: none !important; color: var(--tx-title) !important; font-weight: 700; }
+@media (pointer: coarse), (max-width: 640px) { .rv :is(#_, .view-tabs) > .view-tab, .rv :is(#_, :not(.rv-top)) > .view-tabs > .view-tab { min-height: 44px; } }
+/* 읽기 쉽게: 숫자는 제목과 같은 짙은 색, 빨간 글자는 한 단계 짙게 */
+.rv :is(#_, .kpi, .ad-pcard) .v { color: var(--tx-title); }
+.rv :is(#_, .badge.red, .t-red, .bad) { color: color-mix(in srgb, var(--red) 82%, var(--ink-strong)) !important; }
 .rv-head-btns { display: flex; flex-wrap: wrap; gap: 6px; }
 .rv-cols { display: grid; grid-template-columns: minmax(0, 356px) minmax(0, 1fr); gap: 16px; align-items: start; }
 .rv-list, .rv-main { min-width: 0; }
 .rv-list { display: flex; flex-direction: column; gap: 10px; }
-.rv-list .view-tabs { flex-wrap: wrap; }
 .rv-list > ul { display: flex; flex-direction: column; gap: 6px; }
 .rv-row { width: 100%; min-height: 56px; display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); color: var(--tx-body); font: inherit; text-align: left; cursor: pointer; }
 .rv-row.on { border-color: var(--ink-strong); background: var(--v9-accent-tint); }
@@ -97,7 +115,7 @@ button.rv-link { padding: 0; border: 0; background: none; font: inherit; text-de
 @container rvd (max-width: 620px) { .rv-body { grid-template-columns: minmax(0, 1fr); } }
 @container rv (max-width: 760px) {
   .rv-cols { grid-template-columns: minmax(0, 1fr); }
-  .rv.has-open :is(.rv-list, .rv-head) { display: none; }
+  .rv.has-open :is(.rv-list, .rv-head), .rv.has-open > .view-tabs { display: none; }
   .rv-back { display: grid; place-items: center; }
 }
 /* 배포하기 (components/studio/ReelPublish) */
