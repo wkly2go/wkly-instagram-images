@@ -16,6 +16,7 @@ import type { AdDaily } from '../lib/types'
 import { useOneScreen } from '../lib/useOneScreen'
 import { AdChanges, AdPlanCard } from './AdPlanCard'
 import { Improvements } from './Improvements'
+import { IndexLine } from './SearchIndex'
 import { Button, Empty } from './ui'
 import './PostBoard.css'
 
@@ -167,6 +168,7 @@ function Details({ row }: { row: BoardRow }) {
   return (
     <div className="pb-more">
       {measured.map(p => <Post key={p.ref} post={p} />)}
+      {row.posts.filter(p => p.media === 'homepage').map(p => <IndexLine key={p.ref} url={p.url} />)}
       {links.length > 0 && <ul className="pb-links">{links.map(p => <li key={p.ref}><a href={p.url} target="_blank" rel="noreferrer"><ExternalLink size={13} aria-hidden="true" /> {MEDIA_NAME[p.media]}{p.label && ` ${p.label}`}</a> <span className="pb-sub">조회 {noViews(row.at)}</span></li>)}</ul>}
       {row.review && <div className="pb-btns">
         <Link className="btn btn-outline btn-sm" to={`/review?id=${row.review.id}`}>제작실에서 열기</Link>
