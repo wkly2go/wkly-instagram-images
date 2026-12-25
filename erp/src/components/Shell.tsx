@@ -6,7 +6,7 @@ import { menuColor } from '../lib/menuColors'
 import { FOLD_EVENT, FOLD_GROUP, readFoldedCache, splitFolded, writeFoldedCache } from '../lib/menuFold'
 import { startPcBridge } from '../lib/pcBridge'
 import { RefreshCw, Smartphone } from 'lucide-react'
-import { BadgeCheck, Camera, Images, Video, FolderArchive, PencilRuler, Truck, Inbox, Calculator, Sigma, Building2, Layers, GraduationCap, Ruler, BookOpen, Bookmark, Bot, ListTodo, Plus, Search, Briefcase, HardDrive, ChevronDown, ChevronLeft, PenLine, ChevronRight, CircleHelp, PanelLeftClose, PanelLeftOpen, ClipboardCheck, FolderKanban, Home, Library, Megaphone, MessageCircle, MoreHorizontal, Settings, Users, UserRound, Landmark, FileQuestion, HandCoins, type LucideIcon } from 'lucide-react'
+import { BadgeCheck, Camera, Images, Video, FolderArchive, PencilRuler, Truck, Inbox, Calculator, Sigma, Building2, Layers, GraduationCap, Ruler, BookOpen, Bookmark, Bot, ListTodo, Plus, Search, Briefcase, HardDrive, ChevronDown, ChevronLeft, PenLine, ChevronRight, CircleHelp, PanelLeftClose, PanelLeftOpen, ClipboardCheck, FolderKanban, Home, Library, Megaphone, MessageCircle, MoreHorizontal, Plug, Settings, Users, UserRound, Landmark, FileQuestion, HandCoins, type LucideIcon } from 'lucide-react'
 import { accessSource, isDesktopApp } from '../lib/desktop'
 import { useAttendance } from '../lib/attendance'
 const AssignTaskModal = lazy(() => import('./AssignTask').then(m => ({ default: m.AssignTaskModal })))
@@ -41,7 +41,7 @@ const MultiCamera = lazy(() => import('./MultiCamera'))
 const TopClock = lazy(() => import('./TopClock'))
 const AssistantFloat = lazy(() => import('./AssistantFloat').then(m => ({ default: m.AssistantFloat })))
 
-export type TabKey = 'design' | 'designOrders' | 'designCards' | 'designPrices' | 'ilwi' | 'designVendors' | 'designMaterials' | 'designLearn' | 'tenders' | 'leads' | 'sales' | 'home' | 'my' | 'reportTemplates' | 'approvals' | 'chat' | 'work' | 'projects' | 'clients' | 'library' | 'drive' | 'boards' | 'company' | 'team' | 'site' | 'agents' | 'review' | 'ads' | 'ledger' | 'interviewQuestions' | 'gov' | 'admin'
+export type TabKey = 'design' | 'designOrders' | 'designCards' | 'designPrices' | 'ilwi' | 'designVendors' | 'designMaterials' | 'designLearn' | 'tenders' | 'leads' | 'sales' | 'home' | 'my' | 'reportTemplates' | 'approvals' | 'chat' | 'work' | 'projects' | 'clients' | 'library' | 'drive' | 'boards' | 'company' | 'team' | 'site' | 'agents' | 'review' | 'ads' | 'ledger' | 'interviewQuestions' | 'gov' | 'connect' | 'admin'
 
 export const TABS: { key: TabKey; label: string; path: string; admin?: boolean; keywords?: string[] }[] = [
   // 홈 = 회사 대시보드 · 개인 일은 '개인 업무' (대표 지시 2026-11-28 '홈 화면은 개인만 사용하는 공간으로 · 개인 업무로 이름 변경 · 홈은 대시보드로')
@@ -78,6 +78,8 @@ export const TABS: { key: TabKey; label: string; path: string; admin?: boolean; 
   { key: 'interviewQuestions', label: '인터뷰 질문 은행', path: '/interview-questions', admin: true, keywords: ['인터뷰지', '질문 은행', '서면 인터뷰', '인터뷰 질문', '구글 폼'] },
   // 정부지원사업: 공고 자동 수집 · 회사별 판정 · 마감 알림 (2026-11-19 대표 지시 · 관리자 전용)
   { key: 'gov', label: '정부지원사업', path: '/gov', admin: true, keywords: ['지원사업', '정부 지원', '보조금', '바우처', 'K-Startup', '기업마당', '창업 지원', '공고'] },
+  // 외부 사이트 연결을 한곳에 (2026-12-25 대표 '클로드에서 mcp를 설치할때 … 우리 인트라넷에 넣어서')
+  { key: 'connect', label: '외부 연결', path: '/connect', admin: true, keywords: ['커넥터', 'MCP', '열쇠', 'API 키', '계정 연결', '로그인 연결'] },
   { key: 'admin', label: '관리', path: '/admin', admin: true },
   { key: 'leads', label: '연락처 검토함', path: '/leads' },
   { key: 'sales', label: '영업·수주', path: '/sales', keywords: ['나라장터', '공고', '입찰', '신규 영업', '인테리어'] },
@@ -116,6 +118,7 @@ const ICONS: Record<TabKey, LucideIcon> = {
   ledger: Landmark,
   interviewQuestions: FileQuestion,
   gov: HandCoins,
+  connect: Plug,
   admin: Settings,
 }
 const MAIN_TABS: TabKey[] = ['home', 'my', 'approvals', 'chat', 'projects', 'site']
@@ -129,7 +132,7 @@ export const NAV_GROUPS: { label: string; icon?: LucideIcon; tabs: TabKey[] }[] 
   // 설계·견적 (인테리어 디자인 자동화) — 별도 묶음으로 세분화 (대표 지시 2026-11-15)
   { label: '설계·견적', icon: PencilRuler, tabs: ['site', 'design', 'designOrders', 'designCards', 'designPrices', 'ilwi', 'designVendors', 'designMaterials', 'designLearn'] },
   // AI 팀·비용은 관리 묶음으로 (대표 지시 2026-11-16) — 팀원에게는 이 묶음에 AI 팀·비용만 보이므로 이름을 '관리'로 보여 줌
-  { label: '관리자 전용', icon: Settings, tabs: ['agents', 'ledger', 'admin'] },
+  { label: '관리자 전용', icon: Settings, tabs: ['agents', 'ledger', 'connect', 'admin'] },
 ]
 
 export interface Summary {
