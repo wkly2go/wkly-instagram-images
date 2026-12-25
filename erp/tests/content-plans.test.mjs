@@ -62,9 +62,15 @@ test('기획과 만드는 중인 것을 한 줄씩 모으고, 날짜가 확정�
   assert.equal(rows.find(r => r.title === '광고 소재 묶음').kind, '광고 소재')
   assert.equal(isAdCreative({ kind: '릴스', title: '광고 소재' }), false)
 })
+test('트렌드 나우: 검수로 가기 전에는 원고 한 줄, 간 뒤에는 검수 한 줄', () => {
+  const trend = { id: 't1', title: '원고', publish_on: '2026-12-30', studio_id: 's1', home_review_id: null }, base = { plans: [], videos: [], interviews: [], drafts: [{ id: 's1', title: '이어진 캐러셀', updated_at: '' }], reviews: [] }
+  assert.deepEqual(makeRows({ ...base, trends: [trend] }).map(r => [r.key, r.kind]), [['trend:t1', '홈페이지 글']])
+  const r = { id: 'r1', title: '보낸 글', kind: '홈페이지', status: '검수 대기', files: [], posts: [], links: [] }
+  assert.deepEqual(makeRows({ ...base, trends: [{ ...trend, home_review_id: 'r1' }], reviews: [r] }).map(x => x.key), ['studio:s1', 'review:r1'])
+})
 test("제작 탭: 실제로 나가는 종류만 두고, '광고 기획 · 소재'는 광고 단계에서 열린다", () => {
   const q = s => new URLSearchParams(s)
-  assert.deepEqual(MAKE_TABS.map(t => t.label), ['만들 목록', '릴스', '캐러셀', '인터뷰 기사', '뉴스레터', '백링크 기사', '광고 소재'])
+  assert.deepEqual(MAKE_TABS.map(t => t.label), ['만들 목록', '릴스', '캐러셀', '트렌드 나우', '인터뷰 기사', '뉴스레터', '백링크 기사', '광고 소재'])
   for (const t of MAKE_TABS) assert.equal(makeKind(q(makePath(t.key).split('?')[1]), false), t.key)
   assert.equal(makeKind(q('m=text'), false), 'text')
   assert.equal(makeKind(q('m=six'), false), 'list')

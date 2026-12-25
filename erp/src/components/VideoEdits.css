@@ -1,11 +1,16 @@
 /* 영상 편집 요청 — 휴대폰에서도 한 손으로 쓸 수 있게 한 줄 흐름 */
 .ve, .ve-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-/* 넓으면 두 칸 (폭은 lib/useWide 가 잼) · 오른쪽에 고른 영상과 성과, 채널 연결 */
-.ve.two { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: start; }
-.ve.two .ve-job-body { padding: 0; }
+/* 넓으면 두 칸 (폭은 lib/useWide 가 잼) · 왼쪽은 만드는 중과 요청, 채널 연결, 오른쪽은 완성한 영상과 성과 */
+.ve.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+.ve.two .ve-card > .ve-job-body { padding: 0; }
 .ve.two .ve-job.on { border-color: var(--ink-strong); }
-.ve.two .ve-job.on .ve-job-top { border-bottom: 0; }
-.ve.two .ve-job.on > .rv-out { padding-top: 0; }
+.ve.two .ve-col + .ve-col .ve-job.on .ve-job-top { border-bottom: 0; }
+.ve.two .ve-col + .ve-col .ve-job-head small { margin-left: 0; flex-basis: 100%; }
+.ve-now { margin: 0; font-size: var(--fs-body); font-weight: 600; color: var(--tx-title); }
+.ve-job-body > .rv-out { margin: 0; padding: 0; }
+.ve-more { border-top: 1px solid var(--fx-stroke); padding-top: 8px; }
+.ve-more > summary { cursor: pointer; min-height: 32px; display: list-item; align-content: center; color: var(--tx-key); }
+.ve-more[open] > * + * { margin-top: 8px; }
 .ve-show { display: flex; flex-wrap: wrap; gap: 10px; }
 .ve.two .ve-show { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .ve.two .ve-show .ve-video { width: 100%; }

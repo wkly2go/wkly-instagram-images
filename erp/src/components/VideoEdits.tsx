@@ -3,7 +3,7 @@
 // ① 드라이브 촬영 폴더와 틀을 골라 요청 (영상은 올리지 않음) ② 항상 켜 둔 맥이 편집 ③ 완성본은 드라이브 '편집본' 폴더 + 여기서 미리보기 · 내려받기
 // 2026-12-23 대표 '릴스 퀄리티가 너무 낮아' → 대사 · AI 목소리 · 기존 인스타 릴스 모양 제목 (tools/video-worker/reel)
 // 2026-12-23 대표 '시작멘트 · 브랜드 소개 · 공간소개 · 마지막멘트' → 순서를 고정하고, 만들기 전에 멘트를 보고 고친다 (끌 수 있음)
-// 2026-12-25 대표 '여백을 만들지 마 다른 컨템츠 넣어' → 넓으면 두 칸: 왼쪽 요청 기록 · 요청, 오른쪽 고른 영상(커버 · 재생) · 최근 배포 조회 · 채널 연결. 좁으면 예전처럼 줄을 펼침
+// 2026-12-25 대표 '여백을 만들지 마 다른 컨템츠 넣어' · '완성한 자료는 오른쪽에 배치해' → 넓으면 두 칸: 왼쪽 만드는 중 · 요청 · 채널 연결, 오른쪽 완성한 영상(커버 · 재생 · 배포하기 · 목록) · 최근 배포 조회. 좁으면 만드는 중 · 완성한 영상 · 요청 순서로 쌓고 줄을 펼침
 // 2026-12-24 대표 '2안만 사용해' → 질문으로 여는 59초 릴스(form 'two')로만 만들고, 커버는 여러 장 가운데 고른다 (studio/CoverPicker.tsx). 예전 '왓츠 아이템' 요청은 그대로 열리고 고칠 수 있음
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Clapperboard, Download, RefreshCw, RotateCcw, Send, SquarePen, Trash2, X } from 'lucide-react'
@@ -42,7 +42,8 @@ export function VideoEdits({ reviews }: { reviews: Review[] }) {
   const [used, setUsed] = useState<ReelTemplate | null>(null)
   const [find, setFind] = useState('')
   const [busy, setBusy] = useState(false)
-  const [open, setOpen] = useState<string | null>(null)
+  // 펼친 줄(만드는 중 · 좁은 화면의 완성본)과 오른쪽 위에 보일 완성본은 따로
+  const [open, setOpen] = useState<string | null>(null), [pick, setPick] = useState<string | null>(null)
   const { ref: room, wide } = useWide<HTMLDivElement>(WIDE)
 
   // 대기 · 편집 중인 요청이 있으면 화면이 보일 때 20초마다 다시 읽음
@@ -86,102 +87,102 @@ export function VideoEdits({ reviews }: { reviews: Review[] }) {
     try { await api.removeVideo(job.id); toast('드랍했습니다. 일주일 뒤 삭제됩니다.'); bump() } catch (e) { toast(e instanceof Error ? e.message : '드랍하지 못했습니다.') }
   }
 
-  const list = all ? jobs.data : jobs.data.slice(0, wide ? FEW_WIDE : FEW), few = wide ? FEW_WIDE : FEW
-  // 고르지 않았으면 볼 수 있는 가장 최근 완성본이 오른쪽에 보인다
-  const picked = wide ? jobs.data.find(j => j.id === open) ?? jobs.data.find(j => j.status === '완료' && j.preview_path) ?? jobs.data[0] ?? null : null
+  const doing = jobs.data.filter(j => j.status !== '완료'), made = jobs.data.filter(j => j.status === '완료')
+  const few = wide ? FEW_WIDE : FEW, list = all ? made : made.slice(0, few)
+  // 고르지 않았으면 볼 수 있는 가장 최근 완성본이 오른쪽 위에 보인다
+  const picked = wide ? made.find(j => j.id === pick) ?? made.find(j => j.preview_path) ?? made[0] ?? null : null
   const rowOf = (job: VideoEditJob) => ({ job, release: releaseOf(job, reviews), reviewer: !!roles.data && isReviewer(me, roles.data), mine: job.created_by === me.id || me.role === 'admin', onAgain: () => again(job),
     onCancel: async () => { try { await api.videoCancel(job.id); toast('요청을 취소했습니다.'); bump() } catch (e) { toast(e instanceof Error ? e.message : '취소하지 못했습니다.') } } })
 
+  const row = (job: VideoEditJob, aside: boolean) => <JobRow key={job.id} {...rowOf(job)} open={aside ? picked?.id === job.id : open === job.id} aside={aside} onToggle={() => (aside ? setPick(job.id) : setOpen(open === job.id ? null : job.id))}
+    onRemove={canRemoveVideo(me, job) && !reviews.some(r => r.reel_job_id === job.id) ? () => void remove(job) : undefined} />
+  const making = (
+    <section className="card ve-card">
+      <SectionHead title="만드는 중" count={doing.length || undefined} />
+      {doing.length ? <ul className="ve-jobs">{doing.map(j => row(j, false))}</ul> : <p className="ve-empty">지금 만드는 영상이 없습니다. 끝난 영상은 완성한 영상에 모입니다.</p>}
+    </section>
+  )
+  // 완성본과 '배포하기'가 바로 보이게: 넓으면 오른쪽 맨 위, 좁으면 요청 칸보다 위 (2026-12-24 대표 '배포하기가 없어')
+  const finished = (
+    <section className="card ve-card" aria-label="완성한 영상">
+      <SectionHead title="완성한 영상" count={made.length || undefined} />
+      {picked && <><h3 className="ve-now">{picked.title}</h3><JobBody key={picked.id} {...rowOf(picked)} aside /></>}
+      {made.length ? <ul className="ve-jobs">{list.map(j => row(j, wide))}</ul> : <p className="ve-empty">아직 완성한 영상이 없습니다.</p>}
+      {made.length > few && <Button kind="outline" size="sm" onClick={() => setAll(!all)}>{all ? '최근 것만 보기' : `전체 ${made.length}개 보기`}</Button>}
+    </section>
+  )
+  const request = (
+    <section ref={asking} className="card ve-card">
+      <SectionHead title="영상 편집 요청" right={<Button kind="outline" size="sm" onClick={bump}><RefreshCw size={13} /> 새로고침</Button>} />
+      <p className={`ve-worker ${worker}`} role="status">
+        {worker === 'on' ? '작업 처리기(맥)가 켜져 있습니다. 요청하면 몇 분 안에 편집을 시작합니다.'
+          : worker === 'off' ? `작업 처리기(맥)가 꺼져 있습니다 (마지막 확인 ${seen.data ? dateTimeLabel(seen.data) : '–'}). 요청은 쌓였다가 켜지면 처리됩니다.`
+          : '작업 처리기(맥)가 아직 연결되지 않았습니다. 요청은 쌓였다가 연결되면 처리됩니다.'}
+      </p>
+      {form.parent_id && <p className="ve-note">완성본을 고쳐 다시 만듭니다. 아래 '지시'에 고칠 곳을 적어 주세요. <button type="button" className="ve-link" onClick={() => setForm({ ...form, parent_id: null })}>새 요청으로 바꾸기</button></p>}
+
+      <label className="ve-field"><span>제목</span>
+        <input value={form.title} maxLength={120} placeholder="예: 성수 ○○ 팝업 둘러보기" onChange={e => setForm({ ...form, title: e.target.value })} />
+      </label>
+
+      <div className="ve-field"><span>촬영 폴더 (구글 드라이브)</span>
+        {form.source_folder ? <>
+          <div className="ve-picked">
+            <div><b>{folderLabel(form.source_folder).name}</b><small>{folderLabel(form.source_folder).parent}</small></div>
+            <Button kind="outline" size="sm" onClick={() => setForm({ ...form, source_folder: '' })}><X size={13} /> 다시 고르기</Button>
+          </div>
+          {folderMismatch(form.title, form.source_folder) && <p className="ve-note" role="status">제목과 폴더 이름이 다릅니다. 이 폴더가 맞는지 한 번 더 확인해 주세요.</p>}
+        </> : <>
+          <input value={find} placeholder="폴더 이름으로 찾기 (예: 성수, 4주차)" onChange={e => setFind(e.target.value)} />
+          {folders.data.length === 0
+            ? <p className="ve-empty">아직 폴더 목록이 없습니다. 작업 처리기가 드라이브의 촬영본 폴더를 읽으면 여기에 나옵니다.</p>
+            : <ul className="ve-folders">
+              {shown.map(f => { const l = folderLabel(f.path); return (
+                <li key={f.path}><button type="button" onClick={() => setForm({ ...form, source_folder: f.path, title: form.title || l.name.replace(/ \/ .*$/, '') })}>
+                  <b>{l.name}</b><small>{l.parent}</small><em>영상 {f.files}개{f.bytes ? ` · ${gb(f.bytes)}` : ''}</em>
+                </button></li>) })}
+              {shown.length === 0 && <li className="ve-empty">맞는 폴더가 없습니다.</li>}
+            </ul>}
+        </>}
+      </div>
+
+      <div className="ve-field"><span>템플릿</span>
+        <div className="ve-tpl" role="radiogroup" aria-label="릴스 템플릿">
+          {VIDEO_TEMPLATES.map(t => <button key={t.key} type="button" role="radio" aria-checked={!used && form.template === t.key} onClick={() => { setForm(withReel(form, { ...reelBody(form), template: t.key, instructions: '' }, used?.body)); setUsed(null) }}><b>{t.label}</b><small>{t.help}</small></button>)}
+          {templates.data.map(t => <button key={t.id} type="button" role="radio" aria-checked={used?.id === t.id} onClick={() => { setForm(withReel(form, t.body, used?.body)); setUsed(t) }}><b>{t.name}</b><small>저장한 템플릿 · {VIDEO_TEMPLATES.find(v => v.key === t.body.template)!.label} · {secondsLabel(t.body.target_seconds)}{t.body.instructions ? ' · 지시 포함' : ''}</small></button>)}
+        </div>
+        {templates.error && <small className="ve-help">저장한 템플릿을 불러오지 못했습니다. {templates.error}</small>}
+        {used && canRemoveTemplate(me, used) && <button type="button" className="ve-link ve-tpl-del" onClick={() => void dropTemplate(used)}>'{used.name}' 템플릿 지우기</button>}
+      </div>
+
+      <div className="ve-field"><span>길이</span>
+        <div className="ve-chips" role="radiogroup" aria-label="목표 길이">
+          {VIDEO_SECONDS.map(s => <button key={s} type="button" role="radio" aria-checked={form.target_seconds === s} className={`chip${form.target_seconds === s ? ' active' : ''}`} onClick={() => setForm({ ...form, target_seconds: s })}>{secondsLabel(s)}</button>)}
+        </div>
+      </div>
+
+      <label className="ve-field"><span>브랜드 · 기간 · 장소, 그 밖의 지시 (아는 만큼)</span>
+        <textarea rows={3} maxLength={2000} value={form.instructions} placeholder="예: 하이브 공식 응원봉 팝업. 12월 27일까지, 용산, 12:00 – 20:00. 굿즈 장면을 길게." onChange={e => setForm({ ...form, instructions: e.target.value })} />
+      </label>
+
+      <label className="ve-check"><input type="checkbox" checked={form.review_script} onChange={e => setForm({ ...form, review_script: e.target.checked })} /> 만들기 전에 멘트를 먼저 보고 고치기</label>
+      <div><SaveTemplate kind="reel" series={null} label="이 설정을 템플릿으로 저장" hint="구성, 길이, 지시, 멘트 먼저 보기를 저장합니다. 제목과 촬영 폴더는 담지 않습니다. 기간이나 장소처럼 이번에만 쓰는 내용은 지시에서 빼고 저장해 주세요." make={name => ({ kind: 'reel', series: null, name, body: reelBody(form) })} /></div>
+
+      <div className="ve-actions">
+        <Button kind="blue" disabled={busy || !!problem} onClick={() => void submit()}><Clapperboard size={14} /> {busy ? '요청 중…' : '편집 요청'}</Button>
+        <small className="ve-help">궁금한 질문으로 시작해 브랜드 이야기와 아이템을 풀어 주는 59초 이내 릴스와 커버 여러 장을 만듭니다. 팝업 소식은 기사를 찾아 확인된 것만 쓰고 출처를 화면에 적습니다. 공간 이름과 소개는 홈페이지에 공개된 협력업체일 때만 넣고, 그 밖에는 동네와 주소만 씁니다. 원본은 고치지 않고 '편집본' 폴더에 새 파일로 저장합니다.</small>
+      </div>
+    </section>
+  )
+  const results = <RecentResults kind="reel" reviews={reviews} />, channels = me.role === 'admin' && <ChannelSetup />
   return (
     <div className={`ve${wide ? ' two' : ''}`} ref={room}>
-      <div className="ve-col">
-      {/* 완성본과 '배포하기'가 바로 보이게 요청 칸보다 위에 (2026-12-24 대표 '배포하기가 없어') */}
-      <section className="card ve-card">
-        <SectionHead title={`요청 기록${jobs.data.length ? ` ${jobs.data.length}` : ''}`} />
-        {jobs.data.length === 0 ? <p className="ve-empty">아직 요청이 없습니다.</p> : (
-          <ul className="ve-jobs">
-            {list.map(job => <JobRow key={job.id} {...rowOf(job)} open={wide ? picked?.id === job.id : open === job.id} aside={wide} onToggle={() => setOpen(!wide && open === job.id ? null : job.id)}
-              onRemove={canRemoveVideo(me, job) && !reviews.some(r => r.reel_job_id === job.id) ? () => void remove(job) : undefined} />)}
-          </ul>
-        )}
-        {jobs.data.length > few && <Button kind="outline" size="sm" onClick={() => setAll(!all)}>{all ? '최근 것만 보기' : `전체 ${jobs.data.length}개 보기`}</Button>}
-      </section>
-
-      <section ref={asking} className="card ve-card">
-        <SectionHead title="영상 편집 요청" right={<Button kind="outline" size="sm" onClick={bump}><RefreshCw size={13} /> 새로고침</Button>} />
-        <p className={`ve-worker ${worker}`} role="status">
-          {worker === 'on' ? '작업 처리기(맥)가 켜져 있습니다. 요청하면 몇 분 안에 편집을 시작합니다.'
-            : worker === 'off' ? `작업 처리기(맥)가 꺼져 있습니다 (마지막 확인 ${seen.data ? dateTimeLabel(seen.data) : '–'}). 요청은 쌓였다가 켜지면 처리됩니다.`
-            : '작업 처리기(맥)가 아직 연결되지 않았습니다. 요청은 쌓였다가 연결되면 처리됩니다.'}
-        </p>
-        {form.parent_id && <p className="ve-note">완성본을 고쳐 다시 만듭니다. 아래 '지시'에 고칠 곳을 적어 주세요. <button type="button" className="ve-link" onClick={() => setForm({ ...form, parent_id: null })}>새 요청으로 바꾸기</button></p>}
-
-        <label className="ve-field"><span>제목</span>
-          <input value={form.title} maxLength={120} placeholder="예: 성수 ○○ 팝업 둘러보기" onChange={e => setForm({ ...form, title: e.target.value })} />
-        </label>
-
-        <div className="ve-field"><span>촬영 폴더 (구글 드라이브)</span>
-          {form.source_folder ? <>
-            <div className="ve-picked">
-              <div><b>{folderLabel(form.source_folder).name}</b><small>{folderLabel(form.source_folder).parent}</small></div>
-              <Button kind="outline" size="sm" onClick={() => setForm({ ...form, source_folder: '' })}><X size={13} /> 다시 고르기</Button>
-            </div>
-            {folderMismatch(form.title, form.source_folder) && <p className="ve-note" role="status">제목과 폴더 이름이 다릅니다. 이 폴더가 맞는지 한 번 더 확인해 주세요.</p>}
-          </> : <>
-            <input value={find} placeholder="폴더 이름으로 찾기 (예: 성수, 4주차)" onChange={e => setFind(e.target.value)} />
-            {folders.data.length === 0
-              ? <p className="ve-empty">아직 폴더 목록이 없습니다. 작업 처리기가 드라이브의 촬영본 폴더를 읽으면 여기에 나옵니다.</p>
-              : <ul className="ve-folders">
-                {shown.map(f => { const l = folderLabel(f.path); return (
-                  <li key={f.path}><button type="button" onClick={() => setForm({ ...form, source_folder: f.path, title: form.title || l.name.replace(/ \/ .*$/, '') })}>
-                    <b>{l.name}</b><small>{l.parent}</small><em>영상 {f.files}개{f.bytes ? ` · ${gb(f.bytes)}` : ''}</em>
-                  </button></li>) })}
-                {shown.length === 0 && <li className="ve-empty">맞는 폴더가 없습니다.</li>}
-              </ul>}
-          </>}
-        </div>
-
-        <div className="ve-field"><span>템플릿</span>
-          <div className="ve-tpl" role="radiogroup" aria-label="릴스 템플릿">
-            {VIDEO_TEMPLATES.map(t => <button key={t.key} type="button" role="radio" aria-checked={!used && form.template === t.key} onClick={() => { setForm(withReel(form, { ...reelBody(form), template: t.key, instructions: '' }, used?.body)); setUsed(null) }}><b>{t.label}</b><small>{t.help}</small></button>)}
-            {templates.data.map(t => <button key={t.id} type="button" role="radio" aria-checked={used?.id === t.id} onClick={() => { setForm(withReel(form, t.body, used?.body)); setUsed(t) }}><b>{t.name}</b><small>저장한 템플릿 · {VIDEO_TEMPLATES.find(v => v.key === t.body.template)!.label} · {secondsLabel(t.body.target_seconds)}{t.body.instructions ? ' · 지시 포함' : ''}</small></button>)}
-          </div>
-          {templates.error && <small className="ve-help">저장한 템플릿을 불러오지 못했습니다. {templates.error}</small>}
-          {used && canRemoveTemplate(me, used) && <button type="button" className="ve-link ve-tpl-del" onClick={() => void dropTemplate(used)}>'{used.name}' 템플릿 지우기</button>}
-        </div>
-
-        <div className="ve-field"><span>길이</span>
-          <div className="ve-chips" role="radiogroup" aria-label="목표 길이">
-            {VIDEO_SECONDS.map(s => <button key={s} type="button" role="radio" aria-checked={form.target_seconds === s} className={`chip${form.target_seconds === s ? ' active' : ''}`} onClick={() => setForm({ ...form, target_seconds: s })}>{secondsLabel(s)}</button>)}
-          </div>
-        </div>
-
-        <label className="ve-field"><span>브랜드 · 기간 · 장소, 그 밖의 지시 (아는 만큼)</span>
-          <textarea rows={3} maxLength={2000} value={form.instructions} placeholder="예: 하이브 공식 응원봉 팝업. 12월 27일까지, 용산, 12:00 – 20:00. 굿즈 장면을 길게." onChange={e => setForm({ ...form, instructions: e.target.value })} />
-        </label>
-
-        <label className="ve-check"><input type="checkbox" checked={form.review_script} onChange={e => setForm({ ...form, review_script: e.target.checked })} /> 만들기 전에 멘트를 먼저 보고 고치기</label>
-        <div><SaveTemplate kind="reel" series={null} label="이 설정을 템플릿으로 저장" hint="구성, 길이, 지시, 멘트 먼저 보기를 저장합니다. 제목과 촬영 폴더는 담지 않습니다. 기간이나 장소처럼 이번에만 쓰는 내용은 지시에서 빼고 저장해 주세요." make={name => ({ kind: 'reel', series: null, name, body: reelBody(form) })} /></div>
-
-        <div className="ve-actions">
-          <Button kind="blue" disabled={busy || !!problem} onClick={() => void submit()}><Clapperboard size={14} /> {busy ? '요청 중…' : '편집 요청'}</Button>
-          <small className="ve-help">궁금한 질문으로 시작해 브랜드 이야기와 아이템을 풀어 주는 59초 이내 릴스와 커버 여러 장을 만듭니다. 팝업 소식은 기사를 찾아 확인된 것만 쓰고 출처를 화면에 적습니다. 공간 이름과 소개는 홈페이지에 공개된 협력업체일 때만 넣고, 그 밖에는 동네와 주소만 씁니다. 원본은 고치지 않고 '편집본' 폴더에 새 파일로 저장합니다.</small>
-        </div>
-      </section>
-      </div>
-      <div className="ve-col">
-        {picked && <section className="card ve-card" aria-label="고른 영상">
-          <SectionHead title={picked.title} />
-          <JobBody key={picked.id} {...rowOf(picked)} aside />
-        </section>}
-        <RecentResults kind="reel" reviews={reviews} />
-        {me.role === 'admin' && <ChannelSetup />}
-      </div>
+      {wide ? <><div className="ve-col">{making}{request}{channels}</div><div className="ve-col">{finished}{results}</div></> : <>{making}{finished}{request}{results}{channels}</>}
     </div>
   )
 }
 
-/** 처음에 보이는 요청 기록 수 · 두 칸으로 나누는 폭 */
+/** 처음에 보이는 완성본 수 · 두 칸으로 나누는 폭 */
 const FEW = 5, FEW_WIDE = 7, WIDE = 900
 
 interface RowProps { job: VideoEditJob; release: ReturnType<typeof releaseOf>; reviewer: boolean; mine: boolean; onAgain: () => void; onCancel: () => void }
@@ -212,14 +213,14 @@ function JobRow({ open, aside, onToggle, onRemove, ...row }: RowProps & { open: 
         <span className={`ve-status${done ? ' out' : ''}`}>{done ? statusLabel(done) : job.status}</span>
         <b>{job.title}</b>
         <small>{template}{job.plan?.hook ? ' · 첫 3초 규칙' : ''} · {job.duration_seconds ? `${job.duration_seconds}초` : `목표 ${secondsLabel(job.target_seconds)}`} · {dateTimeLabel(job.created_at)}{job.status === '완료' && release?.other && ' · 다른 버전 배포완료'}</small>
-      </button>{readyNow(job, release) && <SendButton job={job} release={release} reviewer={reviewer} kind="outline" />}{onRemove && <button type="button" className="ve-del" aria-label={`${job.title} 드랍`} title="드랍" onClick={onRemove}><Trash2 size={16} /></button>}</div>
-      {done && <PostedLinks item={done} onMore={() => navigate(`/review?id=${done.id}`)} />}
+      </button>{readyNow(job, release) && !(aside && open) && <SendButton job={job} release={release} reviewer={reviewer} kind="outline" />}{onRemove && <button type="button" className="ve-del" aria-label={`${job.title} 드랍`} title="드랍" onClick={onRemove}><Trash2 size={16} /></button>}</div>
+      {done && !(aside && open) && <PostedLinks item={done} onMore={() => navigate(`/review?id=${done.id}`)} />}
       {open && !aside && <JobBody {...row} aside={false} />}
     </li>
   )
 }
 
-/** 고른 요청의 내용: 좁으면 그 줄 아래, 넓으면 오른쪽 칸(aside) */
+/** 요청의 내용: 영상과 할 일이 먼저, 긴 지시와 기록은 접어 둠. 줄 아래에 펼치거나, 넓으면 고른 완성본을 오른쪽 위(aside)에 */
 function JobBody({ job, release, reviewer, mine, onAgain, onCancel, aside }: RowProps & { aside: boolean }) {
   const { api, bump, toast } = useApp()
   const { navigate } = useRouter()
@@ -252,32 +253,38 @@ function JobBody({ job, release, reviewer, mine, onAgain, onCancel, aside }: Row
   const l = folderLabel(job.source_folder)
   return (
     <div className="ve-job-body">
-        <p className="ve-meta">촬영 폴더: {l.parent ? `${l.parent} › ` : ''}{l.name}</p>
-        {job.instructions && <p className="ve-meta">지시: {job.instructions}</p>}
         {job.status === '실패' && <div role="alert"><p className="ve-error">{failHelp(job.error).why}</p><p className="ve-meta">{failHelp(job.error).todo}</p></div>}
         {job.status === '편집 중' && <p className="ve-meta">맥이 편집하고 있습니다. 원본을 내려받고 목소리를 녹음하느라 십여 분 걸립니다.</p>}
         {job.status === '멘트 확인' && job.plan && <Script key={`${job.id}-${job.rev ?? 0}`} job={job} plan={job.plan} />}
         {job.status === '완료' && <>
-          <div className="ve-show">
+          {(coverUrl || url) && <div className="ve-show">
             {coverUrl && <img className="ve-video" src={coverUrl} alt={`${job.title} 표지`} />}
             {url && <video className="ve-video" src={url} controls playsInline preload="metadata" aria-label={`${job.title} 영상`} />}
-          </div>
+          </div>}
           {!url && <p className="ve-meta">{!job.preview_path ? '미리보기는 없습니다. 드라이브에서 열어 주세요.' : lost ? '미리보기를 열지 못했습니다. 만든 지 2주가 지났으면 드라이브에서 열어 주세요.' : '미리보기를 여는 중…'}</p>}
-          {job.result_path && <p className="ve-meta">완성본 (드라이브): {job.result_path}{coverPath ? ' · 표지는 같은 폴더의 _표지.png' : ''}</p>}
-          {job.plan?.segments && <p className="ve-meta">{videoMadeLine(job.plan)}{job.plan.note ? ` · ${job.plan.note}` : ''}</p>}
-          {job.plan?.blocks?.some(b => b.say) && <ol className="ve-says">{job.plan.blocks.map((b, i) => <li key={i}><b>{roleLabel(job.plan!.blocks!, i, job.plan!.form === 'two')}</b>{b.say}</li>)}</ol>}
-          {job.plan && <Sources plan={job.plan} />}
-          {job.plan?.voice_note && <p className="ve-meta">{job.plan.voice_note}</p>}
           {!!job.plan?.unread?.length && <p className="ve-error">드라이브에서 내려받지 못해 빠진 영상 {job.plan.unread.length}개: {job.plan.unread.join(', ')}</p>}
         </>}
         <div className="ve-actions">
-          {done && <Button kind="outline" size="sm" onClick={() => navigate(`/review?id=${done.id}`)}><Send size={13} /> 배포 기록 보기</Button>}
           {(aside || !readyNow(job, release)) && <SendButton job={job} release={release} reviewer={reviewer} kind={release ? 'outline' : 'primary'} />}
+          {done && <Button kind="outline" size="sm" onClick={() => navigate(`/review?id=${done.id}`)}><Send size={13} /> 배포 기록 보기</Button>}
           {screen && <Button kind="outline" size="sm" disabled={opening} onClick={() => void onScreen()}><SquarePen size={13} /> 화면에서 고치기</Button>}
           {job.status === '완료' && url && <a className="btn btn-outline btn-sm" href={url} download={`${job.title}.mp4`}><Download size={13} /> 미리보기 내려받기</a>}
           {(job.status === '완료' || job.status === '실패' || job.status === '취소') && <Button kind="outline" size="sm" onClick={onAgain}><RotateCcw size={13} /> {job.status === '완료' ? '고쳐서 다시 요청' : '다시 요청'}</Button>}
           {(job.status === '대기' || job.status === '멘트 확인') && mine && <Button kind="outline" size="sm" onClick={onCancel}><X size={13} /> 요청 취소</Button>}
         </div>
+        {aside && done && <PostedLinks item={done} onMore={() => navigate(`/review?id=${done.id}`)} />}
+        <details className="ve-more">
+          <summary>{job.status === '완료' ? '지시와 멘트, 저장한 곳 보기' : '요청한 내용 보기'}</summary>
+          <p className="ve-meta">촬영 폴더: {l.parent ? `${l.parent} › ` : ''}{l.name}</p>
+          {job.status === '완료' && <>
+            {job.result_path && <p className="ve-meta">완성본 (드라이브): {job.result_path}{coverPath ? ' · 표지는 같은 폴더의 _표지.png' : ''}</p>}
+            {job.plan?.segments && <p className="ve-meta">{videoMadeLine(job.plan)}{job.plan.note ? ` · ${job.plan.note}` : ''}</p>}
+            {job.plan?.blocks?.some(b => b.say) && <ol className="ve-says">{job.plan.blocks.map((b, i) => <li key={i}><b>{roleLabel(job.plan!.blocks!, i, job.plan!.form === 'two')}</b>{b.say}</li>)}</ol>}
+            {job.plan && <Sources plan={job.plan} />}
+            {job.plan?.voice_note && <p className="ve-meta">{job.plan.voice_note}</p>}
+          </>}
+          {job.instructions && <p className="ve-meta">지시: {job.instructions}</p>}
+        </details>
     </div>
   )
 }
