@@ -31,11 +31,13 @@ export interface ReelBlock {
   /** 다시 녹음한 횟수 */ take?: number; /** 컷 길이를 적은 초 그대로 */ hold?: boolean; /** 이 장면의 효과음 끄기 */ quiet?: boolean
   point?: { shot: number; x: number; y: number; hand?: boolean }; nopoint?: boolean
   /** 이름표 옆 짧은 설명 · 자막 아래 출처 · 움직이는 그림 (form 'two') */ about?: string; source?: string; card?: ReelCard
+  /** 이 장면의 위쪽 제목 두 줄 (form 'two' · 없으면 title · place) */ top?: [string, string]
   put?: { note?: Spot; sub?: Spot }; texts?: ReelText[]
   /** 앞서 녹음한 멘트의 길이와 낱말마다의 때 */ heard?: { say: string; take: number; at: number; seconds: number; words: number[] }
 }
 export interface ReelPlan extends Omit<VideoPlan, 'blocks' | 'cover'> {
   /** 'two': 질문으로 여는 릴스 (title 첫 줄 · place 둘째 줄). 없으면 예전 '왓츠 아이템' */ form?: 'two'
+  /** 위쪽 제목의 바탕: 'light' 흰 · 노란 바탕에 검은 글씨. 없으면 예전 검정 바탕 */ bar?: 'light'
   title: string; place: string; blocks: ReelBlock[]; look?: ReelLook; outro?: boolean; clips: string[]
   cover: { name: string; tags: string[]; lines: string[]; photo: CoverPhoto; /** 커버 모양 (form 'two' · reelCovers.ts) */ style?: CoverStyle; /** 네 칸 커버의 나머지 사진 */ more?: CoverPhoto[]; path?: string | null }
   /** 고를 수 있는 커버들 (모양마다 문구가 다름). cover 가 지금 고른 것 */ covers?: ReelCover[]
@@ -176,6 +178,14 @@ export function openPlan(p: VideoPlan | null): ReelPlan | null {
   return { ...plan, title: plan.title ?? '', place: plan.place ?? '', cover: { ...plan.cover, tags: plan.cover.tags ?? [], lines: plan.cover.lines ?? [], photo: plan.cover.photo ?? plan.blocks[0].shots[0] }, blocks: plan.blocks.map(b => (b.point ? { ...b, point: { ...b.point, hand: true } } : b)) }
 }
 export const setBlock = (p: ReelPlan, n: number, part: Partial<ReelBlock>): ReelPlan => ({ ...p, blocks: p.blocks.map((b, i) => (i === n ? { ...b, ...part } : b)) })
+/** 위쪽 제목 고치기: 첫 장면은 지시서의 제목, 나머지는 그 장면만. 두 줄을 다 지우면 첫 제목으로 돌아간다 */
+export function setTop(p: ReelPlan, n: number, row: 0 | 1, v: string): ReelPlan {
+  const b = p.blocks[n]
+  if (b.role === 'open') return { ...p, [row ? 'place' : 'title']: v }
+  const top: [string, string] = [...(b.top ?? [p.title, p.place])]
+  top[row] = v
+  return setBlock(p, n, { top: top.some(s => s.trim()) ? top : undefined })
+}
 export const setSay = (p: ReelPlan, n: number, say: string) => setBlock(p, n, { say, read: '' })
 /** 컷이 촬영본의 start 초에서 시작해 보이게. 아이템 장면은 앞뒤로 조금 넓혀 쓰므로 그만큼 맞춘다 */
 export function trimShot(p: ReelPlan, n: number, shot: number, start: number): ReelPlan {

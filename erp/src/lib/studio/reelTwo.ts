@@ -1,13 +1,17 @@
 // 질문으로 여는 릴스(지시서 form 'two' · 2026-12-24 대표 '2안만 사용해')의 시간표와 화면 그림
 //  - tools/video-worker/reel/two.py 와 같은 계산 · 같은 자리 — 한쪽을 고치면 함께 고칠 것 (tests/reel-edit.test.ts 가 시간표를 견줌)
 //  - 종이 결 · 찢은 가장자리 · 빙글 도는 넘김 · 로고가 깨졌다 맞춰지는 것은 완성본에서만
-import { cutsOf, FPS, H, held, clip, round, split, W, chunks, wordTimes, type BlockTime, type CutTime, type ItemId, type Line, type ReelCard, type ReelPlan, type ReelStep, type Spot, type Timing } from './reelEdit.ts'
+import { cutsOf, FPS, H, held, clip, round, split, W, chunks, wordTimes, type BlockTime, type CutTime, type ItemId, type Line, type ReelBlock, type ReelCard, type ReelPlan, type ReelStep, type Spot, type Timing } from './reelEdit.ts'
 import art from '../../../tools/video-worker/reel/icons.json' with { type: 'json' }
 
 export const ICONS = art as unknown as Record<string, { name: string; art: unknown[][] }>
 const LEAD = 4, REST = 3, LOGO = 40, TAIL = 10, END = 30, MID = 800, TITLE_Y = 400
 const NOTE = '*이해를 돕기 위한 그래픽입니다'
 export const MARK2 = { x: 465, y: 176, w: 150 }, NAME = { x: 540, y: 1022 }, SUB2 = { x: 540, y: 1192 }
+/** 위쪽 제목 두 줄의 [글자, 바탕] (two.py BARS). bar 가 없는 예전 릴스는 검정 바탕 그대로 (2026-12-25 대표 '검정바탕말고') */
+const LIGHT = [['#000', '#fff'], ['#000', '#ff0']] as const, DARK = [['#fff', '#000'], ['#ff0', '#000']] as const
+/** 그 장면의 위쪽 제목 두 줄: 따로 적은 것이 없으면 첫 제목 */
+export const topOf = (p: ReelPlan, b: ReelBlock): [string, string] => b.top ?? [p.title, p.place]
 export const isTwo = (p: { form?: string }) => p.form === 'two'
 
 // ── 시간표 (two.py timeline · cues)
@@ -238,7 +242,8 @@ export function dressTwo(x: Ctx, plan: ReelPlan, t: Timing, n: number, f: number
     const w = MARK2.w * (logo.k || 1), lx = logo.x ?? MARK2.x, ly = logo.y ?? MARK2.y
     x.fillStyle = WHITE; mark(lx, ly, w); items.push({ id: 'logo', name: '로고', x: lx, y: ly, w, h: w * 101.03 / 320 })
   }
-  for (const [s, ink, y] of [[plan.title, WHITE, TITLE_Y - 63], [plan.place, YELLOW, TITLE_Y + 63]] as const) if (s.trim()) at(x, 540, y, 1, 0, 1, () => plate(x, s, han(fitted(x, s, 98, 940, han)), ink, BLACK, 20, 12, 10))
+  const top = topOf(plan, b), bar = plan.bar === 'light' ? LIGHT : DARK, pop = b.top ? 0.85 + 0.15 * back(sec(time.start) / 0.25) : 1
+  for (const [s, ink, paper, y] of [[top[0], ...bar[0], TITLE_Y - 63 * pop], [top[1], ...bar[1], TITLE_Y + 63 * pop]] as const) if (s.trim()) at(x, 540, y, pop, 0, 1, () => plate(x, s, han(fitted(x, s, 98, 940, han)), ink, paper, 20, 12, 10))
   if (time.note && time.note.at <= f && f < time.note.end) {
     const spot: Spot = b.put?.note ?? look.note ?? {}, about = b.about ?? '', k = spot.k || 1
     let s = 1
