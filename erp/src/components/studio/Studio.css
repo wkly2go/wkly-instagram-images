@@ -166,7 +166,7 @@
   .st-pick-two { grid-template-columns: minmax(0, 1fr); }
   .st-pick-view > header { flex-wrap: wrap; }
   .st-pick-view > header input { width: 100%; margin-left: 0; }
-  .st-pick-show { position: static; order: -1; }
+  .st-pick-show { position: static; order: -1; scroll-margin-top: 60px; }
   .st-tpages { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
   .st-tpages .rv-sub { display: none; }
   .st-edit { grid-template-columns: minmax(0, 1fr); }

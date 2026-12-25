@@ -3,6 +3,7 @@
 .ovd-head h1 { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: var(--fs-title); }
 .ovd-scope { display: flex; flex-wrap: wrap; gap: 6px; }
 .ovd-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 0; border-top: 2px solid var(--ink-strong); border-bottom: 1px solid var(--fx-stroke); position: sticky; top: 0; z-index: 2; background: var(--nm-face, var(--bg)); }
+@media (min-width: 641px) and (max-width: 1000px) { .ovd-bar { top: 57px; } }
 .ovd-all { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .ovd-n { white-space: nowrap; color: var(--tx-sub); }
 .ovd-date { display: inline-flex; align-items: center; gap: 4px; }

@@ -93,7 +93,7 @@ export function Research({ tabs }: { tabs: ReactNode }) {
   const bodySearch = useResearchBodyMatches(q)
   const [editing, setEditing] = useState<ResearchItem | 'new' | 'report' | null>(null)
   const kind = query.get('kind')
-  const go = (patch: Record<string, string | null>) => navigate(withQuery(path, query, patch), { replace: true })
+  const go = (patch: Record<string, string | null>) => navigate(withQuery(path, query, patch), { replace: !(patch.id && !query.get('id')) })
   const { data, loading } = useAsync(
     async () => {
       const [items, projects, rooms, clients] = await Promise.all([api.listResearch(), api.listProjects(), api.listRooms(), api.listClients()])

@@ -3,7 +3,7 @@
 //  넓은 창에서는 세 칸이 창 높이에 맞아 스크롤 없이 한 화면(대표 '한화면에서 모두 볼 수 있게 만들어' · lib/useOneScreen), 좁으면 위아래로.
 //  대표 '정말 중요한곳에 많은정보와 공간을 배당하고 여백은 최재한 줄여': 승인 칸은 한 줄, 자리는 숫자에 쓴다.
 //  어디에서 올렸든(제작실 · 개발실 · 앱) 한 줄에 한 콘텐츠, 매체마다 조회와 링크. 매체끼리 조회를 더하지 않고, 못 잰 값은 '확인 안 됨'(올린 지 얼마 안 됐으면 '집계 전').
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, ExternalLink, Megaphone } from 'lucide-react'
 import { friendlyError } from '../lib/api'
 import { useApp, useAsync } from '../lib/app'
@@ -130,8 +130,11 @@ function GroupHead({ cat, rows }: { cat: PostCat; rows: BoardRow[] }) {
 }
 
 function Row({ row, title, open, onOpen }: { row: BoardRow; title: string; open: boolean; onOpen: () => void }) {
+  // 맨 아래 줄을 열면 펼친 내용이 칸 밖에 숨던 것 → 보이는 데까지 옮김
+  const box = useRef<HTMLDivElement>(null), was = useRef(open)
+  useEffect(() => { if (open && !was.current) box.current?.scrollIntoView({ block: 'nearest' }); was.current = open }, [open])
   return (
-    <div className={`pb-item${open ? ' on' : ''}`} role="rowgroup">
+    <div ref={box} className={`pb-item${open ? ' on' : ''}`} role="rowgroup">
       <div className="pb-row" role="row">
         <span role="cell"><button type="button" className="pb-title" aria-expanded={open} onClick={onOpen}><ChevronDown size={16} aria-hidden="true" /><span><b>{title}</b><span className="pb-sub">{row.at && <span>{shortDate(toDateKey(row.at))}<span className="tm"> {timeLabel(row.at)}</span></span>} {row.at && <span>{sinceLabel(row.at)}</span>} {!row.review && <span>제작실 밖에서 올림</span>}</span><Reaction row={row} /></span></button></span>
         {MEDIA.map(m => <Cell key={m} row={row} media={m} onOpen={onOpen} />)}

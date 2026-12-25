@@ -1375,7 +1375,7 @@ html.detail-open .web-panel { max-width: 28vw; }
   .icon-btn { min-width: 36px; min-height: 36px; }
   .chip { min-height: 34px; }
   /* 프로필 · 작은 달력은 홈에서만 */
-  .app-page:not(.tab-home) .body > .profile { display: none; }
+  @media (max-width: 640px) { .app-page:not(.tab-home) .body > .profile { display: none; } }
   .pc-only { display: none !important; }
   /* 검색 결과 창: 검색어를 넣었을 때만 화면 전체로 */
   .web-panel { display: none; }

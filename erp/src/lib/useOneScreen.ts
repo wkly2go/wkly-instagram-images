@@ -10,8 +10,12 @@ export function useOneScreen<T extends HTMLElement>() {
     const el = ref.current, main = el?.closest<HTMLElement>('.main')
     if (!el || !main || typeof ResizeObserver === 'undefined') return
     const fit = () => {
-      const pad = parseFloat(getComputedStyle(main).paddingBottom) || 0
-      const h = Math.floor(main.clientHeight - (el.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop) - pad - 2)
+      // 화면이 나타나는 움직임 중에 재도 같은 값이 나오게 놓인 자리(offset)로 잼
+      let pad = 2, top = 0
+      for (let e = el.parentElement; e; e = e === main ? null : e.parentElement) pad += parseFloat(getComputedStyle(e).paddingBottom) || 0
+      for (let e: HTMLElement | null = el; e; e = e.offsetParent as HTMLElement | null) top += e.offsetTop
+      for (let e: HTMLElement | null = main; e; e = e.offsetParent as HTMLElement | null) top -= e.offsetTop
+      const h = Math.floor(main.clientHeight - top - pad)
       // 본문이 스스로 스크롤하는 화면에서만 (휴대폰처럼 창 전체가 움직이면 높이를 정하지 않음)
       setHeight(el.clientWidth >= MIN_W && h >= MIN_H && getComputedStyle(main).overflowY !== 'visible' ? h : null)
     }

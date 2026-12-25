@@ -156,6 +156,14 @@ export function CommandPalette() {
   }, [q, data, profiles, me, agents])
 
   useEffect(() => setSel(0), [q])
+  // 화살표로 고르면 고른 줄이 늘 보이게
+  const listRef = useRef<HTMLDivElement>(null)
+  const keyMove = useRef(false)
+  useEffect(() => {
+    if (!keyMove.current) return
+    keyMove.current = false
+    listRef.current?.querySelector('.cmdk-item.on')?.scrollIntoView({ block: 'nearest' })
+  }, [sel])
   async function askAi(id: string, name: string, text: string) {
     setAi({ id: null, name, text })
     setQ('')
@@ -187,8 +195,8 @@ export function CommandPalette() {
             value={q}
             onChange={e => setQ(e.target.value)}
             onKeyDown={e => {
-              if (e.key === 'ArrowDown') (e.preventDefault(), setSel(s => Math.min(hits.length - 1, s + 1)))
-              else if (e.key === 'ArrowUp') (e.preventDefault(), setSel(s => Math.max(0, s - 1)))
+              if (e.key === 'ArrowDown') (e.preventDefault(), (keyMove.current = true), setSel(s => Math.min(hits.length - 1, s + 1)))
+              else if (e.key === 'ArrowUp') (e.preventDefault(), (keyMove.current = true), setSel(s => Math.max(0, s - 1)))
               else if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
                 e.preventDefault()
                 // 답을 보는 중이면 Enter 는 이어서 묻기
@@ -228,10 +236,10 @@ export function CommandPalette() {
             </div>
           </div>
         ) : (
-        <div className="cmdk-list" role="listbox">
+        <div className="cmdk-list" role="listbox" ref={listRef}>
           {hits.length === 0 && <div className="cmdk-empty">{data ? '찾는 결과가 없습니다.' : '불러오는 중…'}</div>}
           {hits.map((h, i) => (
-            <button key={h.key} type="button" role="option" aria-selected={i === sel} className={`cmdk-item${i === sel ? ' on' : ''}`} onMouseEnter={() => setSel(i)} onClick={() => go(h)}>
+            <button key={h.key} type="button" role="option" aria-selected={i === sel} className={`cmdk-item${i === sel ? ' on' : ''}`} onMouseMove={e => { if (e.movementX || e.movementY) setSel(i) }} onClick={() => go(h)}>
               <h.icon size={15} aria-hidden="true" />
               <span className="cmdk-label">{h.label}</span>
               {h.sub && <span className="cmdk-sub">{h.sub}</span>}

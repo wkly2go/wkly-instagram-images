@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type MouseEvent } from 'react'
 import { requestViewChange } from './navigationGuard'
 import { inAppPath } from './inAppLink'
+import { leaveFor } from './scrollSpot'
 
 // 화면 수가 적어 라우터 라이브러리 없이 History API 로 처리
 interface RouterValue {
@@ -22,6 +23,9 @@ export function RouterProvider({ children }: { children: ReactNode }) {
   // 작성 화면은 저장 전 이동을 취소할 수 있다. 버튼·단축키·뒤로 가기도 같은 경로를 사용한다.
   const canNavigate = useCallback((to: string) => requestViewChange(to), [])
 
+  // 뒤로 갈 때의 자리는 lib/scrollSpot.ts 가 맞춤 (브라우저가 먼저 옮기면 두 번 움직임)
+  useEffect(() => { if ('scrollRestoration' in window.history) window.history.scrollRestoration = 'manual' }, [])
+
   useEffect(() => {
     const onPop = () => {
       const to = current()
@@ -30,6 +34,7 @@ export function RouterProvider({ children }: { children: ReactNode }) {
         window.history.pushState(null, '', currentLocation.current)
         return
       }
+      leaveFor(currentLocation.current, to, true)
       currentLocation.current = to
       setLoc(to)
     }
@@ -40,6 +45,7 @@ export function RouterProvider({ children }: { children: ReactNode }) {
   const navigate = useCallback((to: string, opts?: { replace?: boolean }) => {
     if (!to.startsWith('/')) return // 앱 내부 경로만 허용
     if (to !== currentLocation.current && !canNavigate(to)) return
+    leaveFor(currentLocation.current, to, false)
     if (opts?.replace) window.history.replaceState(null, '', to)
     else window.history.pushState(null, '', to)
     currentLocation.current = current()

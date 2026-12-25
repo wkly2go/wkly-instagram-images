@@ -1,3 +1,5 @@
+import { usePanelWide } from './RightPanel'
+import { applySpot, focusMain, screenKey, spotTurn } from '../lib/scrollSpot'
 import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type ReactNode } from 'react'
 import { useMyAgents } from './AgentDesk'
 import { InstallSteps, MobileAppBar, TopAppButton, installHere } from './InstallCard'
@@ -266,9 +268,21 @@ function SideNav({ active, summary, onExpand }: { active: TabKey; summary: Summa
       }
       return next
     })
+  // 새로고침한 뒤 지금 메뉴가 왼쪽 칸 아래로 숨어 있으면 보이는 데까지만 옮김 (칸만 움직이고 본문은 그대로)
+  const navRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      const box = navRef.current?.closest<HTMLElement>('aside.profile'), on = box?.querySelector<HTMLElement>('.side-item.on')
+      if (!box || !on || !on.offsetParent || getComputedStyle(on).visibility === 'hidden') return
+      const b = box.getBoundingClientRect(), r = on.getBoundingClientRect()
+      if (r.bottom > b.bottom - 10) box.scrollTop += r.bottom - b.bottom + 10
+      else if (r.top < b.top + 10) box.scrollTop -= b.top + 10 - r.top
+    }, 320)
+    return () => window.clearTimeout(t)
+  }, [active, shut])
   const count = (k: TabKey) => (k === 'chat' ? summary.unread : summary.countsError ? 0 : k === 'approvals' ? summary.pendingToDecide : k === 'projects' ? summary.myOpenTasks : 0)
   return (
-    <nav className="side-nav" aria-label="메뉴">
+    <nav className="side-nav" aria-label="메뉴" ref={navRef}>
       <NewMenu onExpand={onExpand} />
       {navGroups.map(group => {
         const items = group.tabs.map(key => tabs.find(t => t.key === key)).filter((t): t is typeof tabs[number] => !!t)
@@ -293,6 +307,7 @@ function SideNav({ active, summary, onExpand }: { active: TabKey; summary: Summa
               if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return
               event.preventDefault()
               navigate(t.path)
+              if (!window.matchMedia?.('(pointer: coarse)').matches) focusMain(document.getElementById('wkly-main'))
             }}>
               <Icon size={17} aria-hidden="true" /><span className="grow">{t.label}</span>
               {n > 0 && <span className={`side-n ${t.key === 'projects' ? 'soft' : ''}`} aria-label={`${t.key === 'approvals' ? '처리할 보고서' : t.key === 'chat' ? '안 읽은 메시지' : '내 할 일'} ${n}개`}>{n > 99 ? '99+' : n}</span>}
@@ -385,7 +400,9 @@ function NewMenu({ onExpand }: { onExpand: () => void }) {
 
 /** 왼쪽 칸 아이콘만 보기 (이 PC에 기억) */
 const RAIL_KEY = 'wkly-side-rail'
-function useSideRail(): [boolean, (v: boolean) => void] {
+/** 아이패드 세로: 아래 메뉴가 없으므로 홈이 아닌 화면에도 왼쪽 메뉴를 아이콘만 둠 (2026-12-25) */
+const TABLET_TALL = '(pointer: coarse) and (min-width: 641px) and (max-width: 1000px)'
+function useSideRail(force: boolean): [boolean, (v: boolean) => void] {
   const [rail, set] = useState(() => {
     try {
       return localStorage.getItem(RAIL_KEY) === '1'
@@ -394,8 +411,12 @@ function useSideRail(): [boolean, (v: boolean) => void] {
     }
   })
   useEffect(() => {
-    document.documentElement.classList.toggle('side-rail', rail)
-  }, [rail])
+    const m = window.matchMedia?.(TABLET_TALL)
+    const put = () => document.documentElement.classList.toggle('side-rail', m?.matches ? force : rail)
+    put()
+    m?.addEventListener?.('change', put)
+    return () => m?.removeEventListener?.('change', put)
+  }, [rail, force])
   const setRail = (v: boolean) => {
     set(v)
     try {
@@ -408,7 +429,7 @@ function useSideRail(): [boolean, (v: boolean) => void] {
 }
 
 function ProfilePanel({ summary, active }: { summary: Summary; active: TabKey }) {
-  const [, setRail] = useSideRail()
+  const [, setRail] = useSideRail(active !== 'home')
   const { api, me, bump, toast, openQuick } = useApp()
   const [editing, setEditing] = useState(false)
   const [msg, setMsg] = useState(me.status_message ?? '')
@@ -706,7 +727,7 @@ export function ShellFrame({ children, initial }: { children: ReactNode; initial
     const t = window.setTimeout(() => void import('../lib/siteMarkRender').then(m => m.backfillMarked(api)).catch(() => undefined), 60_000)
     return () => window.clearTimeout(t)
   }, [api])
-  const { path } = useRouter()
+  const { path, query } = useRouter()
   const summary = useSummary()
   const [{ active, flush }, setState] = useState<ShellState>(initial ?? { active: 'home', flush: false })
   const set = useCallback((s: ShellState) => setState(o => (o.active === s.active && o.flush === s.flush ? o : s)), [])
@@ -721,10 +742,17 @@ export function ShellFrame({ children, initial }: { children: ReactNode; initial
     document.documentElement.style.setProperty('--v9-accent', menuColor(active))
   }, [active])
   const mainRef = useRef<HTMLElement>(null)
-  // 화면을 옮기면 가운데 창은 맨 위부터
+  // 새 화면 · 탭은 맨 위부터, 뒤로 가기 · 상세 닫기는 보던 자리로 (lib/scrollSpot.ts)
+  const panelWide = usePanelWide()
+  const screen = `${screenKey(path, query, panelWide)}#${spotTurn()}`
+  const wasWide = useRef(panelWide)
   useLayoutEffect(() => {
-    mainRef.current?.scrollTo?.({ top: 0 })
-  }, [path])
+    // 창 폭만 바뀐 것은 화면 이동이 아님
+    if (wasWide.current !== panelWide) { wasWide.current = panelWide; return }
+    return applySpot(mainRef.current)
+  }, [screen, panelWide])
+  // PageDown · 스페이스가 본문을 넘기게 (마우스를 쓰는 화면만 — 터치는 초점이 필요 없음)
+  useEffect(() => { if (!window.matchMedia?.('(pointer: coarse)').matches) focusMain(mainRef.current) }, [path])
   return (
     <ShellCtx.Provider value={set}>
     <div className={`page app-page tab-${active}`}>
