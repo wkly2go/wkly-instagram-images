@@ -209,11 +209,12 @@ async function record(status: string, a: { id: string }, r: { ok: boolean; resul
 /** 받기 → 판단 → 기록 → (자동이면) 실행 */
 async function run(auto: boolean) {
   const s = await settings()
-  if (s.mode === 'off') return { skipped: '자동 운영이 꺼져 있습니다.' }
   const today = kstToday()
   const metaOn = !!s.meta_account_id && !!(await sb.rpc('ad_meta_token_get')).data
   const naverOn = !!s.naver_customer_id && !!(await naverKeys())
   if (!metaOn && !naverOn) throw new Fail('메타 광고 계정 번호 · 열쇠 또는 네이버 고객 번호 · 열쇠를 먼저 넣어 주세요.', 409)
+  // 자동 운영이 꺼져 있으면 수치만 받는다(읽기만). 판단 · 제안 · 실행은 하지 않음 (2026-12-25 — 끈 동안 켜져 있는 캠페인의 수치까지 끊기던 것)
+  const off = s.mode === 'off'
   // 지난 제안은 만료 (어제 이전 · 아직 결정 안 된 것)
   await sb.from('ad_autopilot_actions').update({ status: '만료', result: '하루가 지나 다시 판단합니다.' }).eq('status', '제안').lt('day', today)
   // 매체마다 따로 받음 — 한쪽이 실패해도 다른 쪽은 판단 (오류는 기록)
@@ -235,12 +236,12 @@ async function run(auto: boolean) {
     } catch (e) { errors.push(`네이버: ${e instanceof Error ? e.message : '실패'}`) }
   }
   if (!platformOf.size && errors.length) throw new Fail(errors.join(' · '), 502)
-  const proposals: (Proposal & { ad_id?: string; ad_name?: string })[] = judge(today, campaigns, days, s, mtd)
+  const proposals: (Proposal & { ad_id?: string; ad_name?: string })[] = off ? [] : judge(today, campaigns, days, s, mtd)
   // 오늘 이미 판단한 캠페인은 건너뜀 (한 캠페인 하루 한 가지 · 캠페인 판단이 소재 판단보다 먼저)
   const { data: done } = await sb.from('ad_autopilot_actions').select('campaign_id').eq('day', today)
   const seen = new Set((done ?? []).map(r => r.campaign_id as string))
   const busy = new Set([...seen, ...proposals.map(p => p.campaign_id)])
-  if (!(s.monthly_cap > 0 && mtd >= s.monthly_cap)) proposals.push(...fatigue(today, campaigns, ads, adDays, freq, busy))
+  if (!off && !(s.monthly_cap > 0 && mtd >= s.monthly_cap)) proposals.push(...fatigue(today, campaigns, ads, adDays, freq, busy))
   const fresh = proposals.filter(p => !seen.has(p.campaign_id))
   // 실행 7일 뒤 효과 확인 (받은 14일 안에 뒤 7일이 다 들어오는 것만)
   let evaluated = 0
@@ -557,7 +558,7 @@ Deno.serve(async req => {
         const r = await run(true)
         if ('skipped' in r) return json(r)
         const modeLabel = r.kill ? '긴급 정지 중 — 실행 없음' : r.mode === 'auto' ? '자동 실행' : r.mode === 'approve' ? '승인 뒤 실행' : '제안만'
-        if (r.proposals || r.failed || r.evaluated) {
+        if (r.mode !== 'off' && (r.proposals || r.failed || r.evaluated)) {
           await notifyCeo(`[광고 자동 운영] 오늘 판단 ${r.proposals}건 · 실행 ${r.executed}건`,
             `모드: ${modeLabel}\n켜진 캠페인 ${r.active}개 · 받은 수치 ${r.saved_rows}줄\n\n${r.lines.join('\n')}\n\n${r.mode === 'approve' && !r.kill ? '광고·콘텐츠 › 광고 운영팀 › 자동 운영에서 승인하면 메타에 바로 반영됩니다.' : ''}`)
         }

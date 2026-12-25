@@ -92,14 +92,13 @@ async function openContactIntake(screen) { await click(screen.getByText('가져�
 test('unified ads menu reaches every existing screen and preserves performance filters', async () => {
   const screen = await mount('member', 'ads', {}, '/ads?tab=overseas&period=30&platform=Meta&campaign=retained')
   const menu = within(screen.getByRole('navigation', { name: '광고 업무', exact: true }))
-  assert.equal(menu.getByRole('button', { name: '리서치·검색', exact: true }).getAttribute('aria-current'), 'page')
+  assert.equal(menu.getByRole('button', { name: '리서치', exact: true }).getAttribute('aria-current'), 'page')
   assert.equal(screen.getByRole('region', { name: '해외 사례', exact: true }) != null, true)
   const groups = [
-    ['자동화 흐름', [['flow', '자동화 흐름']]],
-    ['캠페인 준비', [['studio', '캠페인 준비']]],
-    ['소재 관리', [['creatives', '우리 소재']]],
-    ['성과·보고서', [[null, '대시보드'], ['platform', '매체별 성과'], ['charts', '추이 그래프'], ['daily-table', '일별 수치'], ['daily', '일일 보고']]],
-    ['리서치·검색', [['competitors', '경쟁사 분석'], ['overseas', '해외 사례'], ['seo', '검색 노출 (SEO · AEO · GEO)']]],
+    ['대시보드', [['posts', '대시보드']]],
+    ['광고 성과', [['summary', '광고 요약'], ['platform', '매체별'], ['charts', '추이'], ['daily-table', '일별 수치'], ['daily', '일일 보고']]],
+    ['광고 준비', [['studio', '캠페인 준비'], ['creatives', '우리 소재'], ['autopilot', '자동 운영'], ['team', '운영팀 결재']]],
+    ['리서치', [['seo', '검색 노출'], ['competitors', '경쟁사'], ['overseas', '해외 사례'], ['flow', '자동화 흐름']]],
   ]
   for (const [name, tabs] of groups) {
     await click(menu.getByRole('button', { name, exact: true }))

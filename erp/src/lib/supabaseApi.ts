@@ -13,6 +13,8 @@ import { createSupabaseGovApi } from './govApi'
 import { createSupabaseAcctApi } from './acctApi'
 import { createSupabaseCollabApi } from './collabApi'
 import { createSupabaseContentReviewApi } from './contentReviewApi'
+import { createSupabaseContentPerfApi } from './contentPerfApi'
+import { createSupabaseAdPlanApi } from './adPlan'
 import { createSupabaseReelPublishApi } from './reelPublishApi'
 import { createSupabaseStudioApi } from './studio/studioApi'
 import { createSupabaseTrashApi } from './studio/trashApi'
@@ -253,6 +255,8 @@ export function createSupabaseApi(url: string, key: string): Api {
     ...createSupabaseAcctApi(sb),
     ...createSupabaseCollabApi(sb),
     ...createSupabaseContentReviewApi(sb),
+    ...createSupabaseContentPerfApi(sb),
+    ...createSupabaseAdPlanApi(sb),
     ...createSupabaseReelPublishApi(sb),
     ...createSupabaseStudioApi(sb),
     ...createSupabaseTrashApi(sb),

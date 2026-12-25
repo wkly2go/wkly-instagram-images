@@ -71,7 +71,7 @@ export interface AdAutopilotApi {
 
 export const MODE_LABEL: Record<AutopilotMode, string> = { off: '끔', suggest: '제안만', approve: '승인 뒤 실행', auto: '자동 실행' }
 export const MODE_HELP: Record<AutopilotMode, string> = {
-  off: '매일 아침 받기 · 판단을 하지 않습니다.',
+  off: '매일 아침 광고 수치만 받고, 판단과 실행은 하지 않습니다.',
   suggest: '매일 아침 수치를 받아 판단하고 제안만 남깁니다. 메타는 바꾸지 않습니다.',
   approve: '제안을 대표가 승인하면 그 자리에서 메타에 반영합니다.',
   auto: '멈춤과 예산 줄이기는 바로 반영하고 결과를 알립니다. 예산 늘리기는 대표가 승인해야 반영합니다.',
