@@ -1,5 +1,7 @@
 // 대시보드의 유입 · 검색 숫자 (2026-12-25 대표 '모든 포탈에 유입량을 포함한 분석데이타를 일일보고해' · '한페이지에서 모두 파악 가능하도록 대시보드 형태로') — 계산만
 //  표 traffic_metrics 는 매일 09:25 에 서버(traffic-sync)가 쌓는다. 자료마다 나오는 날이 달라(검색은 이틀쯤 늦음) 늘 그 값의 날짜를 함께 돌려준다.
+import { adCompany, type AdCompany } from './adWorkspace.ts'
+
 export type TrafficSource = 'home' | 'ga4' | 'gsc' | 'ga4_art' | 'gsc_art' | 'bing' | 'meta_ad' | 'youtube'
 export interface TrafficRow { day: string; source: TrafficSource; dim: string; name: string; metrics: Record<string, number | null> }
 export interface TrafficLine { name: string; value: number | null; up: number | null; week: number }
@@ -33,12 +35,13 @@ export function trafficTotal(list: TrafficRow[], source: TrafficSource): { day: 
   return { day, now: rows.find(x => x.day === day)!.metrics, before: rows.find(x => x.day === shift(day, -1))?.metrics ?? null }
 }
 
-/** 광고: 매체마다 마지막으로 받은 날의 값과 그날까지 7일 합 */
-export function adLines(rows: { date: string; platform: string; cost: number | null; clicks: number | null }[]): { platform: string; day: string; cost: number; clicks: number; weekCost: number; weekClicks: number }[] {
-  const out = new Map<string, { platform: string; day: string; cost: number; clicks: number; weekCost: number; weekClicks: number }>()
-  for (const r of rows) if (r.date > (out.get(r.platform)?.day ?? '')) out.set(r.platform, { platform: r.platform, day: r.date, cost: 0, clicks: 0, weekCost: 0, weekClicks: 0 })
+/** 광고: 회사 · 매체마다 마지막으로 받은 날의 값과 그날까지 7일 합. 두 회사의 값은 더하지 않음 */
+export function adLines(rows: { date: string; platform: string; campaign: string; cost: number | null; clicks: number | null }[]) {
+  const out = new Map<string, { company: AdCompany; platform: string; day: string; cost: number; clicks: number; weekCost: number; weekClicks: number }>()
+  const key = (r: { platform: string; campaign: string }) => `${adCompany(r.campaign)}|${r.platform}`
+  for (const r of rows) if (r.date > (out.get(key(r))?.day ?? '')) out.set(key(r), { company: adCompany(r.campaign), platform: r.platform, day: r.date, cost: 0, clicks: 0, weekCost: 0, weekClicks: 0 })
   for (const r of rows) {
-    const a = out.get(r.platform)!
+    const a = out.get(key(r))!
     if (r.date === a.day) { a.cost += r.cost ?? 0; a.clicks += r.clicks ?? 0 }
     if (r.date >= shift(a.day, -6)) { a.weekCost += r.cost ?? 0; a.weekClicks += r.clicks ?? 0 }
   }

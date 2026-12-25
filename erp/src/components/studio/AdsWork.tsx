@@ -16,7 +16,7 @@ import { Badge, Chip, Empty, Linkify, SectionHead } from '../ui'
 import { ReportBody } from '../Reports'
 import { CompareBars, DayChart, Spark, type Series } from '../AdCharts'
 import { SeoPanel } from '../SeoPanel'
-import { adFreshness, adPeriod, inquiryTotals, parseAdRange, resultLabel, selectAdRows, type AdRange } from '../../lib/adWorkspace'
+import { AD_COMPANIES, adCompany, adFreshness, adPeriod, inquiryTotals, parseAdRange, resultLabel, selectAdRows, type AdCompany, type AdRange } from '../../lib/adWorkspace'
 import './AdsWork.css'
 import { adShifts, type AdShift } from '../../lib/adShift'
 
@@ -60,11 +60,13 @@ export default function AdsWork({ stage, boost }: { stage: AdsStage; boost: Reac
   const tab = (tabs.find(([k]) => k === query.get('tab')) ?? tabs[0])[0]
   const setTab = (t: Tab) => {
     if (t === tab) return
-    const keep = ['period', 'platform'].flatMap(k => (query.get(k) ? [`&${k}=${encodeURIComponent(query.get(k)!)}`] : [])).join('')
+    const keep = ['period', 'platform', 'company'].flatMap(k => (query.get(k) ? [`&${k}=${encodeURIComponent(query.get(k)!)}`] : [])).join('')
     navigate(stagePath(t) + (stageOfTab(t) === 'board' ? keep : ''))
   }
   const range = parseAdRange(query.get('period'))
   const platform = AD_PLATFORMS.find(p => p === query.get('platform')) ?? null
+  const company = AD_COMPANIES.find(c => c === query.get('company')) ?? null
+  const setCompany = (c: AdCompany | null) => navigate(withQuery(path, query, { company: c }))
   const setRange = (r: AdRange) => navigate(withQuery(path, query, { period: r === 14 ? null : String(r) }))
   const setPlatform = (p: AdPlatform | null) => navigate(withQuery(path, query, { platform: p }))
   const period = adPeriod(todayKey(), range)
@@ -80,7 +82,7 @@ export default function AdsWork({ stage, boost }: { stage: AdsStage; boost: Reac
       {stage === 'ads' && <div className="pb"><AdPlanCard /></div>}
       <section className="ads-content" aria-label={tabs.find(([k]) => k === tab)![1]}>
         {tab === 'posts' ? <PostBoard /> : tab === 'boost' ? boost : tab === 'tests' ? <AbTests /> : tab === 'autopilot' ? <AdAutopilot /> : tab === 'flow' ? <MarketingFlow /> : tab === 'team' ? <AdTeamPlan />
-          : NUMBER_TABS.includes(tab) ? <NumbersWorkspace tab={tab} range={range} platform={platform} period={period} setRange={setRange} setPlatform={setPlatform} goTab={setTab} />
+          : NUMBER_TABS.includes(tab) ? <NumbersWorkspace tab={tab} range={range} platform={platform} company={company} period={period} setRange={setRange} setPlatform={setPlatform} setCompany={setCompany} goTab={setTab} />
           : tab === 'seo' ? <SearchWorkspace />
           : <>{tab === 'competitors' && <AdCompetitors />}<ReportWorkspace key={tab} kind={tab === 'competitors' ? '경쟁사 분석' : tab === 'overseas' ? '해외 사례' : '일일 보고'} /></>}
       </section>
@@ -96,16 +98,18 @@ function LoadState({ error, retry }: { error?: string | null; retry?: () => void
   </div>
 }
 
-function NumbersWorkspace({ tab, range, platform, period, setRange, setPlatform, goTab }: { tab: Tab; range: AdRange; platform: AdPlatform | null; period: Period; setRange: (r: AdRange) => void; setPlatform: (p: AdPlatform | null) => void; goTab: (t: Tab) => void }) {
+function NumbersWorkspace({ tab, range, platform, company, period, setRange, setPlatform, setCompany, goTab }: { tab: Tab; range: AdRange; platform: AdPlatform | null; company: AdCompany | null; period: Period; setRange: (r: AdRange) => void; setPlatform: (p: AdPlatform | null) => void; setCompany: (c: AdCompany | null) => void; goTab: (t: Tab) => void }) {
   const { api, version } = useApp()
   const { from, to, previousFrom, days } = period
   // 기간이 같으면 다시 읽는 동안에도 지금 화면을 그대로 둠 — 예전엔 다른 곳 저장(version)마다 그래프가 통째로 다시 그려져
   // 펼친 '모든 지표 한눈에' 가 닫히고 고른 지표가 처음으로 돌아갔음 (2026-12-16 점검)
   const requestKey = `${previousFrom}:${to}`
-  const { data, loading, error, reload } = useAsync(async () => {
+  const { data: all, loading, error, reload } = useAsync(async () => {
     const [rows, campaigns, last] = await Promise.all([api.listAdDaily(previousFrom, to), api.listAdCampaigns(), api.lastAdDailyDate().catch(() => null)])
     return { rows, campaigns, last, requestKey }
   }, [requestKey, version], { rows: [] as AdDaily[], campaigns: [] as AdCampaign[], last: null as string | null, requestKey: '' })
+  const mine = (x: { campaign: string }) => !company || adCompany(x.campaign) === company
+  const data = { ...all, rows: all.rows.filter(mine), campaigns: all.campaigns.filter(mine) }
   const current = data.requestKey === requestKey
   const rows = current ? selectAdRows(data.rows, from, to, platform) : []
   const prev = current ? selectAdRows(data.rows, previousFrom, addDays(from, -1), platform) : []
@@ -116,6 +120,7 @@ function NumbersWorkspace({ tab, range, platform, period, setRange, setPlatform,
   return <>
     <div className="ads-filters">
       <div className="ads-period"><span className="ads-filter-label">조회 기간</span><div className="ads-segment" role="group" aria-label="조회 기간">{([7, 14, 30, 'month'] as AdRange[]).map(r => <button key={r} type="button" aria-pressed={range === r} className={range === r ? 'active' : ''} onClick={() => setRange(r)}>{r === 'month' ? '이번 달' : `${r}일`}</button>)}</div></div>
+      <label className="ads-channel"><span className="ads-filter-label">회사</span><select aria-label="성과 조회 회사" value={company ?? ''} onChange={e => setCompany((e.target.value || null) as AdCompany | null)}><option value="">두 회사</option>{AD_COMPANIES.map(c => <option key={c}>{c}</option>)}</select></label>
       <label className="ads-channel"><span className="ads-filter-label">매체</span><select aria-label="성과 조회 매체" value={platform ?? ''} onChange={e => setPlatform((e.target.value || null) as AdPlatform | null)}><option value="">전체 매체</option>{AD_PLATFORMS.map(pl => <option key={pl}>{pl}</option>)}</select></label>
       <div className="ads-date-range"><strong>{days.length ? `${shortDate(from)} – ${shortDate(to)}` : '이번 달 집계 전'}</strong><span>어제까지 · 한국 시간</span></div>
       <button type="button" className="btn ads-refresh" onClick={reload} disabled={loading} aria-label="광고 성과 새로 불러오기"><RefreshCw size={14} className={loading ? 'ads-spin' : ''} /> 새로고침</button>
