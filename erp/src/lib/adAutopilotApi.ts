@@ -63,6 +63,10 @@ export interface AdAutopilotApi {
   autopilotCheckNaver(): Promise<{ campaigns: number; active: number }>
   /** 구글 애즈에 붙여 넣을 스크립트 — 부를 때마다 열쇠를 새로 만듦 */
   googleGuardScript(): Promise<string>
+  /** 아트리어 구글 광고 계정에 넣는 보내기 전용 스크립트 (함수 ad-google-report) */
+  googleReportScript(): Promise<string>
+  /** 아트리어 구글 광고 수치를 마지막으로 받은 때. 아직 없으면 null */
+  googleReportInfo(): Promise<{ at: string; rows: number; last_day: string | null } | null>
   autopilotRun(): Promise<{ skipped?: string; proposals?: number; saved_rows?: number; campaigns?: number }>
   autopilotDecide(id: string, approve: boolean): Promise<{ ok: boolean; status: string; result?: string }>
   metaDraft(campaignId: string): Promise<MetaDraft | null>
@@ -125,6 +129,16 @@ export function createSupabaseAdAutopilotApi(sb: SupabaseClient): AdAutopilotApi
       const key = await rpc<string>('ad_google_key_new')
       return src.replace('__URL__', `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ad-autopilot`).replace('__KEY__', key)
     },
+    async googleReportScript() {
+      const src = (await import('./googleAdsReport.js?raw')).default
+      const key = await rpc<string>('ad_report_key_new')
+      return src.replace('__URL__', `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ad-google-report`).replace('__KEY__', key)
+    },
+    async googleReportInfo() {
+      const r = await sb.from('app_settings').select('value').eq('key', 'ad_google_report_info').maybeSingle()
+      if (r.error) throw new ApiError(r.error.message)
+      return (r.data?.value ?? null) as { at: string; rows: number; last_day: string | null } | null
+    },
     async autopilotRun() { return await call('run') },
     async autopilotDecide(id, approve) { return await call('decide', { id, approve }) },
     async metaDraft(campaignId) {
@@ -161,6 +175,8 @@ export function createDemoAdAutopilotApi(): AdAutopilotApi {
     async setNaverAdsKeys() { throw new ApiError('체험 모드에서는 열쇠를 넣을 수 없습니다.') },
     async autopilotCheckNaver() { throw new ApiError('체험 모드에서는 계정을 확인할 수 없습니다.') },
     async googleGuardScript() { throw new ApiError('체험 모드에서는 스크립트를 만들 수 없습니다.') },
+    async googleReportScript() { throw new ApiError('체험 모드에서는 스크립트를 만들 수 없습니다.') },
+    async googleReportInfo() { return null },
     async autopilotRun() { throw new ApiError('체험 모드에서는 수치를 받을 수 없습니다.') },
     async autopilotDecide(id, approve) { const a = sample.find(x => x.id === id); if (a) a.status = approve ? '실행' : '거절'; return { ok: true, status: approve ? '실행' : '거절' } },
     async metaDraft(campaignId) { return drafts.get(campaignId) ?? null },
