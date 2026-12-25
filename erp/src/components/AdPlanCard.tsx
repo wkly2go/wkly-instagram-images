@@ -32,7 +32,7 @@ export function AdPlanCard() {
             <span>{shortDate(p.start_on)} – {shortDate(p.end_on)}</span>
             <span className="pb-btns">
               <Button kind="outline" size="sm" onClick={() => setShow(p.id)}>내용 보기</Button>
-              {p.status === '승인' ? <Button kind="outline" size="sm" disabled={busy} onClick={() => run(() => api.adPlanStop(p.id), '자동 집행을 멈췄습니다')}><CircleStop size={14} /> 자동 집행 멈추기</Button>
+              {p.status === '승인' ? <Button kind="outline" size="sm" disabled={busy} onClick={() => run(() => api.adPlanStop(p.id), '자동 집행을 멈췄습니다. 메타, 구글, ChatGPT 광고는 각 광고 관리자에서 꺼 주세요')}><CircleStop size={14} /> 자동 집행 멈추기</Button>
                 : admin ? <><Button className="primary" size="sm" disabled={busy} onClick={() => open(p, true)}>승인</Button><Button kind="outline" size="sm" disabled={busy} onClick={() => open(p, false)}>반려</Button></>
                 : <span className="pb-sub">대표 승인을 기다림</span>}
             </span>
@@ -97,5 +97,5 @@ function Split({ plan: p }: { plan: AdPlan }) {
 /** 누가 언제 정했는지 */
 function Stamp({ plan: p }: { plan: AdPlan }) {
   if (!p.decided_at) return null
-  return <p className="pb-sub">{dateTimeLabel(p.decided_at)} {p.decider?.name} {p.status === '반려' ? '반려' : '승인'}{p.decide_note && `: ${p.decide_note}`}{p.stopped_at && ` / ${dateTimeLabel(p.stopped_at)} ${p.stopper ? `${p.stopper.name} 멈춤` : '기간 끝남'}. 메타와 네이버 광고는 한 시간 안에 꺼집니다. 구글 광고는 구글 애즈에서 확인해 주세요.`}</p>
+  return <p className="pb-sub">{dateTimeLabel(p.decided_at)} {p.decider?.name} {p.status === '반려' ? '반려' : '승인'}{p.decide_note && `: ${p.decide_note}`}{p.stopped_at && ` / ${dateTimeLabel(p.stopped_at)} ${p.stopper ? `${p.stopper.name} 멈춤` : '기간 끝남'}. 네이버 광고는 한 시간 안에 꺼집니다. 메타, 구글, ChatGPT 광고는 각 광고 관리자에서 꺼 주세요.`}</p>
 }
