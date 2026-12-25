@@ -21,7 +21,7 @@ import './AdsWork.css'
 import { adShifts, type AdShift } from '../../lib/adShift'
 
 // 매체 색: 모노톤 테마에서는 --blue · --pink · --green 이 모두 같은 먹색이라 쌓은 막대가 구분되지 않았음(2026-12-22) → 회색 단계로 나눔
-const P_COLOR: Record<AdPlatform, string> = { Google: 'var(--v9-ink)', Meta: 'color-mix(in srgb, var(--v9-ink) 50%, var(--white))', Naver: 'color-mix(in srgb, var(--v9-ink) 25%, var(--white))', 기타: 'var(--v8-line)' }
+const P_COLOR: Record<AdPlatform, string> = { Google: 'var(--v9-ink)', Meta: 'color-mix(in srgb, var(--v9-ink) 50%, var(--white))', Naver: 'color-mix(in srgb, var(--v9-ink) 25%, var(--white))', ChatGPT: 'color-mix(in srgb, var(--v9-ink) 75%, var(--white))', 기타: 'var(--v8-line)' }
 const won = (n: number) => Math.round(n).toLocaleString('ko-KR') // 금액은 숫자와 콤마만
 const num = (n: number) => Math.round(n).toLocaleString('ko-KR')
 const pct = (a: number, b: number) => (b ? `${((a / b) * 100).toFixed(2)}%` : '–')
