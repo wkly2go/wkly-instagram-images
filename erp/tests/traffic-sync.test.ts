@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { addDays, asArt, bing, ga4, gsc, kstDay, metaAds, pickSite, SourceError, youtube } from '../supabase/functions/traffic-sync/sources.ts'
+import { addDays, asArt, bing, chatgptAds, ga4, gsc, kstDay, metaAds, pickSite, SourceError, youtube } from '../supabase/functions/traffic-sync/sources.ts'
 
 const J = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status })
 /** 주소를 보고 답하는 가짜 서버 */
@@ -65,4 +65,19 @@ test('메타 광고: 같은 게시물의 광고는 하루 한 줄로 합치고, 
   assert.equal(got.active, 1)
   assert.deepEqual(got.rows, [{ day: '2026-12-24', source: 'meta_ad', dim: 'media', name: 'https://www.instagram.com/p/x/', metrics: { impressions: 200, reach: 80, clicks: 4, spend: 1000 } }])
   assert.ok(urls.every(u => !u.includes('access_token')))
+})
+test('ChatGPT 광고: 다음 쪽까지 받아 캠페인별 하루 한 줄로, 원 단위로 적는다', async () => {
+  const day = (id: string, spend: number) => ({ readable_time: '2026-12-24', campaign_id: id, campaign_name: '문의', impressions: 100, clicks: 3, spend })
+  const { f, urls } = fake(u => u.endsWith('/ad_account') ? J({ currency_code: 'KRW' }) : u.includes('after=c1') ? J({ data: [day('c2', 200.4)], has_more: false }) : J({ data: [day('c1', 1000.3)], has_more: true, last_id: 'c1' }))
+  assert.deepEqual(await chatgptAds('KEY', '2026-12-18', '2026-12-24', f), [{ date: '2026-12-24', platform: 'ChatGPT', campaign: '문의', impressions: 200, clicks: 6, cost: 1201, conversions: null, note: 'chatgpt · 자동 받기' }])
+  const q = new URL(urls[1]).searchParams
+  assert.deepEqual(JSON.parse(q.get('time_ranges[]')!), { type: 'date_range', since: '2026-12-18', until: '2026-12-24', timezone: 'Asia/Seoul' })
+  assert.ok(urls.every(u => !u.includes('KEY')))
+})
+test('ChatGPT 광고: 원이 아니거나 비용이 빠지면 적지 않고, 나간 적이 없으면 빈 목록', async () => {
+  const at = (cur: string, data: unknown[]) => fake(u => u.endsWith('/ad_account') ? J({ currency_code: cur }) : J({ data, has_more: false })).f
+  await assert.rejects(chatgptAds('k', 'a', 'b', at('USD', [])), /통화/)
+  await assert.rejects(chatgptAds('k', 'a', 'b', at('KRW', [{ readable_time: '2026-12-24', campaign_id: 'c', impressions: 1, clicks: 0 }])), /모양/)
+  assert.deepEqual(await chatgptAds('k', 'a', 'b', at('KRW', [])), [])
+  await assert.rejects(chatgptAds('SECRET', 'a', 'b', fake(() => J({}, 401)).f), (e: Error) => /열쇠/.test(e.message) && !e.message.includes('SECRET'))
 })

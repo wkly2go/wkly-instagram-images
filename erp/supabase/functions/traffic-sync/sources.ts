@@ -149,3 +149,33 @@ export async function metaAds(token: string, account: string, from: string, to: 
   }
   return { rows: [...sum.values()], active: ads.filter(a => a.effective_status === 'ACTIVE').length }
 }
+
+export interface AdDay { date: string; platform: 'ChatGPT'; campaign: string; impressions: number; clicks: number; cost: number; conversions: null; note: string }
+/** ChatGPT 광고: 캠페인별 하루 노출 · 클릭 · 비용 (읽기만). 표 ad_daily 는 원 단위라 계정 통화가 원이 아니면 받지 않는다. 나간 적 없는 날은 줄이 없다 */
+export async function chatgptAds(key: string, from: string, to: string, f: Fetch = fetch): Promise<AdDay[]> {
+  type Item = { readable_time?: string; campaign_id?: string; campaign_name?: string | null; impressions?: number; clicks?: number; spend?: number }
+  const get = async <T>(path: string): Promise<T> => {
+    const r = await f(`https://api.ads.openai.com/v1/${path}`, { headers: { Authorization: `Bearer ${key}`, Accept: 'application/json' }, signal: AbortSignal.timeout(30_000) })
+    if (r.status === 401 || r.status === 403) throw new SourceError('ChatGPT 광고: 열쇠가 맞지 않거나 볼 권한이 없습니다. 열쇠를 다시 만들어 넣어 주세요.')
+    if (!r.ok) throw new SourceError(`ChatGPT 광고 오류 ${r.status}`)
+    return await r.json() as T
+  }
+  if ((await get<{ currency_code?: string }>('ad_account')).currency_code !== 'KRW') throw new SourceError('ChatGPT 광고: 계정 통화가 원이 아니라 비용을 적지 못합니다.')
+  const q = new URLSearchParams({ aggregation_level: 'campaign', time_granularity: 'daily', limit: '500', 'time_ranges[]': JSON.stringify({ type: 'date_range', since: from, until: to, timezone: 'Asia/Seoul' }) })
+  for (const x of ['metadata.readable_time', 'campaign.id', 'campaign.name', 'campaign.impressions', 'campaign.clicks', 'campaign.spend']) q.append('fields[]', x)
+  const sum = new Map<string, AdDay>()
+  for (let i = 0; i < 10; i++) {
+    const b = await get<{ data?: Item[]; has_more?: boolean; last_id?: string }>(`ad_account/insights?${q}`)
+    for (const d of b.data ?? []) {
+      // 값이 빠진 줄을 0 으로 적지 않는다
+      if (!/^\d{4}-\d\d-\d\d$/.test(d.readable_time ?? '') || d.impressions == null || d.clicks == null || d.spend == null) throw new SourceError('ChatGPT 광고: 답의 모양이 바뀌어 읽지 못했습니다.')
+      const campaign = (d.campaign_name || d.campaign_id || '이름 없음').slice(0, 300), k = `${d.readable_time}|${campaign}`
+      const x = sum.get(k) ?? { date: d.readable_time!, platform: 'ChatGPT' as const, campaign, impressions: 0, clicks: 0, cost: 0, conversions: null, note: 'chatgpt · 자동 받기' }
+      x.impressions += d.impressions; x.clicks += d.clicks; x.cost += d.spend
+      sum.set(k, x)
+    }
+    if (!b.has_more || !b.last_id) return [...sum.values()].map(x => ({ ...x, cost: Math.round(x.cost) }))
+    q.set('after', b.last_id)
+  }
+  throw new SourceError('ChatGPT 광고: 줄이 너무 많아 다 받지 못했습니다.')
+}

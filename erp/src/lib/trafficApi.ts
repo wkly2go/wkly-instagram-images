@@ -3,8 +3,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { ApiError } from './api'
 
 export interface TrafficResult { ok: boolean; rows: number; last: string | null; error?: string; /** 사람이 열어 켤 주소 */ fix?: string }
-export type TrafficInfo = { ran_at: string } & Partial<Record<'home' | 'ga4' | 'gsc' | 'ga4_art' | 'gsc_art' | 'bing' | 'youtube' | 'meta_ad', TrafficResult>>
-export interface TrafficStatus { google: boolean; bing: boolean; info: TrafficInfo | null }
+export type TrafficInfo = { ran_at: string } & Partial<Record<'home' | 'ga4' | 'gsc' | 'ga4_art' | 'gsc_art' | 'bing' | 'youtube' | 'meta_ad' | 'chatgpt_ad', TrafficResult>>
+export interface TrafficStatus { google: boolean; bing: boolean; chatgpt: boolean; info: TrafficInfo | null }
 
 export interface TrafficApi {
   trafficStatus(): Promise<TrafficStatus | null>
@@ -12,6 +12,8 @@ export interface TrafficApi {
   connectAnalytics(code: string): Promise<TrafficInfo>
   /** 관리자만 · 금고에만 저장 */
   saveBingKey(value: string): Promise<void>
+  /** 관리자만 · 금고에만 저장. 성과를 읽기만 한다 */
+  saveChatgptAdsKey(value: string): Promise<void>
   /** 관리자만 · 지금 다시 받기. 결과가 적힐 때까지 기다린다 */
   refreshTraffic(): Promise<void>
 }
@@ -28,6 +30,7 @@ export function createSupabaseTrafficApi(sb: SupabaseClient): TrafficApi {
       throw new ApiError(said?.error ?? '연결하지 못했습니다. 잠시 뒤 다시 해 주세요.')
     },
     async saveBingKey(v) { fail((await sb.rpc('bing_key_set', { p_value: v })).error) },
+    async saveChatgptAdsKey(v) { fail((await sb.rpc('chatgpt_ads_key_set', { p_value: v })).error) },
     async refreshTraffic() {
       const before = (await status())?.info?.ran_at
       fail((await sb.rpc('traffic_refresh')).error)
@@ -42,16 +45,17 @@ export function createSupabaseTrafficApi(sb: SupabaseClient): TrafficApi {
 
 /** 체험 모드 — 아무 곳에도 연결하지 않는다 */
 export function createDemoTrafficApi(): TrafficApi {
-  const s: TrafficStatus = { google: false, bing: false, info: null }
+  const s: TrafficStatus = { google: false, bing: false, chatgpt: false, info: null }
   const run = () => {
     const ok = { ok: true, rows: 1, last: '2026-12-23' }
-    s.info = { ran_at: new Date().toISOString(), ...(s.google ? { ga4: ok, gsc: ok, gsc_art: ok, ga4_art: { ok: false, rows: 0, last: null, error: '아트리어 구글 애널리틱스: 회사 구글 계정에 볼 권한이 아직 없습니다.' } } : {}), ...(s.bing ? { bing: ok } : {}) }
+    s.info = { ran_at: new Date().toISOString(), ...(s.google ? { ga4: ok, gsc: ok, gsc_art: ok, ga4_art: { ok: false, rows: 0, last: null, error: '아트리어 구글 애널리틱스: 회사 구글 계정에 볼 권한이 아직 없습니다.' } } : {}), ...(s.bing ? { bing: ok } : {}), ...(s.chatgpt ? { chatgpt_ad: ok } : {}) }
     return s.info
   }
   return {
     async trafficStatus() { return structuredClone(s) },
     async connectAnalytics() { s.google = true; return run() },
     async saveBingKey(v) { s.bing = !!v.trim() },
+    async saveChatgptAdsKey(v) { s.chatgpt = !!v.trim() },
     async refreshTraffic() { run() },
   }
 }

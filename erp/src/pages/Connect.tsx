@@ -23,6 +23,7 @@ const SAVE: Record<KeyId, (api: Api, v: string) => Promise<unknown>> = {
   buffer: (api, v) => api.savePublishKey(v),
   figma: (api, v) => api.setFigmaToken(v),
   meta: (api, v) => api.setMetaAdsToken(v),
+  chatgpt: async (api, v) => { await api.saveChatgptAdsKey(v); await api.refreshTraffic() },
   slack: (api, v) => api.slackSetToken(v),
 }
 /** 한 곳의 상태를 못 읽어도 나머지는 보여 준다 */
@@ -70,6 +71,7 @@ function Hub() {
     buffer: { on: !!now?.publish?.buffer },
     figma: { on: !!now?.figma?.token, bad: expires !== null && expires <= 7 ? (expires > 0 ? `${expires}일 뒤 만료됩니다.` : '만료됐습니다.') : undefined },
     meta: { on: !!now?.ads?.token },
+    chatgpt: { on: !!g?.chatgpt, bad: g?.chatgpt && g.info?.chatgpt_ad && !g.info.chatgpt_ad.ok ? g.info.chatgpt_ad.error : undefined },
     slack: { on: !!now?.slack?.connected },
   }
   const portal = trafficLines(visits ?? [], 'home', 'portal', 'visitors', 20)

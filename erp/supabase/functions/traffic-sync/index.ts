@@ -3,7 +3,7 @@
 //  - connect : 관리자 — 구글 애널리틱스 · 서치 콘솔 읽기 연결 (구글 로그인 코드 → 갱신 토큰을 금고에)
 //  모두 읽기만. 광고 · 게시물 · 홈페이지를 바꾸는 요청은 없다. 열쇠는 금고에만 있고 기록 · 답에 넣지 않는다
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
-import { addDays, asArt, bing, ga4, gsc, kstDay, metaAds, SourceError, youtube, type Row } from './sources.ts'
+import { addDays, asArt, bing, chatgptAds, ga4, gsc, kstDay, metaAds, SourceError, youtube, type Row } from './sources.ts'
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
@@ -43,6 +43,11 @@ async function home(day: string): Promise<Row[]> {
 }
 
 type Result = { ok: boolean; rows: number; last: string | null; error?: string; fix?: string; active?: number }
+function failed(e: unknown): Result {
+  const known = e instanceof SourceError
+  if (!known) console.error('traffic-sync', e instanceof Error ? e.name : 'error')
+  return { ok: false, rows: 0, last: null, error: known ? e.message : '받지 못했습니다.', ...(known && e.fix ? { fix: e.fix } : {}) }
+}
 async function tick() {
   const today = kstDay(), last = addDays(today, -1)
   const each = async (get: () => Promise<Row[] | { rows: Row[]; active: number }>): Promise<Result> => {
@@ -53,11 +58,7 @@ async function tick() {
         if (error) throw new Error('저장하지 못했습니다.')
       }
       return { ok: true, rows: rows.length, last: rows.reduce<string | null>((a, r) => (!a || r.day > a ? r.day : a), null), ...(Array.isArray(got) ? {} : { active: got.active }) }
-    } catch (e) {
-      const known = e instanceof SourceError
-      if (!known) console.error('traffic-sync', e instanceof Error ? e.name : 'error')
-      return { ok: false, rows: 0, last: null, error: known ? e.message : '받지 못했습니다.', ...(known && e.fix ? { fix: e.fix } : {}) }
-    }
+    } catch (e) { return failed(e) }
   }
   const { data: ad } = await sb.from('ad_autopilot_settings').select('meta_account_id').eq('id', 1).maybeSingle()
   // 아트리어 애널리틱스 속성 번호는 회사 구글 계정이 볼 수 있게 된 뒤 app_settings 에 적는다
@@ -77,7 +78,19 @@ async function tick() {
     each(async () => youtube(await google('YOUTUBE_REFRESH_TOKEN', '유튜브 분석'), addDays(today, -5), last)),
     each(async () => { const k = await secret('META_ADS_TOKEN'); if (!k || !ad?.meta_account_id) throw new SourceError('메타 광고: 아직 연결하지 않았습니다.'); return metaAds(k, ad.meta_account_id, addDays(today, -7), today) }),
   ])
-  const info = { ran_at: new Date().toISOString(), home: h, ga4: g, gsc: s, ga4_art: ga, gsc_art: sa, bing: b, youtube: y, meta_ad: m }
+  const c = await (async (): Promise<Result> => {
+    try {
+      const k = await secret('CHATGPT_ADS_KEY')
+      if (!k) throw new SourceError('ChatGPT 광고: 아직 연결하지 않았습니다.')
+      const rows = await chatgptAds(k, addDays(today, -7), last)
+      if (rows.length) {
+        const { error } = await sb.from('ad_daily').upsert(rows.map(r => ({ ...r, updated_at: new Date().toISOString() })), { onConflict: 'date,platform,campaign' })
+        if (error) throw new Error('저장하지 못했습니다.')
+      }
+      return { ok: true, rows: rows.length, last: rows.reduce<string | null>((a, r) => (!a || r.date > a ? r.date : a), null) }
+    } catch (e) { return failed(e) }
+  })()
+  const info = { ran_at: new Date().toISOString(), home: h, ga4: g, gsc: s, ga4_art: ga, gsc_art: sa, bing: b, youtube: y, meta_ad: m, chatgpt_ad: c }
   await sb.from('app_settings').upsert({ key: 'traffic_sync_info', value: info, updated_at: new Date().toISOString() })
   return info
 }
