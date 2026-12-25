@@ -11,6 +11,7 @@ import { createDemoContentPerfApi } from './contentPerfApi'
 import { createDemoAdPlanApi } from './adPlan'
 import { createDemoAbTestApi } from './abTestApi'
 import { createDemoContentPlansApi } from './contentPlansApi'
+import type { AdBatchApi } from './studio/adBatchApi'
 import type { AdPhotosApi } from './studio/adPhotosApi'
 import type { BacklinkApi } from './studio/backlinkApi'
 import { lazyApi } from './lazyApi'
@@ -769,6 +770,7 @@ export function createDemoApi(): Api {
     ...createDemoAbTestApi(),
     ...createDemoContentPlansApi(),
     ...lazyApi<AdPhotosApi>(() => import('./studio/adPhotosApi').then(m => m.createDemoAdPhotosApi()), { adPhotos: 1, setAdPhotoActive: 1 }),
+    ...lazyApi<AdBatchApi>(() => import('./studio/adBatchApi').then(m => m.createDemoAdBatchApi()), { adBatchDesk: 1, adBatches: 1, makeAdBatch: 1, decideAdBatch: 1, switchAdBatch: 1 }),
     ...createDemoTrafficApi(),
     ...createDemoSearchIndexApi(),
     ...createDemoConnectApi(),
