@@ -2,7 +2,7 @@
 //  표 traffic_metrics 는 매일 09:25 에 서버(traffic-sync)가 쌓는다. 자료마다 나오는 날이 달라(검색은 이틀쯤 늦음) 늘 그 값의 날짜를 함께 돌려준다.
 import { adCompany, type AdCompany } from './adWorkspace.ts'
 
-export type TrafficSource = 'home' | 'ga4' | 'gsc' | 'bing' | 'meta_ad' | 'youtube'
+export type TrafficSource = 'home' | 'ga4' | 'gsc' | 'ga4_art' | 'gsc_art' | 'bing' | 'meta_ad' | 'youtube'
 export interface TrafficRow { day: string; source: TrafficSource; dim: string; name: string; metrics: Record<string, number | null> }
 export interface TrafficLine { name: string; value: number | null; up: number | null; week: number }
 
