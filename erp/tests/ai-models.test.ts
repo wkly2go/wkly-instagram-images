@@ -8,7 +8,7 @@ const sql = readFileSync(new URL('../supabase/migrations/20261123150000_models_s
 
 test('채팅 AI: 기본은 소넷 · 오퍼스는 ai_agents.model 이 꼼꼼일 때만', () => {
   assert.match(chat, /const MODEL_CHAT = 'claude-sonnet-5-5'/)
-  assert.match(chat, /if \(ctx\.custom\?\.model === '꼼꼼'\) model = MODEL_INSTRUCTION/)
+  assert.match(chat, /if \(ctx\.custom\?\.model === '꼼꼼'\) model = isGovExpert\(ctx\) \? MODEL_EXPERT : MODEL_INSTRUCTION/)
   // 어느 호출도 오퍼스를 직접 고르지 않는다 (지시 · 예약 경로 포함)
   assert.equal((chat.match(/MODEL_INSTRUCTION/g) ?? []).length, 2)
 })

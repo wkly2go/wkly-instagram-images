@@ -26,6 +26,7 @@ import { createDemoPersonalAccountsApi } from './personalAccountsApi'
 import { createDemoBoardAiApi } from './boardAiApi'
 import { createDemoAdminConsoleApi } from './adminConsoleApi'
 import { createDemoCompanyApi } from './companyApi'
+import { createDemoPlansApi } from './plansApi'
 import { createDemoAdAutopilotApi } from './adAutopilotApi'
 import { createDemoVideoEditsApi } from './videoEditsApi'
 import { createDemoApiAgentsApi } from './apiAgentsApi'
@@ -777,6 +778,7 @@ export function createDemoApi(): Api {
     ...createDemoBoardAiApi(),
     ...createDemoAdminConsoleApi(),
     ...createDemoCompanyApi(),
+    ...createDemoPlansApi(),
     ...createDemoAdAutopilotApi(),
     ...createDemoVideoEditsApi(),
     ...createDemoApiAgentsApi(),

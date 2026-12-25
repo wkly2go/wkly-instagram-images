@@ -95,8 +95,8 @@
 .subs-log > div { display: flex; flex-wrap: wrap; gap: 2px 12px; color: var(--tx-body); }
 .subs-table .pm { font-style: normal; }
 /* 계정 열기 · 해지하기 (2026-12-25): 넓으면 맨 오른쪽 칸, 휴대폰은 이름 아래 */
-.subs-table .s-go { width: 168px; }
-.sub-go { display: flex; flex-wrap: wrap; gap: 4px; }
+.subs-table .s-go { width: 184px; }
+.subs-table .sub-go { display: flex; flex-wrap: wrap; gap: 4px; text-overflow: clip; }
 .sub-go .btn { white-space: nowrap; }
 .subs-table td > .go-in { display: none; }
 @container (max-width: 640px) { .subs-table .s-go { display: none; } .subs-table td > .go-in { display: block; margin-top: 4px; } }

@@ -1,7 +1,8 @@
 // 회사 자료실 /company (2026-11-29 대표 '프로그램 구독정보 와 회사 자료, 양식을 저장 페이지를 만들어')
 //  - 자료 · 양식: 팀원 모두 보고 올림 ('관리자만 보기'로 올린 파일은 관리자에게만)
+//  - 사업계획서: 팀별 계획(2026-12-25 · components/BusinessPlans.tsx) — 경영총괄 · 투자유치는 관리자만
 //  - 프로그램 구독: 관리자만 (요금 · 결제일 · 계정 · 비밀번호는 넣지 않음)
-import { useRef, useState } from 'react'
+import { Suspense, lazy, useRef, useState } from 'react'
 import { Download, FolderCheck, FolderUp, Lock, Pencil, Plus, Trash2, Upload } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
 import { todayKey } from '../lib/date'
@@ -9,10 +10,11 @@ import { useRouter } from '../lib/router'
 import { COMPANIES, CYCLES, SUB_GROUPS, DOC_CATEGORIES, DOC_KINDS, MAX_FILE, daysLeft, docsFilter, driveWanted, fileSize, isAccountOnly, money, subGroup, subProblem, subTotal,
   type CompanyDoc, type CompanyDocInput, type CompanyName, type CompanySub, type CompanySubInput, type DocKind, type SubGroup } from '../lib/companyApi'
 import { SubMailLog, SubsSyncBar } from '../components/CompanySubsSync'
-import { Chip, Empty, Modal, SectionHead } from '../components/ui'
+import { Chip, Empty, Loading, Modal, SectionHead } from '../components/ui'
 import { SubCancel, SubGo } from '../components/CompanySubGo'
 import './Company.css'
 
+const BusinessPlans = lazy(() => import('../components/BusinessPlans'))
 const day = (s: string | null) => (s ? `${s.slice(5, 7)}/${s.slice(8, 10)}` : '–')
 const BLANK_SUB: CompanySubInput = { name: '', company: '공통', plan: '', amount: 0, currency: 'KRW', cycle: '월', renew_on: null, account: '', pay_with: '', used_by: '', url: '', memo: '', active: true }
 
@@ -20,16 +22,16 @@ export default function CompanyPage() {
   const { me } = useApp()
   const admin = me.role === 'admin'
   const { query, navigate } = useRouter()
-  const tab = query.get('tab') === 'subs' && admin ? 'subs' : 'docs'
+  const want = query.get('tab')
+  const tab = want === 'plans' || (want === 'subs' && admin) ? want : 'docs'
   return (
     <div className="col gap-12 company-page">
-      {admin && (
-        <div className="row gap-6" role="tablist" aria-label="회사 자료실">
-          <Chip active={tab === 'docs'} onClick={() => navigate('/company')}>회사 자료 · 양식</Chip>
-          <Chip active={tab === 'subs'} onClick={() => navigate('/company?tab=subs')}>프로그램 구독</Chip>
-        </div>
-      )}
-      {tab === 'subs' ? <Subs /> : <Docs admin={admin} />}
+      <div className="row wrap gap-6" role="tablist" aria-label="회사 자료실">
+        <Chip active={tab === 'docs'} onClick={() => navigate('/company')}>회사 자료 · 양식</Chip>
+        <Chip active={tab === 'plans'} onClick={() => navigate('/company?tab=plans')}>사업계획서</Chip>
+        {admin && <Chip active={tab === 'subs'} onClick={() => navigate('/company?tab=subs')}>프로그램 구독</Chip>}
+      </div>
+      {tab === 'plans' ? <Suspense fallback={<Loading />}><BusinessPlans /></Suspense> : tab === 'subs' ? <Subs /> : <Docs admin={admin} />}
     </div>
   )
 }
@@ -197,7 +199,7 @@ function Subs() {
           ? <><b className={left != null && left <= 7 ? 'soon' : left != null && left <= 30 ? 'near' : undefined}>{dueText(left)}</b><span>{s.ends_on ? `${day(s.ends_on)} 종료` : `${day(s.renew_on)}${s.renew_on && s.renew_source === '계산' ? ' 예상' : ''}`}</span></>
           : <><b>해지</b><span>–</span></>}</td>
         <td className="s-name"><div><b>{s.name}</b>{s.plan && <i>{s.plan}</i>}</div>{s.active && s.check_note ? <span className="check" title={s.check_note}>{s.check_note}</span>
-          : <span title={s.memo || undefined}>{s.active && s.last_paid_on ? `${day(s.last_paid_on)} 결제 확인${s.memo ? ' · ' : ''}` : ''}{s.memo || (s.last_paid_on ? '' : '메모 없음')}</span>}<div className="go-in"><SubGo sub={s} onCancel={setEnding} /></div></td>
+          : <span title={s.memo || undefined}>{s.active && s.last_paid_on ? `${s.last_paid_on.slice(0, 4) === today.slice(0, 4) ? '' : `${s.last_paid_on.slice(0, 4)}/`}${day(s.last_paid_on)} 결제 확인${s.memo ? ' · ' : ''}` : ''}{s.memo || (s.last_paid_on ? '' : '메모 없음')}</span>}<div className="go-in"><SubGo sub={s} onCancel={setEnding} /></div></td>
         <td className="s-co">{s.company}</td>
         <td className="s-amt num">{s.amount > 0 ? <><b>{money(s.amount, s.currency)}</b><span>{s.cycle === '기타' ? '주기 기타' : `${s.cycle}마다`}{perMonth && <em className="pm"> · 월 {perMonth}</em>}</span></>
           : s.last_paid_amount && s.last_paid_currency ? <><b>{money(s.last_paid_amount, s.last_paid_currency)}</b><span>최근 결제</span></>

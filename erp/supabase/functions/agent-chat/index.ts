@@ -37,6 +37,7 @@ const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SE
 // 모델: 채팅 답변은 Sonnet(비용 1/2), '지시' 처리는 Opus (2026-10-18 대표 승인 · API 크레딧 배분)
 const MODEL_CHAT = 'claude-sonnet-5-5'
 const MODEL_INSTRUCTION = 'claude-opus-5-5'
+const MODEL_EXPERT = 'claude-opus-5-6' // 투자유치 전문 AI — 투자유치 사업계획 담당 (2026-12-25 대표 지시)
 
 /** 호출 한 번의 토큰 · 금액을 적는다 (표 ai_usage_log). 기록이 실패해도 답은 막지 않는다. */
 async function recordUsage(ctx: { agent?: { id?: string } }, res: Anthropic.Message) {
@@ -2508,7 +2509,7 @@ async function ask(ctx: Ctx, where: string, messages: Anthropic.MessageParam[], 
     ? [GOV_READ, GOV_SUGGEST, ...TOOLS.filter(t => t.name === 'list_people')]
     : [...[...(ctx.lead ? [...TOOLS, ...LEAD_TOOLS] : TOOLS), ...(ctx.custom?.private ? SECRETARY_TOOLS : []), ...SCHEDULE_TOOLS, ...(isCeo(ctx.requester) ? CEO_TOOLS : [])].filter(t => !allow || allow.has(t.name) || isCeo(ctx.requester)), ...(ownSecretary(ctx) ? memberTools().filter(t => !(isCeo(ctx.requester) && t.name === 'save_project')) : [INTRANET_HELP]), ...(govSecretary(ctx) ? [GOV_READ, GOV_ASK, ...POWER_TOOLS] : [])]
   const tools = [WEB_SEARCH, ...own.map((t, i) => (i === own.length - 1 ? { ...t, cache_control: { type: 'ephemeral' as const } } : t))]
-  if (ctx.custom?.model === '꼼꼼') model = MODEL_INSTRUCTION
+  if (ctx.custom?.model === '꼼꼼') model = isGovExpert(ctx) ? MODEL_EXPERT : MODEL_INSTRUCTION
   if (!(await budgetOk())) return '이번 달 AI 사용 한도에 닿아 답을 만들지 않았습니다. 관리자 › AI 팀·비용에서 한도를 확인해 주세요.'
   let useFallback = true
   for (let step = 0; step < MAX_STEPS; step++) {
