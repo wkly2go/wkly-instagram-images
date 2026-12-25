@@ -64,7 +64,7 @@ export function createDemoContentPerfApi(): ContentPerfApi {
       const visit = (dim: string, name: string, now: number, before: number) => two(1, 'home', dim, name, { visitors: now, views: now * 2 }, { visitors: before, views: before * 2 })
       const search = (source: 'gsc' | 'bing', dim: string, name: string, clicks: number, impressions: number, position: number) => two(3, source, dim, name, { clicks, impressions, position }, { clicks: Math.max(0, clicks - 3), impressions: impressions - 40, position: position + 0.4 })
       return [
-        ...visit('total', '', 933, 871), ...visit('portal', '네이버', 214, 190), ...visit('portal', '구글', 168, 175), ...visit('portal', '다음', 12, 9), ...visit('portal', '빙', 7, 7),
+        ...two(1, 'ga4', 'total', '전체', { visitors: 933 }, { visitors: 871 }), ...visit('portal', '네이버', 214, 190), ...visit('portal', '구글', 168, 175), ...visit('portal', '다음', 12, 9), ...visit('portal', '빙', 7, 7),
         ...visit('channel', 'SNS', 121, 84), ...visit('channel', 'AI 답변', 18, 15), ...visit('channel', '광고', 9, 14), ...visit('channel', '직접 방문', 340, 322),
         ...search('gsc', 'total', '', 61, 2840, 14.2), ...search('gsc', 'query', '[예시] 성수 팝업', 14, 610, 8.1), ...search('gsc', 'query', '[예시] 12월 팝업 일정', 9, 420, 6.4), ...search('gsc', 'query', '[예시] 팝업 대관', 4, 120, 11.8), ...search('bing', 'total', '', 5, 210, 9.3),
         ...two(2, 'youtube', 'source', '쇼츠 피드', { views: 902 }, { views: 511 }), ...two(2, 'youtube', 'source', '유튜브 검색', { views: 44 }, { views: 40 }),

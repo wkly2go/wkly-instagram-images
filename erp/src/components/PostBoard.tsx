@@ -41,9 +41,9 @@ export function PostBoard() {
   const rows = useMemo(() => boardRows(reviews.data, perf.data), [reviews.data, perf.data])
   const shown = filterRows(rows, { days, media, text, sort })
   const strip = ACCOUNT.flatMap(([m, k, label]) => { const v = channelLatest(accounts.data, m, k); return v ? [{ label, ...v }] : [] })
-  // 홈페이지 방문자는 우리 방문 기록이 있으면 그 값으로 (포털별 유입과 같은 기준)
-  const home = trafficTotal(traffic.data, 'home')
-  if (home?.now.visitors != null) strip.splice(strip.findIndex(s => s.label === '홈페이지 방문자') >>> 0, 1, { label: '홈페이지 방문자', value: home.now.visitors, day: home.day, up: home.before?.visitors != null ? home.now.visitors - home.before.visitors : null })
+  // 홈페이지 방문자는 구글 애널리틱스 값만. 우리 방문 기록의 전체에는 자동 프로그램이 섞여 몇 배로 부풀어(12/24 5,104 대 933) 머리 숫자로 쓰지 않는다
+  const ga = trafficTotal(traffic.data, 'ga4'), at = strip.findIndex(x => x.label === '홈페이지 방문자')
+  if (ga?.now.visitors != null && (at < 0 || ga.day >= strip[at].day)) strip.splice(at < 0 ? strip.length : at, 1, { label: '홈페이지 방문자', value: ga.now.visitors, day: ga.day, up: ga.before?.visitors != null ? ga.now.visitors - ga.before.visitors : null })
   const loading = (reviews.loading && !reviews.data.length) || (perf.loading && !perf.data.length)
   const reset = () => setMore(PAGE)
   return (
@@ -80,14 +80,14 @@ export function PostBoard() {
 
 /** 유입 · 검색 · 광고. 자료마다 날짜가 달라 칸마다 그 값의 날짜를 적음 */
 function Insights({ traffic, trafficError, ads }: { traffic: TrafficRow[]; trafficError: boolean; ads: AdDaily[] }) {
-  const portal = trafficLines(traffic, 'home', 'portal', 'visitors'), channel = trafficLines(traffic, 'home', 'channel', 'visitors')
+  const portal = trafficLines(traffic, 'home', 'portal', 'visitors'), channel = trafficLines(traffic.filter(x => x.name !== '홈페이지 안 이동'), 'home', 'channel', 'visitors')
   const words = trafficLines(traffic, 'gsc', 'query', 'clicks', 6), tube = trafficLines(traffic, 'youtube', 'source', 'views', 6)
   const engines = ([['구글', trafficTotal(traffic, 'gsc')], ['빙', trafficTotal(traffic, 'bing')]] as const).filter(e => e[1])
   const spend = adLines(ads), late = addDays(todayKey(), -2)
   return (
     <div className="pb-cards">
       <Card title="포털에서 들어온 방문자" day={portal.day}>{portal.lines.length ? <Lines unit="방문자" lines={portal.lines} /> : <p className="pb-sub">{trafficError ? '유입 자료를 불러오지 못했습니다.' : '아직 받은 유입 자료가 없습니다.'}</p>}</Card>
-      {channel.lines.length > 0 && <Card title="그 밖의 길로 들어온 방문자" day={channel.day}><Lines unit="방문자" lines={channel.lines} /></Card>}
+      {channel.lines.length > 0 && <Card title="그 밖의 길로 들어온 방문자" day={channel.day}><Lines unit="방문자" lines={channel.lines} /><p className="pb-sub">직접 방문에는 자동 프로그램이 섞였을 수 있습니다.</p></Card>}
       {engines.length > 0 && <Card title="검색 성적" day={engines[0][1]!.day}>
         <table><thead><tr><th>검색</th><th>클릭</th><th>노출</th><th>평균 순위</th></tr></thead><tbody>{engines.map(([name, t]) => <tr key={name}><td>{name}{t!.day !== engines[0][1]!.day && <span className="pb-sub"> {shortDate(t!.day)}</span>}</td>{['clicks', 'impressions', 'position'].map(k => <td key={k}>{t!.now[k] == null ? '–' : num(t!.now[k]!)}</td>)}</tr>)}</tbody></table>
         {words.lines.length > 0 && <Lines unit="구글 검색어 · 클릭" lines={words.lines} />}
