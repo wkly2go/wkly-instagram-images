@@ -38,6 +38,10 @@ test('쇼핑 결제 · 뉴스레터 · 광고비는 구독으로 보지 않음',
   assert.equal(parseMail(mail({ subject: 'Slack Pro 무료 평가판 구독 안내 결제' })).length, 0)
   assert.equal(parseMail(mail({ from: 'x@openai.com', subject: 'OpenAI 광고 청구서', text: '결제 완료 25,000원' })).length, 0)
 })
+test('구글 클라우드 결제 메일은 태그 자리의 빈칸이 있어도 읽음', () => {
+  const g = one({ from: 'Google Payments <payments-noreply@google.com>', subject: 'Google Cloud Platform & APIs: 결제 완료', text: htmlToText('<span>2026년 12월 1일</span>에 <span>₩8,000</span>의 결제 금액이 Google Cloud Platform &amp; APIs에 적용되었습니다.') })
+  assert.deepEqual([g.key, g.kind, g.amount, g.currency, g.happened_on], ['google-cloud', '결제', 8000, 'KRW', '2026-12-01'])
+})
 test('처음 보는 곳은 후보로만 · 이름이 비슷한 주소는 아는 곳이 아님', () => {
   const u = one({ from: '"새 도구" <billing@tool.io>', subject: 'Your subscription payment receipt', text: 'Total $12.00 monthly' })
   assert.deepEqual([u.key, u.service, u.kind, u.amount, u.known], ['mail:tool.io', '새 도구', '결제', 12, false])

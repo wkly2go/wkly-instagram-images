@@ -86,7 +86,7 @@ export function parseMail(m: Mail): SubEvent[] {
     return [ev(`shop:${shop}`, shop, '결제', { plan: item, ...firstMoney(/결제금액.*/.exec(t)?.[0] ?? ''), happened_on: firstDate(/결제일시.*/.exec(t)?.[0] ?? '') ?? m.day, known: m.trusted && shop === '가비아' })]
   }
   if (address(m.from) === 'payments-noreply@google.com') {
-    const cloud = /(\d{4}년 \d{1,2}월 \d{1,2}일)에 ₩ ?([\d,]+)의 결제 금액이 Google Cloud/.exec(t)
+    const cloud = /(\d{4}년 \d{1,2}월 \d{1,2}일) ?에 ₩ ?([\d,]+) ?의 결제 금액이 Google Cloud/.exec(t) // 태그 자리에 빈칸이 남음
     if (cloud) return [ev('google-cloud', 'Google Cloud', '결제', { amount: num(cloud[2]), currency: 'KRW', happened_on: firstDate(cloud[1]) ?? m.day })]
     if (!/Google Workspace.*(?:인보이스|invoice)/i.test(s)) return failed && /workspace/i.test(s + t) ? [ev('google-workspace', 'Google Workspace', '실패')] : []
     const p = (m.pdf ?? '').replace(/\s+/g, ' '), out: SubEvent[] = []
