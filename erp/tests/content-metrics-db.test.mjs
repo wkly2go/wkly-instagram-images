@@ -34,7 +34,7 @@ before(async () => {
   await db.exec(`create table app_settings(key text primary key,value jsonb,updated_at timestamptz);create table content_review_roles(reviewers uuid[]);insert into content_review_roles values('{}');
   create table tasks(id uuid primary key default gen_random_uuid(),title text,assignee_id uuid,due_date date,status text,memo text,created_by uuid,origin_ref text);`)
   await db.exec((await read('20261222160000_content_reviews')).match(/create or replace function private\.review_is_reviewer[\s\S]*?\$\$;/)[0])
-  await db.exec(await read('20261225090000_content_improvements'))
+  await db.exec(await read('20261225100000_content_improvements'))
 })
 after(() => db.close())
 async function as(user, sql, args = [], role = 'authenticated') {
