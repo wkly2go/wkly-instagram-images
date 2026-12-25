@@ -7,14 +7,15 @@ import { Badge, Button, Empty, ViewTabs } from '../ui'
 import { friendlyError } from '../../lib/api'
 import { useAction, useApp, useAsync } from '../../lib/app'
 import { COMMENT_FRESH_MS, commentTab, sortComments, type CommentDeskState, type CommentTab, type PostComment } from '../../lib/commentApi'
-import { isReviewer, type ReviewRoles } from '../../lib/contentReview'
+import { isReviewer, type Review, type ReviewRoles } from '../../lib/contentReview'
 import { relativeLabel } from '../../lib/date'
 import { connectYoutubeComments } from '../../lib/googleConnect'
+import { RecentResults } from './RecentResults'
 import './CommentDesk.css'
 
 const NAME = { instagram: '인스타그램', youtube: '유튜브' }
 
-export default function CommentDesk({ roles }: { roles: ReviewRoles }) {
+export default function CommentDesk({ roles, reviews }: { roles: ReviewRoles; reviews: Review[] }) {
   const { api, me, version, bump, toast } = useApp()
   const { data: state, error } = useAsync(() => api.commentDesk(), [api, version], null as CommentDeskState | null)
   const { data: list, loading } = useAsync(() => api.listComments(), [api, version], [] as PostComment[])
@@ -38,6 +39,7 @@ export default function CommentDesk({ roles }: { roles: ReviewRoles }) {
   const bad = (k: 'instagram' | 'youtube') => (state[k] && state.info?.[k] && !state.info[k]!.ok ? state.info[k]!.error : null)
   return (
     <div className="cd">
+      <div className="cd-side">
       <section className="cd-top" aria-label="자동 답글">
         <div className="cd-state">
           <h2>자동 답글 {state.on ? '켜짐' : '꺼짐'}</h2>
@@ -55,12 +57,16 @@ export default function CommentDesk({ roles }: { roles: ReviewRoles }) {
           <li><b>틱톡</b><span className="rv-sub">앱에서 직접 답해 주세요.</span> <a href="https://www.tiktok.com/@theweekly_magazine" target="_blank" rel="noreferrer"><ExternalLink size={13} aria-hidden="true" /> 틱톡 열기</a></li>
         </ul>
       </section>
+      <div className="cd-more"><RecentResults kind="reel" reviews={reviews} /><RecentResults kind="feed" reviews={reviews} count={4} /></div>
+      </div>
+      <div className="cd-main">
       <div className="cd-pick">
         <ViewTabs label="댓글" active={tab} onPick={setTab} items={([['todo', '답할 것'], ['done', '답함'], ['hidden', '숨김'], ['skip', '넘어감']] as [CommentTab, string][]).map(([key, label]) => ({ key, label, count: mine.filter(c => commentTab(c.status) === key).length }))} />
         <select className="input" value={media} aria-label="매체" onChange={e => setMedia(e.target.value as typeof media)}><option value="">모든 매체</option><option value="instagram">인스타그램</option><option value="youtube">유튜브</option></select>
       </div>
       {shown.length ? <ul className="cd-list">{shown.map(c => <Item key={`${c.id}-${c.status}`} c={c} may={may} on={state.on} />)}</ul>
         : <Empty>{loading ? '불러오는 중' : tab === 'todo' ? '답할 댓글이 없습니다.' : tab === 'done' ? '답한 댓글이 없습니다.' : tab === 'hidden' ? '숨긴 댓글이 없습니다.' : '넘어간 댓글이 없습니다.'}</Empty>}
+      </div>
     </div>
   )
 }
