@@ -4,13 +4,16 @@ import { ApiError } from './api'
 import { addDays, todayKey, toDateKey } from './date'
 import type { PostMedia } from './contentReview'
 import type { TrafficRow } from './traffic'
-import { postRef, type ChannelMetric, type ContentReport, type PerfDay, type PostPerf } from './contentPerf'
+import { postRef, type ChannelMetric, type ContentReport, type Improvement, type PerfDay, type PostPerf } from './contentPerf'
 
 export interface ContentPerfApi {
   /** 게시물마다 날짜별로 잰 숫자 (days 일 안에 올린 것) */
   postPerformance(days: number): Promise<PostPerf[]>
   channelMetrics(days: number): Promise<ChannelMetric[]>
   contentReports(): Promise<ContentReport[]>
+  /** 정하지 않은 것 모두와 요즘 정한 것 */
+  improvements(): Promise<Improvement[]>
+  improve(id: string, to: Improvement['status']): Promise<void>
   /** 홈페이지 유입 · 검색 · 유튜브 유입 경로 (DB 20261225050000_traffic_metrics) */
   trafficMetrics(days: number): Promise<TrafficRow[]>
 }
@@ -21,6 +24,8 @@ export function createSupabaseContentPerfApi(sb: SupabaseClient): ContentPerfApi
     async postPerformance(days) { return ok<PostPerf[]>(await sb.rpc('post_performance', { p_days: days })) },
     async channelMetrics(days) { return ok<ChannelMetric[]>(await sb.from('channel_metrics').select('day,media,metric,value').gte('day', addDays(todayKey(), -days)).order('day').limit(900)).map(x => ({ ...x, value: Number(x.value) })) },
     async contentReports() { return ok<ContentReport[]>(await sb.from('content_reports').select('day,good,bad,next,body').order('day', { ascending: false }).limit(30)) },
+    async improvements() { return ok<Improvement[]>(await sb.from('content_improvements').select('id,day,title,why,action,url,status,task_id,decided_at,decider:profiles!decided_by(name)').order('day', { ascending: false }).order('created_at').limit(60)) },
+    async improve(id, to) { ok(await sb.rpc('content_improve', { p_id: id, p_to: to })) },
     async trafficMetrics(days) {
       // 검색어까지 있어 1,000줄을 넘을 수 있으니 나눠 받음
       const out: TrafficRow[] = []
@@ -39,7 +44,14 @@ export function createDemoContentPerfApi(): ContentPerfApi {
     ref: postRef(url)!, media, url, title, published_at: ago(hours),
     days: views.map((v, i) => { const d = addDays(today, i + 1 - views.length); return { d, at: `${d}T00:35:00Z`, views: v, ad_views: null, reach: null, likes: null, comments: null, saves: null, shares: null, watch: null, ...(i === views.length - 1 ? rest : {}) } }),
   })
+  const tips: Improvement[] = [
+    { id: 'demo-i1', title: '[예시] 첫 3초에 장소와 얻는 것을 먼저 말하기', why: '[예시] 다섯 편이 첫 화면에서 68%에서 86% 넘어갔습니다.', action: '첫 3초 규칙', url: null },
+    { id: 'demo-i2', title: '[예시] 릴스는 두 시간 넘게 사이를 두고 한 편씩 올리기', why: '[예시] 3분 사이에 올린 다섯 편의 조회가 334를 넘지 못했습니다.', action: '할 일', url: null },
+    { id: 'demo-i3', title: '[예시] 유튜브 댓글의 위치 질문에 답글 달기', why: '[예시] 답글이 아직 없습니다.', action: '할 일', url: 'https://www.youtube.com/?demo-sent' },
+  ].map(x => ({ ...x, day: today, status: '제안', task_id: null, decided_at: null, decider: null }) as Improvement)
   return {
+    async improvements() { return structuredClone(tips) },
+    async improve(id, to) { const t = tips.find(x => x.id === id)!; t.status = to; t.task_id = to === '반영' && t.action === '할 일' ? 'demo-task' : null; t.decided_at = to === '제안' ? null : new Date().toISOString(); t.decider = to === '제안' ? null : { name: '대표' } },
     async postPerformance() {
       return [
         // 주소는 검수함 예시(demo-sent)와 같아 배포 기록과 한 줄로 이어짐

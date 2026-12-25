@@ -166,6 +166,9 @@ export const HOOK_SWAPS: [string, string][] = [
 ]
 export const reelSystem = (hook: boolean) => (hook ? HOOK_SWAPS.reduce((s, [a, b]) => s.replace(a, () => b), REEL_SYSTEM) : REEL_SYSTEM)
 
+/** 성과를 보고 사람이 반영한 제작 규칙. 사실 확인과 형식 규칙보다 뒤 */
+export const learnedText = (rules: string[]) => (rules.length ? `\n\n앞서 올린 영상의 성과를 보고 정한 제작 규칙이다. 위의 형식이나 사실 확인 규칙과 어긋나지 않는 만큼 따른다:\n${rules.map(r => `- ${r.replace(/\s+/g, ' ').slice(0, 200)}`).join('\n')}` : '')
+
 /** 첫 3초 규칙에 맞지 않는 첫 멘트. 맞지 않으면 다시 쓰게 할 말 */
 export function weakOpen(plan: Record<string, unknown>): string {
   const say = String((plan.blocks as { role?: string; say?: string }[]).find(b => b.role === 'open')?.say ?? '').trim()

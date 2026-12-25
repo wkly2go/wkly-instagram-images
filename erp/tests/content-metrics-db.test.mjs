@@ -31,6 +31,10 @@ before(async () => {
   await db.exec(await read('20261225040000_content_metrics'))
   await db.exec(await read('20261225060000_ad_plans'))
   await db.exec(await read('20261225080000_ad_plan_notice_kind'))
+  await db.exec(`create table app_settings(key text primary key,value jsonb,updated_at timestamptz);create table content_review_roles(reviewers uuid[]);insert into content_review_roles values('{}');
+  create table tasks(id uuid primary key default gen_random_uuid(),title text,assignee_id uuid,due_date date,status text,memo text,created_by uuid,origin_ref text);`)
+  await db.exec((await read('20261222160000_content_reviews')).match(/create or replace function private\.review_is_reviewer[\s\S]*?\$\$;/)[0])
+  await db.exec(await read('20261225090000_content_improvements'))
 })
 after(() => db.close())
 async function as(user, sql, args = [], role = 'authenticated') {
@@ -105,4 +109,28 @@ test('멈추기는 팀원 누구나, 긴급 정지도 함께 켜지고 다시 �
   assert.deepEqual(await live(), [])
   await assert.rejects(q("update ad_plans set status='승인' where id=$1", [id]), code('42501'))
   await assert.rejects(putPlan(plan({ total: 0 })), code('23514'))
+})
+test('개선할 것: 보고와 함께 들어오고, 반영하면 규칙은 켜지고 할 일이 생김', async () => {
+  const items = [{ title: '첫 3초', action: '첫 3초 규칙', why: '넘긴 비율' }, { title: '제품을 크게', action: '제작 규칙' }, { title: '답글 달기', url: 'https://www.youtube.com/x' }]
+  const put = (day, list = items) => q('select private.content_report_put($1::jsonb)', [JSON.stringify({ day, good: 'g', items: list })])
+  await put('2026-12-25'); await put('2026-12-25'); await put('2026-12-26')
+  const list = async () => as(MAKER, 'select * from content_improvements order by created_at, title')
+  assert.equal((await list()).length, 3)
+  const by = Object.fromEntries((await list()).map(x => [x.title, x])), to = (who, t, s) => as(who, 'select content_improve($1,$2)', [by[t].id, s])
+  await assert.rejects(to(MAKER, '첫 3초', '반영'), code('42501'))
+  await assert.rejects(to(AI, '답글 달기', '반영'), code('42501'))
+  await assert.rejects(to(GONE, '답글 달기', '반영'), code('42501'))
+  await assert.rejects(as(null, 'select content_improve($1,$2)', [by['답글 달기'].id, '반영'], 'anon'), code('42501'))
+  await assert.rejects(as(ADMIN, "update content_improvements set status='반영'"), code('42501'))
+  const hook = async () => (await q("select value->>'on' v from app_settings where key='reel_hook'"))[0]?.v
+  await to(ADMIN, '첫 3초', '반영'); assert.equal(await hook(), 'true')
+  await put('2026-12-27'); assert.equal((await list()).length, 3)
+  await to(ADMIN, '첫 3초', '제안'); assert.equal(await hook(), 'false')
+  await to(ADMIN, '첫 3초', '넘김'); assert.equal(await hook(), 'false')
+  await to(MAKER, '답글 달기', '반영'); await to(MAKER, '답글 달기', '반영')
+  const tasks = await q('select * from tasks')
+  assert.equal(tasks.length, 1); assert.equal(tasks[0].assignee_id, MAKER); assert.match(tasks[0].memo, /youtube/)
+  await assert.rejects(to(MAKER, '답글 달기', '제안'), code('22023'))
+  // 예전처럼 items 없이 불러도 됨
+  await q('select private.content_report_put($1::jsonb)', [JSON.stringify({ day: '2026-12-28', next: 'n' })])
 })
