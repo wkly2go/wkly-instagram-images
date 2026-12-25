@@ -1,25 +1,29 @@
 // 광고·콘텐츠 › 대시보드 (2026-12-25 대표 '게시물 배포 자료를 한곳에서 확인할 수 있도록 만들어' · '한페이지에서 모두 파악 가능하도록 대시보드 형태로 만들어')
-//  위에서부터 광고 집행안(한 줄) → 매일 보고 → 계정 숫자 → 게시물과 유입 · 검색 · 광고(넓으면 나란히). 새 숫자도 이 한 페이지에 더하고 화면을 나누지 않는다.
+//  위에 광고 집행안과 계정 숫자(한 줄씩), 아래에 개선할 것과 보고 · 게시물 · 유입과 광고. 새 숫자도 이 한 페이지에 더하고 화면을 나누지 않는다.
+//  넓은 창에서는 세 칸이 창 높이에 맞아 스크롤 없이 한 화면(대표 '한화면에서 모두 볼 수 있게 만들어' · lib/useOneScreen), 좁으면 위아래로.
 //  대표 '정말 중요한곳에 많은정보와 공간을 배당하고 여백은 최재한 줄여': 승인 칸은 한 줄, 자리는 숫자에 쓴다.
 //  어디에서 올렸든(제작실 · 개발실 · 앱) 한 줄에 한 콘텐츠, 매체마다 조회와 링크. 매체끼리 조회를 더하지 않고, 못 잰 값은 '확인 안 됨'.
-import { useMemo, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, ExternalLink, Megaphone } from 'lucide-react'
 import { friendlyError } from '../lib/api'
 import { useApp, useAsync } from '../lib/app'
-import { boardRows, channelLatest, filterRows, latest, mediaViews, sinceLabel, type BoardPost, type BoardRow, type ChannelMetric, type ContentReport, type PerfKey, type PostPerf } from '../lib/contentPerf'
+import { boardRows, channelLatest, filterRows, fitRows, groupRows, latest, mediaViews, sinceLabel, titleIn, type BoardPost, type BoardRow, type ChannelMetric, type ContentReport, type PerfKey, type PostCat, type PostPerf } from '../lib/contentPerf'
 import { canAdvertise, MEDIA_NAME, type PostMedia, type Review } from '../lib/contentReview'
 import { addDays, manwon, shortDate, timeLabel, todayKey, toDateKey } from '../lib/date'
 import { Link } from '../lib/router'
 import { adLines, trafficLines, trafficTotal, type TrafficLine, type TrafficRow } from '../lib/traffic'
 import type { AdDaily } from '../lib/types'
+import { useOneScreen } from '../lib/useOneScreen'
 import { AdChanges, AdPlanCard } from './AdPlanCard'
+import { Improvements } from './Improvements'
 import { Button, Empty } from './ui'
 import './PostBoard.css'
 
 const MEDIA: PostMedia[] = ['instagram', 'youtube', 'tiktok', 'homepage']
 const num = (n: number) => n.toLocaleString('ko-KR', { maximumFractionDigits: 1 })
 const up = (n: number | null) => (n == null ? '' : n === 0 ? '변화 없음' : `${n > 0 ? '+' : '−'}${num(Math.abs(n))}`)
-const PAGE = 12
+/** 묶음마다 먼저 보이는 줄 수(한 화면일 때는 높이에 맞춤) · '더 보기' 한 번에 느는 줄 수 · 한 화면일 때 한 줄 높이 */
+const FIRST = 4, PAGE = 12, LINE = 27
 const FACTS: [PerfKey, string][] = [['views', '조회'], ['ad_views', '광고로 나온 조회'], ['reach', '본 사람'], ['likes', '좋아요'], ['comments', '댓글'], ['saves', '저장'], ['shares', '공유'], ['watch', '평균 시청(초)']]
 const ACCOUNT: [PostMedia, string, string][] = [['instagram', 'followers', '인스타그램 팔로워'], ['youtube', 'subscribers', '유튜브 구독자'], ['tiktok', 'followers', '틱톡 팔로워'], ['homepage', 'active_users', '홈페이지 방문자']]
 
@@ -30,7 +34,8 @@ export function PostBoard() {
   const [text, setText] = useState('')
   const [sort, setSort] = useState<'new' | 'views'>('new')
   const [open, setOpen] = useState<string | null>(null)
-  const [more, setMore] = useState(PAGE)
+  const [cat, setCat] = useState<PostCat | null>(null)
+  const [more, setMore] = useState<Partial<Record<PostCat, number>>>({})
   const reviews = useAsync(() => api.listReviews(), [api, version], [] as Review[])
   // 숫자를 못 받아도 올린 목록은 그대로 보인다
   const perf = useAsync(() => api.postPerformance(90), [api, version], [] as PostPerf[])
@@ -40,22 +45,28 @@ export function PostBoard() {
   const ads = useAsync(() => api.listAdDaily(addDays(todayKey(), -30), todayKey()), [api, version], [] as AdDaily[])
   const rows = useMemo(() => boardRows(reviews.data, perf.data), [reviews.data, perf.data])
   const shown = filterRows(rows, { days, media, text, sort })
+  const groups = groupRows(shown), picked = groups.filter(g => g.cat === cat), seen = picked.length ? picked : groups
   const strip = ACCOUNT.flatMap(([m, k, label]) => { const v = channelLatest(accounts.data, m, k); return v ? [{ label, ...v }] : [] })
   // 홈페이지 방문자는 구글 애널리틱스 값만. 우리 방문 기록의 전체에는 자동 프로그램이 섞여 몇 배로 부풀어(12/24 5,104 대 933) 머리 숫자로 쓰지 않는다
   const ga = trafficTotal(traffic.data, 'ga4'), at = strip.findIndex(x => x.label === '홈페이지 방문자')
   if (ga?.now.visitors != null && (at < 0 || ga.day >= strip[at].day)) strip.splice(at < 0 ? strip.length : at, 1, { label: '홈페이지 방문자', value: ga.now.visitors, day: ga.day, up: ga.before?.visitors != null ? ga.now.visitors - ga.before.visitors : null })
+  const { ref, height } = useOneScreen<HTMLDivElement>()
+  const table = useRef<HTMLDivElement>(null), [room, setRoom] = useState(0)
+  useLayoutEffect(() => { if (height && table.current) setRoom(table.current.clientHeight) }, [height, groups.length > 0, strip.length > 0])
+  const fit = height && room ? fitRows(groups.map(g => g.rows.length), Math.floor(room / LINE) - 1) : null
   const loading = (reviews.loading && !reviews.data.length) || (perf.loading && !perf.data.length)
-  const reset = () => setMore(PAGE)
+  const reset = () => setMore({})
   return (
-    <div className="pb">
+    <div className={`pb${height ? ' one' : ''}`} ref={ref} style={height ? { height } : undefined}>
       <AdPlanCard />
-      <DailyReport list={reports.data} />
       {strip.length > 0 && <dl className="pb-strip">{strip.map(s => <div key={s.label}><dt>{s.label}</dt><dd><b>{num(s.value)}</b> <span>{shortDate(s.day)}{s.up != null && ` ${up(s.up)}`}</span></dd></div>)}</dl>}
       <div className="pb-main">
+      <Improvements reports={reports.data} />
       <section className="pb-posts" aria-label="게시물">
       <div className="pb-tools">
         <h2 className="pb-h">게시물</h2>
-        <input type="search" value={text} placeholder="게시물 이름" aria-label="게시물 찾기" onChange={e => { setText(e.target.value); reset() }} />
+        <input type="search" value={text} placeholder="찾기" aria-label="게시물 찾기" onChange={e => { setText(e.target.value); reset() }} />
+        <select aria-label="카테고리" value={picked.length ? cat! : ''} onChange={e => { setCat((e.target.value || null) as PostCat | null); reset() }}><option value="">모든 카테고리</option>{groups.map(g => <option key={g.cat} value={g.cat}>{g.cat} {g.rows.length}건</option>)}</select>
         <select aria-label="올린 기간" value={days ?? ''} onChange={e => { setDays(Number(e.target.value) || null); reset() }}><option value="7">최근 7일</option><option value="30">최근 30일</option><option value="">전체 기간</option></select>
         <select aria-label="매체" value={media ?? ''} onChange={e => { const m = (e.target.value || null) as PostMedia | null; setMedia(m); if (!m) setSort('new'); reset() }}><option value="">모든 매체</option>{MEDIA.map(m => <option key={m} value={m}>{MEDIA_NAME[m]}</option>)}</select>
         {media && <select aria-label="순서" value={sort} onChange={e => setSort(e.target.value as 'new' | 'views')}><option value="new">최근 순</option><option value="views">조회 많은 순</option></select>}
@@ -64,12 +75,16 @@ export function PostBoard() {
       {reviews.error && <p className="pb-sub" role="alert">배포 기록을 불러오지 못했습니다. {friendlyError(reviews.error)} <Button kind="outline" size="sm" onClick={reviews.reload}>다시 불러오기</Button></p>}
       {perf.error && !perf.loading && <p className="pb-sub" role="alert">조회 숫자를 불러오지 못해 올린 목록만 보입니다. <Button kind="outline" size="sm" onClick={perf.reload}>다시 불러오기</Button></p>}
       {shown.length === 0 ? <Empty>{loading ? '불러오는 중' : rows.length ? '조건에 맞는 게시물이 없습니다.' : '배포한 게시물이 없습니다.'}</Empty> : <>
-        <div className="pb-table" role="table" aria-label="게시물 현황">
-          <div className="pb-row pb-head" role="row"><span role="columnheader">게시물</span>{MEDIA.map(m => <span key={m} role="columnheader">{MEDIA_NAME[m]}</span>)}</div>
-          {shown.slice(0, more).map(r => <Row key={r.key} row={r} open={open === r.key} onOpen={() => setOpen(open === r.key ? null : r.key)} />)}
+        <div className="pb-table" ref={table} role="table" aria-label="게시물 현황">
+          <div className="pb-row pb-head" role="row"><span role="columnheader">게시물</span>{MEDIA.map(m => <span key={m} role="columnheader">{m === 'youtube' ? <>유튜브<span className="tm"> 쇼츠</span></> : MEDIA_NAME[m]}</span>)}</div>
+          {seen.map((g, i) => { const n = (picked.length ? Math.max(PAGE, fit ? Math.floor(room / LINE) - 3 : 0) : fit ? fit[i] : FIRST) + (more[g.cat] ?? 0); return (
+            <section key={g.cat} className="pb-group" aria-label={g.cat}>
+              <GroupHead cat={g.cat} rows={g.rows} />
+              {g.rows.slice(0, n).map(r => <Row key={r.key} row={r} title={titleIn(g.cat, r.title)} open={open === r.key} onOpen={() => setOpen(open === r.key ? null : r.key)} />)}
+              {g.rows.length > n && <button type="button" className="pb-rest" onClick={() => setMore({ ...more, [g.cat]: (more[g.cat] ?? 0) + PAGE })}>{g.cat} {g.rows.length - n}건 더 보기</button>}
+            </section>) })}
         </div>
-        {shown.length > more && <Button kind="outline" onClick={() => setMore(more + PAGE)}>{shown.length - more}건 더 보기</Button>}
-        <p className="pb-sub">숫자는 조회이고, 아래는 앞서 잰 값과의 차이입니다. 매체마다 조회를 세는 방법이 달라 서로 더하지 않습니다.</p>
+        <p className="pb-sub">숫자는 조회이고, 매체마다 세는 방법이 달라 서로 더하지 않습니다.</p>
       </>}
       </section>
       <Insights traffic={traffic.data} trafficError={!!traffic.error && !traffic.loading} ads={ads.data} />
@@ -78,22 +93,23 @@ export function PostBoard() {
   )
 }
 
-/** 유입 · 검색 · 광고. 자료마다 날짜가 달라 칸마다 그 값의 날짜를 적음 */
+/** 유입 · 광고 · 검색. 자료마다 날짜가 달라 칸마다 그 값의 날짜를 적음 */
 function Insights({ traffic, trafficError, ads }: { traffic: TrafficRow[]; trafficError: boolean; ads: AdDaily[] }) {
   const portal = trafficLines(traffic, 'home', 'portal', 'visitors'), channel = trafficLines(traffic.filter(x => x.name !== '홈페이지 안 이동'), 'home', 'channel', 'visitors')
-  const words = trafficLines(traffic, 'gsc', 'query', 'clicks', 6), tube = trafficLines(traffic, 'youtube', 'source', 'views', 6)
+  const words = trafficLines(traffic, 'gsc', 'query', 'clicks', 4), tube = trafficLines(traffic, 'youtube', 'source', 'views', 6)
   const engines = ([['구글', trafficTotal(traffic, 'gsc')], ['빙', trafficTotal(traffic, 'bing')]] as const).filter(e => e[1])
   const spend = adLines(ads), late = addDays(todayKey(), -2)
   return (
     <div className="pb-cards">
-      <Card title="포털에서 들어온 방문자" day={portal.day}>{portal.lines.length ? <Lines unit="방문자" lines={portal.lines} /> : <p className="pb-sub">{trafficError ? '유입 자료를 불러오지 못했습니다.' : '아직 받은 유입 자료가 없습니다.'}</p>}</Card>
-      {channel.lines.length > 0 && <Card title="그 밖의 길로 들어온 방문자" day={channel.day}><Lines unit="방문자" lines={channel.lines} /><p className="pb-sub">직접 방문에는 자동 프로그램이 섞였을 수 있습니다.</p></Card>}
+      <Card title="홈페이지 유입" day={portal.day ?? channel.day}>{portal.lines.length || channel.lines.length ? <>
+        <table><thead><tr><th>방문자</th><th>하루</th><th>앞날 대비</th><th>7일 합</th></tr></thead><tbody>{portal.lines.length > 0 && <Rows lines={portal.lines} />}</tbody>{channel.lines.length > 0 && <tbody className="next"><Rows lines={channel.lines} /></tbody>}</table>
+        {channel.lines.length > 0 && <p className="pb-sub">직접 방문에는 자동 프로그램이 섞였을 수 있음</p>}</> : <p className="pb-sub">{trafficError ? '유입 자료를 불러오지 못했습니다.' : '아직 받은 유입 자료가 없습니다.'}</p>}</Card>
+      <Card title="광고">{spend.length ? <table><thead><tr><th>매체</th><th>하루</th><th>7일 광고비</th><th>7일 클릭</th></tr></thead><tbody>{spend.map(a => <tr key={a.platform}><td>{a.platform} <span className={a.day < late ? 'late' : 'pb-sub'}>{shortDate(a.day)}</span></td><td>{manwon(a.cost)}</td><td>{manwon(a.weekCost)}</td><td>{num(a.weekClicks)}</td></tr>)}</tbody></table> : <p className="pb-sub">최근 30일에 받은 광고 수치가 없습니다.</p>}</Card>
       {engines.length > 0 && <Card title="검색 성적" day={engines[0][1]!.day}>
         <table><thead><tr><th>검색</th><th>클릭</th><th>노출</th><th>평균 순위</th></tr></thead><tbody>{engines.map(([name, t]) => <tr key={name}><td>{name}{t!.day !== engines[0][1]!.day && <span className="pb-sub"> {shortDate(t!.day)}</span>}</td>{['clicks', 'impressions', 'position'].map(k => <td key={k}>{t!.now[k] == null ? '–' : num(t!.now[k]!)}</td>)}</tr>)}</tbody></table>
         {words.lines.length > 0 && <Lines unit="구글 검색어 · 클릭" lines={words.lines} />}
       </Card>}
       {tube.lines.length > 0 && <Card title="유튜브를 본 길" day={tube.day}><Lines unit="조회" lines={tube.lines} /></Card>}
-      <Card title="광고">{spend.length ? <table><thead><tr><th>매체</th><th>마지막 날</th><th>광고비</th><th>7일 광고비</th><th>7일 클릭</th></tr></thead><tbody>{spend.map(a => <tr key={a.platform}><td>{a.platform}</td><td className={a.day < late ? 'late' : undefined}>{shortDate(a.day)}</td><td>{manwon(a.cost)}</td><td>{manwon(a.weekCost)}</td><td>{num(a.weekClicks)}</td></tr>)}</tbody></table> : <p className="pb-sub">최근 30일에 받은 광고 수치가 없습니다.</p>}</Card>
       <AdChanges />
     </div>
   )
@@ -102,29 +118,21 @@ function Card({ title, day, children }: { title: string; day?: string; children:
   return <section className="pb-card"><h2>{title}{day && <span className="pb-sub">{shortDate(day)}</span>}</h2>{children}</section>
 }
 function Lines({ unit, lines }: { unit: string; lines: TrafficLine[] }) {
-  return <table><thead><tr><th>{unit}</th><th>하루</th><th>앞날 대비</th><th>7일 합</th></tr></thead><tbody>{lines.map(l => <tr key={l.name}><td>{l.name || '알 수 없음'}</td><td>{l.value == null ? '–' : num(l.value)}</td><td>{l.up == null ? '–' : l.up === 0 ? '0' : up(l.up)}</td><td>{num(l.week)}</td></tr>)}</tbody></table>
+  return <table><thead><tr><th>{unit}</th><th>하루</th><th>앞날 대비</th><th>7일 합</th></tr></thead><tbody><Rows lines={lines} /></tbody></table>
+}
+const Rows = ({ lines }: { lines: TrafficLine[] }) => <>{lines.map(l => <tr key={l.name}><td>{l.name || '알 수 없음'}</td><td>{l.value == null ? '–' : num(l.value)}</td><td>{l.up == null ? '–' : l.up === 0 ? '0' : up(l.up)}</td><td>{num(l.week)}</td></tr>)}</>
+
+/** 묶음 이름 · 건수 · 매체마다 조회 합 (같은 매체끼리만 더함) */
+function GroupHead({ cat, rows }: { cat: PostCat; rows: BoardRow[] }) {
+  const posts = rows.flatMap(r => r.posts)
+  return <div className="pb-row pb-cat" role="row"><h3 role="rowheader">{cat} <span className="pb-sub">{rows.length}건</span></h3>{MEDIA.map(m => { const v = mediaViews({ posts }, m).views; return <span key={m} role="cell" className={v == null ? 'none' : undefined}>{v != null && <><span className="pb-m">{MEDIA_NAME[m]}</span><span>합 {num(v)}</span></>}</span> })}</div>
 }
 
-/** 매일 보고: 잘된 것 · 안된 것 · 오늘 바꿀 것 */
-function DailyReport({ list }: { list: ContentReport[] }) {
-  const [day, setDay] = useState<string | null>(null)
-  const r = list.find(x => x.day === day) ?? list[0]
-  if (!r) return null
-  const parts = ([['오늘 바꿀 것', r.next], ['잘된 것', r.good], ['안된 것', r.bad]] as const).filter(p => p[1])
-  return (
-    <section className="pb-report" aria-label="매일 보고">
-      <header><h2>{shortDate(r.day)} 보고</h2>{list.length > 1 && <select aria-label="지난 보고" value={r.day} onChange={e => setDay(e.target.value)}>{list.map(x => <option key={x.day} value={x.day}>{shortDate(x.day)}</option>)}</select>}</header>
-      <dl>{parts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-      {r.body && <details><summary>자세히</summary><p>{r.body}</p></details>}
-    </section>
-  )
-}
-
-function Row({ row, open, onOpen }: { row: BoardRow; open: boolean; onOpen: () => void }) {
+function Row({ row, title, open, onOpen }: { row: BoardRow; title: string; open: boolean; onOpen: () => void }) {
   return (
     <div className={`pb-item${open ? ' on' : ''}`} role="rowgroup">
       <div className="pb-row" role="row">
-        <span role="cell"><button type="button" className="pb-title" aria-expanded={open} onClick={onOpen}><ChevronDown size={16} aria-hidden="true" /><span><b>{row.title}</b><span className="pb-sub">{row.at && <span>{shortDate(toDateKey(row.at))} {timeLabel(row.at)}</span>} {row.at && <span>{sinceLabel(row.at)}</span>} {!row.review && <span>제작실 밖에서 올림</span>}</span><Reaction row={row} /></span></button></span>
+        <span role="cell"><button type="button" className="pb-title" aria-expanded={open} onClick={onOpen}><ChevronDown size={16} aria-hidden="true" /><span><b>{title}</b><span className="pb-sub">{row.at && <span>{shortDate(toDateKey(row.at))}<span className="tm"> {timeLabel(row.at)}</span></span>} {row.at && <span>{sinceLabel(row.at)}</span>} {!row.review && <span>제작실 밖에서 올림</span>}</span><Reaction row={row} /></span></button></span>
         {MEDIA.map(m => <Cell key={m} row={row} media={m} onOpen={onOpen} />)}
       </div>
       {open && <Details row={row} />}

@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { CircleStop, ExternalLink } from 'lucide-react'
 import { useAction, useApp, useAsync } from '../lib/app'
 import type { AdPlan } from '../lib/adPlan'
+import { mediaGroups } from '../lib/adPlanMedia'
 import { KIND_LABEL, type AutopilotAction } from '../lib/adAutopilotApi'
 import { dateTimeLabel, manwon, shortDate, todayKey } from '../lib/date'
 import { Link } from '../lib/router'
@@ -13,10 +14,11 @@ export function AdPlanCard() {
   const { api, me, version } = useApp()
   const { run, busy } = useAction()
   const [ask, setAsk] = useState<{ plan: AdPlan; approve: boolean } | null>(null)
+  const [show, setShow] = useState<string | null>(null)
   const [note, setNote] = useState('')
   const { data } = useAsync(() => api.adPlans(), [api, version], [] as AdPlan[])
   const live = data.filter(p => p.status === '승인 대기' || (p.status === '승인' && p.end_on >= todayKey()))
-  const past = data.filter(p => !live.includes(p))
+  const past = data.filter(p => !live.includes(p)), shown = live.find(p => p.id === show)
   if (!data.length) return null
   const admin = me?.role === 'admin' && !me.is_agent
   const open = (plan: AdPlan, approve: boolean) => { setNote(''); setAsk({ plan, approve }) }
@@ -29,20 +31,16 @@ export function AdPlanCard() {
             <span><b>{manwon(p.total)}</b> {p.vat && <span className="pb-sub">{p.vat}</span>}</span>
             <span>{shortDate(p.start_on)} – {shortDate(p.end_on)}</span>
             <span className="pb-btns">
+              <Button kind="outline" size="sm" onClick={() => setShow(p.id)}>내용 보기</Button>
               {p.status === '승인' ? <Button kind="outline" size="sm" disabled={busy} onClick={() => run(() => api.adPlanStop(p.id), '자동 집행을 멈췄습니다')}><CircleStop size={14} /> 자동 집행 멈추기</Button>
                 : admin ? <><Button className="primary" size="sm" disabled={busy} onClick={() => open(p, true)}>승인</Button><Button kind="outline" size="sm" disabled={busy} onClick={() => open(p, false)}>반려</Button></>
                 : <span className="pb-sub">대표 승인을 기다림</span>}
             </span>
           </div>
-          <details><summary>내용 보기</summary>
-            <Split plan={p} />
-            <dl>{([['목표', p.goal], ['한 달 뒤 판단 기준', p.success], ['소재 기준', p.creative_rules], ['자동으로 멈추는 조건', p.stop_rules], ['A/B 시험 순서', p.tests.map((t, i) => `${i + 1}. ${t.name} (${t.days}일)\n${t.what}\n판단: ${t.judge}`).join('\n\n')], ['설명', p.body]] as const).filter(x => x[1]).map(([k, v]) => <div key={k}><dt>{k}</dt><dd className="pre">{v}</dd></div>)}</dl>
-            {p.samples.length > 0 && <ul className="pb-links">{p.samples.filter(s => s.url.startsWith('https://')).map(s => <li key={s.url}><a href={s.url} target="_blank" rel="noreferrer"><ExternalLink size={13} aria-hidden="true" /> {s.label || '견본 소재'}</a></li>)}</ul>}
-            <Stamp plan={p} />
-          </details>
         </section>
       ))}
       {past.length > 0 && <details className="pb-past"><summary>지난 광고 집행안 {past.length}건</summary><ul>{past.map(p => <li key={p.id}><b>{p.title}</b> <span>{manwon(p.total)}</span> <span>{shortDate(p.start_on)} – {shortDate(p.end_on)}</span> <span>{p.status === '승인' ? '기간 끝남' : p.status}</span><Stamp plan={p} /></li>)}</ul></details>}
+      {shown && <Modal title={shown.title} wide onClose={() => setShow(null)}><Content plan={shown} /></Modal>}
       {ask && <Modal title={ask.approve ? '광고비 최종 승인' : '집행안 반려'} onClose={() => setAsk(null)} actions={<>
         <Button kind="outline" onClick={() => setAsk(null)}>닫기</Button>
         <Button className="primary" disabled={busy} onClick={async () => { if (await run(() => api.adPlanDecide(ask.plan, ask.approve, note), ask.approve ? '승인했습니다' : '반려했습니다')) setAsk(null) }}>{ask.approve ? `총액 ${manwon(ask.plan.total)} 승인` : '반려'}</Button>
@@ -71,14 +69,33 @@ export function AdChanges() {
   )
 }
 
-/** 매체별 금액 */
+/** 집행안 전체 내용 (창으로 띄워 대시보드가 밀리지 않게) */
+function Content({ plan: p }: { plan: AdPlan }) {
+  return (
+    <div className="pb">
+      <p>총액 <b>{manwon(p.total)}</b> {p.vat} · {shortDate(p.start_on)} – {shortDate(p.end_on)}</p>
+      <div className="pb-plan-body">
+        <Split plan={p} />
+        <dl className="pb-rules">{([['목표', p.goal], ['한 달 뒤 판단', p.success], ['저절로 멈춤', p.stop_rules], ['소재 기준', p.creative_rules], ['설명', p.body]] as const).filter(x => x[1]).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v.split('\n').filter(l => l.trim()).map((l, i) => <p key={i}>{l}</p>)}</dd></div>)}</dl>
+      </div>
+      {p.tests.length > 0 && <section className="pb-tests"><h3>A/B 시험 순서</h3><ol>{p.tests.map((t, i) => <li key={i}><b>{i + 1}. {t.name} <span className="pb-sub">{t.days}일</span></b><p>{t.what}</p><p className="pb-sub">판단: {t.judge}</p></li>)}</ol></section>}
+      {p.samples.length > 0 && <ul className="pb-links">{p.samples.filter(s => s.url.startsWith('https://')).map(s => <li key={s.url}><a href={s.url} target="_blank" rel="noreferrer"><ExternalLink size={13} aria-hidden="true" /> {s.label || '견본 소재'}</a></li>)}</ul>}
+      <Stamp plan={p} />
+    </div>
+  )
+}
+
+/** 매체별 금액: 회사마다 묶고 금액은 한 세로줄에 (승인 창에서도 같은 표) */
 function Split({ plan: p }: { plan: AdPlan }) {
   if (!p.media.length) return null
-  return <ul className="pb-split">{p.media.map(m => <li key={m.name}>{m.name} <b>{manwon(m.amount)}</b>{m.note && <span className="pb-sub"> {m.note}</span>}</li>)}</ul>
+  return <div className="pb-split"><ul>{mediaGroups(p.media).flatMap(g => [
+    <li key={g.name} className="co"><span>{g.name}</span><b>{manwon(g.amount)}</b><span className="pb-sub">{g.note}</span></li>,
+    ...g.lines.map(m => <li key={`${g.name} ${m.name}`}><span>{m.name}</span><b>{manwon(m.amount)}</b><span className="pb-sub">{m.note}</span></li>),
+  ])}</ul></div>
 }
 
 /** 누가 언제 정했는지 */
 function Stamp({ plan: p }: { plan: AdPlan }) {
   if (!p.decided_at) return null
-  return <p className="pb-sub">{dateTimeLabel(p.decided_at)} {p.decider?.name} {p.status === '반려' ? '반려' : '승인'}{p.decide_note && `: ${p.decide_note}`}{p.stopped_at && ` / ${dateTimeLabel(p.stopped_at)} ${p.stopper ? `${p.stopper.name} 멈춤` : '기간 끝남'}. 매체에 켜져 있는 광고는 따로 확인해 주세요.`}</p>
+  return <p className="pb-sub">{dateTimeLabel(p.decided_at)} {p.decider?.name} {p.status === '반려' ? '반려' : '승인'}{p.decide_note && `: ${p.decide_note}`}{p.stopped_at && ` / ${dateTimeLabel(p.stopped_at)} ${p.stopper ? `${p.stopper.name} 멈춤` : '기간 끝남'}. 메타와 네이버 광고는 한 시간 안에 꺼집니다. 구글 광고는 구글 애즈에서 확인해 주세요.`}</p>
 }
