@@ -19,6 +19,7 @@ import { createDemoStudioApi } from './studio/studioApi'
 import { createDemoTrashApi } from './studio/trashApi'
 import { createDemoTemplateApi } from './studio/templateApi'
 import { createDemoInterviewArticleApi } from './studio/interviewArticleApi'
+import { createDemoLetterApi } from './studio/letterApi'
 import { createDemoBoardApi } from './boardApi'
 import { createDemoFigmaApi } from './figmaApi'
 import { createDemoNaverMailApi } from './naverMailApi'
@@ -770,6 +771,7 @@ export function createDemoApi(): Api {
     ...createDemoStudioApi(() => ({ id: requireMe(), role: meProfile()?.role ?? 'member' })),
     ...createDemoTrashApi(),
     ...createDemoTemplateApi(() => requireMe()),
+    ...createDemoLetterApi(),
     ...createDemoInterviewArticleApi(id => { demoInterviews = demoInterviews.map(r => (r.id === id && r.stage === '자료 수령' ? { ...r, stage: '제작' } : r)) }),
     ...createDemoBoardApi(),
     ...createDemoFigmaApi(),

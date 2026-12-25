@@ -26,6 +26,8 @@ import './Review.css'
 
 const StudioMake = lazy(() => import('../components/studio/StudioMake'))
 const CommentDesk = lazy(() => import('../components/studio/CommentDesk'))
+const LetterFrame = lazy(() => import('../components/studio/LetterFrame').then(m => ({ default: m.LetterFrame })))
+const LetterPost = lazy(() => import('../components/studio/LetterFrame').then(m => ({ default: m.LetterPost })))
 const AdsWork = lazy(() => import('../components/studio/AdsWork'))
 
 const TONE: Record<ReviewStatus, Tone> = { '검수 대기': 'yellow', '수정 요청': 'red', 승인: 'green', 게시함: 'gray', 내림: 'gray' }
@@ -66,7 +68,7 @@ export default function Review() {
     setTab(k as (typeof REVIEW_TABS)[number])
     if (talk) navigate('/review?s=post')
   }
-  const editing = step === 'make' && (!!query.get('edit') || !!query.get('iv'))
+  const editing = step === 'make' && (!!query.get('edit') || !!query.get('iv') || !!query.get('letter'))
 
   const sync = async () => {
     setSyncing(true)
@@ -139,7 +141,9 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
   // 제작 탭에서 만든 것이면 거기서 바로 이어 고침
   const made = useAsync(() => api.studioOfReview(item.id), [api, item.id], null as string | null).data
   const article = useAsync(() => api.articleOfReview(item.id), [api, item.id], null).data
-  const fixAt = made ? `/review?edit=${made}` : article ? `/review?m=interview&iv=${article.interview_id}&t=${article.home_review_id === item.id ? 'home' : 'feed'}` : null
+  const letter = useAsync(() => (item.kind === '뉴스레터' ? api.letterOfReview(item.id) : Promise.resolve(null)), [api, item.id, item.kind], null).data
+  const letterDoc = letter?.sent_doc ?? null
+  const fixAt = letter ? `/review?m=letter&letter=${letter.id}` : made ? `/review?edit=${made}` : article ? `/review?m=interview&iv=${article.interview_id}&t=${article.home_review_id === item.id ? 'home' : 'feed'}` : null
   const homeDoc = article?.home_review_id === item.id ? article.home_doc : null
   const [version, setVersion] = useState(item.version)
   const files = useMemo(() => filesOf(item, version), [item, version])
@@ -175,7 +179,7 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
   }
   const say = async () => {
     const t = file && isVideo(file) && spot ? Math.round(sec * 10) / 10 : null
-    if (await run(() => api.noteReview(item.id, version, body, spot && file ? file.id : null, t), '의견을 남겼습니다.')) setBody('')
+    if (await run(() => api.noteReview(item.id, version, body, spot && file && item.kind !== '뉴스레터' ? file.id : null, t), '의견을 남겼습니다.')) setBody('')
   }
   // 영상 하나짜리 릴스는 세 채널에, 사진 피드는 인스타그램에 검수자가 여기서 바로 올린다
   const canPublish = now && isReviewer(me, roles) && publishTo(item.kind, files).length > 0 && (item.status !== '검수 대기' || may)
@@ -217,7 +221,7 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
     } catch (e) { toast(friendlyError(e)) } finally { setPacking(false) }
   }
   const posted = async () => {
-    if (item.status === '승인' && !url.trim() && !(await ask('게시물 주소 없이 표시할까요? 주소를 적으면 올린 게시물 그대로 광고할 수 있습니다. 주소는 나중에도 적을 수 있습니다.'))) return
+    if (item.status === '승인' && !url.trim() && item.kind !== '뉴스레터' && !(await ask('게시물 주소 없이 표시할까요? 주소를 적으면 올린 게시물 그대로 광고할 수 있습니다. 주소는 나중에도 적을 수 있습니다.'))) return
     if (await run(() => api.postedReview(item.id, url), '배포완료로 표시했습니다.')) onMoved('게시함')
   }
   const addPost = async () => { if (await run(() => api.addPost(item.id, url), '주소를 적었습니다.')) setUrl('') }
@@ -240,7 +244,7 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
       </header>
       <div className="rv-body">
         <div className="rv-view">
-          {file ? <Media key={file.id} file={file} video={video} jump={jump} onTime={setSec} /> : <Empty>{item.status === '게시함' ? '제작실 밖에서 올린 콘텐츠라 파일이 없습니다. 게시물 주소로 열어 주세요.' : '파일이 없습니다.'}</Empty>}
+          {letter && letterDoc && version === item.version ? <Suspense fallback={<Empty>불러오는 중</Empty>}><LetterFrame doc={letterDoc} issue={letter.id} /></Suspense> : file ? <Media key={file.id} file={file} video={video} jump={jump} onTime={setSec} /> : <Empty>{item.status === '게시함' ? '제작실 밖에서 올린 콘텐츠라 파일이 없습니다. 게시물 주소로 열어 주세요.' : '파일이 없습니다.'}</Empty>}
           {files.length > 1 && (
             <nav className="rv-pages" aria-label="사진 넘기기">
               <button type="button" className="icon-btn" aria-label="앞 사진" disabled={at === 0} onClick={() => setAt(at - 1)}><ChevronLeft size={18} /></button>
@@ -275,7 +279,7 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
             <form className="rv-say" onSubmit={e => { e.preventDefault(); void say() }}>
               <textarea className="input" rows={2} maxLength={2000} value={body} placeholder="의견을 적어 주세요" aria-label="의견" onChange={e => setBody(e.target.value)} />
               <div>
-                {file && <label><input type="checkbox" checked={spot} onChange={e => setSpot(e.target.checked)} /> <span>{isVideo(file) ? `지금 장면 ${clock(sec)}에` : `${at + 1}번째 사진에`}</span></label>}
+                {file && item.kind !== '뉴스레터' && <label><input type="checkbox" checked={spot} onChange={e => setSpot(e.target.checked)} /> <span>{isVideo(file) ? `지금 장면 ${clock(sec)}에` : `${at + 1}번째 사진에`}</span></label>}
                 <Button kind="outline" size="sm" type="submit" disabled={busy || !body.trim()}>의견 남기기</Button>
               </div>
             </form>
@@ -291,9 +295,10 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
                 {(l.id ? me.role === 'admin' || l.created_by === me.id : item.status === '게시함') && <button type="button" className="icon-btn" disabled={busy} aria-label={`${l.media ? MEDIA_NAME[l.media] : '게시물'} ${l.label} 주소 빼기`} title="주소 빼기" onClick={() => void (l.id ? run(() => api.dropPost(l.id!), '주소를 뺐습니다.') : run(() => api.postedReview(item.id, ''), '주소를 뺐습니다.'))}><X size={14} /></button>}
               </li>)}</ul>}
               {canPublish && item.status === '승인' && <p className="rv-sub rv-how">직접 올렸으면 게시물 주소만 적어 주세요.</p>}
-              {!canPublish && item.status === '승인' && all.length > 0 && <p className="rv-sub rv-how">{item.kind === '홈페이지' ? '사진을 받고 글을 옮겨 홈페이지에 올린 뒤, 게시물 주소를 적어 주세요.' : '파일을 받고 게시 문구를 복사해 인스타그램에 올린 뒤, 게시물 주소를 적어 주세요.'}</p>}
+              {!canPublish && item.status === '승인' && all.length > 0 && <p className="rv-sub rv-how">{item.kind === '뉴스레터' ? '메일을 보낸 뒤, 웹에서 보는 주소가 있으면 적어 주세요.' : item.kind === '홈페이지' ? '사진을 받고 글을 옮겨 홈페이지에 올린 뒤, 게시물 주소를 적어 주세요.' : '파일을 받고 게시 문구를 복사해 인스타그램에 올린 뒤, 게시물 주소를 적어 주세요.'}</p>}
+              {letter && letterDoc && <Suspense fallback={null}><LetterPost doc={letterDoc} issue={letter.id} /></Suspense>}
               {item.status === '승인' && homeDoc && <InterviewPost doc={homeDoc} />}
-              {all.length > 0 && <Button kind="outline" size="sm" disabled={packing} onClick={() => void takeAll()}><Download size={13} /> {packing ? '준비하는 중' : all.length > 1 ? `파일 ${all.length}개 모두 받기` : '파일 받기'}</Button>}
+              {all.length > 0 && item.kind !== '뉴스레터' && <Button kind="outline" size="sm" disabled={packing} onClick={() => void takeAll()}><Download size={13} /> {packing ? '준비하는 중' : all.length > 1 ? `파일 ${all.length}개 모두 받기` : '파일 받기'}</Button>}
               <div className="rv-post">
                 <input className="input" type="url" inputMode="url" value={url} placeholder={item.status === '게시함' ? '다른 매체에도 올렸으면 그 주소' : '게시물 주소 (https://)'} aria-label="게시물 주소" onChange={e => setUrl(e.target.value)} />
                 {item.status === '승인' ? <Button kind={canPublish ? 'outline' : 'primary'} disabled={busy} onClick={() => void posted()}>배포완료로 표시</Button> : <Button kind="outline" disabled={busy || !url.trim()} onClick={() => void addPost()}>주소 더하기</Button>}
@@ -303,7 +308,7 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
           <div className="rv-more">
             {fixAt && ['검수 대기', '수정 요청'].includes(item.status) && now && <Button kind={item.status === '수정 요청' ? 'primary' : 'outline'} size="sm" onClick={() => navigate(fixAt)}><Pencil size={13} /> 제작에서 고치기</Button>}
             {canAdvertise(item) && now && <Button kind="outline" size="sm" onClick={() => navigate(`/review?s=ads&new=${item.id}`)}><Megaphone size={13} /> 광고 만들기</Button>}
-            {file?.path && !(all.length === 1 && (item.status === '승인' || item.status === '게시함') && now) && <Button kind="outline" size="sm" onClick={() => void save(file)}><Download size={13} /> {files.length > 1 ? '이 파일 받기' : '파일 받기'}</Button>}
+            {file?.path && item.kind !== '뉴스레터' && !(all.length === 1 && (item.status === '승인' || item.status === '게시함') && now) && <Button kind="outline" size="sm" onClick={() => void save(file)}><Download size={13} /> {files.length > 1 ? '이 파일 받기' : '파일 받기'}</Button>}
             {item.drive_folder_id && <a className="btn btn-outline btn-sm" href={driveFolderUrl(item.drive_folder_id)} target="_blank" rel="noreferrer"><FolderOpen size={13} /> 드라이브 폴더</a>}
             {!fixAt && ['검수 대기', '수정 요청'].includes(item.status) && now && <Button kind="outline" size="sm" onClick={onUpload}><Upload size={13} /> 고친 버전 올리기</Button>}
             {item.status !== '게시함' && (me.role === 'admin' || item.created_by === me.id) && <Button kind="outline" size="sm" disabled={busy} onClick={() => void remove()}><Trash2 size={13} /> 드랍</Button>}
