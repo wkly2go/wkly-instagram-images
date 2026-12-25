@@ -27,6 +27,8 @@ before(async () => {
   create function net.http_post(url text,body jsonb default '{}',params jsonb default '{}',headers jsonb default '{}',timeout_milliseconds int default 1000)returns bigint language sql as $$insert into net.calls values(url)returning 1::bigint$$;
   create table usage_checks(key text primary key,area text,device text,who text,title text,steps text,expect text,path text,since date,sort int);`)
   await db.exec(await readFile(new URL('../supabase/migrations/20261225150000_comment_reply.sql', import.meta.url), 'utf8'))
+  await db.exec(await readFile(new URL('../supabase/migrations/20261225200000_comment_manage.sql', import.meta.url), 'utf8'))
+  await db.exec("insert into vault.secrets(name,secret) values('GDRIVE_SYNC_KEY','k')")
 })
 after(() => db.close())
 async function as(user, q, args = [], role = 'authenticated') {
@@ -41,11 +43,11 @@ const judged = async (id, status, reply = '반가워요') => server('select comm
 const claim = async (id, by = null, text = null) => (await server('select comment_reply_claim($1,$2,$3) r', [(await row(id)).id, by, text]))[0].r
 const code = c => e => e.code === c
 
-test('처음에는 꺼져 있고 자동으로는 아무것도 나가지 않음', async () => {
+test('처음에는 꺼져 있고 읽기만 하며 답글은 나가지 않음', async () => {
   await collect(['a']); await judged('a', '답글 준비')
   assert.equal(await claim('a'), null)
   await db.query('select private.comment_reply_tick()')
-  assert.equal((await db.query('select count(*)::int n from net.calls')).rows[0].n, 0)
+  assert.equal((await db.query('select count(*)::int n from net.calls')).rows[0].n, 1)
 })
 test('켜고 끄는 것은 관리자만', async () => {
   await assert.rejects(as(LEAD, 'select comment_reply_switch(true)'), code('42501'))
@@ -73,6 +75,17 @@ test('달렸는지 모르는 것은 다시 달 수 없고, 매체에서 답이 �
 test('앱에서 직접 답한 것은 자동 답글을 달지 않음', async () => {
   await collect(['c']); await judged('c', '답글 준비'); await collect([], ['c'])
   assert.equal((await row('c')).status, '답함'); assert.equal(await claim('c'), null)
+})
+test('숨김 권함은 알리고 자동 답글은 안 나가며, 검수자만 숨기고 되돌림', async () => {
+  await db.exec('delete from notifications'); await collect(['h']); await judged('h', '숨김 권함', '')
+  assert.equal((await db.query('select * from notifications')).rows.length, 1)
+  assert.equal(await claim('h'), null)
+  const id = (await row('h')).id, hidden = (by, on) => server('select comment_reply_hidden($1,$2,$3)', [id, by, on])
+  await assert.rejects(hidden(STAFF, true), code('42501'))
+  await hidden(LEAD, true); assert.equal((await row('h')).status, '숨김'); assert.equal((await row('h')).hidden_by, LEAD)
+  await collect(['h']); assert.equal((await row('h')).status, '숨김'); assert.equal(await claim('h', LEAD, '답'), null)
+  await hidden(LEAD, false); assert.equal((await row('h')).status, '사람 확인')
+  const a = (await row('a')).id; await server('select comment_reply_hidden($1,$2,true)', [a, LEAD]); assert.equal((await row('a')).status, '답함')
 })
 test('직원은 읽기만 하고 서버 함수는 부르지 못함', async () => {
   assert.ok((await as(STAFF, 'select id from comment_replies')).length)

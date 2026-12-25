@@ -24,6 +24,9 @@ test('AI 답을 못 읽거나 빠졌거나 규칙을 어기면 사람에게', ()
   assert.deepEqual(v.map(x => x.status), ['답글 준비', '사람 확인', '넘어감', '사람 확인'])
   assert.deepEqual(verdicts('모르겠어요', list).map(x => x.status), Array(4).fill('사람 확인'))
 })
+test('숨기는 편이 나은 글은 저절로 숨기지 않고 권하기만', () => {
+  assert.deepEqual(verdicts('{"answers":[{"n":1,"act":"hide","reply":"x","reason":"욕설"}]}', [{ post_text: '' }]), [{ status: '숨김 권함', reply: '', reason: '욕설' }])
+})
 test('저절로 다는 시각은 한국 시간 8시부터 22시 전', () => {
   assert.equal(openHour(new Date('2026-12-24T22:59:00Z')), false); assert.equal(openHour(new Date('2026-12-24T23:00:00Z')), true)
   assert.equal(openHour(new Date('2026-12-25T12:59:00Z')), true); assert.equal(openHour(new Date('2026-12-25T13:00:00Z')), false)

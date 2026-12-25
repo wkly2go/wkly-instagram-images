@@ -1,7 +1,8 @@
 // 우리 게시물 댓글에 자동 답글 (2026-12-25 · DB 20261225150000_comment_reply · 규칙 rules.ts)
-//  - tick    : 10분마다 예약(x-sync-key). '자동 답글'이 켜져 있을 때만 댓글을 읽고, 규칙을 지난 답글을 단다(한국 시간 8~22시)
+//  - tick    : 10분마다 예약(x-sync-key). 댓글을 읽고 나눈다. '자동 답글'이 켜져 있을 때만 규칙을 지난 답글을 단다(한국 시간 8~22시)
 //  - check   : 검수자가 '지금 확인'. 꺼져 있으면 답글을 준비만 하고 달지 않는다
 //  - send    : 검수자가 고친 답글 하나를 단다
+//  - hide    : 검수자가 댓글 하나를 가리거나 다시 보이게 한다(지우지 않음)
 //  - connect : 관리자가 유튜브 댓글 권한을 연결. 올리기용 연결(YOUTUBE_REFRESH_TOKEN)과 따로 둔다
 //  우리 게시물에 달린 댓글에만 답한다. 다른 계정의 게시물에 댓글을 다는 길을 넣지 말 것. 댓글 글 · 열쇠는 기록에 남기지 않는다
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
@@ -72,7 +73,7 @@ async function instagram(): Promise<Read> {
   if (!token) throw new Told('인스타그램을 아직 연결하지 않았습니다.')
   const b = await get<{ data?: Parameters<typeof readInstagram>[0] }>('instagram', `${GRAPH}/me/media?limit=30&fields=id,permalink,caption,comments_count,comments.limit(50){id,text,timestamp,username,replies.limit(20){id,text,timestamp,username}}`, token)
   const got = readInstagram(b.data ?? [], OUR_NAME, Date.now())
-  if (got.blind) throw new Told('인스타그램이 댓글 수만 주고 글은 주지 않습니다. 외부 연결에서 인스타그램을 다시 연결해 주세요.')
+  if (got.blind) throw new Told('인스타그램이 댓글 수만 주고 글은 주지 않습니다. 메타 앱이 게시됐는지 확인해야 합니다.')
   return got
 }
 async function youtube(): Promise<Read | null> {
@@ -166,6 +167,19 @@ async function send(id: string, by: string | null, text: string | null): Promise
   // 달린 뒤의 기록이 실패해도 '실패'로 바꾸지 않는다(다시 달면 두 번). '보내는 중'으로 남아 5분 뒤 '확인 필요'가 된다
   await rpc('comment_reply_done', { p_id: id, p_status: '답함', p_reply_id: reply, p_error: null })
 }
+/** 매체에서 가리기 · 다시 보이기. 여러 번 해도 같으므로 매체가 먼저, 기록이 나중 */
+async function hide(id: string, by: string, on: boolean): Promise<void> {
+  const { data: row } = await sb.from('comment_replies').select('platform,comment_id,status').eq('id', id).maybeSingle()
+  if (!row || (on ? ['보내는 중', '답함', '숨김'].includes(row.status) : row.status !== '숨김')) throw new Told('이미 처리한 댓글입니다. 화면을 새로 고쳐 주세요.')
+  const ig = row.platform === 'instagram', token = ig ? await secret('INSTAGRAM_ACCESS_TOKEN') : await youtubeToken()
+  if (!token) throw new Told('연결이 끊겼습니다. 다시 연결해 주세요.')
+  const r = await fetch(ig ? `${GRAPH}/${encodeURIComponent(row.comment_id)}` : `${YT}/comments/setModerationStatus?id=${encodeURIComponent(row.comment_id)}&moderationStatus=${on ? 'heldForReview' : 'published'}`, {
+    method: 'POST', signal: AbortSignal.timeout(25_000), redirect: 'error', headers: { Authorization: `Bearer ${token}` }, ...(ig ? { body: new URLSearchParams({ hide: String(on) }) } : {}),
+  })
+  const b = await r.json().catch(() => ({})) as Fault
+  if (!r.ok || b.error) throw fault(row.platform, r.status, b)
+  await rpc('comment_reply_hidden', { p_id: id, p_by: by, p_hide: on })
+}
 async function sendReady(): Promise<number> {
   const now = new Date()
   if (!openHour(now)) return 0
@@ -181,9 +195,8 @@ async function sendReady(): Promise<number> {
   }
   return n
 }
-async function run(auto: boolean) {
+async function run() {
   const on = await rpc<boolean>('comment_reply_on')
-  if (auto && !on) return { on }
   const info = await collect(), stop = await judge(), sent = on ? await sendReady() : 0
   await rpc('comment_reply_info', { p_info: { ran_at: new Date().toISOString(), ...info, ai: stop } })
   return { on, sent }
@@ -192,12 +205,12 @@ async function run(auto: boolean) {
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (req.method !== 'POST') return json({ error: 'POST 요청만 받습니다.' }, 405)
-  const b = await req.json().catch(() => ({})) as { action?: string; id?: string; text?: string; code?: string }
+  const b = await req.json().catch(() => ({})) as { action?: string; id?: string; text?: string; code?: string; hide?: boolean }
   try {
     if (b.action === 'tick') {
       const want = await secret('GDRIVE_SYNC_KEY')
       if (!want || req.headers.get('x-sync-key') !== want) return json({ error: '열쇠가 맞지 않습니다.' }, 403)
-      return json(await run(true))
+      return json(await run())
     }
     const authorization = req.headers.get('Authorization') ?? ''
     const caller = createClient(URL_, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: authorization } }, auth: { persistSession: false, autoRefreshToken: false } })
@@ -216,7 +229,8 @@ Deno.serve(async req => {
       return json({ ok: true })
     }
     if (!(await rpc<boolean>('comment_reply_may', { p_user: user.id }))) return json({ error: '검수자만 할 수 있습니다.' }, 403)
-    if (b.action === 'check') return json(await run(false))
+    if (b.action === 'check') return json(await run())
+    if (b.action === 'hide' && /^[0-9a-f-]{36}$/i.test(b.id ?? '') && typeof b.hide === 'boolean') { await hide(b.id!, user.id, b.hide); return json({ ok: true }) }
     if (b.action === 'send' && /^[0-9a-f-]{36}$/i.test(b.id ?? '')) {
       const text = String(b.text ?? '').trim()
       if (!text || [...text].length > 500) throw new Told('답글은 1자부터 500자까지입니다.')
