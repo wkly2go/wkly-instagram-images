@@ -22,6 +22,14 @@ function jumpTo(from: HTMLElement | null, selector: string) {
 
 export function ProjectJump() {
   const ref = useRef<HTMLElement>(null)
+  // 고정 머리의 높이 — 아래 긴 표의 칸 이름이 그 밑에 붙게 (scroll.css --ph)
+  useEffect(() => {
+    const head = ref.current?.closest<HTMLElement>('.proj-sticky'), root = head?.parentElement
+    if (!head || !root || typeof ResizeObserver === 'undefined') return
+    const watch = new ResizeObserver(() => root.style.setProperty('--ph', `${head.offsetHeight}px`))
+    watch.observe(head)
+    return () => watch.disconnect()
+  }, [])
   return <nav ref={ref} className="pj-row" aria-label="이 화면에서 바로 가기">
     {PLACES.map(([label, sel]) => <button key={sel} type="button" onClick={() => jumpTo(ref.current, sel)}>{label}</button>)}
   </nav>

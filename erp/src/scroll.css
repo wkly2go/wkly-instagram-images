@@ -20,8 +20,15 @@ html .app-page .main[data-quiet]:focus-visible:is(#_, #_, *) { outline: none !im
 
 /* 긴 표: 칸 이름을 화면 위에 붙여 둠. PC 는 가운데 칸 위 여백(10px)만큼 올리고, 641~1000px 는 고정된 위쪽 바(58px) 바로 아래 */
 @media (min-width: 641px) {
-  #wkly-main :is(table.board, table.table, table.dash-table, table.growth-contact-list):not(.design-table-fix table) > thead > tr > th { position: sticky; top: -10px; z-index: 2; background: var(--nm-face) !important; }
+  #wkly-main :is(table.board, table.table, table.dash-table, table.growth-contact-list):not(.design-table-fix table) > thead > tr > th { position: sticky; top: -11px; z-index: 2; background: var(--nm-face) !important; }
   #wkly-main .split:not(.has-detail) .pane-list:not(.chat-list) > .pane-body:has(> .board-wrap) { overflow: visible; }
+}
+/* 고정된 줄이 따로 있는 화면은 그 줄 밑에 */
+@media (min-width: 641px) {
+  #wkly-main:has(.design-steps) table.table:not(.design-table-fix table) > thead > tr > th:is(#_, th) { top: calc(var(--design-stick, 0px) + 49px); }
+}
+@media (min-width: 1001px) {
+  .detail-body > .proj-detail :is(table.board, table.table, table.vendor-sum) > thead > tr > th { position: sticky; top: calc(var(--ph, 0px) - 11px); z-index: 2; background: var(--nm-face) !important; }
 }
 @media (min-width: 641px) and (max-width: 1000px) {
   #wkly-main :is(table.board, table.table, table.dash-table, table.growth-contact-list):not(.design-table-fix table) > thead > tr > th { top: 57px; }

@@ -5,7 +5,7 @@
  *  - 이 창이 열려 있는 동안만 기억 (새로고침하면 처음부터)
  */
 const DETAIL = ['id', 'pid', 'room', 'task']
-const SCREEN = ['view', 'tab', 's']
+const SCREEN = ['view', 'tab']
 const spots = new Map<string, number>()
 let next = 0
 let turns = 0
@@ -18,6 +18,7 @@ export function closing(from: string, to: string): boolean {
   const a = parts(from), b = parts(to)
   return a.pathname === b.pathname && DETAIL.some(k => a.searchParams.get(k) && !b.searchParams.get(k)) && !DETAIL.some(k => b.searchParams.get(k))
 }
+const opening = (from: string, to: string) => closing(to, from)
 /** 이 값이 바뀌면 '다른 화면' — 좁은 화면은 상세가 화면을 통째로 바꾸므로 상세 번호도 봄. 검색 · 거르기는 보지 않음 */
 export function screenKey(path: string, q: URLSearchParams, wide: boolean): string {
   return [path, ...SCREEN.map(k => q.get(k) ?? ''), ...(wide ? [] : DETAIL.map(k => q.get(k) ?? ''))].join('|')
@@ -26,9 +27,12 @@ export function screenKey(path: string, q: URLSearchParams, wide: boolean): stri
 /** 떠나는 화면의 자리를 적고, 갈 화면의 자리를 정함 */
 export function leaveFor(from: string, to: string, back: boolean) {
   if (from === to) return
-  spots.set(from, Math.max(document.getElementById('wkly-main')?.scrollTop ?? 0, window.scrollY || 0))
+  const now = Math.max(document.getElementById('wkly-main')?.scrollTop ?? 0, window.scrollY || 0)
+  spots.set(from, now)
+  // 목록에서 상세를 열 때의 자리 (검수함처럼 돌아오는 주소가 조금 달라도 찾게)
+  if (opening(from, to)) spots.set(`list:${parts(from).pathname}`, now)
   if (spots.size > 100) spots.delete(spots.keys().next().value as string)
-  next = back || closing(from, to) ? spots.get(to) ?? 0 : 0
+  next = closing(from, to) ? spots.get(to) ?? spots.get(`list:${parts(to).pathname}`) ?? 0 : back ? spots.get(to) ?? 0 : 0
   if (next) turns++
 }
 

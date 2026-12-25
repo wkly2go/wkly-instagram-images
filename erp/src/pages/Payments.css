@@ -103,7 +103,7 @@
 @container paylist (max-width: 1100px) { .pay-list .pl-acct { display: none; } .pay-list .pl-acct-in { display: block; margin-top: 2px; } }
 @container paylist (max-width: 860px) { .pay-list .pl-tax { display: none; } .pay-list .pl-tax-in { display: block; } }
 @container paylist (max-width: 820px) { .pay-list .pl-site { display: none; } .pay-list .pl-site-in { display: block; } }
-@container paylist (max-width: 680px) { .pay-list .pl-prog { display: none; } .pay-list .pl-prog-in { display: block; } }
+@container paylist (max-width: 760px) { .pay-list .pl-prog { display: none; } .pay-list .pl-prog-in { display: block; } }
 
 /* 현장별 요약 표(PayDash): 좁으면 목표 · 달성 → 마진율 아래, 미지급 → 지급 막대 아래 */
 .pay-sum { container: paysum / inline-size; }
