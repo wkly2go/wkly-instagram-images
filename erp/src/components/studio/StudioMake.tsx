@@ -10,6 +10,7 @@ import type { StudioRow } from '../../lib/studio/studioApi'
 import { Badge, Button, Empty, ViewTabs, type Tone } from '../ui'
 import { PostedLinks } from './PostedLinks'
 import { PageCanvas } from './PageCanvas'
+import { RecentResults } from './RecentResults'
 import { StudioEditor } from './StudioEditor'
 import { TemplatePick } from './TemplatePick'
 import './Studio.css'
@@ -92,6 +93,7 @@ function Week({ classic, reviews }: { classic: boolean; reviews: Review[] }) {
           ))}
         </ul>
       )}
+      {classic && <RecentResults kind="feed" reviews={reviews} count={8} />}
     </section>
   )
 }
