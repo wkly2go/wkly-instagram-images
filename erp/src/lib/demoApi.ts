@@ -8,6 +8,7 @@ import { createDemoAcctApi } from './acctApi'
 import { createDemoCollabApi } from './collabApi'
 import { createDemoContentReviewApi } from './contentReviewApi'
 import { createDemoReelPublishApi } from './reelPublishApi'
+import { createDemoTrafficApi } from './trafficApi'
 import { createDemoStudioApi } from './studio/studioApi'
 import { createDemoTrashApi } from './studio/trashApi'
 import { createDemoTemplateApi } from './studio/templateApi'
@@ -751,6 +752,7 @@ export function createDemoApi(): Api {
     ...createDemoAcctApi(),
     ...createDemoCollabApi(),
     ...reviews,
+    ...createDemoTrafficApi(),
     ...createDemoReelPublishApi(async () => 'demo-reel', (id, url) => reviews.postedReview(id, url)),
     ...createDemoStudioApi(() => ({ id: requireMe(), role: meProfile()?.role ?? 'member' })),
     ...createDemoTrashApi(),
