@@ -25,6 +25,7 @@ export default function OfficeWindow({ doc }: { doc: OfficeDoc }) {
   const [dirty, setDirty] = useState(false)
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState(!phone())
+  const [note, setNote] = useState('') // 바꿔서 연 것(한글 · 매크로 · CSV)은 무엇이 달라지는지
   const [later, setLater] = useState<DriveDoc | null>(null)
   const from = useRef<DriveDoc | null>(null), frame = useRef<HTMLIFrameElement>(null), box = useRef<HTMLDivElement>(null)
   const last = useRef<OfficeSaved | null>(null)
@@ -117,9 +118,9 @@ export default function OfficeWindow({ doc }: { doc: OfficeDoc }) {
       const k = officeKind(called, mime || blob.type)
       if (!k) throw new Error('이 형식은 편집 창에서 열 수 없습니다.')
       setKind(k)
-      let file = new File([blob], called)
-      if (k === 'hwp') file = await (await import('../lib/hwpDocx')).hwpToDocx(blob, called)
+      const { file, note: said } = await (await import('../lib/officeFit')).fitOffice(blob, called, k)
       if (!on) return
+      setNote(said ?? '')
       setState({ at: 'load', say: '편집기를 여는 중입니다. 처음 한 번은 10초쯤 걸립니다.' })
       await Promise.race([ready.current!.p, new Promise((_, no) => window.setTimeout(() => no(new Error('편집기에 연결하지 못했습니다. 인터넷 연결을 확인하고 다시 열어 주세요.')), 60_000))])
       if (!on) return
@@ -168,7 +169,7 @@ export default function OfficeWindow({ doc }: { doc: OfficeDoc }) {
           {google && !doc.local && <button type="button" className="icon-btn" onClick={() => openPopup(google)} aria-label="구글 드라이브에서 열기" title="구글 드라이브에서 열기"><ExternalLink size={16} /></button>}
           <button type="button" className="icon-btn" onClick={close} aria-label="닫기" title="닫기"><X size={18} /></button>
         </header>
-        {edit && kind === 'hwp' && <p className="ofw-note">한글 파일은 글과 표만 옮겨 엽니다. 원본은 그대로 두고 워드 파일로 저장합니다.</p>}
+        {edit && note && <p className="ofw-note">{note}</p>}
         {edit && later && <p className="ofw-note">이 문서를 고친 새 파일이 있습니다: {later.name} <button type="button" className="link-btn" onClick={() => { if (leave()) { mark(false); later && reopen(later, doc) } }}>그 파일 열기</button></p>}
         <div className="ofw-body">
           {(state.at === 'load' || edit) && <iframe ref={frame} className={edit ? '' : 'ofw-wait'} title="문서 편집기" allow="clipboard-read; clipboard-write" src={`${OFFICE_URL}/editor?embed=1&locale=ko&embedOrigin=${encodeURIComponent(location.origin)}`} />}

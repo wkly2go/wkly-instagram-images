@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && node scripts/office-site.mjs",
     "preview": "vite preview",
     "typecheck": "tsc -b",
     "test:marketing": "node --experimental-strip-types --test tests/backlink-writer.test.ts tests/backlink-db.test.mjs tests/comment-reply.test.ts tests/comment-reply-db.test.mjs tests/content-perf.test.ts tests/content-metrics-db.test.mjs tests/ad-workspace.test.ts tests/traffic-sync.test.ts tests/ad-google-report.test.mjs tests/ad-team.test.ts tests/ad-autopilot.test.ts tests/ad-trial.test.ts tests/ad-trial-flow.test.mjs tests/ad-trial-db.test.mjs tests/ad-plan-ads.test.ts tests/ad-meta-create.test.ts tests/ad-content.test.ts tests/ad-creative-week.test.ts tests/ad-photos-db.test.mjs tests/ad-agent.test.ts tests/video-edits.test.ts tests/video-plan.test.ts tests/video-reel.test.ts tests/video-reel-two.test.ts tests/reel-edit.test.ts tests/video-script-db.test.mjs tests/marketing-flow.test.ts tests/utm-links.test.ts tests/cover-picks.test.ts tests/card-news.test.ts tests/auto-campaign.test.ts tests/creative-report.test.ts tests/publish-kit.test.ts tests/analysis-picks.test.ts tests/seo-agent.test.ts tests/api-agents.test.ts tests/competitor-digest.test.ts tests/marketing.test.ts tests/marketing-save.test.ts tests/marketing-db.test.mjs",
