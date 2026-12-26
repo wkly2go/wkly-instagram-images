@@ -1,0 +1,13 @@
+/* PDF 아래로 내려 보기 — 밝은 바탕 · 옅은 선 (토큰만) */
+.pdfp { position: relative; flex: 1; min-height: 0; display: flex; background: var(--v8-bg, var(--nm-field)); }
+.pdfp-stage { position: relative; flex: 1; min-width: 0; overflow-y: auto; overflow-x: hidden; padding: 12px 0 72px; outline: none; overscroll-behavior: contain; }
+.pdfp-page { margin: 0 auto 12px; background: var(--v8-card, var(--nm-field)); border: 1px solid var(--v8-line); box-sizing: content-box; overflow: hidden; scroll-margin-top: 12px; }
+.pdfp-canvas, .pdfp-canvas canvas { display: block; width: 100%; height: 100%; }
+.pdfp-msg { display: grid; justify-items: center; gap: 8px; padding: 18vh 20px; text-align: center; color: var(--tx-sub); font-size: var(--fs-body); }
+.pdfp-msg b { color: var(--tx-title); font-size: var(--fs-sub); }
+.pdfp-nav { position: absolute; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 4px; border: 1px solid var(--fx-stroke-strong); border-radius: 6px; background: var(--v8-card, Canvas); color: var(--tx-title); font-size: var(--fs-body); }
+.pdfp-nav button { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 4px; background: none; color: inherit; cursor: pointer; }
+.pdfp-nav button:disabled { opacity: .35; cursor: default; }
+.pdfp-nav label { display: flex; align-items: center; gap: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pdfp-nav input { width: 44px; height: 32px; padding: 0 4px; border: 1px solid var(--fx-stroke); border-radius: 4px; background: none; color: inherit; font: inherit; text-align: right; }
+@media (max-width: 700px) { .pdfp-stage { padding-top: 0; } .pdfp-page { margin-bottom: 6px; border-inline: 0; } .pdfp-nav input { font-size: 16px; } }

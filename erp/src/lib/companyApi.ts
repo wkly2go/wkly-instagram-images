@@ -7,6 +7,8 @@ import { createDemoCompanySubsApi, createSupabaseCompanySubsApi, type CompanySub
 
 import { todayKey } from './date'
 import { endFields, safeSubUrl } from './subLinks'
+import { newShareToken, shareTokenHash } from './estimateShare'
+import { DOC_SHARE_COLS, type DocShare } from './docShare'
 import { MAX_FILE, docPath, driveWanted, isBought, subProblem, type CompanyDoc, type CompanyDocInput, type CompanyName, type CompanySub, type CompanySubInput, type DocKind } from './companyRules'
 export { COMPANIES, CYCLES, DOC_KINDS, DOC_CATEGORIES, MAX_FILE, SUB_GROUPS, daysLeft, isAccountOnly, isBought, money, fileSize, docPath, subGroup, subProblem, subTotal, docsFilter, driveWanted } from './companyRules'
 export type { CompanyName, DocKind, SubGroup, CompanySub, CompanySubInput, CompanyDoc, CompanyDocInput } from './companyRules'
@@ -24,6 +26,12 @@ export interface CompanyApi extends CompanySubsApi {
   updateCompanyDoc(id: string, v: Pick<CompanyDocInput, 'kind' | 'category' | 'company' | 'title' | 'note'>): Promise<void>
   deleteCompanyDoc(doc: CompanyDoc): Promise<void>
   companyDocBlob(doc: CompanyDoc): Promise<Blob>
+  /** 1시간짜리 주소 — 화면 안에서 보기(필요한 조각만 받음) · download 면 파일로 내려받기 */
+  companyDocUrl(doc: CompanyDoc, download?: boolean): Promise<string>
+  listDocShares(docId: string): Promise<DocShare[]>
+  /** 공유 링크를 만듦. token 은 이때 한 번만 받는다(DB 에는 sha256 만) */
+  createDocShare(docId: string, days: number): Promise<{ share: DocShare; token: string }>
+  revokeDocShare(id: string): Promise<void>
 }
 
 export function createSupabaseCompanyApi(sb: SupabaseClient): CompanyApi {
@@ -83,6 +91,18 @@ export function createSupabaseCompanyApi(sb: SupabaseClient): CompanyApi {
       if (r.error || !r.data) throw new ApiError('파일을 받지 못했습니다.')
       return r.data
     },
+    async companyDocUrl(doc, download) {
+      const r = await bucket().createSignedUrl(doc.file_path, 3600, download ? { download: doc.file_name } : undefined)
+      if (r.error || !r.data) throw new ApiError('파일을 열지 못했습니다.')
+      return r.data.signedUrl
+    },
+    async listDocShares(docId) { return (ok(await sb.from('company_doc_shares').select(DOC_SHARE_COLS).eq('doc_id', docId).order('created_at', { ascending: false }).limit(50)) ?? []) as unknown as DocShare[] },
+    async createDocShare(docId, days) {
+      const token = newShareToken()
+      const share = ok(await sb.from('company_doc_shares').insert({ doc_id: docId, token_hash: await shareTokenHash(token), expires_at: new Date(Date.now() + days * 86400_000).toISOString() }).select(DOC_SHARE_COLS).single()) as unknown as DocShare
+      return { share, token }
+    },
+    async revokeDocShare(id) { ok(await sb.from('company_doc_shares').update({ revoked_at: new Date().toISOString() }).eq('id', id).is('revoked_at', null)) },
   }
 }
 
@@ -99,9 +119,14 @@ export function createDemoCompanyApi(): CompanyApi {
       { ...sub('[시험] 글쓰기 도구', '더위클리', '', 0, 'KRW', '연', '2027-08-08', '모두'), check_note: '12.17 영수증 도착 · 금액과 요금제를 확인해 주세요' }, sub('[계정] [시험] 사진 채널', '더위클리', '무료 계정', 0, 'KRW', '기타', null, '마케팅'), sub('[시험] 문서 · 메일', '공통', '비즈니스 6명', 86400, 'KRW', '월', '2026-12-10', '모두'),
       { ...sub('[시험] 주기를 모르는 도구', '아트리어', '', 0, 'KRW', '기타', null, ''), check_note: '결제 주기를 확인해 주세요', last_paid_on: '2026-04-08', last_paid_amount: 50000, last_paid_currency: 'KRW' }, { ...sub('[시험] 영구 라이선스', '아트리어', '영구 · 4석', 2530000, 'KRW', '구입', null, '설계팀'), last_paid_on: '2025-12-02' }, sub('[시험] 쓴 만큼 내는 서버', '더위클리', '', 0, 'KRW', '기타', null, '개발'),
       sub('[시험] 도메인', '더위클리', '1년', 33000, 'KRW', '연', '2027-03-15', '대표'), sub('[시험] 예전 일정 도구', '공통', '기본', 12000, 'KRW', '월', null, '–', false)]
-    const docs = [doc('[시험] 사업자등록증', '자료', '사업자등록증', '아트리어', 'sample.pdf', 210000, true), doc('[시험] 회사 소개서 2026', '자료', '회사 소개서', '더위클리', 'sample.pdf', 5400000),
+    const pf = (t: string): CompanyDoc => ({ ...doc(`[시험] 포트폴리오 (${t})`, '자료', '포트폴리오', '더위클리', 'sample.pdf', Number(import.meta.env.VITE_COMPANY_PDF_SIZE ?? 0)), note: '총 150장. 프로젝트 119건.', drive_file_id: 'x' })
+    const shares: DocShare[] = []
+    const docs = [pf('매거진'), pf('누끼'), pf('사진 전면'), doc('[시험] 사업자등록증', '자료', '사업자등록증', '아트리어', 'sample.pdf', 210000, true), doc('[시험] 회사 소개서 2026', '자료', '회사 소개서', '더위클리', 'sample.pdf', 5400000),
       doc('[시험] 견적서 양식', '양식', '견적서', '아트리어', 'sample.xlsx', 48000), doc('[시험] 용역 계약서 양식', '양식', '계약서', '공통', 'sample.docx', 36000)]
-    return { ...createDemoCompanySubsApi(), async listCompanySubs() { return subs }, saveCompanySub: none, endCompanySub: none, async listCompanyDocs() { return docs }, addCompanyDoc: none, companyDocToDrive: none, updateCompanyDoc: none, deleteCompanyDoc: none, companyDocBlob: none }
+    return { ...createDemoCompanySubsApi(), async listCompanySubs() { return subs }, saveCompanySub: none, endCompanySub: none, async listCompanyDocs() { return docs }, addCompanyDoc: none, companyDocToDrive: none, updateCompanyDoc: none, deleteCompanyDoc: none, companyDocBlob: none,
+      async companyDocUrl() { return String(import.meta.env.VITE_COMPANY_PDF ?? '') }, async listDocShares(id) { return shares.filter(s => s.doc_id === id) },
+      async createDocShare(doc_id, days) { const share: DocShare = { id: String(shares.length), doc_id, expires_at: new Date(Date.now() + days * 86400_000).toISOString(), revoked_at: null, created_by: null, created_at: new Date().toISOString(), views: 0, last_viewed_at: null }; shares.unshift(share); return { share, token: newShareToken() } },
+      async revokeDocShare(id) { const s = shares.find(x => x.id === id); if (s) s.revoked_at = new Date().toISOString() } }
   }
-  return { ...createDemoCompanySubsApi(), async listCompanySubs() { return [] }, saveCompanySub: none, endCompanySub: none, async listCompanyDocs() { return [] }, addCompanyDoc: none, companyDocToDrive: none, updateCompanyDoc: none, deleteCompanyDoc: none, companyDocBlob: none }
+  return { ...createDemoCompanySubsApi(), async listCompanySubs() { return [] }, saveCompanySub: none, endCompanySub: none, async listCompanyDocs() { return [] }, addCompanyDoc: none, companyDocToDrive: none, updateCompanyDoc: none, deleteCompanyDoc: none, companyDocBlob: none, companyDocUrl: none, async listDocShares() { return [] }, createDocShare: none, revokeDocShare: none }
 }
