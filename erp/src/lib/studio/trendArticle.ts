@@ -164,16 +164,19 @@ export function articleHtml(d: TrendDoc): string {
 
 // ── 캐러셀
 const credit = (p: TrendPhoto) => [p.alt.trim(), p.credit.trim() && `사진: ${p.credit.trim()}`].filter(Boolean).join(' | ')
-/** 원고의 카드 글로 채운 캐러셀. old 가 같은 장 구성이면 사진 · 직접 옮긴 모양은 그대로 두고 글만 바꿈 */
+/** 원고의 카드 글로 채운 캐러셀. old 가 같은 장 구성이면 사진 · 직접 옮긴 모양은 그대로 두고 글만 바꿈.
+ *  예전 디자인으로 만든 것은 확정 디자인(2026-12-26)으로 바꾸되, 직접 편집한 장이 있으면 그 모양을 잃지 않게 예전 디자인 그대로 둠 */
 export function trendCarousel(d: TrendDoc, day: string, old?: StudioDoc | null): StudioDoc {
-  const KINDS = ['search', ...PAGE_NAMES.map(() => 'tall'), 'insight', 'end']
-  const same = !!old?.classic && old.pages.length === KINDS.length && old.pages.every((p, i) => p[0] === KINDS[i])
-  const doc = same ? structuredClone(old!) : classicDoc('trend', day, KINDS), c = d.cards, data = '자료 · 더위클리 트렌드 리포트'
-  const put = (n: number, ...v: string[]) => { doc.pages[n] = [doc.pages[n][0], doc.pages[n][1], ...v] }
+  const OLD = ['search', ...PAGE_NAMES.map(() => 'tall'), 'insight', 'end'], KINDS = OLD.map(k => `${k}2`)
+  const like = (kinds: string[]) => !!old?.classic && old.pages.length === kinds.length && old.pages.every((p, i) => p[0] === kinds[i])
+  const fresh = classicDoc('trend', day, KINDS), c = d.cards, data = '자료 · 더위클리 트렌드 리포트', was = like(OLD)
+  const doc = like(KINDS) || (was && old!.free?.some(Boolean)) ? structuredClone(old!) : was ? { ...structuredClone(old!), pages: fresh.pages.map((p, i) => [p[0], old!.pages[i][1], ...p.slice(2)]), info: fresh.info } : fresh
+  // 뒤에 더한 칸(막대 · 마지막 장 글)은 적어 둔 대로 남김
+  const put = (n: number, ...v: string[]) => { doc.pages[n] = [doc.pages[n][0], doc.pages[n][1], ...v, ...doc.pages[n].slice(2 + v.length)] }
   put(0, c.cover.title, c.cover.sub, c.cover.lines, '공간', credit(d.photos[0]))
   c.pages.forEach((p, i) => put(i + 1, p.title, p.lines, i === 5 && d.space.name.trim() ? d.space.name.trim() : data, credit(d.photos[i + 1]), p.big, p.label))
   put(7, 'WKLY Insight', c.insight.sub, c.insight.lines, data, credit(d.photos[7]))
-  doc.info = classicDoc('trend', day, ['end']).info
+  doc.info = fresh.info
   doc.caption = c.caption
   return doc
 }

@@ -2,9 +2,9 @@
 // 디자인 코드(engine.ts)는 맥 편집실과 같은 배열 자리(pages[장][칸])를 쓰므로 칸 순서를 바꾸지 말 것. 0 = 장 이름 · 1 = 사진 자리 · 2부터 글.
 
 import { NEW, type Layer } from './layers.ts'
-import { classicCaption, classicDoc, classicFields, classicName, classicPages, classicSlotName, classicSlots, classicTitle, KINDS, pinsOf, type ClassicKey } from './classicModel.ts'
+import { classicCaption, classicDoc, classicFields, classicName, classicPages, classicSlotName, classicSlots, classicTitle, KINDS, marksOf, type ClassicKey } from './classicModel.ts'
 
-export type SeriesKey = 'interview' | 'tour' | 'brand' | 'items' | 'venue' | 'trend' | 'free'
+export type SeriesKey = 'interview' | 'tour' | 'brand' | 'items' | 'venue' | 'trend' | 'curation' | 'howto' | 'free'
 export type Adjust = [zoom: number, x: number, y: number]
 export interface StudioDoc {
   /** 지금 인스타그램에 올라가는 디자인(classicModel.ts). 없으면 확정 전 새 디자인 */
@@ -48,9 +48,13 @@ export const SERIES: { key: SeriesKey; name: string; form: '캐러셀' | '릴스
   { key: 'items', name: '팝업 아이템 8', form: '릴스', pages: 10 },
   { key: 'venue', name: '공간 대관', form: '캐러셀', pages: 7 },
   { key: 'trend', name: '트렌드 리포트', form: '캐러셀', pages: 7 },
+  { key: 'curation', name: 'What’s CURATION', form: '캐러셀', pages: 9 },
+  { key: 'howto', name: '하우투', form: '캐러셀', pages: 9 },
   { key: 'free', name: '자유 디자인', form: '캐러셀', pages: 1 },
 ]
-/** 지금 인스타그램 디자인으로 만드는 네 가지 — 팀원 모두 씀 */
+/** 아직 확정 전인 디자인(engine.ts)으로도 있는 시리즈 */
+export const ENGINE = SERIES.filter(s => !['curation', 'howto', 'free'].includes(s.key))
+/** 확정한 디자인으로 만드는 것 — 팀원 모두 씀 */
 export const CLASSIC = SERIES.filter((s): s is typeof s & { key: ClassicKey } => s.key in KINDS).map(s => ({ ...s, pages: classicPages(s.key) }))
 export const usable = (d: StudioDoc) => DESIGN_OPEN || !!d.classic
 export const seriesOf = (k: SeriesKey) => SERIES.find(s => s.key === k)!
@@ -198,8 +202,8 @@ export function missing(key: SeriesKey, d: StudioDoc): { page: number; text: str
     const blank = fieldsOf(key, d, n).filter(f => f.need && !f.value.trim())
     const slots = slotsOf(key, d, n).filter(s => !d.photos[s] && !seen.has(s))
     slots.forEach(s => seen.add(s))
-    const pins = d.classic && key === 'tour' && !n ? pinsOf(d).filter(p => !p.at) : []
-    const parts = [blank.length ? (blank.length > 2 ? `글 ${blank.length}칸` : blank.map(f => f.label).join(', ')) : '', slots.length ? `사진 ${slots.length}장` : '', pins.length ? `지도 자리 ${pins.map(p => p.letter).join(', ')}` : ''].filter(Boolean)
+    const pins = marksOf(key, d, n).filter(p => !p.at)
+    const parts = [blank.length ? (blank.length > 2 ? `글 ${blank.length}칸` : blank.map(f => f.label).join(', ')) : '', slots.length ? `사진 ${slots.length}장` : '', pins.length ? `${key === 'tour' ? '지도' : '번호'} 자리 ${pins.map(p => p.letter).join(', ')}` : ''].filter(Boolean)
     const kept = d.free?.[n]?.filter(l => l.t === 'text' && SAMPLE.includes(l.s!)).length
     if (kept) parts.push(`아직 안 바꾼 글 ${kept}개`)
     if (key === 'free' && !d.free?.[n]?.length) parts.push('빈 장')

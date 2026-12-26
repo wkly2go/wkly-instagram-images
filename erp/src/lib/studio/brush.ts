@@ -46,7 +46,7 @@ async function image(src: string) { const im = new Image(); im.src = src; await 
 export function loadClassic(): Promise<void> {
   return ready ??= (async () => {
     const face = async (family: string, file: string, weight: number, more: FontFaceDescriptors = {}) => { document.fonts.add(await new FontFace(family, `url(${file})`, { weight: String(weight), ...more }).load()) }
-    const at = '/studio/classic/', names = ['interview', 'venue', 'trend', 'cursor', 'weekly', 'weekly-tour', 'map-seongsu', 'map-yeouido', 'map-hongdae']
+    const at = '/studio/classic/', names = ['interview', 'venue', 'trend', 'cursor', 'weekly', 'weekly-tour', 'map-seongsu', 'map-yeouido', 'map-hongdae', 'lockup', 'whats', 'word-interview', 'word-curation', 'word-venue', 'word-trend']
     const [imgs] = await Promise.all([
       Promise.all(names.map(n => image(`${at}${n}.webp`))),
       ...[500, 700, 900].flatMap(w => [face('Noto Studio', `${at}noto-${w}.woff2`, w), face('Noto Studio', `${at}noto-latin-${w}.woff2`, w, { unicodeRange: 'U+0000-00FF,U+2018-201F,U+2026' })]),
@@ -82,7 +82,7 @@ export function plate(l: number, t: number, w: number, h: number, c: string | nu
   x.beginPath()
   x.roundRect(l - d, t - d, w + 2 * d, h + 2 * d, r)
   if (c) { x.fillStyle = c; x.fill() }
-  x.lineWidth = line; x.strokeStyle = INK; x.stroke()
+  if (line) { x.lineWidth = line; x.strokeStyle = INK; x.stroke() }
 }
 export function fade(l: number, t: number, w: number, h: number, stops: [number, string][], r: number | number[] = 0) {
   if (note('shape', l, t, w, h, { k: 'fade', stops, lock: true, ...(r ? { rd: r } : {}) })) return
@@ -141,6 +141,39 @@ export function glass(l: number, t: number, w: number, h: number) {
   x.drawImage(q, 6, 6, q.width - 12, q.height - 12, l, t, w, h)
   box(l, t, w, h, 'rgba(0,0,0,.34)'); box(l, t, w, h, 'rgba(255,255,255,.12)')
   x.lineWidth = 1.5; x.strokeStyle = 'rgba(255,255,255,.55)'; x.strokeRect(l + .75, t + .75, w - 1.5, h - 1.5)
+}
+/** 사진 위아래 끝을 흐리고 어둡게: 가장자리에서 190까지 가장 짙고 흐림은 330, 어두움은 560에서 사라짐 (2026-12-26 대표 '모든 컨텐츠 상하단 동일하게 적용해').
+ *  top 이면 위쪽 제목 뒤만 더 흐리게. 사파리가 못 쓰는 캔버스 filter 대신 작게 줄인 그림에서 직접 번지게 함 */
+export function haze(l: number, t: number, w: number, h: number, top = false) {
+  if (note('shape', l, t, w, h, { k: 'haze', lock: true, ...(top ? { up: true } : {}) })) return
+  const ease = (v: number) => { const k = Math.min(1, Math.max(0, v)); return 1 - k * k * (3 - 2 * k) }
+  const small = top ? 8 : 5, q = document.createElement('canvas'), g = q.getContext('2d', { willReadFrequently: true })!, at = x.getTransform()
+  q.width = Math.max(2, Math.round(w / small)); q.height = Math.max(2, Math.round(h / small))
+  g.imageSmoothingQuality = 'high'
+  g.drawImage(x.canvas, at.e + l * at.a, at.f + t * at.d, w * at.a, h * at.d, 0, 0, q.width, q.height)
+  const im = g.getImageData(0, 0, q.width, q.height)
+  soften(im)
+  for (let y = 0; y < q.height; y++) {
+    const p = (y + 0.5) * h / q.height, a = top ? Math.min(1, (h - p) / (h * 0.38)) : ease((Math.min(p, h - p) - 190) / 140)
+    for (let i = y * q.width * 4 + 3, e = i + q.width * 4; i < e; i += 4) im.data[i] = 255 * a
+  }
+  g.putImageData(im, 0, 0)
+  x.drawImage(q, l, t, w, h)
+  const shade = x.createLinearGradient(0, t, 0, t + h), dark = (a: number) => `rgba(16,17,20,${a.toFixed(3)})`
+  for (let i = 0; i <= 48; i++) { const p = i / 48 * h; shade.addColorStop(i / 48, dark(top ? 0.17 * Math.min(1, (h - p) / (h * 0.38)) : 0.45 * ease((Math.min(p, h - p) - 190) / 370))) }
+  x.fillStyle = shade; x.fillRect(l, t, w, h)
+}
+/** 작은 그림을 두 칸쯤 번지게 (가로 · 세로로 한 번씩) */
+function soften({ data, width, height }: ImageData) {
+  const K = [0.06, 0.24, 0.4, 0.24, 0.06], one = (step: number, count: number, lines: number, next: number) => {
+    const row = new Float32Array(count * 3)
+    for (let j = 0; j < lines; j++) {
+      const base = j * next
+      for (let i = 0; i < count; i++) for (let c = 0; c < 3; c++) row[i * 3 + c] = data[base + i * step + c]
+      for (let i = 0; i < count; i++) for (let c = 0; c < 3; c++) { let s = 0; for (let k = -2; k <= 2; k++) s += K[k + 2] * row[Math.min(count - 1, Math.max(0, i + k)) * 3 + c]; data[base + i * step + c] = s }
+    }
+  }
+  for (let r = 0; r < 4; r++) { one(4, width, height, width * 4); one(width * 4, height, width, 4) }
 }
 /** 사진: 자리를 꽉 채움. whole 이면 자르지 않고 다 보임(도면) */
 export function photo(slot: string | undefined, l: number, t: number, w: number, h: number, whole = false, r: number | number[] = 0, more: Pick<Layer, 'mask' | 'tone'> = {}) {
@@ -218,7 +251,7 @@ export function say(text: string | undefined, l: number, t: number, w: number, o
       let p = at
       flat.forEach((b, i) => {
         p += b.lead
-        if (b.hot) { const joined = i > 0 && flat[i - 1].hot ? b.lead : 0; box(p - joined - 3, base - size * 0.92, b.w + joined + 6, size * 1.14, o.mark!) }
+        if (b.hot) { const joined = i > 0 && flat[i - 1].hot ? b.lead : 0; const [up, tall] = o.low ? [0.33, 0.5] : [0.92, 1.14]; box(p - joined - 3, base - size * up, b.w + joined + 6, size * tall, o.mark!) }
         p += b.w
       })
     }
@@ -262,6 +295,7 @@ function draw(l: Layer, d: StudioDoc, n: number) {
   else if (l.k === 'line') rule(l)
   else if (l.k === 'fade') fade(a, b, w, h, l.stops!, r)
   else if (l.k === 'glass') glass(a, b, w, h)
+  else if (l.k === 'haze') haze(a, b, w, h, !!l.up)
   else if (l.k === 'bubble') bubble(a, b, w, h, l.tip ?? 0.5, !!l.up, l.fill ?? 'transparent', line, l.ink)
   else if (l.k === 'check') { if (Math.abs(h - 2 * l.cell!) > 0.5) { x.beginPath(); x.rect(a, b, w, h); x.clip() } for (let y = 0; y < h - 0.5; y += 2 * l.cell!) checker(a, b + y, w, l.cell!, l.fill!, l.fill2 ?? null) }
   else if (l.k === 'tris') { const k = Math.max(1, l.n ?? 1), one = Math.min(l.cell ?? w, w), step = k > 1 ? (w - one) / (k - 1) : 0; tris(a, b, one, h, step, k, l.fill!, !!line) }

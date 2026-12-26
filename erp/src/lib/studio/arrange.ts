@@ -24,7 +24,7 @@ export function spread(list: Layer[], boxes: Placed[], ids: string[], way: 'x' |
 }
 /** 끌어서 그린 네모에 닿은 것. 바탕처럼 잠근 것은 빼고 */
 export function touching(boxes: Placed[], a: Box): string[] {
-  return boxes.filter(b => !b.lock && b.k !== 'fade' && b.x < a.x + a.w && b.x + b.w > a.x && b.y < a.y + a.h && b.y + b.h > a.y
+  return boxes.filter(b => !b.lock && b.k !== 'fade' && b.k !== 'haze' && b.x < a.x + a.w && b.x + b.w > a.x && b.y < a.y + a.h && b.y + b.h > a.y
     // 화면을 거의 덮는 사진은 온전히 둘러쌀 때만 (글 몇 개를 고르려다 딸려 오지 않게)
     && (b.w * b.h < 700_000 || (b.x >= a.x && b.y >= a.y && b.x + b.w <= a.x + a.w && b.y + b.h <= a.y + a.h))).map(b => b.id)
 }

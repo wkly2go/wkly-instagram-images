@@ -5,7 +5,7 @@ import { useAction, useApp, useAsync } from '../../lib/app'
 import { statusLabel, type Review } from '../../lib/contentReview'
 import { Link, useRouter } from '../../lib/router'
 import { MAKE_TABS, makeKind, makePath } from '../../lib/studio/makeTabs'
-import { addWeeks, CARDS, CARRY, CLASSIC, defaultTitle, DESIGN_OPEN, emptyDoc, SERIES, seriesOf, slotsOf, weekLabel, weekOf, type SeriesKey } from '../../lib/studio/model'
+import { addWeeks, CARDS, CARRY, CLASSIC, defaultTitle, DESIGN_OPEN, emptyDoc, ENGINE, seriesOf, slotsOf, weekLabel, weekOf, type SeriesKey } from '../../lib/studio/model'
 import { loadPictures, type Pictures } from '../../lib/studio/pictures'
 import type { StudioRow } from '../../lib/studio/studioApi'
 import { Badge, Button, Empty, ViewTabs, type Tone } from '../ui'
@@ -49,14 +49,14 @@ export default function StudioMake({ reviews, onUpload }: { reviews: Review[]; o
     <div className="st">
       <ViewTabs label="만들 것" active={kind} onPick={k => navigate(makePath(k))} items={MAKE_TABS} />
       {kind === 'six' && !DESIGN_OPEN && <p className="st-note">대표가 디자인을 확정하기 전이라 팀원에게는 보이지 않고, 검수로 보낼 수 없습니다.</p>}
-      {kind === 'carousel' && <p className="st-note">지금 인스타그램에 올라가는 디자인으로 만듭니다. 글과 사진을 넣고 '검수 보내기'를 누르세요. 다른 곳에서 만든 것은 <Button kind="outline" size="sm" onClick={onUpload}><Upload size={13} /> 완성본 올리기</Button>{six && !DESIGN_OPEN && <Link to={CARDS}>확정 전 새 디자인 보기</Link>}</p>}
+      {kind === 'carousel' && <p className="st-note">12월 26일에 확정한 디자인으로 만듭니다. 글과 사진을 넣고 '검수 보내기'를 누르세요. 다른 곳에서 만든 것은 <Button kind="outline" size="sm" onClick={onUpload}><Upload size={13} /> 완성본 올리기</Button>{six && !DESIGN_OPEN && <Link to={CARDS}>확정 전 새 디자인 보기</Link>}</p>}
       {kind === 'six' || kind === 'carousel' ? <Week key={kind} classic={kind === 'carousel'} reviews={reviews} /> : <Suspense fallback={<Empty>불러오는 중</Empty>}>{kind === 'list' ? <MakeList reviews={reviews} /> : kind === 'creative' ? <CreativeDesk reviews={reviews} onUpload={onUpload} /> : kind === 'text' ? <Texts /> : kind === 'letter' ? <Letters reviews={reviews} /> : kind === 'trend' ? <Trends reviews={reviews} /> : kind === 'backlink' ? <Backlinks /> : kind === 'interview' ? <Interviews reviews={reviews} /> : <Videos reviews={reviews} />}</Suspense>}
     </div>
   )
 }
 
 function Week({ classic, reviews }: { classic: boolean; reviews: Review[] }) {
-  const list = classic ? CLASSIC : SERIES.filter(s => s.key !== 'free'), home = classic ? CARRY : CARDS
+  const list = classic ? CLASSIC : ENGINE, home = classic ? CARRY : CARDS
   const { api, version } = useApp()
   const { query, navigate } = useRouter()
   const { run, busy } = useAction()
