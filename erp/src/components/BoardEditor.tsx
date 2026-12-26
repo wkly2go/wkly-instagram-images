@@ -9,6 +9,8 @@ import type { BoardScene } from '../lib/board'
 
 // 글 편집기(BlockNote · 무료 오픈소스)는 노트를 열 때만 불러옴
 const BoardNotes = lazy(() => import('./BoardNotes'))
+const BoardTalk = lazy(() => import('./BoardTalk'))
+const BoardHistory = lazy(() => import('./BoardHistory'))
 
 export default function BoardEditor({ id, embedded = false, onClose }: { id: string; embedded?: boolean; onClose?: () => void }) {
   const { api, me, toast } = useApp()
@@ -51,5 +53,6 @@ export default function BoardEditor({ id, embedded = false, onClose }: { id: str
     },
   }), [api])
   return <BoardEditorCore design={design} id={id} embedded={embedded} onClose={onClose} api={api} me={{ id: me.id, name: me.name }} toast={toast} figma={p => <BoardFigmaImport {...p} />} figmaSync={figmaSync} saveToDrive={saveToDrive} meeting={meeting}
+    talk={p => <Suspense fallback={null}><BoardTalk {...p} /></Suspense>} history={p => <Suspense fallback={null}><BoardHistory {...p} /></Suspense>}
     notes={p => <Suspense fallback={<aside className="bnotes"><p className="bnotes-empty" role="status">노트를 여는 중입니다.</p></aside>}><BoardNotes {...p} meeting={meeting} /></Suspense>} />
 }

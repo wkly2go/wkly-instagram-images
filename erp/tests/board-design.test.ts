@@ -77,7 +77,7 @@ test('다른 크기로: 어떤 템플릿을 어떤 크기로 바꿔도 종이 �
 test('사진: 칸 비율로 가운데를 자르고 사진 밖으로 나가지 않음', () => {
   assert.deepEqual(coverCrop(2000, 1000, 100, 100), { x: 500, y: 0, width: 1000, height: 1000, naturalWidth: 2000, naturalHeight: 1000 })
   const c = coverCrop(2000, 1000, 100, 100, { x: 1500, y: 0, width: 500, height: 500, naturalWidth: 2000, naturalHeight: 1000 })
-  assert.equal(c.x, 1000)
+  assert.deepEqual([c.x, c.width], [1500, 500]) // 당겨 본 크기를 지킴
 })
 test('사진 칸: 고른 칸이 먼저, 없으면 이 페이지 첫 빈칸', () => {
   const g = GRIDS.find(v => v.id === 'g4')!
@@ -97,4 +97,33 @@ test('저장: 보정 · 모양을 바꾼 사진의 원본도 함께 남김 (다�
   const ref = (id: string) => ({ id, mimeType: 'image/jpeg', path: `b/${id}.jpg`, created: 1 })
   const s = sceneForSave([{ id: 'a', type: 'image', version: 1, fileId: 'made', customData: { photo: { src: 'orig', w: 1, h: 1 } } } as never], { made: ref('made'), orig: ref('orig'), old: ref('old') })
   assert.deepEqual(Object.keys(s.files).sort(), ['made', 'orig'])
+})
+
+test('합치기: 사이에 넣은 사진 · 뒤로 보낸 사진의 위아래 차례가 남의 저장과 합쳐져도 그대로', async () => {
+  const { mergeElements } = await import('../src/lib/board.ts')
+  const E = (id: string, index: string | null, version = 1) => ({ id, index, version, versionNonce: 1, type: 'text' }) as never
+  const ids = (l: { id: string }[]) => l.map(e => e.id).join()
+  const theirs = [E('bg', 'a0'), E('slot', 'a1'), E('title', 'a2'), E('frame', 'a3'), E('B', 'a4')]
+  assert.equal(ids(mergeElements([E('bg', 'a0'), E('photo', 'a1V'), E('title', 'a2')], theirs)), 'bg,slot,photo,title,frame,B')
+  assert.equal(ids(mergeElements([E('B', 'Zz', 2)], theirs)), 'B,bg,slot,title,frame')
+  // index 가 없거나 어긋난 서버 그림은 예전 방식 그대로
+  assert.equal(ids(mergeElements([E('n', 'a0')], [E('x', 'a5'), E('y', 'a1')])), 'x,y,n')
+  assert.equal(ids(mergeElements([], [E('x', 'a1'), E('y', null), E('z', 'a2')])), 'x,y,z')
+})
+test('사진: 당겨 본 크기를 지킴 · 원본 크기를 모르는 사진은 찌그러뜨리지 않음', () => {
+  const zoomed = coverCrop(1000, 1000, 100, 100, { x: 200, y: 200, width: 300, height: 300, naturalWidth: 1000, naturalHeight: 1000 })
+  assert.deepEqual([zoomed.x, zoomed.y, zoomed.width], [200, 200, 300])
+  const page = { id: 'p', type: 'frame', x: 0, y: 0, width: 1600, height: 900, version: 1, versionNonce: 1 }, pic = { id: 'i', type: 'image', frameId: 'p', x: 0, y: 0, width: 1600, height: 900, version: 1, versionNonce: 1, fileId: 'f' }
+  const got = refit([pic, page] as never, 'p', 900, 1600)[0] as unknown as { width: number; height: number }
+  assert.ok(Math.abs(got.width / got.height - 16 / 9) < 0.001)
+})
+test('댓글 자리: 맨 위 요소에 붙어 함께 움직이고, 지워도 자리가 남음 · @이름', async () => {
+  const t = await import('../src/lib/boardTalk.ts')
+  const els = [{ id: 'a', type: 'rectangle', x: 0, y: 0, width: 100, height: 100 }, { id: 'b', type: 'text', x: 50, y: 50, width: 20, height: 20 }]
+  assert.deepEqual(t.anchorAt(els, 55, 60), { element_id: 'b', x: 5, y: 10 })
+  assert.deepEqual(t.anchorAt(els, 500, 5), { element_id: null, x: 500, y: 5 })
+  assert.deepEqual(t.pinSpot(new Map([['b', { ...els[1], x: 200, isDeleted: true }]]), { element_id: 'b', x: 5, y: 10 }), { x: 205, y: 60 })
+  assert.equal(t.pinSpot(new Map(), { element_id: 'z', x: 1, y: 1 }), null)
+  assert.equal(t.mentionQuery('확인 @김'), '김'); assert.equal(t.mentionQuery('a@b'), null)
+  assert.equal(t.putMention('확인 @김', '김하나'), '확인 @김하나 ')
 })

@@ -340,3 +340,9 @@ html[data-board-full] .app-page .topbar { display: none !important; }
 .board-bar { column-gap: 6px; }
 .board-bar .board-title { flex: 1 1 140px; min-width: 110px; }
 :is(#_, .board-bar) .board-make select { width: auto; min-width: max-content; flex: 0 0 auto; padding-left: 8px; padding-right: 20px; }
+
+/* 찾기 · 댓글 수 (2026-12-26) */
+.boards-find { width: 100%; max-width: 560px; }
+.boards-snip { display: block; color: var(--tx-sub); }
+.board-talkbtn { position: relative; }
+.board-talkn { position: absolute; top: -5px; right: -5px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--v9-ink); color: var(--nm-face); font-size: 10.5px; font-style: normal; font-weight: 700; line-height: 16px; text-align: center; }

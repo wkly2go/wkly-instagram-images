@@ -224,7 +224,7 @@ export function refit<E extends DEl>(els: readonly E[], frameId: string, w: numb
     if (e.customData?.frameBg) return bump(e, { x: f.x, y: f.y, width: w, height: h }, now)
     const l = boxL(e) - f.x, t = boxT(e) - f.y
     const left = l <= ex, right = l + e.width >= f.width - ex, top = t <= ey, bottom = t + e.height >= f.height - ey
-    const band = ((left && right) || (top && bottom)) && !e.angle && e.type !== 'text' && !photoInfo(e)?.mask
+    const band = ((left && right) || (top && bottom)) && !e.angle && e.type !== 'text' && !photoInfo(e)?.mask && (e.type !== 'image' || !!natural(e))
     // 새 자리: 같은 비율 → 끝에 닿은 쪽만 종이 끝으로
     let x1 = ox + l * k, y1 = oy + t * k, x2 = x1 + e.width * k, y2 = y1 + e.height * k
     if (band) { if (left) x1 = f.x; if (right) x2 = f.x + w; if (top) y1 = f.y; if (bottom) y2 = f.y + h }
@@ -247,13 +247,13 @@ export const boxOfEl = (e: DEl) => ({ x: boxL(e), y: boxT(e), w: e.width, h: e.h
 
 // ── 사진 ──
 export interface Crop { x: number; y: number; width: number; height: number; naturalWidth: number; naturalHeight: number }
-/** 칸을 꽉 채우게 자를 자리 (가운데 · 앞서 자른 것이 있으면 그 가운데를 지킴) */
+/** 칸을 꽉 채우게 자를 자리 (가운데 · 앞서 자른 것이 있으면 그 가운데와 당겨 본 크기를 지킴) */
 export function coverCrop(nw: number, nh: number, w: number, h: number, old?: Crop | null): Crop {
-  const k = Math.min(nw / w, nh / h), cw = w * k, ch = h * k
+  const max = Math.min(nw / w, nh / h), k = old ? Math.min(max, Math.max(old.width / w, old.height / h)) : max, cw = w * k, ch = h * k
   const cx = old ? old.x + old.width / 2 : nw / 2, cy = old ? old.y + old.height / 2 : nh / 2
   return { x: Math.min(nw - cw, Math.max(0, cx - cw / 2)), y: Math.min(nh - ch, Math.max(0, cy - ch / 2)), width: cw, height: ch, naturalWidth: nw, naturalHeight: nh }
 }
-export interface PhotoInfo { src: string; w: number; h: number; mask?: Mask | null; tone?: [number, number, number, number] }
+export interface PhotoInfo { src: string; w: number; h: number; mask?: Mask | null; tone?: [number, number, number, number]; /** 모양을 씌우기 전에 자른 자리 (모양을 풀거나 보정을 바꿔도 남게) */ crop?: Crop | null }
 /** 다른 해상도의 같은 사진으로 바꿀 때 자를 자리도 같은 비율로 */
 export const scaleCrop = (c: Crop, nw: number, nh: number): Crop => ({ x: c.x * nw / c.naturalWidth, y: c.y * nh / c.naturalHeight, width: c.width * nw / c.naturalWidth, height: c.height * nh / c.naturalHeight, naturalWidth: nw, naturalHeight: nh })
 /** 이 칸에서 넣은 사진의 원본 정보 */

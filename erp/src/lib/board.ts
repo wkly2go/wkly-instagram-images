@@ -48,10 +48,17 @@ export function mergeElements(mine: readonly BoardElement[], theirs: readonly Bo
     const t = out.get(e.id)
     if (!t || e.version > t.version || (e.version === t.version && e.versionNonce < t.versionNonce)) out.set(e.id, e)
   }
-  // 순서: 상대 순서를 기본으로, 내 쪽에만 있는 것은 뒤에 (Excalidraw 가 index 칸으로 다시 정렬)
+  // 순서: index(위아래 자리)를 따름 — 예전엔 내 쪽에만 있는 것을 늘 맨 뒤에 붙여, 뒤에 깐 사진이 글을 덮었음 (Excalidraw 는 받은 차례대로 index 를 새로 매길 뿐 다시 정렬하지 않음 · 2026-12-26)
   const theirIds = new Set(theirs.map(e => e.id))
   const order = [...theirs.map(e => e.id), ...mine.filter(e => !theirIds.has(e.id)).map(e => e.id)]
-  return order.map(id => out.get(id)!).filter(Boolean)
+  const list = order.map(id => out.get(id)!).filter(Boolean)
+  // 서버가 만든 그림(AI · 피그마)은 index 가 차례와 어긋날 수 있어, 그때는 예전 방식 그대로
+  const key = (e: BoardElement) => (typeof e.index === 'string' ? e.index : null)
+  let last = ''
+  for (const e of theirs) { const k = key(e); if (k === null) continue; if (k < last) return list; last = k }
+  last = ''
+  const keyed = list.map((e, i) => { const k = key(e) ?? last; last = k; return { e, k, i } })
+  return keyed.sort((a, b) => (a.k < b.k ? -1 : a.k > b.k ? 1 : a.i - b.i)).map(v => v.e)
 }
 
 /** 바뀌었는지 빠르게 보는 표시 (요소 id · version 합) — 같으면 저장할 것이 없음 */
@@ -183,3 +190,6 @@ export function stalePreviews(names: readonly string[], mine: string, current: s
   return names.filter(n => { const t = previewTime(n); return t !== null && n !== mine && n !== current && t < now - 60_000 })
 }
 
+
+/** 그림으로 만들 때의 배율 — Excalidraw 는 exportScale 을 이 자리에서 안 봄(늘 1배로 나갔음). 아주 큰 보드는 브라우저 한도 때문에 덜 키움 */
+export const atScale = (k: number) => (w: number, h: number) => { const scale = k <= 1 ? k : Math.min(k, Math.max(1, 8000 / Math.max(w, h))); return { width: w * scale, height: h * scale, scale } }

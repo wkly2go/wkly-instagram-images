@@ -3,8 +3,8 @@
 //  - 1초쯤 뒤 저절로 저장 · 같은 노트를 함께 쓰면 블록마다 합침(lib/noteDoc.ts mergeNotes)
 //  - 이어지는 것: 회의록으로 저장 → 결재 회의록 + 드라이브 03.회의록 + 할 일 후보 / 메모지로 → 보드에 붙임
 //  - 사진 · 파일 블록은 없음(파일은 드라이브 · 사진은 보드에 — 드라이브 연동 규칙)
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, FileText, Lightbulb, Maximize2, Minimize2, NotebookPen, Save, StickyNote, Trash2, X } from 'lucide-react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { ArrowLeft, FileText, History, Lightbulb, Maximize2, Minimize2, NotebookPen, Save, StickyNote, Trash2, X } from 'lucide-react'
 import { BlockNoteSchema, defaultBlockSpecs, filterSuggestionItems } from '@blocknote/core'
 import { ko } from '@blocknote/core/locales'
 import { SuggestionMenuController, useCreateBlockNote } from '@blocknote/react'
@@ -22,6 +22,8 @@ import type { MeetingSource } from './BoardMeeting'
 import { MeetingTodos } from './MeetingTodos'
 import { Modal } from './ui'
 import './BoardNotes.css'
+
+const BoardHistory = lazy(() => import('./BoardHistory'))
 
 export interface NoteDraft { fields: MeetingFields; startMs: number; audioUrl: string | null }
 export interface NotesProps {
@@ -88,12 +90,14 @@ function PanelButtons({ wide, onWide, onClose }: Pick<NotesProps, 'wide' | 'onWi
 type EdProps = NotesProps & { id: string; meeting: MeetingSource; onBack: () => void }
 function NoteEditor(p: EdProps) {
   const { api } = useApp()
-  const { data, loading, error } = useAsync(() => api.getBoardNote(p.id), [api, p.id], null)
-  if (data) return <NoteBody {...p} note={data.note} doc={data.doc} />
+  const [round, setRound] = useState(0)
+  const { data, loading, error } = useAsync(() => api.getBoardNote(p.id), [api, p.id, round], null)
+  if (data) return <NoteBody key={data.note.version + ':' + round} {...p} note={data.note} doc={data.doc} onReload={() => setRound(r => r + 1)} />
   return <div className="bnotes-head"><button type="button" className="icon-btn" onClick={p.onBack} aria-label="노트 목록"><ArrowLeft size={14} /></button><span>{loading ? '노트를 여는 중입니다.' : error ? '노트를 열지 못했습니다.' : '지웠거나 찾을 수 없는 노트입니다.'}</span></div>
 }
 
-function NoteBody({ note, doc, meeting, projectId, boardId, onBack, onStickies, ...panel }: EdProps & { note: BoardNote; doc: NoteBlock[] }) {
+function NoteBody({ note, doc, meeting, projectId, boardId, onBack, onStickies, onReload, ...panel }: EdProps & { note: BoardNote; doc: NoteBlock[]; onReload: () => void }) {
+  const [past, setPast] = useState(false)
   const { api, me, profiles, toast } = useApp()
   const [title, setTitle] = useState(note.title)
   const [state, setState] = useState<'저장됨' | '저장 전' | '저장 중' | '저장 안 됨'>('저장됨')
@@ -193,8 +197,8 @@ function NoteBody({ note, doc, meeting, projectId, boardId, onBack, onStickies, 
     } catch (e) { toast(e instanceof Error ? e.message : '회의록으로 저장하지 못했습니다.') } finally { setBusy(false) }
   }
   const remove = async () => {
-    if (!(await ask(`'${title}' 노트를 지울까요? 되돌릴 수 없습니다.`))) return
-    try { await api.deleteBoardNote(note.id); dirty.current = false; toast('노트를 지웠습니다.'); onBack() } catch (e) { toast(e instanceof Error ? e.message : '지우지 못했습니다.') }
+    if (!(await ask(`'${title}' 노트를 지울까요? 30일 동안 위클리 보드 화면의 휴지통에서 되살릴 수 있습니다.`))) return
+    try { await api.deleteBoardNote(note.id); dirty.current = false; toast('노트를 휴지통으로 옮겼습니다.'); onBack() } catch (e) { toast(e instanceof Error ? e.message : '지우지 못했습니다.') }
   }
   const stick = () => {
     const sel = editor.getSelection()?.blocks as never as NoteBlock[] | undefined
@@ -212,12 +216,14 @@ function NoteBody({ note, doc, meeting, projectId, boardId, onBack, onStickies, 
       ...days.map(([t, n]) => ({ title: `${t} (${md(add(n))})`, group: '기한', onItemClick: put(md(add(n))) })),
     ], q)
   }
+  if (past) return <Suspense fallback={null}><BoardHistory back itemId={note.id} what="노트" before={flush} after={onReload} show={async d => ({ text: noteText('', (Array.isArray(d) ? d : []) as NoteBlock[]).trim() })} onClose={() => setPast(false)} /></Suspense>
   return (
     <>
       <div className="bnotes-head">
         <button type="button" className="icon-btn" onClick={() => void flush().finally(onBack)} title="노트 목록" aria-label="노트 목록"><ArrowLeft size={14} /></button>
         <span className="bnotes-state" role="status">{note.kind} · {state}</span>
         <span className="grow" />
+        <button type="button" className="icon-btn" onClick={() => void flush().then(() => setPast(true))} title="지난 모습 — 저절로 남은 앞 글을 보고 되돌리기" aria-label="지난 모습"><History size={14} /></button>
         {(note.created_by === me.id || me.role === 'admin') && <button type="button" className="icon-btn" onClick={() => void remove()} title="노트 지우기" aria-label="노트 지우기"><Trash2 size={14} /></button>}
         <PanelButtons {...panel} />
       </div>

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Bot, Briefcase, Building2, FileText, FolderKanban, Globe, Hash, HardDrive, ListTodo, Search, User, LayoutGrid } from 'lucide-react'
+import { Bot, Briefcase, Building2, FileText, FolderKanban, Globe, Hash, HardDrive, ListTodo, Search, User, LayoutGrid, PenLine } from 'lucide-react'
 import { useApp } from '../lib/app'
 import { useRouter } from '../lib/router'
+import { boardHitLink, type BoardHit } from '../lib/boardExtraApi'
 import type { AgentInstruction, ChatRoomSummary, Client, Contact, DriveIndexFile, Project, ResearchSummary, Task } from '../lib/types'
 import { useOpenDoc } from './DriveFiles'
 import { TABS } from './Shell'
@@ -120,6 +121,16 @@ export function CommandPalette() {
     ]).then(([projects, clients, contacts, rooms, tasks, research, drive]) => setData({ projects, clients, contacts, rooms, tasks, research, drive }))
   }, [open, api])
 
+  // 위클리 보드: 보드 이름 · 보드 안의 글 · 노트 글은 서버에서 찾음
+  const [boardHits, setBoardHits] = useState<BoardHit[]>([])
+  useEffect(() => {
+    const k = q.trim()
+    if (!open || k.length < 2) { setBoardHits([]); return }
+    let on = true
+    const t = window.setTimeout(() => void api.searchBoards(k).then(h => on && setBoardHits(h), () => on && setBoardHits([])), 250)
+    return () => { on = false; window.clearTimeout(t) }
+  }, [q, open, api])
+
   const hits = useMemo(() => {
     const k = q.trim().toLowerCase()
     const out: Hit[] = []
@@ -142,6 +153,7 @@ export function CommandPalette() {
       data?.drive.forEach(f => f.url && f.mime_type !== 'application/vnd.google-apps.folder' && add({ key: `g${f.id}`, group: '드라이브', icon: HardDrive, label: f.name, sub: [data.projects.find(p => p.id === f.project_id)?.name, f.path].filter(Boolean).join(' / '), to: `/projects?id=${f.project_id}`, run: () => openDoc(f.url!) }, f.name))
       data?.research.forEach(r => add({ key: `d${r.id}`, group: '자료', icon: FileText, label: r.title, sub: [r.kind, r.brand_name].filter(Boolean).join(' · '), to: `/library?id=${r.id}` }, r.title, r.brand_name))
     }
+    if (k) for (const b of boardHits) out.push({ key: `b${b.kind}${b.id}`, group: '위클리 보드', icon: PenLine, label: b.title, sub: [b.sub, b.snippet].filter(Boolean).join(' · '), to: boardHitLink(b), score: Math.max(score(b.title, k), 0.5) })
     // 찾는 게 없어도 바로 할 수 있는 일: AI 에게 묻기 · 인터넷 검색 (맨 아래, 결과가 없으면 맨 위)
     const raw = q.trim()
     const acts: Hit[] = []
@@ -150,10 +162,10 @@ export function CommandPalette() {
         acts.push({ key: i === 0 ? 'act-ai' : `act-ai-${agent.id}`, group: 'AI', icon: Bot, label: `${agent.name}에게 묻기 · 지시`, sub: raw, to: '', score: 0.2, run: () => void askAi(agent.id, agent.name, raw) }),
       )
     if (raw) acts.push({ key: 'act-web', group: '인터넷', icon: Globe, label: '구글 · 인터넷 검색', sub: raw, to: '', score: 0.1, run: () => runWebSearch(raw) })
-    const order = ['메뉴', '사람', '채팅방', '프로젝트', '거래처', '연락처', '할 일', '자료', '드라이브', 'AI', '인터넷']
+    const order = ['메뉴', '사람', '채팅방', '프로젝트', '거래처', '연락처', '할 일', '위클리 보드', '자료', '드라이브', 'AI', '인터넷']
     return [...out.sort((a, b) => b.score - a.score || order.indexOf(a.group) - order.indexOf(b.group)).slice(0, k ? 40 : 12), ...acts]
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q, data, profiles, me, agents])
+  }, [q, data, boardHits, profiles, me, agents])
 
   useEffect(() => setSel(0), [q])
   // 화살표로 고르면 고른 줄이 늘 보이게

@@ -2,6 +2,7 @@
 //  - 모두 되돌리기(Ctrl+Z) 한 번에 돌아감 · 사진 원본은 지우지 않음(보정 · 모양은 새 그림으로 만들고 원본을 가리킴)
 import { CaptureUpdateAction, convertToExcalidrawElements, exportToBlob, type Excalidraw } from '@excalidraw/excalidraw'
 import { boxOfEl, build, buildPage, coverCrop, isSlot, photoInfo, refit, applyPalette, scaleCrop, shapePoints, slotFor, type Built, type Crop, type DEl, type Item, type Mask, type Palette, type PhotoInfo, type Template } from '../lib/boardDesign'
+import { atScale } from '../lib/board'
 import { installBoardFonts } from '../lib/boardFonts'
 import { keepFrameBoxes } from '../lib/boardFrames'
 import { pageList, type PageBox } from '../lib/boardPages'
@@ -50,10 +51,10 @@ export function designActs(h: DesignHost) {
   const pageEl = () => { const id = h.page(); return id ? live().find(e => e.id === id) ?? null : null }
   const elsOf = (b: Built) => placeTexts(keepFrameBoxes(convertToExcalidrawElements(b.skeleton as never, { regenerateIds: false }) as never, b.skeleton) as never, b.texts) as never as DEl[]
   /** 새 장을 '지금 장 뒤'로. 지금 장이 빈 장이면 그 자리를 대신함 */
-  const settle = (added: DEl[], before: string[], after: string | null) => {
+  const settle = (added: DEl[], before: string[], after: string | null, keep = false) => {
     const id = added.find(e => e.type === 'frame')!.id
     const els = live()
-    const empty = after && !els.some(e => e.frameId === after && !e.customData?.frameBg)
+    const empty = !keep && after && !els.some(e => e.frameId === after && !e.customData?.frameBg)
     let next: readonly DEl[] = [...all(), ...added]
     let order = after ? moveAfter([...before, id], id, after) : [...before, id]
     if (empty) { next = removeSlide(next as never as SEl[], after) as never; order = order.filter(v => v !== after) }
@@ -137,10 +138,11 @@ export function designActs(h: DesignHost) {
       cr = keep(crop, c.width, c.height)
     }
     im.close()
-    return { fileId: f.id, crop: cr, customData: { photo: { src: p.src, w: p.w, h: p.h, ...(p.mask ? { mask: p.mask } : {}), ...(plain ? {} : { tone }) } } }
+    return { fileId: f.id, crop: cr, customData: { photo: { src: p.src, w: p.w, h: p.h, ...(p.mask ? { mask: p.mask, ...(crop ? { crop } : {}) } : {}), ...(plain ? {} : { tone }) } } }
   }
   const imageEl = (x: number, y: number, width: number, height: number, fileId: string) => (convertToExcalidrawElements([{ type: 'image', fileId, x, y, width, height }] as never)[0] as never as DEl)
-  const bumped = (e: DEl, p: Partial<DEl>): DEl => ({ ...e, ...p, version: e.version + 1, versionNonce: Math.floor(Math.random() * 2e9) + 1, updated: Date.now() })
+  /** customData 는 합침 — 피그마에서 온 표시 · 레이어 이름을 지우면 다음 맞추기 때 고친 것이 덮임 */
+  const bumped = (e: DEl, p: Partial<DEl>): DEl => ({ ...e, ...p, ...(p.customData ? { customData: { ...e.customData, ...p.customData } } : {}), version: e.version + 1, versionNonce: Math.floor(Math.random() * 2e9) + 1, updated: Date.now() })
   /** 고른 사진 한 장 (아이콘 제외) */
   const pickedPhoto = (ids: readonly string[]) => { const e = ids.length === 1 ? live().find(v => v.id === ids[0]) : undefined; return e?.type === 'image' && !e.customData?.icon ? e : null }
 
@@ -175,7 +177,7 @@ export function designActs(h: DesignHost) {
     let p = photoInfo(e)
     if (!p) { const f = fileOf(e.fileId as string); if (!f) throw new Error('사진을 아직 받는 중입니다. 잠시 뒤 다시 눌러 주세요.'); const im = await bitmapOf(f.dataURL); p = { src: e.fileId as string, w: im.width, h: im.height }; im.close() }
     const next = { ...p, ...change }
-    const patch = await dress(next, e.width, e.height, p.mask ? null : (e.crop as Crop | null))
+    const patch = await dress(next, e.width, e.height, p.mask ? p.crop : (e.crop as Crop | null))
     // 그 사이 더 새 값을 골랐거나 사진이 바뀌었으면 버림
     const now = live().find(v => v.id === id)
     if (mine !== turn || !now || now.fileId !== e.fileId) return
@@ -187,7 +189,7 @@ export function designActs(h: DesignHost) {
     if (!e || !page) throw new Error('사진을 페이지 안에 놓은 뒤 눌러 주세요.')
     let p = photoInfo(e)
     if (!p) { const f = fileOf(e.fileId as string); if (!f) throw new Error('사진을 아직 받는 중입니다.'); const im = await bitmapOf(f.dataURL); p = { src: e.fileId as string, w: im.width, h: im.height }; im.close() }
-    const patch = await dress({ ...p, mask: null }, page.width, page.height, p.mask ? null : (e.crop as Crop | null))
+    const patch = await dress({ ...p, mask: null }, page.width, page.height, p.mask ? p.crop : (e.crop as Crop | null))
     const rest = all().filter(v => v.id !== id), made = bumped(e, { ...patch, x: page.x, y: page.y, width: page.width, height: page.height, angle: 0, roundness: null, frameId: page.id, groupIds: [], index: null, status: 'pending' })
     const at = rest.findIndex(v => !v.isDeleted && v.frameId === page.id && !v.customData?.frameBg)
     commit(at < 0 ? [...rest, made] : [...rest.slice(0, at), made, ...rest.slice(at)], [id])
@@ -195,8 +197,8 @@ export function designActs(h: DesignHost) {
   /** 선 아이콘 — 색이 든 그림 한 장 (고른 것이 아이콘이면 그 아이콘의 색 · 모양만 바꿈) */
   async function addIcon(key: string, color: string, ids: readonly string[] = []) {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[key][1].split('|').map(d => `<path d="${d}"/>`).join('')}</svg>`
-    const f = { id: `ic${rid()}${rid()}`, mimeType: 'image/svg+xml', dataURL: `data:image/svg+xml;base64,${btoa(svg)}`, created: Date.now() }
-    addFile(f)
+    // PNG 로 — 협업방 손님은 SVG 를 올릴 수 없어 저장이 막혔음
+    const f = { id: (await takePhoto(new Blob([svg], { type: 'image/svg+xml' }))).src }
     const old = ids.length === 1 ? live().find(e => e.id === ids[0] && !!e.customData?.icon) : undefined
     if (old) { commit(all().map(e => (e.id === old.id ? bumped(e, { fileId: f.id, customData: { icon: { key, color } }, status: 'pending' }) : e)), [old.id]); return }
     const x = need(), page = pageEl(), app = x.getAppState()
@@ -218,14 +220,14 @@ export function designActs(h: DesignHost) {
     if (!src) throw new Error('먼저 페이지를 만들어 주세요.')
     const at = spot(), name = String(src.name || '페이지').slice(0, 40)
     const copy = cloneSlide(live() as never as SEl[], src.id, at.x - src.x, at.y - src.y, () => `sl${rid()}`, `${name} · ${size.name}`) as never as DEl[]
-    settle(refit(copy, copy[copy.length - 1].id, size.w, size.h) as DEl[], pagesNow(), src.id)
+    settle(refit(copy, copy[copy.length - 1].id, size.w, size.h) as DEl[], pagesNow(), src.id, true)
   }
   /** 지금 페이지를 그림 파일로 */
   async function pageImage(type: 'image/png' | 'image/jpeg', scale: number) {
     const x = need(), frame = pageEl()
     if (!frame) throw new Error('먼저 페이지를 만들어 주세요.')
     const left = live().some(e => e.frameId === frame.id && isSlot(e))
-    const blob = await exportToBlob({ elements: x.getSceneElements(), appState: { ...x.getAppState(), exportBackground: true, viewBackgroundColor: '#ffffff', exportScale: scale }, files: x.getFiles(), mimeType: type, quality: 0.92, exportPadding: 0, exportingFrame: frame } as never)
+    const blob = await exportToBlob({ elements: x.getSceneElements(), appState: { ...x.getAppState(), exportBackground: true, viewBackgroundColor: '#ffffff' }, getDimensions: atScale(scale), files: x.getFiles(), mimeType: type, quality: 0.92, exportPadding: 0, exportingFrame: frame } as never)
     return { blob, name: String(frame.name || '페이지'), left }
   }
   /** 회사 템플릿의 한 장을 이 보드로 */

@@ -54,9 +54,12 @@ section > .bd-h { margin-bottom: 6px; }
 .bd button:disabled { cursor: default; }
 /* 휴대폰: 아래에서 올라오는 칸 — 위쪽에 그리기 판이 보이게 */
 @media (max-width: 640px) {
-  .board-canvas.has-design { padding-left: 0; padding-bottom: 46%; }
-  .bd { inset: auto 0 0 0; width: auto; height: 46%; border-right: 0; border-top: 1px solid var(--fx-stroke-strong); }
+  .board-canvas.has-design { padding-left: 0; padding-bottom: 40dvh; }
+  .bd { inset: auto 0 0 0; width: auto; height: 40dvh; max-height: 70%; border-right: 0; border-top: 1px solid var(--fx-stroke-strong); }
   .bd-grid { grid-template-columns: repeat(3, 1fr); }
   .bd-grid.wide, .bd-grid.one { grid-template-columns: 1fr 1fr; }
   .bd-icons { grid-template-columns: repeat(8, 1fr); }
 }
+
+/* 노트와 디자인 칸을 함께 열어 그리기 판이 좁으면 속성 칸은 접음 */
+@container bcanvas (max-width: 420px) { .board-canvas.has-design .board-ppanel { display: none; } }
