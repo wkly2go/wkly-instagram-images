@@ -48,10 +48,17 @@ export function mergeElements(mine: readonly BoardElement[], theirs: readonly Bo
     const t = out.get(e.id)
     if (!t || e.version > t.version || (e.version === t.version && e.versionNonce < t.versionNonce)) out.set(e.id, e)
   }
-  // 순서: 상대 순서를 기본으로, 내 쪽에만 있는 것은 뒤에 (Excalidraw 가 index 칸으로 다시 정렬)
+  // 순서: index(위아래 자리)를 따름 — 예전엔 내 쪽에만 있는 것을 늘 맨 뒤에 붙여, 뒤에 깐 사진이 글을 덮었음 (Excalidraw 는 받은 차례대로 index 를 새로 매길 뿐 다시 정렬하지 않음 · 2026-12-26)
   const theirIds = new Set(theirs.map(e => e.id))
   const order = [...theirs.map(e => e.id), ...mine.filter(e => !theirIds.has(e.id)).map(e => e.id)]
-  return order.map(id => out.get(id)!).filter(Boolean)
+  const list = order.map(id => out.get(id)!).filter(Boolean)
+  // 서버가 만든 그림(AI · 피그마)은 index 가 차례와 어긋날 수 있어, 그때는 예전 방식 그대로
+  const key = (e: BoardElement) => (typeof e.index === 'string' ? e.index : null)
+  let last = ''
+  for (const e of theirs) { const k = key(e); if (k === null) continue; if (k < last) return list; last = k }
+  last = ''
+  const keyed = list.map((e, i) => { const k = key(e) ?? last; last = k; return { e, k, i } })
+  return keyed.sort((a, b) => (a.k < b.k ? -1 : a.k > b.k ? 1 : a.i - b.i)).map(v => v.e)
 }
 
 /** 바뀌었는지 빠르게 보는 표시 (요소 id · version 합) — 같으면 저장할 것이 없음 */
@@ -64,9 +71,21 @@ export function sceneSignature(elements: readonly Pick<BoardElement, 'id' | 'ver
   return `${elements.length}:${h}`
 }
 
+/** 쓰는 사진 — 보정 · 모양을 바꾼 사진은 그 원본(customData.photo.src)도 함께 (되돌리거나 다시 고칠 때 씀 · 2026-12-26) */
+export function usedFiles(elements: readonly BoardElement[]): Set<string> {
+  const out = new Set<string>()
+  for (const e of elements) {
+    if (e.isDeleted || !e.fileId) continue
+    out.add(e.fileId as string)
+    const src = (e.customData as { photo?: { src?: unknown } } | null | undefined)?.photo?.src
+    if (typeof src === 'string' && src) out.add(src)
+  }
+  return out
+}
+
 /** 저장할 그림: 지운 요소는 30일 지난 것만 버리지 않고 그대로 두되(합치기에 필요), 쓰는 사진만 남김 */
 export function sceneForSave(elements: readonly BoardElement[], files: Record<string, BoardFileRef>, background?: string, now = Date.now()): BoardScene {
-  const used = new Set(elements.filter(e => !e.isDeleted && e.fileId).map(e => e.fileId as string))
+  const used = usedFiles(elements)
   const keep: Record<string, BoardFileRef> = {}
   for (const id of used) if (files[id]) keep[id] = files[id]
   // 지운 요소는 함께 보는 사람과 합칠 때 필요해 남기되, 하루 지난 것은 버림 (2026-11-27 · 피그마를 크게 불러왔다 지워도 저장 크기가 계속 커지지 않게)
@@ -171,3 +190,6 @@ export function stalePreviews(names: readonly string[], mine: string, current: s
   return names.filter(n => { const t = previewTime(n); return t !== null && n !== mine && n !== current && t < now - 60_000 })
 }
 
+
+/** 그림으로 만들 때의 배율 — Excalidraw 는 exportScale 을 이 자리에서 안 봄(늘 1배로 나갔음). 아주 큰 보드는 브라우저 한도 때문에 덜 키움 */
+export const atScale = (k: number) => (w: number, h: number) => { const scale = k <= 1 ? k : Math.min(k, Math.max(1, 8000 / Math.max(w, h))); return { width: w * scale, height: h * scale, scale } }

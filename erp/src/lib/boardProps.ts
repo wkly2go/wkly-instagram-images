@@ -2,6 +2,11 @@
 //  - 고른 요소의 자리 · 크기 · 글자 크기를 숫자로 고치고, 여러 개는 맞춤 · 같은 간격
 //  - 순수 규칙 (시험 tests/board-props.test.ts) · 프레임은 여기서 다루지 않음(프레임 줄이 따로 있음)
 export interface PEl { id: string; type?: string; x: number; y: number; width: number; height: number; version: number; versionNonce: number; isDeleted?: boolean; frameId?: string | null; containerId?: string | null; fontSize?: number; points?: readonly (readonly [number, number])[]; customData?: Record<string, unknown> | null; locked?: boolean; [k: string]: unknown }
+/** 처음과 끝이 이어진 선 = 색을 채울 수 있는 도형 */
+export const isClosedLine = (e: { type?: string; points?: unknown }) => {
+  const p = e.points as [number, number][] | undefined
+  return e.type === 'line' && Array.isArray(p) && p.length > 3 && Math.hypot(p[0][0] - p[p.length - 1][0], p[0][1] - p[p.length - 1][1]) < 1
+}
 export type Align = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom'
 export interface Box { x: number; y: number; width: number; height: number }
 
@@ -131,7 +136,7 @@ export function styleOf(els: readonly PEl[], ids: readonly string[]): StyleRead 
   return {
     opacity: same(picked.map(e => Math.round(Number(e.opacity ?? 100)))),
     radius: same(shapes.filter(e => ROUNDABLE.has(String(e.type))).map(radiusOf)),
-    fill: same(shapes.filter(e => e.type !== 'arrow' && e.type !== 'line').map(e => String(e.backgroundColor ?? 'transparent'))),
+    fill: same(shapes.filter(e => (e.type !== 'arrow' && e.type !== 'line') || isClosedLine(e)).map(e => String(e.backgroundColor ?? 'transparent'))),
     stroke: same(shapes.map(e => String(e.strokeColor ?? '#1e1e1e'))),
     strokeWidth: same(shapes.map(e => Number(e.strokeWidth ?? 2))),
     fontFamily: same(texts.map(e => Number(e.fontFamily ?? 2))),
@@ -152,7 +157,7 @@ export function setShapeStyle<T extends PEl>(els: readonly T[], ids: readonly st
     const patch: Partial<PEl> = {}
     if (p.opacity !== undefined) patch.opacity = Math.min(100, Math.max(0, Math.round(p.opacity)))
     if (picked.has(e.id) && e.type !== 'text') {
-      if (p.fill !== undefined && isColor(p.fill) && e.type !== 'arrow' && e.type !== 'line') patch.backgroundColor = p.fill
+      if (p.fill !== undefined && isColor(p.fill) && ((e.type !== 'arrow' && e.type !== 'line') || isClosedLine(e))) patch.backgroundColor = p.fill
       if (p.stroke !== undefined && isColor(p.stroke)) patch.strokeColor = p.stroke
       if (p.strokeWidth !== undefined) patch.strokeWidth = Math.min(40, Math.max(0.5, p.strokeWidth))
       if (p.radius !== undefined && ROUNDABLE.has(String(e.type))) patch.roundness = p.radius <= 0 ? null : { type: 3, value: Math.min(Math.round(p.radius), Math.round(Math.min(e.width, e.height) / 2)) }

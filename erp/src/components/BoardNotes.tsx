@@ -3,25 +3,28 @@
 //  - 1초쯤 뒤 저절로 저장 · 같은 노트를 함께 쓰면 블록마다 합침(lib/noteDoc.ts mergeNotes)
 //  - 이어지는 것: 회의록으로 저장 → 결재 회의록 + 드라이브 03.회의록 + 할 일 후보 / 메모지로 → 보드에 붙임
 //  - 사진 · 파일 블록은 없음(파일은 드라이브 · 사진은 보드에 — 드라이브 연동 규칙)
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, FileText, Lightbulb, Maximize2, Minimize2, NotebookPen, Save, StickyNote, Trash2, X } from 'lucide-react'
-import { BlockNoteSchema, defaultBlockSpecs, filterSuggestionItems } from '@blocknote/core'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { ArrowLeft, Copy, Download, FileText, History, Info, ListChecks, Lightbulb, Maximize2, Minimize2, NotebookPen, Save, StickyNote, Trash2, X } from 'lucide-react'
+import { BlockNoteSchema, defaultBlockSpecs, defaultProps, filterSuggestionItems } from '@blocknote/core'
 import { ko } from '@blocknote/core/locales'
-import { SuggestionMenuController, useCreateBlockNote } from '@blocknote/react'
+import { createReactBlockSpec, getDefaultReactSlashMenuItems, SuggestionMenuController, useCreateBlockNote } from '@blocknote/react'
 import { BlockNoteView } from '@blocknote/mantine'
 import '@blocknote/mantine/style.css'
 import { useApp, useAsync } from '../lib/app'
 import { meetingDay, meetingNames, meetingWhen, type MeetingFields } from '../lib/boardMeeting'
 import { relativeLabel, todayKey } from '../lib/date'
 import type { BoardNote } from '../lib/noteApi'
-import { mergeNotes, NOTE_KINDS, noteTemplate, noteText, sameBlock, stickyLines, type NoteBlock, type NoteKind } from '../lib/noteDoc'
-import { Link } from '../lib/router'
+import { inlineText, mergeNotes, NOTE_KINDS, noteTemplate, noteText, sameBlock, stickyLines, type NoteBlock, type NoteKind } from '../lib/noteDoc'
+import { Link, useRouter } from '../lib/router'
+import { inAppPath } from '../lib/inAppLink'
 import type { Approval } from '../lib/types'
 import { ask } from './Ask'
 import type { MeetingSource } from './BoardMeeting'
 import { MeetingTodos } from './MeetingTodos'
 import { Modal } from './ui'
 import './BoardNotes.css'
+
+const BoardHistory = lazy(() => import('./BoardHistory'))
 
 export interface NoteDraft { fields: MeetingFields; startMs: number; audioUrl: string | null }
 export interface NotesProps {
@@ -37,14 +40,22 @@ export interface NotesProps {
   onClose: () => void
 }
 const { image: _i, video: _v, audio: _a, file: _f, ...blockSpecs } = defaultBlockSpecs
-const schema = BlockNoteSchema.create({ blockSpecs })
+/** 강조 상자: 눈에 띄어야 할 말 (노션의 콜아웃) */
+const callout = createReactBlockSpec({ type: 'callout', propSchema: { textColor: defaultProps.textColor }, content: 'inline' }, { render: p => <div className="bn-callout"><Info size={15} aria-hidden="true" /><div className="bn-callout-t" ref={p.contentRef} /></div> })
+const schema = BlockNoteSchema.create({ blockSpecs: { ...blockSpecs, callout: callout() } })
+/** 고르기 창은 낱말 첫머리에서만 — '12/30' · 메일 주소에서 열려 엔터를 가로채지 않게 */
+const atWordStart = (tr: { selection: { $from: { parentOffset: number; parent: { textBetween(a: number, b: number, c?: string, d?: string): string } } } }) => {
+  const f = tr.selection.$from
+  return !/\S$/.test(f.parent.textBetween(0, f.parentOffset, ' ', 'x').replace(/[/@]$/, ''))
+}
 const ICON = { 회의록: FileText, 아이디어: Lightbulb, 노트: NotebookPen }
 const md = (key: string) => { const [, m, d] = key.split('-'); return `${Number(m)}/${Number(d)}` }
 
-export default function BoardNotes({ meeting, ...p }: NotesProps & { meeting: MeetingSource }) {
+export default function BoardNotes({ meeting, link, ...p }: NotesProps & { meeting: MeetingSource; link: string | null }) {
   const { api, me, toast, profileName } = useApp()
   const [tick, setTick] = useState(0)
-  const [open, setOpen] = useState<string | null>(() => new URLSearchParams(window.location.search).get('note'))
+  const [open, setOpen] = useState<string | null>(link)
+  useEffect(() => { if (link) setOpen(link) }, [link])
   const { data: list, loading } = useAsync(() => api.listBoardNotes(p.boardId), [api, p.boardId, tick], [] as BoardNote[])
   const create = useCallback(async (kind: NoteKind, d?: NoteDraft) => {
     try {
@@ -88,13 +99,16 @@ function PanelButtons({ wide, onWide, onClose }: Pick<NotesProps, 'wide' | 'onWi
 type EdProps = NotesProps & { id: string; meeting: MeetingSource; onBack: () => void }
 function NoteEditor(p: EdProps) {
   const { api } = useApp()
-  const { data, loading, error } = useAsync(() => api.getBoardNote(p.id), [api, p.id], null)
-  if (data) return <NoteBody {...p} note={data.note} doc={data.doc} />
+  const [round, setRound] = useState(0)
+  const { data, loading, error } = useAsync(() => api.getBoardNote(p.id), [api, p.id, round], null)
+  if (data) return <NoteBody key={data.note.version + ':' + round} {...p} note={data.note} doc={data.doc} onReload={() => setRound(r => r + 1)} />
   return <div className="bnotes-head"><button type="button" className="icon-btn" onClick={p.onBack} aria-label="노트 목록"><ArrowLeft size={14} /></button><span>{loading ? '노트를 여는 중입니다.' : error ? '노트를 열지 못했습니다.' : '지웠거나 찾을 수 없는 노트입니다.'}</span></div>
 }
 
-function NoteBody({ note, doc, meeting, projectId, boardId, onBack, onStickies, ...panel }: EdProps & { note: BoardNote; doc: NoteBlock[] }) {
+function NoteBody({ note, doc, meeting, projectId, boardId, onBack, onStickies, onReload, ...panel }: EdProps & { note: BoardNote; doc: NoteBlock[]; onReload: () => void }) {
+  const [past, setPast] = useState(false)
   const { api, me, profiles, toast } = useApp()
+  const { navigate } = useRouter()
   const [title, setTitle] = useState(note.title)
   const [state, setState] = useState<'저장됨' | '저장 전' | '저장 중' | '저장 안 됨'>('저장됨')
   const [filed, setFiled] = useState<Approval | null>(null)
@@ -193,8 +207,8 @@ function NoteBody({ note, doc, meeting, projectId, boardId, onBack, onStickies, 
     } catch (e) { toast(e instanceof Error ? e.message : '회의록으로 저장하지 못했습니다.') } finally { setBusy(false) }
   }
   const remove = async () => {
-    if (!(await ask(`'${title}' 노트를 지울까요? 되돌릴 수 없습니다.`))) return
-    try { await api.deleteBoardNote(note.id); dirty.current = false; toast('노트를 지웠습니다.'); onBack() } catch (e) { toast(e instanceof Error ? e.message : '지우지 못했습니다.') }
+    if (!(await ask(`'${title}' 노트를 지울까요? 30일 동안 위클리 보드 화면의 휴지통에서 되살릴 수 있습니다.`))) return
+    try { await api.deleteBoardNote(note.id); dirty.current = false; toast('노트를 휴지통으로 옮겼습니다.'); onBack() } catch (e) { toast(e instanceof Error ? e.message : '지우지 못했습니다.') }
   }
   const stick = () => {
     const sel = editor.getSelection()?.blocks as never as NoteBlock[] | undefined
@@ -202,15 +216,54 @@ function NoteBody({ note, doc, meeting, projectId, boardId, onBack, onStickies, 
     if (!lines.length) { toast('메모지로 만들 줄이 없습니다. 목록으로 적은 줄이 메모지가 됩니다.'); return }
     onStickies(lines)
   }
+  /** 할 일로: 회의록으로 저장하지 않고도 체크 목록을 바로 */
+  const [todoOf, setTodoOf] = useState<Approval | null>(null)
+  const toTasks = () => {
+    const content = noteText(now.current.title, now.current.doc)
+    if (!/할 일 \(담당/.test(content)) { toast("체크 목록이 없습니다. '[] ' 를 치면 체크 목록이 됩니다."); return }
+    setTodoOf({ id: note.id, title: now.current.title, content, payload: { project_id: projectId } } as never as Approval)
+  }
+  const duplicate = async () => {
+    if (!(await flush())) { toast('노트를 먼저 저장하지 못했습니다. 잠시 뒤 다시 눌러 주세요.'); return }
+    try { await api.createBoardNote(boardId, note.kind, `${now.current.title} 사본`.slice(0, 80), JSON.parse(JSON.stringify(now.current.doc)) as NoteBlock[]); toast('사본을 만들었습니다. 노트 목록에 있습니다.') } catch (e) { toast(e instanceof Error ? e.message : '사본을 만들지 못했습니다.') }
+  }
+  const download = async (kind: 'docx' | 'md') => {
+    try {
+      const { noteFile } = await import('../lib/noteExport')
+      const f = await noteFile(kind, now.current.title, now.current.doc)
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(f); a.download = f.name; a.rel = 'noopener'; a.style.display = 'none'
+      document.body.appendChild(a); a.click()
+      window.setTimeout(() => { a.remove(); URL.revokeObjectURL(a.href) }, 10_000)
+    } catch (e) { toast(e instanceof Error ? e.message : '파일을 만들지 못했습니다.') }
+  }
+  // '@' 로 이어 줄 화면: 프로젝트 · 할 일 · 다른 보드 (처음 '@' 를 칠 때 한 번 받음)
+  const places = useRef<Promise<{ title: string; group: string; path: string }[]> | null>(null)
+  const loadPlaces = () => (places.current ??= Promise.all([api.listProjects().catch(() => []), api.listTasks().catch(() => []), api.listAllBoards().catch(() => [])]).then(([ps, ts, bs]) => [
+    ...ps.map(x => ({ title: x.name, group: '프로젝트', path: `/projects?id=${x.id}` })),
+    ...ts.filter(x => x.status !== '완료').map(x => ({ title: x.title, group: '할 일', path: `/projects?view=mine&task=${x.id}` })),
+    ...bs.filter(x => x.id !== boardId && !x.is_template).map(x => ({ title: x.title, group: '위클리 보드', path: `/board?id=${x.id}` })),
+  ]))
   const people = profiles.filter(x => x.active && !x.is_agent)
   const mentions = async (q: string) => {
     const today = todayKey(), add = (n: number) => { const d = new Date(`${today}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
     const put = (t: string) => () => editor.insertInlineContent([{ type: 'text', text: `@${t}`, styles: { bold: true } }, { type: 'text', text: ' ', styles: {} }] as never)
     const days = [['오늘', 0], ['내일', 1], ['모레', 2], ['일주일 뒤', 7]] as const
-    return filterSuggestionItems([
+    const link = (t: string, path: string) => () => editor.insertInlineContent([{ type: 'link', href: window.location.origin + path, content: t }, { type: 'text', text: ' ', styles: {} }] as never)
+    // 이름이 많아 한 글자라도 친 뒤에만 · 묶음마다 여섯 줄까지
+    const all = q.trim() ? filterSuggestionItems((await loadPlaces()).map(x => ({ title: x.title, group: x.group, onItemClick: link(x.title, x.path) })), q) : []
+    const linked = ['프로젝트', '할 일', '위클리 보드'].flatMap(g => all.filter(x => x.group === g).slice(0, 6))
+    return [...filterSuggestionItems([
       ...people.map(x => ({ title: x.name, group: '담당', onItemClick: put(x.name) })),
       ...days.map(([t, n]) => ({ title: `${t} (${md(add(n))})`, group: '기한', onItemClick: put(md(add(n))) })),
-    ], q)
+    ], q), ...linked]
+  }
+  if (past) return <Suspense fallback={null}><BoardHistory back itemId={note.id} what="노트" before={flush} after={onReload} show={async d => ({ text: noteText('', (Array.isArray(d) ? d : []) as NoteBlock[]).trim() })} onClose={() => setPast(false)} /></Suspense>
+  const slash = async (q: string) => {
+    const box = { title: '강조 상자', group: '기본 블록', aliases: ['callout', '콜아웃', '알림', '중요'], icon: <Info size={18} />, subtext: '눈에 띄어야 할 말', onItemClick: () => { const at = editor.getTextCursorPosition().block; const empty = !inlineText(at.content).trim(); const [made] = empty ? [editor.updateBlock(at, { type: 'callout', content: [] } as never)] : editor.insertBlocks([{ type: 'callout' }] as never, at, 'after'); editor.setTextCursorPosition(made as never, 'end') } }
+    // 같은 묶음('기본 블록')끼리 붙어 있어야 제목이 한 번만 나옴
+    const items = getDefaultReactSlashMenuItems(editor as never), at = items.map(v => v.group).lastIndexOf(box.group) + 1
+    return filterSuggestionItems([...items.slice(0, at), box, ...items.slice(at)], q)
   }
   return (
     <>
@@ -218,22 +271,32 @@ function NoteBody({ note, doc, meeting, projectId, boardId, onBack, onStickies, 
         <button type="button" className="icon-btn" onClick={() => void flush().finally(onBack)} title="노트 목록" aria-label="노트 목록"><ArrowLeft size={14} /></button>
         <span className="bnotes-state" role="status">{note.kind} · {state}</span>
         <span className="grow" />
+        <button type="button" className="icon-btn" onClick={() => void duplicate()} title="사본 만들기" aria-label="사본 만들기"><Copy size={14} /></button>
+        <button type="button" className="icon-btn" onClick={() => void download('docx')} title="워드 파일로 받기" aria-label="워드 파일로 받기"><Download size={14} /></button>
+        <button type="button" className="icon-btn" onClick={() => void flush().then(() => setPast(true))} title="지난 모습 — 저절로 남은 앞 글을 보고 되돌리기" aria-label="지난 모습"><History size={14} /></button>
         {(note.created_by === me.id || me.role === 'admin') && <button type="button" className="icon-btn" onClick={() => void remove()} title="노트 지우기" aria-label="노트 지우기"><Trash2 size={14} /></button>}
         <PanelButtons {...panel} />
       </div>
-      <div className="bnotes-page">
+      <div className="bnotes-page" onClickCapture={e => {
+        // 인트라넷 주소는 새 창 대신 이 화면에서
+        const a = (e.target as HTMLElement).closest('a[href]'), path = a && inAppPath((a as HTMLAnchorElement).href, window.location.origin)
+        if (path && !e.metaKey && !e.ctrlKey) { e.preventDefault(); e.stopPropagation(); void flush().then(() => navigate(path)) }
+      }}>
         <input className="bnotes-title" value={title} maxLength={80} placeholder="제목" aria-label="노트 제목" onChange={e => { setTitle(e.target.value); now.current.title = e.target.value; touch() }} onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); editor.focus() } }} />
-        <BlockNoteView editor={editor} theme={document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'} emojiPicker={false} filePanel={false} comments={false}
+        <BlockNoteView editor={editor} theme={document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'} emojiPicker={false} filePanel={false} comments={false} slashMenu={false}
           onChange={() => { now.current.doc = editor.document as never; if (!applying.current) touch() }}>
-          <SuggestionMenuController triggerCharacter="@" getItems={mentions} />
+          <SuggestionMenuController triggerCharacter="/" shouldOpen={atWordStart} getItems={slash as never} />
+          <SuggestionMenuController triggerCharacter="@" shouldOpen={atWordStart} getItems={mentions} />
         </BlockNoteView>
       </div>
       <div className="bnotes-foot">
         <button type="button" className="btn btn-outline btn-sm" onClick={stick} title="목록으로 적은 줄을 메모지로 만들어 보드에 붙임 (줄을 골라 두면 고른 줄만)"><StickyNote size={13} /> 메모지로 붙이기</button>
+        <button type="button" className="btn btn-outline btn-sm" onClick={toTasks} title="체크 목록의 줄을 담당 · 기한과 함께 할 일로"><ListChecks size={13} /> 할 일로</button>
         <span className="grow" />
         {filedId && <Link to={`/approvals?id=${filedId}`} className="link-btn">저장한 회의록</Link>}
         <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => void file()} title="보고 · 결재 회의록 + 프로젝트 드라이브 03.회의록 + 할 일 후보"><Save size={13} /> {busy ? '저장 중' : '회의록으로 저장'}</button>
       </div>
+      {todoOf && <Modal title="체크 목록을 할 일로" wide onClose={() => setTodoOf(null)} actions={<button type="button" className="btn btn-primary" onClick={() => setTodoOf(null)}>닫기</button>}><MeetingTodos a={todoOf} /></Modal>}
       {filed && <Modal title="회의록을 저장했습니다" onClose={() => setFiled(null)} actions={<button type="button" className="btn btn-primary" onClick={() => setFiled(null)}>닫기</button>}>
         <p className="t-small">체크하지 않은 항목을 할 일로 만들 수 있습니다.</p>
         <MeetingTodos a={filed} />

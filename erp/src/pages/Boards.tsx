@@ -1,10 +1,12 @@
 // 공통 화이트보드 화면 /boards (2026-11-27 대표 지시 '모든 프로젝트에서 공통으로 사용가능하게')
 //  - 공통 보드(프로젝트 없음) · 템플릿 · 모든 프로젝트 보드(프로젝트별로 묶음 · 누르면 그 프로젝트 화면)
-import { NotebookPen, PenLine } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { NotebookPen, PenLine, RotateCcw, Trash2 } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
 import { relativeLabel } from '../lib/date'
 import { Link } from '../lib/router'
 import type { ProjectBoard } from '../lib/boardApi'
+import { boardHitLink, type BoardHit, type BoardTrashItem } from '../lib/boardExtraApi'
 import type { BoardNote } from '../lib/noteApi'
 import type { Project } from '../lib/types'
 import { BoardsSection } from '../components/ProjectBoards'
@@ -25,6 +27,7 @@ export default function BoardsPage() {
   const projectsWithBoards = all.data.projects.filter(p => byProject.has(p.id))
   return (
     <div className="col gap-16 boards-page">
+      <BoardFind />
       <BoardsSection projectId={null} title="공통 위클리 보드" newTitle="공통 보드" />
       <section className="section" aria-label="최근 노트">
         <SectionHead title="최근 노트" count={notes.data.length ? String(notes.data.length) : undefined} />
@@ -66,6 +69,62 @@ export default function BoardsPage() {
           </div>
         ))}
       </section>
+      <BoardTrash />
     </div>
+  )
+}
+
+/** 찾기: 보드 이름 · 보드 안의 글 · 노트 글 (2026-12-26) */
+function BoardFind() {
+  const { api } = useApp()
+  const [q, setQ] = useState('')
+  const [hits, setHits] = useState<BoardHit[] | null>(null)
+  const [bad, setBad] = useState(false)
+  useEffect(() => {
+    const k = q.trim()
+    if (k.length < 2) { setHits(null); setBad(false); return }
+    let on = true
+    const t = window.setTimeout(() => void api.searchBoards(k).then(h => { if (on) { setHits(h); setBad(false) } }, () => { if (on) { setHits([]); setBad(true) } }), 250)
+    return () => { on = false; window.clearTimeout(t) }
+  }, [q, api])
+  return (
+    <section className="section" aria-label="보드에서 찾기">
+      <input className="boards-find" type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="찾기 — 보드 이름, 보드 안의 글, 노트 글 (두 글자부터)" aria-label="보드와 노트에서 찾기" />
+      {hits && (hits.length ? (
+        <ul className="pboards-list">
+          {hits.map(h => (
+            <li key={h.kind + h.id} className="pboards-row">
+              <Link to={boardHitLink(h)} className="pboards-item"><b>{h.kind === '노트' ? <NotebookPen size={13} /> : <PenLine size={13} />} {h.title}</b><span className="pboards-meta">{h.sub} · {relativeLabel(h.updated_at)}</span>{h.snippet && <span className="boards-snip">{h.snippet}</span>}</Link>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="pboards-note" role="status">{bad ? '찾지 못했습니다. 잠시 뒤 다시 해 주세요.' : '찾은 것이 없습니다.'}</p>)}
+    </section>
+  )
+}
+
+/** 휴지통: 지운 보드 · 노트를 30일 동안 되살림 (2026-12-26) */
+function BoardTrash() {
+  const { api, version, bump, toast, profileName } = useApp()
+  const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const { data } = useAsync(() => api.listBoardTrash().catch(() => [] as BoardTrashItem[]), [api, version], [] as BoardTrashItem[])
+  if (!data.length) return null
+  const back = async (t: BoardTrashItem) => {
+    setBusy(true)
+    try { await api.restoreBoardTrash(t.id); bump(); toast(`'${t.title}'을(를) 되살렸습니다.`) } catch (e) { toast(e instanceof Error ? e.message : '되살리지 못했습니다.') } finally { setBusy(false) }
+  }
+  return (
+    <section className="section" aria-label="휴지통">
+      <button type="button" className="link-btn btrash-btn" onClick={() => setOpen(o => !o)} aria-expanded={open}><Trash2 size={13} /> 휴지통 {data.length} (30일 뒤 지워짐)</button>
+      {open && <ul className="btrash">
+        {data.map(t => (
+          <li key={t.id}>
+            <span className="btrash-t"><b>{t.title}</b><span className="pboards-meta">{t.kind === 'note' ? '노트' : '보드'} · {t.removed_by ? `${profileName(t.removed_by)} · ` : ''}{relativeLabel(t.removed_at)} 지움</span></span>
+            <button type="button" className="btn btn-outline btn-sm" disabled={busy} onClick={() => void back(t)}><RotateCcw size={13} /> 되살리기</button>
+          </li>
+        ))}
+      </ul>}
+    </section>
   )
 }
