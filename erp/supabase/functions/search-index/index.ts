@@ -3,7 +3,7 @@
 //  - check : 팀원 — 글 하나를 지금 다시 확인. send 면 빙과 네이버에 한 번 더 보낸다(제목이나 내용을 고친 글)
 //  홈페이지를 바꾸는 요청은 없다. 열쇠는 금고에만 있고 기록 · 답에 넣지 않는다
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
-import { BING_SLOW, bingInfo, bingLeft, bingSend, each, EngineError, googleSite, googleSitemaps, inspect, naverSend, type Found } from './engines.ts'
+import { BING_SLOW, bingInfo, bingLeft, bingNow, bingSend, each, EngineError, googleSite, googleSitemaps, inspect, naverSend, type Found } from './engines.ts'
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
@@ -61,7 +61,7 @@ async function tick() {
   const until = Date.now() + 100_000
   const home = await safe(pull)
   const todo = await work()
-  const [google, bing, naver] = await Promise.all([
+  const [google, bing, naver, world] = await Promise.all([
     safe(async () => {
       const token = await googleToken(), site = await googleSite(token, HOST)
       const maps = await googleSitemaps(token, site)
@@ -84,8 +84,20 @@ async function tick() {
       await put(todo.naver_send.map(url => ({ url, naver_sent_at: new Date().toISOString() })))
       return { sent: todo.naver_send.length, status }
     }),
+    // 같은 새 글을 외국 검색에도(빙 · 야후 · 얀덱스). 빙 API 의 하루 한도를 쓰지 않는다
+    safe(async () => {
+      if (!todo.naver_send.length) return { sent: 0 }
+      // 네이버가 막혀 같은 글이 다시 나와도 빙에는 한 번만
+      const { data, error } = await sb.from('search_index_pages').select('url').in('url', todo.naver_send).is('bing_sent_at', null)
+      if (error) throw new Error('목록을 읽지 못했습니다.')
+      const urls = (data as { url: string }[]).map(x => x.url)
+      if (!urls.length) return { sent: 0 }
+      const status = await bingNow(await naverKey(), HOST, urls)
+      await put(urls.map(url => ({ url, bing_sent_at: new Date().toISOString() })))
+      return { sent: urls.length, status }
+    }),
   ])
-  const info = { ran_at: new Date().toISOString(), home, google, bing, naver }
+  const info = { ran_at: new Date().toISOString(), home, google, bing, naver, world }
   await sb.from('app_settings').upsert({ key: 'search_index_info', value: info, updated_at: info.ran_at })
   return info
 }
@@ -96,8 +108,9 @@ async function check(url: string, send: boolean) {
     safe(async () => {
       const key = await bingKey()
       if (send) {
-        if (!await bingLeft(key, HOST)) throw new EngineError('빙: 오늘 보낼 수 있는 수를 다 썼습니다. 내일 다시 눌러 주세요.')
-        await bingSend(key, HOST, [url]); await put([{ url, bing_sent_at: new Date().toISOString() }])
+        // 웹마스터 API 의 하루 한도를 다 썼으면 IndexNow 로
+        if (await bingLeft(key, HOST)) await bingSend(key, HOST, [url]); else await bingNow(await naverKey(), HOST, [url])
+        await put([{ url, bing_sent_at: new Date().toISOString() }])
       } else await put([await bingInfo(key, HOST, url)])
       return {}
     }),
