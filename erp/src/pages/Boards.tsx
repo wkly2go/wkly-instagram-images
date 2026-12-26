@@ -116,12 +116,12 @@ function BoardTrash() {
   }
   return (
     <section className="section" aria-label="휴지통">
-      <button type="button" className="link-btn" onClick={() => setOpen(o => !o)} aria-expanded={open}><Trash2 size={13} /> 휴지통 {data.length} (30일 뒤 지워짐)</button>
-      {open && <ul className="pboards-list">
+      <button type="button" className="link-btn btrash-btn" onClick={() => setOpen(o => !o)} aria-expanded={open}><Trash2 size={13} /> 휴지통 {data.length} (30일 뒤 지워짐)</button>
+      {open && <ul className="btrash">
         {data.map(t => (
-          <li key={t.id} className="pboards-row">
-            <span className="pboards-item"><b>{t.kind === 'note' ? <NotebookPen size={13} /> : <PenLine size={13} />} {t.title}</b><span className="pboards-meta">{t.kind === 'note' ? '노트' : '보드'} · {t.removed_by ? `${profileName(t.removed_by)} · ` : ''}{relativeLabel(t.removed_at)} 지움</span></span>
-            <span className="pboards-tools"><button type="button" className="btn btn-outline btn-sm" disabled={busy} onClick={() => void back(t)}><RotateCcw size={13} /> 되살리기</button></span>
+          <li key={t.id}>
+            <span className="btrash-t"><b>{t.title}</b><span className="pboards-meta">{t.kind === 'note' ? '노트' : '보드'} · {t.removed_by ? `${profileName(t.removed_by)} · ` : ''}{relativeLabel(t.removed_at)} 지움</span></span>
+            <button type="button" className="btn btn-outline btn-sm" disabled={busy} onClick={() => void back(t)}><RotateCcw size={13} /> 되살리기</button>
           </li>
         ))}
       </ul>}

@@ -19,6 +19,7 @@
 .btalk-reply { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 8px; align-items: center; margin: 4px 0; padding: 4px 0 4px 12px; border-left: 2px solid var(--v8-line); }
 .btalk-write { display: grid; gap: 6px; margin-top: 8px; }
 .btalk-write textarea { width: 100%; resize: vertical; }
+.btalk .btalk-write textarea:is(#_, textarea) { padding: 8px 10px; }
 .btalk-names, .btalk-acts { display: flex; flex-wrap: wrap; gap: 6px; }
 .btalk-write + .btalk-acts { margin-top: 6px; }
 .btalk-names button { padding: 4px 10px; border: 1px solid var(--fx-stroke); border-radius: 8px; background: var(--nm-face); color: var(--tx-title); white-space: nowrap; cursor: pointer; }

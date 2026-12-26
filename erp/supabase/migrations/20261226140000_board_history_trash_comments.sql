@@ -73,9 +73,10 @@ begin
   else
     select scene into cur from public.project_boards where id = v.item_id for update;
     select coalesce(jsonb_agg(e order by o), '[]'::jsonb) into els from (
-      select x.e || jsonb_build_object('version', greatest(coalesce((x.e->>'version')::int, 1), coalesce((c.e->>'version')::int, 0)) + 1, 'versionNonce', floor(random() * 2000000000)::int + 1, 'updated', v_now) e, x.o
+      select x.e || jsonb_build_object('version', greatest(coalesce((x.e->>'version')::int, 1), coalesce((c.e->>'version')::int, 0)) + case when c.e is null then 100000 else 1 end, 'versionNonce', floor(random() * 2000000000)::int + 1, 'updated', v_now) e, x.o
         from jsonb_array_elements(v.data->'elements') with ordinality x(e, o)
-        left join lateral (select c.e from jsonb_array_elements(coalesce(cur->'elements', '[]'::jsonb)) c(e) where c.e->>'id' = x.e->>'id' limit 1) c on true
+        -- 하루 넘게 열어 둔 화면에만 남은 '지움' 표시보다도 앞서게, 지금 없는 것은 크게 올림
+        left join (select distinct on (k.e->>'id') k.e->>'id' id, k.e from jsonb_array_elements(coalesce(cur->'elements', '[]'::jsonb)) k(e) order by k.e->>'id') c on c.id = x.e->>'id'
       union all
       -- 그 뒤에 생긴 것은 지운 것으로
       select c.e || jsonb_build_object('isDeleted', true, 'version', coalesce((c.e->>'version')::int, 1) + 1, 'versionNonce', floor(random() * 2000000000)::int + 1, 'updated', v_now), 1000000 + c.o
@@ -168,7 +169,8 @@ begin
   delete from public.board_trash where removed_at < now() - interval '30 days';
   if tg_table_name = 'project_boards' then
     -- 아무것도 없는 보드는 담지 않음
-    if public.board_live_count(old) = 0 and not exists (select 1 from public.board_notes n where n.board_id = old.id) then return old; end if;
+    if public.board_live_count(old) = 0 and not exists (select 1 from public.board_notes n where n.board_id = old.id) and not exists (select 1 from public.board_comments c where c.board_id = old.id)
+      and not exists (select 1 from public.board_versions v where v.item_id = old.id) then return old; end if;
     insert into public.board_trash (id, kind, board_id, project_id, title, data, notes, comments, removed_by)
     values (old.id, 'board', old.id, old.project_id, old.title, to_jsonb(old),
       coalesce((select jsonb_agg(to_jsonb(n)) from public.board_notes n where n.board_id = old.id), '[]'::jsonb),
@@ -206,6 +208,8 @@ begin
     insert into public.board_notes select (private.board_note_row(t.data)).*;
   else
     b := jsonb_populate_record(null::public.project_boards, t.data || jsonb_build_object(
+      -- 실시간 열쇠는 새로: 지우기 전에 끊긴 바깥 사람이 예전 열쇠로 커서를 보지 못하게
+      'live_key', replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''),
       'project_id', (select x.id from public.projects x where x.id::text = t.data->>'project_id'),
       'created_by', (select x.id from public.profiles x where x.id::text = t.data->>'created_by'), 'updated_by', (select x.id from public.profiles x where x.id::text = t.data->>'updated_by')));
     insert into public.project_boards select b.*;

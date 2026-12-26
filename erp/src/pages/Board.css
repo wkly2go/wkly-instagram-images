@@ -342,7 +342,14 @@ html[data-board-full] .app-page .topbar { display: none !important; }
 :is(#_, .board-bar) .board-make select { width: auto; min-width: max-content; flex: 0 0 auto; padding-left: 8px; padding-right: 20px; }
 
 /* 찾기 · 댓글 수 (2026-12-26) */
-.boards-find { width: 100%; max-width: 560px; }
+.boards-page .boards-find:is(#_, .boards-find) { display: block; width: 100%; max-width: 560px; height: 38px; margin: 10px 0; padding: 0 12px; }
+.btrash-btn { display: inline-flex; align-items: center; gap: 6px; margin: 10px 0; }
+.btrash { list-style: none; margin: 0; padding: 0; max-width: 720px; }
+.btrash li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--v8-line); }
+.btrash-t { display: grid; gap: 2px; min-width: 0; }
+.btrash b { color: var(--tx-title); font-weight: 600; }
+.btrash .btn { flex: none; white-space: nowrap; }
+.board-page.is-phone:not(.tools-on) .board-histbtn { display: none; }
 .boards-snip { display: block; color: var(--tx-sub); }
 .board-talkbtn { position: relative; }
 .board-talkn { position: absolute; top: -5px; right: -5px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--v9-ink); color: var(--nm-face); font-size: 10.5px; font-style: normal; font-weight: 700; line-height: 16px; text-align: center; }

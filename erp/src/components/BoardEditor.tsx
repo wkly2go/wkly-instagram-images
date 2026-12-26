@@ -2,6 +2,7 @@
 // 실제 편집기는 BoardEditorCore.tsx (외부 협업방의 외부인 화면도 같이 씀 · 2026-11-27). 여기는 인트라넷 API · 로그인한 사람 · 알림 · 피그마 불러오기를 넘겨 줄 뿐.
 import { lazy, Suspense, useMemo } from 'react'
 import { useApp } from '../lib/app'
+import { useRouter } from '../lib/router'
 import BoardEditorCore from './BoardEditorCore'
 import { BoardFigmaImport } from './BoardFigmaImport'
 import type { MeetingSource } from './BoardMeeting'
@@ -14,6 +15,8 @@ const BoardHistory = lazy(() => import('./BoardHistory'))
 
 export default function BoardEditor({ id, embedded = false, onClose }: { id: string; embedded?: boolean; onClose?: () => void }) {
   const { api, me, toast } = useApp()
+  const { query } = useRouter()
+  const linkNote = embedded ? null : query.get('note'), linkTalk = embedded ? null : query.get('comment')
   // 드라이브 ↔ 인트라넷 연동 규칙: 보드 PDF 는 그 프로젝트 드라이브(수신방)에 새 파일로 — 기존 자료는 안 건드림
   const saveToDrive = async (file: File, projectId: string) => {
     const { uploadLarge } = await import('../lib/gdrive')
@@ -52,7 +55,7 @@ export default function BoardEditor({ id, embedded = false, onClose }: { id: str
       try { const r = await api.saveBoard(tid, scene, 1); if (!r.ok) throw new Error('템플릿을 저장하지 못했습니다. 다시 눌러 주세요.') } catch (e) { await api.deleteBoard(tid).catch(() => undefined); throw e }
     },
   }), [api])
-  return <BoardEditorCore design={design} id={id} embedded={embedded} onClose={onClose} api={api} me={{ id: me.id, name: me.name }} toast={toast} figma={p => <BoardFigmaImport {...p} />} figmaSync={figmaSync} saveToDrive={saveToDrive} meeting={meeting}
-    talk={p => <Suspense fallback={null}><BoardTalk {...p} /></Suspense>} history={p => <Suspense fallback={null}><BoardHistory {...p} /></Suspense>}
-    notes={p => <Suspense fallback={<aside className="bnotes"><p className="bnotes-empty" role="status">노트를 여는 중입니다.</p></aside>}><BoardNotes {...p} meeting={meeting} /></Suspense>} />
+  return <BoardEditorCore design={design} linkNote={linkNote} id={id} embedded={embedded} onClose={onClose} api={api} me={{ id: me.id, name: me.name }} toast={toast} figma={p => <BoardFigmaImport {...p} />} figmaSync={figmaSync} saveToDrive={saveToDrive} meeting={meeting}
+    talk={p => <Suspense fallback={null}><BoardTalk {...p} link={linkTalk} /></Suspense>} history={p => <Suspense fallback={null}><BoardHistory {...p} /></Suspense>}
+    notes={p => <Suspense fallback={<aside className="bnotes"><p className="bnotes-empty" role="status">노트를 여는 중입니다.</p></aside>}><BoardNotes {...p} link={linkNote} meeting={meeting} /></Suspense>} />
 }

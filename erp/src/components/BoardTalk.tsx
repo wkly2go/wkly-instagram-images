@@ -19,21 +19,23 @@ export interface TalkCanvas {
 }
 export interface TalkProps { boardId: string; canvas: () => TalkCanvas | null; host: () => HTMLElement | null; open: boolean; onOpen: (on: boolean) => void; onCount: (n: number) => void }
 
-export default function BoardTalk({ boardId, canvas, host, open, onOpen, onCount }: TalkProps) {
+export default function BoardTalk({ boardId, canvas, host, open, onOpen, onCount, link }: TalkProps & { link: string | null }) {
   const { api, me, profiles, profileName, toast } = useApp()
   const [list, setList] = useState<BoardComment[]>([])
   const [placing, setPlacing] = useState(false)
   const [draft, setDraft] = useState<{ element_id: string | null; x: number; y: number } | null>(null)
-  const [picked, setPicked] = useState<string | null>(() => new URLSearchParams(window.location.search).get('comment'))
+  const [picked, setPicked] = useState<string | null>(link)
   const [doneToo, setDoneToo] = useState(false)
   const [busy, setBusy] = useState(false)
-  const load = useCallback(() => api.listBoardComments(boardId).then(setList).catch(() => undefined), [api, boardId])
+  const [bad, setBad] = useState(false)
+  const load = useCallback(() => api.listBoardComments(boardId).then(l => { setList(l); setBad(false) }).catch(() => setBad(true)), [api, boardId])
   useEffect(() => { void load(); const t = window.setInterval(() => { if (!document.hidden) void load() }, open ? 8000 : 30000); return () => window.clearInterval(t) }, [load, open])
   const all = useMemo(() => threads(list), [list])
   const live = all.filter(t => !t.root.resolved_at)
   useEffect(() => onCount(live.length), [live.length, onCount])
   // 알림에서 온 댓글: 처음 한 번 그 자리로
-  const linked = useRef(picked)
+  const linked = useRef<string | null>(null)
+  useEffect(() => { if (link) { linked.current = link; setPicked(link); void load() } }, [link, load])
   const go = useCallback((c: BoardComment) => {
     const x = canvas()
     const at = x && pinSpot(new Map(x.getSceneElementsIncludingDeleted().map(e => [e.id, e])), c)
@@ -115,7 +117,8 @@ export default function BoardTalk({ boardId, canvas, host, open, onOpen, onCount
       </div>
       <div className="btalk-list">
         {draft && <div className="btalk-item on"><b>새 댓글</b><WriteBox people={people.map(p => p.name)} busy={busy} label="남기기" autoFocus onCancel={() => setDraft(null)} onSend={body => run(async () => { const c = await api.addBoardComment({ board_id: boardId, parent_id: null, ...draft, body }); setDraft(null); setPicked(c.id) })} /></div>}
-        {!shown.length && !draft && <p className="bnotes-empty">아직 댓글이 없습니다. ‘댓글 달기’를 누른 뒤 보드에서 말할 곳을 누르세요. @이름을 넣으면 그 사람에게 알림이 갑니다.</p>}
+        {!shown.length && !draft && bad && <p className="bnotes-empty" role="alert">댓글을 불러오지 못했습니다. 잠시 뒤 다시 불러옵니다.</p>}
+        {!shown.length && !draft && !bad && <p className="bnotes-empty">아직 댓글이 없습니다. ‘댓글 달기’를 누른 뒤 보드에서 말할 곳을 누르세요. @이름을 넣으면 그 사람에게 알림이 갑니다.</p>}
         {[...shown].reverse().map(t => {
           const on = picked === t.root.id, mine = (c: BoardComment) => c.author_id === me.id || me.role === 'admin'
           const del = (c: BoardComment) => void ask(c.parent_id ? '이 답글을 지울까요?' : '이 댓글과 답글을 지울까요?').then(ok => ok && run(() => api.deleteBoardComment(c.id)))

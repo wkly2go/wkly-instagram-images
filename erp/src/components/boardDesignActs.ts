@@ -169,19 +169,23 @@ export function designActs(h: DesignHost) {
     commit([...all(), made], [made.id])
   }
   /** 고른 사진의 보정 · 모양을 바꿈. 이 칸에서 넣지 않은 사진도 그 자리에서 원본을 기억함 */
-  let turn = 0
+  /** 아직 굽는 중인 바꿈 — 막대를 옮기고 바로 모양을 눌러도 앞의 것이 빠지지 않게 함께 적용 */
+  const pend = new Map<string, { tone?: Tone; mask?: Mask | null }>()
   async function restyle(id: string, change: { tone?: Tone; mask?: Mask | null }) {
-    const mine = ++turn
+    const want = { ...pend.get(id), ...change }
+    pend.set(id, want)
+    try {
     const e = live().find(v => v.id === id)
     if (!e) return
     let p = photoInfo(e)
     if (!p) { const f = fileOf(e.fileId as string); if (!f) throw new Error('사진을 아직 받는 중입니다. 잠시 뒤 다시 눌러 주세요.'); const im = await bitmapOf(f.dataURL); p = { src: e.fileId as string, w: im.width, h: im.height }; im.close() }
-    const next = { ...p, ...change }
+    const next = { ...p, ...want }
     const patch = await dress(next, e.width, e.height, p.mask ? p.crop : (e.crop as Crop | null))
     // 그 사이 더 새 값을 골랐거나 사진이 바뀌었으면 버림
     const now = live().find(v => v.id === id)
-    if (mine !== turn || !now || now.fileId !== e.fileId) return
+    if (pend.get(id) !== want || !now || now.fileId !== e.fileId) return
     commit(all().map(v => (v.id === id ? bumped(v, { ...patch, ...(next.mask ? { roundness: null } : {}), status: 'pending' }) : v)), [id])
+    } finally { if (pend.get(id) === want) pend.delete(id) }
   }
   /** 고른 사진을 이 페이지 바탕으로 */
   async function asBackground(id: string) {

@@ -79,6 +79,8 @@ interface BoardEditorCoreProps {
   notes?: (p: NotesProps) => ReactNode
   /** 댓글 · 지난 모습 (팀원 화면만 · 2026-12-26) */
   talk?: (p: TalkProps) => ReactNode
+  /** 주소의 ?note= — 노트 칸을 열어 줌 */
+  linkNote?: string | null
   history?: (p: HistoryProps) => ReactNode
   onClose?: () => void
   api: BoardSource
@@ -108,7 +110,7 @@ const PHONE_MQ = '(max-width: 640px)'
 const frameEls = (skeleton: readonly unknown[], opts?: { regenerateIds: boolean }) =>
   keepFrameBoxes(convertToExcalidrawElements(skeleton as never, opts as never), skeleton) as ReturnType<typeof convertToExcalidrawElements>
 
-export default function BoardEditorCore({ id, embedded = false, onClose, api, me, toast, guest = false, readOnly = false, figma, figmaSync, saveToDrive, meeting, notes, design, talk, history }: BoardEditorCoreProps) {
+export default function BoardEditorCore({ id, embedded = false, onClose, api, me, toast, guest = false, readOnly = false, figma, figmaSync, saveToDrive, meeting, notes, design, talk, history, linkNote }: BoardEditorCoreProps) {
   const wrap = useRef<HTMLDivElement>(null)
   // 태블릿 세로(터치 · 폭 1024px 이하)는 넓게 펼친 채로 시작 — 왼쪽 메뉴 · 슬라이드 목록을 빼면 그리기 판이 360px 남짓이었음 (단추로 되돌림)
   const [full, setFull] = useState(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 1024px) and (pointer: coarse)').matches)
@@ -157,7 +159,17 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
   const [insertOpen, setInsertOpen] = useState(false)
   // 회의 녹음 창 (녹음 중에는 창을 닫아도 붙어 있음 — recLive 가 머리 줄 마이크에 빨간 점)
   const [meetOpen, setMeetOpen] = useState(false)
-  const [notesOn, setNotesOn] = useState(() => !embedded && new URLSearchParams(window.location.search).has('note'))
+  const [notesOn, setNotesOn] = useState(false)
+  const openSide = useCallback((k: 'notes' | 'talk' | 'hist' | null) => {
+    setNotesOn(k === 'notes'); setTalkOn(k === 'talk'); setHistOn(k === 'hist')
+    // 좁은 화면에서 왼쪽 디자인 칸까지 열려 있으면 그리기 판이 안 남음
+    if (k && (wrap.current?.clientWidth ?? 0) < 1100) setDesignOn(false)
+  }, [])
+  const openTalk = useCallback((on: boolean) => openSide(on ? 'talk' : null), [openSide])
+  const talkCanvas = useCallback(() => ex.current as unknown as TalkCanvas | null, [])
+  const canvasBox = useCallback(() => wrap.current?.querySelector<HTMLElement>('.board-canvas') ?? null, [])
+  // 주소의 노트(찾기 · 알림에서 온 것) — 이미 열려 있는 보드에서 눌러도 열림
+  useEffect(() => { if (linkNote) openSide('notes') }, [linkNote, openSide])
   const [notesWide, setNotesWide] = useState(false)
   const [noteDraft, setNoteDraft] = useState<NoteDraft | null>(null)
   const [meetMounted, setMeetMounted] = useState(false)
@@ -1349,14 +1361,6 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
   )
   // 접속 표시(팀원끼리) + 커서가 보이는 사람(팀원 · 외부인)
   const slidesShown = slidesOn && !(designOn && !readOnly)
-  const openSide = useCallback((k: 'notes' | 'talk' | 'hist' | null) => {
-    setNotesOn(k === 'notes'); setTalkOn(k === 'talk'); setHistOn(k === 'hist')
-    // 좁은 화면에서 왼쪽 디자인 칸까지 열려 있으면 그리기 판이 안 남음
-    if (k && (wrap.current?.clientWidth ?? 0) < 1100) setDesignOn(false)
-  }, [])
-  const openTalk = useCallback((on: boolean) => openSide(on ? 'talk' : null), [openSide])
-  const talkCanvas = useCallback(() => ex.current as unknown as TalkCanvas | null, [])
-  const canvasBox = useCallback(() => wrap.current?.querySelector<HTMLElement>('.board-canvas') ?? null, [])
   const others = [...new Map([...peers, ...cursors].filter(p => p.id !== me.id).map(p => [p.id, p.name])).entries()].map(([id, name]) => ({ id, name }))
   return (
     <div className={`board-page${embedded ? ' embedded' : ''}${isFull ? ' is-full' : ''}${phone ? ' is-phone' : ''}${toolsOn ? ' tools-on' : ''}`} ref={wrap} style={isFull ? { left: maxed ? 0 : navEdge, top: 0 } : undefined} onClick={backToCanvas}>
@@ -1452,7 +1456,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
       <input ref={pptIn} type="file" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation" hidden onChange={e => void importPptx(e.target.files?.[0])} />
       <input ref={pdfIn} type="file" accept=".pdf,application/pdf" hidden onChange={e => void importPdf(e.target.files?.[0])} />
       <input ref={anyIn} type="file" multiple hidden onChange={e => void importFiles([...(e.target.files ?? [])])} />
-      {meetMounted && board && !readOnly && !guest && <BoardMeeting boardId={board.id} projectId={board.project_id ?? null} boardTitle={board.title} source={meeting} hidden={!meetOpen} onClose={() => setMeetOpen(false)} onLive={setRecLive} onSlides={specs => insertSlides(specs, 'slide', 'end')} onNote={notes ? d => { setNoteDraft(d); setNotesOn(true) } : undefined} toast={toast} />}
+      {meetMounted && board && !readOnly && !guest && <BoardMeeting boardId={board.id} projectId={board.project_id ?? null} boardTitle={board.title} source={meeting} hidden={!meetOpen} onClose={() => setMeetOpen(false)} onLive={setRecLive} onSlides={specs => insertSlides(specs, 'slide', 'end')} onNote={notes ? d => { setNoteDraft(d); openSide('notes') } : undefined} toast={toast} />}
       {insertOpen && !readOnly && <SlideInsert defaultKind={pageKind} hasCurrent={pages.length > 0} onClose={() => setInsertOpen(false)} onInsert={(specs, kind, after) => void insertSlides(specs, kind, after)} />}
       {present !== null && <SlidePresent count={presentList.current.length} start={present} render={renderPresent} onClose={closePresent} />}
       {linksOpen && board && figmaSync && !readOnly && <BoardFigmaLinks links={links} pending={linkPending} busy={linkBusy} outline={figmaSync.outline}
