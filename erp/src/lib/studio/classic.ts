@@ -5,15 +5,12 @@ import type { SeriesKey, StudioDoc } from './model'
 import { art, box, bubble, checker, drawLayers, fade, glass, INK, LIME, logo, no, PAPER, part, PARTS, photo, PINK, plate, record, save, say, stamp, together, tri, tris, using, wideOf, x, YELLOW } from './brush.ts'
 import { classicFields, classicPreview, classicSlots, HOURS, LEVELS, MAP, pinsOf } from './classicModel.ts'
 import { boundIn, freeOf, refit, sizeOf, type Layer, type Look } from './layers.ts'
+import { howto, interview2, REGION, route, tour2, trend2, venue2 } from './series.ts'
 export { loadClassic } from './brush.ts'
 
 const W = 1080, H = 1440
+type Draw = (d: StudioDoc, n: number) => unknown
 const PRE = 'pre', MONO = 'mono', JET = 'jet'
-const REGION: Record<string, { bg: string; map: string; en: string; round: 'tl' | 'tr' | '' }> = {
-  성수: { bg: '#1d44f2', map: 'seongsu', en: 'Seongsu-dong,\nSeongdong-gu, Seoul', round: 'tl' },
-  여의도: { bg: '#23833f', map: 'yeouido', en: 'Yeouido-dong,\nYeongdeungpo-gu, Seoul', round: '' },
-  홍대: { bg: '#ff39b9', map: 'hongdae', en: 'Hongdae,\nMapo-gu, Seoul', round: 'tr' },
-}
 
 // ── 여러 곳에 함께 쓰는 것
 const cursor = (l: number, t: number) => stamp('cursor', l, t)
@@ -390,7 +387,9 @@ function trend(d: StudioDoc, n: number) {
   box(32, 1375.6, 1016, 32.4, INK); checker(32, 1375.6, 1016, 14.2, YELLOW, INK)
 }
 
-const DRAW: Partial<Record<SeriesKey, (d: StudioDoc, n: number) => unknown>> = { interview, venue, tour, trend, free: () => box(0, 0, W, H, PAPER) }
+/** 2026-12-26 확정 디자인의 장은 series.ts, 그 전에 만든 장은 여기 예전 모양 그대로 */
+const pick = (old: Draw, next: Draw): Draw => (d, n) => (/2$/.test(d.pages[n][0]) ? next : old)(d, n)
+const DRAW: Partial<Record<SeriesKey, Draw>> = { interview: pick(interview, interview2), venue: pick(venue, venue2), tour: pick(tour, tour2), trend: pick(trend, trend2), route, howto, free: () => box(0, 0, W, H, PAPER) }
 
 /** 이 장을 요소로 나눔: 직접 편집한 장이면 적어 둔 것, 아니면 지금 디자인을 받아 적은 것. 글은 장의 글 칸과 이어 둠 */
 const seen = new WeakMap<StudioDoc, (Layer[] | undefined)[]>()

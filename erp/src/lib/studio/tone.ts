@@ -19,6 +19,15 @@ export function curveOf([bright, contrast]: Tone): Float32Array {
   for (let i = 0; i < 256; i++) out[i] = ((i / 255) ** gamma * k + 0.5 * (1 - k)) * 255
   return out
 }
+/** 그려 둔 그림 전체의 색을 바꿈 */
+export function toneOn(x: CanvasRenderingContext2D, t: Tone) {
+  const d = x.getImageData(0, 0, x.canvas.width, x.canvas.height), p = d.data, curve = curveOf(t), warm = t[3] * 26, s = 1 + t[2]
+  for (let i = 0; i < p.length; i += 4) {
+    const r = curve[p[i]] + warm, g = curve[p[i + 1]] + warm * 0.15, b = curve[p[i + 2]] - warm, y = 0.299 * r + 0.587 * g + 0.114 * b
+    p[i] = y + (r - y) * s; p[i + 1] = y + (g - y) * s; p[i + 2] = y + (b - y) * s
+  }
+  x.putImageData(d, 0, 0)
+}
 const SIDE = 2000, made = new WeakMap<ImageBitmap, Map<string, HTMLCanvasElement>>()
 export function toned(im: ImageBitmap, t: Tone): HTMLCanvasElement {
   const key = t.join(), have = made.get(im) ?? new Map<string, HTMLCanvasElement>(), old = have.get(key)
@@ -27,12 +36,7 @@ export function toned(im: ImageBitmap, t: Tone): HTMLCanvasElement {
   c.width = Math.round(im.width * k); c.height = Math.round(im.height * k)
   const x = c.getContext('2d', { willReadFrequently: true })!
   x.drawImage(im, 0, 0, c.width, c.height)
-  const d = x.getImageData(0, 0, c.width, c.height), p = d.data, curve = curveOf(t), warm = t[3] * 26, s = 1 + t[2]
-  for (let i = 0; i < p.length; i += 4) {
-    const r = curve[p[i]] + warm, g = curve[p[i + 1]] + warm * 0.15, b = curve[p[i + 2]] - warm, y = 0.299 * r + 0.587 * g + 0.114 * b
-    p[i] = y + (r - y) * s; p[i + 1] = y + (g - y) * s; p[i + 2] = y + (b - y) * s
-  }
-  x.putImageData(d, 0, 0)
+  toneOn(x, t)
   have.set(key, c)
   while (have.size > 3) have.delete(have.keys().next().value!)
   made.set(im, have)

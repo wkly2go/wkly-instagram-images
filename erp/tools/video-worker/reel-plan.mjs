@@ -8,6 +8,7 @@
 //  blocks[].top: 그 장면의 위쪽 제목 두 줄 (2026-12-25 대표 '고정하지말고 카피문구를 다양하게'). 없으면 첫 제목(title · place)이 이어진다
 //  bar: 위쪽 제목의 바탕 'light'(흰 · 노란 바탕에 검은 글씨 · 색은 two.py BARS 와 reelTwo.ts LIGHT). 없는 예전 지시서는 검정 바탕 그대로 (2026-12-25 대표 '검정바탕말고 다른 방법을 사용해')
 //  hook: 첫 3초 규칙으로 쓴 지시서 (2026-12-25 · 서버 reel.ts HOOK_SWAPS). 첫 컷이 2.5초이고 첫 답 뒤에 로고가 나오며 큰 물음표가 없다. 없는 지시서는 예전 그대로
+//  series: 'curation' · 'tips' · 'spot' 이면 확정한 시리즈 모양 (2026-12-26 대표 '전체 확정' · reel/series.py). 없는 지시서는 예전 그대로. blocks[].here 노란 '여기 서세요' 자리 · card steps 는 한 단계씩도 되고 from 이 첫 번호
 //  form 'two' 의 덧붙는 칸: blocks[].about 이름 옆 설명 · source 출처 · card 움직이는 그림 / cover.style · more · covers 고를 수 있는 커버들 (reel/hooks.py)
 
 import { readFileSync } from 'node:fs'
@@ -103,6 +104,16 @@ const within = (v, low, high, d) => Math.max(low, Math.min(high, num(v, d)))
 const spot = v => (v && typeof v === 'object' ? { ...('x' in v ? { x: Math.round(within(v.x, 0, 1040, 58)) } : {}), ...('y' in v ? { y: Math.round(within(v.y, 40, 1800, 400)) } : {}), k: Number(within(v.k, 0.5, 2, 1).toFixed(2)), ...(v.off ? { off: true } : {}) } : undefined)
 const drop = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined))
 
+/** 시리즈 릴스의 모양 이름 */
+export const SERIES = ['curation', 'tips', 'spot']
+const seriesOf = v => (SERIES.includes(v) ? v : undefined)
+/** 노란 '여기 서세요' 자리. AI 는 화면 비율(0..1)로, 편집 화면은 1080×1920 자리로 적는다. 자리를 모르면 넣지 않는다 */
+const cleanHere = v => {
+  if (!v || typeof v !== 'object') return undefined
+  const part = Number(v.x) > 0 && Number(v.x) <= 1 && Number(v.y) > 0 && Number(v.y) <= 1, at = spot(part ? { ...v, x: v.x * 1080, y: v.y * 1920 } : v)
+  return at && 'x' in at && 'y' in at ? { ...at, ...(v.frame ? { frame: true } : {}) } : (v.k || v.frame) && !part ? { k: at.k, ...(v.frame ? { frame: true } : {}) } : undefined
+}
+
 /** 얼굴로 잘못 볼 수 있지만 방문객이 아닌 자리 [때, x1, y1, x2, y2] (1080×1920) */
 const cleanClear = v => { const rows = (Array.isArray(v) ? v : []).filter(r => Array.isArray(r) && r.length === 5 && r.every(Number.isFinite)).slice(0, 60); return rows.length ? rows : undefined }
 
@@ -122,7 +133,7 @@ export function tidy(plan, clips) {
     const p = b.point, put = drop({ note: spot(b.put?.note), sub: spot(b.put?.sub) })
     const texts = (Array.isArray(b.texts) ? b.texts : []).map(t => ({ ...spot({ x: t?.x, y: t?.y, k: t?.k }), s: line(t?.s, 40) })).filter(t => t.s).slice(0, 3)
     return drop({
-      top: b.role === 'open' ? undefined : cleanTop(b.top), about: brief(b.about, 18) || undefined, source: line(b.source, 40) || undefined, card: cleanCard(b.card),
+      top: b.role === 'open' ? undefined : cleanTop(b.top), about: brief(b.about, 18) || undefined, source: line(b.source, 40) || undefined, card: cleanCard(b.card, plan.series), here: plan.series ? cleanHere(b.here) : undefined,
       asked: b.asked === true ? true : undefined, role: b.role, label: brief(b.label, b.role === 'brand' ? 18 : 14), say: line(b.say, 90), read: line(b.read, 160) || readAloud(line(b.say, 90)), facts: b.role === 'close' ? cleanFacts(b.facts) : [], shots,
       take: within(b.take, 0, 99, 0) || undefined, hold: b.hold ? true : undefined, quiet: b.quiet ? true : undefined, nopoint: b.nopoint ? true : undefined,
       put: Object.keys(put).length ? put : undefined, texts: texts.length ? texts : undefined, heard: b.heard,
@@ -189,7 +200,7 @@ export function toRender(plan, clips, voices, { cover_frame, keep } = {}) {
   return {
     place: plan.place, title: plan.title, look: plan.look ?? {}, clips: clips.map(c => c.file),
     voice: plan.blocks.map((_, i) => voices?.[i] ?? null), voice_ready: false, outro: !!plan.outro,
-    ...(plan.form === 'two' ? { form: 'two', hook: plan.hook, bar: plan.bar, cover_frame, keep } : {}),
+    ...(plan.form === 'two' ? { form: 'two', series: plan.series, hook: plan.hook, bar: plan.bar, cover_frame, keep } : {}),
     blocks: plan.blocks.map(b => ({ ...b, shots: b.shots.map(s => ({ ...s, clip: s.clip - 1 })) })),
   }
 }
@@ -216,6 +227,7 @@ export function setPoints(plan, answer, snaps) {
 /** 표지 그리기에 넘길 모양 */
 export function toCover(plan, clips) {
   const { name, tags, lines, photo, style, more } = plan.cover, still = p => drop({ clip: clips[p.clip - 1].file, at: p.start, people: p.people, clear: p.clear, ring: p.ring })
+  if (SERIES.includes(style)) return drop({ style, name, tags, lines, here: plan.cover.here, ...(({ clip, at, ...rest }) => ({ ...rest, photo: { clip, at } }))(still(photo)) })
   if (plan.form === 'two' && style !== 'item') return { style: style ?? 'ask', name, tags, lines, photos: [photo, ...(style === 'grid' ? more ?? [] : [])].map(still) }
   return drop({ style: plan.form === 'two' ? 'item' : undefined, ring: plan.form === 'two' ? photo.ring : undefined, name, tags, lines, people: photo.people, clear: photo.clear, photo: { clip: clips[photo.clip - 1].file, at: photo.start } })
 }
@@ -225,7 +237,7 @@ export function toCover(plan, clips) {
 const ICONS = JSON.parse(readFileSync(new URL('./reel/icons.json', import.meta.url), 'utf8'))
 const DAY = /^20\d\d-\d\d-\d\d$/
 /** 움직이는 그림 하나를 다듬는다. 꼭 있어야 할 것이 없으면 undefined */
-export function cleanCard(c) {
+export function cleanCard(c, series) {
   const t = (v, n) => line(v, n) || undefined
   if (c?.kind === 'number' && t(c.value, 8)) return drop({ kind: 'number', value: t(c.value, 8), unit: t(c.unit, 5), name: t(c.name, 16) })
   if (c?.kind === 'news' && t(c.press, 14) && t(c.head, 90)) return drop({ kind: 'news', press: t(c.press, 14), date: t(c.date, 12), head: t(c.head, 90), mark: c.mark && line(c.head, 90).includes(line(c.mark, 60)) ? t(c.mark, 60) : undefined, url: /^https?:\/\//.test(c.url ?? '') ? String(c.url).slice(0, 400) : undefined })
@@ -233,7 +245,9 @@ export function cleanCard(c) {
   if (c?.kind === 'turn' && t(c.from, 8) && t(c.to, 8)) return { kind: 'turn', from: t(c.from, 8), to: t(c.to, 8) }
   if (c?.kind === 'steps') {
     const steps = (Array.isArray(c.steps) ? c.steps : []).slice(0, 3).map(s => drop({ label: t(s?.label, 8), icon: Object.hasOwn(ICONS, s?.icon ?? '') ? s.icon : undefined })).filter(s => s.label)
-    return steps.length > 1 ? { kind: 'steps', steps } : undefined
+    // 시리즈 릴스는 장면마다 한 단계씩 보여도 된다
+    const from = Math.round(num(c.from, 1))
+    return steps.length > (series ? 0 : 1) ? drop({ kind: 'steps', steps, from: series && from > 1 && from < 10 ? from : undefined }) : undefined
   }
   if (c?.kind === 'when' && DAY.test(c.until ?? '')) return drop({ kind: 'when', open: DAY.test(c.open ?? '') ? c.open : undefined, until: c.until, hours: t(c.hours, 24), book: t(c.book, 16) })
   return undefined
@@ -247,9 +261,15 @@ export const syllables = say => line(say, 200).replace(/[^0-9A-Za-z가-힣]/g, '
 export const TWO_LIMIT = 340
 
 /** 커버 여러 장: 모양마다 문구가 다르다. 문구나 사진이 모자란 모양은 뺀다. 첫 것이 기본 */
-export function cleanCovers(raw, clips, first, title) {
+export function cleanCovers(raw, clips, first, title, series) {
   const photos = (Array.isArray(raw?.photos) ? raw.photos : []).slice(0, 4).map(p => cleanShots([p], clips, new Set())[0]).filter(Boolean).map(({ clip, start, people }) => ({ clip, start, people }))
   if (!photos.length) photos.push({ clip: first.clip, start: first.start, people: first.people })
+  if (series) {
+    // 시리즈 커버는 확정한 모양 하나: 이름 · 아래 상자 세 줄 · TIPS 할 일 셋 · SPOT 자리 이름과 서는 자리
+    const c = raw?.series ?? {}, list = (v, n, size) => (Array.isArray(v) ? v : []).map(x => brief(x, size)).filter(Boolean).slice(0, n), lines = list(c.lines, 3, 26)
+    const cover = drop({ style: series, name: brief(c.name, 14) || brief(title, 14), lines, tags: list(c.tags, series === 'tips' ? 3 : series === 'spot' ? 1 : 0, 16), photo: photos[0], here: series === 'spot' ? cleanHere(c.here) : undefined })
+    return { photos, covers: lines.length ? [cover] : [] }
+  }
   const foot = brief(raw?.foot, 30), at = v => photos[num(v?.photo, 0)] ?? photos[0], out = []
   const add = (style, v, photo, tags = [], more) => {
     const [a, b] = Array.isArray(v?.lines) ? v.lines.map(l => line(l, 14)) : []
@@ -365,6 +385,7 @@ export function fillShort(plan, clips, seen = new Map()) {
   // 이미 여러 번 나온 촬영본은 뒤로 미룬다 (같은 선반 영상이 세 번 나온 시험 편)
   for (const s of plan.blocks.flatMap(b => b.shots)) used.set(s.clip, (used.get(s.clip) ?? 0) + 1)
   plan.blocks.forEach((b, i) => {
+    if (b.here) return // 서는 자리는 그 컷에서만 맞다
     const need = syllables(b.say) / 6.2, room = () => b.shots.reduce((a, s) => a + (isItem(b) ? (seen.get(s) ?? s.seconds) / 0.5 : length(s) / 0.6), 0)
     for (let n = 0; n < 2 && need - room() > 0.3; n++) {
       const near = new Set([...b.shots, plan.blocks[i - 1]?.shots.at(-1), plan.blocks[i + 1]?.shots[0]].filter(Boolean).map(s => s.clip))
@@ -378,14 +399,16 @@ export function fillShort(plan, clips, seen = new Map()) {
 }
 
 /** AI 가 쓴 새 모양의 지시서를 확인한다. 쓸 수 없으면 null */
-export function cleanTwo(raw, clips) {
-  const used = new Set(), blocks = []
+export function cleanTwo(raw, clips, kind) {
+  const series = seriesOf(kind), used = new Set(), blocks = []
   for (const b of Array.isArray(raw?.blocks) ? raw.blocks : []) {
     const say = line(b?.say, 90), shots = cleanShots(b?.shots, clips, used)
     if (!say || !shots.length) continue
     if (!(b.role in ORDER)) return null
-    const middle = b.role === 'brand' || b.role === 'space', card = middle ? cleanCard(b.card) : undefined
-    blocks.push(drop({ role: b.role, top: b.role === 'open' ? undefined : cleanTop(b.top), label: middle && !card ? brief(b.label, 14) : '', about: middle && !card ? brief(b.about, 18) || undefined : undefined, card, source: line(b.source, 40) || undefined, asked: b.role === 'space' && !card && b.asked === true ? true : undefined, say, read: line(b.read, 160) || readAloud(say), facts: [], shots }))
+    const middle = b.role === 'brand' || b.role === 'space', card = middle || series ? cleanCard(b.card, series) : undefined
+    const here = series === 'spot' ? cleanHere(b.here) : undefined
+    if (here) shots.length = 1
+    blocks.push(drop({ role: b.role, top: b.role === 'open' ? undefined : cleanTop(b.top), label: middle && !card ? brief(b.label, 14) : '', about: middle && !card ? brief(b.about, 18) || undefined : undefined, card, source: line(b.source, 40) || undefined, here, asked: b.role === 'space' && !card && b.asked === true ? true : undefined, say, read: line(b.read, 160) || readAloud(say), facts: [], shots }))
     if (blocks.length >= 14) break
   }
   // 날짜 카드는 마지막 질문 바로 앞으로
@@ -399,9 +422,9 @@ export function cleanTwo(raw, clips) {
     blocks.splice(at, 1)
   }
   if (!title || !place || count('open') !== 1 || count('brand') !== 1 || !count('space') || count('close') !== 1) return null
-  const lead = blocks[0].shots[0], hook = raw.hook ? 1 : undefined
+  const lead = blocks[0].shots[0], hook = raw.hook && !series ? 1 : undefined
   if (hook && blocks[0].shots.length > 1) { lead.seconds = Math.min(2.5, clips[lead.clip - 1].duration); lead.start = Number(Math.min(lead.start, clips[lead.clip - 1].duration - lead.seconds).toFixed(2)) }
-  const { photos, covers } = cleanCovers(raw.cover, clips, blocks[0].shots[0], title)
+  const { photos, covers } = cleanCovers(raw.cover, clips, blocks[0].shots[0], title, series)
   if (!covers.length) return null
-  return { form: 'two', ...(hook ? { hook } : {}), bar: 'light', by: 'claude', title, place, note: line(raw.note, 300), voice: raw.voice !== false, cover: covers[0], covers, cover_photos: photos, sources: (Array.isArray(raw.sources) ? raw.sources : []).slice(0, 4), partner: raw.partner ?? null, outro: true, blocks }
+  return { form: 'two', ...(series ? { series } : {}), ...(hook ? { hook } : {}), bar: 'light', by: 'claude', title, place, note: line(raw.note, 300), voice: raw.voice !== false, cover: covers[0], covers, cover_photos: photos, sources: (Array.isArray(raw.sources) ? raw.sources : []).slice(0, 4), partner: raw.partner ?? null, outro: true, blocks }
 }

@@ -5,12 +5,14 @@
 //  - refresh : 올리는 중인 것의 결과와 게시물 주소를 받아 적음
 //  - connect : 관리자가 유튜브 채널을 연결 (구글 로그인 코드 → 갱신 토큰을 금고에)
 //  - order   : 대표가 채팅에서 승인한 것 (DB private.reel_order 만 번호를 만든다 · 한 번만 시작 · 두 번째부터는 결과만 받아 적음)
+//  - due     : 한 주 자동 생성에서 검수자가 미리 승인한 자리 가운데 시각이 된 것 하나 (예약 · x-sync-key · 표 auto_slots)
 //  릴스(영상 하나)는 세 채널, 피드(사진 1~20장)는 인스타그램 게시물 하나로
 //  인스타그램 · 틱톡은 Buffer, 유튜브는 연결했으면 바로(youtube.ts) 올리고 아니면 Buffer 로 올린다
 //  자동 게시는 없다. 하루 한도를 넘은 채널만 확인 창에 보여 준 날짜로 예약한다(무료 요금제는 유튜브 하루 한 편).
 //  드라이브 원본은 읽기만 한다. 열쇠는 금고 BUFFER_API_KEY 에만 있고 기록 · 답에 넣지 않는다
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
 import { apiOff, myChannel, processed, setCover, shortUrl, TRAVEL, uploadShort, YOUTUBE_SCOPE, YoutubeError, YoutubeUnsure } from './youtube.ts'
+import { rangeSource, toBufferStore, TransferError, type Source } from './transfer.ts'
 import { bodyFor, draftPost, IMAGE_MAX, laterSlots, PUBLISH_MAX, publishProblem, SERVICE_NAME, SERVICES, type Channel, type Service } from '../../../src/lib/reelPublish.ts'
 
 const cors = {
@@ -26,7 +28,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void }
 
 class UserError extends Error {}
-const said = (e: unknown) => (e instanceof UserError || e instanceof YoutubeError ? e.message : '처리하지 못했습니다. 잠시 뒤 다시 해 주세요.')
+const said = (e: unknown) => (e instanceof UserError || e instanceof YoutubeError || e instanceof TransferError ? e.message : '처리하지 못했습니다. 잠시 뒤 다시 해 주세요.')
 async function rpc<T>(name: string, args?: Record<string, unknown>): Promise<T> {
   const { data, error } = await sb.rpc(name, args)
   if (error) throw new UserError(error.message)
@@ -47,7 +49,7 @@ async function driveToken(): Promise<string> {
   if (!r.ok || !b.access_token) throw new UserError('회사 구글 계정 연결이 끊겼습니다. 관리자에게 알려 주세요.')
   return b.access_token
 }
-const drive = (token: string, path: string) => fetch(`https://www.googleapis.com/drive/v3/${path}`, { headers: { Authorization: `Bearer ${token}` } })
+const drive = (token: string, path: string, more: Record<string, string> = {}) => fetch(`https://www.googleapis.com/drive/v3/${path}`, { headers: { Authorization: `Bearer ${token}`, ...more }, signal: AbortSignal.timeout(90_000) })
 /** 완성본 이름에는 만든 날짜와 시각이 들어 있어 하나뿐이다. 맥이 올린 이름은 자모가 풀려 있을 수 있어 두 꼴로 찾는다 */
 async function findOriginal(token: string, path: string): Promise<{ id: string; size: number }> {
   const name = path.split('/').pop() ?? '', q = (s: string) => `name = '${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`
@@ -149,19 +151,6 @@ async function bufferChannels(k: string, want: Service[]): Promise<{ org: string
   }
   return { org, list }
 }
-/** 원본 하나를 Buffer 보관함에. 돌려받은 번호를 세 채널이 같이 쓴다 */
-async function upload(k: string, org: string, name: string, file: Blob): Promise<string> {
-  const b64 = (s: string) => btoa(String.fromCharCode(...new TextEncoder().encode(s)))
-  const r = await fetch('https://uploads.buffer.com/uploads', {
-    method: 'POST', body: file, signal: AbortSignal.timeout(120_000),
-    headers: { Authorization: `Bearer ${k}`, 'Tus-Resumable': '1.0.0', 'Content-Type': 'application/offset+octet-stream', 'Upload-Length': String(file.size), 'Upload-Metadata': `filename ${b64(name)},organizationId ${b64(org)}` },
-  })
-  const b = await r.json().catch(() => ({})) as { id?: string; status?: string }
-  if (r.status === 401 || r.status === 403) throw new UserError('채널 열쇠에 파일 올리기 권한(assets:write)이 없습니다. 권한을 넣어 새로 만든 열쇠를 등록해 주세요.')
-  if (!r.ok || !b.id) throw new UserError(`파일을 Buffer 로 보내지 못했습니다 (${r.status}).`)
-  if (b.status === 'failed') throw new UserError('Buffer 가 이 파일을 읽지 못했습니다.')
-  return b.id
-}
 /** 커버는 영상 맨 앞에 들어 있어 첫 장면을 표지로 쓴다. AI 목소리라 AI 표시를 켠다 */
 function input(s: Service, channelId: string, at: string | undefined, asset: string, text: string, title: string) {
   const metadata = {
@@ -201,16 +190,15 @@ async function follow(all: Row[]): Promise<boolean> {
 interface Begun { posts: Record<Service, string>; kind: '릴스' | '피드'; files: { drive: string; name: string }[]; title: string }
 async function send({ k, org, list }: Links, begun: Begun, caption: string, title: string) {
   const mine = (c: Channel) => begun.posts[c.service], fail = async (cs: Channel[], e: unknown) => { for (const c of cs) await mark(mine(c), '실패', { error: said(e) }) }
-  const feed = begun.kind === '피드', files: Blob[] = []
+  const feed = begun.kind === '피드', files: Source[] = []
   try {
     const token = await driveToken()
     for (const x of begun.files) {
-      const r = await drive(token, `files/${encodeURIComponent(x.drive)}?alt=media&supportsAllDrives=true`)
-      if (!r.ok) throw new UserError(`드라이브에서 원본을 받지 못했습니다 (${r.status}).`)
-      const file = await r.blob()
-      if (file.size > (feed ? IMAGE_MAX : PUBLISH_MAX)) throw new UserError(feed ? `${x.name}: 사진이 8MB를 넘어 올릴 수 없습니다.` : '영상이 100MB를 넘어 올릴 수 없습니다.')
-      files.push(file)
-      if (files.reduce((n, x) => n + x.size, 0) > PUBLISH_MAX) throw new UserError('사진을 모두 더한 크기가 100MB를 넘어 올릴 수 없습니다.')
+      const at = `files/${encodeURIComponent(x.drive)}`, r = await drive(token, `${at}?fields=size&supportsAllDrives=true`)
+      const size = r.ok ? Number((await r.json()).size) : 0
+      if (!size) throw new UserError(`드라이브에서 원본을 찾지 못했습니다 (${r.status}).`)
+      if (size > (feed ? IMAGE_MAX : PUBLISH_MAX)) throw new UserError(feed ? `${x.name}: 사진이 8MB를 넘어 올릴 수 없습니다.` : '영상이 300MB를 넘어 올릴 수 없습니다.')
+      files.push(rangeSource(size, range => drive(token, `${at}?alt=media&supportsAllDrives=true`, { Range: range })))
     }
   } catch (e) { await fail(list, e); return }
   // 유튜브와 Buffer 는 서로 기다리지 않는다: 한쪽이 안 되어도 다른 쪽은 올라간다
@@ -226,7 +214,7 @@ async function send({ k, org, list }: Links, begun: Begun, caption: string, titl
       try {
         const token = await youtubeToken()
         if (!token) throw new YoutubeError('유튜브가 연결되지 않았습니다.')
-        // begin 부터는 답을 못 받아도 올라갔을 수 있다
+        // begin(마지막 조각)부터는 답을 못 받아도 올라갔을 수 있다
         const video = await uploadShort(token, files[0], { title, description: bodyFor('youtube', caption) }, () => mark(id, '올리는 중'))
         await mark(id, '올리는 중', { buffer: video, url: shortUrl(video) })
       } catch (e) { await unsure(c, id, e, e instanceof YoutubeUnsure) }
@@ -235,7 +223,7 @@ async function send({ k, org, list }: Links, begun: Begun, caption: string, titl
   async function toBuffer(cs: Channel[]) {
     if (!cs.length || !k) return
     const assets: string[] = []
-    try { for (const [i, file] of files.entries()) assets.push(await upload(k, org, begun.files[i].name, file)) } catch (e) { await fail(cs, e); return }
+    try { for (const [i, file] of files.entries()) assets.push(await toBufferStore(k, org, begun.files[i].name, file)) } catch (e) { await fail(cs, e); return }
     for (const c of cs) {
       const id = mine(c)
       try {
@@ -273,7 +261,7 @@ async function publish(x: { review: string; version: number; user: string; capti
 /** 올리는 중인 것의 결과를 받아 적는다 */
 async function refresh(review: string) {
   const { data } = await sb.from('reel_posts').select('id,review_id,via,buffer_id,status,updated_at').eq('review_id', review).or(`status.in.("준비","올리는 중"),and(status.eq.예약,due_at.lte.${new Date().toISOString()})`)
-  const rows = (data ?? []) as (Omit<Row, 'buffer_id'> & { buffer_id: string | null; status: string })[], old = (r: { updated_at: string }) => Date.now() - Date.parse(r.updated_at) > 15 * 60_000
+  const rows = (data ?? []) as (Omit<Row, 'buffer_id'> & { buffer_id: string | null; status: string })[], old = (r: { updated_at: string }) => Date.now() - Date.parse(r.updated_at) > 8 * 60_000
   for (const r of rows.filter(r => !r.buffer_id && old(r))) await mark(r.id, r.status === '준비' ? '실패' : '확인 필요', { error: r.status === '준비' ? '파일을 옮기다 멈췄습니다. 다시 올려 주세요.' : '올라갔는지 알 수 없습니다. 채널에서 확인해 주세요.' })
   const sent = rows.filter((r): r is typeof r & { buffer_id: string } => !!r.buffer_id)
   await follow(sent.filter(r => r.status !== '예약'))
@@ -296,6 +284,23 @@ async function order(id: string) {
   catch (e) { await rpc('reel_order_fail', { p_id: id, p_error: e instanceof Unsure ? e.message : said(e) }); throw e }
 }
 
+/** 시각이 된 승인 자리 하나. 오늘 한도를 다 쓴 채널은 다른 날로 미루지 않고 빼고 올린 뒤 적어 둔다 */
+async function due() {
+  const { data: open } = await sb.from('auto_slots').select('review_id').eq('status', '올리는 중').not('review_id', 'is', null)
+  for (const o of open ?? []) await refresh(o.review_id).catch(() => {})
+  const [s] = await rpc<{ id: string; review_id: string; caption: string; yt_title: string; services: Service[]; approved_by: string }[]>('auto_slots_due')
+  if (!s) return
+  try {
+    const { data: r } = await sb.from('content_reviews').select('version').eq('id', s.review_id).eq('status', '승인').is('removed_at', null).maybeSingle()
+    if (!r) throw new UserError('검수에서 승인이 풀렸거나 지운 콘텐츠입니다.')
+    const list = (await channels()).list, can = s.services.filter(v => { const c = list.find(c => c.service === v); return c && !c.problem && !c.at })
+    if (!can.length) throw new UserError('오늘 올릴 수 있는 채널이 없습니다. 채널 연결을 확인해 주세요.')
+    await publish({ review: s.review_id, version: r.version, user: s.approved_by, caption: s.caption, title: s.yt_title, services: can, later: {} })
+    const left = s.services.filter(v => !can.includes(v))
+    if (left.length) await rpc('notify', { p_user: s.approved_by, p_kind: '승인', p_title: '일부 채널에는 올리지 못했습니다', p_body: `${left.map(v => SERVICE_NAME[v]).join(', ')}: 연결이나 오늘 한도를 확인해 주세요.`, p_link: `/review?id=${s.review_id}` })
+  } catch (e) { await rpc('auto_slot_fail', { p_id: s.id, p_error: e instanceof Unsure ? e.message : said(e) }) }
+}
+
 /** 관리자가 유튜브 채널을 연결 */
 async function connect(code: string): Promise<Channel | null> {
   const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ ...await googleApp(), code, redirect_uri: 'postmessage', grant_type: 'authorization_code' }) })
@@ -315,6 +320,11 @@ Deno.serve(async req => {
   if (b.action === 'order') {
     if (!UUID.test(b.id ?? '')) return json({ error: '요청 형식을 확인해 주세요.' }, 400)
     try { await order(b.id!); return json({ ok: true }) } catch (e) { return json({ error: said(e) }, 400) }
+  }
+  if (b.action === 'due') {
+    const want = await rpc<string | null>('comment_secret_get', { p_name: 'GDRIVE_SYNC_KEY' }).catch(() => null)
+    if (!want || req.headers.get('x-sync-key') !== want) return json({ error: '열쇠가 맞지 않습니다.' }, 403)
+    try { await due(); return json({ ok: true }) } catch (e) { return json({ error: said(e) }, 400) }
   }
   const authorization = req.headers.get('Authorization') ?? ''
   const caller = createClient(URL_, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: authorization } }, auth: { persistSession: false, autoRefreshToken: false } })

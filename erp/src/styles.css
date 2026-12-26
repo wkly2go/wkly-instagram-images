@@ -213,9 +213,6 @@ a:hover { text-decoration: underline; }
 .mini-cal-grid .day:hover { background: var(--yellow-tint); }
 .mini-cal-grid .day.sun { color: var(--red); }
 .mini-cal-grid .day.today { background: var(--blue); color: var(--white); font-weight: 600; }
-.mini-cal-grid .day i { position: absolute; left: 50%; bottom: 2px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--blue-tint); box-shadow: inset 0 0 0 1px var(--blue); }
-.mini-cal-grid .day i.mine { background: var(--blue); box-shadow: none; }
-.mini-cal-grid .day.today i { background: var(--white); opacity: 1; }
 
 /* ---------- 버튼 ---------- */
 .btn {
@@ -2654,7 +2651,6 @@ input[type='radio'] { border-radius: 50% !important; }
 .profile .mini-cal { border: 0; padding: 8px; }
 .mini-cal-grid .day.today { background: var(--blue); color: #fff; }
 .mini-cal-grid .day:hover { background: var(--paper); }
-.mini-cal-grid .day i { width: 4px; height: 4px; }
 .profile .today-is { border: 0; }
 .profile .side-tools .quick-btn { border-color: rgba(255, 255, 255, 0.28); }
 .proj-overview > span { font-family: var(--font); font-weight: 600; font-size: var(--fs-sm); }

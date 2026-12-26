@@ -13,7 +13,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw
 
-from . import hooks, look
+from . import hooks, look, series
 from .look import BLACK, HERE, WHITE
 from .shots import FaceBlur, brighten, lift, still
 
@@ -204,7 +204,9 @@ def strip(spec, out):
 
 def main(spec, out, small=None):
     job = json.loads(open(spec, encoding='utf-8').read())
-    if job.get('style') not in (None, 'item'):
+    if job.get('style') in series.SERIES:
+        im = series.cover(pick(job['photo'], job.get('people'), clear=job.get('clear')), job, job.get('ring'))
+    elif job.get('style') not in (None, 'item'):
         shots = job['photos']
         im = Image.fromarray(hooks.draw(job['style'], [pick(p, p.get('people'), (look.W, look.H)) for p in shots], [p.get('ring') for p in shots], job))
     elif job.get('style') == 'item':

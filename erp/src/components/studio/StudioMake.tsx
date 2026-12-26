@@ -1,15 +1,16 @@
 // 제작실 첫 화면: 주마다 여섯 시리즈 (2026-12-22)
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { ChevronLeft, ChevronRight, LayoutTemplate, Plus, Upload } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, ChevronRight, LayoutTemplate, Plus, Upload } from 'lucide-react'
 import { useAction, useApp, useAsync } from '../../lib/app'
 import { statusLabel, type Review } from '../../lib/contentReview'
 import { Link, useRouter } from '../../lib/router'
-import { MAKE_TABS, makeKind, makePath } from '../../lib/studio/makeTabs'
-import { addWeeks, CARDS, CARRY, CLASSIC, defaultTitle, DESIGN_OPEN, emptyDoc, SERIES, seriesOf, slotsOf, weekLabel, weekOf, type SeriesKey } from '../../lib/studio/model'
+import { MAKE_NAMES, makeKind } from '../../lib/studio/makeTabs'
+import { addWeeks, CARDS, CARRY, CLASSIC, defaultTitle, DESIGN_OPEN, emptyDoc, ENGINE, seriesOf, slotsOf, weekLabel, weekOf, type SeriesKey } from '../../lib/studio/model'
 import { loadPictures, type Pictures } from '../../lib/studio/pictures'
 import type { StudioRow } from '../../lib/studio/studioApi'
-import { Badge, Button, Empty, ViewTabs, type Tone } from '../ui'
+import { Badge, Button, Empty, type Tone } from '../ui'
 import { PostedLinks } from './PostedLinks'
+import { AutoWeek } from './AutoWeek'
 import { PageCanvas } from './PageCanvas'
 import { RecentResults } from './RecentResults'
 import { StudioEditor } from './StudioEditor'
@@ -20,6 +21,8 @@ const Texts = lazy(() => import('../GrowthWorkspace').then(m => ({ default: () =
 const Letters = lazy(() => import('./LetterDesk').then(m => ({ default: m.LetterDesk })))
 const Trends = lazy(() => import('./TrendDesk').then(m => ({ default: m.TrendDesk })))
 const TrendEdit = lazy(() => import('./TrendEditor').then(m => ({ default: m.TrendEditor })))
+const Popups = lazy(() => import('./PopupDesk').then(m => ({ default: m.PopupDesk })))
+const PopupEdit = lazy(() => import('./PopupEditor').then(m => ({ default: m.PopupEditor })))
 const Backlinks = lazy(() => import('./BacklinkDesk'))
 const Interviews = lazy(() => import('./InterviewDesk').then(m => ({ default: m.InterviewDesk })))
 const InterviewEdit = lazy(() => import('./InterviewEditor').then(m => ({ default: m.InterviewEditor })))
@@ -42,21 +45,24 @@ export default function StudioMake({ reviews, onUpload }: { reviews: Review[]; o
   if (kind === 'letter' && query.get('letter')) return <Suspense fallback={<Empty>불러오는 중</Empty>}><Letters reviews={reviews} /></Suspense>
   const trend = kind === 'trend' ? query.get('trend') : null
   if (trend) return <Suspense fallback={<Empty>불러오는 중</Empty>}><TrendEdit key={trend} id={trend} reviews={reviews} /></Suspense>
+  const popup = kind === 'popup' || kind === 'item' ? query.get('popup') : null
+  if (popup) return <Suspense fallback={<Empty>불러오는 중</Empty>}><PopupEdit key={popup} id={popup} part={kind === 'item' ? 'item' : 'home'} reviews={reviews} /></Suspense>
   const film = kind === 'video' ? query.get('reel') : null
   if (film) return <Suspense fallback={<Empty>불러오는 중</Empty>}><Reel key={film} id={film} /></Suspense>
   if (edit) return <StudioEditor key={edit} id={edit} reviews={reviews} />
+  if (kind === 'auto') return <AutoWeek reviews={reviews} />
   return (
     <div className="st">
-      <ViewTabs label="만들 것" active={kind} onPick={k => navigate(makePath(k))} items={MAKE_TABS} />
+      <div className="st-back"><Button kind="outline" size="sm" onClick={() => navigate('/review?s=make')}><ArrowLeft size={13} /> 한 주 콘텐츠</Button><h2>{MAKE_NAMES[kind]}</h2></div>
       {kind === 'six' && !DESIGN_OPEN && <p className="st-note">대표가 디자인을 확정하기 전이라 팀원에게는 보이지 않고, 검수로 보낼 수 없습니다.</p>}
-      {kind === 'carousel' && <p className="st-note">지금 인스타그램에 올라가는 디자인으로 만듭니다. 글과 사진을 넣고 '검수 보내기'를 누르세요. 다른 곳에서 만든 것은 <Button kind="outline" size="sm" onClick={onUpload}><Upload size={13} /> 완성본 올리기</Button>{six && !DESIGN_OPEN && <Link to={CARDS}>확정 전 새 디자인 보기</Link>}</p>}
-      {kind === 'six' || kind === 'carousel' ? <Week key={kind} classic={kind === 'carousel'} reviews={reviews} /> : <Suspense fallback={<Empty>불러오는 중</Empty>}>{kind === 'list' ? <MakeList reviews={reviews} /> : kind === 'creative' ? <CreativeDesk reviews={reviews} onUpload={onUpload} /> : kind === 'text' ? <Texts /> : kind === 'letter' ? <Letters reviews={reviews} /> : kind === 'trend' ? <Trends reviews={reviews} /> : kind === 'backlink' ? <Backlinks /> : kind === 'interview' ? <Interviews reviews={reviews} /> : <Videos reviews={reviews} />}</Suspense>}
+      {kind === 'carousel' && <p className="st-note">12월 26일에 확정한 디자인으로 만듭니다. 글과 사진을 넣고 '검수 보내기'를 누르세요. 다른 곳에서 만든 것은 <Button kind="outline" size="sm" onClick={onUpload}><Upload size={13} /> 완성본 올리기</Button>{six && !DESIGN_OPEN && <Link to={CARDS}>확정 전 새 디자인 보기</Link>}</p>}
+      {kind === 'six' || kind === 'carousel' ? <Week key={kind} classic={kind === 'carousel'} reviews={reviews} /> : <Suspense fallback={<Empty>불러오는 중</Empty>}>{kind === 'list' ? <MakeList reviews={reviews} /> : kind === 'popup' || kind === 'item' ? <Popups key={kind} part={kind === 'item' ? 'item' : 'home'} reviews={reviews} /> : kind === 'creative' ? <CreativeDesk reviews={reviews} onUpload={onUpload} /> : kind === 'text' ? <Texts /> : kind === 'letter' ? <Letters reviews={reviews} /> : kind === 'trend' ? <Trends reviews={reviews} /> : kind === 'backlink' ? <Backlinks /> : kind === 'interview' ? <Interviews reviews={reviews} /> : <Videos reviews={reviews} />}</Suspense>}
     </div>
   )
 }
 
 function Week({ classic, reviews }: { classic: boolean; reviews: Review[] }) {
-  const list = classic ? CLASSIC : SERIES.filter(s => s.key !== 'free'), home = classic ? CARRY : CARDS
+  const list = classic ? CLASSIC : ENGINE, home = classic ? CARRY : CARDS
   const { api, version } = useApp()
   const { query, navigate } = useRouter()
   const { run, busy } = useAction()

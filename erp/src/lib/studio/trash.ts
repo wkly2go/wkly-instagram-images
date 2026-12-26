@@ -1,7 +1,7 @@
 // 콘텐츠 제작실 › 드랍 규칙 (2026-12-23 대표 '인트라넷의 자료 삭제 가능하게만들어' · 2026-12-24 '드랍된 게시물은 별도로 표시하고 일주일지나면 삭제해' · 서버 content_trash_* 가 같은 기준으로 다시 확인)
-export type TrashKind = 'video' | 'text' | 'studio' | 'review' | 'ad' | 'template' | 'trend'
+export type TrashKind = 'video' | 'text' | 'studio' | 'review' | 'ad' | 'template' | 'trend' | 'popup'
 export interface TrashItem { kind: TrashKind; id: string; title: string; removed_at: string; removed_by: string | null; can: boolean; /** 저절로 지우는 때. 광고 · 템플릿은 없음 */ drop_at: string | null }
-export const TRASH_LABEL: Record<TrashKind, string> = { video: '촬영 영상', text: '글', studio: '캐러셀과 릴스', review: '완성본', ad: '광고', template: '템플릿', trend: '트렌드 나우' }
+export const TRASH_LABEL: Record<TrashKind, string> = { video: '촬영 영상', text: '글', studio: '캐러셀과 릴스', review: '완성본', ad: '광고', template: '템플릿', trend: '트렌드 나우', popup: '팝업' }
 
 type Me = { id: string; role: string }
 const STUCK_MS = 40 * 60_000
@@ -16,7 +16,7 @@ export function textKeepReason(g: { status: string; campaign_id: string | null; 
 }
 
 /** 되돌린 뒤 어디에 있는지 */
-export const restoredText = (k: TrashKind) => k === 'video' ? "되살렸습니다. 제작 › '릴스'에 있습니다." : k === 'text' ? "되살렸습니다. 제작 › '글'에 있습니다." : k === 'studio' ? '되살렸습니다. 만든 주의 제작 목록에 있습니다.' : k === 'trend' ? "되살렸습니다. 제작 › '트렌드 나우'에 있습니다." : k === 'ad' ? "되살렸습니다. '광고'에 있습니다." : k === 'template' ? "되살렸습니다. 제작 › '캐러셀'이나 '촬영 영상 편집'의 템플릿 목록에 있습니다." : '되살렸습니다. 드랍하기 전 단계에 있습니다.'
+export const restoredText = (k: TrashKind) => k === 'video' ? "되살렸습니다. 제작 › '릴스'에 있습니다." : k === 'text' ? "되살렸습니다. 제작 › '글'에 있습니다." : k === 'studio' ? '되살렸습니다. 만든 주의 제작 목록에 있습니다.' : k === 'trend' ? "되살렸습니다. 제작 › '트렌드 나우'에 있습니다." : k === 'popup' ? "되살렸습니다. 제작 › '팝업 스케줄'과 '팝업 아이템'에 있습니다." : k === 'ad' ? "되살렸습니다. '광고'에 있습니다." : k === 'template' ? "되살렸습니다. 제작 › '캐러셀'이나 '촬영 영상 편집'의 템플릿 목록에 있습니다." : '되살렸습니다. 드랍하기 전 단계에 있습니다.'
 
 export const DROP_DAYS = 7
 /** '12월 31일 삭제 (6일 남음)' — 한국 날짜 */

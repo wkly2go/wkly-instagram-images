@@ -1,7 +1,7 @@
 // 표로 여러 개 만들기 (2026-12-23 대표 '여러가지 템플릿을 저장해서 제작하는 방식 … 캔바모델을 검토해봐' — 캔바의 '대량 제작'을 제작실에 맞춘 것)
 //  - 템플릿의 빈 글 칸이 표의 줄이 되고, 콘텐츠 하나가 한 열. 구글 시트나 엑셀에 붙여 채운 뒤 통째로 다시 붙여넣음
 //  - 고정한 글은 표에 나오지 않고 모든 콘텐츠에 그대로 들어감. 사진과 지도 자리는 만든 뒤 편집 화면에서
-import { docFromTemplate, fixKey, short, type ClassicKey } from './classicModel.ts'
+import { docFromTemplate, fixKey, isDate, short, type ClassicKey } from './classicModel.ts'
 import { defaultTitle, fieldsOf, hasLead, pageName, setField, type Field, type StudioDoc } from './model.ts'
 
 export const SHEET_MAX = 10
@@ -9,7 +9,7 @@ const NAME = '콘텐츠 이름', LEAD = '게시글 첫 문장'
 interface Line { label: string; hint: string; start: string; max: number; at?: Field['at']; options?: string[] }
 
 export function sheetLines(key: ClassicKey, doc: StudioDoc): Line[] {
-  const lines = doc.pages.flatMap((_, n) => fieldsOf(key, doc, n).filter(f => !doc.fixed?.includes(fixKey(f.at)) && !(key === 'trend' && f.at[0] === 'info')).map((f): Line => ({
+  const lines = doc.pages.flatMap((_, n) => fieldsOf(key, doc, n).filter(f => !doc.fixed?.includes(fixKey(f.at)) && !isDate(key, doc, f.at)).map((f): Line => ({
     label: `${f.at[0] === 'info' ? '함께 쓰는 글' : `${n + 1}. ${pageName(key, doc, n)}`} · ${short(f.label)}`,
     hint: f.options ? f.options.join(', ') + ' 중 하나' : [...f.label.matchAll(/\(([^)]*)\)/g)].map(m => m[1]).join(', '),
     start: f.value, max: f.max ?? (f.long ? 600 : 120), at: f.at, options: f.options,

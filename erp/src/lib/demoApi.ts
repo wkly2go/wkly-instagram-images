@@ -12,6 +12,7 @@ import { createDemoAdPlanApi } from './adPlan'
 import { createDemoAbTestApi } from './abTestApi'
 import { createDemoContentPlansApi } from './contentPlansApi'
 import type { AdBatchApi } from './studio/adBatchApi'
+import type { AutoWeekApi } from './studio/autoWeekApi'
 import type { AdPhotosApi } from './studio/adPhotosApi'
 import type { BacklinkApi } from './studio/backlinkApi'
 import { lazyApi } from './lazyApi'
@@ -26,6 +27,8 @@ import { createDemoTemplateApi } from './studio/templateApi'
 import { createDemoInterviewArticleApi } from './studio/interviewArticleApi'
 import { createDemoLetterApi } from './studio/letterApi'
 import { createDemoTrendApi } from './studio/trendApi'
+import type { PopupApi } from './studio/popupApi'
+import { POPUP_NAMES } from './studio/popupNames'
 import { createDemoBoardApi } from './boardApi'
 import { createDemoFigmaApi } from './figmaApi'
 import { createDemoNaverMailApi } from './naverMailApi'
@@ -758,6 +761,7 @@ export function createDemoApi(): Api {
   }
   const withCanDecide = (a: Approval): Approval => ({ ...a, can_decide: isAdmin() || (!!me && a.approver_id === me) })
 
+  const studio = createDemoStudioApi(() => ({ id: requireMe(), role: meProfile()?.role ?? 'member' }))
   const reviews = createDemoContentReviewApi(() => ({ id: requireMe(), role: meProfile()?.role ?? 'member' }), () => store.profiles)
   return {
     ...createDemoSalesApi(meProfile),
@@ -780,11 +784,13 @@ export function createDemoApi(): Api {
     ...lazyApi<CommentApi>(() => import('./commentApi').then(m => m.createDemoCommentApi()), { commentDesk: 1, listComments: 1, switchCommentReply: 1, checkComments: 1, sendComment: 1, skipComment: 1, hideComment: 1, connectYoutubeComments: 1 }),
     ...lazyApi<BacklinkApi>(() => import('./studio/backlinkDemo').then(m => m.createDemoBacklinkApi()), { backlinkState: 1, listBacklinks: 1, listBacklinkOutlets: 1, listBacklinkRules: 1, switchBacklinks: 1, writeBacklink: 1, reviseBacklink: 1, saveBacklink: 1, approveBacklink: 1, postBacklink: 1, lookBacklink: 1, dropBacklink: 1, setBacklinkOutlet: 1, addBacklinkRule: 1, setBacklinkRule: 1 }),
     ...createDemoReelPublishApi(async () => 'demo-reel', (id, url) => reviews.postedReview(id, url)),
-    ...createDemoStudioApi(() => ({ id: requireMe(), role: meProfile()?.role ?? 'member' })),
+    ...studio,
+    ...lazyApi<AutoWeekApi>(() => import('./studio/autoWeekDemo').then(m => m.createAutoWeekDemo(() => studio)), { autoDesk: 1, autoSlots: 1, autoPopups: 1, setPermit: 1, switchAuto: 1, makeAuto: 1, approveAuto: 1, setAuto: 1 }),
     ...createDemoTrashApi(),
     ...createDemoTemplateApi(() => requireMe()),
     ...createDemoLetterApi(),
     ...createDemoTrendApi(),
+    ...lazyApi<PopupApi>(() => import('./studio/popupDemo').then(m => m.createDemoPopupApi()), POPUP_NAMES),
     ...createDemoInterviewArticleApi(id => { demoInterviews = demoInterviews.map(r => (r.id === id && r.stage === '자료 수령' ? { ...r, stage: '제작' } : r)) }),
     ...createDemoBoardApi(),
     ...createDemoFigmaApi(),

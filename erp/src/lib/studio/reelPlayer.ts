@@ -36,8 +36,14 @@ export class ReelPlayer {
     const read = (b: ArrayBuffer | null) => (b ? ctx.decodeAudioData(b).catch(() => null) : null)
     ;[this.voice, this.sounds] = await Promise.all([read(voice), read(sounds)])
   }
-  private cut(f: number) { const n = blockAt(this.timing, f); return n < 0 ? null : cutAt(this.timing.blocks[n], f) }
-  private spot(f: number) { const c = this.cut(f); return c ? { c, time: (this.plan.proxy?.clips[c.shot.clip - 1]?.at ?? 0) + c.start + (f - c.at) / FPS * c.speed + 0.01 } : null }
+  private cut(f: number) {
+    const n = blockAt(this.timing, f)
+    if (n >= 0) return cutAt(this.timing.blocks[n], f)
+    // 시리즈 릴스의 끝 화면은 마지막 장면을 흐리게 깐다
+    const last = this.timing.blocks[this.timing.blocks.length - 1]
+    return this.plan.series && last ? last.cuts[last.cuts.length - 1] : null
+  }
+  private spot(f: number) { const c = this.cut(f); if (c) f = Math.min(f, c.at + c.frames - 1); return c ? { c, time: (this.plan.proxy?.clips[c.shot.clip - 1]?.at ?? 0) + c.start + (f - c.at) / FPS * c.speed + 0.01 } : null }
   private draw() { const v = this.films[this.on]; this.paint(this.frame, v && v.readyState >= 2 ? v : null) }
   seek(f: number) {
     this.frame = Math.max(0, Math.min(this.timing.total - 1, Math.round(f)))
@@ -81,7 +87,7 @@ export class ReelPlayer {
   }
   private follow() {
     const s = this.spot(this.frame)
-    if (!s || !this.films.length) { this.films.forEach(v => v.pause()); return }
+    if (!s || !this.films.length || this.frame >= s.c.at + s.c.frames) { this.films.forEach(v => v.pause()); return }
     const key = String(s.c.at)
     if (key !== this.cutKey) {
       const first = !this.cutKey

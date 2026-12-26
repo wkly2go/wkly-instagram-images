@@ -7,7 +7,7 @@ import { friendlyError } from '../../lib/api'
 import { useAction, useApp } from '../../lib/app'
 import type { Review } from '../../lib/contentReview'
 import { useRouter } from '../../lib/router'
-import { addPage, fixable, fixKey, templateDoc, unfix, type ClassicKey, classicPreview, copyPage, movePageTo, newSlot, pinsOf, removePage } from '../../lib/studio/classicModel'
+import { addPage, fixable, fixKey, templateDoc, unfix, type ClassicKey, classicPreview, copyPage, marksOf, movePageTo, newSlot, removePage, spotsOf } from '../../lib/studio/classicModel'
 import { freeOf, NEW, patch, refit, SIZES, sizeOf, typeInto, withFree, type Layer } from '../../lib/studio/layers'
 import { CARDS, CARRY, allSlots, autoCaption, captionOf, CUTS, fieldsOf, hasLead, isReel, missing, pageCount, pageName, seriesOf, setField, slotName, slotsOf, tourPages, usable, weekOf, type StudioDoc } from '../../lib/studio/model'
 import { addPicture, loadPictures, pageFile, PHOTO_ACCEPT, photoProblem, type Pictures } from '../../lib/studio/pictures'
@@ -57,7 +57,7 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
   const [holes, setHoles] = useState<ReturnType<typeof missing>>([])
   const key = start.series, reel = isReel(key), count = pageCount(key, doc), ready = usable(doc), from = query.get('trend'), back = from ? `/review?m=trend&trend=${from}` : doc.classic ? CARRY : CARDS
   const [pin, setPin] = useState(0)
-  const [placing, setPlacing] = useState(() => !!start.doc.classic && key === 'tour' && pinsOf(start.doc).some(p => !p.at))
+  const [placing, setPlacing] = useState(() => marksOf(key, start.doc, 0).some(p => !p.at))
   // ── 직접 편집: 고른 요소
   const [picked, setPicked] = useState<string[]>([])
   const [tab, setTab] = useState<Tab | null>('내용'), [look, setLook] = useState<'미리 보기' | '이전 버전' | null>(null)
@@ -205,8 +205,8 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
     setPage(0)
   }
 
-  // ── 기존 디자인: 장 더하기 · 빼기 · 옮기기, 팝업 순례 지도에 자리 찍기
-  const pins = doc.classic && key === 'tour' && page === 0 ? pinsOf(doc) : []
+  // ── 기존 디자인: 장 더하기 · 빼기 · 옮기기, 팝업 순례 지도와 하우투 사진에 자리 찍기
+  const pins = marksOf(key, doc, page)
   const shift = (from: number, to: number) => { const r = movePageTo(key, now.current.doc, from, to); if (r.at !== from) { setDoc(() => r.doc); go(r.at) } }
   /** 남은 것이 있는 장으로 */
   const toHole = (n: number) => { if (n < 0) setTab('게시글'); else { go(n); setTab('내용') } }
@@ -217,17 +217,27 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
     setDoc(d => removePage(d, page))
   }
   const point = (x: number, y: number) => {
-    const m = layers.find(l => l.name === 'map'), to = pins[pin]
-    if (!m || !to) return
-    const at = [(x - m.x) / m.w, (y - m.y) / m.h]
-    if ( at.some(v => v < 0 || v > 1)) return
+    const to = pins[pin]
+    if (!to) return
+    let at: number[]
+    if (key === 'howto') {
+      // 번호가 지금 그려진 자리에서 얼마나 옮기는지로 계산 (화면 크기를 바꿔도 맞게)
+      const s = spotsOf(doc, page)[pin], l = layers.find(v => v.name === `spot${pin + 1}`), k = l ? l.w / (page ? 84 : 94) : 0
+      if (!l || !k) return
+      at = [s.at[0] + (x - l.x - l.w / 2) / k / 1080, s.at[1] + (y - l.y - l.h / 2) / k / 1440]
+    } else {
+      const m = layers.find(l => l.name === 'map' || l.name === 'map2')
+      if (!m) return
+      at = [(x - m.x) / m.w, (y - m.y) / m.h]
+    }
+    if (at.some(v => v < 0 || v > 1)) return
     setDoc(d => ({ ...d, adjust: { ...d.adjust, [to.key]: [1, at[0], at[1]] } }))
     const next = pins.findIndex((p, i) => i !== pin && !p.at)
     if (next >= 0) setPin(next); else if (!to.at) setPlacing(false)
   }
 
   // ── 직접 편집: 처음 고치면 그 장만 요소로 적어 둠
-  const go = (n: number) => { setPage(n); setPicked([]) }
+  const go = (n: number) => { setPage(n); setPicked([]); setPin(0); if (key === 'howto') setPlacing(marksOf(key, now.current.doc, n).some(p => !p.at)) }
   const change = (list: Layer[], tag = '') => setDoc(d => withFree(d, page, list), tag && `${tag}:${picked.join()}`)
   const type = (lid: string, v: string) => setDoc(d => typeInto(d, page, layers, lid, v), `type:${lid}`)
   /** 사진을 이 장에 넣기: 놓은 자리 · 고른 사진 · 이 장의 빈자리 차례로 보고, 없으면 새로 */
@@ -313,8 +323,8 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
       {review?.status === '수정 요청' && <p className="st-note"><b>고칠 점</b> {[...review.notes].reverse().find(n => n.kind === '수정 요청')?.body}</p>}
   </>
   const cells = <>
-            {pins.length > 0 && <fieldset className="st-pins"><legend>지도에 표시할 자리</legend>
-              <span className="rv-sub">글자를 고르고 왼쪽 지도에서 그 팝업 자리를 누르세요.</span>
+            {pins.length > 0 && <fieldset className="st-pins"><legend>{key === 'howto' ? '사진 위 번호 자리' : '지도에 표시할 자리'}</legend>
+              <span className="rv-sub">{key === 'howto' ? '번호를 고르고 사진에서 그 자리를 누르세요.' : '글자를 고르고 지도에서 그 팝업 자리를 누르세요.'}</span>
               {pins.map((p, i) => <button key={p.key} type="button" aria-pressed={placing && i === pin} onClick={() => { setPin(i); setPlacing(true); setPicked([]) }}>{p.letter} {p.name || '이름 없음'}{p.at ? '' : ' (아직)'}</button>)}
               {placing && <Button kind="outline" size="sm" onClick={() => setPlacing(false)}><MapPin size={13} /> 자리 찍기 끝내기</Button>}
             </fieldset>}

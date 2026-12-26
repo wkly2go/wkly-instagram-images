@@ -42,5 +42,21 @@
 .bnotes .bnotes-head { flex-wrap: nowrap; }
 .bnotes .bnotes-head .icon-btn { flex: none; }
 .bnotes .bnotes-head .bnotes-state { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-@container (max-width: 400px) { .bnotes .bnotes-head { gap: 4px; padding-inline: 8px; } .bnotes .bnotes-head .icon-btn:is(#_, .icon-btn) { width: 34px; height: 34px; min-width: 0; min-height: 0; } }
-@container (max-width: 330px) { .bnotes .bnotes-head .bnotes-state { display: none; } .bnotes .bnotes-head .icon-btn:is(#_, .icon-btn) { width: 28px; height: 28px; } }
+@container (max-width: 430px) { .bnotes .bnotes-head .bnotes-kind { display: none; } .bnotes .bnotes-head { gap: 4px; padding-inline: 8px; } .bnotes .bnotes-head .icon-btn:is(#_, .icon-btn) { width: 34px; height: 34px; min-width: 0; min-height: 0; } }
+@container (max-width: 370px) { .bnotes .bnotes-head .bnotes-state { display: none; } .bnotes .bnotes-head .icon-btn:is(#_, .icon-btn) { width: 28px; height: 28px; } }
+
+/* 즐겨찾기 · 나를 연결한 노트 */
+.bnotes-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; border-top: 1px solid var(--v8-line); }
+.bnotes-list li > button:first-child { border-top: 0; }
+.bnotes-list .bnotes-star:is(#_, .bnotes-star) { display: inline-flex; width: 32px; height: 32px; margin-right: 8px; padding: 0; justify-content: center; border: 0; background: none; color: var(--tx-sub); }
+.bnotes .bnotes-star.on:is(#_, .on) { color: var(--tx-title); }
+.bnotes-back { margin: 16px 0 0; padding: 10px 12px 12px; border-top: 1px solid var(--v8-line); }
+.bnotes-page > .bnotes-back { margin-left: 54px; padding-inline: 0; }
+.board-main.notes-wide .bnotes-page > .bnotes-back { padding-inline: 54px; margin-inline: auto; }
+.bnotes-back h6 { margin: 0 0 6px; font-size: var(--fs-body); font-weight: 600; color: var(--tx-title); }
+.bnotes-back ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.bnotes-back a { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 2px 8px; align-items: center; padding: 6px 0; color: var(--tx-body); text-decoration: none; }
+.bnotes-back a:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.bnotes-back b { color: var(--tx-title); font-weight: 600; }
+.bnotes-back span { grid-column: 2; color: var(--tx-sub); }
+@media (max-width: 640px) { .bnotes-page > .bnotes-back { margin-left: 44px; } }

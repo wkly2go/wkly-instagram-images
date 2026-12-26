@@ -1,0 +1,41 @@
+/* 제작실 › 팝업 스케줄 · 팝업 아이템 (2026-12-25) — 뼈대는 Interview.css 의 iva- 를 씀 · 회색 토큰만 */
+.rv .pop-list .rv-row { grid-template-columns: minmax(0, 2fr) minmax(0, 1.1fr) minmax(0, 1.5fr) 16px; }
+.st-pick.is-off { opacity: .6; }
+.pop-posted, .pop-post, .pop-post li { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.rv .pop-posted { margin-top: 14px; padding: 14px; }
+.pop-facts > span { white-space: nowrap; }
+.pop-cats, .pop-tones { display: flex; flex-wrap: wrap; gap: 6px; }
+.pop-cats button, .pop-tones button { padding: 5px 9px; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); color: var(--tx-body); font: inherit; white-space: nowrap; cursor: pointer; }
+.pop-tones button { padding: 3px 7px; }
+.pop-cats [aria-pressed='true'], .pop-tones [aria-pressed='true'] { border-color: var(--ink-strong); outline: 1px solid var(--ink-strong); }
+.pop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 14px 10px; }
+.pop-grid a { display: flex; flex-direction: column; gap: 3px; min-width: 0; color: var(--tx-body); text-decoration: none; }
+.pop-grid b { color: var(--tx-title); font-weight: 600; }
+.pop-grid :is(img, canvas), .pop-none, .pop-shot canvas { display: block; box-sizing: border-box; width: 100%; height: auto; aspect-ratio: 4 / 5; object-fit: cover; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-flat); }
+.pop-none { display: flex; align-items: center; justify-content: center; color: var(--tx-sub); }
+.pop-item { display: grid !important; grid-template-columns: minmax(0, 260px) minmax(0, 1fr); gap: 14px; align-items: start; }
+.pop-item > div, .pop-shot, .pop-cover > div { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.pop-shot canvas.is-hide { cursor: crosshair; }
+.iva-form .pop-shot .pop-slide { flex-direction: row; align-items: center; gap: 8px; }
+.pop-slide span { flex: none; }
+.pop-slide input { flex: 1; min-width: 0; accent-color: var(--v9-ink); }
+.pop-cover { display: grid; grid-template-columns: minmax(0, 160px) minmax(0, 1fr); gap: 14px; align-items: start; }
+.pop-cover img { display: block; width: 100%; height: auto; border: 1px solid var(--fx-stroke); }
+.pop-permit label { display: flex; flex-direction: column; gap: 4px; color: var(--tx-sub); }
+.pop-view { max-width: none; }
+.pop-view img { display: block; width: 100%; max-width: 480px; }
+.pop-view td:first-child { width: auto; }
+.pop-post ul { display: flex; flex-direction: column; gap: 12px; }
+.pop-post li { gap: 6px; padding-top: 12px; border-top: 1px solid var(--fx-stroke); }
+.pop-post li > div { display: flex; flex-wrap: wrap; gap: 2px 8px; }
+@container rv (max-width: 1000px) {
+  .rv .pop-list .rv-row { grid-template-columns: minmax(0, 1fr) auto 16px; }
+}
+@container rv (max-width: 760px) {
+  .rv .pop-list .rv-row { grid-template-columns: minmax(0, 1fr) 16px; }
+  .rv .pop-list .rv-row > :is(.iva-when, .iva-places) { grid-column: 1; }
+  .rv .pop-list .rv-row > svg { grid-column: 2; }
+  .pop-item { grid-template-columns: minmax(0, 1fr); }
+  .pop-cover { grid-template-columns: minmax(0, 120px) minmax(0, 1fr); }
+  .pop-shot { max-width: 320px; }
+}

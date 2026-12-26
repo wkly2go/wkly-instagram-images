@@ -1,0 +1,47 @@
+/* 제작 › 한 주 자동 생성 — 회색 토큰만 */
+.aw, .aw-group { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.aw :is(h2, h3, p, ul, ol), .aw-look :is(ul, ol, p), .aw-permits :is(h3, ul) { margin: 0; padding: 0; list-style: none; }
+.aw > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.aw h2 { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.aw-sum { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-left: 6px; color: var(--tx-sub); }
+.aw-sum > span { white-space: nowrap; }
+.aw b { font-weight: 600; color: var(--tx-title); }
+.aw-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.aw > header .aw-btns, .aw-auto .aw-btns { margin-left: auto; }
+.aw .aw-auto { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 8px 12px; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); color: var(--tx-body); }
+.aw :is(.aw-group, .aw-more) h3, .aw-permits h3 { display: flex; align-items: baseline; gap: 8px; padding: 6px 10px; background: var(--nm-flat); font-size: var(--fs-sub); font-weight: 700; color: var(--tx-title); }
+.aw h3 span, .aw-permits h3 span { font-size: var(--fs-body); font-weight: 400; color: var(--tx-sub); white-space: nowrap; }
+.aw-group > ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 262px), 1fr)); gap: 10px; }
+.aw-group li { display: flex; min-width: 0; }
+.aw-card { width: 100%; min-width: 0; padding: 0; display: grid; grid-template-columns: 96px minmax(0, 1fr); border: 1px solid var(--fx-stroke); border-radius: 3px; overflow: hidden; background: var(--nm-face); color: var(--tx-body); font: inherit; text-align: left; cursor: pointer; }
+.aw-card.is-bare { grid-template-columns: minmax(0, 1fr); align-content: start; }
+.aw-card:hover { border-color: var(--fx-stroke-strong); }
+.aw-card:focus-visible { outline: 2px solid var(--ink-strong); outline-offset: 1px; }
+.aw-card.is-off { opacity: .55; }
+.aw-cover { display: grid; place-items: center; aspect-ratio: 3 / 4; overflow: hidden; background: var(--nm-flat); color: var(--tx-sub); }
+.aw-cover canvas { width: 100%; height: 100%; object-fit: cover; display: block; }
+.aw-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 8px 10px; }
+.aw-when { display: flex; justify-content: space-between; gap: 8px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.aw-when span, .aw-wait { color: var(--tx-sub); }
+.aw-own { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.aw-more { display: flex; flex-direction: column; gap: 10px; }
+.aw-more ul { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+/* 여덟 칸이라 넷, 둘로만 나눔 (마지막 줄에 빈칸이 남지 않게) */
+@container rv (max-width: 560px) { .aw-more ul { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.aw-more a { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); color: var(--tx-body); text-decoration: none; }
+.aw-look { display: flex; flex-direction: column; gap: 12px; min-width: 0; font-size: var(--fs-body); }
+.aw-pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(46%, 190px), 1fr)); gap: 8px; }
+.aw-pages canvas { width: 100%; height: auto; display: block; border: 1px solid var(--fx-stroke); }
+.aw-look video { width: 100%; max-height: 60vh; background: var(--nm-flat); }
+.aw-look .aw-need { padding: 8px 12px; border: 1px solid var(--fx-stroke-strong); border-radius: 3px; color: var(--tx-title); }
+.aw-form { display: flex; flex-direction: column; gap: 10px; }
+.aw-form > label { display: flex; flex-direction: column; gap: 4px; color: var(--tx-sub); }
+.aw-form fieldset { margin: 0; padding: 0; border: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.aw-form fieldset label { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; white-space: nowrap; }
+.aw-permits { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 14px; margin-top: 10px; }
+.aw-permits li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 2px; border-bottom: 1px solid var(--fx-stroke); }
+.aw-permits li > span:first-child { display: flex; flex-direction: column; min-width: 0; }
+.aw-permits li b { font-weight: 600; color: var(--tx-title); }
+.aw-permits .aw-btns { flex: none; flex-wrap: nowrap; }
+@container rv (max-width: 640px) { .aw > header .aw-btns, .aw-auto .aw-btns { margin-left: 0; } .aw-sum { margin-left: 0; width: 100%; } }
+@media (pointer: coarse) { .aw-permits .btn { min-height: 44px; } }

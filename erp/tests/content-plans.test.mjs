@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { PGlite } from '@electric-sql/pglite'
 import { cleanPlan, emptyPlan, isAdCreative, makeGroups, makeRows, PLAN_KINDS, PLAN_STATES, planPosted, planProblem } from '../src/lib/contentPlans.ts'
-import { MAKE_TABS, makeKind, makePath, planMoved } from '../src/lib/studio/makeTabs.ts'
+import { MAKE_NAMES, makeKind, makePath, planMoved } from '../src/lib/studio/makeTabs.ts'
 
 const db = new PGlite(), MEMBER = randomUUID(), GONE = randomUUID()
 const sql = readFileSync(new URL('../supabase/migrations/20261225230000_content_plans.sql', import.meta.url), 'utf8')
@@ -68,12 +68,22 @@ test('트렌드 나우: 검수로 가기 전에는 원고 한 줄, 간 뒤에는
   const r = { id: 'r1', title: '보낸 글', kind: '홈페이지', status: '검수 대기', files: [], posts: [], links: [] }
   assert.deepEqual(makeRows({ ...base, trends: [{ ...trend, home_review_id: 'r1' }], reviews: [r] }).map(x => x.key), ['studio:s1', 'review:r1'])
 })
-test("제작 탭: 실제로 나가는 종류만 두고, '광고 기획 · 소재'는 광고 단계에서 열린다", () => {
+test('팝업: 스케줄 글과 올리지 않은 아이템을 따로 보이고, 검수에 갔거나 올린 것은 뺀다', () => {
+  const p = { id: 'p1', title: '예시', intro: '도입', items: [{ id: 'a' }, { id: 'b' }], permit: '요청함', home_review_id: null, item_review_id: null, links: { a: 'https://www.thewklyn.com/1' } }, base = { plans: [], videos: [], interviews: [], drafts: [], reviews: [] }
+  const keys = (x, reviews = []) => makeRows({ ...base, reviews, popups: [{ ...p, ...x }] }).map(r => r.key)
+  assert.deepEqual(makeRows({ ...base, popups: [p] }).map(r => [r.key, r.note]), [['popup:p1', '이미지 허락: 요청함'], ['item:p1', '1건']])
+  assert.deepEqual(keys({ intro: '', links: { a: 'x', b: 'x' } }), [])
+  const r = { id: 'r1', title: '보낸 것', kind: '홈페이지', status: '검수 대기', files: [], posts: [], links: [] }
+  assert.deepEqual(keys({ links: { ...p.links, home: 'x' }, item_review_id: 'r1' }, [r]), ['review:r1'])
+  assert.deepEqual(keys({ links: { ...p.links, home: 'x' }, item_review_id: 'r1' }, [{ ...r, status: '게시함' }]), ['item:p1'])
+})
+test("제작 화면: 첫 화면은 자동 생성, 예전 주소는 계속 열리고, '광고 기획 · 소재'는 광고 단계에서 열린다", () => {
   const q = s => new URLSearchParams(s)
-  assert.deepEqual(MAKE_TABS.map(t => t.label), ['만들 목록', '릴스', '캐러셀', '트렌드 나우', '인터뷰 기사', '뉴스레터', '백링크 기사', '광고 소재'])
-  for (const t of MAKE_TABS) assert.equal(makeKind(q(makePath(t.key).split('?')[1]), false), t.key)
+  assert.equal(makePath('auto'), '/review?s=make')
+  assert.equal(makeKind(q('s=make'), false), 'auto')
+  for (const k of Object.keys(MAKE_NAMES).filter(k => k !== 'six')) assert.equal(makeKind(q(makePath(k).split('?')[1]), false), k)
   assert.equal(makeKind(q('m=text'), false), 'text')
-  assert.equal(makeKind(q('m=six'), false), 'list')
+  assert.equal(makeKind(q('m=six'), false), 'auto')
   assert.equal(makeKind(q('m=six'), true), 'six')
   assert.equal(makeKind(q('week=2026-12-21'), false), 'carousel')
   assert.equal(planMoved(q('m=plan&plan=c1&topic=a')), '/review?s=ads&tab=plan&plan=c1&topic=a')
