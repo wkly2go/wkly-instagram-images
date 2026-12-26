@@ -27,6 +27,8 @@ import { SaveTemplate } from './studio/SaveTemplate'
 import { Button, SectionHead } from './ui'
 import './VideoEdits.css'
 
+/** 새 릴스는 모두 확정 디자인으로 (2026-12-26 대표 '제작소의 모든 디자인은 오늘 완성한 디자인으로'). 시리즈 없이 요청하는 길을 되살리지 말 것 */
+const inSeries = (f: VideoEditInput, key?: typeof SERIES[number]['key']): VideoEditInput => (f.look?.series ? f : { ...f, look: { ...f.look, series: key ?? 'curation' } })
 const EMPTY: VideoEditInput = { title: '', source_folder: '', template: 'cuts', instructions: '', target_seconds: 30, review_script: true, look: { series: 'curation' } }
 const gb = (n: number | null) => (n == null ? '' : n >= 1e9 ? `${(n / 1e9).toFixed(1)}GB` : `${Math.max(1, Math.round(n / 1e6))}MB`)
 
@@ -75,7 +77,7 @@ export function VideoEdits({ reviews }: { reviews: Review[] }) {
   const asking = useRef<HTMLElement>(null)
   const again = (job: VideoEditJob) => {
     setUsed(null)
-    setForm({ title: job.title, source_folder: job.source_folder, template: job.template, instructions: '', target_seconds: VIDEO_SECONDS.includes(job.target_seconds) ? job.target_seconds : 30, review_script: true, look: job.look ?? null, parent_id: job.status === '완료' ? job.id : null })
+    setForm(inSeries({ title: job.title, source_folder: job.source_folder, template: job.template, instructions: '', target_seconds: VIDEO_SECONDS.includes(job.target_seconds) ? job.target_seconds : 30, review_script: true, look: job.look ?? null, parent_id: job.status === '완료' ? job.id : null }))
     asking.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
   }
 
@@ -150,14 +152,13 @@ export function VideoEdits({ reviews }: { reviews: Review[] }) {
       <div className="ve-field"><span>시리즈</span>
         <div className="ve-tpl two" role="radiogroup" aria-label="릴스 시리즈">
           {SERIES.filter(s => s.key !== 'route' || form.look?.series === 'route').map(s => <button key={s.key} type="button" role="radio" aria-checked={form.look?.series === s.key} onClick={() => setForm({ ...form, look: { ...form.look, series: s.key }, target_seconds: s.seconds })}><b>{s.name}</b><small>{s.hint} · {secondsLabel(s.seconds)}</small></button>)}
-          <button type="button" role="radio" aria-checked={!form.look?.series} onClick={() => setForm({ ...form, look: { ...form.look, series: undefined }, target_seconds: 60 })}><b>질문 릴스</b><small>질문으로 열고 이야기를 풀어 가는 앞의 모양 · 59초</small></button>
         </div>
       </div>
 
       <div className="ve-field"><span>템플릿</span>
         <div className="ve-tpl" role="radiogroup" aria-label="릴스 템플릿">
-          {VIDEO_TEMPLATES.map(t => <button key={t.key} type="button" role="radio" aria-checked={!used && form.template === t.key} onClick={() => { setForm(withReel(form, { ...reelBody(form), template: t.key, instructions: '', look: form.look?.series ? { series: form.look.series } : undefined }, used?.body)); setUsed(null) }}><b>{t.label}</b><small>{t.help}</small></button>)}
-          {templates.data.map(t => <button key={t.id} type="button" role="radio" aria-checked={used?.id === t.id} onClick={() => { setForm(withReel(form, t.body, used?.body)); setUsed(t) }}><b>{t.name}</b><small>저장한 템플릿 · {VIDEO_TEMPLATES.find(v => v.key === t.body.template)!.label} · {secondsLabel(t.body.target_seconds)}{t.body.instructions ? ' · 지시 포함' : ''}</small></button>)}
+          {VIDEO_TEMPLATES.map(t => <button key={t.key} type="button" role="radio" aria-checked={!used && form.template === t.key} onClick={() => { setForm(withReel(form, { ...reelBody(form), template: t.key, instructions: '', look: { series: form.look?.series ?? 'curation' } }, used?.body)); setUsed(null) }}><b>{t.label}</b><small>{t.help}</small></button>)}
+          {templates.data.map(t => <button key={t.id} type="button" role="radio" aria-checked={used?.id === t.id} onClick={() => { setForm(inSeries(withReel(form, t.body, used?.body), form.look?.series)); setUsed(t) }}><b>{t.name}</b><small>저장한 템플릿 · {VIDEO_TEMPLATES.find(v => v.key === t.body.template)!.label} · {secondsLabel(t.body.target_seconds)}{t.body.instructions ? ' · 지시 포함' : ''}</small></button>)}
         </div>
         {templates.error && <small className="ve-help">저장한 템플릿을 불러오지 못했습니다. {templates.error}</small>}
         {used && canRemoveTemplate(me, used) && <button type="button" className="ve-link ve-tpl-del" onClick={() => void dropTemplate(used)}>'{used.name}' 템플릿 지우기</button>}
@@ -178,7 +179,7 @@ export function VideoEdits({ reviews }: { reviews: Review[] }) {
 
       <div className="ve-actions">
         <Button kind="blue" disabled={busy || !!problem} onClick={() => void submit()}><Clapperboard size={14} /> {busy ? '요청 중…' : '편집 요청'}</Button>
-        <small className="ve-help">{form.look?.series ? '고른 시리즈의 확정 디자인으로 릴스와 커버를 만듭니다.' : '궁금한 질문으로 시작해 브랜드 이야기와 아이템을 풀어 주는 59초 이내 릴스와 커버 여러 장을 만듭니다.'} 팝업 소식은 기사를 찾아 확인된 것만 쓰고 출처를 화면에 적습니다. 공간 이름과 소개는 홈페이지에 공개된 협력업체일 때만 넣고, 그 밖에는 동네와 주소만 씁니다. 원본은 고치지 않고 '편집본' 폴더에 새 파일로 저장합니다.</small>
+        <small className="ve-help">고른 시리즈의 확정 디자인으로 릴스와 커버를 만듭니다. 팝업 소식은 기사를 찾아 확인된 것만 쓰고 출처를 화면에 적습니다. 공간 이름과 소개는 홈페이지에 공개된 협력업체일 때만 넣고, 그 밖에는 동네와 주소만 씁니다. 원본은 고치지 않고 '편집본' 폴더에 새 파일로 저장합니다.</small>
       </div>
     </section>
   )

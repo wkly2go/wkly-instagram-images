@@ -1,0 +1,18 @@
+/* 저절로 쓴 원고 — 자리와 모양은 BacklinkDesk.css 의 .bl 을 같이 쓰고, 다른 것만 여기에 */
+.dr h3 { font-size: var(--fs-body); font-weight: 600; color: var(--tx-title); }
+.dr-lead { font-weight: 600; color: var(--tx-title); }
+.dr-info { margin: 0; border-top: 1px solid var(--fx-stroke); }
+.dr-info > div { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--fx-stroke); }
+.dr-info dt { color: var(--tx-sub); white-space: nowrap; }
+.dr-info dd { margin: 0; }
+.dr-steps { display: flex; flex-wrap: wrap; gap: 8px 20px; padding: 10px 12px; border: 1px solid var(--fx-stroke); border-radius: 3px; }
+.dr-steps li { display: flex; align-items: center; gap: 6px; color: var(--tx-sub); white-space: nowrap; }
+.dr-steps li i { width: 8px; height: 8px; border: 1px solid var(--fx-stroke-strong); border-radius: 50%; }
+.dr-steps li.now { font-weight: 600; color: var(--tx-title); }
+.dr-steps li.now i { background: var(--v9-ink); }
+.dr .dr-one { grid-template-columns: minmax(0, 1fr); }
+.dr-facts { min-width: 0; display: flex; flex-direction: column; gap: 12px; line-height: 1.7; }
+.dr-facts ol { display: flex; flex-direction: column; }
+.dr-facts li { padding: 10px 0; border-top: 1px solid var(--fx-stroke); }
+.dr-pics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.dr-pics img { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 3px; }
