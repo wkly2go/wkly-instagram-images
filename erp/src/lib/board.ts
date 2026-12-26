@@ -141,12 +141,12 @@ export async function copyText(text: string): Promise<boolean> {
   } catch { return false }
 }
 
-/** 드라이브에 저장할 PDF 이름: '<YYMMDD>_<보드 이름>_화이트보드.pdf' (파일 이름에 못 쓰는 글자는 빈칸으로 · 날짜는 한국 시각) */
+/** 드라이브에 저장할 PDF 이름: '<YYMMDD>_<보드 이름>_위클리 보드.pdf' (파일 이름에 못 쓰는 글자는 빈칸으로 · 날짜는 한국 시각) */
 export function driveFileName(title: string, now: Date): string {
   const k = new Date(now.getTime() + 9 * 3600_000)
   const day = `${String(k.getUTCFullYear()).slice(2)}${String(k.getUTCMonth() + 1).padStart(2, '0')}${String(k.getUTCDate()).padStart(2, '0')}`
-  const name = title.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || '화이트보드'
-  return `${day}_${name}_화이트보드.pdf`
+  const name = title.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || '위클리 보드'
+  return `${day}_${name}_위클리 보드.pdf`
 }
 
 // ── 목록 · 미리보기 (2026-12-19) ──

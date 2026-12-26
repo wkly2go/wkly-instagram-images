@@ -318,7 +318,7 @@ function Room({ k, others, onLost, onSwitch }: { k: GuestKey; others: boolean; o
           <TabBtn on={tab === 'chat'} onClick={() => setTab('chat')} icon={<MessageSquare size={13} />} label="대화" badge={tab !== 'chat' && unread ? unread : 0} />
           <TabBtn on={tab === 'files'} onClick={() => setTab('files')} icon={<Folder size={13} />} label="자료" />
           <TabBtn on={tab === 'events'} onClick={() => setTab('events')} icon={<CalendarDays size={13} />} label="일정" count={upcoming} />
-          {boardCount > 0 && <TabBtn on={tab === 'boards'} onClick={() => setTab('boards')} icon={<PenLine size={13} />} label="화이트보드" count={boardCount} />}
+          {boardCount > 0 && <TabBtn on={tab === 'boards'} onClick={() => setTab('boards')} icon={<PenLine size={13} />} label="위클리 보드" count={boardCount} />}
         </nav>
       </header>
       {offline && <div className="gr-banner">연결이 끊겼습니다 · 다시 연결하는 중…</div>}

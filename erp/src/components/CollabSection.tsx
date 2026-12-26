@@ -236,7 +236,7 @@ function RoomPanel({ room, project, guests, events, onChange }: { room: CollabRo
           <CalendarDays size={14} /> 공유 일정{upcoming ? <span className="cl-n">{upcoming}</span> : null}
         </button>
         <button type="button" role="tab" aria-selected={tab === 'boards'} className={tab === 'boards' ? 'on' : ''} onClick={() => setTab('boards')}>
-          <PenLine size={14} /> 화이트보드
+          <PenLine size={14} /> 위클리 보드
         </button>
       </nav>
       {tab === 'chat' && <StaffChat room={room} guests={guests} />}
@@ -307,7 +307,7 @@ function StaffBoards({ room, project }: { room: CollabRoom; project: Project }) 
   }
   return (
     <div className="cl-boards">
-      <p className="t-cap">이 방 외부인에게 보일 화이트보드를 고릅니다. 공유한 보드만 외부인 화면 ‘화이트보드’ 탭에 보이고, 고친 내용은 서로 자동으로 합쳐집니다.</p>
+      <p className="t-cap">이 방 외부인에게 보일 위클리 보드를 고릅니다. 공유한 보드만 외부인 화면 ‘위클리 보드’ 탭에 보이고, 고친 내용은 서로 자동으로 합쳐집니다.</p>
       {!room.closed_at && (
         <form className="cl-board-new" onSubmit={e => { e.preventDefault(); void create() }}>
           <input className="input" value={title} maxLength={60} onChange={e => setTitle(e.target.value)} placeholder="새 보드 이름 (비우면 방 이름으로)" aria-label="새 보드 이름" />
@@ -319,7 +319,7 @@ function StaffBoards({ room, project }: { room: CollabRoom; project: Project }) 
       {data.loading && !boards.length ? (
         <p className="t-cap">불러오는 중입니다.</p>
       ) : !boards.length ? (
-        <p className="t-cap">이 프로젝트에 화이트보드가 아직 없습니다. 위에서 새 보드를 만들면 바로 이 방에 공유됩니다.</p>
+        <p className="t-cap">이 프로젝트에 위클리 보드가 아직 없습니다. 위에서 새 보드를 만들면 바로 이 방에 공유됩니다.</p>
       ) : (
         <ul className="cl-board-list">
           {boards.map(b => {

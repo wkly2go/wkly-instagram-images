@@ -1288,7 +1288,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
   return (
     <div className={`board-page${embedded ? ' embedded' : ''}${isFull ? ' is-full' : ''}${phone ? ' is-phone' : ''}${toolsOn ? ' tools-on' : ''}`} ref={wrap} style={isFull ? { left: maxed ? 0 : navEdge, top: 0 } : undefined} onClick={backToCanvas}>
       <div className="board-bar">
-        {!embedded && (board?.project_id ? <Link to={`/projects?id=${board.project_id}`} className="board-back" title="프로젝트로" aria-label="프로젝트로"><ArrowLeft size={14} />{!phone && ' 프로젝트'}</Link> : <Link to="/boards" className="board-back" title="화이트보드 목록으로" aria-label="화이트보드 목록으로"><ArrowLeft size={14} />{!phone && ' 화이트보드'}</Link>)}
+        {!embedded && (board?.project_id ? <Link to={`/projects?id=${board.project_id}`} className="board-back" title="프로젝트로" aria-label="프로젝트로"><ArrowLeft size={14} />{!phone && ' 프로젝트'}</Link> : <Link to="/boards" className="board-back" title="위클리 보드 목록으로" aria-label="위클리 보드 목록으로"><ArrowLeft size={14} />{!phone && ' 위클리 보드'}</Link>)}
         <input className="board-title" value={title} maxLength={60} aria-label="보드 이름" onChange={e => setTitle(e.target.value)} onBlur={() => void rename()} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} disabled={!board || guest} />
         <span className={`board-state s-${state.replace(/\s/g, '')}`} role="status">{state}</span>
         {(!guest || others.length > 0) && <span className="board-peers" title={others.length ? `${others.map(p => p.name).join(' · ')} 함께 보는 중` : '혼자 보는 중'} aria-label={others.length ? `${others.length}명 함께 보는 중` : '혼자 보는 중'}><Users size={13} />{others.length > 0 && ` ${others.length + 1}`}</span>}
