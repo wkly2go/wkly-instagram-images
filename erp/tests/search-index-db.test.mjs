@@ -15,7 +15,7 @@ before(async () => {
   create table app_settings(key text primary key,value jsonb);create table content_reviews(id int,title text);create table content_posts(url text,label text,review_id int,media text,posted_at timestamptz);
   create table usage_checks(key text primary key,area text,device text,who text,title text,steps text,expect text,path text,since date,sort int);
   grant usage on schema auth,public to authenticated,anon,service_role;`)
-  for (const f of ['20261225123000_search_index', '20261225130500_search_index_naver']) await db.exec(await readFile(new URL(`../supabase/migrations/${f}.sql`, import.meta.url), 'utf8'))
+  for (const f of ['20261225123000_search_index', '20261225130500_search_index_naver', '20261226230000_search_index_all']) await db.exec(await readFile(new URL(`../supabase/migrations/${f}.sql`, import.meta.url), 'utf8'))
 })
 after(() => db.close())
 async function as(role, user, sql, args = []) {
@@ -45,14 +45,21 @@ test('빙에는 읽지 않은 것을 확인한 글만, 한 번만 보낸다', as
   await put([{ url: c, bing_sent_at: now }])
   assert.deepEqual((await work()).bing_send, [a])
 })
-test('네이버에는 일주일 안의 글과 새로 생긴 글만, 한 번만 알린다', async () => {
+test('네이버에는 모든 글을 새 글부터 한 번만 알린다', async () => {
   const naver = async () => (await work()).naver_send, c = `${W}/trend/?bmode=view&idx=900`
-  await db.query("update search_index_pages set created_at='2026-12-25 12:00+09'")
-  assert.deepEqual(await naver(), [c])
-  await db.query("update search_index_pages set created_at='2026-12-25 15:00+09' where url=$1", [pages[5].url])
-  assert.deepEqual(await naver(), [c, pages[5].url])
+  assert.equal((await naver()).length, 25)
+  assert.equal((await naver())[0], c)
   await put([{ url: c, naver_sent_at: ago(0) }])
-  assert.deepEqual(await naver(), [pages[5].url])
+  assert.ok(!(await naver()).includes(c))
+})
+test('45일이 지난 글은 화면 목록에 넣지 않고 새 글 다음에 챙긴다', async () => {
+  const old = { url: `${W}/space/?bmode=view&idx=700`, kind: 'space', lang: 'ko', title: '예전 공간', published_at: ago(24 * 200) }
+  assert.equal(await sync([...pages.slice(1), old]), 1)
+  assert.deepEqual((await db.query('select listed, archive from search_index_pages where url=$1', [old.url])).rows, [{ listed: false, archive: true }])
+  const w = await work()
+  for (const k of ['google', 'bing_check', 'naver_send']) assert.equal(w[k].at(-1), old.url)
+  await sync(pages.slice(1)) // 홈페이지에서 빠지면 더 챙기지 않는다
+  assert.ok(!(await work()).naver_send.includes(old.url))
 })
 test('구글은 처음 보는 글부터, 확인한 글은 때가 되면 다시', async () => {
   const w = await work()
