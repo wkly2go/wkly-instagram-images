@@ -11,7 +11,7 @@ import type { Line } from '../../../src/lib/studio/weekPlan.ts'
 import { MODEL } from '../ad-creative-week/week.ts'
 import { safeUrl } from '../connect/mcp.ts'
 import { writeCards } from '../trend-cards/write.ts'
-import { ARTICLE_TOOL, makePack, plain, POST, POST_TOOL, postIssues, postRequest, RESEARCH, researchRequest, short, toPost, toTopic, toTrend, TOPIC_TOOL, TOPIC_TRIES, trendIssues, verify, WEB_MAX, WRITE, writeRequest, type Fact, type PostDoc, type Shot, type Topic } from './rules.ts'
+import { ARTICLE_TOOL, hostOf, makePack, plain, POST, POST_TOOL, postIssues, postRequest, RESEARCH, researchRequest, short, toPost, toTopic, toTrend, TOPIC_TOOL, TOPIC_TRIES, trendIssues, verify, WEB_MAX, WRITE, writeRequest, type Fact, type PostDoc, type Shot, type Topic } from './rules.ts'
 
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } })
 const HOME = 'https://qtfxdqvrqtwuswjriosj.supabase.co/rest/v1/rpc/wkly_auto_week'
@@ -122,7 +122,8 @@ async function trendStep(d: Draft, until: number): Promise<Partial<Draft> | null
   const t = d.topic
   if (!t) return { stage: '조사' }
   if (d.stage === '확인') {
-    const facts = verify(t.facts, await read(t.facts)), why = short(t, facts), failed = t.failed ?? []
+    const pages = await read(t.facts), facts = verify(t.facts, pages), why = short(t, facts), failed = t.failed ?? []
+    if (why) console.error('auto-writer', '확인', why, '열지 못한 곳', Object.keys(pages).filter(u => !pages[u]).map(hostOf).join(' '))
     if (!why) return { stage: '쓰기', topic: { ...t, facts }, doc: null }
     if (failed.length + 1 >= TOPIC_TRIES) throw new Told(`주제를 ${TOPIC_TRIES}번 찾았지만 근거가 모자랍니다. 마지막 주제 '${t.topic}': ${why}`, true)
     return { stage: '조사', topic: { ...t, facts: [], failed: [...failed, t.topic] } }

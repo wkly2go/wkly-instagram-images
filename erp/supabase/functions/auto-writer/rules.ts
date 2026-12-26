@@ -32,7 +32,7 @@ export const TOPIC_TOOL = {
   name: 'save_topic', description: '고른 주제와 근거를 낸다', strict: true,
   input_schema: obj({
     topic: { ...str, description: '현상이나 물건의 이름' }, angle: { ...str, description: '이 현상이 공간에서 어떻게 보이는지 한 문장' },
-    space: { ...str, description: '글 끝에 소개할, 지금 가 볼 수 있는 공간의 이름' },
+    space: { ...str, description: '글 끝에 소개할, 지금 가 볼 수 있는 공간의 이름만. 위치와 기간은 facts 에 적는다' },
     facts: list(obj({ text: { ...str, description: '사실 한 가지' }, proofs: list(obj({ url: str, outlet: str, date: { ...str, description: '기사 날짜 2026-12-04 꼴' }, quote: { ...str, description: '그 쪽에 적힌 문장을 그대로 20~120자' } }), '서로 다른 매체 두 곳 이상') }), '사실 12~18가지. 공간의 위치와 기간을 꼭 넣는다'),
   }),
 } as const
@@ -50,7 +50,7 @@ export function toTopic(v: unknown): Topic | null {
   const o = v as Record<string, unknown> | null
   if (!o || !s(o.topic) || !s(o.space)) return null
   const facts = arr(o.facts).map(f => { const g = f as Record<string, unknown>; return { text: s(g?.text), proofs: arr(g?.proofs).map(p => { const q = p as Record<string, unknown>; return { url: s(q?.url), outlet: s(q?.outlet), date: s(q?.date), quote: s(q?.quote) } }).filter(p => p.url && p.quote) } }).filter(f => f.text)
-  return { topic: s(o.topic).slice(0, 80), angle: s(o.angle), space: s(o.space).slice(0, 80), facts }
+  return { topic: s(o.topic).slice(0, 80), angle: s(o.angle), space: (s(o.space).replace(/\s*[([（].*$/s, '') || s(o.space)).slice(0, 80), facts }
 }
 
 // ── 확인
@@ -72,8 +72,9 @@ export function verify(facts: Fact[], pages: Record<string, string>): Fact[] {
 /** 확인한 사실로 글을 쓸 수 있는지. 못 쓰면 까닭 */
 export function short(t: Topic, kept: Fact[]): string {
   if (kept.length < FACTS_MIN) return `두 매체에서 확인된 사실이 ${kept.length}가지뿐입니다`
-  const name = squash(t.space)
-  return kept.some(f => squash(`${f.text} ${f.proofs.map(p => p.quote).join(' ')}`).includes(name)) ? '' : `가 볼 공간(${t.space})을 두 매체에서 확인하지 못했습니다`
+  // 기사마다 이름을 조금씩 달리 적으니 이름의 낱말이 한 사실 안에 모두 있으면 같은 곳으로 본다
+  const words = t.space.split(/[^\p{L}\p{N}]+/u).map(squash).filter(Boolean)
+  return kept.some(f => { const text = squash(`${f.text} ${f.proofs.map(p => p.quote).join(' ')}`); return words.every(w => text.includes(w)) }) ? '' : `가 볼 공간(${t.space})을 두 매체에서 확인하지 못했습니다`
 }
 export const sourcesOf = (facts: Fact[]) => {
   const seen = new Map<string, string>()

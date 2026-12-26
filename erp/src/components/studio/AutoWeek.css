@@ -13,6 +13,28 @@
 .aw h3 span, .aw-permits h3 span { font-size: var(--fs-body); font-weight: 400; color: var(--tx-sub); white-space: nowrap; }
 .aw-group > ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 262px), 1fr)); gap: 10px; }
 .aw-group li { display: flex; min-width: 0; }
+/* 시리즈 묶음: 넓으면 네 칸, 좁으면 두 칸, 휴대폰은 한 칸. 편수만큼 카드를 넓혀 빈칸을 남기지 않음 */
+.aw-sets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 10px; }
+.aw-set { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.aw-set.w4 { grid-column: span 4; }
+.aw-set.w3 { grid-column: span 3; }
+.aw .aw-set h4 { display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 0 0 5px; border-bottom: 1px solid var(--fx-stroke-strong); font-size: var(--fs-body); font-weight: 700; color: var(--tx-title); white-space: nowrap; }
+.aw-set h4 span { min-width: 0; font-weight: 400; color: var(--tx-sub); }
+.aw-set h4 span:last-child { margin-left: auto; }
+.aw-set > ul { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.aw-set.n2 > ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.aw-set.n3 > ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.aw-set.n4 > ul { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@container rv (max-width: 1000px) {
+  .aw-sets { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: dense; }
+  .aw-set:is(.w3, .w4) { grid-column: span 2; }
+  .aw-set:is(.n3, .n4) > ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .aw-set:is(.w3, .w4) li:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+@container rv (max-width: 560px) {
+  .aw-sets, .aw-set[class] > ul { grid-template-columns: minmax(0, 1fr); }
+  .aw-set[class] { grid-column: auto; }
+}
 .aw-card { width: 100%; min-width: 0; padding: 0; display: grid; grid-template-columns: 96px minmax(0, 1fr); border: 1px solid var(--fx-stroke); border-radius: 3px; overflow: hidden; background: var(--nm-face); color: var(--tx-body); font: inherit; text-align: left; cursor: pointer; }
 .aw-card.is-bare { grid-template-columns: minmax(0, 1fr); align-content: start; }
 .aw-card:hover { border-color: var(--fx-stroke-strong); }

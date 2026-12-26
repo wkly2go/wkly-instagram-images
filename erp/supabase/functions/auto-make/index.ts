@@ -5,7 +5,7 @@
 //  사람이 고친 콘텐츠는 덮지 않고 남은 것이 있는지만 다시 본다. AI 는 HOW TO 글에만 쓴다
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
-import { HOWTO_N, howtoIssues, makeHowto, makeInterview, makeRoute, makeTour, makeVenue, pickFolder, pickItems, pinAt, reelJob, type Congest, type Folder, type HowtoWords, type Item, type Made, type Meal, type Pic, type Popup, type Space, type Talk } from '../../../src/lib/studio/autoMake.ts'
+import { HOWTO_N, howtoIssues, tidyHowto, makeHowto, makeInterview, makeRoute, makeTour, makeVenue, pickFolder, pickItems, pinAt, reelJob, type Congest, type Folder, type HowtoWords, type Item, type Made, type Meal, type Pic, type Popup, type Space, type Talk } from '../../../src/lib/studio/autoMake.ts'
 import { missing, type SeriesKey, type StudioDoc } from '../../../src/lib/studio/model.ts'
 import { hasCards, trendCarousel, trendPics, type TrendDoc } from '../../../src/lib/studio/trendArticle.ts'
 import { weekSpots, type Line } from '../../../src/lib/studio/weekPlan.ts'
@@ -92,7 +92,7 @@ async function words(form: string, items: Item[]): Promise<HowtoWords> {
   const urls = [items[0].images[1] ?? items[0].images[0], ...items.map(x => x.images[0])]
   const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') })
   let wrong: string[] = []
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < 3; i++) {
     const stop = await closed()
     if (stop) throw new Told(stop)
     const res = await client.messages.create({
@@ -100,10 +100,11 @@ async function words(form: string, items: Item[]): Promise<HowtoWords> {
       messages: [{ role: 'user', content: [...urls.map(url => ({ type: 'image' as const, source: { type: 'url' as const, url } })), { type: 'text' as const, text: brief(form, items, wrong) }] }],
     })
     await sb.rpc('ai_usage_record', { p_source: 'auto-make', p_agent: null, p_model: MODEL, p_input: res.usage.input_tokens, p_output: res.usage.output_tokens, p_cache_read: res.usage.cache_read_input_tokens ?? 0, p_cache_write: res.usage.cache_creation_input_tokens ?? 0, p_web: 0 })
-    const w = res.content.find(b => b.type === 'tool_use')?.input as HowtoWords | undefined
+    const w = tidyHowto(res.content.find(b => b.type === 'tool_use')?.input as HowtoWords | undefined)
     wrong = howtoIssues(w, items.length)
     if (!wrong.length) return w!
   }
+  console.error('HOW TO 글에 걸린 것', form, wrong.join(' / '))
   throw new Told('글이 규칙에 맞지 않아 다시 씁니다.')
 }
 

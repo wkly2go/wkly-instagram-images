@@ -13,7 +13,7 @@ import { mealIssue, type Meal } from '../../lib/studio/autoMake'
 import type { AutoDesk, AutoPopup, AutoSlot } from '../../lib/studio/autoWeekApi'
 import { addWeeks, captionOf, pageCount, slotsOf, weekLabel, weekOf } from '../../lib/studio/model'
 import { loadPictures, pageFile, type Pictures } from '../../lib/studio/pictures'
-import { GROUPS, isReelLine, lineName, outlets, WEEK, type Group } from '../../lib/studio/weekPlan'
+import { GROUPS, inSeries, isReelLine, lineName, outlets, SERIES, WEEK, type Group } from '../../lib/studio/weekPlan'
 import { Badge, Button, Empty, Modal, ViewTabs, type Tone } from '../ui'
 import { PageCanvas } from './PageCanvas'
 import './AutoWeek.css'
@@ -80,7 +80,13 @@ export function AutoWeek({ reviews }: { reviews: Review[] }) {
         : !data.length ? <Empty>{loading ? '불러오는 중' : week < weekOf() ? '이 주에는 저절로 만든 것이 없습니다.' : d?.make ? '15분 안에 이 주의 자리가 채워지기 시작합니다.' : '관리자가 자동 만들기를 켜면 이 주의 콘텐츠가 여기에 채워집니다.'}</Empty>
         : GROUPS.filter(g => pick === 'all' || g.key === pick).map(g => {
           const mine = data.filter(s => g.lines.includes(s.line))
-          return <section key={g.key} className="aw-group"><h3>{g.name}<span>{mine.length}편</span></h3><ul>{mine.map(s => <li key={s.id}><Card s={s} onOpen={() => setOpen(s.id)} /></li>)}</ul></section>
+          const cards = (list: AutoSlot[], inside = false) => <ul>{list.map(s => <li key={s.id}><Card s={s} inside={inside} onOpen={() => setOpen(s.id)} /></li>)}</ul>
+          return <section key={g.key} className="aw-group"><h3>{g.name}<span>{mine.length}편</span></h3>
+            {!SERIES[g.key] ? cards(mine) : <div className="aw-sets">{SERIES[g.key]!.map(x => {
+              const list = mine.filter(s => inSeries(x, s))
+              return list.length > 0 && <section key={x.name} className={`aw-set w${x.wide} n${Math.min(list.length, x.wide)}`}><h4>{x.name}<span>{x.about}</span><span>{list.length}편</span></h4>{cards(list, true)}</section>
+            })}</div>}
+          </section>
         })}
       {now && <Look key={now.id} s={now} reviews={reviews} may={!!d?.reviewer} live={!!d?.publish} onClose={() => setOpen(null)} onDone={() => { const next = ready.find(s => s.id !== now.id && (s.day + s.hm) >= (now.day + now.hm)) ?? ready.find(s => s.id !== now.id); setOpen(next?.id ?? null); reload(); bump() }} />}
       {permits && <Permits list={popups.data} onChange={popups.reload} onClose={() => setPermits(false)} />}
@@ -100,8 +106,15 @@ function useCover(s: AutoSlot, pages: number) {
   }, [api, doc, series, pages])
   return pics
 }
-function Card({ s, onOpen }: { s: AutoSlot; onOpen: () => void }) {
-  const pics = useCover(s, 1), name = lineName(s.line, s.form), bare = !s.studio && !s.job, own = s.title.replace(name, '').replace(/^WHAT’S \w+ /, '').trim()
+/** 카드 이름: 시리즈 제목 아래에서는 시리즈 이름 대신 그 편의 내용 */
+function cardText(s: AutoSlot, inside: boolean): [string, string] {
+  const name = lineName(s.line, s.form), own = s.title.replace(name, '').replace(/^WHAT’S \w+ /, '').replace(/^\s*\d{1,2}월 \d{1,2}일$/, '').trim()
+  if (!inside) return [name, own]
+  const p = s.line === 'howto' ? s.studio?.doc.pages[0] : undefined, flat = (t = '', by = ' ') => t.replaceAll('**', '').split('\n').filter(Boolean).join(by)
+  return p?.[4] ? [flat(p[4]), flat(p[5], ', ')] : [own || s.form || '아직 정해지지 않음', '']
+}
+function Card({ s, inside, onOpen }: { s: AutoSlot; inside: boolean; onOpen: () => void }) {
+  const pics = useCover(s, 1), bare = !s.studio && !s.job, [name, own] = cardText(s, inside)
   return (
     <button type="button" className={`aw-card${bare ? ' is-bare' : ''}${s.status === '쉼' ? ' is-off' : ''}`} onClick={onOpen}>
       {!bare && <span className="aw-cover">{s.studio ? <PageCanvas series={s.studio.series} doc={s.studio.doc} pics={pics} page={0} width={240} label={`${s.title} 표지`} /> : <Film size={20} aria-hidden="true" />}</span>}

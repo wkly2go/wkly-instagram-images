@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { GROUPS, isReelLine, lineName, WEEK, weekSpots } from '../src/lib/studio/weekPlan.ts'
-import { clearSpots, crowdRow, fit, folderName, HOWTO, howtoIssues, makeRoute, makeHowto, makeInterview, makeTour, makeVenue, pickFolder, pickItems, pinAt, popupName, spaceFacts, spread, trim, weekName, type HowtoWords, type Item, type Popup, type Talk } from '../src/lib/studio/autoMake.ts'
+import { GROUPS, inSeries, isReelLine, lineName, SERIES, WEEK, weekSpots } from '../src/lib/studio/weekPlan.ts'
+import { clearSpots, crowdRow, fit, folderName, HOWTO, howtoIssues, tidyHowto, makeRoute, makeHowto, makeInterview, makeTour, makeVenue, pickFolder, pickItems, pinAt, popupName, spaceFacts, spread, trim, weekName, type HowtoWords, type Item, type Popup, type Talk } from '../src/lib/studio/autoMake.ts'
 import { missing } from '../src/lib/studio/model.ts'
 
 const DAY = '2027-01-04'
@@ -19,6 +19,16 @@ test('편성표: 32편, 모두 10시 이후, 캐러셀 20 · 릴스 12', () => {
   assert.equal(new Set(spots.map(s => `${s.day}${s.hm}${s.line}${s.form}`)).size, 32)
   assert.ok(WEEK.every(p => GROUPS.some(g => g.lines.includes(p.line))))
   assert.deepEqual([lineName('howto', 'PLAY'), lineName('tour', '성수'), lineName('curation'), lineName('trend')], ['HOW TO PLAY', '팝업순례 성수', 'WHAT’S CURATION', 'TREND NOW'])
+})
+
+test('WHAT’S 와 HOW TO: 모든 편이 한 시리즈에만 들어가고 네 칸이 꼭 참', () => {
+  for (const g of GROUPS.filter(x => SERIES[x.key])) {
+    for (const p of WEEK.filter(x => g.lines.includes(x.line))) assert.equal(SERIES[g.key]!.filter(x => inSeries(x, p)).length, 1, `${p.line} ${p.form}`)
+    let row = 0
+    for (const x of SERIES[g.key]!) { row += x.wide; assert.ok(row <= 4, x.name); if (row === 4) row = 0 }
+    assert.equal(row, 0)
+  }
+  assert.deepEqual(SERIES.howto!.map(x => x.name), ['HOW TO PLAY', 'HOW TO PHOTO ZONE', 'HOW TO DISPLAY', 'HOW TO ENTRANCE'])
 })
 
 test('팝업순례: 허락받은 곳만, 지도 자리와 혼잡도까지 채우면 남는 것이 없음', () => {
@@ -96,11 +106,14 @@ test('HOW TO: 규칙에 걸리는 글은 쓰지 않음', () => {
   assert.ok(howtoIssues({ ...w, foot: '3만원으로 만든 코너' }).join().includes('금액'))
   assert.ok(howtoIssues({ ...w, corners: w.corners.slice(1) }).length)
   assert.ok(howtoIssues(null).length)
+  // 줄바꿈을 글자로 적거나 번호 높이가 벗어난 것은 고쳐서 씀
+  assert.deepEqual(howtoIssues(tidyHowto({ ...w, corners: w.corners.map(c => ({ ...c, title: '상자로 만든\\n뽑기 코너', spots: [[.02, .1], [.5, .5], [.9, .9]] })) })), [])
   const m = makeHowto('PLAY', DAY, pickItems('PLAY', items, []), w)
   for (const s of Object.keys(m.pics)) m.doc.photos[s] = 'x'
   assert.deepEqual([m.wait, missing('howto', m.doc)], [[], []])
   // 번호는 제목 글자와 아래 상자를 가리지 않고 서로 겹치지 않음
   assert.deepEqual(clearSpots([[.5, .32], [.52, .34], [.5, .7]], false), [[.5, .38], [.61, .38], [.5, .67]])
+  assert.deepEqual(clearSpots([[.01, .5]], false), [[.06, .5]])
   assert.deepEqual(clearSpots([[.2, .3], [.5, .5], [.9, .75]], true), [[.2, .43], [.5, .5], [.9, .72]])
   assert.deepEqual(Object.keys(HOWTO).sort(), [...new Set(WEEK.filter(p => p.line === 'howto').map(p => p.form))].sort())
 })
