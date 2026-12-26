@@ -3,14 +3,15 @@
 //  - connect : 관리자 — 구글 애널리틱스 · 서치 콘솔 읽기 연결 (구글 로그인 코드 → 갱신 토큰을 금고에)
 //  모두 읽기만. 광고 · 게시물 · 홈페이지를 바꾸는 요청은 없다. 열쇠는 금고에만 있고 기록 · 답에 넣지 않는다
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
-import { addDays, asArt, bing, chatgptAds, ga4, gsc, kstDay, metaAds, SourceError, youtube, type Row } from './sources.ts'
+import { addDays, asArt, bing, chatgptAds, findProperty, ga4, gsc, kstDay, metaAds, SourceError, youtube, type Row } from './sources.ts'
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
 const URL_ = Deno.env.get('SUPABASE_URL')!
 const sb = createClient(URL_, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } })
 const HOST = 'www.thewklyn.com', GA_PROPERTY = '541574643'
-const ART_HOST = 'www.arteriors.co.kr'
+// 측정 번호는 아트리어 홈페이지 소스에 공개된 값
+const ART_HOST = 'www.arteriors.co.kr', ART_TAG = 'G-D0V3H0YGRC'
 const HOME = 'https://qtfxdqvrqtwuswjriosj.supabase.co/rest/v1/rpc/wkly_traffic_day'
 const SCOPES = ['https://www.googleapis.com/auth/analytics.readonly', 'https://www.googleapis.com/auth/webmasters.readonly']
 
@@ -61,7 +62,7 @@ async function tick() {
     } catch (e) { return failed(e) }
   }
   const { data: ad } = await sb.from('ad_autopilot_settings').select('meta_account_id').eq('id', 1).maybeSingle()
-  // 아트리어 애널리틱스 속성 번호는 회사 구글 계정이 볼 수 있게 된 뒤 app_settings 에 적는다
+  // 아트리어 애널리틱스 속성 번호 — 아직 모르면 볼 수 있는 것 가운데서 찾아 적어 둔다(권한이 생긴 다음 날 아침 저절로 이어짐)
   const { data: art } = await sb.from('app_settings').select('value').eq('key', 'ga4_property_art').maybeSingle()
   const [h, g, s, ga, sa, b, y, m] = await Promise.all([
     // 빠진 날이 있어도 채워지게 이틀치
@@ -69,9 +70,12 @@ async function tick() {
     each(async () => { const t = await google('GOOGLE_ANALYTICS_REFRESH_TOKEN', '구글 애널리틱스'); return [...await ga4(t, GA_PROPERTY, addDays(today, -2)), ...await ga4(t, GA_PROPERTY, last)] }),
     each(async () => gsc(await google('GOOGLE_ANALYTICS_REFRESH_TOKEN', '구글 서치 콘솔'), HOST, addDays(today, -5), last)),
     each(async () => {
-      if (typeof art?.value !== 'string') throw new SourceError('아트리어 구글 애널리틱스: 회사 구글 계정에 볼 권한이 아직 없습니다.')
       const t = await google('GOOGLE_ANALYTICS_REFRESH_TOKEN', '아트리어 구글 애널리틱스')
-      return asArt([...await ga4(t, art.value, addDays(today, -2)), ...await ga4(t, art.value, last)])
+      const id = typeof art?.value === 'string' ? art.value : await findProperty(t, ART_TAG)
+      if (!id) throw new SourceError('아트리어 애널리틱스를 볼 권한이 없습니다. 아트리어 구글 애널리틱스의 관리 › 속성 액세스 관리에서 회사 구글 계정을 뷰어로 추가한 뒤 다시 확인을 눌러 주세요.', 'https://analytics.google.com/analytics/web/')
+      const rows = asArt([...await ga4(t, id, addDays(today, -2)), ...await ga4(t, id, last)])
+      if (id !== art?.value) await sb.from('app_settings').upsert({ key: 'ga4_property_art', value: id, updated_at: new Date().toISOString() })
+      return rows
     }),
     each(async () => asArt(await gsc(await google('GOOGLE_ANALYTICS_REFRESH_TOKEN', '아트리어 구글 서치 콘솔'), ART_HOST, addDays(today, -5), last))),
     each(async () => { const k = await secret('BING_WEBMASTER_KEY'); if (!k) throw new SourceError('빙: 아직 연결하지 않았습니다.'); return bing(k, HOST, addDays(today, -14)) }),

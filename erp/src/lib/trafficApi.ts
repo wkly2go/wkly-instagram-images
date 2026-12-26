@@ -48,7 +48,7 @@ export function createDemoTrafficApi(): TrafficApi {
   const s: TrafficStatus = { google: false, bing: false, chatgpt: false, info: null }
   const run = () => {
     const ok = { ok: true, rows: 1, last: '2026-12-23' }
-    s.info = { ran_at: new Date().toISOString(), ...(s.google ? { ga4: ok, gsc: ok, gsc_art: ok, ga4_art: { ok: false, rows: 0, last: null, error: '아트리어 구글 애널리틱스: 회사 구글 계정에 볼 권한이 아직 없습니다.' } } : {}), ...(s.bing ? { bing: ok } : {}), ...(s.chatgpt ? { chatgpt_ad: ok } : {}) }
+    s.info = { ran_at: new Date().toISOString(), ...(s.google ? { ga4: ok, gsc: ok, gsc_art: ok, ga4_art: { ok: false, rows: 0, last: null, error: '아트리어 애널리틱스를 볼 권한이 없습니다. 아트리어 구글 애널리틱스의 관리 › 속성 액세스 관리에서 회사 구글 계정을 뷰어로 추가한 뒤 다시 확인을 눌러 주세요.', fix: 'https://analytics.google.com/analytics/web/' } } : {}), ...(s.bing ? { bing: ok } : {}), ...(s.chatgpt ? { chatgpt_ad: ok } : {}) }
     return s.info
   }
   return {

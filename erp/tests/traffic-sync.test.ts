@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { addDays, asArt, bing, chatgptAds, ga4, gsc, kstDay, metaAds, pickSite, SourceError, youtube } from '../supabase/functions/traffic-sync/sources.ts'
+import { addDays, asArt, bing, chatgptAds, findProperty, ga4, gsc, kstDay, metaAds, pickSite, SourceError, youtube } from '../supabase/functions/traffic-sync/sources.ts'
 
 const J = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status })
 /** 주소를 보고 답하는 가짜 서버 */
@@ -80,4 +80,13 @@ test('ChatGPT 광고: 원이 아니거나 비용이 빠지면 적지 않고, 나
   await assert.rejects(chatgptAds('k', 'a', 'b', at('KRW', [{ readable_time: '2026-12-24', campaign_id: 'c', impressions: 1, clicks: 0 }])), /모양/)
   assert.deepEqual(await chatgptAds('k', 'a', 'b', at('KRW', [])), [])
   await assert.rejects(chatgptAds('SECRET', 'a', 'b', fake(() => J({}, 401)).f), (e: Error) => /열쇠/.test(e.message) && !e.message.includes('SECRET'))
+})
+
+test('아트리어 애널리틱스: 홈페이지에 심긴 측정 번호로 속성을 찾고, 볼 수 없으면 null', async () => {
+  const { f, urls } = fake(u => u.includes('/accountSummaries')
+    ? u.includes('pageToken=b') ? J({ accountSummaries: [{ propertySummaries: [{ property: 'properties/22' }] }] }) : J({ accountSummaries: [{ propertySummaries: [{ property: 'properties/11' }] }, {}], nextPageToken: 'b' })
+    : u.includes('/properties/22/') ? J({ dataStreams: [{}, { webStreamData: { measurementId: 'G-ART' } }] }) : J({ dataStreams: [{ webStreamData: { measurementId: 'G-WKLY' } }] }))
+  assert.equal(await findProperty('t', 'G-ART', f), '22')
+  assert.equal(await findProperty('t', 'G-NONE', f), null)
+  assert.ok(urls.every(u => u.startsWith('https://analyticsadmin.googleapis.com/v1beta/')))
 })
