@@ -94,13 +94,19 @@ async function listVideos(folderAbs) {
   return out
 }
 
+/** 서버가 받는 사진 한 장의 글자 수(base64 · video-worker/plan.ts MAX_IMAGE_CHARS 와 같게)와, 넘으면 차례로 낮춰 볼 화질. 한 장만 넘어도 그 팝업의 장면 확인이 통째로 빠졌음 (2026-12-27) */
+const SHEET_CHARS = 280_000, SHEET_Q = ['9', '12', '16', '24']
+
 /** 클립마다 장면 사진 8칸(4×2)을 한 장으로 */
 async function contactSheet(clip, index, tmp, { from = 0, to = clip.duration, width = 240, name = 'clip' } = {}) {
   const cells = 8
   const step = Math.max((to - from) / cells, from || name !== 'clip' ? 0.1 : 0.5)
   const times = Array.from({ length: cells }, (_, i) => Math.min(clip.duration - 0.1, from + step * i + step / 2)).map(t => Math.max(0, Number(t.toFixed(1))))
   const file = path.join(tmp, `${name}${String(index + 1).padStart(2, '0')}.jpg`)
-  await run(FFMPEG, ['-v', 'error', '-y', ...(from ? ['-ss', from.toFixed(2)] : []), '-i', clip.file, '-vf', `fps=1/${step.toFixed(3)},crop='min(iw,ih*9/16)':'min(ih,iw*16/9)',scale=${width}:-2,tile=4x2`, '-frames:v', '1', '-q:v', '9', file], { timeout: 180000 })
+  for (const q of SHEET_Q) {
+    await run(FFMPEG, ['-v', 'error', '-y', ...(from ? ['-ss', from.toFixed(2)] : []), '-i', clip.file, '-vf', `fps=1/${step.toFixed(3)},crop='min(iw,ih*9/16)':'min(ih,iw*16/9)',scale=${width}:-2,tile=4x2`, '-frames:v', '1', '-q:v', q, file], { timeout: 180000 })
+    if (Math.ceil((await fs.stat(file)).size / 3) * 4 <= SHEET_CHARS) break
+  }
   return { file, times }
 }
 
