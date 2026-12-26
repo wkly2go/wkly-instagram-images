@@ -20,6 +20,7 @@ export function adsMoved(query: URLSearchParams): string {
   if (old === 'content') return to('/review?m=text')
   if (old === 'video' || old === 'interview') return to(`/review?m=${old}`)
   if (old === 'studio') { if (id) q.set('plan', id); return to(stagePath('plan')) }
+  if (id) q.set('report', id)
   const tab = stageOfTab(old) ? (old as AdsTab) : q.get('period') || q.get('platform') ? 'summary' : 'posts'
   return to(stagePath(tab))
 }
