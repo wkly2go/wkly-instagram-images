@@ -42,14 +42,14 @@ export const CARDS = '/review?m=six'
 /** 지금 디자인 캐러셀 목록 */
 export const CARRY = '/review?m=carousel'
 export const SERIES: { key: SeriesKey; name: string; form: '캐러셀' | '릴스'; pages: number }[] = [
-  { key: 'interview', name: 'What’s 인터뷰', form: '캐러셀', pages: 6 },
-  { key: 'tour', name: '팝업 순례', form: '캐러셀', pages: 6 },
+  { key: 'interview', name: 'WHAT’S INTERVIEW', form: '캐러셀', pages: 6 },
+  { key: 'tour', name: '팝업순례', form: '캐러셀', pages: 6 },
   { key: 'brand', name: '팝업 브랜드 소개', form: '릴스', pages: 6 },
   { key: 'items', name: '팝업 아이템 8', form: '릴스', pages: 10 },
-  { key: 'venue', name: 'What’s VENUE', form: '캐러셀', pages: 7 },
+  { key: 'venue', name: 'WHAT’S VENUE', form: '캐러셀', pages: 7 },
   { key: 'trend', name: 'TREND NOW', form: '캐러셀', pages: 7 },
-  { key: 'curation', name: 'What’s CURATION', form: '캐러셀', pages: 9 },
-  { key: 'howto', name: '하우투', form: '캐러셀', pages: 9 },
+  { key: 'curation', name: 'WHAT’S CURATION', form: '캐러셀', pages: 9 },
+  { key: 'howto', name: 'HOW TO', form: '캐러셀', pages: 9 },
   { key: 'free', name: '자유 디자인', form: '캐러셀', pages: 1 },
 ]
 /** 아직 확정 전인 디자인(engine.ts)으로도 있는 시리즈 */

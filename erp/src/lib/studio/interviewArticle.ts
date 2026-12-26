@@ -3,7 +3,7 @@
 //  - Q3(예산) · Q10(향후 계획 · 파트너)은 내부 참고용 답이라 어디에도 싣지 않는다.
 //  - 홈페이지와 인스타그램 모두 지금 올라가 있는 글의 순서를 따른다. AI 호출 없음.
 import { INTERVIEW_QUESTIONS } from '../interviews.ts'
-import type { SalesInterview } from '../types'
+import type { SalesInterview } from '../types.ts'
 
 export interface ArticleQa { no: string; q: string; a: string }
 export interface ArticlePart { title: string; qa: ArticleQa[] }
@@ -39,6 +39,8 @@ const ASK: Record<string, string> = {
   Q6: '방문객이 머무는 동안 구매와 브랜드 경험을 어떻게 이었나요?', Q7: '체험 요소와 현장 이벤트는 어떻게 구성했나요?',
   Q8: '이번 팝업에서 기대하는 전환점은 무엇인가요?', Q9: '준비하며 어려웠던 점과 실무자에게 전하고 싶은 조언은 무엇인가요?',
 }
+/** 싣는 질문만 (3번과 10번은 없음) · autoMake.ts 가 같이 씀 */
+export const PUBLIC_ASK = ASK
 export const lines = (s: string) => s.split('\n').map(x => x.trim()).filter(Boolean)
 const paras = (s: string) => s.replace(/\r\n?/g, '\n').split(/\n\s*\n/).map(x => x.trim()).filter(Boolean)
 const answer = (r: Source, no: string) => (r.answers?.[no] ?? '').trim()

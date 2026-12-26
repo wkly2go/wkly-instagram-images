@@ -48,7 +48,7 @@ export type PostCat = typeof POST_CATS[number]
 export function categoryOf(row: Pick<BoardRow, 'title' | 'kind' | 'posts'>): PostCat {
   if (row.kind === '릴스' || (!row.kind && row.posts.some(p => p.media === 'youtube' || p.media === 'tiktok' || /\/reels?\//.test(p.url)))) return '릴스 · 쇼츠'
   if (/^TREND NOW/i.test(row.title)) return 'TREND NOW'
-  if (/인터뷰|BRAND INTERVIEW/i.test(row.title)) return '브랜드 인터뷰'
+  if (/인터뷰|(BRAND|WHAT.?S) INTERVIEW/i.test(row.title)) return '브랜드 인터뷰'
   if (/팝업 아이템/.test(row.title)) return '팝업 아이템'
   if (/공간이 있다고요|공간 소개|WHAT.?S VENUE/i.test(row.title)) return '공간 소개'
   if (/팝업 ?(리스트|순례)/.test(row.title)) return '팝업리스트'

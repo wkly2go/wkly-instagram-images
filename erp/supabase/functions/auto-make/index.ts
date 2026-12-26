@@ -1,0 +1,224 @@
+// 한 주 콘텐츠 자동 생성 (2026-12-26 대표 '완전 자동화' · DB 20261226180000_auto_week · 편성 weekPlan.ts · 규칙 autoMake.ts)
+//  - tick : 15분마다 예약(x-sync-key). 켜져 있으면 비어 있는 자리 몇 개를 가져가 자료를 찾아 만든다
+//  - make : 관리자가 지금 만든다
+//  만들어 '확인 대기'로 두는 데까지만 한다. 검수에 보내거나 매체에 올리는 호출을 넣지 말 것(배포는 검수자가 보고 누른 것만 reel-publish 가)
+//  사람이 고친 콘텐츠는 덮지 않고 남은 것이 있는지만 다시 본다. AI 는 HOW TO 글에만 쓴다
+import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
+import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
+import { HOWTO_N, howtoIssues, makeCuration, makeHowto, makeInterview, makeTour, makeVenue, pickFolder, pickItems, pinAt, reelJob, type Congest, type HowtoWords, type Item, type Made, type Pic, type Popup, type Space, type Talk } from '../../../src/lib/studio/autoMake.ts'
+import { missing, type SeriesKey, type StudioDoc } from '../../../src/lib/studio/model.ts'
+import { hasCards, trendCarousel, type TrendDoc } from '../../../src/lib/studio/trendArticle.ts'
+import { weekSpots, type Line } from '../../../src/lib/studio/weekPlan.ts'
+import { MODEL } from '../ad-creative-week/week.ts'
+import { brief, SYSTEM, TOOL } from './howto.ts'
+
+const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
+const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
+const URL_ = Deno.env.get('SUPABASE_URL')!
+const HOME = 'https://qtfxdqvrqtwuswjriosj.supabase.co/rest/v1/rpc/wkly_auto_week'
+const sb = createClient(URL_, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } })
+declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void }
+
+/** 화면에 그대로 보여도 되는 말 */
+class Told extends Error {}
+const said = (e: unknown) => (e instanceof Told ? e.message : '만들지 못했습니다. 잠시 뒤 저절로 다시 합니다.')
+async function rpc<T>(name: string, args?: Record<string, unknown>): Promise<T> {
+  const { data, error } = await sb.rpc(name, args)
+  if (error) throw new Told(error.message)
+  return data as T
+}
+/** 표에서 읽은 것. 못 읽었으면 '없음'으로 보지 않고 멈춘다 */
+function rows<T>(r: { data: unknown; error: unknown }, what: string): T {
+  if (r.error) throw new Told(`${what}을(를) 읽지 못했습니다.`)
+  return r.data as T
+}
+
+interface Slot { id: string; day: string; hm: string; line: Line; form: string; studio_id: string | null; job_id: string | null; made_rev: number | null; used: string[] }
+interface Home { popups: Popup[]; spaces: Space[]; items: Item[]; congest: Congest | null }
+async function home(from: string, to: string): Promise<Home> {
+  const [key, pub] = await Promise.all([rpc<string | null>('traffic_secret_get', { p_name: 'HOME_TRAFFIC_KEY' }), sb.from('app_settings').select('value').eq('key', 'homepage_publishable_key').maybeSingle().then(r => r.data?.value)])
+  if (!key || typeof pub !== 'string') throw new Told('홈페이지가 아직 연결되지 않았습니다.')
+  const r = await fetch(HOME, { method: 'POST', headers: { apikey: pub, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_key: key, p_from: from, p_to: to }), signal: AbortSignal.timeout(30_000) })
+  if (!r.ok) throw new Told('홈페이지 자료를 읽지 못했습니다.')
+  return await r.json()
+}
+
+// ── 사진
+let token: Promise<string> | null = null
+async function driveToken(): Promise<string> {
+  const [id, secret, refresh] = await Promise.all([sb.from('app_settings').select('value').eq('key', 'google_oauth_client_id').maybeSingle().then(r => r.data?.value), rpc<string | null>('gdrive_secret_get', { p_name: 'GOOGLE_CLIENT_SECRET' }), rpc<string | null>('gdrive_secret_get', { p_name: 'GOOGLE_DRIVE_REFRESH_TOKEN' })])
+  if (typeof id !== 'string' || !secret || !refresh) throw new Told('회사 구글 계정이 연결되지 않았습니다.')
+  const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', body: new URLSearchParams({ client_id: id, client_secret: secret, refresh_token: refresh, grant_type: 'refresh_token' }) })
+  const b = await r.json().catch(() => ({}))
+  if (!b.access_token) throw new Told('회사 구글 계정 연결이 끊겼습니다.')
+  return b.access_token
+}
+const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }
+async function picture(p: Pic): Promise<Blob> {
+  if (p.url && new URL(p.url).hostname !== 'cdn.imweb.me') throw new Told('홈페이지에 있는 사진만 씁니다.')
+  const r = await fetch(p.url ?? `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(p.drive!)}?alt=media&supportsAllDrives=true`, { headers: p.url ? {} : { Authorization: `Bearer ${await (token ??= driveToken())}` }, signal: AbortSignal.timeout(40_000) })
+  const b = r.ok ? await r.blob() : null, mime = b?.type.split(';')[0] ?? ''
+  if (!b || !EXT[mime] || b.size > 40_000_000) throw new Told(`사진을 받지 못했습니다: ${p.name.slice(0, 60)}`)
+  return new Blob([b], { type: mime })
+}
+/** 같은 이름의 사진이 이미 있으면 다시 받지 않는다. 원본은 review-sync 가 드라이브로 옮긴다 */
+async function place(item: string, doc: StudioDoc, pics: Record<string, Pic>): Promise<string[]> {
+  const had = rows<{ id: string; name: string }[]>(await sb.from('studio_photos').select('id,name').eq('item_id', item), '사진')
+  const ids = new Map(had.map(x => [x.name, x.id])), bad: string[] = []
+  for (const [slot, p] of Object.entries(pics)) {
+    const name = p.name.slice(0, 200)
+    try {
+      if (!ids.has(name)) {
+        const b = await picture(p), id = crypto.randomUUID(), path = `${item}/${id}.${EXT[b.type]}`, orig = `${item}/${id}-orig.${EXT[b.type]}`, box = sb.storage.from('studio-photos')
+        for (const to of [path, orig]) if ((await box.upload(to, b, { contentType: b.type })).error) throw new Told('사진을 저장하지 못했습니다.')
+        if ((await sb.from('studio_photos').insert({ id, item_id: item, name, path, orig_path: orig, mime: b.type })).error) throw new Told('사진을 저장하지 못했습니다.')
+        ids.set(name, id)
+      }
+      doc.photos[slot] = ids.get(name)!
+    } catch (e) { bad.push(said(e)) }
+  }
+  return [...new Set(bad)]
+}
+
+// ── HOW TO 글
+async function closed(): Promise<string> {
+  if (!Deno.env.get('ANTHROPIC_API_KEY')) return 'AI 열쇠가 서버에 없습니다.'
+  const [credit, month] = await Promise.all([sb.from('app_settings').select('value').eq('key', 'anthropic_free_credit').maybeSingle(), sb.rpc('ai_month_state')])
+  const c = credit.data?.value as { paid_allowed?: boolean; grants?: { left_usd?: number; expires_at?: string }[] } | null
+  if (c && !c.paid_allowed && !(c.grants ?? []).some(g => Number(g.left_usd ?? 0) > 0 && Date.parse(g.expires_at ?? '') > Date.now())) return '남은 AI 크레딧이 없습니다.'
+  return (month.data as { ok?: boolean } | null)?.ok === false ? '이번 달 AI 한도에 닿았습니다.' : ''
+}
+async function words(form: string, items: Item[]): Promise<HowtoWords> {
+  const urls = [items[0].images[1] ?? items[0].images[0], ...items.map(x => x.images[0])]
+  const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') })
+  let wrong: string[] = []
+  for (let i = 0; i < 2; i++) {
+    const stop = await closed()
+    if (stop) throw new Told(stop)
+    const res = await client.messages.create({
+      model: MODEL, max_tokens: 6000, system: SYSTEM, output_config: { effort: 'medium' }, tools: [TOOL as never], tool_choice: { type: 'auto' },
+      messages: [{ role: 'user', content: [...urls.map(url => ({ type: 'image' as const, source: { type: 'url' as const, url } })), { type: 'text' as const, text: brief(form, items, wrong) }] }],
+    })
+    await sb.rpc('ai_usage_record', { p_source: 'auto-make', p_agent: null, p_model: MODEL, p_input: res.usage.input_tokens, p_output: res.usage.output_tokens, p_cache_read: res.usage.cache_read_input_tokens ?? 0, p_cache_write: res.usage.cache_creation_input_tokens ?? 0, p_web: 0 })
+    const w = res.content.find(b => b.type === 'tool_use')?.input as HowtoWords | undefined
+    wrong = howtoIssues(w, items.length)
+    if (!wrong.length) return w!
+  }
+  throw new Told('글이 규칙에 맞지 않아 다시 씁니다.')
+}
+
+// ── 자리마다
+/** 앞에서 같은 시리즈가 쓴 자료 */
+const usedBy = async (s: Slot) => rows<{ used: string[] }[]>(await sb.from('auto_slots').select('used').eq('line', s.line).neq('id', s.id).order('day', { ascending: false }).limit(300), '지난 자료').flatMap(x => x.used)
+/** 주소는 있는데 좌표가 없는 팝업. 없으면 찾아 달라고 적어 두고 다음 차례에 쓴다 */
+async function locate(region: string, list: Popup[]): Promise<Popup[]> {
+  const need = list.filter(p => p.region.startsWith(region) && p.address && !pinAt(region, p) && !p.lat)
+  if (!need.length) return list
+  const got = rows<{ address: string; lat: number | null; lng: number | null }[]>(await sb.from('geocode_jobs').select('address,lat,lng').in('address', need.map(p => p.address!)), '좌표')
+  const fresh = [...new Set(need.map(p => p.address!))].filter(a => !got.some(g => g.address === a))
+  if (fresh.length) await sb.from('geocode_jobs').upsert(fresh.map(address => ({ address, agent: 'POPUP' })), { onConflict: 'address', ignoreDuplicates: true })
+  return list.map(p => { const g = got.find(x => x.address === p.address && x.lat != null); return g && !p.lat ? { ...p, lat: g.lat, lng: g.lng } : p })
+}
+async function talks(): Promise<Talk[]> {
+  const list = rows<(Omit<Talk, 'photos'> & { mail_threads: string[] | null })[]>(await sb.from('sales_interviews').select('id,brand,event_name,venue,answers,image_use,mail_threads').not('answers', 'is', null).is('post_url', null).order('answered_at', { ascending: false }).limit(60), '인터뷰')
+  const threads = list.flatMap(x => x.mail_threads ?? [])
+  const files = threads.length ? rows<{ thread_id: string; name: string; drive_file_id: string }[]>(await sb.from('mail_files').select('thread_id,name,drive_file_id').in('thread_id', threads).or('name.ilike.%.jpg,name.ilike.%.jpeg,name.ilike.%.png,name.ilike.%.webp').gte('size', 200_000).order('name').limit(500), '메일 사진') : []
+  return list.map(x => ({ ...x, photos: files.filter(f => x.mail_threads?.includes(f.thread_id)).map(f => ({ drive: f.drive_file_id, name: `${f.drive_file_id}-${f.name}` })) }))
+}
+async function build(s: Slot, h: () => Promise<Home>): Promise<Made> {
+  const permits = async () => rows<{ slug: string }[]>(await sb.from('auto_permits').select('slug').eq('ok', true), '사용 허락').map(x => x.slug)
+  if (s.line === 'tour') { const d = await h(); return makeTour(s.form, s.day, await locate(s.form, d.popups), await permits(), d.congest) }
+  if (s.line === 'curation') return makeCuration(s.day, (await h()).popups, await permits())
+  const used = await usedBy(s)
+  if (s.line === 'venue') return makeVenue(s.day, (await h()).spaces, used)
+  if (s.line === 'interview') return makeInterview(s.day, await talks(), used)
+  const items = pickItems(s.form, (await h()).items, used)
+  return makeHowto(s.form, s.day, items, items.length < HOWTO_N ? null : await words(s.form, items))
+}
+const monday = (day: string) => { const d = new Date(`${day}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7); return d.toISOString().slice(0, 10) }
+const left = (series: SeriesKey, doc: StudioDoc) => missing(series, doc).slice(0, 4).map(x => (x.page < 0 ? x.text : `${x.page + 1}장 ${x.text}`))
+const done = async (s: Slot, more: Record<string, unknown>) => { if ((await sb.from('auto_slots').update({ ...more, updated_at: new Date().toISOString() }).eq('id', s.id).eq('status', '만드는 중')).error) throw new Told('자리를 저장하지 못했습니다.') }
+const waiting = (wait: string[]) => ({ status: wait.length ? '자료 기다림' : '확인 대기', wait })
+interface Had { id: string; title: string; doc: StudioDoc; revision: number; review: { status: string } | null }
+const studio = async (id: string) => rows<Had | null>(await sb.from('studio_items').select('id,title,doc,revision,review:content_reviews(status)').eq('id', id).is('removed_at', null).maybeSingle(), '콘텐츠')
+/** 이미 있는 콘텐츠는 남은 것만 본다. 다른 길로 올라갔으면 이 자리도 올린 것으로 */
+const look = (s: Slot, x: Had) => done(s, { studio_id: x.id, title: x.title, ...(x.review?.status === '게시함' ? { status: '올림', wait: [] } : waiting(left(s.line as SeriesKey, x.doc))) })
+async function create(s: Slot, title: string, doc: StudioDoc, id: string = crypto.randomUUID()): Promise<string> {
+  if ((await sb.from('studio_items').insert({ id, series: s.line, title: title.slice(0, 80), week: monday(s.day), doc })).error) throw new Told('콘텐츠를 저장하지 못했습니다.')
+  return id
+}
+
+async function trend(s: Slot) {
+  const a = rows<{ id: string; doc: TrendDoc; studio_id: string | null } | null>(await sb.from('trend_articles').select('id,doc,studio_id').eq('publish_on', s.day).is('removed_at', null).order('created_at').limit(1).maybeSingle(), '트렌드 원고')
+  if (!a) return done(s, waiting(['이 날짜의 트렌드 원고를 기다립니다']))
+  const old = a.studio_id ? await studio(a.studio_id) : null
+  if (old) return look(s, old)
+  if (!hasCards(a.doc.cards)) return done(s, { title: a.doc.title?.slice(0, 120) ?? '', ...waiting(['트렌드 원고의 카드 글을 기다립니다']) })
+  const doc = trendCarousel(a.doc, s.day), id = await create(s, `TREND NOW ${a.doc.title}`, doc)
+  if ((await sb.from('trend_articles').update({ studio_id: id }).eq('id', a.id).is('studio_id', null)).error) throw new Told('원고와 잇지 못했습니다.')
+  return done(s, { studio_id: id, title: a.doc.title.slice(0, 120), ...waiting(left('trend', doc)) })
+}
+async function reel(s: Slot) {
+  const [folders, jobs] = await Promise.all([sb.from('video_source_folders').select('path,files,newest:newest_at').order('newest_at', { ascending: false }).limit(300), sb.from('video_edit_jobs').select('source_folder').order('created_at', { ascending: false }).limit(1000)])
+  const f = pickFolder(s.line as 'route', s.day, rows(folders, '촬영 폴더'), rows<{ source_folder: string }[]>(jobs, '지난 릴스').map(x => x.source_folder))
+  if (!f) return done(s, waiting(['아직 쓰지 않은 촬영 영상을 기다립니다']))
+  const job = reelJob(s.line as 'route', f), r = await sb.from('video_edit_jobs').insert(job).select('id').single()
+  if (r.error) throw new Told('릴스 제작을 맡기지 못했습니다.')
+  return done(s, { job_id: r.data.id, title: job.title, used: [f.path], wait: [] })
+}
+async function one(s: Slot, h: () => Promise<Home>) {
+  if (s.line === 'trend') return trend(s)
+  if (s.line === 'route' || s.line === 'tips' || s.line === 'spot') return reel(s)
+  const old = s.studio_id ? await studio(s.studio_id) : null, series = s.line as SeriesKey
+  if (old && old.revision !== s.made_rev) return look(s, old)
+  const m = await build(s, h)
+  if (!m.used.length) return done(s, { title: m.title, ...waiting(m.wait) })
+  const id = old?.id ?? await create(s, m.title, m.doc)
+  // 사진을 받다가 멈춰도 다음 차례에 같은 콘텐츠를 이어서 쓴다
+  if (!old) await done(s, { studio_id: id, made_rev: 1, used: m.used, title: m.title })
+  const bad = await place(id, m.doc, m.pics), rev = (old?.revision ?? 1) + 1
+  const up = await sb.from('studio_items').update({ title: m.title, doc: m.doc, revision: rev, updated_at: new Date().toISOString() }).eq('id', id).eq('revision', rev - 1).is('removed_at', null).select('id')
+  if (up.error) throw new Told('콘텐츠를 저장하지 못했습니다.')
+  if (!up.data.length) return done(s, waiting(['고치는 중인 콘텐츠라 건드리지 않았습니다']))
+  const wait = [...m.wait, ...bad]
+  return done(s, { made_rev: rev, used: m.used, title: m.title, ...waiting(wait.length ? wait : left(series, m.doc)) })
+}
+
+const DAY = 86400_000, today = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10), plus = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10)
+async function run(slots: Slot[]) {
+  const now = today()
+  let got: Promise<Home> | null = null
+  const h = () => got ??= home(now, plus(now, 14)).then(async d => {
+    const list = d.popups.filter(p => /^(성수|여의도|홍대)/.test(p.region)).map(p => ({ slug: p.slug, title: p.title, region: p.region, start_on: p.start, end_on: p.end, seen_at: new Date().toISOString() }))
+    if (list.length) await sb.from('auto_popups').upsert(list)
+    return d
+  })
+  for (const s of slots) {
+    try { await one(s, h) } catch (e) {
+      console.error('auto-make', s.line, e instanceof Told ? e.message : e instanceof Anthropic.APIError ? `AI ${e.status}` : e instanceof Error ? e.name : 'error')
+      await done(s, waiting([said(e)])).catch(() => {})
+    }
+  }
+}
+async function begin(n: number) {
+  const week = monday(today()), slots = await rpc<Slot[]>('auto_slots_take', { p_rows: [...weekSpots(week), ...weekSpots(plus(week, 7))], p_n: n })
+  if (slots.length) EdgeRuntime.waitUntil(run(slots))
+  return { n: slots.length }
+}
+
+Deno.serve(async req => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
+  if (req.method !== 'POST') return json({ error: 'POST 요청만 받습니다.' }, 405)
+  const b = await req.json().catch(() => ({})) as { action?: string }
+  try {
+    if (b.action === 'tick') {
+      const want = await rpc<string | null>('comment_secret_get', { p_name: 'GDRIVE_SYNC_KEY' })
+      if (!want || req.headers.get('x-sync-key') !== want) return json({ error: '열쇠가 맞지 않습니다.' }, 403)
+      return json(await rpc<boolean>('auto_week_on', { p_kind: 'make' }) ? await begin(4) : { n: 0 })
+    }
+    if (b.action !== 'make') return json({ error: '요청 형식을 확인해 주세요.' }, 400)
+    const caller = createClient(URL_, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } }, auth: { persistSession: false, autoRefreshToken: false } })
+    if ((await caller.rpc('is_admin')).data !== true) return json({ error: '관리자만 지금 만들 수 있습니다.' }, 403)
+    return json(await begin(8))
+  } catch (e) { return json({ error: said(e) }, 400) }
+})

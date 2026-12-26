@@ -4,7 +4,7 @@
 //  - 캐러셀은 지금 인스타그램 디자인(classicModel.ts trend) 9장: 검색창 표지 · 사례 모양 여섯 · 인사이트 · 마지막. 자동 게시 · 예약 없음
 import { cardIssues, PAGE_NAMES, type CardPage, type TrendCards } from '../../../supabase/functions/trend-cards/rules.ts'
 import { classicDoc } from './classicModel.ts'
-import type { StudioDoc } from './model'
+import type { StudioDoc } from './model.ts'
 
 export { PAGE_NAMES, type TrendCards }
 export interface TrendPart { title: string; did: string; detail: string; result: string; why: string }

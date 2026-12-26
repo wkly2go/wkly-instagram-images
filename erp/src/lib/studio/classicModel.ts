@@ -4,7 +4,7 @@
 //  - 이름이 2 로 끝나는 장과 CURATION · 하우투는 2026-12-26 대표가 '전체 확정'한 디자인(그림은 series.ts). 새로 만드는 것은 모두 이 디자인이고, 그 전의 장은 예전에 만든 것을 열 때만 씀. 한 콘텐츠 안에서 둘을 섞지 않음
 //  - **두 별표** 로 감싼 말은 강조: 인터뷰는 굵게, 공간 대관은 분홍 칠, 트렌드 리포트는 노란 글자
 import { boundIn, freeOf, freeSlots, withFree, type Layer } from './layers.ts'
-import type { Field, SeriesKey, StudioDoc } from './model'
+import type { Field, SeriesKey, StudioDoc } from './model.ts'
 
 export type ClassicKey = Exclude<SeriesKey, 'brand' | 'items'>
 interface Text { label: string; long?: boolean; /** 비워도 되는 칸 */ free?: boolean; options?: string[]; max?: number; start?: string; /** 미리보기에 보일 예시 (여러 줄로 나뉘는 칸) */ show?: string }
@@ -88,7 +88,7 @@ export const KINDS: Record<ClassicKey, Record<string, Kind>> = {
 const DATE = t('날짜 (예: 26. 12. 22)')
 /** 모든 장에 함께 쓰는 글 (표지 장에서 적음). 실제로 쓰는 목록은 sharedOf */
 const SHARED: Record<ClassicKey, Text[]> = {
-  interview: [t('영문 주소 (두 줄까지)', LONG), t('영문 기간 (두 줄까지)', LONG), t('사진 제공')],
+  interview: [t('영문 주소 (두 줄까지)', { long: true, free: true }), t('영문 기간 (두 줄까지)', { long: true, free: true }), t('사진 제공')],
   venue: [t('지역 영문 (예: SEONGDONG, SEOUL)'), t('공간 이름 영문'), t('동네 영문 (예: SEONGSU)'), t('사진 · 자료 출처')],
   tour: [],
   trend: [DATE],
@@ -133,8 +133,8 @@ export const STARTERS: { id: string; series: ClassicKey; name: string; kinds?: s
   { id: 'curation-short', series: 'curation', name: '팝업 3곳 짧게', kinds: ['cover', 'days', ...reps('place', 3), 'end'] },
   { id: 'venue', series: 'venue', name: '새 공간 한 곳' },
   { id: 'venue-short', series: 'venue', name: '새 공간 짧게', kinds: ['cover2', ...reps('spec2', 3), 'end2'] },
-  { id: 'howto', series: 'howto', name: '하우투 7가지' },
-  { id: 'howto-short', series: 'howto', name: '하우투 4가지', kinds: ['cover', ...reps('corner', 4), 'end'] },
+  { id: 'howto', series: 'howto', name: 'HOW TO 7가지' },
+  { id: 'howto-short', series: 'howto', name: 'HOW TO 4가지', kinds: ['cover', ...reps('corner', 4), 'end'] },
   { id: 'trend', series: 'trend', name: '트렌드 기본' },
   { id: 'trend-short', series: 'trend', name: '트렌드 짧게', kinds: ['search2', ...reps('tall2', 3), 'insight2', 'end2'] },
   { id: 'free', series: 'free', name: '빈 화면 피드' },
@@ -276,9 +276,9 @@ export function classicCaption(key: SeriesKey, d: StudioDoc): string {
   const p = d.pages, of = (k: string) => p.filter(r => r[0] === k), c = p[0]
   let out: string[] = []
   const two = (v: string | undefined) => (v ?? '').split('\n').filter(l => l.trim()).map(one)
-  if (key === 'interview' && isNew(d)) out = [[one(c[4]), 'What’s INTERVIEW'].filter(Boolean).join('  /  '), one(c[5]), plain(c[6]), of('photo2').map(r => [one([r[2], r[3]].filter(Boolean).join(' ')), one(r[4])].filter(Boolean).join('\n')).filter(Boolean).join('\n\n'), of('qa2').flatMap(r => [one(r[2]), one(r[4])]).filter(Boolean).map(q => `Q. ${q.replace(/^Q\.\s*/, '')}`).join('\n'), d.info?.[2] ? `사진 제공: ${one(d.info[2])}` : '', `#더위클리 #브랜드인터뷰 ${tag(c[4])}`]
-  else if (key === 'interview') out = [[one(c[4]), 'What’s 인터뷰'].filter(Boolean).join('  /  '), plain(c[6]), of('photo').map(r => [one([r[2], r[3]].filter(Boolean).join(' ')), one(r[4])].filter(Boolean).join('\n')).filter(Boolean).join('\n\n'), of('qa').map(r => one(r[2])).filter(Boolean).map(q => `Q. ${q.replace(/^Q\.\s*/, '')}`).join('\n'), d.info?.[2] ? `사진 제공: ${one(d.info[2])}` : '', `#더위클리 #브랜드인터뷰 ${tag(c[2])} ${tag(c[4])}`]
-  if (key === 'venue' && isNew(d)) out = [[one(c[4]), 'What’s VENUE'].filter(Boolean).join('  /  '), [one(c[3]), ...two(c[5])].filter(Boolean).join('\n'), ...of('spec2').map(r => [one(`${r[2]} ${r[3]}`), ...two(r[4]).map((a, i) => `${a}  ${two(r[5])[i] ?? ''}`)].filter(Boolean).join('\n')), of('plan2').map(r => one(r[6])).join('\n'), `#더위클리 #공간대관 #팝업공간 ${tag(c[4])}`]
+  if (key === 'interview' && isNew(d)) out = [[one(c[4]), 'WHAT’S INTERVIEW'].filter(Boolean).join('  /  '), one(c[5]), plain(c[6]), of('photo2').map(r => [one([r[2], r[3]].filter(Boolean).join(' ')), one(r[4])].filter(Boolean).join('\n')).filter(Boolean).join('\n\n'), of('qa2').flatMap(r => [one(r[2]), one(r[4])]).filter(Boolean).map(q => `Q. ${q.replace(/^Q\.\s*/, '')}`).join('\n'), d.info?.[2] ? `사진 제공: ${one(d.info[2])}` : '', `#더위클리 #브랜드인터뷰 ${tag(c[4])}`]
+  else if (key === 'interview') out = [[one(c[4]), 'WHAT’S INTERVIEW'].filter(Boolean).join('  /  '), plain(c[6]), of('photo').map(r => [one([r[2], r[3]].filter(Boolean).join(' ')), one(r[4])].filter(Boolean).join('\n')).filter(Boolean).join('\n\n'), of('qa').map(r => one(r[2])).filter(Boolean).map(q => `Q. ${q.replace(/^Q\.\s*/, '')}`).join('\n'), d.info?.[2] ? `사진 제공: ${one(d.info[2])}` : '', `#더위클리 #브랜드인터뷰 ${tag(c[2])} ${tag(c[4])}`]
+  if (key === 'venue' && isNew(d)) out = [[one(c[4]), 'WHAT’S VENUE'].filter(Boolean).join('  /  '), [one(c[3]), ...two(c[5])].filter(Boolean).join('\n'), ...of('spec2').map(r => [one(`${r[2]} ${r[3]}`), ...two(r[4]).map((a, i) => `${a}  ${two(r[5])[i] ?? ''}`)].filter(Boolean).join('\n')), of('plan2').map(r => one(r[6])).join('\n'), `#더위클리 #공간대관 #팝업공간 ${tag(c[4])}`]
   else if (key === 'venue') {
     const size = of('size')[0], save = of('save')[0]
     out = [[one(c[4]), one(c[3])].filter(Boolean).join('  /  '), plain(c[5]), size ? [[3, 4], [5, 6], [7, 8]].filter(([, v]) => one(size[v])).map(([l, v]) => `${one(size[l])}  ${one(size[v])}`).join('\n') : '', of('keys').flatMap(r => [3, 5, 7].map(i => [one(r[i]), one(r[i + 1])].filter(Boolean).join('\n'))).filter(Boolean).join('\n\n'), save ? [one(save[3]), one(save[5])].filter(Boolean).join('\n') : '', `#더위클리 #공간대관 #팝업공간 ${tag(c[4])}`]

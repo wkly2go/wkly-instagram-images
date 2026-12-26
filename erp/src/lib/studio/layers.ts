@@ -2,7 +2,7 @@
 //  - doc.free[장] 이 있으면 그 장은 여기 적힌 요소대로 그림. 없으면 지금 디자인(classic.ts) 그대로 → 처음 옮기거나 바꿀 때만 생김
 //  - 글 요소의 {{2}} · {{4:0}} · {{i0}} 는 장에 적은 글 칸(pages[장][2] · 4번 칸의 첫 줄 · info[0]). 그래서 입력 칸 · 표 · 템플릿 · 게시글이 그대로 이어짐
 import type { PathKind } from './shapes.ts'
-import type { Field, StudioDoc } from './model'
+import type { Field, StudioDoc } from './model.ts'
 
 export type FontKey = 'noto' | 'pre' | 'mono' | 'jet' | 'blackhan' | 'dohyeon' | 'jua' | 'myeongjo' | 'gowun' | 'gaegu' | 'pen' | 'bebas' | 'playfair'
 export interface Look {

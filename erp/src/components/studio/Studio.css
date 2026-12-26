@@ -1,5 +1,6 @@
 /* 콘텐츠 제작실 (2026-12-22) — Review.css 의 .rv 안에서 씀 · 회색 토큰만 */
 .st, .st-week { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.st-back { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .st b { color: var(--tx-title); font-weight: 600; }
 .rv .badge { flex: none; white-space: nowrap; }
 .st-week > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
