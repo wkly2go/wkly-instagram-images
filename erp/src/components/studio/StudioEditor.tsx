@@ -324,7 +324,7 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
   </>
   const cells = <>
             {pins.length > 0 && <fieldset className="st-pins"><legend>{key === 'howto' ? '사진 위 번호 자리' : '지도에 표시할 자리'}</legend>
-              <span className="rv-sub">{key === 'howto' ? '번호를 고르고 왼쪽 사진에서 그 자리를 누르세요.' : '글자를 고르고 왼쪽 지도에서 그 팝업 자리를 누르세요.'}</span>
+              <span className="rv-sub">{key === 'howto' ? '번호를 고르고 사진에서 그 자리를 누르세요.' : '글자를 고르고 지도에서 그 팝업 자리를 누르세요.'}</span>
               {pins.map((p, i) => <button key={p.key} type="button" aria-pressed={placing && i === pin} onClick={() => { setPin(i); setPlacing(true); setPicked([]) }}>{p.letter} {p.name || '이름 없음'}{p.at ? '' : ' (아직)'}</button>)}
               {placing && <Button kind="outline" size="sm" onClick={() => setPlacing(false)}><MapPin size={13} /> 자리 찍기 끝내기</Button>}
             </fieldset>}

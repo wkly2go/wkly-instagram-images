@@ -29,6 +29,7 @@
 .ve-empty { margin: 0; color: var(--tx-sub); }
 .ve-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .ve-tpl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.ve-tpl.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .ve-tpl button { display: flex; flex-direction: column; gap: 4px; min-width: 0; min-height: 44px; padding: 10px 12px; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); color: var(--tx-body); font: inherit; text-align: left; cursor: pointer; }
 .ve-tpl b { font-weight: 600; color: var(--tx-title); }
 .ve-tpl small { color: var(--tx-sub); font-size: var(--fs-body); }
@@ -81,7 +82,7 @@
 .ve-error { margin: 0; color: var(--red); }
 .ve-video { width: min(100%, 300px); aspect-ratio: 9 / 16; background: #f0f0f0; border-radius: 10px; }
 @media (max-width: 640px) {
-  .ve-tpl { grid-template-columns: minmax(0, 1fr); }
+  .ve-tpl, .ve-tpl.two { grid-template-columns: minmax(0, 1fr); }
   .ve-fact { flex-wrap: wrap; gap: 4px; }
   .ve-fact input { flex: 1 0 100%; }
   .ve-card { padding: 12px; }

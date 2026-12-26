@@ -315,7 +315,7 @@ function Editor({ job, start, onReload }: { job: VideoEditJob; start: ReelPlan; 
             onPointerUp={() => { lift.current = null; if (!haul) return; const { from, to } = haul; setHaul(null); skip.current = true; window.setTimeout(() => { skip.current = false }); if (from !== to) { change(p => moveBlock(p, from, to - from)); go(to) } }} onPointerCancel={() => { lift.current = null; setHaul(null) }}
             onClick={() => { if (!skip.current) go(i) }}>{thumb(b.shots[0].clip, b.shots[0].start)}<span>{i + 1}</span></button></li>)}
         </ol>
-        <div className="st-canvas tall">
+        <div className={`st-canvas tall${side === '커버' ? ' face' : ''}`}>
           <div className="ce-bar">
             <span className="ce-tools"><button type="button" className="ce-tool" aria-label="되돌리기" title="되돌리기 (Ctrl Z)" disabled={!past.current.length} onClick={undo}><Undo2 size={16} /></button><button type="button" className="ce-tool" aria-label="다시 하기" title="다시 하기 (Ctrl Shift Z)" disabled={!ahead.current.length} onClick={redo}><Redo2 size={16} /></button></span>
             <Button kind="outline" size="sm" disabled={(block.texts?.length ?? 0) >= MAX_TEXTS || side === '커버'} onClick={addText}><Type size={13} /> 글 더하기</Button>
