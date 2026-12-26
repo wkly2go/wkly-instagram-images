@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { QUICK_OPEN_ROOM, takeQuickRoom, useChatTick, ENDED_PROJECT_STATUSES, ENDED_ROOMS_LABEL } from '../lib/chat'
+import { QUICK_OPEN_ROOM, takeQuickRoom, useChatTick } from '../lib/chat'
 import { countedUnread } from '../lib/chat'
 import { ChevronDown, Pin, Send, X } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
@@ -8,7 +8,7 @@ import { roomTitle, useRoomMessages } from '../lib/chat'
 import { timeLabel, todayKey } from '../lib/date'
 import { QUICK_WINDOW, supportsPip } from '../lib/pip'
 import { useRouter } from '../lib/router'
-import { DIVISIONS, projectBrand, TODAY_STATUSES, type ChatRoomSummary, type Division, type Project, type TodayStatus, type WorkLog } from '../lib/types'
+import { TODAY_STATUSES, type ChatRoomSummary, type TodayStatus, type WorkLog } from '../lib/types'
 import { QuickLogForm } from '../components/LogForm'
 import { AssignTaskButton } from '../components/AssignTask'
 import { RoomSummaryButton } from '../components/RoomSummary'
@@ -24,43 +24,20 @@ const ROOM_KEY = 'wkly-quick-room'
 export { QUICK_OPEN_ROOM } from '../lib/chat'
 
 /**
- * 빠른 창 방 고르기 묶음 (대표 지시 2026-11-10 "사람 팀원과 프로젝트 구분 · 프로젝트 성격에 따라 · 진행 중과 완료")
- *  진행 중 프로젝트(구분별: 아트리어 · 더위클리 · 공통 회사운영업무) → 채팅방 → 사람 팀원 → AI 팀원 → 끝난 프로젝트
+ * 방 고르기 묶음: 내 비서 · AI → 사람 → 공지.
+ * 프로젝트 방 묶음(구분별 진행 · 문의 · 끝난 프로젝트)은 뺌 (2026-12-26 대표 '이거 없애') — 프로젝트 방은 채팅 화면과 프로젝트 화면에서 연다.
  */
-function roomGroups(rooms: ChatRoomSummary[], projects: Project[], meId: string, profiles: { id: string; is_agent?: boolean }[], profileName: (id: string | null | undefined) => string): [string, ChatRoomSummary[]][] {
-  const name = (r: ChatRoomSummary) => roomTitle(r, meId, profileName).replace(/^#\s*/, '')
-  const div = (r: ChatRoomSummary): Division => {
-    const p = projects.find(x => x.id === r.project_id)
-    if (p) return projectBrand(p)
-    const c = name(r).slice(0, 2)
-    return c === 'TW' || c === 'RS' ? c : 'AR'
-  }
-  const status = (r: ChatRoomSummary) => projects.find(x => x.id === r.project_id)?.status ?? r.project_status
+function roomGroups(rooms: ChatRoomSummary[], meId: string, profiles: { id: string; is_agent?: boolean }[]): [string, ChatRoomSummary[]][] {
   const isAi = (r: ChatRoomSummary) => !!r.members?.some(id => id !== meId && profiles.find(x => x.id === id)?.is_agent)
-  const proj = rooms.filter(r => !r.members && r.project_id)
-  const ended = proj.filter(r => ENDED_PROJECT_STATUSES.includes(status(r) ?? ''))
-  const live = proj.filter(r => !ended.includes(r))
-  // 대화창 네 칸 (2026-11-19 대표 지시 '개선해' · 기획 '메신저 협업 단순화'): 내 비서 · AI → 사람 → 프로젝트 → 공지, 끝난 프로젝트는 맨 아래
-  // 2026-11-19 대표 지시 '아트리어와 더위클리 진행중인 목록이 상단에 · 완료와 nic는 하단에': 진행 중 프로젝트(구분별)를 맨 위로, 끝난 것(완료 · NIC · 보류)은 맨 아래
-  // 2026-11-28 대표 지시 '프로젝트 목록을 접어놓고 문의와 진행을 구분해줘': each division splits into 진행 and 문의
   const out: [string, ChatRoomSummary[]][] = [
-    ...(Object.keys(DIVISIONS) as Division[]).flatMap(d => {
-      const mine = live.filter(r => div(r) === d)
-      const asked = mine.filter(r => status(r) === '문의')
-      return [
-        [`${DIVISIONS[d].label} · 진행`, mine.filter(r => !asked.includes(r))],
-        [`${DIVISIONS[d].label} · 문의`, asked],
-      ] as [string, ChatRoomSummary[]][]
-    }),
     ['내 비서 · AI 팀원', rooms.filter(r => r.members && isAi(r))],
     ['사람 (1:1 · 그룹)', rooms.filter(r => r.members && !isAi(r))],
     ['공지 · 전체방', rooms.filter(r => !r.members && !r.project_id)],
-    [ENDED_ROOMS_LABEL, ended],
   ]
   return out.filter(([, l]) => l.length)
 }
 const OPEN_KEY = 'wkly-quick-room-open'
-/** Groups shown open by default: people, assistants and notices. Project groups start folded. */
+/** 처음에 펼쳐 두는 묶음 */
 const DEFAULT_OPEN = ['내 비서 · AI 팀원', '사람 (1:1 · 그룹)', '공지 · 전체방']
 
 /**
@@ -314,9 +291,8 @@ export function QuickChat({ rooms }: { rooms: ChatRoomSummary[] }) {
     window.addEventListener(QUICK_OPEN_ROOM, on)
     return () => window.removeEventListener(QUICK_OPEN_ROOM, on)
   }, [])
-  const { api, me, profileName, profiles, version } = useApp()
-  const { data: projects } = useAsync(() => api.listProjects(), [version], [] as Project[])
-  const room = rooms.find(r => r.id === chosen) ?? rooms[0] ?? null
+  const { me, profileName, profiles } = useApp()
+  const room = rooms.find(r => r.id === chosen) ?? rooms.find(r => !r.project_id) ?? rooms[0] ?? null
   const roomId = room?.id ?? null
   const { messages, reads, drafts, send, sendFile, remove, edit, react } = useRoomMessages(roomId)
   const sendFiles = async (files: File[]) => {
@@ -361,7 +337,7 @@ export function QuickChat({ rooms }: { rooms: ChatRoomSummary[] }) {
       {(() => {
         const t = room ? roomTitle(room, me.id, profileName).replace(/^#\s*/, '') : ''
         const m = t.match(/^([A-Z]{2}\d{4}-\d{2})\s+(.*)$/)
-        const others = rooms.reduce((n, r) => n + (r.id !== roomId ? r.unread : 0), 0)
+        const others = rooms.reduce((n, r) => n + (r.id !== roomId && !r.project_id ? r.unread : 0), 0)
         return (
           <div className="q2-room" title={t}>
             {m ? <span className="q2-room-code">{m[1]}</span> : <span className="q2-room-hash">#</span>}
@@ -369,7 +345,7 @@ export function QuickChat({ rooms }: { rooms: ChatRoomSummary[] }) {
             {others > 0 && <span className="q2-badge">{others}</span>}
             <ChevronDown size={14} className="q2-room-chev" />
             <RoomPicker
-              groups={roomGroups(rooms, projects, me.id, profiles, profileName)}
+              groups={roomGroups(rooms, me.id, profiles)}
               current={roomId}
               title={r => roomTitle(r, me.id, profileName).replace(/^#\s*/, '')}
               onPick={id => {

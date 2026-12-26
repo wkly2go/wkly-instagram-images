@@ -6,7 +6,7 @@ import { cleanPlan, emptyPlan, makeGroups, makeRows, PLAN_KINDS, PLAN_STATES, pl
 import type { Review } from '../../lib/contentReview'
 import { mdWithDay } from '../../lib/interviews'
 import { Link, useRouter } from '../../lib/router'
-import { makePath, MAKE_TABS } from '../../lib/studio/makeTabs'
+import { makePath, MAKE_NAMES, type MakeKind } from '../../lib/studio/makeTabs'
 import type { PopupHead } from '../../lib/studio/popupApi'
 import type { TrendHead } from '../../lib/studio/trendApi'
 import type { SalesInterview } from '../../lib/types'
@@ -16,7 +16,7 @@ import { Badge, Button, Empty, Field, SectionHead } from '../ui'
 import { RecentResults } from './RecentResults'
 import './MakeList.css'
 
-const HELP: Partial<Record<(typeof MAKE_TABS)[number]['key'], string>> = {
+const HELP: Partial<Record<MakeKind, string>> = {
   video: '촬영 영상으로 만들고 인스타그램, 유튜브, 틱톡에 올립니다.', carousel: '인스타그램에 올릴 여러 장짜리 게시물입니다.',
   trend: '원고 하나로 홈페이지 글과 캐러셀을 함께 만듭니다.', popup: '팝업을 조사한 내용으로 홈페이지 팝업 스케줄 글을 만듭니다.', item: '현장 사진을 보정해 홈페이지 팝업 아이템 여러 건을 한 번에 만듭니다.', interview: '받은 답변으로 홈페이지 기사와 캐러셀을 만듭니다.', letter: '한 주 소식을 모아 메일로 보낼 레터를 만듭니다.', backlink: '외부 매체 여덟 곳에 실을 글을 씁니다.', creative: '광고에 쓸 이미지를 모으고 검수합니다.',
 }
@@ -38,7 +38,7 @@ export function MakeList({ reviews }: { reviews: Review[] }) {
   const close = () => setEdit(null)
   const start = <section className="card ml-start">
     <SectionHead title="바로 만들기" />
-    <ul>{MAKE_TABS.filter(t => t.key !== 'list').map(t => <li key={t.key}><button type="button" onClick={() => navigate(makePath(t.key))}><b>{t.label}</b><span>{HELP[t.key]}</span></button></li>)}</ul>
+    <ul>{(['video', 'carousel', 'trend', 'popup', 'item', 'interview', 'letter', 'backlink', 'creative'] as const).map(key => ({ key, label: MAKE_NAMES[key] })).map(t => <li key={t.key}><button type="button" onClick={() => navigate(makePath(t.key))}><b>{t.label}</b><span>{HELP[t.key]}</span></button></li>)}</ul>
   </section>
   return (
     <div className={`ml${wide ? ' is-wide' : ''}`} ref={ref}>

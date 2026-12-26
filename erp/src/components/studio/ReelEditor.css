@@ -48,6 +48,9 @@
   .dk-over .re .st-pages { padding: 3px; }
   .dk-over .re .st-canvas { position: static; justify-content: space-between; min-height: 0; }
   .dk-over .re-stage { max-width: calc((100vh - 372px) * 9 / 16); }
+  .dk-over .face .re-stage { max-width: calc(min(100vh - 146px, 960px) * 9 / 16); }
+  .dk-over .face .re-stage canvas { max-height: none; }
+  .dk-over .re .st-canvas.face { justify-content: flex-start; }
 }
 /* 이 장면의 컷 시간표 (2026-12-24 · ReelCuts) */
 .rc { width: 100%; display: flex; flex-direction: column; gap: 6px; }

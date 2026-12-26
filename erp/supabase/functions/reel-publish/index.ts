@@ -5,6 +5,7 @@
 //  - refresh : 올리는 중인 것의 결과와 게시물 주소를 받아 적음
 //  - connect : 관리자가 유튜브 채널을 연결 (구글 로그인 코드 → 갱신 토큰을 금고에)
 //  - order   : 대표가 채팅에서 승인한 것 (DB private.reel_order 만 번호를 만든다 · 한 번만 시작 · 두 번째부터는 결과만 받아 적음)
+//  - due     : 한 주 자동 생성에서 검수자가 미리 승인한 자리 가운데 시각이 된 것 하나 (예약 · x-sync-key · 표 auto_slots)
 //  릴스(영상 하나)는 세 채널, 피드(사진 1~20장)는 인스타그램 게시물 하나로
 //  인스타그램 · 틱톡은 Buffer, 유튜브는 연결했으면 바로(youtube.ts) 올리고 아니면 Buffer 로 올린다
 //  자동 게시는 없다. 하루 한도를 넘은 채널만 확인 창에 보여 준 날짜로 예약한다(무료 요금제는 유튜브 하루 한 편).
@@ -283,6 +284,23 @@ async function order(id: string) {
   catch (e) { await rpc('reel_order_fail', { p_id: id, p_error: e instanceof Unsure ? e.message : said(e) }); throw e }
 }
 
+/** 시각이 된 승인 자리 하나. 오늘 한도를 다 쓴 채널은 다른 날로 미루지 않고 빼고 올린 뒤 적어 둔다 */
+async function due() {
+  const { data: open } = await sb.from('auto_slots').select('review_id').eq('status', '올리는 중').not('review_id', 'is', null)
+  for (const o of open ?? []) await refresh(o.review_id).catch(() => {})
+  const [s] = await rpc<{ id: string; review_id: string; caption: string; yt_title: string; services: Service[]; approved_by: string }[]>('auto_slots_due')
+  if (!s) return
+  try {
+    const { data: r } = await sb.from('content_reviews').select('version').eq('id', s.review_id).eq('status', '승인').is('removed_at', null).maybeSingle()
+    if (!r) throw new UserError('검수에서 승인이 풀렸거나 지운 콘텐츠입니다.')
+    const list = (await channels()).list, can = s.services.filter(v => { const c = list.find(c => c.service === v); return c && !c.problem && !c.at })
+    if (!can.length) throw new UserError('오늘 올릴 수 있는 채널이 없습니다. 채널 연결을 확인해 주세요.')
+    await publish({ review: s.review_id, version: r.version, user: s.approved_by, caption: s.caption, title: s.yt_title, services: can, later: {} })
+    const left = s.services.filter(v => !can.includes(v))
+    if (left.length) await rpc('notify', { p_user: s.approved_by, p_kind: '승인', p_title: '일부 채널에는 올리지 못했습니다', p_body: `${left.map(v => SERVICE_NAME[v]).join(', ')}: 연결이나 오늘 한도를 확인해 주세요.`, p_link: `/review?id=${s.review_id}` })
+  } catch (e) { await rpc('auto_slot_fail', { p_id: s.id, p_error: e instanceof Unsure ? e.message : said(e) }) }
+}
+
 /** 관리자가 유튜브 채널을 연결 */
 async function connect(code: string): Promise<Channel | null> {
   const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ ...await googleApp(), code, redirect_uri: 'postmessage', grant_type: 'authorization_code' }) })
@@ -302,6 +320,11 @@ Deno.serve(async req => {
   if (b.action === 'order') {
     if (!UUID.test(b.id ?? '')) return json({ error: '요청 형식을 확인해 주세요.' }, 400)
     try { await order(b.id!); return json({ ok: true }) } catch (e) { return json({ error: said(e) }, 400) }
+  }
+  if (b.action === 'due') {
+    const want = await rpc<string | null>('comment_secret_get', { p_name: 'GDRIVE_SYNC_KEY' }).catch(() => null)
+    if (!want || req.headers.get('x-sync-key') !== want) return json({ error: '열쇠가 맞지 않습니다.' }, 403)
+    try { await due(); return json({ ok: true }) } catch (e) { return json({ error: said(e) }, 400) }
   }
   const authorization = req.headers.get('Authorization') ?? ''
   const caller = createClient(URL_, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: authorization } }, auth: { persistSession: false, autoRefreshToken: false } })

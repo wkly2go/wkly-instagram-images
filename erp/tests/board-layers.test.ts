@@ -96,3 +96,18 @@ test('쌓기: 정한 간격으로 가로 한 줄(위 맞춤) · 세로 한 칸(�
   const col = stack([p('a', { x: 5, y: 0 }), p('b', { x: 30, y: 150 })], ['a', 'b'], 'v', 0, 1, true)
   assert.deepEqual(col.map(e => [e.x, e.y]), [[5, 0], [30, 40]])
 })
+
+test('끌어 옮기기 · 숨기기 · 찾아 바꾸기', async () => {
+  const { moveLayerTo, setHidden, textHits, replacedTexts, isHidden } = await import('../src/lib/boardLayers.ts')
+  const e = (id: string, more = {}) => ({ id, type: 'rectangle', x: 0, y: 0, width: 1, height: 1, version: 1, frameId: 'f', ...more })
+  const els = [e('a'), e('at', { type: 'text', containerId: 'a', text: '가격 문\n의', originalText: '가격 문의' }), e('b'), e('c', { frameId: null }), e('d', { type: 'text', text: 'A+B a+b', locked: true })]
+  const ids = (l: readonly { id: string }[]) => l.map(v => v.id).join()
+  assert.equal(ids(moveLayerTo(els, 'a', 'b')), 'b,a,at,c,d'); assert.equal(ids(moveLayerTo(els, 'b', null)), 'b,a,at,c,d')
+  assert.equal(moveLayerTo(els, 'a', 'c'), els)
+  const off = setHidden(els, 'a', true)
+  assert.ok(isHidden(off[0]) && isHidden(off[1])); assert.equal(off[0].opacity, 0)
+  const on = setHidden(off, 'a', false)
+  assert.equal(on[0].opacity, 100); assert.equal(on[0].locked, false); assert.ok(!isHidden(on[0]))
+  assert.deepEqual(textHits(els, '문의').map(h => [h.root, h.n]), [['a', 1]]); assert.equal(textHits(els, 'a+b')[0].n, 2)
+  assert.equal(replacedTexts(els, '문의', '$& 안내').get('at'), '가격 $& 안내'); assert.equal(replacedTexts(els, 'a+b', 'x').size, 0)
+})

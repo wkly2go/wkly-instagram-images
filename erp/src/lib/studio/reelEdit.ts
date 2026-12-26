@@ -3,13 +3,16 @@
 //  - timeline 은 reel/make.py timeline 과 같은 계산 — 한쪽을 고치면 함께 고칠 것 (tests/reel-edit.test.ts 가 파이썬 결과와 견줌)
 import type { VideoPlan } from '../videoEdits'
 import { isTwo, MARK2, NAME, SUB2, timelineTwo, type CardTime } from './reelTwo.ts'
+import { SHERE, SLOGO, SSUB } from './reelSeries.ts'
 
+/** 시리즈 릴스: CURATION 골라서 소개하는 팝업 · TIPS 가는 법과 쓰는 법 · SPOT 사진 찍는 자리 (reelSeries.ts) */
+export type ReelSeries = 'curation' | 'tips' | 'spot'
 export type ReelRole = 'open' | 'brand' | 'space' | 'close'
 export type HitSound = 'label' | 'move' | 'click'
 export type MuteKey = 'logo' | 'title' | 'label' | 'click' | 'end'
 /** 글자 · 로고 자리: x · y (1080×1920) · k 크기 배율 · off 숨김. 없는 값은 늘 쓰는 자리 */
 export interface Spot { x?: number; y?: number; k?: number; off?: boolean }
-export interface ReelLook { logo?: Spot; note?: Spot; sub?: Spot; mute?: MuteKey[] }
+export interface ReelLook { logo?: Spot; note?: Spot; sub?: Spot; mute?: MuteKey[]; /** 요청할 때 고른 시리즈 모양 (지시서에는 series 로 적힘) */ series?: ReelSeries }
 export interface ReelShot { clip: number; start: number; seconds: number; people: boolean; /** 방문객이 아니어서 가리지 않을 자리 */ clear?: number[][]; focus?: number; sound?: HitSound }
 export interface ReelText { s: string; x: number; y: number; k?: number }
 /** 원리 · 순서의 한 단계: 이름(말에 나오는 낱말로 시작)과 그림 (tools/video-worker/reel/icons.json) */
@@ -20,11 +23,11 @@ export type ReelCard =
   | { kind: 'news'; press: string; date?: string; head: string; mark?: string; url?: string }
   | { kind: 'why' }
   | { kind: 'turn'; from: string; to: string }
-  | { kind: 'steps'; steps: ReelStep[] }
+  | { kind: 'steps'; steps: ReelStep[]; /** 이 장면의 첫 단계 번호 (시리즈 릴스) */ from?: number }
   | { kind: 'when'; open?: string; until: string; hours?: string; book?: string }
 export interface Ring { x: number; y: number; w: number; h: number }
 export interface CoverPhoto { clip: number; start: number; people: boolean; clear?: number[][]; /** 커버에서 가리킬 물건 (화면 비율 · 가운데와 크기) */ ring?: Ring }
-export type CoverStyle = 'ask' | 'number' | 'grid' | 'lens' | 'band' | 'item'
+export type CoverStyle = 'ask' | 'number' | 'grid' | 'lens' | 'band' | 'item' | ReelSeries
 export type ReelCover = ReelPlan['cover']
 export interface ReelBlock {
   role: ReelRole; label: string; say: string; read?: string; facts?: [string, string][]; shots: ReelShot[]
@@ -33,13 +36,15 @@ export interface ReelBlock {
   /** 이름표 옆 짧은 설명 · 자막 아래 출처 · 움직이는 그림 (form 'two') */ about?: string; source?: string; card?: ReelCard
   /** 이 장면의 위쪽 제목 두 줄 (form 'two' · 없으면 title · place) */ top?: [string, string]
   put?: { note?: Spot; sub?: Spot }; texts?: ReelText[]
+  /** 노란 '여기 서세요' 표시 (시리즈 릴스). frame: 담을 자리를 점선 네모로 */ here?: Spot & { frame?: boolean }
   /** 앞서 녹음한 멘트의 길이와 낱말마다의 때 */ heard?: { say: string; take: number; at: number; seconds: number; words: number[] }
 }
 export interface ReelPlan extends Omit<VideoPlan, 'blocks' | 'cover'> {
   /** 'two': 질문으로 여는 릴스 (title 첫 줄 · place 둘째 줄). 없으면 예전 '왓츠 아이템' */ form?: 'two'
+  /** 시리즈 모양 (form 'two'). 없으면 질문으로 여는 릴스 */ series?: ReelSeries
   /** 위쪽 제목의 바탕: 'light' 흰 · 노란 바탕에 검은 글씨. 없으면 예전 검정 바탕 */ bar?: 'light'
   title: string; place: string; blocks: ReelBlock[]; look?: ReelLook; outro?: boolean; clips: string[]
-  cover: { name: string; tags: string[]; lines: string[]; photo: CoverPhoto; /** 커버 모양 (form 'two' · reelCovers.ts) */ style?: CoverStyle; /** 네 칸 커버의 나머지 사진 */ more?: CoverPhoto[]; path?: string | null }
+  cover: { name: string; tags: string[]; lines: string[]; photo: CoverPhoto; /** 커버 모양 (form 'two' · reelCovers.ts) */ style?: CoverStyle; /** 네 칸 커버의 나머지 사진 */ more?: CoverPhoto[]; /** SPOT 커버의 서는 자리 (1080×1920) */ here?: Spot; path?: string | null }
   /** 고를 수 있는 커버들 (모양마다 문구가 다름). cover 가 지금 고른 것 */ covers?: ReelCover[]
   /** 커버 사진들을 옆으로 이은 그림. 편집용 영상 없이도 고르는 화면을 그린다 */ photos?: { path: string; made: string; list: CoverPhoto[] }
   proxy?: { path: string; made: string; clips: { at: number; seconds: number }[] }
@@ -266,8 +271,8 @@ export function addBlock(p: ReelPlan, clipNo: number): { plan: ReelPlan; at: num
 }
 
 /** 옮기지 않은 것의 자리 */
-export const homeSpot = (p: ReelPlan, id: ItemId): { x: number; y: number } => ({ logo: isTwo(p) ? MARK2 : LOGO, note: isTwo(p) ? NAME : NOTE, sub: isTwo(p) ? SUB2 : SUB } as Partial<Record<ItemId, { x: number; y: number }>>)[id] ?? { x: 0, y: 0 }
-export type ItemId = 'logo' | 'note' | 'sub' | 'point' | `text${number}`
+export const homeSpot = (p: ReelPlan, id: ItemId): { x: number; y: number } => ({ logo: p.series ? SLOGO : isTwo(p) ? MARK2 : LOGO, note: isTwo(p) ? NAME : NOTE, sub: p.series ? SSUB : isTwo(p) ? SUB2 : SUB, here: SHERE } as Partial<Record<ItemId, { x: number; y: number }>>)[id] ?? { x: 0, y: 0 }
+export type ItemId = 'logo' | 'note' | 'sub' | 'point' | 'here' | `text${number}`
 /** 이 글의 자리가 적힌 장면. 브랜드 소개에는 시작 멘트의 제목이 이어지므로 시작 멘트에 적는다 */
 export const noteHome = (p: ReelPlan, n: number) => (!isTwo(p) && n === 1 && p.blocks[1].role === 'brand' ? 0 : n)
 export function spotOf(p: ReelPlan, n: number, id: ItemId): Spot {
@@ -275,6 +280,7 @@ export function spotOf(p: ReelPlan, n: number, id: ItemId): Spot {
   if (id === 'note') return p.blocks[noteHome(p, n)].put?.note ?? p.look?.note ?? {}
   if (id === 'sub') return p.blocks[n].put?.sub ?? p.look?.sub ?? {}
   if (id === 'point') { const q = p.blocks[n].point; return q ? { x: q.x * W, y: q.y * H } : {} }
+  if (id === 'here') return p.blocks[n].here ?? {}
   return p.blocks[n].texts?.[Number(id.slice(4))] ?? {}
 }
 export function setSpot(p: ReelPlan, n: number, id: ItemId, part: Spot): ReelPlan {
@@ -283,6 +289,7 @@ export function setSpot(p: ReelPlan, n: number, id: ItemId, part: Spot): ReelPla
   if (next.y != null) next.y = Math.round(next.y)
   if (id === 'logo') return { ...p, look: { ...p.look, logo: next } }
   if (id === 'point') { const b = p.blocks[n]; return b.point ? setBlock(p, n, { point: { ...b.point, x: clip(next.x! / W, 0.03, 0.97), y: clip(next.y! / H, 0.05, 0.93), hand: true } }) : p }
+  if (id === 'here') return setBlock(p, n, { here: { ...p.blocks[n].here, ...next } })
   if (id === 'note' || id === 'sub') { const at = id === 'note' ? noteHome(p, n) : n; return setBlock(p, at, { put: { ...p.blocks[at].put, [id]: next } }) }
   return setBlock(p, n, { texts: p.blocks[n].texts!.map((t, i) => (i === Number(id.slice(4)) ? { ...t, ...next } : t)) })
 }

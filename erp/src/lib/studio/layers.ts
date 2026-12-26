@@ -2,18 +2,18 @@
 //  - doc.free[장] 이 있으면 그 장은 여기 적힌 요소대로 그림. 없으면 지금 디자인(classic.ts) 그대로 → 처음 옮기거나 바꿀 때만 생김
 //  - 글 요소의 {{2}} · {{4:0}} · {{i0}} 는 장에 적은 글 칸(pages[장][2] · 4번 칸의 첫 줄 · info[0]). 그래서 입력 칸 · 표 · 템플릿 · 게시글이 그대로 이어짐
 import type { PathKind } from './shapes.ts'
-import type { Field, StudioDoc } from './model'
+import type { Field, StudioDoc } from './model.ts'
 
 export type FontKey = 'noto' | 'pre' | 'mono' | 'jet' | 'blackhan' | 'dohyeon' | 'jua' | 'myeongjo' | 'gowun' | 'gaegu' | 'pen' | 'bebas' | 'playfair'
 export interface Look {
   size: number; lh?: number; wt?: number; hotWt?: number; font?: FontKey; col?: string; hotCol?: string
-  /** 강조한 말 뒤에 칠할 색 */ mark?: string
+  /** 강조한 말 뒤에 칠할 색 · low 면 글자 아래쪽 절반만 */ mark?: string; low?: boolean
   sp?: number; align?: 'left' | 'center' | 'right'; justify?: boolean
   /** 이 높이를 넘으면 글자를 줄임 */ fit?: number; rows?: number; gap?: number; mid?: boolean
   /** 그림자 [색, 번짐] */ sh?: [string, number]
   /** 테두리 [색, 굵기] · 줄마다 까는 바탕 [색, 둥글기] · 밑줄 */ out?: [string, number]; bg?: [string, number]; un?: boolean
 }
-export type ShapeKind = 'box' | 'oval' | 'tris' | 'check' | 'bubble' | 'fade' | 'glass' | PathKind | 'line'
+export type ShapeKind = 'box' | 'oval' | 'tris' | 'check' | 'bubble' | 'fade' | 'glass' | 'haze' | PathKind | 'line'
 /** x · y · w · h 는 돌리기 전 바깥 테두리 (그림 단위 px) */
 export interface Layer {
   id: string; t: 'text' | 'photo' | 'shape' | 'art' | 'icon'
@@ -139,7 +139,7 @@ export function hit(boxes: (Box & { r?: number; id: string; lock?: boolean; k?: 
     return Math.abs(dx * Math.cos(a) - dy * Math.sin(a)) <= b.w / 2 + slack && Math.abs(dx * Math.sin(a) + dy * Math.cos(a)) <= b.h / 2 + slack
   }
   const all = boxes.filter(inside).reverse()
-  return (all.find(b => !b.lock) ?? all.find(b => b.k !== 'fade') ?? all[0])?.id ?? null
+  return (all.find(b => !b.lock) ?? all.find(b => b.k !== 'fade' && b.k !== 'haze') ?? all[0])?.id ?? null
 }
 export type Handle = 'nw' | 'ne' | 'sw' | 'se' | 'n' | 's' | 'w' | 'e'
 /** 손잡이로 크기 바꾸기. dx · dy 는 요소 방향(기울기를 푼) 움직임. 모서리는 비율 그대로, 글은 글자도 함께 커짐. 맞은편은 제자리 */

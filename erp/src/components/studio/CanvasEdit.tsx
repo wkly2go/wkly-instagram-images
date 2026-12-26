@@ -68,7 +68,7 @@ export function CanvasEdit({ series, doc, pics, page, layers, picked, width, tic
   const begin = (e: PointerEvent, kind: Drag['kind'], ids: string[], h?: Handle, tap?: string[]) => {
     const p = spot(e), use = now.filter(l => ids.includes(l.id) && !l.lock).map(l => l.id)
     if (locked || !use.length) return
-    drag.current = { kind, at: h, ids: use, from: now, box: use.length === 1 ? boxes.find(b => b.id === use[0])! : around(boxes.filter(b => use.includes(b.id))), others: seen.filter(b => !use.includes(b.id) && b.k !== 'fade'), x: p.x, y: p.y, cx: e.clientX, cy: e.clientY, on: false, tap }
+    drag.current = { kind, at: h, ids: use, from: now, box: use.length === 1 ? boxes.find(b => b.id === use[0])! : around(boxes.filter(b => use.includes(b.id))), others: seen.filter(b => !use.includes(b.id) && b.k !== 'fade' && b.k !== 'haze'), x: p.x, y: p.y, cx: e.clientX, cy: e.clientY, on: false, tap }
     at.current!.setPointerCapture(e.pointerId)
   }
   const down = (e: PointerEvent) => {

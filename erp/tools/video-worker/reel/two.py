@@ -5,7 +5,8 @@
   blocks[].label 이름표 · about 이름표 옆 짧은 설명 · source 자막 아래 출처 · card 움직이는 그림 하나:
     number {value, unit, name} 숫자가 올라간다 · news {press, date, head, mark} 기사 제목과 형광펜 · why {} 왜? · turn {from, to} 앞뒤로 바뀐 것
     when {open, until, hours, book} 달력 (날짜는 2026-12-27 꼴) · steps {steps: [{label, icon}]} 원리 · 순서를 두세 단계 그림으로 (그림은 icons.json)
-자막은 1260 아래로 내려가지 않는다 (틱톡이 그 아래를 가린다). 같은 시간 계산과 자리가 src/lib/studio/reelTwo.ts 에도 있다. 한쪽을 고치면 함께 고칠 것."""
+자막은 1260 아래로 내려가지 않는다 (틱톡이 그 아래를 가린다). 
+series 가 있으면 모양은 series.py 가 그린다. 같은 시간 계산과 자리가 src/lib/studio/reelTwo.ts 에도 있다. 한쪽을 고치면 함께 고칠 것."""
 import json
 import re
 from datetime import date, timedelta
@@ -16,7 +17,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw
 
-from . import look, sound, words
+from . import look, series, sound, words
 from .look import BLACK, FPS, H, W, WHITE, YELLOW, ease, paste
 
 LEAD, REST = 4, 3
@@ -94,7 +95,7 @@ def card_at(card, times, start, end):
         return dict(card, at=start, end=end, first=when(times, r'^$', .55), second=end)
     if kind == 'steps':
         at = marks(card['steps'], times)
-        return dict(card, at=start, end=end, first=at[0], second=at[1], marks=at)
+        return dict(card, at=start, end=end, first=at[0], second=at[min(1, len(at) - 1)], marks=at)
     if kind == 'when':
         return dict(card, at=start, end=end, first=when(times, '까지', .3), second=when(times, '예약|예매', .6))
     return None
@@ -102,7 +103,8 @@ def card_at(card, times, start, end):
 
 def timeline(plan, voices, durations, cutting):
     """cutting: make.py 의 split · held · shots_of"""
-    at, blocks, last, style = 0, [], len(plan['blocks']) - 1, plan.get('look') or {}
+    at, blocks, last, style, fixed = 0, [], len(plan['blocks']) - 1, plan.get('look') or {}, series.of(plan)
+    logo = 0 if fixed else LOGO      # 시리즈 릴스에는 로고 화면이 없다
     split, held, shots_of = cutting
     for i, block in enumerate(plan['blocks']):
         say, wave = block['say'], voices[i]
@@ -116,9 +118,9 @@ def timeline(plan, voices, durations, cutting):
         cuts = held(size, wants) if block.get('hold') else split(size, wants, lead + round(turns[0] * FPS) if turns else 0)
         size = sum(cuts)
         if not i:
-            cuts[-1] += LOGO
+            cuts[-1] += logo
         shots = shots_of(picks, cuts, at, durations, len(sum((b['shots'] for b in blocks), [])), bool(block['role'] == 'space' and block.get('label') and not block.get('card')))
-        end, stop = at + size + (0 if i else LOGO), at + size
+        end, stop = at + size + (0 if i else logo), at + size
         put = {**style, **(block.get('put') or {})}
         times = [(w, at + lead + round(t * FPS)) for w, t in spoken]
         rows = [] if (put.get('sub') or {}).get('off') else captions(say)
@@ -127,14 +129,16 @@ def timeline(plan, voices, durations, cutting):
             off = times[rows[n + 1][0][0]][1] - 1 if n + 1 < len(rows) else min(stop, at + lead + said + 4)
             says.append(dict(text=[re.sub(r'[.,]$', '', ' '.join(times[j][0] for j in line)) for line in row], at=max(at, times[row[0][0]][1] - 1) if n else at, end=off))
         card = card_at(block.get('card'), times, at, stop)
+        if fixed and card and card['kind'] == 'steps':
+            card.update(marks=[at, *card['marks'][1:]], first=at)      # 첫 단계는 장면과 함께 나온다
         name = None
-        if block.get('label') and not card and not (put.get('note') or {}).get('off'):
+        if block.get('label') and not fixed and not card and not (put.get('note') or {}).get('off'):
             name = dict(at=at + 3, end=stop)
-        blocks.append(dict(start=at, end=end, stop=stop, shots=shots, says=says, voice_at=at + lead, card=card, name=name, put=put, block=block, whirl=bool(card and card['kind'] in ('number', *FULL)),
-                           ask=None if i else stop if plan.get('hook') else times[-1][1], quiet=bool(block.get('quiet')), heard=dict(seconds=round(seconds, 3), words=[round(t, 3) for _, t in spoken]),
+        blocks.append(dict(start=at, end=end, stop=stop, shots=shots, says=says, voice_at=at + lead, card=card, name=name, put=put, block=block, whirl=bool(card and not fixed and card['kind'] in ('number', *FULL)),
+                           ask=None if i or fixed else stop if plan.get('hook') else times[-1][1], quiet=bool(block.get('quiet')), heard=dict(seconds=round(seconds, 3), words=[round(t, 3) for _, t in spoken]),
                            texts=[t for t in block.get('texts') or [] if t.get('s')], point=None, intro=None, click=None, note=None))
         at = end
-    return blocks, at + (END if plan.get('outro') else 0)
+    return blocks, at + ((series.END if fixed else END) if plan.get('outro') else 0)
 
 
 def cues(blocks, total, mute=()):
@@ -499,8 +503,19 @@ def whirl(fr, k, way):
     return cv2.resize((acc / 7).astype(np.uint8), (W, H), interpolation=cv2.INTER_LINEAR)
 
 
+def extra_texts(frame, f, b):
+    """사람이 더 넣은 글"""
+    for t in b['texts']:
+        if f < b['stop']:
+            size = fitted(t['s'], round(60 * (t.get('k') or 1)), W - 40 - t['x'], lambda n: pre(n, 'ExtraBold'), 28)
+            art = look.shaded(t['s'], pre(size, 'ExtraBold'), WHITE)
+            paste(frame, art, t['x'] + art.shape[1] / 2, t['y'] + size * .65, 1, 0, min(1, (f - b['start'] + 1) / 9))
+
+
 def dress(frame, f, b, following, plan):
     """촬영 화면 한 장에 이 릴스의 모든 것을 얹는다"""
+    if series.of(plan):
+        return series.dress(frame, f, b, plan)
     card = b['card'] if b['card'] and b['card']['at'] <= f < b['card']['end'] else None
     sec = lambda at: (f - at) / FPS
     if card:
@@ -529,11 +544,7 @@ def dress(frame, f, b, following, plan):
     paste(frame, title(*(top or (plan['title'], plan['place'])), plan.get('bar')), *TITLE, .85 + .15 * back(sec(b['start']) / .25) if top else 1)
     if b['name'] and b['name']['at'] <= f < b['name']['end']:
         nametag(frame, b['block']['label'], b['block'].get('about') or '', sec(b['name']['at']), b['put'].get('note') or {})
-    for t in b['texts']:
-        if f < b['stop']:
-            size = fitted(t['s'], round(60 * (t.get('k') or 1)), W - 40 - t['x'], lambda n: pre(n, 'ExtraBold'), 28)
-            art = look.shaded(t['s'], pre(size, 'ExtraBold'), WHITE)
-            paste(frame, art, t['x'] + art.shape[1] / 2, t['y'] + size * .65, 1, 0, min(1, (f - b['start'] + 1) / 9))
+    extra_texts(frame, f, b)
     spot = b['put'].get('sub') or {}
     for s in b['says']:
         if s['at'] <= f < s['end']:

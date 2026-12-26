@@ -1,4 +1,5 @@
 // 트렌드 나우: 원고 나누기 · 보내기 전 확인 · 홈페이지 본문 · 캐러셀 (글은 모두 지어낸 것)
+import { classicDoc } from '../src/lib/studio/classicModel.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { articleHtml, articleText, cardProblems, homeIssues, homePhotoIds, parseManuscript, splitManuscripts, trendCarousel } from '../src/lib/studio/trendArticle.ts'
@@ -78,7 +79,7 @@ test('카드 글: 길이 · 줄 수 · 원고에 없는 숫자를 잡는다', ()
 test('캐러셀 9장: 다시 채워도 사진과 옮긴 모양은 남는다', () => {
   const d = trendDemo(), a = trendCarousel(d, '2026-12-30')
   assert.equal(a.pages.length, 9)
-  assert.deepEqual([a.pages[0][0], ...a.pages[0].slice(2, 6)], ['search', '미션 전시', '왜 차례로 열까?', '방 네 개를 순서대로 여는 전시장', '공간'])
+  assert.deepEqual([a.pages[0][0], ...a.pages[0].slice(2, 6)], ['search2', '미션 전시', '왜 차례로 열까?', '방 네 개를 순서대로 여는 전시장', '공간'])
   assert.deepEqual(homePhotoIds(a), [undefined, undefined, undefined])
   a.photos[a.pages[0][1]] = 'p0'; a.photos[a.pages[2][1]] = 'p2'; a.photos[a.pages[3][1]] = 'p3'
   d.cards.cover.title = '새 제목'
@@ -86,4 +87,16 @@ test('캐러셀 9장: 다시 채워도 사진과 옮긴 모양은 남는다', ()
   assert.equal(b.pages[0][2], '새 제목')
   assert.deepEqual(homePhotoIds(b), ['p0', 'p2', 'p3'])
   assert.deepEqual(b.photos, a.photos)
+})
+
+test('캐러셀 9장: 예전 디자인으로 만든 자료는 새 디자인으로 바뀌고 사진은 남음 · 직접 편집한 자료는 그대로', () => {
+  const d = trendDemo(), kinds = ['search', 'tall', 'tall', 'tall', 'tall', 'tall', 'tall', 'insight', 'end']
+  const old = { ...classicDoc('trend', '2026-12-30', kinds), photos: {} as Record<string, string> }
+  old.photos[old.pages[2][1]] = 'p2'
+  const next = trendCarousel(d, '2026-12-30', old)
+  assert.deepEqual(next.pages.map(p => p[0]), kinds.map(k => `${k}2`))
+  assert.deepEqual(homePhotoIds(next)[1], 'p2')
+  assert.deepEqual(old.pages.map(p => p[0]), kinds)
+  const free = trendCarousel(d, '2026-12-30', { ...old, free: [{ layers: [] } as never] })
+  assert.deepEqual(free.pages.map(p => p[0]), kinds)
 })

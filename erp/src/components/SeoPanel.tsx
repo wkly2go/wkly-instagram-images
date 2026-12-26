@@ -3,6 +3,7 @@ import { RefreshCw, Sparkles, Wrench } from 'lucide-react'
 import { useApp } from '../lib/app'
 import { addDays, shortDate, todayKey } from '../lib/date'
 import { autoImproveNote, improveInstruction, remeasureInstructions, type SeoTarget } from '../lib/seoInstructions'
+import { seoNoteGroups, seoNoteShort } from '../lib/seoNote'
 import { seoAction, seoRecommendations } from '../lib/seoRecommendations'
 import { SEO_KINDS, type SeoCheck, type SeoKind, type SeoStatus } from '../lib/types'
 import { Board, BoardHead, type BoardCol } from './Board'
@@ -32,6 +33,22 @@ const KIND_INFO: Record<SeoKind, { title: string; desc: string; tone: Tone; item
   },
 }
 const STATUS_TONE: Record<SeoStatus, Tone> = { 양호: 'green', 주의: 'yellow', 미흡: 'red', 미측정: 'gray' }
+
+/** 펼친 곳의 비고: 게시물 목록이면 고칠 점 한 번 + 게시물 이름(누르면 그 글) */
+function NoteBody({ note }: { note: string }) {
+  const groups = seoNoteGroups(note)
+  if (!groups) return <Linkify text={note} />
+  return (
+    <div className="seo-fix">
+      {groups.map(g => (
+        <div key={g.why}>
+          <b>{g.why}</b>
+          <ul>{g.items.map(i => <li key={i.url}><a href={i.url} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}>{i.name}</a></li>)}</ul>
+        </div>
+      ))}
+    </div>
+  )
+}
 
 export function SeoPanel({ checks }: { checks: SeoCheck[] }) {
   const { api, profiles, toast, me, bump } = useApp()
@@ -146,9 +163,12 @@ export function SeoPanel({ checks }: { checks: SeoCheck[] }) {
         </span>
       ),
     },
-    { key: 'value', label: '측정값', width: narrow ? '34%' : '26%', cell: r => <span className="t-small" title={r.cur?.value ?? undefined}>{r.cur?.value ?? '-'}</span> },
-    { key: 'target', label: '목표', width: '12%', cell: r => <span className="t-small" title={r.cur?.target ?? undefined}>{r.cur?.target ?? '-'}</span> },
-    { key: 'note', label: '비고 · 개선점', cell: r => <span className="cell-sub" title={r.cur?.note ?? undefined}>{r.cur?.note ?? '-'}</span> },
+    { key: 'value', label: '측정값', width: narrow ? '34%' : '22%', cell: r => <span className="t-small" title={r.cur?.value ?? undefined}>{r.cur?.value ?? '-'}</span> },
+    { key: 'target', label: '목표', width: '10%', cell: r => <span className="t-small" title={r.cur?.target ?? undefined}>{r.cur?.target ?? '-'}</span> },
+    { key: 'note', label: '비고 · 개선점', cell: r => {
+      const n = seoNoteShort(r.cur?.note)
+      return <span className="cell-sub">{n.text}{n.more && <em className="seo-more">자세히</em>}</span>
+    } },
     { key: 'date', label: '측정일', width: 72, kind: 'center', cell: r => <span className="t-meta">{r.cur ? shortDate(r.cur.checked_on) : '-'}</span> },
     {
       key: 'act', label: '개선', width: 84, kind: 'center',
@@ -173,7 +193,7 @@ export function SeoPanel({ checks }: { checks: SeoCheck[] }) {
         <dl>
           <dt>측정값</dt><dd>{r.cur?.value ? <Linkify text={r.cur.value} /> : '-'}</dd>
           <dt>목표</dt><dd>{r.cur?.target ? <Linkify text={r.cur.target} /> : '-'}</dd>
-          <dt>비고 · 개선점</dt><dd>{r.cur?.note ? <Linkify text={r.cur.note} /> : '-'}</dd>
+          <dt>비고 · 개선점</dt><dd>{r.cur?.note ? <NoteBody note={r.cur.note} /> : '-'}</dd>
           {r.cur?.source && <><dt>근거</dt><dd><Linkify text={r.cur.source} /></dd></>}
           {st !== '양호' && <><dt>개선 방향</dt><dd>{st === '미측정' ? '먼저 측정이 필요합니다. 측정값과 근거가 쌓이면 개선 방향을 제안합니다.' : seoAction({ kind: k, item: r.item })}</dd></>}
         </dl>

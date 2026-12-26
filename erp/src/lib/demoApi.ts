@@ -12,6 +12,7 @@ import { createDemoAdPlanApi } from './adPlan'
 import { createDemoAbTestApi } from './abTestApi'
 import { createDemoContentPlansApi } from './contentPlansApi'
 import type { AdBatchApi } from './studio/adBatchApi'
+import type { AutoWeekApi } from './studio/autoWeekApi'
 import type { AdPhotosApi } from './studio/adPhotosApi'
 import type { BacklinkApi } from './studio/backlinkApi'
 import { lazyApi } from './lazyApi'
@@ -760,6 +761,7 @@ export function createDemoApi(): Api {
   }
   const withCanDecide = (a: Approval): Approval => ({ ...a, can_decide: isAdmin() || (!!me && a.approver_id === me) })
 
+  const studio = createDemoStudioApi(() => ({ id: requireMe(), role: meProfile()?.role ?? 'member' }))
   const reviews = createDemoContentReviewApi(() => ({ id: requireMe(), role: meProfile()?.role ?? 'member' }), () => store.profiles)
   return {
     ...createDemoSalesApi(meProfile),
@@ -782,7 +784,8 @@ export function createDemoApi(): Api {
     ...lazyApi<CommentApi>(() => import('./commentApi').then(m => m.createDemoCommentApi()), { commentDesk: 1, listComments: 1, switchCommentReply: 1, checkComments: 1, sendComment: 1, skipComment: 1, hideComment: 1, connectYoutubeComments: 1 }),
     ...lazyApi<BacklinkApi>(() => import('./studio/backlinkDemo').then(m => m.createDemoBacklinkApi()), { backlinkState: 1, listBacklinks: 1, listBacklinkOutlets: 1, listBacklinkRules: 1, switchBacklinks: 1, writeBacklink: 1, reviseBacklink: 1, saveBacklink: 1, approveBacklink: 1, postBacklink: 1, lookBacklink: 1, dropBacklink: 1, setBacklinkOutlet: 1, addBacklinkRule: 1, setBacklinkRule: 1 }),
     ...createDemoReelPublishApi(async () => 'demo-reel', (id, url) => reviews.postedReview(id, url)),
-    ...createDemoStudioApi(() => ({ id: requireMe(), role: meProfile()?.role ?? 'member' })),
+    ...studio,
+    ...lazyApi<AutoWeekApi>(() => import('./studio/autoWeekDemo').then(m => m.createAutoWeekDemo(() => studio)), { autoDesk: 1, autoSlots: 1, autoPopups: 1, setPermit: 1, switchAuto: 1, makeAuto: 1, approveAuto: 1, setAuto: 1 }),
     ...createDemoTrashApi(),
     ...createDemoTemplateApi(() => requireMe()),
     ...createDemoLetterApi(),
@@ -2368,6 +2371,8 @@ export function createDemoApi(): Api {
           c(today, 'SEO', '핵심 키워드 순위 (팝업 제작 · 전시 부스 · 공간 디자인)', 45, '평균 18위', '10위 안'),
           c(today, 'SEO', '사이트 속도 (LCP · Core Web Vitals)', 80, '2.1초', '2.5초 이하'),
           c(today, 'SEO', '네이버 검색 노출 (블로그 · 플레이스 · 사이트)', 55, '블로그 상위 2건', '상위 5건'),
+          c(today, 'SEO', '[SEO] 새 게시물 점검 (제목 · 설명 · 제작 메모)', 60, '오늘 새 글 4개 · 최근 30일 점검 20개 중 문제 6개', '문제 0개',
+            '개선: ' + ['예시 공간 하나', '예시 공간 둘', '예시 공간 셋', '예시 공간 넷', '예시 공간 다섯', '예시 공간 여섯'].map((n, i) => `${n} : 팝업스토어 대관 공간 추천ㅣ팝업 장소 | — 제작 메모 · 자리 표시가 그대로 보임 — 제목 · 요약에서 지우기 (https://example.com/space/?idx=${100 + i}&bmode=view)`).join('\n· ')),
           c(today, 'AEO', 'FAQ 구조화 (FAQPage · HowTo 스키마)', 30, '없음', '주요 페이지 5곳'),
           c(today, 'AEO', '구글 AI 오버뷰 · 추천 스니펫 노출', 20, '0건', '3건 이상'),
           c(today, 'GEO', 'ChatGPT 브랜드 언급 (팝업 제작 업체 추천)', 35, '10회 중 2회', '10회 중 5회 이상'),

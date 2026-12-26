@@ -50,9 +50,7 @@ alter table public.popup_photos enable row level security;
 revoke all on table public.popups, public.popup_photos from anon, authenticated;
 grant select on table public.popups, public.popup_photos to authenticated;
 grant all on table public.popups, public.popup_photos to service_role;
-drop policy if exists popups_read on public.popups;
 create policy popups_read on public.popups for select to authenticated using ((select public.is_active_member()));
-drop policy if exists popup_photos_read on public.popup_photos;
 create policy popup_photos_read on public.popup_photos for select to authenticated using ((select public.is_active_member()));
 
 -- 저장: 그사이 남이 고쳤으면 거절
@@ -272,7 +270,7 @@ insert into public.usage_checks (key, area, device, who, title, steps, expect, p
    E'배포 탭에서 승인한 팝업 스케줄을 엽니다.\n''본문 복사''를 누르고 홈페이지 팝업 스케줄의 글쓰기 칸에 붙여 넣습니다.\n대표 사진을 넣고 ''비밀글''로 저장해 화면을 봅니다.',
    '지금 올라가 있는 팝업 스케줄 글과 같은 모양으로 보입니다.', '/review?s=post', '2026-12-25', 1254),
   ('studio-popup-photo', '제작실', 'PC', '누구나', '팝업 아이템에 넣은 사진 원본이 드라이브로 옮겨지는지',
-   E'제작 › 팝업 아이템에서 팝업을 열고 ''사진 넣기''로 사진을 넣습니다.\n10분쯤 뒤 구글 드라이브의 ''콘텐츠 검수함 (인트라넷)'' 안 제작실 사진 폴더를 엽니다.',
+   E'제작 아래쪽 ''다른 매체''의 팝업 아이템에서 팝업을 열고 ''사진 넣기''로 사진을 넣습니다.\n10분쯤 뒤 구글 드라이브의 ''콘텐츠 검수함 (인트라넷)'' 안 제작실 사진 폴더를 엽니다.',
    '팝업 이름 폴더에 원본 사진이 들어 있습니다.', '/review?m=item', '2026-12-25', 1256)
 on conflict (key) do update set area = excluded.area, device = excluded.device, who = excluded.who, title = excluded.title,
   steps = excluded.steps, expect = excluded.expect, path = excluded.path, since = excluded.since, sort = excluded.sort;
