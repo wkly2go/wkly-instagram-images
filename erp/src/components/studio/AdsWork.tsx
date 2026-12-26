@@ -174,7 +174,7 @@ function LatestReport({ company, state }: { company: AdCompany; state: { data: A
   if (loading && !latest) return <span className="t-cap" role="status">최근 일일 보고 확인 중…</span>
   if (error) return <div className="ads-inline-status" role="status">일일 보고를 불러오지 못했습니다. <button type="button" className="link-btn" onClick={reload}>다시 불러오기</button></div>
   if (!latest) return <p className="ads-help">{company} 일일 보고가 아직 없습니다.</p>
-  return <button type="button" className="ad-report-card" onClick={() => navigate(`${stagePath('daily')}&id=${latest.id}`)}><span className="row"><Badge tone="acid">최근 일일 보고</Badge><span className="t-bodyb grow">{keepDate(latest.title)}</span><span className="t-meta">{shortDate(latest.report_date)}</span><ArrowRight size={15} /></span>{latest.summary && <SummaryLines text={latest.summary} max={3} fold={false} />}</button>
+  return <button type="button" className="ad-report-card" onClick={() => navigate(`${stagePath('daily')}&report=${latest.id}`)}><span className="row"><Badge tone="acid">최근 일일 보고</Badge><span className="t-bodyb grow">{keepDate(latest.title)}</span><span className="t-meta">{shortDate(latest.report_date)}</span><ArrowRight size={15} /></span>{latest.summary && <SummaryLines text={latest.summary} max={3} fold={false} />}</button>
 }
 
 function ReportWorkspace({ kind }: { kind: AdReportKind }) {
@@ -638,10 +638,11 @@ function Creatives({ list, rows, side }: { list: AdCreative[]; rows: AdDaily[]; 
 function Analysis({ kind, reports, creatives, rows }: { kind: AdReportKind; reports: AdReport[]; creatives: AdCreative[]; rows: AdDaily[] }) {
   const { query, path, navigate } = useRouter()
   const list = reports.filter(r => r.kind === kind).sort((a, b) => b.report_date.localeCompare(a.report_date))
-  const open = list.find(r => r.id === query.get('id')) ?? list[0] ?? null
+  // 주소의 id 는 제작실에서 콘텐츠 번호라, 보고서는 report 로 (2026-12-26 — id 를 쓰면 보고서 대신 빈 콘텐츠 화면이 열렸음)
+  const open = list.find(r => r.id === query.get('report')) ?? list[0] ?? null
   // 일일 보고는 회사별로 묶음. 두 회사를 함께 적은 예전 것은 따로
   const groups = (kind === '일일 보고' ? [...AD_COMPANIES, null] : [null]).map(co => [co ?? '두 회사 함께', kind === '일일 보고' ? list.filter(r => reportCompany(r.title) === co) : list] as const).filter(([, rs]) => rs.length > 0)
-  const selectReport = (id: string) => navigate(withQuery(path, query, { id }))
+  const selectReport = (id: string) => navigate(withQuery(path, query, { report: id }))
   const intro =
     kind === '일일 보고'
       ? '광고 성과, 개선점, 경쟁사 현황을 날짜별로 확인하세요.'
