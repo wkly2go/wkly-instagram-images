@@ -18,7 +18,7 @@ import { ReportBody } from '../Reports'
 import { CompareBars, DayChart, Spark, type Series } from '../AdCharts'
 import { SeoPanel } from '../SeoPanel'
 import { SearchIndex } from '../SearchIndex'
-import { AD_COMPANIES, adCompany, adFreshness, campaignLabel, reportCompany, adPeriod, inquiryTotals, parseAdRange, resultLabel, selectAdRows, type AdCompany, type AdRange } from '../../lib/adWorkspace'
+import { AD_COMPANIES, adCompany, adFreshness, campaignLabel, reportCompany, adPeriod, inquiryTotals, parseAdRange, resultLabel, selectAdRows, splitStatus, type AdCompany, type AdRange } from '../../lib/adWorkspace'
 import './AdsWork.css'
 import { SummaryLines } from '../SummaryLines'
 import { adShifts, type AdShift } from '../../lib/adShift'
@@ -353,6 +353,13 @@ function PlatformCards({ rows, days, platforms, campaigns }: { rows: AdDaily[]; 
   )
 }
 
+/** 캠페인 상태 — 짧은 상태만 배지로, 설명은 줄이 바뀌는 글로 (한 줄 배지에 다 넣으면 옆 칸을 덮음) */
+function CampStatus({ status }: { status?: string | null }) {
+  if (!status) return <>–</>
+  const { state, note } = splitStatus(status)
+  return <span className="ads-camp-st"><Badge tone={/중|활성|게재|운영|ON/i.test(status) && !/준비|대기/.test(status) ? 'acid' : 'gray'}>{state}</Badge>{note && <span>{note}</span>}</span>
+}
+
 function PlatformReport({ rows, days, platforms, campaigns }: { rows: AdDaily[]; days: string[]; platforms: AdPlatform[]; campaigns: AdCampaign[] }) {
   return (
     <>
@@ -397,7 +404,7 @@ function PlatformReport({ rows, days, platforms, campaigns }: { rows: AdDaily[];
                             </span>
                           )}
                         </td>
-                        <td>{c?.status ? <Badge tone={/중|활성|게재|운영|ON/i.test(c.status) && !/준비|대기/.test(c.status) ? 'acid' : 'gray'}>{c.status}</Badge> : '–'}</td>
+                        <td><CampStatus status={c?.status} /></td>
                         <td className="num">{c?.daily_budget ? won(c.daily_budget) : '–'}</td>
                         <td className="num">{cl.length ? won(a.cost) : '–'}</td>
                         <td className="num">{cl.length ? num(a.imp) : '–'}</td>
