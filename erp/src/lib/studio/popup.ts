@@ -7,7 +7,7 @@ export const POPUP_TAGS = ['패션', '뷰티', '캐릭터/IP 콜라보', 'F&B', 
 export const ITEM_CATS = ['옥외광고', '외부파사드', '인포데스크', 'VMD', '이벤트존', '포토스팟', '사인물', '굿즈&기프트'] as const
 export const PERMITS = ['요청 전', '요청함', '허락', '거절', '필요 없음'] as const
 export type Permit = (typeof PERMITS)[number]
-/** 한 번에 검수로 보내는 아이템 수 (검수함 파일 한도와 같음) */
+/** 한 번에 배포로 보내는 아이템 수 (검수함 파일 한도와 같음) */
 export const ITEMS_MAX = 20
 
 export interface PopupItem {

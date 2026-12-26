@@ -30,7 +30,7 @@ export interface ReviewUpload { id: string; version: number; title: string; kind
 
 // 올라간 것은 어디서나 '배포완료' (2026-12-24 대표 '인트라넷에 배포한 컨텐츠는 배포완료라고 표현해'). DB 값은 '게시함' 그대로 두고 화면 말만 바꾼다
 /** 화면에 보이는 상태. 올린 채널 가운데 아직 안 올라갔거나 실패한 곳이 있으면 '일부 배포' */
-export const statusLabel = (r: Pick<Review, 'status' | 'posts'>) => r.status !== '게시함' ? r.status : lastPosts(r.posts ?? []).some(p => p.status !== '올림') ? '일부 배포' : '배포완료'
+export const statusLabel = (r: Pick<Review, 'status' | 'posts'>) => r.status === '검수 대기' ? '확인할 것' : r.status !== '게시함' ? r.status : lastPosts(r.posts ?? []).some(p => p.status !== '올림') ? '일부 배포' : '배포완료'
 // 어디에 배포했는지는 링크와 함께 (2026-12-24 대표 '어떤 매체애 배포했는지 링크와함께 표기하고 개발실에서 배포한 자료도 동일하게 표기해')
 export const MEDIA_NAME: Record<PostMedia, string> = { ...SERVICE_NAME, homepage: '홈페이지' }
 const MEDIA: [PostMedia, RegExp][] = [
@@ -116,7 +116,7 @@ export function reviewLine(list: Review[], me: Me, roles: ReviewRoles): { text: 
   // 관리자라도 검수자를 따로 정해 두었으면 검수자에게만 보임
   if (wait.length && (roles.reviewers.length === 0 || roles.reviewers.includes(me.id))) {
     const first = wait[wait.length - 1]
-    return { text: `검수 대기 ${wait.length}건`, sub: wait.length > 1 ? `${first.title} 외 ${wait.length - 1}건` : first.title, to: `/review?id=${first.id}` }
+    return { text: `확인할 콘텐츠 ${wait.length}건`, sub: wait.length > 1 ? `${first.title} 외 ${wait.length - 1}건` : first.title, to: `/review?id=${first.id}` }
   }
   const fix = list.filter(r => r.status === '수정 요청' && (r.created_by === me.id || (!r.created_by && roles.makers.includes(me.id))))
   if (fix.length) return { text: `수정 요청 ${fix.length}건`, sub: fix.length > 1 ? `${fix[0].title} 외 ${fix.length - 1}건` : fix[0].title, to: `/review?id=${fix[0].id}` }

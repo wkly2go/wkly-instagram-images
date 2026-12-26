@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { adFreshness, adPeriod, inquiryTotals, parseAdRange, resultLabel, selectAdRows } from '../src/lib/adWorkspace.ts'
+import { adFreshness, adPeriod, inquiryTotals, parseAdRange, resultLabel, selectAdRows, splitStatus } from '../src/lib/adWorkspace.ts'
 
 test('지원하는 URL 기간만 해석하고 잘못된 값은 14일로 돌아간다', () => {
   assert.equal(parseAdRange('7'), 7)
@@ -120,4 +120,10 @@ test('마지막 기록이 어제 · 그제면 정상, 그보다 오래되면 멈
   assert.deepEqual(adFreshness('2026-11-18', '2026-11-21'), { state: 'stale', last: '2026-11-18', gapDays: 2 })
   assert.deepEqual(adFreshness('2026-10-22', '2026-11-21'), { state: 'stale', last: '2026-10-22', gapDays: 29 })
   assert.deepEqual(adFreshness('2025-12-30', '2026-01-02'), { state: 'stale', last: '2025-12-30', gapDays: 2 })
+})
+
+test('긴 캠페인 상태는 짧은 배지와 줄이 바뀌는 설명으로 나눈다', () => {
+  assert.deepEqual(splitStatus('운영 가능(학습 중) — 12/21 입찰 클릭수 최대화·한도 ₩2,500'), { state: '운영 가능(학습 중)', note: '12/21 입찰 클릭수 최대화·한도 2,500' })
+  assert.deepEqual(splitStatus('일시중지됨 · 입찰 전략에 의해 제한됨'), { state: '일시중지됨', note: '입찰 전략에 의해 제한됨' })
+  assert.deepEqual(splitStatus('운영 가능'), { state: '운영 가능', note: '' })
 })

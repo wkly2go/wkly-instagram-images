@@ -10,7 +10,7 @@ import { STAGE_TABS, stageOfTab, stagePath, type AdsStage, type AdsTab } from '.
 import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowRight, BarChart3, ChevronDown, ExternalLink, Loader2, RefreshCw, Search, TriangleAlert } from 'lucide-react'
 import { useApp, useAsync } from '../../lib/app'
-import { addDays, dateTimeLabel, manwon, shortDate, todayKey } from '../../lib/date'
+import { addDays, dateTimeLabel, manwon, shortDate, toDateKey, todayKey } from '../../lib/date'
 import { Link, useRouter, withQuery } from '../../lib/router'
 import { AD_PLATFORMS, type AdCampaign, type AdCreative, type AdDaily, type AdPlatform, type AdReport, type AdReportKind, type SeoCheck } from '../../lib/types'
 import { Badge, Chip, Empty, SectionHead, ViewTabs } from '../ui'
@@ -18,7 +18,7 @@ import { ReportBody } from '../Reports'
 import { CompareBars, DayChart, Spark, type Series } from '../AdCharts'
 import { SeoPanel } from '../SeoPanel'
 import { SearchIndex } from '../SearchIndex'
-import { AD_COMPANIES, adCompany, adFreshness, campaignLabel, reportCompany, adPeriod, inquiryTotals, parseAdRange, resultLabel, selectAdRows, type AdCompany, type AdRange } from '../../lib/adWorkspace'
+import { AD_COMPANIES, adCompany, adFreshness, campaignLabel, reportCompany, adPeriod, inquiryTotals, parseAdRange, resultLabel, selectAdRows, splitStatus, type AdCompany, type AdRange } from '../../lib/adWorkspace'
 import './AdsWork.css'
 import { SummaryLines } from '../SummaryLines'
 import { adShifts, type AdShift } from '../../lib/adShift'
@@ -322,7 +322,7 @@ function PlatformCards({ rows, days, platforms, campaigns }: { rows: AdDaily[]; 
               {camps.some(c => c.flags) && <Badge tone="red">확인 필요</Badge>}
             </div>
             {list.length === 0 ? (
-              <span className="t-cap">선택 기간의 기록 없음{camps[0]?.status ? ` · ${camps[0].status}` : ''}</span>
+              <span className="t-cap">선택 기간의 기록 없음{camps[0]?.status ? ` · ${splitStatus(camps[0].status).state} (${shortDate(toDateKey(new Date(camps[0].checked_at)))} 확인)` : ''}</span>
             ) : (
               <>
                 <span className="v">{won(a.cost)}</span>
@@ -351,6 +351,13 @@ function PlatformCards({ rows, days, platforms, campaigns }: { rows: AdDaily[]; 
       })}
     </div>
   )
+}
+
+/** 캠페인 상태 — 짧은 상태만 배지로, 설명은 줄이 바뀌는 글로 (한 줄 배지에 다 넣으면 옆 칸을 덮음) */
+function CampStatus({ status, checkedAt }: { status?: string | null; checkedAt?: string | null }) {
+  if (!status) return <>–</>
+  const { state, note } = splitStatus(status)
+  return <span className="ads-camp-st"><Badge tone={/중|활성|게재|운영|ON/i.test(status) && !/준비|대기/.test(status) ? 'acid' : 'gray'}>{state}</Badge>{note && <span>{note}</span>}{checkedAt && <span className="ads-camp-at">{shortDate(toDateKey(new Date(checkedAt)))} 확인</span>}</span>
 }
 
 function PlatformReport({ rows, days, platforms, campaigns }: { rows: AdDaily[]; days: string[]; platforms: AdPlatform[]; campaigns: AdCampaign[] }) {
@@ -397,7 +404,7 @@ function PlatformReport({ rows, days, platforms, campaigns }: { rows: AdDaily[];
                             </span>
                           )}
                         </td>
-                        <td>{c?.status ? <Badge tone={/중|활성|게재|운영|ON/i.test(c.status) && !/준비|대기/.test(c.status) ? 'acid' : 'gray'}>{c.status}</Badge> : '–'}</td>
+                        <td><CampStatus status={c?.status} checkedAt={c?.checked_at} /></td>
                         <td className="num">{c?.daily_budget ? won(c.daily_budget) : '–'}</td>
                         <td className="num">{cl.length ? won(a.cost) : '–'}</td>
                         <td className="num">{cl.length ? num(a.imp) : '–'}</td>

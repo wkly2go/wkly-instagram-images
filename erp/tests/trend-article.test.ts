@@ -2,7 +2,7 @@
 import { classicDoc } from '../src/lib/studio/classicModel.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { articleHtml, articleText, cardProblems, homeIssues, homePhotoIds, parseManuscript, splitManuscripts, trendCarousel } from '../src/lib/studio/trendArticle.ts'
+import { articleHtml, articleText, cardProblems, homeIssues, homePhotoIds, parseManuscript, splitManuscripts, trendCarousel, trendPics } from '../src/lib/studio/trendArticle.ts'
 import { trendDemo } from '../src/lib/studio/trendDemo.ts'
 import { cardIssues, strange, toCards } from '../supabase/functions/trend-cards/rules.ts'
 
@@ -75,6 +75,8 @@ test('카드 글: 길이 · 줄 수 · 원고에 없는 숫자를 잡는다', ()
   assert.deepEqual(strange('12월 5일 3만 명', '2026.12.05 개막, 3만 명'), [])
   assert.equal(toCards({ ...c, pages: c.pages.slice(1) }), null)
   assert.equal(toCards({ ...c, caption: 3 })!.caption, '')
+  assert.equal(toCards({ ...c, caption: '첫 줄\\n#둘' })!.caption, '첫 줄\n#둘')
+  assert.match(cardIssues({ ...d.cards, caption: '글 #1 #2 #3 #4 #5 #6' }, articleText(d)).join('|'), /해시태그는 5개까지/)
 })
 test('캐러셀 9장: 다시 채워도 사진과 옮긴 모양은 남는다', () => {
   const d = trendDemo(), a = trendCarousel(d, '2026-12-30')
@@ -99,4 +101,13 @@ test('캐러셀 9장: 예전 디자인으로 만든 자료는 새 디자인으�
   assert.deepEqual(old.pages.map(p => p[0]), kinds)
   const free = trendCarousel(d, '2026-12-30', { ...old, free: [{ layers: [] } as never] })
   assert.deepEqual(free.pages.map(p => p[0]), kinds)
+})
+
+test('원고에 적어 둔 사진은 그 장의 자리로 가고, 이미 넣은 자리는 건드리지 않는다', () => {
+  const d = trendDemo(), pic = (n: number) => ({ drive: `d${n}`, name: `예시-${n}.jpg` })
+  d.photos = d.photos.map((p, i) => (i === 1 ? p : { ...p, pic: pic(i) }))
+  const doc = trendCarousel(d, '2026-12-30'), slot = (n: number) => doc.pages[n][1]
+  doc.photos[slot(0)] = '사람이 넣은 사진'
+  assert.deepEqual(trendPics(d, doc), Object.fromEntries([2, 3, 4, 5, 6, 7].map(i => [slot(i), pic(i)])))
+  assert.deepEqual(trendPics(trendDemo(), doc), {})
 })
