@@ -126,3 +126,42 @@ test('ROUTE 맛집은 팀원이 적고, 적으면 바로 다음 차례. 만들�
   assert.deepEqual([got.meal.name, got.meal.ad, got.meal.by], ['예시국수', true, MAKER])
   await assert.rejects(db.query("update auto_slots set meal='{}' where line='trend'"), /auto_slots_meal_check/)
 })
+
+test('이미지 허락: 팝업 스케줄과 자동 생성 가운데 한 곳에만 적으면 된다', async () => {
+  // 앞의 팝업 파일에서 표와 상태 함수만 씀(나머지는 popup-db 시험)
+  const file = await sql('20261226020000_popups.sql')
+  await db.exec(file.slice(0, file.indexOf('-- 사진: 원본')))
+  await db.exec('alter table popups enable row level security; grant all on popups to service_role')
+  await db.exec(file.match(/create or replace function public\.popup_permit[\s\S]*?end \$\$;/)[0])
+  for (let i = 0; i < 2; i++) await db.exec(await sql('20261226220000_popup_permit_link.sql'))
+  const seen = (slug, title, start = '2026-12-20') => server("insert into auto_popups(slug,title,start_on,end_on) values($1,$2,$3,'2027-01-10') on conflict (slug) do update set seen_at=now()", [slug, title, start])
+  const popup = async (title, permit = '요청 전', start = '2026-12-20') => { const id = randomUUID(); await server('insert into popups(id,doc,starts,permit) values($1,$2::jsonb,$3,$4)', [id, JSON.stringify({ title }), start, permit]); return id }
+  const permit = (id, v) => as(MAKER, 'select popup_permit($1,$2,$3)', [id, v, '메모'])
+  const click = (slug, ok) => as(MAKER, 'select auto_permit_set($1,$2,$3)', [slug, slug, ok])
+  const state = async (id, slug) => [(await one('select permit from popups where id=$1', [id])).permit, (await one('select ok from auto_permits where slug=$1', [slug]))?.ok ?? null]
+
+  await seen('a', '등불 팝업 @성수'); await seen('b', '등불 팝업 @성수', '2026-12-21')
+  const a = await popup('등불  팝업 @성수 ')
+  await permit(a, '요청함'); assert.deepEqual(await state(a, 'a'), ['요청함', null])
+  await permit(a, '필요 없음'); assert.deepEqual(await state(a, 'a'), ['필요 없음', null])
+  await db.exec("update auto_slots set tried_at=now(), status='자료 기다림' where line='tour'")
+  await permit(a, '허락'); assert.deepEqual(await state(a, 'a'), ['허락', true])
+  assert.equal((await one("select count(*)::int n from auto_slots where line='tour' and tried_at is not null")).n, 0)
+  assert.equal(await one("select 1 from auto_permits where slug='b'"), undefined) // 시작일이 다르면 다른 팝업
+  await click('a', false); assert.deepEqual(await state(a, 'a'), ['허락', false]) // 받은 허락은 그대로, 순례에만 안 씀
+  await permit(a, '요청함'); await permit(a, '허락'); assert.deepEqual(await state(a, 'a'), ['허락', true])
+  await permit(a, '요청함'); assert.deepEqual(await state(a, 'a'), ['요청함', null])
+  await permit(a, '거절'); assert.deepEqual(await state(a, 'a'), ['거절', false])
+
+  await permit(a, '요청함'); await click('a', true); assert.deepEqual(await state(a, 'a'), ['허락', true])
+  await click('a', false); assert.deepEqual(await state(a, 'a'), ['요청함', false]) // 잘못 누른 것은 앞 상태로
+  await click('a', true); await permit(a, '거절'); await click('a', false); assert.deepEqual(await state(a, 'a'), ['거절', false])
+  assert.equal((await one('select permit_note from popups where id=$1', [a])).permit_note, '메모')
+
+  // 나중에 나타난 쪽도 이미 정한 것을 가져온다
+  const c = await popup('컵 팝업', '허락'); await seen('c', '컵 팝업'); assert.deepEqual(await state(c, 'c'), ['허락', true])
+  await click('c', false); await seen('c', '컵 팝업'); assert.deepEqual(await state(c, 'c'), ['허락', false])
+  await seen('d', '모자 팝업'); await click('d', true)
+  const d = await popup(''); await server(`update popups set doc='{"title":"모자 팝업"}' where id=$1`, [d]); assert.deepEqual(await state(d, 'd'), ['허락', true])
+  await assert.rejects(as(null, "select auto_permit_set('a','a',true)", [], 'anon'), code('42501'))
+})

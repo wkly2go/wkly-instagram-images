@@ -69,6 +69,9 @@
 .cl-pend.bad { background: #fde8e8; color: var(--red); }
 .cl-pend button { border: 0; background: none; cursor: pointer; display: grid; place-items: center; color: inherit; }
 
+.cl-file .cl-name, .cl-file-row .cl-name { display: block; width: auto; height: auto; max-width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.cl-file-row .cl-name { font-weight: 600; }
+.cl-name:hover { text-decoration: underline; }
 .cl-filebox, .cl-events { padding: 10px 14px 12px; display: flex; flex-direction: column; gap: 6px; }
 .cl-file-tools { align-items: center; }
 .cl-busy { color: var(--tx-key); }
