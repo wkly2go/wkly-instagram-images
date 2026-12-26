@@ -1,7 +1,7 @@
 // 홈페이지 색인 — 구글 · 빙 답 읽기와 '눌러야 할 것' 고르기
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { bingInfo, bingLeft, bingSend, each, EngineError, googleSitemaps, inspect, naverSend, readGoogle } from '../supabase/functions/search-index/engines.ts'
+import { bingInfo, bingLeft, bingNow, bingSend, each, EngineError, googleSitemaps, inspect, naverSend, readGoogle } from '../supabase/functions/search-index/engines.ts'
 import { askToday, bingSay, groupPages, indexCounts, pageTitle, toAsk, type IndexPage } from '../src/lib/searchIndex.ts'
 
 const U = 'https://www.thewklyn.com/trend/?bmode=view&idx=1', NOW = '2026-12-25T00:00:00.000Z'
@@ -50,7 +50,10 @@ test('네이버: 받았다는 답만 보낸 것으로 치고, 열쇠 자리를 �
   const f = (status: number) => (async (_: string, q: RequestInit) => { sent = JSON.parse(String(q.body)); return new Response('', { status }) }) as unknown as typeof fetch
   assert.equal(await naverSend('k', 'www.thewklyn.com', [U], f(202)), 202)
   assert.deepEqual([sent.keyLocation, sent.urlList], ['https://www.thewklyn.com/app-ads.txt', [U]])
-  await assert.rejects(naverSend('k', 'h', [U], f(403)), /열쇠/)
+  await assert.rejects(naverSend('k', 'h', [U], f(403)), /네이버: .*열쇠/)
+  assert.equal(await bingNow('k', 'www.thewklyn.com', [U], f(200)), 200)
+  assert.deepEqual([sent.keyLocation, sent.urlList], ['https://www.thewklyn.com/app-ads.txt', [U]])
+  await assert.rejects(bingNow('k', 'h', [U], f(429)), /빙: 한 번에/)
 })
 test('네이버에서 누를 것은 알리지 못한 새 한국어 글만', () => {
   const now = Date.parse('2026-12-26T00:00:00Z')
