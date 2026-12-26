@@ -42,6 +42,25 @@ export async function ga4(token: string, property: string, day: string, f: Fetch
   return out
 }
 
+/** 홈페이지에 심긴 측정 번호(G-…)로 그 애널리틱스의 속성 번호를 찾는다. 연결한 구글 계정이 볼 수 있는 것 안에서만 찾고, 없으면 null */
+export async function findProperty(token: string, measurementId: string, f: Fetch = fetch): Promise<string | null> {
+  const API = 'https://analyticsadmin.googleapis.com/v1beta', name = '구글 애널리틱스 찾기'
+  const pages = async <T extends { nextPageToken?: string }>(path: string): Promise<T[]> => {
+    const out: T[] = []
+    for (let i = 0, next = ''; i < 20; i++) {
+      const b = await google<T>(token, `${API}/${path}?pageSize=200${next ? `&pageToken=${encodeURIComponent(next)}` : ''}`, null, f, name)
+      out.push(b)
+      if (!(next = b.nextPageToken ?? '')) break
+    }
+    return out
+  }
+  type Accounts = { nextPageToken?: string; accountSummaries?: { propertySummaries?: { property: string }[] }[] }
+  type Streams = { nextPageToken?: string; dataStreams?: { webStreamData?: { measurementId?: string } }[] }
+  for (const { property } of (await pages<Accounts>('accountSummaries')).flatMap(b => b.accountSummaries ?? []).flatMap(a => a.propertySummaries ?? []))
+    if ((await pages<Streams>(`${property}/dataStreams`)).some(b => b.dataStreams?.some(d => d.webStreamData?.measurementId === measurementId))) return property.replace('properties/', '')
+  return null
+}
+
 // ── 구글 서치 콘솔 (값은 이틀쯤 늦게 나온다)
 const LANG: Record<string, string> = { en: '영어', ja: '일본어', 'zh-tw': '중국어 번체', 'zh-cn': '중국어 간체' }
 export function pickSite(sites: { siteUrl: string; permissionLevel?: string }[], host: string): string | null {
