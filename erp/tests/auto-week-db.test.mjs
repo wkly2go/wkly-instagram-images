@@ -37,6 +37,7 @@ before(async () => {
   await db.exec(await sql('20261226180000_auto_week.sql'))
   await db.exec(await sql('20261226210000_route_reels.sql'))
   await db.exec(await sql('20261226210000_route_reels.sql')) // 두 번 적용해도 같아야 함
+  for (let i = 0; i < 2; i++) await db.exec(await sql('20261227020000_auto_slot_ready.sql'))
   await as(ADMIN, 'select content_review_roles_save($1,$2)', [[MAKER], [LEAD]])
 })
 after(() => db.close())
@@ -164,4 +165,20 @@ test('이미지 허락: 팝업 스케줄과 자동 생성 가운데 한 곳에�
   await seen('d', '모자 팝업'); await click('d', true)
   const d = await popup(''); await server(`update popups set doc='{"title":"모자 팝업"}' where id=$1`, [d]); assert.deepEqual(await state(d, 'd'), ['허락', true])
   await assert.rejects(as(null, "select auto_permit_set('a','a',true)", [], 'anon'), code('42501'))
+})
+
+test('모자란 사진을 사람이 채우면 바로 확인 대기로. 서버가 만든 그대로면 그대로 둠', async () => {
+  const item = (await one('insert into studio_items default values returning id')).id
+  const id = (await one("insert into auto_slots(day,hm,line,form,status,studio_id,made_rev,wait,tried_at) values($1,'12:00','venue','ready','자료 기다림',$2,1,array['공간 사진 1장이 더 필요합니다'],now()) returning id", [DAY, item])).id
+  const ready = u => as(u, 'select auto_slot_ready($1) ok', [id]), slot = () => one('select status,wait,tried_at from auto_slots where id=$1', [id])
+  assert.equal((await ready(MAKER))[0].ok, false)
+  await as(null, 'update studio_items set revision=1 where id=$1', [item], 'postgres')
+  assert.ok((await slot()).tried_at)
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)", [MAKER])
+  await db.query('update studio_items set revision=2 where id=$1', [item])
+  assert.equal((await slot()).tried_at, null)
+  await assert.rejects(ready(randomUUID()), code('42501'))
+  assert.equal((await ready(MAKER))[0].ok, true)
+  assert.deepEqual([(await slot()).status, (await slot()).wait], ['확인 대기', []])
+  assert.equal((await ready(MAKER))[0].ok, false)
 })

@@ -17,7 +17,7 @@ export function ReviewLine() {
   ).data
   if (!line) return null
   return (
-    <section className="poll-line" aria-label="콘텐츠 검수" data-no-fold>
+    <section className="poll-line" aria-label="확인할 콘텐츠" data-no-fold>
       <BadgeCheck size={18} aria-hidden="true" />
       <span className="poll-line-t"><b>{line.text}</b><span>{line.sub}</span></span>
       <Link to={line.to} className="btn btn-sm btn-primary">열기</Link>

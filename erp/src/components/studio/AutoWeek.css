@@ -7,9 +7,11 @@
 .aw-sum > span { white-space: nowrap; }
 .aw b { font-weight: 600; color: var(--tx-title); }
 .aw-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.aw > header .aw-btns, .aw-auto .aw-btns { margin-left: auto; }
-.aw .aw-auto { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 8px 12px; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); color: var(--tx-body); }
-.aw :is(.aw-group, .aw-more) h3, .aw-permits h3 { display: flex; align-items: baseline; gap: 8px; padding: 6px 10px; background: var(--nm-flat); font-size: var(--fs-sub); font-weight: 700; color: var(--tx-title); }
+.aw > header .aw-btns { margin-left: auto; }
+.aw-auto summary { cursor: pointer; }
+.aw-auto .aw-btns { margin: 8px 6px 0 0; display: inline-flex; }
+.aw .aw-auto { padding: 8px 12px; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); color: var(--tx-body); }
+.aw :is(.aw-group, .aw-more, .aw-todo) h3, .aw-permits h3 { display: flex; align-items: baseline; gap: 8px; padding: 6px 10px; background: var(--nm-flat); font-size: var(--fs-sub); font-weight: 700; color: var(--tx-title); }
 .aw h3 span, .aw-permits h3 span { font-size: var(--fs-body); font-weight: 400; color: var(--tx-sub); white-space: nowrap; }
 .aw-group > ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 262px), 1fr)); gap: 10px; }
 .aw-group li { display: flex; min-width: 0; }
@@ -46,6 +48,18 @@
 .aw-when { display: flex; justify-content: space-between; gap: 8px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .aw-when span, .aw-wait { color: var(--tx-sub); }
 .aw-own { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+/* 사람이 채울 것: 넓으면 두 칸, 홀수면 마지막 줄을 다 씀 */
+.aw-todo { display: flex; flex-direction: column; }
+.aw-todo ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
+.aw-todo li { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; padding: 7px 10px; border-bottom: 1px solid var(--fx-stroke); }
+.aw-todo li:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.aw-todo li > span { display: flex; flex-wrap: wrap; gap: 2px 10px; min-width: 0; color: var(--tx-sub); }
+.aw-todo .btn { flex: none; }
+@container rv (max-width: 760px) { .aw-todo ul { grid-template-columns: minmax(0, 1fr); } }
+.aw-fill { position: relative; overflow: hidden; align-self: flex-start; cursor: pointer; white-space: nowrap; }
+.aw-todo .aw-fill { align-self: center; }
+.aw-fill:focus-within { outline: 2px solid var(--ink-strong); outline-offset: 1px; }
+.aw-fill input { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 0; }
 .aw-more { display: flex; flex-direction: column; gap: 10px; }
 .aw-more ul { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 /* 여덟 칸이라 넷, 둘로만 나눔 (마지막 줄에 빈칸이 남지 않게) */
@@ -68,5 +82,5 @@
 .aw-permits li > span:first-child { display: flex; flex-direction: column; min-width: 0; }
 .aw-permits li b { font-weight: 600; color: var(--tx-title); }
 .aw-permits .aw-btns { flex: none; flex-wrap: nowrap; }
-@container rv (max-width: 640px) { .aw > header .aw-btns, .aw-auto .aw-btns { margin-left: 0; } .aw-sum { margin-left: 0; width: 100%; } }
+@container rv (max-width: 640px) { .aw > header .aw-btns { margin-left: 0; } .aw-sum { margin-left: 0; width: 100%; } }
 @media (pointer: coarse) { .aw-permits .btn { min-height: 44px; } }

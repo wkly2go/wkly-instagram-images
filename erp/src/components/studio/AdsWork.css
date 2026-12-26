@@ -11,6 +11,7 @@ html[data-theme="dark"] .ads-workspace { --ch-google: #7aa7ff; --ch-meta: #ff8fc
 /* 캠페인 상태: 짧은 상태는 배지, 설명은 칸 안에서 줄이 바뀌는 글 (2026-12-26 대표 '텍스트 수정해' — 긴 상태가 옆 회사 칸을 덮던 것) */
 .ads-camp-st { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-width: 0; max-width: 100%; white-space: normal; }
 .ads-camp-st > span:not(.badge) { min-width: 0; color: var(--tx-sub); }
+.ads-camp-at { white-space: nowrap; }
 @media (max-width: 640px) { .ads-camp-st { justify-content: flex-end; } }
 /* 두 회사 좌우로 — 왼쪽 더위클리, 오른쪽 아트리어. 같은 항목은 같은 높이에서 시작(subgrid) (2026-12-26 대표) */
 @container ads (min-width: 820px) {

@@ -1,6 +1,6 @@
 // 인터뷰 기사 쓰기: 홈페이지 기사 · 인스타그램 · 미리 보기 (2026-12-22)
 //  - 답변 원문을 옆에 두고 고친다. 원문과 달라진 문장과 답이 없는 질문을 보여 준다. 저절로 저장.
-//  - '검수 보내기'는 홈페이지와 인스타그램을 따로 올린다. 게시는 승인 뒤 게시 탭에서 사람이 한다.
+//  - '배포로 보내기'는 홈페이지와 인스타그램을 따로 올린다. 게시는 승인 뒤 게시 탭에서 사람이 한다.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ChevronLeft, ChevronRight, ImagePlus, Plus, Send, TriangleAlert, Undo2, X } from 'lucide-react'
 import { friendlyError } from '../../lib/api'
@@ -98,7 +98,7 @@ function Editor({ iv, row, reviews, onReload }: { iv: SalesInterview; row: Artic
   useEffect(() => () => { if (dirty.current) void flush() }, [flush])
   const leave = async () => { if (!unsent || await ask('고른 사진은 아직 보내지 않아 사라집니다. 나갈까요?')) navigate(BACK) }
 
-  // ── 검수 보내기
+  // ── 배포로 보내기
   const send = async (place: Place) => {
     const review = reviewOf(place), bad = issues(now.current.doc, iv, place).find(x => x.block)
     if (bad) { toast(bad.text); return }
@@ -125,7 +125,7 @@ function Editor({ iv, row, reviews, onReload }: { iv: SalesInterview; row: Artic
       // 올리기는 끝났는데 잇기만 끊기면 다시 보낼 때 같은 것이 둘 생김 → 한 번 더
       await api.linkArticle(iv.id, place, rid, d).catch(() => new Promise(ok => window.setTimeout(ok, 1500)).then(() => api.linkArticle(iv.id, place, rid, d)))
       bump()
-      toast('검수에 보냈습니다.')
+      toast('배포로 보냈습니다.')
       setPicks(p => ({ ...p, [place]: null }))
       onReload()
     } catch (e) { toast(friendlyError(e)) } finally { setWork(null) }
@@ -161,13 +161,13 @@ function Editor({ iv, row, reviews, onReload }: { iv: SalesInterview; row: Artic
           </fieldset>
           <aside className="iva-side">
             <section>
-              <h3>{place === 'home' ? '홈페이지 검수' : '인스타그램 검수'} <Badge tone={state.tone}>{state.text}</Badge></h3>
+              <h3>{place === 'home' ? '홈페이지 배포' : '인스타그램 배포'} <Badge tone={state.tone}>{state.text}</Badge></h3>
               {asked && <p className="rv-asked"><b>수정 요청</b> {asked}</p>}
-              {locked && <p className="rv-sub">{review?.status === '승인' ? '승인된 글입니다. 고치려면 검수 화면에서 수정 요청을 해 주세요.' : '게시한 글이라 고칠 수 없습니다.'}</p>}
-              {moved && <p className="rv-sub">검수에 보낸 뒤 고친 내용이 있습니다. 다시 보내야 반영됩니다.</p>}
+              {locked && <p className="rv-sub">{review?.status === '승인' ? '승인된 글입니다. 고치려면 배포 화면에서 수정 요청을 해 주세요.' : '게시한 글이라 고칠 수 없습니다.'}</p>}
+              {moved && <p className="rv-sub">배포로 보낸 뒤 고친 내용이 있습니다. 다시 보내야 반영됩니다.</p>}
               <div className="iva-btns">
-                {!locked && <Button kind="primary" disabled={!!work || saved === '겹침'} onClick={() => void send(place)}><Send size={14} /> {review ? '고친 버전 보내기' : '검수 보내기'}</Button>}
-                {review && <Button kind="outline" onClick={() => navigate(`/review?id=${review.id}`)}>검수 화면 보기</Button>}
+                {!locked && <Button kind="primary" disabled={!!work || saved === '겹침'} onClick={() => void send(place)}><Send size={14} /> {review ? '고친 버전 보내기' : '배포로 보내기'}</Button>}
+                {review && <Button kind="outline" onClick={() => navigate(`/review?id=${review.id}`)}>배포 화면 보기</Button>}
               </div>
             </section>
             {!locked && <section>
@@ -255,7 +255,7 @@ function Photos({ place, files, review, onChange }: { place: Place; files: File[
           <button type="button" className="icon-btn" aria-label={`${i + 1}번째 사진 빼기`} onClick={() => onChange(files.filter((_, n) => n !== i))}><X size={14} /></button>
         </span></li>
       ))}</ol> : old.length ? <ol className="iva-pics">{old.map((f, i) => <li key={f.id}><OldPic file={f} /><span className="iva-picbar"><span>{i + 1}</span></span></li>)}</ol> : null}
-      {files && <p className="rv-sub">고른 사진은 검수에 보낼 때 저장됩니다.</p>}
+      {files && <p className="rv-sub">고른 사진은 배포로 보낼 때 저장됩니다.</p>}
     </section>
   )
 }

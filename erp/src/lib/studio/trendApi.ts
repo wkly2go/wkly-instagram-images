@@ -7,7 +7,7 @@ import type { TrendCards, TrendDoc } from './trendArticle'
 export interface TrendRow {
   id: string; doc: TrendDoc; publish_on: string | null; revision: number
   /** 이 원고로 만든 캐러셀 */ studio_id: string | null
-  home_review_id: string | null; /** 검수에 보낸 그때의 글 */ home_doc: TrendDoc | null; updated_at: string
+  home_review_id: string | null; /** 배포로 보낸 그때의 글 */ home_doc: TrendDoc | null; updated_at: string
 }
 export type TrendHead = Pick<TrendRow, 'id' | 'publish_on' | 'studio_id' | 'home_review_id' | 'updated_at'> & { title: string }
 export interface TrendApi {
