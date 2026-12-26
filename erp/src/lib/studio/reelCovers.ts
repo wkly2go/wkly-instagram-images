@@ -6,7 +6,7 @@ import { SERIES } from './reelSeries.ts'
 import { at, big, BLACK, fitted, han, head, middle, plate, soft, WHITE, YELLOW, type Ctx } from './reelTwo.ts'
 
 export const COVERS: { key: CoverStyle; name: string }[] = [
-  ...SERIES.map(s => ({ key: s.key, name: s.name })), { key: 'item', name: '왓츠 루트' }, { key: 'ask', name: '동그라미와 질문' }, { key: 'number', name: '큰 숫자' }, { key: 'grid', name: '네 칸 고르기' }, { key: 'lens', name: '돋보기' }, { key: 'band', name: '노란 판' },
+  ...SERIES.map(s => ({ key: s.key, name: s.name })), { key: 'item', name: '왓츠 상자 두 칸' }, { key: 'ask', name: '동그라미와 질문' }, { key: 'number', name: '큰 숫자' }, { key: 'grid', name: '네 칸 고르기' }, { key: 'lens', name: '돋보기' }, { key: 'band', name: '노란 판' },
 ]
 export const coverName = (s: CoverStyle | undefined) => COVERS.find(c => c.key === s)?.name ?? '커버'
 type Mark = (left: number, top: number, width: number) => void

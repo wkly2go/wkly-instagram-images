@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { ApiError } from '../api'
 import type { Service } from '../reelPublish'
 import type { SeriesKey, StudioDoc } from './model'
+import type { Meal } from './autoMake'
 import type { Line } from './weekPlan'
 
 export type AutoStatus = '자료 기다림' | '만드는 중' | '확인 대기' | '승인' | '올리는 중' | '올림' | '확인 필요' | '실패' | '쉼'
@@ -11,6 +12,8 @@ export interface AutoSlot {
   studio_id: string | null; job_id: string | null; review_id: string | null
   studio: { series: SeriesKey; doc: StudioDoc; title: string; review_id: string | null } | null
   job: { preview_path: string | null; status: string } | null
+  /** ROUTE: 다녀온 사람이 적은 맛집 */
+  meal: Meal | null
 }
 export interface AutoDesk { make: boolean; publish: boolean; admin: boolean; reviewer: boolean }
 export interface AutoPopup { slug: string; title: string; region: string; start_on: string; end_on: string; ok: boolean | null }
@@ -26,6 +29,8 @@ export interface AutoWeekApi {
   /** 검수에서 승인한 이 콘텐츠를 적힌 시각에 올린다 */
   approveAuto(id: string, review: string, x: { caption: string; title: string; services: Service[] }): Promise<void>
   setAuto(id: string, to: '멈춤' | '쉼' | '다시'): Promise<void>
+  /** ROUTE: 다녀온 맛집을 적으면 다음 차례에 릴스를 만든다 */
+  saveMeal(id: string, meal: Meal): Promise<void>
 }
 
 export function createSupabaseAutoWeekApi(sb: SupabaseClient): AutoWeekApi {
@@ -33,7 +38,7 @@ export function createSupabaseAutoWeekApi(sb: SupabaseClient): AutoWeekApi {
   return {
     async autoDesk() { const r = await sb.rpc('auto_week_desk'); fail(r.error); return r.data as AutoDesk | null },
     async autoSlots(from, to) {
-      const r = await sb.from('auto_slots').select('id,day,hm,line,form,status,title,wait,services,studio_id,job_id,review_id,studio:studio_items(series,doc,title,review_id),job:video_edit_jobs(preview_path,status)').gte('day', from).lte('day', to).order('day').order('hm').order('form').limit(200)
+      const r = await sb.from('auto_slots').select('id,day,hm,line,form,status,title,wait,services,studio_id,job_id,review_id,meal,studio:studio_items(series,doc,title,review_id),job:video_edit_jobs(preview_path,status)').gte('day', from).lte('day', to).order('day').order('hm').order('form').limit(200)
       fail(r.error)
       return (r.data ?? []) as unknown as AutoSlot[]
     },
@@ -53,5 +58,6 @@ export function createSupabaseAutoWeekApi(sb: SupabaseClient): AutoWeekApi {
     },
     async approveAuto(id, review, x) { fail((await sb.rpc('auto_slot_approve', { p_id: id, p_review: review, p_caption: x.caption, p_title: x.title, p_services: x.services })).error) },
     async setAuto(id, to) { fail((await sb.rpc('auto_slot_set', { p_id: id, p_to: to })).error) },
+    async saveMeal(id, meal) { fail((await sb.rpc('auto_meal_save', { p_id: id, p_name: meal.name, p_dish: meal.dish, p_taste: meal.taste, p_ad: meal.ad })).error) },
   }
 }

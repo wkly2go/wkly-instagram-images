@@ -46,8 +46,8 @@ export function publishTo(kind: string, files: { mime: string }[]): Service[] {
 }
 
 interface PlanLike {
-  title?: string; title_caption?: string; place?: string
-  blocks?: { role?: string; label?: string; about?: string; say?: string; card?: { kind: string; open?: string; until?: string; hours?: string; book?: string }; facts?: [string, string][] }[]
+  title?: string; title_caption?: string; place?: string; series?: string
+  blocks?: { role?: string; label?: string; about?: string; say?: string; source?: string; card?: { kind: string; steps?: { label: string }[]; open?: string; until?: string; hours?: string; book?: string }; facts?: [string, string][] }[]
   cover?: { name?: string }; covers?: { style?: string; name?: string }[]
 }
 const day = (d?: string) => (d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? `${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일` : '')
@@ -58,6 +58,9 @@ export function draftPost(plan: PlanLike | null | undefined, title: string): { c
   const brand = of('brand'), close = of('close'), when = blocks.find(b => b.card?.kind === 'when')?.card
   const name = (plan?.covers?.find(c => c.style === 'item')?.name || plan?.cover?.name || title).trim()
   const dates = [day(when?.open), when?.until ? `${day(when.until)}까지` : ''].filter(Boolean).join('부터 ')
+  // ROUTE: 걷는 순서. 음식을 제공받았으면 글의 첫 줄에 밝힌다
+  const walk = plan?.series === 'route' ? blocks.flatMap(b => b.card?.steps?.map(s => s.label) ?? []) : [], paid = walk.length ? blocks.find(b => b.source?.includes('제공받아'))?.source : ''
+  if (walk.length) return { title: `${name} | 팝업 코스`.slice(0, 100), caption: squash([paid, of('open')?.say, walk.map((w, i) => `${i + 1}. ${w}`).join('\n'), close?.say, ['팝업스토어', '더위클리', '팝업추천', '주말나들이'].map(t => `#${t}`).join(' ')].filter(Boolean).join('\n\n')) }
   const items = blocks.filter(b => b.role === 'space' && !b.card && b.label).map(b => b.label)
   const rows = [
     [of('open')?.say, [brand?.label, brand?.about].filter(Boolean).join(', ')].filter(Boolean).join('\n'),

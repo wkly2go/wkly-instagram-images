@@ -1,10 +1,10 @@
-"""시리즈 릴스 (2026-12-26 대표 '전체 확정'): 지시서의 series 가 'curation'(골라서 소개하는 팝업) · 'tips'(가는 법 · 쓰는 법) · 'spot'(사진 찍는 자리)이면 two.py 의 말 · 자막 · 컷 계산은 그대로 두고 모양만 여기 것으로 그린다.
+"""시리즈 릴스 (2026-12-26 대표 '전체 확정'): 지시서의 series 가 'curation'(골라서 소개하는 팝업) · 'route'(한 동네를 걷는 순서와 맛집) · 'tips'(가는 법 · 쓰는 법) · 'spot'(사진 찍는 자리)이면 two.py 의 말 · 자막 · 컷 계산은 그대로 두고 모양만 여기 것으로 그린다.
 없으면 예전 질문 릴스 모양이다. 로고 화면 · 큰 물음표 · 이름표 · 화면 도는 효과가 없다.
   위: 가운데 로고, 흰 · 노란 두 줄 제목(장면마다 다르게) · 아래: 검은 테 흰 자막 · 위아래 끝은 같은 값으로 흐리고 어둡게
   card steps: 지금 말하는 단계 하나를 알약 칸에. from 이 그 장면의 첫 번호
   blocks[].here {x, y, k, frame}: 노란 '여기 서세요' 표시. frame 이면 담을 자리를 노란 점선 네모로
   끝 화면: 마지막 장면을 흐리게 깔고 글 두 줄 · THE WEEKLY · 주소를 모두 가운데로
-  커버 style 'curation' · 'tips' · 'spot': {name 이름, lines [큰 줄, 작은 줄, 작은 줄], tags: tips 는 할 일 셋, spot 은 자리 이름}
+  커버 style 'curation' · 'route' · 'tips' · 'spot': {name 이름, lines [큰 줄, 작은 줄, 작은 줄], tags: route 는 들르는 곳 네다섯(세 번째가 맛집), tips 는 할 일 셋, spot 은 자리 이름}
 같은 그림이 src/lib/studio/reelSeries.ts 에도 있다. 한쪽을 고치면 함께 고칠 것."""
 from functools import lru_cache
 
@@ -15,12 +15,12 @@ from PIL import Image, ImageDraw
 from . import look
 from .look import BLACK, FPS, H, HERE, W, WHITE, paste
 
-SERIES = ('curation', 'tips', 'spot')
+SERIES = ('curation', 'route', 'tips', 'spot')
 END = 60                                   # 끝 화면 2초
 YEL, INK, EDGE = (255, 235, 0), (16, 17, 20), (21, 22, 26)
 LOGO, TITLE, SUB = (445, 350, 190), (446, 561), (540, 1483)      # 로고 왼쪽 · 위 · 폭 / 제목 두 칸의 위 / 자막 마지막 줄의 가운데
 STEP, HERE_AT, SHIFT = 743, (540, 1290), 150                      # 단계 칸의 가운데 높이 / 서는 자리 / 다른 그림을 내리는 만큼
-CLOSE = dict(curation='우리 팝업도 소개하고 싶다면', tips='우리 공간도 소개하고 싶다면', spot='우리 포토존도 소개하고 싶다면')
+CLOSE = dict(curation='우리 팝업도 소개하고 싶다면', route='우리 팝업도 코스에 넣고 싶다면', tips='우리 공간도 소개하고 싶다면', spot='우리 포토존도 소개하고 싶다면')
 ASK, SITE = '기사 문의는 DM으로 보내 주세요', 'thewklyn.com · @theweekly_magazine'
 L = Image.Resampling.LANCZOS
 
@@ -108,7 +108,7 @@ def caption(rows, source, k):
         for i, s in enumerate(rows):
             pen.text((W / 2, 200 + size * .356 - line * (len(rows) - 1 - i)), s, font=face, fill=255, anchor='ms', stroke_width=edge * size / 54)
         if source:
-            pen.text((W / 2, 200 + size * .5 + 40), source, font=look.font('Pretendard-Regular.woff2', 30), fill=255, anchor='mm', stroke_width=edge * .6)
+            pen.text((W / 2, 200 + size * .5 + 44), source, font=bold(38), fill=255, anchor='mm', stroke_width=edge * .75)  # 음식을 제공받았다는 표시가 여기 나오니 또렷하게
     dark, a = np.asarray(dark), np.asarray(pale)[..., None] / 255
     glow = cv2.GaussianBlur(np.roll(dark, 3, 0), (0, 0), 7) * .67
     alpha = glow * (1 - dark / 255) + dark
@@ -254,9 +254,9 @@ I, P, S = ((0, 0, 3, 1), (1, 1, 1, 6), (0, 7, 3, 1)), ((1, 0, 4, 1), (0, 1, 1, 7
 C_, A, N = ((1, 0, 5, 1), (0, 1, 1, 6), (1, 7, 5, 1)), ((1, 0, 4, 1), (0, 1, 1, 7), (5, 1, 1, 7), (1, 4, 4, 1)), ((0, 0, 1, 8), (5, 0, 1, 8), (1, 1, 1, 1.6), (2, 2.6, 1, 1.6), (3, 4.2, 1, 1.6), (4, 5.8, 1, 1.6))
 
 
-@lru_cache(maxsize=3)
+@lru_cache(maxsize=4)
 def word(series):
-    """기울인 노란 CURATION · TIPS · SPOT"""
+    """기울인 노란 CURATION · ROUTE · TIPS · SPOT"""
     from . import cover as C
     letters = dict(zip('ROUTE', C.ROUTE), I=I, P=P, S=S, C=C_, A=A, N=N)
     u, x, put = C.UNIT * 4, 3, []
@@ -295,6 +295,20 @@ def tasks(pen, items):
         pen.ellipse((x + 40, y + 37, x + 192, y + 189), fill=BLACK)
         pen.text((x + 116, y + 113 + 120 * .356), str(i + 1), font=bold(120), fill=WHITE, anchor='ms')
         pen.text((x + 232, y + 114 + face.size * .356), t, font=face, fill=BLACK, anchor='ls')
+
+
+def course(pen, stops):
+    """걷는 순서: 번호를 선으로 잇고 세 번째(맛집)만 노랑"""
+    stops, at = stops[:5], lambda i: 1712 + i * 168
+    pen.rectangle((184, at(0) + 70, 207, at(len(stops) - 1) + 69), fill=BLACK)
+    for i, t in enumerate(stops):
+        face, y = bold(small(bold, t, 92, 760, 56)), at(i)
+        w = round(face.getlength(t)) + 224
+        pen.rounded_rectangle((116, y - 10, 126 + w + 10, y + 150), 80, fill=BLACK)
+        pen.rounded_rectangle((126, y, 126 + w, y + 140), 70, fill=YEL if i == 2 else WHITE)
+        pen.ellipse((142, y + 16, 250, y + 124), fill=BLACK)
+        pen.text((196, y + 70 + 80 * .356), str(i + 1), font=bold(80), fill=WHITE, anchor='ms')
+        pen.text((278, y + 70 + face.size * .356), t, font=face, fill=BLACK, anchor='ls')
 
 
 def standing(im, pen, label, spot):
@@ -339,6 +353,8 @@ def cover(photo, job, ring=None):
     top = C.art().crop((0, 0, C.art().width, 1300))          # What's 와 화살표만
     im.paste(top, (100, 902), top)
     tags = [t for t in job.get('tags') or [] if t]
+    if series == 'route' and tags:
+        course(pen, tags)
     if series == 'tips':
         tasks(pen, tags)
     if series == 'spot':

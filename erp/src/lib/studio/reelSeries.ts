@@ -1,4 +1,4 @@
-// 시리즈 릴스(지시서의 series: CURATION · TIPS · SPOT · 2026-12-26 대표 '전체 확정')의 화면 · 끝 화면 · 커버
+// 시리즈 릴스(지시서의 series: CURATION · ROUTE · TIPS · SPOT · 2026-12-26 대표 '전체 확정')의 화면 · 끝 화면 · 커버
 //  - tools/video-worker/reel/series.py 와 같은 그림 · 같은 자리. 한쪽을 고치면 함께 고칠 것
 //  - 말 · 자막 · 컷의 때는 reelTwo.ts timelineTwo 가 그대로 정함
 import { FPS, H, W, type ItemId, type ReelCard, type ReelCover, type ReelPlan, type ReelSeries, type Spot, type Timing } from './reelEdit.ts'
@@ -6,16 +6,17 @@ import { back, BLACK, HEAD, PLAIN, topOf, WHITE, type Ctx } from './reelTwo.ts'
 
 export const SERIES: { key: ReelSeries; name: string; hint: string; seconds: number }[] = [
   { key: 'curation', name: 'CURATION', hint: '우리가 고른 팝업 한 곳과 볼 것', seconds: 30 },
+  { key: 'route', name: 'ROUTE', hint: '한 동네를 걷는 순서와 맛집 한 곳', seconds: 45 },
   { key: 'tips', name: 'TIPS', hint: '가서 바로 따라 할 세 단계', seconds: 20 },
   { key: 'spot', name: 'SPOT', hint: '이번 주 사진 찍을 자리 한 곳', seconds: 20 },
 ]
-export const isSeries = (s: unknown): s is ReelSeries => s === 'curation' || s === 'tips' || s === 'spot'
+export const isSeries = (s: unknown): s is ReelSeries => s === 'curation' || s === 'route' || s === 'tips' || s === 'spot'
 export const SERIES_END = 60
 export const SLOGO = { x: 445, y: 350, w: 190 }, SSUB = { x: 540, y: 1483 }, SHERE = { x: 540, y: 1290 }
 /** 두 줄 제목의 위와 높이 */
 export const STITLE = [{ y: 446, h: 106 }, { y: 561, h: 106 }] as const
 const STEP = 743, SHIFT = 150, YEL = '#ffeb00', INK = '16,17,20', EDGE = '#15161a', TALL = 101.03 / 320
-const CLOSE: Record<ReelSeries, string> = { curation: '우리 팝업도 소개하고 싶다면', tips: '우리 공간도 소개하고 싶다면', spot: '우리 포토존도 소개하고 싶다면' }
+const CLOSE: Record<ReelSeries, string> = { curation: '우리 팝업도 소개하고 싶다면', route: '우리 팝업도 코스에 넣고 싶다면', tips: '우리 공간도 소개하고 싶다면', spot: '우리 포토존도 소개하고 싶다면' }
 const ASK = '기사 문의는 DM으로 보내 주세요', SITE = 'thewklyn.com · @theweekly_magazine'
 type Mark = (left: number, top: number, width: number) => void
 interface Box { id: ItemId; name: string; x: number; y: number; w: number; h: number }
@@ -135,7 +136,7 @@ export function dressSeries(x: Ctx, plan: ReelPlan, t: Timing, n: number, f: num
       x.fillStyle = WHITE; x.fillText(s, left, low)
     }
     x.font = strong(size); rows.forEach((r, i) => write(r, size, cy - line * (rows.length - 1 - i), 4.5 * size / 54))
-    if (b.source) { x.font = `400 30px ${PLAIN}`; write(b.source, 30, cy + size * 0.5 + 40, 2.7) }
+    if (b.source) { x.font = strong(38); write(b.source, 38, cy + size * 0.5 + 44, 3.4) }
     items.push({ id: 'sub', name: '자막', x: cx - w / 2, y: cy - line * (rows.length - 1) - size * 0.65, w, h: line * (rows.length - 1) + size * 1.3 })
   }
   return items
@@ -167,7 +168,7 @@ export function endSeries(x: Ctx, series: ReelSeries, lockup: CanvasImageSource)
 const LETTER: Record<string, number[][]> = {
   R: [[1, 0, 4, 1], [0, 1, 1, 7], [5, 1, 1, 3], [1, 4, 4, 1], [5, 5, 1, 3]], O: [[1, 0, 4, 1], [0, 1, 1, 6], [5, 1, 1, 6], [1, 7, 4, 1]], U: [[0, 0, 1, 7], [5, 0, 1, 7], [1, 7, 4, 1]],
   T: [[0, 0, 6, 1], [2.5, 1, 1.1, 7]], C: [[1, 0, 5, 1], [0, 1, 1, 6], [1, 7, 5, 1]], A: [[1, 0, 4, 1], [0, 1, 1, 7], [5, 1, 1, 7], [1, 4, 4, 1]], N: [[0, 0, 1, 8], [5, 0, 1, 8], [1, 1, 1, 1.6], [2, 2.6, 1, 1.6], [3, 4.2, 1, 1.6], [4, 5.8, 1, 1.6]],
-  I: [[0, 0, 3, 1], [1, 1, 1, 6], [0, 7, 3, 1]], P: [[1, 0, 4, 1], [0, 1, 1, 7], [5, 1, 1, 3], [1, 4, 4, 1]], S: [[1, 0, 5, 1], [0, 1, 1, 2.4], [1, 3.4, 4, 1], [5, 4.4, 1, 2.6], [0, 7, 5, 1]],
+  E: [[1, 0, 5, 1], [0, 1, 1, 6], [1, 3.4, 4.4, 1], [1, 7, 5, 1]], I: [[0, 0, 3, 1], [1, 1, 1, 6], [0, 7, 3, 1]], P: [[1, 0, 4, 1], [0, 1, 1, 7], [5, 1, 1, 3], [1, 4, 4, 1]], S: [[1, 0, 5, 1], [0, 1, 1, 2.4], [1, 3.4, 4, 1], [5, 4.4, 1, 2.6], [0, 7, 5, 1]],
 }
 /** 기울인 노란 낱말. 바깥 네모의 오른쪽 아래가 (right, bottom) */
 function word(x: Ctx, series: ReelSeries, right: number, bottom: number, unit = 24, edge = 1.4) {
@@ -205,6 +206,19 @@ export function coverSeries(x: Ctx, c: ReelCover, series: ReelSeries, mark: Mark
     x.fillStyle = WHITE; x.font = strong(120); middle(x, String(i + 1), 120, l + 116, top + 113)
     x.fillStyle = BLACK; x.font = strong(n); x.fillText(t, l + 232, top + 114 + n * 0.356)
   })
+  if (series === 'route' && tags.length) {
+    // 걷는 순서: 번호를 선으로 잇고 세 번째(맛집)만 노랑
+    const list = tags.slice(0, 5), at = (i: number) => 1712 + i * 168
+    x.fillStyle = BLACK; x.fillRect(184, at(0) + 70, 24, at(list.length - 1) - at(0))
+    list.forEach((t, i) => {
+      let n = 92
+      while (n > 56 && wide(x, t, strong(n)) > 760) n -= 2
+      const top = at(i), long = wide(x, t, strong(n)) + 224
+      round(x, 116, top - 10, long + 20, 160, 80, BLACK); round(x, 126, top, long, 140, 70, i === 2 ? YEL : WHITE); oval(x, 142, top + 16, 250, top + 124, BLACK)
+      x.fillStyle = WHITE; x.font = strong(80); middle(x, String(i + 1), 80, 196, top + 70)
+      x.fillStyle = BLACK; x.font = strong(n); x.fillText(t, 278, top + 70 + n * 0.356)
+    })
+  }
   if (series === 'spot') {
     const k = (c.here?.k || 1) * 660
     stand(x, (c.here?.x ?? 280) * 2, (c.here?.y ?? 1200) * 2, k)

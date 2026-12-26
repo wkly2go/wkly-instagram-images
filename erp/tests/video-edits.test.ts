@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { jobFolders } from '../tools/video-worker/reel-plan.mjs'
 import { readFileSync } from 'node:fs'
 import { failHelp, folderLabel, folderMismatch, roleLabel, scriptOf, scriptProblem, videoInputProblem, videoMadeLine, workerState } from '../src/lib/videoEdits.ts'
 
@@ -48,7 +49,9 @@ test('작업 처리기 함수는 모두 열쇠를 먼저 확인한다', () => {
 test('작업 처리기: 원본은 읽기만 · 완성본은 편집본 폴더에 새 파일 · 허용 폴더 밖은 거절', () => {
   assert.doesNotMatch(worker, /fs\.(unlink|rm)\((?!tmp|path\.join\(VOICES, )/)
   assert.match(worker, /COPYFILE_EXCL/)
-  assert.match(worker, /rel\.includes\('\.\.'\)/)
+  assert.match(worker, /jobFolders\(job, cfg\.scan_roots\)/)
+  for (const source_folder of ['#W/팝업 아이템/../비밀', '#다른곳/영상']) assert.equal(jobFolders({ source_folder }, ['#W/팝업 아이템']), null)
+  assert.deepEqual(jobFolders({ source_folder: '#W/팝업 아이템/가/영상' }, ['#W/팝업 아이템']), ['#W/팝업 아이템/가/영상'])
   assert.match(worker, /허용된 촬영 폴더가 아닙니다/)
 })
 

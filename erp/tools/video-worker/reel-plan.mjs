@@ -8,7 +8,7 @@
 //  blocks[].top: 그 장면의 위쪽 제목 두 줄 (2026-12-25 대표 '고정하지말고 카피문구를 다양하게'). 없으면 첫 제목(title · place)이 이어진다
 //  bar: 위쪽 제목의 바탕 'light'(흰 · 노란 바탕에 검은 글씨 · 색은 two.py BARS 와 reelTwo.ts LIGHT). 없는 예전 지시서는 검정 바탕 그대로 (2026-12-25 대표 '검정바탕말고 다른 방법을 사용해')
 //  hook: 첫 3초 규칙으로 쓴 지시서 (2026-12-25 · 서버 reel.ts HOOK_SWAPS). 첫 컷이 2.5초이고 첫 답 뒤에 로고가 나오며 큰 물음표가 없다. 없는 지시서는 예전 그대로
-//  series: 'curation' · 'tips' · 'spot' 이면 확정한 시리즈 모양 (2026-12-26 대표 '전체 확정' · reel/series.py). 없는 지시서는 예전 그대로. blocks[].here 노란 '여기 서세요' 자리 · card steps 는 한 단계씩도 되고 from 이 첫 번호
+//  series: 'curation' · 'route' · 'tips' · 'spot' 이면 확정한 시리즈 모양 (2026-12-26 대표 '전체 확정' · reel/series.py). 없는 지시서는 예전 그대로. blocks[].here 노란 '여기 서세요' 자리 · card steps 는 한 단계씩도 되고 from 이 첫 번호
 //  form 'two' 의 덧붙는 칸: blocks[].about 이름 옆 설명 · source 출처 · card 움직이는 그림 / cover.style · more · covers 고를 수 있는 커버들 (reel/hooks.py)
 
 import { readFileSync } from 'node:fs'
@@ -36,6 +36,18 @@ const num = (v, d) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Nu
 export function spread(list, max = LOOK_CLIPS) {
   return list.length <= max ? list : Array.from({ length: max }, (_, i) => list[Math.floor(i * list.length / max)])
 }
+
+/** 한 릴스가 읽는 촬영 폴더. ROUTE 는 걷는 순서대로 여러 곳. 허락된 뿌리 밖이면 null */
+export function jobFolders(job, roots) {
+  const more = job.look?.series === 'route' && Array.isArray(job.look.folders) ? job.look.folders.map(String) : [], list = (more.length ? more : [job.source_folder]).map(f => f.normalize('NFC'))
+  return list.length <= 6 && [...list, job.source_folder.normalize('NFC')].every(r => !r.includes('..') && roots.some(x => r === x || r.startsWith(x + '/'))) ? list : null
+}
+/** 여러 폴더에서 고르게 */
+export const spreadEach = (lists, max = LOOK_CLIPS) => lists.flatMap(l => spread(l, Math.floor(max / lists.length)))
+/** AI 와 화면에 보일 클립 이름. 폴더가 여럿이면 몇 번째로 들르는 어디인지 앞에 붙인다 */
+export const clipTag = (n, folder, name) => `${n}번 ${folder.replace(/\/영상\/?$/, '').split('/').pop().trim().slice(0, 30)} · ${name}`.normalize('NFC')
+/** 음식을 제공받은 릴스는 모든 장면의 자막 아래에 적는다 (공정위 표시: 처음부터 보여야 함) */
+export const PAID = '음식을 제공받아 촬영했습니다'
 
 function cleanShots(raw, clips, used) {
   const out = []
@@ -105,7 +117,7 @@ const spot = v => (v && typeof v === 'object' ? { ...('x' in v ? { x: Math.round
 const drop = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined))
 
 /** 시리즈 릴스의 모양 이름 */
-export const SERIES = ['curation', 'tips', 'spot']
+export const SERIES = ['curation', 'route', 'tips', 'spot']
 const seriesOf = v => (SERIES.includes(v) ? v : undefined)
 /** 노란 '여기 서세요' 자리. AI 는 화면 비율(0..1)로, 편집 화면은 1080×1920 자리로 적는다. 자리를 모르면 넣지 않는다 */
 const cleanHere = v => {
@@ -244,7 +256,7 @@ export function cleanCard(c, series) {
   if (c?.kind === 'why') return { kind: 'why' }
   if (c?.kind === 'turn' && t(c.from, 8) && t(c.to, 8)) return { kind: 'turn', from: t(c.from, 8), to: t(c.to, 8) }
   if (c?.kind === 'steps') {
-    const steps = (Array.isArray(c.steps) ? c.steps : []).slice(0, 3).map(s => drop({ label: t(s?.label, 8), icon: Object.hasOwn(ICONS, s?.icon ?? '') ? s.icon : undefined })).filter(s => s.label)
+    const steps = (Array.isArray(c.steps) ? c.steps : []).slice(0, 3).map(s => drop({ label: t(s?.label, series === 'route' ? 14 : 8), icon: Object.hasOwn(ICONS, s?.icon ?? '') ? s.icon : undefined })).filter(s => s.label)
     // 시리즈 릴스는 장면마다 한 단계씩 보여도 된다
     const from = Math.round(num(c.from, 1))
     return steps.length > (series ? 0 : 1) ? drop({ kind: 'steps', steps, from: series && from > 1 && from < 10 ? from : undefined }) : undefined
@@ -267,7 +279,7 @@ export function cleanCovers(raw, clips, first, title, series) {
   if (series) {
     // 시리즈 커버는 확정한 모양 하나: 이름 · 아래 상자 세 줄 · TIPS 할 일 셋 · SPOT 자리 이름과 서는 자리
     const c = raw?.series ?? {}, list = (v, n, size) => (Array.isArray(v) ? v : []).map(x => brief(x, size)).filter(Boolean).slice(0, n), lines = list(c.lines, 3, 26)
-    const cover = drop({ style: series, name: brief(c.name, 14) || brief(title, 14), lines, tags: list(c.tags, series === 'tips' ? 3 : series === 'spot' ? 1 : 0, 16), photo: photos[0], here: series === 'spot' ? cleanHere(c.here) : undefined })
+    const cover = drop({ style: series, name: brief(c.name, 14) || brief(title, 14), lines, tags: list(c.tags, { route: 5, tips: 3, spot: 1 }[series] ?? 0, series === 'route' ? 12 : 16), photo: photos[0], here: series === 'spot' ? cleanHere(c.here) : undefined })
     return { photos, covers: lines.length ? [cover] : [] }
   }
   const foot = brief(raw?.foot, 30), at = v => photos[num(v?.photo, 0)] ?? photos[0], out = []

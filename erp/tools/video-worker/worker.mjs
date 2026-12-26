@@ -18,7 +18,7 @@ import fs from 'node:fs/promises'
 import { createReadStream, existsSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { MISSING_LIMIT, cleanTwo, faceShots, proxySeconds, readLines, rematch, setPoints, setRings, setSpans, shotViews, spread, tidy, tidyLook, toCover, toRender, voiceKey, wantsPoint } from './reel-plan.mjs'
+import { MISSING_LIMIT, PAID, cleanTwo, clipTag, faceShots, jobFolders, proxySeconds, readLines, rematch, setPoints, setRings, setSpans, shotViews, spread, spreadEach, tidy, tidyLook, toCover, toRender, voiceKey, wantsPoint } from './reel-plan.mjs'
 
 const run = promisify(execFile)
 const HOME = os.homedir()
@@ -108,7 +108,7 @@ async function contactSheet(clip, index, tmp, { from = 0, to = clip.duration, wi
 async function askServer(job, clips, sheets, research, fix) {
   const body = {
     token: TOKEN, job_id: job.id, action: 'plan', form: 'two', hook: true, research, fix,
-    clips: await Promise.all(clips.map(async (c, i) => ({ name: path.basename(c.file), duration: Number(c.duration.toFixed(1)), times: sheets[i].times, image: (await fs.readFile(sheets[i].file)).toString('base64') }))),
+    clips: await Promise.all(clips.map(async (c, i) => ({ name: c.name, duration: Number(c.duration.toFixed(1)), times: sheets[i].times, image: (await fs.readFile(sheets[i].file)).toString('base64') }))),
   }
   return await post(body, '지시서 요청')
 }
@@ -348,30 +348,33 @@ async function processJob(job) {
   log(`편집 시작: ${job.title} (${job.source_folder})`)
   const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'wkly-video-'))
   try {
-    const rel = job.source_folder.normalize('NFC')
-    if (rel.includes('..') || !cfg.scan_roots.some(r => rel === r || rel.startsWith(r + '/'))) throw new Error('허용된 촬영 폴더가 아닙니다.')
-    let folderAbs = path.join(cfg.drive_root, rel)
-    if (!existsSync(folderAbs)) folderAbs = path.join(cfg.drive_root, rel.normalize('NFD'))
-    if (!existsSync(folderAbs)) throw new Error('드라이브에서 이 촬영 폴더를 찾지 못했습니다.')
-    const files = await listVideos(folderAbs)
-    if (!files.length) throw new Error('폴더에 영상 파일이 없습니다.')
+    const rel = job.source_folder.normalize('NFC'), folders = jobFolders(job, cfg.scan_roots), many = folders?.length > 1
+    if (!folders) throw new Error('허용된 촬영 폴더가 아닙니다.')
+    const find = r => { const at = [r, r.normalize('NFD')].map(x => path.join(cfg.drive_root, x)).find(existsSync); if (!at) throw new Error(`드라이브에서 촬영 폴더를 찾지 못했습니다${many ? `: ${r.split('/').slice(-2).join('/')}` : '.'}`); return at }
+    const folderAbs = find(rel), lists = [], names = new Map()
+    for (const [i, r] of folders.entries()) {
+      const files = await listVideos(find(r))
+      if (!files.length) throw new Error(`폴더에 영상 파일이 없습니다${many ? `: ${r.split('/').slice(-2).join('/')}` : '.'}`)
+      for (const f of files) names.set(f, many ? clipTag(i + 1, r, path.basename(f)) : path.basename(f).normalize('NFC'))
+      lists.push(files)
+    }
     // 클립이 많으면 고르게 뽑아 본다
-    const picked = spread(files)
+    const picked = many ? spreadEach(lists) : spread(lists[0])
     await roomFor(picked)
     const clips = [], unread = [], until = Date.now() + FETCH_MS
     for (const file of picked) {
       const why = await download(file, until)
-      if (why) { unread.push(path.basename(file)); log('받지 못한 파일', path.basename(file), why); continue }
-      try { const p = await probe(file); if (p.duration >= 1) clips.push({ file, ...p }) } catch (e) { unread.push(path.basename(file)); log('읽지 못한 파일', path.basename(file), String(e.message).slice(0, 80)) }
+      if (why) { unread.push(names.get(file)); log('받지 못한 파일', path.basename(file), why); continue }
+      try { const p = await probe(file); if (p.duration >= 1) clips.push({ file, name: names.get(file), ...p }) } catch (e) { unread.push(names.get(file)); log('읽지 못한 파일', path.basename(file), String(e.message).slice(0, 80)) }
     }
     if (!clips.length || unread.length > picked.length * MISSING_LIMIT) throw new Error(`촬영 영상 ${picked.length}개 중 ${unread.length || picked.length}개를 드라이브에서 내려받지 못했습니다.`)
     // 멘트를 사람이 확인한 요청이면 그 지시서 그대로 만든다
     const given = job.script ?? job.draft
-    let plan = given ? rematch(given, clips, f => path.basename(f).normalize('NFC')) : null
+    let plan = given ? rematch(given, clips, f => names.get(f)) : null
     if (plan) plan = tidy(plan, clips)
     if (given && !plan) throw new Error('멘트를 확인하는 사이 촬영 폴더의 영상이 바뀌었습니다. 다시 요청해 주세요.')
     if (!plan) {
-      const { research, missed } = await lookUp(job), sheets = []
+      const course = job.look?.series === 'route', { research, missed } = course ? { research: null, missed: '' } : await lookUp(job), sheets = [] // ROUTE 는 여러 곳이라 기사를 찾지 않고 요청에 적힌 것만 쓴다
       let fix = '', ended = ''
       for (const [i, c] of clips.entries()) sheets.push(await contactSheet(c, i, tmp))
       // 멘트 없이 장면만 이은 영상은 완성본으로 남기지 않는다 (2026-12-23). 답을 못 읽은 때만 한 번 더 묻고, 그래도 없으면 실패로 알림
@@ -385,13 +388,14 @@ async function processJob(job) {
         if (n === 2 || (!got.plan && !got.again)) throw new Error(`${why} 멘트 없는 영상을 완성본으로 남기지 않고 멈췄습니다.`)
       }
       plan.look = tidyLook(job.look)
+      if (job.look?.ad) plan.blocks.forEach(b => { b.source = PAID })
       const unseen = [await checkShots(job, plan, clips, tmp), await checkFaces(job, plan, clips, tmp)].filter(Boolean).join(' ')
-      plan.research_note = [missed, ended && `${Number(ended.slice(5, 7))}월 ${Number(ended.slice(8))}일에 끝난 팝업이라 지난 일로 말합니다.`, !ended && !plan.blocks.some(b => b.card?.kind === 'when') && '마지막 날을 확인하지 못해 영상에 날짜가 없습니다. 올리기 전에 확인해 주세요.', unseen].filter(Boolean).join(' ') || undefined
+      plan.research_note = [missed, ended && `${Number(ended.slice(5, 7))}월 ${Number(ended.slice(8))}일에 끝난 팝업이라 지난 일로 말합니다.`, !ended && !course && !plan.blocks.some(b => b.card?.kind === 'when') && '마지막 날을 확인하지 못해 영상에 날짜가 없습니다. 올리기 전에 확인해 주세요.', unseen].filter(Boolean).join(' ') || undefined
       await coverPhotos(job, plan, clips, tmp, true)
     } else if (plan.form === 'two' && job.review) await coverPhotos(job, plan, clips, tmp, false)
     plan.proxy = await makeProxy(job, plan, clips, tmp)
     if (job.review) {
-      await rpc('agent_video_script_save', { p_id: job.id, p_plan: { ...plan, title_caption: plan.title, clips: clips.map(c => path.basename(c.file).normalize('NFC')), unread } })
+      await rpc('agent_video_script_save', { p_id: job.id, p_plan: { ...plan, title_caption: plan.title, clips: clips.map(c => c.name), unread } })
       log('멘트 확인을 기다림:', job.title)
       return
     }
@@ -417,7 +421,7 @@ async function processJob(job) {
     plan.blocks.forEach((b, i) => { b.heard = heard[i] ? { say: b.say, take: b.take ?? 0, at: made.spots[i], ...made.heard[i] } : undefined })
     plan.voice_track = made.voice ? await uploadPreview(job.id, voice, 'voice').catch(e => { log('멘트 소리 올리기 실패:', e.message); return null }) : null
     // 화면에 보여 줄 것: 무엇을 썼고 무엇을 못 썼는지
-    Object.assign(plan, { title_caption: plan.title, clips: clips.map(c => path.basename(c.file).normalize('NFC')), segments: made.segments, clips_used: made.clips, voice: made.voice, voice_note: [note, missed, cut, long, plan.research_note, cover ? '' : '커버를 그리지 못했습니다.'].filter(Boolean).join(' '), unread })
+    Object.assign(plan, { title_caption: plan.title, clips: clips.map(c => c.name), segments: made.segments, clips_used: made.clips, voice: made.voice, voice_note: [note, missed, cut, long, plan.research_note, cover ? '' : '커버를 그리지 못했습니다.'].filter(Boolean).join(' '), unread })
     const outDir = path.join(folderAbs, OUT_DIR)
     await fs.mkdir(outDir, { recursive: true })
     const stamp = new Date(Date.now() + 9 * 3600e3).toISOString().slice(2, 16).replace(/[-:]/g, '').replace('T', '-')
