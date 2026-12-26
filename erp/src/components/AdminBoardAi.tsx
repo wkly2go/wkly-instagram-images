@@ -35,7 +35,7 @@ export function AdminBoardAi() {
     catch (e) { toast(e instanceof Error ? e.message : '만들지 못했습니다.') } finally { setBusy(false) }
   }
   const revoke = async (k: BoardAiKey) => {
-    if (!window.confirm(`'${k.name}' 연결을 거둘까요? 그 AI 앱은 바로 화이트보드에 접근하지 못합니다.`)) return
+    if (!window.confirm(`'${k.name}' 연결을 거둘까요? 그 AI 앱은 바로 위클리 보드에 접근하지 못합니다.`)) return
     try { await api.revokeBoardAiKey(k.id); toast('연결을 거뒀습니다.'); bump() } catch (e) { toast(e instanceof Error ? e.message : '거두지 못했습니다.') }
   }
   const close = () => { setOpen(false); setMade(null); setName(''); setWrite(true); setScoped(false); setPicked([]); setFind('') }
@@ -47,10 +47,10 @@ export function AdminBoardAi() {
   const shown = projects.data.filter(p => !q || `${p.code ?? ''} ${p.name}`.toLowerCase().includes(q)).slice(0, 60)
 
   return (
-    <section className="section" id="board-ai" aria-label="AI 화이트보드 연결">
-      <SectionHead title="AI 화이트보드 연결" right={<button type="button" className="btn btn-outline btn-sm" title="AI 앱 연결 주소 만들기" onClick={() => setOpen(true)}><Plus size={13} /> 연결 만들기</button>} />
+    <section className="section" id="board-ai" aria-label="AI 위클리 보드 연결">
+      <SectionHead title="AI 위클리 보드 연결" right={<button type="button" className="btn btn-outline btn-sm" title="AI 앱 연결 주소 만들기" onClick={() => setOpen(true)}><Plus size={13} /> 연결 만들기</button>} />
       <p className="t-cap" style={{ margin: '0 0 8px' }}>
-        Claude · ChatGPT 같은 AI 앱이 인트라넷 화이트보드를 읽고, 도형 · 글 · 페이지를 직접 넣고 고칩니다. 연결마다 주소가 하나이고, 거두면 바로 끊깁니다.
+        Claude · ChatGPT 같은 AI 앱이 인트라넷 위클리 보드를 읽고, 도형 · 글 · 페이지를 직접 넣고 고칩니다. 연결마다 주소가 하나이고, 거두면 바로 끊깁니다.
         AI 는 보드를 그림으로도 볼 수 있고(보드를 열어 둔 화면이 그려 줌), 고치기 전 그림은 시간대마다 사본으로 남아 아래에서 되돌릴 수 있습니다(최근 8시간대).
       </p>
       <table className="table pay-grid admin-keys">
@@ -89,7 +89,7 @@ export function AdminBoardAi() {
         </div>
       )}
       {open && (
-        <Modal title={made ? '연결 주소 — 지금 한 번만 보입니다' : 'AI 화이트보드 연결 만들기'} onClose={close}
+        <Modal title={made ? '연결 주소 — 지금 한 번만 보입니다' : 'AI 위클리 보드 연결 만들기'} onClose={close}
           actions={made
             ? <button type="button" className="btn btn-blue" onClick={close}>복사했습니다 · 닫기</button>
             : <button type="button" className="btn btn-blue" disabled={busy || !name.trim() || (scoped && !picked.length)} onClick={() => void create()}>{busy ? '만드는 중' : '주소 만들기'}</button>}>

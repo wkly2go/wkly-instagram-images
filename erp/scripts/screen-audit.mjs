@@ -148,7 +148,8 @@ function auditPage({ touch }) {
     const v = c.map(x => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4 })
     return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]
   }
-  const rgba = str => { const m = str.match(/[\d.]+/g); if (!m) return null; return [+m[0], +m[1], +m[2], m[3] === undefined ? 1 : +m[3]] }
+  // color-mix 로 만든 색은 'color(srgb 0.87 …)' 처럼 0~1 로 나옴
+  const rgba = str => { const m = str.match(/[\d.]+/g); if (!m) return null; const k = str.startsWith('color(srgb') ? 255 : 1; return [+m[0] * k, +m[1] * k, +m[2] * k, m[3] === undefined ? 1 : +m[3]] }
   const bgOf = el => {
     for (let e = el; e; e = e.parentElement) {
       const s = css(e)

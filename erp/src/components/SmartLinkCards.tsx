@@ -53,7 +53,7 @@ const KIND: Record<SmartKind, { label: string; icon: typeof FolderOpen }> = {
   project: { label: '프로젝트', icon: FolderOpen },
   task: { label: '할 일', icon: CheckSquare },
   approval: { label: '결재', icon: Stamp },
-  board: { label: '화이트보드', icon: PenLine },
+  board: { label: '위클리 보드', icon: PenLine },
   client: { label: '거래처', icon: Building2 },
 }
 

@@ -88,7 +88,9 @@ test('seed rows: unique keys, known areas and devices, short steps', () => {
   const keys = rows.map(r => r[1])
   assert.equal(new Set(keys).size, keys.length)
   for (const r of rows) {
-    assert.ok((CHECK_AREAS as readonly string[]).includes(r[2]), `${r[1]} area ${r[2]}`)
+    // 2026-12-26 화이트보드 → 위클리 보드 (20261226120000 이 운영 줄을 바꿈)
+    const area = r[2].replace('화이트보드', '위클리 보드')
+    assert.ok((CHECK_AREAS as readonly string[]).includes(area), `${r[1]} area ${area}`)
     assert.ok((CHECK_DEVICES as readonly string[]).includes(r[3]), `${r[1]} device ${r[3]}`)
     assert.ok(['누구나', '대표', '두 사람'].includes(r[4]), `${r[1]} who ${r[4]}`)
     const steps = r[6].split('\\n')

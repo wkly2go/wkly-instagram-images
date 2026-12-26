@@ -22,10 +22,10 @@ export function ProjectBoards({ project }: { project: Project }) {
   const [common, setCommon] = useState(false)
   return (
     <>
-      <BoardsSection projectId={project.id} title="화이트보드" newTitle={`${project.name} 보드`} />
+      <BoardsSection projectId={project.id} title="위클리 보드" newTitle={`${project.name} 보드`} />
       <div className="pboards-common">
-        <button type="button" className="link-btn" onClick={() => setCommon(c => !c)} aria-expanded={common}>{common ? '▾' : '▸'} 공통 화이트보드 (모든 프로젝트에서 함께 씀)</button>
-        {common && <BoardsSection projectId={null} title="공통 화이트보드" newTitle="공통 보드" compact />}
+        <button type="button" className="link-btn" onClick={() => setCommon(c => !c)} aria-expanded={common}>{common ? '▾' : '▸'} 공통 위클리 보드 (모든 프로젝트에서 함께 씀)</button>
+        {common && <BoardsSection projectId={null} title="공통 위클리 보드" newTitle="공통 보드" compact />}
       </div>
     </>
   )
@@ -64,7 +64,7 @@ export function BoardsSection({ projectId, title, newTitle, compact = false }: {
             {picking && <TemplatePick onPick={(id, t) => void create(id, t)} onClose={() => setPicking(false)} />}
           </span>
         } />
-      {!loading && data.length === 0 && <p className="pboards-note">{projectId ? '아이디어 · 동선 · 도면 위 메모를 팀원과 함께 그리는 판입니다. 사진을 붙이고 화살표 · 메모를 남기면 자동으로 저장됩니다.' : '어느 프로젝트에도 묶이지 않은 회사 공통 보드입니다. 모든 프로젝트 화면 · 화이트보드 메뉴에서 함께 열어 씁니다.'}</p>}
+      {!loading && data.length === 0 && <p className="pboards-note">{projectId ? '아이디어 · 동선 · 도면 위 메모를 팀원과 함께 그리는 판입니다. 사진을 붙이고 화살표 · 메모를 남기면 자동으로 저장됩니다.' : '어느 프로젝트에도 묶이지 않은 회사 공통 보드입니다. 모든 프로젝트 화면 · 위클리 보드 메뉴에서 함께 열어 씁니다.'}</p>}
       {/* 보드를 열면 목록은 치움 — 닫으면 다시 보임 (2026-11-29 대표 지시) */}
       {data.length > 0 && !openId && (
         <ul className="pboards-list">
@@ -88,7 +88,7 @@ export function BoardsSection({ projectId, title, newTitle, compact = false }: {
         </ul>
       )}
       {openId && (
-        <ErrorBoundary area="화이트보드">
+        <ErrorBoundary area="위클리 보드">
           <Suspense fallback={<p className="pboards-note">보드를 여는 중입니다.</p>}>
             <BoardEditor key={openId} id={openId} embedded onClose={close} />
           </Suspense>
@@ -126,7 +126,7 @@ function CopyDialog({ target, fromProject, onClose }: { target: Target; fromProj
     try {
       await api.copyBoard(target.board.id, { projectId: to || null, title: name, template: target.mode === 'template' })
       bump()
-      const where = target.mode === 'template' ? '템플릿' : to ? projects.data.find(p => p.id === to)?.name ?? '프로젝트' : '공통 화이트보드'
+      const where = target.mode === 'template' ? '템플릿' : to ? projects.data.find(p => p.id === to)?.name ?? '프로젝트' : '공통 위클리 보드'
       toast(`'${name}' 을(를) ${where}${target.mode === 'template' ? '으로 저장했습니다.' : '에 복사했습니다.'}`)
       onClose()
     } catch (e) { toast(e instanceof Error ? e.message : '복사하지 못했습니다.') } finally { setBusy(false) }
@@ -140,7 +140,7 @@ function CopyDialog({ target, fromProject, onClose }: { target: Target; fromProj
         {target.mode === 'copy' && (
           <label className="vf-field wide"><span>어디로</span>
             <select className="input" value={to} onChange={e => setTo(e.target.value)}>
-              <option value="">공통 화이트보드 (프로젝트 없음)</option>
+              <option value="">공통 위클리 보드 (프로젝트 없음)</option>
               <ProjectOptions projects={projects.data} />
             </select>
           </label>

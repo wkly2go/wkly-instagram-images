@@ -339,4 +339,4 @@ html[data-board-full] .app-page .topbar { display: none !important; }
 /* 머리 줄 한 줄 유지 — 사이를 좁히고 보드 이름 칸을 줄임 (1100px 에서 지도 · 넓게 · 닫기가 둘째 줄로 내려가던 것) */
 .board-bar { column-gap: 6px; }
 .board-bar .board-title { flex: 1 1 140px; min-width: 110px; }
-:is(#_, .board-bar) .board-make select { width: 70px; min-width: 0; flex: 0 0 auto; padding-left: 8px; padding-right: 20px; }
+:is(#_, .board-bar) .board-make select { width: auto; min-width: max-content; flex: 0 0 auto; padding-left: 8px; padding-right: 20px; }

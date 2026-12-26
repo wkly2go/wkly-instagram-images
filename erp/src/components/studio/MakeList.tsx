@@ -53,7 +53,7 @@ export function MakeList({ reviews }: { reviews: Review[] }) {
         {!groups.length ? <Empty>{loading ? '불러오는 중' : '적어 둔 기획이 없습니다.'}</Empty> : <table>
           <thead><tr><th>콘텐츠</th>{roomy && <th className="ml-k">종류</th>}<th className="ml-s">상태</th><th className="ml-d">올릴 날</th></tr></thead>
           {groups.map(g => <tbody key={g.key}>
-            <tr className="ml-g"><th colSpan={cols} scope="rowgroup">{g.label} {g.rows.length}</th></tr>
+            <tr className="ml-g"><th colSpan={cols} scope="rowgroup"><b>{g.label}</b> <span>{g.rows.length}</span></th></tr>
             {g.rows.map(r => edit?.id && r.plan?.id === edit.id
               ? <tr key={r.key}><td colSpan={cols}><PlanForm key={edit.id} id={edit.id} start={edit.draft} close={close} /></td></tr>
               : <Row key={r.key} r={r} roomy={roomy} onEdit={p => setEdit({ id: p.id, draft: cleanPlan(p) })} />)}

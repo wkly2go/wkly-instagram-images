@@ -4,6 +4,7 @@
 //  - 사진은 비공개 보관함 project-boards · 같은 보드를 연 사람끼리 '저장함' · 접속 표시 (방송 주제 board:<id>)
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ApiError } from './api'
+import { createDemoNoteApi, createSupabaseNoteApi, type NoteApi } from './noteApi'
 import { boardTitle, readScene, readWithFallback, stalePreviews, withCount, type BoardScene } from './board'
 import { openCursorRoom, type CursorRoom, type CursorRoomOn } from './boardCursors'
 
@@ -31,7 +32,7 @@ type BoardSaveResult = { ok: true; version: number } | { ok: false; version: num
 export interface BoardPeer { id: string; name: string }
 export interface BoardLive { saved(version: number): void; close(): void }
 
-export interface BoardApi {
+export interface BoardApi extends NoteApi {
   /** 프로젝트 보드 · projectId 가 null 이면 공통 보드 (템플릿 제외) */
   listBoards(projectId: string | null): Promise<ProjectBoard[]>
   /** 템플릿 목록 */
@@ -65,7 +66,7 @@ export interface BoardApi {
 
 const fail = (e: { message: string; code?: string } | null) => {
   if (!e) return
-  if (['PGRST202', 'PGRST205', '42P01'].includes(e.code ?? '')) throw new ApiError('화이트보드 서버를 준비 중입니다. 잠시 뒤 다시 열어 주세요.')
+  if (['PGRST202', 'PGRST205', '42P01'].includes(e.code ?? '')) throw new ApiError('위클리 보드 서버를 준비 중입니다. 잠시 뒤 다시 열어 주세요.')
   if (e.code === '42501') throw new ApiError('이 보드를 고칠 권한이 없습니다.')
   throw new ApiError(e.message)
 }
@@ -84,6 +85,7 @@ async function listWithCount(run: (cols: string) => PromiseLike<ListResult>): Pr
 
 export function createSupabaseBoardApi(sb: SupabaseClient): BoardApi {
   return {
+    ...createSupabaseNoteApi(sb),
     async listBoards(projectId) {
       return listWithCount(cols => {
         const q = sb.from('project_boards').select(cols).eq('is_template', false)
@@ -205,8 +207,9 @@ export function createSupabaseBoardApi(sb: SupabaseClient): BoardApi {
 export function createDemoBoardApi(): BoardApi {
   // 화면 확인용: 개발 서버에서 VITE_BOARD_HARNESS=1 일 때만 메모리에 보드를 둠 (배포 묶음에는 늘 꺼짐)
   if (import.meta.env?.DEV && import.meta.env?.VITE_BOARD_HARNESS === '1') return memoryBoardApi()
-  const none = async (): Promise<never> => { throw new ApiError('화이트보드는 운영 계정에서만 쓸 수 있습니다.') }
+  const none = async (): Promise<never> => { throw new ApiError('위클리 보드는 운영 계정에서만 쓸 수 있습니다.') }
   return {
+    ...createDemoNoteApi(false),
     async listBoards() { return [] },
     async listBoardTemplates() { return [] },
     async listAllBoards() { return [] },
@@ -226,6 +229,7 @@ function memoryBoardApi(): BoardApi {
   const remote = (globalThis as { __WKLY_BOARD_REMOTE?: { get(id: string): Promise<{ scene: unknown; version: number } | null>; version(id: string): Promise<number | null>; save(id: string, scene: BoardScene, version: number): Promise<{ ok: boolean; version: number; scene?: unknown }> } }).__WKLY_BOARD_REMOTE
   ;(globalThis as { __WKLY_BOARD_OUTSIDE_SAVE?: (id: string, scene: BoardScene) => void }).__WKLY_BOARD_OUTSIDE_SAVE = (id, scene) => { const b = boards.get(id); if (b) { b.scene = scene; b.board = { ...b.board, version: b.board.version + 1 } } }
   return {
+    ...createDemoNoteApi(true),
     async listBoards(projectId) { return [...boards.values()].filter(b => !b.board.is_template && b.board.project_id === projectId).map(b => ({ ...b.board, count: b.scene.elements.length })) },
     async listBoardTemplates() { return [...boards.values()].filter(b => b.board.is_template).map(b => ({ ...b.board, count: b.scene.elements.length })) },
     async listAllBoards() { return [...boards.values()].map(b => ({ ...b.board, count: b.scene.elements.length })) },

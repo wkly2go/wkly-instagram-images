@@ -43,12 +43,17 @@ const kindOf = (r: Review): PlanKind => (isAdCreative(r) ? '광고 소재' : r.k
 const VIDEO_TONE: Partial<Record<VideoEditJob['status'], MakeRow['tone']>> = { 대기: 'outline', '편집 중': 'outline', '멘트 확인': 'yellow', 실패: 'red' }
 const REVIEW_TONE: Partial<Record<Review['status'], MakeRow['tone']>> = { '검수 대기': 'yellow', '수정 요청': 'red', 승인: 'green' }
 
+const squash = (s: string) => s.replace(/\s+/g, '').toLowerCase(), DAY = 86400000
+/** 기획한 날 앞뒤 사흘 안에 같은 종류 · 같은 이름으로 이미 올라간 것. 올린 뒤에도 '기획'으로 남아 있지 않게 목록에서 뺌 (2026-12-26) */
+export const planPosted = (p: Pick<ContentPlan, 'title' | 'kind' | 'due_on'>, reviews: Review[]) => !!p.due_on && squash(p.title).length > 3 && reviews.some(r =>
+  r.status === '게시함' && !!r.posted_at && kindOf(r) === p.kind && squash(r.title).startsWith(squash(p.title)) && Math.abs(Date.parse(r.posted_at) - Date.parse(p.due_on + 'T12:00:00+09:00')) <= 3 * DAY)
+
 export function makeRows(x: { plans: ContentPlan[]; videos: VideoEditJob[]; interviews: SalesInterview[]; drafts: StudioDraft[]; trends?: TrendDraft[]; popups?: PopupDraft[]; reviews: Review[] }): MakeRow[] {
   const none = { due_on: null, due_time: null, due_sure: false, note: '', plan: null }
   // 원고가 검수에 가기 전에는 원고 한 줄만. 이어진 캐러셀을 따로 보이면 같은 글이 두 줄이 됨
   const trends = (x.trends ?? []).filter(t => !x.reviews.some(r => r.id === t.home_review_id && r.status !== '내림')), carried = new Set(trends.map(t => t.studio_id))
   const rows: MakeRow[] = [
-    ...x.plans.filter(p => p.state !== '완료').map((p): MakeRow => ({ key: `plan:${p.id}`, title: p.title, kind: p.kind, state: p.state, tone: p.state === '확인 대기' ? 'yellow' : p.state === '보류' ? 'gray' : 'outline', due_on: p.due_on, due_time: p.due_time, due_sure: p.due_sure, note: p.note, link: p.link, plan: p })),
+    ...x.plans.filter(p => p.state !== '완료' && !planPosted(p, x.reviews)).map((p): MakeRow => ({ key: `plan:${p.id}`, title: p.title, kind: p.kind, state: p.state, tone: p.state === '확인 대기' ? 'yellow' : p.state === '보류' ? 'gray' : 'outline', due_on: p.due_on, due_time: p.due_time, due_sure: p.due_sure, note: p.note, link: p.link, plan: p })),
     ...x.videos.flatMap((v): MakeRow[] => (VIDEO_TONE[v.status] ? [{ ...none, key: `video:${v.id}`, title: v.title, kind: '릴스', state: v.status, tone: VIDEO_TONE[v.status]!, link: '/review?m=video' }] : [])),
     ...x.interviews.filter(i => i.stage === '자료 수령' || i.stage === '제작').map((i): MakeRow => ({ ...none, key: `interview:${i.id}`, title: i.brand, kind: '인터뷰', state: i.stage, tone: 'outline', due_on: i.upload_on, due_sure: !!i.upload_on, link: `/review?m=interview&iv=${i.id}` })),
     ...trends.map((t): MakeRow => ({ ...none, key: `trend:${t.id}`, title: t.title || '제목 없는 트렌드 나우', kind: '홈페이지 글', state: '작성 중', tone: 'outline', due_on: t.publish_on, due_sure: !!t.publish_on, note: t.studio_id ? '캐러셀과 함께' : '', link: `/review?m=trend&trend=${t.id}` })),

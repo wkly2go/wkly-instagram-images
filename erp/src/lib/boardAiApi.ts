@@ -40,7 +40,7 @@ export function createSupabaseBoardAiApi(sb: SupabaseClient): BoardAiApi {
 }
 /** 체험 모드: 자료 없음 */
 export function createDemoBoardAiApi(): BoardAiApi {
-  const none = async (): Promise<never> => { throw new ApiError('AI 화이트보드 연결은 운영 계정에서만 만들 수 있습니다.') }
+  const none = async (): Promise<never> => { throw new ApiError('AI 위클리 보드 연결은 운영 계정에서만 만들 수 있습니다.') }
   const sample = async () => (import.meta.env?.DEV && import.meta.env?.VITE_ADMIN_HARNESS === '1' ? await import('../dev/boardAiHarness') : null)
   return {
     async boardAiKeys() { return (await sample())?.KEYS ?? [] },

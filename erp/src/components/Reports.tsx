@@ -3,6 +3,7 @@ import { useAction, useApp, useAsync } from '../lib/app'
 import { todayKey } from '../lib/date'
 import { defaultTemplate, fillReport } from '../lib/reports'
 import { CLIENT_CATEGORIES, type Client, type Draft, type ReportTemplate, type ResearchItem } from '../lib/types'
+import { sentences, splitLabel } from '../lib/summaryLines'
 import { SearchPick } from './LogForm'
 import { Badge, Button, Empty, Field, Linkify, Modal } from './ui'
 import { ask } from './Ask'
@@ -29,7 +30,7 @@ export function ReportBody({ body, showTitle = false }: { body: string; showTitl
           {kv.map(([k, v], i) => (
             <Fragment key={i}>
               <dt>{k}</dt>
-              <dd>{inline(v)}</dd>
+              <dd>{lines(v)}</dd>
             </Fragment>
           ))}
         </dl>,
@@ -40,7 +41,7 @@ export function ReportBody({ body, showTitle = false }: { body: string; showTitl
       out.push(
         <ul key={`ul${out.length}`} className="report-list">
           {list.map((t, i) => (
-            <li key={i}>{inline(t)}</li>
+            <li key={i}>{lines(t)}</li>
           ))}
         </ul>,
       )
@@ -52,7 +53,7 @@ export function ReportBody({ body, showTitle = false }: { body: string; showTitl
           {ol.map((t, i) => (
             <li key={i}>
               <span className="report-step-n">{i + 1}</span>
-              <span>{inline(t)}</span>
+              <span>{lines(t)}</span>
             </li>
           ))}
         </ol>,
@@ -115,13 +116,22 @@ export function ReportBody({ body, showTitle = false }: { body: string; showTitl
       flush()
       out.push(
         <p key={out.length} className="report-p">
-          {inline(line)}
+          {lines(line)}
         </p>,
       )
     }
   }
   flush()
   return <div className="col gap-8 report">{out}</div>
+}
+
+/** 긴 글은 문장마다 줄을 나누고, '이름: 내용' 의 이름은 굵게 (2026-12-26 대표 '가독성 떨어지개 보고하지마') */
+const lines = (text: string): ReactNode => {
+  const parts = text.length > 90 ? sentences(text) : [text]
+  return parts.map((t, i) => {
+    const l = splitLabel(t)
+    return <span key={i} className="report-line">{l.label ? <><b>{l.label}:</b> {inline(l.text)}</> : inline(t)}</span>
+  })
 }
 
 /** **굵게** 를 강조로, 나머지는 링크까지 */

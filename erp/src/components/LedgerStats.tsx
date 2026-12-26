@@ -13,9 +13,9 @@ import { shortMan } from './charts'
 import { monthEnd } from './LedgerViews'
 import { Empty } from './ui'
 
-// 범주 색: 검증된 8색 순서 (파랑 · 주황 · 청록 · 노랑 · 자홍 · 초록 · 보라) + 기타 회색
-const SLOTS = ['#1f4dff', '#141414', '#4a4a4a', '#767676', '#9c9c9c', '#bdbdbd', '#d6d6d4']
-const OTHER = '#e4e4e2'
+// 범주 색 (2026-12-26 대표 '그래프 색으로 표시해') — 이름표가 늘 함께 보임 · 기타는 회색
+const SLOTS = ['#1f55d8', '#e0559a', '#12925a', '#c77a12', '#7b5bd1', '#2f9fb3', '#a4532b']
+const OTHER = '#a9b0bb'
 const OPEN_KEY = 'wkly-ledger-opening'
 
 // 회계장부는 연도별: 기간은 고른 해 안에서만 (2026-11-06)

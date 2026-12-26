@@ -56,7 +56,7 @@ export const TABS: { key: TabKey; label: string; path: string; admin?: boolean; 
   { key: 'projects', label: '프로젝트', path: '/projects' },
   { key: 'drive', label: '드라이브', path: '/drive' },
   // 공통 화이트보드 (2026-11-27 대표 '모든 프로젝트에서 공통으로') — 공통 보드 · 템플릿 · 모든 프로젝트 보드
-  { key: 'boards', label: '화이트보드', path: '/boards', keywords: ['화이트보드', '보드', '템플릿', '피그마', '피그잼'] },
+  { key: 'boards', label: '위클리 보드', path: '/boards', keywords: ['위클리 보드', '화이트보드', '보드', '템플릿', '피그마', '피그잼'] },
   { key: 'company', label: '회사 자료실', path: '/company', keywords: ['회사 자료', '양식', '서식', '사업자등록증', '통장 사본', '회사 소개서', '사업계획서', '구독', '프로그램 구독', '결제일'] },
   { key: 'team', label: '업무·근태', path: '/team' },
   // 현장 실측: 사진 위 치수 · 도면 배치 · 체크리스트 (2026-11-04)
