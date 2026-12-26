@@ -5,8 +5,8 @@ import host from '../../office/host.json' with { type: 'json' }
 
 export type OfficeKind = 'cell' | 'word' | 'slide' | 'hwp'
 const EXT: Record<string, OfficeKind> = {
-  xlsx: 'cell', xls: 'cell', xlsm: 'cell', ods: 'cell', docx: 'word', doc: 'word', docm: 'word', odt: 'word', rtf: 'word',
-  pptx: 'slide', ppt: 'slide', pptm: 'slide', ppsx: 'slide', odp: 'slide', hwp: 'hwp', hwpx: 'hwp',
+  xlsx: 'cell', xls: 'cell', xlsm: 'cell', xltx: 'cell', xltm: 'cell', csv: 'cell', tsv: 'cell', ods: 'cell', docx: 'word', doc: 'word', docm: 'word', dotx: 'word', dotm: 'word', odt: 'word', rtf: 'word',
+  pptx: 'slide', ppt: 'slide', pptm: 'slide', ppsx: 'slide', ppsm: 'slide', potx: 'slide', potm: 'slide', odp: 'slide', hwp: 'hwp', hwpx: 'hwp',
 }
 const extOf = (name: string) => /\.([a-z0-9]{2,5})$/i.exec(name.trim())?.[1].toLowerCase() ?? ''
 export function officeKind(name: string, mime?: string | null): OfficeKind | null {
@@ -15,7 +15,7 @@ export function officeKind(name: string, mime?: string | null): OfficeKind | nul
   const k = EXT[extOf(name)]
   if (k) return k
   if (/hwp/.test(m)) return 'hwp'
-  if (/spreadsheetml|ms-excel/.test(m)) return extOf(name) === 'csv' ? null : 'cell'
+  if (/spreadsheetml|ms-excel|^text\/csv/.test(m)) return 'cell'
   if (/wordprocessingml|msword/.test(m)) return 'word'
   if (/presentationml|ms-powerpoint/.test(m)) return 'slide'
   return null
