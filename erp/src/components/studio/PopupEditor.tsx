@@ -147,6 +147,7 @@ function PermitBox({ id, doc, value, onChange }: { id: string; doc: PopupDoc; va
       <Button kind="outline" size="sm" onClick={() => void copyText(`${mail.subject}\n\n${mail.body}`).then(ok => toast(ok ? '메일 글을 복사했습니다.' : '복사하지 못했습니다. 다시 눌러 주세요.'))}><Copy size={13} /> 메일 글 복사</Button>
     </div>
     <p className="rv-sub">메일은 직접 보냅니다. 평일 10시에 보내고, 보낸 뒤 상태를 &apos;요청함&apos;으로 바꿔 주세요.</p>
+    <p className="rv-sub">&apos;허락&apos;으로 바꾸면 한 주 자동 생성의 팝업 이미지 허락에도 함께 적힙니다.</p>
   </section>
 }
 
