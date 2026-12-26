@@ -114,6 +114,9 @@ function NumbersWorkspace({ tab, range, platform, company, period, setRange, set
     const [rows, campaigns, last] = await Promise.all([api.listAdDaily(previousFrom, to), api.listAdCampaigns(), api.lastAdDailyDate().catch(() => null)])
     return { rows, campaigns, last, requestKey }
   }, [requestKey, version], { rows: [] as AdDaily[], campaigns: [] as AdCampaign[], last: null as string | null, requestKey: '' })
+  // 회사마다 가장 최근 일일 보고 하나씩 (2026-12-26)
+  const reports = useAsync(() => tab === 'summary' ? api.listAdReports() : Promise.resolve([] as AdReport[]), [tab === 'summary', version], [] as AdReport[])
+  const shown = company ? [company] : AD_COMPANIES
   const mine = (x: { campaign: string }) => !company || adCompany(x.campaign) === company
   const data = { ...all, rows: all.rows.filter(mine), campaigns: all.campaigns.filter(mine) }
   const current = data.requestKey === requestKey
@@ -136,19 +139,21 @@ function NumbersWorkspace({ tab, range, platform, company, period, setRange, set
       {fresh.state === 'stale' && <div className="ads-inline-status ads-stale" role="status"><TriangleAlert size={15} /><span className="grow">마지막 광고 기록은 <strong>{shortDate(fresh.last)}</strong>입니다. 그 뒤 {fresh.gapDays}일 동안 받은 수치가 없습니다. 자동 운영에서 매체 연결을 확인하거나, 광고 운영팀에서 매체 수치 파일을 올려 주세요.</span><button type="button" className="link-btn" onClick={() => goTab('autopilot')}>자동 운영 연결 확인</button><button type="button" className="link-btn" onClick={() => goTab('team')}>수치 파일 올리기</button></div>}
       {rows.length === 0 ? <>
         <div className="ads-empty"><BarChart3 size={30} /><h2>{days.length ? '선택한 기간에 광고 기록이 없습니다' : '이번 달의 일별 집계가 아직 없습니다'}</h2><p>{days.length ? '광고비와 성과를 확인할 기록이 없습니다. 기간 또는 매체를 바꿔 확인해 주세요.' : '최근 7일을 선택하면 지난달 말의 기록을 확인할 수 있습니다.'}</p><div className="ads-empty-actions">{range !== 30 && <button type="button" className="btn" onClick={() => setRange(days.length ? 30 : 7)}>{days.length ? '최근 30일 보기' : '최근 7일 보기'}</button>}{platform && <button type="button" className="btn" onClick={() => setPlatform(null)}>전체 매체 보기</button>}<Link className="btn primary" to={stagePath('plan')}>광고 기획하기 <ArrowRight size={14} /></Link></div></div>
-        {tab === 'summary' && <LatestReport goTab={goTab} />}
+        {tab === 'summary' && <div className="ads-pair" data-n={shown.length}>{shown.map(co => <section key={co} className="ads-co" aria-label={co}><h3 className="ads-co-h">{co}</h3><LatestReport company={co} state={reports} /></section>)}</div>}
         {tab === 'summary' && <Flags campaigns={data.campaigns.filter(c => !platform || c.platform === platform)} />}
         {tab === 'platform' && platforms.length > 0 && <PlatformReport rows={rows} days={days} platforms={platforms} campaigns={data.campaigns} />}
       </> : <>
-        {tab === 'summary' && <LatestReport goTab={goTab} />}
         {tab === 'charts' && <div className="chips">{METRICS.map(x => <Chip key={x.key} active={metric === x.key} onClick={() => setMetric(x.key)}>{x.label}</Chip>)}</div>}
         {/* 두 회사의 수치는 합치지 않고 회사마다 따로 (2026-12-26 대표 '아트리어와 더위클리 구분해') */}
-        {(company ? [company] : AD_COMPANIES).map(co => {
+        {/* 두 회사를 고르면 왼쪽 더위클리 · 오른쪽 아트리어, 같은 항목은 같은 높이에 (2026-12-26 대표 '좌우에서 볼 수 있도록') */}
+        <div className="ads-pair" data-n={shown.length}>
+        {shown.map(co => {
           const own = <T extends { campaign: string }>(list: T[]) => list.filter(x => adCompany(x.campaign) === co).map(x => ({ ...x, campaign: campaignLabel(x.campaign) }))
           const g = { rows: own(rows), prev: own(prev), campaigns: own(data.campaigns) }
           const pls = platforms.filter(pl => g.rows.some(r => r.platform === pl) || g.campaigns.some(c => c.platform === pl))
           return <section key={co} className="ads-co" aria-label={co}>
             <h3 className="ads-co-h">{co}{g.rows.length > 0 && <span>광고비 {won(agg(g.rows).cost)} · 클릭 {num(agg(g.rows).clk)}</span>}</h3>
+            {tab === 'summary' && <LatestReport company={co} state={reports} />}
             {g.rows.length === 0 ? <p className="ads-help">이 기간에 {co} 광고 기록이 없습니다.</p>
               : tab === 'summary' ? <Summary rows={g.rows} prev={g.prev} days={days} platforms={pls} campaigns={g.campaigns} goTab={goTab} />
               : tab === 'platform' ? <PlatformReport rows={g.rows} days={days} platforms={pls} campaigns={g.campaigns} />
@@ -156,19 +161,20 @@ function NumbersWorkspace({ tab, range, platform, company, period, setRange, set
               : <DailyTable rows={g.rows} days={days} platforms={pls} />}
           </section>
         })}
+        </div>
       </>}
     </>}
   </>
 }
 
-function LatestReport({ goTab }: { goTab: (t: Tab) => void }) {
-  const { api, version } = useApp()
-  const { data, loading, error, reload } = useAsync(() => api.listAdReports(), [version], [] as AdReport[])
-  const latest = data.filter(r => r.kind === '일일 보고').sort((a, b) => b.report_date.localeCompare(a.report_date))[0]
-  if (loading) return <span className="t-cap" role="status">최근 일일 보고 확인 중…</span>
+function LatestReport({ company, state }: { company: AdCompany; state: { data: AdReport[]; loading: boolean; error?: string | null; reload: () => void } }) {
+  const { navigate } = useRouter()
+  const { data, loading, error, reload } = state
+  const latest = data.filter(r => r.kind === '일일 보고' && reportCompany(r.title) === company).sort((a, b) => b.report_date.localeCompare(a.report_date))[0]
+  if (loading && !latest) return <span className="t-cap" role="status">최근 일일 보고 확인 중…</span>
   if (error) return <div className="ads-inline-status" role="status">일일 보고를 불러오지 못했습니다. <button type="button" className="link-btn" onClick={reload}>다시 불러오기</button></div>
-  if (!latest) return null
-  return <button type="button" className="ad-report-card" onClick={() => goTab('daily')}><span className="row"><Badge tone="acid">최근 일일 보고</Badge><span className="t-bodyb grow truncate">{keepDate(latest.title)}</span><span className="t-meta">{shortDate(latest.report_date)}</span><ArrowRight size={15} /></span>{latest.summary && <SummaryLines text={latest.summary} max={3} fold={false} />}</button>
+  if (!latest) return <p className="ads-help">{company} 일일 보고가 아직 없습니다.</p>
+  return <button type="button" className="ad-report-card" onClick={() => navigate(`${stagePath('daily')}&id=${latest.id}`)}><span className="row"><Badge tone="acid">최근 일일 보고</Badge><span className="t-bodyb grow">{keepDate(latest.title)}</span><span className="t-meta">{shortDate(latest.report_date)}</span><ArrowRight size={15} /></span>{latest.summary && <SummaryLines text={latest.summary} max={3} fold={false} />}</button>
 }
 
 function ReportWorkspace({ kind }: { kind: AdReportKind }) {
@@ -216,7 +222,7 @@ function Kpis({ rows, prev, days }: { rows: AdDaily[]; prev: AdDaily[]; days: st
       <div className="kpi">
         <span className="t-cap">클릭당 비용</span>
         <span className="v">{t.clk ? won(t.cost / t.clk) : '–'}</span>
-        <span className="sub">{inq.inquiries ? `문의 ${num(inq.inquiries)}건 · 문의당 ${won(inq.costPer!)}` : '문의 기록 없음'}{inq.googleConversions ? ` · Google 전환 ${num(inq.googleConversions)}` : ''}</span>
+        <span className="sub">{inq.inquiries ? `문의 ${num(inq.inquiries)}건 · 문의당 ${won(inq.costPer!)}` : '문의 기록 없음'}{inq.googleConversions ? ` · Google\u00a0전환\u00a0${num(inq.googleConversions)}` : ''}</span>
       </div>
     </div><span className="t-cap ads-comparison-note">{days.length}일 집계 · 비교는 직전 동일 기간의 수집 기록 기준</span></>
   )
@@ -288,14 +294,14 @@ function Shifts({ rows }: { rows: AdDaily[] }) {
 function Summary({ rows, prev, days, platforms, campaigns, goTab }: { rows: AdDaily[]; prev: AdDaily[]; days: string[]; platforms: AdPlatform[]; campaigns: AdCampaign[]; goTab: (t: Tab) => void }) {
   return (
     <>
-      <Kpis rows={rows} prev={prev} days={days} />
-      <Flags campaigns={campaigns.filter(c => platforms.includes(c.platform))} />
-      <Shifts rows={[...prev, ...rows].filter(r => platforms.includes(r.platform))} />
-      <SectionHead title="매체별 한눈에" right={<button type="button" className="link-btn" onClick={() => goTab('platform')}>매체별 보고서 →</button>} />
-      <PlatformCards rows={rows} days={days} platforms={platforms} campaigns={campaigns} />
-      <SectionHead title="일별 광고비" right={<button type="button" className="link-btn" onClick={() => goTab('charts')}>모든 그래프 →</button>} />
+      <div className="ads-slot"><Kpis rows={rows} prev={prev} days={days} /></div>
+      <div className="ads-slot"><Flags campaigns={campaigns.filter(c => platforms.includes(c.platform))} />
+      <Shifts rows={[...prev, ...rows].filter(r => platforms.includes(r.platform))} /></div>
+      <div className="ads-slot"><SectionHead title="매체별 한눈에" right={<button type="button" className="link-btn" onClick={() => goTab('platform')}>매체별 보고서 →</button>} />
+      <PlatformCards rows={rows} days={days} platforms={platforms} campaigns={campaigns} /></div>
+      <div className="ads-slot"><SectionHead title="일별 광고비" right={<button type="button" className="link-btn" onClick={() => goTab('charts')}>모든 그래프 →</button>} />
       <DayChart days={days} series={seriesFor(rows, days, platforms, 'cost')} mode="stack" format={METRICS[0].format} label="일별 광고비" />
-      <Legend platforms={platforms} />
+      <Legend platforms={platforms} /></div>
     </>
   )
 }
@@ -351,6 +357,7 @@ function PlatformReport({ rows, days, platforms, campaigns }: { rows: AdDaily[];
   return (
     <>
       <PlatformCards rows={rows} days={days} platforms={platforms} campaigns={campaigns} />
+      <div className="ads-slot">
       {platforms.map(pl => {
         const list = rows.filter(r => r.platform === pl)
         const names = [...new Set([...list.map(r => r.campaign), ...campaigns.filter(c => c.platform === pl).map(c => c.campaign)])]
@@ -358,7 +365,7 @@ function PlatformReport({ rows, days, platforms, campaigns }: { rows: AdDaily[];
           <section key={pl} className="col gap-6 ad-psection">
             <SectionHead title={`${pl} 보고서`} count={names.length} />
             <div className="table-wrap">
-              <table className="table">
+              <table className="table ads-camp">
                 <thead>
                   <tr>
                     <th>캠페인</th>
@@ -411,6 +418,7 @@ function PlatformReport({ rows, days, platforms, campaigns }: { rows: AdDaily[];
         )
       })}
       <span className="t-cap">숫자는 각 광고 관리자에서 전날 기준으로 읽은 값입니다(원, VAT 별도). Google 전환은 페이지 조회가 포함되어 실제보다 많을 수 있습니다. Meta · Naver 의 문의는 자동 운영이 받은 문의(리드) 건수입니다.</span>
+      </div>
     </>
   )
 }
@@ -430,12 +438,12 @@ function Charts({ rows, days, platforms, campaigns, metric, setMetric }: { rows:
   }, [rows, metric])
   return (
     <>
-      <SectionHead title={`일별 ${m.label} · 매체별`} right={<span className="t-cap">{m.mode === 'stack' ? '막대 = 매체별 누적' : '선 = 매체별'} · 마우스를 올리면 값</span>} />
+      <div className="ads-slot"><SectionHead title={`일별 ${m.label} · 매체별`} right={<span className="t-cap">{m.mode === 'stack' ? '막대 = 매체별 누적' : '선 = 매체별'} · 마우스를 올리면 값</span>} />
       <DayChart days={days} series={seriesFor(rows, days, platforms, metric)} mode={m.mode} format={m.format} height={240} label={`일별 ${m.label}`} />
-      <Legend platforms={platforms} />
-      <SectionHead title={`캠페인별 ${m.label}`} count={byCampaign.length} />
-      {byCampaign.length ? <CompareBars rows={byCampaign} format={m.format} /> : <Empty>이 기간에 값이 없습니다.</Empty>}
-      <details className="ads-disclosure"><summary><strong>모든 지표 한눈에</strong><span>6개 지표</span><ChevronDown size={16} className="ads-details-chevron" /></summary>
+      <Legend platforms={platforms} /></div>
+      <div className="ads-slot"><SectionHead title={`캠페인별 ${m.label}`} count={byCampaign.length} />
+      {byCampaign.length ? <CompareBars rows={byCampaign} format={m.format} /> : <Empty>이 기간에 값이 없습니다.</Empty>}</div>
+      <div className="ads-slot"><details className="ads-disclosure"><summary><strong>모든 지표 한눈에</strong><span>6개 지표</span><ChevronDown size={16} className="ads-details-chevron" /></summary>
       <div className="ad-multiples">
         {METRICS.map(x => (
           <div key={x.key} className="ad-multiple">
@@ -464,7 +472,7 @@ function Charts({ rows, days, platforms, campaigns, metric, setMetric }: { rows:
           )
         })}
       </div>
-      </details>
+      </details></div>
     </>
   )
 }
@@ -472,19 +480,19 @@ function Charts({ rows, days, platforms, campaigns, metric, setMetric }: { rows:
 function DailyTable({ rows, days, platforms }: { rows: AdDaily[]; days: string[]; platforms: AdPlatform[] }) {
   const list = [...days].reverse().filter(d => rows.some(r => r.date === d))
   return (
-    <>
+    <div className="ads-slot">
       <SectionHead title="일별 요약" count={`${list.length}일`} right={<span className="t-cap">하루 한 줄 · 매체별 광고비</span>} />
       {list.length === 0 ? (
         <Empty>이 기간에 기록이 없습니다.</Empty>
       ) : (
         <div className="table-wrap">
-          <table className="table table-compact">
+          <table className="table table-compact ads-days">
             <thead>
               <tr>
                 <th>날짜</th>
                 <th className="num">광고비</th>
                 {platforms.map(pl => (
-                  <th key={pl} className="num">
+                  <th key={pl} className="num pl">
                     <i className="ad-dot" style={{ background: P_COLOR[pl] }} /> {pl}
                   </th>
                 ))}
@@ -507,7 +515,7 @@ function DailyTable({ rows, days, platforms }: { rows: AdDaily[]; days: string[]
                     {platforms.map(pl => {
                       const pl2 = dl.filter(r => r.platform === pl)
                       return (
-                        <td key={pl} className="num">
+                        <td key={pl} className="num pl">
                           {pl2.length ? won(agg(pl2).cost) : '–'}
                         </td>
                       )
@@ -523,7 +531,7 @@ function DailyTable({ rows, days, platforms }: { rows: AdDaily[]; days: string[]
           </table>
         </div>
       )}
-    </>
+    </div>
   )
 }
 
