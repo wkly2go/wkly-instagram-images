@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { PGlite } from '@electric-sql/pglite'
-import { cleanPlan, emptyPlan, isAdCreative, makeGroups, makeRows, PLAN_KINDS, PLAN_STATES, planProblem } from '../src/lib/contentPlans.ts'
+import { cleanPlan, emptyPlan, isAdCreative, makeGroups, makeRows, PLAN_KINDS, PLAN_STATES, planPosted, planProblem } from '../src/lib/contentPlans.ts'
 import { MAKE_TABS, makeKind, makePath, planMoved } from '../src/lib/studio/makeTabs.ts'
 
 const db = new PGlite(), MEMBER = randomUUID(), GONE = randomUUID()
@@ -77,4 +77,12 @@ test("제작 탭: 실제로 나가는 종류만 두고, '광고 기획 · 소재
   assert.equal(makeKind(q('m=six'), true), 'six')
   assert.equal(makeKind(q('week=2026-12-21'), false), 'carousel')
   assert.equal(planMoved(q('m=plan&plan=c1&topic=a')), '/review?s=ads&tab=plan&plan=c1&topic=a')
+})
+
+test('날짜가 정해진 기획은 같은 이름으로 올라가면 목록에서 빠진다', () => {
+  const p = { title: '베리 팝업', kind: '릴스', due_on: '2026-12-26' }, r = { title: '베리팝업 성수', kind: '릴스', status: '게시함', posted_at: '2026-12-26T03:01:57Z' }
+  assert.equal(planPosted(p, [r]), true)
+  for (const x of [{ status: '승인' }, { kind: '피드' }, { posted_at: '2026-12-20T03:00:00Z' }, { title: '성수 베리 팝업' }]) assert.equal(planPosted(p, [{ ...r, ...x }]), false)
+  assert.equal(planPosted({ ...p, due_on: null }, [r]), false)
+  assert.equal(planPosted({ ...p, title: '팝업' }, [{ ...r, title: '팝업 모음' }]), false)
 })
