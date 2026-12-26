@@ -161,6 +161,58 @@ export function build(d: Draw, els: readonly El[], now = Date.now()): El[] {
 
 const touch = (e: El, now: number): El => ({ ...e, version: num(e.version, 1) + 1, versionNonce: rand(), updated: now })
 
+type Bind = { elementId: string; focus: number; gap: number } | null
+const SOLID = ['rectangle', 'ellipse', 'diamond']
+const NEAR = 24
+/** 새로 넣은 화살표의 끝이 도형 가장자리나 안에 닿으면 붙인다 — 편집기에서 도형을 옮기면 화살표가 따라간다 (2026-12-26) */
+export function tie(els: readonly El[], fresh: readonly string[], now = Date.now()): El[] {
+  const ids = new Set(fresh), held = new Map<string, string[]>()
+  const solids = els.filter(e => !e.isDeleted && SOLID.includes(e.type))
+  const hit = (x: number, y: number, frame: unknown): Bind => {
+    const near = solids.filter(e => (e.frameId ?? null) === (frame ?? null)).map(e => {
+      const out = Math.hypot(Math.max(e.x - x, 0, x - e.x - e.width), Math.max(e.y - y, 0, y - e.y - e.height))
+      return { e, out }
+    }).filter(n => n.out <= NEAR).sort((a, b) => a.out - b.out || a.e.width * a.e.height - b.e.width * b.e.height)[0]
+    return near ? { elementId: near.e.id, focus: 0, gap: Math.max(1, Math.round(near.out)) } : null
+  }
+  const wired = els.map(e => {
+    if (!ids.has(e.id) || e.type !== 'arrow' || e.isDeleted) return e
+    const end = (e.points as number[][]).at(-1)!
+    const a = hit(e.x, e.y, e.frameId), b = hit(e.x + end[0], e.y + end[1], e.frameId)
+    if ((!a && !b) || a?.elementId === b?.elementId) return e
+    for (const t of [a, b]) if (t) held.set(t.elementId, [...(held.get(t.elementId) ?? []), e.id])
+    return { ...e, startBinding: a, endBinding: b }
+  })
+  return held.size ? wired.map(e => {
+    const more = held.get(e.id)
+    if (!more) return e
+    const n = { ...e, boundElements: [...((e.boundElements as unknown[] | null) ?? []), ...more.map(id => ({ id, type: 'arrow' }))] }
+    return ids.has(e.id) ? n : touch(n, now)
+  }) : wired
+}
+/** 도형을 옮기거나 지웠을 때 붙어 있던 화살표를 맞춘다 (직접 고친 화살표는 그대로) */
+function follow(was: readonly El[], next: readonly El[], skip: ReadonlySet<string>, now: number): El[] {
+  const old = new Map(was.map(e => [e.id, e])), cur = new Map(next.map(e => [e.id, e]))
+  const move = (b: Bind) => {
+    const o = b && old.get(b.elementId), n = b && cur.get(b.elementId)
+    return o && n && !n.isDeleted ? { x: n.x + n.width / 2 - o.x - o.width / 2, y: n.y + n.height / 2 - o.y - o.height / 2 } : { x: 0, y: 0 }
+  }
+  return next.map(e => {
+    if (e.type !== 'arrow' || e.isDeleted) return e
+    const s = e.startBinding as Bind, t = e.endBinding as Bind
+    if (!s && !t) return e
+    const cut = (b: Bind) => !!b && !!cur.get(b.elementId)?.isDeleted && !old.get(b.elementId)?.isDeleted
+    if (cut(s) || cut(t)) return touch({ ...e, startBinding: cut(s) ? null : s, endBinding: cut(t) ? null : t }, now)
+    if (skip.has(e.id)) return e
+    const a = move(s), b = move(t), pts = e.points as number[][], last = pts.length - 1
+    if (last < 1 || (!a.x && !a.y && !b.x && !b.y)) return e
+    const dx = b.x - a.x, dy = b.y - a.y, end = [pts[last][0] + dx, pts[last][1] + dy]
+    const points = e.elbowed ? [[0, 0], [end[0] / 2, 0], [end[0] / 2, end[1]], end] : pts.map((q, i) => [q[0] + dx * i / last, q[1] + dy * i / last])
+    const xs = points.map(q => q[0]), ys = points.map(q => q[1])
+    return touch({ ...e, x: e.x + a.x, y: e.y + a.y, points, width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys), ...(e.elbowed ? { fixedSegments: null } : {}) }, now)
+  })
+}
+
 /** edits by id. Coordinates are relative to the element's page when it sits on one */
 export function change(els: El[], changes: Change[], now = Date.now()): { elements: El[]; done: string[]; missing: string[] } {
   const by = new Map(changes.map(c => [c.id, c]))
@@ -203,7 +255,7 @@ export function change(els: El[], changes: Change[], now = Date.now()): { elemen
     done.push(e.id)
     return touch(n, now)
   })
-  return { elements, done, missing }
+  return { elements: follow(els, elements, new Set(done), now), done, missing }
 }
 
 /** removal is a mark, not an erase: other open editors drop it on merge */
@@ -216,7 +268,7 @@ export function remove(els: El[], ids: string[], now = Date.now()): { elements: 
     if (e.frameId && gone.has(e.frameId)) return touch({ ...e, frameId: null }, now)
     return e
   })
-  return { elements, done }
+  return { elements: follow(els, elements, new Set(), now), done }
 }
 
 const r1 = (n: number) => Math.round(n * 10) / 10

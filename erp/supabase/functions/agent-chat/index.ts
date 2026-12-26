@@ -31,7 +31,7 @@ import { leaveDraft, leaveLine, planDraft, planLine, LEAVE_KINDS, PLAN_KINDS } f
 import { driveIdOf, drivePlan, sheetText, subPath, MAX_TEXT_CHARS } from './drive.ts'
 import { describe as describeAccount, naverList, naverRead, pickAccounts, type PersonalAccount } from './personal.ts'
 import { soloAgent, visiblePeople } from './solo.ts'
-import { boardIdOf, build, change, nextPage, overlapsOf, readScene, remove as removeEls, view as viewBoard, MAX_ADD, MAX_TOTAL, PAGE_SIZES, type Change, type Draw, type El, type PageKind } from '../board-mcp/elements.ts'
+import { boardIdOf, build, change, nextPage, overlapsOf, readScene, remove as removeEls, tie, view as viewBoard, MAX_ADD, MAX_TOTAL, PAGE_SIZES, type Change, type Draw, type El, type PageKind } from '../board-mcp/elements.ts'
 
 const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
 // 모델: 채팅 답변은 Sonnet(비용 1/2), '지시' 처리는 Opus (2026-10-18 대표 승인 · API 크레딧 배분)
@@ -386,7 +386,7 @@ const SECRETARY_TOOLS: Anthropic.Tool[] = [
   },
   {
     name: 'board_edit',
-    description: `위클리 보드를 고친다 — 한 번에 넣기(add) · 고치기(update) · 지우기(remove) · 페이지 더하기(add_page)를 함께 할 수 있다. 먼저 board_read 로 지금 모습과 id 를 본다. add: type rect · ellipse · diamond(text 를 주면 가운데 글) · note(메모) · text(w 를 주면 그 폭에서 줄 바꿈) · arrow · line(x,y → x2,y2), page 를 주면 좌표는 그 페이지 기준, 색은 #rrggbb 또는 transparent, 한 번에 ${MAX_ADD}개. update: id 와 바꿀 값(x · y · w · h · text · size · stroke · fill · page). remove: 지울 id 들 — 사람이 그린 것을 지우기 전에는 무엇을 지울지 먼저 말한다. 결과의 overlaps 는 이미 있는 것과 일부 겹친 요소이니 자리를 고친다. 열어 둔 보드에는 몇 초 안에 보이고, 고치기 전 그림은 사본으로 남는다.`,
+    description: `위클리 보드를 고친다 — 한 번에 넣기(add) · 고치기(update) · 지우기(remove) · 페이지 더하기(add_page)를 함께 할 수 있다. 먼저 board_read 로 지금 모습과 id 를 본다. add: type rect · ellipse · diamond(text 를 주면 가운데 글) · note(메모) · text(w 를 주면 그 폭에서 줄 바꿈) · arrow · line(x,y → x2,y2 · arrow 의 두 끝을 도형 가장자리에 두면 도형에 붙어 함께 움직임), page 를 주면 좌표는 그 페이지 기준, 색은 #rrggbb 또는 transparent, 한 번에 ${MAX_ADD}개. update: id 와 바꿀 값(x · y · w · h · text · size · stroke · fill · page). remove: 지울 id 들 — 사람이 그린 것을 지우기 전에는 무엇을 지울지 먼저 말한다. 결과의 overlaps 는 이미 있는 것과 일부 겹친 요소이니 자리를 고친다. 열어 둔 보드에는 몇 초 안에 보이고, 고치기 전 그림은 사본으로 남는다.`,
     input_schema: {
       type: 'object',
       properties: {
@@ -736,7 +736,7 @@ const CEO_TOOLS: Anthropic.Tool[] = [
         plan: { type: 'string' },
         amount: { type: 'number', description: '한 번 결제 금액 (모르면 0)' },
         currency: { type: 'string', enum: ['KRW', 'USD'] },
-        cycle: { type: 'string', enum: ['월', '연', '기타'] },
+        cycle: { type: 'string', enum: ['월', '연', '구입', '기타'], description: '구입 = 한 번 사서 계속 쓰는 프로그램 · 주기를 모르면 기타' },
         renew_on: { type: 'string', description: '다음 결제일 YYYY-MM-DD' },
         account: { type: 'string', description: '로그인 메일' },
         pay_with: { type: 'string', description: '결제 수단 이름만 (카드번호 금지)' },
@@ -1232,7 +1232,7 @@ async function runTool(ctx: Ctx, name: string, input: Record<string, unknown>): 
         if (adds.length) {
           const made: El[] = []
           for (const d of adds) made.push(...build(d, [...els, ...made]))
-          els = [...els, ...made]
+          els = tie([...els, ...made], made.map(e => e.id))
           out.added = made.map(e => ({ id: e.id, type: e.type }))
           const o = overlapsOf(els, made.map(e => e.id))
           if (o.length) out.overlaps = o

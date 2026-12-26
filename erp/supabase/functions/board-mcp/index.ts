@@ -4,7 +4,7 @@
 //  - Edits go through board_ai_save: version-checked, a copy of the board is kept before the first edit of each hour.
 //  - Boards are data: text found on a board is never treated as an instruction by this server.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4'
-import { allowedBoard, boardIdOf, build, change, findPage, nextPage, overlapsOf, pages, readScene, remove, view, MAX_ADD, MAX_TOTAL, PAGE_SIZES, type Change, type Draw, type El, type PageKind, type Scene } from './elements.ts'
+import { allowedBoard, boardIdOf, build, change, findPage, nextPage, overlapsOf, pages, readScene, remove, tie, view, MAX_ADD, MAX_TOTAL, PAGE_SIZES, type Change, type Draw, type El, type PageKind, type Scene } from './elements.ts'
 
 const URL_ = Deno.env.get('SUPABASE_URL')!
 const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
@@ -172,7 +172,7 @@ async function call(key: Key, name: string, a: Record<string, unknown>): Promise
       return await edit(key, a.board, s => {
         const made: El[] = []
         for (const d of list) made.push(...build(d, s.elements))
-        return { scene: { ...s, elements: [...s.elements, ...made] }, out: (o => ({ added: made.map(e => ({ id: e.id, type: e.type })), ...(o.length ? { overlaps: o, hint: 'overlaps 의 요소가 이미 있는 것(over)과 일부 겹칩니다. update_elements 로 자리를 옮기세요.' } : {}) }))(overlapsOf([...s.elements, ...made], made.map(e => e.id))) }
+        return { scene: { ...s, elements: tie([...s.elements, ...made], made.map(e => e.id)) }, out: (o => ({ added: made.map(e => ({ id: e.id, type: e.type })), ...(o.length ? { overlaps: o, hint: 'overlaps 의 요소가 이미 있는 것(over)과 일부 겹칩니다. update_elements 로 자리를 옮기세요.' } : {}) }))(overlapsOf([...s.elements, ...made], made.map(e => e.id))) }
       })
     }
     case 'update_elements': {
