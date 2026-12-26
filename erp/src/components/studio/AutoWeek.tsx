@@ -21,7 +21,7 @@ const NONE: Pictures = {}
 const TONE: Partial<Record<AutoSlot['status'], Tone>> = { '확인 대기': 'yellow', 승인: 'green', 올림: 'gray', 실패: 'red', '확인 필요': 'red' }
 const when = (s: Pick<AutoSlot, 'day' | 'hm'>) => `${shortDate(s.day)}(${weekday(s.day)}) ${s.hm}`
 const day = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400_000).toISOString().slice(0, 10)
-/** 네 줄 아래 한 줄씩: 저절로 채우는 편성 밖의 것 */
+/** 맨 위 한 줄: 저절로 채우는 편성 밖의 것 (2026-12-26 대표 '다른매체는 위로 올라가야하는거 아냐?') */
 const MORE: { name: string; text: string; to: string }[] = [
   { name: '기획', text: '만들 목록', to: '/review?m=list' },
   { name: '홈페이지', text: '트렌드 원고', to: '/review?m=trend' }, { name: '홈페이지', text: '인터뷰 답변과 기사', to: '/review?m=interview' },
@@ -55,6 +55,7 @@ export function AutoWeek({ reviews }: { reviews: Review[] }) {
   const noPermit = popups.data.filter(p => p.ok === null).length
   return (
     <section className="aw" aria-label="한 주 콘텐츠">
+      <section className="aw-more" aria-label="다른 매체"><h3>다른 매체</h3><ul>{MORE.map(m => <li key={m.to}><Link to={m.to}><b>{m.name}</b><span>{m.text}</span></Link></li>)}</ul></section>
       <header>
         <button type="button" className="icon-btn" aria-label="지난주" onClick={() => go(addWeeks(week, -1))}><ChevronLeft size={18} /></button>
         <h2>{weekLabel(week)}</h2>
@@ -80,7 +81,6 @@ export function AutoWeek({ reviews }: { reviews: Review[] }) {
           const mine = data.filter(s => g.lines.includes(s.line))
           return <section key={g.key} className="aw-group"><h3>{g.name}<span>{mine.length}편</span></h3><ul>{mine.map(s => <li key={s.id}><Card s={s} onOpen={() => setOpen(s.id)} /></li>)}</ul></section>
         })}
-      <section className="aw-more" aria-label="다른 매체"><h3>다른 매체</h3><ul>{MORE.map(m => <li key={m.to}><Link to={m.to}><b>{m.name}</b><span>{m.text}</span></Link></li>)}</ul></section>
       {now && <Look key={now.id} s={now} reviews={reviews} may={!!d?.reviewer} live={!!d?.publish} onClose={() => setOpen(null)} onDone={() => { const next = ready.find(s => s.id !== now.id && (s.day + s.hm) >= (now.day + now.hm)) ?? ready.find(s => s.id !== now.id); setOpen(next?.id ?? null); reload(); bump() }} />}
       {permits && <Permits list={popups.data} onChange={popups.reload} onClose={() => setPermits(false)} />}
     </section>
