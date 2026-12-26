@@ -4,7 +4,7 @@
 //  - 이어지는 것: 회의록으로 저장 → 결재 회의록 + 드라이브 03.회의록 + 할 일 후보 / 메모지로 → 보드에 붙임
 //  - 사진 · 파일 블록은 없음(파일은 드라이브 · 사진은 보드에 — 드라이브 연동 규칙)
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, Copy, Download, FileText, History, Info, ListChecks, Lightbulb, Maximize2, Minimize2, NotebookPen, Save, StickyNote, Trash2, X } from 'lucide-react'
+import { ArrowLeft, Copy, Download, FileText, History, Info, ListChecks, Lightbulb, Maximize2, Minimize2, NotebookPen, Save, Star, StickyNote, Trash2, X } from 'lucide-react'
 import { BlockNoteSchema, defaultBlockSpecs, defaultProps, filterSuggestionItems } from '@blocknote/core'
 import { ko } from '@blocknote/core/locales'
 import { createReactBlockSpec, getDefaultReactSlashMenuItems, SuggestionMenuController, useCreateBlockNote } from '@blocknote/react'
@@ -13,7 +13,7 @@ import '@blocknote/mantine/style.css'
 import { useApp, useAsync } from '../lib/app'
 import { meetingDay, meetingNames, meetingWhen, type MeetingFields } from '../lib/boardMeeting'
 import { relativeLabel, todayKey } from '../lib/date'
-import type { BoardNote } from '../lib/noteApi'
+import type { BoardNote, NoteBacklink } from '../lib/noteApi'
 import { inlineText, mergeNotes, NOTE_KINDS, noteTemplate, noteText, sameBlock, stickyLines, type NoteBlock, type NoteKind } from '../lib/noteDoc'
 import { Link, useRouter } from '../lib/router'
 import { inAppPath } from '../lib/inAppLink'
@@ -57,6 +57,12 @@ export default function BoardNotes({ meeting, link, ...p }: NotesProps & { meeti
   const [open, setOpen] = useState<string | null>(link)
   useEffect(() => { if (link) setOpen(link) }, [link])
   const { data: list, loading } = useAsync(() => api.listBoardNotes(p.boardId), [api, p.boardId, tick], [] as BoardNote[])
+  const { navigate } = useRouter()
+  // 즐겨찾기(사람마다 따로) · 이 보드를 글에서 연결한 다른 보드의 노트
+  const { data: stars } = useAsync(() => api.starredBoardNotes().then(l => l.map(n => n.id)).catch(() => []), [api, p.boardId, tick], [] as string[])
+  const { data: from } = useAsync(() => api.noteBacklinks({ board: p.boardId }).catch(() => []), [api, p.boardId, tick], [] as NoteBacklink[])
+  const sorted = [...list.filter(n => stars.includes(n.id)), ...list.filter(n => !stars.includes(n.id))]
+  const star = async (id: string, on: boolean) => { try { await api.starBoardNote(id, on); setTick(t => t + 1) } catch (e) { toast(e instanceof Error ? e.message : '즐겨찾기를 바꾸지 못했습니다.') } }
   const create = useCallback(async (kind: NoteKind, d?: NoteDraft) => {
     try {
       const at = d?.startMs ?? Date.now()
@@ -73,7 +79,7 @@ export default function BoardNotes({ meeting, link, ...p }: NotesProps & { meeti
   const stop = (e: { stopPropagation(): void }) => e.stopPropagation()
   return (
     <aside className="bnotes" aria-label="노트" onKeyDown={stop} onKeyUp={stop} onPaste={stop} onCopy={stop} onCut={stop} onWheel={stop}>
-      {open ? <NoteEditor key={open} id={open} {...p} meeting={meeting} onBack={() => { setOpen(null); setTick(t => t + 1) }} /> : (
+      {open ? <NoteEditor key={open} id={open} {...p} meeting={meeting} starred={stars.includes(open)} onStar={on => void star(open, on)} onOpen={setOpen} onBack={() => { setOpen(null); setTick(t => t + 1) }} /> : (
         <>
           <div className="bnotes-head"><b>노트</b><span className="grow" /><PanelButtons {...p} /></div>
           <div className="bnotes-new" role="group" aria-label="새 노트">
@@ -81,12 +87,24 @@ export default function BoardNotes({ meeting, link, ...p }: NotesProps & { meeti
           </div>
           {!loading && !list.length && <p className="bnotes-empty">아직 노트가 없습니다. 위에서 종류를 고르면 틀이 채워진 새 노트가 열립니다.</p>}
           <ul className="bnotes-list">
-            {list.map(n => { const I = ICON[n.kind]; return <li key={n.id}><button type="button" onClick={() => setOpen(n.id)}><I size={14} /><b>{n.title}</b><span>{n.kind} · {profileName(n.updated_by ?? n.created_by)} · {relativeLabel(n.updated_at)}</span></button></li> })}
+            {sorted.map(n => { const I = ICON[n.kind], on = stars.includes(n.id); return <li key={n.id}><button type="button" onClick={() => setOpen(n.id)}><I size={14} /><b>{n.title}</b><span>{n.kind} · {profileName(n.updated_by ?? n.created_by)} · {relativeLabel(n.updated_at)}</span></button><StarButton on={on} title={n.title} onStar={v => void star(n.id, v)} /></li> })}
           </ul>
+          {from.length > 0 && <Backlinks title="이 보드를 연결한 노트" list={from} onGo={navigate} />}
         </>
       )}
     </aside>
   )
+}
+
+function StarButton({ on, title, onStar }: { on: boolean; title: string; onStar: (on: boolean) => void }) {
+  return <button type="button" className={`icon-btn bnotes-star${on ? ' on' : ''}`} aria-pressed={on} onClick={() => onStar(!on)} title={on ? '즐겨찾기 빼기' : '즐겨찾기 — 위클리 보드 첫 화면과 목록 맨 위에'} aria-label={`${title} 즐겨찾기`}><Star size={14} fill={on ? 'currentColor' : 'none'} /></button>
+}
+/** 이 노트 · 이 보드를 글에서 연결한 노트 */
+function Backlinks({ title, list, onGo }: { title: string; list: NoteBacklink[]; onGo: (path: string) => void }) {
+  return <section className="bnotes-back" aria-label={title}><h6>{title} {list.length}</h6><ul>{list.map(n => {
+    const I = ICON[n.kind], path = `/board?id=${n.board_id}&note=${n.id}`
+    return <li key={n.id}><a href={path} onClick={e => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); onGo(path) }}><I size={14} /><b>{n.title}</b><span>{n.board} · {relativeLabel(n.updated_at)}</span></a></li>
+  })}</ul></section>
 }
 
 function PanelButtons({ wide, onWide, onClose }: Pick<NotesProps, 'wide' | 'onWide' | 'onClose'>) {
@@ -96,7 +114,7 @@ function PanelButtons({ wide, onWide, onClose }: Pick<NotesProps, 'wide' | 'onWi
   </>
 }
 
-type EdProps = NotesProps & { id: string; meeting: MeetingSource; onBack: () => void }
+type EdProps = NotesProps & { id: string; meeting: MeetingSource; onBack: () => void; starred: boolean; onStar: (on: boolean) => void; onOpen: (id: string) => void }
 function NoteEditor(p: EdProps) {
   const { api } = useApp()
   const [round, setRound] = useState(0)
@@ -105,9 +123,10 @@ function NoteEditor(p: EdProps) {
   return <div className="bnotes-head"><button type="button" className="icon-btn" onClick={p.onBack} aria-label="노트 목록"><ArrowLeft size={14} /></button><span>{loading ? '노트를 여는 중입니다.' : error ? '노트를 열지 못했습니다.' : '지웠거나 찾을 수 없는 노트입니다.'}</span></div>
 }
 
-function NoteBody({ note, doc, meeting, projectId, boardId, onBack, onStickies, onReload, ...panel }: EdProps & { note: BoardNote; doc: NoteBlock[]; onReload: () => void }) {
-  const [past, setPast] = useState(false)
+function NoteBody({ note, doc, meeting, projectId, boardId, onBack, onStickies, onReload, starred, onStar, onOpen, ...panel }: EdProps & { note: BoardNote; doc: NoteBlock[]; onReload: () => void }) {
   const { api, me, profiles, toast } = useApp()
+  const [past, setPast] = useState(false)
+  const { data: from } = useAsync(() => api.noteBacklinks({ note: note.id }).catch(() => []), [api, note.id], [] as NoteBacklink[])
   const { navigate } = useRouter()
   const [title, setTitle] = useState(note.title)
   const [state, setState] = useState<'저장됨' | '저장 전' | '저장 중' | '저장 안 됨'>('저장됨')
@@ -237,12 +256,19 @@ function NoteBody({ note, doc, meeting, projectId, boardId, onBack, onStickies, 
       window.setTimeout(() => { a.remove(); URL.revokeObjectURL(a.href) }, 10_000)
     } catch (e) { toast(e instanceof Error ? e.message : '파일을 만들지 못했습니다.') }
   }
-  // '@' 로 이어 줄 화면: 프로젝트 · 할 일 · 다른 보드 (처음 '@' 를 칠 때 한 번 받음)
+  /** 인트라넷 주소로 — 이 보드의 다른 노트는 이 칸에서 바로 */
+  const go = (path: string) => void flush().then(ok => {
+    if (!ok && dirty.current) return void toast('노트가 아직 저장되지 않았습니다. 잠시 뒤 다시 눌러 주세요.')
+    const u = new URL(path, window.location.origin), other = u.searchParams.get('note')
+    if (u.pathname === '/board' && u.searchParams.get('id') === boardId && other) { if (other !== note.id) onOpen(other) } else navigate(path)
+  })
+  // '@' 로 이어 줄 화면: 프로젝트 · 할 일 · 다른 보드 · 노트 (처음 '@' 를 칠 때 한 번 받음)
   const places = useRef<Promise<{ title: string; group: string; path: string }[]> | null>(null)
-  const loadPlaces = () => (places.current ??= Promise.all([api.listProjects().catch(() => []), api.listTasks().catch(() => []), api.listAllBoards().catch(() => [])]).then(([ps, ts, bs]) => [
+  const loadPlaces = () => (places.current ??= Promise.all([api.listProjects().catch(() => []), api.listTasks().catch(() => []), api.listAllBoards().catch(() => []), api.recentBoardNotes(500).catch(() => [])]).then(([ps, ts, bs, ns]) => [
     ...ps.map(x => ({ title: x.name, group: '프로젝트', path: `/projects?id=${x.id}` })),
     ...ts.filter(x => x.status !== '완료').map(x => ({ title: x.title, group: '할 일', path: `/projects?view=mine&task=${x.id}` })),
     ...bs.filter(x => x.id !== boardId && !x.is_template).map(x => ({ title: x.title, group: '위클리 보드', path: `/board?id=${x.id}` })),
+    ...ns.filter(x => x.id !== note.id).map(x => ({ title: x.title, group: '노트', path: `/board?id=${x.board_id}&note=${x.id}` })),
   ]))
   const people = profiles.filter(x => x.active && !x.is_agent)
   const mentions = async (q: string) => {
@@ -252,7 +278,7 @@ function NoteBody({ note, doc, meeting, projectId, boardId, onBack, onStickies, 
     const link = (t: string, path: string) => () => editor.insertInlineContent([{ type: 'link', href: window.location.origin + path, content: t }, { type: 'text', text: ' ', styles: {} }] as never)
     // 이름이 많아 한 글자라도 친 뒤에만 · 묶음마다 여섯 줄까지
     const all = q.trim() ? filterSuggestionItems((await loadPlaces()).map(x => ({ title: x.title, group: x.group, onItemClick: link(x.title, x.path) })), q) : []
-    const linked = ['프로젝트', '할 일', '위클리 보드'].flatMap(g => all.filter(x => x.group === g).slice(0, 6))
+    const linked = ['프로젝트', '할 일', '위클리 보드', '노트'].flatMap(g => all.filter(x => x.group === g).slice(0, 6))
     return [...filterSuggestionItems([
       ...people.map(x => ({ title: x.name, group: '담당', onItemClick: put(x.name) })),
       ...days.map(([t, n]) => ({ title: `${t} (${md(add(n))})`, group: '기한', onItemClick: put(md(add(n))) })),
@@ -271,6 +297,7 @@ function NoteBody({ note, doc, meeting, projectId, boardId, onBack, onStickies, 
         <button type="button" className="icon-btn" onClick={() => void flush().finally(onBack)} title="노트 목록" aria-label="노트 목록"><ArrowLeft size={14} /></button>
         <span className="bnotes-state" role="status">{note.kind} · {state}</span>
         <span className="grow" />
+        <StarButton on={starred} title={title} onStar={onStar} />
         <button type="button" className="icon-btn" onClick={() => void duplicate()} title="사본 만들기" aria-label="사본 만들기"><Copy size={14} /></button>
         <button type="button" className="icon-btn" onClick={() => void download('docx')} title="워드 파일로 받기" aria-label="워드 파일로 받기"><Download size={14} /></button>
         <button type="button" className="icon-btn" onClick={() => void flush().then(() => setPast(true))} title="지난 모습 — 저절로 남은 앞 글을 보고 되돌리기" aria-label="지난 모습"><History size={14} /></button>
@@ -280,7 +307,7 @@ function NoteBody({ note, doc, meeting, projectId, boardId, onBack, onStickies, 
       <div className="bnotes-page" onClickCapture={e => {
         // 인트라넷 주소는 새 창 대신 이 화면에서
         const a = (e.target as HTMLElement).closest('a[href]'), path = a && inAppPath((a as HTMLAnchorElement).href, window.location.origin)
-        if (path && !e.metaKey && !e.ctrlKey) { e.preventDefault(); e.stopPropagation(); void flush().then(() => navigate(path)) }
+        if (path && !e.metaKey && !e.ctrlKey) { e.preventDefault(); e.stopPropagation(); go(path) }
       }}>
         <input className="bnotes-title" value={title} maxLength={80} placeholder="제목" aria-label="노트 제목" onChange={e => { setTitle(e.target.value); now.current.title = e.target.value; touch() }} onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); editor.focus() } }} />
         <BlockNoteView editor={editor} theme={document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'} emojiPicker={false} filePanel={false} comments={false} slashMenu={false}
@@ -288,6 +315,7 @@ function NoteBody({ note, doc, meeting, projectId, boardId, onBack, onStickies, 
           <SuggestionMenuController triggerCharacter="/" shouldOpen={atWordStart} getItems={slash as never} />
           <SuggestionMenuController triggerCharacter="@" shouldOpen={atWordStart} getItems={mentions} />
         </BlockNoteView>
+        {from.length > 0 && <Backlinks title="이 노트를 연결한 노트" list={from} onGo={go} />}
       </div>
       <div className="bnotes-foot">
         <button type="button" className="btn btn-outline btn-sm" onClick={stick} title="목록으로 적은 줄을 메모지로 만들어 보드에 붙임 (줄을 골라 두면 고른 줄만)"><StickyNote size={13} /> 메모지로 붙이기</button>

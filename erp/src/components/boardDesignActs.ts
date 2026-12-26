@@ -1,5 +1,6 @@
 // 위클리 보드 '디자인' 칸의 동작 — 만든 뼈대를 보드에 놓고, 사진을 칸에 넣고, 보정하고, 색 · 크기를 바꿈 (규칙은 lib/boardDesign.ts)
 //  - 모두 되돌리기(Ctrl+Z) 한 번에 돌아감 · 사진 원본은 지우지 않음(보정 · 모양은 새 그림으로 만들고 원본을 가리킴)
+import type { PEl } from '../lib/boardProps'
 import { CaptureUpdateAction, convertToExcalidrawElements, exportToBlob, type Excalidraw } from '@excalidraw/excalidraw'
 import { boxOfEl, build, buildPage, coverCrop, isSlot, photoInfo, refit, applyPalette, scaleCrop, shapePoints, slotFor, type Built, type Crop, type DEl, type Item, type Mask, type Palette, type PhotoInfo, type Template } from '../lib/boardDesign'
 import { atScale } from '../lib/board'
@@ -48,6 +49,8 @@ export function designActs(h: DesignHost) {
     elements: els as never, captureUpdate: CaptureUpdateAction.IMMEDIATELY,
     ...(select ? { appState: { selectedElementIds: Object.fromEntries(select.map(i => [i, true])), selectedGroupIds: {} } as never } : {}),
   })
+  /** 규칙 함수로 한꺼번에 바꾸기 (바뀐 것이 없으면 그대로) */
+  const put = (fn: (els: readonly PEl[]) => readonly PEl[]) => { const now = all() as never as PEl[], next = fn(now); if (next !== now) commit(next as never) }
   const pageEl = () => { const id = h.page(); return id ? live().find(e => e.id === id) ?? null : null }
   const elsOf = (b: Built) => placeTexts(keepFrameBoxes(convertToExcalidrawElements(b.skeleton as never, { regenerateIds: false }) as never, b.skeleton) as never, b.texts) as never as DEl[]
   /** 새 장을 '지금 장 뒤'로. 지금 장이 빈 장이면 그 자리를 대신함 */
@@ -242,6 +245,6 @@ export function designActs(h: DesignHost) {
     const at = spot()
     settle(cloneSlide(els as never as SEl[], pageId, at.x - src.x, at.y - src.y, () => `sl${rid()}`) as never as DEl[], pagesNow(), h.page())
   }
-  return { addPage, addItems, putPhoto, restyle, asBackground, addIcon, recolor, resizeCopy, pageImage, pastePage, pickedPhoto, live }
+  return { addPage, addItems, putPhoto, restyle, asBackground, addIcon, recolor, resizeCopy, pageImage, pastePage, pickedPhoto, live, put }
 }
 export type DesignActs = ReturnType<typeof designActs>
