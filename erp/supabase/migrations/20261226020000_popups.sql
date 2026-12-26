@@ -50,8 +50,12 @@ alter table public.popup_photos enable row level security;
 revoke all on table public.popups, public.popup_photos from anon, authenticated;
 grant select on table public.popups, public.popup_photos to authenticated;
 grant all on table public.popups, public.popup_photos to service_role;
-create policy popups_read on public.popups for select to authenticated using ((select public.is_active_member()));
-create policy popup_photos_read on public.popup_photos for select to authenticated using ((select public.is_active_member()));
+do $$ begin if not exists (select 1 from pg_policies where schemaname = 'public' and policyname = 'popups_read') then
+  create policy popups_read on public.popups for select to authenticated using ((select public.is_active_member()));
+end if; end $$;
+do $$ begin if not exists (select 1 from pg_policies where schemaname = 'public' and policyname = 'popup_photos_read') then
+  create policy popup_photos_read on public.popup_photos for select to authenticated using ((select public.is_active_member()));
+end if; end $$;
 
 -- 저장: 그사이 남이 고쳤으면 거절
 create or replace function public.popup_save(p_id uuid, p_revision integer, p_doc jsonb, p_starts date, p_ends date)
