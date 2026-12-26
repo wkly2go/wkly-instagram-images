@@ -12,8 +12,8 @@ test('예전 광고·콘텐츠 주소는 모두 제작실의 새 자리로 (알�
   assert.equal(to('tab=daily'), '/review?s=board&tab=daily')
   assert.equal(to('tab=platform&period=30&platform=Meta'), '/review?s=board&tab=platform&period=30&platform=Meta')
   assert.equal(to('period=7'), '/review?s=board&tab=summary&period=7')
-  assert.equal(to('tab=studio&id=c1'), '/review?m=plan&plan=c1')
-  assert.equal(to('tab=studio&topic=%EC%97%B0%EB%A7%90'), '/review?m=plan&topic=%EC%97%B0%EB%A7%90')
+  assert.equal(to('tab=studio&id=c1'), '/review?s=ads&tab=plan&plan=c1')
+  assert.equal(to('tab=studio&topic=%EC%97%B0%EB%A7%90'), '/review?s=ads&tab=plan&topic=%EC%97%B0%EB%A7%90')
   assert.equal(to('tab=content&item=g1'), '/review?m=text&item=g1')
   assert.equal(to('tab=video'), '/review?m=video'); assert.equal(to('tab=interview'), '/review?m=interview')
   // 없앤 '우리 소재'와 모르는 탭은 대시보드로

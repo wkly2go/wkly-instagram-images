@@ -14,12 +14,14 @@ import { copyText } from '../lib/board'
 import { canAdvertise, canDecide, clock, driveFileUrl, driveFolderUrl, filesLabel, filesOf, isReviewer, isVideo, linksOf, MEDIA_NAME, REVIEW_KINDS, REVIEW_TABS, shownAt, spotLabel, statusLabel, uploadProblem, type Review as Item, type ReviewFile, type ReviewKind, type ReviewNote, type ReviewRoles, type ReviewStatus } from '../lib/contentReview'
 import { relativeLabel } from '../lib/date'
 import { useRouter } from '../lib/router'
+import { planMoved } from '../lib/studio/makeTabs'
 import { ContentAds } from '../components/studio/ContentAds'
 import { StudioTrash } from '../components/studio/StudioTrash'
 import { PostedLinks } from '../components/studio/PostedLinks'
 import { PostList, ReelPublish } from '../components/studio/ReelPublish'
 import { publishTo } from '../lib/reelPublish'
 import { InterviewPost } from '../components/studio/InterviewPost'
+import { TrendPost } from '../components/studio/TrendPost'
 import '../components/studio/Studio.css'
 import '../components/studio/Interview.css'
 import './Review.css'
@@ -44,13 +46,16 @@ export default function Review() {
   const { data: list, loading, error, reload } = useAsync(() => api.listReviews(), [api, version], [] as Item[])
   const roles = useAsync(() => api.reviewRoles(), [api, version], { makers: [], reviewers: [] } as ReviewRoles).data
   const id = query.get('id')
+  // '광고 기획 · 소재'는 광고 단계의 '기획 자료'로 옮김 (예전 링크)
+  const oldPlan = query.get('m') === 'plan'
+  useEffect(() => { if (oldPlan) navigate(planMoved(query), { replace: true }) }, [oldPlan, query, navigate])
   const open = list.find(r => r.id === id) ?? null
   const [picked, setTab] = useState<(typeof REVIEW_TABS)[number] | null>(null)
   const [upload, setUpload] = useState<{ files: File[]; of: Item | null } | null>(null)
   const [syncing, setSyncing] = useState(false)
   const [drag, setDrag] = useState(false)
   // 알림에서 바로 열면 그 항목이 든 탭으로
-  const step: Step = id ? STEPS.find(s => s.tabs.some(t => t === open?.status))?.key ?? 'check' : STEPS.find(s => s.key === query.get('s'))?.key ?? (['m', 'edit', 'iv', 'week', 'pick'].some(k => query.get(k)) ? 'make' : 'board')
+  const step: Step = id ? STEPS.find(s => s.tabs.some(t => t === open?.status))?.key ?? 'check' : oldPlan ? 'ads' : STEPS.find(s => s.key === query.get('s'))?.key ?? (['m', 'edit', 'iv', 'week', 'pick'].some(k => query.get(k)) ? 'make' : 'board')
   const tabs = STEPS.find(s => s.key === step)!.tabs
   const tab = picked && tabs.includes(picked) ? picked : open && open.status !== '내림' ? open.status : tabs[0] ?? '검수 대기'
   // 배포 단계의 '댓글': 우리 게시물에 달린 댓글과 자동 답글
@@ -68,7 +73,7 @@ export default function Review() {
     setTab(k as (typeof REVIEW_TABS)[number])
     if (talk) navigate('/review?s=post')
   }
-  const editing = step === 'make' && (!!query.get('edit') || !!query.get('iv') || !!query.get('letter'))
+  const editing = step === 'make' && (!!query.get('edit') || !!query.get('iv') || !!query.get('letter') || !!query.get('trend'))
 
   const sync = async () => {
     setSyncing(true)
@@ -98,9 +103,9 @@ export default function Review() {
         </header>
         {!trash && <ViewTabs label="단계" active={step} onPick={k => { setUpload(null); setTab(null); navigate(`/review?s=${k}`) }} items={STEPS.map(s => ({ key: s.key, label: s.label, count: s.key === 'check' ? list.filter(r => r.status === '검수 대기' || r.status === '수정 요청').length || undefined : undefined }))} />}
         </div>}
-        {trash ? <StudioTrash /> : talk ? <><ViewTabs<string> label="검수 상태" active="comments" onPick={pickTab} items={tabItems} /><Suspense fallback={<Empty>불러오는 중</Empty>}><CommentDesk roles={roles} /></Suspense></> : step === 'make' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><StudioMake reviews={list} onUpload={() => { navigate('/review?s=check'); setUpload({ files: [], of: null }) }} /></Suspense> : step === 'board' || step === 'ads' || step === 'research' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><AdsWork key={step} stage={step} boost={<ContentAds reviews={list} />} /></Suspense> : <div className="rv-cols">
+        {!trash && (step === 'check' || step === 'post') && <ViewTabs<string> label="검수 상태" active={talk ? 'comments' : tab} onPick={pickTab} items={tabItems} />}
+        {trash ? <StudioTrash /> : talk ? <Suspense fallback={<Empty>불러오는 중</Empty>}><CommentDesk roles={roles} /></Suspense> : step === 'make' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><StudioMake reviews={list} onUpload={() => { navigate('/review?s=check'); setUpload({ files: [], of: null }) }} /></Suspense> : step === 'board' || step === 'ads' || step === 'research' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><AdsWork key={step} stage={step} boost={<ContentAds reviews={list} />} /></Suspense> : <div className="rv-cols">
           <section className="rv-list" aria-label="검수 목록">
-            <ViewTabs<string> label="검수 상태" active={tab} onPick={pickTab} items={tabItems} />
             {error ? <p className="rv-sub">{error} <button type="button" className="btn btn-outline btn-sm" onClick={reload}>다시 불러오기</button></p>
               : shown.length ? (
                 <ul>
@@ -143,7 +148,8 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
   const article = useAsync(() => api.articleOfReview(item.id), [api, item.id], null).data
   const letter = useAsync(() => (item.kind === '뉴스레터' ? api.letterOfReview(item.id) : Promise.resolve(null)), [api, item.id, item.kind], null).data
   const letterDoc = letter?.sent_doc ?? null
-  const fixAt = letter ? `/review?m=letter&letter=${letter.id}` : made ? `/review?edit=${made}` : article ? `/review?m=interview&iv=${article.interview_id}&t=${article.home_review_id === item.id ? 'home' : 'feed'}` : null
+  const trend = useAsync(() => (item.kind === '홈페이지' ? api.trendOfReview(item.id) : Promise.resolve(null)), [api, item.id, item.kind], null).data
+  const fixAt = trend ? `/review?m=trend&trend=${trend.id}` : letter ? `/review?m=letter&letter=${letter.id}` : made ? `/review?edit=${made}` : article ? `/review?m=interview&iv=${article.interview_id}&t=${article.home_review_id === item.id ? 'home' : 'feed'}` : null
   const homeDoc = article?.home_review_id === item.id ? article.home_doc : null
   const [version, setVersion] = useState(item.version)
   const files = useMemo(() => filesOf(item, version), [item, version])
@@ -298,6 +304,7 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
               {!canPublish && item.status === '승인' && all.length > 0 && <p className="rv-sub rv-how">{item.kind === '뉴스레터' ? '메일을 보낸 뒤, 웹에서 보는 주소가 있으면 적어 주세요.' : item.kind === '홈페이지' ? '사진을 받고 글을 옮겨 홈페이지에 올린 뒤, 게시물 주소를 적어 주세요.' : '파일을 받고 게시 문구를 복사해 인스타그램에 올린 뒤, 게시물 주소를 적어 주세요.'}</p>}
               {letter && letterDoc && <Suspense fallback={null}><LetterPost doc={letterDoc} issue={letter.id} /></Suspense>}
               {item.status === '승인' && homeDoc && <InterviewPost doc={homeDoc} />}
+              {item.status === '승인' && trend?.home_doc && <TrendPost doc={trend.home_doc} />}
               {all.length > 0 && item.kind !== '뉴스레터' && <Button kind="outline" size="sm" disabled={packing} onClick={() => void takeAll()}><Download size={13} /> {packing ? '준비하는 중' : all.length > 1 ? `파일 ${all.length}개 모두 받기` : '파일 받기'}</Button>}
               <div className="rv-post">
                 <input className="input" type="url" inputMode="url" value={url} placeholder={item.status === '게시함' ? '다른 매체에도 올렸으면 그 주소' : '게시물 주소 (https://)'} aria-label="게시물 주소" onChange={e => setUrl(e.target.value)} />

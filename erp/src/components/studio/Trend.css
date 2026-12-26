@@ -1,0 +1,22 @@
+/* 제작실 › 트렌드 나우 (2026-12-25) — 뼈대는 Interview.css 의 iva- 를 씀 · 회색 토큰만 */
+.rv .trd-list .rv-row { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1.2fr) 16px; }
+.trd-found { display: flex; flex-direction: column; gap: 6px; }
+.trd-found .btn { width: 100%; height: auto; padding-block: 6px; white-space: normal; text-align: left; justify-content: flex-start; }
+.iva-form textarea.trd-paste { field-sizing: fixed; }
+.iva-side .iva-form > label:not(.btn) { padding: 0; border: 0; background: none; }
+.trd-meta { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 200px) minmax(0, 200px); gap: 10px; }
+.trd-page { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr); gap: 14px; align-items: start; }
+.trd-page + .trd-page { padding-top: 14px; border-top: 1px solid var(--fx-stroke); }
+.trd-page canvas { width: 100%; height: auto; display: block; border: 1px solid var(--fx-stroke); }
+.trd-page > div { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.trd-photo { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 2fr); gap: 8px; }
+.trd-view .iva-view { max-width: none; }
+.trd-view img { width: 100%; display: block; }
+.trd-view .iva-view table table, .trd-view .iva-view td:first-child { width: auto; }
+.trd-view h1 { font-size: var(--fs-title); }
+@container rv (max-width: 760px) {
+  .rv .trd-list .rv-row { grid-template-columns: minmax(0, 1fr) auto 16px; }
+  .trd-meta, .trd-photo { grid-template-columns: minmax(0, 1fr); }
+  .trd-page { grid-template-columns: minmax(0, 1fr); }
+  .trd-page canvas { max-width: 260px; }
+}

@@ -16,8 +16,12 @@ import { createSupabaseContentReviewApi } from './contentReviewApi'
 import { createSupabaseContentPerfApi } from './contentPerfApi'
 import { createSupabaseAdPlanApi } from './adPlan'
 import { createSupabaseAbTestApi } from './abTestApi'
+import { createSupabaseContentPlansApi } from './contentPlansApi'
+import type { AdBatchApi } from './studio/adBatchApi'
+import type { AdPhotosApi } from './studio/adPhotosApi'
+import { lazyApi } from './lazyApi'
 import { createSupabaseReelPublishApi } from './reelPublishApi'
-import { createSupabaseCommentApi } from './commentApi'
+import type { CommentApi } from './commentApi'
 import { createSupabaseBacklinkApi } from './studio/backlinkApi'
 import { createSupabaseTrafficApi } from './trafficApi'
 import { createSupabaseSearchIndexApi } from './searchIndexApi'
@@ -27,6 +31,7 @@ import { createSupabaseTrashApi } from './studio/trashApi'
 import { createSupabaseTemplateApi } from './studio/templateApi'
 import { createSupabaseInterviewArticleApi } from './studio/interviewArticleApi'
 import { createSupabaseLetterApi } from './studio/letterApi'
+import { createSupabaseTrendApi } from './studio/trendApi'
 import { createSupabaseBoardApi } from './boardApi'
 import { createSupabaseFigmaApi } from './figmaApi'
 import { createSupabaseNaverMailApi } from './naverMailApi'
@@ -266,8 +271,11 @@ export function createSupabaseApi(url: string, key: string): Api {
     ...createSupabaseContentPerfApi(sb),
     ...createSupabaseAdPlanApi(sb),
     ...createSupabaseAbTestApi(sb),
+    ...createSupabaseContentPlansApi(sb),
+    ...lazyApi<AdPhotosApi>(() => import('./studio/adPhotosApi').then(m => m.createSupabaseAdPhotosApi(sb)), { adPhotos: 1, setAdPhotoActive: 1 }),
+    ...lazyApi<AdBatchApi>(() => import('./studio/adBatchApi').then(m => m.createSupabaseAdBatchApi(sb)), { adBatchDesk: 1, adBatches: 1, makeAdBatch: 1, decideAdBatch: 1, switchAdBatch: 1 }),
     ...createSupabaseReelPublishApi(sb),
-    ...createSupabaseCommentApi(sb),
+    ...lazyApi<CommentApi>(() => import('./commentApi').then(m => m.createSupabaseCommentApi(sb)), { commentDesk: 1, listComments: 1, switchCommentReply: 1, checkComments: 1, sendComment: 1, skipComment: 1, hideComment: 1, connectYoutubeComments: 1 }),
     ...createSupabaseBacklinkApi(sb),
     ...createSupabaseTrafficApi(sb),
     ...createSupabaseSearchIndexApi(sb),
@@ -277,6 +285,7 @@ export function createSupabaseApi(url: string, key: string): Api {
     ...createSupabaseTemplateApi(sb),
     ...createSupabaseInterviewArticleApi(sb),
     ...createSupabaseLetterApi(sb),
+    ...createSupabaseTrendApi(sb),
     ...createSupabaseBoardApi(sb),
     ...createSupabaseFigmaApi(sb),
     ...createSupabaseNaverMailApi(sb),

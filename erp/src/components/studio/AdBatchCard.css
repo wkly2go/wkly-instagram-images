@@ -1,0 +1,19 @@
+/* 광고 단계 › 다음 주 광고 소재 — 회색 토큰만, 넓으면 두세 칸 */
+.abc { padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; min-width: 0; border: 1px solid var(--fx-stroke-strong); border-radius: 3px; background: var(--nm-face); color: var(--tx-body); font-size: var(--fs-body); }
+.abc :is(h2, p, ul, figure) { margin: 0; padding: 0; }
+.abc > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
+.abc h2 { font-size: var(--fs-sub); font-weight: 700; color: var(--tx-title); white-space: nowrap; }
+.abc-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: auto; }
+.abc > ul { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 12px; }
+.abc li { display: grid; grid-template-columns: 124px minmax(0, 1fr); gap: 12px; align-items: start; min-width: 0; padding-top: 10px; border-top: 1px solid var(--fx-stroke); }
+.abc li > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.abc li b { font-weight: 600; color: var(--tx-title); }
+.abc li.is-off :is(figure, b, p) { opacity: .4; }
+.abc-top { color: var(--tx-sub); }
+.abc-top label { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; cursor: pointer; }
+.abc figure { display: flex; flex-direction: column; border: 1px solid var(--fx-stroke); border-radius: 3px; overflow: hidden; background: var(--nm-face); }
+.abc figure :is(img, i) { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; background: var(--nm-flat); }
+.abc figcaption { display: flex; flex-direction: column; padding: 6px; font-size: var(--fs-body); line-height: 1.35; font-weight: 600; color: var(--tx-title); }
+.abc-links { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.abc-links a { color: var(--tx-title); }
+.abc-links .link-btn { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }

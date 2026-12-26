@@ -71,6 +71,6 @@ test('화면: AI 호출 · 메일 · 자동 게시가 없고 예전 자리는 �
     const s = await readFile(new URL(`../src/components/studio/${f}.tsx`, import.meta.url), 'utf8')
     assert.ok(!/functions\.invoke|runGrowthAi|mailto:|postedReview|decideReview/.test(s), f)
   }
-  const make = await readFile(new URL('../src/components/studio/StudioMake.tsx', import.meta.url), 'utf8')
+  const make = await readFile(new URL('../src/lib/studio/makeTabs.ts', import.meta.url), 'utf8')
   assert.ok(make.includes("{ key: 'interview', label: '인터뷰 기사' }"))
 })

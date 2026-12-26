@@ -313,7 +313,7 @@ function GrowthEditor({kind,initial,seed,channel,onChannelChange,onClose,onSaved
     {kind==='tender'&&<aside className="growth-notice"><strong>입찰 전 확인</strong><p>공고 원문·정정 여부, 업종·지역·실적·직접생산 자격, 수행 인력과 원가를 확인하세요. 검색 결과만으로 참가 가능을 확정하지 않습니다.</p><p>가격입찰·방문 제안서·참가 등록·질의 마감이 다를 수 있습니다. 위 마감 시각에는 가장 이른 필수 마감을 넣고, 검토 근거에 각 마감과 제출 방식을 따로 기록하세요.</p><p>영업 연결은 ‘발굴’ 단계이며 입찰 제출이나 수주 확정이 아닙니다. 공고 금액은 계약 매출로 자동 반영하지 않습니다. 메모의 조사 당시 정보는 마감·금액을 편집해도 자동 갱신되지 않습니다. 연결 전에 메모도 최신 원문과 대조하고, 연결 후 영업 상세에 다음 행동과 연락일을 지정하세요.</p></aside>}
     {initial&&<div className="row wrap growth-links">
       {!onPlanCandidate && salesAction}
-      {draft.campaign_id&&<Link to={`/review?m=plan&plan=${draft.campaign_id}`} className="btn btn-outline">연결 광고 캠페인</Link>}
+      {draft.campaign_id&&<Link to={`/review?s=ads&tab=plan&plan=${draft.campaign_id}`} className="btn btn-outline">연결 광고 캠페인</Link>}
       {linkNeedsRefresh&&<Button kind="outline" disabled={working} onClick={refreshLinked}>연결 자료 다시 확인</Button>}
       <small>저장 버전 {initial.revision}{dirty?' · 저장 후 연결 가능':''}</small>
       {kind==='content'&&editable&&onRemoved&&(keep?<small>{keep}</small>:<Button kind="outline" size="sm" disabled={working} onClick={()=>void removeText()}>드랍</Button>)}

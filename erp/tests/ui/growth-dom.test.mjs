@@ -102,7 +102,7 @@ test('one studio menu reaches every former ads screen and preserves performance 
   for (const [name, tabs] of groups) {
     await click(steps.getByRole('tab', { name, exact: true }))
     for (const [i, [tab, label]] of tabs.entries()) {
-      await click(within(await screen.findByRole('navigation', { name: '자세히 보기', exact: true })).getByRole('button', { name: label, exact: true }))
+      await click(within(await screen.findByRole('tablist', { name: '자세히 보기', exact: true })).getByRole('tab', { name: label, exact: true }))
       assert.equal(query('tab'), i ? tab : null)
       assert.equal(screen.getByRole('region', { name: label, exact: true }) != null, true)
     }
@@ -110,7 +110,7 @@ test('one studio menu reaches every former ads screen and preserves performance 
 })
 test('performance filters stay while moving between the performance tabs', async () => {
   const screen = await mount('member', 'review', {}, '/review?s=board&tab=summary&period=30&platform=Meta')
-  await click(within(await screen.findByRole('navigation', { name: '자세히 보기', exact: true })).getByRole('button', { name: '매체별', exact: true }))
+  await click(within(await screen.findByRole('tablist', { name: '자세히 보기', exact: true })).getByRole('tab', { name: '매체별', exact: true }))
   assert.deepEqual([query('tab'), query('period'), query('platform')], ['platform', '30', 'Meta'])
 })
 
@@ -123,9 +123,9 @@ test('A/B test result is chosen by a person and moves to the learned list', asyn
   await type(box.getByRole('textbox'), '팝업을 앞세운다')
   await click(box.getByRole('button', { name: '결과 남기기', exact: true }))
   // 이 시험 틀은 저장 뒤 새로 읽기(bump)가 없어 탭을 다시 열어 확인
-  const tabs = within(screen.getByRole('navigation', { name: '자세히 보기', exact: true }))
-  await click(tabs.getByRole('button', { name: '자동 운영', exact: true }))
-  await click(tabs.getByRole('button', { name: 'A/B 테스트', exact: true }))
+  const tabs = within(screen.getByRole('tablist', { name: '자세히 보기', exact: true }))
+  await click(tabs.getByRole('tab', { name: '자동 운영', exact: true }))
+  await click(tabs.getByRole('tab', { name: 'A/B 테스트', exact: true }))
   assert.equal(await screen.findByText('팝업을 앞세운다', {}, { timeout: 10_000 }) != null, true)
   assert.equal(screen.queryByRole('article', { name: '[예시] 검색 광고 문구', exact: true }), null)
 })
