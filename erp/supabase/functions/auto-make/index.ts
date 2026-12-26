@@ -127,7 +127,7 @@ async function mailed(threads: string[]): Promise<{ thread_id: string; name: str
 }
 async function talks(): Promise<Talk[]> {
   const [all, posted] = await Promise.all([
-    sb.from('sales_interviews').select('id,brand,event_name,venue,answers,image_use,stage,mail_threads').not('answers', 'is', null).is('post_url', null).order('answered_at', { ascending: false }).limit(60),
+    sb.from('sales_interviews').select('id,brand,event_name,venue,answers,image_use,stage,mail_threads').not('answers', 'is', null).is('post_url', null).not('answered_at', 'is', null).order('answered_at', { ascending: false }).limit(60),
     sb.from('content_reviews').select('title').eq('status', '게시함').or('title.ilike.%인터뷰%,title.ilike.%interview%').order('created_at', { ascending: false }).limit(300),
   ])
   const titles = rows<{ title: string }[]>(posted, '올린 인터뷰').map(x => x.title)

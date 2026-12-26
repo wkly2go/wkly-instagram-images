@@ -107,26 +107,29 @@ export const spaceWords = (title: string): string[] => { const w = plain(title).
 export const aboutSpace = (subject: string, title: string): boolean => { const w = spaceWords(title), t = subject.normalize('NFC'); return w.length > 0 && w.every(x => t.includes(x)) }
 
 // ── WHAT'S VENUE: 새 공간 한 곳
+/** 넘치면 뒤 토막을 통째로 뺌. 말 중간에서 끊지 않음 */
+const whole = (v: string[], max: number): string => { let n = v.length; while (n > 1 && v.slice(0, n).join(', ').length > max) n--; return n > 1 ? v.slice(0, n).join(', ') : fit(v[0] ?? '', max) }
 /** 홈페이지 공간 글의 '▪ 이름: 내용' 줄 */
 export function spaceFacts(summary: string): { where: string; floor: string; size: string; traits: string[] } {
   const s = plain(summary.replace(/\[[a-z0-9]+\].*$/i, '')), cut = (re: RegExp) => { const m = re.exec(s); return m ? s.slice(m.index + m[0].length).split('▪')[0].replace(/^[\s:·]+/, '').trim() : '' }
   const parts = (v: string) => v.split(/\s+·\s*|·\s+/).map(x => x.trim()).filter(Boolean)
   const drop = (v: string) => v.replace(/^(대관\s*층|공간\s*평수)\s*:?\s*/, '')
   const traits = parts(cut(/공간\s*특이\s*사항\s*:?/)).map(x => x.split(/(?<=[가-힣])\.\s/)[0].trim())
-  return { where: parts(cut(/위치\s*:/)).slice(0, 2).join(', '), floor: drop(parts(cut(/대관층\s*\/\s*총\s*층\s*:?/)).join(', ')), size: parts(cut(/공간\s*평수\s*:?/)).slice(0, 2).join(', '), traits: traits.filter(x => x.length <= 26).slice(0, 5) }
+  return { where: whole(parts(cut(/위치\s*:/)), 27), floor: drop(parts(cut(/대관층\s*\/\s*총\s*층\s*:?/)).join(', ')), size: parts(cut(/공간\s*평수\s*:?/)).slice(0, 2).join(', '), traits: traits.filter(x => x.length <= 26 || /^.{2,26}\([^()]{2,26}\)$/.test(x)).slice(0, 8) }
 }
-const ending = (s: string) => plain(s).replace(/\.$/, '')
 export function makeVenue(day: string, spaces: Space[], used: string[]): Made {
   const all = (s: Space): Pic[] => [...s.images.map((url, i) => ({ url, name: `space-${s.idx}-${i + 1}.jpg` })), ...(s.photos ?? [])]
   // 사진이 모자란 곳은 뒤로. 넓이를 모르면 지어내지 않고 그 칸을 뺀다
   const got = spaces.filter(s => !used.includes(String(s.idx))).map(s => ({ s, f: spaceFacts(s.summary), pics: all(s) })).filter(({ f, pics }) => pics.length && f.where && f.traits.length > 1).sort((a, b) => Math.min(4, b.pics.length) - Math.min(4, a.pics.length) || b.s.idx - a.s.idx)[0]
   if (!got) return { doc: classicDoc('venue', day, ['cover2', ...reps('spec2', 3), 'end2']), pics: {}, title: `WHAT’S VENUE ${md(day)}`, used: [], wait: ['정보와 사진을 갖춘 새 공간 글을 기다립니다'] }
   const { s, f } = got, name = plain(s.title).replace(/\s*(팝업\s*)?대관$/, ''), pics: Record<string, Pic> = {}
-  const pages: [string, string, [string, string][]][] = [['어디에 있고', f.size ? '얼마나 넓은지' : '몇 층인지', ([['위치', fit(f.where, 27)], ['층', fit(f.floor, 27)], ['넓이', fit(f.size, 27)]] as [string, string][]).filter(x => x[1])], ['직접 가서', '확인할 것', f.traits.map((x, i) => [String(i + 1), x])]]
-  const tips = s.apply.map(x => fit(ending(x).split(/(?:을|를|이라면|다면|려면)\s/)[0], 26)).filter(x => x.length > 5)
-  if (tips.length > 1) pages.push(['어떤 팝업에', '맞을까', tips.slice(0, 3).map((x, i) => [String(i + 1), x])])
-  const doc = classicDoc('venue', day, ['cover2', ...pages.map(() => 'spec2'), 'end2']), whole = /([\d.]+)평\s*(?:독채|규모)/.exec(plain(s.summary)), area = whole ?? /약\s*([\d.]+)평/.exec(f.size), high = /(?:층고|천장고)\s*약?\s*([\d.]+m)/.exec(f.traits.join(' '))
-  set(doc, 0, area ? `약 ${area[1]}평` : high ? `층고 ${high[1]}` : '', '새로 소개하는 공간', name, `${fit(f.where, 26) || f.where.slice(0, 26)}\n**${f.traits[0]}**`)
+  // 넓이가 둘이고 사진이 넉넉하면 따로 한 장. 특징이 많으면 두 장으로. 괄호 안의 조건은 바로 아랫줄에
+  const sizes = f.size.split(/,\s+/).map(x => fit(x, 27)).filter(Boolean).map((x): [string, string] => ['넓이', x]), place = ([['위치', f.where], ['층', fit(f.floor, 27)]] as [string, string][]).filter(x => x[1])
+  const facts = f.traits.map((x, i): [string, string][] => { const m = x.length > 26 ? /^(.+)\((.+)\)$/.exec(x) : null; return m ? [[String(i + 1), m[1].trim()], ['조건', m[2].trim()]] : [[String(i + 1), x]] }), half = facts.flat().length > 5 ? Math.ceil(facts.length / 2) : facts.length
+  const pages: [string, string, [string, string][]][] = [...(sizes.length > 1 && got.pics.length > (half < facts.length ? 4 : 3) ? [['어디에 있고', '몇 층인지', place], ['얼마나', '넓은지', sizes]] : [['어디에 있고', sizes.length ? '얼마나 넓은지' : '몇 층인지', [...place, ...sizes]]]) as [string, string, [string, string][]][], ['직접 가서', '확인할 것', facts.slice(0, half).flat()]]
+  if (half < facts.length) pages.push(['계약 전에', '알아 둘 것', facts.slice(half).flat()])
+  const doc = classicDoc('venue', day, ['cover2', ...pages.map(() => 'spec2'), 'end2']), sole = /([\d.]+)평\s*(?:독채|규모)/.exec(plain(s.summary)), area = sole ?? /약\s*([\d.]+)평/.exec(f.size), high = /(?:층고|천장고)\s*약?\s*([\d.]+m)/.exec(f.traits.join(' '))
+  set(doc, 0, area ? `약 ${area[1]}평` : high ? `층고 ${high[1]}` : '', '새로 소개하는 공간', name, `${f.where}\n**${facts.flat().find(x => /층고|천장고/.test(x[1]))?.[1] ?? facts[0][0][1]}**`)
   pages.forEach(([a, b, rows], i) => set(doc, i + 1, a, b, rows.map(r => r[0]).join('\n'), rows.map(r => r[1]).join('\n')))
   ;[0, ...pages.map((_, i) => i + 1)].forEach(n => { const p = got.pics[n]; if (p) pics[doc.pages[n][1]] = p })
   const short = pages.length + 1 - got.pics.length

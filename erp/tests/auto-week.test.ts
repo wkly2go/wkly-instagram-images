@@ -87,6 +87,14 @@ test('VENUE: 홈페이지 글에서 사실만 옮김', () => {
   assert.deepEqual([m.wait, missing('venue', m.doc), m.doc.pages[0][2]], [[], [], '약 38.4평'])
   assert.ok(makeVenue(DAY, [{ idx: 5, title: '예시 공간', summary, images: ['a'], points: [], apply: [] }], ['5']).wait.length)
 })
+test('VENUE: 말 중간에서 끊지 않고, 넓이 둘과 많은 특징은 장을 나눔', () => {
+  const summary = '▪ 위치: 서울 예시구 예시로 38, 1층 · 예시역 4번 출구에서 걸어서 3분▪ 대관층 / 총층 : 1F · 마당▪ 공간 평수 · 라운지 : 약 38.4평 · 마당 : 약 20평▪ 공간 특이 사항 : 건물 앞 광고판 약 5.9×8.2m(3일 이상 대관할 때만) · 천장고 3.2m · 오전 11시 이전 반입 · 통창 · 출입구 2곳'
+  const m = makeVenue(DAY, [{ idx: 7, title: '예시관', summary, images: ['a', 'b', 'c', 'd', 'e'], points: [], apply: ['전면 광고판은 3일 이상 대관 조건이 붙어 있으므로 기간을 함께 맞추세요.'] }], []), p = m.doc.pages
+  assert.deepEqual(p.map(x => x[0]), ['cover2', 'spec2', 'spec2', 'spec2', 'spec2', 'end2'])
+  assert.deepEqual([p[0][5], p[1][5], p[2][5]], ['서울 예시구 예시로 38, 1층\n**천장고 3.2m**', '서울 예시구 예시로 38, 1층\n1F, 마당', '라운지 : 약 38.4평\n마당 : 약 20평'])
+  assert.deepEqual([p[3][4], p[3][5]], ['1\n조건\n2\n3', '건물 앞 광고판 약 5.9×8.2m\n3일 이상 대관할 때만\n천장고 3.2m\n오전 11시 이전 반입'])
+  assert.ok(!JSON.stringify(p).includes('붙어'))
+})
 test('VENUE: 공간 쪽이 메일로 보낸 사진을 이어 쓰고, 넓이를 모르면 그 칸을 뺌', () => {
   const files = ['1.jpg', '2.jpg', '10.jpg', 'yesi_floorplan.jpg', '대기열1.png', 'image001.png', '01_COVER.png', '1F 도면.png'].map((name, i) => ({ name, drive: `d${i}` }))
   const photos = mailPhotos(files)
