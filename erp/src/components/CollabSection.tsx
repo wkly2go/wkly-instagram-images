@@ -459,7 +459,7 @@ function StaffChat({ room, guests }: { room: CollabRoom; guests: CollabGuest[] }
                     {m.files.map(f => (
                       <span key={f.id} className="cl-file">
                         <Paperclip size={12} />
-                        <span className="cl-ell">{f.name}</span>
+                        <button type="button" className="cl-name cl-ell" onClick={() => void open(f, true)} title={`${f.name} 열기`}>{f.name}</button>
                         <span className="t-cap">{sizeLabel(f.size)}</span>
                         <button type="button" onClick={() => void open(f, true)} aria-label="보기">
                           <Eye size={12} />
@@ -635,7 +635,7 @@ function StaffFiles({ room, guests, onFolder }: { room: CollabRoom; guests: Coll
         <div key={f.id} className="cl-file-row">
           <Folder size={14} className="cl-file-ico" />
           <div className="grow cl-min">
-            <div className="cl-ell t-smallb">{f.name}</div>
+            <button type="button" className="cl-name cl-ell t-smallb" onClick={() => void open(f, true)} title={`${f.name} 열기`}>{f.name}</button>
             <div className="t-cap">
               {[f.folder ? `${f.folder} 폴더` : '', sizeLabel(f.size), f.modified ? dot(kst(f.modified).slice(0, 10)) : '', f.guest_id ? `외부 · ${byGuest.get(f.guest_id)?.name ?? '외부인'}` : f.user_id ? profileName(f.user_id) : '드라이브'].filter(Boolean).join(' · ')}
             </div>
