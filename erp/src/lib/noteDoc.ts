@@ -101,3 +101,15 @@ export function mergeNotes(base: readonly NoteBlock[], mine: readonly NoteBlock[
   })
   return out
 }
+
+/** 메모지 글을 낱말 사이에서만 줄 바꿈 (보드 편집기는 한글을 글자 중간에서 끊음). max = 한 줄에 드는 한글 수 */
+export function wrapWords(text: string, max = 9.5): string {
+  const width = (t: string) => [...t].reduce((n, c) => n + (/[\u1100-\uffff]/.test(c) ? 1 : 0.58), 0)
+  const out: string[] = []
+  for (const w of text.split(/\s+/).filter(Boolean)) {
+    const last = out[out.length - 1]
+    if (last !== undefined && width(`${last} ${w}`) <= max) out[out.length - 1] = `${last} ${w}`
+    else out.push(w)
+  }
+  return out.join('\n')
+}

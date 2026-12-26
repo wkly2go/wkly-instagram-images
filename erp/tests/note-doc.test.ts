@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { inlineText, mergeNotes, noteTemplate, noteText, stickyLines, type NoteBlock } from '../src/lib/noteDoc.ts'
+import { inlineText, mergeNotes, noteTemplate, noteText, stickyLines, wrapWords, type NoteBlock } from '../src/lib/noteDoc.ts'
 import { parseMeetingTodos } from '../src/lib/meetingTodos.ts'
 
 const p = (id: string, text: string, type = 'paragraph', props = {}): NoteBlock => ({ id, type, props, content: [{ type: 'text', text, styles: {} }], children: [] })
@@ -32,4 +32,8 @@ test('두 사람이 함께 써도 글을 잃지 않음', () => {
   assert.deepEqual(texts(mergeNotes(base, [p('1', '하나'), p('3', '셋')], base)), ['하나', '셋'])
   assert.deepEqual(texts(mergeNotes(base, [p('1', '하나'), p('3', '셋')], [p('1', '하나'), p('2', '둘 고침'), p('3', '셋')])), ['하나', '둘 고침', '셋'])
   assert.deepEqual(texts(mergeNotes(base, [p('1', '하나'), p('2', '둘 고침'), p('3', '셋')], [p('1', '하나'), p('3', '셋')])), ['하나', '둘 고침', '셋'])
+})
+test('메모지 줄 바꿈은 낱말 사이에서만', () => {
+  assert.equal(wrapWords('입구 동선을 왼쪽으로 옮길지 정하기'), '입구 동선을\n왼쪽으로 옮길지\n정하기')
+  assert.equal(wrapWords('집기 수량 확인'), '집기 수량 확인')
 })

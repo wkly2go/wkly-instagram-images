@@ -32,6 +32,7 @@ import { fileTitle, readSlideImage, readSlideText, sizeLabel, slideFileKind } fr
 import { SlideInsert } from './SlideInsert'
 import { BoardMeeting, type MeetingSource } from './BoardMeeting'
 import type { NoteDraft, NotesProps } from './BoardNotes'
+import { wrapWords } from '../lib/noteDoc'
 import './BoardNotes.css'
 import { SlidePanel, SlidePresent } from './SlidePanel'
 import '../pages/Board.css'
@@ -1246,7 +1247,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
     const y0 = els.length ? Math.min(...els.map(e => e.y)) : 0
     const added = convertToExcalidrawElements(lines.map((text, i) => ({
       type: 'rectangle' as const, x: x0 + (i % 5) * 220, y: y0 + Math.floor(i / 5) * 220, width: 200, height: 200, backgroundColor: '#fff3bf', strokeColor: '#5a5f69', strokeWidth: 1, roughness: 0, fillStyle: 'solid' as const,
-      label: { text: text.length > 90 ? `${text.slice(0, 89)}…` : text, fontSize: 20, fontFamily: 2, strokeColor: '#1e1e1e' },
+      label: { text: wrapWords(text.length > 90 ? `${text.slice(0, 89)}…` : text), fontSize: 20, fontFamily: 2, strokeColor: '#1e1e1e' },
     })) as never)
     x.updateScene({ elements: [...x.getSceneElementsIncludingDeleted(), ...added] as never })
     x.scrollToContent(added as never, { fitToContent: true })
