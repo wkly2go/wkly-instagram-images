@@ -708,7 +708,7 @@ export function createDemoApi(): Api {
   function seedAds() {
     const today = todayKey()
     const rows: AdDaily[] = []
-    const camps: [AdDaily['platform'], string, number][] = [['Google', '인테리어', 6000], ['Google', '팝업', 6000], ['Google', '검색', 12000], ['Meta', '인테리어', 7000], ['Meta', '팝업', 7000], ['Meta', '페스티벌', 6000]]
+    const camps: [AdDaily['platform'], string, number][] = [['Google', '인테리어', 6000], ['Google', '팝업', 6000], ['Google', '검색', 12000], ['Meta', '인테리어', 7000], ['Meta', '팝업', 7000], ['Meta', '페스티벌', 6000], ['Google', '[아트리어] ARTERIOR_검색_문의', 8000], ['Google', '[아트리어] ARTERIOR_디맨드젠_유입', 5000]]
     for (let i = 14; i >= 1; i--) {
       const d = addDays(today, -i)
       camps.forEach(([platform, campaign, budget], k) => {
@@ -736,7 +736,9 @@ export function createDemoApi(): Api {
     ]
     const r = (kind: AdReport['kind'], title: string, summary: string, body: string): AdReport => ({ id: uid(), kind, report_date: today, title, summary, body, sources: null, created_at: now(), updated_at: now() })
     store.ad_reports = [
-      r('일일 보고', `광고 일일 보고 · ${today}`, '어제 광고비는 일 예산 안 · 클릭률은 디스플레이 평균 수준', '# 광고 일일 보고\n\n## 개선점\n- 클릭률 낮은 소재 교체 검토\n\n## 경쟁사 현황\n- 체험용 예시입니다.'),
+      r('일일 보고', `더위클리 광고 점검 · ${today}`, '결과: [예시] 최근 7일 광고비 70,000 · 100클릭\n문제: [예시] 클릭률이 낮은 소재 두 개\n조치: [예시] 소재 교체 초안 준비\n결정: [예시] 새 소재로 바꿀지', '# 더위클리 광고 점검\n\n## 개선점\n- 소재: 체험용 예시입니다. 클릭률이 낮은 소재를 찾습니다. 새 소재 초안을 만듭니다. 사람이 보고 고릅니다. 고른 것만 바꿉니다. 바꾼 뒤 일주일 동안 숫자를 봅니다.\n\n## 경쟁사 현황\n- 체험용 예시입니다.'),
+      r('일일 보고', `아트리어 광고 점검 · ${today}`, '결과: [예시] 최근 7일 광고비 30,000 · 50클릭\n조치: [예시] 없음', '# 아트리어 광고 점검\n\n체험용 예시입니다.'),
+      r('일일 보고', '예전 한 덩어리 보고 (WKLY·아트리어)', '체험용 예시로 예전처럼 길게 이어 쓴 글입니다. 첫 문장 다음에 둘째 문장이 바로 이어집니다. 셋째 문장까지 한 문단에 있으면 읽기 어렵습니다. [1/2 추가] 다음 날 내용을 뒤에 덧붙였습니다. 이런 글도 한 줄씩 나눠 보입니다.', '# 예시'),
       r('경쟁사 분석', '국내 공간 · 팝업 기획사 광고 분석', '체험용 예시 보고서', '# 경쟁사 분석\n\n체험용 예시입니다.'),
       r('해외 사례', '해외 체험형 마케팅 에이전시 광고 집행', '체험용 예시 보고서', '# 해외 사례\n\n체험용 예시입니다.'),
     ]

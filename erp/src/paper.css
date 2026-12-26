@@ -300,3 +300,7 @@ html:not([data-theme="dark"]) .app-page .profile .side-item.on .side-n { backgro
    끝없이 도는 장식은 화면을 초당 60번 다시 그림 — 위쪽 바 눈 · 색종이 · 종은 정해진 횟수만, 비서 단추 테는 쓰는 동안만 돈다.
    새 장식에 infinite 를 쓰지 말 것(불러오는 중 표시만 예외). */
 html[data-rest]:is(#_, *):is(#_, *) :is(.ast-fab, .ast-fab *, .tb-deco), html[data-rest]:is(#_, *):is(#_, *) :is(.ast-fab, .tb-deco):is(#_, *)::before { animation-play-state: paused !important; }
+
+/* 그래프 색: 들어온 돈 · 나간 돈 (2026-12-26 대표 '그래프 색으로 표시해' — 그래프에만, 글자 · 버튼은 먹색 그대로) */
+:root { --ch-in: #1f55d8; --ch-out: #e0559a; }
+html[data-theme="dark"] { --ch-in: #7aa7ff; --ch-out: #ff8fc0; }

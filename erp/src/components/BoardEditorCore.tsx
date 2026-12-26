@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Excalidraw, MainMenu, exportToBlob, exportToSvg } from '@excalidraw/excalidraw'
 import '@excalidraw/excalidraw/index.css'
 import { convertToExcalidrawElements } from '@excalidraw/excalidraw'
-import { ArrowLeft, LibraryBig, Frame, LayoutPanelTop, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Download, FileDown, FileUp, Figma, FolderUp, Link2, Map as MapIcon, Mic, SquarePlus, Wrench, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, Plus, Presentation, Upload, Users, X } from 'lucide-react'
+import { ArrowLeft, LibraryBig, Frame, LayoutPanelTop, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Download, FileDown, FileUp, Figma, FolderUp, Link2, Map as MapIcon, Mic, SquarePlus, Wrench, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, Plus, Presentation, Upload, Users, X, NotebookPen } from 'lucide-react'
 import { Link } from '../lib/router'
 import { boardFilePath, boardLink, boardTitle, driveFileName, copyText, mergeElements, pool, saveDelay, sceneForSave, sceneSignature, EMBED_OK, type BoardElement, type BoardFileRef, type BoardScene } from '../lib/board'
 import type { BoardApi, BoardLive, BoardPeer, ProjectBoard } from '../lib/boardApi'
@@ -31,6 +31,9 @@ import { arrangeSlides, cloneSlide, documentToSlides, imageSlide, moveAfter, pla
 import { fileTitle, readSlideImage, readSlideText, sizeLabel, slideFileKind } from '../lib/slideFiles'
 import { SlideInsert } from './SlideInsert'
 import { BoardMeeting, type MeetingSource } from './BoardMeeting'
+import type { NoteDraft, NotesProps } from './BoardNotes'
+import { wrapWords } from '../lib/noteDoc'
+import './BoardNotes.css'
 import { SlidePanel, SlidePresent } from './SlidePanel'
 import '../pages/Board.css'
 
@@ -66,6 +69,8 @@ export interface FigmaSyncSource { outline(url: string): Promise<LinkOutline>; c
 interface BoardEditorCoreProps {
   id: string
   embedded?: boolean
+  /** 노트 칸 (팀원 화면만 · 2026-12-26) */
+  notes?: (p: NotesProps) => ReactNode
   onClose?: () => void
   api: BoardSource
   me: { id: string; name: string }
@@ -90,7 +95,7 @@ const PHONE_MQ = '(max-width: 640px)'
 const frameEls = (skeleton: readonly unknown[], opts?: { regenerateIds: boolean }) =>
   keepFrameBoxes(convertToExcalidrawElements(skeleton as never, opts as never), skeleton) as ReturnType<typeof convertToExcalidrawElements>
 
-export default function BoardEditorCore({ id, embedded = false, onClose, api, me, toast, guest = false, readOnly = false, figma, figmaSync, saveToDrive, meeting }: BoardEditorCoreProps) {
+export default function BoardEditorCore({ id, embedded = false, onClose, api, me, toast, guest = false, readOnly = false, figma, figmaSync, saveToDrive, meeting, notes }: BoardEditorCoreProps) {
   const wrap = useRef<HTMLDivElement>(null)
   // 태블릿 세로(터치 · 폭 1024px 이하)는 넓게 펼친 채로 시작 — 왼쪽 메뉴 · 슬라이드 목록을 빼면 그리기 판이 360px 남짓이었음 (단추로 되돌림)
   const [full, setFull] = useState(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 1024px) and (pointer: coarse)').matches)
@@ -134,6 +139,9 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
   const [insertOpen, setInsertOpen] = useState(false)
   // 회의 녹음 창 (녹음 중에는 창을 닫아도 붙어 있음 — recLive 가 머리 줄 마이크에 빨간 점)
   const [meetOpen, setMeetOpen] = useState(false)
+  const [notesOn, setNotesOn] = useState(() => !embedded && new URLSearchParams(window.location.search).has('note'))
+  const [notesWide, setNotesWide] = useState(false)
+  const [noteDraft, setNoteDraft] = useState<NoteDraft | null>(null)
   const [meetMounted, setMeetMounted] = useState(false)
   const [recLive, setRecLive] = useState(false)
   const [present, setPresent] = useState<number | null>(null)
@@ -1230,6 +1238,23 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
     toast(`피그마 프레임 ${picked.length}개를 붙였습니다.`)
   }
 
+  /** 노트의 줄을 메모지로: 지금 그림의 오른쪽 빈 곳에 다섯 칸씩 (2026-12-26) */
+  const addStickies = (lines: string[]) => {
+    const x = ex.current
+    if (!x) return
+    const els = x.getSceneElements()
+    const x0 = els.length ? Math.max(...els.map(e => e.x + e.width)) + 80 : 0
+    const y0 = els.length ? Math.min(...els.map(e => e.y)) : 0
+    const added = convertToExcalidrawElements(lines.map((text, i) => ({
+      type: 'rectangle' as const, x: x0 + (i % 5) * 220, y: y0 + Math.floor(i / 5) * 220, width: 200, height: 200, backgroundColor: '#fff3bf', strokeColor: '#5a5f69', strokeWidth: 1, roughness: 0, fillStyle: 'solid' as const,
+      label: { text: wrapWords(text.length > 90 ? `${text.slice(0, 89)}…` : text), fontSize: 20, fontFamily: 2, strokeColor: '#1e1e1e' },
+    })) as never)
+    x.updateScene({ elements: [...x.getSceneElementsIncludingDeleted(), ...added] as never })
+    x.scrollToContent(added as never, { fitToContent: true })
+    setNotesWide(false)
+    toast(`메모지 ${lines.length}장을 보드에 붙였습니다.`)
+  }
+
   /** 피그마 프레임 안 요소를 수정 가능한 보드 요소로 붙임 (피그마 배치 그대로 · 보드 오른쪽 빈 곳) */
   const addFigmaContent = async (c: FigmaContent, done?: string) => {
     const x = ex.current
@@ -1280,6 +1305,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
           <button type="button" className={`icon-btn board-ib board-recbtn${meetOpen ? ' on' : ''}${recLive ? ' live' : ''}`} onClick={() => { setMeetMounted(true); setMeetOpen(v => !v) }} disabled={!board} aria-expanded={meetOpen} title="회의 녹음 — 녹음 · 받아쓰기 → 드라이브 03.회의록 저장 · 회의록 슬라이드 · 결재 회의록" aria-label="회의 녹음"><Mic size={14} />{recLive && <i className="board-rec-dot" aria-hidden="true" />}</button>
           </span>
         </>}
+        {notes && !guest && <button type="button" className={`btn btn-outline btn-sm board-notesbtn${notesOn ? ' on' : ''}`} onClick={() => setNotesOn(v => !v)} disabled={!board} aria-pressed={notesOn} title="노트 — 보드 옆에서 회의록 · 아이디어를 글로 쓰기"><NotebookPen size={13} /> 노트</button>}
         <button type="button" className={`icon-btn board-ib board-slidesbtn${slidesOn ? ' on' : ''}`} onClick={() => toggleSlides(!slidesOn)} aria-pressed={slidesOn} title={slidesOn ? '슬라이드 목록 닫기' : '슬라이드 목록 — 순서 · 복제 · 지우기 · 발표 (파워포인트 왼쪽 칸처럼)'} aria-label="슬라이드 목록"><Presentation size={14} />{pages.length > 0 && <span className="board-ib-t">{pages.length}</span>}</button>
         <button type="button" className={`icon-btn board-ib board-toolsbtn${toolsOn ? ' on' : ''}`} onClick={() => toggleTools(!toolsOn)} aria-expanded={toolsOn} title={toolsOn ? '도구 줄 · 전체 보기 지도 접기' : '도구 — 페이지 · 내보내기 · 피그마 · 전체 보기 지도 펼치기'} aria-label="도구"><Wrench size={14} />{toolsOn ? <ChevronUp size={11} /> : <ChevronDown size={11} />}</button>
         {figmaSync && !readOnly && board && <button type="button" aria-label="피그마 연결" className={`icon-btn board-ib board-flinkbtn${Object.keys(linkPending).length ? ' pending' : ''}`} onClick={() => setLinksOpen(v => !v)} aria-expanded={linksOpen} title={links.length ? `이어 둔 피그마 페이지 ${links.length}개 — ${liveCount(links) ? '보드를 열어 둔 동안 15초쯤마다 살펴 바뀌면 바로 맞춤' : '피그마가 바뀌면 알림'}${Object.keys(linkPending).length ? ' (피그마가 바뀜)' : ''}` : '피그마 페이지를 이 보드에 이어 두고, 피그마가 바뀌면 보드를 맞춤'}><Figma size={14} />{links.length > 0 && <span className="board-ib-t">{links.length}</span>}{liveCount(links) > 0 && <span className="board-flink-live">실시간</span>}{Object.keys(linkPending).length > 0 && <i className="board-flink-dot" aria-hidden="true" />}</button>}
@@ -1350,13 +1376,14 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
       <input ref={pptIn} type="file" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation" hidden onChange={e => void importPptx(e.target.files?.[0])} />
       <input ref={pdfIn} type="file" accept=".pdf,application/pdf" hidden onChange={e => void importPdf(e.target.files?.[0])} />
       <input ref={anyIn} type="file" multiple hidden onChange={e => void importFiles([...(e.target.files ?? [])])} />
-      {meetMounted && board && !readOnly && !guest && <BoardMeeting boardId={board.id} projectId={board.project_id ?? null} boardTitle={board.title} source={meeting} hidden={!meetOpen} onClose={() => setMeetOpen(false)} onLive={setRecLive} onSlides={specs => insertSlides(specs, 'slide', 'end')} toast={toast} />}
+      {meetMounted && board && !readOnly && !guest && <BoardMeeting boardId={board.id} projectId={board.project_id ?? null} boardTitle={board.title} source={meeting} hidden={!meetOpen} onClose={() => setMeetOpen(false)} onLive={setRecLive} onSlides={specs => insertSlides(specs, 'slide', 'end')} onNote={notes ? d => { setNoteDraft(d); setNotesOn(true) } : undefined} toast={toast} />}
       {insertOpen && !readOnly && <SlideInsert defaultKind={pageKind} hasCurrent={pages.length > 0} onClose={() => setInsertOpen(false)} onInsert={(specs, kind, after) => void insertSlides(specs, kind, after)} />}
       {present !== null && <SlidePresent count={presentList.current.length} start={present} render={renderPresent} onClose={closePresent} />}
       {linksOpen && board && figmaSync && !readOnly && <BoardFigmaLinks links={links} pending={linkPending} busy={linkBusy} outline={figmaSync.outline}
         onAdd={p => void addLink(p)} onSync={(l, overwrite) => void runSync(l, { overwrite })} onAuto={(l, on) => void saveLinks(linksRef.current.map(v => (v.stamp === l.stamp ? { ...v, auto: on } : v)))}
         onRemove={(l, w) => void removeLink(l, w)} onClose={() => setLinksOpen(false)} />}
       {figmaOpen && board && figma?.({ projectId: board.project_id, onClose: () => setFigmaOpen(false), onPick: p => { setFigmaOpen(false); addFigma(p) }, onContent: c => { setFigmaOpen(false); void addFigmaContent(c) } })}
+      <div className={`board-main${notesWide ? ' notes-wide' : ''}`}>
       <div className={`board-canvas fig${moreStyle ? " fig-more" : ""}${sel.ids.length > 0 && !readOnly ? " fig-sel" : ""}${slidesOn && initial ? " has-slides" : ""}`}
         onDropCapture={e => {
           // 보드에 파일을 끌어다 놓으면 슬라이드로 (사진만 놓을 때는 그 자리에 그림으로 — 원래 동작)
@@ -1412,6 +1439,8 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
           )
         })()}
         {initial && mapOn && <BoardMinimap source={mapSource} onHide={() => toggleMap(false)} size={mapSize} onSize={sizeMap} />}
+      </div>
+      {notesOn && notes && board && !guest && notes({ boardId: board.id, projectId: board.project_id ?? null, boardTitle: board.title, draft: noteDraft, onDraftUsed: () => setNoteDraft(null), onStickies: addStickies, wide: notesWide, onWide: () => setNotesWide(v => !v), onClose: () => setNotesOn(false) })}
       </div>
     </div>
   )

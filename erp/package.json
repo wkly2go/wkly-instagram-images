@@ -34,7 +34,12 @@
     "build:instagram-dashboard": "node scripts/build-instagram-dashboard.mjs"
   },
   "dependencies": {
+    "@blocknote/core": "^0.59.0",
+    "@blocknote/mantine": "^0.59.0",
+    "@blocknote/react": "^0.59.0",
     "@excalidraw/excalidraw": "0.18.1",
+    "@mantine/core": "^8.3.18",
+    "@mantine/hooks": "^8.3.18",
     "@supabase/supabase-js": "^2.117.3",
     "@types/three": "^0.169.0",
     "fflate": "^0.8.2",

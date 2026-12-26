@@ -1,3 +1,12 @@
+/* 매체 색 — 그래프 · 범례에만 (2026-12-26 대표 '그래프 색으로 표시해'). 색각 이상에서도 갈리게 밝기를 서로 다르게 잡음 */
+.ads-workspace { --ch-google: #1f55d8; --ch-meta: #e0559a; --ch-naver: #12925a; --ch-chatgpt: #c77a12; --ch-etc: #8f95a1; }
+html[data-theme="dark"] .ads-workspace { --ch-google: #7aa7ff; --ch-meta: #ff8fc0; --ch-naver: #4fc08d; --ch-chatgpt: #f0b64a; --ch-etc: #a9b0bb; }
+/* 회사별 묶음 — 두 회사의 숫자 · 그래프를 섞지 않음 (2026-12-26) */
+.ads-co { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.ads-co + .ads-co { margin-top: 22px; }
+.ads-co-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0; padding: 10px 0 8px; border-top: 2px solid var(--ink-strong); border-bottom: 1px solid var(--v8-line); color: var(--tx-title); font-size: var(--fs-title); font-weight: 700; }
+.ads-co-h span { color: var(--tx-sub); font-size: var(--fs-body); font-weight: 400; }
+.ads-report-list .ads-co-name { padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--paper); color: var(--tx-title); font-size: var(--fs-body); font-weight: 700; }
 .ads-workspace { container: ads / inline-size; display: flex; flex-direction: column; gap: 16px; min-width: 0; width: 100%; padding-bottom: 24px; }
 .ads-workspace.is-board { gap: 8px; padding-bottom: 8px; }
 /* 넓으면 제목 · 메뉴 · 단추를 한 줄에 (한 화면에 다 보이게 위 자리를 줄임) */
@@ -60,7 +69,7 @@
 .ads-workspace .kpi { min-width: 0; padding: 16px; border: 1px solid var(--line); border-top: 3px solid var(--acid); background: var(--white); }
 .ads-workspace .kpi .v { font-size: var(--fs-num); overflow-wrap: break-word; }
 .ads-comparison-note { margin-top: -7px; }
-.ads-workspace .ad-report-card { text-align: left; padding: 14px 16px; border: 1px solid var(--acid); border-left: 4px solid var(--blue); gap: 8px; }
+.ads-workspace .ad-report-card { text-align: left; padding: 14px 16px; border: 1px solid var(--line); gap: 8px; }
 .ads-workspace .ad-report-card > .row { flex-wrap: wrap; }
 .ads-attention, .ads-disclosure { border: 1px solid var(--line); background: var(--white); min-width: 0; }
 .ads-attention { border-color: var(--ink-soft); background: #fffcf6; }

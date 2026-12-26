@@ -13,7 +13,7 @@ import './MarketingFlow.css'
 
 type Series = 'total' | 'direct' | 'ads'
 const SERIES: Record<string, Series> = { total: 'total', direct: 'direct', ads: 'ads' }
-const KIND_COLORS = ['#1f4dff', '#141414', '#4a4a4a', '#767676', '#9c9c9c', '#bdbdbd', '#d6d6d4', '#e4e4e2']
+const KIND_COLORS = ['#1f55d8', '#e0559a', '#12925a', '#c77a12', '#7b5bd1', '#2f9fb3', '#8f95a1', '#c4c8d0']
 
 export function MarketingFlow() {
   const { api, version, bump } = useApp()

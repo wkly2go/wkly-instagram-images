@@ -49,11 +49,11 @@ export function FlowChart({ data, height = 190 }: { data: FlowDatum[]; height?: 
     <div className="chart" ref={ref}>
       <div className="legend" style={{ paddingBottom: 6 }}>
         <span>
-          <i style={{ background: 'var(--blue)' }} />
+          <i style={{ background: 'var(--ch-in)' }} />
           수금 (받은 돈)
         </span>
         <span>
-          <i style={{ background: 'var(--pink)' }} />
+          <i style={{ background: 'var(--ch-out)' }} />
           지급 (준 돈)
         </span>
       </div>
@@ -73,8 +73,8 @@ export function FlowChart({ data, height = 190 }: { data: FlowDatum[]; height?: 
           return (
             <g key={d.month} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} onFocus={() => setHover(i)} onBlur={() => setHover(null)} tabIndex={0}>
               <rect x={left + groupW * i} y={top} width={groupW} height={plotH + bottom} fill={hover === i ? 'var(--paper)' : 'transparent'} />
-              <path d={bar(x1, y(d.inflow), barW, top + plotH - y(d.inflow))} fill="var(--blue)" />
-              <path d={bar(x2, y(d.outflow), barW, top + plotH - y(d.outflow))} fill="var(--pink)" />
+              <path d={bar(x1, y(d.inflow), barW, top + plotH - y(d.inflow))} fill="var(--ch-in)" />
+              <path d={bar(x2, y(d.outflow), barW, top + plotH - y(d.outflow))} fill="var(--ch-out)" />
               {i === last && d.inflow > 0 && (
                 <text x={x1 + barW / 2} y={y(d.inflow) - 5} textAnchor="middle" fontSize={11} fontWeight={700} fill="var(--blue)" fontFamily="var(--mono)">
                   {Math.round(d.inflow / 10_000).toLocaleString('ko-KR')}
@@ -93,11 +93,11 @@ export function FlowChart({ data, height = 190 }: { data: FlowDatum[]; height?: 
             <b>{data[hover].month.replace('-', '.')}</b>
           </div>
           <div>
-            <i style={{ display: 'inline-block', width: 8, height: 8, background: 'var(--blue)', borderRadius: 2, marginRight: 4 }} />
+            <i style={{ display: 'inline-block', width: 8, height: 8, background: 'var(--ch-in)', borderRadius: 2, marginRight: 4 }} />
             수금 {shortMan(data[hover].inflow)}
           </div>
           <div>
-            <i style={{ display: 'inline-block', width: 8, height: 8, background: 'var(--pink)', borderRadius: 2, marginRight: 4 }} />
+            <i style={{ display: 'inline-block', width: 8, height: 8, background: 'var(--ch-out)', borderRadius: 2, marginRight: 4 }} />
             지급 {shortMan(data[hover].outflow)}
           </div>
         </div>

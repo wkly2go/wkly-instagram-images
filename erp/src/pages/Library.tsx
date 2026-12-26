@@ -30,6 +30,7 @@ import { Board } from '../components/Board'
 import { usePanelWide, useRightPanel } from '../components/RightPanel'
 import { REPORT_KIND, ReportBody, ReportForm, ReportTemplates, clientCatLabel } from '../components/Reports'
 import { Badge, Button, Chip, Empty, Field, KindTag, Linkify, Modal, type Tone } from '../components/ui'
+import { SummaryLines } from '../components/SummaryLines'
 import { ask } from '../components/Ask'
 
 type Tab = 'research' | 'reports' | 'contacts' | 'templates' | 'agents'
@@ -312,7 +313,7 @@ function ResearchDetail({ r, projects, rooms, clients, onBack, onEdit }: { r: Re
       )}
       {r.kind === REPORT_KIND ? (
         <>
-          {r.summary && <div className="note pre"><Linkify text={r.summary} /></div>}
+          {r.summary && <SummaryLines text={r.summary} />}
           {r.body && <ReportBody body={r.body} />}
         </>
       ) : (
@@ -335,7 +336,7 @@ function ResearchDetail({ r, projects, rooms, clients, onBack, onEdit }: { r: Re
           </dl>
         </div>
       )}
-      {r.summary && <p className="t-small pre" style={{ margin: 0 }}><Linkify text={r.summary} /></p>}
+      {r.summary && <SummaryLines text={r.summary} />}
       {text.map((t, i) => (
         <p key={i} className="t-small pre" style={{ margin: 0 }}>
           <Linkify text={t} />

@@ -27,7 +27,7 @@ const pickMime = () => {
 }
 const clock = (s: number) => `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
 
-export function BoardMeeting({ boardId, projectId, boardTitle, source, hidden, onClose, onLive, onSlides, toast }: {
+export function BoardMeeting({ boardId, projectId, boardTitle, source, hidden, onClose, onLive, onSlides, onNote, toast }: {
   boardId: string
   projectId: string | null
   boardTitle: string
@@ -36,6 +36,8 @@ export function BoardMeeting({ boardId, projectId, boardTitle, source, hidden, o
   onClose: () => void
   onLive: (live: boolean) => void
   onSlides: (specs: SlideSpec[]) => Promise<number>
+  /** 녹음을 끝내면 회의록 노트로 (2026-12-26 · 저절로) */
+  onNote?: (d: { fields: MeetingFields; startMs: number; audioUrl: string | null }) => void
   toast: (t: string) => void
 }) {
   const [phase, setPhase] = useState<Phase>('idle')
@@ -54,6 +56,8 @@ export function BoardMeeting({ boardId, projectId, boardTitle, source, hidden, o
   const stream = useRef<MediaStream | null>(null)
   const sr = useRef<SR | null>(null)
   const want = useRef(false) // 받아쓰기를 이어 갈지 (멈추면 브라우저가 끊으니 다시 켬)
+  const latest = useRef(f)
+  latest.current = f
   const set = (k: keyof MeetingFields, v: string) => setF(o => ({ ...o, [k]: v }))
   const live = phase === 'recording' || phase === 'paused'
 
@@ -135,27 +139,29 @@ export function BoardMeeting({ boardId, projectId, boardTitle, source, hidden, o
   const resume = () => { media.current?.resume(); setPhase('recording'); if (hear !== 'none') hearStart() }
 
   /** 드라이브에 녹음 · 받아쓴 글 (끝낼 때 저절로) */
-  const store = async (blob: Blob, mime: string, transcript: string) => {
+  const store = async (blob: Blob, mime: string, transcript: string): Promise<string | null> => {
     const names = meetingNames(start.current, mime)
     const local = URL.createObjectURL(blob)
     setAudio({ url: local, name: names.audio })
     if (!projectId || !source) {
       setPhase('done')
       setMsg(projectId ? '' : '프로젝트에 묶이지 않은 보드라 드라이브 자리가 없습니다 — 녹음은 아래에서 내려받아 두세요.')
-      return
+      return null
     }
     setPhase('saving')
     try {
       const day = meetingDay(start.current)
       const a = await source.upload(new File([blob], names.audio, { type: mime }), projectId, day)
-      if (!a) { setMsg('이 프로젝트에 드라이브 폴더가 아직 없습니다 — 프로젝트 화면에서 드라이브 폴더를 먼저 이어 주세요. 녹음은 아래에서 내려받을 수 있습니다.'); setPhase('done'); return }
+      if (!a) { setMsg('이 프로젝트에 드라이브 폴더가 아직 없습니다 — 프로젝트 화면에서 드라이브 폴더를 먼저 이어 주세요. 녹음은 아래에서 내려받을 수 있습니다.'); setPhase('done'); return null }
       setSaved(a)
       if (transcript.trim()) await source.upload(new File([transcript], names.transcript, { type: 'text/plain' }), projectId, day)
       toast(`녹음${transcript.trim() ? ' · 받아쓴 글' : ''}을 드라이브 ${a.path.replace(/\//g, ' › ')} 에 저장했습니다.`)
       setPhase('done')
+      return a.url || null
     } catch (e) {
       setMsg(`드라이브에 저장하지 못했습니다 — ${e instanceof Error ? e.message : '다시 시도해 주세요'}. 녹음은 아래에서 내려받을 수 있습니다.`)
       setPhase('done')
+      return null
     }
   }
   const finish = () => {
@@ -167,7 +173,8 @@ export function BoardMeeting({ boardId, projectId, boardTitle, source, hidden, o
       const mime = r.mimeType || 'audio/webm'
       const blob = new Blob(chunks.current, { type: mime })
       media.current = null
-      setF(o => { void store(blob, mime, o.transcript); return o })
+      const fields = latest.current
+      void store(blob, mime, fields.transcript).then(url => { if ([fields.transcript, fields.agenda, fields.decisions, fields.todos].some(t => t.trim())) onNote?.({ fields: latest.current, startMs: start.current, audioUrl: url }) })
     }
     r.stop()
   }

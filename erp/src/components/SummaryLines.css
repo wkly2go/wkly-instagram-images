@@ -1,0 +1,9 @@
+/* 보고서 요약 — 한 줄에 한 가지, 이름은 왼쪽 한 자리에 (2026-12-26) */
+.sl { display: flex; flex-direction: column; min-width: 0; color: var(--tx-body); font-size: var(--fs-body); line-height: 1.65; }
+.sl-row { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--v8-line); }
+.sl-row.no-label { display: block; }
+.sl > .sl-row:last-child { border-bottom: 0; }
+.sl-row > b { color: var(--tx-title); font-weight: 600; }
+.sl-head { padding: 12px 0 4px; color: var(--tx-title); font-weight: 700; }
+.sl-more > summary { padding: 8px 0; color: var(--tx-sub); cursor: pointer; }
+@media (max-width: 640px) { .sl-row { grid-template-columns: 68px minmax(0, 1fr); gap: 8px; } }
