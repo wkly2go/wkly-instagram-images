@@ -24,6 +24,7 @@ import { SummaryLines } from '../SummaryLines'
 import { adShifts, type AdShift } from '../../lib/adShift'
 
 const Plan = lazy(() => import('../MarketingDesk').then(m => ({ default: m.MarketingDesk })))
+const CitePanel = lazy(() => import('./CitePanel').then(m => ({ default: m.CitePanel })))
 
 // 매체 색 (2026-12-26 대표 '그래프 색으로 표시해'): 그래프 · 범례의 점에만 쓰고 글자 · 버튼은 먹색 그대로. 값은 AdsWork.css 의 --ch-*
 const P_COLOR: Record<AdPlatform, string> = { Google: 'var(--ch-google)', Meta: 'var(--ch-meta)', Naver: 'var(--ch-naver)', ChatGPT: 'var(--ch-chatgpt)', 기타: 'var(--ch-etc)' }
@@ -89,6 +90,7 @@ export default function AdsWork({ stage, boost }: { stage: AdsStage; boost: Reac
         {tab === 'posts' ? <PostBoard /> : tab === 'boost' ? boost : tab === 'tests' ? <AbTests /> : tab === 'autopilot' ? <AdAutopilot /> : tab === 'flow' ? <MarketingFlow /> : tab === 'team' ? <AdTeamPlan /> : tab === 'plan' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><div className="is-preparing"><Plan key={query.get('plan') ?? 'default'} initialCampaignId={query.get('plan') ?? undefined} /></div></Suspense>
           : NUMBER_TABS.includes(tab) ? <NumbersWorkspace tab={tab} range={range} platform={platform} company={company} period={period} setRange={setRange} setPlatform={setPlatform} setCompany={setCompany} goTab={setTab} />
           : tab === 'seo' ? <><SearchIndex /><SearchWorkspace /></>
+          : tab === 'cite' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><CitePanel /></Suspense>
           : <>{tab === 'competitors' && <AdCompetitors />}<ReportWorkspace key={tab} kind={tab === 'competitors' ? '경쟁사 분석' : tab === 'overseas' ? '해외 사례' : '일일 보고'} /></>}
       </section>
     </div>

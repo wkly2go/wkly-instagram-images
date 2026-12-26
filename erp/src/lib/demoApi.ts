@@ -19,6 +19,7 @@ import { createDemoReelPublishApi } from './reelPublishApi'
 import type { CommentApi } from './commentApi'
 import { createDemoTrafficApi } from './trafficApi'
 import { createDemoSearchIndexApi } from './searchIndexApi'
+import { createDemoCiteApi } from './citeApi'
 import { createDemoConnectApi } from './connectApi'
 import { createDemoStudioApi } from './studio/studioApi'
 import { createDemoTrashApi } from './studio/trashApi'
@@ -776,6 +777,7 @@ export function createDemoApi(): Api {
     ...lazyApi<AdBatchApi>(() => import('./studio/adBatchApi').then(m => m.createDemoAdBatchApi()), { adBatchDesk: 1, adBatches: 1, makeAdBatch: 1, decideAdBatch: 1, switchAdBatch: 1 }),
     ...createDemoTrafficApi(),
     ...createDemoSearchIndexApi(),
+    ...createDemoCiteApi(),
     ...createDemoConnectApi(),
     ...lazyApi<CommentApi>(() => import('./commentApi').then(m => m.createDemoCommentApi()), { commentDesk: 1, listComments: 1, switchCommentReply: 1, checkComments: 1, sendComment: 1, skipComment: 1, hideComment: 1, connectYoutubeComments: 1 }),
     ...lazyApi<BacklinkApi>(() => import('./studio/backlinkDemo').then(m => m.createDemoBacklinkApi()), { backlinkState: 1, listBacklinks: 1, listBacklinkOutlets: 1, listBacklinkRules: 1, switchBacklinks: 1, writeBacklink: 1, reviseBacklink: 1, saveBacklink: 1, approveBacklink: 1, postBacklink: 1, lookBacklink: 1, dropBacklink: 1, setBacklinkOutlet: 1, addBacklinkRule: 1, setBacklinkRule: 1 }),
