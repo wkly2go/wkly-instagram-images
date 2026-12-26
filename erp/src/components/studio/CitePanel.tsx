@@ -1,4 +1,4 @@
-// 인용 관리 (2026-12-26 대표 '이용방법을 찾아서 인트라넷 제작소에 홈페이지 관리 도구를 만들어' · '최대한 많은 매체에 인용될 수 있도록 만들어')
+// 매체 인용 늘리기 (2026-12-26 대표 '뜻이 정확하게 전달되는 이름으로' · '이용방법을 찾아서 인트라넷 제작소에 홈페이지 관리 도구를 만들어' · '최대한 많은 매체에 인용될 수 있도록 만들어')
 //  숫자 계산 · 인용 찾기 · 링크가 살아 있는지는 서버가 매일 한다. 사람은 맞는지 고르고, 문장을 복사해 직접 보낸다
 //  메일 발송 · 매체 가입 · 홈페이지 고치기를 이 화면에 붙이지 말 것(대표가 요청하지 않음)
 import { useMemo, useState } from 'react'
@@ -35,8 +35,8 @@ export function CitePanel() {
   const loading = [day, status, mentions, outlets].some(r => r.loading)
   const nothing = !ask.length && !again.length && !gone.length && !!setup.name_en
   return (
-    <section className="ct" aria-label="인용 관리">
-      <header><h2>인용</h2><span className="ct-sub">다른 매체와 AI가 더위클리를 출처로 쓰게 돕습니다 · {info ? `매일 09:35 자동 · ${dateTimeLabel(info.ran_at)} 확인` : '매일 09:35 자동'}</span></header>
+    <section className="ct" aria-label="매체 인용 늘리기">
+      <header><h2>매체 인용 늘리기</h2><span className="ct-sub">다른 매체와 AI가 더위클리를 출처로 적게 하는 곳입니다 · {info ? `매일 09:35 자동 · ${dateTimeLabel(info.ran_at)} 확인` : '매일 09:35 자동'}</span></header>
       {failed && <p role="alert" className="bad">인용 자료를 불러오지 못했습니다. <Button kind="outline" size="sm" onClick={() => { day.reload(); status.reload(); mentions.reload(); outlets.reload() }}>다시 불러오기</Button></p>}
       <p className="ct-sum">
         <span>더위클리를 적은 곳 <b>{num(places.size)}</b></span><span>해외 <b>{num(abroad.size)}</b></span><span>이번 달 새로 찾음 <b>{num(cited.filter(m => m.seen_on?.slice(0, 7) === today.slice(0, 7)).length)}</b></span>
@@ -49,7 +49,7 @@ export function CitePanel() {
         {nothing ? <p className="ct-sub">{loading ? '불러오는 중' : '없습니다. 새로 찾은 곳이 있으면 여기에 나옵니다.'}</p> : <ul>
           {!loading && !failed && !setup.name_en && <NameRow busy={busy === 'name'} run={run} />}
           {ask.map(m => <li key={m.id}><Place m={m} say={m.found_by === '방문 기록' ? '이곳에서 방문이 들어왔습니다. 더위클리를 출처로 적었나요?' : '더위클리 이름이 나온 기사입니다. 우리를 출처로 적었나요?'} />
-            <span className="ct-btns"><Button size="sm" kind="outline" disabled={busy === m.id} onClick={() => void run(m.id, async () => { await api.setCiteMention(m.id, { status: '인용' }); return '인용한 곳에 넣었습니다.' })}>맞음</Button>
+            <span className="ct-btns"><Button size="sm" kind="outline" disabled={busy === m.id} onClick={() => void run(m.id, async () => { await api.setCiteMention(m.id, { status: '인용' }); return '인용한 매체에 넣었습니다.' })}>맞음</Button>
               <Button size="sm" kind="ghost" disabled={busy === m.id} onClick={() => void run(m.id, async () => { await api.setCiteMention(m.id, { status: '아님' }); return '다시 묻지 않습니다.' })}>아님</Button></span></li>)}
           {again.map(o => <li key={o.id}><span className="ct-name"><b>{o.name}</b><span className="ct-sub">{shortDate(o.sent_on!)}에 보냄 · 답이 없으면 한 번만 다시 보내세요</span></span><span className="ct-btns"><Button size="sm" kind="outline" onClick={() => setWrite({ outlet: o, again: true })}>다시 보낼 글</Button></span></li>)}
           {gone.map(m => <li key={m.id}><Place m={m} say="더위클리 표시가 사라졌습니다. 글이 지워졌는지 확인하세요." /><span className="ct-btns"><Button size="sm" kind="ghost" disabled={busy === m.id} onClick={() => void run(m.id, async () => { await api.setCiteMention(m.id, { status: '아님' }); return '목록에서 뺐습니다.' })}>목록에서 빼기</Button></span></li>)}
@@ -143,9 +143,9 @@ function Cited({ list, loading, busy, run }: { list: CiteMention[]; loading: boo
   const save = () => found && run('mention', async () => { const { by: _, ...m } = found; await api.addCiteMention({ ...m, media: m.media.trim(), title: m.title.trim() || null, seen_on: todayKey() }); return '기록했습니다.' }).then(ok => { if (ok) { setFound(null); setUrl('') } })
   return (
     <div className="ct-box">
-      <h3>인용한 곳 <span className="ct-sub">{num(list.length)}건</span></h3>
+      <h3>더위클리를 인용한 매체 <span className="ct-sub">{num(list.length)}건</span></h3>
       <form className="ct-form" onSubmit={e => { e.preventDefault(); void look() }}>
-        <input type="url" value={url} placeholder="더위클리를 적은 페이지 주소" aria-label="인용한 곳 더하기" onChange={e => { setUrl(e.target.value); setFound(null) }} />
+        <input type="url" value={url} placeholder="더위클리를 적은 페이지 주소" aria-label="더위클리를 인용한 매체 더하기" onChange={e => { setUrl(e.target.value); setFound(null) }} />
         <Button type="submit" size="sm" kind="outline" disabled={looking || !url.trim()}><Search size={13} /> {looking ? '확인하는 중' : '확인하기'}</Button>
       </form>
       {found && <div className="ct-found">

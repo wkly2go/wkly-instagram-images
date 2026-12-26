@@ -5,7 +5,7 @@ export type AdsTab = 'posts' | 'summary' | 'platform' | 'charts' | 'daily-table'
 export const STAGE_TABS: Record<'board' | 'ads' | 'research', [AdsTab, string][]> = {
   board: [['posts', '한눈에'], ['summary', '광고 요약'], ['platform', '매체별'], ['charts', '추이'], ['daily-table', '일별 수치'], ['daily', '일일 보고']],
   ads: [['boost', '콘텐츠 광고'], ['tests', 'A/B 테스트'], ['autopilot', '자동 운영'], ['team', '운영팀 결재'], ['plan', '기획 자료']],
-  research: [['seo', '검색 노출'], ['cite', '인용'], ['competitors', '경쟁사'], ['overseas', '해외 사례'], ['flow', '자동화 흐름']],
+  research: [['seo', '검색 노출'], ['cite', '매체 인용 늘리기'], ['competitors', '경쟁사'], ['overseas', '해외 사례'], ['flow', '자동화 흐름']],
 }
 export type AdsStage = keyof typeof STAGE_TABS
 export const stageOfTab = (tab: string | null) => (Object.keys(STAGE_TABS) as AdsStage[]).find(s => STAGE_TABS[s].some(([k]) => k === tab)) ?? null

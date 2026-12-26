@@ -1,5 +1,5 @@
 -- 인용 관리 (2026-12-26 대표 '이용방법을 찾아서 인트라넷 제작소에 홈페이지 관리 도구를 만들어' · '최대한 많은 매체에 인용될 수 있도록 만들어')
---  콘텐츠 제작실 › 리서치 › 인용. 서버 함수 cite-sync 가 매일 09:35 에 ① 홈페이지 합계(AI 에서 온 방문 · 매체에 줄 숫자 · 글 점검)를 받고
+--  콘텐츠 제작실 › 리서치 › 매체 인용 늘리기. 서버 함수 cite-sync 가 매일 09:35 에 ① 홈페이지 합계(AI 에서 온 방문 · 매체에 줄 숫자 · 글 점검)를 받고
 --  ② 네이버 기사 검색과 방문 기록에서 더위클리를 적은 듯한 곳을 찾아 '확인 필요'로 넣고 ③ 적어 둔 인용이 아직 살아 있는지 본다
 --  매체에 연락 · 메일 · 가입 · 게시하는 길은 없다(사람이 문장을 복사해 직접 보냄)
 create table if not exists public.cite_days (
@@ -122,8 +122,8 @@ insert into public.cite_outlets (name, abroad, lang, why, proof_url, contact_url
 on conflict (name) do nothing;
 
 insert into public.usage_checks (key, area, device, who, title, steps, expect, path, since, sort) values
-  ('cite-first', '마케팅', 'PC', '관리자', '인용 화면에서 주소를 붙여 넣어 기록하기',
-   E'콘텐츠 제작실의 리서치에서 ''인용''을 엽니다.\n''인용한 곳 더하기'' 칸에 더위클리를 적은 기사나 페이지 주소를 붙여 넣고 ''확인하기''를 누릅니다.\n찾은 결과를 보고 ''기록하기''를 누릅니다.',
+  ('cite-first', '마케팅', 'PC', '관리자', '매체 인용 늘리기에서 주소를 붙여 넣어 기록하기',
+   E'콘텐츠 제작실의 리서치에서 ''매체 인용 늘리기''를 엽니다.\n''더위클리를 인용한 매체'' 칸에 더위클리를 적은 기사나 페이지 주소를 붙여 넣고 ''확인하기''를 누릅니다.\n찾은 결과를 보고 ''기록하기''를 누릅니다.',
    '제목과 매체 이름이 저절로 채워지고, 링크가 있는지 이름만 있는지가 나옵니다.', '/review?s=research&tab=cite', '2026-12-26', 1290)
 on conflict (key) do update set area = excluded.area, device = excluded.device, who = excluded.who, title = excluded.title,
   steps = excluded.steps, expect = excluded.expect, path = excluded.path, since = excluded.since, sort = excluded.sort;

@@ -51,8 +51,8 @@ export function BoardsSection({ projectId, title, newTitle, compact = false }: {
     } catch (e) { toast(e instanceof Error ? e.message : '보드를 만들지 못했습니다.') } finally { setBusy(false) }
   }
   const remove = async (b: ProjectBoard) => {
-    if (!(await ask(`'${b.title}' 보드를 지울까요? 그림과 메모가 모두 지워지고 되돌릴 수 없습니다.`))) return
-    try { await api.deleteBoard(b.id); if (openId === b.id) setOpenId(null); bump(); toast('보드를 지웠습니다.') } catch (e) { toast(e instanceof Error ? e.message : '지우지 못했습니다.') }
+    if (!(await ask(`'${b.title}' 보드를 지울까요? 노트와 댓글도 함께 지워지고, 30일 동안 위클리 보드 화면의 휴지통에서 되살릴 수 있습니다.`))) return
+    try { await api.deleteBoard(b.id); if (openId === b.id) setOpenId(null); bump(); toast('보드를 휴지통으로 옮겼습니다.') } catch (e) { toast(e instanceof Error ? e.message : '지우지 못했습니다.') }
   }
   const close = () => { setOpenId(null); bump() }
   return (
