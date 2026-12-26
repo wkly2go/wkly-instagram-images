@@ -5,8 +5,8 @@
 const PPT_W_IN = 13.333
 
 interface PptFrame { x: number; y: number; width: number; height: number }
-interface PptTextEl { x: number; y: number; width: number; height: number; text: string; fontSize: number; fontFamily?: number; textAlign?: string; strokeColor?: string; angle?: number; opacity?: number }
-interface PptText { text: string; x: number; y: number; w: number; h: number; fontSize: number; color: string; align: 'left' | 'center' | 'right'; bold: boolean; rotate: number }
+interface PptTextEl { lineHeight?: number; x: number; y: number; width: number; height: number; text: string; fontSize: number; fontFamily?: number; textAlign?: string; strokeColor?: string; angle?: number; opacity?: number }
+interface PptText { lineSpacing: number; text: string; x: number; y: number; w: number; h: number; fontSize: number; color: string; align: 'left' | 'center' | 'right'; bold: boolean; rotate: number }
 interface PptFit { scale: number; ox: number; oy: number; w: number; h: number }
 
 /** 페이지를 슬라이드 안에 맞춤 (인치) */
@@ -39,7 +39,7 @@ export function pptTexts(frame: PptFrame, texts: readonly PptTextEl[], fit: PptF
       x: r3(fit.ox + (x - frame.x) * fit.scale), y: r3(fit.oy + (t.y - frame.y) * fit.scale),
       w: r3((t.width + pad) * fit.scale), h: r3(t.height * fit.scale),
       fontSize: Math.max(1, Math.round(t.fontSize * fit.scale * 72 * 10) / 10),
-      color: hex6(t.strokeColor), align, bold: t.fontFamily === boldFont,
+      color: hex6(t.strokeColor), align, bold: t.fontFamily === boldFont, lineSpacing: Math.round(t.fontSize * (t.lineHeight || 1.25) * fit.scale * 72 * 10) / 10,
       rotate: Math.round(((t.angle ?? 0) * 180) / Math.PI) % 360,
     })
   }
@@ -62,7 +62,7 @@ export async function buildPptx(slides: PptSlide[], title: string): Promise<Blob
     const fit = pptFit(s.frame, size.w, size.h)
     slide.addImage({ data: s.image, x: fit.ox, y: fit.oy, w: fit.w, h: fit.h })
     for (const t of pptTexts(s.frame, s.texts, fit)) {
-      slide.addText(t.text, { x: t.x, y: t.y, w: t.w, h: t.h, fontSize: t.fontSize, color: t.color, align: t.align, bold: t.bold, valign: 'top', margin: 0, fontFace: 'Pretendard', fit: 'none', wrap: false, ...(t.rotate ? { rotate: t.rotate } : {}) } as never)
+      slide.addText(t.text, { x: t.x, y: t.y, w: t.w, h: t.h, fontSize: t.fontSize, color: t.color, align: t.align, bold: t.bold, lineSpacing: t.lineSpacing, valign: 'top', margin: 0, fontFace: 'Pretendard', fit: 'none', wrap: false, ...(t.rotate ? { rotate: t.rotate } : {}) } as never)
     }
   }
   return (await p.write({ outputType: 'blob' })) as Blob

@@ -16,6 +16,7 @@ const FACES: [family: string, url: string][] = [
   ['Lilita One', 'https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2001@1.1/GmarketSansMedium.woff'],
 ]
 let faces: FontFace[] | null = null
+let guarded = false
 
 /** 우리 글꼴을 글꼴 목록 맨 뒤로 (화이트보드가 뜬 뒤 · 피그마를 붙이기 전에 부름) · 받기까지 기다림(최대 4초) */
 export async function installBoardFonts(): Promise<void> {
@@ -26,6 +27,12 @@ export async function installBoardFonts(): Promise<void> {
   const ours = new Set(faces)
   for (const f of [...document.fonts]) if (!ours.has(f) && names.has(f.family.replace(/^["']|["']$/g, ''))) document.fonts.delete(f)
   for (const f of faces) if (!document.fonts.has(f)) document.fonts.add(f)
+  // 화이트보드는 그림을 만들 때마다(PNG · PDF · PPT · 미리보기) 원래 글꼴을 다시 등록함 → 굵은 글씨가 가늘게 나갔음 (2026-12-26). 같은 이름의 원래 글꼴은 다시 넣지 못하게 막음
+  if (!guarded) {
+    guarded = true
+    const set = document.fonts, add = set.add.bind(set)
+    set.add = f => (names.has(f.family.replace(/^["']|["']$/g, '')) && !faces?.includes(f) ? set : add(f))
+  }
   try {
     await Promise.race([Promise.allSettled(faces.slice(0, 2).map(f => f.load())), new Promise(r => setTimeout(r, 4000))])
     void faces[2].load().catch(() => undefined)

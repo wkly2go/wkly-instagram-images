@@ -4,6 +4,7 @@
 //  - 사진은 비공개 보관함 project-boards · 같은 보드를 연 사람끼리 '저장함' · 접속 표시 (방송 주제 board:<id>)
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ApiError } from './api'
+import { createDemoBoardExtraApi, createSupabaseBoardExtraApi, type BoardExtraApi } from './boardExtraApi'
 import { createDemoNoteApi, createSupabaseNoteApi, type NoteApi } from './noteApi'
 import { boardTitle, readScene, readWithFallback, stalePreviews, withCount, type BoardScene } from './board'
 import { openCursorRoom, type CursorRoom, type CursorRoomOn } from './boardCursors'
@@ -32,7 +33,7 @@ type BoardSaveResult = { ok: true; version: number } | { ok: false; version: num
 export interface BoardPeer { id: string; name: string }
 export interface BoardLive { saved(version: number): void; close(): void }
 
-export interface BoardApi extends NoteApi {
+export interface BoardApi extends NoteApi, BoardExtraApi {
   /** 프로젝트 보드 · projectId 가 null 이면 공통 보드 (템플릿 제외) */
   listBoards(projectId: string | null): Promise<ProjectBoard[]>
   /** 템플릿 목록 */
@@ -86,6 +87,7 @@ async function listWithCount(run: (cols: string) => PromiseLike<ListResult>): Pr
 export function createSupabaseBoardApi(sb: SupabaseClient): BoardApi {
   return {
     ...createSupabaseNoteApi(sb),
+    ...createSupabaseBoardExtraApi(sb),
     async listBoards(projectId) {
       return listWithCount(cols => {
         const q = sb.from('project_boards').select(cols).eq('is_template', false)
@@ -210,6 +212,7 @@ export function createDemoBoardApi(): BoardApi {
   const none = async (): Promise<never> => { throw new ApiError('위클리 보드는 운영 계정에서만 쓸 수 있습니다.') }
   return {
     ...createDemoNoteApi(false),
+    ...createDemoBoardExtraApi().api,
     async listBoards() { return [] },
     async listBoardTemplates() { return [] },
     async listAllBoards() { return [] },
@@ -221,6 +224,7 @@ export function createDemoBoardApi(): BoardApi {
 
 function memoryBoardApi(): BoardApi {
   const boards = new Map<string, { board: ProjectBoard; scene: BoardScene }>()
+  const files = new Map<string, Blob>()
   const now = () => new Date().toISOString()
   // 시험 도구가 넣어 둔 그림(AI 연결이 만든 요소가 편집기에서 제대로 그려지는지 확인용)
   const fx = (globalThis as { __WKLY_BOARD_FIXTURE?: BoardScene }).__WKLY_BOARD_FIXTURE
@@ -228,8 +232,12 @@ function memoryBoardApi(): BoardApi {
   // 두 화면 동시 편집 시험: 시험 도구가 '서버' 하나를 두 브라우저에 함께 물림 (읽기 · 버전 확인 · 버전이 맞을 때만 저장 — 운영의 board_save 와 같은 약속)
   const remote = (globalThis as { __WKLY_BOARD_REMOTE?: { get(id: string): Promise<{ scene: unknown; version: number } | null>; version(id: string): Promise<number | null>; save(id: string, scene: BoardScene, version: number): Promise<{ ok: boolean; version: number; scene?: unknown }> } }).__WKLY_BOARD_REMOTE
   ;(globalThis as { __WKLY_BOARD_OUTSIDE_SAVE?: (id: string, scene: BoardScene) => void }).__WKLY_BOARD_OUTSIDE_SAVE = (id, scene) => { const b = boards.get(id); if (b) { b.scene = scene; b.board = { ...b.board, version: b.board.version + 1 } } }
+  const notes = createDemoNoteApi(true)
+  const extra = createDemoBoardExtraApi((kind, id, data) => { const b = boards.get(id); if (kind === 'board' && b) { b.scene = { ...(data as BoardScene), elements: (data as BoardScene).elements.map(e => ({ ...e, version: e.version + 1000 })) }; b.board = { ...b.board, version: b.board.version + 1 } } },
+    q => [...boards.values()].filter(b => b.board.title.includes(q) || b.scene.elements.some(e => String(e.text ?? '').includes(q))).map(b => ({ kind: '보드', id: b.board.id, board_id: b.board.id, title: b.board.title, sub: '공통 보드', snippet: String(b.scene.elements.find(e => String(e.text ?? '').includes(q))?.text ?? ''), updated_at: b.board.updated_at })))
   return {
-    ...createDemoNoteApi(true),
+    ...notes,
+    ...extra.api,
     async listBoards(projectId) { return [...boards.values()].filter(b => !b.board.is_template && b.board.project_id === projectId).map(b => ({ ...b.board, count: b.scene.elements.length })) },
     async listBoardTemplates() { return [...boards.values()].filter(b => b.board.is_template).map(b => ({ ...b.board, count: b.scene.elements.length })) },
     async listAllBoards() { return [...boards.values()].map(b => ({ ...b.board, count: b.scene.elements.length })) },
@@ -260,17 +268,18 @@ function memoryBoardApi(): BoardApi {
       return board
     },
     async renameBoard(id, title) { const b = boards.get(id); if (b) b.board.title = boardTitle(title) },
-    async deleteBoard(id) { boards.delete(id) },
+    async deleteBoard(id) { const b = boards.get(id); boards.delete(id); if (b) extra.trash('board', id, id, b.board.title, () => boards.set(id, b)) },
     async saveBoard(id, scene, version) {
       const b = boards.get(id)
       if (!b) throw new ApiError('없음')
       if (remote) { const r = await remote.save(id, scene, version); return r.ok ? { ok: true, version: r.version } : { ok: false, version: r.version, scene: readScene(r.scene), updated_by_name: '다른 화면' } }
       if (b.board.version !== version) return { ok: false, version: b.board.version, scene: b.scene, updated_by_name: '팀원' }
+      if (b.scene.elements.length) extra.keep('board', id, b.board.title, b.scene, b.board.version)
       b.scene = scene; b.board.version++; b.board.updated_at = now()
       return { ok: true, version: b.board.version }
     },
-    async uploadBoardFile() {},
-    async downloadBoardFile() { return new Blob() },
+    async uploadBoardFile(path, blob) { files.set(path, blob) },
+    async downloadBoardFile(path) { return files.get(path) ?? new Blob() },
     watchBoard(_id, who, on) { queueMicrotask(() => on.peers([who])); return { saved() {}, close() {} } },
   }
 }
