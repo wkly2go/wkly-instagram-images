@@ -1,0 +1,30 @@
+/* 회사 자료 보기 · 공유 — 밝은 바탕 · 옅은 선 (토큰만) */
+.docv { position: fixed; inset: 0; z-index: 400; display: flex; flex-direction: column; background: var(--v8-bg); }
+.docv-bar { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: calc(6px + env(safe-area-inset-top)) 12px 6px 16px; border-bottom: 1px solid var(--fx-stroke); background: var(--v8-card); }
+.docv-bar b { flex: 1; min-width: 0; color: var(--tx-title); font-size: var(--fs-sub); font-weight: 600; line-height: 1.35; }
+.docv-bar .btn, .doc-card-acts .btn { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.docv-img { flex: 1; min-height: 0; display: grid; place-items: center; padding: 12px; }
+.docv-img img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.docv-over .scrim { z-index: 420; }
+.doc-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 12px; margin: 6px 0 10px; }
+.doc-card { min-width: 0; border: 1px solid var(--fx-stroke); border-radius: 8px; background: var(--v8-card); overflow: hidden; }
+.doc-card-cover { display: block; width: 100%; aspect-ratio: 16 / 9; padding: 0; border: 0; border-bottom: 1px solid var(--v8-line); border-radius: 0; background: var(--v8-bg); cursor: pointer; }
+.pdf-cover { display: block; width: 100%; height: 100%; }
+.doc-card-body { display: grid; gap: 4px; padding: 10px 12px 12px; font-size: var(--fs-body); }
+.doc-card-body b { color: var(--tx-title); font-weight: 600; line-height: 1.4; }
+.doc-card-body > span { color: var(--tx-sub); }
+.doc-card-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.doc-share { display: grid; gap: 14px; font-size: var(--fs-body); }
+.doc-share p { margin: 0; line-height: 1.6; color: var(--tx-body); }
+.doc-share b { color: var(--tx-title); font-weight: 600; }
+.doc-share small { color: var(--tx-sub); font-size: inherit; }
+.doc-share-days { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.doc-share-days > span { margin-right: 4px; color: var(--tx-sub); }
+.doc-share-new { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+.doc-share-new .btn { white-space: nowrap; }
+.doc-share-new small { grid-column: 1 / -1; }
+.doc-share-list { display: grid; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--v8-line); }
+.doc-share-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--v8-line); }
+.doc-share-list span { display: grid; min-width: 0; }
+.doc-share-list .btn { white-space: nowrap; }
+@media (max-width: 640px) { .docv-bar { flex-wrap: wrap; padding-left: 12px; } .docv-bar b { flex: 1 0 calc(100% - 48px); order: -2; } .docv-bar .icon-btn { order: -1; } .docv-bar .btn { flex: 1; justify-content: center; } }
