@@ -1,5 +1,5 @@
 // 캐러셀 편집 화면 (2026-12-24 대표 '인트라넷 제작소를 켄바처럼 완벽하게 개발시켜'): 왼쪽 도구 판 · 위 도구 줄 · 가운데 그림 · 아래 장 목록
-//  - 저장 · 되돌리기 · 사진 올리기 · 검수 보내기는 StudioEditor 가 맡고, 여기는 배치와 손놀림만
+//  - 저장 · 되돌리기 · 사진 올리기 · 배포로 보내기는 StudioEditor 가 맡고, 여기는 배치와 손놀림만
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useWide } from './wide'

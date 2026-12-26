@@ -65,7 +65,7 @@ function Editor({ row, first, back, reviews, onReload }: { row: PopupRow; first:
   const send = async () => {
     const bad = issues.find(x => x.block)
     if (bad) { toast(bad.text); return }
-    if (!item && permit.permit !== '허락' && permit.permit !== '필요 없음' && !(await ask('이미지 사용 허락을 아직 받지 못했습니다. 그래도 검수에 보낼까요?'))) return
+    if (!item && permit.permit !== '허락' && permit.permit !== '필요 없음' && !(await ask('이미지 사용 허락을 아직 받지 못했습니다. 그래도 배포로 보낼까요?'))) return
     await doing('저장하는 중', async () => {
       if (!(await settle())) return
       const d = latest(), list = openItems(d.items, row.links), title = partTitle(d.title, item ? 'item' : 'home').slice(0, 80)
@@ -83,7 +83,7 @@ function Editor({ row, first, back, reviews, onReload }: { row: PopupRow; first:
       await api.submitReview({ id: rid, version: (r?.version ?? 0) + 1, title, kind: '홈페이지', caption: item ? itemsText(d, list) : homeText(d), files }, (a, b) => setWork(`올리는 중 ${a + 1} / ${b}`))
       await twice(() => api.linkPopup(row.id, item ? 'item' : 'home', rid, item ? { ...d, items: list } : { ...d, items: [] }))
       bump()
-      toast('검수에 보냈습니다.')
+      toast('배포로 보냈습니다.')
       onReload()
     })
   }
@@ -109,11 +109,11 @@ function Editor({ row, first, back, reviews, onReload }: { row: PopupRow; first:
           <section>
             <h3>{item ? '팝업 아이템' : '팝업 스케줄'} <Badge tone={s.tone}>{s.text}</Badge></h3>
             {asked && <p className="rv-asked"><b>수정 요청</b> {asked}</p>}
-            {posted ? <p className="rv-sub">홈페이지에 올라가 있습니다.</p> : locked && <p className="rv-sub">{r?.status === '승인' ? '승인된 글입니다. 고치려면 검수 화면에서 수정 요청을 해 주세요.' : '배포한 글이라 고칠 수 없습니다.'}</p>}
+            {posted ? <p className="rv-sub">홈페이지에 올라가 있습니다.</p> : locked && <p className="rv-sub">{r?.status === '승인' ? '승인된 글입니다. 고치려면 배포 화면에서 수정 요청을 해 주세요.' : '배포한 글이라 고칠 수 없습니다.'}</p>}
             {item && <p className="rv-sub">{doc.items.length - left.length > 0 && `홈페이지에 올린 것 ${doc.items.length - left.length}건. `}{left.length ? `올리지 않은 것 ${left.length}건.` : '새로 보낼 아이템이 없습니다.'}</p>}
             <div className="iva-btns">
-              {!locked && (!item || left.length > 0) && <Button kind="primary" disabled={off} onClick={() => void send()}><Send size={14} /> {r ? '고친 버전 보내기' : item ? `${left.length}건 검수 보내기` : '검수 보내기'}</Button>}
-              {(r ?? (item ? sent : null)) && <Button kind="outline" onClick={() => navigate(`/review?id=${(r ?? sent)!.id}`)}>검수 화면 보기</Button>}
+              {!locked && (!item || left.length > 0) && <Button kind="primary" disabled={off} onClick={() => void send()}><Send size={14} /> {r ? '고친 버전 보내기' : item ? `${left.length}건 배포로 보내기` : '배포로 보내기'}</Button>}
+              {(r ?? (item ? sent : null)) && <Button kind="outline" onClick={() => navigate(`/review?id=${(r ?? sent)!.id}`)}>배포 화면 보기</Button>}
               {posted && <a className="btn btn-outline" href={row.links.home} target="_blank" rel="noreferrer"><ExternalLink size={14} /> 홈페이지에서 보기</a>}
             </div>
           </section>

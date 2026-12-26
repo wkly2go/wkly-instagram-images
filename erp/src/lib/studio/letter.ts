@@ -133,7 +133,7 @@ export function fill(doc: LetterDoc, week: LetterWeek): LetterDoc {
 export const listed = (doc: LetterDoc, key: ListKey) => doc.lists[key].filter(l => l.on && l.title.trim())
 export interface LetterIssue { text: string; block?: boolean }
 const MONEY = /\d[\d,.]*\s*[만천억]\s*원|\d{1,3}(,\d{3})+\s*원|\d{3,}\s*원(?![형작본])/
-/** 검수에 보내기 전에 볼 것 */
+/** 배포로 보내기 전에 볼 것 */
 export function letterIssues(doc: LetterDoc): LetterIssue[] {
   const out: LetterIssue[] = []
   if (!doc.subject.trim()) out.push({ text: '제목을 적어 주세요.', block: true })

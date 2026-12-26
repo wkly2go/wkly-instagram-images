@@ -83,8 +83,8 @@ export function PopupDesk({ part, reviews }: { part: PopupPart; reviews: Review[
         <section>
           <h3>만드는 순서</h3>
           {part === 'item'
-            ? <ol className="iva-steps"><li>팝업 정보를 채웁니다.</li><li>현장 사진을 한꺼번에 넣고 자르기와 밝기를 맞춥니다.</li><li>사진마다 분류, 소제목, 설명을 적습니다.</li><li>검수에 보내고, 승인되면 홈페이지에 올립니다.</li></ol>
-            : <ol className="iva-steps"><li>공식 안내를 보고 팝업 정보와 글을 채웁니다.</li><li>이미지 사용 허락 메일을 보내고 답을 적습니다.</li><li>대표 사진을 넣고 검수에 보냅니다.</li><li>승인되면 홈페이지에 옮기고 주소를 적습니다.</li></ol>}
+            ? <ol className="iva-steps"><li>팝업 정보를 채웁니다.</li><li>현장 사진을 한꺼번에 넣고 자르기와 밝기를 맞춥니다.</li><li>사진마다 분류, 소제목, 설명을 적습니다.</li><li>배포로 보내고, 승인되면 홈페이지에 올립니다.</li></ol>
+            : <ol className="iva-steps"><li>공식 안내를 보고 팝업 정보와 글을 채웁니다.</li><li>이미지 사용 허락 메일을 보내고 답을 적습니다.</li><li>대표 사진을 넣고 배포로 보냅니다.</li><li>승인되면 홈페이지에 옮기고 주소를 적습니다.</li></ol>}
         </section>
       </aside>
     </div>

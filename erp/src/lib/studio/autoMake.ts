@@ -9,7 +9,7 @@ import { PUBLIC_ASK, type Source } from './interviewArticle.ts'
 export interface Pic { url?: string; drive?: string; name: string }
 export interface Made { doc: StudioDoc; pics: Record<string, Pic>; title: string; /** 이 콘텐츠에 쓴 자료의 번호 (다음에 되풀이하지 않게) */ used: string[]; /** 사람이나 다른 자료를 기다리는 까닭 */ wait: string[] }
 export interface Popup { slug: string; title: string; region: string; start: string; end: string; hours: string | null; address: string | null; venue: string | null; image: string | null; instagram: string | null; lat?: number | null; lng?: number | null }
-export interface Space { idx: number; title: string; summary: string; images: string[]; points: string[]; apply: string[] }
+export interface Space { idx: number; title: string; summary: string; images: string[]; points: string[]; apply: string[]; /** 공간 쪽이 메일로 보낸 사진 */ photos?: Pic[] }
 export interface Item { idx: number; title: string; summary: string; cat: string; images: string[] }
 export interface Congest { at: string; areas: { a: string; r?: string; f: { h: string; l: number }[] }[] }
 
@@ -96,28 +96,50 @@ export function makeTour(region: string, day: string, popups: Popup[], permits: 
   return { doc, pics, title: `팝업순례 ${region} ${weekName(day)}`, used: ok.map(x => x.p.slug), wait }
 }
 
+// ── 메일로 받은 사진
+/** 사진이 아니거나(도면 · 로고 · 우리가 만든 시안 카드) 사람과 뒷공간이 찍힌 것은 파일 이름으로 거름 */
+const NOT_PHOTO = /도면|평면|floor\s?-?_?plan|로고|logo|화장실|대기열|사무실|탕비|배너|목업|mock-?up|시안|명함|서명|signature|^image\d*\.|^\d\d_(cover|photo|q|a|end)/i
+export const mailPhotos = (files: { name: string; drive: string }[]): Pic[] => files.filter(f => !NOT_PHOTO.test(f.name.normalize('NFC')))
+  .sort((a, b) => a.name.localeCompare(b.name, 'ko', { numeric: true })).map(f => ({ drive: f.drive, name: `${f.drive}-${f.name}` }))
+/** 동네 이름과 흔한 말. 이 말만으로 메일을 찾으면 관계없는 메일의 그림이 섞인다 */
+const COMMON = /^(서울숲?|(성수|홍대|연남|합정|상수|망원|여의도|영등포|문래|잠실|송파|용산|한남|이태원|강남|역삼|논현|삼성|청담|압구정|도산|신사|가로수길|서초|을지로|종로|명동|익선|북촌|서촌|삼청|신촌|연희|뚝섬|코엑스)동?|팝업|대관|공간|스튜디오|갤러리)$/
+/** 메일 제목에서 이 공간을 찾을 낱말. 흔한 말만 있으면 찾지 않음 */
+export const spaceWords = (title: string): string[] => { const w = plain(title).split(/\s+/).filter(x => /[가-힣]/.test(x)); return w.some(x => x.length > 1 && !COMMON.test(x)) ? (w.length > 2 ? w.filter(x => !COMMON.test(x)) : w.filter(x => !COMMON.test(x) || x === '갤러리')) : [] }
+export const aboutSpace = (subject: string, title: string): boolean => { const w = spaceWords(title), t = subject.normalize('NFC'); return w.length > 0 && w.every(x => t.includes(x)) }
+
 // ── WHAT'S VENUE: 새 공간 한 곳
+export type PickedSpace = Partial<Space> & { idx: number }
+/** 홈페이지의 공간에 사람이 따로 적어 둔 것(사실 · 고른 사진)을 얹는다. 홈페이지에 없는 곳은 이름과 사실이 있어야 넣음 */
+export const joinSpaces = (home: Space[], more: PickedSpace[]): Space[] => [
+  ...home.map(h => ({ ...h, ...more.find(m => m.idx === h.idx) })),
+  ...more.filter(m => m.title && m.summary && !home.some(h => h.idx === m.idx)).map(m => ({ title: '', summary: '', images: [], points: [], apply: [], ...m })),
+]
+/** 넘치면 뒤 토막을 통째로 뺌. 말 중간에서 끊지 않음 */
+const whole = (v: string[], max: number): string => { let n = v.length; while (n > 1 && v.slice(0, n).join(', ').length > max) n--; return n > 1 ? v.slice(0, n).join(', ') : fit(v[0] ?? '', max) }
 /** 홈페이지 공간 글의 '▪ 이름: 내용' 줄 */
 export function spaceFacts(summary: string): { where: string; floor: string; size: string; traits: string[] } {
-  const s = plain(summary.replace(/\[[a-z0-9]+\].*$/i, '')), cut = (re: RegExp) => { const m = re.exec(s); return m ? s.slice(m.index + m[0].length).split('▪')[0].replace(/^[\s:·]+/, '').trim() : '' }
-  const parts = (v: string) => v.split(/\s*·\s*/).map(x => x.trim()).filter(Boolean)
+  const s = plain(summary.replace(/\[[a-z0-9]+\].*$/i, '').replace(/OVERVIEW[\s\S]*$/, '')), cut = (re: RegExp) => { const m = re.exec(s); return m ? s.slice(m.index + m[0].length).split('▪')[0].replace(/^[\s:·]+/, '').trim() : '' }
+  const parts = (v: string) => v.split(/\s+·\s*|·\s+/).map(x => x.trim()).filter(Boolean)
   const drop = (v: string) => v.replace(/^(대관\s*층|공간\s*평수)\s*:?\s*/, '')
   const traits = parts(cut(/공간\s*특이\s*사항\s*:?/)).map(x => x.split(/(?<=[가-힣])\.\s/)[0].trim())
-  return { where: parts(cut(/위치\s*:/)).slice(0, 2).join(', '), floor: drop(parts(cut(/대관층\s*\/\s*총\s*층\s*:?/)).join(', ')), size: parts(cut(/공간\s*평수\s*:?/)).slice(0, 2).join(', '), traits: traits.filter(x => x.length <= 26).slice(0, 5) }
+  return { where: whole(parts(cut(/위치\s*:/).replace(/서울특별시/g, '서울').replace(/\s*\([^)]*\)/g, '')), 27), floor: drop(parts(cut(/대관층\s*\/\s*총\s*층\s*:?/)).join(', ')), size: parts(cut(/공간\s*평수\s*:?/)).slice(0, 2).join(', '), traits: traits.filter(x => x.length <= 26 || /^.{2,26}\([^()]{2,26}\)$/.test(x)).slice(0, 8) }
 }
-const ending = (s: string) => plain(s).replace(/\.$/, '')
 export function makeVenue(day: string, spaces: Space[], used: string[]): Made {
-  const got = spaces.filter(s => !used.includes(String(s.idx)) && s.images.length).map(s => ({ s, f: spaceFacts(s.summary) })).filter(({ f }) => f.where && f.size && f.traits.length > 1).sort((a, b) => Math.min(4, b.s.images.length) - Math.min(4, a.s.images.length) || b.s.idx - a.s.idx)[0]
+  const all = (s: Space): Pic[] => [...s.images.map((url, i) => ({ url, name: `space-${s.idx}-${i + 1}.jpg` })), ...(s.photos ?? [])]
+  // 사진이 모자란 곳은 뒤로. 넓이를 모르면 지어내지 않고 그 칸을 뺀다
+  const got = spaces.filter(s => !used.includes(String(s.idx))).map(s => ({ s, f: spaceFacts(s.summary), pics: all(s) })).filter(({ f, pics }) => pics.length && f.where && f.traits.length > 1).sort((a, b) => Math.min(4, b.pics.length) - Math.min(4, a.pics.length) || b.s.idx - a.s.idx)[0]
   if (!got) return { doc: classicDoc('venue', day, ['cover2', ...reps('spec2', 3), 'end2']), pics: {}, title: `WHAT’S VENUE ${md(day)}`, used: [], wait: ['정보와 사진을 갖춘 새 공간 글을 기다립니다'] }
-  const { s, f } = got, name = plain(s.title), pics: Record<string, Pic> = {}
-  const pages: [string, string, [string, string][]][] = [['어디에 있고', '얼마나 넓은지', ([['위치', fit(f.where, 27)], ['층', fit(f.floor, 27)], ['넓이', fit(f.size, 27)]] as [string, string][]).filter(x => x[1])], ['직접 가서', '확인할 것', f.traits.map((x, i) => [String(i + 1), x])]]
-  const tips = s.apply.map(x => fit(ending(x).split(/(?:을|를|이라면|다면|려면)\s/)[0], 26)).filter(x => x.length > 5)
-  if (tips.length > 1) pages.push(['어떤 팝업에', '맞을까', tips.slice(0, 3).map((x, i) => [String(i + 1), x])])
-  const doc = classicDoc('venue', day, ['cover2', ...pages.map(() => 'spec2'), 'end2']), area = /약\s*([\d.]+)평/.exec(f.size)
-  set(doc, 0, area ? `약 ${area[1]}평` : '', '새로 소개하는 공간', name, `${fit(f.where, 26) || f.where.slice(0, 26)}\n**${f.traits[0]}**`)
+  const { s, f } = got, name = plain(s.title).replace(/\s*(팝업\s*)?대관$/, ''), pics: Record<string, Pic> = {}
+  // 넓이가 둘이고 사진이 넉넉하면 따로 한 장. 특징이 많으면 두 장으로. 괄호 안의 조건은 바로 아랫줄에
+  const sizes = f.size.split(/,\s+/).map(x => fit(x, 27)).filter(Boolean).map((x): [string, string] => ['넓이', x]), place = ([['위치', f.where], ['층', fit(f.floor, 27)]] as [string, string][]).filter(x => x[1])
+  const facts = f.traits.map((x, i): [string, string][] => { const m = x.length > 26 ? /^(.+)\((.+)\)$/.exec(x) : null; return m ? [[String(i + 1), m[1].trim()], ['조건', m[2].trim()]] : [[String(i + 1), x]] }), half = facts.flat().length > 5 ? Math.ceil(facts.length / 2) : facts.length
+  const pages: [string, string, [string, string][]][] = [...(sizes.length > 1 && got.pics.length > (half < facts.length ? 4 : 3) ? [['어디에 있고', '몇 층인지', place], ['얼마나', '넓은지', sizes]] : [['어디에 있고', sizes.length ? '얼마나 넓은지' : '몇 층인지', [...place, ...sizes]]]) as [string, string, [string, string][]][], ['직접 가서', '확인할 것', facts.slice(0, half).flat()]]
+  if (half < facts.length) pages.push(['계약 전에', '알아 둘 것', facts.slice(half).flat()])
+  const doc = classicDoc('venue', day, ['cover2', ...pages.map(() => 'spec2'), 'end2']), sole = /([\d.]+)평\s*(?:독채|규모)/.exec(plain(s.summary)), area = sole ?? /약\s*([\d.]+)평/.exec(f.size), high = /(?:층고|천장고)\s*약?\s*([\d.]+m)/.exec(f.traits.join(' '))
+  set(doc, 0, area ? `약 ${area[1]}평` : high ? `층고 ${high[1]}` : '', '새로 소개하는 공간', name, `${f.where}\n**${facts.flat().find(x => /층고|천장고/.test(x[1]))?.[1] ?? facts[0][0][1]}**`)
   pages.forEach(([a, b, rows], i) => set(doc, i + 1, a, b, rows.map(r => r[0]).join('\n'), rows.map(r => r[1]).join('\n')))
-  ;[0, ...pages.map((_, i) => i + 1)].forEach(n => { const u = s.images[n]; if (u) pics[doc.pages[n][1]] = { url: u, name: `space-${s.idx}-${n + 1}.jpg` } })
-  const short = pages.length + 1 - s.images.length
+  ;[0, ...pages.map((_, i) => i + 1)].forEach(n => { const p = got.pics[n]; if (p) pics[doc.pages[n][1]] = p })
+  const short = pages.length + 1 - got.pics.length
   return { doc, pics, title: `WHAT’S VENUE ${name}`.slice(0, 80), used: [String(s.idx)], wait: short > 0 ? [`공간 사진 ${short}장이 더 필요합니다`] : [] }
 }
 
@@ -130,22 +152,32 @@ function halve(s: string): string { const w = s.split(' '); let a = '', i = 0; w
 /** 원문을 문장 끝에서만 줄임 */
 export function trim(s: string, max: number): string { let out = ''; for (const p of s.replace(/\r\n?/g, '\n').split(/\n\s*\n/)) { let row = ''; for (const x of sentences(p)) { if ((out + row + x).length + 3 > max) break; row = `${row} ${x}`.trim() } if (!row) break; out = [out, row].filter(Boolean).join('\n\n'); if (row.length < p.replace(/\s+/g, ' ').trim().length) break } return out }
 export interface Talk extends Source { id: string; image_use: string | null; photos: Pic[] }
+/** 이미 인터뷰를 올린 브랜드인지: 올린 글의 제목에 브랜드나 행사 이름이 있음 */
+export const toldAlready = (t: Pick<Talk, 'brand' | 'event_name'>, posted: string[]): boolean => {
+  const key = (x: string) => bare(x.replace(/\(.*?\)/g, '')), names = [key(t.brand), key(popupName(t.event_name ?? ''))].filter(x => x.length > 1)
+  return posted.some(p => /인터뷰|interview/i.test(p) && names.some(n => bare(p).includes(n)))
+}
 export function makeInterview(day: string, talks: Talk[], used: string[]): Made {
-  const ask = Object.keys(PUBLIC_ASK), has = (t: Talk) => ask.filter(q => t.answers?.[q]?.trim())
-  const t = talks.filter(x => !used.includes(x.id) && has(x).length >= 4).sort((a, b) => Number(/^가능/.test(b.image_use ?? '')) - Number(/^가능/.test(a.image_use ?? '')) || b.photos.length - a.photos.length)[0]
+  // 금액이 든 답은 그 문답을 통째로 뺀다(한 문장만 빼면 다음 문장이 무엇을 가리키는지 알 수 없음)
+  const ask = Object.keys(PUBLIC_ASK), has = (t: Talk) => ask.filter(q => t.answers?.[q]?.trim() && !money.test(t.answers[q]))
+  // 쓸 수 있는 사진: 허락한 곳만. 'N장'이라고 적혀 있으면 그 수까지만
+  const free = (t: Talk): Pic[] => (/^가능/.test(t.image_use ?? '') ? t.photos.slice(0, Number(/(\d+)\s*장/.exec(t.image_use!)?.[1] ?? 99)) : [])
+  const t = talks.filter(x => !used.includes(x.id) && has(x).length >= 4).sort((a, b) => free(b).length - free(a).length || Number(/^가능/.test(b.image_use ?? '')) - Number(/^가능/.test(a.image_use ?? '')))[0]
   if (!t) return { doc: classicDoc('interview', day), pics: {}, title: `WHAT’S INTERVIEW ${md(day)}`, used: [], wait: ['답변이 온 브랜드를 기다립니다'] }
-  const qs = has(t), a = (q: string) => t.answers![q].trim(), themes = THEME.filter(([q]) => qs.includes(q)), pairs: string[][] = []
+  const qs = has(t), a = (q: string) => t.answers![q].trim(), photos = free(t), may = /^가능/.test(t.image_use ?? ''), themes = THEME.filter(([q]) => qs.includes(q)).slice(0, photos.length ? photos.length - 1 : 4), pairs: string[][] = []
   for (let i = 0; i < qs.length; i += 2) pairs.push(qs.slice(i, i + 2))
   const doc = classicDoc('interview', day, ['cover2', ...reps('photo2', themes.length), ...reps('qa2', pairs.length), 'end2']), pics: Record<string, Pic> = {}, wait: string[] = []
-  const line = qs.flatMap(q => sentences(a(q))).filter(x => x.length >= 18 && x.length <= 44).at(0) ?? ''
+  // 표지 한마디: 앞말을 가리키는 문장('이 기준에서')은 홀로 서지 못하니 뒤로, 따옴표로 짚은 말이 있으면 먼저
+  const lines = qs.flatMap(q => sentences(a(q))).filter(x => x.length >= 18 && x.length <= 44), alone = lines.filter(x => !/(^|\s)(이|그|저|이런|그런|이러한|그래서|이를|이는|또한?|특히)\s/.test(x))
+  const line = alone.find(x => /['‘“"]/.test(x)) ?? alone[0] ?? lines[0] ?? ''
   set(doc, 0, '', '', t.brand, plain(t.event_name || t.brand), line ? `**${halve(`“${line.replace(/\.$/, '')}”`).replace('\n', '**\n**')}**` : '')
   themes.forEach(([q, x, y], i) => { const s = sentences(a(q)).find(v => v.length <= 78); set(doc, i + 1, x, y, s ?? '') })
   pairs.forEach((p, i) => set(doc, i + 1 + themes.length, ...[0, 1].flatMap(k => (p[k] ? [PUBLIC_ASK[p[k]], trim(a(p[k]), p.length > 1 ? 330 : 700)] : ['', '']))))
   doc.info = ['', '', t.brand, doc.info!.at(-1)!]
-  const may = /^가능/.test(t.image_use ?? ''), need = themes.length + 1
-  if (may) t.photos.slice(0, need).forEach((p, i) => { pics[doc.pages[i][1]] = p })
+  // 사진이 적으면 사진 장을 줄이고 문답은 모두 둔다
+  photos.slice(0, themes.length + 1).forEach((p, i) => { pics[doc.pages[i][1]] = p })
   if (!may) wait.push('브랜드의 이미지 사용 허락을 확인해 주세요')
-  else if (t.photos.length < need) wait.push(`메일로 받은 사진 ${need - t.photos.length}장이 더 필요합니다`)
+  else if (!photos.length) wait.push('메일로 받은 사진이 없습니다. 표지 사진을 넣어 주세요')
   return { doc, pics, title: `WHAT’S INTERVIEW ${t.brand}`.slice(0, 80), used: [t.id], wait }
 }
 
@@ -167,14 +199,16 @@ const money = /\d[\d,]*\s*(?:억|만|천)?\s*원(?![형칙본탁래인])|₩\s*\
 /** 줄바꿈을 글자 '\\n' 으로 적어 낸 것을 바로잡음 */
 export function tidyHowto(w: HowtoWords | null | undefined): HowtoWords | null {
   if (!w?.cover || !Array.isArray(w.corners)) return null
-  return { ...w, corners: w.corners.map(c => ({ ...c, title: String(c?.title ?? '').replaceAll('\\n', '\n').split('\n').map(x => x.trim()).filter(Boolean).join('\n') })) }
+  // 여섯 자를 넘는 번호 이름은 꾸미는 말을 떼고 물건 이름(마지막 낱말)만
+  const short = (x: string) => { const t = String(x ?? '').trim(), last = t.split(/\s+/).at(-1)!; return t.length > 6 && last.length > 1 ? last : t }
+  return { ...w, cover: { ...w.cover, labels: (w.cover.labels ?? []).map(short) }, corners: w.corners.map(c => ({ ...c, title: String(c?.title ?? '').replaceAll('\\n', '\n').split('\n').map(x => x.trim()).filter(Boolean).join('\n') })) }
 }
 /** AI 가 쓴 글의 잘못. 비면 그대로 씀. 번호 높이는 clearSpots 가 맞추므로 사진 안인지만 봄 */
 export function howtoIssues(w: HowtoWords | null | undefined, n = HOWTO_N): string[] {
   const out: string[] = [], spot = (s: unknown, k: number) => Array.isArray(s) && s.length === k && s.every(p => Array.isArray(p) && p.length === 2 && p.every(v => typeof v === 'number' && v >= 0 && v <= 1))
   if (!w?.cover || !Array.isArray(w.corners)) return ['형식이 다릅니다']
   if (w.corners.length !== n) out.push(`코너는 ${n}개여야 합니다`)
-  if (w.cover.labels?.length !== 3 || w.cover.labels.some(l => !l?.trim() || l.length > 6)) out.push('표지 번호 이름은 여섯 자 이하 세 개')
+  if (w.cover.labels?.length !== 3 || w.cover.labels.some(l => !l?.trim() || l.length > 6)) out.push(`표지 번호 이름은 빈칸까지 여섯 자 이하 세 개 (지금: ${(w.cover.labels ?? []).join(', ')})`)
   if (!spot(w.cover.spots, 3)) out.push('표지 번호 자리')
   if (!w.foot?.trim() || w.foot.length > 22) out.push('맨 아래 한 줄은 22자 이하')
   w.corners.forEach((c, i) => {
@@ -218,10 +252,16 @@ const shot = (day: string, folders: Folder[], need: number, used: string[]) => {
   const from = new Date(Date.parse(`${day}T00:00:00Z`) - 21 * 86400_000).toISOString()
   return folders.filter(f => /팝업 아이템\/.*\/영상\/?$/.test(f.path.normalize('NFC')) && !/인터뷰|작업조각|편집본/.test(f.path.normalize('NFC')) && f.files >= need && f.newest >= from && !used.includes(f.path)).sort((a, b) => b.newest.localeCompare(a.newest))
 }
-export const pickFolder = (line: 'curation' | 'tips' | 'spot', day: string, folders: Folder[], used: string[]): Folder | null => shot(day, folders, line === 'curation' ? 10 : 5, used).find(f => !MEAL.test(f.path.normalize('NFC'))) ?? null
-export const reelJob = (line: 'curation' | 'tips' | 'spot', f: Folder) => ({
+/** 게시하는 날에도 열려 있는 팝업을 먼저, 그다음 새로 찍은 것 */
+export const pickFolder = (line: 'curation' | 'tips' | 'spot', day: string, folders: Folder[], used: string[], popups: Popup[] = []): Folder | null => {
+  const open = (f: Folder) => { const p = samePopup(f.path, popups); return Number(!!p && p.start <= day && p.end >= day) }
+  return shot(day, folders, line === 'curation' ? 10 : 5, used).filter(f => !MEAL.test(f.path.normalize('NFC'))).sort((a, b) => open(b) - open(a))[0] ?? null
+}
+/** 같은 팝업이라도 고르는 까닭 · 따라 할 순서 · 사진 자리는 다른 이야기라, 같은 시리즈가 쓴 폴더만 뺀다. 시리즈가 없던 때의 릴스는 CURATION 으로 봄 */
+export const usedFolders = (line: string, jobs: { source_folder: string; look: { series?: string } | null }[]): string[] => jobs.filter(j => (j.look?.series ?? 'curation') === line).map(j => j.source_folder)
+export const reelJob = (line: 'curation' | 'tips' | 'spot', day: string, f: Folder, p: Popup | null = null) => ({
   title: `WHAT’S ${line.toUpperCase()} ${folderName(f.path)}`.slice(0, 120), source_folder: f.path, template: 'cuts', target_seconds: line === 'curation' ? 30 : 20, review_script: false, look: { series: line },
-  instructions: { curation: '이 팝업을 고른 까닭과 꼭 볼 것을 골라 보여 줍니다. 화면에 보이는 것만 말합니다.', tips: '가서 바로 따라 할 세 단계를 한 장면에 하나씩 보여 줍니다. 화면에 보이는 것만 말합니다.', spot: '사진 찍기 좋은 자리 한 곳을 고르고 서는 곳을 보여 줍니다. 화면에 보이는 것만 말합니다.' }[line],
+  instructions: `${{ curation: '이 팝업을 고른 까닭과 꼭 볼 것을 골라 보여 줍니다. 화면에 보이는 것만 말합니다.', tips: '가서 바로 따라 할 세 단계를 한 장면에 하나씩 보여 줍니다. 화면에 보이는 것만 말합니다.', spot: '사진 찍기 좋은 자리 한 곳을 고르고 서는 곳을 보여 줍니다. 화면에 보이는 것만 말합니다.' }[line]} ${p && p.start <= day && p.end >= day ? `${md(p.end)}까지 열립니다.${p.address ? ` 주소는 ${plain(p.address)}입니다.` : ''}` : '끝나는 날을 확인하지 못했으니 날짜와 지금 열려 있다는 말은 하지 않습니다.'}`,
 })
 
 // ── WHAT'S ROUTE: 한 동네에서 찍은 팝업 서너 곳과 맛집 한 곳을 걷는 순서로 잇는 릴스

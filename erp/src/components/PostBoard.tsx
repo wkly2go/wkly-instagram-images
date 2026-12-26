@@ -7,7 +7,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { ChevronDown, ExternalLink, Megaphone } from 'lucide-react'
 import { friendlyError } from '../lib/api'
 import { useApp, useAsync } from '../lib/app'
-import { boardRows, channelLatest, filterRows, fitRows, groupRows, latest, mediaViews, noViews, sinceLabel, titleIn, type BoardPost, type BoardRow, type ChannelMedia, type ChannelMetric, type ContentReport, type PerfKey, type PostCat, type PostPerf } from '../lib/contentPerf'
+import { boardRows, channelLatest, filterRows, fitRows, groupRows, latest, measuredAt, mediaViews, noViews, sinceLabel, titleIn, type BoardPost, type BoardRow, type ChannelMedia, type ChannelMetric, type ContentReport, type PerfKey, type PostCat, type PostPerf } from '../lib/contentPerf'
 import { canAdvertise, MEDIA_NAME, type PostMedia, type Review } from '../lib/contentReview'
 import { addDays, manwon, shortDate, timeLabel, todayKey, toDateKey } from '../lib/date'
 import { Link } from '../lib/router'
@@ -55,6 +55,7 @@ export function PostBoard() {
   const table = useRef<HTMLDivElement>(null), [room, setRoom] = useState(0)
   useLayoutEffect(() => { if (height && table.current) setRoom(table.current.clientHeight) }, [height, groups.length > 0, strip.length > 0])
   const fit = height && room ? fitRows(groups.map(g => g.rows.length), Math.floor(room / LINE) - 1) : null
+  const measured = measuredAt(perf.data)
   const loading = (reviews.loading && !reviews.data.length) || (perf.loading && !perf.data.length)
   const reset = () => setMore({})
   return (
@@ -84,7 +85,7 @@ export function PostBoard() {
               {g.rows.length > n && <button type="button" className="pb-rest" onClick={() => setMore({ ...more, [g.cat]: (more[g.cat] ?? 0) + PAGE })}>{g.cat} {g.rows.length - n}건 더 보기</button>}
             </section>) })}
         </div>
-        <p className="pb-sub">숫자는 조회이고, 묶음 이름 줄은 매체마다의 합입니다. 매체끼리는 세는 방법이 달라 더하지 않습니다.</p>
+        <p className="pb-sub">{measured && <>{shortDate(toDateKey(measured))} {timeLabel(measured)}에 잰 조회입니다(세 시간마다 · 틱톡은 하루 한 번). </>}매체끼리는 세는 방법이 달라 더하지 않습니다.</p>
       </>}
       </section>
       <Insights traffic={traffic.data} trafficError={!!traffic.error && !traffic.loading} ads={ads.data} />
@@ -153,8 +154,9 @@ function Reaction({ row }: { row: BoardRow }) {
 }
 
 function Cell({ row, media, onOpen }: { row: BoardRow; media: PostMedia; onOpen: () => void }) {
-  const v = mediaViews(row, media), first = row.posts.find(p => p.media === media)
-  if (!first) return <span role="cell" className="pb-cell none"><span className="pb-m">{MEDIA_NAME[media]}</span><span aria-label="올리지 않음">–</span></span>
+  const v = mediaViews(row, media), first = row.posts.find(p => p.media === media && !p.perf?.gone)
+  const gone = !first && row.posts.some(p => p.media === media)
+  if (!first) return <span role="cell" className="pb-cell none"><span className="pb-m">{MEDIA_NAME[media]}</span>{gone ? <span>내려감</span> : <span aria-label="올리지 않음">–</span>}</span>
   const text = v.views == null ? noViews(row.at) : num(v.views)
   return (
     <span role="cell" className="pb-cell">
@@ -186,7 +188,7 @@ function Post({ post }: { post: BoardPost }) {
   const p = post.perf!, days = p.days.filter(d => d.views != null).slice(-7), last = p.days[p.days.length - 1]
   return (
     <section className="pb-post">
-      <h3><a href={post.url} target="_blank" rel="noreferrer"><ExternalLink size={13} aria-hidden="true" /> {MEDIA_NAME[post.media]}{post.label && ` ${post.label}`}</a>{last && <span className="pb-sub">{shortDate(last.d)} {timeLabel(last.at)}에 잼</span>}</h3>
+      <h3><a href={post.url} target="_blank" rel="noreferrer"><ExternalLink size={13} aria-hidden="true" /> {MEDIA_NAME[post.media]}{post.label && ` ${post.label}`}</a>{last && <span className="pb-sub">{shortDate(last.d)} {timeLabel(last.at)}에 잼{p.gone && ' · 지금은 내려간 게시물'}</span>}</h3>
       <dl className="pb-facts">{FACTS.map(([k, label]) => { const v = latest(p, k); return v ? <div key={k}><dt>{label}</dt><dd>{num(v.value)}</dd></div> : null })}</dl>
       {days.length > 1 && <ol className="pb-days" aria-label="날짜별 조회">{days.map((d, i) => <li key={d.d}><span className="pb-sub">{shortDate(d.d)}</span><b>{num(d.views!)}</b><span className="pb-sub">{i ? up(d.views! - days[i - 1].views!) : ''}</span></li>)}</ol>}
     </section>
