@@ -75,6 +75,8 @@ test('카드 글: 길이 · 줄 수 · 원고에 없는 숫자를 잡는다', ()
   assert.deepEqual(strange('12월 5일 3만 명', '2026.12.05 개막, 3만 명'), [])
   assert.equal(toCards({ ...c, pages: c.pages.slice(1) }), null)
   assert.equal(toCards({ ...c, caption: 3 })!.caption, '')
+  assert.equal(toCards({ ...c, caption: '첫 줄\\n#둘' })!.caption, '첫 줄\n#둘')
+  assert.match(cardIssues({ ...d.cards, caption: '글 #1 #2 #3 #4 #5 #6' }, articleText(d)).join('|'), /해시태그는 5개까지/)
 })
 test('캐러셀 9장: 다시 채워도 사진과 옮긴 모양은 남는다', () => {
   const d = trendDemo(), a = trendCarousel(d, '2026-12-30')

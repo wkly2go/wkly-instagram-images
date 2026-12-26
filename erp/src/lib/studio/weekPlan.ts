@@ -18,6 +18,18 @@ export function lineName(line: Line, form = ''): string {
   const g = GROUPS.find(x => x.lines.includes(line))!
   return [g.name, g.key === 'whats' ? line.toUpperCase() : '', form].filter(Boolean).join(' ')
 }
+/** WHAT’S 와 HOW TO 안의 시리즈 (2026-12-27 대표 '왓츠와 하우투의 콘텐츠들을 제작소에서 구분해줘'). 네 칸씩 채워지는 순서라 바꿀 때는 wide 의 합을 볼 것 */
+export interface Series { line: Line; form: string; name: string; about: string; /** 넓은 화면의 네 칸 가운데 몇 칸 */ wide: 1 | 3 | 4 }
+const one = (line: Line, about: string, wide: Series['wide'], form = ''): Series => ({ line, form, name: lineName(line, form), about, wide })
+export const SERIES: Partial<Record<Group, Series[]>> = {
+  whats: [
+    one('interview', '브랜드 인터뷰', 3), one('tips', '현장에서 배우는 방법', 1),
+    one('venue', '새로 소개하는 대관 공간', 3), one('spot', '이번 주 포토 스팟', 1),
+    one('route', '성수와 홍대를 걷는 코스와 맛집', 4), one('curation', '고른 팝업 한 곳', 4),
+  ],
+  howto: [one('howto', '참여 코너', 1, 'PLAY'), one('howto', '포토존', 1, 'PHOTO ZONE'), one('howto', '진열', 1, 'DISPLAY'), one('howto', '입구와 간판', 1, 'ENTRANCE')],
+}
+export const inSeries = (x: Series, s: { line: Line; form: string }) => s.line === x.line && (!x.form || s.form === x.form)
 const days = (list: number[], hm: string, line: Line, form = ''): Plan[] => list.map(d => ({ d, hm, line, form }))
 export const WEEK: Plan[] = [
   ...days([0, 1, 2, 3, 4, 5, 6], '10:00', 'trend'),

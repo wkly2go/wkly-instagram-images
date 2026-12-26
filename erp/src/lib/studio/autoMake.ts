@@ -164,9 +164,14 @@ export function pickItems(form: string, items: Item[], used: string[]): Item[] {
     .filter(i => { const k = popupName(i.title); if (seen.has(k)) return false; seen.add(k); return true }).slice(0, HOWTO_N)
 }
 const money = /\d[\d,]*\s*(?:억|만|천)?\s*원(?![형칙본탁래인])|₩\s*\d/
-/** AI 가 쓴 글의 잘못. 비면 그대로 씀 */
+/** 줄바꿈을 글자 '\\n' 으로 적어 낸 것을 바로잡음 */
+export function tidyHowto(w: HowtoWords | null | undefined): HowtoWords | null {
+  if (!w?.cover || !Array.isArray(w.corners)) return null
+  return { ...w, corners: w.corners.map(c => ({ ...c, title: String(c?.title ?? '').replaceAll('\\n', '\n').split('\n').map(x => x.trim()).filter(Boolean).join('\n') })) }
+}
+/** AI 가 쓴 글의 잘못. 비면 그대로 씀. 번호 높이는 clearSpots 가 맞추므로 사진 안인지만 봄 */
 export function howtoIssues(w: HowtoWords | null | undefined, n = HOWTO_N): string[] {
-  const out: string[] = [], spot = (s: unknown, k: number) => Array.isArray(s) && s.length === k && s.every(p => Array.isArray(p) && p.length === 2 && p.every(v => typeof v === 'number' && v >= .06 && v <= .94) && p[1] >= .3 && p[1] <= .7)
+  const out: string[] = [], spot = (s: unknown, k: number) => Array.isArray(s) && s.length === k && s.every(p => Array.isArray(p) && p.length === 2 && p.every(v => typeof v === 'number' && v >= 0 && v <= 1))
   if (!w?.cover || !Array.isArray(w.corners)) return ['형식이 다릅니다']
   if (w.corners.length !== n) out.push(`코너는 ${n}개여야 합니다`)
   if (w.cover.labels?.length !== 3 || w.cover.labels.some(l => !l?.trim() || l.length > 6)) out.push('표지 번호 이름은 여섯 자 이하 세 개')
@@ -176,7 +181,7 @@ export function howtoIssues(w: HowtoWords | null | undefined, n = HOWTO_N): stri
     const t = c.title?.split('\n') ?? []
     if (t.length !== 2 || t.some(x => !x.trim() || x.length > 12)) out.push(`${i + 1}번 제목은 12자 이하 두 줄`)
     if (c.lines?.length !== 3 || c.lines.some(x => !x?.trim() || x.replace(/\*\*/g, '').length > 22)) out.push(`${i + 1}번 설명은 22자 이하 세 줄`)
-    if (!spot(c.spots, 3)) out.push(`${i + 1}번 번호 자리는 0~1, 세로는 0.3~0.7`)
+    if (!spot(c.spots, 3)) out.push(`${i + 1}번 번호 자리는 0~1`)
   })
   if (money.test(JSON.stringify(w))) out.push('금액을 적지 않습니다')
   return out
@@ -186,7 +191,7 @@ export function clearSpots(spots: number[][], cover: boolean): [number, number][
   const [top, low] = cover ? [.43, .72] : [.38, .67], out: [number, number][] = []
   for (const [px, py] of spots) {
     const y = Math.min(low, Math.max(top, py)), step = px > .7 ? -.09 : .09
-    let x = px
+    let x = Math.min(.94, Math.max(.06, px))
     for (let i = 0; i < 8 && out.some(([a, b]) => Math.abs(a - x) < .089 && Math.abs(b - y) < .07); i++) x += step
     out.push([Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000])
   }
