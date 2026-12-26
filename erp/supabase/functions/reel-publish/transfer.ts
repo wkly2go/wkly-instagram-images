@@ -4,7 +4,7 @@
 type Fetch = typeof fetch
 export interface Source { size: number; part(from: number, to: number): Promise<Uint8Array<ArrayBuffer>> }
 /** 조각 크기. 유튜브는 256KB 의 배수여야 한다 */
-export const PART = 16 * 1024 * 1024
+export const PART = 5 * 1024 * 1024
 /** 사람에게 그대로 보여 줄 까닭 */
 export class TransferError extends Error {}
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms))
@@ -22,8 +22,11 @@ export function rangeSource(size: number, get: (range: string) => Promise<Respon
         const r = await get(`bytes=${from}-${to - 1}`)
         status = r.status
         if (r.status === 206 || (r.status === 200 && from === 0 && to === size)) {
-          const b = new Uint8Array(await r.arrayBuffer())
-          if (b.length === to - from) return b
+          // 받는 대로 한 자리에 채운다 (arrayBuffer 는 같은 양을 한 번 더 쓴다)
+          const b = new Uint8Array(to - from)
+          let n = 0
+          for await (const c of r.body!) { if (n + c.length <= b.length) b.set(c, n); n += c.length }
+          if (n === b.length) return b
         } else {
           await r.body?.cancel()
           if (r.status < 500 && r.status !== 429) break
