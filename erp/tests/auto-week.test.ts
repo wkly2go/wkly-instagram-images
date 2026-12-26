@@ -130,6 +130,9 @@ test('INTERVIEW: 답변 원문만, 3번과 10번은 어디에도 없음', () => 
   assert.match(makeInterview(DAY, [{ ...t, image_use: '미확인' }], []).wait.join(), /허락/)
   assert.equal(Object.keys(makeInterview(DAY, [{ ...t, image_use: '미확인' }], []).pics).length, 0)
   assert.equal(trim('가나다. 라마바사.', 8), '가나다.')
+  // 금액이 든 문답은 빼고, 표지에는 홀로 읽히는 문장을 씀
+  const b = '운영 방향도 이 기준에서 늘 출발하고 있습니다. 예시 가게는 ‘손이 먼저 가는 곳’에서 시작했습니다.', x = makeInterview(DAY, [{ ...t, answers: { Q1: b, Q2: b, Q4: b, Q6: '사은품은 2만원부터 드렸습니다.', Q7: b, Q9: b } }], [])
+  assert.ok(!JSON.stringify(x).includes('2만원') && x.doc.pages[0].join('').includes('손이 먼저') && !x.doc.pages[0].join('').includes('이 기준'))
 })
 test('HOW TO: 규칙에 걸리는 글은 쓰지 않음', () => {
   const items: Item[] = [1, 2, 3, 4, 5].map(i => ({ idx: i, title: `예시${i} 팝업`, summary: '', cat: '이벤트존', images: [`${i}.jpg`] }))
@@ -140,6 +143,7 @@ test('HOW TO: 규칙에 걸리는 글은 쓰지 않음', () => {
   assert.ok(howtoIssues({ ...w, foot: '3만원으로 만든 코너' }).join().includes('금액'))
   assert.ok(howtoIssues({ ...w, corners: w.corners.slice(1) }).length)
   assert.ok(howtoIssues(null).length)
+  assert.deepEqual(tidyHowto({ ...w, cover: { ...w.cover, labels: ['노란 줄무늬 천막', '간판', '문 앞 화분'] } })!.cover.labels, ['천막', '간판', '문 앞 화분'])
   // 줄바꿈을 글자로 적거나 번호 높이가 벗어난 것은 고쳐서 씀
   assert.deepEqual(howtoIssues(tidyHowto({ ...w, corners: w.corners.map(c => ({ ...c, title: '상자로 만든\\n뽑기 코너', spots: [[.02, .1], [.5, .5], [.9, .9]] })) })), [])
   const m = makeHowto('PLAY', DAY, pickItems('PLAY', items, []), w)

@@ -151,7 +151,8 @@ export const toldAlready = (t: Pick<Talk, 'brand' | 'event_name'>, posted: strin
   return posted.some(p => /인터뷰|interview/i.test(p) && names.some(n => bare(p).includes(n)))
 }
 export function makeInterview(day: string, talks: Talk[], used: string[]): Made {
-  const ask = Object.keys(PUBLIC_ASK), has = (t: Talk) => ask.filter(q => t.answers?.[q]?.trim())
+  // 금액이 든 답은 그 문답을 통째로 뺀다(한 문장만 빼면 다음 문장이 무엇을 가리키는지 알 수 없음)
+  const ask = Object.keys(PUBLIC_ASK), has = (t: Talk) => ask.filter(q => t.answers?.[q]?.trim() && !money.test(t.answers[q]))
   // 쓸 수 있는 사진: 허락한 곳만. 'N장'이라고 적혀 있으면 그 수까지만
   const free = (t: Talk): Pic[] => (/^가능/.test(t.image_use ?? '') ? t.photos.slice(0, Number(/(\d+)\s*장/.exec(t.image_use!)?.[1] ?? 99)) : [])
   const t = talks.filter(x => !used.includes(x.id) && has(x).length >= 4).sort((a, b) => free(b).length - free(a).length || Number(/^가능/.test(b.image_use ?? '')) - Number(/^가능/.test(a.image_use ?? '')))[0]
@@ -159,7 +160,9 @@ export function makeInterview(day: string, talks: Talk[], used: string[]): Made 
   const qs = has(t), a = (q: string) => t.answers![q].trim(), photos = free(t), may = /^가능/.test(t.image_use ?? ''), themes = THEME.filter(([q]) => qs.includes(q)).slice(0, photos.length ? photos.length - 1 : 4), pairs: string[][] = []
   for (let i = 0; i < qs.length; i += 2) pairs.push(qs.slice(i, i + 2))
   const doc = classicDoc('interview', day, ['cover2', ...reps('photo2', themes.length), ...reps('qa2', pairs.length), 'end2']), pics: Record<string, Pic> = {}, wait: string[] = []
-  const line = qs.flatMap(q => sentences(a(q))).filter(x => x.length >= 18 && x.length <= 44).at(0) ?? ''
+  // 표지 한마디: 앞말을 가리키는 문장('이 기준에서')은 홀로 서지 못하니 뒤로, 따옴표로 짚은 말이 있으면 먼저
+  const lines = qs.flatMap(q => sentences(a(q))).filter(x => x.length >= 18 && x.length <= 44), alone = lines.filter(x => !/(^|\s)(이|그|저|이런|그런|이러한|그래서|이를|이는|또한?|특히)\s/.test(x))
+  const line = alone.find(x => /['‘“"]/.test(x)) ?? alone[0] ?? lines[0] ?? ''
   set(doc, 0, '', '', t.brand, plain(t.event_name || t.brand), line ? `**${halve(`“${line.replace(/\.$/, '')}”`).replace('\n', '**\n**')}**` : '')
   themes.forEach(([q, x, y], i) => { const s = sentences(a(q)).find(v => v.length <= 78); set(doc, i + 1, x, y, s ?? '') })
   pairs.forEach((p, i) => set(doc, i + 1 + themes.length, ...[0, 1].flatMap(k => (p[k] ? [PUBLIC_ASK[p[k]], trim(a(p[k]), p.length > 1 ? 330 : 700)] : ['', '']))))
@@ -189,14 +192,16 @@ const money = /\d[\d,]*\s*(?:억|만|천)?\s*원(?![형칙본탁래인])|₩\s*\
 /** 줄바꿈을 글자 '\\n' 으로 적어 낸 것을 바로잡음 */
 export function tidyHowto(w: HowtoWords | null | undefined): HowtoWords | null {
   if (!w?.cover || !Array.isArray(w.corners)) return null
-  return { ...w, corners: w.corners.map(c => ({ ...c, title: String(c?.title ?? '').replaceAll('\\n', '\n').split('\n').map(x => x.trim()).filter(Boolean).join('\n') })) }
+  // 여섯 자를 넘는 번호 이름은 꾸미는 말을 떼고 물건 이름(마지막 낱말)만
+  const short = (x: string) => { const t = String(x ?? '').trim(), last = t.split(/\s+/).at(-1)!; return t.length > 6 && last.length > 1 ? last : t }
+  return { ...w, cover: { ...w.cover, labels: (w.cover.labels ?? []).map(short) }, corners: w.corners.map(c => ({ ...c, title: String(c?.title ?? '').replaceAll('\\n', '\n').split('\n').map(x => x.trim()).filter(Boolean).join('\n') })) }
 }
 /** AI 가 쓴 글의 잘못. 비면 그대로 씀. 번호 높이는 clearSpots 가 맞추므로 사진 안인지만 봄 */
 export function howtoIssues(w: HowtoWords | null | undefined, n = HOWTO_N): string[] {
   const out: string[] = [], spot = (s: unknown, k: number) => Array.isArray(s) && s.length === k && s.every(p => Array.isArray(p) && p.length === 2 && p.every(v => typeof v === 'number' && v >= 0 && v <= 1))
   if (!w?.cover || !Array.isArray(w.corners)) return ['형식이 다릅니다']
   if (w.corners.length !== n) out.push(`코너는 ${n}개여야 합니다`)
-  if (w.cover.labels?.length !== 3 || w.cover.labels.some(l => !l?.trim() || l.length > 6)) out.push('표지 번호 이름은 여섯 자 이하 세 개')
+  if (w.cover.labels?.length !== 3 || w.cover.labels.some(l => !l?.trim() || l.length > 6)) out.push(`표지 번호 이름은 빈칸까지 여섯 자 이하 세 개 (지금: ${(w.cover.labels ?? []).join(', ')})`)
   if (!spot(w.cover.spots, 3)) out.push('표지 번호 자리')
   if (!w.foot?.trim() || w.foot.length > 22) out.push('맨 아래 한 줄은 22자 이하')
   w.corners.forEach((c, i) => {
