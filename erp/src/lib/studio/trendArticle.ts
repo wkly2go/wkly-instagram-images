@@ -3,13 +3,14 @@
 //  - 어떤 트렌드 기사든 결론은 공간 소개(2026-12-24 대표) → 공간 칸이 비면 검수로 보낼 수 없음
 //  - 캐러셀은 지금 인스타그램 디자인(classicModel.ts trend) 9장: 검색창 표지 · 사례 모양 여섯 · 인사이트 · 마지막. 자동 게시 · 예약 없음
 import { cardIssues, PAGE_NAMES, type CardPage, type TrendCards } from '../../../supabase/functions/trend-cards/rules.ts'
+import type { Pic } from './autoMake.ts'
 import { classicDoc } from './classicModel.ts'
 import type { StudioDoc } from './model.ts'
 
 export { PAGE_NAMES, type TrendCards }
 export interface TrendPart { title: string; did: string; detail: string; result: string; why: string }
-/** 사진 한 장의 설명과 출처. 사진 파일은 캐러셀에 있음 */
-export interface TrendPhoto { alt: string; credit: string; url: string }
+/** 사진 한 장의 설명과 출처. 사진 파일은 캐러셀에 있음. pic 은 자동 생성이 캐러셀에 넣을 사진(드라이브나 우리 홈페이지) */
+export interface TrendPhoto { alt: string; credit: string; url: string; pic?: Pic }
 export interface TrendDoc {
   title: string; h2: string; h1: string; what: string; lead: string; nut: string
   /** 아래는 한 줄에 하나 */
@@ -180,5 +181,7 @@ export function trendCarousel(d: TrendDoc, day: string, old?: StudioDoc | null):
   doc.caption = c.caption
   return doc
 }
+/** 원고에 적어 둔 사진을 캐러셀의 어느 자리에 넣을지. 사진이 이미 있는 자리는 뺌 */
+export const trendPics = (d: TrendDoc, doc: StudioDoc): Record<string, Pic> => Object.fromEntries(d.photos.flatMap((p, i) => { const slot = doc.pages[i]?.[1]?.split(',')[0]; return p.pic && slot && !doc.photos[slot] ? [[slot, p.pic] as const] : [] }))
 /** 캐러셀에 넣은 사진 가운데 홈페이지에 쓸 세 장의 사진 번호 */
 export const homePhotoIds = (doc: StudioDoc | null | undefined): (string | undefined)[] => HOME_PHOTOS.map(n => { const slot = doc?.pages[n]?.[1]?.split(',')[0]; return slot ? doc!.photos[slot] : undefined })
