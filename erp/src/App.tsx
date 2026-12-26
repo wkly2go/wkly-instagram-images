@@ -1,9 +1,11 @@
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { createVisiblePoller } from './lib/visiblePolling'
 import { runTabTask } from './lib/tabTask'
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore, type ComponentType } from 'react'
 import { createPortal } from 'react-dom'
 import { WebPanelHost } from './components/WebSearch'
+import { useApp } from './lib/app'
+import { closeOffice, officeOpen, onOffice, type OfficeDoc } from './lib/office'
 import { DetailColumnHost } from './components/RightPanel'
 import { ShellFrame, TABS } from './components/Shell'
 import { AskHost } from './components/Ask'
@@ -106,6 +108,20 @@ const PAGES: Record<string, React.ComponentType> = {
   '/download': Download,
 }
 
+/** 문서 편집 창은 앱에 하나 (여는 곳 lib/office.ts) */
+function OfficeHost() {
+  const doc = useSyncExternalStore(onOffice, officeOpen)
+  const { toast } = useApp()
+  const [Win, setWin] = useState<ComponentType<{ doc: OfficeDoc }> | null>(null)
+  useEffect(() => {
+    // lazy 는 한 번 실패하면 계속 실패하므로 직접 받음 (새 버전이 올라가 예전 파일이 없을 때)
+    if (doc && !Win) import('./components/OfficeWindow').then(m => setWin(() => m.default)).catch(() => { closeOffice(); toast('새 버전이 나와 문서 창을 열지 못했습니다. 새로고침한 뒤 다시 눌러 주세요.') })
+  }, [doc, Win, toast])
+  return doc && Win ? <ErrorBoundary key={docKey(doc)} area="문서 편집"><Win doc={doc} /></ErrorBoundary> : null
+}
+const keys = new WeakMap<object, number>()
+let keyN = 0
+const docKey = (d: object) => { if (!keys.has(d)) keys.set(d, ++keyN); return keys.get(d) }
 
 export default function App() {
   const { path, query, navigate } = useRouter()
@@ -298,6 +314,7 @@ export default function App() {
       {path !== '/quick' && <DetailColumnHost />}
       {path !== '/quick' && <WebPanelHost />}
       {pipWin && createPortal(<ErrorBoundary area="빠른 창"><Suspense fallback={null}><Quick onClose={() => pipWin.close()} /></Suspense></ErrorBoundary>, pipWin.document.body)}
+      <OfficeHost />
       <AskHost />
       {path !== '/quick' && <ErrorBoundary area="통합 검색"><CommandPaletteHost /></ErrorBoundary>}
       {path !== '/quick' && <Shortcuts />}
