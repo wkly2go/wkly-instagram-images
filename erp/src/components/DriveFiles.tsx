@@ -41,7 +41,8 @@ import {
   uploadToDrive,
   type GFile,
 } from "../lib/gdrive";
-import { openLink } from "./WebSearch";
+import { officeKind, officeLink, openOffice } from "../lib/office";
+import { openLink, openPopup } from "./WebSearch";
 import { OpenInBoard, DrivePreview, saveBlob, type DriveBlob } from "./DrivePreview";
 import { Button, Empty, Modal, SectionHead } from "./ui";
 import { ask } from "./Ask";
@@ -257,6 +258,11 @@ export function ProjectDriveSection({ project }: { project: Project }) {
         : openLink(f.url)
       : openDoc(f.url);
   const openDocFolder = (url: string) => openDoc(url);
+  // 엑셀 · 워드 · PPT · 한글은 문서 편집 창으로, 그 밖은 여기서 크게 보기
+  const view = (url: string, name: string) => {
+    const doc = officeKind(name) ? officeLink(url, name) : null;
+    if (!doc || !openOffice(doc)) setViewer({ url, name });
+  };
 
   // 끌어다 놓으면 수신방 › 거래처 › 프로젝트 › 분류 로 저장 (대표 지시 2026-11-01)
   const [drag, setDrag] = useState(false);
@@ -500,8 +506,8 @@ export function ProjectDriveSection({ project }: { project: Project }) {
           <DrivePreview url={preview} name="드라이브 미리 보기" className="drive-preview" />
         </div>
       )}
-      <InboxFiles project={project} onView={(url, name) => setViewer({ url, name })} />
-      <FolderFiles project={project} onOpen={openDoc} onView={(url, name) => setViewer({ url, name })} openSignal={folderSignal} />
+      <InboxFiles project={project} onView={view} />
+      <FolderFiles project={project} onOpen={openDoc} onView={view} openSignal={folderSignal} />
       {viewer && <FileViewer url={viewer.url} name={viewer.name} onClose={() => setViewer(null)} />}
       {err && <span className="err">{err}</span>}
       {picking && token && (
@@ -896,7 +902,7 @@ function FileViewer({ url, name, onClose }: { url: string; name: string; onClose
         <div className="fv-bar">
           <FileText size={14} />
           <b className="grow truncate">{name}</b>
-          <button type="button" className="btn btn-outline btn-sm" onClick={() => openLink(url)}>
+          <button type="button" className="btn btn-outline btn-sm" onClick={() => openPopup(url)}>
             <ExternalLink size={12} /> 새 창
           </button>
           {id && <OpenInBoard url={url} name={name} />}

@@ -348,7 +348,8 @@ export function kindOfUrl(url: string): { mime: string; label: string } {
 /** 구글 문서 · 시트 · 슬라이드면 편집 주소, 아니면 그대로 */
 export function editUrl(url: string): string {
   const m = url.match(/^(https:\/\/docs\.google\.com\/(?:document|spreadsheets|presentation)\/d\/[A-Za-z0-9_-]+)/)
-  return m ? `${m[1]}/edit` : url
+  // 드라이브에 올린 엑셀 · 워드 · PPT(rtpof=true)는 표시를 남긴다 — 이것으로 인트라넷 편집 창에서 연다 (lib/office.ts)
+  return m && !/[?&]rtpof=true/.test(url) ? `${m[1]}/edit` : url
 }
 /** 인트라넷 안에서 미리 보기 가능한 주소 (구글이 다른 화면 안에 넣는 것을 허용하는 preview) */
 export function previewUrl(url: string): string | null {

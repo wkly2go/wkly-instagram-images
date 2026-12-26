@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Download, ExternalLink, X } from 'lucide-react'
 import { previewUrl } from '../lib/gdrive'
+import { OFFICE_URL, officeKind, officeLink, openOffice, type OfficeDoc } from '../lib/office'
 import { ImageViewer } from './ImageViewer'
 import { DrivePreview } from './DrivePreview'
 
@@ -24,9 +25,28 @@ function viewKind(name: string, mime?: string | null, url?: string | null): View
   if (m.startsWith('audio/') || ['mp3', 'm4a', 'wav', 'ogg', 'aac'].includes(ext)) return 'audio'
   return 'none'
 }
-export const canView = (name: string, mime?: string | null, url?: string | null) => viewKind(name, mime, url) !== 'none'
+export const canView = (name: string, mime?: string | null, url?: string | null) => viewKind(name, mime, url) !== 'none' || (!!OFFICE_URL && !!officeKind(name, mime) && (!url || !!viewerDoc({ name, mime, url })))
+/** 편집 창에서 열 문서로. 다른 회사 주소의 파일은 브라우저가 받아 올 수 없어 예전 보기로 둔다 */
+const viewerDoc = (p: { name: string; mime?: string | null; url: string }): OfficeDoc | null =>
+  officeLink(p.url, p.name) ?? (officeKind(p.name, p.mime) && (/^(blob|data):/.test(p.url) || new URL(p.url, location.href).origin === location.origin) ? { name: p.name, file: () => fetch(p.url).then(r => { if (!r.ok) throw new Error('파일을 받지 못했습니다.'); return r.blob() }) } : null)
 
-export function FileViewer({ name, mime, url, onClose, onDownload }: { name: string; mime?: string | null; url: string; onClose: () => void; onDownload?: () => void }) {
+/** 엑셀 · 워드 · PPT · 한글은 보기 창 대신 문서 편집 창으로 넘긴다 (편집기 주소가 없으면 예전 보기) */
+export function FileViewer(p: ViewerProps) {
+  const [away, setAway] = useState(false)
+  const once = useRef(false)
+  const doc = OFFICE_URL ? viewerDoc(p) : null
+  useEffect(() => {
+    if (!doc || once.current) return
+    once.current = true
+    if (openOffice(doc)) p.onClose()
+    else setAway(true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  return doc && !away ? null : <PlainViewer {...p} />
+}
+
+interface ViewerProps { name: string; mime?: string | null; url: string; onClose: () => void; onDownload?: () => void }
+function PlainViewer({ name, mime, url, onClose, onDownload }: ViewerProps) {
   const kind = viewKind(name, mime, url)
   const [text, setText] = useState<string | null>(null)
   useEffect(() => {

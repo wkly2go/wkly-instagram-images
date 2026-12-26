@@ -2,6 +2,7 @@
 //  - 자료 · 양식: 팀원 모두 보고 올림 ('관리자만 보기'로 올린 파일은 관리자에게만)
 //  - 사업계획서: 팀별 계획(2026-12-25 · components/BusinessPlans.tsx) — 경영총괄 · 투자유치는 관리자만
 //  - 프로그램 구독: 관리자만 (요금 · 결제일 · 계정 · 비밀번호는 넣지 않음)
+import { OFFICE_URL, officeKind, openOffice } from '../lib/office'
 import { Suspense, lazy, useRef, useState } from 'react'
 import { Download, FolderCheck, FolderUp, Lock, Pencil, Plus, Trash2, Upload } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
@@ -71,6 +72,8 @@ function Docs({ admin }: { admin: boolean }) {
       setTimeout(() => URL.revokeObjectURL(url), 30_000)
     } catch (e) { toast(e instanceof Error ? e.message : '받지 못했습니다.') }
   }
+  /** 엑셀 · 워드 · PPT · 한글은 편집 창에서. 관리자만 보는 파일은 고친 것도 드라이브에 두지 않음 */
+  const openDoc = (d: CompanyDoc) => { if (!officeKind(d.file_name) || !openOffice({ name: d.file_name, file: () => api.companyDocBlob(d), local: d.admin_only })) void download(d) }
   const remove = async (d: CompanyDoc) => {
     if (!window.confirm(`'${d.title}' 을 지울까요? 파일도 함께 지워지고 되돌릴 수 없습니다.`)) return
     try { await api.deleteCompanyDoc(d); toast('지웠습니다.'); bump() } catch (e) { toast(e instanceof Error ? e.message : '지우지 못했습니다.') }
@@ -100,7 +103,7 @@ function Docs({ admin }: { admin: boolean }) {
               <tbody>
                 {rows.map(d => (
                   <tr key={d.id}>
-                    <td className="c-title"><button type="button" className="company-file" title={`${d.file_name} 내려받기`} onClick={() => void download(d)}>{d.title}</button>
+                    <td className="c-title"><button type="button" className="company-file" title={`${d.file_name} ${OFFICE_URL && officeKind(d.file_name) ? '열기' : '내려받기'}`} onClick={() => openDoc(d)}>{d.title}</button>
                       {d.admin_only && <span className="company-lock" title="관리자만 볼 수 있는 파일"><Lock size={11} /> 관리자만</span>}
                       {d.drive_file_id && <span className="company-lock" title="구글 드라이브 '회사 자료실 (인트라넷)' 폴더에도 저장돼 있습니다"><FolderCheck size={11} /> 드라이브</span>}
                       {driveWanted(d) && <button type="button" className="company-lock company-todrive" disabled={!!sending} title="구글 드라이브 '회사 자료실 (인트라넷)' 폴더에도 저장합니다" onClick={() => void toDrive(d)}><FolderUp size={11} /> {sending === d.id ? '저장 중' : '드라이브에 저장'}</button>}

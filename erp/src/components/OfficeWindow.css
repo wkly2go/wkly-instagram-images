@@ -1,0 +1,20 @@
+/* 문서 편집 창: 화면을 거의 다 씀. 스크롤은 편집기 안에서만 */
+.scrim.ofw-scrim { padding: 12px; z-index: 55; }
+.ofw { display: flex; flex-direction: column; width: 100%; height: 100%; min-width: 0; background: var(--v8-card); border: 1px solid var(--fx-stroke-strong); border-radius: 12px; overflow: hidden; outline: 0; }
+.ofw-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--v8-line); }
+.ofw-head > b { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--fs-sub); color: var(--tx-title); }
+.ofw-head .btn, .ofw-head .icon-btn { flex: none; }
+.ofw-state { flex: none; white-space: nowrap; font-size: var(--fs-body); color: var(--tx-sub); }
+.ofw-note { margin: 0; padding: 8px 12px; border-bottom: 1px solid var(--v8-line); font-size: var(--fs-body); }
+.ofw-body { position: relative; flex: 1; min-height: 0; display: flex; }
+.ofw-body > iframe, .ofw-body > .fv-frame { flex: 1; width: 100%; height: 100%; min-width: 0; border: 0; }
+.ofw-body > .ofw-wait { visibility: hidden; }
+.ofw-say { position: absolute; inset: 0; margin: 0; padding: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; font-size: var(--fs-body); }
+.ofw-say p { margin: 0; }
+.ofw-foot { display: flex; justify-content: space-between; gap: 12px; padding: 6px 12px; border-top: 1px solid var(--v8-line); font-size: var(--fs-body); color: var(--tx-sub); }
+.ofw-foot a { flex: none; white-space: nowrap; color: inherit; }
+@media (max-width: 699px) {
+  .scrim.ofw-scrim { padding: 0; }
+  .ofw { border: 0; border-radius: 0; height: 100dvh; padding-top: env(safe-area-inset-top); }
+  .ofw-foot > a { display: none; }
+}

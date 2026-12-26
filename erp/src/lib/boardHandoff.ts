@@ -2,6 +2,10 @@
 // 드라이브 파일 보기 → '화이트보드에서 열기' → 새 보드를 만들고 여기에 파일을 맡김 → 편집기가 뜨면 찾아가 슬라이드로 넣음. 메모리에만 둠(새로고침하면 사라짐).
 const waiting = new Map<string, File[]>()
 export const giveBoardFiles = (boardId: string, files: File[]) => { if (files.length) waiting.set(boardId, files) }
+/** 이 파일이 드라이브의 어느 파일인지 (보드에서 '원본 편집'으로 다시 열 때 씀) */
+const drive = new WeakMap<File, string>()
+export const fromDrive = (f: File, id: string): File => { drive.set(f, id); return f }
+export const driveIdOfFile = (f: File) => drive.get(f) ?? null
 export const takeBoardFiles = (boardId: string): File[] => { const f = waiting.get(boardId) ?? []; waiting.delete(boardId); return f }
 
 const GOOGLE_AS: Record<string, { mime: string; ext: string }> = {

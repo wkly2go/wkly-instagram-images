@@ -304,7 +304,7 @@ export function TextLinks({ text }: { text: string | null | undefined }) {
   return (
     <div className="text-links">
       {urls.map(u => (
-        <a key={u} href={u} target="_blank" rel="noopener noreferrer" data-external="" className="chip text-link" title={u}>
+        <a key={u} href={u} target="_blank" rel="noopener noreferrer" className="chip text-link" title={u}>
           ↗ {label(u)} 열기
         </a>
       ))}

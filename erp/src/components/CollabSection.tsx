@@ -2,6 +2,7 @@
 //  - 방 만들기(발주처방 · 협력사방 따로) · 초대(링크는 한 번만 보임 · 팀원이 카톡 · 메일로 직접 보냄) · 새 링크 · 기기 끊기 · 해제
 //  - 대화 · 자료(드라이브 01.협의자료/03.외부공유/<방>) · 공유 일정(미팅 · 마일스톤)
 //  - 외부인이 쓴 글은 담당 · 참여 팀원에게 알림 (서버 함수가 보냄)
+import { officeKind, openOffice } from '../lib/office'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUp, CalendarDays, Download, ExternalLink, Eye, Folder, Link2, Lock, MessageSquare, MonitorSmartphone, Paperclip, PenLine, Pencil, Plus, Settings2, Trash2, UserPlus, X } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
@@ -415,6 +416,7 @@ function StaffChat({ room, guests }: { room: CollabRoom; guests: CollabGuest[] }
     }
   }
   const open = async (f: CollabFileRef, inline: boolean) => {
+    if (inline && officeKind(f.name, f.mime) && openOffice({ name: f.name, file: async () => { const r = await fetch(await api.collabFileUrl(room.id, f.id, false)); if (!r.ok) throw new Error('파일을 받지 못했습니다.'); return r.blob() } })) return
     const w = inline ? window.open('', '_blank') : null
     if (w) w.opener = null
     try {
@@ -571,6 +573,7 @@ function StaffFiles({ room, guests, onFolder }: { room: CollabRoom; guests: Coll
     }
   }
   const open = async (f: CollabDriveFile, inline: boolean) => {
+    if (inline && officeKind(f.name, f.mime) && openOffice({ name: f.name, file: async () => { const r = await fetch(await api.collabFileUrl(room.id, f.id, false)); if (!r.ok) throw new Error('파일을 받지 못했습니다.'); return r.blob() } })) return
     const w = inline ? window.open('', '_blank') : null
     if (w) w.opener = null
     try {
