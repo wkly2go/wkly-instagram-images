@@ -29,7 +29,7 @@ before(async () => {
   const posts = await read('20261225020000_studio_posts_drops')
   await db.exec(posts.match(/create or replace function private\.post_media[\s\S]*?\$\$;/)[0])
   await db.exec(await read('20261225040000_content_metrics'))
-  await db.exec(await read('20261227010000_metrics_all_posts'))
+  await db.exec(await read('20261227015000_metrics_all_posts'))
   await db.exec(await read('20261225060000_ad_plans'))
   await db.exec(await read('20261225080000_ad_plan_notice_kind'))
   await db.exec(`create table app_settings(key text primary key,value jsonb,updated_at timestamptz);create table content_review_roles(reviewers uuid[]);insert into content_review_roles values('{}');
@@ -79,7 +79,7 @@ test('매일 받기: 한 매체가 실패해도 다른 매체는 저장, 열쇠�
 test('아침에는 다음 쪽까지 받고, 매체에서 지운 글은 내려간 것으로 알림', async () => {
   const old = (h, id) => ({ id, permalink: `https://www.instagram.com/p/${id}/`, caption: id, timestamp: new Date(Date.now() - h * 3600_000).toISOString(), media_product_type: 'FEED', like_count: 1, comments_count: 0, insights: { data: [{ name: 'views', values: [{ value: 5 }] }] } })
   await q("delete from extensions.fake where pattern like '%/me/media%'"); await q("update public.post_metrics set measured_at=measured_at-interval '1 hour'")
-  const src = await read('20261227010000_metrics_all_posts')
+  const src = await read('20261227015000_metrics_all_posts')
   // 시각에 따라 쪽수가 달라 시험에서는 늘 세 쪽으로
   await db.exec(src.match(/create or replace function private\.post_metrics_tick[\s\S]*?\nend \$\$;/)[0].replace(/v_pages int := [^;]+;/, 'v_pages int := 3;'))
   const f = (p, c, o) => q('insert into extensions.fake values($1,200,$2,$3)', [p, JSON.stringify(c), o])

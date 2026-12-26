@@ -1,0 +1,118 @@
+// 회사 자료 보기 · 공유 (2026-12-27 대표 '인트라넷에서 볼수 있도록 만들어 보고 필요하면 공유하고 다운받게 하는 시스템')
+//  - 보기: PDF 는 아래로 내려 보고(PdfPages) 사진은 그대로. 공유: 받는 분이 로그인 없이 여는 링크 — 기한이 있고 언제든 끌 수 있다
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { Download, Link2, X } from 'lucide-react'
+import { useApp, useAsync } from '../lib/app'
+import { copyText } from '../lib/board'
+import { fileSize, type CompanyDoc } from '../lib/companyApi'
+import { DOC_SHARE_DAYS, docShareLive, docSharePath, isPdf, type DocShare } from '../lib/docShare'
+import { Chip, Modal } from './ui'
+import './DocViewer.css'
+
+const PdfPages = lazy(() => import('./PdfPages'))
+const PdfCover = lazy(() => import('./PdfCover'))
+const day = (iso: string) => new Date(iso).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric' })
+
+function useDocUrl(doc: CompanyDoc, on = true) {
+  const { api } = useApp()
+  const [url, setUrl] = useState<string | null>(null)
+  const [bad, setBad] = useState(false)
+  useEffect(() => {
+    if (!on) return
+    let alive = true
+    api.companyDocUrl(doc).then(u => alive && setUrl(u), () => alive && setBad(true))
+    return () => { alive = false }
+  }, [api, doc.id, on]) // eslint-disable-line react-hooks/exhaustive-deps
+  return { url, bad }
+}
+
+export function DocViewer({ doc, onClose, onShare, onDownload }: { doc: CompanyDoc; onClose: () => void; onShare?: () => void; onDownload: () => void }) {
+  const { url, bad } = useDocUrl(doc)
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('.scrim')) onClose() }
+    const was = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    window.addEventListener('keydown', key)
+    return () => { document.body.style.overflow = was; window.removeEventListener('keydown', key) }
+  }, [onClose])
+  return createPortal(
+    <div className="docv" role="dialog" aria-modal="true" aria-label={`${doc.title} 보기`}>
+      <header className="docv-bar">
+        <b>{doc.title}</b>
+        {onShare && <button type="button" className="btn btn-sm" onClick={onShare}><Link2 size={14} /> 공유</button>}
+        <button type="button" className="btn btn-sm" onClick={onDownload}><Download size={14} /> 내려받기</button>
+        <button type="button" className="icon-btn" aria-label="닫기" title="닫기 (Esc)" onClick={onClose}><X size={18} /></button>
+      </header>
+      {bad ? <div className="pdfp-msg"><b>자료를 열지 못했습니다.</b><span>잠시 뒤 다시 열어 주세요.</span></div>
+        : !url ? <div className="pdfp-msg" role="status">자료를 불러오고 있습니다.</div>
+        : isPdf(doc.file_name, doc.mime) ? <Suspense fallback={<div className="pdfp-msg" role="status">자료를 불러오고 있습니다.</div>}><PdfPages url={url} size={doc.file_size} onDownload={onDownload} /></Suspense>
+        : <div className="docv-img"><img src={url} alt={doc.title} /></div>}
+    </div>, document.body)
+}
+
+/** 포트폴리오 카드: 첫 장 그림 · 보기 · 공유 · 내려받기. 화면에 들어올 때만 첫 장을 받는다 */
+export function DocCard({ doc, onView, onShare, onDownload }: { doc: CompanyDoc; onView: () => void; onShare?: () => void; onDownload: () => void }) {
+  const box = useRef<HTMLButtonElement>(null)
+  const [seen, setSeen] = useState(false)
+  useEffect(() => {
+    const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { setSeen(true); io.disconnect() } })
+    if (box.current) io.observe(box.current)
+    return () => io.disconnect()
+  }, [])
+  const { url } = useDocUrl(doc, seen)
+  return (
+    <article className="doc-card">
+      <button type="button" className="doc-card-cover" ref={box} aria-label={`${doc.title} 보기`} onClick={onView}>
+        {url && <Suspense fallback={null}><PdfCover url={url} size={doc.file_size} /></Suspense>}
+      </button>
+      <div className="doc-card-body">
+        <b>{doc.title}</b>
+        <span>PDF · {fileSize(doc.file_size)}</span>
+        <div className="doc-card-acts">
+          <button type="button" className="btn btn-blue btn-sm" onClick={onView}>보기</button>
+          {onShare && <button type="button" className="btn btn-sm" onClick={onShare}><Link2 size={14} /> 공유</button>}
+          <button type="button" className="btn btn-sm" onClick={onDownload}><Download size={14} /> 내려받기</button>
+        </div>
+      </div>
+    </article>
+  )
+}
+
+export function DocShareModal({ doc, over, onClose }: { doc: CompanyDoc; over: boolean; onClose: () => void }) {
+  const { api, me, toast, profileName } = useApp()
+  const [tick, setTick] = useState(0)
+  const list = useAsync<DocShare[]>(() => api.listDocShares(doc.id), [api, doc.id, tick], [])
+  const [days, setDays] = useState<number>(30)
+  const [made, setMade] = useState<{ id: string; link: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const live = list.data.filter(s => docShareLive(s))
+  const copy = async (link: string) => toast((await copyText(link)) ? '링크를 복사했습니다.' : '복사하지 못했습니다. 주소를 길게 눌러 복사해 주세요.')
+  const make = async () => {
+    setBusy(true)
+    try {
+      const r = await api.createDocShare(doc.id, days)
+      const link = `${window.location.origin}${docSharePath(r.token)}`
+      setMade({ id: r.share.id, link }); setTick(t => t + 1)
+      await copy(link)
+    } catch (e) { toast(e instanceof Error ? e.message : '링크를 만들지 못했습니다.') } finally { setBusy(false) }
+  }
+  const off = async (s: DocShare) => {
+    try { await api.revokeDocShare(s.id); if (made?.id === s.id) setMade(null); setTick(t => t + 1); toast('링크를 껐습니다. 이제 열리지 않습니다.') }
+    catch (e) { toast(e instanceof Error ? e.message : '링크를 끄지 못했습니다.') }
+  }
+  return createPortal(
+    <div className="docv-over"><Modal title="공유 링크" over={over} onClose={onClose}
+      actions={<button type="button" className="btn btn-blue" disabled={busy} onClick={() => void make()}>{busy ? '만드는 중' : '링크 만들기'}</button>}>
+      <div className="doc-share">
+        <p><b>{doc.title}</b><br />링크를 받은 분은 로그인 없이 이 자료를 보고 내려받을 수 있습니다.</p>
+        <div className="doc-share-days"><span>열어 둘 기간</span>{DOC_SHARE_DAYS.map(d => <Chip key={d} active={days === d} onClick={() => setDays(d)}>{d}일</Chip>)}</div>
+        {made && <div className="doc-share-new"><input className="input" readOnly aria-label="공유 주소" value={made.link} onFocus={e => e.target.select()} /><button type="button" className="btn" onClick={() => void copy(made.link)}>링크 복사</button>
+          <small>주소는 지금만 보입니다. 잃어버리면 새로 만들어 주세요.</small></div>}
+        {list.error ? <p>링크 목록을 불러오지 못했습니다.</p> : live.length > 0 && <ul className="doc-share-list" aria-label="열려 있는 링크">
+          {live.map(s => <li key={s.id}><span><b>{day(s.expires_at)}까지</b><small>{s.created_by ? `${profileName(s.created_by)} · ` : ''}{day(s.created_at)} 만듦 · {s.views ? `${s.views}번 열림` : '아직 열지 않음'}</small></span>
+            {(me.role === 'admin' || s.created_by === me.id) && <button type="button" className="btn btn-sm" onClick={() => void off(s)}>링크 끄기</button>}</li>)}
+        </ul>}
+      </div>
+    </Modal></div>, document.body)
+}

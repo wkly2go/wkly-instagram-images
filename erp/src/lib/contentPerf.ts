@@ -3,7 +3,7 @@
 import { linksOf, mediaOf, type PostMedia, type Review } from './contentReview.ts'
 
 export interface PerfDay { d: string; at: string; views: number | null; ad_views: number | null; reach: number | null; likes: number | null; comments: number | null; saves: number | null; shares: number | null; watch: number | null }
-export interface PostPerf { ref: string; media: PostMedia; url: string; title: string; published_at: string | null; days: PerfDay[]; /** 매체에서 내려간 게시물 (DB 20261227010000) */ gone?: boolean }
+export interface PostPerf { ref: string; media: PostMedia; url: string; title: string; published_at: string | null; days: PerfDay[]; /** 매체에서 내려간 게시물 (DB 20261227015000) */ gone?: boolean }
 /** 계정 숫자를 받는 매체 — 핀터레스트는 게시물 표가 아니라 계정 숫자만 받는다 */
 export type ChannelMedia = PostMedia | 'pinterest'
 export interface ChannelMetric { day: string; media: ChannelMedia; metric: string; value: number }

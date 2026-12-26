@@ -60,7 +60,8 @@ export function createSupabaseAutoWeekApi(sb: SupabaseClient): AutoWeekApi {
     },
     async approveAuto(id, review, x) { fail((await sb.rpc('auto_slot_approve', { p_id: id, p_review: review, p_caption: x.caption, p_title: x.title, p_services: x.services })).error) },
     async setAuto(id, to) { fail((await sb.rpc('auto_slot_set', { p_id: id, p_to: to })).error) },
-    async readyAuto(id) { const r = await sb.rpc('auto_slot_ready', { p_id: id }); fail(r.error); return r.data as boolean },
+    // DB 에 아직 없으면(PGRST202) 오류 대신 false: 넣은 사진은 이미 저장됐고, 서버가 다시 볼 때 확인 대기가 됨
+    async readyAuto(id) { const r = await sb.rpc('auto_slot_ready', { p_id: id }); if (r.error?.code === 'PGRST202') return false; fail(r.error); return r.data as boolean },
     async saveMeal(id, meal) { fail((await sb.rpc('auto_meal_save', { p_id: id, p_name: meal.name, p_dish: meal.dish, p_taste: meal.taste, p_ad: meal.ad })).error) },
   }
 }

@@ -225,7 +225,7 @@ function PhotoFill({ s, onDone }: { s: AutoSlot; onDone: () => void }) {
       for (let i = 0; i < n; i++) { setStep(`올리는 중 ${i + 1} / ${n}`); doc.photos[free[i]] = await addPicture(api, x.id, files[i]); delete doc.adjust[free[i]] }
       if (n) await api.saveStudio({ id: x.id, series: x.series, week: x.week, revision: x.revision, doc, title: x.title })
       const left = free.length - n
-      if (!left && !missing(x.series, doc).length && await api.readyAuto(s.id)) toast('다 채웠습니다. 이제 확인하고 배포할 수 있습니다.')
+      if (!left && !missing(x.series, doc).length) toast(await api.readyAuto(s.id) ? '다 채웠습니다. 이제 확인하고 배포할 수 있습니다.' : '다 채웠습니다. 자동 만들기가 다시 살펴본 뒤 확인할 수 있습니다.')
       else toast(left ? `${n}장을 넣었습니다. ${left}장이 더 필요합니다.` : '사진을 넣었습니다. 남은 글은 고치기에서 채워 주세요.')
       onDone()
     } catch (e) { toast(friendlyError(e)) } finally { setStep('') }
