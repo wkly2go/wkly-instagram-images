@@ -11,4 +11,10 @@
 .seo-detail dl { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 6px 12px; margin: 0; font-size: var(--fs-sm); }
 .seo-detail dt { color: var(--blue); font-weight: 600; }
 .seo-detail dd { margin: 0; white-space: pre-wrap; overflow-wrap: break-word; color: var(--ink, inherit); }
+/* 비고는 표에서 한 줄 요약만, 게시물 목록은 펼친 곳에서 이름으로 (2026-12-26 대표 '이렇게 만들지마 수정해') */
+.seo-more { margin-left: 6px; font-style: normal; white-space: nowrap; text-decoration: underline; text-underline-offset: 3px; color: var(--tx-sub); }
+.seo-fix { display: grid; gap: 10px; white-space: normal; }
+.seo-fix b { font-weight: 600; }
+.seo-fix ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 4px 16px; margin: 4px 0 0; padding: 0; list-style: none; }
+.seo-fix a { text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 800px) { .seo-detail dl { grid-template-columns: 1fr; gap: 2px; } .seo-detail dd { margin-bottom: 6px; } }
