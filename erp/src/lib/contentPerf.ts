@@ -3,7 +3,7 @@
 import { linksOf, mediaOf, type PostMedia, type Review } from './contentReview.ts'
 
 export interface PerfDay { d: string; at: string; views: number | null; ad_views: number | null; reach: number | null; likes: number | null; comments: number | null; saves: number | null; shares: number | null; watch: number | null }
-export interface PostPerf { ref: string; media: PostMedia; url: string; title: string; published_at: string | null; days: PerfDay[] }
+export interface PostPerf { ref: string; media: PostMedia; url: string; title: string; published_at: string | null; days: PerfDay[]; /** 매체에서 내려간 게시물 (DB 20261227010000) */ gone?: boolean }
 /** 계정 숫자를 받는 매체 — 핀터레스트는 게시물 표가 아니라 계정 숫자만 받는다 */
 export type ChannelMedia = PostMedia | 'pinterest'
 export interface ChannelMetric { day: string; media: ChannelMedia; metric: string; value: number }
@@ -37,7 +37,8 @@ export function boardRows(reviews: Review[], perf: PostPerf[]): BoardRow[] {
       return [{ ref, media: l.media, url: l.url, label: l.label, perf: byRef.get(ref) ?? null }]
     }),
   }))
-  for (const p of perf) if (!used.has(p.ref)) rows.push({ key: p.ref, title: p.title || '제목 없는 게시물', kind: '', at: p.published_at, review: null, posts: [{ ref: p.ref, media: p.media, url: p.url, label: '', perf: p }] })
+  // 배포 기록에도 없고 매체에서도 내려간 것은 보일 까닭이 없음
+  for (const p of perf) if (!used.has(p.ref) && !p.gone) rows.push({ key: p.ref, title: p.title || '제목 없는 게시물', kind: '', at: p.published_at, review: null, posts: [{ ref: p.ref, media: p.media, url: p.url, label: '', perf: p }] })
   return rows.sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''))
 }
 
@@ -89,7 +90,8 @@ export function latest(p: PostPerf | null, key: PerfKey): { value: number; day: 
 }
 /** 한 줄의 한 매체 조회. 같은 매체에 글이 여럿이면(팝업 아이템 12건) 그 글들만 더함 */
 export function mediaViews(row: Pick<BoardRow, 'posts'>, media: PostMedia): { count: number; views: number | null; up: number | null; measured: number } {
-  const posts = row.posts.filter(p => p.media === media)
+  // 내려간 게시물의 마지막 숫자를 합에 넣지 않음
+  const posts = row.posts.filter(p => p.media === media && !p.perf?.gone)
   const got = posts.flatMap(p => latest(p.perf, 'views') ?? [])
   const grew = got.filter(g => g.before)
   return { count: posts.length, measured: got.length, views: got.length ? got.reduce((s, g) => s + g.value, 0) : null, up: grew.length ? grew.reduce((s, g) => s + g.value - g.before!.value, 0) : null }
@@ -97,6 +99,11 @@ export function mediaViews(row: Pick<BoardRow, 'posts'>, media: PostMedia): { co
 
 /** 조회가 비었을 때의 말: 세 시간마다 받으므로 올린 지 네 시간이 안 된 글은 아직 차례가 안 온 것. 0 은 숫자로 보임 */
 export const noViews = (at: string | null, now = Date.now()) => (at && now - Date.parse(at) < 4 * 3600_000 ? '집계 전' : '확인 안 됨')
+
+/** 매체에서 스스로 받은 마지막 시각 (세 시간마다). 틱톡은 하루 한 번 사람이 넣어 빼고 봄 */
+export function measuredAt(perf: PostPerf[]): string | null {
+  return perf.filter(p => p.media !== 'tiktok').flatMap(p => p.days.slice(-1).map(d => d.at)).sort((a, b) => Date.parse(a) - Date.parse(b)).pop() ?? null
+}
 
 /** 올린 뒤 지난 시간 — 하루 된 것과 한 시간 된 것을 같이 견주지 않게 */
 export function sinceLabel(at: string | null, now = Date.now()): string {

@@ -29,6 +29,7 @@ before(async () => {
   const posts = await read('20261225020000_studio_posts_drops')
   await db.exec(posts.match(/create or replace function private\.post_media[\s\S]*?\$\$;/)[0])
   await db.exec(await read('20261225040000_content_metrics'))
+  await db.exec(await read('20261227010000_metrics_all_posts'))
   await db.exec(await read('20261225060000_ad_plans'))
   await db.exec(await read('20261225080000_ad_plan_notice_kind'))
   await db.exec(`create table app_settings(key text primary key,value jsonb,updated_at timestamptz);create table content_review_roles(reviewers uuid[]);insert into content_review_roles values('{}');
@@ -73,6 +74,21 @@ test('매일 받기: 한 매체가 실패해도 다른 매체는 저장, 열쇠�
   assert.equal(d.title, '첫 줄'); assert.equal(d.days[0].views, 77); assert.equal(d.days[0].watch, 3.25); assert.equal(d.days[0].reach, null)
   assert.equal(Number((await q("select value from channel_metrics where media='instagram'"))[0].value), 11894)
   assert.doesNotMatch(JSON.stringify([out, await q('select * from post_metrics')]), /SECRET/)
+})
+
+test('아침에는 다음 쪽까지 받고, 매체에서 지운 글은 내려간 것으로 알림', async () => {
+  const old = (h, id) => ({ id, permalink: `https://www.instagram.com/p/${id}/`, caption: id, timestamp: new Date(Date.now() - h * 3600_000).toISOString(), media_product_type: 'FEED', like_count: 1, comments_count: 0, insights: { data: [{ name: 'views', values: [{ value: 5 }] }] } })
+  await q("delete from extensions.fake where pattern like '%/me/media%'"); await q("update public.post_metrics set measured_at=measured_at-interval '1 hour'")
+  const src = await read('20261227010000_metrics_all_posts')
+  // 시각에 따라 쪽수가 달라 시험에서는 늘 세 쪽으로
+  await db.exec(src.match(/create or replace function private\.post_metrics_tick[\s\S]*?\nend \$\$;/)[0].replace(/v_pages int := [^;]+;/, 'v_pages int := 3;'))
+  const f = (p, c, o) => q('insert into extensions.fake values($1,200,$2,$3)', [p, JSON.stringify(c), o])
+  await f('%/me/media%after=2%', { data: [old(900, 'OLD1')] }, 0)
+  await f('%/me/media%', { data: [old(1, 'NEW1'), old(700, 'NEW2')], paging: { next: 'https://graph.instagram.com/v21.0/1/media?after=2' } }, 1)
+  await q("update extensions.fake set pattern='%/media%after=2%' where pattern like '%after=2%'")
+  assert.match((await q('select private.post_metrics_tick() t'))[0].t, /instagram 3/)
+  const got = Object.fromEntries((await board()).map(p => [p.ref, p.gone]))
+  assert.equal(got['instagram:OLD1'], false); assert.equal(got['instagram:NEW1'], false); assert.equal(got['instagram:R9'], true)
 })
 
 const plan = (over = {}) => ({ title: '한 달 시험', total: 2000000, start_on: new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10), end_on: new Date(Date.now() + 9 * 3600_000 + 29 * 86400_000).toISOString().slice(0, 10), media: [{ name: '메타', amount: 2000000 }], ...over })
