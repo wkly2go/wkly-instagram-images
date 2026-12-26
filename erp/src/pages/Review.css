@@ -20,11 +20,15 @@
 .rv :is(#_, .view-tabs) > .view-tab:hover { color: var(--tx-title); border-bottom-color: var(--fx-stroke-strong) !important; }
 .rv :is(#_, .view-tabs) > .view-tab.on { color: var(--tx-title); border-bottom-color: var(--ink-strong) !important; font-weight: 700; }
 .rv :is(#_, .view-tabs) > .view-tab:focus-visible { outline: 2px solid var(--ink-strong); outline-offset: 2px; }
-.rv :is(#_, .rv-top) > .view-tabs { gap: 6px; border-bottom: 0; }
-.rv :is(#_, .rv-top) > .view-tabs > .view-tab { min-height: 36px; margin: 0; padding: 0 14px; border: 1px solid var(--fx-stroke-strong) !important; border-radius: 6px !important; background: var(--nm-face) !important; color: var(--tx-title); font-weight: 600; }
+.rv :is(#_, .rv-top) > .view-tabs { gap: 5px; border-bottom: 0; }
+.rv :is(#_, .rv-top) > .view-tabs > .view-tab { min-height: 28px; margin: 0; padding: 0 10px; gap: 5px; font-size: var(--fs-body); border: 1px solid var(--fx-stroke-strong) !important; border-radius: 6px !important; background: var(--nm-face) !important; color: var(--tx-title); font-weight: 600; }
 .rv :is(#_, .rv-top) > .view-tabs > .view-tab.on { border-color: var(--ink-strong) !important; background: var(--ink-strong) !important; color: var(--nm-face); }
 .rv :is(#_, .rv-top) > .view-tabs > .view-tab.on > .view-tab-n { background: var(--nm-face) !important; color: var(--tx-title) !important; }
 .rv :is(#_, .view-tabs) .view-tab-n { box-shadow: none !important; font-size: var(--fs-body); font-weight: 700; line-height: 20px; }
+.rv :is(#_, .rv-top) > .view-tabs .view-tab-n { min-width: 16px; height: 16px; padding: 0 4px; font-size: 11px; line-height: 16px; }
+/* 손가락으로 누르는 화면: 보이는 크기는 작게, 눌리는 자리는 44px */
+@media (pointer: coarse) { .rv :is(#_, .rv-top) > .view-tabs { row-gap: 12px; } .rv :is(#_, .rv-top) > .view-tabs > .view-tab { position: relative; min-height: 32px; } .rv :is(#_, .rv-top) > .view-tabs > .view-tab::after { content: ''; position: absolute; inset: -6px 0; } }
+@media (max-width: 640px) { .rv :is(#_, .rv-top) > .view-tabs { gap: 12px 4px; } .rv :is(#_, .rv-top) > .view-tabs > .view-tab { padding: 0 7px; } }
 /* 화면 안에서 거르거나 고르는 것: 하위 탭 바로 아래가 아닌 탭 · 칩 · 기간 고르기 · 만들 목록 종류 */
 .rv :is(#_, :not(.rv, .st, .ads-workspace, .rv-top)) > .view-tabs { align-self: flex-start; gap: 6px; border-bottom: 0; }
 .rv :is(#_, :not(.rv, .st, .ads-workspace, .rv-top)) > .view-tabs > .view-tab { min-height: 32px; margin: 0; padding: 0 10px; border: 1px solid var(--fx-stroke) !important; border-radius: 3px !important; background: var(--nm-face) !important; font-size: var(--fs-body); }
