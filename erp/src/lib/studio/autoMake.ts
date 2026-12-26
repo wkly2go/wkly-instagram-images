@@ -181,11 +181,22 @@ export function howtoIssues(w: HowtoWords | null | undefined, n = HOWTO_N): stri
   if (money.test(JSON.stringify(w))) out.push('금액을 적지 않습니다')
   return out
 }
+/** 번호가 제목 글자와 아래 상자를 가리지 않는 높이 (표지 · 코너). 겹친 번호는 옆으로 떼어 놓음 */
+export function clearSpots(spots: number[][], cover: boolean): [number, number][] {
+  const [top, low] = cover ? [.43, .72] : [.38, .67], out: [number, number][] = []
+  for (const [px, py] of spots) {
+    const y = Math.min(low, Math.max(top, py)), step = px > .7 ? -.09 : .09
+    let x = px
+    for (let i = 0; i < 8 && out.some(([a, b]) => Math.abs(a - x) < .089 && Math.abs(b - y) < .07); i++) x += step
+    out.push([Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000])
+  }
+  return out
+}
 export function makeHowto(form: string, day: string, items: Item[], w: HowtoWords | null): Made {
   const h = HOWTO[form], doc = classicDoc('howto', day, ['cover', ...reps('corner', Math.max(HOWTO_N, items.length)), 'end']), pics: Record<string, Pic> = {}, wait: string[] = []
   if (items.length < HOWTO_N) wait.push(`사진이 있는 ${h.ko} ${items.length}곳 (${HOWTO_N}곳부터 만듦)`)
   if (w && items.length >= HOWTO_N) {
-    const pin = (slot: string, spots: number[][]) => spots.forEach((p, i) => { doc.adjust[`pin:${slot}:${i + 1}`] = [1, p[0], p[1]] })
+    const pin = (slot: string, spots: number[][]) => clearSpots(spots, slot === doc.pages[0][1]).forEach((p, i) => { doc.adjust[`pin:${slot}:${i + 1}`] = [1, p[0], p[1]] })
     set(doc, 0, `${items.length}가지`, w.foot, h.cover, w.cover.labels.join('\n'))
     pics[doc.pages[0][1]] = { url: items[0].images[1] ?? items[0].images[0], name: `cover-${items[0].idx}.jpg` }; pin(doc.pages[0][1], w.cover.spots)
     items.forEach((x, i) => { const c = w.corners[i], s = doc.pages[i + 1][1]; set(doc, i + 1, c.title, c.lines.join('\n'), `${popupName(x.title)} · 사진 더위클리`); pics[s] = { url: x.images[0], name: `item-${x.idx}.jpg` }; pin(s, c.spots) })

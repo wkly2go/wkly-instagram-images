@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { GROUPS, isReelLine, lineName, WEEK, weekSpots } from '../src/lib/studio/weekPlan.ts'
-import { crowdRow, fit, folderName, HOWTO, howtoIssues, makeRoute, makeHowto, makeInterview, makeTour, makeVenue, pickFolder, pickItems, pinAt, popupName, spaceFacts, spread, trim, weekName, type HowtoWords, type Item, type Popup, type Talk } from '../src/lib/studio/autoMake.ts'
+import { clearSpots, crowdRow, fit, folderName, HOWTO, howtoIssues, makeRoute, makeHowto, makeInterview, makeTour, makeVenue, pickFolder, pickItems, pinAt, popupName, spaceFacts, spread, trim, weekName, type HowtoWords, type Item, type Popup, type Talk } from '../src/lib/studio/autoMake.ts'
 import { missing } from '../src/lib/studio/model.ts'
 
 const DAY = '2027-01-04'
@@ -99,6 +99,9 @@ test('HOW TO: 규칙에 걸리는 글은 쓰지 않음', () => {
   const m = makeHowto('PLAY', DAY, pickItems('PLAY', items, []), w)
   for (const s of Object.keys(m.pics)) m.doc.photos[s] = 'x'
   assert.deepEqual([m.wait, missing('howto', m.doc)], [[], []])
+  // 번호는 제목 글자와 아래 상자를 가리지 않고 서로 겹치지 않음
+  assert.deepEqual(clearSpots([[.5, .32], [.52, .34], [.5, .7]], false), [[.5, .38], [.61, .38], [.5, .67]])
+  assert.deepEqual(clearSpots([[.2, .3], [.5, .5], [.9, .75]], true), [[.2, .43], [.5, .5], [.9, .72]])
   assert.deepEqual(Object.keys(HOWTO).sort(), [...new Set(WEEK.filter(p => p.line === 'howto').map(p => p.form))].sort())
 })
 test('릴스: 안 쓴 새 촬영 폴더만', () => {
