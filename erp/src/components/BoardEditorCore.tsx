@@ -8,7 +8,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNod
 import { CaptureUpdateAction, Excalidraw, MainMenu, exportToBlob, exportToSvg, restoreElements } from '@excalidraw/excalidraw'
 import '@excalidraw/excalidraw/index.css'
 import { convertToExcalidrawElements } from '@excalidraw/excalidraw'
-import { ArrowLeft, Palette as PaletteIcon, LibraryBig, Frame, History, MessageCircle, LayoutPanelTop, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Download, FileDown, FileUp, Figma, FolderUp, Link2, Map as MapIcon, Mic, SquarePlus, Wrench, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, Plus, Presentation, Upload, Users, X, NotebookPen } from 'lucide-react'
+import { ArrowLeft, FilePen, Palette as PaletteIcon, LibraryBig, Frame, History, MessageCircle, LayoutPanelTop, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Download, FileDown, FileUp, Figma, FolderUp, Link2, Map as MapIcon, Mic, SquarePlus, Wrench, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, Plus, Presentation, Upload, Users, X, NotebookPen } from 'lucide-react'
 import { Link } from '../lib/router'
 import { atScale, readScene, boardFilePath, boardLink, boardTitle, driveFileName, copyText, mergeElements, pool, saveDelay, sceneForSave, sceneSignature, usedFiles, EMBED_OK, type BoardElement, type BoardFileRef, type BoardScene } from '../lib/board'
 import type { BoardApi, BoardLive, BoardPeer, ProjectBoard } from '../lib/boardApi'
@@ -26,7 +26,8 @@ import { lookKey, lookOf, styleAt, syncStyle, type BoardStyle } from '../lib/boa
 import { type PEl, boxOf, editable, fontSizeOf } from '../lib/boardProps'
 import { FRAME_FILLS, FRAME_SIZES, FRAME_STROKES, bgFields, frameColors, frameOfSelection, isFrame, isSection, keepFrameBoxes, resizeFrames, sizeKey, tidyPages, nextSectionFill, nextSectionName, sectionBox, setFrameColors, syncFrameBgs, whiteSlides, wrapInFrame, type FEl } from '../lib/boardFrames'
 import { fitView, nextPagePlace, openTarget, pageLabel, pageList, PAGE_GAP, PAGE_ROW, PAGE_SIZES, type PageBox, type PageKind } from '../lib/boardPages'
-import { takeBoardFiles } from '../lib/boardHandoff'
+import { driveIdOfFile, giveBoardFiles, takeBoardFiles } from '../lib/boardHandoff'
+import { officeKind } from '../lib/office'
 import { docxParts, hwpxPreview, hwpxSection, pageTexts, sheetsOf } from '../lib/slideExport'
 import { BOARD_FONT, installBoardFonts, svgFontsForFigma } from '../lib/boardFonts'
 import { arrangeSlides, cloneSlide, documentToSlides, imageSlide, moveAfter, placeSlides, removeSlide, shiftOrder, slidesToContent, type SEl, type SlideSpec } from '../lib/slideMaker'
@@ -78,6 +79,7 @@ const CANVAS_BG = '#f1f1ef'
 type BoardSource = Pick<BoardApi, 'getBoard' | 'boardVersion' | 'boardPulse' | 'putBoardPreview' | 'saveBoard' | 'uploadBoardFile' | 'downloadBoardFile' | 'watchBoard' | 'watchCursors' | 'renameBoard' | 'boardFigmaLinks' | 'setBoardFigmaLinks'>
 /** 피그마 페이지 연결에 쓰는 읽기 (팀원 화면만 · 피그마는 읽기만) */
 export interface FigmaSyncSource { outline(url: string): Promise<LinkOutline>; content(url: string, nodeIds: string[], have?: string[]): Promise<FigmaContent>; probe(keys: string[]): Promise<Record<string, string | null>> }
+interface DocSrc { id: string; name: string }
 interface BoardEditorCoreProps {
   id: string
   embedded?: boolean
@@ -102,6 +104,8 @@ interface BoardEditorCoreProps {
   figmaSync?: FigmaSyncSource
   /** 드라이브에 저장 (팀원 화면만 넘김): 만든 PDF 를 그 프로젝트 드라이브에 올림 */
   saveToDrive?: (file: File, projectId: string) => Promise<void>
+  /** 보드에 넣은 엑셀 · 워드 · PPT · 한글의 원본 (팀원 화면만 · 2026-12-26): 드라이브에 두고 편집 창으로 엶 */
+  docs?: { keep(file: File, projectId: string | null): Promise<string | null>; open(src: DocSrc, done: (file: File) => void): boolean }
   /** 회의 녹음 → 드라이브 03.회의록 · 결재 회의록 (팀원 화면만 넘김 · 2026-12-21) */
   meeting?: MeetingSource
   /** 디자인 칸의 회사 사진 · 회사 템플릿 (팀원 화면만 · 2026-12-26) */
@@ -116,7 +120,7 @@ const PHONE_MQ = '(max-width: 640px)'
 const frameEls = (skeleton: readonly unknown[], opts?: { regenerateIds: boolean }) =>
   keepFrameBoxes(convertToExcalidrawElements(skeleton as never, opts as never), skeleton) as ReturnType<typeof convertToExcalidrawElements>
 
-export default function BoardEditorCore({ id, embedded = false, onClose, api, me, toast, guest = false, readOnly = false, figma, figmaSync, saveToDrive, meeting, notes, design, talk, history, linkNote }: BoardEditorCoreProps) {
+export default function BoardEditorCore({ docs, id, embedded = false, onClose, api, me, toast, guest = false, readOnly = false, figma, figmaSync, saveToDrive, meeting, notes, design, talk, history, linkNote }: BoardEditorCoreProps) {
   const wrap = useRef<HTMLDivElement>(null)
   // 태블릿 세로(터치 · 폭 1024px 이하)는 넓게 펼친 채로 시작 — 왼쪽 메뉴 · 슬라이드 목록을 빼면 그리기 판이 360px 남짓이었음 (단추로 되돌림)
   const [full, setFull] = useState(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 1024px) and (pointer: coarse)').matches)
@@ -934,6 +938,33 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
     if (presentList.current.length) setPresent(Math.min(from, presentList.current.length - 1))
   }
 
+  /** 슬라이드에 원본 문서를 이어 둠: 드라이브에 없던 파일은 먼저 드라이브에 새 파일로 두고 그 id 를 적는다 */
+  const tieSource = async (file: File, frames: string[]) => {
+    if (!docs || !frames.length) return
+    const had = driveIdOfFile(file)
+    if (!had) setBusy('원본을 드라이브에 두는 중')
+    await (had ? Promise.resolve(had) : docs.keep(file, board?.project_id ?? null)).then(src => {
+      const x = ex.current
+      if (!x || !src) return
+      const on = new Set(frames), now = Date.now()
+      x.updateScene({ elements: x.getSceneElementsIncludingDeleted().map(e => on.has(e.id) ? { ...e, customData: { ...e.customData, src: { id: src, name: file.name } }, version: e.version + 1, versionNonce: Math.floor(Math.random() * 2_000_000_000) + 1, updated: now } : e) as never, captureUpdate: UNDO.skip })
+      setPaintTick(t => t + 1)
+    }).catch(e => toast(`${file.name} 원본을 드라이브에 두지 못했습니다. ${e instanceof Error ? e.message : ''}`))
+  }
+  // 고른 것 · 보고 있는 장의 원본 → 없으면 이 보드에 마지막으로 넣은 원본
+  const pageSrc = (() => {
+    if (!docs || !initial) return null
+    const els = (ex.current?.getSceneElements() ?? []) as unknown as { id: string; frameId?: string | null; customData?: { src?: DocSrc } }[]
+    const picked = els.find(e => e.id === sel.ids[0])
+    const at = selFrame || picked?.frameId || pageAt
+    return at ? els.find(e => e.id === at)?.customData?.src ?? null : els.filter(e => e.customData?.src?.id).at(-1)?.customData?.src ?? null
+  })()
+  const here = useRef(true)
+  useEffect(() => { here.current = true; return () => { here.current = false } }, [])
+  const openSource = (src: DocSrc) => {
+    if (docs && !docs.open(src, file => { if (here.current) void importRef.current([file]); else giveBoardFiles(id, [file]) })) toast('문서 편집기를 아직 쓸 수 없습니다.')
+  }
+
   /** 어떤 파일이든 슬라이드로: PDF · PPT 는 기존 길 · 사진은 한 장씩 · 문서 · 표 · 글은 글 장으로 · 그 밖은 파일 정보 한 장 */
   const importFiles = async (list: File[]) => {
     const x = ex.current
@@ -962,7 +993,12 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
         settleNew(before, ids, null)
         made += ids.length
       }
+      const ids = () => pageList(x.getSceneElements() as never as PageBox[]).map(p => p.id)
+      let source: { file: File; before: string[] } | null = null
+      const tie = async () => { if (source) { const had = new Set(source.before); await tieSource(source.file, ids().filter(i => !had.has(i))) } source = null }
       for (const f of files) {
+        await tie()
+        if (docs && officeKind(f.name, f.type)) { await flushImages(); source = { file: f, before: ids() } }
         const kind = slideFileKind(f.name, f.type)
         if (kind === 'image') { images.push(f); continue }
         await flushImages()
@@ -977,6 +1013,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
         const ext = /\.([a-z0-9]+)$/i.exec(f.name)?.[1]?.toUpperCase() ?? '파일'
         made += await insertSlides([{ layout: 'title', fields: { title: f.name, subtitle: `${ext} · ${sizeLabel(f.size)} — 이 형식은 내용을 슬라이드로 보여 줄 수 없습니다` } }], 'slide', 'end', true)
       }
+      await tie()
       await flushImages()
       toast(`파일 ${files.length}개로 슬라이드 ${made}장을 만들었습니다.${list.length > 20 ? ' (한 번에 20개까지)' : ''}${notes.length ? ` 내용을 못 읽은 것: ${notes.slice(0, 3).join(', ')}` : ''}`)
     } catch (e) { toast(e instanceof Error ? e.message : '파일을 슬라이드로 만들지 못했습니다.') } finally { setBusy(''); if (anyIn.current) anyIn.current.value = '' }
@@ -1452,6 +1489,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
           <button type="button" className={`icon-btn board-ib board-recbtn${meetOpen ? ' on' : ''}${recLive ? ' live' : ''}`} onClick={() => { setMeetMounted(true); setMeetOpen(v => !v) }} disabled={!board} aria-expanded={meetOpen} title="회의 녹음 — 녹음 · 받아쓰기 → 드라이브 03.회의록 저장 · 회의록 슬라이드 · 결재 회의록" aria-label="회의 녹음"><Mic size={14} />{recLive && <i className="board-rec-dot" aria-hidden="true" />}</button>
           </span>
         </>}
+        {docs && !readOnly && pageSrc && <button type="button" className="icon-btn board-ib board-srcbtn" aria-label="원본 편집" onClick={() => openSource(pageSrc)} title={`원본 편집 — ${pageSrc.name} 을(를) 열어 고칩니다. 저장하고 닫으면 고친 내용으로 새 슬라이드를 뒤에 넣습니다`}><FilePen size={14} /></button>}
         {notes && !guest && <button type="button" className={`btn btn-outline btn-sm board-notesbtn${notesOn ? ' on' : ''}`} onClick={() => openSide(notesOn ? null : 'notes')} disabled={!board} aria-pressed={notesOn} title="노트 — 보드 옆에서 회의록 · 아이디어를 글로 쓰기"><NotebookPen size={13} /> 노트</button>}
         {talk && !guest && <button type="button" className={`icon-btn board-ib board-talkbtn${talkOn ? ' on' : ''}`} onClick={() => openTalk(!talkOn)} disabled={!board} aria-pressed={talkOn} title="댓글 — 보드 위 한 곳을 찍어 말을 남기고 답글 · 해결" aria-label={`댓글${talkN ? ` ${talkN}` : ''}`}><MessageCircle size={14} />{talkN > 0 && <i className="board-talkn">{talkN}</i>}</button>}
         {history && !guest && !readOnly && <button type="button" className={`icon-btn board-ib board-histbtn${histOn ? ' on' : ''}`} onClick={() => openSide(histOn ? null : 'hist')} disabled={!board} aria-pressed={histOn} title="지난 모습 — 저절로 남은 앞 모습을 보고 되돌리기" aria-label="지난 모습"><History size={14} /></button>}

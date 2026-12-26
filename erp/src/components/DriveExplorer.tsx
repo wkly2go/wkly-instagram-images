@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowRight, ArrowUp, ChevronDown, ChevronRight, Clipboard, C
 import { useApp } from '../lib/app'
 import { copyInto, driveApi, DriveAuthError, editUrl, FOLDER_MIME, LIST_FIELDS, listChildren, moveFile, newFolder, renameFile, trashFile, uploadToDrive, visible, isHiddenName, YEAR_RE, type GFile } from '../lib/gdrive'
 import type { DriveIndexFile } from '../lib/types'
-import { openLink } from './WebSearch'
+import { openLink, openPopup } from './WebSearch'
 import { ask } from './Ask'
 
 /**
@@ -673,7 +673,7 @@ export function DriveExplorer({ token, source, companyFolders, start, onOpenDoc,
               {menu.on ? (
                 <>
                   <MenuItem icon={FolderOpen} label="열기" onClick={() => (setMenu(null), open(menu.on!))} />
-                  {menu.on.webViewLink && <MenuItem icon={ExternalLink} label="새 창에서 열기" onClick={() => (setMenu(null), openLink(menu.on!.webViewLink!))} />}
+                  {menu.on.webViewLink && <MenuItem icon={ExternalLink} label="새 창에서 열기" onClick={() => (setMenu(null), openPopup(menu.on!.webViewLink!))} />}
                   <hr />
                   <MenuItem icon={Scissors} label="잘라내기" hint="Ctrl+X" disabled={!editable} onClick={() => (setMenu(null), copySel('cut'))} />
                   <MenuItem icon={Copy} label="복사" hint="Ctrl+C" onClick={() => (setMenu(null), copySel('copy'))} />
