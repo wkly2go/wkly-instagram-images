@@ -159,7 +159,10 @@ async function fill(s: Slot, old: Had | null, id: string, m: Made, name = m.titl
 
 async function trend(s: Slot) {
   const a = rows<{ id: string; doc: TrendDoc; studio_id: string | null } | null>(await sb.from('trend_articles').select('id,doc,studio_id').eq('publish_on', s.day).is('removed_at', null).order('created_at').limit(1).maybeSingle(), '트렌드 원고')
-  if (!a) return done(s, waiting(['이 날짜의 트렌드 원고를 기다립니다']))
+  if (!a) {
+    const d = (await sb.from('auto_drafts').select('status,title').eq('kind', 'trend').eq('day', s.day).maybeSingle()).data
+    return done(s, { title: d?.title?.slice(0, 120) ?? '', ...waiting([d?.status === '고칠 것' ? '저절로 쓴 원고에 고칠 것이 있습니다' : d && d.status !== '내림' ? '트렌드 원고를 저절로 쓰는 중입니다' : '이 날짜의 트렌드 원고를 기다립니다']) })
+  }
   const old = a.studio_id ? await studio(a.studio_id) : null
   if (old && old.revision !== s.made_rev) return look(s, old)
   if (!hasCards(a.doc.cards)) return done(s, { title: a.doc.title?.slice(0, 120) ?? '', ...waiting(['트렌드 원고의 카드 글을 기다립니다']) })
