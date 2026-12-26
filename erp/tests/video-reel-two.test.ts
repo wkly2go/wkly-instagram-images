@@ -348,5 +348,5 @@ test("시리즈 릴스 (2026-12-26 대표 '전체 확정'): 단계는 한 장면
   assert.deepEqual([art.style, art.photo, art.here], ['spot', { clip: '/a/1.mov', at: 1 }, { x: 270, y: 1200, k: 1 }])
   assert.equal(planProblem({ ...back, clips: [] } as unknown as ReelPlan), null)
   assert.equal(seriesText(null), '')
-  for (const s of ['route', 'tips', 'spot'] as const) assert.match(seriesText(s), new RegExp(s.toUpperCase()))
+  for (const s of ['curation', 'tips', 'spot'] as const) assert.match(seriesText(s), new RegExp(s.toUpperCase()))
 })

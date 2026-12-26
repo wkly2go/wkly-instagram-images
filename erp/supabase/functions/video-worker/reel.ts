@@ -166,12 +166,12 @@ export const HOOK_SWAPS: [string, string][] = [
 ]
 export const reelSystem = (hook: boolean) => (hook ? HOOK_SWAPS.reduce((s, [a, b]) => s.replace(a, () => b), REEL_SYSTEM) : REEL_SYSTEM)
 
-export type Series = 'route' | 'tips' | 'spot'
-export const seriesOf = (v: unknown): Series | null => (v === 'route' || v === 'tips' || v === 'spot' ? v : null)
+export type Series = 'curation' | 'tips' | 'spot'
+export const seriesOf = (v: unknown): Series | null => (v === 'curation' || v === 'tips' || v === 'spot' ? v : null)
 const SERIES_PLAN: Record<Series, string> = {
-  route: `ROUTE: 팝업 한 곳을 입구에서 나올 때까지 따라가며 소개한다.
-- open 은 장소와 보는 사람이 얻는 것을 바로 말하는 한 문장. brand 는 입구나 간판. space 는 안으로 들어가는 차례대로 3~5개, 장면마다 볼 것이나 해 볼 것 하나. close 는 한 마디로 닫고 댓글을 부르는 질문.
-- cover.series: name 은 팝업이나 브랜드 이름, lines 는 [무엇을 하는 곳인지, 동네나 주소, 기간], tags 는 빈 목록.`,
+  curation: `CURATION: 더위클리가 고른 팝업 한 곳을 소개한다. 왜 골랐는지부터 말하고, 가서 볼 것을 골라 보여 준다.
+- open 은 장소와 보는 사람이 얻는 것을 바로 말하는 한 문장. 고른 까닭은 화면이나 자료에서 확인되는 것 하나만 말한다(예: 크기, 직접 해 보는 것, 여기서만 보는 것). 지어낸 인기 · 순위 · 추천 말은 쓰지 않는다. brand 는 입구나 간판. space 는 꼭 볼 것 3~5개, 장면마다 볼 것이나 해 볼 것 하나. close 는 한 마디로 닫고 댓글을 부르는 질문.
+- cover.series: name 은 팝업이나 브랜드 이름, lines 는 [고른 까닭이나 무엇을 하는 곳인지, 동네나 주소, 기간], tags 는 빈 목록.`,
   tips: `TIPS: 가서 바로 따라 할 수 있는 방법 하나를 세 단계로 알려 준다. 방문객이 얻는 것(기다리는 법, 예약하는 법, 체험하는 차례 같은 것) 하나만 고른다. 자료나 요청 글에서 확인된 방법만 쓰고, 단계를 지어내지 않는다.
 - open 은 무엇을 쉽게 하는 방법인지 한 문장. brand 가 1단계(어디로 가는지까지), space 두 개가 2단계와 3단계, close 는 한 마디로 닫는 말. 장면은 모두 다섯 개이고 한 장면은 한 문장.
 - 단계 장면의 card 는 {"kind":"steps","from":그 단계 번호,"steps":[{"label":"하는 일"}]} 로 한 단계씩. label 은 7자 이내.

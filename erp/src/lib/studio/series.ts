@@ -1,5 +1,5 @@
 // 2026-12-26 대표가 '전체 확정'한 인스타그램 시리즈 디자인을 그리는 코드 — 자료 모양은 classicModel.ts · 붓은 brush.ts
-//  - 장 종류 이름이 2 로 끝나는 것(cover2 · end2 …)과 CURATION · 하우투가 이 디자인. 그 전에 만든 장은 classic.ts 가 예전 모양 그대로 그림
+//  - 장 종류 이름이 2 로 끝나는 것(cover2 · end2 …)과 ROUTE · 하우투가 이 디자인. 그 전에 만든 장은 classic.ts 가 예전 모양 그대로 그림
 //  - 높이 규칙(1080 × 1440): 로고 110 · 제목 206 부터 550 안 · 마지막 글과 박스는 1330 안 · 좌우 66 ~ 1014
 //  - 커버에는 체크를 넣지 않음. 안쪽 장은 맨 아래 24px 체크 두 줄과 테두리 12px(인터뷰는 테두리 없이 체크만). 마지막 장은 둘 다 없음
 import { art, box, checker, haze, INK, LIME, logo, no, PAPER, part, PARTS, photo, plate, save, say, stamp, together, tris, wideOf, x, YELLOW, bubble, fade } from './brush.ts'
@@ -105,9 +105,14 @@ function whatsPage(key: ClassicKey, d: StudioDoc, n: number, name: string) {
   ground(s[0], true)
   pageTop(key, d, n, name)
   title(v[2], v[3])
-  if (kind === 'place') {
-    const o: Look = { size: 42, lh: 63, wt: 700, font: PRE, sp: -.035, rows: 3, ...UNDER }, h = say(v[4], 0, 0, 868, o, true)
-    say(v[4], L + 40, sheet(h + 70) + 34, 868, o)
+  if (kind === 'place' || kind === 'meal') {
+    // 코스의 몇째인지 상자 왼쪽 위에. 맛집은 이름표를 하나 더
+    const o: Look = { size: 42, lh: 63, wt: 700, font: PRE, sp: -.035, rows: 3, ...UNDER }, h = say(v[4], 0, 0, 868, o, true), t = sheet(h + 92)
+    say(v[4], L + 40, t + 56, 868, o)
+    together(() => {
+      dot(L + 34, t - 46, 88, 6, d.pages.slice(0, n + 1).filter(p => p[0] === 'place' || p[0] === 'meal').length, 46, kind === 'meal' ? GOLD : PAPER)
+      if (kind === 'meal') { plate(L + 136, t - 38, 176, 72, GOLD, 6, false, 36); line('맛집', L + 136, t - 1, 176, { size: 40, wt: 800, align: 'center' }) }
+    })
   } else if (kind === 'spec2') {
     const a = rowsOf(v[4]).slice(0, 5), b = rowsOf(v[5]).slice(0, 5), t = sheet(70 + 62 * Math.max(1, a.length, b.length)) + 34, o: Look = { size: 39, lh: 62, wt: 700, font: PRE, sp: -.035, rows: 1, ...UNDER }
     a.forEach((r, i) => say(r, L + 40, t + 62 * i, 122, { ...o, wt: 800 })); b.forEach((r, i) => say(r, L + 172, t + 62 * i, 736, o))
@@ -123,7 +128,7 @@ function whatsPage(key: ClassicKey, d: StudioDoc, n: number, name: string) {
     week.forEach((s, i) => line(s, L + 212, t + 120 * i + 61, 70, { size: 36, wt: 700 }))
     who.forEach((s, i) => line(s, L + 306, t + 120 * i + 60, 430, { size: 52, wt: 700 }))
     where.forEach((s, i) => line(s, R - 230, t + 120 * i + 61, 190, { size: 36, wt: 700, align: 'right' }))
-  } else if (kind === 'route') {
+  } else if (kind === 'course') {
     const who = rowsOf(v[4]).slice(0, 5), where = rowsOf(v[5]).slice(0, 5), k = Math.max(1, who.length), t = sheet(268) + 6, one = (WIDE - 12) / k
     if (k > 1) box(L + 6 + one / 2, t + 66, one * (k - 1), 8, INK)
     for (let i = 0; i < k; i++) dot(L + 6 + one * (i + .5) - 38, t + 32, 76, 6, i + 1, 40, i ? PAPER : GOLD)
@@ -139,16 +144,16 @@ function whatsPage(key: ClassicKey, d: StudioDoc, n: number, name: string) {
   }
   frame(GOLD)
 }
-export function curation(d: StudioDoc, n: number) {
+export function route(d: StudioDoc, n: number) {
   const v = d.pages[n]
-  if (v[0] !== 'cover') return whatsPage('curation', d, n, 'WHAT’S CURATION')
-  whatsCover('curation', d, n, 'word-curation', v[4], v[3], v[5], () => {
-    // 뜯어 쓰는 달력 한 장: 가장 먼저 끝나는 곳
+  if (v[0] !== 'cover') return whatsPage('route', d, n, 'WHAT’S ROUTE')
+  whatsCover('route', d, n, 'word-route', v[4], v[3], v[5], () => {
+    // 몇 곳을 도는 코스인지
     const l = 69, t = 660, w = 425
-    together(() => { plate(l + 12, t - 12, w, 227, PAPER, 6, true); plate(l, t, w, 227, GOLD, 6, true); box(l, t, w, 62, INK); for (const c of [l + 30, l + w - 54]) plate(c, t + 19, 24, 24, PAPER, 0, false, 12) })
-    line(v[2], l + 62, t + 32, w - 124, { size: 38, wt: 800, col: PAPER, align: 'center' })
-    line(v[6], l + 18, t + 147, 182, { size: 150, wt: 800 })
-    line(v[7], l + 208, t + 113, 203, { size: 75, wt: 800 }); line(v[8], l + 208, t + 180, 203, { size: 39, wt: 800 })
+    together(() => { plate(l + 12, t - 12, w, 227, PAPER, 6, true); plate(l, t, w, 227, GOLD, 6, true); box(l, t, w, 62, INK) })
+    line(v[2], l + 18, t + 32, w - 36, { size: 36, wt: 800, col: PAPER, align: 'center' })
+    line(v[6], l + 26, t + 147, 118, { size: 158, wt: 800, align: 'center' })
+    line(v[7], l + 160, t + 114, 250, { size: 68, wt: 800 }); line(v[8], l + 160, t + 181, 250, { size: 41, wt: 800 })
   })
 }
 export function venue2(d: StudioDoc, n: number) {

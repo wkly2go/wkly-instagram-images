@@ -8,7 +8,7 @@
 //  blocks[].top: 그 장면의 위쪽 제목 두 줄 (2026-12-25 대표 '고정하지말고 카피문구를 다양하게'). 없으면 첫 제목(title · place)이 이어진다
 //  bar: 위쪽 제목의 바탕 'light'(흰 · 노란 바탕에 검은 글씨 · 색은 two.py BARS 와 reelTwo.ts LIGHT). 없는 예전 지시서는 검정 바탕 그대로 (2026-12-25 대표 '검정바탕말고 다른 방법을 사용해')
 //  hook: 첫 3초 규칙으로 쓴 지시서 (2026-12-25 · 서버 reel.ts HOOK_SWAPS). 첫 컷이 2.5초이고 첫 답 뒤에 로고가 나오며 큰 물음표가 없다. 없는 지시서는 예전 그대로
-//  series: 'route' · 'tips' · 'spot' 이면 확정한 시리즈 모양 (2026-12-26 대표 '전체 확정' · reel/series.py). 없는 지시서는 예전 그대로. blocks[].here 노란 '여기 서세요' 자리 · card steps 는 한 단계씩도 되고 from 이 첫 번호
+//  series: 'curation' · 'tips' · 'spot' 이면 확정한 시리즈 모양 (2026-12-26 대표 '전체 확정' · reel/series.py). 없는 지시서는 예전 그대로. blocks[].here 노란 '여기 서세요' 자리 · card steps 는 한 단계씩도 되고 from 이 첫 번호
 //  form 'two' 의 덧붙는 칸: blocks[].about 이름 옆 설명 · source 출처 · card 움직이는 그림 / cover.style · more · covers 고를 수 있는 커버들 (reel/hooks.py)
 
 import { readFileSync } from 'node:fs'
@@ -105,7 +105,7 @@ const spot = v => (v && typeof v === 'object' ? { ...('x' in v ? { x: Math.round
 const drop = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined))
 
 /** 시리즈 릴스의 모양 이름 */
-export const SERIES = ['route', 'tips', 'spot']
+export const SERIES = ['curation', 'tips', 'spot']
 const seriesOf = v => (SERIES.includes(v) ? v : undefined)
 /** 노란 '여기 서세요' 자리. AI 는 화면 비율(0..1)로, 편집 화면은 1080×1920 자리로 적는다. 자리를 모르면 넣지 않는다 */
 const cleanHere = v => {

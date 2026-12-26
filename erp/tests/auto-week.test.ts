@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { GROUPS, isReelLine, lineName, WEEK, weekSpots } from '../src/lib/studio/weekPlan.ts'
-import { crowdRow, fit, HOWTO, howtoIssues, makeCuration, makeHowto, makeInterview, makeTour, makeVenue, pickFolder, pickItems, pinAt, popupName, spaceFacts, spread, trim, weekName, type HowtoWords, type Item, type Popup, type Talk } from '../src/lib/studio/autoMake.ts'
+import { GROUPS, isReelLine, lineName, WEEK, weekSpots, routeArea } from '../src/lib/studio/weekPlan.ts'
+import { crowdRow, fit, HOWTO, howtoIssues, makeRoute, makeHowto, makeInterview, makeTour, makeVenue, pickFolder, pickItems, pinAt, popupName, spaceFacts, spread, trim, weekName, type HowtoWords, type Item, type Popup, type Talk } from '../src/lib/studio/autoMake.ts'
 import { missing } from '../src/lib/studio/model.ts'
 
 const DAY = '2027-01-04'
@@ -18,7 +18,7 @@ test('편성표: 31편, 모두 10시 이후, 캐러셀 21 · 릴스 10', () => {
   assert.deepEqual([spots[0].day, spots[0].line, spots.at(-1)!.day], [DAY, 'trend', '2027-01-10'])
   assert.equal(new Set(spots.map(s => `${s.day}${s.hm}${s.line}${s.form}`)).size, 31)
   assert.ok(WEEK.every(p => GROUPS.some(g => g.lines.includes(p.line))))
-  assert.deepEqual([lineName('howto', 'PLAY'), lineName('tour', '성수'), lineName('route'), lineName('trend')], ['HOW TO PLAY', '팝업순례 성수', 'WHAT’S ROUTE', 'TREND NOW'])
+  assert.deepEqual([lineName('howto', 'PLAY'), lineName('tour', '성수'), lineName('curation'), lineName('trend')], ['HOW TO PLAY', '팝업순례 성수', 'WHAT’S CURATION', 'TREND NOW'])
 })
 
 test('팝업순례: 허락받은 곳만, 지도 자리와 혼잡도까지 채우면 남는 것이 없음', () => {
@@ -45,11 +45,19 @@ test('지도 핀: 이름난 건물은 정한 자리, 같은 건물은 겹치지 
   for (let i = 0; i < 7; i++) for (let k = 0; k < i; k++) assert.ok(Math.hypot((s[i][0] - s[k][0]) * 926, (s[i][1] - s[k][1]) * 956) >= 44)
   assert.equal(pinAt('성수', pop(1, { lat: null, lng: null })), null)
 })
-test('CURATION: 먼저 끝나는 순서', () => {
-  const m = makeCuration('2027-01-10', [3, 1, 2, 4, 5].map(n => pop(n)), ['p1', 'p2', 'p3', 'p5'])
-  assert.deepEqual(m.used, ['p1', 'p2', 'p3', 'p5'])
+test('ROUTE: 한 동네를 걷는 코스, 가운데는 맛집', () => {
+  assert.deepEqual(['2027-01-04', '2027-01-11', '2027-01-18', '2026-12-28'].map(routeArea), ['홍대', '성수', '홍대', '성수'])
+  assert.equal(weekSpots('2027-01-11').find(s => s.line === 'route')?.form, '성수')
+  // 동쪽부터 차례로 놓인 네 곳을 뒤섞어 줘도 지나온 길을 되돌아가지 않음
+  const list = [3, 1, 4, 2, 5].map(n => pop(n, { lat: 37.5431, lng: 127.0535 + (n - 3) * .0008 })), m = makeRoute('성수', '2027-01-10', list, ['p1', 'p2', 'p3', 'p4'])
+  assert.ok([['p1', 'p2', 'p3', 'p4'], ['p4', 'p3', 'p2', 'p1']].some(x => x.join() === m.used.join()))
+  assert.deepEqual(m.doc.pages.map(p => p[0]), ['cover', 'course', 'place', 'place', 'meal', 'place', 'place', 'end'])
+  assert.equal(m.doc.pages[1][4].split('\n')[2], '맛집')
   for (const s of Object.keys(m.pics)) m.doc.photos[s] = 'x'
-  assert.deepEqual(missing('curation', m.doc), [])
+  // 맛집은 저절로 채우지 않음: 사람이 적을 것만 남음
+  assert.deepEqual(missing('route', m.doc).map(x => x.page), [4])
+  assert.match(m.wait.join(), /맛집/)
+  assert.equal(makeRoute('홍대', '2027-01-10', list, ['p1']).used.length, 0)
 })
 test('VENUE: 홈페이지 글에서 사실만 옮김', () => {
   const summary = 'VENUE예시 공간▪ 위치: 서울 성동구 예시길 1, 1층 &middot; 예시역 도보▪ 대관층 /총층&middot; 대관 층 : 1F &middot; 마당▪ 공간 평수&middot; 라운지 : 약 38.4평(126㎡)&middot; 마당 : 약 20평▪ 공간 특이 사항: 천장고 3.2m &middot; 자연채광 &middot; 주차 2대[ext][fp1]'
@@ -88,9 +96,9 @@ test('HOW TO: 규칙에 걸리는 글은 쓰지 않음', () => {
 })
 test('릴스: 안 쓴 새 촬영 폴더만', () => {
   const at = (d: string, x = '영상', files = 20) => ({ path: `#WKLY/팝업 아이템/1월/${d}/예시/${x}`, files, newest: `2027-01-0${d.slice(-1)}T00:00:00+00:00` })
-  assert.equal(pickFolder('route', DAY, [at('20270101'), at('20270102'), at('20270103', '사진')], [])?.path, at('20270102').path)
-  assert.equal(pickFolder('route', DAY, [at('20270102')], [at('20270102').path]), null)
-  assert.equal(pickFolder('route', '2027-03-01', [at('20270102')], []), null)
+  assert.equal(pickFolder('curation', DAY, [at('20270101'), at('20270102'), at('20270103', '사진')], [])?.path, at('20270102').path)
+  assert.equal(pickFolder('curation', DAY, [at('20270102')], [at('20270102').path]), null)
+  assert.equal(pickFolder('curation', '2027-03-01', [at('20270102')], []), null)
 })
 test('글 자르기: 낱말 사이에서만', () => {
   assert.deepEqual([fit('서울 성동구 연무장길 35', 9), fit('가나다라마바사아자차', 5), popupName('예시 팝업 - 부제 @홍대'), weekName('2026-12-28')], ['서울 성동구', '', '예시 팝업', '12월 4주차'])

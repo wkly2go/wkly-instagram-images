@@ -46,7 +46,7 @@ async function image(src: string) { const im = new Image(); im.src = src; await 
 export function loadClassic(): Promise<void> {
   return ready ??= (async () => {
     const face = async (family: string, file: string, weight: number, more: FontFaceDescriptors = {}) => { document.fonts.add(await new FontFace(family, `url(${file})`, { weight: String(weight), ...more }).load()) }
-    const at = '/studio/classic/', names = ['interview', 'venue', 'trend', 'cursor', 'weekly', 'weekly-tour', 'map-seongsu', 'map-yeouido', 'map-hongdae', 'lockup', 'whats', 'word-interview', 'word-curation', 'word-venue', 'word-trend']
+    const at = '/studio/classic/', names = ['interview', 'venue', 'trend', 'cursor', 'weekly', 'weekly-tour', 'map-seongsu', 'map-yeouido', 'map-hongdae', 'lockup', 'whats', 'word-interview', 'word-route', 'word-venue', 'word-trend']
     const [imgs] = await Promise.all([
       Promise.all(names.map(n => image(`${at}${n}.webp`))),
       ...[500, 700, 900].flatMap(w => [face('Noto Studio', `${at}noto-${w}.woff2`, w), face('Noto Studio', `${at}noto-latin-${w}.woff2`, w, { unicodeRange: 'U+0000-00FF,U+2018-201F,U+2026' })]),

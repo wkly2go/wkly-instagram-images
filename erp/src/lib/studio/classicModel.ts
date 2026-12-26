@@ -69,13 +69,15 @@ export const KINDS: Record<ClassicKey, Record<string, Kind>> = {
     insight2: { name: '인사이트', slots: ['사진'], many: 2, texts: [t('제목', { start: 'WKLY Insight' }), t('작은 제목'), t(`확인할 것 (세 줄 · 강조 ${UNDER})`, { long: true, show: '첫째로 확인할 것\n둘째로 확인할 것\n셋째로 확인할 것' }), t('자료', { start: '정리 · 더위클리' }), t('사진 설명', { start: '사진 · 더위클리' })] },
     end2: { name: '마지막', slots: [], texts: [t('첫 줄', { start: '다음 트렌드로 소개되고 싶다면' }), t('둘째 줄', { start: DM })] },
   },
-  curation: {
-    cover: { name: '표지', slots: ['표지 사진'], texts: [t('달력 위 검은 띠 글 (예: 1월에 끝나는 날)'), t('아래 첫 줄', { start: '먼저 끝나는 순서' }), t('제목', { start: '곧 끝나는 팝업' }), t(`안내 (두 줄까지 · 강조 ${UNDER})`, { long: true, show: '둘째로 끝나는 팝업과 동네\n셋째로 끝나는 팝업과 동네' }), t('달력 날짜 (예: 12)', { show: '12' }), t('가장 먼저 끝나는 팝업', { show: '팝업' }), t('요일과 동네 (예: 화요일, 홍대)')] },
+  // 동네 한 곳을 걷는 팝업순례 코스. 가운데에 맛집 한 곳 (2026-12-26 대표)
+  route: {
+    cover: { name: '표지', slots: ['표지 사진'], texts: [t('노란 칸 위 검은 띠 글', { show: '성수 팝업순례 코스' }), t('아래 첫 줄', { show: '팝업 네 곳과 맛집 한 곳' }), t('제목', { show: '성수 한 바퀴' }), t(`안내 (두 줄까지 · 강조 ${UNDER})`, { long: true, show: '첫 팝업에서 시작해\n마지막 팝업에서 끝나요' }), t('팝업 수 (숫자만)', { show: '4' }), t('숫자 옆 큰 글', { start: '곳 돌고' }), t('숫자 옆 작은 글', { start: '맛집도 한 곳' })] },
     days: { name: '끝나는 순서', slots: ['뒤에 깔 사진'], many: 1, texts: [t('제목 첫 줄', { start: '먼저 끝나는' }), t('제목 둘째 줄', { start: '순서예요' }), t('날짜 (네 줄까지 · 예: 1/12)', { long: true, show: '1/12\n1/14\n1/17\n1/17' }), t('요일 (날짜와 같은 줄 수)', { long: true, show: '화\n목\n일\n일' }), t('팝업 이름 (날짜와 같은 줄 수)', { long: true, show: '첫째 팝업\n둘째 팝업\n셋째 팝업\n넷째 팝업' }), t('동네 (날짜와 같은 줄 수)', { long: true, show: '홍대\n영등포\n성수\n성수' })] },
-    route: { name: '도는 길', slots: ['뒤에 깔 사진'], many: 1, texts: [t('제목 첫 줄'), t('제목 둘째 줄'), t('들르는 순서 (다섯 줄까지)', { long: true, show: '첫째\n둘째\n셋째\n넷째' }), t('동네 (순서와 같은 줄 수)', { long: true, show: '홍대\n영등포\n성수\n성수' })] },
+    course: { name: '도는 순서', slots: ['뒤에 깔 사진'], many: 1, texts: [t('제목 첫 줄', { start: '이 순서로' }), t('제목 둘째 줄', { start: '걸어요' }), t('들르는 순서 (다섯 줄까지 · 맛집 포함)', { long: true, show: '첫째\n둘째\n맛집\n셋째\n넷째' }), t('이름 아래 글 (순서와 같은 줄 수)', { long: true, show: '1/24까지\n1/26까지\n밥 먹기\n1/31까지\n2/28까지' })] },
+    meal: { name: '맛집', slots: ['음식 사진'], many: 2, texts: [t('가게 이름'), t('제목 둘째 줄', { start: '여기서 먹었어요' }), t(`먹은 음식과 맛, 자리와 여는 시간 (세 줄까지 · 강조 ${UNDER})`, { long: true, show: '먹은 음식 이름\n**먹어 보니 어땠는지**\n팝업에서 가는 길과 여는 시간' })] },
     place: { name: '팝업', slots: ['사진'], many: 8, texts: [t('팝업 이름'), t('끝나는 날 (예: 1월 12일까지)'), t(`설명 (세 줄까지 · 강조 ${UNDER})`, { long: true, show: '장소와 운영 시간\n**눈여겨볼 것**\n들어가는 방법' })] },
     compare: { name: '비교', slots: ['뒤에 깔 사진'], many: 1, texts: [t('제목 첫 줄', { start: '공간은' }), t('제목 둘째 줄', { start: '이렇게 달라요' }), t('팝업 이름 (네 줄)', { long: true, show: '첫째 팝업\n둘째 팝업\n셋째 팝업\n넷째 팝업' }), t('한 낱말 (네 줄)', { long: true, show: '집\n진열대\n무대\n테라스' }), t('짧은 설명 (네 줄)', { long: true, show: '방을 차례로 지나요\n사방에서 봐요\n가운데로 모여요\n안과 밖을 함께 써요' })] },
-    end: { name: '마지막', slots: [], texts: [t('첫 줄', { start: '우리 팝업도 추천받고 싶다면' }), t('둘째 줄', { start: DM })] },
+    end: { name: '마지막', slots: [], texts: [t('첫 줄', { start: '우리 팝업도 코스에 넣고 싶다면' }), t('둘째 줄', { start: DM })] },
   },
   howto: {
     cover: { name: '표지', slots: ['표지 사진'], texts: [t('개수 (예: 7가지)'), t('맨 아래 한 줄'), t('제목 (두 줄까지)', { long: true, show: '참여 코너,\n어떻게 만들까' }), t('번호 1 · 2 · 3 이름 (세 줄)', { long: true, show: '안내\n뚜껑\n글씨' })] },
@@ -92,7 +94,7 @@ const SHARED: Record<ClassicKey, Text[]> = {
   venue: [t('지역 영문 (예: SEONGDONG, SEOUL)'), t('공간 이름 영문'), t('동네 영문 (예: SEONGSU)'), t('사진 · 자료 출처')],
   tour: [],
   trend: [DATE],
-  curation: [DATE],
+  route: [DATE],
   howto: [DATE],
   free: [],
 }
@@ -107,7 +109,7 @@ const START: Record<ClassicKey, string[]> = {
   venue: ['cover2', ...reps('spec2', 5), 'plan2', 'spec2', 'end2'],
   tour: ['map2', 'crowd2', ...reps('popup2', 7), 'end2'],
   trend: ['search2', ...reps('tall2', 6), 'insight2', 'end2'],
-  curation: ['cover', 'days', 'route', ...reps('place', 4), 'compare', 'end'],
+  route: ['cover', 'course', 'place', 'place', 'meal', 'place', 'place', 'end'],
   howto: ['cover', ...reps('corner', 7), 'end'],
   free: ['page'],
 }
@@ -129,8 +131,8 @@ export const STARTERS: { id: string; series: ClassicKey; name: string; kinds?: s
   { id: 'tour-yeouido', series: 'tour', name: '여의도 5곳', region: '여의도', kinds: ['map2', 'crowd2', ...reps('popup2', 5), 'end2'] },
   { id: 'tour-hongdae', series: 'tour', name: '홍대 7곳', region: '홍대' },
   { id: 'tour-short', series: 'tour', name: '3곳 짧게', kinds: ['map2', 'crowd2', ...reps('popup2', 3), 'end2'] },
-  { id: 'curation', series: 'curation', name: '곧 끝나는 팝업 4곳' },
-  { id: 'curation-short', series: 'curation', name: '팝업 3곳 짧게', kinds: ['cover', 'days', ...reps('place', 3), 'end'] },
+  { id: 'route', series: 'route', name: '팝업 4곳과 맛집' },
+  { id: 'route-short', series: 'route', name: '팝업 3곳과 맛집', kinds: ['cover', 'course', 'place', 'place', 'meal', 'place', 'end'] },
   { id: 'venue', series: 'venue', name: '새 공간 한 곳' },
   { id: 'venue-short', series: 'venue', name: '새 공간 짧게', kinds: ['cover2', ...reps('spec2', 3), 'end2'] },
   { id: 'howto', series: 'howto', name: 'HOW TO 7가지' },
@@ -285,7 +287,7 @@ export function classicCaption(key: SeriesKey, d: StudioDoc): string {
   }
   if (key === 'tour') out = [`${one(c[3])} ${one(c[2])} 팝업 순례`.trim(), d.lead, p.filter(r => /^popup2?$/.test(r[0])).map((r, i) => [`${'ABCDEFG'[i]}. ${one(r[2])}`, one(r[3]), one(r[4])].filter(Boolean).join('\n')).join('\n\n'), `#더위클리 #팝업순례 #팝업스토어 ${tag(c[2] ? `${c[2]}팝업` : '')}`]
   if (key === 'trend') out = [one(c[2]), one(c[3]), plain(c[4] ?? ''), ...p.filter(r => /^tall2?$/.test(r[0])).map(r => [one(r[2]), plain(r[3] ?? ''), one(r[4])].filter(Boolean).join('\n')), ...p.filter(r => /^insight2?$/.test(r[0])).map(r => [one(r[3]), plain(r[4] ?? '')].filter(Boolean).join('\n')), '#더위클리 #트렌드리포트 #팝업스토어']
-  if (key === 'curation') out = [one(c[4]), ...of('days').map(r => { const [day, week, who, where] = [4, 5, 6, 7].map(i => two(r[i])); return who.map((w, i) => [day[i] && `${day[i]}${week[i] ? ` (${week[i]})` : ''}`, w, where[i]].filter(Boolean).join('  ')).join('\n') }), ...of('place').map(r => [`${one(r[2])}  ${one(r[3])}`.trim(), ...two(r[4])].filter(Boolean).join('\n')), '#더위클리 #팝업추천 #팝업스토어']
+  if (key === 'route') out = [one(c[4]), one(c[3]), ...of('course').map(r => { const [who, sub] = [4, 5].map(i => two(r[i])); return who.map((w, i) => `${i + 1}. ${w}${sub[i] ? `  ${sub[i]}` : ''}`).join('\n') }), ...p.filter(r => r[0] === 'place' || r[0] === 'meal').map(r => [r[0] === 'meal' ? one(r[2]) && `맛집  ${one(r[2])}` : `${one(r[2])}  ${one(r[3])}`.trim(), ...two(r[4])].filter(Boolean).join('\n')), '#더위클리 #팝업순례 #팝업코스 #맛집']
   if (key === 'howto') out = [one(c[4]), one(c[3]), ...of('corner').map((r, i) => [one(r[2]) && `${i + 1}. ${one(r[2])}`, ...two(r[3]).map(x => `· ${x}`), one(r[4])].filter(Boolean).join('\n')), '#더위클리 #팝업스토어 #팝업기획']
   if (key === 'free') out = [d.lead, '#더위클리 #팝업스토어']
   return out.map(s => s.trim().replace(/ {3,}/g, '  ')).filter(Boolean).join('\n\n')

@@ -4,7 +4,7 @@
 import { NEW, type Layer } from './layers.ts'
 import { classicCaption, classicDoc, classicFields, classicName, classicPages, classicSlotName, classicSlots, classicTitle, KINDS, marksOf, type ClassicKey } from './classicModel.ts'
 
-export type SeriesKey = 'interview' | 'tour' | 'brand' | 'items' | 'venue' | 'trend' | 'curation' | 'howto' | 'free'
+export type SeriesKey = 'interview' | 'tour' | 'brand' | 'items' | 'venue' | 'trend' | 'route' | 'howto' | 'free'
 export type Adjust = [zoom: number, x: number, y: number]
 export interface StudioDoc {
   /** 지금 인스타그램에 올라가는 디자인(classicModel.ts). 없으면 확정 전 새 디자인 */
@@ -48,12 +48,12 @@ export const SERIES: { key: SeriesKey; name: string; form: '캐러셀' | '릴스
   { key: 'items', name: '팝업 아이템 8', form: '릴스', pages: 10 },
   { key: 'venue', name: 'WHAT’S VENUE', form: '캐러셀', pages: 7 },
   { key: 'trend', name: 'TREND NOW', form: '캐러셀', pages: 7 },
-  { key: 'curation', name: 'WHAT’S CURATION', form: '캐러셀', pages: 9 },
+  { key: 'route', name: 'WHAT’S ROUTE', form: '캐러셀', pages: 8 },
   { key: 'howto', name: 'HOW TO', form: '캐러셀', pages: 9 },
   { key: 'free', name: '자유 디자인', form: '캐러셀', pages: 1 },
 ]
 /** 아직 확정 전인 디자인(engine.ts)으로도 있는 시리즈 */
-export const ENGINE = SERIES.filter(s => !['curation', 'howto', 'free'].includes(s.key))
+export const ENGINE = SERIES.filter(s => !['route', 'howto', 'free'].includes(s.key))
 /** 확정한 디자인으로 만드는 것 — 팀원 모두 씀 */
 export const CLASSIC = SERIES.filter((s): s is typeof s & { key: ClassicKey } => s.key in KINDS).map(s => ({ ...s, pages: classicPages(s.key) }))
 export const usable = (d: StudioDoc) => DESIGN_OPEN || !!d.classic

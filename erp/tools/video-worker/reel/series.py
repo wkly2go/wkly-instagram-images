@@ -1,10 +1,10 @@
-"""시리즈 릴스 (2026-12-26 대표 '전체 확정'): 지시서의 series 가 'route'(팝업 소개) · 'tips'(가는 법 · 쓰는 법) · 'spot'(사진 찍는 자리)이면 two.py 의 말 · 자막 · 컷 계산은 그대로 두고 모양만 여기 것으로 그린다.
+"""시리즈 릴스 (2026-12-26 대표 '전체 확정'): 지시서의 series 가 'curation'(골라서 소개하는 팝업) · 'tips'(가는 법 · 쓰는 법) · 'spot'(사진 찍는 자리)이면 two.py 의 말 · 자막 · 컷 계산은 그대로 두고 모양만 여기 것으로 그린다.
 없으면 예전 질문 릴스 모양이다. 로고 화면 · 큰 물음표 · 이름표 · 화면 도는 효과가 없다.
   위: 가운데 로고, 흰 · 노란 두 줄 제목(장면마다 다르게) · 아래: 검은 테 흰 자막 · 위아래 끝은 같은 값으로 흐리고 어둡게
   card steps: 지금 말하는 단계 하나를 알약 칸에. from 이 그 장면의 첫 번호
   blocks[].here {x, y, k, frame}: 노란 '여기 서세요' 표시. frame 이면 담을 자리를 노란 점선 네모로
   끝 화면: 마지막 장면을 흐리게 깔고 글 두 줄 · THE WEEKLY · 주소를 모두 가운데로
-  커버 style 'route' · 'tips' · 'spot': {name 이름, lines [큰 줄, 작은 줄, 작은 줄], tags: tips 는 할 일 셋, spot 은 자리 이름}
+  커버 style 'curation' · 'tips' · 'spot': {name 이름, lines [큰 줄, 작은 줄, 작은 줄], tags: tips 는 할 일 셋, spot 은 자리 이름}
 같은 그림이 src/lib/studio/reelSeries.ts 에도 있다. 한쪽을 고치면 함께 고칠 것."""
 from functools import lru_cache
 
@@ -15,12 +15,12 @@ from PIL import Image, ImageDraw
 from . import look
 from .look import BLACK, FPS, H, HERE, W, WHITE, paste
 
-SERIES = ('route', 'tips', 'spot')
+SERIES = ('curation', 'tips', 'spot')
 END = 60                                   # 끝 화면 2초
 YEL, INK, EDGE = (255, 235, 0), (16, 17, 20), (21, 22, 26)
 LOGO, TITLE, SUB = (445, 350, 190), (446, 561), (540, 1483)      # 로고 왼쪽 · 위 · 폭 / 제목 두 칸의 위 / 자막 마지막 줄의 가운데
 STEP, HERE_AT, SHIFT = 743, (540, 1290), 150                      # 단계 칸의 가운데 높이 / 서는 자리 / 다른 그림을 내리는 만큼
-CLOSE = dict(route='우리 팝업도 소개하고 싶다면', tips='우리 공간도 소개하고 싶다면', spot='우리 포토존도 소개하고 싶다면')
+CLOSE = dict(curation='우리 팝업도 소개하고 싶다면', tips='우리 공간도 소개하고 싶다면', spot='우리 포토존도 소개하고 싶다면')
 ASK, SITE = '기사 문의는 DM으로 보내 주세요', 'thewklyn.com · @theweekly_magazine'
 L = Image.Resampling.LANCZOS
 
@@ -251,17 +251,18 @@ def ending(frame, series):
 
 # ── 커버 (2160×3840)
 I, P, S = ((0, 0, 3, 1), (1, 1, 1, 6), (0, 7, 3, 1)), ((1, 0, 4, 1), (0, 1, 1, 7), (5, 1, 1, 3), (1, 4, 4, 1)), ((1, 0, 5, 1), (0, 1, 1, 2.4), (1, 3.4, 4, 1), (5, 4.4, 1, 2.6), (0, 7, 5, 1))
+C_, A, N = ((1, 0, 5, 1), (0, 1, 1, 6), (1, 7, 5, 1)), ((1, 0, 4, 1), (0, 1, 1, 7), (5, 1, 1, 7), (1, 4, 4, 1)), ((0, 0, 1, 8), (5, 0, 1, 8), (1, 1, 1, 1.6), (2, 2.6, 1, 1.6), (3, 4.2, 1, 1.6), (4, 5.8, 1, 1.6))
 
 
 @lru_cache(maxsize=3)
 def word(series):
-    """기울인 노란 ROUTE · TIPS · SPOT"""
+    """기울인 노란 CURATION · TIPS · SPOT"""
     from . import cover as C
-    letters = dict(zip('ROUTE', C.ROUTE), I=I, P=P, S=S)
+    letters = dict(zip('ROUTE', C.ROUTE), I=I, P=P, S=S, C=C_, A=A, N=N)
     u, x, put = C.UNIT * 4, 3, []
     for c in series.upper():
         put.append((x, letters[c]))
-        x += (3 if c == 'I' else 6) + .9
+        x += (3 if c == 'I' else 6) + (.6 if len(series) > 5 else .9)
     im = Image.new('RGBA', (round((x + 3) * u), 16 * u), (0, 0, 0, 0))
     pen = ImageDraw.Draw(im)
     for pad, ink in ((C.EDGE, (*BLACK, 255)), (0, (255, 255, 0, 255))):

@@ -1,21 +1,21 @@
-// 시리즈 릴스(지시서의 series: ROUTE · TIPS · SPOT · 2026-12-26 대표 '전체 확정')의 화면 · 끝 화면 · 커버
+// 시리즈 릴스(지시서의 series: CURATION · TIPS · SPOT · 2026-12-26 대표 '전체 확정')의 화면 · 끝 화면 · 커버
 //  - tools/video-worker/reel/series.py 와 같은 그림 · 같은 자리. 한쪽을 고치면 함께 고칠 것
 //  - 말 · 자막 · 컷의 때는 reelTwo.ts timelineTwo 가 그대로 정함
 import { FPS, H, W, type ItemId, type ReelCard, type ReelCover, type ReelPlan, type ReelSeries, type Spot, type Timing } from './reelEdit.ts'
 import { back, BLACK, HEAD, PLAIN, topOf, WHITE, type Ctx } from './reelTwo.ts'
 
 export const SERIES: { key: ReelSeries; name: string; hint: string; seconds: number }[] = [
-  { key: 'route', name: 'ROUTE', hint: '팝업 한 곳을 들어가서 나올 때까지', seconds: 30 },
+  { key: 'curation', name: 'CURATION', hint: '우리가 고른 팝업 한 곳과 볼 것', seconds: 30 },
   { key: 'tips', name: 'TIPS', hint: '가서 바로 따라 할 세 단계', seconds: 20 },
   { key: 'spot', name: 'SPOT', hint: '이번 주 사진 찍을 자리 한 곳', seconds: 20 },
 ]
-export const isSeries = (s: unknown): s is ReelSeries => s === 'route' || s === 'tips' || s === 'spot'
+export const isSeries = (s: unknown): s is ReelSeries => s === 'curation' || s === 'tips' || s === 'spot'
 export const SERIES_END = 60
 export const SLOGO = { x: 445, y: 350, w: 190 }, SSUB = { x: 540, y: 1483 }, SHERE = { x: 540, y: 1290 }
 /** 두 줄 제목의 위와 높이 */
 export const STITLE = [{ y: 446, h: 106 }, { y: 561, h: 106 }] as const
 const STEP = 743, SHIFT = 150, YEL = '#ffeb00', INK = '16,17,20', EDGE = '#15161a', TALL = 101.03 / 320
-const CLOSE: Record<ReelSeries, string> = { route: '우리 팝업도 소개하고 싶다면', tips: '우리 공간도 소개하고 싶다면', spot: '우리 포토존도 소개하고 싶다면' }
+const CLOSE: Record<ReelSeries, string> = { curation: '우리 팝업도 소개하고 싶다면', tips: '우리 공간도 소개하고 싶다면', spot: '우리 포토존도 소개하고 싶다면' }
 const ASK = '기사 문의는 DM으로 보내 주세요', SITE = 'thewklyn.com · @theweekly_magazine'
 type Mark = (left: number, top: number, width: number) => void
 interface Box { id: ItemId; name: string; x: number; y: number; w: number; h: number }
@@ -166,14 +166,14 @@ export function endSeries(x: Ctx, series: ReelSeries, lockup: CanvasImageSource)
 // ── 커버 (2160×3840 자리)
 const LETTER: Record<string, number[][]> = {
   R: [[1, 0, 4, 1], [0, 1, 1, 7], [5, 1, 1, 3], [1, 4, 4, 1], [5, 5, 1, 3]], O: [[1, 0, 4, 1], [0, 1, 1, 6], [5, 1, 1, 6], [1, 7, 4, 1]], U: [[0, 0, 1, 7], [5, 0, 1, 7], [1, 7, 4, 1]],
-  T: [[0, 0, 6, 1], [2.5, 1, 1.1, 7]], E: [[1, 0, 5, 1], [0, 1, 1, 6], [1, 3.4, 4.4, 1], [1, 7, 5, 1]],
+  T: [[0, 0, 6, 1], [2.5, 1, 1.1, 7]], C: [[1, 0, 5, 1], [0, 1, 1, 6], [1, 7, 5, 1]], A: [[1, 0, 4, 1], [0, 1, 1, 7], [5, 1, 1, 7], [1, 4, 4, 1]], N: [[0, 0, 1, 8], [5, 0, 1, 8], [1, 1, 1, 1.6], [2, 2.6, 1, 1.6], [3, 4.2, 1, 1.6], [4, 5.8, 1, 1.6]],
   I: [[0, 0, 3, 1], [1, 1, 1, 6], [0, 7, 3, 1]], P: [[1, 0, 4, 1], [0, 1, 1, 7], [5, 1, 1, 3], [1, 4, 4, 1]], S: [[1, 0, 5, 1], [0, 1, 1, 2.4], [1, 3.4, 4, 1], [5, 4.4, 1, 2.6], [0, 7, 5, 1]],
 }
 /** 기울인 노란 낱말. 바깥 네모의 오른쪽 아래가 (right, bottom) */
 function word(x: Ctx, series: ReelSeries, right: number, bottom: number, unit = 24, edge = 1.4) {
   const turn = -17.5 * Math.PI / 180, c = Math.cos(turn), s = Math.sin(turn), cells: number[][] = []
   let left = 0
-  for (const ch of series.toUpperCase()) { for (const [a, b, w, h] of LETTER[ch]) cells.push([left + a, b, w, h]); left += (ch === 'I' ? 3 : 6) + 0.9 }
+  for (const ch of series.toUpperCase()) { for (const [a, b, w, h] of LETTER[ch]) cells.push([left + a, b, w, h]); left += (ch === 'I' ? 3 : 6) + (series.length > 5 ? 0.6 : 0.9) }
   const xs: number[] = [], ys: number[] = []
   for (const [l, t, w, h] of cells) for (const a of [l - edge, l + w + edge]) for (const b of [t - edge, t + h + edge]) { xs.push(a * c - b * s); ys.push(a * s + b * c) }
   x.save(); x.translate(right - Math.max(...xs) * unit, bottom - Math.max(...ys) * unit); x.rotate(turn)

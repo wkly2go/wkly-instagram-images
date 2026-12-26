@@ -42,7 +42,7 @@ test('팝업 순례: 일정형은 사진 없이 여섯 곳 · 사진형은 사�
 })
 test('공간 대관 세 번째 장은 넓은 칸과 좁은 칸 사진 둘', () => assert.deepEqual(slotsOf('venue', emptyDoc('venue', now), 3), ['c24', 'c9']))
 // ── 지금 인스타그램에 올라가는 디자인 (2026-12-23)
-const CARRIED = ['interview', 'tour', 'venue', 'trend', 'curation', 'howto'] as const
+const CARRIED = ['interview', 'tour', 'venue', 'trend', 'route', 'howto'] as const
 test('시리즈 디자인 여섯 가지: 다 채우면 남은 것이 없고, 미리보기에는 빈 글이 없음', () => {
   assert.deepEqual(CLASSIC.map(s => s.key).sort(), [...CARRIED, 'free'].sort())
   for (const key of CARRIED) {

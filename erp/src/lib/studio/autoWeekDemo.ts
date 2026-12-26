@@ -1,6 +1,6 @@
 // 체험 모드의 한 주 자동 생성. 자료는 모두 지어낸 예시이고 카드는 서버와 같은 규칙(autoMake.ts)으로 만든다
 import { ApiError } from '../api'
-import { HOWTO, makeCuration, makeHowto, makeInterview, makeTour, makeVenue, type Made, type Popup } from './autoMake'
+import { HOWTO, makeHowto, makeInterview, makeRoute, makeTour, makeVenue, type Made, type Popup } from './autoMake'
 import type { AutoPopup, AutoSlot, AutoWeekApi } from './autoWeekApi'
 import { missing, weekOf, type SeriesKey } from './model'
 import type { StudioApi } from './studioApi'
@@ -25,7 +25,7 @@ function make(s: AutoSpot, list: Popup[], permits: string[], n: number): Made | 
   const items = Array.from({ length: 4 }, (_, i) => ({ idx: n * 10 + i, title: `[예시] ${['향수', '문구', '디저트', '운동화'][i]} 팝업`, summary: '', cat: HOWTO[s.form]?.cats[0] ?? '', images: [`h${n}${i}`, `c${n}${i}`] }))
   const say = '들어오자마자 무엇을 하는 곳인지 알 수 있게 입구를 비워 두었습니다. 줄이 길어져도 안이 보입니다.'
   if (s.line === 'tour') return makeTour(s.form, s.day, list, permits, { at: `${s.day} 09:09`, areas: [['성수카페거리'], ['여의도'], ['홍대 관광특구']].map(([a]) => ({ a, f: Array.from({ length: 12 }, (_, i) => ({ h: String(i + 10), l: i > 6 ? 3 : i > 2 ? 2 : 1 })) })) })
-  if (s.line === 'curation') return makeCuration(s.day, list, permits)
+  if (s.line === 'route') return makeRoute(s.form, s.day, list, permits)
   if (s.line === 'venue') return makeVenue(s.day, [{ idx: n, title: '[예시] 1층 스튜디오', summary: SPACE, images: n % 2 ? [`v${n}a`, `v${n}b`, `v${n}c`] : [`v${n}a`], points: [], apply: [] }], [])
   if (s.line === 'interview') return makeInterview(s.day, n % 3 ? [{ id: `i${n}`, brand: '[예시] 문구 브랜드', event_name: '[예시] 문구 팝업', venue: '성수', image_use: '가능', answers: { Q1: say, Q2: say, Q4: say, Q7: say, Q9: say }, photos: Array.from({ length: 5 }, (_, i) => ({ drive: `d${i}`, name: `i${n}${i}` })) } as never] : [], [])
   if (s.line === 'howto') return makeHowto(s.form, s.day, items, { foot: '사진으로 보는 네 곳', cover: { labels: ['바닥', '조명', '안내'], spots: [[.3, .62], [.62, .4], [.5, .54]] }, corners: items.map(() => ({ title: '먼저 보이게\n낮게 두기', lines: ['서는 자리를 표시해요', '글은 눈높이에 둬요', '한 명씩 지나가요'], spots: [[.3, .62], [.62, .4], [.5, .54]] })) })

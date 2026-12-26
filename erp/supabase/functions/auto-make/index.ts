@@ -5,7 +5,7 @@
 //  사람이 고친 콘텐츠는 덮지 않고 남은 것이 있는지만 다시 본다. AI 는 HOW TO 글에만 쓴다
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
-import { HOWTO_N, howtoIssues, makeCuration, makeHowto, makeInterview, makeTour, makeVenue, pickFolder, pickItems, pinAt, reelJob, type Congest, type HowtoWords, type Item, type Made, type Pic, type Popup, type Space, type Talk } from '../../../src/lib/studio/autoMake.ts'
+import { HOWTO_N, howtoIssues, makeHowto, makeInterview, makeRoute, makeTour, makeVenue, pickFolder, pickItems, pinAt, reelJob, type Congest, type HowtoWords, type Item, type Made, type Pic, type Popup, type Space, type Talk } from '../../../src/lib/studio/autoMake.ts'
 import { missing, type SeriesKey, type StudioDoc } from '../../../src/lib/studio/model.ts'
 import { hasCards, trendCarousel, type TrendDoc } from '../../../src/lib/studio/trendArticle.ts'
 import { weekSpots, type Line } from '../../../src/lib/studio/weekPlan.ts'
@@ -128,7 +128,7 @@ async function talks(): Promise<Talk[]> {
 async function build(s: Slot, h: () => Promise<Home>): Promise<Made> {
   const permits = async () => rows<{ slug: string }[]>(await sb.from('auto_permits').select('slug').eq('ok', true), '사용 허락').map(x => x.slug)
   if (s.line === 'tour') { const d = await h(); return makeTour(s.form, s.day, await locate(s.form, d.popups), await permits(), d.congest) }
-  if (s.line === 'curation') return makeCuration(s.day, (await h()).popups, await permits())
+  if (s.line === 'route') return makeRoute(s.form, s.day, await locate(s.form, (await h()).popups), await permits())
   const used = await usedBy(s)
   if (s.line === 'venue') return makeVenue(s.day, (await h()).spaces, used)
   if (s.line === 'interview') return makeInterview(s.day, await talks(), used)
@@ -160,15 +160,15 @@ async function trend(s: Slot) {
 }
 async function reel(s: Slot) {
   const [folders, jobs] = await Promise.all([sb.from('video_source_folders').select('path,files,newest:newest_at').order('newest_at', { ascending: false }).limit(300), sb.from('video_edit_jobs').select('source_folder').order('created_at', { ascending: false }).limit(1000)])
-  const f = pickFolder(s.line as 'route', s.day, rows(folders, '촬영 폴더'), rows<{ source_folder: string }[]>(jobs, '지난 릴스').map(x => x.source_folder))
+  const f = pickFolder(s.line as 'curation', s.day, rows(folders, '촬영 폴더'), rows<{ source_folder: string }[]>(jobs, '지난 릴스').map(x => x.source_folder))
   if (!f) return done(s, waiting(['아직 쓰지 않은 촬영 영상을 기다립니다']))
-  const job = reelJob(s.line as 'route', f), r = await sb.from('video_edit_jobs').insert(job).select('id').single()
+  const job = reelJob(s.line as 'curation', f), r = await sb.from('video_edit_jobs').insert(job).select('id').single()
   if (r.error) throw new Told('릴스 제작을 맡기지 못했습니다.')
   return done(s, { job_id: r.data.id, title: job.title, used: [f.path], wait: [] })
 }
 async function one(s: Slot, h: () => Promise<Home>) {
   if (s.line === 'trend') return trend(s)
-  if (s.line === 'route' || s.line === 'tips' || s.line === 'spot') return reel(s)
+  if (s.line === 'curation' || s.line === 'tips' || s.line === 'spot') return reel(s)
   const old = s.studio_id ? await studio(s.studio_id) : null, series = s.line as SeriesKey
   if (old && old.revision !== s.made_rev) return look(s, old)
   const m = await build(s, h)

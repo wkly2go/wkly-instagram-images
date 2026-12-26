@@ -90,7 +90,7 @@ begin
   insert into public.auto_permits (slug, title, ok, by_id, at) values (p_slug, left(coalesce(p_title, ''), 200), coalesce(p_ok, false), (select auth.uid()), now())
   on conflict (slug) do update set ok = excluded.ok, title = excluded.title, by_id = excluded.by_id, at = now();
   -- 이 팝업을 기다리던 자리는 다음 차례에 바로 다시 만든다
-  update public.auto_slots set tried_at = null where line in ('tour', 'curation') and status = '자료 기다림';
+  update public.auto_slots set tried_at = null where line in ('tour', 'route') and status = '자료 기다림';
 end $$;
 
 -- 서버가 이번에 채울 자리를 가져간다. 자료를 못 찾은 자리는 3시간마다, 순례는 올리는 날 아침에 혼잡도를 받으러 다시

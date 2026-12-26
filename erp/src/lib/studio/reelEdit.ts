@@ -5,8 +5,8 @@ import type { VideoPlan } from '../videoEdits'
 import { isTwo, MARK2, NAME, SUB2, timelineTwo, type CardTime } from './reelTwo.ts'
 import { SHERE, SLOGO, SSUB } from './reelSeries.ts'
 
-/** 시리즈 릴스: ROUTE 팝업 소개 · TIPS 가는 법과 쓰는 법 · SPOT 사진 찍는 자리 (reelSeries.ts) */
-export type ReelSeries = 'route' | 'tips' | 'spot'
+/** 시리즈 릴스: CURATION 골라서 소개하는 팝업 · TIPS 가는 법과 쓰는 법 · SPOT 사진 찍는 자리 (reelSeries.ts) */
+export type ReelSeries = 'curation' | 'tips' | 'spot'
 export type ReelRole = 'open' | 'brand' | 'space' | 'close'
 export type HitSound = 'label' | 'move' | 'click'
 export type MuteKey = 'logo' | 'title' | 'label' | 'click' | 'end'

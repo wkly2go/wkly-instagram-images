@@ -13,7 +13,7 @@ export interface Space { idx: number; title: string; summary: string; images: st
 export interface Item { idx: number; title: string; summary: string; cat: string; images: string[] }
 export interface Congest { at: string; areas: { a: string; r?: string; f: { h: string; l: number }[] }[] }
 
-const DOW = ['일', '월', '화', '수', '목', '금', '토'], EN = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']
+const EN = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']
 const date = (s: string) => new Date(`${s}T00:00:00Z`)
 const md = (s: string) => `${date(s).getUTCMonth() + 1}월 ${date(s).getUTCDate()}일`
 const two = (n: number) => String(n).padStart(2, '0')
@@ -96,21 +96,37 @@ export function makeTour(region: string, day: string, popups: Popup[], permits: 
   return { doc, pics, title: `팝업순례 ${region} ${weekName(day)}`, used: ok.map(x => x.p.slug), wait }
 }
 
-// ── WHAT'S CURATION: 곧 끝나는 팝업
-export function makeCuration(day: string, popups: Popup[], permits: string[]): Made {
-  const live = popups.filter(p => p.start <= day && p.end > day && p.image && p.venue && p.hours && permits.includes(p.slug)).sort((a, b) => a.end.localeCompare(b.end)).slice(0, 4)
-  const n = Math.max(3, live.length), doc = classicDoc('curation', day, ['cover', 'days', ...reps('place', n), 'end']), pics: Record<string, Pic> = {}, wait: string[] = []
-  if (live.length < 3) wait.push(`이미지 사용 허락 ${live.length}곳 (3곳부터 만듦)`)
-  if (live.length) {
-    const a = live[0], short = (p: Popup) => { const s = popupName(p.title).replace(/\s*팝업(스토어)?$/, ''); return fit(s, 11) || s }, dow = (p: Popup) => DOW[date(p.end).getUTCDay()]
-    set(doc, 0, `${date(a.end).getUTCMonth() + 1}월에 끝나는 날`, '먼저 끝나는 순서', '곧 끝나는 팝업', live.slice(1, 3).map(p => `${md(p.end)} ${short(p)}, ${p.region}`).join('\n'), String(date(a.end).getUTCDate()), short(a), `${dow(a)}요일, ${a.region}`)
-    const col = (f: (p: Popup) => string) => live.map(f).join('\n')
-    set(doc, 1, '먼저 끝나는', '순서예요', col(p => `${date(p.end).getUTCMonth() + 1}/${date(p.end).getUTCDate()}`), col(dow), col(short), col(p => p.region))
-    pics[doc.pages[0][1]] = { url: a.image!, name: `${a.slug}.jpg` }
-    pics[doc.pages[1][1]] = { url: live[live.length - 1].image!, name: `${live[live.length - 1].slug}.jpg` }
-    live.forEach((p, i) => { set(doc, i + 2, popupName(p.title), `${md(p.end)}까지`, [plain(p.venue!), `**${fit(p.hours!, 24) || plain(p.hours!).slice(0, 24)}**`, fit(p.address!, 24)].filter(Boolean).join('\n')); pics[doc.pages[i + 2][1]] = { url: p.image!, name: `${p.slug}.jpg` } })
+// ── WHAT'S ROUTE: 한 동네를 걷는 팝업순례 코스와 맛집 한 곳 (2026-12-26 대표 '성수와 홍대 팝업 순례를 하는 코스로 · 순례중간에 맛집 한곳에서 음식 먹고 소개')
+//  - 맛집은 자료가 없다. 다녀온 사람이 가게 이름 · 먹은 음식 · 사진을 적을 때까지 비워 두고, AI 나 검색으로 채우지 않는다
+/** 다 들르는 가장 짧은 차례 (다섯 곳까지) */
+export function walk<T extends { at: [number, number] }>(list: T[]): T[] {
+  const far = (a: T, b: T) => Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1])
+  let best = list, low = Infinity
+  const go = (done: T[], rest: T[], sum: number) => {
+    if (sum >= low) return
+    if (!rest.length) { best = done; low = sum; return }
+    rest.forEach((x, i) => go([...done, x], rest.filter((_, k) => k !== i), sum + (done.length ? far(done[done.length - 1], x) : 0)))
   }
-  return { doc, pics, title: `WHAT’S CURATION ${md(day)}`, used: live.map(p => p.slug), wait }
+  go([], list, 0)
+  return best
+}
+const COUNT = ['', '한', '두', '세', '네']
+export function makeRoute(region: string, day: string, popups: Popup[], permits: string[]): Made {
+  const live = popups.filter(p => p.region.startsWith(region) && p.start <= day && p.end > day && p.image && p.venue && p.hours && permits.includes(p.slug))
+  const known = live.flatMap(p => { const at = pinAt(region, p); return at ? [{ p, at }] : [] }).sort((a, b) => a.p.end.localeCompare(b.p.end)).slice(0, 4)
+  const list = walk(known).map(x => x.p), n = Math.max(3, list.length), half = Math.ceil(n / 2)
+  const doc = classicDoc('route', day, ['cover', 'course', ...reps('place', half), 'meal', ...reps('place', n - half), 'end']), pics: Record<string, Pic> = {}
+  const wait = ['맛집 한 곳의 이름과 먹은 음식, 사진을 넣어 주세요']
+  if (list.length < 3) wait.unshift(`${region}에서 허락받고 자리를 아는 팝업 ${list.length}곳 (3곳부터 만듦)`)
+  if (list.length) {
+    const short = (p: Popup) => { const s = popupName(p.title).replace(/\s*팝업(스토어)?$/, ''); return fit(s, 11) || s }, stop = <T,>(rows: T[], meal: T) => [...rows.slice(0, half), meal, ...rows.slice(half)]
+    set(doc, 0, `${region} 팝업순례 코스`, `팝업 ${COUNT[list.length]} 곳과 맛집 한 곳`, `${region} 한 바퀴`, `${short(list[0])}에서 시작해\n${short(list[list.length - 1])}에서 끝나요`, String(list.length))
+    set(doc, 1, '이 순서로', '걸어요', stop(list.map(short), '맛집').join('\n'), stop(list.map(p => `${date(p.end).getUTCMonth() + 1}/${date(p.end).getUTCDate()}까지`), '밥 먹기').join('\n'))
+    const pic = (page: number, p: Popup) => { pics[doc.pages[page][1]] = { url: p.image!, name: `${p.slug}.jpg` } }
+    pic(0, list[0]); pic(1, list[list.length - 1])
+    list.forEach((p, i) => { const page = i + 2 + Number(i >= half); set(doc, page, popupName(p.title), `${md(p.end)}까지`, [plain(p.venue!), `**${fit(p.hours!, 24) || plain(p.hours!).slice(0, 24)}**`, fit(p.address ?? '', 24)].filter(Boolean).join('\n')); pic(page, p) })
+  }
+  return { doc, pics, title: `WHAT’S ROUTE ${region} ${md(day)}`, used: list.map(p => p.slug), wait }
 }
 
 // ── WHAT'S VENUE: 새 공간 한 곳
@@ -213,11 +229,11 @@ export function makeHowto(form: string, day: string, items: Item[], w: HowtoWord
 // ── 릴스: 아직 쓰지 않은 가장 새 촬영 폴더 하나
 export interface Folder { path: string; files: number; newest: string }
 export const folderName = (p: string) => p.replace(/\/영상\/?$/, '').split('/').pop()!.normalize('NFC').trim()
-export function pickFolder(line: 'route' | 'tips' | 'spot', day: string, folders: Folder[], used: string[]): Folder | null {
-  const from = new Date(Date.parse(`${day}T00:00:00Z`) - 21 * 86400_000).toISOString(), need = line === 'route' ? 10 : 5
+export function pickFolder(line: 'curation' | 'tips' | 'spot', day: string, folders: Folder[], used: string[]): Folder | null {
+  const from = new Date(Date.parse(`${day}T00:00:00Z`) - 21 * 86400_000).toISOString(), need = line === 'curation' ? 10 : 5
   return folders.filter(f => /팝업 아이템\/.*\/영상\/?$/.test(f.path.normalize('NFC')) && !/인터뷰|작업조각|편집본/.test(f.path.normalize('NFC')) && f.files >= need && f.newest >= from && !used.includes(f.path)).sort((a, b) => b.newest.localeCompare(a.newest))[0] ?? null
 }
-export const reelJob = (line: 'route' | 'tips' | 'spot', f: Folder) => ({
-  title: `WHAT’S ${line.toUpperCase()} ${folderName(f.path)}`.slice(0, 120), source_folder: f.path, template: 'cuts', target_seconds: line === 'route' ? 30 : 20, review_script: false, look: { series: line },
-  instructions: { route: '들어가서 나올 때까지 한 바퀴를 순서대로 보여 줍니다. 화면에 보이는 것만 말합니다.', tips: '가서 바로 따라 할 세 단계를 한 장면에 하나씩 보여 줍니다. 화면에 보이는 것만 말합니다.', spot: '사진 찍기 좋은 자리 한 곳을 고르고 서는 곳을 보여 줍니다. 화면에 보이는 것만 말합니다.' }[line],
+export const reelJob = (line: 'curation' | 'tips' | 'spot', f: Folder) => ({
+  title: `WHAT’S ${line.toUpperCase()} ${folderName(f.path)}`.slice(0, 120), source_folder: f.path, template: 'cuts', target_seconds: line === 'curation' ? 30 : 20, review_script: false, look: { series: line },
+  instructions: { curation: '이 팝업을 고른 까닭과 꼭 볼 것을 골라 보여 줍니다. 화면에 보이는 것만 말합니다.', tips: '가서 바로 따라 할 세 단계를 한 장면에 하나씩 보여 줍니다. 화면에 보이는 것만 말합니다.', spot: '사진 찍기 좋은 자리 한 곳을 고르고 서는 곳을 보여 줍니다. 화면에 보이는 것만 말합니다.' }[line],
 })

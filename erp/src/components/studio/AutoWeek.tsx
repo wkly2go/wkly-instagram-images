@@ -181,7 +181,7 @@ function Look({ s, reviews, may, live, onClose, onDone }: { s: AutoSlot; reviews
   )
 }
 
-/** 브랜드의 답을 받은 곳만 누름. 누른 곳의 키비주얼만 순례와 CURATION 에 쓴다 */
+/** 브랜드의 답을 받은 곳만 누름. 누른 곳의 키비주얼만 순례와 ROUTE 에 쓴다 */
 function Permits({ list, onChange, onClose }: { list: AutoPopup[]; onChange: () => void; onClose: () => void }) {
   const { api } = useApp()
   const { run, busy } = useAction()

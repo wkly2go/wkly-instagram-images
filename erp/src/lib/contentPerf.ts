@@ -42,7 +42,7 @@ export function boardRows(reviews: Review[], perf: PostPerf[]): BoardRow[] {
 }
 
 /** 게시물 카테고리 (2026-12-25 대표 '메뉴나 카타고리별로 구분해'). 화면에 보이는 차례 */
-export const POST_CATS = ['릴스 · 쇼츠', 'TREND NOW', '브랜드 인터뷰', '팝업 아이템', '공간 소개', '팝업리스트', '큐레이션', '하우투', '그 밖의 게시물'] as const
+export const POST_CATS = ['릴스 · 쇼츠', 'TREND NOW', '브랜드 인터뷰', '팝업 아이템', '공간 소개', '팝업리스트', '루트', '큐레이션', '하우투', '그 밖의 게시물'] as const
 export type PostCat = typeof POST_CATS[number]
 /** 영상이면 릴스 · 쇼츠, 나머지는 제목의 정해진 말로. 말이 없으면 짐작하지 않고 '그 밖의 게시물' */
 export function categoryOf(row: Pick<BoardRow, 'title' | 'kind' | 'posts'>): PostCat {
@@ -52,6 +52,7 @@ export function categoryOf(row: Pick<BoardRow, 'title' | 'kind' | 'posts'>): Pos
   if (/팝업 아이템/.test(row.title)) return '팝업 아이템'
   if (/공간이 있다고요|공간 소개|WHAT.?S VENUE/i.test(row.title)) return '공간 소개'
   if (/팝업 ?(리스트|순례)/.test(row.title)) return '팝업리스트'
+  if (/WHAT.?S ROUTE/i.test(row.title)) return '루트'
   if (/큐레이션|WHAT.?S CURATION/i.test(row.title)) return '큐레이션'
   if (/하우투|HOW ?TO/i.test(row.title)) return '하우투'
   return '그 밖의 게시물'
