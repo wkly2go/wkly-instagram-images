@@ -118,7 +118,7 @@ export function OpenInBoard({ url, name = '문서', projectId = null }: { url: s
       const h = { Authorization: `Bearer ${token}` }
       const meta = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?fields=mimeType,name,size&supportsAllDrives=true`, { headers: h }).then(r => (r.ok ? r.json() : null)) as { mimeType: string; name?: string; size?: string } | null
       if (!meta) throw new Error('회사 계정에 이 파일을 볼 권한이 없습니다.')
-      if (Number(meta.size ?? 0) > MAX) throw new Error('파일이 커서(60MB 넘음) 화이트보드에서 열 수 없습니다.')
+      if (Number(meta.size ?? 0) > MAX) throw new Error('파일이 커서(60MB 넘음) 위클리 보드에서 열 수 없습니다.')
       const plan = driveFetchPlan(id, meta.mimeType, meta.name ?? name)
       const r = await fetch(plan.url, { headers: h })
       if (!r.ok) throw new Error('파일을 받지 못했습니다.')
@@ -127,12 +127,12 @@ export function OpenInBoard({ url, name = '문서', projectId = null }: { url: s
       giveBoardFiles(board.id, [file])
       go(`/board?id=${board.id}`)
     } catch (e) {
-      toast(e instanceof Error ? e.message : '화이트보드에서 열지 못했습니다.')
+      toast(e instanceof Error ? e.message : '위클리 보드에서 열지 못했습니다.')
     } finally {
       setBusy(false)
     }
   }
-  return <button type="button" className="btn btn-outline btn-sm" disabled={busy} onClick={() => void run()} title="새 화이트보드에 슬라이드로 넣어 고치고 내보냅니다 (원본 파일은 그대로)">{busy ? '여는 중…' : '화이트보드에서 열기'}</button>
+  return <button type="button" className="btn btn-outline btn-sm" disabled={busy} onClick={() => void run()} title="새 위클리 보드에 슬라이드로 넣어 고치고 내보냅니다 (원본 파일은 그대로)">{busy ? '여는 중…' : '위클리 보드에서 열기'}</button>
 }
 
 /** 받아 둔 파일을 이름 그대로 내려받기 */

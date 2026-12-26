@@ -95,8 +95,8 @@ test('board link round trip', async () => {
 test('드라이브에 저장할 PDF 이름: 한국 날짜 · 못 쓰는 글자 정리', async () => {
   const { driveFileName } = await import('../src/lib/board.ts')
   // 12/13 16:30 UTC = 한국 12/14
-  assert.equal(driveFileName('회의 / 기록: 1차', new Date('2026-12-13T16:30:00Z')), '261214_회의 기록 1차_화이트보드.pdf')
-  assert.equal(driveFileName('  ', new Date('2026-12-13T01:00:00Z')), '261213_화이트보드_화이트보드.pdf')
+  assert.equal(driveFileName('회의 / 기록: 1차', new Date('2026-12-13T16:30:00Z')), '261214_회의 기록 1차_위클리 보드.pdf')
+  assert.equal(driveFileName('  ', new Date('2026-12-13T01:00:00Z')), '261213_위클리 보드_위클리 보드.pdf')
 })
 
 test('받은 그림에서 위험한 틀을 뺌: 만든 HTML 은 지우고 임베드 주소는 영상 · 피그마만', () => {

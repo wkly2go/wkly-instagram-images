@@ -65,8 +65,8 @@ export function createDemoContentPerfApi(): ContentPerfApi {
       ]
     },
     async channelMetrics() {
-      const m = (n: number, media: PostMedia, metric: string, value: number): ChannelMetric => ({ day: addDays(today, -n), media, metric, value })
-      return [m(1, 'instagram', 'followers', 11893), m(0, 'instagram', 'followers', 11906), m(1, 'youtube', 'subscribers', 6), m(0, 'youtube', 'subscribers', 6), m(2, 'homepage', 'active_users', 871), m(1, 'homepage', 'active_users', 933)]
+      const m = (n: number, media: ChannelMetric['media'], metric: string, value: number): ChannelMetric => ({ day: addDays(today, -n), media, metric, value })
+      return [m(1, 'instagram', 'followers', 11893), m(0, 'instagram', 'followers', 11906), m(1, 'youtube', 'subscribers', 6), m(0, 'youtube', 'subscribers', 6), m(2, 'pinterest', 'impressions', 84), m(1, 'pinterest', 'impressions', 112), m(2, 'homepage', 'active_users', 871), m(1, 'homepage', 'active_users', 933)]
     },
     async contentReports() {
       return [

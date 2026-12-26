@@ -1,5 +1,6 @@
 import { useFirstLoading } from '../lib/app'
 import { fullLinkRe } from '../lib/linkPattern'
+import { statusLook } from '../lib/statusLook'
 import { useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
@@ -16,7 +17,7 @@ export type Tone = 'outline' | 'yellow' | 'acid' | 'blue' | 'red' | 'paper' | 'g
 
 export function Badge({ tone = 'outline', children, title }: { tone?: Tone; children: ReactNode; title?: string }) {
   return (
-    <span className={`badge ${tone}`} title={title}>
+    <span className={`badge ${tone}`} data-look={statusLook(children, tone)} title={title}>
       {children}
     </span>
   )

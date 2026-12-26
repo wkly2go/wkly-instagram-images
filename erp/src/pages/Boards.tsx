@@ -25,7 +25,7 @@ export default function BoardsPage() {
   const projectsWithBoards = all.data.projects.filter(p => byProject.has(p.id))
   return (
     <div className="col gap-16 boards-page">
-      <BoardsSection projectId={null} title="공통 화이트보드" newTitle="공통 보드" />
+      <BoardsSection projectId={null} title="공통 위클리 보드" newTitle="공통 보드" />
       <section className="section" aria-label="최근 노트">
         <SectionHead title="최근 노트" count={notes.data.length ? String(notes.data.length) : undefined} />
         {notes.data.length ? (

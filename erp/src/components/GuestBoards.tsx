@@ -33,7 +33,7 @@ export default function GuestBoards({ k, me, onLost }: { k: GuestKey; me: GuestM
     <div className="gr-boards">
       {err && <p className="gr-banner warn" role="alert">{err} <button type="button" className="gr-link" onClick={load}>다시 시도</button></p>}
       {!list && !err && <p className="gr-empty">보드를 불러오는 중입니다.</p>}
-      {list && !list.length && <p className="gr-empty">아직 공유된 화이트보드가 없습니다. 담당자가 보드를 공유하면 여기에 보입니다.</p>}
+      {list && !list.length && <p className="gr-empty">아직 공유된 위클리 보드가 없습니다. 담당자가 보드를 공유하면 여기에 보입니다.</p>}
       {list && list.length > 0 && (
         <>
           <p className="gr-boards-hint">담당자와 같은 보드를 함께 봅니다. 고친 내용은 자동으로 저장되고, 상대가 고친 것은 몇 초 뒤 합쳐집니다. <button type="button" className="gr-link" onClick={load}><RefreshCw size={12} /> 새로 고침</button></p>
@@ -54,7 +54,7 @@ export default function GuestBoards({ k, me, onLost }: { k: GuestKey; me: GuestM
         </>
       )}
       {open && (
-        <div className="gr-board-full" role="dialog" aria-label={`화이트보드 ${open.title}`}>
+        <div className="gr-board-full" role="dialog" aria-label={`위클리 보드 ${open.title}`}>
           <Suspense fallback={<p className="gr-empty">편집기를 불러오는 중입니다.</p>}>
             <BoardEditorCore key={open.id} id={open.id} embedded guest readOnly={!open.can_edit} api={source} me={{ id: `guest:${me.id}`, name: me.name }} toast={setNote} onClose={() => { setOpen(null); load() }} />
           </Suspense>

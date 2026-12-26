@@ -1,0 +1,52 @@
+/* 읽기 쉽게: 무엇이 구역이고 무엇이 한 줄인지, 어떤 상태인지 한눈에 (2026-12-26 대표 '구분이 되도록 만들어 모든 인트라넷의 공통적인 문제야 가독성이 떨어져')
+   맨 마지막에 읽음 (main.tsx). 화면마다 따로 꾸미지 말고 여기 한 곳에서.
+   1 구역 제목 18 굵게 → 2 묶음 줄 15.5 굵게 + 회색 띠 → 3 줄 제목 14 굵게 → 4 설명 14 회색
+   선도 세 단계: 구역 위 먹색 2px → 표 머리 · 묶음 띠 진한 회색 → 줄 사이 옅은 회색. 빈 자리를 늘려 나누지 않음 */
+:root { --band: var(--blue-tint); --band-line: var(--gray); --row-line: var(--line); }
+html:not([data-theme="dark"]) {
+  --band: color-mix(in srgb, var(--ink-strong) 11%, var(--nm-face));
+  --band-line: var(--fx-stroke-strong);
+  --row-line: color-mix(in srgb, var(--fx-stroke) 55%, var(--nm-face));
+}
+
+/* 1 구역 제목 */
+html #wkly-main .section-h > .section-title.section-title { font-size: var(--fs-title); font-weight: 700; }
+
+/* 2 묶음 줄: 표 안(rowgroup · 묶음 이름만 있는 줄)과 표 위(묶음 머리) */
+#wkly-main tr:is(.ml-g, .grp, .grp-row, .ol-group, .iv-cmp-group) > :is(th, td):is(#_, *) {
+  background: var(--band); border-top: 1px solid var(--band-line); border-bottom: 1px solid var(--band-line); padding-top: 6px; padding-bottom: 6px; color: var(--tx-title);
+}
+#wkly-main tr:is(.ml-g, .grp, .grp-row, .ol-group) > :is(th, td) > b:first-of-type, #wkly-main .iv-cmp-group > td:is(#_, *) { font-size: var(--fs-sub); font-weight: 700; color: var(--tx-title); }
+#wkly-main :is(.board-head, .home-tasks-h, .pb-cat):is(#_, *) { background: var(--band); border-top: 1px solid var(--band-line); border-bottom: 1px solid var(--band-line); }
+#wkly-main .home-tasks-h:is(#_, *) { padding-top: 5px; padding-bottom: 5px; padding-right: 10px; }
+#wkly-main :is(.board-head, .home-tasks-h) > .t-bodyb { font-weight: 700; }
+
+/* 묶음 이름이 종류 표시(배지)로 들어온 곳도 글자로만 */
+#wkly-main .board-head > .t-bodyb > .badge:only-child:is(#_, *) { padding: 0; background: none; color: var(--tx-title); font-size: var(--fs-sub); font-weight: 700; }
+
+/* 3 줄 사이 선은 옅게, 표 머리 아래 선은 진하게 */
+#wkly-main :is(table.table, table.board, table.dash-table, table.subs-table, .ml-list table):is(#_, *) > tbody > tr:not(.ml-g, .grp, .grp-row, .ol-group, .iv-cmp-group) > :is(td, th) { border-bottom-color: var(--row-line); }
+#wkly-main :is(table.table, table.board, table.dash-table, table.subs-table, .ml-list table):is(#_, *) > thead > tr > th { border-bottom: 1px solid var(--band-line); }
+
+/* 4 상태 표시: 낱말마다 정해진 모양 (lib/statusLook.ts) */
+html .app-page .badge[data-look]:is(#_, *) { border: 1px solid transparent; padding: 0 7px; }
+html .app-page .badge[data-look="plan"]:is(#_, *) { background: transparent; border-color: var(--band-line); color: var(--tx-body); }
+html .app-page .badge[data-look="go"]:is(#_, *) { background: color-mix(in srgb, var(--ink-strong) 20%, var(--nm-face)); color: var(--tx-title); }
+html .app-page .badge[data-look="need"]:is(#_, *) { background: var(--ink-strong); color: var(--nm-face); }
+html .app-page .badge[data-look="done"]:is(#_, *) { background: transparent; color: var(--tx-body); padding-left: 0; padding-right: 0; }
+html .app-page .badge[data-look="done"]:is(#_, *)::before { content: '✓'; content: '✓' / ''; margin-right: 3px; font-weight: 700; }
+html .app-page .badge[data-look="off"]:is(#_, *) { background: transparent; color: var(--tx-sub); font-weight: 400; padding-left: 0; padding-right: 0; }
+
+/* 화면 어둡게 (휴대폰 더보기에서 본인이 고를 때) — 밝은 화면용 먹색 글자가 그대로 남아 짙은 바탕에서 안 보이던 것 */
+@media (max-width: 640px) {
+  html[data-theme="dark"] { --tx-title: var(--ink); --tx-body: var(--ink); --tx-sub: var(--gray); --tx-key: var(--blue); --ink-strong: var(--ink); --nm-face: var(--white); }
+}
+html[data-theme="dark"] #wkly-main :is(.chip.active, .chip.on, .seg button.on, .ml-kinds [aria-pressed="true"]):is(#_, #_, *) { background: var(--ink) !important; border-color: var(--ink) !important; color: var(--white) !important; }
+html[data-theme="dark"] #wkly-main :is(.chip.active, .chip.on, .seg button.on) :is(span, b, svg, .chip-count):is(#_, #_, *) { color: inherit !important; }
+html[data-theme="dark"] .app-page .badge[data-look="plan"]:is(#_, #_, *) { color: var(--ink); }
+html[data-theme="dark"] .app-page .badge[data-look="go"]:is(#_, #_, *) { background: var(--side-on); color: var(--ink); }
+html[data-theme="dark"] .app-page .badge[data-look="need"]:is(#_, #_, *) { background: var(--ink); color: var(--white); }
+html[data-theme="dark"] .app-page .badge[data-look="done"]:is(#_, #_, *) { color: var(--ink); }
+html[data-theme="dark"] .app-page .badge[data-look="off"]:is(#_, #_, *) { color: var(--gray); }
+html[data-theme="dark"] #wkly-main tr:is(.ml-g, .grp, .grp-row, .ol-group, .iv-cmp-group) > :is(th, td):is(#_, #_, *), html[data-theme="dark"] #wkly-main tr:is(.ml-g, .grp, .grp-row, .ol-group) b:is(#_, #_, *) { color: var(--ink); }
+html[data-theme="dark"] #wkly-main :is(.board-head, .home-tasks-h) > .t-bodyb:not(.t-red):is(#_, #_, *), html[data-theme="dark"] #wkly-main .board-head > .t-bodyb > .badge:is(#_, #_, *), html[data-theme="dark"] #wkly-main .pb-cat :is(h3, h3 span):is(#_, #_, *) { color: var(--ink); }
