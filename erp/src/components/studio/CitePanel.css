@@ -1,0 +1,54 @@
+/* 인용 관리 (2026-12-26) — 회색 토큰만, 빨강은 오류에만 · 넓으면 두 칸, 좁으면 한 줄로 쌓음 */
+.ct { container: ct / inline-size; display: flex; flex-direction: column; gap: 16px; min-width: 0; font-size: var(--fs-body); color: var(--tx-body); }
+.ct :is(h2, h3, h4, p, ul) { margin: 0; padding: 0; }
+.ct ul { list-style: none; }
+.ct > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }
+.ct h2 { font-size: var(--fs-title); font-weight: 700; color: var(--tx-title); }
+.ct h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; font-size: var(--fs-sub); font-weight: 700; color: var(--tx-title); }
+.ct h4 { margin-top: 10px; font-size: var(--fs-body); font-weight: 700; color: var(--tx-title); }
+.ct-sub { font-size: var(--fs-body); font-weight: 400; color: var(--tx-sub); }
+.ct .bad { color: var(--red); }
+.ct-sum { display: flex; flex-wrap: wrap; gap: 0 20px; font-variant-numeric: tabular-nums; }
+.ct-sum span { white-space: nowrap; }
+.ct-sum b { font-weight: 700; color: var(--tx-title); }
+.ct-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.ct-two > div { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.ct-box { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 14px 16px; border: 1px solid var(--fx-stroke-strong); border-radius: 3px; background: var(--nm-face); }
+.ct-box > .btn { align-self: flex-start; }
+.ct-box > ul { border-top: 1px solid var(--fx-stroke); }
+.ct-box li { display: flex; align-items: center; justify-content: space-between; gap: 4px 12px; padding: 8px 0; border-bottom: 1px solid var(--fx-stroke); }
+.ct-name { display: flex; flex: 1 1 0; flex-direction: column; min-width: 0; }
+.ct-name :is(a, b) { font-weight: 600; color: var(--tx-title); }
+.ct-fact { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; }
+.ct-fact > :is(strong, span) { white-space: nowrap; }
+.ct-fact strong { font-weight: 700; color: var(--tx-title); font-variant-numeric: tabular-nums; }
+.ct .ct-links { display: flex; gap: 0 12px; }
+.ct .ct-links a { font-weight: 400; color: var(--tx-sub); text-decoration: underline; }
+.ct-btns { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px; }
+.ct-btns > * { white-space: nowrap; }
+html .ct:is(#_, .ct) .ct-btns select { width: 84px; height: 32px; min-height: 0; padding: 0 6px !important; }
+html .ct:is(#_, .ct) .ct-btns input { width: 130px; height: 32px; min-height: 0; padding: 0 8px !important; }
+.ct-lack, .ct-n { flex: none; white-space: nowrap; color: var(--tx-title); font-variant-numeric: tabular-nums; }
+.ct-pick { display: flex; flex-wrap: wrap; gap: 4px; }
+.ct-pick button { height: 30px; padding: 0 10px; border: 1px solid var(--fx-stroke); border-radius: 3px; background: none; font: inherit; color: var(--tx-body); white-space: nowrap; cursor: pointer; }
+.ct-pick button[aria-pressed='true'] { border-color: var(--ink-strong); font-weight: 600; color: var(--tx-title); }
+.ct-review { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ct-review > .ct-sub { flex: 1 1 100%; }
+.ct-form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+html .ct:is(#_, .ct) .ct-form input { flex: 1 1 160px; min-width: 0; height: 34px; min-height: 0; padding: 0 10px !important; }
+html .ct:is(#_, .ct) .ct-form select { flex: none; width: 116px; height: 34px; min-height: 0; padding: 0 8px !important; }
+.ct-found { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--fx-stroke-strong); border-radius: 3px; }
+.ct-open { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: var(--tx-title); cursor: pointer; }
+.ct-open[aria-expanded='true'] svg { transform: rotate(90deg); }
+.ct-pitch { display: flex; flex-direction: column; gap: 12px; }
+.ct-pitch p { margin: 0; }
+.ct-mail { padding: 14px 16px; border: 1px solid var(--fx-stroke-strong); border-radius: 3px; }
+.ct-mail b { color: var(--tx-title); }
+.ct-mail p { margin-top: 10px; white-space: pre-line; }
+@container ct (max-width: 899px) { .ct-two { grid-template-columns: minmax(0, 1fr); } }
+@container ct (max-width: 520px) {
+  .ct-box { padding: 12px; }
+  .ct-box li { flex-wrap: wrap; }
+  .ct-box li > .ct-name { flex: 1 1 100%; }
+  .ct-btns { margin-left: auto; }
+}

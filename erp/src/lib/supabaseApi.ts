@@ -25,6 +25,7 @@ import type { CommentApi } from './commentApi'
 import { createSupabaseBacklinkApi } from './studio/backlinkApi'
 import { createSupabaseTrafficApi } from './trafficApi'
 import { createSupabaseSearchIndexApi } from './searchIndexApi'
+import { createSupabaseCiteApi } from './citeApi'
 import { createSupabaseConnectApi } from './connectApi'
 import { createSupabaseStudioApi } from './studio/studioApi'
 import { createSupabaseTrashApi } from './studio/trashApi'
@@ -279,6 +280,7 @@ export function createSupabaseApi(url: string, key: string): Api {
     ...createSupabaseBacklinkApi(sb),
     ...createSupabaseTrafficApi(sb),
     ...createSupabaseSearchIndexApi(sb),
+    ...createSupabaseCiteApi(sb),
     ...createSupabaseConnectApi(sb),
     ...createSupabaseStudioApi(sb),
     ...createSupabaseTrashApi(sb),
