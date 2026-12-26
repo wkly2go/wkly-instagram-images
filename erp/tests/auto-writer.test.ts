@@ -29,6 +29,8 @@ test('사실이 모자라거나 공간을 못 찾으면 쓰지 않는다', () =>
   assert.match(short(t, seven.slice(1)), /6가지/)
   assert.equal(short(t, seven), '')
   assert.match(short({ ...t, space: '다른 전시장' }, seven), /다른 전시장/)
+  assert.equal(short({ ...t, space: "전시장 '예시'" }, seven), '', '이름의 순서나 따옴표가 달라도 같은 곳')
+  assert.equal(toTopic({ topic: 'x', space: '예시 전시장 (서울 예시동, 2027-01-01~2027-02-09)', facts: [] })?.space, '예시 전시장', '위치와 기간은 이름에서 뗀다')
   assert.equal(sourcesOf(seven).length, 2)
   assert.equal(toTopic({ topic: 'x' }), null)
 })
