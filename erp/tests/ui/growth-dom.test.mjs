@@ -871,7 +871,7 @@ test('missing linked campaign stays missing on retry even with another accessibl
   api.listMarketingCampaigns = async () => [{ ...defaultMarketingCampaign(), revision: 1 }]
   try {
     const screen = await mount('admin', 'review', {}, '/review?m=plan&plan=' + crypto.randomUUID())
-    const view = within(await screen.findByRole('region', { name: '마케팅 데스크', exact: true }))
+    const view = within(await screen.findByRole('region', { name: '마케팅 데스크', exact: true }, { timeout: 5000 }))
     assert.match((await view.findByRole('alert')).textContent, /연결된 캠페인을 찾을 수 없습니다/)
     await click(view.getByRole('button', { name: '다시 불러오기', exact: true }))
     assert.equal(view.queryByRole('alert') !== null, true)

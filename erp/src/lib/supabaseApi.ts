@@ -33,6 +33,8 @@ import { createSupabaseTemplateApi } from './studio/templateApi'
 import { createSupabaseInterviewArticleApi } from './studio/interviewArticleApi'
 import { createSupabaseLetterApi } from './studio/letterApi'
 import { createSupabaseTrendApi } from './studio/trendApi'
+import type { PopupApi } from './studio/popupApi'
+import { POPUP_NAMES } from './studio/popupNames'
 import { createSupabaseBoardApi } from './boardApi'
 import { createSupabaseFigmaApi } from './figmaApi'
 import { createSupabaseNaverMailApi } from './naverMailApi'
@@ -288,6 +290,7 @@ export function createSupabaseApi(url: string, key: string): Api {
     ...createSupabaseInterviewArticleApi(sb),
     ...createSupabaseLetterApi(sb),
     ...createSupabaseTrendApi(sb),
+    ...lazyApi<PopupApi>(() => import('./studio/popupApi').then(m => m.createSupabasePopupApi(sb)), POPUP_NAMES),
     ...createSupabaseBoardApi(sb),
     ...createSupabaseFigmaApi(sb),
     ...createSupabaseNaverMailApi(sb),

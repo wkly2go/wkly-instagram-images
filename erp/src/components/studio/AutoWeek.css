@@ -25,9 +25,8 @@
 .aw-when span, .aw-wait { color: var(--tx-sub); }
 .aw-own { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
 .aw-more { display: flex; flex-direction: column; gap: 10px; }
-.aw-more ul { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
-/* 여섯 칸이라 여섯, 셋, 둘로만 나눔 (마지막 줄에 빈칸이 남지 않게) */
-@container rv (max-width: 1080px) { .aw-more ul { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.aw-more ul { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+/* 여덟 칸이라 넷, 둘로만 나눔 (마지막 줄에 빈칸이 남지 않게) */
 @container rv (max-width: 560px) { .aw-more ul { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .aw-more a { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); color: var(--tx-body); text-decoration: none; }
 .aw-look { display: flex; flex-direction: column; gap: 12px; min-width: 0; font-size: var(--fs-body); }
