@@ -8,6 +8,10 @@ html[data-theme="dark"] .ads-workspace { --ch-google: #7aa7ff; --ch-meta: #ff8fc
 .ads-slot:empty { display: none; }
 /* 캠페인 이름은 자르지 않고 줄을 바꿔 다 보이게 */
 .ads-workspace .ad-hbar > .truncate { white-space: normal; overflow: visible; text-overflow: clip; }
+/* 캠페인 상태: 짧은 상태는 배지, 설명은 칸 안에서 줄이 바뀌는 글 (2026-12-26 대표 '텍스트 수정해' — 긴 상태가 옆 회사 칸을 덮던 것) */
+.ads-camp-st { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-width: 0; max-width: 100%; white-space: normal; }
+.ads-camp-st > span:not(.badge) { min-width: 0; color: var(--tx-sub); }
+@media (max-width: 640px) { .ads-camp-st { justify-content: flex-end; } }
 /* 두 회사 좌우로 — 왼쪽 더위클리, 오른쪽 아트리어. 같은 항목은 같은 높이에서 시작(subgrid) (2026-12-26 대표) */
 @container ads (min-width: 820px) {
   .ads-pair[data-n="2"] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; }
@@ -32,8 +36,8 @@ html[data-theme="dark"] .ads-workspace { --ch-google: #7aa7ff; --ch-meta: #ff8fc
     :is(#_, .ads-pair[data-n="2"]) .ads-camp:is(#_, .table) td.num::before { content: attr(data-label); display: block; color: var(--tx-sub); font-family: var(--font); font-weight: 400; }
     :is(#_, .ads-pair[data-n="2"]) .ads-camp:is(#_, .table) td:not(.num)::before { content: none; }
     :is(#_, .ads-pair[data-n="2"]) .ads-camp:is(#_, .table) td:first-child { grid-column: 1 / 3; grid-row: 1; font-weight: 700; color: var(--tx-title); }
-    :is(#_, .ads-pair[data-n="2"]) .ads-camp:is(#_, .table) td:last-child { grid-column: 3; grid-row: 1; }
-    :is(#_, .ads-pair[data-n="2"]) .ads-camp:is(#_, .table) td:nth-child(2) { grid-column: 4; grid-row: 1; text-align: right; }
+    :is(#_, .ads-pair[data-n="2"]) .ads-camp:is(#_, .table) td:last-child { grid-column: 3 / -1; grid-row: 1; }
+    :is(#_, .ads-pair[data-n="2"]) .ads-camp:is(#_, .table) td:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
     :is(#_, .ads-pair[data-n="2"]) .ads-days:is(#_, .table) :is(th, td) { padding-left: 4px; padding-right: 4px; }
   }
   /* 더 좁은 반 폭: 일별 표는 매체 칸을 빼고(매체별 탭에 있음) 표 모양 그대로 */
