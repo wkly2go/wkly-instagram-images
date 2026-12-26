@@ -4,10 +4,10 @@
 import { FPS, H, W, type ItemId, type ReelCard, type ReelCover, type ReelPlan, type ReelSeries, type Spot, type Timing } from './reelEdit.ts'
 import { back, BLACK, HEAD, PLAIN, topOf, WHITE, type Ctx } from './reelTwo.ts'
 
-export const SERIES: { key: ReelSeries; name: string; hint: string }[] = [
-  { key: 'route', name: 'ROUTE', hint: '팝업 한 곳을 들어가서 나올 때까지' },
-  { key: 'tips', name: 'TIPS', hint: '가서 바로 따라 할 세 단계' },
-  { key: 'spot', name: 'SPOT', hint: '이번 주 사진 찍을 자리 한 곳' },
+export const SERIES: { key: ReelSeries; name: string; hint: string; seconds: number }[] = [
+  { key: 'route', name: 'ROUTE', hint: '팝업 한 곳을 들어가서 나올 때까지', seconds: 30 },
+  { key: 'tips', name: 'TIPS', hint: '가서 바로 따라 할 세 단계', seconds: 20 },
+  { key: 'spot', name: 'SPOT', hint: '이번 주 사진 찍을 자리 한 곳', seconds: 20 },
 ]
 export const isSeries = (s: unknown): s is ReelSeries => s === 'route' || s === 'tips' || s === 'spot'
 export const SERIES_END = 60

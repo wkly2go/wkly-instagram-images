@@ -13,6 +13,7 @@ import { VIDEO_SECONDS, VIDEO_TEMPLATES, folderLabel, failHelp, folderMismatch, 
 import { PostedLinks } from './studio/PostedLinks'
 import { isReviewer, releaseOf, statusLabel, type Review, type ReviewRoles } from '../lib/contentReview'
 import { canRemoveVideo } from '../lib/studio/trash'
+import { SERIES } from '../lib/studio/reelSeries'
 import { canRemoveTemplate, reelBody, withReel, type ReelTemplate } from '../lib/studio/templates'
 import { useRouter } from '../lib/router'
 import { pickCover } from '../lib/studio/reelCovers'
@@ -26,7 +27,7 @@ import { SaveTemplate } from './studio/SaveTemplate'
 import { Button, SectionHead } from './ui'
 import './VideoEdits.css'
 
-const EMPTY: VideoEditInput = { title: '', source_folder: '', template: 'cuts', instructions: '', target_seconds: 60, review_script: true }
+const EMPTY: VideoEditInput = { title: '', source_folder: '', template: 'cuts', instructions: '', target_seconds: 30, review_script: true, look: { series: 'route' } }
 const gb = (n: number | null) => (n == null ? '' : n >= 1e9 ? `${(n / 1e9).toFixed(1)}GB` : `${Math.max(1, Math.round(n / 1e6))}MB`)
 
 export function VideoEdits({ reviews }: { reviews: Review[] }) {
@@ -146,9 +147,16 @@ export function VideoEdits({ reviews }: { reviews: Review[] }) {
         </>}
       </div>
 
+      <div className="ve-field"><span>시리즈</span>
+        <div className="ve-tpl" role="radiogroup" aria-label="릴스 시리즈">
+          {SERIES.map(s => <button key={s.key} type="button" role="radio" aria-checked={form.look?.series === s.key} onClick={() => setForm({ ...form, look: { ...form.look, series: s.key }, target_seconds: s.seconds })}><b>{s.name}</b><small>{s.hint} · {secondsLabel(s.seconds)}</small></button>)}
+          <button type="button" role="radio" aria-checked={!form.look?.series} onClick={() => setForm({ ...form, look: { ...form.look, series: undefined }, target_seconds: 60 })}><b>질문 릴스</b><small>질문으로 열고 이야기를 풀어 가는 앞의 모양 · 59초</small></button>
+        </div>
+      </div>
+
       <div className="ve-field"><span>템플릿</span>
         <div className="ve-tpl" role="radiogroup" aria-label="릴스 템플릿">
-          {VIDEO_TEMPLATES.map(t => <button key={t.key} type="button" role="radio" aria-checked={!used && form.template === t.key} onClick={() => { setForm(withReel(form, { ...reelBody(form), template: t.key, instructions: '' }, used?.body)); setUsed(null) }}><b>{t.label}</b><small>{t.help}</small></button>)}
+          {VIDEO_TEMPLATES.map(t => <button key={t.key} type="button" role="radio" aria-checked={!used && form.template === t.key} onClick={() => { setForm(withReel(form, { ...reelBody(form), template: t.key, instructions: '', look: form.look?.series ? { series: form.look.series } : undefined }, used?.body)); setUsed(null) }}><b>{t.label}</b><small>{t.help}</small></button>)}
           {templates.data.map(t => <button key={t.id} type="button" role="radio" aria-checked={used?.id === t.id} onClick={() => { setForm(withReel(form, t.body, used?.body)); setUsed(t) }}><b>{t.name}</b><small>저장한 템플릿 · {VIDEO_TEMPLATES.find(v => v.key === t.body.template)!.label} · {secondsLabel(t.body.target_seconds)}{t.body.instructions ? ' · 지시 포함' : ''}</small></button>)}
         </div>
         {templates.error && <small className="ve-help">저장한 템플릿을 불러오지 못했습니다. {templates.error}</small>}
@@ -170,7 +178,7 @@ export function VideoEdits({ reviews }: { reviews: Review[] }) {
 
       <div className="ve-actions">
         <Button kind="blue" disabled={busy || !!problem} onClick={() => void submit()}><Clapperboard size={14} /> {busy ? '요청 중…' : '편집 요청'}</Button>
-        <small className="ve-help">궁금한 질문으로 시작해 브랜드 이야기와 아이템을 풀어 주는 59초 이내 릴스와 커버 여러 장을 만듭니다. 팝업 소식은 기사를 찾아 확인된 것만 쓰고 출처를 화면에 적습니다. 공간 이름과 소개는 홈페이지에 공개된 협력업체일 때만 넣고, 그 밖에는 동네와 주소만 씁니다. 원본은 고치지 않고 '편집본' 폴더에 새 파일로 저장합니다.</small>
+        <small className="ve-help">{form.look?.series ? '고른 시리즈의 확정 디자인으로 릴스와 커버를 만듭니다.' : '궁금한 질문으로 시작해 브랜드 이야기와 아이템을 풀어 주는 59초 이내 릴스와 커버 여러 장을 만듭니다.'} 팝업 소식은 기사를 찾아 확인된 것만 쓰고 출처를 화면에 적습니다. 공간 이름과 소개는 홈페이지에 공개된 협력업체일 때만 넣고, 그 밖에는 동네와 주소만 씁니다. 원본은 고치지 않고 '편집본' 폴더에 새 파일로 저장합니다.</small>
       </div>
     </section>
   )
@@ -181,6 +189,9 @@ export function VideoEdits({ reviews }: { reviews: Review[] }) {
     </div>
   )
 }
+
+/** 어느 시리즈인지. 질문 릴스와 예전 형식은 빈 글 */
+const seriesName = (job: VideoEditJob) => { const key = job.plan?.series ?? job.look?.series, s = SERIES.find(x => x.key === key); return s ? `${s.name} · ` : '' }
 
 /** 처음에 보이는 완성본 수 · 두 칸으로 나누는 폭 */
 const FEW = 5, FEW_WIDE = 7, WIDE = 900
@@ -212,7 +223,7 @@ function JobRow({ open, aside, onToggle, onRemove, ...row }: RowProps & { open: 
       <div className="ve-job-top"><button type="button" className="ve-job-head" {...(aside ? { 'aria-pressed': open } : { 'aria-expanded': open })} onClick={onToggle}>
         <span className={`ve-status${done ? ' out' : ''}`}>{done ? statusLabel(done) : job.status}</span>
         <b>{job.title}</b>
-        <small>{template}{job.plan?.hook ? ' · 첫 3초 규칙' : ''} · {job.duration_seconds ? `${job.duration_seconds}초` : `목표 ${secondsLabel(job.target_seconds)}`} · {dateTimeLabel(job.created_at)}{job.status === '완료' && release?.other && ' · 다른 버전 배포완료'}</small>
+        <small>{seriesName(job)}{template}{job.plan?.hook ? ' · 첫 3초 규칙' : ''} · {job.duration_seconds ? `${job.duration_seconds}초` : `목표 ${secondsLabel(job.target_seconds)}`} · {dateTimeLabel(job.created_at)}{job.status === '완료' && release?.other && ' · 다른 버전 배포완료'}</small>
       </button>{readyNow(job, release) && !(aside && open) && <SendButton job={job} release={release} reviewer={reviewer} kind="outline" />}{onRemove && <button type="button" className="ve-del" aria-label={`${job.title} 드랍`} title="드랍" onClick={onRemove}><Trash2 size={16} /></button>}</div>
       {done && !(aside && open) && <PostedLinks item={done} onMore={() => navigate(`/review?id=${done.id}`)} />}
       {open && !aside && <JobBody {...row} aside={false} />}

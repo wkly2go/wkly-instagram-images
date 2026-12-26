@@ -166,6 +166,28 @@ export const HOOK_SWAPS: [string, string][] = [
 ]
 export const reelSystem = (hook: boolean) => (hook ? HOOK_SWAPS.reduce((s, [a, b]) => s.replace(a, () => b), REEL_SYSTEM) : REEL_SYSTEM)
 
+export type Series = 'route' | 'tips' | 'spot'
+export const seriesOf = (v: unknown): Series | null => (v === 'route' || v === 'tips' || v === 'spot' ? v : null)
+const SERIES_PLAN: Record<Series, string> = {
+  route: `ROUTE: 팝업 한 곳을 입구에서 나올 때까지 따라가며 소개한다.
+- open 은 장소와 보는 사람이 얻는 것을 바로 말하는 한 문장. brand 는 입구나 간판. space 는 안으로 들어가는 차례대로 3~5개, 장면마다 볼 것이나 해 볼 것 하나. close 는 한 마디로 닫고 댓글을 부르는 질문.
+- cover.series: name 은 팝업이나 브랜드 이름, lines 는 [무엇을 하는 곳인지, 동네나 주소, 기간], tags 는 빈 목록.`,
+  tips: `TIPS: 가서 바로 따라 할 수 있는 방법 하나를 세 단계로 알려 준다. 방문객이 얻는 것(기다리는 법, 예약하는 법, 체험하는 차례 같은 것) 하나만 고른다. 자료나 요청 글에서 확인된 방법만 쓰고, 단계를 지어내지 않는다.
+- open 은 무엇을 쉽게 하는 방법인지 한 문장. brand 가 1단계(어디로 가는지까지), space 두 개가 2단계와 3단계, close 는 한 마디로 닫는 말. 장면은 모두 다섯 개이고 한 장면은 한 문장.
+- 단계 장면의 card 는 {"kind":"steps","from":그 단계 번호,"steps":[{"label":"하는 일"}]} 로 한 단계씩. label 은 7자 이내.
+- cover.series: name 은 얻는 것(예: '줄 서지 않기'), lines 는 [팝업 이름, 동네나 주소, 기간], tags 는 세 단계의 하는 일(각 10자 이내).`,
+  spot: `SPOT: 사진 찍을 자리 한 곳만 소개한다. 어디에 서고, 무엇을 담고, 언제 가면 좋은지를 알려 준다.
+- open 은 어느 동네의 어떤 자리인지 한 문장. brand 는 팝업과 그 자리. space 는 두세 개: 서는 자리, 화면에 담을 것, (자료나 요청 글로 확인됐을 때만) 가기 좋은 때. close 는 한 마디로 닫는 말. 한 장면은 한 문장, 컷은 하나씩.
+- 서는 자리를 말하는 장면에는 here {"x":0.5,"y":0.65} 를 넣는다. 그 컷에서 사람이 설 바닥의 자리를 화면 비율(왼쪽 위가 0, 오른쪽 아래가 1)로. y 는 0.5~0.72. 바닥이 안 보이거나 자리를 정할 수 없으면 here 를 넣지 않는다.
+- 화면에 담을 것을 말하는 장면에는 here {"frame":true} 를 넣는다(점선 네모가 나온다).
+- cover.series: name 은 그 자리를 부르는 말(예: '무지개 방'), lines 는 [팝업 이름, 동네나 주소, 기간], tags 는 자리 이름 하나, here 는 0번 사진에서 서는 자리(정할 수 없으면 뺀다).`,
+}
+/** 확정한 시리즈 모양으로 만들 때 요청 글 뒤에 붙이는 말 (2026-12-26 대표 '전체 확정'). 사실 확인과 말투 규칙은 그대로 */
+export const seriesText = (s: Series | null) => (s ? `\n\n이번 릴스는 정해진 시리즈 모양으로 만든다. 순서와 카드, 커버는 앞의 설명 대신 아래를 따르고, 사실 · 말투 · 공간 이름 · 컷 규칙은 그대로 지킨다.
+${SERIES_PLAN[s]}
+- 화면에는 가운데 로고, 두 줄 제목(title · place, 장면마다 top), 자막만 나온다. 이름표가 없으니 이름은 say 와 top 에서 말한다. label 은 컷을 확인하는 데 쓰니 아이템 장면에는 그대로 적는다.
+- cover 는 {"photos":[앞의 설명과 같은 사진 네 개],"series":{"name":"14자 이내","lines":["","",""],"tags":[]}} 만 쓴다. lines 는 각 20자 이내이고 확인되지 않은 줄은 뺀다. 기간은 '12.27까지' 꼴.` : '')
+
 /** 성과를 보고 사람이 반영한 제작 규칙. 사실 확인과 형식 규칙보다 뒤 */
 export const learnedText = (rules: string[]) => (rules.length ? `\n\n앞서 올린 영상의 성과를 보고 정한 제작 규칙이다. 위의 형식이나 사실 확인 규칙과 어긋나지 않는 만큼 따른다:\n${rules.map(r => `- ${r.replace(/\s+/g, ' ').slice(0, 200)}`).join('\n')}` : '')
 
@@ -202,7 +224,7 @@ export function hiddenNames(r: Research | null): string[] {
 
 const NOW = /(가면|오면|가시면) (볼|만날|만나|즐길)|열리고|열립니다|만날 수 있습니다|볼 수 있습니다|예약해야|들어갈 수 있|지금 열/
 /** 지시서의 기사 · 날짜 · 공간 소개를 찾은 자료로 채우고, 확인할 수 없는 것은 뺀다. why: 다시 물어야 할 이유 */
-export function fillPlan(plan: Record<string, unknown>, r: Research | null, given: string, today = ''): { plan: Record<string, unknown>; why: string } {
+export function fillPlan(plan: Record<string, unknown>, r: Research | null, given: string, today = '', series: Series | null = null): { plan: Record<string, unknown>; why: string } {
   const known = new Set(digits(`${JSON.stringify(r ?? {})} ${given}`.replace(/-/g, ' '))), stray = (s: unknown) => digits(String(s ?? '')).filter(n => !known.has(n))
   const used = new Set<number>(), seen = new Set<string>(), blocks: Record<string, unknown>[] = []
   const hidden = hiddenNames(r), names = (v: unknown) => { const t = plain(typeof v === 'string' ? v : JSON.stringify(v ?? '')); return hidden.some(w => t.includes(w)) }
@@ -229,7 +251,7 @@ export function fillPlan(plan: Record<string, unknown>, r: Research | null, give
     else if (card?.kind === 'why' && !/왜/.test(String(b?.say))) card = null
     else if (card?.kind === 'number' && stray(card.value).length) card = null
     else if (card?.kind === 'steps' && (names(card.steps) || stray(JSON.stringify(card.steps ?? '')).length)) card = null
-    if (card && seen.has(String(card.kind))) card = null
+    if (card && seen.has(String(card.kind)) && !(series && card.kind === 'steps')) card = null
     if (card) seen.add(String(card.kind))
     next.card = card
     // 장면마다 다른 위쪽 제목: 확인할 수 없는 말이 들면 그 장면만 첫 제목을 그대로 둔다
@@ -250,6 +272,10 @@ export function fillPlan(plan: Record<string, unknown>, r: Research | null, give
   // What's 표지는 늘 쓰는 커버라 통째로 빼지 않고, 자료에 없는 숫자나 약속이 든 문구만 비운다
   if (cover.item && (stray(JSON.stringify(c.item.lines ?? [])).length || unsure(c.item.lines).length)) cover.item = { ...c.item, lines: [] }
   if (stray(c.foot).length) cover.foot = ''
+  if (series && c.series) {
+    const bad = (s: unknown) => names(s) || stray(s).length > 0 || unsure(s).length > 0, keep = (v: unknown) => (Array.isArray(v) ? v : []).filter(s => !bad(s))
+    cover.series = { ...c.series, name: bad(c.series.name) ? r?.popup.name || String(plan.title ?? '') : c.series.name, lines: keep(c.series.lines), tags: keep(c.series.tags) }
+  }
   return { plan: { ...plan, form: 'two', blocks, cover, sources: (r?.articles ?? []).filter(a => used.has(a.id)).map(({ press, title, url, date }) => ({ press, title, url, date })), partner: r?.partner?.name ?? null, ended: ended ? r!.popup.until : null }, why }
 }
 

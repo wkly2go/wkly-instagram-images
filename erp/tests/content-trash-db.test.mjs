@@ -26,7 +26,7 @@ before(async () => {
   create table mail_index(id text primary key,thread_id text,from_addr text,from_name text,labels text[],subject text,sent_at timestamptz,synced_at timestamptz);
   create function public.agent_token_check(text,text)returns uuid language sql as $$select null::uuid$$;
   create table usage_checks(key text primary key,area text,device text,who text,title text,steps text,expect text,path text,since date,sort int);`)
-  for (const f of ['20261222160000_content_reviews', '20261222170000_content_studio', '0113_sales_pipeline', '0114_growth_workspace', '0117_growth_approval_context', '20261117130000_growth_instagram_publish', '20261127160000_video_edit_jobs', '20261223220000_content_trash', '20261224010000_studio_templates', '20261224020000_studio_template_update', '20261224030000_studio_free_design'])
+  for (const f of ['20261222160000_content_reviews', '20261222170000_content_studio', '0113_sales_pipeline', '0114_growth_workspace', '0117_growth_approval_context', '20261117130000_growth_instagram_publish', '20261127160000_video_edit_jobs', '20261223220000_content_trash', '20261224010000_studio_templates', '20261224020000_studio_template_update', '20261224030000_studio_free_design', '20261226170000_studio_series_design'])
     await db.exec(await readFile(new URL(`../supabase/migrations/${f}.sql`, import.meta.url), 'utf8'))
   await as(ADMIN, 'select content_review_roles_save($1,$2)', [[MAKER], [LEAD, AI, GONE]])
 })
@@ -135,6 +135,9 @@ test('템플릿: 저장 규칙 · 지우기와 되돌리기 · 만든 사람과 
   // 사진이 든 것 · 확정 전 새 디자인 · 모르는 시리즈 · 모자란 릴스 설정은 표가 거절
   for (const [kind, series, body] of [['carousel', 'interview', { ...doc, photos: { c1: 'x' } }], ['carousel', 'interview', { ...doc, classic: undefined }], ['carousel', 'items', doc], ['carousel', null, doc], ['reel', null, { ...reel, template: 'x' }], ['reel', null, { ...reel, target_seconds: 500 }], ['reel', null, { template: 'cuts' }], ['reel', 'venue', reel]])
     await assert.rejects(save(MAKER, kind, series, `거절 ${JSON.stringify(body)}`.slice(0, 40), body), code('23514'))
+  // 확정한 시리즈(2026-12-26)와 20초 릴스는 저장됨
+  for (const s of ['curation', 'howto']) await save(MAKER, 'carousel', s, `시리즈 ${s}`, doc)
+  await save(MAKER, 'reel', null, '20초', { ...reel, target_seconds: 20 })
   // 빈 화면에서 만드는 자유 디자인만 한 장짜리가 됨
   const one = { ...doc, pages: [['page', '']] }
   await save(MAKER, 'carousel', 'free', '자유 한 장', one)

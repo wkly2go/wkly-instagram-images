@@ -12,7 +12,7 @@ export type HitSound = 'label' | 'move' | 'click'
 export type MuteKey = 'logo' | 'title' | 'label' | 'click' | 'end'
 /** 글자 · 로고 자리: x · y (1080×1920) · k 크기 배율 · off 숨김. 없는 값은 늘 쓰는 자리 */
 export interface Spot { x?: number; y?: number; k?: number; off?: boolean }
-export interface ReelLook { logo?: Spot; note?: Spot; sub?: Spot; mute?: MuteKey[] }
+export interface ReelLook { logo?: Spot; note?: Spot; sub?: Spot; mute?: MuteKey[]; /** 요청할 때 고른 시리즈 모양 (지시서에는 series 로 적힘) */ series?: ReelSeries }
 export interface ReelShot { clip: number; start: number; seconds: number; people: boolean; /** 방문객이 아니어서 가리지 않을 자리 */ clear?: number[][]; focus?: number; sound?: HitSound }
 export interface ReelText { s: string; x: number; y: number; k?: number }
 /** 원리 · 순서의 한 단계: 이름(말에 나오는 낱말로 시작)과 그림 (tools/video-worker/reel/icons.json) */
