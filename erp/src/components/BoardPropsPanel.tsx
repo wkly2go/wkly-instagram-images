@@ -2,6 +2,8 @@
 // (2026-11-29 대표 '피그마와 동일한 사용자 환경을 만들어' · 계산은 lib/boardProps.ts)
 import { AlignCenter, AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignLeft, AlignRight, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround, List, SlidersHorizontal, Columns3, Rows3 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
+import { autoBoxOf, autoOf, canWrap, setAuto, unwrapAuto, type AutoBox } from '../lib/boardFlow'
+import { dropStyle, fitsSlot, putStyle, styleOfPicked, type BoardStyle, type StyleSlot } from '../lib/boardStyles'
 import { BOARD_FONT } from '../lib/boardFonts'
 import { FONT_SIZES, alignTo, angleOf, boxOf, bulletOf, toggleBullets, distribute, editable, fontSizeOf, gapOf, isColor, moveTo, resizeTo, rotateTo, setFontSize, setShapeStyle, setTextStyle, stack, styleOf, type Align, type PEl } from '../lib/boardProps'
 
@@ -11,7 +13,7 @@ const FAMILIES: { id: number; name: string }[] = [
 ]
 const hex = (v: string | null | undefined) => (v && /^#[0-9a-f]{6}$/i.test(v) ? v : '#ffffff')
 
-export function BoardPropsPanel({ all, ids, selKey, frame, edit, more, onMore }: { all: readonly PEl[]; ids: readonly string[]; selKey: string; frame: PEl | undefined; edit: Edit; more: boolean; onMore: () => void }) {
+export function BoardPropsPanel({ all, ids, selKey, frame, edit, more, onMore, onWrap, styles = [] }: { all: readonly PEl[]; ids: readonly string[]; selKey: string; frame: PEl | undefined; edit: Edit; more: boolean; onMore: () => void; onWrap: () => void; styles?: readonly BoardStyle[] }) {
   // 쌓기 간격: 방금 적은 값 → 지금 틈이 고르면 그 값 → 마지막에 쓴 값 (피그마 자동 레이아웃의 '간격')
   const [gap, setGap] = useState(16)
   const [typed, setTyped] = useState<{ key: string; v: number } | null>(null)
@@ -50,6 +52,21 @@ export function BoardPropsPanel({ all, ids, selKey, frame, edit, more, onMore }:
   const al = (how: Align, title: string, icon: ReactNode) => <button key={how} type="button" className="icon-btn" title={title} aria-label={title} disabled={ids.length < 2 && !frame}
     onClick={() => edit((els, s) => alignTo(els, s, how, frame ? { x: frame.x, y: frame.y, width: frame.width, height: frame.height } : null))}>{icon}</button>
   const one = !!frame && ids.length < 2
+  // 자동 정렬 상자: 고른 것이 모두 든 상자
+  const auto = autoBoxOf(all, ids), au = auto && autoOf(auto)
+  const setA = (p: Partial<AutoBox>) => edit(els => setAuto(els, auto!.id, p))
+  /** 함께 쓰는 색 · 글자 모양 고르기 (있을 때만) */
+  const shared = (slot: StyleSlot, title: string, texts = false) => {
+    const list = styles.filter(s => fitsSlot(s, slot))
+    if (!list.length) return null
+    const cur = styleOfPicked(all, ids, slot, texts)
+    return <select className="bpp-select bpp-shared" value={cur ?? ''} aria-label={title} title={`${title} — 디자인 칸에서 값을 바꾸면 이어진 곳이 함께 바뀜`}
+      onChange={e => { const s = list.find(v => v.id === e.target.value); edit((els, i) => (s ? putStyle(els, i, slot, s, texts) : dropStyle(els, i, slot, texts))) }}>
+      <option value="">{slot === 'text' ? '함께 쓰는 글자 모양' : '함께 쓰는 색'} 없음</option>
+      {cur && !list.some(s => s.id === cur) && <option value={cur}>지운 것</option>}
+      {list.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+    </select>
+  }
   const sec = (title: string, body: ReactNode) => <section className="bpp-sec"><h5>{title}</h5>{body}</section>
   return (
     <aside className="board-ppanel" aria-label="고른 요소 속성" onPointerDown={e => e.stopPropagation()} onWheel={e => e.stopPropagation()}>
@@ -71,7 +88,25 @@ export function BoardPropsPanel({ all, ids, selKey, frame, edit, more, onMore }:
         {num('W', '가로 크기', Math.round(b.width), n => edit((els, s) => resizeTo(els, s, { width: n })), { min: 1 })}
         {num('H', '세로 크기', Math.round(b.height), n => edit((els, s) => resizeTo(els, s, { height: n })), { min: 1 })}
       </div>)}
-      {ids.length > 1 && sec('쌓기', <div className="bpp-row">
+      {au && sec('자동 정렬', <>
+        <div className="bpp-row bpp-icons">
+          <button type="button" className={`icon-btn${au.d === 'v' ? ' on' : ''}`} title="세로로 줄 세우기" aria-label="세로로 줄 세우기" aria-pressed={au.d === 'v'} onClick={() => setA({ d: 'v' })}><Rows3 size={14} /></button>
+          <button type="button" className={`icon-btn${au.d === 'h' ? ' on' : ''}`} title="가로로 줄 세우기" aria-label="가로로 줄 세우기" aria-pressed={au.d === 'h'} onClick={() => setA({ d: 'h' })}><Columns3 size={14} /></button>
+          <span className="bpp-gapline" aria-hidden="true" />
+          {(au.d === 'v' ? [['start', '왼쪽에 맞춤', <AlignStartVertical size={14} key="s" />], ['center', '가운데에 맞춤', <AlignCenterVertical size={14} key="c" />], ['end', '오른쪽에 맞춤', <AlignEndVertical size={14} key="e" />]] as const
+            : [['start', '위에 맞춤', <AlignStartHorizontal size={14} key="s" />], ['center', '가운데에 맞춤', <AlignCenterHorizontal size={14} key="c" />], ['end', '아래에 맞춤', <AlignEndHorizontal size={14} key="e" />]] as const).map(([k, t, icon]) => (
+            <button key={k} type="button" className={`icon-btn${au.a === k ? ' on' : ''}`} title={`상자 ${t}`} aria-label={`상자 ${t}`} aria-pressed={au.a === k} onClick={() => setA({ a: k })}>{icon}</button>))}
+        </div>
+        <div className="bpp-row">
+          {num('간격', '상자 안 간격', au.g, n => setA({ g: n }), { min: 0, max: 2000 })}
+          {num('여백', '상자 안쪽 여백', au.p, n => setA({ p: n }), { min: 0, max: 1000 })}
+        </div>
+        <h6>상자 바탕</h6>
+        {color('상자 바탕', String(auto!.backgroundColor ?? 'transparent'), c => edit(els => setShapeStyle(els, [auto!.id], { fill: c })))}
+        <button type="button" className="bpp-more" onClick={() => edit(els => unwrapAuto(els, auto!.id))} title="자리는 그대로 두고 자동 정렬만 끔">자동 정렬 풀기</button>
+      </>)}
+      {canWrap(all, ids) && <button type="button" className="bpp-more" onClick={onWrap} title="한 상자로 묶어 간격을 늘 지킴 — 글이 길어지거나 넣고 빼면 저절로 다시 줄을 섬. 끌어다 놓으면 들어가고, 밖으로 끌면 빠짐"><Rows3 size={13} /> 자동 정렬 상자로 묶기</button>}
+      {!au && ids.length > 1 && sec('쌓기', <div className="bpp-row">
         {num('간격', '요소 사이 간격 — 한 줄 · 한 칸으로 놓인 것은 적는 대로 간격이 바뀌고, 아니면 옆 단추로 쌓을 때 씀 (피그마 자동 레이아웃처럼)', gapNow, typeGap, { min: 0, max: 2000 })}
         <span className="bpp-icons">
           <button type="button" className="icon-btn" title={`가로로 쌓기 — 간격 ${gapNow} · 위를 맞춤`} aria-label="가로로 쌓기" onClick={() => edit((els, s) => stack(els, s, 'h', gapNow))}><Columns3 size={14} /></button>
@@ -86,6 +121,7 @@ export function BoardPropsPanel({ all, ids, selKey, frame, edit, more, onMore }:
         {ang !== undefined && <div className="bpp-row">{num('회전', '회전 각도 (0 ~ 359도 · 시계 방향)', ang, n => edit((els, s) => rotateTo(els, s, n)), { min: -360, max: 360, unit: '°' })}<span className="bpp-fill" /></div>}
       </>)}
       {fs !== undefined && sec('글씨체', <>
+        {shared('text', '함께 쓰는 글자 모양')}
         <select className="bpp-select" aria-label="글꼴" value={st.fontFamily == null ? '' : String(bold ? BOARD_FONT.regular : st.fontFamily)} onChange={e => edit((els, s) => setTextStyle(els, s, { fontFamily: Number(e.target.value) }))}>
           {st.fontFamily === null && <option value="">여러 글꼴</option>}
           {FAMILIES.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
@@ -109,10 +145,12 @@ export function BoardPropsPanel({ all, ids, selKey, frame, edit, more, onMore }:
         </div>
         <h6>글자 색</h6>
         {color('글자', st.textColor, c => edit((els, s) => setTextStyle(els, s, { color: c })), false)}
+        {shared('line', '글자에 함께 쓰는 색', true)}
       </>)}
-      {st.fill !== undefined && sec('채우기', color('채우기', st.fill, c => edit((els, s) => setShapeStyle(els, s, { fill: c }))))}
+      {st.fill !== undefined && sec('채우기', <>{color('채우기', st.fill, c => edit((els, s) => setShapeStyle(els, s, { fill: c })))}{shared('bg', '채우기에 함께 쓰는 색')}</>)}
       {st.stroke !== undefined && sec('외곽선', <>
         {color('외곽선', st.stroke, c => edit((els, s) => setShapeStyle(els, s, { stroke: c })))}
+        {shared('line', '외곽선에 함께 쓰는 색')}
         <div className="bpp-row">{num('굵기', '선 굵기', st.strokeWidth, n => edit((els, s) => setShapeStyle(els, s, { strokeWidth: n })), { min: 0.5, max: 40, step: 0.5 })}</div>
       </>)}
       <button type="button" className={`bpp-more${more ? ' on' : ''}`} onClick={onMore} aria-pressed={more} title="선 모양 · 화살표 머리 · 겹친 순서 · 링크 같은 나머지 값은 왼쪽 세부 패널에서"><SlidersHorizontal size={13} /> 세부 스타일 {more ? '닫기' : '열기'}</button>
