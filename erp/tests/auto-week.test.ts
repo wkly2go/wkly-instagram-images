@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { GROUPS, isReelLine, lineName, WEEK, weekSpots, routeArea } from '../src/lib/studio/weekPlan.ts'
-import { crowdRow, fit, HOWTO, howtoIssues, makeRoute, makeHowto, makeInterview, makeTour, makeVenue, pickFolder, pickItems, pinAt, popupName, spaceFacts, spread, trim, weekName, type HowtoWords, type Item, type Popup, type Talk } from '../src/lib/studio/autoMake.ts'
+import { GROUPS, isReelLine, lineName, WEEK, weekSpots } from '../src/lib/studio/weekPlan.ts'
+import { crowdRow, fit, folderName, HOWTO, howtoIssues, makeRoute, makeHowto, makeInterview, makeTour, makeVenue, pickFolder, pickItems, pinAt, popupName, spaceFacts, spread, trim, weekName, type HowtoWords, type Item, type Popup, type Talk } from '../src/lib/studio/autoMake.ts'
 import { missing } from '../src/lib/studio/model.ts'
 
 const DAY = '2027-01-04'
@@ -9,14 +9,14 @@ const pop = (n: number, more: Partial<Popup> = {}): Popup => ({ slug: `p${n}`, t
 const f = Array.from({ length: 12 }, (_, i) => ({ h: String(i + 10), l: i > 7 ? 3 : 2 }))
 const crowd = { at: `${DAY} 09:09`, areas: [{ a: '성수카페거리', f }] }
 
-test('편성표: 31편, 모두 10시 이후, 캐러셀 21 · 릴스 10', () => {
-  assert.equal(WEEK.length, 31)
+test('편성표: 32편, 모두 10시 이후, 캐러셀 20 · 릴스 12', () => {
+  assert.equal(WEEK.length, 32)
   assert.ok(WEEK.every(p => p.hm >= '10:00' && p.hm < '22:00'))
-  assert.equal(WEEK.filter(p => isReelLine(p.line)).length, 10)
+  assert.equal(WEEK.filter(p => isReelLine(p.line)).length, 12)
   assert.equal(WEEK.filter(p => p.line === 'trend').length, 7)
   const spots = weekSpots(DAY)
   assert.deepEqual([spots[0].day, spots[0].line, spots.at(-1)!.day], [DAY, 'trend', '2027-01-10'])
-  assert.equal(new Set(spots.map(s => `${s.day}${s.hm}${s.line}${s.form}`)).size, 31)
+  assert.equal(new Set(spots.map(s => `${s.day}${s.hm}${s.line}${s.form}`)).size, 32)
   assert.ok(WEEK.every(p => GROUPS.some(g => g.lines.includes(p.line))))
   assert.deepEqual([lineName('howto', 'PLAY'), lineName('tour', '성수'), lineName('curation'), lineName('trend')], ['HOW TO PLAY', '팝업순례 성수', 'WHAT’S CURATION', 'TREND NOW'])
 })
@@ -45,19 +45,26 @@ test('지도 핀: 이름난 건물은 정한 자리, 같은 건물은 겹치지 
   for (let i = 0; i < 7; i++) for (let k = 0; k < i; k++) assert.ok(Math.hypot((s[i][0] - s[k][0]) * 926, (s[i][1] - s[k][1]) * 956) >= 44)
   assert.equal(pinAt('성수', pop(1, { lat: null, lng: null })), null)
 })
-test('ROUTE: 한 동네를 걷는 코스, 가운데는 맛집', () => {
-  assert.deepEqual(['2027-01-04', '2027-01-11', '2027-01-18', '2026-12-28'].map(routeArea), ['홍대', '성수', '홍대', '성수'])
-  assert.equal(weekSpots('2027-01-11').find(s => s.line === 'route')?.form, '성수')
-  // 동쪽부터 차례로 놓인 네 곳을 뒤섞어 줘도 지나온 길을 되돌아가지 않음
-  const list = [3, 1, 4, 2, 5].map(n => pop(n, { lat: 37.5431, lng: 127.0535 + (n - 3) * .0008 })), m = makeRoute('성수', '2027-01-10', list, ['p1', 'p2', 'p3', 'p4'])
-  assert.ok([['p1', 'p2', 'p3', 'p4'], ['p4', 'p3', 'p2', 'p1']].some(x => x.join() === m.used.join()))
-  assert.deepEqual(m.doc.pages.map(p => p[0]), ['cover', 'course', 'place', 'place', 'meal', 'place', 'place', 'end'])
-  assert.equal(m.doc.pages[1][4].split('\n')[2], '맛집')
-  for (const s of Object.keys(m.pics)) m.doc.photos[s] = 'x'
-  // 맛집은 저절로 채우지 않음: 사람이 적을 것만 남음
-  assert.deepEqual(missing('route', m.doc).map(x => x.page), [4])
-  assert.match(m.wait.join(), /맛집/)
-  assert.equal(makeRoute('홍대', '2027-01-10', list, ['p1']).used.length, 0)
+test('ROUTE: 성수와 홍대 한 편씩, 찍은 폴더를 걷는 순서로 잇고 세 번째는 다녀온 사람이 적은 맛집', () => {
+  assert.deepEqual(weekSpots('2027-01-11').filter(s => s.line === 'route').map(s => [s.day, s.hm, s.form]), [['2027-01-16', '15:00', '성수'], ['2027-01-17', '12:00', '홍대']])
+  const dir = (d: string, name: string, files = 12) => ({ path: `#WKLY/팝업 아이템/1월/${d}/${name}/영상`, files, newest: '2027-01-08T09:00:00+00:00' })
+  // 동쪽부터 차례로 놓인 곳. 폴더는 뒤섞어 준다. 예시5 는 동네를 안 적었지만 홈페이지 일정에 같은 이름이 있고, 예시9 는 어디인지 모름
+  const pops = [1, 2, 3, 5].map(n => pop(n, { end: '2027-01-18', lat: 37.5431, lng: 127.0535 + (n - 3) * .0008 }))
+  const folders = [dir('20270108_성수', '예시3'), dir('20270108_성수', '맛집 예시국수', 4), dir('20270108', '예시5 팝업'), dir('20270108_성수', '예시1'), dir('20270108', '예시9'), dir('20270108_홍대', '예시8'), dir('20270108_성수', '예시2')]
+  const meal = { name: '예시국수', dish: '비빔국수', taste: '매콤하고 면이 쫄깃했어요', ad: true }, m = makeRoute('성수', '2027-01-16', folders, pops, meal, [])
+  assert.deepEqual(m.wait, [])
+  const names = m.job!.look.folders.map(folderName)
+  assert.ok([['예시1', '예시2', '맛집 예시국수', '예시3', '예시5 팝업'], ['예시5 팝업', '예시3', '맛집 예시국수', '예시2', '예시1']].some(x => x.join() === names.join()), names.join())
+  assert.deepEqual([m.job!.look.series, m.job!.look.ad, folderName(m.job!.source_folder)], ['route', true, '맛집 예시국수'])
+  assert.match(m.job!.instructions, /3번 맛집 예시국수 \| 먹은 음식 비빔국수/); assert.match(m.job!.instructions, /1월 18일까지 \(1\.18\)/)
+  // 맛집을 적기 전, 금액이 든 글, 동네를 모르는 폴더만 있을 때는 만들지 않음
+  assert.match(makeRoute('성수', '2027-01-16', folders, pops, null, []).wait.join(), /맛집의 이름/)
+  assert.match(makeRoute('성수', '2027-01-16', folders, pops, { ...meal, dish: '국수 9,000원' }, []).wait.join(), /금액/)
+  const none = makeRoute('홍대', '2027-01-17', folders, pops, meal, [])
+  assert.equal(none.job, null); assert.match(none.wait.join(), /1곳 \(3곳부터.*맛집 촬영 폴더/)
+  // 끝난 팝업은 뺌. 맛집 폴더는 다른 릴스에 쓰지 않음
+  assert.equal(makeRoute('성수', '2027-01-16', folders, pops.map(p => ({ ...p, end: '2027-01-12' })), meal, []).job, null)
+  assert.equal(pickFolder('spot', '2027-01-16', [dir('20270108_성수', '맛집 예시국수')], []), null)
 })
 test('VENUE: 홈페이지 글에서 사실만 옮김', () => {
   const summary = 'VENUE예시 공간▪ 위치: 서울 성동구 예시길 1, 1층 &middot; 예시역 도보▪ 대관층 /총층&middot; 대관 층 : 1F &middot; 마당▪ 공간 평수&middot; 라운지 : 약 38.4평(126㎡)&middot; 마당 : 약 20평▪ 공간 특이 사항: 천장고 3.2m &middot; 자연채광 &middot; 주차 2대[ext][fp1]'

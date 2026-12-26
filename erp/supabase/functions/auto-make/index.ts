@@ -5,7 +5,7 @@
 //  사람이 고친 콘텐츠는 덮지 않고 남은 것이 있는지만 다시 본다. AI 는 HOW TO 글에만 쓴다
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
-import { HOWTO_N, howtoIssues, makeHowto, makeInterview, makeRoute, makeTour, makeVenue, pickFolder, pickItems, pinAt, reelJob, type Congest, type HowtoWords, type Item, type Made, type Pic, type Popup, type Space, type Talk } from '../../../src/lib/studio/autoMake.ts'
+import { HOWTO_N, howtoIssues, makeHowto, makeInterview, makeRoute, makeTour, makeVenue, pickFolder, pickItems, pinAt, reelJob, type Congest, type Folder, type HowtoWords, type Item, type Made, type Meal, type Pic, type Popup, type Space, type Talk } from '../../../src/lib/studio/autoMake.ts'
 import { missing, type SeriesKey, type StudioDoc } from '../../../src/lib/studio/model.ts'
 import { hasCards, trendCarousel, type TrendDoc } from '../../../src/lib/studio/trendArticle.ts'
 import { weekSpots, type Line } from '../../../src/lib/studio/weekPlan.ts'
@@ -33,7 +33,7 @@ function rows<T>(r: { data: unknown; error: unknown }, what: string): T {
   return r.data as T
 }
 
-interface Slot { id: string; day: string; hm: string; line: Line; form: string; studio_id: string | null; job_id: string | null; made_rev: number | null; used: string[] }
+interface Slot { id: string; day: string; hm: string; line: Line; form: string; studio_id: string | null; job_id: string | null; made_rev: number | null; used: string[]; meal: Partial<Meal> | null }
 interface Home { popups: Popup[]; spaces: Space[]; items: Item[]; congest: Congest | null }
 async function home(from: string, to: string): Promise<Home> {
   const [key, pub] = await Promise.all([rpc<string | null>('traffic_secret_get', { p_name: 'HOME_TRAFFIC_KEY' }), sb.from('app_settings').select('value').eq('key', 'homepage_publishable_key').maybeSingle().then(r => r.data?.value)])
@@ -128,7 +128,6 @@ async function talks(): Promise<Talk[]> {
 async function build(s: Slot, h: () => Promise<Home>): Promise<Made> {
   const permits = async () => rows<{ slug: string }[]>(await sb.from('auto_permits').select('slug').eq('ok', true), '사용 허락').map(x => x.slug)
   if (s.line === 'tour') { const d = await h(); return makeTour(s.form, s.day, await locate(s.form, d.popups), await permits(), d.congest) }
-  if (s.line === 'route') return makeRoute(s.form, s.day, await locate(s.form, (await h()).popups), await permits())
   const used = await usedBy(s)
   if (s.line === 'venue') return makeVenue(s.day, (await h()).spaces, used)
   if (s.line === 'interview') return makeInterview(s.day, await talks(), used)
@@ -158,6 +157,14 @@ async function trend(s: Slot) {
   if ((await sb.from('trend_articles').update({ studio_id: id }).eq('id', a.id).is('studio_id', null)).error) throw new Told('원고와 잇지 못했습니다.')
   return done(s, { studio_id: id, title: a.doc.title.slice(0, 120), ...waiting(left('trend', doc)) })
 }
+async function route(s: Slot, h: () => Promise<Home>) {
+  const folders = rows<Folder[]>(await sb.from('video_source_folders').select('path,files,newest:newest_at').order('newest_at', { ascending: false }).limit(300), '촬영 폴더')
+  const { job, title, wait } = makeRoute(s.form, s.day, folders, await locate(s.form, (await h()).popups), s.meal, await usedBy(s))
+  if (!job) return done(s, { title, ...waiting(wait) })
+  const r = await sb.from('video_edit_jobs').insert(job).select('id').single()
+  if (r.error) throw new Told('릴스 제작을 맡기지 못했습니다.')
+  return done(s, { job_id: r.data.id, title, used: job.look.folders, wait: [] })
+}
 async function reel(s: Slot) {
   const [folders, jobs] = await Promise.all([sb.from('video_source_folders').select('path,files,newest:newest_at').order('newest_at', { ascending: false }).limit(300), sb.from('video_edit_jobs').select('source_folder').order('created_at', { ascending: false }).limit(1000)])
   const f = pickFolder(s.line as 'curation', s.day, rows(folders, '촬영 폴더'), rows<{ source_folder: string }[]>(jobs, '지난 릴스').map(x => x.source_folder))
@@ -168,6 +175,7 @@ async function reel(s: Slot) {
 }
 async function one(s: Slot, h: () => Promise<Home>) {
   if (s.line === 'trend') return trend(s)
+  if (s.line === 'route') return route(s, h)
   if (s.line === 'curation' || s.line === 'tips' || s.line === 'spot') return reel(s)
   const old = s.studio_id ? await studio(s.studio_id) : null, series = s.line as SeriesKey
   if (old && old.revision !== s.made_rev) return look(s, old)

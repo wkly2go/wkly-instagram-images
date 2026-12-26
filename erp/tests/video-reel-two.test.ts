@@ -2,7 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { alike, checkResearch, fillPlan, headline, HOOK_SWAPS, hiddenNames, learnedText, parseRings, parseSpans, readSpaces, REEL_SYSTEM, reelSystem, researchText, seriesText, stepless, syllableBudget, weakOpen } from '../supabase/functions/video-worker/reel.ts'
-import { cleanCard, cleanTwo, faceShots, fillShort, readAloud, rematch, setRings, setSpans, shotViews, syllables, tidy, toCover, toRender, TWO_LIMIT, wantsPoint } from '../tools/video-worker/reel-plan.mjs'
+import { cleanCard, cleanTwo, clipTag, faceShots, fillShort, jobFolders, PAID, readAloud, rematch, setRings, setSpans, shotViews, spreadEach, syllables, tidy, toCover, toRender, TWO_LIMIT, wantsPoint } from '../tools/video-worker/reel-plan.mjs'
+import { draftPost } from '../src/lib/reelPublish.ts'
 import { topOf } from '../src/lib/studio/reelTwo.ts'
 import { COVERS, coversOf, photosOf, pickCover } from '../src/lib/studio/reelCovers.ts'
 import { LIMIT, planProblem, setTop, timeline, type ReelPlan } from '../src/lib/studio/reelEdit.ts'
@@ -95,7 +96,7 @@ test('커버: 모양마다 문구가 다르고, 물건을 모르면 돋보기를
   assert.equal(pickCover(grid, 'item').cover.name, '고친 줄', '다른 것을 봤다 돌아와도 고친 문구가 남는다')
   assert.equal(coversOf({ cover: plan.cover }).length, 1)
   assert.equal(pickCover(edited, 'lens'), edited)
-  assert.equal(COVERS.length, 9, '질문 릴스 여섯 + 시리즈 셋')
+  assert.equal(COVERS.length, 10, '질문 릴스 여섯 + 시리즈 넷')
   // 사진 셋뿐이면 네 칸은 없다 · 숫자가 없으면 숫자 커버도 없다
   const few = cleanTwo({ ...raw(), cover: { ...cover(), photos: cover().photos.slice(0, 3), number: null } }, clips)!
   assert.deepEqual(few.covers.map((c: { style: string }) => c.style), ['item', 'ask', 'lens', 'band'])
@@ -348,5 +349,25 @@ test("시리즈 릴스 (2026-12-26 대표 '전체 확정'): 단계는 한 장면
   assert.deepEqual([art.style, art.photo, art.here], ['spot', { clip: '/a/1.mov', at: 1 }, { x: 270, y: 1200, k: 1 }])
   assert.equal(planProblem({ ...back, clips: [] } as unknown as ReelPlan), null)
   assert.equal(seriesText(null), '')
-  for (const s of ['curation', 'tips', 'spot'] as const) assert.match(seriesText(s), new RegExp(s.toUpperCase()))
+  for (const s of ['curation', 'route', 'tips', 'spot'] as const) assert.match(seriesText(s), new RegExp(s.toUpperCase()))
+})
+
+test("ROUTE 릴스 (2026-12-26 대표 '릴스 두 편'): 걷는 순서의 폴더를 고르게 읽고, 번호와 이름이 장면마다 나옴", () => {
+  const roots = ['#W/팝업 아이템'], at = (n: string) => `#W/팝업 아이템/1월/20270108_성수/${n}/영상`, job = { source_folder: at('맛집 예시'), look: { series: 'route', folders: ['가', '나', '맛집 예시', '다'].map(at) } }
+  assert.deepEqual(jobFolders(job, roots), job.look.folders)
+  assert.deepEqual(jobFolders({ ...job, look: { series: 'curation', folders: job.look.folders } }, roots), [job.source_folder], '다른 시리즈는 폴더 하나')
+  for (const bad of ['#다른곳/영상', '#W/팝업 아이템/../비밀']) assert.equal(jobFolders({ ...job, look: { ...job.look, folders: [bad] } }, roots), null)
+  const picked = spreadEach([Array.from({ length: 30 }, (_, i) => `a${i}`), ['b0', 'b1'], Array.from({ length: 30 }, (_, i) => `c${i}`)])
+  assert.ok(picked.length <= 40 && picked.includes('b1') && picked.filter((x: string) => x[0] === 'c').length === 13)
+  assert.equal(clipTag(3, at('맛집 예시'), 'C01.MOV'), '3번 맛집 예시 · C01.MOV')
+
+  const stops = ['길고 긴 예시 브랜드 팝업', '예시 향수', '맛집', '예시 문구'], block = (role: string, n: number) => ({ role, card: { kind: 'steps', from: n, steps: [{ label: stops[n - 1] }] }, say: `${n}번째로 간 곳입니다.`, shots: [shot(n)] })
+  const plan = cleanTwo({ title: '성수 한 바퀴', place: '걷고 먹고', cover: { photos: cover().photos, series: { name: '성수 한 바퀴', lines: ['팝업 세 곳과 맛집 한 곳', '1.18까지', ''], tags: stops } }, blocks: [{ role: 'open', say: '성수를 걷고 왔어요.', shots: [shot(5)] }, block('brand', 1), block('space', 2), block('space', 3), block('space', 4), { role: 'close', say: '어디부터 가 볼까요?', shots: [shot(6)] }] }, clips, 'route')!
+  assert.deepEqual([plan.cover.style, plan.cover.tags], ['route', ['길고 긴 예시 브랜드', '예시 향수', '맛집', '예시 문구']])
+  assert.deepEqual(plan.blocks.filter((b: { card?: unknown }) => b.card).map((b: { card: { from?: number; steps: { label: string }[] } }) => [b.card.from ?? 1, b.card.steps[0].label]), stops.map((s, i) => [i + 1, s]))
+  plan.blocks.forEach((b: { source?: string }) => { b.source = PAID })
+  const back = tidy(plan, clips)!, post = draftPost(back as never, '')
+  assert.ok(toRender(back, clips, null).blocks.every((b: { source?: string }) => b.source === PAID), '음식을 제공받았다는 표시가 고친 뒤에도 남음')
+  assert.ok(post.caption.startsWith(PAID)); assert.match(post.caption, /3\. 맛집/)
+  assert.equal(planProblem({ ...back, clips: [] } as unknown as ReelPlan), null)
 })

@@ -149,7 +149,7 @@ export function VideoEdits({ reviews }: { reviews: Review[] }) {
 
       <div className="ve-field"><span>시리즈</span>
         <div className="ve-tpl two" role="radiogroup" aria-label="릴스 시리즈">
-          {SERIES.map(s => <button key={s.key} type="button" role="radio" aria-checked={form.look?.series === s.key} onClick={() => setForm({ ...form, look: { ...form.look, series: s.key }, target_seconds: s.seconds })}><b>{s.name}</b><small>{s.hint} · {secondsLabel(s.seconds)}</small></button>)}
+          {SERIES.filter(s => s.key !== 'route' || form.look?.series === 'route').map(s => <button key={s.key} type="button" role="radio" aria-checked={form.look?.series === s.key} onClick={() => setForm({ ...form, look: { ...form.look, series: s.key }, target_seconds: s.seconds })}><b>{s.name}</b><small>{s.hint} · {secondsLabel(s.seconds)}</small></button>)}
           <button type="button" role="radio" aria-checked={!form.look?.series} onClick={() => setForm({ ...form, look: { ...form.look, series: undefined }, target_seconds: 60 })}><b>질문 릴스</b><small>질문으로 열고 이야기를 풀어 가는 앞의 모양 · 59초</small></button>
         </div>
       </div>

@@ -59,8 +59,8 @@ export function CoverFields({ cover, onChange }: { cover: Pick<ReelCover, 'style
   const tag = (name: string, i: number, max: number) => <label key={name}>{name}<input className="input" maxLength={max} value={cover.tags[i] ?? ''} onChange={e => put('tags', i, e.target.value)} /></label>
   const first = (name: string) => <label>{name}<input className="input" maxLength={14} value={cover.name} onChange={e => onChange({ name: e.target.value }, 'cname')} /></label>
   if (!cover.style) return <div className="cp-fields">{first('이름')}<div className="cp-row">{[0, 1, 2, 3, 4, 5].map(i => tag(`볼거리 ${i + 1}`, i, 10))}</div>{line('소개', 0, 30)}{line('기간', 1, 30)}{line('태그', 2, 30)}</div>
-  if (isSeries(cover.style)) return <div className="cp-fields">{first(cover.style === 'tips' ? '얻는 것' : cover.style === 'spot' ? '자리를 부르는 말' : '팝업 이름')}
-    {cover.style === 'tips' && [0, 1, 2].map(i => tag(`${i + 1}단계`, i, 16))}{cover.style === 'spot' && tag('자리 이름', 0, 16)}
+  if (isSeries(cover.style)) return <div className="cp-fields">{first(cover.style === 'tips' ? '얻는 것' : cover.style === 'spot' ? '자리를 부르는 말' : cover.style === 'route' ? '코스 이름' : '팝업 이름')}
+    {cover.style === 'route' && [0, 1, 2, 3, 4].map(i => tag(i === 2 ? '3번째 (맛집)' : `${i + 1}번째`, i, 12))}{cover.style === 'tips' && [0, 1, 2].map(i => tag(`${i + 1}단계`, i, 16))}{cover.style === 'spot' && tag('자리 이름', 0, 16)}
     {line('상자 큰 줄', 0, 26)}{line('상자 둘째 줄', 1, 26)}{line('상자 셋째 줄', 2, 26)}</div>
   if (cover.style === 'item') return <div className="cp-fields">{first('브랜드명')}{line('슬로건', 0, 20)}</div>
   return <div className="cp-fields">{first('첫 줄')}{line('둘째 줄', 0, 14)}
