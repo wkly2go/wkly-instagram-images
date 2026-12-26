@@ -29,7 +29,7 @@ html .ml-list:is(#_, .ml-list) .ml-d { width: 96px; text-align: right; font-vari
 .ml-start li button { flex: 1; min-width: 0; padding: 10px; display: flex; flex-direction: column; gap: 4px; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); color: var(--tx-sub); font: inherit; text-align: left; cursor: pointer; }
 .ml-start li b { font-weight: 600; color: var(--tx-title); }
 .ml :is(.ml-kinds, .ml-start) button:focus-visible { outline: 2px solid var(--ink-strong); outline-offset: 1px; }
-html .ml-list.is-narrow:is(#_, .ml-list) .ml-s { width: 84px; }
-html .ml-list.is-narrow:is(#_, .ml-list) .ml-d { width: 80px; }
+html .ml-list.is-narrow:is(#_, .ml-list) .ml-s { width: 90px; }
+html .ml-list.is-narrow:is(#_, .ml-list) .ml-d { width: 86px; }
 .ml-list.is-narrow .ml-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .ml-start li:last-child:nth-child(odd) { grid-column: 1 / -1; }
