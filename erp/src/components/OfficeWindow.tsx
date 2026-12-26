@@ -32,7 +32,6 @@ export default function OfficeWindow({ doc }: { doc: OfficeDoc }) {
   const wait = useRef(new Map<string, { ok: (a: Answer) => void; no: (e: Error) => void }>())
   const ready = useRef<{ p: Promise<void>; go: () => void }>()
   if (!ready.current) { let go = () => {}; const p = new Promise<void>(r => { go = r }); ready.current = { p, go } }
-  const canSave = useRef(false)
   const opened = useRef(false), saving = useRef(false), dirtyNow = useRef(false), alive = useRef(true)
   const mark = (v: boolean) => { dirtyNow.current = v; setDirty(v) }
 
@@ -140,7 +139,7 @@ export default function OfficeWindow({ doc }: { doc: OfficeDoc }) {
     const stay = (e: BeforeUnloadEvent) => { if (dirtyNow.current || saving.current) e.preventDefault() }
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { e.stopPropagation(); close() }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (canSave.current) void save() }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (dirtyNow.current) void save() }
     }
     const back = document.activeElement as HTMLElement | null
     box.current?.focus()
@@ -148,7 +147,6 @@ export default function OfficeWindow({ doc }: { doc: OfficeDoc }) {
     return () => { setOfficeLeave(null); window.removeEventListener('beforeunload', stay); window.removeEventListener('keydown', key, true); back?.focus?.() }
   }, [leave, close, save])
 
-  canSave.current = state.at === 'edit' && editing
   const startEdit = () => void ask('document:set-readonly', { readonly: false }).then(() => setEditing(true)).catch(e => toast(e.message))
   const download = async () => {
     try {
@@ -165,8 +163,7 @@ export default function OfficeWindow({ doc }: { doc: OfficeDoc }) {
           <b title={name}>{name}</b>
           <span className="ofw-state" role="status">{busy ? '저장하는 중' : edit ? dirty ? '저장 안 됨' : editing ? '' : '보기' : ''}</span>
           {edit && !editing && <Button size="sm" kind="outline" onClick={startEdit}><Pencil size={14} /> 고치기</Button>}
-          {/* 편집기가 고친 것을 못 알릴 때가 있어(열자마자 친 글자) 저장은 늘 누를 수 있게 둔다 */}
-          {edit && editing && <Button size="sm" kind="blue" disabled={busy} onClick={() => void save()}><Save size={14} /> 저장</Button>}
+          {edit && editing && <Button size="sm" kind="blue" disabled={busy || !dirty} onClick={() => void save()}><Save size={14} /> 저장</Button>}
           {original.current && <button type="button" className="icon-btn" onClick={() => void download()} aria-label="내려받기" title="내려받기"><Download size={16} /></button>}
           {google && !doc.local && <button type="button" className="icon-btn" onClick={() => openPopup(google)} aria-label="구글 드라이브에서 열기" title="구글 드라이브에서 열기"><ExternalLink size={16} /></button>}
           <button type="button" className="icon-btn" onClick={close} aria-label="닫기" title="닫기"><X size={18} /></button>
