@@ -3,7 +3,7 @@ import type { AutoSlot } from '../src/lib/studio/autoWeekApi.ts'
 import { filmNotes, weekTodo } from '../src/lib/studio/weekTodo.ts'
 import assert from 'node:assert/strict'
 import { GROUPS, inSeries, isReelLine, lineName, SERIES, WEEK, weekSpots } from '../src/lib/studio/weekPlan.ts'
-import { clearSpots, crowdRow, fit, folderName, HOWTO, howtoIssues, tidyHowto, makeRoute, makeHowto, makeInterview, makeTour, makeVenue, pickFolder, pickItems, pinAt, popupName, spaceFacts, spread, trim, weekName, type HowtoWords, type Item, type Popup, type Talk, aboutSpace, mailPhotos, reelJob, toldAlready, usedFolders } from '../src/lib/studio/autoMake.ts'
+import { clearSpots, crowdRow, fit, folderName, HOWTO, howtoIssues, tidyHowto, makeRoute, makeHowto, makeInterview, makeTour, makeVenue, pickFolder, pickItems, pinAt, popupName, spaceFacts, spread, trim, weekName, type HowtoWords, type Item, type Popup, type Talk, aboutSpace, joinSpaces, mailPhotos, reelJob, toldAlready, usedFolders } from '../src/lib/studio/autoMake.ts'
 import { missing } from '../src/lib/studio/model.ts'
 
 const DAY = '2027-01-04'
@@ -94,9 +94,12 @@ test('VENUE: 말 중간에서 끊지 않고, 넓이 둘과 많은 특징은 장�
   assert.deepEqual([p[0][5], p[1][5], p[2][5]], ['서울 예시구 예시로 38, 1층\n**천장고 3.2m**', '서울 예시구 예시로 38, 1층\n1F, 마당', '라운지 : 약 38.4평\n마당 : 약 20평'])
   assert.deepEqual([p[3][4], p[3][5]], ['1\n조건\n2\n3', '건물 앞 광고판 약 5.9×8.2m\n3일 이상 대관할 때만\n천장고 3.2m\n오전 11시 이전 반입'])
   assert.ok(!JSON.stringify(p).includes('붙어'))
+  // 번지와 소개 글(OVERVIEW)은 섞지 않음
+  const g = spaceFacts('▪ 위치 : 서울특별시 예시구 예시로29다길 13(예시동 335-24) · 예시역 도보 5분▪ 공간 특이 사항 : 통창 · 판매대 8개OVERVIEW : 모퉁이 상가. 브랜드 팝업 · 런칭쇼.[fac]')
+  assert.deepEqual([g.where, g.traits], ['서울 예시구 예시로29다길 13', ['통창', '판매대 8개']])
 })
 test('VENUE: 공간 쪽이 메일로 보낸 사진을 이어 쓰고, 넓이를 모르면 그 칸을 뺌', () => {
-  const files = ['1.jpg', '2.jpg', '10.jpg', 'yesi_floorplan.jpg', '대기열1.png', 'image001.png', '01_COVER.png', '1F 도면.png'].map((name, i) => ({ name, drive: `d${i}` }))
+  const files = ['1.jpg', '2.jpg', '10.jpg', 'yesi_floorplan.jpg', '대기열1.png', 'image001.png', 'image.png', '01_COVER.png', '1F 도면.png'].map((name, i) => ({ name, drive: `d${i}` }))
   const photos = mailPhotos(files)
   assert.deepEqual(photos.map(p => p.name), ['d0-1.jpg', 'd1-2.jpg', 'd2-10.jpg'])
   const summary = '▪ 위치 : 서울 예시구 예시로 1 2층▪ 대관층 / 총층 : 2층▪ 공간 특이 사항 : 층고 3.2m · 출입문 폭 70cm · 1·2층과 같은 넓이'
@@ -106,7 +109,11 @@ test('VENUE: 공간 쪽이 메일로 보낸 사진을 이어 쓰고, 넓이를 �
   assert.deepEqual([m.wait, missing('venue', m.doc), m.used, m.doc.pages[0][2], m.title], [[], [], ['9'], '층고 3.2m', 'WHAT’S VENUE 홍대 예시관'])
   assert.ok(!JSON.stringify(m.doc).includes('넓이\n'))
   // 메일 제목에 공간 이름이 다 들어 있어야 그 공간의 사진
-  assert.deepEqual([aboutSpace("[더위클리] '예시관' 공간 소개", '홍대 예시관 팝업 대관'), aboutSpace('오후 미팅 안내', '갤러리 오후'), aboutSpace('갤러리 오후 자료', '갤러리 오후'), aboutSpace('성수 공간 대관', '성수 공간')], [true, false, true, false])
+  assert.deepEqual([aboutSpace("[더위클리] '예시관' 공간 소개", '홍대 예시관 팝업 대관'), aboutSpace('오후 미팅 안내', '갤러리 오후'), aboutSpace('갤러리 오후 자료', '갤러리 오후'), aboutSpace('성수 공간 대관', '성수 공간'), aboutSpace('삼성 예시 회사 견적', 'YESI-HALL 삼성')], [true, false, true, false, false])
+  // 사람이 고른 사진은 홈페이지 사진에 이어 붙고, 빈 목록이면 메일에서도 찾지 않음
+  const home = [{ idx: 1, title: '가', summary: '', images: ['u'], points: [], apply: [] }, { idx: 2, title: '나', summary: '', images: [], points: [], apply: [] }]
+  const j = joinSpaces(home, [{ idx: 1, photos: [{ drive: 'x', name: 'x.jpg' }] }, { idx: 2, photos: [] }, { idx: 3, title: '다', summary: '사실' }, { idx: 4, photos: [] }])
+  assert.deepEqual(j.map(x => [x.idx, x.title, x.images.length, x.photos?.length]), [[1, '가', 1, 1], [2, '나', 0, 0], [3, '다', 0, undefined]])
 })
 test('INTERVIEW: 사진이 적으면 사진 장을 줄이고, 이미 올린 브랜드는 뺌', () => {
   const a = '저희는 이 골목을 오래 지켜봤습니다. 그래서 이곳을 골랐습니다.', answers = { Q1: a, Q2: a, Q4: a, Q7: a, Q9: a }

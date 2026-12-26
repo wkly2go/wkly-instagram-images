@@ -5,7 +5,7 @@
 //  사람이 고친 콘텐츠는 덮지 않고 남은 것이 있는지만 다시 본다. AI 는 HOW TO 글에만 쓴다
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
-import { aboutSpace, HOWTO_N, howtoIssues, mailPhotos, tidyHowto, makeHowto, makeInterview, makeRoute, makeTour, makeVenue, pickFolder, pickItems, pinAt, reelJob, samePopup, spaceWords, toldAlready, usedFolders, type Congest, type Folder, type HowtoWords, type Item, type Made, type Meal, type Pic, type Popup, type Space, type Talk } from '../../../src/lib/studio/autoMake.ts'
+import { aboutSpace, HOWTO_N, howtoIssues, joinSpaces, mailPhotos, tidyHowto, makeHowto, makeInterview, makeRoute, makeTour, makeVenue, pickFolder, pickItems, pinAt, reelJob, samePopup, spaceWords, toldAlready, usedFolders, type Congest, type Folder, type HowtoWords, type Item, type Made, type Meal, type Pic, type PickedSpace, type Popup, type Space, type Talk } from '../../../src/lib/studio/autoMake.ts'
 import { missing, type SeriesKey, type StudioDoc } from '../../../src/lib/studio/model.ts'
 import { hasCards, trendCarousel, trendPics, type TrendDoc } from '../../../src/lib/studio/trendArticle.ts'
 import { weekSpots, type Line } from '../../../src/lib/studio/weekPlan.ts'
@@ -135,14 +135,14 @@ async function talks(): Promise<Talk[]> {
   const files = await mailed(list.flatMap(x => x.mail_threads ?? []))
   return list.map(x => ({ ...x, photos: mailPhotos(files.filter(f => x.mail_threads?.includes(f.thread_id))) }))
 }
-/** 홈페이지의 새 공간 + 사실을 따로 적어 둔 공간(app_settings auto_spaces). 사진은 그 공간과 주고받은 메일에서 찾는다 */
+/** 홈페이지의 새 공간 + 사실이나 사진을 따로 적어 둔 공간(app_settings auto_spaces). 고른 사진(photos)이 있으면 그것만 쓰고, 없으면 그 공간과 주고받은 메일에서 찾는다 */
 async function spaces(list: Space[], used: string[]): Promise<Space[]> {
-  const more = ((await sb.from('app_settings').select('value').eq('key', 'auto_spaces').maybeSingle()).data?.value ?? []) as { idx: number; title: string; summary: string }[]
-  const all = [...more.map(x => ({ images: [], points: [], apply: [], ...x })), ...list.filter(x => !more.some(m => m.idx === x.idx))].filter(x => !used.includes(String(x.idx)))
-  const words = [...new Set(all.map(x => spaceWords(x.title)[0]).filter(Boolean))].slice(0, 40)
+  const more = ((await sb.from('app_settings').select('value').eq('key', 'auto_spaces').maybeSingle()).data?.value ?? []) as PickedSpace[]
+  const all = joinSpaces(list, more).filter(x => !used.includes(String(x.idx)))
+  const words = [...new Set(all.filter(x => !x.photos).map(x => spaceWords(x.title)[0]).filter(Boolean))].slice(0, 40)
   const mails = (await Promise.all(words.map(w => sb.from('mail_index').select('thread_id,subject').ilike('subject', `%${w.replace(/[%_\\]/g, '')}%`).limit(60)))).flatMap(r => rows<{ thread_id: string; subject: string }[]>(r, '메일'))
   const files = await mailed([...new Set(mails.map(m => m.thread_id))].slice(0, 80))
-  return all.map(x => { const own = new Set(mails.filter(m => aboutSpace(m.subject, x.title)).map(m => m.thread_id)); return { ...x, photos: mailPhotos(files.filter(f => own.has(f.thread_id))) } })
+  return all.map(x => { if (x.photos) return x; const own = new Set(mails.filter(m => aboutSpace(m.subject, x.title)).map(m => m.thread_id)); return { ...x, photos: mailPhotos(files.filter(f => own.has(f.thread_id))) } })
 }
 async function build(s: Slot, h: () => Promise<Home>): Promise<Made> {
   const permits = async () => rows<{ slug: string }[]>(await sb.from('auto_permits').select('slug').eq('ok', true), '사용 허락').map(x => x.slug)

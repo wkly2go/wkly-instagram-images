@@ -98,24 +98,31 @@ export function makeTour(region: string, day: string, popups: Popup[], permits: 
 
 // ── 메일로 받은 사진
 /** 사진이 아니거나(도면 · 로고 · 우리가 만든 시안 카드) 사람과 뒷공간이 찍힌 것은 파일 이름으로 거름 */
-const NOT_PHOTO = /도면|평면|floor\s?-?_?plan|로고|logo|화장실|대기열|사무실|탕비|배너|목업|mock-?up|시안|명함|서명|signature|^image\d+\.|^\d\d_(cover|photo|q|a|end)/i
+const NOT_PHOTO = /도면|평면|floor\s?-?_?plan|로고|logo|화장실|대기열|사무실|탕비|배너|목업|mock-?up|시안|명함|서명|signature|^image\d*\.|^\d\d_(cover|photo|q|a|end)/i
 export const mailPhotos = (files: { name: string; drive: string }[]): Pic[] => files.filter(f => !NOT_PHOTO.test(f.name.normalize('NFC')))
   .sort((a, b) => a.name.localeCompare(b.name, 'ko', { numeric: true })).map(f => ({ drive: f.drive, name: `${f.drive}-${f.name}` }))
-const COMMON = /^(서울|성수동?|홍대|연남|합정|여의도|잠실|용산|한남|이태원|강남|청담|신사|을지로|종로|연희동?|팝업|대관|공간|스튜디오|갤러리)$/
+/** 동네 이름과 흔한 말. 이 말만으로 메일을 찾으면 관계없는 메일의 그림이 섞인다 */
+const COMMON = /^(서울숲?|(성수|홍대|연남|합정|상수|망원|여의도|영등포|문래|잠실|송파|용산|한남|이태원|강남|역삼|논현|삼성|청담|압구정|도산|신사|가로수길|서초|을지로|종로|명동|익선|북촌|서촌|삼청|신촌|연희|뚝섬|코엑스)동?|팝업|대관|공간|스튜디오|갤러리)$/
 /** 메일 제목에서 이 공간을 찾을 낱말. 흔한 말만 있으면 찾지 않음 */
 export const spaceWords = (title: string): string[] => { const w = plain(title).split(/\s+/).filter(x => /[가-힣]/.test(x)); return w.some(x => x.length > 1 && !COMMON.test(x)) ? (w.length > 2 ? w.filter(x => !COMMON.test(x)) : w.filter(x => !COMMON.test(x) || x === '갤러리')) : [] }
 export const aboutSpace = (subject: string, title: string): boolean => { const w = spaceWords(title), t = subject.normalize('NFC'); return w.length > 0 && w.every(x => t.includes(x)) }
 
 // ── WHAT'S VENUE: 새 공간 한 곳
+export type PickedSpace = Partial<Space> & { idx: number }
+/** 홈페이지의 공간에 사람이 따로 적어 둔 것(사실 · 고른 사진)을 얹는다. 홈페이지에 없는 곳은 이름과 사실이 있어야 넣음 */
+export const joinSpaces = (home: Space[], more: PickedSpace[]): Space[] => [
+  ...home.map(h => ({ ...h, ...more.find(m => m.idx === h.idx) })),
+  ...more.filter(m => m.title && m.summary && !home.some(h => h.idx === m.idx)).map(m => ({ title: '', summary: '', images: [], points: [], apply: [], ...m })),
+]
 /** 넘치면 뒤 토막을 통째로 뺌. 말 중간에서 끊지 않음 */
 const whole = (v: string[], max: number): string => { let n = v.length; while (n > 1 && v.slice(0, n).join(', ').length > max) n--; return n > 1 ? v.slice(0, n).join(', ') : fit(v[0] ?? '', max) }
 /** 홈페이지 공간 글의 '▪ 이름: 내용' 줄 */
 export function spaceFacts(summary: string): { where: string; floor: string; size: string; traits: string[] } {
-  const s = plain(summary.replace(/\[[a-z0-9]+\].*$/i, '')), cut = (re: RegExp) => { const m = re.exec(s); return m ? s.slice(m.index + m[0].length).split('▪')[0].replace(/^[\s:·]+/, '').trim() : '' }
+  const s = plain(summary.replace(/\[[a-z0-9]+\].*$/i, '').replace(/OVERVIEW[\s\S]*$/, '')), cut = (re: RegExp) => { const m = re.exec(s); return m ? s.slice(m.index + m[0].length).split('▪')[0].replace(/^[\s:·]+/, '').trim() : '' }
   const parts = (v: string) => v.split(/\s+·\s*|·\s+/).map(x => x.trim()).filter(Boolean)
   const drop = (v: string) => v.replace(/^(대관\s*층|공간\s*평수)\s*:?\s*/, '')
   const traits = parts(cut(/공간\s*특이\s*사항\s*:?/)).map(x => x.split(/(?<=[가-힣])\.\s/)[0].trim())
-  return { where: whole(parts(cut(/위치\s*:/)), 27), floor: drop(parts(cut(/대관층\s*\/\s*총\s*층\s*:?/)).join(', ')), size: parts(cut(/공간\s*평수\s*:?/)).slice(0, 2).join(', '), traits: traits.filter(x => x.length <= 26 || /^.{2,26}\([^()]{2,26}\)$/.test(x)).slice(0, 8) }
+  return { where: whole(parts(cut(/위치\s*:/).replace(/서울특별시/g, '서울').replace(/\s*\([^)]*\)/g, '')), 27), floor: drop(parts(cut(/대관층\s*\/\s*총\s*층\s*:?/)).join(', ')), size: parts(cut(/공간\s*평수\s*:?/)).slice(0, 2).join(', '), traits: traits.filter(x => x.length <= 26 || /^.{2,26}\([^()]{2,26}\)$/.test(x)).slice(0, 8) }
 }
 export function makeVenue(day: string, spaces: Space[], used: string[]): Made {
   const all = (s: Space): Pic[] => [...s.images.map((url, i) => ({ url, name: `space-${s.idx}-${i + 1}.jpg` })), ...(s.photos ?? [])]
