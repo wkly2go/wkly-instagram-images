@@ -9,6 +9,7 @@ import type { Review } from '../../lib/contentReview'
 import { shortDate, weekday } from '../../lib/date'
 import { publishProblem, SERVICE_NAME, SERVICES, type Service } from '../../lib/reelPublish'
 import { Link, useRouter } from '../../lib/router'
+import { mealIssue, type Meal } from '../../lib/studio/autoMake'
 import type { AutoDesk, AutoPopup, AutoSlot } from '../../lib/studio/autoWeekApi'
 import { addWeeks, captionOf, pageCount, slotsOf, weekLabel, weekOf } from '../../lib/studio/model'
 import { loadPictures, pageFile, type Pictures } from '../../lib/studio/pictures'
@@ -76,7 +77,7 @@ export function AutoWeek({ reviews }: { reviews: Review[] }) {
       </p>}
       <ViewTabs label="대분류" active={pick} onPick={setPick} items={[{ key: 'all' as Group | 'all', label: '전체' }, ...GROUPS.map(g => ({ key: g.key as Group | 'all', label: g.name }))]} />
       {error ? <p className="rv-sub">{error} <Button kind="outline" size="sm" onClick={reload}>다시 불러오기</Button></p>
-        : !data.length ? <Empty>{loading ? '불러오는 중' : week < weekOf() ? '이 주에는 저절로 만든 것이 없습니다.' : d?.make ? '15분 안에 이 주의 자리가 채워지기 시작합니다.' : '관리자가 자동 만들기를 켜면 이 주의 31편이 여기에 채워집니다.'}</Empty>
+        : !data.length ? <Empty>{loading ? '불러오는 중' : week < weekOf() ? '이 주에는 저절로 만든 것이 없습니다.' : d?.make ? '15분 안에 이 주의 자리가 채워지기 시작합니다.' : '관리자가 자동 만들기를 켜면 이 주의 콘텐츠가 여기에 채워집니다.'}</Empty>
         : GROUPS.filter(g => pick === 'all' || g.key === pick).map(g => {
           const mine = data.filter(s => g.lines.includes(s.line))
           return <section key={g.key} className="aw-group"><h3>{g.name}<span>{mine.length}편</span></h3><ul>{mine.map(s => <li key={s.id}><Card s={s} onOpen={() => setOpen(s.id)} /></li>)}</ul></section>
@@ -166,6 +167,7 @@ function Look({ s, reviews, may, live, onClose, onDone }: { s: AutoSlot; reviews
     </>}>
       <div className="aw-look">
         {s.wait.length > 0 && <ul className="aw-need">{s.wait.map(w => <li key={w}>{w}</li>)}</ul>}
+        {s.line === 'route' && ['자료 기다림', '실패'].includes(s.status) && <MealForm s={s} onDone={onDone} />}
         {st && <ol className="aw-pages">{pages.map(n => <li key={n}><PageCanvas series={st.series} doc={st.doc} pics={pics} page={n} width={540} label={`${n + 1}장`} /></li>)}</ol>}
         {reel && (film.data ? <video src={film.data} controls playsInline preload="metadata" /> : <Empty>{s.status === '만드는 중' ? '촬영 영상으로 릴스를 만들고 있습니다.' : '아직 완성본이 없습니다.'}</Empty>)}
         {!st && !reel && !s.wait.length && <Empty>아직 만들기 전입니다.</Empty>}
@@ -182,7 +184,22 @@ function Look({ s, reviews, may, live, onClose, onDone }: { s: AutoSlot; reviews
   )
 }
 
-/** 브랜드의 답을 받은 곳만 누름. 누른 곳의 키비주얼만 순례와 ROUTE 에 쓴다 */
+/** ROUTE 가운데에 들르는 맛집. 다녀온 사람만 적는다 (AI · 검색으로 채우지 않음) */
+function MealForm({ s, onDone }: { s: AutoSlot; onDone: () => void }) {
+  const { api } = useApp()
+  const { run, busy } = useAction()
+  const [m, setM] = useState<Meal>(s.meal ?? { name: '', dish: '', taste: '', ad: false }), bad = mealIssue(m), put = (part: Partial<Meal>) => setM(x => ({ ...x, ...part }))
+  return <form className="aw-form" onSubmit={e => { e.preventDefault(); void run(async () => { await api.saveMeal(s.id, m); onDone() }, '적어 두었습니다. 촬영 폴더가 모이면 릴스를 만듭니다.') }}>
+    <p className="rv-sub">{s.form}에서 다녀온 맛집을 적으면, 그날 찍은 팝업 서너 곳과 이어 릴스 한 편을 만듭니다.</p>
+    <div className="aw-pair"><label><span>가게 이름</span><input className="input" maxLength={20} value={m.name} onChange={e => put({ name: e.target.value })} /></label>
+      <label><span>먹은 음식</span><input className="input" maxLength={30} value={m.dish} onChange={e => put({ dish: e.target.value })} /></label></div>
+    <label><span>맛 한마디</span><input className="input" maxLength={60} value={m.taste} placeholder="예: 국물이 맑고 면이 쫄깃했어요" onChange={e => put({ taste: e.target.value })} /></label>
+    <label className="aw-check"><input type="checkbox" checked={m.ad} onChange={e => put({ ad: e.target.checked })} /> 음식을 제공받았습니다 (영상과 게시 글에 표시)</label>
+    <span className="aw-btns"><Button kind="primary" size="sm" type="submit" disabled={busy || !!bad}>맛집 저장</Button>{bad && (m.name || m.dish || m.taste) && <span className="rp-bad" role="status">{bad}</span>}</span>
+  </form>
+}
+
+/** 브랜드의 답을 받은 곳만 누름. 누른 곳의 키비주얼만 팝업순례에 쓴다 */
 function Permits({ list, onChange, onClose }: { list: AutoPopup[]; onChange: () => void; onClose: () => void }) {
   const { api } = useApp()
   const { run, busy } = useAction()

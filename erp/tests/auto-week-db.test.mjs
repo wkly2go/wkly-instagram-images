@@ -35,6 +35,8 @@ before(async () => {
   await db.exec(await sql('20261225030000_feed_publish.sql'))
   await db.exec("create table app_settings(key text primary key,value jsonb,updated_at timestamptz);create table studio_items(id uuid primary key default gen_random_uuid(),review_id uuid,revision int default 1);create function private.db_calm()returns boolean language sql as $$select true$$;grant select on studio_items,video_edit_jobs to service_role")
   await db.exec(await sql('20261226180000_auto_week.sql'))
+  await db.exec(await sql('20261226210000_route_reels.sql'))
+  await db.exec(await sql('20261226210000_route_reels.sql')) // 두 번 적용해도 같아야 함
   await as(ADMIN, 'select content_review_roles_save($1,$2)', [[MAKER], [LEAD]])
 })
 after(() => db.close())
@@ -110,6 +112,19 @@ test('릴스는 맥이 끝내면 확인 대기로', async () => {
   assert.equal((await one("select status from auto_slots where line='trend'")).status, '확인 대기')
   await db.exec('select private.auto_week_tell()')
   assert.deepEqual((await db.query("select user_id from notifications where link='/review?s=make'")).rows.map(r => r.user_id), [LEAD])
+})
+test('ROUTE 맛집은 팀원이 적고, 적으면 바로 다음 차례. 만들기 시작한 뒤에는 못 바꿈', async () => {
+  const row = [{ day: DAY, hm: '12:00', line: 'route', form: '홍대' }], take = () => server('select * from auto_slots_take($1,8)', [JSON.stringify(row)]), save = (u, id, dish = '비빔국수') => as(u, 'select auto_meal_save($1,$2,$3,$4,$5)', [id, '예시국수', dish, '쫄깃했어요', true])
+  const s = (await take()).find(x => x.line === 'route')
+  await assert.rejects(save(MAKER, s.id), /이미 만들고/)
+  await db.query("update auto_slots set status='자료 기다림' where id=$1", [s.id])
+  assert.equal((await take()).filter(x => x.line === 'route').length, 0)
+  await assert.rejects(save(MAKER, s.id, ' '), /모두 적어/)
+  await assert.rejects(as(null, 'select auto_meal_save($1,$2,$3,$4,$5)', [s.id, 'a', 'b', 'c', false], 'anon'), code('42501'))
+  await save(MAKER, s.id)
+  const got = (await take()).find(x => x.id === s.id)
+  assert.deepEqual([got.meal.name, got.meal.ad, got.meal.by], ['예시국수', true, MAKER])
+  await assert.rejects(db.query("update auto_slots set meal='{}' where line='trend'"), /auto_slots_meal_check/)
 })
 
 test('이미지 허락: 팝업 스케줄과 자동 생성 가운데 한 곳에만 적으면 된다', async () => {

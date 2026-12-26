@@ -785,7 +785,7 @@ export function createDemoApi(): Api {
     ...lazyApi<BacklinkApi>(() => import('./studio/backlinkDemo').then(m => m.createDemoBacklinkApi()), { backlinkState: 1, listBacklinks: 1, listBacklinkOutlets: 1, listBacklinkRules: 1, switchBacklinks: 1, writeBacklink: 1, reviseBacklink: 1, saveBacklink: 1, approveBacklink: 1, postBacklink: 1, lookBacklink: 1, dropBacklink: 1, setBacklinkOutlet: 1, addBacklinkRule: 1, setBacklinkRule: 1 }),
     ...createDemoReelPublishApi(async () => 'demo-reel', (id, url) => reviews.postedReview(id, url)),
     ...studio,
-    ...lazyApi<AutoWeekApi>(() => import('./studio/autoWeekDemo').then(m => m.createAutoWeekDemo(() => studio)), { autoDesk: 1, autoSlots: 1, autoPopups: 1, setPermit: 1, switchAuto: 1, makeAuto: 1, approveAuto: 1, setAuto: 1 }),
+    ...lazyApi<AutoWeekApi>(() => import('./studio/autoWeekDemo').then(m => m.createAutoWeekDemo(() => studio)), { autoDesk: 1, autoSlots: 1, autoPopups: 1, setPermit: 1, switchAuto: 1, makeAuto: 1, approveAuto: 1, setAuto: 1, saveMeal: 1 }),
     ...createDemoTrashApi(),
     ...createDemoTemplateApi(() => requireMe()),
     ...createDemoLetterApi(),

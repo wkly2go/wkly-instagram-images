@@ -74,6 +74,7 @@ test('화면에서 고치기: 저장 번호 · 빈칸 · 이대로 만들기 · 
   await db.exec('create table public.studio_items(series text constraint studio_items_series_check check (true)); create table public.studio_templates(kind text, series text, body jsonb, constraint studio_templates_series_check check (true), constraint studio_templates_shape check (true))')
   await db.exec(read('20261226170500_studio_series_design.sql'))
   await db.exec(read('20261226190000_route_curation_swap.sql'))
+  const route = read('20261226210000_route_reels.sql'); await db.exec(route.slice(route.indexOf('create or replace function private.reel_plan_problem'), route.indexOf('notify pgrst')))
   await db.query(`insert into private.video_worker_tokens(token_hash, name) values (encode(sha256(convert_to($1, 'UTF8')), 'hex'), 't')`, [KEY])
   const claim = async () => (await db.query(`select public.agent_video_job_claim($1, 'mac') j`, [KEY])).rows[0].j
   const row = async i => (await db.query('select * from public.video_edit_jobs where id = $1', [i])).rows[0]
