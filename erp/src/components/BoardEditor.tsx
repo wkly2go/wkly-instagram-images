@@ -5,6 +5,7 @@ import { useApp } from '../lib/app'
 import BoardEditorCore from './BoardEditorCore'
 import { BoardFigmaImport } from './BoardFigmaImport'
 import type { MeetingSource } from './BoardMeeting'
+import type { BoardScene } from '../lib/board'
 
 // 글 편집기(BlockNote · 무료 오픈소스)는 노트를 열 때만 불러옴
 const BoardNotes = lazy(() => import('./BoardNotes'))
@@ -35,6 +36,20 @@ export default function BoardEditor({ id, embedded = false, onClose }: { id: str
   }), [api])
   // 피그마 페이지 연결: 피그마는 읽기만(주소로 프레임 목록 · 요소 · 바뀐 시각)
   const figmaSync = useMemo(() => ({ outline: (url: string) => api.figmaOutline(url), content: (url: string, ids: string[], have?: string[]) => api.figmaContentByUrl(url, ids, have), probe: (keys: string[]) => api.figmaProbe(keys) }), [api])
-  return <BoardEditorCore id={id} embedded={embedded} onClose={onClose} api={api} me={{ id: me.id, name: me.name }} toast={toast} figma={p => <BoardFigmaImport {...p} />} figmaSync={figmaSync} saveToDrive={saveToDrive} meeting={meeting}
+  // 디자인 칸: 회사 사진(광고에 써도 되는 목록) · 회사 템플릿(템플릿으로 저장한 보드) — 새 표 없이 있는 것을 씀 (2026-12-26)
+  const design = useMemo(() => ({
+    photos: async () => (await api.adPhotos()).filter(p => p.active).map(p => ({ id: p.id, title: p.title, url: p.image_url })),
+    templates: async () => (await api.listBoardTemplates()).map(b => ({ id: b.id, title: b.title })),
+    async open(tid: string) {
+      const got = await api.getBoard(tid)
+      if (!got) return null
+      return { elements: got.scene.elements as never, file: async (fid: string) => { const f = got.scene.files[fid]; return f ? { mimeType: f.mimeType, blob: await api.downloadBoardFile(f.path) } : null } }
+    },
+    async saveTemplate(boardId: string, name: string, scene: BoardScene) {
+      const tid = await api.copyBoard(boardId, { projectId: null, title: name, template: true })
+      try { const r = await api.saveBoard(tid, scene, 1); if (!r.ok) throw new Error('템플릿을 저장하지 못했습니다. 다시 눌러 주세요.') } catch (e) { await api.deleteBoard(tid).catch(() => undefined); throw e }
+    },
+  }), [api])
+  return <BoardEditorCore design={design} id={id} embedded={embedded} onClose={onClose} api={api} me={{ id: me.id, name: me.name }} toast={toast} figma={p => <BoardFigmaImport {...p} />} figmaSync={figmaSync} saveToDrive={saveToDrive} meeting={meeting}
     notes={p => <Suspense fallback={<aside className="bnotes"><p className="bnotes-empty" role="status">노트를 여는 중입니다.</p></aside>}><BoardNotes {...p} meeting={meeting} /></Suspense>} />
 }

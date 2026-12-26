@@ -64,9 +64,21 @@ export function sceneSignature(elements: readonly Pick<BoardElement, 'id' | 'ver
   return `${elements.length}:${h}`
 }
 
+/** 쓰는 사진 — 보정 · 모양을 바꾼 사진은 그 원본(customData.photo.src)도 함께 (되돌리거나 다시 고칠 때 씀 · 2026-12-26) */
+export function usedFiles(elements: readonly BoardElement[]): Set<string> {
+  const out = new Set<string>()
+  for (const e of elements) {
+    if (e.isDeleted || !e.fileId) continue
+    out.add(e.fileId as string)
+    const src = (e.customData as { photo?: { src?: unknown } } | null | undefined)?.photo?.src
+    if (typeof src === 'string' && src) out.add(src)
+  }
+  return out
+}
+
 /** 저장할 그림: 지운 요소는 30일 지난 것만 버리지 않고 그대로 두되(합치기에 필요), 쓰는 사진만 남김 */
 export function sceneForSave(elements: readonly BoardElement[], files: Record<string, BoardFileRef>, background?: string, now = Date.now()): BoardScene {
-  const used = new Set(elements.filter(e => !e.isDeleted && e.fileId).map(e => e.fileId as string))
+  const used = usedFiles(elements)
   const keep: Record<string, BoardFileRef> = {}
   for (const id of used) if (files[id]) keep[id] = files[id]
   // 지운 요소는 함께 보는 사람과 합칠 때 필요해 남기되, 하루 지난 것은 버림 (2026-11-27 · 피그마를 크게 불러왔다 지워도 저장 크기가 계속 커지지 않게)

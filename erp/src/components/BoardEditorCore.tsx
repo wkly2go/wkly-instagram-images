@@ -4,13 +4,13 @@
 //  - 저장이 어긋나면(다른 사람이 먼저 저장) 서버 그림과 합쳐 다시 저장 — 지워지는 것 없음
 //  - 2026-11-27 외부 협업: 이 파일은 로그인 화면(useApp)에 기대지 않음 — 팀원은 BoardEditor.tsx 가, 외부인은 GuestBoards.tsx 가 api · 나 · 알림을 넘겨 줌
 //  - PNG 내려받기. 이 화면을 열면 채팅 칸 · 오른쪽 일정 칸을 숨겨 넓게 씀
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Excalidraw, MainMenu, exportToBlob, exportToSvg } from '@excalidraw/excalidraw'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { CaptureUpdateAction, Excalidraw, MainMenu, exportToBlob, exportToSvg } from '@excalidraw/excalidraw'
 import '@excalidraw/excalidraw/index.css'
 import { convertToExcalidrawElements } from '@excalidraw/excalidraw'
-import { ArrowLeft, LibraryBig, Frame, LayoutPanelTop, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Download, FileDown, FileUp, Figma, FolderUp, Link2, Map as MapIcon, Mic, SquarePlus, Wrench, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, Plus, Presentation, Upload, Users, X, NotebookPen } from 'lucide-react'
+import { ArrowLeft, Palette as PaletteIcon, LibraryBig, Frame, LayoutPanelTop, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Download, FileDown, FileUp, Figma, FolderUp, Link2, Map as MapIcon, Mic, SquarePlus, Wrench, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, Plus, Presentation, Upload, Users, X, NotebookPen } from 'lucide-react'
 import { Link } from '../lib/router'
-import { boardFilePath, boardLink, boardTitle, driveFileName, copyText, mergeElements, pool, saveDelay, sceneForSave, sceneSignature, EMBED_OK, type BoardElement, type BoardFileRef, type BoardScene } from '../lib/board'
+import { boardFilePath, boardLink, boardTitle, driveFileName, copyText, mergeElements, pool, saveDelay, sceneForSave, sceneSignature, usedFiles, EMBED_OK, type BoardElement, type BoardFileRef, type BoardScene } from '../lib/board'
 import type { BoardApi, BoardLive, BoardPeer, ProjectBoard } from '../lib/boardApi'
 import { collaboratorsOf, type CursorPeer, type CursorRoom } from '../lib/boardCursors'
 import { imagesToPdf } from '../lib/imagePdf'
@@ -32,10 +32,14 @@ import { fileTitle, readSlideImage, readSlideText, sizeLabel, slideFileKind } fr
 import { SlideInsert } from './SlideInsert'
 import { BoardMeeting, type MeetingSource } from './BoardMeeting'
 import type { NoteDraft, NotesProps } from './BoardNotes'
+import type { DesignSource } from './BoardDesign'
 import { wrapWords } from '../lib/noteDoc'
 import './BoardNotes.css'
 import { SlidePanel, SlidePresent } from './SlidePanel'
 import '../pages/Board.css'
+
+// 디자인 칸(템플릿 · 아이콘 200개 · 사진 보정)은 열 때만 불러옴
+const BoardDesign = lazy(() => import('./BoardDesign'))
 
 type ExApi = Parameters<NonNullable<React.ComponentProps<typeof Excalidraw>['excalidrawAPI']>>[0]
 type BinaryFile = { id: string; mimeType: string; dataURL: string; created: number }
@@ -87,19 +91,24 @@ interface BoardEditorCoreProps {
   saveToDrive?: (file: File, projectId: string) => Promise<void>
   /** 회의 녹음 → 드라이브 03.회의록 · 결재 회의록 (팀원 화면만 넘김 · 2026-12-21) */
   meeting?: MeetingSource
+  /** 디자인 칸의 회사 사진 · 회사 템플릿 (팀원 화면만 · 2026-12-26) */
+  design?: DesignSource & { saveTemplate?: (boardId: string, name: string, scene: BoardScene) => Promise<void> }
 }
 
+/** 되돌리기(Ctrl+Z): 사람이 누른 것은 한 단계로 남기고, 다른 사람 저장 합치기 · 바탕 맞추기는 남기지 않음 (되돌리기로 남의 변경이 지워지지 않게 · 2026-12-26) */
+const UNDO = { step: CaptureUpdateAction.IMMEDIATELY, skip: CaptureUpdateAction.NEVER }
 /** 휴대폰으로 보는 폭 (Board.css 의 휴대폰 규칙과 같은 값) */
 const PHONE_MQ = '(max-width: 640px)'
 /** 뼈대 → 요소. 프레임은 뼈대에 적은 자리 그대로 (Excalidraw 는 자리가 0 이면 안의 것에 맞춰 다시 잡음 — lib/boardFrames.ts keepFrameBoxes) */
 const frameEls = (skeleton: readonly unknown[], opts?: { regenerateIds: boolean }) =>
   keepFrameBoxes(convertToExcalidrawElements(skeleton as never, opts as never), skeleton) as ReturnType<typeof convertToExcalidrawElements>
 
-export default function BoardEditorCore({ id, embedded = false, onClose, api, me, toast, guest = false, readOnly = false, figma, figmaSync, saveToDrive, meeting, notes }: BoardEditorCoreProps) {
+export default function BoardEditorCore({ id, embedded = false, onClose, api, me, toast, guest = false, readOnly = false, figma, figmaSync, saveToDrive, meeting, notes, design }: BoardEditorCoreProps) {
   const wrap = useRef<HTMLDivElement>(null)
   // 태블릿 세로(터치 · 폭 1024px 이하)는 넓게 펼친 채로 시작 — 왼쪽 메뉴 · 슬라이드 목록을 빼면 그리기 판이 360px 남짓이었음 (단추로 되돌림)
   const [full, setFull] = useState(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 1024px) and (pointer: coarse)').matches)
   const [figmaOpen, setFigmaOpen] = useState(false)
+  const [designOn, setDesignOn] = useState(false)
   // 피그마식 화면: 오른쪽 속성 패널이 기본 · Excalidraw 의 왼쪽 세부 패널은 '세부 스타일'로 열 때만
   const [moreStyle, setMoreStyle] = useState(false)
   const [toFigma, setToFigma] = useState(false)
@@ -285,7 +294,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
     const local = x.getSceneElementsIncludingDeleted() as unknown as BoardElement[]
     const merged = mergeElements(local, remote.elements)
     fileRefs.current = { ...remote.files, ...fileRefs.current }
-    x.updateScene({ elements: merged as never })
+    x.updateScene({ elements: merged as never, captureUpdate: UNDO.skip })
     version.current = remoteVersion
     // 합친 결과가 서버와 같으면 저장할 것 없음
     if (sceneSignature(merged) === sceneSignature(remote.elements)) savedSig.current = sceneSignature(merged)
@@ -310,7 +319,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
         if (sig === savedSig.current) { if (!s) setState('저장됨'); fails.current = 0; return }
         // 새로 붙인 사진 올리기
         const files = (s ? s.files : x!.getFiles()) as unknown as Record<string, BinaryFile>
-        const fresh = [...new Set(elements.filter(e => e.fileId && !e.isDeleted && !fileRefs.current[e.fileId as string] && files[e.fileId as string]).map(e => e.fileId as string))]
+        const fresh = [...usedFiles(elements)].filter(f => !fileRefs.current[f] && files[f])
         const up = await pool(fresh, 4, async fid => {
           const f = files[fid]
           const path = boardFilePath(board.id, fid, f.mimeType)
@@ -494,7 +503,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
     // 프레임 바탕(채움 · 선 색)은 프레임 크기 · 자리를 따라감 — 어긋났을 때만 한 번 고쳐 넣음(고친 뒤 다시 불려도 바뀔 게 없어 멈춤)
     // 슬라이드는 기본으로 흰 바탕 (바탕이 한 번도 없던 페이지에만)
     const synced = syncFrameBgs(whiteSlides(elements as FEl[], newRect as never))
-    if (synced !== elements) { ex.current?.updateScene({ elements: synced as never }); return }
+    if (synced !== elements) { ex.current?.updateScene({ elements: synced as never, captureUpdate: UNDO.skip }); return }
     if (sceneSignature(elements as BoardElement[]) === savedSig.current) return
     setState(s => (s === '저장 중' ? s : '고치는 중'))
     schedule()
@@ -644,14 +653,14 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
     const [f] = frameEls([{ type: 'frame', ...box, name: nextSectionName(all), children: [] }]) as never as FEl[]
     const frame = { ...f, customData: { section: true } } as FEl
     const bg = newRect(bgFields(frame, { fill: nextSectionFill(all), stroke: 'transparent' }))
-    x.updateScene({ elements: wrapInFrame(all, frame, bg, picked.map(e => e.id)) as never })
+    x.updateScene({ elements: wrapInFrame(all, frame, bg, picked.map(e => e.id)) as never, captureUpdate: UNDO.step })
     x.scrollToContent([frame] as never, { fitToContent: true, animate: true })
   }
   /** 고른 프레임 · 슬라이드 · 섹션의 채움 · 선 색 */
   const paintFrame = (c: { fill?: string; stroke?: string }) => {
     const x = ex.current
     if (!x || readOnly || !selFrame) return
-    x.updateScene({ elements: setFrameColors(x.getSceneElementsIncludingDeleted() as never as FEl[], selFrame, c, newRect) as never })
+    x.updateScene({ elements: setFrameColors(x.getSceneElementsIncludingDeleted() as never as FEl[], selFrame, c, newRect) as never, captureUpdate: UNDO.step })
     setPaintTick(t => t + 1)
   }
 
@@ -662,7 +671,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
     const els = x.getSceneElementsIncludingDeleted() as never as FEl[]
     const ids = all ? els.filter(e => isFrame(e) && !isSection(e)).map(e => e.id) : [selFrame]
     const next = resizeFrames(els, ids, w, h)
-    if (next !== els) x.updateScene({ elements: (all ? tidyPages(next, PAGE_ROW, PAGE_GAP) : next) as never })
+    if (next !== els) x.updateScene({ elements: (all ? tidyPages(next, PAGE_ROW, PAGE_GAP) : next) as never, captureUpdate: UNDO.step })
     if (all) x.scrollToContent(undefined, { fitToContent: true, animate: true })
     setPaintTick(t => t + 1)
   }
@@ -672,7 +681,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
     if (!x || readOnly || !sel.ids.length) return
     const els = x.getSceneElementsIncludingDeleted() as never as PEl[]
     const next = fn(els, sel.ids)
-    if (next !== els) x.updateScene({ elements: next as never })
+    if (next !== els) x.updateScene({ elements: next as never, captureUpdate: UNDO.step })
   }
 
   /** 페이지를 가지런히: 지금 순서대로 한 줄 5장 · 같은 간격 */
@@ -682,7 +691,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
     const els = x.getSceneElementsIncludingDeleted() as never as FEl[]
     const next = tidyPages(els, PAGE_ROW, PAGE_GAP)
     if (next === els) { toast('이미 가지런합니다.'); return }
-    x.updateScene({ elements: next as never })
+    x.updateScene({ elements: next as never, captureUpdate: UNDO.step })
     x.scrollToContent(undefined, { fitToContent: true, animate: true })
   }
 
@@ -708,7 +717,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
     const x = ex.current
     if (!x || readOnly) return
     const added = frameEls([{ type: 'frame', ...nextPagePlace(x.getSceneElements() as never as PageBox[], kind), children: [] }])
-    x.updateScene({ elements: [...x.getSceneElementsIncludingDeleted(), ...added] as never })
+    x.updateScene({ elements: [...x.getSceneElementsIncludingDeleted(), ...added] as never, captureUpdate: UNDO.step })
     const made = added.find(e => e.type === 'frame')
     if (made) showPage(made, true)
   }
@@ -743,7 +752,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
     const out = figmaToSkeleton(c, { x: Math.min(...flat.map(e => e.x)), y: Math.min(...flat.map(e => e.y)) })
     if (out.files.length) x.addFiles(out.files as never)
     const added = placeTexts(frameEls(out.skeleton, { regenerateIds: false }) as never, out.textBoxes) as never as ReturnType<typeof convertToExcalidrawElements>
-    x.updateScene({ elements: [...x.getSceneElementsIncludingDeleted(), ...added] as never })
+    x.updateScene({ elements: [...x.getSceneElementsIncludingDeleted(), ...added] as never, captureUpdate: UNDO.step })
     return added
   }
   /** 새로 놓은 슬라이드를 '지금 슬라이드 뒤'로 옮기고 첫 장의 첫 글 상자를 골라 둠(Enter 로 바로 고침) */
@@ -755,7 +764,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
       let prev = afterId
       for (const id of newIds) { order = moveAfter(order, id, prev); prev = id }
       const next = arrangeSlides(x.getSceneElementsIncludingDeleted() as never as SEl[], order)
-      x.updateScene({ elements: next as never })
+      x.updateScene({ elements: next as never, captureUpdate: UNDO.step })
     }
     const els = x.getSceneElements()
     const first = els.find(e => e.id === newIds[0])
@@ -786,14 +795,14 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
     const s = page.height / 1080
     const n = x.getSceneElements().filter(e => e.type === 'text' && (e as { frameId?: string | null }).frameId === pid).length
     const [t] = convertToExcalidrawElements([{ type: 'text', x: page.x + page.width * 0.08, y: page.y + page.height * (0.3 + (n % 5) * 0.1), text: '글을 입력하세요', fontSize: Math.round(36 * s), fontFamily: BOARD_FONT.regular, strokeColor: '#141414' }] as never)
-    x.updateScene({ elements: [...x.getSceneElementsIncludingDeleted(), { ...t, frameId: pid }] as never, appState: { selectedElementIds: { [t.id]: true } } as never })
+    x.updateScene({ elements: [...x.getSceneElementsIncludingDeleted(), { ...t, frameId: pid }] as never, appState: { selectedElementIds: { [t.id]: true } } as never, captureUpdate: UNDO.step })
     toast('글 상자를 넣었습니다. Enter 를 누르면 바로 고칩니다.')
   }
   const reorder = (id: string, by: -1 | 1) => {
     const x = ex.current
     if (!x || readOnly) return
     const order = pageList(x.getSceneElements() as never as PageBox[]).map(p => p.id)
-    x.updateScene({ elements: arrangeSlides(x.getSceneElementsIncludingDeleted() as never as SEl[], shiftOrder(order, id, by)) as never })
+    x.updateScene({ elements: arrangeSlides(x.getSceneElementsIncludingDeleted() as never as SEl[], shiftOrder(order, id, by)) as never, captureUpdate: UNDO.step })
     goPage(id)
   }
   const duplicatePage = (id: string) => {
@@ -806,10 +815,10 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
     const [spot] = placeSlides(els as never as PageBox[], 1, 'slide')
     const copies = cloneSlide(els, id, spot.x - src.x, spot.y - src.y, () => `sl${Math.random().toString(36).slice(2, 12)}`, `${String(src.name || '슬라이드').slice(0, 40)} 복사`)
     if (!copies.length) return
-    x.updateScene({ elements: [...x.getSceneElementsIncludingDeleted(), ...copies] as never })
+    x.updateScene({ elements: [...x.getSceneElementsIncludingDeleted(), ...copies] as never, captureUpdate: UNDO.step })
     const nid = copies[copies.length - 1].id
     const order = moveAfter([...before, nid], nid, id)
-    x.updateScene({ elements: arrangeSlides(x.getSceneElementsIncludingDeleted() as never as SEl[], order) as never })
+    x.updateScene({ elements: arrangeSlides(x.getSceneElementsIncludingDeleted() as never as SEl[], order) as never, captureUpdate: UNDO.step })
     goPage(nid)
   }
   const deletePage = (id: string) => {
@@ -818,7 +827,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
     const list = pageList(x.getSceneElements() as never as PageBox[])
     const i = list.findIndex(p => p.id === id)
     if (!window.confirm(`${i + 1}번 슬라이드와 그 안의 글 · 그림을 지울까요?`)) return
-    x.updateScene({ elements: removeSlide(x.getSceneElementsIncludingDeleted() as never as SEl[], id) as never })
+    x.updateScene({ elements: removeSlide(x.getSceneElementsIncludingDeleted() as never as SEl[], id) as never, captureUpdate: UNDO.step })
     const rest = list.filter(p => p.id !== id)
     if (rest.length) goPage(rest[Math.min(i, rest.length - 1)].id)
   }
@@ -1031,7 +1040,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
       // 캔버스가 옅은 회색이라, 바탕이 없던 예전 슬라이드도 열 때 흰 바탕을 깔아 줌
       const els = x.getSceneElementsIncludingDeleted() as never as FEl[]
       const synced = syncFrameBgs(whiteSlides(els, newRect as never))
-      if (synced !== els) x.updateScene({ elements: synced as never })
+      if (synced !== els) x.updateScene({ elements: synced as never, captureUpdate: UNDO.skip })
       // 전체가 한 화면에 안 들어오는 보드(휴대폰 · 슬라이드가 많은 보드)는 첫 페이지를 맞춰 보여 줌
       const now = x.getSceneElements()
       const app = x.getAppState()
@@ -1051,7 +1060,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
     if (!x || readOnly) return
     const els = x.getSceneElementsIncludingDeleted() as never as YEl[]
     const next = fn(els)
-    if (next !== els) { x.updateScene({ elements: next as never }); setLayerTick(n => n + 1) }
+    if (next !== els) { x.updateScene({ elements: next as never, captureUpdate: UNDO.step }); setLayerTick(n => n + 1) }
   }
   const selectLayer = (lid: string, add: boolean) => {
     const x = ex.current
@@ -1111,7 +1120,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
       const conv = placeTexts(frameEls(sk.skeleton, { regenerateIds: false }) as never, sk.textBoxes) as never as LEl[]
       const plan = planSync(all, stampIncoming(followMovedFrames(all, conv)), link.stamp, { overwrite: o.overwrite })
       const changed = plan.stats.added + plan.stats.updated + plan.stats.removed > 0
-      if (changed) x.updateScene({ elements: plan.elements as never })
+      if (changed) x.updateScene({ elements: plan.elements as never, captureUpdate: UNDO.skip })
       const nowIso = new Date().toISOString()
       // 기준 시각은 '바뀌었는지 살필 때'와 같은 값(피그마의 마지막으로 만진 시각)으로 — 파일의 lastModified 는 그보다 이를 수 있어 그것만 적으면 늘 '바뀜'으로 보임
       const touched = o.touched ?? (await figmaSync.probe([link.key]).catch(() => ({} as Record<string, string | null>)))[link.key] ?? null
@@ -1157,7 +1166,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
     if (withElements && x) {
       const prefix = linkPrefix(link.stamp), now = Date.now()
       const els = x.getSceneElementsIncludingDeleted() as never as LEl[]
-      x.updateScene({ elements: els.map(e => (e.id.startsWith(prefix) && !e.isDeleted ? { ...e, isDeleted: true, version: e.version + 1, versionNonce: Math.floor(Math.random() * 2_000_000_000) + 1, updated: now } : e)) as never })
+      x.updateScene({ elements: els.map(e => (e.id.startsWith(prefix) && !e.isDeleted ? { ...e, isDeleted: true, version: e.version + 1, versionNonce: Math.floor(Math.random() * 2_000_000_000) + 1, updated: now } : e)) as never, captureUpdate: UNDO.step })
     }
     await saveLinks(linksRef.current.filter(l => l.stamp !== link.stamp))
     toast(withElements ? '연결을 끊고 그 요소를 지웠습니다.' : '연결을 끊었습니다. 보드의 요소는 그대로 남습니다.')
@@ -1233,7 +1242,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
       return el
     })
     const added = convertToExcalidrawElements(skeleton as never)
-    x.updateScene({ elements: [...x.getSceneElementsIncludingDeleted(), ...added] as never })
+    x.updateScene({ elements: [...x.getSceneElementsIncludingDeleted(), ...added] as never, captureUpdate: UNDO.step })
     x.scrollToContent(added as never, { fitToContent: true })
     toast(`피그마 프레임 ${picked.length}개를 붙였습니다.`)
   }
@@ -1249,10 +1258,20 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
       type: 'rectangle' as const, x: x0 + (i % 5) * 220, y: y0 + Math.floor(i / 5) * 220, width: 200, height: 200, backgroundColor: '#fff3bf', strokeColor: '#5a5f69', strokeWidth: 1, roughness: 0, fillStyle: 'solid' as const,
       label: { text: wrapWords(text.length > 90 ? `${text.slice(0, 89)}…` : text), fontSize: 20, fontFamily: 2, strokeColor: '#1e1e1e' },
     })) as never)
-    x.updateScene({ elements: [...x.getSceneElementsIncludingDeleted(), ...added] as never })
+    x.updateScene({ elements: [...x.getSceneElementsIncludingDeleted(), ...added] as never, captureUpdate: UNDO.step })
     x.scrollToContent(added as never, { fitToContent: true })
     setNotesWide(false)
     toast(`메모지 ${lines.length}장을 보드에 붙였습니다.`)
+  }
+
+  /** 지금 페이지 한 장을 회사 템플릿으로 (사진은 이 보드 보관함에 올라간 것을 그대로 가리킴) */
+  const savePageTemplate = async (name: string) => {
+    const x = ex.current, pid = currentPage()
+    if (!x || !board || !pid || !design?.saveTemplate) throw new Error('먼저 페이지를 만들어 주세요.')
+    const els = (x.getSceneElements() as never as BoardElement[]).filter(e => e.id === pid || e.frameId === pid)
+    if ([...usedFiles(els)].some(f => !fileRefs.current[f])) throw new Error('사진을 저장하는 중입니다. \'저장됨\'이 보이면 다시 눌러 주세요.')
+    await design.saveTemplate(board.id, name, sceneForSave(els, fileRefs.current))
+    toast('회사 템플릿으로 저장했습니다. 다른 보드의 디자인 칸에서도 보입니다.')
   }
 
   /** 피그마 프레임 안 요소를 수정 가능한 보드 요소로 붙임 (피그마 배치 그대로 · 보드 오른쪽 빈 곳) */
@@ -1269,7 +1288,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
     if (!out.count) { toast('불러올 요소가 없습니다.'); return }
     if (out.files.length) x.addFiles(out.files as never)
     const added = placeTexts(frameEls(out.skeleton, { regenerateIds: false }) as never, out.textBoxes) as never as ReturnType<typeof convertToExcalidrawElements>
-    x.updateScene({ elements: [...x.getSceneElementsIncludingDeleted(), ...added] as never })
+    x.updateScene({ elements: [...x.getSceneElementsIncludingDeleted(), ...added] as never, captureUpdate: UNDO.step })
     x.scrollToContent(added as never, { fitToContent: true })
     const cut = c.frames.some(f => f.truncated)
     const miss = out.rasterMissing
@@ -1296,6 +1315,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
           <span className="board-make" role="group" aria-label="만들기">
           <button type="button" className="btn btn-primary btn-sm" onClick={() => setInsertOpen(v => !v)} disabled={!board} aria-expanded={insertOpen} title="틀(회의록 · 제목 + 본문 · 두 칸 …)을 골라 글을 적고 슬라이드로 넣기 · 개요를 붙여 넣으면 여러 장"><Plus size={13} /> 슬라이드 넣기</button>
           <button type="button" className="icon-btn board-ib" onClick={() => addPage(pageKind)} disabled={!board} title={`빈 ${PAGE_SIZES[pageKind].name === 'A4' ? '페이지' : '슬라이드'} — 마지막 페이지 옆에 한 장 (PDF · PPT 한 장)`} aria-label={`빈 ${PAGE_SIZES[pageKind].name === 'A4' ? '페이지' : '슬라이드'} 넣기`}><SquarePlus size={14} /></button>
+          <button type="button" className={`btn btn-outline btn-sm board-designbtn${designOn ? ' on' : ''}`} onClick={() => { setDesignOn(v => !v); if (phone) toggleTools(false) }} disabled={!board} aria-pressed={designOn} title="디자인 — 템플릿 · 글자 · 도형과 아이콘 · 사진 칸과 보정 · 색 조합 · 다른 크기로 복사"><PaletteIcon size={13} /> 디자인</button>
           <select value={pageKind} onChange={e => setPageKind(e.target.value as PageKind)} aria-label="새 페이지 크기" title="새 페이지 크기">
             {(Object.keys(PAGE_SIZES) as PageKind[]).map(k => <option key={k} value={k}>{PAGE_SIZES[k].label.replace('슬라이드 ', '')}</option>)}
           </select>
@@ -1384,7 +1404,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
         onRemove={(l, w) => void removeLink(l, w)} onClose={() => setLinksOpen(false)} />}
       {figmaOpen && board && figma?.({ projectId: board.project_id, onClose: () => setFigmaOpen(false), onPick: p => { setFigmaOpen(false); addFigma(p) }, onContent: c => { setFigmaOpen(false); void addFigmaContent(c) } })}
       <div className={`board-main${notesWide ? ' notes-wide' : ''}`}>
-      <div className={`board-canvas fig${moreStyle ? " fig-more" : ""}${sel.ids.length > 0 && !readOnly ? " fig-sel" : ""}${slidesOn && initial ? " has-slides" : ""}`}
+      <div className={`board-canvas fig${moreStyle ? " fig-more" : ""}${sel.ids.length > 0 && !readOnly ? " fig-sel" : ""}${designOn && initial && !readOnly ? " has-design" : slidesOn && initial ? " has-slides" : ""}`}
         onDropCapture={e => {
           // 보드에 파일을 끌어다 놓으면 슬라이드로 (사진만 놓을 때는 그 자리에 그림으로 — 원래 동작)
           const files = [...(e.dataTransfer?.files ?? [])]
@@ -1392,10 +1412,12 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
           e.preventDefault(); e.stopPropagation()
           void importFiles(files)
         }}>
-        {initial && slidesOn && leftTab === 'layers' && <BoardLayers groups={layerGroups((ex.current?.getSceneElements() ?? []) as never as YEl[])} selected={selFrame ? [...sel.ids, selFrame] : sel.ids} readOnly={readOnly}
+        {initial && designOn && !readOnly && <Suspense fallback={<aside className="slide-panel"><p className="slide-empty" role="status">디자인 칸을 여는 중입니다.</p></aside>}>
+          <BoardDesign x={() => ex.current} page={currentPage} goPage={goPage} toast={toast} selIds={sel.ids} selKey={sel.key} source={design} onSaveTemplate={design?.saveTemplate ? savePageTemplate : undefined} onClose={() => setDesignOn(false)} /></Suspense>}
+        {initial && slidesOn && !designOn && leftTab === 'layers' && <BoardLayers groups={layerGroups((ex.current?.getSceneElements() ?? []) as never as YEl[])} selected={selFrame ? [...sel.ids, selFrame] : sel.ids} readOnly={readOnly}
           onSelect={selectLayer} onGo={goPage} onLock={(lid, on) => patchScene(els => setLocked(els, lid, on))} onMove={(lid, dir) => patchScene(els => moveLayer(els, lid, dir))}
           onRename={(lid, name) => patchScene(els => renameLayer(els, lid, name))} onSlides={() => pickLeft('slides')} onClose={() => toggleSlides(false)} />}
-        {initial && slidesOn && leftTab === 'slides' && <SlidePanel onLayers={() => pickLeft('layers')} pages={pages} current={selFrame && pages.some(p => p.id === selFrame) ? selFrame : lastPage.current} readOnly={readOnly} busy={busy}
+        {initial && slidesOn && !designOn && leftTab === 'slides' && <SlidePanel onLayers={() => pickLeft('layers')} pages={pages} current={selFrame && pages.some(p => p.id === selFrame) ? selFrame : lastPage.current} readOnly={readOnly} busy={busy}
           onGo={goPage} onMove={reorder} onDuplicate={duplicatePage} onDelete={deletePage} onNew={() => setInsertOpen(true)} onText={addTextBox}
           onFiles={() => anyIn.current?.click()} onPresent={startPresent} onClose={() => toggleSlides(false)} thumb={thumbOf} />}
         {initial ? (

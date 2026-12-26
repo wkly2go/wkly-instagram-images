@@ -221,6 +221,7 @@ export function createDemoBoardApi(): BoardApi {
 
 function memoryBoardApi(): BoardApi {
   const boards = new Map<string, { board: ProjectBoard; scene: BoardScene }>()
+  const files = new Map<string, Blob>()
   const now = () => new Date().toISOString()
   // 시험 도구가 넣어 둔 그림(AI 연결이 만든 요소가 편집기에서 제대로 그려지는지 확인용)
   const fx = (globalThis as { __WKLY_BOARD_FIXTURE?: BoardScene }).__WKLY_BOARD_FIXTURE
@@ -269,8 +270,8 @@ function memoryBoardApi(): BoardApi {
       b.scene = scene; b.board.version++; b.board.updated_at = now()
       return { ok: true, version: b.board.version }
     },
-    async uploadBoardFile() {},
-    async downloadBoardFile() { return new Blob() },
+    async uploadBoardFile(path, blob) { files.set(path, blob) },
+    async downloadBoardFile(path) { return files.get(path) ?? new Blob() },
     watchBoard(_id, who, on) { queueMicrotask(() => on.peers([who])); return { saved() {}, close() {} } },
   }
 }
