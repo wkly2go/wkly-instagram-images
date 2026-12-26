@@ -589,9 +589,9 @@ function ProfilePanel({ summary, active }: { summary: Summary; active: TabKey })
   )
 }
 
-/** 왼쪽 위 작은 달력: 일정이 있는 날에 점, 날짜를 누르면 큰 달력으로 */
+/** 왼쪽 위 작은 달력: 날짜를 누르면 그 주 일정으로 (날짜 아래 점은 2026-12-26 대표 '점을 삭제해'로 없앰 · 일정은 날짜에 올리면 보임) */
 function MiniCalendar() {
-  const { api, me, version, profileName } = useApp()
+  const { api, version, profileName } = useApp()
   const { navigate, path, query } = useRouter()
   const today = todayKey()
   const [month, setMonth] = useState(today.slice(0, 7))
@@ -606,15 +606,14 @@ function MiniCalendar() {
     { tasks: [], projects: [], leaves: [] } as { tasks: Awaited<ReturnType<typeof api.listTasks>>; projects: Awaited<ReturnType<typeof api.listProjects>>; leaves: Awaited<ReturnType<typeof api.listLeave>> },
   )
   const byDay = useMemo(() => {
-    const m = new Map<string, { mine: boolean; labels: string[] }>()
-    const add = (d: string | null | undefined, label: string, mine = false) => {
+    const m = new Map<string, string[]>()
+    const add = (d: string | null | undefined, label: string) => {
       if (!d || d.slice(0, 7) !== month) return
-      const cur = m.get(d) ?? { mine: false, labels: [] }
-      m.set(d, { mine: cur.mine || mine, labels: [...cur.labels, label] })
+      m.set(d, [...(m.get(d) ?? []), label])
     }
     for (const t of data.tasks) {
       if (t.status === '완료') continue
-      add(t.due_date ?? t.start_date, `${t.title} · ${profileName(t.assignee_id)}`, t.assignee_id === me.id)
+      add(t.due_date ?? t.start_date, `${t.title} · ${profileName(t.assignee_id)}`)
     }
     for (const p of data.projects) {
       if (p.status === '보류') continue
@@ -623,10 +622,10 @@ function MiniCalendar() {
     }
     for (const l of data.leaves) {
       if (l.status !== '승인') continue
-      for (let d = l.start_date; d <= l.end_date; d = addDays(d, 1)) add(d, `${profileName(l.profile_id)} ${l.masked ? (l.kind === '반차' ? '반차' : '휴가') : l.kind}`, l.profile_id === me.id)
+      for (let d = l.start_date; d <= l.end_date; d = addDays(d, 1)) add(d, `${profileName(l.profile_id)} ${l.masked ? (l.kind === '반차' ? '반차' : '휴가') : l.kind}`)
     }
     return m
-  }, [data, month, me.id, profileName])
+  }, [data, month, profileName])
   const [y, mo] = month.split('-')
   // 주간 보기 중이면 그 주(월~일)를 표시
   const weekOf = useMemo<[string, string] | null>(() => {
@@ -667,13 +666,12 @@ function MiniCalendar() {
               key={d}
               type="button"
               className={`day${d === today ? ' today' : ''}${dow === 0 ? ' sun' : ''}${weekOf && d >= weekOf[0] && d <= weekOf[1] ? ' in-week' : ''}`}
-              aria-label={`${y}년 ${Number(mo)}월 ${Number(d.slice(8))}일${ev ? ` · ${ev.labels.length}개 일정` : ''} · 주간 일정 보기`}
+              aria-label={`${y}년 ${Number(mo)}월 ${Number(d.slice(8))}일${ev ? ` · ${ev.length}개 일정` : ''} · 주간 일정 보기`}
               aria-current={d === today ? 'date' : undefined}
-              title={ev ? ev.labels.join('\n') : '이 주 일정 보기'}
+              title={ev ? ev.join('\n') : '이 주 일정 보기'}
               onClick={() => navigate(`/projects?view=week&date=${d}`)}
             >
               {Number(d.slice(8))}
-              {ev && <i className={ev.mine ? 'mine' : ''} />}
             </button>
           )
         })}
