@@ -1,5 +1,5 @@
 // 영상 편집 요청의 순수 규칙 · 형식 (화면과 시험이 함께 씀 · 서버 호출 없음)
-import type { CoverStyle, ReelCard, ReelLook } from './studio/reelEdit'
+import type { CoverStyle, ReelCard, ReelLook, ReelSeries } from './studio/reelEdit'
 
 export type VideoTemplate = 'cuts' | 'walkthrough' | 'detail'
 type VideoJobStatus = '대기' | '편집 중' | '멘트 확인' | '완료' | '실패' | '취소'
@@ -11,7 +11,7 @@ export interface VideoPlan {
   by?: 'claude' | 'rule'; title_caption?: string; note?: string; segments?: VideoPlanSegment[]; clips?: string[]
   /** 2026-12-23 새 편집 방식부터: 대사 · 목소리 · 내려받지 못한 파일 */
   blocks?: VideoPlanBlock[]; clips_used?: number; voice?: boolean; voice_note?: string; unread?: string[]
-  /** 'two': 질문으로 여는 릴스 (2026-12-24) */ form?: 'two'
+  /** 'two': 질문으로 여는 릴스 (2026-12-24) */ form?: 'two'; /** 시리즈 릴스 (2026-12-26) */ series?: ReelSeries
   /** 첫 3초 규칙으로 쓴 릴스 (2026-12-25 · 넘긴 비율을 견주려고 남김) */ hook?: number
   /** 멘트에 쓴 기사들 */ sources?: { press: string; title: string; url: string }[]
   /** 표지 (2026-12-23) · path 는 미리보기 그림 */
@@ -35,7 +35,7 @@ export const VIDEO_TEMPLATES: { key: VideoTemplate; label: string; help: string 
   { key: 'detail', label: '디테일', help: '소품 · 마감 · 굿즈를 가까이 찍은 장면 위주입니다.' },
 ]
 /** 시작 · 브랜드 · 공간 · 마지막 멘트가 다 들어가야 해서 30초부터 */
-export const VIDEO_SECONDS = [30, 45, 60]
+export const VIDEO_SECONDS = [20, 30, 45, 60]
 /** 60은 '59초까지'로 만든다 (2026-12-24 대표 '59초로 만들어' · 저장값은 그대로) */
 export const secondsLabel = (s: number) => `${s === 60 ? 59 : s}초`
 export const FACT_NAMES = ['주소', '기간', '운영']

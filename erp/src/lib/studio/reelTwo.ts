@@ -2,6 +2,7 @@
 //  - tools/video-worker/reel/two.py 와 같은 계산 · 같은 자리 — 한쪽을 고치면 함께 고칠 것 (tests/reel-edit.test.ts 가 시간표를 견줌)
 //  - 종이 결 · 찢은 가장자리 · 빙글 도는 넘김 · 로고가 깨졌다 맞춰지는 것은 완성본에서만
 import { cutsOf, FPS, H, held, clip, round, split, W, chunks, wordTimes, type BlockTime, type CutTime, type ItemId, type Line, type ReelBlock, type ReelCard, type ReelPlan, type ReelStep, type Spot, type Timing } from './reelEdit.ts'
+import { dressSeries, SERIES_END, shifted } from './reelSeries.ts'
 import art from '../../../tools/video-worker/reel/icons.json' with { type: 'json' }
 
 export const ICONS = art as unknown as Record<string, { name: string; art: unknown[][] }>
@@ -45,41 +46,43 @@ function cardTime(card: ReelCard | undefined, times: [string, number][], at: num
   if (card.kind === 'number') return { card, at, end, first: at + 27, second: end }
   if (card.kind === 'news') return { card, at, end, first: when(times, null, 0.4), second: end }
   if (card.kind === 'turn') return { card, at, end, first: when(times, null, 0.55), second: end }
-  if (card.kind === 'steps') { const m = marks(card.steps, times); return { card, at, end, first: m[0], second: m[1], marks: m } }
+  if (card.kind === 'steps') { const m = marks(card.steps, times); return { card, at, end, first: m[0], second: m[Math.min(1, m.length - 1)], marks: m } }
   if (card.kind === 'when') return { card, at, end, first: when(times, /까지/, 0.3), second: when(times, /예약|예매/, 0.6) }
   const from = when(times, /왜/, 0), stop = times.findIndex(([w, t], i) => i < times.length - 1 && t >= from && /[.!?…]$/.test(w))
   return { card, at: from, end: stop < 0 ? end : times[stop + 1][1], first: from, second: end }
 }
 export function timelineTwo(plan: ReelPlan): Timing {
   const last = plan.blocks.length - 1, look = plan.look ?? {}, blocks: BlockTime[] = [], sounds: [number, string][] = [], extra: [number, string][] = []
+  const logo = plan.series ? 0 : LOGO // 시리즈 릴스에는 로고 화면이 없다
   let at = 0, turn = 0
   plan.blocks.forEach((b, i) => {
     const { seconds, words } = wordTimes(b, 6.5), lead = i ? 0 : LEAD, said = round(seconds * FPS), put = { ...look, ...b.put }
     const turns = words.slice(1).filter((_, n) => /[.!?…]$/.test(words[n][0])).map(w => w[1])
     const wants = b.shots.map(s => Math.max(0.5, s.seconds || 2)), size = lead + said + (i === last ? TAIL : REST)
     const frames = b.hold ? held(size, wants) : split(size, wants, turns.length ? lead + round(turns[0] * FPS) : 0), stop = at + frames.reduce((a, f) => a + f, 0)
-    if (!i) frames[frames.length - 1] += LOGO
+    if (!i) frames[frames.length - 1] += logo
     const cuts: CutTime[] = cutsOf(plan, b, frames, at, turn)
     turn += cuts.length
-    const end = stop + (i ? 0 : LOGO), times = words.map(([w, t]): [string, number] => [w, at + lead + round(t * FPS)]), rows = put.sub?.off || !times.length ? [] : captions(b.say)
+    const end = stop + (i ? 0 : logo), times = words.map(([w, t]): [string, number] => [w, at + lead + round(t * FPS)]), rows = put.sub?.off || !times.length ? [] : captions(b.say)
     const says = rows.map((row, n): Line => {
       const lines = row.map(l => l.map(j => times[j][0]).join(' ').replace(/[.,]$/, ''))
       return { s: lines.join('\n'), at: n ? Math.max(at, times[row[0][0]][1] - 1) : at, end: n + 1 < rows.length ? times[rows[n + 1][0][0]][1] - 1 : Math.min(stop, at + lead + said + 4) }
     })
-    const card = cardTime(b.card, times, at, stop), ask = i ? null : plan.hook ? stop : times[times.length - 1]?.[1] ?? at
-    const note = b.label && !card && !put.note?.off ? { at: at + 3, end: stop } : null
+    const card = cardTime(b.card, times, at, stop), ask = i || plan.series ? null : plan.hook ? stop : times[times.length - 1]?.[1] ?? at
+    if (plan.series && card?.card.kind === 'steps') { card.marks = [at, ...card.marks!.slice(1)]; card.first = at } // 첫 단계는 장면과 함께 나온다
+    const note = b.label && !plan.series && !card && !put.note?.off ? { at: at + 3, end: stop } : null
     for (const c of cuts) if (c.shot.sound) extra.push([c.at, c.shot.sound])
     if (ask != null) sounds.push([stop + 2, 'chime'])
     if (!b.quiet) {
       if (ask != null && ask < stop) sounds.push([ask, 'title'])
-      if (card && ['number', 'turn', 'when', 'steps'].includes(card.card.kind)) sounds.push([Math.max(0, at - 3), 'label'])
+      if (card && !plan.series && ['number', 'turn', 'when', 'steps'].includes(card.card.kind)) sounds.push([Math.max(0, at - 3), 'label'])
       if (note) sounds.push([note.at, 'label'])
       if (card) { for (const m of card.marks ?? [card.first]) sounds.push([m, 'title']); if (card.second < stop && card.card.kind === 'when' && card.card.book) sounds.push([card.second, 'label']) }
     }
     blocks.push({ start: at, end, voice: at + lead, seconds, cuts, says, note, intro: null, click: null, card, ask, stop })
     at = end
   })
-  const total = at + (plan.outro === false ? 0 : END), mute = plan.look?.mute ?? []
+  const total = at + (plan.outro === false ? 0 : plan.series ? SERIES_END : END), mute = plan.look?.mute ?? []
   if (total > at) sounds.push([at - 12, 'finish'])
   return { blocks, total, sounds: [...sounds.filter(([, k]) => !mute.includes((k === 'chime' ? 'logo' : k === 'finish' ? 'end' : k) as never)), ...extra] }
 }
@@ -90,7 +93,7 @@ export const YELLOW = '#ffff00', WHITE = '#ffffff', BLACK = '#000000'
 export type Ctx = CanvasRenderingContext2D
 interface Box { id: ItemId; name: string; x: number; y: number; w: number; h: number }
 const ease = (t: number) => 1 - (1 - Math.min(1, Math.max(0, t))) ** 3
-const back = (v: number) => { const t = Math.min(1, Math.max(0, v)); return 1 + 2.9 * (t - 1) ** 3 + 1.9 * (t - 1) ** 2 }
+export const back = (v: number) => { const t = Math.min(1, Math.max(0, v)); return 1 + 2.9 * (t - 1) ** 3 + 1.9 * (t - 1) ** 2 }
 const wide = (x: Ctx, s: string, font: string) => { x.font = font; return x.measureText(s).width }
 export function fitted(x: Ctx, s: string, size: number, room: number, font: (n: number) => string, low = 30) { while (size > low && wide(x, s, font(size)) > room) size -= 2; return size }
 export const han = (n: number) => `${n}px ${HAN}`, head = (n: number) => `${n}px ${HEAD}`, bold = (n: number) => `700 ${n}px ${PLAIN}`
@@ -214,8 +217,23 @@ function drawCard(x: Ctx, c: ReelCard, t: number, first: number, second: number)
 const DIM: Partial<Record<ReelCard['kind'], number>> = { number: 0.33, news: 0.48, why: 0.36 }
 const SHEET: Partial<Record<ReelCard['kind'], string>> = { turn: '#ece8de', when: '#4860e2', steps: '#8062d6' }
 
+/** 사람이 더 넣은 글 */
+function moreTexts(x: Ctx, plan: ReelPlan, t: Timing, n: number, f: number, items: Box[]) {
+  const time = t.blocks[n], b = plan.blocks[n], stop = time.stop ?? time.end
+  b.texts?.forEach((s, i) => {
+    if (!s.s.trim() || f >= stop) return
+    const size = fitted(x, s.s, Math.round(60 * (s.k || 1)), W - 40 - s.x, head, 28), w = wide(x, s.s, head(size))
+    x.save(); x.globalAlpha = Math.min(1, (f - time.start + 1) / 9); soft(x); x.fillStyle = WHITE; middle(x, s.s, s.x + 26 + w / 2, s.y + size * 0.65); x.restore()
+    items.push({ id: `text${i}`, name: '더한 글', x: s.x + 26, y: s.y, w, h: size * 1.3 })
+  })
+}
 /** 촬영 화면은 이미 그려져 있다. 그 위에 이 릴스의 모든 것을 얹고, 고를 수 있는 것의 자리를 돌려준다. mark: 로고 도형 그리기 */
 export function dressTwo(x: Ctx, plan: ReelPlan, t: Timing, n: number, f: number, mark: (left: number, top: number, width: number) => void): Box[] {
+  if (plan.series) return dressSeries(x, plan, t, n, f, mark, c => {
+    const now = t.blocks[n].card!, since = (from: number) => (f - from) / FPS
+    x.fillStyle = SHEET[c.kind] ?? `rgba(0,0,0,${DIM[c.kind]! * (c.kind === 'why' ? ease(since(now.at) / 0.15) : 1)})`; x.fillRect(0, 0, W, H)
+    shifted(x, () => drawCard(x, c, since(now.at), since(now.first), since(now.second)))
+  }, items => moreTexts(x, plan, t, n, f, items))
   const time = t.blocks[n], b = plan.blocks[n], look = plan.look ?? {}, items: Box[] = [], sec = (from: number) => (f - from) / FPS
   const card = time.card && time.card.at <= f && f < time.card.end ? time.card : null
   if (card) {
@@ -254,12 +272,7 @@ export function dressTwo(x: Ctx, plan: ReelPlan, t: Timing, n: number, f: number
     if (about) at(x, left + full - two.w / 2, y, back((sec(time.note.at) - 0.18) / 0.3), 0, 1, () => plate(x, about, bold(q), WHITE, BLACK, 20, 18))
     items.push({ id: 'note', name: '이름표', x: left, y: y - one.h / 2, w: full, h: one.h })
   }
-  b.texts?.forEach((s, i) => {
-    if (!s.s.trim() || f >= stop) return
-    const size = fitted(x, s.s, Math.round(60 * (s.k || 1)), W - 40 - s.x, head, 28), w = wide(x, s.s, head(size))
-    x.save(); x.globalAlpha = Math.min(1, (f - time.start + 1) / 9); soft(x); x.fillStyle = WHITE; middle(x, s.s, s.x + 26 + w / 2, s.y + size * 0.65); x.restore()
-    items.push({ id: `text${i}`, name: '더한 글', x: s.x + 26, y: s.y, w, h: size * 1.3 })
-  })
+  moreTexts(x, plan, t, n, f, items)
   const said = time.says.find(s => s.at <= f && f < s.end)
   if (said) {
     const spot: Spot = b.put?.sub ?? look.sub ?? {}, rows = said.s.split('\n'), cx = spot.x ?? SUB2.x, cy = spot.y ?? SUB2.y

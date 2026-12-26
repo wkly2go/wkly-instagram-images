@@ -1,6 +1,8 @@
 // 유튜브 직접 올리기 (2026-12-24 대표 '유튜브 무료로 업데이트할 수 있는 다른 도구 찾아봐') — YouTube Data API v3 · 무료 · 프로젝트마다 하루 100편
 //  권한은 올리기(youtube.upload)와 채널 이름 읽기(youtube.readonly)뿐이라 이 연결로는 영상을 지우거나 고칠 수 없다
 //  커버: 쇼츠는 처리가 끝난 뒤(processingStatus succeeded)에 넣어야 적용된다 (developers.google.com/youtube/v3/docs/thumbnails/set)
+import { PART, type Source } from './transfer.ts'
+
 const API = 'https://www.googleapis.com/youtube/v3', UPLOAD = 'https://www.googleapis.com/upload/youtube/v3'
 export const TRAVEL = '19' // 분류: 여행 및 이벤트
 export const YOUTUBE_SCOPE = 'https://www.googleapis.com/auth/youtube.upload'
@@ -38,8 +40,9 @@ export async function myChannel(token: string, f: Fetch = fetch): Promise<{ id: 
   return { id: c.id, name: c.snippet.title }
 }
 
-/** 이어 올리기 방식. 끊기면 유튜브가 받은 데까지 물어보고 남은 것만 보내므로 같은 영상이 두 번 생기지 않는다. 돌려주는 값은 영상 번호 */
-export async function uploadShort(token: string, file: Blob, text: { title: string; description: string }, begin: () => Promise<unknown>, f: Fetch = fetch): Promise<string> {
+/** 이어 올리기 방식 · 조각씩. 끊기면 유튜브가 받은 데까지 물어보고 남은 것만 보내므로 같은 영상이 두 번 생기지 않는다. 돌려주는 값은 영상 번호
+ *  begin 은 마지막 조각을 보내기 바로 앞에 부른다: 그 전에 멈추면 영상이 생기지 않은 것이라 다시 올려도 된다 */
+export async function uploadShort(token: string, file: Source, text: { title: string; description: string }, begin: () => Promise<unknown>, f: Fetch = fetch, step = PART): Promise<string> {
   const open = await f(`${UPLOAD}/videos?uploadType=resumable&part=snippet,status`, {
     method: 'POST', signal: AbortSignal.timeout(30_000),
     headers: { ...auth(token), 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': 'video/mp4', 'X-Upload-Content-Length': String(file.size) },
@@ -52,26 +55,34 @@ export async function uploadShort(token: string, file: Blob, text: { title: stri
   if (!open.ok) throw await fault(open)
   const to = open.headers.get('location')
   if (!to) throw new YoutubeError('유튜브가 올릴 자리를 주지 않았습니다.')
-  await begin()
-  let from = 0, known = false
-  for (let n = 0; n < 4; n++) {
+  /** last: 마지막 조각을 보냈다 · known: 어디까지 받았는지 안다 */
+  let from = 0, known = true, last = false, fails = 0
+  while (fails < 4) {
     let r: Response | null = null
+    const end = Math.min(from + step, file.size), body = known ? await file.part(from, end) : null
+    if (body && end === file.size && !last) { await begin(); last = true }
     try {
-      r = n === 0 || known
-        ? await f(to, { method: 'PUT', headers: { ...auth(token), 'Content-Type': 'video/mp4', ...(from ? { 'Content-Range': `bytes ${from}-${file.size - 1}/${file.size}` } : {}) }, body: from ? file.slice(from) : file, signal: AbortSignal.timeout(90_000) })
-        : await f(to, { method: 'PUT', headers: { ...auth(token), 'Content-Range': `bytes */${file.size}` }, signal: AbortSignal.timeout(20_000) })
+      r = await f(to, { method: 'PUT', headers: { ...auth(token), ...(body ? { 'Content-Type': 'video/mp4', 'Content-Range': `bytes ${from}-${end - 1}/${file.size}` } : { 'Content-Range': `bytes */${file.size}` }) }, body, signal: AbortSignal.timeout(body ? 90_000 : 20_000) })
     } catch { /* 아래에서 어디까지 갔는지 묻는다 */ }
     if (r?.ok) {
       const id = ((await r.json().catch(() => ({}))) as { id?: string }).id
       if (id) return id
+      known = false
       break
     }
-    if (r?.status === 308) { from = Number(/-(\d+)$/.exec(r.headers.get('range') ?? '')?.[1] ?? -1) + 1; known = true; await r.body?.cancel(); continue }
+    if (r?.status === 308) {
+      const at = Number(/-(\d+)$/.exec(r.headers.get('range') ?? '')?.[1] ?? -1) + 1
+      await r.body?.cancel()
+      if (at > from) fails = 0
+      else fails++
+      from = at; known = true
+      continue
+    }
     if (r && r.status < 500) throw await fault(r)
-    known = false
+    fails++; known = false
   }
-  // 받다가 멈춘 것이 확실하면 영상이 생기지 않았다
-  if (known) throw new YoutubeError('유튜브로 보내다 끊겼습니다. 다시 올려 주세요.')
+  // 받다가 멈춘 것이 확실하거나 마지막 조각을 보내지 않았으면 영상이 생기지 않았다
+  if (known || !last) throw new YoutubeError('유튜브로 보내다 끊겼습니다. 다시 올려 주세요.')
   throw new YoutubeUnsure('유튜브에서 답이 오지 않았습니다.')
 }
 

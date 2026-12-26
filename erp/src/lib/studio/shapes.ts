@@ -6,7 +6,8 @@ export const PATHS: { key: PathKind; name: string }[] = [
 ]
 /** 사진 틀로 쓸 수 있는 모양 */
 export const MASKS: PathKind[] = ['pill', 'arch', 'heart', 'star', 'diamond', 'hexa', 'burst']
-type Pen = Pick<CanvasRenderingContext2D, 'moveTo' | 'lineTo' | 'bezierCurveTo' | 'closePath' | 'roundRect'>
+/** 캔버스에서 쓰는 만큼만 (서버 함수도 이 파일을 함께 읽어 화면 전용 타입을 쓰지 않음) */
+interface Pen { moveTo(x: number, y: number): void; lineTo(x: number, y: number): void; bezierCurveTo(a: number, b: number, c: number, d: number, x: number, y: number): void; closePath(): void; roundRect(x: number, y: number, w: number, h: number, r?: number | number[]): void }
 
 const ring = (n: number, r: (i: number) => number, from = -Math.PI / 2): [number, number][] => Array.from({ length: n }, (_, i) => { const a = from + i * 2 * Math.PI / n; return [0.5 + r(i) * Math.cos(a), 0.5 + r(i) * Math.sin(a)] })
 /** 바깥 테두리에 꽉 차게 늘림 */

@@ -56,7 +56,7 @@ export function ReelCanvas({ canvas, items, picked, spot, homeOf, centred, placi
     last.current = { id: found.id, t: e.timeStamp }
     onPick(found.id)
     if (locked) return
-    if (twice && found.id !== 'logo' && found.id !== 'point') { e.preventDefault(); onEdit(found.id); return }
+    if (twice && found.id !== 'here' && found.id !== 'logo' && found.id !== 'point') { e.preventDefault(); onEdit(found.id); return }
     // 손가락으로는 먼저 골라야 끌 수 있음 (화면을 넘기다 잘못 옮기지 않게)
     if (e.pointerType === 'touch' && !was) return
     begin(e, found, 'move')
@@ -95,7 +95,7 @@ export function ReelCanvas({ canvas, items, picked, spot, homeOf, centred, placi
     if (e.key === 'Escape') { onPick(null); return }
     if (!one || locked) return
     if (e.key === 'Delete' || e.key === 'Backspace') { done(); onDelete(one.id); return }
-    if (e.key === 'Enter' && one.id !== 'logo' && one.id !== 'point') { done(); onEdit(one.id); return }
+    if (e.key === 'Enter' && one.id !== 'here' && one.id !== 'logo' && one.id !== 'point') { done(); onEdit(one.id); return }
     const by = e.shiftKey ? 20 : 4, go = { arrowleft: [-by, 0], arrowright: [by, 0], arrowup: [0, -by], arrowdown: [0, by] }[key]
     if (go) { done(); const s = now(one.id); onMove(one.id, { x: s.x + go[0], y: s.y + go[1] }, 'nudge') }
   }

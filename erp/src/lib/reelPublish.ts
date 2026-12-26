@@ -7,8 +7,8 @@ export interface PublishLinks { buffer: boolean; youtube: boolean }
 
 export const SERVICES: Service[] = ['instagram', 'youtube', 'tiktok']
 export const SERVICE_NAME: Record<Service, string> = { instagram: '인스타그램', youtube: '유튜브 쇼츠', tiktok: '틱톡' }
-/** 한 번에 보낼 수 있는 파일 크기 (Buffer) */
-export const PUBLISH_MAX = 100 * 1024 * 1024
+/** 올릴 수 있는 영상 크기 (인스타그램 릴스 300MB) */
+export const PUBLISH_MAX = 300 * 1024 * 1024
 /** 피드 사진 한 장의 크기 (인스타그램) */
 export const IMAGE_MAX = 8 * 1024 * 1024
 /** 해시태그 수: 유튜브는 3개까지, 나머지는 5개까지 */

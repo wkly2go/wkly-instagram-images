@@ -90,6 +90,18 @@ def hooked():
     return p
 
 
+def series():
+    """시리즈 릴스 (series): 물음표 · 로고 화면 없이, 단계는 한 장면에 하나씩"""
+    step = lambda n, label: dict(kind='steps', steps=[dict(label=label)], **({'from': n} if n > 1 else {}))
+    return dict(form='two', series='tips', title='줄 서지 않고', place='들어가는 법', outro=True, blocks=[
+        dict(role='open', label='', say='시험 팝업, 줄 서지 않고 들어가는 방법입니다.', shots=[shot(1, 0.5, 2)]),
+        dict(role='brand', label='', card=step(1, '기계 찾기'), top=['먼저 입구로', '가 보세요'], say='입구 옆에서 접수 기계를 찾습니다.', shots=[shot(3, 6, 2)]),
+        dict(role='space', label='', card=step(2, '번호 넣기'), say='번호 넣기까지 하면 순서를 알려 줍니다.', shots=[shot(5, 1, 2)]),
+        dict(role='space', label='', card=dict(kind='steps', steps=[dict(label='구경하기'), dict(label='돌아오기')], **{'from': 3}), here=dict(x=500, y=1200, k=1), say='근처를 구경하기 좋고, 알림이 오면 돌아오기만 하면 됩니다.', shots=[shot(6, 0, 3)]),
+        dict(role='close', label='', say='이번 주말에 한번 해 보세요.', shots=[shot(4, 1, 2)]),
+    ])
+
+
 def trace(plan, voices):
     raw = copy.deepcopy(plan)
     for b in raw['blocks']:
@@ -118,6 +130,6 @@ none = [None] * 5
 said = [voice(s, i) for i, s in enumerate((6.2, 4.9, 3.1, 6.4, 5.3))]
 cases = dict(base=trace(copy.deepcopy(BASE), none), voiced=trace(copy.deepcopy(BASE), said), edited=trace(edited(), none), both=trace(edited(), said),
              two=trace(two(False), [None] * 10), two_voiced=trace(two(True), [voice(s, 20 + i) for i, s in enumerate((4.1, 5.8, 5.2, 3.0, 5.4, 3.6, 5.6, 2.9, 5.1, 4.4))]),
-             two_hook=trace(hooked(), [None] * 10))
+             two_hook=trace(hooked(), [None] * 10), series=trace(series(), none), series_voiced=trace(series(), [voice(s, 40 + i) for i, s in enumerate((3.9, 2.8, 3.3, 4.6, 2.2))]))
 Path(__file__).with_suffix('.json').write_text(json.dumps(cases, ensure_ascii=False, separators=(',', ':')))
 print({k: v['total'] for k, v in cases.items()})

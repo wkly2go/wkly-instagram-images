@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { alike, checkResearch, fillPlan, headline, HOOK_SWAPS, hiddenNames, learnedText, parseRings, parseSpans, readSpaces, REEL_SYSTEM, reelSystem, researchText, stepless, syllableBudget, weakOpen } from '../supabase/functions/video-worker/reel.ts'
+import { alike, checkResearch, fillPlan, headline, HOOK_SWAPS, hiddenNames, learnedText, parseRings, parseSpans, readSpaces, REEL_SYSTEM, reelSystem, researchText, seriesText, stepless, syllableBudget, weakOpen } from '../supabase/functions/video-worker/reel.ts'
 import { cleanCard, cleanTwo, faceShots, fillShort, readAloud, rematch, setRings, setSpans, shotViews, syllables, tidy, toCover, toRender, TWO_LIMIT, wantsPoint } from '../tools/video-worker/reel-plan.mjs'
 import { topOf } from '../src/lib/studio/reelTwo.ts'
 import { COVERS, coversOf, photosOf, pickCover } from '../src/lib/studio/reelCovers.ts'
@@ -95,7 +95,7 @@ test('커버: 모양마다 문구가 다르고, 물건을 모르면 돋보기를
   assert.equal(pickCover(grid, 'item').cover.name, '고친 줄', '다른 것을 봤다 돌아와도 고친 문구가 남는다')
   assert.equal(coversOf({ cover: plan.cover }).length, 1)
   assert.equal(pickCover(edited, 'lens'), edited)
-  assert.ok(COVERS.length === 6)
+  assert.equal(COVERS.length, 9, '질문 릴스 여섯 + 시리즈 셋')
   // 사진 셋뿐이면 네 칸은 없다 · 숫자가 없으면 숫자 커버도 없다
   const few = cleanTwo({ ...raw(), cover: { ...cover(), photos: cover().photos.slice(0, 3), number: null } }, clips)!
   assert.deepEqual(few.covers.map((c: { style: string }) => c.style), ['item', 'ask', 'lens', 'band'])
@@ -319,4 +319,34 @@ test("위쪽 제목은 장면마다 다르게 (2026-12-25 대표 '고정하지�
   assert.deepEqual([next.blocks[2].top, next.place], [[plan.title, '새 문구'], plan.place])
   assert.equal(setTop(setTop(next, 2, 0, ''), 2, 1, '').blocks[2].top, undefined)
   assert.equal(setTop(plan, 0, 0, '첫 제목').title, '첫 제목')
+})
+
+test("시리즈 릴스 (2026-12-26 대표 '전체 확정'): 단계는 한 장면에 하나씩, 서는 자리는 그 컷에만, 커버는 확정한 모양 하나", () => {
+  const step = (from: number, label: string) => ({ kind: 'steps', from, steps: [{ label }] })
+  const given = { title: '줄 서지 않고', place: '들어가는 법', cover: { photos: cover().photos, series: { name: '줄 서지 않기', lines: ['시험 팝업', '용산', '12.27까지'], tags: ['기계 찾기', '번호 넣기', '돌아오기'] } }, blocks: [
+    { role: 'open', say: '줄 서지 않고 들어가는 방법입니다.', shots: [shot(1)] }, { role: 'brand', card: step(1, '기계 찾기'), say: '입구에서 기계를 찾습니다.', shots: [shot(2)] },
+    { role: 'space', card: step(2, '번호 넣기'), say: '번호를 넣습니다.', shots: [shot(3)] }, { role: 'space', card: step(3, '돌아오기'), here: { x: 0.5, y: 0.6 }, say: '알림이 오면 돌아옵니다.', shots: [shot(4), shot(5)] }, { role: 'close', say: '이번 주말에 해 보세요.', shots: [shot(6)] }] }
+  // 서버: 질문 릴스에서는 같은 그림을 한 번만, 시리즈에서는 단계마다
+  const kinds = (series: 'tips' | null) => (fillPlan(structuredClone(given), null, '시험 12월 27일 12.27', '', series).plan.blocks as { card?: unknown }[]).filter(b => b.card).length
+  assert.deepEqual([kinds(null), kinds('tips')], [1, 3])
+  const bad = fillPlan({ ...structuredClone(given), cover: { series: { ...given.cover.series, lines: ['시험 팝업', '무료 입장', '98명'] } } }, null, '시험', '', 'tips').plan.cover as { series: { lines: string[] } }
+  assert.deepEqual(bad.series.lines, ['시험 팝업'], '확인되지 않은 약속과 숫자는 커버에서도 뺀다')
+
+  const tips = cleanTwo(given, clips, 'tips')!
+  assert.deepEqual([tips.series, tips.blocks.map((b: { card?: { from?: number; steps: unknown[] } }) => b.card && [b.card.from ?? 1, b.card.steps.length])], ['tips', [undefined, [1, 1], [2, 1], [3, 1], undefined]])
+  assert.deepEqual([tips.covers.length, tips.cover.style, tips.cover.tags, tips.cover.lines], [1, 'tips', given.cover.series.tags, given.cover.series.lines])
+  assert.equal(tips.blocks[3].here, undefined, '서는 자리는 SPOT 에만')
+  assert.equal(cleanTwo({ ...given, cover: cover() }, clips, 'tips'), null, '커버 문구가 없으면 다시 묻는다')
+  assert.equal('series' in cleanTwo(raw(), clips, '없는 것')!, false)
+
+  const spot = cleanTwo({ ...given, cover: { ...given.cover, series: { ...given.cover.series, here: { x: 0.25, y: 0.625 } } } }, clips, 'spot')!
+  assert.deepEqual([spot.blocks[3].here, spot.blocks[3].shots.length, spot.cover.here, spot.cover.tags], [{ x: 540, y: 1152, k: 1 }, 1, { x: 270, y: 1200, k: 1 }, ['기계 찾기']])
+  // 고친 뒤에도 남고, 그리는 프로그램까지 간다
+  spot.blocks[2].here = { k: 1.2, frame: true }
+  const back = tidy(spot, clips)!, sent = toRender(back, clips, null), art = toCover(back, clips)
+  assert.deepEqual([sent.series, sent.blocks[2].here, sent.blocks[3].here], ['spot', { k: 1.2, frame: true }, { x: 540, y: 1152, k: 1 }])
+  assert.deepEqual([art.style, art.photo, art.here], ['spot', { clip: '/a/1.mov', at: 1 }, { x: 270, y: 1200, k: 1 }])
+  assert.equal(planProblem({ ...back, clips: [] } as unknown as ReelPlan), null)
+  assert.equal(seriesText(null), '')
+  for (const s of ['curation', 'tips', 'spot'] as const) assert.match(seriesText(s), new RegExp(s.toUpperCase()))
 })
