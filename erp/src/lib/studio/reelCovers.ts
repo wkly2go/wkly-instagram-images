@@ -2,10 +2,11 @@
 //  - tools/video-worker/reel/hooks.py 와 같은 그림 · 같은 자리 — 한쪽을 고치면 함께 고칠 것
 //  - 글 칸은 모양이 달라도 같다: name 첫 줄 · lines[0] 둘째 줄 · lines[1] 맨 아래 한 줄 · tags 숫자와 단위 (item '왓츠 루트' 는 name 브랜드명 · lines[0] 슬로건)
 import { clip, H, round, W, type CoverPhoto, type CoverStyle, type ReelCover, type ReelPlan, type Ring } from './reelEdit.ts'
+import { SERIES } from './reelSeries.ts'
 import { at, big, BLACK, fitted, han, head, middle, plate, soft, WHITE, YELLOW, type Ctx } from './reelTwo.ts'
 
 export const COVERS: { key: CoverStyle; name: string }[] = [
-  { key: 'item', name: '왓츠 루트' }, { key: 'ask', name: '동그라미와 질문' }, { key: 'number', name: '큰 숫자' }, { key: 'grid', name: '네 칸 고르기' }, { key: 'lens', name: '돋보기' }, { key: 'band', name: '노란 판' },
+  ...SERIES.map(s => ({ key: s.key, name: s.name })), { key: 'item', name: '왓츠 루트' }, { key: 'ask', name: '동그라미와 질문' }, { key: 'number', name: '큰 숫자' }, { key: 'grid', name: '네 칸 고르기' }, { key: 'lens', name: '돋보기' }, { key: 'band', name: '노란 판' },
 ]
 export const coverName = (s: CoverStyle | undefined) => COVERS.find(c => c.key === s)?.name ?? '커버'
 type Mark = (left: number, top: number, width: number) => void
