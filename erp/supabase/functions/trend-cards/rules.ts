@@ -4,7 +4,8 @@ export interface CardPage { title: string; lines: string; big: string; label: st
 export interface TrendCards { cover: { title: string; sub: string; lines: string }; pages: CardPage[]; insight: { sub: string; lines: string }; caption: string }
 
 export const MODEL = 'claude-sonnet-5-5'
-export const MAX_TOKENS = 4_000
+/** 생각하는 토큰까지 함께 셈 */
+export const MAX_TOKENS = 12_000
 export const PAGE_NAMES = ['지금 주목하는 이유', '사례 1', '사례 2', '사례 3', '날짜로 보는 흐름', '가 볼 공간'] as const
 /** 카드 한 줄에 들어가는 글자 수. 넘으면 글자가 작아져 읽기 어려움 */
 export const LINE_MAX = 27, COVER_MAX = 10, ASK_MAX = 14, UNDER_MAX = 24, SUB_MAX = 26, TITLE_MAX = 13, BIG_MAX = 9, LABEL_MAX = 28, CAPTION_MAX = 2200

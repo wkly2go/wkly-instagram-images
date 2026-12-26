@@ -1,0 +1,71 @@
+// 원고 자동 작성 규칙: 근거 대조 · 원고와 홈페이지 글 검사 (글은 모두 지어낸 것)
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { trendDemo } from '../src/lib/studio/trendDemo.ts'
+import { makePack, plain, postIssues, postText, quoted, short, sourcesOf, toPost, toTopic, toTrend, trendIssues, verify, type Fact, type Pack, type PostDoc } from '../supabase/functions/auto-writer/rules.ts'
+
+const A = 'https://news.example.com/1', B = 'https://www.example.org/2', A2 = 'https://m.example.com/9'
+const quote = '예시 전시장은 12월 20일 성수동에 문을 열고 방 네 개를 차례로 연다'
+const page = `<html><script>var x="${quote}"</script><p>예시 전시장은 <b>12월 20일</b>, 성수동에 문을 열고&nbsp;방 네 개를 차례로 연다.</p></html>`
+const proof = (url: string, q = quote) => ({ url, outlet: '예시', date: '2026-12-20', quote: q })
+const fact = (text: string, ...urls: string[]): Fact => ({ text, proofs: urls.map(u => proof(u)) })
+
+test('근거 문장은 쪽에 그대로 있어야 한다', () => {
+  assert.ok(quoted(quote, plain(page)))
+  assert.ok(!plain(page).includes('var x'))
+  assert.ok(!quoted('예시 전시장은 12월 21일 성수동에 문을 열고', plain(page)))
+  assert.ok(!quoted('성수동', plain(page)), '너무 짧은 문장은 근거가 아님')
+})
+test('서로 다른 매체 두 곳에서 확인된 사실만 남는다', () => {
+  const pages = { [A]: plain(page), [B]: plain(page), [A2]: plain(page) }
+  assert.equal(verify([fact('12월 20일에 열었다', A, B)], pages).length, 1)
+  assert.equal(verify([fact('12월 20일에 열었다', A, A2)], pages).length, 0, '같은 매체의 두 쪽')
+  assert.equal(verify([fact('12월 20일에 열었다', A, 'https://none.example.net/3')], pages).length, 0, '못 읽은 쪽')
+  assert.equal(verify([fact('하루 500명이 찾는다', A, B)], pages).length, 0, '근거에 없는 숫자')
+  assert.equal(verify([fact('입장료는 5,000원이다', A, B)], pages).length, 0, '금액')
+})
+test('사실이 모자라거나 공간을 못 찾으면 쓰지 않는다', () => {
+  const t = { topic: '미션 전시', angle: '', space: '예시 전시장', facts: [] }, seven = Array.from({ length: 7 }, () => fact('열었다', A, B))
+  assert.match(short(t, seven.slice(1)), /6가지/)
+  assert.equal(short(t, seven), '')
+  assert.match(short({ ...t, space: '다른 전시장' }, seven), /다른 전시장/)
+  assert.equal(sourcesOf(seven).length, 2)
+  assert.equal(toTopic({ topic: 'x' }), null)
+})
+const demo = trendDemo(), raw = { ...demo, title: '왜 나눠서 열까?: 미션 동선', flow: '2026-11-20 예시 전시 개막\n2026-12-05 주말 예약 시작', photos: [{ page: 3, idx: 7, n: 1, alt: '도장대' }, { page: 3, idx: 7, n: 2, alt: '겹침' }, { page: 9, idx: 7, n: 1, alt: '' }, { page: 4, idx: 99, n: 1, alt: '' }] }
+const shots = [{ idx: 7, title: '도장대', images: ['https://cdn.imweb.me/a.jpg', 'https://cdn.imweb.me/b.jpg'] }]
+const known: Fact[] = [{ text: '2026년 11월 20일 개막, 12월 5일 예약, 방마다 12분, 도장 4개, 20명, 의자 16개, 12월 20일부터 31일까지', proofs: [proof(A), proof(B)] }]
+test('원고: 우리 사진은 고른 장에 한 장씩, 출처는 확인한 주소로', () => {
+  const d = toTrend(raw, { today: '2026-12-26', facts: known, shots })!
+  assert.equal(d.photos.filter(p => p.pic).length, 1)
+  assert.equal(d.photos[2].credit, '더위클리')
+  assert.deepEqual(d.sources.split('\n').length, 2)
+  assert.deepEqual(trendIssues(d, known), [])
+  assert.equal(toTrend({ ...raw, parts: [] }, { today: '', facts: known, shots }), null)
+})
+test('원고: 없는 숫자와 상투어를 잡는다', () => {
+  const d = toTrend({ ...raw, what: '이처럼 방문객이 38% 늘었다.' }, { today: '2026-12-26', facts: known, shots })!, bad = trendIssues(d, known).join('\n')
+  assert.match(bad, /38/)
+  assert.match(bad, /이처럼/)
+})
+const pack: Pack = { name: 'WHAT’S VENUE', board: '대관 공간', text: '층고 4m. 1층과 2층을 함께 쓴다. '.repeat(3), info: [['위치', '서울 성동구']], photos: [], ad: false, reel: false }
+const good: PostDoc = { title: '예시 공간: 두 층을 함께 쓰는 법', lead: '서울 성동구에 있는 대관 공간이다. 두 층을 함께 쓴다.', body: `## 어떤 공간인가\n${'층고는 4m이고 두 층이 계단으로 이어진다. '.repeat(12)}\n## 가기 전에 볼 것\n${'반입 동선을 먼저 확인한다. '.repeat(18)}`, info: pack.info, photos: [], tags: [] }
+test('홈페이지 글: 자료에 없는 숫자 · 금액 · 제공 표시', () => {
+  assert.deepEqual(postIssues(good, pack), [])
+  assert.match(postIssues({ ...good, lead: '면적은 330㎡다.' }, pack).join(), /330/)
+  assert.match(postIssues({ ...good, lead: '하루 50만 원이다.' }, pack).join(), /금액/)
+  assert.match(postIssues(good, { ...pack, ad: true }).join(), /제공받/)
+  assert.match(postIssues({ ...good, body: '짧다' }).join(), /짧습니다/)
+  assert.match(postText(good), /- 위치: 서울 성동구/)
+  assert.equal(toPost({ title: '', body: 'x' }, pack), null)
+})
+test('홈페이지 글의 자료: 쓴 팝업의 기간과 위치는 홈페이지에서 그대로', () => {
+  const base = { form: '', ad: false, popups: [{ slug: 'a', title: '예시 팝업', region: '성수', start: '2027-01-02', end: '2027-01-20', hours: '11:00 – 20:00', address: '서울 성동구 예시로 1', venue: '예시관', image: 'https://cdn.imweb.me/p.jpg', instagram: null }], spaces: [], items: [{ idx: 7, title: '도장대', summary: '도장을 찍는 대', cat: 'PLAY', images: ['https://cdn.imweb.me/i.jpg'] }] }
+  const a = makePack({ ...base, line: 'route', used: ['a'], plan: { title: '걷는 길', blocks: [{ label: '입구', say: '문이 두 개예요.', facts: [{ t: '문 두 개' }] }] } })
+  assert.deepEqual(a.info[0], ['기간', '2027.01.02 ~ 2027.01.20'])
+  assert.equal(a.reel, true)
+  assert.match(a.text, /문이 두 개예요/)
+  const b = makePack({ ...base, line: 'howto', form: 'PLAY', used: ['7'], doc: { pages: [['corner', 'c', '**도장대**', '낮게 둬요']] } as never })
+  assert.deepEqual([b.board, b.photos.length, b.name], ['팝업 아이템', 1, 'HOW TO PLAY'])
+  assert.doesNotMatch(b.text, /corner|\*\*/)
+})

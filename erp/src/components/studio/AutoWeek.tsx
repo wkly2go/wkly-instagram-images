@@ -25,7 +25,7 @@ const day = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n 
 /** 맨 위 한 줄: 저절로 채우는 편성 밖의 것 (2026-12-26 대표 '다른매체는 위로 올라가야하는거 아냐?') */
 const MORE: { name: string; text: string; to: string }[] = [
   { name: '기획', text: '만들 목록', to: '/review?m=list' },
-  { name: '홈페이지', text: '트렌드 원고', to: '/review?m=trend' }, { name: '홈페이지', text: '인터뷰 답변과 기사', to: '/review?m=interview' },
+  { name: '원고', text: '저절로 쓴 글과 트렌드 원고', to: '/review?m=draft' }, { name: '홈페이지', text: '인터뷰 답변과 기사', to: '/review?m=interview' },
   { name: '홈페이지', text: '팝업 스케줄', to: '/review?m=popup' }, { name: '홈페이지', text: '팝업 아이템', to: '/review?m=item' },
   { name: '기고', text: '외부 매체 8곳에 보낼 글', to: '/review?m=backlink' }, { name: '레터', text: '목요일 더위클리 레터', to: '/review?m=letter' }, { name: '광고', text: '다음 주 광고 소재', to: '/review?m=creative' },
 ]

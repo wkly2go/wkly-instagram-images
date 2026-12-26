@@ -7,7 +7,7 @@ import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
 import { HOWTO_N, howtoIssues, makeHowto, makeInterview, makeRoute, makeTour, makeVenue, pickFolder, pickItems, pinAt, reelJob, type Congest, type Folder, type HowtoWords, type Item, type Made, type Meal, type Pic, type Popup, type Space, type Talk } from '../../../src/lib/studio/autoMake.ts'
 import { missing, type SeriesKey, type StudioDoc } from '../../../src/lib/studio/model.ts'
-import { hasCards, trendCarousel, type TrendDoc } from '../../../src/lib/studio/trendArticle.ts'
+import { hasCards, trendCarousel, trendPics, type TrendDoc } from '../../../src/lib/studio/trendArticle.ts'
 import { weekSpots, type Line } from '../../../src/lib/studio/weekPlan.ts'
 import { MODEL } from '../ad-creative-week/week.ts'
 import { brief, SYSTEM, TOOL } from './howto.ts'
@@ -147,15 +147,31 @@ async function create(s: Slot, title: string, doc: StudioDoc, id: string = crypt
   return id
 }
 
+/** 사진을 받아 넣고 저장한다. 그 사이 사람이 고쳤으면 덮지 않는다 */
+async function fill(s: Slot, old: Had | null, id: string, m: Made, name = m.title) {
+  const bad = await place(id, m.doc, m.pics), rev = (old?.revision ?? 1) + 1
+  const up = await sb.from('studio_items').update({ title: m.title, doc: m.doc, revision: rev, updated_at: new Date().toISOString() }).eq('id', id).eq('revision', rev - 1).is('removed_at', null).select('id')
+  if (up.error) throw new Told('콘텐츠를 저장하지 못했습니다.')
+  if (!up.data.length) return done(s, waiting(['고치는 중인 콘텐츠라 건드리지 않았습니다']))
+  const wait = [...m.wait, ...bad]
+  return done(s, { made_rev: rev, used: m.used, title: name, ...waiting(wait.length ? wait : left(s.line as SeriesKey, m.doc)) })
+}
+
 async function trend(s: Slot) {
   const a = rows<{ id: string; doc: TrendDoc; studio_id: string | null } | null>(await sb.from('trend_articles').select('id,doc,studio_id').eq('publish_on', s.day).is('removed_at', null).order('created_at').limit(1).maybeSingle(), '트렌드 원고')
-  if (!a) return done(s, waiting(['이 날짜의 트렌드 원고를 기다립니다']))
+  if (!a) {
+    const d = (await sb.from('auto_drafts').select('status,title').eq('kind', 'trend').eq('day', s.day).maybeSingle()).data
+    return done(s, { title: d?.title?.slice(0, 120) ?? '', ...waiting([d?.status === '고칠 것' ? '저절로 쓴 원고에 고칠 것이 있습니다' : d && d.status !== '내림' ? '트렌드 원고를 저절로 쓰는 중입니다' : '이 날짜의 트렌드 원고를 기다립니다']) })
+  }
   const old = a.studio_id ? await studio(a.studio_id) : null
-  if (old) return look(s, old)
+  if (old && old.revision !== s.made_rev) return look(s, old)
   if (!hasCards(a.doc.cards)) return done(s, { title: a.doc.title?.slice(0, 120) ?? '', ...waiting(['트렌드 원고의 카드 글을 기다립니다']) })
-  const doc = trendCarousel(a.doc, s.day), id = await create(s, `TREND NOW ${a.doc.title}`, doc)
-  if ((await sb.from('trend_articles').update({ studio_id: id }).eq('id', a.id).is('studio_id', null)).error) throw new Told('원고와 잇지 못했습니다.')
-  return done(s, { studio_id: id, title: a.doc.title.slice(0, 120), ...waiting(left('trend', doc)) })
+  const doc = trendCarousel(a.doc, s.day, old?.doc), title = `TREND NOW ${a.doc.title}`, id = old?.id ?? await create(s, title, doc)
+  if (!old) {
+    if ((await sb.from('trend_articles').update({ studio_id: id }).eq('id', a.id).is('studio_id', null)).error) throw new Told('원고와 잇지 못했습니다.')
+    await done(s, { studio_id: id, made_rev: 1, title: a.doc.title.slice(0, 120) })
+  }
+  return fill(s, old, id, { title: title.slice(0, 80), doc, pics: trendPics(a.doc, doc), used: [], wait: [] }, a.doc.title.slice(0, 120))
 }
 async function route(s: Slot, h: () => Promise<Home>) {
   const folders = rows<Folder[]>(await sb.from('video_source_folders').select('path,files,newest:newest_at').order('newest_at', { ascending: false }).limit(300), '촬영 폴더')
@@ -177,19 +193,14 @@ async function one(s: Slot, h: () => Promise<Home>) {
   if (s.line === 'trend') return trend(s)
   if (s.line === 'route') return route(s, h)
   if (s.line === 'curation' || s.line === 'tips' || s.line === 'spot') return reel(s)
-  const old = s.studio_id ? await studio(s.studio_id) : null, series = s.line as SeriesKey
+  const old = s.studio_id ? await studio(s.studio_id) : null
   if (old && old.revision !== s.made_rev) return look(s, old)
   const m = await build(s, h)
   if (!m.used.length) return done(s, { title: m.title, ...waiting(m.wait) })
   const id = old?.id ?? await create(s, m.title, m.doc)
   // 사진을 받다가 멈춰도 다음 차례에 같은 콘텐츠를 이어서 쓴다
   if (!old) await done(s, { studio_id: id, made_rev: 1, used: m.used, title: m.title })
-  const bad = await place(id, m.doc, m.pics), rev = (old?.revision ?? 1) + 1
-  const up = await sb.from('studio_items').update({ title: m.title, doc: m.doc, revision: rev, updated_at: new Date().toISOString() }).eq('id', id).eq('revision', rev - 1).is('removed_at', null).select('id')
-  if (up.error) throw new Told('콘텐츠를 저장하지 못했습니다.')
-  if (!up.data.length) return done(s, waiting(['고치는 중인 콘텐츠라 건드리지 않았습니다']))
-  const wait = [...m.wait, ...bad]
-  return done(s, { made_rev: rev, used: m.used, title: m.title, ...waiting(wait.length ? wait : left(series, m.doc)) })
+  return fill(s, old, id, m)
 }
 
 const DAY = 86400_000, today = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10), plus = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10)
