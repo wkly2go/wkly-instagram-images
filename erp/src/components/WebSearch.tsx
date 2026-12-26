@@ -1,3 +1,4 @@
+import { officeLink, openOffice } from '../lib/office'
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronDown, ExternalLink, MonitorDown, PanelRightClose, PanelRightOpen, Search, X } from 'lucide-react'
@@ -261,12 +262,15 @@ export const showPanel = () => { setOpenState(DOCKED); window.dispatchEvent(new 
 const panelUsable = () => typeof window !== 'undefined' && window.innerWidth >= 900 && !window.matchMedia?.('(pointer: coarse)').matches
 const isWebUrl = (u: string) => /^https?:\/\//i.test(u)
 /** 링크를 오른쪽 창에서 엶 (대표 지시 2026-10-20 "링크를 클릭하면 오른쪽 창에서 열리게") · 못 쓰는 화면이면 새 탭 */
-export function openLink(url: string) {
+export function openLink(url: string, name?: string) {
+  // 엑셀 · 워드 · PPT · 한글과 드라이브 파일은 인트라넷 안의 문서 편집 창에서 (2026-12-26 대표 '무조건 인트라넷으로 열어서')
+  const doc = officeLink(url, name)
+  if (doc && openOffice(doc)) return
   // 대표 지시 2026-11-06 "모든 링크는 인트라넷 밖 팝업으로": 오른쪽 칸 대신 별도 팝업 창
   openPopup(url)
 }
 /** 바깥 링크를 인트라넷 위에 뜨는 별도 창으로 (같은 창을 다시 씀 · 휴대폰은 새 탭) */
-function openPopup(url: string) {
+export function openPopup(url: string) {
   // PC 프로그램은 바깥 링크를 기본 브라우저로 넘기고 창 열기를 거절한다(window.open 이 null).
   // 그때 아래의 '새 탭으로 다시 열기'까지 돌면 같은 주소가 두 번 열리므로 한 번만 부른다 (2026-11-18 대표 지시 '한 개만 열리게')
   if (desktop()) return void window.open(url, '_blank', 'noopener')
@@ -294,7 +298,8 @@ function onLinkClick(e: MouseEvent) {
     const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
     if (!a || a.hasAttribute('download') || !isWebUrl(a.href) || new URL(a.href).origin === window.location.origin) return
     e.preventDefault()
-    openPopup(a.href)
+    if (a.dataset.external !== undefined) openPopup(a.href)
+    else openLink(a.href)
     return
   }
   if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return

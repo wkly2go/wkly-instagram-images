@@ -3,16 +3,17 @@
 // 이제 회사 계정 서버 토큰(api.driveAccessToken · 드라이브 권한만)으로 파일을 받아 이 브라우저 안에서만 보여 준다(어디에도 저장 안 함).
 //  - PDF · 사진 · 영상 · 소리 · 글: 원본 그대로 / 구글 문서 · 시트 · 슬라이드: PDF 로 바꿔서
 //  - 워드 · 엑셀 · 한글 등이나 60MB 넘는 파일: 인트라넷 안에서 내려받기 (2026-11-21 대표 지시 '구글로 보내지 말고 인트라넷에서' · 구글 미리보기 틀 없앰)
+import { OFFICE_URL, officeKind, openOffice } from '../lib/office'
 import { playableType } from '../lib/fieldPhotos'
 import { useEffect, useState } from 'react'
 import { useRouter } from '../lib/router'
-import { driveFetchPlan, giveBoardFiles } from '../lib/boardHandoff'
+import { driveFetchPlan, fromDrive, giveBoardFiles } from '../lib/boardHandoff'
 import { useApp } from '../lib/app'
 import { driveIdOf, serverDriveToken } from '../lib/gdrive'
 
 const MAX = 60 * 1024 * 1024
 const GOOGLE_EXPORT = /^application\/vnd\.google-apps\.(document|spreadsheet|presentation|drawing)$/
-type Shown = { kind: 'pdf' | 'image' | 'video' | 'audio' | 'text'; url: string; text?: string } | { kind: 'fallback'; reason: string } | { kind: 'loading' }
+type Shown = { kind: 'pdf' | 'image' | 'video' | 'audio' | 'text'; url: string; text?: string } | { kind: 'fallback'; reason: string; office?: boolean } | { kind: 'loading' }
 
 const kindOf = (mime: string): 'pdf' | 'image' | 'video' | 'audio' | 'text' | null =>
   mime === 'application/pdf' ? 'pdf' : mime.startsWith('image/') ? 'image' : mime.startsWith('video/') ? 'video' : mime.startsWith('audio/') ? 'audio' : mime.startsWith('text/') || mime === 'application/json' ? 'text' : null
@@ -27,7 +28,7 @@ export function DrivePreview({ url, name, className, onLoaded }: { url: string; 
     const id = driveIdOf(url)
     let alive = true
     let objectUrl: string | null = null
-    const fail = (reason: string) => { if (alive) { setShown({ kind: 'fallback', reason }); onLoaded?.(null) } }
+    const fail = (reason: string, office = false) => { if (alive) { setShown({ kind: 'fallback', reason, office }); onLoaded?.(null) } }
     void (async () => {
       if (!id) return fail('드라이브 파일 주소가 아닙니다.')
       const token = await serverDriveToken(() => api.driveAccessToken()).catch(() => null)
@@ -38,6 +39,7 @@ export function DrivePreview({ url, name, className, onLoaded }: { url: string; 
       const meta = (await metaRes.json()) as { mimeType: string; size?: string; name?: string }
       const exportPdf = GOOGLE_EXPORT.test(meta.mimeType)
       const kind = exportPdf ? 'pdf' : kindOf(meta.mimeType)
+      if (!kind && officeKind(meta.name ?? '', meta.mimeType) && OFFICE_URL) return fail('엑셀 · 워드 · 파워포인트 · 한글은 문서 편집 창에서 엽니다.', true)
       if (!kind) return fail('이 형식(워드 · 엑셀 · 한글 · 압축 등)은 인트라넷 안에서 바로 열 수 없습니다.')
       if (Number(meta.size ?? 0) > MAX) return fail('파일이 커서(60MB 넘음) 새 창이나 내려받기로 열어 주세요.')
       const src = exportPdf
@@ -70,6 +72,7 @@ export function DrivePreview({ url, name, className, onLoaded }: { url: string; 
   return (
     <div className={`${cls} center col doc-full-fail`}>
       <p className="t-cap">{reason}</p>
+      {shown.kind === 'fallback' && shown.office && OFFICE_URL && <button type="button" className="btn btn-blue btn-sm" onClick={() => openOffice({ name, driveId: driveIdOf(url) ?? undefined, url })}>열어서 고치기</button>}
       <DriveDownload url={url} name={name} />
     </div>
   )
@@ -124,7 +127,7 @@ export function OpenInBoard({ url, name = '문서', projectId = null }: { url: s
       if (!r.ok) throw new Error('파일을 받지 못했습니다.')
       const file = new File([await r.blob()], plan.name, { type: plan.type })
       const board = await api.createBoard(projectId, plan.name.replace(/\.[a-z0-9]+$/i, '').slice(0, 60) || '문서')
-      giveBoardFiles(board.id, [file])
+      giveBoardFiles(board.id, [officeKind(plan.name, meta.mimeType) ? fromDrive(file, id) : file])
       go(`/board?id=${board.id}`)
     } catch (e) {
       toast(e instanceof Error ? e.message : '위클리 보드에서 열지 못했습니다.')
