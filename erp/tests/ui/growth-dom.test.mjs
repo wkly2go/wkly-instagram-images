@@ -155,11 +155,11 @@ test('unconfirmed new designs stay hidden from members, and admins cannot send t
   await click(await screen.findByRole('button', { name: '목록으로', exact: true }))
   assert.equal(query('edit'), null)
   assert.equal(screen.queryByRole('button', { name: '새 디자인 (확정 전)', exact: true }), null)
-  assert.equal(screen.queryByRole('button', { name: '검수 보내기' }), null)
+  assert.equal(screen.queryByRole('button', { name: '배포로 보내기' }), null)
   await act(async () => root.unmount())
   root = undefined
   screen = await mount('admin', 'review', {}, '/review?edit=demo-interview')
-  assert.equal((await screen.findByRole('button', { name: '검수 보내기' })).disabled, true)
+  assert.equal((await screen.findByRole('button', { name: '배포로 보내기' })).disabled, true)
 })
 
 test('old content and video addresses open the content studio', async () => {

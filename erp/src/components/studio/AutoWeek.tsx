@@ -2,7 +2,7 @@
 //  (2026-12-26 대표 '제작소에 있는 제작형식은 모두 삭제하고 현재 대분류에 맞게 만들어 … 클릭한번에 제작하고 배포할 수 있도록' · '목적은 제작하는게 아니고 자동 생성이야')
 //  만들기는 서버(auto-make), 올리기는 검수자가 누른 것만(auto_slot_approve). 보지 않은 것까지 한꺼번에 승인하는 단추를 두지 말 것
 import { useEffect, useMemo, useState } from 'react'
-import { ChevronLeft, ChevronRight, Film, Pencil, Send } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Film, Images, Pencil, Send } from 'lucide-react'
 import { friendlyError } from '../../lib/api'
 import { useAction, useApp, useAsync } from '../../lib/app'
 import type { Review } from '../../lib/contentReview'
@@ -11,9 +11,10 @@ import { publishProblem, SERVICE_NAME, SERVICES, type Service } from '../../lib/
 import { Link, useRouter } from '../../lib/router'
 import { mealIssue, type Meal } from '../../lib/studio/autoMake'
 import type { AutoDesk, AutoPopup, AutoSlot } from '../../lib/studio/autoWeekApi'
-import { addWeeks, captionOf, pageCount, slotsOf, weekLabel, weekOf } from '../../lib/studio/model'
-import { loadPictures, pageFile, type Pictures } from '../../lib/studio/pictures'
+import { addWeeks, allSlots, captionOf, missing, pageCount, slotsOf, weekLabel, weekOf } from '../../lib/studio/model'
+import { addPicture, loadPictures, pageFile, PHOTO_ACCEPT, photoProblem, type Pictures } from '../../lib/studio/pictures'
 import { GROUPS, inSeries, isReelLine, lineName, outlets, SERIES, WEEK, type Group } from '../../lib/studio/weekPlan'
+import { emptyPhotos, filmNotes, weekTodo } from '../../lib/studio/weekTodo'
 import { Badge, Button, Empty, Modal, ViewTabs, type Tone } from '../ui'
 import { PageCanvas } from './PageCanvas'
 import './AutoWeek.css'
@@ -53,7 +54,8 @@ export function AutoWeek({ reviews }: { reviews: Review[] }) {
   const now = data.find(s => s.id === open) ?? null, d = desk.data
   const flip = (make: boolean, publish: boolean, said: string) => void run(async () => { await api.switchAuto(make, publish); desk.reload() }, said)
   const count = (st: AutoSlot['status'][]) => data.filter(s => st.includes(s.status)).length
-  const noPermit = popups.data.filter(p => p.ok === null).length
+  const todo = weekTodo(data, new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10)), at = now ? ready.findIndex(s => s.id === now.id) : -1
+  const after = (s: AutoSlot) => ready.find(x => x.id !== s.id && x.day + x.hm >= s.day + s.hm) ?? ready.find(x => x.id !== s.id)
   return (
     <section className="aw" aria-label="한 주 콘텐츠">
       <section className="aw-more" aria-label="다른 매체"><h3>다른 매체</h3><ul>{MORE.map(m => <li key={m.to}><Link to={m.to}><b>{m.name}</b><span>{m.text}</span></Link></li>)}</ul></section>
@@ -63,18 +65,25 @@ export function AutoWeek({ reviews }: { reviews: Review[] }) {
         <button type="button" className="icon-btn" aria-label="다음 주" onClick={() => go(addWeeks(week, 1))}><ChevronRight size={18} /></button>
         <span className="aw-sum"><span>한 주 <b>{WEEK.length}편</b></span><span>확인 대기 <b>{ready.length}</b></span><span>배포 예약 <b>{count(['승인', '올리는 중'])}</b></span><span>올림 <b>{count(['올림'])}</b></span><span>자료 기다림 <b>{count(['자료 기다림'])}</b></span></span>
         <span className="aw-btns">
-          <Button kind="outline" size="sm" onClick={() => setPermits(true)}>팝업 이미지 허락{noPermit > 0 && ` ${noPermit}곳 확인`}</Button>
           <Button kind="primary" size="sm" disabled={!ready.length} onClick={() => setOpen(ready[0].id)}><Send size={13} /> 준비된 {ready.length}편 확인하고 배포</Button>
         </span>
       </header>
-      {d && (d.admin || !d.make || !d.publish) && <p className="aw-auto">
-        <span>{d.make ? '15분마다 자료를 찾아 저절로 만듭니다.' : '자동 만들기가 꺼져 있습니다.'} {d.publish ? '확인한 것은 적힌 시각에 올라갑니다.' : '정한 시각 배포가 꺼져 있습니다.'}</span>
+      {todo.length > 0 && <section className="aw-todo" aria-label="채워 주시면 만들어지는 것"><h3>채워 주시면 만들어지는 것<span>{todo.length}가지</span></h3><ul>{todo.map(t => <li key={t.key}>
+        <span><b>{t.name}</b><span>{t.text}{t.slot && ` · ${when(t.slot)}`}</span></span>
+        {t.what === 'permit' ? <Button kind="outline" size="sm" onClick={() => setPermits(true)}>허락 확인</Button>
+          : t.what === 'photo' ? <PhotoFill s={t.slot!} onDone={reload} />
+          : t.what === 'meal' ? <Button kind="outline" size="sm" onClick={() => setOpen(t.slot!.id)}>맛집 적기</Button>
+          : <Link className="btn btn-outline btn-sm" to="/review?m=interview">답변 보기</Link>}
+      </li>)}</ul></section>}
+      {d && (d.admin || !d.make || !d.publish) && <details className="aw-auto" open={!d.make || !d.publish}>
+        <summary>{d.make ? '15분마다 자료를 찾아 저절로 만듭니다.' : '자동 만들기가 꺼져 있습니다.'} {d.publish ? '확인한 것은 적힌 시각에 올라갑니다.' : '정한 시각 배포가 꺼져 있습니다.'}</summary>
+        <span className="aw-btns"><Button kind="outline" size="sm" onClick={() => setPermits(true)}>팝업 이미지 허락</Button></span>
         {d.admin && <span className="aw-btns">
           <Button kind="outline" size="sm" disabled={busy} onClick={() => void run(async () => { await api.makeAuto(); reload() }, '비어 있는 자리를 채우고 있습니다. 몇 분 걸립니다.')}>지금 채우기</Button>
           <Button kind="outline" size="sm" disabled={busy} onClick={() => flip(!d.make, d.publish, d.make ? '자동 만들기를 껐습니다.' : '이제 저절로 만듭니다.')}>{d.make ? '자동 만들기 끄기' : '자동 만들기 켜기'}</Button>
           <Button kind="outline" size="sm" disabled={busy} onClick={() => flip(d.make, !d.publish, d.publish ? '정한 시각 배포를 껐습니다.' : '확인한 것은 적힌 시각에 올라갑니다.')}>{d.publish ? '정한 시각 배포 끄기' : '정한 시각 배포 켜기'}</Button>
         </span>}
-      </p>}
+      </details>}
       <ViewTabs label="대분류" active={pick} onPick={setPick} items={[{ key: 'all' as Group | 'all', label: '전체' }, ...GROUPS.map(g => ({ key: g.key as Group | 'all', label: g.name }))]} />
       {error ? <p className="rv-sub">{error} <Button kind="outline" size="sm" onClick={reload}>다시 불러오기</Button></p>
         : !data.length ? <Empty>{loading ? '불러오는 중' : week < weekOf() ? '이 주에는 저절로 만든 것이 없습니다.' : d?.make ? '15분 안에 이 주의 자리가 채워지기 시작합니다.' : '관리자가 자동 만들기를 켜면 이 주의 콘텐츠가 여기에 채워집니다.'}</Empty>
@@ -88,7 +97,7 @@ export function AutoWeek({ reviews }: { reviews: Review[] }) {
             })}</div>}
           </section>
         })}
-      {now && <Look key={now.id} s={now} reviews={reviews} may={!!d?.reviewer} live={!!d?.publish} onClose={() => setOpen(null)} onDone={() => { const next = ready.find(s => s.id !== now.id && (s.day + s.hm) >= (now.day + now.hm)) ?? ready.find(s => s.id !== now.id); setOpen(next?.id ?? null); reload(); bump() }} />}
+      {now && <Look key={now.id} s={now} reviews={reviews} may={!!d?.reviewer} live={!!d?.publish} place={at < 0 ? '' : `${at + 1} / ${ready.length}`} onSkip={at >= 0 && after(now) ? () => setOpen(after(now)!.id) : null} onClose={() => setOpen(null)} onFill={reload} onDone={() => { setOpen(after(now)?.id ?? null); reload(); bump() }} />}
       {permits && <Permits list={popups.data} onChange={popups.reload} onClose={() => setPermits(false)} />}
     </section>
   )
@@ -130,7 +139,7 @@ function Card({ s, inside, onOpen }: { s: AutoSlot; inside: boolean; onOpen: () 
 }
 
 /** 완성본을 끝까지 보고 한 번에 배포 */
-function Look({ s, reviews, may, live, onClose, onDone }: { s: AutoSlot; reviews: Review[]; may: boolean; live: boolean; onClose: () => void; onDone: () => void }) {
+function Look({ s, reviews, may, live, place, onSkip, onClose, onFill, onDone }: { s: AutoSlot; reviews: Review[]; may: boolean; live: boolean; place: string; onSkip: (() => void) | null; onClose: () => void; onFill: () => void; onDone: () => void }) {
   const { api, toast } = useApp()
   const { navigate } = useRouter()
   const { run, busy: acting } = useAction()
@@ -139,11 +148,11 @@ function Look({ s, reviews, may, live, onClose, onDone }: { s: AutoSlot; reviews
   const had = reviews.find(r => r.id === (s.review_id ?? st?.review_id) && r.status !== '내림')
   // 릴스의 게시글은 완성본에서 뽑음 (검수 항목이 이미 있으면 그 글)
   const draft = useAsync(async () => {
-    if (!reel) return { caption: had?.caption || (st ? captionOf(st.series, st.doc) : ''), title: '' }
+    if (!reel) return { caption: had?.caption || (st ? captionOf(st.series, st.doc) : ''), title: '', notes: [] }
     const j = job && s.status === '확인 대기' ? (await api.videoJobs()).find(x => x.id === job) : null
     const { draftPost } = await import('../../lib/reelPublish'), d = draftPost(j?.plan as never, s.title)
-    return { caption: had?.caption || d.caption, title: d.title }
-  }, [api, s.id], null as { caption: string; title: string } | null)
+    return { caption: had?.caption || d.caption, title: d.title, notes: filmNotes(j?.plan) }
+  }, [api, s.id], null as { caption: string; title: string; notes: string[] } | null)
   const [text, setText] = useState<string | null>(null), [head, setHead] = useState<string | null>(null)
   const [off, setOff] = useState<Service[]>([]), [step, setStep] = useState('')
   const caption = text ?? draft.data?.caption ?? '', title = head ?? draft.data?.title ?? ''
@@ -176,12 +185,15 @@ function Look({ s, reviews, may, live, onClose, onDone }: { s: AutoSlot; reviews
       {may && ['쉼', '실패'].includes(s.status) && <Button kind="outline" disabled={busy} onClick={() => set('다시', '다시 만듭니다.')}>다시 하기</Button>}
       {may && s.status === '승인' && <Button kind="outline" disabled={busy} onClick={() => set('멈춤', '배포를 멈췄습니다.')}>배포 멈추기</Button>}
       {(s.studio_id || job) && !['올리는 중', '올림', '승인'].includes(s.status) && <Button kind="outline" disabled={busy} onClick={() => navigate(s.studio_id ? `/review?edit=${s.studio_id}` : `/review?m=video&reel=${job}`)}><Pencil size={14} /> 고치기</Button>}
+      {onSkip && <Button kind="outline" disabled={busy} onClick={onSkip}>다음 편 {place} <ChevronRight size={14} /></Button>}
       {can && <Button kind="primary" disabled={busy || !draft.data || !!problem} onClick={() => void send()}><Send size={15} /> {step || `확인하고 ${when(s)} 배포`}</Button>}
     </>}>
       <div className="aw-look">
         {s.wait.length > 0 && <ul className="aw-need">{s.wait.map(w => <li key={w}>{w}</li>)}</ul>}
+        {s.status === '자료 기다림' && emptyPhotos(s).length > 0 && <PhotoFill s={s} onDone={onFill} />}
         {s.line === 'route' && ['자료 기다림', '실패'].includes(s.status) && <MealForm s={s} onDone={onDone} />}
         {st && <ol className="aw-pages">{pages.map(n => <li key={n}><PageCanvas series={st.series} doc={st.doc} pics={pics} page={n} width={540} label={`${n + 1}장`} /></li>)}</ol>}
+        {can && !!draft.data?.notes.length && <ul className="aw-need" aria-label="올리기 전에 볼 것">{draft.data.notes.map(n => <li key={n}>{n}</li>)}</ul>}
         {reel && (film.data ? <video src={film.data} controls playsInline preload="metadata" /> : <Empty>{s.status === '만드는 중' ? '촬영 영상으로 릴스를 만들고 있습니다.' : '아직 완성본이 없습니다.'}</Empty>)}
         {!st && !reel && !s.wait.length && <Empty>아직 만들기 전입니다.</Empty>}
         {can && draft.data && <div className="aw-form">
@@ -195,6 +207,30 @@ function Look({ s, reviews, may, live, onClose, onDone }: { s: AutoSlot; reviews
       </div>
     </Modal>
   )
+}
+
+/** 모자란 사진을 여러 장 한 번에. 앞 장부터 빈자리를 채우고, 다 차면 바로 확인 대기 */
+function PhotoFill({ s, onDone }: { s: AutoSlot; onDone: () => void }) {
+  const { api, toast } = useApp()
+  const [step, setStep] = useState('')
+  const fill = async (files: File[]) => {
+    const bad = files.map(photoProblem).find(Boolean)
+    if (bad) { toast(bad); return }
+    try {
+      setStep('여는 중')
+      // 지금 저장된 것에 이어 넣음 (다른 화면에서 고친 것을 덮지 않게)
+      const x = await api.studioItem(s.studio_id!)
+      if (!x) throw new Error('지워진 콘텐츠입니다. 새로고침해 주세요.')
+      const free = allSlots(x.series, x.doc).filter(k => !x.doc.photos[k]), n = Math.min(files.length, free.length), doc = { ...x.doc, photos: { ...x.doc.photos }, adjust: { ...x.doc.adjust } }
+      for (let i = 0; i < n; i++) { setStep(`올리는 중 ${i + 1} / ${n}`); doc.photos[free[i]] = await addPicture(api, x.id, files[i]); delete doc.adjust[free[i]] }
+      if (n) await api.saveStudio({ id: x.id, series: x.series, week: x.week, revision: x.revision, doc, title: x.title })
+      const left = free.length - n
+      if (!left && !missing(x.series, doc).length && await api.readyAuto(s.id)) toast('다 채웠습니다. 이제 확인하고 배포할 수 있습니다.')
+      else toast(left ? `${n}장을 넣었습니다. ${left}장이 더 필요합니다.` : '사진을 넣었습니다. 남은 글은 고치기에서 채워 주세요.')
+      onDone()
+    } catch (e) { toast(friendlyError(e)) } finally { setStep('') }
+  }
+  return <label className="btn btn-outline btn-sm aw-fill" aria-disabled={!!step}><Images size={13} /> {step || '사진 넣기'}<input type="file" multiple accept={PHOTO_ACCEPT} disabled={!!step} onChange={e => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) void fill(f) }} /></label>
 }
 
 /** ROUTE 가운데에 들르는 맛집. 다녀온 사람만 적는다 (AI · 검색으로 채우지 않음) */

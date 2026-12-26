@@ -18,10 +18,10 @@ test('only reviewers decide, and not on their own work unless admin', () => {
 test('home line: reviewers see what waits, makers see what to fix, others see nothing', () => {
   const roles = { makers: ['staff'], reviewers: ['lead'] }
   const list = [item('new'), item('old'), item('fix', { status: '수정 요청' })]
-  assert.deepEqual(reviewLine(list, lead, roles), { text: '검수 대기 2건', sub: 'old 외 1건', to: '/review?id=old' })
+  assert.deepEqual(reviewLine(list, lead, roles), { text: '확인할 콘텐츠 2건', sub: 'old 외 1건', to: '/review?id=old' })
   assert.equal(reviewLine(list, staff, roles)?.text, '수정 요청 1건')
   assert.equal(reviewLine(list, boss, roles), null)
-  assert.equal(reviewLine(list, boss, { makers: [], reviewers: [] })?.text, '검수 대기 2건')
+  assert.equal(reviewLine(list, boss, { makers: [], reviewers: [] })?.text, '확인할 콘텐츠 2건')
 })
 
 test('files of one version in order, and what a note points at', () => {

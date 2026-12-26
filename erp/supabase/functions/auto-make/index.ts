@@ -5,7 +5,7 @@
 //  사람이 고친 콘텐츠는 덮지 않고 남은 것이 있는지만 다시 본다. AI 는 HOW TO 글에만 쓴다
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
-import { HOWTO_N, howtoIssues, tidyHowto, makeHowto, makeInterview, makeRoute, makeTour, makeVenue, pickFolder, pickItems, pinAt, reelJob, type Congest, type Folder, type HowtoWords, type Item, type Made, type Meal, type Pic, type Popup, type Space, type Talk } from '../../../src/lib/studio/autoMake.ts'
+import { aboutSpace, HOWTO_N, howtoIssues, joinSpaces, mailPhotos, tidyHowto, makeHowto, makeInterview, makeRoute, makeTour, makeVenue, pickFolder, pickItems, pinAt, reelJob, samePopup, spaceWords, toldAlready, usedFolders, type Congest, type Folder, type HowtoWords, type Item, type Made, type Meal, type Pic, type PickedSpace, type Popup, type Space, type Talk } from '../../../src/lib/studio/autoMake.ts'
 import { missing, type SeriesKey, type StudioDoc } from '../../../src/lib/studio/model.ts'
 import { hasCards, trendCarousel, trendPics, type TrendDoc } from '../../../src/lib/studio/trendArticle.ts'
 import { weekSpots, type Line } from '../../../src/lib/studio/weekPlan.ts'
@@ -120,17 +120,35 @@ async function locate(region: string, list: Popup[]): Promise<Popup[]> {
   if (fresh.length) await sb.from('geocode_jobs').upsert(fresh.map(address => ({ address, agent: 'POPUP' })), { onConflict: 'address', ignoreDuplicates: true })
   return list.map(p => { const g = got.find(x => x.address === p.address && x.lat != null); return g && !p.lat ? { ...p, lat: g.lat, lng: g.lng } : p })
 }
+/** 메일로 받은 사진. 메일 스레드 번호별로 */
+async function mailed(threads: string[]): Promise<{ thread_id: string; name: string; drive: string }[]> {
+  if (!threads.length) return []
+  return rows<{ thread_id: string; name: string; drive: string }[]>(await sb.from('mail_files').select('thread_id,name,drive:drive_file_id').in('thread_id', threads).not('drive_file_id', 'is', null).or('name.ilike.%.jpg,name.ilike.%.jpeg,name.ilike.%.png,name.ilike.%.webp').gte('size', 100_000).order('name').limit(800), '메일 사진')
+}
 async function talks(): Promise<Talk[]> {
-  const list = rows<(Omit<Talk, 'photos'> & { mail_threads: string[] | null })[]>(await sb.from('sales_interviews').select('id,brand,event_name,venue,answers,image_use,mail_threads').not('answers', 'is', null).is('post_url', null).order('answered_at', { ascending: false }).limit(60), '인터뷰')
-  const threads = list.flatMap(x => x.mail_threads ?? [])
-  const files = threads.length ? rows<{ thread_id: string; name: string; drive_file_id: string }[]>(await sb.from('mail_files').select('thread_id,name,drive_file_id').in('thread_id', threads).or('name.ilike.%.jpg,name.ilike.%.jpeg,name.ilike.%.png,name.ilike.%.webp').gte('size', 200_000).order('name').limit(500), '메일 사진') : []
-  return list.map(x => ({ ...x, photos: files.filter(f => x.mail_threads?.includes(f.thread_id)).map(f => ({ drive: f.drive_file_id, name: `${f.drive_file_id}-${f.name}` })) }))
+  const [all, posted] = await Promise.all([
+    sb.from('sales_interviews').select('id,brand,event_name,venue,answers,image_use,stage,mail_threads').not('answers', 'is', null).is('post_url', null).not('answered_at', 'is', null).order('answered_at', { ascending: false }).limit(60),
+    sb.from('content_reviews').select('title').eq('status', '게시함').or('title.ilike.%인터뷰%,title.ilike.%interview%').order('created_at', { ascending: false }).limit(300),
+  ])
+  const titles = rows<{ title: string }[]>(posted, '올린 인터뷰').map(x => x.title)
+  const list = rows<(Omit<Talk, 'photos'> & { stage: string | null; mail_threads: string[] | null })[]>(all, '인터뷰').filter(x => !/완료|불가/.test(x.stage ?? '') && !toldAlready(x, titles))
+  const files = await mailed(list.flatMap(x => x.mail_threads ?? []))
+  return list.map(x => ({ ...x, photos: mailPhotos(files.filter(f => x.mail_threads?.includes(f.thread_id))) }))
+}
+/** 홈페이지의 새 공간 + 사실이나 사진을 따로 적어 둔 공간(app_settings auto_spaces). 고른 사진(photos)이 있으면 그것만 쓰고, 없으면 그 공간과 주고받은 메일에서 찾는다 */
+async function spaces(list: Space[], used: string[]): Promise<Space[]> {
+  const more = ((await sb.from('app_settings').select('value').eq('key', 'auto_spaces').maybeSingle()).data?.value ?? []) as PickedSpace[]
+  const all = joinSpaces(list, more).filter(x => !used.includes(String(x.idx)))
+  const words = [...new Set(all.filter(x => !x.photos).map(x => spaceWords(x.title)[0]).filter(Boolean))].slice(0, 40)
+  const mails = (await Promise.all(words.map(w => sb.from('mail_index').select('thread_id,subject').ilike('subject', `%${w.replace(/[%_\\]/g, '')}%`).limit(60)))).flatMap(r => rows<{ thread_id: string; subject: string }[]>(r, '메일'))
+  const files = await mailed([...new Set(mails.map(m => m.thread_id))].slice(0, 80))
+  return all.map(x => { if (x.photos) return x; const own = new Set(mails.filter(m => aboutSpace(m.subject, x.title)).map(m => m.thread_id)); return { ...x, photos: mailPhotos(files.filter(f => own.has(f.thread_id))) } })
 }
 async function build(s: Slot, h: () => Promise<Home>): Promise<Made> {
   const permits = async () => rows<{ slug: string }[]>(await sb.from('auto_permits').select('slug').eq('ok', true), '사용 허락').map(x => x.slug)
   if (s.line === 'tour') { const d = await h(); return makeTour(s.form, s.day, await locate(s.form, d.popups), await permits(), d.congest) }
   const used = await usedBy(s)
-  if (s.line === 'venue') return makeVenue(s.day, (await h()).spaces, used)
+  if (s.line === 'venue') return makeVenue(s.day, await spaces((await h()).spaces, used), used)
   if (s.line === 'interview') return makeInterview(s.day, await talks(), used)
   const items = pickItems(s.form, (await h()).items, used)
   return makeHowto(s.form, s.day, items, items.length < HOWTO_N ? null : await words(s.form, items))
@@ -182,18 +200,19 @@ async function route(s: Slot, h: () => Promise<Home>) {
   if (r.error) throw new Told('릴스 제작을 맡기지 못했습니다.')
   return done(s, { job_id: r.data.id, title, used: job.look.folders, wait: [] })
 }
-async function reel(s: Slot) {
-  const [folders, jobs] = await Promise.all([sb.from('video_source_folders').select('path,files,newest:newest_at').order('newest_at', { ascending: false }).limit(300), sb.from('video_edit_jobs').select('source_folder').order('created_at', { ascending: false }).limit(1000)])
-  const f = pickFolder(s.line as 'curation', s.day, rows(folders, '촬영 폴더'), rows<{ source_folder: string }[]>(jobs, '지난 릴스').map(x => x.source_folder))
+async function reel(s: Slot, h: () => Promise<Home>) {
+  const line = s.line as 'curation', popups = (await h()).popups
+  const [folders, jobs] = await Promise.all([sb.from('video_source_folders').select('path,files,newest:newest_at').order('newest_at', { ascending: false }).limit(300), sb.from('video_edit_jobs').select('source_folder,look').is('removed_at', null).order('created_at', { ascending: false }).limit(1000)])
+  const f = pickFolder(line, s.day, rows(folders, '촬영 폴더'), usedFolders(line, rows(jobs, '지난 릴스')), popups)
   if (!f) return done(s, waiting(['아직 쓰지 않은 촬영 영상을 기다립니다']))
-  const job = reelJob(s.line as 'curation', f), r = await sb.from('video_edit_jobs').insert(job).select('id').single()
+  const job = reelJob(line, s.day, f, samePopup(f.path, popups)), r = await sb.from('video_edit_jobs').insert(job).select('id').single()
   if (r.error) throw new Told('릴스 제작을 맡기지 못했습니다.')
   return done(s, { job_id: r.data.id, title: job.title, used: [f.path], wait: [] })
 }
 async function one(s: Slot, h: () => Promise<Home>) {
   if (s.line === 'trend') return trend(s)
   if (s.line === 'route') return route(s, h)
-  if (s.line === 'curation' || s.line === 'tips' || s.line === 'spot') return reel(s)
+  if (s.line === 'curation' || s.line === 'tips' || s.line === 'spot') return reel(s, h)
   const old = s.studio_id ? await studio(s.studio_id) : null
   if (old && old.revision !== s.made_rev) return look(s, old)
   const m = await build(s, h)

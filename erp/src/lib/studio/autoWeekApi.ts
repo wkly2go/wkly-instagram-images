@@ -29,6 +29,8 @@ export interface AutoWeekApi {
   /** 검수에서 승인한 이 콘텐츠를 적힌 시각에 올린다 */
   approveAuto(id: string, review: string, x: { caption: string; title: string; services: Service[] }): Promise<void>
   setAuto(id: string, to: '멈춤' | '쉼' | '다시'): Promise<void>
+  /** 모자란 사진을 다 넣은 자리를 바로 확인 대기로 */
+  readyAuto(id: string): Promise<boolean>
   /** ROUTE: 다녀온 맛집을 적으면 다음 차례에 릴스를 만든다 */
   saveMeal(id: string, meal: Meal): Promise<void>
 }
@@ -58,6 +60,7 @@ export function createSupabaseAutoWeekApi(sb: SupabaseClient): AutoWeekApi {
     },
     async approveAuto(id, review, x) { fail((await sb.rpc('auto_slot_approve', { p_id: id, p_review: review, p_caption: x.caption, p_title: x.title, p_services: x.services })).error) },
     async setAuto(id, to) { fail((await sb.rpc('auto_slot_set', { p_id: id, p_to: to })).error) },
+    async readyAuto(id) { const r = await sb.rpc('auto_slot_ready', { p_id: id }); fail(r.error); return r.data as boolean },
     async saveMeal(id, meal) { fail((await sb.rpc('auto_meal_save', { p_id: id, p_name: meal.name, p_dish: meal.dish, p_taste: meal.taste, p_ad: meal.ad })).error) },
   }
 }

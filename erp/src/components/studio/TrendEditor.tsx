@@ -115,7 +115,7 @@ function Editor({ row, studio, reviews, onReload }: { row: TrendRow; studio: Stu
       await api.submitReview({ id: rid, version: (home?.version ?? 0) + 1, title, kind: '홈페이지', caption: articleText(d), files }, (a, b) => setWork(`올리는 중 ${a + 1} / ${b}`))
       await twice(() => api.linkTrendHome(row.id, rid, d))
       bump()
-      toast('검수에 보냈습니다.')
+      toast('배포로 보냈습니다.')
       onReload()
     })
   }
@@ -146,12 +146,12 @@ function Editor({ row, studio, reviews, onReload }: { row: TrendRow; studio: Stu
           <section>
             <h3>{tab === 'cards' ? '캐러셀' : '홈페이지 글'} <Badge tone={s.tone}>{tab === 'cards' && !studio ? '만들기 전' : s.text}</Badge></h3>
             {asked && <p className="rv-asked"><b>수정 요청</b> {asked}</p>}
-            {locked && <p className="rv-sub">{r?.status === '승인' ? '승인된 글입니다. 고치려면 검수 화면에서 수정 요청을 해 주세요.' : '배포한 글이라 고칠 수 없습니다.'}</p>}
+            {locked && <p className="rv-sub">{r?.status === '승인' ? '승인된 글입니다. 고치려면 배포 화면에서 수정 요청을 해 주세요.' : '배포한 글이라 고칠 수 없습니다.'}</p>}
             {tab !== 'cards' ? <>
-              {moved && <p className="rv-sub">검수에 보낸 뒤 고친 내용이 있습니다. 다시 보내야 반영됩니다.</p>}
+              {moved && <p className="rv-sub">배포로 보낸 뒤 고친 내용이 있습니다. 다시 보내야 반영됩니다.</p>}
               <div className="iva-btns">
-                {!locked && <Button kind="primary" disabled={off} onClick={() => void send()}><Send size={14} /> {home ? '고친 버전 보내기' : '검수 보내기'}</Button>}
-                {home && <Button kind="outline" onClick={() => navigate(`/review?id=${home.id}`)}>검수 화면 보기</Button>}
+                {!locked && <Button kind="primary" disabled={off} onClick={() => void send()}><Send size={14} /> {home ? '고친 버전 보내기' : '배포로 보내기'}</Button>}
+                {home && <Button kind="outline" onClick={() => navigate(`/review?id=${home.id}`)}>배포 화면 보기</Button>}
               </div>
             </> : <>
               {differs && !locked && <p className="rv-sub">여기 적힌 글과 만든 캐러셀의 글이 다릅니다.</p>}
@@ -160,7 +160,7 @@ function Editor({ row, studio, reviews, onReload }: { row: TrendRow; studio: Stu
                 {!studio && <Button kind={hasCards(doc.cards) ? 'primary' : 'outline'} disabled={off || !hasCards(doc.cards)} onClick={() => void fill(true)}><Images size={14} /> 캐러셀 만들고 사진 넣기</Button>}
                 {studio && differs && !locked && <Button kind="outline" disabled={off} onClick={() => void fill(false)}>글 다시 채우기</Button>}
                 {studio && <Button kind="primary" disabled={!!work} onClick={() => void flush().then(ok => { if (ok) navigate(`/review?edit=${studio.id}&trend=${row.id}`) })}><Images size={14} /> 사진 넣고 편집하기</Button>}
-                {feed && <Button kind="outline" onClick={() => navigate(`/review?id=${feed.id}`)}>검수 화면 보기</Button>}
+                {feed && <Button kind="outline" onClick={() => navigate(`/review?id=${feed.id}`)}>배포 화면 보기</Button>}
               </div>
               <p className="rv-sub">캐러셀 검수는 편집 화면에서 보냅니다.</p>
             </>}
@@ -171,7 +171,7 @@ function Editor({ row, studio, reviews, onReload }: { row: TrendRow; studio: Stu
           </section>}
           <section>
             <h3>만드는 순서</h3>
-            <ol className="iva-steps"><li>원고를 채웁니다.</li><li>&apos;캐러셀&apos;에서 카드 글을 쓰고 캐러셀을 만듭니다.</li><li>편집 화면에서 사진을 넣고 캐러셀을 검수에 보냅니다.</li><li>여기로 돌아와 홈페이지 글을 검수에 보냅니다.</li></ol>
+            <ol className="iva-steps"><li>원고를 채웁니다.</li><li>&apos;캐러셀&apos;에서 카드 글을 쓰고 캐러셀을 만듭니다.</li><li>편집 화면에서 사진을 넣고 캐러셀을 배포로 보냅니다.</li><li>여기로 돌아와 홈페이지 글을 배포로 보냅니다.</li></ol>
             {!home && <div className="iva-btns"><Button kind="ghost" size="sm" disabled={!!work} onClick={() => void remove()}><Trash2 size={13} /> 원고 지우기</Button></div>}
           </section>
         </aside>

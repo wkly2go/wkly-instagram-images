@@ -64,6 +64,7 @@ export function createAutoWeekDemo(studio: () => StudioApi, today = new Date()):
     async makeAuto() { throw new ApiError('체험 모드에서는 새로 만들지 않습니다.') },
     async approveAuto(id, review, x) { Object.assign(await one(id), { status: '승인', review_id: review, services: x.services, wait: [] }) },
     async setAuto(id, to) { const s = await one(id); s.status = to === '쉼' ? '쉼' : s.wait.length || !s.studio ? '자료 기다림' : '확인 대기' },
+    async readyAuto(id) { const s = await one(id), x = await studio().studioItem(s.studio_id!); if (!x || missing(x.series, x.doc).length) return false; Object.assign(s, { status: '확인 대기', wait: [], studio: { ...s.studio!, doc: x.doc } }); return true },
     async saveMeal(id, meal) { const s = await one(id), bad = mealIssue(meal); if (bad) throw new ApiError(bad); Object.assign(s, { meal, wait: [], status: '만드는 중', job: { preview_path: null, status: '대기' } }) },
   }
 }
