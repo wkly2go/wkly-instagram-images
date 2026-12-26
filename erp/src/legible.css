@@ -2,9 +2,10 @@
    맨 마지막에 읽음 (main.tsx). 화면마다 따로 꾸미지 말고 여기 한 곳에서.
    1 구역 제목 18 굵게 → 2 묶음 줄 15.5 굵게 + 회색 띠 → 3 줄 제목 14 굵게 → 4 설명 14 회색
    선도 세 단계: 구역 위 먹색 2px → 표 머리 · 묶음 띠 진한 회색 → 줄 사이 옅은 회색. 빈 자리를 늘려 나누지 않음 */
-:root { --band: var(--blue-tint); --band-line: var(--gray); --row-line: var(--line); }
+:root { --band: var(--blue-tint); --head: color-mix(in srgb, var(--blue-tint) 50%, var(--white)); --band-line: var(--gray); --row-line: var(--line); }
 html:not([data-theme="dark"]) {
   --band: color-mix(in srgb, var(--ink-strong) 11%, var(--nm-face));
+  --head: color-mix(in srgb, var(--ink-strong) 7%, var(--nm-face));
   --band-line: var(--fx-stroke-strong);
   --row-line: color-mix(in srgb, var(--fx-stroke) 55%, var(--nm-face));
 }
@@ -27,6 +28,24 @@ html #wkly-main .section-h > .section-title.section-title { font-size: var(--fs-
 /* 3 줄 사이 선은 옅게, 표 머리 아래 선은 진하게 */
 #wkly-main :is(table.table, table.board, table.dash-table, table.subs-table, .ml-list table):is(#_, *) > tbody > tr:not(.ml-g, .grp, .grp-row, .ol-group, .iv-cmp-group) > :is(td, th) { border-bottom-color: var(--row-line); }
 #wkly-main :is(table.table, table.board, table.dash-table, table.subs-table, .ml-list table):is(#_, *) > thead > tr > th { border-bottom: 1px solid var(--band-line); }
+
+/* 안내 글과 내용 (2026-12-27 대표 '콘텐츠와 텍스트의 구분을 확실히해줘'): 칸 이름은 옅은 띠 위 회색 글자, 내용은 바탕 위 먹색 글자.
+   인쇄 문서(wp-) · 견적 내부용(ei-) · 업체 표(vendor-sum)는 제 모양이 있어 뺌 */
+#wkly-main table:not([class*="wp-"], .ei-table, .vendor-sum, .report-table) > thead > tr > th:is(#_, *) { background: var(--head) !important; color: var(--tx-sub); font-weight: 400; }
+#wkly-main .pb-head:is(#_, *) { background: var(--head); }
+#wkly-main :is(h1, h2) + p:is(#_, *) { color: var(--tx-sub); }
+
+#wkly-main .dash-kpi-l:is(#_, *) { color: var(--tx-sub) !important; font-weight: 400 !important; }
+
+/* 한 카드에 이어지는 작은 표 (제작실 대시보드): 첫 칸이 묶음 이름, 숫자는 굵게, 빈 값은 흐리게 */
+#wkly-main .pb-card > table > thead > tr > th:is(#_, *) { background: var(--band) !important; border-top: 1px solid var(--band-line); border-bottom: 1px solid var(--band-line); }
+#wkly-main .pb-card > table > thead > tr > th:first-child:is(#_, *) { color: var(--tx-title); font-weight: 700; }
+#wkly-main .pb-card > table > tbody > tr > td:is(#_, *) { border-bottom-color: var(--row-line); }
+#wkly-main .pb-card > table > tbody > tr > td:not(:first-child):is(#_, *) { color: var(--tx-title); font-weight: 600; }
+#wkly-main .pb-card > table > tbody > tr > td.none:is(#_, *) { color: var(--tx-sub); font-weight: 400; }
+
+/* 휴대폰 달력: 오늘 칸의 날짜가 먹색 바탕에 묻히던 것 */
+@media (max-width: 640px) { html:not([data-theme="dark"]) #wkly-main .bigcal .day.today.m-day :is(.n, .m-more, .m-dots) { color: var(--nm-face); } }
 
 /* 4 상태 표시: 낱말마다 정해진 모양 (lib/statusLook.ts) */
 html .app-page .badge[data-look]:is(#_, *) { border: 1px solid transparent; padding: 0 7px; }

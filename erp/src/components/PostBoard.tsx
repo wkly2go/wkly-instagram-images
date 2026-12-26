@@ -103,15 +103,15 @@ function Insights({ traffic, trafficError, ads }: { traffic: TrafficRow[]; traff
   return (
     <div className="pb-cards">
       <Card title="홈페이지 유입" day={portal.day ?? channel.day}>{portal.lines.length || channel.lines.length ? <>
-        <table><thead><tr><th>방문자</th><th>하루</th><th>앞날 대비</th><th>7일 합</th></tr></thead><tbody>{portal.lines.length > 0 && <Rows lines={portal.lines} />}</tbody>{channel.lines.length > 0 && <tbody className="next"><Rows lines={channel.lines} /></tbody>}</table>
+        <table><thead><tr><th>들어온 곳</th><th>방문자</th><th title="앞날보다">증감</th><th>7일 합</th></tr></thead><tbody>{portal.lines.length > 0 && <Rows lines={portal.lines} />}</tbody>{channel.lines.length > 0 && <tbody className="next"><Rows lines={channel.lines} /></tbody>}</table>
         {channel.lines.length > 0 && <p className="pb-sub">직접 방문에는 자동 프로그램이 섞였을 수 있음</p>}</> : <p className="pb-sub">{trafficError ? '유입 자료를 불러오지 못했습니다.' : '아직 받은 유입 자료가 없습니다.'}</p>}</Card>
-      <Card title="광고">{spend.length ? <table><thead><tr><th>매체</th><th>하루</th><th>7일 광고비</th><th>7일 클릭</th></tr></thead><tbody>{spend.map(a => <tr key={`${a.company}|${a.platform}`}><td>{a.company === '아트리어' && '아트리어 '}{a.platform} <span className={a.day < late ? 'late' : 'pb-sub'}>{shortDate(a.day)}</span></td><td>{manwon(a.cost)}</td><td>{manwon(a.weekCost)}</td><td>{num(a.weekClicks)}</td></tr>)}</tbody></table> : <p className="pb-sub">최근 30일에 받은 광고 수치가 없습니다.</p>}</Card>
+      <Card title="광고">{spend.length ? <table className="pb-spend"><thead><tr><th>매체</th><th>하루</th><th>7일 비용</th><th>7일 클릭</th></tr></thead><tbody>{spend.map(a => <tr key={`${a.company}|${a.platform}`}><td>{a.company === '아트리어' && '아트리어 '}{a.platform} <span className={a.day < late ? 'late' : 'pb-sub'}>{shortDate(a.day)}</span></td><td>{manwon(a.cost)}</td><td>{manwon(a.weekCost)}</td><td>{num(a.weekClicks)}</td></tr>)}</tbody></table> : <p className="pb-sub">최근 30일에 받은 광고 수치가 없습니다.</p>}</Card>
       {engines.length > 0 && <Card title="검색 성적" day={engines[0][1]!.day}>
-        <table><thead><tr><th>검색</th><th>클릭</th><th>노출</th><th>평균 순위</th></tr></thead><tbody>{engines.map(([name, t]) => <tr key={name}><td>{name}{t!.day !== engines[0][1]!.day && <span className="pb-sub"> {shortDate(t!.day)}</span>}</td>{['clicks', 'impressions', 'position'].map(k => <td key={k}>{t!.now[k] == null ? '–' : num(t!.now[k]!)}</td>)}</tr>)}</tbody></table>
-        {words.lines.length > 0 && <Lines unit="구글 검색어 · 클릭" lines={words.lines} />}
-        {langs.lines.length > 0 && <Lines unit="외국어 페이지 · 클릭" lines={langs.lines} />}
+        <table><thead><tr><th>검색 사이트</th><th>클릭</th><th>노출</th><th>평균 순위</th></tr></thead><tbody>{engines.map(([name, t]) => <tr key={name}><td>{name}{t!.day !== engines[0][1]!.day && <span className="pb-sub"> {shortDate(t!.day)}</span>}</td>{['clicks', 'impressions', 'position'].map(k => <Num key={k}>{t!.now[k] == null ? null : num(t!.now[k]!)}</Num>)}</tr>)}</tbody></table>
+        {words.lines.length > 0 && <Lines name="구글 검색어" unit="클릭" lines={words.lines} />}
+        {langs.lines.length > 0 && <Lines name="외국어 페이지" unit="클릭" lines={langs.lines} />}
       </Card>}
-      {tube.lines.length > 0 && <Card title="유튜브를 본 길" day={tube.day}><Lines unit="조회" lines={tube.lines} /></Card>}
+      {tube.lines.length > 0 && <Card title="유튜브를 본 길" day={tube.day}><Lines name="본 곳" unit="조회" lines={tube.lines} /></Card>}
       <AdChanges />
     </div>
   )
@@ -119,10 +119,11 @@ function Insights({ traffic, trafficError, ads }: { traffic: TrafficRow[]; traff
 function Card({ title, day, children }: { title: string; day?: string; children: ReactNode }) {
   return <section className="pb-card"><h2>{title}{day && <span className="pb-sub">{shortDate(day)}</span>}</h2>{children}</section>
 }
-function Lines({ unit, lines }: { unit: string; lines: TrafficLine[] }) {
-  return <table><thead><tr><th>{unit}</th><th>하루</th><th>앞날 대비</th><th>7일 합</th></tr></thead><tbody><Rows lines={lines} /></tbody></table>
+function Lines({ name, unit, lines }: { name: string; unit: string; lines: TrafficLine[] }) {
+  return <table><thead><tr><th>{name}</th><th>{unit}</th><th title="앞날보다">증감</th><th>7일 합</th></tr></thead><tbody><Rows lines={lines} /></tbody></table>
 }
-const Rows = ({ lines }: { lines: TrafficLine[] }) => <>{lines.map(l => <tr key={l.name}><td>{l.name || '알 수 없음'}</td><td>{l.value == null ? '–' : num(l.value)}</td><td>{l.up == null ? '–' : l.up === 0 ? '0' : up(l.up)}</td><td>{num(l.week)}</td></tr>)}</>
+const Num = ({ children }: { children: string | null }) => <td className={children == null ? 'none' : undefined}>{children ?? '–'}</td>
+const Rows = ({ lines }: { lines: TrafficLine[] }) => <>{lines.map(l => <tr key={l.name}><td>{l.name || '알 수 없음'}</td><Num>{l.value == null ? null : num(l.value)}</Num><Num>{l.up == null ? null : l.up === 0 ? '0' : up(l.up)}</Num><td>{num(l.week)}</td></tr>)}</>
 
 /** 묶음 이름 · 건수 · 매체마다 조회 합 (같은 매체끼리만 더함) */
 function GroupHead({ cat, rows }: { cat: PostCat; rows: BoardRow[] }) {
