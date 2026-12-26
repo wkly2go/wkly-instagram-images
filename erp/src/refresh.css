@@ -58,7 +58,7 @@ body { font-family: var(--font); font-feature-settings: 'tnum' 1; letter-spacing
   .wk-head, .wk-span, .cal-item, .g-bar, .dock-todo-h, .pick-chosen, .instr-res, .bubble, kbd) { border-radius: var(--v8-r-ctl) !important; }
 :is(.badge, .chip, .side-n, .board-count, .brief-chip, .mode-badge, .seg, .seg button, .meter, .meter > *, .avatar) { border-radius: 999px !important; }
 .mini-cal-grid .day { border-radius: 6px !important; }
-.mini-cal-grid .day i, input[type="radio"] { border-radius: 50% !important; }
+input[type="radio"] { border-radius: 50% !important; }
 .section-h { border-radius: 0 !important; }
 
 /* ---------- 위쪽 바: 진한 초록 띠 → 흰 바 (로고만 초록) ---------- */
