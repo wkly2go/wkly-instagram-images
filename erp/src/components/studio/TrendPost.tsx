@@ -1,4 +1,4 @@
-// 승인한 트렌드 나우를 홈페이지 글쓰기에 옮기는 단추들 (배포 단계) — 검수에 보낸 그때의 글만 씀
+// 승인한 트렌드 나우를 홈페이지 글쓰기에 옮기는 단추들 (배포 단계) — 배포로 보낸 그때의 글만 씀
 import { Copy } from 'lucide-react'
 import { useApp } from '../../lib/app'
 import { copyText } from '../../lib/board'

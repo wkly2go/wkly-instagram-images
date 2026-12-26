@@ -36,7 +36,7 @@ export interface StudioItem {
 export interface StudioPhoto { id: string; item_id: string; name: string; path: string }
 
 /** 새 디자인 여섯 시리즈를 팀원에게 열지 (2026-12-22 대표 '아직 신규 디자인 적용하지마 인스타그램에 있는 기존 디자인으로 작업해').
- *  false 인 동안: 팀원 화면에 안 보이고, 관리자는 미리 보기만 · 검수로 보내지 못함. 대표가 디자인을 확정하면 true 로 */
+ *  false 인 동안: 팀원 화면에 안 보이고, 관리자는 미리 보기만 · 배포로 보내지 못함. 대표가 디자인을 확정하면 true 로 */
 export const DESIGN_OPEN = false
 export const CARDS = '/review?m=six'
 /** 지금 디자인 캐러셀 목록 */
@@ -192,7 +192,7 @@ export const captionOf = (key: SeriesKey, d: StudioDoc) => d.caption ?? autoCapt
 /** 게시글 첫 문장을 따로 적는 시리즈 */
 export const hasLead = (key: SeriesKey, d?: StudioDoc) => (d?.classic ? key === 'tour' || key === 'free' : ['tour', 'brand', 'items', 'venue'].includes(key))
 
-/** 검수에 보내기 전에 남은 것: 장 번호와 까닭. 없으면 빈 목록 */
+/** 배포로 보내기 전에 남은 것: 장 번호와 까닭. 없으면 빈 목록 */
 /** 글을 새로 넣으면 들어 있는 예시 글 */
 const SAMPLE = [true, false].map(big => NEW.text(1080, 1440, big).s!)
 export function missing(key: SeriesKey, d: StudioDoc): { page: number; text: string }[] {

@@ -57,7 +57,7 @@ export function TemplateTable({ series, name, doc, week, today, close, done }: {
                 <span className="st-cover"><PageCanvas series={series} doc={p.doc} pics={NONE} page={0} width={360} wait={200} label={`${p.title} 표지`} /></span>
                 <span className="st-info"><b>{p.title}</b>{p.problems.length ? p.problems.map(x => <span key={x} className="st-bad">{x}</span>) : <span className="rv-sub">{left ? `더 채울 장 ${left}곳` : '글을 모두 채웠습니다'}</span>}</span>
               </div></li>) })}</ul>
-            <span className="rv-more"><Button kind="primary" disabled={busy || bad} onClick={() => void make()}><Plus size={14} /> {read.posts.length}개 만들기</Button><span className="rv-sub">{bad ? '표에서 표시된 칸을 고쳐 다시 붙여넣어 주세요.' : '검수로 보내지는 않습니다. 사진과 지도 자리는 만든 뒤에 넣습니다.'}</span></span>
+            <span className="rv-more"><Button kind="primary" disabled={busy || bad} onClick={() => void make()}><Plus size={14} /> {read.posts.length}개 만들기</Button><span className="rv-sub">{bad ? '표에서 표시된 칸을 고쳐 다시 붙여넣어 주세요.' : '배포로 보내지는 않습니다. 사진과 지도 자리는 만든 뒤에 넣습니다.'}</span></span>
           </>}
         </li>}
       </ol>

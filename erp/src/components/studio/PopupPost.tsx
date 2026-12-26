@@ -1,4 +1,4 @@
-// 승인한 팝업 스케줄 · 팝업 아이템을 홈페이지에 옮기는 칸 (배포 단계) — 검수에 보낸 그때의 글만 씀. 게시는 사람이
+// 승인한 팝업 스케줄 · 팝업 아이템을 홈페이지에 옮기는 칸 (배포 단계) — 배포로 보낸 그때의 글만 씀. 게시는 사람이
 import { useState } from 'react'
 import { Copy, Download, FileUp } from 'lucide-react'
 import { friendlyError } from '../../lib/api'

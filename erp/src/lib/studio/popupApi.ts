@@ -8,8 +8,8 @@ export type PopupPart = 'home' | 'item'
 export interface PopupRow {
   id: string; doc: PopupDoc; starts: string | null; ends: string | null; revision: number
   permit: Permit; permit_at: string | null; permit_note: string
-  home_review_id: string | null; /** 검수에 보낸 그때의 글 */ home_doc: PopupDoc | null
-  item_review_id: string | null; /** 검수에 보낸 그때의 아이템만 */ item_doc: PopupDoc | null
+  home_review_id: string | null; /** 배포로 보낸 그때의 글 */ home_doc: PopupDoc | null
+  item_review_id: string | null; /** 배포로 보낸 그때의 아이템만 */ item_doc: PopupDoc | null
   /** 올린 주소. home 은 팝업 스케줄, 그 밖은 아이템 번호 */ links: Record<string, string>; updated_at: string
 }
 export type PopupHead = Pick<PopupRow, 'id' | 'starts' | 'ends' | 'permit' | 'home_review_id' | 'item_review_id' | 'links' | 'updated_at'> & { title: string; region: string; venue: string; intro: string; items: PopupItem[] }

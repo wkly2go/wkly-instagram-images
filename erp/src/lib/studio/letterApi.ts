@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { ApiError } from '../api'
 import type { LetterDoc, LetterWeek } from './letter'
 
-export interface LetterRow { /** 발행일 */ id: string; doc: LetterDoc; revision: number; review_id: string | null; /** 검수에 보낸 그때의 글 */ sent_doc: LetterDoc | null; updated_at: string }
+export interface LetterRow { /** 발행일 */ id: string; doc: LetterDoc; revision: number; review_id: string | null; /** 배포로 보낸 그때의 글 */ sent_doc: LetterDoc | null; updated_at: string }
 export type LetterHead = Pick<LetterRow, 'id' | 'review_id' | 'updated_at'> & { subject: string }
 export interface LetterApi {
   listLetters(): Promise<LetterHead[]>

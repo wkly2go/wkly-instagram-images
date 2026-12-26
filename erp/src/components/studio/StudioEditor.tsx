@@ -1,6 +1,6 @@
 // 제작실 편집: 왼쪽 장 목록 · 가운데 완성 모습 · 오른쪽 글과 사진 (2026-12-22)
 //  - 고치면 저절로 저장. 그사이 다른 사람이 고쳤으면 덮지 않고 알려 줌
-//  - '검수 보내기'가 완성본(JPG · 릴스 MP4)을 만들어 검수함에 올림. 게시와 광고는 승인 뒤
+//  - '배포로 보내기'가 완성본(JPG · 릴스 MP4)을 만들어 검수함에 올림. 게시와 광고는 승인 뒤
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, Copy, Download, Eye, Film, History, ImagePlus, Images, ListChecks, MapPin, Music, Redo2, Send, Trash2, Undo2 } from 'lucide-react'
 import { friendlyError } from '../../lib/api'
@@ -171,7 +171,7 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
     try { await fn() } catch (e) { if (!(e instanceof DOMException && e.name === 'AbortError')) toast(friendlyError(e)) } finally { setWork(null) }
   }
 
-  // ── 검수 보내기
+  // ── 배포로 보내기
   const send = () => job(async () => {
     if (!ready) return
     if (!full()) return
@@ -187,7 +187,7 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
     // 올리기는 끝났는데 잇기만 끊기면 다시 보낼 때 같은 것이 둘 생김 → 한 번 더
     await api.linkStudio(start.id, rid).catch(() => new Promise(ok => window.setTimeout(ok, 1500)).then(() => api.linkStudio(start.id, rid)))
     bump()
-    toast('검수에 보냈습니다.')
+    toast('배포로 보냈습니다.')
     navigate(`/review?id=${rid}`)
   })
   const copy = async () => {
@@ -195,7 +195,7 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
     if (await run(async () => { await flush(); await api.saveStudio({ id: to, revision: 0, series: key, week: weekOf(), doc: now.current.doc, title: `${now.current.title.slice(0, 75)} 복사` }) }, '이번 주에 복사했습니다.')) navigate(`/review?edit=${to}`)
   }
   const remove = async () => {
-    if (!(await ask(`'${title}'을 드랍할까요? 일주일 뒤 삭제되고, 그전에는 '드랍한 게시물'에서 되살릴 수 있습니다. 검수함과 드라이브에 올린 것은 그대로 있습니다.`))) return
+    if (!(await ask(`'${title}'을 드랍할까요? 일주일 뒤 삭제되고, 그전에는 '드랍한 게시물'에서 되살릴 수 있습니다. 배포 화면과 드라이브에 올린 것은 그대로 있습니다.`))) return
     if (await run(() => api.removeStudio(start.id), '드랍했습니다. 일주일 뒤 삭제됩니다.')) { dirty.current = false; navigate(back) }
   }
   const map = async (schedule: boolean) => {
@@ -366,7 +366,7 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
         {wide}
       </span>}
       {work?.startsWith('영상') ? <Button kind="outline" size="sm" onClick={() => stop.current?.abort()}>멈추기</Button>
-        : <Button kind="primary" size="sm" disabled={off || locked || saved === '겹침' || !ready} onClick={() => void send()}><Send size={13} /> {review ? '고친 버전 보내기' : '검수 보내기'}</Button>}
+        : <Button kind="primary" size="sm" disabled={off || locked || saved === '겹침' || !ready} onClick={() => void send()}><Send size={13} /> {review ? '고친 버전 보내기' : '배포로 보내기'}</Button>}
     </header>
   )
   if (doc.classic) return (
@@ -426,7 +426,7 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
             </span>
             <span className="rv-sub">{music ? music.name : '음악을 안 넣으면 소리 없는 영상이 됩니다. 게시할 때 인스타그램에서 고를 수 있습니다.'}</span>
             {music && <span className="rv-sub">광고로도 쓸 영상이면 광고 사용이 허락된 음악만 넣어 주세요.</span>}
-            {film && <><video src={film.url} controls playsInline aria-label="만든 릴스" />{film.of === same ? <a className="btn btn-outline btn-sm st-pick" href={film.url} download={`${title}.mp4`}><Download size={13} /> 영상 받기</a> : <span className="rv-sub">그 뒤로 고친 내용이 있습니다. 검수에 보낼 때 새로 만듭니다.</span>}</>}
+            {film && <><video src={film.url} controls playsInline aria-label="만든 릴스" />{film.of === same ? <a className="btn btn-outline btn-sm st-pick" href={film.url} download={`${title}.mp4`}><Download size={13} /> 영상 받기</a> : <span className="rv-sub">그 뒤로 고친 내용이 있습니다. 배포로 보낼 때 새로 만듭니다.</span>}</>}
           </section>}
           <span className="rv-more st-foot">{foot}</span>
         </div>
