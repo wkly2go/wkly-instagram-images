@@ -66,7 +66,7 @@ export interface BoardApi extends NoteApi {
 
 const fail = (e: { message: string; code?: string } | null) => {
   if (!e) return
-  if (['PGRST202', 'PGRST205', '42P01'].includes(e.code ?? '')) throw new ApiError('화이트보드 서버를 준비 중입니다. 잠시 뒤 다시 열어 주세요.')
+  if (['PGRST202', 'PGRST205', '42P01'].includes(e.code ?? '')) throw new ApiError('위클리 보드 서버를 준비 중입니다. 잠시 뒤 다시 열어 주세요.')
   if (e.code === '42501') throw new ApiError('이 보드를 고칠 권한이 없습니다.')
   throw new ApiError(e.message)
 }
@@ -207,7 +207,7 @@ export function createSupabaseBoardApi(sb: SupabaseClient): BoardApi {
 export function createDemoBoardApi(): BoardApi {
   // 화면 확인용: 개발 서버에서 VITE_BOARD_HARNESS=1 일 때만 메모리에 보드를 둠 (배포 묶음에는 늘 꺼짐)
   if (import.meta.env?.DEV && import.meta.env?.VITE_BOARD_HARNESS === '1') return memoryBoardApi()
-  const none = async (): Promise<never> => { throw new ApiError('화이트보드는 운영 계정에서만 쓸 수 있습니다.') }
+  const none = async (): Promise<never> => { throw new ApiError('위클리 보드는 운영 계정에서만 쓸 수 있습니다.') }
   return {
     ...createDemoNoteApi(false),
     async listBoards() { return [] },

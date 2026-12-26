@@ -24,7 +24,7 @@ export function AdminFigmaKey() {
           <tr><th>넣은 날</th><td>{day(d?.set_at ?? null)}</td></tr>
           <tr><th>만료일</th><td>{d?.expires_at ? <>{day(d.expires_at)} {left != null && <span className={left <= 7 ? 't-red' : 't-cap'}>({left > 0 ? `${left}일 남음` : '만료됨'})</span>}</> : d?.token ? '모름 (예전에 넣은 열쇠 · 다시 넣으면 만료일이 기록됨)' : '–'}</td></tr>
           <tr><th>연결된 피그마 보드</th><td>{d ? `${d.boards}개` : '–'}</td></tr>
-          <tr><th>쓰는 곳</th><td>프로젝트 화면 ‘피그잼 · 피그마’(보드 연결 · 제출용 PDF) · 모든 화이트보드의 ‘피그마 불러오기’</td></tr>
+          <tr><th>쓰는 곳</th><td>프로젝트 화면 ‘피그잼 · 피그마’(보드 연결 · 제출용 PDF) · 모든 위클리 보드의 ‘피그마 불러오기’</td></tr>
           <tr><th>만료 알림</th><td>만료 7일 · 1일 전에 관리자에게 알림 · 피그마 토큰은 최대 90일이라 새로 만들어 ‘바꾸기’로 넣으면 됩니다</td></tr>
         </tbody>
       </table>
