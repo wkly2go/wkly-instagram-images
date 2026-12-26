@@ -2,6 +2,7 @@
 //  - 흔들림 잡기 · 색 맞추기 · 얼굴 흐리기는 완성본에서만. 여기서는 자리와 때를 보는 것
 import { CLICK, FPS, H, LOGO, NOTE, noteHome, SUB, W, type BlockTime, type ItemId, type ReelPlan, type Spot, type Timing } from './reelEdit'
 import { dressTwo, isTwo } from './reelTwo'
+import { coverSeries, endSeries, isSeries } from './reelSeries'
 import { closer, drawHook, drawRoute } from './reelCovers'
 
 const YELLOW = '#ffff00', WHITE = '#ffffff', BLACK = '#000000'
@@ -68,7 +69,13 @@ export function cutAt(b: BlockTime, f: number) { return b.cuts.find(c => f < c.a
 /** f 프레임의 화면 하나. source: 그 컷의 촬영 화면(없으면 회색 바탕). 고를 수 있는 것의 자리를 돌려준다 */
 export function drawReel(x: Ctx, plan: ReelPlan, t: Timing, f: number, source: CanvasImageSource | null): Item[] {
   const n = blockAt(t, f), items: Item[] = []
-  if (n < 0) { ending(x); return items }
+  if (n < 0) {
+    if (!plan.series) { ending(x); return items }
+    // 마지막 장면을 흐리게 깔고
+    if (source) x.drawImage(source, (W - 1168) / 2, (H - 2076) / 2, 1168, 2076); else { x.fillStyle = '#8f95a1'; x.fillRect(0, 0, W, H) }
+    endSeries(x, plan.series, art.lockup)
+    return items
+  }
   const time = t.blocks[n], b = plan.blocks[n], cut = cutAt(time, f)
   if (source) {
     const p = Math.min(1, (f - cut.at) / Math.max(1, cut.frames - 1)), s = p * p * (3 - 2 * p), z = 1 + Math.abs(cut.push) * (cut.push > 0 ? s : 1 - s), w = 1168 * z, h = 2076 * z
@@ -136,6 +143,12 @@ function ending(x: Ctx) { x.fillStyle = YELLOW; x.fillRect(0, 0, W, H); x.drawIm
 /** 표지. '왓츠 루트'(예전 모양은 왓츠 아이템)는 reel/cover.py, 나머지 모양은 reel/hooks.py(reelCovers.ts) 와 같은 자리. photos: photosOf 와 같은 순서. 예전 모양의 지시서와 '왓츠 아이템' 은 첫 사진만 쓴다 */
 export function drawCover(x: Ctx, plan: ReelPlan, photos: (CanvasImageSource | null)[], c = plan.cover) {
   const source = photos[0] ?? null
+  if (isTwo(plan) && isSeries(c.style)) {
+    const [px, py, k] = closer(c.photo.ring)
+    if (source) x.drawImage(source, -px * k * W, -py * k * H, k * W, k * H); else { x.fillStyle = '#8f95a1'; x.fillRect(0, 0, W, H) }
+    coverSeries(x, c, c.style, (left, top, width) => mark(x, left, top, width), art.cover)
+    return
+  }
   if (isTwo(plan) && c.style !== 'item') { drawHook(x, c, photos, (left, top, width) => mark(x, left, top, width)); return }
   const two = isTwo(plan), [px, py, k] = closer(two ? c.photo.ring : undefined)
   if (source) x.drawImage(source, -px * k * W, -py * k * H, k * W, k * H); else { x.fillStyle = '#8f95a1'; x.fillRect(0, 0, W, H) }

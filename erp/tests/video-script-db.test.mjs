@@ -71,6 +71,9 @@ test('화면에서 고치기: 저장 번호 · 빈칸 · 이대로 만들기 · 
   await db.exec('alter table public.video_edit_jobs add column removed_at timestamptz')
   for (const f of ['20261127161000_video_worker_token.sql', '20261223230000_video_script_review.sql', '20261224040000_reel_editor.sql', '20261224060000_reel_two_covers.sql']) await db.exec(read(f))
   await db.exec(read('20261224060000_reel_two_covers.sql')) // 두 번 적용해도 같아야 함
+  await db.exec('create table public.studio_items(series text constraint studio_items_series_check check (true)); create table public.studio_templates(kind text, series text, body jsonb, constraint studio_templates_series_check check (true), constraint studio_templates_shape check (true))')
+  await db.exec(read('20261226170500_studio_series_design.sql'))
+  await db.exec(read('20261226190000_route_curation_swap.sql'))
   await db.query(`insert into private.video_worker_tokens(token_hash, name) values (encode(sha256(convert_to($1, 'UTF8')), 'hex'), 't')`, [KEY])
   const claim = async () => (await db.query(`select public.agent_video_job_claim($1, 'mac') j`, [KEY])).rows[0].j
   const row = async i => (await db.query('select * from public.video_edit_jobs where id = $1', [i])).rows[0]
@@ -124,4 +127,11 @@ test('화면에서 고치기: 저장 번호 · 빈칸 · 이대로 만들기 · 
   await save(b, 0, { ...full, cover: face, covers: [face, { ...face, style: 'ask' }] })
   const saved = (await row(b)).plan
   assert.deepEqual([saved.cover, saved.covers.length, saved.hand, saved.form], [face, 2, true, 'two'])
+
+  // 시리즈 릴스: 커버 모양과 서는 자리, 장면의 자리 표시가 남고 시리즈는 화면이 바꾸지 못한다
+  const { rows: [{ id: c }] } = await db.query(`insert into public.video_edit_jobs(title, source_folder, status, plan) values ('셋', 'a', '멘트 확인', $1) returning id`, [JSON.stringify({ ...full, form: 'two', series: 'spot' })])
+  const spot = { style: 'spot', name: '무지개 방', tags: ['가운데'], lines: ['시험 팝업', '성수', ''], photo: { clip: 1, start: 0 }, here: { x: 280, y: 1200, k: 1 } }
+  await save(c, 0, { ...full, series: 'curation', cover: spot, blocks: full.blocks.map((x, i) => (i === 2 ? { ...x, here: { x: 500, y: 1200, k: 1 } } : x)) })
+  const third = (await row(c)).plan
+  assert.deepEqual([third.series, third.cover, third.blocks[2].here], ['spot', spot, { x: 500, y: 1200, k: 1 }])
 })

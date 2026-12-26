@@ -377,7 +377,7 @@ async function processJob(job) {
       // 멘트 없이 장면만 이은 영상은 완성본으로 남기지 않는다 (2026-12-23). 답을 못 읽은 때만 한 번 더 묻고, 그래도 없으면 실패로 알림
       for (let n = 1; n <= 2 && !plan; n++) {
         const got = await askServer(job, clips, sheets, research, fix)
-        plan = got.plan ? cleanTwo(got.plan, clips) : null
+        plan = got.plan ? cleanTwo(got.plan, clips, job.look?.series) : null
         if (plan) { ended = got.plan.ended ?? ''; break }
         fix = got.fix ?? (got.plan ? '빠진 장면이나 커버 문구가 있습니다. 순서와 칸을 모두 채웁니다.' : '')
         const why = got.reason || 'AI 가 쓴 지시서에 빠진 것이 있습니다.'

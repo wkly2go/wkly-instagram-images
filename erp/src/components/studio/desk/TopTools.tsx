@@ -32,7 +32,7 @@ export function TopTools({ doc, pics, acts, off, crop, onCrop, onAdjust, onPhoto
   const style = (o: Partial<Look>, tag?: string) => set(l => (l.look ? { look: { ...l.look, ...o } } : {}), tag)
   const lh = look ? (look.lh ?? look.size * 1.45) / look.size : 0
   const size = (v: number) => set(l => (l.look ? { look: { ...l.look, size: v, lh: (l.look.lh ?? l.look.size * 1.45) / l.look.size * v, fit: undefined, rows: undefined } } : {}), 'size')
-  const adjust = one?.slot ? doc.adjust[one.slot] ?? [1, 0.5, 0.5] as Adjust : null, shapes = mine.every(l => l.t === 'shape' && l.k !== 'fade' && l.k !== 'glass')
+  const adjust = one?.slot ? doc.adjust[one.slot] ?? [1, 0.5, 0.5] as Adjust : null, shapes = mine.every(l => l.t === 'shape' && l.k !== 'fade' && l.k !== 'glass' && l.k !== 'haze')
   if (one && crop === one.id && adjust) return (
     <div className="dk-tools" role="toolbar" aria-label="사진 자르기">
       <span className="rv-sub">사진을 끌어 보일 곳을 맞추세요.</span>

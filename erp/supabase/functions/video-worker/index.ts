@@ -11,7 +11,7 @@
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4'
 import { checkClips, checkSnaps, clipLine, creditOpen, DAILY_PLAN_LIMIT, ITEM_MAX_TOKENS, parsePlan, parsePoints, PLAN_MAX_TOKENS, PLAN_MODEL, planRequest, POINT_MAX_TOKENS, POINT_SYSTEM, snapLine } from './plan.ts'
-import { checkResearch, fillPlan, ITEM_SYSTEM, learnedText, parseRings, parseSpans, readSpaces, reelSystem, RESEARCH_MAX_TOKENS, RESEARCH_SEARCHES, RESEARCH_SYSTEM, researchRequest, researchText, RING_SYSTEM, SPACES_URL, stepless, syllableBudget, weakOpen, type Found, type Research, type Space } from './reel.ts'
+import { checkResearch, fillPlan, ITEM_SYSTEM, learnedText, parseRings, parseSpans, readSpaces, reelSystem, seriesOf, seriesText, RESEARCH_MAX_TOKENS, RESEARCH_SEARCHES, RESEARCH_SYSTEM, researchRequest, researchText, RING_SYSTEM, SPACES_URL, stepless, syllableBudget, weakOpen, type Found, type Research, type Space } from './reel.ts'
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
@@ -140,7 +140,7 @@ async function makePlan(admin: SupabaseClient, jobId: string, body: { clips?: un
   const stop = await closed(admin, 'video-plan', '멘트를 쓰지 못했습니다.')
   if (stop) return json({ plan: null, reason: stop })
 
-  const { data: job, error } = await admin.from('video_edit_jobs').select('title,template,instructions,target_seconds,parent_id').eq('id', jobId).is('removed_at', null).single()
+  const { data: job, error } = await admin.from('video_edit_jobs').select('title,template,instructions,target_seconds,parent_id,look').eq('id', jobId).is('removed_at', null).single()
   if (error || !job) return json({ error: '요청을 찾지 못했습니다.' }, 404)
   let parentPlan: unknown
   if (job.parent_id) {
@@ -150,7 +150,8 @@ async function makePlan(admin: SupabaseClient, jobId: string, body: { clips?: un
   }
   const research = (body.research ?? null) as Research | null, today = seoulDay()
   // 첫 3초 규칙: 설정이 켜져 있고, 맥의 프로그램이 이 모양을 그릴 줄 알 때만
-  const { data: rule } = body.hook ? await admin.from('app_settings').select('value').eq('key', 'reel_hook').maybeSingle() : { data: null }
+  const series = seriesOf((job.look as { series?: string } | null)?.series)
+  const { data: rule } = body.hook && !series ? await admin.from('app_settings').select('value').eq('key', 'reel_hook').maybeSingle() : { data: null }
   const hook = (rule?.value as { on?: boolean } | null)?.on === true
 
   // 대시보드 '개선할 것'에서 사람이 반영한 제작 규칙 (표 content_improvements). 못 읽어도 만들기를 멈추지 않는다
@@ -161,13 +162,13 @@ async function makePlan(admin: SupabaseClient, jobId: string, body: { clips?: un
     content.push({ type: 'text', text: clipLine(c, i) })
     content.push(photo(c.image))
   })
-  content.push({ type: 'text', text: `${planRequest({ ...job, parent_plan: parentPlan })}\n목표 글자 수: 모든 say 를 더해 ${syllableBudget(job.target_seconds)}자 이하${researchText(research, today)}${learnedText((learned ?? []).map(x => x.title))}${body.fix ? `\n\n앞서 쓴 지시서의 문제: ${String(body.fix).slice(0, 300)} 이 문제를 고쳐 다시 쓴다.` : ''}` })
+  content.push({ type: 'text', text: `${planRequest({ ...job, parent_plan: parentPlan })}\n목표 글자 수: 모든 say 를 더해 ${syllableBudget(job.target_seconds)}자 이하${researchText(research, today)}${learnedText((learned ?? []).map(x => x.title))}${seriesText(series)}${body.fix ? `\n\n앞서 쓴 지시서의 문제: ${String(body.fix).slice(0, 300)} 이 문제를 고쳐 다시 쓴다.` : ''}` })
 
   try {
     const { text, end } = await ask(admin, 'video-plan', reelSystem(hook), PLAN_MAX_TOKENS, content)
     const raw = parsePlan(text)
     if (raw) {
-      const { plan, why } = fillPlan(raw, research, `${job.title} ${job.instructions ?? ''} ${JSON.stringify((parentPlan as { blocks?: unknown } | undefined)?.blocks ?? '')}`, today)
+      const { plan, why } = fillPlan(raw, research, `${job.title} ${job.instructions ?? ''} ${JSON.stringify((parentPlan as { blocks?: unknown } | undefined)?.blocks ?? '')}`, today, series)
       if (hook) plan.hook = 1
       // 그림이나 첫 답이 빠진 것은 한 번만 다시 묻는다 (또 빠져도 만들기를 멈추지 않는다)
       const bare = why || body.fix ? '' : stepless(plan) || (hook ? weakOpen(plan) : '')
