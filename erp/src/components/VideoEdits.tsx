@@ -150,7 +150,7 @@ export function VideoEdits({ reviews }: { reviews: Review[] }) {
       </div>
 
       <div className="ve-field"><span>시리즈</span>
-        <div className="ve-tpl two" role="radiogroup" aria-label="릴스 시리즈">
+        <div className={`ve-tpl${form.look?.series === 'route' ? ' two' : ''}`} role="radiogroup" aria-label="릴스 시리즈">
           {SERIES.filter(s => s.key !== 'route' || form.look?.series === 'route').map(s => <button key={s.key} type="button" role="radio" aria-checked={form.look?.series === s.key} onClick={() => setForm({ ...form, look: { ...form.look, series: s.key }, target_seconds: s.seconds })}><b>{s.name}</b><small>{s.hint} · {secondsLabel(s.seconds)}</small></button>)}
         </div>
       </div>
