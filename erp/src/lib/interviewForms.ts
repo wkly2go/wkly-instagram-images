@@ -121,7 +121,7 @@ export const DEMO_INTERVIEW_QUESTIONS: BankQuestion[] = [
 ]
 
 /** 브랜드가 인터뷰지에서 올린 파일 (sales_interview_files) */
-export interface InterviewFile { id: string; form_id: string; interview_id: string; path: string; name: string; size: number | null; mime: string | null; created_at: string }
+export interface InterviewFile { id: string; form_id: string; interview_id: string; path: string; name: string; size: number | null; mime: string | null; created_at: string; drive_url?: string | null }
 
 /** 브랜드가 올리는 파일의 보관 경로: <토큰>/<시각>-<난수>.<확장자> (한글 이름은 목록에만 · 경로는 영문 · 숫자) */
 const extOf = (name: string) => (/\.([a-z0-9]{1,6})$/i.exec(name)?.[1] ?? 'bin').toLowerCase()

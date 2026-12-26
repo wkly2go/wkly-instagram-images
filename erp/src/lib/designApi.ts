@@ -264,12 +264,16 @@ export function createSupabaseDesignApi(sb: SupabaseClient): DesignApi {
       fail((await sb.from('design_unit_prices').insert({ ...row, variant: 'standard', effective_date: new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10), approved: true, approved_by: user?.id ?? null })).error)
     },
     async listUnitCosts(search, trade) {
-      let q = sb.from('design_unit_costs').select('id,trade_code,item,spec,unit,cost_price,vendor_id,effective_date,source_doc,approved')
-      if (trade) q = q.eq('trade_code', trade)
-      if (search.trim()) q = q.or(`item.ilike.${like(search)},spec.ilike.${like(search)}`)
-      const r = await q.order('trade_code').order('item').order('effective_date', { ascending: false }).limit(400)
-      fail(r.error)
-      return (r.data ?? []) as UnitCost[]
+      const out: UnitCost[] = []
+      for (let from = 0; ; from += 1000) {
+        let q = sb.from('design_unit_costs').select('id,trade_code,item,spec,unit,cost_price,vendor_id,effective_date,source_doc,approved')
+        if (trade) q = q.eq('trade_code', trade)
+        if (search.trim()) q = q.or(`item.ilike.${like(search)},spec.ilike.${like(search)}`)
+        const r = await q.order('trade_code').order('item').order('effective_date', { ascending: false }).order('id').range(from, from + 999)
+        fail(r.error)
+        out.push(...((r.data ?? []) as UnitCost[]))
+        if ((r.data ?? []).length < 1000) return out
+      }
     },
     async listDesignVendors() {
       const r = await sb.from('design_vendors').select('id,client_id,name,trades,contact_name,phone,status,region,source_url,source_note').order('status', { ascending: false }).order('name')
