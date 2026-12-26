@@ -7,6 +7,7 @@ import BoardEditorCore from './BoardEditorCore'
 import { BoardFigmaImport } from './BoardFigmaImport'
 import type { MeetingSource } from './BoardMeeting'
 import type { BoardScene } from '../lib/board'
+import type { NewBoardStyle } from '../lib/boardStyles'
 
 // 글 편집기(BlockNote · 무료 오픈소스)는 노트를 열 때만 불러옴
 const BoardNotes = lazy(() => import('./BoardNotes'))
@@ -44,6 +45,7 @@ export default function BoardEditor({ id, embedded = false, onClose }: { id: str
   // 디자인 칸: 회사 사진(광고에 써도 되는 목록) · 회사 템플릿(템플릿으로 저장한 보드) — 새 표 없이 있는 것을 씀 (2026-12-26)
   const design = useMemo(() => ({
     photos: async () => (await api.adPhotos()).filter(p => p.active).map(p => ({ id: p.id, title: p.title, url: p.image_url })),
+    styles: { list: () => api.listBoardStyles(), add: (s: NewBoardStyle) => api.addBoardStyle(s), edit: (id: string, s: Partial<NewBoardStyle>) => api.editBoardStyle(id, s), remove: (id: string) => api.deleteBoardStyle(id) },
     templates: async () => (await api.listBoardTemplates()).map(b => ({ id: b.id, title: b.title })),
     async open(tid: string) {
       const got = await api.getBoard(tid)

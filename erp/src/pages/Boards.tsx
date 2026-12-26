@@ -1,7 +1,7 @@
 // 공통 화이트보드 화면 /boards (2026-11-27 대표 지시 '모든 프로젝트에서 공통으로 사용가능하게')
 //  - 공통 보드(프로젝트 없음) · 템플릿 · 모든 프로젝트 보드(프로젝트별로 묶음 · 누르면 그 프로젝트 화면)
 import { useEffect, useState } from 'react'
-import { NotebookPen, PenLine, RotateCcw, Trash2 } from 'lucide-react'
+import { NotebookPen, PenLine, RotateCcw, Star, Trash2 } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
 import { relativeLabel } from '../lib/date'
 import { Link } from '../lib/router'
@@ -21,6 +21,7 @@ export default function BoardsPage() {
     return { boards, projects }
   }, [api, version], { boards: [] as ProjectBoard[], projects: [] as Project[] })
   const notes = useAsync(() => api.recentBoardNotes().catch(() => [] as BoardNote[]), [api, version], [] as BoardNote[])
+  const stars = useAsync(() => api.starredBoardNotes().catch(() => [] as BoardNote[]), [api, version], [] as BoardNote[])
   const templates = all.data.boards.filter(b => b.is_template)
   const byProject = new Map<string, ProjectBoard[]>()
   for (const b of all.data.boards) if (b.project_id && !b.is_template) byProject.set(b.project_id, [...(byProject.get(b.project_id) ?? []), b])
@@ -29,6 +30,16 @@ export default function BoardsPage() {
     <div className="col gap-16 boards-page">
       <BoardFind />
       <BoardsSection projectId={null} title="공통 위클리 보드" newTitle="공통 보드" />
+      {stars.data.length > 0 && <section className="section" aria-label="즐겨찾기한 노트">
+        <SectionHead title="즐겨찾기한 노트" count={String(stars.data.length)} />
+        <ul className="pboards-list">
+          {stars.data.map(n => (
+            <li key={n.id} className="pboards-row">
+              <Link to={`/board?id=${n.board_id}&note=${n.id}`} className="pboards-item"><b><Star size={13} fill="currentColor" /> {n.title}</b><span className="pboards-meta">{n.kind} · {n.board?.title ?? '보드'} · {relativeLabel(n.updated_at)}</span></Link>
+            </li>
+          ))}
+        </ul>
+      </section>}
       <section className="section" aria-label="최근 노트">
         <SectionHead title="최근 노트" count={notes.data.length ? String(notes.data.length) : undefined} />
         {notes.data.length ? (

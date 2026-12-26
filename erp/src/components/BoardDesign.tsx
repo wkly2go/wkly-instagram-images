@@ -9,6 +9,9 @@ import { ICONS, findIcons, iconName } from '../lib/studio/icons'
 import { TONES } from '../lib/studio/tone'
 import type { Tone } from '../lib/studio/layers'
 import { designActs, type DesignHost } from './boardDesignActs'
+import { BoardStyles, type StyleSource } from './BoardStyles'
+import type { BoardStyle } from '../lib/boardStyles'
+import type { PEl } from '../lib/boardProps'
 import './BoardDesign.css'
 
 export interface DesignPhoto { id: string; title: string; url: string }
@@ -19,6 +22,7 @@ const toUrl = (b: Blob) => new Promise<string>((ok, no) => { const r = new FileR
 export interface DesignSource {
   photos?: () => Promise<DesignPhoto[]>
   templates?: () => Promise<TeamTemplate[]>
+  styles?: StyleSource
   open?: (id: string) => Promise<{ elements: DEl[]; file: (fileId: string) => Promise<{ mimeType: string; blob: Blob } | null> } | null>
 }
 export interface DesignProps extends DesignHost {
@@ -26,6 +30,13 @@ export interface DesignProps extends DesignHost {
   /** 고른 것 · 보드가 바뀔 때마다 달라지는 값 */
   selKey: string
   source?: DesignSource
+  styles: readonly BoardStyle[]
+  /** 목록을 다시 받음 */
+  onStyles: () => void
+  /** 이어진 곳을 새 값으로 */
+  onStyleSync: (s: BoardStyle) => void
+  editSel: (fn: (els: readonly PEl[], ids: readonly string[]) => readonly PEl[]) => void
+  pageFrame: string | null
   /** 지금 페이지를 회사 템플릿으로 저장 */
   onSaveTemplate?: (name: string) => Promise<void>
   onClose: () => void
@@ -61,7 +72,7 @@ function Thumb({ items, w, h, c, pad = 0 }: { items: readonly Item[]; w: number;
   )
 }
 
-export default function BoardDesign({ x, page, goPage, toast, selIds, selKey, source, onSaveTemplate, onClose }: DesignProps) {
+export default function BoardDesign({ x, page, goPage, toast, selIds, selKey, source, styles, onStyles, onStyleSync, editSel, pageFrame, onSaveTemplate, onClose }: DesignProps) {
   const [tab, setTab] = useState<Tab>(() => { const t = remember('wkly-board-design'); return TABS.some(v => v.key === t) ? t as Tab : 'tpl' })
   const pick = (t: Tab) => { setTab(t); remember('wkly-board-design', t) }
   const [pal, setPal] = useState(() => PALETTES.find(p => p.key === remember('wkly-board-palette')) ?? PALETTES[0])
@@ -141,6 +152,7 @@ export default function BoardDesign({ x, page, goPage, toast, selIds, selKey, so
   })
   const [naming, setNaming] = useState<string | null>(null)
   const saveTpl = () => run('템플릿', async () => { await onSaveTemplate!(naming!.trim()); setNaming(null); setTeam(null) })
+  const shared = (kind: '색' | '글자') => source?.styles && <BoardStyles kind={kind} list={styles.filter(s => s.kind === kind)} source={source.styles} els={acts.live() as never as PEl[]} selIds={selIds} page={pageFrame} edit={editSel} commit={acts.put} onChanged={onStyles} onSync={onStyleSync} toast={toast} />
   const label = (t: string) => <h6 className="bd-h">{t}</h6>
   const tpl = (t: Template) => <button key={t.id} type="button" className="bd-card" disabled={!!busy} onClick={() => void run(t.id, () => acts.addPage(t, pal.c))} title={`${t.name} — 지금 페이지 뒤에 넣기`}><Thumb items={t.items} w={t.w} h={t.h} c={pal.c} /><span>{t.name}</span></button>
 
@@ -160,7 +172,7 @@ export default function BoardDesign({ x, page, goPage, toast, selIds, selKey, so
           </>}
           {wide.filter(g => group === '전체' || group === g).map(g => <section key={g}>{label(g)}<div className={`bd-grid${/16:9/.test(g) ? ' wide' : ''}`}>{TEMPLATES.filter(t => t.group === g).map(tpl)}</div></section>)}
         </>}
-        {tab === 'text' && <><p className="bd-note">누르면 지금 페이지 가운데에 들어갑니다. 두 번 누르면 글을 고칩니다.</p>
+        {tab === 'text' && <>{shared('글자')}<p className="bd-note">누르면 지금 페이지 가운데에 들어갑니다. 두 번 누르면 글을 고칩니다.</p>
           <div className="bd-grid one">{TEXT_SETS.map(s => {
             const h = Math.max(...s.items.map(i => (i.k === 'text' ? i.y + i.fs * (i.lh ?? 1.35) : i.y + i.h)))
             return <button key={s.id} type="button" className="bd-card" disabled={!!busy} onClick={() => void run(s.id, () => acts.addItems(s.items, pal.c, { w: s.w, h, group: true }))} aria-label={s.name} title={s.name}><Thumb items={s.items} w={860} h={Math.max(h, 150)} c={pal.c} pad={30} /></button>
@@ -199,7 +211,7 @@ export default function BoardDesign({ x, page, goPage, toast, selIds, selKey, so
           {source?.photos && <>{label('회사 사진')}{failed.photo ? retry('photo') : photos === null ? <p className="bd-note" role="status">불러오는 중입니다.</p> : photos.length === 0 ? <p className="bd-note">회사 사진이 없습니다.</p>
             : <div className="bd-grid">{photos.map(p => <button key={p.id} type="button" className="bd-card" disabled={!!busy} onClick={() => void putUrl(p)} title={p.title}><img src={p.url} alt="" loading="lazy" /><span>{p.title}</span></button>)}</div>}</>}
         </>}
-        {tab === 'color' && <><p className="bd-note">누르면 지금 페이지의 색이 한 번에 바뀝니다. 직접 칠한 도형과 사진은 그대로입니다.</p>
+        {tab === 'color' && <>{shared('색')}{label('색 조합')}<p className="bd-note">누르면 지금 페이지의 색이 한 번에 바뀝니다. 직접 칠한 도형과 사진은 그대로입니다.</p>
           <ul className="bd-pals">{PALETTES.map(p => <li key={p.key}><button type="button" className={pal.key === p.key ? 'on' : ''} aria-pressed={pal.key === p.key} disabled={!!busy} onClick={() => { setPal(p); remember('wkly-board-palette', p.key); void run('색', () => acts.recolor(p.c)) }}><i>{(['bg', 'soft', 'accent', 'sub', 'ink'] as const).map(r => <b key={r} style={{ background: p.c[r] }} />)}</i><span>{p.name}</span></button></li>)}</ul></>}
         {tab === 'size' && <>
           {label('이 페이지를 다른 크기로 복사')}
