@@ -23,7 +23,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from . import look, pointer, sound, two, words
+from . import look, pointer, series, sound, two, words
 from .look import FPS, H, W
 from .shots import FFMPEG, FaceBlur, frames_of, probe
 
@@ -163,20 +163,24 @@ def cues(blocks, total, mute=()):
 
 def picture(plan, blocks, total):
     faces, fresh = FaceBlur() if any(s['people'] for b in blocks for s in b['shots']) else None, plan.get('form') == 'two'
+    fixed, bare = series.of(plan) if fresh else None, None
     frame, corner = None, None if fresh else blocks[0]['intro'].to
     for b, following in zip(blocks, [*blocks[1:], None]):
         for i, shot in enumerate(b['shots']):
             clean = frames_of(plan['clips'][shot['clip']], dict(shot, bright=fresh), faces)
             here = b['point'] and b['point']['shot'] == i
             for frame, k, spot in pointer.follow(clean, b['point']) if here else ((c, k, None) for k, c in enumerate(clean)):
+                if fixed and not following:
+                    bare = frame.copy() if shot['at'] + k == b['end'] - 1 else None
                 if fresh:
                     two.dress(frame, shot['at'] + k, b, following, plan)
                 else:
                     pointer.draw(frame, k, spot, shot['frames'])
                     dress(frame, shot['at'] + k, b, corner)
                 yield frame
+    last = series.ending(bare, fixed) if fixed and total > blocks[-1]['end'] else look.end_card()
     for k in range(total - blocks[-1]['end']):
-        card, a = look.end_card(), min(1, (k + 1) / MELT)
+        card, a = last, min(1, (k + 1) / MELT)
         yield card if a == 1 else (frame * (1 - a) + card * a).astype(np.uint8)
 
 
