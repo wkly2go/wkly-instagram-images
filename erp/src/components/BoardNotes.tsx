@@ -295,7 +295,7 @@ function NoteBody({ note, doc, meeting, projectId, boardId, onBack, onStickies, 
     <>
       <div className="bnotes-head">
         <button type="button" className="icon-btn" onClick={() => void flush().finally(onBack)} title="노트 목록" aria-label="노트 목록"><ArrowLeft size={14} /></button>
-        <span className="bnotes-state" role="status">{note.kind} · {state}</span>
+        <span className="bnotes-state" role="status"><span className="bnotes-kind">{note.kind} · </span>{state}</span>
         <span className="grow" />
         <StarButton on={starred} title={title} onStar={onStar} />
         <button type="button" className="icon-btn" onClick={() => void duplicate()} title="사본 만들기" aria-label="사본 만들기"><Copy size={14} /></button>

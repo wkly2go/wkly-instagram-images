@@ -42,7 +42,7 @@
 .bnotes .bnotes-head { flex-wrap: nowrap; }
 .bnotes .bnotes-head .icon-btn { flex: none; }
 .bnotes .bnotes-head .bnotes-state { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-@container (max-width: 430px) { .bnotes .bnotes-head { gap: 4px; padding-inline: 8px; } .bnotes .bnotes-head .icon-btn:is(#_, .icon-btn) { width: 34px; height: 34px; min-width: 0; min-height: 0; } }
+@container (max-width: 430px) { .bnotes .bnotes-head .bnotes-kind { display: none; } .bnotes .bnotes-head { gap: 4px; padding-inline: 8px; } .bnotes .bnotes-head .icon-btn:is(#_, .icon-btn) { width: 34px; height: 34px; min-width: 0; min-height: 0; } }
 @container (max-width: 370px) { .bnotes .bnotes-head .bnotes-state { display: none; } .bnotes .bnotes-head .icon-btn:is(#_, .icon-btn) { width: 28px; height: 28px; } }
 
 /* 즐겨찾기 · 나를 연결한 노트 */
