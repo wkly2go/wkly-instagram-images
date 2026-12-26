@@ -5,7 +5,7 @@
 //  - 2026-11-27 외부 협업: 이 파일은 로그인 화면(useApp)에 기대지 않음 — 팀원은 BoardEditor.tsx 가, 외부인은 GuestBoards.tsx 가 api · 나 · 알림을 넘겨 줌
 //  - PNG 내려받기. 이 화면을 열면 채팅 칸 · 오른쪽 일정 칸을 숨겨 넓게 씀
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { CaptureUpdateAction, Excalidraw, MainMenu, exportToBlob, exportToSvg } from '@excalidraw/excalidraw'
+import { CaptureUpdateAction, Excalidraw, MainMenu, exportToBlob, exportToSvg, restoreElements } from '@excalidraw/excalidraw'
 import '@excalidraw/excalidraw/index.css'
 import { convertToExcalidrawElements } from '@excalidraw/excalidraw'
 import { ArrowLeft, Palette as PaletteIcon, LibraryBig, Frame, History, MessageCircle, LayoutPanelTop, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Download, FileDown, FileUp, Figma, FolderUp, Link2, Map as MapIcon, Mic, SquarePlus, Wrench, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, Plus, Presentation, Upload, Users, X, NotebookPen } from 'lucide-react'
@@ -16,7 +16,7 @@ import { collaboratorsOf, type CursorPeer, type CursorRoom } from '../lib/boardC
 import { imagesToPdf } from '../lib/imagePdf'
 import { figmaToSkeleton, mergeContents, placeTexts, type FigmaContent } from '../lib/figmaToBoard'
 import { autoDue, claimedByOther, followMovedFrames, holdLabel, holdUntil, imageTag, keptImages, laterOf, limitOf, linkNodes, linkPrefix, linkStamp, liveCount, needsSync, onHold, probeEvery, PROBE_MANUAL_MS, safeNode, planSync, readLinks, stampIncoming, syncSummary, LINK_MAX, type FigmaLink, type LEl } from '../lib/figmaLink'
-import { layerGroups, moveLayer, renameLayer, setLocked, type YEl } from '../lib/boardLayers'
+import { isHidden, layerGroups, moveLayer, moveLayerTo, renameLayer, replacedTexts, setHidden, setLocked, textHits, type YEl } from '../lib/boardLayers'
 import { BoardLayers } from './BoardLayers'
 import { BoardFigmaLinks, type LinkOutline } from './BoardFigmaLinks'
 import { BoardPropsPanel } from './BoardPropsPanel'
@@ -542,12 +542,16 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
     try { await api.renameBoard(board.id, t); setBoard({ ...board, title: t }); setTitle(t) } catch (e) { toast(e instanceof Error ? e.message : '이름을 바꾸지 못했습니다.'); setTitle(board.title) }
   }
 
+  const [pngScale, setPngScale] = useState(2)
   const downloadPng = async () => {
     const x = ex.current
     if (!x) return
-    const els = x.getSceneElements()
+    // 고른 것이 있으면 그것만 (프레임을 고르면 그 안까지 · 바탕은 비움)
+    const all = x.getSceneElements(), chosen = x.getAppState().selectedElementIds as Record<string, boolean>, want = new Set(Object.keys(chosen).filter(k => chosen[k]))
+    const some = all.filter(e => want.has(e.id) || (e.type === 'text' && e.containerId && want.has(e.containerId)) || (e.frameId && want.has(e.frameId)))
+    const els = some.length ? some : all
     if (!els.length) { toast('보드가 비어 있습니다.'); return }
-    const blob = await exportToBlob({ elements: els, appState: { ...x.getAppState(), exportBackground: true, viewBackgroundColor: '#ffffff' }, files: x.getFiles(), mimeType: 'image/png', exportPadding: 24 })
+    const blob = await exportToBlob({ elements: els, appState: { ...x.getAppState(), exportBackground: !some.length, viewBackgroundColor: '#ffffff' }, getDimensions: atScale(pngScale), files: x.getFiles(), mimeType: 'image/png', exportPadding: some.length ? 0 : 24 })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
     a.download = `${boardTitle(title)}.png`
@@ -949,7 +953,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
     const x = ex.current
     if (!x || busy) return
     const els = x.getSceneElements()
-    const pages = pageTexts(els as never, pageList(els as never as PageBox[])).filter(p => p.lines.length)
+    const pages = pageTexts(els.filter(e => !isHidden(e)) as never, pageList(els as never as PageBox[])).filter(p => p.lines.length)
     if (!pages.length) { toast('내보낼 글이 없습니다. 슬라이드에 글을 넣은 뒤 내보내 주세요.'); return }
     setBusy(kind === 'docx' ? '워드 만드는 중' : kind === 'hwpx' ? '한글 만드는 중' : '엑셀 만드는 중')
     try {
@@ -998,7 +1002,7 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
       const slides = []
       for (const f of frames) {
         const full = els.find(e => e.id === f.id)!
-        const texts = els.filter(e => e.type === 'text' && (e as { frameId?: string | null }).frameId === f.id)
+        const texts = els.filter(e => e.type === 'text' && !isHidden(e) && (e as { frameId?: string | null }).frameId === f.id)
         const skip = new Set(texts.map(t => t.id))
         const blob = await exportToBlob({ elements: els.filter(e => !skip.has(e.id)), appState: { ...x.getAppState(), exportBackground: true, viewBackgroundColor: '#ffffff' }, getDimensions: atScale(f.width > 1400 ? 1 : 2), files: x.getFiles(), mimeType: 'image/jpeg', quality: 0.92, exportPadding: 0, exportingFrame: full } as never)
         slides.push({ image: await blobToDataURL(blob), frame: f, texts: texts as never })
@@ -1093,6 +1097,24 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
     const els = x.getSceneElementsIncludingDeleted() as never as YEl[]
     const next = fn(els)
     if (next !== els) { x.updateScene({ elements: next as never, captureUpdate: UNDO.step }); setLayerTick(n => n + 1) }
+  }
+  /** 글 모두 바꾸기: 크기는 편집기의 재기 함수로 다시 */
+  const replaceText = (q: string, to: string) => {
+    let n = 0
+    patchScene(els => {
+      const map = replacedTexts(els, q, to)
+      n = map.size
+      if (!n) return els
+      return els.map(e => {
+        const text = map.get(e.id)
+        if (text === undefined) return e
+        const box = e.containerId ? els.find(c => c.id === e.containerId) : undefined
+        const fresh = { ...e, text: text || ' ', originalText: text || ' ' }
+        const got = (restoreElements((box ? [box, fresh] : [fresh]) as never, null, { refreshDimensions: true, repairBindings: true }) as never as YEl[]).find(v => v.id === e.id) ?? fresh
+        return { ...e, text: got.text, originalText: text || ' ', width: got.width, height: got.height, x: got.x, y: got.y, version: e.version + 1, versionNonce: Math.floor(Math.random() * 2_000_000_000) + 1, updated: Date.now() }
+      })
+    })
+    return n
   }
   const selectLayer = (lid: string, add: boolean) => {
     const x = ex.current
@@ -1445,7 +1467,8 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
             </span>
           )}
         </span>}
-        <button type="button" className="btn btn-outline btn-sm" onClick={() => void downloadPng()} disabled={!board}><Download size={13} /> PNG</button>
+        <button type="button" className="btn btn-outline btn-sm" onClick={() => void downloadPng()} disabled={!board} title={sel.ids.length || selFrame ? '고른 것만 그림으로 (바탕 없이)' : '보드 전체를 그림으로'}><Download size={13} /> {sel.ids.length || selFrame ? '고른 것 PNG' : 'PNG'}</button>
+        <select value={pngScale} onChange={e => setPngScale(Number(e.target.value))} aria-label="PNG 크기" title="PNG 크기">{[1, 2, 3].map(k => <option key={k} value={k}>{k}배</option>)}</select>
         <button type="button" className="btn btn-outline btn-sm" onClick={() => void downloadPdf()} disabled={!board} title="프레임마다 한 쪽 (프레임이 없으면 보드 전체 한 쪽)"><FileDown size={13} /> PDF</button>
         {saveToDrive && <button type="button" className="btn btn-outline btn-sm" onClick={() => void saveDrive()} disabled={!board?.project_id || !!busy} title={board?.project_id ? '이 보드를 PDF 로 만들어 프로젝트 드라이브에 새 파일로 저장 (수신방 · 프로젝트 폴더에 바로가기)' : '공통 보드는 프로젝트 드라이브가 없습니다 — 프로젝트 보드에서 저장하세요'}><FolderUp size={13} /> {busy === '드라이브에 저장 중' ? busy : '드라이브에 저장'}</button>}
         <button type="button" className="btn btn-outline btn-sm" onClick={() => void downloadPptx()} disabled={!board || !!busy} title="페이지마다 슬라이드 한 장 · 글은 파워포인트에서 고칠 수 있음"><Presentation size={13} /> {busy === 'PPT 만드는 중' ? busy : 'PPT'}</button>
@@ -1475,7 +1498,8 @@ export default function BoardEditorCore({ id, embedded = false, onClose, api, me
         {initial && designOn && !readOnly && <Suspense fallback={<aside className="slide-panel"><p className="slide-empty" role="status">디자인 칸을 여는 중입니다.</p></aside>}>
           <BoardDesign x={() => ex.current} page={currentPage} goPage={goPage} toast={toast} selIds={sel.ids} selKey={sel.key} source={design} onSaveTemplate={design?.saveTemplate ? savePageTemplate : undefined} onClose={() => setDesignOn(false)} /></Suspense>}
         {initial && slidesOn && !designOn && leftTab === 'layers' && <BoardLayers groups={layerGroups((ex.current?.getSceneElements() ?? []) as never as YEl[])} selected={selFrame ? [...sel.ids, selFrame] : sel.ids} readOnly={readOnly}
-          onSelect={selectLayer} onGo={goPage} onLock={(lid, on) => patchScene(els => setLocked(els, lid, on))} onMove={(lid, dir) => patchScene(els => moveLayer(els, lid, dir))}
+          onSelect={selectLayer} onGo={goPage} onLock={(lid, on) => patchScene(els => setLocked(els, lid, on))} onMove={(lid, dir) => patchScene(els => moveLayer(els, lid, dir))} onDrop={(lid, t) => patchScene(els => moveLayerTo(els, lid, t))} onHide={(lid, on) => patchScene(els => setHidden(els, lid, on))}
+          onFind={q => { const h = textHits((ex.current?.getSceneElements() ?? []) as never as YEl[], q); return { roots: h.map(v => v.root), n: h.reduce((a, v) => a + v.n, 0) } }} onReplace={replaceText}
           onRename={(lid, name) => patchScene(els => renameLayer(els, lid, name))} onSlides={() => pickLeft('slides')} onClose={() => toggleSlides(false)} />}
         {initial && slidesOn && !designOn && leftTab === 'slides' && <SlidePanel onLayers={() => pickLeft('layers')} pages={pages} current={selFrame && pages.some(p => p.id === selFrame) ? selFrame : lastPage.current} readOnly={readOnly} busy={busy}
           onGo={goPage} onMove={reorder} onDuplicate={duplicatePage} onDelete={deletePage} onNew={() => setInsertOpen(true)} onText={addTextBox}

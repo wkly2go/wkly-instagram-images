@@ -353,3 +353,12 @@ html[data-board-full] .app-page .topbar { display: none !important; }
 .boards-snip { display: block; color: var(--tx-sub); }
 .board-talkbtn { position: relative; }
 .board-talkn { position: absolute; top: -5px; right: -5px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--v9-ink); color: var(--nm-face); font-size: 10.5px; font-style: normal; font-weight: 700; line-height: 16px; text-align: center; }
+
+/* 레이어: 찾아 바꾸기 · 숨기기 · 끌어 옮기기 (2026-12-26) */
+.layer-find { display: grid; gap: 6px; padding: 8px; border-bottom: 1px solid var(--v8-line); }
+.layer-find .input { width: 100%; min-width: 0; height: 32px; }
+.layer-swap { display: grid; gap: 6px; }
+.layer-said { margin: 0; color: var(--tx-sub); }
+.layer-group li.off .layer-row { opacity: .5; }
+.layer-group li.over { box-shadow: inset 0 2px 0 var(--v9-ink); }
+.layer-group li.layer-end { padding: 4px 8px; border: 1px dashed var(--fx-stroke-strong); color: var(--tx-sub); }
