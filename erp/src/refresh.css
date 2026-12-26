@@ -568,6 +568,8 @@ td > .task-inline-sel, td .task-inline-sel:only-child { min-width: 76px; }
 .report .report-title { margin: 0 0 2px; font-size: var(--fs-sub); font-weight: 700; color: var(--tx-title, #191919); }
 .report .report-h { margin: 14px 0 2px; padding-left: 10px; border-left: 3px solid var(--tx-key, var(--v8-green)); font-size: var(--fs-sub); font-weight: 600; color: var(--tx-title, #191919); }
 .report .report-p { margin: 0; font-size: var(--fs-body); white-space: pre-wrap; }
+.report .report-line { display: block; }
+.report .report-line + .report-line { margin-top: 3px; }
 .report .report-list { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-body); }
 .report .report-list li::marker { color: var(--tx-key, var(--v8-green)); }
 .report .report-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: var(--fs-body); }

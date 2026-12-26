@@ -31,9 +31,17 @@ export function selectAdRows<T extends { date: string; platform: string }>(rows:
 
 export const AD_COMPANIES = ['더위클리', '아트리어'] as const
 export type AdCompany = (typeof AD_COMPANIES)[number]
-/** 광고 수치의 회사: 아트리어 계정에서 받은 것은 '[아트리어] ', 더위클리 계정 안의 아트리어 캠페인은 'AR_' 로 시작함 */
+/** 광고 수치의 회사: 아트리어 계정에서 받은 것은 '[아트리어] ', 더위클리 계정 안의 아트리어 캠페인은 'AR_' 로 시작함.
+ *  캠페인 목록에는 계정 이름표 없이 'ARTERIOR_' 로 적힌 것도 있음 (2026-12-26 더위클리로 잡히던 것) */
 export function adCompany(campaign: string): AdCompany {
-  return /^(\[아트리어\]|AR_)/.test(campaign) ? '아트리어' : '더위클리'
+  return /^(\[아트리어\]|AR_|ARTERIOR_)/.test(campaign) ? '아트리어' : '더위클리'
+}
+/** 회사별로 나눠 보이는 곳의 캠페인 이름: 회사 이름표를 뗌 (수치와 캠페인 목록의 이름도 이것으로 맞춤) */
+export const campaignLabel = (campaign: string) => campaign.replace(/^\[아트리어\]\s*/, '')
+/** 광고 보고서의 회사. 두 회사를 함께 적은 예전 보고서는 null */
+export function reportCompany(title: string): AdCompany | null {
+  const ar = /아트리어|ARTERIOR/i.test(title), tw = /더위클리|WKLY/i.test(title)
+  return ar && tw ? null : ar ? '아트리어' : '더위클리'
 }
 
 /** 매체가 '전환' 칸에 넣는 값의 이름. Google 은 전환(페이지 조회 포함), 그 밖(메타 · 네이버 자동 수집)은 문의 건수입니다. */

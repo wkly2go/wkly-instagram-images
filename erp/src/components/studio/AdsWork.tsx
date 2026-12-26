@@ -7,25 +7,28 @@ import { AdPlanCard } from '../AdPlanCard'
 import { AdBatchCard } from './AdBatchCard'
 import { AbTests } from './AbTests'
 import { STAGE_TABS, stageOfTab, stagePath, type AdsStage, type AdsTab } from '../../lib/adsMoved'
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowRight, BarChart3, ChevronDown, ExternalLink, Loader2, RefreshCw, Search, TriangleAlert } from 'lucide-react'
 import { useApp, useAsync } from '../../lib/app'
 import { addDays, dateTimeLabel, manwon, shortDate, todayKey } from '../../lib/date'
 import { Link, useRouter, withQuery } from '../../lib/router'
 import { AD_PLATFORMS, type AdCampaign, type AdCreative, type AdDaily, type AdPlatform, type AdReport, type AdReportKind, type SeoCheck } from '../../lib/types'
-import { Badge, Chip, Empty, Linkify, SectionHead, ViewTabs } from '../ui'
+import { Badge, Chip, Empty, SectionHead, ViewTabs } from '../ui'
 import { ReportBody } from '../Reports'
 import { CompareBars, DayChart, Spark, type Series } from '../AdCharts'
 import { SeoPanel } from '../SeoPanel'
 import { SearchIndex } from '../SearchIndex'
-import { AD_COMPANIES, adCompany, adFreshness, adPeriod, inquiryTotals, parseAdRange, resultLabel, selectAdRows, type AdCompany, type AdRange } from '../../lib/adWorkspace'
+import { AD_COMPANIES, adCompany, adFreshness, campaignLabel, reportCompany, adPeriod, inquiryTotals, parseAdRange, resultLabel, selectAdRows, type AdCompany, type AdRange } from '../../lib/adWorkspace'
 import './AdsWork.css'
+import { SummaryLines } from '../SummaryLines'
 import { adShifts, type AdShift } from '../../lib/adShift'
 
 const Plan = lazy(() => import('../MarketingDesk').then(m => ({ default: m.MarketingDesk })))
 
-// 매체 색: 모노톤 테마에서는 --blue · --pink · --green 이 모두 같은 먹색이라 쌓은 막대가 구분되지 않았음(2026-12-22) → 회색 단계로 나눔
-const P_COLOR: Record<AdPlatform, string> = { Google: 'var(--v9-ink)', Meta: 'color-mix(in srgb, var(--v9-ink) 50%, var(--white))', Naver: 'color-mix(in srgb, var(--v9-ink) 25%, var(--white))', ChatGPT: 'color-mix(in srgb, var(--v9-ink) 75%, var(--white))', 기타: 'var(--v8-line)' }
+// 매체 색 (2026-12-26 대표 '그래프 색으로 표시해'): 그래프 · 범례의 점에만 쓰고 글자 · 버튼은 먹색 그대로. 값은 AdsWork.css 의 --ch-*
+const P_COLOR: Record<AdPlatform, string> = { Google: 'var(--ch-google)', Meta: 'var(--ch-meta)', Naver: 'var(--ch-naver)', ChatGPT: 'var(--ch-chatgpt)', 기타: 'var(--ch-etc)' }
+/** 제목 속 날짜(12-21)가 줄 끝에서 끊기지 않게 */
+const keepDate = (t: string) => t.replace(/(\d)-(?=\d)/g, '$1\u2011')
 const won = (n: number) => Math.round(n).toLocaleString('ko-KR') // 금액은 숫자와 콤마만
 const num = (n: number) => Math.round(n).toLocaleString('ko-KR')
 const pct = (a: number, b: number) => (b ? `${((a / b) * 100).toFixed(2)}%` : '–')
@@ -103,6 +106,7 @@ function LoadState({ error, retry }: { error?: string | null; retry?: () => void
 function NumbersWorkspace({ tab, range, platform, company, period, setRange, setPlatform, setCompany, goTab }: { tab: Tab; range: AdRange; platform: AdPlatform | null; company: AdCompany | null; period: Period; setRange: (r: AdRange) => void; setPlatform: (p: AdPlatform | null) => void; setCompany: (c: AdCompany | null) => void; goTab: (t: Tab) => void }) {
   const { api, version } = useApp()
   const { from, to, previousFrom, days } = period
+  const [metric, setMetric] = useState<MetricKey>('cost')
   // 기간이 같으면 다시 읽는 동안에도 지금 화면을 그대로 둠 — 예전엔 다른 곳 저장(version)마다 그래프가 통째로 다시 그려져
   // 펼친 '모든 지표 한눈에' 가 닫히고 고른 지표가 처음으로 돌아갔음 (2026-12-16 점검)
   const requestKey = `${previousFrom}:${to}`
@@ -135,10 +139,24 @@ function NumbersWorkspace({ tab, range, platform, company, period, setRange, set
         {tab === 'summary' && <LatestReport goTab={goTab} />}
         {tab === 'summary' && <Flags campaigns={data.campaigns.filter(c => !platform || c.platform === platform)} />}
         {tab === 'platform' && platforms.length > 0 && <PlatformReport rows={rows} days={days} platforms={platforms} campaigns={data.campaigns} />}
-      </> : tab === 'summary' ? <Summary rows={rows} prev={prev} days={days} platforms={platforms} campaigns={data.campaigns} goTab={goTab} />
-        : tab === 'platform' ? <PlatformReport rows={rows} days={days} platforms={platforms} campaigns={data.campaigns} />
-        : tab === 'charts' ? <Charts rows={rows} days={days} platforms={platforms} campaigns={data.campaigns} />
-        : <DailyTable rows={rows} days={days} platforms={platforms} />}
+      </> : <>
+        {tab === 'summary' && <LatestReport goTab={goTab} />}
+        {tab === 'charts' && <div className="chips">{METRICS.map(x => <Chip key={x.key} active={metric === x.key} onClick={() => setMetric(x.key)}>{x.label}</Chip>)}</div>}
+        {/* 두 회사의 수치는 합치지 않고 회사마다 따로 (2026-12-26 대표 '아트리어와 더위클리 구분해') */}
+        {(company ? [company] : AD_COMPANIES).map(co => {
+          const own = <T extends { campaign: string }>(list: T[]) => list.filter(x => adCompany(x.campaign) === co).map(x => ({ ...x, campaign: campaignLabel(x.campaign) }))
+          const g = { rows: own(rows), prev: own(prev), campaigns: own(data.campaigns) }
+          const pls = platforms.filter(pl => g.rows.some(r => r.platform === pl) || g.campaigns.some(c => c.platform === pl))
+          return <section key={co} className="ads-co" aria-label={co}>
+            <h3 className="ads-co-h">{co}{g.rows.length > 0 && <span>광고비 {won(agg(g.rows).cost)} · 클릭 {num(agg(g.rows).clk)}</span>}</h3>
+            {g.rows.length === 0 ? <p className="ads-help">이 기간에 {co} 광고 기록이 없습니다.</p>
+              : tab === 'summary' ? <Summary rows={g.rows} prev={g.prev} days={days} platforms={pls} campaigns={g.campaigns} goTab={goTab} />
+              : tab === 'platform' ? <PlatformReport rows={g.rows} days={days} platforms={pls} campaigns={g.campaigns} />
+              : tab === 'charts' ? <Charts rows={g.rows} days={days} platforms={pls} campaigns={g.campaigns} metric={metric} setMetric={setMetric} />
+              : <DailyTable rows={g.rows} days={days} platforms={pls} />}
+          </section>
+        })}
+      </>}
     </>}
   </>
 }
@@ -150,7 +168,7 @@ function LatestReport({ goTab }: { goTab: (t: Tab) => void }) {
   if (loading) return <span className="t-cap" role="status">최근 일일 보고 확인 중…</span>
   if (error) return <div className="ads-inline-status" role="status">일일 보고를 불러오지 못했습니다. <button type="button" className="link-btn" onClick={reload}>다시 불러오기</button></div>
   if (!latest) return null
-  return <button type="button" className="ad-report-card" onClick={() => goTab('daily')}><span className="row"><Badge tone="acid">최근 일일 보고</Badge><span className="t-bodyb grow truncate">{latest.title}</span><span className="t-meta">{shortDate(latest.report_date)}</span><ArrowRight size={15} /></span>{latest.summary && <span className="t-small pre clamp-3">{latest.summary}</span>}</button>
+  return <button type="button" className="ad-report-card" onClick={() => goTab('daily')}><span className="row"><Badge tone="acid">최근 일일 보고</Badge><span className="t-bodyb grow truncate">{keepDate(latest.title)}</span><span className="t-meta">{shortDate(latest.report_date)}</span><ArrowRight size={15} /></span>{latest.summary && <SummaryLines text={latest.summary} max={3} fold={false} />}</button>
 }
 
 function ReportWorkspace({ kind }: { kind: AdReportKind }) {
@@ -271,7 +289,6 @@ function Summary({ rows, prev, days, platforms, campaigns, goTab }: { rows: AdDa
   return (
     <>
       <Kpis rows={rows} prev={prev} days={days} />
-      <LatestReport goTab={goTab} />
       <Flags campaigns={campaigns.filter(c => platforms.includes(c.platform))} />
       <Shifts rows={[...prev, ...rows].filter(r => platforms.includes(r.platform))} />
       <SectionHead title="매체별 한눈에" right={<button type="button" className="link-btn" onClick={() => goTab('platform')}>매체별 보고서 →</button>} />
@@ -398,8 +415,7 @@ function PlatformReport({ rows, days, platforms, campaigns }: { rows: AdDaily[];
   )
 }
 
-function Charts({ rows, days, platforms, campaigns }: { rows: AdDaily[]; days: string[]; platforms: AdPlatform[]; campaigns: AdCampaign[] }) {
-  const [metric, setMetric] = useState<MetricKey>('cost')
+function Charts({ rows, days, platforms, campaigns, metric, setMetric }: { rows: AdDaily[]; days: string[]; platforms: AdPlatform[]; campaigns: AdCampaign[]; metric: MetricKey; setMetric: (k: MetricKey) => void }) {
   const m = METRICS.find(x => x.key === metric)!
   const byCampaign = useMemo(() => {
     const keys = [...new Set(rows.map(r => `${r.platform}|${r.campaign}`))]
@@ -414,13 +430,6 @@ function Charts({ rows, days, platforms, campaigns }: { rows: AdDaily[]; days: s
   }, [rows, metric])
   return (
     <>
-      <div className="chips">
-        {METRICS.map(x => (
-          <Chip key={x.key} active={metric === x.key} onClick={() => setMetric(x.key)}>
-            {x.label}
-          </Chip>
-        ))}
-      </div>
       <SectionHead title={`일별 ${m.label} · 매체별`} right={<span className="t-cap">{m.mode === 'stack' ? '막대 = 매체별 누적' : '선 = 매체별'} · 마우스를 올리면 값</span>} />
       <DayChart days={days} series={seriesFor(rows, days, platforms, metric)} mode={m.mode} format={m.format} height={240} label={`일별 ${m.label}`} />
       <Legend platforms={platforms} />
@@ -622,6 +631,8 @@ function Analysis({ kind, reports, creatives, rows }: { kind: AdReportKind; repo
   const { query, path, navigate } = useRouter()
   const list = reports.filter(r => r.kind === kind).sort((a, b) => b.report_date.localeCompare(a.report_date))
   const open = list.find(r => r.id === query.get('id')) ?? list[0] ?? null
+  // 일일 보고는 회사별로 묶음. 두 회사를 함께 적은 예전 것은 따로
+  const groups = (kind === '일일 보고' ? [...AD_COMPANIES, null] : [null]).map(co => [co ?? '두 회사 함께', kind === '일일 보고' ? list.filter(r => reportCompany(r.title) === co) : list] as const).filter(([, rs]) => rs.length > 0)
   const selectReport = (id: string) => navigate(withQuery(path, query, { id }))
   const intro =
     kind === '일일 보고'
@@ -637,8 +648,8 @@ function Analysis({ kind, reports, creatives, rows }: { kind: AdReportKind; repo
           {open.report_date.replaceAll('-', '.')} · 수정 {dateTimeLabel(open.updated_at)}
         </span>
       </div>
-      <h2>{open.title}</h2>
-      {open.summary && <p className="t-small pre ad-summary"><Linkify text={open.summary} /></p>}
+      <h2>{keepDate(open.title)}</h2>
+      {open.summary && <SummaryLines text={open.summary} />}
       <ReportBody body={open.body ?? ''} />
       {open.sources && (
         <details>
@@ -651,15 +662,16 @@ function Analysis({ kind, reports, creatives, rows }: { kind: AdReportKind; repo
   return (
     <><p className="ads-help">{intro}</p>
     {list.length === 0 && <Empty>아직 등록된 {kind} 보고서가 없습니다.</Empty>}
-    {list.length > 0 && <label className="ads-report-picker"><span className="ads-filter-label">보고서 선택 · {list.length}개</span><select value={open?.id ?? ''} onChange={e => selectReport(e.target.value)}>{list.map(r => <option key={r.id} value={r.id}>{shortDate(r.report_date)} · {r.title}</option>)}</select></label>}
+    {list.length > 0 && <label className="ads-report-picker"><span className="ads-filter-label">보고서 선택 · {list.length}개</span><select value={open?.id ?? ''} onChange={e => selectReport(e.target.value)}>{groups.map(([co, rs]) => { const o = rs.map(r => <option key={r.id} value={r.id}>{shortDate(r.report_date)} · {r.title}</option>); return groups.length > 1 ? <optgroup key={co} label={co}>{o}</optgroup> : o })}</select></label>}
     <div className={`ad-analysis ads-report-layout${list.length === 0 ? ' no-reports' : ''}`}>
       {list.length > 0 && <aside className="ads-report-list" aria-label="보고서 목록">
         <div className="ads-report-list-title"><strong>보고서</strong><span>{list.length}개</span></div>
-        {list.map(r => (
-          <button key={r.id} type="button" aria-current={open?.id === r.id ? 'true' : undefined} className={open?.id === r.id ? 'active' : ''} onClick={() => selectReport(r.id)}>
-            <span className="t-meta">{shortDate(r.report_date)}</span><strong>{r.title}</strong>
-          </button>
-        ))}
+        {groups.map(([co, rs]) => <Fragment key={co}>
+          {groups.length > 1 && <span className="ads-co-name">{co}</span>}
+          {rs.map(r => <button key={r.id} type="button" aria-current={open?.id === r.id ? 'true' : undefined} className={open?.id === r.id ? 'active' : ''} onClick={() => selectReport(r.id)}>
+            <span className="t-meta">{shortDate(r.report_date)}</span><strong>{keepDate(r.title)}</strong>
+          </button>)}
+        </Fragment>)}
       </aside>}
       <div className="col gap-8" style={{ minWidth: 0 }}>
         {report}

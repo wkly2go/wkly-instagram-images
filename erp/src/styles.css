@@ -835,8 +835,8 @@ button.kpi:hover, a.kpi:hover { border-color: var(--blue); }
 .ad-multiples { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
 .ad-multiple { display: flex; flex-direction: column; gap: 4px; }
 .spark { display: block; }
-.ad-report-card { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; text-align: left; font: inherit; color: inherit; background: var(--white); border: 2px solid var(--acid); border-radius: var(--r-panel); cursor: pointer; }
-.ad-report-card:hover { background: var(--yellow-tint); }
+.ad-report-card { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; text-align: left; font: inherit; color: inherit; background: var(--white); border: 1px solid var(--line); border-radius: var(--r-panel); cursor: pointer; }
+.ad-report-card:hover { background: var(--paper); }
 .ad-creatives { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
 .ad-creative { display: flex; flex-direction: column; gap: 4px; padding: 8px; background: var(--white); border: 1px solid var(--line); border-radius: var(--r-panel); color: inherit; text-decoration: none; }
 .ad-creative:hover { border-color: var(--blue); text-decoration: none; }
@@ -845,7 +845,6 @@ button.kpi:hover, a.kpi:hover { border-color: var(--blue); }
 .ad-creative .thumb.wide { aspect-ratio: 1.91 / 1; }
 .ad-creative img { width: 100%; height: 100%; object-fit: cover; }
 .ad-analysis { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 16px; align-items: start; }
-.ad-summary { padding: 8px 10px; background: var(--yellow-tint); border-radius: 6px; margin: 0; }
 .clamp-3 { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 @media (max-width: 760px) { .ad-analysis { grid-template-columns: 1fr; } .ad-hbar { grid-template-columns: 90px 1fr auto; } }
 .report-paper { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; background: var(--white); border: 1px solid var(--line); border-radius: var(--r-panel); min-width: 0; }
