@@ -4,7 +4,9 @@ import { linksOf, mediaOf, type PostMedia, type Review } from './contentReview.t
 
 export interface PerfDay { d: string; at: string; views: number | null; ad_views: number | null; reach: number | null; likes: number | null; comments: number | null; saves: number | null; shares: number | null; watch: number | null }
 export interface PostPerf { ref: string; media: PostMedia; url: string; title: string; published_at: string | null; days: PerfDay[] }
-export interface ChannelMetric { day: string; media: PostMedia; metric: string; value: number }
+/** 계정 숫자를 받는 매체 — 핀터레스트는 게시물 표가 아니라 계정 숫자만 받는다 */
+export type ChannelMedia = PostMedia | 'pinterest'
+export interface ChannelMetric { day: string; media: ChannelMedia; metric: string; value: number }
 /** 매일 보고의 '개선할 것' 한 건 (DB 20261225090000). 반영하면 서버가 바로 적용: 제작 규칙은 새 릴스 지시서에, 할 일은 누른 사람의 오늘 할 일로 */
 export interface Improvement { id: string; day: string; title: string; why: string; action: '제작 규칙' | '첫 3초 규칙' | '할 일'; url: string | null; status: '제안' | '반영' | '넘김'; task_id: string | null; decided_at: string | null; decider: { name: string } | null }
 /** 단추 옆에 보이는, 반영하면 바뀌는 것 */
@@ -101,7 +103,7 @@ export function sinceLabel(at: string | null, now = Date.now()): string {
 }
 
 /** 계정 숫자: 항목마다 마지막 값과 그 앞 기록 */
-export function channelLatest(list: ChannelMetric[], media: PostMedia, metric: string): { value: number; day: string; up: number | null } | null {
+export function channelLatest(list: ChannelMetric[], media: ChannelMedia, metric: string): { value: number; day: string; up: number | null } | null {
   const seen = list.filter(x => x.media === media && x.metric === metric).sort((a, b) => a.day.localeCompare(b.day))
   const last = seen[seen.length - 1], prev = seen[seen.length - 2]
   return last ? { value: last.value, day: last.day, up: prev ? last.value - prev.value : null } : null

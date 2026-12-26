@@ -23,7 +23,7 @@ before(async () => {
   create policy s on project_boards for select to authenticated using(public.is_active_member());create policy d on project_boards for delete to authenticated using(created_by=auth.uid() or public.is_admin());create policy u on project_boards for update to authenticated using(public.is_active_member());
   grant select,update,delete on project_boards,projects to authenticated;
   create function public.board_live_count(b project_boards)returns int language sql stable as $$select count(*)::int from jsonb_array_elements(b.scene->'elements') e where coalesce(e->>'isDeleted','false')<>'true'$$;`)
-  for (const f of ['20261226110000_board_notes', '20261226140000_board_history_trash_comments']) await db.exec(await readFile(new URL(`../supabase/migrations/${f}.sql`, import.meta.url), 'utf8'))
+  for (const f of ['20261226110000_board_notes', '20261226150000_board_history_trash_comments']) await db.exec(await readFile(new URL(`../supabase/migrations/${f}.sql`, import.meta.url), 'utf8'))
 })
 after(() => db.close())
 async function as(user, sql, args = [], role = 'authenticated') {

@@ -80,12 +80,15 @@ export async function bingInfo(key: string, host: string, url: string, f: Fetch 
   return { url, bing_checked_at: new Date().toISOString(), ...(at ? { bing_crawled_at: at } : {}) }
 }
 
-/** 네이버에 새 주소를 알린다. 202 는 '받았고 열쇠는 확인하는 중' */
-export async function naverSend(key: string, host: string, urls: string[], f: Fetch = fetch): Promise<number> {
-  const r = await f('https://searchadvisor.naver.com/indexnow', { method: 'POST', headers: { 'Content-Type': 'application/json; charset=utf-8' }, body: JSON.stringify({ host, key, keyLocation: `https://${host}/app-ads.txt`, urlList: urls }), signal: AbortSignal.timeout(30_000) }).catch(() => null)
+/** IndexNow 로 새 주소를 알린다. 202 는 '받았고 열쇠는 확인하는 중' */
+async function indexNow(name: string, at: string, key: string, host: string, urls: string[], f: Fetch): Promise<number> {
+  const r = await f(at, { method: 'POST', headers: { 'Content-Type': 'application/json; charset=utf-8' }, body: JSON.stringify({ host, key, keyLocation: `https://${host}/app-ads.txt`, urlList: urls }), signal: AbortSignal.timeout(30_000) }).catch(() => null)
   if (r?.status === 200 || r?.status === 202) return r.status
-  throw new EngineError(r?.status === 403 || r?.status === 422 ? `네이버: 홈페이지에 둔 열쇠를 확인하지 못했습니다. (${r.status})` : r?.status === 429 ? '네이버: 한 번에 너무 많이 보냈습니다. 다음 차례에 다시 보냅니다.' : `네이버 오류 ${r?.status ?? '연결 끊김'}`, true)
+  throw new EngineError(r?.status === 403 || r?.status === 422 ? `${name}: 홈페이지에 둔 열쇠를 확인하지 못했습니다. (${r.status})` : r?.status === 429 ? `${name}: 한 번에 너무 많이 보냈습니다. 다음 차례에 다시 보냅니다.` : `${name} 오류 ${r?.status ?? '연결 끊김'}`, true)
 }
+export const naverSend = (key: string, host: string, urls: string[], f: Fetch = fetch) => indexNow('네이버', 'https://searchadvisor.naver.com/indexnow', key, host, urls, f)
+/** 빙에 IndexNow 로 — 웹마스터 API 의 하루 한도와 따로다. 일본 · 대만에서 쓰는 야후 · 빙과 얀덱스 등 함께 쓰는 곳에 전해진다 */
+export const bingNow = (key: string, host: string, urls: string[], f: Fetch = fetch) => indexNow('빙', 'https://www.bing.com/indexnow', key, host, urls, f)
 
 /** 여러 개를 나란히. 한 건의 오류는 건너뛰고, stop 이면 남은 것을 그만둔다. until 이 지나도 그만. gap 은 한 건마다 쉬는 시간(ms) */
 export async function each<T>(list: string[], width: number, until: number, work: (url: string) => Promise<T>, gap = 0): Promise<{ done: T[]; error?: string }> {

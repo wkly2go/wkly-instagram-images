@@ -7,7 +7,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { ChevronDown, ExternalLink, Megaphone } from 'lucide-react'
 import { friendlyError } from '../lib/api'
 import { useApp, useAsync } from '../lib/app'
-import { boardRows, channelLatest, filterRows, fitRows, groupRows, latest, mediaViews, noViews, sinceLabel, titleIn, type BoardPost, type BoardRow, type ChannelMetric, type ContentReport, type PerfKey, type PostCat, type PostPerf } from '../lib/contentPerf'
+import { boardRows, channelLatest, filterRows, fitRows, groupRows, latest, mediaViews, noViews, sinceLabel, titleIn, type BoardPost, type BoardRow, type ChannelMedia, type ChannelMetric, type ContentReport, type PerfKey, type PostCat, type PostPerf } from '../lib/contentPerf'
 import { canAdvertise, MEDIA_NAME, type PostMedia, type Review } from '../lib/contentReview'
 import { addDays, manwon, shortDate, timeLabel, todayKey, toDateKey } from '../lib/date'
 import { Link } from '../lib/router'
@@ -26,7 +26,7 @@ const up = (n: number | null) => (n == null ? '' : n === 0 ? '변화 없음' : `
 /** 묶음마다 먼저 보이는 줄 수(한 화면일 때는 높이에 맞춤) · '더 보기' 한 번에 느는 줄 수 · 한 화면일 때 한 줄 높이 */
 const FIRST = 4, PAGE = 12, LINE = 27
 const FACTS: [PerfKey, string][] = [['views', '조회'], ['ad_views', '광고로 나온 조회'], ['reach', '본 사람'], ['likes', '좋아요'], ['comments', '댓글'], ['saves', '저장'], ['shares', '공유'], ['watch', '평균 시청(초)']]
-const ACCOUNT: [PostMedia, string, string][] = [['instagram', 'followers', '인스타그램 팔로워'], ['youtube', 'subscribers', '유튜브 구독자'], ['tiktok', 'followers', '틱톡 팔로워'], ['homepage', 'active_users', '홈페이지 방문자']]
+const ACCOUNT: [ChannelMedia, string, string][] = [['instagram', 'followers', '인스타그램 팔로워'], ['youtube', 'subscribers', '유튜브 구독자'], ['tiktok', 'followers', '틱톡 팔로워'], ['pinterest', 'impressions', '핀터레스트 노출'], ['homepage', 'active_users', '홈페이지 방문자']]
 
 export function PostBoard() {
   const { api, version } = useApp()
