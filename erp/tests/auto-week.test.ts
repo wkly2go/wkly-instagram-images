@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import type { AutoSlot } from '../src/lib/studio/autoWeekApi.ts'
-import { filmNotes, weekTodo } from '../src/lib/studio/weekTodo.ts'
+import { filmNotes, openWeek, waiting, weekTodo } from '../src/lib/studio/weekTodo.ts'
 import assert from 'node:assert/strict'
 import { GROUPS, inSeries, isReelLine, lineName, SERIES, WEEK, weekSpots } from '../src/lib/studio/weekPlan.ts'
 import { clearSpots, crowdRow, fit, folderName, HOWTO, howtoIssues, tidyHowto, makeRoute, makeHowto, makeInterview, makeTour, makeVenue, pickFolder, pickItems, pinAt, popupName, spaceFacts, spread, trim, weekName, type HowtoWords, type Item, type Popup, type Talk, aboutSpace, joinSpaces, mailPhotos, reelJob, toldAlready, usedFolders } from '../src/lib/studio/autoMake.ts'
@@ -176,6 +176,14 @@ test('릴스: 열려 있는 팝업을 먼저 고르고, 끝나는 날은 확인�
   assert.match(reelJob('tips', '2027-01-20', f, pops[0]).instructions, /날짜와 지금 열려/)
   const jobs = [{ source_folder: 'a', look: { series: 'curation' } }, { source_folder: 'b', look: null }, { source_folder: 'c', look: { series: 'tips' } }]
   assert.deepEqual([usedFolders('curation', jobs), usedFolders('tips', jobs)], [['a', 'b'], ['c']])
+})
+test('처음 여는 주: 주말에도 오늘부터 올릴 확인 대기가 남았으면 이번 주, 없으면 다음 주', () => {
+  const s = (day: string, status: AutoSlot['status'] = '확인 대기') => ({ day, status }) as AutoSlot, here = '2026-12-21', next = '2026-12-28', today = '2026-12-27'
+  assert.equal(openWeek(here, next, [s(today)], today), here)
+  assert.equal(openWeek(here, next, null, today), here)
+  assert.equal(openWeek(here, next, [s('2026-12-26'), s(today, '승인'), s(today, '자료 기다림')], today), next)
+  assert.equal(openWeek(next, next, [], '2026-12-28'), next)
+  assert.deepEqual(waiting([s('2026-12-26'), s(today)], today).map(x => x.day), [today])
 })
 test('사람이 할 일: 허락 · 사진 · 맛집만 모으고, 저절로 채워지는 것과 지난 날은 뺌', () => {
   const slot = (x: Partial<AutoSlot>): AutoSlot => ({ id: 'a', day: DAY, hm: '12:00', line: 'trend', form: '', status: '자료 기다림', title: '', wait: [], services: [], studio_id: null, job_id: null, review_id: null, studio: null, job: null, meal: null, ...x })
