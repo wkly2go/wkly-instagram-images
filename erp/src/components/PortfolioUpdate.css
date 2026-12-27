@@ -39,6 +39,5 @@
 .pfu-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .pfu-off ul { display: grid; gap: 4px; margin: 6px 0 0; padding: 0; list-style: none; }
 .pfu-off li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.doc-group-act { float: right; margin: -3px 0; }
 @container (min-width: 480px) { .pfu-two { grid-template-columns: 1fr 1fr; } }
 @container (min-width: 700px) { .pfu-cols { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); } }
