@@ -1,9 +1,8 @@
 """시리즈 릴스 (2026-12-26 대표 '전체 확정'): 지시서의 series 가 'curation'(골라서 소개하는 팝업) · 'route'(한 동네를 걷는 순서와 맛집) · 'tips'(가는 법 · 쓰는 법) · 'spot'(사진 찍는 자리)이면 two.py 의 말 · 자막 · 컷 계산은 그대로 두고 모양만 여기 것으로 그린다.
-없으면 예전 질문 릴스 모양이다. 로고 화면 · 큰 물음표 · 이름표 · 화면 도는 효과가 없다.
+없으면 예전 질문 릴스 모양이다. 이름표 · 화면 도는 효과가 없다. 물음표 · 인트로(로고) · 아웃트로(노란 끝 화면)는 질문 릴스와 같다.
   위: 가운데 로고, 흰 · 노란 두 줄 제목(장면마다 다르게) · 아래: 검은 테 흰 자막 · 위아래 끝은 같은 값으로 흐리고 어둡게
   card steps: 지금 말하는 단계 하나를 알약 칸에. from 이 그 장면의 첫 번호
   blocks[].here {x, y, k, frame}: 노란 '여기 서세요' 표시. frame 이면 담을 자리를 노란 점선 네모로
-  끝 화면: 마지막 장면을 흐리게 깔고 글 두 줄 · THE WEEKLY · 주소를 모두 가운데로
   커버 style 'curation' · 'route' · 'tips' · 'spot': {name 이름, lines [큰 줄, 작은 줄, 작은 줄], tags: route 는 들르는 곳 네다섯(세 번째가 맛집), tips 는 할 일 셋, spot 은 자리 이름}
 같은 그림이 src/lib/studio/reelSeries.ts 에도 있다. 한쪽을 고치면 함께 고칠 것."""
 from functools import lru_cache
@@ -16,12 +15,9 @@ from . import look
 from .look import BLACK, FPS, H, HERE, W, WHITE, paste
 
 SERIES = ('curation', 'route', 'tips', 'spot')
-END = 60                                   # 끝 화면 2초
 YEL, INK, EDGE = (255, 235, 0), (16, 17, 20), (21, 22, 26)
 LOGO, TITLE, SUB = (445, 350, 190), (446, 561), (540, 1483)      # 로고 왼쪽 · 위 · 폭 / 제목 두 칸의 위 / 자막 마지막 줄의 가운데
 STEP, HERE_AT, SHIFT = 743, (540, 1290), 150                      # 단계 칸의 가운데 높이 / 서는 자리 / 다른 그림을 내리는 만큼
-CLOSE = dict(curation='우리 팝업도 소개하고 싶다면', route='우리 팝업도 코스에 넣고 싶다면', tips='우리 공간도 소개하고 싶다면', spot='우리 포토존도 소개하고 싶다면')
-ASK, SITE = '기사 문의는 DM으로 보내 주세요', 'thewklyn.com · @theweekly_magazine'
 L = Image.Resampling.LANCZOS
 
 
@@ -197,6 +193,7 @@ def dress(frame, f, b, plan):
         else:
             frame[:] = cv2.convertScaleAbs(frame, alpha=1 - two.DIM[card['kind']] * (two.ease(sec(card['at']) / .15) if card['kind'] == 'why' else 1))
         two.DRAW[card['kind']](frame[SHIFT:], card, sec(card['at']), sec(card['first']), sec(card['second']))
+    two.opening(frame, f, b, two.MID + SHIFT)
     soften(frame)
     style = plan.get('look') or {}
     spot = style.get('logo') or {}
@@ -214,39 +211,6 @@ def dress(frame, f, b, plan):
     for s in b['says']:
         if s['at'] <= f < s['end']:
             paste(frame, caption(tuple(s['text']), b['block'].get('source') or '', spot.get('k') or 1), spot.get('x', SUB[0]), spot.get('y', SUB[1]))
-
-
-# ── 끝 화면
-@lru_cache(maxsize=1)
-def weekly(width):
-    """THE WEEKLY 와 한글 · 일본어 이름 (주소는 뺌)"""
-    im = Image.open(HERE / 'lockup.png').convert('L').crop((2, 1, 842, 208))
-    return look.white(np.asarray(im.resize((width, round(207 * width / 840)), L)))
-
-
-def arrows(pen, x, y, w=21, h=31, gap=21.5):
-    for i in range(4):
-        q = x + i * gap
-        pen.polygon([(q, y), (q + w, y + h / 2), (q, y + h)], fill=WHITE)
-
-
-def ending(frame, series):
-    """frame: 아무것도 얹지 않은 마지막 장면"""
-    k = 1.06
-    m = np.float32([[k, 0, W * (1 - k) / 2], [0, k, H * (1 - k) / 2]])
-    small_ = cv2.resize(cv2.warpAffine(frame, m, (W, H), flags=cv2.INTER_LINEAR), (W // 4, H // 4), interpolation=cv2.INTER_AREA)
-    im = Image.fromarray(cv2.resize(cv2.convertScaleAbs(cv2.GaussianBlur(small_, (0, 0), 3.5), alpha=.5), (W, H), interpolation=cv2.INTER_LINEAR))
-    pen = ImageDraw.Draw(im)
-    spaced(pen, W / 2, 516, CLOSE[series], bold(67), -.02, WHITE)
-    face = look.font('Pretendard-Bold.woff2', 50)
-    wide = spread(face, ASK, -.04)[1]
-    spaced(pen, W / 2 - 59, 585, ASK, face, -.04, WHITE)
-    arrows(pen, W / 2 - 59 + wide / 2 + 32, 553)
-    spaced(pen, W / 2, 1510, SITE, look.font('Pretendard-Bold.woff2', 40), -.01, WHITE)
-    out = np.asarray(im).copy()
-    art = weekly(872)
-    paste(out, art, W / 2, 830 + art.shape[0] / 2)
-    return out
 
 
 # ── 커버 (2160×3840)

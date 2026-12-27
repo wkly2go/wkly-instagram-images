@@ -9,8 +9,8 @@ export const PLAN_MAX_TOKENS = 12_000
 export const MAX_CLIPS = 40
 /** 장면 사진 한 장(base64 글자 수) 한도 — 약 210KB (40장이 요청 한도 12MB 안에 들게) */
 export const MAX_IMAGE_CHARS = 280_000
-/** 하루에 지시서를 만들 수 있는 횟수 (처리기가 잘못 돌아도 여기서 멈춤) */
-export const DAILY_PLAN_LIMIT = 40
+/** 하루에 AI 를 부를 수 있는 횟수, 쓰임(지시서 · 장면 확인 · 자료 조사)마다 따로 (처리기가 잘못 돌아도 여기서 멈춤 · 2026-12-27 대표 '늘려 100회로') */
+export const DAILY_PLAN_LIMIT = 100
 
 export interface PlanJob { title: string; template: string; instructions: string | null; target_seconds: number; parent_plan?: unknown }
 export interface PlanClip { name: string; duration: number; times: number[]; image: string }

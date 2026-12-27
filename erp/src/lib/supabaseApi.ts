@@ -23,22 +23,23 @@ import type { AdPhotosApi } from './studio/adPhotosApi'
 import { lazyApi } from './lazyApi'
 import { createSupabaseReelPublishApi } from './reelPublishApi'
 import type { CommentApi } from './commentApi'
-import { createSupabaseBacklinkApi } from './studio/backlinkApi'
+import type { BacklinkApi } from './studio/backlinkApi'
 import type { DraftApi } from './studio/draftApi'
 import type { OutreachApi } from './studio/outreachApi'
 import { createSupabaseTrafficApi } from './trafficApi'
-import { createSupabaseSearchIndexApi } from './searchIndexApi'
-import { createSupabaseConnectApi } from './connectApi'
+import type { SearchIndexApi } from './searchIndexApi'
+import type { ConnectApi } from './connectApi'
 import { createSupabaseStudioApi } from './studio/studioApi'
 import { createSupabaseTrashApi } from './studio/trashApi'
 import { createSupabaseTemplateApi } from './studio/templateApi'
-import { createSupabaseInterviewArticleApi } from './studio/interviewArticleApi'
-import { createSupabaseLetterApi } from './studio/letterApi'
-import { createSupabaseTrendApi } from './studio/trendApi'
+import type { InterviewArticleApi } from './studio/interviewArticleApi'
+import type { LetterApi } from './studio/letterApi'
+import type { TrendApi } from './studio/trendApi'
 import type { PopupApi } from './studio/popupApi'
+import { ARTICLE_NAMES, BACKLINK_NAMES, CONNECT_NAMES, FIGMA_NAMES, INDEX_NAMES, LETTER_NAMES, TREND_NAMES } from './lazyNames'
 import { POPUP_NAMES } from './studio/popupNames'
 import { createSupabaseBoardApi } from './boardApi'
-import { createSupabaseFigmaApi } from './figmaApi'
+import type { FigmaApi } from './figmaApi'
 import { createSupabaseNaverMailApi } from './naverMailApi'
 import { createSupabasePersonalAccountsApi } from './personalAccountsApi'
 import { createSupabaseBoardAiApi } from './boardAiApi'
@@ -295,19 +296,19 @@ export function createSupabaseApi(url: string, key: string): Api {
     ...lazyApi<AdBatchApi>(() => import('./studio/adBatchApi').then(m => m.createSupabaseAdBatchApi(sb)), { adBatchDesk: 1, adBatches: 1, makeAdBatch: 1, decideAdBatch: 1, switchAdBatch: 1 }),
     ...createSupabaseReelPublishApi(sb),
     ...lazyApi<CommentApi>(() => import('./commentApi').then(m => m.createSupabaseCommentApi(sb)), { commentDesk: 1, listComments: 1, switchCommentReply: 1, checkComments: 1, sendComment: 1, skipComment: 1, caredComment: 1, hideComment: 1, connectYoutubeComments: 1 }),
-    ...createSupabaseBacklinkApi(sb),
+    ...lazyApi<BacklinkApi>(() => import('./studio/backlinkApi').then(m => m.createSupabaseBacklinkApi(sb)), BACKLINK_NAMES),
     ...createSupabaseTrafficApi(sb),
-    ...createSupabaseSearchIndexApi(sb),
-    ...createSupabaseConnectApi(sb),
+    ...lazyApi<SearchIndexApi>(() => import('./searchIndexApi').then(m => m.createSupabaseSearchIndexApi(sb)), INDEX_NAMES),
+    ...lazyApi<ConnectApi>(() => import('./connectApi').then(m => m.createSupabaseConnectApi(sb)), CONNECT_NAMES),
     ...createSupabaseStudioApi(sb),
     ...createSupabaseTrashApi(sb),
     ...createSupabaseTemplateApi(sb),
-    ...createSupabaseInterviewArticleApi(sb),
-    ...createSupabaseLetterApi(sb),
-    ...createSupabaseTrendApi(sb),
+    ...lazyApi<InterviewArticleApi>(() => import('./studio/interviewArticleApi').then(m => m.createSupabaseInterviewArticleApi(sb)), ARTICLE_NAMES),
+    ...lazyApi<LetterApi>(() => import('./studio/letterApi').then(m => m.createSupabaseLetterApi(sb)), LETTER_NAMES),
+    ...lazyApi<TrendApi>(() => import('./studio/trendApi').then(m => m.createSupabaseTrendApi(sb)), TREND_NAMES),
     ...lazyApi<PopupApi>(() => import('./studio/popupApi').then(m => m.createSupabasePopupApi(sb)), POPUP_NAMES),
     ...createSupabaseBoardApi(sb),
-    ...createSupabaseFigmaApi(sb),
+    ...lazyApi<FigmaApi>(() => import('./figmaApi').then(m => m.createSupabaseFigmaApi(sb)), FIGMA_NAMES),
     ...createSupabaseNaverMailApi(sb),
     ...createSupabasePersonalAccountsApi(sb),
     ...createSupabaseBoardAiApi(sb),
