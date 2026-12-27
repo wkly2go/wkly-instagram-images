@@ -4,7 +4,7 @@
 //  - 프로그램 구독: 관리자만 (요금 · 결제일 · 계정 · 비밀번호는 넣지 않음)
 import { OFFICE_URL, officeKind, openOffice } from '../lib/office'
 import { Suspense, lazy, useRef, useState } from 'react'
-import { FolderCheck, FolderUp, Lock, Plus, Upload } from 'lucide-react'
+import { FolderCheck, FolderUp, Lock, Plus, RefreshCw, Upload } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
 import { toDateKey, todayKey } from '../lib/date'
 import { useRouter } from '../lib/router'
@@ -19,8 +19,9 @@ import { SubCancel, SubGo } from '../components/CompanySubGo'
 import './Company.css'
 
 const canView = (d: CompanyDoc) => isPdf(d.file_name, d.mime) || isImage(d.file_name, d.mime) || isWeb(d.file_name)
-const fileTitle = (name: string) => name.replace(/(\.web)?\.[^.]+$/i, '')
+const fileTitle = (name: string) => name.normalize('NFC').replace(/(\.web)?\.[^.]+$/i, '')
 const BusinessPlans = lazy(() => import('../components/BusinessPlans'))
+const PortfolioUpdate = lazy(() => import('../components/PortfolioUpdate'))
 const day = (s: string | null) => (s ? `${s.slice(5, 7)}/${s.slice(8, 10)}` : '–')
 const BLANK_SUB: CompanySubInput = { name: '', company: '공통', plan: '', amount: 0, currency: 'KRW', cycle: '월', renew_on: null, account: '', pay_with: '', used_by: '', url: '', memo: '', active: true }
 
@@ -64,7 +65,7 @@ function Docs({ admin, plans = false }: { admin: boolean; plans?: boolean }) {
     if (big) { toast(`'${big.name}' 은 50MB 를 넘어 올릴 수 없습니다.`); return }
     setPicked(arr.slice(0, 20))
   }
-  const [sending, setSending] = useState('')
+  const [sending, setSending] = useState(''), [updating, setUpdating] = useState(false)
   const toDrive = async (d: CompanyDoc) => {
     if (sending) return
     setSending(d.id)
@@ -104,7 +105,7 @@ function Docs({ admin, plans = false }: { admin: boolean; plans?: boolean }) {
       {docs.error ? <Empty>불러오지 못했습니다. {docs.error}</Empty> : docs.loading ? <Empty>불러오는 중</Empty>
         : !list.length ? <Empty>{mine.length ? '맞는 자료가 없습니다.' : plans ? '아직 볼 수 있는 사업계획서 파일이 없습니다.' : '아직 올린 자료가 없습니다. 자주 찾는 회사 서류와 양식부터 올려 보세요.'}</Empty>
         : docsGrouped(list, toDateKey).map(({ group, docs: rows }) => <section key={group} className="doc-group" aria-label={group}>
-          <h3 className="doc-group-h">{group} <span>{rows.length}</span></h3>
+          <h3 className="doc-group-h">{group} <span>{rows.length}</span>{admin && rows.some(d => d.pdf_doc_id && d.category === '포트폴리오') && <button type="button" className="btn btn-sm doc-group-act" onClick={() => setUpdating(true)}><RefreshCw size={13} /> 포트폴리오 자동 업데이트</button>}</h3>
           <div className={`doc-cards${rows.length > 2 ? ' fill' : ''}`}>{rows.map(d => {
           const down = d.pdf_doc_id ? docs.data.find(x => x.id === d.pdf_doc_id) : undefined, toSend = [d, ...(down ? [down] : [])].find(driveWanted)
           const edits = admin || d.created_by === me.id, openable = canView(d) || (!!OFFICE_URL && !!officeKind(d.file_name))
@@ -117,6 +118,7 @@ function Docs({ admin, plans = false }: { admin: boolean; plans?: boolean }) {
             </DocCard>
           )
         })}</div></section>)}
+      {updating && <Suspense fallback={null}><PortfolioUpdate onClose={() => setUpdating(false)} /></Suspense>}
       {picked && <DocForm files={picked} admin={admin} plans={plans} onClose={() => setPicked(null)} />}
       {edit && <DocForm doc={edit} docs={docs.data} admin={admin} onClose={() => setEdit(null)} />}
       {view && <DocViewer doc={view} onClose={() => setView(null)} onShare={view.admin_only ? undefined : () => setShare(view)} onDownload={() => void download(view)} />}
@@ -142,10 +144,11 @@ function DocForm({ files, doc, docs = [], admin, plans = false, onClose }: { fil
   const swapRow = (d: CompanyDoc, label: string) => {
     const f = swap.find(x => x.doc.id === d.id)?.file
     return <div className="field"><span>{label}</span><div className="doc-swap"><span>{f ? `${f.name} · ${fileSize(f.size)}` : `${d.file_name} · ${fileSize(d.file_size)}`}</span>
-      <label className="btn btn-sm">{f ? '다시 고르기' : '파일 바꾸기'}<input type="file" hidden onChange={e => { const n = e.target.files?.[0]; e.target.value = ''; if (!n) return
+      <button type="button" className="btn btn-sm" aria-label={`${label} ${f ? '다시 고르기' : '바꾸기'}`} onClick={e => (e.currentTarget.nextElementSibling as HTMLInputElement).click()}>{f ? '다시 고르기' : '파일 바꾸기'}</button>
+      <input type="file" hidden onChange={e => { const n = e.target.files?.[0]; e.target.value = ''; if (!n) return
         if (n.size > MAX_FILE) { toast('50MB 를 넘는 파일은 올릴 수 없습니다.'); return }
         if (!sameKindFile(d.file_name, n.name)) { toast('같은 형식의 파일로만 바꿀 수 있습니다.'); return }
-        setSwap(p => [...p.filter(x => x.doc.id !== d.id), { doc: d, file: n }]) }} /></label></div></div>
+        setSwap(p => [...p.filter(x => x.doc.id !== d.id), { doc: d, file: n }]) }} /></div></div>
   }
   const set = <K extends keyof CompanyDocInput>(k: K, x: CompanyDocInput[K]) => setV(p => ({ ...p, [k]: x }))
   const save = async () => {

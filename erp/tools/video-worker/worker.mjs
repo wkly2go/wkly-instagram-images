@@ -5,6 +5,7 @@
 //  → reel/ (파이썬)이 흔들림 · 색을 고치고 제목 · 대사 · AI 목소리 · 마우스 포인터 · 효과음을 넣어 9:16 영상을 만든다.
 //  · 글 쓰는 AI 는 이 맥에서 부르지 않는다 (2026-11-27 대표 지시 'ai들은 모두 클로드 콘솔에'). 목소리는 이 맥에 깔린 무료 모델(V44 편집실)
 //  · 드라이브에 '온라인 전용'으로 있는 파일은 내려받고, 못 받은 파일은 숨기지 않고 화면에 적는다
+//  · 포트폴리오 자동 업데이트도 이 처리기가 만든다 (portfolio/ · 2026-12-27 · 영상 요청이 없을 때)
 //  · 원본은 읽기만 한다. 완성본은 같은 폴더의 '편집본' 폴더에 새 파일로 둔다 (기존 파일을 고치거나 지우지 않음)
 //  · 설정: ~/.wkly-video-worker/config.json · 열쇠: ~/.wkly-video-worker/token (저장소에 넣지 않음) · 설치: install.sh
 //  실행: node worker.mjs            (계속 돌기)
@@ -19,6 +20,7 @@ import { createReadStream, existsSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { MISSING_LIMIT, PAID, SPACES, cleanTwo, clipTag, faceShots, jobFolders, proxySeconds, readLines, rematch, setPoints, setRings, setSpans, shotViews, spread, spreadEach, tidy, tidyLook, toCover, toRender, voiceKey, wantsPoint } from './reel-plan.mjs'
+import { portfolioTick } from './portfolio/run.mjs'
 
 const run = promisify(execFile)
 const HOME = os.homedir()
@@ -470,6 +472,7 @@ for (;;) {
   try {
     if (Date.now() - lastScan > 30 * 60e3) { await scanFolders(); await dropOldVoices(); lastScan = Date.now() }
     await tick()
+    await portfolioTick({ rpc, url: cfg.url, anon: cfg.anon, token: TOKEN, python: PYTHON, fonts: path.join(DIR, 'reel/fonts'), chrome: cfg.chrome, log })
   } catch (e) { log('오류:', e.message) }
   await new Promise(r => setTimeout(r, 60e3))
 }
