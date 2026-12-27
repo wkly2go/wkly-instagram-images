@@ -23,9 +23,10 @@ function useDocUrl(doc: CompanyDoc, on = true) {
   useEffect(() => {
     if (!on) return
     let alive = true
+    setUrl(null); setBad(false) // '파일 바꾸기' 뒤에는 옛 파일이 지워져 있으니 새 파일의 주소를 다시 받는다
     api.companyDocUrl(doc).then(u => alive && setUrl(u), () => alive && setBad(true))
     return () => { alive = false }
-  }, [api, doc.id, on]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [api, doc.id, doc.file_path, on]) // eslint-disable-line react-hooks/exhaustive-deps
   return { url, bad }
 }
 

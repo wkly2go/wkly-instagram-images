@@ -33,7 +33,7 @@ async function upload(url, file, mime, method = 'PUT') {
 
 /** ctx: { python, fonts, chrome, call(action, body), log } */
 export async function make(job, ctx) {
-  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'wkly-portfolio-')), browser = await chrome(ctx.chrome)
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'wkly-portfolio-'))
   const py = async (...a) => {
     try { return JSON.parse((await run(ctx.python, ['-m', 'portfolio.build', ...a], { cwd: path.dirname(HERE), maxBuffer: 1 << 24, timeout: 900e3 })).stdout.trim().split('\n').pop()) } catch (e) { throw new Error(String(e.stderr || e.message).trim().split('\n').pop().slice(0, 200)) }
   }
@@ -55,7 +55,8 @@ export async function make(job, ctx) {
       const jobFile = path.join(tmp, `${n}.json`)
       await fs.writeFile(jobFile, JSON.stringify({ month: job.month, items: items.map((i, k) => ({ ...i, key: st.next + k })) }))
       const got = await py('put', root, jobFile, ctx.fonts)
-      const s = await serve(root)
+      // 버전마다 크롬을 따로 켠다: 한 크롬에 탭을 여럿 열면 뒤에 가린 탭은 맥에서 사진을 풀지 않아 멈춘다(2026-12-27 맥미니)
+      const s = await serve(root), browser = await chrome(ctx.chrome)
       try {
         const bad = []
         if (names.length) for (const [w, h] of VIEWS) bad.push(...await check(browser, s.url, names, w, h))
@@ -68,7 +69,7 @@ export async function make(job, ctx) {
         await py('pdf', sheets, pdf, d.title)
         await step(`${job.decks.length}개 중 ${++at}개를 만들었습니다`)
         return { d, web, pdf, pages: p.pages, count: got.count, shrunk: z.shrunk }
-      } finally { s.close() }
+      } finally { await browser.close(); s.close() }
     }))
     const broken = tried.find(t => t.status === 'rejected')
     if (broken) throw broken.reason
@@ -84,7 +85,7 @@ export async function make(job, ctx) {
       out.push({ id: f.id, pages, drive })
     }
     return { files: out, count: made[0]?.count ?? 0, shrunk: Math.max(0, ...made.map(m => m.shrunk)) }
-  } finally { await browser.close(); await fs.rm(tmp, { recursive: true, force: true, maxRetries: 5 }) }
+  } finally { await fs.rm(tmp, { recursive: true, force: true, maxRetries: 5 }) }
 }
 
 /** 만들 것이 있으면 하나 만든다. 처리기가 1분마다 부른다 */

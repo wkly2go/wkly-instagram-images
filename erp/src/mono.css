@@ -205,13 +205,6 @@ html:not([data-theme="dark"]) :is(.btn, .icon-btn, .quick-btn, .tab, .chip, .sec
 html:not([data-theme="dark"]) .icon-btn { border: 1px solid var(--v8-line); background: #fff; color: var(--v9-ink); }
 html:not([data-theme="dark"]) .icon-btn:hover { border-color: var(--v9-accent); color: var(--v9-accent); }
 /* 광고 화면: 묶음 탭 · 아래 탭 · 기간 고르기 */
-html:not([data-theme="dark"]) .ads-nav { gap: 4px; padding: 4px; border: 1px solid var(--v8-line); border-radius: 10px; background: var(--v8-bg); }
-html:not([data-theme="dark"]) .ads-nav button { border: 1px solid transparent; border-radius: 10px; min-height: 42px; background: transparent; color: var(--tx-sub); }
-html:not([data-theme="dark"]) .ads-nav button:hover { background: #fff; color: var(--v9-ink); }
-html:not([data-theme="dark"]) .ads-nav button.active { background: #fff; border-color: var(--v8-line-2); color: var(--v9-ink); font-weight: 600; box-shadow: 0 1px 2px rgba(20, 22, 30, .06), var(--glow-1); }
-html:not([data-theme="dark"]) .ads-nav button.active svg { color: var(--v9-accent); }
-html:not([data-theme="dark"]) .ads-subnav button { border-radius: 8px; border: 1px solid transparent; }
-html:not([data-theme="dark"]) .ads-subnav button.active { background: var(--v9-accent-tint); border-color: color-mix(in srgb, var(--v9-accent) 30%, #fff); color: var(--v9-ink); }
 html:not([data-theme="dark"]) .ads-segment { gap: 2px; padding: 3px; border: 1px solid var(--v8-line-2); border-radius: 9px; background: var(--v8-bg); }
 html:not([data-theme="dark"]) .ads-segment button { border: 0 !important; border-radius: 9px; background: transparent; color: var(--tx-sub); min-height: 30px; }
 html:not([data-theme="dark"]) .ads-segment button:is(.active, .on, [aria-pressed="true"], [aria-selected="true"]) { background: var(--v9-accent) !important; color: #fff !important; box-shadow: var(--glow-1); }
@@ -252,7 +245,6 @@ html:not([data-theme="dark"]) :is(.btn-blue, .btn-yellow, .send-btn):not(:disabl
 html:not([data-theme="dark"]) :is(.chip.active, .chip.on, .seg button.on, .right-tabs button.on, .ads-subnav button.active) { background: var(--nm-face) !important; box-shadow: var(--nm-in-sm) !important; color: var(--v9-accent) !important; border-color: transparent !important; }
 html:not([data-theme="dark"]) :is(.input, .select, .textarea, input[type="text"], input[type="search"], input[type="date"], input[type="number"], input[type="password"], input[type="email"], select, textarea) { background: var(--nm-face); border-color: transparent !important; box-shadow: var(--nm-in-sm); }
 html:not([data-theme="dark"]) :is(.ads-nav, .ads-segment) { background: var(--nm-face); border-color: transparent; box-shadow: var(--nm-in-sm); }
-html:not([data-theme="dark"]) .ads-nav button.active { background: var(--nm-face); }
 html:not([data-theme="dark"]) .ads-segment button:is(.active, .on) { box-shadow: var(--nm-up-sm), 3px 4px 10px -4px color-mix(in srgb, var(--v9-accent) 60%, transparent); }
 /* 왼쪽 메뉴 */
 html:not([data-theme="dark"]) .app-page .profile .side-item > svg { background: var(--nm-face); box-shadow: var(--nm-up-sm); }
@@ -334,7 +326,6 @@ html:not([data-theme="dark"]) :is(.btn-blue, .btn-yellow, .send-btn):not(:disabl
 html:not([data-theme="dark"]) :is(.btn-outline, .btn-ghost):hover:not(:disabled) { color: var(--v9-ink); box-shadow: var(--nm-up-sm), var(--nm-neon-sm); }
 html:not([data-theme="dark"]) :is(.chip.active, .chip.on, .seg button.on, .right-tabs button.on, .ads-subnav button.active, .ads-nav button.active) { color: var(--v9-ink) !important; font-weight: 600; }
 html:not([data-theme="dark"]) :is(.chip.active, .chip.on, .ads-subnav button.active) { box-shadow: var(--nm-in-sm), var(--nm-neon-sm) !important; }
-html:not([data-theme="dark"]) .ads-nav button.active { box-shadow: var(--nm-up-sm), var(--nm-neon-sm); } html:not([data-theme="dark"]) .ads-nav button.active svg { color: var(--v9-ink); }
 html:not([data-theme="dark"]) :is(.tab.on, .tab.active, .view-tab.on) { border-bottom-color: var(--v9-ink); box-shadow: 0 6px 12px -6px color-mix(in srgb, var(--v9-accent) 80%, transparent); }
 html:not([data-theme="dark"]) :is(.ads-segment, .seg, .right-tabs) button:is(.active, .on) { box-shadow: 1px 2px 5px rgba(120, 128, 148, .45), var(--nm-neon-sm) !important; }
 /* 숫자 동그라미 · 아이콘 칸 = 먹색 */
@@ -466,10 +457,6 @@ html:not([data-theme="dark"]) svg.lucide { filter: none; }
   /* 접기 띠 · 제목 줄: 누르기 쉽게 */
   [data-fold-group]::before { padding: 11px 6px; }
   [data-fold-head] { min-height: 44px; display: flex; align-items: center; }
-  /* 탭 줄은 한 줄로 밀어 보기 */
-  html:not([data-theme="dark"]) .ads-nav { grid-template-columns: repeat(6, max-content) !important; overflow-x: auto; }
-  html:not([data-theme="dark"]) .ads-subnav { display: flex !important; flex-wrap: nowrap; overflow-x: auto; }
-  html:not([data-theme="dark"]) .ads-subnav button { flex: none; }
   /* 카드 그림자 줄이기: 좁은 화면에서는 옅게 */
   html:not([data-theme="dark"]) :is(.box, .kpi, .card, .home-kpi, .checkin-card, .brief, .proj-card, .dash-kpi, .dash-card, .section, .sales-pipe) { box-shadow: 2px 3px 8px var(--nm-lo), -2px -2px 6px var(--nm-hi); }
 }
