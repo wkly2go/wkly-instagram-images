@@ -39,3 +39,8 @@
   .pop-cover { grid-template-columns: minmax(0, 120px) minmax(0, 1fr); }
   .pop-shot { max-width: 320px; }
 }
+/* 직접 넣기: 저절로 찾는 것이 기본이라 접어 둠 (2026-12-27) */
+.pop-manual { display: grid; gap: 12px; }
+.pop-manual > summary { padding: 4px 0; color: var(--tx-sub); cursor: pointer; }
+.pop-manual > section + section { margin-top: 12px; }
+.pop-manual > section { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--fx-stroke-strong); border-radius: 3px; background: var(--nm-face); }
