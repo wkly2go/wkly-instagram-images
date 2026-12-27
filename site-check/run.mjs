@@ -35,7 +35,7 @@ function measure(revision){
     if(visible(el)&&el.offsetHeight>innerHeight*.72&&el.innerText.length>130&&!el.querySelector('img,iframe,video'))long++;
   }
   const broken=list('img').filter(el=>el.currentSrc&&el.complete&&!el.naturalWidth&&visible(el)&&el.offsetWidth>20).length;
-  return {text:text.length,overflow:Math.max(0,d.documentElement.scrollWidth-innerWidth),height:d.documentElement.scrollHeight,
+  return {compact:list("button.w3-open").length,text:text.length,overflow:Math.max(0,d.documentElement.scrollWidth-innerWidth),height:d.documentElement.scrollHeight,
     loader:['wk-boot','wk-hold'].some(c=>d.documentElement.classList.contains(c)),gated:/비밀번호를 입력|비밀글입니다|권한이 없습니다|페이지를 찾을 수 없|존재하지 않는 게시물|접근이 제한/.test(text.slice(0,450)),
     article:!!q('.board_view .board_txt_area,.board_txt_area,.wk-post,#wk8v,.p13')?.innerText?.trim(),
     translation:!!q('#wkln')?.innerText?.trim(),breakage:broken,tiny,footerTiny,clip,long,overlap,
@@ -76,6 +76,17 @@ async function interactions(p,row,metrics) {
     await p.waitForSelector('#wkv2');
     if(!(await q('#wk-mbar').count()))throw Error('no footer navigation');
   }
+  if(!row.pc && metrics.compact){
+    const btn=q('button.w3-open:visible').first();
+    if(await btn.isVisible()){
+      for(const open of [true,false]){
+        await btn.evaluate(e=>e.scrollIntoView({block:'center',behavior:'instant'}));
+        await btn.tap({timeout:4000});
+        if(!await btn.evaluate((el,open)=>el.getAttribute('aria-expanded')===String(open) &&
+           el.getAttribute('aria-controls').split(' ').every(id=>{const e=document.getElementById(id);return e && !!e.offsetHeight===open}),open))throw Error('mobile disclosure');
+      }
+    }
+  }
   if(metrics.toggles&&row.route==='post'){
     const button=q('button.wk-dec-more').first();
     await button.evaluate(el=>el.scrollIntoView({behavior:'instant',block:'center'}));
@@ -108,6 +119,7 @@ async function inspect(row){
     result.status=response?.status()||0;
     if(result.status!==200||new URL(p.url()).origin!==origin){result.exception=true;return result}
     await p.waitForFunction(()=>document.body?.innerText.length>80&&!document.documentElement.matches('.wk-boot,.wk-hold'),null,{timeout:10000}).catch(()=>{});
+    if(row.route==='translation')await p.waitForFunction(()=>document.getElementById('wkln')?.innerText.trim().length>55,null,{timeout:11000}).catch(()=>{});
     await wait(row.route==='main'?1950:1150);
     await p.evaluate(async()=>{
       const limit=Math.min(document.documentElement.scrollHeight,24000),steps=Math.min(34,Math.ceil(limit/innerHeight));
@@ -147,7 +159,7 @@ try{
       const begin=Date.now();view=await inspect(row);
       if(view.limit){if(i===2){paused=true;break}await wait(i===0?165000:330000);continue}
       if((view.exception||view.loader||view.status>=500)&&i<1){await wait(25000);continue}
-      await wait(Math.max(800,5800-(Date.now()-begin)));break
+      await wait(Math.max(800,9800-(Date.now()-begin)));break
     }
     const {errors,review}=classify(row,view);
     if(view.limit)errors.push('rate-limit');
@@ -158,7 +170,7 @@ try{
   }
 }finally{
   await browser?.close();const result=persist();
-  const lines=['## THE WKLY · '+mode+' · '+(part+1)+'/6','',
+  const lines=['## THE WKLY · '+mode+' · '+(part+1)+'/24','',
     '검사 '+result.checked+' / '+result.planned+' · 이전 성공 '+result.skipped+' · 오류 후보 '+result.errors+' · 디자인 검토 '+result.review+' · 수정본 확인 '+result.patch,'',
     '현재 운영 응답만 검사합니다. 조사 대상은 페이지 주소이며 PC 비교 검사도 별도로 집계합니다.'];
   for(const row of checks.filter(r=>r.errors.length).slice(0,25))lines.push('- '+row.url+' '+row.errors.join(', '));

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {work,origin,classify,revision} from './scope.mjs';
 const list=[{url:origin+'/',updated:''},{url:origin+'/space',updated:''},...Array.from({length:103},(_,i)=>({url:origin+'/schedule/?bmode=view&idx='+i,updated:'2026-12-01'}))];
 test('snapshot assigned exactly once, plus separate PC checks',()=>{
- const s=Array.from({length:6},(_,part)=>work(list,part,'full')).flat();
+ const s=Array.from({length:24},(_,part)=>work(list,part,'full')).flat();
  assert.equal(s.filter(r=>r.pc).length,2);
  assert.deepEqual(s.filter(r=>!r.pc).map(r=>r.url).sort(),list.map(r=>r.url).sort());
 });
@@ -32,4 +32,12 @@ test('check rollout and desktop controls on accessible pages',()=>{
  assert.deepEqual(classify(pc,ok).errors,['desktop-controls']);
  assert.deepEqual(classify(pc,{...ok,selects:0,toggles:1}).errors,['desktop-controls']);
  assert.deepEqual(classify(mobile,{...ok,patch:false,gated:true}).errors,['access']);
+});
+
+test('include legacy landing and product pages, with one PC check per main template',()=>{
+ const routes=['/report','/main','/shop_view/13'].map(path=>({url:origin+path,updated:''}));
+ const queue=Array.from({length:24},(_,i)=>work(routes,i,'full')).flat();
+ assert.equal(queue.filter(r=>!r.pc).length,3);
+ assert.equal(queue.filter(r=>r.pc).length,1);
+ assert.throws(()=>work([{url:origin+'/shop_view/order'}],0,'full'));
 });

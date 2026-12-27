@@ -1,13 +1,13 @@
-export const revision='wk-dec-mobile-1227';
+export const revision='wk-read-all';
 export const origin='https://www.thewklyn.com';
 const required=['/','/inquiry','/space','/schedule','/POPUP-ITEMS','/interview','/trend','/popup-portfolio','/ai-popup-search','/seongsu-popup-rental','/report'];
 export function work(pages,part,mode,state={}){
-  if(!Number.isInteger(part)||part<0||part>5||!['sample','full','daily'].includes(mode))throw Error('Invalid batch');
+  if(!Number.isInteger(part)||part<0||part>23||!['sample','full','daily'].includes(mode))throw Error('Invalid batch');
   const todo=[];
   const sample=['/','/space','/inquiry','/schedule'];
   for(const {url,updated} of pages){
     const u=new URL(url),name=u.pathname.replace(/\/$/,'')||'/';
-    if(u.origin!==origin||u.username||u.password||!required.includes(name)||!/^[a-zA-Z0-9/?=&_-]*$/.test(u.pathname+u.search))throw Error('Unexpected URL');
+    if(u.origin!==origin||u.username||u.password||(!required.includes(name) && !['/58','/main','/39','/57'].includes(name) && !/^\/shop_view\/\d+$/.test(name))||!/^[a-zA-Z0-9/?=&_-]*$/.test(u.pathname+u.search))throw Error('Unexpected URL');
     const main=!u.search;
     const route=u.searchParams.has('idx')?'post':u.searchParams.has('post')?'translation':main?'main':'collection';
     todo.push({url,updated,route,pc:false});
@@ -22,16 +22,12 @@ export function work(pages,part,mode,state={}){
   }
   const main=todo.filter(r=>r.route==='main');
   const nonmain=todo.filter(r=>r.route!=='main').sort((a,b)=>b.updated.localeCompare(a.updated));
-  const batch=nonmain.filter(r=>{
-    const url=new URL(r.url);
-    const id=url.searchParams.get('idx')||url.searchParams.get('post')||url.searchParams.get('popup');
-    return (id&&/^\d+$/.test(id)?Number(id)%6:0)===part;
-  });
+  const batch=nonmain.filter((row,index)=>index%24===part);
   // Match by exact URL to avoid declaring a new page tested after index shifts.
   const complete=r=>mode==='daily'&&r.updated&&state[r.url]?.updated===r.updated&&state[r.url]?.passed&&state[r.url]?.revision===revision;
   const pending=batch.filter(r=>!complete(r));
   const skipped=batch.filter(complete).map(r=>({...r,skip:true}));
-  const pc=main.filter(r=>['/','/inquiry','/space'].includes(r.url.slice(origin.length))).map(r=>({...r,pc:true}));
+  const pc=main.filter(r=>required.includes(r.url.slice(origin.length))).map(r=>({...r,pc:true}));
   return [...(part===0?[...main,...pc]:[]),...pending,...skipped];
 }
 export function classify(row,view) {
@@ -47,7 +43,7 @@ export function classify(row,view) {
   if(row.route==='translation'&&!view.translation)errors.push('language');
   if(view.status===200&&!view.exception&&!view.gated){
     if(!view.patch)errors.push('mobile-release');
-    if(row.pc&&(view.selects||view.toggles))errors.push('desktop-controls');
+    if(row.pc&&(view.selects||view.toggles||view.compact))errors.push('desktop-controls');
   }
   if(view.failedChecks)errors.push('interaction');
   if(view.long)review.push('long');

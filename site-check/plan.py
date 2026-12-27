@@ -1,4 +1,4 @@
-"""Read a single published sitemap snapshot for all six serial batches."""
+"""Read a single published sitemap snapshot for all serial batches."""
 import json, re, subprocess, xml.etree.ElementTree as ET
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
@@ -16,13 +16,11 @@ def inventory(xml):
     rows = {}
     for entry in ET.fromstring(xml).findall('{*}url'):
         date = entry.findtext('{*}lastmod','')
-        if date and date[:10] < '2026-12-01':
-            continue
         url = entry.findtext('{*}loc','')
         u = urlsplit(url)
         opt = parse_qs(u.query,keep_blank_values=True)
         if (u.scheme!='https' or u.netloc!='www.thewklyn.com' or u.fragment
-                or u.path.rstrip('/') not in SECTIONS | {''}
+                or (u.path.rstrip('/') not in SECTIONS | {'','/58','/main','/39','/57'} and not re.fullmatch(r'/shop_view/[0-9]+',u.path))
                 or not re.fullmatch('[a-zA-Z0-9/?=&_-]*',u.path+u.query)
                 or not opt.keys() <= {'ln','category','topic','popup','bmode','idx','post'}
                 or opt.get('bmode',['view'])!=['view']):
@@ -34,7 +32,9 @@ if __name__=='__main__':
     robots = get(SITE+'/robots.txt').decode('utf-8-sig')
     url = next(v for v in re.findall(r'(?im)^sitemap:\s*(\S+)',robots)
                if re.fullmatch(r'https://[a-z0-9]+\.supabase\.co/functions/v1/site-sitemap\?s=wkly&fmt=xml&hl=0',v))
-    pages = inventory(get(url))
+    pages = {r['url']:r for r in inventory(get(SITE+'/sitemap.xml'))}
+    pages.update({r['url']:r for r in inventory(get(url))})
+    pages = sorted(pages.values(),key=lambda r: r['url'])
     if not {SITE+p for p in SECTIONS} <= {row['url'] for row in pages} or len(pages)<100:
         raise ValueError('Incomplete public sitemap')
     print('Eligible public pages:',len(pages))
