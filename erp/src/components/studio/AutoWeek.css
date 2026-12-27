@@ -137,5 +137,10 @@
 .mk a:focus-visible { outline: 2px solid var(--ink-strong); outline-offset: 1px; }
 .mk a[aria-current] { background: var(--ink-strong); border-color: var(--ink-strong); color: var(--nm-face); font-weight: 600; }
 .mk a b { font-weight: 600; font-variant-numeric: tabular-nums; }
+/* 새 줄을 만들지 않고 맨 위 묶음 이름 줄의 오른쪽 끝에 */
+.mk { position: relative; }
+.mk-help { position: absolute; top: 2px; right: 3px; display: inline-flex; align-items: center; gap: 5px; min-height: 26px; padding: 1px 9px; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); color: var(--tx-body); font-size: var(--fs-body); cursor: pointer; }
+.mk-help:hover { border-color: var(--fx-stroke-strong); }
+.mk-help:focus-visible { outline: 2px solid var(--ink-strong); outline-offset: 1px; }
 @container rv (max-width: 1040px) { .mk { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
 @container rv (max-width: 520px) { .mk { grid-template-columns: repeat(3, minmax(0, 1fr)); } .mk section.n6 { grid-column: span 3; } }
