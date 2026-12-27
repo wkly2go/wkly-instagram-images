@@ -1,10 +1,10 @@
 // 도면 핀 (2026-12-22): 도면 그림 위에 번호 핀으로 하자 · 질의 · 지시를 남기고, 해결은 [해결]을 눌러야만.
 //   - 자리는 그림의 0..1 비율(lib/drawingPins.ts) — 화면 폭이 달라져도 같은 자리
 //   - 저장 · 해결 · 지우기는 모두 단추를 누를 때만(알림 · 예약 · 자동 요약 없음)
-//   - 사진 첨부 없음(파일은 드라이브 규칙을 따라야 해서 이 판에서는 글만)
+//   - 사진: 현장 실측 사진 한 줄을 핀에 이음 → 10분 자동 저장으로 드라이브에 들어감 (2026-12-27 · 부르는 쪽 Site.tsx 가 올리고 보여 줌)
 //   - 열 때만 불러옴(pages/Site.tsx 에서 lazy)
-import { useEffect, useRef, useState } from 'react'
-import { Trash2 } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Camera, ImagePlus, Trash2, X } from 'lucide-react'
 import { Button } from './ui'
 import { useAction, useApp, useAsync } from '../lib/app'
 import { shortDate, toDateKey } from '../lib/date'
@@ -12,8 +12,8 @@ import { PIN_KINDS, PIN_NOTE_MAX, cleanNote, clickToRatio, countOpen, keepPicked
 import type { DrawingPin } from '../lib/types'
 import './DrawingPins.css'
 
-export default function DrawingPins({ projectId, fileKey, src, name, page = 1, onImageError }: { projectId: string; fileKey: string; src: string | null; name: string; page?: number; onImageError?: () => void }) {
-  const { api, me, version, profileName } = useApp()
+export default function DrawingPins({ projectId, fileKey, src, name, page = 1, onImageError, photoCount, renderPhotos, onAddPhotos }: { projectId: string; fileKey: string; src: string | null; name: string; page?: number; onImageError?: () => void; photoCount: (pinId: string) => number; renderPhotos: (pinId: string) => ReactNode; onAddPhotos: (pin: DrawingPin, files: File[]) => Promise<void> }) {
+  const { api, me, version, profileName, toast } = useApp()
   const { busy, run } = useAction()
   const { data: pins, loading, error } = useAsync(() => api.listDrawingPins(projectId, fileKey), [projectId, fileKey, version], [] as DrawingPin[])
   const [openOnly, setOpenOnly] = useState(false)
@@ -21,6 +21,7 @@ export default function DrawingPins({ projectId, fileKey, src, name, page = 1, o
   const [draft, setDraft] = useState<{ x: number; y: number } | null>(null)
   const [kind, setKind] = useState<PinKind>('하자')
   const [note, setNote] = useState('')
+  const [files, setFiles] = useState<File[]>([])
   const [picked, setPicked] = useState<string | null>(null)
   const img = useRef<HTMLImageElement>(null)
   const stage = useRef<HTMLDivElement>(null)
@@ -31,14 +32,18 @@ export default function DrawingPins({ projectId, fileKey, src, name, page = 1, o
   const clean = cleanNote(note)
   // '열림만'에서 해결했거나 지운 핀은 고르기를 푼다(불러오는 동안의 빈 목록에서는 그대로)
   const pickedShown = keepPicked(picked, shown) != null
+  // 방금 놓은 핀은 목록에 아직 없으니, 한 번이라도 보였던 핀만 푼다
+  const seen = useRef<string | null>(null)
   useEffect(() => {
-    if (!loading && picked != null && !pickedShown) setPicked(null)
+    if (pickedShown) seen.current = picked
+    else if (!loading && picked != null && seen.current === picked) setPicked(null)
   }, [loading, picked, pickedShown])
 
   const stop = () => {
     setAdding(false)
     setDraft(null)
     setNote('')
+    setFiles([])
   }
   const tap = (e: React.MouseEvent) => {
     if (!adding || !img.current) return
@@ -50,9 +55,13 @@ export default function DrawingPins({ projectId, fileKey, src, name, page = 1, o
     clean &&
     run(async () => {
       const made = await api.addDrawingPin({ project_id: projectId, file_key: fileKey, page, x: draft.x, y: draft.y, kind, note: clean })
-      setPicked(made.id)
+      // 핀은 이미 저장됨 — 사진만 못 올렸으면 그렇게 알림(같은 핀을 또 놓지 않게)
+      const shots = files
       stop()
-    }, '핀을 놓았습니다.')
+      const bad = shots.length ? await onAddPhotos(made, shots).then(() => false, () => true) : false
+      setPicked(made.id)
+      toast(bad ? '핀은 저장했지만 사진을 모두 올리지 못했습니다. 목록에서 그 핀을 눌러 다시 넣어 주세요.' : shots.length ? `핀과 사진 ${shots.length}장을 저장했습니다.` : '핀을 놓았습니다.')
+    })
   const pick = (id: string, scroll: boolean) => {
     setPicked(picked === id ? null : id)
     if (scroll) stage.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
@@ -106,6 +115,15 @@ export default function DrawingPins({ projectId, fileKey, src, name, page = 1, o
                 ))}
               </div>
               <textarea className="input dpin-note" rows={2} maxLength={PIN_NOTE_MAX} value={note} onChange={e => setNote(e.target.value)} placeholder="내용 (예: 타일 줄눈 벌어짐)" aria-label="내용" />
+              <PhotoButtons disabled={busy} onPick={f => setFiles([...files, ...f])} />
+              {files.length > 0 && (
+                <div className="dpin-files">
+                  <span>사진 {files.length}장을 함께 저장합니다.</span>
+                  <button type="button" className="icon-btn sm" aria-label="고른 사진 빼기" title="고른 사진 빼기" onClick={() => setFiles([])}>
+                    <X size={14} />
+                  </button>
+                </div>
+              )}
               <div className="dpin-actions">
                 <Button size="sm" disabled={!clean || busy} onClick={() => void save()}>
                   핀 저장
@@ -134,6 +152,7 @@ export default function DrawingPins({ projectId, fileKey, src, name, page = 1, o
                       <span className="dpin-memo">{p.note}</span>
                       <span className="t-cap dpin-meta">
                         <span>{profileName(p.created_by)} · {shortDate(toDateKey(p.created_at))}</span>
+                        {photoCount(p.id) > 0 && <span>사진 {photoCount(p.id)}</span>}
                         {p.status === '해결' && p.resolved_at && <span>해결 {profileName(p.resolved_by)} · {shortDate(toDateKey(p.resolved_at))}</span>}
                       </span>
                     </span>
@@ -161,12 +180,39 @@ export default function DrawingPins({ projectId, fileKey, src, name, page = 1, o
                       </button>
                     )}
                   </span>
+                  {picked === p.id && (
+                    <div className="dpin-photos">
+                      {renderPhotos(p.id)}
+                      <PhotoButtons disabled={busy} onPick={f => void run(() => onAddPhotos(p, f), `${no.get(p.id)}번 핀에 사진 ${f.length}장을 넣었습니다.`)} />
+                    </div>
+                  )}
                 </li>
               ))}
             </ol>
           )}
         </div>
       </div>
+    </div>
+  )
+}
+
+/** 사진 찍기(휴대폰 카메라) · 앨범에서 여러 장 */
+function PhotoButtons({ disabled, onPick }: { disabled: boolean; onPick: (files: File[]) => void }) {
+  const take = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = Array.from(e.target.files ?? [])
+    e.target.value = ''
+    if (f.length) onPick(f)
+  }
+  return (
+    <div className="dpin-actions">
+      <label className={`btn btn-outline btn-sm ${disabled ? 'disabled' : ''}`}>
+        <Camera size={14} /> 사진 찍기
+        <input type="file" accept="image/*" capture="environment" hidden disabled={disabled} onChange={take} />
+      </label>
+      <label className={`btn btn-outline btn-sm ${disabled ? 'disabled' : ''}`}>
+        <ImagePlus size={14} /> 앨범에서
+        <input type="file" accept="image/*" multiple hidden disabled={disabled} onChange={take} />
+      </label>
     </div>
   )
 }

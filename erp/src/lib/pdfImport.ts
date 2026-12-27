@@ -40,8 +40,8 @@ export function renderScale(w: number, h: number, longSide = 2400) {
   return Math.max(0.5, Math.min(4, longSide / Math.max(1, w, h)))
 }
 
-/** PDF 파일 → 쪽 그림(JPEG) → 슬라이드 내용 */
-export async function readPdfFile(file: Blob, names: (i: number) => string, onPage?: (n: number, total: number) => void): Promise<PdfImportResult> {
+/** PDF 파일 → 쪽 그림(JPEG). 슬라이드 · 현장 도면이 같이 씀 */
+export async function readPdfPages(file: Blob, opts: { longSide?: number; max?: number; onPage?: (n: number, total: number) => void } = {}): Promise<{ pages: PdfPageImage[]; total: number }> {
   const pdfjs = await import('pdfjs-dist')
   if (!pdfjs.GlobalWorkerOptions.workerSrc) {
     pdfjs.GlobalWorkerOptions.workerSrc = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default
@@ -56,13 +56,13 @@ export async function readPdfFile(file: Blob, names: (i: number) => string, onPa
     try { doc = await open(pw) } catch { throw new Error('PDF 비밀번호가 맞지 않습니다.') }
   }
   const total = doc.numPages
-  const count = Math.min(total, PDF_MAX_PAGES)
+  const count = Math.min(total, opts.max ?? PDF_MAX_PAGES)
   const pages: PdfPageImage[] = []
   for (let p = 1; p <= count; p++) {
-    onPage?.(p, count)
+    opts.onPage?.(p, count)
     const page = await doc.getPage(p)
     const base = page.getViewport({ scale: 1 })
-    const vp = page.getViewport({ scale: renderScale(base.width, base.height) })
+    const vp = page.getViewport({ scale: renderScale(base.width, base.height, opts.longSide) })
     const canvas = document.createElement('canvas')
     canvas.width = Math.ceil(vp.width); canvas.height = Math.ceil(vp.height)
     const ctx = canvas.getContext('2d')
@@ -75,5 +75,11 @@ export async function readPdfFile(file: Blob, names: (i: number) => string, onPa
     page.cleanup()
   }
   await doc.destroy()
-  return { ...pdfToContent(pages, names), pages: count, total }
+  return { pages, total }
+}
+
+/** PDF 파일 → 쪽 그림 → 슬라이드 내용 */
+export async function readPdfFile(file: Blob, names: (i: number) => string, onPage?: (n: number, total: number) => void): Promise<PdfImportResult> {
+  const { pages, total } = await readPdfPages(file, { onPage })
+  return { ...pdfToContent(pages, names), pages: pages.length, total }
 }
