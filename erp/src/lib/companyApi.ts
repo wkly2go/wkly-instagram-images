@@ -10,7 +10,7 @@ import { endFields, safeSubUrl } from './subLinks'
 import { newShareToken, shareTokenHash } from './estimateShare'
 import { DOC_SHARE_COLS, isWeb, type DocShare } from './docShare'
 import { MAX_FILE, docPath, driveWanted, isBought, subProblem, type CompanyDoc, type CompanyDocInput, type CompanyName, type CompanySub, type CompanySubInput, type DocKind } from './companyRules'
-export { COMPANIES, CYCLES, DOC_KINDS, DOC_CATEGORIES, MAX_FILE, SUB_GROUPS, daysLeft, isAccountOnly, isBought, money, fileSize, docPath, subGroup, subProblem, subTotal, docsFilter, docsOfTab, PLAN_CATEGORY, driveWanted } from './companyRules'
+export { COMPANIES, CYCLES, DOC_KINDS, DOC_CATEGORIES, MAX_FILE, SUB_GROUPS, daysLeft, isAccountOnly, isBought, money, fileSize, docPath, subGroup, subProblem, subTotal, docsFilter, docsGrouped, docsOfTab, PLAN_CATEGORY, driveWanted } from './companyRules'
 export type { CompanyName, DocKind, SubGroup, CompanySub, CompanySubInput, CompanyDoc, CompanyDocInput } from './companyRules'
 
 export interface CompanyApi extends CompanySubsApi {
