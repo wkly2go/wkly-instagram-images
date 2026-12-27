@@ -7,6 +7,10 @@
 .docv-img img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .docv-over .scrim { z-index: 420; }
 .doc-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 12px; margin: 10px 0; }
+.doc-cards.fill { grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }
+.doc-group { margin-top: 14px; }
+.doc-group-h { margin: 0; padding: 6px 10px; border-top: 1px solid var(--band-line); border-bottom: 1px solid var(--band-line); background: var(--band); color: var(--tx-title); font-size: var(--fs-sub); font-weight: 700; }
+.doc-group-h span { margin-left: 4px; color: var(--tx-sub); font-weight: 400; }
 .doc-card { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--fx-stroke); border-radius: 8px; background: var(--v8-card); overflow: hidden; }
 .doc-card-cover { display: block; flex: none; overflow: hidden; width: 100%; aspect-ratio: 16 / 9; padding: 0; border: 0; border-bottom: 1px solid var(--v8-line); border-radius: 0; background: var(--v8-bg); cursor: pointer; }
 .pdf-cover { display: block; width: 100%; height: 100%; }
