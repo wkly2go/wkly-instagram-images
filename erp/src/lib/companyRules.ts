@@ -1,4 +1,5 @@
 // 회사 자료실 순수 규칙 (시험 tests/company.test.ts) — 화면 · 저장 쪽은 companyApi.ts
+import { isImage, isPdf, isWeb } from './docShare.ts'
 import { safeSubUrl } from './subLinks.ts'
 
 export const COMPANIES = ['공통', '아트리어', '더위클리'] as const
@@ -81,6 +82,19 @@ export function docsFilter(docs: readonly CompanyDoc[], f: { kind: DocKind | '�
   const q = f.q.trim().toLowerCase()
   return docs.filter(d => (f.kind === '전체' || d.kind === f.kind) && (f.company === '전체' || d.company === f.company)
     && (!q || `${d.title} ${d.category} ${d.file_name} ${d.note}`.toLowerCase().includes(q)))
+}
+
+/** 자료 묶음 (2026-12-27 대표 '효과있는 것과 분류를 다시해'): 움직이는 효과 버전과 PDF 를 섞지 않음.
+ *  묶음 안은 분류 순서 그대로, 같은 분류는 새로 올린 날부터 · 같은 날은 이름순 (효과 버전과 PDF 가 같은 차례로 보임) */
+export const DOC_GROUPS = ['움직이는 효과 버전', 'PDF', '사진', '문서 파일'] as const
+export type DocGroup = typeof DOC_GROUPS[number]
+export const docGroup = (d: Pick<CompanyDoc, 'file_name' | 'mime'>): DocGroup =>
+  isWeb(d.file_name) ? '움직이는 효과 버전' : isPdf(d.file_name, d.mime) ? 'PDF' : isImage(d.file_name, d.mime) ? '사진' : '문서 파일'
+export function docsGrouped(docs: readonly CompanyDoc[], dayOf: (at: string) => string = at => at.slice(0, 10)): { group: DocGroup; docs: CompanyDoc[] }[] {
+  const order = [...new Set(docs.map(d => `${d.kind}/${d.category}`))]
+  const sorted = [...docs].sort((a, b) => order.indexOf(`${a.kind}/${a.category}`) - order.indexOf(`${b.kind}/${b.category}`)
+    || dayOf(b.created_at).localeCompare(dayOf(a.created_at)) || a.title.localeCompare(b.title, 'ko'))
+  return DOC_GROUPS.map(group => ({ group, docs: sorted.filter(d => docGroup(d) === group) })).filter(x => x.docs.length)
 }
 
 
