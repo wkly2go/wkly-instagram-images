@@ -55,8 +55,8 @@ export function createDemoContentPerfApi(): ContentPerfApi {
     async postPerformance() {
       return [
         // 주소는 검수함 예시(demo-sent)와 같아 배포 기록과 한 줄로 이어짐
-        post('instagram', 'https://www.instagram.com/theweekly_magazine/?demo-sent', '[예시] 한남 팝업 릴스', 30, [4180, 12604], { ad_views: 1112, reach: 9021, likes: 150, comments: 0, saves: 13, shares: 50, watch: 19.18 }),
-        post('youtube', 'https://www.youtube.com/?demo-sent', '[예시] 한남 팝업 쇼츠', 29, [640, 1211], { likes: 7, comments: 3 }),
+        post('instagram', 'https://www.instagram.com/theweekly_magazine/?demo-sent', '[예시] 한남 팝업 릴스', 78, [2100, 4180, 9310, 12604], { ad_views: 1112, reach: 9021, likes: 150, comments: 0, saves: 13, shares: 50, watch: 19.18 }),
+        post('youtube', 'https://www.youtube.com/?demo-sent', '[예시] 한남 팝업 쇼츠', 77, [210, 640, 1020, 1211], { likes: 7, comments: 3 }),
         post('tiktok', 'https://www.tiktok.com/?demo-sent', '[예시] 한남 팝업', 29, [519], { likes: 8, comments: 1, shares: 0, watch: 14.9 }),
         post('instagram', 'https://www.instagram.com/p/DEMO0002/', '[예시] 이번 주말에 들를 만한 연말 마켓을 모았습니다. 운영 시간은 공지를 확인해 주세요', 75, [180, 260, 322, 338], { reach: 300, likes: 2, comments: 0, saves: 0, shares: 0 }),
         post('instagram', 'https://www.instagram.com/p/DEMO0003/', 'TREND NOW [예시] 소원을 적는 스크린: 종이 대신 화면에 뜨는 새해 소원', 5, [48], { likes: 0, saves: 0, shares: 0 }),
@@ -78,7 +78,10 @@ export function createDemoContentPerfApi(): ContentPerfApi {
       const two = (n: number, source: TrafficRow['source'], dim: string, name: string, now: TrafficRow['metrics'], before: TrafficRow['metrics']): TrafficRow[] => [{ day: addDays(today, -n), source, dim, name, metrics: now }, { day: addDays(today, -n - 1), source, dim, name, metrics: before }]
       const visit = (dim: string, name: string, now: number, before: number) => two(1, 'home', dim, name, { visitors: now, views: now * 2 }, { visitors: before, views: before * 2 })
       const search = (source: 'gsc' | 'bing', dim: string, name: string, clicks: number, impressions: number, position: number) => two(3, source, dim, name, { clicks, impressions, position }, { clicks: Math.max(0, clicks - 3), impressions: impressions - 40, position: position + 0.4 })
+      // 일일 보고의 7일 막대에 쓰는 앞쪽 날들
+      const past = (source: TrafficRow['source'], metric: string, from: number, values: number[]) => values.map((v, i): TrafficRow => ({ day: addDays(today, -from - i), source, dim: 'total', name: '전체', metrics: { [metric]: v } }))
       return [
+        ...past('ga4', 'visitors', 3, [902, 846, 790, 815, 760]), ...past('gsc', 'clicks', 5, [55, 63, 49, 52, 47]), ...past('gsc_art', 'clicks', 3, [4, 2, 0, 3, 8, 4, 5]),
         ...two(1, 'ga4', 'total', '전체', { visitors: 933 }, { visitors: 871 }), ...visit('portal', '네이버', 214, 190), ...visit('portal', '구글', 168, 175), ...visit('portal', '다음', 12, 9), ...visit('portal', '빙', 7, 7),
         ...visit('channel', 'SNS', 121, 84), ...visit('channel', 'AI 답변', 18, 15), ...visit('channel', '광고', 9, 14), ...visit('channel', '직접 방문', 340, 322),
         ...search('gsc', 'total', '', 61, 2840, 14.2), ...search('gsc', 'query', '[예시] 성수 팝업', 14, 610, 8.1), ...search('gsc', 'query', '[예시] 12월 팝업 일정', 9, 420, 6.4), ...search('gsc', 'query', '[예시] 팝업 대관', 4, 120, 11.8), ...search('gsc', 'lang', '[예시] 중국어 번체', 18, 278, 5.7), ...search('bing', 'total', '', 5, 210, 9.3),
