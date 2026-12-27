@@ -1,13 +1,15 @@
 // 회사 자료 보기 · 공유 (2026-12-27 대표 '인트라넷에서 볼수 있도록 만들어 보고 필요하면 공유하고 다운받게 하는 시스템')
 //  - 보기: PDF 는 아래로 내려 보고(PdfPages) 사진은 그대로. 공유: 받는 분이 로그인 없이 여는 링크 — 기한이 있고 언제든 끌 수 있다
-import { Suspense, lazy, useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Download, Link2, X } from 'lucide-react'
+import { Download, FileText, Link2, Pencil, Trash2, X } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
 import { copyText } from '../lib/board'
 import { fileSize, type CompanyDoc } from '../lib/companyApi'
-import { DOC_SHARE_DAYS, docShareLive, docSharePath, isPdf, type DocShare } from '../lib/docShare'
+import { DOC_SHARE_DAYS, docShareLive, docSharePath, isImage, isPdf, isWeb, type DocShare } from '../lib/docShare'
+import { webDeckPath } from '../lib/webDeck'
 import { Chip, Modal } from './ui'
+import { WebDeck } from './WebDeck'
 import './DocViewer.css'
 
 const PdfPages = lazy(() => import('./PdfPages'))
@@ -47,30 +49,41 @@ export function DocViewer({ doc, onClose, onShare, onDownload }: { doc: CompanyD
       {bad ? <div className="pdfp-msg"><b>자료를 열지 못했습니다.</b><span>잠시 뒤 다시 열어 주세요.</span></div>
         : !url ? <div className="pdfp-msg" role="status">자료를 불러오고 있습니다.</div>
         : isPdf(doc.file_name, doc.mime) ? <Suspense fallback={<div className="pdfp-msg" role="status">자료를 불러오고 있습니다.</div>}><PdfPages url={url} size={doc.file_size} onDownload={onDownload} /></Suspense>
+        : isWeb(doc.file_name) ? <WebDeck url={url} title={doc.title} />
         : <div className="docv-img"><img src={url} alt={doc.title} /></div>}
     </div>, document.body)
 }
 
-/** 포트폴리오 카드: 첫 장 그림 · 보기 · 공유 · 내려받기. 화면에 들어올 때만 첫 장을 받는다 */
-export function DocCard({ doc, onView, onShare, onDownload }: { doc: CompanyDoc; onView: () => void; onShare?: () => void; onDownload: () => void }) {
+/** 자료 카드(모든 자료가 이 모양): 첫 장 그림 · 이름 · 보기 · 공유 · 내려받기. 화면에 들어올 때만 첫 장을 받는다. 그림이 없는 형식은 형식 이름 */
+export function DocCard({ doc, down, by, openLabel, children, onView, onShare, onDownload, onEdit, onRemove }: { doc: CompanyDoc; /** 내려받는 파일이 다르면(효과 버전의 PDF) 그것 */ down?: CompanyDoc; by: string; openLabel?: string; children?: ReactNode; onView: () => void; onShare?: () => void; onDownload: () => void; onEdit?: () => void; onRemove?: () => void }) {
   const box = useRef<HTMLButtonElement>(null)
   const [seen, setSeen] = useState(false)
+  const web = isWeb(doc.file_name), pdf = isPdf(doc.file_name, doc.mime), ext = doc.file_name.split('.').pop()?.toUpperCase()
+  const pic = web || pdf || isImage(doc.file_name, doc.mime)
   useEffect(() => {
     const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { setSeen(true); io.disconnect() } })
     if (box.current) io.observe(box.current)
     return () => io.disconnect()
   }, [])
-  const { url } = useDocUrl(doc, seen)
+  const { url } = useDocUrl(doc, seen && pic)
   return (
     <article className="doc-card">
-      <button type="button" className="doc-card-cover" ref={box} aria-label={`${doc.title} 보기`} onClick={onView}>
-        {url && <Suspense fallback={null}><PdfCover url={url} size={doc.file_size} /></Suspense>}
+      <button type="button" className="doc-card-cover" ref={box} title={doc.file_name} aria-label={`${doc.title} ${openLabel ?? '내려받기'}`} onClick={onView}>
+        {!pic ? <span className="doc-card-ext"><FileText size={26} />{ext}</span>
+          : url && (pdf ? <Suspense fallback={null}><PdfCover url={url} size={doc.file_size} /></Suspense> : <img src={web ? webDeckPath(url, 'cover.jpg') : url} alt="" />)}
       </button>
       <div className="doc-card-body">
         <b>{doc.title}</b>
-        <span>PDF · {fileSize(doc.file_size)}</span>
+        <span>{doc.category || doc.kind} · {web ? '효과 버전' : ext} · {fileSize(doc.file_size)}{down && ` · 내려받기 PDF ${fileSize(down.file_size)}`}</span>
+        <span>{by}</span>
+        {doc.note && <p>{doc.note}</p>}
+        <div className="doc-card-foot">
+          <span className="doc-card-tags">{children}</span>
+          {onEdit && <button type="button" className="icon-btn" title="이름 · 분류 고치기" aria-label={`${doc.title} 고치기`} onClick={onEdit}><Pencil size={14} /></button>}
+          {onRemove && <button type="button" className="icon-btn" title="지우기" aria-label={`${doc.title} 지우기`} onClick={onRemove}><Trash2 size={14} /></button>}
+        </div>
         <div className="doc-card-acts">
-          <button type="button" className="btn btn-blue btn-sm" onClick={onView}>보기</button>
+          {openLabel && <button type="button" className="btn btn-blue btn-sm" onClick={onView}>{openLabel}</button>}
           {onShare && <button type="button" className="btn btn-sm" onClick={onShare}><Link2 size={14} /> 공유</button>}
           <button type="button" className="btn btn-sm" onClick={onDownload}><Download size={14} /> 내려받기</button>
         </div>
@@ -79,7 +92,7 @@ export function DocCard({ doc, onView, onShare, onDownload }: { doc: CompanyDoc;
   )
 }
 
-export function DocShareModal({ doc, over, onClose }: { doc: CompanyDoc; over: boolean; onClose: () => void }) {
+export function DocShareModal({ doc, pdf, over, onClose }: { doc: CompanyDoc; /** 내려받기가 짝 PDF 인가 */ pdf?: boolean; over: boolean; onClose: () => void }) {
   const { api, me, toast, profileName } = useApp()
   const [tick, setTick] = useState(0)
   const list = useAsync<DocShare[]>(() => api.listDocShares(doc.id), [api, doc.id, tick], [])
@@ -105,7 +118,7 @@ export function DocShareModal({ doc, over, onClose }: { doc: CompanyDoc; over: b
     <div className="docv-over"><Modal title="공유 링크" over={over} onClose={onClose}
       actions={<button type="button" className="btn btn-blue" disabled={busy} onClick={() => void make()}>{busy ? '만드는 중' : '링크 만들기'}</button>}>
       <div className="doc-share">
-        <p><b>{doc.title}</b><br />링크를 받은 분은 로그인 없이 이 자료를 보고 내려받을 수 있습니다.</p>
+        <p><b>{doc.title}</b><br />{isWeb(doc.file_name) ? `링크를 받은 분은 로그인 없이 움직이는 효과 버전을 보고, ${pdf ? 'PDF 로' : '그 파일을'} 내려받을 수 있습니다.` : '링크를 받은 분은 로그인 없이 이 자료를 보고 내려받을 수 있습니다.'}</p>
         <div className="doc-share-days"><span>열어 둘 기간</span>{DOC_SHARE_DAYS.map(d => <Chip key={d} active={days === d} onClick={() => setDays(d)}>{d}일</Chip>)}</div>
         {made && <div className="doc-share-new"><input className="input" readOnly aria-label="공유 주소" value={made.link} onFocus={e => e.target.select()} /><button type="button" className="btn" onClick={() => void copy(made.link)}>링크 복사</button>
           <small>주소는 지금만 보입니다. 잃어버리면 새로 만들어 주세요.</small></div>}

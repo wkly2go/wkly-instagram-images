@@ -1,5 +1,6 @@
-// 우리 게시물 댓글에 자동 답글 (2026-12-25 · DB 20261225150000_comment_reply · 규칙 rules.ts)
-//  - tick    : 10분마다 예약(x-sync-key). 댓글을 읽고 나눈다. '자동 답글'이 켜져 있을 때만 규칙을 지난 답글을 단다(한국 시간 8~22시)
+// 댓글 전담 에이전트: 우리 게시물의 손님 댓글에 모두 답한다 (2026-12-25 · DB 20261225150000_comment_reply · 규칙 rules.ts)
+//  - tick    : 10분마다 예약(x-sync-key). 댓글을 읽고 나눈다. '자동 답글'이 켜져 있을 때만 답글을 단다(한국 시간 8~22시). 사람이 이어서 챙길 것은 care 에 남긴다
+//  - rehearse: 예시 댓글의 답글만 돌려준다(x-sync-key). 달지 않는다
 //  - check   : 검수자가 '지금 확인'. 꺼져 있으면 답글을 준비만 하고 달지 않는다
 //  - send    : 검수자가 고친 답글 하나를 단다
 //  - hide    : 검수자가 댓글 하나를 가리거나 다시 보이게 한다(지우지 않음)
@@ -7,7 +8,8 @@
 //  우리 게시물에 달린 댓글에만 답한다. 다른 계정의 게시물에 댓글을 다는 길을 넣지 말 것. 댓글 글 · 열쇠는 기록에 남기지 않는다
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
-import { DAY_MAX, FRESH_MS, JUDGE_MAX, judgeRequest, MAX_TOKENS, MODEL, needsPerson, openHour, readInstagram, readYoutube, SEND_MAX, skipReason, SYSTEM, verdicts, type Platform, type Read, type Verdict, type YtThread } from './rules.ts'
+import { page } from '../auto-writer/page.ts'
+import { DAY_MAX, found, FRESH_MS, JUDGE_MAX, judgeRequest, LOOK, lookAgain, LOOK_DAY, LOOK_MAX, LOOK_TOOL, LOOK_WEB, lookRequest, lookVerdict, MAX_TOKENS, MODEL, openHour, planFacts, popupFacts, postKey, readInstagram, readYoutube, SEND_MAX, settle, skipReason, SYSTEM, THREAD_MAX, verdicts, type Judged, type Platform, type PopupRow, type Read, type Verdict, type YtThread } from './rules.ts'
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
@@ -72,7 +74,8 @@ async function instagram(): Promise<Read> {
   const token = await secret('INSTAGRAM_ACCESS_TOKEN')
   if (!token) throw new Told('인스타그램을 아직 연결하지 않았습니다.')
   const b = await get<{ data?: Parameters<typeof readInstagram>[0] }>('instagram', `${GRAPH}/me/media?limit=30&fields=id,permalink,caption,comments_count,comments.limit(50){id,text,timestamp,username,user,from,replies.limit(20){id,text,timestamp,username,user,from}}`, token)
-  const got = readInstagram(b.data ?? [], OUR_NAME, Date.now())
+  const { data: sent } = await sb.from('comment_replies').select('reply_id').eq('platform', 'instagram').not('reply_id', 'is', null).order('sent_at', { ascending: false }).limit(1000)
+  const got = readInstagram(b.data ?? [], OUR_NAME, Date.now(), new Set((sent ?? []).map(x => x.reply_id as string)))
   if (got.blind) throw new Told('인스타그램이 댓글 수만 주고 글은 주지 않습니다. 메타 앱이 게시됐는지 확인해야 합니다.')
   return got
 }
@@ -106,7 +109,7 @@ async function collect() {
 }
 
 // ── 판단
-interface Row { id: string; platform: Platform; thread_id: string; post_text: string; body: string; reply: string; followup: boolean; commented_at: string }
+interface Row { id: string; platform: Platform; thread_id: string; post_url: string; post_text: string; facts?: string; body: string; reply: string; followup: boolean; talk: string; fix?: string; commented_at: string }
 async function closed(): Promise<string> {
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return 'AI 열쇠가 서버에 없습니다.'
   const [credit, month] = await Promise.all([sb.from('app_settings').select('value').eq('key', 'anthropic_free_credit').maybeSingle(), sb.rpc('ai_month_state')])
@@ -114,25 +117,112 @@ async function closed(): Promise<string> {
   if (c && !c.paid_allowed && !(c.grants ?? []).some(g => Number(g.left_usd ?? 0) > 0 && Date.parse(g.expires_at ?? '') > Date.now())) return '남은 AI 크레딧이 없습니다.'
   return (month.data as { ok?: boolean } | null)?.ok === false ? '이번 달 AI 한도에 닿았습니다.' : ''
 }
-async function judge(): Promise<string | null> {
-  const { data, error } = await sb.from('comment_replies').select('id,platform,thread_id,post_text,body,reply,followup,commented_at').eq('status', '새 댓글').order('commented_at').limit(JUDGE_MAX)
+/** 그 게시물에 대해 우리가 이미 가진 사실. 못 읽으면 빈 글(그때는 게시물 글만 보고 정한다) */
+async function material(post: Pick<Row, 'post_url' | 'post_text'>): Promise<string> {
+  const key = postKey(post.post_url), out: string[] = []
+  if (key) {
+    const like = `%${key.replace(/_/g, '\\_')}%`
+    const [reels, posts, past] = await Promise.all([
+      sb.from('reel_posts').select('review_id').like('url', like).limit(3), sb.from('content_posts').select('review_id').like('url', like).limit(3),
+      // 사람이 단 답글과 기사에서 확인한 답글만. 나머지 자동 답글을 근거로 다시 쓰면 틀린 것이 굳는다
+      sb.from('comment_replies').select('body,reply').eq('post_url', post.post_url).eq('status', '답함').or('sent_by.not.is.null,reason.like."확인한 곳%"').neq('reply', '').order('sent_at', { ascending: false }).limit(8)])
+    const ids = [...new Set([...(reels.data ?? []), ...(posts.data ?? [])].map(x => x.review_id).filter(Boolean))] as string[]
+    if (ids.length) {
+      const [reviews, same] = await Promise.all([sb.from('content_reviews').select('caption,reel_job_id').in('id', ids).is('removed_at', null), sb.from('reel_posts').select('body').in('review_id', ids).neq('body', '').limit(6)])
+      const jobs = (reviews.data ?? []).map(x => x.reel_job_id).filter(Boolean)
+      const plans = jobs.length ? (await sb.from('video_edit_jobs').select('plan').in('id', jobs).is('removed_at', null)).data ?? [] : []
+      out.push(...plans.map(x => planFacts(x.plan)), ...(reviews.data ?? []).map(x => x.caption ?? ''), ...(same.data ?? []).map(x => x.body))
+    }
+    if (past.data?.length) out.push(`앞서 확인하고 단 답글:\n${past.data.map(x => `${x.body.replace(/\s+/g, ' ').slice(0, 100)} → ${x.reply}`).join('\n')}`)
+  }
+  const { data } = await sb.from('popups').select('starts,ends,doc').is('removed_at', null).order('created_at', { ascending: false }).limit(200)
+  out.push(popupFacts((data ?? []) as PopupRow[], post.post_text))
+  return [...new Set(out.map(x => x.trim()).filter(Boolean))].join('\n\n').slice(0, 3500)
+}
+/** 오늘(한국 날짜) */
+const today = () => new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10)
+const client = () => new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY'), maxRetries: 1 })
+const record = (u: Anthropic.Usage) => sb.rpc('ai_usage_record', { p_source: 'comment-reply', p_agent: null, p_model: MODEL, p_input: u.input_tokens, p_output: u.output_tokens, p_cache_read: u.cache_read_input_tokens ?? 0, p_cache_write: u.cache_creation_input_tokens ?? 0, p_web: u.server_tool_use?.web_search_requests ?? 0 })
+/** 한 게시물의 물음들을 공개된 기사에서 찾고, 근거로 든 쪽을 직접 열어 확인한다 */
+async function look(asks: Pick<Row, 'post_text' | 'facts' | 'body'>[]): Promise<Verdict[]> {
+  const messages: Anthropic.MessageParam[] = [{ role: 'user', content: lookRequest(asks[0], asks.map(r => r.body), today()) }]
+  const pages: Record<string, string> = {}
+  let list = found(null, asks.length), again = false
+  for (let i = 0; i < 4; i++) {
+    const res = await client().messages.stream({
+      model: MODEL, max_tokens: 8000, system: LOOK, messages, tool_choice: { type: 'auto' },
+      tools: [{ type: 'web_search_20260209', name: 'web_search', max_uses: LOOK_WEB, user_location: { type: 'approximate', country: 'KR', timezone: 'Asia/Seoul' } }, LOOK_TOOL] as never,
+    }).finalMessage()
+    await record(res.usage)
+    messages.push({ role: 'assistant', content: res.content })
+    const out = res.content.find(b => b.type === 'tool_use' && b.name === LOOK_TOOL.name)
+    if (out?.type === 'tool_use') {
+      list = found(out.input, asks.length)
+      await Promise.all([...new Set(list.flatMap(f => f?.proofs.map(p => p.url) ?? []))].filter(u => !(u in pages)).slice(0, 12).map(async u => { pages[u] = await page(u).catch(() => '') }))
+      const miss = lookAgain(list, pages)
+      if (!miss || again) break
+      again = true
+      messages.push({ role: 'user', content: [{ type: 'tool_result', tool_use_id: out.id, content: `근거를 확인하지 못했다.\n${miss}\n다른 사이트에서 찾거나 본문에 이어서 적힌 부분을 그대로 옮겨, 모든 물음의 답을 ${LOOK_TOOL.name} 도구로 다시 낸다.` }] })
+    } else if (res.stop_reason === 'end_turn') messages.push({ role: 'user', content: `${LOOK_TOOL.name} 도구로 낸다.` })
+    else if (res.stop_reason !== 'pause_turn') break
+  }
+  return list.map((f, i) => lookVerdict(f, pages, `${asks[i].post_text}\n${asks[i].facts ?? ''}`))
+}
+/** 오늘 기사를 찾은 횟수. 도는 상태(comment_reply_info)에 함께 적는다 */
+interface Looks { day: string; n: number }
+async function looked(): Promise<Looks> {
+  const { data, error } = await sb.from('app_settings').select('value').eq('key', 'comment_reply_info').maybeSingle()
+  // 몇 번 찾았는지 모르면 오늘은 더 찾지 않는다
+  if (error) return { day: today(), n: LOOK_DAY }
+  const last = data?.value?.looks
+  return { day: today(), n: last?.day === today() ? Number(last.n) || 0 : 0 }
+}
+type Asked = Parameters<typeof judgeRequest>[0][number]
+/** AI 가 정한 답. 쓸 수 없는 답글은 까닭을 알려 하나씩 한 번 더 쓰게 한다. 하나가 막혀도 나머지는 답하고, 그래도 안 되면 정해 둔 글 */
+async function decide(list: Asked[], recent: string[]): Promise<Judged[]> {
+  const think = async (some: Asked[]): Promise<Judged[]> => {
+    const res = await client().messages.create({ model: MODEL, max_tokens: MAX_TOKENS, system: SYSTEM, messages: [{ role: 'user', content: judgeRequest(some, recent, today()) }] })
+    await record(res.usage)
+    return verdicts(res.content.map(b => (b.type === 'text' ? b.text : '')).join(''), some)
+  }
+  const first = await think(list)
+  return await Promise.all(first.map(async (v, i) => {
+    if (!v.redo) return v
+    const again = (await think([{ ...list[i], fix: v.redo }]).catch(() => []))[0]
+    return again && again.status !== '사람 확인' ? again : v
+  }))
+}
+async function judge(looks: Looks): Promise<string | null> {
+  const { data, error } = await sb.from('comment_replies').select('id,platform,thread_id,post_url,post_text,body,reply,followup,talk,commented_at').eq('status', '새 댓글').order('commented_at').limit(JUDGE_MAX)
   if (error) throw new Told('댓글 목록을 읽지 못했습니다.')
   const rows = (data ?? []) as Row[], out: (Verdict & { id: string })[] = [], ask: Row[] = []
+  const threads = [...new Set(rows.filter(r => r.followup).map(r => r.thread_id))]
+  const past = threads.length ? (await sb.from('comment_replies').select('thread_id').in('thread_id', threads).eq('status', '답함').is('sent_by', null).neq('reply', '')).data ?? [] : []
   for (const r of rows) {
-    const skip = skipReason(r.body), person = needsPerson(r)
-    if (skip) out.push({ id: r.id, status: '넘어감', reply: '', reason: skip })
-    else if (person) out.push({ id: r.id, status: '사람 확인', reply: '', reason: person })
+    const skip = skipReason(r.body) ?? (r.followup && past.filter(x => x.thread_id === r.thread_id).length >= THREAD_MAX ? '이미 여러 번 주고받은 대화입니다.' : null)
+    if (skip) out.push({ id: r.id, status: '넘어감', reply: '', reason: skip, care: '' })
     else ask.push(r)
   }
   let stop: string | null = null
   if (ask.length) {
     stop = await closed() || null
     if (!stop) try {
-      const { data: past } = await sb.from('comment_replies').select('reply').eq('status', '답함').neq('reply', '').order('sent_at', { ascending: false }).limit(15)
-      const res = await new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') }).messages.create({ model: MODEL, max_tokens: MAX_TOKENS, system: SYSTEM, messages: [{ role: 'user', content: judgeRequest(ask, (past ?? []).map(p => p.reply)) }] })
-      await sb.rpc('ai_usage_record', { p_source: 'comment-reply', p_agent: null, p_model: MODEL, p_input: res.usage.input_tokens, p_output: res.usage.output_tokens, p_cache_read: res.usage.cache_read_input_tokens ?? 0, p_cache_write: res.usage.cache_creation_input_tokens ?? 0, p_web: 0 })
-      const text = res.content.map(b => (b.type === 'text' ? b.text : '')).join('')
-      verdicts(text, ask).forEach((v, i) => out.push({ id: ask[i].id, ...v }))
+      const { data: recent } = await sb.from('comment_replies').select('reply').eq('status', '답함').neq('reply', '').order('sent_at', { ascending: false }).limit(15)
+      const facts = new Map<string, string>()
+      for (const r of ask) { if (!facts.has(r.post_url)) facts.set(r.post_url, await material(r).catch(() => '')); r.facts = facts.get(r.post_url) }
+      const first = await decide(ask, (recent ?? []).map(p => p.reply)), hunt = new Map<string, { row: Row; v: Verdict }[]>()
+      first.forEach(({ look: far, redo: _, ...v }, i) => {
+        if (far) hunt.set(ask[i].post_url, [...(hunt.get(ask[i].post_url) ?? []), { row: ask[i], v }])
+        else out.push({ id: ask[i].id, ...v })
+      })
+      // 한 번에 다 못 찾은 게시물은 '새 댓글'로 남아 다음 차례에. 하루 몫을 다 쓰면 준비해 둔 글로 답한다
+      const left = LOOK_DAY - looks.n
+      await Promise.all([...hunt.values()].slice(0, left > 0 ? Math.min(LOOK_MAX, left) : undefined).map(async group => {
+        if (left <= 0) { out.push(...group.map(g => ({ id: g.row.id, ...settle(g.v, null) }))); return }
+        looks.n++
+        const got = await look(group.map(g => g.row)).catch(e => { console.error('comment-reply', 'look', e instanceof Error ? e.name : 'error'); return null })
+        group.forEach((g, i) => out.push({ id: g.row.id, ...settle(g.v, got?.[i] ?? null) }))
+      }))
     } catch { stop = 'AI를 부르지 못했습니다. 다음 확인 때 다시 합니다.' }
   }
   if (out.length) await rpc('comment_reply_judged', { p_list: out })
@@ -197,20 +287,29 @@ async function sendReady(): Promise<number> {
 }
 async function run() {
   const on = await rpc<boolean>('comment_reply_on')
-  const info = await collect(), stop = await judge(), sent = on ? await sendReady() : 0
-  await rpc('comment_reply_info', { p_info: { ran_at: new Date().toISOString(), ...info, ai: stop } })
+  const looks = await looked(), info = await collect(), stop = await judge(looks), sent = on ? await sendReady() : 0
+  await rpc('comment_reply_info', { p_info: { ran_at: new Date().toISOString(), ...info, ai: stop, looks } })
   return { on, sent }
 }
 
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (req.method !== 'POST') return json({ error: 'POST 요청만 받습니다.' }, 405)
-  const b = await req.json().catch(() => ({})) as { action?: string; id?: string; text?: string; code?: string; hide?: boolean }
+  const b = await req.json().catch(() => ({})) as { action?: string; id?: string; text?: string; code?: string; hide?: boolean; list?: Asked[] }
   try {
     if (b.action === 'tick') {
       const want = await secret('GDRIVE_SYNC_KEY')
       if (!want || req.headers.get('x-sync-key') !== want) return json({ error: '열쇠가 맞지 않습니다.' }, 403)
       return json(await run())
+    }
+    // 예시 댓글에 뭐라고 답할지만 본다. 아무 데도 달지 않고 적지도 않는다 (규칙을 고친 뒤 확인용)
+    if (b.action === 'rehearse') {
+      const want = await secret('GDRIVE_SYNC_KEY')
+      if (!want || req.headers.get('x-sync-key') !== want) return json({ error: '열쇠가 맞지 않습니다.' }, 403)
+      const list = (b.list ?? []).slice(0, 20), first = await decide(list, []), far = first.flatMap((v, i) => (v.look ? [i] : []))
+      // 같은 게시물의 물음만 넣었을 때 기사까지 찾아본다
+      const got = far.length && new Set(list.map(x => x.post_text)).size === 1 ? await look(far.map(i => list[i])) : []
+      return json({ list: first.map((v, i) => (v.look ? settle(v, got[far.indexOf(i)] ?? null) : v)) })
     }
     const authorization = req.headers.get('Authorization') ?? ''
     const caller = createClient(URL_, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: authorization } }, auth: { persistSession: false, autoRefreshToken: false } })

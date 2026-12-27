@@ -4,7 +4,8 @@ import { Suspense, lazy, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Download } from 'lucide-react'
 import { ErrorBoundary } from '../components/ErrorBoundary'
-import { DOC_SHARE_TOKEN_RE, isImage, isPdf, openSharedDoc, type SharedDoc } from '../lib/docShare'
+import { DOC_SHARE_TOKEN_RE, isImage, isPdf, isWeb, openSharedDoc, type SharedDoc } from '../lib/docShare'
+import { WebDeck } from '../components/WebDeck'
 import '../components/DocViewer.css'
 import './DocSharePage.css'
 
@@ -44,11 +45,12 @@ function DocSharePage({ token }: { token: string | null }) {
     </div></div>
   )
   // 열어 둔 지 1시간이 지나 주소가 만료됐을 수 있어 누를 때 새 주소를 받는다
-  const download = async () => { const r = token ? await openSharedDoc(token) : null; if (r?.ok) { const a = document.createElement('a'); a.href = r.doc.download_url; a.download = r.doc.file_name; a.click() } else setState(r?.reason ?? 'gone') }
+  const download = async () => { const r = token ? await openSharedDoc(token) : null; if (r?.ok) { const a = document.createElement('a'); a.href = r.doc.download_url; a.download = r.doc.download_name ?? r.doc.file_name; a.click() } else setState(r?.reason ?? 'gone') }
   return (
     <div className="docv dsp">
       <header className="docv-bar"><b>{doc.title}</b><button type="button" className="btn btn-blue btn-sm" onClick={() => void download()}><Download size={14} /> 내려받기</button></header>
       {isPdf(doc.file_name, doc.mime) ? <Suspense fallback={<div className="pdfp-msg" role="status">자료를 불러오고 있습니다.</div>}><PdfPages url={doc.url} size={doc.file_size} onDownload={() => void download()} /></Suspense>
+        : isWeb(doc.file_name) ? <WebDeck url={doc.url} title={doc.title} />
         : isImage(doc.file_name, doc.mime) ? <div className="docv-img"><img src={doc.url} alt={doc.title} /></div>
         : <div className="dsp-msg"><div><h1>{doc.file_name}</h1><p>화면에서 바로 볼 수 없는 형식입니다. 위의 '내려받기'로 받아 열어 주세요.</p></div></div>}
     </div>

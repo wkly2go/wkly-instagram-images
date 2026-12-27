@@ -13,7 +13,7 @@
 .aw .aw-auto { padding: 8px 12px; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); color: var(--tx-body); }
 .aw :is(.aw-group, .aw-more, .aw-todo) h3, .aw-permits h3 { display: flex; align-items: baseline; gap: 8px; padding: 6px 10px; background: var(--nm-flat); font-size: var(--fs-sub); font-weight: 700; color: var(--tx-title); }
 .aw h3 span, .aw-permits h3 span { font-size: var(--fs-body); font-weight: 400; color: var(--tx-sub); white-space: nowrap; }
-.aw-group > ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 262px), 1fr)); gap: 10px; }
+.aw-group > ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 262px), 1fr)); grid-auto-rows: 1fr; gap: 10px; }
 .aw-group li { display: flex; min-width: 0; }
 /* 시리즈 묶음: 넓으면 네 칸, 좁으면 두 칸, 휴대폰은 한 칸. 편수만큼 카드를 넓혀 빈칸을 남기지 않음 */
 .aw-sets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 10px; }
@@ -23,7 +23,7 @@
 .aw .aw-set h4 { display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 0 0 5px; border-bottom: 1px solid var(--fx-stroke-strong); font-size: var(--fs-body); font-weight: 700; color: var(--tx-title); white-space: nowrap; }
 .aw-set h4 span { min-width: 0; font-weight: 400; color: var(--tx-sub); }
 .aw-set h4 span:last-child { margin-left: auto; }
-.aw-set > ul { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.aw-set > ul { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: 1fr; gap: 10px; }
 .aw-set.n2 > ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .aw-set.n3 > ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .aw-set.n4 > ul { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -61,10 +61,12 @@
 .aw-fill:focus-within { outline: 2px solid var(--ink-strong); outline-offset: 1px; }
 .aw-fill input { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 0; }
 .aw-more { display: flex; flex-direction: column; gap: 10px; }
-.aw-more ul { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+/* 칸 크기는 폭이 바뀌어도 모두 똑같이 (2026-12-27 대표 '반응형으로 크기는 항상 동일하게 만들어'): 가장 높은 칸에 맞춤 */
+.aw-more ul { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 10px; }
+.aw-more li { display: flex; min-width: 0; }
 /* 여덟 칸이라 넷, 둘로만 나눔 (마지막 줄에 빈칸이 남지 않게) */
 @container rv (max-width: 560px) { .aw-more ul { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.aw-more a { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); color: var(--tx-body); text-decoration: none; }
+.aw-more a { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); color: var(--tx-body); text-decoration: none; }
 .aw-look { display: flex; flex-direction: column; gap: 12px; min-width: 0; font-size: var(--fs-body); }
 .aw-pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(46%, 190px), 1fr)); gap: 8px; }
 .aw-pages canvas { width: 100%; height: auto; display: block; border: 1px solid var(--fx-stroke); }

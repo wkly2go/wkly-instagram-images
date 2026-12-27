@@ -3,7 +3,7 @@
 //  - 화면 가까이 있는 장만 그리고 멀어지면 지운다(150장짜리도 메모리를 넘지 않게)
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, ChevronUp } from 'lucide-react'
-import type { PDFDocumentLoadingTask, PDFDocumentProxy } from 'pdfjs-dist'
+import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist'
 import './PdfPages.css'
 
 const CHUNK = 262_144
@@ -42,13 +42,28 @@ export function usePdf(url: string | null, size: number) {
   return { pdf, failed }
 }
 
-/** 한 장. near 일 때만 그린다 */
-export function PdfPage({ pdf, n, width, near = true, onRatio }: { pdf: PDFDocumentProxy; n: number; width: number; near?: boolean; onRatio?: (n: number, r: number) => void }) {
+/** PDF 안의 링크를 누를 수 있게 (2026-12-27 '움직이는 버전 보기' 버튼) — https 주소만, 늘 새 탭으로 */
+async function pageLinks(p: PDFPageProxy): Promise<HTMLAnchorElement[]> {
+  const vp = p.getViewport({ scale: 1 }), out: HTMLAnchorElement[] = []
+  for (const a of await p.getAnnotations({ intent: 'display' }) as { subtype?: string; url?: string; rect?: number[]; contentsObj?: { str?: string } }[]) {
+    if (a.subtype !== 'Link' || !a.rect || !/^https:\/\//.test(a.url ?? '')) continue
+    const [x1, y1, x2, y2] = vp.convertToViewportRectangle(a.rect), el = document.createElement('a')
+    el.href = a.url!; el.target = '_blank'; el.rel = 'noopener noreferrer'; el.className = 'pdfp-link'
+    el.setAttribute('aria-label', a.contentsObj?.str || '링크 열기'); el.title = a.contentsObj?.str || '링크 열기'
+    Object.assign(el.style, { left: `${Math.min(x1, x2) / vp.width * 100}%`, top: `${Math.min(y1, y2) / vp.height * 100}%`, width: `${Math.abs(x2 - x1) / vp.width * 100}%`, height: `${Math.abs(y2 - y1) / vp.height * 100}%` })
+    out.push(el)
+  }
+  return out
+}
+
+/** 한 장. near 일 때만 그린다. links 면 PDF 안의 링크도 누를 수 있게 (카드 표지처럼 단추 안에 넣을 때는 끔) */
+export function PdfPage({ pdf, n, width, near = true, links = false, onRatio }: { pdf: PDFDocumentProxy; n: number; width: number; near?: boolean; links?: boolean; onRatio?: (n: number, r: number) => void }) {
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!near || width < 20) return
     let stop = false, job: { cancel(): void } | null = null
     const canvas = document.createElement('canvas')
+    canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', `${n}장`)
     void pdf.getPage(n).then(async p => {
       if (stop) return
       const one = p.getViewport({ scale: 1 })
@@ -58,12 +73,13 @@ export function PdfPage({ pdf, n, width, near = true, onRatio }: { pdf: PDFDocum
       const r = p.render({ canvasContext: canvas.getContext('2d')!, viewport: vp })
       job = r
       await r.promise
-      if (!stop) box.current?.replaceChildren(canvas)
+      const over = links ? await pageLinks(p).catch(() => []) : []
+      if (!stop) box.current?.replaceChildren(canvas, ...over)
     }).catch(() => undefined)
     return () => { stop = true; job?.cancel() }
-  }, [pdf, n, width, near, onRatio])
+  }, [pdf, n, width, near, links, onRatio])
   useEffect(() => { if (!near) box.current?.replaceChildren() }, [near])
-  return <div className="pdfp-canvas" ref={box} role="img" aria-label={`${n}장`} />
+  return <div className="pdfp-canvas" ref={box} />
 }
 
 export default function PdfPages({ url, size, onDownload }: { url: string; size: number; onDownload?: () => void }) {
@@ -116,7 +132,7 @@ export default function PdfPages({ url, size, onDownload }: { url: string; size:
         ) : !pdf ? <div className="pdfp-msg" role="status">자료를 불러오고 있습니다.</div>
           : Array.from({ length: total }, (_, i) => i + 1).map(n => (
             <div key={n} data-n={n} className="pdfp-page" style={{ width: widthOf(n), height: Math.round(widthOf(n) * ratioOf(n)) }}>
-              <PdfPage pdf={pdf} n={n} width={widthOf(n)} near={n >= at - 2 && n <= at + shown + 1} onRatio={setR} />
+              <PdfPage pdf={pdf} n={n} width={widthOf(n)} near={n >= at - 2 && n <= at + shown + 1} links onRatio={setR} />
             </div>
           ))}
       </div>

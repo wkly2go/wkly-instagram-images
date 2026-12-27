@@ -14,7 +14,7 @@ import type { AutoDesk, AutoPopup, AutoSlot } from '../../lib/studio/autoWeekApi
 import { addWeeks, allSlots, captionOf, missing, pageCount, slotsOf, weekLabel, weekOf } from '../../lib/studio/model'
 import { addPicture, loadPictures, pageFile, PHOTO_ACCEPT, photoProblem, type Pictures } from '../../lib/studio/pictures'
 import { GROUPS, inSeries, isReelLine, lineName, outlets, SERIES, WEEK, type Group } from '../../lib/studio/weekPlan'
-import { emptyPhotos, filmNotes, weekTodo } from '../../lib/studio/weekTodo'
+import { emptyPhotos, filmNotes, openWeek, waiting, weekTodo } from '../../lib/studio/weekTodo'
 import { Badge, Button, Empty, Modal, ViewTabs, type Tone } from '../ui'
 import { PageCanvas } from './PageCanvas'
 import './AutoWeek.css'
@@ -35,7 +35,9 @@ export function AutoWeek({ reviews }: { reviews: Review[] }) {
   const { api, version, bump } = useApp()
   const { query, navigate } = useRouter()
   const { run, busy } = useAction()
-  const first = weekOf(new Date(Date.now() + 2 * 86400_000)), asked = query.get('of') ?? ''
+  const here = weekOf(), next = weekOf(new Date(Date.now() + 2 * 86400_000)), today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10), asked = query.get('of') ?? ''
+  const left = useAsync(async () => (here === next ? [] : api.autoSlots(here, day(here, 6)).catch(() => [])), [api, version, here, next], null as AutoSlot[] | null)
+  const first = openWeek(here, next, left.data, today)
   const week = /^\d{4}-\d{2}-\d{2}$/.test(asked) ? weekOf(new Date(`${asked}T03:00:00Z`)) : first
   const to = day(week, 6)
   const desk = useAsync(() => api.autoDesk(), [api, version], null as AutoDesk | null)
@@ -44,7 +46,7 @@ export function AutoWeek({ reviews }: { reviews: Review[] }) {
   const [pick, setPick] = useState<Group | 'all'>('all')
   const [open, setOpen] = useState<string | null>(null)
   const [permits, setPermits] = useState(false)
-  const ready = data.filter(s => s.status === '확인 대기'), working = data.some(s => s.status === '만드는 중' || s.status === '올리는 중')
+  const ready = waiting(data, today), working = data.some(s => s.status === '만드는 중' || s.status === '올리는 중')
   useEffect(() => {
     if (!working) return
     const t = window.setInterval(reload, 20_000)
@@ -54,7 +56,7 @@ export function AutoWeek({ reviews }: { reviews: Review[] }) {
   const now = data.find(s => s.id === open) ?? null, d = desk.data
   const flip = (make: boolean, publish: boolean, said: string) => void run(async () => { await api.switchAuto(make, publish); desk.reload() }, said)
   const count = (st: AutoSlot['status'][]) => data.filter(s => st.includes(s.status)).length
-  const todo = weekTodo(data, new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10)), at = now ? ready.findIndex(s => s.id === now.id) : -1
+  const todo = weekTodo(data, today), at = now ? ready.findIndex(s => s.id === now.id) : -1
   const after = (s: AutoSlot) => ready.find(x => x.id !== s.id && x.day + x.hm >= s.day + s.hm) ?? ready.find(x => x.id !== s.id)
   return (
     <section className="aw" aria-label="한 주 콘텐츠">

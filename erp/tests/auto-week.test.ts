@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import type { AutoSlot } from '../src/lib/studio/autoWeekApi.ts'
-import { filmNotes, weekTodo } from '../src/lib/studio/weekTodo.ts'
+import { filmNotes, openWeek, waiting, weekTodo } from '../src/lib/studio/weekTodo.ts'
 import assert from 'node:assert/strict'
 import { GROUPS, inSeries, isReelLine, lineName, SERIES, WEEK, weekSpots } from '../src/lib/studio/weekPlan.ts'
 import { clearSpots, crowdRow, fit, folderName, HOWTO, howtoIssues, tidyHowto, makeRoute, makeHowto, makeInterview, makeTour, makeVenue, pickFolder, pickItems, pinAt, popupName, spaceFacts, spread, trim, weekName, type HowtoWords, type Item, type Popup, type Talk, aboutSpace, joinSpaces, mailPhotos, reelJob, toldAlready, usedFolders } from '../src/lib/studio/autoMake.ts'
@@ -58,25 +58,27 @@ test('지도 핀: 이름난 건물은 정한 자리, 같은 건물은 겹치지 
   assert.equal(pinAt('성수', pop(1, { lat: null, lng: null })), null)
 })
 test('ROUTE: 성수와 홍대 한 편씩, 찍은 폴더를 걷는 순서로 잇고 세 번째는 다녀온 사람이 적은 맛집', () => {
-  assert.deepEqual(weekSpots('2027-01-11').filter(s => s.line === 'route').map(s => [s.day, s.hm, s.form]), [['2027-01-16', '15:00', '성수'], ['2027-01-17', '12:00', '홍대']])
+  assert.deepEqual(weekSpots('2027-01-11').filter(s => s.line === 'route').map(s => [s.day, s.hm, s.form]), [['2027-01-16', '15:00', '성수'], ['2027-01-16', '18:00', '홍대']])
   const dir = (d: string, name: string, files = 12) => ({ path: `#WKLY/팝업 아이템/1월/${d}/${name}/영상`, files, newest: '2027-01-08T09:00:00+00:00' })
   // 동쪽부터 차례로 놓인 곳. 폴더는 뒤섞어 준다. 예시5 는 동네를 안 적었지만 홈페이지 일정에 같은 이름이 있고, 예시9 는 어디인지 모름
   const pops = [1, 2, 3, 5].map(n => pop(n, { end: '2027-01-18', lat: 37.5431, lng: 127.0535 + (n - 3) * .0008 }))
   const folders = [dir('20270108_성수', '예시3'), dir('20270108_성수', '맛집 예시국수', 4), dir('20270108', '예시5 팝업'), dir('20270108_성수', '예시1'), dir('20270108', '예시9'), dir('20270108_홍대', '예시8'), dir('20270108_성수', '예시2')]
-  const meal = { name: '예시국수', dish: '비빔국수', taste: '매콤하고 면이 쫄깃했어요', ad: true }, m = makeRoute('성수', '2027-01-16', folders, pops, meal, [])
+  const meal = { name: '예시국수', dish: '비빔국수', taste: '매콤하고 면이 쫄깃했어요', ad: true }, m = makeRoute('성수', '2027-01-09', folders, pops, meal, [])
   assert.deepEqual(m.wait, [])
   const names = m.job!.look.folders.map(folderName)
   assert.ok([['예시1', '예시2', '맛집 예시국수', '예시3', '예시5 팝업'], ['예시5 팝업', '예시3', '맛집 예시국수', '예시2', '예시1']].some(x => x.join() === names.join()), names.join())
   assert.deepEqual([m.job!.look.series, m.job!.look.ad, folderName(m.job!.source_folder)], ['route', true, '맛집 예시국수'])
   assert.match(m.job!.instructions, /3번 맛집 예시국수 \| 먹은 음식 비빔국수/); assert.match(m.job!.instructions, /1월 18일까지 \(1\.18\)/)
   // 맛집을 적기 전, 금액이 든 글, 동네를 모르는 폴더만 있을 때는 만들지 않음
-  assert.match(makeRoute('성수', '2027-01-16', folders, pops, null, []).wait.join(), /맛집의 이름/)
-  assert.match(makeRoute('성수', '2027-01-16', folders, pops, { ...meal, dish: '국수 9,000원' }, []).wait.join(), /금액/)
-  const none = makeRoute('홍대', '2027-01-17', folders, pops, meal, [])
+  assert.match(makeRoute('성수', '2027-01-09', folders, pops, null, []).wait.join(), /맛집의 이름/)
+  assert.match(makeRoute('성수', '2027-01-09', folders, pops, { ...meal, dish: '국수 9,000원' }, []).wait.join(), /금액/)
+  const none = makeRoute('홍대', '2027-01-09', folders, pops, meal, [])
   assert.equal(none.job, null); assert.match(none.wait.join(), /1곳 \(3곳부터.*맛집 촬영 폴더/)
+  // 토요일에 올리는 것은 하루 전 금요일에 찍은 것으로만 (대표 '금요일 촬영본을 제작해서 토요일에 두편 배포해')
+  assert.match(makeRoute('성수', '2027-01-16', folders, pops, meal, []).wait.join(), /금요일에 성수에서 찍은 팝업 0곳/)
   // 끝난 팝업은 뺌. 맛집 폴더는 다른 릴스에 쓰지 않음
-  assert.equal(makeRoute('성수', '2027-01-16', folders, pops.map(p => ({ ...p, end: '2027-01-12' })), meal, []).job, null)
-  assert.equal(pickFolder('spot', '2027-01-16', [dir('20270108_성수', '맛집 예시국수')], []), null)
+  assert.equal(makeRoute('성수', '2027-01-09', folders, pops.map(p => ({ ...p, end: '2027-01-08' })), meal, []).job, null)
+  assert.equal(pickFolder('spot', '2027-01-09', [dir('20270108_성수', '맛집 예시국수')], []), null)
 })
 test('VENUE: 홈페이지 글에서 사실만 옮김', () => {
   const summary = 'VENUE예시 공간▪ 위치: 서울 성동구 예시길 1, 1층 &middot; 예시역 도보▪ 대관층 /총층&middot; 대관 층 : 1F &middot; 마당▪ 공간 평수&middot; 라운지 : 약 38.4평(126㎡)&middot; 마당 : 약 20평▪ 공간 특이 사항: 천장고 3.2m &middot; 자연채광 &middot; 주차 2대[ext][fp1]'
@@ -176,6 +178,14 @@ test('릴스: 열려 있는 팝업을 먼저 고르고, 끝나는 날은 확인�
   assert.match(reelJob('tips', '2027-01-20', f, pops[0]).instructions, /날짜와 지금 열려/)
   const jobs = [{ source_folder: 'a', look: { series: 'curation' } }, { source_folder: 'b', look: null }, { source_folder: 'c', look: { series: 'tips' } }]
   assert.deepEqual([usedFolders('curation', jobs), usedFolders('tips', jobs)], [['a', 'b'], ['c']])
+})
+test('처음 여는 주: 주말에도 오늘부터 올릴 확인 대기가 남았으면 이번 주, 없으면 다음 주', () => {
+  const s = (day: string, status: AutoSlot['status'] = '확인 대기') => ({ day, status }) as AutoSlot, here = '2026-12-21', next = '2026-12-28', today = '2026-12-27'
+  assert.equal(openWeek(here, next, [s(today)], today), here)
+  assert.equal(openWeek(here, next, null, today), here)
+  assert.equal(openWeek(here, next, [s('2026-12-26'), s(today, '승인'), s(today, '자료 기다림')], today), next)
+  assert.equal(openWeek(next, next, [], '2026-12-28'), next)
+  assert.deepEqual(waiting([s('2026-12-26'), s(today)], today).map(x => x.day), [today])
 })
 test('사람이 할 일: 허락 · 사진 · 맛집만 모으고, 저절로 채워지는 것과 지난 날은 뺌', () => {
   const slot = (x: Partial<AutoSlot>): AutoSlot => ({ id: 'a', day: DAY, hm: '12:00', line: 'trend', form: '', status: '자료 기다림', title: '', wait: [], services: [], studio_id: null, job_id: null, review_id: null, studio: null, job: null, meal: null, ...x })
