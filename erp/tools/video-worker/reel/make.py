@@ -36,7 +36,6 @@ MELT = 10              # 끝 화면으로 넘어가는 프레임
 BEAT = 15              # 사람이 정한 컷의 가장 짧은 길이
 SNAP = 540, 960        # 누를 자리를 고를 화면의 크기
 COVER = 3              # 커버를 맨 앞에 보이는 프레임 (틱톡은 영상 속 한 장면만 커버로 쓸 수 있다)
-INTRO, INTRO_MOVE = two.INTRO, two.INTRO_MOVE
 LIMIT = 59 * FPS       # 질문으로 여는 릴스의 가장 긴 길이 (2026-12-24 대표 '59초로 만들어')
 
 
@@ -164,22 +163,19 @@ def cues(blocks, total, mute=()):
 
 def picture(plan, blocks, total):
     faces, fresh = FaceBlur() if any(s['people'] for b in blocks for s in b['shots']) else None, plan.get('form') == 'two'
-    fixed, bare = series.of(plan) if fresh else None, None
     frame, corner = None, None if fresh else blocks[0]['intro'].to
     for b, following in zip(blocks, [*blocks[1:], None]):
         for i, shot in enumerate(b['shots']):
             clean = frames_of(plan['clips'][shot['clip']], dict(shot, bright=fresh), faces)
             here = b['point'] and b['point']['shot'] == i
             for frame, k, spot in pointer.follow(clean, b['point']) if here else ((c, k, None) for k, c in enumerate(clean)):
-                if fixed and not following:
-                    bare = frame.copy() if shot['at'] + k == b['end'] - 1 else None
                 if fresh:
                     two.dress(frame, shot['at'] + k, b, following, plan)
                 else:
                     pointer.draw(frame, k, spot, shot['frames'])
                     dress(frame, shot['at'] + k, b, corner)
                 yield frame
-    last = series.ending(bare, fixed) if fixed and total > blocks[-1]['end'] else look.end_card()
+    last = look.end_card()
     for k in range(total - blocks[-1]['end']):
         card, a = last, min(1, (k + 1) / MELT)
         yield card if a == 1 else (frame * (1 - a) + card * a).astype(np.uint8)
@@ -261,18 +257,11 @@ def shorten(plan, voices, blocks, total, durations):
     return plan, voices, blocks, total, sorted(gone)
 
 
-def lifted(f):
-    """시리즈 인트로에서 커버가 위로 올라간 만큼(0~H). src/lib/studio/reelSeries.ts introLift 와 같은 값"""
-    k = max(0, f - INTRO + INTRO_MOVE) / INTRO_MOVE
-    return H if k >= 1 else round(H * k * k)
-
-
-def covered(frames, file, start=None):
-    """맨 앞 세 프레임은 커버 그림(썸네일). 시리즈 릴스는 여는 장면이 끝난 프레임(start)부터 커버를 인트로로 보이고 위로 밀어 올리며 본문을 연다"""
+def covered(frames, file):
+    """맨 앞 세 프레임은 커버 그림(썸네일)"""
     card = cv2.cvtColor(cv2.resize(cv2.imread(str(file)), (W, H), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2RGB)
     for k, frame in enumerate(frames):
-        up = 0 if k < COVER else lifted(k - start) if start is not None and k >= start else H
-        yield frame if up >= H else np.concatenate([card[up:], frame[H - up:]])
+        yield card if k < COVER else frame
 
 
 def make(plan, out, preview=None, voice=None):
@@ -293,7 +282,7 @@ def make(plan, out, preview=None, voice=None):
                '-vf', 'scale=out_color_matrix=bt709:out_range=tv', '-c:a', 'aac', '-b:a', '256k', '-t', f'{total / FPS:.3f}', '-movflags', '+faststart', str(out)]
         with sp.Popen(cmd, stdin=sp.PIPE) as proc:
             frames = picture(plan, blocks, total)
-            for frame in covered(frames, plan['cover_frame'], blocks[0]['stop'] if series.of(plan) else None) if plan.get('cover_frame') else frames:
+            for frame in covered(frames, plan['cover_frame']) if plan.get('cover_frame') else frames:
                 proc.stdin.write(frame.tobytes())
             proc.stdin.close()
             if proc.wait():
