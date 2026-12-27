@@ -1,0 +1,24 @@
+/* 섭외 (2026-12-27) — 틀은 BacklinkDesk.css 를 같이 씀. 여기에는 답 표와 메일만 */
+.ou-need { padding: 10px 12px; border: 1px solid var(--fx-stroke-strong); border-radius: 3px; color: var(--tx-title); }
+.ou-asks { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.ou-asks :is(th, td) { padding: 8px 10px; border-top: 1px solid var(--fx-stroke); text-align: left; vertical-align: middle; }
+.ou-asks thead th { background: var(--nm-flat); border-top: 0; color: var(--tx-sub); font-weight: 600; white-space: nowrap; }
+.ou-asks tbody th { color: var(--tx-title); font-weight: 600; white-space: nowrap; }
+.ou-asks :is(th, td):nth-child(1) { width: 112px; }
+.ou-asks :is(th, td):nth-child(2) { width: 128px; }
+.ou-asks .select { width: 100%; }
+.ou .bl-read h3 { padding-bottom: 8px; }
+.ou-mail { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 12px; margin: 0; }
+.ou-mail dt { color: var(--tx-sub); white-space: nowrap; }
+.ou-mail dd { margin: 0; color: var(--tx-title); }
+.ou-body { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--fx-stroke); white-space: pre-line; line-height: 1.75; }
+@container rv (max-width: 560px) {
+  .ou-asks :is(th, td) { padding: 8px 6px; }
+  .ou-asks :is(th, td):nth-child(1) { width: 84px; }
+  .ou-asks :is(th, td):nth-child(2) { width: 104px; }
+}
+/* 여러 통 확인 창 */
+.ou-send { display: grid; gap: 12px; margin: 12px 0 0; padding: 0; list-style: none; }
+.ou-send > li { padding: 12px 14px; border: 1px solid var(--fx-stroke); border-radius: 3px; }
+.ou-send label { display: flex; align-items: center; gap: 8px; min-height: 28px; margin-bottom: 8px; color: var(--tx-title); cursor: pointer; }
+.ou-send .ou-mail dt { width: 56px; }
