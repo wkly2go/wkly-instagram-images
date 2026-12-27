@@ -47,7 +47,8 @@ export async function make(job, ctx) {
       items.push({ ...it, files })
     }
     let at = 0
-    const names = items.map(i => i.ko), made = await Promise.all(job.decks.map(async (d, n) => {
+    // 하나가 실패해도 나머지가 끝난 뒤에 치운다 (쓰는 중인 폴더를 지우면 진짜 까닭이 가려진다)
+    const names = items.map(i => i.ko), tried = await Promise.allSettled(job.decks.map(async (d, n) => {
       const root = path.join(tmp, `d${n}`), zip = path.join(tmp, `${n}.zip`), web = path.join(tmp, `${n}.web.zip`), pdf = path.join(tmp, `${n}.pdf`), sheets = path.join(tmp, `s${n}`)
       await download(d.url, zip, 60 * 1024 * 1024)
       const st = await py('open', zip, root)
@@ -58,9 +59,10 @@ export async function make(job, ctx) {
       try {
         const bad = []
         if (names.length) for (const [w, h] of VIEWS) bad.push(...await check(browser, s.url, names, w, h))
+        if (bad.length) throw new Error(`글이 칸을 넘칩니다. 글을 줄여 주세요: ${bad[0]}`)
         await fs.mkdir(sheets)
         const p = await print(browser, s.url, sheets, { kind: got.kind, link: d.link, names })
-        if (bad.length || p.bad.length) throw new Error(`글이 칸을 넘칩니다. 글을 줄여 주세요: ${[...bad, ...p.bad][0]}`)
+        if (p.bad.length) throw new Error(`글이 칸을 넘칩니다. 글을 줄여 주세요: ${p.bad[0]}`)
         await cover(browser, s.url, path.join(root, 'cover.jpg'))
         const z = await py('pack', root, web)
         await py('pdf', sheets, pdf, d.title)
@@ -68,6 +70,9 @@ export async function make(job, ctx) {
         return { d, web, pdf, pages: p.pages, count: got.count, shrunk: z.shrunk }
       } finally { s.close() }
     }))
+    const broken = tried.find(t => t.status === 'rejected')
+    if (broken) throw broken.reason
+    const made = tried.map(t => t.value)
     await step('자료실과 드라이브에 올리는 중')
     const list = await Promise.all(made.flatMap(m => [[m.d.web, m.web, m.pages], [m.d.pdf, m.pdf, m.pages]]).map(async ([id, file, pages]) => ({ id, file, pages, size: (await fs.stat(file)).size })))
     const { files } = await ctx.call('sign', { files: list.map(({ id, size }) => ({ id, size })) }), out = []
@@ -79,7 +84,7 @@ export async function make(job, ctx) {
       out.push({ id: f.id, pages, drive })
     }
     return { files: out, count: made[0]?.count ?? 0, shrunk: Math.max(0, ...made.map(m => m.shrunk)) }
-  } finally { await browser.close(); await fs.rm(tmp, { recursive: true, force: true }) }
+  } finally { await browser.close(); await fs.rm(tmp, { recursive: true, force: true, maxRetries: 5 }) }
 }
 
 /** 만들 것이 있으면 하나 만든다. 처리기가 1분마다 부른다 */
