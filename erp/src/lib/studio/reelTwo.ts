@@ -6,6 +6,8 @@ import { dressSeries, SERIES_END, shifted } from './reelSeries.ts'
 import art from '../../../tools/video-worker/reel/icons.json' with { type: 'json' }
 
 export const ICONS = art as unknown as Record<string, { name: string; art: unknown[][] }>
+/** 시리즈 릴스: 질문 뒤에 커버가 나오는 1.2초와 그 끝에서 위로 올라가는 동안. tools/video-worker/reel/two.py 와 같은 값 */
+export const INTRO = 36, INTRO_MOVE = 8
 const LEAD = 4, REST = 3, LOGO = 40, TAIL = 10, END = 30, MID = 800, TITLE_Y = 400
 const NOTE = '*이해를 돕기 위한 그래픽입니다'
 export const MARK2 = { x: 465, y: 176, w: 150 }, NAME = { x: 540, y: 1022 }, SUB2 = { x: 540, y: 1192 }
@@ -53,7 +55,7 @@ function cardTime(card: ReelCard | undefined, times: [string, number][], at: num
 }
 export function timelineTwo(plan: ReelPlan): Timing {
   const last = plan.blocks.length - 1, look = plan.look ?? {}, blocks: BlockTime[] = [], sounds: [number, string][] = [], extra: [number, string][] = []
-  const logo = plan.series ? 0 : LOGO // 시리즈 릴스에는 로고 화면이 없다
+  const logo = plan.series ? INTRO - INTRO_MOVE : LOGO // 시리즈 릴스는 로고 화면 대신 커버가 인트로로 덮는다(올라가는 동안은 다음 장면 위)
   let at = 0, turn = 0
   plan.blocks.forEach((b, i) => {
     const { seconds, words } = wordTimes(b, 6.5), lead = i ? 0 : LEAD, said = round(seconds * FPS), put = { ...look, ...b.put }
@@ -73,6 +75,7 @@ export function timelineTwo(plan: ReelPlan): Timing {
     const note = b.label && !plan.series && !card && !put.note?.off ? { at: at + 3, end: stop } : null
     for (const c of cuts) if (c.shot.sound) extra.push([c.at, c.shot.sound])
     if (ask != null) sounds.push([stop + 2, 'chime'])
+    else if (end > stop) sounds.push([stop, 'chime']) // 시리즈: 커버가 나올 때
     if (!b.quiet) {
       if (ask != null && ask < stop) sounds.push([ask, 'title'])
       if (card && !plan.series && ['number', 'turn', 'when', 'steps'].includes(card.card.kind)) sounds.push([Math.max(0, at - 3), 'label'])
@@ -125,6 +128,16 @@ function headline(x: Ctx, text: string, mark: string, room = 844) {
     left += size + gap; spot += w.length + 1
   }
   return rows
+}
+/** 운영 시간 글에서 쉬는 요일(월=0). '월 휴관' 이나, 하루만 빠진 '화~일 11:00~19:00' 이면 월요일. '월~목 …' 은 평일 시간만 적은 것일 수 있어 쉬는 날로 보지 않는다. tools/video-worker/reel/two.py shut 과 같은 규칙 */
+export function shut(hours = ''): Set<number> {
+  const names = '월화수목금토일', rest = new Set([...hours.matchAll(/(?<![가-힣])([월화수목금토일])(?:요일)?\s*휴[관무점]/g)].map(m => names.indexOf(m[1]))), open = new Set<number>()
+  for (const [, a, b] of hours.replace(/(?<![가-힣])[월화수목금토일](?:요일)?\s*휴[관무점]/g, '').matchAll(/(?<![가-힣])([월화수목금토일])(?:요일)?(?:\s*[~–-]\s*([월화수목금토일])(?:요일)?)?(?![가-힣])/g)) {
+    const x = names.indexOf(a), y = names.indexOf(b ?? a)
+    for (let n = 0; n <= (y - x + 7) % 7; n++) open.add((x + n) % 7)
+  }
+  if (open.size === 6) for (let d = 0; d < 7; d++) if (!open.has(d)) rest.add(d)
+  return rest
 }
 export function weeks(open: string | undefined, until: string): { from: Date; to: Date; rows: Date[] } {
   const day = (s: string) => new Date(`${s}T00:00:00Z`), monday = (d: Date) => new Date(d.getTime() - (d.getUTCDay() + 6) % 7 * 864e5)
@@ -200,11 +213,11 @@ function drawCard(x: Ctx, c: ReelCard, t: number, first: number, second: number)
       x.strokeStyle = color; x.lineWidth = w; x.lineCap = 'round'; x.lineJoin = 'round'; x.beginPath(); x.moveTo(470, MID); x.lineTo(end, MID); x.moveTo(end - tip, MID - tip); x.lineTo(end, MID); x.lineTo(end - tip, MID + tip); x.stroke()
     }
   } else if (c.kind === 'when' && /^\d{4}-\d\d-\d\d$/.test(c.until)) {
-    const w = weeks(c.open, c.until), high = 130 + 84 * w.rows.length, y0 = MID - (high + 70) / 2, drop = (1 - ease(t / 0.3)) * 700
+    const w = weeks(c.open, c.until), high = 130 + 84 * w.rows.length, y0 = MID - (high + 70) / 2, drop = (1 - ease(t / 0.3)) * 700, off = shut(c.hours)
     x.fillStyle = '#faf8f0'; x.fillRect(90, y0 - drop, 900, high)
     at(x, 540, y0 + 56, back((t - 0.12) / 0.3), 0, 1, () => { x.font = han(60); x.fillStyle = BLACK; middle(x, `${w.to.getUTCMonth() + 1}월 ${w.to.getUTCDate()}일까지`, 0, 0) })
     w.rows.forEach((monday, r) => { for (let d = 0; d < 7; d++) {
-      const day = new Date(monday.getTime() + d * 864e5), cx = 186 + d * 118, cy = y0 + 138 + r * 84, on = day >= w.from && day <= w.to, lit = day.getTime() === w.to.getTime() && first > 0
+      const day = new Date(monday.getTime() + d * 864e5), cx = 186 + d * 118, cy = y0 + 138 + r * 84, on = day >= w.from && day <= w.to && !off.has(d), lit = day.getTime() === w.to.getTime() && first > 0
       at(x, cx, cy, back((t - 0.22 - (r * 7 + d) * 0.02) / 0.25) * (1 + (lit ? 0.24 * ease(first / 0.2) : 0)), 0, 1, () => plate(x, String(day.getUTCDate()), han(46), on ? BLACK : '#aaaaaa', on ? YELLOW : '#e8e6de', 20, 10, 10))
       if (lit) { x.strokeStyle = '#eb2828'; x.lineWidth = 7; x.beginPath(); x.ellipse(cx, cy, 58, 50, -0.14, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ease((first - 0.1) / 0.35)); x.stroke() }
     } })

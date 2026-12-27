@@ -148,7 +148,7 @@ function Editor({ job, start, onReload }: { job: VideoEditJob; start: ReelPlan; 
     if (!x || !drawn.current) return
     x.setTransform(2 / 3, 0, 0, 2 / 3, 0, 0)
     if (v.cover) { drawCover(x, now.current.plan, v.shots); setItems([]); return }
-    const list = drawReel(x, now.current.plan, v.timing, f, source), up = now.current.plan.series ? introLift(f) : 1920
+    const list = drawReel(x, now.current.plan, v.timing, f, source), up = now.current.plan.series ? introLift(f, v.timing.blocks[0].stop ?? 0) : 1920
     if (up < 1920) { x.save(); x.beginPath(); x.rect(0, 0, 1080, 1920 - up); x.clip(); x.translate(0, -up); drawCover(x, now.current.plan, v.shots); x.restore() }
     if (head.current) head.current.style.left = `${f / v.timing.total * 100}%`
     if (spot.current) { const t = v.timing.blocks[v.n], k = t ? (f - t.start) / (t.end - t.start) : -1; spot.current.style.left = `${k * 100}%`; spot.current.hidden = k < 0 || k > 1 }
@@ -160,7 +160,7 @@ function Editor({ job, start, onReload }: { job: VideoEditJob; start: ReelPlan; 
     const p = new ReelPlayer(now.current.plan, timeline(now.current.plan), paint, () => setPlaying(false)), gone = new AbortController()
     player.current = p
     let made: FrameStrip | null = null, url = ''
-    loadReelArt().then(() => { if (gone.signal.aborted) return; drawn.current = true; const first = timeline(now.current.plan).blocks[0], at = first.intro ? first.intro.end + 12 : first.start + 2; p.seek(at); setCut(cutAt(first, at).index) }).catch(() => toast('글꼴과 로고를 불러오지 못했습니다. 새로 고쳐 주세요.'))
+    loadReelArt().then(() => { if (gone.signal.aborted) return; drawn.current = true; const first = timeline(now.current.plan).blocks[0], at = first.intro ? first.intro.end + 12 : first.start + 4; p.seek(at); setCut(cutAt(first, at).index) }).catch(() => toast('글꼴과 로고를 불러오지 못했습니다. 새로 고쳐 주세요.'))
     const get = async (path: string) => { const r = await fetch(path, { signal: gone.signal }); if (!r.ok) throw new Error(String(r.status)); return r }
     const { proxy, voice_track: track } = now.current.plan
     if (proxy?.path) void (async () => {
