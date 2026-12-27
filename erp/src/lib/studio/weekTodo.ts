@@ -1,5 +1,6 @@
 // 한 주 콘텐츠에서 사람이 할 일만 골라 냄 (2026-12-27 대표 '제작소의 사용을 간소화하고 … 손쉽게 클릭만으로'). 저절로 채워지는 것은 넣지 않음
 import type { AutoSlot } from './autoWeekApi.ts'
+import type { Review } from '../contentReview.ts'
 import { allSlots } from './model.ts'
 import { lineName } from './weekPlan.ts'
 
@@ -33,6 +34,13 @@ export function weekTodo(slots: AutoSlot[], today: string): Todo[] {
     else if (n) out.push({ key: s.id, what: 'photo', name, text: `사진 ${n}장 넣기`, slot: s })
   }
   return out
+}
+
+/** 승인한 뒤에 글이나 사진을 고쳤는가. 올라가는 그림은 승인할 때 만든 사본이라, 고쳤으면 다시 만들어야 한다 */
+export function editedAfterOk(savedAt: string | undefined, r: Pick<Review, 'status' | 'notes'> | undefined): boolean {
+  if (!savedAt || r?.status !== '승인') return false
+  const ok = Math.max(...r.notes.filter(n => n.kind === '승인').map(n => Date.parse(n.created_at)))
+  return Number.isFinite(ok) && Date.parse(savedAt) > ok
 }
 
 /** 만드는 프로그램이 완성본에 남긴 말(날짜 · 방문객 얼굴 · 물건을 다시 확인하지 못함)을 한 문장씩. 확인하고 배포를 누르기 전에 보여 준다 */

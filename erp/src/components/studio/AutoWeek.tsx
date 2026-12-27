@@ -16,7 +16,7 @@ import { addWeeks, allSlots, captionOf, missing, pageCount, slotsOf, weekLabel, 
 import { canFilm, FILM_ACCEPT, FILM_PAGE, filmFile, filmPage, putFilm } from '../../lib/studio/film'
 import { addPicture, loadPictures, pageFile, PHOTO_ACCEPT, photoProblem, type Pictures } from '../../lib/studio/pictures'
 import { GROUPS, inSeries, isReelLine, lineName, outlets, SERIES, type Group } from '../../lib/studio/weekPlan'
-import { dayBoard, emptyPhotos, filmNotes, openWeek, steps, waiting, weekTodo } from '../../lib/studio/weekTodo'
+import { dayBoard, editedAfterOk, emptyPhotos, filmNotes, openWeek, steps, waiting, weekTodo } from '../../lib/studio/weekTodo'
 import { Badge, Button, Empty, Modal, ViewTabs, type Tone } from '../ui'
 import { PageCanvas } from './PageCanvas'
 import './AutoWeek.css'
@@ -176,11 +176,13 @@ function Look({ s, reviews, may, live, place, onSkip, onClose, onFill, onDone }:
   const send = async () => {
     try {
       setStep('준비하는 중')
+      const redo = editedAfterOk(st?.updated_at, had)
       let id = had?.id ?? '', v = had?.version ?? 1, ok = had?.status === '승인'
       if (reel) { if (!id) id = await api.reelToReview(job!) }
-      else if (st && had?.status !== '승인') {
+      else if (st && (redo || had?.status !== '승인')) {
         const p = await loadPictures(api, st.doc, pages.flatMap(n => slotsOf(st.series, st.doc, n))), files: File[] = []
         for (const n of pages) { setStep(`그림 만드는 중 ${n + 1} / ${pages.length}`); files.push(await filmFile(api, st.doc, n) ?? await pageFile(st.series, st.doc, p, n, `${n + 1}.jpg`)) }
+        if (redo) await api.decideReview(had!.id, had!.version, false, '승인한 뒤에 고친 내용으로 다시 만듭니다.')
         id = had?.id ?? crypto.randomUUID(); v = (had?.version ?? 0) + 1; ok = false
         await api.submitReview({ id, version: v, title: s.title, kind: '피드', caption, files }, (a, b) => setStep(`올리는 중 ${a + 1} / ${b}`))
         await api.linkStudio(s.studio_id!, id)

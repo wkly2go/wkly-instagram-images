@@ -62,7 +62,7 @@ export function createAutoWeekDemo(studio: () => StudioApi, today = new Date()):
     async autoDesk() { return { ...on, admin: true, reviewer: true } },
     async autoSlots(from, to) {
       const list = (await all()).filter(s => s.day >= from && s.day <= to)
-      for (const s of list) if (s.studio && s.studio_id) s.studio.doc = (await studio().studioItem(s.studio_id))?.doc ?? s.studio.doc   // 고친 글과 영상이 바로 보이게
+      for (const s of list) if (s.studio && s.studio_id) { const x = await studio().studioItem(s.studio_id); if (x) Object.assign(s.studio, { doc: x.doc, updated_at: x.updated_at }) }   // 고친 글과 영상이 바로 보이게
       return structuredClone(list)
     },
     async autoPopups(from, to) { return list.filter(p => p.start <= to && p.end >= from).map((p): AutoPopup => ({ slug: p.slug, title: p.title, region: p.region, start_on: p.start, end_on: p.end, ok: permit.get(p.slug) ?? null })) },

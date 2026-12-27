@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import type { AutoSlot } from '../src/lib/studio/autoWeekApi.ts'
-import { dayBoard, filmNotes, openWeek, steps, waiting, weekTodo } from '../src/lib/studio/weekTodo.ts'
+import { dayBoard, editedAfterOk, filmNotes, openWeek, steps, waiting, weekTodo } from '../src/lib/studio/weekTodo.ts'
 import assert from 'node:assert/strict'
 import { GROUPS, inSeries, isReelLine, lineName, SERIES, WEEK, weekSpots } from '../src/lib/studio/weekPlan.ts'
 import { clearSpots, crowdRow, fit, folderName, HOWTO, howtoIssues, tidyHowto, makeRoute, makeHowto, makeInterview, makeTour, makeVenue, pickFolder, pickItems, pinAt, popupName, spaceFacts, spread, trim, weekName, type HowtoWords, type Item, type Popup, type Talk, aboutSpace, joinSpaces, mailPhotos, reelJob, toldAlready, usedFolders } from '../src/lib/studio/autoMake.ts'
@@ -215,6 +215,15 @@ test('글 자르기: 낱말 사이에서만', () => {
 test('완성본에 남은 확인할 점은 한 문장씩, 없으면 비어 있음', () => {
   assert.deepEqual(filmNotes({ voice_note: '마지막 날을 확인하지 못했습니다. 얼굴을 봐 주세요. 얼굴을 봐 주세요.' }), ['마지막 날을 확인하지 못했습니다.', '얼굴을 봐 주세요.'])
   assert.deepEqual([filmNotes(null), filmNotes({}), filmNotes({ voice_note: ' ' })], [[], [], []])
+})
+
+test('승인한 뒤 고친 편은 그림을 다시 만들고, 고치지 않았으면 승인한 그림을 그대로 씀', () => {
+  const note = (kind: '승인' | '의견', created_at: string) => ({ id: 1, version: 1, user_id: null, kind, body: '', file_id: null, at_sec: null, created_at })
+  const ok = { status: '승인' as const, notes: [note('승인', '2026-12-26T15:05:01.4+00:00'), note('의견', '2026-12-27T01:00:00+00:00')] }
+  assert.equal(editedAfterOk('2026-12-26T14:07:39+00:00', ok), false)
+  assert.equal(editedAfterOk('2026-12-26T23:07:39+09:00', ok), false)
+  assert.equal(editedAfterOk('2026-12-26T16:00:00+00:00', ok), true)
+  assert.deepEqual([editedAfterOk(undefined, ok), editedAfterOk('2026-12-27T00:00:00Z', undefined), editedAfterOk('2026-12-27T00:00:00Z', { ...ok, status: '수정 요청' }), editedAfterOk('2026-12-27T00:00:00Z', { status: '승인', notes: [] })], [false, false, false, false])
 })
 
 test('요일 일곱 칸: 사람이 볼 것을 먼저 적고, 쉬는 편은 세지 않음', () => {
