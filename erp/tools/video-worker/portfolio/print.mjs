@@ -52,7 +52,7 @@ export async function chrome(bin) {
   const send = (method, params = {}, sessionId) => new Promise((ok, no) => {
     if (gone) { no(gone); return }
     const n = ++id
-    const t = setTimeout(() => { waits.delete(n); no(new Error(`크롬이 답하지 않습니다: ${method}`)) }, 60e3)
+    const t = setTimeout(() => { waits.delete(n); no(new Error(`크롬이 답하지 않습니다: ${method}`)) }, 180e3)
     waits.set(n, { ok: v => { clearTimeout(t); ok(v) }, no: e => { clearTimeout(t); no(e) } })
     p.stdio[3].write(JSON.stringify({ id: n, method, params, sessionId }) + '\0')
   })
