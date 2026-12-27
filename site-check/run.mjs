@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import {chromium} from 'playwright-core';
-import {work,origin,classify} from './scope.mjs';
+import {work,origin,classify,revision} from './scope.mjs';
 
 const part=Number(process.env.PART),mode=process.env.MODE;
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -14,7 +14,7 @@ const started=Date.now(),summary=process.env.GITHUB_STEP_SUMMARY;
 const checks=[];
 let browser,contexts={},paused=false;
 
-function measure(){
+function measure(revision){
   const d=document,q=s=>d.querySelector(s),list=s=>[...d.querySelectorAll(s)];
   const visible=el=>el&&el.offsetHeight>1&&el.offsetWidth>1&&el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true});
   const first=el=>el.getBoundingClientRect();
@@ -39,7 +39,10 @@ function measure(){
     loader:['wk-boot','wk-hold'].some(c=>d.documentElement.classList.contains(c)),gated:/비밀번호를 입력|비밀글입니다|권한이 없습니다|페이지를 찾을 수 없|존재하지 않는 게시물|접근이 제한/.test(text.slice(0,450)),
     article:!!q('.board_view .board_txt_area,.board_txt_area,.wk-post,#wk8v,.p13')?.innerText?.trim(),
     translation:!!q('#wkln')?.innerText?.trim(),breakage:broken,tiny,footerTiny,clip,long,overlap,
-    patch:!!q('#wk-dec-mobile-1227-css')&&!!q('#wk-dec-mobile-1227-js'),
+    patch:[['style','css'],['script','js']].every(([tag,kind])=>{
+      const tags=list('#'+revision+'-'+kind);
+      return tags.length===1&&tags[0].localName===tag&&!!tags[0].textContent.trim();
+    }),
     selects:list('.wkcq .wk-cq-pick').length,toggles:list('button.wk-dec-more').length};
 }
 
@@ -113,7 +116,7 @@ async function inspect(row){
     await wait(640);
     const close=p.locator('.wk-rpm-dim.on .wk-rpm-x').first();
     if(await close.isVisible()){await close.click({timeout:3000});await wait(330)}
-    Object.assign(result,await p.evaluate(measure));
+    Object.assign(result,await p.evaluate(measure,revision));
     try{await interactions(p,row,result)}catch{result.failedChecks++}
     if(result.dialog)result.gated=true;
   }catch{result.exception=true}
@@ -148,7 +151,7 @@ try{
     const {errors,review}=classify(row,view);
     if(view.limit)errors.push('rate-limit');
     const record={url:row.url,pc:row.pc,...view,errors,review};checks.push(record);
-    if(!row.pc)state[row.url]={updated:row.updated,passed:!errors.length};
+    if(!row.pc)state[row.url]={updated:row.updated,revision,passed:!errors.length};
     if(checks.length%10===0)persist();
     if(paused)break;
   }

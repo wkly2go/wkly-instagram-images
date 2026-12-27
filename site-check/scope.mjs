@@ -1,3 +1,4 @@
+export const revision='wk-dec-mobile-1227';
 export const origin='https://www.thewklyn.com';
 const required=['/','/inquiry','/space','/schedule','/POPUP-ITEMS','/interview','/trend','/popup-portfolio','/ai-popup-search','/seongsu-popup-rental','/report'];
 export function work(pages,part,mode,state={}){
@@ -27,7 +28,7 @@ export function work(pages,part,mode,state={}){
     return (id&&/^\d+$/.test(id)?Number(id)%6:0)===part;
   });
   // Match by exact URL to avoid declaring a new page tested after index shifts.
-  const complete=r=>mode==='daily'&&r.updated&&state[r.url]?.updated===r.updated&&state[r.url]?.passed;
+  const complete=r=>mode==='daily'&&r.updated&&state[r.url]?.updated===r.updated&&state[r.url]?.passed&&state[r.url]?.revision===revision;
   const pending=batch.filter(r=>!complete(r));
   const skipped=batch.filter(complete).map(r=>({...r,skip:true}));
   const pc=main.filter(r=>['/','/inquiry','/space'].includes(r.url.slice(origin.length))).map(r=>({...r,pc:true}));
@@ -44,6 +45,10 @@ export function classify(row,view) {
   if(view.overflow>2)errors.push('overflow');
   if(row.route==='post'&&!view.article)errors.push('article');
   if(row.route==='translation'&&!view.translation)errors.push('language');
+  if(view.status===200&&!view.exception&&!view.gated){
+    if(!view.patch)errors.push('mobile-release');
+    if(row.pc&&(view.selects||view.toggles))errors.push('desktop-controls');
+  }
   if(view.failedChecks)errors.push('interaction');
   if(view.long)review.push('long');
   if(view.clip)review.push('clipping');
