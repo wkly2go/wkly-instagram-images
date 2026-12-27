@@ -33,6 +33,7 @@ before(async () => {
   create function net.http_post(url text,body jsonb default '{}',params jsonb default '{}',headers jsonb default '{}',timeout_milliseconds int default 1000)returns bigint language sql as $$insert into net.calls(url,body)values(url,body)returning id$$;`)
   await db.exec(await sql('20261224080000_youtube_direct.sql'))
   await db.exec(await sql('20261225030000_feed_publish.sql'))
+  await db.exec('set check_function_bodies=off;' + await sql('20261227140000_feed_clip.sql') + ';set check_function_bodies=on')
   await as(ADMIN, 'select content_review_roles_save($1,$2)', [[MAKER], [LEAD]])
 })
 after(() => db.close())
@@ -151,7 +152,7 @@ test('채팅 승인: 제작실 밖에서 만든 완성본은 드라이브 번호
   const c = (await server('select reel_order_claim($1) c', [o]))[0].c.order
   const { posts, drive, files } = await begin(c.review_id, [{ service: 'youtube', via: 'youtube' }])
   assert.equal(drive, 'drive_file_00001')
-  assert.deepEqual(files, [{ drive, name: '모던하우스.mp4' }])
+  assert.deepEqual(files, [{ drive, name: '모던하우스.mp4', mime: 'video/mp4' }])
   await mark(posts.youtube, '올림', 'v2', 'https://www.youtube.com/shorts/v2')
   assert.equal((await row(c.review_id)).status, '게시함')
 })
@@ -190,6 +191,10 @@ test('피드는 사진을 순서대로, 인스타그램에만, 한 번만 올린
   assert.deepEqual([(await row(id)).status, (await row(id)).posted_url], ['게시함', 'https://www.instagram.com/p/a/'])
   await assert.rejects(begin(await feed([{}, { drive: 'photo-2' }]), ['instagram']), code('23505'))
 })
-test('피드: 영상이 섞였거나, 원본이 드라이브에 없거나, 20장을 넘거나, 다른 종류면 막는다', async () => {
-  for (const id of [await feed([{}, { mime: 'video/mp4' }]), await feed([{}, { drive: null }]), await feed(Array.from({ length: 21 }, () => ({}))), await feed([]), await feed([{}], '스토리')]) await assert.rejects(begin(id, ['instagram']), code('22023'))
+test('피드: 영상 한 장은 사진 사이에 순서대로 섞을 수 있다', async () => {
+  const { files } = await begin(await feed([{}, { mime: 'video/mp4' }, {}]), ['instagram'])
+  assert.deepEqual(files.map(f => f.mime), ['image/jpeg', 'video/mp4', 'image/jpeg'])
+})
+test('피드: 영상이 둘이거나 영상뿐이거나, 원본이 드라이브에 없거나, 20장을 넘거나, 다른 종류면 막는다', async () => {
+  for (const id of [await feed([{ mime: 'video/mp4' }]), await feed([{}, { mime: 'video/mp4' }, { mime: 'video/mp4' }]), await feed([{}, { drive: null }]), await feed(Array.from({ length: 21 }, () => ({}))), await feed([]), await feed([{}], '스토리')]) await assert.rejects(begin(id, ['instagram']), code('22023'))
 })

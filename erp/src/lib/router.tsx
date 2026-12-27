@@ -92,7 +92,7 @@ export function withQuery(path: string, query: URLSearchParams, patch: Record<st
   return s ? `${path}?${s}` : path
 }
 
-export function Link({ to, className, children, title, style, onNavigate }: { to: string; className?: string; children: ReactNode; title?: string; style?: CSSProperties; onNavigate?: () => void }) {
+export function Link({ to, className, children, title, style, onNavigate, 'aria-current': current }: { to: string; 'aria-current'?: 'page'; className?: string; children: ReactNode; title?: string; style?: CSSProperties; onNavigate?: () => void }) {
   const { navigate } = useRouter()
   const onClick = (e: MouseEvent<HTMLAnchorElement>) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
@@ -101,7 +101,7 @@ export function Link({ to, className, children, title, style, onNavigate }: { to
     navigate(to)
   }
   return (
-    <a href={to} className={className} onClick={onClick} title={title} style={style}>
+    <a href={to} className={className} onClick={onClick} title={title} style={style} aria-current={current}>
       {children}
     </a>
   )
