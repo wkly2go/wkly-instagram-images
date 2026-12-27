@@ -36,6 +36,8 @@ export interface CompanyApi extends CompanySubsApi {
   /** 공유 링크를 만듦. token 은 이때 한 번만 받는다(DB 에는 sha256 만) */
   createDocShare(docId: string, days: number): Promise<{ share: DocShare; token: string }>
   revokeDocShare(id: string): Promise<void>
+  /** 포트폴리오 자동 업데이트 (관리자만 · 함수 portfolio-update) */
+  portfolioUpdate<T>(body: Record<string, unknown>): Promise<T>
 }
 
 export function createSupabaseCompanyApi(sb: SupabaseClient): CompanyApi {
@@ -111,6 +113,7 @@ export function createSupabaseCompanyApi(sb: SupabaseClient): CompanyApi {
       return { share, token }
     },
     async revokeDocShare(id) { ok(await sb.from('company_doc_shares').update({ revoked_at: new Date().toISOString() }).eq('id', id).is('revoked_at', null)) },
+    async portfolioUpdate<T>(body: Record<string, unknown>) { return (await import('./portfolioApi')).call<T>(sb, body) },
   }
 }
 
@@ -134,7 +137,8 @@ export function createDemoCompanyApi(): CompanyApi {
     return { ...createDemoCompanySubsApi(), async listCompanySubs() { return subs }, saveCompanySub: none, endCompanySub: none, async listCompanyDocs() { return docs }, addCompanyDoc: none, companyDocToDrive: none, updateCompanyDoc: none, replaceCompanyDocFile: none, pairCompanyDoc: none, deleteCompanyDoc: none, companyDocBlob: none,
       async companyDocUrl(d) { return String((isWeb(d.file_name) ? import.meta.env.VITE_COMPANY_WEB : import.meta.env.VITE_COMPANY_PDF) ?? '') }, async listDocShares(id) { return shares.filter(s => s.doc_id === id) },
       async createDocShare(doc_id, days) { const share: DocShare = { id: String(shares.length), doc_id, expires_at: new Date(Date.now() + days * 86400_000).toISOString(), revoked_at: null, created_by: null, created_at: new Date().toISOString(), views: 0, last_viewed_at: null }; shares.unshift(share); return { share, token: newShareToken() } },
-      async revokeDocShare(id) { const s = shares.find(x => x.id === id); if (s) s.revoked_at = new Date().toISOString() } }
+      async revokeDocShare(id) { const s = shares.find(x => x.id === id); if (s) s.revoked_at = new Date().toISOString() },
+      async portfolioUpdate<T>(body: Record<string, unknown>) { return (await import('./portfolioApi')).sample(body) as T } }
   }
-  return { ...createDemoCompanySubsApi(), async listCompanySubs() { return [] }, saveCompanySub: none, endCompanySub: none, async listCompanyDocs() { return [] }, addCompanyDoc: none, companyDocToDrive: none, updateCompanyDoc: none, replaceCompanyDocFile: none, pairCompanyDoc: none, deleteCompanyDoc: none, companyDocBlob: none, companyDocUrl: none, async listDocShares() { return [] }, createDocShare: none, revokeDocShare: none }
+  return { ...createDemoCompanySubsApi(), async listCompanySubs() { return [] }, saveCompanySub: none, endCompanySub: none, async listCompanyDocs() { return [] }, addCompanyDoc: none, companyDocToDrive: none, updateCompanyDoc: none, portfolioUpdate: none, replaceCompanyDocFile: none, pairCompanyDoc: none, deleteCompanyDoc: none, companyDocBlob: none, companyDocUrl: none, async listDocShares() { return [] }, createDocShare: none, revokeDocShare: none }
 }
