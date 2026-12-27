@@ -7,7 +7,7 @@
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
 import { MODEL } from '../ad-creative-week/week.ts'
-import { issues, isPhoto, isSite, MAX_ITEMS, monthOf, noted, photosOf, renamed, request, smaller, sourceOf, SYSTEM, toDraft, TOOL, type Draft, type Item, type Post, type PostRow } from './rules.ts'
+import { AI_LIMIT, issues, isPhoto, isSite, MAX_ITEMS, monthOf, noted, overLimit, photosOf, renamed, request, smaller, sourceOf, SYSTEM, toDraft, TOOL, type Draft, type Item, type Post, type PostRow } from './rules.ts'
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
@@ -17,7 +17,7 @@ declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void }
 
 /** 화면에 그대로 보여도 되는 말 */
 class Told extends Error {}
-const said = (e: unknown) => { if (!(e instanceof Told)) console.error('portfolio-update', e); return e instanceof Told ? e.message : '처리하지 못했습니다. 잠시 뒤 다시 눌러 주세요.' }
+const said = (e: unknown) => { if (!(e instanceof Told)) console.error('portfolio-update', e); return e instanceof Told ? e.message : overLimit(e) ? AI_LIMIT : '처리하지 못했습니다. 잠시 뒤 다시 눌러 주세요.' }
 function ok<T>(r: { data: T; error: { message: string } | null }, what: string): NonNullable<T> {
   if (r.error || r.data === null) { console.error('portfolio-update', what, r.error?.message); throw new Told(`${what} 못했습니다.`) }
   return r.data as NonNullable<T>

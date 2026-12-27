@@ -98,6 +98,10 @@ export const request = (source: string, photos: number, before?: { draft: Draft;
 
 // ── 파일 이름
 /** 서울 기준 연월 */
+/** 회사 AI 계정의 한 달 한도에 닿은 오류 — 잠시 뒤 다시 눌러도 안 되니 까닭을 그대로 알림 */
+export const overLimit = (e: unknown) => /usage limits/i.test(e instanceof Error ? e.message : '')
+export const AI_LIMIT = 'AI 월 사용 한도에 닿아 글을 쓰지 못했습니다. 한도를 올리거나 다음 달이 되면 다시 눌러 주세요.'
+
 export const monthOf = (now: number) => { const d = new Date(now + 9 * 3600_000), y = d.getUTCFullYear(), m = d.getUTCMonth() + 1; return { long: `${y}년 ${m}월`, short: `${y}.${String(m).padStart(2, '0')}` } }
 export const renamed = (name: string, short: string) => name.replace(/20\d\d\.\d\d/, short)
 export const noted = (note: string, pages: number) => note.replace(/총 \d+장/, `총 ${pages}장`)
