@@ -60,7 +60,8 @@ async function interactions(p,row,metrics) {
       const label=await s.locator('option:checked').textContent();
       if((await q('.wkcq fieldset').first().locator('button[aria-pressed=true]').textContent()).trim()!==label)throw Error('selection');
       await s.selectOption(old);
-      const bar=await q('#wk-mbar').boundingBox(),btn=await q('.wkcq .go').boundingBox();
+      // The results panel has its own .go button for contacting the team.
+      const bar=await q('#wk-mbar').boundingBox(),btn=await q('.wkcq .c1 button.go').boundingBox();
       if(!btn||bar&&btn.y+btn.height>bar.y+1)throw Error('result hidden');
     }
   }
