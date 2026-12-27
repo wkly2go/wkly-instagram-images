@@ -7,7 +7,7 @@
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
 import { MODEL } from '../ad-creative-week/week.ts'
-import { issues, isPhoto, isSite, MAX_ITEMS, monthOf, noted, photosOf, renamed, request, sourceOf, SYSTEM, toDraft, TOOL, type Draft, type Item, type Post, type PostRow } from './rules.ts'
+import { AI_LIMIT, issues, isPhoto, isSite, MAX_ITEMS, monthOf, noted, overLimit, photosOf, renamed, request, smaller, sourceOf, SYSTEM, toDraft, TOOL, type Draft, type Item, type Post, type PostRow } from './rules.ts'
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
@@ -17,7 +17,7 @@ declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void }
 
 /** 화면에 그대로 보여도 되는 말 */
 class Told extends Error {}
-const said = (e: unknown) => { if (!(e instanceof Told)) console.error('portfolio-update', e); return e instanceof Told ? e.message : '처리하지 못했습니다. 잠시 뒤 다시 눌러 주세요.' }
+const said = (e: unknown) => { if (!(e instanceof Told)) console.error('portfolio-update', e); return e instanceof Told ? e.message : overLimit(e) ? AI_LIMIT : '처리하지 못했습니다. 잠시 뒤 다시 눌러 주세요.' }
 function ok<T>(r: { data: T; error: { message: string } | null }, what: string): NonNullable<T> {
   if (r.error || r.data === null) { console.error('portfolio-update', what, r.error?.message); throw new Told(`${what} 못했습니다.`) }
   return r.data as NonNullable<T>
@@ -69,7 +69,7 @@ async function write(idx: number) {
     if (!post) throw new Told('홈페이지에서 글이 내려갔습니다.')
     const all = await photosFor(post), source = sourceOf(post)
     if (all.length < 3) throw new Told(`홈페이지 글에 사진이 ${all.length}장뿐입니다. 세 장 이상 올린 뒤 다시 눌러 주세요.`)
-    const pics = all.flatMap((url, i): Anthropic.ContentBlockParam[] => [{ type: 'text', text: `사진 ${i + 1}` }, { type: 'image', source: { type: 'url', url } }])
+    const pics = all.flatMap((url, i): Anthropic.ContentBlockParam[] => [{ type: 'text', text: `사진 ${i + 1}` }, { type: 'image', source: { type: 'url', url: smaller(url) } }])
     let best: { draft: Draft; issues: string[] } | undefined, see = true
     for (let i = 0; i < 3 && (!best || best.issues.length); i++) {
       const text: Anthropic.ContentBlockParam = { type: 'text', text: request(source, all.length, best) }
@@ -224,7 +224,8 @@ Deno.serve(async req => {
   if (!b) return json({ error: '요청 형식이 맞지 않습니다.' }, 400)
   try {
     if (typeof b.token === 'string') {
-      const { error } = await sb.rpc('agent_token_check', { p_token: b.token, p_scope: 'video_worker' })
+      // 처리기 열쇠는 이 함수가 확인한다 (틀리면 오류)
+      const { error } = await sb.rpc('agent_portfolio_pending', { p_token: b.token })
       if (error) return json({ error: '처리기 열쇠가 맞지 않습니다.' }, 403)
       if (b.action === 'claim') return json(await claim())
       if (b.action === 'sign') return json(await sign(b.id, b.files))

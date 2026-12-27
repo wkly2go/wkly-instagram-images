@@ -27,9 +27,15 @@ export function photosOf(html: string): string[] {
   if (from < 0) return []
   const rest = html.slice(from), end = rest.search(/comment_section|file_area/)
   const out: string[] = []
-  for (const m of (end < 0 ? rest : rest.slice(0, end)).matchAll(/(?:src|data-src)=["'](https:\/\/cdn\.imweb\.me\/[^"'?]+)/g)) if (isPhoto(m[1]) && !out.includes(m[1])) out.push(m[1])
+  for (const m of (end < 0 ? rest : rest.slice(0, end)).matchAll(/(?:src|data-src)=["']https:\/\/cdn(?:-optimized)?\.imweb\.me(\/[^"'?]+)/g)) {
+    // 아임웹이 줄여 주는 주소(cdn-optimized)도 같은 경로의 원본으로 받는다
+    const url = `https://cdn.imweb.me${m[1]}`
+    if (isPhoto(url) && !out.includes(url)) out.push(url)
+  }
   return out.slice(0, 24)
 }
+/** AI 가 볼 줄인 사진 (원본은 한 장에 5MB 를 넘기도 한다). 제작에는 원본을 쓴다 */
+export const smaller = (url: string) => `${url.replace('https://cdn.', 'https://cdn-optimized.')}?w=1500`
 
 const text = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '')
 /** AI 나 화면이 보낸 글을 정해진 꼴로. 못 맞추면 null */
@@ -89,6 +95,11 @@ export const TOOL = {
 }
 export const request = (source: string, photos: number, before?: { draft: Draft; issues: string[] }) =>
   `홈페이지 글:\n<post>\n${source.slice(0, 9000)}\n</post>\n\n사진은 1번부터 ${photos}번까지다.${before ? `\n\n앞서 쓴 글: ${JSON.stringify({ ...before.draft, all: undefined, photos: undefined })}\n고칠 것: ${before.issues.join(' ')}` : ''}\n\nportfolio_page 도구로 낸다.`
+
+// ── AI 한도
+/** 회사 AI 계정의 한 달 한도에 닿은 오류 — 잠시 뒤 다시 눌러도 안 되니 까닭을 그대로 알림 */
+export const overLimit = (e: unknown) => /usage limits/i.test(e instanceof Error ? e.message : '')
+export const AI_LIMIT = 'AI 월 사용 한도에 닿아 글을 쓰지 못했습니다. 한도를 올리거나 다음 달이 되면 다시 눌러 주세요.'
 
 // ── 파일 이름
 /** 서울 기준 연월 */

@@ -32,7 +32,7 @@ export async function serve(root) {
 /** 크롬을 파이프로 조종한다. 포트를 열지 않아 다른 프로그램이 끼어들 수 없다 */
 export async function chrome(bin) {
   const home = await fs.mkdtemp(path.join(os.tmpdir(), 'wkly-chrome-'))
-  const p = spawn(bin, ['--headless=new', '--remote-debugging-pipe', `--user-data-dir=${home}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--hide-scrollbars', '--force-color-profile=srgb', ...(process.platform === 'linux' ? ['--no-sandbox'] : []), 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] })
+  const p = spawn(bin, ['--headless=new', '--remote-debugging-pipe', `--user-data-dir=${home}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--disable-background-timer-throttling', '--hide-scrollbars', '--force-color-profile=srgb', ...(process.platform === 'linux' ? ['--no-sandbox'] : []), 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] })
   const waits = new Map()
   let id = 0, rest = '', gone = null
   const fail = e => { gone = e; for (const w of waits.values()) w.no(e); waits.clear() }
@@ -62,6 +62,7 @@ export async function chrome(bin) {
       const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true })
       const cdp = (m, x) => send(m, x, sessionId)
       await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false })
+      await cdp('Emulation.setFocusEmulationEnabled', { enabled: true })
       await cdp('Emulation.setEmulatedMedia', { media: 'screen', features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
       const run = async expression => {
         const r = await cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })

@@ -1,6 +1,7 @@
 // 현장 사진 · 영상 보기 (2026-12-09 대표 지시 '현장사진 자료 인트라넷에서 확인 가능하게 만들어')
 // 휴대폰 '촬영' · 취재 자료 올리기로 드라이브에 들어간 파일(field_uploads.files)을 인트라넷 안에서 바로 본다.
 // 파일은 드라이브에만 있고(인트라넷에 사본을 두지 않음) 회사 계정 서버 열쇠로 이 브라우저에서만 받는다.
+import { SITE_WORDS } from './siteWords.ts'
 import type { FieldUpload } from './types'
 
 export type FieldFile = FieldUpload['files'][number]
@@ -55,7 +56,7 @@ export interface SiteFolder {
   latest: string
 }
 
-const SITE_RE = /현장|준공|실측|시공/
+const SITE_RE = new RegExp(SITE_WORDS.join('|'))
 
 /** 현장 사진 폴더인가 — 경로 칸 중 하나에 현장 · 준공 · 실측 · 시공이 들어 있으면 (맥 한글 이름 NFD 도 맞춤) */
 export const isSiteFolder = (path: string | null) => !!path && SITE_RE.test(path.normalize('NFC'))
