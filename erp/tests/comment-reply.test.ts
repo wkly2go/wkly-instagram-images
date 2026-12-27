@@ -103,6 +103,7 @@ test('기사에서 찾은 답은 근거 문장을 확인했을 때만, 한 곳�
   const go = (reply: string, proofs: typeof a[], read: Record<string, string> = pages) => lookVerdict(found({ answers: [{ n: 1, reply, reason: '', proofs }] }, 1)[0], read, '용산 팝업')
   assert.deepEqual(go('네, 투바투 응원봉도 있어요.', [a, b]), { status: '답글 준비', reply: '네, 투바투 응원봉도 있어요.', reason: '확인한 곳: a.co.kr, b.com', care: '' })
   for (const one of [go('있어요.', [a]), go('있어요.', [a, { ...a, url: 'https://www.a.co.kr/9' }]), go('있어요.', [b, a], { [a.url]: pages[a.url] })]) assert.deepEqual([one.status, one.reply], ['답글 준비', '가에 따르면 있어요.'])
+  assert.equal(go('네, 투바투도 있어요.', [a]).reply, '가에 따르면 투바투도 있어요.')
   assert.equal(go('Yes, they are.', [a]).reply, 'According to 가: Yes, they are.')
   assert.equal(go('있어요.', [a, b], {}).status, '사람 확인')
   // 확인한 문장에 없는 숫자

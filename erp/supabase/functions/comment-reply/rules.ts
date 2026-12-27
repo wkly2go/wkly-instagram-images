@@ -227,7 +227,7 @@ export function lookVerdict(f: Found | null, pages: Record<string, string>, know
   const proofs = f.proofs.filter(p => quoted(p.quote, pages[p.url] ?? '')), hosts = [...new Set(proofs.map(p => hostOf(p.url)))]
   if (!hosts.length) return ask(`찾은 답을 확인하지 못했습니다. ${f.reason}`)
   const from = line(proofs[0].outlet.replace(/https?:\S*|[@#<>]/g, ''), 20) || hosts[0]
-  const reply = hosts.length > 1 ? f.reply : /[가-힣]/.test(f.reply) ? `${from}에 따르면 ${f.reply}` : `According to ${from}: ${f.reply}`
+  const reply = hosts.length > 1 ? f.reply : /[가-힣]/.test(f.reply) ? `${from}에 따르면 ${f.reply.replace(/^(네|아니요|맞아요|아쉽게도)[,.!]?\s+/, '')}` : `According to ${from}: ${f.reply}`
   const bad = replyProblem(reply, `${known}\n${from}\n${proofs.map(p => p.quote).join('\n')}`)
   return bad ? ask(bad) : { status: '답글 준비', reply, reason: `확인한 곳: ${hosts.join(', ')}`, care: '' }
 }
