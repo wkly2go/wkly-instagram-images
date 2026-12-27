@@ -1190,6 +1190,8 @@ export interface SiteShot {
   plan_id: string | null
   plan_x: number | null
   plan_y: number | null
+  /** 도면 핀(하자 · 질의 · 지시)에 붙인 사진이면 그 핀 (2026-12-27) */
+  pin_id?: string | null
   created_at: string
 }
 /** 치수선 그림을 아직 만들지 않은 실측 사진 (site_marked_pending · 2026-12-20) */
@@ -1215,6 +1217,7 @@ export interface SitePlan {
   project_id: string
   name: string
   path: string
+  created_by?: string | null
   created_at: string
 }
 

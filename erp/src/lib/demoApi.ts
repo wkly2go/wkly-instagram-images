@@ -1804,16 +1804,20 @@ export function createDemoApi(): Api {
       requireMe()
       const list = (store.site_plans ??= [])
       const at = p.id ? list.findIndex(x => x.id === p.id) : -1
-      const row = { ...(at >= 0 ? list[at] : { id: uid(), name: '도면', created_at: now() }), ...p } as SitePlan
+      const row = { ...(at >= 0 ? list[at] : { id: uid(), name: '도면', created_by: requireMe(), created_at: now() }), ...p } as SitePlan
       if (at >= 0) list[at] = row
       else list.push(row)
       persist()
       return clone(row)
     },
     async deleteSitePlan(id) {
-      requireMe()
+      const self = requireMe()
+      const plan = (store.site_plans ?? []).find(x => x.id === id)
+      if (!plan || !(plan.created_by === self || isAdmin())) throw new ApiError('권한이 없거나 이미 처리된 항목입니다.')
+      const gone = (store.drawing_pins ?? []).filter(x => x.project_id === plan.project_id && x.file_key === plan.path).map(x => x.id)
+      store.drawing_pins = (store.drawing_pins ?? []).filter(x => !gone.includes(x.id))
       store.site_plans = (store.site_plans ?? []).filter(x => x.id !== id)
-      store.site_photos = (store.site_photos ?? []).map(x => (x.plan_id === id ? { ...x, plan_id: null, plan_x: null, plan_y: null } : x))
+      store.site_photos = (store.site_photos ?? []).map(x => (x.plan_id === id ? { ...x, plan_id: null, plan_x: null, plan_y: null, pin_id: null } : x))
       persist()
     },
     async listDrawingPins(projectId, fileKey) {
@@ -1839,6 +1843,7 @@ export function createDemoApi(): Api {
       const row = (store.drawing_pins ?? []).find(x => x.id === id)
       if (!row || !(row.created_by === self || isAdmin())) throw new ApiError('권한이 없거나 이미 처리된 항목입니다.')
       store.drawing_pins = (store.drawing_pins ?? []).filter(x => x.id !== id)
+      store.site_photos = (store.site_photos ?? []).map(x => (x.pin_id === id ? { ...x, pin_id: null } : x))
       persist()
     },
     async moveDrawingPins(fileKey, from, to) {
