@@ -25,6 +25,7 @@ const Popups = lazy(() => import('./PopupDesk').then(m => ({ default: m.PopupDes
 const PopupEdit = lazy(() => import('./PopupEditor').then(m => ({ default: m.PopupEditor })))
 const Drafts = lazy(() => import('./DraftDesk'))
 const Backlinks = lazy(() => import('./BacklinkDesk'))
+const Outreaches = lazy(() => import('./OutreachDesk'))
 const Interviews = lazy(() => import('./InterviewDesk').then(m => ({ default: m.InterviewDesk })))
 const InterviewEdit = lazy(() => import('./InterviewEditor').then(m => ({ default: m.InterviewEditor })))
 const MakeList = lazy(() => import('./MakeList').then(m => ({ default: m.MakeList })))
@@ -55,7 +56,7 @@ export default function StudioMake({ reviews, onUpload }: { reviews: Review[]; o
     <div className="st">
       <div className="st-back"><Button kind="outline" size="sm" onClick={() => navigate('/review?s=make')}><ArrowLeft size={13} /> 한 주 콘텐츠</Button><h2>{MAKE_NAMES[kind]}</h2></div>
       {kind === 'carousel' && <p className="st-note">12월 26일에 확정한 디자인으로 만듭니다. 글과 사진을 넣고 '배포로 보내기'를 누르세요. 다른 곳에서 만든 것은 <Button kind="outline" size="sm" onClick={onUpload}><Upload size={13} /> 완성본 올리기</Button></p>}
-      {kind === 'six' || kind === 'carousel' ? <Week key={kind} classic={kind === 'carousel'} reviews={reviews} /> : <Suspense fallback={<Empty>불러오는 중</Empty>}>{kind === 'draft' ? <Drafts /> : kind === 'list' ? <MakeList reviews={reviews} /> : kind === 'popup' || kind === 'item' ? <Popups key={kind} part={kind === 'item' ? 'item' : 'home'} reviews={reviews} /> : kind === 'creative' ? <CreativeDesk reviews={reviews} onUpload={onUpload} /> : kind === 'text' ? <Texts /> : kind === 'letter' ? <Letters reviews={reviews} /> : kind === 'trend' ? <Trends reviews={reviews} /> : kind === 'backlink' ? <Backlinks /> : kind === 'interview' ? <Interviews reviews={reviews} /> : <Videos reviews={reviews} />}</Suspense>}
+      {kind === 'six' || kind === 'carousel' ? <Week key={kind} classic={kind === 'carousel'} reviews={reviews} /> : <Suspense fallback={<Empty>불러오는 중</Empty>}>{kind === 'draft' ? <Drafts /> : kind === 'list' ? <MakeList reviews={reviews} /> : kind === 'popup' || kind === 'item' ? <Popups key={kind} part={kind === 'item' ? 'item' : 'home'} reviews={reviews} /> : kind === 'creative' ? <CreativeDesk reviews={reviews} onUpload={onUpload} /> : kind === 'text' ? <Texts /> : kind === 'letter' ? <Letters reviews={reviews} /> : kind === 'trend' ? <Trends reviews={reviews} /> : kind === 'backlink' ? <Backlinks /> : kind === 'outreach' ? <Outreaches /> : kind === 'interview' ? <Interviews reviews={reviews} /> : <Videos reviews={reviews} />}</Suspense>}
     </div>
   )
 }

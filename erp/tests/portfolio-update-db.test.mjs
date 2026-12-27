@@ -13,7 +13,7 @@ before(async () => {
   create table company_docs(id uuid primary key,title text,note text,file_name text,file_path text,file_size bigint,admin_only boolean default false,drive_file_id text,drive_url text,updated_at timestamptz);
   insert into company_docs(id,title,note,file_name,file_path,file_size,drive_file_id) values('${W}','포트폴리오','','a.web.zip','team/old.zip',1,'driveold000'),('${P}','포트폴리오','','a.pdf','team/old.pdf',1,null);
   create table usage_checks(key text primary key,area text,device text,who text,title text,steps text,expect text,path text,since date,sort int);`)
-  const sql = await readFile(new URL('../supabase/migrations/20261227060000_portfolio_update.sql', import.meta.url), 'utf8')
+  const sql = await readFile(new URL('../supabase/migrations/20261227063000_portfolio_update.sql', import.meta.url), 'utf8')
   await db.exec(sql); await db.exec(sql)
 })
 after(() => db.close())
