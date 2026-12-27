@@ -128,6 +128,15 @@ test('INTERVIEW: 사진이 적으면 사진 장을 줄이고, 이미 올린 브�
   assert.match(makeInterview(DAY, [{ ...t, photos: [] }], []).wait.join(), /표지 사진/)
   assert.deepEqual([toldAlready(t, ['예시픽 인터뷰 기사']), toldAlready(t, ['예시픽 팝업 릴스']), toldAlready(t, ['다른곳 인터뷰'])], [true, false, false])
 })
+test('INTERVIEW: 골라 둔 문답은 그 날 먼저 쓰고, 답변에 없는 말은 넣지 않음', () => {
+  const t: Talk = { id: 'p', brand: '예시 작가', event_name: '예시 전시', venue: '홍대', answers: null, image_use: '가능', photos: [1, 2, 3].map(i => ({ drive: String(i), name: `${i}.jpg` })),
+    picked: { day: DAY, line: '나무를 골랐습니다', who: ['작가', '예시'], qa: [['왜 나무인가요?', '가장 가까운 재료라서 나무를 골랐습니다.'], ['무엇이 어려웠나요?', '한눈에 볼 자리가 없었습니다.']], cards: [['왜', '나무일까', '가장 가까운 재료라서'], ['지어낸', '말', '아무도 하지 않은 말']] } }
+  const m = makeInterview(DAY, [t], [])
+  for (const s of Object.keys(m.pics)) m.doc.photos[s] = 'x'
+  assert.deepEqual([m.used, m.wait, missing('interview', m.doc), m.doc.pages.map(p => p[0])], [['p'], [], [], ['cover2', 'photo2', 'qa2', 'qa2', 'end2']])
+  assert.ok(!JSON.stringify(m.doc).includes('아무도 하지 않은'))
+  assert.deepEqual([makeInterview('2030-01-01', [t], []).used, makeInterview(DAY, [t], ['p']).used], [[], []])
+})
 test('INTERVIEW: 답변 원문만, 3번과 10번은 어디에도 없음', () => {
   const a = '저희는 이 골목을 오래 지켜봤습니다. 그래서 이곳을 골랐습니다.\n\n두 번째 문단입니다.'
   const t: Talk = { id: 't', brand: '예시 브랜드', event_name: '예시 팝업', venue: '성수', image_use: '가능', answers: { Q1: a, Q2: a, Q3: '비밀예산', Q4: a, Q7: a, Q9: a, Q10: '비밀계획' }, photos: Array.from({ length: 5 }, (_, i) => ({ drive: String(i), name: `${i}.jpg` })) }
