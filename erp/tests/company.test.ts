@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { daysLeft, docPath, driveWanted, docsFilter, docsGrouped, money, subGroup, subProblem, subTotal, type CompanyDoc, type CompanySub } from '../src/lib/companyRules.ts'
+import { daysLeft, docPath, driveWanted, docsFilter, docsGrouped, docsOfTab, money, subGroup, subProblem, subTotal, type CompanyDoc, type CompanySub } from '../src/lib/companyRules.ts'
 import { accountUrl, cancelGuide, endFields, safeSubUrl } from '../src/lib/subLinks.ts'
 
 const sub = (o: Partial<CompanySub>): CompanySub => ({ id: 'x', name: 'A', company: '공통', plan: '', amount: 0, currency: 'KRW', cycle: '월', renew_on: null, account: '', pay_with: '', used_by: '', url: '', memo: '', active: true, updated_at: '', ...o })
@@ -62,6 +62,12 @@ test('구독 계정 · 해지 주소: https 만 열고, 확인한 곳만 해지 
 test('해지로 적기: 남은 기간은 쓰는 중으로 두고 다음 결제 알림은 멈춤', () => {
   assert.deepEqual(endFields('2027-01-27', '2026-12-25'), { active: true, ends_on: '2027-01-27', renew_on: null })
   assert.equal(endFields('2026-12-25', '2026-12-25').active, false)
+})
+
+test('a business plan file shows only in the plans tab, never in both', () => {
+  const docs = [{ category: '사업계획서' }, { category: ' 사업계획서 ' }, { category: '포트폴리오' }, { category: '' }]
+  assert.equal(docsOfTab(docs, true).length, 2)
+  assert.deepEqual(docsOfTab(docs, false), [{ category: '포트폴리오' }, { category: '' }])
 })
 
 test('효과 버전과 PDF 는 다른 묶음, 묶음 안 차례는 서로 같음', () => {

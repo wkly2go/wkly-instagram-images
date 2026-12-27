@@ -1,6 +1,6 @@
 // 회사 자료실 /company (2026-11-29 대표 '프로그램 구독정보 와 회사 자료, 양식을 저장 페이지를 만들어')
 //  - 자료 · 양식: 팀원 모두 보고 올림 ('관리자만 보기'로 올린 파일은 관리자에게만)
-//  - 사업계획서: 팀별 계획(2026-12-25 · components/BusinessPlans.tsx) — 경영총괄 · 투자유치는 관리자만
+//  - 사업계획서: 분류가 '사업계획서'인 파일 카드(2026-12-27 대표 '사업계획에 넣고') + 팀별 계획(2026-12-25 · components/BusinessPlans.tsx) — 경영총괄 · 투자유치는 관리자만
 //  - 프로그램 구독: 관리자만 (요금 · 결제일 · 계정 · 비밀번호는 넣지 않음)
 import { OFFICE_URL, officeKind, openOffice } from '../lib/office'
 import { Suspense, lazy, useRef, useState } from 'react'
@@ -8,7 +8,7 @@ import { FolderCheck, FolderUp, Lock, Plus, Upload } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
 import { toDateKey, todayKey } from '../lib/date'
 import { useRouter } from '../lib/router'
-import { COMPANIES, CYCLES, SUB_GROUPS, DOC_CATEGORIES, DOC_KINDS, MAX_FILE, daysLeft, docsFilter, docsGrouped, driveWanted, isAccountOnly, isBought, money, subGroup, subProblem, subTotal,
+import { COMPANIES, CYCLES, SUB_GROUPS, DOC_CATEGORIES, DOC_KINDS, MAX_FILE, PLAN_CATEGORY, daysLeft, docsFilter, docsGrouped, docsOfTab, driveWanted, isAccountOnly, isBought, money, subGroup, subProblem, subTotal,
   type CompanyDoc, type CompanyDocInput, type CompanyName, type CompanySub, type CompanySubInput, type DocKind, type SubGroup } from '../lib/companyApi'
 import { DocCard, DocShareModal, DocViewer } from '../components/DocViewer'
 import { isImage, isPdf, isWeb } from '../lib/docShare'
@@ -36,12 +36,12 @@ export default function CompanyPage() {
         <Chip active={tab === 'plans'} onClick={() => navigate('/company?tab=plans')}>사업계획서</Chip>
         {admin && <Chip active={tab === 'subs'} onClick={() => navigate('/company?tab=subs')}>프로그램 구독</Chip>}
       </div>
-      {tab === 'plans' ? <Suspense fallback={<Loading />}><BusinessPlans /></Suspense> : tab === 'subs' ? <Subs /> : <Docs admin={admin} />}
+      {tab === 'plans' ? <><Docs key="plans" admin={admin} plans /><Suspense fallback={<Loading />}><BusinessPlans /></Suspense></> : tab === 'subs' ? <Subs /> : <Docs key="docs" admin={admin} />}
     </div>
   )
 }
 
-function Docs({ admin }: { admin: boolean }) {
+function Docs({ admin, plans = false }: { admin: boolean; plans?: boolean }) {
   const { api, version, bump, toast, me, profileName } = useApp()
   const docs = useAsync<CompanyDoc[]>(() => api.listCompanyDocs(), [api, version], [])
   const [kind, setKind] = useState<DocKind | '전체'>('전체')
@@ -53,7 +53,8 @@ function Docs({ admin }: { admin: boolean }) {
   const [view, setView] = useState<CompanyDoc | null>(null)
   const [share, setShare] = useState<CompanyDoc | null>(null)
   const input = useRef<HTMLInputElement>(null)
-  const list = docsFilter(docs.data, { kind, company, q })
+  const mine = docsOfTab(docs.data, plans), name = plans ? '사업계획서' : '회사 자료 · 양식'
+  const list = docsFilter(mine, { kind, company, q })
 
   const take = (files: FileList | File[] | null) => {
     const arr = [...(files ?? [])]
@@ -82,22 +83,23 @@ function Docs({ admin }: { admin: boolean }) {
   }
 
   return (
-    <section className="section" aria-label="회사 자료 · 양식" data-no-fold>
-      <SectionHead title="회사 자료 · 양식" count={docs.data.length ? String(docs.data.length) : undefined}
+    <section className="section" aria-label={name} data-no-fold>
+      <SectionHead title={name} count={mine.length ? String(mine.length) : undefined}
         right={<button type="button" className="btn btn-blue btn-sm" title="파일 올리기" onClick={() => input.current?.click()}><Upload size={13} /> 파일 올리기</button>} />
       <input ref={input} type="file" multiple hidden onChange={e => { take(e.target.files); e.target.value = '' }} />
       <div className={`company-drop${over ? ' over' : ''}`} onDragOver={e => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
         onDrop={e => { e.preventDefault(); setOver(false); take(e.dataTransfer.files) }}>
-        사업자등록증 · 회사 소개서 · 견적서 양식 같은 파일을 여기에 끌어다 놓으세요. 첫 장이 보이는 카드로 저장되고 모두가 여기서 봅니다. (파일 하나 50MB 까지)
+        {plans ? '사업계획서 · IR 자료를 여기에 끌어다 놓으세요. 첫 장이 보이는 카드로 저장됩니다. (파일 하나 50MB 까지)'
+          : '사업자등록증 · 회사 소개서 · 견적서 양식 같은 파일을 여기에 끌어다 놓으세요. 첫 장이 보이는 카드로 저장되고 모두가 여기서 봅니다. (파일 하나 50MB 까지)'}
       </div>
       <div className="row gap-6 wrap company-filter">
-        {(['전체', ...DOC_KINDS] as const).map(k => <Chip key={k} active={kind === k} onClick={() => setKind(k)}>{k}</Chip>)}
-        <span className="company-sep" aria-hidden="true" />
+        {!plans && <>{(['전체', ...DOC_KINDS] as const).map(k => <Chip key={k} active={kind === k} onClick={() => setKind(k)}>{k}</Chip>)}
+        <span className="company-sep" aria-hidden="true" /></>}
         {(['전체', ...COMPANIES] as const).map(c => <Chip key={c} active={company === c} onClick={() => setCompany(c)}>{c === '전체' ? '모든 회사' : c}</Chip>)}
         <input className="input company-q" value={q} placeholder="이름 · 분류로 찾기" aria-label="자료 찾기" onChange={e => setQ(e.target.value)} />
       </div>
       {docs.error ? <Empty>불러오지 못했습니다. {docs.error}</Empty> : docs.loading ? <Empty>불러오는 중</Empty>
-        : !list.length ? <Empty>{docs.data.length ? '맞는 자료가 없습니다.' : '아직 올린 자료가 없습니다. 자주 찾는 회사 서류와 양식부터 올려 보세요.'}</Empty>
+        : !list.length ? <Empty>{mine.length ? '맞는 자료가 없습니다.' : plans ? '아직 볼 수 있는 사업계획서 파일이 없습니다.' : '아직 올린 자료가 없습니다. 자주 찾는 회사 서류와 양식부터 올려 보세요.'}</Empty>
         : docsGrouped(list, toDateKey).map(({ group, docs: rows }) => <section key={group} className="doc-group" aria-label={group}>
           <h3 className="doc-group-h">{group} <span>{rows.length}</span></h3>
           <div className={`doc-cards${rows.length > 2 ? ' fill' : ''}`}>{rows.map(d => {
@@ -111,7 +113,7 @@ function Docs({ admin }: { admin: boolean }) {
             </DocCard>
           )
         })}</div></section>)}
-      {picked && <DocForm files={picked} admin={admin} onClose={() => setPicked(null)} />}
+      {picked && <DocForm files={picked} admin={admin} plans={plans} onClose={() => setPicked(null)} />}
       {edit && <DocForm doc={edit} admin={admin} onClose={() => setEdit(null)} />}
       {view && <DocViewer doc={view} onClose={() => setView(null)} onShare={view.admin_only ? undefined : () => setShare(view)} onDownload={() => void download(view)} />}
       {share && <DocShareModal doc={share} over={!!view} onClose={() => setShare(null)} />}
@@ -119,12 +121,12 @@ function Docs({ admin }: { admin: boolean }) {
   )
 }
 
-function DocForm({ files, doc, admin, onClose }: { files?: File[]; doc?: CompanyDoc; admin: boolean; onClose: () => void }) {
+function DocForm({ files, doc, admin, plans = false, onClose }: { files?: File[]; doc?: CompanyDoc; admin: boolean; plans?: boolean; onClose: () => void }) {
   const { api, bump, toast } = useApp()
   const one = files?.length === 1
   const [v, setV] = useState<CompanyDocInput>(doc
     ? { kind: doc.kind, category: doc.category, company: doc.company, title: doc.title, note: doc.note, admin_only: doc.admin_only }
-    : { kind: '자료', category: '', company: '공통', title: one ? fileTitle(files![0].name) : '', note: '', admin_only: false })
+    : { kind: '자료', category: plans ? PLAN_CATEGORY : '', company: '공통', title: one ? fileTitle(files![0].name) : '', note: '', admin_only: plans && admin })
   const [busy, setBusy] = useState(false)
   const set = <K extends keyof CompanyDocInput>(k: K, x: CompanyDocInput[K]) => setV(p => ({ ...p, [k]: x }))
   const save = async () => {
