@@ -2,3 +2,6 @@ numpy==2.5.5
 scipy==1.18.1
 pillow==13.0.0
 opencv-python-headless==5.1.0.95
+pikepdf==10.19.0
+fonttools==4.69.1
+brotli==1.2.1

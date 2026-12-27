@@ -9,11 +9,11 @@ do $$ begin
   end if;
 end $$;
 
--- 이미 있는 자료: '이름, 효과' ↔ '이름' 으로 짝을 짓고, 한 카드가 됐으니 제목의 ', 효과'를 뗀다
-update public.company_docs w set pdf_doc_id = p.id, title = replace(w.title, ', 효과)', ')')
+-- 이미 있는 자료: '이름, 효과' ↔ '이름' 으로 짝을 짓고, 한 카드가 됐으니 제목의 ', 효과'를 뗀다 (맥에서 올린 이름은 한글이 풀어쓴 꼴이라 normalize)
+update public.company_docs w set pdf_doc_id = p.id, title = replace(normalize(w.title, NFC), ', 효과)', ')')
   from public.company_docs p
- where w.pdf_doc_id is null and w.file_name ~* '\.web\.zip$' and w.title like '%, 효과)' and p.file_name ~* '\.pdf$'
-   and p.title = replace(w.title, ', 효과)', ')') and p.company = w.company and not p.admin_only and not w.admin_only;
+ where w.pdf_doc_id is null and w.file_name ~* '\.web\.zip$' and normalize(w.title, NFC) like '%, 효과)' and p.file_name ~* '\.pdf$'
+   and normalize(p.title, NFC) = replace(normalize(w.title, NFC), ', 효과)', ')') and p.company = w.company and not p.admin_only and not w.admin_only;
 
 create or replace function public.company_doc_share_open(p_token text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
