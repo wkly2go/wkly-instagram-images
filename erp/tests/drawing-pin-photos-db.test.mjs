@@ -20,7 +20,7 @@ before(async () => {
   create table usage_checks(key text primary key,area text,device text,who text,title text,steps text,expect text,path text,since date,sort int);`)
   await db.exec(await file('0087_site_photos_plans.sql'))
   await db.exec(await file('20261222121000_drawing_pins.sql'))
-  const sql = await file('20261227060000_drawing_pin_photos.sql')
+  const sql = await file('20261227074500_drawing_pin_photos.sql')
   await db.exec(sql)
   await db.exec(sql)
   await db.exec('grant usage on schema auth,public to authenticated;grant all on all tables in schema public to authenticated')
