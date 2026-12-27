@@ -10,7 +10,7 @@ import { endFields, safeSubUrl } from './subLinks'
 import { newShareToken, shareTokenHash } from './estimateShare'
 import { DOC_SHARE_COLS, isWeb, type DocShare } from './docShare'
 import { MAX_FILE, docPath, driveWanted, isBought, subProblem, type CompanyDoc, type CompanyDocInput, type CompanyName, type CompanySub, type CompanySubInput, type DocKind } from './companyRules'
-export { COMPANIES, CYCLES, DOC_KINDS, DOC_CATEGORIES, MAX_FILE, SUB_GROUPS, daysLeft, isAccountOnly, isBought, money, fileSize, docPath, subGroup, subProblem, subTotal, docsFilter, docsGrouped, driveWanted } from './companyRules'
+export { COMPANIES, CYCLES, DOC_KINDS, DOC_CATEGORIES, MAX_FILE, SUB_GROUPS, daysLeft, isAccountOnly, isBought, money, fileSize, docPath, subGroup, subProblem, subTotal, docsFilter, docsGrouped, docsOfTab, PLAN_CATEGORY, driveWanted } from './companyRules'
 export type { CompanyName, DocKind, SubGroup, CompanySub, CompanySubInput, CompanyDoc, CompanyDocInput } from './companyRules'
 
 export interface CompanyApi extends CompanySubsApi {
@@ -121,7 +121,7 @@ export function createDemoCompanyApi(): CompanyApi {
       sub('[시험] 도메인', '더위클리', '1년', 33000, 'KRW', '연', '2027-03-15', '대표'), sub('[시험] 예전 일정 도구', '공통', '기본', 12000, 'KRW', '월', null, '–', false)]
     const pf = (t: string): CompanyDoc => ({ ...doc(`[시험] 포트폴리오 (${t})`, '자료', '포트폴리오', '더위클리', 'sample.pdf', Number(import.meta.env.VITE_COMPANY_PDF_SIZE ?? 0)), note: '총 150장. 팝업 기획·대관·공간 디자인과 브랜드별 공간 연출 사례 119건을 담았습니다.', drive_file_id: 'x' })
     const shares: DocShare[] = []
-    const docs = [pf('매거진'), pf('누끼'), pf('사진 전면'), ...(import.meta.env.VITE_COMPANY_WEB ? ['매거진', '누끼', '사진 전면'].map(t => ({ ...pf(`${t}, 효과`), file_name: 'sample.web.zip' })) : []), doc('[시험] 사업자등록증', '자료', '사업자등록증', '아트리어', 'sample.pdf', 210000, true), doc('[시험] 회사 소개서 2026', '자료', '회사 소개서', '더위클리', 'sample.pdf', 5400000),
+    const docs = [pf('매거진'), pf('누끼'), pf('사진 전면'), ...(import.meta.env.VITE_COMPANY_WEB ? ['매거진', '누끼', '사진 전면'].map(t => ({ ...pf(`${t}, 효과`), file_name: 'sample.web.zip' })) : []), doc('[시험] 사업자등록증', '자료', '사업자등록증', '아트리어', 'sample.pdf', 210000, true), doc('[시험] IR 자료 (벤처투자사용)', '자료', '사업계획서', '공통', 'sample.pdf', 940000, true), doc('[시험] IR 자료 (벤처투자사용) 발표 파일', '자료', '사업계획서', '공통', 'sample.pptx', 710000, true), doc('[시험] 회사 소개서 2026', '자료', '회사 소개서', '더위클리', 'sample.pdf', 5400000),
       doc('[시험] 견적서 양식', '양식', '견적서', '아트리어', 'sample.xlsx', 48000), doc('[시험] 용역 계약서 양식', '양식', '계약서', '공통', 'sample.docx', 36000)]
     return { ...createDemoCompanySubsApi(), async listCompanySubs() { return subs }, saveCompanySub: none, endCompanySub: none, async listCompanyDocs() { return docs }, addCompanyDoc: none, companyDocToDrive: none, updateCompanyDoc: none, deleteCompanyDoc: none, companyDocBlob: none,
       async companyDocUrl(d) { return String((isWeb(d.file_name) ? import.meta.env.VITE_COMPANY_WEB : import.meta.env.VITE_COMPANY_PDF) ?? '') }, async listDocShares(id) { return shares.filter(s => s.doc_id === id) },
