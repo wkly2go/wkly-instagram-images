@@ -1,0 +1,73 @@
+name: WKLY mobile check
+on:
+  push:
+    branches: [main]
+    paths: ['site-check/**', '.github/workflows/wkly-mobile-check.yml']
+  pull_request:
+    branches: [main]
+    paths: ['site-check/**', '.github/workflows/wkly-mobile-check.yml']
+  schedule:
+    - cron: '17 18 * * *'
+  workflow_dispatch:
+    inputs:
+      full:
+        description: 'Recheck every eligible public page'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wkly-public-site-${{ github.event_name == 'pull_request' && github.run_id || 'live' }}
+  cancel-in-progress: false
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 285
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        part: ${{ fromJSON(github.event_name == 'pull_request' && '[0]' || '[0,1,2,3,4,5]') }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: site-check
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Restore last successful checks
+        if: github.event_name != 'pull_request'
+        uses: actions/cache/restore@v4
+        with:
+          path: site-check/state
+          key: wkly-ui-v1-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            wkly-ui-v1-${{ matrix.part }}-
+      - name: Run read-only browser checks
+        working-directory: site-check
+        timeout-minutes: 270
+        env:
+          PART: ${{ matrix.part }}
+          MODE: ${{ github.event_name == 'pull_request' && 'sample' || ((github.event_name == 'push' || inputs.full) && 'full' || 'daily') }}
+        run: |
+          npm ci --ignore-scripts --no-fund --no-audit
+          node --test test.mjs
+          node run.mjs
+      - name: Save progress
+        if: always() && github.event_name != 'pull_request' && hashFiles('site-check/state/*.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: site-check/state
+          key: wkly-ui-v1-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Publish public page metrics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wkly-mobile-${{ matrix.part }}-${{ github.run_attempt }}
+          path: site-check/result/
+          if-no-files-found: warn
+          retention-days: 14
