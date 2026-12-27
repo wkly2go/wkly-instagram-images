@@ -6,6 +6,7 @@
 # 일.json: { month: '2027년 1월', items: [{ key, en, ko, cat, meta, p: [글1, 글2], why, how: [[항목, 내용]], files: [사진 파일] }] }
 # 사진은 바깥 주소에서 받은 것이라 여기서 열어 다시 그린 것만 넣는다. 글은 서버가 길이와 꼴을 이미 확인했다
 import glob
+import hashlib
 import io
 import json
 import os
@@ -18,6 +19,7 @@ from PIL import Image, ImageCms, ImageOps
 
 LIMIT = 50 * 1024 * 1024          # 회사 자료실 파일 한도 (companyRules MAX_FILE)
 ROOM = 200_000
+WIDEST = 2600                     # PDF 한 장은 1600 폭이라 이보다 넓은 그림(위쪽 띠의 찢긴 종이 테두리가 5002)은 줄여도 같아 보인다
 FIRST_KEY = 201                   # 지명원에 없던 현장의 열쇠. 지명원에서 온 현장은 쪽 번호(22~149)를 쓴다
 MAIN = [(1800, 1127), (1336, 674), (1336, 674)]   # 화면이 정한 사진 비율 (1.6 · 1.98 · 1.98)
 MAX_PHOTOS = 7
@@ -137,7 +139,7 @@ def photos(root, item):
 # 가로 화면이 좁을 때(1100 안팎) 글이 잘리던 두 곳: 사진 전면의 분야 목록, 세 안의 '팝업순례' 수치
 FIX = {
     'index.html': '@media(min-aspect-ratio:1/1){.ly .nt:not(.iv2) .nw.nw{grid-template-rows:minmax(0,1fr)!important}}',
-    'intro.css': '@container (min-aspect-ratio:1/1) and (max-width:1280px){.x-sd.x-sd .ca>img{flex:0 1 auto;min-width:0;object-fit:contain;object-position:0 100%}.x-sd.x-sd .ca>div{flex:1 0 0;min-width:min-content}}',
+    'intro.css': '@media(min-aspect-ratio:1/1) and (max-width:1280px){.x-sd.x-sd .ca>img{flex:0 1 auto;min-width:0;object-fit:contain;object-position:0 100%}.x-sd.x-sd .ca>div{flex:1 0 0;min-width:min-content}}',
 }
 
 
@@ -247,37 +249,96 @@ def pack(root, out):
     return dict(size=os.path.getsize(out), shrunk=shrunk)
 
 
-def recode(pdf, quality):
+def share(pdf):
+    """장마다 따로 들어간 똑같은 그림(배경 종이 질감 · 로고)을 하나만 남긴다"""
+    import pikepdf
+    first = {}
+
+    def key(o):
+        h = hashlib.sha1(o.read_raw_bytes())
+        h.update(repr([str(o.get(k)) for k in ('/Width', '/Height', '/Filter', '/BitsPerComponent', '/Decode')]).encode())
+        cs = o.get('/ColorSpace')
+        h.update(repr(cs).encode() if not isinstance(cs, pikepdf.Array) else str(cs[0]).encode())
+        return h.digest() + (key(o.SMask) if '/SMask' in o else b'')
+
+    def keep(o):
+        if not isinstance(o, pikepdf.Stream) or o.get('/Subtype') != pikepdf.Name.Image:
+            return o
+        return first.setdefault(key(o), o)
+    for o in list(pdf.objects):
+        if isinstance(o, pikepdf.Stream) and o.get('/Subtype') == pikepdf.Name.Image and '/SMask' in o:
+            o.SMask = keep(o.SMask)
+        r = o.get('/Resources') if isinstance(o, (pikepdf.Dictionary, pikepdf.Stream)) else None
+        x = r.get('/XObject') if r is not None else None
+        if x is not None:
+            for n in list(x.keys()):
+                x[n] = keep(x[n])
+
+
+def narrow(pdf):
+    """장마다 들어간 아주 넓은 그림과 그 투명한 곳을 WIDEST 폭으로 줄인다"""
+    import pikepdf
+    from pikepdf import Name, PdfImage
+    for o in list(pdf.objects):
+        if not isinstance(o, pikepdf.Stream) or o.get('/Subtype') != Name.Image or int(o.Width) <= WIDEST or '/ImageMask' in o or '/Decode' in o:
+            continue
+        try:
+            im = PdfImage(o).as_pil_image()
+        except Exception:
+            continue
+        gray = im.mode == 'L'
+        im = (im if gray else im.convert('RGB')).resize((WIDEST, max(1, round(im.height * WIDEST / im.width))), Image.LANCZOS)
+        o.write(im.tobytes())
+        o.Width, o.Height, o.BitsPerComponent = im.width, im.height, 8
+        o.ColorSpace = Name.DeviceGray if gray else Name.DeviceRGB
+        if '/DecodeParms' in o:
+            del o['/DecodeParms']
+
+
+def recode(pdf, quality, lossless):
+    """사진(JPEG)은 quality 로, 무손실로 들어간 큰 그림은 lossless 로 다시 저장. 투명한 곳(SMask)은 그대로 둔다"""
     import pikepdf
     from pikepdf import Name, PdfImage
 
-    def one(o):
+    def one(o, q):
+        size = len(o.read_raw_bytes())
         try:
-            im = PdfImage(o).as_pil_image().convert('RGB')
+            im = PdfImage(o).as_pil_image()
         except Exception:
             return
+        gray = im.mode == 'L'
         b = io.BytesIO()
-        im.save(b, 'JPEG', quality=quality)
-        if b.tell() < len(o.read_raw_bytes()) * .97:
+        (im if gray else im.convert('RGB')).save(b, 'JPEG', quality=q)
+        if b.tell() < size * .97:
             o.write(b.getvalue(), filter=Name.DCTDecode)
-            o.ColorSpace = Name.DeviceRGB
-            if '/DecodeParms' in o:
-                del o['/DecodeParms']
+            o.ColorSpace = Name.DeviceGray if gray else Name.DeviceRGB
+            o.BitsPerComponent = 8
+            for k in ('/DecodeParms', '/Decode'):
+                if k in o:
+                    del o[k]
+    masks = {o.SMask.objgen for o in pdf.objects if isinstance(o, pikepdf.Stream) and '/SMask' in o}
     for o in pdf.objects:
-        if isinstance(o, pikepdf.Stream) and o.get('/Subtype') == Name.Image and o.get('/Filter') == Name.DCTDecode and len(o.read_raw_bytes()) > 40_000:
-            one(o)
+        if not isinstance(o, pikepdf.Stream) or o.get('/Subtype') != Name.Image or o.objgen in masks or '/ImageMask' in o or len(o.read_raw_bytes()) <= 40_000:
+            continue
+        if o.get('/Filter') == Name.DCTDecode:
+            if quality:
+                one(o, quality)
+        elif o.get('/Filter') in (None, Name.FlateDecode):
+            one(o, lossless)
 
 
 def merge(folder, out, title):
     import pikepdf
     pages = sorted(glob.glob(f'{folder}/*.pdf'))
-    for quality in (0, 60, 54, 48):
+    for quality in (0, 60, 54, 48, 42, 36):
         pdf = pikepdf.new()
         for f in pages:
             with pikepdf.open(f) as one:
                 pdf.pages.extend(one.pages)
-        if quality:
-            recode(pdf, quality)
+        share(pdf)
+        pdf.remove_unreferenced_resources()
+        narrow(pdf)
+        recode(pdf, quality, min(82, quality + 20) if quality else 82)
         pdf.docinfo['/Title'] = title
         pdf.remove_unreferenced_resources()
         pdf.save(out, object_stream_mode=pikepdf.ObjectStreamMode.generate)

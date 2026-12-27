@@ -86,6 +86,6 @@ grant execute on function public.portfolio_job_finish(uuid, jsonb, jsonb) to ser
 
 insert into public.usage_checks (key, area, device, who, title, steps, expect, path, since, sort) values
   ('portfolio-auto-update', '협업·자료', 'PC', '관리자', '포트폴리오 자동 업데이트로 새 현장이 들어가는지',
-   E'회사 자료실에서 ''자동 업데이트''를 누릅니다.\n넣을 현장의 글과 사진을 확인하고 ''이대로 만들기''를 누릅니다.\n끝났다고 나오면 카드의 ''보기''와 ''내려받기''를 누릅니다.\n내려받은 PDF 첫 장의 ''움직이는 버전 보기''를 누릅니다.',
+   E'회사 자료실에서 ''포트폴리오 자동 업데이트''를 누릅니다.\n넣을 현장의 글과 사진을 확인하고 ''이대로 만들기''를 누릅니다.\n끝났다고 나오면 카드의 ''보기''와 ''내려받기''를 누릅니다.\n내려받은 PDF 첫 장의 ''움직이는 버전 보기''를 누릅니다.',
    '효과 버전과 PDF 모두에 새 현장이 보이고, 전에 보낸 공유 링크도 새 버전으로 열립니다.', '/company', '2026-12-27', 1102)
 on conflict (key) do update set area = excluded.area, device = excluded.device, who = excluded.who, title = excluded.title, steps = excluded.steps, expect = excluded.expect, path = excluded.path, since = excluded.since, sort = excluded.sort;
