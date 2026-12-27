@@ -24,7 +24,7 @@ import { Button, SectionHead } from '../components/ui'
 import { useAction, useApp, useAsync } from '../lib/app'
 import { MARK_VIEW_WIDTH, markSizes, markTag } from '../lib/siteMarks'
 import { renderPending } from '../lib/siteMarkRender'
-import type { Project, SiteDriveStatus, SiteMark, SitePlan, SiteShot, SiteSurveyItem } from '../lib/types'
+import type { DrawingPin, Project, SiteDriveStatus, SiteMark, SitePlan, SiteShot, SiteSurveyItem } from '../lib/types'
 
 type Tab = 'check' | 'photo' | 'plan' | 'field'
 const LAST = 'wkly-site-project'
@@ -353,7 +353,7 @@ function PhotoTab({ project, projects }: { project: Project; projects: Project[]
           onCancel={() => (setPicking(false), setPicked([]))}
           onMove={to =>
             void run(async () => {
-              for (const s of shots.filter(x => picked.includes(x.id))) await api.saveSitePhoto({ id: s.id, project_id: to, path: s.path, survey_item_id: null, plan_id: null, plan_x: null, plan_y: null })
+              for (const s of shots.filter(x => picked.includes(x.id))) await api.saveSitePhoto({ id: s.id, project_id: to, path: s.path, survey_item_id: null, plan_id: null, plan_x: null, plan_y: null, pin_id: null })
               setPicking(false)
               setPicked([])
               reload()
@@ -562,8 +562,9 @@ function MeasureEditor({ shot, items, onClose, onSaved }: { shot: SiteShot; item
 }
 
 function PlanTab({ project, projects }: { project: Project; projects: Project[] }) {
-  const { api, version } = useApp()
+  const { api, me, version, toast } = useApp()
   const { busy, run } = useAction()
+  const [step, setStep] = useState('')
   const savingHint = useSavingDataHint()
   const { data, reload } = useAsync(
     async () => {
@@ -590,11 +591,44 @@ function PlanTab({ project, projects }: { project: Project; projects: Project[] 
     files?.[0] &&
     run(async () => {
       const f = files[0]
-      const up = await api.uploadSitePhoto(project.id, f)
-      const p = await api.saveSitePlan({ project_id: project.id, path: up.path, name: f.name.replace(/\.[^.]+$/, '') || '도면' })
-      setPlanId(p.id)
+      try {
+        const { planToDrive, uploadPlan } = await import('../lib/planUpload')
+        const r = await uploadPlan(api, project.id, f, setStep)
+        setPlanId(r.first.id)
+        reload()
+        setStep('원본을 드라이브에 저장하는 중')
+        const kept = await planToDrive(api, project.id, f)
+        toast([
+          r.pages > 1 ? `도면 ${r.pages}쪽을 올렸습니다.` : '도면을 올렸습니다.',
+          r.total > r.pages ? `전체 ${r.total}쪽 가운데 앞 ${r.pages}쪽만 넣었습니다.` : '',
+          kept ? '' : '원본을 드라이브에 저장하지 못했습니다. 드라이브 화면에서 한 번 더 올려 주세요.',
+        ].filter(Boolean).join(' '))
+      } finally {
+        setStep('')
+      }
+    })
+  const removePlan = () => {
+    if (!plan) return
+    void run(async () => {
+      const n = (await api.listDrawingPins(project.id, plan.path)).length
+      if (!window.confirm(`도면 '${plan.name}'을 지울까요?${n ? ` 이 도면의 핀 ${n}개도 함께 지워집니다.` : ''} 사진은 '사진 실측'에 그대로 남습니다.`)) return
+      await api.deleteSitePlan(plan.id)
+      setPlanId(null)
       reload()
-    }, '도면을 올렸습니다.')
+      toast('도면을 지웠습니다.')
+    })
+  }
+  /** 핀 사진: 실측 사진으로 올리고(드라이브 자동 저장) 핀에 이음 */
+  const addPinPhotos = async (pin: DrawingPin, files: File[]) => {
+    try {
+      for (const f of files) {
+        const up = await api.uploadSitePhoto(project.id, f)
+        await api.saveSitePhoto({ project_id: project.id, path: up.path, marks: [], memo: `[${pin.kind}] ${pin.note}`.slice(0, 200), plan_id: plan?.id ?? null, pin_id: pin.id })
+      }
+    } finally {
+      reload()
+    }
+  }
   const tap = (e: React.PointerEvent) => {
     if (!placing || !plan) return
     const r = box.current!.getBoundingClientRect()
@@ -609,21 +643,21 @@ function PlanTab({ project, projects }: { project: Project; projects: Project[] 
     }, '도면에 사진을 놓았습니다.')
   }
   const pins = data.shots.filter(s => plan && s.plan_id === plan.id && s.plan_x != null && s.plan_y != null)
-  const loose = data.shots.filter(s => !plan || s.plan_id !== plan.id)
+  const loose = data.shots.filter(s => !s.pin_id && (!plan || s.plan_id !== plan.id))
   const peekShot = data.shots.find(s => s.id === peek)
   return (
     <section className="section">
       <div className="site-upload">
         <label className={`btn btn-blue ${busy ? 'disabled' : ''}`}>
           <Upload size={18} /> 도면 올리기
-          <input type="file" accept="image/*" hidden disabled={busy} onChange={e => (addPlan(e.target.files), (e.target.value = ''))} />
+          <input type="file" accept="image/*,.pdf,application/pdf" hidden disabled={busy} onChange={e => (addPlan(e.target.files), (e.target.value = ''))} />
         </label>
         <label className={`btn btn-outline ${shotBusy ? 'disabled' : ''}`}>
           <Camera size={18} /> 찍어서 배치
           <input type="file" accept="image/*" capture="environment" hidden disabled={shotBusy} onChange={e => (uploadShots(e.target.files), (e.target.value = ''))} />
         </label>
       </div>
-      <span className="t-cap">도면은 이미지(JPG · PNG)로 올립니다. PDF 도면은 화면 캡처나 이미지로 저장해 올려 주세요.</span>
+      <span className="t-cap">{step || '이미지(JPG · PNG)나 PDF를 올립니다. PDF는 쪽마다 도면 한 장이 되고, 원본은 프로젝트 드라이브에 저장됩니다.'}</span>
       {data.plans.length > 0 && (movingPlan ? (
         <MoveBar
           what="도면"
@@ -645,11 +679,16 @@ function PlanTab({ project, projects }: { project: Project; projects: Project[] 
           }
         />
       ) : (
-        <div className="row">
-          <span className="t-cap grow">{plan ? `지금 도면: ${plan.name} · 핀 사진 ${data.shots.filter(x => x.plan_id === plan.id).length}장` : ''}</span>
+        <div className="row" style={{ flexWrap: 'wrap' }}>
+          <span className="t-cap" style={{ flex: '1 1 240px' }}>{plan ? `지금 도면: ${plan.name} · 핀 사진 ${data.shots.filter(x => x.plan_id === plan.id).length}장` : ''}</span>
           <Button size="sm" kind="outline" onClick={() => setMovingPlan(true)}>
-            이 도면 다른 프로젝트로 옮기기
+            다른 프로젝트로 옮기기
           </Button>
+          {plan && (plan.created_by === me.id || me.role === 'admin') && (
+            <Button size="sm" kind="outline" disabled={busy} onClick={removePlan}>
+              <Trash2 size={14} /> 도면 지우기
+            </Button>
+          )}
         </div>
       ))}
       {data.plans.length > 1 && (
@@ -675,7 +714,10 @@ function PlanTab({ project, projects }: { project: Project; projects: Project[] 
         <div className="site-empty">도면이 없습니다. [도면 올리기]로 평면도 이미지를 올리세요.</div>
       ) : layer === 'pin' ? (
         <Suspense fallback={<span className="t-cap">불러오는 중…</span>}>
-          <DrawingPins key={plan.id} projectId={project.id} fileKey={plan.path} src={planUrl} name={plan.name} onImageError={retryPlan} />
+          <DrawingPins key={plan.id} projectId={project.id} fileKey={plan.path} src={planUrl} name={plan.name} onImageError={retryPlan}
+            photoCount={id => data.shots.filter(s => s.pin_id === id).length}
+            renderPhotos={id => <PinShots key={id} shots={data.shots.filter(s => s.pin_id === id)} onDetach={s => void run(async () => { await api.saveSitePhoto({ id: s.id, project_id: s.project_id, path: s.path, plan_id: null, pin_id: null }); reload() }, '핀에서 뺐습니다. 사진은 사진 실측에 남아 있습니다.')} />}
+            onAddPhotos={addPinPhotos} />
         </Suspense>
       ) : (
         <>
@@ -713,6 +755,21 @@ function PlanTab({ project, projects }: { project: Project; projects: Project[] 
   )
 }
 
+/** 도면 핀에 붙인 사진들 — 누르면 바로 아래에 크게 */
+function PinShots({ shots, onDetach }: { shots: SiteShot[]; onDetach: (s: SiteShot) => void }) {
+  const [big, setBig] = useState<string | null>(null)
+  const shot = shots.find(s => s.id === big)
+  if (!shots.length) return null
+  return (
+    <>
+      <div className="dpin-shots">
+        {shots.map(s => <PickThumb key={s.id} shot={s} on={big === s.id} onPick={() => setBig(big === s.id ? null : s.id)} />)}
+      </div>
+      {shot && <PinPeek key={shot.id} shot={shot} moveLabel="핀에서 빼기" onMove={() => (setBig(null), onDetach(shot))} onClose={() => setBig(null)} />}
+    </>
+  )
+}
+
 function PickThumb({ shot, on, onPick }: { shot: SiteShot; on: boolean; onPick: () => void }) {
   const { url, retry, making, watch } = useSignedUrl(shot.path, true)
   return (
@@ -727,7 +784,7 @@ function PickThumb({ shot, on, onPick }: { shot: SiteShot; on: boolean; onPick: 
 /** 핀을 눌렀을 때 보이는 사진 칸의 최대 높이 (styles.css .ms-photo.small 의 max-height 와 같게) */
 const PEEK_HEIGHT = 260
 
-function PinPeek({ shot, onMove, onClose }: { shot: SiteShot; onMove: () => void; onClose: () => void }) {
+function PinPeek({ shot, onMove, onClose, moveLabel }: { shot: SiteShot; moveLabel?: string; onMove: () => void; onClose: () => void }) {
   const { url, retry } = useSignedUrl(shot.path)
   const [aspect, setAspect] = useState(4 / 3)
   return (
@@ -742,7 +799,7 @@ function PinPeek({ shot, onMove, onClose }: { shot: SiteShot; onMove: () => void
       <div className="row" style={{ gap: 8 }}>
         <span className="t-small grow">{shot.memo || (shot.marks.length ? `치수 ${shot.marks.map(m => m.value || '?').join(' · ')}` : '치수 없음')}</span>
         <button type="button" className="quick-btn" onClick={onMove}>
-          <MapPin size={13} /> 위치 옮기기
+          {moveLabel ?? <><MapPin size={13} /> 위치 옮기기</>}
         </button>
         <button type="button" className="icon-btn sm" onClick={onClose} aria-label="닫기">
           <X size={15} />
