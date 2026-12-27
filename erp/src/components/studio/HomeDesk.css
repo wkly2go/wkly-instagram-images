@@ -1,0 +1,32 @@
+/* 제작 › 홈페이지 — 회색 토큰만 */
+.hd { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.hd :is(ul, p, h3), .hd-check :is(ul, .hd-kind, h3) { margin: 0; padding: 0; list-style: none; }
+.hd-pc { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 9px 12px; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); color: var(--tx-body); }
+.hd-pc > span { flex: 1 1 260px; min-width: 0; }
+.hd b { font-weight: 600; color: var(--tx-title); }
+.aw-group > ul.hd-cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 262px), 1fr)); }
+.hd-card { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; padding: 12px; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); color: var(--tx-body); font: inherit; text-align: left; }
+button.hd-card { cursor: pointer; }
+button.hd-card:hover { border-color: var(--fx-stroke-strong); }
+button.hd-card:focus-visible { outline: 2px solid var(--ink-strong); outline-offset: 1px; }
+.hd-kind { color: var(--tx-sub); font-size: var(--fs-body); }
+.hd-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.hd-card .hd-btns { margin-top: auto; padding-top: 6px; }
+.aw-group > ul.hd-list { display: block; }
+.aw-group li.hd-line { display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; padding: 9px 4px; border-bottom: 1px solid var(--fx-stroke); }
+.hd-name { display: flex; flex-direction: column; min-width: 0; }
+.hd-why { color: var(--tx-body); }
+.hd-url { grid-column: 2 / -1; display: flex; gap: 6px; }
+.hd-url .input { flex: 1; min-width: 0; }
+@container rv (max-width: 640px) {
+  .aw-group li.hd-line { grid-template-columns: minmax(0, 1fr); justify-items: start; }
+  .hd-url { grid-column: 1; width: 100%; }
+}
+.hd-check { display: flex; flex-direction: column; gap: 10px; }
+.hd-sure { display: flex; gap: 8px; align-items: baseline; }
+.hd-post { max-width: 720px; width: 100%; margin: 0 auto; padding: 14px 0; border-top: 1px solid var(--fx-stroke); }
+.hd-post > h3 { margin: 2px 0 12px; font-size: var(--fs-title); }
+.hd-body { line-height: 1.7; }
+.hd-body img { display: block; width: 100%; height: auto; margin: 0 0 12px; }
+.hd-body table { width: 100%; border-collapse: collapse; }
+.hd-body :is(td, th) { padding: 8px; border: 1px solid var(--fx-stroke); vertical-align: top; text-align: left; }

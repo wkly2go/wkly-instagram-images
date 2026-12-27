@@ -34,9 +34,10 @@ import { createSupabaseTrashApi } from './studio/trashApi'
 import { createSupabaseTemplateApi } from './studio/templateApi'
 import type { InterviewArticleApi } from './studio/interviewArticleApi'
 import type { LetterApi } from './studio/letterApi'
+import type { HomePostApi } from './studio/homePostApi'
 import type { TrendApi } from './studio/trendApi'
 import type { PopupApi } from './studio/popupApi'
-import { ARTICLE_NAMES, BACKLINK_NAMES, CONNECT_NAMES, FIGMA_NAMES, INDEX_NAMES, LETTER_NAMES, TREND_NAMES } from './lazyNames'
+import { ARTICLE_NAMES, BACKLINK_NAMES, CONNECT_NAMES, FIGMA_NAMES, HOME_NAMES, INDEX_NAMES, LETTER_NAMES, TREND_NAMES } from './lazyNames'
 import { POPUP_NAMES } from './studio/popupNames'
 import { createSupabaseBoardApi } from './boardApi'
 import type { FigmaApi } from './figmaApi'
@@ -305,6 +306,7 @@ export function createSupabaseApi(url: string, key: string): Api {
     ...createSupabaseTemplateApi(sb),
     ...lazyApi<InterviewArticleApi>(() => import('./studio/interviewArticleApi').then(m => m.createSupabaseInterviewArticleApi(sb)), ARTICLE_NAMES),
     ...lazyApi<LetterApi>(() => import('./studio/letterApi').then(m => m.createSupabaseLetterApi(sb)), LETTER_NAMES),
+    ...lazyApi<HomePostApi>(() => import('./studio/homePostApi').then(m => m.createSupabaseHomePostApi(sb)), HOME_NAMES),
     ...lazyApi<TrendApi>(() => import('./studio/trendApi').then(m => m.createSupabaseTrendApi(sb)), TREND_NAMES),
     ...lazyApi<PopupApi>(() => import('./studio/popupApi').then(m => m.createSupabasePopupApi(sb)), POPUP_NAMES),
     ...createSupabaseBoardApi(sb),

@@ -9,7 +9,8 @@
     "/e/*",
     "/d/*",
     "/w/*",
-    "/health"
+    "/health",
+    "/popup-feed"
   ],
   "exclude": []
 }

@@ -1,0 +1,17 @@
+/* 홈페이지 올리기 — 회색 토큰만 */
+.hp { display: flex; flex-direction: column; gap: 12px; max-width: 860px; color: var(--tx-body); }
+.hp :is(h2, h3, p, ol, ul, dl, dd) { margin: 0; }
+.hp-back { align-self: flex-start; }
+.hp-sub { color: var(--tx-sub); }
+.hp-state { display: flex; flex-direction: column; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); }
+.hp-state > div { display: grid; grid-template-columns: 110px minmax(0, 1fr); align-items: center; padding: 10px 12px; }
+.hp-state > div + div { border-top: 1px solid var(--fx-stroke); }
+.hp-state dt { color: var(--tx-sub); white-space: nowrap; }
+.hp-state dd { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.hp-how { padding: 10px 12px; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); }
+.hp-how summary { cursor: pointer; font-weight: 600; color: var(--tx-title); }
+.hp-how ol { padding: 10px 0 0 20px; }
+.hp-how li { padding: 5px 0; }
+.hp-log { padding: 0; list-style: none; }
+.hp-log li { display: flex; flex-wrap: wrap; gap: 4px 10px; padding: 8px 4px; border-bottom: 1px solid var(--fx-stroke); }
+.hp-log b { font-weight: 600; color: var(--tx-title); }

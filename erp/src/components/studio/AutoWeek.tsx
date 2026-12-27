@@ -1,7 +1,7 @@
 // 제작 첫 화면: 대분류 네 줄에 한 주치가 저절로 채워지고, 보고 한 번 누르면 적힌 시각에 올라간다
 //  (2026-12-26 대표 '제작소에 있는 제작형식은 모두 삭제하고 현재 대분류에 맞게 만들어 … 클릭한번에 제작하고 배포할 수 있도록' · '목적은 제작하는게 아니고 자동 생성이야')
 //  만들기는 서버(auto-make), 올리기는 검수자가 누른 것만(auto_slot_approve). 보지 않은 것까지 한꺼번에 승인하는 단추를 두지 말 것
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight, Film, Images, Pencil, Send } from 'lucide-react'
 import { friendlyError } from '../../lib/api'
 import { useAction, useApp, useAsync } from '../../lib/app'
@@ -20,6 +20,11 @@ import { dayBoard, emptyPhotos, filmNotes, openWeek, steps, waiting, weekTodo } 
 import { Badge, Button, Empty, Modal, ViewTabs, type Tone } from '../ui'
 import { PageCanvas } from './PageCanvas'
 import './AutoWeek.css'
+
+/** 인스타 편성 옆에 함께 두는 매체 (2026-12-27 대표 '홈페이지 배포하는 것도 첨부한공에 만들어, 기고와 뉴스레터도 동일하게') */
+const HomeDesk = lazy(() => import('./HomeDesk')), BacklinkDesk = lazy(() => import('./BacklinkDesk')), LetterDesk = lazy(() => import('./LetterDesk').then(m => ({ default: m.LetterDesk })))
+const OUT = [{ key: 'home', label: '홈페이지' }, { key: 'backlink', label: '기고' }, { key: 'letter', label: '뉴스레터' }] as const
+type Tab = Group | 'all' | (typeof OUT)[number]['key']
 
 const NONE: Pictures = {}
 const TONE: Partial<Record<AutoSlot['status'], Tone>> = { '확인 대기': 'yellow', 승인: 'green', 올림: 'gray', 실패: 'red', '확인 필요': 'red' }
@@ -48,7 +53,8 @@ export function AutoWeek({ reviews }: { reviews: Review[] }) {
   const popups = useAsync(() => api.autoPopups(week, to), [api, version, week], [] as AutoPopup[])
   // 사람이 볼 섭외 건수. 못 받아도 이 화면은 그대로 열림
   const calls = useAsync(async () => (await api.listOutreach().catch(() => [])).filter(o => canSend(o) || outreachTab(o) === 'todo').length, [api, version], 0)
-  const [pick, setPick] = useState<Group | 'all'>('all'), [date, setDate] = useState('')
+  const [pick, setPick] = useState<Tab>(() => OUT.find(o => o.key === query.get('p'))?.key ?? 'all'), [date, setDate] = useState('')
+  const out = !date && OUT.some(o => o.key === pick)
   const [open, setOpen] = useState<string | null>(null)
   const [permits, setPermits] = useState(false)
   const ready = waiting(data, today), working = data.some(s => s.status === '만드는 중' || s.status === '올리는 중')
@@ -93,8 +99,9 @@ export function AutoWeek({ reviews }: { reviews: Review[] }) {
           <Button kind="outline" size="sm" disabled={busy} onClick={() => flip(d.make, !d.publish, d.publish ? '정한 시각 배포를 껐습니다.' : '확인한 것은 적힌 시각에 올라갑니다.')}>{d.publish ? '정한 시각 배포 끄기' : '정한 시각 배포 켜기'}</Button>
         </span>}
       </details>}
-      {!date && <ViewTabs label="대분류" active={pick} onPick={setPick} items={[{ key: 'all' as Group | 'all', label: '전체' }, ...GROUPS.map(g => ({ key: g.key as Group | 'all', label: g.name }))]} />}
-      {error ? <p className="rv-sub">{error} <Button kind="outline" size="sm" onClick={reload}>다시 불러오기</Button></p>
+      {!date && <ViewTabs label="대분류" active={pick} onPick={setPick} items={[{ key: 'all' as Tab, label: '전체' }, ...GROUPS.map(g => ({ key: g.key as Tab, label: g.name })), ...OUT]} />}
+      {out ? <Suspense fallback={<Empty>불러오는 중</Empty>}>{pick === 'home' ? <HomeDesk reviews={reviews} may={!!d?.reviewer} /> : pick === 'backlink' ? <BacklinkDesk /> : <LetterDesk reviews={reviews} />}</Suspense>
+        : error ? <p className="rv-sub">{error} <Button kind="outline" size="sm" onClick={reload}>다시 불러오기</Button></p>
         : !data.length ? <Empty>{loading ? '불러오는 중' : week < weekOf() ? '이 주에는 저절로 만든 것이 없습니다.' : d?.make ? '15분 안에 이 주의 자리가 채워지기 시작합니다.' : '관리자가 자동 만들기를 켜면 이 주의 콘텐츠가 여기에 채워집니다.'}</Empty>
         : date ? <section className="aw-group"><h3>{weekday(date)}요일 {shortDate(date)}<span>{data.filter(s => s.day === date).length}편</span><Button kind="outline" size="sm" onClick={() => setDate('')}>한 주 모두 보기</Button></h3>
           <ul className={`aw-day n${data.filter(s => s.day === date).length}`}>{data.filter(s => s.day === date).map(s => <li key={s.id}><Card s={s} today={today} onOpen={() => setOpen(s.id)} /></li>)}</ul></section>
