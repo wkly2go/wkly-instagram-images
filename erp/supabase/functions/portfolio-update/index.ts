@@ -224,7 +224,8 @@ Deno.serve(async req => {
   if (!b) return json({ error: '요청 형식이 맞지 않습니다.' }, 400)
   try {
     if (typeof b.token === 'string') {
-      const { error } = await sb.rpc('agent_token_check', { p_token: b.token, p_scope: 'video_worker' })
+      // 처리기 열쇠는 이 함수가 확인한다 (틀리면 오류)
+      const { error } = await sb.rpc('agent_portfolio_pending', { p_token: b.token })
       if (error) return json({ error: '처리기 열쇠가 맞지 않습니다.' }, 403)
       if (b.action === 'claim') return json(await claim())
       if (b.action === 'sign') return json(await sign(b.id, b.files))
