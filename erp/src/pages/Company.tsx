@@ -8,7 +8,7 @@ import { FolderCheck, FolderUp, Lock, Plus, Upload } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
 import { toDateKey, todayKey } from '../lib/date'
 import { useRouter } from '../lib/router'
-import { COMPANIES, CYCLES, SUB_GROUPS, DOC_CATEGORIES, DOC_KINDS, MAX_FILE, daysLeft, docsFilter, driveWanted, isAccountOnly, isBought, money, subGroup, subProblem, subTotal,
+import { COMPANIES, CYCLES, SUB_GROUPS, DOC_CATEGORIES, DOC_KINDS, MAX_FILE, daysLeft, docsFilter, docsGrouped, driveWanted, isAccountOnly, isBought, money, subGroup, subProblem, subTotal,
   type CompanyDoc, type CompanyDocInput, type CompanyName, type CompanySub, type CompanySubInput, type DocKind, type SubGroup } from '../lib/companyApi'
 import { DocCard, DocShareModal, DocViewer } from '../components/DocViewer'
 import { isImage, isPdf, isWeb } from '../lib/docShare'
@@ -98,7 +98,9 @@ function Docs({ admin }: { admin: boolean }) {
       </div>
       {docs.error ? <Empty>불러오지 못했습니다. {docs.error}</Empty> : docs.loading ? <Empty>불러오는 중</Empty>
         : !list.length ? <Empty>{docs.data.length ? '맞는 자료가 없습니다.' : '아직 올린 자료가 없습니다. 자주 찾는 회사 서류와 양식부터 올려 보세요.'}</Empty>
-        : <div className="doc-cards">{list.map(d => {
+        : docsGrouped(list, toDateKey).map(({ group, docs: rows }) => <section key={group} className="doc-group" aria-label={group}>
+          <h3 className="doc-group-h">{group} <span>{rows.length}</span></h3>
+          <div className={`doc-cards${rows.length > 2 ? ' fill' : ''}`}>{rows.map(d => {
           const edits = admin || d.created_by === me.id, openable = canView(d) || (!!OFFICE_URL && !!officeKind(d.file_name))
           return (
             <DocCard key={d.id} doc={d} by={`${d.company} · ${d.created_by ? profileName(d.created_by) : '–'} · ${day(toDateKey(d.created_at))}`} openLabel={canView(d) ? '보기' : openable ? '열기' : undefined}
@@ -108,7 +110,7 @@ function Docs({ admin }: { admin: boolean }) {
               {driveWanted(d) && <button type="button" className="company-lock company-todrive" disabled={!!sending} title="구글 드라이브 '회사 자료실 (인트라넷)' 폴더에도 저장합니다" onClick={() => void toDrive(d)}><FolderUp size={11} /> {sending === d.id ? '저장 중' : '드라이브에 저장'}</button>}
             </DocCard>
           )
-        })}</div>}
+        })}</div></section>)}
       {picked && <DocForm files={picked} admin={admin} onClose={() => setPicked(null)} />}
       {edit && <DocForm doc={edit} admin={admin} onClose={() => setEdit(null)} />}
       {view && <DocViewer doc={view} onClose={() => setView(null)} onShare={view.admin_only ? undefined : () => setShare(view)} onDownload={() => void download(view)} />}
