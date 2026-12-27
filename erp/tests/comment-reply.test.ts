@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { judgeRequest, needsPerson, openHour, readInstagram, readYoutube, replyProblem, skipReason, verdicts } from '../supabase/functions/comment-reply/rules.ts'
+import { found, judgeRequest, lookAgain, lookVerdict, needsPerson, openHour, planFacts, popupFacts, postKey, readInstagram, readYoutube, replyProblem, skipReason, verdicts } from '../supabase/functions/comment-reply/rules.ts'
 
 const NOW = Date.parse('2026-12-25T05:00:00Z'), at = (h: number) => new Date(NOW - h * 3600_000).toISOString()
 
@@ -66,6 +66,45 @@ test('유튜브: 영상 글과 함께 읽고 우리 채널 글은 뺌', () => {
 })
 test('AI 에게는 같은 게시물 글을 한 번만, 쓴 사람 이름은 보내지 않음', () => {
   const x = { platform: 'instagram' as const, post_text: '글', body: '안녕', author: 'secret_name' }
-  const q = judgeRequest([x, x], [])
+  const q = judgeRequest([x, x], [], '2026-12-27')
   assert.equal(JSON.parse(q).posts.length, 1); assert.doesNotMatch(q, /secret_name/)
+})
+
+// ── 게시물 글에 없는 답 찾기 (2026-12-27 '위치알려주세요' · '투바투는??'이 직접 확인에 멈춰 있던 것)
+test('같은 영상의 watch · shorts 주소와 인스타그램 게시물을 같은 것으로 봄', () => {
+  assert.equal(postKey('https://www.youtube.com/watch?v=K8MdLEeZVPU'), 'K8MdLEeZVPU'); assert.equal(postKey('https://www.youtube.com/shorts/K8MdLEeZVPU'), 'K8MdLEeZVPU')
+  assert.equal(postKey('https://www.instagram.com/theweekly_magazine/reel/Dh_x-1/'), 'Dh_x-1'); assert.equal(postKey('https://example.com/p/abc'), '')
+})
+test('영상 대본과 팝업 자료에 있는 사실로는 저절로 답함', () => {
+  const plan = planFacts({ blocks: [{ say: '방탄소년단은 둥근 응원봉이에요.' }, { say: '예약해야 해요.', card: { kind: 'when', open: '2026-12-15', until: '2026-12-27', hours: '매일 12:00~20:00', book: '예약 필요' } }, {}] })
+  assert.match(plan, /방탄소년단/); assert.match(plan, /기간 2026-12-15 ~ 2026-12-27, 운영 매일 12:00~20:00, 예약 필요/); assert.equal(planFacts(null), '')
+  const rows = [{ starts: '2026-12-18', ends: '2027-01-03', doc: { title: '탑토이(TOP TOY) 팝업', region: '잠실', address: '서울 송파구 올림픽로 300' } }]
+  const facts = popupFacts(rows, '잠실에 탑토이가 왔어요')
+  assert.match(facts, /올림픽로 300/)
+  // 이름만 같고 지역이 다르면 다른 팝업일 수 있다
+  assert.equal(popupFacts(rows, '성수 탑토이 팝업'), '')
+  const say = (f?: string) => verdicts('{"answers":[{"n":1,"act":"reply","reply":"송파구 올림픽로 300이에요.","reason":""}]}', [{ post_text: '잠실에 탑토이', facts: f }])[0].status
+  assert.deepEqual([say(facts), say()], ['답글 준비', '사람 확인'])
+})
+test('기사에서 찾은 답은 서로 다른 두 곳에서 근거 문장을 확인했을 때만', () => {
+  const a = { url: 'https://a.co.kr/1', outlet: '가', date: '', quote: '투모로우바이투게더 등 14개 팀의 응원봉을 전시한다' }, b = { ...a, url: 'https://www.b.com/2', quote: '참여 팀은 방탄소년단, 투모로우바이투게더다' }
+  const pages = { [a.url]: `앞 ${a.quote}. 뒤`, [b.url]: `앞 ${b.quote}. 뒤`, 'https://www.a.co.kr/9': a.quote }
+  const go = (reply: string, proofs: typeof a[], read: Record<string, string> = pages) => lookVerdict(found({ answers: [{ n: 1, reply, reason: '', proofs }] }, 1)[0], read, '용산 팝업')
+  assert.deepEqual(go('네, 투바투 응원봉도 있어요.', [a, b]), { status: '답글 준비', reply: '네, 투바투 응원봉도 있어요.', reason: '확인한 곳: a.co.kr, b.com' })
+  assert.equal(go('있어요.', [a]).status, '사람 확인')
+  assert.equal(go('있어요.', [a, { ...a, url: 'https://www.a.co.kr/9' }]).status, '사람 확인')
+  assert.equal(go('있어요.', [a, b], { [a.url]: pages[a.url] }).status, '사람 확인')
+  // 확인한 문장에 없는 숫자
+  assert.equal(go('한강대로 42예요.', [a, b]).status, '사람 확인'); assert.equal(go('14개 팀이 있어요.', [a, b]).status, '답글 준비')
+  assert.equal(go('', []).status, '사람 확인'); assert.equal(lookVerdict(null, {}, '').status, '사람 확인')
+  assert.deepEqual(found('x', 2), [null, null])
+  // 확인 못 한 근거는 까닭을 적어 한 번 더 찾게 한다
+  const list = (proofs: typeof a[]) => found({ answers: [{ n: 1, reply: '있어요.', reason: '', proofs }] }, 1)
+  assert.equal(lookAgain(list([a, b]), pages), '')
+  assert.equal(lookAgain(list([a, b]), { [a.url]: pages[a.url] }), '1번: https://www.b.com/2 열리지 않음')
+  assert.equal(lookAgain(list([a, b]), { ...pages, [b.url]: '다른 글' }), '1번: https://www.b.com/2 그 문장이 본문에 없음'); assert.equal(lookAgain(list([a]), pages), '1번: 한 곳뿐임')
+})
+test('찾아볼 물음은 표시만 하고, 찾기 전에는 답글을 달지 않음', () => {
+  const [v] = verdicts('{"answers":[{"n":1,"act":"look","reply":"아마 있어요","reason":"참여 팀"}]}', [{ post_text: '' }])
+  assert.deepEqual(v, { status: '사람 확인', reply: '', reason: '참여 팀', look: true })
 })

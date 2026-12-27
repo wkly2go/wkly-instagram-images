@@ -41,7 +41,7 @@ export default function CommentDesk({ roles }: { roles: ReviewRoles }) {
       <section className="cd-top" aria-label="자동 답글">
         <div className="cd-state">
           <h2>자동 답글 {state.on ? '켜짐' : '꺼짐'}</h2>
-          <p className="rv-sub">{state.on ? '10분마다 새 댓글을 보고 오전 8시와 밤 10시 사이에 답합니다. 문의나 불만은 답하지 않고 알려 드립니다.' : '10분마다 새 댓글을 읽고 답글을 준비만 합니다. 켜기 전에는 저절로 달리지 않습니다.'}</p>
+          <p className="rv-sub">{state.on ? '10분마다 새 댓글을 보고 오전 8시와 밤 10시 사이에 답합니다. 위치나 기간처럼 게시물에 없는 것은 영상 대본, 팝업 자료, 공개 기사에서 확인해 답하고, 문의나 불만은 알려 드립니다.' : '10분마다 새 댓글을 읽고 답글을 준비만 합니다. 켜기 전에는 저절로 달리지 않습니다.'}</p>
           {state.info?.ai && <p className="cd-bad">{state.info.ai}</p>}
         </div>
         <div className="cd-btns">

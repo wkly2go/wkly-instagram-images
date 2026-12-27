@@ -136,10 +136,10 @@ export function Field({ label, children, className = '' }: { label: string; chil
   )
 }
 
-export function Modal({ title, onClose, children, actions, wide }: { title: string; onClose: () => void; children: ReactNode; actions?: ReactNode; wide?: boolean }) {
+export function Modal({ title, onClose, children, actions, wide, over }: { title: string; onClose: () => void; children: ReactNode; actions?: ReactNode; wide?: boolean; /** 화면 전체 보기 창 위에서 열 때 — 결과 칸으로 보내지 않음 */ over?: boolean }) {
   // 넓은 화면의 결과 칸은 비모달이므로 배경 탐색과 기존 탭 순서를 유지한다.
   const panelWide = usePanelWide()
-  const inSidePanel = !!(panelWide && detailSlot?.isConnected)
+  const inSidePanel = !!(!over && panelWide && detailSlot?.isConnected)
   const dialogRef = useRef<HTMLElement | null>(null)
   // 자식의 autoFocus가 실행되기 전에 창을 연 컨트롤을 기억한다.
   const returnFocusRef = useRef<HTMLElement | null>(document.activeElement instanceof HTMLElement ? document.activeElement : null)

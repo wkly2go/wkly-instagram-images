@@ -119,6 +119,8 @@ const drop = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== u
 /** 시리즈 릴스의 모양 이름 */
 export const SERIES = ['curation', 'route', 'tips', 'spot']
 const seriesOf = v => (SERIES.includes(v) ? v : undefined)
+/** 볼 것 장면의 수를 늘 똑같이 두는 시리즈 (2026-12-27 대표 '구성은 항상 동일하게 만들어야해'). supabase/functions/video-worker/reel.ts 의 SPACES 와 같은 값 */
+export const SPACES = { curation: 4, tips: 2 }
 /** 노란 '여기 서세요' 자리. AI 는 화면 비율(0..1)로, 편집 화면은 1080×1920 자리로 적는다. 자리를 모르면 넣지 않는다 */
 const cleanHere = v => {
   if (!v || typeof v !== 'object') return undefined
@@ -417,7 +419,7 @@ export function cleanTwo(raw, clips, kind) {
     const say = line(b?.say, 90), shots = cleanShots(b?.shots, clips, used)
     if (!say || !shots.length) continue
     if (!(b.role in ORDER)) return null
-    const middle = b.role === 'brand' || b.role === 'space', card = middle || series ? cleanCard(b.card, series) : undefined
+    const middle = b.role === 'brand' || b.role === 'space', card = (middle || series) && (series !== 'curation' || b.card?.kind === 'when') ? cleanCard(b.card, series) : undefined
     const here = series === 'spot' ? cleanHere(b.here) : undefined
     if (here) shots.length = 1
     blocks.push(drop({ role: b.role, top: b.role === 'open' ? undefined : cleanTop(b.top), label: middle && !card ? brief(b.label, 14) : '', about: middle && !card ? brief(b.about, 18) || undefined : undefined, card, source: line(b.source, 40) || undefined, here, asked: b.role === 'space' && !card && b.asked === true ? true : undefined, say, read: line(b.read, 160) || readAloud(say), facts: [], shots }))
@@ -426,6 +428,12 @@ export function cleanTwo(raw, clips, kind) {
   // 날짜 카드는 마지막 질문 바로 앞으로
   blocks.sort((a, b) => ORDER[a.role] - ORDER[b.role] || (a.card?.kind === 'when') - (b.card?.kind === 'when'))
   const count = role => blocks.filter(b => b.role === role).length, title = brief(raw?.title, 18), place = brief(raw?.place, 18)
+  // 구성을 늘 똑같이 두는 시리즈: 넘친 볼 것은 뒤에서 빼고 마지막 장면(가는 정보 · 고친 뒤)은 남긴다. 모자라거나 말이 길면 다시 쓰게 한다
+  const want = SPACES[series]
+  if (want) {
+    while (count('space') > want) blocks.splice(blocks.findLastIndex(b => b.role === 'space') - 1, 1)
+    if (count('space') < want || blocks.reduce((a, b) => a + syllables(b.say), 0) > TWO_LIMIT) return null
+  }
   // 59초가 넘을 것 같으면 뒤쪽 아이템부터 뺀다
   while (blocks.reduce((a, b) => a + syllables(b.say), 0) > TWO_LIMIT) {
     const last = f => blocks.findLastIndex(b => b.role === 'space' && f(b)), spare = last(b => !b.card && !b.asked), why = last(b => b.card?.kind === 'turn' || b.card?.kind === 'why')

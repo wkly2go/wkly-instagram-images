@@ -18,7 +18,7 @@ import fs from 'node:fs/promises'
 import { createReadStream, existsSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { MISSING_LIMIT, PAID, cleanTwo, clipTag, faceShots, jobFolders, proxySeconds, readLines, rematch, setPoints, setRings, setSpans, shotViews, spread, spreadEach, tidy, tidyLook, toCover, toRender, voiceKey, wantsPoint } from './reel-plan.mjs'
+import { MISSING_LIMIT, PAID, SPACES, cleanTwo, clipTag, faceShots, jobFolders, proxySeconds, readLines, rematch, setPoints, setRings, setSpans, shotViews, spread, spreadEach, tidy, tidyLook, toCover, toRender, voiceKey, wantsPoint } from './reel-plan.mjs'
 
 const run = promisify(execFile)
 const HOME = os.homedir()
@@ -94,13 +94,19 @@ async function listVideos(folderAbs) {
   return out
 }
 
+/** 서버가 받는 사진 한 장의 글자 수(base64 · video-worker/plan.ts MAX_IMAGE_CHARS 와 같게)와, 넘으면 차례로 낮춰 볼 화질. 한 장만 넘어도 그 팝업의 장면 확인이 통째로 빠졌음 (2026-12-27) */
+const SHEET_CHARS = 280_000, SHEET_Q = ['9', '12', '16', '24']
+
 /** 클립마다 장면 사진 8칸(4×2)을 한 장으로 */
 async function contactSheet(clip, index, tmp, { from = 0, to = clip.duration, width = 240, name = 'clip' } = {}) {
   const cells = 8
   const step = Math.max((to - from) / cells, from || name !== 'clip' ? 0.1 : 0.5)
   const times = Array.from({ length: cells }, (_, i) => Math.min(clip.duration - 0.1, from + step * i + step / 2)).map(t => Math.max(0, Number(t.toFixed(1))))
   const file = path.join(tmp, `${name}${String(index + 1).padStart(2, '0')}.jpg`)
-  await run(FFMPEG, ['-v', 'error', '-y', ...(from ? ['-ss', from.toFixed(2)] : []), '-i', clip.file, '-vf', `fps=1/${step.toFixed(3)},crop='min(iw,ih*9/16)':'min(ih,iw*16/9)',scale=${width}:-2,tile=4x2`, '-frames:v', '1', '-q:v', '9', file], { timeout: 180000 })
+  for (const q of SHEET_Q) {
+    await run(FFMPEG, ['-v', 'error', '-y', ...(from ? ['-ss', from.toFixed(2)] : []), '-i', clip.file, '-vf', `fps=1/${step.toFixed(3)},crop='min(iw,ih*9/16)':'min(ih,iw*16/9)',scale=${width}:-2,tile=4x2`, '-frames:v', '1', '-q:v', q, file], { timeout: 180000 })
+    if (Math.ceil((await fs.stat(file)).size / 3) * 4 <= SHEET_CHARS) break
+  }
   return { file, times }
 }
 
@@ -378,14 +384,15 @@ async function processJob(job) {
       let fix = '', ended = ''
       for (const [i, c] of clips.entries()) sheets.push(await contactSheet(c, i, tmp))
       // 멘트 없이 장면만 이은 영상은 완성본으로 남기지 않는다 (2026-12-23). 답을 못 읽은 때만 한 번 더 묻고, 그래도 없으면 실패로 알림
-      for (let n = 1; n <= 2 && !plan; n++) {
+      const tries = SPACES[job.look?.series] ? 3 : 2 // 구성이 정해진 시리즈는 장면 수까지 맞아야 해서 한 번 더
+      for (let n = 1; n <= tries && !plan; n++) {
         const got = await askServer(job, clips, sheets, research, fix)
         plan = got.plan ? cleanTwo(got.plan, clips, job.look?.series) : null
         if (plan) { ended = got.plan.ended ?? ''; break }
-        fix = got.fix ?? (got.plan ? '빠진 장면이나 커버 문구가 있습니다. 순서와 칸을 모두 채웁니다.' : '')
+        fix = got.fix ?? (got.plan ? `빠진 장면이나 커버 문구가 있${SPACES[job.look?.series] ? '거나 멘트가 너무 깁' : '습'}니다. 순서와 칸을 모두 채웁니다.` : '')
         const why = got.reason || 'AI 가 쓴 지시서에 빠진 것이 있습니다.'
         log(`지시서 ${n}번째 실패:`, why)
-        if (n === 2 || (!got.plan && !got.again)) throw new Error(`${why} 멘트 없는 영상을 완성본으로 남기지 않고 멈췄습니다.`)
+        if (n === tries || (!got.plan && !got.again)) throw new Error(`${why} 멘트 없는 영상을 완성본으로 남기지 않고 멈췄습니다.`)
       }
       plan.look = tidyLook(job.look)
       if (job.look?.ad) plan.blocks.forEach(b => { b.source = PAID })
@@ -403,14 +410,15 @@ async function processJob(job) {
     let { voices, note } = await speak(plan, tmp, !!given)
     if (plan.voice && !voices) throw new Error(`${note} 목소리 없는 영상을 완성본으로 남기지 않고 멈췄습니다. 다시 요청해 주세요.`)
     if (plan.form === 'two' && plan.voice) {
-      // 소리 없이 자막만 나오는 장면을 남기지 않는다: AI 가 쓴 아이템 · 설명 멘트는 빼고, 사람이 확인한 멘트나 여는 · 닫는 멘트면 멈춘다
+      // 소리 없이 자막만 나오는 장면을 남기지 않는다: AI 가 쓴 아이템 · 설명 멘트는 빼고, 사람이 확인한 멘트나 여는 · 닫는 멘트, 구성이 정해진 시리즈면 멈춘다
       const mute = plan.blocks.filter((_, i) => !voices[i])
-      if (mute.length && (given || mute.some(b => b.role !== 'space') || !plan.blocks.some((b, i) => b.role === 'space' && voices[i]))) throw new Error(`이 멘트를 맞는 발음으로 녹음하지 못했습니다: '${mute[0].say}' 글을 조금 바꿔 다시 요청해 주세요.`)
+      if (mute.length && (given || SPACES[plan.series] || mute.some(b => b.role !== 'space') || !plan.blocks.some((b, i) => b.role === 'space' && voices[i]))) throw new Error(`이 멘트를 맞는 발음으로 녹음하지 못했습니다: '${mute[0].say}' 글을 조금 바꿔 다시 요청해 주세요.`)
       note = mute.length ? `발음이 맞게 녹음되지 않아 뺀 장면: ${mute.map(b => b.label || b.say.slice(0, 14)).join(', ')}.` : note
       plan.blocks = plan.blocks.filter((_, i) => voices[i]); voices = voices.filter(Boolean)
     }
     const missed = await aim(job, plan, clips, voices, tmp)
     const two = plan.form === 'two', cover = await drawCover(plan, clips, tmp)
+    if (plan.series && !cover) throw new Error('커버를 그리지 못했습니다. 시리즈 릴스는 커버 화면으로 시작하므로 멈췄습니다. 다시 요청해 주세요.')
     const { final, preview, voice, made } = await render(plan, clips, voices, tmp, { cover_frame: two ? cover?.cover : undefined, keep: !!given?.hand })
     // 59초에 맞추느라 뺀 장면은 지시서와 녹음에서도 뺀다
     const gone = made.gone ?? [], heard = (voices ?? []).filter((_, i) => !gone.includes(i))

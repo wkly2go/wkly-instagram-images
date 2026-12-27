@@ -1,5 +1,6 @@
-// 콘텐츠 제작실 /review (2026-12-22 대표 '편집실을 인트라넷에 만드는걸로 해' · '컨텐츠 제작실에서 광고 집행까지') — 제작 → 검수 → 배포 → 광고 한 화면
+// 콘텐츠 제작실 /review (2026-12-22 대표 '편집실을 인트라넷에 만드는걸로 해' · '컨텐츠 제작실에서 광고 집행까지') — 제작 → 배포 → 광고 한 화면
 // 2026-12-25 광고·콘텐츠 메뉴를 여기로 합침(대표 '광고 기획 제작 집행 배포 관리 테스트 분석 보고, 소재 제작까지 모두 관장하게'): 대시보드 · 제작 · 검수 · 배포 · 광고 · 리서치. 안쪽 탭은 lib/adsMoved · components/studio/AdsWork
+// 2026-12-27 '검수' 단계를 없애고 배포에 합침(대표 '제작소에 검수 페이지가 필요한지 검토 후 삭제 가능하면 삭제해'): 올리기 전에 한 번 보고 누르는 것은 그대로, 화면만 하나로. 예전 주소 s=check 는 배포로
 // 제작은 components/studio/StudioMake · 광고는 components/studio/ContentAds, 검수와 게시는 이 파일.
 // 왼쪽에서 고르고 오른쪽에서 결정. 완성본은 드라이브 '올리기' 폴더에 넣으면 저절로 올라오고(review-sync), 급하면 여기에 바로 끌어다 놓음.
 // 승인 단추는 검수자에게만 보이고 서버도 다시 확인한다. 릴스는 검수자가 '배포하기'로 바로 올리고(2026-12-24), 나머지는 사람이 앱에서 올린 뒤 주소만 남김.
@@ -34,11 +35,13 @@ const PopupPost = lazy(() => import('../components/studio/PopupPost').then(m => 
 const AdsWork = lazy(() => import('../components/studio/AdsWork'))
 
 const TONE: Record<ReviewStatus, Tone> = { '검수 대기': 'yellow', '수정 요청': 'red', 승인: 'green', 게시함: 'gray', 내림: 'gray' }
+/** 배포 단계의 탭 이름 (DB 값은 그대로) */
+const TAB_NAME: Record<(typeof REVIEW_TABS)[number], string> = { '검수 대기': '확인할 것', '수정 요청': '수정 요청', 승인: '승인', 게시함: '배포완료' }
 const ACCEPT = 'image/jpeg,image/png,image/webp,video/mp4'
-type Step = 'board' | 'make' | 'check' | 'post' | 'ads' | 'research'
+type Step = 'board' | 'make' | 'post' | 'ads' | 'research'
 const STEPS: { key: Step; label: string; tabs: (typeof REVIEW_TABS)[number][] }[] = [
-  { key: 'board', label: '대시보드', tabs: [] }, { key: 'make', label: '제작', tabs: [] }, { key: 'check', label: '검수', tabs: ['검수 대기', '수정 요청'] },
-  { key: 'post', label: '배포', tabs: ['승인', '게시함'] }, { key: 'ads', label: '광고', tabs: [] }, { key: 'research', label: '리서치', tabs: [] },
+  { key: 'board', label: '대시보드', tabs: [] }, { key: 'make', label: '제작', tabs: [] },
+  { key: 'post', label: '배포', tabs: ['검수 대기', '수정 요청', '승인', '게시함'] }, { key: 'ads', label: '광고', tabs: [] }, { key: 'research', label: '리서치', tabs: [] },
 ]
 
 export default function Review() {
@@ -56,9 +59,9 @@ export default function Review() {
   const [syncing, setSyncing] = useState(false)
   const [drag, setDrag] = useState(false)
   // 알림에서 바로 열면 그 항목이 든 탭으로
-  const step: Step = id ? STEPS.find(s => s.tabs.some(t => t === open?.status))?.key ?? 'check' : oldPlan ? 'ads' : STEPS.find(s => s.key === query.get('s'))?.key ?? (['m', 'edit', 'iv', 'week', 'pick'].some(k => query.get(k)) ? 'make' : 'board')
+  const step: Step = id ? STEPS.find(s => s.tabs.some(t => t === open?.status))?.key ?? 'post' : oldPlan ? 'ads' : STEPS.find(s => s.key === (query.get('s') === 'check' ? 'post' : query.get('s')))?.key ?? (['m', 'edit', 'iv', 'week', 'pick'].some(k => query.get(k)) ? 'make' : 'board')
   const tabs = STEPS.find(s => s.key === step)!.tabs
-  const tab = picked && tabs.includes(picked) ? picked : open && open.status !== '내림' ? open.status : tabs[0] ?? '검수 대기'
+  const tab = picked && tabs.includes(picked) ? picked : open && open.status !== '내림' ? open.status : tabs.find(t => list.some(r => r.status === t)) ?? '검수 대기'
   // 배포 단계의 '댓글': 우리 게시물에 달린 댓글과 자동 답글
   const talk = step === 'post' && !id && query.get('t') === 'comments'
   const desk = tabs.length > 0 && query.get('s') !== 'trash' && !talk
@@ -66,9 +69,9 @@ export default function Review() {
   // PC 에서는 고르지 않아도 맨 위 항목이 바로 보임 (휴대폰은 목록부터)
   const [wide] = useState(() => window.matchMedia('(min-width: 1000px)').matches)
   const view = open ?? (wide && !id ? shown[0] ?? null : null)
-  const go = (next: string | null) => navigate(next ? `/review?id=${next}` : `/review?s=${desk ? step : 'check'}`)
+  const go = (next: string | null) => navigate(next ? `/review?id=${next}` : '/review?s=post')
   const trash = !id && query.get('s') === 'trash'
-  const tabItems = [...tabs.map(k => ({ key: k as string, label: k === '게시함' ? '배포완료' : k, count: k === '게시함' ? undefined : list.filter(r => r.status === k).length })), ...(step === 'post' ? [{ key: 'comments', label: '댓글' }] : [])]
+  const tabItems = [...tabs.map(k => ({ key: k as string, label: TAB_NAME[k], count: k === '게시함' ? undefined : list.filter(r => r.status === k).length || undefined })), ...(step === 'post' ? [{ key: 'comments', label: '댓글' }] : [])]
   const pickTab = (k: string) => {
     if (k === 'comments') { setUpload(null); navigate('/review?s=post&t=comments'); return }
     setTab(k as (typeof REVIEW_TABS)[number])
@@ -98,15 +101,15 @@ export default function Review() {
           <h1>{trash ? '드랍한 게시물' : '콘텐츠 제작실'}</h1>
           <span className="rv-head-btns">
             {trash ? <Button kind="outline" size="sm" onClick={() => navigate('/review?s=make')}><ArrowLeft size={13} /> 제작실로</Button> : <Button kind="outline" size="sm" onClick={() => { setUpload(null); navigate('/review?s=trash') }}><Trash2 size={13} /> 드랍한 게시물</Button>}
-            {step === 'check' && <><Button kind="outline" size="sm" disabled={syncing} onClick={() => void sync()}><RefreshCw size={13} /> {syncing ? '확인 중' : '드라이브 확인'}</Button>
+            {desk && <><Button kind="outline" size="sm" disabled={syncing} onClick={() => void sync()}><RefreshCw size={13} /> {syncing ? '확인 중' : '드라이브 확인'}</Button>
             <Button kind="primary" size="sm" onClick={() => setUpload({ files: [], of: null })}><Upload size={13} /> 완성본 올리기</Button></>}
           </span>
         </header>
-        {!trash && <ViewTabs label="단계" active={step} onPick={k => { setUpload(null); setTab(null); navigate(`/review?s=${k}`) }} items={STEPS.map(s => ({ key: s.key, label: s.label, count: s.key === 'check' ? list.filter(r => r.status === '검수 대기' || r.status === '수정 요청').length || undefined : undefined }))} />}
+        {!trash && <ViewTabs label="단계" active={step} onPick={k => { setUpload(null); setTab(null); navigate(`/review?s=${k}`) }} items={STEPS.map(s => ({ key: s.key, label: s.label, count: s.key === 'post' ? list.filter(r => r.status === '검수 대기' || r.status === '수정 요청').length || undefined : undefined }))} />}
         </div>}
-        {!trash && (step === 'check' || step === 'post') && <ViewTabs<string> label="검수 상태" active={talk ? 'comments' : tab} onPick={pickTab} items={tabItems} />}
-        {trash ? <StudioTrash /> : talk ? <Suspense fallback={<Empty>불러오는 중</Empty>}><CommentDesk roles={roles} /></Suspense> : step === 'make' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><StudioMake reviews={list} onUpload={() => { navigate('/review?s=check'); setUpload({ files: [], of: null }) }} /></Suspense> : step === 'board' || step === 'ads' || step === 'research' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><AdsWork key={step} stage={step} boost={<ContentAds reviews={list} />} /></Suspense> : <div className="rv-cols">
-          <section className="rv-list" aria-label="검수 목록">
+        {!trash && step === 'post' && <ViewTabs<string> label="배포 상태" active={talk ? 'comments' : tab} onPick={pickTab} items={tabItems} />}
+        {trash ? <StudioTrash /> : talk ? <Suspense fallback={<Empty>불러오는 중</Empty>}><CommentDesk roles={roles} /></Suspense> : step === 'make' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><StudioMake reviews={list} onUpload={() => { navigate('/review?s=post'); setUpload({ files: [], of: null }) }} /></Suspense> : step === 'board' || step === 'ads' || step === 'research' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><AdsWork key={step} stage={step} boost={<ContentAds reviews={list} />} /></Suspense> : <div className="rv-cols">
+          <section className="rv-list" aria-label="배포 목록">
             {error ? <p className="rv-sub">{error} <button type="button" className="btn btn-outline btn-sm" onClick={reload}>다시 불러오기</button></p>
               : shown.length ? (
                 <ul>
@@ -125,10 +128,10 @@ export default function Review() {
                     )
                   })}
                 </ul>
-              ) : <Empty>{loading ? '불러오는 중' : tab === '검수 대기' ? '검수할 것이 없습니다.' : `${tab === '게시함' ? '배포한 콘텐츠가' : `'${tab}' 항목이`} 없습니다.`}</Empty>}
-            {me.role === 'admin' && step === 'check' && <Roles roles={roles} />}
+              ) : <Empty>{loading ? '불러오는 중' : tab === '검수 대기' ? '확인할 것이 없습니다.' : `${tab === '게시함' ? '배포한 콘텐츠가' : `'${TAB_NAME[tab]}' 항목이`} 없습니다.`}</Empty>}
+            {me.role === 'admin' && tab === '검수 대기' && <Roles roles={roles} />}
           </section>
-          <section className="rv-main" aria-label="검수할 콘텐츠">
+          <section className="rv-main" aria-label="고른 콘텐츠">
             {upload ? <UploadForm key={upload.of?.id ?? 'new'} start={upload.files} of={upload.of} onClose={() => setUpload(null)} onDone={next => { setUpload(null); setTab(null); go(next) }} />
               : view ? <Detail key={`${view.id}-${view.version}`} item={view} roles={roles} onBack={() => go(null)} onUpload={() => setUpload({ files: [], of: view })} onMoved={() => setTab(null)} />
               : id && !loading ? <Empty>지웠거나 찾을 수 없는 항목입니다.</Empty>
@@ -389,11 +392,11 @@ function UploadForm({ start, of, onClose, onDone }: { start: File[]; of: Item | 
   const send = async () => {
     if (problem) { toast(problem); return }
     const id = of?.id ?? crypto.randomUUID()
-    if (await run(() => api.submitReview({ id, version: (of?.version ?? 0) + 1, title: title.trim(), kind: kind ?? auto, caption, files }, setStep), '검수함에 올렸습니다.')) onDone(id)
+    if (await run(() => api.submitReview({ id, version: (of?.version ?? 0) + 1, title: title.trim(), kind: kind ?? auto, caption, files }, setStep), '올렸습니다.')) onDone(id)
   }
   return (
     <form className="rv-up" onSubmit={e => { e.preventDefault(); void send() }}>
-      <h2>{of ? '고친 버전 올리기' : '검수함에 올리기'}</h2>
+      <h2>{of ? '고친 버전 올리기' : '완성본 올리기'}</h2>
       <label className="rv-drop"><Upload size={18} aria-hidden="true" /><span>사진이나 영상을 고르거나 끌어다 놓으세요</span><span className="rv-sub">JPG, PNG, WEBP, MP4 · 한 개 100MB까지</span><input type="file" multiple accept={ACCEPT} disabled={busy} onChange={e => { const more = [...(e.target.files ?? [])]; e.target.value = ''; setFiles(f => [...f, ...more]) }} /></label>
       {files.length > 0 && (
         <ol className="rv-files">

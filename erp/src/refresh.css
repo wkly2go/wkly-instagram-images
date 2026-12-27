@@ -208,7 +208,9 @@ html[data-theme="dark"] .app-page .main { border-radius: var(--v8-r-card) !impor
 
 /* ---------- 글자 진하게 (대표 지시 2026-11-16 '글자색을 더 진하게'): 본문 · 표 · 캡션까지 같은 진한 색 ---------- */
 html:not([data-theme="dark"]) body { color: var(--v8-text); }
-html:not([data-theme="dark"]) :is(.t-body, .t-small, .t-smallb, .t-bodyb, .board td, .cell-pre, p, li, dd) { color: var(--v8-text); }
+html:not([data-theme="dark"]) :is(.t-body, .t-small, .t-smallb, .t-bodyb, .board td, .cell-pre) { color: var(--v8-text); }
+/* 이름 없는 문단만 — 안내 글(.…-sub · .…-note)이 스스로 정한 회색을 덮지 않게 (2026-12-27) */
+:where(html:not([data-theme="dark"])) :where(p, li, dd) { color: var(--v8-text); }
 html:not([data-theme="dark"]) :is(.t-cap, .t-meta, .cap, .cell-sub, .filter-label, .label > span) { color: var(--v8-sub); }
 
 /* ================================================================================

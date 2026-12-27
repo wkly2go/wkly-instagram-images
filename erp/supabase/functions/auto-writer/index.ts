@@ -9,9 +9,9 @@ import { captionOf, type StudioDoc } from '../../../src/lib/studio/model.ts'
 import { articleText, type TrendDoc } from '../../../src/lib/studio/trendArticle.ts'
 import type { Line } from '../../../src/lib/studio/weekPlan.ts'
 import { MODEL } from '../ad-creative-week/week.ts'
-import { safeUrl } from '../connect/mcp.ts'
 import { writeCards } from '../trend-cards/write.ts'
-import { ARTICLE_TOOL, hostOf, makePack, plain, POST, POST_TOOL, postIssues, postRequest, RESEARCH, researchRequest, short, toPost, toTopic, toTrend, TOPIC_TOOL, TOPIC_TRIES, trendIssues, verify, WEB_MAX, WRITE, writeRequest, type Fact, type PostDoc, type Shot, type Topic } from './rules.ts'
+import { page } from './page.ts'
+import { ARTICLE_TOOL, hostOf, makePack, POST, POST_TOOL, postIssues, postRequest, RESEARCH, researchRequest, short, toPost, toTopic, toTrend, TOPIC_TOOL, TOPIC_TRIES, trendIssues, verify, WEB_MAX, WRITE, writeRequest, type Fact, type PostDoc, type Shot, type Topic } from './rules.ts'
 
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } })
 const HOME = 'https://qtfxdqvrqtwuswjriosj.supabase.co/rest/v1/rpc/wkly_auto_week'
@@ -82,24 +82,7 @@ async function ask(system: string, tool: { name: string }, text: string, web = f
   throw new Told('AI가 글을 끝까지 쓰지 못했습니다.')
 }
 
-// ── 근거 쪽 읽기. 공개된 https 주소만, 옮겨 가는 주소도 매번 다시 확인한다
-const PAGE_MAX = 3_000_000
-async function page(url: string): Promise<string> {
-  let at = safeUrl(url)
-  for (let i = 0; i < 4; i++) {
-    const r = await fetch(at, { redirect: 'manual', headers: { Accept: 'text/html', 'User-Agent': 'Mozilla/5.0 (compatible; source-check)' }, signal: AbortSignal.timeout(12_000) })
-    const to = r.status >= 300 && r.status < 400 ? r.headers.get('location') : null
-    if (to) { await r.body?.cancel(); at = safeUrl(new URL(to, at).href); continue }
-    if (!r.ok || !r.body || !/text\/html|xhtml/.test(r.headers.get('content-type') ?? '')) { await r.body?.cancel(); return '' }
-    const parts: Uint8Array[] = []
-    let size = 0
-    for await (const c of r.body) { parts.push(c); if ((size += c.length) > PAGE_MAX) break }
-    const all = new Uint8Array(await new Blob(parts as BlobPart[]).arrayBuffer()), head = new TextDecoder().decode(all.slice(0, 2000))
-    const set = /charset=["']?([\w-]+)/i.exec(`${r.headers.get('content-type')} ${head}`)?.[1] ?? 'utf-8'
-    try { return plain(new TextDecoder(set).decode(all)) } catch { return plain(new TextDecoder().decode(all)) }
-  }
-  return ''
-}
+// ── 근거 쪽 읽기
 async function read(facts: Fact[]): Promise<Record<string, string>> {
   const urls = [...new Set(facts.flatMap(f => f.proofs.map(p => p.url)))].slice(0, 40), out: Record<string, string> = {}
   for (let i = 0; i < urls.length; i += 8) await Promise.all(urls.slice(i, i + 8).map(async u => { out[u] = await page(u).catch(() => '') }))

@@ -1,9 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { alike, checkResearch, fillPlan, headline, HOOK_SWAPS, hiddenNames, learnedText, parseRings, parseSpans, readSpaces, REEL_SYSTEM, reelSystem, researchText, seriesText, stepless, syllableBudget, weakOpen } from '../supabase/functions/video-worker/reel.ts'
+import { alike, checkResearch, fillPlan, headline, HOOK_SWAPS, hiddenNames, learnedText, misshapen, parseRings, parseSpans, readSpaces, REEL_SYSTEM, reelSystem, researchText, seriesText, stepless, syllableBudget, weakOpen, type Research } from '../supabase/functions/video-worker/reel.ts'
 import { cleanCard, cleanTwo, clipTag, faceShots, fillShort, jobFolders, PAID, readAloud, rematch, setRings, setSpans, shotViews, spreadEach, syllables, tidy, toCover, toRender, TWO_LIMIT, wantsPoint } from '../tools/video-worker/reel-plan.mjs'
 import { draftPost } from '../src/lib/reelPublish.ts'
+import { INTRO, INTRO_MOVE, introLift } from '../src/lib/studio/reelSeries.ts'
 import { topOf } from '../src/lib/studio/reelTwo.ts'
 import { COVERS, coversOf, photosOf, pickCover } from '../src/lib/studio/reelCovers.ts'
 import { LIMIT, planProblem, setTop, timeline, type ReelPlan } from '../src/lib/studio/reelEdit.ts'
@@ -350,6 +351,33 @@ test("시리즈 릴스 (2026-12-26 대표 '전체 확정'): 단계는 한 장면
   assert.equal(planProblem({ ...back, clips: [] } as unknown as ReelPlan), null)
   assert.equal(seriesText(null), '')
   for (const s of ['curation', 'route', 'tips', 'spot'] as const) assert.match(seriesText(s), new RegExp(s.toUpperCase()))
+})
+
+test("CURATION 은 모두 같은 구성 (2026-12-27 대표 '구성은 항상 동일하게 만들어야해'): 일곱 장면 · 기간 달력은 여섯째에 · 커버로 시작", () => {
+  const space = (n: number, more = {}) => ({ role: 'space', say: `볼 것 ${'가나다라마바'[n]} 입니다.`, shots: [shot(3 + n)], ...more })
+  const given = (n: number, more: Record<number, object> = {}) => ({ title: '시험 팝업', place: '성수', cover: { photos: cover().photos, series: { name: '시험', lines: ['고른 까닭', '성수'] } }, blocks: [
+    { role: 'open', say: '성수에서 고른 팝업입니다.', shots: [shot(1)] }, { role: 'brand', say: '입구는 여기입니다.', shots: [shot(2)] }, ...Array.from({ length: n }, (_, i) => space(i, more[i])), { role: 'close', say: '무엇부터 보실래요?', shots: [shot(10)] }] })
+  const roles = (p: { blocks: { role: string }[] }) => p.blocks.map(b => b.role), SEVEN = ['open', 'brand', 'space', 'space', 'space', 'space', 'close']
+  // 넘치면 가는 정보(마지막)는 두고 볼 것을 줄이고, 모자라면 다시 묻는다
+  const many = cleanTwo(given(6), clips, 'curation')!
+  assert.deepEqual(roles(many), SEVEN)
+  assert.deepEqual(many.blocks.slice(2, 6).map((b: { say: string }) => b.say[4]), ['가', '나', '다', '바'])
+  assert.deepEqual(roles(cleanTwo(given(4), clips, 'curation')!), SEVEN)
+  assert.equal(cleanTwo(given(3), clips, 'curation'), null)
+  assert.equal(cleanTwo(given(3), clips, 'spot')!.blocks.length, 6, '다른 시리즈는 그대로')
+  assert.deepEqual([misshapen(given(4), 'curation'), misshapen(given(6), 'curation'), misshapen(given(1), null)], ['', '', ''])
+  assert.match(misshapen(given(3), 'curation'), /space 4개/); assert.match(misshapen(given(1), 'tips'), /space 2개/)
+  // 확인된 기간은 AI 가 빠뜨려도 여섯째 장면에 달력으로. 다른 그림은 넣지 않는다
+  const steps = { card: { kind: 'steps', steps: [{ label: '하나' }, { label: '둘' }] } }, r = { popup: { open: '2026-12-18', until: '2026-12-31', hours: '', book: '', brand: '', name: '' }, venue: { name: '', area: '', address: '' }, partner: null, articles: [] } as unknown as Research
+  const cards = (res: Research | null, today: string, more = {}) => (cleanTwo(fillPlan(given(4, more), res, '시험 성수', today, 'curation').plan, clips, 'curation')!.blocks as { card?: { kind: string } }[]).map(b => b.card?.kind ?? '')
+  assert.deepEqual(cards(r, '2026-12-27', { 1: steps }), ['', '', '', '', '', 'when', ''])
+  assert.deepEqual(cards(r, '2026-12-27', { 3: { card: { kind: 'when' } } }), ['', '', '', '', '', 'when', ''])
+  assert.deepEqual(cards(null, '2026-12-27', { 1: steps }), Array(7).fill(''))
+  assert.deepEqual(cards(r, '2027-01-02', { 3: { card: { kind: 'when' } } }), Array(7).fill(''), '끝난 팝업은 달력만 빼고 장면은 둔다')
+  // 인트로: 화면 편집기와 처리기가 같은 값
+  const py = readFileSync(new URL('../tools/video-worker/reel/make.py', import.meta.url), 'utf8')
+  assert.deepEqual(/INTRO, INTRO_MOVE = (\d+), (\d+)/.exec(py)!.slice(1).map(Number), [INTRO, INTRO_MOVE])
+  assert.deepEqual([introLift(0), introLift(INTRO - INTRO_MOVE), introLift(INTRO - 4), introLift(INTRO)], [0, 0, 480, 1920])
 })
 
 test("ROUTE 릴스 (2026-12-26 대표 '릴스 두 편'): 걷는 순서의 폴더를 고르게 읽고, 번호와 이름이 장면마다 나옴", () => {

@@ -7,7 +7,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { ChevronDown, ExternalLink, Megaphone } from 'lucide-react'
 import { friendlyError } from '../lib/api'
 import { useApp, useAsync } from '../lib/app'
-import { boardRows, channelLatest, filterRows, fitRows, groupRows, latest, mediaViews, noViews, sinceLabel, titleIn, type BoardPost, type BoardRow, type ChannelMedia, type ChannelMetric, type ContentReport, type PerfKey, type PostCat, type PostPerf } from '../lib/contentPerf'
+import { boardRows, channelLatest, filterRows, fitRows, groupRows, latest, measuredAt, mediaViews, noViews, sinceLabel, titleIn, type BoardPost, type BoardRow, type ChannelMedia, type ChannelMetric, type ContentReport, type PerfKey, type PostCat, type PostPerf } from '../lib/contentPerf'
 import { canAdvertise, MEDIA_NAME, type PostMedia, type Review } from '../lib/contentReview'
 import { addDays, manwon, shortDate, timeLabel, todayKey, toDateKey } from '../lib/date'
 import { Link } from '../lib/router'
@@ -55,6 +55,7 @@ export function PostBoard() {
   const table = useRef<HTMLDivElement>(null), [room, setRoom] = useState(0)
   useLayoutEffect(() => { if (height && table.current) setRoom(table.current.clientHeight) }, [height, groups.length > 0, strip.length > 0])
   const fit = height && room ? fitRows(groups.map(g => g.rows.length), Math.floor(room / LINE) - 1) : null
+  const measured = measuredAt(perf.data)
   const loading = (reviews.loading && !reviews.data.length) || (perf.loading && !perf.data.length)
   const reset = () => setMore({})
   return (
@@ -84,7 +85,7 @@ export function PostBoard() {
               {g.rows.length > n && <button type="button" className="pb-rest" onClick={() => setMore({ ...more, [g.cat]: (more[g.cat] ?? 0) + PAGE })}>{g.cat} {g.rows.length - n}건 더 보기</button>}
             </section>) })}
         </div>
-        <p className="pb-sub">숫자는 조회이고, 묶음 이름 줄은 매체마다의 합입니다. 매체끼리는 세는 방법이 달라 더하지 않습니다.</p>
+        <p className="pb-sub">{measured && <>{shortDate(toDateKey(measured))} {timeLabel(measured)}에 잰 조회입니다(세 시간마다 · 틱톡은 하루 한 번). </>}매체끼리는 세는 방법이 달라 더하지 않습니다.</p>
       </>}
       </section>
       <Insights traffic={traffic.data} trafficError={!!traffic.error && !traffic.loading} ads={ads.data} />
@@ -102,15 +103,15 @@ function Insights({ traffic, trafficError, ads }: { traffic: TrafficRow[]; traff
   return (
     <div className="pb-cards">
       <Card title="홈페이지 유입" day={portal.day ?? channel.day}>{portal.lines.length || channel.lines.length ? <>
-        <table><thead><tr><th>방문자</th><th>하루</th><th>앞날 대비</th><th>7일 합</th></tr></thead><tbody>{portal.lines.length > 0 && <Rows lines={portal.lines} />}</tbody>{channel.lines.length > 0 && <tbody className="next"><Rows lines={channel.lines} /></tbody>}</table>
+        <table><thead><tr><th>들어온 곳</th><th>방문자</th><th title="앞날보다">증감</th><th>7일 합</th></tr></thead><tbody>{portal.lines.length > 0 && <Rows lines={portal.lines} />}</tbody>{channel.lines.length > 0 && <tbody className="next"><Rows lines={channel.lines} /></tbody>}</table>
         {channel.lines.length > 0 && <p className="pb-sub">직접 방문에는 자동 프로그램이 섞였을 수 있음</p>}</> : <p className="pb-sub">{trafficError ? '유입 자료를 불러오지 못했습니다.' : '아직 받은 유입 자료가 없습니다.'}</p>}</Card>
-      <Card title="광고">{spend.length ? <table><thead><tr><th>매체</th><th>하루</th><th>7일 광고비</th><th>7일 클릭</th></tr></thead><tbody>{spend.map(a => <tr key={`${a.company}|${a.platform}`}><td>{a.company === '아트리어' && '아트리어 '}{a.platform} <span className={a.day < late ? 'late' : 'pb-sub'}>{shortDate(a.day)}</span></td><td>{manwon(a.cost)}</td><td>{manwon(a.weekCost)}</td><td>{num(a.weekClicks)}</td></tr>)}</tbody></table> : <p className="pb-sub">최근 30일에 받은 광고 수치가 없습니다.</p>}</Card>
+      <Card title="광고">{spend.length ? <table className="pb-spend"><thead><tr><th>매체</th><th>하루</th><th>7일 비용</th><th>7일 클릭</th></tr></thead><tbody>{spend.map(a => <tr key={`${a.company}|${a.platform}`}><td>{a.company === '아트리어' && '아트리어 '}{a.platform} <span className={a.day < late ? 'late' : 'pb-sub'}>{shortDate(a.day)}</span></td><td>{manwon(a.cost)}</td><td>{manwon(a.weekCost)}</td><td>{num(a.weekClicks)}</td></tr>)}</tbody></table> : <p className="pb-sub">최근 30일에 받은 광고 수치가 없습니다.</p>}</Card>
       {engines.length > 0 && <Card title="검색 성적" day={engines[0][1]!.day}>
-        <table><thead><tr><th>검색</th><th>클릭</th><th>노출</th><th>평균 순위</th></tr></thead><tbody>{engines.map(([name, t]) => <tr key={name}><td>{name}{t!.day !== engines[0][1]!.day && <span className="pb-sub"> {shortDate(t!.day)}</span>}</td>{['clicks', 'impressions', 'position'].map(k => <td key={k}>{t!.now[k] == null ? '–' : num(t!.now[k]!)}</td>)}</tr>)}</tbody></table>
-        {words.lines.length > 0 && <Lines unit="구글 검색어 · 클릭" lines={words.lines} />}
-        {langs.lines.length > 0 && <Lines unit="외국어 페이지 · 클릭" lines={langs.lines} />}
+        <table><thead><tr><th>검색 사이트</th><th>클릭</th><th>노출</th><th>평균 순위</th></tr></thead><tbody>{engines.map(([name, t]) => <tr key={name}><td>{name}{t!.day !== engines[0][1]!.day && <span className="pb-sub"> {shortDate(t!.day)}</span>}</td>{['clicks', 'impressions', 'position'].map(k => <Num key={k}>{t!.now[k] == null ? null : num(t!.now[k]!)}</Num>)}</tr>)}</tbody></table>
+        {words.lines.length > 0 && <Lines name="구글 검색어" unit="클릭" lines={words.lines} />}
+        {langs.lines.length > 0 && <Lines name="외국어 페이지" unit="클릭" lines={langs.lines} />}
       </Card>}
-      {tube.lines.length > 0 && <Card title="유튜브를 본 길" day={tube.day}><Lines unit="조회" lines={tube.lines} /></Card>}
+      {tube.lines.length > 0 && <Card title="유튜브를 본 길" day={tube.day}><Lines name="본 곳" unit="조회" lines={tube.lines} /></Card>}
       <AdChanges />
     </div>
   )
@@ -118,10 +119,11 @@ function Insights({ traffic, trafficError, ads }: { traffic: TrafficRow[]; traff
 function Card({ title, day, children }: { title: string; day?: string; children: ReactNode }) {
   return <section className="pb-card"><h2>{title}{day && <span className="pb-sub">{shortDate(day)}</span>}</h2>{children}</section>
 }
-function Lines({ unit, lines }: { unit: string; lines: TrafficLine[] }) {
-  return <table><thead><tr><th>{unit}</th><th>하루</th><th>앞날 대비</th><th>7일 합</th></tr></thead><tbody><Rows lines={lines} /></tbody></table>
+function Lines({ name, unit, lines }: { name: string; unit: string; lines: TrafficLine[] }) {
+  return <table><thead><tr><th>{name}</th><th>{unit}</th><th title="앞날보다">증감</th><th>7일 합</th></tr></thead><tbody><Rows lines={lines} /></tbody></table>
 }
-const Rows = ({ lines }: { lines: TrafficLine[] }) => <>{lines.map(l => <tr key={l.name}><td>{l.name || '알 수 없음'}</td><td>{l.value == null ? '–' : num(l.value)}</td><td>{l.up == null ? '–' : l.up === 0 ? '0' : up(l.up)}</td><td>{num(l.week)}</td></tr>)}</>
+const Num = ({ children }: { children: string | null }) => <td className={children == null ? 'none' : undefined}>{children ?? '–'}</td>
+const Rows = ({ lines }: { lines: TrafficLine[] }) => <>{lines.map(l => <tr key={l.name}><td>{l.name || '알 수 없음'}</td><Num>{l.value == null ? null : num(l.value)}</Num><Num>{l.up == null ? null : l.up === 0 ? '0' : up(l.up)}</Num><td>{num(l.week)}</td></tr>)}</>
 
 /** 묶음 이름 · 건수 · 매체마다 조회 합 (같은 매체끼리만 더함) */
 function GroupHead({ cat, rows }: { cat: PostCat; rows: BoardRow[] }) {
@@ -153,8 +155,9 @@ function Reaction({ row }: { row: BoardRow }) {
 }
 
 function Cell({ row, media, onOpen }: { row: BoardRow; media: PostMedia; onOpen: () => void }) {
-  const v = mediaViews(row, media), first = row.posts.find(p => p.media === media)
-  if (!first) return <span role="cell" className="pb-cell none"><span className="pb-m">{MEDIA_NAME[media]}</span><span aria-label="올리지 않음">–</span></span>
+  const v = mediaViews(row, media), first = row.posts.find(p => p.media === media && !p.perf?.gone)
+  const gone = !first && row.posts.some(p => p.media === media)
+  if (!first) return <span role="cell" className="pb-cell none"><span className="pb-m">{MEDIA_NAME[media]}</span>{gone ? <span>내려감</span> : <span aria-label="올리지 않음">–</span>}</span>
   const text = v.views == null ? noViews(row.at) : num(v.views)
   return (
     <span role="cell" className="pb-cell">
@@ -186,7 +189,7 @@ function Post({ post }: { post: BoardPost }) {
   const p = post.perf!, days = p.days.filter(d => d.views != null).slice(-7), last = p.days[p.days.length - 1]
   return (
     <section className="pb-post">
-      <h3><a href={post.url} target="_blank" rel="noreferrer"><ExternalLink size={13} aria-hidden="true" /> {MEDIA_NAME[post.media]}{post.label && ` ${post.label}`}</a>{last && <span className="pb-sub">{shortDate(last.d)} {timeLabel(last.at)}에 잼</span>}</h3>
+      <h3><a href={post.url} target="_blank" rel="noreferrer"><ExternalLink size={13} aria-hidden="true" /> {MEDIA_NAME[post.media]}{post.label && ` ${post.label}`}</a>{last && <span className="pb-sub">{shortDate(last.d)} {timeLabel(last.at)}에 잼{p.gone && ' · 지금은 내려간 게시물'}</span>}</h3>
       <dl className="pb-facts">{FACTS.map(([k, label]) => { const v = latest(p, k); return v ? <div key={k}><dt>{label}</dt><dd>{num(v.value)}</dd></div> : null })}</dl>
       {days.length > 1 && <ol className="pb-days" aria-label="날짜별 조회">{days.map((d, i) => <li key={d.d}><span className="pb-sub">{shortDate(d.d)}</span><b>{num(d.views!)}</b><span className="pb-sub">{i ? up(d.views! - days[i - 1].views!) : ''}</span></li>)}</ol>}
     </section>
