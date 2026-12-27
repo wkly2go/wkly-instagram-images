@@ -65,7 +65,7 @@ test('서버 함수: 열쇠 확인 뒤에만 AI · 사용량 기록 · 한도 �
   assert.equal(Number(worker.match(/SHEET_CHARS = ([\d_]+)/)?.[1].replaceAll('_', '')), MAX_IMAGE_CHARS)
   assert.match(worker, /for \(const q of SHEET_Q\)[\s\S]{0,400}<= SHEET_CHARS\) break/)
   // 멘트 없는 영상을 완성본으로 남기지 않는다: 답을 못 읽으면 한 번 더 묻고, 그래도 안 되면 실패
-  assert.match(worker, /n <= 2 && !plan/)
+  assert.match(worker, /n <= tries && !plan/)
   assert.match(worker, /멘트 없는 영상을 완성본으로 남기지 않고 멈췄습니다/)
   assert.match(fn, /'video-plan', reelSystem\(hook\), PLAN_MAX_TOKENS/)
   // 포인터 자리도 같은 한도 안에서, 열쇠를 확인한 뒤에만

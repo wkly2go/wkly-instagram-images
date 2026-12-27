@@ -170,7 +170,10 @@ export type Series = 'curation' | 'route' | 'tips' | 'spot'
 export const seriesOf = (v: unknown): Series | null => (v === 'curation' || v === 'route' || v === 'tips' || v === 'spot' ? v : null)
 const SERIES_PLAN: Record<Series, string> = {
   curation: `CURATION: 더위클리가 고른 팝업 한 곳을 소개한다. 왜 골랐는지부터 말하고, 가서 볼 것을 골라 보여 준다.
-- open 은 장소와 보는 사람이 얻는 것을 바로 말하는 한 문장. 고른 까닭은 화면이나 자료에서 확인되는 것 하나만 말한다(예: 크기, 직접 해 보는 것, 여기서만 보는 것). 지어낸 인기 · 순위 · 추천 말은 쓰지 않는다. brand 는 입구나 간판. space 는 꼭 볼 것 3~5개, 장면마다 볼 것이나 해 볼 것 하나. close 는 한 마디로 닫고 댓글을 부르는 질문.
+- 모든 CURATION 의 구성은 같다. 장면은 꼭 일곱 개이고 이 차례를 지킨다: ① open 고른 까닭 ② brand 입구나 간판 ③ ④ ⑤ space 볼 것 하나씩 ⑥ space 가는 정보 ⑦ close 질문. 한 장면은 한 문장이다. 장면을 더하거나 빼지 않는다.
+- open 은 장소와 보는 사람이 얻는 것을 바로 말하는 한 문장. 고른 까닭은 화면이나 자료에서 확인되는 것 하나만 말한다(예: 크기, 직접 해 보는 것, 여기서만 보는 것). 지어낸 인기 · 순위 · 추천 말은 쓰지 않는다. brand 는 입구나 간판. ③④⑤ 는 서로 다른 볼 것이나 해 볼 것.
+- ⑥ 은 동네와 마지막 날을 말한다(예: '성수에서 27일까지 열려요.'). 확인된 것만 말하고, 마지막 날을 모르면 동네나 주소만 말한다. 자료에 기간이 있으면 card {"kind":"when"} 를 넣는다. 그 밖의 card 는 어느 장면에도 넣지 않는다.
+- close 는 한 마디로 닫고 댓글을 부르는 질문.
 - cover.series: name 은 팝업이나 브랜드 이름, lines 는 [고른 까닭이나 무엇을 하는 곳인지, 동네나 주소, 기간], tags 는 빈 목록.`,
   route: `ROUTE: 한 동네의 팝업 서너 곳과 맛집 한 곳을 걷는 순서대로 이어 주는 코스다. 요청 글에 번호와 이름이 적혀 있고, 클립 이름 맨 앞의 번호('1번', '2번' …)가 그 번호의 장소다.
 - 번호의 순서를 바꾸거나 빼지 않는다. open 은 어느 동네를 어떻게 걷는지 한 문장(예: '성수 팝업 네 곳을 걷다가, 중간에 밥도 먹고 왔어요.'). brand 가 1번 장소, 그다음 번호마다 space 하나씩. close 는 한 마디로 닫고 댓글을 부르는 질문. 한 장면은 한 문장이고, 1번 장면부터 마지막 번호까지 장소마다 '다음은', '바로 옆' 처럼 이어지는 말을 다르게 쓴다. 걸리는 시간이나 거리는 요청 글에 없으면 말하지 않는다.
@@ -188,6 +191,15 @@ const SERIES_PLAN: Record<Series, string> = {
 - 화면에 담을 것을 말하는 장면에는 here {"frame":true} 를 넣는다(점선 네모가 나온다).
 - cover.series: name 은 그 자리를 부르는 말(예: '무지개 방'), lines 는 [팝업 이름, 동네나 주소, 기간], tags 는 자리 이름 하나, here 는 0번 사진에서 서는 자리(정할 수 없으면 뺀다).`,
 }
+/** 볼 것 장면의 수를 늘 똑같이 두는 시리즈 (2026-12-27 대표 '구성은 항상 동일하게 만들어야해'). tools/video-worker/reel-plan.mjs 의 SPACES 와 같은 값 */
+const SPACES: Partial<Record<Series, number>> = { curation: 4, tips: 2 }
+/** 정해진 구성에서 장면이 모자라면 다시 쓰게 할 말. 넘친 것은 처리기가 앞에서부터 남긴다 */
+export function misshapen(plan: Record<string, unknown>, series: Series | null): string {
+  const want = series && SPACES[series], roles = (plan.blocks as { role?: string }[]).map(b => b.role), count = (r: string) => roles.filter(x => x === r).length
+  if (!want || (count('open') === 1 && count('brand') === 1 && count('close') === 1 && count('space') >= want)) return ''
+  return `장면이 모자랍니다. open 1개, brand 1개, space ${want}개, close 1개를 모두 씁니다. 자료에 없는 숫자나 말하지 않기로 한 공간 이름이 든 장면은 쓸 수 없으니 화면에 보이는 것으로 바꿉니다.`
+}
+
 /** 확정한 시리즈 모양으로 만들 때 요청 글 뒤에 붙이는 말 (2026-12-26 대표 '전체 확정'). 사실 확인과 말투 규칙은 그대로 */
 export const seriesText = (s: Series | null) => (s ? `\n\n이번 릴스는 정해진 시리즈 모양으로 만든다. 순서와 카드, 커버는 앞의 설명 대신 아래를 따르고, 사실 · 말투 · 공간 이름 · 컷 규칙은 그대로 지킨다.
 ${SERIES_PLAN[s]}
@@ -229,6 +241,7 @@ export function hiddenNames(r: Research | null): string[] {
 }
 
 const NOW = /(가면|오면|가시면) (볼|만날|만나|즐길)|열리고|열립니다|만날 수 있습니다|볼 수 있습니다|예약해야|들어갈 수 있|지금 열/
+const whenCard = ({ popup: p }: Research) => ({ kind: 'when', open: p.open || undefined, until: p.until, hours: p.hours || undefined, book: p.book ? (/예약 ?(없|안|불)|무료|자유|대기/.test(p.book) ? p.book : '예약 필요') : undefined })
 /** 지시서의 기사 · 날짜 · 공간 소개를 찾은 자료로 채우고, 확인할 수 없는 것은 뺀다. why: 다시 물어야 할 이유 */
 export function fillPlan(plan: Record<string, unknown>, r: Research | null, given: string, today = '', series: Series | null = null): { plan: Record<string, unknown>; why: string } {
   const known = new Set(digits(`${JSON.stringify(r ?? {})} ${given}`.replace(/-/g, ' '))), stray = (s: unknown) => digits(String(s ?? '')).filter(n => !known.has(n))
@@ -250,10 +263,11 @@ export function fillPlan(plan: Record<string, unknown>, r: Research | null, give
     const wrong = stray(b?.say)
     if (wrong.length) { if (space) continue; why = `자료에 없는 숫자(${wrong.join(', ')})를 말합니다.` }
     if (b?.role === 'open' && unsure(b.say).length) why = `자료에 없는 말(${unsure(b.say).join(', ')})을 첫 멘트에서 약속합니다.`
-    if (ended && card?.kind === 'when') continue
+    if (ended && card?.kind === 'when') { if (series !== 'curation') continue; card = null }
+    if (series === 'curation' && card?.kind !== 'when') card = null
     if (ended && NOW.test(String(b?.say))) why = `이미 ${r!.popup.until} 에 끝난 팝업인데 지금 갈 수 있는 것처럼 말합니다. 지난 일로 바꿉니다.`
     if (card?.kind === 'news') card = article && article.news !== false && !names(article.title) ? { kind: 'news', press: article.press, date: article.date.replaceAll('-', '.'), head: article.title, mark: article.title.includes(headline(line(card.mark, 60))) ? headline(line(card.mark, 60)) : '', url: article.url } : null
-    else if (card?.kind === 'when') card = r?.popup.until ? { kind: 'when', open: r.popup.open || undefined, until: r.popup.until, hours: r.popup.hours || undefined, book: r.popup.book ? (/예약 ?(없|안|불)|무료|자유|대기/.test(r.popup.book) ? r.popup.book : '예약 필요') : undefined } : null
+    else if (card?.kind === 'when') card = r?.popup.until ? whenCard(r) : null
     else if (card?.kind === 'why' && !/왜/.test(String(b?.say))) card = null
     else if (card?.kind === 'number' && stray(card.value).length) card = null
     else if (card?.kind === 'steps' && (names(card.steps) || stray(JSON.stringify(card.steps ?? '')).length)) card = null
@@ -267,6 +281,9 @@ export function fillPlan(plan: Record<string, unknown>, r: Research | null, give
     if (article) { if (card?.kind !== 'steps') next.source = `출처 : ${article.press}`; used.add(article.id) }
     blocks.push(next)
   }
+  // CURATION 의 가는 정보에는 확인된 기간을 늘 같은 달력으로 보인다
+  const visit = series === 'curation' && r?.popup.until && !ended && !seen.has('when') ? blocks.findLast(b => b.role === 'space') : undefined
+  if (visit) visit.card = whenCard(r!)
   if (names([plan.title, plan.place])) why = '제목에 협업 공간이 아닌 곳의 이름이 있습니다. 동네로 바꿉니다.'
   for (const s of [plan.title, plan.place]) if (stray(s).length) why = `제목에 자료에 없는 숫자(${stray(s).join(', ')})가 있습니다.`
   if (unsure([plan.title, plan.place]).length) why = `제목에 자료에 없는 말(${unsure([plan.title, plan.place]).join(', ')})이 있습니다.`
