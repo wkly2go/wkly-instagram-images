@@ -21,6 +21,7 @@
 //  필요한 값: app_settings.google_oauth_client_id (관리자 등록) · Vault GOOGLE_CLIENT_SECRET (대표가 직접 등록)
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
 import { GROUP_DIVISION, categoryOf, holdingStatus, parseProjectFolder } from './folders.ts'
+import { SCAN_MAX_DEPTH, missedBefore, walkFolders } from './scan.ts'
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -366,8 +367,6 @@ const toRow = (f: DFile, project: string, path: string, now: string): Row => ({
   modified_by: f.lastModifyingUser?.displayName ?? null,
   synced_at: now,
 })
-const MAX_PER_PROJECT = 2000
-const MAX_DEPTH = 5
 
 async function upsertRows(rows: Row[]) {
   for (let i = 0; i < rows.length; i += 500) {
@@ -396,30 +395,34 @@ async function pullName(projectId: string, folderTitle: string) {
 /** 프로젝트 폴더 전체 훑기: 하위 폴더까지 (깊이 · 개수 제한) → 없어진 파일은 목록에서 뺌 */
 /** old = 처음 연결된 폴더: 그 안 기존 파일은 '새로 넣은 자료'가 아님 (수신방 정리 대상에서 뺌) */
 async function scanProject(projectId: string, folderId: string, now: string, old = false, deadline = Infinity): Promise<number> {
-  const rows: Row[] = []
-  const queue: [string, string, number][] = [[folderId, '', 0]]
-  while (queue.length && rows.length < MAX_PER_PROJECT) {
-    if (Date.now() > deadline) {
-      // 시간이 다 됨: 본 것만 저장하고 다음 회차에 이 폴더를 처음부터 다시 (없어진 파일 정리는 다 훑었을 때만)
-      await upsertRows(rows)
-      return -1
-    }
-    const [dir, path, depth] = queue.shift()!
-    let pageToken: string | undefined
-    do {
-      const qs = new URLSearchParams({ q: `'${dir}' in parents and trashed = false`, fields: `nextPageToken,files(${F_FIELDS})`, pageSize: '1000', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true', ...(pageToken ? { pageToken } : {}) })
-      const r = await drive<{ nextPageToken?: string; files?: DFile[] }>(`files?${qs}`)
-      for (const f of r.files ?? []) {
-        rows.push(old ? { ...toRow(f, projectId, path, now), first_seen_at: '2000-01-01T00:00:00Z' } : toRow(f, projectId, path, now))
-        if (f.mimeType === FOLDER && depth + 1 < MAX_DEPTH) queue.push([f.id, path ? `${path}/${f.name}` : f.name, depth + 1])
-      }
-      pageToken = r.nextPageToken
-    } while (pageToken && rows.length < MAX_PER_PROJECT)
+  const list = (parents: string[], pageToken?: string) => {
+    const qs = new URLSearchParams({ q: `(${parents.map(p => `'${p}' in parents`).join(' or ')}) and trashed = false`, fields: `nextPageToken,files(${F_FIELDS},createdTime)`, pageSize: '1000', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true', ...(pageToken ? { pageToken } : {}) })
+    return drive<{ nextPageToken?: string; files?: (DFile & { createdTime?: string })[] }>(`files?${qs}`)
   }
+  const r = await walkFolders(folderId, FOLDER, list, { late: () => Date.now() > deadline })
+  // 이미 목록에 있던 파일 — 처음 보는 것 가운데 오래전에 만든 파일은 '새로 넣은 자료'가 아님
+  const had = new Set<string>()
+  for (let from = 0; !old; from += 1000) {
+    const { data, error } = await sb.from('drive_index').select('id').eq('project_id', projectId).order('id').range(from, from + 999)
+    if (error) throw new Error(`목록 읽기 실패: ${error.message}`)
+    for (const x of (data ?? []) as { id: string }[]) had.add(x.id)
+    if ((data ?? []).length < 1000) break
+  }
+  const past: Row[] = []
+  const rows: Row[] = []
+  for (const { file, path } of r.found) {
+    const row = toRow(file, projectId, path, now)
+    if (old || (!had.has(file.id) && missedBefore(file.createdTime, now))) past.push({ ...row, first_seen_at: '2000-01-01T00:00:00Z' })
+    else rows.push(row)
+  }
+  // 칸이 다른 줄을 한 번에 넣으면 빠진 칸이 빈 값이 되므로 따로 저장
+  await upsertRows(past)
   await upsertRows(rows)
+  // 시간이 다 됨: 본 것만 저장하고 다음 회차에 이 폴더를 처음부터 다시 (없어진 파일 정리는 다 훑었을 때만)
+  if (r.timedOut) return -1
   // 이번에 못 본 파일 = 지워졌거나 밖으로 옮겨짐 → 목록에서만 뺌 (드라이브는 건드리지 않음)
-  if (rows.length < MAX_PER_PROJECT) await sb.from('drive_index').delete().eq('project_id', projectId).lt('synced_at', now)
-  return rows.length
+  if (r.complete) await sb.from('drive_index').delete().eq('project_id', projectId).lt('synced_at', now)
+  return r.found.length
 }
 
 /** scan = 아직 다 훑지 못한 프로젝트 폴더 (하루 한 번 전체 훑기 · 새로 연결된 폴더) — 여러 회차에 나눠 이어서 훑음 (2026-12-17) */
@@ -477,7 +480,7 @@ async function syncAll(force: boolean, deadline = Date.now() + 110_000): Promise
   const where = new Map<string, { project: string; path: string } | null>()
   for (const [f, p] of folders) where.set(f, { project: p, path: '' })
   const locate = async (parent: string | undefined, depth = 0): Promise<{ project: string; path: string } | null> => {
-    if (!parent || depth > MAX_DEPTH) return null
+    if (!parent || depth > SCAN_MAX_DEPTH) return null
     if (where.has(parent)) return where.get(parent)!
     const hit = await sb.from('drive_index').select('project_id,path,name,mime_type').eq('id', parent).maybeSingle()
     if (hit.data && hit.data.mime_type === FOLDER) {
