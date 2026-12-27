@@ -669,6 +669,12 @@ export interface Api extends AutoWeekApi, DraftApi, OutreachApi, SalesStrategyAp
   driveAccessToken(): Promise<{ token: string; expires_at: number } | null>
   /** 프로젝트 폴더 안 파일 (자동 동기화된 목록). projectId 가 없으면 전체 (최근 고친 순) */
   listDriveIndex(projectId?: string): Promise<DriveIndexFile[]>
+  /** 파일이 아주 많은 프로젝트라 listDriveIndex 가 최근 것만 준 상태인지 (listDriveIndex 를 받은 뒤에 물음) */
+  driveIndexCut(projectId: string): boolean
+  /** 현장 사진 폴더의 사진 · 영상은 오래된 것까지 모두 */
+  listSiteIndex(projectId: string): Promise<DriveIndexFile[]>
+  /** 프로젝트 폴더 파일을 이름 · 폴더 · 고친 사람으로 서버에서 찾기 (오래된 파일까지 · 최근 고친 순 300개) */
+  findDriveIndex(projectId: string, words: string): Promise<DriveIndexFile[]>
   /** 회사 지메일: 이 프로젝트(또는 그 거래처)와 연결된 메일 */
   listProjectMails(projectId: string, clientId: string | null): Promise<MailItem[]>
   /** 메일 → 프로젝트 손으로 붙이기 · 떼기 (2026-11-21 · 같은 대화 전체 · 바뀐 메일 수) */

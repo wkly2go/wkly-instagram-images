@@ -1,6 +1,6 @@
 // 프로젝트 폴더 전체 훑기 — 순서와 규칙만 (드라이브 호출은 밖에서 받음 · 시험 tests/gdrive-scan.test.ts)
 //  2026-12-27: 폴더를 하나씩 묻던 것을 40개씩 묶어 네 묶음 나란히 → 파일 수천 개 · 폴더 수백 개도 한 회차 안에 끝까지
-export const SCAN_MAX_FILES = 30_000
+export const SCAN_MAX_FILES = 60_000
 export const SCAN_MAX_DEPTH = 20
 const GROUP = 40
 const LANES = 4
