@@ -134,6 +134,9 @@ test('INTERVIEW: 골라 둔 문답은 그 날 먼저 쓰고, 답변에 없는 �
   const m = makeInterview(DAY, [t], [])
   for (const s of Object.keys(m.pics)) m.doc.photos[s] = 'x'
   assert.deepEqual([m.used, m.wait, missing('interview', m.doc), m.doc.pages.map(p => p[0])], [['p'], [], [], ['cover2', 'photo2', 'qa2', 'qa2', 'end2']])
+  // 사진 장이 여럿이어도 문답 사이에 끼우지 않고, 문답은 물은 순서 그대로
+  const two = makeInterview(DAY, [{ ...t, picked: { ...t.picked!, cards: [['왜', '나무일까', '가장 가까운 재료라서'], ['설치의', '어려움', '한눈에 볼 자리가']] } }], []).doc.pages
+  assert.deepEqual([two.map(p => p[0]), two.filter(p => p[0] === 'qa2').map(p => p[2])], [['cover2', 'photo2', 'photo2', 'qa2', 'qa2', 'end2'], ['왜 나무인가요?', '무엇이 어려웠나요?']])
   assert.ok(!JSON.stringify(m.doc).includes('아무도 하지 않은'))
   assert.equal(m.doc.info?.[2], '더위클리') // 우리가 찍은 사진
   assert.deepEqual([makeInterview('2030-01-01', [t], []).used, makeInterview(DAY, [t], ['p']).used], [[], []])
