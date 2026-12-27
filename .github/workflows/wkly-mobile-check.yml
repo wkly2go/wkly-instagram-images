@@ -1,111 +1,60 @@
 name: WKLY mobile check
+run-name: WKLY recovery verification for scan 52099048809
 on:
   workflow_dispatch:
     inputs:
       full:
-        description: 'Recheck every eligible public page'
+        description: 'Follow all 24 batches of scan 52099048809 after smoke checks'
         type: boolean
         default: true
-
 permissions:
+  actions: read
   contents: read
-
 concurrency:
-  group: wkly-mobile-full-archive
+  group: wkly-recheck-52099048809
   cancel-in-progress: false
-
 jobs:
-  inventory:
+  confirm:
+    if: github.ref == 'refs/heads/codex/wkly-mobile-recovery-1227'
     runs-on: ubuntu-latest
-    timeout-minutes: 6
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          sparse-checkout: site-check
-      - run: python3 plan.py
-        working-directory: site-check
-      - uses: actions/upload-artifact@v4
-        with:
-          name: public-plan
-          path: site-check/plan.json
-          retention-days: 14
-          overwrite: true
-  inspect:
-    needs: inventory
-    runs-on: ubuntu-latest
-    timeout-minutes: 285
+    timeout-minutes: 345
     strategy:
-      fail-fast: false
       max-parallel: 1
+      fail-fast: false
       matrix:
-        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]
+        part: [smoke, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
           sparse-checkout: site-check
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - uses: actions/download-artifact@v4
-        with:
-          name: public-plan
-          path: site-check
-      - name: Run read-only browser checks
+      - name: Await this batch from the existing scan
+        if: matrix.part != 'smoke' && inputs.full
         working-directory: site-check
-        timeout-minutes: 270
+        timeout-minutes: 280
         env:
           PART: ${{ matrix.part }}
-          MODE: full
+          GH_TOKEN: ${{ github.token }}
+        run: python3 wait-for-batch.py
+      - uses: actions/setup-node@v4
+        if: matrix.part == 'smoke' || inputs.full
+        with:
+          node-version: '22'
+      - name: Verify the published recovery in two independent Chrome sessions
+        id: verify
+        if: matrix.part == 'smoke' || inputs.full
+        working-directory: site-check
+        timeout-minutes: 61
+        env:
+          PART: ${{ matrix.part }}
         run: |
           npm ci --ignore-scripts --no-fund --no-audit
-          node --test test.mjs
-          node run.mjs
-      - name: Publish public page metrics
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: wkly-mobile-${{ matrix.part }}-${{ github.run_attempt }}
-          path: site-check/result/
-          if-no-files-found: warn
-          retention-days: 14
-
-  totals:
-    needs: [inventory, inspect]
-    if: always() && needs.inventory.result == 'success'
-    runs-on: ubuntu-latest
-    timeout-minutes: 6
-    outputs:
-      label: ${{ steps.count.outputs.label }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          sparse-checkout: site-check
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: wkly-mobile-*
-          path: reports
-      - name: Count unique tested pages
-        id: count
-        env:
-          EXPECTED: 24
-        run: python3 site-check/summary.py
+          node --test test.mjs recovery.test.mjs
+          node recheck.mjs
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && steps.verify.outputs.label != ''
         with:
-          name: wkly-report-${{ github.run_attempt }}
-          path: final/
+          name: wkly-${{ steps.verify.outputs.label }}-try${{ github.run_attempt }}
+          path: site-check/result/
+          if-no-files-found: error
           retention-days: 14
-  report:
-    needs: totals
-    if: always() && needs.totals.outputs.label != ''
-    name: ${{ needs.totals.outputs.label }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    steps:
-      - name: Show verified counts
-        env:
-          LABEL: ${{ needs.totals.outputs.label }}
-        run: echo "$LABEL" >> "$GITHUB_STEP_SUMMARY"
