@@ -164,9 +164,8 @@ const same = (x: string) => x.replace(/[\s.,!?“”"'‘’]/g, '')
 function makePicked(day: string, t: Talk, p: Picked, photos: Pic[]): Made {
   const qa = p.qa.filter(([q, a]) => q.trim() && a.trim() && !money.test(a)), told = same(qa.map(x => x[1]).join(' '))
   const cards = (p.cards ?? []).filter(c => told.includes(same(c[2]))).slice(0, Math.max(0, photos.length - 1)), line = p.line && told.includes(same(p.line)) ? p.line : ''
-  // 사진 장 사이에 문답을 끼워 넣어 글만 이어지지 않게
-  const kinds: ('photo2' | 'qa2')[] = []
-  for (let i = 0; i < Math.max(cards.length, qa.length); i++) { if (i < cards.length) kinds.push('photo2'); if (i < qa.length) kinds.push('qa2') }
+  // 올려 온 인터뷰와 같은 차례: 표지, 사진 장 모두, 문답 모두(물은 순서대로), 끝 장
+  const kinds = [...reps('photo2', cards.length), ...reps('qa2', qa.length)]
   const doc = classicDoc('interview', day, ['cover2', ...kinds, 'end2']), pics: Record<string, Pic> = {}
   set(doc, 0, p.who?.[0] ?? '', p.who?.[1] ?? '', t.brand, plain(t.event_name || t.brand), line ? `**${halve(`“${line.replace(/\.$/, '')}”`).replace('\n', '**\n**')}**` : '')
   let c = 0, q = 0
