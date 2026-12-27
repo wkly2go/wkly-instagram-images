@@ -1,7 +1,7 @@
 // 포트폴리오 자동 업데이트 규칙 — 원본에 없는 숫자 · 금액 · 연락처는 넣지 못하고, 사진은 그 글의 본문 사진만
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { isSite, issues, monthOf, noted, overLimit, photosOf, renamed, smaller, sourceOf, toDraft, type Post } from '../supabase/functions/portfolio-update/rules.ts'
+import { isBuilding, isSite, issues, monthOf, noted, overLimit, photosOf, renamed, smaller, sourceOf, toDraft, type Post } from '../supabase/functions/portfolio-update/rules.ts'
 
 const IMG = (n: number) => `https://cdn.imweb.me/upload/S1/a${n}.jpg`, ALL = [1, 2, 3, 4].map(IMG)
 const POST: Post = { idx: 1, title: '시험 매장', category: '공간브랜딩', url: 'https://www.thewklyn.com/x', thumb: null, at: null, client: null, period: '2026.07', place: '서울', scope: '시공', story: { overview: '1층과 2층으로 나눴다' } }
@@ -33,9 +33,16 @@ test('본문 사진만 차례대로, 작은 사진과 댓글 아래는 뺀다', 
   assert.equal(smaller(IMG(1)), 'https://cdn-optimized.imweb.me/upload/S1/a1.jpg?w=1500')
 })
 test('크루 소개와 개인 주택은 후보가 아니다', () => {
-  assert.equal(isSite({ title: '현장 클리닝 크루', category: '팝업실행 크루' }), false)
-  assert.equal(isSite({ title: 'Private Residential', category: '공간브랜딩' }), false)
+  assert.equal(isSite({ title: '현장 클리닝 크루', category: '팝업실행 크루', scope: null }), false)
+  assert.equal(isSite({ title: 'Private Residential', category: '공간브랜딩', scope: null }), false)
   assert.equal(isSite(POST), true)
+})
+test('건축 관련 글은 후보가 아니고, 매장과 팝업은 남는다', () => {
+  const at = (title: string, scope: string, category = '공간브랜딩') => isSite({ title, scope, category })
+  for (const [t, s] of [['LH 김포 오피스텔', '현상설계 (유닛 개발)'], ['종로 루비온', '실시설계 · 현장감리'], ['화성시 동탄지원', '공간 브랜딩 · 상환경디자인'], ['성남의료원', '기본설계 · 실시설계'], ['St. Mary’s Eye & Surgery Center', '브랜딩 디자인'], ['퍼블릭 홍보관 — 건축 모형과 라운지', '디자인 기획·시공']]) assert.equal(at(t, s), false, t)
+  for (const [t, s] of [['Garmin Flagship Store', '디자인 기획·시공'], ['Paris Baguette', '실시설계'], ['Cafe Auburndal', '설계 · 시공 감리']]) assert.equal(at(t, s), true, t)
+  assert.equal(at('○○ 팝업 in 호텔', '시공', '팝업스토어'), true)
+  assert.equal(isBuilding({ title: '시험', category: null, scope: null }), false)
 })
 test('이름과 연월', () => {
   assert.deepEqual(monthOf(Date.parse('2026-12-31T16:00:00Z')), { long: '2027년 1월', short: '2027.01' })
