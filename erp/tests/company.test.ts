@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { daysLeft, docPath, driveWanted, docsFilter, docsGrouped, docsOfTab, money, subGroup, subProblem, subTotal, type CompanyDoc, type CompanySub } from '../src/lib/companyRules.ts'
+import { docToDownload, docsShown, pairFor, sameKindFile, swapFile } from '../src/lib/companyPairs.ts'
 import { accountUrl, cancelGuide, endFields, safeSubUrl } from '../src/lib/subLinks.ts'
 
 const sub = (o: Partial<CompanySub>): CompanySub => ({ id: 'x', name: 'A', company: '공통', plan: '', amount: 0, currency: 'KRW', cycle: '월', renew_on: null, account: '', pay_with: '', used_by: '', url: '', memo: '', active: true, updated_at: '', ...o })
@@ -74,4 +75,30 @@ test('효과 버전과 PDF 는 다른 묶음, 묶음 안 차례는 서로 같음
   const d = (title: string, file_name: string, category = '포트폴리오', created_at = '2026-12-27T01:00:00Z') => ({ title, file_name, category, kind: '자료', mime: '', created_at }) as CompanyDoc
   const got = docsGrouped([d('다', 'c.pdf'), d('가', 'a.pdf'), d('다, 효과', 'c.web.zip'), d('가, 효과', 'a.web.zip'), d('소개서', 's.pdf', '회사 소개서'), d('새 것', 'n.pdf', '포트폴리오', '2026-12-28T01:00:00Z'), d('견적', 'e.xlsx', '견적서')])
   assert.deepEqual(got.map(g => [g.group, g.docs.map(x => x.title)]), [['움직이는 효과 버전', ['가, 효과', '다, 효과']], ['PDF', ['새 것', '가', '다', '소개서']], ['문서 파일', ['견적']]])
+})
+
+test('효과 버전과 PDF 는 이름으로 짝을 짓고, 카드는 효과 버전 하나 · 내려받기는 PDF', () => {
+  const d = (id: string, file_name: string, o: Partial<CompanyDoc> = {}): CompanyDoc => ({ id, kind: '자료', category: '포트폴리오', company: '더위클리', title: id, note: '', file_path: 'team/x', file_name, file_size: 1, mime: '', admin_only: false, created_by: null, created_at: '2026-12-27T01:00:00Z', ...o })
+  const web = d('w', '포트폴리오 (누끼, 효과).web.zip'), pdf = d('p', '포트폴리오 (누끼).pdf'), other = d('o', '포트폴리오 (매거진).pdf')
+  assert.equal(pairFor(web, [web, pdf, other])?.id, 'p'); assert.equal(pairFor(pdf, [web, pdf, other])?.id, 'w')
+  assert.equal(pairFor(web, [web, pdf, d('p2', '포트폴리오 (누끼).pdf')]), null) // 둘이면 짐작하지 않음
+  assert.equal(pairFor(web, [web, { ...pdf, admin_only: true }]), null); assert.equal(pairFor(other, [web, pdf, other]), null)
+  const on = { ...web, pdf_doc_id: 'p' }, all = [on, pdf, other]
+  assert.equal(pairFor(d('p3', '포트폴리오 (누끼).pdf'), all), null)
+  assert.deepEqual(docsShown(all).map(x => x.id), ['w', 'o']); assert.equal(docToDownload(on, all).id, 'p'); assert.equal(docToDownload(other, all).id, 'o')
+  assert.ok(sameKindFile('a.web.zip', 'b.WEB.ZIP') && !sameKindFile('a.web.zip', 'b.zip') && !sameKindFile('a.pdf', 'b.web.zip'))
+})
+
+test('파일 바꾸기: 새 파일과 줄이 바뀐 뒤에만 예전 파일을 지우고, 권한이 없으면 새 파일을 치운다', async () => {
+  const doc = { id: 'w', file_name: 'a.web.zip', file_path: 'team/old.web.zip', admin_only: false } as CompanyDoc
+  const run = async (rows: { id: string }[]) => {
+    const log: string[] = []
+    const q = { eq: () => q, select: async () => { log.push('row'); return { data: rows, error: null } } }
+    const sb = { storage: { from: () => ({ upload: async () => { log.push('up'); return { error: null } }, remove: async (p: string[]) => { log.push(p[0] === doc.file_path ? 'rm old' : 'rm new') } }) }, from: () => ({ update: () => q }) }
+    const r = await swapFile(sb as never, doc, new File(['x'], 'b.web.zip'), async () => { log.push('drive') }).then(x => x.drive, (e: Error) => e.message)
+    return [r, log.join()]
+  }
+  assert.deepEqual(await run([{ id: 'w' }]), [true, 'up,row,rm old,drive'])
+  assert.deepEqual(await run([]), ['올린 사람이나 관리자만 바꿀 수 있습니다.', 'up,row,rm new'])
+  await assert.rejects(swapFile({} as never, doc, new File(['x'], 'b.pdf'), async () => undefined), /같은 형식/)
 })

@@ -45,7 +45,7 @@ function DocSharePage({ token }: { token: string | null }) {
     </div></div>
   )
   // 열어 둔 지 1시간이 지나 주소가 만료됐을 수 있어 누를 때 새 주소를 받는다
-  const download = async () => { const r = token ? await openSharedDoc(token) : null; if (r?.ok) { const a = document.createElement('a'); a.href = r.doc.download_url; a.download = r.doc.file_name; a.click() } else setState(r?.reason ?? 'gone') }
+  const download = async () => { const r = token ? await openSharedDoc(token) : null; if (r?.ok) { const a = document.createElement('a'); a.href = r.doc.download_url; a.download = r.doc.download_name ?? r.doc.file_name; a.click() } else setState(r?.reason ?? 'gone') }
   return (
     <div className="docv dsp">
       <header className="docv-bar"><b>{doc.title}</b><button type="button" className="btn btn-blue btn-sm" onClick={() => void download()}><Download size={14} /> 내려받기</button></header>

@@ -55,7 +55,7 @@ export function DocViewer({ doc, onClose, onShare, onDownload }: { doc: CompanyD
 }
 
 /** 자료 카드(모든 자료가 이 모양): 첫 장 그림 · 이름 · 보기 · 공유 · 내려받기. 화면에 들어올 때만 첫 장을 받는다. 그림이 없는 형식은 형식 이름 */
-export function DocCard({ doc, by, openLabel, children, onView, onShare, onDownload, onEdit, onRemove }: { doc: CompanyDoc; by: string; openLabel?: string; children?: ReactNode; onView: () => void; onShare?: () => void; onDownload: () => void; onEdit?: () => void; onRemove?: () => void }) {
+export function DocCard({ doc, down, by, openLabel, children, onView, onShare, onDownload, onEdit, onRemove }: { doc: CompanyDoc; /** 내려받는 파일이 다르면(효과 버전의 PDF) 그것 */ down?: CompanyDoc; by: string; openLabel?: string; children?: ReactNode; onView: () => void; onShare?: () => void; onDownload: () => void; onEdit?: () => void; onRemove?: () => void }) {
   const box = useRef<HTMLButtonElement>(null)
   const [seen, setSeen] = useState(false)
   const web = isWeb(doc.file_name), pdf = isPdf(doc.file_name, doc.mime), ext = doc.file_name.split('.').pop()?.toUpperCase()
@@ -74,7 +74,7 @@ export function DocCard({ doc, by, openLabel, children, onView, onShare, onDownl
       </button>
       <div className="doc-card-body">
         <b>{doc.title}</b>
-        <span>{doc.category || doc.kind} · {web ? '효과 버전' : ext} · {fileSize(doc.file_size)}</span>
+        <span>{doc.category || doc.kind} · {web ? '효과 버전' : ext} · {fileSize(doc.file_size)}{down && ` · 내려받기 PDF ${fileSize(down.file_size)}`}</span>
         <span>{by}</span>
         {doc.note && <p>{doc.note}</p>}
         <div className="doc-card-foot">
@@ -92,7 +92,7 @@ export function DocCard({ doc, by, openLabel, children, onView, onShare, onDownl
   )
 }
 
-export function DocShareModal({ doc, over, onClose }: { doc: CompanyDoc; over: boolean; onClose: () => void }) {
+export function DocShareModal({ doc, pdf, over, onClose }: { doc: CompanyDoc; /** 내려받기가 짝 PDF 인가 */ pdf?: boolean; over: boolean; onClose: () => void }) {
   const { api, me, toast, profileName } = useApp()
   const [tick, setTick] = useState(0)
   const list = useAsync<DocShare[]>(() => api.listDocShares(doc.id), [api, doc.id, tick], [])
@@ -118,7 +118,7 @@ export function DocShareModal({ doc, over, onClose }: { doc: CompanyDoc; over: b
     <div className="docv-over"><Modal title="공유 링크" over={over} onClose={onClose}
       actions={<button type="button" className="btn btn-blue" disabled={busy} onClick={() => void make()}>{busy ? '만드는 중' : '링크 만들기'}</button>}>
       <div className="doc-share">
-        <p><b>{doc.title}</b><br />링크를 받은 분은 로그인 없이 이 자료를 보고 내려받을 수 있습니다.</p>
+        <p><b>{doc.title}</b><br />{isWeb(doc.file_name) ? `링크를 받은 분은 로그인 없이 움직이는 효과 버전을 보고, ${pdf ? 'PDF 로' : '그 파일을'} 내려받을 수 있습니다.` : '링크를 받은 분은 로그인 없이 이 자료를 보고 내려받을 수 있습니다.'}</p>
         <div className="doc-share-days"><span>열어 둘 기간</span>{DOC_SHARE_DAYS.map(d => <Chip key={d} active={days === d} onClick={() => setDays(d)}>{d}일</Chip>)}</div>
         {made && <div className="doc-share-new"><input className="input" readOnly aria-label="공유 주소" value={made.link} onFocus={e => e.target.select()} /><button type="button" className="btn" onClick={() => void copy(made.link)}>링크 복사</button>
           <small>주소는 지금만 보입니다. 잃어버리면 새로 만들어 주세요.</small></div>}

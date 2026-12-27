@@ -12,7 +12,7 @@ export const isImage = (name: string, mime?: string | null) => /^image\/(png|jpe
 export const isWeb = (name: string) => /\.web\.zip$/i.test(name)
 
 /** 받는 분 화면이 서버에서 받는 것 */
-export interface SharedDoc { title: string; company: string; file_name: string; file_size: number; mime: string; expires_at: string; url: string; download_url: string }
+export interface SharedDoc { title: string; company: string; file_name: string; file_size: number; mime: string; expires_at: string; url: string; download_url: string; /** 효과 버전이면 짝 PDF 이름 */ download_name?: string }
 export type OpenedDoc = { ok: true; doc: SharedDoc } | { ok: false; reason: 'gone' | 'network' }
 export async function openSharedDoc(token: string): Promise<OpenedDoc> {
   const base = import.meta.env.VITE_SUPABASE_URL as string | undefined, anon = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
