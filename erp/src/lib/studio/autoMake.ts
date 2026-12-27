@@ -151,18 +151,38 @@ const sentences = (s: string) => s.replace(/\s+/g, ' ').split(/(?<=[.!?])\s+/).m
 function halve(s: string): string { const w = s.split(' '); let a = '', i = 0; while (i < w.length - 1 && `${a} ${w[i]}`.trim().length <= s.length / 2 + 1) a = `${a} ${w[i++]}`.trim(); return a ? `${a}\n${w.slice(i).join(' ')}` : s }
 /** 원문을 문장 끝에서만 줄임 */
 export function trim(s: string, max: number): string { let out = ''; for (const p of s.replace(/\r\n?/g, '\n').split(/\n\s*\n/)) { let row = ''; for (const x of sentences(p)) { if ((out + row + x).length + 3 > max) break; row = `${row} ${x}`.trim() } if (!row) break; out = [out, row].filter(Boolean).join('\n\n'); if (row.length < p.replace(/\s+/g, ' ').trim().length) break } return out }
-export interface Talk extends Source { id: string; image_use: string | null; photos: Pic[] }
+/** 사람이 골라 둔 인터뷰(영상으로 물은 것처럼 질문이 정해진 목록과 다른 경우). cards 의 셋째 칸은 답변에 그대로 있는 말만 */
+export interface Picked { day?: string; qa: [string, string][]; line?: string; who?: [string, string]; cards?: [string, string, string][] }
+export interface Talk extends Source { id: string; image_use: string | null; photos: Pic[]; picked?: Picked }
 /** 이미 인터뷰를 올린 브랜드인지: 올린 글의 제목에 브랜드나 행사 이름이 있음 */
 export const toldAlready = (t: Pick<Talk, 'brand' | 'event_name'>, posted: string[]): boolean => {
   const key = (x: string) => bare(x.replace(/\(.*?\)/g, '')), names = [key(t.brand), key(popupName(t.event_name ?? ''))].filter(x => x.length > 1)
   return posted.some(p => /인터뷰|interview/i.test(p) && names.some(n => bare(p).includes(n)))
+}
+const same = (x: string) => x.replace(/[\s.,!?“”"'‘’]/g, '')
+/** 골라 둔 인터뷰: 한 장에 문답 하나, 답변은 적힌 그대로 */
+function makePicked(day: string, t: Talk, p: Picked, photos: Pic[]): Made {
+  const qa = p.qa.filter(([q, a]) => q.trim() && a.trim() && !money.test(a)), told = same(qa.map(x => x[1]).join(' '))
+  const cards = (p.cards ?? []).filter(c => told.includes(same(c[2]))).slice(0, Math.max(0, photos.length - 1)), line = p.line && told.includes(same(p.line)) ? p.line : ''
+  // 사진 장 사이에 문답을 끼워 넣어 글만 이어지지 않게
+  const kinds: ('photo2' | 'qa2')[] = []
+  for (let i = 0; i < Math.max(cards.length, qa.length); i++) { if (i < cards.length) kinds.push('photo2'); if (i < qa.length) kinds.push('qa2') }
+  const doc = classicDoc('interview', day, ['cover2', ...kinds, 'end2']), pics: Record<string, Pic> = {}
+  set(doc, 0, p.who?.[0] ?? '', p.who?.[1] ?? '', t.brand, plain(t.event_name || t.brand), line ? `**${halve(`“${line.replace(/\.$/, '')}”`).replace('\n', '**\n**')}**` : '')
+  let c = 0, q = 0
+  kinds.forEach((k, i) => (k === 'photo2' ? set(doc, i + 1, ...cards[c++]) : set(doc, i + 1, qa[q][0], trim(qa[q++][1], 700), '', '')))
+  doc.info = ['', '', '더위클리', doc.info!.at(-1)!] // 골라 둔 인터뷰의 사진은 우리가 찍은 것
+  ;[0, ...kinds.flatMap((k, i) => (k === 'photo2' ? [i + 1] : []))].forEach((n, i) => { if (photos[i]) pics[doc.pages[n][1]] = photos[i] })
+  return { doc, pics, title: `WHAT’S INTERVIEW ${t.brand}`.slice(0, 80), used: [t.id], wait: photos.length ? [] : [/^가능/.test(t.image_use ?? '') ? '표지 사진을 넣어 주세요' : '이미지 사용 허락을 확인해 주세요'] }
 }
 export function makeInterview(day: string, talks: Talk[], used: string[]): Made {
   // 금액이 든 답은 그 문답을 통째로 뺀다(한 문장만 빼면 다음 문장이 무엇을 가리키는지 알 수 없음)
   const ask = Object.keys(PUBLIC_ASK), has = (t: Talk) => ask.filter(q => t.answers?.[q]?.trim() && !money.test(t.answers[q]))
   // 쓸 수 있는 사진: 허락한 곳만. 'N장'이라고 적혀 있으면 그 수까지만
   const free = (t: Talk): Pic[] => (/^가능/.test(t.image_use ?? '') ? t.photos.slice(0, Number(/(\d+)\s*장/.exec(t.image_use!)?.[1] ?? 99)) : [])
-  const t = talks.filter(x => !used.includes(x.id) && has(x).length >= 4).sort((a, b) => free(b).length - free(a).length || Number(/^가능/.test(b.image_use ?? '')) - Number(/^가능/.test(a.image_use ?? '')))[0]
+  const chosen = talks.find(x => x.picked?.qa.length && !used.includes(x.id) && (!x.picked.day || x.picked.day === day))
+  if (chosen) return makePicked(day, chosen, chosen.picked!, free(chosen))
+  const t = talks.filter(x => !x.picked && !used.includes(x.id) && has(x).length >= 4).sort((a, b) => free(b).length - free(a).length || Number(/^가능/.test(b.image_use ?? '')) - Number(/^가능/.test(a.image_use ?? '')))[0]
   if (!t) return { doc: classicDoc('interview', day), pics: {}, title: `WHAT’S INTERVIEW ${md(day)}`, used: [], wait: ['답변이 온 브랜드를 기다립니다'] }
   const qs = has(t), a = (q: string) => t.answers![q].trim(), photos = free(t), may = /^가능/.test(t.image_use ?? ''), themes = THEME.filter(([q]) => qs.includes(q)).slice(0, photos.length ? photos.length - 1 : 4), pairs: string[][] = []
   for (let i = 0; i < qs.length; i += 2) pairs.push(qs.slice(i, i + 2))

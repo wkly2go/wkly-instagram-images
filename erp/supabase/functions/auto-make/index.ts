@@ -133,7 +133,9 @@ async function talks(): Promise<Talk[]> {
   const titles = rows<{ title: string }[]>(posted, '올린 인터뷰').map(x => x.title)
   const list = rows<(Omit<Talk, 'photos'> & { stage: string | null; mail_threads: string[] | null })[]>(all, '인터뷰').filter(x => !/완료|불가/.test(x.stage ?? '') && !toldAlready(x, titles))
   const files = await mailed(list.flatMap(x => x.mail_threads ?? []))
-  return list.map(x => ({ ...x, photos: mailPhotos(files.filter(f => x.mail_threads?.includes(f.thread_id))) }))
+  // 사람이 따로 골라 둔 인터뷰(app_settings auto_talks). 사진도 고른 것만 씀
+  const more = ((await sb.from('app_settings').select('value').eq('key', 'auto_talks').maybeSingle()).data?.value ?? []) as Talk[]
+  return [...more, ...list.map(x => ({ ...x, photos: mailPhotos(files.filter(f => x.mail_threads?.includes(f.thread_id))) }))]
 }
 /** 홈페이지의 새 공간 + 사실이나 사진을 따로 적어 둔 공간(app_settings auto_spaces). 고른 사진(photos)이 있으면 그것만 쓰고, 없으면 그 공간과 주고받은 메일에서 찾는다 */
 async function spaces(list: Space[], used: string[]): Promise<Space[]> {
