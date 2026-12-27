@@ -3,6 +3,19 @@ import type { AutoSlot } from './autoWeekApi.ts'
 import { allSlots } from './model.ts'
 import { lineName } from './weekPlan.ts'
 
+type Some = Pick<AutoSlot, 'status' | 'day'>
+const STEPS: [string, AutoSlot['status'][]][] = [['자료 기다림', ['자료 기다림']], ['만드는 중', ['만드는 중']], ['확인 대기', ['확인 대기']], ['배포 예약', ['승인', '올리는 중']], ['올림', ['올림']], ['문제', ['실패', '확인 필요']], ['쉼', ['쉼']]]
+/** 한 주가 어디까지 왔는지. 없는 단계는 적지 않음 */
+export const steps = (slots: Some[]) => STEPS.map(([name, st]) => ({ name, n: slots.filter(s => st.includes(s.status)).length })).filter(x => x.n > 0)
+/** 요일 일곱 칸: 그날 몇 편이고 사람이 무엇을 하면 되는지 */
+export function dayBoard(week: string, slots: Some[]): { day: string; n: number; say: string }[] {
+  return Array.from({ length: 7 }, (_, i) => {
+    const day = new Date(Date.parse(`${week}T00:00:00Z`) + i * 86400_000).toISOString().slice(0, 10), mine = slots.filter(s => s.day === day && s.status !== '쉼')
+    const has = (name: string) => steps(mine).find(x => x.name === name)?.n ?? 0, first = ['문제', '확인 대기', '자료 기다림', '만드는 중', '배포 예약'].find(has)
+    return { day, n: mine.length, say: !mine.length ? '쉬는 날' : first ? `${first} ${has(first)}` : '모두 올림' }
+  })
+}
+
 export interface Todo { key: string; what: 'permit' | 'photo' | 'meal' | 'interview'; name: string; text: string; slot?: AutoSlot }
 export const emptyPhotos = (s: Pick<AutoSlot, 'studio'>): string[] => (s.studio ? allSlots(s.studio.series, s.studio.doc).filter(x => !s.studio!.doc.photos[x]) : [])
 /** 아직 올릴 수 있는 '확인 대기' (날짜가 지난 것은 서버가 받지 않음) */

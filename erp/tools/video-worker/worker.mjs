@@ -176,10 +176,11 @@ async function checkShots(job, plan, clips, tmp) {
       list.push({ name: v.name, duration: clips[v.clip - 1].duration, times, image: (await fs.readFile(file)).toString('base64') })
     }
     const gone = setSpans(plan, views, await askItems(job, list, '장면 확인'), clips)
-    return gone.length ? `영상에서 또렷이 보이지 않아 뺀 아이템: ${gone.join(', ')}.` : ''
+    return gone.length ? `영상에서 또렷이 보이지 않${SPACES[plan.series] ? '을 수 있으니 봐 주실' : '아 뺀'} 아이템: ${gone.join(', ')}.` : ''
   } catch (e) { log('장면 확인 실패:', e.message); return '멘트가 말하는 물건이 장면에 보이는지 다시 확인하지 못했습니다. 완성본에서 한번 봐 주세요.' }
 }
 
+const UNSEEN = '지나가는 방문객 얼굴이 남았는지 다시 확인하지 못했습니다. 완성본에서 한번 봐 주세요.'
 /** 지나가는 방문객 얼굴이 남았는지, 이 맥의 얼굴 찾기로 걸러 조각만 서버의 AI 에게 묻는다. 인쇄된 얼굴 · 화면 속 얼굴 · 꽃과 옷은 가리지 않는다 (2026-12-24 시험 편에서 멀리 앉은 사람을 놓침) */
 async function checkFaces(job, plan, clips, tmp) {
   const shots = faceShots(plan, clips), file = path.join(tmp, 'faces.json')
@@ -194,7 +195,7 @@ async function checkFaces(job, plan, clips, tmp) {
     for (const s of await askItems(job, list, '얼굴 확인')) { const f = found[s.view]; if (shots[f.shot].settle(f.spots, s.real?.length ? s.real : s.people ? f.spots.map((_, i) => i + 1) : [])) more++ }
     log(`얼굴 확인: ${found.length}컷 가운데 ${more}컷을 더 가림`)
     return ''
-  } catch (e) { log('얼굴 확인 실패:', e.message); return '지나가는 방문객 얼굴이 남았는지 다시 확인하지 못했습니다. 완성본에서 한번 봐 주세요.' }
+  } catch (e) { log('얼굴 확인 실패:', e.message); return UNSEEN }
 }
 
 async function post(body, what) {
@@ -401,7 +402,11 @@ async function processJob(job) {
       const unseen = [await checkShots(job, plan, clips, tmp), await checkFaces(job, plan, clips, tmp)].filter(Boolean).join(' ')
       plan.research_note = [missed, ended && `${Number(ended.slice(5, 7))}월 ${Number(ended.slice(8))}일에 끝난 팝업이라 지난 일로 말합니다.`, !ended && !course && !plan.blocks.some(b => b.card?.kind === 'when') && '마지막 날을 확인하지 못해 영상에 날짜가 없습니다. 올리기 전에 확인해 주세요.', unseen].filter(Boolean).join(' ') || undefined
       await coverPhotos(job, plan, clips, tmp, true)
-    } else if (plan.form === 'two' && job.review) await coverPhotos(job, plan, clips, tmp, false)
+    } else if (plan.research_note?.includes(UNSEEN)) { // 앞서 AI 횟수가 모자라 얼굴을 확인하지 못한 편은 다시 만들 때 확인한다
+      const still = await checkFaces(job, plan, clips, tmp)
+      plan.research_note = [plan.research_note.replace(UNSEEN, '').trim(), still].filter(Boolean).join(' ')
+    }
+    if (given && plan.form === 'two' && job.review) await coverPhotos(job, plan, clips, tmp, false)
     plan.proxy = await makeProxy(job, plan, clips, tmp)
     if (job.review) {
       await rpc('agent_video_script_save', { p_id: job.id, p_plan: { ...plan, title_caption: plan.title, clips: clips.map(c => c.name), unread } })

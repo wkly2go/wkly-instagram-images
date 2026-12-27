@@ -11,7 +11,7 @@ export interface AutoSlot {
   id: string; day: string; hm: string; line: Line; form: string; status: AutoStatus; title: string; wait: string[]; services: Service[]
   studio_id: string | null; job_id: string | null; review_id: string | null
   studio: { series: SeriesKey; doc: StudioDoc; title: string; review_id: string | null } | null
-  job: { preview_path: string | null; status: string } | null
+  job: { preview_path: string | null; status: string; /** 릴스 커버 그림의 보관함 자리 */ cover?: string | null } | null
   /** ROUTE: 다녀온 사람이 적은 맛집 */
   meal: Meal | null
 }
@@ -40,7 +40,7 @@ export function createSupabaseAutoWeekApi(sb: SupabaseClient): AutoWeekApi {
   return {
     async autoDesk() { const r = await sb.rpc('auto_week_desk'); fail(r.error); return r.data as AutoDesk | null },
     async autoSlots(from, to) {
-      const r = await sb.from('auto_slots').select('id,day,hm,line,form,status,title,wait,services,studio_id,job_id,review_id,meal,studio:studio_items(series,doc,title,review_id),job:video_edit_jobs(preview_path,status)').gte('day', from).lte('day', to).order('day').order('hm').order('form').limit(200)
+      const r = await sb.from('auto_slots').select('id,day,hm,line,form,status,title,wait,services,studio_id,job_id,review_id,meal,studio:studio_items(series,doc,title,review_id),job:video_edit_jobs(preview_path,status,cover:plan->cover->>path)').gte('day', from).lte('day', to).order('day').order('hm').order('form').limit(200)
       fail(r.error)
       return (r.data ?? []) as unknown as AutoSlot[]
     },
