@@ -38,6 +38,7 @@ before(async () => {
   await db.exec(await sql('20261226210000_route_reels.sql'))
   await db.exec(await sql('20261226210000_route_reels.sql')) // 두 번 적용해도 같아야 함
   for (let i = 0; i < 2; i++) await db.exec(await sql('20261227020000_auto_slot_ready.sql'))
+  for (let i = 0; i < 2; i++) await db.exec(await sql('20261227160000_auto_slot_posted.sql'))
   await as(ADMIN, 'select content_review_roles_save($1,$2)', [[MAKER], [LEAD]])
 })
 after(() => db.close())
@@ -105,6 +106,16 @@ test('배포 기록이 끝나야 올림으로', async () => {
   assert.equal(await st(), '올리는 중')
   await db.exec("update reel_posts set status='올림'")
   assert.equal(await st(), '올림')
+})
+test('승인한 자리를 사람이 먼저 올리면 바로 올림이 되어 예약이 다시 올리지 않음', async () => {
+  const s = await one("select id, review_id from auto_slots where line='tour'"), st = async () => (await one('select status from auto_slots where id=$1', [s.id])).status
+  await db.query("update content_reviews set status='승인' where id=$1", [s.review_id])
+  await db.query(`update auto_slots set status='승인', day=${kst}::date, hm='10:00', updated_at=now()-interval '2 minutes' where id=$1`, [s.id])
+  await db.query("update content_reviews set status='수정 요청' where id=$1", [s.review_id])
+  assert.equal(await st(), '승인')
+  await db.query("update content_reviews set status='게시함' where id=$1", [s.review_id])
+  assert.equal(await st(), '올림')
+  assert.equal((await server('select * from auto_slots_due()')).length, 0)
 })
 test('릴스는 맥이 끝내면 확인 대기로', async () => {
   const j = (await one("insert into video_edit_jobs(title,status) values('예시','완료') returning id")).id
