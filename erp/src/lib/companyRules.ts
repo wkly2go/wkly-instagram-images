@@ -8,7 +8,7 @@ export const DOC_KINDS = ['자료', '양식'] as const
 export type DocKind = typeof DOC_KINDS[number]
 /** 분류 고르기에 먼저 보이는 이름 (직접 적어도 됨) */
 export const DOC_CATEGORIES: Record<DocKind, string[]> = {
-  자료: ['사업자등록증', '통장 사본', '회사 소개서', '포트폴리오', '인증 · 확인서', '로고 · 브랜드', '계약서', '기타'],
+  자료: ['사업자등록증', '통장 사본', '회사 소개서', '사업계획서', '포트폴리오', '인증 · 확인서', '로고 · 브랜드', '계약서', '기타'],
   양식: ['견적서', '계약서', '제안서', '발주서', '보고서', '인사 · 근태', '공문 · 메일', '기타'],
 }
 export const MAX_FILE = 50 * 1024 * 1024
@@ -83,6 +83,9 @@ export function docsFilter(docs: readonly CompanyDoc[], f: { kind: DocKind | '�
     && (!q || `${d.title} ${d.category} ${d.file_name} ${d.note}`.toLowerCase().includes(q)))
 }
 
+/** 분류가 '사업계획서'인 파일은 사업계획서 탭에만 보인다 (두 탭에 겹쳐 두지 않음) */
+export const PLAN_CATEGORY = '사업계획서'
+export const docsOfTab = <T extends Pick<CompanyDoc, 'category'>>(docs: readonly T[], plans: boolean): T[] => docs.filter(d => (d.category.trim() === PLAN_CATEGORY) === plans)
 
 /** 드라이브에도 저장할 자료인가 — '관리자만 보기'는 보관함에만 (드라이브는 팀원 화면이 회사 계정으로 읽을 수 있음) */
 export const driveWanted = (d: Pick<CompanyDoc, 'admin_only' | 'drive_file_id'>): boolean => !d.admin_only && !d.drive_file_id
