@@ -9,7 +9,7 @@ import { useRouter } from '../../lib/router'
 import { photosOf, pickCover } from '../../lib/studio/reelCovers'
 import { blockAt, cutAt, drawCover, drawReel, loadReelArt, seconds, type Item } from '../../lib/studio/reelDraw'
 import { ICONS, isTwo, topOf } from '../../lib/studio/reelTwo'
-import { STITLE } from '../../lib/studio/reelSeries'
+import { introLift, STITLE } from '../../lib/studio/reelSeries'
 import { addBlock, addShot, canDrop, canMove, CARDS, clipSeconds, clock, dropBlock, filmAt, FPS, fresh, HITS, homeSpot, MAX_BLOCKS, MAX_SHOTS, MAX_TEXTS, moveBlock, MUTES, newCard, openPlan, planProblem, resetSpot, ROLE, setBlock, setSay, setSeconds, setShot, setSpot, setTop, showAll, shown, spotOf, spreadSpot, timeline, toRecord, trimShot, type CoverPhoto, type HitSound, type ItemId, type ReelCard, type ReelPlan, type ReelStep, type Spot } from '../../lib/studio/reelEdit'
 import { FrameStrip, ReelPlayer } from '../../lib/studio/reelPlayer'
 import { reelBody } from '../../lib/studio/templates'
@@ -148,7 +148,8 @@ function Editor({ job, start, onReload }: { job: VideoEditJob; start: ReelPlan; 
     if (!x || !drawn.current) return
     x.setTransform(2 / 3, 0, 0, 2 / 3, 0, 0)
     if (v.cover) { drawCover(x, now.current.plan, v.shots); setItems([]); return }
-    const list = drawReel(x, now.current.plan, v.timing, f, source)
+    const list = drawReel(x, now.current.plan, v.timing, f, source), up = now.current.plan.series ? introLift(f) : 1920
+    if (up < 1920) { x.save(); x.beginPath(); x.rect(0, 0, 1080, 1920 - up); x.clip(); x.translate(0, -up); drawCover(x, now.current.plan, v.shots); x.restore() }
     if (head.current) head.current.style.left = `${f / v.timing.total * 100}%`
     if (spot.current) { const t = v.timing.blocks[v.n], k = t ? (f - t.start) / (t.end - t.start) : -1; spot.current.style.left = `${k * 100}%`; spot.current.hidden = k < 0 || k > 1 }
     if (told.current) told.current.textContent = `${clock(f)} / ${clock(v.timing.total)}`

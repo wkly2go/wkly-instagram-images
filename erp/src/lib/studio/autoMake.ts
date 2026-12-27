@@ -289,13 +289,15 @@ const bare = (s: string) => s.normalize('NFC').toLowerCase().replace(/팝업(스
 /** 촬영 폴더와 이름이 같은 홈페이지 팝업 */
 export const samePopup = (path: string, popups: Popup[]): Popup | null => { const n = bare(folderName(path)); return n.length < 2 ? null : popups.find(p => { const t = bare(popupName(p.title)); return t.length > 1 && (t.includes(n) || n.includes(t)) }) ?? null }
 export interface RouteJob { title: string; source_folder: string; template: 'cuts'; target_seconds: 45; review_script: false; look: { series: 'route'; folders: string[]; ad?: true }; instructions: string }
+/** 올리는 날 하루 전(금요일) 0시. 그날 찍은 것으로만 만든다 (2026-12-27 대표 '금요일 촬영본을 제작해서 토요일에 두편 배포해') */
+const eve = (day: string) => new Date(Date.parse(`${day}T00:00:00+09:00`) - 86400_000).toISOString()
 export function makeRoute(region: string, day: string, folders: Folder[], popups: Popup[], meal: Partial<Meal> | null, used: string[]): { job: RouteJob | null; title: string; wait: string[] } {
-  const named = (f: Folder) => f.path.normalize('NFC').split('/').slice(0, -2).some(x => x.includes(region)), all = shot(day, folders, 3, used), title = `WHAT’S ROUTE ${region} ${md(day)}`
+  const named = (f: Folder) => f.path.normalize('NFC').split('/').slice(0, -2).some(x => x.includes(region)), all = shot(day, folders, 3, used).filter(f => f.newest >= eve(day)), title = `WHAT’S ROUTE ${region} ${md(day)}`
   const food = all.find(f => MEAL.test(folderName(f.path)) && named(f))
   const seen = all.filter(f => f.files >= 5 && !MEAL.test(f.path.normalize('NFC'))).map(f => ({ f, p: samePopup(f.path, popups) }))
     .filter(({ f, p }) => (p ? p.region.startsWith(region) && p.start <= day && p.end >= day : named(f))).slice(0, 4)
   const wait: string[] = []
-  if (seen.length < 3) wait.push(`${region}에서 찍은 팝업 ${seen.length}곳 (3곳부터 만듦). 촬영 폴더의 날짜 뒤에 '_${region}'을 붙여 주세요`)
+  if (seen.length < 3) wait.push(`금요일에 ${region}에서 찍은 팝업 ${seen.length}곳 (3곳부터 만듦). 촬영 폴더의 날짜 뒤에 '_${region}'을 붙여 주세요`)
   if (!food) wait.push(`맛집 촬영 폴더를 기다립니다 (예: ${day.slice(0, 4)}0108_${region} / 맛집 가게이름 / 영상)`)
   const issue = mealIssue(meal)
   if (issue) wait.push(issue)

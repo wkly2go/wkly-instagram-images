@@ -12,6 +12,9 @@ export const SERIES: { key: ReelSeries; name: string; hint: string; seconds: num
 ]
 export const isSeries = (s: unknown): s is ReelSeries => s === 'curation' || s === 'route' || s === 'tips' || s === 'spot'
 export const SERIES_END = 60
+/** 인트로: 모든 시리즈 릴스는 커버로 시작해 위로 밀려 올라가며 첫 장면이 열림 (2026-12-27 대표 '인트로가 빠진것도 있고 구성은 항상 동일하게'). tools/video-worker/reel/make.py 와 같은 값 */
+export const INTRO = 36, INTRO_MOVE = 8
+export const introLift = (f: number) => { const k = Math.max(0, f - INTRO + INTRO_MOVE) / INTRO_MOVE; return k >= 1 ? 1920 : Math.round(1920 * k * k) }
 export const SLOGO = { x: 445, y: 350, w: 190 }, SSUB = { x: 540, y: 1483 }, SHERE = { x: 540, y: 1290 }
 /** 두 줄 제목의 위와 높이 */
 export const STITLE = [{ y: 446, h: 106 }, { y: 561, h: 106 }] as const
