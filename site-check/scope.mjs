@@ -32,7 +32,12 @@ export function work(pages,part,mode,state={}){
 }
 export function classify(row,view) {
   const errors=[],review=[];
-  if(view.status!==200)errors.push('HTTP');
+  if(view.status!==200){
+    errors.push('HTTP');
+    if(view.status===403||view.status===429)errors.push('access');
+    if(!view.status&&view.exception)errors.push('navigation');
+    return {errors,review};
+  }
   if(view.exception)errors.push('navigation');
   if(view.gated)errors.push('access');
   if(view.loader||view.text<80)errors.push('empty');

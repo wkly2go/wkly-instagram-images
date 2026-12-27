@@ -40,7 +40,22 @@ async function interactions(p,row,metrics) {
   if(row.route==='main'&&path==='/inquiry'){
     await p.waitForSelector('.wkcq .c1 fieldset');
     if(row.pc){
-      if(metrics.selects||await q('.wkcq .c1 .op button:visible').count()<13)throw Error('desktop fields');
+      const fields=q('.wkcq .c1 fieldset');
+      metrics.buttons=await q('.wkcq .c1 .op button:visible').count();
+      if(metrics.selects||metrics.buttons<17||!await q('.wkcq .c2 .go').isVisible())throw Error('desktop fields');
+      const panel=q('.wkcq .c2'),initial=await panel.innerText();
+      const chosen=[];
+      for(let i=0;i<3;i++){
+        const option=fields.nth(i).locator('.op button[aria-pressed=false]:visible').first();
+        const label=(await option.innerText()).trim();
+        await option.click();
+        await p.waitForFunction(({i,label})=>document.querySelectorAll('.wkcq .c1 fieldset')[i]?.querySelector('.op button[aria-pressed=true]')?.innerText.trim()===label,{i,label});
+        chosen.push(label);
+      }
+      await p.waitForFunction(values=>values.every(v=>document.querySelector('.wkcq .c2')?.innerText.includes(v)),chosen);
+      metrics.updated=initial!==await panel.innerText();
+      metrics.contactVisible=await q('.wkcq .c2 .go').isVisible();
+      if(!metrics.updated||!metrics.contactVisible||await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1))throw Error('desktop result not visible');
     }else if(metrics.patch){
       if(metrics.selects!==3)throw Error('dropdown count');
       const s=q('.wkcq select.wk-cq-pick').first(),old=await s.inputValue();
@@ -84,8 +99,8 @@ async function interactions(p,row,metrics) {
     await button.tap();if(await button.getAttribute('aria-expanded')!=='false')throw Error('collapse');
   }
 }
-async function inspect(row){
-  const start=Date.now(),key=row.pc?'pc':'mobile';
+async function inspect(row,pass){
+  const start=Date.now(),key=(row.pc?'pc':'mobile')+pass;
   contexts[key]??=await browser.newContext({
     isMobile:!row.pc,hasTouch:!row.pc,locale:'ko-KR',timezoneId:'Asia/Seoul',acceptDownloads:false,
     viewport:row.pc?{width:1366,height:900}:{width:360,height:780},deviceScaleFactor:row.pc?1:2,
@@ -158,15 +173,16 @@ async function inspect(row){
 }
 
 
-export async function chrome(row){
+export async function chrome(row,pass=0){
+ if(pass!==0&&pass!==1)throw Error('Only two isolated passes');
  browser??=await chromium.launch({channel:'chrome',headless:true});
- let v;
- try{v=await inspect(row)}finally{await Promise.all(Object.values(contexts).map(c=>c.close().catch(()=>{})));contexts={}}
+ const v=await inspect(row,pass);
  const {errors}=classify(row,v);
  if(v.limit)errors.push('rate-limit');
- if(!v.guard)errors.push('guard-missing');
+ if(v.traffic?.denied)errors.push('access-denied');
+ if(v.status===200&&!v.exception&&!v.guard)errors.push('guard-missing');
  if(row.pc&&v.applied)errors.push('desktop-change');
  if(v.clip&&row.flags.includes('clipping'))errors.push('clipping');
- return {pass:!errors.length,traffic:v.traffic,document:v.document,status:v.status,at:v.at,errors,guard:!!v.guard,imageRestored:v.imageRestored||0,translationRestored:v.translationRestored||0,reflow:v.reflow||0};
+ return {pass:!errors.length,session:pass+1,buttons:v.buttons,updated:v.updated,contactVisible:v.contactVisible,overflow:v.overflow,broken:v.breakage,scriptErrors:v.script,traffic:v.traffic,document:v.document,status:v.status,at:v.at,errors,guard:!!v.guard,imageRestored:v.imageRestored||0,translationRestored:v.translationRestored||0,reflow:v.reflow||0};
 }
-export async function close(){await browser?.close()}
+export async function close(){await browser?.close();contexts={};browser=null}

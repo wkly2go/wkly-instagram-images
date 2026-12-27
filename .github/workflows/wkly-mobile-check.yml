@@ -1,44 +1,60 @@
 name: WKLY mobile check
-run-name: WKLY inquiry response diagnostics
+run-name: WKLY Chrome inquiry and recovery checks
 on:
   workflow_dispatch:
+    inputs:
+      full:
+        description: 'Follow all 24 batches of scan 52099048809 after smoke checks'
+        type: boolean
+        default: false
 permissions:
+  actions: read
   contents: read
 concurrency:
-  group: wkly-inquiry-telemetry
+  group: ${{ inputs.full && 'wkly-recheck-52099048809' || 'wkly-inquiry-verification' }}
   cancel-in-progress: false
 jobs:
   confirm:
-    if: github.ref == 'refs/heads/codex/wkly-inquiry-status-1227'
+    if: github.ref == 'refs/heads/codex/wkly-mobile-recovery-1227' || (github.ref == 'refs/heads/codex/wkly-inquiry-check-1227' && !inputs.full)
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 345
     strategy:
       max-parallel: 1
       fail-fast: false
       matrix:
-        part: [smoke]
+        part: ${{ fromJSON(inputs.full && '["smoke",0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23]' || '["smoke"]') }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
           sparse-checkout: site-check
+      - name: Await this batch from the existing scan
+        if: matrix.part != 'smoke' && inputs.full
+        working-directory: site-check
+        timeout-minutes: 280
+        env:
+          PART: ${{ matrix.part }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 wait-for-batch.py
       - uses: actions/setup-node@v4
+        if: matrix.part == 'smoke' || inputs.full
         with:
           node-version: '22'
-      - name: Check first document and request counts with Google Chrome
+      - name: Verify the published recovery in two independent Chrome sessions
         id: verify
+        if: matrix.part == 'smoke' || inputs.full
         working-directory: site-check
-        timeout-minutes: 9
+        timeout-minutes: 61
         env:
           PART: ${{ matrix.part }}
         run: |
           npm ci --ignore-scripts --no-fund --no-audit
-          node --test test.mjs recovery.test.mjs
-          node observe.mjs
+          node --test test.mjs recovery.test.mjs pacing.test.mjs
+          node recheck.mjs
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && steps.verify.outputs.label != ''
         with:
-          name: inquiry-check-${{ github.run_attempt }}
+          name: wkly-${{ steps.verify.outputs.label }}-try${{ github.run_attempt }}
           path: site-check/result/
           if-no-files-found: error
           retention-days: 14
