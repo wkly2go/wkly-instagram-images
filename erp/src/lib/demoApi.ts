@@ -3072,6 +3072,12 @@ export function createDemoApi(): Api {
       }
       return out.sort((a, b) => (b.modified_at ?? '').localeCompare(a.modified_at ?? ''))
     },
+    driveIndexCut: () => false,
+    listSiteIndex(projectId) { return this.listDriveIndex(projectId) },
+    async findDriveIndex(projectId, words) {
+      const w = words.trim().toLowerCase()
+      return (await this.listDriveIndex(projectId)).filter(f => `${f.path ?? ''} ${f.name} ${f.modified_by ?? ''}`.toLowerCase().includes(w))
+    },
     async driveSync() {
       throw new ApiError('데모에서는 회사 구글 계정을 연결할 수 없습니다.')
     },

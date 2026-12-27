@@ -103,3 +103,41 @@ test('파일이 적은 프로젝트는 예전처럼 한 번에 받는다', async
   assert.equal(got.length, 10)
   assert.equal(calls.length, 1)
 })
+
+// 2026-12-27 파일이 3만 개인 프로젝트: 화면은 최근 5,000개만, 현장 사진과 찾기는 오래된 것까지
+const HUGE = 'p-huge'
+function hugeRows() {
+  const at = i => new Date(Date.UTC(2026, 11, 18) - i * 60_000).toISOString()
+  const rows = Array.from({ length: 6200 }, (_, i) => ({ id: `h${String(i).padStart(5, '0')}`, project_id: HUGE, name: `f-${i}.pdf`, mime_type: 'application/pdf', path: '00.협의자료', modified_at: at(i) }))
+  rows.push({ id: 'oldsite', project_id: HUGE, name: 'a.jpg', mime_type: 'image/jpeg', path: '현장사진'.normalize('NFD'), modified_at: '2026-01-01T00:00:00.000Z' })
+  return rows
+}
+test('파일이 아주 많으면 최근 5,000개에서 멈추고 잘렸다고 알려 준다', async () => {
+  const calls = serve(hugeRows())
+  const api = await signedIn()
+  assert.equal((await api.listDriveIndex(HUGE)).length, 5000)
+  assert.equal(calls.length, 5)
+  assert.equal(api.driveIndexCut(HUGE), true)
+  await api.listDriveIndex(SMALL)
+  assert.equal(api.driveIndexCut(SMALL), false)
+})
+test('잘린 프로젝트의 현장 사진은 따로 끝까지 받는다(맥 한글 이름까지) · 안 잘렸으면 다시 묻지 않는다', async () => {
+  let calls = serve(hugeRows())
+  const api = await signedIn()
+  await api.listSiteIndex(HUGE)
+  const ors = calls.at(-1).getAll('or').join(' ')
+  assert.match(ors, /image\/%/)
+  assert.ok(ors.includes('현장') && ors.includes('현장'.normalize('NFD')))
+  calls = serve(fixtureRows())
+  assert.equal((await api.listSiteIndex(BIG)).length, 2345)
+  assert.equal(calls.length, 3)
+})
+test('찾기 글의 특수 글자는 조건을 깨지 않는다', async () => {
+  const calls = serve(hugeRows())
+  const api = await signedIn()
+  await api.findDriveIndex(HUGE, '견적,서")(%')
+  const or = calls.at(-1).get('or')
+  assert.ok(or.includes('name.ilike."%견적%서%"'), or)
+  assert.equal(calls.at(-1).get('project_id'), `eq.${HUGE}`)
+  assert.deepEqual(await api.findDriveIndex(HUGE, ' %% '), [])
+})

@@ -619,10 +619,30 @@ function FolderFiles({
     setOpen(true);
     window.setTimeout(() => boxRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
   }, [openSignal]);
+  const words = q.trim().toLowerCase();
+  // 파일이 아주 많은 프로젝트는 최근 5,000개만 받아 두고, 찾을 때 서버에서 오래된 파일까지 찾음 (2026-12-27)
+  const cut = rows.length > 0 && api.driveIndexCut(project.id);
+  const [found, setFound] = useState<{ words: string; rows: DriveIndexFile[]; error?: boolean } | null>(null);
+  useEffect(() => {
+    if (!cut || !words) return;
+    let off = false;
+    const t = window.setTimeout(() => {
+      api
+        .findDriveIndex(project.id, words)
+        .then((r) => !off && setFound({ words, rows: r }))
+        .catch(() => !off && setFound({ words, rows: [], error: true }));
+    }, 300);
+    return () => {
+      off = true;
+      window.clearTimeout(t);
+    };
+  }, [api, cut, words, project.id, version]);
   if (!rows.length) return null;
   const files = rows.filter((r) => r.mime_type !== FOLDER_MIME);
-  const words = q.trim().toLowerCase();
-  const hit = words
+  const waiting = cut && !!words && found?.words !== words;
+  const hit = cut && words && found?.words === words && !found.error
+    ? found.rows
+    : words
     ? files.filter((r) =>
         `${r.path ?? ""} ${r.name} ${r.modified_by ?? ""}`
           .toLowerCase()
@@ -632,7 +652,7 @@ function FolderFiles({
   const shown = all || words ? hit : hit.slice(0, 30);
   return (
     <div className="col gap-4" ref={boxRef}>
-      <div className="row gap-6">
+      <div className="row gap-6 drive-index-h">
         <button
           type="button"
           className="t-smallb grow fold-btn"
@@ -640,7 +660,7 @@ function FolderFiles({
           aria-expanded={open}
         >
           {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}{" "}
-          프로젝트 폴더 파일 {files.length}
+          프로젝트 폴더 파일 {cut ? `최근 ${files.length.toLocaleString("ko-KR")}` : files.length}
           <span className="t-cap">
             {" "}
             · 드라이브와 자동으로 맞춤 (5분마다) · {open ? "접기" : "펼치기"}
@@ -649,7 +669,6 @@ function FolderFiles({
         {open && files.length > 10 && (
           <input
             className="input"
-            style={{ maxWidth: 220 }}
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="파일 · 폴더 · 고친 사람 찾기"
@@ -659,7 +678,20 @@ function FolderFiles({
       </div>
       {open && (
         <>
-          <div className="drive-list">
+          {cut && (
+            <p className="t-cap" role="status">
+              {!words
+                ? "파일이 많아 최근 것만 보입니다. 오래된 파일은 위 칸에서 찾습니다."
+                : waiting
+                  ? "오래된 파일까지 찾는 중"
+                  : found?.error
+                    ? "오래된 파일은 찾지 못했습니다. 최근 파일에서만 찾은 결과입니다."
+                    : hit.length >= 300
+                      ? "최근에 고친 300개까지 보입니다. 낱말을 더 넣어 좁혀 주세요."
+                      : `오래된 파일까지 찾은 결과 ${hit.length}개`}
+            </p>
+          )}
+          <div className="drive-list drive-index">
             {shown.map((f) => (
               <div key={f.id} className="drive-row as-div">
                 {f.icon_url ? (
@@ -683,7 +715,7 @@ function FolderFiles({
                 </span>
               </div>
             ))}
-            {!shown.length && <Empty>찾는 파일이 없습니다.</Empty>}
+            {!shown.length && <Empty>{waiting ? "찾는 중" : "찾는 파일이 없습니다."}</Empty>}
           </div>
           {!all && !words && hit.length > 30 && (
             <button
