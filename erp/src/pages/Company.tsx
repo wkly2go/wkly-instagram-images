@@ -144,10 +144,11 @@ function DocForm({ files, doc, docs = [], admin, plans = false, onClose }: { fil
   const swapRow = (d: CompanyDoc, label: string) => {
     const f = swap.find(x => x.doc.id === d.id)?.file
     return <div className="field"><span>{label}</span><div className="doc-swap"><span>{f ? `${f.name} · ${fileSize(f.size)}` : `${d.file_name} · ${fileSize(d.file_size)}`}</span>
-      <label className="btn btn-sm">{f ? '다시 고르기' : '파일 바꾸기'}<input type="file" hidden onChange={e => { const n = e.target.files?.[0]; e.target.value = ''; if (!n) return
+      <button type="button" className="btn btn-sm" aria-label={`${label} ${f ? '다시 고르기' : '바꾸기'}`} onClick={e => (e.currentTarget.nextElementSibling as HTMLInputElement).click()}>{f ? '다시 고르기' : '파일 바꾸기'}</button>
+      <input type="file" hidden onChange={e => { const n = e.target.files?.[0]; e.target.value = ''; if (!n) return
         if (n.size > MAX_FILE) { toast('50MB 를 넘는 파일은 올릴 수 없습니다.'); return }
         if (!sameKindFile(d.file_name, n.name)) { toast('같은 형식의 파일로만 바꿀 수 있습니다.'); return }
-        setSwap(p => [...p.filter(x => x.doc.id !== d.id), { doc: d, file: n }]) }} /></label></div></div>
+        setSwap(p => [...p.filter(x => x.doc.id !== d.id), { doc: d, file: n }]) }} /></div></div>
   }
   const set = <K extends keyof CompanyDocInput>(k: K, x: CompanyDocInput[K]) => setV(p => ({ ...p, [k]: x }))
   const save = async () => {
