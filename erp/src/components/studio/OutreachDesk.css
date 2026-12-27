@@ -17,3 +17,8 @@
   .ou-asks :is(th, td):nth-child(1) { width: 84px; }
   .ou-asks :is(th, td):nth-child(2) { width: 104px; }
 }
+/* 여러 통 확인 창 */
+.ou-send { display: grid; gap: 12px; margin: 12px 0 0; padding: 0; list-style: none; }
+.ou-send > li { padding: 12px 14px; border: 1px solid var(--fx-stroke); border-radius: 3px; }
+.ou-send label { display: flex; align-items: center; gap: 8px; min-height: 28px; margin-bottom: 8px; color: var(--tx-title); cursor: pointer; }
+.ou-send .ou-mail dt { width: 56px; }

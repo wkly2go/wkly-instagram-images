@@ -1,10 +1,11 @@
 -- 섭외 자동화 (2026-12-27 대표 '이미지 사용허락은 이메일과 디엠을 확인해서 인트라넷이 자동으로 설정하고 팝업스케줄 자료수집과 이미지사용허락, 인터뷰 요청, 현장 취재 요청을 인트라넷이 자동으로 수행하도록 만들고 제작소에 행당 공간을 만들어')
---  함수 outreach 가 15분마다: 팝업 찾기 → 공식 메일 주소 찾기 → 요청 메일 쓰기 → (켜져 있으면) 평일 10시 발송 → 메일 · DM 답 읽기 → popups.permit '허락'
---  - 발송 스위치(auto_outreach.send)는 꺼진 채로 넣음. 켜고 끄기는 관리자가 화면에서만(코드 · 마이그레이션으로 켜지 말 것)
+--  함수 outreach 가 15분마다: 팝업 찾기 → 공식 메일 주소 찾기 → 요청 메일 쓰기 → 메일 · DM 답 읽기 → popups.permit '허락'
+--  - 발송은 검수자가 글과 받는 주소를 보고 '배포하기'를 누른 것만(outreach_approve · 09:51 대표 '모두 최종 컨펌 후 배포하기 누르면 발송하도록 만들어'). 확인 없이 나가는 길을 만들지 말 것
+--  - 나가는 때는 평일 10시대(12/25 대표 '허락메일은 평일 10시에 발송한다'). 그 밖의 때에 누르면 다음 평일 10시
 --  - 답의 본문은 저장하지 않고 근거 문장만. 사람 이름 · 전화번호는 넣지 말 것
 create table if not exists public.popup_outreach (
   popup_id uuid primary key references public.popups (id) on delete cascade,
-  stage text not null default '주소 찾기' check (stage in ('주소 찾기', '보낼 준비', '보내는 중', '답 기다림', '답 옴', '주소 없음', '확인 필요', '보류')),
+  stage text not null default '주소 찾기' check (stage in ('주소 찾기', '보낼 준비', '보낼 차례', '보내는 중', '답 기다림', '답 옴', '주소 없음', '확인 필요', '보류')),
   email text not null default '' check (length(email) <= 254),
   email_url text not null default '' check (length(email_url) <= 500),
   asks text[] not null default '{}' check (asks <@ array['image', 'interview', 'visit']),
@@ -21,6 +22,7 @@ create table if not exists public.popup_outreach (
   note text not null default '' check (length(note) <= 300),
   stopped boolean not null default false, -- 앞으로 연락하지 말라고 함
   hold_until date,
+  approved_by uuid references public.profiles (id) on delete set null, approved_at timestamptz, send_at timestamptz, -- '배포하기'를 누른 사람과 나갈 때
   thread_id text, message_id text,
   seen text[] not null default '{}', -- 이미 읽은 답
   tries integer not null default 0,
@@ -28,6 +30,11 @@ create table if not exists public.popup_outreach (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+-- 12/27 09:5x 에 먼저 넣은 첫 판(자동 발송 스위치가 있던 것) 위에도 그대로 얹힘
+alter table public.popup_outreach add column if not exists approved_by uuid references public.profiles (id) on delete set null, add column if not exists approved_at timestamptz, add column if not exists send_at timestamptz;
+alter table public.popup_outreach drop constraint if exists popup_outreach_stage_check;
+alter table public.popup_outreach add constraint popup_outreach_stage_check check (stage in ('주소 찾기', '보낼 준비', '보낼 차례', '보내는 중', '답 기다림', '답 옴', '주소 없음', '확인 필요', '보류'));
+drop function if exists public.outreach_switch(boolean, boolean);
 create index if not exists popup_outreach_stage on public.popup_outreach (stage, tried_at);
 create index if not exists popup_outreach_email on public.popup_outreach (email) where email <> '';
 alter table public.popup_outreach enable row level security;
@@ -37,29 +44,64 @@ grant all on table public.popup_outreach to service_role;
 drop policy if exists popup_outreach_read on public.popup_outreach;
 create policy popup_outreach_read on public.popup_outreach for select to authenticated using ((select public.is_active_member()));
 
-insert into public.app_settings (key, value, updated_at) values ('auto_outreach', '{"read": true, "send": false}', now()) on conflict (key) do nothing;
+insert into public.app_settings (key, value, updated_at) values ('auto_outreach', '{"read": true}', now()) on conflict (key) do nothing;
+update public.app_settings set value = value - 'send' where key = 'auto_outreach' and value ? 'send';
 
 create or replace function public.outreach_on(p_kind text)
 returns boolean language sql stable security definer set search_path = '' as $$
   select coalesce((select (value ->> p_kind)::boolean from public.app_settings where key = 'auto_outreach'), false)
 $$;
-create or replace function public.outreach_switch(p_read boolean, p_send boolean)
+create or replace function public.outreach_switch(p_read boolean)
 returns void language plpgsql security definer set search_path = '' as $$
 begin
   if not exists (select 1 from public.profiles where id = (select auth.uid()) and role = 'admin' and active and not coalesce(is_agent, false)) then raise exception '관리자만 켜고 끌 수 있습니다.' using errcode = '42501'; end if;
-  insert into public.app_settings (key, value, updated_at) values ('auto_outreach', jsonb_build_object('read', coalesce(p_read, false), 'send', coalesce(p_send, false), 'by', (select auth.uid()), 'at', now()), now())
+  insert into public.app_settings (key, value, updated_at) values ('auto_outreach', jsonb_build_object('read', coalesce(p_read, false), 'by', (select auth.uid()), 'at', now()), now())
   on conflict (key) do update set value = excluded.value, updated_at = now();
 end $$;
--- 화면 머리: 켜짐 · 오늘 보낸 수 · 마지막으로 돈 때
+-- 지금 누르면 나갈 때: 평일(쉬는 날 빼고) 10:00~11:59 안이면 바로, 아니면 다음 평일 10시
+create or replace function private.outreach_slot(p_at timestamptz, p_hold date default null)
+returns timestamptz language plpgsql stable set search_path = '' as $$
+declare v timestamp := p_at at time zone 'Asia/Seoul'; d date := v::date;
+begin
+  for i in 0..40 loop
+    if extract(isodow from d) < 6 and (p_hold is null or d >= p_hold) and not exists (select 1 from public.acct_holidays h where h.day = d) and v < d + time '12:00' then
+      return greatest(v, d + time '10:00') at time zone 'Asia/Seoul';
+    end if;
+    d := d + 1;
+  end loop;
+  return null;
+end $$;
+-- 화면 머리: 켜짐 · 오늘 보낸 수 · 지금 누르면 나갈 때 · 마지막으로 돈 때
 create or replace function public.outreach_desk()
 returns jsonb language sql stable security definer set search_path = '' as $$
-  select case when private.review_person((select auth.uid())) then jsonb_build_object('read', public.outreach_on('read'), 'send', public.outreach_on('send'),
+  select case when private.review_person((select auth.uid())) then jsonb_build_object('read', public.outreach_on('read'), 'next', private.outreach_slot(now()), 'can', private.review_is_reviewer((select auth.uid())),
     'admin', exists (select 1 from public.profiles where id = (select auth.uid()) and role = 'admin' and active),
     'today', (select count(*) from public.popup_outreach where email <> '' and sent_at >= date_trunc('day', now() at time zone 'Asia/Seoul') at time zone 'Asia/Seoul'),
     'last', (select value from public.app_settings where key = 'auto_outreach_last')) end
 $$;
 
 -- ── 사람이 하는 일
+-- 배포하기: 검수자가 본 그대로일 때만 받음. p_seen = [{popup_id, email, subject, body}]. 나가는 때를 돌려줌
+create or replace function public.outreach_approve(p_seen jsonb)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare e jsonb; o public.popup_outreach; v_at timestamptz; v_first timestamptz; v_n integer := 0;
+begin
+  if not private.review_is_reviewer((select auth.uid())) then raise exception '검수자만 배포할 수 있습니다.' using errcode = '42501'; end if;
+  if jsonb_typeof(p_seen) is distinct from 'array' or jsonb_array_length(p_seen) not between 1 and 30 then raise exception '한 번에 30통까지 배포할 수 있습니다.' using errcode = '22023'; end if;
+  for e in select value from jsonb_array_elements(p_seen) loop
+    select * into o from public.popup_outreach where popup_id = (e ->> 'popup_id')::uuid for update;
+    if not found or o.stage <> '보낼 준비' or o.subject = '' or o.body = '' or o.email = '' or o.stopped or o.sent_at is not null
+       or (o.email, o.subject, o.body) is distinct from (e ->> 'email', e ->> 'subject', e ->> 'body') then
+      raise exception '확인하는 사이에 내용이 바뀐 메일이 있습니다. 다시 읽고 눌러 주세요.' using errcode = '22023';
+    end if;
+    v_at := private.outreach_slot(now(), o.hold_until);
+    if v_at is null then raise exception '보낼 수 있는 날을 찾지 못했습니다.' using errcode = '22023'; end if;
+    update public.popup_outreach set stage = '보낼 차례', approved_by = (select auth.uid()), approved_at = now(), send_at = v_at, updated_at = now() where popup_id = o.popup_id;
+    v_n := v_n + 1; v_first := least(v_first, v_at);
+  end loop;
+  if v_first <= now() then perform private.auto_week_call('outreach', 'send'); end if; -- 보내도 되는 때면 기다리지 않고 바로
+  return jsonb_build_object('n', v_n, 'at', v_first);
+end $$;
 create or replace function public.outreach_set(p_popup uuid, p_do text, p_value text default '', p_ask text default '')
 returns void language plpgsql security definer set search_path = '' as $$
 declare r public.popup_outreach; v_mail text := lower(btrim(coalesce(p_value, '')));
@@ -73,6 +115,9 @@ begin
     if v_mail !~ '^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$' then raise exception '메일 주소를 다시 확인해 주세요.' using errcode = '22023'; end if;
     update public.popup_outreach set email = v_mail, email_url = '', stage = case when (select p.permit from public.popups p where p.id = p_popup) = '요청함' then '답 기다림' else '보낼 준비' end, subject = '', body = '', needs = '', tries = 0, tried_at = null, updated_at = now() where popup_id = p_popup;
     update public.popups set doc = jsonb_set(doc, '{contact}', to_jsonb(v_mail)), revision = revision + 1, updated_at = now() where id = p_popup;
+  elsif p_do = 'back' then -- 배포 취소: 나가기 전이면 되돌림
+    if r.stage <> '보낼 차례' then raise exception '되돌릴 수 없는 상태입니다.' using errcode = '22023'; end if;
+    update public.popup_outreach set stage = '보낼 준비', updated_at = now() where popup_id = p_popup;
   elsif p_do = 'hold' then
     if r.sent_at is not null then raise exception '이미 보낸 요청입니다.' using errcode = '22023'; end if;
     update public.popup_outreach set stage = '보류', updated_at = now() where popup_id = p_popup;
@@ -137,22 +182,24 @@ begin
   -- 그사이 사람이 직접 요청했으면 답만 읽고, 이미 정했으면 보내지 않음
   update public.popup_outreach o set stage = case when p.permit = '요청함' then '답 기다림' else '보류' end, email = case when o.email = '' then left(lower(btrim(p.doc ->> 'contact')), 254) else o.email end,
       note = case when p.permit = '요청함' then '' else '팝업 스케줄에서 이미 정했습니다' end, updated_at = now()
-    from public.popups p where p.id = o.popup_id and o.sent_at is null and o.stage in ('주소 찾기', '보낼 준비', '주소 없음') and p.permit <> '요청 전';
+    from public.popups p where p.id = o.popup_id and o.sent_at is null and o.stage in ('주소 찾기', '보낼 준비', '보낼 차례', '주소 없음') and p.permit <> '요청 전';
+  -- 확인받은 뒤 방문 희망일이 사흘 안으로 다가왔으면 날짜를 고쳐 다시 확인받음
+  update public.popup_outreach set stage = '보낼 준비', subject = '', body = '', note = '방문 희망일이 가까워져 날짜를 다시 잡습니다. 다시 확인해 주세요', updated_at = now() where stage = '보낼 차례' and visit_on < v_today + 3;
   -- 보내다가 멈춘 것은 보냈는지 모름. 다시 보내지 않음
   update public.popup_outreach set stage = '확인 필요', needs = '메일을 보냈는지 확인하지 못했습니다. 보낸 메일함을 보고 정해 주세요', updated_at = now() where stage = '보내는 중' and tried_at < now() - interval '10 minutes';
   return v_n;
 end $$;
--- 보낼 것 하나. 켜져 있고, 평일 10:00~11:59, 하루 10통, 같은 주소는 2주에 한 번
+-- 보낼 것 하나. '배포하기'를 누른 것만, 평일 10:00~11:59, 하루 30통, 같은 주소는 2주에 한 번
 create or replace function public.outreach_send_take()
 returns setof public.popup_outreach language plpgsql security definer set search_path = '' as $$
 declare v_now timestamp := now() at time zone 'Asia/Seoul'; v_day date := v_now::date;
 begin
   perform pg_advisory_xact_lock(hashtextextended('outreach_send', 11));
-  if not public.outreach_on('send') or extract(isodow from v_now) > 5 or extract(hour from v_now) not in (10, 11) or exists (select 1 from public.acct_holidays h where h.day = v_day)
-     or (select count(*) from public.popup_outreach where stage = '보내는 중' or email <> '' and sent_at >= v_day::timestamp at time zone 'Asia/Seoul') >= 10 then return; end if;
+  if extract(isodow from v_now) > 5 or extract(hour from v_now) not in (10, 11) or exists (select 1 from public.acct_holidays h where h.day = v_day)
+     or (select count(*) from public.popup_outreach where stage = '보내는 중' or email <> '' and sent_at >= v_day::timestamp at time zone 'Asia/Seoul') >= 30 then return; end if;
   return query update public.popup_outreach a set stage = '보내는 중', tried_at = now(), updated_at = now() where a.popup_id = (
     select o.popup_id from public.popup_outreach o join public.popups p on p.id = o.popup_id
-     where o.stage = '보낼 준비' and o.subject <> '' and o.body <> '' and o.email <> '' and o.sent_at is null and not o.stopped and p.removed_at is null and p.permit = '요청 전' and p.ends >= v_day + 5
+     where o.stage = '보낼 차례' and o.approved_at is not null and o.send_at <= now() and o.subject <> '' and o.body <> '' and o.email <> '' and o.sent_at is null and not o.stopped and p.removed_at is null and p.permit = '요청 전' and p.ends >= v_day + 5
        and (o.hold_until is null or o.hold_until <= v_day)
        and not exists (select 1 from public.popup_outreach x where x.email = o.email and x.popup_id <> o.popup_id and (x.stopped or x.stage = '보내는 중' or x.sent_at > now() - interval '14 days'))
        and not exists (select 1 from private.sales_contact_suppressions s where s.recipient = o.email)
@@ -206,13 +253,13 @@ $$;
 create or replace function private.outreach_tick()
 returns bigint language plpgsql security definer set search_path = '' as $$
 begin
-  if not (public.outreach_on('read') or public.outreach_on('send')) or not private.db_calm() then return null; end if;
+  if not private.db_calm() or not (public.outreach_on('read') or exists (select 1 from public.popup_outreach where stage = '보낼 차례' and send_at <= now())) then return null; end if;
   return private.auto_week_call('outreach', 'tick');
 end $$;
 
-revoke all on function public.outreach_on(text), public.outreach_switch(boolean, boolean), public.outreach_desk(), public.outreach_set(uuid, text, text, text), private.outreach_apply(uuid, jsonb, text), public.outreach_seed(), public.outreach_send_take(),
+revoke all on function public.outreach_on(text), public.outreach_switch(boolean), public.outreach_desk(), public.outreach_set(uuid, text, text, text), public.outreach_approve(jsonb), private.outreach_slot(timestamptz, date), private.outreach_apply(uuid, jsonb, text), public.outreach_seed(), public.outreach_send_take(),
   public.outreach_sent(uuid, text, text), public.outreach_bounced(uuid, text[]), public.outreach_reply(uuid, text[], text, jsonb, jsonb, text, text, text, boolean), public.outreach_popup_add(jsonb, jsonb), public.outreach_dms(timestamptz), private.outreach_tick() from public, anon, authenticated;
-grant execute on function public.outreach_switch(boolean, boolean), public.outreach_desk(), public.outreach_set(uuid, text, text, text) to authenticated;
+grant execute on function public.outreach_switch(boolean), public.outreach_desk(), public.outreach_set(uuid, text, text, text), public.outreach_approve(jsonb) to authenticated;
 grant execute on function public.outreach_on(text), public.outreach_seed(), public.outreach_send_take(), public.outreach_sent(uuid, text, text), public.outreach_bounced(uuid, text[]), public.outreach_reply(uuid, text[], text, jsonb, jsonb, text, text, text, boolean),
   public.outreach_popup_add(jsonb, jsonb), public.outreach_dms(timestamptz) to service_role;
 -- 다른 자동 작업(2 · 7분)과 겹치지 않는 분에
@@ -220,8 +267,8 @@ select cron.schedule('popup_outreach', '11,26,41,56 0-11,23 * * *', 'select priv
 notify pgrst, 'reload schema';
 
 insert into public.usage_checks (key, area, device, who, title, steps, expect, path, since, sort) values
-  ('popup-outreach', '마케팅', 'PC', '대표', '섭외 메일을 읽어 보고 자동 발송 켜기',
-   E'콘텐츠 제작실 › 제작의 ''섭외''를 엽니다.\n''보낼 준비'' 줄을 눌러 메일 글과 받는 주소를 읽습니다.\n맞으면 위의 ''평일 10시 자동 발송''을 켭니다.\n다음 평일 10시가 지난 뒤 다시 엽니다.',
+  ('popup-outreach', '마케팅', 'PC', '대표', '섭외 메일을 읽고 배포하기',
+   E'콘텐츠 제작실 › 제작의 ''섭외''를 엽니다.\n위의 ''확인하고 배포하기''를 눌러 메일 글과 받는 주소를 읽습니다.\n보내지 않을 곳은 체크를 풀고 ''배포하기''를 누릅니다.\n적힌 시각이 지난 뒤 다시 엽니다.',
    '그 줄이 ''답 기다림''으로 바뀌고, 답이 오면 이미지 · 인터뷰 · 현장 취재 칸이 저절로 채워집니다.', '/review?m=outreach', '2026-12-27', 1340)
 on conflict (key) do update set area = excluded.area, device = excluded.device, who = excluded.who, title = excluded.title,
   steps = excluded.steps, expect = excluded.expect, path = excluded.path, since = excluded.since, sort = excluded.sort;

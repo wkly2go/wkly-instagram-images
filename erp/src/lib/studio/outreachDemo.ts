@@ -6,11 +6,11 @@ import type { Outreach, OutreachApi, OutreachDesk } from './outreachApi'
 const near = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10), ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString()
 const row = (n: number, title: string, venue: string, end: number, x: Partial<Outreach>): Outreach => {
   const starts = near(-6), ends = near(end), visit = near(7)
-  return { popup_id: `demo-out-${n}`, stage: '보낼 준비', email: `press@example${n}.com`, email_url: 'https://example.com/contact', asks: [...ASKS], visit_on: visit, image: '', interview: '', visit: '', quotes: {}, credit: '', reply_from: '', needs: '', note: '', stopped: false, hold_until: null, sent_at: null, replied_at: null, title, venue, starts, ends, permit: '요청 전', instagram: 'https://www.instagram.com/example/',
+  return { popup_id: `demo-out-${n}`, stage: '보낼 준비', email: `press@example${n}.com`, email_url: 'https://example.com/contact', asks: [...ASKS], visit_on: visit, image: '', interview: '', visit: '', quotes: {}, credit: '', reply_from: '', needs: '', note: '', stopped: false, hold_until: null, send_at: null, sent_at: null, replied_at: null, title, venue, starts, ends, permit: '요청 전', instagram: 'https://www.instagram.com/example/',
     ...(x.stage === '주소 찾기' || x.stage === '주소 없음' ? { subject: '', body: '' } : askMail({ doc: { title, venue, start: starts, end: ends }, home: 'https://www.thewklyn.com/schedule', visit })), ...x }
 }
 export function createDemoOutreachApi(): OutreachApi {
-  const desk: OutreachDesk = { read: true, send: false, admin: true, today: 0, last: { at: ago(0.2), error: '', home: 2, found: { added: 3, dropped: ['예시 과자 가게 팝업: 기간을 한 곳에서만 확인했습니다'] } } }
+  const desk: OutreachDesk = { read: true, admin: true, can: true, next: `${near(1)}T01:00:00Z`, today: 0, last: { at: ago(0.2), error: '', home: 2, found: { added: 3, dropped: ['예시 과자 가게 팝업: 기간을 한 곳에서만 확인했습니다'] } } }
   const sent = { permit: '요청함', sent_at: ago(70) }
   const rows: Outreach[] = [
     row(1, '예시 조명 가게 겨울 팝업', '예시 전시장 1층', 12, {}),
@@ -25,13 +25,15 @@ export function createDemoOutreachApi(): OutreachApi {
   return {
     async outreachDesk() { return structuredClone(desk) },
     async listOutreach() { return structuredClone(rows) },
-    async switchOutreach(read, send) { desk.read = read; desk.send = send },
+    async switchOutreach(read) { desk.read = read },
+    async approveOutreach(seen) { for (const x of seen) Object.assign(find(x.popup_id), { stage: '보낼 차례', send_at: desk.next }); return { n: seen.length, at: desk.next } },
     async setOutreach(id, to, value = '', ask) {
       const r = find(id)
       if (to === 'email') {
         if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value.trim())) throw new ApiError('메일 주소를 다시 확인해 주세요.')
         Object.assign(r, { email: value.trim().toLowerCase(), email_url: '', stage: '보낼 준비', note: '', ...askMail({ doc: { title: r.title, venue: r.venue, start: r.starts, end: r.ends }, visit: r.visit_on }) })
       } else if (to === 'hold') r.stage = '보류'
+      else if (to === 'back') Object.assign(r, { stage: '보낼 준비', send_at: null })
       else if (to === 'dm') Object.assign(r, { stage: '답 기다림', body: value, subject: '', sent_at: ago(0), permit: '요청함' })
       else if (to === 'again') Object.assign(r, { stage: r.email ? '보낼 준비' : '주소 찾기', note: '' })
       else if (to === 'sent') Object.assign(r, { stage: value === '보냄' ? '답 기다림' : '보낼 준비', needs: '' })

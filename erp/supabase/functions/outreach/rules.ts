@@ -9,8 +9,8 @@ export const ASK_NAME: Record<Ask, string> = { image: '이미지 사용', interv
 /** 빈 값은 아직 답이 없음 */
 export type Answer = '' | '허락' | '조건' | '거절'
 /** 하루에 보내는 수. 평일 10시부터 12시 사이에만 */
-export const DAY_MAX = 10
-export const STAGES = ['주소 찾기', '보낼 준비', '보내는 중', '답 기다림', '답 옴', '주소 없음', '확인 필요', '보류'] as const
+export const DAY_MAX = 30
+export const STAGES = ['주소 찾기', '보낼 준비', '보낼 차례', '보내는 중', '답 기다림', '답 옴', '주소 없음', '확인 필요', '보류'] as const
 export type Stage = (typeof STAGES)[number]
 
 const s = (v: unknown) => (typeof v === 'string' ? v.trim() : '')

@@ -1,6 +1,6 @@
-// 섭외 자동화 (2026-12-27 · DB 20261227040000_popup_outreach · 규칙 rules.ts · 화면 OutreachDesk)
+// 섭외 자동화 (2026-12-27 · DB 20261227060000_popup_outreach · 규칙 rules.ts · 화면 OutreachDesk)
 //  15분마다 예약(x-sync-key): 보낼 것 보내기 → 답 읽기(메일 · DM) → 메일 글 쓰기 → 공식 메일 주소 찾기 → 하루 한 번 새 팝업 찾기
-//  보내는 것은 관리자가 화면에서 '평일 10시 자동 발송'을 켠 뒤에만(DB outreach_send_take 가 정함). 문안은 rules.ts askMail 하나로 고정
+//  보내는 것은 검수자가 글을 보고 '배포하기'를 누른 것만(DB outreach_approve · outreach_send_take). 문안은 rules.ts askMail 하나로 고정
 //  결과를 모르는 발송은 다시 보내지 말 것. DM 은 읽기만 하고 먼저 보내지 말 것. 홈페이지 · 매체에 올리는 호출을 넣지 말 것
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
@@ -128,7 +128,7 @@ const about = (title: string, list: Msg[]) => list.some(m => mentions(title, `${
 // ── 보내기
 async function send(): Promise<number> {
   let n = 0
-  for (; n < 2; n++) {
+  for (; n < 5; n++) {
     const [row] = await rpc<Row[]>('outreach_send_take')
     if (!row) return n
     const id = row.popup_id
@@ -149,7 +149,7 @@ async function send(): Promise<number> {
       } else await put(id, { stage: '보류', note: '지메일이 이 메일을 받지 않았습니다. 주소를 확인해 주세요' }, '보내는 중')
     } catch (e) {
       console.error('outreach send', e)
-      await put(id, before ? { stage: '보낼 준비' } : { stage: '확인 필요', needs: '메일을 보냈는지 확인하지 못했습니다. 보낸 메일함을 보고 정해 주세요' }, '보내는 중')
+      await put(id, before ? { stage: '보낼 차례' } : { stage: '확인 필요', needs: '메일을 보냈는지 확인하지 못했습니다. 보낸 메일함을 보고 정해 주세요' }, '보내는 중')
       return n
     }
   }
@@ -281,7 +281,7 @@ async function run(reading: boolean) {
     await step('seeded', () => rpc('outreach_seed'))
   } else {
     if (reading) { await step('mail', mails); await step('dm', dms) }
-    await step('wrote', write)
+    if (reading) await step('wrote', write)
     if (reading) await step('contacts', contacts)
   }
   await keep()
@@ -292,9 +292,10 @@ Deno.serve(async req => {
   try {
     const want = await rpc<string | null>('comment_secret_get', { p_name: 'GDRIVE_SYNC_KEY' })
     if (!want || req.headers.get('x-sync-key') !== want) return json({ error: '열쇠가 맞지 않습니다.' }, 403)
-    const [reading, sending] = await Promise.all([rpc<boolean>('outreach_on', { p_kind: 'read' }), rpc<boolean>('outreach_on', { p_kind: 'send' })])
-    if (!reading && !sending) return json({ n: 0 })
     google = null
+    // '배포하기'를 누른 직후: 보내기만
+    if ((await req.json().catch(() => ({})) as { action?: string }).action === 'send') { EdgeRuntime.waitUntil(send().catch(e => console.error('outreach send', e))); return json({ n: 0 }) }
+    const reading = await rpc<boolean>('outreach_on', { p_kind: 'read' })
     const n = await rpc<number>('outreach_seed')
     EdgeRuntime.waitUntil(run(reading))
     return json({ n })

@@ -20,7 +20,8 @@ before(async () => {
   create function public.notify(uuid,text,text,text,text)returns bigint language sql security definer set search_path='' as $$insert into public.notifications values($1,$3,$4)returning 1::bigint$$;
   create function cron.schedule(text,text,text)returns bigint language sql as $$select 1::bigint$$;
   create function private.db_calm()returns boolean language sql as $$select true$$;
-  create function private.auto_week_call(text,text)returns bigint language sql as $$select 7::bigint$$;
+  create table called(act text);create function private.auto_week_call(text,text)returns bigint language sql as $$insert into public.called values($2)returning 7::bigint$$;
+  create function private.review_is_reviewer(p uuid)returns boolean language sql stable as $$select p in ('${ADMIN}','${LEAD}')$$;
   create function private.popup_same(p text)returns text language sql immutable as $$select lower(regexp_replace(coalesce(p,''),'[[:space:]]+','','g'))$$;
   create table usage_checks(key text primary key,area text,device text,who text,title text,steps text,expect text,path text,since date,sort int);
   create table app_settings(key text primary key,value jsonb,updated_at timestamptz);
@@ -31,7 +32,7 @@ before(async () => {
   create table brand_contacts(email text,opt_out boolean);
   create table private.sales_dm_inbound(mid text,username text,body text,received_at timestamptz);
   grant usage on schema public,auth to authenticated,service_role;`)
-  const m = await readFile(new URL('../supabase/migrations/20261227040000_popup_outreach.sql', import.meta.url), 'utf8')
+  const m = await readFile(new URL('../supabase/migrations/20261227060000_popup_outreach.sql', import.meta.url), 'utf8')
   // 시험은 언제 돌려도 같게: 요일과 시각 조건만 스위치로 바꿈(아래 '시각' 시험이 원문을 확인)
   const clock = "extract(isodow from v_now) > 5 or extract(hour from v_now) not in (10, 11)"
   assert.equal(m.split(clock).length, 2)
@@ -40,7 +41,7 @@ before(async () => {
   await db.exec(t) // 두 번 적용해도 같아야 함
 })
 after(() => db.close())
-beforeEach(() => db.exec("delete from popups;delete from sales_interviews;delete from notifications;delete from brand_contacts;delete from private.sales_contact_suppressions;delete from acct_holidays;update app_settings set value='{\"read\":true,\"send\":true}' where key='auto_outreach'"))
+beforeEach(() => db.exec("delete from popups;delete from sales_interviews;delete from notifications;delete from brand_contacts;delete from private.sales_contact_suppressions;delete from acct_holidays;delete from called;update app_settings set value='{\"read\":true}' where key='auto_outreach'"))
 async function as(user, q, args = [], role = 'authenticated') {
   await db.query("select set_config('request.jwt.claim.sub',$1,false)", [user ?? ''])
   await db.exec('set role ' + role)
@@ -51,7 +52,12 @@ const code = c => e => e.code === c
 const add = async (title, email = '', more = {}) => (await db.query('insert into popups(doc,starts,ends,permit,permit_note) values($1,$2,$3,$4,$5) returning id', [JSON.stringify({ title, contact: email, venue: '가상홀' }), DAY(0), more.ends ?? DAY(20), more.permit ?? '요청 전', more.note ?? ''])).rows[0].id
 const seed = () => server('select outreach_seed() n').then(r => r[0].n)
 const get = async id => (await db.query('select o.*, p.permit from popup_outreach o join popups p on p.id=o.popup_id where popup_id=$1', [id])).rows[0]
-const ready = async (title, email) => { const id = await add(title, email); await seed(); await db.query("update popup_outreach set subject='제목',body='글' where popup_id=$1", [id]); return id }
+const write = async id => { await db.query("update popup_outreach set subject='제목',body='글' where popup_id=$1", [id]); return id }
+const seen = async (...ids) => JSON.stringify(await Promise.all(ids.map(async i => { const { popup_id, email, subject, body } = await get(i); return { popup_id, email, subject, body } })))
+const approve = async (user, ...ids) => (await as(user, 'select outreach_approve($1) r', [await seen(...ids)]))[0].r
+// 누른 뒤 나갈 때가 된 것으로
+const due = () => db.exec("update popup_outreach set send_at=now()-interval '1 minute' where send_at is not null")
+const ready = async (title, email) => { const id = await add(title, email); await seed(); await write(id); await approve(LEAD, id); await due(); return id }
 const take = () => server('select * from outreach_send_take()')
 const reply = (id, seen, given, needs = '', stop = false) => server('select outreach_reply($1,$2,$3,$4,$5,$6,$7,$8,$9)', [id, [seen], '메일', JSON.stringify(given), '{}', '', needs, '답 요약', stop])
 const set = (user, id, act, value = '', ask = '') => as(user, 'select outreach_set($1,$2,$3,$4)', [id, act, value, ask])
@@ -65,11 +71,34 @@ test('줄 만들기: 정해진 팝업과 곧 끝나는 팝업은 빼고, 따로 
   await db.query("update popups set permit='필요 없음' where id=$1", [a]); await seed()
   assert.equal((await get(a)).stage, '보류')
 })
-test('발송: 꺼져 있거나 시각 밖이거나 쉬는 날이면 내주지 않는다', async () => {
+test('배포하기: 검수자가 본 그대로일 때만, 누르기 전에는 나가지 않는다', async () => {
+  const id = await write((await (async () => { const x = await add('가', 'a@ga.kr'); await seed(); return x })()))
+  assert.equal((await take()).length, 0) // 누르지 않은 것
+  await assert.rejects(approve(MAKER, id), code('42501'))
+  await assert.rejects(as(LEAD, 'select outreach_approve($1)', [JSON.stringify([{ popup_id: id, email: 'a@ga.kr', subject: '제목', body: '다른 글' }])]), code('22023'))
+  await assert.rejects(as(LEAD, "select outreach_approve('[]')"), code('22023'))
+  const r = await approve(LEAD, id), o = await get(id)
+  assert.deepEqual([r.n, o.stage, o.approved_by], [1, '보낼 차례', LEAD]); assert.ok(o.send_at)
+  await assert.rejects(approve(LEAD, id), code('22023')) // 두 번 누름
+  await db.query("update popup_outreach set send_at=now()+interval '1 hour' where popup_id=$1", [id]); assert.equal((await take()).length, 0)
+  await set(MAKER, id, 'back'); await due(); assert.deepEqual([(await get(id)).stage, (await take()).length], ['보낼 준비', 0])
+  // 주소를 바꾸면 다시 확인받는다
+  await approve(LEAD, id); await set(MAKER, id, 'email', 'b@ga.kr'); await due(); assert.deepEqual([(await get(id)).stage, (await take()).length], ['보낼 준비', 0])
+})
+test('나가는 때: 평일 10시대면 바로, 아니면 다음 평일 10시', async () => {
+  await db.query("insert into acct_holidays values('2027-01-01')")
+  const slot = async (at, hold = null) => (await db.query("select to_char(private.outreach_slot($1::timestamptz,$2::date) at time zone 'Asia/Seoul','MM-DD HH24:MI') s", [at, hold])).rows[0].s
+  assert.deepEqual([await slot('2026-12-27T10:00+09'), await slot('2026-12-28T09:00+09'), await slot('2026-12-28T10:30+09'), await slot('2026-12-28T12:00+09'), await slot('2026-12-31T15:00+09'), await slot('2026-12-27T10:00+09', '2026-12-29')],
+    ['12-28 10:00', '12-28 10:00', '12-28 10:30', '12-29 10:00', '01-04 10:00', '12-29 10:00'])
+})
+test('방문 희망일이 다가온 것은 날짜를 고쳐 다시 확인받는다', async () => {
   const id = await ready('가', 'a@ga.kr')
-  await db.exec("update app_settings set value='{\"read\":true,\"send\":false}' where key='auto_outreach'")
-  assert.equal((await take()).length, 0)
-  await db.exec("update app_settings set value='{\"send\":true}' where key='auto_outreach';select set_config('t.shut','1',false)")
+  await db.query('update popup_outreach set visit_on=$2 where popup_id=$1', [id, DAY(2)]); await seed()
+  assert.deepEqual([(await get(id)).stage, (await get(id)).subject], ['보낼 준비', ''])
+})
+test('발송: 시각 밖이거나 쉬는 날이면 내주지 않는다', async () => {
+  const id = await ready('가', 'a@ga.kr')
+  await db.exec("select set_config('t.shut','1',false)")
   assert.equal((await take()).length, 0)
   await db.exec("select set_config('t.shut','',false)")
   await db.query('insert into acct_holidays values($1)', [DAY(0)]); assert.equal((await take()).length, 0)
@@ -80,15 +109,15 @@ test('발송: 꺼져 있거나 시각 밖이거나 쉬는 날이면 내주지 �
   assert.deepEqual([(await get(id)).stage, (await get(id)).permit], ['답 기다림', '요청함'])
   await assert.rejects(as(ADMIN, 'select * from outreach_send_take()'), code('42501'))
 })
-test('발송: 같은 주소 2주, 수신 거부, 하루 10통', async () => {
+test('발송: 같은 주소 2주, 수신 거부, 하루 30통', async () => {
   const a = await ready('가', 'a@ga.kr'); await take(); await server('select outreach_sent($1,null,null)', [a])
   await ready('나', 'a@ga.kr'); assert.equal((await take()).length, 0)
   await db.exec("insert into brand_contacts values('b@na.kr',true);insert into private.sales_contact_suppressions values('c@da.kr')")
   await ready('다', 'b@na.kr'); await ready('라', 'c@da.kr'); assert.equal((await take()).length, 0)
-  for (let i = 0; i < 11; i++) await ready('팝업' + i, `p${i}@x${i}.kr`)
+  for (let i = 0; i < 31; i++) await ready('팝업' + i, `p${i}@x${i}.kr`)
   let n = 1
-  for (; n < 20; n++) { const [r] = await take(); if (!r) break; await server('select outreach_sent($1,null,null)', [r.popup_id]) }
-  assert.equal(n, 10)
+  for (; n < 40; n++) { const [r] = await take(); if (!r) break; await server('select outreach_sent($1,null,null)', [r.popup_id]) }
+  assert.equal(n, 30)
 })
 test('멈춘 발송은 다시 보내지 않고 사람이 정한다', async () => {
   const id = await ready('가', 'a@ga.kr'); await take()
@@ -118,7 +147,7 @@ test('되돌아온 메일과 연락 중단', async () => {
   await server('select outreach_bounced($1,$2)', [id, ['b1']])
   assert.deepEqual([(await get(id)).stage, (await get(id)).permit], ['주소 없음', '요청 전'])
   await set(MAKER, id, 'email', 'New@ga.kr'); assert.deepEqual([(await get(id)).stage, (await get(id)).email], ['보낼 준비', 'new@ga.kr'])
-  await db.query("update popup_outreach set subject='제목',body='글' where popup_id=$1", [id]); await take(); await server('select outreach_sent($1,$2,$3)', [id, 'm2', 't2'])
+  await write(id); await approve(LEAD, id); await due(); await take(); await server('select outreach_sent($1,$2,$3)', [id, 'm2', 't2'])
   await reply(id, 'r9', {}, '연락 중단', true); await ready('나', 'new@ga.kr'); assert.equal((await take()).length, 0)
 })
 test('사람이 하는 일과 권한', async () => {
@@ -126,9 +155,9 @@ test('사람이 하는 일과 권한', async () => {
   await assert.rejects(set(MAKER, id, 'email', '틀린 주소'), code('22023'))
   await set(MAKER, id, 'hold'); assert.equal((await take()).length, 0)
   await set(MAKER, id, 'again'); assert.equal((await get(id)).stage, '보낼 준비')
-  await assert.rejects(as(MAKER, 'select outreach_switch(true,true)'), code('42501'))
-  await as(ADMIN, 'select outreach_switch(true,false)')
-  const [{ d }] = await as(MAKER, 'select outreach_desk() d'); assert.deepEqual([d.read, d.send, d.admin], [true, false, false])
+  await assert.rejects(as(MAKER, 'select outreach_switch(true)'), code('42501'))
+  await as(ADMIN, 'select outreach_switch(true)')
+  const [{ d }] = await as(MAKER, 'select outreach_desk() d'); assert.deepEqual([d.read, d.can, d.admin, !!d.next], [true, false, false, true])
   await assert.rejects(as(MAKER, "update popup_outreach set stage='답 옴'"), code('42501'))
   await assert.rejects(as(null, 'select * from popup_outreach', [], 'anon'), code('42501'))
 })
