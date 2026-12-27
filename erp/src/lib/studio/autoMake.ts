@@ -171,7 +171,7 @@ function makePicked(day: string, t: Talk, p: Picked, photos: Pic[]): Made {
   set(doc, 0, p.who?.[0] ?? '', p.who?.[1] ?? '', t.brand, plain(t.event_name || t.brand), line ? `**${halve(`“${line.replace(/\.$/, '')}”`).replace('\n', '**\n**')}**` : '')
   let c = 0, q = 0
   kinds.forEach((k, i) => (k === 'photo2' ? set(doc, i + 1, ...cards[c++]) : set(doc, i + 1, qa[q][0], trim(qa[q++][1], 700), '', '')))
-  doc.info = ['', '', t.brand, doc.info!.at(-1)!]
+  doc.info = ['', '', '더위클리', doc.info!.at(-1)!] // 골라 둔 인터뷰의 사진은 우리가 찍은 것
   ;[0, ...kinds.flatMap((k, i) => (k === 'photo2' ? [i + 1] : []))].forEach((n, i) => { if (photos[i]) pics[doc.pages[n][1]] = photos[i] })
   return { doc, pics, title: `WHAT’S INTERVIEW ${t.brand}`.slice(0, 80), used: [t.id], wait: photos.length ? [] : [/^가능/.test(t.image_use ?? '') ? '표지 사진을 넣어 주세요' : '이미지 사용 허락을 확인해 주세요'] }
 }
