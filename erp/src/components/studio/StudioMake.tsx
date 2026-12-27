@@ -1,6 +1,6 @@
 // 제작실 첫 화면: 주마다 여섯 시리즈 (2026-12-22)
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { ArrowLeft, ChevronLeft, ChevronRight, LayoutTemplate, Plus, Upload } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, ChevronRight, CircleHelp, LayoutTemplate, Plus, Upload } from 'lucide-react'
 import { useAction, useApp, useAsync } from '../../lib/app'
 import { statusLabel, type Review } from '../../lib/contentReview'
 import { Link, useRouter } from '../../lib/router'
@@ -33,6 +33,7 @@ const InterviewEdit = lazy(() => import('./InterviewEditor').then(m => ({ defaul
 const MakeList = lazy(() => import('./MakeList').then(m => ({ default: m.MakeList })))
 const CreativeDesk = lazy(() => import('./CreativeDesk').then(m => ({ default: m.CreativeDesk })))
 const Videos = lazy(() => import('../VideoEdits').then(m => ({ default: m.VideoEdits })))
+const Guide = lazy(() => import('./StudioGuide'))
 const Reel = lazy(() => import('./ReelEditor').then(m => ({ default: m.ReelEditor })))
 export const stateOf = (item: Pick<StudioRow, 'review_id'>, reviews: Review[]): { text: string; tone: Tone } => {
   const r = reviews.find(x => x.id === item.review_id)
@@ -69,9 +70,11 @@ function MakeNav({ kind }: { kind: MakeKind }) {
   const { api, version } = useApp()
   // 사람이 볼 섭외 건수. 못 받아도 화면은 그대로 열림
   const calls = useAsync(async () => (await api.listOutreach().catch(() => [])).filter(o => canSend(o) || outreachTab(o) === 'todo').length, [api, version], 0).data
-  return <nav className="mk" aria-label="제작 메뉴">{MAKE_NAV.map(g => <section key={g.name} className={`n${g.items.length}`}><h3>{g.name}</h3><ul>
+  const [help, setHelp] = useState(false)
+  return <><nav className="mk" aria-label="제작 메뉴">{MAKE_NAV.map(g => <section key={g.name} className={`n${g.items.length}`}><h3>{g.name}</h3><ul>
     {g.items.map(i => <li key={i.key}><Link to={makePath(i.key)} aria-current={i.key === kind ? 'page' : undefined}>{i.label}{i.key === 'outreach' && calls > 0 && <b aria-label={`${calls}건 확인`}>{calls}</b>}</Link></li>)}
-  </ul></section>)}</nav>
+  </ul></section>)}<button type="button" className="mk-help" onClick={() => setHelp(true)}><CircleHelp size={14} aria-hidden /> 사용법 보기</button></nav>
+    {help && <Suspense fallback={null}><Guide kind={kind} onClose={() => setHelp(false)} /></Suspense>}</>
 }
 
 function Week({ classic, reviews }: { classic: boolean; reviews: Review[] }) {
