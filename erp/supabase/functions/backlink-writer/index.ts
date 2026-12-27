@@ -125,10 +125,11 @@ async function material(o: Outlet, before: Past[]): Promise<{ facts: Fact[]; lin
 // ── AI
 async function closed(): Promise<string> {
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return 'AI 열쇠가 서버에 없습니다.'
-  const [credit, month] = await Promise.all([sb.from('app_settings').select('value').eq('key', 'anthropic_free_credit').maybeSingle(), sb.rpc('ai_month_state')])
+  const [credit, month] = await Promise.all([sb.from('app_settings').select('value').eq('key', 'anthropic_free_credit').maybeSingle(), sb.rpc('ai_budget_state', { p_source: 'backlink-writer' })])
   const c = credit.data?.value as { paid_allowed?: boolean; grants?: { left_usd?: number; expires_at?: string }[] } | null
   if (c && !c.paid_allowed && !(c.grants ?? []).some(g => Number(g.left_usd ?? 0) > 0 && Date.parse(g.expires_at ?? '') > Date.now())) return '남은 AI 크레딧이 없습니다.'
-  return (month.data as { ok?: boolean } | null)?.ok === false ? '이번 달 AI 한도에 닿았습니다.' : ''
+  const m = month.data as { ok?: boolean; say?: string } | null
+  return m?.ok === false ? m.say || '이번 달 AI 한도에 닿았습니다.' : ''
 }
 interface Written { draft: Draft; korean: string; checks: Check[]; rounds: number; usd: number }
 /** 쓰고, 재고, 막힌 것이 있으면 두 번까지 고친다. start 가 있으면 그 글을 note 대로 고치는 일부터 */

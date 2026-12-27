@@ -1,0 +1,51 @@
+// AI 팀·비용 › Claude Console 맨 위: 이번 달 AI 몫 (2026-12-27 대표 지시 '클로드 콘솔의 사용을 월 한도에 맞출 수 있게')
+import { useState } from 'react'
+import { useApp, useAsync } from '../lib/app'
+import { usd, usedPct } from '../lib/adminConsole'
+import { BUDGET_GROUPS, budgetLine, budgetState, readLimit, type AiBudget as Budget } from '../lib/aiBudget'
+import { Badge, SectionHead } from './ui'
+
+const LIMITS = 'https://platform.claude.com/spending/spend-limits'
+
+export function AiBudget() {
+  const { api, version, bump, toast } = useApp()
+  const b = useAsync<Budget | null>(() => api.aiBudget().catch(() => null), [api, version], null).data
+  const [val, setVal] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  if (!b) return null
+  const next = val == null ? null : readLimit(val)
+  const save = async () => {
+    if (next == null) return
+    setBusy(true)
+    try { await api.setAiBudgetLimit(next); toast('한도를 바꿨습니다.'); setVal(null); bump() }
+    catch (e) { toast(e instanceof Error ? e.message : '바꾸지 못했습니다.') } finally { setBusy(false) }
+  }
+  return (
+    <section className="card acon abud" data-no-fold>
+      <SectionHead title="이번 달 AI 몫" count={`${usd(b.spent)} / ${usd(b.cap)}`} />
+      <p className="abud-line">{budgetLine(b)}</p>
+      <div className="acon-meter" title={`${usedPct(b.spent, b.cap)}%`}><i style={{ width: `${usedPct(b.spent, b.cap)}%` }} /></div>
+      <table className="acon-table abud-table">
+        <thead><tr><th>하는 일</th><th className="num">쓴 돈</th><th className="num">몫</th><th>상태</th></tr></thead>
+        <tbody>{b.groups.map(g => { const state = budgetState(g, b); return (
+          <tr key={g.key}>
+            <td><b>{BUDGET_GROUPS[g.key]?.name ?? g.key}</b><small>{BUDGET_GROUPS[g.key]?.use}</small></td>
+            <td className="num mono">{usd(g.spent)}</td>
+            <td className="num mono">{usd(g.share)}</td>
+            <td><Badge tone={state === '멈춤' ? 'red' : 'outline'}>{state}</Badge></td>
+          </tr>
+        ) })}</tbody>
+      </table>
+      <div className="abud-foot">
+        {val == null ? (
+          <><span>Console 한도 <b>{usd(b.limit)}</b></span><button type="button" className="btn sm" onClick={() => setVal(String(b.limit))}>한도 바꾸기</button><a href={LIMITS} target="_blank" rel="noreferrer">Console 에서 확인</a></>
+        ) : (
+          <><label>Console 한도(달러) <input className="input" inputMode="decimal" value={val} onChange={e => setVal(e.target.value)} /></label>
+            <button type="button" className="btn sm primary" disabled={busy || next == null} onClick={() => void save()}>저장</button>
+            <button type="button" className="btn sm" onClick={() => setVal(null)}>취소</button></>
+        )}
+      </div>
+      <p className="acon-note">한도의 5%는 남겨 둡니다. 매달 1일 오전 9시에 새로 시작하고, 몫을 다 쓴 일은 전체를 날짜보다 빨리 쓰고 있을 때만 쉽니다. 여기 숫자를 바꿔도 Console 의 한도는 바뀌지 않으니 두 곳을 같게 맞춰 주세요.</p>
+    </section>
+  )
+}

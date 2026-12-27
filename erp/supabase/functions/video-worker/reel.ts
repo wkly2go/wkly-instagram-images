@@ -40,6 +40,15 @@ export const RESEARCH_SYSTEM = `너는 더위클리(팝업스토어 매거진) �
 다른 말 없이 JSON 하나만 출력:
 {"popup":{"name":"","brand":"","open":"","until":"","hours":"","book":"","ref":1},"venue":{"name":"","address":"","area":""},"partner":"","articles":[{"id":1,"press":"","date":"","title":"","url":"","news":true,"facts":[""]}]}`
 
+/** 찾은 기사를 다시 쓰는 날수 */
+export const RESEARCH_KEEP_DAYS = 7
+/** 같은 자료를 써도 되는 요청인지: 촬영 폴더 · 제목 · 적어 준 것이 모두 같을 때만 같은 열쇠. 폴더가 없으면 빈 글(늘 새로 찾음) */
+export async function researchKey(job: PlanJob, folder: string | null): Promise<string> {
+  if (!folder?.trim()) return ''
+  const same = [folder, job.title, job.instructions ?? ''].map(s => s.normalize('NFC').replace(/\s+/g, ' ').trim()).join('\n')
+  return [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(same)))].map(b => b.toString(16).padStart(2, '0')).join('')
+}
+
 export function researchRequest(job: PlanJob, folder: string, spaces: Space[], today: string): string {
   return `오늘: ${today}
 요청 제목: ${job.title.slice(0, 120)}

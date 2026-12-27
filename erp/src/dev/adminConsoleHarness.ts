@@ -22,6 +22,12 @@ export const ADMIN_CONSOLE_SAMPLE: ConsoleOverview = {
   dash: { members: 6, ai_members: 8, agents_on: 3, agents_all: 4, runs_24h: 14, runs_failed_24h: 1, cron_failed_24h: 0, cron_jobs: 56, db_mb: 360, subs: [{ currency: 'USD', monthly: 100 }, { currency: 'KRW', monthly: 53600 }], subs_n: 2 },
 }
 
+export const AI_BUDGET_SAMPLE: import('../lib/aiBudget').AiBudget = {
+  since: '2027-01-01T00:00:00Z', until: '2027-02-01T00:00:00Z', limit: 190, cap: 180.5, spent: 96.4, pace: 81.2,
+  groups: [{ key: 'chat', share: 63.18, spent: 31.2, calls: 402, ok: true }, { key: 'reels', share: 43.32, spent: 44.1, calls: 88, ok: false }, { key: 'agents', share: 39.71, spent: 14.6, calls: 121, ok: true },
+    { key: 'write', share: 23.47, spent: 5.3, calls: 19, ok: true }, { key: 'reply', share: 7.22, spent: 0.9, calls: 7, ok: true }, { key: 'etc', share: 3.61, spent: 0.3, calls: 2, ok: true }],
+}
+
 // 자동으로 도는 일 [시험]
 const job = (name: string, schedule: string, o: Partial<import('../lib/automation').AutoJob> = {}): import('../lib/automation').AutoJob => ({ name, schedule, active: true, last_status: 'succeeded', last_start: iso(0.2), last_ms: 120, last_note: null, runs_24h: 24, fails_24h: 0, ...o })
 export const AUTOMATION_SAMPLE: import('../lib/automation').AutomationOverview = {
