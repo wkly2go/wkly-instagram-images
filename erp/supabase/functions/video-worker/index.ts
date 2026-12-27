@@ -11,7 +11,7 @@
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4'
 import { checkClips, checkSnaps, clipLine, creditOpen, DAILY_PLAN_LIMIT, ITEM_MAX_TOKENS, parsePlan, parsePoints, PLAN_MAX_TOKENS, PLAN_MODEL, planRequest, POINT_MAX_TOKENS, POINT_SYSTEM, snapLine } from './plan.ts'
-import { checkResearch, fillPlan, ITEM_SYSTEM, learnedText, misshapen, parseRings, parseSpans, readSpaces, reelSystem, seriesOf, seriesText, RESEARCH_MAX_TOKENS, RESEARCH_SEARCHES, RESEARCH_SYSTEM, researchRequest, researchText, RING_SYSTEM, SPACES_URL, stepless, syllableBudget, weakOpen, type Found, type Research, type Space } from './reel.ts'
+import { checkResearch, dated, fillPlan, ITEM_SYSTEM, learnedText, misshapen, parseRings, parseSpans, readSpaces, reelSystem, seriesOf, seriesText, RESEARCH_MAX_TOKENS, RESEARCH_SEARCHES, RESEARCH_SYSTEM, researchRequest, researchText, RING_SYSTEM, SPACES_URL, stepless, syllableBudget, weakOpen, type Found, type Research, type Space } from './reel.ts'
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
@@ -169,7 +169,7 @@ async function makePlan(admin: SupabaseClient, jobId: string, body: { clips?: un
     const raw = parsePlan(text)
     if (raw) {
       const { plan, why: wrong } = fillPlan(raw, research, `${job.title} ${job.instructions ?? ''} ${JSON.stringify((parentPlan as { blocks?: unknown } | undefined)?.blocks ?? '')}`, today, series)
-      const why = wrong || misshapen(plan, series)
+      const why = wrong || misshapen(plan, series) || dated(plan)
       if (hook) plan.hook = 1
       // 그림이나 첫 답이 빠진 것은 한 번만 다시 묻는다 (또 빠져도 만들기를 멈추지 않는다)
       const bare = why || body.fix ? '' : (series === 'curation' ? '' : stepless(plan)) || (hook ? weakOpen(plan) : '')

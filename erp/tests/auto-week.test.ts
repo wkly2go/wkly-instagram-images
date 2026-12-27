@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import type { AutoSlot } from '../src/lib/studio/autoWeekApi.ts'
-import { filmNotes, openWeek, waiting, weekTodo } from '../src/lib/studio/weekTodo.ts'
+import { dayBoard, filmNotes, openWeek, steps, waiting, weekTodo } from '../src/lib/studio/weekTodo.ts'
 import assert from 'node:assert/strict'
 import { GROUPS, inSeries, isReelLine, lineName, SERIES, WEEK, weekSpots } from '../src/lib/studio/weekPlan.ts'
 import { clearSpots, crowdRow, fit, folderName, HOWTO, howtoIssues, tidyHowto, makeRoute, makeHowto, makeInterview, makeTour, makeVenue, pickFolder, pickItems, pinAt, popupName, spaceFacts, spread, trim, weekName, type HowtoWords, type Item, type Popup, type Talk, aboutSpace, joinSpaces, mailPhotos, reelJob, toldAlready, usedFolders } from '../src/lib/studio/autoMake.ts'
@@ -212,4 +212,11 @@ test('글 자르기: 낱말 사이에서만', () => {
 test('완성본에 남은 확인할 점은 한 문장씩, 없으면 비어 있음', () => {
   assert.deepEqual(filmNotes({ voice_note: '마지막 날을 확인하지 못했습니다. 얼굴을 봐 주세요. 얼굴을 봐 주세요.' }), ['마지막 날을 확인하지 못했습니다.', '얼굴을 봐 주세요.'])
   assert.deepEqual([filmNotes(null), filmNotes({}), filmNotes({ voice_note: ' ' })], [[], [], []])
+})
+
+test('요일 일곱 칸: 사람이 볼 것을 먼저 적고, 쉬는 편은 세지 않음', () => {
+  const s = (day: string, status: AutoSlot['status']) => ({ day, status }), week = '2026-12-28'
+  const slots = [s('2026-12-28', '올림'), s('2026-12-29', '승인'), s('2026-12-29', '확인 대기'), s('2026-12-29', '확인 대기'), s('2026-12-30', '실패'), s('2026-12-30', '확인 대기'), s('2026-12-31', '쉼'), s('2027-01-01', '올리는 중'), s('2027-01-01', '올림'), s('2027-01-03', '자료 기다림')]
+  assert.deepEqual(dayBoard(week, slots).map(x => [x.day, x.n, x.say]), [['2026-12-28', 1, '모두 올림'], ['2026-12-29', 3, '확인 대기 2'], ['2026-12-30', 2, '문제 1'], ['2026-12-31', 0, '쉬는 날'], ['2027-01-01', 2, '배포 예약 1'], ['2027-01-02', 0, '쉬는 날'], ['2027-01-03', 1, '자료 기다림 1']])
+  assert.deepEqual(steps(slots).map(x => `${x.name} ${x.n}`), ['자료 기다림 1', '확인 대기 3', '배포 예약 2', '올림 2', '문제 1', '쉼 1'])
 })

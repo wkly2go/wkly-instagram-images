@@ -45,6 +45,9 @@ export function publishTo(kind: string, files: { mime: string }[]): Service[] {
   return kind === '피드' && files.length > 0 && files.length <= 20 && files.every(f => f.mime === 'image/jpeg' || f.mime === 'image/png') ? ['instagram'] : []
 }
 
+/** 검색에 걸리게 하는 동네 해시태그. 글에 적힌 동네만 */
+export const areaTag = (text: string) => { const a = text.match(/성수|여의도|홍대|잠실|한남|강남|용산|연남|명동|북촌/)?.[0]; return a ? `${a}팝업` : '' }
+
 interface PlanLike {
   title?: string; title_caption?: string; place?: string; series?: string
   blocks?: { role?: string; label?: string; about?: string; say?: string; source?: string; card?: { kind: string; steps?: { label: string }[]; open?: string; until?: string; hours?: string; book?: string }; facts?: [string, string][] }[]
@@ -66,7 +69,7 @@ export function draftPost(plan: PlanLike | null | undefined, title: string): { c
     [of('open')?.say, [brand?.label, brand?.about].filter(Boolean).join(', ')].filter(Boolean).join('\n'),
     [dates && `기간: ${dates}`, when?.hours && `운영: ${when.hours}`, when?.book && `방문: ${when.book}`, ...(close?.facts ?? []).filter(f => f[1]).map(f => `${f[0]}: ${f[1]}`), items.length > 0 && `볼거리: ${items.join(', ')}`].filter(Boolean).join('\n'),
     close?.say ?? '',
-    [...new Set([name, '팝업스토어', '더위클리', '팝업추천', '주말나들이'].map(t => `#${t.replace(/[^0-9A-Za-z가-힣_]/g, '')}`).filter(t => t.length > 1))].join(' '),
+    [...new Set([name, areaTag(blocks.map(b => b.say ?? '').join(' ')), '팝업스토어', '더위클리', '팝업추천'].map(t => `#${t.replace(/[^0-9A-Za-z가-힣_]/g, '')}`).filter(t => t.length > 1))].join(' '),
   ]
   const ask = [plan?.title ?? plan?.title_caption, plan?.place].filter(Boolean).join(' ')
   return { caption: squash(rows.filter(Boolean).join('\n\n')), title: [ask, name].filter(Boolean).filter((t, i, a) => !i || !a[0].includes(t)).join(' | ').slice(0, 100) || title.slice(0, 100) }
