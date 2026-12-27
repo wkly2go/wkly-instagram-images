@@ -39,10 +39,13 @@ export function publishProblem(caption: string, title: string, services: Service
   return null
 }
 
-/** '배포하기'로 올릴 수 있는 채널. 영상 하나짜리 릴스는 세 채널, 사진 1~20장 피드는 인스타그램 (서버 reel_publish_begin 과 같은 규칙) */
+/** 피드의 영상 장 하나 */
+export const CLIP_MAX = 40 * 1024 * 1024
+/** '배포하기'로 올릴 수 있는 채널. 영상 하나짜리 릴스는 세 채널, 1~20장 피드(사진, 영상은 한 장까지)는 인스타그램 (서버 reel_publish_begin 과 같은 규칙) */
 export function publishTo(kind: string, files: { mime: string }[]): Service[] {
   if (kind === '릴스') return files.length === 1 && files[0].mime === 'video/mp4' ? SERVICES : []
-  return kind === '피드' && files.length > 0 && files.length <= 20 && files.every(f => f.mime === 'image/jpeg' || f.mime === 'image/png') ? ['instagram'] : []
+  const clips = files.filter(f => f.mime === 'video/mp4').length, pics = files.filter(f => f.mime === 'image/jpeg' || f.mime === 'image/png').length
+  return kind === '피드' && pics > 0 && clips <= 1 && pics + clips === files.length && files.length <= 20 ? ['instagram'] : []
 }
 
 /** 검색에 걸리게 하는 동네 해시태그. 글에 적힌 동네만 */

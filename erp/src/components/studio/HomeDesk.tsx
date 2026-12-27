@@ -20,8 +20,9 @@ const md = (day: string) => `${Number(day.slice(5, 7))}월 ${Number(day.slice(8,
 const LOOK: Record<HomeStatus, [string, Tone]> = { 승인: ['대기', 'outline'], '올리는 중': ['올리는 중', 'blue'], 올림: ['배포완료', 'green'], '확인 필요': ['확인 필요', 'yellow'], 실패: ['실패', 'red'], 취소: ['취소', 'gray'] }
 interface Todo { key: string; target: HomeTarget; kind: string; title: string; text: string; edit: string }
 
-export default function HomeDesk({ reviews, may }: { reviews: Review[]; may: boolean }) {
+export default function HomeDesk({ reviews }: { reviews: Review[] }) {
   const { api, version, bump } = useApp()
+  const may = useAsync(async () => !!(await api.autoDesk())?.reviewer, [api], false).data
   const { run, busy } = useAction()
   const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10)
   const [again, setAgain] = useState(0), [open, setOpen] = useState<Todo | null>(null)

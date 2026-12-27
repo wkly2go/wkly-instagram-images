@@ -479,5 +479,5 @@ for (;;) {
     await tick()
     await portfolioTick({ rpc, url: cfg.url, anon: cfg.anon, token: TOKEN, python: PYTHON, fonts: path.join(DIR, 'reel/fonts'), chrome: cfg.chrome, log })
   } catch (e) { log('오류:', e.message) }
-  await new Promise(r => setTimeout(r, 60e3))
+  await new Promise(r => setTimeout(r, 15e3))   // 요청을 넣고 기다리는 시간 (2026-12-27 대표 '제작 시간 줄여' · 60초 → 15초)
 }

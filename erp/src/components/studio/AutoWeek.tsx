@@ -1,7 +1,7 @@
 // 제작 첫 화면: 대분류 네 줄에 한 주치가 저절로 채워지고, 보고 한 번 누르면 적힌 시각에 올라간다
 //  (2026-12-26 대표 '제작소에 있는 제작형식은 모두 삭제하고 현재 대분류에 맞게 만들어 … 클릭한번에 제작하고 배포할 수 있도록' · '목적은 제작하는게 아니고 자동 생성이야')
 //  만들기는 서버(auto-make), 올리기는 검수자가 누른 것만(auto_slot_approve). 보지 않은 것까지 한꺼번에 승인하는 단추를 두지 말 것
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight, Film, Images, Pencil, Send } from 'lucide-react'
 import { friendlyError } from '../../lib/api'
 import { useAction, useApp, useAsync } from '../../lib/app'
@@ -13,31 +13,20 @@ import { mealIssue, type Meal } from '../../lib/studio/autoMake'
 import type { AutoDesk, AutoPopup, AutoSlot } from '../../lib/studio/autoWeekApi'
 import { grow } from '../../lib/studio/growth'
 import { addWeeks, allSlots, captionOf, missing, pageCount, slotsOf, weekLabel, weekOf } from '../../lib/studio/model'
+import { canFilm, FILM_ACCEPT, FILM_PAGE, filmFile, filmPage, putFilm } from '../../lib/studio/film'
 import { addPicture, loadPictures, pageFile, PHOTO_ACCEPT, photoProblem, type Pictures } from '../../lib/studio/pictures'
 import { GROUPS, inSeries, isReelLine, lineName, outlets, SERIES, type Group } from '../../lib/studio/weekPlan'
-import { canSend, outreachTab } from '../../lib/studio/outreachApi'
 import { dayBoard, emptyPhotos, filmNotes, openWeek, steps, waiting, weekTodo } from '../../lib/studio/weekTodo'
 import { Badge, Button, Empty, Modal, ViewTabs, type Tone } from '../ui'
 import { PageCanvas } from './PageCanvas'
 import './AutoWeek.css'
 
-/** 인스타 편성 옆에 함께 두는 매체 (2026-12-27 대표 '홈페이지 배포하는 것도 첨부한공에 만들어, 기고와 뉴스레터도 동일하게') */
-const HomeDesk = lazy(() => import('./HomeDesk')), BacklinkDesk = lazy(() => import('./BacklinkDesk')), LetterDesk = lazy(() => import('./LetterDesk').then(m => ({ default: m.LetterDesk })))
-const OUT = [{ key: 'home', label: '홈페이지' }, { key: 'backlink', label: '기고' }, { key: 'letter', label: '뉴스레터' }] as const
-type Tab = Group | 'all' | (typeof OUT)[number]['key']
+type Tab = Group | 'all'
 
 const NONE: Pictures = {}
 const TONE: Partial<Record<AutoSlot['status'], Tone>> = { '확인 대기': 'yellow', 승인: 'green', 올림: 'gray', 실패: 'red', '확인 필요': 'red' }
 const when = (s: Pick<AutoSlot, 'day' | 'hm'>) => `${shortDate(s.day)}(${weekday(s.day)}) ${s.hm}`
 const day = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400_000).toISOString().slice(0, 10)
-/** 맨 위 한 줄: 저절로 채우는 편성 밖의 것 (2026-12-26 대표 '다른매체는 위로 올라가야하는거 아냐?') */
-const OUTREACH = '/review?m=outreach'
-const MORE: { name: string; text: string; to: string }[] = [
-  { name: '기획 목록', text: '만들 콘텐츠 적기', to: '/review?m=list' }, { name: '섭외', text: '허락 · 인터뷰 · 취재', to: OUTREACH },
-  { name: '원고', text: '저절로 쓴 글 보기', to: '/review?m=draft' }, { name: '트렌드 나우', text: '원고와 사진 넣기', to: '/review?m=trend' }, { name: '인터뷰', text: '답변과 기사 보기', to: '/review?m=interview' },
-  { name: '팝업 스케줄', text: '홈페이지에 올릴 팝업', to: '/review?m=popup' }, { name: '팝업 아이템', text: '홈페이지에 올릴 물건', to: '/review?m=item' },
-  { name: '외부 기고', text: '매체 8곳에 보낼 글', to: '/review?m=backlink' }, { name: '뉴스레터', text: '목요일에 보낼 소식', to: '/review?m=letter' }, { name: '광고 소재', text: '다음 주에 쓸 광고', to: '/review?m=creative' },
-]
 
 export function AutoWeek({ reviews }: { reviews: Review[] }) {
   const { api, version, bump } = useApp()
@@ -51,10 +40,7 @@ export function AutoWeek({ reviews }: { reviews: Review[] }) {
   const desk = useAsync(() => api.autoDesk(), [api, version], null as AutoDesk | null)
   const { data, loading, error, reload } = useAsync(() => api.autoSlots(week, to), [api, version, week], [] as AutoSlot[])
   const popups = useAsync(() => api.autoPopups(week, to), [api, version, week], [] as AutoPopup[])
-  // 사람이 볼 섭외 건수. 못 받아도 이 화면은 그대로 열림
-  const calls = useAsync(async () => (await api.listOutreach().catch(() => [])).filter(o => canSend(o) || outreachTab(o) === 'todo').length, [api, version], 0)
-  const [pick, setPick] = useState<Tab>(() => OUT.find(o => o.key === query.get('p'))?.key ?? 'all'), [date, setDate] = useState('')
-  const out = !date && OUT.some(o => o.key === pick)
+  const [pick, setPick] = useState<Tab>('all'), [date, setDate] = useState('')
   const [open, setOpen] = useState<string | null>(null)
   const [permits, setPermits] = useState(false)
   const ready = waiting(data, today), working = data.some(s => s.status === '만드는 중' || s.status === '올리는 중')
@@ -70,7 +56,6 @@ export function AutoWeek({ reviews }: { reviews: Review[] }) {
   const after = (s: AutoSlot) => ready.find(x => x.id !== s.id && x.day + x.hm >= s.day + s.hm) ?? ready.find(x => x.id !== s.id)
   return (
     <section className="aw" aria-label="한 주 콘텐츠">
-      <section className="aw-more" aria-label="다른 매체"><h3>다른 매체</h3><ul>{MORE.map(m => <li key={m.to}><Link to={m.to}><b>{m.name}{m.to === OUTREACH && calls.data > 0 && <em>{calls.data}건 확인</em>}</b><span>{m.text}</span></Link></li>)}</ul></section>
       <header>
         <button type="button" className="icon-btn" aria-label="지난주" onClick={() => go(addWeeks(week, -1))}><ChevronLeft size={18} /></button>
         <h2>{weekLabel(week)}</h2>
@@ -99,9 +84,8 @@ export function AutoWeek({ reviews }: { reviews: Review[] }) {
           <Button kind="outline" size="sm" disabled={busy} onClick={() => flip(d.make, !d.publish, d.publish ? '정한 시각 배포를 껐습니다.' : '확인한 것은 적힌 시각에 올라갑니다.')}>{d.publish ? '정한 시각 배포 끄기' : '정한 시각 배포 켜기'}</Button>
         </span>}
       </details>}
-      {!date && <ViewTabs label="대분류" active={pick} onPick={setPick} items={[{ key: 'all' as Tab, label: '전체' }, ...GROUPS.map(g => ({ key: g.key as Tab, label: g.name })), ...OUT]} />}
-      {out ? <Suspense fallback={<Empty>불러오는 중</Empty>}>{pick === 'home' ? <HomeDesk reviews={reviews} may={!!d?.reviewer} /> : pick === 'backlink' ? <BacklinkDesk /> : <LetterDesk reviews={reviews} />}</Suspense>
-        : error ? <p className="rv-sub">{error} <Button kind="outline" size="sm" onClick={reload}>다시 불러오기</Button></p>
+      {!date && <ViewTabs label="대분류" active={pick} onPick={setPick} items={[{ key: 'all' as Tab, label: '전체' }, ...GROUPS.map(g => ({ key: g.key as Tab, label: g.name }))]} />}
+      {error ? <p className="rv-sub">{error} <Button kind="outline" size="sm" onClick={reload}>다시 불러오기</Button></p>
         : !data.length ? <Empty>{loading ? '불러오는 중' : week < weekOf() ? '이 주에는 저절로 만든 것이 없습니다.' : d?.make ? '15분 안에 이 주의 자리가 채워지기 시작합니다.' : '관리자가 자동 만들기를 켜면 이 주의 콘텐츠가 여기에 채워집니다.'}</Empty>
         : date ? <section className="aw-group"><h3>{weekday(date)}요일 {shortDate(date)}<span>{data.filter(s => s.day === date).length}편</span><Button kind="outline" size="sm" onClick={() => setDate('')}>한 주 모두 보기</Button></h3>
           <ul className={`aw-day n${data.filter(s => s.day === date).length}`}>{data.filter(s => s.day === date).map(s => <li key={s.id}><Card s={s} today={today} onOpen={() => setOpen(s.id)} /></li>)}</ul></section>
@@ -188,6 +172,7 @@ function Look({ s, reviews, may, live, place, onSkip, onClose, onFill, onDone }:
   const services: Service[] = reel ? SERVICES.filter(v => !off.includes(v)) : ['instagram']
   const can = may && s.status === '확인 대기', problem = draft.data ? publishProblem(caption, title, services) : null
   const pages = useMemo(() => (st ? Array.from({ length: pageCount(st.series, st.doc) }, (_, n) => n) : []), [st])
+  const clip = filmPage(st?.doc)
   const send = async () => {
     try {
       setStep('준비하는 중')
@@ -195,7 +180,7 @@ function Look({ s, reviews, may, live, place, onSkip, onClose, onFill, onDone }:
       if (reel) { if (!id) id = await api.reelToReview(job!) }
       else if (st && had?.status !== '승인') {
         const p = await loadPictures(api, st.doc, pages.flatMap(n => slotsOf(st.series, st.doc, n))), files: File[] = []
-        for (const n of pages) { setStep(`그림 만드는 중 ${n + 1} / ${pages.length}`); files.push(await pageFile(st.series, st.doc, p, n, `${n + 1}.jpg`)) }
+        for (const n of pages) { setStep(`그림 만드는 중 ${n + 1} / ${pages.length}`); files.push(await filmFile(api, st.doc, n) ?? await pageFile(st.series, st.doc, p, n, `${n + 1}.jpg`)) }
         id = had?.id ?? crypto.randomUUID(); v = (had?.version ?? 0) + 1; ok = false
         await api.submitReview({ id, version: v, title: s.title, kind: '피드', caption, files }, (a, b) => setStep(`올리는 중 ${a + 1} / ${b}`))
         await api.linkStudio(s.studio_id!, id)
@@ -221,7 +206,8 @@ function Look({ s, reviews, may, live, place, onSkip, onClose, onFill, onDone }:
         {s.wait.length > 0 && <ul className="aw-need">{s.wait.map(w => <li key={w}>{w}</li>)}</ul>}
         {s.status === '자료 기다림' && emptyPhotos(s).length > 0 && <PhotoFill s={s} onDone={onFill} />}
         {s.line === 'route' && ['자료 기다림', '실패'].includes(s.status) && <MealForm s={s} onDone={onDone} />}
-        {st && <ol className="aw-pages">{pages.map(n => <li key={n}><PageCanvas series={st.series} doc={st.doc} pics={pics} page={n} width={540} label={`${n + 1}장`} /></li>)}</ol>}
+        {st && <ol className="aw-pages">{pages.map(n => <li key={n}>{n === clip ? <Clip path={st.doc.film!.path} /> : <PageCanvas series={st.series} doc={st.doc} pics={pics} page={n} width={540} label={`${n + 1}장`} />}</li>)}</ol>}
+        {st && may && ['자료 기다림', '확인 대기', '실패'].includes(s.status) && canFilm(st.series, st.doc) && <FilmPut s={s} on={clip >= 0} onDone={onFill} />}
         {can && !!draft.data?.notes.length && <ul className="aw-need" aria-label="올리기 전에 볼 것">{draft.data.notes.map(n => <li key={n}>{n}</li>)}</ul>}
         {reel && (film.data ? <video src={film.data} controls playsInline preload="metadata" /> : <Empty>{s.status === '만드는 중' ? '촬영 영상으로 릴스를 만들고 있습니다.' : '아직 완성본이 없습니다.'}</Empty>)}
         {!st && !reel && !s.wait.length && <Empty>아직 만들기 전입니다.</Empty>}
@@ -260,6 +246,28 @@ function PhotoFill({ s, onDone }: { s: AutoSlot; onDone: () => void }) {
     } catch (e) { toast(friendlyError(e)) } finally { setStep('') }
   }
   return <label className="btn btn-outline btn-sm aw-fill" aria-disabled={!!step}><Images size={13} /> {step || '사진 넣기'}<input type="file" multiple accept={PHOTO_ACCEPT} disabled={!!step} onChange={e => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) void fill(f) }} /></label>
+}
+
+/** 영상으로 올라가는 장 */
+function Clip({ path }: { path: string }) {
+  const { api } = useApp(), [src, setSrc] = useState('')
+  useEffect(() => {
+    let live = true, url = ''
+    api.studioFilm(path).then(b => { if (live) setSrc(url = URL.createObjectURL(b)) }).catch(() => undefined)
+    return () => { live = false; if (url) URL.revokeObjectURL(url) }
+  }, [api, path])
+  return <video src={src || undefined} controls playsInline muted preload="metadata" aria-label={`${FILM_PAGE + 1}장 영상`} />
+}
+/** TREND NOW 2번째 장을 밈 영상으로 */
+function FilmPut({ s, on, onDone }: { s: AutoSlot; on: boolean; onDone: () => void }) {
+  const { api } = useApp()
+  const { run, busy } = useAction()
+  const put = (f: File | null) => void run(async () => { await putFilm(api, s.studio_id!, f); onDone() }, f ? '2번째 장에 영상을 넣었습니다.' : '영상을 뺐습니다. 2번째 장은 그림으로 올라갑니다.')
+  return <div className="aw-film">
+    <label className="btn btn-outline btn-sm aw-fill" aria-disabled={busy}><Film size={13} /> {busy ? '올리는 중' : on ? '2번째 장 영상 바꾸기' : '2번째 장에 밈 영상 넣기'}<input type="file" accept={FILM_ACCEPT} disabled={busy} onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) put(f) }} /></label>
+    {on && <Button kind="outline" size="sm" disabled={busy} onClick={() => put(null)}>영상 빼기</Button>}
+    <span className="rv-sub">세로 3:4 MP4, 3초부터 60초까지</span>
+  </div>
 }
 
 /** ROUTE 가운데에 들르는 맛집. 다녀온 사람만 적는다 (AI · 검색으로 채우지 않음) */

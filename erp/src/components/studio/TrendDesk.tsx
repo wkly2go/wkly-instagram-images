@@ -28,7 +28,7 @@ export function TrendDesk({ reviews }: { reviews: Review[] }) {
   return (
     <div className="iva-cols">
       <section className="iva">
-        <h2>트렌드 나우 원고</h2>
+        <h2>트렌드 원고</h2>
         {error ? <p className="rv-sub">{error} <Button kind="outline" size="sm" onClick={reload}>다시 불러오기</Button></p>
           : data.length ? <ul className="iva-list trd-list">{data.map(t => { const s = stateOf({ review_id: t.home_review_id }, reviews); return (
             <li key={t.id}><button type="button" className="rv-row" onClick={() => navigate(`/review?m=trend&trend=${t.id}`)}>

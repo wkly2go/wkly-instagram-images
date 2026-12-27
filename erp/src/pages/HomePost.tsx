@@ -46,7 +46,7 @@ export default function HomePost() {
   })
   return (
     <div className="hp" data-no-fold>
-      <Link to="/review?s=make&p=home" className="btn btn-outline btn-sm hp-back"><ArrowLeft size={12} /> 제작소</Link>
+      <Link to="/review?m=home" className="btn btn-outline btn-sm hp-back"><ArrowLeft size={12} /> 제작소</Link>
       <h2>홈페이지 올리기</h2>
       <p>이 화면을 열어 둔 PC가 제작소에서 확인하고 배포한 글을 홈페이지에 올립니다. 오전 10시부터 밤 9시 사이에 한 번에 하나씩 올립니다.</p>
       {desk.loading ? <p className="hp-sub">불러오는 중</p> : !may ? <p>{desk.error ?? '검수를 맡은 계정으로 로그인한 PC에서만 켤 수 있습니다.'}</p> : <>

@@ -13,7 +13,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
 import { apiOff, myChannel, processed, setCover, shortUrl, TRAVEL, uploadShort, YOUTUBE_SCOPE, YoutubeError, YoutubeUnsure } from './youtube.ts'
 import { rangeSource, toBufferStore, TransferError, type Source } from './transfer.ts'
-import { bodyFor, draftPost, IMAGE_MAX, laterSlots, PUBLISH_MAX, publishProblem, SERVICE_NAME, SERVICES, type Channel, type Service } from '../../../src/lib/reelPublish.ts'
+import { bodyFor, draftPost, CLIP_MAX, IMAGE_MAX, laterSlots, PUBLISH_MAX, publishProblem, SERVICE_NAME, SERVICES, type Channel, type Service } from '../../../src/lib/reelPublish.ts'
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -160,9 +160,9 @@ function input(s: Service, channelId: string, at: string | undefined, asset: str
   }[s]
   return { channelId, text, schedulingType: 'automatic', ...(at ? { mode: 'customScheduled', dueAt: at } : { mode: 'shareNow' }), assets: [{ video: { id: asset, ...(s === 'youtube' ? {} : { metadata: { thumbnailOffset: 0 } }) } }], metadata }
 }
-/** 피드: 사진을 순서대로 한 게시물로 */
-const feedInput = (channelId: string, at: string | undefined, assets: string[], text: string) =>
-  ({ channelId, text, schedulingType: 'automatic', ...(at ? { mode: 'customScheduled', dueAt: at } : { mode: 'shareNow' }), assets: assets.map(id => ({ image: { id } })), metadata: { instagram: { type: 'post', shouldShareToFeed: true } } })
+/** 피드: 사진과 영상 장을 순서대로 한 게시물로 */
+const feedInput = (channelId: string, at: string | undefined, assets: { id: string; clip: boolean }[], text: string) =>
+  ({ channelId, text, schedulingType: 'automatic', ...(at ? { mode: 'customScheduled', dueAt: at } : { mode: 'shareNow' }), assets: assets.map(({ id, clip }) => (clip ? { video: { id } } : { image: { id } })), metadata: { instagram: { type: 'post', shouldShareToFeed: true } } })
 const mark = (id: string, status: string, more: { buffer?: string; url?: string | null; error?: string } = {}) =>
   rpc('reel_publish_mark', { p_post: id, p_status: status, p_buffer: more.buffer ?? null, p_url: more.url ?? null, p_error: more.error ?? null })
 
@@ -187,7 +187,7 @@ async function follow(all: Row[]): Promise<boolean> {
   return wait
 }
 
-interface Begun { posts: Record<Service, string>; kind: '릴스' | '피드'; files: { drive: string; name: string }[]; title: string }
+interface Begun { posts: Record<Service, string>; kind: '릴스' | '피드'; files: { drive: string; name: string; mime?: string }[]; title: string }
 async function send({ k, org, list }: Links, begun: Begun, caption: string, title: string) {
   const mine = (c: Channel) => begun.posts[c.service], fail = async (cs: Channel[], e: unknown) => { for (const c of cs) await mark(mine(c), '실패', { error: said(e) }) }
   const feed = begun.kind === '피드', files: Source[] = []
@@ -197,7 +197,8 @@ async function send({ k, org, list }: Links, begun: Begun, caption: string, titl
       const at = `files/${encodeURIComponent(x.drive)}`, r = await drive(token, `${at}?fields=size&supportsAllDrives=true`)
       const size = r.ok ? Number((await r.json()).size) : 0
       if (!size) throw new UserError(`드라이브에서 원본을 찾지 못했습니다 (${r.status}).`)
-      if (size > (feed ? IMAGE_MAX : PUBLISH_MAX)) throw new UserError(feed ? `${x.name}: 사진이 8MB를 넘어 올릴 수 없습니다.` : '영상이 300MB를 넘어 올릴 수 없습니다.')
+      const clip = feed && x.mime === 'video/mp4'
+      if (size > (clip ? CLIP_MAX : feed ? IMAGE_MAX : PUBLISH_MAX)) throw new UserError(clip ? `${x.name}: 영상이 40MB를 넘어 올릴 수 없습니다.` : feed ? `${x.name}: 사진이 8MB를 넘어 올릴 수 없습니다.` : '영상이 300MB를 넘어 올릴 수 없습니다.')
       files.push(rangeSource(size, range => drive(token, `${at}?alt=media&supportsAllDrives=true`, { Range: range })))
     }
   } catch (e) { await fail(list, e); return }
@@ -222,13 +223,13 @@ async function send({ k, org, list }: Links, begun: Begun, caption: string, titl
   }
   async function toBuffer(cs: Channel[]) {
     if (!cs.length || !k) return
-    const assets: string[] = []
-    try { for (const [i, file] of files.entries()) assets.push(await toBufferStore(k, org, begun.files[i].name, file)) } catch (e) { await fail(cs, e); return }
+    const assets: { id: string; clip: boolean }[] = []
+    try { for (const [i, file] of files.entries()) assets.push({ id: await toBufferStore(k, org, begun.files[i].name, file), clip: begun.files[i].mime === 'video/mp4' }) } catch (e) { await fail(cs, e); return }
     for (const c of cs) {
       const id = mine(c)
       try {
         await mark(id, '올리는 중')
-        const d = await gql<{ createPost: { __typename: string; message?: string; post?: BufferPost } }>(k, 'mutation ($input: CreatePostInput!) { createPost(input: $input) { __typename ... on PostActionSuccess { post { id status } } ... on MutationError { message } } }', { input: feed ? feedInput(c.id, c.at, assets, bodyFor(c.service, caption)) : input(c.service, c.id, c.at, assets[0], bodyFor(c.service, caption), title) })
+        const d = await gql<{ createPost: { __typename: string; message?: string; post?: BufferPost } }>(k, 'mutation ($input: CreatePostInput!) { createPost(input: $input) { __typename ... on PostActionSuccess { post { id status } } ... on MutationError { message } } }', { input: feed ? feedInput(c.id, c.at, assets, bodyFor(c.service, caption)) : input(c.service, c.id, c.at, assets[0].id, bodyFor(c.service, caption), title) })
         if (!d.createPost.post) throw new UserError(d.createPost.message?.slice(0, 300) || `${SERVICE_NAME[c.service]}에 올리지 못했습니다.`)
         await mark(id, c.at ? '예약' : '올리는 중', { buffer: d.createPost.post.id })
       } catch (e) { await unsure(c, id, e, !(e instanceof UserError)) }
