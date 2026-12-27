@@ -55,7 +55,9 @@ export interface SiteFolder {
   latest: string
 }
 
-const SITE_RE = /현장|준공|실측|시공/
+/** 현장 사진 폴더를 알아보는 낱말 — 서버에서 고를 때(listSiteIndex)도 같이 씀 */
+export const SITE_WORDS = ['현장', '준공', '실측', '시공']
+const SITE_RE = new RegExp(SITE_WORDS.join('|'))
 
 /** 현장 사진 폴더인가 — 경로 칸 중 하나에 현장 · 준공 · 실측 · 시공이 들어 있으면 (맥 한글 이름 NFD 도 맞춤) */
 export const isSiteFolder = (path: string | null) => !!path && SITE_RE.test(path.normalize('NFC'))

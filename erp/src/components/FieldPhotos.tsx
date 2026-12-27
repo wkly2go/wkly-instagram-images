@@ -430,7 +430,7 @@ export default function ProjectFieldPhotos({ projectId, always }: { projectId: s
     void Promise.all([
       api.listFieldUploads(30, projectId).catch(() => [] as FieldUpload[]),
       // 프로젝트 드라이브 폴더 안 '현장사진 · 준공사진 · 실측' 폴더의 사진도 (드라이브 색인 · 5분마다 갱신)
-      api.listDriveIndex(projectId).then(siteFolders).catch(() => [] as SiteFolder[]),
+      api.listSiteIndex(projectId).then(siteFolders).catch(() => [] as SiteFolder[]),
     ]).then(([r, f]) => {
       if (!alive) return
       // 같은 날은 한 줄 — 올린 폴더가 여럿이어도(취재 자료 폴더 · 프로젝트 현장사진 폴더), 기록에서 빠진 드라이브 파일도 그 날짜로
