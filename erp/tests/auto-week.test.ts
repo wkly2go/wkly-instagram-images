@@ -135,6 +135,7 @@ test('INTERVIEW: 골라 둔 문답은 그 날 먼저 쓰고, 답변에 없는 �
   for (const s of Object.keys(m.pics)) m.doc.photos[s] = 'x'
   assert.deepEqual([m.used, m.wait, missing('interview', m.doc), m.doc.pages.map(p => p[0])], [['p'], [], [], ['cover2', 'photo2', 'qa2', 'qa2', 'end2']])
   assert.ok(!JSON.stringify(m.doc).includes('아무도 하지 않은'))
+  assert.equal(m.doc.info?.[2], '더위클리') // 우리가 찍은 사진
   assert.deepEqual([makeInterview('2030-01-01', [t], []).used, makeInterview(DAY, [t], ['p']).used], [[], []])
 })
 test('INTERVIEW: 답변 원문만, 3번과 10번은 어디에도 없음', () => {

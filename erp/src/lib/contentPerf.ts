@@ -11,6 +11,8 @@ export interface ChannelMetric { day: string; media: ChannelMedia; metric: strin
 export interface Improvement { id: string; day: string; title: string; why: string; action: '제작 규칙' | '첫 3초 규칙' | '할 일'; url: string | null; status: '제안' | '반영' | '넘김'; task_id: string | null; decided_at: string | null; decider: { name: string } | null }
 /** 단추 옆에 보이는, 반영하면 바뀌는 것 */
 export const IMPROVE_EFFECT: Record<Improvement['action'], string> = { '제작 규칙': '다음 릴스부터 적용', '첫 3초 규칙': '다음 릴스부터 적용', '할 일': '내 오늘 할 일로' }
+/** 반영을 누른 뒤의 알림 */
+export const IMPROVE_DONE: Record<Improvement['action'], string> = { '제작 규칙': '다음 릴스부터 이 규칙으로 만듭니다', '첫 3초 규칙': '다음 릴스부터 첫 3초를 이렇게 만듭니다', '할 일': '내 오늘 할 일에 넣었습니다' }
 
 export interface ContentReport { day: string; good: string; bad: string; next: string; body: string }
 
