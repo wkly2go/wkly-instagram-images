@@ -6,8 +6,9 @@ import { PostBoard } from '../PostBoard'
 import { AdPlanCard } from '../AdPlanCard'
 import { AdBatchCard } from './AdBatchCard'
 import { AbTests } from './AbTests'
+import { DailyBoard } from './DailyBoard'
 import { STAGE_TABS, stageOfTab, stagePath, type AdsStage, type AdsTab } from '../../lib/adsMoved'
-import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowRight, BarChart3, ChevronDown, ExternalLink, Loader2, RefreshCw, Search, TriangleAlert } from 'lucide-react'
 import { useApp, useAsync } from '../../lib/app'
 import { addDays, dateTimeLabel, manwon, shortDate, toDateKey, todayKey } from '../../lib/date'
@@ -89,11 +90,15 @@ export default function AdsWork({ stage, boost }: { stage: AdsStage; boost: Reac
         {tab === 'posts' ? <PostBoard /> : tab === 'boost' ? boost : tab === 'tests' ? <AbTests /> : tab === 'autopilot' ? <AdAutopilot /> : tab === 'flow' ? <MarketingFlow /> : tab === 'team' ? <AdTeamPlan /> : tab === 'plan' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><div className="is-preparing"><Plan key={query.get('plan') ?? 'default'} initialCampaignId={query.get('plan') ?? undefined} /></div></Suspense>
           : NUMBER_TABS.includes(tab) ? <NumbersWorkspace tab={tab} range={range} platform={platform} company={company} period={period} setRange={setRange} setPlatform={setPlatform} setCompany={setCompany} goTab={setTab} />
           : tab === 'seo' ? <><SearchIndex /><SearchWorkspace /></>
-          : <>{tab === 'competitors' && <AdCompetitors />}<ReportWorkspace key={tab} kind={tab === 'competitors' ? '경쟁사 분석' : tab === 'overseas' ? '해외 사례' : '일일 보고'} /></>}
+          : tab === 'daily' ? <DailyBoard />
+          : <>{tab === 'competitors' && <AdCompetitors />}<ReportWorkspace key={tab} kind={tab === 'competitors' ? '경쟁사 분석' : '해외 사례'} /></>}
       </section>
     </div>
   )
 }
+
+/** 일일 보고는 DailyBoard 가 따로 보임 */
+type ResearchKind = Exclude<AdReportKind, '일일 보고'>
 
 function LoadState({ error, retry }: { error?: string | null; retry?: () => void }) {
   return <div className={`ads-load-state${error ? ' error' : ''}`} role={error ? 'alert' : 'status'}>
@@ -177,10 +182,10 @@ function LatestReport({ company, state }: { company: AdCompany; state: { data: A
   return <button type="button" className="ad-report-card" onClick={() => navigate(`${stagePath('daily')}&report=${latest.id}`)}><span className="row"><Badge tone="acid">최근 일일 보고</Badge><span className="t-bodyb grow">{keepDate(latest.title)}</span><span className="t-meta">{shortDate(latest.report_date)}</span><ArrowRight size={15} /></span>{latest.summary && <SummaryLines text={latest.summary} max={3} fold={false} />}</button>
 }
 
-function ReportWorkspace({ kind }: { kind: AdReportKind }) {
+function ReportWorkspace({ kind }: { kind: ResearchKind }) {
   const { api, version } = useApp()
   const reports = useAsync(() => api.listAdReports(), [kind, version], [] as AdReport[])
-  const creatives = useAsync(() => kind === '일일 보고' ? Promise.resolve([] as AdCreative[]) : api.listAdCreatives(), [kind, version], [] as AdCreative[])
+  const creatives = useAsync(() => api.listAdCreatives(), [kind, version], [] as AdCreative[])
   return <><div className="ads-report-top"><SectionHead title={kind} /><button type="button" className="btn" disabled={reports.loading || creatives.loading} onClick={() => { reports.reload(); creatives.reload() }}><RefreshCw size={14} /> 새로고침</button></div>{reports.loading ? <LoadState /> : reports.error ? <LoadState error={reports.error} retry={reports.reload} /> : <Analysis kind={kind} reports={reports.data} creatives={creatives.data.filter(c => c.side === (kind === '해외 사례' ? '해외' : '경쟁사'))} rows={[]} />}{creatives.error && !creatives.loading && <div className="ads-inline-status" role="status">참고 소재를 불러오지 못했습니다. <button type="button" className="link-btn" onClick={creatives.reload}>다시 불러오기</button></div>}</>
 }
 
@@ -642,20 +647,16 @@ function Creatives({ list, rows, side }: { list: AdCreative[]; rows: AdDaily[]; 
   )
 }
 
-function Analysis({ kind, reports, creatives, rows }: { kind: AdReportKind; reports: AdReport[]; creatives: AdCreative[]; rows: AdDaily[] }) {
+function Analysis({ kind, reports, creatives, rows }: { kind: ResearchKind; reports: AdReport[]; creatives: AdCreative[]; rows: AdDaily[] }) {
   const { query, path, navigate } = useRouter()
   const list = reports.filter(r => r.kind === kind).sort((a, b) => b.report_date.localeCompare(a.report_date))
   // 주소의 id 는 제작실에서 콘텐츠 번호라, 보고서는 report 로 (2026-12-26 — id 를 쓰면 보고서 대신 빈 콘텐츠 화면이 열렸음)
   const open = list.find(r => r.id === query.get('report')) ?? list[0] ?? null
-  // 일일 보고는 회사별로 묶음. 두 회사를 함께 적은 예전 것은 따로
-  const groups = (kind === '일일 보고' ? [...AD_COMPANIES, null] : [null]).map(co => [co ?? '두 회사 함께', kind === '일일 보고' ? list.filter(r => reportCompany(r.title) === co) : list] as const).filter(([, rs]) => rs.length > 0)
   const selectReport = (id: string) => navigate(withQuery(path, query, { report: id }))
   const intro =
-    kind === '일일 보고'
-      ? '광고 성과, 개선점, 경쟁사 현황을 날짜별로 확인하세요.'
-      : kind === '경쟁사 분석'
-        ? '국내 공간 · 팝업 · 전시 · 브랜드 경험 회사의 광고 소재와 집행 방식 분석 (WKLY 총괄)'
-        : '우리와 비슷한 매체 · 사업을 하는 해외 회사의 광고 집행 사례 분석 (WKLY 총괄)'
+    kind === '경쟁사 분석'
+      ? '국내 공간 · 팝업 · 전시 · 브랜드 경험 회사의 광고 소재와 집행 방식 분석 (WKLY 총괄)'
+      : '우리와 비슷한 매체 · 사업을 하는 해외 회사의 광고 집행 사례 분석 (WKLY 총괄)'
   const report = open && (
     <article className="report-paper ads-report-paper" aria-label={open.title}>
       <div className="row wrap">
@@ -678,16 +679,13 @@ function Analysis({ kind, reports, creatives, rows }: { kind: AdReportKind; repo
   return (
     <><p className="ads-help">{intro}</p>
     {list.length === 0 && <Empty>아직 등록된 {kind} 보고서가 없습니다.</Empty>}
-    {list.length > 0 && <label className="ads-report-picker"><span className="ads-filter-label">보고서 선택 · {list.length}개</span><select value={open?.id ?? ''} onChange={e => selectReport(e.target.value)}>{groups.map(([co, rs]) => { const o = rs.map(r => <option key={r.id} value={r.id}>{shortDate(r.report_date)} · {r.title}</option>); return groups.length > 1 ? <optgroup key={co} label={co}>{o}</optgroup> : o })}</select></label>}
+    {list.length > 0 && <label className="ads-report-picker"><span className="ads-filter-label">보고서 선택 · {list.length}개</span><select value={open?.id ?? ''} onChange={e => selectReport(e.target.value)}>{list.map(r => <option key={r.id} value={r.id}>{shortDate(r.report_date)} · {r.title}</option>)}</select></label>}
     <div className={`ad-analysis ads-report-layout${list.length === 0 ? ' no-reports' : ''}`}>
       {list.length > 0 && <aside className="ads-report-list" aria-label="보고서 목록">
         <div className="ads-report-list-title"><strong>보고서</strong><span>{list.length}개</span></div>
-        {groups.map(([co, rs]) => <Fragment key={co}>
-          {groups.length > 1 && <span className="ads-co-name">{co}</span>}
-          {rs.map(r => <button key={r.id} type="button" aria-current={open?.id === r.id ? 'true' : undefined} className={open?.id === r.id ? 'active' : ''} onClick={() => selectReport(r.id)}>
+        {list.map(r => <button key={r.id} type="button" aria-current={open?.id === r.id ? 'true' : undefined} className={open?.id === r.id ? 'active' : ''} onClick={() => selectReport(r.id)}>
             <span className="t-meta">{shortDate(r.report_date)}</span><strong>{keepDate(r.title)}</strong>
           </button>)}
-        </Fragment>)}
       </aside>}
       <div className="col gap-8" style={{ minWidth: 0 }}>
         {report}
