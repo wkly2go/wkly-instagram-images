@@ -57,6 +57,7 @@ const OrderListPage = lazy(() => import('./pages/OrderListPage'))
 const Company = lazy(() => import('./pages/Company'))
 const Overdue = lazy(() => import('./pages/Overdue'))
 const UsageChecks = lazy(() => import('./pages/UsageChecks'))
+const HomePost = lazy(() => import('./pages/HomePost'))
 const Vote = lazy(() => import('./pages/Vote'))
 const Review = lazy(() => import('./pages/Review'))
 const Connect = lazy(() => import('./pages/Connect'))
@@ -86,6 +87,7 @@ const PAGES: Record<string, React.ComponentType> = {
   '/overdue': Overdue,
   '/checks': UsageChecks,
   '/vote': Vote,
+  '/home-post': HomePost,
   '/review': Review,
   '/mail-links': MailLinks,
   '/company': Company,
