@@ -1,0 +1,61 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { missedBefore, walkFolders, type ScanFile } from '../supabase/functions/gdrive/scan.ts'
+
+const F = 'folder'
+/** 부모 → 자식 목록으로 만든 가짜 드라이브 (한 쪽에 page 개씩) */
+function fake(files: ScanFile[], page = 1000) {
+  let calls = 0
+  return {
+    calls: () => calls,
+    list: async (parents: string[], token?: string) => {
+      calls++
+      const all = files.filter(f => f.parents?.some(p => parents.includes(p)))
+      const at = Number(token ?? 0)
+      return { files: all.slice(at, at + page), nextPageToken: at + page < all.length ? String(at + page) : undefined }
+    },
+  }
+}
+const folder = (id: string, parent: string): ScanFile => ({ id, name: id, mimeType: F, parents: [parent] })
+const file = (id: string, parent: string): ScanFile => ({ id, name: id, mimeType: 'x', parents: [parent] })
+
+test('다섯 단계보다 깊은 폴더의 파일도 자리와 함께 찾는다', async () => {
+  const names = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
+  const files = [...names.map((n, i) => folder(n, i ? names[i - 1] : 'root')), file('deep', 'h')]
+  const r = await walkFolders('root', F, fake(files).list)
+  assert.equal(r.complete, true)
+  assert.equal(r.found.find(x => x.file.id === 'deep')!.path, 'a/b/c/d/e/f/g/h')
+})
+test('파일 5,000개 · 폴더 300개도 빠짐없이, 적게 물어서', async () => {
+  const files = Array.from({ length: 300 }, (_, i) => folder(`d${i}`, 'root'))
+  for (let i = 0; i < 5000; i++) files.push(file(`f${i}`, `d${i % 300}`))
+  const d = fake(files)
+  const r = await walkFolders('root', F, d.list)
+  assert.equal(r.found.length, 5300)
+  assert.ok(d.calls() < 20, String(d.calls()))
+  assert.equal(r.found.find(x => x.file.id === 'f301')!.path, 'd1')
+})
+test('쪽이 나뉘어도 이어서 받는다', async () => {
+  const r = await walkFolders('root', F, fake(Array.from({ length: 25 }, (_, i) => file(`f${i}`, 'root')), 10).list)
+  assert.equal(r.found.length, 25)
+})
+test('시간 · 개수 · 깊이에 걸리면 다 봤다고 하지 않는다', async () => {
+  const files = [folder('a', 'root'), folder('b', 'a'), file('x', 'b')]
+  let n = 0
+  assert.deepEqual(await walkFolders('root', F, fake(files).list, { late: () => ++n > 1 }).then(r => [r.complete, r.timedOut]), [false, true])
+  assert.equal((await walkFolders('root', F, fake(files).list, { maxDepth: 2 })).complete, false)
+  assert.equal((await walkFolders('root', F, fake(files).list, { maxFiles: 1 })).complete, false)
+})
+test('오류는 삼키지 않는다(반만 본 목록으로 지우지 않게)', async () => {
+  await assert.rejects(walkFolders('root', F, async () => { throw new Error('500') }), /500/)
+})
+test('폴더가 서로를 품어도 끝난다', async () => {
+  const r = await walkFolders('root', F, fake([folder('a', 'root'), { ...folder('b', 'a'), parents: ['a'] }, { ...folder('a', 'b') }]).list)
+  assert.equal(r.found.length, 2)
+})
+test('이틀 넘게 전에 만든 파일만 예전에 놓친 것', () => {
+  const now = '2026-12-27T00:00:00Z'
+  assert.equal(missedBefore('2026-12-20T00:00:00Z', now), true)
+  assert.equal(missedBefore('2026-12-26T00:00:00Z', now), false)
+  assert.equal(missedBefore(undefined, now), false)
+})
