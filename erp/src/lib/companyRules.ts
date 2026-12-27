@@ -28,6 +28,8 @@ export interface CompanyDoc {
   id: string; kind: DocKind; category: string; company: CompanyName; title: string; note: string
   file_path: string; file_name: string; file_size: number; mime: string; admin_only: boolean; created_by: string | null; created_at: string
   drive_file_id?: string | null; drive_url?: string | null
+  /** 효과 버전만: 내려받기에 쓰는 PDF 자료 */
+  pdf_doc_id?: string | null
 }
 export interface CompanyDocInput { kind: DocKind; category: string; company: CompanyName; title: string; note: string; admin_only: boolean }
 

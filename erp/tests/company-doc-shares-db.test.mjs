@@ -6,7 +6,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { PGlite } from '@electric-sql/pglite'
 
 const db = new PGlite()
-const ADMIN = randomUUID(), A = randomUUID(), B = randomUUID(), OUT = randomUUID(), DOC = randomUUID(), SECRET = randomUUID()
+const ADMIN = randomUUID(), A = randomUUID(), B = randomUUID(), OUT = randomUUID(), DOC = randomUUID(), SECRET = randomUUID(), WEB = randomUUID()
 before(async () => {
   await db.exec(`create role authenticated;create role anon;create role service_role bypassrls;create schema auth;
   create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
@@ -23,6 +23,9 @@ before(async () => {
   const sql = await readFile(new URL('../supabase/migrations/20261227010000_company_doc_shares.sql', import.meta.url), 'utf8')
   await db.exec(sql)
   await db.exec(sql) // 두 번 돌려도 같아야 함
+  await db.exec(`update company_docs set title='포트폴리오 (누끼)' where id='${DOC}';insert into company_docs values('${WEB}','포트폴리오 (누끼, 효과)','더위클리','a.web.zip',20,'application/zip','team/w.web.zip',false)`)
+  const pair = await readFile(new URL('../supabase/migrations/20261227050000_company_doc_pair.sql', import.meta.url), 'utf8')
+  await db.exec(pair); await db.exec(pair)
 })
 after(() => db.close())
 async function as(user, q, args = [], role = 'authenticated') {
@@ -69,4 +72,14 @@ test('로그인 없는 사람 · 나간 사람 · 팀원은 토큰 여는 함수
   for (const [u, r] of [[null, 'anon'], [A, 'authenticated']]) await assert.rejects(as(u, 'select company_doc_share_open($1)', [token()], r), e => e.code === '42501')
   await assert.rejects(make(OUT), e => e.code === '42501')
   assert.equal((await as(OUT, 'select id from company_doc_shares')).length, 0)
+})
+test('효과 버전의 링크는 화면은 효과 버전, 내려받기는 짝 PDF. 짝이 관리자 전용이 되면 주지 않음', async () => {
+  const [w] = await as(A, 'select title,pdf_doc_id from company_docs where id=$1', [WEB])
+  assert.deepEqual(w, { title: '포트폴리오 (누끼)', pdf_doc_id: DOC })
+  const s = await make(A, WEB), r = await open(s.t)
+  assert.deepEqual([r.file_path, r.download_path, r.download_name], ['team/w.web.zip', 'team/x.pdf', 'a.pdf'])
+  await db.exec(`update company_docs set admin_only=true where id='${DOC}'`)
+  assert.equal((await open(s.t)).download_path, 'team/w.web.zip')
+  await db.exec(`update company_docs set admin_only=false where id='${DOC}'`)
+  await assert.rejects(db.exec(`update company_docs set pdf_doc_id='${WEB}' where id='${DOC}'`), e => e.code === '23514')
 })
