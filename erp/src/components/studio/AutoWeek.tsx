@@ -11,10 +11,12 @@ import { publishProblem, SERVICE_NAME, SERVICES, type Service } from '../../lib/
 import { Link, useRouter } from '../../lib/router'
 import { mealIssue, type Meal } from '../../lib/studio/autoMake'
 import type { AutoDesk, AutoPopup, AutoSlot } from '../../lib/studio/autoWeekApi'
+import { grow } from '../../lib/studio/growth'
 import { addWeeks, allSlots, captionOf, missing, pageCount, slotsOf, weekLabel, weekOf } from '../../lib/studio/model'
 import { addPicture, loadPictures, pageFile, PHOTO_ACCEPT, photoProblem, type Pictures } from '../../lib/studio/pictures'
-import { GROUPS, inSeries, isReelLine, lineName, outlets, SERIES, WEEK, type Group } from '../../lib/studio/weekPlan'
-import { emptyPhotos, filmNotes, openWeek, waiting, weekTodo } from '../../lib/studio/weekTodo'
+import { GROUPS, inSeries, isReelLine, lineName, outlets, SERIES, type Group } from '../../lib/studio/weekPlan'
+import { canSend, outreachTab } from '../../lib/studio/outreachApi'
+import { dayBoard, emptyPhotos, filmNotes, openWeek, steps, waiting, weekTodo } from '../../lib/studio/weekTodo'
 import { Badge, Button, Empty, Modal, ViewTabs, type Tone } from '../ui'
 import { PageCanvas } from './PageCanvas'
 import './AutoWeek.css'
@@ -24,11 +26,12 @@ const TONE: Partial<Record<AutoSlot['status'], Tone>> = { '확인 대기': 'yell
 const when = (s: Pick<AutoSlot, 'day' | 'hm'>) => `${shortDate(s.day)}(${weekday(s.day)}) ${s.hm}`
 const day = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400_000).toISOString().slice(0, 10)
 /** 맨 위 한 줄: 저절로 채우는 편성 밖의 것 (2026-12-26 대표 '다른매체는 위로 올라가야하는거 아냐?') */
+const OUTREACH = '/review?m=outreach'
 const MORE: { name: string; text: string; to: string }[] = [
-  { name: '기획', text: '만들 목록', to: '/review?m=list' }, { name: '섭외', text: '이미지 허락 · 인터뷰 · 취재 요청', to: '/review?m=outreach' },
-  { name: '원고', text: '저절로 쓴 글', to: '/review?m=draft' }, { name: '트렌드', text: '트렌드 나우 원고', to: '/review?m=trend' }, { name: '홈페이지', text: '인터뷰 답변과 기사', to: '/review?m=interview' },
-  { name: '홈페이지', text: '팝업 스케줄', to: '/review?m=popup' }, { name: '홈페이지', text: '팝업 아이템', to: '/review?m=item' },
-  { name: '기고', text: '외부 매체 8곳에 보낼 글', to: '/review?m=backlink' }, { name: '레터', text: '목요일 더위클리 레터', to: '/review?m=letter' }, { name: '광고', text: '다음 주 광고 소재', to: '/review?m=creative' },
+  { name: '기획 목록', text: '만들 콘텐츠 적기', to: '/review?m=list' }, { name: '섭외', text: '허락 · 인터뷰 · 취재', to: OUTREACH },
+  { name: '원고', text: '저절로 쓴 글 보기', to: '/review?m=draft' }, { name: '트렌드 나우', text: '원고와 사진 넣기', to: '/review?m=trend' }, { name: '인터뷰', text: '답변과 기사 보기', to: '/review?m=interview' },
+  { name: '팝업 스케줄', text: '홈페이지에 올릴 팝업', to: '/review?m=popup' }, { name: '팝업 아이템', text: '홈페이지에 올릴 물건', to: '/review?m=item' },
+  { name: '외부 기고', text: '매체 8곳에 보낼 글', to: '/review?m=backlink' }, { name: '뉴스레터', text: '목요일에 보낼 소식', to: '/review?m=letter' }, { name: '광고 소재', text: '다음 주에 쓸 광고', to: '/review?m=creative' },
 ]
 
 export function AutoWeek({ reviews }: { reviews: Review[] }) {
@@ -43,7 +46,9 @@ export function AutoWeek({ reviews }: { reviews: Review[] }) {
   const desk = useAsync(() => api.autoDesk(), [api, version], null as AutoDesk | null)
   const { data, loading, error, reload } = useAsync(() => api.autoSlots(week, to), [api, version, week], [] as AutoSlot[])
   const popups = useAsync(() => api.autoPopups(week, to), [api, version, week], [] as AutoPopup[])
-  const [pick, setPick] = useState<Group | 'all'>('all')
+  // 사람이 볼 섭외 건수. 못 받아도 이 화면은 그대로 열림
+  const calls = useAsync(async () => (await api.listOutreach().catch(() => [])).filter(o => canSend(o) || outreachTab(o) === 'todo').length, [api, version], 0)
+  const [pick, setPick] = useState<Group | 'all'>('all'), [date, setDate] = useState('')
   const [open, setOpen] = useState<string | null>(null)
   const [permits, setPermits] = useState(false)
   const ready = waiting(data, today), working = data.some(s => s.status === '만드는 중' || s.status === '올리는 중')
@@ -52,24 +57,26 @@ export function AutoWeek({ reviews }: { reviews: Review[] }) {
     const t = window.setInterval(reload, 20_000)
     return () => window.clearInterval(t)
   }, [working, reload])
-  const go = (w: string) => { setOpen(null); navigate(w === first ? '/review?s=make' : `/review?s=make&of=${w}`) }
+  const go = (w: string) => { setOpen(null); setDate(''); navigate(w === first ? '/review?s=make' : `/review?s=make&of=${w}`) }
   const now = data.find(s => s.id === open) ?? null, d = desk.data
   const flip = (make: boolean, publish: boolean, said: string) => void run(async () => { await api.switchAuto(make, publish); desk.reload() }, said)
-  const count = (st: AutoSlot['status'][]) => data.filter(s => st.includes(s.status)).length
   const todo = weekTodo(data, today), at = now ? ready.findIndex(s => s.id === now.id) : -1
   const after = (s: AutoSlot) => ready.find(x => x.id !== s.id && x.day + x.hm >= s.day + s.hm) ?? ready.find(x => x.id !== s.id)
   return (
     <section className="aw" aria-label="한 주 콘텐츠">
-      <section className="aw-more" aria-label="다른 매체"><h3>다른 매체</h3><ul>{MORE.map(m => <li key={m.to}><Link to={m.to}><b>{m.name}</b><span>{m.text}</span></Link></li>)}</ul></section>
+      <section className="aw-more" aria-label="다른 매체"><h3>다른 매체</h3><ul>{MORE.map(m => <li key={m.to}><Link to={m.to}><b>{m.name}{m.to === OUTREACH && calls.data > 0 && <em>{calls.data}건 확인</em>}</b><span>{m.text}</span></Link></li>)}</ul></section>
       <header>
         <button type="button" className="icon-btn" aria-label="지난주" onClick={() => go(addWeeks(week, -1))}><ChevronLeft size={18} /></button>
         <h2>{weekLabel(week)}</h2>
         <button type="button" className="icon-btn" aria-label="다음 주" onClick={() => go(addWeeks(week, 1))}><ChevronRight size={18} /></button>
-        <span className="aw-sum"><span>한 주 <b>{WEEK.length}편</b></span><span>확인 대기 <b>{ready.length}</b></span><span>배포 예약 <b>{count(['승인', '올리는 중'])}</b></span><span>올림 <b>{count(['올림'])}</b></span><span>자료 기다림 <b>{count(['자료 기다림'])}</b></span></span>
+        <span className="aw-sum">{steps(data).map(x => <span key={x.name}>{x.name} <b>{x.n}</b></span>)}</span>
         <span className="aw-btns">
           <Button kind="primary" size="sm" disabled={!ready.length} onClick={() => setOpen(ready[0].id)}><Send size={13} /> 준비된 {ready.length}편 확인하고 배포</Button>
         </span>
       </header>
+      {data.length > 0 && <div className="aw-days" role="group" aria-label="요일 고르기">{dayBoard(week, data).map(x => <button key={x.day} type="button" aria-pressed={date === x.day} className={x.day === today ? 'is-today' : undefined} onClick={() => setDate(date === x.day ? '' : x.day)}>
+        <b>{weekday(x.day)} <span>{shortDate(x.day)}</span>{x.day === today && <em>오늘</em>}</b><span>{x.n}편</span><span>{x.say}</span>
+      </button>)}</div>}
       {todo.length > 0 && <section className="aw-todo" aria-label="채워 주시면 만들어지는 것"><h3>채워 주시면 만들어지는 것<span>{todo.length}가지</span></h3><ul>{todo.map(t => <li key={t.key}>
         <span><b>{t.name}</b><span>{t.text}{t.slot && ` · ${when(t.slot)}`}</span></span>
         {t.what === 'permit' ? <Button kind="outline" size="sm" onClick={() => setPermits(true)}>허락 확인</Button>
@@ -86,16 +93,18 @@ export function AutoWeek({ reviews }: { reviews: Review[] }) {
           <Button kind="outline" size="sm" disabled={busy} onClick={() => flip(d.make, !d.publish, d.publish ? '정한 시각 배포를 껐습니다.' : '확인한 것은 적힌 시각에 올라갑니다.')}>{d.publish ? '정한 시각 배포 끄기' : '정한 시각 배포 켜기'}</Button>
         </span>}
       </details>}
-      <ViewTabs label="대분류" active={pick} onPick={setPick} items={[{ key: 'all' as Group | 'all', label: '전체' }, ...GROUPS.map(g => ({ key: g.key as Group | 'all', label: g.name }))]} />
+      {!date && <ViewTabs label="대분류" active={pick} onPick={setPick} items={[{ key: 'all' as Group | 'all', label: '전체' }, ...GROUPS.map(g => ({ key: g.key as Group | 'all', label: g.name }))]} />}
       {error ? <p className="rv-sub">{error} <Button kind="outline" size="sm" onClick={reload}>다시 불러오기</Button></p>
         : !data.length ? <Empty>{loading ? '불러오는 중' : week < weekOf() ? '이 주에는 저절로 만든 것이 없습니다.' : d?.make ? '15분 안에 이 주의 자리가 채워지기 시작합니다.' : '관리자가 자동 만들기를 켜면 이 주의 콘텐츠가 여기에 채워집니다.'}</Empty>
+        : date ? <section className="aw-group"><h3>{weekday(date)}요일 {shortDate(date)}<span>{data.filter(s => s.day === date).length}편</span><Button kind="outline" size="sm" onClick={() => setDate('')}>한 주 모두 보기</Button></h3>
+          <ul className={`aw-day n${data.filter(s => s.day === date).length}`}>{data.filter(s => s.day === date).map(s => <li key={s.id}><Card s={s} today={today} onOpen={() => setOpen(s.id)} /></li>)}</ul></section>
         : GROUPS.filter(g => pick === 'all' || g.key === pick).map(g => {
           const mine = data.filter(s => g.lines.includes(s.line))
-          const cards = (list: AutoSlot[], inside = false) => <ul>{list.map(s => <li key={s.id}><Card s={s} inside={inside} onOpen={() => setOpen(s.id)} /></li>)}</ul>
+          const cards = (list: AutoSlot[]) => <ul className={`aw-${g.key}`}>{list.map(s => <li key={s.id}><Card s={s} today={today} inside onOpen={() => setOpen(s.id)} /></li>)}</ul>
           return <section key={g.key} className="aw-group"><h3>{g.name}<span>{mine.length}편</span></h3>
             {!SERIES[g.key] ? cards(mine) : <div className="aw-sets">{SERIES[g.key]!.map(x => {
               const list = mine.filter(s => inSeries(x, s))
-              return list.length > 0 && <section key={x.name} className={`aw-set w${x.wide} n${Math.min(list.length, x.wide)}`}><h4>{x.name}<span>{x.about}</span><span>{list.length}편</span></h4>{cards(list, true)}</section>
+              return list.length > 0 && <section key={x.name} className={`aw-set w${x.wide} n${Math.min(list.length, x.wide)}`}><h4>{x.name}<span>{x.about}</span><span>{list.length}편</span></h4>{cards(list)}</section>
             })}</div>}
           </section>
         })}
@@ -119,18 +128,28 @@ function useCover(s: AutoSlot, pages: number) {
 }
 /** 카드 이름: 시리즈 제목 아래에서는 시리즈 이름 대신 그 편의 내용 */
 function cardText(s: AutoSlot, inside: boolean): [string, string] {
-  const name = lineName(s.line, s.form), own = s.title.replace(name, '').replace(/^WHAT’S \w+ /, '').replace(/^\s*\d{1,2}월 \d{1,2}일$/, '').trim()
+  const name = lineName(s.line, s.form), rest = s.title.replace(name, '').replace(/^WHAT’S \w+ /, '').replace(/^\s*\d{1,2}월 \d{1,2}일$/, '').trim()
+  // 트렌드 글 제목은 '질문: 주제' 꼴이라 주제를 앞에 (좁은 칸에서도 무슨 편인지 보이게)
+  const [ask, topic] = s.line === 'trend' ? rest.split(/:\s+/, 2) : [], own = topic ? `${topic}, ${ask}` : rest
   if (!inside) return [name, own]
+  if (s.line === 'tour') return [s.form, own.replace(s.form, '').trim()]
+  if (topic) return [topic, ask]
   const p = s.line === 'howto' ? s.studio?.doc.pages[0] : undefined, flat = (t = '', by = ' ') => t.replaceAll('**', '').split('\n').filter(Boolean).join(by)
   return p?.[4] ? [flat(p[4]), flat(p[5], ', ')] : [own || s.form || '아직 정해지지 않음', '']
 }
-function Card({ s, inside, onOpen }: { s: AutoSlot; inside: boolean; onOpen: () => void }) {
+/** 릴스는 완성본의 커버 그림 */
+function FilmCover({ path }: { path: string | null }) {
+  const { api } = useApp()
+  const { data } = useAsync(async () => (path ? api.videoPreviewUrl(path).catch(() => null) : null), [api, path], null as string | null)
+  return data ? <img src={data} alt="" loading="lazy" /> : <Film size={20} aria-hidden="true" />
+}
+function Card({ s, inside = false, today, onOpen }: { s: AutoSlot; inside?: boolean; today: string; onOpen: () => void }) {
   const pics = useCover(s, 1), bare = !s.studio && !s.job, [name, own] = cardText(s, inside)
   return (
     <button type="button" className={`aw-card${bare ? ' is-bare' : ''}${s.status === '쉼' ? ' is-off' : ''}`} onClick={onOpen}>
-      {!bare && <span className="aw-cover">{s.studio ? <PageCanvas series={s.studio.series} doc={s.studio.doc} pics={pics} page={0} width={240} label={`${s.title} 표지`} /> : <Film size={20} aria-hidden="true" />}</span>}
+      {!bare && <span className="aw-cover">{s.studio ? <PageCanvas series={s.studio.series} doc={s.studio.doc} pics={pics} page={0} width={240} label={`${s.title} 표지`} /> : <FilmCover path={s.job?.cover ?? null} />}</span>}
       <span className="aw-info">
-        <span className="aw-when">{when(s)}<span>{isReelLine(s.line) ? '릴스' : '캐러셀'}</span></span>
+        <span className="aw-when">{s.day === today ? `오늘 ${s.hm}` : when(s)}<span>{isReelLine(s.line) ? '릴스' : '캐러셀'}</span></span>
         <b>{name}</b>
         {own && <span className="aw-own">{own}</span>}
         <span><Badge tone={TONE[s.status] ?? 'outline'}>{s.status}</Badge></span>
@@ -150,10 +169,11 @@ function Look({ s, reviews, may, live, place, onSkip, onClose, onFill, onDone }:
   const had = reviews.find(r => r.id === (s.review_id ?? st?.review_id) && r.status !== '내림')
   // 릴스의 게시글은 완성본에서 뽑음 (검수 항목이 이미 있으면 그 글)
   const draft = useAsync(async () => {
-    if (!reel) return { caption: had?.caption || (st ? captionOf(st.series, st.doc) : ''), title: '', notes: [] }
+    if (!reel) return { caption: had?.caption || (st ? grow(s.line, captionOf(st.series, st.doc)) : ''), title: '', notes: [] }
     const j = job && s.status === '확인 대기' ? (await api.videoJobs()).find(x => x.id === job) : null
     const { draftPost } = await import('../../lib/reelPublish'), d = draftPost(j?.plan as never, s.title)
-    return { caption: had?.caption || d.caption, title: d.title, notes: filmNotes(j?.plan) }
+    const until = (j?.plan as { blocks?: { card?: { until?: string } }[] } | undefined)?.blocks?.find(b => b.card?.until)?.card?.until
+    return { caption: had?.caption || grow(s.line, d.caption, !!until && until < s.day), title: d.title, notes: filmNotes(j?.plan) }
   }, [api, s.id], null as { caption: string; title: string; notes: string[] } | null)
   const [text, setText] = useState<string | null>(null), [head, setHead] = useState<string | null>(null)
   const [off, setOff] = useState<Service[]>([]), [step, setStep] = useState('')

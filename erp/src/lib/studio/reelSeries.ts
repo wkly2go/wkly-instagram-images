@@ -2,7 +2,7 @@
 //  - tools/video-worker/reel/series.py 와 같은 그림 · 같은 자리. 한쪽을 고치면 함께 고칠 것
 //  - 말 · 자막 · 컷의 때는 reelTwo.ts timelineTwo 가 그대로 정함
 import { FPS, H, W, type ItemId, type ReelCard, type ReelCover, type ReelPlan, type ReelSeries, type Spot, type Timing } from './reelEdit.ts'
-import { back, BLACK, HEAD, PLAIN, topOf, WHITE, type Ctx } from './reelTwo.ts'
+import { back, BLACK, HEAD, INTRO, INTRO_MOVE, PLAIN, topOf, WHITE, type Ctx } from './reelTwo.ts'
 
 export const SERIES: { key: ReelSeries; name: string; hint: string; seconds: number }[] = [
   { key: 'curation', name: 'CURATION', hint: '우리가 고른 팝업 한 곳과 볼 것', seconds: 30 },
@@ -12,9 +12,8 @@ export const SERIES: { key: ReelSeries; name: string; hint: string; seconds: num
 ]
 export const isSeries = (s: unknown): s is ReelSeries => s === 'curation' || s === 'route' || s === 'tips' || s === 'spot'
 export const SERIES_END = 60
-/** 인트로: 모든 시리즈 릴스는 커버로 시작해 위로 밀려 올라가며 첫 장면이 열림 (2026-12-27 대표 '인트로가 빠진것도 있고 구성은 항상 동일하게'). tools/video-worker/reel/make.py 와 같은 값 */
-export const INTRO = 36, INTRO_MOVE = 8
-export const introLift = (f: number) => { const k = Math.max(0, f - INTRO + INTRO_MOVE) / INTRO_MOVE; return k >= 1 ? 1920 : Math.round(1920 * k * k) }
+/** 모든 시리즈 릴스의 시작은 여는 장면과 질문, 커버 인트로, 본문 차례 (2026-12-27 대표 '장면과 질문 먼저'). f 는 여는 장면이 끝난 뒤 지난 프레임, 값은 커버가 위로 올라간 만큼. 맨 앞 세 프레임은 썸네일이 될 커버. tools/video-worker/reel/two.py · make.py 와 같은 값 */
+export const introLift = (f: number, stop: number) => { if (f < 3) return 0; if (f < stop) return 1920; const k = Math.max(0, f - stop - INTRO + INTRO_MOVE) / INTRO_MOVE; return k >= 1 ? 1920 : Math.round(1920 * k * k) }
 export const SLOGO = { x: 445, y: 350, w: 190 }, SSUB = { x: 540, y: 1483 }, SHERE = { x: 540, y: 1290 }
 /** 두 줄 제목의 위와 높이 */
 export const STITLE = [{ y: 446, h: 106 }, { y: 561, h: 106 }] as const

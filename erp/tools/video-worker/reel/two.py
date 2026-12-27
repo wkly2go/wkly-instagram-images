@@ -22,6 +22,7 @@ from .look import BLACK, FPS, H, W, WHITE, YELLOW, ease, paste
 
 LEAD, REST = 4, 3
 LOGO = 40              # 질문 뒤에 로고가 나오는 프레임
+INTRO, INTRO_MOVE = 36, 8  # 시리즈 릴스: 질문 뒤에 커버가 나오는 1.2초와 그 끝에서 위로 올라가는 동안 · reelTwo.ts 와 같은 값
 TAIL, END = 10, 30     # 마지막 말 뒤 · 노란 끝 화면
 TITLE, MARK, NAME, SUB = (540, 400), (465, 176, 150), (540, 1022), (540, 1192)
 MID = 800              # 움직이는 그림의 가운데 높이 (제목과 자막 사이 540~1060)
@@ -104,7 +105,7 @@ def card_at(card, times, start, end):
 def timeline(plan, voices, durations, cutting):
     """cutting: make.py 의 split · held · shots_of"""
     at, blocks, last, style, fixed = 0, [], len(plan['blocks']) - 1, plan.get('look') or {}, series.of(plan)
-    logo = 0 if fixed else LOGO      # 시리즈 릴스에는 로고 화면이 없다
+    logo = INTRO - INTRO_MOVE if fixed else LOGO      # 시리즈 릴스는 로고 화면 대신 커버가 인트로로 덮는다(올라가는 동안은 다음 장면 위)
     split, held, shots_of = cutting
     for i, block in enumerate(plan['blocks']):
         say, wave = block['say'], voices[i]
@@ -148,6 +149,8 @@ def cues(blocks, total, mute=()):
         extra += [(s['at'], s['sound']) for s in b['shots'] if s.get('sound')]
         if b['ask'] is not None:
             out.append((b['stop'] + 2, 'chime'))   # 로고가 또렷해질 때(0.65초) 딩
+        elif b['end'] > b['stop']:
+            out.append((b['stop'], 'chime'))       # 시리즈: 커버가 나올 때
         if b['quiet']:
             continue
         if b['ask'] is not None and b['ask'] < b['stop']:
@@ -347,8 +350,20 @@ def weeks(start, end):
     return a, b, [last - timedelta(days=7 * (n - 1 - i)) for i in range(n)]
 
 
+def shut(hours):
+    """운영 시간 글에서 쉬는 요일(월=0). '월 휴관' 이나, 하루만 빠진 '화~일 11:00~19:00' 이면 월요일. '월~목 …' 은 평일 시간만 적은 것일 수 있어 쉬는 날로 보지 않는다. src/lib/studio/reelTwo.ts shut 과 같은 규칙"""
+    names, hours = '월화수목금토일', hours or ''
+    rest = {names.index(d) for d in re.findall(r'(?<![가-힣])([월화수목금토일])(?:요일)?\s*휴[관무점]', hours)}
+    left, open_ = re.sub(r'(?<![가-힣])[월화수목금토일](?:요일)?\s*휴[관무점]', '', hours), set()
+    for m in re.finditer(r'(?<![가-힣])([월화수목금토일])(?:요일)?(?:\s*[~–-]\s*([월화수목금토일])(?:요일)?)?(?![가-힣])', left):
+        x, y = names.index(m[1]), names.index(m[2] or m[1])
+        open_ |= {(x + n) % 7 for n in range((y - x) % 7 + 1)}
+    return rest | (set(range(7)) - open_ if len(open_) == 6 else set())
+
+
 def calendar(fr, c, t, first, second):
     a, b, rows = weeks(c.get('open') or c['until'], c['until'])
+    off = shut(c.get('hours'))
     high = 130 + 84 * len(rows)
     y0 = MID - (high + 70) / 2
     paste(fr, torn(900, high, (250, 248, 240), 12), 540, y0 + high / 2 - (1 - ease(t / .3)) * 700)
@@ -359,7 +374,7 @@ def calendar(fr, c, t, first, second):
             q = back((t - .22 - (r * 7 + d) * .02) / .25)
             if q <= 0:
                 continue
-            x, y, on, lit = 186 + d * 118, y0 + 138 + r * 84, a <= day <= b, day == b and first > 0
+            x, y, on, lit = 186 + d * 118, y0 + 138 + r * 84, a <= day <= b and d not in off, day == b and first > 0
             paste(fr, plate(str(day.day), 46, BLACK if on else (170, 170, 170), (*(YELLOW if on else (232, 230, 222)), 255), 20, 10, 10), x, y, q * (1 + (.24 * ease(first / .2) if lit else 0)))
             if lit:
                 cv2.ellipse(fr, (x, int(y)), (58, 50), -8, -90, -90 + int(360 * ease((first - .1) / .35)), (235, 40, 40), 7, cv2.LINE_AA)
