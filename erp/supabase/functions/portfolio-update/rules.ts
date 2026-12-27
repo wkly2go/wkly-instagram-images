@@ -27,9 +27,15 @@ export function photosOf(html: string): string[] {
   if (from < 0) return []
   const rest = html.slice(from), end = rest.search(/comment_section|file_area/)
   const out: string[] = []
-  for (const m of (end < 0 ? rest : rest.slice(0, end)).matchAll(/(?:src|data-src)=["'](https:\/\/cdn\.imweb\.me\/[^"'?]+)/g)) if (isPhoto(m[1]) && !out.includes(m[1])) out.push(m[1])
+  for (const m of (end < 0 ? rest : rest.slice(0, end)).matchAll(/(?:src|data-src)=["']https:\/\/cdn(?:-optimized)?\.imweb\.me(\/[^"'?]+)/g)) {
+    // 아임웹이 줄여 주는 주소(cdn-optimized)도 같은 경로의 원본으로 받는다
+    const url = `https://cdn.imweb.me${m[1]}`
+    if (isPhoto(url) && !out.includes(url)) out.push(url)
+  }
   return out.slice(0, 24)
 }
+/** AI 가 볼 줄인 사진 (원본은 한 장에 5MB 를 넘기도 한다). 제작에는 원본을 쓴다 */
+export const smaller = (url: string) => `${url.replace('https://cdn.', 'https://cdn-optimized.')}?w=1500`
 
 const text = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '')
 /** AI 나 화면이 보낸 글을 정해진 꼴로. 못 맞추면 null */

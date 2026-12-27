@@ -7,7 +7,7 @@
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
 import { MODEL } from '../ad-creative-week/week.ts'
-import { issues, isPhoto, isSite, MAX_ITEMS, monthOf, noted, photosOf, renamed, request, sourceOf, SYSTEM, toDraft, TOOL, type Draft, type Item, type Post, type PostRow } from './rules.ts'
+import { issues, isPhoto, isSite, MAX_ITEMS, monthOf, noted, photosOf, renamed, request, smaller, sourceOf, SYSTEM, toDraft, TOOL, type Draft, type Item, type Post, type PostRow } from './rules.ts'
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
@@ -69,7 +69,7 @@ async function write(idx: number) {
     if (!post) throw new Told('홈페이지에서 글이 내려갔습니다.')
     const all = await photosFor(post), source = sourceOf(post)
     if (all.length < 3) throw new Told(`홈페이지 글에 사진이 ${all.length}장뿐입니다. 세 장 이상 올린 뒤 다시 눌러 주세요.`)
-    const pics = all.flatMap((url, i): Anthropic.ContentBlockParam[] => [{ type: 'text', text: `사진 ${i + 1}` }, { type: 'image', source: { type: 'url', url } }])
+    const pics = all.flatMap((url, i): Anthropic.ContentBlockParam[] => [{ type: 'text', text: `사진 ${i + 1}` }, { type: 'image', source: { type: 'url', url: smaller(url) } }])
     let best: { draft: Draft; issues: string[] } | undefined, see = true
     for (let i = 0; i < 3 && (!best || best.issues.length); i++) {
       const text: Anthropic.ContentBlockParam = { type: 'text', text: request(source, all.length, best) }
