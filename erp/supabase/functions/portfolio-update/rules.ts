@@ -16,8 +16,11 @@ export interface PostRow { idx: number; title: string; url: string; info: { thum
 export interface Job { id: string; status: '대기' | '만드는 중' | '완료' | '실패' | '취소'; items: { idx: number; ko: string }[]; step: string; error: string; result: { count?: number; month?: string; shrunk?: number }; created_at: string; updated_at: string }
 export interface State { posts: PostRow[]; job: Job | null; /** PDF 첫 장 버튼의 공유 링크가 끝나는 날 */ link_until: string | null }
 
+/** 건축 관련 글(주거 · 공공청사 · 병원 · 호텔 · 분양 홍보관 · 건축 설계)은 더위클리 포트폴리오에 넣지 않는다(12/27 대표 지시). 팝업과 행사는 장소 이름이 호텔 · 쇼핑몰이어도 그대로 둔다 */
+export const isBuilding = (p: Pick<Post, 'title' | 'category' | 'scope'>) => !/팝업|행사/.test(p.category ?? '')
+  && (/건축|신축|오피스텔|아파트|주택|신혼희망타운|레지던스|호텔|청사|의료원|병원|surgery|medical|hospital|복합(타운|시설|문화공간)|지식산업센터|쇼핑몰|사옥|홍보관|(^|\s)LH\s/i.test(p.title) || /건축|현상\s*설계|계획\s*설계|상환경|현장\s*감리/.test(p.scope ?? ''))
 /** 현장이 아닌 글(협력 크루 소개 · 회사 소개)과 개인 주택은 후보로 올리지 않는다 */
-export const isSite = (p: Pick<Post, 'title' | 'category'>) => !/크루/.test(`${p.category ?? ''} ${p.title}`) && !/^(더위클리|Private Residential)$|개인주택/i.test(p.title.trim())
+export const isSite = (p: Pick<Post, 'title' | 'category' | 'scope'>) => !isBuilding(p) && !/크루/.test(`${p.category ?? ''} ${p.title}`) && !/^(더위클리|Private Residential)$|개인주택/i.test(p.title.trim())
 
 const PHOTO = /^https:\/\/cdn\.imweb\.me\/upload\/[\w/.-]+\.(?:jpe?g|png|webp|avif)$/i
 export const isPhoto = (u: unknown): u is string => typeof u === 'string' && PHOTO.test(u)
