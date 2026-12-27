@@ -38,7 +38,7 @@ export default function BusinessPlans() {
 
   if (plans.loading) return <Loading />
   if (plans.error) return <Empty>사업계획서를 불러오지 못했습니다. 잠시 뒤 다시 열어 주세요.</Empty>
-  if (!plan) return <Empty>아직 사업계획서가 없습니다.</Empty>
+  if (!plan) return null // 팀별 계획이 없으면 위의 파일 카드만 보인다
   const mine = requests.data.filter(r => r.plan_key === plan.key)
   const draft = drafts[plan.key]
   const drop = () => setDrafts(({ [plan.key]: _, ...rest }) => rest)
