@@ -96,6 +96,16 @@ async function inspect(row){
   p.setDefaultTimeout(6500);
   const c=await p.context().newCDPSession(p);await c.send('Network.enable');
   await c.send('Network.setBlockedURLs',{urls:['*google-analytics.com/*','*googletagmanager.com/*','*analytics.google.com/*','*connect.facebook.net/*','*clarity.ms/*']});
+  const traffic=result.traffic={firstParty:0,documents:0,staticAssets:0,failed:0,cached:0,denied:0};
+  c.on('Network.responseReceived',({response,type})=>{
+    if(!response.url.startsWith(origin+'/'))return;
+    if(response.fromDiskCache||response.fromPrefetchCache||response.fromServiceWorker){traffic.cached++;return}
+    traffic.firstParty++;
+    if(type==='Document')traffic.documents++;
+    if(['Script','Stylesheet','Font','Image'].includes(type))traffic.staticAssets++;
+    if(response.status>=400)traffic.failed++;
+    if([403,429].includes(response.status))traffic.denied++;
+  });
   p.on('pageerror',()=>{result.script++});
   p.on('dialog',async d=>{result.dialog=true;await d.dismiss().catch(()=>{})});
   p.on('response',r=>{
@@ -105,6 +115,19 @@ async function inspect(row){
   try{
     const response=await p.goto(row.url,{waitUntil:'domcontentloaded',timeout:30000});
     result.status=response?.status()||0;
+    const h=response?.headers()||{};
+    const sig=result.document={edge:/cloudfront/i.test([h.server,h['x-cache'],h.via].join(' ')),cache:['Hit','Miss','Error','RefreshHit'].find(k=>(h['x-cache']||'').startsWith(k+' '))||'unknown',
+      html:(h['content-type']||'').includes('text/html'),retryAfter:!!h['retry-after'],elapsedMs:Date.now()-start};
+    if(result.status===403||result.status===429){
+      const msg=await p.locator('body').innerText({timeout:3000}).catch(()=>''),heading=await p.title().catch(()=>'');
+      const text=(heading+' '+msg).slice(0,4096);
+      sig.reason=/too many requests|rate.limit|요청.{0,8}(많|초과)|일시적으로 제한/i.test(text)?'rate-limit':
+        /request blocked|cloudfront|request could not be satisfied/i.test(text)?'edge-rejection':
+        /비정상적인 접근|비정상적인 요청|자동화된 요청/i.test(text)?'request-rejection':
+        /권한이 없|로그인 후|sign in required/i.test(text)?'authentication':
+        /access denied|forbidden|접근이 제한/i.test(text)?'denied':'unspecified';
+      sig.pageRendered=await p.locator('#wk-mobile-recovery-v1').count()>0;
+    }
     if(result.status!==200||new URL(p.url()).origin!==origin){result.exception=true;return result}
     await p.waitForFunction(()=>document.body?.innerText.length>80&&!document.documentElement.matches('.wk-boot,.wk-hold'),null,{timeout:10000}).catch(()=>{});
     if(row.route==='translation')await p.waitForFunction(()=>document.getElementById('wkln')?.innerText.trim().length>55,null,{timeout:11000}).catch(()=>{});
@@ -144,6 +167,6 @@ export async function chrome(row){
  if(!v.guard)errors.push('guard-missing');
  if(row.pc&&v.applied)errors.push('desktop-change');
  if(v.clip&&row.flags.includes('clipping'))errors.push('clipping');
- return {pass:!errors.length,status:v.status,at:v.at,errors,guard:!!v.guard,imageRestored:v.imageRestored||0,translationRestored:v.translationRestored||0,reflow:v.reflow||0};
+ return {pass:!errors.length,traffic:v.traffic,document:v.document,status:v.status,at:v.at,errors,guard:!!v.guard,imageRestored:v.imageRestored||0,translationRestored:v.translationRestored||0,reflow:v.reflow||0};
 }
 export async function close(){await browser?.close()}

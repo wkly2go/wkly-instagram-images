@@ -1,60 +1,44 @@
 name: WKLY mobile check
-run-name: WKLY recovery verification for scan 52099048809
+run-name: WKLY inquiry response diagnostics
 on:
   workflow_dispatch:
-    inputs:
-      full:
-        description: 'Follow all 24 batches of scan 52099048809 after smoke checks'
-        type: boolean
-        default: true
 permissions:
-  actions: read
   contents: read
 concurrency:
-  group: wkly-recheck-52099048809
+  group: wkly-inquiry-telemetry
   cancel-in-progress: false
 jobs:
   confirm:
-    if: github.ref == 'refs/heads/codex/wkly-mobile-recovery-1227'
+    if: github.ref == 'refs/heads/codex/wkly-inquiry-status-1227'
     runs-on: ubuntu-latest
-    timeout-minutes: 345
+    timeout-minutes: 12
     strategy:
       max-parallel: 1
       fail-fast: false
       matrix:
-        part: [smoke, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]
+        part: [smoke]
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
           sparse-checkout: site-check
-      - name: Await this batch from the existing scan
-        if: matrix.part != 'smoke' && inputs.full
-        working-directory: site-check
-        timeout-minutes: 280
-        env:
-          PART: ${{ matrix.part }}
-          GH_TOKEN: ${{ github.token }}
-        run: python3 wait-for-batch.py
       - uses: actions/setup-node@v4
-        if: matrix.part == 'smoke' || inputs.full
         with:
           node-version: '22'
-      - name: Verify the published recovery in two independent Chrome sessions
+      - name: Check first document and request counts with Google Chrome
         id: verify
-        if: matrix.part == 'smoke' || inputs.full
         working-directory: site-check
-        timeout-minutes: 61
+        timeout-minutes: 9
         env:
           PART: ${{ matrix.part }}
         run: |
           npm ci --ignore-scripts --no-fund --no-audit
           node --test test.mjs recovery.test.mjs
-          node recheck.mjs
+          node observe.mjs
       - uses: actions/upload-artifact@v4
-        if: always() && steps.verify.outputs.label != ''
+        if: always()
         with:
-          name: wkly-${{ steps.verify.outputs.label }}-try${{ github.run_attempt }}
+          name: inquiry-check-${{ github.run_attempt }}
           path: site-check/result/
           if-no-files-found: error
           retention-days: 14
