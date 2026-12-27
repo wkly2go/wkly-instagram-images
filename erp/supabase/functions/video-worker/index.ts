@@ -11,7 +11,7 @@
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4'
 import { checkClips, checkSnaps, clipLine, creditOpen, DAILY_PLAN_LIMIT, ITEM_MAX_TOKENS, parsePlan, parsePoints, PLAN_MAX_TOKENS, PLAN_MODEL, planRequest, POINT_MAX_TOKENS, POINT_SYSTEM, snapLine } from './plan.ts'
-import { checkResearch, dated, fillPlan, ITEM_SYSTEM, learnedText, misshapen, parseRings, parseSpans, readSpaces, reelSystem, seriesOf, seriesText, RESEARCH_MAX_TOKENS, RESEARCH_SEARCHES, RESEARCH_SYSTEM, researchRequest, researchText, RING_SYSTEM, SPACES_URL, stepless, syllableBudget, weakOpen, type Found, type Research, type Space } from './reel.ts'
+import { checkResearch, dated, fillPlan, ITEM_SYSTEM, learnedText, misshapen, parseRings, parseSpans, readSpaces, reelSystem, seriesOf, seriesText, RESEARCH_MAX_TOKENS, RESEARCH_SEARCHES, RESEARCH_SYSTEM, RESEARCH_KEEP_DAYS, researchKey, researchRequest, researchText, RING_SYSTEM, SPACES_URL, stepless, syllableBudget, weakOpen, type Found, type Research, type Space } from './reel.ts'
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
@@ -24,14 +24,16 @@ async function closed(admin: SupabaseClient, source: string, what: string): Prom
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return 'AI 열쇠가 서버에 없습니다.'
   const [credit, month, today] = await Promise.all([
     admin.from('app_settings').select('value').eq('key', 'anthropic_free_credit').maybeSingle(),
-    admin.rpc('ai_month_state'),
+    admin.rpc('ai_budget_state', { p_source: source }),
     admin.from('ai_usage_log').select('id', { count: 'exact', head: true }).eq('source', source).gte('created_at', new Date(Date.now() - 86_400_000).toISOString()),
   ])
   if (!creditOpen(credit.data?.value as never, Date.now())) return `남은 AI 크레딧이 없어 ${what}`
-  if (month.data && (month.data as { ok?: boolean }).ok === false) return `이번 달 AI 한도에 닿아 ${what}`
+  const m = month.data as { ok?: boolean; say?: string } | null
+  if (m?.ok === false) return `${m.say || '이번 달 AI 한도에 닿았습니다.'} ${what}`
   return (today.count ?? 0) >= DAILY_PLAN_LIMIT ? `오늘 AI 횟수를 다 써 ${what}` : ''
 }
 
+// 웹 검색을 쓰는 호출: 표시 하나를 달면 검색을 되풀이할 때 앞서 읽은 결과를 싸게 다시 읽는다 (답은 그대로)
 /** Claude Console 에 묻고 사용량을 적는다. 답이 중간에 끊겼으면 text 가 빈 글. searches 가 있으면 웹에서 찾게 하고 찾은 주소를 돌려준다 */
 async function ask(admin: SupabaseClient, source: string, system: string, max_tokens: number, content: Content, searches = 0): Promise<{ text: string; end: string; found: Found[] }> {
   const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') })
@@ -39,7 +41,7 @@ async function ask(admin: SupabaseClient, source: string, system: string, max_to
   const messages: Anthropic.Messages.MessageParam[] = [{ role: 'user', content }], found: Found[] = []
   let text = '', end = ''
   for (let turn = 0; turn < 4; turn++) {
-    const res = await client.messages.create({ model: PLAN_MODEL, max_tokens, system, messages, ...(tools ? { tools } : {}) } as never) as Anthropic.Messages.Message
+    const res = await client.messages.create({ model: PLAN_MODEL, max_tokens, system: tools ? [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }] : system, messages, ...(tools ? { tools } : {}) } as never) as Anthropic.Messages.Message
     const u = res.usage as { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null; server_tool_use?: { web_search_requests?: number } | null }
     await admin.rpc('ai_usage_record', {
       p_source: source, p_agent: null, p_model: PLAN_MODEL, p_input: u.input_tokens ?? 0, p_output: u.output_tokens ?? 0,
@@ -80,16 +82,24 @@ const seoulDay = () => new Date(Date.now() + 9 * 3_600_000).toISOString().slice(
 
 /** 그 팝업의 기사 · 기간 · 장소. 못 찾아도 영상은 만든다(보이는 것만으로) — research null + 이유 */
 async function makeResearch(admin: SupabaseClient, jobId: string): Promise<Response> {
-  const stop = await closed(admin, 'video-research', '기사를 찾지 못했습니다.')
-  if (stop) return json({ research: null, reason: stop })
   const { data: job, error } = await admin.from('video_edit_jobs').select('title,template,instructions,target_seconds,source_folder').eq('id', jobId).is('removed_at', null).single()
   if (error || !job) return json({ error: '요청을 찾지 못했습니다.' }, 404)
+  // 같은 팝업을 일주일 안에 다시 만들면 앞서 찾은 기사를 그대로 쓴다 (2026-12-27 — 한 팝업을 아홉 번 넘게 다시 만들며 매번 새로 찾던 것)
+  const key = await researchKey(job, job.source_folder)
+  if (key) {
+    const { data: kept } = await admin.from('reel_research').select('research').eq('key', key).gte('made_at', new Date(Date.now() - RESEARCH_KEEP_DAYS * 86_400_000).toISOString()).maybeSingle()
+    if (kept) return json({ research: kept.research, kept: true })
+  }
+  const stop = await closed(admin, 'video-research', '기사를 찾지 못했습니다.')
+  if (stop) return json({ research: null, reason: stop })
   // 목록을 못 읽으면 협업 공간이 아닌 것으로 본다(소개를 넣지 않음)
   const spaces: Space[] = await fetch(SPACES_URL, { signal: AbortSignal.timeout(15_000) }).then(r => (r.ok ? r.text() : '')).then(readSpaces).catch(() => [])
   const today = seoulDay()
   try {
     const { text, end, found } = await ask(admin, 'video-research', RESEARCH_SYSTEM, RESEARCH_MAX_TOKENS, [{ type: 'text', text: researchRequest(job, job.source_folder, spaces, today) }], RESEARCH_SEARCHES)
     const research = checkResearch(text, found, spaces, `${job.title} ${job.instructions ?? ''}`)
+    // 기사를 하나도 못 찾은 답은 두지 않는다 — 다음에 다시 찾는다
+    if (research?.articles.length && key) await admin.from('reel_research').upsert({ key, research, made_at: new Date().toISOString() })
     if (research) return json({ research, spaces: spaces.length })
     console.error('자료를 읽지 못함', jobId, end)
     return json({ research: null, again: true, reason: `기사 정리를 읽지 못했습니다 (${end}).` })

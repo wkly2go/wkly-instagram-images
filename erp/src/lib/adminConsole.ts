@@ -1,5 +1,6 @@
 // 관리 › 작은 대시보드 · Claude Console · 사용 중인 API (2026-11-29 대표 지시)
 // 순수 규칙: 서버가 준 금고 '이름' 목록과 아래 표를 맞춰 연결 상태를 정함. 열쇠 값은 어디에도 없음.
+import type { AiBudgetApi } from './aiBudget'
 interface ConsoleAgent {
   code: string; name: string; group: string | null; menu: string | null; model: string; enabled: boolean
   times: string[] | null; weekdays: number[] | null; web_max: number | null; skills: number
@@ -35,7 +36,7 @@ export interface ConsoleOverview {
 /** Claude Console 이 알려 준 실제 비용 (관리자용 열쇠로 하루 네 번 받음) */
 export interface ConsoleCost { ok?: boolean; error?: string; tried_at?: string; synced_at?: string; month?: string; month_usd?: number; prev_month_usd?: number; days?: { day: string; usd: number }[] }
 export interface ConsoleCostState { has_key: boolean; key_set_at: string | null; cost: ConsoleCost | null }
-export interface AdminConsoleApi {
+export interface AdminConsoleApi extends AiBudgetApi {
   adminConsoleOverview(): Promise<ConsoleOverview | null>
   anthropicConsoleCost(): Promise<ConsoleCostState | null>
   /** 관리자용 열쇠를 금고에 넣고 바로 한 번 받아 봄 (열쇠는 다시 보여 주지 않음) */

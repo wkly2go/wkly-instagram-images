@@ -40,19 +40,21 @@ async function rows(q: ReturnType<typeof open>): Promise<Row[]> {
 // ── AI
 async function closed(): Promise<string> {
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return 'AI 열쇠가 서버에 없습니다.'
-  const [credit, month] = await Promise.all([sb.from('app_settings').select('value').eq('key', 'anthropic_free_credit').maybeSingle(), sb.rpc('ai_month_state')])
+  const [credit, month] = await Promise.all([sb.from('app_settings').select('value').eq('key', 'anthropic_free_credit').maybeSingle(), sb.rpc('ai_budget_state', { p_source: 'outreach' })])
   const c = credit.data?.value as { paid_allowed?: boolean; grants?: { left_usd?: number; expires_at?: string }[] } | null
   if (c && !c.paid_allowed && !(c.grants ?? []).some(g => Number(g.left_usd ?? 0) > 0 && Date.parse(g.expires_at ?? '') > Date.now())) return '남은 AI 크레딧이 없습니다.'
-  return (month.data as { ok?: boolean } | null)?.ok === false ? '이번 달 AI 한도에 닿았습니다.' : ''
+  const m = month.data as { ok?: boolean; say?: string } | null
+  return m?.ok === false ? m.say || '이번 달 AI 한도에 닿았습니다.' : ''
 }
 const record = (u: Anthropic.Usage) => sb.rpc('ai_usage_record', { p_source: 'outreach', p_agent: null, p_model: MODEL, p_input: u.input_tokens, p_output: u.output_tokens, p_cache_read: u.cache_read_input_tokens ?? 0, p_cache_write: u.cache_creation_input_tokens ?? 0, p_web: u.server_tool_use?.web_search_requests ?? 0 })
+// 웹 검색을 쓰는 호출: 표시 하나를 달면 검색을 되풀이할 때 앞서 읽은 결과를 싸게 다시 읽는다 (답은 그대로)
 async function ask(system: string, tool: { name: string }, text: string, web = 0): Promise<unknown> {
   const stop = await closed()
   if (stop) throw new Told(stop)
   const messages: Anthropic.MessageParam[] = [{ role: 'user', content: text }], client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY'), maxRetries: 1 })
   for (let i = 0; i < 4; i++) {
     const res = await client.messages.stream({
-      model: MODEL, max_tokens: 12_000, system, messages, output_config: { effort: web ? 'medium' : 'low' }, tool_choice: { type: 'auto' },
+      model: MODEL, max_tokens: 12_000, system: web ? [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }] : system, messages, output_config: { effort: web ? 'medium' : 'low' }, tool_choice: { type: 'auto' },
       tools: [...(web ? [{ type: 'web_search_20260209', name: 'web_search', max_uses: web, user_location: { type: 'approximate', country: 'KR', timezone: 'Asia/Seoul' } }] : []), tool] as never,
     }).finalMessage()
     await record(res.usage)

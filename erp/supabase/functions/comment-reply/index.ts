@@ -112,10 +112,11 @@ async function collect() {
 interface Row { id: string; platform: Platform; thread_id: string; post_url: string; post_text: string; facts?: string; body: string; reply: string; followup: boolean; talk: string; fix?: string; commented_at: string }
 async function closed(): Promise<string> {
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return 'AI 열쇠가 서버에 없습니다.'
-  const [credit, month] = await Promise.all([sb.from('app_settings').select('value').eq('key', 'anthropic_free_credit').maybeSingle(), sb.rpc('ai_month_state')])
+  const [credit, month] = await Promise.all([sb.from('app_settings').select('value').eq('key', 'anthropic_free_credit').maybeSingle(), sb.rpc('ai_budget_state', { p_source: 'comment-reply' })])
   const c = credit.data?.value as { paid_allowed?: boolean; grants?: { left_usd?: number; expires_at?: string }[] } | null
   if (c && !c.paid_allowed && !(c.grants ?? []).some(g => Number(g.left_usd ?? 0) > 0 && Date.parse(g.expires_at ?? '') > Date.now())) return '남은 AI 크레딧이 없습니다.'
-  return (month.data as { ok?: boolean } | null)?.ok === false ? '이번 달 AI 한도에 닿았습니다.' : ''
+  const m = month.data as { ok?: boolean; say?: string } | null
+  return m?.ok === false ? m.say || '이번 달 AI 한도에 닿았습니다.' : ''
 }
 /** 그 게시물에 대해 우리가 이미 가진 사실. 못 읽으면 빈 글(그때는 게시물 글만 보고 정한다) */
 async function material(post: Pick<Row, 'post_url' | 'post_text'>): Promise<string> {
@@ -143,6 +144,7 @@ async function material(post: Pick<Row, 'post_url' | 'post_text'>): Promise<stri
 const today = () => new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10)
 const client = () => new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY'), maxRetries: 1 })
 const record = (u: Anthropic.Usage) => sb.rpc('ai_usage_record', { p_source: 'comment-reply', p_agent: null, p_model: MODEL, p_input: u.input_tokens, p_output: u.output_tokens, p_cache_read: u.cache_read_input_tokens ?? 0, p_cache_write: u.cache_creation_input_tokens ?? 0, p_web: u.server_tool_use?.web_search_requests ?? 0 })
+// 웹 검색을 쓰는 호출: 표시 하나를 달면 검색을 되풀이할 때 앞서 읽은 결과를 싸게 다시 읽는다 (답은 그대로)
 /** 한 게시물의 물음들을 공개된 기사에서 찾고, 근거로 든 쪽을 직접 열어 확인한다 */
 async function look(asks: Pick<Row, 'post_text' | 'facts' | 'body'>[]): Promise<Verdict[]> {
   const messages: Anthropic.MessageParam[] = [{ role: 'user', content: lookRequest(asks[0], asks.map(r => r.body), today()) }]
@@ -150,7 +152,7 @@ async function look(asks: Pick<Row, 'post_text' | 'facts' | 'body'>[]): Promise<
   let list = found(null, asks.length), again = false
   for (let i = 0; i < 4; i++) {
     const res = await client().messages.stream({
-      model: MODEL, max_tokens: 8000, system: LOOK, messages, tool_choice: { type: 'auto' },
+      model: MODEL, max_tokens: 8000, system: [{ type: 'text', text: LOOK, cache_control: { type: 'ephemeral' } }], messages, tool_choice: { type: 'auto' },
       tools: [{ type: 'web_search_20260209', name: 'web_search', max_uses: LOOK_WEB, user_location: { type: 'approximate', country: 'KR', timezone: 'Asia/Seoul' } }, LOOK_TOOL] as never,
     }).finalMessage()
     await record(res.usage)
