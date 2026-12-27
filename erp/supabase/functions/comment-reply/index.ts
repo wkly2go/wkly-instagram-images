@@ -144,7 +144,7 @@ const today = () => new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 
 const client = () => new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY'), maxRetries: 1 })
 const record = (u: Anthropic.Usage) => sb.rpc('ai_usage_record', { p_source: 'comment-reply', p_agent: null, p_model: MODEL, p_input: u.input_tokens, p_output: u.output_tokens, p_cache_read: u.cache_read_input_tokens ?? 0, p_cache_write: u.cache_creation_input_tokens ?? 0, p_web: u.server_tool_use?.web_search_requests ?? 0 })
 /** 한 게시물의 물음들을 공개된 기사에서 찾고, 근거로 든 쪽을 직접 열어 확인한다 */
-async function look(asks: Row[]): Promise<Verdict[]> {
+async function look(asks: Pick<Row, 'post_text' | 'facts' | 'body'>[]): Promise<Verdict[]> {
   const messages: Anthropic.MessageParam[] = [{ role: 'user', content: lookRequest(asks[0], asks.map(r => r.body), today()) }]
   const pages: Record<string, string> = {}
   let list = found(null, asks.length), again = false
@@ -306,7 +306,10 @@ Deno.serve(async req => {
     if (b.action === 'rehearse') {
       const want = await secret('GDRIVE_SYNC_KEY')
       if (!want || req.headers.get('x-sync-key') !== want) return json({ error: '열쇠가 맞지 않습니다.' }, 403)
-      return json({ list: await decide((b.list ?? []).slice(0, 20), []) })
+      const list = (b.list ?? []).slice(0, 20), first = await decide(list, []), far = first.flatMap((v, i) => (v.look ? [i] : []))
+      // 같은 게시물의 물음만 넣었을 때 기사까지 찾아본다
+      const got = far.length && new Set(list.map(x => x.post_text)).size === 1 ? await look(far.map(i => list[i])) : []
+      return json({ list: first.map((v, i) => (v.look ? settle(v, got[far.indexOf(i)] ?? null) : v)) })
     }
     const authorization = req.headers.get('Authorization') ?? ''
     const caller = createClient(URL_, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: authorization } }, auth: { persistSession: false, autoRefreshToken: false } })
