@@ -344,6 +344,8 @@ export function faceShots(plan, clips) {
 /** 물건이 보이는 때, 방문객 얼굴이 없는 때로 컷을 옮긴다. 얼굴을 피할 수 없으면 people 을 켜서 가린다.
     어느 장면에도 안 보이는 아이템은 뺀다(하나는 남긴다). 뺀 이름을 돌려준다 */
 export function setSpans(plan, views, spans, clips) {
+  // 장면 수가 정해진 시리즈는 빼지 않고 처음 고른 컷으로 두고, 이름만 돌려준다 (사람이 완성본에서 봄)
+  const fixed = !!SPACES[plan.series], dim = new Set()
   // 처음에 '방문객이 보인다'고 한 컷은 다른 때로 옮겼을 때만 가림을 끈다
   const found = i => spans.find(s => s.view === i), hide = (s, old, start) => s.people === true || (old.people && Math.abs(start - old.start) < 1)
   views.forEach((v, i) => {
@@ -363,14 +365,14 @@ export function setSpans(plan, views, spans, clips) {
         const few = s && s.to - s.from < 3 && v.to - v.from - (s.to - s.from) > 1.5
         return [s ? { ...old, start: Number(start.toFixed(2)), people: few || hide(s, old, start) } : old]
       }
-      if (!s) return []
+      if (!s) { if (!fixed) return []; dim.add(b.label); return [old] }
       const start = Math.max(0, Math.min(s.from - 0.1, length - 0.8))
       return [{ ...old, start: Number(start.toFixed(2)), seconds: Number(Math.max(0.8, Math.min(5, s.to + 0.2 - start, length - start)).toFixed(2)), people: hide(s, old, start) }]
     })
     return shots.length ? { ...b, shots } : null
   })
   // 스치듯(1.2초 미만) 보이는 아이템은 다른 아이템이 둘 넘게 남으면 뺀다. 요청한 사람이 꼽은 것은 둔다
-  const brief = b => !b.asked && views.some(v => plan.blocks[v.block] === b && v.item) && views.every((v, i) => plan.blocks[v.block] !== b || !found(i) || found(i).to - found(i).from < 1.2)
+  const brief = b => !fixed && !b.asked && views.some(v => plan.blocks[v.block] === b && v.item) && views.every((v, i) => plan.blocks[v.block] !== b || !found(i) || found(i).to - found(i).from < 1.2)
   for (const [i, b] of plan.blocks.entries()) if (blocks[i] && brief(b) && blocks.filter((k, n) => k && views.some(v => v.block === n && v.item)).length > 2) blocks[i] = null
   // 짧게만 보이는 아이템은 2.4초로 넓힌다(0.6배로 늦춰 4초). 같은 파일의 이웃 아이템과는 0.4초를 띄운다
   const items = blocks.flatMap((b, i) => (b && views.some(v => v.block === i && v.item) ? b.shots : [])), seen = new Map(items.map(s => [s, s.seconds]))
@@ -388,7 +390,7 @@ export function setSpans(plan, views, spans, clips) {
   if (out.length) plan.covers = plan.covers.filter((c, i) => !i || c.style === 'grid' || !lost.has(c.photo.clip) || stay.has(c.photo.clip))
   plan.blocks = left
   fillShort(plan, clips, seen)
-  return out.map(b => b.label)
+  return fixed ? [...dim] : out.map(b => b.label)
 }
 
 /** 촬영본이 멘트보다 짧아 심하게 느려지거나 멈출 장면에, 이미 확인한 배경 컷을 이어 붙인다 (2026-12-24 시험 편: 2.2초 파일로 6초를 채움).
