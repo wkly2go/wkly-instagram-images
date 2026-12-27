@@ -23,7 +23,24 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: site-check
+      - run: python3 plan.py
+        working-directory: site-check
+      - uses: actions/upload-artifact@v4
+        with:
+          name: public-plan
+          path: site-check/plan.json
+          retention-days: 14
+          overwrite: true
   inspect:
+    needs: inventory
     runs-on: ubuntu-latest
     timeout-minutes: 285
     strategy:
@@ -39,6 +56,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: public-plan
+          path: site-check
       - name: Restore last successful checks
         if: github.event_name != 'pull_request'
         uses: actions/cache/restore@v4
@@ -71,3 +92,42 @@ jobs:
           path: site-check/result/
           if-no-files-found: warn
           retention-days: 14
+
+  totals:
+    needs: [inventory, inspect]
+    if: always() && needs.inventory.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    outputs:
+      label: ${{ steps.count.outputs.label }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: site-check
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: wkly-mobile-*
+          path: reports
+      - name: Count unique tested pages
+        id: count
+        env:
+          EXPECTED: ${{ github.event_name == 'pull_request' && '1' || '6' }}
+        run: python3 site-check/summary.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wkly-report-${{ github.run_attempt }}
+          path: final/
+          retention-days: 14
+  report:
+    needs: totals
+    if: always() && needs.totals.outputs.label != ''
+    name: ${{ needs.totals.outputs.label }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Show verified counts
+        env:
+          LABEL: ${{ needs.totals.outputs.label }}
+        run: echo "$LABEL" >> "$GITHUB_STEP_SUMMARY"
