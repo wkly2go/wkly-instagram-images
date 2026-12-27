@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { found, judgeRequest, lookVerdict, needsPerson, openHour, planFacts, popupFacts, postKey, readInstagram, readYoutube, replyProblem, skipReason, verdicts } from '../supabase/functions/comment-reply/rules.ts'
+import { found, judgeRequest, lookAgain, lookVerdict, needsPerson, openHour, planFacts, popupFacts, postKey, readInstagram, readYoutube, replyProblem, skipReason, verdicts } from '../supabase/functions/comment-reply/rules.ts'
 
 const NOW = Date.parse('2026-12-25T05:00:00Z'), at = (h: number) => new Date(NOW - h * 3600_000).toISOString()
 
@@ -98,6 +98,11 @@ test('기사에서 찾은 답은 서로 다른 두 곳에서 근거 문장을 �
   assert.equal(go('한강대로 42예요.', [a, b]).status, '사람 확인'); assert.equal(go('14개 팀이 있어요.', [a, b]).status, '답글 준비')
   assert.equal(go('', []).status, '사람 확인'); assert.equal(lookVerdict(null, {}, '').status, '사람 확인')
   assert.deepEqual(found('x', 2), [null, null])
+  // 확인 못 한 근거는 까닭을 적어 한 번 더 찾게 한다
+  const list = (proofs: typeof a[]) => found({ answers: [{ n: 1, reply: '있어요.', reason: '', proofs }] }, 1)
+  assert.equal(lookAgain(list([a, b]), pages), '')
+  assert.equal(lookAgain(list([a, b]), { [a.url]: pages[a.url] }), '1번: https://www.b.com/2 열리지 않음')
+  assert.equal(lookAgain(list([a, b]), { ...pages, [b.url]: '다른 글' }), '1번: https://www.b.com/2 그 문장이 본문에 없음'); assert.equal(lookAgain(list([a]), pages), '1번: 한 곳뿐임')
 })
 test('찾아볼 물음은 표시만 하고, 찾기 전에는 답글을 달지 않음', () => {
   const [v] = verdicts('{"answers":[{"n":1,"act":"look","reply":"아마 있어요","reason":"참여 팀"}]}', [{ post_text: '' }])

@@ -8,7 +8,7 @@
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
 import { page } from '../auto-writer/page.ts'
-import { DAY_MAX, found, FRESH_MS, JUDGE_MAX, judgeRequest, LOOK, LOOK_DAY, LOOK_MAX, LOOK_TOOL, LOOK_WEB, lookRequest, lookVerdict, MAX_TOKENS, MODEL, needsPerson, openHour, planFacts, popupFacts, postKey, readInstagram, readYoutube, SEND_MAX, skipReason, SYSTEM, verdicts, type Platform, type PopupRow, type Read, type Verdict, type YtThread } from './rules.ts'
+import { DAY_MAX, found, FRESH_MS, JUDGE_MAX, judgeRequest, LOOK, lookAgain, LOOK_DAY, LOOK_MAX, LOOK_TOOL, LOOK_WEB, lookRequest, lookVerdict, MAX_TOKENS, MODEL, needsPerson, openHour, planFacts, popupFacts, postKey, readInstagram, readYoutube, SEND_MAX, skipReason, SYSTEM, verdicts, type Platform, type PopupRow, type Read, type Verdict, type YtThread } from './rules.ts'
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
@@ -122,8 +122,8 @@ async function material(post: Pick<Row, 'post_url' | 'post_text'>): Promise<stri
     const like = `%${key.replace(/_/g, '\\_')}%`
     const [reels, posts, past] = await Promise.all([
       sb.from('reel_posts').select('review_id').like('url', like).limit(3), sb.from('content_posts').select('review_id').like('url', like).limit(3),
-      // 사람이 단 답글만. 자동 답글을 근거로 다시 쓰면 틀린 것이 굳는다
-      sb.from('comment_replies').select('body,reply').eq('post_url', post.post_url).eq('status', '답함').not('sent_by', 'is', null).neq('reply', '').order('sent_at', { ascending: false }).limit(8)])
+      // 사람이 단 답글과 두 곳에서 확인한 답글만. 나머지 자동 답글을 근거로 다시 쓰면 틀린 것이 굳는다
+      sb.from('comment_replies').select('body,reply').eq('post_url', post.post_url).eq('status', '답함').or('sent_by.not.is.null,reason.like."확인한 곳%"').neq('reply', '').order('sent_at', { ascending: false }).limit(8)])
     const ids = [...new Set([...(reels.data ?? []), ...(posts.data ?? [])].map(x => x.review_id).filter(Boolean))] as string[]
     if (ids.length) {
       const [reviews, same] = await Promise.all([sb.from('content_reviews').select('caption,reel_job_id').in('id', ids).is('removed_at', null), sb.from('reel_posts').select('body').in('review_id', ids).neq('body', '').limit(6)])
@@ -131,7 +131,7 @@ async function material(post: Pick<Row, 'post_url' | 'post_text'>): Promise<stri
       const plans = jobs.length ? (await sb.from('video_edit_jobs').select('plan').in('id', jobs).is('removed_at', null)).data ?? [] : []
       out.push(...plans.map(x => planFacts(x.plan)), ...(reviews.data ?? []).map(x => x.caption ?? ''), ...(same.data ?? []).map(x => x.body))
     }
-    if (past.data?.length) out.push(`앞서 담당자가 단 답글:\n${past.data.map(x => `${x.body.replace(/\s+/g, ' ').slice(0, 100)} → ${x.reply}`).join('\n')}`)
+    if (past.data?.length) out.push(`앞서 확인하고 단 답글:\n${past.data.map(x => `${x.body.replace(/\s+/g, ' ').slice(0, 100)} → ${x.reply}`).join('\n')}`)
   }
   const { data } = await sb.from('popups').select('starts,ends,doc').is('removed_at', null).order('created_at', { ascending: false }).limit(200)
   out.push(popupFacts((data ?? []) as PopupRow[], post.post_text))
@@ -144,21 +144,26 @@ const record = (u: Anthropic.Usage) => sb.rpc('ai_usage_record', { p_source: 'co
 /** 한 게시물의 물음들을 공개된 기사에서 찾고, 근거로 든 쪽을 직접 열어 확인한다 */
 async function look(asks: Row[]): Promise<Verdict[]> {
   const messages: Anthropic.MessageParam[] = [{ role: 'user', content: lookRequest(asks[0], asks.map(r => r.body), today()) }]
-  let got: unknown = null
-  for (let i = 0; i < 3 && !got; i++) {
+  const pages: Record<string, string> = {}
+  let list = found(null, asks.length), again = false
+  for (let i = 0; i < 4; i++) {
     const res = await client().messages.stream({
       model: MODEL, max_tokens: 8000, system: LOOK, messages, tool_choice: { type: 'auto' },
       tools: [{ type: 'web_search_20260209', name: 'web_search', max_uses: LOOK_WEB, user_location: { type: 'approximate', country: 'KR', timezone: 'Asia/Seoul' } }, LOOK_TOOL] as never,
     }).finalMessage()
     await record(res.usage)
-    const out = res.content.find(b => b.type === 'tool_use' && b.name === LOOK_TOOL.name)
-    if (out?.type === 'tool_use') { got = out.input; break }
-    if (res.stop_reason !== 'pause_turn' && res.stop_reason !== 'end_turn') break
     messages.push({ role: 'assistant', content: res.content })
-    if (res.stop_reason === 'end_turn') messages.push({ role: 'user', content: `${LOOK_TOOL.name} 도구로 낸다.` })
+    const out = res.content.find(b => b.type === 'tool_use' && b.name === LOOK_TOOL.name)
+    if (out?.type === 'tool_use') {
+      list = found(out.input, asks.length)
+      await Promise.all([...new Set(list.flatMap(f => f?.proofs.map(p => p.url) ?? []))].filter(u => !(u in pages)).slice(0, 12).map(async u => { pages[u] = await page(u).catch(() => '') }))
+      const miss = lookAgain(list, pages)
+      if (!miss || again) break
+      again = true
+      messages.push({ role: 'user', content: [{ type: 'tool_result', tool_use_id: out.id, content: `근거를 확인하지 못했다.\n${miss}\n다른 사이트에서 찾거나 본문에 이어서 적힌 부분을 그대로 옮겨, 모든 물음의 답을 ${LOOK_TOOL.name} 도구로 다시 낸다.` }] })
+    } else if (res.stop_reason === 'end_turn') messages.push({ role: 'user', content: `${LOOK_TOOL.name} 도구로 낸다.` })
+    else if (res.stop_reason !== 'pause_turn') break
   }
-  const list = found(got, asks.length), pages: Record<string, string> = {}
-  await Promise.all([...new Set(list.flatMap(f => f?.proofs.map(p => p.url) ?? []))].slice(0, 12).map(async u => { pages[u] = await page(u).catch(() => '') }))
   return list.map((f, i) => lookVerdict(f, pages, `${asks[i].post_text}\n${asks[i].facts ?? ''}`))
 }
 /** 오늘 기사를 찾은 횟수. 도는 상태(comment_reply_info)에 함께 적는다 */
