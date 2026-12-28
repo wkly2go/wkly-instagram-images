@@ -136,7 +136,7 @@ function Editor({ row, reviews, onReload }: { row: StoryRow; reviews: Review[]; 
           </section>
           {!locked && <section>
             <h3>보내기 전 확인</h3>
-            <p className="stry-len"><b>본문 {long.toLocaleString()}자</b><span>신문 기사 분량 {LEAST.toLocaleString()} ~ {MOST.toLocaleString()}자</span></p>
+            <p className="stry-len"><b>본문 {long.toLocaleString()}자</b><span>알맞은 분량 {LEAST.toLocaleString()} ~ {MOST.toLocaleString()}자</span></p>
             {issues.length ? <ul className="iva-issues">{issues.map(x => <li key={x.text} className={x.block ? 'block' : undefined}><TriangleAlert size={14} aria-hidden /> {x.text}</li>)}</ul> : <p className="rv-sub">빠진 것이 없습니다.</p>}
           </section>}
           <section>

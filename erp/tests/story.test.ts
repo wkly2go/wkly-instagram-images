@@ -50,7 +50,7 @@ test('사진만 넣은 단락은 본문에 빈 자리를 만들지 않는다', (
   assert.doesNotMatch(h, /<div class="wka-p"><\/div>/); assert.match(h, /\[\[사진 3\]\]/)
 })
 test('신문 기사 분량보다 짧거나 길면 알리고, 막지는 않는다', () => {
-  const size = (d: StoryDoc) => storyIssues(d).filter(x => /신문 기사보다/.test(x.text)), d = full()
+  const size = (d: StoryDoc) => storyIssues(d).filter(x => /자로 (짧|깁)/.test(x.text)), d = full()
   assert.match(size(d)[0].text, /짧습니다/); assert.equal(size(d)[0].block, false)
   d.parts[0].body = '가 '.repeat(LEAST); assert.ok(storyLength(d) >= LEAST); assert.equal(size(d).length, 0)
   d.parts[0].body = '가 '.repeat(MOST); assert.match(size(d)[0].text, /깁니다/)

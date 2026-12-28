@@ -40,9 +40,8 @@ export function wideCrop(w: number, h: number, at = 50): { x: number; y: number;
   return { x: Math.round((w - cw) / 2), y: Math.round((h - ch) * at / 100), w: cw, h: ch, W, H: Math.round(W * 9 / 16) }
 }
 export const PARTS = 14, MORE = 6, KEYS = 6
-/** 신문에 실리는 보도자료 기사 분량 (2026-12-28 대표 '글이 너무 많아' · '일반 신문기사의 보도자료와 같은글 수준과 양으로 작성해').
- *  그날 잰 팝업 기사 세 편이 빈칸 빼고 538 ~ 692자. 공간 설명이 한 단락 더 들어가는 만큼 위를 조금 열어 둠 */
-export const LEAST = 600, MOST = 1000
+/** 글 분량(빈칸 빼고). 앞서 신문 보도자료에 맞춰 600 ~ 1,000자로 했다가, 올라간 기사를 본 대표가 '기사 내용을 더 늘려' (2026-12-28 22:37). 문체는 그대로 보도자료 기사 */
+export const LEAST = 900, MOST = 1500
 const part = (): StoryPart => ({ h: '', body: '', steps: '', table: '', photo: null })
 export const emptyStory = (): StoryDoc => ({ series: 'WHAT’S CURATION', region: '', title: '', lead: '', cover: null, key: [], facts: '', parts: [part(), part(), part()], more: { h: '', body: '', photos: [] }, see: '', writer: '더위클리 편집부', photoBy: '더위클리', sources: '', act: { label: '', url: '' }, reels: [] })
 export const newPart = part
@@ -109,8 +108,8 @@ export function storyIssues(d: StoryDoc): Issue[] {
     })
   }
   const long = storyLength(d)
-  if (long < LEAST) warn(`본문이 ${long.toLocaleString()}자로 신문 기사보다 짧습니다. ${LEAST.toLocaleString()}자에서 ${MOST.toLocaleString()}자가 되게 주제를 더 자세히 적어 주세요.`)
-  if (long > MOST) warn(`본문이 ${long.toLocaleString()}자로 신문 기사보다 깁니다. ${MOST.toLocaleString()}자 안으로 주제에서 벗어난 내용을 빼 주세요.`)
+  if (long < LEAST) warn(`본문이 ${long.toLocaleString()}자로 짧습니다. ${LEAST.toLocaleString()}자에서 ${MOST.toLocaleString()}자가 되게 주제를 더 자세히 적어 주세요.`)
+  if (long > MOST) warn(`본문이 ${long.toLocaleString()}자로 깁니다. ${MOST.toLocaleString()}자 안으로 주제에서 벗어난 내용을 빼 주세요.`)
   if (storyPhotos(d).length < 3) warn('사진이 세 장보다 적습니다. 사진은 옆으로 넘겨 보는 칸에 모아 보입니다.')
   for (const p of storyPhotos(d).filter(x => x !== d.cover)) if (!p.cap.trim()) { block('사진 설명이 빈 사진이 있습니다.'); break }
   if (!d.see.trim()) block("'공간에서 볼 점'을 적어 주세요. 더위클리 글은 공간 이야기로 끝납니다.")
@@ -148,8 +147,8 @@ const stop = (p: StoryPart, form: StoryForm, n: number, shot: number) => `<div c
   + (form === 'route' && lines(p.steps).length ? `<p class="wka-go"><b>다음 곳으로</b> ${whole(lines(p.steps).join(' '))}</p>` : '') + '</div>'
 /** 첫 화면 제목: '…' 앞은 큰 줄, 뒤는 작은 줄. 글자는 그대로라 인용 문장 · 검색 제목과 같음 */
 const cover = (t: string) => { const i = t.indexOf('…'); return i > 0 && i < t.length - 1 ? `<span class="wka-t1">${whole(t.slice(0, i + 1))}</span><span class="wka-t2">${whole(t.slice(i + 1).trim())}</span>` : `<span class="wka-t1">${whole(t)}</span>` }
-/** 홈페이지 글. 첫 화면은 대표 사진과 제목만(2026-12-28 대표 '커버를 사진과 타이틀만 보이게 해') → 첫 문단과 방문 정보 → 본문 → 넘겨 보는 사진 → 우리 영상과 공간 이야기 → 확인한 날짜와 출처.
- *  영상은 글에 넣지 않음(iframe 은 DB 가 막음): 이어 둔 유튜브 주소로 wk-story 가 .wka-end 안에 틂
+/** 홈페이지 글. 첫 화면은 대표 사진과 제목만(2026-12-28 대표 '커버를 사진과 타이틀만 보이게 해') → 첫 문단과 방문 정보 → 우리 영상과 나란한 본문 → 넘겨 보는 사진 → 공간 이야기 → 확인한 날짜와 출처.
+ *  영상은 글에 넣지 않음(iframe 은 DB 가 막음): 이어 둔 유튜브 주소로 wk-story 가 본문(.wka-text) 옆에 틂
  *  사진 자리는 [[사진 n]] (homePost.ts 와 같은 규칙). 1 은 가로로 자른 대표 사진(목록 · 검색에도 쓰임), 2 는 원본 대표 사진, 그 뒤는 storyPhotos 순서(storyShots). 넘기는 칸은 대표 사진을 뺀 나머지이고, 글에서 '(사진 3)'은 그 칸의 셋째 장 */
 export function storyHtml(d: StoryDoc): string {
   const first = d.cover ? 2 : 0, rest = storyPhotos(d).slice(d.cover ? 1 : 0), at = COVER_AT.some(x => x[0] === d.coverAt) ? d.coverAt : 50
