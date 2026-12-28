@@ -8,8 +8,9 @@ import type { PopupPart, PopupRow } from './popupApi'
 import { itemJpg, popupBitmap } from './popupPhoto'
 import { widePhoto } from './pictures'
 import type { StudioDoc } from './model'
-import { storyIssues, storyPhotos, storyText } from './story'
-import { storyBlobs, type StoryRow } from './storyApi'
+import { storyIssues, storyText } from './story'
+import type { StoryRow } from './storyApi'
+import { storyFiles } from './storyFiles'
 import { articleText, homeIssues as trendIssues, homePhotoIds } from './trendArticle'
 import type { TrendRow } from './trendApi'
 
@@ -52,7 +53,7 @@ async function packTrend(api: Api, row: TrendRow, studio: StudioDoc | null): Pro
 }
 async function packStory(api: Api, row: StoryRow): Promise<HomePack> {
   const d = row.doc, issues = storyIssues(d), block = issues.filter(x => x.block).map(x => x.text)
-  const files = block.length ? [] : (await storyBlobs(api, storyPhotos(d))).map((b, i) => new File([b], `${String(i + 1).padStart(2, '0')}_${i ? '본문' : '대표'}.jpg`, { type: 'image/jpeg' }))
+  const files = block.length ? [] : await storyFiles(api, d)
   return { title: d.title.trim().slice(0, 80), caption: storyText(d), files, at: publishAt(row.publish_on), review: row.home_review_id, rows: [storyRow(row.id, d, NAMES(files.length))], block, warn: issues.filter(x => !x.block).map(x => x.text), link: rid => api.linkStoryHome(row.id, rid, d) }
 }
 export async function packHome(api: Api, t: HomeTarget, today: string): Promise<HomePack> {
