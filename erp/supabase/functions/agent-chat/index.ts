@@ -53,12 +53,13 @@ async function recordUsage(ctx: { agent?: { id?: string } }, res: Anthropic.Mess
   } catch { /* 기록 실패는 넘어감 */ }
 }
 
-/** 이번 달 한도(app_settings ai_month_cap_usd) 안인지. 확인이 안 되면 막지 않는다. */
-async function budgetOk(): Promise<boolean> {
+/** 이번 달 AI 한도와 비서 채팅의 몫 안인지. 멈춰야 하면 그 이유, 아니면 빈 글. 확인이 안 되면 막지 않는다. */
+async function budgetStop(): Promise<string> {
   try {
-    const { data } = await sb.rpc('ai_month_state')
-    return (data as { ok?: boolean } | null)?.ok !== false
-  } catch { return true }
+    const { data } = await sb.rpc('ai_budget_state', { p_source: 'agent-chat' })
+    const m = data as { ok?: boolean; say?: string } | null
+    return m?.ok === false ? m.say || '이번 달 AI 한도에 닿았습니다.' : ''
+  } catch { return '' }
 }
 const MAX_STEPS = 12
 const MAX_LEADS_PER_MESSAGE = 3
@@ -2510,11 +2511,14 @@ async function ask(ctx: Ctx, where: string, messages: Anthropic.MessageParam[], 
     : [...[...(ctx.lead ? [...TOOLS, ...LEAD_TOOLS] : TOOLS), ...(ctx.custom?.private ? SECRETARY_TOOLS : []), ...SCHEDULE_TOOLS, ...(isCeo(ctx.requester) ? CEO_TOOLS : [])].filter(t => !allow || allow.has(t.name) || isCeo(ctx.requester)), ...(ownSecretary(ctx) ? memberTools().filter(t => !(isCeo(ctx.requester) && t.name === 'save_project')) : [INTRANET_HELP]), ...(govSecretary(ctx) ? [GOV_READ, GOV_ASK, ...POWER_TOOLS] : [])]
   const tools = [WEB_SEARCH, ...own.map((t, i) => (i === own.length - 1 ? { ...t, cache_control: { type: 'ephemeral' as const } } : t))]
   if (ctx.custom?.model === '꼼꼼') model = isGovExpert(ctx) ? MODEL_EXPERT : MODEL_INSTRUCTION
-  if (!(await budgetOk())) return '이번 달 AI 사용 한도에 닿아 답을 만들지 않았습니다. 관리자 › AI 팀·비용에서 한도를 확인해 주세요.'
+  const stop = await budgetStop()
+  if (stop) return `${stop} 급한 일은 담당자에게 직접 말씀해 주세요.`
   let useFallback = true
+  // 도구를 쓰며 여러 번 오갈 때 앞의 대화 · 도구 결과를 싸게 다시 읽음 (서버가 마지막 자리에 캐시 표시 · 답은 그대로)
+  let rolling = true
   for (let step = 0; step < MAX_STEPS; step++) {
     let res: Anthropic.Message
-    const params = { model, max_tokens: 16000, system, tools, messages, output_config: { effort: 'medium' } }
+    const params = { model, max_tokens: 16000, system, tools, messages, output_config: { effort: 'medium' }, ...(rolling ? { cache_control: { type: 'ephemeral' as const } } : {}) }
     try {
       if (onDraft) {
         // 실시간: 쓰는 대로 화면에 보냄
@@ -2545,6 +2549,11 @@ async function ask(ctx: Ctx, where: string, messages: Anthropic.MessageParam[], 
     } catch (e) {
       if (useFallback && e instanceof Anthropic.BadRequestError) {
         useFallback = false
+        step--
+        continue
+      }
+      if (rolling && e instanceof Anthropic.BadRequestError) {
+        rolling = false
         step--
         continue
       }
@@ -2787,7 +2796,7 @@ const NOTE_BAN = /\d{6}-?[1-4]\d{6}|(?:\d[ -]?){13,19}|비밀번호|항상\s*(�
 async function reflect(ctx: Ctx, roomId: string) {
   const owner = ctx.requester
   const apiKey = Deno.env.get('ANTHROPIC_API_KEY')
-  if (!apiKey || !ctx.custom?.private) return
+  if (!apiKey || !ctx.custom?.private || await budgetStop()) return
   const { data: st } = await sb.from('assistant_learning').select('last_message_id, runs, added').eq('owner_id', owner.id).maybeSingle()
   const last = Number(st?.last_message_id ?? 0)
   const { data: rows } = await sb.from('chat_messages').select('id, user_id, content').eq('room_id', roomId).gt('id', last).order('id', { ascending: false }).limit(80)

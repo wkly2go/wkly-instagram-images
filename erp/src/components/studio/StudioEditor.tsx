@@ -10,6 +10,7 @@ import { useRouter } from '../../lib/router'
 import { addPage, fixable, fixKey, templateDoc, unfix, type ClassicKey, classicPreview, copyPage, marksOf, movePageTo, newSlot, removePage, spotsOf } from '../../lib/studio/classicModel'
 import { freeOf, NEW, patch, refit, SIZES, sizeOf, typeInto, withFree, type Layer } from '../../lib/studio/layers'
 import { CARDS, CARRY, allSlots, autoCaption, captionOf, CUTS, fieldsOf, hasLead, isReel, missing, pageCount, pageName, seriesOf, setField, slotName, slotsOf, tourPages, usable, weekOf, type StudioDoc } from '../../lib/studio/model'
+import { filmFile, filmPage } from '../../lib/studio/film'
 import { addPicture, loadPictures, pageFile, PHOTO_ACCEPT, photoProblem, type Pictures } from '../../lib/studio/pictures'
 import type { StudioRow } from '../../lib/studio/studioApi'
 import { ask } from '../Ask'
@@ -181,7 +182,7 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
     if (reel) {
       files.push(film?.of === same ? film.file : await makeFilm())
       files.push(await pageFile(key, d, p, 0, '표지.jpg'))
-    } else for (let n = 0; n < count; n++) { setWork(`그림 만드는 중 ${n + 1} / ${count}`); files.push(await pageFile(key, d, p, n, `${n + 1}.jpg`)) }
+    } else for (let n = 0; n < count; n++) { setWork(`그림 만드는 중 ${n + 1} / ${count}`); files.push(await filmFile(api, d, n) ?? await pageFile(key, d, p, n, `${n + 1}.jpg`)) }
     const rid = review?.id ?? crypto.randomUUID()
     await api.submitReview({ id: rid, version: (review?.version ?? 0) + 1, title: now.current.title.trim(), kind: reel ? '릴스' : doc.size === 'story' ? '스토리' : '피드', caption: captionOf(key, d), files }, (a, b) => setWork(`올리는 중 ${a + 1} / ${b}`))
     // 올리기는 끝났는데 잇기만 끊기면 다시 보낼 때 같은 것이 둘 생김 → 한 번 더
@@ -319,6 +320,7 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
       {saved === '겹침' && <p className="st-note" role="alert">그사이 다른 사람이 이 콘텐츠를 고쳤습니다. 덮어쓰지 않도록 저장을 멈췄습니다. 여기서 고친 내용이 필요하면 먼저 '복사'를 누르세요. <Button kind="outline" size="sm" onClick={onReload}>새로 불러오기</Button> <Button kind="outline" size="sm" disabled={off} onClick={() => { stuck.current = false; dirty.current = false; void copy() }}>복사</Button></p>}
       {saved === '실패' && <p className="st-note" role="alert">저장하지 못했습니다. 인터넷 연결을 확인해 주세요. <Button kind="outline" size="sm" onClick={() => void flush()}>다시 저장</Button></p>}
       {!ready && <p className="st-note">새 디자인은 확정 전이라 미리 보기만 됩니다. 검수로 보낼 수 없습니다.</p>}
+      {filmPage(doc) === page && <p className="st-note">이 장은 그림 대신 넣어 둔 영상으로 올라갑니다. 영상을 바꾸거나 빼려면 제작 첫 화면에서 이 편을 여세요.</p>}
       {locked && <p className="st-note">이미 {review!.status === '승인' ? '승인한' : '게시한'} 콘텐츠입니다. 고쳐서 다시 쓰려면 복사해 주세요. <Button kind="outline" size="sm" disabled={off} onClick={() => void copy()}><Copy size={13} /> 복사</Button></p>}
       {review?.status === '수정 요청' && <p className="st-note"><b>고칠 점</b> {[...review.notes].reverse().find(n => n.kind === '수정 요청')?.body}</p>}
   </>

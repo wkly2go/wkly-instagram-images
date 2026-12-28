@@ -50,6 +50,8 @@ export function createStudioDemo(me: () => { id: string; role: string }): Studio
     async studioLibrary(from) { return [...photos].reverse().slice(from, from + 12) },
     async addStudioPhoto(item, work, orig) { const id = crypto.randomUUID(), p = { id, item_id: item, name: orig.name, path: id }; files.set(id, work); photos.push(p); return p },
     async studioPhotoFile(p) { return files.get(p.path)! },
+    async addStudioFilm(item, file) { const path = `${item}/${crypto.randomUUID()}.mp4`; files.set(path, file); return path },
+    async studioFilm(path) { const f = files.get(path); if (!f) throw new Error('넣어 둔 영상을 불러오지 못했습니다.'); return f },
     async contentAds() { return structuredClone(allAds().filter(a => a.status !== '내림')) },
     async saveContentAd(id, review, draft) {
       const a = allAds().find(x => x.id === id)

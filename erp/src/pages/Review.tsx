@@ -308,6 +308,7 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
               {canPublish && item.status === '승인' && <p className="rv-sub rv-how">직접 올렸으면 게시물 주소만 적어 주세요.</p>}
               {!canPublish && !things && item.status === '승인' && all.length > 0 && <p className="rv-sub rv-how">{item.kind === '뉴스레터' ? '메일을 보낸 뒤, 웹에서 보는 주소가 있으면 적어 주세요.' : item.kind === '홈페이지' ? '사진을 받고 글을 옮겨 홈페이지에 올린 뒤, 게시물 주소를 적어 주세요.' : '파일을 받고 게시 문구를 복사해 인스타그램에 올린 뒤, 게시물 주소를 적어 주세요.'}</p>}
               {letter && letterDoc && <Suspense fallback={null}><LetterPost doc={letterDoc} issue={letter.id} /></Suspense>}
+              {item.status === '승인' && item.kind === '홈페이지' && <p className="rv-sub rv-how"><Button kind="primary" size="sm" onClick={() => navigate('/review?m=home')}>홈페이지에 저절로 올리기</Button> 직접 올리려면 아래 순서대로 하세요.</p>}
               {item.status === '승인' && homeDoc && <InterviewPost doc={homeDoc} />}
               {item.status === '승인' && trend?.home_doc && <TrendPost doc={trend.home_doc} />}
               {(item.status === '승인' || things) && popup && <Suspense fallback={null}><PopupPost key={popup.id} row={popup} part={things ? 'item' : 'home'} open={item.status === '승인'} onDone={async first => { if (await run(() => api.postedReview(item.id, first), '배포완료로 표시했습니다.')) onMoved('게시함') }} /></Suspense>}

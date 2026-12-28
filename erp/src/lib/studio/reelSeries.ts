@@ -1,8 +1,8 @@
-// 시리즈 릴스(지시서의 series: CURATION · ROUTE · TIPS · SPOT · 2026-12-26 대표 '전체 확정')의 화면 · 끝 화면 · 커버
+// 시리즈 릴스(지시서의 series: CURATION · ROUTE · TIPS · SPOT · 2026-12-26 대표 '전체 확정')의 화면 · 커버 (인트로와 아웃트로는 질문 릴스와 같음 · 2026-12-27)
 //  - tools/video-worker/reel/series.py 와 같은 그림 · 같은 자리. 한쪽을 고치면 함께 고칠 것
 //  - 말 · 자막 · 컷의 때는 reelTwo.ts timelineTwo 가 그대로 정함
 import { FPS, H, W, type ItemId, type ReelCard, type ReelCover, type ReelPlan, type ReelSeries, type Spot, type Timing } from './reelEdit.ts'
-import { back, BLACK, HEAD, INTRO, INTRO_MOVE, PLAIN, topOf, WHITE, type Ctx } from './reelTwo.ts'
+import { back, BLACK, HEAD, topOf, WHITE, type Ctx } from './reelTwo.ts'
 
 export const SERIES: { key: ReelSeries; name: string; hint: string; seconds: number }[] = [
   { key: 'curation', name: 'CURATION', hint: '우리가 고른 팝업 한 곳과 볼 것', seconds: 30 },
@@ -11,19 +11,16 @@ export const SERIES: { key: ReelSeries; name: string; hint: string; seconds: num
   { key: 'spot', name: 'SPOT', hint: '이번 주 사진 찍을 자리 한 곳', seconds: 20 },
 ]
 export const isSeries = (s: unknown): s is ReelSeries => s === 'curation' || s === 'route' || s === 'tips' || s === 'spot'
-export const SERIES_END = 60
-/** 모든 시리즈 릴스의 시작은 여는 장면과 질문, 커버 인트로, 본문 차례 (2026-12-27 대표 '장면과 질문 먼저'). f 는 여는 장면이 끝난 뒤 지난 프레임, 값은 커버가 위로 올라간 만큼. 맨 앞 세 프레임은 썸네일이 될 커버. tools/video-worker/reel/two.py · make.py 와 같은 값 */
-export const introLift = (f: number, stop: number) => { if (f < 3) return 0; if (f < stop) return 1920; const k = Math.max(0, f - stop - INTRO + INTRO_MOVE) / INTRO_MOVE; return k >= 1 ? 1920 : Math.round(1920 * k * k) }
 export const SLOGO = { x: 445, y: 350, w: 190 }, SSUB = { x: 540, y: 1483 }, SHERE = { x: 540, y: 1290 }
 /** 두 줄 제목의 위와 높이 */
 export const STITLE = [{ y: 446, h: 106 }, { y: 561, h: 106 }] as const
-const STEP = 743, SHIFT = 150, YEL = '#ffeb00', INK = '16,17,20', EDGE = '#15161a', TALL = 101.03 / 320
-const CLOSE: Record<ReelSeries, string> = { curation: '우리 팝업도 소개하고 싶다면', route: '우리 팝업도 코스에 넣고 싶다면', tips: '우리 공간도 소개하고 싶다면', spot: '우리 포토존도 소개하고 싶다면' }
-const ASK = '기사 문의는 DM으로 보내 주세요', SITE = 'thewklyn.com · @theweekly_magazine'
+/** 제목과 겹치지 않게 다른 그림 · 물음표 · 로고를 내리는 만큼 */
+export const SHIFT = 150
+const STEP = 743, YEL = '#ffeb00', INK = '16,17,20', EDGE = '#15161a', TALL = 101.03 / 320
 type Mark = (left: number, top: number, width: number) => void
 interface Box { id: ItemId; name: string; x: number; y: number; w: number; h: number }
 
-const strong = (n: number) => `${n}px ${HEAD}`, plain = (n: number) => `700 ${n}px ${PLAIN}`
+const strong = (n: number) => `${n}px ${HEAD}`
 const wide = (x: Ctx, s: string, font: string) => { x.font = font; return x.measureText(s).width }
 function small(x: Ctx, s: string, size: number, room: number, low = 30) { while (size > low && wide(x, s, strong(size)) > room) size -= 2; return size }
 /** 가운데가 cx, 글자 몸통의 가운데가 cy */
@@ -102,10 +99,11 @@ function dashed(x: Ctx, cx: number, cy: number, k: number) {
 }
 
 /** 촬영 화면은 이미 그려져 있다. card: 단계 말고 다른 움직이는 그림 (reelTwo.ts) */
-export function dressSeries(x: Ctx, plan: ReelPlan, t: Timing, n: number, f: number, mark: Mark, card: (c: ReelCard) => void, texts: (items: Box[]) => void): Box[] {
+export function dressSeries(x: Ctx, plan: ReelPlan, t: Timing, n: number, f: number, mark: Mark, card: (c: ReelCard) => void, texts: (items: Box[]) => void, opening: () => void): Box[] {
   const time = t.blocks[n], b = plan.blocks[n], look = plan.look ?? {}, items: Box[] = [], sec = (from: number) => (f - from) / FPS
   const now = time.card && time.card.at <= f && f < time.card.end ? time.card : null
   if (now && now.card.kind !== 'steps') { x.save(); x.beginPath(); x.rect(0, 0, W, H); x.clip(); card(now.card); x.restore() }
+  opening()
   soften(x)
   const logo = look.logo ?? {}
   if (!logo.off) {
@@ -145,26 +143,6 @@ export function dressSeries(x: Ctx, plan: ReelPlan, t: Timing, n: number, f: num
 }
 /** 단계 말고 다른 그림은 제목과 겹치지 않게 내려서 */
 export const shifted = (x: Ctx, draw: () => void) => { x.save(); x.translate(0, SHIFT); draw(); x.restore() }
-
-/** 끝 화면. 마지막 장면은 이미 그려져 있다 */
-export function endSeries(x: Ctx, series: ReelSeries, lockup: CanvasImageSource) {
-  const soft = blurred(x, 48), k = 1.06
-  x.save(); x.imageSmoothingQuality = 'high'; x.drawImage(soft, W * (1 - k) / 2, H * (1 - k) / 2, W * k, H * k); x.restore()
-  x.fillStyle = 'rgba(0,0,0,.5)'; x.fillRect(0, 0, W, H)
-  const line = (s: string, font: string, size: number, em: number, y: number, more = 0) => {
-    x.font = font; const gap = size * em, chars = [...s], w = x.measureText(s).width + gap * (chars.length - 1), left = W / 2 - w / 2 - more
-    x.fillStyle = WHITE; chars.forEach((c, i) => x.fillText(c, left + x.measureText(s.slice(0, i)).width + gap * i, y))
-    return left + w
-  }
-  line(CLOSE[series], strong(67), 67, -0.02, 516)
-  const end = line(ASK, plain(50), 50, -0.04, 585, 59)
-  for (let i = 0; i < 4; i++) shape(x, [[end + 32 + i * 21.5, 553], [end + 53 + i * 21.5, 568.5], [end + 32 + i * 21.5, 584]], WHITE)
-  line(SITE, plain(40), 40, -0.01, 1510)
-  // 검은 로고 그림을 흰색으로
-  const w = paper(3, 872, 215)
-  w.save(); w.drawImage(lockup, 0, 0, 840, 207, 0, 0, 872, 215); w.globalCompositeOperation = 'source-in'; w.fillStyle = WHITE; w.fillRect(0, 0, 872, 215); w.restore()
-  x.drawImage(w.canvas, 104, 830)
-}
 
 // ── 커버 (2160×3840 자리)
 const LETTER: Record<string, number[][]> = {

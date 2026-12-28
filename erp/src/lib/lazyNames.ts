@@ -1,0 +1,20 @@
+// 그 화면이 처음 부를 때 불러오는 통신들의 이름표 (lib/lazyApi.ts · 첫 화면 묶음 한도)
+//  빠진 이름이 있으면 타입 검사가 알려 줌
+import type { ConnectApi } from './connectApi'
+import type { FigmaApi } from './figmaApi'
+import type { SearchIndexApi } from './searchIndexApi'
+import type { BacklinkApi } from './studio/backlinkApi'
+import type { HomePostApi } from './studio/homePostApi'
+import type { InterviewArticleApi } from './studio/interviewArticleApi'
+import type { LetterApi } from './studio/letterApi'
+import type { TrendApi } from './studio/trendApi'
+
+type Names<T> = Record<keyof T, 1>
+export const TREND_NAMES: Names<TrendApi> = { listTrends: 1, trend: 1, trendOfReview: 1, saveTrend: 1, linkTrendStudio: 1, linkTrendHome: 1, writeTrendCards: 1, removeTrend: 1 }
+export const HOME_NAMES: Names<HomePostApi> = { listHomePosts: 1, homeRunner: 1, addHomePosts: 1, setHomePost: 1, claimHomePost: 1, doneHomePost: 1, failHomePost: 1 }
+export const ARTICLE_NAMES: Names<InterviewArticleApi> = { listArticles: 1, article: 1, articleOfReview: 1, saveArticle: 1, linkArticle: 1 }
+export const LETTER_NAMES: Names<LetterApi> = { listLetters: 1, letter: 1, letterOfReview: 1, saveLetter: 1, linkLetter: 1, letterWeek: 1 }
+export const BACKLINK_NAMES: Names<BacklinkApi> = { backlinkState: 1, listBacklinks: 1, listBacklinkOutlets: 1, listBacklinkRules: 1, switchBacklinks: 1, writeBacklink: 1, reviseBacklink: 1, saveBacklink: 1, approveBacklink: 1, postBacklink: 1, lookBacklink: 1, dropBacklink: 1, setBacklinkOutlet: 1, addBacklinkRule: 1, setBacklinkRule: 1 }
+export const INDEX_NAMES: Names<SearchIndexApi> = { listIndexPages: 1, indexPage: 1, indexInfo: 1, checkIndexPage: 1, markIndexAsked: 1 }
+export const CONNECT_NAMES: Names<ConnectApi> = { listConnections: 1, startConnection: 1, checkConnection: 1, removeConnection: 1 }
+export const FIGMA_NAMES: Names<FigmaApi> = { figmaStatus: 1, figmaTokenInfo: 1, setFigmaToken: 1, listProjectFigma: 1, listAllFigma: 1, linkFigma: 1, refreshFigma: 1, unlinkFigma: 1, exportFigmaPdf: 1, figmaFrameImages: 1, figmaContent: 1, figmaOutline: 1, figmaContentByUrl: 1, figmaProbe: 1, figmaExportBlob: 1, markFigmaExportDrive: 1 }

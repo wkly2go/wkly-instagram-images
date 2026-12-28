@@ -5,7 +5,7 @@
 //  사람이 고친 콘텐츠는 덮지 않고 남은 것이 있는지만 다시 본다. AI 는 HOW TO 글에만 쓴다
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
-import { aboutSpace, HOWTO_N, howtoIssues, joinSpaces, mailPhotos, tidyHowto, makeHowto, makeInterview, makeRoute, makeTour, makeVenue, pickFolder, pickItems, pinAt, reelJob, samePopup, spaceWords, toldAlready, usedFolders, type Congest, type Folder, type HowtoWords, type Item, type Made, type Meal, type Pic, type PickedSpace, type Popup, type Space, type Talk } from '../../../src/lib/studio/autoMake.ts'
+import { aboutSpace, HOWTO_N, howtoIssues, joinSpaces, mailPhotos, tidyHowto, makeDrawn, makeHowto, makeInterview, makeRoute, makeTour, makeVenue, pickFolder, pickItems, pinAt, reelJob, samePopup, spaceWords, toldAlready, usedFolders, type Congest, type Drawn, type Folder, type HowtoWords, type Item, type Made, type Meal, type Pic, type PickedSpace, type Popup, type Space, type Talk } from '../../../src/lib/studio/autoMake.ts'
 import { missing, type SeriesKey, type StudioDoc } from '../../../src/lib/studio/model.ts'
 import { hasCards, trendCarousel, trendPics, type TrendDoc } from '../../../src/lib/studio/trendArticle.ts'
 import { weekSpots, type Line } from '../../../src/lib/studio/weekPlan.ts'
@@ -55,7 +55,9 @@ async function driveToken(): Promise<string> {
 }
 const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }
 async function picture(p: Pic): Promise<Blob> {
-  if (p.url && new URL(p.url).hostname !== 'cdn.imweb.me') throw new Told('홈페이지에 있는 사진만 씁니다.')
+  const at = p.url ? new URL(p.url) : null
+  // 피그마는 회사 파일에서 내보낸 그림의 임시 주소만
+  if (at && !(at.protocol === 'https:' && (at.hostname === 'cdn.imweb.me' || (at.hostname === 'www.figma.com' && at.pathname.startsWith('/api/mcp/asset/'))))) throw new Told('홈페이지에 있는 사진만 씁니다.')
   const r = await fetch(p.url ?? `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(p.drive!)}?alt=media&supportsAllDrives=true`, { headers: p.url ? {} : { Authorization: `Bearer ${await (token ??= driveToken())}` }, signal: AbortSignal.timeout(40_000) })
   const b = r.ok ? await r.blob() : null, mime = b?.type.split(';')[0] ?? ''
   if (!b || !EXT[mime] || b.size > 40_000_000) throw new Told(`사진을 받지 못했습니다: ${p.name.slice(0, 60)}`)
@@ -83,10 +85,11 @@ async function place(item: string, doc: StudioDoc, pics: Record<string, Pic>): P
 // ── HOW TO 글
 async function closed(): Promise<string> {
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return 'AI 열쇠가 서버에 없습니다.'
-  const [credit, month] = await Promise.all([sb.from('app_settings').select('value').eq('key', 'anthropic_free_credit').maybeSingle(), sb.rpc('ai_month_state')])
+  const [credit, month] = await Promise.all([sb.from('app_settings').select('value').eq('key', 'anthropic_free_credit').maybeSingle(), sb.rpc('ai_budget_state', { p_source: 'auto-make' })])
   const c = credit.data?.value as { paid_allowed?: boolean; grants?: { left_usd?: number; expires_at?: string }[] } | null
   if (c && !c.paid_allowed && !(c.grants ?? []).some(g => Number(g.left_usd ?? 0) > 0 && Date.parse(g.expires_at ?? '') > Date.now())) return '남은 AI 크레딧이 없습니다.'
-  return (month.data as { ok?: boolean } | null)?.ok === false ? '이번 달 AI 한도에 닿았습니다.' : ''
+  const m = month.data as { ok?: boolean; say?: string } | null
+  return m?.ok === false ? m.say || '이번 달 AI 한도에 닿았습니다.' : ''
 }
 async function words(form: string, items: Item[]): Promise<HowtoWords> {
   const urls = [items[0].images[1] ?? items[0].images[0], ...items.map(x => x.images[0])]
@@ -146,9 +149,15 @@ async function spaces(list: Space[], used: string[]): Promise<Space[]> {
   const files = await mailed([...new Set(mails.map(m => m.thread_id))].slice(0, 80))
   return all.map(x => { if (x.photos) return x; const own = new Set(mails.filter(m => aboutSpace(m.subject, x.title)).map(m => m.thread_id)); return { ...x, photos: mailPhotos(files.filter(f => own.has(f.thread_id))) } })
 }
-async function build(s: Slot, h: () => Promise<Home>): Promise<Made> {
-  const permits = async () => rows<{ slug: string }[]>(await sb.from('auto_permits').select('slug').eq('ok', true), '사용 허락').map(x => x.slug)
-  if (s.line === 'tour') { const d = await h(); return makeTour(s.form, s.day, await locate(s.form, d.popups), await permits(), d.congest) }
+async function build(s: Slot, h: () => Promise<Home>, old: Had | null): Promise<Made> {
+  const said = async () => { const l = rows<{ slug: string; ok: boolean }[]>(await sb.from('auto_permits').select('slug,ok'), '사용 허락'); return { ok: l.filter(x => x.ok).map(x => x.slug), no: l.filter(x => !x.ok).map(x => x.slug) } }
+  if (s.line === 'tour') {
+    // 사람이 완성해 넣어 둔 그림(app_settings auto_tours)이 있으면 그것을 그대로 쓴다
+    const drawn = (((await sb.from('app_settings').select('value').eq('key', 'auto_tours').maybeSingle()).data?.value ?? []) as Drawn[]).find(x => x.day === s.day && x.form === s.form && x.pics.length)
+    if (drawn) return makeDrawn(s.day, drawn)
+    const d = await h()
+    return makeTour(s.form, s.day, await locate(s.form, d.popups), await said(), d.congest, old?.doc)
+  }
   const used = await usedBy(s)
   if (s.line === 'venue') return makeVenue(s.day, await spaces((await h()).spaces, used), used)
   if (s.line === 'interview') return makeInterview(s.day, await talks(), used)
@@ -217,7 +226,7 @@ async function one(s: Slot, h: () => Promise<Home>) {
   if (s.line === 'curation' || s.line === 'tips' || s.line === 'spot') return reel(s, h)
   const old = s.studio_id ? await studio(s.studio_id) : null
   if (old && old.revision !== s.made_rev) return look(s, old)
-  const m = await build(s, h)
+  const m = await build(s, h, old)
   if (!m.used.length) return done(s, { title: m.title, ...waiting(m.wait) })
   const id = old?.id ?? await create(s, m.title, m.doc)
   // 사진을 받다가 멈춰도 다음 차례에 같은 콘텐츠를 이어서 쓴다

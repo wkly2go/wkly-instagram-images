@@ -4,8 +4,7 @@ import { readFileSync } from 'node:fs'
 import { alike, checkResearch, fillPlan, headline, HOOK_SWAPS, hiddenNames, learnedText, misshapen, parseRings, parseSpans, readSpaces, REEL_SYSTEM, reelSystem, researchText, seriesText, stepless, syllableBudget, weakOpen, type Research } from '../supabase/functions/video-worker/reel.ts'
 import { cleanCard, cleanTwo, clipTag, faceShots, fillShort, jobFolders, PAID, readAloud, rematch, setRings, setSpans, shotViews, spreadEach, syllables, tidy, toCover, toRender, TWO_LIMIT, wantsPoint } from '../tools/video-worker/reel-plan.mjs'
 import { draftPost } from '../src/lib/reelPublish.ts'
-import { introLift } from '../src/lib/studio/reelSeries.ts'
-import { INTRO, INTRO_MOVE, shut, topOf } from '../src/lib/studio/reelTwo.ts'
+import { shut, timelineTwo, topOf } from '../src/lib/studio/reelTwo.ts'
 import { COVERS, coversOf, photosOf, pickCover } from '../src/lib/studio/reelCovers.ts'
 import { LIMIT, planProblem, setTop, timeline, type ReelPlan } from '../src/lib/studio/reelEdit.ts'
 import { roleLabel, scriptOf, scriptProblem } from '../src/lib/videoEdits.ts'
@@ -374,10 +373,9 @@ test("CURATION 은 모두 같은 구성 (2026-12-27 대표 '구성은 항상 동
   assert.deepEqual(cards(r, '2026-12-27', { 3: { card: { kind: 'when' } } }), ['', '', '', '', '', 'when', ''])
   assert.deepEqual(cards(null, '2026-12-27', { 1: steps }), Array(7).fill(''))
   assert.deepEqual(cards(r, '2027-01-02', { 3: { card: { kind: 'when' } } }), Array(7).fill(''), '끝난 팝업은 달력만 빼고 장면은 둔다')
-  // 장면과 질문, 커버 인트로, 본문 차례: 화면 편집기와 처리기가 같은 값
-  const py = readFileSync(new URL('../tools/video-worker/reel/two.py', import.meta.url), 'utf8')
-  assert.deepEqual(/INTRO, INTRO_MOVE = (\d+), (\d+)/.exec(py)!.slice(1).map(Number), [INTRO, INTRO_MOVE])
-  assert.deepEqual([0, 2, 3, 99, 100, 100 + INTRO - INTRO_MOVE, 100 + INTRO - 4, 100 + INTRO].map(f => introLift(f, 100)), [0, 0, 1920, 1920, 0, 0, 480, 1920])
+  // 장면과 질문, 인트로(로고 40프레임), 본문, 아웃트로(노란 화면 30프레임): 모든 시리즈가 질문 릴스와 같다 (2026-12-27 대표 '하이브와 같이 인트로와 아웃트로가 필요해 꼭 넣어')
+  const whole = cleanTwo(fillPlan(given(4), r, '시험 성수', '2026-12-27', 'curation').plan, clips, 'curation')!, ends = (series?: string) => { const t = timelineTwo({ ...whole, series } as never), [open] = t.blocks, last = t.blocks[t.blocks.length - 1]; return [open.end - open.stop!, open.ask != null && open.ask < open.stop!, t.total - last.end, t.sounds.filter(([, k]) => k === 'chime' || k === 'finish').length] }
+  for (const series of ['curation', 'route', 'tips', 'spot', undefined]) assert.deepEqual(ends(series), [40, true, 30, 2])
   // 달력은 쉬는 요일을 여는 날로 칠하지 않는다 (월=0)
   const rest = (s?: string) => [...shut(s)].sort()
   assert.deepEqual([rest('화~일 11:00~19:00'), rest('매일 10:30~22:00'), rest('평일 11:00~20:00'), rest(), rest('11:00~19:00, 월 휴관'), rest('금~월 12:00~18:00'), rest('월~목 10:30~19:30')], [[0], [], [], [], [0], [], []])

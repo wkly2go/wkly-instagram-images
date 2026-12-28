@@ -110,26 +110,38 @@ export function visitDay(today: string, start: string, end: string, off: string[
   for (let n = 7; n >= 4; n--) if (ok(plus(today, n))) return plus(today, n)
   return null
 }
-export interface MailFrom { doc: Pick<PopupDoc, 'title' | 'venue' | 'start' | 'end'>; /** 홈페이지에 이미 올린 주소 */ home?: string; visit: string | null }
+export interface MailFrom { doc: Pick<PopupDoc, 'title' | 'venue' | 'start' | 'end'>; /** 홈페이지에 이미 올린 주소 */ home?: string; /** 이미 올린 인스타그램 팝업순례 주소 */ tour?: string; visit: string | null }
 const hasBatchim = (w: string) => { const c = w.charCodeAt(w.length - 1) - 0xac00; return c >= 0 && c < 11172 && c % 28 > 0 }
-export function askMail({ doc, home, visit }: MailFrom): { subject: string; body: string } {
+export function askMail({ doc, home, tour, visit }: MailFrom): { subject: string; body: string } {
   const name = doc.title.replace(/\s*@.*$/, '').trim(), asks = [`서면 인터뷰`, `이미지 사용 허가`, ...(visit ? ['현장 방문 촬영'] : [])]
-  const body = [
-    `안녕하세요, ${name} 담당자님. 서울 팝업스토어를 소개하는 더위클리 편집팀입니다.`,
-    '더위클리는 팝업이 어떻게 기획되는지, 그 과정을 다루는 매거진입니다. 팝업을 운영하는 브랜드 담당자와 기획자를 준비하는 분들이 주로 읽습니다.', '',
-    `「${name}」(${longRange(doc.start, doc.end)}, ${doc.venue}) 소식을 보고 연락드립니다. 담당 부서가 다르다면 팝업 담당자님께 전달 부탁드립니다.`, '',
-    `${asks.join(', ')}${hasBatchim(asks[asks.length - 1]) ? '을' : '를'} 여쭙니다. 한 가지만 답해 주셔도 괜찮습니다.`, '',
-    '1. 서면 인터뷰 요청',
+  if (tour) asks.splice(0, 2, '이미지 사용 허가', '서면 인터뷰')
+  const talk = [
     '- 방식: 질문 5~6개를 메일로 드리고 서면으로 답을 받습니다. 일정은 편하신 때로 맞추겠습니다.',
     '- 질문 방향: 이 팝업을 기획한 배경 / 공간을 나눈 기준과 동선 / 체험과 판매를 잇는 방법 / 준비하며 조정한 부분',
     '- 답변자: 대표, 마케터, 기획·운영 담당자 누구든 괜찮습니다.',
     '- 싣는 곳: 더위클리 홈페이지(www.thewklyn.com)와 인스타그램(@theweekly_magazine) 카드뉴스',
-    '- 인스타그램에 올리기 전에 완성 시안을 먼저 보내드리고, 확정해 주신 뒤에 올립니다.', '',
-    '2. 이미지 사용 허가 요청',
+    '- 인스타그램에 올리기 전에 완성 시안을 먼저 보내드리고, 확정해 주신 뒤에 올립니다.',
+  ]
+  // 팝업순례는 먼저 올리고 허락을 구한다(2026-12-28 대표). 올린 사실과 내릴 수 있다는 것을 맨 앞에 적음
+  const image = tour ? [
+    `- 인스타그램 팝업순례에 이 팝업을 소개했습니다: ${tour}`,
+    '- 공식 안내에 쓰신 팝업 대표 이미지를 함께 실었습니다. 먼저 여쭙지 못하고 올린 점 양해 부탁드립니다.',
+    '- 이 이미지를 계속 써도 되는지 여쭙니다. 원하지 않으시거나 고칠 내용이 있으면 회신 주시는 대로 바로 내리거나 고치겠습니다.',
+    ...(home ? [`- 홈페이지 팝업스케줄에도 소개했습니다: ${home}`] : []),
+    '- 팝업 정보를 전하는 편집 콘텐츠이며 광고비를 받지 않습니다.',
+    '- 괜찮으시면 "사용 가능"이라고만 회신 부탁드립니다. 원하시는 출처 문구나 세로형 포스터가 있으면 그대로 반영하겠습니다.',
+  ] : [
     home ? `- 홈페이지 팝업스케줄에 소개했습니다: ${home}` : '- 홈페이지 팝업스케줄과 인스타그램에 이 팝업의 일정을 소개하려고 합니다.',
     '- 공식 안내에 쓰신 팝업 대표 이미지를 홈페이지 소개 글과 인스타그램 일정 소개에 써도 되는지 여쭙니다. 출처를 적고, 크기 조정과 자르기 외에는 바꾸지 않습니다.',
     '- 팝업 정보를 전하는 편집 콘텐츠이며 광고비를 받지 않습니다.',
     '- 괜찮으시면 "사용 가능"이라고만 회신 부탁드립니다. 원하시는 출처 문구나 세로형 포스터가 있으면 그대로 반영하겠습니다.',
+  ]
+  const body = [
+    `안녕하세요, ${name} 담당자님. 서울 팝업스토어를 소개하는 더위클리 편집팀입니다.`,
+    '더위클리는 팝업이 어떻게 기획되는지, 그 과정을 다루는 매거진입니다. 팝업을 운영하는 브랜드 담당자와 기획자를 준비하는 분들이 주로 읽습니다.', '',
+    `「${name}」(${longRange(doc.start, doc.end)}, ${doc.venue})${tour ? '을 팝업순례에 소개하고' : ' 소식을 보고'} 연락드립니다. 담당 부서가 다르다면 팝업 담당자님께 전달 부탁드립니다.`, '',
+    `${asks.join(', ')}${hasBatchim(asks[asks.length - 1]) ? '을' : '를'} 여쭙니다. 한 가지만 답해 주셔도 괜찮습니다.`, '',
+    ...(tour ? ['1. 이미지 사용 허가 요청', ...image, '', '2. 서면 인터뷰 요청', ...talk] : ['1. 서면 인터뷰 요청', ...talk, '', '2. 이미지 사용 허가 요청', ...image]),
     ...(visit ? ['', '3. 현장 방문 촬영 협조 요청',
       `- 희망 일시: ${say(visit)} 오후 2시~6시 사이, 45분 안팎`,
       '- 촬영 내용: 입구와 공간 전경, 진열, 체험 모습을 사진과 영상으로 찍습니다. 방문객 얼굴은 가리고, 운영에 방해되지 않게 진행하겠습니다.',
@@ -138,7 +150,7 @@ export function askMail({ doc, home, visit }: MailFrom): { subject: string; body
       `- ${say(plus(visit, -3))}까지 가능 여부를 알려 주시면, ${say(plus(visit, -2))}까지 방문 시각과 인원을 확정해 알려드리겠습니다.`] : []), '',
     '이 메일을 더 받지 않으시려면 회신으로 알려 주시기 바랍니다.', '', '감사합니다.', '', '더위클리 편집팀 드림', 'info@thewklyn.com / www.thewklyn.com / @theweekly_magazine',
   ].join('\n')
-  return { subject: `[요청] 더위클리 ${asks.join(', ')} 문의 - ${name}`.slice(0, 190), body }
+  return { subject: `${tour ? '[안내·요청] 더위클리 팝업순례 소개와' : '[요청] 더위클리'} ${asks.join(', ')} 문의 - ${name}`.slice(0, 190), body }
 }
 
 // ── 답 읽기
@@ -178,7 +190,7 @@ export function toRead(v: unknown, text: string, asked: Ask[]): Read | null {
 }
 export interface Given { image: Answer; interview: Answer; visit: Answer }
 /** 앞의 답과 새 답을 합친다. 사람이 볼 까닭이 있으면 needs */
-export function decide(before: Given, r: Read, sure: boolean): { given: Given; needs: string } {
+export function decide(before: Given, r: Read, sure: boolean, /** 팝업순례에 이미 올린 곳 */ posted = false): { given: Given; needs: string } {
   if (r.auto) return { given: before, needs: '' }
   const given = { ...before }, why: string[] = []
   for (const k of ASKS) {
@@ -189,6 +201,7 @@ export function decide(before: Given, r: Read, sure: boolean): { given: Given; n
     if (given[k] === '조건') why.push(`${ASK_NAME[k]}: ${sure ? '조건이나 뜻을 확인해 주세요' : '요청한 곳과 다른 주소의 답입니다'}`)
     if (before[k] === '허락' && a === '거절') why.push(`${ASK_NAME[k]}: 허락했다가 거절했습니다`)
   }
+  if (posted && r.answers.image.answer === '거절') why.push('이미 올린 팝업순례에서 이 팝업을 내리거나 고쳐 주세요')
   if (r.stop) why.push('앞으로 연락하지 말라고 했습니다')
   if (!why.length && ASKS.every(k => !r.answers[k].answer)) why.push('답은 왔지만 무엇에 대한 답인지 찾지 못했습니다')
   return { given, needs: why.join(' · ').slice(0, 300) }
@@ -203,11 +216,11 @@ export function sameSender(from: string, asked: string): boolean {
 export const mailText = (html: string) => plain(html.replace(/<(script|style|head)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<div[^>]*class="[^"]*(gmail_quote|gmail_attr|moz-cite)[\s\S]*$/i, ' ').replace(/<blockquote[\s\S]*?(<\/blockquote>|$)/gi, ' ')
   .replace(/\s+/g, ' ').replace(/<br\s*\/?>|<\/(p|div|tr|li|h\d)>/gi, '\u0001')).split('\u0001').map(l => l.replace(/\s+/g, ' ').trim()).join('\n')
 /** 메일 주소가 없는 곳에 사람이 보내는 첫 DM */
-export const askDm = (doc: Pick<PopupDoc, 'title' | 'venue' | 'start' | 'end'>): string => {
+export const askDm = (doc: Pick<PopupDoc, 'title' | 'venue' | 'start' | 'end'>, tour?: string | null): string => {
   const name = doc.title.replace(/\s*@.*$/, '').trim()
   return [`안녕하세요, ${name} 담당자님. 서울 팝업스토어를 소개하는 더위클리 편집팀입니다.`, '',
-    `「${name}」(${longRange(doc.start, doc.end)}, ${doc.venue}) 소식을 보고 세 가지를 여쭙니다. 한 가지만 답해 주셔도 괜찮습니다.`, '',
-    '1. 공식 대표 이미지를 더위클리 홈페이지와 인스타그램 일정 소개에 써도 될까요? 출처를 적고 광고비는 받지 않습니다.', '2. 서면 인터뷰(질문 5~6개)가 가능하실까요?', '3. 현장에서 45분쯤 사진과 영상을 찍어도 될까요? 방문객 얼굴은 가립니다.', '',
+    `「${name}」(${longRange(doc.start, doc.end)}, ${doc.venue})${tour ? '을 인스타그램 팝업순례에 소개하고' : ' 소식을 보고'} 세 가지를 여쭙니다. 한 가지만 답해 주셔도 괜찮습니다.`, '',
+    tour ? `1. 공식 대표 이미지를 함께 실었습니다: ${tour}\n계속 써도 될까요? 원하지 않으시면 바로 내리거나 고치겠습니다. 광고비는 받지 않습니다.` : '1. 공식 대표 이미지를 더위클리 홈페이지와 인스타그램 일정 소개에 써도 될까요? 출처를 적고 광고비는 받지 않습니다.', '2. 서면 인터뷰(질문 5~6개)가 가능하실까요?', '3. 현장에서 45분쯤 사진과 영상을 찍어도 될까요? 방문객 얼굴은 가립니다.', '',
     '메일이 편하시면 받으실 주소를 알려 주시기 바랍니다. 감사합니다.'].join('\n')
 }
 export const handleOf = (url: string) => /instagram\.com\/([A-Za-z0-9._]+)/.exec(url)?.[1]?.toLowerCase().replace(/\.+$/, '') ?? ''

@@ -21,6 +21,8 @@ export interface StudioDoc {
   caption: string | null
   /** 사진 자리 → 사진 id */
   photos: Record<string, string>
+  /** 그림 대신 영상으로 올리는 장. slot 은 그 장의 사진 자리(장을 옮겨도 따라감), path 는 보관함 자리 (film.ts) */
+  film?: { slot: string; path: string }
   adjust: Record<string, Adjust>
   /** 템플릿에서 고정한 글 칸 (classicModel.ts fixKey) */
   fixed?: string[]

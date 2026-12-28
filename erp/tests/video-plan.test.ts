@@ -54,7 +54,7 @@ test('서버 함수: 열쇠 확인 뒤에만 AI · 사용량 기록 · 한도 �
   const fn = readFileSync(new URL('../supabase/functions/video-worker/index.ts', import.meta.url), 'utf8')
   assert.ok(fn.indexOf("rpc('agent_video_job_check'") < fn.indexOf("body.action === 'plan'"))
   assert.match(fn, /rpc\('ai_usage_record'/)
-  assert.match(fn, /rpc\('ai_month_state'\)/)
+  assert.match(fn, /rpc\('ai_budget_state', \{ p_source: source \}\)/)
   assert.match(fn, /creditOpen\(/)
   assert.match(fn, /DAILY_PLAN_LIMIT/)
   assert.equal(PLAN_MODEL, 'claude-opus-5-5')

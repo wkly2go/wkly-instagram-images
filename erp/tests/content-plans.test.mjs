@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { PGlite } from '@electric-sql/pglite'
 import { cleanPlan, emptyPlan, isAdCreative, makeGroups, makeRows, PLAN_KINDS, PLAN_STATES, planPosted, planProblem } from '../src/lib/contentPlans.ts'
-import { MAKE_NAMES, makeKind, makePath, planMoved } from '../src/lib/studio/makeTabs.ts'
+import { MAKE_NAMES, MAKE_NAV, makeKind, makePath, planMoved } from '../src/lib/studio/makeTabs.ts'
 
 const db = new PGlite(), MEMBER = randomUUID(), GONE = randomUUID()
 const sql = readFileSync(new URL('../supabase/migrations/20261225230000_content_plans.sql', import.meta.url), 'utf8')
@@ -83,6 +83,10 @@ test("제작 화면: 첫 화면은 자동 생성, 예전 주소는 계속 열리
   assert.equal(makeKind(q('s=make'), false), 'auto')
   for (const k of Object.keys(MAKE_NAMES).filter(k => k !== 'six')) assert.equal(makeKind(q(makePath(k).split('?')[1]), false), k)
   assert.equal(makeKind(q('m=text'), false), 'text')
+  for (const p of ['home', 'letter', 'backlink']) assert.equal(makeKind(q(`s=make&p=${p}`), false), p)
+  const nav = MAKE_NAV.flatMap(g => g.items.map(i => i.key))
+  assert.equal(new Set(nav).size, nav.length, '같은 화면으로 가는 칸이 둘이면 안 됨')
+  assert.ok(MAKE_NAV.every(g => g.items.length % 3 === 0), '휴대폰은 세 칸씩이라 빈칸이 남지 않게')
   assert.equal(makeKind(q('m=six'), false), 'auto')
   assert.equal(makeKind(q('m=six'), true), 'six')
   assert.equal(makeKind(q('week=2026-12-21'), false), 'carousel')

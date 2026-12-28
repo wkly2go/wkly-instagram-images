@@ -2,7 +2,7 @@
 //  - 흔들림 잡기 · 색 맞추기 · 얼굴 흐리기는 완성본에서만. 여기서는 자리와 때를 보는 것
 import { CLICK, FPS, H, LOGO, NOTE, noteHome, SUB, W, type BlockTime, type ItemId, type ReelPlan, type Spot, type Timing } from './reelEdit'
 import { dressTwo, isTwo } from './reelTwo'
-import { coverSeries, endSeries, isSeries } from './reelSeries'
+import { coverSeries, isSeries } from './reelSeries'
 import { closer, drawHook, drawRoute } from './reelCovers'
 
 const YELLOW = '#ffff00', WHITE = '#ffffff', BLACK = '#000000'
@@ -69,13 +69,7 @@ export function cutAt(b: BlockTime, f: number) { return b.cuts.find(c => f < c.a
 /** f 프레임의 화면 하나. source: 그 컷의 촬영 화면(없으면 회색 바탕). 고를 수 있는 것의 자리를 돌려준다 */
 export function drawReel(x: Ctx, plan: ReelPlan, t: Timing, f: number, source: CanvasImageSource | null): Item[] {
   const n = blockAt(t, f), items: Item[] = []
-  if (n < 0) {
-    if (!plan.series) { ending(x); return items }
-    // 마지막 장면을 흐리게 깔고
-    if (source) x.drawImage(source, (W - 1168) / 2, (H - 2076) / 2, 1168, 2076); else { x.fillStyle = '#8f95a1'; x.fillRect(0, 0, W, H) }
-    endSeries(x, plan.series, art.lockup)
-    return items
-  }
+  if (n < 0) { ending(x); return items }
   const time = t.blocks[n], b = plan.blocks[n], cut = cutAt(time, f)
   if (source) {
     const p = Math.min(1, (f - cut.at) / Math.max(1, cut.frames - 1)), s = p * p * (3 - 2 * p), z = 1 + Math.abs(cut.push) * (cut.push > 0 ? s : 1 - s), w = 1168 * z, h = 2076 * z

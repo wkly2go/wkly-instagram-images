@@ -2,12 +2,10 @@
 //  - tools/video-worker/reel/two.py 와 같은 계산 · 같은 자리 — 한쪽을 고치면 함께 고칠 것 (tests/reel-edit.test.ts 가 시간표를 견줌)
 //  - 종이 결 · 찢은 가장자리 · 빙글 도는 넘김 · 로고가 깨졌다 맞춰지는 것은 완성본에서만
 import { cutsOf, FPS, H, held, clip, round, split, W, chunks, wordTimes, type BlockTime, type CutTime, type ItemId, type Line, type ReelBlock, type ReelCard, type ReelPlan, type ReelStep, type Spot, type Timing } from './reelEdit.ts'
-import { dressSeries, SERIES_END, shifted } from './reelSeries.ts'
+import { dressSeries, SHIFT, shifted } from './reelSeries.ts'
 import art from '../../../tools/video-worker/reel/icons.json' with { type: 'json' }
 
 export const ICONS = art as unknown as Record<string, { name: string; art: unknown[][] }>
-/** 시리즈 릴스: 질문 뒤에 커버가 나오는 1.2초와 그 끝에서 위로 올라가는 동안. tools/video-worker/reel/two.py 와 같은 값 */
-export const INTRO = 36, INTRO_MOVE = 8
 const LEAD = 4, REST = 3, LOGO = 40, TAIL = 10, END = 30, MID = 800, TITLE_Y = 400
 const NOTE = '*이해를 돕기 위한 그래픽입니다'
 export const MARK2 = { x: 465, y: 176, w: 150 }, NAME = { x: 540, y: 1022 }, SUB2 = { x: 540, y: 1192 }
@@ -55,27 +53,25 @@ function cardTime(card: ReelCard | undefined, times: [string, number][], at: num
 }
 export function timelineTwo(plan: ReelPlan): Timing {
   const last = plan.blocks.length - 1, look = plan.look ?? {}, blocks: BlockTime[] = [], sounds: [number, string][] = [], extra: [number, string][] = []
-  const logo = plan.series ? INTRO - INTRO_MOVE : LOGO // 시리즈 릴스는 로고 화면 대신 커버가 인트로로 덮는다(올라가는 동안은 다음 장면 위)
   let at = 0, turn = 0
   plan.blocks.forEach((b, i) => {
     const { seconds, words } = wordTimes(b, 6.5), lead = i ? 0 : LEAD, said = round(seconds * FPS), put = { ...look, ...b.put }
     const turns = words.slice(1).filter((_, n) => /[.!?…]$/.test(words[n][0])).map(w => w[1])
     const wants = b.shots.map(s => Math.max(0.5, s.seconds || 2)), size = lead + said + (i === last ? TAIL : REST)
     const frames = b.hold ? held(size, wants) : split(size, wants, turns.length ? lead + round(turns[0] * FPS) : 0), stop = at + frames.reduce((a, f) => a + f, 0)
-    if (!i) frames[frames.length - 1] += logo
+    if (!i) frames[frames.length - 1] += LOGO
     const cuts: CutTime[] = cutsOf(plan, b, frames, at, turn)
     turn += cuts.length
-    const end = stop + (i ? 0 : logo), times = words.map(([w, t]): [string, number] => [w, at + lead + round(t * FPS)]), rows = put.sub?.off || !times.length ? [] : captions(b.say)
+    const end = stop + (i ? 0 : LOGO), times = words.map(([w, t]): [string, number] => [w, at + lead + round(t * FPS)]), rows = put.sub?.off || !times.length ? [] : captions(b.say)
     const says = rows.map((row, n): Line => {
       const lines = row.map(l => l.map(j => times[j][0]).join(' ').replace(/[.,]$/, ''))
       return { s: lines.join('\n'), at: n ? Math.max(at, times[row[0][0]][1] - 1) : at, end: n + 1 < rows.length ? times[rows[n + 1][0][0]][1] - 1 : Math.min(stop, at + lead + said + 4) }
     })
-    const card = cardTime(b.card, times, at, stop), ask = i || plan.series ? null : plan.hook ? stop : times[times.length - 1]?.[1] ?? at
+    const card = cardTime(b.card, times, at, stop), ask = i ? null : plan.hook ? stop : times[times.length - 1]?.[1] ?? at
     if (plan.series && card?.card.kind === 'steps') { card.marks = [at, ...card.marks!.slice(1)]; card.first = at } // 첫 단계는 장면과 함께 나온다
     const note = b.label && !plan.series && !card && !put.note?.off ? { at: at + 3, end: stop } : null
     for (const c of cuts) if (c.shot.sound) extra.push([c.at, c.shot.sound])
     if (ask != null) sounds.push([stop + 2, 'chime'])
-    else if (end > stop) sounds.push([stop, 'chime']) // 시리즈: 커버가 나올 때
     if (!b.quiet) {
       if (ask != null && ask < stop) sounds.push([ask, 'title'])
       if (card && !plan.series && ['number', 'turn', 'when', 'steps'].includes(card.card.kind)) sounds.push([Math.max(0, at - 3), 'label'])
@@ -85,7 +81,7 @@ export function timelineTwo(plan: ReelPlan): Timing {
     blocks.push({ start: at, end, voice: at + lead, seconds, cuts, says, note, intro: null, click: null, card, ask, stop })
     at = end
   })
-  const total = at + (plan.outro === false ? 0 : plan.series ? SERIES_END : END), mute = plan.look?.mute ?? []
+  const total = at + (plan.outro === false ? 0 : END), mute = plan.look?.mute ?? []
   if (total > at) sounds.push([at - 12, 'finish'])
   return { blocks, total, sounds: [...sounds.filter(([, k]) => !mute.includes((k === 'chime' ? 'logo' : k === 'finish' ? 'end' : k) as never)), ...extra] }
 }
@@ -230,6 +226,15 @@ function drawCard(x: Ctx, c: ReelCard, t: number, first: number, second: number)
 const DIM: Partial<Record<ReelCard['kind'], number>> = { number: 0.33, news: 0.48, why: 0.36 }
 const SHEET: Partial<Record<ReelCard['kind'], string>> = { turn: '#ece8de', when: '#4860e2', steps: '#8062d6' }
 
+/** 여는 장면 끝의 물음표와 인트로(로고) */
+function opening(x: Ctx, time: BlockTime, f: number, mark: (left: number, top: number, width: number) => void, mid: number) {
+  const stop = time.stop ?? time.end, sec = (from: number) => (f - from) / FPS
+  if (time.ask == null || f < time.ask) return
+  if (f < stop) return at(x, 540, mid, back(sec(time.ask) / 0.34), 6 * Math.sin(Math.floor(sec(time.ask) * 12) / 2), 1, () => big(x, '?', 300, YELLOW, 10))
+  const p = sec(stop), go = clip((p - 0.15) / 0.5, 0, 1), w = 520 * (1 + 0.04 * p)
+  x.fillStyle = `rgba(14,18,44,${0.93 * ease(p / 0.22)})`; x.fillRect(0, 0, W, H)
+  if (go > 0) { x.save(); x.globalAlpha = Math.min(1, go * 1.6); x.fillStyle = `rgb(255,255,${Math.round(255 * go)})`; mark(540 - w / 2, mid - w * 101.03 / 640, w); x.restore() }
+}
 /** 사람이 더 넣은 글 */
 function moreTexts(x: Ctx, plan: ReelPlan, t: Timing, n: number, f: number, items: Box[]) {
   const time = t.blocks[n], b = plan.blocks[n], stop = time.stop ?? time.end
@@ -246,7 +251,7 @@ export function dressTwo(x: Ctx, plan: ReelPlan, t: Timing, n: number, f: number
     const now = t.blocks[n].card!, since = (from: number) => (f - from) / FPS
     x.fillStyle = SHEET[c.kind] ?? `rgba(0,0,0,${DIM[c.kind]! * (c.kind === 'why' ? ease(since(now.at) / 0.15) : 1)})`; x.fillRect(0, 0, W, H)
     shifted(x, () => drawCard(x, c, since(now.at), since(now.first), since(now.second)))
-  }, items => moreTexts(x, plan, t, n, f, items))
+  }, items => moreTexts(x, plan, t, n, f, items), () => opening(x, t.blocks[n], f, mark, MID + SHIFT))
   const time = t.blocks[n], b = plan.blocks[n], look = plan.look ?? {}, items: Box[] = [], sec = (from: number) => (f - from) / FPS
   const card = time.card && time.card.at <= f && f < time.card.end ? time.card : null
   if (card) {
@@ -255,15 +260,7 @@ export function dressTwo(x: Ctx, plan: ReelPlan, t: Timing, n: number, f: number
     if (card.card.kind === 'steps') drawSteps(x, card.card.steps, f / FPS, card.marks!)
     else drawCard(x, card.card, sec(card.at), sec(card.first), sec(card.second))
   }
-  const stop = time.stop ?? time.end
-  if (time.ask != null) {
-    if (f >= stop) {
-      const p = sec(stop)
-      x.fillStyle = `rgba(14,18,44,${0.93 * ease(p / 0.22)})`; x.fillRect(0, 0, W, H)
-      const go = clip((p - 0.15) / 0.5, 0, 1), w = 520 * (1 + 0.04 * p)
-      if (go > 0) { x.save(); x.globalAlpha = Math.min(1, go * 1.6); x.fillStyle = `rgb(255,255,${Math.round(255 * go)})`; mark(540 - w / 2, MID - w * 101.03 / 640, w); x.restore() }
-    } else if (f >= time.ask) at(x, 540, MID, back(sec(time.ask) / 0.34), 6 * Math.sin(Math.floor(sec(time.ask) * 12) / 2), 1, () => big(x, '?', 300, YELLOW, 10))
-  }
+  opening(x, time, f, mark, MID)
   const g = x.createLinearGradient(0, 0, 0, H)
   for (const [y, k] of [[0, 0.08], [380, 0.08], [560, 0], [1030, 0], [1120, 0.2], [1330, 0.2], [1460, 0], [H, 0]]) g.addColorStop(y / H, `rgba(0,0,0,${k})`)
   x.fillStyle = g; x.fillRect(0, 0, W, H)

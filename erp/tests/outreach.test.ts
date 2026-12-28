@@ -37,6 +37,14 @@ test('요청 메일: 이미지 · 인터뷰 · 현장 취재를 한 통에, 갈 
   assert.match(a.body, /더 받지 않으시려면/); assert.doesNotMatch(a.body, /@성수/)
   assert.doesNotMatch(b.body, /현장 방문/); assert.match(b.body, /idx=1/)
 })
+test('팝업순례에 올린 곳: 올린 주소와 내릴 수 있다는 말을 먼저 적고, 거절하면 내리라고 알린다', () => {
+  const tour = 'https://www.instagram.com/p/tour/', m = askMail({ doc, visit: null, tour })
+  assert.match(m.subject, /팝업순례 소개와 이미지 사용 허가, 서면 인터뷰 문의/)
+  assert.ok(m.body.indexOf(tour) < m.body.indexOf('2. 서면 인터뷰 요청')); assert.match(m.body, /바로 내리거나 고치겠습니다/); assert.doesNotMatch(m.body, /소개하려고 합니다/)
+  assert.ok(askDm(doc, tour).includes(tour)); assert.ok(askDm(doc, tour).length < 1000)
+  const no = { answer: '거절' as const, quote: '' }, r = { answers: { image: no, interview: { answer: '' as const, quote: '' }, visit: { answer: '' as const, quote: '' } }, credit: '', stop: false, auto: false, summary: '' }, none = { image: '' as const, interview: '' as const, visit: '' as const }
+  assert.match(decide(none, r, true, true).needs, /내리거나/); assert.equal(decide(none, r, true).needs, '')
+})
 test('답 읽기: 인용된 우리 글을 허락으로 읽지 않는다', () => {
   assert.equal(fresh('확인해 보겠습니다.\n\n2026년 12월 29일 (화) 오전 10:03, 더위클리 <a@b.kr>님이 작성:\n> "사용 가능"이라고만 회신'), '확인해 보겠습니다.')
   assert.equal(fresh('네\n-----Original Message-----\nFrom: x\n사용 가능'), '네')

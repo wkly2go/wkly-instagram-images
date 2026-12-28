@@ -91,7 +91,7 @@ def hooked():
 
 
 def series():
-    """시리즈 릴스 (series): 물음표 · 로고 화면 없이, 단계는 한 장면에 하나씩"""
+    """시리즈 릴스 (series): 이름표 없이, 단계는 한 장면에 하나씩"""
     step = lambda n, label: dict(kind='steps', steps=[dict(label=label)], **({'from': n} if n > 1 else {}))
     return dict(form='two', series='tips', title='줄 서지 않고', place='들어가는 법', outro=True, blocks=[
         dict(role='open', label='', say='시험 팝업, 줄 서지 않고 들어가는 방법입니다.', shots=[shot(1, 0.5, 2)]),

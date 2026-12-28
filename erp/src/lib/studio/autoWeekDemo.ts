@@ -26,7 +26,7 @@ async function picture(name: string): Promise<File> {
 function make(s: AutoSpot, list: Popup[], permits: string[], n: number): Made | null {
   const items = Array.from({ length: 4 }, (_, i) => ({ idx: n * 10 + i, title: `[예시] ${['향수', '문구', '디저트', '운동화'][i]} 팝업`, summary: '', cat: HOWTO[s.form]?.cats[0] ?? '', images: [`h${n}${i}`, `c${n}${i}`] }))
   const say = '들어오자마자 무엇을 하는 곳인지 알 수 있게 입구를 비워 두었습니다. 줄이 길어져도 안이 보입니다.'
-  if (s.line === 'tour') return makeTour(s.form, s.day, list, permits, { at: `${s.day} 09:09`, areas: [['성수카페거리'], ['여의도'], ['홍대 관광특구']].map(([a]) => ({ a, f: Array.from({ length: 12 }, (_, i) => ({ h: String(i + 10), l: i > 6 ? 3 : i > 2 ? 2 : 1 })) })) })
+  if (s.line === 'tour') return makeTour(s.form, s.day, list, { ok: permits, no: [] }, { at: `${s.day} 09:09`, areas: [['성수카페거리'], ['여의도'], ['홍대 관광특구']].map(([a]) => ({ a, f: Array.from({ length: 12 }, (_, i) => ({ h: String(i + 10), l: i > 6 ? 3 : i > 2 ? 2 : 1 })) })) })
   if (s.line === 'venue') return makeVenue(s.day, [{ idx: n, title: '[예시] 1층 스튜디오', summary: SPACE, images: n % 2 ? [`v${n}a`, `v${n}b`, `v${n}c`] : [`v${n}a`], points: [], apply: [] }], [])
   if (s.line === 'interview') return makeInterview(s.day, n % 3 ? [{ id: `i${n}`, brand: '[예시] 문구 브랜드', event_name: '[예시] 문구 팝업', venue: '성수', image_use: '가능', answers: { Q1: say, Q2: say, Q4: say, Q7: say, Q9: say }, photos: Array.from({ length: 5 }, (_, i) => ({ drive: `d${i}`, name: `i${n}${i}` })) } as never] : [], [])
   if (s.line === 'trend' && n < 20) { const d = trendDemo(), doc = trendCarousel(d, s.day); return { title: d.title.slice(0, 80), doc, pics: Object.fromEntries(allSlots('trend', doc).map((k, i) => [k, { name: `t${n}${i}` }])), used: ['demo'], wait: [] } as Made }
@@ -60,7 +60,11 @@ export function createAutoWeekDemo(studio: () => StudioApi, today = new Date()):
   const all = () => slots ??= build(), one = async (id: string) => (await all()).find(s => s.id === id)!
   return {
     async autoDesk() { return { ...on, admin: true, reviewer: true } },
-    async autoSlots(from, to) { return structuredClone((await all()).filter(s => s.day >= from && s.day <= to)) },
+    async autoSlots(from, to) {
+      const list = (await all()).filter(s => s.day >= from && s.day <= to)
+      for (const s of list) if (s.studio && s.studio_id) { const x = await studio().studioItem(s.studio_id); if (x) Object.assign(s.studio, { doc: x.doc, updated_at: x.updated_at }) }   // 고친 글과 영상이 바로 보이게
+      return structuredClone(list)
+    },
     async autoPopups(from, to) { return list.filter(p => p.start <= to && p.end >= from).map((p): AutoPopup => ({ slug: p.slug, title: p.title, region: p.region, start_on: p.start, end_on: p.end, ok: permit.get(p.slug) ?? null })) },
     async setPermit(p, ok) { permit.set(p.slug, ok) },
     async switchAuto(make, publish) { on = { make, publish } },

@@ -7,8 +7,8 @@ export interface Outreach {
   popup_id: string; stage: Stage; email: string; /** 주소가 적힌 공식 쪽 */ email_url: string; asks: Ask[]; visit_on: string | null
   subject: string; body: string; image: Answer; interview: Answer; visit: Answer
   /** 그렇게 읽은 답의 문장 */ quotes: Partial<Record<Ask, string>>; credit: string; reply_from: '' | '메일' | 'DM'
-  /** 사람이 볼 까닭 */ needs: string; note: string; stopped: boolean; hold_until: string | null; /** '배포하기'를 누른 뒤 나갈 때 */ send_at: string | null; sent_at: string | null; replied_at: string | null
-  title: string; venue: string; starts: string; ends: string; permit: string; instagram: string | null
+  /** 사람이 볼 까닭 */ needs: string; note: string; stopped: boolean; hold_until: string | null; /** 이날 팝업순례가 올라간 뒤에 글을 씀 */ after_on: string | null; /** '배포하기'를 누른 뒤 나갈 때 */ send_at: string | null; sent_at: string | null; replied_at: string | null
+  title: string; venue: string; starts: string; ends: string; permit: string; instagram: string | null; /** 이미 올린 팝업순례 주소 */ tour: string | null
 }
 export interface OutreachDesk {
   read: boolean; admin: boolean; /** 배포할 수 있는 검수자 */ can: boolean; /** 지금 누르면 나갈 때 */ next: string; /** 오늘 보낸 수 */ today: number
@@ -35,7 +35,7 @@ export const sortOutreach = (list: Outreach[]) => [...list].sort((a, b) => (outr
 /** 배포할 수 있는 것: 글을 다 썼고 아직 확인하지 않은 메일 */
 export const canSend = (o: Pick<Outreach, 'stage' | 'subject' | 'email' | 'stopped'>) => o.stage === '보낼 준비' && !!o.subject && !!o.email && !o.stopped
 
-const COLS = 'popup_id,stage,email,email_url,asks,visit_on,subject,body,image,interview,visit,quotes,credit,reply_from,needs,note,stopped,hold_until,send_at,sent_at,replied_at,popups!inner(starts,ends,permit,title:doc->>title,venue:doc->>venue,instagram:doc->>instagram)'
+const COLS = 'popup_id,stage,email,email_url,asks,visit_on,subject,body,image,interview,visit,quotes,credit,reply_from,needs,note,stopped,hold_until,after_on,send_at,sent_at,replied_at,popups!inner(starts,ends,permit,title:doc->>title,venue:doc->>venue,instagram:doc->>instagram,tour:links->>tour)'
 export function createSupabaseOutreachApi(sb: SupabaseClient): OutreachApi {
   const fail = (e: { message: string } | null) => { if (e) throw new ApiError(e.message) }
   return {
@@ -43,7 +43,7 @@ export function createSupabaseOutreachApi(sb: SupabaseClient): OutreachApi {
     async listOutreach() {
       const r = await sb.from('popup_outreach').select(COLS).is('popups.removed_at', null).order('created_at', { ascending: false }).limit(300)
       fail(r.error)
-      return ((r.data ?? []) as unknown as (Outreach & { popups: Pick<Outreach, 'title' | 'venue' | 'starts' | 'ends' | 'permit' | 'instagram'> })[]).map(({ popups, ...o }) => ({ ...o, ...popups }))
+      return ((r.data ?? []) as unknown as (Outreach & { popups: Pick<Outreach, 'title' | 'venue' | 'starts' | 'ends' | 'permit' | 'instagram' | 'tour'> })[]).map(({ popups, ...o }) => ({ ...o, ...popups }))
     },
     async switchOutreach(read) { fail((await sb.rpc('outreach_switch', { p_read: read })).error) },
     async approveOutreach(seen) { const r = await sb.rpc('outreach_approve', { p_seen: seen.map(({ popup_id, email, subject, body }) => ({ popup_id, email, subject, body })) }); fail(r.error); return r.data as { n: number; at: string } },

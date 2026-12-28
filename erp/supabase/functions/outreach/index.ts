@@ -23,8 +23,8 @@ async function rpc<T>(name: string, args?: Record<string, unknown>): Promise<T> 
   return data as T
 }
 const kst = () => new Date(Date.now() + 9 * 3600_000), today = () => kst().toISOString().slice(0, 10)
-interface Row { popup_id: string; stage: string; email: string; asks: Ask[]; visit_on: string | null; subject: string; body: string; image: Answer; interview: Answer; visit: Answer; thread_id: string | null; seen: string[]; tries: number; sent_at: string | null; replied_at: string | null; popups: { doc: PopupDoc; starts: string; ends: string; links: Record<string, string>; permit: string } }
-const COLS = 'popup_id, stage, email, asks, visit_on, subject, body, image, interview, visit, thread_id, seen, tries, sent_at, replied_at, popups!inner(doc, starts, ends, links, permit)'
+interface Row { popup_id: string; stage: string; email: string; asks: Ask[]; visit_on: string | null; /** 이날 팝업순례가 올라간 뒤에 글을 씀 */ after_on: string | null; subject: string; body: string; image: Answer; interview: Answer; visit: Answer; thread_id: string | null; seen: string[]; tries: number; sent_at: string | null; replied_at: string | null; popups: { doc: PopupDoc; starts: string; ends: string; links: Record<string, string>; permit: string } }
+const COLS = 'popup_id, stage, email, asks, visit_on, after_on, subject, body, image, interview, visit, thread_id, seen, tries, sent_at, replied_at, popups!inner(doc, starts, ends, links, permit)'
 const put = async (id: string, more: Record<string, unknown>, stage?: string) => {
   let q = sb.from('popup_outreach').update({ ...more, updated_at: new Date().toISOString() }).eq('popup_id', id)
   if (stage) q = q.eq('stage', stage) // 그사이 사람이 바꿨으면 건드리지 않음
@@ -40,19 +40,21 @@ async function rows(q: ReturnType<typeof open>): Promise<Row[]> {
 // ── AI
 async function closed(): Promise<string> {
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return 'AI 열쇠가 서버에 없습니다.'
-  const [credit, month] = await Promise.all([sb.from('app_settings').select('value').eq('key', 'anthropic_free_credit').maybeSingle(), sb.rpc('ai_month_state')])
+  const [credit, month] = await Promise.all([sb.from('app_settings').select('value').eq('key', 'anthropic_free_credit').maybeSingle(), sb.rpc('ai_budget_state', { p_source: 'outreach' })])
   const c = credit.data?.value as { paid_allowed?: boolean; grants?: { left_usd?: number; expires_at?: string }[] } | null
   if (c && !c.paid_allowed && !(c.grants ?? []).some(g => Number(g.left_usd ?? 0) > 0 && Date.parse(g.expires_at ?? '') > Date.now())) return '남은 AI 크레딧이 없습니다.'
-  return (month.data as { ok?: boolean } | null)?.ok === false ? '이번 달 AI 한도에 닿았습니다.' : ''
+  const m = month.data as { ok?: boolean; say?: string } | null
+  return m?.ok === false ? m.say || '이번 달 AI 한도에 닿았습니다.' : ''
 }
 const record = (u: Anthropic.Usage) => sb.rpc('ai_usage_record', { p_source: 'outreach', p_agent: null, p_model: MODEL, p_input: u.input_tokens, p_output: u.output_tokens, p_cache_read: u.cache_read_input_tokens ?? 0, p_cache_write: u.cache_creation_input_tokens ?? 0, p_web: u.server_tool_use?.web_search_requests ?? 0 })
+// 웹 검색을 쓰는 호출: 표시 하나를 달면 검색을 되풀이할 때 앞서 읽은 결과를 싸게 다시 읽는다 (답은 그대로)
 async function ask(system: string, tool: { name: string }, text: string, web = 0): Promise<unknown> {
   const stop = await closed()
   if (stop) throw new Told(stop)
   const messages: Anthropic.MessageParam[] = [{ role: 'user', content: text }], client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY'), maxRetries: 1 })
   for (let i = 0; i < 4; i++) {
     const res = await client.messages.stream({
-      model: MODEL, max_tokens: 12_000, system, messages, output_config: { effort: web ? 'medium' : 'low' }, tool_choice: { type: 'auto' },
+      model: MODEL, max_tokens: 12_000, system: web ? [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }] : system, messages, output_config: { effort: web ? 'medium' : 'low' }, tool_choice: { type: 'auto' },
       tools: [...(web ? [{ type: 'web_search_20260209', name: 'web_search', max_uses: web, user_location: { type: 'approximate', country: 'KR', timezone: 'Asia/Seoul' } }] : []), tool] as never,
     }).finalMessage()
     await record(res.usage)
@@ -162,7 +164,7 @@ async function settle(r: Row, seen: string[], via: '메일' | 'DM', text: string
   const got = text ? toRead(await ask(READ, READ_TOOL, readRequest(title, asked, text)), text, asked) : null
   if (got?.auto) return put(r.popup_id, { seen: [...r.seen, ...seen] })
   if (!got) return void await rpc('outreach_reply', { p_popup: r.popup_id, p_seen: seen, p_from: via, p_given: {}, p_quotes: {}, p_credit: '', p_needs: `${via}에 온 답을 읽지 못했습니다. 직접 봐 주세요`, p_note: '', p_stop: false })
-  const { given, needs } = decide(r, got, sure)
+  const { given, needs } = decide(r, got, sure, !!r.popups.links.tour)
   await rpc('outreach_reply', { p_popup: r.popup_id, p_seen: seen, p_from: via, p_given: got.stop ? {} : Object.fromEntries(ASKS.filter(k => got.answers[k].answer).map(k => [k, given[k]])),
     p_quotes: Object.fromEntries(ASKS.filter(k => got.answers[k].quote).map(k => [k, got.answers[k].quote])), p_credit: got.credit, p_needs: needs, p_note: got.summary, p_stop: got.stop })
 }
@@ -214,9 +216,9 @@ async function write(): Promise<number> {
   const { data } = await sb.from('acct_holidays').select('day').gte('day', today()), off = (data ?? []).map(h => h.day as string)
   // 못 나간 채 사흘이 지나면 방문 희망일이 가까워지므로 날짜를 다시 잡는다
   const late = new Date(Date.now() + 5 * 86400_000).toISOString().slice(0, 10)
-  const list = (await rows(open().eq('stage', '보낼 준비').is('sent_at', null))).filter(r => !r.subject || (r.visit_on && r.visit_on < late))
+  const list = (await rows(open().eq('stage', '보낼 준비').is('sent_at', null))).filter(r => !r.after_on && (!r.subject || (r.visit_on && r.visit_on < late)))
   for (const r of list) {
-    const visit = visitDay(today(), r.popups.starts, r.popups.ends, off), m = askMail({ doc: r.popups.doc, home: r.popups.links.home, visit })
+    const visit = visitDay(today(), r.popups.starts, r.popups.ends, off), m = askMail({ doc: r.popups.doc, home: r.popups.links.home, tour: r.popups.links.tour, visit })
     await put(r.popup_id, { ...m, visit_on: visit, asks: visit ? [...ASKS] : ['image', 'interview'] }, '보낼 준비')
   }
   return list.length

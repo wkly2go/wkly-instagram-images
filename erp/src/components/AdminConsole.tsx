@@ -4,6 +4,7 @@
 import { useState } from 'react'
 import { useApp, useAsync } from '../lib/app'
 import { API_CATALOG, apiState, estimatedBalance, isAdminKey, monthTotal, unlistedSecrets, usd, usedPct, type ConsoleCostState, type ConsoleOverview } from '../lib/adminConsole'
+import { AiBudget } from './AiBudget'
 import { SectionHead } from './ui'
 import './AdminConsole.css'
 
@@ -28,7 +29,7 @@ export function AdminConsole() {
 /** AI 팀·비용 › Claude Console: 에이전트 · 세션 · 사용량 · 결제 (2026-11-29 대표 'ai에 관련된 것은 모두 ai 팀비용에 넣어') */
 export function ClaudeConsole() {
   const data = useOverview()
-  return data ? <Parts data={data} show="ai" /> : <p className="t-cap">Claude Console 기록은 운영 계정의 관리자에게만 보입니다.</p>
+  return data ? <><AiBudget /><Parts data={data} show="ai" /></> : <p className="t-cap">Claude Console 기록은 운영 계정의 관리자에게만 보입니다.</p>
 }
 /** Console 실제 비용: 관리자용 열쇠를 한 번 넣으면 하루 네 번 자동으로 받음 (열쇠는 금고에만 · 다시 보여 주지 않음) */
 function ConsoleCostBox({ data }: { data: ConsoleOverview }) {
@@ -160,7 +161,6 @@ function Parts({ data, show }: { data: ConsoleOverview; show: 'admin' | 'ai' }) 
                 <dt>Console 이 보여 준 이번 달</dt><dd>{con?.org_month_used_usd != null ? `${usd(con.org_month_used_usd)} / ${usd(con.org_month_limit_usd)}` : '—'} <small>{credit?.balance_as_of ? `${day(credit.balance_as_of)} 화면 기준` : ''}</small></dd>
                 <dt>크레딧 잔액</dt><dd>{credit?.balance_usd != null ? usd(credit.balance_usd) : '—'} <small>{credit?.balance_as_of ? `${day(credit.balance_as_of)} 기록` : ''}{credit?.monthly_credit_usd ? ` · 매달 ${usd(credit.monthly_credit_usd)} 충전` : ''}</small></dd>
                 <dt>실제 결제 금액</dt><dd>{credit?.paid_allowed ? '유료 사용 허용됨' : '$0.00'} <small>{credit?.paid_allowed ? '' : '크레딧 안에서만 사용 · 결제 수단 없음'}</small></dd>
-                <dt>한도</dt><dd>에이전트 월 {usd(data.billing.agent_budget?.monthly_usd)} <small>전체 월 {usd(data.billing.month_cap)}</small></dd>
               </dl>
               {limit ? <div className="acon-meter" title={`${usedPct(used, limit)}%`}><i style={{ width: `${usedPct(used, limit)}%` }} /></div> : null}
               <ul className="acon-grants">{(credit?.grants ?? []).map(g => (

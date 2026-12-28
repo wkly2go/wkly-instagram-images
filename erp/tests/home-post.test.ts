@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import test, { after } from 'node:test'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { build } from 'esbuild'
+import { HOME_NAMES } from '../src/lib/lazyNames.ts'
+import { itemRows, popSlug, popupRow, preview, publishAt, rowProblem, trendRow } from '../src/lib/studio/homePost.ts'
+import { emptyItem, emptyPopup } from '../src/lib/studio/popup.ts'
+import { trendDemo } from '../src/lib/studio/trendDemo.ts'
+
+const temp = await mkdtemp(join(dirname(fileURLToPath(import.meta.url)), '.home-post-'))
+await build({ entryPoints: [fileURLToPath(new URL('../src/lib/studio/homePostApi.ts', import.meta.url))], outdir: temp, bundle: true, platform: 'node', format: 'esm', packages: 'external', outExtension: { '.js': '.mjs' }, logLevel: 'silent' })
+const { createDemoHomePostApi, runnerState } = await import(pathToFileURL(join(temp, 'homePostApi.mjs')).href)
+after(async () => { await rm(temp, { recursive: true, force: true }) })
+
+const popup = { ...emptyPopup(), title: '예시 <조명> 팝업', region: '홍대', start: '2027-01-02', end: '2027-01-10', hours: '11:00 – 20:00', district: '서울 마포구', address: '예시로 1', venue: '예시 공간', intro: '도입', info: '정보', sources: '예시 https://example.com', cover: 'x',
+  items: [{ ...emptyItem('a1', 'x'), heading: '입구 <1>', body: '설명' }, { ...emptyItem('a2', 'y'), heading: '둘째', body: '설명' }] }
+
+test('팝업 스케줄은 사진 자리 하나와 일정표 칸을 함께 만든다', () => {
+  const r = popupRow('p', popup, ['f1', 'f2'])
+  assert.equal(r.category, '홍대팝업'); assert.equal(r.board, 'schedule'); assert.deepEqual(r.photos, ['f1'])
+  assert.equal(rowProblem(r), null); assert.doesNotMatch(r.html, /사진 넣기/); assert.match(r.html, /&lt;조명&gt;/)
+  assert.equal(r.pop?.region, '홍대'); assert.equal(r.pop?.slug, popSlug(popup)); assert.match(r.pop!.slug, /^2027-01-02-예시-조명-팝업$/)
+})
+test('팝업 아이템은 사진 한 장에 글 하나', () => {
+  const rows = itemRows('p', popup, ['f1', 'f2'])
+  assert.deepEqual(rows.map(r => [r.key, r.photos[0]]), [['a1', 'f1'], ['a2', 'f2']])
+  assert.ok(rows.every(r => rowProblem(r) === null && r.pop === null && !/<1>/.test(r.html)))
+})
+test('사진 자리와 수가 다르면 막는다', () => {
+  assert.match(rowProblem(popupRow('p', popup, []))!, /사진/)
+  assert.equal(preview('<p>[[사진 1]]</p>', ['blob:1"x']), '<p><img src="blob:1&quot;x" alt=""></p>')
+})
+test('트렌드는 공개일 오전 10시, 지난 날이면 바로', () => {
+  const now = Date.parse('2027-01-03T00:00:00Z')
+  assert.equal(publishAt('2027-01-04', now), '2027-01-04T01:00:00.000Z'); assert.equal(publishAt('2027-01-02', now), null); assert.equal(publishAt(null, now), null)
+})
+test('올리는 PC 상태', () => {
+  const now = Date.now(), at = new Date(now - 60_000).toISOString()
+  assert.equal(runnerState({ seen_at: at, version: '1.0' }, now), 'on'); assert.equal(runnerState({ seen_at: at, version: null }, now), 'no-ext'); assert.equal(runnerState({ seen_at: new Date(now - 600_000).toISOString(), version: '1.0' }, now), 'off'); assert.equal(runnerState(null), 'off')
+})
+test('나중에 불러오는 이름이 실제 통신과 같고, 같은 글은 두 번 줄 서지 않는다', async () => {
+  const api = createDemoHomePostApi()
+  assert.deepEqual(Object.keys(api).sort(), Object.keys(HOME_NAMES).sort())
+  const r = popupRow('p', popup, ['f1'])
+  assert.equal(await api.addHomePosts('r', [r], null), 1); assert.equal(await api.addHomePosts('r', [r], null), 0)
+})
+test('확장은 우리 화면과 홈페이지에서만 일하고 열쇠를 다루지 않는다', () => {
+  const read = (n: string) => readFileSync(new URL(`../public/home-ext/${n}`, import.meta.url), 'utf8'), m = JSON.parse(read('manifest.json'))
+  assert.deepEqual(m.permissions, ['scripting']); assert.deepEqual(m.host_permissions, ['https://wkly.imweb.me/*', 'https://www.thewklyn.com/*']); assert.deepEqual(m.content_scripts[0].matches, ['https://wkly-erp.pages.dev/*'])
+  assert.doesNotMatch(read('background.js') + read('bridge.js'), /write_token|csrf|cookie|localStorage|password/i)
+  assert.match(read('bridge.js'), /location\.pathname !== '\/home-post'/)
+})
+test('트렌드 글은 표지와 사례 두 장이 제자리에 들어간다', () => {
+  const r = trendRow('t', trendDemo(), ['f1', 'f2', 'f3'])
+  assert.equal(rowProblem(r), null); assert.doesNotMatch(r.html, /사진 넣기/)
+  assert.deepEqual([...r.html.matchAll(/\[\[사진 (\d)\]\]/g)].map(m => m[1]), ['1', '2', '3'])
+})

@@ -1,12 +1,13 @@
 // 제작실 첫 화면: 주마다 여섯 시리즈 (2026-12-22)
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { ArrowLeft, ChevronLeft, ChevronRight, LayoutTemplate, Plus, Upload } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, ChevronRight, CircleHelp, LayoutTemplate, Plus, Upload } from 'lucide-react'
 import { useAction, useApp, useAsync } from '../../lib/app'
 import { statusLabel, type Review } from '../../lib/contentReview'
-import { useRouter } from '../../lib/router'
-import { MAKE_NAMES, makeKind } from '../../lib/studio/makeTabs'
+import { Link, useRouter } from '../../lib/router'
+import { MAKE_NAMES, MAKE_NAV, makeKind, makePath, type MakeKind } from '../../lib/studio/makeTabs'
 import { addWeeks, CARDS, CARRY, CLASSIC, defaultTitle, DESIGN_OPEN, emptyDoc, ENGINE, seriesOf, slotsOf, weekLabel, weekOf, type SeriesKey } from '../../lib/studio/model'
 import { loadPictures, type Pictures } from '../../lib/studio/pictures'
+import { canSend, outreachTab } from '../../lib/studio/outreachApi'
 import type { StudioRow } from '../../lib/studio/studioApi'
 import { Badge, Button, Empty, type Tone } from '../ui'
 import { PostedLinks } from './PostedLinks'
@@ -23,6 +24,7 @@ const Trends = lazy(() => import('./TrendDesk').then(m => ({ default: m.TrendDes
 const TrendEdit = lazy(() => import('./TrendEditor').then(m => ({ default: m.TrendEditor })))
 const Popups = lazy(() => import('./PopupDesk').then(m => ({ default: m.PopupDesk })))
 const PopupEdit = lazy(() => import('./PopupEditor').then(m => ({ default: m.PopupEditor })))
+const HomeDesk = lazy(() => import('./HomeDesk'))
 const Drafts = lazy(() => import('./DraftDesk'))
 const Backlinks = lazy(() => import('./BacklinkDesk'))
 const Outreaches = lazy(() => import('./OutreachDesk'))
@@ -31,6 +33,7 @@ const InterviewEdit = lazy(() => import('./InterviewEditor').then(m => ({ defaul
 const MakeList = lazy(() => import('./MakeList').then(m => ({ default: m.MakeList })))
 const CreativeDesk = lazy(() => import('./CreativeDesk').then(m => ({ default: m.CreativeDesk })))
 const Videos = lazy(() => import('../VideoEdits').then(m => ({ default: m.VideoEdits })))
+const Guide = lazy(() => import('./StudioGuide'))
 const Reel = lazy(() => import('./ReelEditor').then(m => ({ default: m.ReelEditor })))
 export const stateOf = (item: Pick<StudioRow, 'review_id'>, reviews: Review[]): { text: string; tone: Tone } => {
   const r = reviews.find(x => x.id === item.review_id)
@@ -51,14 +54,27 @@ export default function StudioMake({ reviews, onUpload }: { reviews: Review[]; o
   const film = kind === 'video' ? query.get('reel') : null
   if (film) return <Suspense fallback={<Empty>불러오는 중</Empty>}><Reel key={film} id={film} /></Suspense>
   if (edit) return <StudioEditor key={edit} id={edit} reviews={reviews} />
-  if (kind === 'auto') return <AutoWeek reviews={reviews} />
+  if (kind === 'auto') return <><MakeNav kind={kind} /><AutoWeek reviews={reviews} /></>
   return (
     <div className="st">
-      <div className="st-back"><Button kind="outline" size="sm" onClick={() => navigate('/review?s=make')}><ArrowLeft size={13} /> 한 주 콘텐츠</Button><h2>{MAKE_NAMES[kind]}</h2></div>
+      <MakeNav kind={kind} />
+      {!MAKE_NAV.some(g => g.items.some(i => i.key === kind)) && <div className="st-back"><Button kind="outline" size="sm" onClick={() => navigate('/review?s=make')}><ArrowLeft size={13} /> 한 주 콘텐츠</Button><h2>{MAKE_NAMES[kind]}</h2></div>}
       {kind === 'carousel' && <p className="st-note">12월 26일에 확정한 디자인으로 만듭니다. 글과 사진을 넣고 '배포로 보내기'를 누르세요. 다른 곳에서 만든 것은 <Button kind="outline" size="sm" onClick={onUpload}><Upload size={13} /> 완성본 올리기</Button></p>}
-      {kind === 'six' || kind === 'carousel' ? <Week key={kind} classic={kind === 'carousel'} reviews={reviews} /> : <Suspense fallback={<Empty>불러오는 중</Empty>}>{kind === 'draft' ? <Drafts /> : kind === 'list' ? <MakeList reviews={reviews} /> : kind === 'popup' || kind === 'item' ? <Popups key={kind} part={kind === 'item' ? 'item' : 'home'} reviews={reviews} /> : kind === 'creative' ? <CreativeDesk reviews={reviews} onUpload={onUpload} /> : kind === 'text' ? <Texts /> : kind === 'letter' ? <Letters reviews={reviews} /> : kind === 'trend' ? <Trends reviews={reviews} /> : kind === 'backlink' ? <Backlinks /> : kind === 'outreach' ? <Outreaches /> : kind === 'interview' ? <Interviews reviews={reviews} /> : <Videos reviews={reviews} />}</Suspense>}
+      {kind === 'six' || kind === 'carousel' ? <Week key={kind} classic={kind === 'carousel'} reviews={reviews} /> : <Suspense fallback={<Empty>불러오는 중</Empty>}>{kind === 'home' ? <section className="aw"><HomeDesk reviews={reviews} /></section> : kind === 'draft' ? <Drafts /> : kind === 'list' ? <MakeList reviews={reviews} /> : kind === 'popup' || kind === 'item' ? <Popups key={kind} part={kind === 'item' ? 'item' : 'home'} reviews={reviews} /> : kind === 'creative' ? <CreativeDesk reviews={reviews} onUpload={onUpload} /> : kind === 'text' ? <Texts /> : kind === 'letter' ? <Letters reviews={reviews} /> : kind === 'trend' ? <Trends reviews={reviews} /> : kind === 'backlink' ? <Backlinks /> : kind === 'outreach' ? <Outreaches /> : kind === 'interview' ? <Interviews reviews={reviews} /> : <Videos reviews={reviews} />}</Suspense>}
     </div>
   )
+}
+
+/** 제작 메뉴 한 줄: 준비 · SNS · 홈페이지. 어느 화면에서나 같은 자리에 있음 */
+function MakeNav({ kind }: { kind: MakeKind }) {
+  const { api, version } = useApp()
+  // 사람이 볼 섭외 건수. 못 받아도 화면은 그대로 열림
+  const calls = useAsync(async () => (await api.listOutreach().catch(() => [])).filter(o => canSend(o) || outreachTab(o) === 'todo').length, [api, version], 0).data
+  const [help, setHelp] = useState(false)
+  return <><nav className="mk" aria-label="제작 메뉴">{MAKE_NAV.map(g => <section key={g.name} className={`n${g.items.length}`}><h3>{g.name}</h3><ul>
+    {g.items.map(i => <li key={i.key}><Link to={makePath(i.key)} aria-current={i.key === kind ? 'page' : undefined}>{i.label}{i.key === 'outreach' && calls > 0 && <b aria-label={`${calls}건 확인`}>{calls}</b>}</Link></li>)}
+  </ul></section>)}<button type="button" className="mk-help" onClick={() => setHelp(true)}><CircleHelp size={14} aria-hidden /> 사용법 보기</button></nav>
+    {help && <Suspense fallback={null}><Guide kind={kind} onClose={() => setHelp(false)} /></Suspense>}</>
 }
 
 function Week({ classic, reviews }: { classic: boolean; reviews: Review[] }) {

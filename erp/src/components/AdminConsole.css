@@ -41,6 +41,26 @@
 .acon-days span:last-child i { background: var(--ink-strong); }
 .acon-days em { position: absolute; bottom: -16px; font-style: normal; font-size: 10px; color: var(--tx-sub); font-family: var(--mono); }
 .acon-side .acon-table { margin-top: 20px; }
+/* 이번 달 AI 몫 */
+.abud { margin-bottom: 12px; }
+.abud-line { margin: 2px 0 0; font-size: var(--fs-body); font-weight: 600; color: var(--tx-title); }
+/* 카드 안쪽 여백이 없어 글을 표의 첫 칸과 같은 자리에 맞춤 */
+.abud-line, .abud-foot, .abud .acon-note { padding-inline: 8px; }
+.abud .acon-note { margin-bottom: 8px; }
+.abud .acon-meter { margin-inline: 8px; }
+.abud-table { table-layout: fixed; }
+.abud-table th:nth-child(2), .abud-table th:nth-child(3), .abud-table th:nth-child(4) { width: 92px; }
+.abud-table td:first-child { white-space: normal; }
+.abud-table td small { margin-left: 10px; font-size: 12px; color: var(--tx-sub); }
+.abud-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; font-size: var(--fs-body); color: var(--tx-sub); }
+.abud-foot b { color: var(--tx-title); font-variant-numeric: tabular-nums; }
+.abud-foot label { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.abud-foot .input { width: 96px; text-align: right; }
+@media (max-width: 700px) {
+  .abud-table th:nth-child(2), .abud-table th:nth-child(3) { width: 66px; }
+  .abud-table th:nth-child(4) { width: 76px; }
+  .abud-table td small { display: block; margin: 1px 0 0; }
+}
 .acon-key { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--fx-stroke); border-radius: 6px; }
 .acon-key h4 { margin: 0 0 6px; font-size: var(--fs-sub); font-weight: 600; color: var(--tx-title); }
 .acon-key h4 small { font-size: 12px; font-weight: 400; color: var(--tx-sub); margin-left: 6px; }
