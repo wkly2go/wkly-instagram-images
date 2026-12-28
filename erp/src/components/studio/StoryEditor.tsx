@@ -10,8 +10,9 @@ import { useRouter } from '../../lib/router'
 import { preview, storyRow } from '../../lib/studio/homePost'
 import { PHOTO_ACCEPT, photoProblem } from '../../lib/studio/pictures'
 import { addPopupPicture } from '../../lib/studio/popupPhoto'
-import { COVER_AT, KEYS, LEAST, MORE, MOST, newPart, PARTS, SERIES, storyIssues, storyLength, storyPhotos, storyText, type Series, type StoryDoc, type StoryKey, type StoryPart, type StoryPhoto } from '../../lib/studio/story'
+import { COVER_AT, KEYS, LEAST, MORE, MOST, newPart, PARTS, SERIES, storyIssues, storyLength, storyPhotos, storyText, WIDE_LEAST, wideCrop, type Series, type StoryDoc, type StoryKey, type StoryPart, type StoryPhoto } from '../../lib/studio/story'
 import { storyBlobs, type StoryRow } from '../../lib/studio/storyApi'
+import { storyFiles } from '../../lib/studio/storyFiles'
 import { ask } from '../Ask'
 import { Badge, Button, Empty, Modal, ViewTabs } from '../ui'
 import { stateOf } from './StudioMake'
@@ -59,6 +60,19 @@ function useUrls(photos: StoryPhoto[]): Record<string, string> {
   return urls
 }
 
+/** 대표 사진에서 가로 사진을 잘라 낼 수 없을 만큼 작은지 */
+function useSmall(url: string | undefined): boolean {
+  const [small, setSmall] = useState('')
+  useEffect(() => {
+    if (!url) return
+    const im = new Image()
+    im.onload = () => setSmall(wideCrop(im.naturalWidth, im.naturalHeight) ? '' : url)
+    im.src = url
+    return () => { im.onload = null }
+  }, [url])
+  return !!url && small === url
+}
+
 function Editor({ row, reviews, onReload }: { row: StoryRow; reviews: Review[]; onReload: () => void }) {
   const { api, bump, toast } = useApp()
   const { navigate } = useRouter()
@@ -68,7 +82,8 @@ function Editor({ row, reviews, onReload }: { row: StoryRow; reviews: Review[]; 
   const doc = state.doc, setDoc: SetDoc = fn => setState(w => ({ ...w, doc: fn(w.doc) }))
   const home = reviews.find(r => r.id === row.home_review_id && r.status !== '내림') ?? null
   const locked = home?.status === '승인' || home?.status === '게시함'
-  const issues = useMemo(() => storyIssues(doc), [doc]), long = storyLength(doc), photos = storyPhotos(doc), urls = useUrls(photos)
+  const long = storyLength(doc), photos = storyPhotos(doc), urls = useUrls(photos), front = doc.cover ? urls[keyOf(doc.cover)] : undefined, small = useSmall(front)
+  const issues = useMemo(() => [...(small ? [{ text: `대표 사진이 작습니다. 가로 ${WIDE_LEAST.toLocaleString()}px이 넘는 사진이어야 구글 디스커버에 크게 나올 수 있습니다.`, block: true }] : []), ...storyIssues(doc)], [doc, small])
   const doing = async (label: string, fn: () => Promise<void>) => { setWork(label); try { await fn() } catch (e) { toast(friendlyError(e)) } finally { setWork(null) } }
   const send = async () => {
     const bad = issues.find(x => x.block)
@@ -77,7 +92,7 @@ function Editor({ row, reviews, onReload }: { row: StoryRow; reviews: Review[]; 
       if (!(await settle())) return
       const d = latest().doc, title = d.title.trim().slice(0, 80)
       setWork('사진을 준비하는 중')
-      const files = (await storyBlobs(api, storyPhotos(d))).map((b, i) => new File([b], `${String(i + 1).padStart(2, '0')}_${i ? '본문' : '대표'}.jpg`, { type: 'image/jpeg' })), problem = uploadProblem(title, files)
+      const files = await storyFiles(api, d), problem = uploadProblem(title, files)
       if (problem) { toast(problem); return }
       const rid = home?.id ?? crypto.randomUUID()
       await api.submitReview({ id: rid, version: (home?.version ?? 0) + 1, title, kind: '홈페이지', caption: storyText(d), files }, (a, b) => setWork(`올리는 중 ${a + 1} / ${b}`))
@@ -106,7 +121,7 @@ function Editor({ row, reviews, onReload }: { row: StoryRow; reviews: Review[]; 
       <div className="iva-cols">
         {tab === 'view' ? <article className="stry-view">
           {/* storyHtml 은 글을 모두 이스케이프한 뒤 정해진 태그만 붙임 */}
-          <div dangerouslySetInnerHTML={{ __html: preview(storyRow(row.id, doc, []).html, photos.map(p => urls[keyOf(p)] ?? '')) }} />
+          <div dangerouslySetInnerHTML={{ __html: preview(storyRow(row.id, doc, []).html, [...photos.slice(0, doc.cover ? 1 : 0), ...photos].map(p => urls[keyOf(p)] ?? '')) }} />
         </article> : <fieldset className="iva-form" disabled={off}><Write doc={doc} setDoc={setDoc} on={state.on} setOn={on => setState(w => ({ ...w, on }))} urls={urls} reviews={reviews} /></fieldset>}
         <aside className="iva-side">
           <section>
@@ -158,7 +173,8 @@ function Write({ doc, setDoc, on, setOn, urls, reviews }: { doc: StoryDoc; setDo
       </div>
       <div className="stry-with">{photo(doc.cover, p => setDoc(d => ({ ...d, cover: p })), '대표 사진', false)}
         <div>{box('title', '제목', 2, '팝업 이름과 지역이 앞에 오게. … 앞은 첫 화면에서 크게 보입니다')}
-          <label>첫 화면에서 보일 자리<select className="select" value={doc.coverAt ?? 50} onChange={e => { const v = Number(e.target.value); setDoc(d => ({ ...d, coverAt: v })) }}>{COVER_AT.map(([v, name]) => <option key={v} value={v}>{name}</option>)}</select></label>{box('lead', '첫 문단', 4, '무엇이 언제까지 어디서 열리는지 두 문장으로')}</div></div>
+          <label>첫 화면에서 보일 자리<select className="select" value={doc.coverAt ?? 50} onChange={e => { const v = Number(e.target.value); setDoc(d => ({ ...d, coverAt: v })) }}>{COVER_AT.map(([v, name]) => <option key={v} value={v}>{name}</option>)}</select></label>
+          <p className="rv-sub">글자나 로고가 없는 현장 사진을 고릅니다. 가로 사진은 고른 자리를 남기고 저절로 만들어져 PC 첫 화면과 구글 디스커버에 쓰입니다.</p>{box('lead', '첫 문단', 4, '무엇이 언제까지 어디서 열리는지 두 문장으로')}</div></div>
     </section>
     <section>
       <h3>핵심 정보</h3>

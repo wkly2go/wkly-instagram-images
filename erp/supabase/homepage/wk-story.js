@@ -11,16 +11,16 @@ function kst(s){if(!s)return'';if(s.length<=10)return s;var d=new Date(s);return
 function css(){if(document.getElementById('wk-story-css'))return;var s=el('style');s.id='wk-story-css';s.textContent=CSS;document.head.appendChild(s)}
 var CSS=[
 '.wka,.wka *,.wka-cite,.wka-cite *,#wk-story,#wk-story *{box-sizing:border-box;word-break:keep-all;overflow-wrap:break-word}',
-'.wka,.wka-cite,#wk-story{font-family:"Noto Sans KR",sans-serif;color:#000}',
+'.wka{display:flow-root}.wka,.wka-cite,#wk-story{font-family:"Noto Sans KR",sans-serif;color:#000}',
 '.wka p,.wka h1,.wka h2,.wka ol,.wka ul{margin:0;padding:0}.wka{font-size:17px;line-height:1.75;text-align:left}.wka p{font-size:inherit;line-height:inherit}',
 '.wka a{color:#000;text-decoration:underline;text-underline-offset:3px}',
 /* 일정 글의 바깥 상자(테 · 그림자 · 안쪽 여백)는 기사에서만 걷음 */
 '.board_view .board_txt_area.wka-on{border:0;padding:0!important;background:none;box-shadow:none}.board_view .board_txt_area.wka-on::before,.board_view .board_txt_area.wka-on::after{display:none}',
 /* 첫 화면: 머리글 아래를 사진 한 장과 제목으로 채움. --wka-l 왼쪽 끝까지의 거리 · --wka-w 화면 폭 · --wka-h 남은 높이는 fit() 이 잼 */
 '.wka-cover,.wka-slide,.wka-end{width:var(--wka-w,100%);max-width:none;margin-left:var(--wka-l,0px)}',
-'.wka-cover{position:relative;height:var(--wka-h,86vh);min-height:460px;margin-top:var(--wka-t,0px);overflow:hidden;background:#f3f3f1;border-bottom:1.5px solid #000}.wka-cover>p{position:absolute;inset:0}.wka-cover img{display:block;width:100%!important;height:100%!important;max-width:none!important;margin:0!important;object-fit:cover;object-position:50% 50%}.wka-y0 img{object-position:50% 0}.wka-y25 img{object-position:50% 25%}.wka-y75 img{object-position:50% 75%}.wka-y100 img{object-position:50% 100%}',
+'.wka-cover{position:relative;height:var(--wka-h,86vh);min-height:460px;margin-top:var(--wka-t,0px);overflow:hidden;background:#f3f3f1;border-bottom:1.5px solid #000}.wka-cover>p{position:absolute;inset:0;margin:0}.wka-cover>.wka-tall{display:none}.wka-cover img{display:block;width:100%!important;height:100%!important;max-width:none!important;margin:0!important;object-fit:cover;object-position:50% 50%}.wka-y0 img{object-position:50% 0}.wka-y25 img{object-position:50% 25%}.wka-y75 img{object-position:50% 75%}.wka-y100 img{object-position:50% 100%}.wka-cover>.wka-wide img{object-position:50% 50%}@media(orientation:portrait){.wka-cover>.wka-tall{display:block}.wka-cover>.wka-wide{display:none}}',
 '.wka .wka-cover h1{position:absolute;left:var(--wka-p,24px);right:var(--wka-p,24px);bottom:48px;margin:0;font-weight:900;letter-spacing:-.035em;color:#000;text-wrap:balance}.wka-cover h1 span{-webkit-box-decoration-break:clone;box-decoration-break:clone}.wka-cover h1 .wka-t1{font-size:min(76px,5.3vw);line-height:1.42;background:#fff;padding:.02em .2em .06em}.wka-cover h1 .wka-t2{display:table;margin-top:12px;font-size:min(36px,2.6vw);line-height:1.4;letter-spacing:-.02em;background:#ffeb00;padding:.16em .42em .2em}',
-'.wka-head{display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:64px;align-items:start;padding-top:56px}.wka-lead>p+p{margin-top:20px;font-size:28px;line-height:1.62;font-weight:700;letter-spacing:-.02em}',
+'.wka-lead>.wka-by.wka-by{margin-top:18px;font-size:15px;line-height:1.6;font-weight:400;letter-spacing:0;color:#666}','.wka-head{display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:64px;align-items:start;padding-top:56px}.wka-lead>p+p{margin-top:20px;font-size:28px;line-height:1.62;font-weight:700;letter-spacing:-.02em}',
 '.wka .wka-chips{display:flex;flex-wrap:wrap;gap:6px}.wka .wka-chips span{border:1px solid #000;font-size:13px;line-height:1.6;font-weight:700;padding:1px 10px;white-space:nowrap}.wka .wka-chips span:first-child{background:#ffeb00}',
 '.wka .wka-info,.wka .wka-tab{width:100%;margin:0;border-collapse:collapse;border:0;border-top:3px solid #000;table-layout:auto}.wka .wka-tab{margin-top:18px}.wka table tr{border:0}.wka table th,.wka table td{border:0;border-bottom:1px solid #ccc;padding:11px 0;font-size:15px;line-height:1.6;text-align:left;vertical-align:top;background:none}.wka table th{font-weight:400;color:#666;padding-right:20px}.wka table td{font-weight:500}.wka .wka-info th{width:1%;white-space:nowrap}.wka .wka-tab th{width:42%;color:#000}',
 '.wka-nb{white-space:nowrap}',
@@ -54,13 +54,27 @@ c.appendChild(b);var r=el('p','r','글은 출처 문장과 함께 인용할 수 
 box.insertAdjacentElement('afterend',c);
 /* 같은 일을 하는 예전 출처 줄은 이 글에서만 접음 */
 [].forEach.call(document.querySelectorAll('.board_view tr.wk-citerow,.board_view .wk-mini-cite,.board_view wk-mini-cite'),function(o){o.style.display='none'})}
-function ld(x){if(document.getElementById('wk-story-ld'))return;var key=(Array.isArray(x.key)?x.key:[]).filter(function(k){return k&&/^https:\/\//.test(k.url||'')});
-var j={'@context':'https://schema.org','@type':'NewsArticle',headline:String(x.title).trim(),description:x.lead||undefined,mainEntityOfPage:HOME+x.idx,url:HOME+x.idx,datePublished:x.posted,dateModified:x.edited&&x.edited>x.posted?x.edited:x.posted,inLanguage:'ko',articleSection:x.series||undefined,image:x.image?[x.image]:undefined,author:{'@type':'Organization',name:'더위클리',url:'https://www.thewklyn.com/'},publisher:{'@type':'Organization',name:'더위클리',url:'https://www.thewklyn.com/'},contentLocation:x.region?{'@type':'Place',name:x.region}:undefined,citation:key.length?key.map(function(k){return k.url}):undefined};
-var s=el('script');s.type='application/ld+json';s.id='wk-story-ld';s.textContent=JSON.stringify(j).replace(/</g,'\\u003c');document.head.appendChild(s)}
+function ld(x,img){if(document.getElementById('wk-story-ld'))return;var key=(Array.isArray(x.key)?x.key:[]).filter(function(k){return k&&/^https:\/\//.test(k.url||'')});
+var j={'@context':'https://schema.org','@type':'NewsArticle',headline:String(x.title).trim(),description:x.lead||undefined,mainEntityOfPage:HOME+x.idx,url:HOME+x.idx,datePublished:x.posted,dateModified:x.edited&&x.edited>x.posted?x.edited:x.posted,inLanguage:'ko',articleSection:x.series||undefined,image:img.length?img:undefined,author:{'@type':'Organization',name:'더위클리 편집부',url:'https://www.thewklyn.com/'},publisher:{'@type':'Organization','@id':'https://www.thewklyn.com/#organization',name:'더위클리',url:'https://www.thewklyn.com/'},contentLocation:x.region?{'@type':'Place',name:x.region}:undefined,citation:key.length?key.map(function(k){return k.url}):undefined};
+var s=el('script');s.type='application/ld+json';s.id='wk-story-ld';s.textContent=JSON.stringify(j).replace(/</g,'\\u003c');document.head.appendChild(s);one();setTimeout(one,2500);setTimeout(one,7000)}
 /* 화면 끝까지 넓히는 칸의 치수: 본문 폭이 얼마든 왼쪽 끝 · 화면 폭 · 머리글 아래 남은 높이를 잼. 휴대폰 주소창이 접히며 높이만 바뀔 때는 다시 재지 않음(사진이 출렁임) */
 function fit(box){var c=box.querySelector('.wka-cover'),last=0;if(!c)return;function go(){var w=document.documentElement.clientWidth;if(w===last)return;last=w;var r=box.getBoundingClientRect(),m=box.closest('main'),y=m?m.getBoundingClientRect().top+scrollY:r.top+scrollY,st=box.style;
-st.setProperty('--wka-w',w+'px');st.setProperty('--wka-l',-r.left+'px');st.setProperty('--wka-p',Math.max(16,r.left)+'px');st.setProperty('--wka-t',y-r.top-scrollY+'px');st.setProperty('--wka-h',Math.max(460,innerHeight-y)+'px')}
-go();addEventListener('resize',go)}
+st.setProperty('--wka-w',w+'px');st.setProperty('--wka-l',-r.left+'px');st.setProperty('--wka-p',Math.max(16,r.left)+'px');st.setProperty('--wka-t',y-r.top-scrollY+'px');st.setProperty('--wka-h',Math.max(460,innerHeight-y-bar())+'px')}
+/* 휴대폰 아래에 떠 있는 메뉴 줄이 제목을 가리지 않게 그만큼 뺌. 늦게 붙으면 한 번 더 잼 */
+function bar(){var b=document.getElementById('wk-mbar');return b&&getComputedStyle(b).position==='fixed'?b.offsetHeight:0}
+var had=bar();go();addEventListener('resize',go);setTimeout(function(){if(bar()!==had){last=0;go()}},1500)}
+/* 홈페이지의 다른 코드가 글 속 사진 폭과 글 상자 여백을 값으로 박아 넣음(휴대폰 366px · 12px). 기사에서는 칸을 채우게 되돌림. 서로 끝없이 고치지 않게 사진마다 여섯 번까지만 */
+function hold(box){var a=box.closest('.board_txt_area');a.style.setProperty('padding','0','important');[].forEach.call(box.querySelectorAll('.wka-cover img,.wka-fig img'),function(m){var n=0;function set(){if(n++>5)return;[['width','100%'],['max-width','none'],['height','100%'],['margin','0']].forEach(function(p){m.style.setProperty(p[0],p[1],'important')})}
+set();new MutationObserver(function(){if(m.style.width!=='100%'||m.style.marginLeft!=='0px')set()}).observe(m,{attributes:true,attributeFilter:['style']})})}
+/* 글쓴이 줄에 올린 날(고쳤으면 고친 날도) */
+function by(x,box){var p=box.querySelector('.wka-by');if(!p||p.dataset.on)return;p.dataset.on='1';var e=day(x.edited),d=day(x.posted);p.appendChild(document.createTextNode(' · '+d+(e&&e!==d&&x.edited>x.posted?' 등록 · '+e+' 고침':' 등록')))}
+/* 검색 · 디스커버가 읽는 큰 사진: 목록용 작은 사진(폭 473~630) 대신 가로 대표 사진의 원본 주소 */
+function big(x,box){var w=box.querySelector('.wka-wide img'),t=box.querySelector('.wka-tall img');function u(m){var s=m&&(m.currentSrc||m.src);return s&&/^https:/.test(s)?s:''}
+var a=[u(w),u(t)].filter(Boolean);if(!a.length&&x.image)a=[x.image];var o=document.querySelector('meta[property="og:image"]');if(a[0]){if(!o){o=el('meta');o.setAttribute('property','og:image');document.head.appendChild(o)}o.content=a[0];
+[].forEach.call(document.querySelectorAll('meta[property="og:image:width"],meta[property="og:image:height"]'),function(m){m.remove()});var tw=document.querySelector('meta[name="twitter:image"]');if(tw)tw.content=a[0];var i=new Image();i.onload=function(){[['og:image:width',i.naturalWidth],['og:image:height',i.naturalHeight]].forEach(function(p){var m=el('meta');m.setAttribute('property',p[0]);m.content=p[1];document.head.appendChild(m)})};i.src=a[0]}
+if(!document.querySelector('meta[name="robots"]')){var r=el('meta');r.name='robots';r.content='index,follow,max-snippet:-1,max-image-preview:large';document.head.appendChild(r)}return a}
+/* 같은 글을 작은 사진으로 다시 소개하는 다른 기사 정보는 지우고 한 벌만 남김 */
+function one(){[].forEach.call(document.querySelectorAll('script[type="application/ld+json"]'),function(s){if(s.id==='wk-story-ld')return;try{if(/^(News)?Article$/.test(JSON.parse(s.textContent)['@type']))s.remove()}catch(e){}})}
 /* 우리가 올린 유튜브 영상을 글 안에서 바로 봄. 여러 곳을 도는 영상은 주소에 t=11 처럼 적어 이 팝업이 나오는 곳부터 */
 function film(box){var e=box.querySelector('.wka-end'),l=((window.WKCH||{}).links||{})[idx]||{},u=typeof l.youtube==='string'?l.youtube:'',m=/(?:\/shorts\/|[?&]v=|youtu\.be\/|\/embed\/)([\w-]{11})(?![\w-])/.exec(u);if(!e||!m||e.querySelector('.wka-film'))return;
 var t=+(/[?&](?:t|start)=(\d{1,5})/.exec(u)||[])[1]||0,w=el('div','wka-film'),r=el('div','wka-fr'),f=el('iframe');f.src='https://www.youtube.com/embed/'+m[1]+'?rel=0&playsinline=1'+(t?'&start='+t:'');f.title='더위클리가 찍은 영상';f.loading='lazy';f.allow='encrypted-media; picture-in-picture; fullscreen';f.allowFullscreen=true;r.appendChild(f);w.appendChild(r);
@@ -79,7 +93,7 @@ function toc(box){var h=box.querySelectorAll('.wka-part>h2'),at=box.querySelecto
 [].forEach.call(h,function(x,i){x.id=x.id||'wka-'+(i+1);var l=el('li'),a=el('a','',x.textContent);a.href='#'+x.id;l.appendChild(a);u.appendChild(l)});w.appendChild(u);at.parentNode.insertBefore(w,at)}
 function view(){var x=list.filter(function(s){return String(s.idx)===idx})[0],box=document.querySelector('.board_view .board_txt_area .wka');if(!box)return false;css();
 /* data-c: 홈페이지의 색 맞춤 코드(wk-sc-js)가 노란색을 그 화면의 스티커 색(보라 등)으로 바꾸지 않게 하는 표시 */
-box.setAttribute('data-c','wka');box.closest('.board_txt_area').classList.add('wka-on');fit(box);film(box);slide(box);toc(box);if(x){cite(x,box);ld(x)}return true}
+box.setAttribute('data-c','wka');box.closest('.board_txt_area').classList.add('wka-on');fit(box);hold(box);film(box);slide(box);toc(box);if(x){cite(x,box);by(x,box);ld(x,big(x,box))}return true}
 /* 팝업스케줄 첫 화면(지역을 고르지 않은 목록)에만. 네 편씩 */
 function shelf(){if(document.getElementById('wk-story'))return true;var at=document.getElementById('wk-s5');if(!at)return false;css();
 var w=el('section');w.id='wk-story';w.setAttribute('aria-label','팝업 기사');var h=el('div','hd');h.appendChild(el('h2','','팝업 기사'));h.appendChild(el('i'));w.appendChild(h);var g=el('div','g'),n=0;w.appendChild(g);

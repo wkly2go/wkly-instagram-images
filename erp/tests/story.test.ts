@@ -4,7 +4,7 @@ import test from 'node:test'
 import { STORY_NAMES } from '../src/lib/lazyNames.ts'
 import { rowProblem, storyRow } from '../src/lib/studio/homePost.ts'
 import { emptyPopup } from '../src/lib/studio/popup.ts'
-import { citeLine, emptyStory, fromHowTo, fromPopup, LEAST, MOST, storyHtml, storyIssues, storyLength, storyPhotos, type StoryDoc } from '../src/lib/studio/story.ts'
+import { citeLine, emptyStory, fromHowTo, fromPopup, LEAST, MOST, storyHtml, storyIssues, storyLength, storyPhotos, storyShots, wideCrop, type StoryDoc } from '../src/lib/studio/story.ts'
 
 const pic = (id: string, cap = '설명') => ({ from: 'popup' as const, id, cap })
 const full = (o: Partial<StoryDoc> = {}): StoryDoc => ({
@@ -19,7 +19,8 @@ test('다 채운 글은 막지 않고, 사진 자리와 사진 차례가 같다'
   const d = full({ more: { h: '묶음', body: '', photos: [pic('d'), pic('b')] } })
   assert.deepEqual(blocks(d), [])
   assert.deepEqual(storyPhotos(d).map(p => p.id), ['a', 'b', 'c', 'd', 'b'])
-  const r = storyRow('s', d, ['1', '2', '3', '4', '5'])
+  assert.equal(storyShots(d), 6)
+  const r = storyRow('s', d, ['1', '2', '3', '4', '5', '6'])
   assert.equal(rowProblem(r), null); assert.equal(r.board, 'schedule'); assert.equal(r.category, '팝업큐레이션'); assert.equal(r.pop, null)
   assert.match(rowProblem(storyRow('s', d, ['1']))!, /사진/)
 })
@@ -40,13 +41,13 @@ test('사진은 넘기는 칸 하나에 모이고, 사진 없는 단락과 표�
 })
 test('첫 화면에는 대표 사진과 제목만 있고, 대표 사진은 넘기는 칸에 다시 나오지 않는다', () => {
   const h = storyHtml(full({ title: '예시 팝업, 2월 1일까지…1층은 카페', coverAt: 0 })), top = h.slice(0, h.indexOf('wka-head'))
-  assert.match(top, /wka-cover wka-y0/); assert.equal(top.replace(/<[^>]+>|\[\[사진 1\]\]|<div class="$/g, ''), '예시 팝업, 2월 1일까지…1층은 카페')
-  assert.equal(h.match(/\[\[사진 1\]\]/g)?.length, 1); assert.match(h, /\[\[사진 2\]\]<\/p><p class="wka-cap">사진 1\. /)
+  assert.match(top, /wka-cover wka-y0/); assert.equal(top.replace(/<[^>]+>|\[\[사진 [12]\]\]|<div class="$/g, ''), '예시 팝업, 2월 1일까지…1층은 카페')
+  assert.equal(h.match(/\[\[사진 1\]\]/g)?.length, 1); assert.match(h, /\[\[사진 3\]\]<\/p><p class="wka-cap">사진 1\. /)
   assert.match(storyHtml(full()), /wka-y50/); assert.match(storyHtml(full({ coverAt: 33 })), /wka-y50/)
 })
 test('사진만 넣은 단락은 본문에 빈 자리를 만들지 않는다', () => {
   const h = storyHtml(full({ parts: [{ h: '', body: '하나', steps: '', photo: null }, { h: '', body: '', steps: '', photo: pic('b') }] }))
-  assert.doesNotMatch(h, /<div class="wka-p"><\/div>/); assert.match(h, /\[\[사진 2\]\]/)
+  assert.doesNotMatch(h, /<div class="wka-p"><\/div>/); assert.match(h, /\[\[사진 3\]\]/)
 })
 test('신문 기사 분량보다 짧거나 길면 알리고, 막지는 않는다', () => {
   const size = (d: StoryDoc) => storyIssues(d).filter(x => /신문 기사보다/.test(x.text)), d = full()
@@ -78,3 +79,14 @@ test('팝업에서 시작하면 적힌 것만 옮기고, 하우투는 장마다 
 })
 test('출처 문장', () => assert.equal(citeLine(' 제목 ', '2026-12-29', 'https://www.thewklyn.com/schedule/?idx=1'), '더위클리, ‘제목’, 2026년 12월 29일, https://www.thewklyn.com/schedule/?idx=1'))
 test('나중에 불러오는 이름에 빠진 것이 없다', () => assert.equal(Object.keys(STORY_NAMES).length, 10))
+test('디스커버에 쓰는 가로 대표 사진은 16:9 · 폭 1200 이상이고 고른 자리를 남긴다', () => {
+  assert.deepEqual(wideCrop(2400, 3200, 0), { x: 0, y: 0, w: 2400, h: 1350, W: 2400, H: 1350 })
+  assert.equal(wideCrop(1800, 2400, 100)!.y, 2400 - 1013); assert.equal(wideCrop(4000, 3000)!.W, 2400)
+  const side = wideCrop(4000, 1500)!; assert.equal(side.h, 1500); assert.ok(side.x > 0)
+  assert.equal(wideCrop(1080, 1440), null); assert.equal(wideCrop(3000, 600), null)
+  assert.match(storyHtml(full()), /wka-wide">\[\[사진 1\]\]<\/p><p class="wka-tall">\[\[사진 2\]\]/); assert.match(storyHtml(full()), /class="wka-by">글 더위클리 편집부 · 사진 더위클리</)
+})
+test('감추거나 부풀린 제목은 알린다', () => {
+  const says = (title: string) => storyIssues(full({ title })).filter(x => /제목/.test(x.text)).length
+  assert.equal(says('성수 예시 팝업, 2월까지 연다'), 0); assert.equal(says('성수 팝업에 이런 게?! 알고 보니'), 1); assert.equal(says('예시의 하루'), 1)
+})

@@ -3,7 +3,7 @@
 import { filesOf, type Review } from '../contentReview.ts'
 import { articleHtml, type ArticleDoc } from './interviewArticle.ts'
 import { homeHtml, itemText, lines, mapUrl, queueRows, type PopupDoc } from './popup.ts'
-import { storyHtml, storyPhotos, type StoryDoc } from './story.ts'
+import { storyHtml, storyShots, type StoryDoc } from './story.ts'
 import { articleHtml as trendHtml, type TrendDoc } from './trendArticle.ts'
 
 export type HomeBoard = 'schedule' | 'POPUP-ITEMS' | 'trend' | 'interview'
@@ -37,7 +37,7 @@ export const trendRow = (id: string, d: TrendDoc, photos: string[]): HomeRow => 
 })
 /** 팝업 기사는 팝업 스케줄 게시판의 '팝업큐레이션'에. 일정표(pop)에는 넣지 않음 */
 export const storyRow = (id: string, d: StoryDoc, photos: string[]): HomeRow => ({
-  key: 'home', source: 'story', source_id: id, board: 'schedule', category: '팝업큐레이션', title: d.title.trim(), html: storyHtml(d), photos: photos.slice(0, storyPhotos(d).length), pop: null,
+  key: 'home', source: 'story', source_id: id, board: 'schedule', category: '팝업큐레이션', title: d.title.trim(), html: storyHtml(d), photos: photos.slice(0, storyShots(d)), pop: null,
 })
 /** 첫 사진은 맨 위(대표), 나머지는 요약 표 아래 */
 export const interviewRow = (id: string, d: ArticleDoc, photos: string[]): HomeRow => ({

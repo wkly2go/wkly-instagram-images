@@ -34,7 +34,7 @@
 :is(.stry-view, .hd-body) .wka h2 { font-size: var(--fs-sub); margin-bottom: 6px; }
 :is(.stry-view, .hd-body) .wka p + p { margin-top: 8px; }
 .wka-cover { position: relative; min-height: 420px; }
-.wka .wka-cover > p { position: absolute; inset: 0; }
+.wka .wka-cover > p { position: absolute; inset: 0; } .wka .wka-cover > .wka-tall { display: none; }
 :is(.stry-view, .hd-body) .wka .wka-cover img { height: 100%; aspect-ratio: auto; }
 .wka-y0 img { object-position: 50% 0; } .wka-y25 img { object-position: 50% 25%; } .wka-y75 img { object-position: 50% 75%; } .wka-y100 img { object-position: 50% 100%; }
 :is(.stry-view, .hd-body) .wka .wka-cover h1 { position: absolute; left: 20px; right: 20px; bottom: 20px; margin: 0; }
