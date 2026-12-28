@@ -97,7 +97,10 @@ function toc(box){var h=box.querySelectorAll('.wka-part>h2'),at=box.querySelecto
 [].forEach.call(h,function(x,i){x.id=x.id||'wka-'+(i+1);var l=el('li'),a=el('a','',x.textContent);a.href='#'+x.id;l.appendChild(a);u.appendChild(l)});w.appendChild(u);at.parentNode.insertBefore(w,at)}
 function view(){var x=list.filter(function(s){return String(s.idx)===idx})[0],box=document.querySelector('.board_view .board_txt_area .wka');if(!box)return false;css();
 /* data-c: 홈페이지의 색 맞춤 코드(wk-sc-js)가 노란색을 그 화면의 스티커 색(보라 등)으로 바꾸지 않게 하는 표시 */
-box.setAttribute('data-c','wka');box.closest('.board_txt_area').classList.add('wka-on');hold(box);fit(box);film(box);slide(box);toc(box);if(x){cite(x,box);by(x,box);ld(x,big(x,box))}return true}
+box.setAttribute('data-c','wka');box.closest('.board_txt_area').classList.add('wka-on');glue(box);hold(box);fit(box);film(box);slide(box);toc(box);if(x){cite(x,box);by(x,box);ld(x,big(x,box))}return true}
+/* '로션’을'처럼 닫는 따옴표나 괄호 뒤의 조사만 다음 줄로 떨어지지 않게 한 덩어리로 */
+function glue(box){var w=document.createTreeWalker(box,4),t,all=[];while(t=w.nextNode())if(/[’”)%][가-힣]/.test(t.data)&&!/^(SCRIPT|STYLE|TEXTAREA)$/.test(t.parentNode.nodeName))all.push(t);
+all.forEach(function(t){var f=document.createDocumentFragment();t.data.split(/([^\s’”)%]{0,8}[’”)%][가-힣]\S{0,6})/).forEach(function(x,i){if(!x)return;if(i%2){var n=el('span','',x);n.style.whiteSpace='nowrap';f.appendChild(n)}else f.appendChild(document.createTextNode(x))});t.parentNode.replaceChild(f,t)})}
 /* 제목은 첫 화면과 같은 자리('…')에서 두 줄로 */
 function two(t){t=String(t).trim();var i=t.indexOf('…');return i>0&&i<t.length-1?[t.slice(0,i+1),t.slice(i+1).trim()]:[t,'']}
 function pic(x,now){var p=el('img');p.src=x.image;p.alt='';if(!now)p.loading='lazy';return p}
@@ -112,8 +115,8 @@ var hd=el('div','wkaf-hd');hd.appendChild(el('h2','','특집기사'));hd.appendC
 p.appendChild(pic(x,1));c.appendChild(p);h.appendChild(el('span','wka-t1',t[0]));if(t[1])h.appendChild(el('span','wka-t2',t[1]));c.appendChild(h);a.href='/feature/?bmode=view&idx='+x.idx;a.setAttribute('aria-label',x.title);c.appendChild(a);w.appendChild(c);
 var d=el('div','wkaf-top'),l=el('div');l.appendChild(chips(x));if(x.lead){var q=el('p','',x.lead);q.style.marginTop='14px';l.appendChild(q)}d.appendChild(l);d.appendChild(el('span','wkaf-d',day(x.posted)));w.appendChild(d);
 var g=el('div'),m=el('div','wkaf-m'),b=el('button','','특집기사 더 보기');b.type='button';m.appendChild(b);w.appendChild(g);w.appendChild(m);
-function more(){list.slice(n,n+8).forEach(function(x){var r=el('a','wkaf-row'),i=el('span','wkaf-im'),k=el('span'),t=two(x.title);r.href='/feature/?bmode=view&idx='+x.idx;i.appendChild(pic(x));wide(i);r.appendChild(i);k.appendChild(chips(x));k.appendChild(el('b','',t[0]));if(t[1])k.appendChild(el('em','',t[1]));if(x.lead)k.appendChild(el('i','',x.lead));k.appendChild(el('span','wkaf-d',day(x.posted)));r.appendChild(k);g.appendChild(r)});n+=8;if(n>=list.length)m.remove()}
-more();b.addEventListener('click',more);at.insertAdjacentElement('beforebegin',w);at.style.setProperty('display','none','important');
+function more(){list.slice(n,n+8).forEach(function(x){var r=el('a','wkaf-row'),i=el('span','wkaf-im'),k=el('span'),t=two(x.title);r.href='/feature/?bmode=view&idx='+x.idx;i.appendChild(pic(x));wide(i);r.appendChild(i);k.appendChild(chips(x));k.appendChild(el('b','',t[0]));if(t[1])k.appendChild(el('em','',t[1]));if(x.lead)k.appendChild(el('i','',x.lead));k.appendChild(el('span','wkaf-d',day(x.posted)));r.appendChild(k);g.appendChild(r)});n+=8;if(n>=list.length)m.remove();glue(g)}
+glue(d);more();b.addEventListener('click',more);at.insertAdjacentElement('beforebegin',w);at.style.setProperty('display','none','important');
 /* 홈페이지의 다른 코드가 사진 폭을 값으로 박아 넣는 것을 되돌림 */
 fit(w);return true}
 function start(){list=((window.WKCH||{}).stories||[]).filter(function(s){return s&&/^\d+$/.test(s.idx)&&s.title&&/^https:\/\//.test(s.image||'')});
