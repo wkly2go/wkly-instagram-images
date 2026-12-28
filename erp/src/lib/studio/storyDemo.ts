@@ -1,4 +1,4 @@
-// 체험 모드의 팝업 기사. 메모리에서만, 이름 · 장소 · 글 모두 지어낸 것
+// 체험 모드의 특집기사. 메모리에서만, 이름 · 장소 · 글 모두 지어낸 것
 import { ApiError } from '../api'
 import { emptyStory, type StoryDoc } from './story'
 import type { ChannelOpen, StoryApi, StoryRow } from './storyApi'

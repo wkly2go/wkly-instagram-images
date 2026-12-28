@@ -1,4 +1,4 @@
-// 팝업 기사와 함께 올리는 사진 파일: 가로로 자른 대표 사진 → 대표 사진 → 나머지 (story.ts 의 [[사진 n]] 차례와 같음)
+// 특집기사와 함께 올리는 사진 파일: 가로로 자른 대표 사진 → 대표 사진 → 나머지 (story.ts 의 [[사진 n]] 차례와 같음)
 import { toJpg } from './pictures'
 import { storyPhotos, WIDE_LEAST, wideCrop, type StoryDoc } from './story'
 import { storyBlobs } from './storyApi'

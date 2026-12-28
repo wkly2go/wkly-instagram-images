@@ -1,4 +1,4 @@
-// 팝업 기사 통신 (DB 20261228160000_popup_stories)
+// 특집기사 통신 (DB 20261228160000_popup_stories)
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ApiError, type Api } from '../api'
 import type { PopupPhoto } from './popupApi'

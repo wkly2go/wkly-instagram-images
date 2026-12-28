@@ -1,4 +1,4 @@
-// 팝업 기사: 사진 자리와 차례 · 인용할 사실의 기준일과 출처 · 글 넣기 전 막음
+// 특집기사: 사진 자리와 차례 · 인용할 사실의 기준일과 출처 · 글 넣기 전 막음
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { STORY_NAMES } from '../src/lib/lazyNames.ts'
@@ -21,7 +21,7 @@ test('다 채운 글은 막지 않고, 사진 자리와 사진 차례가 같다'
   assert.deepEqual(storyPhotos(d).map(p => p.id), ['a', 'b', 'c', 'd', 'b'])
   assert.equal(storyShots(d), 6)
   const r = storyRow('s', d, ['1', '2', '3', '4', '5', '6'])
-  assert.equal(rowProblem(r), null); assert.equal(r.board, 'schedule'); assert.equal(r.category, '팝업큐레이션'); assert.equal(r.pop, null)
+  assert.equal(rowProblem(r), null); assert.equal(r.board, 'feature'); assert.equal(r.category, '특집기사'); assert.equal(r.pop, null)
   assert.match(rowProblem(storyRow('s', d, ['1']))!, /사진/)
 })
 test('홈페이지 글에는 태그가 새지 않고 DB 가 막는 것이 없다', () => {
@@ -77,7 +77,7 @@ test('팝업에서 시작하면 적힌 것만 옮기고, 하우투는 장마다 
   const h = fromHowTo({ pages: [['cover', 'c1', '4가지', '', 'HOW TO\nPHOTO ZONE', ''], ['corner', 'c2', '빨간\n**전화부스**', '문을 연다\n리스를 건다', '예시 마켓 · 사진 더위클리'], ['end']], photos: { c1: 'x', c2: 'y' } }, '제목', 'r1')
   assert.equal(h.series, 'HOW TO PHOTO ZONE'); assert.equal(h.parts.length, 1); assert.equal(h.parts[0].h, '빨간 전화부스'); assert.equal(h.parts[0].photo?.cap, '예시 마켓'); assert.deepEqual(h.reels, ['r1'])
 })
-test('출처 문장', () => assert.equal(citeLine(' 제목 ', '2026-12-29', 'https://www.thewklyn.com/schedule/?idx=1'), '더위클리, ‘제목’, 2026년 12월 29일, https://www.thewklyn.com/schedule/?idx=1'))
+test('출처 문장', () => assert.equal(citeLine(' 제목 ', '2026-12-29', 'https://www.thewklyn.com/feature/?idx=1'), '더위클리, ‘제목’, 2026년 12월 29일, https://www.thewklyn.com/feature/?idx=1'))
 test('나중에 불러오는 이름에 빠진 것이 없다', () => assert.equal(Object.keys(STORY_NAMES).length, 10))
 test('디스커버에 쓰는 가로 대표 사진은 16:9 · 폭 1200 이상이고 고른 자리를 남긴다', () => {
   assert.deepEqual(wideCrop(2400, 3200, 0), { x: 0, y: 0, w: 2400, h: 1350, W: 2400, H: 1350 })
