@@ -14,6 +14,7 @@
 .stry-photo > :is(img, span) { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; display: grid; place-items: center; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-flat); color: var(--tx-sub); }
 .stry-photo > div { display: flex; gap: 4px; }
 .stry-row { display: grid; grid-template-columns: repeat(3, minmax(0, 200px)); gap: 14px; }
+.stry-len { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; margin-bottom: 8px; color: var(--tx-sub); } .stry-len b { color: var(--tx-title); font-weight: 600; }
 .stry-key { display: grid; grid-template-columns: 150px minmax(0, 1fr) minmax(0, 1fr) 32px; gap: 8px 10px; align-items: end; padding-bottom: 12px; border-bottom: 1px solid var(--fx-stroke); }
 .stry-key .wide { grid-column: 1 / -1; }
 .stry-reels { display: grid; gap: 4px; }
@@ -32,26 +33,23 @@
 :is(.stry-view, .hd-body) .wka h1 { font-size: var(--fs-title); line-height: 1.4; margin: 10px 0; }
 :is(.stry-view, .hd-body) .wka h2 { font-size: var(--fs-sub); margin-bottom: 6px; }
 :is(.stry-view, .hd-body) .wka p + p { margin-top: 8px; }
-.wka-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: 24px; align-items: start; }
+.wka-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 260px); gap: 28px; align-items: start; margin-top: 20px; }
+.wka-side { grid-column: 2; grid-row: 1; min-width: 0; } .wka-text { grid-column: 1; grid-row: 1; min-width: 0; }
+.wka-slide { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; }
+.wka-fig { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; }
+.wka-p + .wka-p, .wka-p + .wka-see, .wka-part + .wka-p, .wka-part + .wka-see { margin-top: 14px; }
+.wka-text > .wka-key { margin-top: 24px; }
+.wka-part { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--fx-stroke-strong); }
 .wka-chips span { display: inline-block; padding: 0 8px; border: 1px solid var(--fx-stroke-strong); font-weight: 600; white-space: nowrap; }
-.wka-info { width: 100%; margin-top: 14px; border-collapse: collapse; }
-.wka-info :is(th, td) { padding: 8px 10px; border-bottom: 1px solid var(--fx-stroke); text-align: left; vertical-align: top; }
-.wka-info th { width: 110px; background: var(--nm-flat); color: var(--tx-sub); font-weight: 500; white-space: nowrap; }
+:is(.wka-info, .wka-tab) { width: 100%; margin-top: 14px; border-collapse: collapse; }
+:is(.wka-info, .wka-tab) :is(th, td) { padding: 8px 10px; border-bottom: 1px solid var(--fx-stroke); text-align: left; vertical-align: top; }
+:is(.wka-info, .wka-tab) th { background: var(--nm-flat); color: var(--tx-sub); font-weight: 500; }
+.wka-info th { white-space: nowrap; } .wka-tab th { width: 40%; }
 .wka-nb { white-space: nowrap; }
 :is(.stry-view, .hd-body) .wka .wka-act { margin-top: 12px; }
 .wka-act a { display: inline-block; padding: 7px 18px; background: var(--ink-strong); color: var(--nm-face); font-weight: 600; }
-.wka-cap, .wka-src { color: var(--tx-sub); }
-.wka-key, .wka-see { margin-top: 24px; padding: 14px 16px; border: 1px solid var(--fx-stroke-strong); background: var(--nm-flat); }
-.wka-key li { display: flex; flex-direction: column; padding: 6px 0; }
-.wka-key li + li { border-top: 1px solid var(--fx-stroke); }
-.wka-key li span { color: var(--tx-sub); }
-.wka-flow { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 28px 20px; margin-top: 24px; }
-.wka-txt { margin-top: 10px; }
-.rv .wka ol, .wka ol { padding-left: 20px; list-style: decimal; margin-top: 6px; }
-.wka-many { margin-top: 28px; }
-.wka-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 10px; }
-.wka-src { margin-top: 18px; }
-@container rv (max-width: 900px) { .wka-top { grid-template-columns: minmax(0, 1fr); } }
+.wka-cap, .wka-src { margin-top: 18px; }
+@container rv (max-width: 900px) { .wka-body { grid-template-columns: minmax(0, 1fr); } :is(.wka-side, .wka-text) { grid-column: 1; grid-row: auto; } .wka-side { max-width: 420px; } }
 @container rv (max-width: 760px) {
   .rv .stry-list .rv-row { grid-template-columns: minmax(0, 1fr) auto 16px; }
   .stry-row { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }

@@ -4,7 +4,7 @@ import test from 'node:test'
 import { STORY_NAMES } from '../src/lib/lazyNames.ts'
 import { rowProblem, storyRow } from '../src/lib/studio/homePost.ts'
 import { emptyPopup } from '../src/lib/studio/popup.ts'
-import { citeLine, emptyStory, fromHowTo, fromPopup, storyHtml, storyIssues, storyPhotos, type StoryDoc } from '../src/lib/studio/story.ts'
+import { citeLine, emptyStory, fromHowTo, fromPopup, LEAST, MOST, storyHtml, storyIssues, storyLength, storyPhotos, type StoryDoc } from '../src/lib/studio/story.ts'
 
 const pic = (id: string, cap = '설명') => ({ from: 'popup' as const, id, cap })
 const full = (o: Partial<StoryDoc> = {}): StoryDoc => ({
@@ -28,7 +28,26 @@ test('홈페이지 글에는 태그가 새지 않고 DB 가 막는 것이 없다
   assert.match(h, /예시 &lt;조명&gt; 팝업/); assert.doesNotMatch(h, /<조명>/)
   assert.doesNotMatch(h, /<\s*(script|style|iframe|object|embed|form)|javascript:|\son[a-z]+\s*=/i)
   assert.equal(h.match(/<h1>/g)?.length, 1); assert.equal(h.match(/<div/g)?.length, h.match(/<\/div>/g)?.length)
-  assert.match(h, /사진 1\. 설명/); assert.match(h, /2026년 12월 28일 기준 · 출처 <a href="https:\/\/example\.com\/a"/)
+  assert.match(h, /사진 1<\/p>.*사진 2\. 설명/); assert.match(h, /2026년 12월 28일 기준 · 출처 <a href="https:\/\/example\.com\/a"/)
+})
+test('사진은 넘기는 칸 하나에 모이고, 사진 없는 단락과 표를 쓸 수 있다', () => {
+  const d = full({ parts: [{ h: '가격', body: '', steps: '', table: '거울: 98,000\n엽서 <A>: 1,000', photo: null }, { h: '입구', body: '문은 2026년 12월 4일에 열었다.', steps: '', photo: pic('b') }] }), h = storyHtml(d)
+  assert.deepEqual(blocks(d), [])
+  assert.equal(h.match(/class="wka-slide"/g)?.length, 1); assert.doesNotMatch(h.slice(h.indexOf('wka-text')), /\[\[사진/)
+  assert.match(h, /<th>엽서 &lt;A&gt;<\/th><td>1,000<\/td>/); assert.match(h, /<span class="wka-nb">2026년 12월 4일<\/span>/)
+  assert.match(blocks(full({ parts: [{ h: '가', body: '', steps: '', table: '그냥 글', photo: null }, { h: '나', body: '다', steps: '', photo: null }] })).join(), /표는/)
+  const old = full(); assert.equal('table' in old.parts[0], false); assert.doesNotMatch(storyHtml(old), /wka-tab/)
+})
+test('신문 기사 분량보다 짧거나 길면 알리고, 막지는 않는다', () => {
+  const size = (d: StoryDoc) => storyIssues(d).filter(x => /신문 기사보다/.test(x.text)), d = full()
+  assert.match(size(d)[0].text, /짧습니다/); assert.equal(size(d)[0].block, false)
+  d.parts[0].body = '가 '.repeat(LEAST); assert.ok(storyLength(d) >= LEAST); assert.equal(size(d).length, 0)
+  d.parts[0].body = '가 '.repeat(MOST); assert.match(size(d)[0].text, /깁니다/)
+})
+test('소제목 없이 문단만 이어 쓸 수 있고, 공간 이야기 다음에 출처가 온다', () => {
+  const d = full({ parts: [{ h: '', body: '하나', steps: '', photo: null }, { h: '', body: '둘', steps: '', photo: pic('b') }], more: { h: '', body: '', photos: [pic('c')] } }), h = storyHtml(d)
+  assert.deepEqual(blocks(d), []); assert.deepEqual(storyPhotos(d).map(p => p.id), ['a', 'b', 'c'])
+  assert.equal(h.match(/<h2>/g)?.length, 1); assert.ok(h.indexOf('볼 점') < h.indexOf('wka-key')); assert.equal(h.match(/<div/g)?.length, h.match(/<\/div>/g)?.length)
 })
 test('인용할 사실에는 기준일과 출처가 있어야 한다', () => {
   assert.match(blocks(full({ key: [{ text: '세 곳', asof: '', from: '', url: 'http://x' }] })).join(), /기준일.*출처.*주소/)
