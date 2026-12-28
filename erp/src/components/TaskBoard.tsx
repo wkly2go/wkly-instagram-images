@@ -5,7 +5,7 @@ import { shortDate, timeLabel, toDateKey, todayKey, weekday } from '../lib/date'
 import { Link } from '../lib/router'
 import type { Project, Task, TaskStatus } from '../lib/types'
 import { Board, type BoardCol } from './Board'
-import { ProjectOptions } from './ProjectOptions'
+import { ProjectOptions, taskProjects } from './ProjectOptions'
 import { StatusBadge } from './ui'
 import { postponePatch } from '../lib/taskPostpone'
 
@@ -141,7 +141,7 @@ export function TaskBoard({ list, late, projects, onStatus, onEdit, onDelete, fr
         <span className="task-inline" onClick={stop}>
           <select className="task-inline-sel" value={t.project_id ?? ''} onChange={e => void patch(t, { project_id: e.target.value || null })} aria-label={`${t.title} 프로젝트`} title="프로젝트 바꾸기">
             <option value="">프로젝트 없음</option>
-            <ProjectOptions projects={projects} />
+            <ProjectOptions projects={taskProjects(projects, t.project_id)} />
           </select>
           {t.project_id && <Link to={`/projects?id=${t.project_id}`} className="task-inline-go" title="프로젝트 열기">›</Link>}
         </span>

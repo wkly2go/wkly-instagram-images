@@ -1,3 +1,4 @@
+import { taskProjects } from './ProjectOptions'
 import { isOpenProject } from '../lib/types'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Plus, Search, X } from 'lucide-react'
@@ -286,7 +287,7 @@ export function SearchPick({ items, value, onChange, placeholder, label, groups,
 }
 
 /** 프로젝트 묶음: 진행 중(진행 · 기획) · NIC(계약 전) · 보류 · 완료 */
-const PROJECT_GROUPS = ['진행 중', 'NIC · 계약 전', '보류', '완료']
+const PROJECT_GROUPS = ['진행 중', 'NIC · 계약 전', '완료', '보류']
 const projectGroup = (p: Project) => (isOpenProject(p) ? '진행 중' : p.status === 'NIC' ? 'NIC · 계약 전' : p.status)
 
 /** 업무 내용에서 프로젝트 · 거래처 찾기: 이름이 통째로 들어 있거나, 이름의 주요 단어가 들어 있으면 연결 */
@@ -304,7 +305,7 @@ export function guessLinks(text: string, projects: Project[], clients: Client[])
     if (hit.length === 1 && hit[0].length >= 3) return 20 + hit[0].length
     return 0
   }
-  const live = projects.filter(p => p.status !== '완료')
+  const live = projects.filter(p => p.status !== '완료' && p.status !== 'NIC')
   let best: { p: Project; s: number } | null = null
   for (const p of live) {
     const s = score(p.name)
@@ -336,7 +337,7 @@ export function ProjectPick({ projects, clients = [], value, onChange }: { proje
       value={value}
       groups={PROJECT_GROUPS}
       onChange={onChange}
-      items={projects.map(p => {
+      items={taskProjects(projects, value).map(p => {
         const dv = projectBrand(p)
         const client = clients.find(c => c.id === p.client_id)?.name
         return { id: p.id, label: p.name, sub: [p.code, client].filter(Boolean).join(' · ') || undefined, group: projectGroup(p), section: { key: dv, label: DIVISIONS[dv].full, color: DIVISIONS[dv].color, order: DIVISION_ORDER.indexOf(dv) } }

@@ -2,7 +2,7 @@ import { isOpenProject } from '../lib/types'
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ListTextarea } from '../components/ListTextarea'
-import { ProjectOptions } from '../components/ProjectOptions'
+import { ProjectOptions, taskProjects } from '../components/ProjectOptions'
 import { TextLinks } from '../components/ui'
 import { Bot, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { useAction, useApp, useAsync } from '../lib/app'
@@ -180,7 +180,7 @@ export function TaskAssignModal({ task, projects, tasks, presetProject, presetAs
         <Field label="프로젝트">
           <select className="select" value={f.project_id} onChange={e => setF({ ...f, project_id: e.target.value })}>
             <option value="">없음</option>
-            <ProjectOptions projects={projects.filter(p => p.status !== '완료' || p.id === f.project_id)} />
+            <ProjectOptions projects={taskProjects(projects, f.project_id)} />
           </select>
         </Field>
         <Field label="단계 (일정표 묶음)">
