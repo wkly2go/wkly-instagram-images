@@ -46,20 +46,7 @@
 .wka-nb { white-space: nowrap; }
 :is(.stry-view, .hd-body) .wka .wka-act { margin-top: 12px; }
 .wka-act a { display: inline-block; padding: 7px 18px; background: var(--ink-strong); color: var(--nm-face); font-weight: 600; }
-.wka-cap, .wka-src { color: var(--tx-sub); }
-.wka-key, .wka-see { margin-top: 24px; padding: 14px 16px; border: 1px solid var(--fx-stroke-strong); background: var(--nm-flat); }
-.wka-key li { display: flex; flex-direction: column; padding: 6px 0; }
-.wka-key li + li { border-top: 1px solid var(--fx-stroke); }
-.wka-key li span { color: var(--tx-sub); }
-.rv .wka ol, .wka ol { padding-left: 20px; list-style: decimal; margin-top: 6px; }
-.wka-src { color: var(--tx-sub); }
-.wka-key, .wka-see { margin-top: 24px; padding: 14px 16px; border: 1px solid var(--fx-stroke-strong); background: var(--nm-flat); }
-.wka-key li { display: flex; flex-direction: column; padding: 6px 0; }
-.wka-key li + li { border-top: 1px solid var(--fx-stroke); }
-.wka-key li span { color: var(--tx-sub); }
-.rv .wka ol, .wka ol { padding-left: 20px; list-style: decimal; margin-top: 6px; }
-.wka-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 10px; }
-.wka-src { margin-top: 18px; }
+.wka-cap, .wka-src { margin-top: 18px; }
 @container rv (max-width: 900px) { .wka-body { grid-template-columns: minmax(0, 1fr); } :is(.wka-side, .wka-text) { grid-column: 1; grid-row: auto; } .wka-side { max-width: 420px; } }
 @container rv (max-width: 760px) {
   .rv .stry-list .rv-row { grid-template-columns: minmax(0, 1fr) auto 16px; }
