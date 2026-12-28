@@ -28,6 +28,9 @@ before(async () => {
   create table acct_holidays(day date primary key);
   create table popups(id uuid primary key default gen_random_uuid(),doc jsonb,starts date,ends date,revision int not null default 1,permit text not null default '요청 전',permit_at timestamptz,permit_note text not null default '',links jsonb not null default '{}',updated_at timestamptz default now(),removed_at timestamptz);
   create table sales_interviews(id uuid primary key default gen_random_uuid(),brand text not null,event_name text,venue text,stage text,send_channel text,sent_on date,contact text,reply_channel text,replied_at timestamptz,image_use text,interview_ok text,mail_threads text[],source text,created_by uuid);
+  create table auto_slots(id uuid primary key default gen_random_uuid(),day date,line text,status text,used text[],review_id uuid);
+  create table auto_popups(slug text primary key,title text,start_on date);
+  create table reel_posts(review_id uuid,service text,status text,url text,created_at timestamptz default now());
   create table private.sales_contact_suppressions(recipient text);
   create table brand_contacts(email text,opt_out boolean);
   create table private.sales_dm_inbound(mid text,username text,body text,received_at timestamptz);
@@ -39,9 +42,12 @@ before(async () => {
   const t = m.replace(clock, "coalesce(current_setting('t.shut',true),'')='1'")
   await db.exec(t)
   await db.exec(t) // 두 번 적용해도 같아야 함
+  const after = await readFile(new URL('../supabase/migrations/20261228110000_tour_after_mail.sql', import.meta.url), 'utf8')
+  assert.equal(after.split(clock).length, 2)
+  for (let i = 0; i < 2; i++) await db.exec(after.replace(clock, "coalesce(current_setting('t.shut',true),'')='1'"))
 })
 after(() => db.close())
-beforeEach(() => db.exec("delete from popups;delete from sales_interviews;delete from notifications;delete from brand_contacts;delete from private.sales_contact_suppressions;delete from acct_holidays;delete from called;update app_settings set value='{\"read\":true}' where key='auto_outreach'"))
+beforeEach(() => db.exec("delete from auto_slots;delete from auto_popups;delete from reel_posts;delete from popups;delete from sales_interviews;delete from notifications;delete from brand_contacts;delete from private.sales_contact_suppressions;delete from acct_holidays;delete from called;update app_settings set value='{\"read\":true}' where key='auto_outreach'"))
 async function as(user, q, args = [], role = 'authenticated') {
   await db.query("select set_config('request.jwt.claim.sub',$1,false)", [user ?? ''])
   await db.exec('set role ' + role)
@@ -171,6 +177,34 @@ test('DM: 메일 주소가 없는 곳만 적고, 메일 하루 통수에 넣지 
   const r = await get(id); assert.deepEqual([r.stage, r.body, !!r.sent_at], ['답 기다림', '보낸 글', true])
   assert.equal((await db.query('select permit from popups where id=$1', [id])).rows[0].permit, '요청함')
   const [{ d }] = await as(MAKER, 'select outreach_desk() d'); assert.equal(d.today, 0)
+})
+test('팝업순례: 올린 뒤에만 허락 메일을 준비하고, 이미 물은 곳에는 다시 보내지 않는다', async () => {
+  const URL_ = 'https://www.instagram.com/p/tour/', review = randomUUID()
+  const a = await ready('가 팝업', 'a@ga.kr'), b = await add('나 팝업', 'b@na.kr', { ends: DAY(2) }), asked = await ready('다 팝업', 'c@da.kr'), other = await ready('라 팝업', 'd@ra.kr'), yes = await add('마 팝업', 'e@ma.kr', { permit: '허락' })
+  await db.query("update popup_outreach set stage='답 기다림',sent_at=now() where popup_id=$1", [asked]); await db.query("update popups set permit='요청함' where id=$1", [asked])
+  await db.query('insert into auto_popups values($1,$2,$3)', ['slug-a', '가팝업', DAY(0)])
+  await db.query("insert into auto_slots(day,line,status,used,review_id) values($1,'tour','승인',$2,$3)", [DAY(0), ['slug-a', b, asked, yes], review])
+  await seed()
+  let r = await get(a); assert.deepEqual([r.stage, r.body, r.approved_at, !!r.after_on], ['보낼 준비', '', null, true]) // 확인한 메일도 올릴 때까지 되돌림
+  assert.equal((await get(other)).stage, '보낼 차례'); assert.equal(await get(b), undefined)
+  assert.deepEqual(await take().then(x => x.map(y => y.popup_id)), [other])
+  await db.query("insert into reel_posts(review_id,service,status,url) values($1,'instagram','올림',$2)", [review, URL_]); await db.exec("update auto_slots set status='올림'")
+  await seed()
+  r = await get(a); assert.deepEqual([r.stage, r.after_on, /올린 곳/.test(r.note)], ['보낼 준비', null, true])
+  assert.equal((await get(b)).stage, '보낼 준비') // 곧 끝나는 곳도 이미 올렸으면 물음
+  assert.deepEqual((await db.query("select doc->>'title' t from popups where links->>'tour'=$1 order by 1", [URL_])).rows.map(x => x.t), ['가 팝업', '나 팝업'])
+  assert.equal((await get(asked)).stage, '답 기다림'); assert.equal(await get(yes), undefined)
+  // 새 글을 쓴 뒤에는 되돌리지 않고, 사람이 배포해야 나감
+  await db.query("update popup_outreach set subject='제목',body='글 '||$1::text where popup_id in ($2,$3)", [URL_, a, b]); await seed()
+  assert.match((await get(b)).body, /tour/); assert.deepEqual(await take(), [])
+  await approve(LEAD, b); await due(); await seed(); assert.deepEqual((await take()).map(x => x.popup_id), [b])
+})
+test('팝업순례: 올리지 못한 채 날이 지나면 평소 요청으로 돌아간다', async () => {
+  const id = await ready('가 팝업', 'a@ga.kr')
+  await db.query("insert into auto_slots(day,line,status,used) values($1,'tour','확인 대기',$2)", [DAY(1), [id]]); await seed()
+  assert.ok((await get(id)).after_on)
+  await db.query('update auto_slots set day=$1', [DAY(-1)]); await seed()
+  assert.deepEqual([(await get(id)).after_on, (await get(id)).stage], [null, '보낼 준비'])
 })
 test('찾은 팝업은 지운 것도 다시 넣지 않는다', async () => {
   const p = title => server('select outreach_popup_add($1,$2) id', [JSON.stringify({ title, start: DAY(1), end: DAY(30) }), '{}']).then(r => r[0].id)

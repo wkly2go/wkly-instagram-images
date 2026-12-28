@@ -102,7 +102,7 @@ function One({ o, busy, run, deploy, next, back }: { o: Outreach; busy: boolean;
   const { api, toast } = useApp()
   const [mail, setMail] = useState(o.email)
   const set = (to: Parameters<typeof api.setOutreach>[1], said: string, value?: string, k?: (typeof ASKS)[number]) => void run(async () => { await api.setOutreach(o.popup_id, to, value, k); return said })
-  const dm = !o.email && !o.sent_at && !o.stopped && ['주소 찾기', '주소 없음'].includes(o.stage) && o.permit === '요청 전' && handleOf(o.instagram ?? '') ? askDm({ title: o.title, venue: o.venue, start: o.starts, end: o.ends }) : ''
+  const dm = !o.after_on && !o.email && !o.sent_at && !o.stopped && ['주소 찾기', '주소 없음'].includes(o.stage) && o.permit === '요청 전' && handleOf(o.instagram ?? '') ? askDm({ title: o.title, venue: o.venue, start: o.starts, end: o.ends }, o.tour) : ''
   const openDm = async () => {
     window.open(`https://ig.me/m/${handleOf(o.instagram ?? '')}`, '_blank', 'noopener')
     try { await navigator.clipboard.writeText(dm); toast('DM 글을 복사했습니다. 열린 창에 붙여 넣고 보내 주세요.') } catch { toast('복사하지 못했습니다. 아래 글을 골라 복사해 주세요.') }
@@ -128,7 +128,7 @@ function One({ o, busy, run, deploy, next, back }: { o: Outreach; busy: boolean;
         <div className="bl-read">
           <h3>{dm || (o.sent_at && !o.subject) ? '보내는 DM' : '보내는 메일'}</h3>
           {dm || (o.sent_at && !o.subject && o.body) ? <p className="ou-body">{dm || o.body}</p> : o.subject ? <><dl className="ou-mail"><dt>받는 곳</dt><dd>{o.email}</dd><dt>제목</dt><dd>{o.subject}</dd></dl><p className="ou-body">{o.body}</p></>
-            : <p className="rv-sub">{o.permit === '요청함' ? '이 화면을 만들기 전에 직접 보낸 요청입니다.' : o.email ? '15분 안에 글을 씁니다.' : '주소를 찾으면 글을 씁니다.'}</p>}
+            : <p className="rv-sub">{o.permit === '요청함' ? '이 화면을 만들기 전에 직접 보낸 요청입니다.' : o.after_on ? `${md(o.after_on)} 팝업순례를 올린 뒤에 글을 씁니다.` : o.email ? '15분 안에 글을 씁니다.' : '주소를 찾으면 글을 씁니다.'}</p>}
         </div>
         <aside className="bl-side">
           {canSend(o) && <section><h3>최종 확인</h3><p className="rv-sub">{when(next) === '지금' && !o.hold_until ? '누르면 바로 보냅니다.' : `누르면 ${o.hold_until && o.hold_until > next.slice(0, 10) ? `${md(o.hold_until)} 뒤 평일 10시` : when(next)}에 나갑니다.`}</p>

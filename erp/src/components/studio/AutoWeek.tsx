@@ -70,8 +70,7 @@ export function AutoWeek({ reviews }: { reviews: Review[] }) {
       </button>)}</div>}
       {todo.length > 0 && <section className="aw-todo" aria-label="채워 주시면 만들어지는 것"><h3>채워 주시면 만들어지는 것<span>{todo.length}가지</span></h3><ul>{todo.map(t => <li key={t.key}>
         <span><b>{t.name}</b><span>{t.text}{t.slot && ` · ${when(t.slot)}`}</span></span>
-        {t.what === 'permit' ? <Button kind="outline" size="sm" onClick={() => setPermits(true)}>허락 확인</Button>
-          : t.what === 'photo' ? <PhotoFill s={t.slot!} onDone={reload} />
+        {t.what === 'photo' ? <PhotoFill s={t.slot!} onDone={reload} />
           : t.what === 'meal' ? <Button kind="outline" size="sm" onClick={() => setOpen(t.slot!.id)}>맛집 적기</Button>
           : <Link className="btn btn-outline btn-sm" to="/review?m=interview">답변 보기</Link>}
       </li>)}</ul></section>}
@@ -176,10 +175,12 @@ function Look({ s, reviews, may, live, place, onSkip, onClose, onFill, onDone }:
   const send = async () => {
     try {
       setStep('준비하는 중')
+      // 화면이 들고 있던 것이 아니라 지금 검수 상태로: 앞서 누르다 멈춘 편을 다시 눌러도 같은 검수 건을 이어 씀
+      const open = s.review_id ?? (reel ? await api.reelToReview(job!) : (await api.studioItem(s.studio_id!))?.review_id)
+      const had = open ? (await api.listReviews()).find(r => r.id === open) : undefined
       const redo = editedAfterOk(st?.updated_at, had)
-      let id = had?.id ?? '', v = had?.version ?? 1, ok = had?.status === '승인'
-      if (reel) { if (!id) id = await api.reelToReview(job!) }
-      else if (st && (redo || had?.status !== '승인')) {
+      let id = had?.id ?? open ?? '', v = had?.version ?? 1, ok = had?.status === '승인'
+      if (st && !reel && (redo || had?.status !== '승인')) {
         const p = await loadPictures(api, st.doc, pages.flatMap(n => slotsOf(st.series, st.doc, n))), files: File[] = []
         for (const n of pages) { setStep(`그림 만드는 중 ${n + 1} / ${pages.length}`); files.push(await filmFile(api, st.doc, n) ?? await pageFile(st.series, st.doc, p, n, `${n + 1}.jpg`)) }
         if (redo) await api.decideReview(had!.id, had!.version, false, '승인한 뒤에 고친 내용으로 다시 만듭니다.')
@@ -287,14 +288,14 @@ function MealForm({ s, onDone }: { s: AutoSlot; onDone: () => void }) {
   </form>
 }
 
-/** 브랜드의 답을 받은 곳만 누름. 누른 곳의 키비주얼만 팝업순례에 쓴다 */
+/** 브랜드의 답. '쓰지 않음'은 팝업순례에서 뺀다(순례는 답을 기다리지 않음) */
 function Permits({ list, onChange, onClose }: { list: AutoPopup[]; onChange: () => void; onClose: () => void }) {
   const { api } = useApp()
   const { run, busy } = useAction()
   const set = (p: AutoPopup, ok: boolean) => void run(async () => { await api.setPermit(p, ok); onChange() })
   return (
     <Modal wide title="팝업 이미지 사용 허락" onClose={onClose}>
-      <div className="aw-look"><p className="rv-sub">브랜드가 써도 된다고 답한 곳만 '허락 받음'을 눌러 주세요. 지역마다 세 곳부터 팝업순례가 만들어집니다.</p>
+      <div className="aw-look"><p className="rv-sub">팝업순례는 답을 기다리지 않고 만들고, 허락 메일은 올린 뒤 섭외 화면에 준비됩니다. 답이 온 곳을 적어 주세요. '쓰지 않음'을 누른 곳은 순례에서 빠집니다.</p>
       {!list.length ? <Empty>이 주에 볼 수 있는 팝업을 아직 찾지 못했습니다.</Empty> : <div className="aw-permits">{['성수', '여의도', '홍대'].map(r => {
         const mine = list.filter(p => p.region.startsWith(r))
         return <section key={r}><h3>{r}<span>{mine.filter(p => p.ok).length} / {mine.length}곳</span></h3><ul>{mine.map(p => <li key={p.slug}><span><b>{p.title}</b><span>{shortDate(p.end_on)}까지</span></span>

@@ -15,7 +15,7 @@ test('단계는 네 개까지, 한 줄은 90자까지', () => {
 })
 test('안내에 적은 단추 이름과 상태가 한 주 편성 화면에 있다', () => {
   const week = read('components/studio/AutoWeek.tsx'), api = read('lib/studio/autoWeekApi.ts')
-  for (const t of ['채워 주시면 만들어지는 것', '사진 넣기', '허락 확인', '맛집 적기', '편 확인하고 배포', '확인하고 ']) assert.ok(week.includes(t), t)
+  for (const t of ['채워 주시면 만들어지는 것', '사진 넣기', '답변 보기', '맛집 적기', '편 확인하고 배포', '확인하고 ']) assert.ok(week.includes(t), t)
   for (const [k] of GUIDE_STATES) assert.ok(api.includes(`'${k}'`), k)
 })
 test('촬영 안내가 ROUTE 를 만드는 조건과 섭외 단추 이름을 말한다', () => {

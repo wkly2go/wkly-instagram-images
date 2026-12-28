@@ -45,26 +45,26 @@ test('팝업순례: 사람이 완성한 그림은 한 장씩 그대로, 글도 �
   assert.deepEqual(m.doc.free!.map(p => [p![0].w, p![0].h, m.pics[p![0].slot!].name]), [[1080, 1440, '1.png'], [1080, 1440, '2.png']])
 })
 
-test('팝업순례: 허락받은 곳만, 지도 자리와 혼잡도까지 채우면 남는 것이 없음', () => {
+test('팝업순례: 허락을 기다리지 않고 거절한 곳만 뺌, 지도 자리와 혼잡도까지 채우면 남는 것이 없음', () => {
   const list = [1, 2, 3, 4].map(n => pop(n))
-  const none = makeTour('성수', DAY, list, [], crowd)
-  assert.equal(none.used.length, 0)
-  assert.match(none.wait.join(), /허락 0곳.*후보 4곳/)
-  const m = makeTour('성수', DAY, list, ['p1', 'p2', 'p3'], crowd)
+  const all = makeTour('성수', DAY, list, { ok: ['p4'], no: [] }, crowd)
+  assert.deepEqual([all.used, all.wait], [['p4', 'p1', 'p2', 'p3'], []]) // 답을 받은 곳을 앞에
+  assert.match(makeTour('성수', DAY, list, { ok: [], no: ['p1', 'p2'] }, crowd).wait.join(), /팝업 2곳 \(3곳부터/)
+  const said = { ok: [], no: ['p4'] }, m = makeTour('성수', DAY, list, said, crowd)
   assert.deepEqual(m.used, ['p1', 'p2', 'p3'])
   for (const s of Object.keys(m.pics)) m.doc.photos[s] = 'x'
   assert.deepEqual([m.wait, missing('tour', m.doc)], [[], []])
   assert.equal(m.doc.pages[0][3], '1월 1주차')
   assert.equal(m.doc.pages[2][2], '예시1 팝업')
   // 아침에 채운 혼잡도는 낮에 다시 만들어도 남고, 다른 날 것은 잇지 않음
-  const again = makeTour('성수', DAY, list, ['p1', 'p2', 'p3'], null, m.doc)
+  const again = makeTour('성수', DAY, list, said, null, m.doc)
   assert.deepEqual([again.wait, again.doc.pages[1]], [[], m.doc.pages[1]])
-  assert.match(makeTour('성수', '2027-01-11', list, [], null, m.doc).wait.join(), /혼잡도/)
+  assert.match(makeTour('성수', '2027-01-11', list, said, null, m.doc).wait.join(), /혼잡도/)
   // 다른 날 받은 혼잡도는 쓰지 않음
   assert.equal(crowdRow('성수', '2027-01-05', crowd), null)
-  assert.match(makeTour('성수', DAY, list, ['p1', 'p2', 'p3'], null).wait.join(), /혼잡도/)
+  assert.match(makeTour('성수', DAY, list, said, null).wait.join(), /혼잡도/)
   // 지도 밖은 뺌
-  assert.equal(makeTour('성수', DAY, [...list.slice(0, 2), pop(3, { lat: 37.6, lng: 127.2 })], ['p1', 'p2', 'p3'], crowd).used.length, 2)
+  assert.equal(makeTour('성수', DAY, [...list.slice(0, 2), pop(3, { lat: 37.6, lng: 127.2 })], said, crowd).used.length, 2)
 })
 test('지도 핀: 이름난 건물은 정한 자리, 같은 건물은 겹치지 않음', () => {
   const at = pinAt('여의도', pop(1, { venue: '더현대 서울 지하 1층', lat: null, lng: null }))!
@@ -216,13 +216,13 @@ test('처음 여는 주: 주말에도 오늘부터 올릴 확인 대기가 남�
   assert.equal(openWeek(next, next, [], '2026-12-28'), next)
   assert.deepEqual(waiting([s('2026-12-26'), s(today)], today).map(x => x.day), [today])
 })
-test('사람이 할 일: 허락 · 사진 · 맛집만 모으고, 저절로 채워지는 것과 지난 날은 뺌', () => {
+test('사람이 할 일: 사진 · 맛집만 모으고, 저절로 채워지는 것과 지난 날은 뺌', () => {
   const slot = (x: Partial<AutoSlot>): AutoSlot => ({ id: 'a', day: DAY, hm: '12:00', line: 'trend', form: '', status: '자료 기다림', title: '', wait: [], services: [], studio_id: null, job_id: null, review_id: null, studio: null, job: null, meal: null, ...x })
   const v = makeVenue(DAY, [{ idx: 1, title: '예시관', summary: '▪ 위치 : 서울 예시구▪ 공간 평수 : 약 30평▪ 공간 특이 사항 : 층고 3m · 주차 2대', images: ['x'], points: [], apply: [] }], [])
   v.doc.photos[Object.keys(v.pics)[0]] = 'x'
   const studio = { series: 'venue' as const, doc: v.doc, title: v.title, review_id: null }
-  const list = weekTodo([slot({ id: 't', wait: ['이 날짜의 트렌드 원고를 기다립니다'] }), slot({ id: 'p1', line: 'tour', form: '성수', wait: ['이미지 사용 허락 0곳'] }), slot({ id: 'p2', line: 'tour', form: '홍대', wait: ['이미지 사용 허락 1곳'] }), slot({ id: 'v', line: 'venue', title: v.title, studio }), slot({ id: 'r', line: 'route', form: '홍대' }), slot({ id: 'old', line: 'venue', day: '2020-01-01', studio }), slot({ id: 'ok', line: 'venue', status: '확인 대기', studio })], DAY)
-  assert.deepEqual(list.map(x => [x.what, x.name, x.text]), [['permit', '팝업순례 성수 · 홍대', '이미지를 써도 된다고 답한 팝업을 지역마다 세 곳 고르기'], ['photo', v.title, '사진 2장 넣기'], ['meal', 'ROUTE 홍대', '다녀온 맛집 적기']])
+  const list = weekTodo([slot({ id: 't', wait: ['이 날짜의 트렌드 원고를 기다립니다'] }), slot({ id: 'p1', line: 'tour', form: '성수', wait: ['이날 볼 수 있는 팝업 2곳 (3곳부터 만듦)'] }), slot({ id: 'v', line: 'venue', title: v.title, studio }), slot({ id: 'r', line: 'route', form: '홍대' }), slot({ id: 'old', line: 'venue', day: '2020-01-01', studio }), slot({ id: 'ok', line: 'venue', status: '확인 대기', studio })], DAY)
+  assert.deepEqual(list.map(x => [x.what, x.name, x.text]), [['photo', v.title, '사진 2장 넣기'], ['meal', 'ROUTE 홍대', '다녀온 맛집 적기']])
 })
 test('글 자르기: 낱말 사이에서만', () => {
   assert.deepEqual([fit('서울 성동구 연무장길 35', 9), fit('가나다라마바사아자차', 5), popupName('예시 팝업 - 부제 @홍대'), weekName('2026-12-28')], ['서울 성동구', '', '예시 팝업', '12월 5주차'])

@@ -150,13 +150,13 @@ async function spaces(list: Space[], used: string[]): Promise<Space[]> {
   return all.map(x => { if (x.photos) return x; const own = new Set(mails.filter(m => aboutSpace(m.subject, x.title)).map(m => m.thread_id)); return { ...x, photos: mailPhotos(files.filter(f => own.has(f.thread_id))) } })
 }
 async function build(s: Slot, h: () => Promise<Home>, old: Had | null): Promise<Made> {
-  const permits = async () => rows<{ slug: string }[]>(await sb.from('auto_permits').select('slug').eq('ok', true), '사용 허락').map(x => x.slug)
+  const said = async () => { const l = rows<{ slug: string; ok: boolean }[]>(await sb.from('auto_permits').select('slug,ok'), '사용 허락'); return { ok: l.filter(x => x.ok).map(x => x.slug), no: l.filter(x => !x.ok).map(x => x.slug) } }
   if (s.line === 'tour') {
     // 사람이 완성해 넣어 둔 그림(app_settings auto_tours)이 있으면 그것을 그대로 쓴다
     const drawn = (((await sb.from('app_settings').select('value').eq('key', 'auto_tours').maybeSingle()).data?.value ?? []) as Drawn[]).find(x => x.day === s.day && x.form === s.form && x.pics.length)
     if (drawn) return makeDrawn(s.day, drawn)
     const d = await h()
-    return makeTour(s.form, s.day, await locate(s.form, d.popups), await permits(), d.congest, old?.doc)
+    return makeTour(s.form, s.day, await locate(s.form, d.popups), await said(), d.congest, old?.doc)
   }
   const used = await usedBy(s)
   if (s.line === 'venue') return makeVenue(s.day, await spaces((await h()).spaces, used), used)
