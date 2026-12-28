@@ -35,6 +35,8 @@ const CreativeDesk = lazy(() => import('./CreativeDesk').then(m => ({ default: m
 const Videos = lazy(() => import('../VideoEdits').then(m => ({ default: m.VideoEdits })))
 const Guide = lazy(() => import('./StudioGuide'))
 const Reel = lazy(() => import('./ReelEditor').then(m => ({ default: m.ReelEditor })))
+const Stories = lazy(() => import('./StoryDesk').then(m => ({ default: m.StoryDesk })))
+const StoryEdit = lazy(() => import('./StoryEditor').then(m => ({ default: m.StoryEditor })))
 export const stateOf = (item: Pick<StudioRow, 'review_id'>, reviews: Review[]): { text: string; tone: Tone } => {
   const r = reviews.find(x => x.id === item.review_id)
   return r ? { text: statusLabel(r), tone: ({ '검수 대기': 'yellow', '수정 요청': 'red', 승인: 'green', 게시함: 'gray', 내림: 'gray' } as const)[r.status] } : { text: '작성 중', tone: 'outline' }
@@ -49,6 +51,8 @@ export default function StudioMake({ reviews, onUpload }: { reviews: Review[]; o
   if (kind === 'letter' && query.get('letter')) return <Suspense fallback={<Empty>불러오는 중</Empty>}><Letters reviews={reviews} /></Suspense>
   const trend = kind === 'trend' ? query.get('trend') : null
   if (trend) return <Suspense fallback={<Empty>불러오는 중</Empty>}><TrendEdit key={trend} id={trend} reviews={reviews} /></Suspense>
+  const story = kind === 'article' ? query.get('story') : null
+  if (story) return <Suspense fallback={<Empty>불러오는 중</Empty>}><StoryEdit key={story} id={story} reviews={reviews} /></Suspense>
   const popup = kind === 'popup' || kind === 'item' ? query.get('popup') : null
   if (popup) return <Suspense fallback={<Empty>불러오는 중</Empty>}><PopupEdit key={popup} id={popup} part={kind === 'item' ? 'item' : 'home'} reviews={reviews} /></Suspense>
   const film = kind === 'video' ? query.get('reel') : null
@@ -60,7 +64,7 @@ export default function StudioMake({ reviews, onUpload }: { reviews: Review[]; o
       <MakeNav kind={kind} />
       {!MAKE_NAV.some(g => g.items.some(i => i.key === kind)) && <div className="st-back"><Button kind="outline" size="sm" onClick={() => navigate('/review?s=make')}><ArrowLeft size={13} /> 한 주 콘텐츠</Button><h2>{MAKE_NAMES[kind]}</h2></div>}
       {kind === 'carousel' && <p className="st-note">12월 26일에 확정한 디자인으로 만듭니다. 글과 사진을 넣고 '배포로 보내기'를 누르세요. 다른 곳에서 만든 것은 <Button kind="outline" size="sm" onClick={onUpload}><Upload size={13} /> 완성본 올리기</Button></p>}
-      {kind === 'six' || kind === 'carousel' ? <Week key={kind} classic={kind === 'carousel'} reviews={reviews} /> : <Suspense fallback={<Empty>불러오는 중</Empty>}>{kind === 'home' ? <section className="aw"><HomeDesk reviews={reviews} /></section> : kind === 'draft' ? <Drafts /> : kind === 'list' ? <MakeList reviews={reviews} /> : kind === 'popup' || kind === 'item' ? <Popups key={kind} part={kind === 'item' ? 'item' : 'home'} reviews={reviews} /> : kind === 'creative' ? <CreativeDesk reviews={reviews} onUpload={onUpload} /> : kind === 'text' ? <Texts /> : kind === 'letter' ? <Letters reviews={reviews} /> : kind === 'trend' ? <Trends reviews={reviews} /> : kind === 'backlink' ? <Backlinks /> : kind === 'outreach' ? <Outreaches /> : kind === 'interview' ? <Interviews reviews={reviews} /> : <Videos reviews={reviews} />}</Suspense>}
+      {kind === 'six' || kind === 'carousel' ? <Week key={kind} classic={kind === 'carousel'} reviews={reviews} /> : <Suspense fallback={<Empty>불러오는 중</Empty>}>{kind === 'home' ? <section className="aw"><HomeDesk reviews={reviews} /></section> : kind === 'draft' ? <Drafts /> : kind === 'list' ? <MakeList reviews={reviews} /> : kind === 'popup' || kind === 'item' ? <Popups key={kind} part={kind === 'item' ? 'item' : 'home'} reviews={reviews} /> : kind === 'creative' ? <CreativeDesk reviews={reviews} onUpload={onUpload} /> : kind === 'text' ? <Texts /> : kind === 'letter' ? <Letters reviews={reviews} /> : kind === 'trend' ? <Trends reviews={reviews} /> : kind === 'article' ? <Stories reviews={reviews} /> : kind === 'backlink' ? <Backlinks /> : kind === 'outreach' ? <Outreaches /> : kind === 'interview' ? <Interviews reviews={reviews} /> : <Videos reviews={reviews} />}</Suspense>}
     </div>
   )
 }

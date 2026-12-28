@@ -13,6 +13,7 @@ import type { HomePack, HomeTarget } from '../../lib/studio/homeSend'
 import { openItems } from '../../lib/studio/popup'
 import { Badge, Button, Empty, Modal, type Tone } from '../ui'
 import './HomeDesk.css'
+import './Story.css'
 
 const sender = () => import('../../lib/studio/homeSend')
 const at = (iso: string) => new Date(iso).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
@@ -28,7 +29,7 @@ export default function HomeDesk({ reviews }: { reviews: Review[] }) {
   const [again, setAgain] = useState(0), [open, setOpen] = useState<Todo | null>(null)
   const posts = useAsync(() => api.listHomePosts(), [api, version, again], [] as HomePost[])
   const runner = useAsync(() => api.homeRunner(), [api, version, again], null as Awaited<ReturnType<typeof api.homeRunner>>)
-  const heads = useAsync(async () => { const [popups, trends] = await Promise.all([api.listPopups(), api.listTrends()]); return { popups, trends } }, [api, version], null as { popups: Awaited<ReturnType<typeof api.listPopups>>; trends: Awaited<ReturnType<typeof api.listTrends>> } | null)
+  const heads = useAsync(async () => { const [popups, trends, stories] = await Promise.all([api.listPopups(), api.listTrends(), api.listStories()]); return { popups, trends, stories } }, [api, version], null as { popups: Awaited<ReturnType<typeof api.listPopups>>; trends: Awaited<ReturnType<typeof api.listTrends>>; stories: Awaited<ReturnType<typeof api.listStories>> } | null)
   // 올릴 것이 남아 있는 동안만 30초마다 다시 봄
   const moving = posts.data.some(p => p.status === '승인' || p.status === '올리는 중')
   useEffect(() => {
@@ -40,6 +41,7 @@ export default function HomeDesk({ reviews }: { reviews: Review[] }) {
   const todo: Todo[] = [
     ...(heads.data?.popups ?? []).filter(p => !p.links.home && !sent(p.home_review_id) && (!p.ends || p.ends >= today)).map(p => ({ key: `home-${p.id}`, target: { kind: 'home' as const, id: p.id }, kind: '팝업 스케줄', title: p.title || '제목 없음', text: [p.region, p.ends && `${md(p.ends)}까지`].filter(Boolean).join(' · '), edit: `/review?m=popup&popup=${p.id}` })),
     ...(heads.data?.trends ?? []).filter(t => t.publish_on && t.publish_on >= START && !sent(t.home_review_id)).map(t => ({ key: `trend-${t.id}`, target: { kind: 'trend' as const, id: t.id }, kind: '트렌드', title: t.title || '제목 없음', text: `${md(t.publish_on!)} 오전 10시`, edit: `/review?m=trend&trend=${t.id}` })),
+    ...(heads.data?.stories ?? []).filter(s => !sent(s.home_review_id)).map(s => ({ key: `story-${s.id}`, target: { kind: 'story' as const, id: s.id }, kind: '팝업 기사', title: s.title || '제목 없음', text: [s.series, s.publish_on ? `${md(s.publish_on)} 공개` : ''].filter(Boolean).join(' · '), edit: `/review?m=article&story=${s.id}` })),
     ...(heads.data?.popups ?? []).flatMap(p => { const n = sent(p.item_review_id) ? 0 : openItems(p.items, p.links).length; return n ? [{ key: `item-${p.id}`, target: { kind: 'item' as const, id: p.id }, kind: '팝업 아이템', title: p.title || '제목 없음', text: `사진 ${n}장, 글 ${n}개`, edit: `/review?m=item&popup=${p.id}` }] : [] }),
   ]
   const approved = posts.loading || posts.error ? [] : reviews.filter(r => r.kind === '홈페이지' && r.status === '승인' && !posts.data.some(p => p.review_id === r.id))
