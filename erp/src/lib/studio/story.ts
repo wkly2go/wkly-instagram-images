@@ -6,8 +6,12 @@ import type { PopupDoc } from './popup.ts'
 
 export const SERIES = ['WHAT’S CURATION', 'WHAT’S ROUTE', 'WHAT’S SPOT', 'WHAT’S TIPS', 'HOW TO PLAY', 'HOW TO PHOTO ZONE', 'HOW TO DISPLAY', 'HOW TO ENTRANCE'] as const
 export type Series = typeof SERIES[number]
+/** 시리즈마다 글의 짜임이 다름 (2026-12-28 대표 '루트와 큐레이션 핫스팟 각 기사의 성격에 맞게 다시 기사 작성해')
+ *  route 도는 순서대로 한 곳씩: 번호 · 글 · 방문 정보 표 · 다음 곳으로 가는 길 / spot 찍는 자리마다: 번호 = 사진 번호 · 서는 자리, 사진이 글보다 먼저 / 그 밖(CURATION)은 고른 까닭과 볼 것을 문단으로 */
+export type StoryForm = 'route' | 'spot' | ''
+export const formOf = (s: Series): StoryForm => (s === 'WHAT’S ROUTE' ? 'route' : s === 'WHAT’S SPOT' ? 'spot' : '')
 export interface StoryPhoto { from: 'popup' | 'studio'; id: string; cap: string }
-export interface StoryPart { h: string; body: string; /** 한 줄에 하나 */ steps: string; /** 가격 · 메뉴처럼 견줄 것: '이름: 값' 한 줄에 하나 (예전 글에는 없음) */ table?: string; photo: StoryPhoto | null }
+export interface StoryPart { h: string; body: string; /** 한 줄에 하나. ROUTE 는 다음 곳으로 가는 길, SPOT 은 서는 자리 */ steps: string; /** 가격 · 메뉴처럼 견줄 것: '이름: 값' 한 줄에 하나 (예전 글에는 없음) */ table?: string; photo: StoryPhoto | null }
 /** 인용할 수 있는 사실 한 줄 */
 export interface StoryKey { text: string; asof: string; from: string; url: string }
 export interface StoryDoc {
@@ -93,6 +97,17 @@ export function storyIssues(d: StoryDoc): Issue[] {
   const ps = used(d)
   if (ps.length < 2) block('본문 단락을 두 개 넘게 적어 주세요.')
   ps.forEach((p, i) => { if (!body(p).length) block(`단락 ${i + 1}의 글을 적어 주세요.`); for (const f of lines(p.table ?? '')) if (!ROW.test(f)) block(`단락 ${i + 1}의 표는 '이름: 값'처럼 적어 주세요: ${f.slice(0, 20)}`) })
+  const form = formOf(d.series)
+  if (form) {
+    const stops = ps.filter(p => body(p).length), what = form === 'route' ? '들르는 곳' : '찍는 자리'
+    if (stops.filter(p => p.h.trim()).length < 2) block(`${what}마다 제목을 적어 주세요. 제목이 있는 단락에 번호가 붙습니다.`)
+    stops.filter(p => p.h.trim()).forEach((p, i, all) => {
+      if (form === 'route' && !/시간:/.test(p.table ?? '')) warn(`${i + 1}번 ${what}의 표에 운영 시간을 적어 주세요.`)
+      if (form === 'route' && i < all.length - 1 && !p.steps.trim()) warn(`${i + 1}번에서 다음 곳으로 가는 길을 적어 주세요.`)
+      if (form === 'spot' && !p.steps.trim()) warn(`${i + 1}번 ${what}에 서는 자리를 적어 주세요.`)
+      if (form === 'spot' && !p.photo) block(`${i + 1}번 ${what}의 사진을 골라 주세요.`)
+    })
+  }
   const long = storyLength(d)
   if (long < LEAST) warn(`본문이 ${long.toLocaleString()}자로 신문 기사보다 짧습니다. ${LEAST.toLocaleString()}자에서 ${MOST.toLocaleString()}자가 되게 주제를 더 자세히 적어 주세요.`)
   if (long > MOST) warn(`본문이 ${long.toLocaleString()}자로 신문 기사보다 깁니다. ${MOST.toLocaleString()}자 안으로 주제에서 벗어난 내용을 빼 주세요.`)
@@ -126,6 +141,11 @@ const sourceOf = (s: string) => { const url = s.match(/https:\/\/[^\s"<>]+/)?.[0
 const table = (s: string, cls: string) => `<table class="${cls}"><tbody>${lines(s).map(f => { const i = f.indexOf(':'); return `<tr><th>${esc(f.slice(0, i).trim())}</th><td>${whole(f.slice(i + 1).trim())}</td></tr>` }).join('')}</tbody></table>`
 /** 소제목은 없어도 됨: 신문 기사처럼 문단만 이어짐 */
 const open = (h: string) => h.trim() ? `<div class="wka-part"><h2>${esc(h.trim())}</h2>` : '<div class="wka-p">'
+/** 번호 붙은 한 곳. n 은 순서, shot 은 넘기는 칸의 사진 번호 */
+const stop = (p: StoryPart, form: StoryForm, n: number, shot: number) => `<div class="wka-part wka-stop"><p class="wka-no">${n}</p><h2>${whole(p.h.trim())}</h2><div class="wka-say">${paras(p.body)}</div>`
+  + (form === 'spot' ? (lines(p.steps).length ? `<p class="wka-at"><b>서는 자리</b> ${whole(lines(p.steps).join(' '))}${shot ? ` (사진 ${shot})` : ''}</p>` : '') : '')
+  + (lines(p.table ?? '').length ? table(p.table!, 'wka-tab') : '')
+  + (form === 'route' && lines(p.steps).length ? `<p class="wka-go"><b>다음 곳으로</b> ${whole(lines(p.steps).join(' '))}</p>` : '') + '</div>'
 /** 첫 화면 제목: '…' 앞은 큰 줄, 뒤는 작은 줄. 글자는 그대로라 인용 문장 · 검색 제목과 같음 */
 const cover = (t: string) => { const i = t.indexOf('…'); return i > 0 && i < t.length - 1 ? `<span class="wka-t1">${whole(t.slice(0, i + 1))}</span><span class="wka-t2">${whole(t.slice(i + 1).trim())}</span>` : `<span class="wka-t1">${whole(t)}</span>` }
 /** 홈페이지 글. 첫 화면은 대표 사진과 제목만(2026-12-28 대표 '커버를 사진과 타이틀만 보이게 해') → 첫 문단과 방문 정보 → 본문 → 넘겨 보는 사진 → 우리 영상과 공간 이야기 → 확인한 날짜와 출처.
@@ -136,12 +156,13 @@ export function storyHtml(d: StoryDoc): string {
   const top = `<div class="wka-cover wka-y${at}">${first ? '<p class="wka-wide">[[사진 1]]</p><p class="wka-tall">[[사진 2]]</p>' : ''}<h1>${cover(d.title.trim())}</h1></div>`
   const slide = rest.length ? `<div class="wka-slide">${rest.map((p, i) => `<div class="wka-fig"><p>[[사진 ${i + 1 + first}]]</p><p class="wka-cap">사진 ${i + 1}${p.cap.trim() ? `. ${esc(p.cap.trim())}` : ''}</p></div>`).join('')}</div>` : ''
   const act = d.act.url.trim() ? `<p class="wka-act">${link(d.act.url.trim(), d.act.label.trim())}</p>` : ''
-  const parts = used(d).filter(p => p.h.trim() || body(p).length).map(p => `${open(p.h)}${paras(p.body)}${lines(p.steps).length ? `<ol>${lines(p.steps).map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}${lines(p.table ?? '').length ? table(p.table!, 'wka-tab') : ''}</div>`).join('')
+  const form = formOf(d.series); let n = 0, no = 0
+  const parts = used(d).map(p => { const k = p.photo ? ++no : 0; return !p.h.trim() && !body(p).length ? '' : form && p.h.trim() ? stop(p, form, ++n, k) : `${open(p.h)}${paras(p.body)}${lines(p.steps).length ? `<ol>${lines(p.steps).map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}${lines(p.table ?? '').length ? table(p.table!, 'wka-tab') : ''}</div>` }).join('')
   const more = d.more.h.trim() || d.more.body.trim() ? `${open(d.more.h)}${paras(d.more.body)}</div>` : ''
   const key = d.key.length ? `<div class="wka-key"><h2>확인한 날짜와 출처</h2><ul>${d.key.map(k => `<li><b>${whole(k.text.trim())}</b><span>${day(k.asof)} 기준 · 출처 ${k.url.trim() ? link(k.url.trim(), k.from.trim()) : esc(k.from.trim())}</span></li>`).join('')}</ul></div>` : ''
   const shot = d.cover?.cap.trim() ? `<p><b>첫 사진</b> ${esc(d.cover.cap.trim())}</p>` : ''
-  return `<div class="wka">${top}<div class="wka-head"><div class="wka-lead"><p class="wka-chips"><span>${esc(d.series)}</span>${d.region.trim() ? ` <span>${esc(d.region.trim())}</span>` : ''}</p><p>${whole(plain(d.lead))}</p><p class="wka-by">글 ${esc(d.writer.trim())} · 사진 ${esc(d.photoBy.trim())}</p></div><div class="wka-side">${table(d.facts, 'wka-info')}${act}</div></div>`
-    + `<div class="wka-text">${parts}${more}</div>${slide}<div class="wka-end"><div class="wka-see">${paras(d.see)}</div></div>`
+  return `<div class="wka${form && ` wka-${form}`}">${top}<div class="wka-head"><div class="wka-lead"><p class="wka-chips"><span>${esc(d.series)}</span>${d.region.trim() ? ` <span>${esc(d.region.trim())}</span>` : ''}</p><p>${whole(plain(d.lead))}</p><p class="wka-by">글 ${esc(d.writer.trim())} · 사진 ${esc(d.photoBy.trim())}</p></div><div class="wka-side">${table(d.facts, 'wka-info')}${act}</div></div>`
+    + (form === 'spot' ? slide : '') + `<div class="wka-text">${parts}${more}</div>${form === 'spot' ? '' : slide}<div class="wka-end"><div class="wka-see">${paras(d.see)}</div></div>`
     + `<div class="wka-foot">${key}<div class="wka-src"><p><b>글</b> ${esc(d.writer.trim())}</p><p><b>사진</b> ${esc(d.photoBy.trim())}</p>${shot}<p><b>자료</b> ${lines(d.sources).map(sourceOf).join(', ')}</p></div></div></div>`
 }
 /** 다른 매체가 그대로 붙여 넣는 출처 문장. 홈페이지 코드(wk-story)의 복사 단추와 같은 꼴 */

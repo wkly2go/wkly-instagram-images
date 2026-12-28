@@ -35,7 +35,7 @@ export const trendRow = (id: string, d: TrendDoc, photos: string[]): HomeRow => 
   key: 'home', source: 'trend', source_id: id, board: 'trend', category: '트랜드 리포트', title: d.title.trim(),
   html: SPOT.reduce((h, s, i) => h.replace(`<p>[사진 넣기: ${s}]</p>`, slot(i + 1)), trendHtml(d)), photos: photos.slice(0, 3), pop: null,
 })
-/** 특집기사는 팝업 스케줄과 나눈 게시판(/feature)에 (2026-12-28 대표 '홈페이지에 특집기사 형식으로 기존의 스케줄과 분리해줘'). 이 게시판에는 분류가 없음 */
+/** 특집기사는 팝업스케줄 화면 안의 칸과 메뉴 아래 칸에 보이고(2026-12-28 21:48 대표 '특집기사는 팝업스케줄 안으로 옮기고'), 글은 /feature 게시판에 쌓임(이미 인용된 주소가 끊기지 않게). 이 게시판에는 분류가 없음 */
 export const storyRow = (id: string, d: StoryDoc, photos: string[]): HomeRow => ({
   key: 'home', source: 'story', source_id: id, board: 'feature', category: '특집기사', title: d.title.trim(), html: storyHtml(d), photos: photos.slice(0, storyShots(d)), pop: null,
 })

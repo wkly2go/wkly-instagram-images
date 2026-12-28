@@ -10,7 +10,7 @@ import { useRouter } from '../../lib/router'
 import { preview, storyRow } from '../../lib/studio/homePost'
 import { PHOTO_ACCEPT, photoProblem } from '../../lib/studio/pictures'
 import { addPopupPicture } from '../../lib/studio/popupPhoto'
-import { COVER_AT, KEYS, LEAST, MORE, MOST, newPart, PARTS, SERIES, storyIssues, storyLength, storyPhotos, storyText, WIDE_LEAST, wideCrop, type Series, type StoryDoc, type StoryKey, type StoryPart, type StoryPhoto } from '../../lib/studio/story'
+import { COVER_AT, KEYS, LEAST, MORE, MOST, newPart, PARTS, SERIES, storyIssues, storyLength, storyPhotos, storyText, WIDE_LEAST, wideCrop, type Series, type StoryDoc, type StoryKey, type StoryPart, type StoryPhoto, formOf } from '../../lib/studio/story'
 import { storyBlobs, type StoryRow } from '../../lib/studio/storyApi'
 import { storyFiles } from '../../lib/studio/storyFiles'
 import { ask } from '../Ask'
@@ -162,6 +162,7 @@ function Write({ doc, setDoc, on, setOn, urls, reviews }: { doc: StoryDoc; setDo
     <div><Button kind="outline" size="sm" onClick={() => setPick(() => (x: StoryPhoto) => put({ ...x, cap: p?.cap ?? '' }))}><ImagePlus size={13} /> {p ? '바꾸기' : '사진 고르기'}</Button>{p && <Button kind="ghost" size="sm" aria-label={`${name} 빼기`} onClick={() => put(null)}><X size={13} /></Button>}</div>
     {p && cap && <label>사진 설명<input className="input" value={p.cap} placeholder="무엇을 찍은 사진인지" onChange={e => put({ ...p, cap: e.target.value })} /></label>}
   </div>
+  const form = formOf(doc.series)
   const shown = reviews.filter(r => r.status === '게시함' && r.kind !== '홈페이지' && linksOf(r).some(l => l.media && l.media !== 'homepage'))
   return <>
     <section>
@@ -194,12 +195,12 @@ function Write({ doc, setDoc, on, setOn, urls, reviews }: { doc: StoryDoc; setDo
         <div className="iva-form"><label>단추 이름<input className="input" value={doc.act.label} placeholder="예약하기" onChange={e => { const v = e.target.value; setDoc(d => ({ ...d, act: { ...d.act, label: v } })) }} /></label><label>단추 주소<input className="input" type="url" value={doc.act.url} placeholder="https://" onChange={e => { const v = e.target.value; setDoc(d => ({ ...d, act: { ...d.act, url: v } })) }} /></label></div></div>
     </section>
     {doc.parts.map((p, i) => <section key={i}>
-      <h3>단락 {i + 1}{doc.parts.length > 2 && <Button kind="ghost" size="sm" onClick={() => setDoc(d => ({ ...d, parts: d.parts.filter((_, n) => n !== i) }))}><X size={13} /> 빼기</Button>}</h3>
+      <h3>{form === 'route' ? '들르는 곳' : form === 'spot' ? '찍는 자리' : '단락'} {i + 1}{doc.parts.length > 2 && <Button kind="ghost" size="sm" onClick={() => setDoc(d => ({ ...d, parts: d.parts.filter((_, n) => n !== i) }))}><X size={13} /> 빼기</Button>}</h3>
       <div className="stry-with">{photo(p.photo, x => part(i, { photo: x }), `단락 ${i + 1} 사진`)}
         <div><label>제목<input className="input" value={p.h} placeholder="자리: 무엇을 어떻게 했는지" onChange={e => part(i, { h: e.target.value })} /></label>
           <label>글<textarea className="input" rows={8} value={p.body} placeholder="한 줄이 한 문단입니다. 사진을 가리킬 때는 (사진 2)처럼 적습니다." onChange={e => part(i, { body: e.target.value })} /></label>
-          <label>차례나 요점 (없으면 비움)<textarea className="input" rows={2} value={p.steps} placeholder="한 줄에 하나씩" onChange={e => part(i, { steps: e.target.value })} /></label>
-          <label>표 (없으면 비움)<textarea className="input" rows={2} value={p.table ?? ''} placeholder="이름: 값. 가격이나 메뉴를 한 줄에 하나씩" onChange={e => part(i, { table: e.target.value })} /></label></div></div>
+          <label>{form === 'route' ? '다음 곳으로 가는 길 (마지막 곳은 비움)' : form === 'spot' ? '서는 자리' : '차례나 요점 (없으면 비움)'}<textarea className="input" rows={2} value={p.steps} placeholder={form === 'route' ? '같은 길을 따라 65번지까지 걷는다.' : form === 'spot' ? '어디에 서면 무엇이 한 장에 들어오는지' : '한 줄에 하나씩'} onChange={e => part(i, { steps: e.target.value })} /></label>
+          <label>표 (없으면 비움)<textarea className="input" rows={2} value={p.table ?? ''} placeholder={form === 'route' ? '주소: …\n기간: …\n시간: …\n입장: …' : '이름: 값. 가격이나 메뉴를 한 줄에 하나씩'} onChange={e => part(i, { table: e.target.value })} /></label></div></div>
     </section>)}
     {doc.parts.length < PARTS && <Button kind="outline" size="sm" onClick={() => setDoc(d => ({ ...d, parts: [...d.parts, newPart()] }))}><Plus size={13} /> 단락 더하기</Button>}
     <section>
