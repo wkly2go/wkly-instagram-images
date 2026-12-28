@@ -1,0 +1,51 @@
+// 팝업 기사: 사진 자리와 차례 · 인용할 사실의 기준일과 출처 · 글 넣기 전 막음
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { STORY_NAMES } from '../src/lib/lazyNames.ts'
+import { rowProblem, storyRow } from '../src/lib/studio/homePost.ts'
+import { emptyPopup } from '../src/lib/studio/popup.ts'
+import { citeLine, emptyStory, fromHowTo, fromPopup, storyHtml, storyIssues, storyPhotos, type StoryDoc } from '../src/lib/studio/story.ts'
+
+const pic = (id: string, cap = '설명') => ({ from: 'popup' as const, id, cap })
+const full = (o: Partial<StoryDoc> = {}): StoryDoc => ({
+  ...emptyStory(), region: '성수', title: '예시 <조명> 팝업', lead: '예시 팝업이 열린다.', cover: pic('a', ''), facts: '기간: 2027년 1월 1일 ~ 1월 9일',
+  key: [{ text: '방은 세 곳이다.', asof: '2026-12-28', from: '공식 안내', url: 'https://example.com/a' }],
+  parts: [{ h: '첫째', body: '글', steps: '', photo: pic('b') }, { h: '둘째', body: '', steps: '하나\n둘', photo: pic('c') }, { h: '', body: '', steps: '', photo: null }],
+  see: '볼 점', sources: '공식 안내 https://example.com/a', ...o,
+})
+const blocks = (d: StoryDoc) => storyIssues(d).filter(x => x.block).map(x => x.text)
+
+test('다 채운 글은 막지 않고, 사진 자리와 사진 차례가 같다', () => {
+  const d = full({ more: { h: '묶음', body: '', photos: [pic('d'), pic('b')] } })
+  assert.deepEqual(blocks(d), [])
+  assert.deepEqual(storyPhotos(d).map(p => p.id), ['a', 'b', 'c', 'd', 'b'])
+  const r = storyRow('s', d, ['1', '2', '3', '4', '5'])
+  assert.equal(rowProblem(r), null); assert.equal(r.board, 'schedule'); assert.equal(r.category, '팝업큐레이션'); assert.equal(r.pop, null)
+  assert.match(rowProblem(storyRow('s', d, ['1']))!, /사진/)
+})
+test('홈페이지 글에는 태그가 새지 않고 DB 가 막는 것이 없다', () => {
+  const h = storyHtml(full({ act: { label: '예약', url: 'https://example.com/b' } }))
+  assert.match(h, /예시 &lt;조명&gt; 팝업/); assert.doesNotMatch(h, /<조명>/)
+  assert.doesNotMatch(h, /<\s*(script|style|iframe|object|embed|form)|javascript:|\son[a-z]+\s*=/i)
+  assert.equal(h.match(/<h1>/g)?.length, 1); assert.equal(h.match(/<div/g)?.length, h.match(/<\/div>/g)?.length)
+  assert.match(h, /사진 1\. 설명/); assert.match(h, /2026년 12월 28일 기준 · 출처 <a href="https:\/\/example\.com\/a"/)
+})
+test('인용할 사실에는 기준일과 출처가 있어야 한다', () => {
+  assert.match(blocks(full({ key: [{ text: '세 곳', asof: '', from: '', url: 'http://x' }] })).join(), /기준일.*출처.*주소/)
+  assert.ok(storyIssues(full({ key: [] })).some(x => !x.block && /핵심 정보/.test(x.text)))
+})
+test('빈 글 · 공간 이야기 없는 글 · 설명 없는 사진은 보내지 못한다', () => {
+  assert.ok(blocks(emptyStory()).length > 5)
+  assert.match(blocks(full({ see: '' })).join(), /공간에서 볼 점/)
+  assert.match(blocks(full({ parts: [{ h: '가', body: '나', steps: '', photo: pic('b', '') }, { h: '다', body: '라', steps: '', photo: pic('c') }] })).join(), /사진 설명/)
+  assert.match(blocks(full({ facts: '그냥 글' })).join(), /기간/)
+})
+test('팝업에서 시작하면 적힌 것만 옮기고, 하우투는 장마다 단락이 된다', () => {
+  const p = fromPopup({ ...emptyPopup(), title: '예시', region: '홍대', start: '2027-01-02', end: '2027-01-10', venue: '예시관', sources: '공식 https://example.com/p' })
+  assert.match(p.facts, /^기간: 2027년 1월 2일 ~ 2027년 1월 10일\n장소: 예시관$/); assert.equal(p.key[0].url, 'https://example.com/p'); assert.equal(p.key[0].asof, '')
+  assert.equal(fromPopup(emptyPopup()).key.length, 0)
+  const h = fromHowTo({ pages: [['cover', 'c1', '4가지', '', 'HOW TO\nPHOTO ZONE', ''], ['corner', 'c2', '빨간\n**전화부스**', '문을 연다\n리스를 건다', '예시 마켓 · 사진 더위클리'], ['end']], photos: { c1: 'x', c2: 'y' } }, '제목', 'r1')
+  assert.equal(h.series, 'HOW TO PHOTO ZONE'); assert.equal(h.parts.length, 1); assert.equal(h.parts[0].h, '빨간 전화부스'); assert.equal(h.parts[0].photo?.cap, '예시 마켓'); assert.deepEqual(h.reels, ['r1'])
+})
+test('출처 문장', () => assert.equal(citeLine(' 제목 ', '2026-12-29', 'https://www.thewklyn.com/schedule/?idx=1'), '더위클리, ‘제목’, 2026년 12월 29일, https://www.thewklyn.com/schedule/?idx=1'))
+test('나중에 불러오는 이름에 빠진 것이 없다', () => assert.equal(Object.keys(STORY_NAMES).length, 10))

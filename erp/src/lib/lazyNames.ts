@@ -8,9 +8,11 @@ import type { HomePostApi } from './studio/homePostApi'
 import type { InterviewArticleApi } from './studio/interviewArticleApi'
 import type { LetterApi } from './studio/letterApi'
 import type { TrendApi } from './studio/trendApi'
+import type { StoryApi } from './studio/storyApi'
 
 type Names<T> = Record<keyof T, 1>
 export const TREND_NAMES: Names<TrendApi> = { listTrends: 1, trend: 1, trendOfReview: 1, saveTrend: 1, linkTrendStudio: 1, linkTrendHome: 1, writeTrendCards: 1, removeTrend: 1 }
+export const STORY_NAMES: Names<StoryApi> = { listStories: 1, story: 1, storyOfReview: 1, saveStory: 1, linkStoryHome: 1, removeStory: 1, photosOfPopup: 1, howtoList: 1, channelOpen: 1, linkChannel: 1 }
 export const HOME_NAMES: Names<HomePostApi> = { listHomePosts: 1, homeRunner: 1, addHomePosts: 1, setHomePost: 1, claimHomePost: 1, doneHomePost: 1, failHomePost: 1 }
 export const ARTICLE_NAMES: Names<InterviewArticleApi> = { listArticles: 1, article: 1, articleOfReview: 1, saveArticle: 1, linkArticle: 1 }
 export const LETTER_NAMES: Names<LetterApi> = { listLetters: 1, letter: 1, letterOfReview: 1, saveLetter: 1, linkLetter: 1, letterWeek: 1 }

@@ -77,7 +77,7 @@ export default function Review() {
     setTab(k as (typeof REVIEW_TABS)[number])
     if (talk) navigate('/review?s=post')
   }
-  const editing = step === 'make' && (!!query.get('edit') || !!query.get('iv') || !!query.get('letter') || !!query.get('trend') || !!query.get('popup'))
+  const editing = step === 'make' && (!!query.get('edit') || !!query.get('iv') || !!query.get('letter') || !!query.get('trend') || !!query.get('story') || !!query.get('popup'))
 
   const sync = async () => {
     setSyncing(true)
@@ -153,8 +153,9 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
   const letter = useAsync(() => (item.kind === '뉴스레터' ? api.letterOfReview(item.id) : Promise.resolve(null)), [api, item.id, item.kind], null).data
   const letterDoc = letter?.sent_doc ?? null
   const trend = useAsync(() => (item.kind === '홈페이지' ? api.trendOfReview(item.id) : Promise.resolve(null)), [api, item.id, item.kind], null).data
+  const story = useAsync(() => (item.kind === '홈페이지' ? api.storyOfReview(item.id) : Promise.resolve(null)), [api, item.id, item.kind], null).data
   const popup = useAsync(() => (item.kind === '홈페이지' ? api.popupOfReview(item.id) : Promise.resolve(null)), [api, turn, item.id, item.kind], null).data, things = popup?.item_review_id === item.id
-  const fixAt = popup ? `/review?m=${things ? 'item' : 'popup'}&popup=${popup.id}` : trend ? `/review?m=trend&trend=${trend.id}` : letter ? `/review?m=letter&letter=${letter.id}` : made ? `/review?edit=${made}` : article ? `/review?m=interview&iv=${article.interview_id}&t=${article.home_review_id === item.id ? 'home' : 'feed'}` : null
+  const fixAt = popup ? `/review?m=${things ? 'item' : 'popup'}&popup=${popup.id}` : story ? `/review?m=article&story=${story.id}` : trend ? `/review?m=trend&trend=${trend.id}` : letter ? `/review?m=letter&letter=${letter.id}` : made ? `/review?edit=${made}` : article ? `/review?m=interview&iv=${article.interview_id}&t=${article.home_review_id === item.id ? 'home' : 'feed'}` : null
   const homeDoc = article?.home_review_id === item.id ? article.home_doc : null
   const [version, setVersion] = useState(item.version)
   const files = useMemo(() => filesOf(item, version), [item, version])
