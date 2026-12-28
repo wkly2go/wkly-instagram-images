@@ -34,7 +34,7 @@ before(async () => {
   create table field_uploads(id uuid primary key default gen_random_uuid(),project_id uuid,files jsonb,created_at timestamptz default now());
   alter table drive_index enable row level security;create policy r on drive_index for select to authenticated using(auth.uid()='${A}');
   alter table field_uploads enable row level security;create policy r on field_uploads for select to authenticated using(auth.uid()='${A}');`)
-  const sql = await readFile(new URL('../supabase/migrations/20261228120000_site_photo_folders.sql', import.meta.url), 'utf8')
+  const sql = await readFile(new URL('../supabase/migrations/20261228121500_site_photo_folders.sql', import.meta.url), 'utf8')
   await db.exec(sql)
   await db.exec(sql)
   await db.exec('grant usage on schema auth,public to authenticated,anon;grant select on all tables in schema public to authenticated')
