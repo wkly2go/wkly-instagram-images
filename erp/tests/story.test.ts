@@ -90,3 +90,14 @@ test('감추거나 부풀린 제목은 알린다', () => {
   const says = (title: string) => storyIssues(full({ title })).filter(x => /제목/.test(x.text)).length
   assert.equal(says('성수 예시 팝업, 2월까지 연다'), 0); assert.equal(says('성수 팝업에 이런 게?! 알고 보니'), 1); assert.equal(says('예시의 하루'), 1)
 })
+test('ROUTE 는 번호 붙은 들르는 곳과 가는 길, SPOT 은 사진이 먼저이고 자리마다 사진 번호가 붙는다', () => {
+  const parts = [{ h: '첫 곳', body: '글', steps: '65번지까지 걷는다.', table: '시간: 12:00 ~ 20:00', photo: pic('b') }, { h: '둘째 곳', body: '글', steps: '', table: '시간: 10:00 ~ 22:00', photo: pic('c') }]
+  const r = full({ series: 'WHAT’S ROUTE', parts }), h = storyHtml(r)
+  assert.deepEqual(blocks(r), []); assert.match(h, /^<div class="wka wka-route">/); assert.equal(h.match(/wka-go/g)?.length, 1); assert.ok(h.indexOf('wka-text') < h.indexOf('wka-slide'))
+  assert.match(h, /<p class="wka-no">2<\/p><h2>둘째 곳/); assert.equal(h.match(/<div/g)?.length, h.match(/<\/div>/g)?.length)
+  const s = full({ series: 'WHAT’S SPOT', parts: [{ h: '', body: '여는 말', steps: '', photo: null }, ...parts] }), t = storyHtml(s)
+  assert.match(t, /^<div class="wka wka-spot">/); assert.ok(t.indexOf('wka-slide') < t.indexOf('wka-text')); assert.match(t, /서는 자리<\/b> 65번지까지 걷는다\. \(사진 1\)/); assert.match(t, /wka-p"><p>여는 말/)
+  assert.ok(storyIssues(s).some(x => /2번 찍는 자리에 서는 자리/.test(x.text)))
+  assert.match(blocks(full({ series: 'WHAT’S SPOT', parts: parts.map(p => ({ ...p, photo: null })) })).join(), /찍는 자리의 사진/)
+  assert.match(storyHtml(full()), /^<div class="wka"><div/)
+})
