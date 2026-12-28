@@ -101,6 +101,8 @@ box.setAttribute('data-c','wka');box.closest('.board_txt_area').classList.add('w
 /* 제목은 첫 화면과 같은 자리('…')에서 두 줄로 */
 function two(t){t=String(t).trim();var i=t.indexOf('…');return i>0&&i<t.length-1?[t.slice(0,i+1),t.slice(i+1).trim()]:[t,'']}
 function pic(x,now){var p=el('img');p.src=x.image;p.alt='';if(!now)p.loading='lazy';return p}
+/* 홈페이지의 다른 코드가 사진 틀을 3:4 로 박아 넣는 것을 가로 16:9 로 되돌림. 서로 끝없이 고치지 않게 여섯 번까지만 */
+function wide(i){var n=0;function set(){if(n++<6)i.style.setProperty('aspect-ratio','16/9','important')}set();new MutationObserver(function(){if(!/16/.test(i.style.aspectRatio))set()}).observe(i,{attributes:true,attributeFilter:['style']})}
 function chips(x){var c=el('span','wkaf-chips');[x.series,x.region].forEach(function(v){if(v)c.appendChild(el('span','',v))});return c}
 /* 특집기사 목록: 게시판의 기본 목록 자리에 놓고 기본 목록은 접음. 올라간 기사가 없으면 그대로 둠 */
 function page(){if(document.getElementById('wk-stories'))return true;var at=document.querySelector('._list_wrap,.widget.board')||null;if(!at)return false;css();
@@ -110,7 +112,7 @@ var hd=el('div','wkaf-hd');hd.appendChild(el('h2','','특집기사'));hd.appendC
 p.appendChild(pic(x,1));c.appendChild(p);h.appendChild(el('span','wka-t1',t[0]));if(t[1])h.appendChild(el('span','wka-t2',t[1]));c.appendChild(h);a.href='/feature/?bmode=view&idx='+x.idx;a.setAttribute('aria-label',x.title);c.appendChild(a);w.appendChild(c);
 var d=el('div','wkaf-top'),l=el('div');l.appendChild(chips(x));if(x.lead){var q=el('p','',x.lead);q.style.marginTop='14px';l.appendChild(q)}d.appendChild(l);d.appendChild(el('span','wkaf-d',day(x.posted)));w.appendChild(d);
 var g=el('div'),m=el('div','wkaf-m'),b=el('button','','특집기사 더 보기');b.type='button';m.appendChild(b);w.appendChild(g);w.appendChild(m);
-function more(){list.slice(n,n+8).forEach(function(x){var r=el('a','wkaf-row'),i=el('span','wkaf-im'),k=el('span'),t=two(x.title);r.href='/feature/?bmode=view&idx='+x.idx;i.appendChild(pic(x));r.appendChild(i);k.appendChild(chips(x));k.appendChild(el('b','',t[0]));if(t[1])k.appendChild(el('em','',t[1]));if(x.lead)k.appendChild(el('i','',x.lead));k.appendChild(el('span','wkaf-d',day(x.posted)));r.appendChild(k);g.appendChild(r)});n+=8;if(n>=list.length)m.remove()}
+function more(){list.slice(n,n+8).forEach(function(x){var r=el('a','wkaf-row'),i=el('span','wkaf-im'),k=el('span'),t=two(x.title);r.href='/feature/?bmode=view&idx='+x.idx;i.appendChild(pic(x));wide(i);r.appendChild(i);k.appendChild(chips(x));k.appendChild(el('b','',t[0]));if(t[1])k.appendChild(el('em','',t[1]));if(x.lead)k.appendChild(el('i','',x.lead));k.appendChild(el('span','wkaf-d',day(x.posted)));r.appendChild(k);g.appendChild(r)});n+=8;if(n>=list.length)m.remove()}
 more();b.addEventListener('click',more);at.insertAdjacentElement('beforebegin',w);at.style.setProperty('display','none','important');
 /* 홈페이지의 다른 코드가 사진 폭을 값으로 박아 넣는 것을 되돌림 */
 fit(w);return true}
