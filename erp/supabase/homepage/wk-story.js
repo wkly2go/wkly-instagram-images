@@ -130,7 +130,7 @@ glue(d);more();b.addEventListener('click',more);at.insertAdjacentElement('before
 /* 홈페이지의 다른 코드가 사진 폭을 값으로 박아 넣는 것을 되돌림 */
 fit(w);return true}
 /* 팝업스케줄 첫 화면(지역이나 검색을 고르지 않은 목록)의 특집기사 칸 */
-function shelf(){if(document.getElementById('wk-story'))return true;var at=document.getElementById('wk-s5');if(!at)return false;css();
+function shelf(){if(document.getElementById('wk-story'))return true;var at=document.getElementById('wk-s5');if(!at||(n<20&&!document.querySelector('.wkt')))return false;/* 맨 위 안내 칸(.wkt)이 늦게 붙으면 그 위로 올라가므로 기다림(6초까지) */css();
 var w=el('section'),h=el('div','hd'),g=el('div','g'),a=el('a','','전체 보기'),top=list.slice(0,3);w.id='wk-story';w.setAttribute('aria-label','특집기사');w.setAttribute('data-c','wka');h.appendChild(el('h2','','특집기사'));h.appendChild(el('i'));a.href='/feature';a.setAttribute('aria-label','특집기사 전체 보기');h.appendChild(a);w.appendChild(h);g.style.setProperty('--n',top.length);
 top.forEach(function(x){var r=el('a'),i=el('span','im'),c=el('span','c'),t=two(x.title);r.href='/feature/?bmode=view&idx='+x.idx;i.appendChild(pic(x));wide(i);r.appendChild(i);[x.series,x.region].forEach(function(v){if(v)c.appendChild(el('span','',v))});r.appendChild(c);r.appendChild(el('b','',t[0].replace(/…$/,'')));if(t[1])r.appendChild(el('em','',t[1]));g.appendChild(r)});
 glue(g);w.appendChild(g);at.insertAdjacentElement('beforebegin',w);return true}
