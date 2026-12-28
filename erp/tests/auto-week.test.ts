@@ -3,8 +3,8 @@ import type { AutoSlot } from '../src/lib/studio/autoWeekApi.ts'
 import { dayBoard, editedAfterOk, filmNotes, openWeek, steps, waiting, weekTodo } from '../src/lib/studio/weekTodo.ts'
 import assert from 'node:assert/strict'
 import { GROUPS, inSeries, isReelLine, lineName, SERIES, WEEK, weekSpots } from '../src/lib/studio/weekPlan.ts'
-import { clearSpots, crowdRow, fit, folderName, HOWTO, howtoIssues, tidyHowto, makeRoute, makeHowto, makeInterview, makeTour, makeVenue, pickFolder, pickItems, pinAt, popupName, spaceFacts, spread, trim, weekName, type HowtoWords, type Item, type Popup, type Talk, aboutSpace, joinSpaces, mailPhotos, reelJob, toldAlready, usedFolders } from '../src/lib/studio/autoMake.ts'
-import { missing } from '../src/lib/studio/model.ts'
+import { clearSpots, crowdRow, fit, folderName, HOWTO, howtoIssues, tidyHowto, makeDrawn, makeRoute, makeHowto, makeInterview, makeTour, makeVenue, pickFolder, pickItems, pinAt, popupName, spaceFacts, spread, trim, weekName, type HowtoWords, type Item, type Popup, type Talk, aboutSpace, joinSpaces, mailPhotos, reelJob, toldAlready, usedFolders } from '../src/lib/studio/autoMake.ts'
+import { captionOf, missing } from '../src/lib/studio/model.ts'
 
 const DAY = '2027-01-04'
 const pop = (n: number, more: Partial<Popup> = {}): Popup => ({ slug: `p${n}`, title: `예시${n} 팝업 - 부제 @성수`, region: '성수', start: '2027-01-01', end: `2027-01-${10 + n}`, hours: '11:00 – 20:00', address: '서울 성동구 연무장길 35', venue: `예시 공간 ${n}`, image: `https://cdn.imweb.me/upload/${n}.jpg`, instagram: 'https://www.instagram.com/example/', lat: 37.5431, lng: 127.0535, ...more })
@@ -33,6 +33,18 @@ test('WHAT’S 와 HOW TO: 모든 편이 한 시리즈에만 들어가고 네 �
   assert.deepEqual(SERIES.howto!.map(x => x.name), ['HOW TO PLAY', 'HOW TO PHOTO ZONE', 'HOW TO DISPLAY', 'HOW TO ENTRANCE'])
 })
 
+test('팝업순례 주차는 그 주의 목요일로 셈', () => {
+  assert.deepEqual(['2026-11-09', '2026-11-30', '2026-12-21', '2026-12-28', '2027-01-04'].map(weekName), ['11월 2주차', '12월 1주차', '12월 4주차', '12월 5주차', '1월 1주차'])
+})
+
+test('팝업순례: 사람이 완성한 그림은 한 장씩 그대로, 글도 적은 그대로', () => {
+  const m = makeDrawn(DAY, { day: DAY, form: '성수', title: '팝업순례 예시', caption: '예시 글\n\n#예시', pics: [{ url: 'a', name: '1.png' }, { url: 'b', name: '2.png' }] })
+  assert.equal(missing('tour', m.doc).length, 2)
+  for (const s of Object.keys(m.pics)) m.doc.photos[s] = 'x'
+  assert.deepEqual([m.wait, missing('tour', m.doc), captionOf('tour', m.doc)], [[], [], '예시 글\n\n#예시'])
+  assert.deepEqual(m.doc.free!.map(p => [p![0].w, p![0].h, m.pics[p![0].slot!].name]), [[1080, 1440, '1.png'], [1080, 1440, '2.png']])
+})
+
 test('팝업순례: 허락받은 곳만, 지도 자리와 혼잡도까지 채우면 남는 것이 없음', () => {
   const list = [1, 2, 3, 4].map(n => pop(n))
   const none = makeTour('성수', DAY, list, [], crowd)
@@ -44,6 +56,10 @@ test('팝업순례: 허락받은 곳만, 지도 자리와 혼잡도까지 채우
   assert.deepEqual([m.wait, missing('tour', m.doc)], [[], []])
   assert.equal(m.doc.pages[0][3], '1월 1주차')
   assert.equal(m.doc.pages[2][2], '예시1 팝업')
+  // 아침에 채운 혼잡도는 낮에 다시 만들어도 남고, 다른 날 것은 잇지 않음
+  const again = makeTour('성수', DAY, list, ['p1', 'p2', 'p3'], null, m.doc)
+  assert.deepEqual([again.wait, again.doc.pages[1]], [[], m.doc.pages[1]])
+  assert.match(makeTour('성수', '2027-01-11', list, [], null, m.doc).wait.join(), /혼잡도/)
   // 다른 날 받은 혼잡도는 쓰지 않음
   assert.equal(crowdRow('성수', '2027-01-05', crowd), null)
   assert.match(makeTour('성수', DAY, list, ['p1', 'p2', 'p3'], null).wait.join(), /혼잡도/)
@@ -209,7 +225,7 @@ test('사람이 할 일: 허락 · 사진 · 맛집만 모으고, 저절로 채�
   assert.deepEqual(list.map(x => [x.what, x.name, x.text]), [['permit', '팝업순례 성수 · 홍대', '이미지를 써도 된다고 답한 팝업을 지역마다 세 곳 고르기'], ['photo', v.title, '사진 2장 넣기'], ['meal', 'ROUTE 홍대', '다녀온 맛집 적기']])
 })
 test('글 자르기: 낱말 사이에서만', () => {
-  assert.deepEqual([fit('서울 성동구 연무장길 35', 9), fit('가나다라마바사아자차', 5), popupName('예시 팝업 - 부제 @홍대'), weekName('2026-12-28')], ['서울 성동구', '', '예시 팝업', '12월 4주차'])
+  assert.deepEqual([fit('서울 성동구 연무장길 35', 9), fit('가나다라마바사아자차', 5), popupName('예시 팝업 - 부제 @홍대'), weekName('2026-12-28')], ['서울 성동구', '', '예시 팝업', '12월 5주차'])
 })
 
 test('완성본에 남은 확인할 점은 한 문장씩, 없으면 비어 있음', () => {
