@@ -84,18 +84,20 @@ export function keptCrowd(old: StudioDoc | null | undefined, day: string): strin
   return p?.[0] === 'crowd2' && p[3]?.startsWith(`${two(d.getUTCFullYear() % 100)}. ${two(d.getUTCMonth() + 1)}. ${two(d.getUTCDate())}.`) ? p.slice(2, 8 + HOURS.length) : null
 }
 /** 사람이 다른 곳(피그마 등)에서 완성한 팝업순례: 그림을 한 장씩 그대로 쓰고 글도 적은 그대로 (자료는 운영 DB app_settings auto_tours) */
-export interface Drawn { day: string; form: string; title: string; caption: string; pics: Pic[] }
+export interface Drawn { day: string; form: string; title: string; caption: string; pics: Pic[]; /** 그림에 나온 팝업(popups id 나 일정표 slug). 올린 뒤 허락 메일을 준비할 곳 */ used?: string[] }
 export function makeDrawn(day: string, t: Drawn): Made {
   const doc = classicDoc('tour', day, []), pics: Record<string, Pic> = {}
   doc.pages = t.pics.map((_, i) => ['page', `c${i + 1}`])
   doc.free = t.pics.map((p, i) => { pics[`c${i + 1}`] = p; return [{ id: `d${i + 1}`, t: 'photo', x: 0, y: 0, w: 1080, h: 1440, slot: `c${i + 1}` }] })
   doc.caption = t.caption
-  return { doc, pics, title: t.title.slice(0, 80), used: [t.title], wait: [] }
+  return { doc, pics, title: t.title.slice(0, 80), used: t.used?.length ? t.used : [t.title], wait: [] }
 }
-export function makeTour(region: string, day: string, popups: Popup[], permits: string[], congest: Congest | null, old?: StudioDoc | null): Made {
-  const live = popups.filter(p => p.region.startsWith(region) && p.start <= day && p.end >= day && p.image && p.address)
-  const ok = live.filter(p => permits.includes(p.slug)).map(p => ({ p, at: pinAt(region, p) })).filter(x => x.at || !(x.p.lat && x.p.lng))
-    .sort((a, b) => Number(!!b.at) - Number(!!a.at) || a.p.end.localeCompare(b.p.end)).slice(0, 7)
+/** 브랜드의 답. 순례는 답을 기다리지 않고 만들어 올리고, 허락 메일은 올린 뒤에 준비한다(2026-12-28 대표 '업로드 진행 후 허가 메일'). 거절한 곳은 뺀다 */
+export interface Said { ok: string[]; no: string[] }
+export function makeTour(region: string, day: string, popups: Popup[], said: Said, congest: Congest | null, old?: StudioDoc | null): Made {
+  const live = popups.filter(p => p.region.startsWith(region) && p.start <= day && p.end >= day && p.image && p.address && !said.no.includes(p.slug))
+  const ok = live.map(p => ({ p, at: pinAt(region, p) })).filter(x => x.at || !(x.p.lat && x.p.lng))
+    .sort((a, b) => Number(said.ok.includes(b.p.slug)) - Number(said.ok.includes(a.p.slug)) || Number(!!b.at) - Number(!!a.at) || a.p.end.localeCompare(b.p.end)).slice(0, 7)
   const doc = classicDoc('tour', day, ['map2', 'crowd2', ...reps('popup2', Math.max(3, ok.length)), 'end2']), pics: Record<string, Pic> = {}, wait: string[] = []
   set(doc, 0, region, weekName(day))
   const crowd = crowdRow(region, day, congest) ?? keptCrowd(old, day)
@@ -108,7 +110,7 @@ export function makeTour(region: string, day: string, popups: Popup[], permits: 
     pics[slot] = { url: p.image!, name: `${p.slug}.jpg` }
     if (pins[i]) doc.adjust[`pin:${slot}`] = [1, ...pins[i]!]
   })
-  if (ok.length < 3) wait.push(`이미지 사용 허락 ${ok.length}곳 (3곳부터 만듦, 후보 ${live.length}곳)`)
+  if (ok.length < 3) wait.push(`이날 볼 수 있는 팝업 ${ok.length}곳 (3곳부터 만듦)`)
   if (ok.some((_, i) => !pins[i])) wait.push('지도 자리를 찾는 중')
   doc.lead = `${weekName(day)} ${region}에서 볼 수 있는 팝업 ${ok.length}곳입니다.`
   return { doc, pics, title: `팝업순례 ${region} ${weekName(day)}`, used: ok.map(x => x.p.slug), wait }

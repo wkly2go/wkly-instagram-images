@@ -17,15 +17,15 @@ export function dayBoard(week: string, slots: Some[]): { day: string; n: number;
   })
 }
 
-export interface Todo { key: string; what: 'permit' | 'photo' | 'meal' | 'interview'; name: string; text: string; slot?: AutoSlot }
+export interface Todo { key: string; what: 'photo' | 'meal' | 'interview'; name: string; text: string; slot?: AutoSlot }
 export const emptyPhotos = (s: Pick<AutoSlot, 'studio'>): string[] => (s.studio ? allSlots(s.studio.series, s.studio.doc).filter(x => !s.studio!.doc.photos[x]) : [])
 /** 아직 올릴 수 있는 '확인 대기' (날짜가 지난 것은 서버가 받지 않음) */
 export const waiting = <T extends Pick<AutoSlot, 'status' | 'day'>>(slots: T[], today: string): T[] => slots.filter(s => s.status === '확인 대기' && s.day >= today)
 /** 처음 열 주: 토 · 일에는 다음 주를 열되, 이번 주에 오늘부터 올릴 '확인 대기'가 남았으면 이번 주 (2026-12-27 대표 '오늘편이 제작소에 없어') */
 export const openWeek = (here: string, next: string, left: AutoSlot[] | null, today: string): string => (here === next || !left || waiting(left, today).length ? here : next)
 export function weekTodo(slots: AutoSlot[], today: string): Todo[] {
-  const open = slots.filter(s => s.status === '자료 기다림' && s.day >= today), tour = open.filter(s => s.line === 'tour' && s.wait.some(w => w.includes('허락')))
-  const out: Todo[] = tour.length ? [{ key: 'permit', what: 'permit', name: `팝업순례 ${tour.map(s => s.form).join(' · ')}`, text: '이미지를 써도 된다고 답한 팝업을 지역마다 세 곳 고르기' }] : []
+  const open = slots.filter(s => s.status === '자료 기다림' && s.day >= today)
+  const out: Todo[] = []
   for (const s of open) {
     const name = s.title || lineName(s.line, s.form), n = emptyPhotos(s).length
     if (s.line === 'tour') continue
