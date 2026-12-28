@@ -7,7 +7,7 @@
 .home-log-h { display: flex; align-items: baseline; gap: 8px; padding: 8px 0 6px; }
 .home-log-h b { font-size: var(--fs-body); color: var(--tx-title); }
 /* 방금 위에서 넣은 할 일 (내 할 일 표) */
-.task-board tr.fresh > td { background: var(--v8-hover); }
+.task-board tr.fresh:is(#_, *), .task-board tr.fresh:is(#_, *) > td:is(#_, *) { background: var(--v8-hover); box-shadow: none; }
 :is(.home-write, .home-cal) .section-h:is(#_, *) { margin: 0; padding-left: 0; padding-right: 0; }
 .home-write .log-composer:is(#_, *) { border: 0; padding: 8px 0; background: none; }
 .home-task-top { gap: 8px; align-items: flex-start; }
