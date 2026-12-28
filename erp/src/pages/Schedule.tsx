@@ -615,23 +615,23 @@ export function PersonalEventModal({ ev, presetDate, onClose }: { ev?: PersonalE
         <Field label="메모 (선택)">
           <ListTextarea className="input" rows={3} value={f.memo} onValue={memo => setF(x => ({ ...x, memo }))} />
         </Field>
-        <div className="row pf-foot" style={{ justifyContent: 'flex-end' }}>
-          {ev && (
-            <a className="link-btn" style={{ marginRight: 'auto' }} target="_blank" rel="noreferrer" href={googleEventLink({ title: `${ev.start_time ? ev.start_time.slice(0, 5) + ' ' : ''}${ev.title}`, start_date: ev.start_date, due_date: ev.end_date, memo: ev.memo }) ?? '#'} title="기다리지 않고 지금 바로 구글 캘린더에 넣기">
+        {ev && (
+          <div className="row wrap">
+            <Button kind="outline" size="sm" disabled={busy || dirty} onClick={toCompany} title={dirty ? '고친 내용을 먼저 저장해 주세요' : '팀에 보이는 회사 일정(내 할 일)으로 바꾸기'}>
+              회사 일정으로
+            </Button>
+            <a className="btn btn-outline btn-sm" target="_blank" rel="noreferrer" href={googleEventLink({ title: `${ev.start_time ? ev.start_time.slice(0, 5) + ' ' : ''}${ev.title}`, start_date: ev.start_date, due_date: ev.end_date, memo: ev.memo }) ?? '#'} title="기다리지 않고 지금 바로 구글 캘린더에 넣기">
               구글 캘린더에 바로 넣기 ↗
             </a>
-          )}
+          </div>
+        )}
+        <div className="row pf-foot" style={{ justifyContent: 'flex-end' }}>
           <Button kind="ghost" onClick={onClose}>
             취소
           </Button>
           {ev && (
             <Button kind="outline" className="pf-del" disabled={busy} onClick={del}>
               삭제
-            </Button>
-          )}
-          {ev && (
-            <Button kind="outline" disabled={busy || dirty} onClick={toCompany} title={dirty ? '고친 내용을 먼저 저장해 주세요' : '팀에 보이는 회사 일정(내 할 일)으로 바꾸기'}>
-              회사 일정으로
             </Button>
           )}
           <Button disabled={busy || !ok} onClick={save}>
