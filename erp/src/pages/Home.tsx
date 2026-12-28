@@ -1,10 +1,11 @@
+import { useState } from 'react'
 import { isOpenProject } from '../lib/types'
 import { CalendarClock, FileCheck2, FolderKanban, MessageCircle } from 'lucide-react'
 import { countedUnread } from '../lib/chat'
 import { useApp, useAsync } from '../lib/app'
-import { addDays, dateLabel, relativeLabel, shortDate, todayKey } from '../lib/date'
+import { dateLabel, relativeLabel, todayKey } from '../lib/date'
 import { Link } from '../lib/router'
-import { type ApprovalSummary, type ChatRoomSummary, type Project, type Task, type WorkLog } from '../lib/types'
+import { type ApprovalSummary, type ChatRoomSummary, type Project, type Task } from '../lib/types'
 import { CheckInCard } from '../components/CheckIn'
 import { Shell } from '../components/Shell'
 import { PhonePushLine, PushSetupCard } from '../components/PushSetup'
@@ -12,12 +13,13 @@ import { KindTag, Empty, SectionHead, StatusBadge } from '../components/ui'
 import { DecideButtons } from '../components/ApprovalParts'
 import { PollLine } from '../components/PollLine'
 import { ReviewLine } from '../components/ReviewLine'
+import { HomeLog, HomeTaskAdd } from '../components/HomeWrite'
+import { MonthCalendar } from './Schedule'
 import { HomeMyTasks } from '../components/HomeMyTasks'
 import { HomeSentTasks } from '../components/HomeSentTasks'
 
 interface HomeData {
   approvals: ApprovalSummary[]
-  logs: WorkLog[]
   tasks: Task[]
   projects: Project[]
   rooms: ChatRoomSummary[]
@@ -27,13 +29,17 @@ interface HomeData {
 export default function Home() {
   const { api, me, version, profileName } = useApp()
   const today = todayKey()
+  // 달력에서 고른 날 — null 이면 늘 오늘(자정이 지나도 어제 날짜로 적히지 않게)
+  const [picked, setPicked] = useState<string | null>(null)
+  const day = picked ?? today
+  const [agendaSlot, setAgendaSlot] = useState<HTMLElement | null>(null)
   const { data, loading } = useAsync<HomeData>(
     async () => {
-      const [approvals, logs, tasks, projects, rooms] = await Promise.all([api.listApprovals(), api.listWorkLogs({ date: today }), api.listTasks(), api.listProjects(), api.listRooms()])
-      return { approvals, logs, tasks, projects, rooms }
+      const [approvals, tasks, projects, rooms] = await Promise.all([api.listApprovals(), api.listTasks(), api.listProjects(), api.listRooms()])
+      return { approvals, tasks, projects, rooms }
     },
     [version, today],
-    { approvals: [], logs: [], tasks: [], projects: [], rooms: [] },
+    { approvals: [], tasks: [], projects: [], rooms: [] },
   )
 
   const toDecide = data.approvals.filter(a => a.status === '대기' && a.can_decide && (a.requested_by !== me.id || me.role === 'admin'))
@@ -43,8 +49,6 @@ export default function Home() {
   const unreadRooms = data.rooms.filter(r => countedUnread(r) > 0)
 
   const myOpen = open.filter(t => t.assignee_id === me.id)
-  const soon = addDays(today, 2)
-  const focus = [...myOpen.filter(t => t.due_date && t.due_date < today), ...myOpen.filter(t => t.due_date === today), ...myOpen.filter(t => t.due_date && t.due_date > today && t.due_date <= soon)].slice(0, 3)
   const myLate = myOpen.filter(t => t.due_date && t.due_date < today).length
   const myToday = myOpen.filter(t => t.due_date === today).length
   const hour = Number(new Intl.DateTimeFormat('en-US', { hour: 'numeric', hour12: false, timeZone: 'Asia/Seoul' }).format(new Date()))
@@ -55,7 +59,7 @@ export default function Home() {
     <Shell active="my">
       <PollLine />
       <ReviewLine />
-      {/* 홈 맨 위: 인사 · 오늘 할 일 3개 · 숫자 카드 (디자인 개편 2단계 · 2026-11-16) */}
+      {/* 맨 위: 인사 · 달력 · 업무 일지 쓰기 · 할 일 쓰기 · 숫자 카드 (2026-12-28 대표 '여기에서 업무일지와 할일 작성하게 만들어' · '달력을 볼 수 있게 만들어') — 아래 '내 할 일' 표와 겹치던 할 일 3줄 자리를 쓰는 칸으로 */}
       <div className="home-hero-wrap">
       <section className="home-hero" aria-label="오늘 한눈에">
         <div className="home-hello">
@@ -66,28 +70,13 @@ export default function Home() {
             {dateLabel(today)} · 내 할 일 오늘 {myToday}건{myLate ? ` · 지연 ${myLate}건` : ''}
           </span>
         </div>
-        <div className="home-focus">
-          {focus.length ? (
-            focus.map(t => {
-              const late = !!t.due_date && t.due_date < today
-              const proj = data.projects.find(p => p.id === t.project_id)
-              return (
-                <Link key={t.id} to={`/projects?view=mine&task=${t.id}`} className={`home-focus-row${late ? ' late' : ''}`}>
-                  <span className="home-focus-due">{late ? '지연' : t.due_date === today ? '오늘' : shortDate(t.due_date!)}</span>
-                  <span className="truncate grow">{t.title}</span>
-                  {proj && <span className="t-cap truncate home-focus-proj">{proj.code ?? proj.name}</span>}
-                </Link>
-              )
-            })
-          ) : (
-            <span className="t-cap">{loading ? '불러오는 중…' : '이틀 안에 마감인 내 할 일이 없습니다.'}</span>
-          )}
-          {myOpen.length > focus.length && (
-            <Link to="/projects?view=mine" className="t-cap home-focus-more">
-              내 할 일 {myOpen.length}건 모두 보기 ›
-            </Link>
-          )}
-        </div>
+        <section className="home-cal" aria-label="달력">
+          <SectionHead title="달력" right={<Link to="/projects?view=calendar">크게 보기 ›</Link>} />
+          <MonthCalendar projects={data.projects} tasks={data.tasks} home={{ day, onDay: d => setPicked(d === today ? null : d), slot: agendaSlot }} />
+        </section>
+        <HomeLog projects={data.projects} day={picked} />
+        <HomeTaskAdd projects={data.projects} day={picked} />
+        <div className="home-agenda" ref={setAgendaSlot} />
         <div className="home-kpis">
           <Link to="/approvals" className={`home-kpi${toDecide.length ? ' warn' : ''}`}>
             <span className="home-kpi-tile k-approve" aria-hidden="true"><FileCheck2 size={16} /></span>
@@ -111,7 +100,7 @@ export default function Home() {
             <span className="home-kpi-tile k-chat" aria-hidden="true"><MessageCircle size={16} /></span>
             <span className="t-cap">안 읽은 채팅</span>
             <b>{unread}</b>
-            <span className="t-cap">{unreadRooms.length ? `채팅방 ${unreadRooms.length}곳` : `오늘 업무 기록 ${data.logs.length}건`}</span>
+            <span className="t-cap">{unreadRooms.length ? `채팅방 ${unreadRooms.length}곳` : '모두 읽음'}</span>
           </Link>
         </div>
       </section>

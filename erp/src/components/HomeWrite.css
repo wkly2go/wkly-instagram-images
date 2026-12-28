@@ -1,0 +1,39 @@
+/* 개인 업무 맨 위 쓰는 칸 두 개 (2026-12-28) — 자리는 refresh.css .home-hero 의 log · task */
+.home-write { display: flex; flex-direction: column; min-width: 0; }
+.home-write-log { grid-area: log; }
+.home-write-task { grid-area: task; }
+:is(.home-write, .home-cal) .section-h:is(#_, *) { margin: 0; padding-left: 0; padding-right: 0; }
+.home-write .log-composer:is(#_, *) { border: 0; padding: 8px 0; background: none; }
+.home-task-top { gap: 8px; align-items: flex-start; }
+.home-task-top > .btn { margin-top: 4px; }
+.home-task-due { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: 1; min-width: 0; }
+.home-task-due .chip, .home-task-top .btn { flex: none; white-space: nowrap; }
+.home-task-due .input:is(#_, *) { width: auto; min-width: 10em; flex: 0 1 auto; }
+.home-log-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--v8-line); }
+.home-log-list li { display: flex; align-items: flex-start; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--v8-line); }
+.home-log-time, .home-log-list .badge { flex: none; white-space: nowrap; }
+.home-log-time { min-width: 3.2em; padding-top: 2px; font-variant-numeric: tabular-nums; }
+.home-log-text { flex: 1; min-width: 0; white-space: pre-wrap; font-size: var(--fs-body); color: var(--tx-title); }
+.home-log-proj { display: block; }
+.home-log-act { display: flex; gap: 2px; flex: none; }
+.home-write-tip { margin: 0; padding: 8px 0; border-top: 1px solid var(--v8-line); }
+.home-write-more { align-self: flex-start; padding: 6px 0; text-decoration: none; }
+.home-cal { grid-area: cal; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.home-agenda { grid-area: agenda; min-width: 0; }
+.home-agenda .m-agenda:is(#_, *) { border-top: 1px solid var(--v8-line); padding-top: 10px; }
+/* 옆의 쓰는 칸 · 그날 일정이 길어지면 달력 칸도 같이 늘어나 빈 자리가 없게 */
+.home-cal > .col { flex: 1; }
+.home-cal .bigcal { flex: 1; grid-template-rows: auto; grid-auto-rows: minmax(min-content, 1fr); }
+.home-cal .bigcal .day.can-pick { cursor: pointer; }
+.home-cal .bigcal .day.picked { box-shadow: inset 0 0 0 2px var(--v9-ink); }
+.home-cal .day-pick { border: 0; background: none; padding: 0 4px; margin: 0; font: inherit; color: inherit; cursor: pointer; }
+/* 고른 날 일정: 휴대폰 달력의 목록(.m-agenda)을 넓은 화면에서도 */
+@media (min-width: 641px) {
+  .home-cal .bigcal .day { min-height: 88px; }
+  .home-agenda .m-agenda { display: flex; flex-direction: column; gap: 6px; }
+  .home-agenda .m-agenda-h { display: flex; align-items: center; gap: 8px; }
+  .home-agenda .m-agenda-list { display: flex; flex-direction: column; gap: 4px; }
+  .home-agenda .m-agenda-list .cal-item { white-space: normal; font-size: var(--fs-body); padding: 4px 8px; }
+}
+/* 다른 날을 골랐으면 오늘 칸 테는 빼서(오늘 표시는 '오늘' 글자로) 고른 날 하나만 테가 보이게 */
+.home-cal .bigcal .day.today:not(.picked):is(#_, *) { box-shadow: none; }
