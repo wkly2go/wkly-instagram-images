@@ -834,6 +834,10 @@ export function createSupabaseApi(url: string, key: string): Api {
       return (await save('personal_events', { ...e, updated_at: new Date().toISOString() })) as PersonalEvent
     },
     deletePersonalEvent: id => remove('personal_events', id),
+    async personalToTask(id) {
+      const { error } = await sb.rpc('personal_to_task', { p_event: id })
+      if (error) throw error
+    },
     async listSubscriptions() {
       const { data, error } = await sb.from('subscriptions').select('*').order('status').order('next_billing', { ascending: true, nullsFirst: false }).order('name')
       return error ? [] : (data as Subscription[])

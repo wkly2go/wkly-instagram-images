@@ -25,6 +25,7 @@ before(async () => {
   create table personal_events(id uuid primary key default gen_random_uuid(),user_id uuid default auth.uid(),title text,start_date date,end_date date,start_time time,memo text,done boolean default false);`)
   await db.exec(await sqlOf('20261117150000_task_work_log.sql'))
   await db.exec(await sqlOf('20261228130000_task_to_personal.sql'))
+  await db.exec(await sqlOf('20261228150000_personal_to_task.sql'))
   await db.exec(`alter table work_logs enable row level security;create policy a on work_logs for all to authenticated using(user_id=auth.uid()) with check(user_id=auth.uid());
   alter table personal_events enable row level security;create policy a on personal_events for all to authenticated using(user_id=auth.uid()) with check(user_id=auth.uid());
   grant usage on schema auth,public to authenticated,anon;grant all on tasks,work_logs,personal_events to authenticated;`)
@@ -50,6 +51,17 @@ test('a line the person wrote stays, and only the assignee can convert', async (
   await assert.rejects(as(OTHER, () => db.query('select task_to_personal($1)', [id])), /내가 담당인/)
   await as(ME, () => db.query('select task_to_personal($1)', [id]))
   assert.deepEqual((await logs()).map(l => l.content), ['거래처 방문 준비하고 돌아옴'])
+})
+
+test('a personal event becomes my task in one step, only for its owner', async () => {
+  const add = (title, from, to, time) => as(ME, async () => (await db.query('insert into personal_events(title,start_date,end_date,start_time,memo) values($1,$2,$3,$4,$5) returning id', [title, from, to, time, '메모'])).rows[0].id)
+  const one = await add('거래처 통화', '2026-12-29', '2026-12-29', '14:30')
+  const many = await add('출장', '2027-01-04', '2027-01-06', null)
+  await assert.rejects(as(OTHER, () => db.query('select personal_to_task($1)', [one])), /찾지 못했습니다/)
+  await as(ME, () => db.query('select personal_to_task($1),personal_to_task($2)', [one, many]))
+  const rows = (await db.query(`select title,assignee_id=$1 mine,start_date::text s,due_date::text d,memo,status from tasks where title in ('14:30 거래처 통화','출장') order by d`, [ME])).rows
+  assert.deepEqual(rows, [{ title: '14:30 거래처 통화', mine: true, s: null, d: '2026-12-29', memo: '메모', status: '할 일' }, { title: '출장', mine: true, s: '2027-01-04', d: '2027-01-06', memo: '메모', status: '할 일' }])
+  assert.equal((await db.query('select 1 from personal_events where id in ($1,$2)', [one, many])).rows.length, 0)
 })
 
 test('visitors cannot call it', async () => {

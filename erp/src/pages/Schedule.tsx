@@ -564,6 +564,8 @@ interface CalItem {
 
 const isDone = (it: CalItem) => (it.task ? it.task.status === '완료' : !!it.personal?.done)
 
+const askCompany = (title: string) => ask(`'${title}' 개인 일정을 회사 일정으로 바꿀까요?\n팀원 모두에게 제목과 메모가 보이고, 내 할 일에 들어갑니다.`)
+
 /** 개인 일정 (대표 지시 2026-11-10 "켈린더에 개인일정 저장기능") — 나만 보임 */
 export function PersonalEventModal({ ev, presetDate, onClose }: { ev?: PersonalEvent; presetDate?: string | null; onClose: () => void }) {
   const { api } = useApp()
@@ -586,6 +588,12 @@ export function PersonalEventModal({ ev, presetDate, onClose }: { ev?: PersonalE
     if (!ev || !(await ask(`'${ev.title}' 개인 일정을 지울까요?`))) return
     if (await run(() => api.deletePersonalEvent(ev.id), '개인 일정을 지웠습니다.')) onClose()
   }
+  const toCompany = async () => {
+    if (!ev || !(await askCompany(ev.title))) return
+    if (await run(() => api.personalToTask(ev.id), '회사 일정으로 바꿨습니다. 내 할 일에 있습니다.')) onClose()
+  }
+  // 고치던 것이 있으면 저장한 뒤에만 옮김 (저장 안 한 글이 빠진 채 옮겨지지 않게)
+  const dirty = !!ev && (f.title.trim() !== ev.title || f.start_date !== ev.start_date || f.end_date !== ev.end_date || f.start_time !== (ev.start_time?.slice(0, 5) ?? '') || f.memo.trim() !== (ev.memo ?? ''))
   return (
     <Modal title={ev ? '개인 일정 고치기' : '새 개인 일정'} onClose={onClose}>
       <div className="col gap-10">
@@ -619,6 +627,11 @@ export function PersonalEventModal({ ev, presetDate, onClose }: { ev?: PersonalE
           {ev && (
             <Button kind="outline" className="pf-del" disabled={busy} onClick={del}>
               삭제
+            </Button>
+          )}
+          {ev && (
+            <Button kind="outline" disabled={busy || dirty} onClick={toCompany} title={dirty ? '고친 내용을 먼저 저장해 주세요' : '팀에 보이는 회사 일정(내 할 일)으로 바꾸기'}>
+              회사 일정으로
             </Button>
           )}
           <Button disabled={busy || !ok} onClick={save}>
@@ -807,6 +820,9 @@ export function MonthCalendar({ projects, tasks, home }: { projects: Project[]; 
     if (!(await ask(`'${t.title}' 업무를 개인 일정(나만 보임)으로 바꿀까요?\n팀 업무 목록 · 달력 · 업무 일지에서는 빠집니다.`))) return
     await runRow(() => api.taskToPersonal(t.id), '개인 일정으로 바꿨습니다.')
   }
+  const toCompany = async (e: PersonalEvent) => {
+    if (await askCompany(e.title)) await runRow(() => api.personalToTask(e.id), '회사 일정으로 바꿨습니다. 내 할 일에 있습니다.')
+  }
   const row = (it: CalItem) => {
     const done = isDone(it)
     const can = !!(it.task || it.personal)
@@ -819,6 +835,11 @@ export function MonthCalendar({ projects, tasks, home }: { projects: Project[]; 
         {it.task && it.task.assignee_id === me.id && (
           <button type="button" className="cal-row-btn" onClick={() => toPersonal(it.task!)} title="나만 보는 개인 일정으로 바꾸기">
             🔒 개인으로
+          </button>
+        )}
+        {it.personal && (
+          <button type="button" className="cal-row-btn" onClick={() => toCompany(it.personal!)} title="팀에 보이는 회사 일정(내 할 일)으로 바꾸기">
+            회사 일정으로
           </button>
         )}
       </div>

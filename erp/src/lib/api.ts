@@ -417,6 +417,8 @@ export interface Api extends AutoWeekApi, HomePostApi, DraftApi, OutreachApi, Sa
   listPersonalEvents(): Promise<PersonalEvent[]>
   savePersonalEvent(e: Partial<PersonalEvent> & Pick<PersonalEvent, 'title' | 'start_date' | 'end_date'>): Promise<PersonalEvent>
   deletePersonalEvent(id: string): Promise<void>
+  /** 개인 일정을 회사 일정(내 담당 할 일)으로 — 팀에 보임 */
+  personalToTask(id: string): Promise<void>
   listSubscriptions(): Promise<Subscription[]>
   saveSubscription(s: Draft<Subscription>): Promise<Subscription>
   deleteSubscription(id: string): Promise<void>

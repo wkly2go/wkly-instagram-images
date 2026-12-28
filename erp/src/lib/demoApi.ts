@@ -1751,6 +1751,13 @@ export function createDemoApi(): Api {
       persist()
       return clone(row)
     },
+    async personalToTask(id) {
+      const self = requireMe()
+      const e = (store.personalEvents ?? []).find(x => x.id === id && x.user_id === self)
+      if (!e) throw new ApiError('개인 일정을 찾지 못했습니다.')
+      await this.saveTask({ title: e.start_time ? `${e.start_time.slice(0, 5)} ${e.title}` : e.title, assignee_id: self, start_date: e.start_date < e.end_date ? e.start_date : null, due_date: e.end_date, memo: e.memo, status: e.done ? '완료' : '할 일' })
+      await this.deletePersonalEvent(id)
+    },
     async deletePersonalEvent(id) {
       const self = requireMe()
       store.personalEvents = (store.personalEvents ?? []).filter(x => !(x.id === id && x.user_id === self))
