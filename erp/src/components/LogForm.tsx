@@ -1,15 +1,15 @@
 import { isOpenProject } from '../lib/types'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Plus, Search, X } from 'lucide-react'
-import { useApp, useAsync } from '../lib/app'
+import { useAction, useApp, useAsync } from '../lib/app'
 import { friendlyError } from '../lib/api'
 import { todayKey } from '../lib/date'
 import { openGmail } from '../lib/links'
-import { DIVISIONS, LOG_KINDS, projectBrand, type Client, type Division, type LogKind, type Project } from '../lib/types'
+import { DIVISIONS, LOG_KINDS, projectBrand, type Client, type Division, type LogKind, type Project, type WorkLog } from '../lib/types'
 
 // 프로젝트 목록 구분 순서: 더위클리 → 아트리어 → 공통 회사운영업무
 const DIVISION_ORDER: Division[] = ['TW', 'AR', 'RS']
-import { Button, Chip, Field } from './ui'
+import { Button, Chip, Field, Modal } from './ui'
 
 interface LogDraft {
   kind: LogKind
@@ -316,6 +316,24 @@ export function guessLinks(text: string, projects: Project[], clients: Client[])
   return {}
 }
 
+/** 프로젝트 검색해서 고르기 (업무 일지 · 개인 업무의 할 일 쓰기가 같이 씀) */
+export function ProjectPick({ projects, clients = [], value, onChange }: { projects: Project[]; clients?: Client[]; value: string; onChange: (id: string) => void }) {
+  return (
+    <SearchPick
+      label="프로젝트"
+      placeholder="프로젝트 검색"
+      value={value}
+      groups={PROJECT_GROUPS}
+      onChange={onChange}
+      items={projects.map(p => {
+        const dv = projectBrand(p)
+        const client = clients.find(c => c.id === p.client_id)?.name
+        return { id: p.id, label: p.name, sub: [p.code, client].filter(Boolean).join(' · ') || undefined, group: projectGroup(p), section: { key: dv, label: DIVISIONS[dv].full, color: DIVISIONS[dv].color, order: DIVISION_ORDER.indexOf(dv) } }
+      })}
+    />
+  )
+}
+
 function Selects({ d, set, clients, projects }: { d: LogDraft; set: (p: Partial<LogDraft>) => void; clients: Client[]; projects: Project[] }) {
   const { api, toast, bump } = useApp()
   const addClient = async (name: string) => {
@@ -329,7 +347,6 @@ function Selects({ d, set, clients, projects }: { d: LogDraft; set: (p: Partial<
       return null
     }
   }
-  const clientName = (id: string | null) => clients.find(c => c.id === id)?.name
   return (
     <>
       <SearchPick
@@ -340,20 +357,15 @@ function Selects({ d, set, clients, projects }: { d: LogDraft; set: (p: Partial<
         onCreate={addClient}
         items={clients.map(c => ({ id: c.id, label: c.name, sub: c.category }))}
       />
-      <SearchPick
-        label="프로젝트"
-        placeholder="프로젝트 검색"
+      <ProjectPick
+        projects={projects}
+        clients={clients}
         value={d.projectId}
-        groups={PROJECT_GROUPS}
         onChange={id => {
           const p = projects.find(x => x.id === id)
           // 프로젝트를 고르면 그 거래처도 함께
           set({ projectId: id, ...(p?.client_id && !d.clientId ? { clientId: p.client_id } : {}) })
         }}
-        items={projects.map(p => {
-          const dv = projectBrand(p)
-          return { id: p.id, label: p.name, sub: [p.code, clientName(p.client_id)].filter(Boolean).join(' · ') || undefined, group: projectGroup(p), section: { key: dv, label: DIVISIONS[dv].full, color: DIVISIONS[dv].color, order: DIVISION_ORDER.indexOf(dv) } }
-        })}
       />
     </>
   )
@@ -399,7 +411,7 @@ function useAutoLink(d: LogDraft, set: (p: Partial<LogDraft>) => void, projects:
 }
 
 /** 업무 일지 화면 하단: 채팅처럼 쓰는 입력줄 */
-export function LogComposer({ date, initialClientId = '' }: { date: string; initialClientId?: string }) {
+export function LogComposer({ date, initialClientId = '' }: { /** 없으면 적는 순간의 오늘 */ date?: string; initialClientId?: string }) {
   const { clients, projects } = useLookups()
   const [d, setD] = useState<LogDraft>(() => empty('업무', initialClientId))
   const set = (p: Partial<LogDraft>) => setD(prev => ({ ...prev, ...p }))
@@ -524,5 +536,41 @@ export function QuickLogForm() {
         </Button>
       </div>
     </div>
+  )
+}
+
+/** 업무 기록 고치기 (쓴 사람 · 관리자) */
+export function LogEdit({ l, onClose }: { l: WorkLog; onClose: () => void }) {
+  const { api } = useApp()
+  const { busy, run } = useAction()
+  const [content, setContent] = useState(l.content)
+  const [minutes, setMinutes] = useState(l.minutes ? String(l.minutes) : "")
+  const save = async () => {
+    if (!content.trim()) return
+    const ok = await run(() => api.saveWorkLog({ id: l.id, content: content.trim(), minutes: minutes ? Number(minutes) : null }), "고쳤습니다.")
+    if (ok) onClose()
+  }
+  return (
+    <Modal
+      title="업무 기록 수정"
+      onClose={onClose}
+      actions={
+        <>
+          <Button kind="ghost" onClick={onClose}>
+            취소
+          </Button>
+          <Button disabled={busy || !content.trim()} onClick={save}>
+            저장
+          </Button>
+        </>
+      }
+    >
+      <Field label="내용">
+        <textarea className="textarea" rows={5} value={content} onChange={(e) => setContent(e.target.value)} />
+      </Field>
+      <Field label="걸린 시간 (분)">
+        <input className="input" type="number" min={0} value={minutes} onChange={(e) => setMinutes(e.target.value)} />
+      </Field>
+    </Modal>
   )
 }

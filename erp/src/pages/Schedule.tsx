@@ -1,5 +1,6 @@
 import { isOpenProject } from '../lib/types'
 import { useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { ListTextarea } from '../components/ListTextarea'
 import { ProjectOptions } from '../components/ProjectOptions'
 import { TextLinks } from '../components/ui'
@@ -675,7 +676,8 @@ function useCalMine(): [boolean, (v: boolean) => void] {
   return [mine, setMine]
 }
 
-export function MonthCalendar({ projects, tasks }: { projects: Project[]; tasks: Task[] }) {
+/** home: 개인 업무 화면 안의 달력 (2026-12-28 대표 '달력을 볼 수 있게 만들어') — 날짜를 누르면 고른 날이 되고, 그날 일정이 아래에 · 옆의 쓰는 칸도 그날로 */
+export function MonthCalendar({ projects, tasks, home }: { projects: Project[]; tasks: Task[]; home?: { day: string; onDay: (day: string) => void; /** 고른 날 일정을 보일 자리 */ slot: HTMLElement | null } }) {
   const { api, me, version, profileName } = useApp()
   const today = todayKey()
   const [month, setMonth] = useState(today.slice(0, 7))
@@ -691,9 +693,13 @@ export function MonthCalendar({ projects, tasks }: { projects: Project[]; tasks:
   const [pEdit, setPEdit] = useState<{ ev?: PersonalEvent; day?: string } | null>(null)
   // 휴대폰 (대표 지시 2026-11-04 "월별 일정표 가독성"): 달력은 색 점만, 고른 날 일정은 아래 목록으로 크게
   const phone = usePhone()
-  const [pick, setPick] = useState(today)
+  const [ownPick, setOwnPick] = useState(today)
+  const pick = home?.day ?? ownPick
+  const setPick = home?.onDay ?? setOwnPick
   const goMonth = (m: string) => {
     setMonth(m)
+    // 홈 달력: 달만 넘기고 고른 날(쓰는 날짜)은 그대로 — 모르게 1일로 바뀌어 엉뚱한 날에 적히지 않게
+    if (home) return
     setPick(m === today.slice(0, 7) ? today : `${m}-01`)
   }
 
@@ -748,7 +754,7 @@ export function MonthCalendar({ projects, tasks }: { projects: Project[]; tasks:
     window.addEventListener('resize', on)
     return () => window.removeEventListener('resize', on)
   }, [])
-  const CELL_MAX = Math.max(2, Math.min(5, Math.floor(((winH - 250) / weeks - 58) / 26)))
+  const CELL_MAX = home ? 3 : Math.max(2, Math.min(5, Math.floor(((winH - 250) / weeks - 58) / 26)))
   const item = (it: CalItem) =>
     it.personal ? (
       <button key={it.key} type="button" className={`cal-item c-personal${it.personal.done ? ' p-done' : ''}`} onClick={() => setPEdit({ ev: it.personal })} title={`${it.label}${it.personal.memo ? `\n${it.personal.memo}` : ''}`}>
@@ -801,6 +807,26 @@ export function MonthCalendar({ projects, tasks }: { projects: Project[]; tasks:
       </div>
     )
   }
+  // 고른 날 일정: 휴대폰 달력은 바로 아래, 개인 업무 화면은 정해 준 자리(home.slot)에
+  const agenda = pick.slice(0, 7) === month && (
+      <div className="m-agenda" aria-live="polite">
+        <div className="m-agenda-h">
+          <b>
+            {shortDate(pick)} ({weekday(pick)}){pick === today ? ' · 오늘' : ''}
+          </b>
+          <span className="t-cap">일정 {(byDay.get(pick) ?? []).length}건</span>
+          <span className="grow" />
+          <Button kind="outline" size="sm" onClick={() => setCreating(pick)}>
+            <Plus size={13} /> 새 일정
+          </Button>
+        </div>
+        {(byDay.get(pick) ?? []).length ? (
+          <div className="m-agenda-list">{(byDay.get(pick) ?? []).map(row)}</div>
+        ) : (
+          <span className="t-cap m-agenda-empty">이 날은 일정이 없습니다.</span>
+        )}
+      </div>
+  )
   return (
     <div className="col gap-10">
       <div className="row wrap">
@@ -813,18 +839,18 @@ export function MonthCalendar({ projects, tasks }: { projects: Project[]; tasks:
         <button type="button" className="icon-btn" onClick={() => goMonth(addMonths(month, 1))} aria-label="다음 달">
           <ChevronRight size={16} />
         </button>
-        {month !== today.slice(0, 7) && (
-          <Button kind="ghost" size="sm" onClick={() => goMonth(today.slice(0, 7))}>
+        {(month !== today.slice(0, 7) || (home && pick !== today)) && (
+          <Button kind="ghost" size="sm" onClick={() => { goMonth(today.slice(0, 7)); if (home) setPick(today) }}>
             오늘
           </Button>
         )}
         <span className="grow" />
-        <Button kind="outline" size="sm" onClick={() => setPEdit({ day: phone ? pick : today })} title="나만 보이는 개인 일정 저장">
+        <Button kind="outline" size="sm" onClick={() => setPEdit({ day: phone || home ? pick : today })} title="나만 보이는 개인 일정 저장">
           <Plus size={13} /> 개인 일정
         </Button>
-        <Button kind="outline" size="sm" onClick={() => setGcal(true)} title="인트라넷 일정을 구글 캘린더 · 휴대폰 캘린더에 자동으로 넣기">
+        {!home && <Button kind="outline" size="sm" onClick={() => setGcal(true)} title="인트라넷 일정을 구글 캘린더 · 휴대폰 캘린더에 자동으로 넣기">
           구글 캘린더 연동
-        </Button>
+        </Button>}
         <div className="chips">
           <Chip active={!mine} onClick={() => setMine(false)}>
             팀 전체
@@ -869,12 +895,18 @@ export function MonthCalendar({ projects, tasks }: { projects: Project[]; tasks:
           return (
             <div
               key={d}
-              className={`day can-add${wk} ${d === today ? 'today' : ''}`}
-              onClick={e => e.target === e.currentTarget && setCreating(d)}
-              title="빈 곳을 누르면 이 날 새 일정"
+              className={`day ${home ? 'can-pick' : 'can-add'}${wk} ${d === today ? 'today' : ''}${home && d === pick ? ' picked' : ''}`}
+              onClick={e => e.target === e.currentTarget && (home ? setPick(d) : setCreating(d))}
+              title={home ? '누르면 이 날의 일정과 일지' : '빈 곳을 누르면 이 날 새 일정'}
             >
               <span className="n">
-                {Number(d.slice(8))}
+                {home ? (
+                  <button type="button" className="day-pick" onClick={() => setPick(d)} aria-pressed={d === pick} aria-label={`${shortDate(d)} 고르기 · 일정 ${list.length}건`}>
+                    {Number(d.slice(8))}
+                  </button>
+                ) : (
+                  Number(d.slice(8))
+                )}
                 {d === today && <Badge tone="yellow">오늘</Badge>}
                 <button type="button" className="day-add" onClick={() => setCreating(d)} aria-label={`${shortDate(d)} 새 일정`} title="이 날 새 일정">
                   <Plus size={12} />
@@ -882,7 +914,7 @@ export function MonthCalendar({ projects, tasks }: { projects: Project[]; tasks:
               </span>
               {list.slice(0, CELL_MAX).map(item)}
               {list.length > CELL_MAX && (
-                <button type="button" className="more" onClick={() => setOpenDay(d)}>
+                <button type="button" className="more" onClick={() => (home ? setPick(d) : setOpenDay(d))}>
                   +{list.length - CELL_MAX}건 더
                 </button>
               )}
@@ -890,26 +922,8 @@ export function MonthCalendar({ projects, tasks }: { projects: Project[]; tasks:
           )
         })}
       </div>
-      {phone && (
-        <div className="m-agenda" aria-live="polite">
-          <div className="m-agenda-h">
-            <b>
-              {shortDate(pick)} ({weekday(pick)}){pick === today ? ' · 오늘' : ''}
-            </b>
-            <span className="t-cap">일정 {(byDay.get(pick) ?? []).length}건</span>
-            <span className="grow" />
-            <Button kind="outline" size="sm" onClick={() => setCreating(pick)}>
-              <Plus size={13} /> 새 일정
-            </Button>
-          </div>
-          {(byDay.get(pick) ?? []).length ? (
-            <div className="m-agenda-list">{(byDay.get(pick) ?? []).map(row)}</div>
-          ) : (
-            <span className="t-cap m-agenda-empty">이 날은 일정이 없습니다.</span>
-          )}
-        </div>
-      )}
-      <div className="legend">
+      {home ? home.slot && createPortal(agenda, home.slot) : phone && agenda}
+      {!home && <div className="legend">
         <span>
           <i style={{ background: 'var(--cal-mine)' }} />
           내 업무
@@ -938,7 +952,7 @@ export function MonthCalendar({ projects, tasks }: { projects: Project[]; tasks:
           <i className="lg-personal" />
           🔒 개인 일정 (나만 보임)
         </span>
-      </div>
+      </div>}
       {openDay && (
         <Modal title={`${shortDate(openDay)} (${weekday(openDay)}) 일정`} onClose={() => setOpenDay(null)}>
           <div className="col gap-6">
