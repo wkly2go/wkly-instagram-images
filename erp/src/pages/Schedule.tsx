@@ -771,8 +771,8 @@ export function MonthCalendar({ projects, tasks, home }: { projects: Project[]; 
         m.set(d, [it, ...(m.get(d) ?? [])])
       }
     }
-    // 끝난 것은 그날 목록의 아래로 (2026-12-28 대표 '완료된 목록은 아래로 이동')
-    for (const [d, list] of m) m.set(d, [...list.filter(it => !isDone(it)), ...list.filter(isDone)])
+    // 진행 중은 맨 위, 끝난 것은 그날 목록의 아래로 (2026-12-28 대표 '완료된 목록은 아래로 이동')
+    for (const [d, list] of m) m.set(d, [...list.filter(it => it.task?.status === '진행 중'), ...list.filter(it => !isDone(it) && it.task?.status !== '진행 중'), ...list.filter(isDone)])
     return m
   }, [tasks, projects, leaves, personal, google, mine, me.id, month, today, profileName])
 
@@ -796,7 +796,7 @@ export function MonthCalendar({ projects, tasks, home }: { projects: Project[]; 
         {it.label}
       </a>
     ) : it.task ? (
-      <button key={it.key} type="button" className={`cal-item c-${it.tone}`} onClick={() => setEditing(it.task!)} title={it.label}>
+      <button key={it.key} type="button" className={`cal-item c-${it.tone}${it.task.status === '진행 중' ? ' is-doing' : ''}`} onClick={() => setEditing(it.task!)} title={it.label}>
         {it.label}
       </button>
     ) : (
