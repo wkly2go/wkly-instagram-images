@@ -134,7 +134,12 @@ export function naverClient(apiKey: string, secret: string, customer: string) {
     },
     /** 소재 하나 끄기 (지우지 않음) */
     pauseAd: (id: string) => call('PUT', `/ncc/ads/${id}`, { fields: 'userLock' }, { nccAdId: id, userLock: true }),
-    addKeywords: (group: string, list: string[]) => call<unknown[]>('POST', '/ncc/keywords', { nccAdgroupId: group }, list.map(keyword => ({ keyword, useGroupBidAmt: true }))),
+    /** 네이버가 검색어를 받지 않고도 200 을 줄 수 있어, 번호가 돌아온 것만 들어간 것으로 봄 */
+    async addKeywords(group: string, list: string[]): Promise<void> {
+      const r = await call<{ nccKeywordId?: string }[]>('POST', '/ncc/keywords', { nccAdgroupId: group }, list.map(keyword => ({ nccAdgroupId: group, keyword, useGroupBidAmt: true })))
+      const ok = Array.isArray(r) ? r.filter(k => k?.nccKeywordId).length : 0
+      if (ok !== list.length) throw new NaverError(`네이버 검색어 ${list.length}개 가운데 ${ok}개만 들어갔습니다.`)
+    },
     addAd: (group: string, ad: Record<string, unknown>) => call<{ nccAdId: string }>('POST', '/ncc/ads', {}, { nccAdgroupId: group, customerId: Number(customer), type: 'TEXT_45', ad }),
     setBudget: (id: string, budget: number) => call('PUT', `/ncc/campaigns/${id}`, { fields: 'budget' }, { nccCampaignId: id, dailyBudget: budget, useDailyBudget: true }),
   }
