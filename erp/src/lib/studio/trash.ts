@@ -1,7 +1,7 @@
 // 콘텐츠 제작실 › 드랍 규칙 (2026-12-23 대표 '인트라넷의 자료 삭제 가능하게만들어' · 2026-12-24 '드랍된 게시물은 별도로 표시하고 일주일지나면 삭제해' · 서버 content_trash_* 가 같은 기준으로 다시 확인)
-export type TrashKind = 'video' | 'text' | 'studio' | 'review' | 'ad' | 'template' | 'trend' | 'popup'
+export type TrashKind = 'video' | 'text' | 'studio' | 'review' | 'ad' | 'template' | 'trend' | 'popup' | 'story'
 export interface TrashItem { kind: TrashKind; id: string; title: string; removed_at: string; removed_by: string | null; can: boolean; /** 저절로 지우는 때. 광고 · 템플릿은 없음 */ drop_at: string | null }
-export const TRASH_LABEL: Record<TrashKind, string> = { video: '촬영 영상', text: '글', studio: '캐러셀과 릴스', review: '완성본', ad: '광고', template: '템플릿', trend: '트렌드 나우', popup: '팝업' }
+export const TRASH_LABEL: Record<TrashKind, string> = { video: '촬영 영상', text: '글', studio: '캐러셀과 릴스', review: '완성본', ad: '광고', template: '템플릿', trend: '트렌드 나우', popup: '팝업', story: '팝업 기사' }
 
 type Me = { id: string; role: string }
 const STUCK_MS = 40 * 60_000

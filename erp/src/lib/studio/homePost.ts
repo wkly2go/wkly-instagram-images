@@ -3,13 +3,14 @@
 import { filesOf, type Review } from '../contentReview.ts'
 import { articleHtml, type ArticleDoc } from './interviewArticle.ts'
 import { homeHtml, itemText, lines, mapUrl, queueRows, type PopupDoc } from './popup.ts'
+import { storyHtml, storyPhotos, type StoryDoc } from './story.ts'
 import { articleHtml as trendHtml, type TrendDoc } from './trendArticle.ts'
 
 export type HomeBoard = 'schedule' | 'POPUP-ITEMS' | 'trend' | 'interview'
 export type HomeStatus = '승인' | '올리는 중' | '올림' | '확인 필요' | '실패' | '취소'
 /** 홈페이지 일정표에 함께 넣을 칸 (팝업 스케줄만) */
 export interface HomePop { slug: string; region: string; tag: string; start_date: string; end_date: string; hours: string; district: string; address: string; venue: string; naver_map_url: string; reservation_url: string; instagram: string; intro: string; sources: string[] }
-export interface HomeRow { key: string; source: 'popup' | 'item' | 'trend' | 'interview'; source_id: string; board: HomeBoard; category: string; title: string; html: string; /** content_review_files 번호 */ photos: string[]; pop: HomePop | null }
+export interface HomeRow { key: string; source: 'popup' | 'item' | 'trend' | 'interview' | 'story'; source_id: string; board: HomeBoard; category: string; title: string; html: string; /** content_review_files 번호 */ photos: string[]; pop: HomePop | null }
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 export const slot = (n: number) => `<p>[[사진 ${n}]]</p>`
@@ -33,6 +34,10 @@ const SPOT = ['대표', '본문 1', '본문 2']
 export const trendRow = (id: string, d: TrendDoc, photos: string[]): HomeRow => ({
   key: 'home', source: 'trend', source_id: id, board: 'trend', category: '트랜드 리포트', title: d.title.trim(),
   html: SPOT.reduce((h, s, i) => h.replace(`<p>[사진 넣기: ${s}]</p>`, slot(i + 1)), trendHtml(d)), photos: photos.slice(0, 3), pop: null,
+})
+/** 팝업 기사는 팝업 스케줄 게시판의 '팝업큐레이션'에. 일정표(pop)에는 넣지 않음 */
+export const storyRow = (id: string, d: StoryDoc, photos: string[]): HomeRow => ({
+  key: 'home', source: 'story', source_id: id, board: 'schedule', category: '팝업큐레이션', title: d.title.trim(), html: storyHtml(d), photos: photos.slice(0, storyPhotos(d).length), pop: null,
 })
 /** 첫 사진은 맨 위(대표), 나머지는 요약 표 아래 */
 export const interviewRow = (id: string, d: ArticleDoc, photos: string[]): HomeRow => ({
