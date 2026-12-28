@@ -10,7 +10,7 @@ import { useRouter } from '../../lib/router'
 import { preview, storyRow } from '../../lib/studio/homePost'
 import { PHOTO_ACCEPT, photoProblem } from '../../lib/studio/pictures'
 import { addPopupPicture } from '../../lib/studio/popupPhoto'
-import { KEYS, LEAST, MORE, MOST, newPart, PARTS, SERIES, storyIssues, storyLength, storyPhotos, storyText, type Series, type StoryDoc, type StoryKey, type StoryPart, type StoryPhoto } from '../../lib/studio/story'
+import { COVER_AT, KEYS, LEAST, MORE, MOST, newPart, PARTS, SERIES, storyIssues, storyLength, storyPhotos, storyText, type Series, type StoryDoc, type StoryKey, type StoryPart, type StoryPhoto } from '../../lib/studio/story'
 import { storyBlobs, type StoryRow } from '../../lib/studio/storyApi'
 import { ask } from '../Ask'
 import { Badge, Button, Empty, Modal, ViewTabs } from '../ui'
@@ -135,7 +135,7 @@ function Editor({ row, reviews, onReload }: { row: StoryRow; reviews: Review[]; 
   )
 }
 
-type TextKey = { [K in keyof StoryDoc]: StoryDoc[K] extends string ? K : never }[keyof StoryDoc]
+type TextKey = { [K in keyof StoryDoc]-?: StoryDoc[K] extends string ? K : never }[keyof StoryDoc]
 function Write({ doc, setDoc, on, setOn, urls, reviews }: { doc: StoryDoc; setDoc: SetDoc; on: string | null; setOn: (v: string | null) => void; urls: Record<string, string>; reviews: Review[] }) {
   const [pick, setPick] = useState<((p: StoryPhoto) => void) | null>(null)
   const box = (k: TextKey, label: string, rows = 1, hint = '') => <label>{label}<textarea className="input" rows={rows} value={doc[k]} placeholder={hint} onChange={e => { const v = rows > 1 ? e.target.value : e.target.value.replace(/\n/g, ' '); setDoc(d => ({ ...d, [k]: v })) }} /></label>
@@ -157,7 +157,8 @@ function Write({ doc, setDoc, on, setOn, urls, reviews }: { doc: StoryDoc; setDo
         <label>올릴 날<input className="input" type="date" value={on ?? ''} onChange={e => setOn(e.target.value || null)} /></label>
       </div>
       <div className="stry-with">{photo(doc.cover, p => setDoc(d => ({ ...d, cover: p })), '대표 사진', false)}
-        <div>{box('title', '제목', 2, '팝업 이름과 지역이 앞에 오게')}{box('lead', '첫 문단', 4, '무엇이 언제까지 어디서 열리는지 두 문장으로')}</div></div>
+        <div>{box('title', '제목', 2, '팝업 이름과 지역이 앞에 오게. … 앞은 첫 화면에서 크게 보입니다')}
+          <label>첫 화면에서 보일 자리<select className="select" value={doc.coverAt ?? 50} onChange={e => { const v = Number(e.target.value); setDoc(d => ({ ...d, coverAt: v })) }}>{COVER_AT.map(([v, name]) => <option key={v} value={v}>{name}</option>)}</select></label>{box('lead', '첫 문단', 4, '무엇이 언제까지 어디서 열리는지 두 문장으로')}</div></div>
     </section>
     <section>
       <h3>핵심 정보</h3>
@@ -187,7 +188,7 @@ function Write({ doc, setDoc, on, setOn, urls, reviews }: { doc: StoryDoc; setDo
     {doc.parts.length < PARTS && <Button kind="outline" size="sm" onClick={() => setDoc(d => ({ ...d, parts: [...d.parts, newPart()] }))}><Plus size={13} /> 단락 더하기</Button>}
     <section>
       <h3>마지막 단락과 더할 사진</h3>
-      <p className="rv-sub">사진은 {MORE}장까지 더합니다. 모든 사진은 홈페이지에서 옆으로 넘겨 봅니다. 제목을 비우면 싣지 않습니다.</p>
+      <p className="rv-sub">사진은 {MORE}장까지 더합니다. 대표 사진은 첫 화면에, 나머지는 옆으로 넘겨 보는 칸에 들어갑니다. 제목을 비우면 싣지 않습니다.</p>
       <div className="iva-two"><label>제목<input className="input" value={doc.more.h} onChange={e => more({ h: e.target.value })} /></label><label>글<textarea className="input" rows={6} value={doc.more.body} onChange={e => more({ body: e.target.value })} /></label></div>
       <div className="stry-row">{Array.from({ length: Math.min(MORE, doc.more.photos.length + 1) }, (_, i) => <div key={i}>{photo(doc.more.photos[i] ?? null, x => setDoc(d => { const l = [...d.more.photos]; if (x) l[i] = x; else l.splice(i, 1); return { ...d, more: { ...d.more, photos: l } } }), `더할 사진 ${i + 1}`)}</div>)}</div>
     </section>

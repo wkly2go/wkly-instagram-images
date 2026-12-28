@@ -28,15 +28,25 @@ test('홈페이지 글에는 태그가 새지 않고 DB 가 막는 것이 없다
   assert.match(h, /예시 &lt;조명&gt; 팝업/); assert.doesNotMatch(h, /<조명>/)
   assert.doesNotMatch(h, /<\s*(script|style|iframe|object|embed|form)|javascript:|\son[a-z]+\s*=/i)
   assert.equal(h.match(/<h1>/g)?.length, 1); assert.equal(h.match(/<div/g)?.length, h.match(/<\/div>/g)?.length)
-  assert.match(h, /사진 1<\/p>.*사진 2\. 설명/); assert.match(h, /2026년 12월 28일 기준 · 출처 <a href="https:\/\/example\.com\/a"/)
+  assert.match(h, /사진 1\. 설명<\/p>.*사진 2\. 설명/); assert.match(h, /2026년 12월 28일 기준 · 출처 <a href="https:\/\/example\.com\/a"/)
 })
 test('사진은 넘기는 칸 하나에 모이고, 사진 없는 단락과 표를 쓸 수 있다', () => {
   const d = full({ parts: [{ h: '가격', body: '', steps: '', table: '거울: 98,000\n엽서 <A>: 1,000', photo: null }, { h: '입구', body: '문은 2026년 12월 4일에 열었다.', steps: '', photo: pic('b') }] }), h = storyHtml(d)
   assert.deepEqual(blocks(d), [])
-  assert.equal(h.match(/class="wka-slide"/g)?.length, 1); assert.doesNotMatch(h.slice(h.indexOf('wka-text')), /\[\[사진/)
+  assert.equal(h.match(/class="wka-slide"/g)?.length, 1); assert.doesNotMatch(h.slice(h.indexOf('wka-text'), h.indexOf('wka-slide')), /\[\[사진/)
   assert.match(h, /<th>엽서 &lt;A&gt;<\/th><td>1,000<\/td>/); assert.match(h, /<span class="wka-nb">2026년 12월 4일<\/span>/)
   assert.match(blocks(full({ parts: [{ h: '가', body: '', steps: '', table: '그냥 글', photo: null }, { h: '나', body: '다', steps: '', photo: null }] })).join(), /표는/)
   const old = full(); assert.equal('table' in old.parts[0], false); assert.doesNotMatch(storyHtml(old), /wka-tab/)
+})
+test('첫 화면에는 대표 사진과 제목만 있고, 대표 사진은 넘기는 칸에 다시 나오지 않는다', () => {
+  const h = storyHtml(full({ title: '예시 팝업, 2월 1일까지…1층은 카페', coverAt: 0 })), top = h.slice(0, h.indexOf('wka-head'))
+  assert.match(top, /wka-cover wka-y0/); assert.equal(top.replace(/<[^>]+>|\[\[사진 1\]\]|<div class="$/g, ''), '예시 팝업, 2월 1일까지…1층은 카페')
+  assert.equal(h.match(/\[\[사진 1\]\]/g)?.length, 1); assert.match(h, /\[\[사진 2\]\]<\/p><p class="wka-cap">사진 1\. /)
+  assert.match(storyHtml(full()), /wka-y50/); assert.match(storyHtml(full({ coverAt: 33 })), /wka-y50/)
+})
+test('사진만 넣은 단락은 본문에 빈 자리를 만들지 않는다', () => {
+  const h = storyHtml(full({ parts: [{ h: '', body: '하나', steps: '', photo: null }, { h: '', body: '', steps: '', photo: pic('b') }] }))
+  assert.doesNotMatch(h, /<div class="wka-p"><\/div>/); assert.match(h, /\[\[사진 2\]\]/)
 })
 test('신문 기사 분량보다 짧거나 길면 알리고, 막지는 않는다', () => {
   const size = (d: StoryDoc) => storyIssues(d).filter(x => /신문 기사보다/.test(x.text)), d = full()

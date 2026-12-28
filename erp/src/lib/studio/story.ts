@@ -12,6 +12,7 @@ export interface StoryPart { h: string; body: string; /** 한 줄에 하나 */ s
 export interface StoryKey { text: string; asof: string; from: string; url: string }
 export interface StoryDoc {
   series: Series; region: string; title: string; lead: string; cover: StoryPhoto | null
+  /** 첫 화면을 채울 때 남길 자리: 0 맨 위 ~ 100 맨 아래 (예전 글에는 없음 · 없으면 가운데) */ coverAt?: number
   key: StoryKey[]
   /** 오른쪽 정보 칸: '기간: 12월 4일 ~ 2월 1일' 꼴로 한 줄에 하나 */ facts: string
   parts: StoryPart[]
@@ -23,6 +24,8 @@ export interface StoryDoc {
 }
 export interface Issue { text: string; block: boolean }
 
+/** 첫 화면에서 대표 사진의 어디를 보일지. 홈페이지 코드(wk-story)의 wka-y 이름과 같게 */
+export const COVER_AT = [[0, '맨 위'], [25, '위쪽'], [50, '가운데'], [75, '아래쪽'], [100, '맨 아래']] as const
 export const PARTS = 14, MORE = 6, KEYS = 6
 /** 신문에 실리는 보도자료 기사 분량 (2026-12-28 대표 '글이 너무 많아' · '일반 신문기사의 보도자료와 같은글 수준과 양으로 작성해').
  *  그날 잰 팝업 기사 세 편이 빈칸 빼고 538 ~ 692자. 공간 설명이 한 단락 더 들어가는 만큼 위를 조금 열어 둠 */
@@ -98,8 +101,8 @@ export function storyIssues(d: StoryDoc): Issue[] {
 }
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-/** 날짜 · 시간이 중간에 끊기지 않게 짧은 덩어리로 */
-const whole = (s: string) => esc(s).replace(/(?:\d{4}년 )?\d{1,2}월 \d{1,2}일(?: ~)?|\d{1,2}:\d{2} ~ \d{1,2}:\d{2}|\d{1,2}시 \d{1,2}분/g, x => `<span class="wka-nb">${x}</span>`)
+/** 날짜 · 시간 · 번지가 중간에 끊기지 않게 짧은 덩어리로 */
+const whole = (s: string) => esc(s).replace(/(?:\d{4}년 )?\d{1,2}월 \d{1,2}일(?: ~)?|\d{1,2}:\d{2} ~ \d{1,2}:\d{2}|\d{1,2}시 \d{1,2}분|\d+-\d+/g, x => `<span class="wka-nb">${x}</span>`)
 const paras = (s: string) => lines(s).map(x => `<p>${whole(x)}</p>`).join('')
 const link = (url: string, text: string) => `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(text)}</a>`
 const sourceOf = (s: string) => { const url = s.match(/https:\/\/[^\s"<>]+/)?.[0], name = s.replace(/https?:\/\/\S+/g, '').trim(); return url ? link(url, name || url) : esc(s) }
@@ -107,19 +110,23 @@ const sourceOf = (s: string) => { const url = s.match(/https:\/\/[^\s"<>]+/)?.[0
 const table = (s: string, cls: string) => `<table class="${cls}"><tbody>${lines(s).map(f => { const i = f.indexOf(':'); return `<tr><th>${esc(f.slice(0, i).trim())}</th><td>${whole(f.slice(i + 1).trim())}</td></tr>` }).join('')}</tbody></table>`
 /** 소제목은 없어도 됨: 신문 기사처럼 문단만 이어짐 */
 const open = (h: string) => h.trim() ? `<div class="wka-part"><h2>${esc(h.trim())}</h2>` : '<div class="wka-p">'
-/** 홈페이지 글. 신문 기사 차례: 첫 문단 → 본문 → 공간 이야기 → 확인한 날짜와 출처. 글이 넓은 칸, 사진은 옆으로 넘기는 칸 하나에 모음(2026-12-28 대표 '사진보다는 글을 더많이' · '사진은 슬라이드로 넘기게').
- *  사진 자리는 [[사진 n]] (homePost.ts 와 같은 규칙), 순서는 storyPhotos. 글에서 '(사진 3)'은 넘기는 칸의 셋째 장 */
+/** 첫 화면 제목: '…' 앞은 큰 줄, 뒤는 작은 줄. 글자는 그대로라 인용 문장 · 검색 제목과 같음 */
+const cover = (t: string) => { const i = t.indexOf('…'); return i > 0 && i < t.length - 1 ? `<span class="wka-t1">${whole(t.slice(0, i + 1))}</span><span class="wka-t2">${whole(t.slice(i + 1).trim())}</span>` : `<span class="wka-t1">${whole(t)}</span>` }
+/** 홈페이지 글. 첫 화면은 대표 사진과 제목만(2026-12-28 대표 '커버를 사진과 타이틀만 보이게 해') → 첫 문단과 방문 정보 → 본문 → 넘겨 보는 사진 → 우리 영상과 공간 이야기 → 확인한 날짜와 출처.
+ *  영상은 글에 넣지 않음(iframe 은 DB 가 막음): 이어 둔 유튜브 주소로 wk-story 가 .wka-end 안에 틂
+ *  사진 자리는 [[사진 n]] (homePost.ts 와 같은 규칙), 순서는 storyPhotos. 넘기는 칸은 대표 사진을 뺀 나머지이고, 글에서 '(사진 3)'은 그 칸의 셋째 장 */
 export function storyHtml(d: StoryDoc): string {
-  const all = storyPhotos(d)
-  const slide = all.length ? `<div class="wka-slide">${all.map((p, i) => `<div class="wka-fig"><p>[[사진 ${i + 1}]]</p><p class="wka-cap">사진 ${i + 1}${p.cap.trim() ? `. ${esc(p.cap.trim())}` : ''}</p></div>`).join('')}</div>` : ''
+  const first = d.cover ? 1 : 0, rest = storyPhotos(d).slice(first), at = COVER_AT.some(x => x[0] === d.coverAt) ? d.coverAt : 50
+  const top = `<div class="wka-cover wka-y${at}">${first ? '<p>[[사진 1]]</p>' : ''}<h1>${cover(d.title.trim())}</h1></div>`
+  const slide = rest.length ? `<div class="wka-slide">${rest.map((p, i) => `<div class="wka-fig"><p>[[사진 ${i + 1 + first}]]</p><p class="wka-cap">사진 ${i + 1}${p.cap.trim() ? `. ${esc(p.cap.trim())}` : ''}</p></div>`).join('')}</div>` : ''
   const act = d.act.url.trim() ? `<p class="wka-act">${link(d.act.url.trim(), d.act.label.trim())}</p>` : ''
-  const parts = used(d).map(p => `${open(p.h)}${paras(p.body)}${lines(p.steps).length ? `<ol>${lines(p.steps).map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}${lines(p.table ?? '').length ? table(p.table!, 'wka-tab') : ''}</div>`).join('')
+  const parts = used(d).filter(p => p.h.trim() || body(p).length).map(p => `${open(p.h)}${paras(p.body)}${lines(p.steps).length ? `<ol>${lines(p.steps).map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}${lines(p.table ?? '').length ? table(p.table!, 'wka-tab') : ''}</div>`).join('')
   const more = d.more.h.trim() || d.more.body.trim() ? `${open(d.more.h)}${paras(d.more.body)}</div>` : ''
   const key = d.key.length ? `<div class="wka-key"><h2>확인한 날짜와 출처</h2><ul>${d.key.map(k => `<li><b>${whole(k.text.trim())}</b><span>${day(k.asof)} 기준 · 출처 ${k.url.trim() ? link(k.url.trim(), k.from.trim()) : esc(k.from.trim())}</span></li>`).join('')}</ul></div>` : ''
-  return `<div class="wka"><div class="wka-head"><p class="wka-chips"><span>${esc(d.series)}</span>${d.region.trim() ? ` <span>${esc(d.region.trim())}</span>` : ''}</p><h1>${esc(d.title.trim())}</h1><p class="wka-lead">${whole(plain(d.lead))}</p></div>`
-    + `<div class="wka-body"><div class="wka-side">${slide}${table(d.facts, 'wka-info')}${act}</div>`
-    + `<div class="wka-text">${parts}${more}<div class="wka-see">${paras(d.see)}</div>${key}`
-    + `<div class="wka-src"><p><b>글</b> ${esc(d.writer.trim())}</p><p><b>사진</b> ${esc(d.photoBy.trim())}</p><p><b>자료</b> ${lines(d.sources).map(sourceOf).join(', ')}</p></div></div></div></div>`
+  const shot = d.cover?.cap.trim() ? `<p><b>첫 사진</b> ${esc(d.cover.cap.trim())}</p>` : ''
+  return `<div class="wka">${top}<div class="wka-head"><div class="wka-lead"><p class="wka-chips"><span>${esc(d.series)}</span>${d.region.trim() ? ` <span>${esc(d.region.trim())}</span>` : ''}</p><p>${whole(plain(d.lead))}</p></div><div class="wka-side">${table(d.facts, 'wka-info')}${act}</div></div>`
+    + `<div class="wka-text">${parts}${more}</div>${slide}<div class="wka-end"><div class="wka-see">${paras(d.see)}</div></div>`
+    + `<div class="wka-foot">${key}<div class="wka-src"><p><b>글</b> ${esc(d.writer.trim())}</p><p><b>사진</b> ${esc(d.photoBy.trim())}</p>${shot}<p><b>자료</b> ${lines(d.sources).map(sourceOf).join(', ')}</p></div></div></div>`
 }
 /** 다른 매체가 그대로 붙여 넣는 출처 문장. 홈페이지 코드(wk-story)의 복사 단추와 같은 꼴 */
 export const citeLine = (title: string, posted: string, url: string) => `더위클리, ‘${title.trim()}’, ${day(posted)}, ${url}`
