@@ -1,0 +1,60 @@
+name: WKLY December public search review
+on:
+  push:
+    branches: [codex/wkly-discovery-1228]
+    paths: ['.github/workflows/wkly-discovery.yml','site-check/discovery.*']
+permissions:
+  contents: read
+concurrency:
+  group: wkly-discovery-1228
+  cancel-in-progress: false
+jobs:
+  inventory:
+    if: github.repository == 'wkly2go/wkly-instagram-images'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: site-check
+      - run: python3 site-check/discovery.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: discovery-plan
+          path: discovery-plan.json
+          retention-days: 14
+  chrome:
+    needs: inventory
+    runs-on: ubuntu-latest
+    timeout-minutes: 225
+    strategy:
+      max-parallel: 1
+      fail-fast: true
+      matrix:
+        part: [0,1,2,3,4,5,6,7,8,9]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: site-check
+      - uses: actions/download-artifact@v4
+        with:
+          name: discovery-plan
+          path: site-check
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check public pages in Chrome without logging in or sending any forms
+        working-directory: site-check
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node discovery.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: public-discovery-${{ matrix.part }}-try${{ github.run_attempt }}
+          path: site-check/discovery-result
+          retention-days: 14
