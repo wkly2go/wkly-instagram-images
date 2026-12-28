@@ -15,7 +15,7 @@ const readMore = () => { try { return localStorage.getItem(MORE_KEY) === '1' } c
  * 받은 사람 · 상태 · 마감 · 지연을 한 표로 보고, 눌러서 고치기 · 상태 바꾸기. 최근 7일 안에 끝낸 것은 접어 둠.
  * 예전엔 프로젝트 › 내 할 일 화면 아래에만 있었음.
  */
-export function HomeSentTasks({ tasks, projects }: { tasks: Task[]; projects: Project[] }) {
+export function HomeSentTasks({ tasks, projects, fresh }: { tasks: Task[]; projects: Project[]; /** 방금 맨 위 칸에서 지시한 업무 */ fresh?: string | null }) {
   const { api, me } = useApp()
   const { run } = useAction()
   const [editing, setEditing] = useState<Task | null>(null)
@@ -35,7 +35,7 @@ export function HomeSentTasks({ tasks, projects }: { tasks: Task[]; projects: Pr
           <span className={`t-bodyb ${tone === 'red' ? 't-red' : ''}`}>{label}</span>
           <Badge tone={tone}>{list.length}</Badge>
         </div>
-        <TaskBoard list={list} late={tone === 'red'} projects={projects} onStatus={t => run(() => api.saveTask({ id: t.id, status: NEXT_TASK_STATUS[t.status] }))} onEdit={t => setEditing(t)} />
+        <TaskBoard list={list} late={tone === 'red'} fresh={fresh} projects={projects} onStatus={t => run(() => api.saveTask({ id: t.id, status: NEXT_TASK_STATUS[t.status] }))} onEdit={t => setEditing(t)} />
       </div>
     ) : null
   return (

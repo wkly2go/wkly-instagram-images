@@ -782,13 +782,8 @@ export function MonthCalendar({ projects, tasks, home }: { projects: Project[]; 
     }
   }
   const toPersonal = async (t: Task) => {
-    if (!(await ask(`'${t.title}' 업무를 개인 일정(나만 보임)으로 바꿀까요?\n팀 업무 목록 · 달력에서는 빠집니다.`))) return
-    const s0 = t.start_date ?? t.due_date ?? today
-    const e0 = t.due_date ?? s0
-    await runRow(async () => {
-      await api.savePersonalEvent({ title: t.title, start_date: s0, end_date: e0 < s0 ? s0 : e0, start_time: null, memo: t.memo ?? null })
-      await api.deleteTask(t.id)
-    }, '개인 일정으로 바꿨습니다.')
+    if (!(await ask(`'${t.title}' 업무를 개인 일정(나만 보임)으로 바꿀까요?\n팀 업무 목록 · 달력 · 업무 일지에서는 빠집니다.`))) return
+    await runRow(() => api.taskToPersonal(t.id), '개인 일정으로 바꿨습니다.')
   }
   const row = (it: CalItem) => {
     const done = it.task ? it.task.status === '완료' : it.personal ? !!it.personal.done : false

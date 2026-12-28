@@ -993,6 +993,18 @@ export function createDemoApi(): Api {
     async deleteTask(id) {
       del('tasks', id)
     },
+    async taskToPersonal(id) {
+      const self = requireMe()
+      const t = store.tasks.find(x => x.id === id)
+      if (!t) throw new ApiError('할 일을 찾지 못했습니다.')
+      if (t.assignee_id !== self) throw new ApiError('내가 담당인 할 일만 개인 일정으로 바꿀 수 있습니다.')
+      const from = t.start_date ?? t.due_date ?? todayKey()
+      const to = t.due_date && t.due_date > from ? t.due_date : from
+      await this.savePersonalEvent({ title: t.title, start_date: from, end_date: to, start_time: null, memo: t.memo ?? null, done: t.status === '완료' })
+      store.work_logs = store.work_logs.filter(l => !(l.task_id === id && l.user_id === self && isTaskLogText(l.content, t.title)))
+      del('tasks', id)
+      emit('work_logs')
+    },
 
     async listProjectContacts(f) {
       requireMe()

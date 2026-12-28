@@ -3,7 +3,8 @@ import { Pencil, Trash2 } from 'lucide-react'
 import { useAction, useApp, useAsync } from '../lib/app'
 import { addDays, shortDate, timeLabel, todayKey, weekRange, weekday } from '../lib/date'
 import { Link } from '../lib/router'
-import type { Project, WorkLog } from '../lib/types'
+import { isTaskLogText, taskInLog } from '../lib/taskLog'
+import type { Project, Task, WorkLog } from '../lib/types'
 import { ask } from './Ask'
 import { LogComposer, LogEdit, ProjectPick, guessLinks } from './LogForm'
 import { Badge, Button, Chip, KindBadge, Linkify, SectionHead } from './ui'
@@ -13,32 +14,86 @@ import './HomeWrite.css'
 const SHOWN = 6
 /** 지난 기록을 며칠 전까지 불러올지 */
 const LOG_DAYS = 14
+/** 할 일 제목 길이 */
+const TITLE_MAX = 300
+
+/** 쓰는 글의 종류 — 한 칸에서 고름 */
+type Mode = '할 일' | '진행 중' | '한 일' | '업무 지시'
+const MODES: [Mode, string][] = [
+  ['할 일', '앞으로 할 일 — 내 할 일에 들어갑니다'],
+  ['진행 중', '지금 하는 일 — 내 할 일과 오늘 업무 일지에 함께 들어갑니다'],
+  ['한 일', '한 일 — 업무 일지에 들어갑니다'],
+  ['업무 지시', '팀원에게 맡길 일 — 그 사람의 할 일에 들어가고 알림이 갑니다'],
+]
 
 /**
- * 개인 업무 맨 위 '업무 일지 쓰기' (2026-12-28 대표 '여기에서 업무일지와 할일 작성하게 만들어')
- * 업무·근태 › 업무 일지와 같은 입력칸 · 같은 표(work_logs) — 어디서 쓰든 같은 기록이다. 목록은 내 것만(고른 날 먼저 · 모자라면 그 앞의 기록).
- * day = 달력에서 고른 날(null = 오늘). 앞날에는 일지를 쓸 수 없어 오늘로 적는다.
+ * 개인 업무 맨 위 '할 일 · 업무 일지 쓰기' (2026-12-28 대표 '할일 쓰기와 내할일 연동되게 만들고, 업무일지 쓰기와 할일 쓰기를 통합해')
+ * 한 칸에 적고 할 일 · 진행 중 · 한 일 · 업무 지시(사람 팀원에게 · '그리고 사람 팀원에게 업무 지시할 수 있는것도 넣어')만 고른다. 할 일 · 진행 중은 tasks(→ 진행 중 · 완료로 바뀌면 서버가 일지에 적음), 한 일은 업무·근태와 같은 work_logs.
+ * 개인 일정은 여기서 쓰지 않는다(달력의 '개인 일정' · 업무 일지에 들어가지 않음).
+ * day = 달력에서 고른 날(null = 오늘). 지난 날을 고르면 그날 일지, 앞날이면 그날 마감. onAdded = 새 할 일을 아래 '내 할 일' 표에서 표시.
  */
-export function HomeLog({ projects, day }: { projects: Project[]; day: string | null }) {
+export function HomeWrite({ projects, tasks, day, onAdded }: { projects: Project[]; tasks: Task[]; day: string | null; onAdded: (id: string) => void }) {
   const { api, me, version } = useApp()
   const { busy, run } = useAction()
   const [editing, setEditing] = useState<WorkLog | null>(null)
+  const [text, setText] = useState('')
+  const [keepOpen, setKeepOpen] = useState(false)
+  // undefined = 직접 고르지 않음 → 달력에서 지난 날을 골랐으면 한 일, 아니면 할 일
+  const [modeSet, setMode] = useState<Mode | undefined>(undefined)
+  useEffect(() => setMode(undefined), [day])
   const today = todayKey()
   const past = day && day < today ? day : null
+  const mode = modeSet ?? (past ? '한 일' : '할 일')
   const at = past ?? today
   const name = past ? `${shortDate(past)} ${weekday(past)}` : '오늘'
   const { data: logs, loading } = useAsync(() => api.listWorkLogs({ from: addDays(at, -LOG_DAYS), to: at, userId: me.id }), [version, at, me.id], [] as WorkLog[])
   const mine = [...logs].sort((a, b) => b.log_date.localeCompare(a.log_date) || b.created_at.localeCompare(a.created_at))
   const dayCount = mine.filter(l => l.log_date === at).length
   const list = past ? `/team?tab=work&date=${past}` : '/team?tab=work'
+  // 오늘 한 일로 적는 글에 내 할 일 제목이 들어 있으면 그 할 일도 완료로 (지난 날 글은 오늘 일지에 또 적히므로 잇지 않음)
+  const match = mode === '한 일' && !past ? taskInLog(text, tasks.filter(t => t.assignee_id === me.id)) : undefined
+  useEffect(() => setKeepOpen(false), [match?.id])
+  const finish = async () => {
+    if (!match || keepOpen) return
+    // 진행 중일 때 저절로 적힌 오늘 줄은 지금 쓴 글로 바뀌게 — 지우고 완료로 바꾸면 서버가 지금 쓴 줄에 이어 한 줄만 남는다
+    const auto = mine.find(l => l.task_id === match.id && l.log_date === today && isTaskLogText(l.content, match.title))
+    if (auto) await api.deleteWorkLog(auto.id)
+    await api.saveTask({ id: match.id, status: '완료' })
+    return `기록하고, 내 할 일 '${match.title.trim().slice(0, 40)}'도 완료로 바꿨습니다.`
+  }
   const remove = async (l: WorkLog) => {
     if (await ask(`'${l.content.slice(0, 40)}' 기록을 지울까요?`)) run(() => api.deleteWorkLog(l.id), '지웠습니다.')
   }
   return (
-    <section className="home-write home-write-log" aria-label="업무 일지 쓰기">
-      <SectionHead title="업무 일지 쓰기" count={`${name} ${dayCount}`} right={<Link to={list}>업무 일지 열기 ›</Link>} />
-      <LogComposer date={past ?? undefined} />
-      {!dayCount && <p className="t-cap home-write-tip">{loading ? '불러오는 중…' : past ? `${name}에 적은 기록이 없습니다. 지금 쓰면 그날 일지로 남습니다.` : '오늘 적은 기록이 아직 없습니다. 할 일을 진행 중 · 완료로 바꾸면 여기에도 저절로 적힙니다.'}</p>}
+    <section className="home-write" aria-label="할 일 · 업무 일지 쓰기">
+      <SectionHead title="할 일 · 업무 일지 쓰기" right={<Link to={list}>업무 일지 열기 ›</Link>} />
+      <div className="home-write-modes" role="group" aria-label="무엇을 쓰나요">
+        {MODES.map(([m, title]) => (
+          <Chip key={m} active={mode === m} title={title} onClick={() => setMode(m)}>{m}</Chip>
+        ))}
+        <span className="t-cap">{mode === '한 일' ? `${name} 업무 일지에 적힙니다` : mode === '업무 지시' ? '받는 사람의 할 일에 들어가고 알림이 갑니다' : mode === '진행 중' ? '내 할 일과 오늘 업무 일지에 함께 적힙니다' : '내 할 일에 들어가고, 시작하거나 끝내면 업무 일지에 적힙니다'}</span>
+      </div>
+      {mode === '한 일' ? (
+        <LogComposer
+          date={past ?? undefined}
+          initialText={text}
+          onText={setText}
+          after={finish}
+          note={match && (
+            <label className="row home-write-match">
+              <input type="checkbox" checked={!keepOpen} onChange={e => setKeepOpen(!e.target.checked)} />
+              <span>내 할 일 '{match.title.trim()}'도 완료로 바꾸기</span>
+            </label>
+          )}
+        />
+      ) : (
+        <TaskFields projects={projects} day={day} mode={mode} text={text} onText={setText} onAdded={onAdded} />
+      )}
+      <div className="home-log-h">
+        <b>업무 일지</b>
+        <span className="t-cap">{name} {dayCount}건</span>
+      </div>
+      {!dayCount && <p className="t-cap home-write-tip">{loading ? '불러오는 중…' : past ? `${name}에 적은 기록이 없습니다. '한 일'로 쓰면 그날 일지로 남습니다.` : '오늘 적은 기록이 아직 없습니다. 할 일을 진행 중 · 완료로 바꾸면 여기에도 저절로 적힙니다.'}</p>}
       {mine.length > 0 && (
         <ul className="home-log-list" aria-label="내 기록">
           {mine.slice(0, SHOWN).map(l => {
@@ -66,32 +121,37 @@ export function HomeLog({ projects, day }: { projects: Project[]; day: string | 
   )
 }
 
-/** 개인 업무 맨 위 '할 일 쓰기' — 적고 Enter 면 내 할 일로 바로 들어감. 담당 · 메모까지 정하는 것은 '할 일 추가' 창에서 */
-export function HomeTaskAdd({ projects, day }: { projects: Project[]; day: string | null }) {
-  const { api, me } = useApp()
+/** 할 일 · 진행 중 · 업무 지시 칸: 적고 Enter 면 내 할 일로 바로 들어감. 담당 · 메모까지 정하는 것은 '할 일 추가' 창에서 */
+function TaskFields({ projects, day, mode, text, onText, onAdded }: { projects: Project[]; day: string | null; mode: Exclude<Mode, '한 일'>; text: string; onText: (t: string) => void; onAdded: (id: string) => void }) {
+  const { api, me, profiles, profileName } = useApp()
   const { busy, run } = useAction()
+  const status = mode === '진행 중' ? '진행 중' : '할 일'
+  const give = mode === '업무 지시'
+  // 받는 사람: 일하는 사람 팀원만 (나 · AI 팀원 제외)
+  const people = profiles.filter(p => p.active && !p.is_agent && p.id !== me.id)
+  const [to, setTo] = useState('')
   const today = todayKey()
   const tomorrow = addDays(today, 1)
   const weekEnd = weekRange(today)[1]
-  const [title, setTitle] = useState('')
   // undefined = 직접 고르지 않음 → 달력에서 고른 날(지난 날이면 오늘)
   const [dueSet, setDue] = useState<string | null | undefined>(undefined)
   useEffect(() => setDue(undefined), [day])
   const due = dueSet === undefined ? (day && day > today ? day : today) : dueSet
   // null = 아직 고르지 않음 → 적은 글에서 프로젝트를 찾아 연결 (업무 일지와 같은 방식)
   const [picked, setPicked] = useState<string | null>(null)
-  const guessed = picked === null ? guessLinks(title, projects, []).projectId ?? '' : ''
+  const guessed = picked === null ? guessLinks(text, projects, []).projectId ?? '' : ''
   const projectId = picked ?? guessed
+  const long = text.trim().length > TITLE_MAX
   const save = async () => {
-    const t = title.trim()
-    if (!t || busy) return
+    const t = text.trim()
+    if (!t || busy || long || (give && !to)) return
     const where = !due ? '날짜 없음' : due === today ? '오늘' : due <= weekEnd ? '이번 주' : '이후'
     const ok = await run(
-      () => api.saveTask({ title: t, assignee_id: me.id, project_id: projectId || null, due_date: due, status: '할 일' }),
-      `할 일을 넣었습니다. 아래 '내 할 일'의 '${where}'에 있습니다.`,
+      async () => onAdded((await api.saveTask({ title: t, assignee_id: give ? to : me.id, project_id: projectId || null, due_date: due, status })).id),
+      give ? `${profileName(to)}님에게 지시했습니다. 아래 '내가 지시한 업무'에 있습니다.` : `${status === '진행 중' ? '내 할 일과 업무 일지에 넣었습니다.' : '할 일을 넣었습니다.'} 아래 '내 할 일'의 '${where}'에 있습니다.`,
     )
     if (!ok) return
-    setTitle('')
+    onText('')
     setPicked(null)
   }
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -101,24 +161,28 @@ export function HomeTaskAdd({ projects, day }: { projects: Project[]; day: strin
     }
   }
   return (
-    <section className="home-write home-write-task" aria-label="할 일 쓰기">
-      <SectionHead title="할 일 쓰기" right={<span className="t-cap">마감 {due ? `${shortDate(due)} ${weekday(due)}` : '없음'}</span>} />
-      <div className="col gap-6 log-composer">
-        <div className="row home-task-top">
-          <div className="home-task-due" role="group" aria-label="마감">
-            <Chip active={due === today} onClick={() => setDue(today)}>오늘</Chip>
-            <Chip active={due === tomorrow} onClick={() => setDue(tomorrow)}>내일</Chip>
-            <Chip active={due === null} onClick={() => setDue(null)}>날짜 없음</Chip>
-            <input className="input" type="date" min={today} value={due ?? ''} onChange={e => setDue(e.target.value || null)} aria-label="마감 날짜 고르기" title="마감 날짜 고르기" />
-          </div>
-          <Button size="sm" disabled={busy || !title.trim()} onClick={save}>추가</Button>
+    <div className="col gap-6 log-composer">
+      <div className="row home-task-top">
+        <div className="home-task-due" role="group" aria-label="마감">
+          <Chip active={due === today} onClick={() => setDue(today)}>오늘</Chip>
+          <Chip active={due === tomorrow} onClick={() => setDue(tomorrow)}>내일</Chip>
+          <Chip active={due === null} onClick={() => setDue(null)}>날짜 없음</Chip>
+          <input className="input" type="date" min={today} value={due ?? ''} onChange={e => setDue(e.target.value || null)} aria-label="마감 날짜 고르기" title="마감 날짜 고르기" />
         </div>
-        <textarea className="textarea log-text" rows={2} maxLength={300} placeholder="무엇을 해야 하나요? (Enter 추가)" value={title} onChange={e => setTitle(e.target.value)} onKeyDown={onKey} aria-label="할 일 내용" />
-        <div className="row log-links">
-          <ProjectPick projects={projects} value={projectId} onChange={setPicked} />
-        </div>
-        {guessed && <span className="auto-link t-cap">적은 글로 프로젝트를 자동 연결했습니다. 다르면 위에서 바꾸세요.</span>}
+        <Button size="sm" disabled={busy || long || !text.trim() || (give && !to)} onClick={save}>{give ? '지시' : '추가'}</Button>
       </div>
-    </section>
+      <textarea className="textarea log-text" rows={2} placeholder={give ? '무엇을 맡길까요? (Enter 지시)' : status === '진행 중' ? '지금 무엇을 하고 있나요? (Enter 추가)' : '무엇을 해야 하나요? (Enter 추가)'} value={text} onChange={e => onText(e.target.value)} onKeyDown={onKey} aria-label="할 일 내용" />
+      <div className="row log-links">
+        {give && (
+          <select className="select home-task-to" value={to} onChange={e => setTo(e.target.value)} aria-label="받는 사람">
+            <option value="">받는 사람 고르기</option>
+            {people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        )}
+        <ProjectPick projects={projects} value={projectId} onChange={setPicked} />
+      </div>
+      {guessed && <span className="auto-link t-cap">적은 글로 프로젝트를 자동 연결했습니다. 다르면 위에서 바꾸세요.</span>}
+      {long && <span className="t-cap t-red">할 일은 {TITLE_MAX}자까지입니다. 자세한 내용은 아래 '할 일 추가'의 메모에 적어 주세요.</span>}
+    </div>
   )
 }

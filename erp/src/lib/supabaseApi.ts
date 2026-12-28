@@ -418,6 +418,10 @@ export function createSupabaseApi(url: string, key: string): Api {
     },
     saveTask: t => save('tasks', t) as Promise<Task>,
     deleteTask: id => remove('tasks', id),
+    async taskToPersonal(id) {
+      const { error } = await sb.rpc('task_to_personal', { p_task: id })
+      if (error) throw error
+    },
 
     async listWorkLogs(f) {
       let q = sb.from('work_logs').select('*')

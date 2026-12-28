@@ -285,6 +285,8 @@ export interface Api extends AutoWeekApi, HomePostApi, DraftApi, OutreachApi, Sa
   listTasks(filter?: TaskFilter): Promise<Task[]>
   saveTask(t: Draft<Task>): Promise<Task>
   deleteTask(id: string): Promise<void>
+  /** 내 할 일을 나만 보는 개인 일정으로 — 저절로 적힌 업무 일지 줄도 함께 지움 (개인 일정은 일지에 넣지 않음) */
+  taskToPersonal(id: string): Promise<void>
 
   // 업무 일지
   listWorkLogs(filter: WorkLogFilter): Promise<WorkLog[]>
