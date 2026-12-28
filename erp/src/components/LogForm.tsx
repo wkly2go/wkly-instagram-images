@@ -38,10 +38,12 @@ function useLookups() {
 }
 
 /** 기록 저장 + (선택) Gmail 작성창 / 메일 발송 승인 요청 */
-function useSubmit(date: string | undefined, onDone: () => void, /** 저장한 뒤 · 화면을 새로 읽기 전에 (할 일 완료처럼 함께 바꿀 것) */ after?: () => Promise<string | void>) {
+function useSubmit(date: string | undefined, onDone: () => void, /** 저장한 뒤 · 화면을 새로 읽기 전에 (할 일 완료처럼 함께 바꿀 것) */ after?: (saved: WorkLog) => Promise<string | void>) {
   const { api, bump, toast } = useApp()
   const [busy, setBusy] = useState(false)
+  const sending = useRef(false)
   const submit = async (d: LogDraft, mode: 'log' | 'gmail' | 'approval') => {
+    if (sending.current) return // Enter 를 두 번 눌러도 한 번만
     const content = d.content.trim() || d.subject.trim()
     if (!content) {
       toast('무엇을 했는지 적어 주세요.')
@@ -49,6 +51,7 @@ function useSubmit(date: string | undefined, onDone: () => void, /** 저장한 �
     }
     // 팝업 차단을 피하려면 클릭 직후 바로 열어야 함
     if (mode === 'gmail') openGmail({ to: d.counterpart, subject: d.subject, body: d.content })
+    sending.current = true
     setBusy(true)
     try {
       if (mode === 'approval') {
@@ -61,7 +64,7 @@ function useSubmit(date: string | undefined, onDone: () => void, /** 저장한 �
         })
         toast('메일 발송 승인을 요청했습니다.')
       } else {
-        await api.saveWorkLog({
+        const saved = await api.saveWorkLog({
           log_date: date ?? todayKey(),
           kind: d.kind,
           content,
@@ -74,7 +77,7 @@ function useSubmit(date: string | undefined, onDone: () => void, /** 저장한 �
         // 일지는 이미 적혔으니, 함께 바꾸는 일이 실패해도 글을 남겨 두 번 적게 하지 않는다
         let more: string | void
         try {
-          more = await after?.()
+          more = await after?.(saved)
         } catch (e) {
           more = `일지만 적었습니다. 할 일은 바꾸지 못했습니다: ${friendlyError(e)}`
         }
@@ -85,6 +88,7 @@ function useSubmit(date: string | undefined, onDone: () => void, /** 저장한 �
     } catch (e) {
       toast(friendlyError(e))
     } finally {
+      sending.current = false
       setBusy(false)
     }
   }
@@ -425,7 +429,7 @@ export function LogComposer({ date, initialClientId = '', initialText = '', onTe
   /** 할 일로 쓰다가 넘어온 글 */
   initialText?: string
   onText?: (text: string) => void
-  after?: () => Promise<string | void>
+  after?: (saved: WorkLog) => Promise<string | void>
   /** 입력 칸 아래 한 줄 */
   note?: ReactNode
 }) {

@@ -40,10 +40,15 @@ export function HomeWrite({ projects, tasks, day, onAdded }: { projects: Project
   const [keepOpen, setKeepOpen] = useState(false)
   // undefined = 직접 고르지 않음 → 달력에서 지난 날을 골랐으면 한 일, 아니면 할 일
   const [modeSet, setMode] = useState<Mode | undefined>(undefined)
-  useEffect(() => setMode(undefined), [day])
+  // 쓰던 글이나 업무 지시가 있으면 달력에서 날짜를 눌러도 종류를 그대로 (안 그러면 팀원에게 줄 일이 내 할 일로 들어감)
+  useEffect(() => { if (!text.trim()) setMode(m => (m === '업무 지시' ? m : undefined)) }, [day]) // eslint-disable-line react-hooks/exhaustive-deps
   const today = todayKey()
   const past = day && day < today ? day : null
   const mode = modeSet ?? (past ? '한 일' : '할 일')
+  const write = (t: string) => {
+    setText(t)
+    if (t.trim()) setMode(m => m ?? mode)
+  }
   const at = past ?? today
   const name = past ? `${shortDate(past)} ${weekday(past)}` : '오늘'
   const { data: logs, loading } = useAsync(() => api.listWorkLogs({ from: addDays(at, -LOG_DAYS), to: at, userId: me.id }), [version, at, me.id], [] as WorkLog[])
@@ -53,11 +58,17 @@ export function HomeWrite({ projects, tasks, day, onAdded }: { projects: Project
   // 오늘 한 일로 적는 글에 내 할 일 제목이 들어 있으면 그 할 일도 완료로 (지난 날 글은 오늘 일지에 또 적히므로 잇지 않음)
   const match = mode === '한 일' && !past ? taskInLog(text, tasks.filter(t => t.assignee_id === me.id)) : undefined
   useEffect(() => setKeepOpen(false), [match?.id])
-  const finish = async () => {
+  const finish = async (log: WorkLog) => {
     if (!match || keepOpen) return
     // 진행 중일 때 저절로 적힌 오늘 줄은 지금 쓴 글로 바뀌게 — 지우고 완료로 바꾸면 서버가 지금 쓴 줄에 이어 한 줄만 남는다
     const auto = mine.find(l => l.task_id === match.id && l.log_date === today && isTaskLogText(l.content, match.title))
-    if (auto) await api.deleteWorkLog(auto.id)
+    if (auto) {
+      // 그 줄에 적어 둔 시간 · 메모는 지금 쓴 줄로 옮김
+      const minutes = log.minutes ?? auto.minutes
+      const memo = log.memo ?? auto.memo
+      if (minutes !== log.minutes || memo !== log.memo) await api.saveWorkLog({ id: log.id, log_date: log.log_date, kind: log.kind, content: log.content, minutes, memo })
+      await api.deleteWorkLog(auto.id)
+    }
     await api.saveTask({ id: match.id, status: '완료' })
     return `기록하고, 내 할 일 '${match.title.trim().slice(0, 40)}'도 완료로 바꿨습니다.`
   }
@@ -77,7 +88,7 @@ export function HomeWrite({ projects, tasks, day, onAdded }: { projects: Project
         <LogComposer
           date={past ?? undefined}
           initialText={text}
-          onText={setText}
+          onText={write}
           after={finish}
           note={match && (
             <label className="row home-write-match">
@@ -87,7 +98,7 @@ export function HomeWrite({ projects, tasks, day, onAdded }: { projects: Project
           )}
         />
       ) : (
-        <TaskFields projects={projects} day={day} mode={mode} text={text} onText={setText} onAdded={onAdded} />
+        <TaskFields projects={projects} day={day} mode={mode} text={text} onText={write} onAdded={onAdded} />
       )}
       <div className="home-log-h">
         <b>업무 일지</b>
