@@ -4,7 +4,7 @@ import test from 'node:test'
 import { STORY_NAMES } from '../src/lib/lazyNames.ts'
 import { rowProblem, storyRow } from '../src/lib/studio/homePost.ts'
 import { emptyPopup } from '../src/lib/studio/popup.ts'
-import { citeLine, emptyStory, fromHowTo, fromPopup, LONG, storyHtml, storyIssues, storyLength, storyPhotos, type StoryDoc } from '../src/lib/studio/story.ts'
+import { citeLine, emptyStory, fromHowTo, fromPopup, LEAST, MOST, storyHtml, storyIssues, storyLength, storyPhotos, type StoryDoc } from '../src/lib/studio/story.ts'
 
 const pic = (id: string, cap = '설명') => ({ from: 'popup' as const, id, cap })
 const full = (o: Partial<StoryDoc> = {}): StoryDoc => ({
@@ -38,10 +38,16 @@ test('사진은 넘기는 칸 하나에 모이고, 사진 없는 단락과 표�
   assert.match(blocks(full({ parts: [{ h: '가', body: '', steps: '', table: '그냥 글', photo: null }, { h: '나', body: '다', steps: '', photo: null }] })).join(), /표는/)
   const old = full(); assert.equal('table' in old.parts[0], false); assert.doesNotMatch(storyHtml(old), /wka-tab/)
 })
-test('짧은 글은 몇 자 모자란지 알리고, 채우면 사라진다', () => {
-  const short = (d: StoryDoc) => storyIssues(d).filter(x => /자는 있어야/.test(x.text)), d = full()
-  assert.equal(short(d).length, 1); assert.equal(short(d)[0].block, false)
-  d.parts[0].body = '가 '.repeat(LONG); assert.ok(storyLength(d) >= LONG); assert.equal(short(d).length, 0)
+test('신문 기사 분량보다 짧거나 길면 알리고, 막지는 않는다', () => {
+  const size = (d: StoryDoc) => storyIssues(d).filter(x => /신문 기사보다/.test(x.text)), d = full()
+  assert.match(size(d)[0].text, /짧습니다/); assert.equal(size(d)[0].block, false)
+  d.parts[0].body = '가 '.repeat(LEAST); assert.ok(storyLength(d) >= LEAST); assert.equal(size(d).length, 0)
+  d.parts[0].body = '가 '.repeat(MOST); assert.match(size(d)[0].text, /깁니다/)
+})
+test('소제목 없이 문단만 이어 쓸 수 있고, 공간 이야기 다음에 출처가 온다', () => {
+  const d = full({ parts: [{ h: '', body: '하나', steps: '', photo: null }, { h: '', body: '둘', steps: '', photo: pic('b') }], more: { h: '', body: '', photos: [pic('c')] } }), h = storyHtml(d)
+  assert.deepEqual(blocks(d), []); assert.deepEqual(storyPhotos(d).map(p => p.id), ['a', 'b', 'c'])
+  assert.equal(h.match(/<h2>/g)?.length, 1); assert.ok(h.indexOf('볼 점') < h.indexOf('wka-key')); assert.equal(h.match(/<div/g)?.length, h.match(/<\/div>/g)?.length)
 })
 test('인용할 사실에는 기준일과 출처가 있어야 한다', () => {
   assert.match(blocks(full({ key: [{ text: '세 곳', asof: '', from: '', url: 'http://x' }] })).join(), /기준일.*출처.*주소/)

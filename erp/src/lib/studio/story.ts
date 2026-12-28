@@ -15,7 +15,7 @@ export interface StoryDoc {
   key: StoryKey[]
   /** 오른쪽 정보 칸: '기간: 12월 4일 ~ 2월 1일' 꼴로 한 줄에 하나 */ facts: string
   parts: StoryPart[]
-  /** 마지막 단락과 거기 더하는 사진. 제목이 비면 싣지 않음 */ more: { h: string; body: string; photos: StoryPhoto[] }
+  /** 더하는 단락(제목이나 글이 있을 때만)과 더하는 사진 */ more: { h: string; body: string; photos: StoryPhoto[] }
   see: string
   writer: string; photoBy: string; /** '이름 https://주소' 한 줄에 하나 */ sources: string
   act: { label: string; url: string }
@@ -24,8 +24,9 @@ export interface StoryDoc {
 export interface Issue { text: string; block: boolean }
 
 export const PARTS = 14, MORE = 6, KEYS = 6
-/** 다른 매체가 인용할 만한 본문 길이 (2026-12-28 대표 '기사가 인용될려면 글을 양이 많아야해'). 자료가 모자라면 늘려 쓰지 말고 더 찾을 것 */
-export const LONG = 2500
+/** 신문에 실리는 보도자료 기사 분량 (2026-12-28 대표 '글이 너무 많아' · '일반 신문기사의 보도자료와 같은글 수준과 양으로 작성해').
+ *  그날 잰 팝업 기사 세 편이 빈칸 빼고 538 ~ 692자. 공간 설명이 한 단락 더 들어가는 만큼 위를 조금 열어 둠 */
+export const LEAST = 600, MOST = 1000
 const part = (): StoryPart => ({ h: '', body: '', steps: '', table: '', photo: null })
 export const emptyStory = (): StoryDoc => ({ series: 'WHAT’S CURATION', region: '', title: '', lead: '', cover: null, key: [], facts: '', parts: [part(), part(), part()], more: { h: '', body: '', photos: [] }, see: '', writer: '더위클리 편집부', photoBy: '더위클리', sources: '', act: { label: '', url: '' }, reels: [] })
 export const newPart = part
@@ -54,11 +55,11 @@ export function fromHowTo(doc: Pick<StudioDoc, 'pages' | 'photos'>, title: strin
 }
 
 /** 글에 넣는 사진: 대표 → 단락 → 묶음 사진 차례. 같은 사진을 두 번 넣어도 자리마다 한 장 */
-export const storyPhotos = (d: StoryDoc): StoryPhoto[] => [d.cover, ...used(d).map(p => p.photo), ...(d.more.h.trim() ? d.more.photos : [])].filter((p): p is StoryPhoto => !!p)
+export const storyPhotos = (d: StoryDoc): StoryPhoto[] => [d.cover, ...used(d).map(p => p.photo), ...d.more.photos].filter((p): p is StoryPhoto => !!p)
 const used = (d: StoryDoc) => d.parts.filter(p => p.h.trim() || p.body.trim() || p.steps.trim() || p.table?.trim() || p.photo)
 const body = (p: StoryPart) => [p.body, p.steps, p.table ?? ''].map(x => x.trim()).filter(Boolean)
-/** 읽는 글의 글자 수: 첫 문단 · 단락 · 묶음 글 · 공간에서 볼 점 (빈칸은 세지 않음) */
-export const storyLength = (d: StoryDoc) => [d.lead, ...used(d).flatMap(p => [p.h, ...body(p)]), d.more.h.trim() && d.more.body, d.see].join('').replace(/\s/g, '').length
+/** 읽는 글의 글자 수: 첫 문단 · 단락 · 더하는 단락 · 공간에서 볼 점 (빈칸은 세지 않음) */
+export const storyLength = (d: StoryDoc) => [d.lead, ...used(d).flatMap(p => [p.h, ...body(p)]), d.more.h, d.more.body, d.see].join('').replace(/\s/g, '').length
 
 const ROW = /^[^:]{1,40}:\s*\S/
 const SLOGAN = /특별한 (경험|순간)|을 기다립니다|를 기다립니다|놓치지 마|완벽한|최고의|압도적/
@@ -72,9 +73,10 @@ export function storyIssues(d: StoryDoc): Issue[] {
   for (const f of lines(d.facts)) if (!/^[^:]{1,14}:\s*\S/.test(f)) block(`방문 정보는 '기간: …'처럼 적어 주세요: ${f.slice(0, 20)}`)
   const ps = used(d)
   if (ps.length < 2) block('본문 단락을 두 개 넘게 적어 주세요.')
-  ps.forEach((p, i) => { if (!p.h.trim()) block(`단락 ${i + 1}의 제목을 적어 주세요.`); if (!body(p).length) block(`단락 ${i + 1}의 글을 적어 주세요.`); for (const f of lines(p.table ?? '')) if (!ROW.test(f)) block(`단락 ${i + 1}의 표는 '이름: 값'처럼 적어 주세요: ${f.slice(0, 20)}`) })
+  ps.forEach((p, i) => { if (!body(p).length) block(`단락 ${i + 1}의 글을 적어 주세요.`); for (const f of lines(p.table ?? '')) if (!ROW.test(f)) block(`단락 ${i + 1}의 표는 '이름: 값'처럼 적어 주세요: ${f.slice(0, 20)}`) })
   const long = storyLength(d)
-  if (long < LONG) warn(`본문이 ${long.toLocaleString()}자입니다. 다른 매체가 인용하려면 ${LONG.toLocaleString()}자는 있어야 합니다. 공식 안내와 보도에서 확인한 사실을 더 적어 주세요.`)
+  if (long < LEAST) warn(`본문이 ${long.toLocaleString()}자로 신문 기사보다 짧습니다. ${LEAST.toLocaleString()}자에서 ${MOST.toLocaleString()}자가 되게 주제를 더 자세히 적어 주세요.`)
+  if (long > MOST) warn(`본문이 ${long.toLocaleString()}자로 신문 기사보다 깁니다. ${MOST.toLocaleString()}자 안으로 주제에서 벗어난 내용을 빼 주세요.`)
   if (storyPhotos(d).length < 3) warn('사진이 세 장보다 적습니다. 사진은 옆으로 넘겨 보는 칸에 모아 보입니다.')
   for (const p of storyPhotos(d).filter(x => x !== d.cover)) if (!p.cap.trim()) { block('사진 설명이 빈 사진이 있습니다.'); break }
   if (!d.see.trim()) block("'공간에서 볼 점'을 적어 주세요. 더위클리 글은 공간 이야기로 끝납니다.")
@@ -97,27 +99,29 @@ export function storyIssues(d: StoryDoc): Issue[] {
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 /** 날짜 · 시간이 중간에 끊기지 않게 짧은 덩어리로 */
-const whole = (s: string) => esc(s).replace(/(?:\d{4}년 )?\d{1,2}월 \d{1,2}일(?: ~)?|\d{1,2}:\d{2} ~ \d{1,2}:\d{2}/g, x => `<span class="wka-nb">${x}</span>`)
+const whole = (s: string) => esc(s).replace(/(?:\d{4}년 )?\d{1,2}월 \d{1,2}일(?: ~)?|\d{1,2}:\d{2} ~ \d{1,2}:\d{2}|\d{1,2}시 \d{1,2}분/g, x => `<span class="wka-nb">${x}</span>`)
 const paras = (s: string) => lines(s).map(x => `<p>${whole(x)}</p>`).join('')
 const link = (url: string, text: string) => `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(text)}</a>`
 const sourceOf = (s: string) => { const url = s.match(/https:\/\/[^\s"<>]+/)?.[0], name = s.replace(/https?:\/\/\S+/g, '').trim(); return url ? link(url, name || url) : esc(s) }
 
 const table = (s: string, cls: string) => `<table class="${cls}"><tbody>${lines(s).map(f => { const i = f.indexOf(':'); return `<tr><th>${esc(f.slice(0, i).trim())}</th><td>${whole(f.slice(i + 1).trim())}</td></tr>` }).join('')}</tbody></table>`
-/** 홈페이지 글. 글이 넓은 칸, 사진은 옆으로 넘기는 칸 하나에 모음(2026-12-28 대표 '사진보다는 글을 더많이' · '사진은 슬라이드로 넘기게').
+/** 소제목은 없어도 됨: 신문 기사처럼 문단만 이어짐 */
+const open = (h: string) => h.trim() ? `<div class="wka-part"><h2>${esc(h.trim())}</h2>` : '<div class="wka-p">'
+/** 홈페이지 글. 신문 기사 차례: 첫 문단 → 본문 → 공간 이야기 → 확인한 날짜와 출처. 글이 넓은 칸, 사진은 옆으로 넘기는 칸 하나에 모음(2026-12-28 대표 '사진보다는 글을 더많이' · '사진은 슬라이드로 넘기게').
  *  사진 자리는 [[사진 n]] (homePost.ts 와 같은 규칙), 순서는 storyPhotos. 글에서 '(사진 3)'은 넘기는 칸의 셋째 장 */
 export function storyHtml(d: StoryDoc): string {
   const all = storyPhotos(d)
   const slide = all.length ? `<div class="wka-slide">${all.map((p, i) => `<div class="wka-fig"><p>[[사진 ${i + 1}]]</p><p class="wka-cap">사진 ${i + 1}${p.cap.trim() ? `. ${esc(p.cap.trim())}` : ''}</p></div>`).join('')}</div>` : ''
   const act = d.act.url.trim() ? `<p class="wka-act">${link(d.act.url.trim(), d.act.label.trim())}</p>` : ''
-  const parts = used(d).map(p => `<div class="wka-part"><h2>${esc(p.h.trim())}</h2>${paras(p.body)}${lines(p.steps).length ? `<ol>${lines(p.steps).map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}${lines(p.table ?? '').length ? table(p.table!, 'wka-tab') : ''}</div>`).join('')
-  const more = d.more.h.trim() ? `<div class="wka-part"><h2>${esc(d.more.h.trim())}</h2>${paras(d.more.body)}</div>` : ''
-  const key = d.key.length ? `<div class="wka-key"><h2>핵심 정보</h2><ul>${d.key.map(k => `<li><b>${whole(k.text.trim())}</b><span>${day(k.asof)} 기준 · 출처 ${k.url.trim() ? link(k.url.trim(), k.from.trim()) : esc(k.from.trim())}</span></li>`).join('')}</ul></div>` : ''
+  const parts = used(d).map(p => `${open(p.h)}${paras(p.body)}${lines(p.steps).length ? `<ol>${lines(p.steps).map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}${lines(p.table ?? '').length ? table(p.table!, 'wka-tab') : ''}</div>`).join('')
+  const more = d.more.h.trim() || d.more.body.trim() ? `${open(d.more.h)}${paras(d.more.body)}</div>` : ''
+  const key = d.key.length ? `<div class="wka-key"><h2>확인한 날짜와 출처</h2><ul>${d.key.map(k => `<li><b>${whole(k.text.trim())}</b><span>${day(k.asof)} 기준 · 출처 ${k.url.trim() ? link(k.url.trim(), k.from.trim()) : esc(k.from.trim())}</span></li>`).join('')}</ul></div>` : ''
   return `<div class="wka"><div class="wka-head"><p class="wka-chips"><span>${esc(d.series)}</span>${d.region.trim() ? ` <span>${esc(d.region.trim())}</span>` : ''}</p><h1>${esc(d.title.trim())}</h1><p class="wka-lead">${whole(plain(d.lead))}</p></div>`
     + `<div class="wka-body"><div class="wka-side">${slide}${table(d.facts, 'wka-info')}${act}</div>`
-    + `<div class="wka-text">${key}${parts}${more}<div class="wka-see"><h2>공간에서 볼 점</h2>${paras(d.see)}</div>`
+    + `<div class="wka-text">${parts}${more}<div class="wka-see">${paras(d.see)}</div>${key}`
     + `<div class="wka-src"><p><b>글</b> ${esc(d.writer.trim())}</p><p><b>사진</b> ${esc(d.photoBy.trim())}</p><p><b>자료</b> ${lines(d.sources).map(sourceOf).join(', ')}</p></div></div></div></div>`
 }
 /** 다른 매체가 그대로 붙여 넣는 출처 문장. 홈페이지 코드(wk-story)의 복사 단추와 같은 꼴 */
 export const citeLine = (title: string, posted: string, url: string) => `더위클리, ‘${title.trim()}’, ${day(posted)}, ${url}`
 /** 배포 화면에서 읽는 글 */
-export const storyText = (d: StoryDoc) => [d.title, d.lead, d.facts, ...d.key.map(k => `${k.text} (${k.asof} 기준, ${k.from})`), ...used(d).flatMap(p => [p.h, ...body(p)]), d.more.h && `${d.more.h}\n${d.more.body}`, `공간에서 볼 점\n${d.see}`, `글 ${d.writer} · 사진 ${d.photoBy}`, d.sources].map(s => s.trim()).filter(Boolean).join('\n\n')
+export const storyText = (d: StoryDoc) => [d.title, d.lead, ...used(d).flatMap(p => [p.h, ...body(p)]), d.more.h, d.more.body, d.see, d.facts, ...d.key.map(k => `${k.text} (${k.asof} 기준, ${k.from})`), `글 ${d.writer} · 사진 ${d.photoBy}`, d.sources].map(s => s.trim()).filter(Boolean).join('\n\n')

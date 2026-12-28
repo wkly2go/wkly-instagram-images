@@ -10,7 +10,7 @@ import { useRouter } from '../../lib/router'
 import { preview, storyRow } from '../../lib/studio/homePost'
 import { PHOTO_ACCEPT, photoProblem } from '../../lib/studio/pictures'
 import { addPopupPicture } from '../../lib/studio/popupPhoto'
-import { KEYS, LONG, MORE, newPart, PARTS, SERIES, storyIssues, storyLength, storyPhotos, storyText, type Series, type StoryDoc, type StoryKey, type StoryPart, type StoryPhoto } from '../../lib/studio/story'
+import { KEYS, LEAST, MORE, MOST, newPart, PARTS, SERIES, storyIssues, storyLength, storyPhotos, storyText, type Series, type StoryDoc, type StoryKey, type StoryPart, type StoryPhoto } from '../../lib/studio/story'
 import { storyBlobs, type StoryRow } from '../../lib/studio/storyApi'
 import { ask } from '../Ask'
 import { Badge, Button, Empty, Modal, ViewTabs } from '../ui'
@@ -121,12 +121,12 @@ function Editor({ row, reviews, onReload }: { row: StoryRow; reviews: Review[]; 
           </section>
           {!locked && <section>
             <h3>보내기 전 확인</h3>
-            <p className="stry-len"><b>본문 {long.toLocaleString()}자</b><span>기준 {LONG.toLocaleString()}자</span></p>
+            <p className="stry-len"><b>본문 {long.toLocaleString()}자</b><span>신문 기사 분량 {LEAST.toLocaleString()} ~ {MOST.toLocaleString()}자</span></p>
             {issues.length ? <ul className="iva-issues">{issues.map(x => <li key={x.text} className={x.block ? 'block' : undefined}><TriangleAlert size={14} aria-hidden /> {x.text}</li>)}</ul> : <p className="rv-sub">빠진 것이 없습니다.</p>}
           </section>}
           <section>
             <h3>만드는 순서</h3>
-            <ol className="iva-steps"><li>확인한 사실로 글을 길게 채우고 사진을 고릅니다.</li><li>핵심 정보에 기준일과 출처를 적습니다.</li><li>미리 보기로 읽어 봅니다.</li><li>배포로 보내면 검수자가 확인하고 올립니다.</li></ol>
+            <ol className="iva-steps"><li>주제 하나를 신문 기사처럼 쓰고 사진을 고릅니다.</li><li>핵심 정보에 기준일과 출처를 적습니다.</li><li>미리 보기로 읽어 봅니다.</li><li>배포로 보내면 검수자가 확인하고 올립니다.</li></ol>
             {!home && <div className="iva-btns"><Button kind="ghost" size="sm" disabled={!!work} onClick={() => void remove()}><Trash2 size={13} /> 기사 지우기</Button></div>}
           </section>
         </aside>
@@ -189,7 +189,7 @@ function Write({ doc, setDoc, on, setOn, urls, reviews }: { doc: StoryDoc; setDo
       <h3>마지막 단락과 더할 사진</h3>
       <p className="rv-sub">사진은 {MORE}장까지 더합니다. 모든 사진은 홈페이지에서 옆으로 넘겨 봅니다. 제목을 비우면 싣지 않습니다.</p>
       <div className="iva-two"><label>제목<input className="input" value={doc.more.h} onChange={e => more({ h: e.target.value })} /></label><label>글<textarea className="input" rows={6} value={doc.more.body} onChange={e => more({ body: e.target.value })} /></label></div>
-      {doc.more.h.trim() && <div className="stry-row">{Array.from({ length: Math.min(MORE, doc.more.photos.length + 1) }, (_, i) => <div key={i}>{photo(doc.more.photos[i] ?? null, x => setDoc(d => { const l = [...d.more.photos]; if (x) l[i] = x; else l.splice(i, 1); return { ...d, more: { ...d.more, photos: l } } }), `더할 사진 ${i + 1}`)}</div>)}</div>}
+      <div className="stry-row">{Array.from({ length: Math.min(MORE, doc.more.photos.length + 1) }, (_, i) => <div key={i}>{photo(doc.more.photos[i] ?? null, x => setDoc(d => { const l = [...d.more.photos]; if (x) l[i] = x; else l.splice(i, 1); return { ...d, more: { ...d.more, photos: l } } }), `더할 사진 ${i + 1}`)}</div>)}</div>
     </section>
     <section>
       <h3>마무리</h3>

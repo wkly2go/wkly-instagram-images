@@ -37,6 +37,8 @@
 .wka-side { grid-column: 2; grid-row: 1; min-width: 0; } .wka-text { grid-column: 1; grid-row: 1; min-width: 0; }
 .wka-slide { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; }
 .wka-fig { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; }
+.wka-p + .wka-p, .wka-p + .wka-see, .wka-part + .wka-p, .wka-part + .wka-see { margin-top: 14px; }
+.wka-text > .wka-key { margin-top: 24px; }
 .wka-part { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--fx-stroke-strong); }
 .wka-chips span { display: inline-block; padding: 0 8px; border: 1px solid var(--fx-stroke-strong); font-weight: 600; white-space: nowrap; }
 :is(.wka-info, .wka-tab) { width: 100%; margin-top: 14px; border-collapse: collapse; }
