@@ -268,6 +268,7 @@ Codex 공동 개발은 끝났다(2026-11-16 종료 · 2026-11-20 대표 지시 '
 1. `cd erp && npx tsc --noEmit -p . && npm run build`
 2. 화면 확인: `npx vite --port 5179` → Playwright 로 열어 '관리자 (대표)로 입장'(체험 모드) → 캡처
 3. 커밋 → 작업 브랜치에 push → PR → squash 합치기 → main 을 작업 브랜치에 다시 합치기
+   - 합친 뒤에는 `https://wkly-erp.pages.dev/version.json` 의 id 끝이 main 커밋과 같은지 볼 것 — PR 검사를 통과해도 main 의 Cloudflare 빌드가 따로 실패할 수 있음(2026-12-28 하루 두 번 · 코드 문제 아님). 그대로면 main 커밋의 'Cloudflare Pages' 검사를 보고, 실패면 Cloudflare 화면에서 다시 배포하거나 다음 변경을 합칠 것 — 확인 전에 '반영됐다'고 보고하지 말 것
 4. DB 변경은 마이그레이션 파일을 만들고 Supabase 에 적용
 5. 서버 함수는 `deno check` 후 Supabase 에 배포 (DB 와 함수는 main 합치기와 별개로 직접 배포해야 함)
 6. 실제 휴대폰 · 회사 계정 · 바깥 프로그램으로 못 해 본 것은 `usage_checks` 에 한 줄 넣는다(문서에 '시험은 아직'이라고만 적지 않음 · 화면 `/checks`)
