@@ -19,7 +19,7 @@ var CSS=[
 '.wka p,.wka h1,.wka h2,.wka ol,.wka ul{margin:0;padding:0}.wka{font-size:17px;line-height:1.75;text-align:left}.wka p{font-size:inherit;line-height:inherit}',
 '.wka a{color:#000;text-decoration:underline;text-underline-offset:3px}',
 /* 일정 글의 바깥 상자(테 · 그림자 · 안쪽 여백)는 기사에서만 걷음 */
-'.board_view .board_txt_area.wka-on{border:0;padding:0!important;background:none;box-shadow:none}.board_view .board_txt_area.wka-on::before,.board_view .board_txt_area.wka-on::after{display:none}',
+'.wka-view .wk-inqx{display:none!important}.board_view .board_txt_area.wka-on{border:0;padding:0!important;background:none;box-shadow:none}.board_view .board_txt_area.wka-on::before,.board_view .board_txt_area.wka-on::after{display:none}',
 /* 첫 화면: 머리글 아래에 사진 한 장과 제목만 든 그림자 상자. 화면 끝까지 넓히지 않고 본문과 같은 폭. --wka-t 머리글까지의 거리 · --wka-h 높이는 fit() 이 잼 */
 '.wka-cover{position:relative;height:var(--wka-h,86vh);min-height:460px;margin-top:var(--wka-t,0px);'+BOX+';background-color:#f3f3f1}.wka-cover>p{position:absolute;inset:0;margin:0;overflow:hidden}.wka-cover>.wka-tall{display:none}.wka-cover img{display:block;width:100%!important;height:100%!important;max-width:none!important;margin:0!important;object-fit:cover;object-position:50% 50%}.wka-y0 img{object-position:50% 0}.wka-y25 img{object-position:50% 25%}.wka-y75 img{object-position:50% 75%}.wka-y100 img{object-position:50% 100%}.wka-cover>.wka-wide img{object-position:50% 50%}@media(orientation:portrait){.wka-cover>.wka-tall{display:block}.wka-cover>.wka-wide{display:none}}',
 '.wka .wka-cover :is(h1,h2){position:absolute;left:32px;bottom:32px;width:max-content;max-width:calc(100% - 64px);margin:0;font-weight:900;letter-spacing:-.035em;color:#000;background:#fff;text-wrap:balance}.wka-cover :is(h1,h2) .wka-t1{display:block;font-size:min(64px,4.6vw);line-height:1.26;padding:22px 32px 26px}.wka-cover :is(h1,h2) .wka-t2{display:block;font-size:min(30px,2.4vw);line-height:1.4;letter-spacing:-.02em;background:#ffeb00;padding:12px 32px 14px}',
@@ -108,8 +108,8 @@ set();addEventListener('resize',set);setTimeout(function(){was=0;set()},1600)}
 /* 첫 화면 제목 상자: 줄마다 폭이 다른 계단이 되지 않게 한 상자로. 쉼표 뒤에서 줄을 바꾸고, 잘린 글처럼 보이는 끝의 '…'은 화면에서만 뺌(글 제목과 주소는 그대로) */
 function neat(h){var t=h&&h.querySelector('.wka-t1');if(!t||t.dataset.on||!h.querySelector('.wka-t2'))return;t.dataset.on='1';var w=document.createTreeWalker(t,4),n,all=[];while(n=w.nextNode())all.push(n);if(!all.length)return;
 n=all[all.length-1];n.data=n.data.replace(/…\s*$/,'');for(var i=0;i<all.length;i++){var k=all[i].data.indexOf(', ');if(k<0)continue;var r=all[i].splitText(k+1);r.data=r.data.replace(/^\s+/,'');r.parentNode.insertBefore(el('br'),r);break}}
-/* 다른 게시판처럼 기사 아래의 댓글 쓰는 칸은 두지 않음(대표 '삭제해') */
-function mute(){var c=document.getElementById('comment_area');if(c)c.style.setProperty('display','none','important')}
+/* 기사 아래의 댓글 쓰는 칸과 '프로젝트 문의' 상자(홈페이지의 다른 코드가 늦게 붙임)는 두지 않음 */
+function mute(){document.documentElement.classList.add('wka-view');var c=document.getElementById('comment_area');if(c)c.style.setProperty('display','none','important')}
 /* 사진 넘기기: 손가락 · 단추 · 화살표 키, 글 속 '(사진 3)'을 누르면 그 장으로 */
 function slide(box){var t=box.querySelector('.wka-slide');if(!t||t.dataset.on)return;t.dataset.on='1';var k=t.children.length;if(k<2)return;
 var nav=el('div','wka-nav'),p=el('button','','←'),c=el('span'),n=el('button','','→');p.type=n.type='button';p.setAttribute('aria-label','앞 사진');n.setAttribute('aria-label','다음 사진');c.setAttribute('aria-live','polite');[c,p,n].forEach(function(x){nav.appendChild(x)});t.insertAdjacentElement('afterend',nav);t.tabIndex=0;t.setAttribute('role','group');t.setAttribute('aria-label','사진 '+k+'장');
