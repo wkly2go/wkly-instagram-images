@@ -27,6 +27,14 @@ const span = (a: string, b: string) => `${a.slice(2).replaceAll('-', '.')} - ${(
 const plain = (s: string) => s.replace(/&middot;/g, '·').replace(/&times;/g, '×').replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim()
 /** 이름만: '브랜드 팝업 - 부제 @장소' 에서 부제와 장소를 뺌 */
 export const popupName = (t: string) => plain(t).replace(/\s*@.*$/, '').replace(/\s+[-–|:]\s+.*$/, '').trim()
+const OURS = '사진 더위클리'
+/** 팝업 아이템 글에 적힌 사진 출처. 글에 없으면 빈칸(우리가 찍었다고 짐작하지 않음) */
+export function creditOf(summary: string): string {
+  const t = plain(summary)
+  if (/사진\s*(?:제공\s*)?[:：|]\s*더위클리/.test(t)) return OURS
+  const by = /사진\s*제공\s*[:：|]\s*([^.▪\n(@#]{1,40}?)\s*(?=[.▪\n(@#]|$)/.exec(t)?.[1]
+  return by ? `사진 제공 ${by}` : ''
+}
 /** 넘치면 빈칸에서 끊음. 끊을 곳이 없으면 비움 */
 export function fit(s: string, max: number): string {
   const t = plain(s)
@@ -229,9 +237,10 @@ export const HOWTO: Record<string, { cats: string[]; ko: string; cover: string }
 }
 export const HOWTO_N = 4
 export interface HowtoWords { foot: string; cover: { labels: string[]; spots: number[][] }; corners: { title: string; lines: string[]; spots: number[][] }[] }
+/** 우리가 찍었다고 적힌 사진부터, 그다음 새 글부터. 한 팝업은 한 번만 */
 export function pickItems(form: string, items: Item[], used: string[]): Item[] {
   const h = HOWTO[form], seen = new Set<string>()
-  return items.filter(i => h?.cats.includes(i.cat) && i.images.length && !used.includes(String(i.idx))).sort((a, b) => b.idx - a.idx)
+  return items.filter(i => h?.cats.includes(i.cat) && i.images.length && !used.includes(String(i.idx))).sort((a, b) => Number(creditOf(b.summary) === OURS) - Number(creditOf(a.summary) === OURS) || b.idx - a.idx)
     .filter(i => { const k = popupName(i.title); if (seen.has(k)) return false; seen.add(k); return true }).slice(0, HOWTO_N)
 }
 const money = /\d[\d,]*\s*(?:억|만|천)?\s*원(?![형칙본탁래인])|₩\s*\d/
@@ -277,7 +286,7 @@ export function makeHowto(form: string, day: string, items: Item[], w: HowtoWord
     const pin = (slot: string, spots: number[][]) => clearSpots(spots, slot === doc.pages[0][1]).forEach((p, i) => { doc.adjust[`pin:${slot}:${i + 1}`] = [1, p[0], p[1]] })
     set(doc, 0, `${items.length}가지`, w.foot, h.cover, w.cover.labels.join('\n'))
     pics[doc.pages[0][1]] = { url: items[0].images[1] ?? items[0].images[0], name: `cover-${items[0].idx}.jpg` }; pin(doc.pages[0][1], w.cover.spots)
-    items.forEach((x, i) => { const c = w.corners[i], s = doc.pages[i + 1][1]; set(doc, i + 1, c.title, c.lines.join('\n'), `${popupName(x.title)} · 사진 더위클리`); pics[s] = { url: x.images[0], name: `item-${x.idx}.jpg` }; pin(s, c.spots) })
+    items.forEach((x, i) => { const c = w.corners[i], s = doc.pages[i + 1][1]; set(doc, i + 1, c.title, c.lines.join('\n'), [popupName(x.title), creditOf(x.summary)].filter(Boolean).join(' · ')); pics[s] = { url: x.images[0], name: `item-${x.idx}.jpg` }; pin(s, c.spots) })
   }
   return { doc, pics, title: `HOW TO ${form} ${md(day)}`, used: items.map(x => String(x.idx)), wait }
 }

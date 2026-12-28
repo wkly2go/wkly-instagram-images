@@ -3,7 +3,7 @@ import type { AutoSlot } from '../src/lib/studio/autoWeekApi.ts'
 import { dayBoard, editedAfterOk, filmNotes, openWeek, steps, waiting, weekTodo } from '../src/lib/studio/weekTodo.ts'
 import assert from 'node:assert/strict'
 import { GROUPS, inSeries, isReelLine, lineName, SERIES, WEEK, weekSpots } from '../src/lib/studio/weekPlan.ts'
-import { clearSpots, crowdRow, fit, folderName, HOWTO, howtoIssues, tidyHowto, makeDrawn, makeRoute, makeHowto, makeInterview, makeTour, makeVenue, pickFolder, pickItems, pinAt, popupName, spaceFacts, spread, trim, weekName, type HowtoWords, type Item, type Popup, type Talk, aboutSpace, joinSpaces, mailPhotos, reelJob, toldAlready, usedFolders } from '../src/lib/studio/autoMake.ts'
+import { clearSpots, creditOf, crowdRow, fit, folderName, HOWTO, howtoIssues, tidyHowto, makeDrawn, makeRoute, makeHowto, makeInterview, makeTour, makeVenue, pickFolder, pickItems, pinAt, popupName, spaceFacts, spread, trim, weekName, type HowtoWords, type Item, type Popup, type Talk, aboutSpace, joinSpaces, mailPhotos, reelJob, toldAlready, usedFolders } from '../src/lib/studio/autoMake.ts'
 import { captionOf, missing } from '../src/lib/studio/model.ts'
 
 const DAY = '2027-01-04'
@@ -171,6 +171,16 @@ test('INTERVIEW: 답변 원문만, 3번과 10번은 어디에도 없음', () => 
   // 금액이 든 문답은 빼고, 표지에는 홀로 읽히는 문장을 씀
   const b = '운영 방향도 이 기준에서 늘 출발하고 있습니다. 예시 가게는 ‘손이 먼저 가는 곳’에서 시작했습니다.', x = makeInterview(DAY, [{ ...t, answers: { Q1: b, Q2: b, Q4: b, Q6: '사은품은 2만원부터 드렸습니다.', Q7: b, Q9: b } }], [])
   assert.ok(!JSON.stringify(x).includes('2만원') && x.doc.pages[0].join('').includes('손이 먼저') && !x.doc.pages[0].join('').includes('이 기준'))
+})
+test('HOW TO: 사진 출처는 글에 적힌 대로만', () => {
+  assert.deepEqual(['문 앞. 사진: 더위클리 촬영.▪ Location: 서울', '사진 제공 | 더위클리EXAMPLE 매장', '등을 세웠다. 사진 제공: 예시재단.▪ Location', '사진 제공: 예시 X 보기 (@a_b @c).▪ L', '벽에 사진을 붙였다.▪ Location: 서울', ''].map(creditOf),
+    ['사진 더위클리', '사진 더위클리', '사진 제공 예시재단', '사진 제공 예시 X 보기', '', ''])
+  // 우리가 찍은 사진부터 고르고, 출처를 모르는 카드에는 팝업 이름만
+  const say = ['사진: 더위클리 촬영.', '사진: 더위클리 촬영.', '', '사진 제공: 예시재단.', ''], items: Item[] = say.map((summary, i) => ({ idx: i + 1, title: `예시${i + 1} 팝업`, summary, cat: '이벤트존', images: [`${i}.jpg`] }))
+  const four = pickItems('PLAY', items, []), spots = [[.3, .4], [.5, .5], [.7, .6]]
+  assert.deepEqual(four.map(i => i.idx), [2, 1, 5, 4])
+  const m = makeHowto('PLAY', DAY, four, { foot: '네 곳', cover: { labels: ['가', '나', '다'], spots }, corners: four.map(() => ({ title: '가\n나', lines: ['가', '나', '다'], spots })) })
+  assert.deepEqual(m.doc.pages.slice(1, 5).map(p => p.at(-1)), ['예시2 팝업 · 사진 더위클리', '예시1 팝업 · 사진 더위클리', '예시5 팝업', '예시4 팝업 · 사진 제공 예시재단'])
 })
 test('HOW TO: 규칙에 걸리는 글은 쓰지 않음', () => {
   const items: Item[] = [1, 2, 3, 4, 5].map(i => ({ idx: i, title: `예시${i} 팝업`, summary: '', cat: '이벤트존', images: [`${i}.jpg`] }))
