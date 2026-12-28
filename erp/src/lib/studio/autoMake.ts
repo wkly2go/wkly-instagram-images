@@ -17,8 +17,12 @@ const EN = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']
 const date = (s: string) => new Date(`${s}T00:00:00Z`)
 const md = (s: string) => `${date(s).getUTCMonth() + 1}월 ${date(s).getUTCDate()}일`
 const two = (n: number) => String(n).padStart(2, '0')
-/** '1월 1주차': 그 날짜가 든 달의 몇째 이레인지 */
-export const weekName = (day: string) => `${date(day).getUTCMonth() + 1}월 ${Math.ceil(date(day).getUTCDate() / 7)}주차`
+/** '12월 5주차': 그 주(월~일)의 목요일이 든 달과 몇째 목요일인지. 지금까지 올려 온 팝업순례와 같은 셈 */
+export function weekName(day: string): string {
+  const d = date(day)
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7) + 3)
+  return `${d.getUTCMonth() + 1}월 ${Math.ceil(d.getUTCDate() / 7)}주차`
+}
 const span = (a: string, b: string) => `${a.slice(2).replaceAll('-', '.')} - ${(a.slice(0, 4) === b.slice(0, 4) ? b.slice(5) : b.slice(2)).replaceAll('-', '.')}`
 const plain = (s: string) => s.replace(/&middot;/g, '·').replace(/&times;/g, '×').replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim()
 /** 이름만: '브랜드 팝업 - 부제 @장소' 에서 부제와 장소를 뺌 */
@@ -74,13 +78,27 @@ export function crowdRow(region: string, day: string, c: Congest | null): string
   return [`${area.a} · 10~21시 예보`, `${two(d.getUTCFullYear() % 100)}. ${two(d.getUTCMonth() + 1)}. ${two(d.getUTCDate())}. ${EN[d.getUTCDay()]}`, c.at.slice(11, 16), ...levels,
     '날씨와 행사에 따라 달라질 수 있어요', calm ? `온종일 ${LEVELS[worst - 1]}` : `${busy[0]}시부터 ${LEVELS[worst - 1]}`, '자료: 서울 실시간 도시데이터']
 }
-export function makeTour(region: string, day: string, popups: Popup[], permits: string[], congest: Congest | null): Made {
+/** 이미 채운 그날의 혼잡도. 낮에 다시 만들 때는 새로 받은 예보로 10~21시를 다 채울 수 없으니 아침에 채운 것을 이어 쓴다 */
+export function keptCrowd(old: StudioDoc | null | undefined, day: string): string[] | null {
+  const p = old?.pages[1], d = date(day)
+  return p?.[0] === 'crowd2' && p[3]?.startsWith(`${two(d.getUTCFullYear() % 100)}. ${two(d.getUTCMonth() + 1)}. ${two(d.getUTCDate())}.`) ? p.slice(2, 8 + HOURS.length) : null
+}
+/** 사람이 다른 곳(피그마 등)에서 완성한 팝업순례: 그림을 한 장씩 그대로 쓰고 글도 적은 그대로 (자료는 운영 DB app_settings auto_tours) */
+export interface Drawn { day: string; form: string; title: string; caption: string; pics: Pic[] }
+export function makeDrawn(day: string, t: Drawn): Made {
+  const doc = classicDoc('tour', day, []), pics: Record<string, Pic> = {}
+  doc.pages = t.pics.map((_, i) => ['page', `c${i + 1}`])
+  doc.free = t.pics.map((p, i) => { pics[`c${i + 1}`] = p; return [{ id: `d${i + 1}`, t: 'photo', x: 0, y: 0, w: 1080, h: 1440, slot: `c${i + 1}` }] })
+  doc.caption = t.caption
+  return { doc, pics, title: t.title.slice(0, 80), used: [t.title], wait: [] }
+}
+export function makeTour(region: string, day: string, popups: Popup[], permits: string[], congest: Congest | null, old?: StudioDoc | null): Made {
   const live = popups.filter(p => p.region.startsWith(region) && p.start <= day && p.end >= day && p.image && p.address)
   const ok = live.filter(p => permits.includes(p.slug)).map(p => ({ p, at: pinAt(region, p) })).filter(x => x.at || !(x.p.lat && x.p.lng))
     .sort((a, b) => Number(!!b.at) - Number(!!a.at) || a.p.end.localeCompare(b.p.end)).slice(0, 7)
   const doc = classicDoc('tour', day, ['map2', 'crowd2', ...reps('popup2', Math.max(3, ok.length)), 'end2']), pics: Record<string, Pic> = {}, wait: string[] = []
   set(doc, 0, region, weekName(day))
-  const crowd = crowdRow(region, day, congest)
+  const crowd = crowdRow(region, day, congest) ?? keptCrowd(old, day)
   if (crowd) set(doc, 1, ...crowd)
   else wait.push('혼잡도는 올리는 날 아침 9시대에 채워집니다')
   const pins = spread(ok.map(x => x.at))
