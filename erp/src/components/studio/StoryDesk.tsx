@@ -1,4 +1,4 @@
-// 제작실 › 팝업 기사: 목록과 새로 만들기 (2026-12-28 대표 '별도의 기사형식으로 만들어' · '홧이나 하우 시리즈들을 팝업스케줄에 넣어')
+// 제작실 › 특집기사: 목록과 새로 만들기 (2026-12-28 대표 '별도의 기사형식으로 만들어' · '홧이나 하우 시리즈들을 팝업스케줄에 넣어')
 //  팝업 한 줄, 하우투 캐러셀, 빈 글 가운데 하나에서 시작한다. 저절로 만들거나 올리는 것은 없음
 import { useState } from 'react'
 import { ChevronRight, ExternalLink, Link2, Plus } from 'lucide-react'
@@ -32,7 +32,7 @@ export function StoryDesk({ reviews }: { reviews: Review[] }) {
     <div className="iva-cols">
       <div className="stry-main">
         <section className="iva">
-          <h2>팝업 기사</h2>
+          <h2>특집기사</h2>
           {error ? <p className="rv-sub">{error} <Button kind="outline" size="sm" onClick={reload}>다시 불러오기</Button></p>
             : data.length ? <ul className="iva-list stry-list">{data.map(t => { const s = stateOf({ review_id: t.home_review_id }, reviews); return (
               <li key={t.id}><button type="button" className="rv-row" onClick={() => navigate(href(t.id))}>

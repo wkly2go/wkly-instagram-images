@@ -1,4 +1,4 @@
-/* 제작실 › 팝업 기사 (2026-12-28) — 뼈대는 Interview.css 의 iva- · 회색 토큰만. 미리 보기(wka-)의 진짜 모양은 홈페이지 코드에 있고 여기는 순서와 배치만 같게 */
+/* 제작실 › 특집기사 (2026-12-28) — 뼈대는 Interview.css 의 iva- · 회색 토큰만. 미리 보기(wka-)의 진짜 모양은 홈페이지 코드에 있고 여기는 순서와 배치만 같게 */
 .stry-main { min-width: 0; display: flex; flex-direction: column; gap: 18px; }
 .rv .stry-list .rv-row { grid-template-columns: minmax(0, 2.4fr) minmax(0, 1fr) minmax(0, 1fr) 16px; }
 .iva-side > .iva-form > label:not(.btn) { padding: 0; border: 0; background: none; }

@@ -1,4 +1,4 @@
-// 제작실 › 팝업 기사 쓰기 (2026-12-28) — 글 · 사진 · 핵심 정보 · 미리 보기. 규칙과 모양은 lib/studio/story.ts
+// 제작실 › 특집기사 쓰기 (2026-12-28) — 글 · 사진 · 핵심 정보 · 미리 보기. 규칙과 모양은 lib/studio/story.ts
 //  사진은 팝업에 올려 둔 것이나 하우투 캐러셀에 쓴 것에서 고름(여기서 올리면 그 팝업의 사진으로 들어가 드라이브에도 저장됨)
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, ImagePlus, Plus, Send, Trash2, TriangleAlert, X } from 'lucide-react'
@@ -113,11 +113,11 @@ function Editor({ row, reviews, onReload }: { row: StoryRow; reviews: Review[]; 
     <div className="iva-edit">
       <header className="st-ehead">
         <button type="button" className="icon-btn" aria-label="목록으로" onClick={() => void flush().then(ok => { if (ok) navigate(BACK) })}><ArrowLeft size={18} /></button>
-        <h2>{doc.title || '새 팝업 기사'}</h2>
+        <h2>{doc.title || '새 특집기사'}</h2>
         <span className="rv-sub st-saved iva-state" role="status">{work ?? (saved === '겹침' ? '저장 멈춤' : saved === '실패' ? '저장하지 못함' : saved)}</span>
       </header>
       {saved === '겹침' && <p className="st-note" role="alert">그사이 다른 사람이 고쳤습니다. 지금 화면의 글을 따로 복사해 둔 뒤 새로 불러와 주세요. <Button kind="outline" size="sm" onClick={onReload}>새로 불러오기</Button></p>}
-      <ViewTabs label="팝업 기사 쓰기" active={tab} onPick={setTab} items={[{ key: 'write' as Tab, label: '글과 사진' }, { key: 'view' as Tab, label: '홈페이지 미리 보기' }]} />
+      <ViewTabs label="특집기사 쓰기" active={tab} onPick={setTab} items={[{ key: 'write' as Tab, label: '글과 사진' }, { key: 'view' as Tab, label: '홈페이지 미리 보기' }]} />
       <div className="iva-cols">
         {tab === 'view' ? <article className="stry-view">
           {/* storyHtml 은 글을 모두 이스케이프한 뒤 정해진 태그만 붙임 */}
