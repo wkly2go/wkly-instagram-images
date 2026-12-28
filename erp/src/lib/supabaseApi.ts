@@ -69,7 +69,6 @@ import { PAGE_SIZE, type TimelineItem } from './projectTimeline'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { startMeetingProcessing } from './meetingProgress'
 import { isHiddenName, isReferencePath } from './gdrive'
-import { SITE_WORDS } from './siteWords'
 import type { FieldUpload, KakaoImport, KakaoMessage, MailFile, SlackChannel, SlackLink, SlackMessage, LedgerStatus, MailItem, MaterialItem, MaterialMove, MaterialStockRow } from './types'
 import { ApiError, CHAT_FILE_MAX, EXCHANGE_FILE_MAX, groupIps, type AgentDraft, type Api, type DriveEnsureResult, type DriveFolder, type DriveStatus, type ImportResult, type OrderLine } from './api'
 import { desktop } from './desktop'
@@ -81,7 +80,7 @@ import type {
   TaxInvoiceSummary,
   ExchangeFile,
   ProjectDriveFile,
-  DriveIndexFile,
+  DriveIndexFile, SiteFolderRow,
   AiAgent,
   AgentSchedule,
   ApprovalActivity,
@@ -2003,7 +2002,7 @@ export function createSupabaseApi(url: string, key: string): Api {
       // 2026-12-18 대표 '프로젝트에 현장사진이 없어졌어': 서버는 한 번에 1,000줄까지만 줘서(limit 2000 을 달라고 해도)
       // 파일이 1,000개 넘는 프로젝트는 예전 현장 사진 · 계약서 폴더가 목록에서 빠졌음 → 나눠 받음.
       // 같은 시각에 바뀐 파일이 쪽 경계에서 빠지거나 겹치지 않게 id 로 순서를 고정 · 같은 순간 여러 칸이 부르면 한 번만 받음
-      // 2026-12-27: 파일이 3만 개인 프로젝트가 있어 최근 5,000개까지만(나머지는 findDriveIndex · 현장 사진은 listSiteIndex)
+      // 2026-12-27: 파일이 3만 개인 프로젝트가 있어 최근 5,000개까지만(나머지는 findDriveIndex · 현장 사진은 listSiteFolders)
       return reads.run(`drive_index:${projectId}`, async () => {
         const rows = await pageAll<DriveIndexFile>(() => sb.from('drive_index').select(DRIVE_COLS).eq('project_id', projectId).order('modified_at', { ascending: false, nullsFirst: false }).order('id'), DRIVE_LIST_MAX)
         if (rows.length >= DRIVE_LIST_MAX) driveCut.add(projectId)
@@ -2012,13 +2011,10 @@ export function createSupabaseApi(url: string, key: string): Api {
       })
     },
     driveIndexCut: projectId => driveCut.has(projectId),
-    async listSiteIndex(projectId) {
-      const recent = await this.listDriveIndex(projectId)
-      if (!driveCut.has(projectId)) return recent
-      // 맥에서 만든 폴더 이름은 한글이 풀어져(NFD) 있어 두 가지로 찾음
-      const site = SITE_WORDS.flatMap(w => [w, w.normalize('NFD')]).map(w => `path.ilike.%${w}%`).join(',')
-      return reads.run(`drive_index_site:${projectId}`, async () =>
-        shownFiles(await pageAll<DriveIndexFile>(() => sb.from('drive_index').select(DRIVE_COLS).eq('project_id', projectId).or('mime_type.like.image/%,mime_type.like.video/%').or(site).order('modified_at', { ascending: false, nullsFirst: false }).order('id'))))
+    listSiteFolders: projectId =>
+      reads.run(`site_folders:${projectId}`, async () => must(await sb.rpc('site_photo_folders', { p_project: projectId })) as SiteFolderRow[]),
+    async listFolderMedia(projectId, folderId) {
+      return shownFiles(await pageAll<DriveIndexFile>(() => sb.from('drive_index').select(DRIVE_COLS).eq('project_id', projectId).eq('parent_id', folderId).or('mime_type.like.image/%,mime_type.like.video/%').order('name').order('id')))
     },
     async findDriveIndex(projectId, words) {
       // or() 글을 깨거나 뜻이 바뀌는 글자는 빼고 찾음

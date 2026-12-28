@@ -52,3 +52,10 @@ img.fp-t270 { transform: rotate(270deg); }
   .fp-split > .fp-viewer { order: -1; }
   .fp-split > .fp-grid { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); max-height: none; overflow: visible; padding: 0; }
 }
+
+/* 사진 · 폴더가 아주 많은 프로젝트 (2026-12-28) — 찾기 칸 · 이어서 펼치기 */
+.fp-find { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 6px 0; }
+.fp-find .input { flex: 1 1 240px; max-width: 340px; }
+.fp-more { grid-column: 1 / -1; justify-self: center; }
+.fp-rows { margin-top: 8px; }
+@media (max-width: 640px) { .fp-find .input { max-width: none; flex-basis: 100%; } }

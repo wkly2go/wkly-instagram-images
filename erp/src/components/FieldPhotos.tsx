@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Play, RotateCcw, RotateCw, X } from 'lucide-react'
 import { useApp } from '../lib/app'
 import { serverDriveToken } from '../lib/gdrive'
-import { fieldCountLabel, fieldKind, fieldMediaUrl, fieldThumbMetaUrl, needsThumbView, playableType, streamUrl, siteFolders, stepIndex, thumbSized, viewableFiles, dayGroups, type DayGroup, type FieldFile, type SiteFolder } from '../lib/fieldPhotos'
+import { bundleHit, countLabel, fieldCountLabel, fieldKind, fieldMediaUrl, fieldThumbMetaUrl, needsThumbView, playableType, streamUrl, siteFolders, stepIndex, thumbSized, viewableFiles, dayGroups, type DayGroup, type FieldFile, type SiteFolder } from '../lib/fieldPhotos'
 import type { FieldUpload } from '../lib/types'
 import { smallJpeg } from '../lib/fieldPreview'
 import { DriveDownload } from './DrivePreview'
@@ -349,6 +349,9 @@ function Viewer({ files, at, onAt, token, onClose, by, previews, turns, onTurn }
   )
 }
 
+/** 한 번에 펼치는 사진 수 (아래로 내리면 이어서) */
+const PAGE = 60
+
 /** 묶음 하나의 사진 · 영상 격자 */
 export function FieldPhotoGrid({ upload, list }: { upload?: FieldUpload; list?: FieldFile[] }) {
   const { api } = useApp()
@@ -356,20 +359,37 @@ export function FieldPhotoGrid({ upload, list }: { upload?: FieldUpload; list?: 
   const [open, setOpen] = useState<number | null>(null)
   const files = list ?? viewableFiles(upload?.files ?? [])
   const ids = files.map(f => f.id).join(',')
-  // previews kept in the intranet come first (one request for the whole bundle); the rest fall back to the drive
-  const [previews, setPreviews] = useState<Record<string, string> | null>(null)
-  // 돌려 놓은 각도 (모두에게 같은 방향)
+  // 사진이 수백 장인 묶음은 앞에서부터 나눠 펼침 (2026-12-28) — 큰 사진을 넘겨 보면 거기까지 따라 펼침
+  const [want, setWant] = useState(PAGE)
+  // 한 번 펼친 만큼은 닫거나 앞으로 넘겨도 그대로 (다시 접히지 않게)
+  if (open !== null && open >= want) setWant(open + 1)
+  const need = want
+  // 인트라넷에 둔 미리보기와 돌려 놓은 각도를 받은 데까지만 그림 (미리보기가 있는데 드라이브에 다시 묻지 않게)
+  const [ready, setReady] = useState<number | null>(null)
+  const [previews, setPreviews] = useState<Record<string, string>>({})
   const [turns, setTurns] = useState<Record<string, number>>({})
+  const asked = useRef(new Set<string>())
   useEffect(() => {
     let alive = true
-    void api
-      .fieldTurns(ids ? ids.split(',') : [])
-      .catch(() => ({}) as Record<string, number>)
-      .then(m => alive && setTurns(m))
+    const part = (ids ? ids.split(',') : []).slice(0, need)
+    const fresh = part.filter(id => !asked.current.has(id))
+    void Promise.all([
+      fresh.length ? api.fieldPreviewUrls(fresh).catch(() => ({}) as Record<string, string>) : ({} as Record<string, string>),
+      fresh.length ? api.fieldTurns(fresh).catch(() => ({}) as Record<string, number>) : ({} as Record<string, number>),
+    ]).then(([p, t]) => {
+      if (!alive) return
+      for (const id of fresh) asked.current.add(id)
+      if (fresh.length) {
+        setPreviews(m => ({ ...m, ...p }))
+        // 받는 사이에 누른 돌리기가 먼저
+        setTurns(m => ({ ...t, ...m }))
+      }
+      setReady(part.length)
+    })
     return () => {
       alive = false
     }
-  }, [api, ids])
+  }, [api, ids, need])
   const setTurn = useCallback(
     (id: string, turn: number) => {
       setTurns(m => ({ ...m, [id]: turn }))
@@ -377,17 +397,6 @@ export function FieldPhotoGrid({ upload, list }: { upload?: FieldUpload; list?: 
     },
     [api],
   )
-  useEffect(() => {
-    let alive = true
-    setPreviews(null)
-    void api
-      .fieldPreviewUrls(ids ? ids.split(',') : [])
-      .catch(() => ({}) as Record<string, string>)
-      .then(m => alive && setPreviews(m))
-    return () => {
-      alive = false
-    }
-  }, [api, ids])
   // 왼쪽 썸네일 줄에서 지금 보는 사진이 늘 보이게 (썸네일 칸 안에서만 움직임 — 화면 전체는 안 밀림)
   const gridRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -398,9 +407,9 @@ export function FieldPhotoGrid({ upload, list }: { upload?: FieldUpload; list?: 
     const gr = g.getBoundingClientRect()
     if (r.top < gr.top) g.scrollTop -= gr.top - r.top + 4
     else if (r.bottom > gr.bottom) g.scrollTop += r.bottom - gr.bottom + 4
-  }, [open])
+  }, [open, ready])
   if (!files.length) return <div className="t-cap">볼 수 있는 사진 · 영상이 없습니다.</div>
-  if (token === undefined || !previews) return <div className="t-cap">불러오는 중…</div>
+  if (token === undefined || ready === null) return <div className="t-cap">불러오는 중…</div>
   if (!token) return <div className="t-cap">회사 구글 계정 연결을 확인하지 못했습니다. 잠시 뒤 다시 열어 주세요.</div>
   const at = open !== null && open < files.length ? open : null
   // 넓은 칸: 왼쪽 썸네일 | 오른쪽 큰 사진 · 좁은 칸(휴대폰): 큰 사진 위 · 썸네일 아래 (FieldPhotos.css .fp-split)
@@ -408,9 +417,10 @@ export function FieldPhotoGrid({ upload, list }: { upload?: FieldUpload; list?: 
     <div className="fp-wrap">
       <div className={at !== null ? 'fp-split' : undefined}>
         <div className="fp-grid" ref={gridRef}>
-          {files.map((f, i) => (
+          {files.slice(0, ready).map((f, i) => (
             <Thumb key={f.id} file={f} token={token} preview={previews[f.id]} turn={turns[f.id]} on={at === i} onOpen={() => setOpen(i)} onTurn={setTurn} />
           ))}
+          {ready < files.length && <MoreThumbs key={ready} left={files.length - ready} busy={need > ready} onMore={() => setWant(ready + PAGE)} />}
         </div>
         {at !== null && <Viewer files={files} at={at} onAt={setOpen} token={token} by={upload?.uploaded_by} previews={previews} turns={turns} onTurn={setTurn} onClose={() => setOpen(null)} />}
       </div>
@@ -418,49 +428,142 @@ export function FieldPhotoGrid({ upload, list }: { upload?: FieldUpload; list?: 
   )
 }
 
+/** 격자 끝: 보이면 저절로 이어서 펼침 (눌러도 됨) */
+function MoreThumbs({ left, busy, onMore }: { left: number; busy: boolean; onMore: () => void }) {
+  const ref = useRef<HTMLButtonElement>(null)
+  const more = useRef(onMore)
+  more.current = onMore
+  useEffect(() => {
+    const el = ref.current
+    if (!el || busy) return
+    const io = new IntersectionObserver(es => {
+      if (!es.some(e => e.isIntersecting)) return
+      io.disconnect()
+      more.current()
+    }, { rootMargin: '300px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [busy])
+  return (
+    <button ref={ref} type="button" className="btn btn-sm fp-more" disabled={busy} onClick={onMore}>
+      {busy ? '불러오는 중…' : `${left}개 더 보기`}
+    </button>
+  )
+}
+
+/** 드라이브 폴더 하나: 열 때 그 폴더의 사진만 받음 */
+function FolderPhotos({ projectId, folder, recorded }: { projectId: string; folder: SiteFolder; recorded: Set<string> }) {
+  const { api } = useApp()
+  const [files, setFiles] = useState<FieldFile[] | null>(null)
+  const [bad, setBad] = useState(false)
+  const [again, setAgain] = useState(0)
+  useEffect(() => {
+    let alive = true
+    setBad(false)
+    void api
+      .listFolderMedia(projectId, folder.id)
+      .then(r => alive && setFiles(viewableFiles(r.map(f => ({ id: f.id, name: f.name.normalize('NFC'), mime: f.mime_type ?? '', size: f.size ?? 0 })))))
+      .catch(() => alive && setBad(true))
+    return () => {
+      alive = false
+    }
+    // 장수가 바뀌면(드라이브에 새로 넣음) 다시 받음
+  }, [api, projectId, folder.id, folder.images, folder.videos, again])
+  if (bad && !files)
+    return (
+      <div className="t-cap" role="alert">
+        사진을 불러오지 못했습니다.{' '}
+        <button type="button" className="btn btn-sm" onClick={() => setAgain(n => n + 1)}>
+          다시
+        </button>
+      </div>
+    )
+  if (!files) return <div className="t-cap">불러오는 중…</div>
+  return <FieldPhotoGrid list={files.filter(f => !recorded.has(f.id))} />
+}
+
+/** 처음 보이는 묶음 수 · '더 보기'로 늘리는 수 */
+const ROWS = 20
+const ROWS_MORE = 50
+
 /** 프로젝트 화면: 이 프로젝트로 찍어 올린 현장 사진 묶음 */
 export default function ProjectFieldPhotos({ projectId, always }: { projectId: string; always?: boolean }) {
   const { api, profileName, version } = useApp()
-  const [rows, setRows] = useState<FieldUpload[] | null>(null)
-  const [days, setDays] = useState<DayGroup[]>([])
-  const [folders, setFolders] = useState<SiteFolder[]>([])
+  const [data, setData] = useState<{ days: DayGroup[]; folders: SiteFolder[]; recorded: Set<string>; bad: boolean } | null>(null)
   const [shown, setShown] = useState<string | null>(null)
+  const [q, setQ] = useState('')
+  const [rows, setRows] = useState(ROWS)
+  const [again, setAgain] = useState(0)
+  const first = useRef(true)
   useEffect(() => {
     let alive = true
     void Promise.all([
-      api.listFieldUploads(30, projectId).catch(() => [] as FieldUpload[]),
-      // 프로젝트 드라이브 폴더 안 '현장사진 · 준공사진 · 실측' 폴더의 사진도 (드라이브 색인 · 5분마다 갱신)
-      api.listSiteIndex(projectId).then(siteFolders).catch(() => [] as SiteFolder[]),
-    ]).then(([r, f]) => {
+      api.listFieldUploads(30, projectId).catch(() => null),
+      // 프로젝트 드라이브 폴더 안 '현장사진 · 준공사진 · 실측' 폴더 — 장수만 받고 사진은 열 때 (드라이브 색인 · 5분마다 갱신)
+      api.listSiteFolders(projectId).catch(() => null),
+    ]).then(([u, f]) => {
       if (!alive) return
       // 같은 날은 한 줄 — 올린 폴더가 여럿이어도(취재 자료 폴더 · 프로젝트 현장사진 폴더), 기록에서 빠진 드라이브 파일도 그 날짜로
-      const g = dayGroups(r, f)
-      setRows(r)
-      setDays(g.days)
-      setFolders(g.rest)
-      setShown(s => s ?? (g.days[0] ? g.days[0].day : g.rest[0] ? `d:${g.rest[0].path}` : null))
+      const g = dayGroups(u ?? [], siteFolders(f ?? []))
+      setData({ days: g.days, folders: g.rest, recorded: new Set((u ?? []).flatMap(r => (r.files ?? []).map(x => x.id))), bad: !u || !f })
+      // 처음 한 번만 맨 위 묶음을 펼침 (사람이 접은 것을 다시 펼치지 않게)
+      const top = g.days[0] ? g.days[0].day : g.rest[0] ? `d:${g.rest[0].id}` : null
+      if (first.current && top) {
+        first.current = false
+        setShown(top)
+      }
     })
     return () => {
       alive = false
     }
-  }, [api, projectId, version])
-  if (!rows) return null
+  }, [api, projectId, version, again])
+  if (!data) return always ? <section className="section fp-sec"><span className="t-cap">불러오는 중…</span></section> : null
+  const { days, folders, recorded, bad } = data
+  const oops = bad && (
+    <div className="t-cap" role="alert">
+      현장 사진 일부를 불러오지 못했습니다.{' '}
+      <button type="button" className="btn btn-sm" onClick={() => setAgain(n => n + 1)}>
+        다시
+      </button>
+    </div>
+  )
   if (!days.length && !folders.length)
-    return always ? (
+    return always || bad ? (
       <section className="section fp-sec">
-        <span className="t-cap">아직 현장 사진이 없습니다. 휴대폰 아래 메뉴 '촬영'으로 찍으면 여기에 모입니다.</span>
+        {oops || <span className="t-cap">아직 현장 사진이 없습니다. 휴대폰 아래 메뉴 '촬영'으로 찍으면 여기에 모입니다.</span>}
       </section>
     ) : null
-  const total = days.reduce((n, d) => n + d.files.length, 0) + folders.reduce((n, f) => n + f.files.length, 0)
+  const total = days.reduce((n, d) => n + d.files.length, 0) + folders.reduce((n, f) => n + f.images + f.videos, 0)
+  const all = days.length + folders.length
+  const words = q.trim()
+  const dayHits = words ? days.filter(d => bundleHit(`${d.day} ${d.day.slice(2).replace(/-/g, '.')} ${d.day.replace(/-/g, '')} ${d.place ?? ''} ${d.who.map(profileName).join(' ')}`, words)) : days
+  const folderHits = words ? folders.filter(f => bundleHit(`${f.path} ${f.when} ${f.when.slice(2).replace(/-/g, '.')}`, words)) : folders
+  const hits = dayHits.length + folderHits.length
   return (
     <section className="section fp-sec" aria-label="현장 사진">
       <div className="section-h">
         <span className="t-bodyb">현장 사진 · 영상</span>
         <span className="t-cap">
-          {days.length + folders.length}묶음 · {total}개 · 휴대폰 촬영 · 프로젝트 드라이브 현장 폴더에서 자동
+          {all.toLocaleString()}묶음 · {total.toLocaleString()}개 · 휴대폰 촬영 · 프로젝트 드라이브 현장 폴더에서 자동
         </span>
       </div>
-      {days.map(d => (
+      {oops}
+      {all > ROWS && (
+        <div className="fp-find">
+          <input
+            className="input"
+            value={q}
+            onChange={e => {
+              setQ(e.target.value)
+              setRows(ROWS)
+            }}
+            placeholder="날짜 · 폴더 이름 찾기 (예: 20260430)"
+            aria-label="현장 사진 묶음 찾기"
+          />
+          {words && <span className="t-cap" role="status">{hits ? `${hits.toLocaleString()}묶음 찾음` : '맞는 묶음이 없습니다.'}</span>}
+        </div>
+      )}
+      {dayHits.slice(0, rows).map(d => (
         <div key={d.day} className="fp-group">
           <button type="button" className="fp-head" onClick={() => setShown(s => (s === d.day ? null : d.day))} aria-expanded={shown === d.day}>
             <span className="strong">{d.day.slice(2).replace(/-/g, '.')}</span>
@@ -472,19 +575,24 @@ export default function ProjectFieldPhotos({ projectId, always }: { projectId: s
           {shown === d.day && <FieldPhotoGrid list={d.files} />}
         </div>
       ))}
-      {folders.map(f => {
-        const key = `d:${f.path}`
+      {folderHits.slice(0, Math.max(0, rows - dayHits.length)).map(f => {
+        const key = `d:${f.id}`
         return (
           <div key={key} className="fp-group">
             <button type="button" className="fp-head" onClick={() => setShown(s => (s === key ? null : key))} aria-expanded={shown === key} title={f.path}>
               <span className="strong">{f.label}</span>
-              <span className="t-cap grow">드라이브 · {fieldCountLabel(f.files)}</span>
+              <span className="t-cap grow">드라이브 · {countLabel(f.images, f.videos)}</span>
               <span className="t-cap">{shown === key ? '접기' : '보기'}</span>
             </button>
-            {shown === key && <FieldPhotoGrid list={f.files} />}
+            {shown === key && <FolderPhotos projectId={projectId} folder={f} recorded={recorded} />}
           </div>
         )
       })}
+      {hits > rows && (
+        <button type="button" className="btn btn-sm fp-rows" onClick={() => setRows(n => n + ROWS_MORE)}>
+          묶음 더 보기 ({(hits - rows).toLocaleString()} 남음)
+        </button>
+      )}
     </section>
   )
 }

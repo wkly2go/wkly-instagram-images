@@ -1,3 +1,4 @@
+import { indexFolderRows } from './fieldPhotos'
 import { createDemoSalesStrategyApi } from './salesStrategyApi'
 import { movePins } from './drawingPins'
 import { createDemoDesignApi } from './designApi'
@@ -3076,7 +3077,8 @@ export function createDemoApi(): Api {
       return out.sort((a, b) => (b.modified_at ?? '').localeCompare(a.modified_at ?? ''))
     },
     driveIndexCut: () => false,
-    listSiteIndex(projectId) { return this.listDriveIndex(projectId) },
+    async listSiteFolders(projectId) { return indexFolderRows(await this.listDriveIndex(projectId)) },
+    async listFolderMedia(projectId, folderId) { return (await this.listDriveIndex(projectId)).filter(f => f.parent_id === folderId) },
     async findDriveIndex(projectId, words) {
       const w = words.trim().toLowerCase()
       return (await this.listDriveIndex(projectId)).filter(f => `${f.path ?? ''} ${f.name} ${f.modified_by ?? ''}`.toLowerCase().includes(w))
