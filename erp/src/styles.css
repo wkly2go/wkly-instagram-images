@@ -626,6 +626,8 @@ button.kpi:hover, a.kpi:hover { border-color: var(--blue); }
 
 /* 구글 캘린더 연동 */
 .gcal-feed { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-left: 4px solid var(--blue); border-radius: var(--r-panel); background: var(--white); }
+.gcal-acct { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-top: 6px; border-top: 1px solid var(--v8-line); }
+.gcal-acct > .btn { flex: none; white-space: nowrap; }
 .gcal-url { font: 700 var(--fs-cap) var(--mono); color: var(--gray); }
 
 /* ---------- 휴대폰 (640px 이하) ---------- */

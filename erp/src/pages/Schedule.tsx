@@ -9,6 +9,7 @@ import { useAction, useApp, useAsync } from '../lib/app'
 import { addDays, addMonths, mondayOf, monthGrid, shortDate, toDateKey, todayKey, weekday, periodLabel } from '../lib/date'
 import { Link, useRouter, withQuery } from '../lib/router'
 import { useWidth } from '../lib/useWidth'
+import type { MyCalendar, MyEvent } from '../lib/personalAccountsApi'
 import { TASK_STATUSES, type LeaveRecord, type PersonalEvent, type Project, type Task, type TaskStatus } from '../lib/types'
 import { Badge, Button, Chip, Empty, Field, Modal, StatusBadge } from '../components/ui'
 import { GoogleCalendarModal, googleEventLink } from '../components/GoogleCalendar'
@@ -548,14 +549,20 @@ export function Gantt({ projects, tasks }: { projects: Project[]; tasks: Task[] 
 // 월간 캘린더 (업무 기간 · 마감 · 프로젝트 시작/종료 · 휴가)
 // ---------------------------------------------------------------------
 
+const NO_CALENDAR: MyCalendar = { events: [], errors: [], accounts: 0 }
+
 interface CalItem {
   key: string
   label: string
   tone: 'mine' | 'task' | 'late' | 'done' | 'project' | 'leave' | 'personal'
   task?: Task
   personal?: PersonalEvent
+  /** 내 구글 캘린더 일정 — 나만 보임 · 누르면 구글에서 열림 */
+  google?: MyEvent
   to?: string
 }
+
+const isDone = (it: CalItem) => (it.task ? it.task.status === '완료' : !!it.personal?.done)
 
 /** 개인 일정 (대표 지시 2026-11-10 "켈린더에 개인일정 저장기능") — 나만 보임 */
 export function PersonalEventModal({ ev, presetDate, onClose }: { ev?: PersonalEvent; presetDate?: string | null; onClose: () => void }) {
@@ -687,6 +694,9 @@ export function MonthCalendar({ projects, tasks, home }: { projects: Project[]; 
   // 캘린더에서 바로 새 일정 (대표 지시 2026-10-20): 날짜 칸의 빈 곳 · '+' 를 누르면 그 날로 새 일정
   const [creating, setCreating] = useState<string | null>(null)
   const [gcal, setGcal] = useState(false)
+  // 내 구글 계정(개인 메일 포함) 일정: 달을 바꾸거나 연결을 바꿀 때만 읽음
+  const [gver, setGver] = useState(0)
+  const { data: google } = useAsync(() => api.myCalendarEvents(`${month}-01`, addDays(`${addMonths(month, 1)}-01`, -1)).catch((): MyCalendar => ({ events: [], errors: [], accounts: 0 })), [month, gver, me.id], NO_CALENDAR)
   const { data: leaves } = useAsync(() => api.listLeave(), [version], [] as LeaveRecord[])
   const { data: personal } = useAsync(() => api.listPersonalEvents(), [version], [] as PersonalEvent[])
   const [taskDay, setTaskDay] = useState<string | null>(null)
@@ -733,6 +743,12 @@ export function MonthCalendar({ projects, tasks, home }: { projects: Project[]; 
       if (l.status !== '승인' || (mine && l.profile_id !== me.id)) continue
       for (let d = l.start_date; d <= l.end_date; d = addDays(d, 1)) push(d, { key: `${l.id}${d}`, label: `${profileName(l.profile_id)} ${l.masked ? (l.kind === '반차' ? '반차' : '휴가') : l.kind}`, tone: 'leave', to: '/team?view=leave' })
     }
+    for (const e of google.events) {
+      const label = `🔒 ${e.time ? `${e.time} ` : ''}${e.title}`
+      for (let d = e.from < first ? first : e.from; d <= e.to && d <= last; d = addDays(d, 1)) {
+        m.set(d, [{ key: `g${e.key}${d}`, label, tone: 'personal', google: e }, ...(m.get(d) ?? [])])
+      }
+    }
     // 개인 일정은 맨 앞에 (나만 보임)
     for (const e of personal) {
       if (e.end_date < first || e.start_date > last) continue
@@ -742,8 +758,10 @@ export function MonthCalendar({ projects, tasks, home }: { projects: Project[]; 
         m.set(d, [it, ...(m.get(d) ?? [])])
       }
     }
+    // 끝난 것은 그날 목록의 아래로 (2026-12-28 대표 '완료된 목록은 아래로 이동')
+    for (const [d, list] of m) m.set(d, [...list.filter(it => !isDone(it)), ...list.filter(isDone)])
     return m
-  }, [tasks, projects, leaves, personal, mine, me.id, month, today, profileName])
+  }, [tasks, projects, leaves, personal, google, mine, me.id, month, today, profileName])
 
   // 달력 한 칸에 보이는 일정 수 (대표 지시 2026-11-16 '더 크게 · 화면을 넘어가지 않게'):
   // 창 높이와 그 달의 주 수에 맞춰 2~5건 — 달력 전체가 한 화면에 들어오게
@@ -760,6 +778,10 @@ export function MonthCalendar({ projects, tasks, home }: { projects: Project[]; 
       <button key={it.key} type="button" className={`cal-item c-personal${it.personal.done ? ' p-done' : ''}`} onClick={() => setPEdit({ ev: it.personal })} title={`${it.label}${it.personal.memo ? `\n${it.personal.memo}` : ''}`}>
         {it.label}
       </button>
+    ) : it.google ? (
+      <a key={it.key} className="cal-item c-personal" href={it.google.link ?? 'https://calendar.google.com/calendar/r'} target="_blank" rel="noreferrer" title={[it.label, it.google.place, `내 구글 캘린더 · ${it.google.account}`].filter(Boolean).join('\n')}>
+        {it.label}
+      </a>
     ) : it.task ? (
       <button key={it.key} type="button" className={`cal-item c-${it.tone}`} onClick={() => setEditing(it.task!)} title={it.label}>
         {it.label}
@@ -786,7 +808,7 @@ export function MonthCalendar({ projects, tasks, home }: { projects: Project[]; 
     await runRow(() => api.taskToPersonal(t.id), '개인 일정으로 바꿨습니다.')
   }
   const row = (it: CalItem) => {
-    const done = it.task ? it.task.status === '완료' : it.personal ? !!it.personal.done : false
+    const done = isDone(it)
     const can = !!(it.task || it.personal)
     return (
       <div key={it.key} className="cal-row">
@@ -843,9 +865,9 @@ export function MonthCalendar({ projects, tasks, home }: { projects: Project[]; 
         <Button kind="outline" size="sm" onClick={() => setPEdit({ day: phone || home ? pick : today })} title="나만 보이는 개인 일정 저장">
           <Plus size={13} /> 개인 일정
         </Button>
-        {!home && <Button kind="outline" size="sm" onClick={() => setGcal(true)} title="인트라넷 일정을 구글 캘린더 · 휴대폰 캘린더에 자동으로 넣기">
-          구글 캘린더 연동
-        </Button>}
+        <Button kind="outline" size="sm" onClick={() => setGcal(true)} title="내 구글 일정 보기(개인 메일 포함) · 인트라넷 일정을 구글 · 휴대폰 캘린더에 넣기">
+          {home ? '구글 연동' : '구글 캘린더 연동'}
+        </Button>
         <div className="chips">
           <Chip active={!mine} onClick={() => setMine(false)}>
             팀 전체
@@ -855,6 +877,9 @@ export function MonthCalendar({ projects, tasks, home }: { projects: Project[]; 
           </Chip>
         </div>
       </div>
+      {google.errors.map(e => (
+        <span key={e.account} className="t-cap t-red">{e.account}: {e.error}</span>
+      ))}
       <div className="bigcal">
         {['일', '월', '화', '수', '목', '금', '토'].map(d => (
           <span key={d} className="dow">
@@ -982,7 +1007,7 @@ export function MonthCalendar({ projects, tasks, home }: { projects: Project[]; 
       {taskDay && <TaskAssignModal key={`new-${taskDay}`} projects={projects} tasks={tasks} presetDate={taskDay} presetAssignee={me.id} onClose={() => setTaskDay(null)} />}
       {pEdit && <PersonalEventModal key={pEdit.ev?.id ?? `new-${pEdit.day}`} ev={pEdit.ev} presetDate={pEdit.day} onClose={() => setPEdit(null)} />}
       {editing && <TaskAssignModal key={editing.id} task={editing} projects={projects} tasks={tasks} onClose={() => setEditing(null)} />}
-      {gcal && <GoogleCalendarModal onClose={() => setGcal(false)} />}
+      {gcal && <GoogleCalendarModal onClose={() => setGcal(false)} onAccounts={() => setGver(v => v + 1)} />}
     </div>
   )
 }

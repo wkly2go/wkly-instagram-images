@@ -146,6 +146,24 @@ export async function googlePersonalCode(clientId: string): Promise<string> {
   })
 }
 
+/** 달력에 보일 내 구글 계정 고르기 (2026-12-28 · 개인 메일 · 회사 메일 모두) — 캘린더 읽기만. 먼저 허락한 권한은 그대로 이어 둠 */
+export async function googleCalendarCode(clientId: string): Promise<string> {
+  const g = await gisReady()
+  return new Promise((resolve, reject) => {
+    const c = g.accounts.oauth2.initCodeClient({
+      client_id: clientId,
+      scope: 'openid email https://www.googleapis.com/auth/calendar.readonly',
+      ux_mode: 'popup',
+      access_type: 'offline',
+      include_granted_scopes: true,
+      prompt: 'select_account consent',
+      callback: (r: { code?: string; error?: string }) => (r.code ? resolve(r.code) : reject(new Error('구글 계정을 연결하지 못했습니다.'))),
+      error_callback: () => reject(new Error("구글 로그인 창이 닫혔습니다. 창에 '액세스 차단됨'이 나왔다면 관리자에게 알려 주세요.")),
+    })
+    c.requestCode()
+  })
+}
+
 /** 유튜브 채널 연결 (2026-12-24 · 제작실 '배포하기') — 올리기와 채널 이름 읽기만. 구글 계정과 채널은 창에서 고른다 */
 export async function youtubeCode(clientId: string): Promise<string> {
   const g = await gisReady()
