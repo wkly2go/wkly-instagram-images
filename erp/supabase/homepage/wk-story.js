@@ -67,6 +67,9 @@ st.setProperty('--wka-w',w+'px');st.setProperty('--wka-l',-r.left+'px');st.setPr
 /* 휴대폰 아래에 떠 있는 메뉴 줄이 제목을 가리지 않게 그만큼 뺌. 늦게 붙을 수 있어 한 번 더 잼 */
 function bar(){var b=document.getElementById('wk-mbar');return b&&getComputedStyle(b).position==='fixed'?b.offsetHeight:0}
 go();addEventListener('resize',go);setTimeout(function(){last=0;go()},1500)}
+/* 홈페이지의 다른 코드(wk-fn)가 글 속 바깥 링크를 [1] 같은 주석으로 바꾸고 맨 아래에 목록을 하나 더 붙임. 기사는 출처 칸이 따로 있으니 원래 링크로 되돌림(아직 안 돌았으면 표시를 남겨 건너뛰게) */
+function links(box){var a=box.closest('.board_txt_area');if(a)a.setAttribute('data-wkfn','1');[].forEach.call(box.querySelectorAll('sup.wk-fn'),function(s){var o=s.querySelector('a[href]'),t=s.previousSibling;if(!o||!t||t.nodeName!=='SPAN')return;var n=el('a','',t.textContent);n.href=o.href;n.target='_blank';n.rel='noopener';t.remove();s.parentNode.replaceChild(n,s)});
+[].forEach.call((a||box).querySelectorAll('.wk-fns'),function(o){o.remove()})}
 /* 홈페이지의 다른 코드가 글 속 사진 폭과 글 상자 여백을 값으로 박아 넣음(휴대폰 366px · 12px). 기사에서는 칸을 채우게 되돌림. 서로 끝없이 고치지 않게 사진마다 여섯 번까지만 */
 function hold(box){var a=box.closest('.board_txt_area');a.style.setProperty('padding','0','important');[].forEach.call(box.querySelectorAll('.wka-cover img,.wka-fig img'),function(m){var n=0;function set(){if(n++>5)return;[['width','100%'],['max-width','none'],['height','100%'],['margin','0']].forEach(function(p){m.style.setProperty(p[0],p[1],'important')})}
 set();new MutationObserver(function(){if(m.style.width!=='100%'||m.style.marginLeft!=='0px')set()}).observe(m,{attributes:true,attributeFilter:['style']})})}
@@ -97,7 +100,7 @@ function toc(box){var h=box.querySelectorAll('.wka-part>h2'),at=box.querySelecto
 [].forEach.call(h,function(x,i){x.id=x.id||'wka-'+(i+1);var l=el('li'),a=el('a','',x.textContent);a.href='#'+x.id;l.appendChild(a);u.appendChild(l)});w.appendChild(u);at.parentNode.insertBefore(w,at)}
 function view(){var x=list.filter(function(s){return String(s.idx)===idx})[0],box=document.querySelector('.board_view .board_txt_area .wka');if(!box)return false;css();
 /* data-c: 홈페이지의 색 맞춤 코드(wk-sc-js)가 노란색을 그 화면의 스티커 색(보라 등)으로 바꾸지 않게 하는 표시 */
-box.setAttribute('data-c','wka');box.closest('.board_txt_area').classList.add('wka-on');glue(box);hold(box);fit(box);film(box);slide(box);toc(box);if(x){cite(x,box);by(x,box);ld(x,big(x,box))}return true}
+box.setAttribute('data-c','wka');box.closest('.board_txt_area').classList.add('wka-on');glue(box);links(box);hold(box);fit(box);film(box);slide(box);toc(box);if(x){cite(x,box);by(x,box);ld(x,big(x,box))}return true}
 /* '로션’을'처럼 닫는 따옴표나 괄호 뒤의 조사만 다음 줄로 떨어지지 않게 한 덩어리로 */
 function glue(box){var w=document.createTreeWalker(box,4),t,all=[];while(t=w.nextNode())if(/[’”)%][가-힣]/.test(t.data)&&!/^(SCRIPT|STYLE|TEXTAREA)$/.test(t.parentNode.nodeName))all.push(t);
 all.forEach(function(t){var f=document.createDocumentFragment();t.data.split(/([^\s’”)%]{0,8}[’”)%][가-힣]\S{0,6})/).forEach(function(x,i){if(!x)return;if(i%2){var n=el('span','',x);n.style.whiteSpace='nowrap';f.appendChild(n)}else f.appendChild(document.createTextNode(x))});t.parentNode.replaceChild(f,t)})}
