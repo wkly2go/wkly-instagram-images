@@ -380,6 +380,19 @@ export interface ProjectDriveFile {
 }
 
 /** 프로젝트 드라이브 폴더 안 파일 (5분마다 서버가 자동으로 맞춤 · 읽기만) */
+/** 드라이브의 현장 사진 폴더 한 곳 (DB site_photo_folders · 사진은 세기만) */
+export interface SiteFolderRow {
+  /** 드라이브 폴더 id */
+  id: string
+  /** 프로젝트 폴더 기준 경로 (NFC) */
+  path: string
+  images: number
+  videos: number
+  latest: string | null
+  /** '<YYMMDD>_현장사진' 폴더만 파일도 함께 (그날 묶음에 합침) · 나머지는 null */
+  files: { id: string; name: string; mime: string; size: number }[] | null
+}
+
 export interface DriveIndexFile {
   id: string
   project_id: string

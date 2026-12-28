@@ -62,7 +62,7 @@ import type { LedgerEntry, LedgerFile, LedgerRecurring, LedgerStatus, MaterialIt
   AgentSchedule,
   ActivityInputKind,
   ApprovalActivity,
-  DriveIndexFile,
+  DriveIndexFile, SiteFolderRow,
   Subscription,
   PersonalEvent,
   TaxInvoice,
@@ -285,6 +285,8 @@ export interface Api extends AutoWeekApi, HomePostApi, DraftApi, OutreachApi, Sa
   listTasks(filter?: TaskFilter): Promise<Task[]>
   saveTask(t: Draft<Task>): Promise<Task>
   deleteTask(id: string): Promise<void>
+  /** 내 할 일을 나만 보는 개인 일정으로 — 저절로 적힌 업무 일지 줄도 함께 지움 (개인 일정은 일지에 넣지 않음) */
+  taskToPersonal(id: string): Promise<void>
 
   // 업무 일지
   listWorkLogs(filter: WorkLogFilter): Promise<WorkLog[]>
@@ -415,6 +417,8 @@ export interface Api extends AutoWeekApi, HomePostApi, DraftApi, OutreachApi, Sa
   listPersonalEvents(): Promise<PersonalEvent[]>
   savePersonalEvent(e: Partial<PersonalEvent> & Pick<PersonalEvent, 'title' | 'start_date' | 'end_date'>): Promise<PersonalEvent>
   deletePersonalEvent(id: string): Promise<void>
+  /** 개인 일정을 회사 일정(내 담당 할 일)으로 — 팀에 보임 */
+  personalToTask(id: string): Promise<void>
   listSubscriptions(): Promise<Subscription[]>
   saveSubscription(s: Draft<Subscription>): Promise<Subscription>
   deleteSubscription(id: string): Promise<void>
@@ -672,8 +676,10 @@ export interface Api extends AutoWeekApi, HomePostApi, DraftApi, OutreachApi, Sa
   listDriveIndex(projectId?: string): Promise<DriveIndexFile[]>
   /** 파일이 아주 많은 프로젝트라 listDriveIndex 가 최근 것만 준 상태인지 (listDriveIndex 를 받은 뒤에 물음) */
   driveIndexCut(projectId: string): boolean
-  /** 현장 사진 폴더의 사진 · 영상은 오래된 것까지 모두 */
-  listSiteIndex(projectId: string): Promise<DriveIndexFile[]>
+  /** 드라이브의 현장 사진 폴더마다 몇 장인지 (오래된 것까지 모두 · 사진 목록은 listFolderMedia 로 열 때만) */
+  listSiteFolders(projectId: string): Promise<SiteFolderRow[]>
+  /** 드라이브 폴더 하나의 사진 · 영상 */
+  listFolderMedia(projectId: string, folderId: string): Promise<DriveIndexFile[]>
   /** 프로젝트 폴더 파일을 이름 · 폴더 · 고친 사람으로 서버에서 찾기 (오래된 파일까지 · 최근 고친 순 300개) */
   findDriveIndex(projectId: string, words: string): Promise<DriveIndexFile[]>
   /** 회사 지메일: 이 프로젝트(또는 그 거래처)와 연결된 메일 */

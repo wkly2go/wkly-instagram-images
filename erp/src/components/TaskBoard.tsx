@@ -14,7 +14,7 @@ export const NEXT_TASK_STATUS: Record<TaskStatus, TaskStatus> = { '할 일': '�
 export const alarmLabel = (iso: string) => `${shortDate(toDateKey(iso))} ${timeLabel(iso)}`
 
 /** 할 일 게시판: 번호 · 상태 · 할 일 · 프로젝트 · 담당 · 마감 · 알람 · 고치기 */
-export function TaskBoard({ list, late, projects, onStatus, onEdit, onDelete }: { list: Task[]; late?: boolean; projects: Project[]; onStatus: (t: Task) => void; onEdit?: (t: Task) => void; onDelete?: (t: Task) => void }) {
+export function TaskBoard({ list, late, projects, onStatus, onEdit, onDelete, fresh }: { list: Task[]; late?: boolean; /** 방금 넣은 할 일 — 줄 바탕으로 표시 */ fresh?: string | null; projects: Project[]; onStatus: (t: Task) => void; onEdit?: (t: Task) => void; onDelete?: (t: Task) => void }) {
   const { me, profileName, profileOf, profiles, api, bump, toast } = useApp()
   const today = todayKey()
   // 체크박스로 바로 완료 · 다시 열기 (대표 지시 2026-11-02 "할 일 목록에 체크박스")
@@ -189,7 +189,7 @@ export function TaskBoard({ list, late, projects, onStatus, onEdit, onDelete }: 
       ),
     },
   ]
-  return <Board rows={list} cols={cols} rowKey={t => t.id} onRow={onEdit} rowClass={t => (t.status === '완료' ? 'done' : undefined)} compact className="task-board" empty="할 일이 없습니다." />
+  return <Board rows={list} cols={cols} rowKey={t => t.id} onRow={onEdit} rowClass={t => [t.status === '완료' && 'done', t.id === fresh && 'fresh'].filter(Boolean).join(' ') || undefined} compact className="task-board" empty="할 일이 없습니다." />
 }
 
 

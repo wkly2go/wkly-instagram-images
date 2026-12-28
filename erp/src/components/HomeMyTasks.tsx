@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useAction, useApp } from '../lib/app'
 import { todayKey, weekRange } from '../lib/date'
 import { Link } from '../lib/router'
@@ -15,7 +15,7 @@ const readMore = () => { try { return localStorage.getItem(MORE_KEY) === '1' } c
  * 프로젝트 › 내 할 일과 같은 표(체크 · 상태 · 할 일 · 프로젝트 · 담당 · 마감 · 알람)를 홈에서 바로 처리한다.
  * 지연 · 오늘 · 이번 주는 늘 보이고, 이후 · 날짜 없음은 접어 둔다. 고치면 업무 일지에도 자동으로 적힌다(서버 트리거).
  */
-export function HomeMyTasks({ tasks, projects, loading }: { tasks: Task[]; projects: Project[]; loading: boolean }) {
+export function HomeMyTasks({ tasks, projects, loading, fresh = null }: { tasks: Task[]; projects: Project[]; loading: boolean; /** 방금 맨 위 칸에서 넣은 할 일 */ fresh?: string | null }) {
   const { api, me } = useApp()
   const { run } = useAction()
   const today = todayKey()
@@ -37,6 +37,9 @@ export function HomeMyTasks({ tasks, projects, loading }: { tasks: Task[]; proje
   const weekAgo = new Date(Date.now() - 7 * 86400_000).toISOString()
   const recentDone = tasks.filter(t => t.assignee_id === me.id && t.status === '완료' && t.completed_at && t.completed_at >= weekAgo).sort((a, b) => (b.completed_at ?? '').localeCompare(a.completed_at ?? ''))
   later.push(['최근 7일 완료', recentDone])
+  // 방금 넣은 할 일이 접힌 묶음(이후 · 날짜 없음)에 들어갔으면 펼쳐서 보이게 (고른 접기 설정은 그대로)
+  const freshHidden = !!fresh && later.some(([, l]) => l.some(t => t.id === fresh))
+  useEffect(() => { if (freshHidden) setMore(true) }, [fresh, freshHidden])
   const laterCount = later.reduce((s, [, l]) => s + l.length, 0)
   const toggleMore = () => {
     const next = !more
@@ -50,7 +53,7 @@ export function HomeMyTasks({ tasks, projects, loading }: { tasks: Task[]; proje
           <span className={`t-bodyb ${label === '지연' ? 't-red' : ''}`}>{label}</span>
           <Badge tone={label === '지연' ? 'red' : label.includes('완료') ? 'green' : 'yellow'}>{list.length}</Badge>
         </div>
-        <TaskBoard list={list} late={label === '지연'} projects={projects} onStatus={t => run(() => api.saveTask({ id: t.id, status: NEXT_TASK_STATUS[t.status] }))} onEdit={t => setEditing(t)} />
+        <TaskBoard list={list} late={label === '지연'} fresh={fresh} projects={projects} onStatus={t => run(() => api.saveTask({ id: t.id, status: NEXT_TASK_STATUS[t.status] }))} onEdit={t => setEditing(t)} />
       </div>
     ) : null
   return (

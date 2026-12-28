@@ -1,3 +1,4 @@
+import { indexFolderRows } from './fieldPhotos'
 import { createDemoSalesStrategyApi } from './salesStrategyApi'
 import { movePins } from './drawingPins'
 import { createDemoDesignApi } from './designApi'
@@ -992,6 +993,18 @@ export function createDemoApi(): Api {
     async deleteTask(id) {
       del('tasks', id)
     },
+    async taskToPersonal(id) {
+      const self = requireMe()
+      const t = store.tasks.find(x => x.id === id)
+      if (!t) throw new ApiError('할 일을 찾지 못했습니다.')
+      if (t.assignee_id !== self) throw new ApiError('내가 담당인 할 일만 개인 일정으로 바꿀 수 있습니다.')
+      const from = t.start_date ?? t.due_date ?? todayKey()
+      const to = t.due_date && t.due_date > from ? t.due_date : from
+      await this.savePersonalEvent({ title: t.title, start_date: from, end_date: to, start_time: null, memo: t.memo ?? null, done: t.status === '완료' })
+      store.work_logs = store.work_logs.filter(l => !(l.task_id === id && l.user_id === self && isTaskLogText(l.content, t.title)))
+      del('tasks', id)
+      emit('work_logs')
+    },
 
     async listProjectContacts(f) {
       requireMe()
@@ -1737,6 +1750,13 @@ export function createDemoApi(): Api {
       else list.push(row)
       persist()
       return clone(row)
+    },
+    async personalToTask(id) {
+      const self = requireMe()
+      const e = (store.personalEvents ?? []).find(x => x.id === id && x.user_id === self)
+      if (!e) throw new ApiError('개인 일정을 찾지 못했습니다.')
+      await this.saveTask({ title: e.start_time ? `${e.start_time.slice(0, 5)} ${e.title}` : e.title, assignee_id: self, start_date: e.start_date < e.end_date ? e.start_date : null, due_date: e.end_date, memo: e.memo, status: e.done ? '완료' : '할 일' })
+      await this.deletePersonalEvent(id)
     },
     async deletePersonalEvent(id) {
       const self = requireMe()
@@ -3076,7 +3096,8 @@ export function createDemoApi(): Api {
       return out.sort((a, b) => (b.modified_at ?? '').localeCompare(a.modified_at ?? ''))
     },
     driveIndexCut: () => false,
-    listSiteIndex(projectId) { return this.listDriveIndex(projectId) },
+    async listSiteFolders(projectId) { return indexFolderRows(await this.listDriveIndex(projectId)) },
+    async listFolderMedia(projectId, folderId) { return (await this.listDriveIndex(projectId)).filter(f => f.parent_id === folderId) },
     async findDriveIndex(projectId, words) {
       const w = words.trim().toLowerCase()
       return (await this.listDriveIndex(projectId)).filter(f => `${f.path ?? ''} ${f.name} ${f.modified_by ?? ''}`.toLowerCase().includes(w))
