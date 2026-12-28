@@ -10,7 +10,7 @@ import { useRouter } from '../../lib/router'
 import { preview, storyRow } from '../../lib/studio/homePost'
 import { PHOTO_ACCEPT, photoProblem } from '../../lib/studio/pictures'
 import { addPopupPicture } from '../../lib/studio/popupPhoto'
-import { KEYS, MORE, newPart, PARTS, SERIES, storyIssues, storyPhotos, storyText, type Series, type StoryDoc, type StoryKey, type StoryPart, type StoryPhoto } from '../../lib/studio/story'
+import { KEYS, LONG, MORE, newPart, PARTS, SERIES, storyIssues, storyLength, storyPhotos, storyText, type Series, type StoryDoc, type StoryKey, type StoryPart, type StoryPhoto } from '../../lib/studio/story'
 import { storyBlobs, type StoryRow } from '../../lib/studio/storyApi'
 import { ask } from '../Ask'
 import { Badge, Button, Empty, Modal, ViewTabs } from '../ui'
@@ -68,7 +68,7 @@ function Editor({ row, reviews, onReload }: { row: StoryRow; reviews: Review[]; 
   const doc = state.doc, setDoc: SetDoc = fn => setState(w => ({ ...w, doc: fn(w.doc) }))
   const home = reviews.find(r => r.id === row.home_review_id && r.status !== '내림') ?? null
   const locked = home?.status === '승인' || home?.status === '게시함'
-  const issues = useMemo(() => storyIssues(doc), [doc]), photos = storyPhotos(doc), urls = useUrls(photos)
+  const issues = useMemo(() => storyIssues(doc), [doc]), long = storyLength(doc), photos = storyPhotos(doc), urls = useUrls(photos)
   const doing = async (label: string, fn: () => Promise<void>) => { setWork(label); try { await fn() } catch (e) { toast(friendlyError(e)) } finally { setWork(null) } }
   const send = async () => {
     const bad = issues.find(x => x.block)
@@ -121,11 +121,12 @@ function Editor({ row, reviews, onReload }: { row: StoryRow; reviews: Review[]; 
           </section>
           {!locked && <section>
             <h3>보내기 전 확인</h3>
+            <p className="stry-len"><b>본문 {long.toLocaleString()}자</b><span>기준 {LONG.toLocaleString()}자</span></p>
             {issues.length ? <ul className="iva-issues">{issues.map(x => <li key={x.text} className={x.block ? 'block' : undefined}><TriangleAlert size={14} aria-hidden /> {x.text}</li>)}</ul> : <p className="rv-sub">빠진 것이 없습니다.</p>}
           </section>}
           <section>
             <h3>만드는 순서</h3>
-            <ol className="iva-steps"><li>글과 사진을 채웁니다.</li><li>핵심 정보에 기준일과 출처를 적습니다.</li><li>미리 보기로 읽어 봅니다.</li><li>배포로 보내면 검수자가 확인하고 올립니다.</li></ol>
+            <ol className="iva-steps"><li>확인한 사실로 글을 길게 채우고 사진을 고릅니다.</li><li>핵심 정보에 기준일과 출처를 적습니다.</li><li>미리 보기로 읽어 봅니다.</li><li>배포로 보내면 검수자가 확인하고 올립니다.</li></ol>
             {!home && <div className="iva-btns"><Button kind="ghost" size="sm" disabled={!!work} onClick={() => void remove()}><Trash2 size={13} /> 기사 지우기</Button></div>}
           </section>
         </aside>
@@ -179,19 +180,20 @@ function Write({ doc, setDoc, on, setOn, urls, reviews }: { doc: StoryDoc; setDo
       <h3>단락 {i + 1}{doc.parts.length > 2 && <Button kind="ghost" size="sm" onClick={() => setDoc(d => ({ ...d, parts: d.parts.filter((_, n) => n !== i) }))}><X size={13} /> 빼기</Button>}</h3>
       <div className="stry-with">{photo(p.photo, x => part(i, { photo: x }), `단락 ${i + 1} 사진`)}
         <div><label>제목<input className="input" value={p.h} placeholder="자리: 무엇을 어떻게 했는지" onChange={e => part(i, { h: e.target.value })} /></label>
-          <label>글<textarea className="input" rows={4} value={p.body} onChange={e => part(i, { body: e.target.value })} /></label>
-          <label>차례나 요점 (없으면 비움)<textarea className="input" rows={2} value={p.steps} placeholder="한 줄에 하나씩" onChange={e => part(i, { steps: e.target.value })} /></label></div></div>
+          <label>글<textarea className="input" rows={8} value={p.body} placeholder="한 줄이 한 문단입니다. 사진을 가리킬 때는 (사진 2)처럼 적습니다." onChange={e => part(i, { body: e.target.value })} /></label>
+          <label>차례나 요점 (없으면 비움)<textarea className="input" rows={2} value={p.steps} placeholder="한 줄에 하나씩" onChange={e => part(i, { steps: e.target.value })} /></label>
+          <label>표 (없으면 비움)<textarea className="input" rows={2} value={p.table ?? ''} placeholder="이름: 값. 가격이나 메뉴를 한 줄에 하나씩" onChange={e => part(i, { table: e.target.value })} /></label></div></div>
     </section>)}
     {doc.parts.length < PARTS && <Button kind="outline" size="sm" onClick={() => setDoc(d => ({ ...d, parts: [...d.parts, newPart()] }))}><Plus size={13} /> 단락 더하기</Button>}
     <section>
-      <h3>사진 묶음</h3>
-      <p className="rv-sub">사진 {MORE}장까지 나란히 보입니다. 제목을 비우면 싣지 않습니다.</p>
-      <div className="iva-two"><label>제목<input className="input" value={doc.more.h} onChange={e => more({ h: e.target.value })} /></label><label>글<textarea className="input" rows={2} value={doc.more.body} onChange={e => more({ body: e.target.value })} /></label></div>
-      {doc.more.h.trim() && <div className="stry-row">{Array.from({ length: Math.min(MORE, doc.more.photos.length + 1) }, (_, i) => <div key={i}>{photo(doc.more.photos[i] ?? null, x => setDoc(d => { const l = [...d.more.photos]; if (x) l[i] = x; else l.splice(i, 1); return { ...d, more: { ...d.more, photos: l } } }), `묶음 사진 ${i + 1}`)}</div>)}</div>}
+      <h3>마지막 단락과 더할 사진</h3>
+      <p className="rv-sub">사진은 {MORE}장까지 더합니다. 모든 사진은 홈페이지에서 옆으로 넘겨 봅니다. 제목을 비우면 싣지 않습니다.</p>
+      <div className="iva-two"><label>제목<input className="input" value={doc.more.h} onChange={e => more({ h: e.target.value })} /></label><label>글<textarea className="input" rows={6} value={doc.more.body} onChange={e => more({ body: e.target.value })} /></label></div>
+      {doc.more.h.trim() && <div className="stry-row">{Array.from({ length: Math.min(MORE, doc.more.photos.length + 1) }, (_, i) => <div key={i}>{photo(doc.more.photos[i] ?? null, x => setDoc(d => { const l = [...d.more.photos]; if (x) l[i] = x; else l.splice(i, 1); return { ...d, more: { ...d.more, photos: l } } }), `더할 사진 ${i + 1}`)}</div>)}</div>}
     </section>
     <section>
       <h3>마무리</h3>
-      {box('see', '공간에서 볼 점', 3, '이 공간에서 무엇을 배우거나 볼 수 있는지')}
+      {box('see', '공간에서 볼 점', 6, '이 공간에서 무엇을 배우거나 볼 수 있는지')}
       <div className="iva-two">{box('writer', '글쓴이')}{box('photoBy', '사진')}</div>
       {box('sources', '출처', 3, '이름 https://주소. 한 줄에 하나씩')}
     </section>
