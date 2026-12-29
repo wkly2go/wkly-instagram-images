@@ -17,3 +17,10 @@ export const rootOf = (url: string | null) => url?.match(/\/folders\/([A-Za-z0-9
 export const boardPlaceOf = (r: Pick<BoardRow, 'title'>) => ['01.협의자료', '위클리 보드', clean(r.title ?? '', 60) || '제목 없음']
 /** 보드에는 사진 이름이 남지 않으므로 날짜 + 사진 표시 앞 8자 */
 export const boardNameOf = (r: Pick<BoardRow, 'path' | 'key' | 'created_at'>) => `${dayOf(r.created_at)}_보드 사진_${r.key.split('/')[1].slice(0, 8)}.${r.path.split('.').pop()}`
+
+export interface DocRow { id: string; path: string; name: string; mime: string | null; size: number; company: string; kind: string; category: string | null; tries: number }
+/** 회사 자료실 (인트라넷) / <회사> / <구분> / <분류> — 화면에서 올릴 때(drive-upload mode 'company')와 같은 자리 */
+export const docPlaceOf = (r: Pick<DocRow, 'company' | 'kind' | 'category'>) => [r.company, r.kind, clean(r.category ?? '', 60)].filter(Boolean)
+/** 큰 파일은 8MB 씩 옮김 (구글은 256KB 배수만 받음) */
+export const CHUNK = 8 * 1024 * 1024
+export const chunksOf = (size: number, step = CHUNK) => Array.from({ length: Math.ceil(size / step) }, (_, i) => ({ from: i * step, to: Math.min(size, (i + 1) * step) - 1 }))

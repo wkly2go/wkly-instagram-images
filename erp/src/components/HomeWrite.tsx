@@ -3,6 +3,7 @@ import { Pencil, Trash2 } from 'lucide-react'
 import { useAction, useApp, useAsync } from '../lib/app'
 import { addDays, shortDate, timeLabel, todayKey, weekRange, weekday } from '../lib/date'
 import { Link } from '../lib/router'
+import { PERSONAL_TITLE_MAX } from '../lib/personalTasks'
 import { isTaskLogText, taskInLog } from '../lib/taskLog'
 import type { Project, Task, WorkLog } from '../lib/types'
 import { ask } from './Ask'
@@ -18,18 +19,19 @@ const LOG_DAYS = 14
 const TITLE_MAX = 300
 
 /** 쓰는 글의 종류 — 한 칸에서 고름 */
-type Mode = '할 일' | '진행 중' | '한 일' | '업무 지시'
+type Mode = '할 일' | '진행 중' | '한 일' | '업무 지시' | '개인'
 const MODES: [Mode, string][] = [
   ['할 일', '앞으로 할 일 — 내 할 일에 들어갑니다'],
   ['진행 중', '지금 하는 일 — 내 할 일과 오늘 업무 일지에 함께 들어갑니다'],
   ['한 일', '한 일 — 업무 일지에 들어갑니다'],
   ['업무 지시', '팀원에게 맡길 일 — 그 사람의 할 일에 들어가고 알림이 갑니다'],
+  ['개인', '나만 보는 할 일 — 팀 목록 · 달력 · 업무 일지 어디에도 나오지 않습니다'],
 ]
 
 /**
  * 개인 업무 맨 위 '할 일 · 업무 일지 쓰기' (2026-12-28 대표 '할일 쓰기와 내할일 연동되게 만들고, 업무일지 쓰기와 할일 쓰기를 통합해')
  * 한 칸에 적고 할 일 · 진행 중 · 한 일 · 업무 지시(사람 팀원에게 · '그리고 사람 팀원에게 업무 지시할 수 있는것도 넣어')만 고른다. 할 일 · 진행 중은 tasks(→ 진행 중 · 완료로 바뀌면 서버가 일지에 적음), 한 일은 업무·근태와 같은 work_logs.
- * 개인 일정은 여기서 쓰지 않는다(달력의 '개인 일정' · 업무 일지에 들어가지 않음).
+ * '개인'은 나만 보는 할 일(personal_events · 대표 '할일 중 개인업무는 외부에 노출안되게 만들어') — tasks 와 업무 일지에는 넣지 않는다.
  * day = 달력에서 고른 날(null = 오늘). 지난 날을 고르면 그날 일지, 앞날이면 그날 마감. onAdded = 새 할 일을 아래 '내 할 일' 표에서 표시.
  */
 export function HomeWrite({ projects, tasks, day, onAdded }: { projects: Project[]; tasks: Task[]; day: string | null; onAdded: (id: string) => void }) {
@@ -40,8 +42,8 @@ export function HomeWrite({ projects, tasks, day, onAdded }: { projects: Project
   const [keepOpen, setKeepOpen] = useState(false)
   // undefined = 직접 고르지 않음 → 달력에서 지난 날을 골랐으면 한 일, 아니면 할 일
   const [modeSet, setMode] = useState<Mode | undefined>(undefined)
-  // 쓰던 글이나 업무 지시가 있으면 달력에서 날짜를 눌러도 종류를 그대로 (안 그러면 팀원에게 줄 일이 내 할 일로 들어감)
-  useEffect(() => { if (!text.trim()) setMode(m => (m === '업무 지시' ? m : undefined)) }, [day]) // eslint-disable-line react-hooks/exhaustive-deps
+  // 쓰던 글이나 업무 지시 · 개인이 있으면 달력에서 날짜를 눌러도 종류를 그대로 (안 그러면 팀원에게 줄 일이 내 할 일로, 개인 일이 팀에 보이는 할 일로 들어감)
+  useEffect(() => { if (!text.trim()) setMode(m => (m === '업무 지시' || m === '개인' ? m : undefined)) }, [day]) // eslint-disable-line react-hooks/exhaustive-deps
   const today = todayKey()
   const past = day && day < today ? day : null
   const mode = modeSet ?? (past ? '한 일' : '할 일')
@@ -82,7 +84,7 @@ export function HomeWrite({ projects, tasks, day, onAdded }: { projects: Project
         {MODES.map(([m, title]) => (
           <Chip key={m} active={mode === m} title={title} onClick={() => setMode(m)}>{m}</Chip>
         ))}
-        <span className="t-cap">{mode === '한 일' ? `${name} 업무 일지에 적힙니다` : mode === '업무 지시' ? '받는 사람의 할 일에 들어가고 알림이 갑니다' : mode === '진행 중' ? '내 할 일과 오늘 업무 일지에 함께 적힙니다' : '내 할 일에 들어가고, 시작하거나 끝내면 업무 일지에 적힙니다'}</span>
+        <span className="t-cap">{mode === '한 일' ? `${name} 업무 일지에 적힙니다` : mode === '업무 지시' ? '받는 사람의 할 일에 들어가고 알림이 갑니다' : mode === '개인' ? '🔒 나만 보입니다 · 팀과 관리자에게 보이지 않고 업무 일지에도 적히지 않습니다' : mode === '진행 중' ? '내 할 일과 오늘 업무 일지에 함께 적힙니다' : '내 할 일에 들어가고, 시작하거나 끝내면 업무 일지에 적힙니다'}</span>
       </div>
       {mode === '한 일' ? (
         <LogComposer
@@ -138,6 +140,9 @@ function TaskFields({ projects, day, mode, text, onText, onAdded }: { projects: 
   const { busy, run } = useAction()
   const status = mode === '진행 중' ? '진행 중' : '할 일'
   const give = mode === '업무 지시'
+  // 개인: 본인만 읽는 personal_events 로 (날짜가 꼭 있어야 해서 '날짜 없음'은 없음)
+  const personal = mode === '개인'
+  const max = personal ? PERSONAL_TITLE_MAX : TITLE_MAX
   // 받는 사람: 일하는 사람 팀원만 (나 · AI 팀원 제외)
   const people = profiles.filter(p => p.active && !p.is_agent && p.id !== me.id)
   const [to, setTo] = useState('')
@@ -147,19 +152,20 @@ function TaskFields({ projects, day, mode, text, onText, onAdded }: { projects: 
   // undefined = 직접 고르지 않음 → 달력에서 고른 날(지난 날이면 오늘)
   const [dueSet, setDue] = useState<string | null | undefined>(undefined)
   useEffect(() => setDue(undefined), [day])
-  const due = dueSet === undefined ? (day && day > today ? day : today) : dueSet
+  const dayDue = day && day > today ? day : today
+  const due = dueSet === undefined || (personal && !dueSet) ? dayDue : dueSet
   // null = 아직 고르지 않음 → 적은 글에서 프로젝트를 찾아 연결 (업무 일지와 같은 방식)
   const [picked, setPicked] = useState<string | null>(null)
-  const guessed = picked === null ? guessLinks(text, projects, []).projectId ?? '' : ''
+  const guessed = picked === null && !personal ? guessLinks(text, projects, []).projectId ?? '' : ''
   const projectId = picked ?? guessed
-  const long = text.trim().length > TITLE_MAX
+  const long = text.trim().length > max
   const save = async () => {
     const t = text.trim()
     if (!t || busy || long || (give && !to)) return
     const where = !due ? '날짜 없음' : due === today ? '오늘' : due <= weekEnd ? '이번 주' : '이후'
     const ok = await run(
-      async () => onAdded((await api.saveTask({ title: t, assignee_id: give ? to : me.id, project_id: projectId || null, due_date: due, status })).id),
-      give ? `${profileName(to)}님에게 지시했습니다. 아래 '내가 지시한 업무'에 있습니다.` : `${status === '진행 중' ? '내 할 일과 업무 일지에 넣었습니다.' : '할 일을 넣었습니다.'} 아래 '내 할 일'의 '${where}'에 있습니다.`,
+      async () => onAdded(personal && due ? (await api.savePersonalEvent({ title: t, start_date: due, end_date: due })).id : (await api.saveTask({ title: t, assignee_id: give ? to : me.id, project_id: projectId || null, due_date: due, status })).id),
+      personal ? "나만 보는 개인 업무로 넣었습니다. 아래 '내 할 일'의 '개인 업무'에 있습니다." : give ? `${profileName(to)}님에게 지시했습니다. 아래 '내가 지시한 업무'에 있습니다.` : `${status === '진행 중' ? '내 할 일과 업무 일지에 넣었습니다.' : '할 일을 넣었습니다.'} 아래 '내 할 일'의 '${where}'에 있습니다.`,
     )
     if (!ok) return
     onText('')
@@ -177,12 +183,12 @@ function TaskFields({ projects, day, mode, text, onText, onAdded }: { projects: 
         <div className="home-task-due" role="group" aria-label="마감">
           <Chip active={due === today} onClick={() => setDue(today)}>오늘</Chip>
           <Chip active={due === tomorrow} onClick={() => setDue(tomorrow)}>내일</Chip>
-          <Chip active={due === null} onClick={() => setDue(null)}>날짜 없음</Chip>
+          {!personal && <Chip active={due === null} onClick={() => setDue(null)}>날짜 없음</Chip>}
           <input className="input" type="date" min={today} value={due ?? ''} onChange={e => setDue(e.target.value || null)} aria-label="마감 날짜 고르기" title="마감 날짜 고르기" />
         </div>
         <Button size="sm" disabled={busy || long || !text.trim() || (give && !to)} onClick={save}>{give ? '지시' : '추가'}</Button>
       </div>
-      <textarea className="textarea log-text" rows={2} placeholder={give ? '무엇을 맡길까요? (Enter 지시)' : status === '진행 중' ? '지금 무엇을 하고 있나요? (Enter 추가)' : '무엇을 해야 하나요? (Enter 추가)'} value={text} onChange={e => onText(e.target.value)} onKeyDown={onKey} aria-label="할 일 내용" />
+      <textarea className="textarea log-text" rows={2} placeholder={give ? '무엇을 맡길까요? (Enter 지시)' : personal ? '나만 볼 할 일을 적어 주세요 (Enter 추가)' : status === '진행 중' ? '지금 무엇을 하고 있나요? (Enter 추가)' : '무엇을 해야 하나요? (Enter 추가)'} value={text} onChange={e => onText(e.target.value)} onKeyDown={onKey} aria-label="할 일 내용" />
       <div className="row log-links">
         {give && (
           <select className="select home-task-to" value={to} onChange={e => setTo(e.target.value)} aria-label="받는 사람">
@@ -190,10 +196,10 @@ function TaskFields({ projects, day, mode, text, onText, onAdded }: { projects: 
             {people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         )}
-        <ProjectPick projects={projects} value={projectId} onChange={setPicked} />
+        {!personal && <ProjectPick projects={projects} value={projectId} onChange={setPicked} />}
       </div>
       {guessed && <span className="auto-link t-cap">적은 글로 프로젝트를 자동 연결했습니다. 다르면 위에서 바꾸세요.</span>}
-      {long && <span className="t-cap t-red">할 일은 {TITLE_MAX}자까지입니다. 자세한 내용은 아래 '할 일 추가'의 메모에 적어 주세요.</span>}
+      {long && <span className="t-cap t-red">{personal ? `개인 업무는 ${max}자까지입니다. 자세한 내용은 넣은 뒤 줄을 눌러 메모에 적어 주세요.` : `할 일은 ${max}자까지입니다. 자세한 내용은 아래 '할 일 추가'의 메모에 적어 주세요.`}</span>}
     </div>
   )
 }

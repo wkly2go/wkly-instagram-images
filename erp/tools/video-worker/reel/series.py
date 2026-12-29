@@ -1,6 +1,6 @@
 """시리즈 릴스 (2026-12-26 대표 '전체 확정'): 지시서의 series 가 'curation'(골라서 소개하는 팝업) · 'route'(한 동네를 걷는 순서와 맛집) · 'tips'(가는 법 · 쓰는 법) · 'spot'(사진 찍는 자리)이면 two.py 의 말 · 자막 · 컷 계산은 그대로 두고 모양만 여기 것으로 그린다.
 없으면 예전 질문 릴스 모양이다. 이름표 · 화면 도는 효과가 없다. 물음표 · 인트로(로고) · 아웃트로(노란 끝 화면)는 질문 릴스와 같다.
-  위: 가운데 로고, 흰 · 노란 두 줄 제목(장면마다 다르게) · 아래: 검은 테 흰 자막 · 위아래 끝은 같은 값으로 흐리고 어둡게
+  위: 가운데 로고, 흰 · 노란 두 줄 제목(장면마다 다르게) · 아래: 검은 테 흰 자막 · 위아래 끝은 같은 값으로 어둡게만 (흐림은 커버에만 · 2026-12-28 대표)
   card steps: 지금 말하는 단계 하나를 알약 칸에. from 이 그 장면의 첫 번호
   blocks[].here {x, y, k, frame}: 노란 '여기 서세요' 표시. frame 이면 담을 자리를 노란 점선 네모로
   커버 style 'curation' · 'route' · 'tips' · 'spot': {name 이름, lines [큰 줄, 작은 줄, 작은 줄], tags: route 는 들르는 곳 네다섯(세 번째가 맛집), tips 는 할 일 셋, spot 은 자리 이름}
@@ -60,20 +60,13 @@ def small(make, s, size, room, low=30):
 @lru_cache(maxsize=1)
 def edges():
     d = np.minimum(np.arange(H), H - 1 - np.arange(H))
-    rows = np.flatnonzero(d < 330)
-    return smooth(d, 330)[:, None, None], .45 * smooth(d, 560)[:, None, None], (rows[rows < H / 2][-1] + 1)
+    return .45 * smooth(d, 560)[:, None, None]
 
 
-def soften(fr):
-    blur, dark, n = edges()
-    for a, b in ((0, n), (H - n, H)):
-        pad0, pad1 = max(0, a - 60), min(H, b + 60)
-        part = cv2.resize(fr[pad0:pad1], (W // 4, (pad1 - pad0) // 4), interpolation=cv2.INTER_AREA)
-        part = cv2.resize(cv2.GaussianBlur(part, (0, 0), 2.5), (W, pad1 - pad0), interpolation=cv2.INTER_LINEAR)[a - pad0:b - pad0]
-        k = blur[a:b]
-        fr[a:b] = (fr[a:b] * (1 - k) + part * k).astype(np.uint8)
+def darken(fr):
+    """글자 뒤만 어둡게. 영상은 흐리지 않는다"""
     for a, b in ((0, 560), (H - 560, H)):
-        k = dark[a:b]
+        k = edges()[a:b]
         fr[a:b] = (fr[a:b] * (1 - k) + np.float32(INK) * k).astype(np.uint8)
 
 
@@ -194,7 +187,7 @@ def dress(frame, f, b, plan):
             frame[:] = cv2.convertScaleAbs(frame, alpha=1 - two.DIM[card['kind']] * (two.ease(sec(card['at']) / .15) if card['kind'] == 'why' else 1))
         two.DRAW[card['kind']](frame[SHIFT:], card, sec(card['at']), sec(card['first']), sec(card['second']))
     two.opening(frame, f, b, two.MID + SHIFT)
-    soften(frame)
+    darken(frame)
     style = plan.get('look') or {}
     spot = style.get('logo') or {}
     if not spot.get('off'):
@@ -239,7 +232,7 @@ def word(series):
 
 
 def shaded(im):
-    """3:4 로 잘린 화면의 위아래 끝부터 흐리고 어둡게"""
+    """커버: 3:4 로 잘린 화면의 위아래 끝부터 흐리고 어둡게"""
     y = np.arange(im.height) / 2
     d = np.maximum(0, np.minimum(y - 240, 1680 - y))
     mask = lambda v: Image.fromarray(np.repeat((255 * v).astype(np.uint8)[:, None], im.width, 1))

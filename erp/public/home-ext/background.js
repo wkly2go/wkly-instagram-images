@@ -1,6 +1,6 @@
 // 글 하나를 홈페이지 글쓰기 화면에 채우고 저장한다. 열쇠와 비밀번호는 다루지 않고, 이 크롬에 로그인된 상태만 씀
 const HOME = 'https://wkly.imweb.me', SITE = 'https://www.thewklyn.com'
-const BOARDS = { schedule: 'b2026030925ea8477b4971', interview: 'b20260309d9788d914e09d', trend: 'b20260309e7d32c8c996a3', 'POPUP-ITEMS': 'b20260309d4f0f2e4f828a' }
+const BOARDS = { feature: 'b202612286baf9a0147085', schedule: 'b2026030925ea8477b4971', interview: 'b20260309d9788d914e09d', trend: 'b20260309e7d32c8c996a3', 'POPUP-ITEMS': 'b20260309d4f0f2e4f828a' }
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 let busy = false
 
@@ -76,12 +76,14 @@ async function fill(job) {
     const title = document.querySelector('#post_subject')
     title.value = job.title
     for (const t of ['input', 'change']) title.dispatchEvent(new Event(t, { bubbles: true }))
-    const li = await until(() => [...document.querySelectorAll('.category_dropdown li')].find(x => x.textContent.trim() === job.category), 5000)
-    if (!li) return no(`홈페이지에 '${job.category}' 분류가 없습니다.`)
-    for (const t of ['mousedown', 'mouseup', 'click']) (li.querySelector('a') ?? li).dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true }))
-    await nap(600)
-    const cat = document.querySelector('#category_type')?.value
-    if (!cat || cat === '0') return no(`'${job.category}' 분류를 고르지 못했습니다.`)
+    if (job.board !== 'feature') { // 특집기사 게시판은 분류가 없음
+      const li = await until(() => [...document.querySelectorAll('.category_dropdown li')].find(x => x.textContent.trim() === job.category), 5000)
+      if (!li) return no(`홈페이지에 '${job.category}' 분류가 없습니다.`)
+      for (const t of ['mousedown', 'mouseup', 'click']) (li.querySelector('a') ?? li).dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true }))
+      await nap(600)
+      const cat = document.querySelector('#category_type')?.value
+      if (!cat || cat === '0') return no(`'${job.category}' 분류를 고르지 못했습니다.`)
+    }
     // 목록에 보이는 대표 이미지는 첫 사진
     const cover = document.querySelector('input[name=represent_img]')
     if (cover && !(cover.value && urls[0].includes(cover.value))) { cover.value = new URL(urls[0]).pathname; cover.dispatchEvent(new Event('change', { bubbles: true })) }

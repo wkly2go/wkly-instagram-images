@@ -1,0 +1,66 @@
+/* 제작실 › 특집기사 (2026-12-28) — 뼈대는 Interview.css 의 iva- · 회색 토큰만. 미리 보기(wka-)의 진짜 모양은 홈페이지 코드에 있고 여기는 순서와 배치만 같게 */
+.stry-main { min-width: 0; display: flex; flex-direction: column; gap: 18px; }
+.rv .stry-list .rv-row { grid-template-columns: minmax(0, 2.4fr) minmax(0, 1fr) minmax(0, 1fr) 16px; }
+.iva-side > .iva-form > label:not(.btn) { padding: 0; border: 0; background: none; }
+.stry-open { display: grid; gap: 6px; }
+.stry-open li { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: 8px 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); }
+.stry-name { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.stry-name > span { display: flex; flex-wrap: wrap; gap: 2px 12px; }
+.stry-name a { color: var(--tx-sub); white-space: nowrap; }
+.stry-meta { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.stry-with { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 14px; align-items: start; }
+.stry-with > div:last-child { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.stry-photo { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.stry-photo > :is(img, span) { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; display: grid; place-items: center; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-flat); color: var(--tx-sub); }
+.stry-photo > div { display: flex; gap: 4px; }
+.stry-row { display: grid; grid-template-columns: repeat(3, minmax(0, 200px)); gap: 14px; }
+.stry-len { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; margin-bottom: 8px; color: var(--tx-sub); } .stry-len b { color: var(--tx-title); font-weight: 600; }
+.stry-key { display: grid; grid-template-columns: 150px minmax(0, 1fr) minmax(0, 1fr) 32px; gap: 8px 10px; align-items: end; padding-bottom: 12px; border-bottom: 1px solid var(--fx-stroke); }
+.stry-key .wide { grid-column: 1 / -1; }
+.stry-reels { display: grid; gap: 4px; }
+.stry-reels li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 4px 4px 10px; border: 1px solid var(--fx-stroke); border-radius: 3px; }
+.iva-form > section > h3 { display: flex; align-items: center; justify-content: space-between; }
+.stry-pick { display: grid; gap: 12px; }
+.stry-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.stry-bar .select { flex: 1; min-width: 200px; }
+.stry-pick .iva-pics { margin: 0; padding: 0; list-style: none; }
+.stry-pick .iva-pics button { width: 100%; padding: 0; border: 0; background: none; cursor: pointer; }
+.stry-pick .iva-pics :is(img, button > span) { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; display: block; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-flat); }
+
+.stry-view { min-width: 0; padding: 20px; border: 1px solid var(--fx-stroke-strong); border-radius: 3px; background: var(--nm-face); color: var(--tx-body); line-height: 1.75; }
+:is(.stry-view, .hd-body) .wka img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; display: block; border: 1px solid var(--fx-stroke-strong); }
+:is(.stry-view, .hd-body) .wka :is(h1, h2, b) { color: var(--tx-title); }
+:is(.stry-view, .hd-body) .wka h1 { font-size: var(--fs-title); line-height: 1.4; margin: 10px 0; }
+:is(.stry-view, .hd-body) .wka h2 { font-size: var(--fs-sub); margin-bottom: 6px; }
+:is(.stry-view, .hd-body) .wka p + p { margin-top: 8px; }
+.wka-cover { position: relative; min-height: 420px; }
+.wka .wka-cover > p { position: absolute; inset: 0; } .wka .wka-cover > .wka-tall { display: none; }
+:is(.stry-view, .hd-body) .wka .wka-cover img { height: 100%; aspect-ratio: auto; }
+.wka-y0 img { object-position: 50% 0; } .wka-y25 img { object-position: 50% 25%; } .wka-y75 img { object-position: 50% 75%; } .wka-y100 img { object-position: 50% 100%; }
+:is(.stry-view, .hd-body) .wka .wka-cover h1 { position: absolute; left: 20px; right: 20px; bottom: 20px; margin: 0; }
+.wka-cover h1 span { display: table; padding: 2px 10px; background: var(--nm-face); } .wka-cover h1 .wka-nb { display: inline; padding: 0; } .wka-t2 { margin-top: 6px; font-size: var(--fs-sub); }
+.wka-head, .wka-foot { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: 28px; align-items: start; margin-top: 20px; }
+.wka-text { margin-top: 20px; } .wka-slide { display: flex; gap: 10px; margin-top: 20px; overflow-x: auto; scroll-snap-type: x mandatory; }
+.wka-fig { flex: 0 0 220px; min-width: 0; scroll-snap-align: start; }
+.wka-end { margin-top: 20px; padding: 20px; border: 1px solid var(--fx-stroke-strong); font-weight: 600; }
+.wka-p + .wka-p, .wka-part + .wka-p { margin-top: 14px; }
+.wka-part { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--fx-stroke-strong); }
+.wka-chips span { display: inline-block; padding: 0 8px; border: 1px solid var(--fx-stroke-strong); font-weight: 600; white-space: nowrap; }
+:is(.wka-info, .wka-tab) { width: 100%; margin-top: 14px; border-collapse: collapse; }
+:is(.wka-info, .wka-tab) :is(th, td) { padding: 8px 10px; border-bottom: 1px solid var(--fx-stroke); text-align: left; vertical-align: top; }
+:is(.wka-info, .wka-tab) th { background: var(--nm-flat); color: var(--tx-sub); font-weight: 500; }
+.wka-info th { white-space: nowrap; } .wka-tab th { width: 40%; }
+.wka-nb { white-space: nowrap; }
+:is(.stry-view, .hd-body) .wka .wka-act { margin-top: 12px; }
+.wka-act a { display: inline-block; padding: 7px 18px; background: var(--ink-strong); color: var(--nm-face); font-weight: 600; }
+.wka-cap { margin-top: 6px; }
+@container rv (max-width: 900px) { :is(.wka-head, .wka-foot) { grid-template-columns: minmax(0, 1fr); } }
+@container rv (max-width: 760px) {
+  .rv .stry-list .rv-row { grid-template-columns: minmax(0, 1fr) auto 16px; }
+  .stry-row { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+  .stry-meta, .stry-open li, .stry-with { grid-template-columns: minmax(0, 1fr); }
+  .stry-with .stry-photo { max-width: 180px; }
+  .stry-key { grid-template-columns: minmax(0, 1fr) 40px; } .stry-key label { grid-column: 1; } .stry-key .icon-btn { grid-column: 2; grid-row: 1; }
+  .stry-key .wide { grid-column: 1; }
+  .stry-view { padding: 14px; }
+}

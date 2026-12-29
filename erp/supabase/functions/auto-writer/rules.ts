@@ -84,7 +84,8 @@ export const sourcesOf = (facts: Fact[]) => {
 export const factText = (facts: Fact[]) => facts.map((f, i) => `${i + 1}. ${f.text}\n${f.proofs.map(p => `   - ${p.outlet} ${p.date}: "${p.quote}"`).join('\n')}`).join('\n')
 
 // ── 트렌드 원고 쓰기
-export interface Shot { idx: number; title: string; images: string[] }
+/** by: 글에 적힌 사진 제공처 (없거나 우리가 찍었으면 더위클리) */
+export interface Shot { idx: number; title: string; by?: string; images: string[] }
 const KEYS = ['title', 'h2', 'h1', 'what', 'lead', 'nut', 'readers', 'tags', 'now', 'flow', 'theme', 'limits', 'insight', 'points', 'summary', 'slogan'] as const
 export const ARTICLE_TOOL = {
   name: 'save_article', description: '완성한 원고를 낸다', strict: true,
@@ -121,7 +122,7 @@ export function toTrend(v: unknown, x: { today: string; facts: Fact[]; shots: Sh
     const shot = x.shots.find(q => q.idx === p.idx), url = shot?.images[(p.n ?? 1) - 1], at = (p.page ?? 0) - 1
     if (!shot || !url || !d.photos[at] || d.photos[at].pic || taken.has(url)) continue
     taken.add(url)
-    d.photos[at] = { alt: s(p.alt) || shot.title, credit: '더위클리', url: `https://www.thewklyn.com/POPUP-ITEMS/?bmode=view&idx=${shot.idx}`, pic: { url, name: `item-${shot.idx}-${p.n ?? 1}` } }
+    d.photos[at] = { alt: s(p.alt) || shot.title, credit: shot.by || '더위클리', url: `https://www.thewklyn.com/POPUP-ITEMS/?bmode=view&idx=${shot.idx}`, pic: { url, name: `item-${shot.idx}-${p.n ?? 1}` } }
   }
   return d
 }
