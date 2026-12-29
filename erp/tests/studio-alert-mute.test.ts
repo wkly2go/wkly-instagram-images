@@ -18,3 +18,10 @@ test('사람 id 를 적지 않고 권한은 건드리지 않는다', () => {
   assert.ok(!/[0-9a-f]{8}-[0-9a-f]{4}-/.test(sql))
   assert.ok(!/set\s+(reviewers|makers)|\bdrop\b|\bdelete\b/i.test(sql))
 })
+
+test('대표 대신 받을 사람에게 한 번만 보낸다', () => {
+  const next = readFileSync(new URL('../supabase/migrations/20261229120000_studio_alert_instead.sql', import.meta.url), 'utf8')
+  assert.ok(next.includes('not (p.id = any (r.quiet))'), '받지 않는 사람에게 되돌아가지 않음')
+  assert.ok(next.includes('not exists (select 1 from public.notifications n'), '같은 알림을 두 번 보내지 않음')
+  assert.ok(!/[0-9a-f]{8}-[0-9a-f]{4}-|\bdrop\b|\bdelete\b/i.test(next))
+})
