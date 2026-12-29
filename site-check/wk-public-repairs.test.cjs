@@ -26,7 +26,7 @@ async function open(t, route, {width=360, html='', status=()=>404, active=true}=
   page.on('pageerror', e => errors.push(e.message));
   await page.route('**/*', async request => {
     const url = request.request().url();
-    if (url === origin + route) return request.fulfill({contentType:'text/html',
+    if (url === origin + route) return request.fulfill({contentType:'text/html;charset=utf-8',
       body:'<!doctype html><script id="wk-mobile-recovery-v1">window.__wkMobileRecovery='+active+'</script><body>'+html});
     requests.push(url);
     const code = status(url, requests.filter(u => u === url).length);
@@ -70,6 +70,33 @@ test('missing secondary photo leaves a full readable link, not a recovered image
   assert.equal(await page.locator('a').last().locator('img').count(),1);
   assert.equal(await page.locator('#wk-mobile-recovery-v1').getAttribute('data-image-restored'),null);
 });
+test('a related report preserves its own main image and the full text link if the thumbnail fails',async t=>{
+  const html = '<div id="wkln"><div class="wkln-car"><img src="'+oldPoster+'"></div>'+
+    '<div class="wkln-grid"><a class="wkln-card" href="/trend?ln=zh-tw&post=174917063">'+
+    '<div class="ph"><img src="'+thumb+'"></div><div class="tx"><div class="nm">書籤麵包</div></div></a></div></div>';
+  const {page,requests}=await open(t,'/trend?ln=zh-tw&post=172244084',{html});
+  await page.locator('a[data-wk-media="text-only"]').waitFor();
+  assert.equal(await page.locator('a').innerText(),'書籤麵包');
+  assert.equal(await page.locator('.wkln-car img').getAttribute('src'),oldPoster);
+  assert.ok(!requests.includes(poster));
+});
+
+test('a thumbnail error before expanding a related story preserves the disclosure and link',async t=>{
+  const href='/trend?ln=en&post=174917063';
+  const html='<div id="wkln"><div class="wkln-grid"><a class="wkln-card" data-w3-fold hidden="until-found" href="'+href+'">'+
+    '<div class="ph"><img src="'+thumb+'"></div><div class="tx"><div class="nm">Related title</div></div></a></div>'+
+    '<div class="wkln-car" hidden><img src="'+oldPoster+'"></div></div>';
+  const {page,requests}=await open(t,article,{html});
+  const link=page.locator('a');
+  assert.equal(await link.getAttribute('hidden'),'until-found');
+  assert.equal(await link.getAttribute('href'),href);
+  assert.equal(await link.getAttribute('data-wk-media'),'text-only');
+  assert.equal(await link.locator('img').count(),0);
+  await link.evaluate(a=>a.removeAttribute('hidden'));
+  assert.equal(await link.innerText(),'Related title');
+  assert.ok(!requests.includes(poster));
+});
+
 test('a transient article failure gets a single retry, not an endless loop',async t=>{
   const {page,requests} = await open(t,'/trend/?bmode=view&idx=174916500',{
     html:'<div class="board_txt_area"><img src="'+coffee+'"></div>',status:(_,n)=>n===2?200:503
@@ -116,8 +143,70 @@ test('healthy images, PC articles, previews, disabled guards and other articles 
     assert.equal(await page.locator('img').getAttribute('src'),oldPoster);
   }
 });
-test('the card contains the full tap target and the PC shine stays within the bar',async t=>{
-  const {page}=await open(t,'/POPUP-ITEMS',{html:`
+test('long home event titles wrap beside the subscription button on desktop only',async t=>{
+  const title='현대백화점 무역센터점 크리스마스 - Christmas in New York City →';
+  const {page,requests}=await open(t,'/',{width:1366,html:`
+    <meta charset="utf-8">
+    <style>
+      .wk-pillg{display:flex;gap:8px;align-items:center}
+      .wk-urgent{display:flex;align-items:center;gap:8px;box-sizing:border-box;
+        font:800 14px/1.2 sans-serif;white-space:nowrap;padding:7px 14px 7px 10px;
+        border:1px solid;flex:0 0 423px;overflow:hidden!important}
+      .wk-urgent i{flex:none;width:9px;height:9px}
+      .wk-urgent b{white-space:nowrap;padding:1px 7px}
+      @media (max-width:991px) {
+        .wk-urgent{display:block;flex:1;min-width:0;text-overflow:ellipsis}
+      }
+    </style>
+    <div id="wkv2"><section class="c-hero">
+      <span class="wk-pillg">
+        <a href="#event" class="wk-urgent"><i></i><b>D-2 종료</b>${title}</a>
+        <button class="wk-sub-btn">구독</button>
+      </span><h1>팝업</h1>
+    </section></div>`});
+  await page.setViewportSize({width:1366,height:900});
+  const badge=page.locator('.wk-urgent');
+  assert.equal(await page.locator('#wk-public-repairs').count(),1);
+  const measure=disabled=>badge.evaluate((a,disabled)=>{
+    const sheet=document.getElementById('wk-public-repairs').sheet;
+    sheet.disabled=disabled;
+    const r=a.getBoundingClientRect(), range=document.createRange();
+    range.selectNodeContents(a.lastChild);
+    const lines=[...range.getClientRects()];
+    return {
+      fits:lines.every(l=>l.left>=r.left && l.right<=r.right && l.top>=r.top && l.bottom<=r.bottom),
+      clear:r.right<document.querySelector('.wk-sub-btn').getBoundingClientRect().left &&
+        r.bottom<=document.querySelector('h1').getBoundingClientRect().top,
+      overflow:a.scrollWidth-a.clientWidth, lines:lines.length,
+      wrap:getComputedStyle(a).whiteSpace, height:r.height, width:r.width
+    };
+  },disabled);
+  const before=await measure(true);
+  assert.ok(!before.fits && before.overflow>4);
+  const after=await measure(false);
+  assert.ok(after.fits && after.clear && after.lines>1);
+  assert.equal(after.overflow,0);
+  assert.equal(after.width,before.width);
+  assert.equal(await badge.evaluate(a=>a.lastChild.data),title);
+  assert.equal(await badge.getAttribute('href'),'#event');
+  for(const width of [360,767,991]) {
+    await page.setViewportSize({width,height:780});
+    const original=await measure(true);
+    assert.equal(original.wrap,'nowrap');
+    assert.deepEqual(await measure(false),original);
+  }
+  assert.deepEqual(requests,[]);
+});
+test('non-public board parameters leave the page unchanged',async t=>{
+  for(const query of ['popup=xx','popup=1&mode=edit','popup=1&popup=2','bmode=view&idx=123']){
+    const {page}=await open(t,'/POPUP-ITEMS/?'+query);
+    assert.equal(await page.locator('#wk-public-repairs').count(),0);
+  }
+});
+
+for(const route of ['/POPUP-ITEMS','/POPUP-ITEMS/?popup=175634372']){
+test('preserve tap targets and contain the PC shine on '+route,async t=>{
+  const {page}=await open(t,route,{html:`
     <style>.wi-card{display:block;position:relative;width:144px;height:180px;overflow:hidden}
     .wi-add{position:absolute;top:6px;right:6px;rotate:-4deg;width:58px;height:32px}
     .wi-add::before{content:"";position:absolute;inset:-10px}
@@ -141,3 +230,4 @@ test('the card contains the full tap target and the PC shine stays within the ba
   await page.emulateMedia({reducedMotion:'reduce'});
   assert.equal(await page.locator('.wi-bt').evaluate(b=>getComputedStyle(b,'::after').animationName),'none');
 });
+}

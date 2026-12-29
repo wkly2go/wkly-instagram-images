@@ -10,21 +10,42 @@
       !window.__wkMobileRecovery || document.getElementById(id) ||
       [...query.keys()].some(k => query.getAll(k).length !== 1)) return;
 
-  const list = path === '/popup-items' && !page.search;
+  const home = page.pathname === '/' && !page.search;
+  // A shared popup opens on top of the same board, with the same controls.
+  const list = path === '/popup-items' && (!page.search ||
+    (query.size === 1 && /^[1-9]\d*$/.test(query.get('popup') || '')));
   const lang = query.get('ln');
   const translated = ['en', 'ja', 'zh-cn', 'zh-tw'].includes(lang) &&
     query.has('post') && query.size === 2;
   const korean = query.get('bmode') === 'view' && query.has('idx') && query.size === 2;
   const article = query.get(translated ? 'post' : 'idx');
+  // Each of these translated reports links to the same related article.
+  // Recheck the actual card URL, failed image and title in textCard too.
+  const relatedReports = ['174916500', '174929713', '176112259', '175510247',
+    '172244084', '172131700', '172136760'];
   const trend = path === '/trend' && (
-    (translated && ['174916500', '174929713'].includes(article)) ||
+    (translated && relatedReports.includes(article)) ||
     (korean && article === '174916500')
   );
-  if (!list && !trend) return;
+  if (!home && !list && !trend) return;
 
   const style = document.createElement('style');
   style.id = id;
   document.head.appendChild(style);
+  if (home) {
+    // The desktop layout reserves a fixed width beside the subscription
+    // button. Let the event title wrap while keeping the deadline intact.
+    style.textContent = `
+      @media screen and (min-width:992px) {
+        #wkv2 .c-hero .wk-pillg > a.wk-urgent {
+          white-space:normal !important;
+          overflow-wrap:anywhere;
+          height:auto !important;
+        }
+        #wkv2 .c-hero .wk-pillg > a.wk-urgent > b { flex:none }
+      }`;
+    return;
+  }
   if (list) {
     // The rotated board button has a 10px hit extension. Leave it intact.
     // Paint the shine inside a stationary box instead of sliding that box
@@ -63,8 +84,14 @@
     'https://www.ikea.com/images/frakta-bag-with-personalised-initials-in-yellow-0bb6f902d2f622d1c879a26543af9bb0.jpg?imbypass=true'
   ]);
   const attempted = new WeakSet();
+  // wk-read-all can fold a related link before its thumbnail finishes loading.
+  // Only the matching text fallback may run in that folded link. Keep it
+  // collapsed and never start a hidden image request.
   const usable = img => current() && img.isConnected && !img.onerror &&
-    !img.closest('picture,form,dialog,[contenteditable], [hidden]') &&
+    !img.closest('picture,form,dialog,[contenteditable]') &&
+    (!img.closest('[hidden]') || (translated && img.src === thumbnail &&
+      img.closest('[hidden]').matches('a.wkln-card[data-w3-fold][hidden="until-found"]') &&
+      !img.closest('[hidden]').parentElement?.closest('[hidden]'))) &&
     !img.matches('[srcset],[onerror]') && (!img.currentSrc || img.currentSrc === img.src);
 
   // Keep the real link, full translated title and date if this secondary
