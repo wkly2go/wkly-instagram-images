@@ -1,5 +1,7 @@
 import {chromium} from 'playwright-core';
 import {origin,classify,revision} from './scope.mjs';
+import {recordFailures} from './evidence.mjs';
+import {halt} from './pacing.mjs';
 export const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 let browser,contexts={};
 function measure(revision){
@@ -121,12 +123,8 @@ async function inspect(row,pass){
     if(response.status>=400)traffic.failed++;
     if([403,429].includes(response.status))traffic.denied++;
   });
-  p.on('pageerror',()=>{result.script++});
+  recordFailures(p,result);
   p.on('dialog',async d=>{result.dialog=true;await d.dismiss().catch(()=>{})});
-  p.on('response',r=>{
-    if(r.status()>=400)result.missing++;
-    if(r.status()===429&&r.url().startsWith(origin+'/'))result.limit=true
-  });
   try{
     const response=await p.goto(row.url,{waitUntil:'domcontentloaded',timeout:30000});
     result.status=response?.status()||0;
@@ -143,10 +141,11 @@ async function inspect(row,pass){
         /access denied|forbidden|접근이 제한/i.test(text)?'denied':'unspecified';
       sig.pageRendered=await p.locator('#wk-mobile-recovery-v1').count()>0;
     }
-    if(result.status!==200||new URL(p.url()).origin!==origin){result.exception=true;return result}
+    if(result.status!==200||new URL(p.url()).origin!==origin||halt(result)){result.exception=true;return result}
     await p.waitForFunction(()=>document.body?.innerText.length>80&&!document.documentElement.matches('.wk-boot,.wk-hold'),null,{timeout:10000}).catch(()=>{});
     if(row.route==='translation')await p.waitForFunction(()=>document.getElementById('wkln')?.innerText.trim().length>55,null,{timeout:11000}).catch(()=>{});
     await wait(row.route==='main'?1950:1150);
+    if(halt(result))return result;
     await p.evaluate(async()=>{
       const limit=Math.min(document.documentElement.scrollHeight,24000),steps=Math.min(34,Math.ceil(limit/innerHeight));
       for(let i=1;i<=steps;i++){scrollTo({top:limit*i/steps,behavior:'instant'});await new Promise(r=>setTimeout(r,52))}
@@ -164,7 +163,7 @@ async function inspect(row,pass){
     });
     if(await p.locator('img').evaluateAll(es=>es.some(e=>e.currentSrc&&e.complete&&!e.naturalWidth&&e.offsetWidth>20)))await wait(2200);
     Object.assign(result,await p.evaluate(measure,revision),await counter());
-    try{await interactions(p,row,result)}catch{result.failedChecks++}
+    if(!halt(result))try{await interactions(p,row,result)}catch{result.failedChecks++}
     if(result.dialog)result.gated=true;
     if(new URL(p.url()).origin!==origin)result.exception=true;
   }catch{result.exception=true}
@@ -179,10 +178,10 @@ export async function chrome(row,pass=0){
  const v=await inspect(row,pass);
  const {errors}=classify(row,v);
  if(v.limit)errors.push('rate-limit');
- if(v.traffic?.denied)errors.push('access-denied');
- if(v.status===200&&!v.exception&&!v.guard)errors.push('guard-missing');
+ if(v.status===200&&!v.exception&&!halt(v)&&!v.guard)errors.push('guard-missing');
  if(row.pc&&v.applied)errors.push('desktop-change');
  if(v.clip&&row.flags.includes('clipping'))errors.push('clipping');
- return {pass:!errors.length,session:pass+1,buttons:v.buttons,updated:v.updated,contactVisible:v.contactVisible,overflow:v.overflow,broken:v.breakage,scriptErrors:v.script,traffic:v.traffic,document:v.document,status:v.status,at:v.at,errors,guard:!!v.guard,imageRestored:v.imageRestored||0,translationRestored:v.translationRestored||0,reflow:v.reflow||0};
+ return {pass:!errors.length,session:pass+1,buttons:v.buttons,updated:v.updated,contactVisible:v.contactVisible,overflow:v.overflow,broken:v.breakage,scriptErrors:v.script,traffic:v.traffic,document:v.document,status:v.status,at:v.at,errors,guard:!!v.guard,imageRestored:v.imageRestored||0,translationRestored:v.translationRestored||0,reflow:v.reflow||0,
+  exceptions:v.exceptions,resources:v.resources,deniedResource:v.deniedResource};
 }
 export async function close(){await browser?.close();contexts={};browser=null}

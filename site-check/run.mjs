@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import {chromium} from 'playwright-core';
 import {work,origin,classify,revision} from './scope.mjs';
+import {recordFailures} from './evidence.mjs';
+import {halt,retryable} from './pacing.mjs';
 
 const part=Number(process.env.PART),mode=process.env.MODE;
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -108,19 +110,16 @@ async function inspect(row){
   p.setDefaultTimeout(6500);
   const c=await p.context().newCDPSession(p);await c.send('Network.enable');
   await c.send('Network.setBlockedURLs',{urls:['*google-analytics.com/*','*googletagmanager.com/*','*analytics.google.com/*','*connect.facebook.net/*','*clarity.ms/*']});
-  p.on('pageerror',()=>{result.script++});
+  recordFailures(p,result);
   p.on('dialog',async d=>{result.dialog=true;await d.dismiss().catch(()=>{})});
-  p.on('response',r=>{
-    if(r.status()>=400)result.missing++;
-    if(r.status()===429&&r.url().startsWith(origin+'/'))result.limit=true
-  });
   try{
     const response=await p.goto(row.url,{waitUntil:'domcontentloaded',timeout:30000});
     result.status=response?.status()||0;
-    if(result.status!==200||new URL(p.url()).origin!==origin){result.exception=true;return result}
+    if(result.status!==200||new URL(p.url()).origin!==origin||halt(result)){result.exception=true;return result}
     await p.waitForFunction(()=>document.body?.innerText.length>80&&!document.documentElement.matches('.wk-boot,.wk-hold'),null,{timeout:10000}).catch(()=>{});
     if(row.route==='translation')await p.waitForFunction(()=>document.getElementById('wkln')?.innerText.trim().length>55,null,{timeout:11000}).catch(()=>{});
     await wait(row.route==='main'?1950:1150);
+    if(halt(result))return result;
     await p.evaluate(async()=>{
       const limit=Math.min(document.documentElement.scrollHeight,24000),steps=Math.min(34,Math.ceil(limit/innerHeight));
       for(let i=1;i<=steps;i++){scrollTo({top:limit*i/steps,behavior:'instant'});await new Promise(r=>setTimeout(r,52))}
@@ -130,7 +129,7 @@ async function inspect(row){
     const close=p.locator('.wk-rpm-dim.on .wk-rpm-x').first();
     if(await close.isVisible()){await close.click({timeout:3000});await wait(330)}
     Object.assign(result,await p.evaluate(measure,revision));
-    try{await interactions(p,row,result)}catch{result.failedChecks++}
+    if(!halt(result))try{await interactions(p,row,result)}catch{result.failedChecks++}
     if(result.dialog)result.gated=true;
   }catch{result.exception=true}
   finally{result.elapsed=Date.now()-start;await p.close().catch(()=>{})}
@@ -151,14 +150,12 @@ try{
   browser=await chromium.launch({channel:'chrome',headless:true});
   for(const row of all){
     if(Date.now()-started>252*60*1000){paused=true;break}
-    if(checks.length&&checks.length%42===0){
-      await Promise.all(Object.values(contexts).map(ctx=>ctx.close()));contexts={};
-    }
+    // Keep the browser's HTTP cache for this batch. Each page is still closed.
     let view;
-    for(let i=0;i<3;i++){
+    for(let i=0;i<2;i++){
       const begin=Date.now();view=await inspect(row);
-      if(view.limit){if(i===2){paused=true;break}await wait(i===0?165000:330000);continue}
-      if((view.exception||view.loader||view.status>=500)&&i<1){await wait(25000);continue}
+      if(halt(view)){paused=true;break}
+      if(retryable(view)&&i===0){await wait(25000);continue}
       await wait(Math.max(800,9800-(Date.now()-begin)));break
     }
     const {errors,review}=classify(row,view);

@@ -38,6 +38,10 @@ export function classify(row,view) {
     if(!view.status&&view.exception)errors.push('navigation');
     return {errors,review};
   }
+  if(view.deniedResource||view.traffic?.denied){
+    errors.push('access-denied');
+    if(view.text==null)return {errors,review};
+  }
   if(view.exception)errors.push('navigation');
   if(view.gated)errors.push('access');
   if(view.loader||view.text<80)errors.push('empty');
