@@ -2,7 +2,7 @@ import { ProjectJump, ProjectJumpPhone } from '../components/ProjectJump'
 import './Projects.css'
 import { Suspense, lazy, useEffect, useState } from 'react'
 import { AlarmInput } from '../components/AlarmInput'
-import { ChevronDown, AlarmClock, ArrowLeft, Building2, CalendarDays, CalendarRange, GanttChart, LayoutDashboard, ListChecks, Network, Users, Wallet, Plus, CheckCircle2, CircleSlash, FolderOpen, Search, Mail, Copy, Archive } from 'lucide-react'
+import { ChevronDown, ChevronUp, AlarmClock, ArrowLeft, Building2, CalendarDays, CalendarRange, GanttChart, LayoutDashboard, ListChecks, Network, Users, Wallet, Plus, CheckCircle2, CircleSlash, FolderOpen, Search, Mail, Copy, Archive } from 'lucide-react'
 import { ProjectMaterials } from '../components/ProjectMaterials'
 const LaborLedger = lazy(() => import('../components/LaborLedger').then(m => ({ default: m.LaborLedger })))
 import { SiteBody } from './Site'
@@ -307,12 +307,13 @@ export default function Projects() {
   )
 }
 
-/** 아트리어 근로자사업소득 관리 — 접힌 칸 · 펼치면 LaborLedger 를 불러옴 */
+/** 아트리어 근로자사업소득 관리 — 화면을 열 때마다 접힌 채로 시작(대표 2026-12-29) · 제목 줄을 누르면 LaborLedger 를 불러와 펼침 */
 function LaborMgmt({ projects, onOpen }: { projects: Project[]; onOpen: (id: string) => void }) {
-  const [open, setOpen] = useState(() => { try { return localStorage.getItem('wkly-labor-open') === '1' } catch { return false } })
+  const [open, setOpen] = useState(false)
   return (
-    <details className="labor-mgmt" open={open} data-no-fold onToggle={e => { const o = (e.currentTarget as HTMLDetailsElement).open; setOpen(o); try { localStorage.setItem('wkly-labor-open', o ? '1' : '0') } catch { /* 기억 못 해도 됨 */ } }}>
-      <summary><Wallet size={14} /> <span className="t-bodyb">아트리어 근로자사업소득 관리</span> <span className="t-cap">각 프로젝트 노무비가 저절로 모임 · 공제 · 원천세 · 월별 대장 엑셀</span></summary>
+    <details className="labor-mgmt" open={open} data-no-fold onToggle={e => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
+      <summary><Wallet size={14} /> <span className="t-bodyb">아트리어 근로자사업소득 관리</span> <span className="t-cap">각 프로젝트 노무비가 저절로 모임 · 공제 · 원천세 · 월별 대장 엑셀</span>
+        <span className="labor-fold">{open ? '접기' : '펼치기'}{open ? <ChevronUp size={14} /> : <ChevronDown size={14} />}</span></summary>
       {open && <Suspense fallback={<p className="t-cap">불러오는 중…</p>}><LaborLedger projects={projects} onOpen={onOpen} /></Suspense>}
     </details>
   )
