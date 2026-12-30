@@ -20,6 +20,7 @@ import { ContentAds } from '../components/studio/ContentAds'
 import { StudioTrash } from '../components/studio/StudioTrash'
 import { PostedLinks } from '../components/studio/PostedLinks'
 import { FirstComment } from '../components/studio/FirstComment'
+import { BrandMail } from '../components/studio/BrandMail'
 import { PostList, ReelPublish } from '../components/studio/ReelPublish'
 import { publishTo } from '../lib/reelPublish'
 import { InterviewPost } from '../components/studio/InterviewPost'
@@ -188,6 +189,7 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
     if (i < 0) return
     if (n.at_sec != null && i === at && video.current) { video.current.pause(); video.current.currentTime = n.at_sec } else { jump.current = n.at_sec; setAt(i) }
   }
+  const slot = item.slots?.find(s => !s.studio_id && !s.job_id && ['확인 대기', '승인'].includes(s.status)), slotAt = slot ? `${slot.day.slice(5).replace('-', '.')} ${slot.hm}` : ''
   const decide = async (ok: boolean) => {
     if (await run(() => api.decideReview(item.id, item.version, ok, ok ? '' : fix), ok ? '승인했습니다.' : '수정 요청을 보냈습니다.')) { setFixing(false); setFix(''); onMoved(ok ? '승인' : '수정 요청') }
   }
@@ -274,6 +276,13 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
             <p className="rv-cap">{item.caption || <span className="rv-sub">적힌 문구가 없습니다.</span>}</p>
           </section>}
           {(item.kind === '피드' || item.kind === '릴스') && <FirstComment key={`${item.id}-${item.comment?.status}-${item.comment?.body}`} item={item} reviewer={isReviewer(me, roles)} />}
+          {/* 한 주 편성에 이어 둔 편: 여기서 승인만 하면 정한 시각에 올라가지 않으니 편성으로 안내 */}
+          {slot && !pub && item.status !== '게시함' && <section>
+            <h3>한 주 편성</h3>
+            <p className="rv-sub rv-how">{slot.status === '승인' ? `${slotAt}에 올라갑니다.` : `${slotAt} 자리에 있습니다. 편성에서 배포를 눌러야 그 시각에 올라갑니다.`}</p>
+            <Button kind={slot.status === '확인 대기' && may ? 'primary' : 'outline'} size="sm" onClick={() => navigate(`/review?s=make&of=${slot.day}&open=${slot.id}`)}>편성에서 보기</Button>
+          </section>}
+          {item.mail && <BrandMail key={`${item.id}-${item.mail.version}-${item.mail.status}`} item={item} reviewer={isReviewer(me, roles)} front={query.get('part') === 'mail'} />}
           <section>
             <h3>의견과 기록</h3>
             {asked && <p className="rv-asked"><b>지난 수정 요청</b> {asked.body}</p>}

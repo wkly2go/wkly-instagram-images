@@ -3,12 +3,10 @@
 //  ② 사람이 위클리 보드에 넣은 사진 → <프로젝트 폴더>/01.협의자료/위클리 보드/<보드 이름> (피그마에서 온 그림 · 미리보기는 빼고)
 //  ③ 회사 자료실에 올렸는데 드라이브 사본이 없는 자료(2026-12-29 · '관리자만 보기'는 빼고) → 회사 자료실 (인트라넷)/<회사>/<구분>/<분류>
 //  ④ 프로젝트에 붙은 메일의 첨부 가운데 그 폴더에 아직 없는 것(2026-12-30 · 메일이 나중에 붙어도) → <프로젝트 폴더>/01.협의자료/01.수신
-//  ⑤ 하루 한 번만 더위클리/자료/기획서/WKLY-90Days.pdf를 읽어 비공개 회사 자료실에 등록
 //  - 10분마다 예약(private.drive_auto_save_tick — 할 일이 있을 때만 부름) · x-sync-key = GDRIVE_SYNC_KEY
 //  - 새 폴더 · 새 파일만 만든다(기존 파일을 고치거나 지우지 않음) · 이미 올린 것은 파일에 붙인 표시로 찾아 기록만
 //  - 한 번에 다섯 개씩 · 90초 안에서만
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
-import { digest, pullPlan } from './plan.ts'
 import { boardNameOf, boardPlaceOf, chunksOf, clean, docPlaceOf, folderKey, MAIL_PLACE, mailSrcOf, nameOf, placeOf, rootOf, type BoardRow, type DocRow, type MailRow, type Row } from './rules.ts'
 
 const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } })
@@ -87,46 +85,6 @@ async function uploadChunks(token: string, folder: string, name: string, mime: s
   throw new Error('올리기가 끝나지 않았습니다.')
 }
 
-// 수신 실패 때문에 기존 세 발신 작업을 중단하지 않는다.
-async function claimPlan(): Promise<string | null> {
-  try {
-    const { data, error } = await sb.rpc('wkly_plan_claim')
-    if (error) throw error
-    return typeof data === 'string' && data ? data : null
-  } catch {
-    console.warn('기획서 수신 예약을 확인하지 못했습니다.')
-    return null
-  }
-}
-
-async function notePlan(status: string) {
-  try {
-    const { error } = await sb.from('app_settings').update({ value: status }).eq('key', 'wkly_plan_poll')
-    if (error) throw error
-  } catch { console.warn('기획서 수신 결과를 기록하지 못했습니다.') }
-}
-
-async function receivePlan(root: string, token: string) {
-  return await pullPlan(root, token, {
-    async register(id, hash, size) {
-      const { data, error } = await sb.rpc('wkly_plan_register', {
-        p_root: root, p_file: id, p_hash: hash ?? null, p_size: size ?? null,
-      })
-      if (error || !['present', 'imported', 'ready'].includes(data)) throw new Error('기획서 등록 실패')
-      return data
-    },
-    async put(path, bytes, hash) {
-      const store = sb.storage.from('company-files')
-      const { error } = await store.upload(path, bytes, { contentType: 'application/pdf', upsert: false })
-      if (!error) return
-      // 이전 실행에서 사본만 생겼다면 내용이 같은 경우에만 이어서 등록한다.
-      const existing = await store.download(path)
-      if (existing.error || existing.data.size !== bytes.byteLength ||
-          await digest(new Uint8Array(await existing.data.arrayBuffer())) !== hash) throw new Error('기획서 사본 저장 실패')
-    },
-  })
-}
-
 Deno.serve(async req => {
   if (req.method !== 'POST') return json({ error: 'POST 만 됩니다.' }, 405)
   const key = await secret('GDRIVE_SYNC_KEY')
@@ -136,14 +94,11 @@ Deno.serve(async req => {
   const bad = iv.error ?? bd.error ?? cd.error ?? mf.error
   if (bad) return json({ error: bad.message }, 500)
   const files = (iv.data ?? []) as Row[], images = (bd.data ?? []) as BoardRow[], docs = (cd.data ?? []) as DocRow[], mails = (mf.data ?? []) as MailRow[]
-  const outbound = files.length || images.length || docs.length || mails.length
-  let planRoot = outbound ? null : await claimPlan()
-  if (!outbound && !planRoot) return json({ ok: true, done: 0 })
+  if (!files.length && !images.length && !docs.length && !mails.length) return json({ ok: true, done: 0 })
   let token: string
   try {
     token = await accessToken()
   } catch (e) {
-    if (planRoot) await notePlan('auth_failed')
     return json({ error: e instanceof Error ? e.message : String(e) }, 500)
   }
   const folders = new Map<string, string>()
@@ -254,17 +209,5 @@ Deno.serve(async req => {
     const { error } = await sb.from('mail_file_drive').upsert(rec, { onConflict: 'mail_file_id,project_id' })
     count(error || rec.last_error)
   }
-  if (outbound && Date.now() - started < 60000) planRoot = await claimPlan()
-  let plan: string | undefined
-  if (planRoot) {
-    try {
-      plan = await receivePlan(planRoot, token)
-      if (plan === 'imported') done++
-    } catch {
-      plan = 'failed'
-      failed++
-    }
-    await notePlan(plan)
-  }
-  return json({ ok: true, done, failed, plan })
+  return json({ ok: true, done, failed })
 })
