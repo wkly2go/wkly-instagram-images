@@ -10,6 +10,9 @@ import { TABS } from './Shell'
 import { useMyAgents } from './AgentDesk'
 import { runWebSearch } from './WebSearch'
 import { Linkify } from './ui'
+import { match as ruleFor } from '../../supabase/functions/agent-chat/quick.ts'
+import { ASK_AI, isRuleAnswer, withoutNote } from '../../supabase/functions/agent-chat/ruleNote.ts'
+import './AskAi.css'
 
 /**
  * 전체 검색 · 빠른 이동 (Ctrl+K · ⌘K) — 슬랙 '빠른 전환' 참고 (2026-10-22)
@@ -56,7 +59,7 @@ export function CommandPalette() {
   const [data, setData] = useState<{ projects: Project[]; clients: Client[]; contacts: Contact[]; rooms: ChatRoomSummary[]; tasks: Task[]; research: ResearchSummary[]; drive: DriveIndexFile[] } | null>(null)
   const input = useRef<HTMLInputElement>(null)
   // 검색창 안 AI 답변: 보낸 지시 id → 답이 오면 그 자리에서 보여 줌
-  const [ai, setAi] = useState<{ id: string | null; name: string; text: string; row?: AgentInstruction; error?: string } | null>(null)
+  const [ai, setAi] = useState<{ id: string | null; agent: string; name: string; text: string; row?: AgentInstruction; error?: string } | null>(null)
   openSet = setOpen
   const aiDone = !!ai?.row && ai.row.status !== '대기' && ai.row.status !== '진행 중'
 
@@ -161,6 +164,8 @@ export function CommandPalette() {
       agents.forEach((agent, i) =>
         acts.push({ key: i === 0 ? 'act-ai' : `act-ai-${agent.id}`, group: 'AI', icon: Bot, label: `${agent.name}에게 묻기 · 지시`, sub: raw, to: '', score: 0.2, run: () => void askAi(agent.id, agent.name, raw) }),
       )
+    // 인트라넷이 AI 없이 바로 답하는 물음이면 맨 위에 (답은 이 창 안에서 봄)
+    if (raw && ruleFor(raw)) out.push({ key: 'act-ai-rule', group: '바로 답', icon: ListTodo, label: '인트라넷에서 바로 답 보기', sub: raw, to: '', score: 9, run: () => void askMine(raw) })
     if (raw) acts.push({ key: 'act-web', group: '인터넷', icon: Globe, label: '구글 · 인터넷 검색', sub: raw, to: '', score: 0.1, run: () => runWebSearch(raw) })
     const order = ['메뉴', '사람', '채팅방', '프로젝트', '거래처', '연락처', '할 일', '위클리 보드', '자료', '드라이브', 'AI', '인터넷']
     return [...out.sort((a, b) => b.score - a.score || order.indexOf(a.group) - order.indexOf(b.group)).slice(0, k ? 40 : 12), ...acts]
@@ -177,7 +182,7 @@ export function CommandPalette() {
     listRef.current?.querySelector('.cmdk-item.on')?.scrollIntoView({ block: 'nearest' })
   }, [sel])
   async function askAi(id: string, name: string, text: string) {
-    setAi({ id: null, name, text })
+    setAi({ id: null, agent: id, name, text })
     setQ('')
     try {
       const insId = await api.instructAgent(id, text)
@@ -187,6 +192,15 @@ export function CommandPalette() {
       setAi(a => (a && a.text === text ? { ...a, error: e instanceof Error ? e.message : '보내지 못했습니다.' } : a))
     }
     window.setTimeout(() => input.current?.focus(), 20)
+  }
+  async function askMine(text: string) {
+    setAi({ id: null, agent: '', name: '내 비서', text })
+    setQ('')
+    try {
+      await askAi((await api.openMyAssistant()).agent_id, '내 비서', text)
+    } catch (e) {
+      setAi({ id: null, agent: '', name: '내 비서', text, error: e instanceof Error ? e.message : '보내지 못했습니다.' })
+    }
   }
   if (!open) return null
   const go = (h: Hit | undefined) => {
@@ -212,7 +226,7 @@ export function CommandPalette() {
               else if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
                 e.preventDefault()
                 // 답을 보는 중이면 Enter 는 이어서 묻기
-                if (ai && aiDone && !e.ctrlKey && !e.metaKey) go(hits.find(h => h.key.startsWith('act-ai') && h.label.startsWith(ai.name)))
+                if (ai && aiDone && !e.ctrlKey && !e.metaKey) go(hits.find(h => h.key === 'act-ai-rule') ?? hits.find(h => h.key.startsWith('act-ai') && h.label.startsWith(ai.name)) ?? hits.find(h => h.key === 'act-ai'))
                 else if (e.ctrlKey || e.metaKey) go(hits.find(h => h.key === 'act-ai'))
                 else if (e.shiftKey) go(hits.find(h => h.key === 'act-web'))
                 else go(hits[sel])
@@ -235,7 +249,10 @@ export function CommandPalette() {
               {ai.error ? (
                 <span className="t-red">{ai.error}</span>
               ) : ai.row?.response ? (
-                <Linkify text={ai.row.response} />
+                <>
+                  <Linkify text={withoutNote(ai.row.response)} />
+                  {isRuleAnswer(ai.row.response) && <div><button type="button" className="ask-ai" onClick={() => void askAi(ai.agent, ai.name, ASK_AI + ai.text)}>AI에게 묻기</button></div>}
+                </>
               ) : (
                 <span className="cmdk-ai-wait">{ai.name}이(가) 처리하는 중…</span>
               )}

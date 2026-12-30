@@ -11,6 +11,7 @@ Deno.serve(createGrowthAiHandler({
     const { data: { user }, error } = await client.auth.getUser()
     return error ? null : user
   },
+  closed: async () => { const { data } = await sb!.rpc('ai_budget_state', { p_source: 'growth-ai', p_asked: true }); return data?.ok === false ? data.say || '이번 달 AI 한도에 닿았습니다.' : '' },
   reserve: async args => await sb!.rpc('growth_ai_reserve', args),
   finish: async args => await sb!.rpc('growth_ai_finish', args),
   fetch,

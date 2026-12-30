@@ -19,6 +19,8 @@ import { planMoved } from '../lib/studio/makeTabs'
 import { ContentAds } from '../components/studio/ContentAds'
 import { StudioTrash } from '../components/studio/StudioTrash'
 import { PostedLinks } from '../components/studio/PostedLinks'
+import { FirstComment } from '../components/studio/FirstComment'
+import { BrandMail } from '../components/studio/BrandMail'
 import { PostList, ReelPublish } from '../components/studio/ReelPublish'
 import { publishTo } from '../lib/reelPublish'
 import { InterviewPost } from '../components/studio/InterviewPost'
@@ -27,6 +29,7 @@ import '../components/studio/Studio.css'
 import '../components/studio/Interview.css'
 import './Review.css'
 
+const NewsDesk = lazy(() => import('../components/studio/newsroom/NewsDesk'))
 const StudioMake = lazy(() => import('../components/studio/StudioMake'))
 const CommentDesk = lazy(() => import('../components/studio/CommentDesk'))
 const LetterFrame = lazy(() => import('../components/studio/LetterFrame').then(m => ({ default: m.LetterFrame })))
@@ -38,9 +41,9 @@ const TONE: Record<ReviewStatus, Tone> = { '검수 대기': 'yellow', '수정 �
 /** 배포 단계의 탭 이름 (DB 값은 그대로) */
 const TAB_NAME: Record<(typeof REVIEW_TABS)[number], string> = { '검수 대기': '확인할 것', '수정 요청': '수정 요청', 승인: '승인', 게시함: '배포완료' }
 const ACCEPT = 'image/jpeg,image/png,image/webp,video/mp4'
-type Step = 'board' | 'make' | 'post' | 'ads' | 'research'
+type Step = 'news' | 'board' | 'make' | 'post' | 'ads' | 'research'
 const STEPS: { key: Step; label: string; tabs: (typeof REVIEW_TABS)[number][] }[] = [
-  { key: 'board', label: '대시보드', tabs: [] }, { key: 'make', label: '제작', tabs: [] },
+  { key: 'board', label: '대시보드', tabs: [] }, { key: 'news', label: '취재·기사', tabs: [] }, { key: 'make', label: '제작', tabs: [] },
   { key: 'post', label: '배포', tabs: ['검수 대기', '수정 요청', '승인', '게시함'] }, { key: 'ads', label: '광고', tabs: [] }, { key: 'research', label: '리서치', tabs: [] },
 ]
 
@@ -108,7 +111,7 @@ export default function Review() {
         {!trash && <ViewTabs label="단계" active={step} onPick={k => { setUpload(null); setTab(null); navigate(`/review?s=${k}`) }} items={STEPS.map(s => ({ key: s.key, label: s.label, count: s.key === 'post' ? list.filter(r => r.status === '검수 대기' || r.status === '수정 요청').length || undefined : undefined }))} />}
         </div>}
         {!trash && step === 'post' && <ViewTabs<string> label="배포 상태" active={talk ? 'comments' : tab} onPick={pickTab} items={tabItems} />}
-        {trash ? <StudioTrash /> : talk ? <Suspense fallback={<Empty>불러오는 중</Empty>}><CommentDesk roles={roles} /></Suspense> : step === 'make' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><StudioMake reviews={list} onUpload={() => { navigate('/review?s=post'); setUpload({ files: [], of: null }) }} /></Suspense> : step === 'board' || step === 'ads' || step === 'research' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><AdsWork key={step} stage={step} boost={<ContentAds reviews={list} />} /></Suspense> : <div className="rv-cols">
+        {trash ? <StudioTrash /> : step === 'news' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><NewsDesk reviews={list} roles={roles} /></Suspense> : talk ? <Suspense fallback={<Empty>불러오는 중</Empty>}><CommentDesk roles={roles} /></Suspense> : step === 'make' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><StudioMake reviews={list} onUpload={() => { navigate('/review?s=post'); setUpload({ files: [], of: null }) }} /></Suspense> : step === 'board' || step === 'ads' || step === 'research' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><AdsWork key={step} stage={step} boost={<ContentAds reviews={list} />} /></Suspense> : <div className="rv-cols">
           <section className="rv-list" aria-label="배포 목록">
             {error ? <p className="rv-sub">{error} <button type="button" className="btn btn-outline btn-sm" onClick={reload}>다시 불러오기</button></p>
               : shown.length ? (
@@ -186,6 +189,7 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
     if (i < 0) return
     if (n.at_sec != null && i === at && video.current) { video.current.pause(); video.current.currentTime = n.at_sec } else { jump.current = n.at_sec; setAt(i) }
   }
+  const slot = item.slots?.find(s => !s.studio_id && !s.job_id && ['확인 대기', '승인'].includes(s.status)), slotAt = slot ? `${slot.day.slice(5).replace('-', '.')} ${slot.hm}` : ''
   const decide = async (ok: boolean) => {
     if (await run(() => api.decideReview(item.id, item.version, ok, ok ? '' : fix), ok ? '승인했습니다.' : '수정 요청을 보냈습니다.')) { setFixing(false); setFix(''); onMoved(ok ? '승인' : '수정 요청') }
   }
@@ -271,6 +275,14 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
             <h3>게시 문구 {item.caption && <Button kind="outline" size="sm" onClick={() => void copyText(item.caption).then(ok => toast(ok ? '게시 문구를 복사했습니다.' : '복사하지 못했습니다. 글을 직접 선택해 주세요.'))}><Copy size={13} /> 복사</Button>}</h3>
             <p className="rv-cap">{item.caption || <span className="rv-sub">적힌 문구가 없습니다.</span>}</p>
           </section>}
+          {(item.kind === '피드' || item.kind === '릴스') && <FirstComment key={`${item.id}-${item.comment?.status}-${item.comment?.body}`} item={item} reviewer={isReviewer(me, roles)} />}
+          {/* 한 주 편성에 이어 둔 편: 여기서 승인만 하면 정한 시각에 올라가지 않으니 편성으로 안내 */}
+          {slot && !pub && item.status !== '게시함' && <section>
+            <h3>한 주 편성</h3>
+            <p className="rv-sub rv-how">{slot.status === '승인' ? `${slotAt}에 올라갑니다.` : `${slotAt} 자리에 있습니다. 편성에서 배포를 눌러야 그 시각에 올라갑니다.`}</p>
+            <Button kind={slot.status === '확인 대기' && may ? 'primary' : 'outline'} size="sm" onClick={() => navigate(`/review?s=make&of=${slot.day}&open=${slot.id}`)}>편성에서 보기</Button>
+          </section>}
+          {item.mail && <BrandMail key={`${item.id}-${item.mail.version}-${item.mail.status}`} item={item} reviewer={isReviewer(me, roles)} front={query.get('part') === 'mail'} />}
           <section>
             <h3>의견과 기록</h3>
             {asked && <p className="rv-asked"><b>지난 수정 요청</b> {asked.body}</p>}

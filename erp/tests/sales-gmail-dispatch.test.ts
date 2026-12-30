@@ -44,3 +44,10 @@ test('a follow-up is posted into the original Gmail thread',async()=>{
  const r=await transmitGmail({...lease,attachments:[],message:{...lease.message,in_reply_to:'10000000-0000-4000-8000-000000000002',thread_id:'abc123'}},signal(),config,fetcher,now)
  assert.equal(r.outcome,'accepted');assert.equal(JSON.parse(sent[0]).threadId,'abc123')
 })
+test('the example picture goes out inside the mail at its line, and the line never goes out without it',()=>{
+ const body='안녕하세요.\n[제작 콘텐츠 예시]\n[[예시 이미지]]\n감사합니다.',one={...lease,attachments:[],message:{...lease.message,body}},example=Buffer.from([0xff,0xd8,0xff,...Array(200).fill(7)]).toString('base64')
+ assert.throws(()=>approvedMime(one,now()));assert.throws(()=>approvedMime({...lease,example},now()));assert.throws(()=>approvedMime({...one,example:'x\r\nBcc: a@b.c'},now()))
+ const mime=approvedMime({...one,example},now()),parts=[...mime.matchAll(/Content-Transfer-Encoding: base64\r\n\r\n([A-Za-z0-9+/=\r\n]+?)\r\n--/g)].map(m=>Buffer.from(m[1].replace(/\r\n/g,''),'base64'))
+ assert.equal(parts.length,3);assert.ok(!parts[0].toString().includes('[[')&&parts[0].toString().includes('콘텐츠 예시'));assert.match(parts[1].toString(),/제작 콘텐츠 예시\][\s\S]*<img src="cid:example@wkly"[\s\S]*감사합니다/);assert.ok(!parts[1].toString().includes('[['))
+ assert.equal(parts[2].toString('base64'),example);assert.match(mime,/multipart\/related/);assert.match(mime,/Content-ID: <example@wkly>/)
+})

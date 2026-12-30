@@ -15,6 +15,11 @@ export interface ContentReviewApi {
   decideReview(id: string, version: number, ok: boolean, body: string): Promise<void>
   noteReview(id: string, version: number, body: string, fileId: string | null, atSec: number | null): Promise<void>
   postedReview(id: string, url: string): Promise<void>
+  /** 게시 직후 다는 첫 댓글 적기 · 고치기 (빈 글이면 지움) */
+  saveFirstComment(id: string, body: string): Promise<void>
+  /** 브랜드에 보낼 메일 고치기 (새 판 번호를 돌려줌) · 본 그대로 확인하기 */
+  saveReviewMail(id: string, version: number, d: { to: string; cc: string; subject: string; body: string }): Promise<number>
+  confirmReviewMail(id: string, version: number): Promise<void>
   /** 배포완료인 콘텐츠에 다른 매체 주소 더하기 · 잘못 적은 것 빼기 */
   addPost(id: string, url: string): Promise<void>
   dropPost(postId: string): Promise<void>
@@ -38,7 +43,7 @@ export function createSupabaseContentReviewApi(sb: SupabaseClient): ContentRevie
   return {
     async listReviews() {
       const r = await sb.from('content_reviews')
-        .select(`${COLS},files:content_review_files(id,version,sort,name,mime,size,path,drive_file_id),notes:content_review_notes(id,version,user_id,kind,body,file_id,at_sec,created_at),posts:reel_posts(id,review_id,version,service,account,status,url,error,due_at,created_at),links:content_posts(id,media,label,url,posted_at,created_by),reel_job_id,source_folder,job:video_edit_jobs(source_folder)`)
+        .select(`${COLS},files:content_review_files(id,version,sort,name,mime,size,path,drive_file_id),notes:content_review_notes(id,version,user_id,kind,body,file_id,at_sec,created_at),posts:reel_posts(id,review_id,version,service,account,status,url,error,due_at,created_at),links:content_posts(id,media,label,url,posted_at,created_by),comment:first_comments(body,status,error),mail:review_mails(mail_to,mail_cc,subject,body,files,status,version),slots:auto_slots(id,day,hm,status,studio_id,job_id),reel_job_id,source_folder,job:video_edit_jobs(source_folder)`)
         .neq('status', '내림').order('updated_at', { ascending: false }).limit(200)
       fail(r.error)
       return ((r.data ?? []) as unknown as (Review & { job: { source_folder: string } | null })[]).map(({ job, ...x }) => ({ ...x, source_folder: x.source_folder ?? job?.source_folder ?? null, notes: [...x.notes].sort((a, b) => a.id - b.id) }))
@@ -71,6 +76,9 @@ export function createSupabaseContentReviewApi(sb: SupabaseClient): ContentRevie
       if (!ok) void sync().catch(() => undefined)
     },
     async noteReview(id, version, body, fileId, atSec) { fail((await sb.rpc('content_review_note', { p_id: id, p_version: version, p_body: body, p_file: fileId, p_at: atSec })).error) },
+    async saveReviewMail(id, version, d) { const r = await sb.rpc('review_mail_save', { p_review: id, p_version: version, p_to: d.to, p_cc: d.cc, p_subject: d.subject, p_body: d.body }); fail(r.error); return r.data as number },
+    async confirmReviewMail(id, version) { fail((await sb.rpc('review_mail_confirm', { p_review: id, p_version: version })).error) },
+    async saveFirstComment(id, body) { fail((await sb.rpc('first_comment_save', { p_review: id, p_body: body })).error) },
     async postedReview(id, url) { fail((await sb.rpc('content_review_posted', { p_id: id, p_url: url })).error) },
     async addPost(id, url) { fail((await sb.rpc('content_post_add', { p_review: id, p_url: url })).error) },
     async dropPost(id) { fail((await sb.rpc('content_post_remove', { p_id: id })).error) },
@@ -111,6 +119,10 @@ export function createDemoContentReviewApi(me: DemoMe, people: () => { id: strin
     const b = base('demo-2', '[예시] 브랜드 인터뷰 예고', '스토리', '이번 주 인터뷰가 곧 올라옵니다.', '검수 대기', 2, 5)
     b.files = [...photos(b.id, 1, ['인터뷰 예고']), ...photos(b.id, 2, ['인터뷰 예고 (고침)'])]
     b.notes = [note(1, '올림', '', ago(30)), note(1, '수정 요청', '날짜를 넣어 주세요.', ago(26), who), note(2, '올림', '', ago(5))]
+    a.mail = { mail_to: 'brand@example.com', mail_cc: 'team@example.com', subject: '[더위클리] 인터뷰 피드 시안 확인 부탁드립니다', body: '안녕하세요. 더위클리입니다.\n\n보내 주신 답변으로 만든 인터뷰 피드 시안을 보내드립니다.\n업로드는 1월 8일(금) 15시로 잡아 두었고, 브랜드 일정에 맞춰 바꿀 수 있습니다.\n\n수정하실 부분이 있으면 편하게 말씀해 주세요.\n\n감사합니다.\n더위클리 드림', files: ['시안_01.jpg', '시안_02.jpg', '시안_모음_5x2.jpg'], status: '확인 대기', version: 1 }
+    // 한 주 편성(체험)의 이어 둔 편 (autoWeekDemo 의 demo-linked): 이틀 뒤가 든 주의 수요일
+    const mon = new Date(Date.now() + 57 * 3600_000); mon.setUTCDate(mon.getUTCDate() - (mon.getUTCDay() + 6) % 7 + 2)
+    a.slots = [{ id: 'demo-linked', day: mon.toISOString().slice(0, 10), hm: '15:00', status: '확인 대기', studio_id: null, job_id: null }]
     const c = base('demo-3', '[예시] 한남 전시 소개', '피드', '한남에서 열리는 전시를 소개합니다.', '수정 요청', 1, 20)
     c.files = photos(c.id, 1, ['한남 전시', '전시 안내'])
     c.notes = [note(1, '올림', '', ago(28)), note(1, '수정 요청', '마지막 장에 관람 시간을 넣어 주세요.', ago(20), who)]
@@ -122,6 +134,7 @@ export function createDemoContentReviewApi(me: DemoMe, people: () => { id: strin
       const e = base('demo-reel', '[예시] 성수 팝업 릴스', '릴스', '이게 전부 조명이라고요?\n성수동 시험 팝업\n\n기간: 12월 15일부터 12월 27일까지\n볼거리: 비디오 월, 육각 단상, 포토존\n\n여러분은 어느 쪽이 궁금하신가요?\n\n#시험팝업 #팝업스토어 #더위클리 #팝업추천 #주말나들이', '검수 대기', 1, 1)
       e.files = [{ id: 'demo-reel-f', version: 1, sort: 1, name: '예시 릴스.mp4', mime: 'video/mp4', size: 9_700_000, path: 'demo-reel', drive_file_id: 'demo-reel' }]
       urls.set('demo-reel', '/demo-reel.mp4')
+      e.reel_job_id = 'demo-faces'
       e.notes = [note(1, '올림', '', ago(1))]
       const sent = (id: string, title: string, h: number, jobId: string | null, posts: [Service, PostStatus][]) => {
         const r = base(id, title, '릴스', '', '게시함', 1, h)
@@ -165,6 +178,24 @@ export function createDemoContentReviewApi(me: DemoMe, people: () => { id: strin
       r.status = ok ? '승인' : '수정 요청'; touch(r); add(r, ok ? '승인' : '수정 요청', body.trim())
     },
     async noteReview(id, _v, body, file, at) { if (!body.trim()) throw new ApiError('의견을 적어 주세요.'); add(get(id), '의견', body.trim(), file, at) },
+    async saveReviewMail(id, version, d) {
+      const m = get(id).mail
+      if (!m || m.version !== version) throw new ApiError('그사이 메일이 바뀌었습니다. 화면을 새로 고쳐 주세요.')
+      Object.assign(m, { mail_to: d.to.trim(), mail_cc: d.cc.trim(), subject: d.subject.trim(), body: d.body.trim(), status: '확인 대기', version: version + 1 })
+      return m.version
+    },
+    async confirmReviewMail(id, version) {
+      reviewer()
+      const m = get(id).mail
+      if (!m || m.version !== version) throw new ApiError('그사이 메일이 바뀌었습니다. 화면을 새로 고쳐 주세요.')
+      m.status = '확인함'
+    },
+    async saveFirstComment(id, body) {
+      const r = get(id)
+      if (r.status === '승인' || r.status === '게시함') reviewer()
+      if (r.comment?.status === '달림') throw new ApiError('이미 단 댓글은 인스타그램에서 고쳐 주세요.')
+      r.comment = body.trim() ? { body: body.trim(), status: '대기', error: null } : null
+    },
     async postedReview(id, url) {
       const r = get(id)
       if (url.trim() && !url.trim().startsWith('https://')) throw new ApiError('게시물 주소는 https:// 로 시작해야 합니다.')

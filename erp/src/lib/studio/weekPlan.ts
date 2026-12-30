@@ -16,8 +16,10 @@ export const isReelLine = (l: Line) => l === 'curation' || l === 'route' || l ==
 /** 화면에 적는 이름. 대분류를 늘 함께 적음 */
 export function lineName(line: Line, form = ''): string {
   const g = GROUPS.find(x => x.lines.includes(line))!
-  return [g.name, g.key === 'whats' ? line.toUpperCase() : '', form].filter(Boolean).join(' ')
+  return [g.name, g.key === 'whats' ? line.toUpperCase() : '', form === LINKED ? '' : form].filter(Boolean).join(' ')
 }
+/** 같은 시각에 쉬는 편이 있어 옆에 이어 둔 완성본의 form (DB private.auto_slot_link). 이름에는 적지 않음 */
+export const LINKED = '완성본'
 /** WHAT’S 와 HOW TO 안의 시리즈 (2026-12-27 대표 '왓츠와 하우투의 콘텐츠들을 제작소에서 구분해줘'). 네 칸씩 채워지는 순서라 바꿀 때는 wide 의 합을 볼 것 */
 export interface Series { line: Line; form: string; name: string; about: string; /** 넓은 화면의 네 칸 가운데 몇 칸 */ wide: 1 | 3 | 4 }
 const one = (line: Line, about: string, wide: Series['wide'], form = ''): Series => ({ line, form, name: lineName(line, form), about, wide })

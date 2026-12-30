@@ -46,6 +46,11 @@ async function runSalesDispatch(id, d) {
   return { state: outcome, recorded: false };
 }
 
+// src/lib/mailExample.ts
+var EXAMPLE_MARK = "[[\uC608\uC2DC \uC774\uBBF8\uC9C0]]";
+var EXAMPLE_ALT = "\uB354\uC704\uD074\uB9AC \uC778\uD130\uBDF0 \uCF58\uD150\uCE20 \uC608\uC2DC";
+var hasExample = (body) => body.split("\n").some((t) => t.trim() === EXAMPLE_MARK);
+
 // src/lib/salesEmail.ts
 var HEADS = {
   "\uC65C \uC9C0\uAE08": "why",
@@ -135,7 +140,7 @@ var OPT_OUT = /원치 않|수신을 원하지|받지 않으시려면|불필요�
 var FONT = "'Pretendard','Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif";
 var P = `margin:0 0 12px;font-size:15px;line-height:1.75;color:${C.ink};`;
 var H = (t) => `<tr><td style="padding:28px 40px 10px;"><div style="font-size:12px;letter-spacing:2px;color:${C.green};font-weight:700;">${esc(t)}</div></td></tr>`;
-function renderSalesEmailHtml({ subject, body, proposal, sender }) {
+function renderSalesEmailHtml({ subject, body, proposal, sender, example }) {
   const pr = proposal?.trim() ? parseProposal(proposal) : null;
   const reply = `mailto:${encodeURIComponent(sender)}?subject=${encodeURIComponent("Re: " + subject)}`;
   const rows = [];
@@ -144,7 +149,7 @@ function renderSalesEmailHtml({ subject, body, proposal, sender }) {
   const blocks = body.replace(/\r\n?/g, "\n").split(/\n{2,}|\n/).map((t) => t.trim()).filter(Boolean);
   const closing = pr ? blocks.filter((t, i) => OPT_OUT.test(t) || i === blocks.length - 1 && t.length <= 40 && /더위클리|아트리어/.test(t)) : [];
   const opening = blocks.filter((t) => !closing.includes(t));
-  rows.push(`<tr><td style="padding:18px 40px 4px;">${paras(opening.join("\n"), P)}</td></tr>`);
+  rows.push(`<tr><td style="padding:18px 40px 4px;">${example ? paras(opening.join("\n"), P).replace(`<p style="${P}">${EXAMPLE_MARK}</p>`, `<img src="${esc(example)}" alt="${EXAMPLE_ALT}" width="560" style="display:block;width:100%;max-width:560px;height:auto;margin:0 0 12px;">`) : paras(opening.join("\n"), P)}</td></tr>`);
   if (pr) {
     if (pr.why) {
       rows.push(H("\uC65C \uC9C0\uAE08"));
@@ -222,12 +227,14 @@ function dispatchMessageId(lease) {
 function approvedMime(lease, sentAt = Date.now()) {
   if (!email.test(lease.sender) || lease.sender.length > 254 || !email.test(lease.message.recipient) || lease.message.recipient.length > 254 || !uuid.test(lease.id) || !lease.message.subject.trim() || lease.message.subject.length > 200 || /[\x00-\x1f\x7f]/.test(lease.message.subject) || !lease.message.body.trim() || lease.message.body.length > 5e4 || lease.attachments.length > 5) throw new Error("Invalid approved material");
   if (!Number.isFinite(new Date(sentAt).getTime())) throw new Error("Invalid message date");
+  const example = lease.example, cid = "example@wkly", rel = "wkly_rel_" + lease.id.toLowerCase();
+  if (hasExample(lease.message.body) !== !!example || example && (example.length > 1e6 || !/^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(example))) throw new Error("Invalid example picture");
   const boundary = "wkly_" + lease.id.toLowerCase(), alt = "wkly_alt_" + lease.id.toLowerCase(), names = /* @__PURE__ */ new Set();
   const proposal = lease.attachments.find((f) => f.name === INLINE_PROPOSAL && /^text\/(?:plain|markdown)(?:; charset=utf-8)?$/i.test(f.mime))?.content ?? null;
-  const text = salesEmailText({ body: lease.message.body, proposal }).replace(/\r\n|\r|\n/g, "\r\n");
-  const html = renderSalesEmailHtml({ subject: lease.message.subject, body: lease.message.body, proposal, sender: lease.sender });
+  const text = salesEmailText({ body: lease.message.body, proposal }).replace(EXAMPLE_MARK, `(${EXAMPLE_ALT})`).replace(/\r\n|\r|\n/g, "\r\n");
+  const html = renderSalesEmailHtml({ subject: lease.message.subject, body: lease.message.body, proposal, sender: lease.sender, ...example ? { example: "cid:" + cid } : {} });
   const replyTo = lease.message.in_reply_to && uuid.test(lease.message.in_reply_to) ? dispatchMessageId({ ...lease, id: lease.message.in_reply_to }) : null;
-  const lines = [`From: ${lease.sender}`, `To: ${lease.message.recipient}`, `Subject: ${encodedSubject(lease.message.subject)}`, `Message-ID: ${dispatchMessageId(lease)}`, ...replyTo ? [`In-Reply-To: ${replyTo}`, `References: ${replyTo}`] : [], `Date: ${new Date(sentAt).toUTCString()}`, "MIME-Version: 1.0", `Content-Type: multipart/mixed; boundary="${boundary}"`, "", `--${boundary}`, `Content-Type: multipart/alternative; boundary="${alt}"`, "", `--${alt}`, "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64", "", foldedBase64(text), `--${alt}`, "Content-Type: text/html; charset=UTF-8", "Content-Transfer-Encoding: base64", "", foldedBase64(html), `--${alt}--`];
+  const lines = [`From: ${lease.sender}`, `To: ${lease.message.recipient}`, `Subject: ${encodedSubject(lease.message.subject)}`, `Message-ID: ${dispatchMessageId(lease)}`, ...replyTo ? [`In-Reply-To: ${replyTo}`, `References: ${replyTo}`] : [], `Date: ${new Date(sentAt).toUTCString()}`, "MIME-Version: 1.0", `Content-Type: multipart/mixed; boundary="${boundary}"`, "", `--${boundary}`, `Content-Type: multipart/alternative; boundary="${alt}"`, "", `--${alt}`, "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64", "", foldedBase64(text), `--${alt}`, ...example ? [`Content-Type: multipart/related; boundary="${rel}"`, "", `--${rel}`] : [], "Content-Type: text/html; charset=UTF-8", "Content-Transfer-Encoding: base64", "", foldedBase64(html), ...example ? [`--${rel}`, 'Content-Type: image/jpeg; name="example.jpg"', `Content-ID: <${cid}>`, 'Content-Disposition: inline; filename="example.jpg"', "Content-Transfer-Encoding: base64", "", example.match(/.{1,76}/g).join("\r\n"), `--${rel}--`] : [], `--${alt}--`];
   let total = encoder.encode(lease.message.body).length + encoder.encode(html).length;
   for (const file of lease.attachments) {
     if (file.name === INLINE_PROPOSAL && /^text\/(?:plain|markdown)(?:; charset=utf-8)?$/i.test(file.mime) && typeof file.content === "string" && file.content.length <= 5e4) {

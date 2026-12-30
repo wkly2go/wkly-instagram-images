@@ -22,7 +22,7 @@ test('AI 를 부르는 서버 함수는 모두 부르기 전에 자기 이름으
     try { code = readFileSync(new URL(`${name}/index.ts`, FN), 'utf8') } catch { continue }
     if (!code.includes("rpc('ai_usage_record'")) continue
     assert.ok(!code.includes("rpc('ai_month_state')"), name)
-    assert.match(code, name === 'video-worker' ? /rpc\('ai_budget_state', \{ p_source: source \}\)/ : new RegExp(`rpc\\('ai_budget_state', \\{ p_source: '${name}' \\}\\)`), name)
+    assert.match(code, name === 'video-worker' ? /rpc\('ai_budget_state', \{ p_source: source\b[^}]*\}\)/ : new RegExp(`rpc\\('ai_budget_state', \\{ p_source: '${name}'[^}]*\\}\\)`), name)
   }
 })
 
@@ -81,7 +81,7 @@ test('비서 모델: 여유면 그대로, 절약이면 Opus 만 한 단계 아�
   for (const t of LIGHT_BAN) assert.ok(code.includes(`name: '${t}'`), t)
   assert.ok(lightBlocked('update_work_log', { id: '1', delete: true }) && !lightBlocked('update_work_log', { id: '1', content: '가' }))
   assert.ok(LIGHT_RULE.includes(LIGHT_SKIP))
-  assert.ok(code.indexOf('const tools = [WEB_SEARCH') > code.indexOf('const usable ='))
+  assert.ok(code.indexOf('let tools = pick(false)') > code.indexOf('const usable =') && !/\bown\b/.test(code.slice(code.indexOf('const pick = (all'), code.indexOf('let tools = pick(false)'))))
   for (const t of ['list_tasks', 'my_briefing', 'gov_read', 'board_read']) assert.ok(readsOnly(t), t)
   for (const t of ['create_task', 'board_edit', 'gov_suggest', 'request_approval', 'queue_mail_work']) assert.ok(!readsOnly(t), t)
   assert.ok(isLimitError(new Error('400 You have reached your specified API usage limits. You will regain access on 2027-01-01')))
@@ -95,4 +95,20 @@ test('AI 없이 답하기: 물어본 낱말로 찾은 것을 보여 주고, 없�
   assert.match(r, /AI 없이 인트라넷에서/)
   assert.match(r, /· 프로젝트: \[시험\] 가 \(진행\) \/projects\?id=1/)
   assert.match(offlineReply('한도입니다.', {}), /담당자에게/)
+})
+
+test('쓰는 방법: AI 없이로 정한 일은 멈춤이 아니라 안 씀이고, 맨 위 줄에서도 빠진다', () => {
+  const off = { ...base.groups[1], ok: false, mode: 'stop' as const, use: 'off' as const }
+  assert.equal(budgetState(off, base), '안 씀')
+  assert.match(budgetLine({ ...base, groups: [base.groups[0], off] }), /날짜에 맞게/)
+  assert.equal(budgetState({ ...base.groups[0], use: 'ask' }, base), '여유')
+})
+
+test('한도에 닿으면 무료 AI 가 잇는 일과 쉬는 일이 구분된다', () => {
+  const spare = { on: true, ok: true, used: 100, day: 9000, calls: 3 }
+  const out = { ...base, spent: 181, spare, groups: ['chat', 'reels', 'agents', 'write', 'reply', 'etc'].map(key => ({ ...base.groups[0], key, ok: false, mode: 'stop' as const, use: 'ask' as const })) }
+  assert.deepEqual(out.groups.map(g => budgetState(g, out)), ['무료 AI', '멈춤', '멈춤', '무료 AI', '멈춤', '무료 AI'])
+  assert.match(budgetLine(out), /비서와 글쓰기는 무료 AI가 대신합니다. 2월 1일/)
+  assert.match(budgetLine({ ...out, spare: { ...spare, ok: false } }), /모든 AI가 쉬고/)
+  assert.equal(budgetState({ ...out.groups[0], use: 'off' }, out), '안 씀')
 })

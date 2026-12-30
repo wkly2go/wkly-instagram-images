@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { dueSlots, priceUsd, skillRefs } from '../supabase/functions/api-agents/rules.ts'
+import { readFileSync } from 'node:fs'
+import { dueSlots, priceUsd, skillRefs, useStop } from '../supabase/functions/api-agents/rules.ts'
 
 // 2026-11-23(월) 05:40 KST = 2026-11-22 20:40 UTC
 const mon0540 = new Date('2026-11-22T20:40:00Z')
@@ -45,4 +46,22 @@ test("'완료' 검증: 저장을 시도했는데 한 번도 못 했으면 실패
   assert.deepEqual(saveVerdict(rpcs, { ok: 1, failed: ['x'] }), { fail: null, note: null })
   assert.deepEqual(saveVerdict(rpcs, { ok: 0, failed: [] }), { fail: null, note: '[저장 없음] ' })
   assert.deepEqual(saveVerdict(['agent_snapshot'], { ok: 0, failed: [] }), { fail: null, note: null })
+})
+
+test('쓰는 방법: 필요할 때만이면 정해진 회차는 쉬고, 사람이 맡긴 실행은 된다', () => {
+  const ask = { why: 'ask', say: '필요할 때만' }, off = { why: 'off', say: 'AI 없이' }
+  assert.equal(useStop(ask, false), '필요할 때만')
+  assert.equal(useStop({ why: '', say: '' }, true), null)
+  assert.equal(useStop(off, true), 'AI 없이')
+  // 몫 · 한도는 예전대로 api_agent_budget 이 판단하고 기록한다
+  assert.equal(useStop({ why: 'share', say: '몫' }, false), null)
+  // 확인이 안 되면 저절로 도는 것만 쉰다
+  assert.ok(useStop(null, false))
+  assert.equal(useStop(null, true), null)
+  const code = readFileSync(new URL('../supabase/functions/api-agents/index.ts', import.meta.url), 'utf8')
+  const part = (from: string, to: string) => code.slice(code.indexOf(from), code.indexOf(to))
+  for (const [from, to, asked] of [["action === 'tick'", "action === 'assist_run'", 'false'], ["action === 'assist_run'", '// 관리자 수동 실행', 'true'], ["action === 'run'", '알 수 없는 요청입니다', 'true']]) {
+    const block = part(from, to)
+    assert.ok(block.indexOf(`stopNow(${asked})`) > 0 && block.indexOf(`stopNow(${asked})`) < block.indexOf('await start('), from)
+  }
 })

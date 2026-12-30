@@ -2,6 +2,7 @@
 import type {DispatchLease} from './worker.ts'
 import type {SenderConfig} from '../sales-readiness/handler.ts'
 import {renderSalesEmailHtml,salesEmailText} from '../../../src/lib/salesEmail.ts'
+import {EXAMPLE_ALT,EXAMPLE_MARK,hasExample} from '../../../src/lib/mailExample.ts'
 /** The approved execution plan is shown inside the designed mail, not attached as a file. */
 export const INLINE_PROPOSAL='proposal.md'
 const email=/^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/
@@ -14,12 +15,15 @@ export function dispatchMessageId(lease:DispatchLease){if(!uuid.test(lease.id)||
 export function approvedMime(lease:DispatchLease,sentAt=Date.now()):string{
  if(!email.test(lease.sender)||lease.sender.length>254||!email.test(lease.message.recipient)||lease.message.recipient.length>254||!uuid.test(lease.id)||!lease.message.subject.trim()||lease.message.subject.length>200||/[\x00-\x1f\x7f]/.test(lease.message.subject)||!lease.message.body.trim()||lease.message.body.length>50000||lease.attachments.length>5)throw new Error('Invalid approved material')
  if(!Number.isFinite(new Date(sentAt).getTime()))throw new Error('Invalid message date')
+ // The mark must never go out as text: without its picture the mail is not sent.
+ const example=lease.example,cid='example@wkly',rel='wkly_rel_'+lease.id.toLowerCase()
+ if(hasExample(lease.message.body)!==!!example||example&&(example.length>1_000_000||!/^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(example)))throw new Error('Invalid example picture')
  const boundary='wkly_'+lease.id.toLowerCase(),alt='wkly_alt_'+lease.id.toLowerCase(),names=new Set<string>()
  const proposal=lease.attachments.find(f=>f.name===INLINE_PROPOSAL&&/^text\/(?:plain|markdown)(?:; charset=utf-8)?$/i.test(f.mime))?.content??null
- const text=salesEmailText({body:lease.message.body,proposal}).replace(/\r\n|\r|\n/g,'\r\n')
- const html=renderSalesEmailHtml({subject:lease.message.subject,body:lease.message.body,proposal,sender:lease.sender})
+ const text=salesEmailText({body:lease.message.body,proposal}).replace(EXAMPLE_MARK,`(${EXAMPLE_ALT})`).replace(/\r\n|\r|\n/g,'\r\n')
+ const html=renderSalesEmailHtml({subject:lease.message.subject,body:lease.message.body,proposal,sender:lease.sender,...(example?{example:'cid:'+cid}:{})})
  const replyTo=lease.message.in_reply_to&&uuid.test(lease.message.in_reply_to)?dispatchMessageId({...lease,id:lease.message.in_reply_to}):null
- const lines=[`From: ${lease.sender}`,`To: ${lease.message.recipient}`,`Subject: ${encodedSubject(lease.message.subject)}`,`Message-ID: ${dispatchMessageId(lease)}`,...(replyTo?[`In-Reply-To: ${replyTo}`,`References: ${replyTo}`]:[]),`Date: ${new Date(sentAt).toUTCString()}`,'MIME-Version: 1.0',`Content-Type: multipart/mixed; boundary="${boundary}"`,'',`--${boundary}`,`Content-Type: multipart/alternative; boundary="${alt}"`,'',`--${alt}`,'Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: base64','',foldedBase64(text),`--${alt}`,'Content-Type: text/html; charset=UTF-8','Content-Transfer-Encoding: base64','',foldedBase64(html),`--${alt}--`]
+ const lines=[`From: ${lease.sender}`,`To: ${lease.message.recipient}`,`Subject: ${encodedSubject(lease.message.subject)}`,`Message-ID: ${dispatchMessageId(lease)}`,...(replyTo?[`In-Reply-To: ${replyTo}`,`References: ${replyTo}`]:[]),`Date: ${new Date(sentAt).toUTCString()}`,'MIME-Version: 1.0',`Content-Type: multipart/mixed; boundary="${boundary}"`,'',`--${boundary}`,`Content-Type: multipart/alternative; boundary="${alt}"`,'',`--${alt}`,'Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: base64','',foldedBase64(text),`--${alt}`,...(example?[`Content-Type: multipart/related; boundary="${rel}"`,'',`--${rel}`]:[]),'Content-Type: text/html; charset=UTF-8','Content-Transfer-Encoding: base64','',foldedBase64(html),...(example?[`--${rel}`,'Content-Type: image/jpeg; name="example.jpg"',`Content-ID: <${cid}>`,'Content-Disposition: inline; filename="example.jpg"','Content-Transfer-Encoding: base64','',example.match(/.{1,76}/g)!.join('\r\n'),`--${rel}--`]:[]),`--${alt}--`]
  let total=encoder.encode(lease.message.body).length+encoder.encode(html).length
  for(const file of lease.attachments){
   if(file.name===INLINE_PROPOSAL&&/^text\/(?:plain|markdown)(?:; charset=utf-8)?$/i.test(file.mime)&&typeof file.content==='string'&&file.content.length<=50000){names.add(file.name);continue}

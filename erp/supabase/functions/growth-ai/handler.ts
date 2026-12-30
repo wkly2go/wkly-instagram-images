@@ -14,6 +14,8 @@ export interface GrowthAiDependencies {
   maxPromptChars?: number
   requireComplete?: boolean
   authenticate: (authorization: string) => Promise<{ id: string } | null>
+  /** 이번 달 한도에 닿았으면 그 까닭, 아니면 빈칸. 쓴 돈은 growth_ai_usage 에서 함께 세니 따로 적지 않는다 */
+  closed?: () => Promise<string>
   reserve: (args: Record<string, unknown>) => Promise<{ data: Reservation | null; error: RpcError }>
   finish: (args: Record<string, unknown>) => Promise<{ error: RpcError }>
   fetch: typeof fetch
@@ -55,6 +57,8 @@ export function createGrowthAiHandler(deps: GrowthAiDependencies) {
       const identity = [body.task, body.model, body.prompt, ...(maxOutput === MAX_OUTPUT ? [] : [maxOutput]), ...(effort === 'low' ? [] : [effort])]
       const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(identity)))
       const signature = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('')
+      const stop = await deps.closed?.()
+      if (stop) return json({ error: stop }, 429)
       const { data: reservation, error } = await deps.reserve({ p_id: body.id, p_user: user.id, p_task: body.task, p_signature: signature, p_model: body.model, p_input_tokens: inputTokens })
       if (error) return json({ error: error.message }, 400)
       if (!reservation) return json({ error: '요청 상태를 확인하지 못했습니다. 같은 요청으로 다시 확인해 주세요.' }, 503)

@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { useApp, useAsync } from '../lib/app'
 import { usd, usedPct } from '../lib/adminConsole'
-import { BUDGET_GROUPS, budgetLine, budgetState, readLimit, WHEN_OUT, type AiBudget as Budget } from '../lib/aiBudget'
+import { AI_USES, BUDGET_GROUPS, budgetLine, budgetState, readLimit, WHEN_OUT, type AiBudget as Budget, type AiUse } from '../lib/aiBudget'
 import { Badge, SectionHead } from './ui'
 
 const LIMITS = 'https://platform.claude.com/spending/spend-limits'
@@ -20,22 +20,47 @@ export function AiBudget() {
     try { await api.setAiBudgetLimit(next); toast('한도를 바꿨습니다.'); setVal(null); bump() }
     catch (e) { toast(e instanceof Error ? e.message : '바꾸지 못했습니다.') } finally { setBusy(false) }
   }
+  const pick = async (key: string, use: AiUse) => {
+    setBusy(true)
+    try { await api.setAiUse(key, use); toast('바꿨습니다'); bump() }
+    catch (e) { toast(e instanceof Error ? e.message : '바꾸지 못했습니다.') } finally { setBusy(false) }
+  }
+  const free = async (on: boolean) => {
+    setBusy(true)
+    try { await api.setAiSpare(on); toast('바꿨습니다'); bump() }
+    catch (e) { toast(e instanceof Error ? e.message : '바꾸지 못했습니다.') } finally { setBusy(false) }
+  }
   return (
     <section className="card acon abud" data-no-fold>
       <SectionHead title="이번 달 AI 몫" count={`${usd(b.spent)} / ${usd(b.cap)}`} />
       <p className="abud-line">{budgetLine(b)}</p>
       <div className="acon-meter" title={`${usedPct(b.spent, b.cap)}%`}><i style={{ width: `${usedPct(b.spent, b.cap)}%` }} /></div>
+      <p className="abud-help">필요할 때만: 사람이 누르거나 물을 때만 AI를 씁니다.</p>
       <table className="acon-table abud-table">
-        <thead><tr><th>하는 일</th><th className="num">쓴 돈</th><th className="num">몫</th><th>상태</th></tr></thead>
+        <thead><tr><th>하는 일</th><th className="num">쓴 돈</th><th className="num">몫</th><th>상태</th><th>쓰는 방법</th></tr></thead>
         <tbody>{b.groups.map(g => { const state = budgetState(g, b); return (
           <tr key={g.key}>
             <td><b>{BUDGET_GROUPS[g.key]?.name ?? g.key}</b><small>{BUDGET_GROUPS[g.key]?.use}</small></td>
             <td className="num mono">{usd(g.spent)}</td>
             <td className="num mono">{usd(g.share)}</td>
             <td><Badge tone={state === '멈춤' ? 'red' : 'outline'}>{state}</Badge></td>
+            <td className="abud-use">
+              <div className="seg sm" role="radiogroup" aria-label={`${BUDGET_GROUPS[g.key]?.name ?? g.key} 쓰는 방법`}>
+                {AI_USES.map(([k, name]) => <button key={k} type="button" role="radio" aria-checked={(g.use ?? 'auto') === k} className={(g.use ?? 'auto') === k ? 'on' : ''} disabled={busy} onClick={() => { if ((g.use ?? 'auto') !== k) void pick(g.key, k) }}>{name}</button>)}
+              </div>
+            </td>
           </tr>
         ) })}</tbody>
       </table>
+      {b.spare && (
+        <div className="abud-spare">
+          <b>한도에 닿으면 무료 AI로 잇기</b>
+          <div className="seg sm" role="radiogroup" aria-label="한도에 닿으면 무료 AI로 잇기">
+            {([[true, '쓰기'], [false, '쓰지 않기']] as const).map(([on, name]) => <button key={name} type="button" role="radio" aria-checked={b.spare!.on === on} className={b.spare!.on === on ? 'on' : ''} disabled={busy} onClick={() => { if (b.spare!.on !== on) void free(on) }}>{name}</button>)}
+          </div>
+          <span>{b.spare.on ? `오늘 ${b.spare.calls}번 답함 · 하루 몫의 ${usedPct(b.spare.used, b.spare.day)}% 씀` : '한도에 닿으면 모두 쉽니다'}</span>
+        </div>
+      )}
       {b.forecast != null && <p className="abud-fore">하루 평균 <b>{usd(b.day_usd ?? 0)}</b> · 이 속도면 달 끝에 <b>{usd(b.forecast)}</b></p>}
       <div className="abud-foot">
         {val == null ? (

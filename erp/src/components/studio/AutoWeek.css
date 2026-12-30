@@ -98,8 +98,11 @@
 .aw-look { display: flex; flex-direction: column; gap: 12px; min-width: 0; font-size: var(--fs-body); }
 .aw-pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(46%, 190px), 1fr)); gap: 8px; }
 .aw-pages canvas { width: 100%; height: auto; display: block; border: 1px solid var(--fx-stroke); }
+.aw-pages img { display: block; width: 100%; height: auto; border: 1px solid var(--fx-stroke); }
+.aw-shot { display: grid; place-items: center; width: 100%; aspect-ratio: 3 / 4; color: var(--tx-sub); }
 .aw-pages video { display: block; width: 100%; aspect-ratio: 3 / 4; border: 1px solid var(--fx-stroke); }
 .aw-film { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.aw-look .aw-ai { align-self: flex-start; }
 .aw-look video { width: 100%; max-height: 60vh; background: var(--nm-flat); }
 .aw-look .aw-need { padding: 8px 12px; border: 1px solid var(--fx-stroke-strong); border-radius: 3px; color: var(--tx-title); }
 .aw-form { display: flex; flex-direction: column; gap: 10px; }
@@ -138,6 +141,7 @@
 .mk a:focus-visible { outline: 2px solid var(--ink-strong); outline-offset: 1px; }
 .mk a[aria-current] { background: var(--ink-strong); border-color: var(--ink-strong); color: var(--nm-face); font-weight: 600; }
 .mk a b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.st .mk a[aria-current] b, .mk a[aria-current] b { color: inherit; }
 /* 새 줄을 만들지 않고 맨 위 묶음 이름 줄의 오른쪽 끝에 */
 .mk { position: relative; }
 .mk-help { position: absolute; top: 2px; right: 3px; display: inline-flex; align-items: center; gap: 5px; min-height: 26px; padding: 1px 9px; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); color: var(--tx-body); font-size: var(--fs-body); cursor: pointer; }

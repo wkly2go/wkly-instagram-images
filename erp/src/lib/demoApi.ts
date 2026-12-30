@@ -655,6 +655,23 @@ export function createDemoApi(): Api {
   }
   const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T
   const nameOf = (id: string | null | undefined) => store.profiles.find(p => p.id === id)?.name ?? '누군가'
+  /** 체험 모드에서도 할 일 · 일정 · 지연은 운영과 같은 규칙으로 바로 답한다 */
+  const demoRule = async (text: string): Promise<string | null> => {
+    const self = store.profiles.find(p => p.id === me)
+    const { match, RULE_NOTE } = await import('../../supabase/functions/agent-chat/quick.ts')
+    const m = match(text)
+    if (!m || !self) return null
+    const { runRule } = await import('../../supabase/functions/agent-chat/quickRun.ts')
+    const run = async (name: string, q: Record<string, unknown>) => {
+      if (name !== 'list_tasks') throw new ApiError('체험 모드에는 없는 자료입니다.')
+      return store.tasks
+        .filter(t => t.status !== '완료' && (!q.assignee_id || t.assignee_id === q.assignee_id) && (!q.due_from || (t.due_date ?? '') >= String(q.due_from)) && (!q.due_to || (!!t.due_date && t.due_date <= String(q.due_to))))
+        .sort((a, b) => (a.due_date ?? '9').localeCompare(b.due_date ?? '9'))
+        .map(t => ({ ...t, assignee: nameOf(t.assignee_id) }))
+    }
+    const reply = await runRule(m, { run, today: todayKey(), me: self, admin: isAdmin(), ceo: false, ads: async () => [], spend: async () => null }).catch(() => null)
+    return reply && `${reply}\n\n${RULE_NOTE}`
+  }
 
   // ---------- 알림 (DB 트리거 흉내) ----------
   const notify = (userId: string | null | undefined, kind: NotificationKind, title: string, body: string | null, link: string | null) => {
@@ -784,6 +801,8 @@ export function createDemoApi(): Api {
   const withCanDecide = (a: Approval): Approval => ({ ...a, can_decide: isAdmin() || (!!me && a.approver_id === me) })
 
   const studio = createDemoStudioApi(() => ({ id: requireMe(), role: meProfile()?.role ?? 'member' }))
+  const stories = lazyApi<StoryApi>(() => import('./studio/storyDemo').then(m => m.createDemoStoryApi()), STORY_NAMES)
+  let news: ReturnType<Api['newsroom']> | undefined
   const reviews = createDemoContentReviewApi(() => ({ id: requireMe(), role: meProfile()?.role ?? 'member' }), () => store.profiles)
   return {
     ...createDemoSalesApi(meProfile),
@@ -807,15 +826,16 @@ export function createDemoApi(): Api {
     ...lazyApi<BacklinkApi>(() => import('./studio/backlinkDemo').then(m => m.createDemoBacklinkApi()), { backlinkState: 1, listBacklinks: 1, listBacklinkOutlets: 1, listBacklinkRules: 1, switchBacklinks: 1, writeBacklink: 1, reviseBacklink: 1, saveBacklink: 1, approveBacklink: 1, postBacklink: 1, lookBacklink: 1, dropBacklink: 1, setBacklinkOutlet: 1, addBacklinkRule: 1, setBacklinkRule: 1 }),
     ...createDemoReelPublishApi(async () => 'demo-reel', (id, url) => reviews.postedReview(id, url)),
     ...studio,
-    ...lazyApi<DraftApi>(() => import('./studio/draftDemo').then(m => m.createDemoDraftApi()), { listDrafts: 1, saveDraft: 1, setDraft: 1 }),
-    ...lazyApi<OutreachApi>(() => import('./studio/outreachDemo').then(m => m.createDemoOutreachApi()), { outreachDesk: 1, listOutreach: 1, switchOutreach: 1, approveOutreach: 1, setOutreach: 1 }),
-    ...lazyApi<AutoWeekApi>(() => import('./studio/autoWeekDemo').then(m => m.createAutoWeekDemo(() => studio)), { autoDesk: 1, autoSlots: 1, autoPopups: 1, setPermit: 1, switchAuto: 1, makeAuto: 1, approveAuto: 1, setAuto: 1, readyAuto: 1, saveMeal: 1 }),
+    ...lazyApi<DraftApi>(() => import('./studio/draftDemo').then(m => m.createDemoDraftApi()), { listDrafts: 1, saveDraft: 1, setDraft: 1, askTrend: 1 }),
+    ...lazyApi<OutreachApi>(() => import('./studio/outreachDemo').then(m => m.createDemoOutreachApi()), { outreachDesk: 1, listOutreach: 1, switchOutreach: 1, findPopups: 1, approveOutreach: 1, setOutreach: 1 }),
+    ...lazyApi<AutoWeekApi>(() => import('./studio/autoWeekDemo').then(m => m.createAutoWeekDemo(() => studio)), { autoDesk: 1, autoSlots: 1, autoPopups: 1, setPermit: 1, switchAuto: 1, makeAuto: 1, rewriteHowto: 1, approveAuto: 1, setAuto: 1, readyAuto: 1, saveMeal: 1 }),
     ...createDemoTrashApi(),
     ...createDemoTemplateApi(() => requireMe()),
     ...createDemoLetterApi(),
     ...createDemoTrendApi(),
     ...lazyApi<HomePostApi>(() => import('./studio/homePostApi').then(m => m.createDemoHomePostApi()), HOME_NAMES),
-    ...lazyApi<StoryApi>(() => import('./studio/storyDemo').then(m => m.createDemoStoryApi()), STORY_NAMES),
+    ...stories,
+    newsroom: () => (news ??= import('./studio/newsDemo').then(m => m.demoNews(stories, requireMe))),
     ...lazyApi<PopupApi>(() => import('./studio/popupDemo').then(m => m.createDemoPopupApi()), POPUP_NAMES),
     ...createDemoInterviewArticleApi(id => { demoInterviews = demoInterviews.map(r => (r.id === id && r.stage === '자료 수령' ? { ...r, stage: '제작' } : r)) }),
     ...createDemoBoardApi(),
@@ -1328,8 +1348,9 @@ export function createDemoApi(): Api {
       // 체험 모드: AI 팀원에게 말을 걸면 안내 답장 (실제 서비스는 Claude 가 바로 처리)
       const agent = store.profiles.find(p => p.is_agent && p.active && (room?.members?.includes(p.id) || content.includes(`@${p.name}`)))
       if (agent && agent.id !== msg.user_id) {
-        window.setTimeout(() => {
-          const reply: ChatMessage = { id: ++store.seq + 1000, room_id: roomId, user_id: agent.id, content: '(체험 모드) 실제 인트라넷에서는 여기서 바로 요청을 처리하고 결과를 알려 드립니다. 예: 할 일 등록 · 일정 정리 · 담당자 알림.', created_at: now(), edited_at: null }
+        const rule = demoRule(content.split(/\n\s*질문:\s*/).pop() ?? '')
+        window.setTimeout(async () => {
+          const reply: ChatMessage = { id: ++store.seq + 1000, room_id: roomId, user_id: agent.id, content: await rule ?? '(체험 모드) 실제 인트라넷에서는 여기서 바로 요청을 처리하고 결과를 알려 드립니다. 예: 할 일 등록 · 일정 정리 · 담당자 알림.', created_at: now(), edited_at: null }
           store.chat_messages.push(reply)
           persist()
           emit('chat_messages', { type: 'INSERT', message: reply } satisfies MessageEvent)
@@ -2428,6 +2449,8 @@ export function createDemoApi(): Api {
           c(today, 'GEO', 'ChatGPT 브랜드 언급 (팝업 제작 업체 추천)', 35, '10회 중 2회', '10회 중 5회 이상'),
           c(today, 'GEO', 'Gemini 인용', 25, '10회 중 1회', '10회 중 4회 이상'),
           c(today, 'GEO', 'AI 크롤러 허용 (robots.txt · llms.txt)', 60, 'robots 허용 · llms.txt 없음', '둘 다 갖춤'),
+          { ...c(today, 'AEO', 'Q01 성수 팝업스토어 일정', 0, '네이버 12위 · 구글 확인 안 됨 · 빙 8.4위', 'thewklyn.com', '개선: 이 질문을 제목으로 쓰고 첫 문단에 바로 답하는 글을 하나 두기'), score: null, status: '주의', source: '자동 점검 (서버)' },
+          { ...c(today, 'GEO', 'Q14 이태원 팝업 공간 대관', 0, '네이버 확인 안 됨 · 구글 확인 안 됨 · 빙 확인 안 됨', 'thewklyn.com'), score: null, status: '미측정', source: '자동 점검 (서버)' },
           c(last, 'SEO', '구글 색인 페이지 수', 65, '34쪽', '50쪽 이상'),
           c(last, 'SEO', '핵심 키워드 순위 (팝업 제작 · 전시 부스 · 공간 디자인)', 40, '평균 21위', '10위 안'),
           c(last, 'GEO', 'ChatGPT 브랜드 언급 (팝업 제작 업체 추천)', 25, '10회 중 1회', '10회 중 5회 이상'),
@@ -2698,10 +2721,11 @@ export function createDemoApi(): Api {
       persist()
       emit('agent_instructions')
       // 체험 모드: 잠시 뒤 예시 답변
-      setTimeout(() => {
+      const rule = demoRule(instruction)
+      setTimeout(async () => {
         const r = (store.agent_instructions ?? []).find(x => x.id === id)
         if (!r || r.status !== '대기') return
-        Object.assign(r, { status: '완료', response: `(체험 모드 예시 답변) "${instruction.slice(0, 60)}" 확인했습니다. 실제 인트라넷에서는 총괄이 바로 처리하고 여기에 답을 씁니다.`, responded_at: now() })
+        Object.assign(r, { status: '완료', response: await rule ?? `(체험 모드 예시 답변) "${instruction.slice(0, 60)}" 확인했습니다. 실제 인트라넷에서는 총괄이 바로 처리하고 여기에 답을 씁니다.`, responded_at: now() })
         persist()
         emit('agent_instructions')
       }, 1500)

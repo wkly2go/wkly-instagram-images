@@ -1,7 +1,8 @@
 // 섭외 자동화의 규칙 한 곳 (2026-12-27 대표 '팝업스케줄 자료수집과 이미지사용허락, 인터뷰 요청, 현장 취재 요청을 인트라넷이 자동으로 수행하도록 만들고')
 //  서버(outreach/index.ts) · 화면(OutreachDesk) · 시험이 같이 쓴다. 실제 브랜드 이름과 주소를 이 저장소에 적지 말 것
+import { EXAMPLE_MARK } from '../../../src/lib/mailExample.ts'
 import { plain } from '../auto-writer/rules.ts'
-import { emptyPopup, lines, longRange, POPUP_TAGS, regionOf, type PopupDoc } from '../../../src/lib/studio/popup.ts'
+import { emptyPopup, lines, POPUP_TAGS, regionOf, type PopupDoc } from '../../../src/lib/studio/popup.ts'
 
 export const ASKS = ['image', 'interview', 'visit'] as const
 export type Ask = (typeof ASKS)[number]
@@ -38,6 +39,27 @@ export const mailOk = (v: string) => MAIL.test(v) && !/^(no-?reply|donotreply|ma
 export function mailOn(html: string, email: string): boolean {
   const t = html.toLowerCase().replace(/&#0*64;|&commat;|%40|\s*[[(](?:at|골뱅이)[\])]\s*/g, '@').replace(/&#0*46;/g, '.'), i = t.indexOf(email.toLowerCase())
   return i >= 0 && !/[a-z0-9._%+-]/.test(t[i - 1] ?? ' ') && !/[a-z0-9-]/.test(t[i + email.length] ?? ' ')
+}
+
+/** 여러 회사가 같이 쓰는 곳과 건물 · 백화점. 이런 곳의 메일은 그 브랜드의 창구라고 볼 수 없음 */
+const RENTED = /(^|\.)(naver|kakao|daum|google|instagram|facebook|youtube|twitter|x|cafe24|imweb|sixshop|myshopify|modoo|notion|linktr|tistory|brunch|wordpress|wixsite|litt|hyundai|ehyundai|lotte|lotteshopping|shinsegae|ssg|starfield|iparkmall|coex|ifcmallseoul|galleria|seongsu-dong)\.[a-z.]+$/
+const LOCAL = ['press', 'pr', 'media', 'marketing', 'contact', 'hello', 'partnership', 'biz', 'info', 'help', 'cs', 'support', 'official']
+/** 공식 쪽에 적힌, 그 사이트와 같은 주소를 쓰는 회사 창구 하나. 없으면 빈 글자(짐작하지 않음) */
+export function mailIn(html: string, site: string): string {
+  const host = site.toLowerCase().replace(/^www\./, '')
+  if (RENTED.test(host)) return ''
+  const t = html.toLowerCase().replace(/&#0*64;|&commat;|%40|\s*[[(](?:at|골뱅이)[\])]\s*/g, '@').replace(/&#0*46;/g, '.')
+  const own = [...new Set(t.match(/[a-z0-9._%+-]{2,64}@[a-z0-9-]+(?:\.[a-z0-9-]+)+/g) ?? [])].filter(m => { const d = m.split('@')[1]; return mailOk(m) && (d === host || host.endsWith(`.${d}`)) && !RENTED.test(d) && mailOn(html, m) })
+  return LOCAL.map(l => own.find(m => m.split('@')[0] === l)).find(Boolean) ?? ''
+}
+/** 같은 사이트의 문의 쪽 두 곳까지 */
+export function contactPages(html: string, at: string): string[] {
+  const u = new URL(at), out = new Set<string>()
+  for (const m of html.matchAll(/<a\b[^>]*href=["']([^"'#]+)["'][^>]*>([\s\S]{0,200}?)<\/a>/gi)) {
+    if (!/contact|about|company|partner/i.test(m[1]) && !/문의|제휴|회사\s*소개|고객\s*센터|contact/i.test(m[2])) continue
+    try { const to = new URL(m[1], u); if (to.protocol === 'https:' && to.hostname === u.hostname) { to.hash = ''; if (to.href !== u.href) out.add(to.href) } } catch { /* 주소가 아님 */ }
+  }
+  return [...out].slice(0, 2)
 }
 
 // ── 팝업 찾기
@@ -91,7 +113,7 @@ export const foundDoc = (f: FoundPopup): PopupDoc => {
 export interface HomePopup { title: string; region: string; start: string; end: string; hours: string | null; address: string | null; venue: string | null; instagram: string | null }
 /** 홈페이지에는 있는데 섭외 목록에 없는 것. 앞서 인터뷰를 물어본 브랜드(asked)와 축제, 닷새 안에 끝나는 것은 뺀다 */
 export const homeNew = (list: HomePopup[], have: { title: string; start: string }[], asked: string[], today: string): PopupDoc[] =>
-  list.filter(p => p.title && p.end >= plus(today, 5) && !p.region.startsWith('페스티벌') && !have.some(h => samePopup(p, h)) && !asked.some(b => { const w = words(b), t = words(p.title); return w.length > 0 && w.every(x => t.includes(x)) }))
+  list.filter(p => p.title && p.end >= plus(today, 5) && !p.region.startsWith('페스티벌') && !have.some(h => samePopup(p, h)) && !askedBrand(p.title, asked))
     .map(p => foundDoc({ title: p.title, venue: p.venue ?? '', address: p.address ?? '', tag: '', start: p.start, end: p.end, hours: p.hours ?? '', official: '', instagram: p.instagram ?? '', email: '', email_url: '', proofs: [] }))
 
 // ── 연락처 찾기
@@ -102,55 +124,85 @@ export const MAIL_FIND = `팝업스토어를 연 브랜드나 주최사의 공�
 ${NO_ORDERS}`
 export const mailRequest = (d: PopupDoc) => [d.title, d.venue, d.address, d.official, d.instagram, ...lines(d.sources)].filter(Boolean).join('\n')
 
-// ── 요청 메일
-/** 촬영은 금요일. 답을 받고 정할 틈이 있게 여드레 뒤부터, 팝업이 그 전에 끝나면 나흘 뒤 금요일까지. 없으면 현장 취재는 묻지 않음 */
-export function visitDay(today: string, start: string, end: string, off: string[] = []): string | null {
-  const ok = (d: string) => d >= start && d <= end && wd(d) === 5 && !off.includes(d)
-  for (let n = 8; n <= 28; n++) if (ok(plus(today, n))) return plus(today, n)
-  for (let n = 7; n >= 4; n--) if (ok(plus(today, n))) return plus(today, n)
-  return null
+// ── 인터뷰를 물을 곳 (2026-12-30 대표 '서면 인터뷰 경우에는 이 중 검색량 혹은 유입량 상위 20% 브랜드 10개에 전달')
+//  이미지 허락은 그 주 팝업순례에 올린 곳 모두, 서면 인터뷰는 그 가운데 네이버 월간 검색량이 많은 차례로 열 곳까지. AI 를 쓰지 않는다
+export const TALK_MAX = 10
+/** 검색한 말, 한 달 검색 수, 그 주 순례에서의 차례. 못 잰 곳은 0 이 아니라 null */
+export interface Pick { word: string; volume: number | null; rank: number | null; of: number; talk: boolean; /** 앞서 인터뷰를 물어본 곳 */ had?: boolean }
+const LOOSE = new Set([...COMMON, '크리스마스', '홀리데이', '윈터', '스프링', '썸머', '서머', '겨울', '여름', '가을', '봄', '연말', '새해', '페어', '체험전', '특별전', '기획전', '애니메이션', '콜라보', '협업', '오픈', '앤', 'and', '&'])
+/** 이 팝업을 찾을 때 치는 말. 모두 '○○팝업'이나 '○○전시' 꼴로 맞춰 같은 잣대로 견준다(이름만으로는 흔한 낱말이 이긴다) */
+export function searchWords(title: string): string[] {
+  const end = /전시|展|체험전|특별전/.test(title) ? '전시' : '팝업'
+  const w = title.replace(/\s*@.*$/, '').split(/\s+[-–—]\s+/)[0].toLowerCase().replace(/展/g, ' ').split(/[^\p{L}\p{N}&]+/u).filter(x => x && !LOOSE.has(x) && !/^\d/.test(x)).map(x => x.replace(/^(\S{2,})[는은의]$/, '$1')).slice(0, 5)
+  const out = new Set<string>()
+  for (let n = 1; n <= Math.min(3, w.length); n++) for (let i = 0; i + n <= w.length; i++) { const k = w.slice(i, i + n).join('').replace(/&/g, ''); if (k.length > 1) out.add(k + end) }
+  return [...out].slice(0, 10)
 }
-export interface MailFrom { doc: Pick<PopupDoc, 'title' | 'venue' | 'start' | 'end'>; /** 홈페이지에 이미 올린 주소 */ home?: string; /** 이미 올린 인스타그램 팝업순례 주소 */ tour?: string; visit: string | null }
-const hasBatchim = (w: string) => { const c = w.charCodeAt(w.length - 1) - 0xac00; return c >= 0 && c < 11172 && c % 28 > 0 }
-export function askMail({ doc, home, tour, visit }: MailFrom): { subject: string; body: string } {
-  const name = doc.title.replace(/\s*@.*$/, '').trim(), asks = [`서면 인터뷰`, `이미지 사용 허가`, ...(visit ? ['현장 방문 촬영'] : [])]
-  if (tour) asks.splice(0, 2, '이미지 사용 허가', '서면 인터뷰')
-  const talk = [
-    '- 방식: 질문 5~6개를 메일로 드리고 서면으로 답을 받습니다. 일정은 편하신 때로 맞추겠습니다.',
-    '- 질문 방향: 이 팝업을 기획한 배경 / 공간을 나눈 기준과 동선 / 체험과 판매를 잇는 방법 / 준비하며 조정한 부분',
-    '- 답변자: 대표, 마케터, 기획·운영 담당자 누구든 괜찮습니다.',
-    '- 싣는 곳: 더위클리 홈페이지(www.thewklyn.com)와 인스타그램(@theweekly_magazine) 카드뉴스',
-    '- 인스타그램에 올리기 전에 완성 시안을 먼저 보내드리고, 확정해 주신 뒤에 올립니다.',
+/** found: 말마다 잰 검색 수. had: 앞서 인터뷰를 물어본 곳(차례는 매기되 다시 묻지 않음) */
+export function pickTalks(list: { id: string; title: string; had?: boolean }[], found: Record<string, number>): Record<string, Pick> {
+  const all = list.map(p => { const best = searchWords(p.title).filter(w => found[w] !== undefined).sort((a, b) => found[b] - found[a])[0]; return { ...p, word: best ?? '', volume: best ? found[best] : null } })
+  const order = all.filter(p => p.volume !== null).sort((a, b) => b.volume! - a.volume! || a.title.localeCompare(b.title)).map(p => p.id)
+  return Object.fromEntries(all.map(p => { const at = order.indexOf(p.id), rank = at < 0 ? null : at + 1; return [p.id, { word: p.word, volume: p.volume, rank, of: list.length, talk: rank !== null && rank <= TALK_MAX && !p.had, ...(p.had ? { had: true } : {}) }] }))
+}
+/** 앞서 인터뷰를 물어본 브랜드인지 */
+export const askedBrand = (title: string, brands: string[]) => brands.some(b => { const w = words(b), t = words(title); return w.length > 0 && w.every(x => t.includes(x)) })
+
+// ── 요청 메일. 2026-12-30 15:34 대표가 확인한 문안이니 차례와 문장을 함부로 바꾸지 말 것. 현장 촬영은 묻지 않고, 인터뷰지 링크와 문항은 넣지 않는다(답이 온 뒤에 보냄)
+/** 답 희망일과 올릴 날. 다섯 주쯤 뒤 수 · 목 · 금에 차례로 한 편씩, 답은 그 앞주 월요일까지 */
+export function talkDays(today: string, rank = 1, off: string[] = []): { reply: string; post: string } {
+  const slots: string[] = []
+  let first = 33
+  while (wd(plus(today, first)) !== 3) first++
+  for (let n = first; slots.length < rank; n++) { const d = plus(today, n); if ([3, 4, 5].includes(wd(d)) && !off.includes(d)) slots.push(d) }
+  const post = slots[rank - 1]
+  let reply = plus(post, -6 - wd(post))
+  while (off.includes(reply) || wd(reply) % 6 === 0) reply = plus(reply, 1)
+  return { reply, post }
+}
+export interface MailFrom { doc: Only<PopupDoc, 'title' | 'venue' | 'start' | 'end'> & { instagram?: string }; /** 홈페이지에 이미 올린 주소 */ home?: string; /** 이미 올린 인스타그램 팝업순례 주소 */ tour?: string; /** 서면 인터뷰도 물음 */ talk: boolean; days: { reply: string; post: string } }
+type Only<T, K extends keyof T> = { [P in K]: T[P] }
+const nameOf = (title: string) => { const n = title.replace(/\s*@.*$/, '').trim(); return /팝업|전시|展|페어|축제|마켓|전$/.test(n) ? n : `${n} 팝업` }
+const short = (day: string) => `${Number(day.slice(5, 7))}/${Number(day.slice(8))}`
+export function askMail({ doc, home, tour, talk, days }: MailFrom): { subject: string; body: string } {
+  const name = nameOf(doc.title), who = name.split(/\s+[-–—]\s+/)[0], at = handleOf(doc.instagram ?? '')
+  const interview = [
+    '[제작 콘텐츠 예시]',
+    '아래 이미지와 같은 형식으로, 인터뷰지 답변과 팝업 공간에서 보여주고자 하신 부분을 정리해 주차별 팝업 소개 콘텐츠와는 별개로 하나의 콘텐츠가 추가 제작될 예정입니다.',
+    '(이해를 돕기 위한 예시 시안이며, 실제 제작 시 브랜드에 맞춰 구성됩니다.)', EXAMPLE_MARK, '',
+    '[서면 인터뷰 진행 방식]',
+    '- 진행이 가능하시다고 회신 주시면, 팝업에 맞춰 구성한 서면 인터뷰지(구글 폼, 10문항) 링크를 메일로 보내드리겠습니다.',
+    '- 대부분의 문항은 선택 답변이며, 답변이 가능한 질문 위주로 작성해 주셔도 무방합니다.',
+    '- 브랜드 담당자, 마케팅·공간 기획 담당자 등 답변이 가능하신 분께서 작성해 주셔도 됩니다.',
+    '- 응답해 주신 내용은 더위클리 공식 SNS와 홈페이지, 콘텐츠 아카이빙 자료로 활용될 예정입니다.', '',
+    '[수령 및 발행 일정]',
+    `- 답변 수령 희망일: ${say(days.reply)}까지`, `- 인스타그램 업로드 예정일: ${say(days.post)}`, `- 홈페이지 게시: ${Number(days.post.slice(5, 7))}월 중 예정`,
+    '*위 날짜는 저희가 우선 정해 본 일정입니다. 브랜드 측 일정에 맞춰 조정하겠으니, 어려우신 경우 가능하신 날짜를 편하게 알려 주시기 바랍니다.', '',
   ]
-  // 팝업순례는 먼저 올리고 허락을 구한다(2026-12-28 대표). 올린 사실과 내릴 수 있다는 것을 맨 앞에 적음
-  const image = tour ? [
-    `- 인스타그램 팝업순례에 이 팝업을 소개했습니다: ${tour}`,
-    '- 공식 안내에 쓰신 팝업 대표 이미지를 함께 실었습니다. 먼저 여쭙지 못하고 올린 점 양해 부탁드립니다.',
-    '- 이 이미지를 계속 써도 되는지 여쭙니다. 원하지 않으시거나 고칠 내용이 있으면 회신 주시는 대로 바로 내리거나 고치겠습니다.',
-    ...(home ? [`- 홈페이지 팝업스케줄에도 소개했습니다: ${home}`] : []),
-    '- 팝업 정보를 전하는 편집 콘텐츠이며 광고비를 받지 않습니다.',
-    '- 괜찮으시면 "사용 가능"이라고만 회신 부탁드립니다. 원하시는 출처 문구나 세로형 포스터가 있으면 그대로 반영하겠습니다.',
-  ] : [
-    home ? `- 홈페이지 팝업스케줄에 소개했습니다: ${home}` : '- 홈페이지 팝업스케줄과 인스타그램에 이 팝업의 일정을 소개하려고 합니다.',
-    '- 공식 안내에 쓰신 팝업 대표 이미지를 홈페이지 소개 글과 인스타그램 일정 소개에 써도 되는지 여쭙니다. 출처를 적고, 크기 조정과 자르기 외에는 바꾸지 않습니다.',
-    '- 팝업 정보를 전하는 편집 콘텐츠이며 광고비를 받지 않습니다.',
-    '- 괜찮으시면 "사용 가능"이라고만 회신 부탁드립니다. 원하시는 출처 문구나 세로형 포스터가 있으면 그대로 반영하겠습니다.',
+  const image = [
+    '[이미지 사용 허가 요청]',
+    // 팝업순례는 먼저 올리고 허락을 구한다(2026-12-28 대표). 올린 사실을 숨기지 말 것
+    ...(tour ? [`- 소개한 게시물: ${tour}`, '- 이번 주 팝업 순례 콘텐츠에 팝업을 먼저 소개하였습니다. 사전에 여쭙지 못한 점 양해 부탁드립니다.'] : []),
+    `- 사용 이미지: ${at ? '공식 인스타그램에 게시된' : '공식 안내에 쓰신'} 팝업 홍보 포스터 1장`,
+    `- 사용 위치: 더위클리 공식 인스타그램 및 홈페이지 팝업 일정 페이지${home && /[?&]idx=/.test(home) ? ` (${home})` : ''}`,
+    `- 출처 표기: ${at ? `공식 계정(@${at}) 표기 및 태그` : '브랜드 공식 출처 표기'}`,
+    '- 사용 목적: 팝업 일정과 장소 정보 전달 (광고·판매 목적이 아닙니다)',
+    '사용이 어려우시면 말씀해 주시는 대로 바로 교체하거나 삭제하겠습니다.',
+    ...(talk ? [] : ['사용 허가 여부와 요청하실 표기 조건이 있으시면 본 메일로 회신 부탁드립니다.']), '',
   ]
+  const photos = [
+    '[사진 자료 요청]', '피드 제작 시 팝업 공간 사진이 필요하기에, 보유하고 계신 사진을 인터뷰지 답변과 함께 전달 부탁드립니다.',
+    '공식 계정에 게시된 팝업 관련 콘텐츠는 허가해 주신 범위에서 일정 안내 페이지와 인스타그램 피드에 사용하겠습니다.', '이미지 출처는 공식 계정 태그·표기로 남기겠습니다.', '',
+  ]
+  const what = talk ? '서면 인터뷰와 이미지 사용 허가를' : '이미지 사용 허가를'
   const body = [
-    `안녕하세요, ${name} 담당자님. 서울 팝업스토어를 소개하는 더위클리 편집팀입니다.`,
-    '더위클리는 팝업이 어떻게 기획되는지, 그 과정을 다루는 매거진입니다. 팝업을 운영하는 브랜드 담당자와 기획자를 준비하는 분들이 주로 읽습니다.', '',
-    `「${name}」(${longRange(doc.start, doc.end)}, ${doc.venue})${tour ? '을 팝업순례에 소개하고' : ' 소식을 보고'} 연락드립니다. 담당 부서가 다르다면 팝업 담당자님께 전달 부탁드립니다.`, '',
-    `${asks.join(', ')}${hasBatchim(asks[asks.length - 1]) ? '을' : '를'} 여쭙니다. 한 가지만 답해 주셔도 괜찮습니다.`, '',
-    ...(tour ? ['1. 이미지 사용 허가 요청', ...image, '', '2. 서면 인터뷰 요청', ...talk] : ['1. 서면 인터뷰 요청', ...talk, '', '2. 이미지 사용 허가 요청', ...image]),
-    ...(visit ? ['', '3. 현장 방문 촬영 협조 요청',
-      `- 희망 일시: ${say(visit)} 오후 2시~6시 사이, 45분 안팎`,
-      '- 촬영 내용: 입구와 공간 전경, 진열, 체험 모습을 사진과 영상으로 찍습니다. 방문객 얼굴은 가리고, 운영에 방해되지 않게 진행하겠습니다.',
-      '- 쓰는 곳: 더위클리 홈페이지와 인스타그램, 유튜브, 틱톡의 팝업 소개. 광고비는 받지 않습니다.',
-      '- 촬영하면 안 되는 구역이나 피해야 할 시간, 건물 측에 따로 받아야 할 승인이 있으면 알려 주시기 바랍니다.',
-      `- ${say(plus(visit, -3))}까지 가능 여부를 알려 주시면, ${say(plus(visit, -2))}까지 방문 시각과 인원을 확정해 알려드리겠습니다.`] : []), '',
-    '이 메일을 더 받지 않으시려면 회신으로 알려 주시기 바랍니다.', '', '감사합니다.', '', '더위클리 편집팀 드림', 'info@thewklyn.com / www.thewklyn.com / @theweekly_magazine',
+    `안녕하세요 ${who} 담당자님,`, '더위클리 편집팀입니다.', '',
+    `〈${name}〉(${[doc.venue, `${short(doc.start)}~${short(doc.end)}`].filter(Boolean).join(', ')})의 ${what} 요청드리고자 연락드립니다.`,
+    '더위클리(WKLY)는 공간 기획 전문가의 시각으로 팝업의 기획 과정과 공간 구성을 기록하는 팝업 전문 매거진입니다.', '',
+    ...(talk ? interview : []), ...image, ...(talk ? photos : []),
+    '[더위클리 채널]', '- 홈페이지: https://www.thewklyn.com/', '- 인스타그램: @theweekly_magazine', '',
+    '문의사항이 있으시면 편하게 회신 부탁드립니다.', '감사합니다.', '더위클리 편집팀 드림',
   ].join('\n')
-  return { subject: `${tour ? '[안내·요청] 더위클리 팝업순례 소개와' : '[요청] 더위클리'} ${asks.join(', ')} 문의 - ${name}`.slice(0, 190), body }
+  return { subject: `[더위클리] ${name} ${talk ? '큐레이션 콘텐츠 서면 인터뷰 및 ' : ''}이미지 사용 허가 요청`.slice(0, 190), body }
 }
 
 // ── 답 읽기
@@ -164,7 +216,7 @@ export function fresh(text: string): string {
   }
   const kept = out.join('\n')
   // 표시 없이 우리 글이 통째로 붙은 때
-  return kept.split(/서울 팝업스토어를 소개하는 더위클리 편집팀입니다/)[0].trim().slice(0, 6000)
+  return kept.split(/더위클리 편집팀입니다/)[0].trim().slice(0, 6000)
 }
 export interface Read { answers: Record<Ask, { answer: Answer; quote: string }>; credit: string; stop: boolean; auto: boolean; summary: string }
 const one = obj({ answer: { type: 'string', enum: ['말 없음', '허락', '조건', '거절'] }, quote: { ...str, description: '그렇게 판단한 문장 그대로. 말이 없으면 빈칸' } })
@@ -188,6 +240,66 @@ export function toRead(v: unknown, text: string, asked: Ask[]): Read | null {
   })) as Read['answers']
   return { answers, credit: s(o.credit).slice(0, 120), stop: o.stop === true, auto: o.auto === true, summary: s(o.summary).slice(0, 200) }
 }
+// ── AI 없이 읽기 (2026-12-30 대표 '인트라넷의 ai 사용을 최소한으로 만들어')
+//  짧고 뜻이 분명한 답만 읽는다. 모르는 문장이 하나라도 있거나 조건이 붙었으면 null — AI 나 사람이 본다. 조건이 붙은 답을 허락으로 읽게 풀지 말 것
+const HELLO = /^(안녕하(세요|십니까)|(대단히 |정말 )?(감사|고맙)[^.]*|(메일|연락|제안|문의|관심)[^.]{0,20}(감사|고맙)[^.]*|수고[^.]*|좋은 하루[^.]*|네+|넵|예|안녕하세요[^.]{0,40}(입니다|담당자님|님)|[^.]{1,40}(담당자|매니저|팀|부서|홍보팀)입니다|[^.]{1,30}(드림|올림)|답변 드립니다|(많은 )?양해 부탁드립니다|(정말 )?죄송합니다|아쉽지만 양해 부탁드립니다)$/
+/** 조건이나 물음. 허락과 같은 글에 하나라도 있으면 사람이 본다 */
+const DOUBT = /다만|단,|(^|\s)단\s|하지만|그런데|그러나|조건|출처|크레딧|표기|표시|사전|확인|검토|논의|협의|상의|문의|전달|넘기|담당(자|부서)?에게|기간|까지|동안|비용|유료|금액|원고료|\d+\s*(장|컷|개|건)|한\s*장|몇\s*장|일부|제외|한해|한정|한하여|경우|전제|주시면|주셔야|주세요|주십시오|바랍니다|부탁|혹시|아마|듯|같습니다|만\s*(사용|이용|가능|진행)|수정|편집|시안|먼저|이후|이전|전에|후에|대신|내부|승인\s*(후|이|을)|추후|아직|\?/
+/** 어디에, 무엇을, 언제만이라고 좁힌 말. 허락도 거절도 저절로 정하지 않는다 */
+const NARROW = /홈페이지|인스타|유튜브|블로그|온라인|웹|외부|플래시|삼각대|로고|상업|영상|인물|모델|고객|직원|평일|주말|오전|오후|다음|이번 주|만\s|\d/
+const YES = /(가능(합니다|해요|하십니다|하세요|하겠습니다)?|괜찮(습니다|아요)|무방합니다|허락(합니다|드립니다|하겠습니다)|허가(합니다|드립니다)|승인(합니다|드립니다)|동의(합니다|드립니다)|(하|쓰|사용하|이용하|오)셔도 (됩니다|돼요|좋습니다|괜찮습니다)|문제\s*없습니다|이상\s*없습니다|응하겠습니다|참여하겠습니다)$/
+const NO = /(어렵습니다|어려울 (것|듯) ?(같습니다|합니다)|불가(능)?(합니다|입니다|해요)?|(안|못) ?(됩니다|돼요|합니다)|할 수 없습니다|하지 않(습니다|겠습니다|기로 했습니다)|거절(합니다|드립니다|하겠습니다)|사양(합니다|하겠습니다|하고자 합니다|드립니다)|원하지 않습니다)$/
+// '수신거부를 원하시면 …' 같은 꼬리말이나 '먼저 연락하지 않아 죄송합니다'는 연락하지 말라는 말이 아니다
+const STOP = /수신\s*거부\s*(합니다|하겠|할게|입니다|요청|처리|부탁|해\s*주)|^수신\s*거부[.!\s]*$|연락[^.\n]{0,12}(말아|마세요|마십시오|중단|하지 않(?!아|았))|메일[^.\n]{0,12}(그만|보내지 (말|마)|발송[^.\n]{0,6}(중단|금지)|받지 않겠)/
+/** 물은 것을 가리키는 말. 끝말과 이것을 빼고 남는 말이 있으면('첨부 이미지' · '당일 방문' · '가능하나') 뜻을 저절로 정하지 않는다 */
+const ABOUT = /(말씀|요청|문의|제안|연락)\s*(하신|주신)|보내\s*주신|키\s*비주얼|포스터|이미지|사진|자료|팝업|사용|이용|활용|게재|서면|인터뷰|참여|진행|현장|방문|촬영|취재|모두|전부|전체|[세두]\s*가지|허용|요청|저희|이번|해당|공식|대표|대해서?|관련|건|[은는이가을를과와도의에및하오]|[\s,·()]/g
+const AUTO = /자동\s*(회신|응답|답장)|자동으로\s*(발송|회신)|auto(matic)?[- ]?(reply|response)|out of (the )?office/i
+/** 서명과 '이 메일은 …' 같은 꼬리말. 서명 뒤에 덧붙인 말은 남겨 둔다 */
+const FOOT = /^(-{2,}|_{2,}|(본|이) (메일|메시지|전자우편)|this (e-?mail|message)|tel|fax|t\.|m\.|e\.|전화|팩스|휴대|주소|https?:|www\.|\+?[\d()-][\d\s().-]{6,}$|[\w.+-]+@[\w.-]+$)/i
+export function readByRule(text: string, asked: Ask[]): Read | null {
+  const body = text.split('\n').map(l => l.trim()).filter(l => l && !FOOT.test(l)), flat = body.join('\n')
+  const none = () => Object.fromEntries(ASKS.map(k => [k, { answer: '' as Answer, quote: '' }])) as Read['answers']
+  const as = (more: Partial<Read>): Read => ({ answers: none(), credit: '', stop: false, auto: false, summary: '', ...more })
+  const parts = body.flatMap(l => l.split(/(?<=[.!?。])\s+|(?<=[.!?])$/)).map(x => x.trim()).filter(Boolean)
+  const lines = parts.map(raw => ({ raw, t: raw.replace(/^[\s\d.)·\-•]+(?=\D)/, '').replace(/[\s.!~^]+$/u, '').replace(/^(네|넵|예|안녕하세요)[,.\s]+/, '').replace(/^(죄송하지만|아쉽지만|죄송합니다만)[,\s]*/, '').trim() })).filter(x => x.t)
+  if (!lines.length || flat.length > 600) return null
+  const says = lines.filter(x => !HELLO.test(x.t))
+  if (AUTO.test(flat)) return says.some(x => YES.test(x.t) || NO.test(x.t) || (!AUTO.test(x.t) && /이미지|사진|인터뷰|촬영|취재|방문|검토|논의/.test(x.t))) ? null : as({ auto: true, summary: '자동 회신' })
+  if (STOP.test(flat)) return as({ stop: true, summary: '연락을 원하지 않는다고 했습니다' })
+  const answers = none()
+  let yes = false
+  for (const { raw, t } of says) {
+    const no = NO.test(t), ok = !no && YES.test(t)
+    if (t.length > 70 || (!no && !ok) || NARROW.test(t) || t.replace(no ? NO : YES, '').replace(ABOUT, '')) return null
+    // 거절은 그 문장 안의 조건만, 허락은 글 전체의 조건을 본다(아래)
+    if (no && /다만|조건|경우|제외|원본|일부|까지|이외|외에/.test(t)) return null
+    const all = /모두|전부|세 가지|두 가지|전체/.test(t), visit = /방문|촬영|취재/.test(t), talk = /인터뷰/.test(t)
+    const image = /이미지|포스터|키\s*비주얼/.test(t) || (/사진/.test(t) && !visit) || /^((해당|요청하신|말씀하신|공식|대표)\s*)?(자료\s*)?(사용|쓰셔도)/.test(t)
+    let on: Ask[] = ASKS.filter(k => ({ image, interview: talk, visit })[k])
+    // '인터뷰와 이미지 사용 모두'는 그 둘만. 무엇인지 말하지 않은 '모두'만 물은 것 전부
+    if (!on.length && all) on = /두 가지/.test(t) && asked.length !== 2 ? [] : asked
+    if (!on.length && asked.length === 1) on = asked
+    if (!on.length || on.some(k => !asked.includes(k)) || on.some(k => answers[k].answer && answers[k].answer !== (no ? '거절' : '허락'))) return null
+    for (const k of on) answers[k] = { answer: no ? '거절' : '허락', quote: raw.slice(0, 300) }
+    if (ok) yes = true
+  }
+  if (!says.length || (yes && DOUBT.test(flat.replace(/(많은 )?양해 부탁드립니다/g, '')))) return null
+  return as({ answers, summary: ASKS.filter(k => answers[k].answer).map(k => `${ASK_NAME[k]} ${answers[k].answer}`).join(', ') })
+}
+/** 규칙이 먼저 읽고, 모르면 AI, 그것도 안 되면 null. AI 가 막혀도 던지지 않으므로 받은 답은 언제나 기록된다 */
+export async function readReply(text: string, asked: Ask[], ai: () => Promise<unknown>): Promise<Read | null> {
+  if (!text.trim()) return null
+  const r = readByRule(text, asked)
+  if (r) return r
+  try { return toRead(await ai(), text, asked) } catch { return null }
+}
+/** 사람이 읽을 때 볼 받은 글. 전화번호와 메일 주소는 가린다 */
+export const peek = (text: string) => text.replace(/[\w.+-]+@[\w.-]+/g, '(메일)').replace(/\+?\d[\d\s().-]{7,}\d/g, '(전화)').replace(/\s+/g, ' ').trim().slice(0, 280)
+/** 하나씩 하고, 하나가 안 돼도 다음으로 넘어간다 */
+export async function each<T>(list: Iterable<T>, f: (x: T) => Promise<void>, fail: (e: unknown) => void): Promise<void> {
+  for (const x of list) { try { await f(x) } catch (e) { fail(e) } }
+}
+
 export interface Given { image: Answer; interview: Answer; visit: Answer }
 /** 앞의 답과 새 답을 합친다. 사람이 볼 까닭이 있으면 needs */
 export function decide(before: Given, r: Read, sure: boolean, /** 팝업순례에 이미 올린 곳 */ posted = false): { given: Given; needs: string } {
@@ -215,12 +327,13 @@ export function sameSender(from: string, asked: string): boolean {
 /** html 메일을 글로. 인용한 앞 메일은 먼저 뺀다 */
 export const mailText = (html: string) => plain(html.replace(/<(script|style|head)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<div[^>]*class="[^"]*(gmail_quote|gmail_attr|moz-cite)[\s\S]*$/i, ' ').replace(/<blockquote[\s\S]*?(<\/blockquote>|$)/gi, ' ')
   .replace(/\s+/g, ' ').replace(/<br\s*\/?>|<\/(p|div|tr|li|h\d)>/gi, '\u0001')).split('\u0001').map(l => l.replace(/\s+/g, ' ').trim()).join('\n')
-/** 메일 주소가 없는 곳에 사람이 보내는 첫 DM */
-export const askDm = (doc: Pick<PopupDoc, 'title' | 'venue' | 'start' | 'end'>, tour?: string | null): string => {
-  const name = doc.title.replace(/\s*@.*$/, '').trim()
-  return [`안녕하세요, ${name} 담당자님. 서울 팝업스토어를 소개하는 더위클리 편집팀입니다.`, '',
-    `「${name}」(${longRange(doc.start, doc.end)}, ${doc.venue})${tour ? '을 인스타그램 팝업순례에 소개하고' : ' 소식을 보고'} 세 가지를 여쭙니다. 한 가지만 답해 주셔도 괜찮습니다.`, '',
-    tour ? `1. 공식 대표 이미지를 함께 실었습니다: ${tour}\n계속 써도 될까요? 원하지 않으시면 바로 내리거나 고치겠습니다. 광고비는 받지 않습니다.` : '1. 공식 대표 이미지를 더위클리 홈페이지와 인스타그램 일정 소개에 써도 될까요? 출처를 적고 광고비는 받지 않습니다.', '2. 서면 인터뷰(질문 5~6개)가 가능하실까요?', '3. 현장에서 45분쯤 사진과 영상을 찍어도 될까요? 방문객 얼굴은 가립니다.', '',
-    '메일이 편하시면 받으실 주소를 알려 주시기 바랍니다. 감사합니다.'].join('\n')
+/** 메일 주소가 없는 곳에 사람이 보내는 첫 DM. 묻는 것은 메일과 같다 */
+export const askDm = (doc: Only<PopupDoc, 'title' | 'venue' | 'start' | 'end'>, tour: string | null | undefined, talk: boolean): string => {
+  const name = nameOf(doc.title)
+  return [`안녕하세요 ${name.split(/\s+[-–—]\s+/)[0]} 담당자님,`, '더위클리 편집팀입니다.', '더위클리(WKLY)는 팝업의 기획 과정과 공간 구성을 기록하는 팝업 전문 매거진입니다.', '',
+    `〈${name}〉(${[doc.venue, `${short(doc.start)}~${short(doc.end)}`].filter(Boolean).join(', ')})의 ${talk ? '서면 인터뷰와 이미지 사용 허가를' : '이미지 사용 허가를'} 요청드리고자 연락드립니다.`, '',
+    ...(talk ? ['[서면 인터뷰]', '진행이 가능하시다고 회신 주시면 구글 폼 인터뷰지(10문항) 링크를 보내드리겠습니다. 대부분 선택 답변이며, 일정은 브랜드 측에 맞춰 조정하겠습니다.', ''] : []),
+    '[이미지 사용 허가]', ...(tour ? [`이번 주 팝업 순례 콘텐츠에 공식 포스터 1장과 함께 먼저 소개하였습니다: ${tour}`, '사전에 여쭙지 못한 점 양해 부탁드립니다. 계속 사용해도 되는지 여쭙니다.'] : ['공식 포스터 1장을 더위클리 인스타그램과 홈페이지 팝업 일정에 사용해도 되는지 여쭙니다.']),
+    '출처는 공식 계정으로 표기하며 광고·판매 목적이 아닙니다. 어려우시면 바로 교체하거나 삭제하겠습니다.', '', '메일이 편하시면 받으실 주소를 알려 주시기 바랍니다.', '감사합니다.'].join('\n')
 }
 export const handleOf = (url: string) => /instagram\.com\/([A-Za-z0-9._]+)/.exec(url)?.[1]?.toLowerCase().replace(/\.+$/, '') ?? ''

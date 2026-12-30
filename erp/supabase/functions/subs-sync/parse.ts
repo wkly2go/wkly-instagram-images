@@ -49,7 +49,8 @@ export function parseMail(m: Mail): SubEvent[] {
     if (failed) return [ev('figma', 'Figma', '실패')]
     if (!/영수증|receipt/i.test(s)) return []
     const total = [...t.matchAll(/(?:총액|합계|total)(?! ?(?:tax|세금))[^$₩\d]{0,40}((?:US)?\$ ?[\d,.]+|₩ ?[\d,]+)/gi)].pop()?.[1]
-    const cycle = cycleOf(t), paid = firstDate(s) ?? m.day
+    // 영수증 아래 안내 글에 늘 '연간 요금제'가 있어, 요금제 이름 뒤 괄호(월간 · 연간)를 먼저 본다
+    const cycle = cycleOf(/(?:팀|team) ?\(([^)]{1,20})\)/i.exec(t)?.[1] ?? t), paid = firstDate(s) ?? m.day
     return [ev('figma', 'Figma', '결제', { ...(total ? firstMoney(total) : null), cycle, happened_on: paid })]
   }
   if (ends(d, 'openai.com')) {

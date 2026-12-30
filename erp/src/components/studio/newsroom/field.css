@@ -1,0 +1,76 @@
+/* 현장 수첩은 제작실의 좁은 분할 화면에서도 같은 흐름으로 사용한다. */
+.wk-field {
+  container: fieldbook / inline-size;
+  min-width: 0;
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  color: var(--tx-body);
+  line-height: 1.55;
+  font-size: var(--fs-body);
+  font-variant-numeric: tabular-nums;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+.wk-field *, .wk-field *::before, .wk-field *::after { box-sizing: border-box; min-width: 0; }
+.wk-field :is(.nf-bar, .nf-actions, .nf-check) { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.wk-field .nf-bar { justify-content: space-between; gap: 8px; }
+.wk-field .nf-bar > strong { color: var(--tx-title); font-size: var(--fs-sub); font-weight: 600; }
+.wk-field :is(.nf-bar > span, .nf-muted, .nf-empty, p, .nf-stat) { color: var(--tx-sub); }
+.wk-field .nf-warn { color: var(--red); font-weight: 600; }
+.wk-field :is(.nf-empty, .nf-editor, .nf-stats, .nf-record) {
+  border: 1px solid var(--v8-line);
+  border-radius: var(--v8-r-card);
+  background: var(--v8-card);
+  padding: 14px;
+}
+.wk-field .nf-empty { border-style: dashed; }
+.wk-field :is(.nf-editor, .nf-fields, .nf-columns, .nf-sheet, .nf-record) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.wk-field .nf-editor { scroll-margin: 16px; }
+.wk-field .nf-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.wk-field .nf-fields .nf-wide { grid-column: 1 / -1; }
+.wk-field .nf-fields label:not(.nf-check) { display: grid; gap: 5px; align-content: start; font-weight: 600; }
+.wk-field .nf-fields :is(input:not([type="checkbox"]), select, textarea) {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  border: 1px solid var(--v8-line-2);
+  border-radius: var(--v8-r-ctl);
+  padding: 7px 9px;
+  font: inherit;
+  font-weight: 400;
+  color: var(--tx-body);
+  background-color: var(--v8-card);
+}
+.wk-field .nf-fields textarea { resize: vertical; }
+.wk-field .nf-fields .nf-check { min-height: 40px; align-self: end; cursor: pointer; }
+.wk-field .nf-check input[type="checkbox"] { margin: 0; width: 18px; height: 18px; }
+.wk-field .nf-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; overflow: hidden; background: var(--v8-line); padding: 0; }
+.wk-field .nf-stat { padding: 12px; background: var(--v8-card); }
+.wk-field .nf-stat strong { display: block; color: var(--tx-title); font-size: var(--fs-title); margin-block: 4px; }
+.wk-field .nf-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.wk-field details { border-bottom: 1px solid var(--v8-line); padding: 0 0 12px; }
+.wk-field summary { cursor: pointer; font-weight: 600; line-height: 2; }
+.wk-field p { margin: 8px 0 0; }
+.wk-field table { width: 100%; table-layout: fixed; border-collapse: collapse; margin-top: 10px; }
+.wk-field :is(th, td) { padding: 8px 4px; border-bottom: 1px solid var(--v8-line); text-align: left; white-space: normal; }
+.wk-field thead th { background: var(--v8-bg); white-space: nowrap; }
+.wk-field .nf-record { gap: 5px; break-inside: avoid; }
+.wk-field .nf-record time { white-space: nowrap; }
+.wk-field .nf-note { white-space: pre-wrap; border-inline-start: 2px solid var(--v8-line-2); padding-inline-start: 9px; margin-block: 4px; }
+@container fieldbook (max-width: 720px) {
+  .wk-field .nf-columns { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .wk-field .nf-stats, .wk-field .nf-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container fieldbook (max-width: 390px) {
+  .wk-field .nf-fields { grid-template-columns: minmax(0, 1fr); }
+  .wk-field .nf-stat { padding: 9px; }
+  .wk-field :is(.nf-empty, .nf-editor, .nf-record) { padding: 10px; }
+}
+@container fieldbook (max-width: 270px) {
+  .wk-field .nf-stats { grid-template-columns: minmax(0, 1fr); }
+}
+@media (pointer: coarse) {
+  .wk-field .btn, .wk-field .nf-fields :is(input:not([type="checkbox"]), select, textarea) { min-height: 44px; }
+}

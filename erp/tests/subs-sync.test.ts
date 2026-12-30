@@ -48,6 +48,14 @@ test('처음 보는 곳은 후보로만 · 이름이 비슷한 주소는 아는 
   assert.equal(one({ from: 'x@notsupabase.com', subject: 'subscription payment received', text: '$9.00' }).key, 'mail:notsupabase.com')
   assert.equal(one({ from: 'x@supabase.com', subject: 'Payment received', text: '$9.00', trusted: false }).known, false)
 })
+test('피그마 월간 정산 영수증은 아래 안내 글의 연간에 속지 않음', () => {
+  const figma = (subject: string, text: string) => one({ from: 'support+notifications@figma.com', subject, text })
+  const ko = figma('구독 결제 영수증 12월 29, 2026', 'Figma의 정기 프로페셔널 팀 (월간) 구독 정기 결제가 처리되었습니다. 총액: $384.00 USD 연간 요금제를 보유하고 있는 경우, 연간 요금제가 갱신되기 30일 전에 알림을 받게 됩니다.')
+  assert.deepEqual([ko.cycle, ko.amount, ko.happened_on], ['월', 384, '2026-12-29'])
+  const en = figma('Subscription receipt Dec 29, 2026', 'your recurring Professional team (monthly) subscription Total: $384.00 USD If you have an annual plan, your annual plan is set to renew')
+  assert.deepEqual([en.cycle, en.amount], ['월', 384])
+  assert.equal(figma('Subscription receipt Nov 29, 2026', 'recurring Professional team (annual) subscription Total: $192.00 USD').cycle, '연')
+})
 test('같은 영수증이 여러 주소로 와도 한 번 · 클로드 영수증은 제목과 날짜만', () => {
   const f = (id: string) => parseMail(mail({ id, from: 'support+notifications@figma.com', subject: '구독 결제 영수증 11월 29, 2026', text: '프로페셔널 팀(연간) 총액 $192.00 USD' }))
   const d = dedupe([...f('a'), ...f('b')]); assert.equal(d.length, 1); assert.deepEqual([d[0].amount, d[0].cycle, dedupeKey(d[0])], [192, '연', 'figma|결제|2026-11-29|192|-'])

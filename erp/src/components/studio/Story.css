@@ -37,8 +37,8 @@
 .wka .wka-cover > p { position: absolute; inset: 0; } .wka .wka-cover > .wka-tall { display: none; }
 :is(.stry-view, .hd-body) .wka .wka-cover img { height: 100%; aspect-ratio: auto; }
 .wka-y0 img { object-position: 50% 0; } .wka-y25 img { object-position: 50% 25%; } .wka-y75 img { object-position: 50% 75%; } .wka-y100 img { object-position: 50% 100%; }
-:is(.stry-view, .hd-body) .wka .wka-cover h1 { position: absolute; left: 20px; right: 20px; bottom: 20px; margin: 0; }
-.wka-cover h1 span { display: table; padding: 2px 10px; background: var(--nm-face); } .wka-cover h1 .wka-nb { display: inline; padding: 0; } .wka-t2 { margin-top: 6px; font-size: var(--fs-sub); }
+:is(.stry-view, .hd-body) .wka .wka-cover :is(h1, h2) { position: absolute; left: 20px; right: 20px; bottom: 20px; margin: 0; font-size: var(--fs-title); line-height: 1.4; }
+.wka-cover :is(h1, h2) span { display: table; padding: 2px 10px; background: var(--nm-face); } .wka-cover :is(h1, h2) .wka-nb { display: inline; padding: 0; } .wka-t2 { margin-top: 6px; font-size: var(--fs-sub); }
 .wka-head, .wka-foot { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: 28px; align-items: start; margin-top: 20px; }
 .wka-text { margin-top: 20px; } .wka-slide { display: flex; gap: 10px; margin-top: 20px; overflow-x: auto; scroll-snap-type: x mandatory; }
 .wka-fig { flex: 0 0 220px; min-width: 0; scroll-snap-align: start; }
