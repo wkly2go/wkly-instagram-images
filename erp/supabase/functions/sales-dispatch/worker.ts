@@ -3,6 +3,8 @@ export interface DispatchLease {
  id:string;token:string;fingerprint:string;sender:string;
  message:{recipient:string;subject:string;body:string;channel?:string;/** Original dispatch id a follow-up answers; the mail stays in that conversation. */in_reply_to?:string;thread_id?:string|null};
  attachments:{name:string;mime:string;content:string}[];expires_at:string;
+ /** The picture shown inside the mail at the EXAMPLE_MARK line (base64 JPEG). */
+ example?:string;
  /** A fixed test text to an address the administrator named; sent even while customer sending is switched off. */
  test?:boolean;
  /** A follow-up the administrator approved together with the first mail; sent only while no reply or opt-out exists. */
