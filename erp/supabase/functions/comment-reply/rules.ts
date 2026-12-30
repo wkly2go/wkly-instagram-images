@@ -230,6 +230,20 @@ const SOUR = /[👎💩🤬😡😠🖕🤮🤢😤🙄😒😢😭😞😔💔�
 /** 기간 · 위치를 묻는 말에 섞이면 다른 것을 묻는 것 */
 const OTHER = /브랜드|인터뷰|작가|작품|굿즈|상품|제품|휴관|휴무|마감|티켓|이벤트|경품|발표|주차|화장실|촬영|사진|음악|노래|다음|출처/
 export const isQuestion = (body: string) => /[?？]|where|when|how much|what time|까요|(?<=[가-힣])(?<![물신화각억])나요|[은는인한된]가요|궁금|알려\s?(주|줘)|어디(?!든|나|서나)|언제(?!나|든)|몇\s?시|얼마|어떻게|누구|무슨|뭐(예|에|야|임|지)/i.test(body)
+// ── '지도' 댓글: 팝업 지도 링크를 메시지로 한 번 보낸다 (2026-12-30 대표 승인). 메타가 허용한 비공개 답장으로만 — 우리 게시물에 그 낱말을 남긴 사람에게, 댓글 하나에 한 번, 7일 안
+/** 댓글이 '지도'를 달라는 말뿐일 때만. '지도에서 어디예요?'처럼 다른 물음이 섞이면 아니다 */
+export const wantsMap = (body: string) => /^(팝업)?지도(링크)?(요|좀요?|주세요|좀주세요|보내주세요|부탁(해요|드려요|드립니다)?|받을게요|받고싶어요|신청)?$/.test(body.replace(/@[\w.]+/g, '').replace(/[^가-힣a-zA-Z0-9?？]/g, ''))
+/** 메타 규칙은 7일. 끝에 걸려 거절되지 않게 하루 일찍 멈춘다 */
+export const MAP_MS = 6 * 86_400_000
+export const MAP_DM = `더위클리 팝업 지도입니다.
+https://www.thewklyn.com/schedule?utm_source=ig&utm_medium=dm&utm_campaign=map
+
+동네를 고르면 지금 열린 팝업과 위치가 나옵니다.
+매주 월요일에 성수, 여의도, 홍대 지도를 새로 올립니다. 팔로우해 두시면 다음 지도를 놓치지 않습니다.`
+/** 공개 답글. 보낸 것이 확실할 때만 보냈다고 적는다 */
+export const mapReply = (sent: boolean): Verdict => sent
+  ? { status: '답글 준비', reply: '지도 링크를 메시지로 보냈어요. 안 보이면 메시지 요청함을 확인해 주세요.', reason: `${BY_FIXED}: 지도 링크를 메시지로 보냄`, care: '' }
+  : { status: '답글 준비', reply: '팝업 지도는 프로필 링크의 팝업 일정에서 볼 수 있어요.', reason: `${BY_FIXED}: 지도 링크를 메시지로 보내지 못함`, care: '' }
 type Known = { body: string; post_text: string; facts?: string; talk?: string; followup?: boolean }
 /** 규칙과 우리 자료로 정한 답. 모르면 null */
 export function answerByRule(c: Known, today: string): Verdict | null {

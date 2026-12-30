@@ -4,12 +4,13 @@
 //  - check   : 검수자가 '지금 확인'. 꺼져 있으면 답글을 준비만 하고 달지 않는다
 //  - send    : 검수자가 고친 답글 하나를 단다
 //  - hide    : 검수자가 댓글 하나를 가리거나 다시 보이게 한다(지우지 않음)
+//  - dmcheck : 메시지 권한이 있는지만 본다(x-sync-key). 아무에게도 보내지 않고 대화 내용도 돌려주지 않는다
 //  - connect : 관리자가 유튜브 댓글 권한을 연결. 올리기용 연결(YOUTUBE_REFRESH_TOKEN)과 따로 둔다
 //  우리 게시물에 달린 댓글에만 답한다. 다른 계정의 게시물에 댓글을 다는 길을 넣지 말 것. 댓글 글 · 열쇠는 기록에 남기지 않는다
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
 import { page } from '../auto-writer/page.ts'
-import { answerByRule, answerLeft, careOf, DAY_MAX, found, FRESH_MS, isQuestion, JUDGE_MAX, judgeRequest, LOOK, lookAgain, LOOK_DAY, LOOK_MAX, LOOK_TOOL, LOOK_WEB, lookRequest, lookVerdict, MAX_TOKENS, MODEL, openHour, planFacts, popupFacts, postKey, readInstagram, readYoutube, SEND_MAX, settle, skipReason, SYSTEM, THREAD_MAX, verdicts, type Judged, type Platform, type PopupRow, type Read, type Verdict, type YtThread } from './rules.ts'
+import { answerByRule, answerLeft, careOf, DAY_MAX, found, FRESH_MS, isQuestion, JUDGE_MAX, judgeRequest, LOOK, lookAgain, LOOK_DAY, LOOK_MAX, LOOK_TOOL, LOOK_WEB, lookRequest, lookVerdict, MAP_DM, MAP_MS, mapReply, MAX_TOKENS, MODEL, openHour, planFacts, popupFacts, postKey, readInstagram, readYoutube, SEND_MAX, settle, skipReason, SYSTEM, THREAD_MAX, verdicts, wantsMap, type Judged, type Platform, type PopupRow, type Read, type Verdict, type YtThread } from './rules.ts'
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
@@ -202,13 +203,42 @@ async function decide(list: Asked[], recent: string[]): Promise<Judged[]> {
     return again && again.status !== '사람 확인' ? again : v
   }))
 }
+const mapAsk = (r: Pick<Row, 'platform' | 'followup' | 'body'>) => r.platform === 'instagram' && !r.followup && wantsMap(r.body)
+/** 지도 링크를 메시지로 한 번. DB 가 댓글마다 한 번만 내주고, 보냈는지 모르면 다시 보내지 않는다. 보낸 것이 확실할 때만 true */
+async function sendMap(id: string): Promise<boolean> {
+  const comment = await rpc<string | null>('comment_dm_claim', { p_id: id })
+  if (!comment) return false
+  let state = '보냄', why: string | null = null
+  try {
+    const token = await secret('INSTAGRAM_ACCESS_TOKEN')
+    if (!token) throw new Told('인스타그램 연결이 끊겼습니다.')
+    let r: Response
+    try {
+      r = await fetch(`${GRAPH}/me/messages`, { method: 'POST', signal: AbortSignal.timeout(25_000), redirect: 'error', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ recipient: { comment_id: comment }, message: { text: MAP_DM } }) })
+    } catch { throw new Unsure('답이 오지 않아 메시지가 갔는지 알 수 없습니다.') }
+    const b = await r.json().catch(() => ({})) as Fault & { message_id?: string }
+    if (r.status >= 500 || (r.ok && !b.message_id && !b.error)) throw new Unsure('답이 오지 않아 메시지가 갔는지 알 수 없습니다.')
+    if (!r.ok || b.error) throw new Told(`메시지 오류 ${r.status}${b.error?.code ? ` (${b.error.code})` : ''}`)
+  } catch (e) { state = e instanceof Unsure ? '확인 필요' : '실패'; why = said(e) }
+  // 기록이 실패해도 '보내는 중'으로 남아 다시 보내지 않는다
+  await rpc('comment_dm_done', { p_id: id, p_state: state, p_error: why }).catch(() => undefined)
+  return state === '보냄'
+}
 async function judge(looks: Looks, asked: boolean): Promise<string | null> {
   const { data, error } = await sb.from('comment_replies').select('id,platform,thread_id,post_url,post_text,body,reply,followup,talk,commented_at').eq('status', '새 댓글').order('commented_at').limit(JUDGE_MAX)
   if (error) throw new Told('댓글 목록을 읽지 못했습니다.')
   const rows = (data ?? []) as Row[], out: (Verdict & { id: string })[] = [], ask: Row[] = []
   const threads = [...new Set(rows.filter(r => r.followup).map(r => r.thread_id))]
   const past = threads.length ? (await sb.from('comment_replies').select('thread_id').in('thread_id', threads).eq('status', '답함').is('sent_by', null).neq('reply', '')).data ?? [] : []
+  const on = rows.some(r => mapAsk(r)) && await rpc<boolean>('comment_reply_on')
   for (const r of rows) {
+    if (mapAsk(r)) {
+      // 자동 답글이 꺼졌거나 밤이면 '새 댓글'로 두었다가 켜진 뒤 · 아침에. 오래된 것은 메시지 없이 답글만
+      const fresh = Date.now() - Date.parse(r.commented_at) < MAP_MS
+      if (fresh && (!on || !openHour(new Date()))) continue
+      out.push({ id: r.id, ...mapReply(fresh && await sendMap(r.id)) })
+      continue
+    }
     const skip = skipReason(r.body) ?? (r.followup && past.filter(x => x.thread_id === r.thread_id).length >= THREAD_MAX ? '이미 여러 번 주고받은 대화입니다.' : null)
     if (skip) out.push({ id: r.id, status: '넘어감', reply: '', reason: skip, care: '' })
     else ask.push(r)
@@ -325,11 +355,20 @@ Deno.serve(async req => {
       if (!want || req.headers.get('x-sync-key') !== want) return json({ error: '열쇠가 맞지 않습니다.' }, 403)
       return json(await run())
     }
+    if (b.action === 'dmcheck') {
+      const want = await secret('GDRIVE_SYNC_KEY')
+      if (!want || req.headers.get('x-sync-key') !== want) return json({ error: '열쇠가 맞지 않습니다.' }, 403)
+      const token = await secret('INSTAGRAM_ACCESS_TOKEN')
+      if (!token) return json({ ok: false, error: '연결이 끊겼습니다.' })
+      const r = await fetch(`${GRAPH}/me/conversations?platform=instagram&limit=1&fields=id`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(25_000), redirect: 'error' })
+      const x = await r.json().catch(() => ({})) as Fault
+      return json({ ok: r.ok && !x.error, status: r.status, code: x.error?.code ?? null })
+    }
     // 예시 댓글에 뭐라고 답할지만 본다. 아무 데도 달지 않고 적지도 않는다 (규칙을 고친 뒤 확인용)
     if (b.action === 'rehearse') {
       const want = await secret('GDRIVE_SYNC_KEY')
       if (!want || req.headers.get('x-sync-key') !== want) return json({ error: '열쇠가 맞지 않습니다.' }, 403)
-      const all = (b.list ?? []).slice(0, 20), ruled = all.map(x => answerByRule(x, today())), list = all.filter((_, i) => !ruled[i])
+      const all = (b.list ?? []).slice(0, 20), ruled = all.map(x => (wantsMap(x.body) ? mapReply(true) : answerByRule(x, today()))), list = all.filter((_, i) => !ruled[i])
       const open = list.length > 0 && !(await closed(true)), first: Judged[] = open ? await decide(list, []) : list.map(answerLeft), far = first.flatMap((v, i) => (v.look ? [i] : []))
       // 같은 게시물의 물음만 넣었을 때 기사까지 찾아본다
       const got = far.length && new Set(list.map(x => x.post_text)).size === 1 ? await look(far.map(i => list[i])) : []

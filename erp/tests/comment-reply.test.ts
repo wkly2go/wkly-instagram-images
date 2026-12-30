@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { answerByRule, answeredBy, answerLeft, careOf, fallback, found, isQuestion, judgeRequest, lookAgain, lookVerdict, openHour, planFacts, popupFacts, postKey, readInstagram, readYoutube, replyProblem, settle, skipReason, verdicts } from '../supabase/functions/comment-reply/rules.ts'
+import { answerByRule, answeredBy, answerLeft, careOf, fallback, found, isQuestion, judgeRequest, lookAgain, lookVerdict, MAP_DM, mapReply, openHour, planFacts, popupFacts, postKey, readInstagram, readYoutube, replyProblem, settle, skipReason, verdicts, wantsMap } from '../supabase/functions/comment-reply/rules.ts'
 
 const NOW = Date.parse('2026-12-25T05:00:00Z'), at = (h: number) => new Date(NOW - h * 3600_000).toISOString()
 
@@ -182,4 +182,11 @@ test('서버: 규칙이 AI보다 먼저이고, 자료에 없는 물음만 하루
   assert.equal(j.match(/closed\(true\)/g)?.length, 1); assert.match(j, /isQuestion\(r\.body\)\) far\(/); assert.match(j, /LOOK_DAY - looks\.n/)
   assert.match(src, /'check'\) return json\(await run\(true\)\)/); assert.match(src, /return json\(await run\(\)\)/)
   assert.equal(src.match(/\/replies`/g)?.length, 1); assert.doesNotMatch(src, /method: 'DELETE'/)
+})
+test("'지도' 댓글: 그 말뿐일 때만 메시지를 보내고, 보낸 것이 확실할 때만 보냈다고 답한다", () => {
+  for (const b of ['지도', ' 지도! ', '지도요', '지도 주세요🙏', '@theweekly_magazine 지도', '팝업지도 보내주세요', '지도 부탁드려요~']) assert.equal(wantsMap(b), true, b)
+  for (const b of ['지도에서 어디예요?', '지도 어디서 봐요?', '지도가 예뻐요', '지도 교수님', '지도 필요없어요', '성수', '지도?']) assert.equal(wantsMap(b), false, b)
+  assert.match(mapReply(true).reply, /메시지로 보냈어요/); assert.doesNotMatch(mapReply(false).reply, /메시지/)
+  for (const on of [true, false]) assert.equal(answeredBy(mapReply(on)), '정해 둔 글로 답함')
+  assert.ok(new TextEncoder().encode(MAP_DM).length < 1000)
 })
