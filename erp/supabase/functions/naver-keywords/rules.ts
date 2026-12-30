@@ -4,7 +4,7 @@
 export const BID_MAX = 5000
 export interface Group { name: string; keywords: string[]; landing?: string; bids?: Record<string, number> }
 export interface Ext { group: number; type: 'HEADLINE' | 'DESCRIPTION' | 'DESCRIPTION_EXTRA' | 'SUB_LINKS'; body: unknown }
-export interface Change { bids?: { group: number; keyword: string; bid: number }[]; add?: { group: number; keyword: string; bid: number }[]; off?: { group: number; keyword: string }[]; ext?: Ext[] }
+export interface Change { bids?: { group: number; keyword: string; bid: number }[]; add?: { group: number; keyword: string; bid: number }[]; off?: { group: number; keyword: string }[]; ext?: Ext[]; groupBid?: { group: number; bid: number }[]; block?: { group: number; keyword: string }[] }
 
 const OURS = /^https:\/\/(www\.)?thewklyn\.com(\/|$)/
 const TEXT = /^[가-힣A-Za-z0-9 ~!#$%&():;?=+,\-./"']+$/
@@ -46,7 +46,13 @@ export function changeProblems(groups: Group[], c: Change): string[] {
     if (groups.some((g, i) => i !== x.group && g.keywords.includes(x.keyword))) out.push(`다른 묶음에 있는 검색어입니다: ${x.keyword}`)
   }
   for (const e of c.ext ?? []) { const p = at(e.group) ? extProblem(e) : '광고그룹이 없습니다.'; if (p) out.push(p) }
-  if (!(c.bids?.length || c.add?.length || c.off?.length || c.ext?.length)) out.push('바꿀 것이 없습니다.')
+  // 묶음 입찰가는 넣지 않은 비슷한 검색어에 쓰임 — 내리기만(올리는 것은 넣기 직전에 막음)
+  for (const x of c.groupBid ?? []) if (!at(x.group) || !bidOk(x.bid)) out.push(`묶음 입찰가를 확인해 주세요: ${x.group} ${x.bid}`)
+  for (const x of c.block ?? []) {
+    if (!at(x.group) || !/^[가-힣A-Za-z0-9]{2,25}$/.test(x.keyword)) out.push(`제외 검색어를 확인해 주세요: ${x.keyword}`)
+    if (groups.some(g => g.keywords.includes(x.keyword))) out.push(`우리가 넣은 검색어는 제외하지 않습니다: ${x.keyword}`)
+  }
+  if (!(c.bids?.length || c.add?.length || c.off?.length || c.ext?.length || c.groupBid?.length || c.block?.length)) out.push('바꿀 것이 없습니다.')
   return out
 }
 

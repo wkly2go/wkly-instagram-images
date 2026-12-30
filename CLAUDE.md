@@ -38,6 +38,7 @@ Codex 공동 개발은 끝났다(2026-11-16 종료 · 2026-11-20 대표 지시 '
 ## 꼭 지킬 기술 규칙 (인계 기록에서 뽑음 · 최신 순)
 날짜는 그 규칙이 생긴 인계 기록 — 자세한 사정은 `erp/docs/handover/<그 달>.md` 에서 날짜로 찾는다. 새 규칙이 생기면 여기에도 한 줄.
 
+- (12/30) 네이버 파워링크는 넣지 않은 비슷한 검색어에도 묶음 입찰가(bidAmt)로 나감(12/28 ~ 29 비용의 74%가 이것): 광고를 볼 때 `naver-keywords` 의 terms(하루치 실제 검색어)로 어디에 나갔는지 확인하고, 맞지 않으면 묶음 입찰가를 내리거나 제외할 것 · 이 함수에 묶음 입찰가를 올리는 길을 붙이지 말 것.
 - (12/30) 릴스 '직접 쓰기'(look.manual · `video-worker/manual.ts` · 대표 '릴스제작을 ai 사용안하고 할 수 없어?')는 어느 단계에서도 AI 를 부르지 말 것 · 안내 글 표시 '(안내)'가 남은 장면을 막는 곳(`reelEdit.ts` planProblem · `videoEdits.ts` scriptProblem · DB reel_plan_problem · video_script_confirm)을 풀지 말 것(그대로 녹음됨 · 표시를 바꾸면 네 곳을 함께) · 얼굴을 AI 로 확인하지 않으니 가리지 않을 자리(clear)를 정하지 말 것.
 - (12/30) 메일 ↔ 프로젝트(DB `private.mail_decide` 한 곳 · 대표 '자동으로 메일을 프로젝트에 가져오고 인트라넷과 구글 드라이브 연동을 시켜'): 흔한 낱말 하나나 본문 미리보기만으로 붙이지 말 것(한 프로젝트에 492통이 잘못 붙었음) · 둘 이상 맞으면 후보로만 · 안 붙은 수를 줄이려고 규칙을 느슨하게 하지 말 것 · 사람이 붙이고 뗀 것(mail_project_overrides)을 덮지 말 것 · 첨부 사본은 `drive-auto-save` 가 mail_file_drive 로 한 번만 만들고 drive_index 에 '예전 파일'(2000)로 적는 것을 빼지 말 것.
 - (12/30) AI 절약 단계(`20261230170000_ai_budget_modes.sql` private.ai_budget_now · `agent-chat/saver.ts`): 평소 → 절약 → 가벼운 비서 → AI 없이 순서를 한 곳에서 정함 — 가벼운 비서에게 막아 둔 일(LIGHT_BAN: 돈 · 지우기 · 결재)을 풀지 말 것 · AI 없이 답할 때는 본인 비서방에서만, 남의 것과 금액을 보이지 말 것 · AI 를 부르는 함수는 Console 이 막으면 ai_console_blocked 로 적을 것.

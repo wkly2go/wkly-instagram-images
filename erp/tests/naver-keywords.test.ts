@@ -34,3 +34,11 @@ test('하루 예산 · 켜기 · 지우기를 하는 길이 없고, 집행안을
   const f = src.slice(src.indexOf('async function apply('))
   assert.ok(f.indexOf('planAd()') < f.indexOf('client()') && f.indexOf('changeProblems') < f.indexOf('client()'))
 })
+test('묶음 입찰가는 내리기만 · 우리가 넣은 검색어는 제외하지 않음', async () => {
+  assert.deepEqual(changeProblems(G, { groupBid: [{ group: 0, bid: 300 }], block: [{ group: 0, keyword: '성수팝업일정' }] }), [])
+  assert.ok(changeProblems(G, { groupBid: [{ group: 2, bid: 300 }] }).length)
+  assert.ok(changeProblems(G, { groupBid: [{ group: 0, bid: 60 }] }).length)
+  assert.ok(changeProblems(G, { block: [{ group: 1, keyword: '성수팝업대관' }] }).length)
+  assert.ok(changeProblems(G, { block: [{ group: 0, keyword: '성수 팝업' }] }).length)
+  assert.match(await readFile(new URL('../supabase/functions/naver-keywords/index.ts', import.meta.url), 'utf8'), /x\.bid >= Number\(now\.bidAmt\)\) throw/)
+})
