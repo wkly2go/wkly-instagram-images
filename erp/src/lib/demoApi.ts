@@ -1,3 +1,4 @@
+import { indexFolderRows } from './fieldPhotos'
 import { createDemoSalesStrategyApi } from './salesStrategyApi'
 import { movePins } from './drawingPins'
 import { createDemoDesignApi } from './designApi'
@@ -30,7 +31,8 @@ import { createDemoInterviewArticleApi } from './studio/interviewArticleApi'
 import { createDemoLetterApi } from './studio/letterApi'
 import { createDemoTrendApi } from './studio/trendApi'
 import type { PopupApi } from './studio/popupApi'
-import { HOME_NAMES } from './lazyNames'
+import type { StoryApi } from './studio/storyApi'
+import { STORY_NAMES, HOME_NAMES } from './lazyNames'
 import type { HomePostApi } from './studio/homePostApi'
 import { POPUP_NAMES } from './studio/popupNames'
 import { createDemoBoardApi } from './boardApi'
@@ -61,6 +63,7 @@ import { cleanFolded } from './menuFold'
 import { defaultDue, failNoteOk, type UsageCheck } from './usageChecks'
 import { createDemoPoll } from './pollDemo'
 import type { SenderRule, UnlinkedSender } from './mailSenders'
+import type { MailItem } from './types'
 import { DEFAULT_REPORT_BODY } from './reports'
 import { isTaskLogText, taskLogText } from './taskLog'
 
@@ -302,7 +305,11 @@ function seed(): Store {
   const paper = pj("연남 팝업 '페이퍼 마켓'", high, '팝업', 'NIC', U.seoyeon, 21, 34, '서울 마포구 연남동')
   const yeouido = pj('여의도 팝업 리뷰 콘텐츠', green, '콘텐츠', '완료', U.haneul, -20, -7)
   const hannam = pj('한남 플래그십 인테리어', objet, '팝업', '진행', U.admin, -35, 120, '서울 용산구 한남동', '브랜드 플래그십 매장 설계 · 시공 (협력사 협업)')
-  const projects = [objetWeek, autumn, weekly, paper, yeouido, hannam]
+  // 종료일이 빈 진행 프로젝트 — 목록 맨 위 '종료일 확인'을 볼 수 있게
+  const signage = { ...pj('연희 카페 간판 교체', objet, '기타', '진행', U.doyun, -14, 0, '서울 서대문구 연희동'), end_date: null }
+  const lounge = { ...pj('합정 라운지 팝업', loop, '팝업', '진행', U.haneul, -6, 0, null, `팝업 ${addDays(t, 6).replace(/-/g, '.')} ~ ${addDays(t, 18).replace(/-/g, '.')}`), end_date: null }
+  const partners = { ...pj('파트너 공간 제휴', null, '기타', '진행', U.seoyeon, -30, 0), end_date: null }
+  const projects = [objetWeek, autumn, weekly, paper, yeouido, hannam, signage, lounge, partners]
   projects.forEach((p, i) => {
     p.division = p.category === '콘텐츠' || p.category === '캠페인' ? 'TW' : 'AR'
     p.code = p.start_date ? `${p.division}${p.start_date.slice(2, 4)}${p.start_date.slice(5, 7)}-${String(i + 1).padStart(2, '0')}` : 'AR0000'
@@ -339,6 +346,7 @@ function seed(): Store {
     tk(yeouido, '정산 자료 요청 메일', U.admin, 0, '할 일', { remind_at: inMinutes(90) }),
     tk(null, '플랜트 하우스 협업 제안 메일', U.admin, 0, '진행 중', { source_research_id: plant.id, created_by: U.pm, remind_at: inMinutes(150) }),
     tk(autumn, '캠페인 촬영', U.doyun, 5, '할 일'), tk(objetWeek, '오브제 위크 철수', U.haneul, 14, '할 일'), tk(objetWeek, '오픈 현장 점검', U.haneul, -2, '완료'),
+    tk(signage, '새 간판 설치 확인', U.doyun, -1, '완료'),
     // 한남 플래그십: 주 단위 업무 일정표 (프로젝트 시작 -35일 기준)
     ...(
       [
@@ -475,6 +483,9 @@ function seed(): Store {
     pay('지급', autumn, high, '캠페인 촬영비 1차', 6_400_000, '예정', -2, { category: '촬영', stage: '선금' }),
     pay('지급', autumn, mono, '모델·스타일링', 9_000_000, '완료', -9, { category: '모델·스타일링', tax_invoice: '미발행', memo: '세금계산서 아직 못 받음' }),
     pay('지급', autumn, mono, '릴스 편집 외주', 14_100_000, '예정', 20, { category: '편집' }),
+    // 받을 돈 정리 (/overdue?scope=pay): 오래 밀린 줄 · 완료 프로젝트에 남은 예정일 없는 줄
+    pay('수금', hannam, objet, '설계비 2차', 8_000_000, '청구', -48, { stage: '중도금', tax_invoice: '발행', tax_invoice_date: addDays(t, -78) }),
+    pay('수금', yeouido, green, '추가 촬영비', 1_200_000, '예정', 0, { due_date: null, memo: '입금일 협의 중' }),
     // 여의도 (완료)
     pay('수금', yeouido, green, '콘텐츠 제작비', 9_000_000, '완료', -15), pay('지급', yeouido, high, '촬영·편집', 5_200_000, '완료', -12, { category: '촬영' }),
     // 지난 달들 (월별 차트용)
@@ -518,6 +529,7 @@ function seed(): Store {
     nt(U.admin, '할 일', '새 할 일 배정 · 플랜트 하우스 협업 제안 메일', 'WKLY 총괄이 리서치에서 만들어 배정했어요', '/projects?view=mine', [0, '08:31']),
     nt(U.admin, '승인', '승인 요청 · 촬영 소품 구매', '이도윤 · 128,000원', `/approvals?id=${approvals.find(a => a.title === '촬영 소품 구매')?.id ?? ''}`, [0, '09:44']),
     nt(U.doyun, '할 일', '새 할 일 배정 · 인플루언서 리스트 정리', 'WKLY 총괄이 배정했어요', '/projects?view=mine', [-3, '08:30']),
+    nt(U.haneul, '알람', `아침 알림 · ${t.slice(5).replace('-', '.')} · 3건`, `안내 2건 · 할 일 1건\n· 오늘 확인할 할 일 2건 (오늘 마감 1건 · 기한 지남 1건)\n· 투표 · 사내 행사 날짜\n· ${y.slice(5).replace('-', '.')} 업무 일지가 없습니다`, '/my', [0, '09:04']),
     nt(U.haneul, '승인', '반려됨 · 그린테이블 견적 조정 요청', '금액 근거 자료 첨부 후 다시 요청해 주세요.', '/approvals?view=mine', [-3, '16:00'], true),
   ]
   // 근태: 오늘은 최가람이 아직 접속 전 → 미출근으로 보임
@@ -572,17 +584,23 @@ export function createDemoApi(): Api {
   const checkList = (): UsageCheck[] => {
     if (demoChecks) return demoChecks
     const c = (n: number, key: string, area: string, device: string, who: string, title: string, steps: string, expect: string, path: string | null, extra: Partial<UsageCheck> = {}): UsageCheck => ({
-      id: `chk-${n}`, key, area, device, who, title, steps, expect, path, since: '2026-12-13', status: '대기', note: null, checked_by: null, checked_at: null, assignee_id: null, task_id: null, sort: n * 10, ...extra,
+      id: `chk-${n}`, key, area, device, who, title, steps, expect, path, since: '2026-12-13', status: '대기', note: null, checked_by: null, checked_at: null, assignee_id: null, task_id: null, sort: n * 10, priority: null, ...extra,
     })
     demoChecks = [
-      c(1, 'cam-project-photo', '휴대폰 촬영 · 현장 사진', '휴대폰', '누구나', '휴대폰으로 찍은 현장 사진이 프로젝트 현장사진 폴더에 들어가는지', "휴대폰 아래 메뉴 '촬영' › '사진'을 누릅니다.\n'저장할 곳'에서 프로젝트를 고르고 한 장 찍어 저장합니다.\n'현장' › '현장 사진' 탭에서 그 프로젝트의 오늘 날짜 줄을 봅니다.", "오늘 날짜 줄에 방금 사진이 보이고, 드라이브 그 프로젝트의 현장사진 폴더에 파일이 있습니다.", '/site'),
-      c(2, 'cam-album', '휴대폰 촬영 · 현장 사진', '휴대폰', '누구나', '앨범에서 여러 장을 골라 한 번에 올리기', "'촬영' › '앨범'을 누르고 이미 찍어 둔 사진을 3장 이상 고릅니다.\n'현장' › '현장 사진' 탭에서 찍은 날짜마다 묶여 보이는지 봅니다.", '고른 사진이 모두 보이고, 누워 보이는 사진이 없습니다.', '/site', { assignee_id: U.haneul }),
-      c(3, 'phone-push', '휴대폰 · 아이패드 앱', '휴대폰', '누구나', '휴대폰 알림 켜기', "휴대폰에서 홈을 열어 맨 위 '이 휴대폰으로 알림 받기'의 '알림 켜기'를 누릅니다.\n다른 사람이 채팅에서 나를 @로 부릅니다.", '휴대폰에 알림이 뜨고, 누르면 그 대화가 열립니다.', '/', { status: '됨', checked_by: U.doyun, checked_at: at(-1, '10:20') }),
+      c(1, 'cam-project-photo', '휴대폰 촬영 · 현장 사진', '휴대폰', '누구나', '휴대폰으로 찍은 현장 사진이 프로젝트 현장사진 폴더에 들어가는지', "휴대폰 아래 메뉴 '촬영' › '사진'을 누릅니다.\n'저장할 곳'에서 프로젝트를 고르고 한 장 찍어 저장합니다.\n'현장' › '현장 사진' 탭에서 그 프로젝트의 오늘 날짜 줄을 봅니다.", "오늘 날짜 줄에 방금 사진이 보이고, 드라이브 그 프로젝트의 현장사진 폴더에 파일이 있습니다.", '/site', { status: '됨', note: '기록으로 확인: 휴대폰을 쓴 날 올린 사진 12장이 드라이브 현장사진 폴더에 있음 (2026.12.17)', checked_at: at(-1, '10:33') }),
+      c(2, 'cam-album', '휴대폰 촬영 · 현장 사진', '휴대폰', '누구나', '앨범에서 여러 장을 골라 한 번에 올리기', "'촬영' › '앨범'을 누르고 이미 찍어 둔 사진을 3장 이상 고릅니다.\n'현장' › '현장 사진' 탭에서 찍은 날짜마다 묶여 보이는지 봅니다.", '고른 사진이 모두 보이고, 누워 보이는 사진이 없습니다.', '/site', { assignee_id: U.haneul, priority: 2 }),
+      c(3, 'phone-push', '휴대폰 · 아이패드 앱', '휴대폰', '누구나', '휴대폰 알림 켜기', "휴대폰에서 홈을 열어 맨 위 '이 휴대폰으로 알림 받기'의 '알림 켜기'를 누릅니다.\n다른 사람이 채팅에서 나를 @로 부릅니다.", '휴대폰에 알림이 뜨고, 누르면 그 대화가 열립니다.', '/', { status: '됨', checked_by: U.doyun, checked_at: at(-1, '10:20'), priority: 1 }),
       c(4, 'ipad-install', '휴대폰 · 아이패드 앱', '아이패드', '누구나', '아이패드에 앱으로 설치', "아이패드에서 위쪽 '앱 설치'를 눌러 안내대로 설치합니다.\n홈 화면 아이콘으로 엽니다.", "앱처럼 열리고, 위쪽에 '이전 화면' · 새로고침 · 촬영 단추가 있으며 아래 메뉴는 없습니다.", '/'),
-      c(5, 'submit-upload', '드라이브 · 문서', 'PC', '누구나', '제출 · 계약 자료 올리기', "프로젝트 화면 맨 위 '제출 · 계약 자료'의 '디자인 시안' 칸에 파일을 끌어다 놓습니다.\n드라이브에서 그 프로젝트의 '01.협의자료 › 02.발신' 폴더를 엽니다.", "칸에 파일이 바로 보이고, 드라이브에 '오늘날짜 - 디자인 시안' 폴더와 파일이 생깁니다.", '/projects'),
-      c(6, 'receipt-drop', '결제 · 정산', 'PC', '누구나', '영수증을 끌어다 놓으면 자동 기입', "실제 영수증 사진이나 PDF 를 협력업체 관리의 '운영비' 줄에 끌어다 놓습니다.", '날짜 · 금액 · 가게가 맞게 읽혀 줄이 하나 생깁니다.', '/projects', { status: '안 됨', note: '편의점 영수증 사진인데 금액이 부가세 뺀 값으로 들어갔습니다.', checked_by: U.seoyeon, checked_at: at(-2, '16:05') }),
+      c(5, 'submit-upload', '드라이브 · 문서', 'PC', '누구나', '제출 · 계약 자료 올리기', "프로젝트 화면 맨 위 '제출 · 계약 자료'의 '디자인 시안' 칸에 파일을 끌어다 놓습니다.\n드라이브에서 그 프로젝트의 '01.협의자료 › 02.발신' 폴더를 엽니다.", "칸에 파일이 바로 보이고, 드라이브에 '오늘날짜 - 디자인 시안' 폴더와 파일이 생깁니다.", '/projects', { priority: 4 }),
+      c(6, 'receipt-drop', '결제 · 정산', 'PC', '누구나', '영수증을 끌어다 놓으면 자동 기입', "실제 영수증 사진이나 PDF 를 협력업체 관리의 '운영비' 줄에 끌어다 놓습니다.", '날짜 · 금액 · 가게가 맞게 읽혀 줄이 하나 생깁니다.', '/projects', { status: '안 됨', note: '편의점 영수증 사진인데 금액이 부가세 뺀 값으로 들어갔습니다.', checked_by: U.seoyeon, checked_at: at(-2, '16:05'), priority: 6 }),
       c(7, 'board-hwpx', '위클리 보드', '바깥 프로그램', '누구나', "위클리 보드 '한글' 내보내기 파일이 한글에서 열리는지", "위클리 보드 '도구' › '한글'로 파일을 받습니다.\n한글 프로그램으로 엽니다.", '슬라이드마다 제목 · 본문 글이 들어 있는 문서가 열립니다.', '/boards'),
       c(8, 'weekly-digest', '알림 · 자동', 'PC', '대표', '월요일 아침 주간 보고 취합 알림', "월요일 09:10 뒤 알림함에서 '지난주 주간 보고 취합'을 엽니다.", '팀원마다 기록 · 끝낸 일 · 기록한 날이 한 줄씩 있고, 누르면 그 주 주간 보고가 열립니다.', '/team?tab=weekly'),
+      c(9, 'mail-sender-rule', '알림 · 자동', 'PC', '누구나', '안 붙은 메일을 보낸 사람별로 프로젝트에 붙이기', "프로젝트 › 대화 모아 보기 › '메일'에서 '안 붙은 메일'을 엽니다.\n아는 보낸 사람 줄에서 프로젝트를 고르고 '붙이기'를 누릅니다.", '그 사람의 지난 메일이 프로젝트에 보이고, 목록에서 그 줄이 사라집니다.', '/mail-links', { priority: 3 }),
+      c(10, 'ledger-close', '결제 · 정산', 'PC', '대표', "통장 파일을 올리면 받은 돈이 저절로 '완료'로", "'입출금 장부' › '회계 자료'에 최근 통장 거래내역 파일을 올립니다.", "'입금 확인 · 수금 줄 자동 완료' 알림이 오고, 결제 대장의 그 줄이 '완료'가 됩니다.", '/ledger?tab=folder', { priority: 5 }),
+      c(11, 'estimate-share-link', '설계·견적', '휴대폰', '누구나', '견적 고객 확인 링크를 고객 휴대폰에서 열고 답할 수 있는지', "설계 › 프로젝트 › '견적'에서 '고객 확인 링크 만들기'를 누릅니다.\n'링크 복사'로 복사한 주소를 로그인하지 않은 휴대폰에서 엽니다.", '휴대폰에 견적이 보이고, 견적 화면에 고객 답과 이름이 보입니다.', '/design', { priority: 7 }),
+      c(12, 'ast-leave', '내 비서', 'PC', '누구나', '비서에게 말로 휴가 · 외근 신청', '내 비서에게 "다음 주 금요일 연차 신청해 줘"라고 합니다.\n\'업무·근태\' › \'휴가\' 탭에서 신청이 들어갔는지 봅니다.', "'신청' 상태로 들어가 있고 관리자에게 승인 요청이 갑니다.", '/team?tab=leave', { priority: 8 }),
+      c(13, 'team-dash', '알림 · 자동', 'PC', '대표', "업무·근태 '현황'이 실제와 맞는지", "'업무·근태' › '현황' 탭을 엽니다.", '오늘 출근 수 · 미출근 이름 · 오늘 일지 쓴 사람이 실제와 같습니다.', '/team', { priority: 9 }),
+      c(14, 'desk-install-win', 'PC 프로그램', 'PC 프로그램', '누구나', '윈도우 한 줄 설치', "내려받기 화면의 '설치가 막힐 때 — 한 줄 설치'에서 윈도우 명령을 복사합니다.\nPowerShell 을 열어 붙여 넣고 Enter 를 누릅니다.", "'PC 보호' 창 없이 설치되어 프로그램이 열립니다.", '/download', { priority: 10 }),
     ]
     return demoChecks
   }
@@ -797,6 +815,7 @@ export function createDemoApi(): Api {
     ...createDemoLetterApi(),
     ...createDemoTrendApi(),
     ...lazyApi<HomePostApi>(() => import('./studio/homePostApi').then(m => m.createDemoHomePostApi()), HOME_NAMES),
+    ...lazyApi<StoryApi>(() => import('./studio/storyDemo').then(m => m.createDemoStoryApi()), STORY_NAMES),
     ...lazyApi<PopupApi>(() => import('./studio/popupDemo').then(m => m.createDemoPopupApi()), POPUP_NAMES),
     ...createDemoInterviewArticleApi(id => { demoInterviews = demoInterviews.map(r => (r.id === id && r.stage === '자료 수령' ? { ...r, stage: '제작' } : r)) }),
     ...createDemoBoardApi(),
@@ -991,6 +1010,18 @@ export function createDemoApi(): Api {
     },
     async deleteTask(id) {
       del('tasks', id)
+    },
+    async taskToPersonal(id) {
+      const self = requireMe()
+      const t = store.tasks.find(x => x.id === id)
+      if (!t) throw new ApiError('할 일을 찾지 못했습니다.')
+      if (t.assignee_id !== self) throw new ApiError('내가 담당인 할 일만 개인 일정으로 바꿀 수 있습니다.')
+      const from = t.start_date ?? t.due_date ?? todayKey()
+      const to = t.due_date && t.due_date > from ? t.due_date : from
+      await this.savePersonalEvent({ title: t.title, start_date: from, end_date: to, start_time: null, memo: t.memo ?? null, done: t.status === '완료' })
+      store.work_logs = store.work_logs.filter(l => !(l.task_id === id && l.user_id === self && isTaskLogText(l.content, t.title)))
+      del('tasks', id)
+      emit('work_logs')
     },
 
     async listProjectContacts(f) {
@@ -1737,6 +1768,13 @@ export function createDemoApi(): Api {
       else list.push(row)
       persist()
       return clone(row)
+    },
+    async personalToTask(id) {
+      const self = requireMe()
+      const e = (store.personalEvents ?? []).find(x => x.id === id && x.user_id === self)
+      if (!e) throw new ApiError('개인 일정을 찾지 못했습니다.')
+      await this.saveTask({ title: e.start_time ? `${e.start_time.slice(0, 5)} ${e.title}` : e.title, assignee_id: self, start_date: e.start_date < e.end_date ? e.start_date : null, due_date: e.end_date, memo: e.memo, status: e.done ? '완료' : '할 일' })
+      await this.deletePersonalEvent(id)
     },
     async deletePersonalEvent(id) {
       const self = requireMe()
@@ -2835,8 +2873,10 @@ export function createDemoApi(): Api {
     async driveAccessToken() {
       return null
     },
-    async listProjectMails() {
-      return []
+    // 체험 모드: 지어낸 [시험] 메일 셋 — 붙은 까닭이 보이게
+    async listProjectMails(projectId) {
+      const row = (n: number, subject: string, link_how: string, link_why: string | null): MailItem => ({ id: `demo-mail-${n}`, thread_id: `demo-thread-${n}`, from_name: '[시험] 정민지', from_addr: 'manager@objetlab.example', to_addr: 'office@example.com', subject, snippet: '', sent_at: at(-n, '14:20'), labels: [], has_attachment: false, attachments: [], project_ids: [projectId], client_id: null, link_how, link_why })
+      return [row(1, '[시험] 도면 보내드립니다', 'name', '오브제랩, 도면'), row(2, '[시험] 견적 문의', 'contact', '프로젝트 연락처'), row(3, '[시험] 현장 일정', 'person', null)]
     },
     async setMailProject() {
       return 0
@@ -2848,8 +2888,8 @@ export function createDemoApi(): Api {
     async listUnlinkedSenders(days) {
       const ignored = new Set(demoSenderRules.filter(r => r.action !== 'none').map(r => r.addr))
       const all: UnlinkedSender[] = [
-        { addr: 'manager@objetlab.example', name: '[시험] 정민지', n: 6, n_all: 9, last_at: at(-1, '14:20'), subjects: ['RE: 철수 일정 확인 부탁드립니다', '철수 일정 확인 부탁드립니다', '현장 사진 보내드립니다', '세금계산서 발행 요청'], client_name: '오브제랩', suggest_project: store.projects[0]?.id ?? null, suggest_n: 4 },
-        { addr: 'news@letter.example', name: '[시험] 주간 뉴스레터', n: 4, n_all: 12, last_at: at(-2, '09:00'), subjects: ['이번 주 팝업 소식', '12월 둘째 주 소식'], client_name: null, suggest_project: null, suggest_n: null },
+        { addr: 'manager@objetlab.example', name: '[시험] 정민지', n: 6, n_all: 9, last_at: at(-1, '14:20'), subjects: ['RE: 철수 일정 확인 부탁드립니다', '철수 일정 확인 부탁드립니다', '현장 사진 보내드립니다', '세금계산서 발행 요청'], client_name: '오브제랩', suggest_project: store.projects[0]?.id ?? null, suggest_n: 4, maybe: store.projects.slice(0, 2).map(p => p.id) },
+        { addr: 'news@letter.example', name: '[시험] 주간 뉴스레터', n: 4, n_all: 12, last_at: at(-2, '09:00'), subjects: ['이번 주 팝업 소식', '12월 둘째 주 소식'], client_name: null, suggest_project: null, suggest_n: null, maybe: [] },
       ]
       return all.filter(s => !ignored.has(s.addr)).map(s => ({ ...s, n: days <= 30 ? Math.min(s.n, 3) : s.n }))
     },
@@ -3076,7 +3116,8 @@ export function createDemoApi(): Api {
       return out.sort((a, b) => (b.modified_at ?? '').localeCompare(a.modified_at ?? ''))
     },
     driveIndexCut: () => false,
-    listSiteIndex(projectId) { return this.listDriveIndex(projectId) },
+    async listSiteFolders(projectId) { return indexFolderRows(await this.listDriveIndex(projectId)) },
+    async listFolderMedia(projectId, folderId) { return (await this.listDriveIndex(projectId)).filter(f => f.parent_id === folderId) },
     async findDriveIndex(projectId, words) {
       const w = words.trim().toLowerCase()
       return (await this.listDriveIndex(projectId)).filter(f => `${f.path ?? ''} ${f.name} ${f.modified_by ?? ''}`.toLowerCase().includes(w))

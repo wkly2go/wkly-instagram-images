@@ -230,11 +230,11 @@ export function NotificationBell() {
               <span className={`dot ${n.read_at ? 'read' : ''}`} aria-hidden="true" />
             </div>
           ))}
-          <div className="head" style={{ position: 'sticky', bottom: 0, borderTop: '1px solid var(--line)', borderBottom: 0 }}>
+          <div className="head" style={{ position: 'static', borderTop: '1px solid var(--line)', borderBottom: 0 }}>
             <span className="t-cap">PC 알림 (창을 닫아도)</span>
             <PushToggle />
             <span className="grow" />
-            <span className="t-cap">매일 09:00 오늘 할 일 요약</span>
+            <span className="t-cap">{me.role === 'admin' ? '매일 09:00 오늘 할 일 요약' : '급하지 않은 알림은 평일 아침에 한 번'}</span>
           </div>
           <SoundSetting />
         </div>

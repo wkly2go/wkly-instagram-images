@@ -4,7 +4,7 @@
 //  쓰는 데까지만 한다. 검수에 보내거나 홈페이지 · 매체에 올리는 호출을 넣지 말 것
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
-import type { Item, Popup, Space } from '../../../src/lib/studio/autoMake.ts'
+import { creditOf, type Item, type Popup, type Space } from '../../../src/lib/studio/autoMake.ts'
 import { captionOf, type StudioDoc } from '../../../src/lib/studio/model.ts'
 import { articleText, type TrendDoc } from '../../../src/lib/studio/trendArticle.ts'
 import type { Line } from '../../../src/lib/studio/weekPlan.ts'
@@ -93,7 +93,7 @@ async function read(facts: Fact[]): Promise<Record<string, string>> {
 
 // ── 트렌드 원고: 한 번에 한 단계. 다음 단계를 돌려준다
 const wednesday = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay() === 3
-const shotsOf = (items: Item[]): Shot[] => items.filter(x => x.images.length).slice(0, 120).map(x => ({ idx: x.idx, title: x.title, images: x.images.filter(u => u.startsWith('https://cdn.imweb.me/')).slice(0, 6) }))
+const shotsOf = (items: Item[]): Shot[] => items.filter(x => x.images.length).slice(0, 120).map(x => ({ idx: x.idx, title: x.title, by: creditOf(x.summary).replace(/^사진 (?:제공 )?/, ''), images: x.images.filter(u => u.startsWith('https://cdn.imweb.me/')).slice(0, 6) }))
 async function trendStep(d: Draft, until: number): Promise<Partial<Draft> | null> {
   if (d.stage === '조사') {
     const [posts, drafts, items] = await Promise.all([

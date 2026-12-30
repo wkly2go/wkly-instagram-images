@@ -44,6 +44,8 @@ export interface UsageCheck {
   assignee_id: string | null
   task_id: string | null
   sort: number
+  /** 먼저 확인할 것의 순서 (1 ~ 10) · 비어 있으면 화면에서 접힌 나머지 */
+  priority: number | null
 }
 
 export type CheckView = 'left' | 'mine' | 'fail' | 'done' | 'all'
@@ -90,6 +92,18 @@ export function filterChecks(list: UsageCheck[], opt: { view: CheckView; device?
     return true
   })
 }
+
+/** 먼저 확인할 것(내가 맡은 것 → 정한 순서, 끝난 것은 아래)과 접어 둘 나머지 */
+export function splitFirst(list: UsageCheck[], me?: string): { first: UsageCheck[]; rest: UsageCheck[] } {
+  const rank = (c: UsageCheck) => (c.status === '됨' || c.status === '해당 없음' ? 2 : me && c.assignee_id === me ? 0 : 1)
+  return {
+    first: list.filter(c => c.priority != null).sort((a, b) => rank(a) - rank(b) || a.priority! - b.priority!),
+    rest: list.filter(c => c.priority == null),
+  }
+}
+
+/** 서버가 운영 기록으로 적은 결과인지 (사람이 적은 것은 checked_by 가 있음) */
+export const byRecord = (c: Pick<UsageCheck, 'status' | 'checked_by' | 'note'>) => c.status === '됨' && !c.checked_by && !!c.note?.startsWith('기록으로 확인')
 
 const STATUS_RANK: Record<string, number> = { '안 됨': 0, '대기': 1, '됨': 2, '해당 없음': 3 }
 

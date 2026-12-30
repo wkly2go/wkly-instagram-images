@@ -74,7 +74,6 @@ function NoteCard({ note, onChanged }: { note: Note; onChanged: () => void }) {
 export function MemoPad({ onClose }: { onClose: () => void }) {
   const { api, version, toast } = useApp()
   const { data: notes, reload } = useAsync(() => api.listNotes(), [version], [] as Note[])
-  useEffect(() => api.subscribeChanges(['notes'], reload), [api, reload])
   const [draft, setDraft] = useState('')
   const [q, setQ] = useState('')
   const add = async () => {

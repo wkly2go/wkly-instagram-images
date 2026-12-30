@@ -1,0 +1,115 @@
+// 내 구글 계정(개인 메일 · 회사 메일)의 캘린더를 인트라넷 달력에서 보기 (2026-12-28 대표 '켈린더에 개인 메일 사용가능하게 만들어')
+//   connect {code}   → 고른 구글 계정을 본인 이름으로 저장 (열쇠는 금고 'PA_<id>' · 20261220090000_personal_accounts)
+//   events {from,to} → 본인 계정들의 일정. 저장하지 않고 그때그때 읽어 본인에게만 돌려줌
+// 읽기만 한다. 업무 일지 · 팀 달력 · 알림 · 다른 사람에게 옮기는 길을 만들지 말 것. verify_jwt true.
+import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
+import { checkRange, slim, type GEvent, type MyEvent } from './rules.ts'
+
+const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
+const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
+const URL_ = Deno.env.get('SUPABASE_URL')!
+const sb = createClient(URL_, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } })
+
+interface Account { id: string; provider: string; email: string; label: string | null }
+const CAL = 'https://www.googleapis.com/auth/calendar.readonly'
+const AGAIN = "'구글 캘린더 연동'에서 다시 연결해 주세요."
+const tokens = new Map<string, { token: string; exp: number }>()
+
+async function client() {
+  const [{ data: id }, { data: secret }] = await Promise.all([
+    sb.from('app_settings').select('value').eq('key', 'google_oauth_client_id').maybeSingle(),
+    sb.rpc('gdrive_secret_get', { p_name: 'GOOGLE_CLIENT_SECRET' }),
+  ])
+  if (typeof id?.value !== 'string' || typeof secret !== 'string' || !secret) throw new Error('회사 구글 로그인 연결 설정이 먼저 필요합니다.')
+  return { client_id: id.value, client_secret: secret }
+}
+const oauth = async (body: Record<string, string>) => {
+  const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body), signal: AbortSignal.timeout(15000) })
+  return { ok: r.ok, status: r.status, b: (await r.json().catch(() => ({}))) as { access_token?: string; refresh_token?: string; expires_in?: number; scope?: string; error?: string; error_description?: string } }
+}
+async function access(a: Account): Promise<string> {
+  const c = tokens.get(a.id)
+  if (c && c.exp > Date.now() + 60_000) return c.token
+  const { data: refresh } = await sb.rpc('personal_account_secret', { p_id: a.id })
+  if (typeof refresh !== 'string' || !refresh || refresh === '-') throw new Error(`연결이 끊겼습니다. ${AGAIN}`)
+  const { ok, status, b } = await oauth({ ...(await client()), refresh_token: refresh, grant_type: 'refresh_token' })
+  if (!ok || !b.access_token) throw new Error(status >= 500 ? '구글이 잠시 답하지 않습니다.' : `연결이 끊겼습니다. ${AGAIN}`)
+  tokens.set(a.id, { token: b.access_token, exp: Date.now() + (b.expires_in ?? 3600) * 1000 })
+  return b.access_token
+}
+async function google<T>(token: string, path: string): Promise<T> {
+  const r = await fetch(`https://www.googleapis.com/calendar/v3/${path}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15000) })
+  if (r.status === 401 || r.status === 403) throw new Error(`캘린더를 읽을 권한이 없습니다. ${AGAIN}`)
+  if (!r.ok) throw new Error(`구글 캘린더 오류 ${r.status}`)
+  return (await r.json()) as T
+}
+async function read(a: Account, from: string, to: string): Promise<MyEvent[]> {
+  const token = await access(a)
+  // 내가 주인인 캘린더만: 공휴일 · 구독한 달력(인트라넷 일정 포함)은 빼서 두 번 보이지 않게
+  const { items = [] } = await google<{ items?: { id: string; selected?: boolean; primary?: boolean }[] }>(token, 'users/me/calendarList?minAccessRole=owner&maxResults=50')
+  const mine = items.filter(c => c.primary || c.selected).slice(0, 8)
+  const end = new Date(Date.parse(`${to}T00:00:00Z`) + 86400_000).toISOString().slice(0, 10)
+  const lists = await Promise.all(mine.map(async c => {
+    const all: GEvent[] = []
+    let page = ''
+    for (let i = 0; i < 4; i++) {
+      const q = new URLSearchParams({ timeMin: `${from}T00:00:00+09:00`, timeMax: `${end}T00:00:00+09:00`, singleEvents: 'true', orderBy: 'startTime', maxResults: '250', timeZone: 'Asia/Seoul', ...(page ? { pageToken: page } : {}) })
+      const b = await google<{ items?: GEvent[]; nextPageToken?: string }>(token, `calendars/${encodeURIComponent(c.id)}/events?${q}`)
+      all.push(...(b.items ?? []))
+      if (!(page = b.nextPageToken ?? '')) break
+    }
+    return slim(all, a.email)
+  }))
+  return lists.flat()
+}
+
+Deno.serve(async req => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
+  if (req.method !== 'POST') return json({ error: 'method' }, 405)
+  try {
+    const caller = createClient(URL_, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } }, auth: { persistSession: false, autoRefreshToken: false } })
+    const [{ data: who }, { data: active }] = await Promise.all([caller.auth.getUser((req.headers.get('Authorization') ?? '').replace(/^Bearer /i, '')), caller.rpc('is_active_member')])
+    const me = who?.user?.id
+    if (!me || active !== true) return json({ error: '로그인한 팀원만 쓸 수 있습니다.' }, 401)
+    const body = (await req.json().catch(() => ({}))) as { action?: string; code?: unknown; from?: unknown; to?: unknown }
+
+    if (body.action === 'connect') {
+      if (typeof body.code !== 'string' || !body.code) return json({ error: '구글 로그인 코드가 없습니다.' }, 400)
+      const { ok, status, b } = await oauth({ ...(await client()), code: body.code, redirect_uri: 'postmessage', grant_type: 'authorization_code' })
+      if (!ok || !b.access_token) return json({ error: `구글 연결 실패: ${b.error_description ?? b.error ?? status}` }, 400)
+      if (!(b.scope ?? '').split(' ').includes(CAL)) return json({ error: '구글 창에서 캘린더 보기를 체크하고 다시 연결해 주세요.' }, 400)
+      if (!b.refresh_token) return json({ error: '구글이 연결 열쇠를 주지 않았습니다. 그 계정의 구글 계정 › 보안 › 타사 앱에서 이 앱을 지운 뒤 다시 연결해 주세요.' }, 400)
+      const u = await fetch('https://openidconnect.googleapis.com/v1/userinfo', { headers: { Authorization: `Bearer ${b.access_token}` } }).then(r => (r.ok ? r.json() : null)).catch(() => null) as { email?: string } | null
+      if (!u?.email) return json({ error: '구글 계정의 메일 주소를 읽지 못했습니다. 다시 시도해 주세요.' }, 400)
+      const { data: id, error } = await sb.rpc('personal_account_save', { p_owner: me, p_provider: 'google', p_email: u.email, p_label: null, p_secret: b.refresh_token, p_scopes: b.scope ?? CAL })
+      if (error) return json({ error: `저장하지 못했습니다: ${error.message}` }, 400)
+      tokens.delete(String(id))
+      return json({ ok: true, account: u.email })
+    }
+
+    if (body.action === 'events') {
+      const range = checkRange(body.from, body.to)
+      if (!range) return json({ error: '기간을 확인해 주세요.' }, 400)
+      const { data, error } = await sb.rpc('personal_accounts_for', { p_owner: me })
+      if (error) return json({ error: '연결한 계정을 읽지 못했습니다.' }, 500)
+      const accounts = ((data ?? []) as Account[]).filter(a => a.provider === 'google')
+      const errors: { account: string; error: string }[] = []
+      const events = (await Promise.all(accounts.map(async a => {
+        try {
+          const list = await read(a, range.from, range.to)
+          await sb.rpc('personal_account_mark', { p_id: a.id, p_error: null })
+          return list
+        } catch (e) {
+          const m = e instanceof Error ? e.message : '읽지 못했습니다.'
+          errors.push({ account: a.email, error: m })
+          await sb.rpc('personal_account_mark', { p_id: a.id, p_error: m })
+          return []
+        }
+      }))).flat()
+      return json({ events, errors, accounts: accounts.length })
+    }
+    return json({ error: '모르는 요청입니다.' }, 400)
+  } catch (e) {
+    return json({ error: e instanceof Error ? e.message : '알 수 없는 오류' }, 500)
+  }
+})

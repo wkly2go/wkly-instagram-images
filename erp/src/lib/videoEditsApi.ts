@@ -8,7 +8,7 @@ import { demoTrash, putTrash } from './studio/trashApi'
 import type { FlowTrend, MarketingCalendar, MarketingFlow } from './marketingFlow'
 
 import type { ReelPlan } from './studio/reelEdit'
-import type { VideoEditInput, VideoEditJob, VideoScript, VideoSourceFolder } from './videoEdits'
+import { scriptProblem, type VideoEditInput, type VideoEditJob, type VideoPlan, type VideoScript, type VideoSourceFolder } from './videoEdits'
 export * from './videoEdits'
 
 export interface VideoEditsApi {
@@ -51,7 +51,7 @@ export function createSupabaseVideoEditsApi(sb: SupabaseClient): VideoEditsApi {
     },
     async videoWorkerSeen() { const r = await sb.rpc('video_worker_seen'); fail(r.error); return (r.data as string | null) ?? null },
     async videoRequest(input) {
-      const r = await sb.from('video_edit_jobs').insert({ title: input.title.trim(), source_folder: input.source_folder, template: input.template, instructions: input.instructions.trim() || null, target_seconds: input.target_seconds, review_script: input.review_script, parent_id: input.parent_id ?? null, ...(input.look ? { look: input.look } : {}) })
+      const r = await sb.from('video_edit_jobs').insert({ title: input.title.trim(), source_folder: input.source_folder, template: input.template, instructions: input.instructions.trim() || null, target_seconds: input.target_seconds, review_script: input.review_script || !!input.look?.manual, parent_id: input.parent_id ?? null, ...(input.look ? { look: input.look } : {}) })
       fail(r.error)
     },
     async videoCancel(id) { const r = await sb.rpc('video_edit_cancel', { p_id: id }); fail(r.error) },
@@ -102,13 +102,21 @@ export function createDemoVideoEditsApi(): VideoEditsApi {
     async videoWorkerSeen() { return harness ? new Date(now - 40_000).toISOString() : null },
     async videoRequest(input) {
       jobs = [{ id: `v${jobs.length + 3}`, created_at: new Date().toISOString(), created_by: null, title: input.title.trim(), source_folder: input.source_folder, template: input.template, instructions: input.instructions.trim() || null, target_seconds: input.target_seconds, look: input.look, status: '대기', parent_id: input.parent_id ?? null, claimed_at: null, finished_at: null, plan: null, result_path: null, preview_path: null, duration_seconds: null, error: null }, ...jobs]
+      if (!harness || !input.look?.manual) return
+      // [시험] 맥이 돌려주는 것과 같은 모양: 직접 쓰는 요청은 바로 '멘트 확인'으로
+      const got = (await import('../../supabase/functions/video-worker/manual.ts')).manualPlan(jobs[0], [8, 12, 6, 9, 15, 7, 10, 11, 5])
+      if ('reason' in got) { jobs[0] = { ...jobs[0], status: '실패', error: `${got.reason} 멘트 없는 영상을 완성본으로 남기지 않고 멈췄습니다.` }; return }
+      const { cover, ...rest } = got.plan as { cover: { photos: { clip: number; start: number }[]; series: { name: string; lines: string[] } } }
+      jobs[0] = { ...jobs[0], status: '멘트 확인', plan: { ...rest, by: 'claude', series: input.look.series, clips: Array.from({ length: 9 }, (_, i) => `[시험] ${i + 1}.mov`), cover: { style: input.look.series, name: cover.series.name, tags: [], lines: [...cover.series.lines, '', ''].slice(0, 3), photo: cover.photos[0] } } as unknown as VideoPlan }
     },
     async videoCancel(id) { jobs = jobs.map(j => (j.id === id && j.status === '대기' ? { ...j, status: '취소' } : j)) },
-    async videoScriptConfirm(id, script) { jobs = jobs.map(j => (j.id === id && j.plan ? { ...j, status: '대기', plan: { ...j.plan, blocks: j.plan.blocks!.map((b, i) => ({ ...b, say: script.says[i] })) } } : j)) },
+    async videoScriptConfirm(id, script) { const wrong = scriptProblem(jobs.find(j => j.id === id)?.plan ?? {}, script); if (wrong) throw new ApiError(wrong); jobs = jobs.map(j => (j.id === id && j.plan ? { ...j, status: '대기', plan: { ...j.plan, blocks: j.plan.blocks!.map((b, i) => ({ ...b, say: script.says[i] })) } } : j)) },
     async videoPlanSave(id, rev, plan, make) {
       const j = jobs.find(x => x.id === id)
       if (!j || j.status !== '멘트 확인') throw new ApiError('고칠 수 있는 요청이 아닙니다.')
       if ((j.rev ?? 0) !== rev) throw new ApiError('다른 사람이 먼저 고쳤습니다. 다시 열어 주세요.')
+      const wrong = make && (await import('./studio/reelEdit')).planProblem(plan)
+      if (wrong) throw new ApiError(wrong.text)
       jobs = jobs.map(x => (x.id === id ? { ...x, rev: rev + 1, plan, status: make ? '대기' : x.status } : x))
       return rev + 1
     },

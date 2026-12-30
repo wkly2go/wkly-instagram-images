@@ -1,7 +1,13 @@
-/* 개인 업무 맨 위 쓰는 칸 두 개 (2026-12-28) — 자리는 refresh.css .home-hero 의 log · task */
-.home-write { display: flex; flex-direction: column; min-width: 0; }
-.home-write-log { grid-area: log; }
-.home-write-task { grid-area: task; }
+/* 개인 업무 맨 위 쓰는 칸 하나 (2026-12-28) — 자리는 refresh.css .home-hero 의 write */
+.home-write { grid-area: write; display: flex; flex-direction: column; min-width: 0; }
+.home-write-modes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-top: 8px; }
+.home-write-modes .chip { flex: none; white-space: nowrap; }
+.home-write-match { gap: 8px; align-items: flex-start; font-size: var(--fs-body); color: var(--tx-title); }
+.home-write-match input { flex: none; margin-top: 3px; }
+.home-log-h { display: flex; align-items: baseline; gap: 8px; padding: 8px 0 6px; }
+.home-log-h b { font-size: var(--fs-body); color: var(--tx-title); }
+/* 방금 위에서 넣은 할 일 (내 할 일 표) */
+.task-board tr.fresh:is(#_, *), .task-board tr.fresh:is(#_, *) > td:is(#_, *) { background: var(--v8-hover); box-shadow: none; }
 :is(.home-write, .home-cal) .section-h:is(#_, *) { margin: 0; padding-left: 0; padding-right: 0; }
 .home-write .log-composer:is(#_, *) { border: 0; padding: 8px 0; background: none; }
 .home-task-top { gap: 8px; align-items: flex-start; }
@@ -37,3 +43,4 @@
 }
 /* 다른 날을 골랐으면 오늘 칸 테는 빼서(오늘 표시는 '오늘' 글자로) 고른 날 하나만 테가 보이게 */
 .home-cal .bigcal .day.today:not(.picked):is(#_, *) { box-shadow: none; }
+.home-write .log-links .home-task-to { flex: 1 1 9em; min-width: 0; }

@@ -15,7 +15,11 @@ export function groupProjects<T extends P>(projects: T[]): { division: Division;
       .sort((a, b) => statusRank(a.status) - statusRank(b.status) || (b.code ?? '').localeCompare(a.code ?? '') || a.name.localeCompare(b.name)),
   })).filter(g => g.list.length > 0)
 }
-export const projectOptionLabel = (p: P) => `${p.code ? `${p.code} ` : ''}${p.name}${p.status && DONE.has(p.status) ? ` · ${p.status}` : ''}`
+/** 이름이 이미 연번으로 시작하면 연번을 두 번 쓰지 않음 ('AR2611-12 AR2611-12 …') */
+export const projectOptionLabel = (p: P) => `${p.code && !p.name.startsWith(p.code) ? `${p.code} ` : ''}${p.name}${p.status && DONE.has(p.status) ? ` · ${p.status}` : ''}`
+
+/** 할 일 · 업무 일지에서 고르는 프로젝트: NIC(계약 전)는 빼고 완료는 넣음 (대표 지시 2026-12-28 'nic 프로젝트는 빼' · '완료가 빠졌어') — keep = 이미 연결된 것은 NIC 라도 남김 */
+export const taskProjects = <T extends P>(projects: T[], keep?: string | null) => projects.filter(p => p.status !== 'NIC' || p.id === keep)
 
 /**
  * 프로젝트를 고르는 모든 목록에 쓰는 공통 선택지 (대표 지시 2026-11-16 '프로젝트 검색하는 모든 것은 항상 구분')

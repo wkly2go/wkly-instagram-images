@@ -1,5 +1,6 @@
+import { taskProjects } from './ProjectOptions'
 import { isOpenProject } from '../lib/types'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Plus, Search, X } from 'lucide-react'
 import { useAction, useApp, useAsync } from '../lib/app'
 import { friendlyError } from '../lib/api'
@@ -38,10 +39,12 @@ function useLookups() {
 }
 
 /** 기록 저장 + (선택) Gmail 작성창 / 메일 발송 승인 요청 */
-function useSubmit(date: string | undefined, onDone: () => void) {
+function useSubmit(date: string | undefined, onDone: () => void, /** 저장한 뒤 · 화면을 새로 읽기 전에 (할 일 완료처럼 함께 바꿀 것) */ after?: (saved: WorkLog) => Promise<string | void>) {
   const { api, bump, toast } = useApp()
   const [busy, setBusy] = useState(false)
+  const sending = useRef(false)
   const submit = async (d: LogDraft, mode: 'log' | 'gmail' | 'approval') => {
+    if (sending.current) return // Enter 를 두 번 눌러도 한 번만
     const content = d.content.trim() || d.subject.trim()
     if (!content) {
       toast('무엇을 했는지 적어 주세요.')
@@ -49,6 +52,7 @@ function useSubmit(date: string | undefined, onDone: () => void) {
     }
     // 팝업 차단을 피하려면 클릭 직후 바로 열어야 함
     if (mode === 'gmail') openGmail({ to: d.counterpart, subject: d.subject, body: d.content })
+    sending.current = true
     setBusy(true)
     try {
       if (mode === 'approval') {
@@ -61,7 +65,7 @@ function useSubmit(date: string | undefined, onDone: () => void) {
         })
         toast('메일 발송 승인을 요청했습니다.')
       } else {
-        await api.saveWorkLog({
+        const saved = await api.saveWorkLog({
           log_date: date ?? todayKey(),
           kind: d.kind,
           content,
@@ -71,13 +75,21 @@ function useSubmit(date: string | undefined, onDone: () => void) {
           project_id: d.projectId || null,
           minutes: d.minutes ? Math.max(0, parseInt(d.minutes, 10) || 0) : null,
         })
-        toast('기록했습니다.')
+        // 일지는 이미 적혔으니, 함께 바꾸는 일이 실패해도 글을 남겨 두 번 적게 하지 않는다
+        let more: string | void
+        try {
+          more = await after?.(saved)
+        } catch (e) {
+          more = `일지만 적었습니다. 할 일은 바꾸지 못했습니다: ${friendlyError(e)}`
+        }
+        toast(more || '기록했습니다.')
       }
       bump()
       onDone()
     } catch (e) {
       toast(friendlyError(e))
     } finally {
+      sending.current = false
       setBusy(false)
     }
   }
@@ -275,7 +287,7 @@ export function SearchPick({ items, value, onChange, placeholder, label, groups,
 }
 
 /** 프로젝트 묶음: 진행 중(진행 · 기획) · NIC(계약 전) · 보류 · 완료 */
-const PROJECT_GROUPS = ['진행 중', 'NIC · 계약 전', '보류', '완료']
+const PROJECT_GROUPS = ['진행 중', 'NIC · 계약 전', '완료', '보류']
 const projectGroup = (p: Project) => (isOpenProject(p) ? '진행 중' : p.status === 'NIC' ? 'NIC · 계약 전' : p.status)
 
 /** 업무 내용에서 프로젝트 · 거래처 찾기: 이름이 통째로 들어 있거나, 이름의 주요 단어가 들어 있으면 연결 */
@@ -293,7 +305,7 @@ export function guessLinks(text: string, projects: Project[], clients: Client[])
     if (hit.length === 1 && hit[0].length >= 3) return 20 + hit[0].length
     return 0
   }
-  const live = projects.filter(p => p.status !== '완료')
+  const live = projects.filter(p => p.status !== '완료' && p.status !== 'NIC')
   let best: { p: Project; s: number } | null = null
   for (const p of live) {
     const s = score(p.name)
@@ -325,7 +337,7 @@ export function ProjectPick({ projects, clients = [], value, onChange }: { proje
       value={value}
       groups={PROJECT_GROUPS}
       onChange={onChange}
-      items={projects.map(p => {
+      items={taskProjects(projects, value).map(p => {
         const dv = projectBrand(p)
         const client = clients.find(c => c.id === p.client_id)?.name
         return { id: p.id, label: p.name, sub: [p.code, client].filter(Boolean).join(' · ') || undefined, group: projectGroup(p), section: { key: dv, label: DIVISIONS[dv].full, color: DIVISIONS[dv].color, order: DIVISION_ORDER.indexOf(dv) } }
@@ -411,15 +423,29 @@ function useAutoLink(d: LogDraft, set: (p: Partial<LogDraft>) => void, projects:
 }
 
 /** 업무 일지 화면 하단: 채팅처럼 쓰는 입력줄 */
-export function LogComposer({ date, initialClientId = '' }: { /** 없으면 적는 순간의 오늘 */ date?: string; initialClientId?: string }) {
+export function LogComposer({ date, initialClientId = '', initialText = '', onText, after, note }: {
+  /** 없으면 적는 순간의 오늘 */
+  date?: string
+  initialClientId?: string
+  /** 할 일로 쓰다가 넘어온 글 */
+  initialText?: string
+  onText?: (text: string) => void
+  after?: (saved: WorkLog) => Promise<string | void>
+  /** 입력 칸 아래 한 줄 */
+  note?: ReactNode
+}) {
   const { clients, projects } = useLookups()
-  const [d, setD] = useState<LogDraft>(() => empty('업무', initialClientId))
-  const set = (p: Partial<LogDraft>) => setD(prev => ({ ...prev, ...p }))
+  const [d, setD] = useState<LogDraft>(() => ({ ...empty('업무', initialClientId), content: initialText }))
+  const set = (p: Partial<LogDraft>) => {
+    setD(prev => ({ ...prev, ...p }))
+    if (p.content !== undefined) onText?.(p.content)
+  }
   const link = useAutoLink(d, set, projects, clients)
   const { busy, submit } = useSubmit(date, () => {
     setD(prev => empty(prev.kind))
+    onText?.('')
     link.reset()
-  })
+  }, after)
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault()
@@ -467,6 +493,7 @@ export function LogComposer({ date, initialClientId = '' }: { /** 없으면 적�
         <Selects d={d} set={link.setManual} clients={clients} projects={projects} />
       </div>
       {link.auto && (d.projectId || d.clientId) && <span className="auto-link t-cap">업무 내용으로 자동 연결했습니다. 다르면 위에서 바꾸세요.</span>}
+      {note}
     </div>
   )
 }

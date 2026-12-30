@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { ChevronDown, ChevronLeft, ChevronRight, Search } from 'lucide-react'
 import { useAction, useApp, useAsync } from '../lib/app'
 import { addDays, dateTimeLabel, relativeLabel, shortDate, todayKey, weekday } from '../lib/date'
@@ -398,8 +398,7 @@ const TOOL_LABEL: Record<string, string> = {
 /** AI 처리 기록: 총괄 · 팀장 AI 가 채팅 · 지시로 한 일 (누가 요청했고 무엇을 했는지) */
 function Actions() {
   const { api, version, profileName } = useApp()
-  const { data, reload } = useAsync(() => api.listAgentActions(), [version], [] as AgentActionLog[])
-  useEffect(() => api.subscribeChanges(['agent_actions'], reload), [api, reload])
+  const { data } = useAsync(() => api.listAgentActions(), [version], [] as AgentActionLog[])
   const summary = (a: AgentActionLog) => {
     const i = a.input ?? {}
     const v = (k: string) => (typeof i[k] === 'string' ? (i[k] as string) : '')

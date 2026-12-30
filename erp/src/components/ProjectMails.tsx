@@ -6,6 +6,7 @@ import { useState } from 'react'
 import { FileText, Inbox, Link2, Mail, Paperclip, RefreshCw, Search, X } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
 import { shortDate } from '../lib/date'
+import { linkReason } from '../lib/mailSenders'
 import { gmailThreadUrl, type MailFile, type MailItem, type Project } from '../lib/types'
 import { openLink } from './WebSearch'
 import { Link } from '../lib/router'
@@ -55,7 +56,7 @@ export function ProjectMails({ project, toolsOnly = false }: { project: Project;
     return (
       <div className="mail-tools" aria-label="메일 새로고침 · 받은 파일">
         <span className="row" style={{ gap: 8, justifyContent: 'space-between', flexWrap: 'wrap' }}>
-          <span className="t-cap">회사 메일함 · 연번 · 프로젝트 이름으로 자동 연결 (10분마다) · 줄을 누르면 지메일에서 엽니다</span>
+          <span className="t-cap">회사 메일함 · 연번 · 이름 · 같은 대화로 자동 연결 (10분마다) · 줄을 누르면 지메일에서 엽니다</span>
           {refreshBtn}
         </span>
         <span className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
@@ -153,6 +154,7 @@ function MailLinkFix({ project, threads }: { project: Project; threads: MailItem
       <span className="t-cap truncate">
         {m.from_name || m.from_addr} · {m.sent_at ? shortDate(m.sent_at.slice(0, 10)) : ''}
       </span>
+      {m.project_ids.includes(project.id) && linkReason(m) && <span className="t-cap">붙은 까닭 — {linkReason(m)}</span>}
     </span>
   )
   if (!open)

@@ -4,6 +4,8 @@
 //  - 예전 '왓츠 아이템' 지시서를 쓰던 글은 2026-12-24 대표 '2안만 사용해' 로 뺐다 (PR 879 까지의 기록에 있음). 이미 만든 것을 고쳐 다시 만드는 것은 그대로 된다
 
 export const PLAN_MODEL = 'claude-opus-5-5'
+/** 기사 찾기와 절약 모드에서 쓰는 모델 */
+export const SAVER_MODEL = 'claude-sonnet-5-5'
 /** 답 길이 한도. 6000 이던 때 멘트가 긴 지시서가 중간에 끊겨 못 읽었음 (2026-12-23 · 보통 3000–5500) */
 export const PLAN_MAX_TOKENS = 12_000
 export const MAX_CLIPS = 40
