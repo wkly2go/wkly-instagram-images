@@ -137,4 +137,6 @@ test('서버: 찾은 횟수는 실제로 물어본 뒤에만 올리고, 사람�
   assert.ok(c.indexOf('lookup(') < c.indexOf('await closed()') && c.indexOf('await closed()') < c.indexOf('ask(MAIL_FIND') && c.indexOf('ask(MAIL_FIND') < c.indexOf('tries: r.tries + 1'))
   assert.equal(src.match(/transmitGmail\(/g)?.length, 1); assert.ok(src.indexOf("rpc<Row[]>('outreach_send_take')") < src.indexOf('transmitGmail({'))
   assert.match(src, /if \(!\(await closed\(\)\)\) await step\('found'/)
+  // 예시 이미지를 못 받으면 보내지 않은 것으로 되돌아간다
+  assert.ok(src.indexOf('await example()') < src.indexOf('before = false\n      const out'))
 })
