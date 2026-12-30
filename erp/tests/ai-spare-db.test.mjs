@@ -56,7 +56,7 @@ test('한도에 닿고 사람이 눌렀을 때만 무료 AI 로 잇는다', asyn
   assert.equal(s.ok, false); assert.equal(s.mode, 'stop'); assert.equal(s.spare, true)
   assert.equal((await state('agent-chat', false)).spare, false, '예약 · 저절로 도는 일에는 쓰지 않음')
   assert.equal((await state('trend-cards')).spare, true)
-  for (const no of ['plan-writer', 'api-agents', 'video-worker', 'video-plan', 'subs-sync', 'comment-reply', 'outreach', 'auto-writer', 'growth-ai']) assert.equal((await state(no)).spare, false, no)
+  for (const no of ['plan-writer', 'api-agents', 'video-worker', 'video-plan', 'subs-sync', 'comment-reply', 'outreach', 'auto-writer', 'growth-ai', 'meeting-minutes']) assert.equal((await state(no)).spare, false, no)
 })
 test('Console 이 먼저 막아도 이어지고, AI 없이로 정한 일에는 쓰지 않는다', async () => {
   await db.query("insert into app_settings(key, value) values('ai_console_block', $1)", [{ until: new Date(Date.now() + 3600e3).toISOString() }])

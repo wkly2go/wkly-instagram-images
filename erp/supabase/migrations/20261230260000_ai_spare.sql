@@ -36,7 +36,7 @@ create or replace function private.ai_spare_now() returns jsonb language sql sta
 $$;
 
 create or replace function private.ai_spare_allows(p_source text) returns boolean language sql immutable set search_path to '' as $$
-  select p_source in ('agent-chat', 'trend-cards', 'auto-make', 'backlink-writer', 'meeting-minutes', 'ad-creative-week', 'portfolio-update')
+  select p_source in ('agent-chat', 'trend-cards', 'auto-make', 'backlink-writer', 'ad-creative-week', 'portfolio-update')
 $$;
 
 -- 서버 함수가 부르기 전에 묻는다 (앞의 것에 spare 한 칸만 더함: 지금 무료 AI 로 이을 수 있는지)

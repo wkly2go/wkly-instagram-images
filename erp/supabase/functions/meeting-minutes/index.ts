@@ -7,7 +7,6 @@
 // 필요한 비밀값: ANTHROPIC_API_KEY (Edge Functions Secrets). 키는 로그·오류에 남기지 않는다.
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
-import { withSpare } from '../_spare/spare.ts'
 import { cleanupExpiredRecordings, isOwnedRecordingPath } from './cleanup.ts'
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined
@@ -127,10 +126,10 @@ async function process(rec: Rec, claim: string): Promise<boolean> {
     }
     const { data: people } = await sb.from('profiles').select('name').eq('active', true).eq('is_agent', false)
     // SDK retries can repeat a paid request after a lost response.
-    const client = withSpare(sb, 'meeting-minutes', new Anthropic({ apiKey, maxRetries: 0 }), true)
+    const client = new Anthropic({ apiKey, maxRetries: 0 })
     // 만들기를 누른 사람의 요청이다. 이번 달 한도에 닿았으면 여기서 멈추고 까닭을 적는다
     const { data: month } = await sb.rpc('ai_budget_state', { p_source: 'meeting-minutes', p_asked: true })
-    if (month?.ok === false && !month.spare) { // 한도에 닿아도 무료 AI 로 이을 수 있으면 잇는다
+    if (month?.ok === false) {
       await failBeforeProvider(rec.id, claim, month.say || '이번 달 AI 한도에 닿았습니다.')
       return false
     }
