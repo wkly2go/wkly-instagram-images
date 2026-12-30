@@ -33,7 +33,7 @@ import { describe as describeAccount, naverList, naverRead, pickAccounts, type P
 import { soloAgent, visiblePeople } from './solo.ts'
 import { boardIdOf, build, change, nextPage, overlapsOf, readScene, remove as removeEls, tie, view as viewBoard, MAX_ADD, MAX_TOTAL, PAGE_SIZES, type Change, type Draw, type El, type PageKind } from '../board-mcp/elements.ts'
 
-import { type BudgetMode, isLimitError, LIGHT_BAN, LIGHT_NOTE, LIGHT_RULE, LIGHT_SKIP, lightBlocked, modelFor, offlineReply, plain, readsOnly, searchWords, SPARE_TOOLS, spareSystem } from './saver.ts'
+import { type BudgetMode, CLAIM_FIX, CLAIM_NOTE, claimsDone, isLimitError, LIGHT_BAN, LIGHT_NOTE, LIGHT_RULE, LIGHT_SKIP, lightBlocked, modelFor, offlineReply, plain, readsOnly, searchWords, SPARE_TOOLS, spareSystem } from './saver.ts'
 import { askSpare, SPARE_NOTE } from '../_spare/spare.ts'
 import { ASK_AI, type Call, fileAsk, filesFor, GROUPED_TOOLS, guessWrite, isBareFile, isThanks, type Line, match, PC_DONE, PC_FAILED, PC_MARK, pcGoesOn, RULE_NOTE, sameAsAi, skipsRules, THANKS_REPLY, toolsAside, trimHistory, wantsFile, withoutNote } from './quick.ts'
 import { type AdRow, MAILS, runRule } from './quickRun.ts'
@@ -2520,15 +2520,21 @@ async function withoutAi(ctx: Ctx, say: string): Promise<string> {
 async function askFree(ctx: Ctx, where: string, messages: Anthropic.MessageParam[], own: Anthropic.Tool[], say: string, onDraft?: Draft): Promise<string> {
   const tools = own.filter(t => SPARE_TOOLS.has(t.name) && (t.name !== 'create_task' || ownSecretary(ctx)))
   const system = spareSystem({ agent: ctx.agent.name, role: ctx.lead?.name ?? (ctx.custom?.private ? '개인 비서' : ctx.custom?.role || 'AI 팀원'), owner: ctx.requester.name, ownerId: ctx.requester.id, now: nowLabel(), where, tools: tools.length > 1 })
-  const talk = [...messages]
+  const talk = [...messages], until = Date.now() + 110_000
+  const made = () => (ctx.calls ?? []).filter(c => c.name === 'create_task' && c.ok)
+  ctx.calls ??= []
+  let fixed = false
   try {
-    for (let step = 0; step < 5; step++) {
+    for (let step = 0; step < 6 && Date.now() < until; step++) {
       onDraft?.('', step ? '정리하는 중' : '생각하는 중')
-      const res = await askSpare(sb, 'agent-chat', { system, messages: talk, tools: tools.length > 1 && step < 4 ? tools : [], max_tokens: 3000 })
+      const res = await askSpare(sb, 'agent-chat', { system, messages: talk, tools: tools.length > 1 && step < 5 ? tools : [], max_tokens: 6000, think: step < 2 || fixed })
       const uses = res.content.filter((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use')
       if (!uses.length) {
         const said = plain(res.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map(b => b.text).join(''))
-        return said ? `${said}\n\n${SPARE_NOTE}` : await withoutAi(ctx, say)
+        if (!said) break
+        const empty = claimsDone(said) && !made().length
+        if (empty && !fixed && tools.length > 1) { fixed = true; talk.push({ role: 'assistant', content: said }, { role: 'user', content: CLAIM_FIX }); continue }
+        return `${said}${empty ? `\n\n${CLAIM_NOTE}` : ''}\n\n${SPARE_NOTE}`
       }
       const results: Anthropic.ToolResultBlockParam[] = []
       for (const u of uses.slice(0, 6)) {
@@ -2551,9 +2557,8 @@ async function askFree(ctx: Ctx, where: string, messages: Anthropic.MessageParam
     }
   } catch (e) {
     console.error('agent-chat spare', e instanceof Error ? e.message : 'error')
-    const made = (ctx.calls ?? []).filter(c => c.name === 'create_task' && c.ok)
-    if (made.length) return `할 일을 넣었습니다: ${made.map(c => c.title).join(', ')}\n나머지는 답하지 못했습니다. 화면에서 한 번 확인해 주세요.\n\n${SPARE_NOTE}`
   }
+  if (made().length) return `할 일을 넣었습니다: ${made().map(c => c.title).join(', ')}\n나머지는 답하지 못했습니다. 화면에서 한 번 확인해 주세요.\n\n${SPARE_NOTE}`
   return await withoutAi(ctx, say)
 }
 

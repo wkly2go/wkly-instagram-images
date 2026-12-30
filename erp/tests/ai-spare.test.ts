@@ -2,8 +2,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { askSpare, fromChat, SPARE_NOTE, toChat, withSpare } from '../supabase/functions/_spare/spare.ts'
-import { LIGHT_BAN, LIGHT_SKIP, plain, readsOnly, SPARE_TOOLS, spareSystem } from '../supabase/functions/agent-chat/saver.ts'
+import { askSpare, fromChat, SPARE_NOTE, toChat, withPictures, withSpare } from '../supabase/functions/_spare/spare.ts'
+import { claimsDone, LIGHT_BAN, LIGHT_SKIP, plain, readsOnly, SPARE_TOOLS, spareSystem } from '../supabase/functions/agent-chat/saver.ts'
 import { onRequest } from '../functions/ai-spare.ts'
 
 type Any = any
@@ -79,6 +79,16 @@ test('비서의 무료 답: 돈 · 지우기 · 개인 메일 도구가 없고, 
   assert.match(src, /budget\.spare && !isGovExpert\(ctx\)/, '투자유치 AI 는 무료 AI 로 답하지 않음')
   assert.equal(plain('## 제목\n**굵게**\n* 하나\n- 둘\n\n***\n\n끝'), '■ 제목\n굵게\n· 하나\n· 둘\n\n끝')
   assert.match(SPARE_NOTE, /무료 AI/)
+})
+test('하지 않은 일을 했다고 말하는 답을 알아본다', () => {
+  for (const t of ['할 일을 등록했습니다.', '김대리님께 전달했습니다', '일정을 잡았습니다.', '타일 샘플 받기를 넣었습니다', '저장되었습니다']) assert.ok(claimsDone(t), t)
+  for (const t of [LIGHT_SKIP, '확인하지 못했습니다.', '오늘 할 일은 두 가지입니다.', '메일 초안입니다.', '한강 쇼룸은 진행 중입니다.']) assert.ok(!claimsDone(t), t)
+})
+test('사진 주소는 서버가 받아 넣고, 못 받거나 너무 크면 글로 알린다', async () => {
+  const img = (url: string) => ({ type: 'image', source: { type: 'url', url } })
+  const go = (async (u: string) => u.includes('big') ? new Response(new Uint8Array(2_000_000), { headers: { 'content-type': 'image/jpeg' } }) : u.includes('html') ? new Response('x', { headers: { 'content-type': 'text/html' } }) : new Response(new Uint8Array([1, 2, 3]), { headers: { 'content-type': 'image/png' } })) as Any
+  const p = await withPictures({ messages: [{ role: 'user', content: [img('https://a/1.png'), img('https://a/big.jpg'), img('https://a/html'), img('http://a/1.png'), { type: 'text', text: '가' }] }] as Any }, go)
+  assert.deepEqual((p.messages[0].content as Any[]).map(b => b.source?.data ?? b.text), ['AQID', '(이 사진은 열지 못했습니다)', '(이 사진은 열지 못했습니다)', '(이 사진은 열지 못했습니다)', '가'])
 })
 test('Cloudflare 쪽: 표가 없거나 틀리면 부르지 않는다', async () => {
   const old = globalThis.fetch

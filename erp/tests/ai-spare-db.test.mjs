@@ -1,4 +1,4 @@
-// 예비 AI (2026-12-30 · 20261230260000): 언제 무료 AI 로 잇는지 · 표는 한 번만 · 하루 몫
+// 예비 AI (2026-12-30 · 20261230280000): 언제 무료 AI 로 잇는지 · 표는 한 번만 · 하루 몫
 import { before, beforeEach, after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
@@ -40,7 +40,7 @@ before(async () => {
   const pick = (sql, name) => { const i = sql.indexOf(`create or replace function ${name}`); return sql.slice(i, sql.indexOf('$$;', i) + 3) }
   const month = await file('20261227150000_ai_month_budget.sql'), use = await file('20261230200000_ai_use_switch.sql')
   await db.exec(pick(month, 'private.ai_budget_group') + pick(use, 'private.ai_budget_now'))
-  await db.exec(await file('20261230260000_ai_spare.sql'))
+  await db.exec(await file('20261230280000_ai_spare.sql'))
 })
 beforeEach(async () => {
   await db.exec(`delete from ai_usage_log; delete from private.ai_spare_calls; delete from app_settings where key like 'ai_budget%' or key = 'ai_console_block';

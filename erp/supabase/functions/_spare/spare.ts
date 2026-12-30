@@ -12,10 +12,30 @@ const TIMEOUT = 100_000
 // deno-lint-ignore no-explicit-any
 type Any = any
 export interface SpareDb { rpc(name: string, args?: Record<string, unknown>): PromiseLike<{ data: Any; error: { message: string } | null }> }
-export interface SpareParams { system?: string | { text: string }[]; messages: Anthropic.MessageParam[]; tools?: Any[]; max_tokens?: number }
+export interface SpareParams { system?: string | { text: string }[]; messages: Anthropic.MessageParam[]; tools?: Any[]; max_tokens?: number; /** 답하기 전에 생각하게 (느리고 더 씀 · 도구를 고를 때) */ think?: boolean }
 
 const NO_FILE = '(PDF 파일은 지금 열 수 없습니다)'
 const picture = (b: Any) => ({ type: 'image_url', image_url: { url: b.source?.type === 'base64' ? `data:${b.source.media_type};base64,${b.source.data}` : String(b.source?.url ?? '') } })
+
+const PIC_MAX = 1_500_000, PIC_ALL = 4_000_000
+/** 무료 AI 는 사진 주소를 열지 못한다. 서버가 받아 넣는다 (우리 코드가 고른 https 주소만 · 큰 사진과 넘치는 사진은 뺌) */
+export async function withPictures(p: SpareParams, go: typeof fetch = fetch): Promise<SpareParams> {
+  let all = 0
+  const load = async (b: Any): Promise<Any> => {
+    if (b.type !== 'image' || b.source?.type !== 'url') return b
+    try {
+      if (!/^https:\/\//.test(b.source.url)) throw new Error('https')
+      const r = await go(b.source.url, { signal: AbortSignal.timeout(15_000) }), kind = (r.headers.get('content-type') ?? '').split(';')[0]
+      const bytes = r.ok && /^image\/(jpeg|png|webp)$/.test(kind) ? new Uint8Array(await r.arrayBuffer()) : null
+      if (!bytes || bytes.length > PIC_MAX || (all += bytes.length) > PIC_ALL) throw new Error('size')
+      let text = ''
+      for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode(...bytes.subarray(i, i + 8192))
+      return { type: 'image', source: { type: 'base64', media_type: kind, data: btoa(text) } }
+    } catch { return { type: 'text', text: '(이 사진은 열지 못했습니다)' } }
+  }
+  const messages = await Promise.all(p.messages.map(async m => (Array.isArray(m.content) ? { ...m, content: await Promise.all((m.content as Any[]).map(load)) } : m)))
+  return { ...p, messages: messages as Anthropic.MessageParam[] }
+}
 
 /** Anthropic 요청 → OpenAI 꼴 요청 */
 export function toChat(p: SpareParams): Record<string, unknown> {
@@ -44,7 +64,7 @@ export function toChat(p: SpareParams): Record<string, unknown> {
   }
   const tools = (p.tools ?? []).filter(t => t.input_schema).map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.input_schema } }))
   return {
-    messages, max_completion_tokens: Math.min(p.max_tokens ?? 4000, 12_000), temperature: 0.3, chat_template_kwargs: { enable_thinking: false },
+    messages, max_completion_tokens: Math.min(p.max_tokens ?? 4000, 12_000), temperature: 0.3, chat_template_kwargs: { enable_thinking: p.think === true },
     // 도구가 하나면 그 도구로 답을 내라는 뜻(글쓰기 함수들), 여럿이면 모델이 고른다
     ...(tools.length ? { tools, tool_choice: tools.length === 1 ? 'required' : 'auto' } : {}),
   }
@@ -80,9 +100,10 @@ const message = (content: Any[], stop_reason: string) => ({
 
 /** 무료 AI 한 번. 표를 받고 → 묻고 → 쓴 양을 적는다 */
 export async function askSpare(db: SpareDb, source: string, p: SpareParams, go: typeof fetch = fetch): Promise<Anthropic.Message> {
+  const ready = await withPictures(p, go) // 표는 2분만 쓸 수 있어 사진을 먼저 받는다
   const { data, error } = await db.rpc('ai_spare_open', { p_source: source })
   if (error || !data?.ticket) throw new Error(data?.say || '지금은 무료 AI도 쓸 수 없습니다.')
-  const body = toChat(p)
+  const body = toChat(ready)
   const done = async (ok: boolean, note: string, u?: { prompt_tokens?: number; completion_tokens?: number; neurons?: number }) => {
     try { await db.rpc('ai_spare_done', { p_ticket: data.ticket, p_ok: ok, p_input: u?.prompt_tokens ?? 0, p_output: u?.completion_tokens ?? 0, p_neurons: u?.neurons ?? null, p_note: note.slice(0, 200) }) } catch { /* 못 적어도 답은 한다 */ }
   }
