@@ -19,7 +19,8 @@ interface AppValue {
   /** 데이터가 바뀌었을 때 화면들이 다시 불러오도록 */
   version: number
   bump: () => void
-  toast: (msg: string) => void
+  /** 아래 안내 글. undo 를 주면 '되돌리기' 단추가 함께 뜨고 조금 더 오래 남음 */
+  toast: (msg: string, undo?: () => void) => void
   /** 빠른 창 띄우기. 'window': 독립 창(전체 창을 닫아도 계속 사용) · 'pin': 다른 프로그램 위에 항상 떠 있는 창(PiP) */
   openQuick: (kind?: 'window' | 'pin') => void
 }
@@ -31,7 +32,7 @@ interface ProviderProps {
   profiles: Profile[]
   version: number
   bump: () => void
-  toast: (m: string) => void
+  toast: (m: string, undo?: () => void) => void
   openQuick: (kind?: 'window' | 'pin') => void
   children: ReactNode
 }

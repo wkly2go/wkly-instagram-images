@@ -41,6 +41,7 @@ export const AUTO_CATALOG: Record<string, [AutoGroup, string, string]> = {
   wkly_worklog_reminder: ['알림 · 근태', '업무 일지 알림', '출근했는데 오늘 일지가 없는 사람에게'],
   wkly_assistant_evening: ['알림 · 근태', '비서 저녁 정리', '오늘 끝낸 일 · 밀린 일 · 내일 할 일을 비서 대화방에'],
   notification_relay: ['알림 · 근태', '안 읽은 중요 알림 전하기', '20분 넘게 안 읽은 문의 · 결재 · 멘션 · 맡은 일 알림을 그 사람 비서 대화방에 한 줄'],
+  notification_morning: ['알림 · 근태', '팀원 아침 알림', '급하지 않은 알림을 평일 아침 한 통으로 (결재 · 멘션 · 문의 · 맡은 할 일은 바로)'],
   notifications_expire: ['알림 · 근태', '묵은 알림 정리', '14일 넘게 안 읽은 알림을 읽음으로 (지우지 않음 · 읽음 통계에는 안 셈)'],
   assistant_stale_tasks: ['알림 · 근태', '월요일 밀린 일 정리 글', 'AI 가 만든 할 일이 2주 넘게 그대로면 비서 대화방에 정리 링크 한 줄'],
   wkly_assistant_ensure: ['알림 · 근태', '새 팀원 비서 만들기', '비서가 없는 팀원에게 비서 계정을'],

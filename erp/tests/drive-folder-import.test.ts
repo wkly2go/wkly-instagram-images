@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { categoryOf, followFolder, holdingStatus, importable, parseProjectFolder } from '../supabase/functions/gdrive/folders.ts'
 
 test('프로젝트 폴더 이름 → 연번 · 이름', () => {
@@ -60,4 +61,13 @@ test('드라이브에서 바꾼 이름을 따라감 — 사람이 따로 지은 
   assert.deepEqual(followFolder(was, { n: 'AR2611-15 예시 팝업 2차', s: '' }, { ...p, name: '따로 지은 이름' }), {})
   assert.deepEqual(followFolder(was, { n: 'AR2611-16 예시 팝업 2차', s: '' }, p), {}, '연번이 바뀐 폴더는 이름을 옮기지 않음')
   assert.deepEqual(followFolder(was, { n: '-완료- AR2611-15 예시 팝업', s: '완료' }, p), { status: '완료' })
+})
+
+test('지운 프로젝트의 폴더는 DB 가 거절하기 전에 건너뛴다', () => {
+  const code = readFileSync(new URL('../supabase/functions/gdrive/index.ts', import.meta.url), 'utf8')
+  const body = code.slice(code.indexOf('async function importFolders'))
+  assert.match(body, /drive_folder_ignore/)
+  assert.ok(body.indexOf('if (ignored.has(f.id)) continue') < body.indexOf("from('projects').insert("))
+  // 이미 연결된 폴더의 상태 · 이름 따라가기는 이 목록과 상관없이 먼저
+  assert.ok(body.indexOf('followFolder(prev, now, p)') < body.indexOf('if (ignored.has(f.id)) continue'))
 })

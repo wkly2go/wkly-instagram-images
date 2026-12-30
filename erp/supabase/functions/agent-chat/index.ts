@@ -33,6 +33,8 @@ import { describe as describeAccount, naverList, naverRead, pickAccounts, type P
 import { soloAgent, visiblePeople } from './solo.ts'
 import { boardIdOf, build, change, nextPage, overlapsOf, readScene, remove as removeEls, tie, view as viewBoard, MAX_ADD, MAX_TOTAL, PAGE_SIZES, type Change, type Draw, type El, type PageKind } from '../board-mcp/elements.ts'
 
+import { type BudgetMode, isLimitError, LIGHT_BAN, LIGHT_NOTE, LIGHT_RULE, LIGHT_SKIP, lightBlocked, modelFor, offlineReply, readsOnly, searchWords } from './saver.ts'
+
 const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
 // 모델: 채팅 답변은 Sonnet(비용 1/2), '지시' 처리는 Opus (2026-10-18 대표 승인 · API 크레딧 배분)
 const MODEL_CHAT = 'claude-sonnet-5-5'
@@ -53,13 +55,13 @@ async function recordUsage(ctx: { agent?: { id?: string } }, res: Anthropic.Mess
   } catch { /* 기록 실패는 넘어감 */ }
 }
 
-/** 이번 달 AI 한도와 비서 채팅의 몫 안인지. 멈춰야 하면 그 이유, 아니면 빈 글. 확인이 안 되면 막지 않는다. */
-async function budgetStop(): Promise<string> {
+/** 이번 달 AI 한도와 비서 채팅의 몫 안인지. normal · saver(한 단계 가볍게) · light(가장 가볍게) · stop. 확인이 안 되면 막지 않는다. */
+async function budgetMode(): Promise<{ mode: BudgetMode; say: string }> {
   try {
     const { data } = await sb.rpc('ai_budget_state', { p_source: 'agent-chat' })
-    const m = data as { ok?: boolean; say?: string } | null
-    return m?.ok === false ? m.say || '이번 달 AI 한도에 닿았습니다.' : ''
-  } catch { return '' }
+    const m = data as { ok?: boolean; mode?: BudgetMode; say?: string } | null
+    return { mode: m?.mode ?? (m?.ok === false ? 'stop' : 'normal'), say: m?.say || '이번 달 AI 한도에 닿았습니다.' }
+  } catch { return { mode: 'normal', say: '' } }
 }
 const MAX_STEPS = 12
 const MAX_LEADS_PER_MESSAGE = 3
@@ -311,7 +313,7 @@ const WEB_SEARCH = { type: 'web_search_20250305', name: 'web_search', max_uses: 
 interface Lead { code: string; name: string; group_name: string; owner_id: string | null; mention: string; report_prefix: string; profile_id: string | null; humans: string[] }
 /** 인트라넷에서 정한 AI 팀원 설정 (기본 AI 는 created_by 가 비어 있음) */
 interface Custom { role: string; instructions: string; tools: string[]; model: string; owner_id: string | null; created_by: string | null; private?: boolean; notes?: { id: string; note: string }[] }
-interface Ctx { agent: Person; requester: Person; people: Person[]; lead?: Lead; leads: Lead[]; source: 'chat' | 'instruction'; room_id?: string; custom?: Custom | null }
+interface Ctx { agent: Person; requester: Person; people: Person[]; lead?: Lead; leads: Lead[]; source: 'chat' | 'instruction'; room_id?: string; custom?: Custom | null; question?: string; stopped?: boolean }
 
 // 팀장 AI 전용 도구 (ctx.lead 가 있을 때만)
 const LEAD_TOOLS: Anthropic.Tool[] = [
@@ -2494,6 +2496,19 @@ function contextPrompt(ctx: Ctx, where: string) {
   return (isCeo(ctx.requester) && !isGovExpert(ctx) ? (moneyOk(ctx) ? CEO_RULE.replace(/- 대표가 고른 범위 밖이라[^\n]*/, CEO_OWN_LIMITS) + ACCOUNTING_SKILL : CEO_RULE).trim() + '\n\n' : '') + `지금: ${nowLabel()}. 요청한 사람: ${ctx.requester.name}${ctx.requester.title ? ` (${ctx.requester.title})` : ''}${ctx.requester.role === 'admin' ? ', 관리자' : ''}. 요청자 권한: ${AUTH_LABEL[authorityOf(ctx)]}. 대화 위치: ${where}.`
 }
 
+/** AI 를 못 쓸 때: 본인의 개인 비서면 물어본 낱말로 인트라넷을 찾아 목록을 준다 (돈이 들지 않음) */
+async function withoutAi(ctx: Ctx, say: string): Promise<string> {
+  ctx.stopped = true
+  const words = ctx.question && ownSecretary(ctx) ? searchWords(ownerWords(ctx.question)) : []
+  for (const query of words) {
+    try {
+      const reply = offlineReply(say, (await runTool(ctx, 'intranet_search', { query, kinds: ['projects', 'tasks', 'clients', 'files', 'research', 'mail'] })) as Record<string, unknown>)
+      if (reply.includes('\n· ')) return reply
+    } catch { /* 다음 낱말로 */ }
+  }
+  return offlineReply(say, {})
+}
+
 async function ask(ctx: Ctx, where: string, messages: Anthropic.MessageParam[], model: string = MODEL_CHAT, onDraft?: Draft): Promise<string> {
   const apiKey = Deno.env.get('ANTHROPIC_API_KEY')
   if (!apiKey) return 'AI 연결 키 미설정 — 접수했습니다. 실시간 답변이 아직 연결되지 않아 다음 정기 실행(매일 07:57 메일 확인 · 평일 17:54 일일 보고)에서 처리합니다.'
@@ -2509,13 +2524,19 @@ async function ask(ctx: Ctx, where: string, messages: Anthropic.MessageParam[], 
   const own = isGovExpert(ctx)
     ? [GOV_READ, GOV_SUGGEST, ...TOOLS.filter(t => t.name === 'list_people')]
     : [...[...(ctx.lead ? [...TOOLS, ...LEAD_TOOLS] : TOOLS), ...(ctx.custom?.private ? SECRETARY_TOOLS : []), ...SCHEDULE_TOOLS, ...(isCeo(ctx.requester) ? CEO_TOOLS : [])].filter(t => !allow || allow.has(t.name) || isCeo(ctx.requester)), ...(ownSecretary(ctx) ? memberTools().filter(t => !(isCeo(ctx.requester) && t.name === 'save_project')) : [INTRANET_HELP]), ...(govSecretary(ctx) ? [GOV_READ, GOV_ASK, ...POWER_TOOLS] : [])]
-  const tools = [WEB_SEARCH, ...own.map((t, i) => (i === own.length - 1 ? { ...t, cache_control: { type: 'ephemeral' as const } } : t))]
   if (ctx.custom?.model === '꼼꼼') model = isGovExpert(ctx) ? MODEL_EXPERT : MODEL_INSTRUCTION
-  const stop = await budgetStop()
-  if (stop) return `${stop} 급한 일은 담당자에게 직접 말씀해 주세요.`
-  let useFallback = true
+  const budget = await budgetMode()
+  // 투자유치 전문 AI 는 가벼운 모델로 답하지 않는다(숫자 · 근거를 다루는 일)
+  if (budget.mode === 'stop' || (budget.mode === 'light' && isGovExpert(ctx))) return await withoutAi(ctx, budget.say)
+  const light = budget.mode === 'light'
+  if (!isGovExpert(ctx)) model = modelFor(budget.mode, model, MODEL_CHAT)
+  if (light) system.push({ type: 'text', text: LIGHT_RULE })
+  let useFallback = !light // 가벼운 모델은 서버 쪽 대체 모델이 없음
+  const usable = light ? own.filter(t => !LIGHT_BAN.has(t.name)) : own
+  const tools = [WEB_SEARCH, ...usable.map((t, i) => (i === usable.length - 1 ? { ...t, cache_control: { type: 'ephemeral' as const } } : t))]
   // 도구를 쓰며 여러 번 오갈 때 앞의 대화 · 도구 결과를 싸게 다시 읽음 (서버가 마지막 자리에 캐시 표시 · 답은 그대로)
   let rolling = true
+  let changed = false // 도구로 이미 바꾼 것이 있는지
   for (let step = 0; step < MAX_STEPS; step++) {
     let res: Anthropic.Message
     const params = { model, max_tokens: 16000, system, tools, messages, output_config: { effort: 'medium' }, ...(rolling ? { cache_control: { type: 'ephemeral' as const } } : {}) }
@@ -2547,6 +2568,10 @@ async function ask(ctx: Ctx, where: string, messages: Anthropic.MessageParam[], 
           : await client.messages.create(params as never)
       }
     } catch (e) {
+      if (isLimitError(e)) {
+        try { await sb.rpc('ai_console_blocked') } catch { /* 못 적어도 답은 한다 */ }
+        return await withoutAi(ctx, `이번 달 AI 한도에 닿았습니다. 매달 1일 오전 9시에 다시 됩니다.${changed ? ' 부탁하신 일 가운데 일부는 이미 처리됐으니 다시 시키기 전에 화면에서 확인해 주세요.' : ''}`)
+      }
       if (useFallback && e instanceof Anthropic.BadRequestError) {
         useFallback = false
         step--
@@ -2565,14 +2590,18 @@ async function ask(ctx: Ctx, where: string, messages: Anthropic.MessageParam[], 
     if (res.stop_reason === 'pause_turn') continue
     const uses = res.content.filter((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use')
     if (res.stop_reason !== 'tool_use' || !uses.length) {
-      return res.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map(b => b.text).join('').trim() || '처리했습니다.'
+      const said = res.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map(b => b.text).join('').trim() || '처리했습니다.'
+      // 출력 표시([[출력:…]])는 답 맨 끝에 있어야 하므로 안내를 붙이지 않는다
+      return light && !said.endsWith(']]') ? `${said}\n\n${LIGHT_NOTE}` : said
     }
     const results: Anthropic.ToolResultBlockParam[] = []
     for (const u of uses) {
       const input = (u.input ?? {}) as Record<string, unknown>
       onDraft?.('', TOOL_LABEL[u.name] ?? '처리하는 중')
       try {
+        if (light && lightBlocked(u.name, input)) throw new Error(`지금은 쓸 수 없는 도구입니다. ${LIGHT_SKIP}.`)
         const out = await runTool(ctx, u.name, input)
+        if (!readsOnly(u.name)) changed = true
         const media = out && typeof out === 'object' ? (out as { __media?: { type: 'document' | 'image'; media_type: string; data: string } }).__media : undefined
         if (media) delete (out as Record<string, unknown>).__media
         await logAction(ctx, u.name, input, true, out)
@@ -2724,10 +2753,10 @@ async function handleChat(messageId: number) {
   const expert = solo.kind === 'expert'
   const people = visiblePeople(everyone, requester, secretaries, adminOnly, mine?.id)
   if (mine) {
-    const ctx: Ctx = { agent: mine, requester, people, leads, source: 'chat', room_id: room.id, custom: await loadCustom(mine.id) }
+    const ctx: Ctx = { agent: mine, requester, people, leads, source: 'chat', room_id: room.id, custom: await loadCustom(mine.id), question: msg.content }
     if (expert ? !isGovExpert(ctx) : !ctx.custom?.private || ctx.custom.owner_id !== requester.id) return
     const { data: recent } = await sb.from('chat_messages').select('user_id, content, created_at, attachment').eq('room_id', room.id).order('id', { ascending: false }).limit(30)
-    const lines = (recent ?? []).reverse().map(m => `[${hhmm(m.created_at)}] ${nameOf(ctx, m.user_id)}: ${m.content}${attachmentNote(m.attachment)}`).join('\n')
+    const lines = (recent ?? []).reverse().map(m => `[${hhmm(m.created_at)}] ${nameOf(ctx, m.user_id)}: ${String(m.content).replace(LIGHT_NOTE, '').trimEnd()}${attachmentNote(m.attachment)}`).join('\n')
     const pics: Anthropic.ContentBlockParam[] = await imageBlocks((recent ?? []) as ImgRow[], requester.id, msg.created_at)
     const shared = await fileBlocks((recent ?? []) as ImgRow[], requester.id, msg.created_at)
     const live = liveDraft(room.id, mine.id)
@@ -2772,7 +2801,7 @@ async function handleChat(messageId: number) {
     const ctx: Ctx = { agent: t.agent, requester, people, lead: t.lead, leads, source: 'chat', room_id: room.id, custom: await loadCustom(t.agent.id) }
     // 최근 대화 (오래된 것부터, 최대 20개) — 앞 팀장의 답도 보이도록 매번 다시 읽음
     const { data: recent } = await sb.from('chat_messages').select('user_id, content, created_at, attachment').eq('room_id', room.id).order('id', { ascending: false }).limit(20)
-    const lines = (recent ?? []).reverse().map(m => `[${hhmm(m.created_at)}] ${nameOf(ctx, m.user_id)}: ${m.content}${attachmentNote(m.attachment)}`).join('\n')
+    const lines = (recent ?? []).reverse().map(m => `[${hhmm(m.created_at)}] ${nameOf(ctx, m.user_id)}: ${String(m.content).replace(LIGHT_NOTE, '').trimEnd()}${attachmentNote(m.attachment)}`).join('\n')
     const pics = await imageBlocks((recent ?? []) as ImgRow[], requester.id, msg.created_at)
     const others = turns.length > 1 ? ` 이 메시지는 ${turns.map(x => x.lead?.mention ?? x.agent.name).join(' · ')}가 함께 받았다. 앞에서 다른 팀장이 답한 부분은 반복하지 말고 네 팀 몫만 답해.` : ''
     const prompt = `최근 대화:\n${lines}\n\n위 대화에서 ${requester.name}님의 메시지(${hhmm(msg.created_at)})에 ${t.agent.name}(으)로서 답하고, 요청이 있으면 처리해.${others}`
@@ -2796,7 +2825,7 @@ const NOTE_BAN = /\d{6}-?[1-4]\d{6}|(?:\d[ -]?){13,19}|비밀번호|항상\s*(�
 async function reflect(ctx: Ctx, roomId: string) {
   const owner = ctx.requester
   const apiKey = Deno.env.get('ANTHROPIC_API_KEY')
-  if (!apiKey || !ctx.custom?.private || await budgetStop()) return
+  if (!apiKey || !ctx.custom?.private || (await budgetMode()).mode !== 'normal') return // 배우기는 여유 있을 때만
   const { data: st } = await sb.from('assistant_learning').select('last_message_id, runs, added').eq('owner_id', owner.id).maybeSingle()
   const last = Number(st?.last_message_id ?? 0)
   const { data: rows } = await sb.from('chat_messages').select('id, user_id, content').eq('room_id', roomId).gt('id', last).order('id', { ascending: false }).limit(80)
@@ -2859,6 +2888,7 @@ async function handleInstruction(id: string) {
   try {
     reply = await ask(ctx, secretary ? '개인 비서 예약 · 지시 (주인만 봄)' : expert ? '점검 지시 · 예약 (관리자만 봄)' : "인트라넷 'AI 팀원에게 지시' 패널 (팀원 모두가 봄)", [{ role: 'user', content: `${requester.name}님의 지시: ${ins.instruction}` }], MODEL_CHAT) // 2026-11-23 대표 지시 '내 비서만 오퍼스 · 나머지는 소넷': 지시 · 예약도 기본은 소넷, '꼼꼼'(대표 비서)만 ask 안에서 오퍼스로
     if (reply.startsWith('AI 연결 키')) status = '대기'
+    else if (ctx.stopped || reply.includes(LIGHT_SKIP)) status = '보류' // 한도로 못 한 지시를 '완료'로 적지 않는다
   } catch (e) {
     reply = `처리 중 오류가 났습니다: ${(e as Error).message ?? e}`.slice(0, 500)
     status = '보류'

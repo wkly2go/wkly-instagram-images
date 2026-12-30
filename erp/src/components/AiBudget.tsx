@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { useApp, useAsync } from '../lib/app'
 import { usd, usedPct } from '../lib/adminConsole'
-import { BUDGET_GROUPS, budgetLine, budgetState, readLimit, type AiBudget as Budget } from '../lib/aiBudget'
+import { BUDGET_GROUPS, budgetLine, budgetState, readLimit, WHEN_OUT, type AiBudget as Budget } from '../lib/aiBudget'
 import { Badge, SectionHead } from './ui'
 
 const LIMITS = 'https://platform.claude.com/spending/spend-limits'
@@ -36,6 +36,7 @@ export function AiBudget() {
           </tr>
         ) })}</tbody>
       </table>
+      {b.forecast != null && <p className="abud-fore">하루 평균 <b>{usd(b.day_usd ?? 0)}</b> · 이 속도면 달 끝에 <b>{usd(b.forecast)}</b></p>}
       <div className="abud-foot">
         {val == null ? (
           <><span>Console 한도 <b>{usd(b.limit)}</b></span><button type="button" className="btn sm" onClick={() => setVal(String(b.limit))}>한도 바꾸기</button><a href={LIMITS} target="_blank" rel="noreferrer">Console 에서 확인</a></>
@@ -45,7 +46,11 @@ export function AiBudget() {
             <button type="button" className="btn sm" onClick={() => setVal(null)}>취소</button></>
         )}
       </div>
-      <p className="acon-note">한도의 5%는 남겨 둡니다. 매달 1일 오전 9시에 새로 시작하고, 몫을 다 쓴 일은 전체를 날짜보다 빨리 쓰고 있을 때만 쉽니다. 여기 숫자를 바꿔도 Console 의 한도는 바뀌지 않으니 두 곳을 같게 맞춰 주세요.</p>
+      <details className="abud-out">
+        <summary>다 쓰면 어떻게 되나요</summary>
+        <dl>{WHEN_OUT.map(([name, text]) => <div key={name}><dt>{name}</dt><dd>{text}</dd></div>)}</dl>
+      </details>
+      <p className="acon-note">비서와 릴스는 몫의 70%를 날짜보다 빨리 쓰면 가벼운 모델로 바꿔 아낍니다. 릴스, 원고, 댓글이 남긴 몫은 다른 일이 쓰지 못합니다. 매달 1일 오전 9시에 새로 시작합니다. 여기 숫자를 바꿔도 Console 의 한도는 바뀌지 않으니 두 곳을 같게 맞춰 주세요.</p>
     </section>
   )
 }

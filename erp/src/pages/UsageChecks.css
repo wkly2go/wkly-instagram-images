@@ -33,6 +33,7 @@
 .uck-expect, .uck-note { margin: 0; display: flex; flex-wrap: wrap; gap: 2px 8px; }
 .uck-expect b, .uck-note b { flex: none; font-weight: 600; white-space: nowrap; }
 .uck-note { color: var(--red); }
+.uck-note.ok { color: var(--tx-sub); }
 .uck-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .uck-assign { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .uck-assign select { width: 132px; min-width: 0; }
@@ -40,6 +41,12 @@
 .uck-fail { display: flex; flex-direction: column; gap: 6px; }
 .uck-fail textarea { width: 100%; min-width: 0; }
 .uck-fail-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* 접어 둔 나머지 한 줄 */
+.uck-rest { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; width: 100%; min-height: 40px; padding: 6px 4px; border: 0; border-top: 1px solid var(--fx-stroke-strong); border-bottom: 1px solid var(--fx-stroke); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.uck-rest b { font-size: var(--fs-sub); color: var(--tx-title); white-space: nowrap; }
+.uck-rest span { white-space: nowrap; }
+.uck-rest:focus-visible { outline: 2px solid var(--ink-strong); outline-offset: 1px; }
 
 /* 칸이 좁으면 됨 · 안 됨 단추를 제목 아래 줄로 */
 @container uck (max-width: 560px) {

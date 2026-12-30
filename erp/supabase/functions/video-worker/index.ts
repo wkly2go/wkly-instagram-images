@@ -8,10 +8,12 @@
 //  · action 'plan': 맥이 보낸 장면 사진으로 편집 지시서를 Claude Console(API · 서버 함수 비밀 ANTHROPIC_API_KEY)에 묻는다
 //  · action 'point': 완성될 화면을 보이고 마우스 포인터가 누를 물건의 자리를 묻는다 (2026-12-23). 지키는 것은 'plan' 과 같다
 //    (대표 지시 'ai들은 모두 클로드 콘솔에' — 맥의 Claude Code 개인 로그인을 쓰지 않는다). 사용량은 ai_usage_log 에 적고 월 한도 · 크레딧 · 하루 횟수를 지킨다.
+//  · 요청에 look.manual 이 있으면(직접 쓰기 · 2026-12-30) plan · research · rings · items · point 를 AI 없이 바로 답한다 (manual.ts)
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4'
-import { checkClips, checkSnaps, clipLine, creditOpen, DAILY_PLAN_LIMIT, ITEM_MAX_TOKENS, parsePlan, parsePoints, PLAN_MAX_TOKENS, PLAN_MODEL, planRequest, POINT_MAX_TOKENS, POINT_SYSTEM, snapLine } from './plan.ts'
+import { checkClips, checkSnaps, clipLine, creditOpen, DAILY_PLAN_LIMIT, ITEM_MAX_TOKENS, parsePlan, parsePoints, PLAN_MAX_TOKENS, PLAN_MODEL, SAVER_MODEL, planRequest, POINT_MAX_TOKENS, POINT_SYSTEM, snapLine } from './plan.ts'
 import { checkResearch, dated, fillPlan, ITEM_SYSTEM, learnedText, misshapen, parseRings, parseSpans, readSpaces, reelSystem, seriesOf, seriesText, RESEARCH_MAX_TOKENS, RESEARCH_SEARCHES, RESEARCH_SYSTEM, RESEARCH_KEEP_DAYS, researchKey, researchRequest, researchText, RING_SYSTEM, SPACES_URL, stepless, syllableBudget, weakOpen, type Found, type Research, type Space } from './reel.ts'
+import { isManual, MANUAL_HINT, MANUAL_NOTE, manualPlan } from './manual.ts'
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
@@ -33,18 +35,26 @@ async function closed(admin: SupabaseClient, source: string, what: string): Prom
   return (today.count ?? 0) >= DAILY_PLAN_LIMIT ? `오늘 AI 횟수를 다 써 ${what}` : ''
 }
 
+// 기사 찾기는 한 단계 가벼운 모델로 (2026-11-23 대표 '나머지는 소넷' · 12월 릴스 비용의 절반이 여기서 나옴 — 주소와 제목은 checkResearch 가 검색 결과와 다시 견줌).
+// 대본과 화면 자리는 그대로 두고, 릴스 몫이 빨리 줄 때(절약)만 한 단계 가볍게
+async function modelOf(admin: SupabaseClient, source: string): Promise<string> {
+  if (source === 'video-research') return SAVER_MODEL
+  const { data } = await admin.rpc('ai_budget_state', { p_source: source })
+  return (data as { mode?: string } | null)?.mode === 'saver' ? SAVER_MODEL : PLAN_MODEL
+}
 // 웹 검색을 쓰는 호출: 표시 하나를 달면 검색을 되풀이할 때 앞서 읽은 결과를 싸게 다시 읽는다 (답은 그대로)
 /** Claude Console 에 묻고 사용량을 적는다. 답이 중간에 끊겼으면 text 가 빈 글. searches 가 있으면 웹에서 찾게 하고 찾은 주소를 돌려준다 */
-async function ask(admin: SupabaseClient, source: string, system: string, max_tokens: number, content: Content, searches = 0): Promise<{ text: string; end: string; found: Found[] }> {
+async function ask(admin: SupabaseClient, source: string, system: string, max_tokens: number, content: Content, searches = 0): Promise<{ text: string; end: string; found: Found[]; model: string }> {
   const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') })
   const tools = searches ? [{ type: 'web_search_20260209', name: 'web_search', max_uses: searches, user_location: { type: 'approximate', country: 'KR', timezone: 'Asia/Seoul' } }] : undefined
   const messages: Anthropic.Messages.MessageParam[] = [{ role: 'user', content }], found: Found[] = []
+  const model = await modelOf(admin, source)
   let text = '', end = ''
   for (let turn = 0; turn < 4; turn++) {
-    const res = await client.messages.create({ model: PLAN_MODEL, max_tokens, system: tools ? [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }] : system, messages, ...(tools ? { tools } : {}) } as never) as Anthropic.Messages.Message
+    const res = await client.messages.create({ model, max_tokens, system: tools ? [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }] : system, messages, ...(tools ? { tools } : {}) } as never) as Anthropic.Messages.Message
     const u = res.usage as { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null; server_tool_use?: { web_search_requests?: number } | null }
     await admin.rpc('ai_usage_record', {
-      p_source: source, p_agent: null, p_model: PLAN_MODEL, p_input: u.input_tokens ?? 0, p_output: u.output_tokens ?? 0,
+      p_source: source, p_agent: null, p_model: model, p_input: u.input_tokens ?? 0, p_output: u.output_tokens ?? 0,
       p_cache_read: u.cache_read_input_tokens ?? 0, p_cache_write: u.cache_creation_input_tokens ?? 0, p_web: u.server_tool_use?.web_search_requests ?? 0,
     })
     for (const b of res.content as unknown as { type: string; content?: unknown }[]) {
@@ -54,12 +64,18 @@ async function ask(admin: SupabaseClient, source: string, system: string, max_to
     end = `${res.stop_reason} · ${u.output_tokens ?? 0}`
     // 찾는 중에 쉬어 가면 이어서 묻는다
     if (res.stop_reason === 'pause_turn') { messages.push({ role: 'assistant', content: res.content as never }); continue }
-    return { text: res.stop_reason === 'max_tokens' ? '' : text, end, found }
+    return { text: res.stop_reason === 'max_tokens' ? '' : text, end, found, model }
   }
-  return { text: '', end, found }
+  return { text: '', end, found, model }
 }
 
-const failed = (e: unknown) => `AI 를 부르지 못했습니다: ${(e instanceof Error ? e.message : String(e)).slice(0, 200)}`
+/** Console 이 한도로 거절했으면 다른 AI 도 함께 쉬게 알리고 쉬운 말로 */
+async function failed(admin: SupabaseClient, e: unknown): Promise<string> {
+  const why = e instanceof Error ? e.message : String(e)
+  if (!/credit balance|API usage limits/i.test(why)) return `AI 를 부르지 못했습니다: ${why.slice(0, 200)}`
+  await admin.rpc('ai_console_blocked')
+  return '이번 달 AI 한도에 닿았습니다. 매달 1일 오전 9시에 다시 됩니다.'
+}
 
 /** 포인터가 누를 자리. 못 정하면 points null + 이유 — 맥은 포인터 없이 만들고 그 사실을 적는다 */
 async function makePoints(admin: SupabaseClient, jobId: string, rawSnaps: unknown): Promise<Response> {
@@ -68,13 +84,13 @@ async function makePoints(admin: SupabaseClient, jobId: string, rawSnaps: unknow
   const stop = await closed(admin, 'video-point', '포인터 자리를 정하지 못했습니다.')
   if (stop) return json({ points: null, reason: stop })
   try {
-    const { text, end } = await ask(admin, 'video-point', POINT_SYSTEM, POINT_MAX_TOKENS, snaps.flatMap(s => [{ type: 'text', text: snapLine(s) }, photo(s.image)] as Content))
+    const { text, end, model } = await ask(admin, 'video-point', POINT_SYSTEM, POINT_MAX_TOKENS, snaps.flatMap(s => [{ type: 'text', text: snapLine(s) }, photo(s.image)] as Content))
     const points = parsePoints(text)
-    if (points) return json({ points, model: PLAN_MODEL })
+    if (points) return json({ points, model })
     console.error('포인터 자리를 읽지 못함', jobId, end)
     return json({ points: null, again: true, reason: `포인터 자리 답을 읽지 못했습니다 (${end}).` })
   } catch (e) {
-    return json({ points: null, reason: failed(e) })
+    return json({ points: null, reason: await failed(admin, e) })
   }
 }
 
@@ -104,7 +120,7 @@ async function makeResearch(admin: SupabaseClient, jobId: string): Promise<Respo
     console.error('자료를 읽지 못함', jobId, end)
     return json({ research: null, again: true, reason: `기사 정리를 읽지 못했습니다 (${end}).` })
   } catch (e) {
-    return json({ research: null, reason: failed(e) })
+    return json({ research: null, reason: await failed(admin, e) })
   }
 }
 
@@ -121,7 +137,7 @@ async function makeRings(admin: SupabaseClient, jobId: string, raw: unknown): Pr
     console.error('커버 자리를 읽지 못함', jobId, end)
     return json({ rings: null, reason: `커버 자리 답을 읽지 못했습니다 (${end}).` })
   } catch (e) {
-    return json({ rings: null, reason: failed(e) })
+    return json({ rings: null, reason: await failed(admin, e) })
   }
 }
 
@@ -138,7 +154,7 @@ async function makeSpans(admin: SupabaseClient, jobId: string, rawClips: unknown
     console.error('아이템 장면을 읽지 못함', jobId, end)
     return json({ spans: null, reason: `아이템 장면 답을 읽지 못했습니다 (${end}).` })
   } catch (e) {
-    return json({ spans: null, reason: failed(e) })
+    return json({ spans: null, reason: await failed(admin, e) })
   }
 }
 
@@ -148,7 +164,7 @@ async function makePlan(admin: SupabaseClient, jobId: string, body: { clips?: un
   const clips = checkClips(body.clips)
   if (typeof clips === 'string') return json({ error: clips }, 400)
   const stop = await closed(admin, 'video-plan', '멘트를 쓰지 못했습니다.')
-  if (stop) return json({ plan: null, reason: stop })
+  if (stop) return json({ plan: null, reason: await orManual(admin, jobId, stop) })
 
   const { data: job, error } = await admin.from('video_edit_jobs').select('title,template,instructions,target_seconds,parent_id,look').eq('id', jobId).is('removed_at', null).single()
   if (error || !job) return json({ error: '요청을 찾지 못했습니다.' }, 404)
@@ -175,7 +191,7 @@ async function makePlan(admin: SupabaseClient, jobId: string, body: { clips?: un
   content.push({ type: 'text', text: `${planRequest({ ...job, parent_plan: parentPlan })}\n목표 글자 수: 모든 say 를 더해 ${syllableBudget(job.target_seconds)}자 이하${researchText(research, today)}${learnedText((learned ?? []).map(x => x.title))}${seriesText(series)}${body.fix ? `\n\n앞서 쓴 지시서의 문제: ${String(body.fix).slice(0, 300)} 이 문제를 고쳐 다시 쓴다.` : ''}` })
 
   try {
-    const { text, end } = await ask(admin, 'video-plan', reelSystem(hook), PLAN_MAX_TOKENS, content)
+    const { text, end, model } = await ask(admin, 'video-plan', reelSystem(hook), PLAN_MAX_TOKENS, content)
     const raw = parsePlan(text)
     if (raw) {
       const { plan, why: wrong } = fillPlan(raw, research, `${job.title} ${job.instructions ?? ''} ${JSON.stringify((parentPlan as { blocks?: unknown } | undefined)?.blocks ?? '')}`, today, series)
@@ -184,13 +200,37 @@ async function makePlan(admin: SupabaseClient, jobId: string, body: { clips?: un
       // 그림이나 첫 답이 빠진 것은 한 번만 다시 묻는다 (또 빠져도 만들기를 멈추지 않는다)
       const bare = why || body.fix ? '' : (series === 'curation' ? '' : stepless(plan)) || (hook ? weakOpen(plan) : '')
       if (bare) return json({ plan: null, again: true, fix: bare, reason: bare })
-      return why ? json({ plan: null, again: true, fix: why, reason: `AI 가 쓴 멘트에서 확인할 수 없는 내용을 뺄 수 없었습니다: ${why}` }) : json({ plan, model: PLAN_MODEL })
+      return why ? json({ plan: null, again: true, fix: why, reason: `AI 가 쓴 멘트에서 확인할 수 없는 내용을 뺄 수 없었습니다: ${why}` }) : json({ plan, model })
     }
     console.error('지시서를 읽지 못함', jobId, end)
     return json({ plan: null, again: true, reason: `AI 가 쓴 지시서를 읽지 못했습니다 (${end}).` })
   } catch (e) {
-    return json({ plan: null, reason: failed(e) })
+    return json({ plan: null, reason: await orManual(admin, jobId, await failed(admin, e)) })
   }
+}
+
+/** AI 를 못 쓴 까닭 뒤에 다른 길을 알린다. ROUTE 는 자동 만들기 몫이라 직접 쓰기가 없다 */
+async function orManual(admin: SupabaseClient, jobId: string, why: string): Promise<string> {
+  const { data } = await admin.from('video_edit_jobs').select('look').eq('id', jobId).maybeSingle()
+  return (data?.look as { series?: string } | null)?.series === 'route' ? why : `${why} ${MANUAL_HINT}`
+}
+
+/** 직접 쓰는 요청이면 AI 를 부르지 않고 바로 답한다. 직접 쓰는 요청이 아니면 null (2026-12-30) */
+async function byHand(admin: SupabaseClient, jobId: string, action: string, rawClips: unknown): Promise<Response | null> {
+  const { data: job, error } = await admin.from('video_edit_jobs').select('title,instructions,target_seconds,review_script,look').eq('id', jobId).is('removed_at', null).single()
+  if (error || !job) return json({ error: '요청을 찾지 못했습니다.' }, 404)
+  if (!isManual(job.look)) return null
+  if (action === 'research') return json({ research: null, reason: MANUAL_NOTE })
+  if (action === 'rings') return json({ rings: null, reason: MANUAL_NOTE })
+  // 얼굴 확인도 이 답을 받는다: 맥이 찾은 얼굴을 모두 가린 채로 두고, 사람이 완성본을 보라고 적는다
+  if (action === 'items') return json({ spans: null, reason: MANUAL_NOTE })
+  if (action === 'point') return json({ points: null, reason: MANUAL_NOTE })
+  // 안내 글이 그대로 녹음되지 않게, 멘트를 먼저 보는 요청만
+  if (!job.review_script) return json({ plan: null, reason: "직접 쓰기는 '만들기 전에 멘트를 먼저 보고 고치기'를 켜야 합니다." })
+  const clips = checkClips(rawClips)
+  if (typeof clips === 'string') return json({ error: clips }, 400)
+  const made = manualPlan(job, clips.map(c => c.duration))
+  return 'reason' in made ? json({ plan: null, reason: made.reason }) : json({ plan: made.plan })
 }
 
 const NAMES: Record<string, string> = { cover: '.jpg', photos: '-photos.jpg', clips: '-clips.mp4', voice: '-voice.m4a' }
@@ -215,6 +255,10 @@ Deno.serve(async (req: Request) => {
   const { data: path, error } = await admin.rpc('agent_video_job_check', { p_token: token, p_id: jobId })
   if (error || typeof path !== 'string') return json({ error: error?.message ?? '확인하지 못했습니다.' }, 403)
 
+  if (['plan', 'research', 'rings', 'items', 'point'].includes(body.action ?? '')) {
+    const answer = await byHand(admin, jobId, String(body.action), body.clips)
+    if (answer) return answer
+  }
   if (body.action === 'plan') return await makePlan(admin, jobId, body)
   if (body.action === 'research') return await makeResearch(admin, jobId)
   if (body.action === 'rings') return await makeRings(admin, jobId, body.photos)

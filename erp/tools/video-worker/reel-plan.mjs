@@ -13,6 +13,11 @@
 
 import { readFileSync } from 'node:fs'
 
+/** 서버가 열쇠를 거절한 답인지 (폐기했거나 틀린 열쇠 · DB 오류 28000) */
+export const keyRejected = (status, text) => status === 403 && /"code"\s*:\s*"28000"/.test(text)
+/** 다음 확인까지 기다리는 시간. 열쇠를 거절당하면 다시 해도 같으니 한 시간 (2026-12-30 폐기한 열쇠로 1분마다 부르던 맥북) */
+export const waitAfter = error => (error?.key ? 60 * 60e3 : 15e3)
+
 /** 한 번에 살펴볼 클립 수 */
 export const LOOK_CLIPS = 40
 /** 받지 못한 파일이 이보다 많으면(비율) 만들지 않고 알린다 */

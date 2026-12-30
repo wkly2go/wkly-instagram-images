@@ -6,7 +6,7 @@ import { ArrowLeft, MailQuestion, Search } from 'lucide-react'
 import { ProjectOptions, projectOptionLabel } from '../components/ProjectOptions'
 import { useAction, useApp, useAsync } from '../lib/app'
 import { shortDate } from '../lib/date'
-import { MAIL_PERIODS, defaultProject, liveRules, searchSenders, senderTotals, uniqueSubjects, type SenderRule, type UnlinkedSender } from '../lib/mailSenders'
+import { MAIL_PERIODS, candidates, defaultProject, liveRules, searchSenders, senderTotals, uniqueSubjects, type SenderRule, type UnlinkedSender } from '../lib/mailSenders'
 import { Link, useRouter } from '../lib/router'
 import type { Project } from '../lib/types'
 import './MailLinks.css'
@@ -49,7 +49,7 @@ export default function MailLinks() {
         <span className="mlk-sum">보낸 사람 {totals.senders}곳 · 메일 {totals.mails}통</span>
       </div>
       <p className="mlk-lead">
-        제목에 프로젝트 이름 · 연번이 없어 어느 프로젝트에도 못 붙은 메일입니다. 보낸 사람마다 <b>한 번만</b> 프로젝트를 골라 두면 지난 메일과 앞으로 오는 메일이 그 프로젝트의 ‘대화 모아 보기’에 붙습니다.
+        자동으로 정하지 못한 메일입니다. 후보가 있으면 그 단추만 누르면 됩니다. 보낸 사람마다 <b>한 번만</b> 프로젝트를 골라 두면 지난 메일과 앞으로 오는 메일이 그 프로젝트의 ‘대화 모아 보기’에 붙습니다.
         제목에 다른 프로젝트 이름 · 연번이 있는 메일은 그쪽이 먼저입니다.
       </p>
       <div className="mlk-chips" role="tablist" aria-label="보기">
@@ -76,6 +76,7 @@ export default function MailLinks() {
             <ul className="mlk-list">
               {shown.map(s => {
                 const chosen = pick[s.addr] ?? defaultProject(s, known, prefer)
+                const maybe = candidates(s, known)
                 const subjects = uniqueSubjects(s.subjects)
                 const hinted = !pick[s.addr] && !prefer && !!chosen && chosen === s.suggest_project
                 return (
@@ -91,6 +92,14 @@ export default function MailLinks() {
                       {subjects.length > 0 && <ul className="mlk-subj">{subjects.map((t, i) => <li key={i}>{t}</li>)}</ul>}
                     </div>
                     <div className="mlk-act">
+                      {maybe.length > 0 && (
+                        <span className="mlk-maybe" role="group" aria-label={`${who(s)}의 후보 프로젝트`}>
+                          <span className="mlk-hint">후보</span>
+                          {maybe.map(id => (
+                            <button key={id} type="button" className="btn btn-sm btn-outline" disabled={busy} onClick={() => void attach(s, id)} title={`${projectName(id)}에 바로 붙입니다`}>{projectName(id)}</button>
+                          ))}
+                        </span>
+                      )}
                       <select value={chosen} onChange={e => setPick(p => ({ ...p, [s.addr]: e.target.value }))} aria-label={`${who(s)}의 메일을 붙일 프로젝트`}>
                         <option value="">프로젝트 고르기</option>
                         <ProjectOptions projects={data.projects} />

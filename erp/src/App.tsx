@@ -131,7 +131,7 @@ export default function App() {
   const [profiles, setProfiles] = useState<Profile[] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [version, setVersion] = useState(0)
-  const [toastMsg, setToastMsg] = useState<string | null>(null)
+  const [toastMsg, setToastMsg] = useState<{ text: string; undo?: () => void } | null>(null)
   const [pipWin, setPipWin] = useState<Window | null>(null)
   const toastTimer = useRef<number>()
 
@@ -141,10 +141,10 @@ export default function App() {
     api.invalidateReadRequests()
     setVersion(v => v + 1)
   }, [])
-  const toast = useCallback((m: string) => {
-    setToastMsg(m)
+  const toast = useCallback((m: string, undo?: () => void) => {
+    setToastMsg({ text: m, undo })
     window.clearTimeout(toastTimer.current)
-    toastTimer.current = window.setTimeout(() => setToastMsg(null), 2600)
+    toastTimer.current = window.setTimeout(() => setToastMsg(null), undo ? 8000 : 2600)
   }, [])
 
   useEffect(() => {
@@ -322,7 +322,8 @@ export default function App() {
       {path !== '/quick' && <Shortcuts />}
       {toastMsg && (
         <div className="toast" role="status">
-          {toastMsg}
+          {toastMsg.text}
+          {toastMsg.undo && <button type="button" onClick={() => { const undo = toastMsg.undo; setToastMsg(null); undo?.() }}>되돌리기</button>}
         </div>
       )}
     </AppProvider>

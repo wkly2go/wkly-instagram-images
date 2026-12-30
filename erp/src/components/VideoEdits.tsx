@@ -22,6 +22,7 @@ import { useWide } from '../lib/useWide'
 import { ask } from './Ask'
 import { CoverFields, CoverPicker, useCoverPhotos } from './studio/CoverPicker'
 import { ChannelSetup } from './studio/ChannelSetup'
+import { MANUAL_LIMIT, isManual, manualAgain, manualLines, manualScenes, manualSeries } from '../../supabase/functions/video-worker/manual.ts'
 import { RecentResults } from './studio/RecentResults'
 import { SaveTemplate } from './studio/SaveTemplate'
 import { Button, SectionHead } from './ui'
@@ -64,6 +65,12 @@ export function VideoEdits({ reviews }: { reviews: Review[] }) {
   // 한 편을 만드는 동안에는 다녀간 시각이 멈춰 있으니, 편집 중이면 켜진 것으로 본다
   const worker = jobs.data.some(j => j.status === '편집 중') ? 'on' : workerState(seen.data)
   const problem = videoInputProblem(form)
+  // 직접 쓰기 (2026-12-30 대표 '릴스제작을 ai 사용안하고 할 수 없어?'): AI 를 부르지 않고 사람이 멘트를 적는다. ROUTE 는 자동 만들기 몫이라 고르지 않음
+  const own = isManual(form.look) ? manualSeries(form.look?.series) : null, hand = own ? { manual: true } : {}
+  const scenes = own ? manualScenes(own) : [], rows = form.instructions.split('\n').filter(l => l.trim()).length
+  const setHand = (on: boolean) => { const { manual: _, ...look } = form.look ?? {}; setForm({ ...form, review_script: true, look: on ? { ...look, manual: true } : look }) }
+  /** 템플릿을 골라도 방금 고른 '직접 쓰기'는 그대로. 직접 쓰기로 저장한 템플릿은 직접 쓰기로 */
+  const keepHand = (f: VideoEditInput): VideoEditInput => { const { manual: _, ...look } = f.look ?? {}; return (own || isManual(f.look)) && look.series !== 'route' ? { ...f, review_script: true, look: { ...look, manual: true } } : { ...f, look } }
 
   const submit = async () => {
     if (problem) { toast(problem); return }
@@ -77,7 +84,7 @@ export function VideoEdits({ reviews }: { reviews: Review[] }) {
   const asking = useRef<HTMLElement>(null)
   const again = (job: VideoEditJob) => {
     setUsed(null)
-    setForm(inSeries({ title: job.title, source_folder: job.source_folder, template: job.template, instructions: '', target_seconds: VIDEO_SECONDS.includes(job.target_seconds) ? job.target_seconds : 30, review_script: true, look: job.look ?? null, parent_id: job.status === '완료' ? job.id : null }))
+    setForm(inSeries({ title: job.title, source_folder: job.source_folder, template: job.template, instructions: isManual(job.look) ? manualAgain(job.plan, job.instructions) : '', target_seconds: VIDEO_SECONDS.includes(job.target_seconds) ? job.target_seconds : 30, review_script: true, look: job.look ?? null, parent_id: job.status === '완료' ? job.id : null }))
     asking.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
   }
 
@@ -122,7 +129,7 @@ export function VideoEdits({ reviews }: { reviews: Review[] }) {
           : worker === 'off' ? `작업 처리기(맥)가 꺼져 있습니다 (마지막 확인 ${seen.data ? dateTimeLabel(seen.data) : '–'}). 요청은 쌓였다가 켜지면 처리됩니다.`
           : '작업 처리기(맥)가 아직 연결되지 않았습니다. 요청은 쌓였다가 연결되면 처리됩니다.'}
       </p>
-      {form.parent_id && <p className="ve-note">완성본을 고쳐 다시 만듭니다. 아래 '지시'에 고칠 곳을 적어 주세요. <button type="button" className="ve-link" onClick={() => setForm({ ...form, parent_id: null })}>새 요청으로 바꾸기</button></p>}
+      {form.parent_id && <p className="ve-note">{own ? "직접 쓰기는 장면을 처음부터 다시 나눕니다. 앞 영상의 멘트와 컷을 이어 고치려면 완성본의 '화면에서 고치기'를 눌러 주세요. " : "완성본을 고쳐 다시 만듭니다. 아래 '지시'에 고칠 곳을 적어 주세요. "}<button type="button" className="ve-link" onClick={() => setForm({ ...form, parent_id: null })}>새 요청으로 바꾸기</button></p>}
 
       <label className="ve-field"><span>제목</span>
         <input value={form.title} maxLength={120} placeholder="예: 성수 ○○ 팝업 둘러보기" onChange={e => setForm({ ...form, title: e.target.value })} />
@@ -151,14 +158,14 @@ export function VideoEdits({ reviews }: { reviews: Review[] }) {
 
       <div className="ve-field"><span>시리즈</span>
         <div className={`ve-tpl${form.look?.series === 'route' ? ' two' : ''}`} role="radiogroup" aria-label="릴스 시리즈">
-          {SERIES.filter(s => s.key !== 'route' || form.look?.series === 'route').map(s => <button key={s.key} type="button" role="radio" aria-checked={form.look?.series === s.key} onClick={() => setForm({ ...form, look: { ...form.look, series: s.key }, target_seconds: s.seconds })}><b>{s.name}</b><small>{s.hint} · {secondsLabel(s.seconds)}</small></button>)}
+          {SERIES.filter(s => s.key !== 'route' || form.look?.series === 'route').map(s => <button key={s.key} type="button" role="radio" aria-checked={form.look?.series === s.key} onClick={() => setForm({ ...form, look: { ...form.look, series: s.key, manual: s.key === 'route' ? undefined : form.look?.manual }, target_seconds: s.seconds })}><b>{s.name}</b><small>{s.hint} · {secondsLabel(s.seconds)}</small></button>)}
         </div>
       </div>
 
       <div className="ve-field"><span>템플릿</span>
         <div className="ve-tpl" role="radiogroup" aria-label="릴스 템플릿">
-          {VIDEO_TEMPLATES.map(t => <button key={t.key} type="button" role="radio" aria-checked={!used && form.template === t.key} onClick={() => { setForm(withReel(form, { ...reelBody(form), template: t.key, instructions: '', look: { series: form.look?.series ?? 'curation' } }, used?.body)); setUsed(null) }}><b>{t.label}</b><small>{t.help}</small></button>)}
-          {templates.data.map(t => <button key={t.id} type="button" role="radio" aria-checked={used?.id === t.id} onClick={() => { setForm(inSeries(withReel(form, t.body, used?.body), form.look?.series)); setUsed(t) }}><b>{t.name}</b><small>저장한 템플릿 · {VIDEO_TEMPLATES.find(v => v.key === t.body.template)!.label} · {secondsLabel(t.body.target_seconds)}{t.body.instructions ? ' · 지시 포함' : ''}</small></button>)}
+          {VIDEO_TEMPLATES.map(t => <button key={t.key} type="button" role="radio" aria-checked={!used && form.template === t.key} onClick={() => { setForm(withReel(form, { ...reelBody(form), template: t.key, instructions: '', look: { series: form.look?.series ?? 'curation', ...hand } }, used?.body)); setUsed(null) }}><b>{t.label}</b><small>{t.help}</small></button>)}
+          {templates.data.map(t => <button key={t.id} type="button" role="radio" aria-checked={used?.id === t.id} onClick={() => { setForm(keepHand(inSeries(withReel(form, t.body, used?.body), form.look?.series))); setUsed(t) }}><b>{t.name}</b><small>저장한 템플릿 · {VIDEO_TEMPLATES.find(v => v.key === t.body.template)!.label} · {secondsLabel(t.body.target_seconds)}{t.body.instructions ? ' · 지시 포함' : ''}</small></button>)}
         </div>
         {templates.error && <small className="ve-help">저장한 템플릿을 불러오지 못했습니다. {templates.error}</small>}
         {used && canRemoveTemplate(me, used) && <button type="button" className="ve-link ve-tpl-del" onClick={() => void dropTemplate(used)}>'{used.name}' 템플릿 지우기</button>}
@@ -170,16 +177,26 @@ export function VideoEdits({ reviews }: { reviews: Review[] }) {
         </div>
       </div>
 
-      <label className="ve-field"><span>브랜드 · 기간 · 장소, 그 밖의 지시 (아는 만큼)</span>
-        <textarea rows={3} maxLength={2000} value={form.instructions} placeholder="예: 하이브 공식 응원봉 팝업. 12월 27일까지, 용산, 12:00 – 20:00. 굿즈 장면을 길게." onChange={e => setForm({ ...form, instructions: e.target.value })} />
-      </label>
+      {form.look?.series !== 'route' && <div className="ve-field"><span>멘트 쓰기</span>
+        <div className="ve-tpl two" role="radiogroup" aria-label="멘트 쓰기">
+          <button type="button" role="radio" aria-checked={!own} onClick={() => setHand(false)}><b>AI가 초안 쓰기</b><small>영상과 기사를 보고 씁니다. 이번 달 AI 한도를 씁니다.</small></button>
+          <button type="button" role="radio" aria-checked={!!own} onClick={() => setHand(true)}><b>직접 쓰기 (AI 안 씀)</b><small>장면만 나눠 드립니다. 한도가 다 차도 만들 수 있습니다.</small></button>
+        </div>
+      </div>}
 
-      <label className="ve-check"><input type="checkbox" checked={form.review_script} onChange={e => setForm({ ...form, review_script: e.target.checked })} /> 만들기 전에 멘트를 먼저 보고 고치기</label>
+      {own ? <label className="ve-field"><span>멘트 (장면마다 한 줄, 비워 두고 나중에 적어도 됩니다)</span>
+        <textarea rows={scenes.length} maxLength={2000} value={form.instructions} placeholder={scenes.map((s, i) => `${i + 1}. ${s}`).join('\n')} onChange={e => setForm({ ...form, instructions: e.target.value })} />
+        <small className="ve-help" role="status">{!rows ? `비워 두면 장면 ${scenes.length}개마다 무엇을 적을지 안내가 나옵니다.` : manualLines(form.instructions, own) ? videoInputProblem({ ...form, title: '.', source_folder: '.' }) ?? `${rows}줄을 그대로 멘트로 씁니다.` : `지금 ${rows}줄입니다. ${scenes.length}줄이면 그대로 멘트로 쓰고, 아니면 장면마다 다시 적습니다.`}</small>
+      </label> : <label className="ve-field"><span>브랜드 · 기간 · 장소, 그 밖의 지시 (아는 만큼)</span>
+        <textarea rows={3} maxLength={2000} value={form.instructions} placeholder="예: 하이브 공식 응원봉 팝업. 12월 27일까지, 용산, 12:00 – 20:00. 굿즈 장면을 길게." onChange={e => setForm({ ...form, instructions: e.target.value })} />
+      </label>}
+
+      {!own && <label className="ve-check"><input type="checkbox" checked={form.review_script} onChange={e => setForm({ ...form, review_script: e.target.checked })} /> 만들기 전에 멘트를 먼저 보고 고치기</label>}
       <div><SaveTemplate kind="reel" series={null} label="이 설정을 템플릿으로 저장" hint="구성, 길이, 지시, 멘트 먼저 보기를 저장합니다. 제목과 촬영 폴더는 담지 않습니다. 기간이나 장소처럼 이번에만 쓰는 내용은 지시에서 빼고 저장해 주세요." make={name => ({ kind: 'reel', series: null, name, body: reelBody(form) })} /></div>
 
       <div className="ve-actions">
         <Button kind="blue" disabled={busy || !!problem} onClick={() => void submit()}><Clapperboard size={14} /> {busy ? '요청 중…' : '편집 요청'}</Button>
-        <small className="ve-help">고른 시리즈의 확정 디자인으로 릴스와 커버를 만듭니다. 팝업 소식은 기사를 찾아 확인된 것만 쓰고 출처를 화면에 적습니다. 공간 이름과 소개는 홈페이지에 공개된 협력업체일 때만 넣고, 그 밖에는 동네와 주소만 씁니다. 원본은 고치지 않고 '편집본' 폴더에 새 파일로 저장합니다.</small>
+        <small className="ve-help">{own ? `맥이 촬영 영상을 장면 ${scenes.length}개로 나누면 알림이 옵니다. 멘트를 다 적고 '이대로 만들기'를 누르면 맥이 읽어 녹음하고 완성합니다. 멘트는 모두 더해 ${MANUAL_LIMIT}자까지입니다. 기사를 찾거나 사실을 확인하지 않으니 기간과 장소는 직접 확인해 주세요. 원본은 고치지 않습니다.` : <>고른 시리즈의 확정 디자인으로 릴스와 커버를 만듭니다. 팝업 소식은 기사를 찾아 확인된 것만 쓰고 출처를 화면에 적습니다. 공간 이름과 소개는 홈페이지에 공개된 협력업체일 때만 넣고, 그 밖에는 동네와 주소만 씁니다. 원본은 고치지 않고 '편집본' 폴더에 새 파일로 저장합니다.</>}</small>
       </div>
     </section>
   )
@@ -245,6 +262,8 @@ function JobBody({ job, release, reviewer, mine, onAgain, onCancel, aside }: Row
     try { const next = await api.videoEditAgain(job.id); bump(); navigate(`/review?m=video&reel=${next}`) } catch (e) { toast(e instanceof Error ? e.message : '열지 못했습니다.'); setOpening(false) }
   }
   const screen = !!openPlan(job.plan) && (job.status === '멘트 확인' || job.status === '완료')
+  // 직접 쓰는 요청은 단계 이름과 컷까지 적어야 해서 편집 화면 한 곳에서
+  const own = isManual(job.look), byScene = own && screen && job.status === '멘트 확인'
   const [url, setUrl] = useState<string | null>(null)
   const [lost, setLost] = useState(false)
   const [coverUrl, setCoverUrl] = useState<string | null>(null)
@@ -265,9 +284,10 @@ function JobBody({ job, release, reviewer, mine, onAgain, onCancel, aside }: Row
   const l = folderLabel(job.source_folder)
   return (
     <div className="ve-job-body">
-        {job.status === '실패' && <div role="alert"><p className="ve-error">{failHelp(job.error).why}</p><p className="ve-meta">{failHelp(job.error).todo}</p></div>}
-        {job.status === '편집 중' && <p className="ve-meta">맥이 편집하고 있습니다. 원본을 내려받고 목소리를 녹음하느라 십여 분 걸립니다.</p>}
-        {job.status === '멘트 확인' && job.plan && <Script key={`${job.id}-${job.rev ?? 0}`} job={job} plan={job.plan} />}
+        {job.status === '실패' && <div role="alert"><p className="ve-error">{failHelp(job.error).why}</p><p className="ve-meta">{failHelp(job.error, !own && job.look?.series !== 'route').todo}</p></div>}
+        {job.status === '편집 중' && <p className="ve-meta">{own && !job.script_ok_at ? '맥이 촬영 영상을 내려받아 장면을 나누고 있습니다. 끝나면 멘트를 적으라는 알림이 옵니다.' : '맥이 편집하고 있습니다. 원본을 내려받고 목소리를 녹음하느라 십여 분 걸립니다.'}</p>}
+        {byScene && <p className="ve-meta">장면을 나눠 두었습니다. '멘트 쓰기'를 눌러 장면마다 멘트를 적고 컷과 커버를 고른 뒤 '이대로 만들기'를 눌러 주세요.</p>}
+        {job.status === '멘트 확인' && job.plan && !byScene && <Script key={`${job.id}-${job.rev ?? 0}`} job={job} plan={job.plan} />}
         {job.status === '완료' && <>
           {(coverUrl || url) && <div className="ve-show">
             {coverUrl && <img className="ve-video" src={coverUrl} alt={`${job.title} 표지`} />}
@@ -279,7 +299,7 @@ function JobBody({ job, release, reviewer, mine, onAgain, onCancel, aside }: Row
         <div className="ve-actions">
           {(aside || !readyNow(job, release)) && <SendButton job={job} release={release} reviewer={reviewer} kind={release ? 'outline' : 'primary'} />}
           {done && <Button kind="outline" size="sm" onClick={() => navigate(`/review?id=${done.id}`)}><Send size={13} /> 배포 기록 보기</Button>}
-          {screen && <Button kind="outline" size="sm" disabled={opening} onClick={() => void onScreen()}><SquarePen size={13} /> 화면에서 고치기</Button>}
+          {screen && <Button kind={byScene ? 'primary' : 'outline'} size="sm" disabled={opening} onClick={() => void onScreen()}><SquarePen size={13} /> {byScene ? '멘트 쓰기' : '화면에서 고치기'}</Button>}
           {job.status === '완료' && url && <a className="btn btn-outline btn-sm" href={url} download={`${job.title}.mp4`}><Download size={13} /> 미리보기 내려받기</a>}
           {(job.status === '완료' || job.status === '실패' || job.status === '취소') && <Button kind="outline" size="sm" onClick={onAgain}><RotateCcw size={13} /> {job.status === '완료' ? '고쳐서 다시 요청' : '다시 요청'}</Button>}
           {(job.status === '대기' || job.status === '멘트 확인') && mine && <Button kind="outline" size="sm" onClick={onCancel}><X size={13} /> 요청 취소</Button>}
@@ -290,12 +310,12 @@ function JobBody({ job, release, reviewer, mine, onAgain, onCancel, aside }: Row
           <p className="ve-meta">촬영 폴더: {l.parent ? `${l.parent} › ` : ''}{l.name}</p>
           {job.status === '완료' && <>
             {job.result_path && <p className="ve-meta">완성본 (드라이브): {job.result_path}{coverPath ? ' · 표지는 같은 폴더의 _표지.png' : ''}</p>}
-            {job.plan?.segments && <p className="ve-meta">{videoMadeLine(job.plan)}{job.plan.note ? ` · ${job.plan.note}` : ''}</p>}
+            {job.plan?.segments && <p className="ve-meta">{videoMadeLine(job.plan, own)}{job.plan.note ? ` · ${job.plan.note}` : ''}</p>}
             {job.plan?.blocks?.some(b => b.say) && <ol className="ve-says">{job.plan.blocks.map((b, i) => <li key={i}><b>{roleLabel(job.plan!.blocks!, i, job.plan!.form === 'two')}</b>{b.say}</li>)}</ol>}
             {job.plan && <Sources plan={job.plan} />}
-            {job.plan?.voice_note && <p className="ve-meta">{job.plan.voice_note}</p>}
+            {job.plan?.voice_note && <p className="ve-meta">{own ? job.plan.voice_note.replace(/(이 팝업의 )?기사를 찾지 못해[^.]*\.\s*|마지막 날을 확인하지 못해[^.]*\.\s*올리기 전에 확인해 주세요\.\s*/g, '') : job.plan.voice_note}</p>}
           </>}
-          {job.instructions && <p className="ve-meta">지시: {job.instructions}</p>}
+          {job.instructions && <p className="ve-meta">{own ? '적은 멘트' : '지시'}: {job.instructions}</p>}
         </details>
     </div>
   )
