@@ -1,0 +1,43 @@
+/* 대시보드 › 일일 보고 (2026-12-27) — 왼쪽 더위클리 · 오른쪽 아트리어, 좁으면 위아래 */
+.dr { display: flex; flex-direction: column; gap: 14px; min-width: 0; container: dr / inline-size; }
+.dr-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.dr-top h2 { font-size: var(--fs-title); font-weight: 700; color: var(--tx-title); }
+.dr-pick { display: flex; align-items: center; gap: 6px; }
+.dr-pick select { width: auto; min-width: 96px; }
+.dr h3 { font-size: var(--fs-sub); font-weight: 700; color: var(--tx-title); }
+.dr ul { list-style: none; margin: 0; padding: 0; }
+.dr p { margin: 0; }
+.dr-cos { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); gap: 14px; }
+.dr-co { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.dr-co > ul { flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.dr-co:last-child > ul { grid-template-columns: minmax(0, 1fr); }
+.dr-tile { position: relative; display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 12px 14px; border: 1px solid var(--fx-stroke); border-radius: 12px; background: var(--white); }
+.dr-label { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 8px; color: var(--tx-sub); }
+.dr-label b { font-weight: 600; color: var(--tx-title); }
+.dr-label span, .dr-tile strong, .dr-diff > span { white-space: nowrap; }
+.dr-diff { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; }
+.dr-tile strong { font-size: var(--fs-title); font-weight: 700; line-height: 1.25; color: var(--tx-title); font-variant-numeric: tabular-nums; }
+.dr-tile strong.none { font-size: var(--fs-sub); font-weight: 600; color: var(--tx-sub); }
+.dr-diff, .dr-state { color: var(--tx-sub); }
+.dr-bars { display: flex; align-items: flex-end; gap: 4px; flex: 1; min-height: 40px; padding-top: 6px; }
+.dr-bars i { flex: 1; min-width: 0; border-radius: 3px 3px 0 0; background: var(--ch-google); opacity: .35; }
+.dr-bars i.now { opacity: 1; }
+.dr-bars i.none { height: 2px; border-radius: 0; background: var(--fx-stroke); opacity: 1; }
+.dr-says { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.dr-says > section { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 12px 14px; border: 1px solid var(--fx-stroke); border-radius: 12px; background: var(--white); }
+.dr-says ul { display: flex; flex-direction: column; gap: 10px; }
+.dr-says li { display: flex; flex-direction: column; gap: 6px; }
+.dr-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.dr-more { padding: 10px 14px; border: 1px solid var(--fx-stroke); border-radius: 12px; background: var(--white); }
+.dr-more summary { font-weight: 600; color: var(--tx-title); cursor: pointer; }
+.dr-more > div { display: flex; flex-direction: column; gap: 10px; padding-top: 10px; }
+.dr-more select { width: 100%; max-width: 100%; }
+@container dr (max-width: 860px) {
+  .dr-cos, .dr-says { grid-template-columns: minmax(0, 1fr); }
+  .dr-co:last-child > ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container dr (max-width: 560px) {
+  .dr-co > ul, .dr-co:last-child > ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .dr-co:last-child .dr-tile:last-child { grid-column: 1 / -1; }
+  .dr-tile { padding: 10px 12px; }
+}

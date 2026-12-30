@@ -21,8 +21,8 @@ from . import look, series, sound, words
 from .look import BLACK, FPS, H, W, WHITE, YELLOW, ease, paste
 
 LEAD, REST = 4, 3
-LOGO = 40              # 질문 뒤에 로고가 나오는 프레임
-TAIL, END = 10, 30     # 마지막 말 뒤 · 노란 끝 화면
+LOGO = 40              # 인트로: 질문 뒤에 로고가 나오는 프레임 (시리즈도 같음 · 2026-12-27 대표 '하이브와 같이 인트로와 아웃트로가 필요해')
+TAIL, END = 10, 30     # 마지막 말 뒤 · 아웃트로(노란 끝 화면)
 TITLE, MARK, NAME, SUB = (540, 400), (465, 176, 150), (540, 1022), (540, 1192)
 MID = 800              # 움직이는 그림의 가운데 높이 (제목과 자막 사이 540~1060)
 TURN = 4               # 화면이 빙글 도는 프레임
@@ -104,7 +104,6 @@ def card_at(card, times, start, end):
 def timeline(plan, voices, durations, cutting):
     """cutting: make.py 의 split · held · shots_of"""
     at, blocks, last, style, fixed = 0, [], len(plan['blocks']) - 1, plan.get('look') or {}, series.of(plan)
-    logo = 0 if fixed else LOGO      # 시리즈 릴스에는 로고 화면이 없다
     split, held, shots_of = cutting
     for i, block in enumerate(plan['blocks']):
         say, wave = block['say'], voices[i]
@@ -118,9 +117,9 @@ def timeline(plan, voices, durations, cutting):
         cuts = held(size, wants) if block.get('hold') else split(size, wants, lead + round(turns[0] * FPS) if turns else 0)
         size = sum(cuts)
         if not i:
-            cuts[-1] += logo
+            cuts[-1] += LOGO
         shots = shots_of(picks, cuts, at, durations, len(sum((b['shots'] for b in blocks), [])), bool(block['role'] == 'space' and block.get('label') and not block.get('card')))
-        end, stop = at + size + (0 if i else logo), at + size
+        end, stop = at + size + (0 if i else LOGO), at + size
         put = {**style, **(block.get('put') or {})}
         times = [(w, at + lead + round(t * FPS)) for w, t in spoken]
         rows = [] if (put.get('sub') or {}).get('off') else captions(say)
@@ -135,10 +134,10 @@ def timeline(plan, voices, durations, cutting):
         if block.get('label') and not fixed and not card and not (put.get('note') or {}).get('off'):
             name = dict(at=at + 3, end=stop)
         blocks.append(dict(start=at, end=end, stop=stop, shots=shots, says=says, voice_at=at + lead, card=card, name=name, put=put, block=block, whirl=bool(card and not fixed and card['kind'] in ('number', *FULL)),
-                           ask=None if i or fixed else stop if plan.get('hook') else times[-1][1], quiet=bool(block.get('quiet')), heard=dict(seconds=round(seconds, 3), words=[round(t, 3) for _, t in spoken]),
+                           ask=None if i else stop if plan.get('hook') else times[-1][1], quiet=bool(block.get('quiet')), heard=dict(seconds=round(seconds, 3), words=[round(t, 3) for _, t in spoken]),
                            texts=[t for t in block.get('texts') or [] if t.get('s')], point=None, intro=None, click=None, note=None))
         at = end
-    return blocks, at + ((series.END if fixed else END) if plan.get('outro') else 0)
+    return blocks, at + (END if plan.get('outro') else 0)
 
 
 def cues(blocks, total, mute=()):
@@ -347,8 +346,20 @@ def weeks(start, end):
     return a, b, [last - timedelta(days=7 * (n - 1 - i)) for i in range(n)]
 
 
+def shut(hours):
+    """운영 시간 글에서 쉬는 요일(월=0). '월 휴관' 이나, 하루만 빠진 '화~일 11:00~19:00' 이면 월요일. '월~목 …' 은 평일 시간만 적은 것일 수 있어 쉬는 날로 보지 않는다. src/lib/studio/reelTwo.ts shut 과 같은 규칙"""
+    names, hours = '월화수목금토일', hours or ''
+    rest = {names.index(d) for d in re.findall(r'(?<![가-힣])([월화수목금토일])(?:요일)?\s*휴[관무점]', hours)}
+    left, open_ = re.sub(r'(?<![가-힣])[월화수목금토일](?:요일)?\s*휴[관무점]', '', hours), set()
+    for m in re.finditer(r'(?<![가-힣])([월화수목금토일])(?:요일)?(?:\s*[~–-]\s*([월화수목금토일])(?:요일)?)?(?![가-힣])', left):
+        x, y = names.index(m[1]), names.index(m[2] or m[1])
+        open_ |= {(x + n) % 7 for n in range((y - x) % 7 + 1)}
+    return rest | (set(range(7)) - open_ if len(open_) == 6 else set())
+
+
 def calendar(fr, c, t, first, second):
     a, b, rows = weeks(c.get('open') or c['until'], c['until'])
+    off = shut(c.get('hours'))
     high = 130 + 84 * len(rows)
     y0 = MID - (high + 70) / 2
     paste(fr, torn(900, high, (250, 248, 240), 12), 540, y0 + high / 2 - (1 - ease(t / .3)) * 700)
@@ -359,7 +370,7 @@ def calendar(fr, c, t, first, second):
             q = back((t - .22 - (r * 7 + d) * .02) / .25)
             if q <= 0:
                 continue
-            x, y, on, lit = 186 + d * 118, y0 + 138 + r * 84, a <= day <= b, day == b and first > 0
+            x, y, on, lit = 186 + d * 118, y0 + 138 + r * 84, a <= day <= b and d not in off, day == b and first > 0
             paste(fr, plate(str(day.day), 46, BLACK if on else (170, 170, 170), (*(YELLOW if on else (232, 230, 222)), 255), 20, 10, 10), x, y, q * (1 + (.24 * ease(first / .2) if lit else 0)))
             if lit:
                 cv2.ellipse(fr, (x, int(y)), (58, 50), -8, -90, -90 + int(360 * ease((first - .1) / .35)), (235, 40, 40), 7, cv2.LINE_AA)
@@ -465,7 +476,18 @@ def nametag(fr, name, about, t, spot):
         paste(fr, q, x + full - q.shape[1] / 2, y, back((t - .18) / .3))
 
 
-def logo_card(fr, t):
+def opening(fr, f, b, mid):
+    """여는 장면 끝의 물음표와 인트로(로고)"""
+    if b['ask'] is None or f < b['ask']:
+        return
+    if f >= b['stop']:
+        logo_card(fr, (f - b['stop']) / FPS, mid)
+    else:
+        t = (f - b['ask']) / FPS
+        paste(fr, text('?', 300, YELLOW, 10), 540, mid, back(t / .34), 6 * np.sin(int(t * 12) / 2))
+
+
+def logo_card(fr, t, mid):
     """앞 장면이 남색으로 어두워지고, 로고가 줄무늬로 깨졌다가 노랑을 지나 흰색으로 또렷해진다"""
     k = ease(t / .22) * .93
     fr[:] = cv2.addWeighted(fr, 1 - k, np.full_like(fr, (14, 18, 44)), k, 0)
@@ -480,7 +502,7 @@ def logo_card(fr, t):
             out[y:y + 9] = row if r.random() < .35 + g else 0
         mark = out
     color = np.float32(YELLOW) * (1 - g) + np.float32(WHITE) * g
-    paste(fr, np.dstack([np.broadcast_to(color.astype(np.uint8), (*mark.shape, 3)), mark]), 540, MID, 1 + .04 * t)
+    paste(fr, np.dstack([np.broadcast_to(color.astype(np.uint8), (*mark.shape, 3)), mark]), 540, mid, 1 + .04 * t)
 
 
 @lru_cache(maxsize=1)
@@ -525,11 +547,7 @@ def dress(frame, f, b, following, plan):
             dim = DIM[card['kind']] * (ease(sec(card['at']) / .15) if card['kind'] == 'why' else 1)
             frame[:] = cv2.convertScaleAbs(frame, alpha=1 - dim)
         DRAW[card['kind']](frame, card, sec(card['at']), sec(card['first']), sec(card['second']))
-    if b['ask'] is not None:
-        if f >= b['stop']:
-            logo_card(frame, sec(b['stop']))
-        elif f >= b['ask']:
-            paste(frame, text('?', 300, YELLOW, 10), 540, MID, back(sec(b['ask']) / .34), 6 * np.sin(int(sec(b['ask']) * 12) / 2))
+    opening(frame, f, b, MID)
     if b['whirl'] and f - b['start'] < TURN:
         frame[:] = whirl(frame, 1 - (f - b['start']) / TURN, -1)
     if following and following['whirl'] and b['end'] - f <= TURN:

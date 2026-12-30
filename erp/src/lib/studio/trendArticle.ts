@@ -3,13 +3,14 @@
 //  - 어떤 트렌드 기사든 결론은 공간 소개(2026-12-24 대표) → 공간 칸이 비면 검수로 보낼 수 없음
 //  - 캐러셀은 지금 인스타그램 디자인(classicModel.ts trend) 9장: 검색창 표지 · 사례 모양 여섯 · 인사이트 · 마지막. 자동 게시 · 예약 없음
 import { cardIssues, PAGE_NAMES, type CardPage, type TrendCards } from '../../../supabase/functions/trend-cards/rules.ts'
+import type { Pic } from './autoMake.ts'
 import { classicDoc } from './classicModel.ts'
 import type { StudioDoc } from './model.ts'
 
 export { PAGE_NAMES, type TrendCards }
 export interface TrendPart { title: string; did: string; detail: string; result: string; why: string }
-/** 사진 한 장의 설명과 출처. 사진 파일은 캐러셀에 있음 */
-export interface TrendPhoto { alt: string; credit: string; url: string }
+/** 사진 한 장의 설명과 출처. 사진 파일은 캐러셀에 있음. pic 은 자동 생성이 캐러셀에 넣을 사진(드라이브나 우리 홈페이지) */
+export interface TrendPhoto { alt: string; credit: string; url: string; pic?: Pic }
 export interface TrendDoc {
   title: string; h2: string; h1: string; what: string; lead: string; nut: string
   /** 아래는 한 줄에 하나 */
@@ -146,7 +147,7 @@ export function articleHtml(d: TrendDoc): string {
   const parts = d.parts.map((x, i) => tr(`${i ? '' : h3(flowHead(d))}${h4(`<span class="wkly-mark">0${i + 1}. ${esc(x.title.trim())}</span>`)}${HEADS.filter(([k]) => x[k].trim()).map(([k, h]) => `<h5>${esc(h)}</h5>${p(x[k])}`).join('')}${i === 0 ? photo(2, '본문 1') : i === 1 ? photo(3, '본문 2') : ''}`)).join('')
   return `<div class="wkly-minumsa-20261001"><div class="cs-header"><div class="cs-header-img"><div class="wkly-cover">${spot('대표')}</div>${cap(0)}</div><table><tbody>`
     + tr('<p class="cs-header-cate">TREND REPORT 2026</p>'.replace('2026', esc(d.checked.slice(0, 4) || '2026')))
-    + tr(`<h2 class="cs-header-title1">${esc(d.h2.trim())}</h2><h1 class="cs-header-title2">${esc(d.h1.trim())}</h1>`)
+    + tr(`<h2 class="cs-header-title1">${esc(d.h2.trim())}</h2><h2 class="cs-header-title2">${esc(d.h1.trim())}</h2>`)
     + tr(`<h3 class="cs-header-subtitle">✔ What?</h3><p class="cs-header-body">${esc(lines(d.what).join(' '))}</p>`) + tr(`<p class="cssub-title">${esc(d.tags.trim())}</p>`)
     + `</tbody></table></div><table class="cs-table"><tbody>`
     + tr(`${h3('📮 현장에서')}${p(d.lead)}${p(d.nut)}${d.readers.trim() ? `<p class="${P}"><strong>이 기사를 꼭 읽어야 하는 분</strong><br>${lines(d.readers).map(esc).join('<br>')}</p>` : ''}`)
@@ -180,5 +181,7 @@ export function trendCarousel(d: TrendDoc, day: string, old?: StudioDoc | null):
   doc.caption = c.caption
   return doc
 }
+/** 원고에 적어 둔 사진을 캐러셀의 어느 자리에 넣을지. 사진이 이미 있는 자리는 뺌 */
+export const trendPics = (d: TrendDoc, doc: StudioDoc): Record<string, Pic> => Object.fromEntries(d.photos.flatMap((p, i) => { const slot = doc.pages[i]?.[1]?.split(',')[0]; return p.pic && slot && !doc.photos[slot] ? [[slot, p.pic] as const] : [] }))
 /** 캐러셀에 넣은 사진 가운데 홈페이지에 쓸 세 장의 사진 번호 */
 export const homePhotoIds = (doc: StudioDoc | null | undefined): (string | undefined)[] => HOME_PHOTOS.map(n => { const slot = doc?.pages[n]?.[1]?.split(',')[0]; return slot ? doc!.photos[slot] : undefined })

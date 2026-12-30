@@ -27,13 +27,8 @@ export function TaskActions({ t, onEdit }: { t: Task; onEdit?: () => void }) {
   // 지난 일정은 오늘 기준으로, 아니면 원래 마감 기준으로 미룸
   const base = late ? today : due
   const toPersonal = async () => {
-    if (!(await ask(`'${t.title}'을(를) 개인 일정(나만 보임)으로 바꿀까요?\n팀 업무 목록 · 달력에서는 빠집니다.`))) return
-    const s0 = t.start_date ?? t.due_date ?? today
-    const e0 = t.due_date ?? s0
-    await run(async () => {
-      await api.savePersonalEvent({ title: t.title, start_date: s0, end_date: e0 < s0 ? s0 : e0, start_time: null, memo: t.memo ?? null })
-      await api.deleteTask(t.id)
-    }, '개인 일정으로 바꿨습니다.')
+    if (!(await ask(`'${t.title}'을(를) 개인 일정(나만 보임)으로 바꿀까요?\n팀 업무 목록 · 달력 · 업무 일지에서는 빠집니다.`))) return
+    await run(() => api.taskToPersonal(t.id), '개인 일정으로 바꿨습니다.')
   }
   const remove = async () => {
     if (await ask(`'${t.title}' 할 일을 삭제할까요?`)) await run(() => api.deleteTask(t.id), '삭제했습니다.')

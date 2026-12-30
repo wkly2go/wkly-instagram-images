@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "더위클리 홈페이지 올리기",
+  "description": "인트라넷에서 '확인하고 배포'를 누른 글을 더위클리 홈페이지에 하나씩 올립니다.",
+  "version": "1.1",
+  "permissions": [
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://wkly.imweb.me/*",
+    "https://www.thewklyn.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://wkly-erp.pages.dev/*"
+      ],
+      "js": [
+        "bridge.js"
+      ],
+      "run_at": "document_start"
+    }
+  ]
+}

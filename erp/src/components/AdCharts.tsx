@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { useWidth } from '../lib/useWidth'
 import { shortDate } from '../lib/date'
 
@@ -118,7 +118,7 @@ export function CompareBars({ rows, format }: { rows: { key: string; label: stri
     <div className="ad-hbars">
       {rows.map(r => (
         <div key={r.key} className="ad-hbar" title={`${r.label} · ${format(r.value)}`}>
-          <span className="t-small truncate">{r.label}</span>
+          <span className="t-small truncate">{r.label.split(/(?<=_)/).map((t, i) => <Fragment key={i}>{i > 0 && <wbr />}{t}</Fragment>)}</span>
           <span className="track">
             <i style={{ width: `${(r.value / max) * 100}%`, background: r.color }} />
           </span>

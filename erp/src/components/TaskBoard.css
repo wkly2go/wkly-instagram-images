@@ -1,0 +1,13 @@
+/* 할 일 표 · 달력 글자를 또렷하게, 진행 중은 한눈에 (2026-12-28 대표 '텍스트들을 선명하게 하고 진행중인것은 잘 보이게만들어')
+   색은 먹색 토큰만 — 진행 중 = 왼쪽 먹색 굵은 선 + 옅은 바탕 + 먹색 채운 상태 표시. 빨강은 지연에만 */
+html:not([data-theme="dark"]) #wkly-main .task-board .board:is(#_, #_, *) td :is(.t-meta, .task-inline-sel) { color: var(--tx-title); }
+html:not([data-theme="dark"]) #wkly-main .task-board .board:is(#_, #_, *) :is(td, td.num-col) { color: var(--tx-title); }
+html:not([data-theme="dark"]) #wkly-main .task-board .board:is(#_, #_, *) :is(th, .cell-sub, td::before) { color: var(--tx-body) !important; }
+#wkly-main .task-board tr.doing:is(#_, #_, *) { background: color-mix(in srgb, var(--ink-strong) 9%, var(--nm-face)); box-shadow: inset 4px 0 0 var(--ink-strong); }
+#wkly-main .task-board tr.doing:is(#_, #_, *) > td { background: transparent; }
+#wkly-main .task-board tr.doing:is(#_, #_, *) .task-inline-title { font-weight: 700; }
+html .app-page .task-board tr.doing .badge[data-look="go"]:is(#_, #_, *) { background: var(--ink-strong); color: var(--nm-face); }
+html:not([data-theme="dark"]) #wkly-main .task-board .board:is(#_, #_, *) td .t-red { color: var(--red); }
+/* 달력 칸 · 그날 일정 */
+html:not([data-theme="dark"]) .cal-item:is(.c-task, .c-leave, .c-personal):is(#_, #_, *) { color: var(--tx-title); }
+html:not([data-theme="dark"]) .cal-item.is-doing:not(.c-late):is(#_, #_, *) { background: var(--ink-strong); color: var(--nm-face); }

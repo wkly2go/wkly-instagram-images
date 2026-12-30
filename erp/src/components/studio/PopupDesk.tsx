@@ -1,12 +1,12 @@
 // 제작실 › 팝업 스케줄 · 팝업 아이템: 팝업 목록과 새로 만들기 (2026-12-25)
-//  팝업 하나를 두 탭이 같이 씀. 메일 발송과 홈페이지 게시는 사람이 함
+//  팝업 하나를 두 탭이 같이 씀. 새 팝업 찾기와 허락 · 인터뷰 · 취재 요청은 섭외(OutreachDesk)가 저절로, 홈페이지 게시는 사람이 함
 import { useState } from 'react'
 import { ChevronRight, FileUp, Plus } from 'lucide-react'
 import { friendlyError } from '../../lib/api'
 import { useApp, useAsync } from '../../lib/app'
 import type { Review } from '../../lib/contentReview'
 import { todayKst } from '../../lib/interviews'
-import { useRouter } from '../../lib/router'
+import { Link, useRouter } from '../../lib/router'
 import { emptyPopup, ITEM_CATS, openItems, readPopups, shortRange, shownName, type Found } from '../../lib/studio/popup'
 import type { PopupHead, PopupPart } from '../../lib/studio/popupApi'
 import { Badge, Button, Empty, SectionHead } from '../ui'
@@ -70,6 +70,18 @@ export function PopupDesk({ part, reviews }: { part: PopupPart; reviews: Review[
         {part === 'item' ? <Posted rows={data} /> : <RecentResults kind="feed" reviews={reviews} count={6} />}
       </section>
       <aside className="iva-side">
+        {part === 'home' && <section>
+          <h3>자동 섭외</h3>
+          <p className="rv-sub">새 팝업 찾기와 이미지 허락, 인터뷰, 현장 취재 요청은 인트라넷이 합니다.</p>
+          <Link className="btn btn-primary" to="/review?m=outreach">섭외 열기</Link>
+        </section>}
+        <section>
+          <h3>만드는 순서</h3>
+          {part === 'item'
+            ? <ol className="iva-steps"><li>팝업 정보를 채웁니다.</li><li>현장 사진을 한꺼번에 넣고 자르기와 밝기를 맞춥니다.</li><li>사진마다 분류, 소제목, 설명을 적습니다.</li><li>배포로 보내고, 승인되면 홈페이지에 올립니다.</li></ol>
+            : <ol className="iva-steps"><li>인트라넷이 매일 새 팝업을 찾아 이름, 장소, 기간을 채웁니다.</li><li>인트라넷이 이미지 허락, 인터뷰, 현장 취재를 요청하고 답을 읽어 적습니다.</li><li>허락받은 팝업의 글과 대표 사진을 넣고 배포로 보냅니다.</li><li>승인되면 홈페이지에 옮기고 주소를 적습니다.</li></ol>}
+        </section>
+        <details className="pop-manual" open={part === 'item' || undefined}><summary>직접 넣기</summary>
         <section>
           <h3>새로 만들기</h3>
           <p className="rv-sub">이름, 장소, 기간은 한 번만 적으면 팝업 스케줄과 팝업 아이템에 함께 들어갑니다.</p>
@@ -80,12 +92,7 @@ export function PopupDesk({ part, reviews }: { part: PopupPart; reviews: Review[
           <p className="rv-sub">조사한 팝업 목록이나 아이템 글 목록(JSON)을 고르면 팝업마다 나누어 넣습니다. 이미 있는 팝업은 건너뜁니다.</p>
           <label className={`btn btn-outline btn-sm st-pick${busy ? ' is-off' : ''}`}><FileUp size={13} /> {busy ? '넣는 중' : '목록 파일 고르기'}<input type="file" accept=".json,application/json" disabled={busy} onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void bring(f) }} /></label>
         </section>
-        <section>
-          <h3>만드는 순서</h3>
-          {part === 'item'
-            ? <ol className="iva-steps"><li>팝업 정보를 채웁니다.</li><li>현장 사진을 한꺼번에 넣고 자르기와 밝기를 맞춥니다.</li><li>사진마다 분류, 소제목, 설명을 적습니다.</li><li>검수에 보내고, 승인되면 홈페이지에 올립니다.</li></ol>
-            : <ol className="iva-steps"><li>공식 안내를 보고 팝업 정보와 글을 채웁니다.</li><li>이미지 사용 허락 메일을 보내고 답을 적습니다.</li><li>대표 사진을 넣고 검수에 보냅니다.</li><li>승인되면 홈페이지에 옮기고 주소를 적습니다.</li></ol>}
-        </section>
+        </details>
       </aside>
     </div>
   )

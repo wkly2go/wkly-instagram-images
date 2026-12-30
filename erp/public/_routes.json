@@ -7,7 +7,11 @@
     "/c/*",
     "/i/*",
     "/e/*",
-    "/health"
+    "/d/*",
+    "/w/*",
+    "/health",
+    "/popup-feed",
+    "/channel-feed"
   ],
   "exclude": []
 }

@@ -44,6 +44,10 @@ function serve(rows) {
     const respond = (data, headers = {}) => new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json', ...headers } })
     if (url.pathname === '/auth/v1/token') return respond({ access_token: 'fixture-token', refresh_token: 'fixture-refresh', expires_in: 3600, token_type: 'bearer', user: { id: 'fixture-user', aud: 'authenticated', role: 'authenticated' } })
     if (url.pathname === '/auth/v1/logout') return respond({})
+    if (url.pathname === '/rest/v1/rpc/site_photo_folders') {
+      calls.push(url.searchParams)
+      return respond([{ id: 'dir', path: '현장사진', images: 1, videos: 0, latest: null, files: null }])
+    }
     if (url.pathname !== '/rest/v1/drive_index') throw new Error(`Unexpected fixture request ${url.pathname}`)
     calls.push(url.searchParams)
     const project = url.searchParams.get('project_id')?.replace(/^eq\./, '')
@@ -102,4 +106,43 @@ test('파일이 적은 프로젝트는 예전처럼 한 번에 받는다', async
   const got = await api.listDriveIndex(SMALL)
   assert.equal(got.length, 10)
   assert.equal(calls.length, 1)
+})
+
+// 2026-12-27 파일이 3만 개인 프로젝트: 화면은 최근 5,000개만, 현장 사진(폴더별)과 찾기는 오래된 것까지
+const HUGE = 'p-huge'
+function hugeRows() {
+  const at = i => new Date(Date.UTC(2026, 11, 18) - i * 60_000).toISOString()
+  const rows = Array.from({ length: 6200 }, (_, i) => ({ id: `h${String(i).padStart(5, '0')}`, project_id: HUGE, name: `f-${i}.pdf`, mime_type: 'application/pdf', path: '00.협의자료', modified_at: at(i) }))
+  return rows
+}
+test('파일이 아주 많으면 최근 5,000개에서 멈추고 잘렸다고 알려 준다', async () => {
+  const calls = serve(hugeRows())
+  const api = await signedIn()
+  assert.equal((await api.listDriveIndex(HUGE)).length, 5000)
+  assert.equal(calls.length, 5)
+  assert.equal(api.driveIndexCut(HUGE), true)
+  await api.listDriveIndex(SMALL)
+  assert.equal(api.driveIndexCut(SMALL), false)
+})
+test('현장 사진은 폴더 장수를 한 번에 받고, 폴더를 열 때 그 폴더 사진만 받는다', async () => {
+  const calls = serve(hugeRows())
+  const api = await signedIn()
+  const [a, b] = await Promise.all([api.listSiteFolders(HUGE), api.listSiteFolders(HUGE)])
+  assert.deepEqual(a, [{ id: 'dir', path: '현장사진', images: 1, videos: 0, latest: null, files: null }])
+  assert.deepEqual(b, a)
+  assert.equal(calls.length, 1, '여러 칸이 불러도 한 번 · 파일 목록은 받지 않음')
+  await api.listFolderMedia(HUGE, 'dir')
+  const q = calls.at(-1)
+  assert.equal(q.get('project_id'), `eq.${HUGE}`)
+  assert.equal(q.get('parent_id'), 'eq.dir')
+  assert.match(q.get('or'), /image\/%.*video\/%/)
+})
+test('찾기 글의 특수 글자는 조건을 깨지 않는다', async () => {
+  const calls = serve(hugeRows())
+  const api = await signedIn()
+  await api.findDriveIndex(HUGE, '견적,서")(%')
+  const or = calls.at(-1).get('or')
+  assert.ok(or.includes('name.ilike."%견적%서%"'), or)
+  assert.equal(calls.at(-1).get('project_id'), `eq.${HUGE}`)
+  assert.deepEqual(await api.findDriveIndex(HUGE, ' %% '), [])
 })

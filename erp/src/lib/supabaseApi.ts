@@ -16,27 +16,32 @@ import { createSupabaseContentReviewApi } from './contentReviewApi'
 import { createSupabaseContentPerfApi } from './contentPerfApi'
 import { createSupabaseAdPlanApi } from './adPlan'
 import { createSupabaseAbTestApi } from './abTestApi'
-import { createSupabaseContentPlansApi } from './contentPlansApi'
+import type { ContentPlansApi } from './contentPlansApi'
 import type { AdBatchApi } from './studio/adBatchApi'
 import type { AutoWeekApi } from './studio/autoWeekApi'
 import type { AdPhotosApi } from './studio/adPhotosApi'
 import { lazyApi } from './lazyApi'
 import { createSupabaseReelPublishApi } from './reelPublishApi'
 import type { CommentApi } from './commentApi'
-import { createSupabaseBacklinkApi } from './studio/backlinkApi'
+import type { BacklinkApi } from './studio/backlinkApi'
+import type { DraftApi } from './studio/draftApi'
+import type { OutreachApi } from './studio/outreachApi'
 import { createSupabaseTrafficApi } from './trafficApi'
-import { createSupabaseSearchIndexApi } from './searchIndexApi'
-import { createSupabaseConnectApi } from './connectApi'
+import type { SearchIndexApi } from './searchIndexApi'
+import type { ConnectApi } from './connectApi'
 import { createSupabaseStudioApi } from './studio/studioApi'
 import { createSupabaseTrashApi } from './studio/trashApi'
 import { createSupabaseTemplateApi } from './studio/templateApi'
-import { createSupabaseInterviewArticleApi } from './studio/interviewArticleApi'
-import { createSupabaseLetterApi } from './studio/letterApi'
-import { createSupabaseTrendApi } from './studio/trendApi'
+import type { InterviewArticleApi } from './studio/interviewArticleApi'
+import type { LetterApi } from './studio/letterApi'
+import type { HomePostApi } from './studio/homePostApi'
+import type { TrendApi } from './studio/trendApi'
+import type { StoryApi } from './studio/storyApi'
 import type { PopupApi } from './studio/popupApi'
+import { ARTICLE_NAMES, BACKLINK_NAMES, CONNECT_NAMES, FIGMA_NAMES, HOME_NAMES, INDEX_NAMES, LETTER_NAMES, STORY_NAMES, TREND_NAMES } from './lazyNames'
 import { POPUP_NAMES } from './studio/popupNames'
 import { createSupabaseBoardApi } from './boardApi'
-import { createSupabaseFigmaApi } from './figmaApi'
+import type { FigmaApi } from './figmaApi'
 import { createSupabaseNaverMailApi } from './naverMailApi'
 import { createSupabasePersonalAccountsApi } from './personalAccountsApi'
 import { createSupabaseBoardAiApi } from './boardAiApi'
@@ -76,7 +81,7 @@ import type {
   TaxInvoiceSummary,
   ExchangeFile,
   ProjectDriveFile,
-  DriveIndexFile,
+  DriveIndexFile, SiteFolderRow,
   AiAgent,
   AgentSchedule,
   ApprovalActivity,
@@ -209,13 +214,23 @@ export function createSupabaseApi(url: string, key: string): Api {
   }
 
   /** Supabase 기본 1,000줄 제한을 넘어 전부 읽기 (정렬은 build 에서) */
-  async function pageAll<T>(build: () => { range: (a: number, b: number) => PromiseLike<{ data: unknown; error: unknown }> }): Promise<T[]> {
+  const DRIVE_COLS = 'id,project_id,name,mime_type,parent_id,path,url,icon_url,size,modified_at,modified_by'
+  const DRIVE_LIST_MAX = 5000
+  /** 파일이 너무 많아 최근 것만 받은 프로젝트 */
+  const driveCut = new Set<string>()
+  // 숨김 파일(._ · .DS_Store 등) · 참고 자료 폴더는 목록에서 뺌 · 받는 사이 순서가 밀려 겹친 줄도 한 번만
+  const shownFiles = (rows: DriveIndexFile[]) => {
+    const seen = new Set<string>()
+    return rows.filter(f => !seen.has(f.id) && !!seen.add(f.id) && !isHiddenName(f.name) && !isReferencePath(f.name, f.path))
+  }
+
+  async function pageAll<T>(build: () => { range: (a: number, b: number) => PromiseLike<{ data: unknown; error: unknown }> }, max = Infinity): Promise<T[]> {
     const out: T[] = []
     const size = 1000
     for (let from = 0; ; from += size) {
       const rows = must((await build().range(from, from + size - 1)) as never) as T[]
       out.push(...rows)
-      if (rows.length < size) return out
+      if (rows.length < size || out.length >= max) return out
     }
   }
 
@@ -274,25 +289,29 @@ export function createSupabaseApi(url: string, key: string): Api {
     ...createSupabaseContentPerfApi(sb),
     ...createSupabaseAdPlanApi(sb),
     ...createSupabaseAbTestApi(sb),
-    ...createSupabaseContentPlansApi(sb),
+    ...lazyApi<ContentPlansApi>(() => import('./contentPlansApi').then(m => m.createSupabaseContentPlansApi(sb)), { contentPlans: 1, saveContentPlan: 1, studioDrafts: 1 }),
     ...lazyApi<AdPhotosApi>(() => import('./studio/adPhotosApi').then(m => m.createSupabaseAdPhotosApi(sb)), { adPhotos: 1, setAdPhotoActive: 1 }),
-    ...lazyApi<AutoWeekApi>(() => import('./studio/autoWeekApi').then(m => m.createSupabaseAutoWeekApi(sb)), { autoDesk: 1, autoSlots: 1, autoPopups: 1, setPermit: 1, switchAuto: 1, makeAuto: 1, approveAuto: 1, setAuto: 1 }),
+    ...lazyApi<DraftApi>(() => import('./studio/draftApi').then(m => m.createSupabaseDraftApi(sb)), { listDrafts: 1, saveDraft: 1, setDraft: 1, askTrend: 1 }),
+    ...lazyApi<OutreachApi>(() => import('./studio/outreachApi').then(m => m.createSupabaseOutreachApi(sb)), { outreachDesk: 1, listOutreach: 1, switchOutreach: 1, findPopups: 1, approveOutreach: 1, setOutreach: 1 }),
+    ...lazyApi<AutoWeekApi>(() => import('./studio/autoWeekApi').then(m => m.createSupabaseAutoWeekApi(sb)), { autoDesk: 1, autoSlots: 1, autoPopups: 1, setPermit: 1, switchAuto: 1, makeAuto: 1, rewriteHowto: 1, approveAuto: 1, setAuto: 1, readyAuto: 1, saveMeal: 1 }),
     ...lazyApi<AdBatchApi>(() => import('./studio/adBatchApi').then(m => m.createSupabaseAdBatchApi(sb)), { adBatchDesk: 1, adBatches: 1, makeAdBatch: 1, decideAdBatch: 1, switchAdBatch: 1 }),
     ...createSupabaseReelPublishApi(sb),
-    ...lazyApi<CommentApi>(() => import('./commentApi').then(m => m.createSupabaseCommentApi(sb)), { commentDesk: 1, listComments: 1, switchCommentReply: 1, checkComments: 1, sendComment: 1, skipComment: 1, hideComment: 1, connectYoutubeComments: 1 }),
-    ...createSupabaseBacklinkApi(sb),
+    ...lazyApi<CommentApi>(() => import('./commentApi').then(m => m.createSupabaseCommentApi(sb)), { commentDesk: 1, listComments: 1, switchCommentReply: 1, checkComments: 1, sendComment: 1, skipComment: 1, caredComment: 1, hideComment: 1, connectYoutubeComments: 1 }),
+    ...lazyApi<BacklinkApi>(() => import('./studio/backlinkApi').then(m => m.createSupabaseBacklinkApi(sb)), BACKLINK_NAMES),
     ...createSupabaseTrafficApi(sb),
-    ...createSupabaseSearchIndexApi(sb),
-    ...createSupabaseConnectApi(sb),
+    ...lazyApi<SearchIndexApi>(() => import('./searchIndexApi').then(m => m.createSupabaseSearchIndexApi(sb)), INDEX_NAMES),
+    ...lazyApi<ConnectApi>(() => import('./connectApi').then(m => m.createSupabaseConnectApi(sb)), CONNECT_NAMES),
     ...createSupabaseStudioApi(sb),
     ...createSupabaseTrashApi(sb),
     ...createSupabaseTemplateApi(sb),
-    ...createSupabaseInterviewArticleApi(sb),
-    ...createSupabaseLetterApi(sb),
-    ...createSupabaseTrendApi(sb),
+    ...lazyApi<InterviewArticleApi>(() => import('./studio/interviewArticleApi').then(m => m.createSupabaseInterviewArticleApi(sb)), ARTICLE_NAMES),
+    ...lazyApi<LetterApi>(() => import('./studio/letterApi').then(m => m.createSupabaseLetterApi(sb)), LETTER_NAMES),
+    ...lazyApi<HomePostApi>(() => import('./studio/homePostApi').then(m => m.createSupabaseHomePostApi(sb)), HOME_NAMES),
+    ...lazyApi<TrendApi>(() => import('./studio/trendApi').then(m => m.createSupabaseTrendApi(sb)), TREND_NAMES),
+    ...lazyApi<StoryApi>(() => import('./studio/storyApi').then(m => m.createSupabaseStoryApi(sb)), STORY_NAMES),
     ...lazyApi<PopupApi>(() => import('./studio/popupApi').then(m => m.createSupabasePopupApi(sb)), POPUP_NAMES),
     ...createSupabaseBoardApi(sb),
-    ...createSupabaseFigmaApi(sb),
+    ...lazyApi<FigmaApi>(() => import('./figmaApi').then(m => m.createSupabaseFigmaApi(sb)), FIGMA_NAMES),
     ...createSupabaseNaverMailApi(sb),
     ...createSupabasePersonalAccountsApi(sb),
     ...createSupabaseBoardAiApi(sb),
@@ -401,6 +420,10 @@ export function createSupabaseApi(url: string, key: string): Api {
     },
     saveTask: t => save('tasks', t) as Promise<Task>,
     deleteTask: id => remove('tasks', id),
+    async taskToPersonal(id) {
+      const { error } = await sb.rpc('task_to_personal', { p_task: id })
+      if (error) throw error
+    },
 
     async listWorkLogs(f) {
       let q = sb.from('work_logs').select('*')
@@ -813,6 +836,10 @@ export function createSupabaseApi(url: string, key: string): Api {
       return (await save('personal_events', { ...e, updated_at: new Date().toISOString() })) as PersonalEvent
     },
     deletePersonalEvent: id => remove('personal_events', id),
+    async personalToTask(id) {
+      const { error } = await sb.rpc('personal_to_task', { p_event: id })
+      if (error) throw error
+    },
     async listSubscriptions() {
       const { data, error } = await sb.from('subscriptions').select('*').order('status').order('next_billing', { ascending: true, nullsFirst: false }).order('name')
       return error ? [] : (data as Subscription[])
@@ -1017,7 +1044,7 @@ export function createSupabaseApi(url: string, key: string): Api {
       must(await sb.rpc('menu_fold_set', { p_keys: cleanFolded(keys) }))
     },
     async listUsageChecks() {
-      return must(await sb.from('usage_checks').select('id, key, area, title, device, who, steps, expect, path, since, status, note, checked_by, checked_at, assignee_id, task_id, sort').order('sort')) as UsageCheck[]
+      return must(await sb.from('usage_checks').select('id, key, area, title, device, who, steps, expect, path, since, status, note, checked_by, checked_at, assignee_id, task_id, sort, priority').order('sort')) as UsageCheck[]
     },
     async markUsageCheck(id, status, note) {
       must(await sb.rpc('usage_check_mark', { p_id: id, p_status: status, p_note: note ?? null }))
@@ -1302,8 +1329,8 @@ export function createSupabaseApi(url: string, key: string): Api {
     },
     async seoAutoCheckNow() {
       const r = must(await sb.rpc('seo_auto_check_now')) as { new_posts?: number; checked?: number; problems?: number }
-      // 질문 순위는 검색 노출 AI(API 에이전트 SEO)가 뒤에서 잰다 — 못 맡겨도 서버 점검 결과는 그대로
-      const agent = await sb.functions.invoke('api-agents', { body: { action: 'run', code: 'SEO' } }).then(x => !x.error && !x.data?.error, () => false)
+      // 질문 순위도 서버가 규칙으로 잰다(AI 를 부르지 않음 · 2026-12-30) — 못 재도 홈페이지 점검 결과는 그대로
+      const agent = await sb.rpc('seo_questions_now').then(x => !x.error, () => false)
       return { new_posts: r.new_posts ?? 0, checked: r.checked ?? 0, problems: r.problems ?? 0, agent }
     },
     async seoAutoImprove(note) {
@@ -1657,7 +1684,7 @@ export function createSupabaseApi(url: string, key: string): Api {
       return r
     },
     async listProjectMails(projectId, clientId) {
-      let q = sb.from('mail_index').select('id,thread_id,from_name,from_addr,to_addr,subject,snippet,sent_at,labels,has_attachment,attachments,project_ids,client_id').order('sent_at', { ascending: false }).limit(80)
+      let q = sb.from('mail_index').select('id,thread_id,from_name,from_addr,to_addr,subject,snippet,sent_at,labels,has_attachment,attachments,project_ids,client_id,link_how,link_why').order('sent_at', { ascending: false }).limit(80)
       // 이 프로젝트로 연결된 것만 (같은 거래처의 다른 프로젝트 메일은 빼기 · 대표 지시 2026-11-01)
       void clientId
       q = q.contains('project_ids', [projectId])
@@ -1681,7 +1708,7 @@ export function createSupabaseApi(url: string, key: string): Api {
     async searchMailsToLink(projectId, q) {
       const t = q.trim().replace(/[%,()]/g, ' ').trim()
       if (t.length < 2) return []
-      const { data, error } = await sb.from('mail_index').select('id,thread_id,from_name,from_addr,to_addr,subject,snippet,sent_at,labels,has_attachment,attachments,project_ids,client_id')
+      const { data, error } = await sb.from('mail_index').select('id,thread_id,from_name,from_addr,to_addr,subject,snippet,sent_at,labels,has_attachment,attachments,project_ids,client_id,link_how,link_why')
         .or(`subject.ilike.%${t}%,from_addr.ilike.%${t}%,from_name.ilike.%${t}%,to_addr.ilike.%${t}%`)
         .not('project_ids', 'cs', `{${projectId}}`)
         .order('sent_at', { ascending: false }).limit(30)
@@ -1981,18 +2008,30 @@ export function createSupabaseApi(url: string, key: string): Api {
       return data as Awaited<ReturnType<Api['gmailSync']>>
     },
     async listDriveIndex(projectId) {
-      const columns = 'id,project_id,name,mime_type,parent_id,path,url,icon_url,size,modified_at,modified_by'
-      // 숨김 파일(._ · .DS_Store 등) · 참고 자료 폴더는 목록에서 뺌
-      const shown = (rows: DriveIndexFile[]) => rows.filter(f => !isHiddenName(f.name) && !isReferencePath(f.name, f.path))
-      if (!projectId) return shown(must(await sb.from('drive_index').select(columns).order('modified_at', { ascending: false, nullsFirst: false }).limit(3000)) as DriveIndexFile[])
+      if (!projectId) return shownFiles(must(await sb.from('drive_index').select(DRIVE_COLS).order('modified_at', { ascending: false, nullsFirst: false }).limit(3000)) as DriveIndexFile[])
       // 2026-12-18 대표 '프로젝트에 현장사진이 없어졌어': 서버는 한 번에 1,000줄까지만 줘서(limit 2000 을 달라고 해도)
-      // 파일이 1,000개 넘는 프로젝트는 예전 현장 사진 · 계약서 폴더가 목록에서 빠졌음 → 끝까지 나눠 받음.
+      // 파일이 1,000개 넘는 프로젝트는 예전 현장 사진 · 계약서 폴더가 목록에서 빠졌음 → 나눠 받음.
       // 같은 시각에 바뀐 파일이 쪽 경계에서 빠지거나 겹치지 않게 id 로 순서를 고정 · 같은 순간 여러 칸이 부르면 한 번만 받음
+      // 2026-12-27: 파일이 3만 개인 프로젝트가 있어 최근 5,000개까지만(나머지는 findDriveIndex · 현장 사진은 listSiteFolders)
       return reads.run(`drive_index:${projectId}`, async () => {
-        const rows = await pageAll<DriveIndexFile>(() => sb.from('drive_index').select(columns).eq('project_id', projectId).order('modified_at', { ascending: false, nullsFirst: false }).order('id'))
-        const seen = new Set<string>()
-        return shown(rows.filter(r => !seen.has(r.id) && !!seen.add(r.id)))
+        const rows = await pageAll<DriveIndexFile>(() => sb.from('drive_index').select(DRIVE_COLS).eq('project_id', projectId).order('modified_at', { ascending: false, nullsFirst: false }).order('id'), DRIVE_LIST_MAX)
+        if (rows.length >= DRIVE_LIST_MAX) driveCut.add(projectId)
+        else driveCut.delete(projectId)
+        return shownFiles(rows)
       })
+    },
+    driveIndexCut: projectId => driveCut.has(projectId),
+    listSiteFolders: projectId =>
+      reads.run(`site_folders:${projectId}`, async () => must(await sb.rpc('site_photo_folders', { p_project: projectId })) as SiteFolderRow[]),
+    async listFolderMedia(projectId, folderId) {
+      return shownFiles(await pageAll<DriveIndexFile>(() => sb.from('drive_index').select(DRIVE_COLS).eq('project_id', projectId).eq('parent_id', folderId).or('mime_type.like.image/%,mime_type.like.video/%').order('name').order('id')))
+    },
+    async findDriveIndex(projectId, words) {
+      // or() 글을 깨거나 뜻이 바뀌는 글자는 빼고 찾음
+      const w = words.replace(/[%_*,()"\\]/g, ' ').trim().replace(/\s+/g, '%')
+      if (!w) return []
+      const any = [...new Set([w.normalize('NFC'), w.normalize('NFD')])].flatMap(x => ['name', 'path', 'modified_by'].map(c => `${c}.ilike."%${x}%"`)).join(',')
+      return shownFiles(must(await sb.from('drive_index').select(DRIVE_COLS).eq('project_id', projectId).neq('mime_type', 'application/vnd.google-apps.folder').or(any).order('modified_at', { ascending: false, nullsFirst: false }).order('id').limit(300)) as DriveIndexFile[])
     },
     driveAccessToken: () => invokeDrive<{ token: string; expires_at: number }>({ action: 'token' }),
     async driveSync(full) {

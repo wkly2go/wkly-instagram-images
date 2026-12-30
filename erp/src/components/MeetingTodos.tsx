@@ -5,7 +5,7 @@ import { useAction, useApp, useAsync } from '../lib/app'
 import { todayKey } from '../lib/date'
 import { meetingRef, meetingRefPrefix, parseMeetingTodos, type TodoLine } from '../lib/meetingTodos'
 import type { Approval, Project, Task } from '../lib/types'
-import { ProjectOptions } from './ProjectOptions'
+import { ProjectOptions, taskProjects } from './ProjectOptions'
 import './MeetingTodos.css'
 
 type Row = TodoLine & { on: boolean }
@@ -59,7 +59,7 @@ export function MeetingTodos({ a }: { a: Approval }) {
       <div className="mtodo-foot">
         <select className="input" value={projectId} onChange={e => setProjectId(e.target.value)} disabled={busy} aria-label="프로젝트">
           <option value="">프로젝트 자동 (제목으로 찾음)</option>
-          <ProjectOptions projects={projects} />
+          <ProjectOptions projects={taskProjects(projects)} />
         </select>
         <button type="button" className="btn btn-blue btn-sm" disabled={busy || !todo.length} onClick={() => void create()}>{todo.length ? `${todo.length}건 할 일로 만들기` : '만들 줄이 없습니다'}</button>
       </div>

@@ -8,10 +8,15 @@
 //  blocks[].top: 그 장면의 위쪽 제목 두 줄 (2026-12-25 대표 '고정하지말고 카피문구를 다양하게'). 없으면 첫 제목(title · place)이 이어진다
 //  bar: 위쪽 제목의 바탕 'light'(흰 · 노란 바탕에 검은 글씨 · 색은 two.py BARS 와 reelTwo.ts LIGHT). 없는 예전 지시서는 검정 바탕 그대로 (2026-12-25 대표 '검정바탕말고 다른 방법을 사용해')
 //  hook: 첫 3초 규칙으로 쓴 지시서 (2026-12-25 · 서버 reel.ts HOOK_SWAPS). 첫 컷이 2.5초이고 첫 답 뒤에 로고가 나오며 큰 물음표가 없다. 없는 지시서는 예전 그대로
-//  series: 'curation' · 'tips' · 'spot' 이면 확정한 시리즈 모양 (2026-12-26 대표 '전체 확정' · reel/series.py). 없는 지시서는 예전 그대로. blocks[].here 노란 '여기 서세요' 자리 · card steps 는 한 단계씩도 되고 from 이 첫 번호
+//  series: 'curation' · 'route' · 'tips' · 'spot' 이면 확정한 시리즈 모양 (2026-12-26 대표 '전체 확정' · reel/series.py). 없는 지시서는 예전 그대로. blocks[].here 노란 '여기 서세요' 자리 · card steps 는 한 단계씩도 되고 from 이 첫 번호
 //  form 'two' 의 덧붙는 칸: blocks[].about 이름 옆 설명 · source 출처 · card 움직이는 그림 / cover.style · more · covers 고를 수 있는 커버들 (reel/hooks.py)
 
 import { readFileSync } from 'node:fs'
+
+/** 서버가 열쇠를 거절한 답인지 (폐기했거나 틀린 열쇠 · DB 오류 28000) */
+export const keyRejected = (status, text) => status === 403 && /"code"\s*:\s*"28000"/.test(text)
+/** 다음 확인까지 기다리는 시간. 열쇠를 거절당하면 다시 해도 같으니 한 시간 (2026-12-30 폐기한 열쇠로 1분마다 부르던 맥북) */
+export const waitAfter = error => (error?.key ? 60 * 60e3 : 15e3)
 
 /** 한 번에 살펴볼 클립 수 */
 export const LOOK_CLIPS = 40
@@ -36,6 +41,18 @@ const num = (v, d) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Nu
 export function spread(list, max = LOOK_CLIPS) {
   return list.length <= max ? list : Array.from({ length: max }, (_, i) => list[Math.floor(i * list.length / max)])
 }
+
+/** 한 릴스가 읽는 촬영 폴더. ROUTE 는 걷는 순서대로 여러 곳. 허락된 뿌리 밖이면 null */
+export function jobFolders(job, roots) {
+  const more = job.look?.series === 'route' && Array.isArray(job.look.folders) ? job.look.folders.map(String) : [], list = (more.length ? more : [job.source_folder]).map(f => f.normalize('NFC'))
+  return list.length <= 6 && [...list, job.source_folder.normalize('NFC')].every(r => !r.includes('..') && roots.some(x => r === x || r.startsWith(x + '/'))) ? list : null
+}
+/** 여러 폴더에서 고르게 */
+export const spreadEach = (lists, max = LOOK_CLIPS) => lists.flatMap(l => spread(l, Math.floor(max / lists.length)))
+/** AI 와 화면에 보일 클립 이름. 폴더가 여럿이면 몇 번째로 들르는 어디인지 앞에 붙인다 */
+export const clipTag = (n, folder, name) => `${n}번 ${folder.replace(/\/영상\/?$/, '').split('/').pop().trim().slice(0, 30)} · ${name}`.normalize('NFC')
+/** 음식을 제공받은 릴스는 모든 장면의 자막 아래에 적는다 (공정위 표시: 처음부터 보여야 함) */
+export const PAID = '음식을 제공받아 촬영했습니다'
 
 function cleanShots(raw, clips, used) {
   const out = []
@@ -105,8 +122,10 @@ const spot = v => (v && typeof v === 'object' ? { ...('x' in v ? { x: Math.round
 const drop = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined))
 
 /** 시리즈 릴스의 모양 이름 */
-export const SERIES = ['curation', 'tips', 'spot']
+export const SERIES = ['curation', 'route', 'tips', 'spot']
 const seriesOf = v => (SERIES.includes(v) ? v : undefined)
+/** 볼 것 장면의 수를 늘 똑같이 두는 시리즈 (2026-12-27 대표 '구성은 항상 동일하게 만들어야해'). supabase/functions/video-worker/reel.ts 의 SPACES 와 같은 값 */
+export const SPACES = { curation: 4, tips: 2 }
 /** 노란 '여기 서세요' 자리. AI 는 화면 비율(0..1)로, 편집 화면은 1080×1920 자리로 적는다. 자리를 모르면 넣지 않는다 */
 const cleanHere = v => {
   if (!v || typeof v !== 'object') return undefined
@@ -244,7 +263,7 @@ export function cleanCard(c, series) {
   if (c?.kind === 'why') return { kind: 'why' }
   if (c?.kind === 'turn' && t(c.from, 8) && t(c.to, 8)) return { kind: 'turn', from: t(c.from, 8), to: t(c.to, 8) }
   if (c?.kind === 'steps') {
-    const steps = (Array.isArray(c.steps) ? c.steps : []).slice(0, 3).map(s => drop({ label: t(s?.label, 8), icon: Object.hasOwn(ICONS, s?.icon ?? '') ? s.icon : undefined })).filter(s => s.label)
+    const steps = (Array.isArray(c.steps) ? c.steps : []).slice(0, 3).map(s => drop({ label: t(s?.label, series === 'route' ? 14 : 8), icon: Object.hasOwn(ICONS, s?.icon ?? '') ? s.icon : undefined })).filter(s => s.label)
     // 시리즈 릴스는 장면마다 한 단계씩 보여도 된다
     const from = Math.round(num(c.from, 1))
     return steps.length > (series ? 0 : 1) ? drop({ kind: 'steps', steps, from: series && from > 1 && from < 10 ? from : undefined }) : undefined
@@ -267,7 +286,7 @@ export function cleanCovers(raw, clips, first, title, series) {
   if (series) {
     // 시리즈 커버는 확정한 모양 하나: 이름 · 아래 상자 세 줄 · TIPS 할 일 셋 · SPOT 자리 이름과 서는 자리
     const c = raw?.series ?? {}, list = (v, n, size) => (Array.isArray(v) ? v : []).map(x => brief(x, size)).filter(Boolean).slice(0, n), lines = list(c.lines, 3, 26)
-    const cover = drop({ style: series, name: brief(c.name, 14) || brief(title, 14), lines, tags: list(c.tags, series === 'tips' ? 3 : series === 'spot' ? 1 : 0, 16), photo: photos[0], here: series === 'spot' ? cleanHere(c.here) : undefined })
+    const cover = drop({ style: series, name: brief(c.name, 14) || brief(title, 14), lines, tags: list(c.tags, { route: 5, tips: 3, spot: 1 }[series] ?? 0, series === 'route' ? 12 : 16), photo: photos[0], here: series === 'spot' ? cleanHere(c.here) : undefined })
     return { photos, covers: lines.length ? [cover] : [] }
   }
   const foot = brief(raw?.foot, 30), at = v => photos[num(v?.photo, 0)] ?? photos[0], out = []
@@ -330,6 +349,8 @@ export function faceShots(plan, clips) {
 /** 물건이 보이는 때, 방문객 얼굴이 없는 때로 컷을 옮긴다. 얼굴을 피할 수 없으면 people 을 켜서 가린다.
     어느 장면에도 안 보이는 아이템은 뺀다(하나는 남긴다). 뺀 이름을 돌려준다 */
 export function setSpans(plan, views, spans, clips) {
+  // 장면 수가 정해진 시리즈는 빼지 않고 처음 고른 컷으로 두고, 이름만 돌려준다 (사람이 완성본에서 봄)
+  const fixed = !!SPACES[plan.series], dim = new Set()
   // 처음에 '방문객이 보인다'고 한 컷은 다른 때로 옮겼을 때만 가림을 끈다
   const found = i => spans.find(s => s.view === i), hide = (s, old, start) => s.people === true || (old.people && Math.abs(start - old.start) < 1)
   views.forEach((v, i) => {
@@ -349,14 +370,14 @@ export function setSpans(plan, views, spans, clips) {
         const few = s && s.to - s.from < 3 && v.to - v.from - (s.to - s.from) > 1.5
         return [s ? { ...old, start: Number(start.toFixed(2)), people: few || hide(s, old, start) } : old]
       }
-      if (!s) return []
+      if (!s) { if (!fixed) return []; dim.add(b.label); return [old] }
       const start = Math.max(0, Math.min(s.from - 0.1, length - 0.8))
       return [{ ...old, start: Number(start.toFixed(2)), seconds: Number(Math.max(0.8, Math.min(5, s.to + 0.2 - start, length - start)).toFixed(2)), people: hide(s, old, start) }]
     })
     return shots.length ? { ...b, shots } : null
   })
   // 스치듯(1.2초 미만) 보이는 아이템은 다른 아이템이 둘 넘게 남으면 뺀다. 요청한 사람이 꼽은 것은 둔다
-  const brief = b => !b.asked && views.some(v => plan.blocks[v.block] === b && v.item) && views.every((v, i) => plan.blocks[v.block] !== b || !found(i) || found(i).to - found(i).from < 1.2)
+  const brief = b => !fixed && !b.asked && views.some(v => plan.blocks[v.block] === b && v.item) && views.every((v, i) => plan.blocks[v.block] !== b || !found(i) || found(i).to - found(i).from < 1.2)
   for (const [i, b] of plan.blocks.entries()) if (blocks[i] && brief(b) && blocks.filter((k, n) => k && views.some(v => v.block === n && v.item)).length > 2) blocks[i] = null
   // 짧게만 보이는 아이템은 2.4초로 넓힌다(0.6배로 늦춰 4초). 같은 파일의 이웃 아이템과는 0.4초를 띄운다
   const items = blocks.flatMap((b, i) => (b && views.some(v => v.block === i && v.item) ? b.shots : [])), seen = new Map(items.map(s => [s, s.seconds]))
@@ -374,7 +395,7 @@ export function setSpans(plan, views, spans, clips) {
   if (out.length) plan.covers = plan.covers.filter((c, i) => !i || c.style === 'grid' || !lost.has(c.photo.clip) || stay.has(c.photo.clip))
   plan.blocks = left
   fillShort(plan, clips, seen)
-  return out.map(b => b.label)
+  return fixed ? [...dim] : out.map(b => b.label)
 }
 
 /** 촬영본이 멘트보다 짧아 심하게 느려지거나 멈출 장면에, 이미 확인한 배경 컷을 이어 붙인다 (2026-12-24 시험 편: 2.2초 파일로 6초를 채움).
@@ -405,7 +426,7 @@ export function cleanTwo(raw, clips, kind) {
     const say = line(b?.say, 90), shots = cleanShots(b?.shots, clips, used)
     if (!say || !shots.length) continue
     if (!(b.role in ORDER)) return null
-    const middle = b.role === 'brand' || b.role === 'space', card = middle || series ? cleanCard(b.card, series) : undefined
+    const middle = b.role === 'brand' || b.role === 'space', card = (middle || series) && (series !== 'curation' || b.card?.kind === 'when') ? cleanCard(b.card, series) : undefined
     const here = series === 'spot' ? cleanHere(b.here) : undefined
     if (here) shots.length = 1
     blocks.push(drop({ role: b.role, top: b.role === 'open' ? undefined : cleanTop(b.top), label: middle && !card ? brief(b.label, 14) : '', about: middle && !card ? brief(b.about, 18) || undefined : undefined, card, source: line(b.source, 40) || undefined, here, asked: b.role === 'space' && !card && b.asked === true ? true : undefined, say, read: line(b.read, 160) || readAloud(say), facts: [], shots }))
@@ -414,6 +435,12 @@ export function cleanTwo(raw, clips, kind) {
   // 날짜 카드는 마지막 질문 바로 앞으로
   blocks.sort((a, b) => ORDER[a.role] - ORDER[b.role] || (a.card?.kind === 'when') - (b.card?.kind === 'when'))
   const count = role => blocks.filter(b => b.role === role).length, title = brief(raw?.title, 18), place = brief(raw?.place, 18)
+  // 구성을 늘 똑같이 두는 시리즈: 넘친 볼 것은 뒤에서 빼고 마지막 장면(가는 정보 · 고친 뒤)은 남긴다. 모자라거나 말이 길면 다시 쓰게 한다
+  const want = SPACES[series]
+  if (want) {
+    while (count('space') > want) blocks.splice(blocks.findLastIndex(b => b.role === 'space') - 1, 1)
+    if (count('space') < want || blocks.reduce((a, b) => a + syllables(b.say), 0) > TWO_LIMIT) return null
+  }
   // 59초가 넘을 것 같으면 뒤쪽 아이템부터 뺀다
   while (blocks.reduce((a, b) => a + syllables(b.say), 0) > TWO_LIMIT) {
     const last = f => blocks.findLastIndex(b => b.role === 'space' && f(b)), spare = last(b => !b.card && !b.asked), why = last(b => b.card?.kind === 'turn' || b.card?.kind === 'why')

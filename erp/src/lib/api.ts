@@ -23,6 +23,8 @@ import type { AdPhotosApi } from './studio/adPhotosApi'
 import type { ReelPublishApi } from './reelPublishApi'
 import type { CommentApi } from './commentApi'
 import type { BacklinkApi } from './studio/backlinkApi'
+import type { DraftApi } from './studio/draftApi'
+import type { OutreachApi } from './studio/outreachApi'
 import type { TrafficApi } from './trafficApi'
 import type { SearchIndexApi } from './searchIndexApi'
 import type { ConnectApi } from './connectApi'
@@ -31,7 +33,9 @@ import type { TrashApi } from './studio/trashApi'
 import type { TemplateApi } from './studio/templateApi'
 import type { InterviewArticleApi } from './studio/interviewArticleApi'
 import type { LetterApi } from './studio/letterApi'
+import type { HomePostApi } from './studio/homePostApi'
 import type { TrendApi } from './studio/trendApi'
+import type { StoryApi } from './studio/storyApi'
 import type { PopupApi } from './studio/popupApi'
 import type { BoardApi } from './boardApi'
 import type { FigmaApi } from './figmaApi'
@@ -59,7 +63,7 @@ import type { LedgerEntry, LedgerFile, LedgerRecurring, LedgerStatus, MaterialIt
   AgentSchedule,
   ActivityInputKind,
   ApprovalActivity,
-  DriveIndexFile,
+  DriveIndexFile, SiteFolderRow,
   Subscription,
   PersonalEvent,
   TaxInvoice,
@@ -225,7 +229,7 @@ export type AgentDraft = { agent_id: string; seq: number; text: string; status: 
  * - supabaseApi: 실제 운영 (Supabase)
  * - demoApi: 환경변수가 없을 때 브라우저 저장소로 동작하는 체험판
  */
-export interface Api extends AutoWeekApi, SalesStrategyApi, SalesApi, GrowthApi, SalesReportApi, DesignApi, IlwiApi, GovApi, AcctApi, CollabApi, BoardApi, FigmaApi, NaverMailApi, PersonalAccountsApi, BoardAiApi, AdminConsoleApi, CompanyApi, PlansApi, AdAutopilotApi, VideoEditsApi, CompetitorApi, ApiAgentsApi, EstimateShareApi, ContentReviewApi, ContentPerfApi, AdPlanApi, AbTestApi, ContentPlansApi, AdPhotosApi, AdBatchApi, ReelPublishApi, CommentApi, BacklinkApi, TrafficApi, SearchIndexApi, ConnectApi, StudioApi, InterviewArticleApi, LetterApi, TrendApi, PopupApi, TrashApi, TemplateApi {
+export interface Api extends AutoWeekApi, HomePostApi, DraftApi, OutreachApi, SalesStrategyApi, SalesApi, GrowthApi, SalesReportApi, DesignApi, IlwiApi, GovApi, AcctApi, CollabApi, BoardApi, FigmaApi, NaverMailApi, PersonalAccountsApi, BoardAiApi, AdminConsoleApi, CompanyApi, PlansApi, AdAutopilotApi, VideoEditsApi, CompetitorApi, ApiAgentsApi, EstimateShareApi, ContentReviewApi, ContentPerfApi, AdPlanApi, AbTestApi, ContentPlansApi, AdPhotosApi, AdBatchApi, ReelPublishApi, CommentApi, BacklinkApi, TrafficApi, SearchIndexApi, ConnectApi, StudioApi, InterviewArticleApi, LetterApi, TrendApi, StoryApi, PopupApi, TrashApi, TemplateApi {
   mode: 'supabase' | 'demo'
 
   // 인증
@@ -282,6 +286,8 @@ export interface Api extends AutoWeekApi, SalesStrategyApi, SalesApi, GrowthApi,
   listTasks(filter?: TaskFilter): Promise<Task[]>
   saveTask(t: Draft<Task>): Promise<Task>
   deleteTask(id: string): Promise<void>
+  /** 내 할 일을 나만 보는 개인 일정으로 — 저절로 적힌 업무 일지 줄도 함께 지움 (개인 일정은 일지에 넣지 않음) */
+  taskToPersonal(id: string): Promise<void>
 
   // 업무 일지
   listWorkLogs(filter: WorkLogFilter): Promise<WorkLog[]>
@@ -412,6 +418,8 @@ export interface Api extends AutoWeekApi, SalesStrategyApi, SalesApi, GrowthApi,
   listPersonalEvents(): Promise<PersonalEvent[]>
   savePersonalEvent(e: Partial<PersonalEvent> & Pick<PersonalEvent, 'title' | 'start_date' | 'end_date'>): Promise<PersonalEvent>
   deletePersonalEvent(id: string): Promise<void>
+  /** 개인 일정을 회사 일정(내 담당 할 일)으로 — 팀에 보임 */
+  personalToTask(id: string): Promise<void>
   listSubscriptions(): Promise<Subscription[]>
   saveSubscription(s: Draft<Subscription>): Promise<Subscription>
   deleteSubscription(id: string): Promise<void>
@@ -576,9 +584,9 @@ export interface Api extends AutoWeekApi, SalesStrategyApi, SalesApi, GrowthApi,
   listAdReports(): Promise<AdReport[]>
   /** 검색 노출 점검 (SEO · AEO · GEO) 최근 측정값 */
   listSeoChecks(): Promise<SeoCheck[]>
-  /** 검색 노출 지금 자동 점검 (관리자): 서버가 홈페이지를 읽어 기술 항목 · 새 게시물을 재고, 검색 노출 AI 실행을 맡김 */
+  /** 검색 노출 지금 자동 점검 (관리자): 서버가 홈페이지를 읽어 기술 항목 · 새 게시물 · 질문 순위를 규칙으로 잼(AI 안 씀) */
   seoAutoCheckNow(): Promise<{ new_posts: number; checked: number; problems: number; agent: boolean }>
-  /** 자동 개선: 검색 노출 AI 에게 이번 회차 지시(note)로 개선안 작성을 맡김 (관리자) */
+  /** AI에게 자세히 묻기: 검색 노출 AI 에게 이번 회차 지시(note)로 개선안 작성을 맡김 (관리자) */
   seoAutoImprove(note: string): Promise<void>
   /** 검색 노출 AI 가 만든 개선안 (최근 3개) */
   seoImprovePlans(): Promise<{ id: string; report_date: string; run_at: string | null; title: string; summary: string | null; body: string | null }[]>
@@ -667,6 +675,14 @@ export interface Api extends AutoWeekApi, SalesStrategyApi, SalesApi, GrowthApi,
   driveAccessToken(): Promise<{ token: string; expires_at: number } | null>
   /** 프로젝트 폴더 안 파일 (자동 동기화된 목록). projectId 가 없으면 전체 (최근 고친 순) */
   listDriveIndex(projectId?: string): Promise<DriveIndexFile[]>
+  /** 파일이 아주 많은 프로젝트라 listDriveIndex 가 최근 것만 준 상태인지 (listDriveIndex 를 받은 뒤에 물음) */
+  driveIndexCut(projectId: string): boolean
+  /** 드라이브의 현장 사진 폴더마다 몇 장인지 (오래된 것까지 모두 · 사진 목록은 listFolderMedia 로 열 때만) */
+  listSiteFolders(projectId: string): Promise<SiteFolderRow[]>
+  /** 드라이브 폴더 하나의 사진 · 영상 */
+  listFolderMedia(projectId: string, folderId: string): Promise<DriveIndexFile[]>
+  /** 프로젝트 폴더 파일을 이름 · 폴더 · 고친 사람으로 서버에서 찾기 (오래된 파일까지 · 최근 고친 순 300개) */
+  findDriveIndex(projectId: string, words: string): Promise<DriveIndexFile[]>
   /** 회사 지메일: 이 프로젝트(또는 그 거래처)와 연결된 메일 */
   listProjectMails(projectId: string, clientId: string | null): Promise<MailItem[]>
   /** 메일 → 프로젝트 손으로 붙이기 · 떼기 (2026-11-21 · 같은 대화 전체 · 바뀐 메일 수) */

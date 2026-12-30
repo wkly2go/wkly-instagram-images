@@ -70,3 +70,10 @@ export function adFreshness(last: string | null, today: string): AdFreshness {
   const gapDays = Math.round((Date.parse(`${yesterday}T00:00:00Z`) - Date.parse(`${last}T00:00:00Z`)) / 86400000)
   return gapDays <= 1 ? { state: 'fresh', last } : { state: 'stale', last, gapDays }
 }
+
+/** 상태 글을 짧은 상태와 설명으로 나눔: '운영 가능(학습 중) — 12/21 입찰…' → 배지 '운영 가능(학습 중)' + 설명. 금액 앞 '₩'는 뺌(금액은 숫자와 콤마만) */
+export function splitStatus(status: string): { state: string; note: string } {
+  const text = status.replace(/₩\s*/g, '').trim()
+  const m = text.match(/^(.+?)\s+[—–·-]\s+(.+)$/s)
+  return m ? { state: m[1], note: m[2] } : { state: text, note: '' }
+}

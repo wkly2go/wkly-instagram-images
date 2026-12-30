@@ -5,6 +5,16 @@ export interface ReelPost { id: string; review_id: string; version: number; serv
 export interface Channel { service: Service; id: string; name: string; problem?: string; /** 고칠 수 있는 곳 */ fix?: string; /** Buffer 를 거치지 않고 유튜브에 바로 */ direct?: boolean; /** 오늘 한도를 다 써서 예약되는 시각 (ISO) */ at?: string }
 export interface PublishLinks { buffer: boolean; youtube: boolean }
 
+/** 배포 전에 사람이 누르는 확인 (2026-12-30) */
+export const FACES = '모든 방문객 얼굴이 가려졌는지 영상을 보고 확인했습니다'
+interface FacesJob { look?: { manual?: boolean } | null; plan?: unknown; finished_at?: string | null; faces_ok_at?: string | null }
+/** 얼굴을 사람이 확인해야 하는 릴스인가: 직접 쓴 것이거나 맥이 '얼굴을 다시 확인하지 못했다'고 적은 것 (DB reel_faces_open 과 같은 규칙 · 함께 고칠 것) */
+export function facesOpen(j: FacesJob): boolean {
+  const plan = j.plan as { voice_note?: string; research_note?: string } | null | undefined
+  if (j.look?.manual !== true && !`${plan?.voice_note ?? ''} ${plan?.research_note ?? ''}`.includes('방문객 얼굴이 남았는지 다시 확인하지 못했습니다')) return false
+  return !j.faces_ok_at || (!!j.finished_at && j.faces_ok_at < j.finished_at)
+}
+
 export const SERVICES: Service[] = ['instagram', 'youtube', 'tiktok']
 export const SERVICE_NAME: Record<Service, string> = { instagram: '인스타그램', youtube: '유튜브 쇼츠', tiktok: '틱톡' }
 /** 올릴 수 있는 영상 크기 (인스타그램 릴스 300MB) */
@@ -39,15 +49,21 @@ export function publishProblem(caption: string, title: string, services: Service
   return null
 }
 
-/** '배포하기'로 올릴 수 있는 채널. 영상 하나짜리 릴스는 세 채널, 사진 1~20장 피드는 인스타그램 (서버 reel_publish_begin 과 같은 규칙) */
+/** 피드의 영상 장 하나 */
+export const CLIP_MAX = 40 * 1024 * 1024
+/** '배포하기'로 올릴 수 있는 채널. 영상 하나짜리 릴스는 세 채널, 1~20장 피드(사진, 영상은 한 장까지)는 인스타그램 (서버 reel_publish_begin 과 같은 규칙) */
 export function publishTo(kind: string, files: { mime: string }[]): Service[] {
   if (kind === '릴스') return files.length === 1 && files[0].mime === 'video/mp4' ? SERVICES : []
-  return kind === '피드' && files.length > 0 && files.length <= 20 && files.every(f => f.mime === 'image/jpeg' || f.mime === 'image/png') ? ['instagram'] : []
+  const clips = files.filter(f => f.mime === 'video/mp4').length, pics = files.filter(f => f.mime === 'image/jpeg' || f.mime === 'image/png').length
+  return kind === '피드' && pics > 0 && clips <= 1 && pics + clips === files.length && files.length <= 20 ? ['instagram'] : []
 }
 
+/** 검색에 걸리게 하는 동네 해시태그. 글에 적힌 동네만 */
+export const areaTag = (text: string) => { const a = text.match(/성수|여의도|홍대|잠실|한남|강남|용산|연남|명동|북촌/)?.[0]; return a ? `${a}팝업` : '' }
+
 interface PlanLike {
-  title?: string; title_caption?: string; place?: string
-  blocks?: { role?: string; label?: string; about?: string; say?: string; card?: { kind: string; open?: string; until?: string; hours?: string; book?: string }; facts?: [string, string][] }[]
+  title?: string; title_caption?: string; place?: string; series?: string
+  blocks?: { role?: string; label?: string; about?: string; say?: string; source?: string; card?: { kind: string; steps?: { label: string }[]; open?: string; until?: string; hours?: string; book?: string }; facts?: [string, string][] }[]
   cover?: { name?: string }; covers?: { style?: string; name?: string }[]
 }
 const day = (d?: string) => (d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? `${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일` : '')
@@ -58,12 +74,15 @@ export function draftPost(plan: PlanLike | null | undefined, title: string): { c
   const brand = of('brand'), close = of('close'), when = blocks.find(b => b.card?.kind === 'when')?.card
   const name = (plan?.covers?.find(c => c.style === 'item')?.name || plan?.cover?.name || title).trim()
   const dates = [day(when?.open), when?.until ? `${day(when.until)}까지` : ''].filter(Boolean).join('부터 ')
+  // ROUTE: 걷는 순서. 음식을 제공받았으면 글의 첫 줄에 밝힌다
+  const walk = plan?.series === 'route' ? blocks.flatMap(b => b.card?.steps?.map(s => s.label) ?? []) : [], paid = walk.length ? blocks.find(b => b.source?.includes('제공받아'))?.source : ''
+  if (walk.length) return { title: `${name} | 팝업 코스`.slice(0, 100), caption: squash([paid, of('open')?.say, walk.map((w, i) => `${i + 1}. ${w}`).join('\n'), close?.say, ['팝업스토어', '더위클리', '팝업추천', '주말나들이'].map(t => `#${t}`).join(' ')].filter(Boolean).join('\n\n')) }
   const items = blocks.filter(b => b.role === 'space' && !b.card && b.label).map(b => b.label)
   const rows = [
     [of('open')?.say, [brand?.label, brand?.about].filter(Boolean).join(', ')].filter(Boolean).join('\n'),
     [dates && `기간: ${dates}`, when?.hours && `운영: ${when.hours}`, when?.book && `방문: ${when.book}`, ...(close?.facts ?? []).filter(f => f[1]).map(f => `${f[0]}: ${f[1]}`), items.length > 0 && `볼거리: ${items.join(', ')}`].filter(Boolean).join('\n'),
     close?.say ?? '',
-    [...new Set([name, '팝업스토어', '더위클리', '팝업추천', '주말나들이'].map(t => `#${t.replace(/[^0-9A-Za-z가-힣_]/g, '')}`).filter(t => t.length > 1))].join(' '),
+    [...new Set([name, areaTag(blocks.map(b => b.say ?? '').join(' ')), '팝업스토어', '더위클리', '팝업추천'].map(t => `#${t.replace(/[^0-9A-Za-z가-힣_]/g, '')}`).filter(t => t.length > 1))].join(' '),
   ]
   const ask = [plan?.title ?? plan?.title_caption, plan?.place].filter(Boolean).join(' ')
   return { caption: squash(rows.filter(Boolean).join('\n\n')), title: [ask, name].filter(Boolean).filter((t, i, a) => !i || !a[0].includes(t)).join(' | ').slice(0, 100) || title.slice(0, 100) }

@@ -24,10 +24,12 @@
 .mlk-act select { width: 100%; min-width: 0; max-width: 100%; }
 .mlk-btns { display: flex; flex-wrap: wrap; gap: 6px; }
 .mlk-btns .btn { white-space: nowrap; }
+.mlk-maybe { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.mlk-maybe .btn { height: auto; min-height: 28px; max-width: 100%; white-space: normal; text-align: left; }
 .mlk-hint { color: var(--tx-sub); }
 @container mlk (max-width: 640px) {
   .mlk-item { grid-template-columns: minmax(0, 1fr); }
 }
 @media (pointer: coarse) {
-  .mlk-btns .btn { min-height: 40px; }
+  .mlk-btns .btn, .mlk-maybe .btn { min-height: 40px; }
 }

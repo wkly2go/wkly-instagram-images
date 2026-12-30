@@ -4,13 +4,15 @@
 //  - 예전 '왓츠 아이템' 지시서를 쓰던 글은 2026-12-24 대표 '2안만 사용해' 로 뺐다 (PR 879 까지의 기록에 있음). 이미 만든 것을 고쳐 다시 만드는 것은 그대로 된다
 
 export const PLAN_MODEL = 'claude-opus-5-5'
+/** 기사 찾기와 절약 모드에서 쓰는 모델 */
+export const SAVER_MODEL = 'claude-sonnet-5-5'
 /** 답 길이 한도. 6000 이던 때 멘트가 긴 지시서가 중간에 끊겨 못 읽었음 (2026-12-23 · 보통 3000–5500) */
 export const PLAN_MAX_TOKENS = 12_000
 export const MAX_CLIPS = 40
 /** 장면 사진 한 장(base64 글자 수) 한도 — 약 210KB (40장이 요청 한도 12MB 안에 들게) */
 export const MAX_IMAGE_CHARS = 280_000
-/** 하루에 지시서를 만들 수 있는 횟수 (처리기가 잘못 돌아도 여기서 멈춤) */
-export const DAILY_PLAN_LIMIT = 40
+/** 하루에 AI 를 부를 수 있는 횟수, 쓰임(지시서 · 장면 확인 · 자료 조사)마다 따로 (처리기가 잘못 돌아도 여기서 멈춤 · 2026-12-27 대표 '늘려 100회로') */
+export const DAILY_PLAN_LIMIT = 100
 
 export interface PlanJob { title: string; template: string; instructions: string | null; target_seconds: number; parent_plan?: unknown }
 export interface PlanClip { name: string; duration: number; times: number[]; image: string }

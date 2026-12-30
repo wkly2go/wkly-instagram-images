@@ -44,7 +44,7 @@ function SiteDayLog({ projectId }: { projectId: string }) {
     let alive = true
     void Promise.all([
       api.listFieldUploads(30, projectId).catch(() => [] as FieldUpload[]),
-      api.listDriveIndex(projectId).then(siteFolders).catch(() => [] as SiteFolder[]),
+      api.listSiteFolders(projectId).then(siteFolders).catch(() => [] as SiteFolder[]),
       api.listPayments({ projectId }).catch(() => [] as Payment[]),
       api.listTasks({ projectId }).catch(() => [] as Task[]),
       api.listSitePhotos(projectId).catch(() => [] as SiteShot[]),

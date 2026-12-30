@@ -2,7 +2,7 @@
 //  - tools/video-worker/reel/two.py 와 같은 계산 · 같은 자리 — 한쪽을 고치면 함께 고칠 것 (tests/reel-edit.test.ts 가 시간표를 견줌)
 //  - 종이 결 · 찢은 가장자리 · 빙글 도는 넘김 · 로고가 깨졌다 맞춰지는 것은 완성본에서만
 import { cutsOf, FPS, H, held, clip, round, split, W, chunks, wordTimes, type BlockTime, type CutTime, type ItemId, type Line, type ReelBlock, type ReelCard, type ReelPlan, type ReelStep, type Spot, type Timing } from './reelEdit.ts'
-import { dressSeries, SERIES_END, shifted } from './reelSeries.ts'
+import { dressSeries, SHIFT, shifted } from './reelSeries.ts'
 import art from '../../../tools/video-worker/reel/icons.json' with { type: 'json' }
 
 export const ICONS = art as unknown as Record<string, { name: string; art: unknown[][] }>
@@ -53,22 +53,21 @@ function cardTime(card: ReelCard | undefined, times: [string, number][], at: num
 }
 export function timelineTwo(plan: ReelPlan): Timing {
   const last = plan.blocks.length - 1, look = plan.look ?? {}, blocks: BlockTime[] = [], sounds: [number, string][] = [], extra: [number, string][] = []
-  const logo = plan.series ? 0 : LOGO // 시리즈 릴스에는 로고 화면이 없다
   let at = 0, turn = 0
   plan.blocks.forEach((b, i) => {
     const { seconds, words } = wordTimes(b, 6.5), lead = i ? 0 : LEAD, said = round(seconds * FPS), put = { ...look, ...b.put }
     const turns = words.slice(1).filter((_, n) => /[.!?…]$/.test(words[n][0])).map(w => w[1])
     const wants = b.shots.map(s => Math.max(0.5, s.seconds || 2)), size = lead + said + (i === last ? TAIL : REST)
     const frames = b.hold ? held(size, wants) : split(size, wants, turns.length ? lead + round(turns[0] * FPS) : 0), stop = at + frames.reduce((a, f) => a + f, 0)
-    if (!i) frames[frames.length - 1] += logo
+    if (!i) frames[frames.length - 1] += LOGO
     const cuts: CutTime[] = cutsOf(plan, b, frames, at, turn)
     turn += cuts.length
-    const end = stop + (i ? 0 : logo), times = words.map(([w, t]): [string, number] => [w, at + lead + round(t * FPS)]), rows = put.sub?.off || !times.length ? [] : captions(b.say)
+    const end = stop + (i ? 0 : LOGO), times = words.map(([w, t]): [string, number] => [w, at + lead + round(t * FPS)]), rows = put.sub?.off || !times.length ? [] : captions(b.say)
     const says = rows.map((row, n): Line => {
       const lines = row.map(l => l.map(j => times[j][0]).join(' ').replace(/[.,]$/, ''))
       return { s: lines.join('\n'), at: n ? Math.max(at, times[row[0][0]][1] - 1) : at, end: n + 1 < rows.length ? times[rows[n + 1][0][0]][1] - 1 : Math.min(stop, at + lead + said + 4) }
     })
-    const card = cardTime(b.card, times, at, stop), ask = i || plan.series ? null : plan.hook ? stop : times[times.length - 1]?.[1] ?? at
+    const card = cardTime(b.card, times, at, stop), ask = i ? null : plan.hook ? stop : times[times.length - 1]?.[1] ?? at
     if (plan.series && card?.card.kind === 'steps') { card.marks = [at, ...card.marks!.slice(1)]; card.first = at } // 첫 단계는 장면과 함께 나온다
     const note = b.label && !plan.series && !card && !put.note?.off ? { at: at + 3, end: stop } : null
     for (const c of cuts) if (c.shot.sound) extra.push([c.at, c.shot.sound])
@@ -82,7 +81,7 @@ export function timelineTwo(plan: ReelPlan): Timing {
     blocks.push({ start: at, end, voice: at + lead, seconds, cuts, says, note, intro: null, click: null, card, ask, stop })
     at = end
   })
-  const total = at + (plan.outro === false ? 0 : plan.series ? SERIES_END : END), mute = plan.look?.mute ?? []
+  const total = at + (plan.outro === false ? 0 : END), mute = plan.look?.mute ?? []
   if (total > at) sounds.push([at - 12, 'finish'])
   return { blocks, total, sounds: [...sounds.filter(([, k]) => !mute.includes((k === 'chime' ? 'logo' : k === 'finish' ? 'end' : k) as never)), ...extra] }
 }
@@ -125,6 +124,16 @@ function headline(x: Ctx, text: string, mark: string, room = 844) {
     left += size + gap; spot += w.length + 1
   }
   return rows
+}
+/** 운영 시간 글에서 쉬는 요일(월=0). '월 휴관' 이나, 하루만 빠진 '화~일 11:00~19:00' 이면 월요일. '월~목 …' 은 평일 시간만 적은 것일 수 있어 쉬는 날로 보지 않는다. tools/video-worker/reel/two.py shut 과 같은 규칙 */
+export function shut(hours = ''): Set<number> {
+  const names = '월화수목금토일', rest = new Set([...hours.matchAll(/(?<![가-힣])([월화수목금토일])(?:요일)?\s*휴[관무점]/g)].map(m => names.indexOf(m[1]))), open = new Set<number>()
+  for (const [, a, b] of hours.replace(/(?<![가-힣])[월화수목금토일](?:요일)?\s*휴[관무점]/g, '').matchAll(/(?<![가-힣])([월화수목금토일])(?:요일)?(?:\s*[~–-]\s*([월화수목금토일])(?:요일)?)?(?![가-힣])/g)) {
+    const x = names.indexOf(a), y = names.indexOf(b ?? a)
+    for (let n = 0; n <= (y - x + 7) % 7; n++) open.add((x + n) % 7)
+  }
+  if (open.size === 6) for (let d = 0; d < 7; d++) if (!open.has(d)) rest.add(d)
+  return rest
 }
 export function weeks(open: string | undefined, until: string): { from: Date; to: Date; rows: Date[] } {
   const day = (s: string) => new Date(`${s}T00:00:00Z`), monday = (d: Date) => new Date(d.getTime() - (d.getUTCDay() + 6) % 7 * 864e5)
@@ -200,11 +209,11 @@ function drawCard(x: Ctx, c: ReelCard, t: number, first: number, second: number)
       x.strokeStyle = color; x.lineWidth = w; x.lineCap = 'round'; x.lineJoin = 'round'; x.beginPath(); x.moveTo(470, MID); x.lineTo(end, MID); x.moveTo(end - tip, MID - tip); x.lineTo(end, MID); x.lineTo(end - tip, MID + tip); x.stroke()
     }
   } else if (c.kind === 'when' && /^\d{4}-\d\d-\d\d$/.test(c.until)) {
-    const w = weeks(c.open, c.until), high = 130 + 84 * w.rows.length, y0 = MID - (high + 70) / 2, drop = (1 - ease(t / 0.3)) * 700
+    const w = weeks(c.open, c.until), high = 130 + 84 * w.rows.length, y0 = MID - (high + 70) / 2, drop = (1 - ease(t / 0.3)) * 700, off = shut(c.hours)
     x.fillStyle = '#faf8f0'; x.fillRect(90, y0 - drop, 900, high)
     at(x, 540, y0 + 56, back((t - 0.12) / 0.3), 0, 1, () => { x.font = han(60); x.fillStyle = BLACK; middle(x, `${w.to.getUTCMonth() + 1}월 ${w.to.getUTCDate()}일까지`, 0, 0) })
     w.rows.forEach((monday, r) => { for (let d = 0; d < 7; d++) {
-      const day = new Date(monday.getTime() + d * 864e5), cx = 186 + d * 118, cy = y0 + 138 + r * 84, on = day >= w.from && day <= w.to, lit = day.getTime() === w.to.getTime() && first > 0
+      const day = new Date(monday.getTime() + d * 864e5), cx = 186 + d * 118, cy = y0 + 138 + r * 84, on = day >= w.from && day <= w.to && !off.has(d), lit = day.getTime() === w.to.getTime() && first > 0
       at(x, cx, cy, back((t - 0.22 - (r * 7 + d) * 0.02) / 0.25) * (1 + (lit ? 0.24 * ease(first / 0.2) : 0)), 0, 1, () => plate(x, String(day.getUTCDate()), han(46), on ? BLACK : '#aaaaaa', on ? YELLOW : '#e8e6de', 20, 10, 10))
       if (lit) { x.strokeStyle = '#eb2828'; x.lineWidth = 7; x.beginPath(); x.ellipse(cx, cy, 58, 50, -0.14, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ease((first - 0.1) / 0.35)); x.stroke() }
     } })
@@ -217,6 +226,15 @@ function drawCard(x: Ctx, c: ReelCard, t: number, first: number, second: number)
 const DIM: Partial<Record<ReelCard['kind'], number>> = { number: 0.33, news: 0.48, why: 0.36 }
 const SHEET: Partial<Record<ReelCard['kind'], string>> = { turn: '#ece8de', when: '#4860e2', steps: '#8062d6' }
 
+/** 여는 장면 끝의 물음표와 인트로(로고) */
+function opening(x: Ctx, time: BlockTime, f: number, mark: (left: number, top: number, width: number) => void, mid: number) {
+  const stop = time.stop ?? time.end, sec = (from: number) => (f - from) / FPS
+  if (time.ask == null || f < time.ask) return
+  if (f < stop) return at(x, 540, mid, back(sec(time.ask) / 0.34), 6 * Math.sin(Math.floor(sec(time.ask) * 12) / 2), 1, () => big(x, '?', 300, YELLOW, 10))
+  const p = sec(stop), go = clip((p - 0.15) / 0.5, 0, 1), w = 520 * (1 + 0.04 * p)
+  x.fillStyle = `rgba(14,18,44,${0.93 * ease(p / 0.22)})`; x.fillRect(0, 0, W, H)
+  if (go > 0) { x.save(); x.globalAlpha = Math.min(1, go * 1.6); x.fillStyle = `rgb(255,255,${Math.round(255 * go)})`; mark(540 - w / 2, mid - w * 101.03 / 640, w); x.restore() }
+}
 /** 사람이 더 넣은 글 */
 function moreTexts(x: Ctx, plan: ReelPlan, t: Timing, n: number, f: number, items: Box[]) {
   const time = t.blocks[n], b = plan.blocks[n], stop = time.stop ?? time.end
@@ -233,7 +251,7 @@ export function dressTwo(x: Ctx, plan: ReelPlan, t: Timing, n: number, f: number
     const now = t.blocks[n].card!, since = (from: number) => (f - from) / FPS
     x.fillStyle = SHEET[c.kind] ?? `rgba(0,0,0,${DIM[c.kind]! * (c.kind === 'why' ? ease(since(now.at) / 0.15) : 1)})`; x.fillRect(0, 0, W, H)
     shifted(x, () => drawCard(x, c, since(now.at), since(now.first), since(now.second)))
-  }, items => moreTexts(x, plan, t, n, f, items))
+  }, items => moreTexts(x, plan, t, n, f, items), () => opening(x, t.blocks[n], f, mark, MID + SHIFT))
   const time = t.blocks[n], b = plan.blocks[n], look = plan.look ?? {}, items: Box[] = [], sec = (from: number) => (f - from) / FPS
   const card = time.card && time.card.at <= f && f < time.card.end ? time.card : null
   if (card) {
@@ -242,15 +260,7 @@ export function dressTwo(x: Ctx, plan: ReelPlan, t: Timing, n: number, f: number
     if (card.card.kind === 'steps') drawSteps(x, card.card.steps, f / FPS, card.marks!)
     else drawCard(x, card.card, sec(card.at), sec(card.first), sec(card.second))
   }
-  const stop = time.stop ?? time.end
-  if (time.ask != null) {
-    if (f >= stop) {
-      const p = sec(stop)
-      x.fillStyle = `rgba(14,18,44,${0.93 * ease(p / 0.22)})`; x.fillRect(0, 0, W, H)
-      const go = clip((p - 0.15) / 0.5, 0, 1), w = 520 * (1 + 0.04 * p)
-      if (go > 0) { x.save(); x.globalAlpha = Math.min(1, go * 1.6); x.fillStyle = `rgb(255,255,${Math.round(255 * go)})`; mark(540 - w / 2, MID - w * 101.03 / 640, w); x.restore() }
-    } else if (f >= time.ask) at(x, 540, MID, back(sec(time.ask) / 0.34), 6 * Math.sin(Math.floor(sec(time.ask) * 12) / 2), 1, () => big(x, '?', 300, YELLOW, 10))
-  }
+  opening(x, time, f, mark, MID)
   const g = x.createLinearGradient(0, 0, 0, H)
   for (const [y, k] of [[0, 0.08], [380, 0.08], [560, 0], [1030, 0], [1120, 0.2], [1330, 0.2], [1460, 0], [H, 0]]) g.addColorStop(y / H, `rgba(0,0,0,${k})`)
   x.fillStyle = g; x.fillRect(0, 0, W, H)

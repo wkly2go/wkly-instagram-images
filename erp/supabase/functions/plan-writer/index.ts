@@ -24,14 +24,15 @@ async function work(id: string) {
     if (error || !data) throw new Error('context')
     const c = data as Context
     if (c.request.status !== '작성 중') return
-    const { data: month } = await sb.rpc('ai_month_state')
-    if ((month as { ok?: boolean } | null)?.ok === false) return await close(id, { status: '실패', summary: '이번 달 AI 사용 한도에 닿았습니다. 관리자 › AI 팀·비용에서 한도를 확인해 주세요.' })
+    const { data: month } = await sb.rpc('ai_budget_state', { p_source: 'plan-writer', p_asked: true })
+    const m = month as { ok?: boolean; say?: string } | null
+    if (m?.ok === false) return await close(id, { status: '실패', summary: m.say || '이번 달 AI 한도에 닿았습니다.' })
     model = c.agent?.model ?? c.plan.model
     const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') })
     const messages: unknown[] = [{ role: 'user', content: userPrompt(c) }]
     for (let step = 0; step < 4; step++) {
       const stream = client.beta.messages.stream({
-        model, max_tokens: 24000, output_config: { effort: 'medium' }, system: systemPrompt(c), messages,
+        model, max_tokens: 24000, output_config: { effort: 'medium' }, system: [{ type: 'text', text: systemPrompt(c), cache_control: { type: 'ephemeral' } }], messages,
         tools: [{ type: 'web_search_20260209', name: 'web_search', max_uses: 3 }, TOOL],
         betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
       } as never)

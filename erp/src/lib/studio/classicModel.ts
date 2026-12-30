@@ -292,7 +292,7 @@ export function classicCaption(key: SeriesKey, d: StudioDoc): string {
   if (key === 'free') out = [d.lead, '#더위클리 #팝업스토어']
   return out.map(s => s.trim().replace(/ {3,}/g, '  ')).filter(Boolean).join('\n\n')
 }
-export const classicTitle = (key: SeriesKey, d: StudioDoc) => one(key === 'free' ? '' : key === 'tour' ? `${d.pages[0][3]} ${d.pages[0][2]}` : key === 'trend' ? d.pages[0][2] : d.pages[0][4])
+export const classicTitle = (key: SeriesKey, d: StudioDoc) => one(key === 'free' ? '' : key === 'tour' ? `${d.pages[0][3] ?? ''} ${d.pages[0][2] ?? ''}` : key === 'trend' ? d.pages[0][2] : d.pages[0][4])
 
 /** 미리보기: 빈 칸 자리에 칸 이름 (비워도 되는 칸은 비워 둠) */
 export function classicPreview(key: SeriesKey, d: StudioDoc): StudioDoc {

@@ -4,15 +4,16 @@
 import type { VideoPlan } from '../videoEdits'
 import { isTwo, MARK2, NAME, SUB2, timelineTwo, type CardTime } from './reelTwo.ts'
 import { SHERE, SLOGO, SSUB } from './reelSeries.ts'
+import { isGuide } from '../../../supabase/functions/video-worker/manual.ts'
 
 /** 시리즈 릴스: CURATION 골라서 소개하는 팝업 · TIPS 가는 법과 쓰는 법 · SPOT 사진 찍는 자리 (reelSeries.ts) */
-export type ReelSeries = 'curation' | 'tips' | 'spot'
+export type ReelSeries = 'curation' | 'route' | 'tips' | 'spot'
 export type ReelRole = 'open' | 'brand' | 'space' | 'close'
 export type HitSound = 'label' | 'move' | 'click'
 export type MuteKey = 'logo' | 'title' | 'label' | 'click' | 'end'
 /** 글자 · 로고 자리: x · y (1080×1920) · k 크기 배율 · off 숨김. 없는 값은 늘 쓰는 자리 */
 export interface Spot { x?: number; y?: number; k?: number; off?: boolean }
-export interface ReelLook { logo?: Spot; note?: Spot; sub?: Spot; mute?: MuteKey[]; /** 요청할 때 고른 시리즈 모양 (지시서에는 series 로 적힘) */ series?: ReelSeries }
+export interface ReelLook { logo?: Spot; note?: Spot; sub?: Spot; mute?: MuteKey[]; /** 요청할 때 고른 시리즈 모양 (지시서에는 series 로 적힘) */ series?: ReelSeries; /** ROUTE: 걷는 순서대로 놓은 촬영 폴더 */ folders?: string[]; /** 음식을 제공받아 촬영함 */ ad?: boolean; /** 직접 쓰기: AI 를 부르지 않는 요청 (2026-12-30). false 는 사람이 'AI가 초안 쓰기'를 고른 것 */ manual?: boolean; /** 웹에서 기사 찾기를 켬 */ research?: boolean; /** AI 를 못 써서 직접 쓰기로 바뀐 요청 (지시는 멘트가 아님) */ fell?: boolean }
 export interface ReelShot { clip: number; start: number; seconds: number; people: boolean; /** 방문객이 아니어서 가리지 않을 자리 */ clear?: number[][]; focus?: number; sound?: HitSound }
 export interface ReelText { s: string; x: number; y: number; k?: number }
 /** 원리 · 순서의 한 단계: 이름(말에 나오는 낱말로 시작)과 그림 (tools/video-worker/reel/icons.json) */
@@ -315,7 +316,7 @@ export function cardProblem(c: ReelCard): string | null {
   if (c.kind === 'number' && !c.value.trim()) return '숫자를 적어 주세요.'
   if (c.kind === 'news' && (!c.press.trim() || !c.head.trim())) return '기사의 매체와 제목을 적어 주세요.'
   if (c.kind === 'turn' && (!c.from.trim() || !c.to.trim())) return '앞과 뒤를 모두 적어 주세요.'
-  if (c.kind === 'steps' && c.steps.some(s => !s.label.trim())) return '단계마다 이름을 적어 주세요.'
+  if (c.kind === 'steps' && c.steps.some(s => !s.label.trim() || isGuide(s.label))) return '단계마다 이름을 적어 주세요.'
   if (c.kind === 'when' && !/^\d{4}-\d\d-\d\d$/.test(c.until)) return '끝나는 날을 골라 주세요.'
   return null
 }
@@ -324,6 +325,7 @@ export function planProblem(p: ReelPlan): { block: number; text: string } | null
   for (const [i, b] of p.blocks.entries()) {
     if (!b.say.trim()) return { block: i, text: `${i + 1}번 장면의 멘트를 적어 주세요.` }
     if (b.say.length > 90) return { block: i, text: `${i + 1}번 장면의 멘트가 90자를 넘습니다.` }
+    if (isGuide(b.say) || isGuide(b.read)) return { block: i, text: `${i + 1}번 장면의 멘트를 적어 주세요.` }
   }
   if (!p.cover.name.trim()) return { block: -1, text: isTwo(p) ? '커버의 첫 줄을 적어 주세요.' : '표지에 적을 이름을 적어 주세요.' }
   if (isTwo(p)) {

@@ -1,0 +1,7 @@
+/* 회사 자료 공유 — 받는 분 화면 (토큰만) */
+.dsp { font-family: var(--font); word-break: keep-all; overflow-wrap: break-word; }
+.dsp-msg { min-height: 70dvh; display: grid; place-items: center; padding: 24px 20px; background: var(--v8-bg); color: var(--tx-body); font-family: var(--font); font-size: var(--fs-body); word-break: keep-all; }
+.dsp-msg > div { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 12px; max-width: 460px; }
+.dsp-msg h1 { margin: 0; color: var(--tx-title); font-size: var(--fs-title); font-weight: 700; line-height: 1.4; }
+.dsp-msg p { margin: 0; line-height: 1.7; }
+@media (max-width: 640px) { .dsp .docv-bar { flex-wrap: nowrap; } .dsp .docv-bar b { flex: 1; order: 0; } .dsp .docv-bar .btn { flex: none; min-height: 40px; } }

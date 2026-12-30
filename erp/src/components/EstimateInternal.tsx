@@ -14,8 +14,8 @@ export default function EstimateInternal({ lines, groups, filtered, groupLabel, 
   const { api, version } = useApp()
   // 받을 것이 달라질 때만 다시 받음 — 공종 · 품목 이름 묶음
   const want = useMemo(() => [...new Set(lines.map(l => `${l.trade_code}|${l.item}`))].sort().join('\n'), [lines])
-  // 서버는 공종마다 400줄까지만 줌(designApi listUnitCosts) — 꽉 찬 공종은 품목 이름으로 다시 받아 합침(lib loadCosts)
-  const { data: got, loading, error } = useAsync(() => loadCosts(lines, (s, t) => api.listUnitCosts(s, t)), [want, version], NONE)
+  // listUnitCosts 가 나눠 받아 모두 줌(2026-12-26) — 줄 수로 잘림을 짐작하지 않게 Infinity
+  const { data: got, loading, error } = useAsync(() => loadCosts(lines, (s, t) => api.listUnitCosts(s, t), Infinity), [want, version], NONE)
   const { data: vendors } = useAsync(() => api.listDesignVendors(), [version], [])
   // 읽는 동안은 앞 견적의 단가로 계산하지 않음(모두 '–')
   const calc = useMemo(() => estimateMargins(lines, loading ? [] : got.costs), [lines, got, loading])

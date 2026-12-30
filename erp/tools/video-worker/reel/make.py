@@ -163,22 +163,19 @@ def cues(blocks, total, mute=()):
 
 def picture(plan, blocks, total):
     faces, fresh = FaceBlur() if any(s['people'] for b in blocks for s in b['shots']) else None, plan.get('form') == 'two'
-    fixed, bare = series.of(plan) if fresh else None, None
     frame, corner = None, None if fresh else blocks[0]['intro'].to
     for b, following in zip(blocks, [*blocks[1:], None]):
         for i, shot in enumerate(b['shots']):
             clean = frames_of(plan['clips'][shot['clip']], dict(shot, bright=fresh), faces)
             here = b['point'] and b['point']['shot'] == i
             for frame, k, spot in pointer.follow(clean, b['point']) if here else ((c, k, None) for k, c in enumerate(clean)):
-                if fixed and not following:
-                    bare = frame.copy() if shot['at'] + k == b['end'] - 1 else None
                 if fresh:
                     two.dress(frame, shot['at'] + k, b, following, plan)
                 else:
                     pointer.draw(frame, k, spot, shot['frames'])
                     dress(frame, shot['at'] + k, b, corner)
                 yield frame
-    last = series.ending(bare, fixed) if fixed and total > blocks[-1]['end'] else look.end_card()
+    last = look.end_card()
     for k in range(total - blocks[-1]['end']):
         card, a = last, min(1, (k + 1) / MELT)
         yield card if a == 1 else (frame * (1 - a) + card * a).astype(np.uint8)
@@ -261,7 +258,7 @@ def shorten(plan, voices, blocks, total, durations):
 
 
 def covered(frames, file):
-    """맨 앞 COVER 프레임을 커버 그림으로"""
+    """맨 앞 세 프레임은 커버 그림(썸네일)"""
     card = cv2.cvtColor(cv2.resize(cv2.imread(str(file)), (W, H), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2RGB)
     for k, frame in enumerate(frames):
         yield card if k < COVER else frame

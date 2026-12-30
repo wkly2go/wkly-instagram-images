@@ -1,12 +1,16 @@
 // 관리 › Claude Console 자료 읽기 (목록 · 규칙은 adminConsole.ts — 첫 화면 묶음에 넣지 않으려고 나눔)
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { AdminConsoleApi, ConsoleCost, ConsoleCostState, ConsoleOverview } from './adminConsole'
+import type { AiBudget } from './aiBudget'
 import { ApiError } from './api'
 
 export function createSupabaseAdminConsoleApi(sb: SupabaseClient): AdminConsoleApi {
   const ok = <T,>(r: { data: unknown; error: { message: string } | null }) => { if (r.error) throw new ApiError(r.error.message); return r.data as T }
   return {
     async adminConsoleOverview() { const r = await sb.rpc('admin_console_overview'); return r.error ? null : (r.data as ConsoleOverview) },
+    async aiBudget() { const r = await sb.rpc('ai_budget_overview'); return r.error ? null : (r.data as AiBudget) },
+    async setAiBudgetLimit(limit) { return ok<AiBudget>(await sb.rpc('ai_budget_set_limit', { p_limit: limit })) },
+    async setAiUse(group, use) { return ok<AiBudget>(await sb.rpc('ai_use_set', { p_group: group, p_use: use })) },
     async anthropicConsoleCost() { const r = await sb.rpc('anthropic_console_cost'); return r.error ? null : (r.data as ConsoleCostState | null) },
     async setAnthropicAdminKey(value) { return ok<ConsoleCost>(await sb.rpc('anthropic_admin_key_set', { p_value: value })) },
     async refreshAnthropicCost() { return ok<ConsoleCost>(await sb.rpc('anthropic_cost_refresh')) },
@@ -20,6 +24,9 @@ export function createDemoAdminConsoleApi(): AdminConsoleApi {
   const none = async (): Promise<never> => { throw new ApiError('운영 계정에서만 넣을 수 있습니다.') }
   return {
     async adminConsoleOverview() { return dev ? (await import('../dev/adminConsoleHarness')).ADMIN_CONSOLE_SAMPLE : null },
+    async aiBudget() { return dev ? (await import('../dev/adminConsoleHarness')).AI_BUDGET_SAMPLE : null },
+    setAiBudgetLimit: none,
+    async setAiUse(group, use) { return dev ? (await import('../dev/adminConsoleHarness')).setAiUseSample(group, use) : none() },
     async anthropicConsoleCost() { return dev ? { has_key: false, key_set_at: null, cost: null } : null },
     setAnthropicAdminKey: none, refreshAnthropicCost: none,
     async adminAutomation() { return dev ? (await import('../dev/adminConsoleHarness')).AUTOMATION_SAMPLE : null },

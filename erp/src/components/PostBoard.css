@@ -8,17 +8,13 @@
 .pb-todo li { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; border-top: 1px solid var(--fx-stroke); }
 .pb-todo b, .pb-done b { font-weight: 600; color: var(--tx-title); }
 .pb-todo .pb-btns { padding-top: 4px; }
-.pb :is(.pb-done, .pb-report) summary { width: fit-content; color: var(--tx-sub); cursor: pointer; }
+.pb .pb-done summary { width: fit-content; color: var(--tx-sub); cursor: pointer; }
+.pb-day { width: fit-content; color: var(--tx-sub); text-decoration: underline; }
 .pb-done li { display: flex; align-items: flex-start; gap: 6px; padding: 4px 0; }
 .pb-done li > svg { flex: none; margin-top: 3px; }
 .pb-done li > span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .pb-done :is(a, button) { flex: none; padding: 0; border: 0; background: none; font: inherit; color: var(--tx-sub); text-decoration: underline; white-space: nowrap; cursor: pointer; }
-.pb-report { display: flex; flex-direction: column; gap: 4px; padding-top: 6px; border-top: 1px solid var(--fx-stroke-strong); }
-.pb-report > header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .pb .pb-plan h2 { font-size: var(--fs-sub); font-weight: 700; color: var(--tx-title); }
-.pb-report dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 6px 20px; }
-.pb-report dt { font-weight: 600; color: var(--tx-title); }
-.pb-report details p { white-space: pre-wrap; padding-top: 8px; }
 /* 광고 집행안: 한 줄, 내용은 창으로 */
 .pb-plan { padding: 6px 12px; border: 1px solid var(--fx-stroke-strong); border-radius: 3px; background: var(--nm-face); }
 .pb-plan-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
@@ -59,8 +55,14 @@ html .pb:is(#_, .pb) table { border: 0 !important; border-radius: 0 !important; 
 .pb :is(.pb-card h2, .pb-h) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; font-size: var(--fs-sub); font-weight: 700; color: var(--tx-title); }
 :is(.pb-card h2, .pb-h) .pb-sub { font-size: var(--fs-body); font-weight: 400; }
 .pb .pb-card table { width: 100%; border: 0; border-collapse: collapse; background: none; font-size: var(--fs-body); }
-.pb .pb-card :is(th, td) { padding: 4px 0 4px 10px; border: 0; border-bottom: 1px solid var(--fx-stroke); background: none; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.pb .pb-card :is(th, td):first-child { width: 40%; padding-left: 0; text-align: left; }
+.pb .pb-card :is(th, td) { padding: 4px 6px 4px 2px; border: 0; border-bottom: 1px solid var(--fx-stroke); background: none; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pb .pb-card :is(th, td):first-child { width: 40%; padding-left: 6px; text-align: left; }
+/* 이어지는 표의 숫자가 같은 세로줄에 서게 칸 폭을 고정 */
+.pb .pb-card table:not(.pb-spend) { table-layout: fixed; }
+.pb .pb-card table:not(.pb-spend) :is(th, td):first-child { width: auto; }
+.pb .pb-card table:not(.pb-spend) :is(th, td):nth-child(2) { width: 52px; }
+.pb .pb-card table:not(.pb-spend) :is(th, td):nth-child(3) { width: 54px; }
+.pb .pb-card table:not(.pb-spend) :is(th, td):nth-child(4) { width: 66px; }
 .pb .pb-card td:first-child { white-space: normal; color: var(--tx-title); }
 .pb .pb-card th { font-weight: 400; color: var(--tx-sub); }
 .pb-card .late { color: var(--red); }

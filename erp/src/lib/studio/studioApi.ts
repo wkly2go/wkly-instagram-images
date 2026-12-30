@@ -27,6 +27,9 @@ export interface StudioApi {
   /** work = 화면에서 쓰는 줄인 사본 · orig = 드라이브로 갈 원본 */
   addStudioPhoto(item: string, work: Blob, orig: File): Promise<StudioPhoto>
   studioPhotoFile(photo: StudioPhoto): Promise<Blob>
+  /** 장 대신 올리는 영상(MP4). 넣은 자리를 돌려줌 */
+  addStudioFilm(item: string, file: File): Promise<string>
+  studioFilm(path: string): Promise<Blob>
   contentAds(): Promise<ContentAd[]>
   saveContentAd(id: string, review: string, draft: ContentAdDraft): Promise<void>
   requestContentAd(id: string): Promise<void>
@@ -77,6 +80,12 @@ export function createSupabaseStudioApi(sb: SupabaseClient): StudioApi {
       return { id, item_id: item, name: orig.name, path }
     },
     async studioPhotoFile(p) { const r = await sb.storage.from('studio-photos').download(p.path); if (!r.data) throw new ApiError(`사진을 불러오지 못했습니다: ${p.name}`); return r.data },
+    async addStudioFilm(item, file) {
+      const path = `${item}/${crypto.randomUUID()}.mp4`
+      ok(await sb.storage.from('studio-photos').upload(path, file, { contentType: 'video/mp4' }))
+      return path
+    },
+    async studioFilm(path) { const r = await sb.storage.from('studio-photos').download(path); if (!r.data) throw new ApiError('넣어 둔 영상을 불러오지 못했습니다.'); return r.data },
     async contentAds() { return (ok(await sb.from('content_ads').select(AD_COLS).neq('status', '내림').order('updated_at', { ascending: false }).limit(200)) ?? []) as unknown as ContentAd[] },
     async saveContentAd(id, review, draft) { ok(await sb.rpc('content_ad_save', { p_id: id, p_review: review, p: draft })) },
     async requestContentAd(id) { ok(await sb.rpc('content_ad_request', { p_id: id })) },
@@ -90,7 +99,7 @@ export function createSupabaseStudioApi(sb: SupabaseClient): StudioApi {
 }
 
 const NAMES: Record<keyof StudioApi, 1> = {
-  studioWeek: 1, studioItem: 1, studioOfReview: 1, saveStudio: 1, removeStudio: 1, studioVersions: 1, linkStudio: 1, studioPhotos: 1, studioLibrary: 1, addStudioPhoto: 1, studioPhotoFile: 1,
+  studioWeek: 1, studioItem: 1, studioOfReview: 1, saveStudio: 1, removeStudio: 1, studioVersions: 1, linkStudio: 1, studioPhotos: 1, studioLibrary: 1, addStudioPhoto: 1, studioPhotoFile: 1, addStudioFilm: 1, studioFilm: 1,
   contentAds: 1, saveContentAd: 1, requestContentAd: 1, returnContentAd: 1, removeContentAd: 1, createContentAd: 1, launchContentAd: 1, pauseContentAd: 1, refreshContentAds: 1,
 }
 /** 체험 모드. 예시와 디자인 자료(studioDemo.ts)가 첫 화면 묶음에 들지 않게 처음 쓸 때 불러옴 */

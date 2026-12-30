@@ -95,3 +95,17 @@ test('겹침 알림: 일부 겹침만 알리고, 안에 든 것 · 같은 묶음
   assert.deepEqual(overlapsOf([el('a', 0, 0, 200, 100, { groupIds: ['g'] }), el('b', 100, 30, 200, 100, { groupIds: ['g'] })], ['a', 'b']), [])
   assert.deepEqual(overlapsOf([...base, el('gone', 100, 30, 200, 100, { isDeleted: true })], ['gone']), [])
 })
+
+test('비서가 그린 화살표는 도형에 붙고, 옮기면 따라가고, 지우면 떨어진다', async () => {
+  const { tie } = await import('../supabase/functions/board-mcp/elements.ts')
+  const a = build({ type: 'rect', x: 0, y: 0, w: 100, h: 60 }, []), b = build({ type: 'rect', x: 300, y: 0, w: 100, h: 60 }, [])
+  const wire = build({ type: 'arrow', x: 104, y: 30, x2: 296, y2: 30 }, []), far = build({ type: 'arrow', x: 0, y: 500, x2: 100, y2: 500 }, [])
+  const all = tie([...a, ...b, ...wire, ...far], [...a, ...b, ...wire, ...far].map(e => e.id))
+  const get = (els: El[], id: string) => els.find(e => e.id === id)!
+  assert.deepEqual(get(all, wire[0].id).startBinding, { elementId: a[0].id, focus: 0, gap: 4 }); assert.deepEqual(get(all, b[0].id).boundElements, [{ id: wire[0].id, type: 'arrow' }])
+  assert.equal(get(all, far[0].id).endBinding, null)
+  const moved = get(change(all, [{ id: b[0].id, y: 200 }]).elements, wire[0].id)
+  assert.deepEqual(moved.points, [[0, 0], [192, 200]]); assert.equal(moved.x, 104); assert.equal(moved.height, 200)
+  const cut = get(remove(all, [a[0].id]).elements, wire[0].id)
+  assert.equal(cut.startBinding, null); assert.ok(cut.endBinding)
+})

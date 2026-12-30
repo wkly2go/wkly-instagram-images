@@ -123,16 +123,18 @@ async function material(o: Outlet, before: Past[]): Promise<{ facts: Fact[]; lin
 }
 
 // ── AI
-async function closed(): Promise<string> {
+/** asked: 사람이 누른 것인지. 예약에서는 거짓 */
+async function closed(asked: boolean): Promise<string> {
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return 'AI 열쇠가 서버에 없습니다.'
-  const [credit, month] = await Promise.all([sb.from('app_settings').select('value').eq('key', 'anthropic_free_credit').maybeSingle(), sb.rpc('ai_month_state')])
+  const [credit, month] = await Promise.all([sb.from('app_settings').select('value').eq('key', 'anthropic_free_credit').maybeSingle(), sb.rpc('ai_budget_state', { p_source: 'backlink-writer', p_asked: asked })])
   const c = credit.data?.value as { paid_allowed?: boolean; grants?: { left_usd?: number; expires_at?: string }[] } | null
   if (c && !c.paid_allowed && !(c.grants ?? []).some(g => Number(g.left_usd ?? 0) > 0 && Date.parse(g.expires_at ?? '') > Date.now())) return '남은 AI 크레딧이 없습니다.'
-  return (month.data as { ok?: boolean } | null)?.ok === false ? '이번 달 AI 한도에 닿았습니다.' : ''
+  const m = month.data as { ok?: boolean; say?: string } | null
+  return m?.ok === false ? m.say || '이번 달 AI 한도에 닿았습니다.' : ''
 }
 interface Written { draft: Draft; korean: string; checks: Check[]; rounds: number; usd: number }
 /** 쓰고, 재고, 막힌 것이 있으면 두 번까지 고친다. start 가 있으면 그 글을 note 대로 고치는 일부터 */
-async function compose(o: Outlet, facts: Fact[], link: string, others: { anchor: string; body: string }[], start?: { draft: Draft; korean: string; checks: Check[]; note: string }): Promise<Written> {
+async function compose(o: Outlet, facts: Fact[], link: string, others: { anchor: string; body: string }[], asked: boolean, start?: { draft: Draft; korean: string; checks: Check[]; note: string }): Promise<Written> {
   const [{ data: rules, error }, { data: rate }] = await Promise.all([
     sb.from('backlink_rules').select('title,body').eq('active', true).neq('how', '사람 확인').order('sort').order('created_at'),
     sb.from('ai_model_rates').select('input_usd,output_usd').eq('model', MODEL).maybeSingle()])
@@ -150,7 +152,7 @@ async function compose(o: Outlet, facts: Fact[], link: string, others: { anchor:
     const draft = { title: out.title.trim().slice(0, 300), body: signed(out.body.replace(/\r/g, ''), o.lang).slice(0, 20000) }, korean = o.lang === 'ko' ? '' : (out.korean ?? '').slice(0, 20000)
     const checks = inspect({ outlet: o, draft, facts, link, past: others }), bad = (c: Check[]) => c.filter(x => !x.ok).length
     if (!best || bad(checks) <= bad(best.checks)) best = { draft, korean, checks, rounds: i + 1, usd }
-    if (!blocked(checks) || Date.now() - t0 > 100_000 || await closed()) break
+    if (!blocked(checks) || Date.now() - t0 > 100_000 || await closed(asked)) break
     content = say(draft, korean, checks)
   }
   return { ...best!, usd }
@@ -158,12 +160,12 @@ async function compose(o: Outlet, facts: Fact[], link: string, others: { anchor:
 const failed = (id: string, e: unknown) => sb.from('backlink_articles').update({ status: '실패', error: said(e), updated_at: new Date().toISOString() }).eq('id', id).eq('status', '쓰는 중')
 const working = new Set<string>()
 addEventListener('beforeunload', () => { for (const id of working) void failed(id, new Told('시간이 모자라 멈췄습니다. 다시 눌러 주세요.')) })
-async function writeNew(id: string, o: Outlet) {
+async function writeNew(id: string, o: Outlet, asked: boolean) {
   working.add(id)
   try {
     const list = await past(), before = list.filter(p => p.id !== id), m = await material(o, before)
     await put(id, ['쓰는 중'], { sources: m.facts, link_url: m.link, area: m.area })
-    const w = await compose(o, m.facts, m.link, compare(list, id))
+    const w = await compose(o, m.facts, m.link, compare(list, id), asked)
     await put(id, ['쓰는 중'], { title: w.draft.title, body: w.draft.body, korean: w.korean, checks: w.checks, rounds: w.rounds, usd: w.usd, error: null, status: blocked(w.checks) ? '고칠 것' : '확인 대기' })
   } catch (e) {
     log(e)
@@ -173,7 +175,7 @@ async function writeNew(id: string, o: Outlet) {
 async function rewrite(row: Row, o: Outlet, note: string) {
   working.add(row.id)
   try {
-    const w = await compose(o, row.sources, row.link_url, compare(await past(), row.id), { draft: row, korean: row.korean, checks: row.checks, note })
+    const w = await compose(o, row.sources, row.link_url, compare(await past(), row.id), true, { draft: row, korean: row.korean, checks: row.checks, note })
     await put(row.id, ['쓰는 중'], { title: w.draft.title, body: w.draft.body, korean: w.korean, checks: w.checks, rounds: row.rounds + w.rounds, usd: Number(row.usd) + w.usd, error: null, status: blocked(w.checks) ? '고칠 것' : '확인 대기' })
   } catch (e) {
     log(e)
@@ -182,11 +184,11 @@ async function rewrite(row: Row, o: Outlet, note: string) {
   } finally { working.delete(row.id) }
 }
 async function begin(o: Outlet, by: string | null): Promise<string | null> {
-  const stop = await closed()
+  const stop = await closed(!!by)
   if (stop) throw new Told(stop)
   const r = await rpc<{ id?: string; why?: string }>('backlink_begin', { p_outlet: o.key, p_by: by })
   if (!r.id) { if (by) throw new Told(r.why ?? '지금은 쓸 수 없습니다.'); return null }
-  EdgeRuntime.waitUntil(writeNew(r.id, o))
+  EdgeRuntime.waitUntil(writeNew(r.id, o, !!by))
   return r.id
 }
 
@@ -234,7 +236,7 @@ Deno.serve(async req => {
     const measure = async (d: Draft) => inspect({ outlet: o, draft: d, facts: row.sources, link: row.link_url, past: compare(await past(), row.id) })
     switch (b.action) {
       case 'revise': {
-        const note = String(b.note ?? '').trim().slice(0, 1000), stop = await closed()
+        const note = String(b.note ?? '').trim().slice(0, 1000), stop = await closed(true)
         if (stop) throw new Told(stop)
         if (!row.body) throw new Told('고칠 글이 없습니다.')
         await put(row.id, ['확인 대기', '고칠 것', '승인'], { status: '쓰는 중', request: note, approved_at: null, approved_by: null, error: null })

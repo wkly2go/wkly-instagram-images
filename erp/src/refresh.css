@@ -208,7 +208,9 @@ html[data-theme="dark"] .app-page .main { border-radius: var(--v8-r-card) !impor
 
 /* ---------- 글자 진하게 (대표 지시 2026-11-16 '글자색을 더 진하게'): 본문 · 표 · 캡션까지 같은 진한 색 ---------- */
 html:not([data-theme="dark"]) body { color: var(--v8-text); }
-html:not([data-theme="dark"]) :is(.t-body, .t-small, .t-smallb, .t-bodyb, .board td, .cell-pre, p, li, dd) { color: var(--v8-text); }
+html:not([data-theme="dark"]) :is(.t-body, .t-small, .t-smallb, .t-bodyb, .board td, .cell-pre) { color: var(--v8-text); }
+/* 이름 없는 문단만 — 안내 글(.…-sub · .…-note)이 스스로 정한 회색을 덮지 않게 (2026-12-27) */
+:where(html:not([data-theme="dark"])) :where(p, li, dd) { color: var(--v8-text); }
 html:not([data-theme="dark"]) :is(.t-cap, .t-meta, .cap, .cell-sub, .filter-label, .label > span) { color: var(--v8-sub); }
 
 /* ================================================================================
@@ -367,18 +369,10 @@ html[data-theme="dark"] .ast-head { background: #20392a; color: var(--ink); bord
 /* ================================================================================
    디자인 v8 2단계 — 홈 (2026-11-16): 인사 · 오늘 할 일 3개 · 숫자 카드 · 진행 프로젝트 카드 줄
    ================================================================================ */
-.home-hero { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); grid-template-areas: 'hello kpis' 'focus kpis'; gap: 12px 20px; padding: 20px 22px; margin-bottom: 8px; border-radius: var(--v8-r-card) !important; background: linear-gradient(135deg, #f5f5f5 0%, #f9f9f9 60%); border: 1px solid var(--v8-line); }
+.home-hero { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); grid-template-areas: 'hello hello' 'cal write' 'cal agenda' 'kpis kpis'; grid-template-rows: auto auto 1fr auto; gap: 12px 24px; padding: 20px 22px; margin-bottom: 8px; border-radius: var(--v8-r-card) !important; background: linear-gradient(135deg, #f5f5f5 0%, #f9f9f9 60%); border: 1px solid var(--v8-line); }
 .home-hello { grid-area: hello; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .home-hello h1 { margin: 0; font-size: calc(var(--fs-title) * 1.25); font-weight: 600; letter-spacing: -0.5px; color: var(--v8-ink); line-height: 1.3; }
-.home-focus { grid-area: focus; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.home-focus-row { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 6px 12px; border-radius: var(--v8-r-ctl) !important; background: var(--nm-face, #fff); border: 1px solid var(--v8-line); color: var(--v8-text); text-decoration: none; font-weight: 600; font-size: var(--fs-body); }
-.home-focus-row:hover { border-color: #cacaca; color: var(--v8-green); }
-.home-focus-due { flex: none; min-width: 42px; padding: 1px 8px; border-radius: 999px !important; background: var(--v8-tint); color: var(--v8-green); font-size: var(--fs-cap); font-weight: 600; text-align: center; }
-.home-focus-row.late .home-focus-due { background: #fdecec; color: var(--red); }
-.home-focus-proj { flex: none; max-width: 30%; }
-.home-focus-more { align-self: flex-start; text-decoration: none; }
-.home-focus-more:hover { color: var(--v8-green); }
-.home-kpis { grid-area: kpis; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-content: start; }
+.home-kpis { grid-area: kpis; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; align-content: start; }
 .home-kpi { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: var(--v8-r-card) !important; background: var(--nm-face, #fff); border: 1px solid var(--v8-line); text-decoration: none; color: var(--v8-text); min-width: 0; transition: box-shadow .15s, border-color .15s; }
 .home-kpi:hover { box-shadow: var(--v8-shadow); border-color: #e0e0e0; }
 .home-kpi b { font-size: calc(var(--fs-num) * 1.25); font-weight: 600; color: var(--v8-ink); line-height: 1.2; font-variant-numeric: tabular-nums; }
@@ -399,14 +393,14 @@ html[data-theme="dark"] .ast-head { background: #20392a; color: var(--ink); bord
 .home-hero-wrap { container-type: inline-size; container-name: hero; margin-bottom: 8px; }
 .home-hero-wrap > .home-hero { margin-bottom: 0; }
 .home-kpi .t-cap { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.35; word-break: keep-all; }
-@container hero (max-width: 920px) { .home-hero { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'hello' 'focus' 'kpis'; } .home-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@container hero (max-width: 920px) { .home-hero { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'hello' 'write' 'cal' 'agenda' 'kpis'; grid-template-rows: none; } .home-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @container hero (max-width: 700px) { .home-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@container hero (max-width: 520px) { .home-hero { padding: 16px; } .home-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .home-hello h1 { font-size: var(--fs-title); } .home-focus-proj { display: none; } }
+@container hero (max-width: 520px) { .home-hero { padding: 16px; } .home-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .home-hello h1 { font-size: var(--fs-title); } }
 @container hero (max-width: 360px) { .home-kpis { grid-template-columns: minmax(0, 1fr); } }
 html[data-theme="dark"] .home-hero { background: var(--white); }
-html[data-theme="dark"] :is(.home-focus-row, .home-kpi, .home-proj) { background: #15291c; border-color: var(--line); color: var(--ink); }
+html[data-theme="dark"] :is(.home-kpi, .home-proj) { background: #15291c; border-color: var(--line); color: var(--ink); }
 html[data-theme="dark"] :is(.home-kpi b, .home-hello h1, .home-proj-name) { color: var(--ink); }
-.home-proj, .home-proj *, .home-kpi, .home-kpi *, .home-focus-row, .home-focus-row * { text-decoration: none !important; }
+.home-proj, .home-proj *, .home-kpi, .home-kpi * { text-decoration: none !important; }
 .home-proj .t-cap, .home-proj-name { color: inherit; }
 .home-proj .t-cap { color: var(--v8-sub); }
 html:not([data-theme="dark"]) .section-h::before { align-self: center; margin: 0; }
@@ -454,7 +448,7 @@ html:not([data-theme="dark"]) .sales-strategy-desk, html:not([data-theme="dark"]
    디자인 v8 4단계 — 휴대폰 · 태블릿(터치): 누르는 곳은 최소 40~44px, 카드 간격 12
    ================================================================================ */
 @media (pointer: coarse) {
-  .btn, .chip, .seg button, .tab, .view-tab, .top-menu-btn, .rp-quiet, .home-focus-row { min-height: 44px; }
+  .btn, .chip, .seg button, .tab, .view-tab, .top-menu-btn, .rp-quiet { min-height: 44px; }
   .btn.btn-sm { min-height: 40px; }
   .input, .select { min-height: 44px; }
   .icon-btn { min-width: 40px; min-height: 40px; }
@@ -465,7 +459,6 @@ html:not([data-theme="dark"]) .sales-strategy-desk, html:not([data-theme="dark"]
 }
 @media (max-width: 640px) {
   .home-hero { margin: 8px 0 4px; border-radius: var(--v8-r-card) !important; }
-  .home-focus-row { min-height: 44px; }
   .home-projs { grid-auto-columns: minmax(200px, 72vw); }
   .sales-settings > summary span { display: none; }
 }

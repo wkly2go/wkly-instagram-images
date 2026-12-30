@@ -18,7 +18,12 @@ begin
     select jsonb_build_object('sitemap_at', (select updated_at from s), 'sitemap_urls', (select count(*) from u), 'pages', coalesce(jsonb_agg(p), '[]'::jsonb)) from (
       select u.url, u.lang, 'page' kind, null::text title, null::timestamptz published_at from u where u.idx is null
       union all
-      select u.url, u.lang, c.kind, left(c.title, 200), c.published_at from u join c using (idx) where u.lang = 'ko' or c.kind <> 'item') p);
+      select u.url, u.lang, c.kind, left(c.title, 200), c.published_at from u join c using (idx) where u.lang = 'ko' or c.kind <> 'item'
+      union all
+      -- 2026-12-30: 특집기사(/feature)는 wkly_contents 에 없어 알림에서 빠져 있었음. 제목은 wk-links-data 에서
+      select u.url, u.lang, 'trend', left(f.j->>'title', 200), (f.j->>'posted')::timestamptz from u join (
+        select jsonb_array_elements(regexp_replace(regexp_replace(body, '^window\.WKCH=', ''), ';\s*$', '')::jsonb->'stories') j from public.wkly_static where name = 'wk-links-data') f
+        on f.j->>'idx' = u.idx::text where u.url like 'https://www.thewklyn.com/feature/%') p);
 end $function$;
 revoke all on function public.wkly_index_pages(text, integer) from public, authenticated;
 grant execute on function public.wkly_index_pages(text, integer) to anon;

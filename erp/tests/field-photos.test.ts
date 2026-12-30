@@ -23,43 +23,37 @@ test('labels and urls', () => {
   assert.equal(stepIndex(2, 1, 3), 0)
 })
 
-test('siteFolders groups drive site photos by folder (NFD paths too)', async () => {
-  const { siteFolders, needsThumbView } = await import('../src/lib/fieldPhotos.ts')
+test('siteFolders counts drive site photos by folder (NFD paths too) · newest shooting day first', async () => {
+  const { siteFolders, indexFolderRows, needsThumbView } = await import('../src/lib/fieldPhotos.ts')
   const nfd = '03.현장일보/01.현장사진/20261016'.normalize('NFD')
-  const rows = [
-    { id: 'a1xxxxxxxx', name: 'IMG_2.HEIC', mime_type: 'image/heif', path: nfd, size: 1, modified_at: '2026-10-16' },
-    { id: 'a2xxxxxxxx', name: 'IMG_1.JPG', mime_type: 'image/jpeg', path: '03.현장일보/01.현장사진/20261016', size: 1, modified_at: '2026-10-17' },
-    { id: 'b1xxxxxxxx', name: 'x.jpg', mime_type: 'image/jpeg', path: '03.현장일보/04.준공사진', size: 1, modified_at: '2026-12-01' },
-    { id: 'c1xxxxxxxx', name: 'plan.jpg', mime_type: 'image/jpeg', path: '02.도면', size: 1, modified_at: '2026-12-05' },
-    { id: 'd1xxxxxxxx', name: 'memo.pdf', mime_type: 'application/pdf', path: '03.현장일보/01.현장사진', size: 1, modified_at: '2026-12-05' },
-  ]
-  const g = siteFolders(rows)
-  assert.deepEqual(g.map(x => x.label), ['03.현장일보 › 04.준공사진', '01.현장사진 › 20261016'])
-  assert.deepEqual(g[1].files.map(f => f.name), ['IMG_1.JPG', 'IMG_2.HEIC'])
+  const row = (id: string, parent_id: string, name: string, mime_type: string, path: string, modified_at: string) => ({ id, parent_id, name, mime_type, path, size: 1, modified_at })
+  const g = siteFolders(indexFolderRows([
+    row('a1', 'A', 'IMG_2.HEIC', 'image/heif', nfd, '2026-10-16'),
+    row('a2', 'A', 'IMG_1.JPG', 'image/jpeg', nfd, '2026-12-17'), // 나중에 옮겨 담아도 폴더 이름의 날짜로
+    row('b1', 'B', 'x.jpg', 'image/jpeg', '03.현장일보/04.준공사진', '2026-12-01'),
+    row('b2', 'B', 'x.mp4', 'video/mp4', '03.현장일보/04.준공사진', '2026-11-01'),
+    row('c1', 'C', 'plan.jpg', 'image/jpeg', '02.도면', '2026-12-05'),
+    row('d1', 'D', 'memo.pdf', 'application/pdf', '03.현장일보/01.현장사진', '2026-12-05'),
+  ]))
+  assert.deepEqual(g.map(x => [x.label, x.images, x.videos, x.when, x.files]), [['03.현장일보 › 04.준공사진', 1, 1, '2026-12-01', null], ['01.현장사진 › 20261016', 2, 0, '2026-10-16', null]])
   assert.equal(needsThumbView('image/heif', 'a'), true)
   assert.equal(needsThumbView('image/jpeg', 'a.jpg'), false)
+})
+
+test('폴더 이름의 날짜 · 묶음 찾기', async () => {
+  const { pathDay, bundleHit } = await import('../src/lib/fieldPhotos.ts')
+  assert.equal(pathDay('현장/20260430/시공 - 20260429_d5c'), '2026-04-30')
+  assert.equal(pathDay('현장/현장시공사진 20260219~/260226_사진'), '2026-02-26')
+  assert.equal(pathDay('현장/2026043012'), null)
+  assert.equal(pathDay('현장/209913 견적'), null)
+  assert.ok(bundleHit('02.현장일보/20260430'.normalize('NFD'), ' 현장  0430 '.trim()))
+  assert.ok(!bundleHit('02.현장일보/20260430', '현장 0501'))
 })
 
 test('여러 사람이 한 묶음에 올린 사진: 올린 사람 모두 (처음 올린 사람 먼저)', () => {
   const row = { uploaded_by: 'a', files: [{ id: '1', name: 'x', mime: 'image/jpeg', size: 1 }, { id: '2', name: 'y', mime: 'image/jpeg', size: 1, by: 'b' }, { id: '3', name: 'z', mime: 'image/jpeg', size: 1, by: 'a' }] }
   assert.deepEqual(uploaders(row), ['a', 'b'])
   assert.deepEqual(uploaders({ uploaded_by: null, files: [] }), [])
-})
-
-test('휴대폰 촬영분은 기록과 드라이브 폴더 목록에 두 번 보이지 않음', async () => {
-  const { withoutRecorded } = await import('../src/lib/fieldPhotos.ts')
-  const folders = [
-    { path: 'AR/03.현장일보/01.현장사진/261213_현장사진', label: 'a', latest: '', files: [{ id: 'f1', name: '1.jpg', mime: 'image/jpeg', size: 1 }, { id: 'f2', name: '2.jpg', mime: 'image/jpeg', size: 1 }] },
-    { path: 'AR/04.준공사진', label: 'b', latest: '', files: [{ id: 'f9', name: '9.jpg', mime: 'image/jpeg', size: 1 }] },
-  ]
-  // 기록이 없으면 그대로
-  assert.equal(withoutRecorded(folders, []).length, 2)
-  // 기록에 있는 파일만 빠지고, 드라이브에 직접 넣은 파일은 남음
-  const part = withoutRecorded(folders, [{ files: [{ id: 'f1' }] }])
-  assert.deepEqual(part.map(g => g.files.map(f => f.id)), [['f2'], ['f9']])
-  // 폴더의 파일이 모두 기록에 있으면 그 폴더는 목록에서 빠짐
-  const all = withoutRecorded(folders, [{ files: [{ id: 'f1' }, { id: 'f2' }] }, { files: null }])
-  assert.deepEqual(all.map(g => g.path), ['AR/04.준공사진'])
 })
 
 test('one row per day: bundles from different folders and people merge, unrecorded drive files join their day', async () => {
@@ -72,9 +66,9 @@ test('one row per day: bundles from different folders and people merge, unrecord
     { shot_on: '2026-12-12', place: '킨텍스', uploaded_by: 'park', files: [img('c1', '261212_100000.jpg')] },
   ]
   const folders = [
-    { path: '03.현장일보/01.현장사진/261213_현장사진', label: '', latest: '', files: [img('b1', '261213_101928.jpg'), img('x1', '261213_102243.jpg')] },
-    { path: '03.현장일보/01.현장사진/20261016', label: '', latest: '', files: [img('o1', 'old.jpg')] },
-    { path: '03.현장일보/01.현장사진/261211_현장사진', label: '', latest: '', files: [img('y1', '261211_090000.jpg')] },
+    { id: 'd1', images: 1, videos: 0, when: '', path: '03.현장일보/01.현장사진/261213_현장사진', label: '', files: [img('b1', '261213_101928.jpg'), img('x1', '261213_102243.jpg')] },
+    { id: 'd2', images: 1, videos: 0, when: '', path: '03.현장일보/01.현장사진/20261016', label: '', files: null },
+    { id: 'd3', images: 1, videos: 0, when: '', path: '03.현장일보/01.현장사진/261211_현장사진', label: '', files: [img('y1', '261211_090000.jpg')] },
   ]
   const { days, rest } = dayGroups(rows, folders)
   assert.deepEqual(days.map(d => d.day), ['2026-12-13', '2026-12-12', '2026-12-11'])

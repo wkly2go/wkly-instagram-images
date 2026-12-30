@@ -33,8 +33,13 @@ before(async () => {
   create function net.http_post(url text,body jsonb default '{}',params jsonb default '{}',headers jsonb default '{}',timeout_milliseconds int default 1000)returns bigint language sql as $$insert into net.calls(url,body)values(url,body)returning id$$;`)
   await db.exec(await sql('20261224080000_youtube_direct.sql'))
   await db.exec(await sql('20261225030000_feed_publish.sql'))
-  await db.exec("create table app_settings(key text primary key,value jsonb,updated_at timestamptz);create table studio_items(id uuid primary key default gen_random_uuid(),review_id uuid,revision int default 1);create function private.db_calm()returns boolean language sql as $$select true$$;grant select on studio_items,video_edit_jobs to service_role")
+  await db.exec("create table app_settings(key text primary key,value jsonb,updated_at timestamptz);create table studio_items(id uuid primary key default gen_random_uuid(),review_id uuid,revision int default 1,created_by uuid);create table trend_articles(home_review_id uuid,created_by uuid);create table popups(home_review_id uuid,item_review_id uuid,created_by uuid);create table interview_articles(home_review_id uuid,feed_review_id uuid,created_by uuid);create function private.db_calm()returns boolean language sql as $$select true$$;grant select on studio_items,video_edit_jobs to service_role")
   await db.exec(await sql('20261226180000_auto_week.sql'))
+  await db.exec(await sql('20261226210000_route_reels.sql'))
+  await db.exec(await sql('20261226210000_route_reels.sql')) // 두 번 적용해도 같아야 함
+  for (let i = 0; i < 2; i++) await db.exec(await sql('20261227020000_auto_slot_ready.sql'))
+  for (let i = 0; i < 2; i++) await db.exec(await sql('20261227160000_auto_slot_posted.sql'))
+  for (let i = 0; i < 2; i++) await db.exec(await sql('20261228100000_review_maker.sql'))
   await as(ADMIN, 'select content_review_roles_save($1,$2)', [[MAKER], [LEAD]])
 })
 after(() => db.close())
@@ -103,6 +108,16 @@ test('배포 기록이 끝나야 올림으로', async () => {
   await db.exec("update reel_posts set status='올림'")
   assert.equal(await st(), '올림')
 })
+test('승인한 자리를 사람이 먼저 올리면 바로 올림이 되어 예약이 다시 올리지 않음', async () => {
+  const s = await one("select id, review_id from auto_slots where line='tour'"), st = async () => (await one('select status from auto_slots where id=$1', [s.id])).status
+  await db.query("update content_reviews set status='승인' where id=$1", [s.review_id])
+  await db.query(`update auto_slots set status='승인', day=${kst}::date, hm='10:00', updated_at=now()-interval '2 minutes' where id=$1`, [s.id])
+  await db.query("update content_reviews set status='수정 요청' where id=$1", [s.review_id])
+  assert.equal(await st(), '승인')
+  await db.query("update content_reviews set status='게시함' where id=$1", [s.review_id])
+  assert.equal(await st(), '올림')
+  assert.equal((await server('select * from auto_slots_due()')).length, 0)
+})
 test('릴스는 맥이 끝내면 확인 대기로', async () => {
   const j = (await one("insert into video_edit_jobs(title,status) values('예시','완료') returning id")).id
   await db.query("update auto_slots set status='만드는 중',job_id=$1 where line='trend'", [j])
@@ -111,10 +126,24 @@ test('릴스는 맥이 끝내면 확인 대기로', async () => {
   await db.exec('select private.auto_week_tell()')
   assert.deepEqual((await db.query("select user_id from notifications where link='/review?s=make'")).rows.map(r => r.user_id), [LEAD])
 })
+test('ROUTE 맛집은 팀원이 적고, 적으면 바로 다음 차례. 만들기 시작한 뒤에는 못 바꿈', async () => {
+  const row = [{ day: DAY, hm: '12:00', line: 'route', form: '홍대' }], take = () => server('select * from auto_slots_take($1,8)', [JSON.stringify(row)]), save = (u, id, dish = '비빔국수') => as(u, 'select auto_meal_save($1,$2,$3,$4,$5)', [id, '예시국수', dish, '쫄깃했어요', true])
+  const s = (await take()).find(x => x.line === 'route')
+  await assert.rejects(save(MAKER, s.id), /이미 만들고/)
+  await db.query("update auto_slots set status='자료 기다림' where id=$1", [s.id])
+  assert.equal((await take()).filter(x => x.line === 'route').length, 0)
+  await assert.rejects(save(MAKER, s.id, ' '), /모두 적어/)
+  await assert.rejects(as(null, 'select auto_meal_save($1,$2,$3,$4,$5)', [s.id, 'a', 'b', 'c', false], 'anon'), code('42501'))
+  await save(MAKER, s.id)
+  const got = (await take()).find(x => x.id === s.id)
+  assert.deepEqual([got.meal.name, got.meal.ad, got.meal.by], ['예시국수', true, MAKER])
+  await assert.rejects(db.query("update auto_slots set meal='{}' where line='trend'"), /auto_slots_meal_check/)
+})
 
 test('이미지 허락: 팝업 스케줄과 자동 생성 가운데 한 곳에만 적으면 된다', async () => {
   // 앞의 팝업 파일에서 표와 상태 함수만 씀(나머지는 popup-db 시험)
   const file = await sql('20261226020000_popups.sql')
+  await db.exec('drop table popups')
   await db.exec(file.slice(0, file.indexOf('-- 사진: 원본')))
   await db.exec('alter table popups enable row level security; grant all on popups to service_role')
   await db.exec(file.match(/create or replace function public\.popup_permit[\s\S]*?end \$\$;/)[0])
@@ -149,4 +178,37 @@ test('이미지 허락: 팝업 스케줄과 자동 생성 가운데 한 곳에�
   await seen('d', '모자 팝업'); await click('d', true)
   const d = await popup(''); await server(`update popups set doc='{"title":"모자 팝업"}' where id=$1`, [d]); assert.deepEqual(await state(d, 'd'), ['허락', true])
   await assert.rejects(as(null, "select auto_permit_set('a','a',true)", [], 'anon'), code('42501'))
+})
+
+test('모자란 사진을 사람이 채우면 바로 확인 대기로. 서버가 만든 그대로면 그대로 둠', async () => {
+  const item = (await one('insert into studio_items default values returning id')).id
+  const id = (await one("insert into auto_slots(day,hm,line,form,status,studio_id,made_rev,wait,tried_at) values($1,'12:00','venue','ready','자료 기다림',$2,1,array['공간 사진 1장이 더 필요합니다'],now()) returning id", [DAY, item])).id
+  const ready = u => as(u, 'select auto_slot_ready($1) ok', [id]), slot = () => one('select status,wait,tried_at from auto_slots where id=$1', [id])
+  assert.equal((await ready(MAKER))[0].ok, false)
+  await as(null, 'update studio_items set revision=1 where id=$1', [item], 'postgres')
+  assert.ok((await slot()).tried_at)
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)", [MAKER])
+  await db.query('update studio_items set revision=2 where id=$1', [item])
+  assert.equal((await slot()).tried_at, null)
+  await assert.rejects(ready(randomUUID()), code('42501'))
+  assert.equal((await ready(MAKER))[0].ok, true)
+  assert.deepEqual([(await slot()).status, (await slot()).wait], ['확인 대기', []])
+  assert.equal((await ready(MAKER))[0].ok, false)
+})
+test('관리자가 아닌 검수자도 저절로 만든 편은 한 번에 확인하고, 직접 만든 것은 다른 검수자가 확인', async () => {
+  const sent = async (table, col, maker) => {
+    const id = randomUUID()
+    await db.query("insert into content_reviews(id,title,kind,created_by) values($1,'제목','피드',$2)", [id, LEAD]) // 누른 사람 이름으로 올라감
+    if (table) await db.query(`insert into ${table}(${col},created_by${table === 'popups' ? ',id,doc' : ''}) values($1,$2${table === 'popups' ? ",gen_random_uuid(),'{}'" : ''})`, [id, maker])
+    return id
+  }
+  const yes = id => as(LEAD, 'select content_review_decide($1,1,true)', [id])
+  for (const x of [['studio_items', 'review_id'], ['trend_articles', 'home_review_id'], ['popups', 'home_review_id'], ['popups', 'item_review_id'], ['interview_articles', 'home_review_id']]) {
+    await yes(await sent(...x, null))
+    await yes(await sent(...x, ADMIN))
+    await assert.rejects(yes(await sent(...x, LEAD)), code('42501'))
+  }
+  await assert.rejects(yes(await sent()), code('42501')) // 손으로 올린 완성본
+  await assert.rejects(as(MAKER, 'select content_review_decide($1,1,true)', [await sent('studio_items', 'review_id', null)]), code('42501'))
+  await assert.rejects(as(LEAD, 'select private.review_made_by($1,$2)', [randomUUID(), LEAD]), code('42501'))
 })

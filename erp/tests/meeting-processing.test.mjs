@@ -28,10 +28,15 @@ async function setup(t, options = {}) {
     const entries = Object.entries(options.initial)
     await db.query(`update meeting_recordings set ${entries.map(([key], i) => `${key}=$${i + 1}`).join(', ')}`, entries.map(([, value]) => value))
   }
-  const effects = { provider: 0, cleanup: 0, storage: 0, downloads: [], removals: [], writes: [], sdkOptions: null }
+  const effects = { provider: 0, cleanup: 0, storage: 0, recorded: 0, downloads: [], removals: [], writes: [], sdkOptions: null }
   const env = { SUPABASE_URL: 'https://example.test', SUPABASE_ANON_KEY: 'anon', SUPABASE_SERVICE_ROLE_KEY: 'service', ANTHROPIC_API_KEY: 'mock-key', ...options.env }
   let handler
   const createClient = (_url, key) => ({
+    async rpc(name, args) {
+      assert.equal(key, 'service'); assert.equal(args.p_source, 'meeting-minutes')
+      if (name === 'ai_budget_state') { assert.equal(args.p_asked, true); return { data: options.budget ?? { ok: true }, error: null } }
+      assert.equal(name, 'ai_usage_record'); effects.recorded++; return { data: null, error: null }
+    },
     auth: { getUser: async () => ({ data: { user: { id: owner } }, error: null }) },
     from(table) {
       let values = null, single = false, projection = '*', includeCount = false
@@ -98,7 +103,7 @@ async function setup(t, options = {}) {
     constructor(sdkOptions) { effects.sdkOptions = sdkOptions }
     messages = { create: async () => {
       effects.provider++
-      return options.provider ? options.provider({ db, effects }) : structuredClone(reply)
+      return options.provider ? options.provider({ db, effects }) : { usage: { input_tokens: 10, output_tokens: 5 }, ...structuredClone(reply) }
     } }
   }
   vm.runInNewContext(js, {
@@ -125,10 +130,17 @@ test('meeting concurrent calls with the same timestamp acquire only one SQL clai
   const app = await setup(t, { read: async row => { if (++count === 2) release(); await barrier; return row } })
   const responses = await Promise.all([app.invoke(), app.invoke()])
   assert.ok(responses.every(response => response.ok))
-  assert.equal(app.effects.provider, 1)
+  assert.equal(app.effects.provider, 1); assert.equal(app.effects.recorded, 1)
   assert.equal(app.effects.sdkOptions.maxRetries, 0)
   assert.equal((await app.row()).status, '완료')
   assert.equal(app.effects.writes.filter(kind => kind === 'claim').length, 2)
+})
+
+test('meeting 이번 달 AI 한도에 닿으면 부르지 않고 까닭을 적는다', async t => {
+  const app = await setup(t, { budget: { ok: false, say: '이번 달 AI 한도에 닿았습니다.' } })
+  await app.invoke()
+  const row = await app.row()
+  assert.equal(app.effects.provider, 0); assert.equal(row.status, '실패'); assert.match(row.error, /한도/)
 })
 
 test('meeting completed ID is replayed without any provider or database write', async t => {

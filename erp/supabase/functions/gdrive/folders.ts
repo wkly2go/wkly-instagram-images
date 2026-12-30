@@ -6,10 +6,11 @@ export const GROUP_DIVISION: Record<string, 'AR' | 'TW' | 'RS'> = { ARTERIOR: 'A
 
 /** 묶음 폴더 안의 보관 폴더(예: 'AR0000 NIC') → 그 안 프로젝트의 상태 */
 export function holdingStatus(name: string): string | null {
-  const t = name.trim()
+  const t = name.normalize('NFC').trim()
   if (!/^[A-Z]{2}0000\s/.test(t)) return null
-  if (/\bNIC\b/i.test(t)) return 'NIC'
+  if (/\bN\.?I\.?C\b/i.test(t)) return 'NIC'
   if (/완료/.test(t)) return '완료'
+  if (/진행\s*대기|보류/.test(t)) return '보류'
   return null
 }
 
@@ -20,7 +21,8 @@ export interface FolderPick { code: string; division: 'AR' | 'TW' | 'RS'; name: 
  * 연번이 두 개 붙은 이름 · 운영 칸(0000) · 이름 없는 것 · 구분이 묶음과 다른 것은 가져오지 않음.
  */
 export function parseProjectFolder(title: string, division: 'AR' | 'TW' | 'RS'): FolderPick | null {
-  const m = /^(AR|TW|RS)(\d{4})-(\d{1,3})[\s_]+(.+)$/.exec(title.trim())
+  // 팀이 앞에 붙이는 '-완료- ' · '-대기- ' 표시는 떼고 읽음 (맥의 풀어쓴 한글 이름도 같게)
+  const m = /^(AR|TW|RS)(\d{4})-(\d{1,3})[\s_]+(.+)$/.exec(title.normalize('NFC').trim().replace(/^-\s*(완료|대기|진행대기|보류)\s*-\s*/, ''))
   if (!m) return null
   const [, div, ym, seq, rest] = m
   if (div !== division) return null
@@ -34,3 +36,36 @@ export function parseProjectFolder(title: string, division: 'AR' | 'TW' | 'RS'):
 }
 
 export const categoryOf = (name: string) => (/팝업/.test(name) ? '팝업' : '기타')
+
+/** 지난해 묶음에서는 이번 달 · 지난달 연번만 새로 가져옴 (해가 바뀐 직후 지난해 묶음에 만든 폴더 · 예전 자료는 가져오지 않음) */
+export function importable(code: string, groupYear: number, now: { year: number; month: number }): boolean {
+  if (groupYear === now.year) return true
+  const m = /^[A-Z]{2}(\d{2})(\d{2})-/.exec(code)
+  return !!m && (now.year * 12 + now.month) - ((2000 + Number(m[1])) * 12 + Number(m[2])) <= 1
+}
+
+/** 지난번에 본 프로젝트 폴더의 이름(n)과 놓인 자리(s · '' = 묶음 바로 아래, 'NIC' · '완료' · '보류' = 보관 폴더) */
+export interface Seen { n: string; s: string }
+export interface Follow { status?: string; name?: string; ask?: boolean }
+
+/**
+ * 드라이브에서 사람이 폴더를 옮기거나 이름을 바꾼 것을 인트라넷이 따라감 (대표 지시 2026-12-29 '인트라넷과 구글 드라이브 맞춰')
+ *  - 지난번에 본 것과 달라진 때만 — 처음 본 폴더는 적어 두기만 하고, 인트라넷에서 사람이 바꾼 상태를 되돌리지 않음
+ *  - 보관 폴더에서 꺼낸 것은 어떤 상태인지 폴더만 보고 알 수 없어 짐작하지 않고 물음(ask)
+ *  - 이름은 인트라넷 이름이 예전 폴더 이름 그대로일 때만 바꿈 (사람이 따로 지은 이름은 둠)
+ */
+export function followFolder(prev: Seen | undefined, now: Seen, p: { code: string | null; name: string; status: string }): Follow {
+  const out: Follow = {}
+  if (!prev) return out
+  if (prev.s !== now.s) {
+    if (now.s && p.status !== now.s) out.status = now.s
+    else if (!now.s && p.status === prev.s) out.ask = true
+  }
+  if (prev.n !== now.n && p.code) {
+    const div = p.code.slice(0, 2) as 'AR' | 'TW' | 'RS'
+    const was = parseProjectFolder(prev.n, div), is = parseProjectFolder(now.n, div)
+    const mine = p.name.normalize('NFC').replace(/[\s_]+/g, ' ').trim()
+    if (was && is && is.code === p.code && was.name === mine && is.name !== mine) out.name = is.name
+  }
+  return out
+}

@@ -1,4 +1,5 @@
 // 브랜드가 인터뷰지(/i/<토큰>)에서 올린 사진 · 자료 목록 — 서면 인터뷰 화면 · 콘텐츠 제작실 › 인터뷰 기사 공용 (2026-11-20)
+import { openLink } from './WebSearch'
 import { useApp, useAsync } from '../lib/app'
 import { officeKind, openOffice } from '../lib/office'
 import { dateTimeLabel } from '../lib/date'
@@ -12,6 +13,7 @@ export function InterviewFiles({ interviewId }: { interviewId: string }) {
   const { api, toast } = useApp()
   const state = useAsync(() => api.listInterviewFiles(interviewId), [api, interviewId], [] as InterviewFile[])
   const open = async (f: InterviewFile) => {
+    if (f.drive_url) return openLink(f.drive_url, f.name)
     if (officeKind(f.name) && openOffice({ name: f.name, file: async () => { const r = await fetch(await api.interviewFileUrl(f.path, f.name)); if (!r.ok) throw new Error('파일을 받지 못했습니다.'); return r.blob() } })) return
     try { window.open(await api.interviewFileUrl(f.path, f.name), '_blank', 'noopener') } catch (e) { toast(e instanceof Error ? e.message : '내려받지 못했습니다.') }
   }
@@ -23,7 +25,7 @@ export function InterviewFiles({ interviewId }: { interviewId: string }) {
         {state.data.map(f => (
           <li key={f.id}>
             <button type="button" className="link-btn" onClick={() => void open(f)}>{f.name}</button>
-            <span className="t-cap">{kb(f.size)} · {dateTimeLabel(f.created_at)}</span>
+            <span className="t-cap">{kb(f.size)} · {dateTimeLabel(f.created_at)}{f.drive_url ? ' · 드라이브' : ''}</span>
           </li>
         ))}
       </ul>

@@ -19,6 +19,9 @@ export const INTERVIEW_PAGE: PublicPage = { title: '서면 인터뷰 · 더위�
 /** 견적 고객 확인 주소(/e/…) — 고객이 받는 링크. 미리보기 글에 금액 · 프로젝트 이름을 넣지 않는다 (functions/e) */
 export const ESTIMATE_PAGE: PublicPage = { title: '견적 확인 · 아트리어 · 더위클리', desc: '보내 드린 견적 내용을 확인하는 화면입니다.', appTitle: '견적 확인' }
 
+/** 회사 자료 공유 주소(/d/…) — 받는 분이 여는 링크. 어떤 자료인지는 미리보기 글에 적지 않는다 (functions/d) */
+export const DOC_SHARE_PAGE: PublicPage = { title: '공유 자료 · 더위클리 · 아트리어', desc: '보내 드린 자료를 보고 내려받는 화면입니다.', appTitle: '공유 자료' }
+
 /** index.html → 외부인용 (제목 · 설명 · 미리보기 글 바꾸고 앱 설치 정보는 뺌) */
 function publicPageHtml(html: string, page: PublicPage): string {
   const extra = [

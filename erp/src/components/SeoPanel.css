@@ -18,3 +18,6 @@
 .seo-fix ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 4px 16px; margin: 4px 0 0; padding: 0; list-style: none; }
 .seo-fix a { text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 800px) { .seo-detail dl { grid-template-columns: 1fr; gap: 2px; } .seo-detail dd { margin-bottom: 6px; } }
+/* 먼저 고칠 것: 글이 테두리에 붙지 않게 */
+.growth-ai.seo-first { padding: 10px 14px; }
+.seo-first ol { display: grid; gap: 10px; margin: 8px 0 0; }

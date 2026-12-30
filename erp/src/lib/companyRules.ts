@@ -1,4 +1,5 @@
 // 회사 자료실 순수 규칙 (시험 tests/company.test.ts) — 화면 · 저장 쪽은 companyApi.ts
+import { isImage, isPdf, isWeb } from './docShare.ts'
 import { safeSubUrl } from './subLinks.ts'
 
 export const COMPANIES = ['공통', '아트리어', '더위클리'] as const
@@ -8,7 +9,7 @@ export const DOC_KINDS = ['자료', '양식'] as const
 export type DocKind = typeof DOC_KINDS[number]
 /** 분류 고르기에 먼저 보이는 이름 (직접 적어도 됨) */
 export const DOC_CATEGORIES: Record<DocKind, string[]> = {
-  자료: ['사업자등록증', '통장 사본', '회사 소개서', '포트폴리오', '인증 · 확인서', '로고 · 브랜드', '계약서', '기타'],
+  자료: ['사업자등록증', '통장 사본', '회사 소개서', '사업계획서', '포트폴리오', '인증 · 확인서', '로고 · 브랜드', '계약서', '기타'],
   양식: ['견적서', '계약서', '제안서', '발주서', '보고서', '인사 · 근태', '공문 · 메일', '기타'],
 }
 export const MAX_FILE = 50 * 1024 * 1024
@@ -27,6 +28,8 @@ export interface CompanyDoc {
   id: string; kind: DocKind; category: string; company: CompanyName; title: string; note: string
   file_path: string; file_name: string; file_size: number; mime: string; admin_only: boolean; created_by: string | null; created_at: string
   drive_file_id?: string | null; drive_url?: string | null
+  /** 효과 버전만: 내려받기에 쓰는 PDF 자료 */
+  pdf_doc_id?: string | null
 }
 export interface CompanyDocInput { kind: DocKind; category: string; company: CompanyName; title: string; note: string; admin_only: boolean }
 
@@ -81,6 +84,23 @@ export function docsFilter(docs: readonly CompanyDoc[], f: { kind: DocKind | '�
   const q = f.q.trim().toLowerCase()
   return docs.filter(d => (f.kind === '전체' || d.kind === f.kind) && (f.company === '전체' || d.company === f.company)
     && (!q || `${d.title} ${d.category} ${d.file_name} ${d.note}`.toLowerCase().includes(q)))
+}
+
+/** 분류가 '사업계획서'인 파일은 사업계획서 탭에만 보인다 (두 탭에 겹쳐 두지 않음) */
+export const PLAN_CATEGORY = '사업계획서'
+export const docsOfTab = <T extends Pick<CompanyDoc, 'category'>>(docs: readonly T[], plans: boolean): T[] => docs.filter(d => (d.category.trim() === PLAN_CATEGORY) === plans)
+
+/** 자료 묶음 (2026-12-27 대표 '효과있는 것과 분류를 다시해'): 움직이는 효과 버전과 PDF 를 섞지 않음.
+ *  묶음 안은 분류 순서 그대로, 같은 분류는 새로 올린 날부터 · 같은 날은 이름순 (효과 버전과 PDF 가 같은 차례로 보임) */
+export const DOC_GROUPS = ['움직이는 효과 버전', 'PDF', '사진', '문서 파일'] as const
+export type DocGroup = typeof DOC_GROUPS[number]
+export const docGroup = (d: Pick<CompanyDoc, 'file_name' | 'mime'>): DocGroup =>
+  isWeb(d.file_name) ? '움직이는 효과 버전' : isPdf(d.file_name, d.mime) ? 'PDF' : isImage(d.file_name, d.mime) ? '사진' : '문서 파일'
+export function docsGrouped(docs: readonly CompanyDoc[], dayOf: (at: string) => string = at => at.slice(0, 10)): { group: DocGroup; docs: CompanyDoc[] }[] {
+  const order = [...new Set(docs.map(d => `${d.kind}/${d.category}`))]
+  const sorted = [...docs].sort((a, b) => order.indexOf(`${a.kind}/${a.category}`) - order.indexOf(`${b.kind}/${b.category}`)
+    || dayOf(b.created_at).localeCompare(dayOf(a.created_at)) || a.title.localeCompare(b.title, 'ko'))
+  return DOC_GROUPS.map(group => ({ group, docs: sorted.filter(d => docGroup(d) === group) })).filter(x => x.docs.length)
 }
 
 

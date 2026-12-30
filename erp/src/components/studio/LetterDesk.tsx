@@ -167,7 +167,7 @@ function Editor({ id, row, reviews, onReload }: { id: string; row: LetterRow | n
       await api.submitReview({ id: rid, version: (review?.version ?? 0) + 1, title, kind: '뉴스레터', caption: letterText(d), files }, () => setWork('올리는 중'))
       await api.linkLetter(id, rid, d).catch(() => new Promise(ok => window.setTimeout(ok, 1500)).then(() => api.linkLetter(id, rid, d)))
       bump()
-      toast('검수에 보냈습니다.')
+      toast('배포로 보냈습니다.')
       onReload()
     } catch (e) { toast(friendlyError(e)) } finally { setWork(null) }
   }
@@ -194,11 +194,11 @@ function Editor({ id, row, reviews, onReload }: { id: string; row: LetterRow | n
           <section>
             <h3>검수 <Badge tone={state.tone}>{state.text}</Badge></h3>
             {asked && <p className="rv-asked"><b>수정 요청</b> {asked}</p>}
-            {locked && <p className="rv-sub">승인된 글이라 고칠 수 없습니다. 고치려면 검수 화면에서 수정 요청을 해 주세요.</p>}
-            {moved && <p className="rv-sub">검수에 보낸 뒤 고친 내용이 있습니다. 다시 보내야 반영됩니다.</p>}
+            {locked && <p className="rv-sub">승인된 글이라 고칠 수 없습니다. 고치려면 배포 화면에서 수정 요청을 해 주세요.</p>}
+            {moved && <p className="rv-sub">배포로 보낸 뒤 고친 내용이 있습니다. 다시 보내야 반영됩니다.</p>}
             <div className="iva-btns">
-              {!locked && <Button kind="primary" disabled={!!work || saved === '겹침'} onClick={() => void send()}><Send size={14} /> {review ? '고친 버전 보내기' : '검수 보내기'}</Button>}
-              {review && <Button kind="outline" onClick={() => navigate(`/review?id=${review.id}`)}>검수 화면 보기</Button>}
+              {!locked && <Button kind="primary" disabled={!!work || saved === '겹침'} onClick={() => void send()}><Send size={14} /> {review ? '고친 버전 보내기' : '배포로 보내기'}</Button>}
+              {review && <Button kind="outline" onClick={() => navigate(`/review?id=${review.id}`)}>배포 화면 보기</Button>}
             </div>
           </section>
           {!locked && <section>

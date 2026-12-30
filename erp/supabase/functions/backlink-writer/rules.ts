@@ -149,7 +149,7 @@ export function copied(a: string, b: string): number {
   return hit / x.length
 }
 const GENERIC = /^(여기|이곳|링크|클릭|바로가기|더 ?보기|자세히( 보기)?|원문( 보기)?|홈페이지|사이트|here|click here|read more|more|link|website|this page|詳細|こちら|続きを読む|リンク|點此|點擊|更多|連結|這裡)$/i
-const CLICHE: Record<Lang, RegExp> = {
+export const CLICHE: Record<Lang, RegExp> = {
   ko: /단순한 [^.\n]{1,30}(아니라|아닌|넘어)|이처럼|주목받고 있다|주목된다|오감|몰입감|선사(한다|하는|했다)|기대된다|기대를 모은다|만나 ?보세요|만나볼 수 있다|특별한 경험|눈길을 끈다|한눈에|새로운 지평|패러다임|각광|결론적으로|기다립니다|자리매김/g,
   en: /in conclusion|nestled|hidden gem|must[- ]visit|must[- ]see|unforgettable|immersive experience|vibrant|whether you're|look no further|game[- ]changer|bustling|delve/gi,
   ja: /いかがでしたでしょうか|いかがでしたか|見逃せない|ぜひ(訪れ|足を運)|没入感|五感|注目を集めて|特別な体験/g,

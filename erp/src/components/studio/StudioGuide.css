@@ -1,0 +1,13 @@
+/* 제작소 사용법 창 (2026-12-27) */
+.sg { display: grid; gap: 18px; color: var(--tx-body); font-size: var(--fs-body); }
+.sg h3 { margin: 0 0 8px; font-size: var(--fs-sub); font-weight: 700; color: var(--tx-title); }
+.sg-here { display: grid; gap: 3px; margin: 0; padding: 10px 12px; background: var(--nm-flat); }
+.sg ol { display: grid; gap: 8px; margin: 12px 0; padding: 0; list-style: none; counter-reset: sg; }
+.sg ol li { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; align-items: start; line-height: 1.6; counter-increment: sg; }
+.sg ol li::before { content: counter(sg); display: grid; place-items: center; height: 26px; border-radius: 3px; background: var(--ink-strong); color: var(--nm-face); font-weight: 700; }
+.sg-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.sg dl { display: grid; gap: 7px; margin: 0; }
+.sg dl div { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 8px; align-items: center; }
+.sg dd { margin: 0; }
+.sg ul:not([role]) { display: grid; gap: 7px; margin: 0; padding-left: 18px; line-height: 1.6; }
+@media (max-width: 640px) { .sg-two { grid-template-columns: minmax(0, 1fr); } }

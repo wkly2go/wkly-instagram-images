@@ -2,7 +2,7 @@ import { ProjectJump, ProjectJumpPhone } from '../components/ProjectJump'
 import './Projects.css'
 import { Suspense, lazy, useEffect, useState } from 'react'
 import { AlarmInput } from '../components/AlarmInput'
-import { ChevronDown, AlarmClock, ArrowLeft, Building2, CalendarDays, CalendarRange, GanttChart, LayoutDashboard, ListChecks, Network, Users, Wallet, Plus, CheckCircle2, CircleSlash, FolderOpen, Search, Mail, Copy, Archive } from 'lucide-react'
+import { ChevronDown, ChevronUp, AlarmClock, ArrowLeft, Building2, CalendarDays, CalendarRange, GanttChart, LayoutDashboard, ListChecks, Network, Users, Wallet, Plus, CheckCircle2, CircleSlash, FolderOpen, Search, Mail, Copy, Archive } from 'lucide-react'
 import { ProjectMaterials } from '../components/ProjectMaterials'
 const LaborLedger = lazy(() => import('../components/LaborLedger').then(m => ({ default: m.LaborLedger })))
 import { SiteBody } from './Site'
@@ -14,6 +14,7 @@ import { usePanelWide, useRightPanel } from '../components/RightPanel'
 import type { ApprovalSummary } from '../lib/types'
 import { useAction, useApp, useAsync } from '../lib/app'
 import { closeoutDue } from '../lib/closeout'
+import { needsEndDate } from '../lib/projectEnd'
 import { dateLabel, todayKey, weekRange, periodLabel } from '../lib/date'
 import { Link, useRouter, withQuery } from '../lib/router'
 import { PROJECT_CATEGORIES, PROJECT_STATUSES, type ChatRoomSummary, type Client, type Contact, type Project, type ProjectStatus, type Task, type WorkLog, projectBrand, projectDriveUrl, DIVISIONS, DIVISION_KEYS, type Division, mailSubjectPrefix, gmailComposeUrl } from '../lib/types'
@@ -46,6 +47,9 @@ const TaskTemplate = lazy(() => import('../components/TaskTemplate').then(m => (
 const TaskStarter = lazy(() => import('../components/TaskStarter').then(m => ({ default: m.TaskStarter })))
 // 마감 점검 (2026-12-20): 완료인데 마감 확인 전이거나 종료일이 지난 진행 프로젝트에서만 불러옴
 const ProjectCloseout = lazy(() => import('../components/ProjectCloseout').then(m => ({ default: m.ProjectCloseout })))
+// 종료일 확인 (2026-12-30): 진행 중인데 종료일이 빈 프로젝트가 있을 때만 불러옴
+const ProjectEndDates = lazy(() => import('../components/ProjectEndDates').then(m => ({ default: m.ProjectEndDates })))
+const EndDateHint = lazy(() => import('../components/ProjectEndDates').then(m => ({ default: m.EndDateHint })))
 
 interface Data {
   projects: Project[]
@@ -214,6 +218,7 @@ export default function Projects() {
         </div>
       ) : view === 'list' || (!view && wide) ? (
         <div className="proj-list-wrap">
+        {data.projects.some(needsEndDate) && <Suspense fallback={null}><ProjectEndDates projects={data.projects} tasks={data.tasks} /></Suspense>}
         <div className="row top gap-12" style={{ flex: 1, minHeight: 0, flexWrap: 'wrap' }}>
           <div className="col grow" style={{ flexBasis: 320 }}>
             {/* ③ 거르기: 이름표가 붙은 묶음 · 정렬은 풀다운 */}
@@ -307,12 +312,13 @@ export default function Projects() {
   )
 }
 
-/** 아트리어 근로자사업소득 관리 — 접힌 칸 · 펼치면 LaborLedger 를 불러옴 */
+/** 아트리어 근로자사업소득 관리 — 화면을 열 때마다 접힌 채로 시작(대표 2026-12-29) · 제목 줄을 누르면 LaborLedger 를 불러와 펼침 */
 function LaborMgmt({ projects, onOpen }: { projects: Project[]; onOpen: (id: string) => void }) {
-  const [open, setOpen] = useState(() => { try { return localStorage.getItem('wkly-labor-open') === '1' } catch { return false } })
+  const [open, setOpen] = useState(false)
   return (
-    <details className="labor-mgmt" open={open} data-no-fold onToggle={e => { const o = (e.currentTarget as HTMLDetailsElement).open; setOpen(o); try { localStorage.setItem('wkly-labor-open', o ? '1' : '0') } catch { /* 기억 못 해도 됨 */ } }}>
-      <summary><Wallet size={14} /> <span className="t-bodyb">아트리어 근로자사업소득 관리</span> <span className="t-cap">각 프로젝트 노무비가 저절로 모임 · 공제 · 원천세 · 월별 대장 엑셀</span></summary>
+    <details className="labor-mgmt" open={open} data-no-fold onToggle={e => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
+      <summary><Wallet size={14} /> <span className="t-bodyb">아트리어 근로자사업소득 관리</span> <span className="t-cap">각 프로젝트 노무비가 저절로 모임 · 공제 · 원천세 · 월별 대장 엑셀</span>
+        <span className="labor-fold">{open ? '접기' : '펼치기'}{open ? <ChevronUp size={14} /> : <ChevronDown size={14} />}</span></summary>
       {open && <Suspense fallback={<p className="t-cap">불러오는 중…</p>}><LaborLedger projects={projects} onOpen={onOpen} /></Suspense>}
     </details>
   )
@@ -962,8 +968,13 @@ export function ProjectForm({ project, clients, division, initialClientId, onClo
           <input className="input" type="date" value={f.start_date ?? ''} onChange={e => set({ start_date: e.target.value || null })} />
         </Field>
         <Field label="종료일">
-          <input className="input" type="date" value={f.end_date ?? ''} min={f.start_date ?? undefined} onChange={e => set({ end_date: e.target.value || null })} />
+          <input className="input" type="date" value={f.end_date ?? ''} min={f.start_date ?? undefined} onChange={e => set({ end_date: e.target.value || null, ...(e.target.value && f.open_ended ? { open_ended: false } : {}) })} />
         </Field>
+        {project && !f.end_date && (f.open_ended || needsEndDate({ ...project, ...f } as Project)) && (
+          <Suspense fallback={null}>
+            <EndDateHint project={{ ...project, ...f } as Project} onPick={h => set({ end_date: h.end, ...(!f.start_date && h.start ? { start_date: h.start } : {}) })} onReopen={() => set({ open_ended: false })} />
+          </Suspense>
+        )}
         <Field label="장소" className="full">
           <input className="input" value={f.location ?? ''} onChange={e => set({ location: e.target.value || null })} />
         </Field>

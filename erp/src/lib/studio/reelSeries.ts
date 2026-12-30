@@ -1,26 +1,26 @@
-// 시리즈 릴스(지시서의 series: CURATION · TIPS · SPOT · 2026-12-26 대표 '전체 확정')의 화면 · 끝 화면 · 커버
+// 시리즈 릴스(지시서의 series: CURATION · ROUTE · TIPS · SPOT · 2026-12-26 대표 '전체 확정')의 화면 · 커버 (인트로와 아웃트로는 질문 릴스와 같음 · 2026-12-27)
 //  - tools/video-worker/reel/series.py 와 같은 그림 · 같은 자리. 한쪽을 고치면 함께 고칠 것
 //  - 말 · 자막 · 컷의 때는 reelTwo.ts timelineTwo 가 그대로 정함
 import { FPS, H, W, type ItemId, type ReelCard, type ReelCover, type ReelPlan, type ReelSeries, type Spot, type Timing } from './reelEdit.ts'
-import { back, BLACK, HEAD, PLAIN, topOf, WHITE, type Ctx } from './reelTwo.ts'
+import { back, BLACK, HEAD, topOf, WHITE, type Ctx } from './reelTwo.ts'
 
 export const SERIES: { key: ReelSeries; name: string; hint: string; seconds: number }[] = [
   { key: 'curation', name: 'CURATION', hint: '우리가 고른 팝업 한 곳과 볼 것', seconds: 30 },
+  { key: 'route', name: 'ROUTE', hint: '한 동네를 걷는 순서와 맛집 한 곳', seconds: 45 },
   { key: 'tips', name: 'TIPS', hint: '가서 바로 따라 할 세 단계', seconds: 20 },
   { key: 'spot', name: 'SPOT', hint: '이번 주 사진 찍을 자리 한 곳', seconds: 20 },
 ]
-export const isSeries = (s: unknown): s is ReelSeries => s === 'curation' || s === 'tips' || s === 'spot'
-export const SERIES_END = 60
+export const isSeries = (s: unknown): s is ReelSeries => s === 'curation' || s === 'route' || s === 'tips' || s === 'spot'
 export const SLOGO = { x: 445, y: 350, w: 190 }, SSUB = { x: 540, y: 1483 }, SHERE = { x: 540, y: 1290 }
 /** 두 줄 제목의 위와 높이 */
 export const STITLE = [{ y: 446, h: 106 }, { y: 561, h: 106 }] as const
-const STEP = 743, SHIFT = 150, YEL = '#ffeb00', INK = '16,17,20', EDGE = '#15161a', TALL = 101.03 / 320
-const CLOSE: Record<ReelSeries, string> = { curation: '우리 팝업도 소개하고 싶다면', tips: '우리 공간도 소개하고 싶다면', spot: '우리 포토존도 소개하고 싶다면' }
-const ASK = '기사 문의는 DM으로 보내 주세요', SITE = 'thewklyn.com · @theweekly_magazine'
+/** 제목과 겹치지 않게 다른 그림 · 물음표 · 로고를 내리는 만큼 */
+export const SHIFT = 150
+const STEP = 743, YEL = '#ffeb00', INK = '16,17,20', EDGE = '#15161a', TALL = 101.03 / 320
 type Mark = (left: number, top: number, width: number) => void
 interface Box { id: ItemId; name: string; x: number; y: number; w: number; h: number }
 
-const strong = (n: number) => `${n}px ${HEAD}`, plain = (n: number) => `700 ${n}px ${PLAIN}`
+const strong = (n: number) => `${n}px ${HEAD}`
 const wide = (x: Ctx, s: string, font: string) => { x.font = font; return x.measureText(s).width }
 function small(x: Ctx, s: string, size: number, room: number, low = 30) { while (size > low && wide(x, s, strong(size)) > room) size -= 2; return size }
 /** 가운데가 cx, 글자 몸통의 가운데가 cy */
@@ -30,7 +30,7 @@ function round(x: Ctx, l: number, t: number, w: number, h: number, r: number, fi
 function oval(x: Ctx, l: number, t: number, r: number, b: number, fill: string) { x.fillStyle = fill; x.beginPath(); x.ellipse((l + r) / 2, (t + b) / 2, (r - l) / 2, (b - t) / 2, 0, 0, Math.PI * 2); x.fill() }
 function shape(x: Ctx, points: number[][], fill: string) { x.fillStyle = fill; x.beginPath(); points.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); x.closePath(); x.fill() }
 
-// ── 위아래 끝: 흐림은 작게 줄였다 늘려서 (캔버스 filter 는 사파리에서 안 됨)
+// ── 위아래 끝: 영상은 어둡게만, 흐림은 커버에만 (2026-12-28 대표). 흐림은 작게 줄였다 늘려서 (캔버스 filter 는 사파리에서 안 됨)
 /** 가장자리에서 190 까지는 1, far 에서 0 */
 const smooth = (d: number, far: number) => { const t = Math.min(1, Math.max(0, (d - 190) / (far - 190))); return 1 - t * t * (3 - 2 * t) }
 const papers: HTMLCanvasElement[] = []
@@ -48,17 +48,18 @@ function blurred(x: Ctx, w: number): HTMLCanvasElement {
   return next.canvas
 }
 /** edge: 화면 위에서 이만큼 내려온 곳을 끝으로 봄 (커버는 3:4 로 잘리므로 240) */
-function soften(x: Ctx, edge = 0) {
+function fade(c: Ctx, k: number, edge: number, far: number, much: number, ink: string) {
+  const g = c.createLinearGradient(0, 0, 0, H * k)
+  for (let i = 0; i <= 96; i++) { const y = H * i / 96, d = Math.max(0, Math.min(y, H - y) - edge); g.addColorStop(i / 96, `rgba(${ink},${(much * smooth(d, far)).toFixed(3)})`) }
+  return g
+}
+function darken(x: Ctx, edge = 0) { x.fillStyle = fade(x, 1, edge, 560, 0.45, INK); x.fillRect(0, 0, W, H) }
+/** 커버만 */
+function soften(x: Ctx, edge: number) {
   const soft = blurred(x, 72), s = paper(2, W / 4, H / 4)
-  const fade = (c: Ctx, k: number, far: number, much: number, ink: string) => {
-    const g = c.createLinearGradient(0, 0, 0, H * k)
-    for (let i = 0; i <= 96; i++) { const y = H * i / 96, d = Math.max(0, Math.min(y, H - y) - edge); g.addColorStop(i / 96, `rgba(${ink},${(much * smooth(d, far)).toFixed(3)})`) }
-    return g
-  }
   s.save(); s.imageSmoothingQuality = 'high'; s.drawImage(soft, 0, 0, W / 4, H / 4)
-  s.globalCompositeOperation = 'destination-in'; s.fillStyle = fade(s, 0.25, 330, 1, '0,0,0'); s.fillRect(0, 0, W / 4, H / 4); s.restore()
+  s.globalCompositeOperation = 'destination-in'; s.fillStyle = fade(s, 0.25, edge, 330, 1, '0,0,0'); s.fillRect(0, 0, W / 4, H / 4); s.restore()
   x.drawImage(s.canvas, 0, 0, W, H)
-  x.fillStyle = fade(x, 1, 560, 0.45, INK); x.fillRect(0, 0, W, H)
 }
 
 // ── 장면
@@ -99,11 +100,12 @@ function dashed(x: Ctx, cx: number, cy: number, k: number) {
 }
 
 /** 촬영 화면은 이미 그려져 있다. card: 단계 말고 다른 움직이는 그림 (reelTwo.ts) */
-export function dressSeries(x: Ctx, plan: ReelPlan, t: Timing, n: number, f: number, mark: Mark, card: (c: ReelCard) => void, texts: (items: Box[]) => void): Box[] {
+export function dressSeries(x: Ctx, plan: ReelPlan, t: Timing, n: number, f: number, mark: Mark, card: (c: ReelCard) => void, texts: (items: Box[]) => void, opening: () => void): Box[] {
   const time = t.blocks[n], b = plan.blocks[n], look = plan.look ?? {}, items: Box[] = [], sec = (from: number) => (f - from) / FPS
   const now = time.card && time.card.at <= f && f < time.card.end ? time.card : null
   if (now && now.card.kind !== 'steps') { x.save(); x.beginPath(); x.rect(0, 0, W, H); x.clip(); card(now.card); x.restore() }
-  soften(x)
+  opening()
+  darken(x)
   const logo = look.logo ?? {}
   if (!logo.off) {
     const w = SLOGO.w * (logo.k || 1), lx = logo.x ?? SLOGO.x, ly = logo.y ?? SLOGO.y
@@ -135,7 +137,7 @@ export function dressSeries(x: Ctx, plan: ReelPlan, t: Timing, n: number, f: num
       x.fillStyle = WHITE; x.fillText(s, left, low)
     }
     x.font = strong(size); rows.forEach((r, i) => write(r, size, cy - line * (rows.length - 1 - i), 4.5 * size / 54))
-    if (b.source) { x.font = `400 30px ${PLAIN}`; write(b.source, 30, cy + size * 0.5 + 40, 2.7) }
+    if (b.source) { x.font = strong(38); write(b.source, 38, cy + size * 0.5 + 44, 3.4) }
     items.push({ id: 'sub', name: '자막', x: cx - w / 2, y: cy - line * (rows.length - 1) - size * 0.65, w, h: line * (rows.length - 1) + size * 1.3 })
   }
   return items
@@ -143,31 +145,11 @@ export function dressSeries(x: Ctx, plan: ReelPlan, t: Timing, n: number, f: num
 /** 단계 말고 다른 그림은 제목과 겹치지 않게 내려서 */
 export const shifted = (x: Ctx, draw: () => void) => { x.save(); x.translate(0, SHIFT); draw(); x.restore() }
 
-/** 끝 화면. 마지막 장면은 이미 그려져 있다 */
-export function endSeries(x: Ctx, series: ReelSeries, lockup: CanvasImageSource) {
-  const soft = blurred(x, 48), k = 1.06
-  x.save(); x.imageSmoothingQuality = 'high'; x.drawImage(soft, W * (1 - k) / 2, H * (1 - k) / 2, W * k, H * k); x.restore()
-  x.fillStyle = 'rgba(0,0,0,.5)'; x.fillRect(0, 0, W, H)
-  const line = (s: string, font: string, size: number, em: number, y: number, more = 0) => {
-    x.font = font; const gap = size * em, chars = [...s], w = x.measureText(s).width + gap * (chars.length - 1), left = W / 2 - w / 2 - more
-    x.fillStyle = WHITE; chars.forEach((c, i) => x.fillText(c, left + x.measureText(s.slice(0, i)).width + gap * i, y))
-    return left + w
-  }
-  line(CLOSE[series], strong(67), 67, -0.02, 516)
-  const end = line(ASK, plain(50), 50, -0.04, 585, 59)
-  for (let i = 0; i < 4; i++) shape(x, [[end + 32 + i * 21.5, 553], [end + 53 + i * 21.5, 568.5], [end + 32 + i * 21.5, 584]], WHITE)
-  line(SITE, plain(40), 40, -0.01, 1510)
-  // 검은 로고 그림을 흰색으로
-  const w = paper(3, 872, 215)
-  w.save(); w.drawImage(lockup, 0, 0, 840, 207, 0, 0, 872, 215); w.globalCompositeOperation = 'source-in'; w.fillStyle = WHITE; w.fillRect(0, 0, 872, 215); w.restore()
-  x.drawImage(w.canvas, 104, 830)
-}
-
 // ── 커버 (2160×3840 자리)
 const LETTER: Record<string, number[][]> = {
   R: [[1, 0, 4, 1], [0, 1, 1, 7], [5, 1, 1, 3], [1, 4, 4, 1], [5, 5, 1, 3]], O: [[1, 0, 4, 1], [0, 1, 1, 6], [5, 1, 1, 6], [1, 7, 4, 1]], U: [[0, 0, 1, 7], [5, 0, 1, 7], [1, 7, 4, 1]],
   T: [[0, 0, 6, 1], [2.5, 1, 1.1, 7]], C: [[1, 0, 5, 1], [0, 1, 1, 6], [1, 7, 5, 1]], A: [[1, 0, 4, 1], [0, 1, 1, 7], [5, 1, 1, 7], [1, 4, 4, 1]], N: [[0, 0, 1, 8], [5, 0, 1, 8], [1, 1, 1, 1.6], [2, 2.6, 1, 1.6], [3, 4.2, 1, 1.6], [4, 5.8, 1, 1.6]],
-  I: [[0, 0, 3, 1], [1, 1, 1, 6], [0, 7, 3, 1]], P: [[1, 0, 4, 1], [0, 1, 1, 7], [5, 1, 1, 3], [1, 4, 4, 1]], S: [[1, 0, 5, 1], [0, 1, 1, 2.4], [1, 3.4, 4, 1], [5, 4.4, 1, 2.6], [0, 7, 5, 1]],
+  E: [[1, 0, 5, 1], [0, 1, 1, 6], [1, 3.4, 4.4, 1], [1, 7, 5, 1]], I: [[0, 0, 3, 1], [1, 1, 1, 6], [0, 7, 3, 1]], P: [[1, 0, 4, 1], [0, 1, 1, 7], [5, 1, 1, 3], [1, 4, 4, 1]], S: [[1, 0, 5, 1], [0, 1, 1, 2.4], [1, 3.4, 4, 1], [5, 4.4, 1, 2.6], [0, 7, 5, 1]],
 }
 /** 기울인 노란 낱말. 바깥 네모의 오른쪽 아래가 (right, bottom) */
 function word(x: Ctx, series: ReelSeries, right: number, bottom: number, unit = 24, edge = 1.4) {
@@ -182,7 +164,7 @@ function word(x: Ctx, series: ReelSeries, right: number, bottom: number, unit = 
 }
 /** 사진은 이미 그려져 있다. whats: What's 글자와 화살표 그림 */
 export function coverSeries(x: Ctx, c: ReelCover, series: ReelSeries, mark: Mark, whats: HTMLImageElement) {
-  soften(x, 240)
+  soften(x, 240); darken(x, 240)
   x.save(); x.scale(0.5, 0.5)
   const box = (l: number, t: number, r: number, b: number, line: number) => { x.fillStyle = BLACK; x.fillRect(l, t, r - l, b - t); x.fillStyle = WHITE; x.fillRect(l + line, t + line, r - l - 2 * line, b - t - 2 * line) }
   x.fillStyle = WHITE; mark(890, 700, 380)
@@ -205,6 +187,19 @@ export function coverSeries(x: Ctx, c: ReelCover, series: ReelSeries, mark: Mark
     x.fillStyle = WHITE; x.font = strong(120); middle(x, String(i + 1), 120, l + 116, top + 113)
     x.fillStyle = BLACK; x.font = strong(n); x.fillText(t, l + 232, top + 114 + n * 0.356)
   })
+  if (series === 'route' && tags.length) {
+    // 걷는 순서: 번호를 선으로 잇고 세 번째(맛집)만 노랑
+    const list = tags.slice(0, 5), at = (i: number) => 1712 + i * 168
+    x.fillStyle = BLACK; x.fillRect(184, at(0) + 70, 24, at(list.length - 1) - at(0))
+    list.forEach((t, i) => {
+      let n = 92
+      while (n > 56 && wide(x, t, strong(n)) > 760) n -= 2
+      const top = at(i), long = wide(x, t, strong(n)) + 224
+      round(x, 116, top - 10, long + 20, 160, 80, BLACK); round(x, 126, top, long, 140, 70, i === 2 ? YEL : WHITE); oval(x, 142, top + 16, 250, top + 124, BLACK)
+      x.fillStyle = WHITE; x.font = strong(80); middle(x, String(i + 1), 80, 196, top + 70)
+      x.fillStyle = BLACK; x.font = strong(n); x.fillText(t, 278, top + 70 + n * 0.356)
+    })
+  }
   if (series === 'spot') {
     const k = (c.here?.k || 1) * 660
     stand(x, (c.here?.x ?? 280) * 2, (c.here?.y ?? 1200) * 2, k)
