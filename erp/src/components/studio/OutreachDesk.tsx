@@ -1,10 +1,11 @@
 // 콘텐츠 제작실 › 제작 › 섭외 (2026-12-27 대표 '팝업스케줄 자료수집과 이미지사용허락, 인터뷰 요청, 현장 취재 요청을 인트라넷이 자동으로 수행하도록 만들고 제작소에 해당 공간을 만들어')
 //  찾기 · 주소 확인 · 메일 글 · 답 읽기는 저절로. 보내기는 검수자가 여기서 글을 읽고 '배포하기'를 누른 것만(09:51 대표 '모두 최종 컨펌 후 배포하기 누르면 발송하도록 만들어') — 확인 없이 나가는 길을 만들지 말 것
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { ArrowLeft, ExternalLink } from 'lucide-react'
 import { Badge, Button, Empty, Field, Modal, ViewTabs } from '../ui'
 import { friendlyError } from '../../lib/api'
 import { useApp, useAsync } from '../../lib/app'
+import { EXAMPLE_ALT, EXAMPLE_IMAGE, EXAMPLE_MARK } from '../../lib/mailExample'
 import { relativeLabel } from '../../lib/date'
 import { Link, useRouter } from '../../lib/router'
 import { canSend, outreachTab, sortOutreach, type Outreach, type OutreachDesk as Desk, type OutreachTab } from '../../lib/studio/outreachApi'
@@ -76,6 +77,12 @@ export default function OutreachDesk() {
   )
 }
 
+/** 메일 글. 예시 이미지 자리에는 나가는 메일에 들어가는 것과 같은 파일을 보여 준다 */
+function Mail({ body }: { body: string }) {
+  const [head, ...rest] = body.split(`\n${EXAMPLE_MARK}\n`)
+  return <div className="ou-body">{head}{rest.map((t, i) => <Fragment key={i}><img src={EXAMPLE_IMAGE} alt={EXAMPLE_ALT} width={1200} height={686} />{t}</Fragment>)}</div>
+}
+
 /** 여러 통을 한 번에 확인. 받는 곳과 글을 모두 보여 주고, 보내지 않을 곳은 뺀다 */
 function Send({ list, busy, next, deploy, close }: { list: Outreach[]; busy: boolean; next: string; deploy: (seen: Outreach[]) => Promise<void>; close: () => void }) {
   // 연 때의 글로 고정: 그사이 글이 바뀌면 서버가 받지 않고 다시 읽게 한다
@@ -87,7 +94,7 @@ function Send({ list, busy, next, deploy, close }: { list: Outreach[]; busy: boo
       <ul className="ou-send">{seen.map(o => <li key={o.popup_id}>
         <label><input type="checkbox" checked={!off.includes(o.popup_id)} onChange={() => setOff(v => (v.includes(o.popup_id) ? v.filter(x => x !== o.popup_id) : [...v, o.popup_id]))} /> <b>{o.title}</b></label>
         <dl className="ou-mail"><dt>받는 곳</dt><dd>{o.email}</dd><dt>제목</dt><dd>{o.subject}</dd>{o.hold_until && <><dt>안내</dt><dd>{md(o.hold_until)} 뒤에 나갑니다</dd></>}</dl>
-        <p className="ou-body">{o.body}</p>
+        <Mail body={o.body} />
       </li>)}</ul>
     </Modal>
   )
@@ -128,7 +135,7 @@ function One({ o, busy, run, deploy, next, back }: { o: Outreach; busy: boolean;
       <div className="bl-body">
         <div className="bl-read">
           <h3>{dm || (o.sent_at && !o.subject) ? '보내는 DM' : '보내는 메일'}</h3>
-          {dm || (o.sent_at && !o.subject && o.body) ? <p className="ou-body">{dm || o.body}</p> : o.subject ? <><dl className="ou-mail"><dt>받는 곳</dt><dd>{o.email}</dd><dt>제목</dt><dd>{o.subject}</dd></dl><p className="ou-body">{o.body}</p></>
+          {dm || (o.sent_at && !o.subject && o.body) ? <p className="ou-body">{dm || o.body}</p> : o.subject ? <><dl className="ou-mail"><dt>받는 곳</dt><dd>{o.email}</dd><dt>제목</dt><dd>{o.subject}</dd></dl><Mail body={o.body} /></>
             : <p className="rv-sub">{o.permit === '요청함' ? '이 화면을 만들기 전에 직접 보낸 요청입니다.' : o.after_on ? `${md(o.after_on)} 팝업순례를 올린 뒤에 글을 씁니다.` : o.email ? '15분 안에 글을 씁니다.' : '주소를 찾으면 글을 씁니다.'}</p>}
         </div>
         <aside className="bl-side">

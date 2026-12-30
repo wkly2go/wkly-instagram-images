@@ -9,6 +9,7 @@ import type { PopupDoc } from '../../../src/lib/studio/popup.ts'
 import { MODEL } from '../ad-creative-week/week.ts'
 import { plain } from '../auto-writer/rules.ts'
 import { safeUrl } from '../connect/mcp.ts'
+import { EXAMPLE_IMAGE, hasExample } from '../../../src/lib/mailExample.ts'
 import { transmitGmail } from '../sales-dispatch/gmail.ts'
 import { ASKS, askMail, contactPages, decide, each, FIND, FIND_TOOL, findRequest, foundDoc, foundIssue, fresh, handleOf, homeNew, mailIn, MAIL_FIND, MAIL_TOOL, mailOk, mailOn, mailRequest, mailText, mentions, peek, READ, READ_TOOL, readByRule, readReply, readRequest, sameSender, toFound, visitDay, type Answer, type Ask, type HomePopup } from './rules.ts'
 
@@ -137,6 +138,13 @@ const search = (q: string) => gmail<{ messages?: { id: string; threadId: string 
 const about = (title: string, list: Msg[]) => list.some(m => mentions(title, `${head(m, 'subject')}\n${textOf(m)}`))
 
 // ── 보내기
+/** 메일 안에 넣는 예시 이미지. 화면이 보여 주는 바로 그 파일 */
+async function example(): Promise<string> {
+  const r = await fetch(`https://wkly-erp.pages.dev${EXAMPLE_IMAGE}`, { signal: AbortSignal.timeout(20_000) }), b = new Uint8Array(await r.arrayBuffer())
+  if (!r.ok || !r.headers.get('content-type')?.startsWith('image/jpeg') || b.length > 700_000) throw new Error('example image')
+  let s = ''; for (const x of b) s += String.fromCharCode(x)
+  return btoa(s)
+}
 async function send(): Promise<number> {
   let n = 0
   for (; n < 5; n++) {
@@ -151,8 +159,9 @@ async function send(): Promise<number> {
       for (const t of had) if (about(title, await thread(t))) { await rpc('outreach_sent', { p_popup: id, p_message: null, p_thread: t }); before = false; break }
       if (!before) continue
       if (had.length) { await put(id, { stage: '확인 필요', needs: '이 주소로 두 달 안에 보낸 다른 메일이 있습니다. 보낸 메일함을 보고 정해 주세요' }, '보내는 중'); continue }
+      const pic = hasExample(row.body) ? { example: await example() } : {}
       before = false
-      const out = await transmitGmail({ id: crypto.randomUUID(), token: '', fingerprint: '', sender: g.me, message: { recipient: row.email, subject: row.subject, body: row.body }, attachments: [], expires_at: new Date(Date.now() + 60_000).toISOString() }, AbortSignal.timeout(45_000),
+      const out = await transmitGmail({ id: crypto.randomUUID(), token: '', fingerprint: '', sender: g.me, message: { recipient: row.email, subject: row.subject, body: row.body }, attachments: [], ...pic, expires_at: new Date(Date.now() + 60_000).toISOString() }, AbortSignal.timeout(45_000),
         { enabled: true, clientId: g.clientId, clientSecret: g.clientSecret, refreshToken: g.refreshToken, expectedEmail: Deno.env.get('SALES_SENDER_EMAIL') })
       if (out.outcome === 'accepted') {
         const t = await gmail<Msg>(`messages/${out.providerId}?format=minimal`).then(m => m.threadId).catch(() => null)
