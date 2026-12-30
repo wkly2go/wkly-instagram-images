@@ -45,6 +45,9 @@ before(async () => {
   const after = await readFile(new URL('../supabase/migrations/20261228110000_tour_after_mail.sql', import.meta.url), 'utf8')
   assert.equal(after.split(clock).length, 2)
   for (let i = 0; i < 2; i++) await db.exec(after.replace(clock, "coalesce(current_setting('t.shut',true),'')='1'"))
+  const only = await readFile(new URL('../supabase/migrations/20261230320000_outreach_tour_only.sql', import.meta.url), 'utf8')
+  assert.equal(only.split(clock).length, 2)
+  for (let i = 0; i < 2; i++) await db.exec(only.replace(clock, "coalesce(current_setting('t.shut',true),'')='1'"))
 })
 after(() => db.close())
 beforeEach(() => db.exec("delete from auto_slots;delete from auto_popups;delete from reel_posts;delete from popups;delete from sales_interviews;delete from notifications;delete from brand_contacts;delete from private.sales_contact_suppressions;delete from acct_holidays;delete from called;update app_settings set value='{\"read\":true}' where key='auto_outreach'"))
@@ -55,10 +58,11 @@ async function as(user, q, args = [], role = 'authenticated') {
 }
 const server = (q, a) => as(null, q, a, 'service_role')
 const code = c => e => e.code === c
-const add = async (title, email = '', more = {}) => (await db.query('insert into popups(doc,starts,ends,permit,permit_note) values($1,$2,$3,$4,$5) returning id', [JSON.stringify({ title, contact: email, venue: '가상홀' }), DAY(0), more.ends ?? DAY(20), more.permit ?? '요청 전', more.note ?? ''])).rows[0].id
+const TOUR = 'https://www.instagram.com/p/base/'
+const add = async (title, email = '', more = {}) => (await db.query('insert into popups(doc,starts,ends,permit,permit_note,links) values($1,$2,$3,$4,$5,$6) returning id', [JSON.stringify({ title, contact: email, venue: '가상홀' }), DAY(0), more.ends ?? DAY(20), more.permit ?? '요청 전', more.note ?? '', JSON.stringify(more.out ? {} : { tour: TOUR })])).rows[0].id
 const seed = () => server('select outreach_seed() n').then(r => r[0].n)
 const get = async id => (await db.query('select o.*, p.permit from popup_outreach o join popups p on p.id=o.popup_id where popup_id=$1', [id])).rows[0]
-const write = async id => { await db.query("update popup_outreach set subject='제목',body='글' where popup_id=$1", [id]); return id }
+const write = async id => { await db.query("update popup_outreach set subject='제목',body=$2 where popup_id=$1", [id, '글 ' + TOUR]); return id }
 const seen = async (...ids) => JSON.stringify(await Promise.all(ids.map(async i => { const { popup_id, email, subject, body } = await get(i); return { popup_id, email, subject, body } })))
 const approve = async (user, ...ids) => (await as(user, 'select outreach_approve($1) r', [await seen(...ids)]))[0].r
 // 누른 뒤 나갈 때가 된 것으로
@@ -70,7 +74,7 @@ const set = (user, id, act, value = '', ask = '') => as(user, 'select outreach_s
 
 test('줄 만들기: 정해진 팝업과 곧 끝나는 팝업은 빼고, 따로 나가는 메일과 겹치지 않는다', async () => {
   const a = await add('가', 'a@ga.kr'), b = await add('나'), c = await add('다', '', { permit: '요청함' }), d = await add('라', 'd@ra.kr', { note: '12월 28일 10시 발송 예정' })
-  for (const [t, more] of [['마', { permit: '필요 없음' }], ['바', { permit: '허락' }], ['사', { ends: DAY(3) }]]) await add(t, '', more)
+  for (const [t, more] of [['마', { permit: '필요 없음' }], ['바', { permit: '허락' }], ['사', { ends: DAY(3), out: true }]]) await add(t, '', more)
   assert.equal(await seed(), 4); assert.equal(await seed(), 0)
   assert.deepEqual([(await get(a)).stage, (await get(b)).stage, (await get(c)).stage], ['보낼 준비', '주소 찾기', '답 기다림'])
   assert.ok((await get(d)).hold_until)
@@ -178,33 +182,44 @@ test('DM: 메일 주소가 없는 곳만 적고, 메일 하루 통수에 넣지 
   assert.equal((await db.query('select permit from popups where id=$1', [id])).rows[0].permit, '요청함')
   const [{ d }] = await as(MAKER, 'select outreach_desk() d'); assert.equal(d.today, 0)
 })
-test('팝업순례: 올린 뒤에만 허락 메일을 준비하고, 이미 물은 곳에는 다시 보내지 않는다', async () => {
-  const URL_ = 'https://www.instagram.com/p/tour/', review = randomUUID()
-  const a = await ready('가 팝업', 'a@ga.kr'), b = await add('나 팝업', 'b@na.kr', { ends: DAY(2) }), asked = await ready('다 팝업', 'c@da.kr'), other = await ready('라 팝업', 'd@ra.kr'), yes = await add('마 팝업', 'e@ma.kr', { permit: '허락' })
-  await db.query("update popup_outreach set stage='답 기다림',sent_at=now() where popup_id=$1", [asked]); await db.query("update popups set permit='요청함' where id=$1", [asked])
+test('팝업순례: 올린 피드의 팝업만, 올린 뒤에 준비하고 이미 물은 곳에는 다시 보내지 않는다', async () => {
+  const URL_ = 'https://www.instagram.com/p/tour/', review = randomUUID(), out = { out: true }
+  const a = await add('가 팝업', 'a@ga.kr', out), b = await add('나 팝업', 'b@na.kr', { ...out, ends: DAY(2) }), asked = await add('다 팝업', 'c@da.kr', { ...out, permit: '요청함' }), other = await add('라 팝업', 'd@ra.kr', out), yes = await add('마 팝업', 'e@ma.kr', { ...out, permit: '허락' })
+  await seed(); assert.equal(await get(a), undefined); assert.equal((await get(asked)).stage, '답 기다림') // 순례에 없으면 준비하지 않음
   await db.query('insert into auto_popups values($1,$2,$3)', ['slug-a', '가팝업', DAY(0)])
   await db.query("insert into auto_slots(day,line,status,used,review_id) values($1,'tour','승인',$2,$3)", [DAY(0), ['slug-a', b, asked, yes], review])
+  await db.query("insert into auto_slots(day,line,status,used) values($1,'tour','확인 대기',$2)", [DAY(0), ['다른 동네']])
+  await seed(); await seed()
+  assert.deepEqual([!!(await get(a)).after_on, !!(await get(b)).after_on, await get(other), await get(yes)], [true, true, undefined, undefined]) // 올릴 때까지 기다림
+  assert.deepEqual(await server('select * from outreach_tour_week()'), [])
+  await db.query("insert into reel_posts(review_id,service,status,url) values($1,'instagram','올림',$2)", [review, URL_]); await db.exec("update auto_slots set status='올림' where review_id is not null")
   await seed()
-  let r = await get(a); assert.deepEqual([r.stage, r.body, r.approved_at, !!r.after_on], ['보낼 준비', '', null, true]) // 확인한 메일도 올릴 때까지 되돌림
-  assert.equal((await get(other)).stage, '보낼 차례'); assert.equal(await get(b), undefined)
-  assert.deepEqual(await take().then(x => x.map(y => y.popup_id)), [other])
-  await db.query("insert into reel_posts(review_id,service,status,url) values($1,'instagram','올림',$2)", [review, URL_]); await db.exec("update auto_slots set status='올림'")
-  await seed()
-  r = await get(a); assert.deepEqual([r.stage, r.after_on, /올린 곳/.test(r.note)], ['보낼 준비', null, true])
-  assert.equal((await get(b)).stage, '보낼 준비') // 곧 끝나는 곳도 이미 올렸으면 물음
+  const r = await get(a); assert.deepEqual([r.stage, r.after_on, /올린 곳/.test(r.note)], ['보낼 준비', null, true])
+  assert.deepEqual((await server('select title, ready from outreach_tour_week() order by title')).map(x => [x.title, x.ready]), [['가 팝업', true], ['나 팝업', true], ['다 팝업', true], ['마 팝업', true]])
+  await assert.rejects(as(MAKER, 'select * from outreach_tour_week()'), code('42501'))
   assert.deepEqual((await db.query("select doc->>'title' t from popups where links->>'tour'=$1 order by 1", [URL_])).rows.map(x => x.t), ['가 팝업', '나 팝업'])
-  assert.equal((await get(asked)).stage, '답 기다림'); assert.equal(await get(yes), undefined)
   // 새 글을 쓴 뒤에는 되돌리지 않고, 사람이 배포해야 나감
-  await db.query("update popup_outreach set subject='제목',body='글 '||$1::text where popup_id in ($2,$3)", [URL_, a, b]); await seed()
-  assert.match((await get(b)).body, /tour/); assert.deepEqual(await take(), [])
+  await db.query("update popup_outreach set pick='{\"talk\":true}',subject='제목',body='글 '||$1::text where popup_id in ($2,$3)", [URL_, a, b]); await seed()
+  assert.match((await get(b)).body, /tour/); assert.ok((await get(b)).pick); assert.deepEqual(await take(), [])
   await approve(LEAD, b); await due(); await seed(); assert.deepEqual((await take()).map(x => x.popup_id), [b])
 })
-test('팝업순례: 올리지 못한 채 날이 지나면 평소 요청으로 돌아간다', async () => {
-  const id = await ready('가 팝업', 'a@ga.kr')
-  await db.query("insert into auto_slots(day,line,status,used) values($1,'tour','확인 대기',$2)", [DAY(1), [id]]); await seed()
-  assert.ok((await get(id)).after_on)
-  await db.query('update auto_slots set day=$1', [DAY(-1)]); await seed()
-  assert.deepEqual([(await get(id)).after_on, (await get(id)).stage], [null, '보낼 준비'])
+test('팝업순례: 같은 날 올릴 편이 남아 있으면 검색량을 견주지 않는다', async () => {
+  const review = randomUUID(), a = await add('가 팝업', 'a@ga.kr', { out: true }), b = await add('나 팝업', '', { out: true })
+  await db.query("insert into auto_slots(day,line,status,used,review_id) values($1,'tour','올림',$2,$3)", [DAY(0), [a], review]); await db.query("insert into reel_posts(review_id,service,status,url) values($1,'instagram','올림','https://www.instagram.com/p/x/')", [review])
+  await db.query("insert into auto_slots(day,line,status,used) values($1,'tour','승인',$2)", [DAY(0), [b]])
+  assert.deepEqual((await server('select title, ready from outreach_tour_week()')), [{ title: '가 팝업', ready: false }])
+})
+test('순례에 없는 팝업은 나가지 않고, 사람이 보류를 풀어 고른 곳만 나간다', async () => {
+  const id = await ready('가 팝업', 'a@ga.kr'); await db.query("update popups set links='{}' where id=$1", [id]); assert.deepEqual(await take(), [])
+  await set(MAKER, id, 'hold'); await set(MAKER, id, 'again'); assert.equal((await get(id)).by_hand, true)
+  await write(id); assert.deepEqual(await take(), []); await approve(LEAD, id); await due(); assert.deepEqual((await take()).map(x => x.popup_id), [id])
+})
+test('DM: 물은 것만 적는다', async () => {
+  for (const [talk, want] of [[false, ['image']], [true, ['image', 'interview']]]) {
+    const id = await add(`가${talk} 팝업`); await seed()
+    await db.query(`update popups set doc = jsonb_set(doc,'{instagram}','"https://www.instagram.com/ganada/"') where id=$1`, [id]); await db.query('update popup_outreach set pick=$2 where popup_id=$1', [id, JSON.stringify({ talk })])
+    await set(MAKER, id, 'dm', '글'); assert.deepEqual((await get(id)).asks, want)
+  }
 })
 test('찾은 팝업은 지운 것도 다시 넣지 않는다', async () => {
   const p = title => server('select outreach_popup_add($1,$2) id', [JSON.stringify({ title, start: DAY(1), end: DAY(30) }), '{}']).then(r => r[0].id)
