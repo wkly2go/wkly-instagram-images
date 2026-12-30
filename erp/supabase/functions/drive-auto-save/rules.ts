@@ -18,6 +18,12 @@ export const boardPlaceOf = (r: Pick<BoardRow, 'title'>) => ['01.협의자료', 
 /** 보드에는 사진 이름이 남지 않으므로 날짜 + 사진 표시 앞 8자 */
 export const boardNameOf = (r: Pick<BoardRow, 'path' | 'key' | 'created_at'>) => `${dayOf(r.created_at)}_보드 사진_${r.key.split('/')[1].slice(0, 8)}.${r.path.split('.').pop()}`
 
+/** 프로젝트에 나중에 붙은 메일의 첨부 — 메일을 받을 때 바로가기를 두던 자리(함수 gmail)와 같은 곳 · 이름은 DB 가 정함(YYMMDD_업체_파일) */
+export interface MailRow { id: string; project_id: string; drive_url: string | null; file_id: string; mime: string | null; name: string; tries: number }
+export const MAIL_PLACE = ['01.협의자료', '01.수신']
+/** 한 첨부가 두 프로젝트에 붙을 수 있어 프로젝트까지 넣음 */
+export const mailSrcOf = (r: Pick<MailRow, 'id' | 'project_id'>) => `mf:${r.id}:${r.project_id}`
+
 export interface DocRow { id: string; path: string; name: string; mime: string | null; size: number; company: string; kind: string; category: string | null; tries: number }
 /** 회사 자료실 (인트라넷) / <회사> / <구분> / <분류> — 화면에서 올릴 때(drive-upload mode 'company')와 같은 자리 */
 export const docPlaceOf = (r: Pick<DocRow, 'company' | 'kind' | 'category'>) => [r.company, r.kind, clean(r.category ?? '', 60)].filter(Boolean)

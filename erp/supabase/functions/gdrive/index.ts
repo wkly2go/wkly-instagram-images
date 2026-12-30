@@ -275,13 +275,15 @@ async function ensureNewProjects(deadline = Date.now() + 40_000): Promise<number
  *  - 이미 어느 프로젝트에 연결된 폴더 · 이미 있는 연번은 건너뜀 (연번이 같고 폴더 주소가 비어 있으면 그 폴더를 연결만)
  *  - 연결된 폴더를 사람이 드라이브에서 옮기거나 이름을 바꾸면 인트라넷 상태 · 이름이 따라감 (followFolder · 2026-12-29 · 지난해 묶음도)
  *    지난번에 본 이름 · 자리는 app_settings 'drive_folder_place'
+ *  - 인트라넷에서 지운 프로젝트의 폴더(app_settings 'drive_folder_ignore')는 넣어 보지도 않음 (2026-12-30 · DB 가 5분마다 거절하던 것)
  *  - 드라이브는 읽기만 · 새 폴더를 만들지 않음 · 한 번에 10개 · 가져오거나 바뀌면 대표에게 알림 한 통
  *  - 기록 app_settings 'drive_folder_import' (최근 50건)
  */
 async function importFolders(deadline: number): Promise<number> {
-  const [{ data: rows, error: rowsBad }, { data: placeRow, error: placeBad }] = await Promise.all([
+  const [{ data: rows, error: rowsBad }, { data: placeRow, error: placeBad }, { data: ignoreRow }] = await Promise.all([
     sb.from('projects').select('id,code,name,status,drive_url'),
     sb.from('app_settings').select('value').eq('key', 'drive_folder_place').maybeSingle(),
+    sb.from('app_settings').select('value').eq('key', 'drive_folder_ignore').maybeSingle(),
   ])
   if (rowsBad || placeBad) return 0
   const projects = (rows ?? []) as { id: string; code: string | null; name: string; status: string; drive_url: string | null }[]
@@ -292,6 +294,7 @@ async function importFolders(deadline: number): Promise<number> {
   }
   const linked = new Set(projects.map(p => (p.drive_url ? idOf(p.drive_url) : null)).filter(Boolean) as string[])
   const byCode = new Map(projects.filter(p => p.code).map(p => [p.code!, p]))
+  const ignored = new Set((ignoreRow?.value as { ids?: string[] } | null)?.ids ?? [])
   const seen: Record<string, Seen> = { ...((placeRow?.value as { folders?: Record<string, Seen> } | null)?.folders ?? {}) }
   let seenChanged = false
   const kst = new Date(Date.now() + 9 * 3600_000)
@@ -343,6 +346,7 @@ async function importFolders(deadline: number): Promise<number> {
           }
           continue
         }
+        if (ignored.has(f.id)) continue
         const { error } = await sb.from('projects').insert({
           code: pick.code, name: pick.name, division: pick.division, category: categoryOf(pick.name), status,
           drive_url: folderUrl(f.id), description: '드라이브 폴더에서 자동으로 가져옴',

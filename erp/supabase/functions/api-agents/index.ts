@@ -66,8 +66,8 @@ async function notifyCeoOncePerDay(title: string, body: string) {
   if (!count) await notifyCeo(title, body)
 }
 
-const CREDIT_OUT = '무료 크레딧이 바닥나 실행하지 못했습니다. Console 에 결제 수단이 없어 청구되지는 않습니다. 새 크레딧이 들어오면 다시 돌아갑니다.'
-const isCreditError = (e: unknown) => /credit balance/i.test(e instanceof Error ? e.message : String(e))
+const CREDIT_OUT = 'Console 의 이번 달 한도나 크레딧이 다 되어 실행하지 못했습니다. 더 청구되지는 않습니다. 매달 1일 오전 9시에 다시 돌아갑니다.'
+const isCreditError = (e: unknown) => /credit balance|API usage limits/i.test(e instanceof Error ? e.message : String(e))
 
 /** 무료 크레딧 기간이 끝났으면 이유를, 아니면 null (설정 anthropic_free_credit 이 없거나 paid_allowed 가 true 면 막지 않음) */
 async function freeCreditBlock(): Promise<string | null> {
@@ -270,6 +270,7 @@ async function runAgent(agent: Agent, runId: string, slot: string) {
     if (isCreditError(e)) {
       status = '한도 초과'
       error = CREDIT_OUT
+      await sb.rpc('ai_console_blocked')
     } else {
       status = '실패'
       error = (e instanceof Error ? e.message : String(e)).slice(0, 600)
@@ -290,7 +291,7 @@ async function runAgent(agent: Agent, runId: string, slot: string) {
   runNote.delete(runId)
   await reportBack(agent, runId, status, error ?? out.result)
   if (status === '실패') await notifyCeo(`[API 에이전트] ${agent.name} 실행 실패`, error ?? '')
-  if (status === '한도 초과') await notifyCeoOncePerDay('[API 에이전트] 무료 크레딧 소진', CREDIT_OUT)
+  // 한도 알림은 ai_console_blocked 가 관리자에게 한 달에 한 번만 보낸다
 }
 
 /** 비서를 거쳐 맡긴 실행이면 결과를 그 1:1 대화에 비서 이름으로 남긴다 (비서 글이라 다시 답하지 않음) */
