@@ -346,5 +346,4 @@ revoke all on function private.news_release_valid(public.news_articles),private.
   from public,anon,authenticated;
 grant execute on function public.news_dispatch_take(),public.news_dispatch_begin(uuid,text,text),public.news_dispatch_send(uuid),public.news_dispatch_fail(uuid,text) to service_role;
 grant execute on function public.news_hold(uuid,text),public.news_resume(uuid),public.news_release(uuid,integer),public.news_retry(uuid,text),public.news_confirm_home(uuid,text),public.news_status(uuid) to authenticated;
-select cron.schedule('news_dispatch','*/2 * * * *','select private.news_dispatch_tick()');
 notify pgrst,'reload schema';

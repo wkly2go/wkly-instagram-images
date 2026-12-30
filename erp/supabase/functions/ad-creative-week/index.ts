@@ -4,6 +4,7 @@
 //  초안을 표에 넣는 데까지만 한다. 매체에 올리거나 광고를 켜거나 예산을 바꾸는 호출을 넣지 말 것
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
+import { SpareError, withSpare } from '../_spare/spare.ts'
 import { again, call, collect, freshFirst, lacking, MODEL, nextMonday, request, resultLines, sumUp, type Daily, type Idea, type Item, type WeekPhoto } from './week.ts'
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
@@ -14,7 +15,7 @@ declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void }
 
 /** 화면에 그대로 보여도 되는 말 */
 class Told extends Error {}
-const said = (e: unknown) => (e instanceof Told ? e.message : '처리하지 못했습니다. 잠시 뒤 다시 해 주세요.')
+const said = (e: unknown) => (e instanceof Told || e instanceof SpareError ? e.message : '처리하지 못했습니다. 잠시 뒤 다시 해 주세요.')
 const log = (e: unknown) => {
   if (e instanceof Anthropic.APIError) console.error('ad-creative-week', 'AI', e.status, e.message.slice(0, 200))
   else if (!(e instanceof Told)) console.error('ad-creative-week', e instanceof Error ? e.name : 'error')
@@ -28,6 +29,7 @@ async function rpc<T>(name: string, args?: Record<string, unknown>): Promise<T> 
 async function closed(asked: boolean): Promise<string> {
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return 'AI 열쇠가 서버에 없습니다.'
   const [credit, month] = await Promise.all([sb.from('app_settings').select('value').eq('key', 'anthropic_free_credit').maybeSingle(), sb.rpc('ai_budget_state', { p_source: 'ad-creative-week', p_asked: asked })])
+  if ((month.data as { spare?: boolean } | null)?.spare) return '' // 한도에 닿아도 사람이 누른 일은 무료 AI 로 잇는다 (_spare/spare.ts)
   const c = credit.data?.value as { paid_allowed?: boolean; grants?: { left_usd?: number; expires_at?: string }[] } | null
   if (c && !c.paid_allowed && !(c.grants ?? []).some(g => Number(g.left_usd ?? 0) > 0 && Date.parse(g.expires_at ?? '') > Date.now())) return '남은 AI 크레딧이 없습니다.'
   const m = month.data as { ok?: boolean; say?: string } | null
@@ -46,10 +48,11 @@ async function compose(week: string, asked: boolean): Promise<{ items: Item[]; u
   if (!ph.data.length) throw new Told('광고에 쓸 수 있는 사진이 없습니다. 제작 › 광고 소재에서 사진을 확인해 주세요.')
   const past = before.data.map(x => x.title as string), photos = freshFirst(ph.data as WeekPhoto[], before.data.map(x => x.photo_id as string)).slice(0, 24)
   const ask = request(photos, resultLines(sumUp((ads.data ?? []) as Daily[])), past, (seen.data ?? []).map(x => x.decide_note as string))
-  const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') })
+  const client = withSpare(sb, 'ad-creative-week', new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') }), asked)
   let items: Item[] = [], usd = 0, content = ask
   for (let i = 0; i < TRIES; i++) {
-    const res = await client.messages.create(call(content))
+    const res = await Promise.resolve(client.messages.create(call(content))).catch(e => { if (items.length) return null; throw e }) // 쓴 글이 있으면 한 번 막혀도 버리지 않는다
+    if (!res) break
     usd += rate.data ? (res.usage.input_tokens * rate.data.input_usd + res.usage.output_tokens * rate.data.output_usd) / 1e6 : 0
     await sb.rpc('ai_usage_record', { p_source: 'ad-creative-week', p_agent: null, p_model: MODEL, p_input: res.usage.input_tokens, p_output: res.usage.output_tokens, p_cache_read: res.usage.cache_read_input_tokens ?? 0, p_cache_write: res.usage.cache_creation_input_tokens ?? 0, p_web: 0 })
     const out = (res.stop_reason === 'tool_use' ? res.content.find(b => b.type === 'tool_use')?.input : undefined) as { ads?: Idea[] } | undefined

@@ -75,7 +75,7 @@ export default function NewsDesk({ reviews, roles }: Props) {
         untouched.map(s => <button key={s.id} type="button" className="nd-choice" disabled={busy} onClick={() => void create(undefined, s.id)}>{s.title || '제목 없음'} · {dateTimeLabel(s.updated_at)}</button>))}
     </div>}
     <ViewTabs<string> label="취재 업무" active={section} onPick={k => navigate(path + '&view=' + k)}
-      items={[{ key: 'calendar', label: '취재 일정' }, { key: 'articles', label: '기사·발행·성과', count: articles.length || undefined }]} />
+      items={[{ key: 'calendar', label: '취재 일정' }, { key: 'articles', label: api.mode === 'demo' ? '기사·발행·성과' : '기사·검수', count: articles.length || undefined }]} />
     {section === 'calendar' ? <>
       {n > 0 && <button className="nd-choice" onClick={() => { setFilter('review'); navigate(path + '&view=articles') }}>검수 요청 {n}건 보기 →</button>}
       <NewsSchedule events={events} articles={articles} selectedId={query.get('event')} readOnly={busy}

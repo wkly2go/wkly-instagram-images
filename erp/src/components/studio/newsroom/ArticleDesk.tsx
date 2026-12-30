@@ -125,6 +125,7 @@ function Work({ resume, article: a, story, log, news, reviews, roles, events, re
           <div className="nd-actions">
             <Button kind="outline" disabled={busy || !note.trim()} onClick={() => void run(() => news.change(a, 'return', { note, independent: false }), '수정 요청을 보냈습니다.')}>수정 요청</Button>
             {canDecide && (a.status === 'review' ? <Button kind="primary" disabled={!exact || busy || !independent} onClick={() => void run(() => news.change(a, 'approve', { note, independent }), '승인했습니다. 발행 전까지 수정 요청으로 되돌릴 수 있습니다.')}>이 판본 승인</Button>
+              : api.mode !== 'demo' ? <span className="nd-quiet">사내 승인 완료 · 외부 발행 꺼짐</span>
               : <Button kind="primary" disabled={!exact || busy} onClick={async () => {
                 if (await ask('승인한 판본을 실제 홈페이지 발행 대기열에 넣을까요? SNS는 홈페이지 게시 확인 뒤에만 시작합니다.')) void run(() => news.release(a), '홈페이지 발행 대기열에 넣었습니다.')
               }}>승인본 발행 예약</Button>)}

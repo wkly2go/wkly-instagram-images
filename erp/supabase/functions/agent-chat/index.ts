@@ -33,7 +33,8 @@ import { describe as describeAccount, naverList, naverRead, pickAccounts, type P
 import { soloAgent, visiblePeople } from './solo.ts'
 import { boardIdOf, build, change, nextPage, overlapsOf, readScene, remove as removeEls, tie, view as viewBoard, MAX_ADD, MAX_TOTAL, PAGE_SIZES, type Change, type Draw, type El, type PageKind } from '../board-mcp/elements.ts'
 
-import { type BudgetMode, isLimitError, LIGHT_BAN, LIGHT_NOTE, LIGHT_RULE, LIGHT_SKIP, lightBlocked, modelFor, offlineReply, readsOnly, searchWords } from './saver.ts'
+import { type BudgetMode, CLAIM_FIX, CLAIM_NOTE, claimsDone, isLimitError, LIGHT_BAN, LIGHT_NOTE, LIGHT_RULE, LIGHT_SKIP, lightBlocked, modelFor, offlineReply, plain, readsOnly, searchWords, SPARE_TOOLS, spareSystem } from './saver.ts'
+import { askSpare, SPARE_NOTE } from '../_spare/spare.ts'
 import { ASK_AI, type Call, fileAsk, filesFor, GROUPED_TOOLS, guessWrite, isBareFile, isThanks, type Line, match, PC_DONE, PC_FAILED, PC_MARK, pcGoesOn, RULE_NOTE, sameAsAi, skipsRules, THANKS_REPLY, toolsAside, trimHistory, wantsFile, withoutNote } from './quick.ts'
 import { type AdRow, MAILS, runRule } from './quickRun.ts'
 
@@ -59,12 +60,12 @@ async function recordUsage(ctx: { agent?: { id?: string } }, res: Anthropic.Mess
 
 /** 이번 달 AI 한도와 비서 채팅의 몫 안인지. normal · saver(한 단계 가볍게) · light(가장 가볍게) · stop. 확인이 안 되면 막지 않는다.
  *  asked = 사람이 방금 부탁한 것 ('필요할 때만'으로 정해 두면 이때만 AI 를 부름) */
-async function budgetMode(asked = false): Promise<{ mode: BudgetMode; say: string; use: string; spent: number; cap: number }> {
+async function budgetMode(asked = false): Promise<{ mode: BudgetMode; say: string; use: string; spent: number; cap: number; spare: boolean }> {
   try {
     const { data } = await sb.rpc('ai_budget_state', { p_source: 'agent-chat', p_asked: asked })
-    const m = data as { ok?: boolean; mode?: BudgetMode; say?: string; use?: string; spent?: number; cap?: number } | null
-    return { mode: m?.mode ?? (m?.ok === false ? 'stop' : 'normal'), say: m?.say || '이번 달 AI 한도에 닿았습니다.', use: m?.use ?? 'auto', spent: Number(m?.spent ?? 0), cap: Number(m?.cap ?? 0) }
-  } catch { return { mode: 'normal', say: '', use: 'auto', spent: 0, cap: 0 } }
+    const m = data as { ok?: boolean; mode?: BudgetMode; say?: string; use?: string; spent?: number; cap?: number; spare?: boolean } | null
+    return { mode: m?.mode ?? (m?.ok === false ? 'stop' : 'normal'), say: m?.say || '이번 달 AI 한도에 닿았습니다.', use: m?.use ?? 'auto', spent: Number(m?.spent ?? 0), cap: Number(m?.cap ?? 0), spare: m?.spare === true }
+  } catch { return { mode: 'normal', say: '', use: 'auto', spent: 0, cap: 0, spare: false } }
 }
 const MAX_STEPS = 12
 const MAX_LEADS_PER_MESSAGE = 3
@@ -2515,6 +2516,52 @@ async function withoutAi(ctx: Ctx, say: string): Promise<string> {
   return offlineReply(say, {})
 }
 
+/** 한도에 닿았을 때 무료 AI 로 답한다. 못 하면 낱말로 찾아 주는 답(withoutAi) */
+async function askFree(ctx: Ctx, where: string, messages: Anthropic.MessageParam[], own: Anthropic.Tool[], say: string, onDraft?: Draft): Promise<string> {
+  const tools = own.filter(t => SPARE_TOOLS.has(t.name) && (t.name !== 'create_task' || ownSecretary(ctx)))
+  const system = spareSystem({ agent: ctx.agent.name, role: ctx.lead?.name ?? (ctx.custom?.private ? '개인 비서' : ctx.custom?.role || 'AI 팀원'), owner: ctx.requester.name, ownerId: ctx.requester.id, now: nowLabel(), where, tools: tools.length > 1 })
+  const talk = [...messages], until = Date.now() + 110_000
+  const made = () => (ctx.calls ?? []).filter(c => c.name === 'create_task' && c.ok)
+  ctx.calls ??= []
+  let fixed = false
+  try {
+    for (let step = 0; step < 6 && Date.now() < until; step++) {
+      onDraft?.('', step ? '정리하는 중' : '생각하는 중')
+      const res = await askSpare(sb, 'agent-chat', { system, messages: talk, tools: tools.length > 1 && step < 5 ? tools : [], max_tokens: 6000, think: step < 2 || fixed })
+      const uses = res.content.filter((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use')
+      if (!uses.length) {
+        const said = plain(res.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map(b => b.text).join(''))
+        if (!said) break
+        const empty = claimsDone(said) && !made().length
+        if (empty && !fixed && tools.length > 1) { fixed = true; talk.push({ role: 'assistant', content: said }, { role: 'user', content: CLAIM_FIX }); continue }
+        return `${said}${empty ? `\n\n${CLAIM_NOTE}` : ''}\n\n${SPARE_NOTE}`
+      }
+      const results: Anthropic.ToolResultBlockParam[] = []
+      for (const u of uses.slice(0, 6)) {
+        const input = (u.input ?? {}) as Record<string, unknown>
+        onDraft?.('', TOOL_LABEL[u.name] ?? '처리하는 중')
+        try {
+          if (!tools.some(t => t.name === u.name)) throw new Error('지금은 쓸 수 없는 도구입니다.')
+          if (u.name === 'create_task' && input.assignee_id !== ctx.requester.id) throw new Error(`본인(${ctx.requester.name}) 할 일만 넣을 수 있습니다. 다른 사람에게는 화면에서 직접 지시해야 합니다.`)
+          const out = await runTool(ctx, u.name, input)
+          await logAction(ctx, u.name, input, true, out)
+          ctx.calls?.push({ name: u.name, input, ok: true, title: (out as { task?: { title?: string } } | null)?.task?.title })
+          results.push({ type: 'tool_result', tool_use_id: u.id, content: JSON.stringify(out).slice(0, 12000) })
+        } catch (e) {
+          const msg = `오류: ${(e as Error).message ?? e}`
+          await logAction(ctx, u.name, input, false, msg)
+          results.push({ type: 'tool_result', tool_use_id: u.id, content: msg, is_error: true })
+        }
+      }
+      talk.push({ role: 'assistant', content: uses.slice(0, 6) }, { role: 'user', content: results })
+    }
+  } catch (e) {
+    console.error('agent-chat spare', e instanceof Error ? e.message : 'error')
+  }
+  if (made().length) return `할 일을 넣었습니다: ${made().map(c => c.title).join(', ')}\n나머지는 답하지 못했습니다. 화면에서 한 번 확인해 주세요.\n\n${SPARE_NOTE}`
+  return await withoutAi(ctx, say)
+}
+
 const MORE_TOOLS: Anthropic.Tool = {
   name: 'more_tools',
   description: '지금 보이지 않는 나머지 도구를 꺼낸다: 드라이브 정리 · 저장, 돈 · 결제 · 구독, 메일 읽기 · 초안, 위클리 보드, 휴가 · 결재, 지우기, 업무 일지 고치기, 예약, 지원사업, PC 조작 · 권한 · 다른 AI. 부탁받은 일에 맞는 도구가 목록에 없으면 먼저 부른다.',
@@ -2540,6 +2587,7 @@ async function ask(ctx: Ctx, where: string, messages: Anthropic.MessageParam[], 
   if (ctx.custom?.model === '꼼꼼') model = isGovExpert(ctx) ? MODEL_EXPERT : MODEL_INSTRUCTION
   const budget = await budgetMode(ctx.asked)
   // 투자유치 전문 AI 는 가벼운 모델로 답하지 않는다(숫자 · 근거를 다루는 일)
+  if (budget.mode === 'stop' && budget.spare && !isGovExpert(ctx)) return await askFree(ctx, where, messages, own, budget.say, onDraft)
   if (budget.mode === 'stop' || (budget.mode === 'light' && isGovExpert(ctx))) return await withoutAi(ctx, budget.say)
   const light = budget.mode === 'light'
   if (!isGovExpert(ctx)) model = modelFor(budget.mode, model, MODEL_CHAT)
@@ -2588,6 +2636,9 @@ async function ask(ctx: Ctx, where: string, messages: Anthropic.MessageParam[], 
     } catch (e) {
       if (isLimitError(e)) {
         try { await sb.rpc('ai_console_blocked') } catch { /* 못 적어도 답은 한다 */ }
+        // 도구를 이미 쓴 뒤라면 넘기지 않는다: 돈 · 메일을 읽은 결과가 섞여 있고, 이미 한 일을 안 했다고 말하게 된다
+        const now = await budgetMode(ctx.asked)
+        if (step === 0 && now.spare && !isGovExpert(ctx)) return await askFree(ctx, where, messages, own, now.say, onDraft)
         return await withoutAi(ctx, `이번 달 AI 한도에 닿았습니다. 매달 1일 오전 9시에 다시 됩니다.${changed ? ' 부탁하신 일 가운데 일부는 이미 처리됐으니 다시 시키기 전에 화면에서 확인해 주세요.' : ''}`)
       }
       if (useFallback && e instanceof Anthropic.BadRequestError) {
@@ -2854,7 +2905,7 @@ async function handleChat(messageId: number) {
     }
     const guess = expert ? null : guessWrite(words, todayKst(), !!msg.attachment)
     const talk = expert ? rows : trimHistory(rows, words, !!msg.attachment)
-    const lines = talk.map(m => `[${hhmm(m.created_at)}] ${nameOf(ctx, m.user_id)}: ${m.content.replace(LIGHT_NOTE, '').replace(ASK_AI, '').trimEnd()}${attachmentNote((m.attachment ?? null) as Parameters<typeof attachmentNote>[0])}`).join('\n')
+    const lines = talk.map(m => `[${hhmm(m.created_at)}] ${nameOf(ctx, m.user_id)}: ${m.content.replace(LIGHT_NOTE, '').replace(SPARE_NOTE, '').replace(ASK_AI, '').trimEnd()}${attachmentNote((m.attachment ?? null) as Parameters<typeof attachmentNote>[0])}`).join('\n')
     const seen = (expert ? rows : filesFor(rows, mine.id, words)) as unknown as ImgRow[]
     const pics: Anthropic.ContentBlockParam[] = await imageBlocks(seen, requester.id, msg.created_at)
     const shared = await fileBlocks(seen, requester.id, msg.created_at)
@@ -2901,7 +2952,7 @@ async function handleChat(messageId: number) {
     const ctx: Ctx = { agent: t.agent, requester, people, lead: t.lead, leads, source: 'chat', room_id: room.id, custom: await loadCustom(t.agent.id), asked: true }
     // 최근 대화 (오래된 것부터, 최대 20개) — 앞 팀장의 답도 보이도록 매번 다시 읽음
     const { data: recent } = await sb.from('chat_messages').select('user_id, content, created_at, attachment').eq('room_id', room.id).order('id', { ascending: false }).limit(20)
-    const lines = (recent ?? []).reverse().map(m => `[${hhmm(m.created_at)}] ${nameOf(ctx, m.user_id)}: ${String(m.content).replace(LIGHT_NOTE, '').trimEnd()}${attachmentNote(m.attachment)}`).join('\n')
+    const lines = (recent ?? []).reverse().map(m => `[${hhmm(m.created_at)}] ${nameOf(ctx, m.user_id)}: ${String(m.content).replace(LIGHT_NOTE, '').replace(SPARE_NOTE, '').trimEnd()}${attachmentNote(m.attachment)}`).join('\n')
     const pics = await imageBlocks((recent ?? []) as ImgRow[], requester.id, msg.created_at)
     const others = turns.length > 1 ? ` 이 메시지는 ${turns.map(x => x.lead?.mention ?? x.agent.name).join(' · ')}가 함께 받았다. 앞에서 다른 팀장이 답한 부분은 반복하지 말고 네 팀 몫만 답해.` : ''
     const prompt = `최근 대화:\n${lines}\n\n위 대화에서 ${requester.name}님의 메시지(${hhmm(msg.created_at)})에 ${t.agent.name}(으)로서 답하고, 요청이 있으면 처리해.${others}`

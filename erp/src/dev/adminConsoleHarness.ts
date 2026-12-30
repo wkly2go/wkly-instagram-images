@@ -23,13 +23,20 @@ export const ADMIN_CONSOLE_SAMPLE: ConsoleOverview = {
 }
 
 export const AI_BUDGET_SAMPLE: import('../lib/aiBudget').AiBudget = {
-  since: '2027-01-01T00:00:00Z', until: '2027-02-01T00:00:00Z', limit: 190, cap: 180.5, spent: 106.4, pace: 81.2, day_usd: 6.8, forecast: 212.1, runs_out: '2027-01-26T03:00:00Z',
+  since: '2027-01-01T00:00:00Z', until: '2027-02-01T00:00:00Z', limit: 190, cap: 180.5, spent: 106.4, pace: 81.2, day_usd: 6.8, forecast: 212.1, runs_out: '2027-01-26T03:00:00Z', spare: { on: true, ok: true, used: 640, day: 9000, calls: 14 },
   groups: [{ key: 'chat', share: 63.18, spent: 46.2, calls: 402, ok: true, mode: 'saver' }, { key: 'reels', share: 43.32, spent: 44.1, calls: 88, ok: false, mode: 'stop' }, { key: 'agents', share: 39.71, spent: 9.6, calls: 121, ok: true },
     { key: 'write', share: 23.47, spent: 5.3, calls: 19, ok: true }, { key: 'reply', share: 7.22, spent: 0.9, calls: 7, ok: true }, { key: 'etc', share: 3.61, spent: 0.3, calls: 2, ok: true }],
 }
 /** 시험 화면에서 쓰는 방법 바꾸기 (이 탭에서만) */
 export function setAiUseSample(key: string, use: import('../lib/aiBudget').AiUse) {
   AI_BUDGET_SAMPLE.groups = AI_BUDGET_SAMPLE.groups.map(g => (g.key === key ? { ...g, use } : g))
+  return { ...AI_BUDGET_SAMPLE }
+}
+
+/** 시험 화면: 한도에 닿아 무료 AI 가 잇는 달 (주소에 ?spare 를 붙이면) */
+if (typeof location !== 'undefined' && location.search.includes('spare')) Object.assign(AI_BUDGET_SAMPLE, { spent: 180.9, pace: 170, forecast: 183.2, runs_out: null, groups: AI_BUDGET_SAMPLE.groups.map(g => ({ ...g, ok: false, mode: 'stop' as const, use: 'ask' as const })) })
+export function setAiSpareSample(on: boolean) {
+  AI_BUDGET_SAMPLE.spare = { ...AI_BUDGET_SAMPLE.spare!, on, ok: on }
   return { ...AI_BUDGET_SAMPLE }
 }
 

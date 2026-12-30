@@ -103,3 +103,12 @@ test('쓰는 방법: AI 없이로 정한 일은 멈춤이 아니라 안 씀이�
   assert.match(budgetLine({ ...base, groups: [base.groups[0], off] }), /날짜에 맞게/)
   assert.equal(budgetState({ ...base.groups[0], use: 'ask' }, base), '여유')
 })
+
+test('한도에 닿으면 무료 AI 가 잇는 일과 쉬는 일이 구분된다', () => {
+  const spare = { on: true, ok: true, used: 100, day: 9000, calls: 3 }
+  const out = { ...base, spent: 181, spare, groups: ['chat', 'reels', 'agents', 'write', 'reply', 'etc'].map(key => ({ ...base.groups[0], key, ok: false, mode: 'stop' as const, use: 'ask' as const })) }
+  assert.deepEqual(out.groups.map(g => budgetState(g, out)), ['무료 AI', '멈춤', '멈춤', '무료 AI', '멈춤', '무료 AI'])
+  assert.match(budgetLine(out), /비서와 글쓰기는 무료 AI가 대신합니다. 2월 1일/)
+  assert.match(budgetLine({ ...out, spare: { ...spare, ok: false } }), /모든 AI가 쉬고/)
+  assert.equal(budgetState({ ...out.groups[0], use: 'off' }, out), '안 씀')
+})

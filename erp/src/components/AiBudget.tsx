@@ -25,6 +25,11 @@ export function AiBudget() {
     try { await api.setAiUse(key, use); toast('바꿨습니다'); bump() }
     catch (e) { toast(e instanceof Error ? e.message : '바꾸지 못했습니다.') } finally { setBusy(false) }
   }
+  const free = async (on: boolean) => {
+    setBusy(true)
+    try { await api.setAiSpare(on); toast('바꿨습니다'); bump() }
+    catch (e) { toast(e instanceof Error ? e.message : '바꾸지 못했습니다.') } finally { setBusy(false) }
+  }
   return (
     <section className="card acon abud" data-no-fold>
       <SectionHead title="이번 달 AI 몫" count={`${usd(b.spent)} / ${usd(b.cap)}`} />
@@ -47,6 +52,15 @@ export function AiBudget() {
           </tr>
         ) })}</tbody>
       </table>
+      {b.spare && (
+        <div className="abud-spare">
+          <b>한도에 닿으면 무료 AI로 잇기</b>
+          <div className="seg sm" role="radiogroup" aria-label="한도에 닿으면 무료 AI로 잇기">
+            {([[true, '쓰기'], [false, '쓰지 않기']] as const).map(([on, name]) => <button key={name} type="button" role="radio" aria-checked={b.spare!.on === on} className={b.spare!.on === on ? 'on' : ''} disabled={busy} onClick={() => { if (b.spare!.on !== on) void free(on) }}>{name}</button>)}
+          </div>
+          <span>{b.spare.on ? `오늘 ${b.spare.calls}번 답함 · 하루 몫의 ${usedPct(b.spare.used, b.spare.day)}% 씀` : '한도에 닿으면 모두 쉽니다'}</span>
+        </div>
+      )}
       {b.forecast != null && <p className="abud-fore">하루 평균 <b>{usd(b.day_usd ?? 0)}</b> · 이 속도면 달 끝에 <b>{usd(b.forecast)}</b></p>}
       <div className="abud-foot">
         {val == null ? (

@@ -377,6 +377,10 @@ Deno.serve(async req => {
     if (!UUID.test(b.id ?? '')) return json({ error: '요청 형식을 확인해 주세요.' }, 400)
     try { await order(b.id!); return json({ ok: true }) } catch (e) { return json({ error: said(e) }, 400) }
   }
+  // 사내 검수 전용. 기존 주간 작업과 분리하고 뉴스룸 전송은 기본 차단한다.
+  if (b.action === 'news-due' && Deno.env.get('WKLY_NEWS_DISPATCH_ENABLED') !== 'true') {
+    return json({ error: '취재 데스크는 사내 검수 전용입니다.' }, 403)
+  }
   if (b.action === 'due' || b.action === 'news-due') {
     const want = await rpc<string | null>('comment_secret_get', { p_name: 'GDRIVE_SYNC_KEY' }).catch(() => null)
     if (!want || req.headers.get('x-sync-key') !== want) return json({ error: '열쇠가 맞지 않습니다.' }, 403)

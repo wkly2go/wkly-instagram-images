@@ -51,9 +51,23 @@ before(async () => {
   }
   await db.exec('set check_function_bodies=on')
   await db.exec(await sql('20261230101000_news_desk'))
-  await db.exec(await sql('20261230102000_news_dispatch'))
-  await db.exec(await sql('20261230102000_news_dispatch'))
   await reviewer('content_review_roles_save($1,$2)', [[WRITER], [LEAD]])
+  // 실제 인트라넷 구성에서 검수/승인과 외부 발행 차단을 확인한다.
+  const guard = await sql('20261230102000_news_review_guard')
+  assert.doesNotMatch(guard, /cron[.]schedule|auto_week_call|net[.]http_post/i)
+  await db.exec(guard)
+  await db.exec(guard)
+  const { id, web, pkg, reel } = await prepare()
+  await approve(id)
+  assert.equal((await one("select to_regprocedure('public.news_release(uuid,integer)') proc")).proc, null)
+  await assert.rejects(reviewer('home_post_add($1,$2)', [web, JSON.stringify([pkg.home_post])]), error('42501'))
+  await assert.rejects(service('reel_publish_begin($1,1,$2,$3)', [reel, LEAD, JSON.stringify([{ service: 'instagram' }])]), error('42501'))
+  assert.equal((await one('select count(*)::int n from home_posts')).n, 0)
+  assert.equal((await one('select count(*)::int n from reel_posts')).n, 0)
+  // 이후의 외부 연동 모의 시험은 운영 마이그레이션과 분리한다.
+  const fixture = await readFile(new URL('./fixtures/news-dispatch-offline.sql', import.meta.url), 'utf8')
+  await db.exec(fixture)
+  await db.exec(fixture)
 })
 beforeEach(() => db.exec('truncate news_articles,home_posts,home_channels,reel_posts,post_metrics cascade'))
 after(() => db.close())
@@ -229,7 +243,7 @@ test('이미 승인한 SNS 소재가 그사이 교체되면 이전 작업과 새
 
 // 실제 Edge 함수 코드를 격리한 런타임에서 실행한다. 네트워크·계정만 가짜이며
 // RPC는 위와 같은 PostgreSQL 인스턴스에서 서비스 역할 권한으로 실행한다.
-async function worker(transport) {
+async function worker(transport, simulate = true) {
   const { default: ts } = await import('typescript')
   const { runInNewContext } = await import('node:vm')
   const background = []
@@ -258,7 +272,7 @@ async function worker(transport) {
     },
   }
   const globals = {
-    Deno: { env: { get: () => '' }, serve: fn => { handler = fn } },
+    Deno: { env: { get: name => name === 'WKLY_NEWS_DISPATCH_ENABLED' && simulate ? 'true' : '' }, serve: fn => { handler = fn } },
     EdgeRuntime: { waitUntil: p => background.push(p) },
     Request, Response, URL, URLSearchParams, AbortSignal, TextEncoder, btoa, setTimeout: fn => fn(), fetch: transport,
   }
@@ -279,6 +293,11 @@ async function worker(transport) {
     return res.status
   }
 }
+test('인트라넷 기본값에서 뉴스룸 전송 경로는 비활성', async () => {
+  const tick = await worker(() => assert.fail('외부 요청 금지'), false)
+  assert.equal(await tick(), 403)
+})
+
 test('Edge 함수 실행 — 가짜 Drive·Buffer 전송으로 채널별 본문과 계정, 전송 결과, 중복 방지 확인', async () => {
   const { id } = await posted(['youtube','instagram','tiktok'])
   const sent = []

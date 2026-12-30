@@ -11,7 +11,8 @@
     "/w/*",
     "/health",
     "/popup-feed",
-    "/channel-feed"
+    "/channel-feed",
+    "/ai-spare"
   ],
   "exclude": []
 }

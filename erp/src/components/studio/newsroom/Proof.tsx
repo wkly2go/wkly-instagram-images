@@ -33,12 +33,12 @@ export function Settings({ value: d, story, reviews, disabled, onChange }: Input
     </div>
     <div className="nd-stack">
       <section className="nd-box">
-        <h3>홈페이지 먼저 발행</h3>
-        <label>예약 시각 · 한국 시간<input type="datetime-local" value={localTime(d.publish_at)} onChange={e => onChange({ ...d, publish_at: toInstant(e.target.value) })}/></label>
-        <p className="nd-quiet">기존 홈페이지 작업기가 10시부터 21시 전까지 처리합니다. 지난 시각은 다음 실행에 발행합니다. 기사 작성에서 원고를 검수함에 먼저 저장하세요.</p>
+        <h3>홈페이지 발행 계획</h3>
+        <label>예정 시각 · 한국 시간<input type="datetime-local" value={localTime(d.publish_at)} onChange={e => onChange({ ...d, publish_at: toInstant(e.target.value) })}/></label>
+        <p className="nd-quiet">기사 작성에서 원고를 검수함에 먼저 저장하세요. 사내 승인 후에도 홈페이지나 SNS에 게시되지 않습니다.</p>
       </section>
       <section className="nd-box">
-        <h3>원문 확인 뒤 자동 발행</h3>
+        <h3>채널별 문구 검토</h3>
         <p className="nd-quiet">기존 배포에서 승인한 릴스 또는 피드를 고릅니다. 문구의 {'{{url}}'} 자리에 확인한 원문 주소가 들어갑니다.</p>
         {SERVICES.map(service => {
           const c = d.social.find(x => x.service === service)
@@ -95,7 +95,7 @@ export default function Proof({ article, draft: d, story, reviews }: { article: 
         {d.brief.relation !== 'none' && <p>공시　{d.brief.disclosure || '미입력'}</p>}
         <p>사전 확인　{(Object.keys(checks) as (keyof typeof checks)[]).filter(k => d.brief[k]).length} / 4</p>
         {!!article.approved_at && <p>승인　{profileName(article.approved_by)} · {dateTimeLabel(article.approved_at)}</p>}
-        {!d.social.length && <b>홈페이지만 발행합니다.</b>}
+        {!d.social.length && <b>선택한 SNS 채널이 없습니다.</b>}
       </div>
       {d.social.map(c => {
         const review = reviews.find(r => r.id === c.review_id)
