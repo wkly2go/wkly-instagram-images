@@ -218,7 +218,7 @@ test('확정된 인터뷰 잇기: 검수 건은 하나 그대로, 승인은 사�
   await db.exec(`create table if not exists sales_interviews(id uuid primary key default gen_random_uuid(),brand text);insert into sales_interviews(brand)values('예시 문구'),('다른 곳');`)
   if (!(await one("select to_regclass('private.review_alerts') r")).r) await db.exec('create table private.review_alerts(ref uuid,version int,at timestamptz default now())')
   await db.exec("create or replace function private.reel_faces_open(p_job uuid) returns boolean language sql as 'select false'")
-  for (let i = 0; i < 2; i++) await db.exec(await sql('20261230290000_auto_slot_link.sql'))
+  for (let i = 0; i < 2; i++) await db.exec(await sql('20261230300000_auto_slot_link.sql'))
   const D2 = new Date(Date.now() + 9 * 3600_000 + 3 * 86400_000).toISOString().slice(0, 10)
   const made = async (title, files = 1) => { const { id } = await one("insert into content_reviews(title,kind,status,version,created_by)values($1,'피드','검수 대기',1,$2)returning id", [title, MAKER]); if (files) await db.query("insert into content_review_files(review_id,version,sort,name,mime,size,path)values($1,1,1,'1.jpg','image/jpeg',10,$2)", [id, id + '/1/1.jpg']); return id }
   const link = async (r, d = D2, hm = '15:00') => (await one('select private.auto_slot_link($1,$2,$3) id', [r, d, hm])).id

@@ -6,6 +6,7 @@
 //  사람이 고친 콘텐츠는 덮지 않고 남은 것이 있는지만 다시 본다
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
+import { SpareError, withSpare } from '../_spare/spare.ts'
 import { aboutSpace, HOWTO_N, howtoIssues, joinSpaces, keptHowto, mailPhotos, tidyHowto, makeDrawn, makeHowto, makeInterview, makeRoute, makeTour, makeVenue, pickFolder, PIN_WAIT, pickItems, pinAt, reelJob, samePopup, spaceWords, toldAlready, usedFolders, type Congest, type Drawn, type Folder, type HowtoWords, type Item, type Made, type Meal, type Pic, type PickedSpace, type Popup, type Space, type Talk } from '../../../src/lib/studio/autoMake.ts'
 import { ruleHowto } from '../../../src/lib/studio/howtoRule.ts'
 import { missing, type SeriesKey, type StudioDoc } from '../../../src/lib/studio/model.ts'
@@ -23,7 +24,7 @@ declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void }
 
 /** 화면에 그대로 보여도 되는 말 */
 class Told extends Error {}
-const said = (e: unknown) => (e instanceof Told ? e.message : '만들지 못했습니다. 잠시 뒤 저절로 다시 합니다.')
+const said = (e: unknown) => (e instanceof Told || e instanceof SpareError ? e.message : '만들지 못했습니다. 잠시 뒤 저절로 다시 합니다.')
 async function rpc<T>(name: string, args?: Record<string, unknown>): Promise<T> {
   const { data, error } = await sb.rpc(name, args)
   if (error) throw new Told(error.message)
@@ -88,6 +89,7 @@ async function place(item: string, doc: StudioDoc, pics: Record<string, Pic>): P
 async function closed(): Promise<string> {
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return 'AI 열쇠가 서버에 없습니다.'
   const [credit, month] = await Promise.all([sb.from('app_settings').select('value').eq('key', 'anthropic_free_credit').maybeSingle(), sb.rpc('ai_budget_state', { p_source: 'auto-make', p_asked: true })])
+  if ((month.data as { spare?: boolean } | null)?.spare) return '' // 한도에 닿아도 사람이 누른 일은 무료 AI 로 잇는다 (_spare/spare.ts)
   const c = credit.data?.value as { paid_allowed?: boolean; grants?: { left_usd?: number; expires_at?: string }[] } | null
   if (c && !c.paid_allowed && !(c.grants ?? []).some(g => Number(g.left_usd ?? 0) > 0 && Date.parse(g.expires_at ?? '') > Date.now())) return '남은 AI 크레딧이 없습니다.'
   const m = month.data as { ok?: boolean; say?: string } | null
@@ -95,8 +97,8 @@ async function closed(): Promise<string> {
 }
 async function words(form: string, items: Item[]): Promise<HowtoWords> {
   const urls = [items[0].images[1] ?? items[0].images[0], ...items.map(x => x.images[0])]
-  const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') })
-  const until = Date.now() + 80_000
+  const client = withSpare(sb, 'auto-make', new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') }), true)
+  const until = Date.now() + 60_000
   let wrong: string[] = []
   for (let i = 0; i < 3 && (!i || Date.now() < until); i++) {
     const stop = await closed()

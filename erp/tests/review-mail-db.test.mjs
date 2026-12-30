@@ -22,7 +22,7 @@ before(async () => {
   create function private.review_alert(p_ref uuid,p_title text,p_body text,p_link text,p_version int default 1,p_maker uuid default null) returns boolean language plpgsql as $$ begin
     insert into private.review_alerts values(p_ref,p_version) on conflict(ref) do update set version=excluded.version; insert into public.sent values(p_title,p_link,p_body); return true; end $$;
   create table usage_checks(key text primary key,area text,device text,who text,title text,steps text,expect text,path text,since date,sort int);`)
-  await db.exec(await sql('20261230280000_review_mail.sql'))
+  await db.exec(await sql('20261230290000_review_mail.sql'))
 })
 after(() => db.close())
 const row = async r => (await q('select status,version,mail_to,confirmed_by from review_mails where review_id=$1', [r]))[0]

@@ -64,7 +64,7 @@ test('다른 제작소 알림은 여전히 대표에게 가지 않는다', async
 })
 
 test('완성본만 이어 둔 자리는 검수 건 알림 하나로 (자리 때문에 또 알리지 않음)', async () => {
-  const all = await sql('20261230290000_auto_slot_link.sql'), at = all.indexOf('create or replace function private.review_alert_tick()')
+  const all = await sql('20261230300000_auto_slot_link.sql'), at = all.indexOf('create or replace function private.review_alert_tick()')
   await db.exec(all.slice(at, all.indexOf('end $$;', at) + 7))
   await tick()
   const id = (await q("insert into content_reviews(title,kind)values('이어 둘 편','피드')returning id"))[0].id

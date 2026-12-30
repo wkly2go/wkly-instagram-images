@@ -2,6 +2,7 @@
 //  검수자가 단추를 누를 때만 돈다(예약 없음). 쓴 글을 돌려줄 뿐 저장 · 검수 · 게시를 하지 않는다. 사람이 읽고 고친다
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
+import { SpareError, withSpare } from '../_spare/spare.ts'
 import { MODEL } from './rules.ts'
 import { writeCards } from './write.ts'
 
@@ -13,6 +14,7 @@ const sb = createClient(URL_, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth
 async function closed(): Promise<string> {
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return 'AI 열쇠가 서버에 없습니다.'
   const [credit, month] = await Promise.all([sb.from('app_settings').select('value').eq('key', 'anthropic_free_credit').maybeSingle(), sb.rpc('ai_budget_state', { p_source: 'trend-cards', p_asked: true })])
+  if ((month.data as { spare?: boolean } | null)?.spare) return '' // 한도에 닿아도 사람이 누른 일은 무료 AI 로 잇는다 (_spare/spare.ts)
   const c = credit.data?.value as { paid_allowed?: boolean; grants?: { left_usd?: number; expires_at?: string }[] } | null
   if (c && !c.paid_allowed && !(c.grants ?? []).some(g => Number(g.left_usd ?? 0) > 0 && Date.parse(g.expires_at ?? '') > Date.now())) return '남은 AI 크레딧이 없습니다.'
   const m = month.data as { ok?: boolean; say?: string } | null
@@ -36,10 +38,10 @@ Deno.serve(async req => {
     if (source.length < 300 || source.length > 20_000) return json({ error: '원고를 먼저 채워 주세요.' }, 400)
     const stop = await closed()
     if (stop) return json({ error: stop }, 400)
-    const cards = (await writeCards(new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') }), source, record, closed))?.cards
+    const cards = (await writeCards(withSpare(sb, 'trend-cards', new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') }), true), source, record, closed))?.cards
     return cards ? json({ cards }) : json({ error: 'AI가 카드 글을 끝까지 쓰지 못했습니다. 다시 눌러 주세요.' }, 400)
   } catch (e) {
     console.error('trend-cards', e instanceof Error ? e.name : 'error')
-    return json({ error: '처리하지 못했습니다. 잠시 뒤 다시 해 주세요.' }, 400)
+    return json({ error: e instanceof SpareError ? e.message : '처리하지 못했습니다. 잠시 뒤 다시 해 주세요.' }, 400)
   }
 })
