@@ -137,6 +137,9 @@ button.rv-link { padding: 0; border: 0; background: none; font: inherit; text-de
 .rp-faces input { flex: none; margin-top: 3px; }
 .rp-field { display: flex; flex-direction: column; gap: 6px; }
 .rp-field > span { font-weight: 600; }
+.rv-mail { scroll-margin-top: 72px; }
+.rv-mail textarea { line-height: 1.6; }
+.rv-mail-files { margin: 0; padding-left: 18px; }
 .rp-note { margin: 0; padding-left: 18px; color: var(--tx-sub); }
 .rp-bad { margin: 0; }
 .rp-btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }

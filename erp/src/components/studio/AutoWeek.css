@@ -98,6 +98,8 @@
 .aw-look { display: flex; flex-direction: column; gap: 12px; min-width: 0; font-size: var(--fs-body); }
 .aw-pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(46%, 190px), 1fr)); gap: 8px; }
 .aw-pages canvas { width: 100%; height: auto; display: block; border: 1px solid var(--fx-stroke); }
+.aw-pages img { display: block; width: 100%; height: auto; border: 1px solid var(--fx-stroke); }
+.aw-shot { display: grid; place-items: center; width: 100%; aspect-ratio: 3 / 4; color: var(--tx-sub); }
 .aw-pages video { display: block; width: 100%; aspect-ratio: 3 / 4; border: 1px solid var(--fx-stroke); }
 .aw-film { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .aw-look .aw-ai { align-self: flex-start; }
