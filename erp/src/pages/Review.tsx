@@ -20,6 +20,7 @@ import { ContentAds } from '../components/studio/ContentAds'
 import { StudioTrash } from '../components/studio/StudioTrash'
 import { PostedLinks } from '../components/studio/PostedLinks'
 import { FirstComment } from '../components/studio/FirstComment'
+import { BrandMail } from '../components/studio/BrandMail'
 import { PostList, ReelPublish } from '../components/studio/ReelPublish'
 import { publishTo } from '../lib/reelPublish'
 import { InterviewPost } from '../components/studio/InterviewPost'
@@ -273,6 +274,7 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
             <p className="rv-cap">{item.caption || <span className="rv-sub">적힌 문구가 없습니다.</span>}</p>
           </section>}
           {(item.kind === '피드' || item.kind === '릴스') && <FirstComment key={`${item.id}-${item.comment?.status}-${item.comment?.body}`} item={item} reviewer={isReviewer(me, roles)} />}
+          {item.mail && <BrandMail key={`${item.id}-${item.mail.version}-${item.mail.status}`} item={item} reviewer={isReviewer(me, roles)} front={query.get('part') === 'mail'} />}
           <section>
             <h3>의견과 기록</h3>
             {asked && <p className="rv-asked"><b>지난 수정 요청</b> {asked.body}</p>}

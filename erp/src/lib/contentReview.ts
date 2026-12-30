@@ -24,10 +24,13 @@ export interface Review {
   /** 채널에 올린 기록 (릴스) */ posts?: ReelPost[]
   /** 그 밖에 배포한 곳의 주소 */ links?: ContentPost[]
   /** 검수에서 그림 · 본문과 함께 보는 첫 댓글 */ comment?: FirstComment | null
+  /** 브랜드에 보낼 메일 초안 (보내기는 사람이) */ mail?: BrandMail | null
   /** 이 완성본을 만든 제작 요청과 촬영 폴더 */ reel_job_id?: string | null; source_folder?: string | null
 }
 /** 게시 직후 우리 계정으로 다는 첫 댓글 (표 first_comments) */
 export interface FirstComment { body: string; status: '대기' | '다는 중' | '달림' | '실패' | '확인 필요'; error: string | null }
+/** 브랜드에 보낼 메일 초안 (표 review_mails). 고치면 '확인 대기'로 돌아간다 */
+export interface BrandMail { mail_to: string; mail_cc: string; subject: string; body: string; files: string[]; status: '확인 대기' | '확인함'; version: number }
 export const FIRST_COMMENT_MAX = 1000
 const TAGS = /#[^\s#]+/g
 /** 본문에 이미 있는 해시태그. 댓글에 또 적으면 뜻이 없음 */
