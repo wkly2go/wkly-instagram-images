@@ -6,6 +6,7 @@
 //  매체에 글을 올리거나 신청하거나 로그인하는 호출을 넣지 말 것(자동으로 링크를 만드는 일은 구글 스팸 정책 위반). 사람이 승인하고 사람이 올린다
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
+import { withSpare } from '../_spare/spare.ts'
 import { blocked, call, dueOutlet, FIX_MAX, fixRequest, idxOf, inspect, linkFor, links, linkState, MODEL, pageText, pickArea, pickTrend, popupPeriod, postedUrl, seoulDay, signed, systemPrompt, writeRequest, type Check, type Draft, type Fact, type Outlet, type OutletKey, type Page, type Past, type Popup } from './rules.ts'
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
@@ -127,6 +128,7 @@ async function material(o: Outlet, before: Past[]): Promise<{ facts: Fact[]; lin
 async function closed(asked: boolean): Promise<string> {
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return 'AI 열쇠가 서버에 없습니다.'
   const [credit, month] = await Promise.all([sb.from('app_settings').select('value').eq('key', 'anthropic_free_credit').maybeSingle(), sb.rpc('ai_budget_state', { p_source: 'backlink-writer', p_asked: asked })])
+  if ((month.data as { spare?: boolean } | null)?.spare) return '' // 한도에 닿아도 사람이 누른 일은 무료 AI 로 잇는다 (_spare/spare.ts)
   const c = credit.data?.value as { paid_allowed?: boolean; grants?: { left_usd?: number; expires_at?: string }[] } | null
   if (c && !c.paid_allowed && !(c.grants ?? []).some(g => Number(g.left_usd ?? 0) > 0 && Date.parse(g.expires_at ?? '') > Date.now())) return '남은 AI 크레딧이 없습니다.'
   const m = month.data as { ok?: boolean; say?: string } | null
@@ -139,7 +141,7 @@ async function compose(o: Outlet, facts: Fact[], link: string, others: { anchor:
     sb.from('backlink_rules').select('title,body').eq('active', true).neq('how', '사람 확인').order('sort').order('created_at'),
     sb.from('ai_model_rates').select('input_usd,output_usd').eq('model', MODEL).maybeSingle()])
   if (error || !rules?.length) throw new Told('저장한 규칙을 읽지 못했습니다.')
-  const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') }), t0 = Date.now()
+  const client = withSpare(sb, 'backlink-writer', new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') }), asked), t0 = Date.now()
   const ask = writeRequest(o, facts, link, seoulDay(), others.map(p => p.anchor).filter(Boolean).slice(0, 10))
   const say = (d: Draft, korean: string, checks: Check[], note = '') => `${ask}\n\n<지금 글>\n# ${d.title}\n${d.body}\n</지금 글>\n${korean ? `<지금 번역>\n${korean}\n</지금 번역>\n` : ''}\n${fixRequest(checks, note)}`
   let content = start ? say(start.draft, start.korean, start.checks, start.note) : ask, usd = 0, best: Written | null = null

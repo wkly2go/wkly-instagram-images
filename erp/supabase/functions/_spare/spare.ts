@@ -2,7 +2,7 @@
 //  · Anthropic SDK 와 같은 모양(messages.create · messages.stream().finalMessage())으로 불러, 함수 쪽은 client 만 바꿔 끼운다.
 //  · 사람이 누른 일에만. 언제 써도 되는지는 DB(ai_budget_state 의 spare · ai_spare_open)가 정한다 — 여기서 풀지 말 것.
 //  · 웹 검색은 없다(그 도구는 빼고 보냄). PDF 는 못 읽는다. usage 는 0 으로 돌려준다(Claude 돈으로 세지 않게) — 쓴 양은 ai_spare_done 이 따로 적는다.
-import type Anthropic from 'npm:@anthropic-ai/sdk'
+import type Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 
 export const SPARE_MODEL = '무료 AI'
 export const SPARE_NOTE = '(이번 달 AI 한도에 닿아 무료 AI가 대신 답했습니다. 중요한 내용은 화면에서 한 번 더 확인해 주세요.)'
@@ -15,7 +15,7 @@ export interface SpareDb { rpc(name: string, args?: Record<string, unknown>): Pr
 export interface SpareParams { system?: string | { text: string }[]; messages: Anthropic.MessageParam[]; tools?: Any[]; max_tokens?: number }
 
 const NO_FILE = '(PDF 파일은 지금 열 수 없습니다)'
-const picture = (b: Any) => (b.source?.type === 'base64' ? { type: 'image_url', image_url: { url: `data:${b.source.media_type};base64,${b.source.data}` } } : { type: 'text', text: '(사진을 열 수 없습니다)' })
+const picture = (b: Any) => ({ type: 'image_url', image_url: { url: b.source?.type === 'base64' ? `data:${b.source.media_type};base64,${b.source.data}` : String(b.source?.url ?? '') } })
 
 /** Anthropic 요청 → OpenAI 꼴 요청 */
 export function toChat(p: SpareParams): Record<string, unknown> {
@@ -44,7 +44,7 @@ export function toChat(p: SpareParams): Record<string, unknown> {
   }
   const tools = (p.tools ?? []).filter(t => t.input_schema).map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.input_schema } }))
   return {
-    messages, max_completion_tokens: Math.min(p.max_tokens ?? 4000, 8000), temperature: 0.3, chat_template_kwargs: { enable_thinking: false },
+    messages, max_completion_tokens: Math.min(p.max_tokens ?? 4000, 12_000), temperature: 0.3, chat_template_kwargs: { enable_thinking: false },
     // 도구가 하나면 그 도구로 답을 내라는 뜻(글쓰기 함수들), 여럿이면 모델이 고른다
     ...(tools.length ? { tools, tool_choice: tools.length === 1 ? 'required' : 'auto' } : {}),
   }
@@ -83,8 +83,8 @@ export async function askSpare(db: SpareDb, source: string, p: SpareParams, go: 
   const { data, error } = await db.rpc('ai_spare_open', { p_source: source })
   if (error || !data?.ticket) throw new Error(data?.say || '지금은 무료 AI도 쓸 수 없습니다.')
   const body = toChat(p)
-  const done = async (ok: boolean, note: string, u?: { prompt_tokens?: number; completion_tokens?: number }) => {
-    try { await db.rpc('ai_spare_done', { p_ticket: data.ticket, p_ok: ok, p_input: u?.prompt_tokens ?? 0, p_output: u?.completion_tokens ?? 0, p_note: note.slice(0, 200) }) } catch { /* 못 적어도 답은 한다 */ }
+  const done = async (ok: boolean, note: string, u?: { prompt_tokens?: number; completion_tokens?: number; neurons?: number }) => {
+    try { await db.rpc('ai_spare_done', { p_ticket: data.ticket, p_ok: ok, p_input: u?.prompt_tokens ?? 0, p_output: u?.completion_tokens ?? 0, p_neurons: u?.neurons ?? null, p_note: note.slice(0, 200) }) } catch { /* 못 적어도 답은 한다 */ }
   }
   let res: Any, status = 0
   try {
@@ -102,9 +102,22 @@ export async function askSpare(db: SpareDb, source: string, p: SpareParams, go: 
   return fromChat(res, tools.length === 1 ? tools[0].name : undefined)
 }
 
-/** Anthropic SDK 대신 끼우는 client */
-export function spareClient(db: SpareDb, source: string): Anthropic {
-  const create = (p: SpareParams) => askSpare(db, source, p)
-  const messages = { create, stream: (p: SpareParams) => ({ on: () => undefined, finalMessage: () => create(p) }) }
-  return { messages, beta: { messages } } as unknown as Anthropic
+/** Console 이 한도 · 크레딧으로 거절한 오류인지 (agent-chat/saver.ts 와 같은 규칙) */
+const isLimit = (e: unknown) => /credit balance|API usage limits/i.test(e instanceof Error ? e.message : String(e))
+
+/** Claude client 를 감싼다: 한도 안이면 Claude 그대로, 한도에 닿았으면(또는 부르다 막히면) 무료 AI 로 잇는다.
+ *  웹 검색이 필요한 호출에는 쓰지 않는다. 사람이 누르지 않은 일(asked = false)은 잇지 않는다. */
+export function withSpare(db: SpareDb, source: string, real: Anthropic, asked: boolean, go: typeof fetch = fetch): Anthropic {
+  const can = async () => asked && (await db.rpc('ai_budget_state', { p_source: source, p_asked: true })).data?.spare === true
+  const run = async (p: SpareParams, claude: () => PromiseLike<Anthropic.Message>): Promise<Anthropic.Message> => {
+    if (await can()) return askSpare(db, source, p, go)
+    try { return await claude() } catch (e) {
+      if (!isLimit(e)) throw e
+      await db.rpc('ai_console_blocked')
+      if (!(await can())) throw e
+      return askSpare(db, source, p, go)
+    }
+  }
+  const m = real.messages as Any
+  return { messages: { create: (p: Any) => run(p, () => m.create(p)), stream: (p: Any) => ({ finalMessage: () => run(p, () => m.stream(p).finalMessage()) }) } } as unknown as Anthropic
 }

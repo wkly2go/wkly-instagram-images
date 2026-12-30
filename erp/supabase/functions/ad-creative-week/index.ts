@@ -4,6 +4,7 @@
 //  초안을 표에 넣는 데까지만 한다. 매체에 올리거나 광고를 켜거나 예산을 바꾸는 호출을 넣지 말 것
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
+import { withSpare } from '../_spare/spare.ts'
 import { again, call, collect, freshFirst, lacking, MODEL, nextMonday, request, resultLines, sumUp, type Daily, type Idea, type Item, type WeekPhoto } from './week.ts'
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
@@ -28,6 +29,7 @@ async function rpc<T>(name: string, args?: Record<string, unknown>): Promise<T> 
 async function closed(asked: boolean): Promise<string> {
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return 'AI 열쇠가 서버에 없습니다.'
   const [credit, month] = await Promise.all([sb.from('app_settings').select('value').eq('key', 'anthropic_free_credit').maybeSingle(), sb.rpc('ai_budget_state', { p_source: 'ad-creative-week', p_asked: asked })])
+  if ((month.data as { spare?: boolean } | null)?.spare) return '' // 한도에 닿아도 사람이 누른 일은 무료 AI 로 잇는다 (_spare/spare.ts)
   const c = credit.data?.value as { paid_allowed?: boolean; grants?: { left_usd?: number; expires_at?: string }[] } | null
   if (c && !c.paid_allowed && !(c.grants ?? []).some(g => Number(g.left_usd ?? 0) > 0 && Date.parse(g.expires_at ?? '') > Date.now())) return '남은 AI 크레딧이 없습니다.'
   const m = month.data as { ok?: boolean; say?: string } | null
@@ -46,7 +48,7 @@ async function compose(week: string, asked: boolean): Promise<{ items: Item[]; u
   if (!ph.data.length) throw new Told('광고에 쓸 수 있는 사진이 없습니다. 제작 › 광고 소재에서 사진을 확인해 주세요.')
   const past = before.data.map(x => x.title as string), photos = freshFirst(ph.data as WeekPhoto[], before.data.map(x => x.photo_id as string)).slice(0, 24)
   const ask = request(photos, resultLines(sumUp((ads.data ?? []) as Daily[])), past, (seen.data ?? []).map(x => x.decide_note as string))
-  const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') })
+  const client = withSpare(sb, 'ad-creative-week', new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') }), asked)
   let items: Item[] = [], usd = 0, content = ask
   for (let i = 0; i < TRIES; i++) {
     const res = await client.messages.create(call(content))

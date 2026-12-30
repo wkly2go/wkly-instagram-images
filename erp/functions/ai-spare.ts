@@ -1,4 +1,4 @@
-import { PUBLIC_SUPABASE_ANON_KEY, PUBLIC_SUPABASE_URL } from '../src/lib/healthCheck'
+import { PUBLIC_SUPABASE_ANON_KEY, PUBLIC_SUPABASE_URL } from '../src/lib/healthCheck.ts'
 
 // POST /ai-spare — 예비 AI (2026-12-30 대표 '인트라넷 api 토큰 부족에 대한 대안을 만들어서 적용해').
 // Claude 한 달 한도에 닿았을 때만 서버 함수(supabase/functions/_spare)가 부른다. Cloudflare Workers AI 의 하루 무료 몫 안에서만 답한다.
