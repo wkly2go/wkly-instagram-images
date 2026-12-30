@@ -20,7 +20,8 @@ const OVER: [string, string] = ['팝업을 준비하는 동료에게 보내 주�
 
 /** 저장 · 공유할 까닭과 팔로우할 까닭을 출처와 해시태그 앞에 넣은 게시 글. 사람이 이미 적었으면 그대로 */
 export function grow(line: Line, caption: string, over = false): string {
-  if (!caption.trim() || caption.includes(HANDLE)) return caption
+  // 인터뷰는 대표가 정한 기존 형식 그대로(2026-12-30). 줄을 더 넣지 않음
+  if (!caption.trim() || caption.includes(HANDLE) || (line === 'interview' && caption.startsWith('THE WEEKLY POP-UP NEWS'))) return caption
   const [keep, follow] = over && ['curation', 'tips', 'spot', 'route'].includes(line) ? OVER : WHY[line]
   const add = [/저장해|보내 주세요/.test(caption) ? '' : keep, `${follow} ${HANDLE}`].filter(Boolean).join('\n')
   const rows = caption.trimEnd().split('\n'), at = rows.findIndex(r => /^\s*(출처:|사진 제공|#\S)/.test(r))

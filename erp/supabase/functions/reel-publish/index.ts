@@ -6,12 +6,14 @@
 //  - connect : 관리자가 유튜브 채널을 연결 (구글 로그인 코드 → 갱신 토큰을 금고에)
 //  - order   : 대표가 채팅에서 승인한 것 (DB private.reel_order 만 번호를 만든다 · 한 번만 시작 · 두 번째부터는 결과만 받아 적음)
 //  - due     : 한 주 자동 생성에서 검수자가 미리 승인한 자리 가운데 시각이 된 것 하나 (예약 · x-sync-key · 표 auto_slots)
+//  올라간 인스타그램 게시물에는 검수에서 함께 본 첫 댓글을 한 번 단다 (firstComment.ts · 표 first_comments)
 //  릴스(영상 하나)는 세 채널, 피드(사진 1~20장)는 인스타그램 게시물 하나로
 //  인스타그램 · 틱톡은 Buffer, 유튜브는 연결했으면 바로(youtube.ts) 올리고 아니면 Buffer 로 올린다
 //  자동 게시는 없다. 하루 한도를 넘은 채널만 확인 창에 보여 준 날짜로 예약한다(무료 요금제는 유튜브 하루 한 편).
 //  드라이브 원본은 읽기만 한다. 열쇠는 금고 BUFFER_API_KEY 에만 있고 기록 · 답에 넣지 않는다
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
 import { apiOff, myChannel, processed, setCover, shortUrl, TRAVEL, uploadShort, YOUTUBE_SCOPE, YoutubeError, YoutubeUnsure } from './youtube.ts'
+import { putFirstComment, type Claimed } from './firstComment.ts'
 import { rangeSource, toBufferStore, TransferError, type Source } from './transfer.ts'
 import { bodyFor, draftPost, CLIP_MAX, IMAGE_MAX, laterSlots, PUBLISH_MAX, publishProblem, SERVICE_NAME, SERVICES, type Channel, type Service } from '../../../src/lib/reelPublish.ts'
 
@@ -206,7 +208,7 @@ async function send({ k, org, list }: Links, begun: Begun, caption: string, titl
   await Promise.all([toYoutube(list.filter(c => c.direct)), toBuffer(list.filter(c => !c.direct))])
   for (let n = 0; n < 6; n++) {
     await new Promise(r => setTimeout(r, 12_000))
-    try { if (!await follow(await pending(list.map(mine)))) return } catch { return } // 남은 것은 화면을 열 때 refresh 가 이어서 적는다
+    try { if (!await follow(await pending(list.map(mine)))) { await firstComment(); return } } catch { return } // 남은 것은 화면을 열 때 refresh 가 이어서 적는다
   }
 
   async function toYoutube(cs: Channel[]) {
@@ -242,6 +244,16 @@ async function send({ k, org, list }: Links, begun: Begun, caption: string, titl
 async function pending(ids: string[]): Promise<Row[]> {
   const { data } = await sb.from('reel_posts').select('id,review_id,via,buffer_id,updated_at').in('id', ids).eq('status', '올리는 중').not('buffer_id', 'is', null)
   return (data ?? []) as Row[]
+}
+
+/** 달 차례가 된 첫 댓글 하나. 댓글이 안 되어도 게시물은 그대로 */
+async function firstComment() {
+  try {
+    const c = await rpc<Claimed | null>('first_comment_claim')
+    if (!c) return
+    const got = await putFirstComment(c, await rpc<string | null>('comment_secret_get', { p_name: 'INSTAGRAM_ACCESS_TOKEN' }).catch(() => null))
+    await rpc('first_comment_done', { p_review: c.review, p_status: got.status, p_comment: got.id ?? null, p_error: got.error ?? null })
+  } catch (e) { console.error('first-comment', e instanceof Error ? e.name : 'error') } // '다는 중'에 멈춘 것은 5분 뒤 '확인 필요'
 }
 
 /** 올리기 시작. 화면의 단추와 채팅 승인이 같이 쓴다 */
@@ -289,6 +301,7 @@ async function order(id: string) {
 async function due() {
   const { data: open } = await sb.from('auto_slots').select('review_id').eq('status', '올리는 중').not('review_id', 'is', null)
   for (const o of open ?? []) await refresh(o.review_id).catch(() => {})
+  await firstComment()
   const [s] = await rpc<{ id: string; review_id: string; caption: string; yt_title: string; services: Service[]; approved_by: string }[]>('auto_slots_due')
   if (!s) return
   try {
@@ -359,7 +372,7 @@ Deno.serve(async req => {
       return json({ id: await rpc<string>('reel_review_save', { p_job: job.id, p_user: user.id, p_title: job.title, p_caption: draftPost(job.plan, job.title).caption, p_path: path, p_size: file.size, p_drive: file.id }) })
     }
 
-    if (b.action === 'refresh') { await refresh(b.id!); return json({ ok: true }) }
+    if (b.action === 'refresh') { await refresh(b.id!); await firstComment(); return json({ ok: true }) }
 
     if (b.action === 'publish') {
       await publish({ review: b.id!, version: b.version ?? 0, user: user.id, caption: String(b.caption ?? '').slice(0, 5000), title: String(b.title ?? '').trim(), services: SERVICES.filter(s => b.services?.includes(s)), later: b.later ?? {} })

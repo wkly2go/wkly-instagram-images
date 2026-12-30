@@ -15,6 +15,8 @@ export interface ContentReviewApi {
   decideReview(id: string, version: number, ok: boolean, body: string): Promise<void>
   noteReview(id: string, version: number, body: string, fileId: string | null, atSec: number | null): Promise<void>
   postedReview(id: string, url: string): Promise<void>
+  /** 게시 직후 다는 첫 댓글 적기 · 고치기 (빈 글이면 지움) */
+  saveFirstComment(id: string, body: string): Promise<void>
   /** 배포완료인 콘텐츠에 다른 매체 주소 더하기 · 잘못 적은 것 빼기 */
   addPost(id: string, url: string): Promise<void>
   dropPost(postId: string): Promise<void>
@@ -38,7 +40,7 @@ export function createSupabaseContentReviewApi(sb: SupabaseClient): ContentRevie
   return {
     async listReviews() {
       const r = await sb.from('content_reviews')
-        .select(`${COLS},files:content_review_files(id,version,sort,name,mime,size,path,drive_file_id),notes:content_review_notes(id,version,user_id,kind,body,file_id,at_sec,created_at),posts:reel_posts(id,review_id,version,service,account,status,url,error,due_at,created_at),links:content_posts(id,media,label,url,posted_at,created_by),reel_job_id,source_folder,job:video_edit_jobs(source_folder)`)
+        .select(`${COLS},files:content_review_files(id,version,sort,name,mime,size,path,drive_file_id),notes:content_review_notes(id,version,user_id,kind,body,file_id,at_sec,created_at),posts:reel_posts(id,review_id,version,service,account,status,url,error,due_at,created_at),links:content_posts(id,media,label,url,posted_at,created_by),comment:first_comments(body,status,error),reel_job_id,source_folder,job:video_edit_jobs(source_folder)`)
         .neq('status', '내림').order('updated_at', { ascending: false }).limit(200)
       fail(r.error)
       return ((r.data ?? []) as unknown as (Review & { job: { source_folder: string } | null })[]).map(({ job, ...x }) => ({ ...x, source_folder: x.source_folder ?? job?.source_folder ?? null, notes: [...x.notes].sort((a, b) => a.id - b.id) }))
@@ -71,6 +73,7 @@ export function createSupabaseContentReviewApi(sb: SupabaseClient): ContentRevie
       if (!ok) void sync().catch(() => undefined)
     },
     async noteReview(id, version, body, fileId, atSec) { fail((await sb.rpc('content_review_note', { p_id: id, p_version: version, p_body: body, p_file: fileId, p_at: atSec })).error) },
+    async saveFirstComment(id, body) { fail((await sb.rpc('first_comment_save', { p_review: id, p_body: body })).error) },
     async postedReview(id, url) { fail((await sb.rpc('content_review_posted', { p_id: id, p_url: url })).error) },
     async addPost(id, url) { fail((await sb.rpc('content_post_add', { p_review: id, p_url: url })).error) },
     async dropPost(id) { fail((await sb.rpc('content_post_remove', { p_id: id })).error) },
@@ -166,6 +169,12 @@ export function createDemoContentReviewApi(me: DemoMe, people: () => { id: strin
       r.status = ok ? '승인' : '수정 요청'; touch(r); add(r, ok ? '승인' : '수정 요청', body.trim())
     },
     async noteReview(id, _v, body, file, at) { if (!body.trim()) throw new ApiError('의견을 적어 주세요.'); add(get(id), '의견', body.trim(), file, at) },
+    async saveFirstComment(id, body) {
+      const r = get(id)
+      if (r.status === '승인' || r.status === '게시함') reviewer()
+      if (r.comment?.status === '달림') throw new ApiError('이미 단 댓글은 인스타그램에서 고쳐 주세요.')
+      r.comment = body.trim() ? { body: body.trim(), status: '대기', error: null } : null
+    },
     async postedReview(id, url) {
       const r = get(id)
       if (url.trim() && !url.trim().startsWith('https://')) throw new ApiError('게시물 주소는 https:// 로 시작해야 합니다.')
