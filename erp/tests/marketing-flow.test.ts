@@ -109,3 +109,10 @@ test('게시 예정일 표: 활성 팀원만 · 로그인 없는 사람에게 �
   assert.match(sql, /stable security invoker/)
   assert.doesNotMatch(sql, /using \(true\)/)
 })
+
+test('광고로 온 문의는 검색광고(cpc)와 메타 자동 집행(paid_social)까지 센다 · 꼬리표가 없으면 비워 둔다', () => {
+  const sql = readFileSync(new URL('../supabase/migrations/20261230330000_inquiry_paid_medium.sql', import.meta.url), 'utf8')
+  const list = sql.match(/set expression as \(lower\(utm_medium\) in \(([^)]*)\)\)/)![1]
+  for (const medium of ['paid', 'cpc', 'paid_social']) assert.ok(list.includes(`'${medium}'`), medium)
+  for (const free of ['social', 'modal', 'profile', 'email']) assert.ok(!list.includes(`'${free}'`), free)
+})
