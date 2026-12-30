@@ -1,0 +1,110 @@
+// 예비 AI (2026-12-30 대표 '인트라넷 api 토큰 부족에 대한 대안을 만들어서 적용해') — Claude 한 달 한도에 닿으면 Cloudflare 무료 AI 로 잇는다.
+//  · Anthropic SDK 와 같은 모양(messages.create · messages.stream().finalMessage())으로 불러, 함수 쪽은 client 만 바꿔 끼운다.
+//  · 사람이 누른 일에만. 언제 써도 되는지는 DB(ai_budget_state 의 spare · ai_spare_open)가 정한다 — 여기서 풀지 말 것.
+//  · 웹 검색은 없다(그 도구는 빼고 보냄). PDF 는 못 읽는다. usage 는 0 으로 돌려준다(Claude 돈으로 세지 않게) — 쓴 양은 ai_spare_done 이 따로 적는다.
+import type Anthropic from 'npm:@anthropic-ai/sdk'
+
+export const SPARE_MODEL = '무료 AI'
+export const SPARE_NOTE = '(이번 달 AI 한도에 닿아 무료 AI가 대신 답했습니다. 중요한 내용은 화면에서 한 번 더 확인해 주세요.)'
+const URL = 'https://wkly-erp.pages.dev/ai-spare'
+const TIMEOUT = 100_000
+
+// deno-lint-ignore no-explicit-any
+type Any = any
+export interface SpareDb { rpc(name: string, args?: Record<string, unknown>): PromiseLike<{ data: Any; error: { message: string } | null }> }
+export interface SpareParams { system?: string | { text: string }[]; messages: Anthropic.MessageParam[]; tools?: Any[]; max_tokens?: number }
+
+const NO_FILE = '(PDF 파일은 지금 열 수 없습니다)'
+const picture = (b: Any) => (b.source?.type === 'base64' ? { type: 'image_url', image_url: { url: `data:${b.source.media_type};base64,${b.source.data}` } } : { type: 'text', text: '(사진을 열 수 없습니다)' })
+
+/** Anthropic 요청 → OpenAI 꼴 요청 */
+export function toChat(p: SpareParams): Record<string, unknown> {
+  const messages: Any[] = []
+  const system = typeof p.system === 'string' ? p.system : (p.system ?? []).map(b => b.text).join('\n\n')
+  if (system) messages.push({ role: 'system', content: system })
+  for (const m of p.messages) {
+    if (typeof m.content === 'string') { messages.push({ role: m.role, content: m.content }); continue }
+    const blocks = m.content as Any[]
+    if (m.role === 'assistant') {
+      const calls = blocks.filter(b => b.type === 'tool_use').map(b => ({ id: b.id, type: 'function', function: { name: b.name, arguments: JSON.stringify(b.input ?? {}) } }))
+      messages.push({ role: 'assistant', content: blocks.filter(b => b.type === 'text').map(b => b.text).join(''), ...(calls.length ? { tool_calls: calls } : {}) })
+      continue
+    }
+    const parts: Any[] = []
+    for (const b of blocks) {
+      if (b.type === 'tool_result') {
+        const inner: Any[] = typeof b.content === 'string' ? [{ type: 'text', text: b.content }] : (b.content ?? [])
+        messages.push({ role: 'tool', tool_call_id: b.tool_use_id, content: inner.map(c => (c.type === 'text' ? c.text : c.type === 'image' ? '(사진은 아래에)' : NO_FILE)).join('\n') })
+        parts.push(...inner.filter(c => c.type === 'image').map(picture))
+      } else if (b.type === 'text') parts.push({ type: 'text', text: b.text })
+      else if (b.type === 'image') parts.push(picture(b))
+      else if (b.type === 'document') parts.push({ type: 'text', text: b.source?.type === 'text' ? b.source.data : NO_FILE })
+    }
+    if (parts.length) messages.push({ role: 'user', content: parts.every(x => x.type === 'text') ? parts.map(x => x.text).join('\n\n') : parts })
+  }
+  const tools = (p.tools ?? []).filter(t => t.input_schema).map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.input_schema } }))
+  return {
+    messages, max_completion_tokens: Math.min(p.max_tokens ?? 4000, 8000), temperature: 0.3, chat_template_kwargs: { enable_thinking: false },
+    // 도구가 하나면 그 도구로 답을 내라는 뜻(글쓰기 함수들), 여럿이면 모델이 고른다
+    ...(tools.length ? { tools, tool_choice: tools.length === 1 ? 'required' : 'auto' } : {}),
+  }
+}
+
+const parse = (s: unknown): Record<string, unknown> | null => {
+  if (s && typeof s === 'object') return s as Record<string, unknown>
+  try { const v = JSON.parse(String(s || '{}')); return v && typeof v === 'object' && !Array.isArray(v) ? v : null } catch { return null }
+}
+
+/** OpenAI 꼴 답 → Anthropic 답. 읽을 수 없으면 오류 */
+export function fromChat(res: Any, only?: string): Anthropic.Message {
+  const c = res?.choices?.[0], m = c?.message
+  if (!m) throw new Error('무료 AI가 답을 주지 않았습니다. 잠시 뒤 다시 해 주세요.')
+  const text = String(m.content ?? '').replace(/<\|?channel\|?>[\s\S]*?<\|?channel\|?>/g, '').trim()
+  const content: Any[] = []
+  for (const [i, t] of ((m.tool_calls ?? []) as Any[]).entries()) {
+    const input = parse(t.function?.arguments)
+    if (t.function?.name && input) content.push({ type: 'tool_use', id: t.id || `spare_${i}`, name: t.function.name, input })
+  }
+  // 도구 하나로 답해야 하는데 글로 JSON 을 적은 경우
+  if (!content.length && only && text) {
+    const input = parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1))
+    if (input && Object.keys(input).length) return message([{ type: 'tool_use', id: 'spare_0', name: only, input }], 'tool_use')
+  }
+  if (text) content.unshift({ type: 'text', text })
+  return message(content, content.some(b => b.type === 'tool_use') ? 'tool_use' : c.finish_reason === 'length' ? 'max_tokens' : 'end_turn')
+}
+const message = (content: Any[], stop_reason: string) => ({
+  id: 'spare', type: 'message', role: 'assistant', model: SPARE_MODEL, content, stop_reason, stop_sequence: null,
+  usage: { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
+}) as unknown as Anthropic.Message
+
+/** 무료 AI 한 번. 표를 받고 → 묻고 → 쓴 양을 적는다 */
+export async function askSpare(db: SpareDb, source: string, p: SpareParams, go: typeof fetch = fetch): Promise<Anthropic.Message> {
+  const { data, error } = await db.rpc('ai_spare_open', { p_source: source })
+  if (error || !data?.ticket) throw new Error(data?.say || '지금은 무료 AI도 쓸 수 없습니다.')
+  const body = toChat(p)
+  const done = async (ok: boolean, note: string, u?: { prompt_tokens?: number; completion_tokens?: number }) => {
+    try { await db.rpc('ai_spare_done', { p_ticket: data.ticket, p_ok: ok, p_input: u?.prompt_tokens ?? 0, p_output: u?.completion_tokens ?? 0, p_note: note.slice(0, 200) }) } catch { /* 못 적어도 답은 한다 */ }
+  }
+  let res: Any, status = 0
+  try {
+    const r = await go(URL, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-spare-ticket': data.ticket }, body: JSON.stringify(body), signal: AbortSignal.timeout(TIMEOUT) })
+    status = r.status
+    res = await r.json()
+    if (!r.ok) throw new Error(String(res?.error ?? r.status))
+  } catch (e) {
+    const why = e instanceof Error ? e.message : String(e)
+    await done(false, `${status} ${why}`)
+    throw new Error(/allocation|neurons/i.test(why) ? '오늘 무료 AI 몫을 다 썼습니다. 내일 오전 9시에 다시 됩니다.' : '무료 AI가 답하지 못했습니다. 잠시 뒤 다시 해 주세요.')
+  }
+  await done(true, '', res?.usage)
+  const tools = (p.tools ?? []).filter(t => t.input_schema)
+  return fromChat(res, tools.length === 1 ? tools[0].name : undefined)
+}
+
+/** Anthropic SDK 대신 끼우는 client */
+export function spareClient(db: SpareDb, source: string): Anthropic {
+  const create = (p: SpareParams) => askSpare(db, source, p)
+  const messages = { create, stream: (p: SpareParams) => ({ on: () => undefined, finalMessage: () => create(p) }) }
+  return { messages, beta: { messages } } as unknown as Anthropic
+}
