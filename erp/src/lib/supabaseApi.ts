@@ -1044,7 +1044,7 @@ export function createSupabaseApi(url: string, key: string): Api {
       must(await sb.rpc('menu_fold_set', { p_keys: cleanFolded(keys) }))
     },
     async listUsageChecks() {
-      return must(await sb.from('usage_checks').select('id, key, area, title, device, who, steps, expect, path, since, status, note, checked_by, checked_at, assignee_id, task_id, sort').order('sort')) as UsageCheck[]
+      return must(await sb.from('usage_checks').select('id, key, area, title, device, who, steps, expect, path, since, status, note, checked_by, checked_at, assignee_id, task_id, sort, priority').order('sort')) as UsageCheck[]
     },
     async markUsageCheck(id, status, note) {
       must(await sb.rpc('usage_check_mark', { p_id: id, p_status: status, p_note: note ?? null }))
@@ -1684,7 +1684,7 @@ export function createSupabaseApi(url: string, key: string): Api {
       return r
     },
     async listProjectMails(projectId, clientId) {
-      let q = sb.from('mail_index').select('id,thread_id,from_name,from_addr,to_addr,subject,snippet,sent_at,labels,has_attachment,attachments,project_ids,client_id').order('sent_at', { ascending: false }).limit(80)
+      let q = sb.from('mail_index').select('id,thread_id,from_name,from_addr,to_addr,subject,snippet,sent_at,labels,has_attachment,attachments,project_ids,client_id,link_how,link_why').order('sent_at', { ascending: false }).limit(80)
       // 이 프로젝트로 연결된 것만 (같은 거래처의 다른 프로젝트 메일은 빼기 · 대표 지시 2026-11-01)
       void clientId
       q = q.contains('project_ids', [projectId])
@@ -1708,7 +1708,7 @@ export function createSupabaseApi(url: string, key: string): Api {
     async searchMailsToLink(projectId, q) {
       const t = q.trim().replace(/[%,()]/g, ' ').trim()
       if (t.length < 2) return []
-      const { data, error } = await sb.from('mail_index').select('id,thread_id,from_name,from_addr,to_addr,subject,snippet,sent_at,labels,has_attachment,attachments,project_ids,client_id')
+      const { data, error } = await sb.from('mail_index').select('id,thread_id,from_name,from_addr,to_addr,subject,snippet,sent_at,labels,has_attachment,attachments,project_ids,client_id,link_how,link_why')
         .or(`subject.ilike.%${t}%,from_addr.ilike.%${t}%,from_name.ilike.%${t}%,to_addr.ilike.%${t}%`)
         .not('project_ids', 'cs', `{${projectId}}`)
         .order('sent_at', { ascending: false }).limit(30)

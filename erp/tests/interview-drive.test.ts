@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { boardNameOf, boardPlaceOf, chunksOf, docPlaceOf, folderKey, nameOf, placeOf, rootOf } from '../supabase/functions/drive-auto-save/rules.ts'
+import { readFileSync } from 'node:fs'
+import { boardNameOf, boardPlaceOf, chunksOf, docPlaceOf, folderKey, MAIL_PLACE, mailSrcOf, nameOf, placeOf, rootOf } from '../supabase/functions/drive-auto-save/rules.ts'
 test('인터뷰 자료 자리와 이름: 한국 날짜 · 폴더를 벗어나는 글자 없음 · 확장자는 남김', () => {
   assert.deepEqual(placeOf({ brand: ' A/B:C ' }), ['더위클리', '자료', '인터뷰 자료', 'A·B·C'])
   assert.equal(placeOf({ brand: null })[3], '브랜드 미정')
@@ -20,4 +21,15 @@ test('회사 자료: 화면에서 올릴 때와 같은 자리 · 조각은 빈�
   assert.deepEqual(docPlaceOf({ company: '공통', kind: '양식', category: null }), ['공통', '양식'])
   assert.deepEqual(chunksOf(10, 4), [{ from: 0, to: 3 }, { from: 4, to: 7 }, { from: 8, to: 9 }])
   assert.deepEqual(chunksOf(8, 4), [{ from: 0, to: 3 }, { from: 4, to: 7 }])
+})
+
+test('메일 첨부: 받은 자료 자리에 사본만 · 프로젝트마다 한 번 · 예전 파일로 적음', () => {
+  assert.deepEqual(MAIL_PLACE, ['01.협의자료', '01.수신'])
+  assert.notEqual(mailSrcOf({ id: 'f', project_id: 'a' }), mailSrcOf({ id: 'f', project_id: 'b' }))
+  const fn = readFileSync(new URL('../supabase/functions/drive-auto-save/index.ts', import.meta.url), 'utf8')
+  const part = fn.slice(fn.indexOf('for (const row of mails)'))
+  assert.match(part, /\/copy\?fields=id/)
+  assert.match(part, /first_seen_at: '2000-01-01T00:00:00Z'/)
+  assert.ok(part.indexOf('uploaded(src)') < part.indexOf('/copy?') && part.indexOf("from('drive_index')") < part.indexOf("from('mail_file_drive')"))
+  assert.doesNotMatch(fn, /method: '(DELETE|PATCH)'|trashed: true|removeParents/)
 })

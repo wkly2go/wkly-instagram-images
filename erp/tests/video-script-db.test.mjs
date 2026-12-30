@@ -136,3 +136,37 @@ test('화면에서 고치기: 저장 번호 · 빈칸 · 이대로 만들기 · 
   const third = (await row(c)).plan
   assert.deepEqual([third.series, third.cover, third.blocks[2].here], ['spot', spot, { x: 500, y: 1200, k: 1 }])
 })
+
+test('직접 쓰는 릴스: 안내 글이 남으면 두 길 모두 만들지 못하고, 다 적으면 AI 표시 없이 그대로 만든다', async () => {
+  const db = new PGlite()
+  await db.exec(`create schema storage; create table storage.buckets(id text, allowed_mime_types text[]); create role anon; create role authenticated; create role service_role; create schema auth; create schema private;
+    create table public.profiles(id uuid primary key); insert into public.profiles values ('${ME}');
+    create table public.usage_checks(key text primary key, area text, device text, who text, title text, steps text, expect text, path text, since date, sort int, status text default '대기');
+    create function auth.uid() returns uuid language sql as $$ select '${ME}'::uuid $$; create function public.is_active_member() returns boolean language sql as $$ select true $$; create function public.is_admin() returns boolean language sql as $$ select false $$;
+    create function public.notify(a uuid, b text, c text, d text, e text) returns void language sql as $$ select $$;`)
+  await db.exec(read('20261127160000_video_edit_jobs.sql').split('-- 미리보기 보관함')[0])
+  await db.exec('alter table public.video_edit_jobs add column removed_at timestamptz')
+  for (const f of ['20261127161000_video_worker_token.sql', '20261223230000_video_script_review.sql', '20261224040000_reel_editor.sql', '20261224060000_reel_two_covers.sql', '20261230190000_reel_manual.sql']) await db.exec(read(f))
+  await db.exec(`update public.usage_checks set status = '됨' where key = 'reel-manual'`)
+  await db.exec(read('20261230190000_reel_manual.sql')) // 두 번 적용해도 같고, 사람이 적은 결과는 그대로
+  assert.equal((await db.query(`select status, array_length(string_to_array(steps, E'\\n'), 1) n from public.usage_checks where key = 'reel-manual'`)).rows[0].status, '됨')
+  const left = { ...plan, clips: ['a.mov'], blocks: plan.blocks.map((b, i) => ({ ...b, say: `(안내) ${i}번 글`, read: `(안내) ${i}번 글`, card: i === 2 ? { kind: 'steps', steps: [{ label: '(안내)할 일' }] } : undefined, shots: b.shots.map(s => ({ ...s, start: 0, seconds: 2, people: true })) })) }
+  const add = async p => (await db.query(`insert into public.video_edit_jobs(title, source_folder, status, review_script, look, plan) values ('직접', 'a', '멘트 확인', true, '{"series":"tips","manual":true}', $1) returning id`, [JSON.stringify(p)])).rows[0].id
+  const save = (i, rev, p, make) => db.query('select public.video_plan_save($1, $2, $3, $4) r', [i, rev, JSON.stringify(p), make]).then(r => r.rows[0].r)
+  const a = await add(left)
+  assert.equal(await save(a, 0, left, false), 1, '적는 중에는 안내가 남아 있어도 저장된다')
+  await assert.rejects(save(a, 1, left, true), /1번 장면을 아직 적지 않았습니다/)
+  const said = { ...left, blocks: left.blocks.map(b => ({ ...b, say: '적은 말', read: '' })) }
+  await assert.rejects(save(a, 1, said, true), /3번 장면을/, '단계 이름에 남은 안내도 막는다')
+  await assert.rejects(save(a, 1, { ...left, blocks: said.blocks.map((b, i) => ({ ...b, card: undefined, read: i === 3 ? '(안내) 소리' : '' })) }, true), /4번 장면을/)
+  assert.equal(await save(a, 1, { ...said, blocks: said.blocks.map(b => ({ ...b, card: b.card && { kind: 'steps', steps: [{ label: '예약' }] } })) }, true), 2)
+
+  const b = await add(left), confirm = says => db.query('select public.video_script_confirm($1, $2)', [b, JSON.stringify({ says, facts: [], cover: { name: '시험', tags: [], lines: [] } })])
+  await assert.rejects(confirm(left.blocks.map(x => x.say)), /1번 장면을/)
+  await assert.rejects(confirm(['가', '나', '다', '라', '마']), /3번 장면을/)
+  await confirm(['가', '나', '', '라', '마'])
+  const done = (await db.query('select plan::text p, status from public.video_edit_jobs where id = $1', [b])).rows[0]
+  assert.equal(done.status, '대기'); assert.doesNotMatch(done.p, /안내/)
+  const acl = (await db.query(`select has_function_privilege('anon', 'public.video_script_confirm(uuid,jsonb)', 'execute') a, has_function_privilege('authenticated', 'public.video_script_confirm(uuid,jsonb)', 'execute') b, has_function_privilege('authenticated', 'private.reel_plan_problem(jsonb,boolean)', 'execute') c`)).rows[0]
+  assert.deepEqual(acl, { a: false, b: true, c: false })
+})

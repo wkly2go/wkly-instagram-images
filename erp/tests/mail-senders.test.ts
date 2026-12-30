@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { defaultProject, domainOf, liveRules, searchSenders, senderTotals, uniqueSubjects, type SenderRule } from '../src/lib/mailSenders.ts'
+import { candidates, defaultProject, domainOf, linkReason, liveRules, searchSenders, senderTotals, uniqueSubjects, type SenderRule } from '../src/lib/mailSenders.ts'
 
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8')
 
@@ -17,6 +17,18 @@ test('default project: page choice, then server hint, only if the project still 
   assert.equal(defaultProject({ suggest_project: 'p2' }, known, 'gone'), 'p2')
   assert.equal(defaultProject({ suggest_project: 'gone' }, known), '')
   assert.equal(defaultProject({ suggest_project: null }, known), '')
+})
+
+test('candidates: only existing projects, once, at most three', () => {
+  assert.deepEqual(candidates({ maybe: ['a', 'x', 'a', 'b', 'c', 'd'] }, new Set(['a', 'b', 'c', 'd'])), ['a', 'b', 'c'])
+  assert.deepEqual(candidates({ maybe: null }, new Set()), [])
+})
+
+test('link reason: evidence for name and address, nothing for old or skipped mails', () => {
+  assert.equal(linkReason({ link_how: 'name', link_why: '가나다, 도면' }), '이름: 가나다, 도면')
+  assert.equal(linkReason({ link_how: 'thread', link_why: '같은 대화' }), '같은 대화')
+  assert.equal(linkReason({ link_how: 'skip', link_why: '광고' }), '')
+  assert.equal(linkReason({}), '')
 })
 
 test('search, totals and live rules', () => {

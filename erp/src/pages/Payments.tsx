@@ -8,7 +8,7 @@ import { useAction, useApp, useAsync } from '../lib/app'
 import { toCsv, downloadText } from '../lib/csv'
 import { addDays, dateLabel, manwon, shortDate, todayKey } from '../lib/date'
 import { advanceGroups, contractKey, contractRows, isAdvance, isAgency, isDone, isLabor, isOpen, isOverdue, laborMonthly, laborPeople, paymentChecks, paymentRun, projectMoney, runMonday, sameName, supply } from '../lib/finance'
-import { useRouter, withQuery } from '../lib/router'
+import { Link, useRouter, withQuery } from '../lib/router'
 import type { BudgetLine, Client, Payment, Project, ProjectFinance } from '../lib/types'
 import { AccountCell, PayDash, ProgressCell } from '../components/PayDash'
 import { PayGroups } from '../components/PayGroups'
@@ -861,6 +861,7 @@ function Checks({ data, projects }: { data: PayData; projects: Project[] }) {
             <Badge tone="outline">{c.items.length}건</Badge>
             <span className="cap">{c.why}</span>
           </button>
+          {open === c.key && c.key === 'overdue-in' && <Link to="/overdue?scope=pay" className="btn btn-outline btn-sm" title="한 줄씩 받음 · 아직 · 받지 않음으로 정리">하나씩 정리하기</Link>}
           {open === c.key && (
             <div className="table-wrap">
               <table className="table pay-grid">

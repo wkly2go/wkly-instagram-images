@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { BUDGET_GROUPS, budgetLine, budgetState, readLimit, type AiBudget } from '../src/lib/aiBudget.ts'
+import { isLimitError, LIGHT_BAN, LIGHT_RULE, LIGHT_SKIP, lightBlocked, MODEL_LIGHT, readsOnly, modelFor, offlineReply, searchWords } from '../supabase/functions/agent-chat/saver.ts'
 import { researchKey } from '../supabase/functions/video-worker/reel.ts'
 
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8')
@@ -37,7 +38,7 @@ test('상태와 맨 위 한 줄: 여유 · 몫 넘음 · 멈춤 · 한도 도달
   assert.match(budgetLine(base), /날짜에 맞게/)
   assert.match(budgetLine({ ...base, spent: 90 }), /빨리 쓰고/)
   assert.match(budgetLine({ ...base, spent: 90, groups: [base.groups[0], { ...base.groups[1], ok: false }] }), /^릴스 몫을 다 써/)
-  assert.match(budgetLine({ ...base, spent: 181 }), /2월? ?1|2\. 1/)
+  assert.match(budgetLine({ ...base, spent: 181 }), /2월 1일/)
 })
 
 test('한도 적기: 숫자만, 10에서 1,000 사이', () => {
@@ -55,4 +56,43 @@ test('릴스 자료 다시 쓰기: 폴더 · 제목 · 적어 준 것이 모두 
   assert.notEqual(await researchKey(job, '취재/나'), key)
   assert.equal(await researchKey(job, ' '), '')
   assert.equal(await researchKey(job, null), '')
+})
+
+test('다 쓰기 전에 낮추기: 절약 · 가벼운 답 · 멈춤이 화면에 구분되고, 언제 닿을지 미리 말한다', () => {
+  assert.equal(budgetState({ ...base.groups[0], mode: 'saver' }, base), '절약')
+  assert.equal(budgetState({ ...base.groups[0], ok: false, mode: 'light' }, { spent: 181, cap: 180.5 }), '가벼운 답')
+  assert.match(budgetLine({ ...base, runs_out: '2027-01-20T03:00:00Z' }), /1월 20일쯤 한도에/)
+  assert.match(budgetLine({ ...base, spent: 181, groups: [{ ...base.groups[0], ok: false, mode: 'light' }] }), /비서만 가벼운 모델로/)
+  const quick = [{ ...base.groups[0], key: 'agents', mode: 'saver' as const }, { ...base.groups[0], ok: false, mode: 'light' as const }]
+  assert.equal(budgetState(quick[0], base), '여유', '바꿀 모델이 없는 일은 절약이라고 하지 않는다')
+  assert.match(budgetLine({ ...base, groups: quick }), /^비서 채팅은 몫을 다 써 가벼운 모델로/)
+  assert.match(budgetLine({ ...base, blocked_until: '2027-01-20T03:00:00Z' }), /모든 AI가 쉬고/)
+})
+
+test('비서 모델: 여유면 그대로, 절약이면 Opus 만 한 단계 아래, 가벼운 답이면 가장 가볍게', () => {
+  const chat = 'claude-sonnet-5-5'
+  assert.equal(modelFor('normal', 'claude-opus-5-5', chat), 'claude-opus-5-5')
+  assert.equal(modelFor('saver', 'claude-opus-5-5', chat), chat)
+  assert.equal(modelFor('saver', chat, chat), chat)
+  assert.equal(modelFor('light', 'claude-opus-5-5', chat), MODEL_LIGHT)
+  for (const t of ['delete_record', 'save_payment', 'decide_approval', 'organize_drive']) assert.ok(LIGHT_BAN.has(t), t)
+  // 뺀 도구는 이름만 대도 막고, 했다고 말하지 않게 적어 둔다
+  const code = read('../supabase/functions/agent-chat/index.ts')
+  for (const t of LIGHT_BAN) assert.ok(code.includes(`name: '${t}'`), t)
+  assert.ok(lightBlocked('update_work_log', { id: '1', delete: true }) && !lightBlocked('update_work_log', { id: '1', content: '가' }))
+  assert.ok(LIGHT_RULE.includes(LIGHT_SKIP))
+  assert.ok(code.indexOf('const tools = [WEB_SEARCH') > code.indexOf('const usable ='))
+  for (const t of ['list_tasks', 'my_briefing', 'gov_read', 'board_read']) assert.ok(readsOnly(t), t)
+  for (const t of ['create_task', 'board_edit', 'gov_suggest', 'request_approval', 'queue_mail_work']) assert.ok(!readsOnly(t), t)
+  assert.ok(isLimitError(new Error('400 You have reached your specified API usage limits. You will regain access on 2027-01-01')))
+  assert.ok(!isLimitError(new Error('overloaded')))
+})
+
+test('AI 없이 답하기: 물어본 낱말로 찾은 것을 보여 주고, 없으면 까닭만', () => {
+  assert.deepEqual(searchWords('성수 팝업에서 견적서 찾아줘'), ['견적서', '성수', '팝업'])
+  assert.deepEqual(searchWords('[화면] 홈 /my\n\n질문: 오늘 할일 알려줘'), ['할일'])
+  const r = offlineReply('한도입니다.', { projects: [{ name: '[시험] 가', status: '진행', open: '/projects?id=1' }], files: '오류: x' })
+  assert.match(r, /AI 없이 인트라넷에서/)
+  assert.match(r, /· 프로젝트: \[시험\] 가 \(진행\) \/projects\?id=1/)
+  assert.match(offlineReply('한도입니다.', {}), /담당자에게/)
 })
