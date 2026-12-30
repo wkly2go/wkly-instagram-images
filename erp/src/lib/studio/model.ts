@@ -19,6 +19,8 @@ export interface StudioDoc {
   lead: string
   /** 직접 고친 게시글. null 이면 본문에서 자동으로 */
   caption: string | null
+  /** 게시 직후 첫 댓글로 달 해시태그. 검수 화면에서 본문과 함께 확인 */
+  comment?: string
   /** 사진 자리 → 사진 id */
   photos: Record<string, string>
   /** 그림 대신 영상으로 올리는 장. slot 은 그 장의 사진 자리(장을 옮겨도 따라감), path 는 보관함 자리 (film.ts) */

@@ -147,7 +147,7 @@ export function articleHtml(d: TrendDoc): string {
   const parts = d.parts.map((x, i) => tr(`${i ? '' : h3(flowHead(d))}${h4(`<span class="wkly-mark">0${i + 1}. ${esc(x.title.trim())}</span>`)}${HEADS.filter(([k]) => x[k].trim()).map(([k, h]) => `<h5>${esc(h)}</h5>${p(x[k])}`).join('')}${i === 0 ? photo(2, '본문 1') : i === 1 ? photo(3, '본문 2') : ''}`)).join('')
   return `<div class="wkly-minumsa-20261001"><div class="cs-header"><div class="cs-header-img"><div class="wkly-cover">${spot('대표')}</div>${cap(0)}</div><table><tbody>`
     + tr('<p class="cs-header-cate">TREND REPORT 2026</p>'.replace('2026', esc(d.checked.slice(0, 4) || '2026')))
-    + tr(`<h2 class="cs-header-title1">${esc(d.h2.trim())}</h2><h1 class="cs-header-title2">${esc(d.h1.trim())}</h1>`)
+    + tr(`<h2 class="cs-header-title1">${esc(d.h2.trim())}</h2><h2 class="cs-header-title2">${esc(d.h1.trim())}</h2>`)
     + tr(`<h3 class="cs-header-subtitle">✔ What?</h3><p class="cs-header-body">${esc(lines(d.what).join(' '))}</p>`) + tr(`<p class="cssub-title">${esc(d.tags.trim())}</p>`)
     + `</tbody></table></div><table class="cs-table"><tbody>`
     + tr(`${h3('📮 현장에서')}${p(d.lead)}${p(d.nut)}${d.readers.trim() ? `<p class="${P}"><strong>이 기사를 꼭 읽어야 하는 분</strong><br>${lines(d.readers).map(esc).join('<br>')}</p>` : ''}`)

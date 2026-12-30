@@ -28,7 +28,7 @@ test('홈페이지 글에는 태그가 새지 않고 DB 가 막는 것이 없다
   const h = storyHtml(full({ act: { label: '예약', url: 'https://example.com/b' } }))
   assert.match(h, /예시 &lt;조명&gt; 팝업/); assert.doesNotMatch(h, /<조명>/)
   assert.doesNotMatch(h, /<\s*(script|style|iframe|object|embed|form)|javascript:|\son[a-z]+\s*=/i)
-  assert.equal(h.match(/<h1>/g)?.length, 1); assert.equal(h.match(/<div/g)?.length, h.match(/<\/div>/g)?.length)
+  assert.doesNotMatch(h, /<h1/); assert.match(h, /wka-cover[^]*<h2><span class="wka-t1"/); assert.equal(h.match(/<div/g)?.length, h.match(/<\/div>/g)?.length)
   assert.match(h, /사진 1\. 설명<\/p>.*사진 2\. 설명/); assert.match(h, /2026년 12월 28일 기준 · 출처 <a href="https:\/\/example\.com\/a"/)
 })
 test('사진은 넘기는 칸 하나에 모이고, 사진 없는 단락과 표를 쓸 수 있다', () => {
@@ -58,7 +58,7 @@ test('신문 기사 분량보다 짧거나 길면 알리고, 막지는 않는다
 test('소제목 없이 문단만 이어 쓸 수 있고, 공간 이야기 다음에 출처가 온다', () => {
   const d = full({ parts: [{ h: '', body: '하나', steps: '', photo: null }, { h: '', body: '둘', steps: '', photo: pic('b') }], more: { h: '', body: '', photos: [pic('c')] } }), h = storyHtml(d)
   assert.deepEqual(blocks(d), []); assert.deepEqual(storyPhotos(d).map(p => p.id), ['a', 'b', 'c'])
-  assert.equal(h.match(/<h2>/g)?.length, 1); assert.ok(h.indexOf('볼 점') < h.indexOf('wka-key')); assert.equal(h.match(/<div/g)?.length, h.match(/<\/div>/g)?.length)
+  assert.equal(h.match(/<h2>/g)?.length, 2); assert.ok(h.indexOf('볼 점') < h.indexOf('wka-key')); assert.equal(h.match(/<div/g)?.length, h.match(/<\/div>/g)?.length)
 })
 test('인용할 사실에는 기준일과 출처가 있어야 한다', () => {
   assert.match(blocks(full({ key: [{ text: '세 곳', asof: '', from: '', url: 'http://x' }] })).join(), /기준일.*출처.*주소/)
