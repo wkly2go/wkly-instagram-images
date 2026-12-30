@@ -22,7 +22,7 @@ export interface VideoEditJob {
   id: string; created_at: string; created_by: string | null; title: string; source_folder: string
   template: VideoTemplate; instructions: string | null; target_seconds: number; status: VideoJobStatus
   parent_id: string | null; claimed_at: string | null; finished_at: string | null
-  script_ok_at?: string | null; /** 화면에서 고친 횟수 (같이 고칠 때 겹침 확인) */ rev?: number; look?: ReelLook | null
+  script_ok_at?: string | null; /** 사람이 방문객 얼굴을 확인한 때 (reelPublish.ts facesOpen) */ faces_ok_at?: string | null; /** 화면에서 고친 횟수 (같이 고칠 때 겹침 확인) */ rev?: number; look?: ReelLook | null
   plan: VideoPlan | null; result_path: string | null; preview_path: string | null; duration_seconds: number | null; error: string | null
 }
 export interface VideoSourceFolder { path: string; files: number; bytes: number | null; newest_at: string | null }
@@ -123,3 +123,7 @@ export function videoInputProblem(input: VideoEditInput): string | null {
   if (series) return manualProblem(input.instructions, series)
   return null
 }
+/** 이 폴더와 시리즈로 이미 확인한 멘트가 있는 요청. 있으면 새로 쓰지 않고 그 글로 다시 만들 수 있다 (DB video_edit_again 과 같은 조건) */
+export const remakable = (j: VideoEditJob) => !!j.plan?.blocks?.length && (j.status === '완료' || (j.status === '실패' && !!j.script_ok_at))
+export const lastMade = (jobs: VideoEditJob[], folder: string, series: ReelSeries | undefined): VideoEditJob | null =>
+  (folder && series && jobs.find(j => j.source_folder === folder && j.look?.series === series && remakable(j))) || null

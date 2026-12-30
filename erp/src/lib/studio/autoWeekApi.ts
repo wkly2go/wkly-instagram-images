@@ -26,6 +26,8 @@ export interface AutoWeekApi {
   switchAuto(make: boolean, publish: boolean): Promise<void>
   /** 관리자: 비어 있는 자리를 지금 채운다 */
   makeAuto(): Promise<number>
+  /** 검수자: HOW TO 한 편의 글과 번호 자리를 AI 로 다시 쓴다. 누른 이 요청에서만 AI 를 쓴다 */
+  rewriteHowto(id: string): Promise<void>
   /** 검수에서 승인한 이 콘텐츠를 적힌 시각에 올린다 */
   approveAuto(id: string, review: string, x: { caption: string; title: string; services: Service[] }): Promise<void>
   setAuto(id: string, to: '멈춤' | '쉼' | '다시'): Promise<void>
@@ -37,6 +39,12 @@ export interface AutoWeekApi {
 
 export function createSupabaseAutoWeekApi(sb: SupabaseClient): AutoWeekApi {
   const fail = (e: { message: string } | null) => { if (e) throw new ApiError(e.message) }
+  const make = async <T>(body: Record<string, unknown>): Promise<T> => {
+    const { data, error } = await sb.functions.invoke('auto-make', { body })
+    if (!error) return data as T
+    const said = await (error as { context?: Response }).context?.json?.().catch(() => null) as { error?: string } | null | undefined
+    throw new ApiError(said?.error ?? '연결하지 못했습니다. 잠시 뒤 다시 해 주세요.')
+  }
   return {
     async autoDesk() { const r = await sb.rpc('auto_week_desk'); fail(r.error); return r.data as AutoDesk | null },
     async autoSlots(from, to) {
@@ -52,12 +60,8 @@ export function createSupabaseAutoWeekApi(sb: SupabaseClient): AutoWeekApi {
     },
     async setPermit(p, ok) { fail((await sb.rpc('auto_permit_set', { p_slug: p.slug, p_title: p.title, p_ok: ok })).error) },
     async switchAuto(make, publish) { fail((await sb.rpc('auto_week_switch', { p_make: make, p_publish: publish })).error) },
-    async makeAuto() {
-      const { data, error } = await sb.functions.invoke('auto-make', { body: { action: 'make' } })
-      if (!error) return (data as { n: number }).n
-      const said = await (error as { context?: Response }).context?.json?.().catch(() => null) as { error?: string } | null | undefined
-      throw new ApiError(said?.error ?? '연결하지 못했습니다. 잠시 뒤 다시 해 주세요.')
-    },
+    async makeAuto() { return (await make<{ n: number }>({ action: 'make' })).n },
+    async rewriteHowto(id) { await make({ action: 'howto_ai', id }) },
     async approveAuto(id, review, x) { fail((await sb.rpc('auto_slot_approve', { p_id: id, p_review: review, p_caption: x.caption, p_title: x.title, p_services: x.services })).error) },
     async setAuto(id, to) { fail((await sb.rpc('auto_slot_set', { p_id: id, p_to: to })).error) },
     // DB 에 아직 없으면(PGRST202) 오류 대신 false: 넣은 사진은 이미 저장됐고, 서버가 다시 볼 때 확인 대기가 됨

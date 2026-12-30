@@ -1,6 +1,7 @@
 // 섭외 자동화 (2026-12-27 · DB 20261227060000_popup_outreach · 규칙 rules.ts · 화면 OutreachDesk)
 //  15분마다 예약(x-sync-key): 보낼 것 보내기 → 답 읽기(메일 · DM) → 메일 글 쓰기 → 공식 메일 주소 찾기 → 하루 한 번 새 팝업 찾기
 //  보내는 것은 검수자가 글을 보고 '배포하기'를 누른 것만(DB outreach_approve · outreach_send_take). 문안은 rules.ts askMail 하나로 고정
+//  AI 는 규칙이 못 읽은 답과 주소에만(2026-12-30 대표 'ai 사용을 최소한으로'). '필요할 때만'이면 사람이 '새 팝업 찾기 (AI)'를 누른 때만 쓰고, 못 읽은 답은 사람에게 남긴다
 //  결과를 모르는 발송은 다시 보내지 말 것. DM 은 읽기만 하고 먼저 보내지 말 것. 홈페이지 · 매체에 올리는 호출을 넣지 말 것
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
@@ -9,7 +10,7 @@ import { MODEL } from '../ad-creative-week/week.ts'
 import { plain } from '../auto-writer/rules.ts'
 import { safeUrl } from '../connect/mcp.ts'
 import { transmitGmail } from '../sales-dispatch/gmail.ts'
-import { ASKS, askMail, decide, FIND, FIND_TOOL, findRequest, foundDoc, foundIssue, fresh, handleOf, homeNew, MAIL_FIND, MAIL_TOOL, mailOk, mailOn, mailRequest, mailText, mentions, READ, READ_TOOL, readRequest, sameSender, toFound, toRead, visitDay, type Answer, type Ask, type HomePopup } from './rules.ts'
+import { ASKS, askMail, contactPages, decide, each, FIND, FIND_TOOL, findRequest, foundDoc, foundIssue, fresh, handleOf, homeNew, mailIn, MAIL_FIND, MAIL_TOOL, mailOk, mailOn, mailRequest, mailText, mentions, peek, READ, READ_TOOL, readByRule, readReply, readRequest, sameSender, toFound, visitDay, type Answer, type Ask, type HomePopup } from './rules.ts'
 
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } })
 const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } })
@@ -38,25 +39,33 @@ async function rows(q: ReturnType<typeof open>): Promise<Row[]> {
 }
 
 // ── AI
-async function closed(): Promise<string> {
+/** asked: 사람이 단추를 눌러 부른 것 */
+async function closed(asked = false): Promise<string> {
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return 'AI 열쇠가 서버에 없습니다.'
-  const [credit, month] = await Promise.all([sb.from('app_settings').select('value').eq('key', 'anthropic_free_credit').maybeSingle(), sb.rpc('ai_budget_state', { p_source: 'outreach' })])
+  const [credit, month] = await Promise.all([sb.from('app_settings').select('value').eq('key', 'anthropic_free_credit').maybeSingle(), sb.rpc('ai_budget_state', { p_source: 'outreach', p_asked: asked })])
   const c = credit.data?.value as { paid_allowed?: boolean; grants?: { left_usd?: number; expires_at?: string }[] } | null
   if (c && !c.paid_allowed && !(c.grants ?? []).some(g => Number(g.left_usd ?? 0) > 0 && Date.parse(g.expires_at ?? '') > Date.now())) return '남은 AI 크레딧이 없습니다.'
+  if (month.error) return 'AI 한도를 확인하지 못했습니다.'
   const m = month.data as { ok?: boolean; say?: string } | null
   return m?.ok === false ? m.say || '이번 달 AI 한도에 닿았습니다.' : ''
 }
 const record = (u: Anthropic.Usage) => sb.rpc('ai_usage_record', { p_source: 'outreach', p_agent: null, p_model: MODEL, p_input: u.input_tokens, p_output: u.output_tokens, p_cache_read: u.cache_read_input_tokens ?? 0, p_cache_write: u.cache_creation_input_tokens ?? 0, p_web: u.server_tool_use?.web_search_requests ?? 0 })
+/** Console 이 한도로 막았으면 적어 둔다. 풀릴 때까지 모든 AI 가 부르지 않고 규칙으로 돈다 */
+async function blocked(e: unknown): Promise<boolean> {
+  if (!/credit balance|API usage limits/i.test(e instanceof Error ? e.message : '')) return false
+  await sb.rpc('ai_console_blocked')
+  return true
+}
 // 웹 검색을 쓰는 호출: 표시 하나를 달면 검색을 되풀이할 때 앞서 읽은 결과를 싸게 다시 읽는다 (답은 그대로)
-async function ask(system: string, tool: { name: string }, text: string, web = 0): Promise<unknown> {
-  const stop = await closed()
+async function ask(system: string, tool: { name: string }, text: string, web = 0, asked = false): Promise<unknown> {
+  const stop = await closed(asked)
   if (stop) throw new Told(stop)
   const messages: Anthropic.MessageParam[] = [{ role: 'user', content: text }], client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY'), maxRetries: 1 })
   for (let i = 0; i < 4; i++) {
     const res = await client.messages.stream({
       model: MODEL, max_tokens: 12_000, system: web ? [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }] : system, messages, output_config: { effort: web ? 'medium' : 'low' }, tool_choice: { type: 'auto' },
       tools: [...(web ? [{ type: 'web_search_20260209', name: 'web_search', max_uses: web, user_location: { type: 'approximate', country: 'KR', timezone: 'Asia/Seoul' } }] : []), tool] as never,
-    }).finalMessage()
+    }).finalMessage().catch(async e => { await blocked(e); throw e })
     await record(res.usage)
     const out = res.content.find(b => b.type === 'tool_use' && b.name === tool.name)
     if (res.stop_reason === 'tool_use' && out?.type === 'tool_use') return out.input
@@ -159,22 +168,26 @@ async function send(): Promise<number> {
 }
 
 // ── 답 읽기
+type Fail = (e: unknown) => void
 async function settle(r: Row, seen: string[], via: '메일' | 'DM', text: string, sure: boolean): Promise<void> {
   const title = r.popups.doc.title, asked = r.asks.length ? r.asks : [...ASKS]
-  const got = text ? toRead(await ask(READ, READ_TOOL, readRequest(title, asked, text)), text, asked) : null
+  const got = await readReply(text, asked, () => ask(READ, READ_TOOL, readRequest(title, asked, text)))
   if (got?.auto) return put(r.popup_id, { seen: [...r.seen, ...seen] })
-  if (!got) return void await rpc('outreach_reply', { p_popup: r.popup_id, p_seen: seen, p_from: via, p_given: {}, p_quotes: {}, p_credit: '', p_needs: `${via}에 온 답을 읽지 못했습니다. 직접 봐 주세요`, p_note: '', p_stop: false })
+  if (!got) return void await rpc('outreach_reply', { p_popup: r.popup_id, p_seen: seen, p_from: via, p_given: {}, p_quotes: {}, p_credit: '', p_needs: text ? '사람이 읽어 주세요. 답의 뜻을 저절로 정하지 못했습니다' : `${via}에 온 답을 읽지 못했습니다. 직접 봐 주세요`, p_note: text ? `받은 답: ${peek(text)}` : '', p_stop: false })
   const { given, needs } = decide(r, got, sure, !!r.popups.links.tour)
   await rpc('outreach_reply', { p_popup: r.popup_id, p_seen: seen, p_from: via, p_given: got.stop ? {} : Object.fromEntries(ASKS.filter(k => got.answers[k].answer).map(k => [k, given[k]])),
     p_quotes: Object.fromEntries(ASKS.filter(k => got.answers[k].quote).map(k => [k, got.answers[k].quote])), p_credit: got.credit, p_needs: needs, p_note: got.summary, p_stop: got.stop })
 }
-async function mails(): Promise<number> {
+async function mails(fail: Fail): Promise<number> {
   const list = await rows(open().in('stage', ['답 기다림', '답 옴', '확인 필요']).neq('email', '').eq('stopped', false).order('checked_at', { nullsFirst: true }).limit(12))
+  if (!list.length) return 0
+  const { me } = await connect()
   let n = 0
-  for (const r of list) {
-    if (r.stage === '확인 필요' && !r.sent_at && !r.replied_at) continue
+  // 한 곳을 읽다 막혀도 나머지는 읽는다
+  await each(list, async r => {
+    if (r.stage === '확인 필요' && !r.sent_at && !r.replied_at) return
     await put(r.popup_id, { checked_at: new Date().toISOString() })
-    const { me } = await connect(), title = r.popups.doc.title, all: Msg[] = []
+    const title = r.popups.doc.title, all: Msg[] = []
     // 우리가 보낸 대화와, 그 주소가 이 팝업 이야기로 새로 쓴 메일
     const ids = new Set([...(r.thread_id ? [r.thread_id] : []), ...await search(`{from:${r.email} to:${r.email}} newer_than:60d`)])
     for (const t of ids) {
@@ -185,29 +198,31 @@ async function mails(): Promise<number> {
     }
     const mine = all.filter(m => from(m) === me).map(m => Number(m.internalDate)), first = mine.length ? Math.min(...mine) : Infinity
     const back = all.filter(m => from(m) !== me && !r.seen.includes(m.id) && Number(m.internalDate) > first).sort((a, b) => Number(a.internalDate) - Number(b.internalDate))
-    if (!back.length) continue
+    if (!back.length) return
     n++
-    if (back.every(m => /^(mailer-daemon|postmaster)@/.test(from(m)))) { await rpc('outreach_bounced', { p_popup: r.popup_id, p_seen: back.map(m => m.id) }); continue }
+    if (back.every(m => /^(mailer-daemon|postmaster)@/.test(from(m)))) { await rpc('outreach_bounced', { p_popup: r.popup_id, p_seen: back.map(m => m.id) }); return }
     const real = back.filter(m => !/^(mailer-daemon|postmaster)@/.test(from(m)) && !/auto-(replied|generated)/i.test(head(m, 'auto-submitted')))
-    if (!real.length) { await put(r.popup_id, { seen: [...r.seen, ...back.map(m => m.id)] }); continue }
-    await settle(r, back.map(m => m.id), '메일', real.map(m => fresh(textOf(m))).filter(Boolean).join('\n\n'), real.every(m => sameSender(from(m), r.email) && !/dmarc=fail/i.test(head(m, 'authentication-results'))))
-  }
+    if (!real.length) { await put(r.popup_id, { seen: [...r.seen, ...back.map(m => m.id)] }); return }
+    // 부재중 안내와 사람이 쓴 답이 함께 왔으면 사람이 쓴 것만 읽는다
+    const texts = real.map(m => fresh(textOf(m))).filter(Boolean), human = texts.filter(t => !readByRule(t, r.asks.length ? r.asks : [...ASKS])?.auto)
+    await settle(r, back.map(m => m.id), '메일', (human.length ? human : texts).join('\n\n'), real.every(m => sameSender(from(m), r.email) && !/dmarc=fail/i.test(head(m, 'authentication-results'))))
+  }, fail)
   return n
 }
-async function dms(): Promise<number> {
+async function dms(fail: Fail): Promise<number> {
   const got = await rpc<{ mid: string; username: string; body: string; received_at: string }[]>('outreach_dms', { p_since: new Date(Date.now() - 14 * 86400_000).toISOString() })
   if (!got.length) return 0
   // 요청한 것이 있는 팝업만. 요청하지 않은 DM 은 답이 아니므로 읽지 않는다
   const list = (await rows(open().eq('stopped', false).neq('stage', '보내는 중'))).filter(r => r.popups.permit === '요청함' || r.sent_at)
   let n = 0
-  for (const name of new Set(got.map(g => g.username))) {
+  await each(new Set(got.map(g => g.username)), async name => {
     const same = list.filter(r => handleOf(r.popups.doc.instagram) === name), text = got.filter(g => g.username === name)
     const r = same.length === 1 ? same[0] : same.find(x => text.some(t => mentions(x.popups.doc.title, t.body)))
     const add = r ? text.filter(t => !r.seen.includes(`dm:${t.mid}`) && (!r.sent_at || t.received_at > r.sent_at)) : []
-    if (!r || !add.length) continue
+    if (!r || !add.length) return
     n++
     await settle(r, add.map(t => `dm:${t.mid}`), 'DM', add.map(t => t.body).join('\n'), true)
-  }
+  }, fail)
   return n
 }
 
@@ -223,15 +238,29 @@ async function write(): Promise<number> {
   }
   return list.length
 }
-async function contacts(): Promise<number> {
+/** 팝업 자료에 공식 사이트가 있으면 첫 쪽과 문의 쪽에서 그 사이트 주소의 회사 창구를 찾는다 (AI 없이) */
+async function lookup(site: string): Promise<{ email: string; url: string } | null> {
+  let u: URL
+  try { u = safeUrl(site) } catch { return null }
+  const first = await read(u.href)
+  for (const [url, html] of [[u.href, first], ...await Promise.all(contactPages(first, u.href).map(async p => [p, await read(p)]))]) { const email = mailIn(html, u.hostname); if (email) return { email, url } }
+  return null
+}
+async function contacts(fail: Fail): Promise<number> {
   const ago = new Date(Date.now() - 6 * 3600_000).toISOString()
-  const list = await rows(open().eq('stage', '주소 찾기').or(`tried_at.is.null,tried_at.lt.${ago}`).order('created_at').limit(2))
-  for (const r of list) {
-    await put(r.popup_id, { tried_at: new Date().toISOString(), tries: r.tries + 1 })
-    const o = await ask(MAIL_FIND, MAIL_TOOL, mailRequest(r.popups.doc), 5) as { email?: string; url?: string }, email = String(o?.email ?? '').trim().toLowerCase(), url = String(o?.url ?? '').trim()
-    if (mailOk(email) && /^https:\/\//.test(url) && mailOn(await read(url), email)) await put(r.popup_id, { stage: '보낼 준비', email, email_url: url.slice(0, 500), subject: '', body: '' }, '주소 찾기')
-    else if (r.tries >= 1) await put(r.popup_id, { stage: '주소 없음', note: '공식 쪽에서 메일 주소를 확인하지 못했습니다' }, '주소 찾기')
-  }
+  const list = await rows(open().eq('stage', '주소 찾기').or(`tried_at.is.null,tried_at.lt.${ago}`).order('tried_at', { nullsFirst: true }).limit(2))
+  await each(list, async r => {
+    await put(r.popup_id, { tried_at: new Date().toISOString() })
+    const found = async (email: string, url: string) => put(r.popup_id, { stage: '보낼 준비', email, email_url: url.slice(0, 500), subject: '', body: '', note: '' }, '주소 찾기')
+    const own = await lookup(r.popups.doc.official)
+    if (own) return found(own.email, own.url)
+    // AI 를 쓸 수 없으면 찾은 횟수를 올리지 않고 사람이 적기를 기다린다
+    if (await closed()) return put(r.popup_id, { note: '공식 메일 주소를 적어 주세요' }, '주소 찾기')
+    // 물어봤는데 답이 없던 것은 한 번 찾은 것으로 세고, 묻지도 못한 것은 세지 않는다
+    const o = await ask(MAIL_FIND, MAIL_TOOL, mailRequest(r.popups.doc), 5).catch(async e => { if (!(e instanceof Told) || await closed()) throw e; return null }) as { email?: string; url?: string } | null, email = String(o?.email ?? '').trim().toLowerCase(), url = String(o?.url ?? '').trim()
+    if (mailOk(email) && /^https:\/\//.test(url) && mailOn(await read(url), email)) return found(email, url)
+    await put(r.popup_id, { tries: r.tries + 1, ...(r.tries >= 1 ? { stage: '주소 없음', note: '공식 쪽에서 메일 주소를 확인하지 못했습니다' } : {}) }, '주소 찾기')
+  }, fail)
   return list.length
 }
 
@@ -251,9 +280,9 @@ async function fromHome(): Promise<number> {
     if (await rpc<string | null>('outreach_popup_add', { p_doc: doc, p_links: { home: 'https://www.thewklyn.com/schedule' } })) n++
   return n
 }
-async function discover(): Promise<{ added: number; dropped: string[] }> {
+async function discover(asked = false): Promise<{ added: number; dropped: string[] }> {
   const { data } = await sb.from('popups').select('doc, starts').gte('ends', today())
-  const found = toFound(await ask(FIND, FIND_TOOL, findRequest(today(), (data ?? []).map(p => `${(p.doc as PopupDoc).title} (${p.starts})`)), 8))
+  const found = toFound(await ask(FIND, FIND_TOOL, findRequest(today(), (data ?? []).map(p => `${(p.doc as PopupDoc).title} (${p.starts})`)), 8, asked))
   let added = 0
   const dropped: string[] = []
   for (const f of found) {
@@ -268,23 +297,34 @@ async function discover(): Promise<{ added: number; dropped: string[] }> {
   return { added, dropped: dropped.slice(0, 8) }
 }
 
-async function run(reading: boolean) {
+async function run(reading: boolean, find = false) {
   const { data } = await sb.from('app_settings').select('value').eq('key', 'auto_outreach_last').maybeSingle(), last = (data?.value ?? {}) as Record<string, unknown>
   const now: Record<string, unknown> = { ...last, at: new Date().toISOString(), error: '' }
   const keep = () => sb.from('app_settings').upsert({ key: 'auto_outreach_last', value: now, updated_at: new Date().toISOString() })
-  const step = async (name: string, f: () => Promise<unknown>) => { try { now[name] = await f() } catch (e) { console.error('outreach', name, e); now.error = said(e) } }
+  const fail: Fail = e => { console.error('outreach', e); now.error ||= said(e) } // 처음 막힌 까닭을 남긴다
+  const step = async (name: string, f: () => Promise<unknown>) => { try { now[name] = await f() } catch (e) { fail(e) } }
+  // 검수자가 '새 팝업 찾기 (AI)'를 누름
+  if (find) {
+    await step('found', () => discover(true))
+    await step('seeded', () => rpc('outreach_seed'))
+    // 그사이 예약 작업이 적은 것을 되돌리지 않게 찾은 결과만 더한다
+    const cur = (await sb.from('app_settings').select('value').eq('key', 'auto_outreach_last').maybeSingle()).data?.value as Record<string, unknown> | undefined
+    await sb.from('app_settings').upsert({ key: 'auto_outreach_last', value: { ...cur, found: now.found, error: now.error }, updated_at: new Date().toISOString() })
+    return
+  }
   await step('sent', send)
   // 새 팝업 찾기는 오래 걸리므로 그 차례에는 이것만 한다. 도중에 멈춰도 하루에 한 번만
   if (reading && last.day !== today() && kst().getUTCHours() === 9) {
     now.day = today()
     await keep()
     await step('home', fromHome)
-    await step('found', discover)
+    now.found = { added: 0, dropped: [] }
+    if (!(await closed())) await step('found', () => discover()) // '필요할 때만'이면 홈페이지와 팝업 자료에 있는 것만
     await step('seeded', () => rpc('outreach_seed'))
   } else {
-    if (reading) { await step('mail', mails); await step('dm', dms) }
+    if (reading) { await step('mail', () => mails(fail)); await step('dm', () => dms(fail)) }
     if (reading) await step('wrote', write)
-    if (reading) await step('contacts', contacts)
+    if (reading) await step('contacts', () => contacts(fail))
   }
   await keep()
 }
@@ -296,7 +336,9 @@ Deno.serve(async req => {
     if (!want || req.headers.get('x-sync-key') !== want) return json({ error: '열쇠가 맞지 않습니다.' }, 403)
     google = null
     // '배포하기'를 누른 직후: 보내기만
-    if ((await req.json().catch(() => ({})) as { action?: string }).action === 'send') { EdgeRuntime.waitUntil(send().catch(e => console.error('outreach send', e))); return json({ n: 0 }) }
+    const { action } = await req.json().catch(() => ({})) as { action?: string }
+    if (action === 'find') { EdgeRuntime.waitUntil(run(false, true)); return json({ n: 0 }) }
+    if (action === 'send') { EdgeRuntime.waitUntil(send().catch(e => console.error('outreach send', e))); return json({ n: 0 }) }
     const reading = await rpc<boolean>('outreach_on', { p_kind: 'read' })
     const n = await rpc<number>('outreach_seed')
     EdgeRuntime.waitUntil(run(reading))

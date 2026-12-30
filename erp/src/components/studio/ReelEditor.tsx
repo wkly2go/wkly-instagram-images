@@ -307,7 +307,7 @@ function Editor({ job, start, onReload }: { job: VideoEditJob; start: ReelPlan; 
         {button}
         <Button kind="primary" size="sm" disabled={sending || saved === '겹침'} onClick={() => void make()}><Clapperboard size={13} /> {sending ? '보내는 중' : '이대로 만들기'}</Button>
       </header>
-      {job.look?.manual && <p className="st-note">{MANUAL_NOTE} 장면마다 멘트와 컷을 고르고 커버의 글도 채워 주세요.</p>}
+      {job.look?.manual && <p className="st-note">{MANUAL_NOTE} 이름, 동네, 마지막 날은 팝업 스케줄에 있는 것만 채웠습니다. 장면은 순서대로 골랐습니다. 바꾸려면 화면을 누르세요.</p>}
       {saved === '겹침' && <p className="st-note" role="alert">그사이 다른 사람이 고쳤거나 만들기를 시작했습니다. 덮어쓰지 않도록 저장을 멈췄습니다. <Button kind="outline" size="sm" onClick={() => { dirty.current = false; onReload() }}>새로 불러오기</Button></p>}
       {saved === '실패' && <p className="st-note" role="alert">저장하지 못했습니다. 인터넷 연결을 확인해 주세요. <Button kind="outline" size="sm" onClick={() => void flush()}>다시 저장</Button></p>}
       {film !== '준비됨' && <p className="st-note" role="status">{film === '받는 중' ? '촬영 화면을 받고 있습니다. 글은 먼저 고칠 수 있습니다.' : film === '실패' ? '촬영 화면을 열지 못했습니다. 글과 자리만 고칠 수 있습니다.' : '이 요청에는 편집용 화면이 없어 글과 자리만 고칠 수 있습니다.'}</p>}

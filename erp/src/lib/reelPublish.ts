@@ -5,6 +5,16 @@ export interface ReelPost { id: string; review_id: string; version: number; serv
 export interface Channel { service: Service; id: string; name: string; problem?: string; /** 고칠 수 있는 곳 */ fix?: string; /** Buffer 를 거치지 않고 유튜브에 바로 */ direct?: boolean; /** 오늘 한도를 다 써서 예약되는 시각 (ISO) */ at?: string }
 export interface PublishLinks { buffer: boolean; youtube: boolean }
 
+/** 배포 전에 사람이 누르는 확인 (2026-12-30) */
+export const FACES = '모든 방문객 얼굴이 가려졌는지 영상을 보고 확인했습니다'
+interface FacesJob { look?: { manual?: boolean } | null; plan?: unknown; finished_at?: string | null; faces_ok_at?: string | null }
+/** 얼굴을 사람이 확인해야 하는 릴스인가: 직접 쓴 것이거나 맥이 '얼굴을 다시 확인하지 못했다'고 적은 것 (DB reel_faces_open 과 같은 규칙 · 함께 고칠 것) */
+export function facesOpen(j: FacesJob): boolean {
+  const plan = j.plan as { voice_note?: string; research_note?: string } | null | undefined
+  if (j.look?.manual !== true && !`${plan?.voice_note ?? ''} ${plan?.research_note ?? ''}`.includes('방문객 얼굴이 남았는지 다시 확인하지 못했습니다')) return false
+  return !j.faces_ok_at || (!!j.finished_at && j.faces_ok_at < j.finished_at)
+}
+
 export const SERVICES: Service[] = ['instagram', 'youtube', 'tiktok']
 export const SERVICE_NAME: Record<Service, string> = { instagram: '인스타그램', youtube: '유튜브 쇼츠', tiktok: '틱톡' }
 /** 올릴 수 있는 영상 크기 (인스타그램 릴스 300MB) */

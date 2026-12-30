@@ -1,15 +1,17 @@
 // 제작실 › 저절로 쓴 원고 (2026-12-26 대표 '제작소 원고작성 자동화도 만들어' · 함수 auto-writer · DB auto_drafts)
-//  조사 · 사실 대조 · 쓰기 · 검사는 저절로. 사람은 읽고 '확인함'만 누른다. 홈페이지에 저절로 올리는 단추를 만들지 말 것
+//  홈페이지 글은 만든 콘텐츠의 자료를 정해진 짜임으로 옮겨 저절로(AI 없음), 트렌드 원고는 사람이 쓰거나 'AI로 원고 쓰기'를 누른 날만 (2026-12-30). 홈페이지에 저절로 올리는 단추를 만들지 말 것
 import { useEffect, useState } from 'react'
-import { ArrowLeft, Check, Copy, ExternalLink, PenLine, RotateCcw, X } from 'lucide-react'
-import { boardOf, postIssues, postText, START, type PostDoc } from '../../../supabase/functions/auto-writer/rules.ts'
+import { ArrowLeft, Check, Copy, ExternalLink, PenLine, RotateCcw, Sparkles, X } from 'lucide-react'
+import { boardOf, postIssues, postText, type PostDoc } from '../../../supabase/functions/auto-writer/rules.ts'
 import { toHtml } from '../../../supabase/functions/backlink-writer/rules.ts'
 import { friendlyError } from '../../lib/api'
 import { useApp, useAsync } from '../../lib/app'
 import { mdWithDay } from '../../lib/interviews'
 import { Link, useRouter } from '../../lib/router'
-import type { AutoDesk } from '../../lib/studio/autoWeekApi'
-import { sortDrafts, type Draft, type DraftStatus } from '../../lib/studio/draftApi'
+import type { AutoDesk, AutoSlot } from '../../lib/studio/autoWeekApi'
+import { ASK_WEEK, sortDrafts, type Draft, type DraftStatus } from '../../lib/studio/draftApi'
+import { todayKst } from '../../lib/interviews'
+import { emptyTrend } from '../../lib/studio/trendArticle'
 import { lineName } from '../../lib/studio/weekPlan'
 import { ask } from '../Ask'
 import { Badge, Button, Empty, Field, ViewTabs, type Tone } from '../ui'
@@ -43,7 +45,9 @@ export default function DraftDesk() {
   }
   const id = query.get('d'), asked = list.find(d => d.id === id)
   const tab: Tab = asked ? asked.kind : query.get('dt') === 'trend' ? 'trend' : 'post'
-  const shown = sortDrafts(list.filter(d => d.kind === tab)), open = asked ?? (id ? null : shown[0] ?? null)
+  // 맡기지 않은 '대기'는 저절로 쓰지 않으니 목록 대신 '원고가 없는 날'에
+  const real = list.filter(d => d.kind === 'post' || d.status !== '대기' || d.asked_at)
+  const shown = sortDrafts(real.filter(d => d.kind === tab)), open = asked ?? (id ? null : shown[0] ?? null)
   const look = (k: Tab) => list.filter(d => d.kind === k && LOOK.includes(d.status)).length || undefined
   if (error) return <p className="rv-sub" role="alert">{error} <Button kind="outline" size="sm" onClick={reload}>다시 불러오기</Button></p>
   return (
@@ -51,25 +55,49 @@ export default function DraftDesk() {
       <section className="bl-top" aria-label="원고 자동 작성">
         <div>
           <h2>원고 자동 작성 {desk ? (desk.make ? '켜짐' : '꺼짐') : ''}</h2>
-          <p className="rv-sub">자료 찾기, 사실 대조, 쓰기, 검사는 저절로 합니다. 읽고 확인하는 일만 하시면 됩니다.</p>
-          <p className="rv-sub">{mdWithDay(START)} 공개분부터 씁니다. 켜고 끄기는 <Link to="/review?s=make">한 주 콘텐츠</Link>의 자동 만들기와 같습니다.</p>
+          <p className="rv-sub">홈페이지 글은 만든 콘텐츠의 자료로 저절로 씁니다. 트렌드 원고는 직접 쓰거나 AI에게 맡깁니다.</p>
+          <p className="rv-sub">켜고 끄기는 <Link to="/review?s=make">한 주 콘텐츠</Link>의 자동 만들기와 같습니다.</p>
         </div>
         <Button kind="outline" size="sm" onClick={() => navigate('/review?m=trend')}>트렌드 원고 전체</Button>
       </section>
       <ViewTabs<Tab> label="저절로 쓴 원고" active={tab} onPick={k => navigate(`/review?m=draft${k === 'trend' ? '&dt=trend' : ''}`)} items={[{ key: 'post', label: '홈페이지 글', count: look('post') }, { key: 'trend', label: '트렌드 나우', count: look('trend') }]} />
+      {tab === 'trend' && desk && <NoTrend desk={desk} list={real} busy={busy} run={run} />}
       <div className={`bl-cols${id ? ' has-open' : ''}`}>
         <div className="bl-left"><ul className="bl-list" aria-label="원고 목록">
           {shown.map(d => <li key={d.id}><button type="button" className={`rv-row${d.id === open?.id ? ' on' : ''}`} aria-current={d.id === open?.id || undefined} onClick={() => navigate(`/review?m=draft&d=${d.id}`)}>
             <span><b>{d.title || (d.status === '쓰는 중' ? `${STEP_TEXT[d.stage as keyof typeof STEP_TEXT] ?? '쓰는 중'}` : '쓸 차례')}</b><span className="rv-sub"><span>{mdWithDay(d.day)}</span> · <span>{lineName(d.line, d.form)}</span></span></span>
             <Badge tone={TONE[d.status]}>{d.status}</Badge>
           </button></li>)}
-          {!shown.length && <li><Empty>{loading ? '불러오는 중' : tab === 'trend' ? '아직 쓴 트렌드 원고가 없습니다. 공개 나흘 전부터 씁니다.' : '아직 쓴 글이 없습니다. 한 주 콘텐츠가 만들어지면 이어서 씁니다.'}</Empty></li>}
+          {!shown.length && <li><Empty>{loading ? '불러오는 중' : tab === 'trend' ? '아직 AI에게 맡긴 트렌드 원고가 없습니다.' : '아직 쓴 글이 없습니다. 한 주 콘텐츠가 만들어지면 이어서 씁니다.'}</Empty></li>}
         </ul></div>
         <section className="bl-main" aria-label="원고 보기">
           {open ? <One key={`${open.id}-${open.revision}-${open.status}`} d={open} may={!!desk?.reviewer} busy={busy} run={run} back={() => navigate(`/review?m=draft${tab === 'trend' ? '&dt=trend' : ''}`)} /> : <Empty>{loading ? '불러오는 중' : '왼쪽에서 원고를 고르세요.'}</Empty>}
         </section>
       </div>
     </div>
+  )
+}
+
+/** 원고가 없는 날: 직접 쓰거나 AI 에게 맡긴다. 맡기는 것은 한 주에 세 편까지(관리자는 예외 · DB auto_draft_room) */
+function NoTrend({ desk, list, busy, run }: { desk: AutoDesk; list: Draft[]; busy: boolean; run: Run }) {
+  const { api, me, version } = useApp()
+  const { navigate } = useRouter()
+  const today = todayKst()
+  const { data } = useAsync(async () => { const [slots, heads] = await Promise.all([api.autoSlots(today, new Date(Date.parse(today) + 14 * 86_400_000).toISOString().slice(0, 10)), api.listTrends()]); return { slots, heads } }, [api, version, today], null as { slots: AutoSlot[]; heads: { publish_on: string | null }[] } | null)
+  if (!data) return null
+  const monday = new Date(Date.parse(today) - (new Date(today).getUTCDay() + 6) % 7 * 86_400_000).toISOString().slice(0, 10)
+  const days = data.slots.filter(s => s.line === 'trend' && !s.studio && s.day > today && s.status === '자료 기다림' && !data.heads.some(h => h.publish_on === s.day) && !list.some(d => d.kind === 'trend' && d.day === s.day)).map(s => s.day).sort()
+  const used = list.filter(d => d.kind === 'trend' && d.asked_at && new Date(Date.parse(d.asked_at) + 9 * 3600_000).toISOString().slice(0, 10) >= monday).length, full = used >= ASK_WEEK && me?.role !== 'admin'
+  if (!days.length) return null
+  const write = (day: string) => run(async () => { const id = crypto.randomUUID(); await api.saveTrend(id, 0, day, emptyTrend(today)); navigate(`/review?m=trend&trend=${id}`); return '빈 원고를 열었습니다.' })
+  return (
+    <section className="dr-none" aria-label="원고가 없는 날">
+      <h3>원고가 없는 날 {days.length}일 <span className="rv-sub">이번 주 AI {used} / {ASK_WEEK}편</span></h3>
+      <ul>{days.map(day => <li key={day}><b>{mdWithDay(day)}</b><span className="bl-btns">
+        <Button kind="outline" size="sm" disabled={busy} onClick={() => void write(day)}><PenLine size={13} /> 직접 쓰기</Button>
+        {desk.reviewer && <Button kind="outline" size="sm" disabled={busy || full} onClick={() => void run(async () => { await api.askTrend(day); return '맡겼습니다. 15분 안에 쓰기 시작합니다.' })}><Sparkles size={13} /> AI로 원고 쓰기</Button>}
+      </span></li>)}</ul>
+    </section>
   )
 }
 
@@ -127,9 +155,9 @@ function One({ d, may, busy, run, back }: { d: Draft; may: boolean; busy: boolea
           {d.url && <section><h3>올린 글</h3><p><a href={d.url} target="_blank" rel="noreferrer"><ExternalLink size={13} aria-hidden="true" /> 홈페이지에서 열기</a></p></section>}
           {!soon && <section><h3>검사</h3>{d.checks.length ? <ul className="bl-checks dr-one">{d.checks.map(c => <li key={c} className="bad"><X size={14} aria-label="고칠 것" /><span>{c}</span></li>)}</ul> : <p className="rv-sub">{d.kind === 'trend' ? '사실마다 출처 두 곳을 열어 대조했습니다.' : '자료에 없는 숫자, 금액, 상투적인 말이 없습니다.'}</p>}</section>}
           {post && post.photos.length > 0 && <section><h3>같이 올릴 사진 {post.photos.length}장</h3><ul className="dr-pics">{post.photos.map(p => <li key={p.url}><a href={p.url} target="_blank" rel="noreferrer"><img src={p.url} alt={p.alt} loading="lazy" /></a></li>)}</ul></section>}
-          {may && !edit && !(d.kind === 'trend' && d.article_id) && !['쓰는 중', '게시함'].includes(d.status) && <section><h3>다시 쓰기</h3>
+          {may && !edit && !(d.kind === 'trend' && d.article_id) && !['쓰는 중', '게시함'].includes(d.status) && <section><h3>AI로 다시 쓰기</h3>
             <textarea className="input" rows={3} maxLength={600} value={note} aria-label="고칠 점" placeholder="고칠 점을 적습니다. 비워 두면 처음부터 다시 씁니다." onChange={e => setNote(e.target.value)} />
-            <div className="bl-btns"><Button kind="outline" size="sm" disabled={busy} onClick={() => void drop()}>쓰지 않기</Button><Button kind="outline" size="sm" disabled={busy} onClick={() => void rewrite()}><RotateCcw size={13} /> 다시 쓰기</Button></div></section>}
+            <div className="bl-btns"><Button kind="outline" size="sm" disabled={busy} onClick={() => void drop()}>쓰지 않기</Button><Button kind="outline" size="sm" disabled={busy} onClick={() => void rewrite()}><RotateCcw size={13} /> AI로 다시 쓰기</Button></div></section>}
         </aside>
       </div>
     </>

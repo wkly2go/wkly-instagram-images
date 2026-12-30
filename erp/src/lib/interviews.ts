@@ -1,4 +1,4 @@
-import type { InterviewSalesInfo, InterviewStage, SalesInterview, SalesInterviewDraft } from './types'
+import type { InterviewSalesInfo, InterviewStage, SalesInterview, SalesInterviewDraft } from './types.ts'
 
 /**
  * 서면 인터뷰 관리 (2026-11-18 · 대표 지시 '영업수주에서 인터뷰지와 인터뷰질문 데이터 관리하고 제작은 광고 컨텐츠에서'

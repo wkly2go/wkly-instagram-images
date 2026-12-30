@@ -1,0 +1,53 @@
+// 홈페이지 글을 AI 없이: 콘텐츠를 만들 때 쓴 자료를 정해진 짜임으로 옮긴다 (2026-12-30 대표 '인트라넷의 ai 사용을 최소한으로')
+//  - 자료의 문장과 값을 그대로 옮기고, 덧붙이는 것은 어느 글에나 맞는 확인할 점뿐이다. 자료가 적으면 짧은 채로 두고 '고칠 것'에 무엇을 더 적을지 남긴다
+//  - 검사는 rules.ts postIssues 한 곳 (시험 tests/auto-writer-template.test.ts)
+import { HOWTO } from '../../../src/lib/studio/autoMake.ts'
+import { CLICHE } from '../backlink-writer/rules.ts'
+import { MONEY, RIVAL, type Pack, type Place, type PostDoc } from './rules.ts'
+
+const COUNT = ['', '한', '두', '세', '네', '다섯', '여섯', '일곱', '여덟']
+const tail = (w: string) => { const c = w.charCodeAt(w.length - 1) - 0xac00; return c >= 0 && c <= 11171 && c % 28 > 0 }
+const obj = (w: string) => `${w}${tail(w) ? '을' : '를'}`
+/** 글에 쓰지 않는 것(금액 · 주소 · 상투적인 말)이 든 문장은 고치지 않고 통째로 뺀다 */
+const usable = (t: string) => !!t && !MONEY.test(t) && !RIVAL.test(t) && !/https?:|www\./.test(t) && !t.match(CLICHE.ko)
+const tidy = (t: string) => t.replace(/\*\*/g, '').replace(/\s+/g, ' ').trim()
+const dots = (list: string[]) => list.map(t => `- ${t}`).join('\n')
+/** 45자 안에 드는 첫 번째 제목 */
+const first = (...list: string[]) => list.map(tidy).find(t => t && [...t].length <= 45) ?? ''
+const more = (names: string[], n: number) => (names.length > n ? `${names.slice(0, n).join(', ')} 등` : names.join(', '))
+const part = (p: Place) => { const say = p.say.map(tidy).filter(usable), marks = p.marks.map(tidy).filter(usable), rows = p.rows.filter(r => usable(r[1])).map(([k, v]) => `${k}: ${v}`); return [rows.length || marks.length ? dots([...rows, ...marks]) : '', say.map(t => (/[.!?]$/.test(t) ? t : `${t}.`)).join(' ')].filter(Boolean).join('\n\n') }
+
+const ASK = '팝업을 준비하고 있다면 더위클리 홈페이지의 문의 화면에서 물어볼 수 있다.'
+const CHECK: Record<'popup' | 'venue' | 'howto', [string, string]> = {
+  popup: ['가기 전에 확인할 것', `운영 시간과 입장 방법은 여는 동안에도 바뀐다. 가는 날 아침에 브랜드의 공식 안내를 다시 확인한다. 예약을 받는 곳인지, 현장에서 줄을 서는 곳인지도 함께 본다. 여러 곳을 돈다면 일찍 닫는 곳부터 들른다.\n\n${ASK}`],
+  venue: ['계약하기 전에 확인할 것', `원하는 날짜가 비어 있는지 먼저 묻는다. 설치와 철수를 하는 날도 대관 기간에 들어가는지 확인한다. 전기 용량, 물건을 들이는 문의 폭, 간판을 달 수 있는 자리는 공간마다 달라 답사 때 직접 잰다. 원상 복구를 어디까지 해야 하는지는 계약서에 적는다.\n\n${ASK}`],
+  howto: ['우리 팝업에 옮길 때', `사례마다 공간의 크기와 찾아온 사람 수가 다르다. 모양을 그대로 옮기기보다 우리 자리에서 사람이 서는 곳과 지나가는 길을 먼저 잰다. 한 사람이 머무는 시간이 길면 기다리는 자리를 함께 둔다. 문을 열기 전에 처음 온 사람처럼 한 번 걸어 보고, 설명 없이 알 수 있는지 확인한다.\n\n${ASK}`],
+}
+
+/** 자료를 옮긴 글. 모자라는 것은 postIssues 가 알린다 */
+export function postByRule(p: Pack): PostDoc {
+  const x = p.parts, places = x?.places ?? [], names = places.map(q => tidy(q.name)).filter(Boolean), n = COUNT[places.length] ?? String(places.length), ad = p.ad ? '음식이나 물건을 제공받은 곳이 있다. ' : ''
+  const area = x?.form && !HOWTO[x.form] && x.line !== 'venue' ? x.form : '', film = (x?.film ?? []).map(tidy).filter(usable)
+  const kind = x?.line === 'venue' ? 'venue' : x?.line === 'howto' ? 'howto' : 'popup', body: string[] = []
+  let title = '', lead = ''
+  if (kind === 'howto') {
+    const what = HOWTO[x!.form]?.ko ?? '구성'
+    title = first(`팝업 ${what} 사례 ${n} 곳: ${more(names, 2)}`, `팝업 ${what} 사례 ${n} 곳: ${more(names, 1)}`, `팝업 ${what} 사례 ${n} 곳`)
+    lead = `팝업 ${n} 곳에서 ${obj(what)} 어떻게 만들었는지 모았다. ${names.join(', ')} 순서로 본다.`
+  } else if (kind === 'venue') {
+    const where = places[0]?.rows.find(r => r[0] === '위치')?.[1] ?? ''
+    title = first(`${names[0] ?? ''}: ${where.split(/[,·]/)[0].trim()} 대관 공간`, `${names[0] ?? ''}: 새로 소개하는 대관 공간`, '새로 소개하는 대관 공간')
+    lead = `${names[0] ?? '새 공간'}의 위치와 넓이, 공간의 조건을 정리했다.${where ? ` 위치는 ${where}이다.` : ''}`
+  } else {
+    title = first(places.length > 1 ? `${area} 팝업 ${n} 곳: ${more(names, 2)}` : names[0] ? `${names[0]}: 기간과 위치, 볼 것` : x?.title ?? '', places.length > 1 ? `${area} 팝업 ${n} 곳 걷는 순서` : names[0] ?? '', p.name)
+    const when = places.length === 1 ? places[0].rows.find(r => r[0] === '기간')?.[1] : ''
+    lead = places.length > 1 ? `${area ? `${area}에서 ` : ''}볼 수 있는 팝업 ${n} 곳을 골랐다. ${names.join(', ')} 순서로 본다.` : names[0] ? `${names[0]}의 기간과 위치, 현장에서 볼 것을 정리했다.${when ? ` 기간은 ${when}이다.` : ''}` : '더위클리가 영상으로 담은 곳의 볼 것을 정리했다.'
+  }
+  for (const q of places) { const t = part(q); if (t) body.push(`## ${tidy(q.name)}\n${t}`) }
+  if (film.length) body.push(`## 영상에 담은 것\n${dots(film)}`)
+  body.push(`## ${CHECK[kind][0]}\n${CHECK[kind][1]}`)
+  const tags = [...new Set([area && `${area}팝업`, kind === 'venue' ? '팝업대관' : '팝업스토어', kind === 'howto' && `팝업${(HOWTO[x!.form]?.ko ?? '').replace(/\s/g, '')}`, kind === 'venue' && '대관공간', ...names.slice(0, 2).map(t => t.replace(/\s/g, ''))].filter((t): t is string => !!t && t.length <= 20))].slice(0, 5)
+  return { title, lead: `${ad}${lead}`, body: body.join('\n\n'), info: p.info, photos: p.photos, tags }
+}
+/** 짧을 때 무엇을 더 적으면 되는지 */
+export const postHelp = (p: Pack, issues: string[]): string[] => (issues.some(t => t.startsWith('본문이 짧습니다')) ? [...issues, p.parts?.line === 'venue' ? '답사나 메일에서 알게 된 공간의 특징을 더 적어 주세요.' : p.parts?.line === 'howto' ? '사례마다 본 것을 두세 문장씩 더 적어 주세요.' : '곳마다 현장에서 본 것을 두세 문장씩 더 적어 주세요.'] : issues)

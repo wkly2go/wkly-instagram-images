@@ -18,7 +18,7 @@ const TABS: { key: OutreachTab; label: string; none: string }[] = [
   { key: 'wait', label: '답 기다림', none: '답을 기다리는 요청이 없습니다.' },
   { key: 'done', label: '답 옴', none: '아직 온 답이 없습니다.' },
 ]
-const md = (d: string) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일`
+const md = (d: string) => `${Number(d.slice(5, 7))}월\u00a0${Number(d.slice(8, 10))}일`
 /** 나갈 때: '지금' 또는 '12월 28일(월) 10시' */
 const when = (at: string | null) => { if (!at || Date.parse(at) <= Date.now() + 60_000) return '지금'; const k = new Date(Date.parse(at) + 9 * 3600_000); return `${k.getUTCMonth() + 1}월\u00a0${k.getUTCDate()}일(${'일월화수목금토'[k.getUTCDay()]})\u00a0${k.getUTCHours()}시` }
 type Run = (work: () => Promise<string>) => Promise<void>
@@ -45,12 +45,13 @@ export default function OutreachDesk() {
       <section className="bl-top" aria-label="자동 섭외">
         <div>
           <h2>{ready.length ? `보낼 메일 ${ready.length}통이 준비됐습니다` : '보낼 메일이 없습니다'}</h2>
-          <p className="rv-sub">팝업 찾기, 글 쓰기, 답 읽기는 저절로 합니다{desk.read ? '' : '(지금 멈춤)'}. 메일은 글을 확인하고 배포하기를 눌러야 나갑니다.</p>
+          <p className="rv-sub">주소 확인, 글 쓰기, 답 읽기는 저절로 합니다{desk.read ? '' : '(지금 멈춤)'}. 메일은 글을 확인하고 배포하기를 눌러야 나갑니다.</p>
           <p className="rv-sub">메일은 평일 10시에 나갑니다. {ready.length > 0 && `지금 누르면 ${when(desk.next) === '지금' ? '바로 보냅니다' : `${when(desk.next)}에 보냅니다`}. `}{desk.today > 0 && `오늘 ${desk.today}통 보냈습니다. `}{desk.last?.at && `마지막 확인 ${relativeLabel(desk.last.at)}.`}</p>
           {desk.last?.error && <p className="bl-bad">{desk.last.error}</p>}
         </div>
         <span className="bl-btns">
-          {desk.admin && <Button kind="outline" size="sm" disabled={busy} onClick={() => void run(async () => { await api.switchOutreach(!desk.read); return desk.read ? '찾기와 답 읽기를 멈췄습니다.' : '찾기와 답 읽기를 켰습니다.' })}>{desk.read ? '자동 찾기 멈추기' : '자동 찾기 켜기'}</Button>}
+          {desk.admin && <Button kind="outline" size="sm" disabled={busy} onClick={() => void run(async () => { await api.switchOutreach(!desk.read); return desk.read ? '섭외를 멈췄습니다.' : '섭외를 켰습니다.' })}>{desk.read ? '자동 섭외 멈추기' : '자동 섭외 켜기'}</Button>}
+          {desk.can && <Button kind="outline" size="sm" disabled={busy || !desk.read} onClick={() => void run(async () => { await api.findPopups(); return '새 팝업을 찾고 있습니다. 몇 분 뒤 다시 열어 주세요.' })}>새 팝업 찾기 (AI)</Button>}
           {desk.can && <Button kind="primary" size="sm" disabled={busy || !ready.length} onClick={() => setSending(true)}>확인하고 배포하기</Button>}
         </span>
       </section>
@@ -95,7 +96,7 @@ function Send({ list, busy, next, deploy, close }: { list: Outreach[]; busy: boo
 /** 고른 것이 없을 때: 오늘 새로 찾은 결과 */
 function Found({ desk }: { desk: Desk }) {
   const f = desk.last?.found
-  return <><h2>오늘 찾은 팝업</h2>{f ? <><p>새로 넣은 팝업 {f.added + (desk.last?.home ?? 0)}곳</p>{f.dropped.length > 0 && <><h3>넣지 않은 것</h3><ul className="bl-src">{f.dropped.map(d => <li key={d}>{d}</li>)}</ul></>}</> : <p className="rv-sub">매일 9시에 새 팝업을 찾습니다.</p>}</>
+  return <><h2>새로 찾은 팝업</h2>{f ? <><p>새로 넣은 팝업 {f.added + (desk.last?.home ?? 0)}곳</p>{f.dropped.length > 0 && <><h3>넣지 않은 것</h3><ul className="bl-src">{f.dropped.map(d => <li key={d}>{d}</li>)}</ul></>}</> : <p className="rv-sub">아직 찾지 않았습니다. '새 팝업 찾기 (AI)'를 누르면 찾습니다.</p>}</>
 }
 
 function One({ o, busy, run, deploy, next, back }: { o: Outreach; busy: boolean; run: Run; /** 검수자만 */ deploy: ((seen: Outreach[]) => Promise<void>) | null; next: string; back: () => void }) {

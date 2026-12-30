@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Bot, KeyRound, OctagonX, Play, RefreshCw, ShieldCheck } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
 import { dateTimeLabel } from '../lib/date'
-import { AD_AGENT_CODE, KIND_LABEL, MODE_HELP, MODE_LABEL, type AdAgentLog, type AutopilotAction, type AutopilotMode, type AutopilotSettings, type AutopilotStatus, type MetaCampaignRow } from '../lib/adAutopilotApi'
+import { AD_AGENT_CODE, logCompany, KIND_LABEL, MODE_HELP, MODE_LABEL, type AdAgentLog, type AutopilotAction, type AutopilotMode, type AutopilotSettings, type AutopilotStatus, type MetaCampaignRow } from '../lib/adAutopilotApi'
 import { ruleScorecard } from '../lib/adScorecard'
 import { Link } from '../lib/router'
 import { ask } from './Ask'
@@ -109,17 +109,17 @@ export function AdAutopilot() {
         </div>
       )}
 
-      {/* 광고 자동화 AI 일지 — 매일 07:23 규칙 판단 바로 뒤에 AI 가 읽고 남김 (메타는 바꾸지 않음) */}
+      {/* 광고 운영 일지 — 매일 아침 규칙(DB rule_report_ad)이 회사마다 한 편. AI 는 단추를 누를 때만 (2026-12-30 대표 'ai 사용을 최소한으로') */}
       <section className="ap-sec">
-        <SectionHead title="광고 자동화 AI 일지" right={<Button kind="outline" size="sm" disabled={!!busy} onClick={() => void run('agent', () => api.apiAgentRunNow(AD_AGENT_CODE), 'AI 에게 맡겼습니다. 1~2분 뒤 일지가 올라옵니다.')}><Bot size={13} /> {busy === 'agent' ? '맡기는 중…' : 'AI 에게 지금 맡기기'}</Button>} />
-        {logs.data.length === 0 ? <p className="ap-note">매일 07:23 에 AI 가 수치 · 규칙 제안 · 경쟁사 · 문의 흐름을 읽고 일지를 남깁니다. 제안마다 승인 · 거절 권고를 적고, 필요하면 캠페인 초안을 '캠페인 준비'에 만들어 둡니다. 메타 · 예산은 AI 가 바꾸지 않습니다.</p> : (
+        <SectionHead title="광고 운영 일지" right={<Button kind="outline" size="sm" disabled={!!busy} onClick={() => void run('agent', () => api.apiAgentRunNow(AD_AGENT_CODE), 'AI 에게 맡겼습니다. 1~2분 뒤 일지가 올라옵니다.')}><Bot size={13} /> {busy === 'agent' ? '맡기는 중…' : 'AI 에게 지금 맡기기'}</Button>} />
+        {logs.data.length === 0 ? <p className="ap-note">매일 아침 지난 7일의 광고 숫자와 문의를 회사마다 한 편씩 남깁니다. 해석이나 제안이 필요하면 'AI 에게 지금 맡기기'를 누릅니다. 광고와 예산은 바꾸지 않습니다.</p> : (
           <ul className="ap-logs">
             {logs.data.map((l, i) => {
               const shown = logOpen === null ? i === 0 : logOpen === l.id
               return (
                 <li key={l.id} className={`ap-log${shown ? ' on' : ''}`}>
                   <button type="button" className="ap-log-head" aria-expanded={shown} onClick={() => setLogOpen(shown ? '' : l.id)}>
-                    <b>{l.report_date}</b>
+                    <b>{l.report_date}{logCompany(l.title) && ` · ${logCompany(l.title)}`}</b>
                     {l.verdict && l.verdict !== '완료' && <span className="tag">{l.verdict}</span>}
                     <span className="ap-log-sum">{l.summary}</span>
                   </button>
