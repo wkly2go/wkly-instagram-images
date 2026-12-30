@@ -27,7 +27,8 @@ type SetDoc = (fn: (d: StoryDoc) => StoryDoc) => void
 const twice = (fn: () => Promise<void>) => fn().catch(() => new Promise(ok => window.setTimeout(ok, 1500)).then(fn))
 const keyOf = (p: StoryPhoto) => `${p.from}:${p.id}`
 
-export function StoryEditor({ id, reviews }: { id: string; reviews: Review[] }) {
+type Desk = { onBack: () => void; onSent: () => void }
+export function StoryEditor({ id, reviews, desk }: { id: string; reviews: Review[]; desk?: Desk }) {
   const { api } = useApp()
   const { navigate } = useRouter()
   const [round, setRound] = useState(0)
@@ -40,7 +41,7 @@ export function StoryEditor({ id, reviews }: { id: string; reviews: Review[] }) 
   }, [api, id, round])
   if (error) return <Empty>{error} <Button kind="outline" size="sm" onClick={() => navigate(BACK)}>목록으로</Button></Empty>
   if (got?.round !== round) return <Empty>불러오는 중</Empty>
-  return <Editor key={round} row={got.row} reviews={reviews} onReload={() => setRound(round + 1)} />
+  return <Editor desk={desk} key={round} row={got.row} reviews={reviews} onReload={() => setRound(round + 1)} />
 }
 
 /** 고른 사진의 화면 주소 */
@@ -73,7 +74,7 @@ function useSmall(url: string | undefined): boolean {
   return !!url && small === url
 }
 
-function Editor({ row, reviews, onReload }: { row: StoryRow; reviews: Review[]; onReload: () => void }) {
+function Editor({ row, reviews, onReload, desk }: { desk?: Desk; row: StoryRow; reviews: Review[]; onReload: () => void }) {
   const { api, bump, toast } = useApp()
   const { navigate } = useRouter()
   const [tab, setTab] = useState<Tab>('write')
@@ -98,6 +99,7 @@ function Editor({ row, reviews, onReload }: { row: StoryRow; reviews: Review[]; 
       await api.submitReview({ id: rid, version: (home?.version ?? 0) + 1, title, kind: '홈페이지', caption: storyText(d), files }, (a, b) => setWork(`올리는 중 ${a + 1} / ${b}`))
       await twice(() => api.linkStoryHome(row.id, rid, d))
       bump()
+      if (desk) { desk.onSent(); return }
       toast('배포로 보냈습니다.')
       onReload()
     })
@@ -112,7 +114,7 @@ function Editor({ row, reviews, onReload }: { row: StoryRow; reviews: Review[]; 
   return (
     <div className="iva-edit">
       <header className="st-ehead">
-        <button type="button" className="icon-btn" aria-label="목록으로" onClick={() => void flush().then(ok => { if (ok) navigate(BACK) })}><ArrowLeft size={18} /></button>
+        <button type="button" className="icon-btn" aria-label="목록으로" onClick={() => void flush().then(ok => { if (ok) { if (desk) desk.onBack(); else navigate(BACK) } })}><ArrowLeft size={18} /></button>
         <h2>{doc.title || '새 특집기사'}</h2>
         <span className="rv-sub st-saved iva-state" role="status">{work ?? (saved === '겹침' ? '저장 멈춤' : saved === '실패' ? '저장하지 못함' : saved)}</span>
       </header>
@@ -130,8 +132,9 @@ function Editor({ row, reviews, onReload }: { row: StoryRow; reviews: Review[]; 
             {locked && <p className="rv-sub">{home?.status === '승인' ? '승인된 글입니다. 고치려면 배포 화면에서 수정 요청을 해 주세요.' : '배포한 글이라 고칠 수 없습니다.'}</p>}
             {moved && <p className="rv-sub">배포로 보낸 뒤 고친 내용이 있습니다. 다시 보내야 반영됩니다.</p>}
             <div className="iva-btns">
-              {!locked && <Button kind="primary" disabled={off} onClick={() => void send()}><Send size={14} /> {home ? '고친 버전 보내기' : '배포로 보내기'}</Button>}
-              {home && <Button kind="outline" onClick={() => navigate(`/review?id=${home.id}`)}>배포 화면 보기</Button>}
+              {!locked && <Button kind="primary" disabled={off} onClick={() => void send()}><Send size={14} /> {desk ? '검수함에 원고 저장' : home ? '고친 버전 보내기' : '배포로 보내기'}</Button>}
+              {desk && <Button kind="outline" disabled={!!work} onClick={() => void flush().then(ok => { if (ok) desk.onBack() })}>취재로 돌아가기</Button>}
+              {!desk && home && <Button kind="outline" onClick={() => navigate(`/review?id=${home.id}`)}>배포 화면 보기</Button>}
             </div>
           </section>
           {!locked && <section>
@@ -141,8 +144,8 @@ function Editor({ row, reviews, onReload }: { row: StoryRow; reviews: Review[]; 
           </section>}
           <section>
             <h3>만드는 순서</h3>
-            <ol className="iva-steps"><li>주제 하나를 신문 기사처럼 쓰고 사진을 고릅니다.</li><li>핵심 정보에 기준일과 출처를 적습니다.</li><li>미리 보기로 읽어 봅니다.</li><li>배포로 보내면 검수자가 확인하고 올립니다.</li></ol>
-            {!home && <div className="iva-btns"><Button kind="ghost" size="sm" disabled={!!work} onClick={() => void remove()}><Trash2 size={13} /> 기사 지우기</Button></div>}
+            <ol className="iva-steps"><li>주제 하나를 신문 기사처럼 쓰고 사진을 고릅니다.</li><li>핵심 정보에 기준일과 출처를 적습니다.</li><li>미리 보기로 읽어 봅니다.</li><li>{desk ? '검수함에 원고를 저장한 뒤 채널과 시각을 정해 검수를 요청합니다.' : '배포로 보내면 검수자가 확인하고 올립니다.'}</li></ol>
+            {!desk && !home && <div className="iva-btns"><Button kind="ghost" size="sm" disabled={!!work} onClick={() => void remove()}><Trash2 size={13} /> 기사 지우기</Button></div>}
           </section>
         </aside>
       </div>

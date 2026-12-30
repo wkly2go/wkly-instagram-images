@@ -8,7 +8,7 @@ import './PdfPages.css'
 
 const CHUNK = 262_144
 /** 주소와 파일 크기로 PDF 열기. 받지 못하면 onFail */
-async function openPdf(url: string, size: number, onFail: () => void): Promise<PDFDocumentLoadingTask> {
+export async function openPdf(url: string, size: number, onFail: () => void): Promise<PDFDocumentLoadingTask> {
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs') as unknown as typeof import('pdfjs-dist')
   pdfjs.GlobalWorkerOptions.workerSrc = (await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')).default
   const common = { cMapUrl: '/pdf-cmaps/', cMapPacked: true, isEvalSupported: false }

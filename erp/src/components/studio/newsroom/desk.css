@@ -1,0 +1,53 @@
+.nd, .nd-stack, .nd-box, .nd-channel { display: grid; min-width: 0; align-content: start; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.nd { color: var(--tx-body); line-height: 1.6; word-break: keep-all; overflow-wrap: break-word; }
+.nd-line, .nd-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.nd-line { justify-content: space-between; gap: 12px; }
+.nd-box { border: 1px solid var(--fx-stroke); background: var(--nm-face, white); padding: 18px; gap: 12px; border-radius: 12px; }
+.nd-quiet, .nd-log, .nd-row span { color: var(--tx-sub); }
+.nd-alert { color: var(--red, #b62323); }
+.nd-grid { display: grid; gap: 16px; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start; }
+.nd-proof { grid-template-columns: minmax(0,3fr) minmax(0,2fr); }
+.nd-fields { border: 0; padding: 0; margin: 0; min-width: 0; }
+.nd-form label:not(.nd-check) { display: grid; gap: 5px; font-weight: 600; min-width: 0; }
+.nd-form :is(input:not([type=checkbox]),textarea,select) {
+  margin: 0; width: 100%; max-width: 100%; min-width: 0; color: var(--tx-title); background: white;
+  border-radius: 8px; border: 1px solid var(--fx-stroke-strong); padding: 9px 11px; font: inherit; font-weight: 400; min-height: 40px; box-sizing: border-box;
+}
+.nd-form :is(input,textarea,select):focus-visible { outline: 2px solid var(--ink-strong); outline-offset: 2px; }
+.nd-actions.nd-form :is(input,select) { width: min(100%, 240px); }
+.nd-check { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; line-height: 1.55; }
+.nd-check input[type=checkbox] { flex: 0 0 auto; margin: 3px 0 0; width: 16px; height: 16px; accent-color: var(--ink-strong); }
+.nd-channel, .nd-log { padding-top: 12px; border-top: 1px solid var(--fx-stroke); }
+.nd .nd-log { margin-top: 8px; }
+.nd summary { font-weight: 600; cursor: pointer; }
+.nd-choice, .nd-link, .nd-row { color: var(--tx-title); font: inherit; text-align: left; cursor: pointer; background: transparent; border: 0; min-width: 0; }
+.nd-choice, .nd-row { border-bottom: 1px solid var(--fx-stroke); padding: 14px 8px; }
+.nd-link { text-decoration: underline; text-underline-offset: 3px; padding: 4px 0; }
+.nd-choice:hover, .nd-row:hover { background: var(--nm-face); }
+.nd-row { display: grid; grid-template-columns: 86px minmax(0,1fr) 86px 190px 60px; width: 100%; align-items: center; gap: 8px; }
+.nd-row span, .nd-row strong { white-space: nowrap; }
+.nd-row strong { font-weight: 500; }
+.nd-copy, .nd-log span { display: block; white-space: pre-wrap; color: var(--tx-title); }
+.nd-media { display: flex; flex-wrap: wrap; gap: 8px; }
+.nd-media img, .nd-media video { width: min(100%,280px); height: auto; max-height: 420px; object-fit: contain; }
+.nd-proof .stry-view { min-width: 0; padding: 0; }
+.nd-proof .stry-view img { max-width: 100%; }
+.nd-numbers { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; margin: 0; }
+.nd-numbers dt { color: var(--tx-sub); }
+.nd-numbers dd { margin: 0; font-weight: 700; font-size: var(--fs-sub); font-variant-numeric: tabular-nums; }
+@container rv (max-width: 790px) {
+  .nd-grid, .nd-proof { grid-template-columns: minmax(0,1fr); }
+  .nd-row { grid-template-columns: auto minmax(0,1fr) auto; gap: 6px; }
+  .nd-row b { grid-column: 1 / -1; grid-row: 1; }
+  .nd-row span:nth-child(4) { grid-column: 1 / -1; grid-row: 3; }
+  .nd-box { padding: 14px; }
+  .nd-numbers { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+/* 작은 높이에서 공통 컨트롤의 세로 안쪽 여백이 선택한 글을 덮지 않게 한다. */
+.rv .nd select:is(#_,select) { height: 44px !important; min-height: 44px !important; line-height: normal !important; padding-block: 0 !important; }
+.rv .nd .nsc-tools select { min-width: 135px; }
+.rv .nd select:is(#_,select) {
+  appearance: none; padding: 0 30px 0 12px !important; text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m3 6 5 5 5-5' stroke='%23333' stroke-width='1.5' fill='none'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important; background-position: right 10px center !important; background-size: 14px !important;
+}

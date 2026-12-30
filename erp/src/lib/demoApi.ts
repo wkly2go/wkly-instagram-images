@@ -768,6 +768,8 @@ export function createDemoApi(): Api {
   const withCanDecide = (a: Approval): Approval => ({ ...a, can_decide: isAdmin() || (!!me && a.approver_id === me) })
 
   const studio = createDemoStudioApi(() => ({ id: requireMe(), role: meProfile()?.role ?? 'member' }))
+  const stories = lazyApi<StoryApi>(() => import('./studio/storyDemo').then(m => m.createDemoStoryApi()), STORY_NAMES)
+  let news: ReturnType<Api['newsroom']> | undefined
   const reviews = createDemoContentReviewApi(() => ({ id: requireMe(), role: meProfile()?.role ?? 'member' }), () => store.profiles)
   return {
     ...createDemoSalesApi(meProfile),
@@ -799,7 +801,8 @@ export function createDemoApi(): Api {
     ...createDemoLetterApi(),
     ...createDemoTrendApi(),
     ...lazyApi<HomePostApi>(() => import('./studio/homePostApi').then(m => m.createDemoHomePostApi()), HOME_NAMES),
-    ...lazyApi<StoryApi>(() => import('./studio/storyDemo').then(m => m.createDemoStoryApi()), STORY_NAMES),
+    ...stories,
+    newsroom: () => (news ??= import('./studio/newsDemo').then(m => m.demoNews(stories, requireMe))),
     ...lazyApi<PopupApi>(() => import('./studio/popupDemo').then(m => m.createDemoPopupApi()), POPUP_NAMES),
     ...createDemoInterviewArticleApi(id => { demoInterviews = demoInterviews.map(r => (r.id === id && r.stage === '자료 수령' ? { ...r, stage: '제작' } : r)) }),
     ...createDemoBoardApi(),

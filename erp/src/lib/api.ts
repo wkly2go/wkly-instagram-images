@@ -230,6 +230,7 @@ export type AgentDraft = { agent_id: string; seq: number; text: string; status: 
  * - demoApi: 환경변수가 없을 때 브라우저 저장소로 동작하는 체험판
  */
 export interface Api extends AutoWeekApi, HomePostApi, DraftApi, OutreachApi, SalesStrategyApi, SalesApi, GrowthApi, SalesReportApi, DesignApi, IlwiApi, GovApi, AcctApi, CollabApi, BoardApi, FigmaApi, NaverMailApi, PersonalAccountsApi, BoardAiApi, AdminConsoleApi, CompanyApi, PlansApi, AdAutopilotApi, VideoEditsApi, CompetitorApi, ApiAgentsApi, EstimateShareApi, ContentReviewApi, ContentPerfApi, AdPlanApi, AbTestApi, ContentPlansApi, AdPhotosApi, AdBatchApi, ReelPublishApi, CommentApi, BacklinkApi, TrafficApi, SearchIndexApi, ConnectApi, StudioApi, InterviewArticleApi, LetterApi, TrendApi, StoryApi, PopupApi, TrashApi, TemplateApi {
+  newsroom(): Promise<import('./studio/newsApi').NewsApi>
   mode: 'supabase' | 'demo'
 
   // 인증

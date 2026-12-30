@@ -5,10 +5,11 @@
 //  - refresh : 올리는 중인 것의 결과와 게시물 주소를 받아 적음
 //  - connect : 관리자가 유튜브 채널을 연결 (구글 로그인 코드 → 갱신 토큰을 금고에)
 //  - order   : 대표가 채팅에서 승인한 것 (DB private.reel_order 만 번호를 만든다 · 한 번만 시작 · 두 번째부터는 결과만 받아 적음)
+//  - news-due: 홈페이지 실게시를 확인한 취재 기사의 승인 채널 한 곳 (x-sync-key · news_dispatch_begin)
 //  - due     : 한 주 자동 생성에서 검수자가 미리 승인한 자리 가운데 시각이 된 것 하나 (예약 · x-sync-key · 표 auto_slots)
 //  릴스(영상 하나)는 세 채널, 피드(사진 1~20장)는 인스타그램 게시물 하나로
 //  인스타그램 · 틱톡은 Buffer, 유튜브는 연결했으면 바로(youtube.ts) 올리고 아니면 Buffer 로 올린다
-//  자동 게시는 없다. 하루 한도를 넘은 채널만 확인 창에 보여 준 날짜로 예약한다(무료 요금제는 유튜브 하루 한 편).
+//  일반 배포에서 하루 한도를 넘은 채널만 확인 창에 보여 준 날짜로 예약한다(무료 요금제는 유튜브 하루 한 편).
 //  드라이브 원본은 읽기만 한다. 열쇠는 금고 BUFFER_API_KEY 에만 있고 기록 · 답에 넣지 않는다
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
 import { apiOff, myChannel, processed, setCover, shortUrl, TRAVEL, uploadShort, YOUTUBE_SCOPE, YoutubeError, YoutubeUnsure } from './youtube.ts'
@@ -131,12 +132,20 @@ async function channels(): Promise<Links> {
   const buffer = k ? await bufferChannels(k, direct ? SERVICES.filter(s => s !== 'youtube') : SERVICES) : { org: '', list: [] }
   return { k, org: buffer.org, list: SERVICES.flatMap(s => (s === 'youtube' && direct ? [direct] : buffer.list.filter(c => c.service === s))) }
 }
-async function bufferChannels(k: string, want: Service[]): Promise<{ org: string; list: Channel[] }> {
+async function bufferChannels(k: string, want: Service[], news = false): Promise<{ org: string; list: Channel[] }> {
   const a = await gql<{ account: { organizations: { id: string }[] } }>(k, '{ account { organizations { id } } }')
+  if (news && a.account.organizations.length > 1) throw new UserError('배포할 Buffer 조직을 하나만 연결해 주세요.')
   const org = a.account.organizations[0]?.id
   if (!org) throw new UserError('Buffer 에 조직이 없습니다.')
   const c = await gql<{ channels: { id: string; name: string; displayName?: string; service: string; isDisconnected: boolean; isLocked: boolean }[] }>(k, 'query ($input: ChannelsInput!) { channels(input: $input) { id name displayName service isDisconnected isLocked } }', { input: { organizationId: org } })
-  const list: Channel[] = want.flatMap(s => c.channels.filter(x => x.service === s).slice(0, 1).map(x => ({ service: s, id: x.id, name: x.displayName || x.name, problem: x.isDisconnected || x.isLocked ? 'Buffer 에서 다시 연결해 주세요.' : undefined })))
+  const list: Channel[] = want.flatMap(s => {
+    const matches = c.channels.filter(x => x.service === s && (!news || s !== 'tiktok' || /^@?theweekly_magazine$/i.test(x.name)))
+    if (news && matches.length > 1) throw new UserError('연결된 계정이 여럿입니다. 배포할 계정을 확인해 주세요.')
+    return matches.slice(0, 1).map(x => ({
+      service: s, id: x.id, name: news && s === 'tiktok' ? x.name : x.displayName || x.name,
+      problem: x.isDisconnected || x.isLocked ? 'Buffer 에서 다시 연결해 주세요.' : undefined,
+    }))
+  })
   if (!list.length) return { org, list }
   // 오늘 한도를 다 쓴 채널은 자리가 남은 가장 빠른 날 낮 12시로
   const slots = laterSlots(new Date()), ids = list.map(c => c.id)
@@ -188,9 +197,10 @@ async function follow(all: Row[]): Promise<boolean> {
 }
 
 interface Begun { posts: Record<Service, string>; kind: '릴스' | '피드'; files: { drive: string; name: string; mime?: string }[]; title: string }
-async function send({ k, org, list }: Links, begun: Begun, caption: string, title: string) {
+async function send({ k, org, list }: Links, begun: Begun, caption: string, title: string, news = false) {
   const mine = (c: Channel) => begun.posts[c.service], fail = async (cs: Channel[], e: unknown) => { for (const c of cs) await mark(mine(c), '실패', { error: said(e) }) }
   const feed = begun.kind === '피드', files: Source[] = []
+  const beginSend = (id: string) => news ? rpc('news_dispatch_send', { p_post: id }) : mark(id, '올리는 중')
   try {
     const token = await driveToken()
     for (const x of begun.files) {
@@ -212,13 +222,15 @@ async function send({ k, org, list }: Links, begun: Begun, caption: string, titl
   async function toYoutube(cs: Channel[]) {
     for (const c of cs) {
       const id = mine(c)
+      let uploaded = false
       try {
         const token = await youtubeToken()
         if (!token) throw new YoutubeError('유튜브가 연결되지 않았습니다.')
         // begin(마지막 조각)부터는 답을 못 받아도 올라갔을 수 있다
-        const video = await uploadShort(token, files[0], { title, description: bodyFor('youtube', caption) }, () => mark(id, '올리는 중'))
+        const video = await uploadShort(token, files[0], { title, description: bodyFor('youtube', caption) }, () => beginSend(id))
+        uploaded = true
         await mark(id, '올리는 중', { buffer: video, url: shortUrl(video) })
-      } catch (e) { await unsure(c, id, e, e instanceof YoutubeUnsure) }
+      } catch (e) { await unsure(c, id, e, e instanceof YoutubeUnsure || (news && uploaded)) }
     }
   }
   async function toBuffer(cs: Channel[]) {
@@ -227,12 +239,17 @@ async function send({ k, org, list }: Links, begun: Begun, caption: string, titl
     try { for (const [i, file] of files.entries()) assets.push({ id: await toBufferStore(k, org, begun.files[i].name, file), clip: begun.files[i].mime === 'video/mp4' }) } catch (e) { await fail(cs, e); return }
     for (const c of cs) {
       const id = mine(c)
+      let uncertain = false
       try {
-        await mark(id, '올리는 중')
+        await beginSend(id)
+        uncertain = news
         const d = await gql<{ createPost: { __typename: string; message?: string; post?: BufferPost } }>(k, 'mutation ($input: CreatePostInput!) { createPost(input: $input) { __typename ... on PostActionSuccess { post { id status } } ... on MutationError { message } } }', { input: feed ? feedInput(c.id, c.at, assets, bodyFor(c.service, caption)) : input(c.service, c.id, c.at, assets[0].id, bodyFor(c.service, caption), title) })
-        if (!d.createPost.post) throw new UserError(d.createPost.message?.slice(0, 300) || `${SERVICE_NAME[c.service]}에 올리지 못했습니다.`)
+        if (!d.createPost.post) {
+          if (d.createPost.__typename === 'MutationError') uncertain = false
+          throw new UserError(d.createPost.message?.slice(0, 300) || `${SERVICE_NAME[c.service]}에 올리지 못했습니다.`)
+        }
         await mark(id, c.at ? '예약' : '올리는 중', { buffer: d.createPost.post.id })
-      } catch (e) { await unsure(c, id, e, !(e instanceof UserError)) }
+      } catch (e) { await unsure(c, id, e, uncertain || !(e instanceof UserError)) }
     }
   }
   function unsure(c: Channel, id: string, e: unknown, unknown: boolean) {
@@ -302,6 +319,31 @@ async function due() {
   } catch (e) { await rpc('auto_slot_fail', { p_id: s.id, p_error: e instanceof Unsure ? e.message : said(e) }) }
 }
 
+/** 홈페이지를 확인한 기사만. 게시글과 계정은 요청자가 아닌 승인 기록과 서버에서 결정한다. */
+async function newsDue() {
+  type Job = { claim: string; service: Service; caption: string; title: string }
+  const { job, pending } = await rpc<{ job: Job | null; pending: string[] }>('news_dispatch_take')
+  if (pending.length) EdgeRuntime.waitUntil(Promise.allSettled(pending.map(refresh)))
+  if (!job) return
+  const { service, claim, caption, title } = job
+  try {
+    const wrong = publishProblem(caption, title, [service])
+    if (wrong) throw new UserError(wrong)
+    if (bodyFor(service, caption) !== caption) throw new UserError('검수한 본문과 채널의 최종 문안이 다릅니다.')
+    const direct = service === 'youtube' ? await youtubeChannel() : null
+    const k = direct ? null : await key()
+    const links = k ? await bufferChannels(k, [service], true) : { org: '', list: direct ? [direct] : [] }
+    const channel = links.list[0]
+    if (!channel || channel.problem) throw new UserError(channel?.problem ?? '등록된 배포 계정을 확인해 주세요.')
+    if (channel.at) throw new UserError('오늘 한도를 넘었습니다. 가능한 날 다시 시도해 주세요.')
+    const begun = await rpc<Begun>('news_dispatch_begin', { p_claim: claim, p_account: channel.name, p_via: channel.direct ? 'youtube' : 'buffer' })
+    EdgeRuntime.waitUntil(send({ ...links, k }, begun, caption, title, true))
+  } catch (e) {
+    // 이미 작업이 만들어졌다면 DB가 이 요청을 무시한다. 그 뒤의 결과는 reel_posts 에서만 읽는다.
+    await rpc('news_dispatch_fail', { p_claim: claim, p_error: e instanceof Unsure ? e.message : said(e) })
+  }
+}
+
 /** 관리자가 유튜브 채널을 연결 */
 async function connect(code: string): Promise<Channel | null> {
   const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ ...await googleApp(), code, redirect_uri: 'postmessage', grant_type: 'authorization_code' }) })
@@ -322,10 +364,10 @@ Deno.serve(async req => {
     if (!UUID.test(b.id ?? '')) return json({ error: '요청 형식을 확인해 주세요.' }, 400)
     try { await order(b.id!); return json({ ok: true }) } catch (e) { return json({ error: said(e) }, 400) }
   }
-  if (b.action === 'due') {
+  if (b.action === 'due' || b.action === 'news-due') {
     const want = await rpc<string | null>('comment_secret_get', { p_name: 'GDRIVE_SYNC_KEY' }).catch(() => null)
     if (!want || req.headers.get('x-sync-key') !== want) return json({ error: '열쇠가 맞지 않습니다.' }, 403)
-    try { await due(); return json({ ok: true }) } catch (e) { return json({ error: said(e) }, 400) }
+    try { await (b.action === 'news-due' ? newsDue() : due()); return json({ ok: true }) } catch (e) { return json({ error: said(e) }, 400) }
   }
   const authorization = req.headers.get('Authorization') ?? ''
   const caller = createClient(URL_, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: authorization } }, auth: { persistSession: false, autoRefreshToken: false } })

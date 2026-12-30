@@ -308,6 +308,7 @@ export function createSupabaseApi(url: string, key: string): Api {
     ...lazyApi<LetterApi>(() => import('./studio/letterApi').then(m => m.createSupabaseLetterApi(sb)), LETTER_NAMES),
     ...lazyApi<HomePostApi>(() => import('./studio/homePostApi').then(m => m.createSupabaseHomePostApi(sb)), HOME_NAMES),
     ...lazyApi<TrendApi>(() => import('./studio/trendApi').then(m => m.createSupabaseTrendApi(sb)), TREND_NAMES),
+    newsroom: async () => (await import('./studio/newsApi')).createNewsApi(sb),
     ...lazyApi<StoryApi>(() => import('./studio/storyApi').then(m => m.createSupabaseStoryApi(sb)), STORY_NAMES),
     ...lazyApi<PopupApi>(() => import('./studio/popupApi').then(m => m.createSupabasePopupApi(sb)), POPUP_NAMES),
     ...createSupabaseBoardApi(sb),
