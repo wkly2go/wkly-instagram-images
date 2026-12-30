@@ -43,7 +43,7 @@ export function createSupabaseContentReviewApi(sb: SupabaseClient): ContentRevie
   return {
     async listReviews() {
       const r = await sb.from('content_reviews')
-        .select(`${COLS},files:content_review_files(id,version,sort,name,mime,size,path,drive_file_id),notes:content_review_notes(id,version,user_id,kind,body,file_id,at_sec,created_at),posts:reel_posts(id,review_id,version,service,account,status,url,error,due_at,created_at),links:content_posts(id,media,label,url,posted_at,created_by),comment:first_comments(body,status,error),mail:review_mails(mail_to,mail_cc,subject,body,files,status,version),reel_job_id,source_folder,job:video_edit_jobs(source_folder)`)
+        .select(`${COLS},files:content_review_files(id,version,sort,name,mime,size,path,drive_file_id),notes:content_review_notes(id,version,user_id,kind,body,file_id,at_sec,created_at),posts:reel_posts(id,review_id,version,service,account,status,url,error,due_at,created_at),links:content_posts(id,media,label,url,posted_at,created_by),comment:first_comments(body,status,error),mail:review_mails(mail_to,mail_cc,subject,body,files,status,version),slots:auto_slots(id,day,hm,status,studio_id,job_id),reel_job_id,source_folder,job:video_edit_jobs(source_folder)`)
         .neq('status', '내림').order('updated_at', { ascending: false }).limit(200)
       fail(r.error)
       return ((r.data ?? []) as unknown as (Review & { job: { source_folder: string } | null })[]).map(({ job, ...x }) => ({ ...x, source_folder: x.source_folder ?? job?.source_folder ?? null, notes: [...x.notes].sort((a, b) => a.id - b.id) }))
@@ -120,6 +120,9 @@ export function createDemoContentReviewApi(me: DemoMe, people: () => { id: strin
     b.files = [...photos(b.id, 1, ['인터뷰 예고']), ...photos(b.id, 2, ['인터뷰 예고 (고침)'])]
     b.notes = [note(1, '올림', '', ago(30)), note(1, '수정 요청', '날짜를 넣어 주세요.', ago(26), who), note(2, '올림', '', ago(5))]
     a.mail = { mail_to: 'brand@example.com', mail_cc: 'team@example.com', subject: '[더위클리] 인터뷰 피드 시안 확인 부탁드립니다', body: '안녕하세요. 더위클리입니다.\n\n보내 주신 답변으로 만든 인터뷰 피드 시안을 보내드립니다.\n업로드는 1월 8일(금) 15시로 잡아 두었고, 브랜드 일정에 맞춰 바꿀 수 있습니다.\n\n수정하실 부분이 있으면 편하게 말씀해 주세요.\n\n감사합니다.\n더위클리 드림', files: ['시안_01.jpg', '시안_02.jpg', '시안_모음_5x2.jpg'], status: '확인 대기', version: 1 }
+    // 한 주 편성(체험)의 이어 둔 편 (autoWeekDemo 의 demo-linked): 이틀 뒤가 든 주의 수요일
+    const mon = new Date(Date.now() + 57 * 3600_000); mon.setUTCDate(mon.getUTCDate() - (mon.getUTCDay() + 6) % 7 + 2)
+    a.slots = [{ id: 'demo-linked', day: mon.toISOString().slice(0, 10), hm: '15:00', status: '확인 대기', studio_id: null, job_id: null }]
     const c = base('demo-3', '[예시] 한남 전시 소개', '피드', '한남에서 열리는 전시를 소개합니다.', '수정 요청', 1, 20)
     c.files = photos(c.id, 1, ['한남 전시', '전시 안내'])
     c.notes = [note(1, '올림', '', ago(28)), note(1, '수정 요청', '마지막 장에 관람 시간을 넣어 주세요.', ago(20), who)]

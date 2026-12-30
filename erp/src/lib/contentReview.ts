@@ -25,6 +25,7 @@ export interface Review {
   /** 그 밖에 배포한 곳의 주소 */ links?: ContentPost[]
   /** 검수에서 그림 · 본문과 함께 보는 첫 댓글 */ comment?: FirstComment | null
   /** 브랜드에 보낼 메일 초안 (보내기는 사람이) */ mail?: BrandMail | null
+  /** 이 검수 건을 올릴 한 주 편성의 자리 */ slots?: { id: string; day: string; hm: string; status: string; studio_id: string | null; job_id: string | null }[]
   /** 이 완성본을 만든 제작 요청과 촬영 폴더 */ reel_job_id?: string | null; source_folder?: string | null
 }
 /** 게시 직후 우리 계정으로 다는 첫 댓글 (표 first_comments) */

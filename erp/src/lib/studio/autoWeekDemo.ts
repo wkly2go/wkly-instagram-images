@@ -40,9 +40,12 @@ export function createAutoWeekDemo(studio: () => StudioApi, today = new Date()):
   let on = { make: true, publish: true }, slots: Promise<AutoSlot[]> | null = null
   const build = async () => {
     const out: AutoSlot[] = []
+    let linked = false
     for (const [n, s] of weekSpots(week).entries()) {
       const base: AutoSlot = { id: `demo-a${n}`, ...s, status: '자료 기다림', title: '', wait: [], services: [], studio_id: null, job_id: null, review_id: null, studio: null, job: null, meal: null }
       out.push(base)
+      // 제작실 밖에서 만들어 검수 건으로만 이어 둔 편 한 자리
+      if (s.line === 'interview' && !linked) { linked = true; Object.assign(base, { id: 'demo-linked', status: '확인 대기', title: '[예시] 인터뷰 예고', review_id: 'demo-1' }); continue }
       if (s.line === 'route') { Object.assign(base, { title: `WHAT’S ROUTE ${s.form}`, wait: [mealIssue(null)] }); continue }
       if (isReelLine(s.line)) { const wait = n % 4 === 0; Object.assign(base, wait ? { wait: ['아직 쓰지 않은 촬영 영상을 기다립니다'] } : { status: '만드는 중', title: `WHAT’S ${s.line.toUpperCase()} [예시] 팝업`, job: { preview_path: null, status: n % 4 === 1 ? '멘트 확인' : '편집 중' } }); continue }
       const m = make(s, list, [...permit.keys()], n)
@@ -72,7 +75,7 @@ export function createAutoWeekDemo(studio: () => StudioApi, today = new Date()):
     async rewriteHowto() { throw new ApiError('체험 모드에서는 AI를 쓰지 않습니다.') },
     async makeAuto() { throw new ApiError('체험 모드에서는 새로 만들지 않습니다.') },
     async approveAuto(id, review, x) { Object.assign(await one(id), { status: '승인', review_id: review, services: x.services, wait: [] }) },
-    async setAuto(id, to) { const s = await one(id); s.status = to === '쉼' ? '쉼' : s.wait.length || !s.studio ? '자료 기다림' : '확인 대기' },
+    async setAuto(id, to) { const s = await one(id); s.status = to === '쉼' ? '쉼' : s.review_id && !s.studio && !s.job ? '확인 대기' : s.wait.length || !s.studio ? '자료 기다림' : '확인 대기' },
     async readyAuto(id) { const s = await one(id), x = await studio().studioItem(s.studio_id!); if (!x || missing(x.series, x.doc).length) return false; Object.assign(s, { status: '확인 대기', wait: [], studio: { ...s.studio!, doc: x.doc } }); return true },
     async saveMeal(id, meal) { const s = await one(id), bad = mealIssue(meal); if (bad) throw new ApiError(bad); Object.assign(s, { meal, wait: [], status: '만드는 중', job: { preview_path: null, status: '대기' } }) },
   }

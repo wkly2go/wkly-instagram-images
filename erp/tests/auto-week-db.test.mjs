@@ -212,3 +212,40 @@ test('관리자가 아닌 검수자도 저절로 만든 편은 한 번에 확인
   await assert.rejects(as(MAKER, 'select content_review_decide($1,1,true)', [await sent('studio_items', 'review_id', null)]), code('42501'))
   await assert.rejects(as(LEAD, 'select private.review_made_by($1,$2)', [randomUUID(), LEAD]), code('42501'))
 })
+
+// 완성본만 있는 검수 건을 편성에 잇기 (2026-12-30 대표 '확정 답변 오는 이메일은 반영해서 … 한주 편성에 배치해놔')
+test('확정된 인터뷰 잇기: 검수 건은 하나 그대로, 승인은 사람이, 다른 편은 덮지 않음', async () => {
+  await db.exec(`create table if not exists sales_interviews(id uuid primary key default gen_random_uuid(),brand text);insert into sales_interviews(brand)values('예시 문구'),('다른 곳');`)
+  if (!(await one("select to_regclass('private.review_alerts') r")).r) await db.exec('create table private.review_alerts(ref uuid,version int,at timestamptz default now())')
+  await db.exec("create or replace function private.reel_faces_open(p_job uuid) returns boolean language sql as 'select false'")
+  for (let i = 0; i < 2; i++) await db.exec(await sql('20261230290000_auto_slot_link.sql'))
+  const D2 = new Date(Date.now() + 9 * 3600_000 + 3 * 86400_000).toISOString().slice(0, 10)
+  const made = async (title, files = 1) => { const { id } = await one("insert into content_reviews(title,kind,status,version,created_by)values($1,'피드','검수 대기',1,$2)returning id", [title, MAKER]); if (files) await db.query("insert into content_review_files(review_id,version,sort,name,mime,size,path)values($1,1,1,'1.jpg','image/jpeg',10,$2)", [id, id + '/1/1.jpg']); return id }
+  const link = async (r, d = D2, hm = '15:00') => (await one('select private.auto_slot_link($1,$2,$3) id', [r, d, hm])).id
+  const slot = id => one('select * from auto_slots where id=$1', [id]), many = async r => (await db.query('select id from auto_slots where review_id=$1', [r])).rows.length
+  const a = await made('[인터뷰] 예시문구 X 전시')
+  await assert.rejects(as(ADMIN, 'select private.auto_slot_link($1,$2,$3)', [a, D2, '15:00'])) // 화면에서는 부를 수 없음
+  await assert.rejects(link(a, D2, '09:00'), code('22023')); await assert.rejects(link(a, '2026-01-01'), code('22023'))
+  await assert.rejects(link(await made('그림 없음', 0)), code('22023'))
+  // 빈 자리는 넘겨받고, 같은 브랜드 답변은 자동 만들기가 다시 쓰지 않게 적음
+  await db.query("insert into auto_slots(day,hm,line,form)values($1,'15:00','interview','')", [D2])
+  const id = await link(a), s = await slot(id)
+  assert.deepEqual([s.status, s.form, s.review_id, s.used.length], ['확인 대기', '', a, 1])
+  assert.equal(await link(a), id); assert.equal(await many(a), 1)
+  // 잇기만 해서는 예약되지 않음. 검수자가 승인한 검수 건만
+  const ok = (u, r = a) => as(u, "select auto_slot_approve($1,$2,'글','',array['instagram'])", [id, r])
+  await assert.rejects(ok(LEAD)); await db.query("update content_reviews set status='승인' where id=$1", [a])
+  await assert.rejects(ok(MAKER)); await assert.rejects(ok(LEAD, await made('남의 것')))
+  await ok(LEAD); assert.equal((await slot(id)).status, '승인')
+  assert.equal(await link(a), id); assert.equal((await slot(id)).status, '승인') // 같은 자리면 승인을 풀지 않음
+  await link(a, D2, '16:00'); const m = await slot(id); assert.deepEqual([m.hm, m.status, m.approved_by], ['16:00', '확인 대기', null]) // 옮기면 다시 확인
+  // 쉬게 했다가 되돌리면 새로 만들지 않고 확인 대기로
+  await as(LEAD, "select auto_slot_set($1,'쉼')", [id]); await as(LEAD, "select auto_slot_set($1,'다시')", [id]); assert.equal((await slot(id)).status, '확인 대기')
+  // 쉬는 다른 편은 그대로 두고 옆에, 쉬지 않는 편이 있으면 거절
+  const st = (await one('insert into studio_items default values returning id')).id
+  const other = (await one("insert into auto_slots(day,hm,line,form,status,title,studio_id)values($1,'15:00','interview','','쉼','다른 인터뷰',$2)returning id", [D2, st])).id, b = await made('[인터뷰] 둘째')
+  const bid = await link(b); assert.equal((await slot(bid)).form, '완성본'); assert.equal((await slot(other)).studio_id, st)
+  await db.query("update auto_slots set status='확인 대기' where id=$1", [other]); await assert.rejects(link(await made('셋째')), code('23505'))
+  // 검수 화면에서 먼저 올리면 자리도 올림이 되고 더는 못 옮김
+  await db.query("update content_reviews set status='게시함' where id=$1", [b]); assert.equal((await slot(bid)).status, '올림'); await assert.rejects(link(b, D2, '18:00'))
+})
