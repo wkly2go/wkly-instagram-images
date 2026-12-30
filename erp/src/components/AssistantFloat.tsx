@@ -10,6 +10,7 @@ import { ErrorBoundary } from './ErrorBoundary'
 import { AssistantSettingsButton } from './AssistantSettings'
 import { dropSelectLists } from '../lib/screenText'
 import { AssistantChat } from './TaskAssistant'
+import { QUICK_ASKS } from '../../supabase/functions/agent-chat/quick.ts'
 import './AssistantFloat.css'
 
 // 2026-11-30 대표 '아이폰 삭제하고 내비서와 통합해 · 내비서는 현제 위치에 고정 · 아이폰만 빠지고 오른쪽 대시보드가 확장':
@@ -39,7 +40,8 @@ function loadTab(): Tab {
  * 오른쪽 아래 '비서' 단추 → 대화 창. 보낼 때 지금 보고 있는 화면(열린 업무 · 결제 창이 있으면 그 창 먼저)의
  * 제목 · 입력값 · 글 일부를 함께 보내 비서가 화면을 보고 일하게 한다. 대화는 비서 1:1 방에 남는다.
  */
-const QUICK = ['이 화면 요약해 줘', '여기서 내가 할 일 정리해 줘', '이 내용으로 할 일 만들어 줘', '다음에 할 일 제안해 줘']
+// 빠른 물음은 인트라넷이 AI 없이 바로 답하는 것 (2026-12-30) · 화면을 읽어야 하는 것은 하나만 뒤에
+const QUICK = [...QUICK_ASKS, '이 화면 요약해 줘']
 const MAX = 2200
 
 /** 비서 창 크기 (대표 지시 2026-11-30 '채팅창 늘릴 수 있게' · 기본은 작은 창 360×300 · 모서리를 끌어 늘림 · 두 번 누르면 기본) */

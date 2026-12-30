@@ -1,6 +1,7 @@
 // 우리 게시물 댓글에 자동 답글 (2026-12-25 대표 '각종 플렛폼에 댓글은 자동으로 달수있게 만들어') — 네트워크 없는 규칙만 (시험 tests/comment-reply.test.ts)
 //  댓글 전담 에이전트다: 손님이 단 글에는 모두 답한다. 문의 · 불만 · 못 찾은 답도 답글을 달고, 사람이 이어서 챙길 까닭(care)을 남긴다 (2026-12-27 대표 '어떤 상황에서도 댓글을 달게 만들어')
 //  답글을 달지 않는 것은 욕설 · 혐오(숨김 권함)와 광고 · 도배 · 우리 글뿐. AI 가 쓴 글이 여기 규칙을 못 지나면 정해 둔 글(fallback)로 바꾼다.
+//  AI 는 규칙(answerByRule)이 못 정한 것에만 쓴다. 쓸 수 없으면 정해 둔 글로 답하고 사람에게 남긴다(answerLeft) — 댓글이 AI 를 기다리며 멈추지 않는다 (2026-12-30)
 //  사실은 게시물 글 → 우리 자료(영상 대본 · 같은 콘텐츠를 다른 매체에 올린 글 · 팝업 자료 · 사람이 단 답글) → 공개된 기사 순서로 찾는다.
 //  기사에서 찾은 것은 서버가 그 쪽을 열어 근거 문장을 확인했을 때만 쓴다. 두 곳에서 확인하면 그대로, 한 곳뿐이면 '○○에 따르면'으로 출처를 밝힌다 (2026-12-27 대표 '모르는것은 리서치를 통해서 타매체 인용해도 좋아')
 import { hostOf, NO_ORDERS, quoted, type Proof } from '../auto-writer/rules.ts'
@@ -181,6 +182,110 @@ export function popupFacts(list: PopupRow[], post: string): string {
   }).slice(0, 2).map(p => [
     v(p, 'title'), v(p, 'address') && `주소 ${v(p, 'address')}`, p.starts && p.ends && `기간 ${p.starts} ~ ${p.ends}`, v(p, 'hours') && `운영 ${v(p, 'hours')}`, v(p, 'reserve') && `예약 ${v(p, 'reserve')}`, v(p, 'programs') && `프로그램 ${v(p, 'programs')}`,
   ].filter(Boolean).join('\n')).join('\n')
+}
+
+// ── AI 없이 답하기 (2026-12-30 대표 '인트라넷의 ai 사용을 최소한으로 만들어')
+//  우리 자료에 답이 하나로 정해진 짧은 물음과, 고맙다는 말 · 이모지 · 친구를 부른 글, 문의 · 불만 · 권리에만. 자료가 없거나 둘로 갈리면 null — 지어내지 않는다
+/** 까닭의 첫머리. 화면이 이것으로 '자료로 답함'을 붙인다('확인한 곳'으로 시작하지 말 것: 그것은 기사에서 확인한 답글이라는 뜻) */
+export const BY_DATA = '우리 자료로 답함', BY_FIXED = '정해 둔 글로 답함'
+/** 누가 정한 답글인지. 화면에 붙이는 말 */
+export const answeredBy = (r: { reply: string; reason: string; sent_by?: string | null }): string =>
+  !r.reply ? '' : r.sent_by ? '팀원이 답함' : r.reason.startsWith(BY_DATA) ? '자료로 답함' : r.reason.startsWith(BY_FIXED) ? '정해 둔 글로 답함' : r.reason.startsWith('확인한 곳') ? 'AI가 찾아 답함' : 'AI가 답함'
+const pick = (list: string[], body: string) => list[[...body].reduce((n, c) => n + c.codePointAt(0)!, 0) % list.length]
+const mdOf = (d: string) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일`
+const iso = (y: number, m: number, d: number) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+/** 글에 적힌 기간들. 해가 없으면 오늘과 가장 가까운 해로 본다 */
+export function periodsIn(text: string, today: string): { start: string; end: string }[] {
+  const D = String.raw`(?:(20\d{2})\s*(?:[.\-/]|년)\s*)?(\d{1,2})\s*(?:[.\-/]|월)\s*(\d{1,2})\s*(?:일)?(?:\s*\([월화수목금토일]\))?\.?`, out = new Map<string, { start: string; end: string }>()
+  const near = (m: number, d: number) => { const y = Number(today.slice(0, 4)), gap = (v: number) => Math.abs(Date.parse(iso(v, m, d)) - Date.parse(today)); return [y - 1, y, y + 1].sort((a, b) => gap(a) - gap(b))[0] }
+  for (const x of text.matchAll(new RegExp(`(?<![\\d:.])${D}\\s*(?:~|–|—|-|부터)\\s*${D}(?![\\d:])`, 'g'))) {
+    const [m1, d1, m2, d2] = [x[2], x[3], x[5], x[6]].map(Number)
+    if (m1 < 1 || m1 > 12 || m2 < 1 || m2 > 12 || d1 < 1 || d1 > 31 || d2 < 1 || d2 > 31) continue
+    let y2 = x[4] ? Number(x[4]) : 0
+    const y1 = x[1] ? Number(x[1]) : y2 ? (m1 > m2 ? y2 - 1 : y2) : near(m1, d1)
+    if (!y2) y2 = m2 < m1 ? y1 + 1 : y1
+    const p = { start: iso(y1, m1, d1), end: iso(y2, m2, d2) }
+    if (p.end >= p.start) out.set(`${p.start}${p.end}`, p)
+  }
+  return [...out.values()]
+}
+/** 하나로 정해질 때만. 한쪽이 다른 쪽을 품으면 자세한 것 */
+const only = (list: string[]): string => {
+  const flat = (v: string) => v.replace(/[–—~]/g, '-').replace(/\s+/g, ''), got = [...new Map(list.map(v => [flat(v), v.trim()])).entries()].sort((a, b) => b[0].length - a[0].length)
+  return got.length && got.every(([k]) => got[0][0].includes(k)) ? got[0][1] : ''
+}
+const HOUR = /\d{1,2}:\d{2}\s*[-~–—]\s*\d{1,2}:\d{2}/
+type Topic = 'when' | 'hours' | 'where' | 'book' | 'fee'
+const TOPICS: [Topic, RegExp, string][] = [
+  ['hours', /몇\s?시(까지|부터|에)?|(영업|운영|오픈|마감|관람)\s?시간/g, '운영 시간'], ['when', /언제(?!나|든)\s?(까지|부터)?|며칠까지|(전시|팝업|운영|행사)?\s?기간/g, '기간'],
+  ['where', /어디(에서|서|에)?|위치|주소|장소/g, '위치'], ['book', /(사전\s?)?예약/g, '예약'], ['fee', /입장료|관람료|입장\s?무료|무료\s?(입장|관람)|무료/g, '입장료'],
+]
+const FILL = /안녕하세요|끝나나요|끝나요|이랑|가\s?보고\s?싶[^\s?]*|가고\s?싶[^\s?]*|이거|여기|저기|혹시|그럼|좀|정확한|정확히|팝업\s?스토어|팝업|전시|행사|이벤트|열리나요|열려요|여나요|하나요|하는\s?(건가요|거예요|거죠|지)|해요|하는데|되나요|있나요|필요한가요|필요해요|필요|필수|해야|돼요|인가요|예요|에요|이에요|인지|일까요|될까요|알\s?수\s?있을까요|알려\s?주세요|알려\s?주실|궁금(해요|합니다|하네요)?|부탁(해요|드려요|드립니다)|없이도?|가능한가요|가능해요|들어갈\s?수|갈\s?수|수\s?있|가요|까지|부터|에서|인데|[은는이가을를도의요야죠]|[\s?？!.,~^ㅎㅋㅠㅜ]|\p{Extended_Pictographic}|\uFE0F/gu
+// '출시발표' · '고양이 새끼' · '뒤져봐도' · '불이 꺼져 있어요'는 욕설이 아니다
+const ABUSE = /씨발|(?<![가-힣])시발(?!점|역|택시)|ㅅㅂ|병신|ㅂㅅ|지랄|좆|(?<![가-힣]\s?)꺼져(?!\s?있)|미친\s?(놈|년)|개새끼|(?<![가-힣])[이저]\s?새끼|(?<![가-힣])뒤져(?!\s?(보|봐|봤|도))|\bfuck|\bshit|\bbitch|asshole/i
+const SPAM = /맞팔|선팔|소통해요|부업|재택\s?알바|(?<!도서|책|[가-힣])\s?대출\s?(상담|문의|한도|이자)|텔레그램|카톡\s?(추가|주세요|아이디)|f4f|follow (me|back)|dm for/i
+const LOW = /ㅠ|ㅜ|싫|구리|구려|후지|후졌|비싸|비쌈|힘들|못\s|안\s|안[되돼됨된예이멋좋]|[지진]\s?않|없|모르겠|아쉽|무슨/
+/** 고맙다고 받을 수 없는 이모지 */
+const SOUR = /[👎💩🤬😡😠🖕🤮🤢😤🙄😒😢😭😞😔💔🤔❓❔]/u
+/** 기간 · 위치를 묻는 말에 섞이면 다른 것을 묻는 것 */
+const OTHER = /브랜드|인터뷰|작가|작품|굿즈|상품|제품|휴관|휴무|마감|티켓|이벤트|경품|발표|주차|화장실|촬영|사진|음악|노래|다음|출처/
+export const isQuestion = (body: string) => /[?？]|where|when|how much|what time|까요|(?<=[가-힣])(?<![물신화각억])나요|[은는인한된]가요|궁금|알려\s?(주|줘)|어디(?!든|나|서나)|언제(?!나|든)|몇\s?시|얼마|어떻게|누구|무슨|뭐(예|에|야|임|지)/i.test(body)
+type Known = { body: string; post_text: string; facts?: string; talk?: string; followup?: boolean }
+/** 규칙과 우리 자료로 정한 답. 모르면 null */
+export function answerByRule(c: Known, today: string): Verdict | null {
+  const body = c.body.trim(), all = `${c.post_text}\n${c.facts ?? ''}`
+  const say = (reply: string, reason: string, care = ''): Verdict | null => (replyProblem(reply, all) ? null : { status: '답글 준비', reply, reason, care })
+  if (ABUSE.test(body)) return { status: '숨김 권함', reply: '', reason: '욕설이 든 글입니다. 숨길지 정해 주세요.', care: '' }
+  if (SPAM.test(body)) return { status: '넘어감', reply: '', reason: '광고나 맞팔을 부탁하는 글입니다.', care: '' }
+  const care = careOf(body)
+  if (care) {
+    // '사람 별로 없나요?'나 '완전 동의해요'처럼 낱말만 겹친 것은 정해 둔 글로 답하지 않는다
+    if (care.kind === 'complaint' && /[?？]/.test(body)) return null
+    if (care.kind === 'rights' && !/삭제|내려|신고|고소|법적|저작권|초상권|무단|도용|표절|얼굴/.test(body)) return null
+    return say(fallback(body, care.kind), `${BY_FIXED}: ${care.why}`, care.why)
+  }
+  // 예약 받는 기간이나 할인 기간은 여는 기간이 아니다
+  const spans = periodsIn(all.split('\n').filter(l => !/(예약|접수|응모|신청|모집|할인|이벤트|증정|쿠폰|추첨|발표|연장|휴무|휴관)[^\n\d]*(기간)?[^\n\d]{0,6}(20)?\d{1,4}\s?[.\-/월년]/.test(l)).join('\n'), today), span = spans.length === 1 ? spans[0] : null, ended = !!span && span.end < today
+  const bare = body.replace(/@[\w.]+/g, '').trim(), icon = /\p{Extended_Pictographic}\uFE0F?/u.exec(body)?.[0] ?? '', only_icon = !!bare && !SOUR.test(bare) && !bare.replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F\u200D\s]/gu, '')
+  const thanks = [...bare].length <= 25 && /감사|고마|고맙|잘\s?봤|잘\s?볼게|도움/.test(bare) && !/[?？]/.test(bare) && !LOW.test(bare)
+  if (c.followup && (thanks || only_icon)) return { status: '넘어감', reply: '', reason: '고맙다는 말로 끝난 대화입니다.', care: '' }
+  if (only_icon) return say(`${pick(['고마워요', '반갑게 봤어요', '들러 주셔서 고마워요'], body)} ${icon}`, `${BY_FIXED}: 이모지`)
+  if (body.includes('@') && (!bare || /^(우리\s?)?(여기|이거|같이)?\s?(가자|가요|가보자|갈래|같이\s?가자?|보자|봐봐?)[!~.ㅎㅋ\s]*$/.test(bare))) return say(span && !ended ? pick(['같이 들러 보셔도 좋겠어요.', '함께 가 보셔도 좋겠어요.'], body) : '함께 봐 주셔서 고마워요.', `${BY_FIXED}: 친구를 부른 글`)
+  if (thanks) return say(pick(['도움이 되었다니 기뻐요.', '봐 주셔서 고마워요.'], body), `${BY_FIXED}: 고맙다는 말`)
+  if (/^(so |very )?(amazing|beautiful|wow|love|lovely|nice|cool|great|awesome|incredible|perfect)\b[^?]*$/i.test(bare) && [...bare].length <= 40 && !isQuestion(bare) && !/\b(but|not|too|try)\b/i.test(bare) && !SOUR.test(bare)) return say(pick(['Thank you for the kind words.', 'So glad you liked it.'], body), `${BY_FIXED}: 칭찬`)
+  // 물음: 낱말이 모두 풀리고, 자료에 답이 하나로 있을 때만
+  let rest = bare
+  const on = TOPICS.filter(([, r]) => { const hit = rest.search(r) >= 0; rest = rest.replace(r, ' '); return hit })
+  if (on.length && on.length <= 2 && [...bare].length <= 45 && (on.length < 2 || !on.some(([k]) => k === 'fee' || k === 'book'))) {
+    rest = rest.replace(FILL, ' ').trim()
+    // 해시태그와 첫 줄(이름 · 동네)에 있는 말만 남아도 된다. '홍대점' · '휴관' · '표'처럼 다른 말이 남으면 다른 것을 묻는 것일 수 있다
+    const names = [c.post_text.trim().split('\n')[0], (c.facts ?? '').trim().split('\n')[0], ...(c.post_text.match(/#[^\s#]+/g) ?? [])].join(' ').replace(/\s+/g, '').toLowerCase()
+    if (OTHER.test(bare) || rest.split(/\s+/).filter(Boolean).some(w => [...w].length > 1 ? !names.includes(w.toLowerCase()) : !/[나에로서데네지죠시]/.test(w)) || !span) return null
+    if (ended) return say(`${mdOf(span.end)}에 끝났어요.`, `${BY_DATA}: 끝난 날`)
+    const ls = all.split('\n').map(l => l.trim())
+    const tell = (k: Topic): string => {
+      if (k === 'when') return span.start > today ? `${mdOf(span.start)}부터 ${mdOf(span.end)}까지 열려요.` : `${mdOf(span.end)}까지 열려요.`
+      if (k === 'hours') { const h = only(ls.filter(l => HOUR.test(l) && !/도슨트|공연|사인회|이벤트|해설|클래스|브레이크|라스트/.test(l.slice(0, l.search(HOUR)))).map(l => (l.match(/운영 (.*?\d{1,2}:\d{2}.*?)(, 예약.*)?$/)?.[1] ?? l.slice(Math.max(0, l.search(HOUR)))).replace(/^(매일)\s*/, '$1 '))); return h && [...h].length <= 80 ? `운영 시간은 이렇게 안내돼 있어요. ${h}` : '' }
+      if (k === 'where') { const a = only(ls.flatMap(l => { const m = /^(?:주소\s*[:：]?\s*|📍\s*)?((?:서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충[남북]|전[남북]|경[남북]|제주)[^\n]*?[가-힣\d](?:로|길)\s?\d[^\n]*)$/u.exec(l); return m ? [m[1]] : [] })); return a && [...a].length <= 80 ? `${a}에서 열려요.` : '' }
+      if (k === 'book') { const no = /예약\s?(없이|불필요|필요\s?없)|자유\s?입장/.test(all), yes = /예약\s?(필수(?!\s?(아|는 아|가 아))|필요(?!\s?없)|해야|제(?![가-힣]))/.test(all); return no === yes || /(주말|평일|일부|체험|시간대)[^\n]{0,8}예약|예약[^\n]{0,8}(권장|추천|우선)|(네이버|현장)\s?예약[^\n]{0,4}[+/&]/.test(all) ? '' : no ? '예약 없이 들어갈 수 있어요.' : '예약하고 가셔야 해요. 예약 방법은 브랜드 공식 안내를 봐 주세요.' }
+      const free = ls.filter(l => /무료\s?(관람|입장)|(입장|관람)료?\s?[:：]?\s?무료/.test(l))
+      // '36개월 미만 무료입장'처럼 일부만 무료인 것은 무료라고 하지 않는다
+      return free.length && !free.some(l => /이하|미만|이상|개월|회원|고객|한정|학생|유아|어린이|도민|유공|생일|당일|\d\s?원|선착/.test(l)) && !/\d\s?원|유료|입장권|티켓/.test(all) ? '무료로 들어갈 수 있어요.' : ''
+    }
+    const told = on.map(([k]) => tell(k))
+    return told.every(Boolean) ? say(told.join(' '), `${BY_DATA}: ${on.map(([, , n]) => n).join(', ')}`) : null
+  }
+  if (isQuestion(bare) && !/가\s?보고\s?싶|가고\s?싶/.test(bare)) return null
+  if ([...bare].length <= 25 && !LOW.test(bare)) {
+    if (/가\s?보고\s?싶|가고\s?싶|가\s?봐야|가야/.test(bare)) return !span ? null : ended ? say(`관심 고마워요. 이 팝업은 ${mdOf(span.end)}에 끝났어요.`.replace('팝업', /전시|개인전/.test(c.post_text) ? '전시' : '팝업'), `${BY_DATA}: 끝난 날`) : say(span.start > today ? `${mdOf(span.start)}부터 ${mdOf(span.end)}까지 열리니 편한 날에 들러 보세요.` : `${mdOf(span.end)}까지 열리니 편한 날에 들러 보세요.`, `${BY_DATA}: 기간`)
+    if (PRAISE.test(bare) || /저장|귀엽|귀여|이쁘|이뻐|재밌|재미있|신기|^(굿|굳|짱|우?와+)[!~.\s]*$/.test(bare)) return say(/저장/.test(bare) && !PRAISE.test(bare) ? '저장해 두고 편하게 골라 보세요.' : pick(['좋게 봐 주셔서 고마워요.', '마음에 드셨다니 기뻐요.'], body), `${BY_FIXED}: 칭찬`)
+  }
+  return null
+}
+/** AI 를 쓰지 않을 때 다는 글. 자료에 없는 물음과 뜻을 모르는 말은 사람이 이어 볼 수 있게 남긴다 */
+export function answerLeft(c: Known): Verdict {
+  const ask = isQuestion(c.body), kind = careOf(c.body)?.kind ?? (ask ? 'unknown' : LOW.test(c.body) ? 'complaint' : 'plain')
+  return { status: '답글 준비', reply: fallback(c.body, kind), reason: `${BY_FIXED}: ${ask ? '자료에 없는 물음' : '뜻을 저절로 읽지 못한 글'}`, care: careOf(c.body)?.why ?? (ask ? '우리 자료에서 답을 찾지 못했습니다. 아시면 이어서 답해 주세요.' : '저절로 읽지 못한 글입니다. 답글이 맞는지 봐 주세요.') }
 }
 
 // ── 공개된 기사에서 찾기

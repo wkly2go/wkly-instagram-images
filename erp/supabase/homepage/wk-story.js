@@ -106,6 +106,9 @@ var f=Math.max(260,Math.min(360,W*.3));b.style.setProperty('--f',f+'px');for(var
 for(i=0;i<4;i++){var g=d.offsetHeight-w.offsetHeight;if(Math.abs(g)<6)break;f=Math.max(260,Math.min(W*(W<900?.46:.36),420,f+g*.5));b.style.setProperty('--f',f+'px')}}
 set();addEventListener('resize',set);setTimeout(function(){was=0;set()},1600)}
 /* 첫 화면 제목 상자: 줄마다 폭이 다른 계단이 되지 않게 한 상자로. 쉼표 뒤에서 줄을 바꾸고, 잘린 글처럼 보이는 끝의 '…'은 화면에서만 뺌(글 제목과 주소는 그대로) */
+/* 네이버는 스크립트가 돌기 전의 글을 읽어 h1 을 셈: 저장한 본문의 제목은 h2(글 제목 h1 은 아임웹이 하나 만듦), 화면에서는 보이는 제목을 h1 로 바꾸고 아임웹 제목은 h2 로 */
+function retag(o,t){var n=document.createElement(t);[].forEach.call(o.attributes,function(a){n.setAttribute(a.name,a.value)});while(o.firstChild)n.appendChild(o.firstChild);o.parentNode.replaceChild(n,o);return n}
+function top1(box){var h=box.querySelector('.wka-cover h1');if(!h){h=box.querySelector('.wka-cover h2');if(!h)return null;h=retag(h,'h1')}var v=document.querySelector('h1.view_tit');if(v)retag(v,'h2');return h}
 function neat(h){var t=h&&h.querySelector('.wka-t1');if(!t||t.dataset.on||!h.querySelector('.wka-t2'))return;t.dataset.on='1';var w=document.createTreeWalker(t,4),n,all=[];while(n=w.nextNode())all.push(n);if(!all.length)return;
 n=all[all.length-1];n.data=n.data.replace(/…\s*$/,'');for(var i=0;i<all.length;i++){var k=all[i].data.indexOf(', ');if(k<0)continue;var r=all[i].splitText(k+1);r.data=r.data.replace(/^\s+/,'');r.parentNode.insertBefore(el('br'),r);break}}
 /* 기사 아래의 댓글 쓰는 칸과 '프로젝트 문의' 상자(홈페이지의 다른 코드가 늦게 붙임)는 두지 않음 */
@@ -124,7 +127,7 @@ function toc(box){var h=box.querySelectorAll('.wka-part>h2'),at=box.querySelecto
 [].forEach.call(h,function(x,i){x.id=x.id||'wka-'+(i+1);var l=el('li'),a=el('a','',x.textContent);a.href='#'+x.id;l.appendChild(a);u.appendChild(l)});w.appendChild(u);at.parentNode.insertBefore(w,at)}
 function view(){var x=list.filter(function(s){return String(s.idx)===idx})[0],box=document.querySelector('.board_view .board_txt_area .wka');if(!box)return false;css();
 /* data-c: 홈페이지의 색 맞춤 코드(wk-sc-js)가 노란색을 그 화면의 스티커 색(보라 등)으로 바꾸지 않게 하는 표시 */
-box.setAttribute('data-c','wka');box.closest('.board_txt_area').classList.add('wka-on');neat(box.querySelector('.wka-cover h1'));mute();glue(box);links(box);hold(box);fit(box);film(box);slide(box);toc(box);if(x){cite(x,box);by(x,box);ld(x,big(x,box))}return true}
+box.setAttribute('data-c','wka');box.closest('.board_txt_area').classList.add('wka-on');neat(top1(box));mute();glue(box);links(box);hold(box);fit(box);film(box);slide(box);toc(box);if(x){cite(x,box);by(x,box);ld(x,big(x,box))}return true}
 /* '로션’을'처럼 닫는 따옴표나 괄호 뒤의 조사만 다음 줄로 떨어지지 않게 한 덩어리로 */
 function glue(box){var w=document.createTreeWalker(box,4),t,all=[];while(t=w.nextNode())if(/[’”)%][가-힣]/.test(t.data)&&!/^(SCRIPT|STYLE|TEXTAREA)$/.test(t.parentNode.nodeName))all.push(t);
 all.forEach(function(t){var f=document.createDocumentFragment();t.data.split(/([^\s’”)%]{0,8}[’”)%][가-힣]\S{0,6})/).forEach(function(x,i){if(!x)return;if(i%2){var n=el('span','',x);n.style.whiteSpace='nowrap';f.appendChild(n)}else f.appendChild(document.createTextNode(x))});t.parentNode.replaceChild(f,t)})}

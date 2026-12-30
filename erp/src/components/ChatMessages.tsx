@@ -16,6 +16,8 @@ import { addDays, dateLabel, timeLabel, toDateKey, todayKey } from '../lib/date'
 import type { ChatAttachment, ChatMessage, ChatRead } from '../lib/types'
 import { CHAT_FILE_MAX, friendlyError, type AgentDraft } from '../lib/api'
 import { Empty } from './ui'
+import { AskAi } from './AskAi'
+import { isRuleAnswer, withoutNote } from '../../supabase/functions/agent-chat/ruleNote.ts'
 import { ImageViewer } from './ImageViewer'
 import { canView, FileViewer } from './FileViewer'
 import { openLink } from './WebSearch'
@@ -312,6 +314,7 @@ export function MessageList({ messages, reads = [], members, onRemove, onEdit, o
                   {m.attachment?.card ? <span className="card-note"><Linkify text={m.content} /></span> : null}
                   {m.attachment?.card ? <CardView card={m.attachment.card} /> : m.attachment && <AttachmentView att={m.attachment} />}
                   {!m.attachment?.card && (!m.attachment || m.content !== `📎 ${m.attachment.name}`) && <QuotedText text={m.content} />}
+                  {!mine && m.id === messages[messages.length - 1]?.id && isRuleAnswer(m.content) && <AskAi messages={messages} />}
                 </div>
               )}
               <span className="meta">
@@ -522,7 +525,8 @@ function SmartLinks({ text }: { text: string }) {
 const MessageToTask = lazy(() => import('./MessageToTask'))
 const PrintableText = lazy(() => import('./PrintableText').then(m => ({ default: m.PrintableText })))
 const stripPrint = (text: string) => text.replace(/\[\[(?:파일)?출력[^\]\n]*\]\]/g, '').trim()
-function QuotedText({ text }: { text: string }) {
+function QuotedText({ text: raw }: { text: string }) {
+  const text = withoutNote(raw)
   if (!text.includes('출력')) return <QuotedGuides text={text} />
   return (
     <Suspense fallback={<QuotedGuides text={stripPrint(text)} />}>

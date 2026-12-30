@@ -1,6 +1,7 @@
 // 체험 모드의 섭외 예시 — 팝업 · 주소 · 답 모두 지어낸 것. 메일을 보내지 않는다
 import { ApiError } from '../api'
 import { askMail, ASKS } from '../../../supabase/functions/outreach/rules.ts'
+import { EXAMPLE_MARK } from '../mailExample'
 import type { Outreach, OutreachApi, OutreachDesk } from './outreachApi'
 
 const near = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10), ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString()
@@ -13,12 +14,12 @@ export function createDemoOutreachApi(): OutreachApi {
   const desk: OutreachDesk = { read: true, admin: true, can: true, next: `${near(1)}T01:00:00Z`, today: 0, last: { at: ago(0.2), error: '', home: 2, found: { added: 3, dropped: ['예시 과자 가게 팝업: 기간을 한 곳에서만 확인했습니다'] } } }
   const sent = { permit: '요청함', sent_at: ago(70) }
   const rows: Outreach[] = [
-    row(1, '예시 조명 가게 겨울 팝업', '예시 전시장 1층', 12, {}),
+    row(1, '예시 조명 가게 겨울 팝업', '예시 전시장 1층', 12, { body: `안녕하세요 예시 조명 가게 담당자님,\n더위클리 편집팀입니다.\n\n[제작 콘텐츠 예시]\n아래 이미지와 같은 형식으로 제작할 예정입니다.\n${EXAMPLE_MARK}\n\n감사합니다.\n더위클리 편집팀 드림` }),
     row(2, '예시 문구점 팝업 @성수', '예시홀', 18, { tour: 'https://www.instagram.com/theweekly_magazine/', note: '팝업순례에 올린 곳입니다. 확인하고 배포하면 허락 메일이 나갑니다' }),
     row(3, '예시 찻집 팝업', '예시몰 지하 1층', 9, { ...sent, stage: '답 기다림' }),
     row(4, '예시 향수 공방 팝업', '예시 창고', 21, { ...sent, stage: '답 옴', permit: '허락', image: '허락', interview: '허락', visit: '허락', reply_from: '메일', replied_at: ago(20), credit: '사진 제공: 예시 향수 공방', note: '이미지와 인터뷰, 촬영을 모두 허락했습니다', quotes: { image: '보내 주신 용도로 이미지를 쓰셔도 됩니다.', interview: '서면 인터뷰 질문지를 보내 주세요.', visit: '평일 낮에 오시면 촬영하실 수 있습니다.' } }),
     row(5, '예시 인형 가게 팝업', '예시 백화점 5층', 30, { ...sent, stage: '확인 필요', image: '조건', interview: '거절', reply_from: 'DM', replied_at: ago(3), needs: '이미지 사용에 조건을 달았습니다. 조건을 보고 정해 주세요', note: '게시 전에 시안을 보여 달라고 했습니다', quotes: { image: '게시 전에 시안을 보내 주시면 확인해 드리겠습니다.', interview: '인터뷰는 어렵습니다.' } }),
-    row(6, '예시 모자 가게 팝업', '예시 거리 3호', 15, { stage: '주소 찾기', email: '', email_url: '' }),
+    row(6, '예시 모자 가게 팝업', '예시 거리 3호', 15, { stage: '주소 찾기', email: '', email_url: '', note: '공식 메일 주소를 적어 주세요' }),
     row(7, '예시 과일 가게 팝업', '예시 시장', 11, { stage: '주소 없음', email: '', email_url: '', note: '공식 쪽에서 메일 주소를 확인하지 못했습니다' }),
   ]
   const find = (id: string) => { const r = rows.find(x => x.popup_id === id); if (!r) throw new ApiError('섭외할 팝업을 찾지 못했습니다.'); return r }
@@ -26,6 +27,7 @@ export function createDemoOutreachApi(): OutreachApi {
     async outreachDesk() { return structuredClone(desk) },
     async listOutreach() { return structuredClone(rows) },
     async switchOutreach(read) { desk.read = read },
+    async findPopups() { throw new ApiError('체험 모드에서는 새 팝업을 찾지 않습니다.') },
     async approveOutreach(seen) { for (const x of seen) Object.assign(find(x.popup_id), { stage: '보낼 차례', send_at: desk.next }); return { n: seen.length, at: desk.next } },
     async setOutreach(id, to, value = '', ask) {
       const r = find(id)

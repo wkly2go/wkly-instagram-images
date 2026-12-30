@@ -16,3 +16,8 @@
 .dr-facts li { padding: 10px 0; border-top: 1px solid var(--fx-stroke); }
 .dr-pics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .dr-pics img { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 3px; }
+.dr-none { min-width: 0; }
+.dr-none ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 0 20px; margin: 6px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--fx-stroke); }
+.dr-none li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--fx-stroke); }
+.dr-none :is(b, .btn) { white-space: nowrap; }
+.dr-none .bl-btns { flex-wrap: nowrap; margin: 0; }

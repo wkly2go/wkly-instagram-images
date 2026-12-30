@@ -20,6 +20,8 @@ export interface OutreachApi {
   listOutreach(): Promise<Outreach[]>
   /** 관리자만 */
   switchOutreach(read: boolean): Promise<void>
+  /** 검수자만. 누를 때만 AI 로 웹에서 새 팝업을 찾는다(10분에 한 번) */
+  findPopups(): Promise<void>
   /** 검수자만. 본 그대로일 때만 받는다 */
   approveOutreach(seen: Pick<Outreach, 'popup_id' | 'email' | 'subject' | 'body'>[]): Promise<{ n: number; at: string }>
   setOutreach(popup: string, to: OutreachDo, value?: string, ask?: Ask): Promise<void>
@@ -46,6 +48,7 @@ export function createSupabaseOutreachApi(sb: SupabaseClient): OutreachApi {
       return ((r.data ?? []) as unknown as (Outreach & { popups: Pick<Outreach, 'title' | 'venue' | 'starts' | 'ends' | 'permit' | 'instagram' | 'tour'> })[]).map(({ popups, ...o }) => ({ ...o, ...popups }))
     },
     async switchOutreach(read) { fail((await sb.rpc('outreach_switch', { p_read: read })).error) },
+    async findPopups() { fail((await sb.rpc('outreach_find')).error) },
     async approveOutreach(seen) { const r = await sb.rpc('outreach_approve', { p_seen: seen.map(({ popup_id, email, subject, body }) => ({ popup_id, email, subject, body })) }); fail(r.error); return r.data as { n: number; at: string } },
     async setOutreach(popup, to, value = '', ask) { fail((await sb.rpc('outreach_set', { p_popup: popup, p_do: to, p_value: value, p_ask: ask ?? '' })).error) },
   }

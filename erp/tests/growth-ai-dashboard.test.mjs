@@ -23,6 +23,7 @@ test('dashboard entrypoint enforces login and budget checks and returns cached r
   const createClient = (_url, key, options) => ({
     auth: { getUser: async () => { authHeaders.push(options.global.headers.Authorization); return { data: { user: { id: 'member' } }, error: null } } },
     rpc: async (name, args) => {
+      if (name === 'ai_budget_state') { assert.equal(key, 'test-service'); assert.equal(args.p_asked, true); return { data: { ok: true }, error: null } }
       calls.push({ key, name, args })
       return mode === 'deny' ? { data: null, error: { message: '사용 가능한 예산 기간이 없습니다.' } } : { data: { execute: false, status: 'completed', text: '기존 결과', cost: .01 }, error: null }
     },

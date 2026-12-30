@@ -127,12 +127,20 @@ async function process(rec: Rec, claim: string): Promise<boolean> {
     const { data: people } = await sb.from('profiles').select('name').eq('active', true).eq('is_agent', false)
     // SDK retries can repeat a paid request after a lost response.
     const client = new Anthropic({ apiKey, maxRetries: 0 })
+    // 만들기를 누른 사람의 요청이다. 이번 달 한도에 닿았으면 여기서 멈추고 까닭을 적는다
+    const { data: month } = await sb.rpc('ai_budget_state', { p_source: 'meeting-minutes', p_asked: true })
+    if (month?.ok === false) {
+      await failBeforeProvider(rec.id, claim, month.say || '이번 달 AI 한도에 닿았습니다.')
+      return false
+    }
     providerDispatched = true
     const res = await client.messages.create({
       model: MODEL,
       max_tokens: 8000,
       messages: [{ role: 'user', content: PROMPT(rec, (people ?? []).map(p => p.name), text.slice(0, MAX_CHARS)) }],
     })
+    // 적지 못해도 회의록은 그대로 저장한다
+    try { await sb.rpc('ai_usage_record', { p_source: 'meeting-minutes', p_agent: null, p_model: MODEL, p_input: res.usage.input_tokens, p_output: res.usage.output_tokens, p_cache_read: res.usage.cache_read_input_tokens ?? 0, p_cache_write: res.usage.cache_creation_input_tokens ?? 0, p_web: 0 }) } catch { /* 기록만 빠짐 */ }
     const out = res.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map(b => b.text).join('')
     let m: Minutes
     try {

@@ -1,10 +1,11 @@
 // 콘텐츠 제작실 › 제작 › 섭외 (2026-12-27 대표 '팝업스케줄 자료수집과 이미지사용허락, 인터뷰 요청, 현장 취재 요청을 인트라넷이 자동으로 수행하도록 만들고 제작소에 해당 공간을 만들어')
 //  찾기 · 주소 확인 · 메일 글 · 답 읽기는 저절로. 보내기는 검수자가 여기서 글을 읽고 '배포하기'를 누른 것만(09:51 대표 '모두 최종 컨펌 후 배포하기 누르면 발송하도록 만들어') — 확인 없이 나가는 길을 만들지 말 것
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { ArrowLeft, ExternalLink } from 'lucide-react'
 import { Badge, Button, Empty, Field, Modal, ViewTabs } from '../ui'
 import { friendlyError } from '../../lib/api'
 import { useApp, useAsync } from '../../lib/app'
+import { EXAMPLE_ALT, EXAMPLE_IMAGE, EXAMPLE_MARK } from '../../lib/mailExample'
 import { relativeLabel } from '../../lib/date'
 import { Link, useRouter } from '../../lib/router'
 import { canSend, outreachTab, sortOutreach, type Outreach, type OutreachDesk as Desk, type OutreachTab } from '../../lib/studio/outreachApi'
@@ -18,7 +19,7 @@ const TABS: { key: OutreachTab; label: string; none: string }[] = [
   { key: 'wait', label: '답 기다림', none: '답을 기다리는 요청이 없습니다.' },
   { key: 'done', label: '답 옴', none: '아직 온 답이 없습니다.' },
 ]
-const md = (d: string) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일`
+const md = (d: string) => `${Number(d.slice(5, 7))}월\u00a0${Number(d.slice(8, 10))}일`
 /** 나갈 때: '지금' 또는 '12월 28일(월) 10시' */
 const when = (at: string | null) => { if (!at || Date.parse(at) <= Date.now() + 60_000) return '지금'; const k = new Date(Date.parse(at) + 9 * 3600_000); return `${k.getUTCMonth() + 1}월\u00a0${k.getUTCDate()}일(${'일월화수목금토'[k.getUTCDay()]})\u00a0${k.getUTCHours()}시` }
 type Run = (work: () => Promise<string>) => Promise<void>
@@ -45,12 +46,13 @@ export default function OutreachDesk() {
       <section className="bl-top" aria-label="자동 섭외">
         <div>
           <h2>{ready.length ? `보낼 메일 ${ready.length}통이 준비됐습니다` : '보낼 메일이 없습니다'}</h2>
-          <p className="rv-sub">팝업 찾기, 글 쓰기, 답 읽기는 저절로 합니다{desk.read ? '' : '(지금 멈춤)'}. 메일은 글을 확인하고 배포하기를 눌러야 나갑니다.</p>
+          <p className="rv-sub">주소 확인, 글 쓰기, 답 읽기는 저절로 합니다{desk.read ? '' : '(지금 멈춤)'}. 메일은 글을 확인하고 배포하기를 눌러야 나갑니다.</p>
           <p className="rv-sub">메일은 평일 10시에 나갑니다. {ready.length > 0 && `지금 누르면 ${when(desk.next) === '지금' ? '바로 보냅니다' : `${when(desk.next)}에 보냅니다`}. `}{desk.today > 0 && `오늘 ${desk.today}통 보냈습니다. `}{desk.last?.at && `마지막 확인 ${relativeLabel(desk.last.at)}.`}</p>
           {desk.last?.error && <p className="bl-bad">{desk.last.error}</p>}
         </div>
         <span className="bl-btns">
-          {desk.admin && <Button kind="outline" size="sm" disabled={busy} onClick={() => void run(async () => { await api.switchOutreach(!desk.read); return desk.read ? '찾기와 답 읽기를 멈췄습니다.' : '찾기와 답 읽기를 켰습니다.' })}>{desk.read ? '자동 찾기 멈추기' : '자동 찾기 켜기'}</Button>}
+          {desk.admin && <Button kind="outline" size="sm" disabled={busy} onClick={() => void run(async () => { await api.switchOutreach(!desk.read); return desk.read ? '섭외를 멈췄습니다.' : '섭외를 켰습니다.' })}>{desk.read ? '자동 섭외 멈추기' : '자동 섭외 켜기'}</Button>}
+          {desk.can && <Button kind="outline" size="sm" disabled={busy || !desk.read} onClick={() => void run(async () => { await api.findPopups(); return '새 팝업을 찾고 있습니다. 몇 분 뒤 다시 열어 주세요.' })}>새 팝업 찾기 (AI)</Button>}
           {desk.can && <Button kind="primary" size="sm" disabled={busy || !ready.length} onClick={() => setSending(true)}>확인하고 배포하기</Button>}
         </span>
       </section>
@@ -75,6 +77,12 @@ export default function OutreachDesk() {
   )
 }
 
+/** 메일 글. 예시 이미지 자리에는 나가는 메일에 들어가는 것과 같은 파일을 보여 준다 */
+function Mail({ body }: { body: string }) {
+  const [head, ...rest] = body.split(`\n${EXAMPLE_MARK}\n`)
+  return <div className="ou-body">{head}{rest.map((t, i) => <Fragment key={i}><img src={EXAMPLE_IMAGE} alt={EXAMPLE_ALT} width={1200} height={686} />{t}</Fragment>)}</div>
+}
+
 /** 여러 통을 한 번에 확인. 받는 곳과 글을 모두 보여 주고, 보내지 않을 곳은 뺀다 */
 function Send({ list, busy, next, deploy, close }: { list: Outreach[]; busy: boolean; next: string; deploy: (seen: Outreach[]) => Promise<void>; close: () => void }) {
   // 연 때의 글로 고정: 그사이 글이 바뀌면 서버가 받지 않고 다시 읽게 한다
@@ -86,7 +94,7 @@ function Send({ list, busy, next, deploy, close }: { list: Outreach[]; busy: boo
       <ul className="ou-send">{seen.map(o => <li key={o.popup_id}>
         <label><input type="checkbox" checked={!off.includes(o.popup_id)} onChange={() => setOff(v => (v.includes(o.popup_id) ? v.filter(x => x !== o.popup_id) : [...v, o.popup_id]))} /> <b>{o.title}</b></label>
         <dl className="ou-mail"><dt>받는 곳</dt><dd>{o.email}</dd><dt>제목</dt><dd>{o.subject}</dd>{o.hold_until && <><dt>안내</dt><dd>{md(o.hold_until)} 뒤에 나갑니다</dd></>}</dl>
-        <p className="ou-body">{o.body}</p>
+        <Mail body={o.body} />
       </li>)}</ul>
     </Modal>
   )
@@ -95,7 +103,7 @@ function Send({ list, busy, next, deploy, close }: { list: Outreach[]; busy: boo
 /** 고른 것이 없을 때: 오늘 새로 찾은 결과 */
 function Found({ desk }: { desk: Desk }) {
   const f = desk.last?.found
-  return <><h2>오늘 찾은 팝업</h2>{f ? <><p>새로 넣은 팝업 {f.added + (desk.last?.home ?? 0)}곳</p>{f.dropped.length > 0 && <><h3>넣지 않은 것</h3><ul className="bl-src">{f.dropped.map(d => <li key={d}>{d}</li>)}</ul></>}</> : <p className="rv-sub">매일 9시에 새 팝업을 찾습니다.</p>}</>
+  return <><h2>새로 찾은 팝업</h2>{f ? <><p>새로 넣은 팝업 {f.added + (desk.last?.home ?? 0)}곳</p>{f.dropped.length > 0 && <><h3>넣지 않은 것</h3><ul className="bl-src">{f.dropped.map(d => <li key={d}>{d}</li>)}</ul></>}</> : <p className="rv-sub">아직 찾지 않았습니다. '새 팝업 찾기 (AI)'를 누르면 찾습니다.</p>}</>
 }
 
 function One({ o, busy, run, deploy, next, back }: { o: Outreach; busy: boolean; run: Run; /** 검수자만 */ deploy: ((seen: Outreach[]) => Promise<void>) | null; next: string; back: () => void }) {
@@ -127,7 +135,7 @@ function One({ o, busy, run, deploy, next, back }: { o: Outreach; busy: boolean;
       <div className="bl-body">
         <div className="bl-read">
           <h3>{dm || (o.sent_at && !o.subject) ? '보내는 DM' : '보내는 메일'}</h3>
-          {dm || (o.sent_at && !o.subject && o.body) ? <p className="ou-body">{dm || o.body}</p> : o.subject ? <><dl className="ou-mail"><dt>받는 곳</dt><dd>{o.email}</dd><dt>제목</dt><dd>{o.subject}</dd></dl><p className="ou-body">{o.body}</p></>
+          {dm || (o.sent_at && !o.subject && o.body) ? <p className="ou-body">{dm || o.body}</p> : o.subject ? <><dl className="ou-mail"><dt>받는 곳</dt><dd>{o.email}</dd><dt>제목</dt><dd>{o.subject}</dd></dl><Mail body={o.body} /></>
             : <p className="rv-sub">{o.permit === '요청함' ? '이 화면을 만들기 전에 직접 보낸 요청입니다.' : o.after_on ? `${md(o.after_on)} 팝업순례를 올린 뒤에 글을 씁니다.` : o.email ? '15분 안에 글을 씁니다.' : '주소를 찾으면 글을 씁니다.'}</p>}
         </div>
         <aside className="bl-side">

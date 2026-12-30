@@ -2,10 +2,12 @@
 //  - tick : 15분마다 예약(x-sync-key). 켜져 있으면 비어 있는 자리 몇 개를 가져가 자료를 찾아 만든다
 //  - make : 관리자가 지금 만든다
 //  만들어 '확인 대기'로 두는 데까지만 한다. 검수에 보내거나 매체에 올리는 호출을 넣지 말 것(배포는 검수자가 보고 누른 것만 reel-publish 가)
-//  사람이 고친 콘텐츠는 덮지 않고 남은 것이 있는지만 다시 본다. AI 는 HOW TO 글에만 쓴다
+//  - howto_ai : 검수자가 그 자리의 'AI로 다시 쓰기'를 눌렀을 때만 HOW TO 글과 번호 자리를 AI 가 다시 쓴다. AI 는 여기서만 쓴다
+//  사람이 고친 콘텐츠는 덮지 않고 남은 것이 있는지만 다시 본다
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
-import { aboutSpace, HOWTO_N, howtoIssues, joinSpaces, mailPhotos, tidyHowto, makeDrawn, makeHowto, makeInterview, makeRoute, makeTour, makeVenue, pickFolder, pickItems, pinAt, reelJob, samePopup, spaceWords, toldAlready, usedFolders, type Congest, type Drawn, type Folder, type HowtoWords, type Item, type Made, type Meal, type Pic, type PickedSpace, type Popup, type Space, type Talk } from '../../../src/lib/studio/autoMake.ts'
+import { aboutSpace, HOWTO_N, howtoIssues, joinSpaces, keptHowto, mailPhotos, tidyHowto, makeDrawn, makeHowto, makeInterview, makeRoute, makeTour, makeVenue, pickFolder, PIN_WAIT, pickItems, pinAt, reelJob, samePopup, spaceWords, toldAlready, usedFolders, type Congest, type Drawn, type Folder, type HowtoWords, type Item, type Made, type Meal, type Pic, type PickedSpace, type Popup, type Space, type Talk } from '../../../src/lib/studio/autoMake.ts'
+import { ruleHowto } from '../../../src/lib/studio/howtoRule.ts'
 import { missing, type SeriesKey, type StudioDoc } from '../../../src/lib/studio/model.ts'
 import { hasCards, trendCarousel, trendPics, type TrendDoc } from '../../../src/lib/studio/trendArticle.ts'
 import { weekSpots, type Line } from '../../../src/lib/studio/weekPlan.ts'
@@ -82,10 +84,10 @@ async function place(item: string, doc: StudioDoc, pics: Record<string, Pic>): P
   return [...new Set(bad)]
 }
 
-// ── HOW TO 글
+// ── HOW TO 글을 AI 로 (단추를 누른 그 요청에서만)
 async function closed(): Promise<string> {
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return 'AI 열쇠가 서버에 없습니다.'
-  const [credit, month] = await Promise.all([sb.from('app_settings').select('value').eq('key', 'anthropic_free_credit').maybeSingle(), sb.rpc('ai_budget_state', { p_source: 'auto-make' })])
+  const [credit, month] = await Promise.all([sb.from('app_settings').select('value').eq('key', 'anthropic_free_credit').maybeSingle(), sb.rpc('ai_budget_state', { p_source: 'auto-make', p_asked: true })])
   const c = credit.data?.value as { paid_allowed?: boolean; grants?: { left_usd?: number; expires_at?: string }[] } | null
   if (c && !c.paid_allowed && !(c.grants ?? []).some(g => Number(g.left_usd ?? 0) > 0 && Date.parse(g.expires_at ?? '') > Date.now())) return '남은 AI 크레딧이 없습니다.'
   const m = month.data as { ok?: boolean; say?: string } | null
@@ -94,8 +96,9 @@ async function closed(): Promise<string> {
 async function words(form: string, items: Item[]): Promise<HowtoWords> {
   const urls = [items[0].images[1] ?? items[0].images[0], ...items.map(x => x.images[0])]
   const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') })
+  const until = Date.now() + 80_000
   let wrong: string[] = []
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 3 && (!i || Date.now() < until); i++) {
     const stop = await closed()
     if (stop) throw new Told(stop)
     const res = await client.messages.create({
@@ -108,7 +111,7 @@ async function words(form: string, items: Item[]): Promise<HowtoWords> {
     if (!wrong.length) return w!
   }
   console.error('HOW TO 글에 걸린 것', form, wrong.join(' / '))
-  throw new Told('글이 규칙에 맞지 않아 다시 씁니다.')
+  throw new Told('AI가 쓴 글이 규칙에 맞지 않아 넣지 않았습니다. 다시 누르거나 직접 고쳐 주세요.')
 }
 
 // ── 자리마다
@@ -162,7 +165,9 @@ async function build(s: Slot, h: () => Promise<Home>, old: Had | null): Promise<
   if (s.line === 'venue') return makeVenue(s.day, await spaces((await h()).spaces, used), used)
   if (s.line === 'interview') return makeInterview(s.day, await talks(), used)
   const items = pickItems(s.form, (await h()).items, used)
-  return makeHowto(s.form, s.day, items, items.length < HOWTO_N ? null : await words(s.form, items))
+  // 사진만 다시 받는 차례라면 앞서 채운 글과 번호 자리를 그대로 이어 쓴다
+  const same = items.length === s.used.length && items.every(x => s.used.includes(String(x.idx)))
+  return makeHowto(s.form, s.day, items, items.length < HOWTO_N ? null : (same ? keptHowto(old?.doc, items.length) : null) ?? ruleHowto(s.form, s.day, items))
 }
 const monday = (day: string) => { const d = new Date(`${day}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7); return d.toISOString().slice(0, 10) }
 const left = (series: SeriesKey, doc: StudioDoc) => missing(series, doc).slice(0, 4).map(x => (x.page < 0 ? x.text : `${x.page + 1}장 ${x.text}`))
@@ -187,11 +192,16 @@ async function fill(s: Slot, old: Had | null, id: string, m: Made, name = m.titl
   return done(s, { made_rev: rev, used: m.used, title: name, ...waiting(wait.length ? wait : left(s.line as SeriesKey, m.doc)) })
 }
 
+/** 이 일에 AI 를 저절로 쓰는지. 값이 없으면 예전처럼 쓴다 */
+const byAi = async (source: string) => { const m = (await sb.rpc('ai_budget_state', { p_source: source })).data as { use?: string } | null; return (m?.use ?? 'auto') === 'auto' }
+
 async function trend(s: Slot) {
   const a = rows<{ id: string; doc: TrendDoc; studio_id: string | null } | null>(await sb.from('trend_articles').select('id,doc,studio_id').eq('publish_on', s.day).is('removed_at', null).order('created_at').limit(1).maybeSingle(), '트렌드 원고')
   if (!a) {
-    const d = (await sb.from('auto_drafts').select('status,title').eq('kind', 'trend').eq('day', s.day).maybeSingle()).data
-    return done(s, { title: d?.title?.slice(0, 120) ?? '', ...waiting([d?.status === '고칠 것' ? '저절로 쓴 원고에 고칠 것이 있습니다' : d && d.status !== '내림' ? '트렌드 원고를 저절로 쓰는 중입니다' : '이 날짜의 트렌드 원고를 기다립니다']) })
+    const d = (await sb.from('auto_drafts').select('status,title,asked_at').eq('kind', 'trend').eq('day', s.day).maybeSingle()).data
+    // 저절로 쓰지 않는 동안에는 맡긴 날만 '쓰는 중'이고, 나머지는 사람이 쓰거나 맡긴다 (화면 weekTodo.ts 가 '맡겨'로 알아봄)
+    const auto = d?.status !== '내림' && await byAi('auto-writer'), coming = !!d && d.status !== '내림' && (d.status !== '대기' || !!d.asked_at || auto)
+    return done(s, { title: d?.title?.slice(0, 120) ?? '', ...waiting([d?.status === '고칠 것' ? '저절로 쓴 원고에 고칠 것이 있습니다' : coming ? '트렌드 원고를 저절로 쓰는 중입니다' : `이 날짜의 트렌드 원고를 기다립니다${auto ? '' : '. 직접 쓰거나 AI에게 맡겨 주세요'}`]) })
   }
   const old = a.studio_id ? await studio(a.studio_id) : null
   if (old && old.revision !== s.made_rev) return look(s, old)
@@ -226,6 +236,8 @@ async function one(s: Slot, h: () => Promise<Home>) {
   if (s.line === 'curation' || s.line === 'tips' || s.line === 'spot') return reel(s, h)
   const old = s.studio_id ? await studio(s.studio_id) : null
   if (old && old.revision !== s.made_rev) return look(s, old)
+  // 사진이 다 들어간 HOW TO 는 사람이 번호 자리를 누르기를 기다린다. 그 사이 다시 써서 고치는 화면과 부딪히지 않게
+  if (old && s.line === 'howto') { const rest = missing('howto', old.doc); if (!rest.some(x => /사진 \d/.test(x.text))) return done(s, { title: old.title, ...waiting(rest.length ? [PIN_WAIT] : []) }) }
   const m = await build(s, h, old)
   if (!m.used.length) return done(s, { title: m.title, ...waiting(m.wait) })
   const id = old?.id ?? await create(s, m.title, m.doc)
@@ -256,18 +268,45 @@ async function begin(n: number) {
   return { n: slots.length }
 }
 
+/** 검수자가 누른 한 편만. 못 쓰면 그 자리를 누르기 전으로 되돌린다 */
+async function howtoAi(id: string) {
+  const at = rows<(Slot & { status: string; wait: string[] }) | null>(await sb.from('auto_slots').select('id,day,hm,line,form,status,wait,studio_id,job_id,made_rev,used,meal').eq('id', id).maybeSingle(), '자리')
+  if (!at || at.line !== 'howto' || !at.studio_id || !['자료 기다림', '확인 대기'].includes(at.status)) throw new Told('지금은 다시 쓸 수 없는 자리입니다.')
+  const old = await studio(at.studio_id)
+  if (!old || old.revision !== at.made_rev) throw new Told('이미 고치신 글이라 덮지 않습니다. 고치기에서 이어서 써 주세요.')
+  const stop = await closed()
+  if (stop) throw new Told(stop)
+  const held = await sb.from('auto_slots').update({ status: '만드는 중', tried_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('id', id).eq('status', at.status).select('id')
+  if (held.error || !held.data.length) throw new Told('그사이 바뀌었습니다. 새로고침한 뒤 다시 눌러 주세요.')
+  try {
+    const all = (await home(today(), plus(today(), 14))).items, items = at.used.flatMap(k => all.find(x => String(x.idx) === k) ?? [])
+    if (items.length < HOWTO_N || items.length !== at.used.length) throw new Told('이 글에 쓴 팝업 아이템을 홈페이지에서 찾지 못했습니다.')
+    await fill(at, old, old.id, makeHowto(at.form, at.day, items, await words(at.form, items)))
+  } catch (e) {
+    await done(at, { status: at.status, wait: at.wait }).catch(() => {})
+    throw e
+  }
+}
+
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (req.method !== 'POST') return json({ error: 'POST 요청만 받습니다.' }, 405)
-  const b = await req.json().catch(() => ({})) as { action?: string }
+  const b = await req.json().catch(() => ({})) as { action?: string; id?: string }
   try {
     if (b.action === 'tick') {
       const want = await rpc<string | null>('comment_secret_get', { p_name: 'GDRIVE_SYNC_KEY' })
       if (!want || req.headers.get('x-sync-key') !== want) return json({ error: '열쇠가 맞지 않습니다.' }, 403)
       return json(await rpc<boolean>('auto_week_on', { p_kind: 'make' }) ? await begin(4) : { n: 0 })
     }
-    if (b.action !== 'make') return json({ error: '요청 형식을 확인해 주세요.' }, 400)
+    if (b.action !== 'make' && b.action !== 'howto_ai') return json({ error: '요청 형식을 확인해 주세요.' }, 400)
     const caller = createClient(URL_, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } }, auth: { persistSession: false, autoRefreshToken: false } })
+    if (b.action === 'howto_ai') {
+      const { data: { user } } = await caller.auth.getUser((req.headers.get('Authorization') ?? '').replace(/^Bearer /, ''))
+      if (!user || !await rpc<boolean>('comment_reply_may', { p_user: user.id })) return json({ error: '검수자만 할 수 있습니다.' }, 403)
+      if (!/^[0-9a-f-]{36}$/.test(b.id ?? '')) return json({ error: '요청 형식을 확인해 주세요.' }, 400)
+      await howtoAi(b.id!)
+      return json({ ok: true })
+    }
     if ((await caller.rpc('is_admin')).data !== true) return json({ error: '관리자만 지금 만들 수 있습니다.' }, 403)
     return json(await begin(8))
   } catch (e) { return json({ error: said(e) }, 400) }

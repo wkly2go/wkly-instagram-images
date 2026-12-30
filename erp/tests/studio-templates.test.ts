@@ -25,7 +25,7 @@ test('캐러셀 템플릿: 네 디자인 모두 장 구성은 그대로, 사진 
 })
 test('캐러셀 템플릿: 제목 자리처럼 고르는 값은 글을 빼도 남고, 트렌드 날짜는 만드는 날로', () => {
   const d = emptyDoc('interview', now, true)
-  assert.deepEqual(templateDoc('interview', d, []).pages.map(p => p[5]), d.pages.map(p => (p[0] === 'photo2' ? p[5] : ['cover2', 'qa2'].includes(p[0]) ? '' : undefined)))
+  assert.deepEqual(templateDoc('interview', d, []).pages.map(p => p[5]), d.pages.map(p => (p[0] === 'photo3' ? p[5] : p[0] === 'cover3' ? '' : undefined)))
   assert.deepEqual(docFromTemplate('trend', templateDoc('trend', emptyDoc('trend', now, true), []), '2027-01-04').info, ['27. 01. 04'])
 })
 test('릴스 템플릿: 이번 영상에 적은 지시는 지키고, 바꿔 고르면 앞 템플릿의 지시만 빠짐', () => {
@@ -60,7 +60,7 @@ test('기본 템플릿: 네 디자인 안의 장만 쓰고, 더할 수 있는 �
     const d = starterDoc(s, '2026-12-21'), slots = d.pages.flatMap(p => (p[1] ? p[1].split(',') : []))
     assert.ok(d.classic && d.pages.length <= 20 && new Set(slots).size === slots.length, s.id)
     for (const a of addable(s.series, d)) assert.ok(a.kind)
-    assert.match(d.pages.at(-1)![0], s.series === 'free' ? /^page$/ : /^end2?$/)
+    assert.match(d.pages.at(-1)![0], s.series === 'free' ? /^page$/ : /^end[23]?$/)
   }
   assert.equal(starterDoc(STARTERS.find(s => s.id === 'tour-hongdae')!, '2026-12-21').pages[0][2], '홍대')
 })

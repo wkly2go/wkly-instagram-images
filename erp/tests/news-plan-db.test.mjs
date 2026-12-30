@@ -32,12 +32,14 @@ before(async () => {
     create function net.http_post(url text,headers jsonb,body jsonb,timeout_milliseconds int)
       returns bigint language sql as $$select case when headers->>'x-sync-key' = 'dummy' and url like '%/drive-auto-save' then 7 end$$;
     create function public.interview_files_drive_queue(int) returns jsonb language sql as $$ select '[]'::jsonb $$;
+    create function public.mail_files_drive_queue(int) returns jsonb language sql as $$
+      select case when exists(select from public.app_settings where key='mail-test') then '[{}]'::jsonb else '[]'::jsonb end $$;
     create function public.board_images_drive_queue(int) returns jsonb language sql as $$ select '[]'::jsonb $$;
   `)
   await db.exec((await sql('20261129020000_company_library')).split('-- 갱신일 관리')[0])
   await db.exec(await sql('20261213140000_company_docs_drive'))
   await db.exec((await sql('20261229100000_drive_match')).split('update public.field_uploads')[0])
-  await db.exec(await sql('20261230103000_wkly_plan'))
+  await db.exec(await sql('20261231000100_wkly_plan'))
 })
 beforeEach(async () => {
   await db.exec('truncate public.app_settings, public.company_docs, storage.objects; update storage.buckets set public = false')
@@ -52,6 +54,11 @@ test('기존 발신 큐가 비면 하루에 한 번만 수신하고 발신 대�
   assert.equal(await tick(), 7)
   assert.equal(await call('public.wkly_plan_claim()'), root)
   assert.equal(await call('public.wkly_plan_claim()'), null)
+  assert.equal(await tick(), null)
+  // 다른 큐가 비어 있고 오늘 기획서를 이미 확인해도 메일만 있으면 실행한다.
+  await db.exec(`insert into app_settings(key,value) values ('mail-test','true')`)
+  assert.equal(await tick(), 7)
+  await db.exec(`delete from app_settings where key='mail-test'`)
   assert.equal(await tick(), null)
   await db.exec(`insert into company_docs (title,file_name,file_path,file_size,created_at,updated_at)
     values ('기존 자료','legacy.pdf','team/legacy.pdf',1200,now()-interval '1 day',now()-interval '1 day')`)

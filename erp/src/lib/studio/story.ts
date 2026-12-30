@@ -152,7 +152,7 @@ const cover = (t: string) => { const i = t.indexOf('…'); return i > 0 && i < t
  *  사진 자리는 [[사진 n]] (homePost.ts 와 같은 규칙). 1 은 가로로 자른 대표 사진(목록 · 검색에도 쓰임), 2 는 원본 대표 사진, 그 뒤는 storyPhotos 순서(storyShots). 넘기는 칸은 대표 사진을 뺀 나머지이고, 글에서 '(사진 3)'은 그 칸의 셋째 장 */
 export function storyHtml(d: StoryDoc): string {
   const first = d.cover ? 2 : 0, rest = storyPhotos(d).slice(d.cover ? 1 : 0), at = COVER_AT.some(x => x[0] === d.coverAt) ? d.coverAt : 50
-  const top = `<div class="wka-cover wka-y${at}">${first ? '<p class="wka-wide">[[사진 1]]</p><p class="wka-tall">[[사진 2]]</p>' : ''}<h1>${cover(d.title.trim())}</h1></div>`
+  const top = `<div class="wka-cover wka-y${at}">${first ? '<p class="wka-wide">[[사진 1]]</p><p class="wka-tall">[[사진 2]]</p>' : ''}<h2>${cover(d.title.trim())}</h2></div>`
   const slide = rest.length ? `<div class="wka-slide">${rest.map((p, i) => `<div class="wka-fig"><p>[[사진 ${i + 1 + first}]]</p><p class="wka-cap">사진 ${i + 1}${p.cap.trim() ? `. ${esc(p.cap.trim())}` : ''}</p></div>`).join('')}</div>` : ''
   const act = d.act.url.trim() ? `<p class="wka-act">${link(d.act.url.trim(), d.act.label.trim())}</p>` : ''
   const form = formOf(d.series); let n = 0, no = 0

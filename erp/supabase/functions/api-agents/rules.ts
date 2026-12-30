@@ -59,6 +59,13 @@ export function savedOk(data: unknown): boolean {
   return d.ok !== false && !d.error
 }
 
+/** AI 를 쓰는 방법(AI 없이 · 필요할 때만)이 이 실행을 막으면 그 까닭, 아니면 null. 몫 · 한도는 api_agent_budget 이 따로 본다.
+ *  저절로 도는 회차는 확인이 안 되면 쉬고(5분 뒤 다시 묻는다), 사람이 누른 것은 확인이 안 돼도 막지 않는다 */
+export function useStop(state: { why?: string; say?: string } | null, asked: boolean): string | null {
+  if (!state) return asked ? null : 'AI 를 쓰는 방법을 확인하지 못해 이번에는 쉽니다.'
+  return state.why === 'off' || state.why === 'ask' ? state.say || 'AI 를 쓰지 않도록 정해 두었습니다.' : null
+}
+
 export interface SaveTally { ok: number; failed: string[] }
 
 /**

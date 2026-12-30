@@ -1,7 +1,8 @@
 // 섭외 자동화 규칙: 메일 주소 · 찾은 팝업 확인 · 요청 메일 · 답 읽기 (outreach/rules.ts). 이름과 주소는 모두 지어낸 것
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { askDm, askMail, decide, foundIssue, fresh, handleOf, homeNew, mailOk, mailOn, mailText, mentions, readRequest, sameSender, samePopup, toRead, visitDay, type FoundPopup } from '../supabase/functions/outreach/rules.ts'
+import { readFileSync } from 'node:fs'
+import { askDm, askMail, contactPages, decide, each, foundIssue, fresh, handleOf, homeNew, mailIn, mailOk, mailOn, mailText, mentions, peek, readByRule, readReply, readRequest, sameSender, samePopup, toRead, visitDay, type Ask, type FoundPopup } from '../supabase/functions/outreach/rules.ts'
 
 const doc = { title: '가나다상점 겨울 팝업 @성수', venue: '성수 라마바홀', start: '2027-01-02', end: '2027-02-10' }
 test('메일 주소: 쪽에 그대로 적힌 회사 창구만 쓴다', () => {
@@ -79,4 +80,63 @@ test('홈페이지 팝업: 없는 것만 넣고, 앞서 물어본 브랜드 · �
 test('DM 글: 1,000자를 넘지 않고 세 가지를 모두 묻는다', () => {
   const t = askDm(doc)
   assert.ok(t.length < 1000); for (const w of ['이미지', '인터뷰', '사진과 영상', '가나다상점 겨울 팝업']) assert.ok(t.includes(w), w)
+})
+
+const THREE: Ask[] = ['image', 'interview', 'visit']
+const ruled = (text: string, asked = THREE) => { const r = readByRule(text, asked); return r && [r.answers.image.answer, r.answers.interview.answer, r.answers.visit.answer].join('/') }
+test('규칙으로 답 읽기: 짧고 분명한 답만 읽고, 나머지는 사람이나 AI에게 넘긴다', () => {
+  for (const [text, want] of [
+    ['사용 가능', '허락//'], ['안녕하세요.\n사용 가능합니다.\n감사합니다.', '허락//'], ['네, 이미지 사용 가능합니다!', '허락//'], ['안녕하세요, 가나다상점 홍보팀입니다.\n이미지 사용하셔도 됩니다.\n감사합니다.\n홍길동 드림\nTel. 02-000-0000', '허락//'],
+    ['모두 가능합니다.', '허락/허락/허락'], ['이미지 사용은 괜찮습니다. 인터뷰는 어렵습니다.', '허락/거절/'], ['1. 서면 인터뷰 진행 가능합니다\n2. 이미지 사용 가능합니다\n3. 현장 촬영은 불가합니다', '허락/허락/거절'],
+    ['죄송하지만 이번 인터뷰는 어려울 것 같습니다.', '/거절/'], ['현장 방문 촬영은 허용하지 않습니다.', '//거절'], ['보내 주신 요청은 모두 거절합니다. 양해 부탁드립니다.', '거절/거절/거절'],
+  ] as const) assert.equal(ruled(text), want, text)
+  // 조건 · 물음 · 흐린 말은 하나도 허락이 되지 않는다
+  for (const text of [
+    '이미지 사용 가능합니다. 다만 출처를 적어 주세요.', '출처를 표기해 주시면 사용 가능합니다.', '이미지는 3장까지 사용 가능합니다.', '행사 기간 동안만 사용 가능합니다.', '게시 전 사전 확인이 필요합니다.', '사용 가능합니다. 올리기 전에 시안을 보내 주세요.',
+    '사용 가능합니다. 비용은 어떻게 되나요?', '담당자에게 전달하겠습니다.', '내부 검토 후 회신드리겠습니다.', '네, 좋습니다.', '가능할 것 같습니다.', '홈페이지에만 사용 가능합니다.', '로고를 제외하고 사용 가능합니다.', '원본을 바꾸지 않는 경우 사용 가능합니다.',
+    '이미지 사용 가능합니다. 이전에 드린 파일은 지워 주세요.', '저희 대표 상품은 이미지가 아닙니다.', '이미지 사용 가능합니다. 이미지 사용은 어렵습니다.', '사용 가능합니다.\n감사합니다.\n추신: 단, 한 장만요.', '가능합니다.', '홈페이지 사용 가능합니다.', '로고 사용은 불가합니다.', '플래시 촬영은 불가합니다.', '1월 8일 방문 가능합니다.', '원본 이미지는 사용이 어렵습니다.', '',
+  ]) assert.equal(ruled(text), null, text)
+  // 물은 것 말고 다른 말이 남거나 뜻이 엇갈리면 사람이 읽는다
+  for (const text of ['첨부 이미지는 사용 가능합니다.', '공개된 이미지는 사용 가능합니다.', '포스터 말고 사진은 사용 가능합니다.', '이미지 사용은 가능하나 인터뷰는 어렵습니다.', '촬영은 사양하고 이미지 사용은 가능합니다.', '당일 방문은 어렵습니다.', '지금은 인터뷰가 어렵습니다.', '내부 논의 중입니다.\n\n본 회신은 자동 응답 메일입니다.']) assert.equal(readByRule(text, THREE), null, text)
+  for (const text of ['내일 통화 가능합니다.', '저희 굿즈 협찬도 가능합니다.']) assert.equal(readByRule(text, ['image']), null, text)
+  assert.equal(ruled('인터뷰와 이미지 사용 모두 가능합니다.'), '허락/허락/')
+  for (const text of ['이미지 사용 가능합니다.\n수신거부를 원하시면 여기를 눌러 주세요', '먼저 연락하지 않아 죄송합니다. 사용 가능합니다.']) assert.notEqual(readByRule(text, THREE)?.stop, true, text)
+  assert.equal(readByRule('앞으로 메일을 보내지 말아 주세요.', THREE)?.stop, true)
+  assert.equal(readByRule('부재중입니다. 이 메일은 자동 회신입니다.', THREE)?.auto, true)
+  assert.equal(readByRule('휴가로 자리를 비운 사람이 많아 답이 늦었습니다.', THREE), null) // 자동 회신으로 버리지 않음
+  assert.equal(ruled('가능합니다.', ['image']), '허락//')
+  assert.match(readByRule('이미지 사용 가능합니다.', THREE)!.answers.image.quote, /이미지 사용 가능합니다/)
+  assert.equal(decide({ image: '', interview: '', visit: '' }, readByRule('사용 가능합니다.', THREE)!, false).given.image, '조건') // 다른 주소에서 온 답
+})
+test('AI가 막혀도 받은 답은 기록하고 다음 메일로 넘어간다', async () => {
+  const kept: string[] = [], bad: string[] = []
+  let asked = 0
+  const ai = async () => { asked++; throw new Error('AI 한도') }
+  await each(['내부에서 이야기해 보겠습니다', '사용 가능합니다', '깨진 메일', '모두 어렵습니다'], async text => {
+    if (text === '깨진 메일') throw new Error('못 읽음')
+    const r = await readReply(text, THREE, ai)
+    kept.push(r ? r.summary : `사람이: ${text}`)
+  }, e => { bad.push((e as Error).message) })
+  assert.deepEqual(kept, ['사람이: 내부에서 이야기해 보겠습니다', '이미지 사용 허락', '이미지 사용 거절, 인터뷰 거절, 현장 취재 거절'])
+  assert.deepEqual(bad, ['못 읽음']); assert.equal(asked, 1) // 규칙이 읽은 답은 AI에 묻지 않음
+  assert.equal(await readReply('', THREE, ai), null); assert.equal(asked, 1)
+  assert.equal(peek('문의 010-1234-5678 a.b@ganada.co.kr 로  주세요'), '문의 (전화) (메일) 로 주세요')
+})
+test('공식 쪽에서 주소 찾기: 그 사이트와 같은 주소의 회사 창구만', () => {
+  const page = '<a href="mailto:hong.gildong@ganada.co.kr">홍</a> <a href="mailto:help@ganada.co.kr">도움</a> press[at]ganada.co.kr agency@other.kr marketing@other.kr'
+  assert.equal(mailIn(page, 'www.ganada.co.kr'), 'press@ganada.co.kr')
+  assert.equal(mailIn(page, 'shop.ganada.co.kr'), 'press@ganada.co.kr')
+  assert.equal(mailIn(page, 'evil-ganada.co.kr'), '')
+  assert.equal(mailIn('hong.gildong@ganada.co.kr', 'ganada.co.kr'), '') // 사람 이름으로 된 주소
+  assert.equal(mailIn('contact@naver.com', 'brand.naver.com'), '') // 여러 회사가 같이 쓰는 곳
+  assert.deepEqual(contactPages('<a href="/contact">문의</a><a href="/news">소식</a><a href="https://other.kr/contact">문의</a><a class="x" href="/b"><b>제휴 문의</b></a>', 'https://ganada.co.kr/'), ['https://ganada.co.kr/contact', 'https://ganada.co.kr/b'])
+})
+test('서버: 찾은 횟수는 실제로 물어본 뒤에만 올리고, 사람이 배포하지 않은 것은 보내지 않는다', () => {
+  const src = readFileSync(new URL('../supabase/functions/outreach/index.ts', import.meta.url), 'utf8')
+  const c = src.slice(src.indexOf('async function contacts'), src.indexOf('// ── 하루 한 번 새 팝업 찾기'))
+  assert.ok(c.indexOf('lookup(') < c.indexOf('await closed()') && c.indexOf('await closed()') < c.indexOf('ask(MAIL_FIND') && c.indexOf('ask(MAIL_FIND') < c.indexOf('tries: r.tries + 1'))
+  assert.equal(src.match(/transmitGmail\(/g)?.length, 1); assert.ok(src.indexOf("rpc<Row[]>('outreach_send_take')") < src.indexOf('transmitGmail({'))
+  assert.match(src, /if \(!\(await closed\(\)\)\) await step\('found'/)
+  // 예시 이미지를 못 받으면 보내지 않은 것으로 되돌아간다
+  assert.ok(src.indexOf('await example()') < src.indexOf('before = false\n      const out'))
 })

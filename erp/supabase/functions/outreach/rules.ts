@@ -40,6 +40,27 @@ export function mailOn(html: string, email: string): boolean {
   return i >= 0 && !/[a-z0-9._%+-]/.test(t[i - 1] ?? ' ') && !/[a-z0-9-]/.test(t[i + email.length] ?? ' ')
 }
 
+/** 여러 회사가 같이 쓰는 곳과 건물 · 백화점. 이런 곳의 메일은 그 브랜드의 창구라고 볼 수 없음 */
+const RENTED = /(^|\.)(naver|kakao|daum|google|instagram|facebook|youtube|twitter|x|cafe24|imweb|sixshop|myshopify|modoo|notion|linktr|tistory|brunch|wordpress|wixsite|litt|hyundai|ehyundai|lotte|lotteshopping|shinsegae|ssg|starfield|iparkmall|coex|ifcmallseoul|galleria|seongsu-dong)\.[a-z.]+$/
+const LOCAL = ['press', 'pr', 'media', 'marketing', 'contact', 'hello', 'partnership', 'biz', 'info', 'help', 'cs', 'support', 'official']
+/** 공식 쪽에 적힌, 그 사이트와 같은 주소를 쓰는 회사 창구 하나. 없으면 빈 글자(짐작하지 않음) */
+export function mailIn(html: string, site: string): string {
+  const host = site.toLowerCase().replace(/^www\./, '')
+  if (RENTED.test(host)) return ''
+  const t = html.toLowerCase().replace(/&#0*64;|&commat;|%40|\s*[[(](?:at|골뱅이)[\])]\s*/g, '@').replace(/&#0*46;/g, '.')
+  const own = [...new Set(t.match(/[a-z0-9._%+-]{2,64}@[a-z0-9-]+(?:\.[a-z0-9-]+)+/g) ?? [])].filter(m => { const d = m.split('@')[1]; return mailOk(m) && (d === host || host.endsWith(`.${d}`)) && !RENTED.test(d) && mailOn(html, m) })
+  return LOCAL.map(l => own.find(m => m.split('@')[0] === l)).find(Boolean) ?? ''
+}
+/** 같은 사이트의 문의 쪽 두 곳까지 */
+export function contactPages(html: string, at: string): string[] {
+  const u = new URL(at), out = new Set<string>()
+  for (const m of html.matchAll(/<a\b[^>]*href=["']([^"'#]+)["'][^>]*>([\s\S]{0,200}?)<\/a>/gi)) {
+    if (!/contact|about|company|partner/i.test(m[1]) && !/문의|제휴|회사\s*소개|고객\s*센터|contact/i.test(m[2])) continue
+    try { const to = new URL(m[1], u); if (to.protocol === 'https:' && to.hostname === u.hostname) { to.hash = ''; if (to.href !== u.href) out.add(to.href) } } catch { /* 주소가 아님 */ }
+  }
+  return [...out].slice(0, 2)
+}
+
 // ── 팝업 찾기
 export const INDEXES = /popga|팝가|popply|팝플리|sweetspot|스위트스팟|스윗스팟/i
 export interface FoundPopup { title: string; venue: string; address: string; tag: string; start: string; end: string; hours: string; official: string; instagram: string; email: string; email_url: string; proofs: { url: string; quote: string }[] }
@@ -188,6 +209,66 @@ export function toRead(v: unknown, text: string, asked: Ask[]): Read | null {
   })) as Read['answers']
   return { answers, credit: s(o.credit).slice(0, 120), stop: o.stop === true, auto: o.auto === true, summary: s(o.summary).slice(0, 200) }
 }
+// ── AI 없이 읽기 (2026-12-30 대표 '인트라넷의 ai 사용을 최소한으로 만들어')
+//  짧고 뜻이 분명한 답만 읽는다. 모르는 문장이 하나라도 있거나 조건이 붙었으면 null — AI 나 사람이 본다. 조건이 붙은 답을 허락으로 읽게 풀지 말 것
+const HELLO = /^(안녕하(세요|십니까)|(대단히 |정말 )?(감사|고맙)[^.]*|(메일|연락|제안|문의|관심)[^.]{0,20}(감사|고맙)[^.]*|수고[^.]*|좋은 하루[^.]*|네+|넵|예|안녕하세요[^.]{0,40}(입니다|담당자님|님)|[^.]{1,40}(담당자|매니저|팀|부서|홍보팀)입니다|[^.]{1,30}(드림|올림)|답변 드립니다|(많은 )?양해 부탁드립니다|(정말 )?죄송합니다|아쉽지만 양해 부탁드립니다)$/
+/** 조건이나 물음. 허락과 같은 글에 하나라도 있으면 사람이 본다 */
+const DOUBT = /다만|단,|(^|\s)단\s|하지만|그런데|그러나|조건|출처|크레딧|표기|표시|사전|확인|검토|논의|협의|상의|문의|전달|넘기|담당(자|부서)?에게|기간|까지|동안|비용|유료|금액|원고료|\d+\s*(장|컷|개|건)|한\s*장|몇\s*장|일부|제외|한해|한정|한하여|경우|전제|주시면|주셔야|주세요|주십시오|바랍니다|부탁|혹시|아마|듯|같습니다|만\s*(사용|이용|가능|진행)|수정|편집|시안|먼저|이후|이전|전에|후에|대신|내부|승인\s*(후|이|을)|추후|아직|\?/
+/** 어디에, 무엇을, 언제만이라고 좁힌 말. 허락도 거절도 저절로 정하지 않는다 */
+const NARROW = /홈페이지|인스타|유튜브|블로그|온라인|웹|외부|플래시|삼각대|로고|상업|영상|인물|모델|고객|직원|평일|주말|오전|오후|다음|이번 주|만\s|\d/
+const YES = /(가능(합니다|해요|하십니다|하세요|하겠습니다)?|괜찮(습니다|아요)|무방합니다|허락(합니다|드립니다|하겠습니다)|허가(합니다|드립니다)|승인(합니다|드립니다)|동의(합니다|드립니다)|(하|쓰|사용하|이용하|오)셔도 (됩니다|돼요|좋습니다|괜찮습니다)|문제\s*없습니다|이상\s*없습니다|응하겠습니다|참여하겠습니다)$/
+const NO = /(어렵습니다|어려울 (것|듯) ?(같습니다|합니다)|불가(능)?(합니다|입니다|해요)?|(안|못) ?(됩니다|돼요|합니다)|할 수 없습니다|하지 않(습니다|겠습니다|기로 했습니다)|거절(합니다|드립니다|하겠습니다)|사양(합니다|하겠습니다|하고자 합니다|드립니다)|원하지 않습니다)$/
+// '수신거부를 원하시면 …' 같은 꼬리말이나 '먼저 연락하지 않아 죄송합니다'는 연락하지 말라는 말이 아니다
+const STOP = /수신\s*거부\s*(합니다|하겠|할게|입니다|요청|처리|부탁|해\s*주)|^수신\s*거부[.!\s]*$|연락[^.\n]{0,12}(말아|마세요|마십시오|중단|하지 않(?!아|았))|메일[^.\n]{0,12}(그만|보내지 (말|마)|발송[^.\n]{0,6}(중단|금지)|받지 않겠)/
+/** 물은 것을 가리키는 말. 끝말과 이것을 빼고 남는 말이 있으면('첨부 이미지' · '당일 방문' · '가능하나') 뜻을 저절로 정하지 않는다 */
+const ABOUT = /(말씀|요청|문의|제안|연락)\s*(하신|주신)|보내\s*주신|키\s*비주얼|포스터|이미지|사진|자료|팝업|사용|이용|활용|게재|서면|인터뷰|참여|진행|현장|방문|촬영|취재|모두|전부|전체|[세두]\s*가지|허용|요청|저희|이번|해당|공식|대표|대해서?|관련|건|[은는이가을를과와도의에및하오]|[\s,·()]/g
+const AUTO = /자동\s*(회신|응답|답장)|자동으로\s*(발송|회신)|auto(matic)?[- ]?(reply|response)|out of (the )?office/i
+/** 서명과 '이 메일은 …' 같은 꼬리말. 서명 뒤에 덧붙인 말은 남겨 둔다 */
+const FOOT = /^(-{2,}|_{2,}|(본|이) (메일|메시지|전자우편)|this (e-?mail|message)|tel|fax|t\.|m\.|e\.|전화|팩스|휴대|주소|https?:|www\.|\+?[\d()-][\d\s().-]{6,}$|[\w.+-]+@[\w.-]+$)/i
+export function readByRule(text: string, asked: Ask[]): Read | null {
+  const body = text.split('\n').map(l => l.trim()).filter(l => l && !FOOT.test(l)), flat = body.join('\n')
+  const none = () => Object.fromEntries(ASKS.map(k => [k, { answer: '' as Answer, quote: '' }])) as Read['answers']
+  const as = (more: Partial<Read>): Read => ({ answers: none(), credit: '', stop: false, auto: false, summary: '', ...more })
+  const parts = body.flatMap(l => l.split(/(?<=[.!?。])\s+|(?<=[.!?])$/)).map(x => x.trim()).filter(Boolean)
+  const lines = parts.map(raw => ({ raw, t: raw.replace(/^[\s\d.)·\-•]+(?=\D)/, '').replace(/[\s.!~^]+$/u, '').replace(/^(네|넵|예|안녕하세요)[,.\s]+/, '').replace(/^(죄송하지만|아쉽지만|죄송합니다만)[,\s]*/, '').trim() })).filter(x => x.t)
+  if (!lines.length || flat.length > 600) return null
+  const says = lines.filter(x => !HELLO.test(x.t))
+  if (AUTO.test(flat)) return says.some(x => YES.test(x.t) || NO.test(x.t) || (!AUTO.test(x.t) && /이미지|사진|인터뷰|촬영|취재|방문|검토|논의/.test(x.t))) ? null : as({ auto: true, summary: '자동 회신' })
+  if (STOP.test(flat)) return as({ stop: true, summary: '연락을 원하지 않는다고 했습니다' })
+  const answers = none()
+  let yes = false
+  for (const { raw, t } of says) {
+    const no = NO.test(t), ok = !no && YES.test(t)
+    if (t.length > 70 || (!no && !ok) || NARROW.test(t) || t.replace(no ? NO : YES, '').replace(ABOUT, '')) return null
+    // 거절은 그 문장 안의 조건만, 허락은 글 전체의 조건을 본다(아래)
+    if (no && /다만|조건|경우|제외|원본|일부|까지|이외|외에/.test(t)) return null
+    const all = /모두|전부|세 가지|두 가지|전체/.test(t), visit = /방문|촬영|취재/.test(t), talk = /인터뷰/.test(t)
+    const image = /이미지|포스터|키\s*비주얼/.test(t) || (/사진/.test(t) && !visit) || /^((해당|요청하신|말씀하신|공식|대표)\s*)?(자료\s*)?(사용|쓰셔도)/.test(t)
+    let on: Ask[] = ASKS.filter(k => ({ image, interview: talk, visit })[k])
+    // '인터뷰와 이미지 사용 모두'는 그 둘만. 무엇인지 말하지 않은 '모두'만 물은 것 전부
+    if (!on.length && all) on = /두 가지/.test(t) && asked.length !== 2 ? [] : asked
+    if (!on.length && asked.length === 1) on = asked
+    if (!on.length || on.some(k => !asked.includes(k)) || on.some(k => answers[k].answer && answers[k].answer !== (no ? '거절' : '허락'))) return null
+    for (const k of on) answers[k] = { answer: no ? '거절' : '허락', quote: raw.slice(0, 300) }
+    if (ok) yes = true
+  }
+  if (!says.length || (yes && DOUBT.test(flat.replace(/(많은 )?양해 부탁드립니다/g, '')))) return null
+  return as({ answers, summary: ASKS.filter(k => answers[k].answer).map(k => `${ASK_NAME[k]} ${answers[k].answer}`).join(', ') })
+}
+/** 규칙이 먼저 읽고, 모르면 AI, 그것도 안 되면 null. AI 가 막혀도 던지지 않으므로 받은 답은 언제나 기록된다 */
+export async function readReply(text: string, asked: Ask[], ai: () => Promise<unknown>): Promise<Read | null> {
+  if (!text.trim()) return null
+  const r = readByRule(text, asked)
+  if (r) return r
+  try { return toRead(await ai(), text, asked) } catch { return null }
+}
+/** 사람이 읽을 때 볼 받은 글. 전화번호와 메일 주소는 가린다 */
+export const peek = (text: string) => text.replace(/[\w.+-]+@[\w.-]+/g, '(메일)').replace(/\+?\d[\d\s().-]{7,}\d/g, '(전화)').replace(/\s+/g, ' ').trim().slice(0, 280)
+/** 하나씩 하고, 하나가 안 돼도 다음으로 넘어간다 */
+export async function each<T>(list: Iterable<T>, f: (x: T) => Promise<void>, fail: (e: unknown) => void): Promise<void> {
+  for (const x of list) { try { await f(x) } catch (e) { fail(e) } }
+}
+
 export interface Given { image: Answer; interview: Answer; visit: Answer }
 /** 앞의 답과 새 답을 합친다. 사람이 볼 까닭이 있으면 needs */
 export function decide(before: Given, r: Read, sure: boolean, /** 팝업순례에 이미 올린 곳 */ posted = false): { given: Given; needs: string } {

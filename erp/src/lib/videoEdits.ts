@@ -1,5 +1,6 @@
 // 영상 편집 요청의 순수 규칙 · 형식 (화면과 시험이 함께 씀 · 서버 호출 없음)
 import type { CoverStyle, ReelCard, ReelLook, ReelSeries } from './studio/reelEdit'
+import { isGuide, isManual, MANUAL_HINT, manualProblem, manualSeries } from '../../supabase/functions/video-worker/manual.ts'
 
 export type VideoTemplate = 'cuts' | 'walkthrough' | 'detail'
 type VideoJobStatus = '대기' | '편집 중' | '멘트 확인' | '완료' | '실패' | '취소'
@@ -21,7 +22,7 @@ export interface VideoEditJob {
   id: string; created_at: string; created_by: string | null; title: string; source_folder: string
   template: VideoTemplate; instructions: string | null; target_seconds: number; status: VideoJobStatus
   parent_id: string | null; claimed_at: string | null; finished_at: string | null
-  script_ok_at?: string | null; /** 화면에서 고친 횟수 (같이 고칠 때 겹침 확인) */ rev?: number; look?: ReelLook | null
+  script_ok_at?: string | null; /** 사람이 방문객 얼굴을 확인한 때 (reelPublish.ts facesOpen) */ faces_ok_at?: string | null; /** 화면에서 고친 횟수 (같이 고칠 때 겹침 확인) */ rev?: number; look?: ReelLook | null
   plan: VideoPlan | null; result_path: string | null; preview_path: string | null; duration_seconds: number | null; error: string | null
 }
 export interface VideoSourceFolder { path: string; files: number; bytes: number | null; newest_at: string | null }
@@ -71,6 +72,9 @@ export function scriptOf(plan: VideoPlan): VideoScript {
 export function scriptProblem(plan: VideoPlan, s: VideoScript): string | null {
   const blocks = plan.blocks ?? []
   if (s.says.some(t => t.trim().length > 90)) return '멘트는 한 칸에 90자까지입니다.'
+  // 직접 쓰는 릴스: 안내 글이 남은 장면은 만들지 않는다 (DB video_script_confirm 도 거절)
+  const left = blocks.findIndex((b, i) => isGuide(s.says[i]) || (!!s.says[i]?.trim() && b.card?.kind === 'steps' && b.card.steps.some(x => isGuide(x.label))))
+  if (left >= 0) return `${left + 1}번 장면을 아직 적지 않았습니다. 멘트와 단계 이름을 적어 주세요.`
   if (blocks.some((b, i) => b.role !== 'space' && !s.says[i]?.trim())) return plan.form === 'two' ? '여는 질문, 소개, 마지막 질문은 비울 수 없습니다.' : '시작 멘트 · 브랜드 소개 · 마지막 멘트는 비울 수 없습니다.'
   if (!blocks.some((b, i) => b.role === 'space' && s.says[i]?.trim())) return plan.form === 'two' ? '아이템 장면이 하나는 있어야 합니다.' : '공간 소개 멘트가 하나는 있어야 합니다.'
   if (!s.cover.name.trim()) return plan.form === 'two' ? '커버의 첫 줄을 적어 주세요.' : '표지에 적을 팝업 이름을 적어 주세요.'
@@ -88,22 +92,23 @@ export function folderMismatch(title: string, path: string): boolean {
 }
 
 /** 완성본에 대해 한 줄로: 무엇을 얼마나 썼는지 */
-export function videoMadeLine(plan: VideoPlan): string {
+export function videoMadeLine(plan: VideoPlan, manual = false): string {
   const parts = [`컷 ${plan.segments?.length ?? 0}개`]
   if (plan.clips_used) parts.push(`촬영 영상 ${plan.clips_used}개 사용`)
-  if (plan.voice !== undefined) parts.push(plan.voice ? 'AI 목소리' : '목소리 없음')
-  parts.push(plan.by === 'claude' ? 'AI 가 이야기와 장면을 정했습니다' : 'AI 를 쓰지 못해 고르게 나눠 이었습니다')
+  if (plan.voice !== undefined) parts.push(plan.voice ? (manual ? '맥이 읽은 목소리' : 'AI 목소리') : '목소리 없음')
+  parts.push(manual ? '사람이 멘트를 쓰고 장면을 골랐습니다' : plan.by === 'claude' ? 'AI 가 이야기와 장면을 정했습니다' : 'AI 를 쓰지 못해 고르게 나눠 이었습니다')
   return parts.join(' · ')
 }
 
-/** 실패한 이유를 쉬운 말로, 그리고 무엇을 하면 되는지 */
-export function failHelp(error: string | null): { why: string; todo: string } {
+/** 실패한 이유를 쉬운 말로, 그리고 무엇을 하면 되는지. hand 는 '직접 쓰기'로 바꿔 요청할 수 있는 것 (ROUTE 는 안 됨) */
+export function failHelp(error: string | null, hand = false): { why: string; todo: string } {
   const e = error ?? ''
   if (/내려받지 못|읽을 수 있는 영상이 없/.test(e)) return { why: /내려받지 못/.test(e) ? e : '촬영 영상을 드라이브에서 내려받지 못했습니다.', todo: '영상 만드는 맥미니가 켜져 있고 인터넷과 구글 드라이브가 연결됐는지 본 뒤 다시 요청을 눌러 주세요.' }
   if (/폴더를 찾지 못|허용된 촬영 폴더/.test(e)) return { why: '고른 촬영 폴더를 드라이브에서 찾지 못했습니다. 이름이 바뀌었거나 옮겨졌을 수 있습니다.', todo: '다시 요청을 누르고 촬영 폴더를 새로 골라 주세요.' }
   if (/영상 파일이 없/.test(e)) return { why: '고른 폴더에 영상이 없습니다.', todo: '영상을 넣은 뒤 다시 요청하거나 다른 폴더를 골라 주세요.' }
   if (/저장 공간이 모자/.test(e)) return { why: e.replace(/ 맥에서 안 쓰는.*$/, ''), todo: '맥미니에서 안 쓰는 파일을 비운 뒤 다시 요청을 눌러 주세요.' }
-  if (/멘트 없는 영상을/.test(e)) return { why: e.split(' 멘트 없는')[0], todo: /크레딧|한도|횟수/.test(e) ? 'AI 사용 한도를 확인한 뒤 다시 요청을 눌러 주세요.' : '다시 요청을 눌러 주세요.' }
+  if (/멘트 없는 영상을/.test(e)) return { why: e.split(' 멘트 없는')[0].replace(MANUAL_HINT, '').trim(), todo: hand && (e.includes(MANUAL_HINT) || /크레딧|한도|횟수/.test(e)) ? "다시 요청을 누르고 '멘트 쓰기'에서 '직접 쓰기'를 고르면 AI 없이 바로 만들 수 있습니다. AI 로 만들려면 사용 한도가 돌아온 뒤 다시 요청해 주세요." : /크레딧|한도|횟수/.test(e) ? 'AI 사용 한도를 확인한 뒤 다시 요청을 눌러 주세요.' : '다시 요청을 눌러 주세요.' }
+  if (/맞는 발음으로 녹음하지 못/.test(e)) return { why: e.split(' 글을 조금')[0], todo: '다시 요청을 누르고 그 멘트의 글을 조금 바꿔 주세요.' }
   if (/목소리 없는 영상을/.test(e)) return { why: e.split(' 목소리 없는')[0], todo: '목소리 없는 영상은 완성본으로 남기지 않습니다. 다시 요청을 눌러 주세요.' }
   if (/영상이 바뀌었/.test(e)) return { why: '멘트를 확인하는 사이 촬영 폴더의 영상이 바뀌었습니다.', todo: '다시 요청을 눌러 주세요. 멘트는 새로 씁니다.' }
   return { why: '영상을 만드는 중에 프로그램이 멈췄습니다.', todo: `다시 요청을 눌러 주세요. 또 실패하면 이 내용을 개발 쪽에 보내 주세요: ${e || '기록 없음'}` }
@@ -114,5 +119,11 @@ export function videoInputProblem(input: VideoEditInput): string | null {
   if (input.title.trim().length > 120) return '제목은 120자까지입니다.'
   if (!input.source_folder) return '촬영 폴더를 골라 주세요.'
   if (input.instructions.length > 2000) return '지시는 2,000자까지입니다.'
+  const series = isManual(input.look) ? manualSeries(input.look?.series) : null
+  if (series) return manualProblem(input.instructions, series)
   return null
 }
+/** 이 폴더와 시리즈로 이미 확인한 멘트가 있는 요청. 있으면 새로 쓰지 않고 그 글로 다시 만들 수 있다 (DB video_edit_again 과 같은 조건) */
+export const remakable = (j: VideoEditJob) => !!j.plan?.blocks?.length && (j.status === '완료' || (j.status === '실패' && !!j.script_ok_at))
+export const lastMade = (jobs: VideoEditJob[], folder: string, series: ReelSeries | undefined): VideoEditJob | null =>
+  (folder && series && jobs.find(j => j.source_folder === folder && j.look?.series === series && remakable(j))) || null

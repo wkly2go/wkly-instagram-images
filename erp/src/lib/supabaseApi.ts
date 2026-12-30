@@ -291,9 +291,9 @@ export function createSupabaseApi(url: string, key: string): Api {
     ...createSupabaseAbTestApi(sb),
     ...lazyApi<ContentPlansApi>(() => import('./contentPlansApi').then(m => m.createSupabaseContentPlansApi(sb)), { contentPlans: 1, saveContentPlan: 1, studioDrafts: 1 }),
     ...lazyApi<AdPhotosApi>(() => import('./studio/adPhotosApi').then(m => m.createSupabaseAdPhotosApi(sb)), { adPhotos: 1, setAdPhotoActive: 1 }),
-    ...lazyApi<DraftApi>(() => import('./studio/draftApi').then(m => m.createSupabaseDraftApi(sb)), { listDrafts: 1, saveDraft: 1, setDraft: 1 }),
-    ...lazyApi<OutreachApi>(() => import('./studio/outreachApi').then(m => m.createSupabaseOutreachApi(sb)), { outreachDesk: 1, listOutreach: 1, switchOutreach: 1, approveOutreach: 1, setOutreach: 1 }),
-    ...lazyApi<AutoWeekApi>(() => import('./studio/autoWeekApi').then(m => m.createSupabaseAutoWeekApi(sb)), { autoDesk: 1, autoSlots: 1, autoPopups: 1, setPermit: 1, switchAuto: 1, makeAuto: 1, approveAuto: 1, setAuto: 1, readyAuto: 1, saveMeal: 1 }),
+    ...lazyApi<DraftApi>(() => import('./studio/draftApi').then(m => m.createSupabaseDraftApi(sb)), { listDrafts: 1, saveDraft: 1, setDraft: 1, askTrend: 1 }),
+    ...lazyApi<OutreachApi>(() => import('./studio/outreachApi').then(m => m.createSupabaseOutreachApi(sb)), { outreachDesk: 1, listOutreach: 1, switchOutreach: 1, findPopups: 1, approveOutreach: 1, setOutreach: 1 }),
+    ...lazyApi<AutoWeekApi>(() => import('./studio/autoWeekApi').then(m => m.createSupabaseAutoWeekApi(sb)), { autoDesk: 1, autoSlots: 1, autoPopups: 1, setPermit: 1, switchAuto: 1, makeAuto: 1, rewriteHowto: 1, approveAuto: 1, setAuto: 1, readyAuto: 1, saveMeal: 1 }),
     ...lazyApi<AdBatchApi>(() => import('./studio/adBatchApi').then(m => m.createSupabaseAdBatchApi(sb)), { adBatchDesk: 1, adBatches: 1, makeAdBatch: 1, decideAdBatch: 1, switchAdBatch: 1 }),
     ...createSupabaseReelPublishApi(sb),
     ...lazyApi<CommentApi>(() => import('./commentApi').then(m => m.createSupabaseCommentApi(sb)), { commentDesk: 1, listComments: 1, switchCommentReply: 1, checkComments: 1, sendComment: 1, skipComment: 1, caredComment: 1, hideComment: 1, connectYoutubeComments: 1 }),
@@ -1045,7 +1045,7 @@ export function createSupabaseApi(url: string, key: string): Api {
       must(await sb.rpc('menu_fold_set', { p_keys: cleanFolded(keys) }))
     },
     async listUsageChecks() {
-      return must(await sb.from('usage_checks').select('id, key, area, title, device, who, steps, expect, path, since, status, note, checked_by, checked_at, assignee_id, task_id, sort').order('sort')) as UsageCheck[]
+      return must(await sb.from('usage_checks').select('id, key, area, title, device, who, steps, expect, path, since, status, note, checked_by, checked_at, assignee_id, task_id, sort, priority').order('sort')) as UsageCheck[]
     },
     async markUsageCheck(id, status, note) {
       must(await sb.rpc('usage_check_mark', { p_id: id, p_status: status, p_note: note ?? null }))
@@ -1330,8 +1330,8 @@ export function createSupabaseApi(url: string, key: string): Api {
     },
     async seoAutoCheckNow() {
       const r = must(await sb.rpc('seo_auto_check_now')) as { new_posts?: number; checked?: number; problems?: number }
-      // 질문 순위는 검색 노출 AI(API 에이전트 SEO)가 뒤에서 잰다 — 못 맡겨도 서버 점검 결과는 그대로
-      const agent = await sb.functions.invoke('api-agents', { body: { action: 'run', code: 'SEO' } }).then(x => !x.error && !x.data?.error, () => false)
+      // 질문 순위도 서버가 규칙으로 잰다(AI 를 부르지 않음 · 2026-12-30) — 못 재도 홈페이지 점검 결과는 그대로
+      const agent = await sb.rpc('seo_questions_now').then(x => !x.error, () => false)
       return { new_posts: r.new_posts ?? 0, checked: r.checked ?? 0, problems: r.problems ?? 0, agent }
     },
     async seoAutoImprove(note) {
@@ -1685,7 +1685,7 @@ export function createSupabaseApi(url: string, key: string): Api {
       return r
     },
     async listProjectMails(projectId, clientId) {
-      let q = sb.from('mail_index').select('id,thread_id,from_name,from_addr,to_addr,subject,snippet,sent_at,labels,has_attachment,attachments,project_ids,client_id').order('sent_at', { ascending: false }).limit(80)
+      let q = sb.from('mail_index').select('id,thread_id,from_name,from_addr,to_addr,subject,snippet,sent_at,labels,has_attachment,attachments,project_ids,client_id,link_how,link_why').order('sent_at', { ascending: false }).limit(80)
       // 이 프로젝트로 연결된 것만 (같은 거래처의 다른 프로젝트 메일은 빼기 · 대표 지시 2026-11-01)
       void clientId
       q = q.contains('project_ids', [projectId])
@@ -1709,7 +1709,7 @@ export function createSupabaseApi(url: string, key: string): Api {
     async searchMailsToLink(projectId, q) {
       const t = q.trim().replace(/[%,()]/g, ' ').trim()
       if (t.length < 2) return []
-      const { data, error } = await sb.from('mail_index').select('id,thread_id,from_name,from_addr,to_addr,subject,snippet,sent_at,labels,has_attachment,attachments,project_ids,client_id')
+      const { data, error } = await sb.from('mail_index').select('id,thread_id,from_name,from_addr,to_addr,subject,snippet,sent_at,labels,has_attachment,attachments,project_ids,client_id,link_how,link_why')
         .or(`subject.ilike.%${t}%,from_addr.ilike.%${t}%,from_name.ilike.%${t}%,to_addr.ilike.%${t}%`)
         .not('project_ids', 'cs', `{${projectId}}`)
         .order('sent_at', { ascending: false }).limit(30)

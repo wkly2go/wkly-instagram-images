@@ -55,7 +55,7 @@ end $$;
 revoke all on function public.wkly_plan_register(text,text,text,bigint) from public, anon, authenticated;
 grant execute on function public.wkly_plan_register(text,text,text,bigint) to service_role;
 
--- 기존 발신 큐 세 곳과 호출 주소·인증은 그대로 둔다. 수신만 필요한 날에도 호출한다.
+-- 기존 발신 큐 네 곳과 호출 주소·인증은 그대로 둔다. 수신만 필요한 날에도 호출한다.
 create or replace function private.drive_auto_save_tick()
 returns bigint language plpgsql security definer set search_path = '' as $$
 declare v_key text;
@@ -63,6 +63,7 @@ begin
   if jsonb_array_length(public.interview_files_drive_queue(1)) = 0
      and jsonb_array_length(public.board_images_drive_queue(1)) = 0
      and jsonb_array_length(public.company_docs_drive_queue(1)) = 0
+     and jsonb_array_length(public.mail_files_drive_queue(1)) = 0
      and not private.wkly_plan_due() then return null; end if;
   select decrypted_secret into v_key from vault.decrypted_secrets where name = 'GDRIVE_SYNC_KEY';
   if v_key is null then return null; end if;

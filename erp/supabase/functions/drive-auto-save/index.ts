@@ -2,13 +2,14 @@
 //  ① 브랜드가 서면 인터뷰지에 올린 자료 → 회사 자료실 (인트라넷)/더위클리/자료/인터뷰 자료/<브랜드>
 //  ② 사람이 위클리 보드에 넣은 사진 → <프로젝트 폴더>/01.협의자료/위클리 보드/<보드 이름> (피그마에서 온 그림 · 미리보기는 빼고)
 //  ③ 회사 자료실에 올렸는데 드라이브 사본이 없는 자료(2026-12-29 · '관리자만 보기'는 빼고) → 회사 자료실 (인트라넷)/<회사>/<구분>/<분류>
-//  ④ 하루 한 번만 더위클리/자료/기획서/WKLY-90Days.pdf를 읽어 비공개 회사 자료실에 등록
+//  ④ 프로젝트에 붙은 메일의 첨부 가운데 그 폴더에 아직 없는 것(2026-12-30 · 메일이 나중에 붙어도) → <프로젝트 폴더>/01.협의자료/01.수신
+//  ⑤ 하루 한 번만 더위클리/자료/기획서/WKLY-90Days.pdf를 읽어 비공개 회사 자료실에 등록
 //  - 10분마다 예약(private.drive_auto_save_tick — 할 일이 있을 때만 부름) · x-sync-key = GDRIVE_SYNC_KEY
 //  - 새 폴더 · 새 파일만 만든다(기존 파일을 고치거나 지우지 않음) · 이미 올린 것은 파일에 붙인 표시로 찾아 기록만
 //  - 한 번에 다섯 개씩 · 90초 안에서만
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
 import { digest, pullPlan } from './plan.ts'
-import { boardNameOf, boardPlaceOf, chunksOf, clean, docPlaceOf, folderKey, nameOf, placeOf, rootOf, type BoardRow, type DocRow, type Row } from './rules.ts'
+import { boardNameOf, boardPlaceOf, chunksOf, clean, docPlaceOf, folderKey, MAIL_PLACE, mailSrcOf, nameOf, placeOf, rootOf, type BoardRow, type DocRow, type MailRow, type Row } from './rules.ts'
 
 const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } })
 const FOLDER = 'application/vnd.google-apps.folder'
@@ -131,10 +132,11 @@ Deno.serve(async req => {
   const key = await secret('GDRIVE_SYNC_KEY')
   if (!key || req.headers.get('x-sync-key') !== key) return json({ error: 'forbidden' }, 403)
   const started = Date.now()
-  const [iv, bd, cd] = await Promise.all([sb.rpc('interview_files_drive_queue', { p_limit: 5 }), sb.rpc('board_images_drive_queue', { p_limit: 5 }), sb.rpc('company_docs_drive_queue', { p_limit: 2 })])
-  if (iv.error || bd.error || cd.error) return json({ error: (iv.error ?? bd.error ?? cd.error)!.message }, 500)
-  const files = (iv.data ?? []) as Row[], images = (bd.data ?? []) as BoardRow[], docs = (cd.data ?? []) as DocRow[]
-  const outbound = files.length || images.length || docs.length
+  const [iv, bd, cd, mf] = await Promise.all([sb.rpc('interview_files_drive_queue', { p_limit: 5 }), sb.rpc('board_images_drive_queue', { p_limit: 5 }), sb.rpc('company_docs_drive_queue', { p_limit: 2 }), sb.rpc('mail_files_drive_queue', { p_limit: 5 })])
+  const bad = iv.error ?? bd.error ?? cd.error ?? mf.error
+  if (bad) return json({ error: bad.message }, 500)
+  const files = (iv.data ?? []) as Row[], images = (bd.data ?? []) as BoardRow[], docs = (cd.data ?? []) as DocRow[], mails = (mf.data ?? []) as MailRow[]
+  const outbound = files.length || images.length || docs.length || mails.length
   let planRoot = outbound ? null : await claimPlan()
   if (!outbound && !planRoot) return json({ ok: true, done: 0 })
   let token: string
@@ -229,6 +231,28 @@ Deno.serve(async req => {
     // 그 사이 파일을 바꿨거나 화면이 먼저 저장했으면 덮지 않음
     const { error } = await sb.from('company_docs').update(patch).eq('id', row.id).eq('file_path', row.path).is('drive_file_id', null)
     count(error || patch.drive_error)
+  }
+
+  for (const row of mails) {
+    if (late()) break
+    const rec: Record<string, unknown> = { mail_file_id: row.id, project_id: row.project_id, updated_at: new Date().toISOString() }
+    try {
+      const root = rootOf(row.drive_url)
+      if (!root) throw new Error('프로젝트 드라이브 폴더가 없습니다.')
+      const folder = await folderOf(root, MAIL_PLACE), src = mailSrcOf(row)
+      // 수신방에 있는 원본은 그대로 두고 사본만 만듦 (옮기거나 고치지 않음)
+      const id = await uploaded(src) ?? (await gd<{ id: string }>(token, `files/${encodeURIComponent(row.file_id)}/copy?fields=id&supportsAllDrives=true`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: row.name, parents: [folder], appProperties: { wklySource: src } }),
+      })).id
+      // 우리가 넣은 것 — 드라이브 자동 분류가 받은 자료로 다시 올리지 않게 '예전 파일'로 적음
+      const { error } = await sb.from('drive_index').upsert({ id, project_id: row.project_id, name: row.name, mime_type: row.mime, parent_id: folder, path: MAIL_PLACE.join('/'), url: `https://drive.google.com/file/d/${id}/view`, synced_at: rec.updated_at, first_seen_at: '2000-01-01T00:00:00Z' }, { onConflict: 'id' })
+      if (error) throw new Error(`기록 실패: ${error.message}`)
+      Object.assign(rec, { file_id: id, tries: 0, last_error: null })
+    } catch (e) {
+      Object.assign(rec, { tries: row.tries + 1, last_error: why(e) })
+    }
+    const { error } = await sb.from('mail_file_drive').upsert(rec, { onConflict: 'mail_file_id,project_id' })
+    count(error || rec.last_error)
   }
   if (outbound && Date.now() - started < 60000) planRoot = await claimPlan()
   let plan: string | undefined

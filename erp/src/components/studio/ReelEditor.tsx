@@ -1,6 +1,7 @@
 // 릴스 편집: 왼쪽 장면 · 가운데 화면과 시간표 · 오른쪽 고칠 것 (2026-12-23 대표 '켄바와 같은 기능의 컨텐츠 제작소를 만들어' · '릴스를 포함하고')
 //  - 고치면 저절로 저장. '이대로 만들기'를 눌러야 맥이 영상을 새로 만들고, 앞 완성본은 그대로 남는다
 //  - 흔들림 잡기 · 색 맞추기 · 얼굴 흐리기는 완성본에서만 보인다
+import { GUIDE, isGuide, MANUAL_NOTE } from '../../../supabase/functions/video-worker/manual.ts'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowLeft, ArrowUp, Clapperboard, Mic, MousePointer2, Pause, Play, Plus, Redo2, Trash2, Type, Undo2 } from 'lucide-react'
 import { friendlyError } from '../../lib/api'
@@ -221,10 +222,12 @@ function Editor({ job, start, onReload }: { job: VideoEditJob; start: ReelPlan; 
   const pick = (id: ItemId | null) => { if (playing) player.current?.pause(); setPicked(id); if (id) setSide('장면') }
   // 화면 위에서 바로 적기: 어느 글인지와 처음 누른 자리만 기억하고, 값은 늘 지시서에서
   const [typing, setTyping] = useState<{ key: string; box: Typing['box'] } | null>(null)
+  /** 직접 쓰는 릴스의 안내 글은 칸에 넣지 않고 흐린 안내로만 (그대로 두면 만들지 못함) */
+  const wrote = (s: string) => (isGuide(s) ? '' : s), hint = (s: string) => (isGuide(s) ? s.replace(GUIDE, '').trim() : undefined)
   const words = (key: string): Omit<Typing, 'box'> | null => {
     if (key === 'title') return { key, name: two ? '제목 첫 줄' : '제목', value: two ? topOf(plan, block)[0] : plan.title, max: 18 }
     if (key === 'place') return { key, name: '제목 둘째 줄', value: topOf(plan, block)[1], max: 18 }
-    if (key === 'sub') return { key, name: '멘트', value: block.say, max: 90, long: true }
+    if (key === 'sub') return { key, name: '멘트', value: wrote(block.say), max: 90, long: true }
     if (key === 'label') return { key, name: '이름', value: block.label, max: 14 }
     const t = key.startsWith('text') ? block.texts?.[Number(key.slice(4))] : undefined
     return t ? { key, name: '더한 글', value: t.s, max: 40 } : null
@@ -304,6 +307,7 @@ function Editor({ job, start, onReload }: { job: VideoEditJob; start: ReelPlan; 
         {button}
         <Button kind="primary" size="sm" disabled={sending || saved === '겹침'} onClick={() => void make()}><Clapperboard size={13} /> {sending ? '보내는 중' : '이대로 만들기'}</Button>
       </header>
+      {job.look?.manual && <p className="st-note">{MANUAL_NOTE} 이름, 동네, 마지막 날은 팝업 스케줄에 있는 것만 채웠습니다. 장면은 순서대로 골랐습니다. 바꾸려면 화면을 누르세요.</p>}
       {saved === '겹침' && <p className="st-note" role="alert">그사이 다른 사람이 고쳤거나 만들기를 시작했습니다. 덮어쓰지 않도록 저장을 멈췄습니다. <Button kind="outline" size="sm" onClick={() => { dirty.current = false; onReload() }}>새로 불러오기</Button></p>}
       {saved === '실패' && <p className="st-note" role="alert">저장하지 못했습니다. 인터넷 연결을 확인해 주세요. <Button kind="outline" size="sm" onClick={() => void flush()}>다시 저장</Button></p>}
       {film !== '준비됨' && <p className="st-note" role="status">{film === '받는 중' ? '촬영 화면을 받고 있습니다. 글은 먼저 고칠 수 있습니다.' : film === '실패' ? '촬영 화면을 열지 못했습니다. 글과 자리만 고칠 수 있습니다.' : '이 요청에는 편집용 화면이 없어 글과 자리만 고칠 수 있습니다.'}</p>}
@@ -366,7 +370,7 @@ function Editor({ job, start, onReload }: { job: VideoEditJob; start: ReelPlan; 
             {two && block.card?.kind === 'steps' && <>
               {series && <label>첫 번호<select className="select" value={block.card.from ?? 1} onChange={e => { const v = Number(e.target.value); setCard({ from: v > 1 ? v : undefined }, '') }}>{[1, 2, 3, 4, 5, 6].map(v => <option key={v} value={v}>{v}</option>)}</select></label>}
               {block.card.steps.map((s, i) => <div key={i} className="re-text">
-                <label>{(series && block.card?.kind === 'steps' && block.card.from || 1) + i}단계 이름<input className="input" maxLength={8} value={s.label} onChange={e => setStep(i, { label: e.target.value }, `step${i}`)} /></label>
+                <label>{(series && block.card?.kind === 'steps' && block.card.from || 1) + i}단계 이름<input className="input" maxLength={8} value={wrote(s.label)} placeholder={hint(s.label) && '예: 예약하기'} onChange={e => setStep(i, { label: e.target.value }, `step${i}`)} /></label>
                 {!series && <label>그림<select className="select" value={s.icon ?? ''} onChange={e => setStep(i, { icon: e.target.value || undefined }, '')}><option value="">숫자</option>{Object.entries(ICONS).map(([k, v]) => <option key={k} value={k}>{v.name}</option>)}</select></label>}
                 {i === steps.length - 1 && i > (series ? 0 : 1) && <button type="button" className="icon-btn" aria-label={`${i + 1}번째 단계 빼기`} onClick={() => setCard({ steps: steps.slice(0, i) }, '')}><Trash2 size={16} /></button>}
               </div>)}
@@ -379,10 +383,10 @@ function Editor({ job, start, onReload }: { job: VideoEditJob; start: ReelPlan; 
             {(two ? !series && inside && !block.card : block.role === 'space') && <label>화면에 적을 이름<input ref={keep('label')} className="input" maxLength={14} value={block.label} onChange={e => { const v = e.target.value; change(p => setBlock(p, n, { label: v }), `label${n}`) }} /></label>}
             {two && !series && inside && !block.card && <label>이름 옆 짧은 설명<input className="input" maxLength={18} value={block.about ?? ''} onChange={e => { const v = e.target.value; change(p => setBlock(p, n, { about: v || undefined }), `about${n}`) }} /></label>}
             {two && inside && <label>출처<input className="input" maxLength={40} value={block.source ?? ''} placeholder="예: 출처 : 매체 이름" onChange={e => { const v = e.target.value; change(p => setBlock(p, n, { source: v || undefined }), `source${n}`) }} /></label>}
-            <label><span className="re-between">멘트<span>{block.say.length} / 90</span></span><textarea ref={keep('say')} className="input" rows={3} maxLength={90} value={block.say} onChange={e => { const v = e.target.value; change(p => setSay(p, n, v), `say${n}`) }} /></label>
+            <label><span className="re-between">멘트<span>{wrote(block.say).length} / 90</span></span><textarea ref={keep('say')} className="input" rows={3} maxLength={90} value={wrote(block.say)} placeholder={hint(block.say)} onChange={e => { const v = e.target.value; change(p => setSay(p, n, v), `say${n}`) }} /></label>
             <div className="re-voice"><span className="rv-sub">{fresh(block) ? '녹음된 목소리입니다.' : '만들 때 새로 녹음합니다. 지금은 자막만 나옵니다.'}</span>
               {fresh(block) && <Button kind="outline" size="sm" onClick={() => change(p => setBlock(p, n, { take: (p.blocks[n].take ?? 0) + 1 }))}><Mic size={13} /> 다시 녹음</Button>}</div>
-            <details><summary>읽는 소리 고치기</summary><label>소리 나는 대로<input className="input" maxLength={160} value={block.read ?? ''} placeholder="비워 두면 멘트대로 읽습니다" onChange={e => { const v = e.target.value; change(p => setBlock(p, n, { read: v, ...(fresh(p.blocks[n]) ? { take: (p.blocks[n].take ?? 0) + 1 } : {}) }), `read${n}`) }} /></label></details>
+            <details><summary>읽는 소리 고치기</summary><label>소리 나는 대로<input className="input" maxLength={160} value={wrote(block.read ?? '')} placeholder="비워 두면 멘트대로 읽습니다" onChange={e => { const v = e.target.value; change(p => setBlock(p, n, { read: v, ...(fresh(p.blocks[n]) ? { take: (p.blocks[n].take ?? 0) + 1 } : {}) }), `read${n}`) }} /></label></details>
             {!two && block.role === 'close' && FACT_NAMES.map(k => <label key={k}>{k}<input ref={k === FACT_NAMES[0] ? keep('label') : undefined} className="input" maxLength={26} value={block.facts?.find(f => f[0] === k)?.[1] ?? ''} onChange={e => { const v = e.target.value; change(p => setBlock(p, n, { facts: FACT_NAMES.map((x): [string, string] => [x, x === k ? v : p.blocks[n].facts?.find(f => f[0] === x)?.[1] ?? '']).filter(f => f[1]) }), `fact${k}`) }} /></label>)}
             {block.texts?.map((t, i) => <div key={i} className="re-text"><label>더한 글 {i + 1}<input ref={keep(`text${i}`)} className="input" maxLength={40} value={t.s} onFocus={() => setPicked(`text${i}`)} onChange={e => { const v = e.target.value; change(p => setBlock(p, n, { texts: p.blocks[n].texts!.map((x, j) => (j === i ? { ...x, s: v } : x)) }), `text${n}-${i}`) }} /></label><button type="button" className="icon-btn" aria-label={`더한 글 ${i + 1} 빼기`} onClick={() => hide(`text${i}`)}><Trash2 size={16} /></button></div>)}
 

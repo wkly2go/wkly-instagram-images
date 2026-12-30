@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { CHECK_AREAS, CHECK_DEVICES, checkCounts, defaultDue, deviceCounts, deviceHere, failNoteOk, filterChecks, groupChecks, stepsOf, type UsageCheck } from '../src/lib/usageChecks.ts'
+import { byRecord, CHECK_AREAS, CHECK_DEVICES, checkCounts, defaultDue, deviceCounts, deviceHere, failNoteOk, filterChecks, groupChecks, splitFirst, stepsOf, type UsageCheck } from '../src/lib/usageChecks.ts'
 
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8')
 const c = (id: string, over: Partial<UsageCheck> = {}): UsageCheck => ({
   id, key: id, area: '드라이브 · 문서', title: id, device: 'PC', who: '누구나', steps: '하나\n둘', expect: '됨', path: null, since: null,
-  status: '대기', note: null, checked_by: null, checked_at: null, assignee_id: null, task_id: null, sort: 0, ...over,
+  status: '대기', note: null, checked_by: null, checked_at: null, assignee_id: null, task_id: null, sort: 0, priority: null, ...over,
 })
 
 test('counts split waiting, done, failed and what is assigned to me', () => {
@@ -114,4 +114,17 @@ test('the screen is a page of its own, linked from admin, and results use the ap
   assert.match(read('../src/pages/Admin.tsx'), /<UsageChecksCard \/>/)
   const css = read('../src/pages/UsageChecks.css')
   assert.doesNotMatch(css, /overflow-wrap:\s*anywhere|word-break:\s*break-(all|word)|overflow-x:\s*auto|#[0-9a-f]{3,6}\b|box-shadow/i)
+})
+
+test('the must-check items come first, mine on top and finished at the bottom; everything else folds', () => {
+  const list = [c('x'), c('p3', { priority: 3, assignee_id: 'me' }), c('p1', { priority: 1, status: '됨' }), c('p2', { priority: 2 }), c('p4', { priority: 4, status: '안 됨' })]
+  const s = splitFirst(list, 'me')
+  assert.deepEqual(s.first.map(x => x.id), ['p3', 'p2', 'p4', 'p1'])
+  assert.deepEqual(s.rest.map(x => x.id), ['x'])
+})
+
+test('a result written from records is told apart from one a person pressed', () => {
+  assert.equal(byRecord({ status: '됨', checked_by: null, note: '기록으로 확인: 3편' }), true)
+  assert.equal(byRecord({ status: '됨', checked_by: 'u', note: '기록으로 확인: 3편' }), false)
+  assert.equal(byRecord({ status: '대기', checked_by: null, note: null }), false)
 })

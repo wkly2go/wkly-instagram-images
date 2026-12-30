@@ -67,9 +67,9 @@ test('예전 디자인으로 만든 자료: 장 이름이 그대로이고, 새 �
   for (const [key, kinds] of Object.entries(OLD) as [keyof typeof OLD, string[]][]) {
     const d = classicDoc(key, '2026-12-21', kinds)
     assert.deepEqual(d.pages.map(p => p[0]), kinds, key)
-    for (const a of addable(key, d)) assert.ok(!a.kind.endsWith('2'), `${key} ${a.kind}`)
+    for (const a of addable(key, d)) assert.ok(!/[23]$/.test(a.kind), `${key} ${a.kind}`)
     const p = drawData(key, d, true)
     for (let n = 0; n < kinds.length; n++) assert.ok(fieldsOf(key, { ...d, ...p }, n).every(f => !/undefined/.test(f.value)), key)
-    for (const a of addable(key, emptyDoc(key, now, true))) assert.ok(a.kind.endsWith('2'), `${key} ${a.kind}`)
+    for (const a of addable(key, emptyDoc(key, now, true))) assert.ok(a.kind.endsWith(key === 'interview' ? '3' : '2'), `${key} ${a.kind}`)
   }
 })
