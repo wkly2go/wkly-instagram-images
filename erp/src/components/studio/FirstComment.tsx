@@ -11,9 +11,12 @@ const SAY: Record<Row['status'], string> = {
 }
 /** 인스타그램 도움말의 해시태그 제한은 본문과 댓글을 합친 수라, 달리지 않을 수 있음을 함께 알림 */
 export const TAG_HINT = '인스타그램 제한으로 달리지 않으면 여기에 표시됩니다.'
-export function CommentField({ value, caption, onChange, disabled }: { value: string; caption: string; onChange: (v: string) => void; disabled?: boolean }) {
-  const same = sameTags(caption, value)
-  return <label className="rp-field"><span>첫 댓글(해시태그)</span><textarea className="input" rows={3} maxLength={FIRST_COMMENT_MAX} value={value} disabled={disabled} onChange={e => onChange(e.target.value)} />
+/** '#'만 줄 끝에 남지 않게 태그와 붙여 보임. 쓰는 동안에는 원래 글 그대로(한글 조합이 끊기지 않게) */
+const joined = (s: string) => s.replace(/#(?=[^\s\u2060])/g, '#\u2060')
+export function CommentField({ value, caption, onChange, disabled, bare }: { value: string; caption: string; onChange: (v: string) => void; disabled?: boolean; bare?: boolean }) {
+  const same = sameTags(caption, value), [typing, setTyping] = useState(false)
+  return <label className="rp-field">{!bare && <span>첫 댓글(해시태그)</span>}<textarea className="input" rows={3} aria-label="첫 댓글(해시태그)" maxLength={FIRST_COMMENT_MAX} value={typing ? value : joined(value)} disabled={disabled}
+    onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} onChange={e => onChange(e.target.value.replace(/\u2060/g, ''))} />
     {same.length > 0 && <small className="rp-bad" role="status">본문에 이미 있는 태그: {same.join(' ')}</small>}</label>
 }
 export function FirstComment({ item, reviewer }: { item: Review; reviewer: boolean }) {
@@ -27,10 +30,10 @@ export function FirstComment({ item, reviewer }: { item: Review; reviewer: boole
     setBusy(false)
   }
   return <section>
-    <h3>첫 댓글</h3>
-    {edit ? <><CommentField value={text} caption={item.caption} onChange={setText} disabled={busy} />
+    <h3>첫 댓글(해시태그)</h3>
+    {edit ? <><CommentField bare value={text} caption={item.caption} onChange={setText} disabled={busy} />
       <p className="rv-sub">{c ? SAY[c.status] : SAY['대기']} {c?.error ?? TAG_HINT}</p>
       <span className="rv-more"><Button kind="outline" size="sm" disabled={busy || text.trim() === (c?.body ?? '') && c?.status !== '실패'} onClick={() => void save()}>댓글 저장</Button></span></>
-      : <><p className="rv-cap">{c!.body}</p><p className="rv-sub">{SAY[c!.status]} {c!.error}</p></>}
+      : <><p className="rv-cap">{joined(c!.body)}</p><p className="rv-sub">{SAY[c!.status]} {c!.error}</p></>}
   </section>
 }
