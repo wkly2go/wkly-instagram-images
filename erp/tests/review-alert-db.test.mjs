@@ -62,15 +62,3 @@ test('다른 제작소 알림은 여전히 대표에게 가지 않는다', async
   await q("select notify($1,'승인','검수 요청: 견본','','/review?id=1')", [BOSS])
   assert.deepEqual([...new Set((await q('select user_id from notifications')).map(x => x.user_id))], [LEAD])
 })
-
-test('완성본만 이어 둔 자리는 검수 건 알림 하나로 (자리 때문에 또 알리지 않음)', async () => {
-  const all = await sql('20261230300000_auto_slot_link.sql'), at = all.indexOf('create or replace function private.review_alert_tick()')
-  await db.exec(all.slice(at, all.indexOf('end $$;', at) + 7))
-  await tick()
-  const id = (await q("insert into content_reviews(title,kind)values('이어 둘 편','피드')returning id"))[0].id
-  assert.equal((await tick()).length, 1)
-  await q("insert into auto_slots(day,hm,status,review_id)values(current_date,'19:00','확인 대기',$1)", [id])
-  assert.equal((await tick()).length, 0)
-  await q("insert into content_review_notes values($1,1,'수정 요청')", [id]); await q('update content_reviews set version=2 where id=$1', [id]) // 수정 요청 뒤 새 판은 다시
-  assert.equal((await tick()).length, 1)
-})

@@ -83,39 +83,6 @@ begin
   return null;
 end $$;
 
--- 검수 확인 알림: 이어 둔 편은 검수 건의 알림 하나로(자리 때문에 또 알리지 않고, 수정 요청 뒤 새 판은 그대로 알림)
-create or replace function private.review_alert_tick()
-returns int language plpgsql security definer set search_path = '' as $$
-declare v record; n int := 0;
-begin
-  -- 한 주 편성의 '확인 대기': 누르면 그 편의 확인 창이 열림
-  for v in select s.id, s.day, s.hm, s.review_id, coalesce(i.title, j.title, '') as title, i.review_id as item_review
-             from public.auto_slots s left join public.studio_items i on i.id = s.studio_id left join public.video_edit_jobs j on j.id = s.job_id
-            where s.status = '확인 대기' and s.updated_at < now() - interval '3 minutes' and (s.studio_id is not null or s.job_id is not null)
-              and not exists (select 1 from private.review_alerts a where a.ref in (s.id, s.review_id, i.review_id))
-            order by s.day, s.hm loop
-    if private.review_alert(v.id, v.title, to_char(v.day, 'FMMM"월" FMDD"일"') || ' ' || v.hm || '에 올릴 편입니다. 보고 배포를 눌러 주세요.', '/review?s=make&of=' || v.day || '&open=' || v.id) then n := n + 1; end if;
-    insert into private.review_alerts (ref) select x from unnest(array[v.review_id, v.item_review]) x where x is not null on conflict (ref) do nothing;
-  end loop;
-  -- 검수함의 피드 · 릴스 (완성본을 넣은 것)
-  for v in select r.id, r.title, r.version, r.kind, r.created_by from public.content_reviews r left join private.review_alerts a on a.ref = r.id
-            where r.status = '검수 대기' and r.kind in ('피드', '릴스') and r.removed_at is null and r.updated_at < now() - interval '3 minutes'
-              and (a.ref is null or (a.version < r.version and exists (select 1 from public.content_review_notes t where t.review_id = r.id and t.kind = '수정 요청' and t.version >= a.version and t.version < r.version)))
-              and not exists (select 1 from public.auto_slots s left join public.studio_items i on i.id = s.studio_id
-                               where r.id in (s.review_id, i.review_id) and s.status in ('확인 대기', '만드는 중') and (s.studio_id is not null or s.job_id is not null))
-            order by r.updated_at loop
-    if private.review_alert(v.id, v.title, case when v.version > 1 then v.version || '번째 판입니다. ' else '' end || v.kind || ' 제작이 끝났습니다. 그림과 게시 글을 확인해 주세요.', '/review?id=' || v.id, v.version, v.created_by) then n := n + 1; end if;
-  end loop;
-  -- 섭외 메일: 글과 받는 주소가 준비되어 '배포하기'를 기다리는 것
-  for v in select o.popup_id, coalesce(nullif(p.doc ->> 'title', ''), o.subject) as title from public.popup_outreach o join public.popups p on p.id = o.popup_id
-            where o.stage = '보낼 준비' and not o.stopped and coalesce(o.needs, '') = '' and coalesce(o.body, '') <> '' and o.updated_at < now() - interval '3 minutes'
-              and not exists (select 1 from private.review_alerts a where a.ref = o.popup_id)
-            order by o.updated_at loop
-    if private.review_alert(v.popup_id, '섭외 메일 ' || v.title, '보내기 전 글입니다. 내용과 받는 주소를 보고 배포하기를 누르면 나갑니다.', '/review?m=outreach&o=' || v.popup_id) then n := n + 1; end if;
-  end loop;
-  return n;
-end $$;
-
 notify pgrst, 'reload schema';
 
 insert into public.usage_checks (key, area, device, who, title, steps, expect, path, since, sort) values
