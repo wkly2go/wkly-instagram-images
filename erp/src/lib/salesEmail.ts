@@ -2,6 +2,8 @@
 // The same function renders the preview the administrator approves and the mail the dispatcher sends, so what is
 // approved is what is sent. Only the approved words are used; the layout adds no claims of its own.
 
+import {EXAMPLE_ALT, EXAMPLE_MARK} from './mailExample.ts'
+
 interface ProposalStep {step: string; period: string; work: string; output: string}
 interface ParsedProposal {
   title: string; summary: string; why: string; approach: string;
@@ -66,9 +68,9 @@ const FONT = "'Pretendard','Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',
 const P = `margin:0 0 12px;font-size:15px;line-height:1.75;color:${C.ink};`
 const H = (t: string) => `<tr><td style="padding:28px 40px 10px;"><div style="font-size:12px;letter-spacing:2px;color:${C.green};font-weight:700;">${esc(t)}</div></td></tr>`
 
-interface SalesEmailInput {subject: string; body: string; proposal?: string | null; sender: string}
+interface SalesEmailInput {subject: string; body: string; proposal?: string | null; sender: string; /** Address of the picture shown at the EXAMPLE_MARK line. */ example?: string}
 /** Table layout with inline styles only (mail apps drop <style>); light colours, 640px, readable on a phone. */
-export function renderSalesEmailHtml({subject, body, proposal, sender}: SalesEmailInput): string {
+export function renderSalesEmailHtml({subject, body, proposal, sender, example}: SalesEmailInput): string {
   const pr = proposal?.trim() ? parseProposal(proposal) : null
   const reply = `mailto:${encodeURIComponent(sender)}?subject=${encodeURIComponent('Re: ' + subject)}`
   const rows: string[] = []
@@ -78,7 +80,7 @@ export function renderSalesEmailHtml({subject, body, proposal, sender}: SalesEma
   const blocks = body.replace(/\r\n?/g, '\n').split(/\n{2,}|\n/).map(t => t.trim()).filter(Boolean)
   const closing = pr ? blocks.filter((t, i) => OPT_OUT.test(t) || (i === blocks.length - 1 && t.length <= 40 && /더위클리|아트리어/.test(t))) : []
   const opening = blocks.filter(t => !closing.includes(t))
-  rows.push(`<tr><td style="padding:18px 40px 4px;">${paras(opening.join('\n'), P)}</td></tr>`)
+  rows.push(`<tr><td style="padding:18px 40px 4px;">${example ? paras(opening.join('\n'), P).replace(`<p style="${P}">${EXAMPLE_MARK}</p>`, `<img src="${esc(example)}" alt="${EXAMPLE_ALT}" width="560" style="display:block;width:100%;max-width:560px;height:auto;margin:0 0 12px;">`) : paras(opening.join('\n'), P)}</td></tr>`)
   if (pr) {
     if (pr.why) { rows.push(H('왜 지금')); rows.push(`<tr><td style="padding:0 40px;">${paras(pr.why, P)}</td></tr>`) }
     if (pr.approach) { rows.push(H('수행 방식')); rows.push(`<tr><td style="padding:0 40px;"><div style="background:${C.tint};padding:18px 20px;">${paras(pr.approach, P.replace('margin:0 0 12px', 'margin:0 0 8px'))}</div></td></tr>`) }
