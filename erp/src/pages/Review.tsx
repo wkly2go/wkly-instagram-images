@@ -29,6 +29,7 @@ import '../components/studio/Studio.css'
 import '../components/studio/Interview.css'
 import './Review.css'
 
+const NewsDesk = lazy(() => import('../components/studio/newsroom/NewsDesk'))
 const StudioMake = lazy(() => import('../components/studio/StudioMake'))
 const CommentDesk = lazy(() => import('../components/studio/CommentDesk'))
 const LetterFrame = lazy(() => import('../components/studio/LetterFrame').then(m => ({ default: m.LetterFrame })))
@@ -40,9 +41,9 @@ const TONE: Record<ReviewStatus, Tone> = { '검수 대기': 'yellow', '수정 �
 /** 배포 단계의 탭 이름 (DB 값은 그대로) */
 const TAB_NAME: Record<(typeof REVIEW_TABS)[number], string> = { '검수 대기': '확인할 것', '수정 요청': '수정 요청', 승인: '승인', 게시함: '배포완료' }
 const ACCEPT = 'image/jpeg,image/png,image/webp,video/mp4'
-type Step = 'board' | 'make' | 'post' | 'ads' | 'research'
+type Step = 'news' | 'board' | 'make' | 'post' | 'ads' | 'research'
 const STEPS: { key: Step; label: string; tabs: (typeof REVIEW_TABS)[number][] }[] = [
-  { key: 'board', label: '대시보드', tabs: [] }, { key: 'make', label: '제작', tabs: [] },
+  { key: 'board', label: '대시보드', tabs: [] }, { key: 'news', label: '취재·기사', tabs: [] }, { key: 'make', label: '제작', tabs: [] },
   { key: 'post', label: '배포', tabs: ['검수 대기', '수정 요청', '승인', '게시함'] }, { key: 'ads', label: '광고', tabs: [] }, { key: 'research', label: '리서치', tabs: [] },
 ]
 
@@ -110,7 +111,7 @@ export default function Review() {
         {!trash && <ViewTabs label="단계" active={step} onPick={k => { setUpload(null); setTab(null); navigate(`/review?s=${k}`) }} items={STEPS.map(s => ({ key: s.key, label: s.label, count: s.key === 'post' ? list.filter(r => r.status === '검수 대기' || r.status === '수정 요청').length || undefined : undefined }))} />}
         </div>}
         {!trash && step === 'post' && <ViewTabs<string> label="배포 상태" active={talk ? 'comments' : tab} onPick={pickTab} items={tabItems} />}
-        {trash ? <StudioTrash /> : talk ? <Suspense fallback={<Empty>불러오는 중</Empty>}><CommentDesk roles={roles} /></Suspense> : step === 'make' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><StudioMake reviews={list} onUpload={() => { navigate('/review?s=post'); setUpload({ files: [], of: null }) }} /></Suspense> : step === 'board' || step === 'ads' || step === 'research' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><AdsWork key={step} stage={step} boost={<ContentAds reviews={list} />} /></Suspense> : <div className="rv-cols">
+        {trash ? <StudioTrash /> : step === 'news' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><NewsDesk reviews={list} roles={roles} /></Suspense> : talk ? <Suspense fallback={<Empty>불러오는 중</Empty>}><CommentDesk roles={roles} /></Suspense> : step === 'make' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><StudioMake reviews={list} onUpload={() => { navigate('/review?s=post'); setUpload({ files: [], of: null }) }} /></Suspense> : step === 'board' || step === 'ads' || step === 'research' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><AdsWork key={step} stage={step} boost={<ContentAds reviews={list} />} /></Suspense> : <div className="rv-cols">
           <section className="rv-list" aria-label="배포 목록">
             {error ? <p className="rv-sub">{error} <button type="button" className="btn btn-outline btn-sm" onClick={reload}>다시 불러오기</button></p>
               : shown.length ? (
