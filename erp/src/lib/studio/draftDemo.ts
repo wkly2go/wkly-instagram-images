@@ -27,7 +27,7 @@ export function createDemoDraftApi(): DraftApi {
   let list: Draft[] = [
     { ...base, id: 'demo-draft-1', kind: 'trend', line: 'trend', day: day(2), status: '확인 대기', title: '[예시] 손으로 떠서 완성하는 가방', article_id: 'demo-trend-1',
       topic: { topic: '[예시] 손뜨개 가방', angle: '뜨는 과정을 보여 주는 매장이 늘었다.', space: '', facts: [{ text: '[예시] 가나 백화점은 12월 1일부터 뜨개 매장 두 곳을 한 층에 모았다.', proofs: [{ url: 'https://example.com/1', outlet: '예시신문', date: '2026-12-02', quote: '12월 1일부터 뜨개 매장 두 곳을 한 층에' }, { url: 'https://example.com/2', outlet: '예시경제', date: '2026-12-03', quote: '뜨개 매장 두 곳이 나란히 문을 열었다' }] }] } },
-    { ...base, id: 'demo-draft-2', kind: 'trend', line: 'trend', day: day(3), status: '쓰는 중', stage: '확인' },
+    { ...base, id: 'demo-draft-2', kind: 'trend', line: 'trend', day: day(3), status: '쓰는 중', stage: '확인', asked_at: new Date().toISOString() },
     { ...base, id: 'demo-draft-3', day: day(1), title: '[예시] 모자부터 보이는 가게, 가나 상점의 여섯 자리', doc: doc('[예시] 모자부터 보이는 가게, 가나 상점의 여섯 자리', '[예시] 가나 상점은 1월 17일까지 성수동에서 뜨개 상점을 연다. 입구의 조형물과 안쪽 체험 자리를 한 방향 동선으로 이었다.') },
     { ...base, id: 'demo-draft-4', line: 'venue', form: '이번 달 신규', day: day(1), status: '고칠 것', title: '[예시] 천장 높이 5m, 새로 나온 대관 공간', checks: ['자료에 없는 숫자가 있습니다: 5m'], doc: doc('[예시] 천장 높이 5m, 새로 나온 대관 공간', '[예시] 성수동에 새로 나온 1층 대관 공간이다. 유리창이 길을 향해 두 면으로 열린다.') },
     { ...base, id: 'demo-draft-5', line: 'tour', form: '성수', day: day(0), status: '확인함', title: '[예시] 1월 첫 주 성수에서 걸어 볼 네 곳', doc: doc('[예시] 1월 첫 주 성수에서 걸어 볼 네 곳', '[예시] 성수역 3번 출구에서 시작해 걸어서 이어지는 네 곳을 골랐다.') },
@@ -37,6 +37,10 @@ export function createDemoDraftApi(): DraftApi {
   return {
     async listDrafts() { return list.filter(d => d.status !== '내림') },
     async saveDraft(id, revision, d, checks) { if (find(id).revision !== revision) throw new ApiError('그사이 바뀌었습니다. 새로 불러온 뒤 이어서 고쳐 주세요.'); put(id, { doc: d, title: d.title, checks, status: checks.length ? '고칠 것' : '확인 대기', revision: revision + 1 }); return revision + 1 },
+    async askTrend(on) {
+      if (list.some(d => d.kind === 'trend' && d.day === on && d.asked_at)) throw new ApiError('이미 맡긴 날입니다.')
+      list = [...list, { ...base, id: `demo-draft-${on}`, kind: 'trend', line: 'trend', day: on, status: '대기', stage: '조사', asked_at: new Date().toISOString() }]
+    },
     async setDraft(id, to, x = {}) {
       find(id)
       if (to === '게시함' && !/^https:\/\/www\.thewklyn\.com\/\S+$/.test(x.url ?? '')) throw new ApiError('홈페이지 글 주소를 적어 주세요.')

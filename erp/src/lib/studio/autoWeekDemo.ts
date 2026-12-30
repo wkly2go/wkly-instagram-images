@@ -1,6 +1,7 @@
 // 체험 모드의 한 주 자동 생성. 자료는 모두 지어낸 예시이고 카드는 서버와 같은 규칙(autoMake.ts)으로 만든다
 import { ApiError } from '../api'
 import { HOWTO, makeHowto, makeInterview, makeTour, makeVenue, mealIssue, type Made, type Popup } from './autoMake'
+import { ruleHowto } from './howtoRule'
 import type { AutoPopup, AutoSlot, AutoWeekApi } from './autoWeekApi'
 import { allSlots, missing, weekOf, type SeriesKey } from './model'
 import type { StudioApi } from './studioApi'
@@ -24,13 +25,13 @@ async function picture(name: string): Promise<File> {
   return new File([await new Promise<Blob>(ok => c.toBlob(b => ok(b!), 'image/jpeg', .8))], name, { type: 'image/jpeg' })
 }
 function make(s: AutoSpot, list: Popup[], permits: string[], n: number): Made | null {
-  const items = Array.from({ length: 4 }, (_, i) => ({ idx: n * 10 + i, title: `[예시] ${['향수', '문구', '디저트', '운동화'][i]} 팝업`, summary: '', cat: HOWTO[s.form]?.cats[0] ?? '', images: [`h${n}${i}`, `c${n}${i}`] }))
+  const items = Array.from({ length: 4 }, (_, i) => ({ idx: n * 10 + i, title: `[예시] ${['향수', '문구', '디저트', '운동화'][i]} 팝업`, summary: '[예시] 이름과 소제목이 붙은 첫 문장이다. 입구 옆에 대기 줄 자리를 두었다. 벽을 따라 선반을 걸고, 아래에 상자를 쌓았다.', cat: HOWTO[s.form]?.cats[0] ?? '', images: [`h${n}${i}`, `c${n}${i}`] }))
   const say = '들어오자마자 무엇을 하는 곳인지 알 수 있게 입구를 비워 두었습니다. 줄이 길어져도 안이 보입니다.'
   if (s.line === 'tour') return makeTour(s.form, s.day, list, { ok: permits, no: [] }, { at: `${s.day} 09:09`, areas: [['성수카페거리'], ['여의도'], ['홍대 관광특구']].map(([a]) => ({ a, f: Array.from({ length: 12 }, (_, i) => ({ h: String(i + 10), l: i > 6 ? 3 : i > 2 ? 2 : 1 })) })) })
   if (s.line === 'venue') return makeVenue(s.day, [{ idx: n, title: '[예시] 1층 스튜디오', summary: SPACE, images: n % 2 ? [`v${n}a`, `v${n}b`, `v${n}c`] : [`v${n}a`], points: [], apply: [] }], [])
   if (s.line === 'interview') return makeInterview(s.day, n % 3 ? [{ id: `i${n}`, brand: '[예시] 문구 브랜드', event_name: '[예시] 문구 팝업', venue: '성수', image_use: '가능', answers: { Q1: say, Q2: say, Q4: say, Q7: say, Q9: say }, photos: Array.from({ length: 5 }, (_, i) => ({ drive: `d${i}`, name: `i${n}${i}` })) } as never] : [], [])
   if (s.line === 'trend' && n < 20) { const d = trendDemo(), doc = trendCarousel(d, s.day); return { title: d.title.slice(0, 80), doc, pics: Object.fromEntries(allSlots('trend', doc).map((k, i) => [k, { name: `t${n}${i}` }])), used: ['demo'], wait: [] } as Made }
-  if (s.line === 'howto') return makeHowto(s.form, s.day, items, { foot: '사진으로 보는 네 곳', cover: { labels: ['바닥', '조명', '안내'], spots: [[.3, .62], [.62, .4], [.5, .54]] }, corners: items.map(() => ({ title: '먼저 보이게\n낮게 두기', lines: ['서는 자리를 표시해요', '글은 눈높이에 둬요', '한 명씩 지나가요'], spots: [[.3, .62], [.62, .4], [.5, .54]] })) })
+  if (s.line === 'howto') return makeHowto(s.form, s.day, items, n % 2 ? ruleHowto(s.form, s.day, items) : { foot: '사진으로 보는 네 곳', cover: { labels: ['바닥', '조명', '안내'], spots: [[.3, .62], [.62, .4], [.5, .54]] }, corners: items.map(() => ({ title: '먼저 보이게\n낮게 두기', lines: ['서는 자리를 표시해요', '글은 눈높이에 둬요', '한 명씩 지나가요'], spots: [[.3, .62], [.62, .4], [.5, .54]] })) })
   return null
 }
 
@@ -43,9 +44,9 @@ export function createAutoWeekDemo(studio: () => StudioApi, today = new Date()):
       const base: AutoSlot = { id: `demo-a${n}`, ...s, status: '자료 기다림', title: '', wait: [], services: [], studio_id: null, job_id: null, review_id: null, studio: null, job: null, meal: null }
       out.push(base)
       if (s.line === 'route') { Object.assign(base, { title: `WHAT’S ROUTE ${s.form}`, wait: [mealIssue(null)] }); continue }
-      if (isReelLine(s.line)) { const wait = n % 4 === 0; Object.assign(base, wait ? { wait: ['아직 쓰지 않은 촬영 영상을 기다립니다'] } : { status: '만드는 중', title: `WHAT’S ${s.line.toUpperCase()} [예시] 팝업`, job: { preview_path: null, status: '편집 중' } }); continue }
+      if (isReelLine(s.line)) { const wait = n % 4 === 0; Object.assign(base, wait ? { wait: ['아직 쓰지 않은 촬영 영상을 기다립니다'] } : { status: '만드는 중', title: `WHAT’S ${s.line.toUpperCase()} [예시] 팝업`, job: { preview_path: null, status: n % 4 === 1 ? '멘트 확인' : '편집 중' } }); continue }
       const m = make(s, list, [...permit.keys()], n)
-      if (!m) { base.wait = ['이 날짜의 트렌드 원고를 기다립니다']; continue }
+      if (!m) { base.wait = ['이 날짜의 트렌드 원고를 기다립니다. 직접 쓰거나 AI에게 맡겨 주세요']; continue }
       base.title = m.title
       if (!m.used.length) { base.wait = m.wait; continue }
       const id = `demo-auto-${n}`, series = s.line as SeriesKey
@@ -68,6 +69,7 @@ export function createAutoWeekDemo(studio: () => StudioApi, today = new Date()):
     async autoPopups(from, to) { return list.filter(p => p.start <= to && p.end >= from).map((p): AutoPopup => ({ slug: p.slug, title: p.title, region: p.region, start_on: p.start, end_on: p.end, ok: permit.get(p.slug) ?? null })) },
     async setPermit(p, ok) { permit.set(p.slug, ok) },
     async switchAuto(make, publish) { on = { make, publish } },
+    async rewriteHowto() { throw new ApiError('체험 모드에서는 AI를 쓰지 않습니다.') },
     async makeAuto() { throw new ApiError('체험 모드에서는 새로 만들지 않습니다.') },
     async approveAuto(id, review, x) { Object.assign(await one(id), { status: '승인', review_id: review, services: x.services, wait: [] }) },
     async setAuto(id, to) { const s = await one(id); s.status = to === '쉼' ? '쉼' : s.wait.length || !s.studio ? '자료 기다림' : '확인 대기' },

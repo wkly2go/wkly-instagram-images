@@ -51,7 +51,12 @@
 .abud .acon-meter { margin-inline: 8px; }
 .abud-table { table-layout: fixed; }
 .abud-table th:nth-child(2), .abud-table th:nth-child(3), .abud-table th:nth-child(4) { width: 92px; }
+.abud-table th:nth-child(5) { width: 274px; }
+.abud-table td { vertical-align: middle; }
 .abud-table td:first-child { white-space: normal; }
+.abud-table .abud-use { padding-block: 4px; }
+.abud-use .seg > button { white-space: nowrap; font-size: var(--fs-body); }
+.abud-help { margin: 12px 8px 4px; font-size: var(--fs-body); color: var(--tx-sub); }
 .abud-table td small { margin-left: 10px; font-size: 12px; color: var(--tx-sub); }
 .abud-fore { margin: 8px 8px 0; font-size: var(--fs-body); color: var(--tx-sub); }
 .abud-fore b { color: var(--tx-title); font-variant-numeric: tabular-nums; }
@@ -66,8 +71,12 @@
 .abud-foot label { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .abud-foot .input { width: 96px; text-align: right; }
 @media (max-width: 700px) {
-  .abud-table th:nth-child(2), .abud-table th:nth-child(3) { width: 66px; }
-  .abud-table th:nth-child(4) { width: 76px; }
+  /* 쓰는 방법은 같은 일의 둘째 줄로 (한 줄에 다섯 칸이 들어가지 않음) */
+  .abud-table, .abud-table thead, .abud-table tbody { display: block; }
+  .abud-table tr { display: grid; grid-template-columns: minmax(0, 1fr) 66px 66px 76px; align-items: center; border-bottom: 1px solid var(--v8-line); }
+  .abud-table th, .abud-table td { width: auto !important; border: 0; }
+  .abud-table th:nth-child(5) { display: none; }
+  .abud-table .abud-use { grid-column: 1 / -1; padding: 0 8px 10px; }
   .abud-out dl > div { grid-template-columns: 1fr; gap: 2px; }
   .abud-table td small { display: block; margin: 1px 0 0; }
 }

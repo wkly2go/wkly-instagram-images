@@ -10,6 +10,7 @@ import { COMMENT_FRESH_MS, commentTab, needsCare, sortComments, type CommentDesk
 import { isReviewer, type ReviewRoles } from '../../lib/contentReview'
 import { relativeLabel } from '../../lib/date'
 import { connectYoutubeComments } from '../../lib/googleConnect'
+import { answeredBy } from '../../../supabase/functions/comment-reply/rules.ts'
 import './CommentDesk.css'
 
 const NAME = { instagram: '인스타그램', youtube: '유튜브' }
@@ -41,7 +42,7 @@ export default function CommentDesk({ roles }: { roles: ReviewRoles }) {
       <section className="cd-top" aria-label="댓글 전담 에이전트">
         <div className="cd-state">
           <h2>댓글 전담 에이전트 {state.on ? '켜짐' : '꺼짐'}</h2>
-          <p className="rv-sub">{state.on ? '10분마다 새 댓글을 읽고 오전 8시와 밤 10시 사이에 모두 답합니다. 모르는 것은 기사를 찾아 출처와 함께 답하고, 문의와 불만은 안내하는 답글을 단 뒤 챙길 것에 남깁니다. 욕설과 광고에는 답하지 않습니다.' : '10분마다 새 댓글을 읽고 답글을 준비만 합니다. 켜기 전에는 저절로 달리지 않습니다.'}</p>
+          <p className="rv-sub">{state.on ? '10분마다 새 댓글을 읽고 오전 8시와 밤 10시 사이에 모두 답합니다. 우리 자료로 먼저 답하고 모르는 것만 AI가 기사를 찾아 출처와 함께 답합니다. 문의와 불만은 안내하는 답글을 단 뒤 챙길 것에 남깁니다. 욕설과 광고에는 답하지 않습니다.' : '10분마다 새 댓글을 읽고 답글을 준비만 합니다. 켜기 전에는 저절로 달리지 않습니다.'}</p>
           {state.info?.ai && <p className="cd-bad">{state.info.ai}</p>}
         </div>
         <div className="cd-btns">
@@ -102,7 +103,7 @@ function Item({ c, may, on }: { c: PostComment; may: boolean; on: boolean }) {
       {why && <p className={c.error ? 'cd-bad' : 'rv-sub'}>{why}</p>}
       {hidden && <p className="rv-sub">{who(c.hidden_by, '팀원')}{c.hidden_at && ` · ${relativeLabel(c.hidden_at)}`}</p>}
       {(writes || (!hidden && c.reply)) && <div className="cd-a">
-        <b>더위클리 답글{sent && <span className="rv-sub"> · {c.sent_by ? who(c.sent_by, '팀원') : '자동'}{c.sent_at && ` · ${relativeLabel(c.sent_at)}`}</span>}</b>
+        <b>더위클리 답글{c.reply && <span className="rv-sub"> · {c.sent_by ? who(c.sent_by, '팀원') : answeredBy(c)}{sent && c.sent_at && ` · ${relativeLabel(c.sent_at)}`}</span>}</b>
         {writes ? <div className="cd-write">
           <textarea className="input" rows={Math.min(5, Math.max(1, text.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 26)), 0)))} maxLength={500} value={text} aria-label={`${c.author} 댓글에 답글`} placeholder="답글 쓰기" onChange={e => setText(e.target.value)} />
           <Button kind="primary" size="sm" disabled={busy || !text.trim()} onClick={() => void send()}>답글 달기</Button>
