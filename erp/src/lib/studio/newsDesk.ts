@@ -103,3 +103,9 @@ export function exactVersion(article: Article, s: StoryRow, reviews: Review[]) {
     s.home_review_id === home.id && same(article.home_post, storyRow(s.id, s.doc, photos)) &&
     article.social.every(c => reviews.some(r => r.id === c.review_id && r.version === c.version && usable(r, c.service)))
 }
+
+/** 분자나 분모가 없거나 도달이 0일 때는 성과율을 만들지 않는다. */
+export function perThousand(value: number | null, reach: number | null) {
+  if (reach == null || reach <= 0 || value == null || value < 0 || !Number.isFinite(value) || !Number.isFinite(reach)) return '—'
+  return (value * 1000 / reach).toLocaleString('ko-KR', { maximumFractionDigits: 2 }) + '건'
+}

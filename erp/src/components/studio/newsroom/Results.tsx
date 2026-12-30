@@ -5,7 +5,7 @@ import { useApp, useAsync } from '../../../lib/app'
 import { MEDIA_NAME, mediaOf } from '../../../lib/contentReview'
 import { dateTimeLabel } from '../../../lib/date'
 import type { NewsApi } from '../../../lib/studio/newsApi'
-import type { Article, Progress } from '../../../lib/studio/newsDesk'
+import { perThousand, type Article, type Progress } from '../../../lib/studio/newsDesk'
 import { ask } from '../../Ask'
 import { Button, Empty } from '../../ui'
 
@@ -54,6 +54,7 @@ export default function Results({ article: a, news, reviewer, refresh }: { artic
           if (await ask(MEDIA_NAME[c.service] + '에 게시되지 않은 것을 확인하고 이 채널만 다시 시도할까요?')) void request(() => news.retry(a.id, c.service), '재시도를 요청했습니다.')
         }}>이 채널만 다시 시도</Button></div>}
         <dl className="nd-numbers">{(Object.keys(metrics) as (keyof typeof metrics)[]).map(k => <div key={k}><dt>{metrics[k]}</dt><dd>{c.metrics?.[k]?.toLocaleString() ?? '—'}</dd></div>)}</dl>
+        {c.metrics && c.metrics.reach != null && c.metrics.reach > 0 && <p>도달 1,000회당　저장 {perThousand(c.metrics.saves, c.metrics.reach)}　공유 {perThousand(c.metrics.shares, c.metrics.reach)}</p>}
         <p className="nd-quiet">{c.metrics?.measured_at ? '측정 ' + dateTimeLabel(c.metrics.measured_at) : '측정값 없음'}</p>
       </section>)}
     </div>
@@ -84,7 +85,7 @@ export default function Results({ article: a, news, reviewer, refresh }: { artic
           if (await ask('내용을 바꾸지 않고 같은 승인본의 발행을 재개할까요?')) void request(() => news.resume(a.id), '재개를 요청했습니다.')
         }}>같은 승인본 재개</Button></div> : <>
           <input aria-label="보류 사유" value={reason} onChange={e => setReason(e.target.value)} placeholder="보류 사유" maxLength={500}/>
-          <div><Button kind="outline" disabled={busy || !reason.trim()} onClick={() => void request(() => news.hold(a.id, reason), '남은 발행을 보류했습니다.')}>대기 중인 발행 보류</Button></div>
+          <div><Button kind="outline" disabled={busy || !reason.trim()} onClick={() => void request(async () => { await news.hold(a.id, reason); setReason('') }, '남은 발행을 보류했습니다.')}>대기 중인 발행 보류</Button></div>
         </>}
       </section>}
     </div>

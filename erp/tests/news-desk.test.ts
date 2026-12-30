@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import type { Review, ReviewFile } from '../src/lib/contentReview.ts'
 import { IMAGE_MAX, PUBLISH_MAX } from '../src/lib/reelPublish.ts'
 import {
-  emptyBrief, exactVersion, localTime, newCopy, submission, toInstant, usable, visitFact,
+  emptyBrief, exactVersion, localTime, newCopy, perThousand, submission, toInstant, usable, visitFact,
   type Article, type Draft,
 } from '../src/lib/studio/newsDesk.ts'
 import type { Visit } from '../src/lib/studio/newsField.ts'
@@ -176,4 +176,12 @@ test('한국 시간으로 예약하고 UTC로 저장하며 연도 변경과 잘�
   assert.equal(localTime(null), '')
   assert.equal(localTime('invalid'), '')
   for (const input of ['', '2027-02-29T10:00', '2027-05-04T24:00', '2027-05-04T01:02Z']) assert.equal(toInstant(input), null)
+})
+
+test('도달 1,000회당 저장·공유는 미수집과 실측 0을 구분한다', () => {
+  assert.equal(perThousand(null, 100), '—')
+  assert.equal(perThousand(0, null), '—')
+  assert.equal(perThousand(0, 100), '0건')
+  assert.equal(perThousand(1, 0), '—')
+  assert.equal(perThousand(4, 993), '4.03건')
 })
