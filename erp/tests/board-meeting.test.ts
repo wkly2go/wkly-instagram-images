@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import { bulletLines, bulletOf, toggleBullets, type PEl } from '../src/lib/boardProps.ts'
-import { chunkText, durationLabel, emptyMeeting, meetingDay, meetingNames, minutesSlides, minutesText } from '../src/lib/boardMeeting.ts'
+import { chunkText, durationLabel, emptyMeeting, meetingDay, meetingNames, minutesSlides, minutesText, recordOnly } from '../src/lib/boardMeeting.ts'
 import { parseMeetingTodos } from '../src/lib/meetingTodos.ts'
 import { meetingDirs, meetingFileOk } from '../supabase/functions/drive-upload/submitDocs.ts'
 
@@ -53,4 +53,14 @@ test('minutes slides: one meeting slide, long talk split into extra slides', () 
   assert.equal(s[0].layout, 'meeting')
   assert.ok(s.length >= 3)
   assert.ok(chunkText(long).every(c => c.length <= 520))
+})
+
+test('iPad and iPhone record only: speech recognition would mute the recorder there', () => {
+  const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15'
+  assert.equal(recordOnly(mac, 5), true) // iPadOS Safari reports itself as a Mac
+  assert.equal(recordOnly('Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/140.0 Mobile/15E148 Safari/604.1', 5), true)
+  assert.equal(recordOnly('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1', 5), true)
+  assert.equal(recordOnly(mac, 0), false)
+  assert.equal(recordOnly('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/140.0 Safari/537.36', 10), false)
+  assert.equal(recordOnly('Mozilla/5.0 (Linux; Android 15; SM-S928N) AppleWebKit/537.36 Chrome/140.0 Mobile Safari/537.36', 5), false)
 })

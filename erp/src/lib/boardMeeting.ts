@@ -3,6 +3,7 @@
 //   → 누르면 보드에 회의록 슬라이드 · 보고 · 결재 '회의록'(할 일 만들기는 거기서 고름 — MeetingTodos)
 //  받아쓰기는 브라우저 음성 인식(무료 · 크롬 · 사파리) — 사람이 고쳐 쓰는 초안. AI 정리는 붙이지 않음(누를 때만 쓰는 기존 '회의록 AI'는 결재 화면에)
 //  순수 함수만 (시험 tests/board-meeting.test.ts)
+import { installDevice } from './installDevice.ts'
 import type { SlideSpec } from './slideMaker.ts'
 
 export interface MeetingFields {
@@ -15,6 +16,9 @@ export interface MeetingFields {
   transcript: string
 }
 export const emptyMeeting = (title = ''): MeetingFields => ({ title, where: '', who: '', agenda: '', decisions: '', todos: '', transcript: '' })
+
+/** 아이패드 · 아이폰(크롬도 속은 사파리)은 음성 인식을 켜면 녹음 마이크가 음소거됨 — 받아쓰기를 켜지 않고 녹음만 (2026-12-30) */
+export const recordOnly = (ua: string, touchPoints: number): boolean => ['ipad', 'iphone'].includes(installDevice(ua, touchPoints))
 
 const pad = (n: number) => String(n).padStart(2, '0')
 /** 한국 시각 조각 */

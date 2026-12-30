@@ -1,12 +1,13 @@
 // 화이트보드 › 회의 녹음 창 (2026-12-21 대표 '회의록 작성을 위한 저장 기능과 녹음 기능을 만들어' · 규칙 lib/boardMeeting.ts)
-//  - 녹음(마이크) + 받아쓰기(브라우저 음성 인식 · 무료 · 크롬 · 사파리 — 안 되는 곳은 녹음만)
+//  - 녹음(마이크) + 받아쓰기(브라우저 음성 인식 · 무료 · PC 크롬 · 사파리 — 안 되는 곳은 녹음만)
+//  - 아이패드 · 아이폰은 녹음만: 음성 인식과 녹음이 마이크를 함께 못 써 녹음이 음소거됨 (2026-12-30)
 //  - 끝내면 저절로: 프로젝트 드라이브 01.협의자료/03.회의록/<YYMMDD>_회의 에 녹음 · 받아쓴 글 (새 파일만 · 드라이브 연동 규칙)
 //  - 누르면: 보드에 회의록 슬라이드 · 보고 · 결재 '회의록'으로 저장(거기서 할 일로 만들 수 있음)
 //  - 창을 닫아도 녹음은 이어짐(머리 줄 마이크 단추에 빨간 점) — 보드를 떠나면 녹음이 끝나니 그 전에 '끝내기'
 import { useEffect, useRef, useState } from 'react'
 import { FolderOpen, Mic, Pause, Play, Presentation, Save, Square, X } from 'lucide-react'
 import type { SlideSpec } from '../lib/slideMaker'
-import { durationLabel, emptyMeeting, joinTranscript, meetingDay, meetingNames, minutesSlides, minutesText, type MeetingFields } from '../lib/boardMeeting'
+import { durationLabel, emptyMeeting, joinTranscript, meetingDay, meetingNames, minutesSlides, minutesText, recordOnly, type MeetingFields } from '../lib/boardMeeting'
 
 export interface MeetingSource {
   /** 프로젝트 드라이브 03.회의록 에 새 파일로 · 프로젝트에 드라이브 폴더가 없으면 null */
@@ -15,16 +16,19 @@ export interface MeetingSource {
   saveMinutes(p: { title: string; content: string; projectId: string | null; boardId: string }): Promise<void>
 }
 type Phase = 'idle' | 'recording' | 'paused' | 'saving' | 'done' | 'error'
+const applePad = () => recordOnly(navigator.userAgent, navigator.maxTouchPoints || 0)
 type SR = { lang: string; continuous: boolean; interimResults: boolean; start(): void; stop(): void; abort(): void; onresult: ((e: { resultIndex: number; results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null; onend: (() => void) | null; onerror: ((e: { error: string }) => void) | null }
 const speechCtor = (): (new () => SR) | null => {
   const w = window as unknown as { SpeechRecognition?: new () => SR; webkitSpeechRecognition?: new () => SR; wklyDesktop?: unknown }
   if (w.wklyDesktop) return null // PC 프로그램(일렉트론)은 구글 음성 인식 열쇠가 없어 늘 실패
+  if (applePad()) return null // 켜면 녹음 마이크가 음소거됨
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null
 }
 const pickMime = () => {
   const c = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus']
   return typeof MediaRecorder !== 'undefined' ? c.find(m => MediaRecorder.isTypeSupported?.(m)) ?? '' : ''
 }
+const MIC_CUT = '마이크 소리가 끊겼습니다. 통화나 마이크를 쓰는 다른 앱을 닫아 주세요. 계속 끊기면 끝내고 새로 녹음해 주세요.'
 const clock = (s: number) => `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
 
 export function BoardMeeting({ boardId, projectId, boardTitle, source, hidden, onClose, onLive, onSlides, onNote, toast }: {
@@ -112,7 +116,7 @@ export function BoardMeeting({ boardId, projectId, boardTitle, source, hidden, o
       s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })
     } catch {
       setPhase('error')
-      setMsg('마이크를 쓸 수 없습니다. 브라우저 주소 줄 왼쪽 자물쇠 › 마이크를 허용해 주세요.')
+      setMsg(applePad() ? '마이크를 쓸 수 없습니다. 아이패드 · 아이폰 설정에서 쓰는 브라우저(크롬 · 사파리)의 마이크를 켜고 다시 열어 주세요.' : '마이크를 쓸 수 없습니다. 브라우저 주소 줄 왼쪽 자물쇠 › 마이크를 허용해 주세요.')
       return
     }
     try {
@@ -120,6 +124,13 @@ export function BoardMeeting({ boardId, projectId, boardTitle, source, hidden, o
       const r = new MediaRecorder(s, { ...(mime ? { mimeType: mime } : {}), audioBitsPerSecond: 32000 })
       chunks.current = []
       r.ondataavailable = e => { if (e.data.size) chunks.current.push(e.data) }
+      // 다른 앱 · 통화가 마이크를 가져가면 소리 없이 녹음되니 바로 알림
+      const track = s.getAudioTracks()[0]
+      if (track) {
+        track.onmute = () => setMsg(MIC_CUT)
+        track.onunmute = () => setMsg(m => (m === MIC_CUT ? '' : m))
+        track.onended = () => setMsg(MIC_CUT)
+      }
       r.start(10_000)
       media.current = r
       stream.current = s
@@ -173,6 +184,7 @@ export function BoardMeeting({ boardId, projectId, boardTitle, source, hidden, o
       const mime = r.mimeType || 'audio/webm'
       const blob = new Blob(chunks.current, { type: mime })
       media.current = null
+      if (!blob.size) { setPhase('error'); setMsg('녹음된 소리가 없습니다. 마이크를 쓰는 다른 앱을 닫고 다시 녹음해 주세요.'); return }
       const fields = latest.current
       void store(blob, mime, fields.transcript).then(url => { if ([fields.transcript, fields.agenda, fields.decisions, fields.todos].some(t => t.trim())) onNote?.({ fields: latest.current, startMs: start.current, audioUrl: url }) })
     }
@@ -226,7 +238,7 @@ export function BoardMeeting({ boardId, projectId, boardTitle, source, hidden, o
         </div>
         <p className="t-cap">
           {live ? '참석자에게 이 회의가 녹음된다는 것을 알려 주세요. ' : ''}
-          {hear === 'none' ? '이 브라우저에서는 받아쓰기가 안 됩니다 — 녹음만 저장합니다(크롬 · 사파리에서 열면 받아쓰기). ' : '받아쓰기는 브라우저 음성 인식(무료)이라 틀린 곳이 있을 수 있습니다 — 고쳐 쓰세요. '}
+          {applePad() ? '아이패드 · 아이폰에서는 녹음만 저장합니다(받아쓰기는 PC 크롬에서). 녹음하는 동안 화면을 켜 두세요. ' : hear === 'none' ? '이 브라우저에서는 받아쓰기가 안 됩니다 — 녹음만 저장합니다(크롬 · 사파리에서 열면 받아쓰기). ' : '받아쓰기는 브라우저 음성 인식(무료)이라 틀린 곳이 있을 수 있습니다 — 고쳐 쓰세요. '}
           {projectId ? '끝내면 녹음 · 받아쓴 글이 이 프로젝트 드라이브 01.협의자료 › 03.회의록 › 날짜_회의 에 저장됩니다.' : '프로젝트 보드에서 녹음하면 드라이브에 저절로 저장됩니다.'}
         </p>
         {msg && <p className="err">{msg}</p>}
