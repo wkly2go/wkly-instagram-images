@@ -3,7 +3,7 @@
 import type { Pictures } from './pictures'
 import type { SeriesKey, StudioDoc } from './model'
 import { art, box, bubble, checker, drawLayers, fade, glass, INK, LIME, logo, no, PAPER, part, PARTS, photo, PINK, plate, record, save, say, stamp, together, tri, tris, using, wideOf, x, YELLOW } from './brush.ts'
-import { classicFields, classicPreview, classicSlots, HOURS, LEVELS, MAP, pinsOf } from './classicModel.ts'
+import { classicFields, classicPreview, classicSlots, HOURS, LEVELS, MAP, pinsOf, QA_TALL } from './classicModel.ts'
 import { boundIn, freeOf, refit, sizeOf, type Layer, type Look } from './layers.ts'
 import { howto, interview2, REGION, route, tour2, trend2, venue2 } from './series.ts'
 export { loadClassic } from './brush.ts'
@@ -102,6 +102,75 @@ function interview(d: StudioDoc, n: number) {
     plate(99, y + 16, 923, h, PAPER, 6); plate(78, y, 923, h, PAPER, 6)
     say(v[3], 118, y + 36, 843, o)
     logo(443, 1292, 195, INK)
+  }
+  checker(0, 1412, W, 14.2, INK, YELLOW)
+}
+
+/** 브랜드 인터뷰 (2026-12-30 대표 '앞으로 작업 시 오늘 인터뷰 큐레이션 작업물 기준으로'). 수치는 그날 완성본 세 편의 피그마에서 옮김. 끝 장은 예전 그대로 */
+function interview3(d: StudioDoc, n: number) {
+  const v = d.pages[n], slots = classicSlots(d, n), { addr, term, by } = what(d)
+  if (v[0] === 'end3') return outro(YELLOW, INK, PAPER)
+  box(0, 0, W, H, YELLOW)
+  const small: Look = { size: 15, lh: 25, font: MONO, sp: 0 }
+  const credit = (right: number, y: number, size: number) => { if (by) say(by.includes('@') || /^사진/.test(by) ? by : `사진 제공: ${by}`, right - 640, y, 640, { size, lh: 22, wt: 500, align: 'right', rows: 1 }) }
+  if (v[0] === 'cover3') {
+    photo(slots[0], 33, 31, 1014, 1349)
+    fade(33, 31, 1014, 1349, [[0, '#000'], [0.09, '#000'], [0.24, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,0)']])
+    fade(33, 1130, 1014, 250, [[0, 'rgba(0,0,0,0)'], [0.61, 'rgba(0,0,0,.8)'], [1, 'rgba(0,0,0,.88)']])
+    logo(443, 82, 195, PAPER)
+    const line: Look = { size: 30, lh: 43, wt: 900, col: PAPER, sp: -0.02, rows: 1 }
+    say(v[2], 633, 246, 258, line)
+    if (v[3]) say(`from. ${v[3]}`, 633, 289, 392, line)
+    tris(903, 254, 13, 20, 22, 4, PAPER, true)
+    whats([77, 201, 511, 166], [431, 354, 573, 212], 19, 17, 212, true)
+    // 제목은 뜻이 끊기지 않는 곳에서 사람이 줄을 나눔. 두 줄까지, 오른쪽 맞춤
+    say(v[4], 437, 358, 548, { size: 54.9, lh: 75, wt: 900, align: 'right', rows: 2, fit: 208, mid: true })
+    cursor(77, 409)
+    stamp('interview', 420, 790)
+    tris(142, 963, 13, 20, 23, 4, PAPER, true)
+    tris(853, 963, 13, 20, 23, 6, PAPER, true)
+    for (const [l, t] of [[139.4, 1001], [116.2, 1027.1], [93, 1053.2]]) plate(l, t, 847.6, 219.3, PAPER, 5, true)
+    together(() => { for (const [l, t, w, h] of [[70, 1033, 32, 4], [70, 1033, 4, 39], [952, 1267, 32, 4], [980, 1232, 4, 39]]) box(l, t, w, h, PAPER) })
+    say(v[5], 130, 1078, 780, { size: 30, lh: 58, wt: 900, hotWt: 900, fit: 174, mid: true, rows: 3 })
+    say(addr.replace(/\s*\n\s*/g, ' '), 90, 1293, 370, { ...small, col: PAPER, lh: 24, rows: 1 })
+    // 가운데 화살표는 늘 체크 위의 보이는 자리에
+    tris(472, 1298, 11, 16, 15.6, 9, PAPER, true)
+    say(term, 622, 1293, 360, { ...small, col: PAPER, lh: 24, rows: 2, align: 'right' })
+    checker(33, 1352, 1014, 14.08, YELLOW, null)
+    return credit(1047, 1392, 15)
+  }
+  say(addr, 62, 60, 290, { ...small, rows: 2 })
+  say(term, 728, 60, 290, { ...small, rows: 2, align: 'right' })
+  tris(361, 77, 10, 14, 33.5, 12, INK)
+  if (v[0] === 'photo3') {
+    for (const l of [-866, 1013]) plate(l, 143, 932, 1228, null, 7, false, 466)
+    photo(slots[0], 74, 143, 932, 1228, false, 466)
+    fade(74, 143, 932, 1228, [[0, 'rgba(0,0,0,.28)'], [260 / 1228, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,0)']], 466)
+    plate(74, 143, 932, 1228, null, 7, false, 466)
+    logo(443, 167, 195, PAPER)
+    const up = v[5] !== '아래', heads = [v[2], v[3]].filter(s => s?.trim())
+    heads.forEach((s, i) => {
+      const y = (up ? 261 : heads.length > 1 ? 1060 : 1115) + 111 * i, o: Look = { size: 80, lh: 111, wt: 900, align: 'center', rows: 1 }
+      const w = Math.min(960, wideOf(s, 9999, o) + 48)
+      plate(540 - w / 2, y, w, 114, PAPER, 6)
+      say(s, 540 - w / 2 + 20, y + 1, w - 40, o)
+    })
+    if (v[4]?.trim()) {
+      const o: Look = { size: 34, lh: 48, wt: 500, hotWt: 700, sp: -0.02, rows: 2 }, tall = say(v[4], 0, 0, 700, o, true), w = Math.min(780, wideOf(v[4], 700, o) + 64), h = Math.max(200, tall + 104)
+      const l = up ? 142 : 74, y = up ? 1282 - h : 264
+      bubble(l, y, w, h, up ? 0.85 : 0.57, up, PAPER)
+      say(v[4], l + 32, y + (h - tall) / 2, 716, o)
+    }
+    credit(1006, 1374, 12)
+  } else {
+    plate(79, 171, 922, 127, PAPER, 6, true)
+    { const o: Look = { size: 100, lh: 120, font: MONO, sp: -0.015, rows: 1 }; say('BRAND', 120, 175, 330, o); say('INTERVIEW', 454, 175, 560, { ...o, sp: -0.047 }) }
+    say(`Q. ${(v[2] ?? '').replace(/^Q\.\s*/, '')}`, 75, 330, 925, { size: 30, lh: 45, wt: 900, sp: -0.03, col: '#1C1C1C', rows: 1 })
+    // 답변은 왼쪽 맞춤만. 양쪽 맞춤은 낱말 사이가 들쭉날쭉해져 쓰지 않음
+    const o: Look = { size: 31, lh: 48.05, wt: 500, hotWt: 900, sp: -0.02, gap: 19, fit: QA_TALL - 72 }, h = Math.round(say(v[3], 0, 0, 843, o, true) + 72)
+    plate(99, 404, 923, h, PAPER, 6, true); plate(78, 392, 923, h, PAPER, 6, true)
+    say(v[3], 118, 428, 843, o)
+    logo(454, 1292, 195, INK)
   }
   checker(0, 1412, W, 14.2, INK, YELLOW)
 }
@@ -389,7 +458,8 @@ function trend(d: StudioDoc, n: number) {
 
 /** 2026-12-26 확정 디자인의 장은 series.ts, 그 전에 만든 장은 여기 예전 모양 그대로 */
 const pick = (old: Draw, next: Draw): Draw => (d, n) => (/2$/.test(d.pages[n][0]) ? next : old)(d, n)
-const DRAW: Partial<Record<SeriesKey, Draw>> = { interview: pick(interview, interview2), venue: pick(venue, venue2), tour: pick(tour, tour2), trend: pick(trend, trend2), route, howto, free: () => box(0, 0, W, H, PAPER) }
+const talk: Draw = (d, n) => (/3$/.test(d.pages[n][0]) ? interview3 : pick(interview, interview2))(d, n)
+const DRAW: Partial<Record<SeriesKey, Draw>> = { interview: talk, venue: pick(venue, venue2), tour: pick(tour, tour2), trend: pick(trend, trend2), route, howto, free: () => box(0, 0, W, H, PAPER) }
 
 /** 이 장을 요소로 나눔: 직접 편집한 장이면 적어 둔 것, 아니면 지금 디자인을 받아 적은 것. 글은 장의 글 칸과 이어 둠 */
 const seen = new WeakMap<StudioDoc, (Layer[] | undefined)[]>()

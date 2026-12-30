@@ -40,6 +40,8 @@ export function weekTodo(slots: AutoSlot[], today: string): Todo[] {
     if (s.line === 'interview' && s.wait.some(w => w.includes('허락'))) out.push({ key: s.id, what: 'interview', name, text: '이미지 사용 허락 확인하기', slot: s })
     else if (needsPins(s)) out.push({ key: s.id, what: 'pins', name, text: '사진에서 번호 자리 누르기', slot: s })
     else if (n) out.push({ key: s.id, what: 'photo', name, text: `사진 ${n}장 넣기`, slot: s })
+    // 빈 답을 다른 답으로 채우지 않고 사람에게 알림(2026-12-30 대표 '답변 없을 시 나에게 보고해')
+    else if (s.line === 'interview' && s.wait.some(w => w.includes('질문의 답변'))) out.push({ key: s.id, what: 'interview', name, text: '답이 없는 질문 확인하기', slot: s })
   }
   return out
 }

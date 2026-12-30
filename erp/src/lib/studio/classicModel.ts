@@ -5,6 +5,7 @@
 //  - **두 별표** 로 감싼 말은 강조: 인터뷰는 굵게, 공간 대관은 분홍 칠, 트렌드 리포트는 노란 글자
 import { boundIn, freeOf, freeSlots, withFree, type Layer } from './layers.ts'
 import type { Field, SeriesKey, StudioDoc } from './model.ts'
+import { bodyTags } from './tags.ts'
 
 export type ClassicKey = Exclude<SeriesKey, 'brand' | 'items'>
 interface Text { label: string; long?: boolean; /** 비워도 되는 칸 */ free?: boolean; options?: string[]; max?: number; start?: string; /** 미리보기에 보일 예시 (여러 줄로 나뉘는 칸) */ show?: string }
@@ -29,6 +30,11 @@ export const KINDS: Record<ClassicKey, Record<string, Kind>> = {
     photo2: { name: '사진', slots: ['사진'], many: 12, texts: [t('제목 첫 줄'), t('제목 둘째 줄', FREE), t('말풍선 (세 줄까지)', { long: true, free: true }), t('제목 자리', { options: ['아래', '위'] })] },
     qa2: { name: '질문과 답', slots: [], many: 8, texts: [t('질문 1'), t(`답변 1 (문단 사이는 빈 줄 · 강조 ${EMPH})`, { long: true, max: 900 }), t('질문 2', FREE), t('답변 2', { long: true, max: 900, free: true })] },
     end2: { name: '마지막', slots: [], texts: [t('첫 줄', { start: '우리 브랜드도 인터뷰하고 싶다면' }), t('둘째 줄', { start: DM })] },
+    // 2026-12-30 대표가 직접 고친 세 편의 디자인. 새로 만드는 인터뷰는 모두 이것
+    cover3: { name: '표지', slots: ['표지 사진'], texts: [t('브랜드 이름'), t('from. 뒤에 적을 이름', FREE), t('팝업 제목 (두 줄까지)', { long: true, show: '팝업 제목을\n두 줄까지' }), t('소개 세 줄 (담당자 말투로)', { long: true, show: '어떤 콘셉트로 기획했어요\n공간을 이렇게 나눴어요\n여기에서 이것을 해 볼 수 있어요' })] },
+    photo3: { name: '사진', slots: ['사진'], many: 4, texts: [t('제목 첫 줄'), t('제목 둘째 줄', FREE), t('말풍선 (두 줄까지)', { long: true, free: true }), t('제목 자리', { options: ['위', '아래'] })] },
+    qa3: { name: '질문과 답', slots: [], many: 12, texts: [t('질문 (짧게 한 줄)'), t(`답변 (받은 그대로 · 문단 사이는 빈 줄 · 중요한 문장만 ${EMPH})`, { long: true, max: 900 })] },
+    end3: { name: '마지막', slots: [], texts: [] },
   },
   venue: {
     cover: { name: '표지', slots: ['표지 사진'], texts: [t('작은 글 첫 줄', { start: '공간 큐레이션' }), t('작은 글 둘째 줄 (동네)'), t('공간 이름'), t('소개 글 (두 줄까지)', LONG), t('영문 주소')] },
@@ -100,12 +106,16 @@ const SHARED: Record<ClassicKey, Text[]> = {
 }
 /** 표지가 확정 디자인이면 새 목록: 날짜가 모든 시리즈에 들어가고, 공간 소개는 영문 칸이 없음 */
 const isNew = (d: StudioDoc) => /2$/.test(d.pages[0]?.[0] ?? '')
-const sharedOf = (key: ClassicKey, d: StudioDoc): Text[] => (!isNew(d) ? SHARED[key] : key === 'interview' ? [...SHARED.interview, DATE] : [DATE])
+/** 장 이름 끝의 숫자가 디자인 판. 한 콘텐츠에는 같은 판의 장만 더함 */
+const edition = (kind: string) => /[23]$/.exec(kind)?.[0] ?? ''
+/** 새 인터뷰의 답변 상자는 이 높이까지. 넘으면 문단 끝에서 장을 나눔 */
+export const QA_TALL = 868
+const sharedOf = (key: ClassicKey, d: StudioDoc): Text[] => (edition(d.pages[0]?.[0] ?? '') === '3' ? [...SHARED.interview, t('장소 (게시 글에만)', FREE), t('기간 (게시 글에만)', FREE)] : !isNew(d) ? SHARED[key] : key === 'interview' ? [...SHARED.interview, DATE] : [DATE])
 /** 함께 쓰는 글 가운데 날짜 칸 번호 (없으면 -1). 만드는 날로 저절로 채움 */
 export const dateAt = (key: ClassicKey, d: StudioDoc) => sharedOf(key, d).indexOf(DATE)
 export const isDate = (key: ClassicKey, d: StudioDoc, at: Field['at']) => at[0] === 'info' && at[1] === dateAt(key, d)
 const START: Record<ClassicKey, string[]> = {
-  interview: ['cover2', ...reps('photo2', 4), ...reps('qa2', 3), 'end2'],
+  interview: ['cover3', ...reps('photo3', 4), ...reps('qa3', 4), 'end3'],
   venue: ['cover2', ...reps('spec2', 5), 'plan2', 'spec2', 'end2'],
   tour: ['map2', 'crowd2', ...reps('popup2', 7), 'end2'],
   trend: ['search2', ...reps('tall2', 6), 'insight2', 'end2'],
@@ -125,8 +135,8 @@ function newPage(key: ClassicKey, kind: string, used: string[]): string[] {
 /** 처음부터 있는 템플릿 (2026-12-23 대표 '여러가지 템플릿을 저장해서 제작하는 방식도 좋은거 같아'). 디자인은 확정한 그대로이고 장 구성만 다름 */
 export const STARTERS: { id: string; series: ClassicKey; name: string; kinds?: string[]; region?: string; size?: string }[] = [
   { id: 'interview', series: 'interview', name: '인터뷰 기본' },
-  { id: 'interview-short', series: 'interview', name: '인터뷰 짧게', kinds: ['cover2', ...reps('photo2', 2), ...reps('qa2', 2), 'end2'] },
-  { id: 'interview-photo', series: 'interview', name: '인터뷰 사진 많이', kinds: ['cover2', ...reps('photo2', 7), 'qa2', 'end2'] },
+  { id: 'interview-short', series: 'interview', name: '인터뷰 짧게', kinds: ['cover3', ...reps('photo3', 2), ...reps('qa3', 4), 'end3'] },
+  { id: 'interview-photo', series: 'interview', name: '인터뷰 답이 길 때', kinds: ['cover3', ...reps('photo3', 4), ...reps('qa3', 8), 'end3'] },
   { id: 'tour', series: 'tour', name: '성수 7곳', region: '성수' },
   { id: 'tour-yeouido', series: 'tour', name: '여의도 5곳', region: '여의도', kinds: ['map2', 'crowd2', ...reps('popup2', 5), 'end2'] },
   { id: 'tour-hongdae', series: 'tour', name: '홍대 7곳', region: '홍대' },
@@ -158,7 +168,7 @@ export function classicDoc(key: ClassicKey, today: string, kinds = START[key]): 
   for (const kind of kinds) doc.pages.push(newPage(key, kind, usedSlots(doc)))
   doc.info = sharedOf(key, doc).map(x => (x === DATE ? dayText(today) : ''))
   // 인터뷰 사진 장은 지금 게시물처럼 제목이 아래 · 위로 번갈아
-  if (key === 'interview') doc.pages.filter(p => /^photo2?$/.test(p[0])).forEach((p, i) => { p[5] = i % 4 === 1 || i % 4 === 2 ? '위' : '아래' })
+  if (key === 'interview') doc.pages.filter(p => /^photo[23]?$/.test(p[0])).forEach((p, i) => { p[5] = i % 4 === 1 || i % 4 === 2 ? '위' : '아래' })
   return doc
 }
 
@@ -215,7 +225,7 @@ export function classicName(key: SeriesKey, d: StudioDoc, n: number): string {
 }
 
 // ── 장 더하기 · 빼기 · 옮기기. 표지와 마지막 장은 그대로. 표지와 같은 디자인의 장만 더할 수 있음
-export const addable = (key: SeriesKey, d: StudioDoc) => (d.classic && isClassic(key) ? Object.entries(KINDS[key]).filter(([k, v]) => v.many && /2$/.test(k) === isNew(d) && d.pages.filter(p => p[0] === k).length < v.many).map(([kind, v]) => ({ kind, name: v.name })) : [])
+export const addable = (key: SeriesKey, d: StudioDoc) => (d.classic && isClassic(key) ? Object.entries(KINDS[key]).filter(([k, v]) => v.many && edition(k) === edition(d.pages[0]?.[0] ?? '') && d.pages.filter(p => p[0] === k).length < v.many).map(([kind, v]) => ({ kind, name: v.name })) : [])
 export const removable = (key: SeriesKey, d: StudioDoc, n: number) => !!d.classic && !!kindOf(key, d, n).many && d.pages.length > 1
 export function addPage(key: SeriesKey, d: StudioDoc, kind: string, after: number): { doc: StudioDoc; at: number } {
   if (!isClassic(key)) return { doc: d, at: after }
@@ -273,12 +283,26 @@ export const marksOf = (key: SeriesKey, d: StudioDoc, n: number): Pin[] => (!d.c
 export const plain = (s: string) => s.replaceAll('**', '')
 const one = (s: string | undefined) => plain(s ?? '').replace(/\s*\n\s*/g, ' ').trim()
 const tag = (s: string | undefined) => { const v = (s ?? '').replace(/[^가-힣a-z0-9]/gi, ''); return v ? `#${v}` : '' }
+/** 인터뷰 카드의 질문을 본문에 적을 주제로. 모르는 질문은 적지 않음 */
+const TOPIC: [RegExp, string][] = [[/어떤 브랜드|소개/, '브랜드 소개'], [/중점|키 포인트|공간/, '공간에서 중점을 둔 요소'], [/참여|구매/, '참여와 구매를 이끄는 장치'], [/실무자|조언/, '팝업 실무자를 위한 조언']]
+/** 인터뷰 게시 글: 2026-12-30 대표가 정한 기존 인터뷰 큐레이션 형식. 자료에 없는 공간 · 굿즈 설명은 지어내지 않고 비워 둠(사람이 더함) */
+function interviewCaption(d: StudioDoc): string[] {
+  const c = d.pages[0], [, , by, place, term] = d.info ?? [], brand = one(c[2]), title = one(c[4]), where = one(c[3])
+  const topics = [...new Set(d.pages.filter(r => r[0] === 'qa3').map(r => TOPIC.find(([re]) => re.test(r[2] ?? ''))?.[1]).filter((x): x is string => !!x))]
+  const days = one(term).replace(/(\d{4})년 (\d{1,2})월 (\d{1,2})일/g, (_, y, m, day) => `${y}.${m.padStart(2, '0')}.${day.padStart(2, '0')}`).replace(/\s*~\s*/, ' - ')
+  return ['THE WEEKLY POP-UP NEWS | BRAND INTERVIEW', brand && `✨ ${where ? `${where}에 ` : ''}${brand} 팝업이 열렸다고?`, title && `이번 주 더위클리가 주목한 팝업은 바로 <${title}>! 🔥`, plain(c[5] ?? ''),
+    topics.length > 1 ? `${topics[0]}부터 ${topics.slice(1).join(', ')}까지!` : '', brand && `더위클리가 ${brand} 담당자에게 직접 물어봤습니다. 🎤`,
+    [one(place) && `📍 ${one(place)}`, days && `📅 ${days}`, title && `🏷️ ${title}`, one(by) && `📷 이미지 출처: ${one(by)}`].filter(Boolean).join('\n'),
+    brand && `👉 ${brand} 담당자의 이야기가 궁금하다면? 카드뉴스를 넘겨 확인해 보세요!`, bodyTags({ brand, event: title, place: `${where} ${place ?? ''}` }).map(x => `#${x}`).join(' ')]
+}
 /** 장에 적은 글로 만드는 게시글. 적지 않은 말을 보태지 않음 */
 export function classicCaption(key: SeriesKey, d: StudioDoc): string {
   const p = d.pages, of = (k: string) => p.filter(r => r[0] === k), c = p[0]
   let out: string[] = []
   const two = (v: string | undefined) => (v ?? '').split('\n').filter(l => l.trim()).map(one)
-  if (key === 'interview' && isNew(d)) out = [[one(c[4]), 'WHAT’S INTERVIEW'].filter(Boolean).join('  /  '), one(c[5]), plain(c[6]), of('photo2').map(r => [one([r[2], r[3]].filter(Boolean).join(' ')), one(r[4])].filter(Boolean).join('\n')).filter(Boolean).join('\n\n'), of('qa2').flatMap(r => [one(r[2]), one(r[4])]).filter(Boolean).map(q => `Q. ${q.replace(/^Q\.\s*/, '')}`).join('\n'), d.info?.[2] ? `사진 제공: ${one(d.info[2])}` : '', `#더위클리 #브랜드인터뷰 ${tag(c[4])}`]
+  if (key === 'interview' && edition(c[0]) === '3') {
+    out = interviewCaption(d)
+  } else if (key === 'interview' && isNew(d)) out = [[one(c[4]), 'WHAT’S INTERVIEW'].filter(Boolean).join('  /  '), one(c[5]), plain(c[6]), of('photo2').map(r => [one([r[2], r[3]].filter(Boolean).join(' ')), one(r[4])].filter(Boolean).join('\n')).filter(Boolean).join('\n\n'), of('qa2').flatMap(r => [one(r[2]), one(r[4])]).filter(Boolean).map(q => `Q. ${q.replace(/^Q\.\s*/, '')}`).join('\n'), d.info?.[2] ? `사진 제공: ${one(d.info[2])}` : '', `#더위클리 #브랜드인터뷰 ${tag(c[4])}`]
   else if (key === 'interview') out = [[one(c[4]), 'WHAT’S INTERVIEW'].filter(Boolean).join('  /  '), plain(c[6]), of('photo').map(r => [one([r[2], r[3]].filter(Boolean).join(' ')), one(r[4])].filter(Boolean).join('\n')).filter(Boolean).join('\n\n'), of('qa').map(r => one(r[2])).filter(Boolean).map(q => `Q. ${q.replace(/^Q\.\s*/, '')}`).join('\n'), d.info?.[2] ? `사진 제공: ${one(d.info[2])}` : '', `#더위클리 #브랜드인터뷰 ${tag(c[2])} ${tag(c[4])}`]
   if (key === 'venue' && isNew(d)) out = [[one(c[4]), 'WHAT’S VENUE'].filter(Boolean).join('  /  '), [one(c[3]), ...two(c[5])].filter(Boolean).join('\n'), ...of('spec2').map(r => [one(`${r[2]} ${r[3]}`), ...two(r[4]).map((a, i) => `${a}  ${two(r[5])[i] ?? ''}`)].filter(Boolean).join('\n')), of('plan2').map(r => one(r[6])).join('\n'), `#더위클리 #공간대관 #팝업공간 ${tag(c[4])}`]
   else if (key === 'venue') {
