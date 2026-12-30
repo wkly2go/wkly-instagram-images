@@ -67,6 +67,9 @@
 .abud-out dt { color: var(--tx-sub); }
 .abud-out dd { margin: 0; color: var(--tx-title); }
 .abud-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; font-size: var(--fs-body); color: var(--tx-sub); }
+.abud-spare { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 10px 8px 0; font-size: var(--fs-body); color: var(--tx-sub); }
+.abud-spare b { color: var(--tx-title); }
+.abud-spare .seg > button { white-space: nowrap; font-size: var(--fs-body); }
 .abud-foot b { color: var(--tx-title); font-variant-numeric: tabular-nums; }
 .abud-foot label { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .abud-foot .input { width: 96px; text-align: right; }

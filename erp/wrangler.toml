@@ -1,0 +1,8 @@
+# Cloudflare Pages 설정 (2026-12-30) — 예비 AI(functions/ai-spare.ts)가 쓰는 무료 Workers AI 연결만 넣는다.
+# 이 파일이 있으면 화면 배포의 기능 설정은 여기가 기준이다(Cloudflare 화면에서는 못 고침). 비밀 값은 여기에 적지 않는다(공개 저장소).
+name = "wkly-erp"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-12-01"
+
+[ai]
+binding = "AI"

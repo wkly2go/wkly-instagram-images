@@ -6,6 +6,7 @@
 //  규칙은 rules.ts 한 곳. 금액 · 연락처 · 비공개 글을 읽는 길을 넣지 말 것
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
+import { SpareError, withSpare } from '../_spare/spare.ts'
 import { MODEL } from '../ad-creative-week/week.ts'
 import { AI_LIMIT, issues, isPhoto, isSite, MAX_ITEMS, monthOf, noted, overLimit, photosOf, renamed, request, smaller, sourceOf, SYSTEM, toDraft, TOOL, type Draft, type Item, type Post, type PostRow } from './rules.ts'
 
@@ -17,7 +18,7 @@ declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void }
 
 /** 화면에 그대로 보여도 되는 말 */
 class Told extends Error {}
-const said = (e: unknown) => { if (!(e instanceof Told)) console.error('portfolio-update', e); return e instanceof Told ? e.message : overLimit(e) ? AI_LIMIT : '처리하지 못했습니다. 잠시 뒤 다시 눌러 주세요.' }
+const said = (e: unknown) => { if (!(e instanceof Told)) console.error('portfolio-update', e); return e instanceof Told || e instanceof SpareError ? e.message : overLimit(e) ? AI_LIMIT : '처리하지 못했습니다. 잠시 뒤 다시 눌러 주세요.' }
 function ok<T>(r: { data: T; error: { message: string } | null }, what: string): NonNullable<T> {
   if (r.error || r.data === null) { console.error('portfolio-update', what, r.error?.message); throw new Told(`${what} 못했습니다.`) }
   return r.data as NonNullable<T>
@@ -50,6 +51,7 @@ async function find() {
 async function closed(): Promise<string> {
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return 'AI 열쇠가 서버에 없습니다.'
   const [credit, month] = await Promise.all([sb.from('app_settings').select('value').eq('key', 'anthropic_free_credit').maybeSingle(), sb.rpc('ai_budget_state', { p_source: 'portfolio-update', p_asked: true })])
+  if ((month.data as { spare?: boolean } | null)?.spare) return '' // 한도에 닿아도 사람이 누른 일은 무료 AI 로 잇는다 (_spare/spare.ts)
   const c = credit.data?.value as { paid_allowed?: boolean; grants?: { left_usd?: number; expires_at?: string }[] } | null
   if (c && !c.paid_allowed && !(c.grants ?? []).some(g => Number(g.left_usd ?? 0) > 0 && Date.parse(g.expires_at ?? '') > Date.now())) return '남은 AI 크레딧이 없습니다.'
   const m = month.data as { ok?: boolean; say?: string } | null
@@ -58,7 +60,7 @@ async function closed(): Promise<string> {
 async function ask(content: Anthropic.ContentBlockParam[]): Promise<unknown> {
   const stop = await closed()
   if (stop) throw new Told(stop)
-  const res = await new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY'), maxRetries: 1 }).messages.stream({ model: MODEL, max_tokens: 8000, system: SYSTEM, output_config: { effort: 'medium' }, tool_choice: { type: 'auto' }, tools: [TOOL], messages: [{ role: 'user', content }] } as never).finalMessage()
+  const res = await withSpare(sb, 'portfolio-update', new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY'), maxRetries: 1 }), true).messages.stream({ model: MODEL, max_tokens: 8000, system: SYSTEM, output_config: { effort: 'medium' }, tool_choice: { type: 'auto' }, tools: [TOOL], messages: [{ role: 'user', content }] } as never).finalMessage()
   const u = res.usage
   await sb.rpc('ai_usage_record', { p_source: 'portfolio-update', p_agent: null, p_model: MODEL, p_input: u.input_tokens, p_output: u.output_tokens, p_cache_read: u.cache_read_input_tokens ?? 0, p_cache_write: u.cache_creation_input_tokens ?? 0, p_web: 0 })
   const out = res.content.find(b => b.type === 'tool_use' && b.name === TOOL.name)
@@ -77,6 +79,7 @@ async function write(idx: number) {
       let got: unknown
       try { got = await ask(see ? [...pics, text] : [text]) } catch (e) {
         // 사진이 너무 크거나 열리지 않으면 글만 보고 쓴다. 사진은 글에 실린 차례대로 고른다
+        if (best) break // 쓴 글이 있으면 한 번 막혀도 버리지 않는다
         if (!see || !(e instanceof Anthropic.BadRequestError)) throw e
         see = false; got = await ask([text])
       }
