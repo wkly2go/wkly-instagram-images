@@ -100,6 +100,7 @@
 .aw-pages canvas { width: 100%; height: auto; display: block; border: 1px solid var(--fx-stroke); }
 .aw-pages video { display: block; width: 100%; aspect-ratio: 3 / 4; border: 1px solid var(--fx-stroke); }
 .aw-film { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.aw-look .aw-ai { align-self: flex-start; }
 .aw-look video { width: 100%; max-height: 60vh; background: var(--nm-flat); }
 .aw-look .aw-need { padding: 8px 12px; border: 1px solid var(--fx-stroke-strong); border-radius: 3px; color: var(--tx-title); }
 .aw-form { display: flex; flex-direction: column; gap: 10px; }
@@ -124,11 +125,12 @@
   .is-bare :is(.aw-when, .aw-own, .aw-wait) { width: 100%; }
 }
 @media (pointer: coarse) { .aw-permits .btn { min-height: 44px; } }
-/* 제작 메뉴: 준비 3 · SNS 3 · 홈페이지 6 칸. 넓으면 열두 칸 한 줄, 좁으면 여섯 칸 두 줄, 휴대폰은 세 칸씩. 칸 크기는 모두 같음 */
+/* 제작 메뉴: 준비 2 · SNS 3 · 홈페이지 7 칸. 넓으면 열두 칸 한 줄, 좁으면 두 줄(홈페이지가 아래 한 줄), 휴대폰은 묶음마다 줄을 꽉 채움 */
 .mk { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 10px 6px; margin-bottom: 14px; }
 .st > .mk { margin-bottom: 0; }
 .mk section { display: grid; grid-template-columns: subgrid; grid-column: span 3; align-content: start; gap: 6px; min-width: 0; }
-.mk section.n6 { grid-column: span 6; }
+.mk section.n2 { grid-column: span 2; }
+.mk section.n7 { grid-column: span 7; }
 .mk h3 { grid-column: 1 / -1; margin: 0; padding: 5px 10px; background: var(--nm-flat); font-size: var(--fs-sub); font-weight: 700; color: var(--tx-title); }
 .mk ul { display: contents; list-style: none; }
 .mk li { display: flex; min-width: 0; margin: 0; }
@@ -137,10 +139,21 @@
 .mk a:focus-visible { outline: 2px solid var(--ink-strong); outline-offset: 1px; }
 .mk a[aria-current] { background: var(--ink-strong); border-color: var(--ink-strong); color: var(--nm-face); font-weight: 600; }
 .mk a b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.st .mk a[aria-current] b, .mk a[aria-current] b { color: inherit; }
 /* 새 줄을 만들지 않고 맨 위 묶음 이름 줄의 오른쪽 끝에 */
 .mk { position: relative; }
 .mk-help { position: absolute; top: 2px; right: 3px; display: inline-flex; align-items: center; gap: 5px; min-height: 26px; padding: 1px 9px; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); color: var(--tx-body); font-size: var(--fs-body); cursor: pointer; }
 .mk-help:hover { border-color: var(--fx-stroke-strong); }
 .mk-help:focus-visible { outline: 2px solid var(--ink-strong); outline-offset: 1px; }
-@container rv (max-width: 1040px) { .mk { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
-@container rv (max-width: 520px) { .mk { grid-template-columns: repeat(3, minmax(0, 1fr)); } .mk section.n6 { grid-column: span 3; } }
+@container rv (max-width: 1040px) {
+  .mk { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+  .mk section { grid-column: auto; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .mk section.n2 { grid-column: auto; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mk section.n7 { grid-column: 1 / -1; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+}
+@container rv (max-width: 640px) {
+  .mk { grid-template-columns: minmax(0, 1fr); }
+  .mk section.n7 { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .mk section.n7 li { grid-column: span 4; }
+  .mk section.n7 li:nth-child(-n + 4) { grid-column: span 3; }
+}

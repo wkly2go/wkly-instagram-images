@@ -8,7 +8,8 @@ import { demoTrash, putTrash } from './studio/trashApi'
 import type { FlowTrend, MarketingCalendar, MarketingFlow } from './marketingFlow'
 
 import type { ReelPlan } from './studio/reelEdit'
-import type { VideoEditInput, VideoEditJob, VideoScript, VideoSourceFolder } from './videoEdits'
+import { facesOpen } from './reelPublish'
+import { remakable, scriptProblem, type VideoEditInput, type VideoEditJob, type VideoPlan, type VideoScript, type VideoSourceFolder } from './videoEdits'
 export * from './videoEdits'
 
 export interface VideoEditsApi {
@@ -23,6 +24,10 @@ export interface VideoEditsApi {
   videoPlanSave(id: string, rev: number, plan: ReelPlan, make: boolean): Promise<number>
   /** 완성본을 화면에서 고치기: 복사한 새 요청의 id (완성본은 그대로 · 만들기는 시작하지 않음) */
   videoEditAgain(id: string): Promise<string>
+  /** 배포 전에 사람이 얼굴을 확인해야 하는지 · 완성본의 지시서 */
+  videoFaces(id: string): Promise<{ open: boolean; plan: VideoPlan | null }>
+  /** 검수자가 영상을 보고 얼굴을 확인함 (DB 함수 video_faces_ok) */
+  videoFacesOk(id: string): Promise<void>
   /** 지우기 — 일주일 뒤 삭제, 그전에는 '드랍한 게시물'에서 되살림 */
   removeVideo(id: string): Promise<void>
   videoPreviewUrl(path: string): Promise<string>
@@ -51,7 +56,7 @@ export function createSupabaseVideoEditsApi(sb: SupabaseClient): VideoEditsApi {
     },
     async videoWorkerSeen() { const r = await sb.rpc('video_worker_seen'); fail(r.error); return (r.data as string | null) ?? null },
     async videoRequest(input) {
-      const r = await sb.from('video_edit_jobs').insert({ title: input.title.trim(), source_folder: input.source_folder, template: input.template, instructions: input.instructions.trim() || null, target_seconds: input.target_seconds, review_script: input.review_script, parent_id: input.parent_id ?? null, ...(input.look ? { look: input.look } : {}) })
+      const r = await sb.from('video_edit_jobs').insert({ title: input.title.trim(), source_folder: input.source_folder, template: input.template, instructions: input.instructions.trim() || null, target_seconds: input.target_seconds, review_script: input.review_script || !!input.look?.manual, parent_id: input.parent_id ?? null, ...(input.look ? { look: input.look } : {}) })
       fail(r.error)
     },
     async videoCancel(id) { const r = await sb.rpc('video_edit_cancel', { p_id: id }); fail(r.error) },
@@ -60,6 +65,8 @@ export function createSupabaseVideoEditsApi(sb: SupabaseClient): VideoEditsApi {
       const r = await sb.rpc('video_script_confirm', { p_id: id, p }); fail(r.error)
     },
     async videoPlanSave(id, rev, plan, make) { const r = await sb.rpc('video_plan_save', { p_id: id, p_rev: rev, p_plan: plan, p_make: make }); fail(r.error); return r.data as number },
+    async videoFaces(id) { const r = await sb.from('video_edit_jobs').select('*').eq('id', id).maybeSingle(); fail(r.error); return r.data ? { open: facesOpen(r.data), plan: r.data.plan as VideoPlan | null } : { open: false, plan: null } },
+    async videoFacesOk(id) { const r = await sb.rpc('video_faces_ok', { p_id: id }); fail(r.error) },
     async videoEditAgain(id) { const r = await sb.rpc('video_edit_again', { p_id: id }); fail(r.error); return r.data as string },
     async removeVideo(id) { await putTrash(sb, 'video', id) },
     async marketingFlow() { const r = await sb.rpc('marketing_flow'); fail(r.error); return (r.data as MarketingFlow | null) ?? null },
@@ -102,18 +109,32 @@ export function createDemoVideoEditsApi(): VideoEditsApi {
     async videoWorkerSeen() { return harness ? new Date(now - 40_000).toISOString() : null },
     async videoRequest(input) {
       jobs = [{ id: `v${jobs.length + 3}`, created_at: new Date().toISOString(), created_by: null, title: input.title.trim(), source_folder: input.source_folder, template: input.template, instructions: input.instructions.trim() || null, target_seconds: input.target_seconds, look: input.look, status: '대기', parent_id: input.parent_id ?? null, claimed_at: null, finished_at: null, plan: null, result_path: null, preview_path: null, duration_seconds: null, error: null }, ...jobs]
+      if (!harness || !input.look?.manual) return
+      // [시험] 맥이 돌려주는 것과 같은 모양: 직접 쓰는 요청은 바로 '멘트 확인'으로
+      const { factsOf, manualPlan } = await import('../../supabase/functions/video-worker/manual.ts'), today = new Date(now + 9 * 3600_000).toISOString().slice(0, 10), ends = new Date(now + 12 * 86400_000).toISOString().slice(0, 10)
+      const facts = factsOf(input.source_folder, null, today, [{ doc: { title: '시험 팝업 노란 우산 가게', region: '성수', address: '연무장길 1', hours: '11:00 – 20:00', reserve: '예약 필요', items: [{ cat: 'VMD', heading: '[시험] 계단 모양 진열대' }] }, starts: today, ends }], [])
+      const got = manualPlan(jobs[0], [8, 12, 6, 9, 15, 7, 10, 11, 5], { facts, today })
+      if ('reason' in got) { jobs[0] = { ...jobs[0], status: '실패', error: `${got.reason} 멘트 없는 영상을 완성본으로 남기지 않고 멈췄습니다.` }; return }
+      const { cover, ...rest } = got.plan as { cover: { photos: { clip: number; start: number }[]; series: { name: string; lines: string[] } } }
+      jobs[0] = { ...jobs[0], status: '멘트 확인', plan: { ...rest, by: 'claude', series: input.look.series, clips: Array.from({ length: 9 }, (_, i) => `[시험] ${i + 1}.mov`), cover: { style: input.look.series, name: cover.series.name, tags: [], lines: [...cover.series.lines, '', ''].slice(0, 3), photo: cover.photos[0] } } as unknown as VideoPlan }
     },
     async videoCancel(id) { jobs = jobs.map(j => (j.id === id && j.status === '대기' ? { ...j, status: '취소' } : j)) },
-    async videoScriptConfirm(id, script) { jobs = jobs.map(j => (j.id === id && j.plan ? { ...j, status: '대기', plan: { ...j.plan, blocks: j.plan.blocks!.map((b, i) => ({ ...b, say: script.says[i] })) } } : j)) },
+    async videoScriptConfirm(id, script) { const wrong = scriptProblem(jobs.find(j => j.id === id)?.plan ?? {}, script); if (wrong) throw new ApiError(wrong); jobs = jobs.map(j => (j.id === id && j.plan ? { ...j, status: '대기', plan: { ...j.plan, blocks: j.plan.blocks!.map((b, i) => ({ ...b, say: script.says[i] })) } } : j)) },
     async videoPlanSave(id, rev, plan, make) {
       const j = jobs.find(x => x.id === id)
       if (!j || j.status !== '멘트 확인') throw new ApiError('고칠 수 있는 요청이 아닙니다.')
       if ((j.rev ?? 0) !== rev) throw new ApiError('다른 사람이 먼저 고쳤습니다. 다시 열어 주세요.')
+      const wrong = make && (await import('./studio/reelEdit')).planProblem(plan)
+      if (wrong) throw new ApiError(wrong.text)
       jobs = jobs.map(x => (x.id === id ? { ...x, rev: rev + 1, plan, status: make ? '대기' : x.status } : x))
+      // [시험] 직접 쓴 릴스는 바로 완성본으로: 배포 전 얼굴 확인까지 볼 수 있게
+      if (make && harness && j.look?.manual) jobs = jobs.map(x => (x.id === id ? { ...x, status: '완료', finished_at: new Date().toISOString(), result_path: `${x.source_folder}/편집본/[시험].mp4`, duration_seconds: 31, plan: { ...(plan as unknown as VideoPlan), voice_note: '지나가는 방문객 얼굴이 남았는지 다시 확인하지 못했습니다. 완성본에서 한번 봐 주세요.' } } : x))
       return rev + 1
     },
+    async videoFaces(id) { const j = jobs.find(x => x.id === id) ?? (id === 'demo-faces' ? { look: { manual: true }, finished_at: null, faces_ok_at: null, plan: { voice_note: '지나가는 방문객 얼굴이 남았는지 다시 확인하지 못했습니다. 완성본에서 한번 봐 주세요.' } } : null); return j ? { open: facesOpen(j), plan: j.plan } : { open: false, plan: null } },
+    async videoFacesOk(id) { jobs = jobs.map(x => (x.id === id ? { ...x, faces_ok_at: new Date().toISOString() } : x)) },
     async videoEditAgain(id) {
-      const j = jobs.find(x => x.id === id && x.status === '완료')
+      const j = jobs.find(x => x.id === id && remakable(x))
       if (!j) throw new ApiError('완성된 영상만 고칠 수 있습니다.')
       const next = `${id}-${jobs.length}`
       jobs = [{ ...j, id: next, parent_id: id, rev: 0, status: '멘트 확인', created_at: new Date().toISOString(), result_path: null, preview_path: null }, ...jobs]

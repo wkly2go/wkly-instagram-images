@@ -39,6 +39,11 @@ test('budget rejection returns its actionable message without provider call', as
   const r = await handler(request()); assert.equal(r.status, 400); assert.match((await r.json()).error, /한도/)
   assert.equal(calls.fetch.length, 0); assert.equal(calls.finish.length, 0)
 })
+test('이번 달 AI 한도에 닿으면 예약도 호출도 하지 않는다', async () => {
+  const { handler, calls } = setup({ closed: async () => '이번 달 AI 한도에 닿았습니다.' })
+  const r = await handler(request()); assert.equal(r.status, 429); assert.match((await r.json()).error, /한도/)
+  assert.equal(calls.reserve.length, 0); assert.equal(calls.fetch.length, 0)
+})
 test('successful request uses reserved model and rates, token cap, and settles actual usage once', async () => {
   const { handler, calls } = setup(), data = body(), r = await handler(request(data))
   assert.deepEqual(await r.json(), { text: '검수할 초안', cost: .0004, status: 'completed' })

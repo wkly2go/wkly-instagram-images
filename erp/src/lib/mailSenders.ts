@@ -18,6 +18,8 @@ export interface UnlinkedSender {
   /** 이 상대의 다른 메일이 가장 많이 붙어 있는 프로젝트 */
   suggest_project: string | null
   suggest_n: number | null
+  /** 자동 규칙이 하나로 정하지 못한 후보 프로젝트 (많이 나온 것부터 · 2026-12-30) */
+  maybe: string[] | null
 }
 
 export interface SenderRule {
@@ -59,6 +61,18 @@ export function defaultProject(s: Pick<UnlinkedSender, 'suggest_project'>, known
   if (preferred && known.has(preferred)) return preferred
   if (s.suggest_project && known.has(s.suggest_project)) return s.suggest_project
   return ''
+}
+
+/** 한 번 눌러 붙일 후보: 지금 있는 프로젝트만 · 셋까지 */
+export const candidates = (s: Pick<UnlinkedSender, 'maybe'>, known: ReadonlySet<string>) => [...new Set(s.maybe ?? [])].filter(id => known.has(id)).slice(0, 3)
+
+const HOW: Record<string, string> = { person: '사람이 붙임', code: '제목 · 첨부의 연번', thread: '같은 대화', form: '같은 양식의 메일', name: '이름', rule: '보낸 사람 규칙', same: '같은 상대', contact: '상대 주소' }
+/** 메일이 이 프로젝트에 붙은 까닭 — 이름 · 주소처럼 근거가 있으면 함께 */
+export function linkReason(m: { link_how?: string | null; link_why?: string | null }): string {
+  const how = HOW[m.link_how ?? '']
+  if (!how) return ''
+  const why = m.link_why?.trim()
+  return why && (m.link_how === 'name' || m.link_how === 'contact') ? `${how}: ${why}` : how
 }
 
 /** 찾기: 이름 · 주소 · 거래처 · 제목 */

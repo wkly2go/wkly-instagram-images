@@ -2,6 +2,9 @@ import { Suspense, lazy, useMemo, useRef, useEffect, useState } from 'react'
 import { Bot, CornerDownLeft, NotebookPen, Paperclip } from 'lucide-react'
 import { useRoomMessages } from '../lib/chat'
 import { Linkify } from './ui'
+import { AskAi } from './AskAi'
+import { isRuleAnswer, withoutNote } from '../../supabase/functions/agent-chat/ruleNote.ts'
+import { match } from '../../supabase/functions/agent-chat/quick.ts'
 
 /**
  * 업무 창 안의 비서 대화 칸 (대표 지시 2026-11-16 '여기에 비서 넣어' — 업무 고치기 창 아래 빈 칸)
@@ -58,7 +61,8 @@ export function AssistantChat({ roomId, agentId, name, context, onMemo, quick, h
     if (!question || sending) return
     setSending(true)
     const ctx = typeof context === 'function' ? context() : context
-    const ok = await send(`${ctx}${ASK_MARK}${question}`)
+    // 인트라넷이 바로 답하는 물음에는 화면 내용을 붙이지 않음
+    const ok = await send(match(question) ? question : `${ctx}${ASK_MARK}${question}`)
     setSending(false)
     if (ok) { setText(''); setAttached(0) }
   }
@@ -82,13 +86,14 @@ export function AssistantChat({ roomId, agentId, name, context, onMemo, quick, h
         <div className="task-ai-list" ref={listRef} aria-live="polite">
           {shown.map(m => {
             const mine = m.user_id !== agentId
-            const body = mine && m.content.includes(ASK_MARK) ? m.content.slice(m.content.indexOf(ASK_MARK) + ASK_MARK.length) : m.content
+            const body = mine ? (m.content.includes(ASK_MARK) ? m.content.slice(m.content.indexOf(ASK_MARK) + ASK_MARK.length) : m.content) : withoutNote(m.content)
             return (
               <div key={m.id} className={`task-ai-msg${mine ? ' mine' : ''}${m.pending ? ' pending' : ''}`}>
                 <div className="task-ai-bubble">
                   {m.attachment && <span className="task-ai-att"><Paperclip size={12} aria-hidden="true" /> {m.attachment.name || '파일'}</span>}
                   {mine ? <Linkify text={body} /> : <Suspense fallback={<Linkify text={body.replace(/\[\[(?:파일)?출력[^\]\n]*\]\]/g, '').trim()} />}><PrintableText text={body} always auto={m.pending ? undefined : { id: String(m.id), at: m.created_at }}>{clean => <Linkify text={clean} />}</PrintableText></Suspense>}
                 </div>
+                {!mine && isRuleAnswer(m.content) && m.id === shown[shown.length - 1].id && <AskAi messages={shown} send={send} />}
                 {!mine && onMemo && (
                   <button type="button" className="task-ai-use" onClick={() => onMemo(body)} title="이 답을 아래 메모에 덧붙이기 (저장을 눌러야 반영)">
                     <NotebookPen size={12} aria-hidden="true" /> {useLabel ?? '메모에 넣기'}

@@ -1,7 +1,7 @@
 // 한 주 콘텐츠에서 사람이 할 일만 골라 냄 (2026-12-27 대표 '제작소의 사용을 간소화하고 … 손쉽게 클릭만으로'). 저절로 채워지는 것은 넣지 않음
 import type { AutoSlot } from './autoWeekApi.ts'
 import type { Review } from '../contentReview.ts'
-import { allSlots } from './model.ts'
+import { allSlots, missing } from './model.ts'
 import { lineName } from './weekPlan.ts'
 
 type Some = Pick<AutoSlot, 'status' | 'day'>
@@ -17,20 +17,28 @@ export function dayBoard(week: string, slots: Some[]): { day: string; n: number;
   })
 }
 
-export interface Todo { key: string; what: 'photo' | 'meal' | 'interview'; name: string; text: string; slot?: AutoSlot }
+export interface Todo { key: string; what: 'photo' | 'meal' | 'interview' | 'pins' | 'script' | 'draft'; name: string; text: string; slot?: AutoSlot }
 export const emptyPhotos = (s: Pick<AutoSlot, 'studio'>): string[] => (s.studio ? allSlots(s.studio.series, s.studio.doc).filter(x => !s.studio!.doc.photos[x]) : [])
+/** HOW TO: 사진은 다 있고 번호 1 · 2 · 3 자리만 비었는지. 사진마다 어디를 짚을지는 보고 눌러야 안다 */
+export const needsPins = (s: Pick<AutoSlot, 'line' | 'studio'>): boolean => s.line === 'howto' && !!s.studio && !emptyPhotos(s).length && missing(s.studio.series, s.studio.doc).some(x => x.text.includes('번호 자리'))
+/** 고치기에서 다 채워 이제 확인만 하면 되는 HOW TO */
+export const filled = (s: Pick<AutoSlot, 'line' | 'status' | 'studio'>): boolean => s.line === 'howto' && s.status === '자료 기다림' && !!s.studio && !missing(s.studio.series, s.studio.doc).length
 /** 아직 올릴 수 있는 '확인 대기' (날짜가 지난 것은 서버가 받지 않음) */
 export const waiting = <T extends Pick<AutoSlot, 'status' | 'day'>>(slots: T[], today: string): T[] => slots.filter(s => s.status === '확인 대기' && s.day >= today)
 /** 처음 열 주: 토 · 일에는 다음 주를 열되, 이번 주에 오늘부터 올릴 '확인 대기'가 남았으면 이번 주 (2026-12-27 대표 '오늘편이 제작소에 없어') */
 export const openWeek = (here: string, next: string, left: AutoSlot[] | null, today: string): string => (here === next || !left || waiting(left, today).length ? here : next)
 export function weekTodo(slots: AutoSlot[], today: string): Todo[] {
   const open = slots.filter(s => s.status === '자료 기다림' && s.day >= today)
-  const out: Todo[] = []
+  const out: Todo[] = [], drafts = open.filter(s => s.line === 'trend' && !s.studio && s.wait.some(w => w.includes('맡겨')))
+  // AI 를 저절로 쓰지 않는 동안에는 릴스 멘트를 사람이 확인해야 만들기 시작한다
+  for (const s of slots) if (s.status === '만드는 중' && s.day >= today && s.job?.status === '멘트 확인') out.push({ key: s.id, what: 'script', name: s.title || lineName(s.line, s.form), text: '멘트 확인하기', slot: s })
+  if (drafts.length) out.push({ key: 'drafts', what: 'draft', name: `TREND NOW ${drafts.length}편`, text: '원고 쓰거나 AI에게 맡기기' })
   for (const s of open) {
     const name = s.title || lineName(s.line, s.form), n = emptyPhotos(s).length
     if (s.line === 'tour') continue
     if (s.line === 'route') { if (!s.meal) out.push({ key: s.id, what: 'meal', name: `ROUTE ${s.form}`, text: '다녀온 맛집 적기', slot: s }); continue }
     if (s.line === 'interview' && s.wait.some(w => w.includes('허락'))) out.push({ key: s.id, what: 'interview', name, text: '이미지 사용 허락 확인하기', slot: s })
+    else if (needsPins(s)) out.push({ key: s.id, what: 'pins', name, text: '사진에서 번호 자리 누르기', slot: s })
     else if (n) out.push({ key: s.id, what: 'photo', name, text: `사진 ${n}장 넣기`, slot: s })
   }
   return out

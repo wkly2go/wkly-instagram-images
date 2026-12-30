@@ -24,7 +24,7 @@ async function work(id: string) {
     if (error || !data) throw new Error('context')
     const c = data as Context
     if (c.request.status !== '작성 중') return
-    const { data: month } = await sb.rpc('ai_budget_state', { p_source: 'plan-writer' })
+    const { data: month } = await sb.rpc('ai_budget_state', { p_source: 'plan-writer', p_asked: true })
     const m = month as { ok?: boolean; say?: string } | null
     if (m?.ok === false) return await close(id, { status: '실패', summary: m.say || '이번 달 AI 한도에 닿았습니다.' })
     model = c.agent?.model ?? c.plan.model

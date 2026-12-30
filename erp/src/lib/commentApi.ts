@@ -71,10 +71,10 @@ export function createDemoCommentApi(): CommentApi {
   const row = (id: string, x: Partial<PostComment>): PostComment => ({ id, platform: 'instagram', post_url: 'https://www.instagram.com/theweekly_magazine/', post_text: '[예시] 성수 팝업 소개', author: 'example_user', body: '', commented_at: ago(2), status: '답글 준비', reason: '', reply: '', error: null, sent_by: null, sent_at: null, hidden_by: null, hidden_at: null, care: '', cared_at: null, ...x })
   const rows: PostComment[] = [
     row('c1', { body: '여기 대관 비용이 얼마예요?', author: 'example_brand', status: '답함', reply: '관심 고마워요. 대관 비용은 더위클리 홈페이지의 문의에 남겨 주시면 담당자가 확인해요.', care: '대관 비용 문의입니다.', sent_at: ago(0.8), commented_at: ago(1) }),
-    row('c2', { body: '크리스마스 당일에도 열어요?', author: 'example_mina', status: '답함', reply: '크리스마스 당일 운영은 아직 확인된 안내를 찾지 못했어요. 브랜드 공식 계정을 한번 봐 주세요.', care: '크리스마스 당일에 여는지 찾지 못했습니다.', sent_at: ago(4), commented_at: ago(5) }),
+    row('c2', { body: '크리스마스 당일에도 열어요?', author: 'example_mina', status: '답함', reply: '크리스마스 당일 운영은 아직 확인된 안내를 찾지 못했어요. 브랜드 공식 계정을 한번 봐 주세요.', care: '크리스마스 당일에 여는지 찾지 못했습니다.', reason: '정해 둔 글로 답함: 자료에 없는 물음', sent_at: ago(4), commented_at: ago(5) }),
     row('c8', { body: '사진이랑 너무 달라서 실망했어요', author: 'example_sad', status: '답함', reply: '기대와 달라 아쉬우셨겠어요. 적어 주신 내용은 담당자에게 전달했어요.', care: '사진과 다르다는 불만입니다.', sent_at: ago(6), commented_at: ago(7) }),
     row('c3', { body: '와 트리 진짜 예쁘다 이번 주말에 가야지 🎄', author: 'example_day', reply: '주말 나들이로 딱이에요. 트리 앞에서 사진도 꼭 남겨 보세요 🎄', reason: '방문하고 싶다는 말' }),
-    row('c4', { body: '언제까지 해요?', author: 'example_jun', post_text: '[예시] 연남 겨울 팝업, 12월 31일까지', reply: '12월 31일까지 열려요.', reason: '게시물에 답이 있는 질문', commented_at: ago(3) }),
+    row('c4', { body: '언제까지 해요?', author: 'example_jun', post_text: '[예시] 연남 겨울 팝업, 12월 31일까지', reply: '12월 31일까지 열려요.', reason: '우리 자료로 답함: 기간', commented_at: ago(3) }),
     row('c5', { body: '어제 다녀왔는데 2층이 제일 좋았어요', author: 'example_walk', status: '답함', reply: '2층까지 꼼꼼히 보셨네요. 다녀온 이야기 남겨 주셔서 반가워요!', sent_at: ago(20), commented_at: ago(21) }),
     row('c7', { body: '[예시] 욕설이 섞인 글', author: 'example_bad', platform: 'youtube', post_url: 'https://www.youtube.com/@theweekly_magazine', status: '숨김 권함', reason: '욕설이 들어 있습니다.', commented_at: ago(4) }),
     row('c6', { body: '맞팔해요~', author: 'example_follow', status: '넘어감', reason: '맞팔 요청입니다.', commented_at: ago(26) }),

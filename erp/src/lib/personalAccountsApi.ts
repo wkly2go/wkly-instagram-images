@@ -2,6 +2,12 @@
 // 목록은 본인 것만 · 열쇠는 서버 금고에만 · 내용은 비서가 주인과의 1:1 대화에서만 읽음.
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ApiError } from './api'
+import { addDays, todayKey } from './date'
+import type { MyEvent } from '../../supabase/functions/my-calendar/rules'
+
+export type { MyEvent }
+/** 내 구글 캘린더 일정 (본인에게만 · 저장하지 않음) */
+export interface MyCalendar { events: MyEvent[]; errors: { account: string; error: string }[]; accounts: number }
 
 export interface PersonalAccount {
   id: string
@@ -17,6 +23,9 @@ export interface PersonalAccountsApi {
   myPersonalAccounts(): Promise<PersonalAccount[]>
   addGooglePersonal(code: string): Promise<{ account: string }>
   addNaverPersonal(user: string, pass: string, label: string): Promise<{ account: string }>
+  /** 달력에 보일 구글 계정 연결 (캘린더 읽기만) */
+  addMyCalendar(code: string): Promise<{ account: string }>
+  myCalendarEvents(from: string, to: string): Promise<MyCalendar>
   labelPersonalAccount(id: string, label: string): Promise<void>
   removePersonalAccount(id: string): Promise<void>
 }
@@ -27,7 +36,7 @@ export function createSupabasePersonalAccountsApi(sb: SupabaseClient): PersonalA
     if (r.error) throw new ApiError(r.error.message)
     return r.data as T
   }
-  const call = async (fn: string, body: Record<string, unknown>): Promise<{ account: string }> => {
+  const invoke = async (fn: string, body: Record<string, unknown>): Promise<Record<string, unknown>> => {
     const { data, error } = await sb.functions.invoke(fn, { body })
     if (error) {
       let msg = error.message
@@ -35,12 +44,18 @@ export function createSupabasePersonalAccountsApi(sb: SupabaseClient): PersonalA
       throw new ApiError(msg)
     }
     if (!data || data.ok === false || data.error) throw new ApiError(data?.error ?? '넣지 못했습니다.')
-    return { account: String(data.account ?? '') }
+    return data
   }
+  const call = async (fn: string, body: Record<string, unknown>) => ({ account: String((await invoke(fn, body)).account ?? '') })
   return {
     async myPersonalAccounts() { const d = await rpc<PersonalAccount[] | null>('my_personal_accounts'); return Array.isArray(d) ? d : [] },
     addGooglePersonal: code => call('gdrive', { action: 'personal_connect', code }),
     addNaverPersonal: (user, pass, label) => call('naver-mail', { action: 'personal_add', user, pass, label }),
+    addMyCalendar: code => call('my-calendar', { action: 'connect', code }),
+    async myCalendarEvents(from, to) {
+      const d = (await invoke('my-calendar', { action: 'events', from, to })) as Partial<MyCalendar>
+      return { events: d.events ?? [], errors: d.errors ?? [], accounts: d.accounts ?? 0 }
+    },
     async labelPersonalAccount(id, label) { await rpc('my_personal_account_label', { p_id: id, p_label: label }) },
     async removePersonalAccount(id) { await rpc('my_personal_account_remove', { p_id: id }) },
   }
@@ -48,5 +63,15 @@ export function createSupabasePersonalAccountsApi(sb: SupabaseClient): PersonalA
 
 export function createDemoPersonalAccountsApi(): PersonalAccountsApi {
   const none = async (): Promise<never> => { throw new ApiError('개인 계정은 운영 계정에서만 넣을 수 있습니다.') }
-  return { async myPersonalAccounts() { return [] }, addGooglePersonal: none, addNaverPersonal: none, labelPersonalAccount: none, removePersonalAccount: none }
+  const account: PersonalAccount = { id: 'demo-cal', provider: 'google', email: 'my-mail@example.com', label: null, connected_at: new Date().toISOString(), last_used_at: null, last_error: null }
+  return {
+    async myPersonalAccounts() { return [account] },
+    addMyCalendar: none,
+    async myCalendarEvents(from, to) {
+      const day = todayKey()
+      const one = (key: string, title: string, time: string | null, d: string): MyEvent => ({ key, title, from: d, to: d, time, place: null, link: null, account: account.email })
+      return { accounts: 1, errors: [], events: [one('demo1', '[예시] 치과 예약', '18:30', day), one('demo2', '[예시] 가족 모임', null, addDays(day, 2))].filter(e => e.from >= from && e.from <= to) }
+    },
+    addGooglePersonal: none, addNaverPersonal: none, labelPersonalAccount: none, removePersonalAccount: none,
+  }
 }

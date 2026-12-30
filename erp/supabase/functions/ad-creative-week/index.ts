@@ -24,9 +24,10 @@ async function rpc<T>(name: string, args?: Record<string, unknown>): Promise<T> 
   if (error) throw new Told(error.message)
   return data as T
 }
-async function closed(): Promise<string> {
+/** asked: 사람이 누른 것인지. 예약에서는 거짓 */
+async function closed(asked: boolean): Promise<string> {
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return 'AI 열쇠가 서버에 없습니다.'
-  const [credit, month] = await Promise.all([sb.from('app_settings').select('value').eq('key', 'anthropic_free_credit').maybeSingle(), sb.rpc('ai_budget_state', { p_source: 'ad-creative-week' })])
+  const [credit, month] = await Promise.all([sb.from('app_settings').select('value').eq('key', 'anthropic_free_credit').maybeSingle(), sb.rpc('ai_budget_state', { p_source: 'ad-creative-week', p_asked: asked })])
   const c = credit.data?.value as { paid_allowed?: boolean; grants?: { left_usd?: number; expires_at?: string }[] } | null
   if (c && !c.paid_allowed && !(c.grants ?? []).some(g => Number(g.left_usd ?? 0) > 0 && Date.parse(g.expires_at ?? '') > Date.now())) return '남은 AI 크레딧이 없습니다.'
   const m = month.data as { ok?: boolean; say?: string } | null
@@ -34,7 +35,7 @@ async function closed(): Promise<string> {
 }
 
 const TRIES = 3
-async function compose(week: string): Promise<{ items: Item[]; usd: number }> {
+async function compose(week: string, asked: boolean): Promise<{ items: Item[]; usd: number }> {
   const [ph, before, seen, ads, rate] = await Promise.all([
     sb.from('ad_photos').select('id,title,source,origin,image_url,width,height,has_text,active').eq('active', true).order('created_at').limit(300),
     sb.from('ad_batch_items').select('title,photo_id').limit(300),
@@ -55,15 +56,15 @@ async function compose(week: string): Promise<{ items: Item[]; usd: number }> {
     const got = collect(items, Array.isArray(out?.ads) ? out.ads : [], photos, week, past)
     items = got.items
     const need = lacking(items)
-    if (!need.length || await closed()) break
+    if (!need.length || await closed(asked)) break
     content = `${ask}\n\n${again(need, got.problems)}`
   }
   return { items, usd }
 }
 const failed = (id: string, e: unknown) => sb.from('ad_batches').update({ status: '실패', error: said(e), updated_at: new Date().toISOString() }).eq('id', id).eq('status', '쓰는 중')
-async function fill(id: string, week: string) {
+async function fill(id: string, week: string, asked: boolean) {
   try {
-    const { items, usd } = await compose(week)
+    const { items, usd } = await compose(week, asked)
     if (!items.length) throw new Told('규칙을 통과한 소재가 없습니다. 다시 눌러 주세요.')
     const ins = await sb.from('ad_batch_items').insert(items.map((x, i) => ({ batch_id: id, sort: i + 1, channel: x.channel, photo_id: x.photo_id, title: x.title, description: x.description, body: x.body, lines: x.lines, landing: x.landing, why: x.why })))
     if (ins.error) throw new Told('소재를 저장하지 못했습니다.')
@@ -73,11 +74,12 @@ async function fill(id: string, week: string) {
   } catch (e) { log(e); await failed(id, e) }
 }
 async function begin(by: string | null): Promise<{ id: string | null; why?: string }> {
-  const stop = await closed()
+  const stop = await closed(!!by)
+  if (stop && !by) return { id: null, why: stop }
   if (stop) throw new Told(stop)
   const week = nextMonday(), r = await rpc<{ id?: string; why?: string }>('ad_batch_begin', { p_week: week, p_by: by })
   if (!r.id) { if (by) throw new Told(r.why ?? '지금은 만들 수 없습니다.'); return { id: null, why: r.why } }
-  EdgeRuntime.waitUntil(fill(r.id, week))
+  EdgeRuntime.waitUntil(fill(r.id, week, !!by))
   return { id: r.id }
 }
 

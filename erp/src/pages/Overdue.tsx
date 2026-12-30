@@ -1,4 +1,5 @@
 // 밀린 할 일 정리 /overdue (2026-12-19 대표 '너의 제안을 모두 실행해')
+// ?scope=pay 는 받을 돈 정리 (2026-12-30 · components/RecvTidy.tsx)
 // 기한이 지난 할 일을 한 화면에 모아 골라서 한 번에 날짜를 옮기거나 끝냄. 고치면 업무 일지 연동(서버 트리거)은 그대로.
 import { useMemo, useState } from 'react'
 import { AlarmClock, ArrowLeft, Check, Trash2 } from 'lucide-react'
@@ -8,7 +9,10 @@ import { Link, useRouter } from '../lib/router'
 import { ask } from '../components/Ask'
 import { addDays, daysBetween, isAutoTask, isStaleTask, lateBucket, movePatch, narrowOverdue, nextMonday, overdueTasks, type OverdueOnly, type OverdueScope } from '../lib/overdue'
 import { projectOptionLabel } from '../components/ProjectOptions'
-import type { Project, Task } from '../lib/types'
+import { RecvTidy } from '../components/RecvTidy'
+import { COMPANIES } from '../lib/company'
+import { recvGroups } from '../lib/recvTidy'
+import type { Payment, Project, Task } from '../lib/types'
 import './Overdue.css'
 
 const BUCKETS = ['한 달 넘게', '1~4주', '일주일 안'] as const
@@ -18,8 +22,10 @@ export default function Overdue() {
   const { run, busy } = useAction()
   const today = todayKey()
   const admin = me.role === 'admin'
-  const { query } = useRouter()
-  const want = query.get('scope') as OverdueScope | null
+  const { query, navigate } = useRouter()
+  const want = query.get('scope') as OverdueScope | 'pay' | null
+  // 주소가 곧 고른 칸 — 이 화면을 열어 둔 채 '기한 지난 결제' 알림을 눌러도, 새로고침해도 받을 돈으로
+  const pay = want === 'pay'
   const [scope, setScope] = useState<OverdueScope>(want === 'all' && admin ? 'all' : want === 'sent' ? 'sent' : 'mine')
   // 비서의 월요일 정리 글이 ?only=auto 로 보냄 (AI 가 만든 일만)
   const wantOnly = query.get('only')
@@ -27,10 +33,11 @@ export default function Overdue() {
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [date, setDate] = useState(addDays(today, 1))
   const { data, loading } = useAsync(
-    () => Promise.all([api.listTasks(), api.listProjects().catch(() => [] as Project[])]).then(([tasks, projects]) => ({ tasks, projects })),
+    () => Promise.all([api.listTasks(), api.listProjects().catch(() => [] as Project[]), api.listPayments().catch(() => null)]).then(([tasks, projects, payments]) => ({ tasks, projects, payments })),
     [api, version],
-    { tasks: [] as Task[], projects: [] as Project[] },
+    { tasks: [] as Task[], projects: [] as Project[], payments: null as Payment[] | null },
   )
+  const recv = useMemo(() => recvGroups(data.payments ?? [], data.projects, today), [data.payments, data.projects, today])
   const agents = useMemo(() => new Set(profiles.filter(p => p.is_agent).map(p => p.id)), [profiles])
   const scoped = useMemo(() => overdueTasks(data.tasks, today, scope, me.id), [data.tasks, today, scope, me.id])
   const now = useMemo(() => Date.now(), [data.tasks])
@@ -73,14 +80,18 @@ export default function Overdue() {
     <div className="col gap-12 ovd" data-no-fold>
       <div className="ovd-head">
         <Link to="/my" className="btn btn-outline btn-sm" title="개인 업무로 돌아가기"><ArrowLeft size={12} /> 개인 업무</Link>
-        <h1><AlarmClock size={16} /> 밀린 할 일 정리</h1>
-        <span className="tx-sub">기한이 지난 할 일을 골라 한 번에 날짜를 옮기거나 끝냅니다.</span>
+        <h1><AlarmClock size={16} /> {pay ? '받을 돈 정리' : '밀린 할 일 정리'}</h1>
+        {!pay && <span className="tx-sub">기한이 지난 할 일을 골라 한 번에 날짜를 옮기거나 끝냅니다.</span>}
       </div>
-      <div className="ovd-scope" role="tablist" aria-label="누구의 할 일">
+      <div className="ovd-scope" role="tablist" aria-label="정리할 것">
         {([['mine', '내 할 일'], ['sent', '내가 맡긴 일'], ...(admin ? [['all', '모두']] : [])] as [OverdueScope, string][]).map(([k, l]) => (
-          <button key={k} type="button" role="tab" aria-selected={scope === k} className={`chip${scope === k ? ' active' : ''}`} onClick={() => { setScope(k); setPicked(new Set()) }}>{l} {counts[k]}</button>
+          <button key={k} type="button" role="tab" aria-selected={!pay && scope === k} className={`chip${!pay && scope === k ? ' active' : ''}`} onClick={() => { setScope(k); setPicked(new Set()); if (pay) navigate(`/overdue?scope=${k}`, { replace: true }) }}>{l} {counts[k]}</button>
         ))}
+        <button type="button" role="tab" aria-selected={pay} className={`chip${pay ? ' active' : ''}`} onClick={() => navigate('/overdue?scope=pay', { replace: true })}>{['받을 돈', ...recv.filter(g => g.todo.length).map(g => `${COMPANIES[g.company].label} ${g.todo.length}`)].join(' · ')}</button>
       </div>
+      {pay ? (
+        loading && !data.payments ? <p className="tx-sub">불러오는 중…</p> : !data.payments || !data.projects.length ? <p className="ovd-empty">결제 대장을 불러오지 못했습니다. 잠시 뒤 다시 열어 주세요.</p> : <RecvTidy groups={recv} projects={data.projects} />
+      ) : <>
       <div className="ovd-scope" role="tablist" aria-label="거르기">
         {([['all', '전체'], ['auto', 'AI 가 만든 일'], ['stale', '2주 넘게 그대로']] as [OverdueOnly, string][]).map(([k, l]) => (
           <button key={k} type="button" role="tab" aria-selected={only === k} className={`chip${only === k ? ' active' : ''}`} onClick={() => { setOnly(k); setPicked(new Set()) }}>{l} {onlyCounts[k]}</button>
@@ -128,6 +139,7 @@ export default function Overdue() {
           </section>
         )
       })}
+      </>}
     </div>
   )
 }

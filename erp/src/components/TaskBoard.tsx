@@ -1,20 +1,23 @@
-import { CalendarClock, Pencil, Trash2 } from 'lucide-react'
+import { CalendarClock, Lock, Pencil, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useApp } from '../lib/app'
 import { shortDate, timeLabel, toDateKey, todayKey, weekday } from '../lib/date'
 import { Link } from '../lib/router'
 import type { Project, Task, TaskStatus } from '../lib/types'
 import { Board, type BoardCol } from './Board'
-import { ProjectOptions } from './ProjectOptions'
+import { ProjectOptions, taskProjects } from './ProjectOptions'
 import { StatusBadge } from './ui'
+import { canMakePersonal, doingFirst } from '../lib/personalTasks'
 import { postponePatch } from '../lib/taskPostpone'
+import { ask } from './Ask'
+import './TaskBoard.css'
 
 /** 상태를 누를 때마다 다음 단계로 (할 일 → 진행 중 → 완료 → 할 일) */
 export const NEXT_TASK_STATUS: Record<TaskStatus, TaskStatus> = { '할 일': '진행 중', '진행 중': '완료', 완료: '할 일' }
 export const alarmLabel = (iso: string) => `${shortDate(toDateKey(iso))} ${timeLabel(iso)}`
 
 /** 할 일 게시판: 번호 · 상태 · 할 일 · 프로젝트 · 담당 · 마감 · 알람 · 고치기 */
-export function TaskBoard({ list, late, projects, onStatus, onEdit, onDelete }: { list: Task[]; late?: boolean; projects: Project[]; onStatus: (t: Task) => void; onEdit?: (t: Task) => void; onDelete?: (t: Task) => void }) {
+export function TaskBoard({ list, late, projects, onStatus, onEdit, onDelete, fresh }: { list: Task[]; late?: boolean; /** 방금 넣은 할 일 — 줄 바탕으로 표시 */ fresh?: string | null; projects: Project[]; onStatus: (t: Task) => void; onEdit?: (t: Task) => void; onDelete?: (t: Task) => void }) {
   const { me, profileName, profileOf, profiles, api, bump, toast } = useApp()
   const today = todayKey()
   // 체크박스로 바로 완료 · 다시 열기 (대표 지시 2026-11-02 "할 일 목록에 체크박스")
@@ -38,6 +41,18 @@ export function TaskBoard({ list, late, projects, onStatus, onEdit, onDelete }: 
       return false
     }
   }
+  // 나만 보게 (2026-12-28 대표 '할일 중 개인업무는 외부에 노출안되게 만들어') — 팀이 보는 할 일 · 저절로 적힌 일지 줄을 지우고 개인 업무로
+  const toPersonal = async (t: Task) => {
+    if (!(await ask(`'${t.title}'을(를) 나만 보는 개인 업무로 바꿀까요?\n팀 업무 목록 · 달력 · 업무 일지에서 빠집니다.`))) return
+    try {
+      await api.taskToPersonal(t.id)
+      bump()
+      toast('나만 보는 개인 업무로 바꿨습니다.')
+    } catch (e) {
+      toast(e instanceof Error ? e.message : '바꾸지 못했습니다.')
+    }
+  }
+  const lockable = (t: Task) => t.status !== '완료' && canMakePersonal(t, me.id, !!profileOf(t.created_by)?.is_agent)
   const people = profiles.filter(p => p.active !== false && !p.is_agent)
   const stop = (e: { stopPropagation: () => void }) => e.stopPropagation()
   const cols: BoardCol<Task>[] = [
@@ -141,7 +156,7 @@ export function TaskBoard({ list, late, projects, onStatus, onEdit, onDelete }: 
         <span className="task-inline" onClick={stop}>
           <select className="task-inline-sel" value={t.project_id ?? ''} onChange={e => void patch(t, { project_id: e.target.value || null })} aria-label={`${t.title} 프로젝트`} title="프로젝트 바꾸기">
             <option value="">프로젝트 없음</option>
-            <ProjectOptions projects={projects} />
+            <ProjectOptions projects={taskProjects(projects, t.project_id)} />
           </select>
           {t.project_id && <Link to={`/projects?id=${t.project_id}`} className="task-inline-go" title="프로젝트 열기">›</Link>}
         </span>
@@ -166,13 +181,18 @@ export function TaskBoard({ list, late, projects, onStatus, onEdit, onDelete }: 
     {
       key: 'act',
       label: '',
-      width: onDelete ? 82 : 60,
+      width: onDelete ? 106 : 84,
       kind: 'center',
       cell: t => (
         <>
           {t.status !== '완료' && (
             <button type="button" className="icon-btn sm" onClick={e => { e.stopPropagation(); const p = postponePatch(t, today); void patch(t, p).then(ok => ok && toast(`${shortDate(p.due_date!)} ${weekday(p.due_date!)}로 미뤘습니다`)) }} aria-label={`${t.title} 다음날로 연기`} title="다음날로 연기 (지났으면 내일로)">
               <CalendarClock size={13} />
+            </button>
+          )}
+          {lockable(t) && (
+            <button type="button" className="icon-btn sm" onClick={e => (e.stopPropagation(), void toPersonal(t))} aria-label={`${t.title} 개인 업무로`} title="나만 보는 개인 업무로">
+              <Lock size={13} />
             </button>
           )}
           {onEdit && (
@@ -189,7 +209,7 @@ export function TaskBoard({ list, late, projects, onStatus, onEdit, onDelete }: 
       ),
     },
   ]
-  return <Board rows={list} cols={cols} rowKey={t => t.id} onRow={onEdit} rowClass={t => (t.status === '완료' ? 'done' : undefined)} compact className="task-board" empty="할 일이 없습니다." />
+  return <Board rows={doingFirst(list)} cols={cols} rowKey={t => t.id} onRow={onEdit} rowClass={t => [t.status === '완료' && 'done', t.status === '진행 중' && 'doing', t.id === fresh && 'fresh'].filter(Boolean).join(' ') || undefined} compact className="task-board" empty="할 일이 없습니다." />
 }
 
 

@@ -43,7 +43,7 @@ export function MakeList({ reviews }: { reviews: Review[] }) {
   return (
     <div className={`ml${wide ? ' is-wide' : ''}`} ref={ref}>
       <section className={`card ml-list${roomy ? '' : ' is-narrow'}`} aria-label="만들 목록" ref={listRef}>
-        <SectionHead title="지금 기획하고 만드는 콘텐츠" count={all.length || undefined} right={<Button kind="outline" size="sm" onClick={() => setEdit({ id: null, draft: emptyPlan() })}><Plus size={13} /> 기획 적기</Button>} />
+        <SectionHead title="지금 기획하고 만드는 콘텐츠" count={all.length || undefined} right={<><Button kind="outline" size="sm" onClick={() => navigate(makePath('draft'))}>{MAKE_NAMES.draft}</Button> <Button kind="outline" size="sm" onClick={() => setEdit({ id: null, draft: emptyPlan() })}><Plus size={13} /> 기획 적기</Button></>} />
         {edit && !edit.id && <PlanForm key="new" id={null} start={edit.draft} close={close} />}
         {used.length > 1 && <div className="ml-kinds" role="group" aria-label="종류로 보기">
           <button type="button" aria-pressed={!kind} onClick={() => setKind('')}>전체 {all.length}</button>

@@ -360,6 +360,8 @@ export interface Project {
   /** 마감 점검을 확인한 시각 · 사람 (2026-12-20 · 비어 있으면 완료 프로젝트에 '마감 점검' 칸이 뜸 · 완료에서 다른 상태로 되돌리면 서버가 비움) */
   closeout_at?: string | null
   closeout_by?: string | null
+  /** 끝나는 날이 없는 계속하는 일 — 종료일을 묻지 않음 (2026-12-30) */
+  open_ended?: boolean
   created_by: string | null
   created_at: string
   updated_at: string
@@ -380,6 +382,19 @@ export interface ProjectDriveFile {
 }
 
 /** 프로젝트 드라이브 폴더 안 파일 (5분마다 서버가 자동으로 맞춤 · 읽기만) */
+/** 드라이브의 현장 사진 폴더 한 곳 (DB site_photo_folders · 사진은 세기만) */
+export interface SiteFolderRow {
+  /** 드라이브 폴더 id */
+  id: string
+  /** 프로젝트 폴더 기준 경로 (NFC) */
+  path: string
+  images: number
+  videos: number
+  latest: string | null
+  /** '<YYMMDD>_현장사진' 폴더만 파일도 함께 (그날 묶음에 합침) · 나머지는 null */
+  files: { id: string; name: string; mime: string; size: number }[] | null
+}
+
 export interface DriveIndexFile {
   id: string
   project_id: string
@@ -1469,6 +1484,9 @@ export interface MailItem {
   attachments: string[]
   project_ids: string[]
   client_id: string | null
+  /** 왜 이 프로젝트에 붙었는지 (2026-12-30 · 서버 private.mail_decide) */
+  link_how?: string | null
+  link_why?: string | null
 }
 /** 취재 자료 올리기 (드라이브 폴더 1곳 = 1줄) · 사람은 올리기만, 에이전트가 분류 */
 export interface FieldUpload {

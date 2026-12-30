@@ -30,7 +30,7 @@ function round(x: Ctx, l: number, t: number, w: number, h: number, r: number, fi
 function oval(x: Ctx, l: number, t: number, r: number, b: number, fill: string) { x.fillStyle = fill; x.beginPath(); x.ellipse((l + r) / 2, (t + b) / 2, (r - l) / 2, (b - t) / 2, 0, 0, Math.PI * 2); x.fill() }
 function shape(x: Ctx, points: number[][], fill: string) { x.fillStyle = fill; x.beginPath(); points.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); x.closePath(); x.fill() }
 
-// ── 위아래 끝: 흐림은 작게 줄였다 늘려서 (캔버스 filter 는 사파리에서 안 됨)
+// ── 위아래 끝: 영상은 어둡게만, 흐림은 커버에만 (2026-12-28 대표). 흐림은 작게 줄였다 늘려서 (캔버스 filter 는 사파리에서 안 됨)
 /** 가장자리에서 190 까지는 1, far 에서 0 */
 const smooth = (d: number, far: number) => { const t = Math.min(1, Math.max(0, (d - 190) / (far - 190))); return 1 - t * t * (3 - 2 * t) }
 const papers: HTMLCanvasElement[] = []
@@ -48,17 +48,18 @@ function blurred(x: Ctx, w: number): HTMLCanvasElement {
   return next.canvas
 }
 /** edge: 화면 위에서 이만큼 내려온 곳을 끝으로 봄 (커버는 3:4 로 잘리므로 240) */
-function soften(x: Ctx, edge = 0) {
+function fade(c: Ctx, k: number, edge: number, far: number, much: number, ink: string) {
+  const g = c.createLinearGradient(0, 0, 0, H * k)
+  for (let i = 0; i <= 96; i++) { const y = H * i / 96, d = Math.max(0, Math.min(y, H - y) - edge); g.addColorStop(i / 96, `rgba(${ink},${(much * smooth(d, far)).toFixed(3)})`) }
+  return g
+}
+function darken(x: Ctx, edge = 0) { x.fillStyle = fade(x, 1, edge, 560, 0.45, INK); x.fillRect(0, 0, W, H) }
+/** 커버만 */
+function soften(x: Ctx, edge: number) {
   const soft = blurred(x, 72), s = paper(2, W / 4, H / 4)
-  const fade = (c: Ctx, k: number, far: number, much: number, ink: string) => {
-    const g = c.createLinearGradient(0, 0, 0, H * k)
-    for (let i = 0; i <= 96; i++) { const y = H * i / 96, d = Math.max(0, Math.min(y, H - y) - edge); g.addColorStop(i / 96, `rgba(${ink},${(much * smooth(d, far)).toFixed(3)})`) }
-    return g
-  }
   s.save(); s.imageSmoothingQuality = 'high'; s.drawImage(soft, 0, 0, W / 4, H / 4)
-  s.globalCompositeOperation = 'destination-in'; s.fillStyle = fade(s, 0.25, 330, 1, '0,0,0'); s.fillRect(0, 0, W / 4, H / 4); s.restore()
+  s.globalCompositeOperation = 'destination-in'; s.fillStyle = fade(s, 0.25, edge, 330, 1, '0,0,0'); s.fillRect(0, 0, W / 4, H / 4); s.restore()
   x.drawImage(s.canvas, 0, 0, W, H)
-  x.fillStyle = fade(x, 1, 560, 0.45, INK); x.fillRect(0, 0, W, H)
 }
 
 // ── 장면
@@ -104,7 +105,7 @@ export function dressSeries(x: Ctx, plan: ReelPlan, t: Timing, n: number, f: num
   const now = time.card && time.card.at <= f && f < time.card.end ? time.card : null
   if (now && now.card.kind !== 'steps') { x.save(); x.beginPath(); x.rect(0, 0, W, H); x.clip(); card(now.card); x.restore() }
   opening()
-  soften(x)
+  darken(x)
   const logo = look.logo ?? {}
   if (!logo.off) {
     const w = SLOGO.w * (logo.k || 1), lx = logo.x ?? SLOGO.x, ly = logo.y ?? SLOGO.y
@@ -163,7 +164,7 @@ function word(x: Ctx, series: ReelSeries, right: number, bottom: number, unit = 
 }
 /** 사진은 이미 그려져 있다. whats: What's 글자와 화살표 그림 */
 export function coverSeries(x: Ctx, c: ReelCover, series: ReelSeries, mark: Mark, whats: HTMLImageElement) {
-  soften(x, 240)
+  soften(x, 240); darken(x, 240)
   x.save(); x.scale(0.5, 0.5)
   const box = (l: number, t: number, r: number, b: number, line: number) => { x.fillStyle = BLACK; x.fillRect(l, t, r - l, b - t); x.fillStyle = WHITE; x.fillRect(l + line, t + line, r - l - 2 * line, b - t - 2 * line) }
   x.fillStyle = WHITE; mark(890, 700, 380)

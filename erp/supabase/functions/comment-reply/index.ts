@@ -4,12 +4,13 @@
 //  - check   : 검수자가 '지금 확인'. 꺼져 있으면 답글을 준비만 하고 달지 않는다
 //  - send    : 검수자가 고친 답글 하나를 단다
 //  - hide    : 검수자가 댓글 하나를 가리거나 다시 보이게 한다(지우지 않음)
+//  - dmcheck : 메시지 권한이 있는지만 본다(x-sync-key). 아무에게도 보내지 않고 대화 내용도 돌려주지 않는다
 //  - connect : 관리자가 유튜브 댓글 권한을 연결. 올리기용 연결(YOUTUBE_REFRESH_TOKEN)과 따로 둔다
 //  우리 게시물에 달린 댓글에만 답한다. 다른 계정의 게시물에 댓글을 다는 길을 넣지 말 것. 댓글 글 · 열쇠는 기록에 남기지 않는다
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
 import { page } from '../auto-writer/page.ts'
-import { DAY_MAX, found, FRESH_MS, JUDGE_MAX, judgeRequest, LOOK, lookAgain, LOOK_DAY, LOOK_MAX, LOOK_TOOL, LOOK_WEB, lookRequest, lookVerdict, MAX_TOKENS, MODEL, openHour, planFacts, popupFacts, postKey, readInstagram, readYoutube, SEND_MAX, settle, skipReason, SYSTEM, THREAD_MAX, verdicts, type Judged, type Platform, type PopupRow, type Read, type Verdict, type YtThread } from './rules.ts'
+import { answerByRule, answerLeft, careOf, DAY_MAX, found, FRESH_MS, isQuestion, JUDGE_MAX, judgeRequest, LOOK, lookAgain, LOOK_DAY, LOOK_MAX, LOOK_TOOL, LOOK_WEB, lookRequest, lookVerdict, MAP_DM, MAP_MS, mapReply, MAX_TOKENS, MODEL, openHour, planFacts, popupFacts, postKey, readInstagram, readYoutube, SEND_MAX, settle, skipReason, SYSTEM, THREAD_MAX, verdicts, wantsMap, type Judged, type Platform, type PopupRow, type Read, type Verdict, type YtThread } from './rules.ts'
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
@@ -110,13 +111,21 @@ async function collect() {
 
 // ── 판단
 interface Row { id: string; platform: Platform; thread_id: string; post_url: string; post_text: string; facts?: string; body: string; reply: string; followup: boolean; talk: string; fix?: string; commented_at: string }
-async function closed(): Promise<string> {
+/** asked: 사람이 '지금 확인'을 눌렀거나, 자료에 없는 물음 하나를 찾을 때(2026-12-27 대표 '어떤 상황에서도 댓글을 달게 만들어') */
+async function closed(asked = false): Promise<string> {
   if (!Deno.env.get('ANTHROPIC_API_KEY')) return 'AI 열쇠가 서버에 없습니다.'
-  const [credit, month] = await Promise.all([sb.from('app_settings').select('value').eq('key', 'anthropic_free_credit').maybeSingle(), sb.rpc('ai_budget_state', { p_source: 'comment-reply' })])
+  const [credit, month] = await Promise.all([sb.from('app_settings').select('value').eq('key', 'anthropic_free_credit').maybeSingle(), sb.rpc('ai_budget_state', { p_source: 'comment-reply', p_asked: asked })])
   const c = credit.data?.value as { paid_allowed?: boolean; grants?: { left_usd?: number; expires_at?: string }[] } | null
   if (c && !c.paid_allowed && !(c.grants ?? []).some(g => Number(g.left_usd ?? 0) > 0 && Date.parse(g.expires_at ?? '') > Date.now())) return '남은 AI 크레딧이 없습니다.'
+  if (month.error) return 'AI 한도를 확인하지 못했습니다.'
   const m = month.data as { ok?: boolean; say?: string } | null
   return m?.ok === false ? m.say || '이번 달 AI 한도에 닿았습니다.' : ''
+}
+/** Console 이 한도로 막았으면 적어 둔다. 풀릴 때까지 모든 AI 가 부르지 않고 규칙으로 돈다 */
+async function blocked(e: unknown): Promise<boolean> {
+  if (!/credit balance|API usage limits/i.test(e instanceof Error ? e.message : '')) return false
+  await sb.rpc('ai_console_blocked')
+  return true
 }
 /** 그 게시물에 대해 우리가 이미 가진 사실. 못 읽으면 빈 글(그때는 게시물 글만 보고 정한다) */
 async function material(post: Pick<Row, 'post_url' | 'post_text'>): Promise<string> {
@@ -194,41 +203,83 @@ async function decide(list: Asked[], recent: string[]): Promise<Judged[]> {
     return again && again.status !== '사람 확인' ? again : v
   }))
 }
-async function judge(looks: Looks): Promise<string | null> {
+const mapAsk = (r: Pick<Row, 'platform' | 'followup' | 'body'>) => r.platform === 'instagram' && !r.followup && wantsMap(r.body)
+/** 지도 링크를 메시지로 한 번. DB 가 댓글마다 한 번만 내주고, 보냈는지 모르면 다시 보내지 않는다. 보낸 것이 확실할 때만 true */
+async function sendMap(id: string): Promise<boolean> {
+  const comment = await rpc<string | null>('comment_dm_claim', { p_id: id })
+  if (!comment) return false
+  let state = '보냄', why: string | null = null
+  try {
+    const token = await secret('INSTAGRAM_ACCESS_TOKEN')
+    if (!token) throw new Told('인스타그램 연결이 끊겼습니다.')
+    let r: Response
+    try {
+      r = await fetch(`${GRAPH}/me/messages`, { method: 'POST', signal: AbortSignal.timeout(25_000), redirect: 'error', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ recipient: { comment_id: comment }, message: { text: MAP_DM } }) })
+    } catch { throw new Unsure('답이 오지 않아 메시지가 갔는지 알 수 없습니다.') }
+    const b = await r.json().catch(() => ({})) as Fault & { message_id?: string }
+    if (r.status >= 500 || (r.ok && !b.message_id && !b.error)) throw new Unsure('답이 오지 않아 메시지가 갔는지 알 수 없습니다.')
+    if (!r.ok || b.error) throw new Told(`메시지 오류 ${r.status}${b.error?.code ? ` (${b.error.code})` : ''}`)
+  } catch (e) { state = e instanceof Unsure ? '확인 필요' : '실패'; why = said(e) }
+  // 기록이 실패해도 '보내는 중'으로 남아 다시 보내지 않는다
+  await rpc('comment_dm_done', { p_id: id, p_state: state, p_error: why }).catch(() => undefined)
+  return state === '보냄'
+}
+async function judge(looks: Looks, asked: boolean): Promise<string | null> {
   const { data, error } = await sb.from('comment_replies').select('id,platform,thread_id,post_url,post_text,body,reply,followup,talk,commented_at').eq('status', '새 댓글').order('commented_at').limit(JUDGE_MAX)
   if (error) throw new Told('댓글 목록을 읽지 못했습니다.')
   const rows = (data ?? []) as Row[], out: (Verdict & { id: string })[] = [], ask: Row[] = []
   const threads = [...new Set(rows.filter(r => r.followup).map(r => r.thread_id))]
   const past = threads.length ? (await sb.from('comment_replies').select('thread_id').in('thread_id', threads).eq('status', '답함').is('sent_by', null).neq('reply', '')).data ?? [] : []
+  const on = rows.some(r => mapAsk(r)) && await rpc<boolean>('comment_reply_on')
   for (const r of rows) {
+    if (mapAsk(r)) {
+      // 자동 답글이 꺼졌거나 밤이면 '새 댓글'로 두었다가 켜진 뒤 · 아침에. 오래된 것은 메시지 없이 답글만
+      const fresh = Date.now() - Date.parse(r.commented_at) < MAP_MS
+      if (fresh && (!on || !openHour(new Date()))) continue
+      out.push({ id: r.id, ...mapReply(fresh && await sendMap(r.id)) })
+      continue
+    }
     const skip = skipReason(r.body) ?? (r.followup && past.filter(x => x.thread_id === r.thread_id).length >= THREAD_MAX ? '이미 여러 번 주고받은 대화입니다.' : null)
     if (skip) out.push({ id: r.id, status: '넘어감', reply: '', reason: skip, care: '' })
     else ask.push(r)
   }
-  let stop: string | null = null
-  if (ask.length) {
-    stop = await closed() || null
-    if (!stop) try {
-      const { data: recent } = await sb.from('comment_replies').select('reply').eq('status', '답함').neq('reply', '').order('sent_at', { ascending: false }).limit(15)
-      const facts = new Map<string, string>()
-      for (const r of ask) { if (!facts.has(r.post_url)) facts.set(r.post_url, await material(r).catch(() => '')); r.facts = facts.get(r.post_url) }
-      const first = await decide(ask, (recent ?? []).map(p => p.reply)), hunt = new Map<string, { row: Row; v: Verdict }[]>()
-      first.forEach(({ look: far, redo: _, ...v }, i) => {
-        if (far) hunt.set(ask[i].post_url, [...(hunt.get(ask[i].post_url) ?? []), { row: ask[i], v }])
-        else out.push({ id: ask[i].id, ...v })
-      })
-      // 한 번에 다 못 찾은 게시물은 '새 댓글'로 남아 다음 차례에. 하루 몫을 다 쓰면 준비해 둔 글로 답한다
-      const left = LOOK_DAY - looks.n
-      await Promise.all([...hunt.values()].slice(0, left > 0 ? Math.min(LOOK_MAX, left) : undefined).map(async group => {
-        if (left <= 0) { out.push(...group.map(g => ({ id: g.row.id, ...settle(g.v, null) }))); return }
-        looks.n++
-        const got = await look(group.map(g => g.row)).catch(e => { console.error('comment-reply', 'look', e instanceof Error ? e.name : 'error'); return null })
-        group.forEach((g, i) => out.push({ id: g.row.id, ...settle(g.v, got?.[i] ?? null) }))
-      }))
-    } catch { stop = 'AI를 부르지 못했습니다. 다음 확인 때 다시 합니다.' }
+  // 규칙과 우리 자료가 먼저. AI 에는 여기서 못 정한 것만 묻는다
+  const facts = new Map<string, string>(), rest: Row[] = []
+  for (const r of ask) {
+    if (!facts.has(r.post_url)) facts.set(r.post_url, await material(r).catch(() => ''))
+    r.facts = facts.get(r.post_url)
+    const v = answerByRule(r, today())
+    if (v) out.push({ id: r.id, ...v })
+    else rest.push(r)
   }
+  let failed: string | null = null
+  const hunt = new Map<string, { row: Row; v: Verdict }[]>(), wait = new Set<string>()
+  const far = (row: Row, v: Verdict) => hunt.set(row.post_url, [...(hunt.get(row.post_url) ?? []), { row, v }])
+  if (rest.length) try {
+    if (!(await closed(asked))) {
+      const { data: recent } = await sb.from('comment_replies').select('reply').eq('status', '답함').neq('reply', '').order('sent_at', { ascending: false }).limit(15)
+      const first = await decide(rest, (recent ?? []).map(p => p.reply))
+      first.forEach(({ look: more, redo: _, ...v }, i) => (more ? far(rest[i], v) : out.push({ id: rest[i].id, ...v })))
+    } else if (rest.some(r => isQuestion(r.body)) && !(await closed(true))) for (const r of rest) if (isQuestion(r.body)) far(r, { ...answerLeft(r), care: careOf(r.body)?.why ?? '' }) // '필요할 때만'이어도 자료에 없는 물음은 하루 몫 안에서 찾아본다
+    // 한 번에 다 못 찾은 게시물은 '새 댓글'로 남아 다음 차례에. 하루 몫을 다 쓰면 준비해 둔 글로 답한다
+    const left = LOOK_DAY - looks.n, groups = [...hunt.values()], now = left > 0 ? groups.slice(0, Math.min(LOOK_MAX, left)) : []
+    if (left > 0) for (const g of groups.slice(now.length).flat()) wait.add(g.row.id)
+    await Promise.all(now.map(async group => {
+      looks.n++
+      const got = await look(group.map(g => g.row)).catch(async e => { console.error('comment-reply', 'look', e instanceof Error ? e.name : 'error'); await blocked(e); return null })
+      group.forEach((g, i) => out.push({ id: g.row.id, ...settle(g.v, got?.[i] ?? null) }))
+    }))
+  } catch (e) {
+    console.error('comment-reply', 'judge', e instanceof Error ? e.name : 'error')
+    // 잠깐 막힌 것일 수 있어 한 시간 안의 댓글은 다음 차례에 다시 묻고, 그보다 오래 기다린 것은 정해 둔 글로 답한다
+    if (!(await blocked(e))) for (const r of rest) if (Date.now() - Date.parse(r.commented_at) < 3_600_000) wait.add(r.id)
+    failed = 'AI를 부르지 못했습니다. 한 시간 넘게 기다린 댓글은 정해 둔 글로 답합니다.'
+  }
+  // AI 를 쓸 수 없었던 것도 멈춰 두지 않는다
+  const done = new Set(out.map(o => o.id)), ready = new Map([...hunt.values()].flat().map(g => [g.row.id, g.v]))
+  for (const r of rest) if (!done.has(r.id) && !wait.has(r.id)) out.push({ id: r.id, ...settle(ready.get(r.id) ?? answerLeft(r), null) })
   if (out.length) await rpc('comment_reply_judged', { p_list: out })
-  return stop
+  return failed
 }
 
 // ── 달기
@@ -287,10 +338,10 @@ async function sendReady(): Promise<number> {
   }
   return n
 }
-async function run() {
+async function run(asked = false) {
   const on = await rpc<boolean>('comment_reply_on')
-  const looks = await looked(), info = await collect(), stop = await judge(looks), sent = on ? await sendReady() : 0
-  await rpc('comment_reply_info', { p_info: { ran_at: new Date().toISOString(), ...info, ai: stop, looks } })
+  const looks = await looked(), info = await collect(), ai = await judge(looks, asked), sent = on ? await sendReady() : 0
+  await rpc('comment_reply_info', { p_info: { ran_at: new Date().toISOString(), ...info, ai, looks } })
   return { on, sent }
 }
 
@@ -304,14 +355,25 @@ Deno.serve(async req => {
       if (!want || req.headers.get('x-sync-key') !== want) return json({ error: '열쇠가 맞지 않습니다.' }, 403)
       return json(await run())
     }
+    if (b.action === 'dmcheck') {
+      const want = await secret('GDRIVE_SYNC_KEY')
+      if (!want || req.headers.get('x-sync-key') !== want) return json({ error: '열쇠가 맞지 않습니다.' }, 403)
+      const token = await secret('INSTAGRAM_ACCESS_TOKEN')
+      if (!token) return json({ ok: false, error: '연결이 끊겼습니다.' })
+      const r = await fetch(`${GRAPH}/me/conversations?platform=instagram&limit=1&fields=id`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(25_000), redirect: 'error' })
+      const x = await r.json().catch(() => ({})) as Fault
+      return json({ ok: r.ok && !x.error, status: r.status, code: x.error?.code ?? null })
+    }
     // 예시 댓글에 뭐라고 답할지만 본다. 아무 데도 달지 않고 적지도 않는다 (규칙을 고친 뒤 확인용)
     if (b.action === 'rehearse') {
       const want = await secret('GDRIVE_SYNC_KEY')
       if (!want || req.headers.get('x-sync-key') !== want) return json({ error: '열쇠가 맞지 않습니다.' }, 403)
-      const list = (b.list ?? []).slice(0, 20), first = await decide(list, []), far = first.flatMap((v, i) => (v.look ? [i] : []))
+      const all = (b.list ?? []).slice(0, 20), ruled = all.map(x => (wantsMap(x.body) ? mapReply(true) : answerByRule(x, today()))), list = all.filter((_, i) => !ruled[i])
+      const open = list.length > 0 && !(await closed(true)), first: Judged[] = open ? await decide(list, []) : list.map(answerLeft), far = first.flatMap((v, i) => (v.look ? [i] : []))
       // 같은 게시물의 물음만 넣었을 때 기사까지 찾아본다
       const got = far.length && new Set(list.map(x => x.post_text)).size === 1 ? await look(far.map(i => list[i])) : []
-      return json({ list: first.map((v, i) => (v.look ? settle(v, got[far.indexOf(i)] ?? null) : v)) })
+      const rest = first.map((v, i) => (v.look ? settle(v, got[far.indexOf(i)] ?? null) : v))
+      return json({ list: ruled.map(v => v ?? rest.shift()) })
     }
     const authorization = req.headers.get('Authorization') ?? ''
     const caller = createClient(URL_, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: authorization } }, auth: { persistSession: false, autoRefreshToken: false } })
@@ -330,7 +392,7 @@ Deno.serve(async req => {
       return json({ ok: true })
     }
     if (!(await rpc<boolean>('comment_reply_may', { p_user: user.id }))) return json({ error: '검수자만 할 수 있습니다.' }, 403)
-    if (b.action === 'check') return json(await run())
+    if (b.action === 'check') return json(await run(true))
     if (b.action === 'hide' && /^[0-9a-f-]{36}$/i.test(b.id ?? '') && typeof b.hide === 'boolean') { await hide(b.id!, user.id, b.hide); return json({ ok: true }) }
     if (b.action === 'send' && /^[0-9a-f-]{36}$/i.test(b.id ?? '')) {
       const text = String(b.text ?? '').trim()

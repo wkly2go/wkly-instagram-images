@@ -2,16 +2,19 @@
 //  사진과 글은 화면에서 본 것 그대로. 검수자가 누를 때만 부를 것
 import type { Api } from '../api'
 import { uploadProblem, type Review } from '../contentReview'
-import { interviewRow, itemRows, photoIds, popupRow, publishAt, rowProblem, trendRow, type HomeRow } from './homePost'
+import { interviewRow, itemRows, photoIds, popupRow, publishAt, rowProblem, storyRow, trendRow, type HomeRow } from './homePost'
 import { homeIssues, homeText, itemFile, itemIssues, itemsText, openItems, partTitle, type Permit } from './popup'
 import type { PopupPart, PopupRow } from './popupApi'
 import { itemJpg, popupBitmap } from './popupPhoto'
 import { widePhoto } from './pictures'
 import type { StudioDoc } from './model'
+import { storyIssues, storyText } from './story'
+import type { StoryRow } from './storyApi'
+import { storyFiles } from './storyFiles'
 import { articleText, homeIssues as trendIssues, homePhotoIds } from './trendArticle'
 import type { TrendRow } from './trendApi'
 
-export type HomeTarget = { kind: PopupPart; id: string } | { kind: 'trend'; id: string }
+export type HomeTarget = { kind: PopupPart; id: string } | { kind: 'trend' | 'story'; id: string }
 /** 배포 전에 보는 것: 글 · 사진 · 고칠 것 */
 export interface HomePack { title: string; caption: string; files: File[]; rows: HomeRow[]; at: string | null; review: string | null; block: string[]; warn: string[]; link(review: string): Promise<void> }
 
@@ -48,11 +51,21 @@ async function packTrend(api: Api, row: TrendRow, studio: StudioDoc | null): Pro
   }
   return { title: d.title.trim().slice(0, 80), caption: articleText(d), files, at: publishAt(row.publish_on), review: row.home_review_id, rows: [trendRow(row.id, d, NAMES(files.length))], block, warn: issues.filter(x => !x.block).map(x => x.text), link: rid => api.linkTrendHome(row.id, rid, d) }
 }
+async function packStory(api: Api, row: StoryRow): Promise<HomePack> {
+  const d = row.doc, issues = storyIssues(d), block = issues.filter(x => x.block).map(x => x.text)
+  const files = block.length ? [] : await storyFiles(api, d)
+  return { title: d.title.trim().slice(0, 80), caption: storyText(d), files, at: publishAt(row.publish_on), review: row.home_review_id, rows: [storyRow(row.id, d, NAMES(files.length))], block, warn: issues.filter(x => !x.block).map(x => x.text), link: rid => api.linkStoryHome(row.id, rid, d) }
+}
 export async function packHome(api: Api, t: HomeTarget, today: string): Promise<HomePack> {
   if (t.kind === 'trend') {
     const row = await api.trend(t.id)
     if (!row) throw new Error('지워진 원고입니다. 새로고침해 주세요.')
     return packTrend(api, row, row.studio_id ? (await api.studioItem(row.studio_id))?.doc ?? null : null)
+  }
+  if (t.kind === 'story') {
+    const row = await api.story(t.id)
+    if (!row) throw new Error('지워진 기사입니다. 새로고침해 주세요.')
+    return packStory(api, row)
   }
   const row = await api.popup(t.id)
   if (!row) throw new Error('지워진 팝업입니다. 새로고침해 주세요.')
@@ -66,6 +79,8 @@ export async function rowsOfReview(api: Api, r: Review): Promise<{ rows: HomeRow
   if (p?.item_review_id === r.id && p.item_doc) return { rows: itemRows(p.id, p.item_doc, photos), at: null }
   const t = await api.trendOfReview(r.id)
   if (t?.home_doc) return { rows: [trendRow(t.id, t.home_doc, photos)], at: publishAt(t.publish_on) }
+  const s = await api.storyOfReview(r.id)
+  if (s?.home_doc) return { rows: [storyRow(s.id, s.home_doc, photos)], at: publishAt(s.publish_on) }
   const a = await api.articleOfReview(r.id)
   if (a?.home_review_id === r.id && a.home_doc) return { rows: [interviewRow(a.interview_id, a.home_doc, photos)], at: null }
   throw new Error('이 글을 만든 자료를 찾지 못했습니다. 홈페이지에 직접 올린 뒤 주소를 적어 주세요.')

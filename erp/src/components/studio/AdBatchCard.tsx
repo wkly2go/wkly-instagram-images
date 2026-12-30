@@ -29,11 +29,11 @@ export function AdBatchCard() {
     <section className="abc" aria-label="다음 주 광고 소재">
       <header>
         <h2>{b ? `${shortDate(b.week_on)} 주 광고 소재` : '다음 주 광고 소재'}</h2>
-        <p>{error && !loading ? error : writing ? '만들고 있습니다. 1분쯤 걸립니다.' : waiting ? '쓰지 않을 것만 체크를 끄고 승인해 주세요.' : b?.status === '승인' ? `${b.decided_at ? dateTimeLabel(b.decided_at) : ''} 승인 ${b.items.filter(i => i.picked).length}개` : b?.status === '돌려보냄' ? `돌려보냄${b.decide_note ? `: ${b.decide_note}` : ''}` : b?.status === '실패' ? b.error : desk.data?.on ? '금요일 아침에 만들어 알려 드립니다.' : '금요일 자동 만들기가 꺼져 있습니다.'}</p>
+        <p>{error && !loading ? error : writing ? '만들고 있습니다. 1분쯤 걸립니다.' : waiting ? '쓰지 않을 것만 체크를 끄고 승인해 주세요.' : b?.status === '승인' ? `${b.decided_at ? dateTimeLabel(b.decided_at) : ''} 승인 ${b.items.filter(i => i.picked).length}개` : b?.status === '돌려보냄' ? `돌려보냄${b.decide_note ? `: ${b.decide_note}` : ''}` : b?.status === '실패' ? b.error : "필요할 때 '지금 만들기'를 눌러 주세요."}</p>
         <span className="abc-btns">
           {error && !loading && <Button kind="outline" size="sm" onClick={reload}>다시 불러오기</Button>}
           {make}
-          {may && desk.data && <Button kind="outline" size="sm" disabled={busy} onClick={() => void run(() => api.switchAdBatch(!desk.data!.on), desk.data!.on ? '금요일 자동 만들기를 껐습니다.' : '금요일마다 저절로 만듭니다.')}>{desk.data.on ? '자동 만들기 끄기' : '자동 만들기 켜기'}</Button>}
+          {may && desk.data && <Button kind="outline" size="sm" disabled={busy} onClick={() => void run(() => api.switchAdBatch(!desk.data!.on), desk.data!.on ? '금요일 자동 만들기를 껐습니다.' : 'AI 저절로 쓰기를 켜 둔 동안 금요일마다 만듭니다.')}>{desk.data.on ? '자동 만들기 끄기' : '자동 만들기 켜기'}</Button>}
           {waiting && (may ? <>
             <Button kind="outline" size="sm" disabled={busy} onClick={() => setBack('')}>돌려보내기</Button>
             <Button size="sm" disabled={busy || !picks.length} onClick={() => void run(() => api.decideAdBatch(b, true, picks, ''), `${picks.length}개를 승인했습니다.`)}>{picks.length}개 승인</Button>

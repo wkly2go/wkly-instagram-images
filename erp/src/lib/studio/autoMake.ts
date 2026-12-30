@@ -24,9 +24,20 @@ export function weekName(day: string): string {
   return `${d.getUTCMonth() + 1}월 ${Math.ceil(d.getUTCDate() / 7)}주차`
 }
 const span = (a: string, b: string) => `${a.slice(2).replaceAll('-', '.')} - ${(a.slice(0, 4) === b.slice(0, 4) ? b.slice(5) : b.slice(2)).replaceAll('-', '.')}`
-const plain = (s: string) => s.replace(/&middot;/g, '·').replace(/&times;/g, '×').replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim()
+const MARKS: Record<string, string> = { middot: '·', times: '×', nbsp: ' ', mdash: '—', ndash: '–', deg: '°', amp: '&' }
+/** 홈페이지 글에 남은 &middot; 같은 표시를 글자로 */
+export const unescape = (s: string) => s.replace(/&(middot|times|nbsp|mdash|ndash|deg|amp);/g, (_, k: string) => MARKS[k])
+const plain = (s: string) => unescape(s).replace(/\s+/g, ' ').trim()
 /** 이름만: '브랜드 팝업 - 부제 @장소' 에서 부제와 장소를 뺌 */
 export const popupName = (t: string) => plain(t).replace(/\s*@.*$/, '').replace(/\s+[-–|:]\s+.*$/, '').trim()
+const OURS = '사진 더위클리'
+/** 팝업 아이템 글에 적힌 사진 출처. 글에 없으면 빈칸(우리가 찍었다고 짐작하지 않음) */
+export function creditOf(summary: string): string {
+  const t = plain(summary)
+  if (/사진\s*(?:제공\s*)?[:：|]\s*더위클리/.test(t)) return OURS
+  const by = /사진\s*제공\s*[:：|]\s*([^.▪\n(@#]{1,40}?)\s*(?=[.▪\n(@#]|$)/.exec(t)?.[1]
+  return by ? `사진 제공 ${by}` : ''
+}
 /** 넘치면 빈칸에서 끊음. 끊을 곳이 없으면 비움 */
 export function fit(s: string, max: number): string {
   const t = plain(s)
@@ -220,7 +231,7 @@ export function makeInterview(day: string, talks: Talk[], used: string[]): Made 
   return { doc, pics, title: `WHAT’S INTERVIEW ${t.brand}`.slice(0, 80), used: [t.id], wait }
 }
 
-// ── HOW TO: 우리가 찍은 팝업 아이템 네 곳. 글은 AI 가 사진과 아이템 글만 보고 씀
+// ── HOW TO: 우리가 찍은 팝업 아이템 네 곳. 글은 아이템 글을 옮기고(howtoRule.ts), 'AI로 다시 쓰기'를 누르면 AI 가 사진까지 보고 씀
 export const HOWTO: Record<string, { cats: string[]; ko: string; cover: string }> = {
   PLAY: { cats: ['이벤트존'], ko: '참여 코너', cover: '참여 코너,\n어떻게 만들까' },
   'PHOTO ZONE': { cats: ['포토스팟'], ko: '포토존', cover: '포토존,\n어떻게 만들까' },
@@ -229,9 +240,10 @@ export const HOWTO: Record<string, { cats: string[]; ko: string; cover: string }
 }
 export const HOWTO_N = 4
 export interface HowtoWords { foot: string; cover: { labels: string[]; spots: number[][] }; corners: { title: string; lines: string[]; spots: number[][] }[] }
+/** 우리가 찍었다고 적힌 사진부터, 그다음 새 글부터. 한 팝업은 한 번만 */
 export function pickItems(form: string, items: Item[], used: string[]): Item[] {
   const h = HOWTO[form], seen = new Set<string>()
-  return items.filter(i => h?.cats.includes(i.cat) && i.images.length && !used.includes(String(i.idx))).sort((a, b) => b.idx - a.idx)
+  return items.filter(i => h?.cats.includes(i.cat) && i.images.length && !used.includes(String(i.idx))).sort((a, b) => Number(creditOf(b.summary) === OURS) - Number(creditOf(a.summary) === OURS) || b.idx - a.idx)
     .filter(i => { const k = popupName(i.title); if (seen.has(k)) return false; seen.add(k); return true }).slice(0, HOWTO_N)
 }
 const money = /\d[\d,]*\s*(?:억|만|천)?\s*원(?![형칙본탁래인])|₩\s*\d/
@@ -242,19 +254,19 @@ export function tidyHowto(w: HowtoWords | null | undefined): HowtoWords | null {
   const short = (x: string) => { const t = String(x ?? '').trim(), last = t.split(/\s+/).at(-1)!; return t.length > 6 && last.length > 1 ? last : t }
   return { ...w, cover: { ...w.cover, labels: (w.cover.labels ?? []).map(short) }, corners: w.corners.map(c => ({ ...c, title: String(c?.title ?? '').replaceAll('\\n', '\n').split('\n').map(x => x.trim()).filter(Boolean).join('\n') })) }
 }
-/** AI 가 쓴 글의 잘못. 비면 그대로 씀. 번호 높이는 clearSpots 가 맞추므로 사진 안인지만 봄 */
-export function howtoIssues(w: HowtoWords | null | undefined, n = HOWTO_N): string[] {
+/** 쓴 글의 잘못. 비면 그대로 씀. 번호 높이는 clearSpots 가 맞추므로 사진 안인지만 봄. 사진을 보지 않고 쓴 글(howtoRule.ts)은 pins = false 로 번호 자리를 묻지 않음 */
+export function howtoIssues(w: HowtoWords | null | undefined, n = HOWTO_N, pins = true): string[] {
   const out: string[] = [], spot = (s: unknown, k: number) => Array.isArray(s) && s.length === k && s.every(p => Array.isArray(p) && p.length === 2 && p.every(v => typeof v === 'number' && v >= 0 && v <= 1))
   if (!w?.cover || !Array.isArray(w.corners)) return ['형식이 다릅니다']
   if (w.corners.length !== n) out.push(`코너는 ${n}개여야 합니다`)
   if (w.cover.labels?.length !== 3 || w.cover.labels.some(l => !l?.trim() || l.length > 6)) out.push(`표지 번호 이름은 빈칸까지 여섯 자 이하 세 개 (지금: ${(w.cover.labels ?? []).join(', ')})`)
-  if (!spot(w.cover.spots, 3)) out.push('표지 번호 자리')
+  if (pins && !spot(w.cover.spots, 3)) out.push('표지 번호 자리')
   if (!w.foot?.trim() || w.foot.length > 22) out.push('맨 아래 한 줄은 22자 이하')
   w.corners.forEach((c, i) => {
     const t = c.title?.split('\n') ?? []
     if (t.length !== 2 || t.some(x => !x.trim() || x.length > 12)) out.push(`${i + 1}번 제목은 12자 이하 두 줄`)
     if (c.lines?.length !== 3 || c.lines.some(x => !x?.trim() || x.replace(/\*\*/g, '').length > 22)) out.push(`${i + 1}번 설명은 22자 이하 세 줄`)
-    if (!spot(c.spots, 3)) out.push(`${i + 1}번 번호 자리는 0~1`)
+    if (pins && !spot(c.spots, 3)) out.push(`${i + 1}번 번호 자리는 0~1`)
   })
   if (money.test(JSON.stringify(w))) out.push('금액을 적지 않습니다')
   return out
@@ -270,6 +282,15 @@ export function clearSpots(spots: number[][], cover: boolean): [number, number][
   }
   return out
 }
+/** 번호 자리를 아직 모를 때의 말. DB private.studio_request_open 이 이 글귀로 알아본다 */
+export const PIN_WAIT = '사진에서 번호 1, 2, 3 자리를 눌러 주세요'
+/** 앞서 AI 나 사람이 번호 자리까지 채워 둔 글. 사진만 다시 받을 때 정해진 글로 덮지 않게 그대로 이어 쓴다 */
+export function keptHowto(doc: StudioDoc | null | undefined, n: number): HowtoWords | null {
+  if (!doc) return null
+  const spots = (slot: string) => [1, 2, 3].map(i => doc.adjust[`pin:${slot}:${i}`]).filter(Boolean).map(p => [p[1], p[2]]), [cover, ...rest] = doc.pages, corners = rest.filter(p => p[0] === 'corner')
+  const w: HowtoWords = { foot: cover[3] ?? '', cover: { labels: (cover[5] ?? '').split('\n'), spots: spots(cover[1]) }, corners: corners.map(p => ({ title: p[2], lines: (p[3] ?? '').split('\n'), spots: spots(p[1]) })) }
+  return howtoIssues(w, n).length ? null : w
+}
 export function makeHowto(form: string, day: string, items: Item[], w: HowtoWords | null): Made {
   const h = HOWTO[form], doc = classicDoc('howto', day, ['cover', ...reps('corner', Math.max(HOWTO_N, items.length)), 'end']), pics: Record<string, Pic> = {}, wait: string[] = []
   if (items.length < HOWTO_N) wait.push(`사진이 있는 ${h.ko} ${items.length}곳 (${HOWTO_N}곳부터 만듦)`)
@@ -277,7 +298,8 @@ export function makeHowto(form: string, day: string, items: Item[], w: HowtoWord
     const pin = (slot: string, spots: number[][]) => clearSpots(spots, slot === doc.pages[0][1]).forEach((p, i) => { doc.adjust[`pin:${slot}:${i + 1}`] = [1, p[0], p[1]] })
     set(doc, 0, `${items.length}가지`, w.foot, h.cover, w.cover.labels.join('\n'))
     pics[doc.pages[0][1]] = { url: items[0].images[1] ?? items[0].images[0], name: `cover-${items[0].idx}.jpg` }; pin(doc.pages[0][1], w.cover.spots)
-    items.forEach((x, i) => { const c = w.corners[i], s = doc.pages[i + 1][1]; set(doc, i + 1, c.title, c.lines.join('\n'), `${popupName(x.title)} · 사진 더위클리`); pics[s] = { url: x.images[0], name: `item-${x.idx}.jpg` }; pin(s, c.spots) })
+    items.forEach((x, i) => { const c = w.corners[i], s = doc.pages[i + 1][1]; set(doc, i + 1, c.title, c.lines.join('\n'), [popupName(x.title), creditOf(x.summary)].filter(Boolean).join(' · ')); pics[s] = { url: x.images[0], name: `item-${x.idx}.jpg` }; pin(s, c.spots) })
+    if (!w.cover.spots.length) wait.push(PIN_WAIT)
   }
   return { doc, pics, title: `HOW TO ${form} ${md(day)}`, used: items.map(x => String(x.idx)), wait }
 }

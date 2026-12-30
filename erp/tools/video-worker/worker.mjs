@@ -19,7 +19,7 @@ import fs from 'node:fs/promises'
 import { createReadStream, existsSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { MISSING_LIMIT, PAID, SPACES, cleanTwo, clipTag, faceShots, jobFolders, proxySeconds, readLines, rematch, setPoints, setRings, setSpans, shotViews, spread, spreadEach, tidy, tidyLook, toCover, toRender, voiceKey, wantsPoint } from './reel-plan.mjs'
+import { MISSING_LIMIT, PAID, SPACES, cleanTwo, clipTag, faceShots, jobFolders, keyRejected, proxySeconds, readLines, rematch, setPoints, setRings, setSpans, shotViews, spread, spreadEach, tidy, tidyLook, toCover, toRender, voiceKey, waitAfter, wantsPoint } from './reel-plan.mjs'
 import { portfolioTick } from './portfolio/run.mjs'
 
 const run = promisify(execFile)
@@ -47,6 +47,7 @@ async function rpc(name, args) {
     body: JSON.stringify({ p_token: TOKEN, ...args }),
   })
   const text = await res.text()
+  if (keyRejected(res.status, text)) throw Object.assign(new Error('이 맥의 열쇠가 폐기되었거나 맞지 않습니다. 한 시간 뒤에 다시 확인합니다. 이 맥에서 쓰지 않으면 처리기를 끄고, 쓰려면 새 열쇠를 넣고 다시 켜 주세요.'), { key: true })
   if (!res.ok) throw new Error(`${name} ${res.status}: ${text.slice(0, 300)}`)
   return text ? JSON.parse(text) : null
 }
@@ -474,10 +475,11 @@ if (arg === '--job') { await processJob(JSON.parse(await fs.readFile(process.arg
 log(`작업 처리기 시작 (${WORKER})`)
 let lastScan = 0
 for (;;) {
+  let wait = waitAfter()
   try {
     if (Date.now() - lastScan > 30 * 60e3) { await scanFolders(); await dropOldVoices(); lastScan = Date.now() }
     await tick()
     await portfolioTick({ rpc, url: cfg.url, anon: cfg.anon, token: TOKEN, python: PYTHON, fonts: path.join(DIR, 'reel/fonts'), chrome: cfg.chrome, log })
-  } catch (e) { log('오류:', e.message) }
-  await new Promise(r => setTimeout(r, 15e3))   // 요청을 넣고 기다리는 시간 (2026-12-27 대표 '제작 시간 줄여' · 60초 → 15초)
+  } catch (e) { log('오류:', e.message); wait = waitAfter(e) }
+  await new Promise(r => setTimeout(r, wait))   // 요청을 넣고 기다리는 시간 (2026-12-27 대표 '제작 시간 줄여' · 60초 → 15초)
 }

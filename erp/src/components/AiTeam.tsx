@@ -29,7 +29,7 @@ export function AiTeam() {
     [version],
     { agents: [] as AiAgent[], schedules: [] as AgentSchedule[], instructions: [] as AgentInstruction[] },
   )
-  useEffect(() => api.subscribeChanges(['agent_schedules', 'agent_instructions', 'ai_agents'], reload), [api, reload])
+  useEffect(() => api.subscribeChanges(['agent_schedules', 'agent_instructions'], reload), [api, reload])
   const team = profiles.filter(p => p.is_agent && (p.active || admin)).sort((a, b) => Number(!a.active) - Number(!b.active) || a.name.localeCompare(b.name, 'ko'))
   const selId = query.get('ai') ?? team[0]?.id ?? null
   const sel = team.find(p => p.id === selId) ?? null

@@ -28,6 +28,7 @@ before(async () => {
   create table usage_checks(key text primary key,area text,device text,who text,title text,steps text,expect text,path text,since date,sort int);`)
   await db.exec(await readFile(new URL('../supabase/migrations/20261225150000_comment_reply.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('../supabase/migrations/20261225200000_comment_manage.sql', import.meta.url), 'utf8'))
+  await db.exec(await readFile(new URL('../supabase/migrations/20261230260000_comment_map_dm.sql', import.meta.url), 'utf8'))
   await db.exec("insert into vault.secrets(name,secret) values('GDRIVE_SYNC_KEY','k')")
 })
 after(() => db.close())
@@ -92,4 +93,13 @@ test('직원은 읽기만 하고 서버 함수는 부르지 못함', async () =>
   await assert.rejects(as(STAFF, "update comment_replies set status='답글 준비'"), code('42501'))
   await assert.rejects(as(ADMIN, "select comment_secret_get('INSTAGRAM_ACCESS_TOKEN')"), code('42501'))
   await assert.rejects(as(STAFF, 'select comment_reply_skip($1)', [(await row('a')).id]), code('42501'))
+})
+test("'지도' 메시지는 댓글마다 한 번, 같은 사람에게는 이레에 한 번, 꺼져 있으면 내주지 않음", async () => {
+  const dm = async id => (await server('select comment_dm_claim($1) r', [(await row(id)).id]))[0].r
+  await collect(['m1', 'm2', 'm3']); await db.query("update comment_replies set author='x' where comment_id in ('m1','m2')"); await db.query("update comment_replies set author='y',commented_at=now()-interval '8 days' where comment_id='m3'")
+  await as(ADMIN, 'select comment_reply_switch(false)'); assert.equal(await dm('m1'), null)
+  await as(ADMIN, 'select comment_reply_switch(true)'); assert.equal(await dm('m1'), 'm1'); assert.equal(await dm('m1'), null)
+  await server("select comment_dm_done($1,'확인 필요','모름')", [(await row('m1')).id]); assert.equal((await row('m1')).dm_state, '확인 필요')
+  assert.equal(await dm('m1'), null); assert.equal(await dm('m2'), null); assert.equal(await dm('m3'), null)
+  await assert.rejects(as(ADMIN, 'select comment_dm_claim($1)', [(await row('m2')).id]), code('42501'))
 })

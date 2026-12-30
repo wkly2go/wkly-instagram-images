@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { useApp, useAsync } from '../lib/app'
 import { usd, usedPct } from '../lib/adminConsole'
-import { BUDGET_GROUPS, budgetLine, budgetState, readLimit, type AiBudget as Budget } from '../lib/aiBudget'
+import { AI_USES, BUDGET_GROUPS, budgetLine, budgetState, readLimit, WHEN_OUT, type AiBudget as Budget, type AiUse } from '../lib/aiBudget'
 import { Badge, SectionHead } from './ui'
 
 const LIMITS = 'https://platform.claude.com/spending/spend-limits'
@@ -20,22 +20,34 @@ export function AiBudget() {
     try { await api.setAiBudgetLimit(next); toast('한도를 바꿨습니다.'); setVal(null); bump() }
     catch (e) { toast(e instanceof Error ? e.message : '바꾸지 못했습니다.') } finally { setBusy(false) }
   }
+  const pick = async (key: string, use: AiUse) => {
+    setBusy(true)
+    try { await api.setAiUse(key, use); toast('바꿨습니다'); bump() }
+    catch (e) { toast(e instanceof Error ? e.message : '바꾸지 못했습니다.') } finally { setBusy(false) }
+  }
   return (
     <section className="card acon abud" data-no-fold>
       <SectionHead title="이번 달 AI 몫" count={`${usd(b.spent)} / ${usd(b.cap)}`} />
       <p className="abud-line">{budgetLine(b)}</p>
       <div className="acon-meter" title={`${usedPct(b.spent, b.cap)}%`}><i style={{ width: `${usedPct(b.spent, b.cap)}%` }} /></div>
+      <p className="abud-help">필요할 때만: 사람이 누르거나 물을 때만 AI를 씁니다.</p>
       <table className="acon-table abud-table">
-        <thead><tr><th>하는 일</th><th className="num">쓴 돈</th><th className="num">몫</th><th>상태</th></tr></thead>
+        <thead><tr><th>하는 일</th><th className="num">쓴 돈</th><th className="num">몫</th><th>상태</th><th>쓰는 방법</th></tr></thead>
         <tbody>{b.groups.map(g => { const state = budgetState(g, b); return (
           <tr key={g.key}>
             <td><b>{BUDGET_GROUPS[g.key]?.name ?? g.key}</b><small>{BUDGET_GROUPS[g.key]?.use}</small></td>
             <td className="num mono">{usd(g.spent)}</td>
             <td className="num mono">{usd(g.share)}</td>
             <td><Badge tone={state === '멈춤' ? 'red' : 'outline'}>{state}</Badge></td>
+            <td className="abud-use">
+              <div className="seg sm" role="radiogroup" aria-label={`${BUDGET_GROUPS[g.key]?.name ?? g.key} 쓰는 방법`}>
+                {AI_USES.map(([k, name]) => <button key={k} type="button" role="radio" aria-checked={(g.use ?? 'auto') === k} className={(g.use ?? 'auto') === k ? 'on' : ''} disabled={busy} onClick={() => { if ((g.use ?? 'auto') !== k) void pick(g.key, k) }}>{name}</button>)}
+              </div>
+            </td>
           </tr>
         ) })}</tbody>
       </table>
+      {b.forecast != null && <p className="abud-fore">하루 평균 <b>{usd(b.day_usd ?? 0)}</b> · 이 속도면 달 끝에 <b>{usd(b.forecast)}</b></p>}
       <div className="abud-foot">
         {val == null ? (
           <><span>Console 한도 <b>{usd(b.limit)}</b></span><button type="button" className="btn sm" onClick={() => setVal(String(b.limit))}>한도 바꾸기</button><a href={LIMITS} target="_blank" rel="noreferrer">Console 에서 확인</a></>
@@ -45,7 +57,11 @@ export function AiBudget() {
             <button type="button" className="btn sm" onClick={() => setVal(null)}>취소</button></>
         )}
       </div>
-      <p className="acon-note">한도의 5%는 남겨 둡니다. 매달 1일 오전 9시에 새로 시작하고, 몫을 다 쓴 일은 전체를 날짜보다 빨리 쓰고 있을 때만 쉽니다. 여기 숫자를 바꿔도 Console 의 한도는 바뀌지 않으니 두 곳을 같게 맞춰 주세요.</p>
+      <details className="abud-out">
+        <summary>다 쓰면 어떻게 되나요</summary>
+        <dl>{WHEN_OUT.map(([name, text]) => <div key={name}><dt>{name}</dt><dd>{text}</dd></div>)}</dl>
+      </details>
+      <p className="acon-note">비서와 릴스는 몫의 70%를 날짜보다 빨리 쓰면 가벼운 모델로 바꿔 아낍니다. 릴스, 원고, 댓글이 남긴 몫은 다른 일이 쓰지 못합니다. 매달 1일 오전 9시에 새로 시작합니다. 여기 숫자를 바꿔도 Console 의 한도는 바뀌지 않으니 두 곳을 같게 맞춰 주세요.</p>
     </section>
   )
 }

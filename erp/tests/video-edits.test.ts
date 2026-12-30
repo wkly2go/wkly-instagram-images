@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { jobFolders } from '../tools/video-worker/reel-plan.mjs'
+import { jobFolders, keyRejected, waitAfter } from '../tools/video-worker/reel-plan.mjs'
 import { readFileSync } from 'node:fs'
 import { failHelp, folderLabel, folderMismatch, roleLabel, scriptOf, scriptProblem, videoInputProblem, videoMadeLine, workerState } from '../src/lib/videoEdits.ts'
 
@@ -101,4 +101,16 @@ test('실패 안내: 기술 말 대신 이유와 할 일', () => {
   assert.match(failHelp('영상을 만드는 맥의 저장 공간이 모자랍니다. 맥에서 안 쓰는 파일을 비운 뒤 다시 요청해 주세요.').todo, /비운 뒤/)
   assert.equal(failHelp('목소리를 녹음하지 못했습니다. 목소리 없는 영상을 완성본으로 남기지 않고 멈췄습니다.').why, '목소리를 녹음하지 못했습니다.')
   assert.deepEqual(failHelp('이번 달 AI 한도에 닿아 멘트를 쓰지 못했습니다. 멘트 없는 영상을 완성본으로 남기지 않고 멈췄습니다.'), { why: '이번 달 AI 한도에 닿아 멘트를 쓰지 못했습니다.', todo: 'AI 사용 한도를 확인한 뒤 다시 요청을 눌러 주세요.' })
+})
+
+test('폐기한 열쇠를 거절당하면 한 시간에 한 번만 다시 확인한다', () => {
+  const no = JSON.stringify({ code: '28000', details: null, hint: null, message: '유효하지 않은 열쇠입니다.' })
+  assert.equal(keyRejected(403, no), true)
+  assert.equal(keyRejected(403, '{"code":"42501","message":"permission denied"}'), false)
+  assert.equal(keyRejected(500, no), false)
+  assert.equal(waitAfter(), 15e3)
+  assert.equal(waitAfter(new Error('fetch failed')), 15e3, '잠깐 끊긴 것은 곧 다시')
+  assert.equal(waitAfter(Object.assign(new Error('열쇠'), { key: true })), 3600e3)
+  assert.match(worker, /if \(keyRejected\(res\.status, text\)\) throw/)
+  assert.match(worker, /wait = waitAfter\(e\)/)
 })
