@@ -1,5 +1,5 @@
 // 섭외 자동화 (2026-12-27 · DB 20261227060000_popup_outreach · 규칙 rules.ts · 화면 OutreachDesk)
-//  15분마다 예약(x-sync-key): 보낼 것 보내기 → 답 읽기(메일 · DM) → 메일 글 쓰기 → 공식 메일 주소 찾기 → 하루 한 번 새 팝업 찾기
+//  15분마다 예약(x-sync-key): 보낼 것 보내기 → 답 읽기(메일 · DM) → 순례에 올린 곳의 검색량 차례 → 메일 글 쓰기 → 공식 메일 주소 찾기 → 하루 한 번 새 팝업 찾기
 //  보내는 것은 검수자가 글을 보고 '배포하기'를 누른 것만(DB outreach_approve · outreach_send_take). 문안은 rules.ts askMail 하나로 고정
 //  AI 는 규칙이 못 읽은 답과 주소에만(2026-12-30 대표 'ai 사용을 최소한으로'). '필요할 때만'이면 사람이 '새 팝업 찾기 (AI)'를 누른 때만 쓰고, 못 읽은 답은 사람에게 남긴다
 //  결과를 모르는 발송은 다시 보내지 말 것. DM 은 읽기만 하고 먼저 보내지 말 것. 홈페이지 · 매체에 올리는 호출을 넣지 말 것
@@ -10,8 +10,10 @@ import { MODEL } from '../ad-creative-week/week.ts'
 import { plain } from '../auto-writer/rules.ts'
 import { safeUrl } from '../connect/mcp.ts'
 import { EXAMPLE_IMAGE, hasExample } from '../../../src/lib/mailExample.ts'
+import { connect as naver } from '../naver-keywords/client.ts'
+import { volume } from '../naver-keywords/rules.ts'
 import { transmitGmail } from '../sales-dispatch/gmail.ts'
-import { ASKS, askMail, contactPages, decide, each, FIND, FIND_TOOL, findRequest, foundDoc, foundIssue, fresh, handleOf, homeNew, mailIn, MAIL_FIND, MAIL_TOOL, mailOk, mailOn, mailRequest, mailText, mentions, peek, READ, READ_TOOL, readByRule, readReply, readRequest, sameSender, toFound, visitDay, type Answer, type Ask, type HomePopup } from './rules.ts'
+import { ASKS, askedBrand, askMail, contactPages, decide, each, FIND, FIND_TOOL, findRequest, foundDoc, foundIssue, fresh, handleOf, homeNew, mailIn, MAIL_FIND, MAIL_TOOL, mailOk, mailOn, mailRequest, mailText, mentions, peek, pickTalks, READ, READ_TOOL, readByRule, readReply, readRequest, sameSender, searchWords, talkDays, toFound, type Answer, type Ask, type HomePopup, type Pick } from './rules.ts'
 
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } })
 const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } })
@@ -25,8 +27,8 @@ async function rpc<T>(name: string, args?: Record<string, unknown>): Promise<T> 
   return data as T
 }
 const kst = () => new Date(Date.now() + 9 * 3600_000), today = () => kst().toISOString().slice(0, 10)
-interface Row { popup_id: string; stage: string; email: string; asks: Ask[]; visit_on: string | null; /** 이날 팝업순례가 올라간 뒤에 글을 씀 */ after_on: string | null; subject: string; body: string; image: Answer; interview: Answer; visit: Answer; thread_id: string | null; seen: string[]; tries: number; sent_at: string | null; replied_at: string | null; popups: { doc: PopupDoc; starts: string; ends: string; links: Record<string, string>; permit: string } }
-const COLS = 'popup_id, stage, email, asks, visit_on, after_on, subject, body, image, interview, visit, thread_id, seen, tries, sent_at, replied_at, popups!inner(doc, starts, ends, links, permit)'
+interface Row { popup_id: string; stage: string; email: string; asks: Ask[]; visit_on: string | null; /** 이날 팝업순례가 올라간 뒤에 글을 씀 */ after_on: string | null; /** 인터뷰를 물을 곳인지와 그 까닭(검색량 차례) */ pick: Pick | null; /** 사람이 보류를 풀어 직접 고른 곳 */ by_hand: boolean; subject: string; body: string; image: Answer; interview: Answer; visit: Answer; thread_id: string | null; seen: string[]; tries: number; sent_at: string | null; replied_at: string | null; popups: { doc: PopupDoc; starts: string; ends: string; links: Record<string, string>; permit: string } }
+const COLS = 'popup_id, stage, email, asks, visit_on, after_on, pick, by_hand, subject, body, image, interview, visit, thread_id, seen, tries, sent_at, replied_at, popups!inner(doc, starts, ends, links, permit)'
 const put = async (id: string, more: Record<string, unknown>, stage?: string) => {
   let q = sb.from('popup_outreach').update({ ...more, updated_at: new Date().toISOString() }).eq('popup_id', id)
   if (stage) q = q.eq('stage', stage) // 그사이 사람이 바꿨으면 건드리지 않음
@@ -235,15 +237,49 @@ async function dms(fail: Fail): Promise<number> {
   return n
 }
 
-// ── 준비: 메일 글과 주소
+// ── 준비: 인터뷰를 물을 곳 고르기 · 메일 글 · 주소
+/** 순례가 다 올라간 주의 팝업을 네이버 검색량으로 견줘 위에서 열 곳만 인터뷰 대상으로 적는다. 네이버가 막히면 정하지 않고 다음 차례에 다시 */
+async function rank(): Promise<number> {
+  const wait = (await rows(open().is('sent_at', null).in('stage', ['주소 찾기', '보낼 준비', '주소 없음']))).filter(r => r.popups.links.tour && !r.pick && !r.after_on)
+  if (!wait.length) return 0
+  const [week, brands] = await Promise.all([rpc<{ popup_id: string; title: string; day: string; ready: boolean }[]>('outreach_tour_week'), sb.from('sales_interviews').select('brand').limit(1000)])
+  if (brands.error) throw new Told('인터뷰 목록을 읽지 못했습니다.')
+  const asked = (brands.data ?? []).map(b => b.brand as string)
+  let n = 0
+  const save = async (r: Row, pick: Pick) => { await put(r.popup_id, { pick, asks: pick.talk ? ['image', 'interview'] : ['image'] }, r.stage); n++ }
+  // 올린 지 이레가 지나 견줄 순례가 없는 곳은 이미지만 묻는다
+  for (const r of wait) if (!week.some(w => w.popup_id === r.popup_id)) await save(r, { word: '', volume: null, rank: null, of: 0, talk: false })
+  for (const day of new Set(wait.flatMap(r => week.find(w => w.popup_id === r.popup_id && w.ready)?.day ?? []))) {
+    const list = week.filter(w => w.day === day), got = await volumes([...new Set(list.flatMap(w => searchWords(w.title)))])
+    const picks = pickTalks(list.map(w => ({ id: w.popup_id, title: w.title, had: askedBrand(w.title, asked) })), got)
+    for (const r of wait) if (picks[r.popup_id]) await save(r, picks[r.popup_id])
+  }
+  return n
+}
+async function volumes(words: string[]): Promise<Record<string, number>> {
+  const { call } = await naver(sb, m => new Told(m)), out: Record<string, number> = {}
+  for (let i = 0; i < words.length; i += 5) {
+    const part = words.slice(i, i + 5)
+    for (let n = 1; ; n++) {
+      try {
+        const r = await call<{ keywordList?: Record<string, unknown>[] }>('GET', '/keywordstool', { hintKeywords: part.join(',').toUpperCase(), showDetail: '1' })
+        for (const k of r.keywordList ?? []) { const w = String(k.relKeyword).toLowerCase(); if (part.includes(w)) out[w] = volume(k.monthlyPcQcCnt) + volume(k.monthlyMobileQcCnt) }
+        break
+      } catch (e) {
+        if (n >= 4 || !/ 429 /.test(String(e))) { console.error('outreach volume', e); throw new Told('네이버 검색량을 재지 못했습니다. 잠시 뒤 저절로 다시 합니다.') }
+        await new Promise(f => setTimeout(f, 1500 * n))
+      }
+    }
+  }
+  return out
+}
 async function write(): Promise<number> {
   const { data } = await sb.from('acct_holidays').select('day').gte('day', today()), off = (data ?? []).map(h => h.day as string)
-  // 못 나간 채 사흘이 지나면 방문 희망일이 가까워지므로 날짜를 다시 잡는다
-  const late = new Date(Date.now() + 5 * 86400_000).toISOString().slice(0, 10)
-  const list = (await rows(open().eq('stage', '보낼 준비').is('sent_at', null))).filter(r => !r.after_on && (!r.subject || (r.visit_on && r.visit_on < late)))
+  const list = (await rows(open().eq('stage', '보낼 준비').is('sent_at', null))).filter(r => !r.after_on && !r.subject && (r.popups.links.tour ? r.pick : r.by_hand))
   for (const r of list) {
-    const visit = visitDay(today(), r.popups.starts, r.popups.ends, off), m = askMail({ doc: r.popups.doc, home: r.popups.links.home, tour: r.popups.links.tour, visit })
-    await put(r.popup_id, { ...m, visit_on: visit, asks: visit ? [...ASKS] : ['image', 'interview'] }, '보낼 준비')
+    const talk = r.pick ? r.pick.talk : true
+    const m = askMail({ doc: r.popups.doc, home: r.popups.links.home, tour: r.popups.links.tour, talk, days: talkDays(today(), r.pick?.rank ?? 1, off) })
+    await put(r.popup_id, { ...m, visit_on: null, asks: talk ? ['image', 'interview'] : ['image'] }, '보낼 준비')
   }
   return list.length
 }
@@ -257,7 +293,7 @@ async function lookup(site: string): Promise<{ email: string; url: string } | nu
 }
 async function contacts(fail: Fail): Promise<number> {
   const ago = new Date(Date.now() - 6 * 3600_000).toISOString()
-  const list = await rows(open().eq('stage', '주소 찾기').or(`tried_at.is.null,tried_at.lt.${ago}`).order('tried_at', { nullsFirst: true }).limit(2))
+  const list = (await rows(open().eq('stage', '주소 찾기').or(`tried_at.is.null,tried_at.lt.${ago}`).order('tried_at', { nullsFirst: true }))).filter(r => r.popups.links.tour || r.after_on || r.by_hand).slice(0, 2)
   await each(list, async r => {
     await put(r.popup_id, { tried_at: new Date().toISOString() })
     const found = async (email: string, url: string) => put(r.popup_id, { stage: '보낼 준비', email, email_url: url.slice(0, 500), subject: '', body: '', note: '' }, '주소 찾기')
@@ -332,6 +368,7 @@ async function run(reading: boolean, find = false) {
     await step('seeded', () => rpc('outreach_seed'))
   } else {
     if (reading) { await step('mail', () => mails(fail)); await step('dm', () => dms(fail)) }
+    if (reading) await step('ranked', rank)
     if (reading) await step('wrote', write)
     if (reading) await step('contacts', () => contacts(fail))
   }

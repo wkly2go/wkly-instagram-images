@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight, Film, Images, Pencil, Send, Sparkles } from 'lucide-react'
 import { friendlyError } from '../../lib/api'
 import { useAction, useApp, useAsync } from '../../lib/app'
-import type { Review } from '../../lib/contentReview'
+import type { Review, ReviewFile } from '../../lib/contentReview'
 import { shortDate, weekday } from '../../lib/date'
 import { facesOpen, publishProblem, SERVICE_NAME, SERVICES, type Service } from '../../lib/reelPublish'
 import { Link, useRouter } from '../../lib/router'
@@ -15,7 +15,7 @@ import { grow } from '../../lib/studio/growth'
 import { addWeeks, allSlots, captionOf, missing, pageCount, slotsOf, weekLabel, weekOf } from '../../lib/studio/model'
 import { canFilm, FILM_ACCEPT, FILM_PAGE, filmFile, filmPage, putFilm } from '../../lib/studio/film'
 import { addPicture, loadPictures, pageFile, PHOTO_ACCEPT, photoProblem, type Pictures } from '../../lib/studio/pictures'
-import { GROUPS, inSeries, isReelLine, lineName, outlets, SERIES, type Group } from '../../lib/studio/weekPlan'
+import { GROUPS, inSeries, isReelLine, lineName, LINKED, outlets, SERIES, type Group } from '../../lib/studio/weekPlan'
 import { dayBoard, editedAfterOk, emptyPhotos, filled, filmNotes, openWeek, steps, waiting, weekTodo } from '../../lib/studio/weekTodo'
 import { ask } from '../Ask'
 import { Badge, Button, Empty, Modal, ViewTabs, type Tone } from '../ui'
@@ -101,10 +101,10 @@ export function AutoWeek({ reviews }: { reviews: Review[] }) {
       {error ? <p className="rv-sub">{error} <Button kind="outline" size="sm" onClick={reload}>다시 불러오기</Button></p>
         : !data.length ? <Empty>{loading ? '불러오는 중' : week < weekOf() ? '이 주에는 저절로 만든 것이 없습니다.' : d?.make ? '15분 안에 이 주의 자리가 채워지기 시작합니다.' : '관리자가 자동 만들기를 켜면 이 주의 콘텐츠가 여기에 채워집니다.'}</Empty>
         : date ? <section className="aw-group"><h3>{weekday(date)}요일 {shortDate(date)}<span>{data.filter(s => s.day === date).length}편</span><Button kind="outline" size="sm" onClick={() => setDate('')}>한 주 모두 보기</Button></h3>
-          <ul className={`aw-day n${data.filter(s => s.day === date).length}`}>{data.filter(s => s.day === date).map(s => <li key={s.id}><Card s={s} today={today} onOpen={() => setOpen(s.id)} /></li>)}</ul></section>
+          <ul className={`aw-day n${data.filter(s => s.day === date).length}`}>{data.filter(s => s.day === date).map(s => <li key={s.id}><Card s={s} reviews={reviews} today={today} onOpen={() => setOpen(s.id)} /></li>)}</ul></section>
         : GROUPS.filter(g => pick === 'all' || g.key === pick).map(g => {
           const mine = data.filter(s => g.lines.includes(s.line))
-          const cards = (list: AutoSlot[]) => <ul className={`aw-${g.key}`}>{list.map(s => <li key={s.id}><Card s={s} today={today} inside onOpen={() => setOpen(s.id)} /></li>)}</ul>
+          const cards = (list: AutoSlot[]) => <ul className={`aw-${g.key}`}>{list.map(s => <li key={s.id}><Card s={s} reviews={reviews} today={today} inside onOpen={() => setOpen(s.id)} /></li>)}</ul>
           return <section key={g.key} className="aw-group"><h3>{g.name}<span>{mine.length}편</span></h3>
             {!SERIES[g.key] ? cards(mine) : <div className="aw-sets">{SERIES[g.key]!.map(x => {
               const list = mine.filter(s => inSeries(x, s))
@@ -139,7 +139,7 @@ function cardText(s: AutoSlot, inside: boolean): [string, string] {
   if (s.line === 'tour') return [s.form, own.replace(s.form, '').trim()]
   if (topic) return [topic, ask]
   const p = s.line === 'howto' ? s.studio?.doc.pages[0] : undefined, flat = (t = '', by = ' ') => t.replaceAll('**', '').split('\n').filter(Boolean).join(by)
-  return p?.[4] ? [flat(p[4]), flat(p[5], ', ')] : [own || s.form || '아직 정해지지 않음', '']
+  return p?.[4] ? [flat(p[4]), flat(p[5], ', ')] : [own || (s.form === LINKED ? '' : s.form) || '아직 정해지지 않음', '']
 }
 /** 릴스는 완성본의 커버 그림 */
 function FilmCover({ path }: { path: string | null }) {
@@ -147,11 +147,20 @@ function FilmCover({ path }: { path: string | null }) {
   const { data } = useAsync(async () => (path ? api.videoPreviewUrl(path).catch(() => null) : null), [api, path], null as string | null)
   return data ? <img src={data} alt="" loading="lazy" /> : <Film size={20} aria-hidden="true" />
 }
-function Card({ s, inside = false, today, onOpen }: { s: AutoSlot; inside?: boolean; today: string; onOpen: () => void }) {
-  const pics = useCover(s, 1), bare = !s.studio && !s.job, [name, own] = cardText(s, inside)
+/** 제작실 밖에서 만들어 검수 건으로만 이어 둔 편 (2026-12-30 확정된 인터뷰를 편성에): 그림 · 글 · 첫 댓글은 그 검수 건의 지금 판 */
+const linkedReview = (s: AutoSlot, reviews: Review[]) => (!s.studio_id && !s.job_id && s.review_id ? reviews.find(r => r.id === s.review_id) : undefined)
+const shotsOf = (r?: Review) => (r ? r.files.filter(f => f.version === r.version).sort((a, b) => a.sort - b.sort) : [])
+/** 검수 건의 완성 그림 한 장 */
+function Shot({ file, label }: { file: ReviewFile; label: string }) {
+  const { api } = useApp()
+  const { data } = useAsync(async () => (file.path ? api.reviewFileUrl(file).catch(() => null) : null), [api, file.id], null as string | null)
+  return data ? file.mime.startsWith('video/') ? <video src={data} controls playsInline preload="metadata" aria-label={label} /> : <img src={data} alt={label} loading="lazy" /> : <span className="aw-shot">{label}</span>
+}
+function Card({ s, reviews, inside = false, today, onOpen }: { s: AutoSlot; reviews: Review[]; inside?: boolean; today: string; onOpen: () => void }) {
+  const shot = shotsOf(linkedReview(s, reviews))[0], pics = useCover(s, 1), bare = !s.studio && !s.job && !shot, [name, own] = cardText(s, inside)
   return (
     <button type="button" className={`aw-card${bare ? ' is-bare' : ''}${s.status === '쉼' ? ' is-off' : ''}`} onClick={onOpen}>
-      {!bare && <span className="aw-cover">{s.studio ? <PageCanvas series={s.studio.series} doc={s.studio.doc} pics={pics} page={0} width={240} label={`${s.title} 표지`} /> : <FilmCover path={s.job?.cover ?? null} />}</span>}
+      {!bare && <span className="aw-cover">{s.studio ? <PageCanvas series={s.studio.series} doc={s.studio.doc} pics={pics} page={0} width={240} label={`${s.title} 표지`} /> : shot ? <Shot file={shot} label={`${s.title} 표지`} /> : <FilmCover path={s.job?.cover ?? null} />}</span>}
       <span className="aw-info">
         <span className="aw-when">{s.day === today ? `오늘 ${s.hm}` : when(s)}<span>{isReelLine(s.line) ? '릴스' : '캐러셀'}</span></span>
         <b>{name}</b>
@@ -171,6 +180,7 @@ function Look({ s, reviews, may, live, place, onSkip, onClose, onFill, onDone }:
   const reel = isReelLine(s.line), st = s.studio, pics = useCover(s, 99), job = s.job_id
   const film = useAsync(async () => (s.job?.preview_path ? api.videoPreviewUrl(s.job.preview_path) : null), [api, s.job?.preview_path], null as string | null)
   const had = reviews.find(r => r.id === (s.review_id ?? st?.review_id) && r.status !== '내림')
+  const linked = linkedReview(s, reviews), shots = shotsOf(linked)
   // 릴스의 게시글은 완성본에서 뽑음 (검수 항목이 이미 있으면 그 글)
   const draft = useAsync(async () => {
     if (!reel) return { caption: had?.caption || (st ? grow(s.line, captionOf(st.series, st.doc)) : ''), title: '', notes: [], faces: false }
@@ -187,7 +197,7 @@ function Look({ s, reviews, may, live, place, onSkip, onClose, onFill, onDone }:
   const [note, setNote] = useState<string | null>(null), first = note ?? had?.comment?.body ?? st?.doc.comment ?? ''
   const caption = text ?? draft.data?.caption ?? '', title = head ?? draft.data?.title ?? ''
   const services: Service[] = reel ? SERVICES.filter(v => !off.includes(v)) : ['instagram']
-  const can = may && s.status === '확인 대기', problem = draft.data ? publishProblem(caption, title, services) : null
+  const can = may && s.status === '확인 대기' && (!linked || ['검수 대기', '승인'].includes(linked.status) && shots.length > 0), problem = draft.data ? publishProblem(caption, title, services) : null
   const pages = useMemo(() => (st ? Array.from({ length: pageCount(st.series, st.doc) }, (_, n) => n) : []), [st])
   const clip = filmPage(st?.doc)
   const send = async () => {
@@ -196,6 +206,7 @@ function Look({ s, reviews, may, live, place, onSkip, onClose, onFill, onDone }:
       // 화면이 들고 있던 것이 아니라 지금 검수 상태로: 앞서 누르다 멈춘 편을 다시 눌러도 같은 검수 건을 이어 씀
       const open = s.review_id ?? (reel ? await api.reelToReview(job!) : (await api.studioItem(s.studio_id!))?.review_id)
       const had = open ? (await api.listReviews()).find(r => r.id === open) : undefined
+      if (!st && !reel && (!had || had.version !== linked?.version || had.caption !== linked.caption)) throw new Error('그 사이 새 판이 올라왔습니다. 창을 닫고 새로고침해 다시 확인해 주세요.')
       const redo = editedAfterOk(st?.updated_at, had)
       let id = had?.id ?? open ?? '', v = had?.version ?? 1, ok = had?.status === '승인'
       if (st && !reel && (redo || had?.status !== '승인')) {
@@ -228,6 +239,7 @@ function Look({ s, reviews, may, live, place, onSkip, onClose, onFill, onDone }:
       {may && ['쉼', '실패'].includes(s.status) && <Button kind="outline" disabled={busy} onClick={() => set('다시', '다시 만듭니다.')}>다시 하기</Button>}
       {may && s.status === '승인' && <Button kind="outline" disabled={busy} onClick={() => set('멈춤', '배포를 멈췄습니다.')}>배포 멈추기</Button>}
       {(s.studio_id || job) && !['올리는 중', '올림', '승인'].includes(s.status) && <Button kind="outline" disabled={busy} onClick={() => navigate(s.studio_id ? `/review?edit=${s.studio_id}` : `/review?m=video&reel=${job}`)}><Pencil size={14} /> 고치기</Button>}
+      {linked && <Button kind="outline" disabled={busy} onClick={() => navigate(`/review?id=${linked.id}`)}>검수 화면 열기</Button>}
       {onSkip && <Button kind="outline" disabled={busy} onClick={onSkip}>다음 편 {place} <ChevronRight size={14} /></Button>}
       {can && <Button kind="primary" disabled={busy || !draft.data || !!problem || unseen} onClick={() => void send()}><Send size={15} /> {step || `확인하고 ${when(s)} 배포`}</Button>}
     </>}>
@@ -237,19 +249,22 @@ function Look({ s, reviews, may, live, place, onSkip, onClose, onFill, onDone }:
         {may && s.line === 'howto' && st && ['자료 기다림', '확인 대기'].includes(s.status) && <Button kind="outline" size="sm" className="aw-ai" disabled={busy} onClick={() => void rewrite()}><Sparkles size={13} /> {step || 'AI로 다시 쓰기'}</Button>}
         {s.line === 'route' && ['자료 기다림', '실패'].includes(s.status) && <MealForm s={s} onDone={onDone} />}
         {st && <ol className="aw-pages">{pages.map(n => <li key={n}>{n === clip ? <Clip path={st.doc.film!.path} /> : <PageCanvas series={st.series} doc={st.doc} pics={pics} page={n} width={540} label={`${n + 1}장`} />}</li>)}</ol>}
+        {shots.length > 0 && <ol className="aw-pages">{shots.map((f, n) => <li key={f.id}><Shot file={f} label={`${n + 1}장`} /></li>)}</ol>}
+        {linked?.status === '수정 요청' && <p className="rp-bad" role="status">수정 요청을 보낸 편입니다. 새 판이 올라오면 다시 확인할 수 있습니다.</p>}
         {st && may && ['자료 기다림', '확인 대기', '실패'].includes(s.status) && canFilm(st.series, st.doc) && <FilmPut s={s} on={clip >= 0} onDone={onFill} />}
         {can && !!draft.data?.notes.length && <ul className="aw-need" aria-label="올리기 전에 볼 것">{draft.data.notes.map(n => <li key={n}>{n}</li>)}</ul>}
         {reel && (film.data ? <video src={film.data} controls playsInline preload="metadata" /> : <Empty>{s.job?.status === '멘트 확인' ? "장면을 나눠 두었습니다. '고치기'에서 멘트를 확인해 주세요." : s.status === '만드는 중' ? '촬영 영상으로 릴스를 만들고 있습니다.' : '아직 완성본이 없습니다.'}</Empty>)}
         {can && draft.data?.faces && <FacesCheck checked={seen} disabled={busy} onChange={setSeen} />}
-        {!st && !reel && !s.wait.length && <Empty>아직 만들기 전입니다.</Empty>}
+        {!st && !reel && !shots.length && !s.wait.length && <Empty>아직 만들기 전입니다.</Empty>}
         {can && draft.data && <div className="aw-form">
-          {reel ? <fieldset><legend>올릴 채널</legend>{SERVICES.map(v => <label key={v}><input type="checkbox" checked={!off.includes(v)} onChange={e => setOff(o => (e.target.checked ? o.filter(x => x !== v) : [...o, v]))} /> {SERVICE_NAME[v]}</label>)}</fieldset> : <p className="rv-sub">{outlets(s.line).join(', ')}에 사진 {pages.length}장이 한 게시물로 올라갑니다.</p>}
+          {reel ? <fieldset><legend>올릴 채널</legend>{SERVICES.map(v => <label key={v}><input type="checkbox" checked={!off.includes(v)} onChange={e => setOff(o => (e.target.checked ? o.filter(x => x !== v) : [...o, v]))} /> {SERVICE_NAME[v]}</label>)}</fieldset> : <p className="rv-sub">{outlets(s.line).join(', ')}에 사진 {st ? pages.length : shots.length}장이 한 게시물로 올라갑니다.</p>}
           <label><span>게시 글</span><textarea className="input" rows={7} maxLength={5000} value={caption} onChange={e => setText(e.target.value)} /></label>
           {services.includes('instagram') && <CommentField value={first} caption={caption} onChange={setNote} />}
           {services.includes('youtube') && <label><span>유튜브 제목</span><input className="input" maxLength={100} value={title} onChange={e => setHead(e.target.value)} /></label>}
           {problem && <p className="rp-bad" role="status">{problem}</p>}
           {!live && <p className="rp-bad" role="status">정한 시각 배포가 꺼져 있어, 관리자가 켜야 올라갑니다.</p>}
         </div>}
+        {linked && s.status !== '쉼' && !can && linked.caption && <p className="rv-cap">{linked.caption}</p>}
         {!may && s.status === '확인 대기' && <p className="rv-sub">검수자의 확인을 기다립니다.</p>}
       </div>
     </Modal>
