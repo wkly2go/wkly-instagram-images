@@ -13,7 +13,7 @@
 //    paid_allowed 가 false 이고 모든 크레딧의 만료일이 지났으면 실행하지 않음 · 'credit balance' 오류는 실패가 아니라 '한도 초과'로 기록하고 알림은 하루 한 번
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4'
-import { dueSlots, isSaveRpc, priceUsd, saveVerdict, savedOk, skillRefs, type SaveTally, type Usage } from './rules.ts'
+import { dueSlots, isSaveRpc, priceUsd, saveVerdict, savedOk, skillRefs, type SaveTally, type Usage, useStop } from './rules.ts'
 
 const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-sync-key' }
@@ -306,6 +306,13 @@ async function reportBack(agent: Agent, runId: string, status: string, text: str
   }
 }
 
+/** 쓰는 방법 묻기 (2026-12-30 대표 '인트라넷의 ai 사용을 최소한으로'). asked 는 관리자가 단추를 누르거나 비서에게 맡긴 실행만 true — 정해진 시각의 회차는 false.
+ *  막힌 실행은 기록(api_agent_runs)도 남기지 않는다 */
+async function stopNow(asked: boolean): Promise<string | null> {
+  const { data, error } = await sb.rpc('ai_budget_state', { p_source: 'api-agents', p_asked: asked })
+  return useStop(error ? null : data as { why?: string; say?: string } | null, asked)
+}
+
 async function start(agent: Agent, slot: string): Promise<string | null> {
   // 이미 맡은 회차면 넣기 전에 끝냄 — 5분마다 같은 회차를 다시 넣어 DB 오류 기록(api_agent_runs_slot_uq)이 쌓이던 것
   if (slot !== 'manual') {
@@ -337,6 +344,8 @@ Deno.serve(async req => {
     if (action === 'tick') {
       const { data: want } = await sb.rpc('gdrive_secret_get', { p_name: 'GDRIVE_SYNC_KEY' })
       if (!want || req.headers.get('x-sync-key') !== want) return json({ error: '열쇠가 맞지 않습니다.' }, 403)
+      const stop = await stopNow(false)
+      if (stop) return json({ ok: true, started: 0, say: stop })
       const { data: agents } = await sb.from('api_agents').select('*').eq('enabled', true)
       const jobs: Promise<void>[] = []
       for (const a of (agents ?? []) as Agent[]) {
@@ -358,6 +367,8 @@ Deno.serve(async req => {
       if (!a) return json({ error: '에이전트를 찾지 못했습니다.' }, 404)
       const { data: busy } = await sb.from('api_agent_runs').select('id').eq('agent_id', (a as Agent).id).is('finished_at', null).gte('started_at', new Date(Date.now() - 10 * 60_000).toISOString()).limit(1)
       if (busy?.length) return json({ error: '그 에이전트가 지금 다른 회차를 실행 중입니다. 끝난 뒤 다시 맡겨 주세요.' }, 409)
+      const stop = await stopNow(true)
+      if (stop) return json({ error: stop }, 409)
       const id = await start(a as Agent, 'manual')
       if (!id) return json({ error: '이번 달 한도에 닿았거나 무료 크레딧 기간이 끝나 시작하지 못했습니다.' }, 409)
       const note = String(body.note ?? '').slice(0, 2000)
@@ -378,6 +389,8 @@ Deno.serve(async req => {
       if (!a) return json({ error: '에이전트를 찾지 못했습니다.' }, 404)
       const { data: busy } = await sb.from('api_agent_runs').select('id').eq('agent_id', (a as Agent).id).is('finished_at', null).gte('started_at', new Date(Date.now() - 10 * 60_000).toISOString()).limit(1)
       if (busy?.length) return json({ error: '그 에이전트가 지금 다른 회차를 실행 중입니다. 몇 분 뒤 다시 눌러 주세요.' }, 409)
+      const stop = await stopNow(true)
+      if (stop) return json({ error: stop }, 409)
       const id = await start(a as Agent, 'manual')
       if (!id) return json({ error: '이번 달 한도에 닿았거나 무료 크레딧 기간이 끝나 시작하지 못했습니다.' }, 409)
       // 화면 단추가 넘긴 이번 회차 지시 (예: 검색 노출 '자동 개선')
