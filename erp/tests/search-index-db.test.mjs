@@ -15,7 +15,7 @@ before(async () => {
   create table app_settings(key text primary key,value jsonb);create table content_reviews(id int,title text);create table content_posts(url text,label text,review_id int,media text,posted_at timestamptz);
   create table usage_checks(key text primary key,area text,device text,who text,title text,steps text,expect text,path text,since date,sort int);
   grant usage on schema auth,public to authenticated,anon,service_role;`)
-  for (const f of ['20261225123000_search_index', '20261225130500_search_index_naver', '20261226230000_search_index_all']) await db.exec(await readFile(new URL(`../supabase/migrations/${f}.sql`, import.meta.url), 'utf8'))
+  for (const f of ['20261225123000_search_index', '20261225130500_search_index_naver', '20261226230500_search_index_all']) await db.exec(await readFile(new URL(`../supabase/migrations/${f}.sql`, import.meta.url), 'utf8'))
 })
 after(() => db.close())
 async function as(role, user, sql, args = []) {

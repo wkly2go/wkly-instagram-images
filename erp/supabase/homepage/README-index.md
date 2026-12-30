@@ -21,7 +21,7 @@
 
 ## 2026-12-26 밤: 예전 글까지 모두 알리기 (대표 '모든 포털 색인하고 seo,geo,aeo 개선 작업 시작해')
 
-- **`wkly_index_pages` 는 이제 기간 없이 모든 글을 준다**(기본값 45 → 3650일). 인트라넷은 45일이 지난 글을 `search_index_pages.archive` 로 받아 네이버와 빙 IndexNow 에 글마다 한 번만, 매시간 100건씩 새 글부터 알린다(`20261226230000_search_index_all.sql`). 화면에는 예전처럼 최근 글만 보인다.
+- **`wkly_index_pages` 는 이제 기간 없이 모든 글을 준다**(기본값 45 → 3650일). 인트라넷은 45일이 지난 글을 `search_index_pages.archive` 로 받아 네이버와 빙 IndexNow 에 글마다 한 번만, 매시간 100건씩 새 글부터 알린다(`20261226230500_search_index_all.sql`). 화면에는 예전처럼 최근 글만 보인다.
 - **대관 공간 글 첫 문단**: 아임웹은 본문 맨 앞을 검색 설명으로 내보낸다. '[ext][led]' 같은 사진 자리 표시와 제작 메모가 설명으로 나가던 공간 글 앞에 소개 문단을 넣었다(화면에는 보이지 않음 · 공간 상세 코드가 따로 그림). 새 공간 글도 첫 문단을 소개 문장으로 시작할 것. 원문: 맥미니 크롬 `wkly.imweb.me` Cache Storage `wkbak` 의 `/wkbak-20261226sp-<글 번호>`.
 - **공간 글 15편은 사이트맵에서 뺐다**: Header 의 `__wkAllow` 목록에 없는 옛 공간 글은 열면 `/space/` 로 보낸다. 다시 공개하면 `__wkAllow` 와 `wkly_sitemap_refresh` 의 번호 목록을 함께 고칠 것. Plat1399(175275553)는 숨은 사본 때문에 빠져 있어 넣었다. 되돌리기: `wkly_fn_bak` 의 `wkly_sitemap_refresh-20261226plat` · `-20261226retired`.
 - **질문에 맞춘 검색 제목 3건**(`wkly_seo` 1399 · 39 · 1403): 되돌리기 `wkly_fn_bak` 의 `seo-titles-20261226`.
