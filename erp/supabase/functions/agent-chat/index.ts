@@ -2636,8 +2636,9 @@ async function ask(ctx: Ctx, where: string, messages: Anthropic.MessageParam[], 
     } catch (e) {
       if (isLimitError(e)) {
         try { await sb.rpc('ai_console_blocked') } catch { /* 못 적어도 답은 한다 */ }
+        // 도구를 이미 쓴 뒤라면 넘기지 않는다: 돈 · 메일을 읽은 결과가 섞여 있고, 이미 한 일을 안 했다고 말하게 된다
         const now = await budgetMode(ctx.asked)
-        if (now.spare && !isGovExpert(ctx)) return await askFree(ctx, where, messages, own, now.say, onDraft)
+        if (step === 0 && now.spare && !isGovExpert(ctx)) return await askFree(ctx, where, messages, own, now.say, onDraft)
         return await withoutAi(ctx, `이번 달 AI 한도에 닿았습니다. 매달 1일 오전 9시에 다시 됩니다.${changed ? ' 부탁하신 일 가운데 일부는 이미 처리됐으니 다시 시키기 전에 화면에서 확인해 주세요.' : ''}`)
       }
       if (useFallback && e instanceof Anthropic.BadRequestError) {

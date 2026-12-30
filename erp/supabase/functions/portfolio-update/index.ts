@@ -6,7 +6,7 @@
 //  규칙은 rules.ts 한 곳. 금액 · 연락처 · 비공개 글을 읽는 길을 넣지 말 것
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
-import { withSpare } from '../_spare/spare.ts'
+import { SpareError, withSpare } from '../_spare/spare.ts'
 import { MODEL } from '../ad-creative-week/week.ts'
 import { AI_LIMIT, issues, isPhoto, isSite, MAX_ITEMS, monthOf, noted, overLimit, photosOf, renamed, request, smaller, sourceOf, SYSTEM, toDraft, TOOL, type Draft, type Item, type Post, type PostRow } from './rules.ts'
 
@@ -18,7 +18,7 @@ declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void }
 
 /** 화면에 그대로 보여도 되는 말 */
 class Told extends Error {}
-const said = (e: unknown) => { if (!(e instanceof Told)) console.error('portfolio-update', e); return e instanceof Told ? e.message : overLimit(e) ? AI_LIMIT : '처리하지 못했습니다. 잠시 뒤 다시 눌러 주세요.' }
+const said = (e: unknown) => { if (!(e instanceof Told)) console.error('portfolio-update', e); return e instanceof Told || e instanceof SpareError ? e.message : overLimit(e) ? AI_LIMIT : '처리하지 못했습니다. 잠시 뒤 다시 눌러 주세요.' }
 function ok<T>(r: { data: T; error: { message: string } | null }, what: string): NonNullable<T> {
   if (r.error || r.data === null) { console.error('portfolio-update', what, r.error?.message); throw new Told(`${what} 못했습니다.`) }
   return r.data as NonNullable<T>
@@ -79,6 +79,7 @@ async function write(idx: number) {
       let got: unknown
       try { got = await ask(see ? [...pics, text] : [text]) } catch (e) {
         // 사진이 너무 크거나 열리지 않으면 글만 보고 쓴다. 사진은 글에 실린 차례대로 고른다
+        if (best) break // 쓴 글이 있으면 한 번 막혀도 버리지 않는다
         if (!see || !(e instanceof Anthropic.BadRequestError)) throw e
         see = false; got = await ask([text])
       }

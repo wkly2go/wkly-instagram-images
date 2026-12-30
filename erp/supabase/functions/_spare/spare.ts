@@ -7,7 +7,9 @@ import type Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 export const SPARE_MODEL = '무료 AI'
 export const SPARE_NOTE = '(이번 달 AI 한도에 닿아 무료 AI가 대신 답했습니다. 중요한 내용은 화면에서 한 번 더 확인해 주세요.)'
 const URL = 'https://wkly-erp.pages.dev/ai-spare'
-const TIMEOUT = 100_000
+const TIMEOUT = 60_000
+/** 화면에 그대로 보여도 되는 까닭 */
+export class SpareError extends Error {}
 
 // deno-lint-ignore no-explicit-any
 type Any = any
@@ -78,7 +80,7 @@ const parse = (s: unknown): Record<string, unknown> | null => {
 /** OpenAI 꼴 답 → Anthropic 답. 읽을 수 없으면 오류 */
 export function fromChat(res: Any, only?: string): Anthropic.Message {
   const c = res?.choices?.[0], m = c?.message
-  if (!m) throw new Error('무료 AI가 답을 주지 않았습니다. 잠시 뒤 다시 해 주세요.')
+  if (!m) throw new SpareError('무료 AI가 답을 주지 않았습니다. 잠시 뒤 다시 해 주세요.')
   const text = String(m.content ?? '').replace(/<\|?channel\|?>[\s\S]*?<\|?channel\|?>/g, '').trim()
   const content: Any[] = []
   for (const [i, t] of ((m.tool_calls ?? []) as Any[]).entries()) {
@@ -102,7 +104,7 @@ const message = (content: Any[], stop_reason: string) => ({
 export async function askSpare(db: SpareDb, source: string, p: SpareParams, go: typeof fetch = fetch): Promise<Anthropic.Message> {
   const ready = await withPictures(p, go) // 표는 2분만 쓸 수 있어 사진을 먼저 받는다
   const { data, error } = await db.rpc('ai_spare_open', { p_source: source })
-  if (error || !data?.ticket) throw new Error(data?.say || '지금은 무료 AI도 쓸 수 없습니다.')
+  if (error || !data?.ticket) throw new SpareError(data?.say || '지금은 무료 AI도 쓸 수 없습니다.')
   const body = toChat(ready)
   const done = async (ok: boolean, note: string, u?: { prompt_tokens?: number; completion_tokens?: number; neurons?: number }) => {
     try { await db.rpc('ai_spare_done', { p_ticket: data.ticket, p_ok: ok, p_input: u?.prompt_tokens ?? 0, p_output: u?.completion_tokens ?? 0, p_neurons: u?.neurons ?? null, p_note: note.slice(0, 200) }) } catch { /* 못 적어도 답은 한다 */ }
@@ -116,7 +118,7 @@ export async function askSpare(db: SpareDb, source: string, p: SpareParams, go: 
   } catch (e) {
     const why = e instanceof Error ? e.message : String(e)
     await done(false, `${status} ${why}`)
-    throw new Error(/allocation|neurons/i.test(why) ? '오늘 무료 AI 몫을 다 썼습니다. 내일 오전 9시에 다시 됩니다.' : '무료 AI가 답하지 못했습니다. 잠시 뒤 다시 해 주세요.')
+    throw new SpareError(/allocation|neurons/i.test(why) ? '오늘 무료 AI 몫을 다 썼습니다. 내일 오전 9시에 다시 됩니다.' : '무료 AI가 답하지 못했습니다. 잠시 뒤 다시 해 주세요.')
   }
   await done(true, '', res?.usage)
   const tools = (p.tools ?? []).filter(t => t.input_schema)
@@ -129,13 +131,16 @@ const isLimit = (e: unknown) => /credit balance|API usage limits/i.test(e instan
 /** Claude client 를 감싼다: 한도 안이면 Claude 그대로, 한도에 닿았으면(또는 부르다 막히면) 무료 AI 로 잇는다.
  *  웹 검색이 필요한 호출에는 쓰지 않는다. 사람이 누르지 않은 일(asked = false)은 잇지 않는다. */
 export function withSpare(db: SpareDb, source: string, real: Anthropic, asked: boolean, go: typeof fetch = fetch): Anthropic {
-  const can = async () => asked && (await db.rpc('ai_budget_state', { p_source: source, p_asked: true })).data?.spare === true
+  const state = async () => (asked ? (await db.rpc('ai_budget_state', { p_source: source, p_asked: true })).data : null) as { ok?: boolean; spare?: boolean; say?: string } | null
   const run = async (p: SpareParams, claude: () => PromiseLike<Anthropic.Message>): Promise<Anthropic.Message> => {
-    if (await can()) return askSpare(db, source, p, go)
+    const s = await state()
+    if (s?.spare) return askSpare(db, source, p, go)
+    // 앞의 확인과 이 호출 사이에 무료 몫까지 끝났을 수 있다. 한도 밖에서는 Claude 를 부르지 않는다
+    if (s?.ok === false) throw new SpareError(s.say || '이번 달 AI 한도에 닿았습니다.')
     try { return await claude() } catch (e) {
       if (!isLimit(e)) throw e
       await db.rpc('ai_console_blocked')
-      if (!(await can())) throw e
+      if (!(await state())?.spare) throw e
       return askSpare(db, source, p, go)
     }
   }

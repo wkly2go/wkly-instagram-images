@@ -67,6 +67,9 @@ test('한도 안이면 Claude, 한도에 닿았거나 부르다 막히면 무료
   const late = db(() => ({ spare: n++ > 0 }))
   assert.equal((await withSpare(late, 's', real(async () => { throw new Error('Your credit balance is too low') }), true, free).messages.create(p)).id, 'spare')
   assert.ok(late.calls.some(c => c[0] === 'ai_console_blocked'))
+  let called = 0
+  await assert.rejects(withSpare(db({ ok: false, spare: false, say: '한도입니다' }), 's', real(async () => { called++; return {} }), true, free).messages.create(p), /한도입니다/)
+  assert.equal(called, 0, '한도 밖이고 무료 몫도 없으면 Claude 를 부르지 않는다')
   await assert.rejects(withSpare(db({ spare: false }), 's', real(async () => { throw new Error('overloaded') }), true, free).messages.create(p), /overloaded/)
 })
 test('비서의 무료 답: 돈 · 지우기 · 개인 메일 도구가 없고, 쓰는 것은 본인 할 일뿐', () => {
@@ -80,6 +83,17 @@ test('비서의 무료 답: 돈 · 지우기 · 개인 메일 도구가 없고, 
   assert.equal(plain('## 제목\n**굵게**\n* 하나\n- 둘\n\n***\n\n끝'), '■ 제목\n굵게\n· 하나\n· 둘\n\n끝')
   assert.match(SPARE_NOTE, /무료 AI/)
 })
+test('쓴 글이 있으면 고치다 막혀도 버리지 않는다', async () => {
+  const { writeCards } = await import('../supabase/functions/trend-cards/write.ts')
+  const { TOOL } = await import('../supabase/functions/trend-cards/rules.ts')
+  const card = { title: '가', lines: '나' }, input = { cover: { ...card, sub: '다' }, pages: Array(6).fill(card), insight: { sub: '가', lines: '나' }, caption: '' }
+  let n = 0
+  const client = { messages: { create: async () => { if (n++) throw new Error('막힘'); return { stop_reason: 'tool_use', content: [{ type: 'tool_use', name: TOOL.name, input }], usage: {} } } } } as Any
+  const got = await writeCards(client, '원고', async () => undefined, async () => '')
+  assert.equal(n, 2); assert.ok(got?.cards && got.issues.length)
+  await assert.rejects(writeCards({ messages: { create: async () => { throw new Error('막힘') } } } as Any, '원고', async () => undefined, async () => ''), /막힘/)
+})
+test('비서는 도구를 쓰던 중이면 무료 AI 로 넘기지 않는다', () => assert.match(read('../supabase/functions/agent-chat/index.ts'), /step === 0 && now\.spare && !isGovExpert/))
 test('하지 않은 일을 했다고 말하는 답을 알아본다', () => {
   for (const t of ['할 일을 등록했습니다.', '김대리님께 전달했습니다', '일정을 잡았습니다.', '타일 샘플 받기를 넣었습니다', '저장되었습니다']) assert.ok(claimsDone(t), t)
   for (const t of [LIGHT_SKIP, '확인하지 못했습니다.', '오늘 할 일은 두 가지입니다.', '메일 초안입니다.', '한강 쇼룸은 진행 중입니다.']) assert.ok(!claimsDone(t), t)

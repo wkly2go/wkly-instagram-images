@@ -2,7 +2,7 @@
 //  검수자가 단추를 누를 때만 돈다(예약 없음). 쓴 글을 돌려줄 뿐 저장 · 검수 · 게시를 하지 않는다. 사람이 읽고 고친다
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
-import { withSpare } from '../_spare/spare.ts'
+import { SpareError, withSpare } from '../_spare/spare.ts'
 import { MODEL } from './rules.ts'
 import { writeCards } from './write.ts'
 
@@ -42,6 +42,6 @@ Deno.serve(async req => {
     return cards ? json({ cards }) : json({ error: 'AI가 카드 글을 끝까지 쓰지 못했습니다. 다시 눌러 주세요.' }, 400)
   } catch (e) {
     console.error('trend-cards', e instanceof Error ? e.name : 'error')
-    return json({ error: '처리하지 못했습니다. 잠시 뒤 다시 해 주세요.' }, 400)
+    return json({ error: e instanceof SpareError ? e.message : '처리하지 못했습니다. 잠시 뒤 다시 해 주세요.' }, 400)
   }
 })

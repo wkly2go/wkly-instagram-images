@@ -24,10 +24,10 @@ revoke all on private.ai_spare_calls from public, anon, authenticated;
 insert into public.app_settings (key, value) values ('ai_spare', jsonb_build_object('on', true, 'model', '@cf/google/gemma-4-26b-a4b-it', 'in', 9091, 'out', 27273, 'day', 9000))
 on conflict (key) do nothing;
 
--- 오늘(UTC 하루 = 한국 오전 9시부터) 쓴 몫. 답을 못 적고 끊긴 호출은 한 번에 150 으로 친다
+-- 오늘(UTC 하루 = 한국 오전 9시부터) 쓴 몫. 끊기거나 실패한 호출은 얼마나 썼는지 몰라 넉넉히 500 으로 친다
 create or replace function private.ai_spare_now() returns jsonb language sql stable security definer set search_path to '' as $$
   with s as (select coalesce((select value from public.app_settings where key = 'ai_spare'), '{}'::jsonb) as v),
-  c as (select coalesce(sum(case when done_at is not null then neurons when used_at is not null or created_at > now() - interval '2 minutes' then 150 else 0 end), 0) as used,
+  c as (select coalesce(sum(case when done_at is not null then neurons when used_at is not null or created_at > now() - interval '2 minutes' then 500 else 0 end), 0) as used,
                count(*) filter (where ok) as calls
         from private.ai_spare_calls where created_at >= date_trunc('day', now() at time zone 'UTC') at time zone 'UTC')
   select jsonb_build_object('on', coalesce((s.v ->> 'on')::boolean, false), 'used', round(c.used), 'day', least(coalesce((s.v ->> 'day')::numeric, 9000), 9500), 'calls', c.calls,
@@ -89,8 +89,8 @@ declare s jsonb := (select value from public.app_settings where key = 'ai_spare'
 begin
   update private.ai_spare_calls set done_at = now(), ok = p_ok, input_tokens = greatest(coalesce(p_input, 0), 0), output_tokens = greatest(coalesce(p_output, 0), 0), note = nullif(left(p_note, 200), ''),
     neurons = case when p_ok and p_neurons > 0 then round(p_neurons, 2)
-                   when p_ok then round((greatest(coalesce(p_input, 0), 0) * coalesce((s ->> 'in')::numeric, 9091) + greatest(coalesce(p_output, 0), 0) * coalesce((s ->> 'out')::numeric, 27273)) / 1000000, 2)
-                   when p_note ~* 'allocation|neurons' then 10000 when used_at is not null then 150 else 0 end
+                   when p_ok then greatest(150, round((greatest(coalesce(p_input, 0), 0) * coalesce((s ->> 'in')::numeric, 9091) + greatest(coalesce(p_output, 0), 0) * coalesce((s ->> 'out')::numeric, 27273)) / 1000000, 2))
+                   when p_note ~* 'allocation|neurons' then 10000 when used_at is not null then 500 else 0 end
    where ticket_hash = encode(extensions.digest(p_ticket, 'sha256'), 'hex') and done_at is null;
 end $$;
 

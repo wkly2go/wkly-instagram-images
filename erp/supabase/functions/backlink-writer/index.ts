@@ -6,7 +6,7 @@
 //  매체에 글을 올리거나 신청하거나 로그인하는 호출을 넣지 말 것(자동으로 링크를 만드는 일은 구글 스팸 정책 위반). 사람이 승인하고 사람이 올린다
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
-import { withSpare } from '../_spare/spare.ts'
+import { SpareError, withSpare } from '../_spare/spare.ts'
 import { blocked, call, dueOutlet, FIX_MAX, fixRequest, idxOf, inspect, linkFor, links, linkState, MODEL, pageText, pickArea, pickTrend, popupPeriod, postedUrl, seoulDay, signed, systemPrompt, writeRequest, type Check, type Draft, type Fact, type Outlet, type OutletKey, type Page, type Past, type Popup } from './rules.ts'
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
@@ -19,7 +19,7 @@ declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void }
 
 /** 화면에 그대로 보여도 되는 말 */
 class Told extends Error {}
-const said = (e: unknown) => (e instanceof Told ? e.message : '처리하지 못했습니다. 잠시 뒤 다시 해 주세요.')
+const said = (e: unknown) => (e instanceof Told || e instanceof SpareError ? e.message : '처리하지 못했습니다. 잠시 뒤 다시 해 주세요.')
 const log = (e: unknown) => {
   if (e instanceof Anthropic.APIError) console.error('backlink-writer', 'AI', e.status, e.message.slice(0, 200))
   else if (!(e instanceof Told)) console.error('backlink-writer', e instanceof Error ? e.name : 'error')
@@ -146,7 +146,8 @@ async function compose(o: Outlet, facts: Fact[], link: string, others: { anchor:
   const say = (d: Draft, korean: string, checks: Check[], note = '') => `${ask}\n\n<지금 글>\n# ${d.title}\n${d.body}\n</지금 글>\n${korean ? `<지금 번역>\n${korean}\n</지금 번역>\n` : ''}\n${fixRequest(checks, note)}`
   let content = start ? say(start.draft, start.korean, start.checks, start.note) : ask, usd = 0, best: Written | null = null
   for (let i = 0; i <= FIX_MAX; i++) {
-    const res = await client.messages.stream(call(systemPrompt(rules), content)).finalMessage()
+    const res = await client.messages.stream(call(systemPrompt(rules), content)).finalMessage().catch(e => { if (best) return null; throw e }) // 쓴 글이 있으면 한 번 막혀도 버리지 않는다
+    if (!res) break
     usd += rate ? (res.usage.input_tokens * rate.input_usd + res.usage.output_tokens * rate.output_usd) / 1e6 : 0
     await sb.rpc('ai_usage_record', { p_source: 'backlink-writer', p_agent: null, p_model: MODEL, p_input: res.usage.input_tokens, p_output: res.usage.output_tokens, p_cache_read: res.usage.cache_read_input_tokens ?? 0, p_cache_write: res.usage.cache_creation_input_tokens ?? 0, p_web: 0 })
     const out = (res.stop_reason === 'tool_use' ? res.content.find(b => b.type === 'tool_use')?.input : undefined) as { title?: string; body?: string; korean?: string } | undefined
