@@ -2,7 +2,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { askDm, askMail, contactPages, decide, each, foundIssue, fresh, handleOf, homeNew, mailIn, mailOk, mailOn, mailText, mentions, peek, readByRule, readReply, readRequest, sameSender, samePopup, toRead, visitDay, type Ask, type FoundPopup } from '../supabase/functions/outreach/rules.ts'
+import { hasExample } from '../src/lib/mailExample.ts'
+import { askDm, askMail, contactPages, decide, each, foundIssue, fresh, handleOf, homeNew, mailIn, mailOk, mailOn, mailText, mentions, peek, pickTalks, readByRule, readReply, readRequest, sameSender, samePopup, searchWords, talkDays, toRead, type Ask, type FoundPopup } from '../supabase/functions/outreach/rules.ts'
 
 const doc = { title: '가나다상점 겨울 팝업 @성수', venue: '성수 라마바홀', start: '2027-01-02', end: '2027-02-10' }
 test('메일 주소: 쪽에 그대로 적힌 회사 창구만 쓴다', () => {
@@ -28,21 +29,36 @@ test('찾은 팝업: 이름과 기간이 근거 쪽 하나에 다 있어야 넣�
   assert.match(foundIssue({ ...f, proofs: [{ url: 'https://popga.co.kr/1', quote }] }, { 'https://popga.co.kr/1': quote }, '2026-12-27'), /근거 문장/)
   assert.match(foundIssue({ ...f, start: '2027-03-01', end: '2027-04-01' }, { [url]: quote }, '2026-12-27'), /멉니다/)
 })
-test('요청 메일: 이미지 · 인터뷰 · 현장 취재를 한 통에, 갈 금요일이 없으면 현장 취재를 묻지 않는다', () => {
-  const visit = visitDay('2026-12-29', doc.start, doc.end, ['2027-01-01'])
-  assert.equal(visit, '2027-01-08')
-  assert.equal(visitDay('2026-12-29', '2026-12-20', '2027-01-07', ['2027-01-01']), null)
-  const a = askMail({ doc, visit }), b = askMail({ doc, visit: null, home: 'https://www.thewklyn.com/schedule/?idx=1' })
-  assert.match(a.subject, /서면 인터뷰, 이미지 사용 허가, 현장 방문 촬영 문의 - 가나다상점 겨울 팝업$/)
-  assert.match(a.body, /1월 8일\(금\)/); assert.match(a.body, /1월 5일\(화\)까지/)
-  assert.match(a.body, /더 받지 않으시려면/); assert.doesNotMatch(a.body, /@성수/)
-  assert.doesNotMatch(b.body, /현장 방문/); assert.match(b.body, /idx=1/)
+const days = { reply: '2027-01-25', post: '2027-02-03' }, tour = 'https://www.instagram.com/p/tour/'
+test('요청 메일: 확인받은 차례 그대로, 현장 촬영과 인터뷰지 링크는 넣지 않는다', () => {
+  const a = askMail({ doc: { ...doc, instagram: 'https://www.instagram.com/ganada/' }, tour, talk: true, days }), at = (w: string) => { const i = a.body.indexOf(w); assert.ok(i >= 0, w); return i }
+  assert.equal(a.subject, '[더위클리] 가나다상점 겨울 팝업 큐레이션 콘텐츠 서면 인터뷰 및 이미지 사용 허가 요청')
+  const order = ['[제작 콘텐츠 예시]', '[서면 인터뷰 진행 방식]', '[수령 및 발행 일정]', '[이미지 사용 허가 요청]', '[사진 자료 요청]', '[더위클리 채널]'].map(at)
+  assert.deepEqual(order, [...order].sort((x, y) => x - y))
+  assert.ok(hasExample(a.body)); at('(성수 라마바홀, 1/2~2/10)'); at('1월 25일(월)까지'); at('2월 3일(수)'); at('브랜드 측 일정에 맞춰 조정'); at('(@ganada)'); at(tour); at('먼저 소개')
+  assert.doesNotMatch(a.body, /현장 (방문|촬영)|forms\.gle|docs\.google|@성수/)
 })
-test('팝업순례에 올린 곳: 올린 주소와 내릴 수 있다는 말을 먼저 적고, 거절하면 내리라고 알린다', () => {
-  const tour = 'https://www.instagram.com/p/tour/', m = askMail({ doc, visit: null, tour })
-  assert.match(m.subject, /팝업순례 소개와 이미지 사용 허가, 서면 인터뷰 문의/)
-  assert.ok(m.body.indexOf(tour) < m.body.indexOf('2. 서면 인터뷰 요청')); assert.match(m.body, /바로 내리거나 고치겠습니다/); assert.doesNotMatch(m.body, /소개하려고 합니다/)
-  assert.ok(askDm(doc, tour).includes(tour)); assert.ok(askDm(doc, tour).length < 1000)
+test('이미지만 묻는 메일에는 인터뷰 이야기가 없다', () => {
+  const m = askMail({ doc, tour, talk: false, days })
+  assert.equal(m.subject, '[더위클리] 가나다상점 겨울 팝업 이미지 사용 허가 요청')
+  assert.doesNotMatch(m.body, /인터뷰|발행 일정|예시 이미지/); assert.ok(m.body.includes(tour))
+})
+test('인터뷰 일정: 다섯 주 뒤 수 · 목 · 금에 한 편씩, 답은 앞주 월요일', () => {
+  assert.deepEqual(talkDays('2026-12-30'), days)
+  assert.deepEqual(talkDays('2026-12-30', 4), { reply: '2027-02-01', post: '2027-02-10' })
+  assert.equal(talkDays('2026-12-30', 1, ['2027-02-03']).post, '2027-02-04')
+  assert.equal(talkDays('2026-12-30', 1, ['2027-01-25']).reply, '2027-01-26')
+})
+test('인터뷰 대상: 같은 잣대의 검색량으로 위에서 열 곳, 못 잰 곳과 앞서 물은 곳은 이미지만', () => {
+  assert.deepEqual(searchWords('가나다 홀리데이 팝업 - 겨울 이야기 @성수'), ['가나다팝업'])
+  assert.deepEqual(searchWords('라마 바사 특별전'), ['라마전시', '바사전시', '라마바사전시'])
+  const list = Array.from({ length: 14 }, (_, i) => ({ id: `p${i}`, title: `브랜드${'가나다라마바사아자차카타파하'[i]} 팝업`, had: i === 1 }))
+  const vol = Object.fromEntries(list.slice(0, 13).map((p, i) => [searchWords(p.title)[0], 1000 - i])), got = pickTalks(list, vol)
+  assert.deepEqual([got.p0.rank, got.p0.talk, got.p1.rank, got.p1.talk, got.p9.talk, got.p10.talk], [1, true, 2, false, true, false])
+  assert.deepEqual([got.p13.volume, got.p13.rank, got.p13.talk, got.p13.of], [null, null, false, 14])
+  assert.equal(Object.values(got).filter(p => p.talk).length, 9)
+})
+test('팝업순례에 올린 곳이 이미지를 거절하면 내리라고 알린다', () => {
   const no = { answer: '거절' as const, quote: '' }, r = { answers: { image: no, interview: { answer: '' as const, quote: '' }, visit: { answer: '' as const, quote: '' } }, credit: '', stop: false, auto: false, summary: '' }, none = { image: '' as const, interview: '' as const, visit: '' as const }
   assert.match(decide(none, r, true, true).needs, /내리거나/); assert.equal(decide(none, r, true).needs, '')
 })
@@ -77,9 +93,10 @@ test('홈페이지 팝업: 없는 것만 넣고, 앞서 물어본 브랜드 · �
   assert.equal(got[0].region, '성수')
 })
 
-test('DM 글: 1,000자를 넘지 않고 세 가지를 모두 묻는다', () => {
-  const t = askDm(doc)
-  assert.ok(t.length < 1000); for (const w of ['이미지', '인터뷰', '사진과 영상', '가나다상점 겨울 팝업']) assert.ok(t.includes(w), w)
+test('DM 글: 1,000자를 넘지 않고 메일과 같은 것만 묻는다', () => {
+  const a = askDm(doc, tour, true), b = askDm(doc, tour, false)
+  assert.ok(a.length < 1000); assert.ok(a.includes(tour) && b.includes(tour)); assert.match(a, /서면 인터뷰/); assert.doesNotMatch(b, /인터뷰/); assert.doesNotMatch(a, /현장/)
+  assert.equal(fresh(`네, 사용 가능합니다.\n${a}`).includes('어려우시면'), false)
 })
 
 const THREE: Ask[] = ['image', 'interview', 'visit']

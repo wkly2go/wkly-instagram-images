@@ -9,19 +9,22 @@ import { EXAMPLE_ALT, EXAMPLE_IMAGE, EXAMPLE_MARK } from '../../lib/mailExample'
 import { relativeLabel } from '../../lib/date'
 import { Link, useRouter } from '../../lib/router'
 import { canSend, outreachTab, sortOutreach, type Outreach, type OutreachDesk as Desk, type OutreachTab } from '../../lib/studio/outreachApi'
-import { ASK_NAME, askDm, ASKS, handleOf } from '../../../supabase/functions/outreach/rules.ts'
+import { ASK_NAME, askDm, ASKS, handleOf, TALK_MAX, type Pick as Talk } from '../../../supabase/functions/outreach/rules.ts'
 import './BacklinkDesk.css'
 import './OutreachDesk.css'
 
 const TABS: { key: OutreachTab; label: string; none: string }[] = [
   { key: 'todo', label: '확인할 것', none: '지금 직접 보실 것이 없습니다.' },
-  { key: 'ready', label: '보낼 것', none: '보낼 요청이 없습니다. 새 팝업을 찾으면 여기에 들어옵니다.' },
+  { key: 'ready', label: '보낼 것', none: '보낼 요청이 없습니다. 월요일 팝업순례를 올리면 여기에 들어옵니다.' },
   { key: 'wait', label: '답 기다림', none: '답을 기다리는 요청이 없습니다.' },
   { key: 'done', label: '답 옴', none: '아직 온 답이 없습니다.' },
 ]
 const md = (d: string) => `${Number(d.slice(5, 7))}월\u00a0${Number(d.slice(8, 10))}일`
 /** 나갈 때: '지금' 또는 '12월 28일(월) 10시' */
 const when = (at: string | null) => { if (!at || Date.parse(at) <= Date.now() + 60_000) return '지금'; const k = new Date(Date.parse(at) + 9 * 3600_000); return `${k.getUTCMonth() + 1}월\u00a0${k.getUTCDate()}일(${'일월화수목금토'[k.getUTCDay()]})\u00a0${k.getUTCHours()}시` }
+/** 인터뷰를 물을지 정한 까닭 */
+const pickSay = (p: Talk) => p.volume === null || !p.rank ? '검색량은 확인 안 됨. 이미지 허가만 요청합니다.'
+  : `네이버 월간 검색 ${p.volume.toLocaleString()}회(${p.word}), 순례 ${p.of}곳 중 ${p.rank}위. ${p.talk ? '서면 인터뷰도 요청합니다.' : p.had ? '앞서 인터뷰를 요청한 곳이라 이미지 허가만 요청합니다.' : '이미지 허가만 요청합니다.'}`
 type Run = (work: () => Promise<string>) => Promise<void>
 
 export default function OutreachDesk() {
@@ -47,6 +50,7 @@ export default function OutreachDesk() {
         <div>
           <h2>{ready.length ? `보낼 메일 ${ready.length}통이 준비됐습니다` : '보낼 메일이 없습니다'}</h2>
           <p className="rv-sub">주소 확인, 글 쓰기, 답 읽기는 저절로 합니다{desk.read ? '' : '(지금 멈춤)'}. 메일은 글을 확인하고 배포하기를 눌러야 나갑니다.</p>
+          <p className="rv-sub">월요일 팝업순례에 올린 팝업 모두에 이미지 허가를, 그중 검색량 상위 {TALK_MAX}곳에 서면 인터뷰를 요청합니다.</p>
           <p className="rv-sub">메일은 평일 10시에 나갑니다. {ready.length > 0 && `지금 누르면 ${when(desk.next) === '지금' ? '바로 보냅니다' : `${when(desk.next)}에 보냅니다`}. `}{desk.today > 0 && `오늘 ${desk.today}통 보냈습니다. `}{desk.last?.at && `마지막 확인 ${relativeLabel(desk.last.at)}.`}</p>
           {desk.last?.error && <p className="bl-bad">{desk.last.error}</p>}
         </div>
@@ -63,7 +67,7 @@ export default function OutreachDesk() {
       <div className={`bl-cols${id ? ' has-open' : ''}`}>
         <div className="bl-left"><ul className="bl-list" aria-label="팝업 목록">
           {shown.map(o => <li key={o.popup_id}><button type="button" className={`rv-row${o === open ? ' on' : ''}`} aria-current={o === open || undefined} onClick={() => navigate(`/review?m=outreach&ot=${tab}&o=${o.popup_id}`)}>
-            <span><b>{o.title}</b><span className="rv-sub">{[`${md(o.ends)}까지`, ...(o.replied_at ? ASKS.filter(k => o[k]).map(k => `${ASK_NAME[k]} ${o[k]}`) : o.sent_at ? [`${relativeLabel(o.sent_at)} 보냄`] : o.stage === '보낼 차례' ? [`${when(o.send_at)} 나감`] : [])].map(t => t.replace(/ /g, '\u00a0')).join(' · ')}</span></span>
+            <span><b>{o.title}</b><span className="rv-sub">{[`${md(o.ends)}까지`, ...(o.replied_at ? ASKS.filter(k => o[k]).map(k => `${ASK_NAME[k]} ${o[k]}`) : o.sent_at ? [`${relativeLabel(o.sent_at)} 보냄`] : [...(o.pick ? [o.pick.talk ? '인터뷰도 요청' : '이미지만 요청'] : []), ...(o.stage === '보낼 차례' ? [`${when(o.send_at)} 나감`] : [])])].map(t => t.replace(/ /g, '\u00a0')).join(' · ')}</span></span>
             <Badge tone={o.stage === '확인 필요' ? 'yellow' : 'gray'}>{o.stage}</Badge>
           </button></li>)}
           {!shown.length && <li><Empty>{loading ? '불러오는 중' : TABS.find(t => t.key === tab)!.none}</Empty></li>}
@@ -110,7 +114,7 @@ function One({ o, busy, run, deploy, next, back }: { o: Outreach; busy: boolean;
   const { api, toast } = useApp()
   const [mail, setMail] = useState(o.email)
   const set = (to: Parameters<typeof api.setOutreach>[1], said: string, value?: string, k?: (typeof ASKS)[number]) => void run(async () => { await api.setOutreach(o.popup_id, to, value, k); return said })
-  const dm = !o.after_on && !o.email && !o.sent_at && !o.stopped && ['주소 찾기', '주소 없음'].includes(o.stage) && o.permit === '요청 전' && handleOf(o.instagram ?? '') ? askDm({ title: o.title, venue: o.venue, start: o.starts, end: o.ends }, o.tour) : ''
+  const dm = !o.after_on && (o.tour ? o.pick : o.by_hand) && !o.email && !o.sent_at && !o.stopped && ['주소 찾기', '주소 없음'].includes(o.stage) && o.permit === '요청 전' && handleOf(o.instagram ?? '') ? askDm({ title: o.title, venue: o.venue, start: o.starts, end: o.ends }, o.tour, o.pick?.talk ?? true) : ''
   const openDm = async () => {
     window.open(`https://ig.me/m/${handleOf(o.instagram ?? '')}`, '_blank', 'noopener')
     try { await navigator.clipboard.writeText(dm); toast('DM 글을 복사했습니다. 열린 창에 붙여 넣고 보내 주세요.') } catch { toast('복사하지 못했습니다. 아래 글을 골라 복사해 주세요.') }
@@ -126,17 +130,18 @@ function One({ o, busy, run, deploy, next, back }: { o: Outreach; busy: boolean;
       {o.needs && <p className="ou-need"><b>확인할 것</b> {o.needs}</p>}
       <table className="ou-asks">
         <thead><tr><th>요청</th><th>답</th><th>근거가 된 문장</th></tr></thead>
-        <tbody>{ASKS.map(k => <tr key={k}>
+        <tbody>{ASKS.filter(k => k !== 'visit' || o.visit || o.asks.includes(k)).map(k => <tr key={k}>
           <th scope="row">{ASK_NAME[k]}</th>
           <td><select className="select" aria-label={`${ASK_NAME[k]} 답`} value={o[k]} disabled={busy} onChange={e => set('answer', `${ASK_NAME[k]} 답을 적었습니다.`, e.target.value, k)}><option value="">답 없음</option><option>허락</option><option>조건</option><option>거절</option></select></td>
           <td>{o.quotes[k] ? `“${o.quotes[k]}”` : <span className="rv-sub">{o.asks.length && !o.asks.includes(k) ? '묻지 않았습니다' : '없음'}</span>}</td>
         </tr>)}</tbody>
       </table>
+      {o.pick && <p className="rv-sub ou-pick">{pickSay(o.pick)}</p>}
       <div className="bl-body">
         <div className="bl-read">
           <h3>{dm || (o.sent_at && !o.subject) ? '보내는 DM' : '보내는 메일'}</h3>
           {dm || (o.sent_at && !o.subject && o.body) ? <p className="ou-body">{dm || o.body}</p> : o.subject ? <><dl className="ou-mail"><dt>받는 곳</dt><dd>{o.email}</dd><dt>제목</dt><dd>{o.subject}</dd></dl><Mail body={o.body} /></>
-            : <p className="rv-sub">{o.permit === '요청함' ? '이 화면을 만들기 전에 직접 보낸 요청입니다.' : o.after_on ? `${md(o.after_on)} 팝업순례를 올린 뒤에 글을 씁니다.` : o.email ? '15분 안에 글을 씁니다.' : '주소를 찾으면 글을 씁니다.'}</p>}
+            : <p className="rv-sub">{o.permit === '요청함' ? '이 화면을 만들기 전에 직접 보낸 요청입니다.' : o.after_on ? `${md(o.after_on)} 팝업순례를 올린 뒤에 글을 씁니다.` : o.tour && !o.pick ? '순례가 모두 올라가면 검색량을 견주고 글을 씁니다.' : o.email ? '15분 안에 글을 씁니다.' : '주소를 찾으면 글을 씁니다.'}</p>}
         </div>
         <aside className="bl-side">
           {canSend(o) && <section><h3>최종 확인</h3><p className="rv-sub">{when(next) === '지금' && !o.hold_until ? '누르면 바로 보냅니다.' : `누르면 ${o.hold_until && o.hold_until > next.slice(0, 10) ? `${md(o.hold_until)} 뒤 평일 10시` : when(next)}에 나갑니다.`}</p>
