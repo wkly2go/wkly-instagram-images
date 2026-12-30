@@ -62,3 +62,11 @@ test('다른 제작소 알림은 여전히 대표에게 가지 않는다', async
   await q("select notify($1,'승인','검수 요청: 견본','','/review?id=1')", [BOSS])
   assert.deepEqual([...new Set((await q('select user_id from notifications')).map(x => x.user_id))], [LEAD])
 })
+test('12/30 뒤로는 검수 확인 알림도 대표에게 가지 않고, 다른 검수자에게 두 번 가지도 않는다', async () => {
+  await db.exec(await sql('20261230290000_review_alert_off.sql')); await db.exec('delete from notifications')
+  await q("insert into content_reviews(title,kind) values('새 견본','피드')"); await q('select private.review_alert_tick()')
+  await q("select notify($1,'승인','검수 확인: 견본','','/review?id=1')", [BOSS])
+  assert.equal((await q('select 1 from notifications')).length, 0)
+  await q("select notify($1,'승인','검수 요청: 견본','','/review?id=2')", [BOSS]); await q("select notify($1,'승인','광고 승인 요청','','/ads')", [BOSS])
+  assert.deepEqual((await q('select user_id,title from notifications order by id')), [{ user_id: LEAD, title: '검수 요청: 견본' }, { user_id: BOSS, title: '광고 승인 요청' }])
+})
