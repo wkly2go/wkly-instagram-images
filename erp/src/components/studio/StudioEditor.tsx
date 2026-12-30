@@ -16,6 +16,7 @@ import type { StudioRow } from '../../lib/studio/studioApi'
 import { ask } from '../Ask'
 import { Badge, Button, Empty, ViewTabs } from '../ui'
 import { useLayers } from './CanvasEdit'
+import { CommentField } from './FirstComment'
 import { Pop, Tool } from './desk/bits'
 import { Desk, type Landing, type Tab } from './desk/Desk'
 import { Preview } from './desk/Preview'
@@ -185,6 +186,7 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
     } else for (let n = 0; n < count; n++) { setWork(`그림 만드는 중 ${n + 1} / ${count}`); files.push(await filmFile(api, d, n) ?? await pageFile(key, d, p, n, `${n + 1}.jpg`)) }
     const rid = review?.id ?? crypto.randomUUID()
     await api.submitReview({ id: rid, version: (review?.version ?? 0) + 1, title: now.current.title.trim(), kind: reel ? '릴스' : doc.size === 'story' ? '스토리' : '피드', caption: captionOf(key, d), files }, (a, b) => setWork(`올리는 중 ${a + 1} / ${b}`))
+    if (d.comment?.trim() && doc.size !== 'story') await api.saveFirstComment(rid, d.comment.trim())
     // 올리기는 끝났는데 잇기만 끊기면 다시 보낼 때 같은 것이 둘 생김 → 한 번 더
     await api.linkStudio(start.id, rid).catch(() => new Promise(ok => window.setTimeout(ok, 1500)).then(() => api.linkStudio(start.id, rid)))
     bump()
@@ -347,6 +349,7 @@ function Editor({ start, reviews, onReload }: { start: StudioRow; reviews: Revie
             <label>게시글<textarea className="input" rows={16} maxLength={5000} value={captionOf(key, doc)} readOnly={doc.caption == null} onChange={e => { const v = e.target.value; setDoc(d => ({ ...d, caption: v }), 'caption') }} /></label>
             {doc.caption == null ? <span className="rv-sub">장에 적은 글로 저절로 만듭니다.</span> : null}
             <span className="rv-more">{doc.caption == null ? <Button kind="outline" size="sm" onClick={() => setDoc(d => ({ ...d, caption: autoCaption(key, d) }))}>직접 고치기</Button> : <Button kind="outline" size="sm" onClick={() => void ask('직접 고친 게시글을 버리고 장에 적은 글로 다시 만들까요?').then(ok => { if (ok) setDoc(d => ({ ...d, caption: null })) })}>자동으로 되돌리기</Button>}</span>
+            {doc.size !== 'story' && <CommentField value={doc.comment ?? ''} caption={captionOf(key, doc)} onChange={v => setDoc(d => ({ ...d, comment: v }), 'comment')} />}
   </>
   const foot = <>
     <Button kind="outline" size="sm" disabled={off} onClick={() => void copy()}><Copy size={13} /> 복사</Button>

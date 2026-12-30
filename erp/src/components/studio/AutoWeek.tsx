@@ -20,6 +20,7 @@ import { dayBoard, editedAfterOk, emptyPhotos, filled, filmNotes, openWeek, step
 import { ask } from '../Ask'
 import { Badge, Button, Empty, Modal, ViewTabs, type Tone } from '../ui'
 import { FacesCheck } from './FacesCheck'
+import { CommentField } from './FirstComment'
 import { PageCanvas } from './PageCanvas'
 import './AutoWeek.css'
 
@@ -43,7 +44,10 @@ export function AutoWeek({ reviews }: { reviews: Review[] }) {
   const { data, loading, error, reload } = useAsync(() => api.autoSlots(week, to), [api, version, week], [] as AutoSlot[])
   const popups = useAsync(() => api.autoPopups(week, to), [api, version, week], [] as AutoPopup[])
   const [pick, setPick] = useState<Tab>('all'), [date, setDate] = useState('')
-  const [open, setOpen] = useState<string | null>(null)
+  // 검수 확인 알림에서 온 주소(&open=편)는 그 편의 확인 창을 바로 연다
+  const linked = query.get('open')
+  const [open, setOpen] = useState<string | null>(linked)
+  useEffect(() => { if (linked) setOpen(linked) }, [linked])
   const [permits, setPermits] = useState(false)
   const ready = waiting(data, today), working = data.some(s => s.status === '만드는 중' || s.status === '올리는 중')
   useEffect(() => {
@@ -179,6 +183,8 @@ function Look({ s, reviews, may, live, place, onSkip, onClose, onFill, onDone }:
   const [seen, setSeen] = useState(false), unseen = !!draft.data?.faces && !seen
   const [text, setText] = useState<string | null>(null), [head, setHead] = useState<string | null>(null)
   const [off, setOff] = useState<Service[]>([]), [step, setStep] = useState('')
+  // 첫 댓글(해시태그)은 본문과 함께 여기서 확인하고, 인스타그램에 올라간 직후 한 번 답니다
+  const [note, setNote] = useState<string | null>(null), first = note ?? had?.comment?.body ?? st?.doc.comment ?? ''
   const caption = text ?? draft.data?.caption ?? '', title = head ?? draft.data?.title ?? ''
   const services: Service[] = reel ? SERVICES.filter(v => !off.includes(v)) : ['instagram']
   const can = may && s.status === '확인 대기', problem = draft.data ? publishProblem(caption, title, services) : null
@@ -200,6 +206,7 @@ function Look({ s, reviews, may, live, place, onSkip, onClose, onFill, onDone }:
         await api.submitReview({ id, version: v, title: s.title, kind: '피드', caption, files }, (a, b) => setStep(`올리는 중 ${a + 1} / ${b}`))
         await api.linkStudio(s.studio_id!, id)
       }
+      if (first.trim() !== (had?.comment?.body ?? '')) await api.saveFirstComment(id, first.trim())
       if (draft.data?.faces) await api.videoFacesOk(job!)
       if (!ok) await api.decideReview(id, v, true, '')
       await api.approveAuto(s.id, id, { caption, title, services })
@@ -238,6 +245,7 @@ function Look({ s, reviews, may, live, place, onSkip, onClose, onFill, onDone }:
         {can && draft.data && <div className="aw-form">
           {reel ? <fieldset><legend>올릴 채널</legend>{SERVICES.map(v => <label key={v}><input type="checkbox" checked={!off.includes(v)} onChange={e => setOff(o => (e.target.checked ? o.filter(x => x !== v) : [...o, v]))} /> {SERVICE_NAME[v]}</label>)}</fieldset> : <p className="rv-sub">{outlets(s.line).join(', ')}에 사진 {pages.length}장이 한 게시물로 올라갑니다.</p>}
           <label><span>게시 글</span><textarea className="input" rows={7} maxLength={5000} value={caption} onChange={e => setText(e.target.value)} /></label>
+          {services.includes('instagram') && <CommentField value={first} caption={caption} onChange={setNote} />}
           {services.includes('youtube') && <label><span>유튜브 제목</span><input className="input" maxLength={100} value={title} onChange={e => setHead(e.target.value)} /></label>}
           {problem && <p className="rp-bad" role="status">{problem}</p>}
           {!live && <p className="rp-bad" role="status">정한 시각 배포가 꺼져 있어, 관리자가 켜야 올라갑니다.</p>}
