@@ -54,7 +54,7 @@ export function createSupabaseContentReviewApi(sb: SupabaseClient): ContentRevie
       return ((r.data ?? []) as unknown as Review[]).map(x => ({ ...x, files: [], notes: [] }))
     },
     async reviewRoles() {
-      const r = await sb.from('content_review_roles').select('makers,reviewers').maybeSingle()
+      const r = await sb.from('content_review_roles').select('makers,reviewers,quiet').maybeSingle()
       fail(r.error)
       return (r.data as ReviewRoles | null) ?? { makers: [], reviewers: [] }
     },

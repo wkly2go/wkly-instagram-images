@@ -22,6 +22,7 @@ import type { OutreachApi } from './studio/outreachApi'
 import { lazyApi } from './lazyApi'
 import type { BidApi } from './bidApi'
 import type { MailSendApi } from './mailApi'
+import type { WaitingApi } from './waiting'
 import { createDemoReelPublishApi } from './reelPublishApi'
 import type { CommentApi } from './commentApi'
 import { createDemoTrafficApi } from './trafficApi'
@@ -37,7 +38,7 @@ import { createDemoTrendApi } from './studio/trendApi'
 import type { PopupApi } from './studio/popupApi'
 import type { PopupItemApi } from './studio/popupItemApi'
 import type { StoryApi } from './studio/storyApi'
-import { STORY_NAMES, HOME_NAMES, MAIL_NAMES } from './lazyNames'
+import { STORY_NAMES, HOME_NAMES, MAIL_NAMES, WAIT_NAMES } from './lazyNames'
 import type { HomePostApi } from './studio/homePostApi'
 import { POPUP_ITEM_NAMES, POPUP_NAMES } from './studio/popupNames'
 import { createDemoBoardApi } from './boardApi'
@@ -866,6 +867,10 @@ export function createDemoApi(): Api {
       emit('exchange_files')
     },
   })), MAIL_NAMES)
+  const waitDemo = lazyApi<WaitingApi>(() => import('./waitingDemo').then(m => m.createWaitingDemo({
+    me: requireMe, admin: isAdmin, nameOf: id => nameOf(id), projects: () => store.projects, leave: () => store.leave_records ?? [], plans: () => store.work_plans ?? [], payments: () => store.payments, tasks: () => store.tasks,
+    bid: id => whole.getProjectBid(id), mails: () => demoSentMails, outbox: () => whole.listMailOutbox('mine'),
+  })), WAIT_NAMES)
   const docConfirms = lazyApi<Pick<Api, 'listDocConfirms' | 'requestDocConfirm' | 'lookDocConfirm' | 'decideDocConfirm'>>(() => import('./docConfirmDemo').then(m => m.createDocConfirmDemo({
     approvals: () => store.approvals, tasks: () => store.tasks, projects: () => store.projects, route: () => store.approval_routes.find(r => r.kind === '제출 자료')?.approver_id ?? null,
     me: requireMe, admin: isAdmin, admins: adminsExcept, nameOf: id => nameOf(id), notify, log: logActivity,
@@ -908,6 +913,7 @@ export function createDemoApi(): Api {
     ...docConfirms,
     ...bidDemo,
     ...mailDemo,
+    ...waitDemo,
     newsroom: () => (news ??= import('./studio/newsDemo').then(m => m.demoNews(stories, requireMe))),
     ...lazyApi<PopupApi>(() => import('./studio/popupDemo').then(m => m.createDemoPopupApi()), POPUP_NAMES),
     ...lazyApi<PopupItemApi>(() => import('./studio/popupItemDemo').then(m => m.createDemoPopupItemApi()), POPUP_ITEM_NAMES),

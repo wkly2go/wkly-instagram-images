@@ -3,7 +3,7 @@ import { CheckSquare, FileText, Stamp } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
 import { friendlyError } from '../lib/api'
 import { addDays, dateLabel, todayKey } from '../lib/date'
-import { isDocConfirm } from '../lib/docConfirm'
+import { isDocConfirm, mayDecide } from '../lib/docConfirm'
 import { useRouter } from '../lib/router'
 import type { ApprovalSummary, ChatCard, Task } from '../lib/types'
 import { DueTag } from './ApprovalParts'
@@ -114,7 +114,7 @@ function ApprovalCard({ card, a, reload }: { card: ChatCard; a?: ApprovalSummary
       toast(friendlyError(e))
     }
   }
-  const canDecide = !!a && a.status === '대기' && !!a.can_decide && (a.requested_by !== me.id || me.role === 'admin')
+  const canDecide = !!a && mayDecide(a, me)
   return (
     <Shell
       tone={a?.status === '승인' ? 'done' : a?.status === '반려' ? 'late' : 'approval'}
