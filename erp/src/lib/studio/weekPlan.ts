@@ -23,16 +23,25 @@ export const LINKED = '완성본'
 /** 매달 마지막 날의 월말 결산 (2026-12-31 대표 '1월부터는 월말 결산자료도 만들어'). 다른 편이 없는 14시 */
 export const MONTHLY = '월말 결산'
 const FIRST_MONTHLY = '2027-01-31'
-/** WHAT’S 와 HOW TO 안의 시리즈 (2026-12-27 대표 '왓츠와 하우투의 콘텐츠들을 제작소에서 구분해줘'). 네 칸씩 채워지는 순서라 바꿀 때는 wide 의 합을 볼 것 */
-export interface Series { line: Line; form: string; name: string; about: string; /** 넓은 화면의 네 칸 가운데 몇 칸 */ wide: 1 | 3 | 4 }
-const one = (line: Line, about: string, wide: Series['wide'], form = ''): Series => ({ line, form, name: lineName(line, form), about, wide })
+/** WHAT’S 와 HOW TO 안의 시리즈 (2026-12-27 대표 '왓츠와 하우투의 콘텐츠들을 제작소에서 구분해줘'). 한 줄 일곱 칸 · 네 칸이 되도록 차는 순서 */
+export interface Series { line: Line; form: string; name: string; about: string }
+const one = (line: Line, about: string, form = ''): Series => ({ line, form, name: lineName(line, form), about })
 export const SERIES: Partial<Record<Group, Series[]>> = {
   whats: [
-    one('interview', '브랜드 인터뷰', 3), one('tips', '현장에서 배우는 방법', 1),
-    one('venue', '새로 소개하는 대관 공간', 3), one('spot', '이번 주 포토 스팟', 1),
-    one('route', '찍은 지역을 걷는 코스와 맛집', 4), one('curation', '고른 팝업 한 곳', 4),
+    one('interview', '브랜드 인터뷰'), one('tips', '현장에서 배우는 방법'),
+    one('venue', '새로 소개하는 대관 공간'), one('spot', '이번 주 포토 스팟'),
+    one('route', '찍은 지역을 걷는 코스와 맛집'), one('curation', '고른 팝업 한 곳'),
   ],
-  howto: [one('howto', '이벤트존·굿즈&기프트', 1, 'PLAY'), one('howto', '포토스팟', 1, 'PHOTO ZONE'), one('howto', 'VMD·인포데스크', 1, 'DISPLAY'), one('howto', '외부파사드·사인물·옥외광고', 1, 'ENTRANCE'), one('howto', '한 달 팝업 아이템 결산', 4, MONTHLY)],
+  howto: [one('howto', '이벤트존·굿즈&기프트', 'PLAY'), one('howto', '포토스팟', 'PHOTO ZONE'), one('howto', 'VMD·인포데스크', 'DISPLAY'), one('howto', '외부파사드·사인물·옥외광고', 'ENTRANCE'), one('howto', '한 달 팝업 아이템 결산', MONTHLY)],
+}
+/** 시리즈마다 몇 칸을 쓸지: 카드 하나가 늘 한 칸 (2026-12-31 대표 '콘텐츠들을 모두 같은 크기로 만들어'). 남은 칸에 두 줄로 꼭 차면 거기에, 아니면 다음 줄에 */
+export function spans(counts: number[], cols: number): number[] {
+  let left = cols
+  return counts.map(n => {
+    const w = n <= left ? n : left < cols && n === left * 2 ? left : Math.min(n, cols)
+    left = w <= left ? left - w || cols : cols - w || cols
+    return w
+  })
 }
 export const inSeries = (x: Series, s: { line: Line; form: string }) => s.line === x.line && (!x.form || s.form === x.form)
 const days = (list: number[], hm: string, line: Line, form = ''): Plan[] => list.map(d => ({ d, hm, line, form }))

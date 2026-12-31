@@ -139,7 +139,7 @@ const cleanClear = v => { const rows = (Array.isArray(v) ? v : []).filter(r => A
 /** 릴스 전체의 글자 · 로고 자리와 끌 효과음. 고친 것이 없으면 빈 것 */
 export function tidyLook(raw) {
   const mute = MUTES.filter(m => Array.isArray(raw?.mute) && raw.mute.includes(m))
-  return drop({ logo: spot(raw?.logo), note: spot(raw?.note), sub: spot(raw?.sub), mute: mute.length ? mute : undefined })
+  return drop({ logo: spot(raw?.logo), note: spot(raw?.note), sub: spot(raw?.sub), mute: mute.length ? mute : undefined, speed: within(raw?.speed, 1, 1.3, 1) > 1 ? within(raw.speed, 1, 1.3, 1) : undefined, music: raw?.music === 'arpent' ? 'arpent' : undefined })
 }
 
 /** 사람이 편집 화면에서 고친 지시서: 값이 넘치지 않게 다듬는다 (멘트 · 컷을 새로 고르지는 않음) */

@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import type { AutoSlot } from '../src/lib/studio/autoWeekApi.ts'
 import { dayBoard, editedAfterOk, filmNotes, openWeek, steps, waiting, weekTodo } from '../src/lib/studio/weekTodo.ts'
 import assert from 'node:assert/strict'
-import { GROUPS, inSeries, isReelLine, lineName, SERIES, WEEK, weekSpots } from '../src/lib/studio/weekPlan.ts'
+import { GROUPS, inSeries, isReelLine, lineName, SERIES, spans, WEEK, weekSpots } from '../src/lib/studio/weekPlan.ts'
 import { clearSpots, creditOf, crowdRow, fit, folderName, HOWTO, howtoIssues, tidyHowto, makeDrawn, makeRoute, routeAreas, shotSince, makeHowto, answerPages, paragraphs, placeTerm, stress, makeInterview, makeTour, makeVenue, pickFolder, pickItems, pinAt, popupName, spaceFacts, spread, trim, weekName, type HowtoWords, type Item, type Popup, type Talk, aboutSpace, joinSpaces, mailPhotos, reelJob, toldAlready, usedFolders } from '../src/lib/studio/autoMake.ts'
 import { captionOf, missing } from '../src/lib/studio/model.ts'
 import { addable, classicCaption, classicDoc } from '../src/lib/studio/classicModel.ts'
@@ -24,14 +24,19 @@ test('편성표: 30편과 촬영한 지역의 ROUTE, 모두 10시 이후, 캐러
   assert.deepEqual([lineName('howto', 'PLAY'), lineName('tour', '성수'), lineName('curation'), lineName('trend')], ['HOW TO PLAY', '팝업순례 성수', 'WHAT’S CURATION', 'TREND NOW'])
 })
 
-test('WHAT’S 와 HOW TO: 모든 편이 한 시리즈에만 들어가고 네 칸이 꼭 참', () => {
+test('WHAT’S 와 HOW TO: 모든 편이 한 시리즈에만 들어감', () => {
   for (const g of GROUPS.filter(x => SERIES[x.key])) {
     for (const p of WEEK.filter(x => g.lines.includes(x.line))) assert.equal(SERIES[g.key]!.filter(x => inSeries(x, p)).length, 1, `${p.line} ${p.form}`)
-    let row = 0
-    for (const x of SERIES[g.key]!) { row += x.wide; assert.ok(row <= 4, x.name); if (row === 4) row = 0 }
-    assert.equal(row, 0)
   }
   assert.deepEqual(SERIES.howto!.map(x => x.name), ['HOW TO PLAY', 'HOW TO PHOTO ZONE', 'HOW TO DISPLAY', 'HOW TO ENTRANCE', 'HOW TO 월말 결산'])
+})
+
+test('카드는 모두 한 칸: 시리즈가 남은 칸에 맞으면 옆에, 아니면 다음 줄에', () => {
+  assert.deepEqual(spans([3, 1, 3, 1, 2, 8], 7), [3, 1, 3, 1, 2, 4])
+  assert.deepEqual(spans([3, 1, 3, 1, 4, 8], 7), [3, 1, 3, 1, 4, 7])
+  assert.deepEqual(spans([3, 1, 3, 1, 2, 8], 4), [3, 1, 3, 1, 2, 4])
+  assert.deepEqual(spans([1, 1, 1, 1], 4), [1, 1, 1, 1])
+  assert.deepEqual(spans([3, 1, 1], 2), [2, 1, 1])
 })
 
 test('팝업순례 주차는 그 주의 목요일로 셈', () => {
