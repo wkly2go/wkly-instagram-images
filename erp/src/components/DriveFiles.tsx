@@ -46,6 +46,7 @@ import { openLink, openPopup } from "./WebSearch";
 import { OpenInBoard, DrivePreview, saveBlob, type DriveBlob } from "./DrivePreview";
 import { Button, Empty, Modal, SectionHead } from "./ui";
 import { ask } from "./Ask";
+import { hasWords } from "../lib/nfc";
 
 /**
  * 구글 문서 편집 열기 (대표 지시 2026-10-20 "인트라넷 내에서 구글 문서의 편집이 가능하게")
@@ -644,9 +645,7 @@ function FolderFiles({
     ? found.rows
     : words
     ? files.filter((r) =>
-        `${r.path ?? ""} ${r.name} ${r.modified_by ?? ""}`
-          .toLowerCase()
-          .includes(words),
+        hasWords([r.path, r.name, r.modified_by], words),
       )
     : files;
   const shown = all || words ? hit : hit.slice(0, 30);

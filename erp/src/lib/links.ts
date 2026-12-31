@@ -1,7 +1,9 @@
 // 외부 연결: Gmail 작성창, 전화
+import { INQUIRY_MAILBOX } from './inquiryThreads.ts'
 
+/** 새 메일 쓰기 창 — 늘 회사 메일 계정으로 엶 (2026-12-31 · 개인 계정으로 열리면 보낸 메일이 프로젝트에 안 붙음) · 보내기는 사람이 누름 */
 export function gmailComposeUrl(opts: { to?: string | null; subject?: string | null; body?: string | null }): string {
-  const q = new URLSearchParams({ view: 'cm', fs: '1' })
+  const q = new URLSearchParams({ authuser: INQUIRY_MAILBOX, view: 'cm', fs: '1' })
   if (opts.to) q.set('to', opts.to)
   if (opts.subject) q.set('su', opts.subject)
   if (opts.body) q.set('body', opts.body)

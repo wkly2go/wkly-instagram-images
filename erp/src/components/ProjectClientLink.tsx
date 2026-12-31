@@ -2,10 +2,12 @@ import { useState } from 'react'
 import { Mail, Phone } from 'lucide-react'
 import { useAction, useApp, useAsync } from '../lib/app'
 import { Link } from '../lib/router'
-import type { Client, Contact, Project, ProjectContact, ResearchSummary } from '../lib/types'
+import { mailSubjectPrefix, type Client, type Contact, type Project, type ProjectContact, type ResearchSummary } from '../lib/types'
 import { shortDate } from '../lib/date'
+import { gmailComposeUrl } from '../lib/links'
 import { REPORT_KIND, ReportForm } from './Reports'
 import { SectionHead } from './ui'
+import { SuggestedContacts } from './ContactSuggest'
 
 /**
  * 프로젝트 ↔ 거래처 담당자 연락처 · 거래처 보고서 바로 연결 (대표 지시 2026-11-10)
@@ -82,7 +84,7 @@ export function ProjectClientLink({ project: p, clients, contacts }: { project: 
                 </a>
               )}
               {c.email && (
-                <a className="pcl-act" href={`mailto:${c.email}`} title={`메일 ${c.email}`}>
+                <a className="pcl-act" href={gmailComposeUrl({ to: c.email, subject: mailSubjectPrefix(p) })} target="_blank" rel="noreferrer" data-external title={`회사 메일로 쓰기 ${c.email}`}>
                   <Mail size={12} /> {c.email}
                 </a>
               )}
@@ -91,6 +93,7 @@ export function ProjectClientLink({ project: p, clients, contacts }: { project: 
               </button>
             </div>
           ))}
+          <SuggestedContacts key={p.id} project={p} clients={clients} linked={linked.map(x => x.c.email?.trim().toLowerCase() ?? '')} />
           {client && (
             <div className="pcl-row wrap">
               {others.length > 0 && (

@@ -26,6 +26,7 @@ import { MANUAL_LIMIT, isManual, manualAgain, manualLines, manualScenes, manualS
 import { RecentResults } from './studio/RecentResults'
 import { SaveTemplate } from './studio/SaveTemplate'
 import { Button, SectionHead } from './ui'
+import { hasWords } from '../lib/nfc'
 import './VideoEdits.css'
 
 /** 새 릴스는 모두 확정 디자인으로 (2026-12-26 대표 '제작소의 모든 디자인은 오늘 완성한 디자인으로'). 시리즈 없이 요청하는 길을 되살리지 말 것 */
@@ -60,8 +61,7 @@ export function VideoEdits({ reviews }: { reviews: Review[] }) {
   }, [waiting, bump])
 
   const shown = useMemo(() => {
-    const q = find.trim().toLowerCase()
-    return folders.data.filter(f => !q || f.path.toLowerCase().includes(q)).slice(0, 40)
+    return folders.data.filter(f => hasWords([f.path], find)).slice(0, 40)
   }, [folders.data, find])
   // 한 편을 만드는 동안에는 다녀간 시각이 멈춰 있으니, 편집 중이면 켜진 것으로 본다
   const worker = jobs.data.some(j => j.status === '편집 중') ? 'on' : workerState(seen.data)

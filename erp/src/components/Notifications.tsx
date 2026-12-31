@@ -36,11 +36,11 @@ const canNotify = () => typeof window !== 'undefined' && 'Notification' in windo
 export function notifPath(n: { link?: string | null; title: string }): string | null {
   const l = n.link ?? ''
   const t = n.title
-  if (l === '/payments' && t.startsWith('기한 지난 결제')) return '/payments?st=late'
+  if (l === '/payments' && t.startsWith('기한 지난 결제')) return normalizePath('/payments?st=late')
   if (!l && t.includes('홈페이지 새 ')) return '/sales'
   if (l === '/tasks') return '/my'
   if (l === '/') {
-    if (t.startsWith('재무 확인')) return '/payments?st=late'
+    if (t.startsWith('재무 확인')) return normalizePath('/payments?st=late')
     if (t.startsWith('출근 기록')) return '/team?tab=attendance'
     if (t.startsWith('AI 지시 완료')) return '/agents'
     if (/기한 초과|지연 할 일|오늘 요약|마감 점검/.test(t)) return '/my'
