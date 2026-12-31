@@ -149,12 +149,13 @@ export const joinSpaces = (home: Space[], more: PickedSpace[]): Space[] => [
 /** 넘치면 뒤 토막을 통째로 뺌. 말 중간에서 끊지 않음 */
 const whole = (v: string[], max: number): string => { let n = v.length; while (n > 1 && v.slice(0, n).join(', ').length > max) n--; return n > 1 ? v.slice(0, n).join(', ') : fit(v[0] ?? '', max) }
 /** 홈페이지 공간 글의 '▪ 이름: 내용' 줄 */
-export function spaceFacts(summary: string): { where: string; floor: string; size: string; traits: string[] } {
+export function spaceFacts(summary: string): { where: string; floor: string; size: string; /** 구역마다의 넓이 모두. size 는 카드에 드는 두 개까지 */ sizes: string[]; traits: string[] } {
   const s = plain(summary.replace(/\[[a-z0-9]+\].*$/i, '').replace(/OVERVIEW[\s\S]*$/, '')), cut = (re: RegExp) => { const m = re.exec(s); return m ? s.slice(m.index + m[0].length).split('▪')[0].replace(/^[\s:·]+/, '').trim() : '' }
   const parts = (v: string) => v.split(/\s+·\s*|·\s+/).map(x => x.trim()).filter(Boolean)
   const drop = (v: string) => v.replace(/^(대관\s*층|공간\s*평수)\s*:?\s*/, '')
+  const sizes = parts(cut(/공간\s*평수\s*:?/))
   const traits = parts(cut(/공간\s*특이\s*사항\s*:?/)).map(x => x.split(/(?<=[가-힣])\.\s/)[0].trim())
-  return { where: whole(parts(cut(/위치\s*:/).replace(/서울특별시/g, '서울').replace(/\s*\([^)]*\)/g, '')), 27), floor: drop(parts(cut(/대관층\s*\/\s*총\s*층\s*:?/)).join(', ')), size: parts(cut(/공간\s*평수\s*:?/)).slice(0, 2).join(', '), traits: traits.filter(x => x.length <= 26 || /^.{2,26}\([^()]{2,26}\)$/.test(x)).slice(0, 8) }
+  return { where: whole(parts(cut(/위치\s*:/).replace(/서울특별시/g, '서울').replace(/\s*\([^)]*\)/g, '')), 27), floor: drop(parts(cut(/대관층\s*\/\s*총\s*층\s*:?/)).join(', ')), size: sizes.slice(0, 2).join(', '), sizes, traits: traits.filter(x => x.length <= 26 || /^.{2,26}\([^()]{2,26}\)$/.test(x)).slice(0, 8) }
 }
 export function makeVenue(day: string, spaces: Space[], used: string[]): Made {
   const all = (s: Space): Pic[] => [...s.images.map((url, i) => ({ url, name: `space-${s.idx}-${i + 1}.jpg` })), ...(s.photos ?? [])]

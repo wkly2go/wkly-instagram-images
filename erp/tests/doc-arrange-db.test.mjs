@@ -19,7 +19,7 @@ before(async () => {
   create policy u on company_docs for update to authenticated using(public.is_admin() or created_by=auth.uid());
   grant usage on schema auth,public to authenticated,anon;grant select,update on company_docs to authenticated;
   create table usage_checks(key text primary key,area text,device text,who text,title text,steps text,expect text,path text,since date,sort int);`)
-  const sql = await readFile(new URL('../supabase/migrations/20261231100000_company_doc_groups.sql', import.meta.url), 'utf8')
+  const sql = await readFile(new URL('../supabase/migrations/20261231120000_company_doc_groups.sql', import.meta.url), 'utf8')
   await db.exec(sql); await db.exec(sql) // 두 번 돌려도 같아야 함
 })
 after(() => db.close())

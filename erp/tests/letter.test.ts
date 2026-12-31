@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cornerFrom, CORNERS, emptyLetter, fill, gist, letterHtml, letterIssues, letterText, popupFrom, quoteOf, rangeOf, sourceName, tagged, UNSUB, type LetterWeek, type WeekPost } from '../src/lib/studio/letter.ts'
+import { cornerFrom, CORNERS, emptyLetter, fill, gist, itemText, leadOf, letterHtml, letterIssues, letterText, popupFrom, quoteOf, rangeOf, retell, sourceName, tagged, talkFrom, talksOf, UNSUB, upto, type LetterWeek, type WeekPost } from '../src/lib/studio/letter.ts'
 
 const post = (idx: string, kind: WeekPost['kind'], over: Partial<WeekPost> = {}): WeekPost => ({ idx, kind, title: `글 ${idx}`, category: null, url: `https://www.thewklyn.com/trend/?bmode=view&idx=${idx}`, photo: `https://cdn.imweb.me/${idx}.jpg`, summary: '', start: null, end: null, at: '2026-12-24', ...over })
 const week: LetterWeek = {
@@ -73,4 +73,41 @@ test('링크: 우리 홈페이지 주소에만 어느 호에서 왔는지 붙임
 })
 test('신청한 자리 이름', () => {
   assert.deepEqual(['main', 'report', 'link-instagram', 'link-letter', 'post-trend', 'post-abc'].map(sourceName), ['홈페이지 구독 창', '리포트 신청', '인스타그램 링크', 'letter 링크', '글 끝 (트렌드)', '글 끝 (abc)'])
+})
+
+// ── 전문으로 채우기 (2026-12-31). 이름과 글은 모두 지어낸 예시
+const talk = '📚 Part 1. 소개Q1. 종이 연구소는 어떤 곳인가요?&bull; Answer종이를 모으는 가상의 곳입니다.🏪 Part 2. 공간Q2. 방문객 동선은 어떻게 나눴나요?&bull; Answer입구에서 안쪽까지 한 방향으로 걷게 했습니다.통로는 두 사람이 비켜 갈 폭입니다.Q3. 예산은 어떻게 잡았나요?&bull; Answer비밀입니다.Q4. 준비하는 분께 할 말은?&bull; Answer도면을 먼저 보면 좋습니다. 공간 계약 전에 반입 시간과 철수 시간을 확인하시기를 권합니다. 엘리베이터도 재 보세요.💡MAIN CONTENTS▪︎ 주요 콘텐츠'
+const report = '✔ What?방을 나눴다.#태그01. 순서대로 여는 방, 예시 상점&bull; 사례 | 무엇을 했나세 구역을 순서대로 지나간다.&bull; 디테일 | 눈여겨볼 장치미션을 마치면 문이 열린다.&bull; 결과 | 확인된 내용없음.📌 WKLY Insight기획할 때 가져갈 것구역마다 머무는 시간을 정한다(사례: 5분).집기를 다시 쓸 수 있게 만든다(사례: 접는 선반).✔ 읽어둘'
+test('팝업 아이템: 붙어 있는 사진 제목과 설명을 나누고, 못 나누면 분류로 부름', () => {
+  assert.deepEqual(itemText('Paper Lab바퀴를 단 인형 진열대헬로 얼굴 모양 집기를 놓았다. 아래에 상자를 쌓았다. 사진: 더위클리'), { title: '바퀴를 단 인형 진열대', body: '헬로 얼굴 모양 집기를 놓았다. 아래에 상자를 쌓았다.' })
+  assert.equal(itemText('흰 벽과 아치 입구건물 앞에 벽을 세웠다.').title, '흰 벽과 아치 입구')
+  assert.equal(itemText('입구 앞 안내 테이블과 자주색 가벽출입구 앞에 상자를 줄 세웠다.').title, '입구 앞 안내 테이블과 자주색 가벽')
+  assert.equal(cornerFrom('집기', post('1', 'item', { title: '가 팝업', category: 'VMD', summary: '무언가 놓았다.' })).title, '가 진열')
+})
+test('인터뷰: 답은 글자 그대로, 예산 답은 빼고, 주제를 말하는 대목부터 옮김', () => {
+  const p = post('1', 'interview', { title: '종이 연구소, 접는 가구의 기준', summary: '한 마디“말입니다.”', text: talk })
+  assert.deepEqual(talksOf(talk).map(x => x.q), ['종이 연구소는 어떤 곳인가요?', '방문객 동선은 어떻게 나눴나요?', '준비하는 분께 할 말은?'])
+  const c = cornerFrom('철수', p)
+  assert.ok(c.body.startsWith('종이 연구소 인터뷰의 답변이다.')); assert.ok(c.body.includes('“공간 계약 전에 반입 시간과') || c.title.includes('공간 계약 전에'))
+  const said = talk.replace(/\s/g, '')
+  for (const x of talkFrom(p).qa) assert.ok(said.includes(x.a.replace(/\s/g, '')))
+})
+test('트렌드: 사례 한 곳과 체크리스트를 주제에 맞춰 나눠 씀', () => {
+  const t = post('1', 'trend', { title: '여는 방: 예시', text: report }), c = cornerFrom('동선', t)
+  assert.equal(c.title, '순서대로 여는 방, 예시 상점'); assert.equal(c.body, '세 구역을 순서대로 지나간다.\n미션을 마치면 문이 열린다.')
+  assert.equal(c.tips, '구역마다 머무는 시간을 정한다.')
+  assert.equal(cornerFrom('집기', post('2', 'item', { title: '가 팝업', category: 'VMD', summary: '긴 나무 선반이쪽에 놓았다.' }), [t]).tips, '집기를 다시 쓸 수 있게 만든다.')
+})
+test('문장 중간에서 자르지 않음', () => {
+  assert.equal(upto('첫 문장이다. 둘째 문장은 길다.', 10), '첫 문장이다.')
+  assert.equal(upto('넓이는 3.5m다. 다음이다.', 11), '넓이는 3.5m다.')
+  assert.equal(upto('첫 문장이 한도보다 길어도 끝까지 쓴다. 뒤는 버린다.', 5), '첫 문장이 한도보다 길어도 끝까지 쓴다.')
+})
+test('여는 글 · 미리보기 · 제목은 저절로 채우고, 사람이 고친 뒤에는 그대로', () => {
+  const d = fill(emptyLetter('2026-12-26'), week)
+  assert.ok(d.lead.includes('인터뷰') && d.preview && d.lead === leadOf(d))
+  const other = retell(d, { ...d, corners: d.corners.map((c, i) => i ? c : { ...c, title: '바꾼 제목' }) })
+  assert.ok(other.lead.includes('바꾼 제목'))
+  const mine = { ...d, lead: '직접 쓴 글이다.' }
+  assert.equal(retell(mine, { ...mine, corners: [] }).lead, '직접 쓴 글이다.')
 })

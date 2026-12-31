@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { makeVenue } from '../src/lib/studio/autoMake.ts'
 import { makePack, postIssues, type PackFrom } from '../supabase/functions/auto-writer/rules.ts'
+import { dry } from '../supabase/functions/auto-writer/dry.ts'
 import { postByRule, postHelp } from '../supabase/functions/auto-writer/template.ts'
 
 const pop = (slug: string, title: string) => ({ slug, title, region: '성수', start: '2027-01-02', end: '2027-01-20', hours: '11:00 – 20:00', address: '서울 성동구 예시로 1', venue: '예시관', image: 'https://cdn.imweb.me/p.jpg', instagram: null })
@@ -31,8 +32,23 @@ test('제공받은 곳이 있으면 첫 문단 맨 앞에 밝힌다', () => {
 test('공간: 자료가 적으면 지어내지 않고 고칠 것으로. 홈페이지에 없는 공간은 만든 장의 사실로', () => {
   const space = { idx: 9, title: '가상관 팝업 대관', summary: '▪ 위치 : 서울 예시구 예시길 1▪ 대관층 / 총 층 : 1F▪ 공간 평수 : 약 30평▪ 공간 특이 사항 : 층고 3m · 주차 2대', images: ['https://cdn.imweb.me/a.jpg', 'https://cdn.imweb.me/b.jpg', 'https://cdn.imweb.me/c.jpg'], points: ['유리창이 길을 향한다'], apply: [] }
   const { d, p, issues } = write({ line: 'venue', form: '이번 달 신규', used: ['9'], spaces: [space] })
-  assert.match(d.body, /- 위치: 서울 예시구 예시길 1\n/); assert.match(d.body, /- 층고 3m\n- 주차 2대\n- 유리창이/); assert.ok(issues.every(t => /짧습니다/.test(t)) && issues.length); assert.equal(postHelp(p, issues).length, 2)
+  assert.match(d.body, /- 위치: 서울 예시구 예시길 1\n/); assert.match(d.body, /- 층고 3m\n- 주차 2대\n\n유리창이 길을 향한다\./); assert.match(d.title, /약 30평/); assert.match(d.body, /- 층고 3m: 보나/); assert.match(d.body, /물을 것은 전기 용량/); assert.ok(issues.every(t => /짧습니다/.test(t)) && issues.length); assert.equal(postHelp(p, issues).length, 2)
   const own = write({ line: 'venue', form: '', used: ['99'], doc: makeVenue('2027-01-05', [space], []).doc })
   assert.match(own.d.title, /가상관/); assert.match(own.d.body, /- 층고 3m\n- 주차 2대/)
 })
 test('자료가 하나도 없어도 숫자를 만들지 않는다', () => { const { d, issues } = write({}); assert.ok(d.title); assert.ok(issues.length && issues.every(t => /짧습니다|소제목/.test(t)), issues.join()) })
+
+test('공간: 존댓말은 ~다로, 우리 쪽 기록은 빼고, 층마다의 넓이를 모두', () => {
+  const space = { idx: 9, title: '가상관', summary: '▪ 위치 : 서울 예시구 예시길 1 · 예시역 도보 3분▪ 대관층 / 총 층 : 1F · B1▪ 공간 평수 : 1F : 26평 · 2F : 45평 · B1 : 50평▪ 공간 특이 사항 : 층별 최대 75인 · 운영사 회신(2026.11.03) · 평면도 1F-5F 기준', images: [], points: ['1F와 B1로 나뉘어 층마다 쓰임을 달리하기에 적합합니다.', '운영사 회신이 포함되어 있어 검토할 수 있습니다.'], apply: ['지하에는 전시를 두는 구성이 어울립니다.', '반입 순서를 미리 정해 보세요.'] }
+  const { d, issues } = write({ line: 'venue', form: '', used: ['9'], spaces: [space] }), all = `${d.title}\n${d.lead}\n${d.body}`
+  assert.doesNotMatch(all, /니다|세요|회신|평면도|2026|\dF/); assert.match(all, /1층 26평, 2층 45평, 지하 1층 50평/); assert.match(all, /적합하다\.[\s\S]*어울린다\. 반입 순서를 미리 정해 본다\./)
+  assert.ok(issues.every(t => /짧습니다/.test(t)), issues.join())
+})
+test('순례: 같은 팝업의 아이템 글을 현장 설명으로 쓴다', () => {
+  const { d } = write({ used: ['a', 'b'], popups: [pop('a', '가상1 팝업'), { ...pop('b', '다라 팝업'), end: '2027-01-10' }], items })
+  assert.match(d.body, /거울을 두어/); assert.match(d.body, /가장 먼저 끝나는 곳은 다라 팝업이고 2027\.01\.10까지/)
+})
+test('끝말 바꾸기', () => {
+  const pairs: [string, string][] = [['좋습니다', '좋다'], ['했습니다', '했다'], ['맞습니다', '맞는다'], ['합니다', '한다'], ['필요합니다', '필요하다'], ['공간입니다', '공간이다'], ['보입니다', '보인다'], ['높입니다', '높인다'], ['만듭니다', '만든다'], ['됩니다', '된다'], ['둡니다', '둔다'], ['큽니다', '크다'], ['아닙니다', '아니다'], ['줄이세요', '줄인다'], ['두었다', '두었다'], ['좋아요', '']]
+  for (const [a, b] of pairs) assert.equal(dry(`${a}.`), b && `${b}.`, a)
+})
