@@ -28,6 +28,7 @@ import type { DraftApi } from './studio/draftApi'
 import type { OutreachApi } from './studio/outreachApi'
 import { createSupabaseTrafficApi } from './trafficApi'
 import type { SearchIndexApi } from './searchIndexApi'
+import type { SeoDeskApi } from './seoDeskApi'
 import type { ConnectApi } from './connectApi'
 import { createSupabaseStudioApi } from './studio/studioApi'
 import { createSupabaseTrashApi } from './studio/trashApi'
@@ -38,7 +39,7 @@ import type { HomePostApi } from './studio/homePostApi'
 import type { TrendApi } from './studio/trendApi'
 import type { StoryApi } from './studio/storyApi'
 import type { PopupApi } from './studio/popupApi'
-import { ARTICLE_NAMES, BACKLINK_NAMES, CONNECT_NAMES, FIGMA_NAMES, HOME_NAMES, INDEX_NAMES, LETTER_NAMES, STORY_NAMES, TREND_NAMES } from './lazyNames'
+import { ARTICLE_NAMES, BACKLINK_NAMES, CONNECT_NAMES, FIGMA_NAMES, HOME_NAMES, INDEX_NAMES, SEO_DESK_NAMES, LETTER_NAMES, STORY_NAMES, TREND_NAMES } from './lazyNames'
 import { POPUP_NAMES } from './studio/popupNames'
 import { createSupabaseBoardApi } from './boardApi'
 import type { FigmaApi } from './figmaApi'
@@ -300,6 +301,7 @@ export function createSupabaseApi(url: string, key: string): Api {
     ...lazyApi<BacklinkApi>(() => import('./studio/backlinkApi').then(m => m.createSupabaseBacklinkApi(sb)), BACKLINK_NAMES),
     ...createSupabaseTrafficApi(sb),
     ...lazyApi<SearchIndexApi>(() => import('./searchIndexApi').then(m => m.createSupabaseSearchIndexApi(sb)), INDEX_NAMES),
+    ...lazyApi<SeoDeskApi>(() => import('./seoDeskApi').then(m => m.createSupabaseSeoDeskApi(sb)), SEO_DESK_NAMES),
     ...lazyApi<ConnectApi>(() => import('./connectApi').then(m => m.createSupabaseConnectApi(sb)), CONNECT_NAMES),
     ...createSupabaseStudioApi(sb),
     ...createSupabaseTrashApi(sb),
