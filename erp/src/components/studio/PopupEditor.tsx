@@ -53,10 +53,10 @@ function Editor({ row, first, back, reviews, onReload }: { row: PopupRow; first:
   const live = (id: string | null) => reviews.find(r => r.id === id && r.status !== '내림') ?? null
   const home = live(row.home_review_id), sent = live(row.item_review_id)
   // 앞의 묶음을 다 올렸으면 남은 것은 다음 묶음으로 새로 보냄
-  const batch = sent?.status === '게시함' ? null : sent, left = openItems(doc.items, row.links), next = nextItems(doc.items, row.links)
+  const batch = sent?.status === '게시함' ? null : sent, held = { ...row.item_hand, ...row.links }, left = openItems(doc.items, held), next = nextItems(doc.items, held), hand = openItems(doc.items, row.links).length - left.length
   const item = tab === 'item', r = item ? batch : home, posted = !item && !!row.links.home
   const locked = r?.status === '승인' || r?.status === '게시함' || posted
-  const s = posted || (item && !batch && doc.items.length > 0 && !left.length) ? { text: '배포완료', tone: 'gray' as const } : stateOf({ review_id: r?.id ?? null }, reviews)
+  const s = posted || (item && !batch && doc.items.length > 0 && !left.length && !hand) ? { text: '배포완료', tone: 'gray' as const } : stateOf({ review_id: r?.id ?? null }, reviews)
   const issues = useMemo(() => (item ? itemIssues(doc, next) : homeIssues(doc, permit.permit, todayKst())), [item, doc, next, permit.permit])
   const asked = r?.status === '수정 요청' ? [...r.notes].reverse().find(n => n.kind === '수정 요청')?.body : undefined
   const off = !!work || saved === '겹침'
@@ -67,7 +67,7 @@ function Editor({ row, first, back, reviews, onReload }: { row: PopupRow; first:
     if (bad) { toast(bad.text); return }
     await doing('저장하는 중', async () => {
       if (!(await settle())) return
-      const d = latest(), list = nextItems(d.items, row.links), title = partTitle(d.title, item ? 'item' : 'home').slice(0, 80)
+      const d = latest(), list = nextItems(d.items, held), title = partTitle(d.title, item ? 'item' : 'home').slice(0, 80)
       setWork('사진을 준비하는 중')
       const files: File[] = []
       if (item) for (const [n, i] of list.entries()) files.push(await itemJpg(await popupBitmap(api, i.photo), i, itemFile(n, i)))
@@ -109,7 +109,7 @@ function Editor({ row, first, back, reviews, onReload }: { row: PopupRow; first:
             <h3>{item ? '팝업 아이템' : '팝업 스케줄'} <Badge tone={s.tone}>{s.text}</Badge></h3>
             {asked && <p className="rv-asked"><b>수정 요청</b> {asked}</p>}
             {posted ? <p className="rv-sub">홈페이지에 올라가 있습니다.</p> : locked && <p className="rv-sub">{r?.status === '승인' ? '승인된 글입니다. 고치려면 배포 화면에서 수정 요청을 해 주세요.' : '배포한 글이라 고칠 수 없습니다.'}</p>}
-            {item && <p className="rv-sub">{doc.items.length - left.length > 0 && `홈페이지에 올린 것 ${doc.items.length - left.length}건. `}{left.length ? `올리지 않은 것 ${left.length}건.` : '새로 보낼 아이템이 없습니다.'}</p>}
+            {item && <p className="rv-sub">{doc.items.length - left.length - hand > 0 && `홈페이지에 올린 것 ${doc.items.length - left.length - hand}건. `}{hand > 0 && `개발실에서 직접 올리는 것 ${hand}건. `}{left.length ? `올리지 않은 것 ${left.length}건.` : '새로 보낼 아이템이 없습니다.'}</p>}
             <div className="iva-btns">
               {!locked && (!item || left.length > 0) && <Button kind="primary" disabled={off} onClick={() => void send()}><Send size={14} /> {r ? '고친 버전 보내기' : item ? `${next.length}건 배포로 보내기` : '배포로 보내기'}</Button>}
               {(r ?? (item ? sent : null)) && <Button kind="outline" onClick={() => navigate(`/review?id=${(r ?? sent)!.id}`)}>배포 화면 보기</Button>}
