@@ -25,7 +25,7 @@ test('캐러셀 템플릿: 네 디자인 모두 장 구성은 그대로, 사진 
 })
 test('캐러셀 템플릿: 제목 자리처럼 고르는 값은 글을 빼도 남고, 트렌드 날짜는 만드는 날로', () => {
   const d = emptyDoc('interview', now, true)
-  assert.deepEqual(templateDoc('interview', d, []).pages.map(p => p[5]), d.pages.map(p => (p[0] === 'photo3' ? p[5] : p[0] === 'cover3' ? '' : undefined)))
+  assert.deepEqual(templateDoc('interview', d, []).pages.map(p => p[5]), d.pages.map(p => (p[0] === 'photo2' ? p[5] : ['cover2', 'qa2'].includes(p[0]) ? '' : undefined)))
   assert.deepEqual(docFromTemplate('trend', templateDoc('trend', emptyDoc('trend', now, true), []), '2027-01-04').info, ['27. 01. 04'])
 })
 test('릴스 템플릿: 이번 영상에 적은 지시는 지키고, 바꿔 고르면 앞 템플릿의 지시만 빠짐', () => {
