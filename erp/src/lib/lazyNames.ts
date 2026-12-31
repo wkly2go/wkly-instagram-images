@@ -11,6 +11,7 @@ import type { InterviewArticleApi } from './studio/interviewArticleApi'
 import type { LetterApi } from './studio/letterApi'
 import type { TrendApi } from './studio/trendApi'
 import type { StoryApi } from './studio/storyApi'
+import type { WaitingApi } from './waiting'
 
 type Names<T> = Record<keyof T, 1>
 export const TREND_NAMES: Names<TrendApi> = { listTrends: 1, trend: 1, trendOfReview: 1, saveTrend: 1, linkTrendStudio: 1, linkTrendHome: 1, writeTrendCards: 1, removeTrend: 1 }
@@ -24,3 +25,4 @@ export const SEO_DESK_NAMES: Names<SeoDeskApi> = { seoBoard: 1, seoScan: 1, appl
 export const CONNECT_NAMES: Names<ConnectApi> = { listConnections: 1, startConnection: 1, checkConnection: 1, removeConnection: 1 }
 export const FIGMA_NAMES: Names<FigmaApi> = { figmaStatus: 1, figmaTokenInfo: 1, setFigmaToken: 1, listProjectFigma: 1, listAllFigma: 1, linkFigma: 1, refreshFigma: 1, unlinkFigma: 1, exportFigmaPdf: 1, figmaFrameImages: 1, figmaContent: 1, figmaOutline: 1, figmaContentByUrl: 1, figmaProbe: 1, figmaExportBlob: 1, markFigmaExportDrive: 1 }
 export const MAIL_NAMES: Names<MailSendApi> = { listMailDrafts: 1, listMailOutbox: 1, getMailDraft: 1, saveMailDraft: 1, dropMailDraft: 1, checkMailFiles: 1, mailKnown: 1, sendMail: 1, checkSentMail: 1, mailReplyTo: 1, getMailSigns: 1, saveMailSign: 1, recentMailFiles: 1 }
+export const WAIT_NAMES: Names<WaitingApi> = { waitingForMe: 1, skipWaiting: 1 }

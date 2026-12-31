@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, type KeyboardEven
 import { ArrowLeft, Check, ListPlus } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
 import { relativeLabel } from '../lib/date'
+import { mayDecide } from '../lib/docConfirm'
 import { approvalIdOf, chatRefOf, clampIndex, filterInbox, inboxClass, inboxCounts, inboxReduce, INBOX_FILTERS, yieldsToGo, type InboxAction, type InboxFilter } from '../lib/inboxTriage'
 import { useRouter } from '../lib/router'
 import type { AppNotification, ApprovalSummary, ChatRoomSummary } from '../lib/types'
@@ -146,7 +147,7 @@ export default function ActivityInbox({ list: all, rooms }: { list: AppNotificat
         {list.map((n, i) => {
           const a = approvalOf(n)
           // 채팅 결재 카드와 같은 조건: 대기 중 · 내가 결정할 수 있는 것 · 내가 올린 것은 대표만
-          const canDecide = !!a && a.status === '대기' && !!a.can_decide && (a.requested_by !== me.id || me.role === 'admin')
+          const canDecide = !!a && mayDecide(a, me)
           return (
             <div
               key={n.id}

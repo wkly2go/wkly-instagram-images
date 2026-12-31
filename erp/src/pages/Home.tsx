@@ -9,11 +9,11 @@ import { type ApprovalSummary, type ChatRoomSummary, type Project, type Task } f
 import { CheckInCard } from '../components/CheckIn'
 import { Shell } from '../components/Shell'
 import { PhonePushLine, PushSetupCard } from '../components/PushSetup'
-import { KindTag, Empty, SectionHead, StatusBadge } from '../components/ui'
-import { DecideButtons, DueTag } from '../components/ApprovalParts'
-import { byDue } from '../lib/docConfirm'
+import { KindTag, SectionHead, StatusBadge } from '../components/ui'
+import { DueTag } from '../components/ApprovalParts'
+import { toDecide } from '../lib/docConfirm'
 import { PollLine } from '../components/PollLine'
-import { ReviewLine } from '../components/ReviewLine'
+import { WaitingForMe } from '../components/WaitingForMe'
 import { HomeWrite } from '../components/HomeWrite'
 import { MonthCalendar } from './Schedule'
 import { HomeMyTasks } from '../components/HomeMyTasks'
@@ -28,7 +28,7 @@ interface HomeData {
 
 // '개인 업무'(/my): 나만 쓰는 공간 — 내 할 일 · 내가 지시한 업무 · 출근 · 내 결재 (2026-11-28 대표 지시 · 회사 전체는 홈 대시보드 pages/Dashboard.tsx)
 export default function Home() {
-  const { api, me, version, profileName } = useApp()
+  const { api, me, version } = useApp()
   const today = todayKey()
   // 달력에서 고른 날 — null 이면 늘 오늘(자정이 지나도 어제 날짜로 적히지 않게)
   const [picked, setPicked] = useState<string | null>(null)
@@ -45,7 +45,7 @@ export default function Home() {
     { approvals: [], tasks: [], projects: [], rooms: [] },
   )
 
-  const toDecide = byDue(data.approvals.filter(a => a.status === '대기' && a.can_decide && (a.requested_by !== me.id || me.role === 'admin')))
+  const deciding = toDecide(data.approvals, me).length
   const mine = data.approvals.filter(a => a.requested_by === me.id).slice(0, 4)
   const open = data.tasks.filter(t => t.status !== '완료')
   const myProjects = data.projects.filter(p => p.owner_id === me.id && isOpenProject(p)).length
@@ -61,7 +61,7 @@ export default function Home() {
   return (
     <Shell active="my">
       <PollLine />
-      <ReviewLine />
+      <WaitingForMe approvals={data.approvals} tasks={data.tasks} projects={data.projects} loading={loading} />
       {/* 맨 위: 인사 · 달력 · 할 일 · 업무 일지 쓰기(한 칸) · 숫자 카드 (2026-12-28 대표 '여기에서 업무일지와 할일 작성하게 만들어' · '달력을 볼 수 있게 만들어') — 아래 '내 할 일' 표와 겹치던 할 일 3줄 자리를 쓰는 칸으로 */}
       <div className="home-hero-wrap">
       <section className="home-hero" aria-label="오늘 한눈에">
@@ -80,11 +80,11 @@ export default function Home() {
         <HomeWrite projects={data.projects} tasks={data.tasks} day={picked} onAdded={setFresh} />
         <div className="home-agenda" ref={setAgendaSlot} />
         <div className="home-kpis">
-          <Link to="/approvals" className={`home-kpi${toDecide.length ? ' warn' : ''}`}>
+          <Link to="/approvals" className={`home-kpi${deciding ? ' warn' : ''}`}>
             <span className="home-kpi-tile k-approve" aria-hidden="true"><FileCheck2 size={16} /></span>
             <span className="t-cap">승인 대기</span>
-            <b>{toDecide.length}</b>
-            <span className="t-cap">{toDecide.length ? '내가 처리할 결재' : '처리할 결재 없음'}</span>
+            <b>{deciding}</b>
+            <span className="t-cap">{deciding ? '내가 처리할 결재' : '처리할 결재 없음'}</span>
           </Link>
           <Link to="/projects?view=mine" className={`home-kpi${myLate ? ' bad' : ''}`}>
             <span className="home-kpi-tile k-due" aria-hidden="true"><CalendarClock size={16} /></span>
@@ -115,11 +115,11 @@ export default function Home() {
       <CheckInCard />
       <PushSetupCard />
       <PhonePushLine />
-      <SectionHead title="승인 대기" count={toDecide.length} right={<Link to="/approvals">전체 보기 ›</Link>} />
-      {toDecide.length === 0 ? (
-        mine.length ? (
+      {/* 처리할 결재는 맨 위 '나를 기다리는 것'에서 (2026-12-31) — 여기는 내가 올린 것만 */}
+      {mine.length > 0 && (
+        <>
+          <SectionHead title="내가 올린 결재" right={<Link to="/approvals?view=mine">전체 보기 ›</Link>} />
           <div className="col">
-            <span className="t-cap">처리할 승인이 없습니다. 내가 올린 요청:</span>
             {mine.map(a => (
               <div key={a.id} className="item-row">
                 <KindTag kind={a.kind} />
@@ -132,30 +132,7 @@ export default function Home() {
               </div>
             ))}
           </div>
-        ) : (
-          <Empty>{loading ? '불러오는 중…' : '처리할 승인이 없습니다.'}</Empty>
-        )
-      ) : (
-        <div className="col gap-2">
-          {toDecide.slice(0, 5).map(a => (
-            // 어떤 결재인지(제목)가 먼저 · 크게, 종류 · 요청자 · 시간은 아래 작은 줄 (대표 지시 2026-11-04)
-            <div key={a.id} className="item-row decide-row">
-              <div className="decide-main">
-                <Link to={`/approvals?id=${a.id}`} className="decide-title">
-                  {a.title}
-                </Link>
-                <span className="decide-meta" style={{ flexWrap: 'wrap' }}>
-                  <KindTag kind={a.kind} />
-                  <span className="t-cap">
-                    {profileName(a.requested_by)} · {relativeLabel(a.created_at)}
-                  </span>
-                  <DueTag a={a} />
-                </span>
-              </div>
-              <DecideButtons approval={a} compact />
-            </div>
-          ))}
-        </div>
+        </>
       )}
 
       {/* 일일 보고 · AI 팀원에게 지시 · 팀 한마디는 홈에서 뺌 (대표 지시 2026-11-19 '이제 없애') — 보고서 · AI 팀 · 전체 채팅방에서 그대로 */}

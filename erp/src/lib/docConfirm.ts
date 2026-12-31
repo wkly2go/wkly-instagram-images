@@ -107,3 +107,8 @@ export function fileSettling(mark: string | null, modified: string | null | unde
   const m = Date.parse(modified)
   return m - Date.parse(mark) > 2000 && now - m < 10 * 60_000
 }
+
+type Asked = { status: string; can_decide?: boolean; requested_by: string | null }
+/** 내가 처리할 결재인지 — 메뉴 숫자(navigationCounts) · 홈 · 보고서 · 채팅 카드 · 알림이 모두 이 규칙 (내가 올린 것은 대표만) */
+export const mayDecide = (a: Asked, me: { id: string; role: string }): boolean => a.status === '대기' && !!a.can_decide && (a.requested_by !== me.id || me.role === 'admin')
+export const toDecide = <T extends Asked>(list: readonly T[], me: { id: string; role: string }): T[] => list.filter(a => mayDecide(a, me))

@@ -6,7 +6,7 @@ import { ArrowLeft, Ban, FileText, Filter, Inbox, List, MessageSquare, NotebookP
 import { useAction, useApp, useAsync } from '../lib/app'
 import { dateLabel, dateTimeLabel, minutesLabel, timeLabel, toDateKey, todayKey, won } from '../lib/date'
 import { openGmail } from '../lib/links'
-import { byDue, isDocConfirm } from '../lib/docConfirm'
+import { byDue, isDocConfirm, toDecide } from '../lib/docConfirm'
 import { maskAccount } from '../lib/finance'
 import { Link, useRouter, withQuery } from '../lib/router'
 import { APPROVAL_KINDS, CONTRACT_TYPES, type Approval, type ApprovalSummary, type ApprovalKind, type ApprovalRoute, type Project, type WorkLog } from '../lib/types'
@@ -66,7 +66,7 @@ function ApprovalContent() {
   }, [query, path, navigate])
   const { data, loading } = useAsync(() => api.listApprovals(), [version], [] as ApprovalSummary[])
 
-  const todo = byDue(data.filter(a => a.status === '대기' && a.can_decide && (a.requested_by !== me.id || me.role === 'admin')))
+  const todo = byDue(toDecide(data, me))
   // 반려한 건은 '처리할 것'에서 빠지고 '반려' 탭으로 (대표 지시 2026-11-18 '반려처리하면 할일에서 지워주고 반려항목으로 이동')
   const rejected = data.filter(a => a.status === '반려' && (a.can_decide || a.requested_by === me.id || me.role === 'admin'))
   const base = view === 'todo' ? todo : view === 'mine' ? data.filter(a => a.requested_by === me.id) : view === 'rejected' ? rejected : data
