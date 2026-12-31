@@ -59,7 +59,8 @@ export function createAutoWeekDemo(studio: () => StudioApi, today = new Date()):
       for (const [slot, p] of Object.entries(m.pics)) { const f = await picture(`${p.name}.jpg`); m.doc.photos[slot] = (await studio().addStudioPhoto(id, f, f)).id }
       await studio().saveStudio({ id, revision: 1, series, week, doc: m.doc, title: m.title })
       const wait = m.wait.length ? m.wait : missing(series, m.doc).map(x => `${x.page + 1}장 ${x.text}`)
-      Object.assign(base, { status: wait.length ? '자료 기다림' : '확인 대기', wait, studio_id: id, studio: { series, doc: m.doc, title: m.title, review_id: null } })
+      const past = s.day < new Date(today.getTime() + 9 * 3600_000).toISOString().slice(0, 10)
+      Object.assign(base, { status: wait.length ? '자료 기다림' : past ? '올림' : '확인 대기', wait, studio_id: id, studio: { series, doc: m.doc, title: m.title, review_id: null } })
     }
     return out
   }
