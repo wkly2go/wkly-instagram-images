@@ -1,5 +1,5 @@
-/* 네이버 블로그 타이틀과 같은 모양: 노란 바탕 · 큰 먹색 글자 · 팝업 거리 · 체크 바닥 */
-#wkv2 .wk-ny{grid-column:1/-1;position:relative;box-sizing:border-box;height:372px;background:#ffeb00;border:1.5px solid #000;box-shadow:10px 10px 0 -1.25px #fff,10px 10px 0 0 #000;color:#111;word-break:keep-all}
+/* 네이버 블로그 타이틀과 같은 모양: 노란 바탕 · 큰 먹색 글자 · 팝업 거리 · 체크 바닥. --sc 와 !important 를 빼면 사이트의 색 정리 코드(wk-acc)가 노란 바탕을 회색으로 바꿈 */
+#wkv2 .wk-ny{grid-column:1/-1;position:relative;box-sizing:border-box;height:372px;--sc:#ffe100!important;background:#ffe100!important;border:1.5px solid #000;box-shadow:10px 10px 0 -1.25px #fff,10px 10px 0 0 #000;color:#111;word-break:keep-all}
 #wkv2 .wk-ny::before{content:"";position:absolute;left:0;right:0;bottom:0;height:26px;background:conic-gradient(#111 25%,#fff 0 50%,#111 0 75%,#fff 0) left top/26px 26px}
 #wkv2 .wk-ny::after{content:"";position:absolute;left:0;right:0;bottom:26px;height:206px;background:var(--wk-newyear) center bottom/auto 206px no-repeat}
 #wkv2 .wk-ny>div{position:absolute;left:36px;top:28px;display:flex;align-items:center;gap:36px}
