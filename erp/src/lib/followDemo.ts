@@ -1,14 +1,14 @@
 // 체험 모드: 보낸 견적 · 문의 답장 · 마감 · 준공 현장 — 서버 규칙(20261231239000 · 20261231240000)과 같은 모양 · 자료는 모두 지어낸 [시험]
 import type { CloseFacts, DoneSite, FollowApi, InquiryBrief, QuoteFollow } from './followApi'
 import type { CollabRoom, DriveIndexFile, DrawingPin, InquiryThread, MailItem, Project, WebInquiry } from './types'
-import type { ProjectDocument } from './'
+import type { DocVersion } from './submitDocs'
 
 export interface FollowDemoDeps {
   me: () => string
   projects: () => Project[]
   saveProject: (p: Partial<Project> & { id?: string }) => Promise<Project>
   drive: (projectId: string) => Promise<DriveIndexFile[]>
-  docs: (projectId: string) => ProjectDocument[]
+  docs: (projectId: string) => DocVersion[]
   pins: () => DrawingPin[]
   rooms: (projectId: string) => Promise<CollabRoom[]>
   mails: () => MailItem[]
