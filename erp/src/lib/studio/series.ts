@@ -317,9 +317,9 @@ function weekly(d: StudioDoc, n: number) {
   if (list) {
     say(v[2], 64, 206, 950, head)
     if (v[0] === 'count') {
-      const a = rowsOf(v[3]).slice(0, 7), b = rowsOf(v[4]).map(Number), step = Math.min(105, 760 / Math.max(1, a.length)), h = 116 + step * a.length, t = END - h, most = Math.max(1, ...b.map(x => x || 0))
+      const a = rowsOf(v[3]).slice(0, 9), b = rowsOf(v[4]).map(Number), step = Math.min(105, 760 / Math.max(1, a.length)), h = 116 + step * a.length, t = END - h, most = Math.max(1, ...b.map(x => x || 0))
       plate(L, t, WIDE, h, PAPER, 0, false, 24)
-      a.forEach((s, i) => { const y = t + 30 + step * (i + .5), w = Math.max(24, 500 * (b[i] || 0) / most); line(s, 100, y, 235, { size: 42, wt: 800 }); box(350, y - 26, w, 52, GOLD); line(String(b[i] || 0), 350 + w + 20, y, 120, { size: 42, wt: 800, sp: 0 }) })
+      a.forEach((s, i) => { const y = t + 30 + step * (i + .5), w = b[i] ? Math.max(24, 500 * b[i] / most) : 0; line(s, 100, y, 235, { size: 42, wt: 800 }); if (w) box(350, y - 26, w, 52, GOLD); line(String(b[i] || 0), 350 + (w && w + 20), y, 120, { size: 42, wt: 800, sp: 0 }) })
       line(v[5], 100, END - 52, 880, { size: 30, wt: 700, col: '#555b64' })
       return frame(GOLD)
     }
@@ -328,7 +328,7 @@ function weekly(d: StudioDoc, n: number) {
     a.forEach((s, i) => { const y = t + 28 + step * (i + .5); dot(98, y - 28, 56, 5, i + 1, 32); line(s, 178, y - 22, 800, { size: 42, wt: 800 }); line(b[i], 178, y + 26, 800, { size: 29, wt: 700, col: '#555b64' }) })
     return frame(GOLD)
   }
-  const nth = d.pages.slice(0, n + 1).filter(p => p[0] === 'item').length, all = d.pages.filter(p => p[0] === 'item').length, c: Look = { size: 44, lh: 60, wt: 700, font: PRE, sp: -.035, align: 'center', rows: 1 }, count = best ? v[5] ?? '' : `${nth} / ${all}`, w = wideOf(count, 9999, c) + 52
+  const nth = d.pages.slice(0, n + 1).filter(p => p[0] === 'item').length, all = d.pages.filter(p => p[0] === 'item').length, c: Look = { size: 44, lh: 60, wt: 700, font: PRE, sp: -.035, align: 'center', rows: 1 }, count = best ? v[5] ?? '' : [v[5], `${nth} / ${all}`].filter(Boolean).join('  '), w = wideOf(count, 9999, c) + 52
   plate(L, 206, w, 65, GOLD, 0, false, 14); say(count, L, 206, w, c)
   say(v[2], 64, 290, 950, head)
   const o: Look = { size: 41, lh: 58, wt: 700, font: PRE, sp: -.035, rows: 6, ...UNDER }, from = rowsOf(v[4]).slice(0, 2), tall = say(v[3], 100, 0, 880, o, true), h = 64 + tall + (from.length ? 12 + 42 * from.length : 0), t = END - h

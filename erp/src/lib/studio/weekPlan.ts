@@ -32,7 +32,7 @@ export const SERIES: Partial<Record<Group, Series[]>> = {
     one('venue', '새로 소개하는 대관 공간', 3), one('spot', '이번 주 포토 스팟', 1),
     one('route', '찍은 지역을 걷는 코스와 맛집', 4), one('curation', '고른 팝업 한 곳', 4),
   ],
-  howto: [one('howto', '참여 코너', 1, 'PLAY'), one('howto', '포토존', 1, 'PHOTO ZONE'), one('howto', '진열', 1, 'DISPLAY'), one('howto', '입구와 간판', 1, 'ENTRANCE'), one('howto', '한 달 팝업 아이템 결산', 4, MONTHLY)],
+  howto: [one('howto', '이벤트존·굿즈&기프트', 1, 'PLAY'), one('howto', '포토스팟', 1, 'PHOTO ZONE'), one('howto', 'VMD·인포데스크', 1, 'DISPLAY'), one('howto', '외부파사드·사인물·옥외광고', 1, 'ENTRANCE'), one('howto', '한 달 팝업 아이템 결산', 4, MONTHLY)],
 }
 export const inSeries = (x: Series, s: { line: Line; form: string }) => s.line === x.line && (!x.form || s.form === x.form)
 const days = (list: number[], hm: string, line: Line, form = ''): Plan[] => list.map(d => ({ d, hm, line, form }))

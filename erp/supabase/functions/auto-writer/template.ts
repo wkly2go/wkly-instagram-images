@@ -63,10 +63,10 @@ export function postByRule(p: Pack): PostDoc {
   const kind = x?.line === 'venue' ? 'venue' : x?.line === 'howto' ? 'howto' : 'popup', body: string[] = []
   let title = '', lead = ''
   if (kind === 'howto' && x!.form === MONTHLY) {
-    title = first(`이달의 팝업 아이템: ${more(names, 2)}`, `이달의 팝업 아이템: ${more(names, 1)}`, '분야마다 하나씩 고른 이달의 팝업 아이템')
-    lead = `한 달 동안 홈페이지에 올린 팝업 아이템에서 분야마다 하나씩 골랐다. ${names.join(', ')} 순서로 본다.`
+    title = first(`이달의 팝업 아이템: ${more(names, 2)}`, `이달의 팝업 아이템: ${more(names, 1)}`, '분류마다 하나씩 고른 이달의 팝업 아이템')
+    lead = `한 달 동안 홈페이지에 올린 팝업 아이템에서 분류마다 하나씩 골랐다. ${names.join(', ')} 순서로 본다.`
   } else if (kind === 'howto') {
-    const what = HOWTO[x!.form]?.ko ?? '구성'
+    const what = { PLAY: '이벤트존과 굿즈', 'PHOTO ZONE': '포토스팟', DISPLAY: 'VMD와 인포데스크', ENTRANCE: '파사드와 사인물' }[x!.form] ?? '구성'
     title = first(`팝업 ${what} 사례 ${n} 곳: ${more(names, 2)}`, `팝업 ${what} 사례 ${n} 곳: ${more(names, 1)}`, `팝업 ${what} 사례 ${n} 곳`)
     lead = `팝업 ${n} 곳에서 ${obj(what)} 어떻게 만들었는지 모았다. ${names.join(', ')} 순서로 본다.`
   } else if (kind === 'venue') {

@@ -379,25 +379,34 @@ export function makeHowto(form: string, day: string, items: Item[], w: HowtoWord
 export interface WeekItem { idx: number; popup: string; cat: string; heading: string | null; body: string; credit: string; photo: string | null; posted_on: string; views: number; place?: string; starts?: string | null; ends?: string | null }
 export const WEEK_MAX = 6
 // 표지 문구 (2026-12-31 17:49 대표 '카피문구는 너가 다시 만들어'). 네 편이 같은 말투
-const WEEKLY: Record<string, string> = { PLAY: '해 보고 싶은 코너,\n무엇으로 만들었을까', 'PHOTO ZONE': '찍고 싶은 포토존,\n어떻게 꾸몄을까', ENTRANCE: '들어가고 싶은 입구,\n어떻게 만들었을까', DISPLAY: '집어 보고 싶은 진열,\n어떻게 놓았을까' }
-/** 홈페이지 분류를 읽는 사람의 말로. 월말 결산은 이 분야마다 하나씩 */
-const FIELD: Record<string, string> = { VMD: '진열', 포토스팟: '포토존', '굿즈&기프트': '굿즈', 이벤트존: '참여 코너', 사인물: '사인물', 외부파사드: '외관', 인포데스크: '안내 데스크' }
-const COUNT = ['', '한', '두', '세', '네', '다섯', '여섯', '일곱']
+const WEEKLY: Record<string, string> = { PLAY: '해 보고 받아 가는 재미,\n무엇으로 만들었을까', 'PHOTO ZONE': '찍고 싶은 포토스팟,\n어떻게 꾸몄을까', ENTRANCE: '들어가고 싶은 입구,\n어떻게 만들었을까', DISPLAY: '눈길이 머무는 안쪽,\n어떻게 꾸몄을까' }
+/** 홈페이지 팝업 아이템의 분류 여덟 가지, 홈페이지에 적힌 이름 그대로 (2026-12-31 18:58 대표 '팝업아이템의 구성 8가지에서 콘텐츠 소재를 가져오는 기획으로 변경해'). 이름을 다른 말로 바꾸지 않는다 */
+export const KINDS8 = ['포토스팟', '외부파사드', 'VMD', '사인물', '이벤트존', '인포데스크', '굿즈&기프트', '옥외광고']
+/** 네 편이 여덟 분류를 나눠 맡아 한 주에 모두 다룬다. HOWTO 의 cats 는 전에 만든 판이 쓰므로 따로 둔다 */
+export const WEEKLY_CATS: Record<string, string[]> = { PLAY: ['이벤트존', '굿즈&기프트'], 'PHOTO ZONE': ['포토스팟'], DISPLAY: ['VMD', '인포데스크'], ENTRANCE: ['외부파사드', '사인물', '옥외광고'] }
+const COUNT = ['', '한', '두', '세', '네', '다섯', '여섯', '일곱', '여덟']
 const later = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400_000).toISOString().slice(0, 10)
 /** 그 날이 든 주의 월요일 */
 export const mondayOf = (d: string) => later(d, -((date(d).getUTCDay() + 6) % 7))
 const full = (i: WeekItem) => !!(i.photo && i.heading && i.body)
 /** 더위클리가 찍은 것, 홈페이지에서 많이 본 것, 새것부터 */
 const better = (a: WeekItem, b: WeekItem) => Number(b.credit === OURS) - Number(a.credit === OURS) || b.views - a.views || b.idx - a.idx
-/** 앞 주(월~일)의 아이템. 네 곳이 안 되면 한 주씩, 네 주까지 앞으로 넓힌다. 원본 사진과 아이템 이름을 아는 것만. 팝업마다 하나씩 고르고, 여섯이 안 차면 같은 팝업에서 하나 더 */
+/** 앞 주(월~일)의 아이템. 네 곳이 안 되면 한 주씩, 네 주까지 앞으로 넓힌다. 원본 사진과 아이템 이름을 아는 것만. 맡은 분류에서 번갈아 하나씩, 다른 팝업부터 고르고 여섯이 안 차면 같은 팝업에서 하나 더. 분류끼리 모아 돌려줌 */
 export function weekItems(form: string, day: string, items: WeekItem[], used: string[]): { items: WeekItem[]; from: string; to: string } {
-  const end = later(mondayOf(day), -1), cats = HOWTO[form]?.cats ?? []
+  const end = later(mondayOf(day), -1), cats = WEEKLY_CATS[form] ?? []
   let from = later(end, -6), out: WeekItem[] = []
   for (let k = 0; k < 4; k++) {
     from = later(end, -6 - 7 * k)
     const all = items.filter(i => cats.includes(i.cat) && full(i) && i.posted_on >= from && i.posted_on <= end && !used.includes(String(i.idx)))
-.sort(better), nth = (i: WeekItem) => all.filter(x => x.popup === i.popup).indexOf(i)
-    out = [...all.filter(i => !nth(i)), ...all.filter(i => nth(i) === 1)].slice(0, WEEK_MAX)
+      .sort(better)
+    const got: WeekItem[] = [], times = (i: WeekItem) => got.filter(x => x.popup === i.popup).length
+    // 먼저 분류마다 같은 수까지, 모자란 분류가 있으면 남은 자리를 다른 분류로
+    const even = Math.ceil(WEEK_MAX / Math.max(1, new Set(all.map(i => i.cat)).size))
+    for (const top of [even, WEEK_MAX]) for (let same = 0; same < 2; same++) for (let more = true; more && got.length < WEEK_MAX;) {
+      more = false
+      for (const c of cats) { const x = got.length < WEEK_MAX && got.filter(i => i.cat === c).length < top ? all.find(i => i.cat === c && !got.includes(i) && times(i) <= same) : undefined; if (x) { got.push(x); more = true } }
+    }
+    out = cats.flatMap(c => got.filter(i => i.cat === c))
     if (out.length >= HOWTO_N) break
   }
   return { items: out, from, to: end }
@@ -410,12 +419,10 @@ export function fromLine(x: WeekItem): string {
   const where = [road.slice(0, inside ? 2 : 4).join(' '), inside].filter(Boolean).join(' '), when = x.starts && x.ends ? (x.starts === x.ends ? md(x.starts) : `${md(x.starts)} ~ ${md(x.ends)}`) : ''
   return [[x.popup, x.credit].filter(Boolean).join(' · '), [where, when].filter(Boolean).join(' · ')].filter(Boolean).join('\n')
 }
-/** 숫자로 결산하는 장: 그 기간에 올린 아이템 모두를 분야별로 */
+/** 숫자로 결산하는 장: 그 기간에 올린 아이템 모두를 홈페이지 분류 여덟 가지로. 올린 것이 없는 분류는 0, 분류를 적지 않은 것은 '그 밖' */
 function tally(list: WeekItem[]): { names: string; counts: string; popups: number } {
-  const n = new Map<string, number>()
-  for (const i of list) { const k = FIELD[i.cat] ?? '그 밖'; n.set(k, (n.get(k) ?? 0) + 1) }
-  const all = [...n].sort((a, b) => Number(a[0] === '그 밖') - Number(b[0] === '그 밖') || b[1] - a[1])
-  const show = all.length > 7 ? [...all.slice(0, 6), ['그 밖', all.slice(6).reduce((a, x) => a + x[1], 0)] as [string, number]] : all
+  const show = KINDS8.map((k): [string, number] => [k, list.filter(i => i.cat === k).length]), rest = list.length - show.reduce((a, x) => a + x[1], 0)
+  if (rest) show.push(['그 밖', rest])
   return { names: show.map(x => x[0]).join('\n'), counts: show.map(x => x[1]).join('\n'), popups: new Set(list.map(i => i.popup)).size }
 }
 /** 이름을 빈칸에서 두 줄로. 두 줄의 길이가 가장 비슷한 자리 */
@@ -428,46 +435,46 @@ export function twoLines(s: string): string {
 /** 표지에 적는 짧은 이름: 아이템 이름의 끝 낱말. 길거나 앞에 나온 이름이면 분류로 */
 function shortName(heading: string, cat: string, had: string[]): string {
   const w = heading.replace(/\([^)]*\)/g, '').trim().split(/\s+/), pair = w.slice(-2).join(' ')
-  const ok = [w.length > 1 && w.at(-2)!.length > 1 && !/[의은는을를이가와과한인된로에서운란린든,]$/.test(w.at(-2)!) ? pair : '', w.at(-1)!, cat === 'VMD' ? '진열' : cat]
+  const ok = [w.length > 1 && w.at(-2)!.length > 1 && !/[의은는을를이가와과한인된로에서운란린든,]$/.test(w.at(-2)!) ? pair : '', w.at(-1)!, cat]
   return ok.find(x => x.length > 1 && x.length <= 7 && !had.includes(x)) ?? cat
 }
 /** 표지, 숫자로 결산, 한눈에 보기, 아이템 여섯, 마지막까지 열 장 (2026-12-31 17:49 대표 '한주의 아이템들을 결산하고 소개하는 형식 · 10장까지'). all 은 그 기간의 모든 분류 */
 export function makeWeekly(form: string, day: string, all: WeekItem[], used: string[], today: string): Made {
-  const h = HOWTO[form], name = `HOW TO ${form}`, none = (wait: string): Made => ({ doc: classicDoc('howto', day), pics: {}, title: `${name} ${md(day)}`, used: [], wait: [wait] })
+  const cats = WEEKLY_CATS[form], name = `HOW TO ${form}`, none = (wait: string): Made => ({ doc: classicDoc('howto', day), pics: {}, title: `${name} ${md(day)}`, used: [], wait: [wait] })
   const open = mondayOf(day)
   if (today < open) return none(`${md(later(open, -7))}부터 한 주의 팝업 아이템을 모으는 중입니다. ${md(open)}에 저절로 만듭니다`)
-  const { items, from, to } = weekItems(form, day, all, used), n = items.length
+  const { items, from, to } = weekItems(form, day, all, used), n = items.length, kinds = cats.filter(c => items.some(i => i.cat === c)).join('·')
   // 이 말의 모양은 DB private.studio_request_open 이 알아본다
-  if (n < HOWTO_N) return none(`사진이 있는 ${h.ko} ${n}곳 (${HOWTO_N}곳부터 만듦)`)
+  if (n < HOWTO_N) return none(`사진이 있는 ${cats.join('·')} ${n}곳 (${HOWTO_N}곳부터 만듦)`)
   const doc = classicDoc('howto', day, ['week', 'count', 'list', ...reps('item', n), 'end']), pics: Record<string, Pic> = {}, week = nthWeek(day), names: string[] = []
   const list = all.filter(i => i.posted_on >= from && i.posted_on <= to), sum = tally(list), span = from === later(to, -6) ? '한 주' : `${Math.round((Date.parse(to) - Date.parse(from)) / 604800_000)}주`
   const pic = (i: number, x: WeekItem) => { pics[doc.pages[i][1]] = { url: x.photo!, name: `item-${x.idx}.jpg` } }
   for (const x of items.slice(0, 3)) names.push(shortName(x.heading!, x.cat, names))
-  set(doc, 0, `${week} 팝업하우투`, `${span} 아이템 ${list.length}개에서 고른 ${COUNT[n]} 가지`, WEEKLY[form], names.join('\n')); pic(0, items[0])
+  set(doc, 0, `${week} 팝업하우투`, `${kinds} ${COUNT[n]} 가지`, WEEKLY[form], names.join('\n')); pic(0, items[0])
   set(doc, 1, `${span} 결산\n팝업 ${sum.popups}곳, 아이템 ${list.length}개`, sum.names, sum.counts, `${md(from)} ~ ${md(to)} 더위클리 홈페이지에 올린 아이템`); pic(1, items[2])
-  set(doc, 2, `이번에 고른\n${h.ko} ${COUNT[n]} 가지`, items.map(x => x.heading).join('\n'), items.map(x => x.popup).join('\n')); pic(2, items[1])
-  items.forEach((x, i) => { set(doc, i + 3, twoLines(x.heading!), softly(x.body), fromLine(x)); pic(i + 3, x) })
+  set(doc, 2, `${kinds}\n${COUNT[n]} 가지`, items.map(x => x.heading).join('\n'), items.map(x => x.popup).join('\n')); pic(2, items[1])
+  items.forEach((x, i) => { set(doc, i + 3, twoLines(x.heading!), softly(x.body), fromLine(x), x.cat); pic(i + 3, x) })
   set(doc, doc.pages.length - 1, '다음 주에도 한 주치를 모아 올게요', '홈페이지에서 모두 보기')
-  return { doc, pics, title: `${name} ${week} ${h.ko} ${COUNT[n]} 가지`, used: items.map(x => String(x.idx)), wait: [] }
+  return { doc, pics, title: `${name} ${week} ${kinds} ${COUNT[n]} 가지`, used: items.map(x => String(x.idx)), wait: [] }
 }
 
 /** 월말 결산이 세는 기간: 1일부터 올리기 이틀 전까지. 올리기 하루 전에 만들어 확인할 시간을 둔다 */
 export const monthSpan = (day: string) => ({ from: `${day.slice(0, 8)}01`, to: later(day, -2), ready: later(day, -1) })
-/** 월말 결산: 표지, 숫자, 분야마다 하나씩 일곱, 마지막까지 열 장 (2026-12-31 17:49 대표 '1월부터는 월말 결산자료도 만들어'). 주간 하우투에 쓴 아이템도 다시 고를 수 있음 */
+/** 월말 결산: 표지, 숫자, 홈페이지 분류마다 하나씩, 마지막까지 열 장. 여덟 분류가 다 있으면 열 장을 넘지 않게 숫자 장을 빼고 표지의 숫자만 둠 (2026-12-31 17:49 대표 '1월부터는 월말 결산자료도 만들어'). 주간 하우투에 쓴 아이템도 다시 고를 수 있음 */
 export function makeMonthly(day: string, all: WeekItem[], today: string): Made {
   const { from, to, ready } = monthSpan(day), m = `${Number(day.slice(5, 7))}월`, none = (wait: string): Made => ({ doc: classicDoc('howto', day, ['month', 'count', ...reps('best', 7), 'end']), pics: {}, title: `${m} 팝업 결산`, used: [], wait: [wait] })
   if (today < ready) return none(`${m} 팝업 아이템을 모으는 중입니다. ${md(ready)}에 저절로 만듭니다`)
   const list = all.filter(i => i.posted_on >= from && i.posted_on <= to), good = list.filter(full).sort(better), sum = tally(list), best: WeekItem[] = []
-  for (const c of Object.keys(FIELD)) { const own = good.filter(i => i.cat === c), x = own.find(i => !best.some(b => b.popup === i.popup)) ?? own[0]; if (x) best.push(x) }
+  for (const c of KINDS8) { const own = good.filter(i => i.cat === c), x = own.find(i => !best.some(b => b.popup === i.popup)) ?? own[0]; if (x) best.push(x) }
   const n = best.length
-  if (n < HOWTO_N) return none(`사진이 있는 이달의 분야 ${n}곳 (${HOWTO_N}곳부터 만듦)`)
-  const doc = classicDoc('howto', day, ['month', 'count', ...reps('best', n), 'end']), pics: Record<string, Pic> = {}, put = (slot: string, x: WeekItem) => { pics[slot] = { url: x.photo!, name: `item-${x.idx}.jpg` } }
+  if (n < HOWTO_N) return none(`사진이 있는 이달의 분류 ${n}곳 (${HOWTO_N}곳부터 만듦)`)
+  const count = n < KINDS8.length ? ['count'] : [], at = 1 + count.length, doc = classicDoc('howto', day, ['month', ...count, ...reps('best', n), 'end']), pics: Record<string, Pic> = {}, put = (slot: string, x: WeekItem) => { pics[slot] = { url: x.photo!, name: `item-${x.idx}.jpg` } }
   // 표지 아홉 장: 고른 것 다음에 다른 팝업의 사진. 모자라면 되풀이
   const seen = new Set(best.map(i => i.popup)), wall = [...best, ...good.filter(i => !seen.has(i.popup) && !!seen.add(i.popup)), ...good.filter(i => !best.includes(i))].filter((x, i, a) => a.indexOf(x) === i)
   doc.pages[0][1].split(',').forEach((slot, i) => put(slot, wall[i % wall.length]))
-  set(doc, 0, `${m} 팝업 결산`, '분야마다 하나씩 골랐어요', `${m}의 팝업,\n${COUNT[n]} 장면으로 남겨요`, `팝업 ${sum.popups}곳, 아이템 ${list.length}개`)
-  set(doc, 1, `숫자로 보는\n${m} 팝업 아이템`, sum.names, sum.counts, `${md(from)} ~ ${md(to)} 더위클리 홈페이지에 올린 아이템`); put(doc.pages[1][1], best[1])
-  best.forEach((x, i) => { set(doc, i + 2, twoLines(x.heading!), softly(x.body), fromLine(x), `이달의 ${FIELD[x.cat]}`); put(doc.pages[i + 2][1], x) })
+  set(doc, 0, `${m} 팝업 결산`, '분류마다 하나씩 골랐어요', `${m}의 팝업,\n${COUNT[n]} 장면으로 남겨요`, `팝업 ${sum.popups}곳, 아이템 ${list.length}개`)
+  if (count.length) { set(doc, 1, `숫자로 보는\n${m} 팝업 아이템`, sum.names, sum.counts, `${md(from)} ~ ${md(to)} 더위클리 홈페이지에 올린 아이템`); put(doc.pages[1][1], best[1]) }
+  best.forEach((x, i) => { set(doc, i + at, twoLines(x.heading!), softly(x.body), fromLine(x), `이달의 ${x.cat}`); put(doc.pages[i + at][1], x) })
   set(doc, doc.pages.length - 1, '다음 달에도 골라서 남길게요', '홈페이지에서 모두 보기')
   return { doc, pics, title: `${m} 팝업 결산 ${COUNT[n]} 장면`, used: best.map(x => String(x.idx)), wait: [] }
 }

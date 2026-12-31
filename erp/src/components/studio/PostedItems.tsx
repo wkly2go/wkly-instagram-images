@@ -28,7 +28,7 @@ export function PostedItems() {
   const failed = info.error || list.error, { rows, total } = list.data
   return <section className="card pop-posted">
     <SectionHead title="팝업 아이템 찾기" count={sum(counts)} />
-    <p className="rv-sub">홈페이지에 올린 팝업 아이템이 저절로 모입니다. 하우투는 앞 주에 올린 것을 주제별로 모아 만듭니다.</p>
+    <p className="rv-sub">홈페이지에 올린 팝업 아이템이 저절로 모입니다. 하우투는 앞 주에 올린 것을 여덟 분류에서 골라 만듭니다.</p>
     <div className="pop-find">
       <select aria-label="올린 주" value={week} onChange={e => { setWeek(e.target.value); setCat('') }}>
         {weeks.map(w => <option key={w} value={w}>{`${w.slice(0, 4)}년 ${weekName(w)} (${md(w)}부터) ${sum(counts.filter(c => c[0] === w))}건`}</option>)}
