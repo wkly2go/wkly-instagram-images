@@ -35,6 +35,7 @@ import { Presence, toneOf } from './ui'
 import { countedUnread, rememberRoomLevels, useChatTick } from '../lib/chat'
 import { TopbarEvent } from './TopbarEvent'
 import { ErrorBoundary } from './ErrorBoundary'
+import { MailComposeHost } from './MailComposeHost'
 import './ShellUsability.css'
 
 // 왼쪽 채팅 칸 안의 대화 부품 · 비서 창은 본 화면이 뜬 뒤 따로 불러온다 (첫 화면 묶음을 가볍게 · 2026-11-19 성능)
@@ -904,6 +905,7 @@ function MobileNav({ active, summary }: { active: TabKey; summary: Summary }) {
           </Suspense>
         </ErrorBoundary>
       )}
+      <ErrorBoundary area="메일 쓰기"><MailComposeHost /></ErrorBoundary>
       <nav className="m-nav" aria-label="메뉴">
         {tabs
           .filter(t => MAIN_TABS.includes(t.key))

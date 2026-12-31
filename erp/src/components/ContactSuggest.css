@@ -28,8 +28,3 @@
 @media (pointer: coarse) { .csg-line { min-height: 36px; } }
 
 /* 프로젝트 머리의 '메일 쓰기' — 담당자가 둘 넘으면 고르기 */
-.mailto { position: relative; display: inline-flex; }
-.mailto-menu { position: absolute; z-index: 20; top: calc(100% + 4px); right: 0; display: grid; width: max-content; max-width: min(320px, calc(100vw - 40px)); padding: 4px; border: 1px solid var(--fx-stroke-strong); border-radius: 8px; background: var(--nm-face); }
-.mailto-menu a { display: flex; flex-wrap: wrap; gap: 0 8px; padding: 8px 10px; border-radius: 6px; font-size: var(--fs-body); color: var(--tx-title); text-decoration: none; }
-.mailto-menu a:is(:hover, :focus-visible) { background: var(--v9-accent-tint); }
-.mailto-menu span { color: var(--tx-sub); }
