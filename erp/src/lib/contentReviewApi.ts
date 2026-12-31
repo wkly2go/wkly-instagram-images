@@ -129,6 +129,14 @@ export function createDemoContentReviewApi(me: DemoMe, people: () => { id: strin
     const d = base('demo-4', '[예시] 주말 플리마켓', '피드', '주말 플리마켓 소식입니다.', '승인', 1, 26)
     d.files = photos(d.id, 1, ['주말 플리마켓'])
     d.notes = [note(1, '올림', '', ago(40)), note(1, '승인', '', ago(26), who)]
+    // 한 주 편성 '결산'의 견본: 자리가 있는 것 하나, 바로 올리는 것, 홈페이지 글, 이미 올린 것
+    const sums = ([['demo-sum1', '트렌드 결산 이번 달', '피드', '검수 대기'], ['demo-sum2', '상권 결산 이번 달', '피드', '검수 대기'], ['demo-sum3', '상권 결산 지난달', '피드', '게시함'],
+      ['demo-sum4', '상권 결산 이번 달 홈페이지 글', '기타', '검수 대기'], ['demo-sum5', '[디자인 고치는 중] 홈페이지 글 · 기획자의 시크릿 노트', '홈페이지', '검수 대기']] as [string, string, ReviewKind, Review['status']][]).map(([id, title, kind, status], i) => {
+      const r = base(id, title, kind, '한 달을 숫자로 돌아봅니다.', status, 1, 30 + i)
+      r.files = photos(id, 1, [title.replace(/^\[[^\]]*\] /, ''), '숫자로 보기']); r.notes = [note(1, '올림', '', ago(40))]
+      if (status === '게시함') { r.posted_at = ago(48); r.posted_url = 'https://www.instagram.com/theweekly_magazine/' }
+      return r
+    })
     // 화면 확인용 릴스 (VITE_VIDEO_HARNESS=1 · 배포에는 없음)
     if (import.meta.env?.DEV && import.meta.env.VITE_VIDEO_HARNESS === '1') {
       const e = base('demo-reel', '[예시] 성수 팝업 릴스', '릴스', '이게 전부 조명이라고요?\n성수동 시험 팝업\n\n기간: 12월 15일부터 12월 27일까지\n볼거리: 비디오 월, 육각 단상, 포토존\n\n여러분은 어느 쪽이 궁금하신가요?\n\n#시험팝업 #팝업스토어 #더위클리 #팝업추천 #주말나들이', '검수 대기', 1, 1)
@@ -150,9 +158,9 @@ export function createDemoContentReviewApi(me: DemoMe, people: () => { id: strin
       h.links = [...Array.from({ length: 12 }, (_, i) => ({ id: `demo-l${i}`, media: 'homepage' as const, label: `예시 아이템 ${i + 1}번 이름이 조금 긴 것`, url: `https://www.thewklyn.com/?demo=${i}`, posted_at: ago(5), created_by: null })), { id: 'demo-lx', media: 'instagram' as const, label: '', url: 'https://www.instagram.com/theweekly_magazine/?demo', posted_at: ago(5), created_by: null }]
       const day = (n: number) => new Date(Date.now() - n * 86400_000).toISOString()
       demoTrash('video', 'demo-old1', '[예시] 한남 팝업 릴스', () => undefined, day(2), null); demoTrash('studio', 'demo-old2', '[예시] 성수 팝업 모음 처음 만든 안', () => undefined, day(6.6), me().id)
-      return (seeded = [a, b, c, d, e, f, g, h])
+      return (seeded = [a, b, c, d, ...sums, e, f, g, h])
     }
-    return (seeded = [a, b, c, d])
+    return (seeded = [a, b, c, d, ...sums])
   }
   const get = (id: string) => { const r = all().find(x => x.id === id); if (!r) throw new ApiError('항목을 찾지 못했습니다.'); return r }
   const touch = (r: Review) => { r.updated_at = new Date().toISOString() }
