@@ -7,7 +7,7 @@
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
 import { SpareError, withSpare } from '../_spare/spare.ts'
-import { aboutSpace, HOWTO_N, howtoIssues, joinSpaces, keptHowto, mailPhotos, tidyHowto, makeDrawn, makeHowto, makeInterview, makeRoute, makeTour, makeVenue, pickFolder, PIN_WAIT, pickItems, pinAt, reelJob, samePopup, spaceWords, toldAlready, usedFolders, type Congest, type Drawn, type Folder, type HowtoWords, type Item, type Made, type Meal, type Pic, type PickedSpace, type Popup, type Space, type Talk } from '../../../src/lib/studio/autoMake.ts'
+import { aboutSpace, HOWTO_N, howtoIssues, joinSpaces, keptHowto, mailPhotos, tidyHowto, makeDrawn, makeHowto, makeInterview, makeRoute, makeTour, makeVenue, pickFolder, PIN_WAIT, pickItems, pinAt, reelJob, routeAreas, samePopup, shotSince, spaceWords, toldAlready, usedFolders, type Congest, type Drawn, type Folder, type HowtoWords, type Item, type Made, type Meal, type Pic, type PickedSpace, type Popup, type Space, type Talk } from '../../../src/lib/studio/autoMake.ts'
 import { ruleHowto } from '../../../src/lib/studio/howtoRule.ts'
 import { missing, type SeriesKey, type StudioDoc } from '../../../src/lib/studio/model.ts'
 import { hasCards, trendCarousel, trendPics, type TrendDoc } from '../../../src/lib/studio/trendArticle.ts'
@@ -121,7 +121,7 @@ async function words(form: string, items: Item[]): Promise<HowtoWords> {
 const usedBy = async (s: Slot) => rows<{ used: string[] }[]>(await sb.from('auto_slots').select('used').eq('line', s.line).neq('id', s.id).order('day', { ascending: false }).limit(300), '지난 자료').flatMap(x => x.used)
 /** 주소는 있는데 좌표가 없는 팝업. 없으면 찾아 달라고 적어 두고 다음 차례에 쓴다 */
 async function locate(region: string, list: Popup[]): Promise<Popup[]> {
-  const need = list.filter(p => p.region.startsWith(region) && p.address && !pinAt(region, p) && !p.lat)
+  const need = list.filter(p => p.address && !pinAt(region, p) && !p.lat)
   if (!need.length) return list
   const got = rows<{ address: string; lat: number | null; lng: number | null }[]>(await sb.from('geocode_jobs').select('address,lat,lng').in('address', need.map(p => p.address!)), '좌표')
   const fresh = [...new Set(need.map(p => p.address!))].filter(a => !got.some(g => g.address === a))
@@ -161,7 +161,7 @@ async function build(s: Slot, h: () => Promise<Home>, old: Had | null): Promise<
     const drawn = (((await sb.from('app_settings').select('value').eq('key', 'auto_tours').maybeSingle()).data?.value ?? []) as Drawn[]).find(x => x.day === s.day && x.form === s.form && x.pics.length)
     if (drawn) return makeDrawn(s.day, drawn)
     const d = await h()
-    return makeTour(s.form, s.day, await locate(s.form, d.popups), await said(), d.congest, old?.doc)
+    return makeTour(s.form, s.day, await locate(s.form, d.popups.filter(p => p.region.startsWith(s.form))), await said(), d.congest, old?.doc)
   }
   const used = await usedBy(s)
   if (s.line === 'venue') return makeVenue(s.day, await spaces((await h()).spaces, used), used)
@@ -217,7 +217,9 @@ async function trend(s: Slot) {
 }
 async function route(s: Slot, h: () => Promise<Home>) {
   const folders = rows<Folder[]>(await sb.from('video_source_folders').select('path,files,newest:newest_at').order('newest_at', { ascending: false }).limit(300), '촬영 폴더')
-  const { job, title, wait } = makeRoute(s.form, s.day, folders, await locate(s.form, (await h()).popups), s.meal, await usedBy(s))
+  // 지도가 없는 지역도 걷는 차례를 정하게, 찍은 팝업의 좌표만 찾는다
+  const popups = (await h()).popups, mine = popups.filter(p => folders.some(f => samePopup(f.path, [p])))
+  const at = await locate(s.form, mine), { job, title, wait } = makeRoute(s.form, s.day, folders, at, s.meal, await usedBy(s))
   if (!job) return done(s, { title, ...waiting(wait) })
   const r = await sb.from('video_edit_jobs').insert(job).select('id').single()
   if (r.error) throw new Told('릴스 제작을 맡기지 못했습니다.')
@@ -264,8 +266,15 @@ async function run(slots: Slot[]) {
     }
   }
 }
+/** ROUTE 자리: 금요일에 찍은 지역만큼. 자료를 읽지 못했으면 있던 자리를 그대로 둔다 */
+async function routes(week: string) {
+  const folders = rows<Folder[]>(await sb.from('video_source_folders').select('path,files,newest:newest_at').order('newest_at', { ascending: false }).limit(300), '촬영 폴더')
+  for (const sat of [plus(week, 5), plus(week, 12)]) await rpc('auto_routes_sync', { p_sat: sat, p_regions: shotSince(sat, folders) ? routeAreas(sat, folders, (await home(sat, plus(sat, 1))).popups) : [] })
+}
 async function begin(n: number) {
-  const week = monday(today()), slots = await rpc<Slot[]>('auto_slots_take', { p_rows: [...weekSpots(week), ...weekSpots(plus(week, 7))], p_n: n })
+  const week = monday(today())
+  await routes(week).catch(e => console.error('auto-make route', e instanceof Error ? e.name : 'error'))
+  const slots = await rpc<Slot[]>('auto_slots_take', { p_rows: [...weekSpots(week), ...weekSpots(plus(week, 7))], p_n: n })
   if (slots.length) EdgeRuntime.waitUntil(run(slots))
   return { n: slots.length }
 }
