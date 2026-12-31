@@ -26,6 +26,9 @@ before(async () => {
   create function cron.schedule(text,text,text)returns bigint language sql as $$select 1::bigint$$;`)
   const sql = await readFile(new URL('../supabase/migrations/20261230130000_studio_material_tasks.sql', import.meta.url), 'utf8')
   await db.exec(sql); await db.exec(sql) // 두 번 적용해도 같아야 함
+  // ROUTE 폴더 안내만 바꾼 뒤의 정의
+  const later = await readFile(new URL('../supabase/migrations/20261231150000_route_by_area.sql', import.meta.url), 'utf8'), from = later.indexOf('create or replace function private.studio_request_text')
+  await db.exec(later.slice(from, later.indexOf('$$;', from) + 3))
 })
 after(() => db.close())
 beforeEach(() => db.exec(`delete from tasks;delete from private.studio_requests;delete from auto_slots;delete from auto_drafts;delete from content_review_roles;insert into content_review_roles values(true,array['${BOSS}','${MAKER}']::uuid[],'{}',array['${BOSS}']::uuid[],array['${MAKER}']::uuid[])`))
@@ -50,7 +53,7 @@ test('종류마다 한 건: 사람이 찍거나 채울 것만, 알림을 받지 
   const film = all['촬영']
   assert.equal(film.title, '콘텐츠 촬영 (1월 11일 ~ 1월 17일)'); assert.equal(film.due, '2027-01-08')
   assert.match(film.memo, /- 1월 11일\(월\) CURATION: 새로 찍은 팝업 1곳, 영상 10개 이상 · 1월 8일\(금\)까지\n- 1월 16일\(토\) ROUTE 성수: 팝업 3곳 이상 \(지금 0곳\), 맛집 1곳 · 1월 15일\(금\)까지/)
-  assert.match(film.memo, /- ROUTE 성수: 20270115_성수 \/ 팝업 이름 \/ 영상.*\n- ROUTE 성수 맛집: 20270115_성수 \/ 맛집 가게이름 \/ 영상/)
+  assert.match(film.memo, /- ROUTE: 20270115_지역 \/ 팝업 이름 \/ 영상 .*잠실.*\n- ROUTE 맛집: 20270115_지역 \/ 맛집 가게이름 \/ 영상/)
   assert.equal(all['맛집 정보'].due, '2027-01-15'); assert.match(all['맛집 정보'].memo, /ROUTE 성수: 가게 이름, 먹은 음식, 맛 한마디/)
   assert.match(all['브랜드 허락'].memo, /1월 13일\(수\) INTERVIEW 가상브랜드: 이미지 사용 허락 확인 · 1월 12일\(화\)까지/)
   assert.match(all['원고 · 사진'].memo, /TREND NOW: 사진 4장 이상 넣기, 빈 글 칸 채우기/); assert.match(all['원고 · 사진'].memo, /VENUE 가상공간: 사진 2장 넣기/)
@@ -97,7 +100,7 @@ test('다 채우면 저절로 끝나고, 잠깐 난 오류는 채운 것으로 �
   await slot('2027-01-14', 'curation', [FILM])
   assert.deepEqual(await tick(MON), { made: 0, updated: 1, closed: 0 })
   const film = (await tasks()).find(t => t.kind === '촬영')
-  assert.equal(film.status, '할 일'); assert.equal(film.due, '2027-01-13'); assert.doesNotMatch(film.memo, /ROUTE/)
+  assert.equal(film.status, '할 일'); assert.equal(film.due, '2027-01-13'); assert.doesNotMatch(film.memo, /ROUTE 성수/)
 })
 
 test('월요일에는 아직 빠진 것으로 고치고, 사람이 끝낸 것 · 지운 것 · 고친 것은 그대로', async () => {

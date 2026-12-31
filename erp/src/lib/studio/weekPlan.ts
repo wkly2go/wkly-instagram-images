@@ -1,4 +1,4 @@
-// 한 주 편성표: 저절로 만들 32편의 자리 (2026-12-26 대표 '내가 원하는 제작소의 목적은 제작하는게 아니고 자동 생성이야' · 17:47 '배포는 오전 10시 이후에 진행해' · 17:43 '트랜드 나우는 매일 업로드해')
+// 한 주 편성표: 저절로 만들 30편의 자리와 촬영한 지역만큼의 ROUTE (2026-12-26 대표 '내가 원하는 제작소의 목적은 제작하는게 아니고 자동 생성이야' · 17:47 '배포는 오전 10시 이후에 진행해' · 17:43 '트랜드 나우는 매일 업로드해')
 //  - DB auto_slots 에 요일마다 이 자리가 생기고 서버 함수 auto-make 가 자료를 찾아 채움. 자리를 바꾸면 다음 주부터 새 자리로 만들어짐
 //  - 10시보다 이른 시각을 넣지 말 것
 export type Line = 'trend' | 'tour' | 'interview' | 'venue' | 'curation' | 'howto' | 'route' | 'tips' | 'spot'
@@ -27,7 +27,7 @@ export const SERIES: Partial<Record<Group, Series[]>> = {
   whats: [
     one('interview', '브랜드 인터뷰', 3), one('tips', '현장에서 배우는 방법', 1),
     one('venue', '새로 소개하는 대관 공간', 3), one('spot', '이번 주 포토 스팟', 1),
-    one('route', '성수와 홍대를 걷는 코스와 맛집', 4), one('curation', '고른 팝업 한 곳', 4),
+    one('route', '찍은 지역을 걷는 코스와 맛집', 4), one('curation', '고른 팝업 한 곳', 4),
   ],
   howto: [one('howto', '참여 코너', 1, 'PLAY'), one('howto', '포토존', 1, 'PHOTO ZONE'), one('howto', '진열', 1, 'DISPLAY'), one('howto', '입구와 간판', 1, 'ENTRANCE')],
 }
@@ -39,8 +39,7 @@ export const WEEK: Plan[] = [
   ...days([2, 3, 4], '15:00', 'interview'),
   ...days([1, 3], '12:00', 'venue'), ...days([2], '17:00', 'venue'),
   ...days([1], '15:00', 'howto', 'PLAY'), ...days([2], '12:00', 'howto', 'PHOTO ZONE'), ...days([3], '17:00', 'howto', 'DISPLAY'), ...days([4], '12:00', 'howto', 'ENTRANCE'),
-  // ROUTE 는 두 동네를 매주 한 편씩, 릴스로 (2026-12-26 대표 '루트는 홍대와 성수 두군데 촬영을 하면 2개로 만들 수 있어' · 카드에서 '릴스 두 편'). 금요일에 찍어 토요일에 두 편 다 (2026-12-27 대표 '금요일 촬영본을 제작해서 토요일에 두편 배포해')
-  ...days([5], '15:00', 'route', '성수'), ...days([5], '18:00', 'route', '홍대'),
+  // ROUTE 는 여기에 없음: 금요일에 팝업 세 곳 이상 찍은 지역마다 자리가 생김 (autoMake.ts routeAreas · DB auto_routes_sync · 2026-12-31 대표 '성수 뿐만아니라 홍대 여의 잠실등을 취재분이 있으면 제작하고')
   ...days([0, 1, 2, 3, 4, 6], '21:00', 'curation'), ...days([4, 6], '18:00', 'curation'),
   ...days([5], '12:00', 'tips'), ...days([5], '21:00', 'spot'),
 ]

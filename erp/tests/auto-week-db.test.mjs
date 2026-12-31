@@ -126,6 +126,22 @@ test('릴스는 맥이 끝내면 확인 대기로', async () => {
   await db.exec('select private.auto_week_tell()')
   assert.deepEqual((await db.query("select user_id from notifications where link='/review?s=make'")).rows.map(r => r.user_id), [LEAD])
 })
+test('ROUTE 자리는 촬영한 지역만큼: 빈 자리는 치우고, 있던 지역의 시각은 옮기지 않음', async () => {
+  for (let i = 0; i < 2; i++) await db.exec(await sql('20261231150000_route_by_area.sql').then(x => x.slice(0, x.indexOf('-- 촬영 할 일의 폴더 안내'))))
+  const SAT = (await one(`select (${kst}::date + (13 - extract(isodow from ${kst})::int))::text d`)).d, sync = (...r) => server('select auto_routes_sync($1,$2) n', [SAT, r])
+  const has = async () => (await db.query("select day-$1::date d,hm,form from auto_slots where line='route' and day between $1::date and $1::date+1 order by day,hm", [SAT])).rows.map(r => `${r.d} ${r.hm} ${r.form}`)
+  await db.query("insert into auto_slots(day,hm,line,form) values($1,'15:00','route','성수'),($1,'18:00','route','홍대')", [SAT])
+  await sync(); assert.deepEqual(await has(), [])
+  await sync('홍대', '잠실'); await sync('잠실', '여의도', '홍대', '성수', '용산')
+  assert.deepEqual(await has(), ['0 15:00 홍대', '0 18:00 잠실', '1 12:00 여의도', '1 15:00 성수'])
+  // 맛집을 적은 지역과 사람이 쉬게 한 지역은 남음
+  await db.query("update auto_slots set meal='{}' where line='route' and form='홍대' and day=$1", [SAT]); await db.query("update auto_slots set status='쉼' where line='route' and form='여의도'")
+  await sync('여의도'); assert.deepEqual(await has(), ['0 15:00 홍대', '1 12:00 여의도'])
+  assert.equal((await one("select status from auto_slots where line='route' and form='여의도'")).status, '쉼')
+  await assert.rejects(server('select auto_routes_sync($1,$2)', ['2027-01-08', []]), /토요일/)
+  await assert.rejects(as(MAKER, 'select auto_routes_sync($1,$2)', [SAT, []]), code('42501'))
+  await db.query("delete from auto_slots where line='route' and day>=$1", [SAT])
+})
 test('ROUTE 맛집은 팀원이 적고, 적으면 바로 다음 차례. 만들기 시작한 뒤에는 못 바꿈', async () => {
   const row = [{ day: DAY, hm: '12:00', line: 'route', form: '홍대' }], take = () => server('select * from auto_slots_take($1,8)', [JSON.stringify(row)]), save = (u, id, dish = '비빔국수') => as(u, 'select auto_meal_save($1,$2,$3,$4,$5)', [id, '예시국수', dish, '쫄깃했어요', true])
   const s = (await take()).find(x => x.line === 'route')

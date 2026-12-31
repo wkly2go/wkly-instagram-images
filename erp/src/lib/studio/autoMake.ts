@@ -393,10 +393,11 @@ export const reelJob = (line: 'curation' | 'tips' | 'spot', day: string, f: Fold
   instructions: `${{ curation: '이 팝업을 고른 까닭과 꼭 볼 것을 골라 보여 줍니다. 화면에 보이는 것만 말합니다.', tips: '가서 바로 따라 할 세 단계를 한 장면에 하나씩 보여 줍니다. 화면에 보이는 것만 말합니다.', spot: '사진 찍기 좋은 자리 한 곳을 고르고 서는 곳을 보여 줍니다. 화면에 보이는 것만 말합니다.' }[line]} ${p && p.start <= day && p.end >= day ? `${md(p.end)}까지 열립니다.${p.address ? ` 주소는 ${plain(p.address)}입니다.` : ''}` : '끝나는 날을 확인하지 못했으니 날짜와 지금 열려 있다는 말은 하지 않습니다.'}`,
 })
 
-// ── WHAT'S ROUTE: 한 동네에서 찍은 팝업 서너 곳과 맛집 한 곳을 걷는 순서로 잇는 릴스
+// ── WHAT'S ROUTE: 지역마다, 한 동네에서 찍은 팝업 서너 곳과 맛집 한 곳을 걷는 순서로 잇는 릴스
 //  (2026-12-26 대표 '성수와 홍대 팝업 순례를 하는 코스로 · 순례중간에 맛집 한곳에서 음식 먹고 소개' → '홍대와 성수 두군데 촬영을 하면 2개로' · 카드에서 릴스 두 편)
 //  - 맛집의 이름 · 음식 · 맛은 다녀온 사람이 적은 것만 쓴다. AI 나 검색으로 채우지 않고, 금액은 적지 않는다
-//  - 어느 동네인지는 촬영 폴더의 이름(20270108_성수)이나 홈페이지 팝업 스케줄에서 같은 이름을 찾아 안다. 모르면 넣지 않는다
+//  - 어느 지역인지는 촬영 폴더의 이름(20270108_잠실)이나 홈페이지 팝업 스케줄에서 같은 이름을 찾아 안다. 모르면 넣지 않는다
+//  - 자리는 촬영분이 있는 지역에만 생긴다 (2026-12-31 대표 '성수 뿐만아니라 홍대 여의 잠실등을 취재분이 있으면 제작하고')
 export interface Meal { name: string; dish: string; taste: string; /** 음식을 제공받았는지 */ ad: boolean }
 export function mealIssue(m: Partial<Meal> | null | undefined): string {
   if (!m?.name?.trim() || !m.dish?.trim() || !m.taste?.trim()) return '다녀온 맛집의 이름, 먹은 음식, 맛을 적어 주세요'
@@ -418,20 +419,43 @@ const bare = (s: string) => s.normalize('NFC').toLowerCase().replace(/팝업(스
 /** 촬영 폴더와 이름이 같은 홈페이지 팝업 */
 export const samePopup = (path: string, popups: Popup[]): Popup | null => { const n = bare(folderName(path)); return n.length < 2 ? null : popups.find(p => { const t = bare(popupName(p.title)); return t.length > 1 && (t.includes(n) || n.includes(t)) }) ?? null }
 export interface RouteJob { title: string; source_folder: string; template: 'cuts'; target_seconds: 45; review_script: false; look: { series: 'route'; folders: string[]; ad?: true }; instructions: string }
-/** 올리는 날 하루 전(금요일) 0시. 그날 찍은 것으로만 만든다 (2026-12-27 대표 '금요일 촬영본을 제작해서 토요일에 두편 배포해') */
-const eve = (day: string) => new Date(Date.parse(`${day}T00:00:00+09:00`) - 86400_000).toISOString()
+/** 그 주 금요일 0시. 토요일과 일요일에 올리는 것을 그날부터 찍은 것으로만 만든다 (2026-12-27 대표 '금요일 촬영본을 제작해서 토요일에 두편 배포해') */
+const eve = (day: string) => { const t = Date.parse(`${day}T00:00:00+09:00`); return new Date(t - (new Date(t + 9 * 3600_000).getUTCDay() === 0 ? 2 : 1) * 86400_000).toISOString() }
+const friday = (day: string) => new Date(Date.parse(eve(day)) + 9 * 3600_000).toISOString().slice(0, 10).replaceAll('-', '')
+/** 걸어서 도는 지역. 홈페이지 일정의 지역과 이름을 맞춤 */
+const AREAS: [string, RegExp][] = [['성수', /성수|서울숲|뚝섬/], ['홍대', /홍대|연남|합정|상수|망원/], ['여의도', /여의|더현대|영등포/], ['잠실', /잠실|롯데월드|석촌/], ['용산', /용산|한남|이태원/], ['강남', /강남|코엑스|삼성동|압구정|청담|신사|가로수길/]]
+const near = (s: string) => AREAS.find(([, re]) => re.test(s))?.[0] ?? ''
+/** 촬영 폴더에 사람이 적은 지역. 날짜 뒤에 붙인 이름(20270108_잠실)이 먼저이고, 목록에 없는 곳(_명동)도 적은 그대로 씀 */
+function labelOf(path: string): string {
+  const parts = path.normalize('NFC').split('/').slice(0, -2), tail = parts.map(x => /^\d{6,8}[\s_-]+(.+)$/.exec(x.trim())?.[1] ?? '').filter(Boolean).at(-1) ?? ''
+  return near(tail) || (/^[가-힣]{2,6}$/.test(tail) && !/팝업|촬영|편집|작업|원본|영상|사진/.test(tail) ? tail : '') || near(parts.slice(parts.findIndex(x => x === '팝업 아이템') + 1).join('/'))
+}
+/** 그 팝업의 지역: 홈페이지 일정에 같은 이름이 있으면 일정이 먼저('도심 · 기타'는 걸어서 돌 수 있는 한 곳이 아니라 폴더 이름으로). 모르면 비움 */
+const areaOf = (path: string, p: Popup | null) => (p && near(p.region)) || labelOf(path)
+/** 금요일부터 찍은 팝업 가운데 올리는 날에도 열려 있는 것 */
+const walked = (day: string, folders: Folder[], popups: Popup[], used: string[]) => shot(day, folders, 5, used).filter(f => f.newest >= eve(day) && !MEAL.test(f.path.normalize('NFC')))
+  .map(f => ({ f, p: samePopup(f.path, popups) })).filter(({ p }) => !p || (p.start <= day && p.end >= day)).map(x => ({ ...x, area: areaOf(x.f.path, x.p) }))
+export const ROUTE_MIN = 3
+/** ROUTE 를 만들 지역: 금요일에 팝업 세 곳 이상 찍은 곳만, 많이 찍은 곳부터. 촬영분이 없는 지역은 자리도 만들지 않는다 (2026-12-31 대표) */
+export function routeAreas(saturday: string, folders: Folder[], popups: Popup[]): string[] {
+  const n = new Map<string, number>()
+  for (const x of walked(saturday, folders, popups, [])) if (x.area) n.set(x.area, (n.get(x.area) ?? 0) + 1)
+  return [...n].filter(([, k]) => k >= ROUTE_MIN).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ko')).map(([a]) => a)
+}
+/** 금요일부터 찍은 것이 있는지. 없으면 홈페이지 자료를 읽을 것도 없음 */
+export const shotSince = (saturday: string, folders: Folder[]) => shot(saturday, folders, 5, []).some(f => f.newest >= eve(saturday))
+/** 걷는 차례를 정할 자리. 지도가 있는 동네는 지도 자리, 없는 동네는 좌표(m) */
+const spotAt = (region: string, p: Popup | null): [number, number] | null => (!p ? null : MAPS[region] ? pinAt(region, p) : p.lat && p.lng ? [p.lng * 88300, p.lat * 111000] : null)
 export function makeRoute(region: string, day: string, folders: Folder[], popups: Popup[], meal: Partial<Meal> | null, used: string[]): { job: RouteJob | null; title: string; wait: string[] } {
-  const named = (f: Folder) => f.path.normalize('NFC').split('/').slice(0, -2).some(x => x.includes(region)), all = shot(day, folders, 3, used).filter(f => f.newest >= eve(day)), title = `WHAT’S ROUTE ${region} ${md(day)}`
-  const food = all.find(f => MEAL.test(folderName(f.path)) && named(f))
-  const seen = all.filter(f => f.files >= 5 && !MEAL.test(f.path.normalize('NFC'))).map(f => ({ f, p: samePopup(f.path, popups) }))
-    .filter(({ f, p }) => (p ? p.region.startsWith(region) && p.start <= day && p.end >= day : named(f))).slice(0, 4)
+  const title = `WHAT’S ROUTE ${region} ${md(day)}`, seen = walked(day, folders, popups, used).filter(x => x.area === region).slice(0, 4)
+  const food = shot(day, folders, 3, used).find(f => f.newest >= eve(day) && MEAL.test(folderName(f.path)) && labelOf(f.path) === region)
   const wait: string[] = []
-  if (seen.length < 3) wait.push(`금요일에 ${region}에서 찍은 팝업 ${seen.length}곳 (3곳부터 만듦). 촬영 폴더의 날짜 뒤에 '_${region}'을 붙여 주세요`)
-  if (!food) wait.push(`맛집 촬영 폴더를 기다립니다 (예: ${day.slice(0, 4)}0108_${region} / 맛집 가게이름 / 영상)`)
+  if (seen.length < ROUTE_MIN) wait.push(`금요일에 ${region}에서 찍은 팝업 ${seen.length}곳 (3곳부터 만듦). 촬영 폴더의 날짜 뒤에 '_${region}'을 붙여 주세요`)
+  if (!food) wait.push(`맛집 촬영 폴더를 기다립니다 (예: ${friday(day)}_${region} / 맛집 가게이름 / 영상)`)
   const issue = mealIssue(meal)
   if (issue) wait.push(issue)
   if (wait.length) return { job: null, title, wait }
-  const spots = seen.map(x => ({ ...x, at: x.p && pinAt(region, x.p) })), list = spots.every(x => x.at) ? walk(spots as (typeof spots[number] & { at: [number, number] })[]) : spots, half = Math.ceil(list.length / 2), m = meal as Meal
+  const spots = seen.map(x => ({ ...x, at: spotAt(region, x.p) })), list = spots.every(x => x.at) ? walk(spots as (typeof spots[number] & { at: [number, number] })[]) : spots, half = Math.ceil(list.length / 2), m = meal as Meal
   const rows = list.map(({ f, p }) => [p ? popupName(p.title) : folderName(f.path), p?.address && `주소 ${plain(p.address)}`, p && `${md(p.end)}까지 (${date(p.end).getUTCMonth() + 1}.${date(p.end).getUTCDate()})`].filter(Boolean).join(' | '))
   rows.splice(half, 0, [`맛집 ${plain(m.name)}`, `먹은 음식 ${plain(m.dish)}`, `맛 ${plain(m.taste)}`].join(' | '))
   const paths = list.map(x => x.f.path); paths.splice(half, 0, food!.path)
