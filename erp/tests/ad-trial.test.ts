@@ -2,6 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { adCap, daysLeft, googleDays, judgeTrial, mediaOf, narrowPlan, resumable, runDays, startedAt, trialLimits, type TrialPlan } from '../supabase/functions/ad-autopilot/trial.ts'
+import { planBudgetProblem } from '../supabase/functions/ad-autopilot/planAds.ts'
 import { judge, type InsightDay } from '../supabase/functions/ad-autopilot/rules.ts'
 
 const plan: TrialPlan = { id: 'p', total: 2_500_000, start_on: '2026-12-26', end_on: '2027-01-24', media: [
@@ -74,4 +75,15 @@ test('새로 승인한 범위는 좁히기만: 총액 · 기간 · 뺀 매체 ·
   assert.equal(runDays(n, '2026-12-25', [1, 2, 3, 4, 5]), 19)
   assert.equal(startedAt(n, '2026-12-25T02:00:00.000Z'), '2026-12-27T15:00:00.000Z')
   assert.equal(go(s(0), s(0), new Date('2027-01-01T03:00:00Z'), n).reason, '휴일')
+})
+
+test('매체 사이에서 옮긴 돈: 총액과 상한은 그대로, 가진 것보다 많거나 이름이 다르면 옮기지 않음', () => {
+  const p = { ...plan, media: [...plan.media.map(m => m.name === '예비' ? { ...m, amount: 0 } : m), { name: '더위클리 · 네이버 검색', amount: 300_000 }] }
+  const go2 = (amount: number, to = '더위클리 · 네이버 검색') => narrowPlan(p, { plan_id: 'p', move: [{ from: '더위클리 · ChatGPT', to, amount }] })
+  const n = go2(80_000), row = [{ platform: 'naver' as const, spec: { daily: 20_000, hours: { days: [1, 2, 3, 4, 5], from: 10, to: 20 } } as never }], days = { ...n, start_on: '2026-12-28', end_on: '2027-01-22', off_days: ['2027-01-01'] }
+  assert.deepEqual([mediaOf(n, 'naver'), mediaOf(n, 'chatgpt'), adCap(n)], [345_454, 327_272, adCap(p)])
+  assert.equal(p.media.find(m => /네이버/.test(m.name))!.amount, 300_000) // 원래 집행안은 그대로
+  assert.equal(planBudgetProblem(days, 'naver', row, '2027-01-04'), null)
+  assert.match(planBudgetProblem({ ...days, media: p.media }, 'naver', row, '2027-01-04')!, /넘습니다/)
+  for (const same of [go2(440_001), go2(-1), go2(80_000, '없는 매체')]) assert.equal(mediaOf(same, 'naver'), mediaOf(p, 'naver'))
 })
