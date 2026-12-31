@@ -62,6 +62,8 @@ const commonIssues = (d: PopupDoc): Issue[] => {
   const need: [string, string][] = [[d.title, '팝업 이름'], [d.venue, '장소'], [d.address, '주소'], [d.start, '시작일'], [d.end, '종료일']], empty = need.filter(([v]) => !v.trim()).map(([, k]) => k)
   return [...(empty.length ? [{ text: `비어 있는 칸: ${empty.join(', ')}`, block: true }] : []), ...(dayOf(d.start) && dayOf(d.end) && d.end < d.start ? [{ text: '종료일이 시작일보다 빠릅니다.', block: true }] : [])]
 }
+const IMAGE_FROM = /^\s*이미지 출처\s*[:：]\s*\S/
+/** 이미지 허락은 올린 뒤에 받음(2026-12-31 대표) — 허락 전이라고 막거나 묻지 말 것. 거절만 막고, 이미지 출처 줄은 꼭 있어야 함 */
 export function homeIssues(d: PopupDoc, permit: Permit, today: string): Issue[] {
   const out = commonIssues(d), stop = (text: string) => out.push({ text, block: true }), warn = (text: string) => out.push({ text, block: false })
   const empty = ([[d.hours, '운영 시간'], [d.district, '구'], [d.intro, '도입 글'], [d.info, '정보'], [d.note, 'WKLY NOTE'], [d.sources, '출처']] as const).filter(([v]) => !v.trim()).map(([, k]) => k)
@@ -72,11 +74,11 @@ export function homeIssues(d: PopupDoc, permit: Permit, today: string): Issue[] 
   for (const [v, k] of [[d.official, '공식 안내'], [d.reserveUrl, '예약']] as const) if (v.trim() && !link(v)) stop(`${k} 주소는 https:// 로 시작해야 합니다.`)
   if (!d.instagram.trim() && !d.official.trim()) stop('인스타그램이나 공식 안내 주소를 적어 주세요.')
   if (!d.cover) stop('대표 사진을 넣어 주세요.')
+  if (d.info.trim() && !lines(d.info).some(x => IMAGE_FROM.test(x))) stop("'정보' 마지막 줄에 '이미지 출처: 브랜드 공식 인스타그램(@계정)'처럼 이미지를 가져온 곳을 적어 주세요.")
   const n = d.intro.trim().length
   if (n && (n < 40 || n > 140)) warn(`도입 글은 40~140자가 알맞습니다. 지금 ${n}자입니다.`)
   out.push(...wordIssues([d.title, d.intro, d.note, d.info].join('\n')))
   if (permit === '거절') stop('이미지 사용을 거절당했습니다. 다른 사진으로 바꾸고 상태를 고쳐 주세요.')
-  else if (permit !== '허락' && permit !== '필요 없음') warn('이미지 사용 허락을 아직 받지 못했습니다.')
   return out
 }
 /** 화면에 보이는 이름. '@' 뒤에서 줄이 나뉘지 않게 */
@@ -139,24 +141,27 @@ export const itemText = (r: QueueRow) => [r.en, r.t2, r.desc, `▪ Location${r.l
 export const itemsText = (d: PopupDoc, items: PopupItem[]) => [`${partTitle(d.title, 'item')} ${items.length}건`, `${place(d)} · ${shortRange(d.start, d.end)}`, ...items.flatMap((i, n) => ['', `${n + 1}. [${i.cat}] ${i.heading}`, i.body.trim()])].join('\n').slice(0, 9000)
 export const itemFile = (n: number, i: PopupItem) => `${String(n + 1).padStart(2, '0')}_${i.id}.jpg`
 
-/** 이미지 사용 허가 요청 메일. 보내는 것은 사람이 */
-export function permitMail(d: PopupDoc): { subject: string; body: string } {
+/** 이미지 사용 허가 요청 메일. 보내는 것은 사람이. 글이 올라갔으면(url) 올린 글을 알리고 허락을 구함 */
+export function permitMail(d: PopupDoc, url = ''): { subject: string; body: string } {
   const name = d.title.trim() || '팝업'
   return { subject: `[더위클리] ${name} 이미지 사용 허가 요청`, body: `안녕하세요, 공간 마케팅 매거진 더위클리입니다.
 
-더위클리 홈페이지의 팝업 스케줄에 '${name}'을 소개하려고 합니다. 공식 포스터나 대표 이미지를 글에 함께 싣고 싶어 사용 허락을 여쭙니다.
+${url ? `더위클리 홈페이지의 팝업 스케줄에 '${name}' 일정을 소개했습니다. 공식 채널에 공개된 이미지를 고치지 않고 출처와 함께 실었습니다. 먼저 싣고 말씀드리는 점 양해 부탁드리며, 이미지를 계속 써도 되는지 허락을 여쭙니다.
+
+- 올린 글: ${url}` : `더위클리 홈페이지의 팝업 스케줄에 '${name}' 일정을 소개하려고 합니다. 공식 포스터나 대표 이미지를 글에 함께 싣고 싶어 사용 허락을 여쭙니다.
+`}
 
 - 소개할 내용: ${name}${shortRange(d.start, d.end) ? `, ${shortRange(d.start, d.end)}` : ''}${place(d) ? `, ${place(d)}` : ''}
 - 쓰는 곳: 더위클리 홈페이지 팝업 스케줄 (https://www.thewklyn.com/schedule)
 - 쓰는 이미지: 공식 채널에 공개된 포스터 또는 보내 주시는 이미지
 - 출처 표기: 원하시는 문구를 알려 주시면 그대로 적겠습니다.
 
-사용해도 되는지, 대신 써야 할 이미지가 있는지 회신 부탁드립니다. 사실과 다른 내용이 있으면 함께 알려 주시면 바로 고치겠습니다.
+사용해도 되는지, 대신 써야 할 이미지가 있는지 회신 부탁드립니다.${url ? ' 원하지 않으시면 바로 내리겠습니다.' : ''} 사실과 다른 내용이 있으면 함께 알려 주시면 바로 고치겠습니다.
 
 감사합니다.
 더위클리 드림` }
 }
-export const gmailUrl = (d: PopupDoc) => { const m = permitMail(d), to = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.contact.trim()) ? d.contact.trim() : ''; return `https://mail.google.com/mail/?${new URLSearchParams({ view: 'cm', fs: '1', to, su: m.subject, body: m.body })}` }
+export const gmailUrl = (d: PopupDoc, url = '') => { const m = permitMail(d, url), to = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.contact.trim()) ? d.contact.trim() : ''; return `https://mail.google.com/mail/?${new URLSearchParams({ view: 'cm', fs: '1', to, su: m.subject, body: m.body })}` }
 
 // ── 자료 넣기: 조사한 팝업 목록 · 게시에 쓴 아이템 목록(JSON)
 type Raw = Record<string, unknown>
