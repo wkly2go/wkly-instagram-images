@@ -14,6 +14,7 @@ import { PostedLinks } from './studio/PostedLinks'
 import { isReviewer, releaseOf, statusLabel, type Review, type ReviewRoles } from '../lib/contentReview'
 import { canRemoveVideo } from '../lib/studio/trash'
 import { SERIES } from '../lib/studio/reelSeries'
+import { PACE, ruleOf } from '../lib/studio/makeRules'
 import { canRemoveTemplate, reelBody, withReel, type ReelTemplate } from '../lib/studio/templates'
 import { useRouter } from '../lib/router'
 import { pickCover } from '../lib/studio/reelCovers'
@@ -26,6 +27,7 @@ import { MANUAL_LIMIT, isManual, manualAgain, manualLines, manualScenes, manualS
 import { RecentResults } from './studio/RecentResults'
 import { SaveTemplate } from './studio/SaveTemplate'
 import { Button, SectionHead } from './ui'
+import { hasWords } from '../lib/nfc'
 import './VideoEdits.css'
 
 /** 새 릴스는 모두 확정 디자인으로 (2026-12-26 대표 '제작소의 모든 디자인은 오늘 완성한 디자인으로'). 시리즈 없이 요청하는 길을 되살리지 말 것 */
@@ -33,9 +35,12 @@ const inSeries = (f: VideoEditInput, key?: typeof SERIES[number]['key']): VideoE
 const EMPTY: VideoEditInput = { title: '', source_folder: '', template: 'cuts', instructions: '', target_seconds: 30, review_script: true, look: { series: 'curation', manual: true } }
 const gb = (n: number | null) => (n == null ? '' : n >= 1e9 ? `${(n / 1e9).toFixed(1)}GB` : `${Math.max(1, Math.round(n / 1e6))}MB`)
 
+/** '제작 규칙' 창에서 고른 시리즈로 열기 (/review?m=video&series=spot) */
+const startOf = (s: string | null): VideoEditInput => s === 'curation' || s === 'tips' || s === 'spot' ? { ...EMPTY, target_seconds: ruleOf(s).seconds ?? 30, look: { series: s, manual: true } } : EMPTY
+
 export function VideoEdits({ reviews }: { reviews: Review[] }) {
   const { api, me, version, bump, toast } = useApp()
-  const { navigate } = useRouter()
+  const { navigate, query } = useRouter()
   const jobs = useAsync<VideoEditJob[]>(() => api.videoJobs().catch(() => []), [api, version], [])
   const folders = useAsync<VideoSourceFolder[]>(() => api.videoFolders().catch(() => []), [api, version], [])
   const seen = useAsync<string | null>(() => api.videoWorkerSeen().catch(() => null), [api, version], null)
@@ -43,7 +48,7 @@ export function VideoEdits({ reviews }: { reviews: Review[] }) {
   const [all, setAll] = useState(false)
   const roles = useAsync<ReviewRoles | null>(() => api.reviewRoles().catch(() => null), [api, version], null)
   const templates = useAsync<ReelTemplate[]>(() => api.studioTemplates('reel'), [api, version], [])
-  const [form, setForm] = useState<VideoEditInput>(EMPTY)
+  const [form, setForm] = useState<VideoEditInput>(() => startOf(query.get('series')))
   const [used, setUsed] = useState<ReelTemplate | null>(null)
   const [find, setFind] = useState('')
   const [busy, setBusy] = useState(false)
@@ -60,8 +65,7 @@ export function VideoEdits({ reviews }: { reviews: Review[] }) {
   }, [waiting, bump])
 
   const shown = useMemo(() => {
-    const q = find.trim().toLowerCase()
-    return folders.data.filter(f => !q || f.path.toLowerCase().includes(q)).slice(0, 40)
+    return folders.data.filter(f => hasWords([f.path], find)).slice(0, 40)
   }, [folders.data, find])
   // 한 편을 만드는 동안에는 다녀간 시각이 멈춰 있으니, 편집 중이면 켜진 것으로 본다
   const worker = jobs.data.some(j => j.status === '편집 중') ? 'on' : workerState(seen.data)
@@ -79,7 +83,7 @@ export function VideoEdits({ reviews }: { reviews: Review[] }) {
     if (problem) { toast(problem); return }
     setBusy(true)
     try {
-      await api.videoRequest(form)
+      await api.videoRequest({ ...form, look: { ...form.look, ...PACE } })
       toast(worker === 'on' ? (form.review_script ? '요청했습니다. 멘트가 준비되면 알림이 옵니다.' : '요청했습니다. 끝나면 알림이 옵니다.') : '요청을 쌓아 두었습니다. 작업 처리기(맥)가 켜지면 편집합니다.')
       setForm(EMPTY); setUsed(null); setFind(''); bump()
     } catch (e) { toast(e instanceof Error ? e.message : '요청하지 못했습니다.') } finally { setBusy(false) }

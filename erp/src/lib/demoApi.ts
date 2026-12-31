@@ -6,7 +6,8 @@ import { demoShares } from './estimateShare'
 import { createDemoIlwiApi } from './ilwiApi'
 import { createDemoGovApi } from './govApi'
 import { createDemoAcctApi } from './acctApi'
-import { createDemoCollabApi } from './collabApi'
+import { COLLAB_NAMES, type CollabApi } from './collabApi'
+import { DEMO_BOARD_NAMES, type DemoBoards } from './collabDemoNames'
 import { createDemoContentReviewApi } from './contentReviewApi'
 import { createDemoContentPerfApi } from './contentPerfApi'
 import { createDemoAdPlanApi } from './adPlan'
@@ -19,10 +20,13 @@ import type { BacklinkApi } from './studio/backlinkApi'
 import type { DraftApi } from './studio/draftApi'
 import type { OutreachApi } from './studio/outreachApi'
 import { lazyApi } from './lazyApi'
+import type { BidApi } from './bidApi'
+import type { MailSendApi } from './mailApi'
 import { createDemoReelPublishApi } from './reelPublishApi'
 import type { CommentApi } from './commentApi'
 import { createDemoTrafficApi } from './trafficApi'
 import { createDemoSearchIndexApi } from './searchIndexApi'
+import { createDemoSeoDeskApi } from './seoDeskApi'
 import { createDemoConnectApi } from './connectApi'
 import { createDemoStudioApi } from './studio/studioApi'
 import { createDemoTrashApi } from './studio/trashApi'
@@ -32,7 +36,7 @@ import { createDemoLetterApi } from './studio/letterApi'
 import { createDemoTrendApi } from './studio/trendApi'
 import type { PopupApi } from './studio/popupApi'
 import type { StoryApi } from './studio/storyApi'
-import { STORY_NAMES, HOME_NAMES } from './lazyNames'
+import { STORY_NAMES, HOME_NAMES, MAIL_NAMES } from './lazyNames'
 import type { HomePostApi } from './studio/homePostApi'
 import { POPUP_NAMES } from './studio/popupNames'
 import { createDemoBoardApi } from './boardApi'
@@ -63,6 +67,7 @@ import { cleanFolded } from './menuFold'
 import { defaultDue, failNoteOk, type UsageCheck } from './usageChecks'
 import { createDemoPoll } from './pollDemo'
 import type { SenderRule, UnlinkedSender } from './mailSenders'
+import type { ContactSuggestion } from './contactSuggest'
 import type { MailItem } from './types'
 import { DEFAULT_REPORT_BODY } from './reports'
 import { isTaskLogText, taskLogText } from './taskLog'
@@ -112,6 +117,7 @@ import type {
   Payment,
   Profile,
   Project,
+  FinanceLog,
   ProjectFinance,
   AdCampaign,
   AdCreative,
@@ -137,6 +143,7 @@ import type {
 } from './types'
 import { approvalKindOf, type AgentSchedule, type AiAgent, type ApprovalActivity } from './types'
 import { nextRun } from './schedule'
+import { hasWords, searchScore, searchWords } from './nfc'
 
 // Supabase 연결 전 체험용. 데이터는 이 브라우저(localStorage)에만 저장된다.
 // 권한 규칙과 알림 트리거는 DB(RLS·트리거)를 단순화해 흉내 낸다.
@@ -426,6 +433,8 @@ function seed(): Store {
         '· 플랜트 하우스 팝업 → 주간 핫 마케팅 후보, 협업 담당 이메일 확보',
       ].join('\n'),
     }),
+    // 대표 확인 (2026-12-31): 체험 문서 'demo-ver-6'(listProjectDocuments)을 열어 보고 승인해 볼 수 있게
+    ap('제출 자료', '견적서 2차 · 오브제 위크 철수 견적서', U.haneul, [0, '11:20'], { target_id: 'demo-ver-6', payload: { document_id: 'demo-ver-6', project_id: objetWeek.id, doc_kind: '견적서', title: '오브제 위크 철수 견적서', nth_label: '2차', version: '20261222', file_name: '오브제 위크 철수 견적서_20261222.pdf', due: at(1, '14:00'), note: '집기 폐기 비용을 더했습니다.' } }),
     ap('업무 보고', `${t.slice(5).replace('-', '/')} 업무 보고 (기록 3건 · 1시간 5분)`, U.haneul, [0, '10:58'], { payload: { date: t, user_id: U.haneul } }),
     ap('메일 발송', '[오브제 위크] 철수 일정 안내 메일', U.haneul, [0, '10:31'], { approver_id: U.admin, payload: { to: 'minji@objetlab.example', subject: '[오브제 위크] 철수 일정 안내', body: '안녕하세요, 더위클리 김하늘입니다.\n오브제 위크 팝업 철수 일정과 원상복구 체크리스트를 공유드립니다. 확인 부탁드립니다.' } }),
     ap('지출', '촬영 소품 구매', U.doyun, [0, '09:44'], { amount: 128000, content: '가을 캠페인 릴스 촬영용 소품 (테이블 소품 6종)', payload: { project_id: autumn.id, payee: '소품하우스', category: '촬영 소품', contract_type: '카드' } }),
@@ -577,6 +586,7 @@ export function createDemoApi(): Api {
   let demoFolded: string[] = []
   /** 체험 모드의 보낸 사람 규칙 (새로 고치면 처음으로) */
   let demoSenderRules: SenderRule[] = []
+  const demoContactSkips = new Set<string>()
   /** 체험 모드의 실사용 확인 목록 — 실제 목록(서버)의 일부만 (새로 고치면 처음으로) */
   let demoChecks: UsageCheck[] | null = null
   /** 체험 모드의 팀 투표 (새로 고치면 처음으로) */
@@ -605,7 +615,11 @@ export function createDemoApi(): Api {
     return demoChecks
   }
   /** 체험 모드에서 바꾼 차수 상태 (새로 고치면 처음으로) */
-  const demoVerStatus: Record<string, DocVersion['status']> = {}
+  const demoVerEdit: Record<string, Partial<DocVersion>> = {}
+  const demoVerAdded: DocVersion[] = []
+  /** 체험에서 '보낸' 메일 (새로 고치면 사라짐) */
+  const demoSentMails: MailItem[] = []
+  const demoFinanceLog: Record<string, FinanceLog[]> = {}
   try {
     const raw = localStorage.getItem(KEY)
     store = raw ? (JSON.parse(raw) as Store) : seed()
@@ -619,6 +633,9 @@ export function createDemoApi(): Api {
       /* 저장 불가 환경에서는 메모리로만 동작 */
     }
   }
+  // 새로 고쳐도 확정한 차수는 확정으로 (차수 자료는 저장하지 않고 결재만 남으므로) · 사라진 체험 차수의 확인 요청은 뺌
+  store.approvals = store.approvals.filter(a => a.kind !== '제출 자료' || !String(a.target_id).startsWith('demo-ver-new'))
+  for (const a of store.approvals) if (a.kind === '제출 자료' && a.status === '승인' && a.target_id) demoVerEdit[a.target_id] = { status: '확정', confirmed_at: a.decided_at }
   persist()
   // 장부 › 세무 · 결산 화면 확인용 [시험] 자료 (개발 서버 + VITE_ACCT_HARNESS=1 일 때만 · 배포에는 없음)
   if (import.meta.env.DEV && import.meta.env.VITE_ACCT_HARNESS === '1')
@@ -803,15 +820,66 @@ export function createDemoApi(): Api {
   const studio = createDemoStudioApi(() => ({ id: requireMe(), role: meProfile()?.role ?? 'member' }))
   const stories = lazyApi<StoryApi>(() => import('./studio/storyDemo').then(m => m.createDemoStoryApi()), STORY_NAMES)
   let news: ReturnType<Api['newsroom']> | undefined
+  // 외부 협업방과 공유한 보드는 한 벌 (지어낸 자료 · 처음 부를 때만)
+  let collab: Promise<ReturnType<typeof import('./collabDemo').createCollabDemo>> | undefined
+  const collabDemo = () => (collab ??= import('./collabDemo').then(m => m.createCollabDemo(requireMe, store.profiles.find(p => p.role !== 'admin' && !p.is_agent)?.id ?? requireMe(), store.projects.find(p => p.name.includes('플래그십'))?.id ?? store.projects[0]?.id ?? null)))
+  const demoDocuments = (projectId: string): DocVersion[] => {
+    // 체험 모드: 차수 이력 화면을 볼 수 있게 오브제 위크에만 보기 세 건 (지어낸 값)
+    const p = store.projects.find(x => x.id === projectId)
+    if (!p || !p.name.includes('오브제')) return []
+    const row = (n: number, version: string, amount: number | null, status: DocVersion['status'], latest: boolean, title = '오브제 위크 팝업 제작 · 운영 견적서', more: Partial<DocVersion> = {}): DocVersion => ({
+      id: `demo-ver-${n}`, project_id: projectId, kind: '견적서', title, version, doc_date: addDays(todayKey(), -12 + n), amount_supply: amount, status,
+      url: 'https://example.com/demo-estimate.pdf', drive_id: null, note: n === 3 ? '철수 · 원상복구 포함 · 부가세 별도' : null, is_latest: latest, created_at: '2026-12-01T02:00:00.000Z', source: null, file_name: null, amount_read: null, ...more,
+    })
+    const auto = (kind: DocVersion['kind'], file_name: string, amount_read: number | null): Partial<DocVersion> => ({ kind, file_name, amount_read, source: '올림', drive_id: `demover${file_name.length}xxxxxxxx` })
+    return [
+      row(1, '1차', 43_000_000, '제출', false), row(2, '2차', 46_500_000, '협의중', false), row(3, '3차', 45_000_000, '확정', true), row(4, '1차', 3_200_000, '초안', true, '오브제 위크 추가 집기 견적서'),
+      row(5, '20261220', null, '초안', false, '오브제 위크 철수 견적서', auto('견적서', '오브제 위크 철수 견적서_20261220.pdf', 6_000_000)),
+      row(6, '20261222', null, '초안', true, '오브제 위크 철수 견적서', auto('견적서', '오브제 위크 철수 견적서_20261222.pdf', 8_000_000)),
+      row(7, '20261221', null, '초안', true, '오브제 위크 용역계약서', auto('계약서', '오브제 위크 용역계약서_20261221.pdf', null)),
+      row(8, '2차', null, '제출', true, '오브제 위크 운영 제안서', auto('제안서', '오브제 위크 운영 제안서 2차.pdf', null)),
+      ...demoVerAdded.filter(r => r.project_id === projectId),
+    ].map(r => ({ ...r, ...demoVerEdit[r.id] }))
+  }
+  const bidDemo = lazyApi<BidApi>(() => import('./bidDemo').then(m => m.createBidDemo({
+    tasks: () => store.tasks, setTasks: l => { store.tasks = l }, payments: () => store.payments, projects: () => store.projects, finances: () => store.finances,
+    clientName: id => store.clients.find(c => c.id === id)?.name ?? null, me: requireMe, nameOf: id => nameOf(id), notify: (to, title, body, link) => notify(to, '할 일', title, body, link),
+    docs: async id => demoDocuments(id), newPayment: p => paymentRules({ ...paymentDefaults(), ...p, id: uid() }),
+    save: (...tables) => { persist(); for (const t of tables) emit(t) },
+  })), { getProjectBid: 1, saveProjectBid: 1, createReceipts: 1, addInvoiceTasks: 1 })
+  /** 메일 쓰기 체험이 다른 자료(드라이브 · 회사 자료 · 메일)를 읽을 때 */
+  let whole: Api
+  const mailDemo = lazyApi<MailSendApi>(() => import('./mailDemo').then(m => m.createMailDemo({
+    me: requireMe, known: () => [...store.contacts, ...store.clients].flatMap(c => (c.email ? [c.email] : [])), projectIds: () => store.projects.filter(p => p.name.includes('오브제')).map(p => p.id),
+    drive: id => whole.listDriveIndex(id), docs: async id => demoDocuments(id), company: () => whole.listCompanyDocs(), mails: () => whole.listProjectMails('', null),
+    admin: isAdmin, nameOf: id => nameOf(id),
+    // 서버 mail_send_done 과 같은 뒷정리: 메일 목록 · 주고받은 자료 · 초안 → 제출
+    sent: (mail, files) => {
+      demoSentMails.unshift(mail)
+      if (files.length) {
+        const pid = mail.project_ids[0] ?? null
+        ;(store.exchange_files ??= []).push(...files.map(f => ({ id: uid(), client_id: store.projects.find(p => p.id === pid)?.client_id ?? mail.client_id, contact_id: store.contacts.find(c => c.email?.trim().toLowerCase() === mail.to_addr)?.id ?? null, project_id: pid, direction: '보냄' as const, name: f.name, url: `https://drive.google.com/file/d/${f.id}/view`, storage_path: null, size: f.size, mime: f.mime, note: null, file_date: todayKey(), source: '메일' as const, work_log_id: null, created_by: requireMe(), created_at: now() })))
+        for (const d of pid ? demoDocuments(pid) : []) if (d.status === '초안' && files.some(f => f.id === d.drive_id)) demoVerEdit[d.id] = { ...demoVerEdit[d.id], status: '제출' }
+      }
+      persist()
+      emit('exchange_files')
+    },
+  })), MAIL_NAMES)
+  const docConfirms = lazyApi<Pick<Api, 'listDocConfirms' | 'requestDocConfirm' | 'lookDocConfirm' | 'decideDocConfirm'>>(() => import('./docConfirmDemo').then(m => m.createDocConfirmDemo({
+    approvals: () => store.approvals, tasks: () => store.tasks, projects: () => store.projects, route: () => store.approval_routes.find(r => r.kind === '제출 자료')?.approver_id ?? null,
+    me: requireMe, admin: isAdmin, admins: adminsExcept, nameOf: id => nameOf(id), notify, log: logActivity,
+    docs: async id => demoDocuments(id), setDoc: (id, p) => { demoVerEdit[id] = { ...demoVerEdit[id], ...p } },
+    save: (...tables) => { persist(); for (const t of tables) emit(t) },
+  })), { listDocConfirms: 1, requestDocConfirm: 1, lookDocConfirm: 1, decideDocConfirm: 1 })
   const reviews = createDemoContentReviewApi(() => ({ id: requireMe(), role: meProfile()?.role ?? 'member' }), () => store.profiles)
-  return {
+  return (whole = {
     ...createDemoSalesApi(meProfile),
     ...createDemoSalesStrategyApi(),
     ...createDemoDesignApi(),
     ...createDemoIlwiApi(),
     ...createDemoGovApi(),
     ...createDemoAcctApi(),
-    ...createDemoCollabApi(),
+    ...lazyApi<CollabApi>(() => collabDemo().then(d => d.collab), COLLAB_NAMES),
     ...reviews,
     ...createDemoContentPerfApi(),
     ...createDemoAdPlanApi(),
@@ -821,6 +889,7 @@ export function createDemoApi(): Api {
     ...lazyApi<AdBatchApi>(() => import('./studio/adBatchApi').then(m => m.createDemoAdBatchApi()), { adBatchDesk: 1, adBatches: 1, makeAdBatch: 1, decideAdBatch: 1, switchAdBatch: 1 }),
     ...createDemoTrafficApi(),
     ...createDemoSearchIndexApi(),
+    ...createDemoSeoDeskApi(),
     ...createDemoConnectApi(),
     ...lazyApi<CommentApi>(() => import('./commentApi').then(m => m.createDemoCommentApi()), { commentDesk: 1, listComments: 1, switchCommentReply: 1, checkComments: 1, sendComment: 1, skipComment: 1, caredComment: 1, hideComment: 1, connectYoutubeComments: 1 }),
     ...lazyApi<BacklinkApi>(() => import('./studio/backlinkDemo').then(m => m.createDemoBacklinkApi()), { backlinkState: 1, listBacklinks: 1, listBacklinkOutlets: 1, listBacklinkRules: 1, switchBacklinks: 1, writeBacklink: 1, reviseBacklink: 1, saveBacklink: 1, approveBacklink: 1, postBacklink: 1, lookBacklink: 1, dropBacklink: 1, setBacklinkOutlet: 1, addBacklinkRule: 1, setBacklinkRule: 1 }),
@@ -828,17 +897,21 @@ export function createDemoApi(): Api {
     ...studio,
     ...lazyApi<DraftApi>(() => import('./studio/draftDemo').then(m => m.createDemoDraftApi()), { listDrafts: 1, saveDraft: 1, setDraft: 1, askTrend: 1 }),
     ...lazyApi<OutreachApi>(() => import('./studio/outreachDemo').then(m => m.createDemoOutreachApi()), { outreachDesk: 1, listOutreach: 1, switchOutreach: 1, findPopups: 1, approveOutreach: 1, setOutreach: 1 }),
-    ...lazyApi<AutoWeekApi>(() => import('./studio/autoWeekDemo').then(m => m.createAutoWeekDemo(() => studio)), { autoDesk: 1, autoSlots: 1, autoPopups: 1, setPermit: 1, switchAuto: 1, makeAuto: 1, rewriteHowto: 1, approveAuto: 1, setAuto: 1, readyAuto: 1, saveMeal: 1 }),
+    ...lazyApi<AutoWeekApi>(() => import('./studio/autoWeekDemo').then(m => m.createAutoWeekDemo(() => studio)), { autoDesk: 1, autoSlots: 1, autoRoundups: 1, autoPopups: 1, setPermit: 1, switchAuto: 1, makeAuto: 1, rewriteHowto: 1, approveAuto: 1, setAuto: 1, readyAuto: 1, saveMeal: 1 }),
     ...createDemoTrashApi(),
     ...createDemoTemplateApi(() => requireMe()),
     ...createDemoLetterApi(),
     ...createDemoTrendApi(),
     ...lazyApi<HomePostApi>(() => import('./studio/homePostApi').then(m => m.createDemoHomePostApi()), HOME_NAMES),
     ...stories,
+    ...docConfirms,
+    ...bidDemo,
+    ...mailDemo,
     newsroom: () => (news ??= import('./studio/newsDemo').then(m => m.demoNews(stories, requireMe))),
     ...lazyApi<PopupApi>(() => import('./studio/popupDemo').then(m => m.createDemoPopupApi()), POPUP_NAMES),
     ...createDemoInterviewArticleApi(id => { demoInterviews = demoInterviews.map(r => (r.id === id && r.stage === '자료 수령' ? { ...r, stage: '제작' } : r)) }),
     ...createDemoBoardApi(),
+    ...(import.meta.env?.DEV && import.meta.env?.VITE_BOARD_HARNESS === '1' ? {} : lazyApi<DemoBoards>(() => collabDemo().then(d => d.boards), DEMO_BOARD_NAMES)),
     ...createDemoFigmaApi(),
     ...createDemoNaverMailApi(),
     ...createDemoPersonalAccountsApi(),
@@ -1056,6 +1129,27 @@ export function createDemoApi(): Api {
       else list.push({ project_id: projectId, contact_id: contactId, role: role?.trim() || null, created_at: now() })
       persist()
       emit('projects')
+    },
+    // 체험 모드: 지어낸 메일 상대 — 있는 연락처 · 새 사람(거래처 있음 / 짐작 / 없음)이 한 번씩 보이게
+    async listContactSuggestions(projectId) {
+      requireMe()
+      const links = store.project_contacts ?? []
+      const seed: [number, string, string | null, number, number, number][] = [
+        [0, 'minji@objetlab.example', '정민지', 6, 3, -1], [0, 'studio@objetlab.example', '[시험] 배수아', 2, 1, -4],
+        [2, 'pr@loopnco.example', '[시험] 오지훈', 3, 2, -3], [8, 'space@newplace.example', '[시험] 이서원', 1, 4, -6], [8, 'seojun@loopnco.example', '한서준', 0, 2, -9],
+      ]
+      return seed.flatMap(([i, email, name, received, sent, day]): ContactSuggestion[] => {
+        const p = store.projects[i]
+        if (!p || (projectId ? p.id !== projectId : links.some(l => l.project_id === p.id)) || demoContactSkips.has(`${p.id} ${email}`)) return []
+        const c = store.contacts.find(x => x.email === email)
+        if (c && links.some(l => l.project_id === p.id && l.contact_id === c.id)) return []
+        const client = store.clients.find(k => (c ? k.id === c.client_id : k.email?.split('@')[1] === email.split('@')[1]))
+        return [{ project_id: p.id, email, name, n: received + sent, received, sent, last_at: at(day, '14:20'), contact_id: c?.id ?? null, contact_name: c?.name ?? null, client_id: client?.id ?? null, client_name: client?.name ?? null }]
+      })
+    },
+    async skipContactSuggestion(projectId, email, on) {
+      requireMe()
+      demoContactSkips[on ? 'add' : 'delete'](`${projectId} ${email}`)
     },
     async listProjectMembers(projectId) {
       requireMe()
@@ -1532,6 +1626,7 @@ export function createDemoApi(): Api {
       const self = requireMe()
       const a = store.approvals.find(x => x.id === id)
       const revoke = a?.status === '승인' && status === '반려'
+      if (a?.kind === '제출 자료') throw new ApiError('파일을 열어 보고 확인해 주세요.')
       if (!a || (a.status !== '대기' && !revoke)) throw new ApiError('권한이 없거나 이미 처리된 항목입니다.')
       if (revoke && a.kind === '지출') throw new ApiError('승인된 지출은 반려할 수 없습니다. 결제 대장에서 지급을 취소하세요.')
       if (!withCanDecide(a).can_decide) throw new ApiError('권한이 없습니다.')
@@ -1594,11 +1689,22 @@ export function createDemoApi(): Api {
     async saveFinance(f) {
       requireMe()
       const prev = store.finances.find(x => x.project_id === f.project_id)
+      if (f.contract_amount !== undefined && f.contract_amount !== (prev?.contract_amount ?? null))
+        demoFinanceLog[f.project_id] = [{ old_amount: prev?.contract_amount ?? null, new_amount: f.contract_amount, changed_by: me, changed_at: now() }, ...(demoFinanceLog[f.project_id] ?? [])]
       const row: ProjectFinance = { contract_amount: null, budget_cost: null, target_margin: null, memo: null, created_at: now(), ...prev, ...f, updated_by: me, updated_at: now() } as ProjectFinance
       store.finances = [...store.finances.filter(x => x.project_id !== f.project_id), row]
       persist()
       emit('finances')
       return clone(row)
+    },
+    async listFinanceLog(projectId) {
+      // 체험 모드: 오브제 위크에만 지어낸 기록 두 건 + 이번에 바꾼 것
+      const p = store.projects.find(x => x.id === projectId)
+      const at = (n: number) => new Date(Date.now() - n * 864e5).toISOString()
+      const seed: FinanceLog[] = p?.name.includes('오브제')
+        ? [{ old_amount: 43_000_000, new_amount: 45_000_000, changed_by: U.admin, changed_at: at(3) }, { old_amount: null, new_amount: 43_000_000, changed_by: U.haneul, changed_at: at(20) }]
+        : []
+      return clone([...(demoFinanceLog[projectId] ?? []), ...seed].slice(0, 3))
     },
     // ---------- 입출금 장부 (체험: 비밀번호는 이 브라우저에만) ----------
     async ledgerStatus() {
@@ -2900,7 +3006,7 @@ export function createDemoApi(): Api {
     // 체험 모드: 지어낸 [시험] 메일 셋 — 붙은 까닭이 보이게
     async listProjectMails(projectId) {
       const row = (n: number, subject: string, link_how: string, link_why: string | null): MailItem => ({ id: `demo-mail-${n}`, thread_id: `demo-thread-${n}`, from_name: '[시험] 정민지', from_addr: 'manager@objetlab.example', to_addr: 'office@example.com', subject, snippet: '', sent_at: at(-n, '14:20'), labels: [], has_attachment: false, attachments: [], project_ids: [projectId], client_id: null, link_how, link_why })
-      return [row(1, '[시험] 도면 보내드립니다', 'name', '오브제랩, 도면'), row(2, '[시험] 견적 문의', 'contact', '프로젝트 연락처'), row(3, '[시험] 현장 일정', 'person', null)]
+      return [...demoSentMails.filter(m => !projectId || m.project_ids.includes(projectId)), row(1, '[시험] 도면 보내드립니다', 'name', '오브제랩, 도면'), row(2, '[시험] 견적 문의', 'contact', '프로젝트 연락처'), row(3, '[시험] 현장 일정', 'person', null)]
     },
     async setMailProject() {
       return 0
@@ -3054,18 +3160,37 @@ export function createDemoApi(): Api {
       return null
     },
     async removeProjectDoc() {},
-    async listProjectDocuments(projectId) {
-      // 체험 모드: 차수 이력 화면을 볼 수 있게 오브제 위크에만 보기 세 건 (지어낸 값)
-      const p = store.projects.find(x => x.id === projectId)
-      if (!p || !p.name.includes('오브제')) return []
-      const row = (n: number, version: string, amount: number, status: DocVersion['status'], latest: boolean, title = '오브제 위크 팝업 제작 · 운영 견적서'): DocVersion => ({
-        id: `demo-ver-${n}`, project_id: projectId, kind: '견적서', title, version, doc_date: addDays(todayKey(), -12 + n), amount_supply: amount, status: demoVerStatus[`demo-ver-${n}`] ?? status,
-        url: 'https://example.com/demo-estimate.pdf', drive_id: null, note: n === 3 ? '철수 · 원상복구 포함 · 부가세 별도' : null, is_latest: latest, created_at: '2026-12-01T02:00:00.000Z',
-      })
-      return [row(1, '1차', 43_000_000, '제출', false), row(2, '2차', 46_500_000, '협의중', false), row(3, '3차', 45_000_000, '확정', true), row(4, '1차', 3_200_000, '초안', true, '오브제 위크 추가 집기 견적서')]
+    listProjectDocuments: async projectId => demoDocuments(projectId),
+    async addProjectDocument(p) {
+      const { key: _key, ...r } = p
+      const same = (await this.listProjectDocuments(p.project_id)).filter(x => x.kind === p.kind && x.title === p.title)
+      const top = same.every(x => x.doc_date <= p.doc_date)
+      if (top) for (const x of same) demoVerEdit[x.id] = { ...demoVerEdit[x.id], is_latest: false }
+      demoVerAdded.push({ ...r, id: `demo-ver-new-${demoVerAdded.length}`, amount_supply: null, status: '초안', note: null, is_latest: top, created_at: new Date().toISOString() })
+      return demoVerAdded[demoVerAdded.length - 1].id
+    },
+    async setProjectDocumentAmount(id, n) {
+      demoVerEdit[id] = { ...demoVerEdit[id], amount_supply: n }
+    },
+    async renameProjectDocument(ids, title) {
+      const rows = (await Promise.all(store.projects.map(p => this.listProjectDocuments(p.id)))).flat()
+      const own = rows.find(r => ids.includes(r.id))
+      for (const id of ids) demoVerEdit[id] = { ...demoVerEdit[id], title }
+      // 최신 표시를 비우면 화면이 가장 늦은(폐기하지 않은) 차수를 최신으로 봄
+      for (const r of rows) if (own && r.project_id === own.project_id && r.kind === own.kind && (r.title === title || ids.includes(r.id))) demoVerEdit[r.id] = { ...demoVerEdit[r.id], is_latest: false }
+    },
+    async listConfirmedQuotes() {
+      return (await Promise.all(store.projects.map(p => this.listProjectDocuments(p.id)))).flat().filter(r => r.kind === '견적서' && r.status === '확정')
     },
     async setProjectDocumentStatus(id, status) {
-      demoVerStatus[id] = status
+      demoVerEdit[id] = { ...demoVerEdit[id], status, confirmed_at: status === '확정' ? now() : null }
+      if (status !== '확정') return
+      // 새 차수가 확정되면 앞 차수의 기다리던 요청은 거둠 (DB doc_confirm_older)
+      const all = store.projects.flatMap(p => demoDocuments(p.id)), doc = all.find(r => r.id === id)
+      const older = all.filter(r => doc && r.project_id === doc.project_id && r.kind === doc.kind && r.title === doc.title && r.doc_date < doc.doc_date).map(r => r.id)
+      for (const a of store.approvals) if (a.kind === '제출 자료' && a.status === '대기' && older.includes(String(a.target_id))) Object.assign(a, { status: '취소', decision_comment: '새 차수로 확정', updated_at: now() })
+      persist()
+      emit('approvals')
     },
     async listPayeeBankbooks() {
       // 체험 모드: 업체 줄 '통장' 단추를 볼 수 있게 보기 한 건
@@ -3135,6 +3260,13 @@ export function createDemoApi(): Api {
             out.push({ id: `${fid}-${k}`, project_id: p.id, name, mime_type: mime, parent_id: fid, path: folder, url: `https://drive.google.com/file/d/demo${j}${k}xxxxxxxx/view`, icon_url: null, size: size || null, modified_at: day(i + j + k * 0.3), modified_by: null }),
           )
         })
+        // 제출 · 계약 자료 칸: 아직 차수로 정리하지 않은 지난 견적서 · 형식만 다른 제안서 (지어낸 이름 · 2026-12-31)
+        if (p.name.includes('오브제'))
+          for (const [k, [path, name]] of ([
+            ['01.협의자료/05.견적서/old', '[아트리어] 오브제 위크 야간 공사 견적서_20261215.pdf'], ['01.협의자료/05.견적서', '[아트리어] 오브제 위크 야간 공사 견적서_20261218.pdf'], ['01.협의자료/05.견적서', '[아트리어] 오브제 위크 야간 공사 견적서_20261218.xlsx'],
+            ['01.협의자료/02.발신/20261221', '오브제 위크 운영 제안서 2차.pptx'], ['01.협의자료/02.발신/20261221 - 디자인 시안', '오브제 위크 입구 시안_2안.pdf'], ['01.협의자료/02.발신/20261222', '오브제 위크 운영 일정표.pdf'],
+          ] as [string, string][]).entries())
+            out.push({ id: `demosubmit${k}xxxxxx`, project_id: p.id, name, mime_type: 'application/pdf', parent_id: null, path, url: `https://drive.google.com/file/d/demosubmit${k}xxxxxx/view`, icon_url: null, size: 900000, modified_at: day(12 - k), modified_by: null })
         out.push({ id: `demo-${p.id}-brief`, project_id: p.id, name: `${p.name} 기획안`, mime_type: 'application/vnd.google-apps.document', parent_id: null, path: null, url: 'https://drive.google.com/drive/my-drive', icon_url: null, size: null, modified_at: day(i), modified_by: null })
       }
       return out.sort((a, b) => (b.modified_at ?? '').localeCompare(a.modified_at ?? ''))
@@ -3143,8 +3275,15 @@ export function createDemoApi(): Api {
     async listSiteFolders(projectId) { return indexFolderRows(await this.listDriveIndex(projectId)) },
     async listFolderMedia(projectId, folderId) { return (await this.listDriveIndex(projectId)).filter(f => f.parent_id === folderId) },
     async findDriveIndex(projectId, words) {
-      const w = words.trim().toLowerCase()
-      return (await this.listDriveIndex(projectId)).filter(f => `${f.path ?? ''} ${f.name} ${f.modified_by ?? ''}`.toLowerCase().includes(w))
+      return (await this.listDriveIndex(projectId)).filter(f => hasWords([f.path, f.name, f.modified_by], words))
+    },
+    async searchDrive(words) {
+      if (words.trim().length < 2) return []
+      const nameOf = (id: string) => { const p = store.projects.find(x => x.id === id); return [p?.name, p?.code, store.clients.find(c => c.id === p?.client_id)?.name] }
+      const one = searchWords(words).length < 2
+      return (await this.listDriveIndex()).filter(f => f.mime_type !== 'application/vnd.google-apps.folder')
+        .map(f => ({ f, s: Math.max(searchScore([f.name], words), one ? 0 : Math.min(1.2, searchScore([f.name, f.path], words, nameOf(f.project_id)))) }))
+        .filter(x => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 40).map(x => x.f)
     },
     async driveSync() {
       throw new ApiError('데모에서는 회사 구글 계정을 연결할 수 없습니다.')
@@ -3211,7 +3350,7 @@ export function createDemoApi(): Api {
         }
       return store.notifications.length - before
     },
-  }
+  })
 }
 
 export function resetDemo() {

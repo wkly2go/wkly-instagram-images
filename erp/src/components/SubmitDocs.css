@@ -1,8 +1,11 @@
-/* 제출 · 계약 자료 (2026-12-17) — 프로젝트 화면 맨 위 · 칸 넷 · 옆으로 밀지 않음 (놓인 칸 폭에 맞춰 4 · 2 · 1 줄) */
+/* 제출 · 계약 자료 (2026-12-17) — 프로젝트 화면 맨 위 · 칸 다섯 · 옆으로 밀지 않음.
+   넓으면 윗줄 셋(차수가 있는 계약서 · 견적서 · 제안서) + 아랫줄 둘, 좁으면 둘 · 하나 · 둘, 휴대폰은 한 줄씩 — 어느 폭에서도 빈칸 없이 (2026-12-31) */
 .sdocs { container: sdocs / inline-size; min-width: 0; }
-.sd-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-@container sdocs (max-width: 1099px) { .sd-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@container sdocs (max-width: 560px) { .sd-grid { grid-template-columns: minmax(0, 1fr); } }
+.sd-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.sd-box { grid-column: span 2; }
+.sd-box.wide { grid-column: span 3; }
+@container sdocs (max-width: 859px) { .sd-grid .sd-box { grid-column: span 3; } .sd-grid .sd-box:nth-child(3) { grid-column: 1 / -1; } }
+@container sdocs (max-width: 560px) { .sd-grid .sd-box.sd-box { grid-column: 1 / -1; } }
 .sd-box { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 8px 10px; border: 1px solid var(--fx-stroke); border-radius: 6px; background: var(--nm-face); }
 .sd-box.drag { border: 1px dashed var(--ink-strong); background: var(--v9-accent-tint); }
 .sd-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -20,23 +23,62 @@
 .sd-more { align-self: flex-start; }
 
 /* 차수 이력 (2026-12-20 · 견적 · 계약 보관 표를 화면에): 제목마다 최신 차수 한 줄 + 이전 차수 접기.
-   한 줄 = 차수(누르면 열림) | 공급가(오른쪽 · 한 덩어리) / 날짜 · 메모(두 줄까지) | 상태 고르기 — 색은 토큰만 */
+   한 줄 = 차수(누르면 열림) · 날짜 | 공급가(오른쪽 · 한 덩어리) | 상태 고르기 / 앞 차수와 차이 · 메모(두 줄까지) — 색은 토큰만 */
 .sd-ver { display: grid; gap: 4px; padding: 4px 0 2px; border-top: 1px solid var(--fx-stroke); }
 .sd-ver-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
 .sd-ver-h b { font-weight: 600; color: var(--tx-title); white-space: nowrap; }
 .sd-vg { display: grid; gap: 2px; padding-top: 3px; border-top: 1px solid var(--v8-line); }
-.sd-vt { font-weight: 600; color: var(--tx-body); }
-.sd-vr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 1px 8px; padding: 2px 0; }
+.sd-vt { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; }
+.sd-vt > span { min-width: 0; font-weight: 600; color: var(--tx-body); }
+.sd-vt > button { white-space: nowrap; }
+.sd-vr { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 1px 8px; padding: 2px 0; }
+/* 최신 차수만 (2026-12-31) */
+.sd-mail { white-space: nowrap; text-decoration: underline; text-underline-offset: 3px; }
 .sd-vname { justify-self: start; min-width: 0; padding: 0; text-align: left; color: var(--tx-body); font-family: var(--mono); text-decoration: underline; text-underline-offset: 3px; }
 .sd-vr.latest .sd-vname { color: var(--tx-title); font-weight: 600; }
 .sd-vamt { font-family: var(--mono); font-weight: 600; color: var(--tx-title); white-space: nowrap; text-align: right; }
 .sd-vr:not(.latest) .sd-vamt { font-weight: 400; color: var(--tx-body); }
-.sd-vmeta { min-width: 0; color: var(--tx-sub); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.sd-vst { justify-self: end; align-self: start; height: 26px; max-width: 100%; padding: 0 4px; border: 1px solid var(--fx-stroke-strong); border-radius: 4px; background: var(--nm-face); color: var(--tx-body); font: inherit; }
+.sd-vmeta { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0 8px; min-width: 0; color: var(--tx-sub); }
+.sd-note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.sd-vst { justify-self: end; height: 26px; max-width: 100%; padding: 0 4px; border: 1px solid var(--fx-stroke-strong); border-radius: 4px; background: var(--nm-face); color: var(--tx-body); font: inherit; }
 .sd-vr.off :is(.sd-vname, .sd-vamt) { color: var(--tx-sub); text-decoration: line-through; }
 .sd-vsum { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 12px; padding-top: 4px; border-top: 1px solid var(--v8-line); color: var(--tx-sub); }
 .sd-vsum span { white-space: nowrap; }
+.sd-vsum .sd-vwait { color: var(--tx-title); font-weight: 600; }
 .sd-vsum b { font-family: var(--mono); font-weight: 600; color: var(--tx-title); }
 @media (pointer: coarse) { .sd-vst { height: 34px; } }
 
 .sd-vg > .sd-more { justify-self: start; }
+
+/* 올리면 차수까지 (2026-12-31): 몇 차 · 다른 형식 · 날짜 | 공급가 / 읽은 금액 · 맞음 · 직접 적기 */
+.sd-vn { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; }
+.sd-vday { color: var(--tx-sub); white-space: nowrap; }
+.sd-diff { white-space: nowrap; }
+.sd-vr :is(.sd-read, .sd-type) { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 2px 8px; color: var(--tx-sub); }
+.sd-read > * { white-space: nowrap; }
+.sd-vr :is(.sd-read, .sd-diff) b { font-family: var(--mono); font-weight: 600; color: var(--tx-title); }
+.sd-vr button.sd-vamt { padding: 0; font-size: inherit; }
+.sd-type input { width: 130px; text-align: right; font-family: var(--mono); }
+.sd-rename { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.sd-rename :is(input, select) { flex: 1 1 160px; min-width: 0; max-width: 100%; }
+.sd-rename input { flex-basis: 100%; }
+.sd-type input, .sd-rename :is(input, select) { height: 28px; padding: 0 6px; border: 1px solid var(--fx-stroke-strong); border-radius: 4px; background: var(--nm-face); color: var(--tx-body); }
+.sd-tidy { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin-bottom: 8px; padding: 6px 10px; border: 1px solid var(--fx-stroke); border-radius: 6px; background: var(--nm-face); color: var(--tx-sub); }
+.sd-tidy b { font-family: var(--mono); color: var(--tx-title); }
+.sd-tidy .btn { white-space: nowrap; }
+@media (pointer: coarse) { .sd-type input, .sd-rename :is(input, select) { height: 36px; } }
+
+/* 대표 확인 (2026-12-31): 마감 · 의견은 왼쪽, 누를 단추는 오른쪽 */
+.sd-cf { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 3px 8px; min-width: 0; margin-top: 2px; color: var(--tx-sub); }
+.sd-cf-t { display: flex; flex: 1 1 auto; align-items: center; gap: 2px 8px; min-width: 0; }
+.sd-cf-t > :not(.sd-note) { flex: none; white-space: nowrap; }
+.sd-cf .sd-note { min-width: 0; color: var(--tx-body); }
+.sd-cf .btn, .sd-cf .link-btn { flex: none; white-space: nowrap; }
+.sd-due { font-family: var(--mono); color: var(--tx-body); white-space: nowrap; }
+.sd-due.soon { color: var(--red); font-weight: 600; }
+.sd-vr > :is(.badge, .sd-ok) { justify-self: end; }
+.sd-ok { display: inline-flex; align-items: center; gap: 5px; color: var(--tx-sub); white-space: nowrap; }
+.dca-when { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 8px; }
+.dca-read { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--tx-sub); }
+.dca-read > * { white-space: nowrap; }
+.dca-read b { font-family: var(--mono); font-weight: 600; color: var(--tx-title); }

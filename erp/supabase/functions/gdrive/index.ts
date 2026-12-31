@@ -16,12 +16,15 @@
 //                         ("구글 계정은 회사 계정을 모두 공유" 결정에 따름 · 갱신 토큰 · 비밀번호는 서버에만)
 //   - sync              : 5분 예약(x-sync-key) · 관리자 · 프로젝트 폴더 안 파일 목록을 drive_index 에 맞춤 (드라이브는 읽기만)
 //                         처음 · 하루 한 번은 전체 훑기, 그 사이엔 changes API 로 바뀐 것만
-//                         + 새로 넣은 자료를 수신방에 분류 · 정리 (fileInbox)
+//                         + 새로 넣은 자료를 수신방에 분류 · 정리 (fileInbox · 고르는 규칙은 DB 함수 drive_inbox_next)
+//                         + 새로 넣은 우리 견적서 · 계약서 · 제안서를 차수 기록에 (registerDocs · 2026-12-31)
 //                         + 드라이브에만 있는 '연번 이름' 프로젝트 폴더를 인트라넷 프로젝트로 (importFolders · 2026-11-25)
 //  필요한 값: app_settings.google_oauth_client_id (관리자 등록) · Vault GOOGLE_CLIENT_SECRET (대표가 직접 등록)
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
 import { GROUP_DIVISION, categoryOf, followFolder, holdingStatus, importable, parseProjectFolder, type Seen } from './folders.ts'
 import { SCAN_MAX_DEPTH, missedBefore, walkFolders } from './scan.ts'
+import { autoVersionOf, docDay, isOtherProject } from '../drive-upload/docVersion.ts'
+import { folderKey } from '../drive-upload/submitDocs.ts'
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -112,7 +115,9 @@ const meta = (id: string) => drive<Meta>(`files/${encodeURIComponent(id)}?suppor
 async function find(name: string, parent: string): Promise<Meta | null> {
   const q = `name = '${esc(name)}' and mimeType = '${FOLDER}' and trashed = false and '${parent}' in parents`
   const r = await drive<{ files?: Meta[] }>(`files?${new URLSearchParams({ q, fields: 'files(id,name,parents)', pageSize: '5' })}`)
-  return r.files?.[0] ?? null
+  if (r.files?.[0] || parent === 'root' || !/[가-힣]/.test(name)) return r.files?.[0] ?? null
+  // 맥에서 만든 폴더는 한글이 풀어쓴 꼴이라 이름이 같아도 위에서 못 찾음 → 목록을 받아 견줌 (2026-12-31)
+  return (await kids(parent)).find(f => f.mimeType === FOLDER && folderKey(f.name) === folderKey(name)) ?? null
 }
 async function create(name: string, parent: string): Promise<Meta> {
   return drive<Meta>('files?fields=id,name,parents', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, mimeType: FOLDER, parents: [parent] }) })
@@ -464,6 +469,8 @@ async function scanProject(projectId: string, folderId: string, now: string, old
   // 칸이 다른 줄을 한 번에 넣으면 빠진 칸이 빈 값이 되므로 따로 저장
   await upsertRows(past)
   await upsertRows(rows)
+  // 전체 훑기에서 처음 본 새 파일도 차수 기록에 (바뀐 것 목록을 건너뛴 회차에 넣은 것) — 못 적은 것은 화면의 '지난 자료도 차수로 정리'에 남음
+  if (!old) await registerDocs(rows.filter(r => !had.has(r.id)), deadline).catch(() => false)
   // 시간이 다 됨: 본 것만 저장하고 다음 회차에 이 폴더를 처음부터 다시 (없어진 파일 정리는 다 훑었을 때만)
   if (r.timedOut) return -1
   // 이번에 못 본 파일 = 지워졌거나 밖으로 옮겨짐 → 목록에서만 뺌 (드라이브는 건드리지 않음)
@@ -471,9 +478,41 @@ async function scanProject(projectId: string, folderId: string, now: string, old
   return r.found.length
 }
 
+/**
+ * 드라이브 폴더에 바로 넣은 우리 견적서 · 계약서 · 제안서 → 차수 기록(project_documents)에 한 줄 (2026-12-31 '올리면 차수까지')
+ *  - 최근 하루에 처음 본 파일만 (예전 파일 · 인트라넷에서 올린 것은 first_seen_at 이 2000년 · 올린 것은 화면이 적음)
+ *  - 같은 파일 · 같은 차수의 다른 형식은 DB 가 한 줄로 묶음 · 여기서 실패해도 목록 동기화는 그대로
+ *  → 다 적었으면 true · 시간이 다 됐거나 잠깐 막힌 것이 있으면 false (부른 쪽이 이 쪽을 다음 회차에 다시 봄 · 다시 넣어도 한 줄)
+ */
+async function registerDocs(rows: Row[], deadline: number): Promise<boolean> {
+  const found = rows.flatMap(f => {
+    const v = autoVersionOf(f.path, f.name, f.mime_type)
+    return v && f.url ? [{ f, v }] : []
+  })
+  if (!found.length) return true
+  const { data, error: bad } = await sb.from('drive_index').select('id').in('id', found.map(x => x.f.id)).gte('first_seen_at', new Date(Date.now() - 86400_000).toISOString())
+  if (bad) return false
+  const fresh = new Set(((data ?? []) as { id: string }[]).map(x => x.id))
+  if (!fresh.size) return true
+  const codes = new Map((await projectsInfo()).map(p => [p.id, p.code]))
+  let done = true
+  for (const { f, v } of found) {
+    if (!fresh.has(f.id) || isOtherProject(f.name, codes.get(f.project_id))) continue
+    if (Date.now() > deadline) return false
+    const { error } = await sb.rpc('project_document_add', {
+      p: { project_id: f.project_id, kind: v.kind, title: v.title, version: v.version, doc_date: docDay(f.path, f.name, f.modified_at), url: f.url, drive_id: f.id, file_name: f.name, source: '드라이브' },
+    })
+    // 값이 맞지 않아 거절된 것(22 · 23 · 지워진 프로젝트)은 다시 해도 같으니 넘어감 · 나머지(연결 끊김 등)는 다시
+    if (error && !/^(22|23|P0002)/.test(error.code ?? '')) done = false
+  }
+  return done
+}
+/** 차수로 적다 막힌 쪽을 다시 보는 횟수 (5분마다 · 한 시간) — 계속 막혀도 목록 동기화가 멈추지 않게 */
+const DOC_TRIES = 12
+
 /** scan = 아직 다 훑지 못한 프로젝트 폴더 (하루 한 번 전체 훑기 · 새로 연결된 폴더) — 여러 회차에 나눠 이어서 훑음 (2026-12-17) */
 interface ScanItem { f: string; old?: boolean; tries?: number }
-interface SyncState { token?: string; full_at?: string; folders?: string[]; scan?: ScanItem[] }
+interface SyncState { token?: string; full_at?: string; folders?: string[]; scan?: ScanItem[]; /** 차수로 적지 못해 같은 쪽을 다시 본 횟수 */ doc_tries?: number }
 async function readState(): Promise<SyncState> {
   const { data } = await sb.from('app_settings').select('value').eq('key', 'gdrive_sync').maybeSingle()
   return (data?.value as SyncState | null) ?? {}
@@ -574,14 +613,19 @@ async function syncAll(force: boolean, deadline = Date.now() + 110_000): Promise
         } else gone.push(c.fileId) // 프로젝트 폴더 밖으로 옮겨짐
       }
       await upsertRows(rows)
+      const noted = await registerDocs(rows, deadline).catch(() => false)
       for (let i = 0; i < gone.length; i += 200) await sb.from('drive_index').delete().in('id', gone.slice(i, i + 200))
       changed += rows.length + gone.length
       // 쪽을 다 본 때만 다음 쪽으로 (중간에 끊기면 이 쪽을 다음 회차에 다시 — 같은 줄을 다시 써도 결과는 같음)
       if (cut) break
+      if (!noted && (state.doc_tries ?? 0) < DOC_TRIES) {
+        await save({ doc_tries: (state.doc_tries ?? 0) + 1 })
+        break
+      }
       const next = r.newStartPageToken ?? r.nextPageToken
       if (next && next !== token) {
         token = next
-        await save({ token })
+        await save({ token, doc_tries: 0 })
       }
       if (r.newStartPageToken || !r.nextPageToken) break
     }
@@ -613,9 +657,9 @@ async function syncAll(force: boolean, deadline = Date.now() + 110_000): Promise
 //  ① 프로젝트 폴더에 새로 넣은 파일 → 수신방/<YYMMDD>/<연번 프로젝트>/<분류> 에 바로가기 (원본은 그대로)
 //  ② 수신방 맨 위에 바로 넣은 파일 → 이름으로 프로젝트 · 거래처를 찾아 수신방/<YYMMDD>/<연번 프로젝트>/<분류> 로 옮김 (못 찾으면 미분류)
 const SHORTCUT = 'application/vnd.google-apps.shortcut'
-const INBOX_FROM = '2026-11-01T00:00:00Z' // 이때부터 들어온 파일만 (예전 자료는 그대로)
 const clean = (s: string, n = 80) => s.replace(/[\\/:*?"<>|\r\n\t]+/g, '·').replace(/\s+/g, ' ').trim().slice(0, n) || '이름 없음'
-const kindOf = (name: string, mime: string | null): string => {
+const kindOf = (raw: string, mime: string | null): string => {
+  const name = raw.normalize('NFC')
   if (/세금\s?계산서|tax\s?invoice/i.test(name)) return '세금계산서'
   if (/계약서|계약|약정|agreement|contract/i.test(name)) return '계약서'
   if (/견적|quotation|estimate|quote|실행\s?율|실행\s?내역/i.test(name)) return '견적서'
@@ -647,9 +691,10 @@ async function projectsInfo(): Promise<PInfo[]> {
 }
 const projFolderName = (p: PInfo) => clean(p.code ? `${p.code} ${p.name}` : p.name, 70)
 /** 파일 이름으로 프로젝트 찾기: 연번 → 프로젝트 이름 → 거래처 이름 (하나만 맞을 때) */
-async function guessProject(name: string): Promise<PInfo | null> {
+async function guessProject(raw: string): Promise<PInfo | null> {
   const ps = await projectsInfo()
-  const norm = (s: string) => s.replace(/\s|_|-|·/g, '').toLowerCase()
+  const name = raw.normalize('NFC')
+  const norm = (s: string) => s.normalize('NFC').replace(/\s|_|-|·/g, '').toLowerCase()
   const n = norm(name)
   const code = name.match(/[A-Z]{2}\d{4}(-\d{1,3})?/)?.[0]
   if (code) {
@@ -658,9 +703,9 @@ async function guessProject(name: string): Promise<PInfo | null> {
   }
   const byName = ps.filter(p => norm(p.name).length >= 4 && n.includes(norm(p.name)))
   if (byName.length === 1) return byName[0]
-  const words = ps.filter(p => p.name.split(/\s+/).some(w => w.length >= 3 && n.includes(norm(w))))
+  const words = ps.filter(p => p.name.normalize('NFC').split(/\s+/).some(w => w.length >= 3 && n.includes(norm(w))))
   if (words.length === 1) return words[0]
-  const byClient = ps.filter(p => p.client && norm(p.client).length >= 2 && n.includes(norm(p.client.replace(/㈜|\(주\)|주식회사/g, ''))))
+  const byClient = ps.filter(p => p.client && norm(p.client).length >= 2 && n.includes(norm(p.client.normalize('NFC').replace(/㈜|\(주\)|주식회사/g, ''))))
   return byClient.length === 1 ? byClient[0] : null
 }
 async function projectInbox(p: PInfo): Promise<string | null> {
@@ -697,35 +742,16 @@ async function fileInbox(deadline: number): Promise<{ filed: number; sorted: num
     sorted++
   }
   // ① 프로젝트 폴더에 새로 넣은 파일 → 수신방에 바로가기
-  const { data: done } = await sb.from('mail_files').select('source_file_id').eq('source', 'drive').gte('created_at', INBOX_FROM)
-  const seen = new Set((done ?? []).map(r => r.source_file_id as string))
-  const { data: fresh } = await sb
-    .from('drive_index')
-    .select('id,project_id,name,mime_type,path,url,size,modified_at,first_seen_at')
-    .gte('first_seen_at', INBOX_FROM)
-    .not('mime_type', 'in', `("${FOLDER}","${SHORTCUT}")`)
-    .order('first_seen_at', { ascending: true })
-    .limit(200)
-  const ps = await projectsInfo()
+  //    고르는 규칙은 DB 함수 하나 (2026-12-31): 최근 3일에 처음 본 문서 가운데 아직 정리하지 않은 것만 새것부터 ·
+  //    01.수신 자리 · 참고 · 레퍼런스 폴더(2026-11-04 662개가 올라온 일) · 다른 프로젝트에서 복사한 사본(2026-11-01) · 사진 · 영상은 뺌
+  //    (예전에는 11/1 부터 오래된 순 200개만 봐서, 빼는 파일로 200칸이 차자 새 파일이 하나도 정리되지 않았음)
   type Fresh = { id: string; project_id: string; name: string; mime_type: string | null; path: string | null; url: string | null; size: number | null; modified_at: string | null; first_seen_at: string }
+  const { data: fresh, error: freshBad } = await sb.rpc('drive_inbox_next', { p_limit: 40 })
+  if (freshBad) throw new Error(`수신방 목록 읽기 실패: ${freshBad.message}`)
+  const ps = await projectsInfo()
   const rows = (fresh ?? []) as Fresh[]
-  // 다른 프로젝트 폴더에 먼저 있던 파일(이름 · 크기 같음)을 복사해 넣은 것 → 이 프로젝트 수신 자료로 올리지 않음
-  // (2026-11-01 로제코 폴더에 나름대로 실행내역 사본이 들어가 로제코 수신방에 나름대로 자료가 보인 일)
-  const names = [...new Set(rows.filter(f => !seen.has(f.id)).map(f => f.name))]
-  const earlier = new Map<string, { project_id: string; size: number | null; first_seen_at: string }[]>()
-  for (let i = 0; i < names.length; i += 100) {
-    const { data: same } = await sb.from('drive_index').select('name,project_id,size,first_seen_at').in('name', names.slice(i, i + 100))
-    for (const r of (same ?? []) as { name: string; project_id: string; size: number | null; first_seen_at: string }[]) earlier.set(r.name, [...(earlier.get(r.name) ?? []), r])
-  }
-  const copiedFromOther = (f: Fresh) =>
-    (earlier.get(f.name) ?? []).some(o => o.project_id !== f.project_id && o.size === f.size && Date.parse(o.first_seen_at) < Date.parse(f.first_seen_at))
   for (const f of rows) {
-    if (Date.now() > deadline || filed >= 40) break
-    if (seen.has(f.id)) continue
-    if (/^01\.협의자료\/01\.수신/.test(f.path ?? '')) continue // 메일에서 온 바로가기 자리
-    if (copiedFromOther(f)) continue
-    // '참고' · '레퍼런스' 폴더는 다른 일의 참고 자료 → 수신 자료로 올리지 않음 (2026-11-04 로제코 '견적서 참고' 662개가 수신방에 올라온 일)
-    if (/(참고|레퍼런스|reference)/i.test(f.path ?? '')) continue
+    if (Date.now() > deadline) break
     const p = ps.find(x => x.id === f.project_id)
     if (!p) continue
     const kind = kindOf(f.name, f.mime_type)

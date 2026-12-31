@@ -1,0 +1,33 @@
+/* 외부인 초대 · 링크 · 상태 줄 (2026-12-31) — 프로젝트 화면 · 위클리 보드 공유 창이 같이 씀 */
+.cli-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.cli-two .input { width: 100%; min-width: 0; }
+.cli-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: var(--fs-body); }
+.cli-chips > span { width: 34px; color: var(--tx-sub); white-space: nowrap; }
+.cli-link { display: grid; gap: 10px; min-width: 0; }
+.cli-say { margin: 0; color: var(--tx-body); font-size: var(--fs-body); line-height: 1.6; }
+.cli-say b { color: var(--tx-title); font-weight: 600; }
+.cli-url { display: flex; gap: 6px; }
+.cli-url .input { flex: 1 1 0; min-width: 0; }
+.cli-url .btn { flex: none; white-space: nowrap; }
+.cli-link .textarea { width: 100%; min-height: 150px; line-height: 1.6; }
+.cli-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.cli-dim { color: var(--tx-sub); font-size: var(--fs-body); line-height: 1.5; }
+.cli-guest { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 10px; padding: 8px 0; border-top: 1px solid var(--v8-line); font-size: var(--fs-body); }
+.cli-guest:first-child { border-top: 0; }
+.cli-guest.off b { color: var(--tx-sub); }
+.cli-who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; min-width: 0; }
+.cli-who b { color: var(--tx-title); font-weight: 600; }
+.cli-who > * { white-space: nowrap; }
+.cli-state { grid-column: 1; display: inline-flex; align-items: center; gap: 4px; color: var(--tx-body); white-space: nowrap; }
+.cli-guest.off .cli-state { color: var(--tx-sub); }
+.cli-acts { grid-column: 2; grid-row: 1 / span 2; display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.cl-mini.need { border-color: var(--fx-stroke-strong); color: var(--tx-title); font-weight: 600; }
+.cl-mini { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 3px 8px; border: 1px solid var(--v8-line-2); border-radius: 6px !important; background: var(--nm-face); color: var(--tx-body); font: inherit; font-size: var(--fs-body); white-space: nowrap; cursor: pointer; }
+.cl-mini:hover { background: var(--v8-hover); }
+@media (max-width: 640px) {
+  .cli-guest .cl-mini { min-height: 36px; padding: 3px 10px; }
+  /* 단추가 셋인 줄(프로젝트 화면)은 상태 글 아래로 */
+  .cl-guests .cli-acts { grid-column: 1; grid-row: auto; justify-content: flex-start; margin-top: 4px; }
+  .cl-guests .cli-guest { grid-template-columns: minmax(0, 1fr); }
+  .cli-chips .chip { min-height: 36px; }
+}

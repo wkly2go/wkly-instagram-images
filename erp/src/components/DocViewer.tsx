@@ -1,6 +1,6 @@
 // 회사 자료 보기 · 공유 (2026-12-27 대표 '인트라넷에서 볼수 있도록 만들어 보고 필요하면 공유하고 다운받게 하는 시스템')
 //  - 보기: PDF 는 아래로 내려 보고(PdfPages) 사진은 그대로. 공유: 받는 분이 로그인 없이 여는 링크 — 기한이 있고 언제든 끌 수 있다
-import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { Download, FileText, Link2, Pencil, Trash2, X } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
@@ -55,9 +55,9 @@ export function DocViewer({ doc, onClose, onShare, onDownload }: { doc: CompanyD
     </div>, document.body)
 }
 
-/** 자료 카드(모든 자료가 이 모양): 첫 장 그림 · 이름 · 보기 · 공유 · 내려받기. 화면에 들어올 때만 첫 장을 받는다. 그림이 없는 형식은 형식 이름 */
-export function DocCard({ doc, down, by, openLabel, children, onView, onShare, onDownload, onEdit, onRemove }: { doc: CompanyDoc; /** 내려받는 파일이 다르면(효과 버전의 PDF) 그것 */ down?: CompanyDoc; by: string; openLabel?: string; children?: ReactNode; onView: () => void; onShare?: () => void; onDownload: () => void; onEdit?: () => void; onRemove?: () => void }) {
-  const box = useRef<HTMLButtonElement>(null)
+/** 카드의 첫 장 그림. onView 가 없으면 그림만 (묶음 정리) */
+export function DocCover({ doc, label, onView }: { doc: CompanyDoc; label?: string; onView?: () => void }) {
+  const box = useRef<HTMLElement>(null)
   const [seen, setSeen] = useState(false)
   const web = isWeb(doc.file_name), pdf = isPdf(doc.file_name, doc.mime), ext = doc.file_name.split('.').pop()?.toUpperCase()
   const pic = web || pdf || isImage(doc.file_name, doc.mime)
@@ -67,12 +67,18 @@ export function DocCard({ doc, down, by, openLabel, children, onView, onShare, o
     return () => io.disconnect()
   }, [])
   const { url } = useDocUrl(doc, seen && pic)
+  const inside = !pic ? <span className="doc-card-ext"><FileText size={26} />{ext}</span>
+    : url && (pdf ? <Suspense fallback={null}><PdfCover url={url} size={doc.file_size} /></Suspense> : <img src={web ? webDeckPath(url, 'cover.jpg') : url} alt="" draggable={false} />)
+  return onView ? <button type="button" className="doc-card-cover" ref={box as RefObject<HTMLButtonElement>} title={doc.file_name} aria-label={label} onClick={onView}>{inside}</button>
+    : <div className="doc-card-cover still" ref={box as RefObject<HTMLDivElement>} title={doc.file_name}>{inside}</div>
+}
+
+/** 자료 카드(모든 자료가 이 모양): 첫 장 그림 · 이름 · 보기 · 공유 · 내려받기. 화면에 들어올 때만 첫 장을 받는다. 그림이 없는 형식은 형식 이름 */
+export function DocCard({ doc, down, by, openLabel, children, onView, onShare, onDownload, onEdit, onRemove }: { doc: CompanyDoc; /** 내려받는 파일이 다르면(효과 버전의 PDF) 그것 */ down?: CompanyDoc; by: string; openLabel?: string; children?: ReactNode; onView: () => void; onShare?: () => void; onDownload: () => void; onEdit?: () => void; onRemove?: () => void }) {
+  const web = isWeb(doc.file_name), ext = doc.file_name.split('.').pop()?.toUpperCase()
   return (
     <article className="doc-card">
-      <button type="button" className="doc-card-cover" ref={box} title={doc.file_name} aria-label={`${doc.title} ${openLabel ?? '내려받기'}`} onClick={onView}>
-        {!pic ? <span className="doc-card-ext"><FileText size={26} />{ext}</span>
-          : url && (pdf ? <Suspense fallback={null}><PdfCover url={url} size={doc.file_size} /></Suspense> : <img src={web ? webDeckPath(url, 'cover.jpg') : url} alt="" />)}
-      </button>
+      <DocCover doc={doc} label={`${doc.title} ${openLabel ?? '내려받기'}`} onView={onView} />
       <div className="doc-card-body">
         <b>{doc.title}</b>
         <span>{doc.category || doc.kind} · {web ? '효과 버전' : ext} · {fileSize(doc.file_size)}{down && ` · 내려받기 PDF ${fileSize(down.file_size)}`}</span>

@@ -7,6 +7,7 @@ import { allSlots, missing, weekOf, type SeriesKey } from './model'
 import type { StudioApi } from './studioApi'
 import { trendCarousel } from './trendArticle'
 import { trendDemo } from './trendDemo'
+import { isRoundup } from './roundup'
 import { isReelLine, weekSpots, type AutoSpot } from './weekPlan'
 
 const ADDRESS: Record<string, [string, string, number, number]> = { 성수: ['예시 스튜디오', '서울 성동구 예시길', 37.5437, 127.0545], 여의도: ['더현대 서울 지하 1층', '서울 영등포구 예시대로', 0, 0], 홍대: ['AK플라자 홍대 2층', '서울 마포구 예시로', 0, 0] }
@@ -41,7 +42,9 @@ export function createAutoWeekDemo(studio: () => StudioApi, today = new Date()):
   const build = async () => {
     const out: AutoSlot[] = []
     let linked = false
-    for (const [n, s] of weekSpots(week).entries()) {
+    const sat = weekSpots(week).find(s => s.line === 'tips')!.day
+    // ROUTE 자리는 찍은 지역만큼 생기니 견본으로 두 곳
+    for (const [n, s] of [...weekSpots(week), { day: sat, hm: '15:00', line: 'route' as const, form: '잠실' }, { day: sat, hm: '18:00', line: 'route' as const, form: '여의도' }].entries()) {
       const base: AutoSlot = { id: `demo-a${n}`, ...s, status: '자료 기다림', title: '', wait: [], services: [], studio_id: null, job_id: null, review_id: null, studio: null, job: null, meal: null }
       out.push(base)
       // 제작실 밖에서 만들어 검수 건으로만 이어 둔 편 한 자리
@@ -57,8 +60,12 @@ export function createAutoWeekDemo(studio: () => StudioApi, today = new Date()):
       for (const [slot, p] of Object.entries(m.pics)) { const f = await picture(`${p.name}.jpg`); m.doc.photos[slot] = (await studio().addStudioPhoto(id, f, f)).id }
       await studio().saveStudio({ id, revision: 1, series, week, doc: m.doc, title: m.title })
       const wait = m.wait.length ? m.wait : missing(series, m.doc).map(x => `${x.page + 1}장 ${x.text}`)
-      Object.assign(base, { status: wait.length ? '자료 기다림' : '확인 대기', wait, studio_id: id, studio: { series, doc: m.doc, title: m.title, review_id: null } })
+      const past = s.day < new Date(today.getTime() + 9 * 3600_000).toISOString().slice(0, 10)
+      Object.assign(base, { status: wait.length ? '자료 기다림' : past ? '올림' : '확인 대기', wait, studio_id: id, studio: { series, doc: m.doc, title: m.title, review_id: null } })
     }
+    // 결산은 고른 주와 상관없이 보이니 다음 달 첫날에 한 편
+    const [y, mo] = week.split('-').map(Number), first = new Date(Date.UTC(y, mo, 1)).toISOString().slice(0, 10)
+    out.push({ id: 'demo-round', day: first, hm: '15:00', line: 'interview', form: '완성본', status: '확인 대기', title: '[예시] 트렌드 결산 이번 달', wait: [], services: [], studio_id: null, job_id: null, review_id: 'demo-sum1', studio: null, job: null, meal: null })
     return out
   }
   const all = () => slots ??= build(), one = async (id: string) => (await all()).find(s => s.id === id)!
@@ -69,6 +76,7 @@ export function createAutoWeekDemo(studio: () => StudioApi, today = new Date()):
       for (const s of list) if (s.studio && s.studio_id) { const x = await studio().studioItem(s.studio_id); if (x) Object.assign(s.studio, { doc: x.doc, updated_at: x.updated_at }) }   // 고친 글과 영상이 바로 보이게
       return structuredClone(list)
     },
+    async autoRoundups() { return structuredClone((await all()).filter(isRoundup)) },
     async autoPopups(from, to) { return list.filter(p => p.start <= to && p.end >= from).map((p): AutoPopup => ({ slug: p.slug, title: p.title, region: p.region, start_on: p.start, end_on: p.end, ok: permit.get(p.slug) ?? null })) },
     async setPermit(p, ok) { permit.set(p.slug, ok) },
     async switchAuto(make, publish) { on = { make, publish } },

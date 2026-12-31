@@ -35,6 +35,7 @@ export type AutoGroup = typeof AUTO_GROUPS[number]
 export const AUTO_CATALOG: Record<string, [AutoGroup, string, string]> = {
   wkly_absent_alert: ['알림 · 근태', '미출근 알림', '출근 기준 30분 뒤 출근 기록이 없는 사람과 관리자에게 (주말 · 공휴일 · 휴가 제외)'],
   approval_stale: ['알림 · 근태', '밀린 결재 다시 알림', '3일 넘게 기다리는 결재 · 휴가 · 외근 신청을 결재할 사람에게 (사흘에 한 번)'],
+  doc_confirm_due: ['알림 · 근태', '대표 확인 마감 알림', '견적서 · 제안서 확인 마감 하루 전 · 3시간 전에 확인할 사람에게 · 확정한 뒤 바뀐 파일은 확정을 풂'],
   wkly_daily_digest: ['알림 · 근태', '아침 요약 알림', '오늘 마감 · 기한 지난 할 일, 결제 · 수금 예정'],
   wkly_notify_due_tasks: ['알림 · 근태', '할 일 알람', '알람 시각이 된 할 일을 담당자에게'],
   wkly_saved_reminders: ['알림 · 근태', '맡겨 둔 알림', '비서 · 화면에서 예약해 둔 알림을 시각에 맞춰'],
@@ -78,6 +79,7 @@ export const AUTO_CATALOG: Record<string, [AutoGroup, string, string]> = {
   ad_competitors: ['광고 · 마케팅 · 검색', '경쟁사 추적', '경쟁사 블로그 · 유튜브 새 글'],
   seo_questions: ['광고 · 마케팅 · 검색', '검색 질문 순위 재기', '질문 스무 개를 네이버 · 구글 · 빙에서 몇 위인지 (AI 안 씀)'],
   seo_auto_check: ['광고 · 마케팅 · 검색', '검색 노출 자동 점검', '두 홈페이지의 기술 항목 9가지'],
+  collab_expire_cut: ['메일 · 드라이브 · 메신저', '기간 끝난 외부인 정리', '기간이 끝난 외부인이 보드의 실시간 커서를 더 듣지 못하게'],
   instagram_token_refresh: ['광고 · 마케팅 · 검색', '인스타그램 연결 갱신', '60일 토큰을 새로 받음'],
   media_ours: ['광고 · 마케팅 · 검색', '우리 SNS 게시물', '인스타그램 · 유튜브 우리 계정 최신 글'],
   media_popular_youtube: ['광고 · 마케팅 · 검색', '한국 인기 영상', '유튜브 인기 쇼츠 · 인기 동영상'],

@@ -1,0 +1,36 @@
+/* 계약 뒤 준비 (2026-12-31) — 번호 셋 · 회차 미리보기는 금액 오른쪽 맞춤, 좁으면 회차마다 두 줄 (금액 한 건은 한 줄) */
+.ac { container: ac / inline-size; margin-top: 8px; padding: 10px 12px; border: 1px solid var(--fx-stroke-strong); border-radius: 6px; background: var(--nm-face); min-width: 0; }
+.ac h4 { margin: 0 0 6px; font-size: var(--fs-sub); color: var(--tx-title); }
+.ac ol { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.ac-step { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; padding-top: 8px; border-top: 1px solid var(--fx-stroke); }
+.ac-n { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border: 1px solid var(--fx-stroke-strong); border-radius: 50%; font-family: var(--mono); color: var(--tx-title); }
+.ac-step.done .ac-n { border-color: var(--fx-stroke); color: var(--tx-sub); }
+.ac-b { display: grid; gap: 6px; min-width: 0; align-content: center; }
+.ac-b > b { font-weight: 600; color: var(--tx-title); }
+.ac-step.done .ac-b { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.ac-step.done .ac-b > b { font-weight: 400; color: var(--tx-sub); }
+.ac-sub { min-width: 0; color: var(--tx-sub); }
+.ac-amt { font-family: var(--mono); color: var(--tx-title); white-space: nowrap; }
+.ac-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; margin: 0; }
+.ac-row :is(.btn, .chip) { flex: none; white-space: nowrap; }
+.ac-in { width: 170px; max-width: 100%; }
+.ac-in[name='n'] { text-align: right; font-family: var(--mono); }
+.ac-end { justify-content: space-between; }
+.ac-end .ac-sub { flex: 1 1 220px; }
+.ac-tb { display: grid; }
+.ac-tr { display: grid; grid-template-columns: minmax(90px, 1.2fr) 150px repeat(3, minmax(100px, 1fr)); align-items: center; gap: 4px 12px; padding: 4px 0; border-top: 1px solid var(--v8-line); }
+.ac-tr > span { min-width: 0; white-space: nowrap; }
+.ac-tr > :nth-child(n + 3) { text-align: right; }
+.ac-tr:not(.ac-th) > [data-h] { font-family: var(--mono); color: var(--tx-body); }
+.ac-tr:not(.ac-th) > .ac-sum { font-weight: 600; color: var(--tx-title); }
+.ac-th { padding: 3px 0; color: var(--tx-sub); }
+.ac-name { color: var(--tx-title); }
+.ac-name em { font-style: normal; font-family: var(--mono); color: var(--tx-sub); }
+.ac-date .input { width: 100%; min-width: 0; }
+@container ac (max-width: 640px) {
+  .ac-th { display: none; }
+  .ac-tr { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 8px; padding: 8px 0; }
+  .ac-name em { display: block; }
+  .ac-date { grid-column: 2 / -1; }
+  .ac-tr > [data-h]::before { content: attr(data-h); display: block; font-family: var(--font, inherit); font-weight: 400; color: var(--tx-sub); }
+}

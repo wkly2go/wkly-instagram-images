@@ -8,6 +8,36 @@ export { ORDER_LIST_FILE }
 
 const IMAGE = /\.(jpe?g|png|webp|gif|bmp|avif|tiff?|heic|heif)$/i
 const SHEET = /\.(xlsx?|xlsm|xlsb|ods|csv|tsv)$/i
+/** 파일 → 표(시트)마다 줄 · 칸 (글자 인식 없이 글자가 든 파일만 · 발주 리스트와 견적 합계 lib/quoteTotal.ts 가 같이 씀 · 2026-12-31) */
+export async function readTables(name: string, data: ArrayBuffer): Promise<GridCell[][][]> {
+  if (/\.pdf$/i.test(name)) return [await (await import('./pdfGrid')).pdfLines(data, name)]
+  if (/\.hwpx?$/i.test(name)) {
+    const [X, ff, { hwpLines }] = await Promise.all([import('xlsx'), import('fflate'), import('../../supabase/functions/agent-chat/hwpCore.ts')])
+    type Deps = Parameters<typeof hwpLines>[1]
+    const got = hwpLines(new Uint8Array(data), { CFB: X.CFB as unknown as Deps['CFB'], inflateSync: ff.inflateSync, unzipSync: ff.unzipSync as Deps['unzipSync'] })
+    if ('why' in got) throw new Error(got.why)
+    return [got.lines]
+  }
+  if (/\.docx$/i.test(name)) {
+    const [ff, { xmlTableLines }] = await Promise.all([import('fflate'), import('../../supabase/functions/agent-chat/hwpCore.ts')])
+    const xml = ff.unzipSync(new Uint8Array(data), { filter: f => f.name === 'word/document.xml' })['word/document.xml']
+    if (!xml) throw new Error('워드 본문을 찾지 못했습니다')
+    return [xmlTableLines(new TextDecoder().decode(xml), 'w')]
+  }
+  if (/\.doc$/i.test(name)) throw new Error('예전 워드(.doc)는 표를 읽지 못합니다 — docx 나 PDF 로 저장해 올려 주세요')
+  if (/\.txt$/i.test(name)) {
+    const u = new Uint8Array(data)
+    let text = new TextDecoder('utf-8').decode(u)
+    if (text.includes('\ufffd')) text = new TextDecoder('euc-kr').decode(u)
+    return [text.split(/\r?\n/).map(l => l.split(/\t|\s{2,}|\s*\|\s*/).map(c => c.trim()).filter(Boolean)).filter(l => l.length)]
+  }
+  if (SHEET.test(name)) {
+    const XLSX = await import('xlsx')
+    const wb = XLSX.read(data, { type: 'array', cellDates: false })
+    return wb.SheetNames.map(n => XLSX.utils.sheet_to_json<GridCell[]>(wb.Sheets[n], { header: 1, raw: true, defval: null }))
+  }
+  return []
+}
 async function rowsOf(name: string, data: ArrayBuffer, file: File | null, say?: (msg: string) => void, depth = 0): Promise<OrderRow[]> {
   const blob = () => file ?? new File([data], name)
   if (IMAGE.test(name)) {
@@ -16,32 +46,13 @@ async function rowsOf(name: string, data: ArrayBuffer, file: File | null, say?: 
   }
   if (/\.pdf$/i.test(name)) {
     // 글자가 든 PDF 는 그대로, 글자가 없거나(스캔) 품목 줄이 안 나오면 글자 인식으로 다시
-    const rows = await (await import('./pdfGrid')).pdfLines(data, name).then(l => orderRowsFromLines(l), e => {
+    const rows = await readTables(name, data).then(t => orderRowsFromLines(t[0] as string[][]), e => {
       if (/비밀번호/.test(e instanceof Error ? e.message : '')) throw e
       return [] as OrderRow[]
     })
     return rows.length ? rows : orderRowsFromLines(await (await import('./pdfOcr')).ocrLines(blob(), say), true)
   }
-  if (/\.hwpx?$/i.test(name)) {
-    const [X, ff, { hwpLines }] = await Promise.all([import('xlsx'), import('fflate'), import('../../supabase/functions/agent-chat/hwpCore.ts')])
-    type Deps = Parameters<typeof hwpLines>[1]
-    const got = hwpLines(new Uint8Array(data), { CFB: X.CFB as unknown as Deps['CFB'], inflateSync: ff.inflateSync, unzipSync: ff.unzipSync as Deps['unzipSync'] })
-    if ('why' in got) throw new Error(got.why)
-    return orderRowsFromTable(got.lines)
-  }
-  if (/\.docx$/i.test(name)) {
-    const [ff, { xmlTableLines }] = await Promise.all([import('fflate'), import('../../supabase/functions/agent-chat/hwpCore.ts')])
-    const xml = ff.unzipSync(new Uint8Array(data), { filter: f => f.name === 'word/document.xml' })['word/document.xml']
-    if (!xml) throw new Error('워드 본문을 찾지 못했습니다')
-    return orderRowsFromTable(xmlTableLines(new TextDecoder().decode(xml), 'w'))
-  }
-  if (/\.doc$/i.test(name)) throw new Error('예전 워드(.doc)는 표를 읽지 못합니다 — docx 나 PDF 로 저장해 올려 주세요')
-  if (/\.txt$/i.test(name)) {
-    const u = new Uint8Array(data)
-    let text = new TextDecoder('utf-8').decode(u)
-    if (text.includes('\ufffd')) text = new TextDecoder('euc-kr').decode(u)
-    return orderRowsFromTable(text.split(/\r?\n/).map(l => l.split(/\t|\s{2,}|\s*\|\s*/).map(c => c.trim()).filter(Boolean)).filter(l => l.length))
-  }
+  if (/\.(hwpx?|docx?|txt)$/i.test(name)) return orderRowsFromTable((await readTables(name, data))[0] as string[][])
   if (/\.zip$/i.test(name)) {
     if (depth) return []
     const ff = await import('fflate')
@@ -53,11 +64,7 @@ async function rowsOf(name: string, data: ArrayBuffer, file: File | null, say?: 
     }
     return out
   }
-  if (SHEET.test(name)) {
-    const XLSX = await import('xlsx')
-    const wb = XLSX.read(data, { type: 'array', cellDates: false })
-    return orderRowsFromSheets(wb.SheetNames.map(n => XLSX.utils.sheet_to_json<GridCell[]>(wb.Sheets[n], { header: 1, raw: true, defval: null })))
-  }
+  if (SHEET.test(name)) return orderRowsFromSheets(await readTables(name, data))
   return []
 }
 

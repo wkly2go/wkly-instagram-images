@@ -1,0 +1,21 @@
+/* 제출 마감 한 줄 (2026-12-31) — 좁으면 덩어리째 다음 줄로 (날짜 · 단계 이름은 안 끊김) */
+.bd { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-width: 0; margin-bottom: 8px; color: var(--tx-body); }
+.bd-when, .bd-left, .bd-step, .bd-edit { white-space: nowrap; }
+.bd-when b { font-family: var(--mono); font-weight: 600; color: var(--tx-title); }
+.bd-left { font-weight: 600; color: var(--tx-title); }
+.bd-left.soon { color: var(--red); }
+.bd-steps { display: flex; flex-wrap: wrap; gap: 4px; }
+.bd-step { display: inline-flex; align-items: center; gap: 3px; min-height: 24px; padding: 0 8px; border: 1px solid var(--fx-stroke); border-radius: 4px; background: var(--nm-face); color: var(--tx-body); font: inherit; cursor: pointer; }
+.bd-step:hover { border-color: var(--fx-stroke-strong); }
+.bd-step.done { color: var(--tx-sub); }
+.bd-sub { color: var(--tx-sub); }
+.bd-place { min-width: 0; }
+.bd-form { flex: 1 1 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 2fr); align-items: end; gap: 8px; padding: 10px; border: 1px solid var(--fx-stroke); border-radius: 6px; background: var(--nm-face); }
+.bd-form label { display: grid; gap: 3px; min-width: 0; color: var(--tx-sub); }
+.bd-form :is(.input, .select) { width: 100%; min-width: 0; height: 38px; }
+.bd-acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 8px; }
+.bd-acts > * { white-space: nowrap; }
+.bd-clear { margin-right: auto; }
+.bd-form p { grid-column: 1 / -1; margin: 0; }
+@container sdocs (max-width: 700px) { .bd-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } .bd-form .bd-wide { grid-column: 1 / -1; } .bd-form label:nth-child(3) { grid-column: 1 / -1; } }
+@media (pointer: coarse) { .bd-step, .bd-edit { min-height: 36px; } }

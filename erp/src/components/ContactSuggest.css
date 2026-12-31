@@ -1,0 +1,30 @@
+/* 메일에서 찾은 담당자 (ContactSuggest.tsx) — 2026-12-31 */
+.csg { display: grid; gap: 4px; padding-top: 6px; border-top: 1px solid var(--v8-line); }
+.csg-title { font-size: var(--fs-body); font-weight: 600; color: var(--tx-sub); }
+.csg-rows, .csg-batch { display: grid; margin: 0; padding: 0; list-style: none; min-width: 0; }
+.csg-rows > li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 4px 12px; padding: 5px 0; min-width: 0; }
+.csg-rows > li + li { border-top: 1px solid var(--v8-line-2, var(--v8-line)); }
+.csg-who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; font-size: var(--fs-body); }
+.csg-who b { font-weight: 600; color: var(--tx-title); }
+.csg-mail { color: var(--tx-body); min-width: 0; }
+.csg-meta { font-size: var(--fs-body); color: var(--tx-sub); white-space: nowrap; }
+.csg-acts { display: flex; gap: 4px; }
+.csg-pick { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; min-width: 0; padding: 4px 3px; }
+.csg-pick .input { flex: 1 1 0; min-width: 0; }
+.csg-pick .btn { flex: none; }
+.csg-line { align-self: flex-start; padding: 4px 12px; border: 0; background: none; font: inherit; font-size: var(--fs-body); color: var(--tx-sub); text-align: left; cursor: pointer; }
+.csg-line:hover { color: var(--tx-title); text-decoration: underline; text-underline-offset: 3px; }
+.csg-batch > li { display: grid; gap: 2px; padding: 10px 0; border-top: 1px solid var(--v8-line); min-width: 0; }
+.csg-proj { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-width: 0; }
+.csg-proj a { font-size: var(--fs-body); font-weight: 600; color: var(--tx-title); }
+.csg-none { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; }
+.csg-none .csg-pick { flex: 1 1 260px; }
+.csg-none .select { width: auto; max-width: 100%; }
+.csg-add { font-size: var(--fs-body); color: var(--tx-title); white-space: nowrap; }
+@media (max-width: 640px) {
+  .csg-rows > li { grid-template-columns: minmax(0, 1fr) auto; }
+  .csg-who { grid-column: 1 / -1; }
+}
+@media (pointer: coarse) { .csg-line { min-height: 36px; } }
+
+/* 프로젝트 머리의 '메일 쓰기' — 담당자가 둘 넘으면 고르기 */

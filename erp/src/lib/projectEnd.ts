@@ -1,6 +1,8 @@
 // 프로젝트 끝나는 날 제안 (2026-12-30): 진행 프로젝트에 종료일이 비어 마감 점검 · 지연 표시가 움직이지 않던 것.
 // 이름 · 설명 · 계약 자료에 적힌 기간, 할 일의 마지막 기한, 마지막 결제 날짜로 계산만 한다 · 저장은 사람이 확인할 때만 · AI 없음.
 
+import { isSideTask } from './bidDue.ts'
+
 export interface EndProject {
   id: string
   code?: string | null
@@ -15,7 +17,7 @@ export interface EndProject {
   open_ended?: boolean
   created_at: string
 }
-export interface EndTask { title: string; start_date?: string | null; due_date: string | null }
+export interface EndTask { origin_ref?: string | null; title: string; start_date?: string | null; due_date: string | null }
 export interface EndPayment { direction: string; stage: string | null; status: string; is_estimate: boolean; due_date: string | null; paid_date: string | null }
 export interface EndDoc { kind: string; title: string; note: string | null; is_latest: boolean }
 export interface EndHint { end: string; /** 시작일이 비어 있을 때만 */ start: string | null; reason: string }
@@ -83,6 +85,8 @@ const short = (s: string) => (s.length > 22 ? `${s.slice(0, 21).trim()}…` : s)
  */
 export function endHint(p: EndProject, src: { tasks: readonly EndTask[]; payments: readonly EndPayment[]; docs?: readonly EndDoc[] }): EndHint | null {
   const near = p.start_date ?? p.created_at.slice(0, 10)
+  // 제출 준비 · 세금계산서 할 일의 기한은 프로젝트가 끝나는 날이 아님 (2026-12-31)
+  const tasks = src.tasks.filter(t => !isSideTask(t.origin_ref))
   const texts: [string, string | null | undefined][] = [
     ['이름에 적힌 기간', p.name],
     ['설명에 적힌 기간', p.description],
@@ -90,7 +94,7 @@ export function endHint(p: EndProject, src: { tasks: readonly EndTask[]; payment
     ...(src.docs ?? []).filter(d => d.is_latest).flatMap((d): [string, string | null][] => [[`${d.kind}에 적힌 기간`, d.title], [`${d.kind}에 적힌 기간`, d.note]]),
   ]
   const pays = src.payments.filter(x => !x.is_estimate && x.status !== '취소').map(x => ({ x, day: x.due_date ?? x.paid_date })).filter((r): r is { x: EndPayment; day: string } => !!r.day)
-  const lastTask = src.tasks.filter(t => t.due_date).sort((a, b) => b.due_date!.localeCompare(a.due_date!))[0]
+  const lastTask = tasks.filter(t => t.due_date).sort((a, b) => b.due_date!.localeCompare(a.due_date!))[0]
   const taskWhy = lastTask && `마지막 할 일 기한 · ${short(lastTask.title)}`
   const done = (end: string, from: string | null, reason: string): EndHint | null => {
     if (p.start_date && end < p.start_date) return null
@@ -103,7 +107,7 @@ export function endHint(p: EndProject, src: { tasks: readonly EndTask[]; payment
     return lastTask?.due_date && lastTask.due_date > r.end ? done(lastTask.due_date, r.start, taskWhy!) : done(r.end, r.start, why)
   }
   if (!p.client_id && !pays.length) return null
-  const from = min([...src.tasks.map(t => t.start_date ?? t.due_date), ...pays.map(r => r.day)])
+  const from = min([...tasks.map(t => t.start_date ?? t.due_date), ...pays.map(r => r.day)])
   const lastPay = pays.sort((a, b) => b.day.localeCompare(a.day))[0]
   const end = max([lastTask?.due_date, lastPay?.day])
   if (!end) return null

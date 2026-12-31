@@ -1125,6 +1125,14 @@ test('AI admin navigation preserves date and selected team context, including ex
   }
 })
 
+test('old payment links open the payment ledger and keep their filters', () => {
+  assert.equal(normalizePath('/payments'), '/projects?view=payments')
+  const alias = normalizePath('/payments?dir=수금&st=late')
+  const q = new URL(alias, 'http://x').searchParams
+  assert.deepEqual([alias.split('?')[0], q.get('view'), q.get('dir'), q.get('st')], ['/projects', 'payments', '수금', 'late'])
+  assert.equal(normalizePath(alias), alias)
+})
+
 test('old AI cost links resolve to the combined usage tab and retain other parameters', async () => {
   const alias = normalizePath('/ai-usage?tab=jobs&date=2026-11-12&campaign=keep')
   assert.equal(alias, '/agents?tab=usage&date=2026-11-12&campaign=keep')

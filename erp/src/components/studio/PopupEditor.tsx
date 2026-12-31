@@ -9,7 +9,7 @@ import { uploadProblem, type Review } from '../../lib/contentReview'
 import { shortDate, toDateKey } from '../../lib/date'
 import { todayKst } from '../../lib/interviews'
 import { useRouter } from '../../lib/router'
-import { emptyItem, gmailUrl, homeHtml, homeIssues, homeText, ITEM_CATS, itemFile, itemIssues, itemOfFile, ITEMS_MAX, itemsText, longRange, openItems, partTitle, permitMail, PERMITS, place, POPUP_TAGS, REGIONS, shownName, type Permit, type PopupDoc, type PopupItem } from '../../lib/studio/popup'
+import { emptyItem, gmailUrl, homeHtml, homeIssues, homeText, ITEM_CATS, itemFile, itemIssues, itemOfFile, ITEMS_MAX, itemsText, longRange, nextItems, openItems, partTitle, permitMail, PERMITS, place, POPUP_TAGS, REGIONS, shownName, type Permit, type PopupDoc, type PopupItem } from '../../lib/studio/popup'
 import type { PopupPart, PopupRow } from '../../lib/studio/popupApi'
 import { addPopupPicture, cropOf, drawItem, ITEM_H, ITEM_W, itemJpg, popupBitmap } from '../../lib/studio/popupPhoto'
 import { PHOTO_ACCEPT, photoProblem } from '../../lib/studio/pictures'
@@ -53,11 +53,11 @@ function Editor({ row, first, back, reviews, onReload }: { row: PopupRow; first:
   const live = (id: string | null) => reviews.find(r => r.id === id && r.status !== '내림') ?? null
   const home = live(row.home_review_id), sent = live(row.item_review_id)
   // 앞의 묶음을 다 올렸으면 남은 것은 다음 묶음으로 새로 보냄
-  const batch = sent?.status === '게시함' ? null : sent, left = openItems(doc.items, row.links)
+  const batch = sent?.status === '게시함' ? null : sent, held = { ...row.item_hand, ...row.links }, left = openItems(doc.items, held), next = nextItems(doc.items, held), hand = openItems(doc.items, row.links).length - left.length
   const item = tab === 'item', r = item ? batch : home, posted = !item && !!row.links.home
   const locked = r?.status === '승인' || r?.status === '게시함' || posted
-  const s = posted || (item && !batch && doc.items.length > 0 && !left.length) ? { text: '배포완료', tone: 'gray' as const } : stateOf({ review_id: r?.id ?? null }, reviews)
-  const issues = useMemo(() => (item ? itemIssues(doc, left) : homeIssues(doc, permit.permit, todayKst())), [item, doc, left, permit.permit])
+  const s = posted || (item && !batch && doc.items.length > 0 && !left.length && !hand) ? { text: '배포완료', tone: 'gray' as const } : stateOf({ review_id: r?.id ?? null }, reviews)
+  const issues = useMemo(() => (item ? itemIssues(doc, next) : homeIssues(doc, permit.permit, todayKst())), [item, doc, next, permit.permit])
   const asked = r?.status === '수정 요청' ? [...r.notes].reverse().find(n => n.kind === '수정 요청')?.body : undefined
   const off = !!work || saved === '겹침'
 
@@ -65,10 +65,9 @@ function Editor({ row, first, back, reviews, onReload }: { row: PopupRow; first:
   const send = async () => {
     const bad = issues.find(x => x.block)
     if (bad) { toast(bad.text); return }
-    if (!item && permit.permit !== '허락' && permit.permit !== '필요 없음' && !(await ask('이미지 사용 허락을 아직 받지 못했습니다. 그래도 배포로 보낼까요?'))) return
     await doing('저장하는 중', async () => {
       if (!(await settle())) return
-      const d = latest(), list = openItems(d.items, row.links), title = partTitle(d.title, item ? 'item' : 'home').slice(0, 80)
+      const d = latest(), list = nextItems(d.items, held), title = partTitle(d.title, item ? 'item' : 'home').slice(0, 80)
       setWork('사진을 준비하는 중')
       const files: File[] = []
       if (item) for (const [n, i] of list.entries()) files.push(await itemJpg(await popupBitmap(api, i.photo), i, itemFile(n, i)))
@@ -110,9 +109,9 @@ function Editor({ row, first, back, reviews, onReload }: { row: PopupRow; first:
             <h3>{item ? '팝업 아이템' : '팝업 스케줄'} <Badge tone={s.tone}>{s.text}</Badge></h3>
             {asked && <p className="rv-asked"><b>수정 요청</b> {asked}</p>}
             {posted ? <p className="rv-sub">홈페이지에 올라가 있습니다.</p> : locked && <p className="rv-sub">{r?.status === '승인' ? '승인된 글입니다. 고치려면 배포 화면에서 수정 요청을 해 주세요.' : '배포한 글이라 고칠 수 없습니다.'}</p>}
-            {item && <p className="rv-sub">{doc.items.length - left.length > 0 && `홈페이지에 올린 것 ${doc.items.length - left.length}건. `}{left.length ? `올리지 않은 것 ${left.length}건.` : '새로 보낼 아이템이 없습니다.'}</p>}
+            {item && <p className="rv-sub">{doc.items.length - left.length - hand > 0 && `홈페이지에 올린 것 ${doc.items.length - left.length - hand}건. `}{hand > 0 && `개발실에서 직접 올리는 것 ${hand}건. `}{left.length ? `올리지 않은 것 ${left.length}건.` : '새로 보낼 아이템이 없습니다.'}</p>}
             <div className="iva-btns">
-              {!locked && (!item || left.length > 0) && <Button kind="primary" disabled={off} onClick={() => void send()}><Send size={14} /> {r ? '고친 버전 보내기' : item ? `${left.length}건 배포로 보내기` : '배포로 보내기'}</Button>}
+              {!locked && (!item || left.length > 0) && <Button kind="primary" disabled={off} onClick={() => void send()}><Send size={14} /> {r ? '고친 버전 보내기' : item ? `${next.length}건 배포로 보내기` : '배포로 보내기'}</Button>}
               {(r ?? (item ? sent : null)) && <Button kind="outline" onClick={() => navigate(`/review?id=${(r ?? sent)!.id}`)}>배포 화면 보기</Button>}
               {posted && <a className="btn btn-outline" href={row.links.home} target="_blank" rel="noreferrer"><ExternalLink size={14} /> 홈페이지에서 보기</a>}
             </div>
@@ -121,7 +120,7 @@ function Editor({ row, first, back, reviews, onReload }: { row: PopupRow; first:
             <h3>보내기 전 확인</h3>
             {issues.length ? <ul className="iva-issues">{issues.map(x => <li key={x.text} className={x.block ? 'block' : undefined}><TriangleAlert size={14} aria-hidden="true" /><span>{x.text}</span></li>)}</ul> : <p className="rv-sub">걸리는 것이 없습니다.</p>}
           </section>}
-          {!item && <PermitBox id={row.id} doc={doc} value={permit} onChange={setPermit} />}
+          {!item && <PermitBox id={row.id} doc={doc} url={row.links.home ?? ''} value={permit} onChange={setPermit} />}
           {!kept && <section><Button kind="ghost" size="sm" disabled={!!work} onClick={() => void remove()}><Trash2 size={13} /> 팝업 지우기</Button></section>}
         </aside>
       </div>
@@ -129,10 +128,10 @@ function Editor({ row, first, back, reviews, onReload }: { row: PopupRow; first:
   )
 }
 
-function PermitBox({ id, doc, value, onChange }: { id: string; doc: PopupDoc; value: { permit: Permit; note: string; at: string | null }; onChange: (v: { permit: Permit; note: string; at: string | null }) => void }) {
+function PermitBox({ id, doc, url, value, onChange }: { id: string; doc: PopupDoc; /** 홈페이지에 올린 글 */ url: string; value: { permit: Permit; note: string; at: string | null }; onChange: (v: { permit: Permit; note: string; at: string | null }) => void }) {
   const { api, bump, toast } = useApp()
   const [note, setNote] = useState(value.note)
-  const mail = permitMail(doc)
+  const mail = permitMail(doc, url)
   const put = async (permit: Permit, text: string) => {
     if (permit === value.permit && text.trim() === value.note) return
     try { await api.setPopupPermit(id, permit, text); onChange({ permit, note: text.trim(), at: permit === value.permit ? value.at : new Date().toISOString() }); bump() } catch (e) { toast(friendlyError(e)) }
@@ -143,9 +142,10 @@ function PermitBox({ id, doc, value, onChange }: { id: string; doc: PopupDoc; va
     <label>메모<input className="input" value={note} maxLength={300} placeholder="출처 표기 조건 등" onChange={e => setNote(e.target.value)} onBlur={() => void put(value.permit, note)} /></label>
     {value.at && <p className="rv-sub">{shortDate(toDateKey(new Date(value.at)))}에 바꿈</p>}
     <div className="iva-btns">
-      <a className="btn btn-outline btn-sm" href={gmailUrl(doc)} target="_blank" rel="noreferrer"><Mail size={13} /> 메일 쓰기 창 열기</a>
+      <a className="btn btn-outline btn-sm" href={gmailUrl(doc, url)} target="_blank" rel="noreferrer"><Mail size={13} /> 메일 쓰기 창 열기</a>
       <Button kind="outline" size="sm" onClick={() => void copyText(`${mail.subject}\n\n${mail.body}`).then(ok => toast(ok ? '메일 글을 복사했습니다.' : '복사하지 못했습니다. 다시 눌러 주세요.'))}><Copy size={13} /> 메일 글 복사</Button>
     </div>
+    <p className="rv-sub">스케줄 글은 허락을 기다리지 않고 올리고, 올린 뒤에 허락을 받습니다. 거절하면 바로 내립니다.</p>
     <p className="rv-sub">메일은 직접 보냅니다. 평일 10시에 보내고, 보낸 뒤 상태를 &apos;요청함&apos;으로 바꿔 주세요.</p>
     <p className="rv-sub">&apos;허락&apos;으로 바꾸면 한 주 자동 생성의 팝업 이미지 허락에도 함께 적힙니다.</p>
   </section>
@@ -188,7 +188,7 @@ function HomeForm({ id, doc, setDoc }: { id: string; doc: PopupDoc; setDoc: Put 
     <section>
       <h3>대표 사진</h3>
       <div className="pop-cover">{doc.cover ? <Cover id={doc.cover} /> : <span className="pop-none">사진 없음</span>}
-        <div><p className="rv-sub">공식 포스터나 대표 이미지를 넣습니다. 사용 허락을 받은 이미지만 올려 주세요.</p>
+        <div><p className="rv-sub">공식 채널의 포스터나 대표 이미지를 원본 그대로 넣습니다. 자르거나 색을 바꾸거나 글자를 얹지 마세요. 가져온 곳은 '정보' 마지막 줄에 '이미지 출처: …'로 적습니다.</p>
           <label className="btn btn-outline btn-sm st-pick"><ImagePlus size={13} /> {busy ? '넣는 중' : doc.cover ? '사진 바꾸기' : '사진 넣기'}<input type="file" accept={PHOTO_ACCEPT} disabled={busy} onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void cover(f) }} /></label></div></div>
     </section>
     <section>
@@ -254,7 +254,7 @@ function ItemsForm({ id, doc, links, locked, setDoc }: { id: string; doc: PopupD
       <h3>{doc.title || '이름 없는 팝업'}</h3>
       <p className="rv-sub pop-facts">{place(doc) ? <>{place(doc)} · <span>{longRange(doc.start, doc.end) || '기간 미정'}</span></> : "'팝업 정보'에서 이름, 장소, 기간을 먼저 적어 주세요."}</p>
       {!locked && <label className="btn btn-primary st-pick"><ImagePlus size={14} /> {busy ?? '현장 사진 여러 장 넣기'}<input type="file" multiple accept={PHOTO_ACCEPT} disabled={!!busy} onChange={e => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) void add(f) }} /></label>}
-      {open.length > ITEMS_MAX && <p className="iva-warn">한 번에 {ITEMS_MAX}건까지 보낼 수 있습니다. 나머지는 지운 뒤 다음에 넣어 주세요.</p>}
+      {open.length > ITEMS_MAX && <p className="rv-sub">한 번에 {ITEMS_MAX}건씩 올라갑니다. 앞의 {ITEMS_MAX}건이 홈페이지에 다 올라가면 나머지 {open.length - ITEMS_MAX}건을 보낼 수 있습니다.</p>}
     </section>
     {open.map((i, n) => <section key={i.id} className="pop-item">
       <Shot item={i} locked={locked} put={v => put(i.id, v)} />

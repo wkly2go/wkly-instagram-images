@@ -183,7 +183,7 @@ function PdfMaker({ project, file, onClose }: { project: Project; file: Linked; 
 
 /** 프로젝트 폴더 안 '제안서' 폴더 (한 층 · 두 층 아래에서 찾고 없으면 '02.제안서' 를 만듦) */
 async function proposalFolder(token: string, root: string): Promise<string> {
-  const isProposal = (f: GFile) => f.mimeType === FOLDER_MIME && /제안/.test(f.name)
+  const isProposal = (f: GFile) => f.mimeType === FOLDER_MIME && /제안/.test(f.name.normalize('NFC'))
   const top = await listChildren(token, root, { foldersOnly: true })
   const hit = top.find(isProposal)
   if (hit) return hit.id

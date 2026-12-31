@@ -10,6 +10,7 @@ import { Link, useRouter } from '../../lib/router'
 import { emptyPopup, ITEM_CATS, openItems, readPopups, shortRange, shownName, type Found } from '../../lib/studio/popup'
 import type { PopupHead, PopupPart } from '../../lib/studio/popupApi'
 import { Badge, Button, Empty, SectionHead } from '../ui'
+import { PopupPlan } from './PopupPlan'
 import { RecentResults } from './RecentResults'
 import { stateOf } from './StudioMake'
 import './Interview.css'
@@ -50,18 +51,19 @@ export function PopupDesk({ part, reviews }: { part: PopupPart; reviews: Review[
   }
   const made = (p: PopupHead) => (part === 'item' ? p.items.length > 0 : !!p.intro.trim() || !!p.links.home || !!p.home_review_id), full = data.filter(made), bare = data.filter(p => !made(p))
   const ended = (p: PopupHead) => !!p.ends && p.ends < today
-  return (
+  return <>
+    {part === 'item' && !loading && !error && <PopupPlan rows={data} />}
     <div className="iva-cols">
       <section className="iva">
         <h2>{part === 'item' ? '팝업마다 만든 아이템' : '팝업 스케줄 글'}</h2>
         {error ? <p className="rv-sub">{error} <Button kind="outline" size="sm" onClick={reload}>다시 불러오기</Button></p>
           : data.length ? <ul className="iva-list pop-list">{(all || !full.length ? [...full, ...bare] : full).map(p => {
-            const s = part === 'home' ? (p.links.home ? { text: '배포완료', tone: 'gray' as const } : stateOf({ review_id: p.home_review_id }, reviews)) : stateOf({ review_id: p.item_review_id }, reviews), left = openItems(p.items, p.links).length, sent = p.items.length - left
+            const s = part === 'home' ? (p.links.home ? { text: '배포완료', tone: 'gray' as const } : stateOf({ review_id: p.home_review_id }, reviews)) : stateOf({ review_id: p.item_review_id }, reviews), rest = openItems(p.items, p.links), hand = rest.filter(i => p.item_hand[i.id]).length, left = rest.length - hand, sent = p.items.length - rest.length
             return <li key={p.id}><button type="button" className="rv-row" onClick={() => open(p.id)}>
               <span className="iva-name"><b>{shownName(p.title) || '이름 없는 팝업'}</b><span className="rv-sub">{[p.region, p.venue].filter(Boolean).join(' · ')}</span></span>
               <span className="iva-when"><span>{p.starts && p.ends ? shortRange(p.starts, p.ends) : '기간 미정'}</span>{ended(p) && <span>끝남</span>}</span>
-              <span className="iva-places">{part === 'home' ? !p.intro.trim() && !p.links.home && !p.home_review_id ? <span className="iva-place">스케줄 글 없음</span> : <><Badge tone={s.tone}>{s.text}</Badge>{!p.links.home && <span className="iva-place">이미지 허락: {p.permit}</span>}</>
-                : <>{sent > 0 && <Badge tone="gray">배포완료 {sent}</Badge>}{left > 0 ? <Badge tone={s.text === '배포완료' ? 'outline' : s.tone}>{s.text === '배포완료' ? '작성 중' : s.text} {left}</Badge> : !sent && <span className="iva-place">아이템 없음</span>}</>}</span>
+              <span className="iva-places">{part === 'home' ? !p.intro.trim() && !p.links.home && !p.home_review_id ? <span className="iva-place">스케줄 글 없음</span> : <><Badge tone={s.tone}>{s.text}</Badge>{/* 올린 뒤에 허락을 받으니, 올린 글도 허락 전이면 보임 */}{(!p.links.home || (!ended(p) && p.permit !== '허락' && p.permit !== '필요 없음')) && <span className="iva-place">이미지 허락: {p.permit}</span>}</>
+                : <>{sent > 0 && <Badge tone="gray">배포완료 {sent}</Badge>}{left > 0 ? <Badge tone={s.text === '배포완료' ? 'outline' : s.tone}>{s.text === '배포완료' ? '작성 중' : s.text} {left}</Badge> : !sent && !hand && <span className="iva-place">아이템 없음</span>}{hand > 0 && <Badge tone="outline">배포 대기 {hand}</Badge>}</>}</span>
               <ChevronRight size={16} aria-hidden="true" />
             </button></li>
           })}</ul>
@@ -78,8 +80,8 @@ export function PopupDesk({ part, reviews }: { part: PopupPart; reviews: Review[
         <section>
           <h3>만드는 순서</h3>
           {part === 'item'
-            ? <ol className="iva-steps"><li>팝업 정보를 채웁니다.</li><li>현장 사진을 한꺼번에 넣고 자르기와 밝기를 맞춥니다.</li><li>사진마다 분류, 소제목, 설명을 적습니다.</li><li>배포로 보내고, 승인되면 홈페이지에 올립니다.</li></ol>
-            : <ol className="iva-steps"><li>인트라넷이 매일 새 팝업을 찾아 이름, 장소, 기간을 채웁니다.</li><li>인트라넷이 이미지 허락, 인터뷰, 현장 취재를 요청하고 답을 읽어 적습니다.</li><li>허락받은 팝업의 글과 대표 사진을 넣고 배포로 보냅니다.</li><li>승인되면 홈페이지에 옮기고 주소를 적습니다.</li></ol>}
+            ? <ol className="iva-steps"><li>팝업 정보를 채웁니다.</li><li>현장 사진을 한꺼번에 넣고 자르기와 밝기를 맞춥니다.</li><li>사진마다 분류, 소제목, 설명을 적습니다.</li><li>배포로 보내고, 승인되면 금요일과 토요일에 올라갑니다.</li></ol>
+            : <ol className="iva-steps"><li>인트라넷이 매일 새 팝업을 찾아 이름, 장소, 기간을 채웁니다.</li><li>글과 공식 이미지를 원본 그대로 넣고, 이미지 출처를 적어 배포로 보냅니다.</li><li>&apos;확인하고 배포&apos;를 누르면 홈페이지에 올라갑니다. 이미지 허락을 기다리지 않습니다.</li><li>올린 뒤 이미지 허락을 받습니다. 거절하면 바로 내립니다.</li></ol>}
         </section>
         <details className="pop-manual" open={part === 'item' || undefined}><summary>직접 넣기</summary>
         <section>
@@ -95,7 +97,7 @@ export function PopupDesk({ part, reviews }: { part: PopupPart; reviews: Review[
         </details>
       </aside>
     </div>
-  )
+  </>
 }
 
 /** 홈페이지에 올라간 아이템 모두 */

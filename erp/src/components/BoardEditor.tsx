@@ -2,10 +2,15 @@
 // 실제 편집기는 BoardEditorCore.tsx (외부 협업방의 외부인 화면도 같이 씀 · 2026-11-27). 여기는 인트라넷 API · 로그인한 사람 · 알림 · 피그마 불러오기를 넘겨 줄 뿐.
 import { OFFICE_URL, openOffice } from '../lib/office'
 import { fromDrive } from '../lib/boardHandoff'
-import { lazy, Suspense, useMemo } from 'react'
+import { lazy, Suspense, useMemo, useRef, useState } from 'react'
+import { UserPlus } from 'lucide-react'
 import { useApp } from '../lib/app'
 import { useRouter } from '../lib/router'
-import BoardEditorCore from './BoardEditorCore'
+import BoardEditorCore, { type OutsideProps } from './BoardEditorCore'
+import { countLabel } from '../lib/collabStaff'
+import { useBoardRooms, useCollabUnread } from './CollabChat'
+import type { ShareBoard } from './BoardShare'
+import './BoardShare.css'
 import { BoardFigmaImport } from './BoardFigmaImport'
 import type { MeetingSource } from './BoardMeeting'
 import type { BoardScene } from '../lib/board'
@@ -15,9 +20,37 @@ import type { NewBoardStyle } from '../lib/boardStyles'
 const BoardNotes = lazy(() => import('./BoardNotes'))
 const BoardTalk = lazy(() => import('./BoardTalk'))
 const BoardHistory = lazy(() => import('./BoardHistory'))
+const BoardShare = lazy(() => import('./BoardShare').then(m => ({ default: m.BoardShare })))
+const BoardChat = lazy(() => import('./BoardShare').then(m => ({ default: m.BoardChat })))
+/** 외부 대화 칸을 펴 두었는지 (이 기기에서 기억) */
+const CHAT_KEY = 'wkly-board-outside'
+/** 이보다 좁으면 처음에는 접어 둠 — 대화를 펴면 그리기 판이 700px 아래로 줄어 편집기가 휴대폰 모양이 됨 */
+const CHAT_WIDE = 1440
 
 export default function BoardEditor({ id, embedded = false, onClose }: { id: string; embedded?: boolean; onClose?: () => void }) {
   const { api, me, toast } = useApp()
+  // 외부인과 공유 (2026-12-31): 공유한 방이 있으면 '외부 공유 중' + 옆 대화 칸. 넓은 화면에서만 처음부터 펴 둠
+  const { rooms, reload: reloadRooms } = useBoardRooms(id)
+  const outRooms = rooms ?? []
+  const { unread, reload: reloadUnread } = useCollabUnread(outRooms.length > 0)
+  const [chatOn, setChatOn] = useState(() => { try { return !embedded && window.innerWidth >= CHAT_WIDE && localStorage.getItem(CHAT_KEY) !== '0' } catch { return false } })
+  const [sharing, setSharing] = useState<ShareBoard | null>(null)
+  const moved = useRef<((projectId: string) => void) | null>(null)
+  const openChat = (on: boolean) => { setChatOn(on); try { if (!embedded && window.innerWidth >= CHAT_WIDE) localStorage.setItem(CHAT_KEY, on ? '1' : '0') } catch { /* 기억하지 못해도 됨 */ } }
+  const waiting = outRooms.reduce((n, r) => n + (unread[r.room.id] ?? 0), 0)
+  const outside = ({ board, busy, phone, free, onProject }: OutsideProps) => {
+    if (board.is_template || !rooms) return { head: null, side: null }
+    const open = chatOn && !busy
+    const share = (room?: string) => { moved.current = onProject; setSharing({ id: board.id, title: board.title, project_id: board.project_id ?? null, room }) }
+    return {
+      head: <>
+        {outRooms.length > 0 && <button type="button" className={`btn btn-outline btn-sm board-outbtn${open ? ' on' : ''}`} aria-pressed={open} aria-label={`외부 공유 중 · 대화 ${open ? '접기' : '열기'}${waiting ? ` · 새 글 ${waiting}` : ''}`} title={`외부 공유 중 · ${outRooms.map(r => r.room.title).join(' · ')}`} onClick={() => { if (!open) free(); openChat(!open) }}><i aria-hidden="true" />외부<span className="board-out-long"> 공유 중</span>{waiting > 0 && <em>{countLabel(waiting)}</em>}</button>}
+        {!outRooms.length && <button type="button" className="btn btn-outline btn-sm board-sharebtn" onClick={() => share()} title="외부인과 공유 — 로그인 없이 이 보드와 대화만 보는 링크 만들기" aria-label="외부인과 공유"><UserPlus size={13} /><span className="board-share-word"> <span className="board-share-long">외부인과 </span>공유</span></button>}
+      </>,
+      side: open && outRooms.length > 0 ? <Suspense fallback={null}><BoardChat rooms={outRooms} unread={unread} phone={phone} onRead={reloadUnread} onManage={share} onClose={() => openChat(false)} /></Suspense> : null,
+      close: () => openChat(false),
+    }
+  }
   const { query } = useRouter()
   const linkNote = embedded ? null : query.get('note'), linkTalk = embedded ? null : query.get('comment')
   // 드라이브 ↔ 인트라넷 연동 규칙: 보드 PDF 는 그 프로젝트 드라이브(수신방)에 새 파일로 — 기존 자료는 안 건드림
@@ -76,7 +109,9 @@ export default function BoardEditor({ id, embedded = false, onClose }: { id: str
     },
     open: (src: { id: string; name: string }, done: (file: File) => void) => openOffice({ name: src.name, driveId: src.id, onDone: s => done(fromDrive(s.file, s.id)) }),
   } : undefined, [api])
-  return <BoardEditorCore docs={docs} design={design} linkNote={linkNote} id={id} embedded={embedded} onClose={onClose} api={api} me={{ id: me.id, name: me.name }} toast={toast} figma={p => <BoardFigmaImport {...p} />} figmaSync={figmaSync} saveToDrive={saveToDrive} meeting={meeting}
+  return <><BoardEditorCore outside={outside} docs={docs} design={design} linkNote={linkNote} id={id} embedded={embedded} onClose={onClose} api={api} me={{ id: me.id, name: me.name }} toast={toast} figma={p => <BoardFigmaImport {...p} />} figmaSync={figmaSync} saveToDrive={saveToDrive} meeting={meeting}
     talk={p => <Suspense fallback={null}><BoardTalk {...p} link={linkTalk} /></Suspense>} history={p => <Suspense fallback={null}><BoardHistory {...p} /></Suspense>}
     notes={p => <Suspense fallback={<aside className="bnotes"><p className="bnotes-empty" role="status">노트를 여는 중입니다.</p></aside>}><BoardNotes {...p} link={linkNote} meeting={meeting} /></Suspense>} />
+    {sharing && <Suspense fallback={null}><BoardShare board={sharing} over onClose={() => setSharing(null)} onChange={reloadRooms} onProject={p => moved.current?.(p)} /></Suspense>}
+  </>
 }

@@ -1,9 +1,9 @@
 // 팝업 스케줄 · 팝업 아이템의 글과 확인 규칙, 목록 파일 읽기
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { emptyItem, emptyPopup, gmailUrl, homeHtml, homeIssues, itemIssues, itemOfFile, itemText, longRange, openItems, permitMail, queueRows, readPopups, readPosted, readRange, regionOf, shortRange } from '../src/lib/studio/popup.ts'
+import { emptyItem, emptyPopup, gmailUrl, homeHtml, homeIssues, itemIssues, itemOfFile, itemText, longRange, nextItems, openItems, permitMail, queueRows, readPopups, readPosted, readRange, regionOf, shortRange } from '../src/lib/studio/popup.ts'
 
-const doc = (x = {}) => ({ ...emptyPopup(), title: '예시 팝업', venue: '예시관 1층', address: '서울 성동구 예시로 10', district: '서울 성동구', start: '2026-12-18', end: '2027-01-03', hours: '매일 11:00 – 20:00', intro: '유리 조명 서른 점을 방 세 곳에 나누어 걸었다. 방마다 밝기를 다르게 맞춰 같은 조명도 다르게 보인다.', info: '첫 방에는 탁상 조명을 두었다.', note: '밝기를 차례로 낮췄다.', official: 'https://example.com/a', sources: 'https://example.com/a', cover: 'p1', ...x })
+const doc = (x = {}) => ({ ...emptyPopup(), title: '예시 팝업', venue: '예시관 1층', address: '서울 성동구 예시로 10', district: '서울 성동구', start: '2026-12-18', end: '2027-01-03', hours: '매일 11:00 – 20:00', intro: '유리 조명 서른 점을 방 세 곳에 나누어 걸었다. 방마다 밝기를 다르게 맞춰 같은 조명도 다르게 보인다.', info: '첫 방에는 탁상 조명을 두었다.\n이미지 출처: 예시 공식 인스타그램(@example)', note: '밝기를 차례로 낮췄다.', official: 'https://example.com/a', sources: 'https://example.com/a', cover: 'p1', ...x })
 const thing = (x = {}) => ({ ...emptyItem('js1', 'p1'), heading: '입구의 종탑', body: '입구에 종탑을 세웠다.', ...x })
 const stops = list => list.filter(i => i.block).map(i => i.text)
 
@@ -17,10 +17,10 @@ test('기간: 해가 바뀌면 뒤에도 연도를 쓴다', () => {
 test('지역은 주소로 고른다', () => {
   assert.equal(regionOf('서울 송파구 올림픽로 300'), '잠실'); assert.equal(regionOf('서울 중구 을지로 1'), '도심')
 })
-test('스케줄 글: 빠진 것과 쓰지 않는 말을 막고, 허락 전이면 알려 준다', () => {
+test('스케줄 글: 빠진 것과 쓰지 않는 말을 막고, 허락은 올린 뒤에 받으니 거절만 막는다', () => {
   assert.deepEqual(homeIssues(doc(), '허락', '2026-12-25'), [])
-  assert.deepEqual(stops(homeIssues(doc(), '요청함', '2026-12-25')), [])
-  assert.equal(homeIssues(doc(), '요청함', '2026-12-25').length, 1)
+  for (const permit of ['요청 전', '요청함', '필요 없음']) assert.deepEqual(homeIssues(doc(), permit, '2026-12-25'), [])
+  for (const info of ['첫 방에는 탁상 조명을 두었다.', '첫 방에는 탁상 조명을 두었다.\n이미지 출처:']) assert.ok(stops(homeIssues(doc({ info }), '허락', '2026-12-25'))[0].includes('이미지 출처'))
   assert.equal(stops(homeIssues(doc(), '거절', '2026-12-25')).length, 1)
   for (const bad of [{ cover: '' }, { end: '2026-12-20', start: '2026-12-10' }, { start: '2027-02-01' }, { sources: 'https://popga.co.kr/1' }, { instagram: 'https://example.com/x' }, { official: 'javascript:alert(1)' }, { note: '놓치지 마세요' }, { intro: `${doc().intro}!` }, { hours: '' }]) assert.ok(stops(homeIssues(doc(bad), '허락', '2026-12-25')).length, JSON.stringify(bad))
 })
@@ -55,7 +55,17 @@ test('조사한 팝업 목록: 모르는 허락 상태는 요청 전으로 두�
 test('사진 이름으로 아이템을 찾고, 허락 메일은 공개된 메일 주소로만 연다', () => {
   const items = [thing({ photo: '' })]
   assert.equal(itemOfFile(items, '01_js1.jpg'), items[0]); assert.equal(itemOfFile(items, 'xjs1.jpg'), undefined)
-  assert.ok(permitMail(doc()).body.includes('예시 팝업'))
+  assert.ok(permitMail(doc()).body.includes('소개하려고 합니다'))
+  const after = permitMail(doc(), 'https://www.thewklyn.com/schedule/?idx=1').body
+  assert.ok(after.includes('올린 글: https://www.thewklyn.com/schedule/?idx=1') && after.includes('바로 내리겠습니다') && !after.includes('소개하려고'))
   assert.ok(gmailUrl(doc({ contact: 'press@example.com' })).includes('to=press%40example.com'))
   assert.ok(gmailUrl(doc({ contact: '전화 문의' })).includes('to=&'))
+})
+
+test('한 팝업의 아이템이 20건을 넘으면 20건씩 나눠 보냄', () => {
+  const items = Array.from({ length: 35 }, (_, i) => ({ id: `a${i + 1}` })), links = {}
+  const first = nextItems(items, links)
+  assert.equal(first.length, 20)
+  for (const i of first) links[i.id] = 'https://www.thewklyn.com/x'
+  assert.deepEqual(nextItems(items, links).map(i => i.id), items.slice(20).map(i => i.id))
 })

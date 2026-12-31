@@ -1,7 +1,9 @@
 import type { CapabilityResult } from './capability'
 import { cleanFolded } from './menuFold'
 import type { DocVersion } from './submitDocs'
+import type { DocConfirm, DocConfirmLook } from './docConfirm'
 import type { SenderRule, UnlinkedSender } from './mailSenders'
+import type { ContactSuggestion } from './contactSuggest'
 import type { UsageCheck } from './usageChecks'
 import type { Poll } from './polls'
 import { getCompany } from './company'
@@ -21,6 +23,8 @@ import type { AdBatchApi } from './studio/adBatchApi'
 import type { AutoWeekApi } from './studio/autoWeekApi'
 import type { AdPhotosApi } from './studio/adPhotosApi'
 import { lazyApi } from './lazyApi'
+import type { BidApi } from './bidApi'
+import type { MailSendApi } from './mailApi'
 import { createSupabaseReelPublishApi } from './reelPublishApi'
 import type { CommentApi } from './commentApi'
 import type { BacklinkApi } from './studio/backlinkApi'
@@ -28,6 +32,7 @@ import type { DraftApi } from './studio/draftApi'
 import type { OutreachApi } from './studio/outreachApi'
 import { createSupabaseTrafficApi } from './trafficApi'
 import type { SearchIndexApi } from './searchIndexApi'
+import type { SeoDeskApi } from './seoDeskApi'
 import type { ConnectApi } from './connectApi'
 import { createSupabaseStudioApi } from './studio/studioApi'
 import { createSupabaseTrashApi } from './studio/trashApi'
@@ -38,7 +43,7 @@ import type { HomePostApi } from './studio/homePostApi'
 import type { TrendApi } from './studio/trendApi'
 import type { StoryApi } from './studio/storyApi'
 import type { PopupApi } from './studio/popupApi'
-import { ARTICLE_NAMES, BACKLINK_NAMES, CONNECT_NAMES, FIGMA_NAMES, HOME_NAMES, INDEX_NAMES, LETTER_NAMES, STORY_NAMES, TREND_NAMES } from './lazyNames'
+import { ARTICLE_NAMES, BACKLINK_NAMES, CONNECT_NAMES, FIGMA_NAMES, HOME_NAMES, INDEX_NAMES, SEO_DESK_NAMES, LETTER_NAMES, MAIL_NAMES, STORY_NAMES, TREND_NAMES } from './lazyNames'
 import { POPUP_NAMES } from './studio/popupNames'
 import { createSupabaseBoardApi } from './boardApi'
 import type { FigmaApi } from './figmaApi'
@@ -73,6 +78,7 @@ import { isHiddenName, isReferencePath } from './gdrive'
 import type { FieldUpload, KakaoImport, KakaoMessage, MailFile, SlackChannel, SlackLink, SlackMessage, LedgerStatus, MailItem, MaterialItem, MaterialMove, MaterialStockRow } from './types'
 import { ApiError, CHAT_FILE_MAX, EXCHANGE_FILE_MAX, groupIps, type AgentDraft, type Api, type DriveEnsureResult, type DriveFolder, type DriveStatus, type ImportResult, type OrderLine } from './api'
 import { desktop } from './desktop'
+import { ilikeOr, searchWords } from './nfc'
 import type {
   SavedItem,
   Subscription,
@@ -119,6 +125,7 @@ import type {
   Payment,
   Profile,
   Project,
+  FinanceLog,
   ProjectFinance,
   AdCampaign,
   AdCreative,
@@ -289,17 +296,20 @@ export function createSupabaseApi(url: string, key: string): Api {
     ...createSupabaseContentPerfApi(sb),
     ...createSupabaseAdPlanApi(sb),
     ...createSupabaseAbTestApi(sb),
+    ...lazyApi<MailSendApi>(() => import('./mailApi').then(m => m.createSupabaseMailApi(sb)), MAIL_NAMES),
+    ...lazyApi<BidApi>(() => import('./bidApi').then(m => m.createSupabaseBidApi(sb)), { getProjectBid: 1, saveProjectBid: 1, createReceipts: 1, addInvoiceTasks: 1 }),
     ...lazyApi<ContentPlansApi>(() => import('./contentPlansApi').then(m => m.createSupabaseContentPlansApi(sb)), { contentPlans: 1, saveContentPlan: 1, studioDrafts: 1 }),
     ...lazyApi<AdPhotosApi>(() => import('./studio/adPhotosApi').then(m => m.createSupabaseAdPhotosApi(sb)), { adPhotos: 1, setAdPhotoActive: 1 }),
     ...lazyApi<DraftApi>(() => import('./studio/draftApi').then(m => m.createSupabaseDraftApi(sb)), { listDrafts: 1, saveDraft: 1, setDraft: 1, askTrend: 1 }),
     ...lazyApi<OutreachApi>(() => import('./studio/outreachApi').then(m => m.createSupabaseOutreachApi(sb)), { outreachDesk: 1, listOutreach: 1, switchOutreach: 1, findPopups: 1, approveOutreach: 1, setOutreach: 1 }),
-    ...lazyApi<AutoWeekApi>(() => import('./studio/autoWeekApi').then(m => m.createSupabaseAutoWeekApi(sb)), { autoDesk: 1, autoSlots: 1, autoPopups: 1, setPermit: 1, switchAuto: 1, makeAuto: 1, rewriteHowto: 1, approveAuto: 1, setAuto: 1, readyAuto: 1, saveMeal: 1 }),
+    ...lazyApi<AutoWeekApi>(() => import('./studio/autoWeekApi').then(m => m.createSupabaseAutoWeekApi(sb)), { autoDesk: 1, autoSlots: 1, autoRoundups: 1, autoPopups: 1, setPermit: 1, switchAuto: 1, makeAuto: 1, rewriteHowto: 1, approveAuto: 1, setAuto: 1, readyAuto: 1, saveMeal: 1 }),
     ...lazyApi<AdBatchApi>(() => import('./studio/adBatchApi').then(m => m.createSupabaseAdBatchApi(sb)), { adBatchDesk: 1, adBatches: 1, makeAdBatch: 1, decideAdBatch: 1, switchAdBatch: 1 }),
     ...createSupabaseReelPublishApi(sb),
     ...lazyApi<CommentApi>(() => import('./commentApi').then(m => m.createSupabaseCommentApi(sb)), { commentDesk: 1, listComments: 1, switchCommentReply: 1, checkComments: 1, sendComment: 1, skipComment: 1, caredComment: 1, hideComment: 1, connectYoutubeComments: 1 }),
     ...lazyApi<BacklinkApi>(() => import('./studio/backlinkApi').then(m => m.createSupabaseBacklinkApi(sb)), BACKLINK_NAMES),
     ...createSupabaseTrafficApi(sb),
     ...lazyApi<SearchIndexApi>(() => import('./searchIndexApi').then(m => m.createSupabaseSearchIndexApi(sb)), INDEX_NAMES),
+    ...lazyApi<SeoDeskApi>(() => import('./seoDeskApi').then(m => m.createSupabaseSeoDeskApi(sb)), SEO_DESK_NAMES),
     ...lazyApi<ConnectApi>(() => import('./connectApi').then(m => m.createSupabaseConnectApi(sb)), CONNECT_NAMES),
     ...createSupabaseStudioApi(sb),
     ...createSupabaseTrashApi(sb),
@@ -703,6 +713,9 @@ export function createSupabaseApi(url: string, key: string): Api {
     async saveFinance(f) {
       const body = strip(f, READONLY) as Record<string, unknown>
       return must(await sb.from('project_finances').upsert(body, { onConflict: 'project_id' }).select().single()) as ProjectFinance
+    },
+    async listFinanceLog(projectId) {
+      return must(await sb.from('project_finance_log').select('old_amount, new_amount, changed_by, changed_at').eq('project_id', projectId).order('changed_at', { ascending: false }).order('id', { ascending: false }).limit(3)) as FinanceLog[]
     },
     // ---------- 입출금 장부 (서버가 관리자 + 잠금 해제 여부를 확인) ----------
     async ledgerStatus() {
@@ -1544,6 +1557,13 @@ export function createSupabaseApi(url: string, key: string): Api {
     async unlinkProjectContact(projectId, contactId) {
       must(await sb.from('project_contacts').delete().eq('project_id', projectId).eq('contact_id', contactId).select('project_id'))
     },
+    async listContactSuggestions(projectId) {
+      return must(await sb.rpc('project_contact_suggest', { p_project: projectId ?? null })) as ContactSuggestion[]
+    },
+    async skipContactSuggestion(projectId, email, on) {
+      const t = sb.from('project_contact_skips')
+      must(on ? await t.upsert({ project_id: projectId, email }, { ignoreDuplicates: true }).select('email') : await t.delete().eq('project_id', projectId).eq('email', email).select('email'))
+    },
     async listProjectMembers(projectId) {
       const { data, error } = await sb.from('project_members').select('*').eq('project_id', projectId).order('created_at')
       return error ? [] : (data as ProjectMember[]) // 0050 미적용
@@ -1828,12 +1848,48 @@ export function createSupabaseApi(url: string, key: string): Api {
       if (error) throw new ApiError(error.message)
     },
     async listProjectDocuments(projectId) {
-      const { data, error } = await sb.from('project_documents').select('id, project_id, kind, title, version, doc_date, amount_supply, status, url, drive_id, note, is_latest, created_at').eq('project_id', projectId).order('doc_date', { ascending: false }).limit(300)
+      const { data, error } = await sb.from('project_documents').select('id, project_id, kind, title, version, doc_date, amount_supply, status, url, drive_id, note, is_latest, created_at, source, file_name, amount_read, confirmed_at').eq('project_id', projectId).order('doc_date', { ascending: false }).limit(300)
       if (error) throw new ApiError(error.message)
       return (data ?? []) as DocVersion[]
     },
+    // 대표 확인 (2026-12-31): 넣고 결정하는 길은 DB 함수뿐 — approvals 를 직접 고치면 막힘
+    async listDocConfirms(projectId) {
+      const { data, error } = await sb.rpc('doc_confirm_list', { p_project: projectId })
+      if (error) throw new ApiError(error.message)
+      return (data ?? []) as DocConfirm[]
+    },
+    async requestDocConfirm(docId, { due, note, label }) {
+      const { data, error } = await sb.rpc('doc_confirm_request', { p_doc: docId, p_due: due, p_note: note.trim() || null, p_label: label.trim().slice(0, 20) || null })
+      if (error) throw new ApiError(error.message)
+      return data as string
+    },
+    async lookDocConfirm(approvalId) {
+      const { data, error } = await sb.rpc('doc_confirm_look', { p_id: approvalId })
+      if (error) throw new ApiError(error.message)
+      return (data as DocConfirmLook | null) ?? null
+    },
+    async decideDocConfirm(approvalId, ok, comment, seen) {
+      const { error } = await sb.rpc('doc_confirm_decide', { p_id: approvalId, p_ok: ok, p_comment: comment, p_seen_drive: seen.drive, p_seen_mark: seen.mark, p_seen_amount: seen.amount })
+      if (error) throw new ApiError(error.message)
+    },
+    async listConfirmedQuotes() {
+      return await pageAll<DocVersion>(() => sb.from('project_documents').select('id, project_id, kind, title, version, doc_date, amount_supply, status, url, drive_id, note, is_latest, created_at').eq('kind', '견적서').eq('status', '확정').order('id'))
+    },
     async setProjectDocumentStatus(id, status) {
       const { error } = await sb.from('project_documents').update({ status }).eq('id', id)
+      if (error) throw new ApiError(error.message)
+    },
+    async addProjectDocument(p) {
+      const { data, error } = await sb.rpc('project_document_add', { p })
+      if (error) throw new ApiError(error.message)
+      return (data as string | null) ?? null
+    },
+    async setProjectDocumentAmount(id, n) {
+      const { error } = await sb.from('project_documents').update({ amount_supply: n }).eq('id', id)
+      if (error) throw new ApiError(error.message)
+    },
+    async renameProjectDocument(ids, title) {
+      const { error } = await sb.rpc('project_document_rename', { p_ids: ids, p_title: title })
       if (error) throw new ApiError(error.message)
     },
     async listPayeeBankbooks() {
@@ -2028,11 +2084,14 @@ export function createSupabaseApi(url: string, key: string): Api {
       return shownFiles(await pageAll<DriveIndexFile>(() => sb.from('drive_index').select(DRIVE_COLS).eq('project_id', projectId).eq('parent_id', folderId).or('mime_type.like.image/%,mime_type.like.video/%').order('name').order('id')))
     },
     async findDriveIndex(projectId, words) {
-      // or() 글을 깨거나 뜻이 바뀌는 글자는 빼고 찾음
-      const w = words.replace(/[%_*,()"\\]/g, ' ').trim().replace(/\s+/g, '%')
-      if (!w) return []
-      const any = [...new Set([w.normalize('NFC'), w.normalize('NFD')])].flatMap(x => ['name', 'path', 'modified_by'].map(c => `${c}.ilike."%${x}%"`)).join(',')
-      return shownFiles(must(await sb.from('drive_index').select(DRIVE_COLS).eq('project_id', projectId).neq('mime_type', 'application/vnd.google-apps.folder').or(any).order('modified_at', { ascending: false, nullsFirst: false }).order('id').limit(300)) as DriveIndexFile[])
+      // 낱말마다 모두 맞는 것만 · 순서는 상관없음 (2026-12-31)
+      const ws = searchWords(words).slice(0, 6)
+      if (!ws.some(w => /[\p{L}\p{N}]/u.test(w))) return []
+      const q = ws.reduce((b, w) => b.or(ilikeOr(['name', 'path', 'modified_by'], w)), sb.from('drive_index').select(DRIVE_COLS).eq('project_id', projectId).neq('mime_type', 'application/vnd.google-apps.folder'))
+      return shownFiles(must(await q.order('modified_at', { ascending: false, nullsFirst: false }).order('id').limit(300)) as DriveIndexFile[])
+    },
+    async searchDrive(words) {
+      return words.trim().length < 2 ? [] : shownFiles(must(await sb.rpc('drive_search', { p_q: words.trim(), p_limit: 40 })) as DriveIndexFile[])
     },
     driveAccessToken: () => invokeDrive<{ token: string; expires_at: number }>({ action: 'token' }),
     async driveSync(full) {

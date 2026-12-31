@@ -1,6 +1,7 @@
 import { AlertTriangle, CalendarClock, CircleCheck, Coins, Gauge, Hourglass, PieChart, Users, Wallet } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useApp } from '../lib/app'
+import { setCompany, type CompanyKey } from '../lib/company'
 import { addDays, manwon, shortDate } from '../lib/date'
 import { isOpen, projectMoney, supply } from '../lib/finance'
 import { Link } from '../lib/router'
@@ -28,6 +29,7 @@ const days = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) 
 const dateOf = (p: Payment) => p.due_date ?? p.requested_date
 
 export function DashInsights({
+  company,
   projects,
   tasks,
   clients,
@@ -35,6 +37,8 @@ export function DashInsights({
   money,
   today,
 }: {
+  /** 이 인사이트의 회사 — 결제 대장 · 거래처로 갈 때 그 회사를 고른 채로 */
+  company: CompanyKey
   projects: Project[]
   tasks: Task[]
   clients: Client[]
@@ -72,7 +76,7 @@ export function DashInsights({
     const ids = [...new Set(list.map(p => p.project_id).filter(Boolean))]
     if (ids.length === 1 && list.every(p => p.project_id)) return `/projects?id=${ids[0]}`
     const dir = list[0]?.direction ?? '수금'
-    return `/payments?dir=${encodeURIComponent(dir)}&st=late${name ? `&q=${encodeURIComponent(name)}` : ''}`
+    return `/projects?view=payments&dir=${encodeURIComponent(dir)}&st=late${name ? `&q=${encodeURIComponent(name)}` : ''}`
   }
   const out: Insight[] = []
   out.push({
@@ -85,7 +89,7 @@ export function DashInsights({
       worst.net < 0
         ? `${shortDate(worst.from)} 주 지급이 입금보다 ${manwon(-worst.net)} 많음 · 수금 일정 당기기 검토`
         : `앞으로 4주 입금 ${manwon(weeks.reduce((n, w) => n + w.inn, 0))} · 지급 ${manwon(weeks.reduce((n, w) => n + w.out, 0))}`,
-    to: '/payments?sub=run',
+    to: '/projects?view=payments&sub=run',
   })
 
   // 2) 미수 연령
@@ -234,7 +238,7 @@ export function DashInsights({
       </div>
       <div className="ins-grid">
         {out.map(i => (
-          <Link key={i.key} to={i.to ?? '#'} className={`ins-card ${i.tone}`}>
+          <Link key={i.key} to={i.to ?? '#'} className={`ins-card ${i.tone}`} onNavigate={() => /^\/(clients|projects\?view=payments)/.test(i.to ?? '') && setCompany(company)}>
             <span className="ins-icon">
               <i.icon size={15} aria-hidden="true" />
             </span>

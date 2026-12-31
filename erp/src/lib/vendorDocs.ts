@@ -3,7 +3,8 @@ import type { ProjectDoc } from './api'
 // 업체 견적서 (2026-12-03 대표 지시 '업체 견적 바로 볼 수 있도록 만들어')
 //  - 프로젝트 문서(project_docs · 종류 '견적서')에 이름을 '[업체명] 파일이름' 으로 저장 → DB 변경 없이 업체마다 구분
 //  - 이름표가 어느 업체와도 안 맞는 견적서는 발주처(매출)에게 낸 우리 견적서로 봄
-const norm = (s: string) => s.replace(/\s|㈜|\(주\)|주식회사/g, '').toLowerCase()
+// 맥에서 올린 파일 이름은 풀어쓴 한글이라 견줄 때 맞춤 (2026-12-31)
+const norm = (s: string) => s.normalize('NFC').replace(/\s|㈜|\(주\)|주식회사/g, '').toLowerCase()
 // 이름표 뒤 빈칸은 있어도 없어도 같음 (2026-12-17 '[원아크릴]아트리어-포켓몬.xls' 처럼 붙여 쓴 것이 우리 견적서로 잘못 보이던 것)
 const tagOf = (name: string) => /^\[([^\]]+)\]\s*/.exec(name)?.[1] ?? null
 

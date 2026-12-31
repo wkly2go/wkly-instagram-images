@@ -7,8 +7,10 @@ import { FileText, Inbox, Link2, Mail, Paperclip, RefreshCw, Search, X } from 'l
 import { useApp, useAsync } from '../lib/app'
 import { shortDate } from '../lib/date'
 import { linkReason } from '../lib/mailSenders'
+import { latestThreads } from '../lib/mailRules'
 import { gmailThreadUrl, type MailFile, type MailItem, type Project } from '../lib/types'
 import { openLink } from './WebSearch'
+import { MailOutbox, RecentThreads } from './MailOutbox'
 import { Link } from '../lib/router'
 import { SectionHead } from './ui'
 
@@ -40,7 +42,7 @@ export function ProjectMails({ project, toolsOnly = false }: { project: Project;
   const saved = savedAll.filter(f => f.source !== 'drive')
   const [all, setAll] = useState(false)
   // 같은 대화는 최신 한 통만
-  const threads = [...new Map(data.map(m => [m.thread_id, m])).values()]
+  const threads = latestThreads(data)
   const files = saved.length > 0 && (
     <div className="mail-files">
       <span className="t-cap">받은 파일 · 드라이브 수신방</span>
@@ -63,6 +65,8 @@ export function ProjectMails({ project, toolsOnly = false }: { project: Project;
           <MailLinkFix project={project} threads={threads} />
           <Link className="btn btn-outline btn-sm" to={`/mail-links?project=${project.id}`} title="어느 프로젝트에도 안 붙은 메일을 보낸 사람별로 보고, 한 번만 프로젝트를 정합니다"><Inbox size={13} /> 안 붙은 메일</Link>
         </span>
+        <MailOutbox projectId={project.id} />
+        <RecentThreads threads={threads} projectId={project.id} />
         {files}
       </div>
     )
@@ -71,6 +75,7 @@ export function ProjectMails({ project, toolsOnly = false }: { project: Project;
     return (
       <section className="section" aria-label="메일">
         <SectionHead title="메일" count="0" right={refreshBtn} />
+        <MailOutbox projectId={project.id} />
         <span className="t-cap">아직 이 프로젝트로 연결된 메일이 없습니다. 메일 제목에 연번 · 프로젝트 이름이 있으면 자동으로 연결됩니다.</span>
       </section>
     )
@@ -83,6 +88,7 @@ export function ProjectMails({ project, toolsOnly = false }: { project: Project;
             {refreshBtn}
           </span>
         } />
+      <MailOutbox projectId={project.id} />
       <ul className="mail-list">
         {shown.map(m => (
           <li key={m.id}>

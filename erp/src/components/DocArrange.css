@@ -1,0 +1,31 @@
+/* 회사 자료실 묶음 정리 — 평평한 면 + 옅은 선 (토큰만) */
+.doc-arr-how { margin: 0; color: var(--tx-sub); font-size: var(--fs-body); }
+.doc-arr-h { flex-wrap: nowrap; }
+.doc-arr-h .input { flex: 1; min-width: 0; max-width: 520px; font-size: var(--fs-sub); font-weight: 600; }
+.doc-arr-h > span { flex: none; margin-right: auto; padding-left: 4px; }
+.doc-arr .icon-btn { flex: none; }
+.doc-arr .icon-btn:disabled { opacity: .35; }
+.doc-arr-none { margin: 10px 0; padding: 14px 12px; border: 1px dashed var(--fx-stroke); border-radius: 6px; color: var(--tx-sub); font-size: var(--fs-body); }
+.doc-arr .doc-group.over > .doc-arr-none, .doc-arr .doc-card.over { border-color: var(--v9-ink); outline: 1px solid var(--v9-ink); }
+.doc-arr .doc-card.drag { opacity: .45; }
+.doc-arr-grip { cursor: grab; }
+.doc-arr-f { display: grid; gap: 4px; min-width: 0; }
+.doc-arr-f > span { display: flex; justify-content: space-between; gap: 6px; color: var(--tx-sub); }
+.doc-arr-f em { display: inline-flex; align-items: center; gap: 3px; font-style: normal; white-space: nowrap; }
+.doc-arr textarea.input { min-height: 0; height: auto; resize: none; line-height: 1.4; }
+.doc-arr-move { display: flex; align-items: end; gap: 6px; margin-top: auto; }
+.doc-arr-move .doc-arr-f { flex: 1; }
+.doc-arr-move select { width: 100%; }
+.doc-arr-bar { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; gap: 8px; margin-top: 14px; padding: 10px 12px; border: 1px solid var(--fx-stroke-strong); border-radius: 8px; background: var(--v8-card); font-size: var(--fs-body); }
+.doc-arr-bar span { flex: 1; min-width: 0; color: var(--tx-sub); }
+.doc-arr-bar .btn { white-space: nowrap; }
+/* 휴대폰: 그림을 왼쪽에 작게 두어 한 화면에 여러 장이 보이고, 저장 띠는 아래 메뉴 위 · 비서 단추 왼쪽까지만 */
+@media (max-width: 640px) {
+  .doc-arr .doc-card { flex-direction: row; }
+  .doc-arr-grip { flex: none; width: 104px; border-right: 1px solid var(--v8-line); background: var(--v8-bg); }
+  .doc-arr .doc-card-body { min-width: 0; }
+  .doc-arr-grip .doc-card-cover { border-bottom: 0; }
+  .doc-arr-bar { bottom: calc(76px + env(safe-area-inset-bottom)); margin-right: 72px; flex-wrap: wrap; }
+  .doc-arr-bar span { flex-basis: 100%; }
+  .doc-arr-bar .btn { flex: 1; }
+}

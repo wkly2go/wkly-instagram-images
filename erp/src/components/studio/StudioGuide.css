@@ -11,3 +11,12 @@
 .sg dd { margin: 0; }
 .sg ul:not([role]) { display: grid; gap: 7px; margin: 0; padding-left: 18px; line-height: 1.6; }
 @media (max-width: 640px) { .sg-two { grid-template-columns: minmax(0, 1fr); } }
+/* 제작 규칙 창 (2026-12-31) */
+.sg ul.mr:not([role]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; line-height: 1.5; }
+.mr > li { display: grid; align-content: start; gap: 10px; padding: 12px; border: 1px solid var(--fx-stroke); border-radius: 3px; }
+.mr > .mr-all { grid-column: 1 / -1; }
+.mr header { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 30px; }
+.sg .mr h3 { margin: 0; }
+.sg .mr dl div { grid-template-columns: 58px minmax(0, 1fr); align-items: start; }
+.mr dt { color: var(--tx-sub); }
+@media (max-width: 640px) { .sg ul.mr:not([role]) { grid-template-columns: minmax(0, 1fr); } }

@@ -1,18 +1,39 @@
 import { isOpenProject } from '../lib/types'
-import { useMemo } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { useApp, useAsync } from '../lib/app'
 import { addMonths, manwon, shortDate, toDateKey, todayKey, weekRange, periodLabel } from '../lib/date'
 import { budgetByCategory, isOverdue, monthlyFlow, paymentChecks, paymentRun, projectMoney, runMonday, upcomingPayments, vendorSummary } from '../lib/finance'
 import { Link, useRouter } from '../lib/router'
 import { DIVISIONS, DIVISION_KEYS, projectBrand, type BudgetLine, type Client, type Payment, type Project, type ProjectFinance, type Task } from '../lib/types'
-import { BarChart, FlowChart, HBarChart, Meter, StackBar, shortMan } from '../components/charts'
+import { BarChart, FlowChart, HBarChart, Meter, StackBar } from '../components/charts'
 import { Badge, Empty, type Tone } from '../components/ui'
 import { DashInsights } from '../components/DashInsights'
+import { COMPANIES, companyOfProject, setCompany, type CompanyKey } from '../lib/company'
+import { byCompany, type CompanySlice } from '../lib/moneyCheck'
+import './ProjectDashboard.css'
 
 interface FinData {
   finances: ProjectFinance[]
   payments: Payment[]
   lines: BudgetLine[]
+}
+
+type MoneyMap = Map<string, ReturnType<typeof projectMoney>>
+/** 회사마다 나눈 자료 (2026-12-31) — 이 화면의 돈은 늘 아트리어 | 더위클리 따로. 두 회사를 더한 금액을 만들지 말 것 */
+type Split = Record<CompanyKey | 'none', CompanySlice<Project>>
+
+/** 왼쪽 아트리어 · 오른쪽 더위클리 (좁으면 위아래) */
+function CompanyPair({ children }: { children: (company: CompanyKey) => ReactNode }) {
+  return (
+    <div className="co-pair">
+      {(['AR', 'TW'] as const).map(c => (
+        <div key={c} className="co-col" role="group" aria-label={COMPANIES[c].label}>
+          <span className="co-name">{COMPANIES[c].label}</span>
+          {children(c)}
+        </div>
+      ))}
+    </div>
+  )
 }
 
 const pct = (n: number | null | undefined, digits = 1) => (n == null || !isFinite(n) ? '–' : `${n.toFixed(digits)}%`)
@@ -42,93 +63,100 @@ export function ProjectDashboard({ projects, tasks, clients }: { projects: Proje
     return m
   }, [projects, fin, today])
 
+  const split = useMemo(() => byCompany(projects, fin.payments), [projects, fin.payments])
+  const months = Array.from({ length: 6 }, (_, i) => addMonths(today.slice(0, 7), i - 5))
+
   return (
     <div className="col gap-12">
-      {admin ? <AdminKpis projects={projects} fin={fin} money={money} today={today} /> : <MemberKpis projects={projects} tasks={tasks} today={today} />}
-      {admin && <CheckStrip fin={fin} projects={projects} today={today} />}
-      <DashInsights projects={projects} tasks={tasks} clients={clients} fin={fin} money={money} today={today} />
-      <Orders projects={projects} money={money} today={today} admin={admin} />
+      {admin ? <AdminKpis projects={projects} split={split} money={money} today={today} /> : <MemberKpis projects={projects} tasks={tasks} today={today} />}
+      {admin && <CheckStrip fin={fin} split={split} projects={projects} today={today} />}
+      <CompanyPair>
+        {c => {
+          const ids = new Set(split[c].projects.map(p => p.id))
+          return <DashInsights company={c} projects={split[c].projects} tasks={tasks.filter(t => t.project_id && ids.has(t.project_id))} clients={clients} fin={split[c]} money={money} today={today} />
+        }}
+      </CompanyPair>
+      <Orders projects={projects} split={split} money={money} today={today} admin={admin} />
       <ProgressBoard projects={projects} tasks={tasks} today={today} />
       <OwnerProgress projects={projects} tasks={tasks} money={money} today={today} />
       {admin && (
         <>
           <Profitability projects={projects} money={money} />
           <BudgetAlerts projects={projects} fin={fin} />
-          <Vendors payments={fin.payments} clients={clients} today={today} />
+          <Vendors split={split} clients={clients} today={today} />
           <section className="section" aria-label="월별 수금·지급">
             <div className="section-h">
               <span className="t-bodyb">월별 수금 · 지급</span>
-              <span className="cap">단위: 만원 · 완료 기준 · 공급가액</span>
+              <span className="cap">완료 기준 · 공급가액</span>
             </div>
-            <FlowChart data={monthlyFlow(fin.payments, Array.from({ length: 6 }, (_, i) => addMonths(today.slice(0, 7), i - 5)))} />
+            <CompanyPair>{c => <FlowChart data={monthlyFlow(split[c].payments, months)} />}</CompanyPair>
           </section>
-          <Upcoming payments={fin.payments} projects={projects} today={today} />
+          <Upcoming split={split} projects={projects} today={today} />
         </>
       )}
     </div>
   )
 }
 
-function AdminKpis({ projects, fin, money, today }: { projects: Project[]; fin: FinData; money: Map<string, ReturnType<typeof projectMoney>>; today: string }) {
+function AdminKpis({ projects, split, money, today }: { projects: Project[]; split: Split; money: MoneyMap; today: string }) {
   const { navigate } = useRouter()
   const count = (s: Project['status']) => projects.filter(p => p.status === s).length
+  const none = split.none
+  const live = none.payments.filter(p => p.status !== '취소')
+  return (
+    <section className="section" aria-label="회사별 요약">
+      <div className="section-h">
+        <button type="button" className="link-btn t-bodyb" onClick={() => navigate('/projects?view=list')}>진행 프로젝트 {count('진행')}</button>
+        <span className="cap">
+          문의 {count('문의')} · 제안 · 견적 {count('제안 · 견적')} · NIC {count('NIC')} · 보류 {count('보류')}
+        </span>
+      </div>
+      <CompanyPair>{c => <CompanyKpis company={c} slice={split[c]} money={money} today={today} />}</CompanyPair>
+      {/* 어느 회사 것인지 모르는 것은 한쪽에 더하지 않고 건수만 */}
+      {(none.projects.length > 0 || live.length > 0) && (
+        <Link to="/projects?view=payments&project=none" className="t-cap co-none" onNavigate={() => setCompany('all')}>
+          회사 미정: 프로젝트 {none.projects.length} · 결제 {live.length}건 ›
+        </Link>
+      )}
+    </section>
+  )
+}
+
+function CompanyKpis({ company, slice, money, today }: { company: CompanyKey; slice: CompanySlice<Project>; money: MoneyMap; today: string }) {
+  const { navigate } = useRouter()
   const year = today.slice(0, 4)
-  const thisYear = projects.filter(p => (p.start_date ?? p.created_at).startsWith(year) && p.status !== '보류' && p.status !== 'NIC')
-  const contracts = thisYear.map(p => money.get(p.id)?.contract ?? 0)
-  const contractSum = contracts.reduce((a, b) => a + b, 0)
+  const thisYear = slice.projects.filter(p => (p.start_date ?? p.created_at).startsWith(year) && p.status !== '보류' && p.status !== 'NIC')
   const withMargin = thisYear.map(p => money.get(p.id)).filter((m): m is NonNullable<typeof m> => !!m?.contract)
-  const cSum = withMargin.reduce((n, m) => n + (m.contract ?? 0), 0)
-  const rate = cSum ? (withMargin.reduce((n, m) => n + (m.margin ?? 0), 0) / cSum) * 100 : null
+  const contractSum = withMargin.reduce((n, m) => n + (m.contract ?? 0), 0)
+  const rate = contractSum ? (withMargin.reduce((n, m) => n + (m.margin ?? 0), 0) / contractSum) * 100 : null
   const targeted = withMargin.filter(m => m.target != null)
   const tSum = targeted.reduce((n, m) => n + (m.contract ?? 0), 0)
   const target = tSum ? targeted.reduce((n, m) => n + (m.target ?? 0) * (m.contract ?? 0), 0) / tSum : null
-  // 프로젝트 없는 결제(지출 승인 등)까지 포함한 전체 미수·미지급
-  const whole = projectMoney(undefined, fin.payments, [], today)
-  const receivable = whole.receivable
-  const overdueIn = whole.overdueIn
-  const payable = whole.payable
+  const { receivable, overdueIn, payable } = projectMoney(undefined, slice.payments, [], today)
   const [, we] = weekRange(today)
-  const thisWeek = fin.payments.filter(p => p.direction === '지급' && !p.is_estimate && ['예정', '대기', '청구'].includes(p.status) && p.due_date && p.due_date <= we)
+  const thisWeek = slice.payments.filter(p => p.direction === '지급' && !p.is_estimate && ['예정', '대기', '청구'].includes(p.status) && p.due_date && p.due_date <= we)
   const month = today.slice(0, 7)
-  const prev = addMonths(month, -1)
-  const inMonth = (m: string) => fin.payments.filter(p => p.direction === '수금' && p.status === '완료' && p.paid_date?.startsWith(m)).reduce((n, p) => n + p.amount - p.vat, 0)
+  const inMonth = (m: string) => slice.payments.filter(p => p.direction === '수금' && p.status === '완료' && p.paid_date?.startsWith(m)).reduce((n, p) => n + p.amount - p.vat, 0)
   const diff = rate != null && target != null ? rate - target : null
+  // 누르면 그 회사만 고른 결제 대장으로 — 숫자와 목록이 맞게
+  const open = (dir: string) => () => (setCompany(company), navigate(`/projects?view=payments&dir=${dir}&st=open`))
+  const row = (label: string, value: string, sub: string, red = false, onClick?: () => void) => {
+    const body = (
+      <>
+        <span className="co-label">{label}</span>
+        <b className="co-value">{value}</b>
+        <span className={`co-sub ${red ? 't-red' : ''}`}>{sub}</span>
+      </>
+    )
+    return onClick ? <button type="button" className="co-row" onClick={onClick}>{body}</button> : <div className="co-row">{body}</div>
+  }
   return (
-    <div className="kpis">
-      <button type="button" className="kpi" onClick={() => navigate('/projects?view=list')}>
-        <span className="t-cap">진행 프로젝트</span>
-        <span className="v">{count('진행')}</span>
-        <span className="sub">
-          문의 {count('문의')} · 제안 · 견적 {count('제안 · 견적')} · NIC {count('NIC')} · 보류 {count('보류')}
-        </span>
-      </button>
-      <div className="kpi">
-        <span className="t-cap">올해 계약액</span>
-        <span className="v">{contractSum ? manwon(contractSum) : '–'}</span>
-        <span className="sub">프로젝트 {contracts.filter(Boolean).length}건</span>
-      </div>
-      <div className="kpi">
-        <span className="t-cap">예상 마진율</span>
-        <span className="v">{pct(rate)}</span>
-        <span className={`sub ${diff != null && diff < 0 ? 'red' : ''}`}>
-          {target != null ? `목표 ${pct(target, 0)} · ${diff == null ? '' : diff >= 0 ? `▲${diff.toFixed(1)}%p 달성` : `▼${Math.abs(diff).toFixed(1)}%p 미달`}` : '목표 마진 미입력'}
-        </span>
-      </div>
-      <button type="button" className="kpi" onClick={() => navigate('/projects?view=payments&dir=수금&st=open')}>
-        <span className="t-cap">받을 돈 (미수)</span>
-        <span className="v">{manwon(receivable) || '0'}</span>
-        <span className={`sub ${overdueIn.length ? 'red' : ''}`}>{overdueIn.length ? `연체 ${overdueIn.length}건 · ${manwon(overdueIn.reduce((n, p) => n + p.amount - p.vat, 0))}` : '연체 없음'}</span>
-      </button>
-      <button type="button" className="kpi" onClick={() => navigate('/projects?view=payments&dir=지급&st=open')}>
-        <span className="t-cap">줄 돈 (미지급)</span>
-        <span className="v">{manwon(payable) || '0'}</span>
-        <span className="sub">이번 주 지급 {thisWeek.length}건</span>
-      </button>
-      <div className="kpi">
-        <span className="t-cap">이번 달 입금</span>
-        <span className="v">{manwon(inMonth(month)) || '0'}</span>
-        <span className="sub">지난달 {manwon(inMonth(prev)) || '0'}</span>
-      </div>
+    <div className="co-rows">
+      {row('올해 계약액', contractSum ? manwon(contractSum) : '–', `프로젝트 ${withMargin.length}건 · 부가세 별도`)}
+      {row('예상 마진율', pct(rate), target != null ? `목표 ${pct(target, 0)}${diff == null ? '' : diff >= 0 ? ` · ▲${diff.toFixed(1)}%p 달성` : ` · ▼${Math.abs(diff).toFixed(1)}%p 미달`}` : '목표 마진 미입력', diff != null && diff < 0)}
+      {row('받을 돈 (미수)', manwon(receivable) || '0', overdueIn.length ? `연체 ${overdueIn.length}건 · ${manwon(overdueIn.reduce((n, p) => n + p.amount - p.vat, 0))}` : '연체 없음', overdueIn.length > 0, open('수금'))}
+      {row('줄 돈 (미지급)', manwon(payable) || '0', `이번 주 지급 ${thisWeek.length}건 · 부가세 포함`, false, open('지급'))}
+      {row('이번 달 입금', manwon(inMonth(month)) || '0', `지난달 ${manwon(inMonth(addMonths(month, -1))) || '0'}`)}
     </div>
   )
 }
@@ -165,39 +193,37 @@ function MemberKpis({ projects, tasks, today }: { projects: Project[]; tasks: Ta
 
 const STATUS_COLOR: Record<Project['status'], string> = { 진행: 'var(--blue)', 문의: 'var(--green)', '제안 · 견적': 'var(--ink-mid)', NIC: 'var(--red)', 완료: 'var(--pink)', 보류: 'var(--gray)' }
 
-/** 수주 현황: 상태별 프로젝트 수 + (관리자) 월별 수주액 = 프로젝트 시작 월 기준 계약액(공급가) */
-function Orders({ projects, money, today, admin }: { projects: Project[]; money: Map<string, ReturnType<typeof projectMoney>>; today: string; admin: boolean }) {
+/** 수주 현황: 상태별 프로젝트 수(전체) + 회사마다 월별 수주액 = 프로젝트 시작 월 기준 계약액(공급가) */
+function Orders({ projects, split, money, today, admin }: { projects: Project[]; split: Split; money: MoneyMap; today: string; admin: boolean }) {
   const months = Array.from({ length: 12 }, (_, i) => addMonths(today.slice(0, 7), i - 11))
   const monthOf = (p: Project) => (p.start_date ?? toDateKey(p.created_at)).slice(0, 7)
-  const won = projects.filter(p => p.status !== '보류' && p.status !== 'NIC')
-  const data = months.map(m => {
-    const list = won.filter(p => monthOf(p) === m)
-    const value = list.reduce((s, p) => s + (money.get(p.id)?.contract ?? 0), 0)
-    return { key: m, label: `${Number(m.slice(5))}월`, value, note: list.length ? `${list.length}건 · ${list.map(p => p.name).join(', ')}` : '수주 없음' }
-  })
   const year = today.slice(0, 4)
-  const thisYear = won.filter(p => monthOf(p).startsWith(year))
-  const yearSum = thisYear.reduce((s, p) => s + (money.get(p.id)?.contract ?? 0), 0)
+  const ofCompany = (c: CompanyKey) => {
+    const won = split[c].projects.filter(p => p.status !== '보류' && p.status !== 'NIC')
+    const total = (list: Project[]) => list.reduce((s, p) => s + (money.get(p.id)?.contract ?? 0), 0)
+    const data = months.map(m => {
+      const list = won.filter(p => monthOf(p) === m)
+      return { key: m, label: String(Number(m.slice(5))), name: `${Number(m.slice(5))}월`, value: total(list), note: `${Number(m.slice(5))}월 ${list.length ? `${list.length}건 · ${list.map(p => p.name).join(', ')}` : '수주 없음'}` }
+    })
+    const thisYear = won.filter(p => monthOf(p).startsWith(year))
+    return (
+      <>
+        <div className="co-line">
+          <span>{year}년 수주 <b>{thisYear.length}건</b> · <b>{manwon(total(thisYear)) || '0'}</b></span>
+          <span>최근 12개월 <b>{manwon(data.reduce((s, d) => s + d.value, 0)) || '0'}</b></span>
+        </div>
+        <BarChart data={data} label={`${COMPANIES[c].label} 월별 수주액`} />
+      </>
+    )
+  }
   return (
     <section className="section" aria-label="수주 현황">
       <div className="section-h">
         <span className="t-bodyb">수주 현황</span>
-        <span className="cap">{admin ? '수주액 = 프로젝트 시작 월의 계약액 (부가세 포함)' : '상태별 프로젝트 수'}</span>
+        <span className="cap">{admin ? '수주액 = 프로젝트 시작 월의 계약액 (부가세 별도)' : '상태별 프로젝트 수'}</span>
       </div>
       <StackBar label="상태별 프로젝트" parts={(['진행', '제안 · 견적', '문의', 'NIC', '완료', '보류'] as const).map(s => ({ key: s, label: s, value: projects.filter(p => p.status === s).length, color: STATUS_COLOR[s] }))} />
-      {admin && (
-        <>
-          <div className="row wrap gap-12">
-            <span className="t-cap">
-              {year}년 수주 <b className="t-blue">{thisYear.length}건</b> · <b className="t-blue">{manwon(yearSum)}</b>
-            </span>
-            <span className="t-cap">
-              최근 12개월 <b className="t-blue">{manwon(data.reduce((s, d) => s + d.value, 0))}</b>
-            </span>
-          </div>
-          <BarChart data={data} label="월별 수주액" />
-        </>
-      )}
+      {admin && <CompanyPair>{ofCompany}</CompanyPair>}
     </section>
   )
 }
@@ -321,7 +347,7 @@ function OwnerProgress({ projects, tasks, money, today }: { projects: Project[];
         total: mine.length,
         done,
         late: mine.filter(t => t.status !== '완료' && t.due_date && t.due_date < today).length,
-        contract: owned.filter(x => x.status !== '보류' && x.status !== 'NIC').reduce((n, x) => n + (money.get(x.id)?.contract ?? 0), 0),
+        contract: (['AR', 'TW'] as const).map(c => owned.filter(x => companyOfProject(x) === c && x.status !== '보류' && x.status !== 'NIC').reduce((n, x) => n + (money.get(x.id)?.contract ?? 0), 0)),
       }
     })
     .filter(r => r.진행 + r.문의 + r.완료 + r.total > 0)
@@ -344,7 +370,7 @@ function OwnerProgress({ projects, tasks, money, today }: { projects: Project[];
                 <th className="num">완료</th>
                 <th style={{ minWidth: 150 }}>할 일 완료율</th>
                 <th className="num">지연</th>
-                {admin && <th className="num">담당 계약액</th>}
+                {admin && (['AR', 'TW'] as const).map(c => <th key={c} className="num">{COMPANIES[c].label} 계약</th>)}
               </tr>
             </thead>
             <tbody>
@@ -372,7 +398,7 @@ function OwnerProgress({ projects, tasks, money, today }: { projects: Project[];
                       </span>
                     </td>
                     <td className="num">{r.late ? <Badge tone="red">{r.late}건</Badge> : '0'}</td>
-                    {admin && <td className="num">{r.contract ? manwon(r.contract) : '–'}</td>}
+                    {admin && r.contract.map((n, i) => <td key={i} className="num">{n ? manwon(n) : '–'}</td>)}
                   </tr>
                 )
               })}
@@ -404,7 +430,7 @@ function Profitability({ projects, money }: { projects: Project[]; money: Map<st
             label="프로젝트별 마진율"
             data={rows.map(p => {
               const m = money.get(p.id)!
-              return { key: p.id, label: p.name, value: m.marginRate ?? null, target: m.target, note: `계약 ${shortMan(m.contract ?? 0)} · 비용 ${shortMan(m.cost)}${m.byBudget ? ' (예산)' : ''} · 지급·결재 반영` }
+              return { key: p.id, label: p.name, value: m.marginRate ?? null, target: m.target, note: `계약 ${manwon(m.contract ?? 0) || '0'} · 비용 ${manwon(m.cost) || '0'}${m.byBudget ? ' (예산)' : ''} · 지급·결재 반영` }
             })}
           />
           <div className="legend">
@@ -456,7 +482,7 @@ function Profitability({ projects, money }: { projects: Project[]; money: Map<st
                       <td>
                         <span className="row" style={{ gap: 8 }}>
                           <Meter value={Math.max(0, m.marginRate ?? 0)} max={50} target={m.target} red={(m.marginRate ?? 0) < 0} label={`${p.name} 마진율`} />
-                          <span className={`t-meta ${(m.marginRate ?? 0) < 0 ? 't-red' : 't-blue'}`} style={{ width: 48, textAlign: 'right' }}>
+                          <span className={`t-meta ${(m.marginRate ?? 0) < 0 ? 't-red' : 't-blue'}`} style={{ minWidth: 48, textAlign: 'right', whiteSpace: 'nowrap' }}>
                             {pct(m.marginRate)}
                           </span>
                           {ok != null && <Badge tone={ok ? 'acid' : 'yellow'}>{ok ? '달성' : '미달'}</Badge>}
@@ -529,21 +555,28 @@ function BudgetAlerts({ projects, fin }: { projects: Project[]; fin: FinData }) 
 }
 
 
-function Vendors({ payments, clients, today }: { payments: Payment[]; clients: Client[]; today: string }) {
-  const rows = vendorSummary(payments, clients, today).slice(0, 8)
+function Vendors({ split, clients, today }: { split: Split; clients: Client[]; today: string }) {
   return (
     <section className="section" aria-label="업체별 결제 현황">
       <div className="section-h">
         <span className="t-bodyb">업체별 결제 현황</span>
-        <span className="cap">받을 돈 = 수금 미완료 · 줄 돈 = 지급 미완료</span>
+        <span className="cap">받을 돈 = 수금 미완료 · 줄 돈 = 지급 미완료 · 부가세 별도</span>
       </div>
+      <CompanyPair>{c => <VendorRows company={c} rows={vendorSummary(split[c].payments, clients, today).slice(0, 8)} />}</CompanyPair>
+    </section>
+  )
+}
+
+function VendorRows({ company, rows }: { company: CompanyKey; rows: ReturnType<typeof vendorSummary> }) {
+  return (
+    <>
       {rows.length === 0 ? (
         <Empty>결제 내역이 없습니다.</Empty>
       ) : (
         <div className="vsum-list" style={{ display: 'flex', flexDirection: 'column' }}>
           {rows.map(r => (
-            <Link key={r.key} to={`/projects?view=payments&q=${encodeURIComponent(r.name)}`} className="vsum-row" title={r.name} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', columnGap: 10, rowGap: 2, padding: '8px 2px', borderBottom: '1px solid var(--fx-stroke)', color: 'inherit', textDecoration: 'none' }}>
-              <span className="vsum-name strong truncate">{r.name}</span>
+            <Link key={r.key} to={`/projects?view=payments&q=${encodeURIComponent(r.name)}`} onNavigate={() => setCompany(company)} className="vsum-row" title={r.name} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', columnGap: 10, rowGap: 2, padding: '8px 2px', borderBottom: '1px solid var(--fx-stroke)', color: 'inherit', textDecoration: 'none' }}>
+              <span className="vsum-name strong">{r.name}</span>
               <span className="vsum-amt mono" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', whiteSpace: 'nowrap', gridRow: 'span 2', justifyContent: 'center' }}>
                 {r.receivable ? <span>받을 {manwon(r.receivable)}</span> : null}
                 {r.payable ? <span>줄 {manwon(r.payable)}</span> : null}
@@ -560,23 +593,32 @@ function Vendors({ payments, clients, today }: { payments: Payment[]; clients: C
           ))}
         </div>
       )}
-    </section>
+    </>
   )
 }
 
 const PAY_TONE: Record<Payment['status'], Tone> = { 예정: 'outline', 청구: 'yellow', 대기: 'yellow', 완료: 'acid', 보류: 'paper', 취소: 'paper' }
 
-function Upcoming({ payments, projects, today }: { payments: Payment[]; projects: Project[]; today: string }) {
-  const rows = upcomingPayments(payments, today, 14).slice(0, 10)
+function Upcoming({ split, projects, today }: { split: Split; projects: Project[]; today: string }) {
+  const none = upcomingPayments(split.none.payments, today, 14).length
   return (
     <section className="section" aria-label="다가오는 결제">
       <div className="section-h">
         <span className="t-bodyb">다가오는 결제</span>
         <span className="cap">14일 이내 · 연체 포함 · 실제 금액</span>
-        <Link to="/projects?view=payments&st=open" className="t-cap">
+        <Link to="/projects?view=payments&st=open" className="t-cap" onNavigate={() => setCompany('all')}>
           결제 대장 ›
         </Link>
       </div>
+      <CompanyPair>{c => <UpcomingRows company={c} rows={upcomingPayments(split[c].payments, today, 14).slice(0, 10)} projects={projects} today={today} />}</CompanyPair>
+      {none > 0 && <Link to="/projects?view=payments&project=none&st=open" className="t-cap co-none" onNavigate={() => setCompany('all')}>회사 미정 {none}건 ›</Link>}
+    </section>
+  )
+}
+
+function UpcomingRows({ company, rows, projects, today }: { company: CompanyKey; rows: Payment[]; projects: Project[]; today: string }) {
+  return (
+    <>
       {rows.length === 0 ? (
         <Empty>14일 안에 예정된 결제가 없습니다.</Empty>
       ) : (
@@ -584,46 +626,38 @@ function Upcoming({ payments, projects, today }: { payments: Payment[]; projects
           const late = isOverdue(p, today)
           const project = projects.find(x => x.id === p.project_id)
           return (
-            <Link key={p.id} to={`/projects?view=payments&pid=${p.id}`} className="item-row" style={{ color: 'inherit' }}>
-              <span className={`t-meta ${late ? 't-red' : ''}`} style={{ minWidth: 40, flex: 'none', whiteSpace: 'nowrap' }}>
-                {shortDate(p.due_date)}
-              </span>
-              <Badge tone={p.direction === '수금' ? 'blue' : 'gray'}>{p.direction}</Badge>
-              <span className="t-smallb truncate" style={{ maxWidth: 160 }}>
-                {p.payee ?? '-'}
-              </span>
-              <span className="t-cap truncate grow" title={project?.name}>
-                {p.title}
-                {project ? ` · ${project.name}` : ''}
-              </span>
-              <span className="t-meta t-blue" style={{ whiteSpace: 'nowrap' }}>
-                {manwon(p.amount)}
-              </span>
+            <Link key={p.id} to={`/projects?view=payments&pid=${p.id}`} className="co-pay" onNavigate={() => setCompany(company)}>
+              <span className={late ? 't-red' : undefined}>{shortDate(p.due_date)}</span>
+              <b>{p.payee ?? '-'}</b>
+              <span className="co-amt">{p.direction} {manwon(p.amount)}</span>
               <Badge tone={late ? 'red' : PAY_TONE[p.status]}>{late ? '연체' : p.status}</Badge>
+              <span className="co-what">{p.title}{project ? ` · ${project.name}` : ''}</span>
             </Link>
           )
         })
       )}
-    </section>
+    </>
   )
 }
 
 /** 관리자: 결제 점검 요약 + 이번 지급일 */
-function CheckStrip({ fin, projects, today }: { fin: FinData; projects: Project[]; today: string }) {
+function CheckStrip({ fin, split, projects, today }: { fin: FinData; split: Split; projects: Project[]; today: string }) {
   const checks = paymentChecks(fin.payments, fin.lines, projects, today)
   const monday = runMonday(today)
-  const r = paymentRun(fin.payments, monday)
-  const runTotal = r.groups.reduce((n, g) => n + g.total, 0)
-  if (!checks.length && !r.groups.length) return null
+  const runs = (['AR', 'TW', 'none'] as const).map(c => {
+    const { groups } = paymentRun(split[c].payments, monday)
+    return { c, count: groups.reduce((n, g) => n + g.items.length, 0), total: groups.reduce((n, g) => n + g.total, 0) }
+  }).filter(r => r.count)
+  if (!checks.length && !runs.length) return null
   return (
     <div className={`note ${checks.some(c => c.level === 'high') ? 'warn' : ''}`} style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 12px', alignItems: 'center' }}>
-      {r.groups.length > 0 && (
-        <Link to="/projects?view=payments&sub=run">
-          {shortDate(monday)} 월요일 지급 {r.groups.reduce((n, g) => n + g.items.length, 0)}건 · {manwon(runTotal)} ›
+      {runs.map(r => (
+        <Link key={r.c} to="/projects?view=payments&sub=run" onNavigate={() => setCompany(r.c === 'none' ? 'all' : r.c)}>
+          {shortDate(monday)} 월요일 지급 {r.c === 'none' ? `회사 미정 ${r.count}건` : `${COMPANIES[r.c].label} ${r.count}건 · ${manwon(r.total)}`} ›
         </Link>
-      )}
+      ))}
       {checks.length > 0 && (
-        <Link to="/projects?view=payments&sub=check">
+        <Link to="/projects?view=payments&sub=check" onNavigate={() => setCompany('all')}>
           결제 점검 {checks.reduce((n, c) => n + c.items.length, 0)}건: {checks.slice(0, 4).map(c => `${c.title} ${c.items.length}`).join(' · ')} ›
         </Link>
       )}

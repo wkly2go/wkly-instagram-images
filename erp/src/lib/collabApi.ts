@@ -36,8 +36,18 @@ export interface CollabApi {
   listCollabBoards(roomId: string): Promise<CollabBoardShare[]>
   /** 공유 켜기/끄기 · 고칠 수 있음/보기만 (share false 면 공유 해제) */
   setCollabBoard(roomId: string, boardId: string, share: boolean, canEdit?: boolean): Promise<void>
+  /** 방 외부인만 다시 (접속 중 · 읽은 곳 · 바뀐 이름 · 2026-12-31) */
+  listCollabGuests(roomId: string): Promise<CollabGuest[]>
+  /** 이 보드를 공유한 방들 (닫힌 방은 뺌) */
+  listBoardRooms(boardId: string): Promise<CollabBoardRoom[]>
+  /** 방마다 내가 안 읽은 외부인 글 수 (없는 방은 빠짐) */
+  collabUnread(): Promise<Record<string, number>>
+  markCollabRead(roomId: string, userId: string, upto: number): Promise<void>
+  /** 프로젝트가 없는 공통 보드를 프로젝트로 옮김 (이미 프로젝트가 있으면 안 바꿈) */
+  moveBoardToProject(boardId: string, projectId: string): Promise<void>
 }
 export interface CollabBoardShare { room_id: string; board_id: string; can_edit: boolean }
+export interface CollabBoardRoom { room: CollabRoom; can_edit: boolean }
 
 /** 외부인이 열 초대 주소 */
 export const collabInviteUrl = (token: string) => `${window.location.origin}/c/${token}`
@@ -59,7 +69,8 @@ const must = <T>(r: { data: T | null; error: { message: string } | null }): T =>
   return r.data as T
 }
 const MSG_COLS = 'id,room_id,user_id,guest_id,body,files,created_at,deleted_at'
-const GUEST_COLS = 'id,room_id,name,org,role,can_upload,expires_at,revoked_at,last_seen_at,read_upto,invited_by,created_at'
+const GUEST_COLS = 'id,room_id,name,org,role,can_upload,expires_at,revoked_at,last_seen_at,read_upto,invited_by,created_at,invited_name'
+const ROOM_COLS = 'id,project_id,title,intro,drive_folder_id,closed_at,created_by,created_at,company'
 const EVENT_COLS = 'id,room_id,kind,title,day,end_day,start_time,place,note,updated_at'
 
 export function createSupabaseCollabApi(sb: SupabaseClient): CollabApi {
@@ -70,7 +81,7 @@ export function createSupabaseCollabApi(sb: SupabaseClient): CollabApi {
   }
   return {
     async listCollab(projectId) {
-      const rooms = must(await sb.from('collab_rooms').select('id,project_id,title,intro,drive_folder_id,closed_at,created_by,created_at,company').eq('project_id', projectId).order('created_at')) as CollabRoom[]
+      const rooms = must(await sb.from('collab_rooms').select(ROOM_COLS).eq('project_id', projectId).order('created_at')) as CollabRoom[]
       if (!rooms.length) return { rooms, guests: [], events: [] }
       const ids = rooms.map(r => r.id)
       const [guests, events] = await Promise.all([
@@ -137,44 +148,31 @@ export function createSupabaseCollabApi(sb: SupabaseClient): CollabApi {
     async deleteCollabEvent(id) {
       must(await sb.from('collab_events').delete().eq('id', id))
     },
+    async listCollabGuests(roomId) {
+      return must(await sb.from('collab_guests').select(GUEST_COLS).eq('room_id', roomId).order('created_at')) as CollabGuest[]
+    },
+    async listBoardRooms(boardId) {
+      const rows = must(await sb.from('collab_room_boards').select(`can_edit,room:collab_rooms(${ROOM_COLS})`).eq('board_id', boardId).order('created_at')) as unknown as { can_edit: boolean; room: CollabRoom | null }[]
+      return rows.flatMap(r => (r.room && !r.room.closed_at ? [{ room: r.room, can_edit: r.can_edit }] : []))
+    },
+    async collabUnread() {
+      const rows = must(await sb.rpc('collab_unread')) as { room_id: string; unread: number }[]
+      return Object.fromEntries(rows.map(r => [r.room_id, Number(r.unread)]).filter(r => r[1]))
+    },
+    async markCollabRead(roomId, userId, upto) {
+      const { error } = await sb.from('collab_staff_reads').upsert({ room_id: roomId, user_id: userId, upto, at: new Date().toISOString() }, { onConflict: 'room_id,user_id' })
+      if (error) throw new ApiError(error.message)
+    },
+    async moveBoardToProject(boardId, projectId) {
+      const rows = must(await sb.from('project_boards').update({ project_id: projectId }).eq('id', boardId).is('project_id', null).select('id')) as { id: string }[]
+      if (!rows.length) throw new ApiError('이미 프로젝트가 있는 보드입니다. 화면을 다시 열어 주세요.')
+    },
   }
 }
 
-/** 체험 모드: 외부 협업방은 운영 계정에서만 (자료를 두지 않음) */
-export function createDemoCollabApi(): CollabApi {
-  const none = async (): Promise<never> => {
-    throw new ApiError('외부 협업방은 운영 계정에서만 쓸 수 있습니다.')
-  }
-  return {
-    async listCollab() {
-      return { rooms: [], guests: [], events: [] }
-    },
-    async listCollabMessages() {
-      return []
-    },
-    postCollabMessage: none,
-    hideCollabMessage: none,
-    createCollabRoom: none,
-    updateCollabRoom: none,
-    inviteCollabGuest: none,
-    relinkCollabGuest: none,
-    updateCollabGuest: none,
-    async listCollabLinks() {
-      return []
-    },
-    revokeCollabLink: none,
-    ensureCollabFolder: none,
-    async listCollabFiles() {
-      return { folder: false, files: [] }
-    },
-    collabUploadStart: none,
-    collabUploaded: none,
-    collabFileUrl: none,
-    saveCollabEvent: none,
-    deleteCollabEvent: none,
-    async listCollabBoards() {
-      return []
-    },
-    setCollabBoard: none,
-  }
+/** 체험 모드 자료(지어낸 이름 · lib/collabDemo.ts)를 처음 부를 때만 불러오기 위한 함수 이름 */
+export const COLLAB_NAMES: Record<keyof CollabApi, 1> = {
+  listCollab: 1, listCollabMessages: 1, postCollabMessage: 1, hideCollabMessage: 1, createCollabRoom: 1, updateCollabRoom: 1, inviteCollabGuest: 1, relinkCollabGuest: 1, updateCollabGuest: 1,
+  listCollabLinks: 1, revokeCollabLink: 1, ensureCollabFolder: 1, listCollabFiles: 1, collabUploadStart: 1, collabUploaded: 1, collabFileUrl: 1, saveCollabEvent: 1, deleteCollabEvent: 1,
+  listCollabBoards: 1, setCollabBoard: 1, listCollabGuests: 1, listBoardRooms: 1, collabUnread: 1, markCollabRead: 1, moveBoardToProject: 1,
 }

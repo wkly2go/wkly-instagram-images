@@ -3,7 +3,8 @@
 import type { Api } from '../api'
 import { uploadProblem, type Review } from '../contentReview'
 import { interviewRow, itemRows, photoIds, popupRow, publishAt, rowProblem, storyRow, trendRow, type HomeRow } from './homePost'
-import { homeIssues, homeText, itemFile, itemIssues, itemsText, openItems, partTitle, type Permit } from './popup'
+import { homeIssues, homeText, itemFile, itemIssues, itemsText, nextItems, partTitle, type Permit } from './popup'
+import { heldItems, itemAt } from './itemPlan'
 import type { PopupPart, PopupRow } from './popupApi'
 import { itemJpg, popupBitmap } from './popupPhoto'
 import { widePhoto } from './pictures'
@@ -20,7 +21,8 @@ export interface HomePack { title: string; caption: string; files: File[]; rows:
 
 const NAMES = (n: number) => Array.from({ length: n }, (_, i) => String(i))
 async function packPopup(api: Api, row: PopupRow, part: PopupPart, today: string): Promise<HomePack> {
-  const list = openItems(row.doc.items, row.links), d = part === 'item' ? { ...row.doc, items: list } : { ...row.doc, items: [] }
+  const posts = part === 'item' ? (await api.listItemPosts()).filter(p => p.source_id === row.id) : []
+  const list = nextItems(row.doc.items, heldItems(row, posts)), d = part === 'item' ? { ...row.doc, items: list } : { ...row.doc, items: [] }
   const issues = part === 'item' ? itemIssues(row.doc, list) : homeIssues(row.doc, row.permit as Permit, today), files: File[] = []
   if (!issues.some(x => x.block)) {
     if (part === 'item') for (const [n, i] of list.entries()) files.push(await itemJpg(await popupBitmap(api, i.photo), i, itemFile(n, i)))
@@ -30,11 +32,12 @@ async function packPopup(api: Api, row: PopupRow, part: PopupPart, today: string
       files.push(new File([await api.popupPhotoFile(p)], '01_대표.jpg', { type: 'image/jpeg' }))
     }
   }
-  const wait = part === 'home' && row.permit !== '허락' && row.permit !== '필요 없음'
   return {
-    title: partTitle(d.title, part).slice(0, 80), caption: part === 'item' ? itemsText(d, list) : homeText(d), files, at: null, review: part === 'item' ? row.item_review_id : row.home_review_id,
+    title: partTitle(d.title, part).slice(0, 80), caption: part === 'item' ? itemsText(d, list) : homeText(d), files, at: part === 'item' ? itemAt() : null,
+    // 앞 묶음이 이미 줄에 섰으면 새 검수로 보냄
+    review: part !== 'item' ? row.home_review_id : posts.some(p => p.review_id === row.item_review_id) ? null : row.item_review_id,
     rows: part === 'item' ? itemRows(row.id, d, NAMES(files.length)) : [popupRow(row.id, d, NAMES(files.length))],
-    block: issues.filter(x => x.block).map(x => x.text), warn: [...new Set([...(wait ? ['이미지 사용 허락을 아직 받지 못했습니다.'] : []), ...issues.filter(x => !x.block).map(x => x.text)])],
+    block: issues.filter(x => x.block).map(x => x.text), warn: issues.filter(x => !x.block).map(x => x.text),
     link: rid => api.linkPopup(row.id, part, rid, d),
   }
 }

@@ -1,6 +1,10 @@
+import type { AfterContractApi } from './afterContract'
+import type { MailSendApi } from './mailApi'
+import type { DocConfirm, DocConfirmLook, ProjectBid } from './docConfirm'
 import type { BuildStats, CapabilityResult } from './capability'
-import type { DocVersion, DocVersionStatus } from './submitDocs'
+import type { DocVersion, DocVersionStatus, NewDocVersion } from './submitDocs'
 import type { SenderAction, SenderRule, UnlinkedSender } from './mailSenders'
+import type { ContactSuggestion } from './contactSuggest'
 import type { CheckStatus, UsageCheck } from './usageChecks'
 import type { Poll, PollOptionInput } from './polls'
 import type { TimelineItem } from './projectTimeline'
@@ -27,6 +31,7 @@ import type { DraftApi } from './studio/draftApi'
 import type { OutreachApi } from './studio/outreachApi'
 import type { TrafficApi } from './trafficApi'
 import type { SearchIndexApi } from './searchIndexApi'
+import type { SeoDeskApi } from './seoDeskApi'
 import type { ConnectApi } from './connectApi'
 import type { StudioApi } from './studio/studioApi'
 import type { TrashApi } from './studio/trashApi'
@@ -108,6 +113,7 @@ import type { LedgerEntry, LedgerFile, LedgerRecurring, LedgerStatus, MaterialIt
   BudgetLine,
   EmailTemplate,
   Payment,
+  FinanceLog,
   ProjectFinance,
   AdCampaign,
   AdCreative,
@@ -229,7 +235,7 @@ export type AgentDraft = { agent_id: string; seq: number; text: string; status: 
  * - supabaseApi: 실제 운영 (Supabase)
  * - demoApi: 환경변수가 없을 때 브라우저 저장소로 동작하는 체험판
  */
-export interface Api extends AutoWeekApi, HomePostApi, DraftApi, OutreachApi, SalesStrategyApi, SalesApi, GrowthApi, SalesReportApi, DesignApi, IlwiApi, GovApi, AcctApi, CollabApi, BoardApi, FigmaApi, NaverMailApi, PersonalAccountsApi, BoardAiApi, AdminConsoleApi, CompanyApi, PlansApi, AdAutopilotApi, VideoEditsApi, CompetitorApi, ApiAgentsApi, EstimateShareApi, ContentReviewApi, ContentPerfApi, AdPlanApi, AbTestApi, ContentPlansApi, AdPhotosApi, AdBatchApi, ReelPublishApi, CommentApi, BacklinkApi, TrafficApi, SearchIndexApi, ConnectApi, StudioApi, InterviewArticleApi, LetterApi, TrendApi, StoryApi, PopupApi, TrashApi, TemplateApi {
+export interface Api extends AfterContractApi, MailSendApi, AutoWeekApi, HomePostApi, DraftApi, OutreachApi, SalesStrategyApi, SalesApi, GrowthApi, SalesReportApi, DesignApi, IlwiApi, GovApi, AcctApi, CollabApi, BoardApi, FigmaApi, NaverMailApi, PersonalAccountsApi, BoardAiApi, AdminConsoleApi, CompanyApi, PlansApi, AdAutopilotApi, VideoEditsApi, CompetitorApi, ApiAgentsApi, EstimateShareApi, ContentReviewApi, ContentPerfApi, AdPlanApi, AbTestApi, ContentPlansApi, AdPhotosApi, AdBatchApi, ReelPublishApi, CommentApi, BacklinkApi, TrafficApi, SearchIndexApi, SeoDeskApi, ConnectApi, StudioApi, InterviewArticleApi, LetterApi, TrendApi, StoryApi, PopupApi, TrashApi, TemplateApi {
   newsroom(): Promise<import('./studio/newsApi').NewsApi>
   mode: 'supabase' | 'demo'
 
@@ -261,6 +267,10 @@ export interface Api extends AutoWeekApi, HomePostApi, DraftApi, OutreachApi, Sa
   listProjectContacts(f: { projectId?: string; contactId?: string }): Promise<ProjectContact[]>
   linkProjectContact(projectId: string, contactId: string, role?: string | null): Promise<void>
   unlinkProjectContact(projectId: string, contactId: string): Promise<void>
+  /** 메일에서 찾은 담당자 (2026-12-31) — projectId 없으면 담당자가 없는 열린 프로젝트 모두 */
+  listContactSuggestions(projectId?: string): Promise<ContactSuggestion[]>
+  /** '아님' (on) · 되돌리기 */
+  skipContactSuggestion(projectId: string, email: string, on: boolean): Promise<void>
   listProjectMembers(projectId: string): Promise<ProjectMember[]>
   addProjectMember(projectId: string, profileId: string, role?: string | null): Promise<void>
   removeProjectMember(projectId: string, profileId: string): Promise<void>
@@ -380,7 +390,10 @@ export interface Api extends AutoWeekApi, HomePostApi, DraftApi, OutreachApi, Sa
 
   // 재무 (관리자 전용: RLS 로 막혀 일반 팀원은 빈 목록)
   listFinances(): Promise<ProjectFinance[]>
+  /** 보낸 칸만 바뀜 (나머지 칸은 그대로) */
   saveFinance(f: Draft<ProjectFinance> & { project_id: string }): Promise<ProjectFinance>
+  /** 계약 금액을 최근에 바꾼 기록 세 건 */
+  listFinanceLog(projectId: string): Promise<FinanceLog[]>
   /** 구독료: 보기는 모두, 등록 · 수정 · 삭제는 관리자 */
   // 입출금 장부 (관리자 · 비밀번호 잠금 해제 때만, 서버에서 막음)
   ledgerStatus(): Promise<LedgerStatus>
@@ -684,6 +697,8 @@ export interface Api extends AutoWeekApi, HomePostApi, DraftApi, OutreachApi, Sa
   listFolderMedia(projectId: string, folderId: string): Promise<DriveIndexFile[]>
   /** 프로젝트 폴더 파일을 이름 · 폴더 · 고친 사람으로 서버에서 찾기 (오래된 파일까지 · 최근 고친 순 300개) */
   findDriveIndex(projectId: string, words: string): Promise<DriveIndexFile[]>
+  /** 모든 프로젝트의 드라이브 파일을 낱말로 찾기 (두 글자부터 · 띄어 쓴 낱말이 모두 이름 · 폴더 · 프로젝트 · 거래처에 · 이름이 맞는 것 먼저, 최근 고친 순) */
+  searchDrive(words: string): Promise<DriveIndexFile[]>
   /** 회사 지메일: 이 프로젝트(또는 그 거래처)와 연결된 메일 */
   listProjectMails(projectId: string, clientId: string | null): Promise<MailItem[]>
   /** 메일 → 프로젝트 손으로 붙이기 · 떼기 (2026-11-21 · 같은 대화 전체 · 바뀐 메일 수) */
@@ -723,7 +738,27 @@ export interface Api extends AutoWeekApi, HomePostApi, DraftApi, OutreachApi, Sa
   removeProjectDoc(id: string): Promise<void>
   /** 견적 · 계약 차수 기록 (project_documents — 제목 · 차수 · 상태 · 공급가 · 드라이브 주소 · 2026-12-20 화면에 보임) */
   listProjectDocuments(projectId: string): Promise<DocVersion[]>
+  /** 모든 프로젝트의 확정 견적 (결제 점검의 금액 대조) */
+  listConfirmedQuotes(): Promise<DocVersion[]>
   setProjectDocumentStatus(id: string, status: DocVersionStatus): Promise<void>
+  /** 올린(드라이브에 있는) 견적서 · 계약서 · 제안서를 차수 한 줄로 (2026-12-31 · 같은 파일은 한 번만) → 줄 id · 다른 프로젝트에 적힌 파일이면 null */
+  addProjectDocument(p: NewDocVersion): Promise<string | null>
+  /** 사람이 확인한 공급가 (읽은 금액 '맞음' · 직접 적기) */
+  setProjectDocumentAmount(id: string, n: number): Promise<void>
+  /** 문서 이름 고치기 · 다른 문서에 합치기 (최신 표시도 함께 다시 정함) */
+  renameProjectDocument(ids: string[], title: string): Promise<void>
+  /** 그 프로젝트의 대표 확인 요청 (취소 제외 · 새것부터 · 2026-12-31) */
+  listDocConfirms(projectId: string): Promise<DocConfirm[]>
+  /** 대표 확인 받기 → 결재 id (같은 파일의 대기 요청이 있으면 그 id) */
+  requestDocConfirm(docId: string, p: { due: string | null; note: string; label: string }): Promise<string>
+  /** 확인 화면이 읽는 것 (지금 파일 · 앞 차수 · 지난 의견) */
+  lookDocConfirm(approvalId: string): Promise<DocConfirmLook | null>
+  /** 확인(ok) 또는 고칠 것(comment 필수) — seen 은 화면이 보여 준 그 파일과 금액(공급가, 없으면 읽은 금액) */
+  decideDocConfirm(approvalId: string, ok: boolean, comment: string | null, seen: { drive: string | null; mark: string | null; amount: number | null }): Promise<void>
+  /** 제출 마감과 거꾸로 계산해 만든 할 일 */
+  getProjectBid(projectId: string): Promise<ProjectBid | null>
+  /** due 가 null 이면 마감을 지움 */
+  saveProjectBid(projectId: string, p: { due: string | null; owner_id: string | null; place: string | null }): Promise<void>
   /** 협력업체 통장사본 (업체 기억 payee_book · 키 = payeeKey(업체 이름)) */
   listPayeeBankbooks(): Promise<Record<string, { url: string; name: string | null }>>
   setPayeeBankbook(payee: string, url: string | null, name: string | null): Promise<void>

@@ -62,3 +62,12 @@ test('권한: 열쇠는 관리자만 만들고 서버만 읽음 · 상태는 관
   assert.equal((await as(ADMIN, 'select * from ad_trial_state')).length, 1)
   await as(null, "insert into ad_autopilot_actions(campaign_id,kind,platform)values('9','pause','google')", 'service_role').catch(e => { if (!/permission denied/.test(e.message)) throw e })
 })
+test('집행안이 도는 동안 예산 늘리기는 적히지 않아 실행되지 않고, 멈춤과 줄이기는 그대로', async () => {
+  await db.exec(await sql('20261231110000_ad_plan_no_raise.sql'))
+  const add = (kind, auto = true) => db.query('insert into ad_autopilot_actions(day,campaign_id,campaign_name,kind,reason,auto,platform)values(current_date,gen_random_uuid()::text,$1,$1,$1,$2,$3)', [kind, auto, 'naver'])
+  await db.exec("delete from ad_plans")
+  await add('scale_up')
+  await db.exec("insert into ad_plans(total,start_on,end_on,media)values(2300000,'2026-12-28','2027-01-22','[]')")
+  await assert.rejects(add('scale_up'), /대표 승인이 필요합니다/)
+  await add('pause'); await add('scale_down')
+})

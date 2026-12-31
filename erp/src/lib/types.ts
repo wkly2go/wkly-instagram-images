@@ -607,7 +607,7 @@ export interface ChatRead {
   last_read_at: string
 }
 
-export const APPROVAL_KINDS = ['업무 보고', '일일 보고', '회의록', '메일 발송', '홍보 게시', '회의 결정', '제안', '구매 · 계약', '프로젝트', '거래처', '할 일', '지출', '기타'] as const
+export const APPROVAL_KINDS = ['제출 자료', '업무 보고', '일일 보고', '회의록', '메일 발송', '홍보 게시', '회의 결정', '제안', '구매 · 계약', '프로젝트', '거래처', '할 일', '지출', '기타'] as const
 
 /** '기타'로 올린 보고서를 제목으로 나눔 (DB 의 private.approval_kind_of 와 같은 규칙) */
 export function approvalKindOf(title: string): (typeof APPROVAL_KINDS)[number] {
@@ -657,6 +657,8 @@ export interface Approval {
 export type ApprovalSummary = Omit<Approval, 'content' | 'payload' | 'decision_comment'> & {
   report_date?: string | null
   project_id?: string | null
+  /** '제출 자료'의 언제까지 (ISO · 2026-12-31) */
+  due?: string | null
 }
 
 /** 결재 · 보고 기록: 사람이 남기는 글(답글 · 진행 · 결과) + 저절로 남는 과정(요청 · 수정 · 승인 · 반려 · 취소 · AI 답변) */
@@ -694,6 +696,15 @@ export interface ProjectFinance {
   updated_by: string | null
   created_at: string
   updated_at: string
+}
+
+/** 매출 계약 금액 변경 기록 (project_finance_log · DB 트리거가 남김 · 2026-12-31) */
+export interface FinanceLog {
+  old_amount: number | null
+  new_amount: number | null
+  /** 비면 서버가 바꾼 것 */
+  changed_by: string | null
+  changed_at: string
 }
 
 const PAYMENT_DIRECTIONS = ['수금', '지급'] as const
@@ -1527,9 +1538,8 @@ export interface MailFile {
 /** 메일 제목 규칙 (대표 지시 2026-10-31 "이메일 작성법에 프로젝트명과 코드를 무조건 기입"):
  *  [연번 프로젝트명] 제목  → 답장(Re:)에도 그대로 남아 자동 분류 · 드라이브 저장이 정확해짐 */
 export const mailSubjectPrefix = (p: { code?: string | null; name: string }) => `[${[p.code, p.name].filter(Boolean).join(' ')}] `
-export const gmailComposeUrl = (subject: string) => `https://mail.google.com/mail/?view=cm&fs=1&su=${encodeURIComponent(subject)}`
-// 네이버 메일함에서 가져온 대화(thread 'naver-…')는 지메일에 없으므로 네이버 메일로 (2026-11-30)
-export const gmailThreadUrl = (threadId: string) => threadId.startsWith('naver-') ? 'https://mail.naver.com/' : `https://mail.google.com/mail/u/0/#all/${threadId}`
+// 메일 대화는 늘 회사 메일 계정으로 엶 (2026-12-31) · 네이버 메일함에서 가져온 대화(thread 'naver-…')는 네이버 메일로 (2026-11-30)
+export { inquiryMailUrl as gmailThreadUrl } from './inquiryThreads.ts'
 
 /** 슬랙 채널 ↔ 프로젝트 연결 (0088) */
 export interface SlackLink {
@@ -1637,10 +1647,14 @@ export interface CollabGuest {
   read_upto: number
   invited_by: string | null
   created_at: string
+  /** 외부인이 들어오며 이름을 고쳤을 때, 초대할 때 적었던 이름 */
+  invited_name?: string | null
 }
 /** 초대 링크 · 기기 (해시는 서버에만) */
 export interface CollabLink {
   id: string
+  /** 이 링크로 더 연결할 수 있는 기기 수 */
+  uses_left?: number
   guest_id: string
   pending: boolean
   invite_expires_at: string

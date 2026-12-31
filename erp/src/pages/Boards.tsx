@@ -1,7 +1,7 @@
 // 공통 화이트보드 화면 /boards (2026-11-27 대표 지시 '모든 프로젝트에서 공통으로 사용가능하게')
 //  - 공통 보드(프로젝트 없음) · 템플릿 · 모든 프로젝트 보드(프로젝트별로 묶음 · 누르면 그 프로젝트 화면)
-import { useEffect, useState } from 'react'
-import { NotebookPen, PenLine, RotateCcw, Star, Trash2 } from 'lucide-react'
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { NotebookPen, PenLine, RotateCcw, Star, Trash2, UserPlus } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
 import { relativeLabel } from '../lib/date'
 import { Link } from '../lib/router'
@@ -14,8 +14,11 @@ import { projectOptionLabel } from '../components/ProjectOptions'
 import { SectionHead } from '../components/ui'
 import './Board.css'
 
+const BoardShare = lazy(() => import('../components/BoardShare').then(m => ({ default: m.BoardShare })))
+
 export default function BoardsPage() {
   const { api, version } = useApp()
+  const [sharing, setSharing] = useState<ProjectBoard | null>(null)
   const all = useAsync(async () => {
     const [boards, projects] = await Promise.all([api.listAllBoards(), api.listProjects().catch(() => [] as Project[])])
     return { boards, projects }
@@ -74,6 +77,7 @@ export default function BoardsPage() {
               {(byProject.get(p.id) ?? []).map(b => (
                 <li key={b.id} className="pboards-row">
                   <Link to={`/board?id=${b.id}`} className="pboards-item"><b><PenLine size={13} /> {b.title}</b><span className="pboards-meta">그림 {b.count ?? 0}개 · {relativeLabel(b.updated_at)}</span></Link>
+                  <span className="pboards-tools"><button type="button" className="icon-btn" title="외부인과 공유" aria-label={`${b.title} 외부인과 공유`} onClick={() => setSharing(b)}><UserPlus size={13} /></button></span>
                 </li>
               ))}
             </ul>
@@ -81,6 +85,7 @@ export default function BoardsPage() {
         ))}
       </section>
       <BoardTrash />
+      {sharing && <Suspense fallback={null}><BoardShare board={{ id: sharing.id, title: sharing.title, project_id: sharing.project_id }} onClose={() => setSharing(null)} /></Suspense>}
     </div>
   )
 }
