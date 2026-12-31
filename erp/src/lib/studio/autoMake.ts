@@ -532,7 +532,7 @@ const midnight = (day: string, ago = 0) => new Date(Date.parse(`${day}T00:00:00+
 const shotDay = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) - 7 * 86400_000).toISOString().slice(0, 10).replaceAll('-', '')
 const inWeek = (day: string, f: Folder) => Date.parse(f.newest) >= Date.parse(midnight(day, 7)) && Date.parse(f.newest) < Date.parse(midnight(day))
 /** 걸어서 도는 지역. 홈페이지 일정의 지역과 이름을 맞춤 */
-const AREAS: [string, RegExp][] = [['성수', /성수|서울숲|뚝섬/], ['홍대', /홍대|연남|합정|상수|망원/], ['여의도', /여의|더현대|영등포/], ['잠실', /잠실|롯데월드|석촌/], ['용산', /용산|한남|이태원/], ['강남', /강남|코엑스|삼성동|압구정|청담|신사|가로수길/]]
+const AREAS: [string, RegExp][] = [['성수', /성수|서울숲|뚝섬/], ['홍대', /홍대|연남|합정|상수|망원/], ['여의도', /여의|더현대/], ['영등포', /영등포|문래/], ['잠실', /잠실|롯데월드|석촌/], ['용산', /용산|한남|이태원/], ['강남', /강남|코엑스|삼성동|압구정|청담|신사|가로수길/]]
 const near = (s: string) => AREAS.find(([, re]) => re.test(s))?.[0] ?? ''
 /** 촬영 폴더에 사람이 적은 지역. 날짜 뒤에 붙인 이름(20270108_잠실)이 먼저이고, 목록에 없는 곳(_명동)도 적은 그대로 씀 */
 function labelOf(path: string): string {
@@ -540,12 +540,14 @@ function labelOf(path: string): string {
   return near(tail) || (/^[가-힣]{2,6}$/.test(tail) && !/팝업|촬영|편집|작업|원본|영상|사진/.test(tail) ? tail : '') || near(parts.slice(parts.findIndex(x => x === '팝업 아이템') + 1).join('/'))
 }
 /** 그 팝업의 지역: 홈페이지 일정에 같은 이름이 있으면 일정이 먼저('도심 · 기타'는 걸어서 돌 수 있는 한 곳이 아니라 폴더 이름으로). 모르면 비움 */
-const areaOf = (path: string, p: Popup | null) => (p && near(p.region)) || labelOf(path)
+const areaOf = (path: string, p: Popup | null) => { const a = p ? near(p.region) : ''; return (a === '여의도' && isYdp(p!.address) ? '영등포' : a) || labelOf(path) }
+/** 홈페이지 일정은 여의도와 영등포역 둘레를 한 지역으로 적지만 걸어서 이어지지 않아 주소로 나눔 (2026-12-31 대표 '홍대와 영등포를 구분할 수 있어 두편으로': 두 동네를 한 편에 섞지 않음) */
+const isYdp = (address?: string | null) => /영등포|문래|영중로|경인로/.test(address ?? '') && !/여의|더현대|국제금융로|의사당대로|은행로|63로/.test(address ?? '')
 /** 지난 금요일부터 찍은 팝업 가운데 올리는 날에도 열려 있는 것 */
 const walked = (day: string, folders: Folder[], popups: Popup[], used: string[]) => shot(day, folders, 5, used).filter(f => inWeek(day, f) && !MEAL.test(f.path.normalize('NFC')))
   .map(f => ({ f, p: samePopup(f.path, popups) })).filter(({ p }) => !p || (p.start <= day && p.end >= day)).map(x => ({ ...x, area: areaOf(x.f.path, x.p) }))
-export const ROUTE_MIN = 3
-/** ROUTE 를 만들 지역: 팝업 세 곳 이상 찍은 곳만, 많이 찍은 곳부터. 촬영분이 없는 지역은 자리도 만들지 않고, 이미 ROUTE 로 만든 폴더(used)는 세지 않는다 (2026-12-31 대표) */
+export const ROUTE_MIN = 2
+/** ROUTE 를 만들 지역: 팝업 두 곳 이상 찍은 곳만, 많이 찍은 곳부터. 촬영분이 없는 지역은 자리도 만들지 않고, 이미 ROUTE 로 만든 폴더(used)는 세지 않는다 (2026-12-31 대표) */
 export function routeAreas(friday: string, folders: Folder[], popups: Popup[], used: string[] = []): string[] {
   const n = new Map<string, number>()
   for (const x of walked(friday, folders, popups, used)) if (x.area) n.set(x.area, (n.get(x.area) ?? 0) + 1)
@@ -559,7 +561,7 @@ export function makeRoute(region: string, day: string, folders: Folder[], popups
   const title = `WHAT’S ROUTE ${region} ${md(day)}`, seen = walked(day, folders, popups, used).filter(x => x.area === region).slice(0, 4)
   const food = shot(day, folders, 3, used).find(f => inWeek(day, f) && MEAL.test(folderName(f.path)) && labelOf(f.path) === region)
   const wait: string[] = []
-  if (seen.length < ROUTE_MIN) wait.push(`지난 금요일부터 ${region}에서 찍은 팝업 ${seen.length}곳 (3곳부터 만듦). 촬영 폴더의 날짜 뒤에 '_${region}'을 붙여 주세요`)
+  if (seen.length < ROUTE_MIN) wait.push(`지난 금요일부터 ${region}에서 찍은 팝업 ${seen.length}곳 (${ROUTE_MIN}곳부터 만듦). 촬영 폴더의 날짜 뒤에 '_${region}'을 붙여 주세요`)
   if (!food) wait.push(`맛집 촬영 폴더를 기다립니다 (예: ${shotDay(day)}_${region} / 맛집 가게이름 / 영상)`)
   const issue = mealIssue(meal)
   if (issue) wait.push(issue)
