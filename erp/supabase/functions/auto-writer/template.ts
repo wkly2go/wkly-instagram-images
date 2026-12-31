@@ -4,6 +4,7 @@
 import { HOWTO } from '../../../src/lib/studio/autoMake.ts'
 import { MONTHLY } from '../../../src/lib/studio/weekPlan.ts'
 import { CLICHE } from '../backlink-writer/rules.ts'
+import { weeklyPost } from './weekly.ts'
 import { dry } from './dry.ts'
 import { MEMO, MONEY, RIVAL, type Pack, type Place, type PostDoc } from './rules.ts'
 
@@ -62,6 +63,10 @@ export function postByRule(p: Pack): PostDoc {
   const area = x?.form && !HOWTO[x.form] && x.line !== 'venue' && x.line !== 'howto' ? x.form : '', film = (x?.film ?? []).map(tidy).filter(usable)
   const kind = x?.line === 'venue' ? 'venue' : x?.line === 'howto' ? 'howto' : 'popup', body: string[] = []
   let title = '', lead = ''
+  if (kind === 'howto' && x!.week) {
+    const w = x!.week, made = weeklyPost(w, ASK, t => prose(t.split(/(?<=[다요]\.)\s+/)).replace(/^(.*[^다])\.$/, '$1'))
+    return { ...made, info: p.info, photos: p.photos, tags: ['팝업스토어', '팝업하우투', '팝업기획', ...w.cats.filter(c => w.rows.some(r => r.cat === c)).slice(0, 2).map(c => c.replace('&', ''))] }
+  }
   if (kind === 'howto' && x!.form === MONTHLY) {
     title = first(`이달의 팝업 아이템: ${more(names, 2)}`, `이달의 팝업 아이템: ${more(names, 1)}`, '분류마다 하나씩 고른 이달의 팝업 아이템')
     lead = `한 달 동안 홈페이지에 올린 팝업 아이템에서 분류마다 하나씩 골랐다. ${names.join(', ')} 순서로 본다.`

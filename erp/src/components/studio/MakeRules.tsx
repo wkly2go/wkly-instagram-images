@@ -3,7 +3,7 @@ import { useAction, useApp } from '../../lib/app'
 import { useRouter } from '../../lib/router'
 import { classicDoc, type ClassicKey } from '../../lib/studio/classicModel'
 import { makePath } from '../../lib/studio/makeTabs'
-import { MONTHLY, PACE_NOTE, pagesText, RULES, WAITING, type MakeRule } from '../../lib/studio/makeRules'
+import { HOME_NOTE, MONTHLY, PACE_NOTE, pagesText, RULES, WAITING, type MakeRule } from '../../lib/studio/makeRules'
 import { defaultTitle, weekOf } from '../../lib/studio/model'
 import { BODY_TAGS } from '../../lib/studio/tags'
 import { isReelLine, lineName, outlets, WEEK, type Line } from '../../lib/studio/weekPlan'
@@ -37,7 +37,7 @@ export default function MakeRules({ onClose }: { onClose: () => void }) {
   }
   return <Modal title="제작 규칙" wide over onClose={onClose}>
     <div className="sg">
-      <p className="sg-here"><b>올린 편의 형식을 그대로 저장해 두었습니다</b><span>한 주 편성은 이 규칙으로 저절로 만들어집니다. 따로 한 편이 필요할 때 단추를 누르세요.</span></p>
+      <p className="sg-here"><b>올린 편의 형식을 그대로 저장해 두었습니다</b><span>한 주 편성은 이 규칙으로 저절로 만들어집니다. 따로 한 편이 필요할 때 단추를 누르세요.</span><span>{HOME_NOTE}</span></p>
       <ul className="mr">
         {RULES.map(r => <li key={r.line}>
           <header><h3>{lineName(r.line)}</h3><Button kind="outline" size="sm" disabled={busy} onClick={() => void make(r)}>{GO[r.line]?.[1] ?? '캐러셀 만들기'}</Button></header>

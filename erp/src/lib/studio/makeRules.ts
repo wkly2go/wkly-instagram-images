@@ -18,13 +18,15 @@ const reps = (k: string, n: number) => Array.from({ length: n }, () => k)
 /** 모든 릴스의 빠르기와 음악: 12월 31일 홍대 · 영등포 편을 그대로 (같은 날 대표 '이렇게 제작되도록 규칙으로 저장해' · '다음 릴스도 동일한 퀄리티로 만들어') */
 export const PACE: Pace = { speed: 1.15, music: 'arpent' }
 export const PACE_NOTE = `나레이션과 화면을 ${PACE.speed}배 빠르게, 신나는 음악을 말소리보다 훨씬 작게`
+/** 두 곳에 함께 올리는 모든 콘텐츠 (2026-12-31 대표 '인스타그램보다 홈페이지의 내용이 더 디테일하고 인싸이트가 있어야해'). 확인은 auto-writer/rules.ts postIssues */
+export const HOME_NOTE = '홈페이지 글은 인스타그램보다 자세하게 쓰고, 여러 사례를 견준 인사이트를 넣습니다.'
 export const RULES: MakeRule[] = [
   { line: 'trend', pages: [9, 9], kinds: ['search2', ...reps('tall2', 6), 'insight2', 'end2'], order: '검색창 표지, 사례 여섯 장, 인사이트, 끝 장', text: [280, 460], words: '무엇이 뜨는지, 가 볼 공간, 출처', from: '12월 27일부터 올린 편' },
   { line: 'tour', pages: [6, 10], kinds: ['map2', 'crowd2', ...reps('popup2', 7), 'end2'], order: '지도 표지, 혼잡도, 팝업 일곱 곳까지, 끝 장', text: [1100, 1320], words: '팝업마다 기간, 시간, 장소', from: '12월 28일 세 편' },
   { line: 'interview', pages: [8, 13], kinds: ['cover2', ...reps('photo2', 3), ...reps('qa2', 4), 'end2'], order: '표지, 브랜드 사진, 질문과 답 넷, 끝 장', text: [630, 1070], words: '답변은 받은 글 그대로, 사진은 겹치지 않게', from: '12월 31일 텐바이텐, 쿵야' },
   { line: 'venue', pages: [5, 9], kinds: ['cover2', ...reps('spec2', 3), 'end2'], order: '표지, 공간 사진과 설명 세 장, 끝 장', text: [340, 380], words: '위치, 크기, 어울리는 행사', from: '12월 29일부터 세 편' },
   // 장 차례는 제작실이 새로 여는 기본 판을 그대로 따름 (주간 결산 판은 classicModel.ts START.howto 가 정함)
-  { line: 'howto', pages: [8, 10], order: '표지(배포하는 월과 주), 한 주 결산 숫자, 한눈에 보기, 아이템 여섯, 끝 장', words: '앞 주에 홈페이지에 올린 팝업 아이템을 모아 소개. 글과 사진 출처는 홈페이지 글 그대로', from: '12월 31일 대표 확정, 1월 1일부터' },
+  { line: 'howto', pages: [8, 10], order: '표지(배포하는 월과 주), 한 주 결산 숫자, 한눈에 보기, 아이템 여섯, 끝 장', words: '앞 주에 홈페이지에 올린 팝업 아이템을 여덟 분류에서 골라 소개. 글과 사진 출처는 홈페이지 글 그대로. 홈페이지 글은 그 주 아이템 전체를 견줘 더 자세하게', from: '12월 31일 대표 확정, 1월 1일부터' },
   { line: 'curation', seconds: 30, order: '커버, 여는 말, 이름과 입구, 볼 것 셋, 가는 정보, 닫는 말', text: [210, 260], words: '고른 까닭, 기간, 장소', from: '12월 27일부터 올린 편' },
   { line: 'route', seconds: 45, order: '커버, 걷는 순서대로 팝업 서너 곳, 세 번째에 맛집', text: [200, 230], words: '걷는 순서와 곳마다 한 줄', from: '12월 31일 홍대 · 영등포' },
   { line: 'tips', seconds: 20, order: '커버, 따라 할 단계 셋 (한 장면에 하나)', words: '단계마다 한 줄', from: '12월 26일 확정 디자인' },
