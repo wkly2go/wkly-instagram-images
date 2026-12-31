@@ -2,7 +2,7 @@ import { ProjectJump, ProjectJumpPhone } from '../components/ProjectJump'
 import './Projects.css'
 import { Suspense, lazy, useEffect, useState } from 'react'
 import { AlarmInput } from '../components/AlarmInput'
-import { ChevronDown, ChevronUp, AlarmClock, ArrowLeft, Building2, CalendarDays, CalendarRange, GanttChart, LayoutDashboard, ListChecks, Network, Users, Wallet, Plus, CheckCircle2, CircleSlash, FolderOpen, Search, Mail, Copy, Archive } from 'lucide-react'
+import { ChevronDown, ChevronUp, AlarmClock, ArrowLeft, Building2, CalendarDays, CalendarRange, GanttChart, LayoutDashboard, ListChecks, Network, Users, Wallet, Plus, CheckCircle2, CircleSlash, FolderOpen, Search, Copy, Archive } from 'lucide-react'
 import { ProjectMaterials } from '../components/ProjectMaterials'
 const LaborLedger = lazy(() => import('../components/LaborLedger').then(m => ({ default: m.LaborLedger })))
 import { SiteBody } from './Site'
@@ -17,7 +17,7 @@ import { closeoutDue } from '../lib/closeout'
 import { needsEndDate } from '../lib/projectEnd'
 import { dateLabel, todayKey, weekRange, periodLabel } from '../lib/date'
 import { Link, useRouter, withQuery } from '../lib/router'
-import { PROJECT_CATEGORIES, PROJECT_STATUSES, type ChatRoomSummary, type Client, type Contact, type Project, type ProjectStatus, type Task, type WorkLog, projectBrand, projectDriveUrl, DIVISIONS, DIVISION_KEYS, type Division, mailSubjectPrefix, gmailComposeUrl } from '../lib/types'
+import { PROJECT_CATEGORIES, PROJECT_STATUSES, type ChatRoomSummary, type Client, type Contact, type Project, type ProjectStatus, type Task, type WorkLog, projectBrand, projectDriveUrl, DIVISIONS, DIVISION_KEYS, type Division, mailSubjectPrefix } from '../lib/types'
 import { ContactTimeline, ExchangeFilesSection, ProjectContactsSection } from '../components/ContactHistory'
 import { OrgSection } from '../components/Org'
 import { Board, type BoardCol } from '../components/Board'
@@ -33,6 +33,7 @@ import { ProjectBoards } from '../components/ProjectBoards'
 // 현장 사진 · 영상 (2026-12-09 대표 지시 '현장사진 자료 인트라넷에서 확인 가능하게' · 열 때만 불러옴)
 import { ProjectClientLink } from '../components/ProjectClientLink'
 import { ProjectMails } from '../components/ProjectMails'
+import { ProjectMailWrite } from '../components/ProjectMailWrite'
 import { ProjectTalk } from '../components/ProjectTalk'
 import { ProjectDashboard } from './ProjectDashboard'
 import { Payments } from './Payments'
@@ -694,10 +695,7 @@ function ProjectDetail({ project: p, data, onEdit, onBack, panel = false }: { pr
         <a className="btn btn-outline btn-sm drive-btn" href={projectDriveUrl(p).url} target="_blank" rel="noreferrer" title={projectDriveUrl(p).exact ? '구글 드라이브 프로젝트 폴더 열기' : '폴더 주소가 아직 없어 드라이브에서 연번 · 이름으로 찾기'}>
           <FolderOpen size={13} /> 드라이브{projectDriveUrl(p).exact ? '' : ' 찾기'}
         </a>
-        {/* 메일 쓰기: 제목에 [연번 프로젝트명] 이 자동으로 들어감 → 받은 답장 · 첨부가 이 프로젝트로 자동 분류 */}
-        <a className="btn btn-outline btn-sm" href={gmailComposeUrl(mailSubjectPrefix(p))} target="_blank" rel="noreferrer" data-external title={`제목 앞에 ${mailSubjectPrefix(p).trim()} 가 들어간 새 메일 (답장 · 첨부가 이 프로젝트로 자동 분류)`}>
-          <Mail size={13} /> 메일 쓰기
-        </a>
+        <ProjectMailWrite project={p} contacts={extra.contacts} />
         <button
           type="button"
           className="icon-btn sm"

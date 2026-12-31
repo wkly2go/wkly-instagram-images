@@ -1,3 +1,4 @@
+import { ContactBatch } from '../components/ContactSuggest'
 import { CompanySwitch, CompanyTag } from '../components/CompanySwitch'
 import { CONTACT_KINDS, contactKind, type ContactKind } from '../lib/contactKinds'
 import { ListTextarea } from '../components/ListTextarea'
@@ -104,6 +105,7 @@ export default function Clients() {
               연락처 {extra.contacts.length}
             </button>
           </div>
+          <ContactBatch projects={extra.projects} clients={clients} contacts={extra.contacts} />
           {people ? (
             <PeopleList contacts={extra.contacts} clients={clients} selectedId={pid} onSelect={goPerson} />
           ) : (

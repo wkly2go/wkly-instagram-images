@@ -19,6 +19,6 @@ test('verified role wins over inferred buyer signals but does not override conta
 })
 test('email evidence and a company homepage have distinct destinations; malformed links are not rendered',()=>{
  const links=salesEvidenceLinks({source:'거래처',source_url:'https://example.test',evidence:'협력사 · Gmail thread 1a13eba1b07addca · 크루 제안 회신'})
- assert.deepEqual(links,[{label:'관련 메일 열기',url:'https://mail.google.com/mail/u/0/#all/1a13eba1b07addca'},{label:'등록 홈페이지 열기',url:'https://example.test'}])
+ assert.deepEqual(links,[{label:'관련 메일 열기',url:'https://mail.google.com/mail/u/?authuser=info%40thewklyn.com#all/1a13eba1b07addca'},{label:'등록 홈페이지 열기',url:'https://example.test'}])
  assert.deepEqual(salesEvidenceLinks({source:'리서치',source_url:'javascript:alert(1)',evidence:'Gmail thread invalid-value'}),[])
 })

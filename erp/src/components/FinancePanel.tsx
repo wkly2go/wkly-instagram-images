@@ -8,6 +8,7 @@ import { Link } from '../lib/router'
 import type { BudgetLine, Client, Payment, Project, ProjectFinance } from '../lib/types'
 import { Meter } from './charts'
 import { PaymentForm, parseMoney } from './PaymentForm'
+import { MoneyNote, MoneySteps } from './MoneyCheck'
 import { ProjectDocs } from './ProjectDocs'
 import { VendorSheet } from './VendorSheet'
 import { Help } from './ui'
@@ -50,6 +51,7 @@ export function FinancePanel({ project, clients, projects, viz, part }: { projec
           크게 보기 ›
         </Link>
       </div>
+      <MoneySteps project={project} money={m} payments={data.payments} />
       {data.payments.length === 0 && m.contract == null ? (
         <span className="t-cap">아래 결제 대장에 계약 금액과 결제를 한 줄씩 적으면 여기에 그림으로 나옵니다.</span>
       ) : (
@@ -90,7 +92,7 @@ export function FinancePanel({ project, clients, projects, viz, part }: { projec
           결제 건별 보기 ›
         </Link>
       </div>
-      <ContractGoal project={project} finance={data.finance} />
+      <ContractGoal project={project} finance={data.finance} payments={data.payments} />
       <VendorSheet client={clients.find(c => c.id === project.client_id) ?? null} monthly={isOpsProject(project.code)} projectId={project.id} payments={data.payments} all={data.all} lines={data.lines} finance={data.finance} onOpen={p => setForm(p)} />
       {form && <PaymentForm key={form.id} payment={form} preset={{ project_id: project.id }} projects={projects} clients={clients} payments={data.all} lines={data.lines} lockProject onClose={() => setForm(null)} />}
     </section>
@@ -118,14 +120,13 @@ function Tile({ label, value, sub, rate, tone }: { label: string; value: string;
 
 /** 결제 대장 맨 위 '계약 · 목표' 줄 (대표 지시 2026-10-31 "계약 목표는 결제 대장의 상세 항목에 포함")
  *  매출 계약은 부가세 별도(공급가)로 적고 그대로 저장 (대표 지시 2026-11-02) · 목표 마진 % · 메모. 칸에서 나가면 저장 */
-export function ContractGoal({ project, finance }: { project: Project; finance: ProjectFinance | undefined }) {
+export function ContractGoal({ project, finance, payments }: { project: Project; finance: ProjectFinance | undefined; payments: Payment[] }) {
   const { api } = useApp()
   const { run } = useAction()
-  const base = { contract_amount: finance?.contract_amount ?? null, budget_cost: finance?.budget_cost ?? null, target_margin: finance?.target_margin ?? null, memo: finance?.memo ?? null }
-  const save = (patch: Partial<ProjectFinance>) => {
-    const next = { ...base, ...patch }
-    if (Object.entries(patch).every(([k, v]) => (base as Record<string, unknown>)[k] === v)) return
-    void run(() => api.saveFinance({ project_id: project.id, ...next }), '계약 · 목표를 저장했습니다.')
+  // 바뀐 칸만 보냄 — 나머지 칸을 같이 보내면 그 사이 다른 사람이 고친 값을 예전 값으로 되돌림 (2026-12-31)
+  const save = (patch: Partial<Pick<ProjectFinance, 'contract_amount' | 'target_margin' | 'memo'>>) => {
+    if (Object.entries(patch).every(([k, v]) => (finance?.[k as keyof typeof patch] ?? null) === v)) return
+    void run(() => api.saveFinance({ project_id: project.id, ...patch }), '계약 · 목표를 저장했습니다.')
   }
   const supply = finance?.contract_amount ?? null
   // 입력하는 대로 바로 계산 (저장 전에도) · 마진율이 비어 있으면 기본 30% 로 보여 줌 (2026-11-19 '목표 마진 금액 노출해')
@@ -186,6 +187,7 @@ export function ContractGoal({ project, finance }: { project: Project; finance: 
         <span>메모</span>
         <input className="ps-in" defaultValue={finance?.memo ?? ''} onBlur={e => save({ memo: e.target.value.trim() || null })} onKeyDown={e => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} aria-label="계약 메모" />
       </label>
+      <MoneyNote project={project} finance={finance} payments={payments} />
       <ProjectDocs projectId={project.id} />
     </div>
   )

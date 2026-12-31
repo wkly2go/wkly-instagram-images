@@ -16,7 +16,7 @@ test('items are grouped by Korean calendar day, newest day and newest item first
 
 test('each source opens where the original lives', () => {
   assert.deepEqual(timelineLink(it('인트라넷', '', 'chat:room-1:42')), { href: '/chat?room=room-1', external: false })
-  assert.deepEqual(timelineLink(it('메일', '', 'mail:abc')), { href: 'https://mail.google.com/mail/u/0/#all/abc', external: true })
+  assert.deepEqual(timelineLink(it('메일', '', 'mail:abc')), { href: 'https://mail.google.com/mail/u/?authuser=info%40thewklyn.com#all/abc', external: true })
   assert.equal(timelineLink(it('협업방', '', 'collab:room'))?.href, '#collab')
   assert.equal(timelineLink(it('카톡', '', 'kakao:'))?.href, '#kakao')
   assert.equal(countBySource([it('카톡', 'x', 'kakao:'), it('카톡', 'y', 'kakao:')]).카톡, 2)

@@ -696,6 +696,15 @@ export interface ProjectFinance {
   updated_at: string
 }
 
+/** 매출 계약 금액 변경 기록 (project_finance_log · DB 트리거가 남김 · 2026-12-31) */
+export interface FinanceLog {
+  old_amount: number | null
+  new_amount: number | null
+  /** 비면 서버가 바꾼 것 */
+  changed_by: string | null
+  changed_at: string
+}
+
 const PAYMENT_DIRECTIONS = ['수금', '지급'] as const
 type PaymentDirection = (typeof PAYMENT_DIRECTIONS)[number]
 /** 예정(요청) → 대기 → 완료 / 보류 / 취소. 청구는 수금(계산서 발행 후 입금 대기)용 */
@@ -1527,9 +1536,8 @@ export interface MailFile {
 /** 메일 제목 규칙 (대표 지시 2026-10-31 "이메일 작성법에 프로젝트명과 코드를 무조건 기입"):
  *  [연번 프로젝트명] 제목  → 답장(Re:)에도 그대로 남아 자동 분류 · 드라이브 저장이 정확해짐 */
 export const mailSubjectPrefix = (p: { code?: string | null; name: string }) => `[${[p.code, p.name].filter(Boolean).join(' ')}] `
-export const gmailComposeUrl = (subject: string) => `https://mail.google.com/mail/?view=cm&fs=1&su=${encodeURIComponent(subject)}`
-// 네이버 메일함에서 가져온 대화(thread 'naver-…')는 지메일에 없으므로 네이버 메일로 (2026-11-30)
-export const gmailThreadUrl = (threadId: string) => threadId.startsWith('naver-') ? 'https://mail.naver.com/' : `https://mail.google.com/mail/u/0/#all/${threadId}`
+// 메일 대화는 늘 회사 메일 계정으로 엶 (2026-12-31) · 네이버 메일함에서 가져온 대화(thread 'naver-…')는 네이버 메일로 (2026-11-30)
+export { inquiryMailUrl as gmailThreadUrl } from './inquiryThreads.ts'
 
 /** 슬랙 채널 ↔ 프로젝트 연결 (0088) */
 export interface SlackLink {

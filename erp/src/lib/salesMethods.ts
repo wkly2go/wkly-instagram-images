@@ -1,6 +1,7 @@
 import type { GrowthSummary } from './growth.ts'
 import type { SalesDraft } from './sales.ts'
 import { readSalesPlan } from './salesPlan.ts'
+import { inquiryMailUrl } from './inquiryThreads.ts'
 
 export interface SalesMethod {
  id: string; title: string; target: string; intent: string; buyer: string; channel: string;
@@ -21,7 +22,7 @@ export interface MethodInput {name:string;source?:string;evidence?:string;organi
 export function salesEvidenceLinks(p:{source:string;source_url?:string;evidence?:string}):{label:string;url:string}[]{
  const links:{label:string;url:string}[]=[]
  const thread=p.evidence?.match(/\bGmail thread ([a-f0-9]{16})\b/i)?.[1]
- if(thread)links.push({label:'관련 메일 열기',url:`https://mail.google.com/mail/u/0/#all/${thread}`})
+ if(thread)links.push({label:'관련 메일 열기',url:inquiryMailUrl(thread)})
  if(/^https?:\/\//i.test(p.source_url??''))links.push({label:p.source==='거래처'?'등록 홈페이지 열기':'등록 출처 열기',url:p.source_url!})
  return links
 }

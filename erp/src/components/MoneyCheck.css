@@ -1,0 +1,42 @@
+/* 금액 자동 대조 (2026-12-31 · MoneyCheck.tsx) — 금액 한 건은 늘 한 줄 */
+.mc-note { flex: 1 1 100%; display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 2px 0 4px; font-size: var(--fs-body); color: var(--tx-body); }
+.mc-line, .mc-log summary, .mc-old, div.mc-log { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.mc-amt { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mc-amt b { font-weight: 600; color: var(--tx-title); }
+.mc-sub { color: var(--tx-sub); }
+.mc-log { font-variant-numeric: tabular-nums; gap: 4px 6px; }
+.mc-log span { white-space: nowrap; }
+.mc-log summary { gap: 4px 6px; cursor: pointer; list-style: none; }
+.mc-log summary::-webkit-details-marker { display: none; }
+.mc-log summary::after { content: '앞선 기록 ▾'; color: var(--tx-sub); white-space: nowrap; }
+.mc-log[open] summary::after { content: '접기 ▴'; }
+.mc-old { gap: 4px 6px; padding-top: 4px; color: var(--tx-sub); }
+
+.mc-steps { display: flex; flex-wrap: wrap; gap: 6px 0; margin: 0; padding: 0; list-style: none; font-size: var(--fs-body); }
+.mc-steps li { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mc-steps li + li::before { content: '→'; margin: 0 6px 0 12px; color: var(--tx-sub); }
+.mc-steps b { font-weight: 600; color: var(--tx-title); }
+
+.mc-list { container: mclist / inline-size; }
+.mc-group + .mc-group { margin-top: 12px; }
+.mc-row { display: grid; grid-template-columns: minmax(0, 1.1fr) 120px 150px minmax(0, 1.7fr); gap: 4px 14px; align-items: center; padding: 8px 4px; border-top: 1px solid var(--v8-line); font-size: var(--fs-body); }
+.mc-row.more { border-top: 0; padding-top: 0; }
+.mc-row .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mc-row .num em { display: block; font-style: normal; color: var(--tx-sub); }
+.mc-head { border-top: 0; background: var(--paper); color: var(--tx-sub); white-space: nowrap; }
+.mc-head > :first-child { color: var(--tx-title); font-weight: 600; }
+.mc-name a { font-weight: 600; color: var(--tx-title); }
+.mc-do { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
+@container mclist (max-width: 760px) {
+  .mc-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mc-name, .mc-do, .mc-head > :first-child { grid-column: 1 / -1; }
+  .mc-head > :not(:first-child), .mc-row.more .mc-name { display: none; }
+  .mc-row .num { text-align: right; }
+  .mc-row .num em { display: none; }
+  .mc-row .num[data-label]::before { content: attr(data-label); display: block; color: var(--tx-sub); }
+}
+@media (max-width: 640px) {
+  .mc-steps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; }
+  .mc-steps li { flex-wrap: wrap; gap: 0 6px; }
+  .mc-steps li + li::before { content: none; }
+}

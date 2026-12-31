@@ -9,6 +9,7 @@ import { useOpenDoc } from './DriveFiles'
 import { TABS } from './Shell'
 import { useMyAgents } from './AgentDesk'
 import { runWebSearch } from './WebSearch'
+import { nfc, searchScore } from '../lib/nfc'
 import { Linkify } from './ui'
 import { match as ruleFor } from '../../supabase/functions/agent-chat/quick.ts'
 import { ASK_AI, isRuleAnswer, withoutNote } from '../../supabase/functions/agent-chat/ruleNote.ts'
@@ -18,27 +19,12 @@ import './AskAi.css'
  * 전체 검색 · 빠른 이동 (Ctrl+K · ⌘K) — 슬랙 '빠른 전환' 참고 (2026-10-22)
  *  - 사람 · 채팅방 · 프로젝트(연번) · 거래처 · 연락처 · 할 일 · 자료 · 메뉴를 한 칸에서 찾고 Enter 로 이동
  *  - 한글 초성으로도 찾음 (예: ㅎㄴ → 한남)
+ *  - 띄어 쓴 낱말은 모두 맞는 것을 찾음 ('오브제 견적') · 드라이브 파일은 서버가 전체에서 찾음 (2026-12-31 · lib/nfc.ts searchScore)
  *  - 상단 입력칸 하나로 통합 (2026-10-23): 인트라넷 찾기 + 'AI 총괄에게 묻기' + '구글 · 인터넷 검색'
  *    Enter = 맨 위 결과 · Ctrl+Enter = AI 에게 · Shift+Enter = 인터넷 검색
  *  - AI 에게 지시하면 창을 옮기지 않고 이 검색창 안에서 바로 답을 보여 줌 (대표 지시 2026-10-28)
  */
 type Hit = { key: string; group: string; icon: typeof Search; label: string; sub?: string; to: string; score: number; /** 주소 대신 할 일 (드라이브 파일 열기) */ run?: () => void }
-
-const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'
-const chosung = (s: string) =>
-  [...s].map(c => {
-    const code = c.charCodeAt(0) - 0xac00
-    return code >= 0 && code < 11172 ? CHO[Math.floor(code / 588)] : c
-  }).join('')
-const isCho = (q: string) => /^[ㄱ-ㅎ\s]+$/.test(q)
-function score(text: string, q: string): number {
-  const t = text.toLowerCase()
-  if (!q) return 1
-  if (t.startsWith(q)) return 3
-  if (t.includes(q)) return 2
-  if (isCho(q) && chosung(t).replace(/\s/g, '').includes(q.replace(/\s/g, ''))) return 1.5
-  return 0
-}
 
 let openSet: ((v: boolean) => void) | null = null
 let initialQ = ''
@@ -56,7 +42,7 @@ export function CommandPalette() {
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')
   const [sel, setSel] = useState(0)
-  const [data, setData] = useState<{ projects: Project[]; clients: Client[]; contacts: Contact[]; rooms: ChatRoomSummary[]; tasks: Task[]; research: ResearchSummary[]; drive: DriveIndexFile[] } | null>(null)
+  const [data, setData] = useState<{ projects: Project[]; clients: Client[]; contacts: Contact[]; rooms: ChatRoomSummary[]; tasks: Task[]; research: ResearchSummary[] } | null>(null)
   const input = useRef<HTMLInputElement>(null)
   // 검색창 안 AI 답변: 보낸 지시 id → 답이 오면 그 자리에서 보여 줌
   const [ai, setAi] = useState<{ id: string | null; agent: string; name: string; text: string; row?: AgentInstruction; error?: string } | null>(null)
@@ -120,27 +106,35 @@ export function CommandPalette() {
       api.listRooms().catch(() => []),
       api.listTasks().catch(() => []),
       api.listResearch().catch(() => []),
-      api.listDriveIndex().catch(() => []),
-    ]).then(([projects, clients, contacts, rooms, tasks, research, drive]) => setData({ projects, clients, contacts, rooms, tasks, research, drive }))
+    ]).then(([projects, clients, contacts, rooms, tasks, research]) => setData({ projects, clients, contacts, rooms, tasks, research }))
   }, [open, api])
 
   // 위클리 보드: 보드 이름 · 보드 안의 글 · 노트 글은 서버에서 찾음
   const [boardHits, setBoardHits] = useState<BoardHit[]>([])
+  // 프로젝트 폴더 파일도 서버에서 (파일이 19만 개라 목록을 받아 두고 찾으면 오래된 것이 빠짐 · 2026-12-31)
+  const [driveHits, setDriveHits] = useState<{ q: string; rows: DriveIndexFile[] }>({ q: '', rows: [] })
   useEffect(() => {
     const k = q.trim()
-    if (!open || k.length < 2) { setBoardHits([]); return }
+    if (!open || k.length < 2) { setBoardHits([]); setDriveHits({ q: '', rows: [] }); return }
     let on = true
-    const t = window.setTimeout(() => void api.searchBoards(k).then(h => on && setBoardHits(h), () => on && setBoardHits([])), 250)
+    const t = window.setTimeout(() => {
+      void api.searchBoards(k).then(h => on && setBoardHits(h), () => on && setBoardHits([]))
+      void api.searchDrive(k).then(rows => on && setDriveHits({ q: k, rows }), () => on && setDriveHits({ q: k, rows: [] }))
+    }, 250)
     return () => { on = false; window.clearTimeout(t) }
   }, [q, open, api])
 
   const hits = useMemo(() => {
-    const k = q.trim().toLowerCase()
+    const k = q.trim()
     const out: Hit[] = []
-    const add = (h: Omit<Hit, 'score'>, ...texts: (string | null | undefined)[]) => {
-      const s = Math.max(...texts.filter(Boolean).map(t => score(t!, k)))
+    /** names = 그 줄의 이름들 · more = 낱말이 둘 이상일 때 함께 보는 거래처 · 프로젝트 이름 */
+    const find = (h: Omit<Hit, 'score'>, names: (string | null | undefined)[], more: (string | null | undefined)[] = []) => {
+      const s = searchScore(names, k, more)
       if (s > 0) out.push({ ...h, score: s })
     }
+    const add = (h: Omit<Hit, 'score'>, ...names: (string | null | undefined)[]) => find(h, names)
+    const clientOf = (id: string | null | undefined) => data?.clients.find(x => x.id === id)?.name
+    const projectOf = (id: string | null | undefined) => data?.projects.find(x => x.id === id)
     TABS.filter(t => !t.admin || me.role === 'admin').forEach(t => add({ key: `m${t.key}`, group: '메뉴', icon: LayoutGrid, label: t.label, to: t.path }, t.label, ...(t.keywords ?? [])))
     // 다른 탭 안으로 옮긴 메뉴
     add({ key: 'm-clients', group: '메뉴', icon: LayoutGrid, label: '거래처 · 연락처', sub: '프로젝트', to: '/clients' }, '거래처', '연락처')
@@ -148,15 +142,19 @@ export function CommandPalette() {
     if (k) {
       profiles.filter(p => p.active && p.id !== me.id).forEach(p => add({ key: `u${p.id}`, group: '사람', icon: User, label: p.name, sub: [p.title, p.is_agent ? 'AI' : null].filter(Boolean).join(' · '), to: `/chat?dm=${p.id}` }, p.name, p.title))
       data?.rooms.filter(r => !r.members?.length).forEach(r => add({ key: `r${r.id}`, group: '채팅방', icon: Hash, label: r.name, to: `/chat?room=${r.id}` }, r.name))
-      data?.projects.forEach(p => add({ key: `p${p.id}`, group: '프로젝트', icon: FolderKanban, label: p.name, sub: [p.code, p.status, p.location].filter(Boolean).join(' · '), to: `/projects?id=${p.id}` }, p.name, p.code, p.location))
+      data?.projects.forEach(p => find({ key: `p${p.id}`, group: '프로젝트', icon: FolderKanban, label: p.name, sub: [p.code, p.status, p.location].filter(Boolean).join(' · '), to: `/projects?id=${p.id}` }, [p.name, p.code, p.location], [clientOf(p.client_id), p.status]))
       data?.clients.forEach(c => add({ key: `c${c.id}`, group: '거래처', icon: Building2, label: c.name, sub: c.category, to: `/clients?id=${c.id}` }, c.name))
-      data?.contacts.forEach(c => add({ key: `ct${c.id}`, group: '연락처', icon: Briefcase, label: c.name, sub: [c.title, data.clients.find(x => x.id === c.client_id)?.name, c.email].filter(Boolean).join(' · '), to: `/clients?view=people&pid=${c.id}` }, c.name, c.email, c.phone))
-      data?.tasks.filter(t => t.status !== '완료').forEach(t => add({ key: `t${t.id}`, group: '할 일', icon: ListTodo, label: t.title, sub: [t.due_date, profiles.find(p => p.id === t.assignee_id)?.name].filter(Boolean).join(' · '), to: t.project_id ? `/projects?id=${t.project_id}` : '/projects?view=mine' }, t.title))
+      data?.contacts.forEach(c => find({ key: `ct${c.id}`, group: '연락처', icon: Briefcase, label: c.name, sub: [c.title, clientOf(c.client_id), c.email].filter(Boolean).join(' · '), to: `/clients?view=people&pid=${c.id}` }, [c.name, c.email, c.phone], [clientOf(c.client_id), c.title]))
+      data?.tasks.filter(t => t.status !== '완료').forEach(t => find({ key: `t${t.id}`, group: '할 일', icon: ListTodo, label: t.title, sub: [t.due_date, profiles.find(p => p.id === t.assignee_id)?.name].filter(Boolean).join(' · '), to: t.project_id ? `/projects?id=${t.project_id}` : '/projects?view=mine' }, [t.title], [projectOf(t.project_id)?.name, clientOf(projectOf(t.project_id)?.client_id)]))
       // 프로젝트 폴더 파일 (드라이브 자동 동기화 목록)
-      data?.drive.forEach(f => f.url && f.mime_type !== 'application/vnd.google-apps.folder' && add({ key: `g${f.id}`, group: '드라이브', icon: HardDrive, label: f.name, sub: [data.projects.find(p => p.id === f.project_id)?.name, f.path].filter(Boolean).join(' / '), to: `/projects?id=${f.project_id}`, run: () => openDoc(f.url!) }, f.name))
-      data?.research.forEach(r => add({ key: `d${r.id}`, group: '자료', icon: FileText, label: r.title, sub: [r.kind, r.brand_name].filter(Boolean).join(' · '), to: `/library?id=${r.id}` }, r.title, r.brand_name))
+      // 치는 사이(0.25초)에는 앞 글자로 찾은 것 가운데 이름이 맞는 것만
+      for (const f of driveHits.rows) {
+        const p = projectOf(f.project_id), s = searchScore([f.name], k, [f.path, p?.name, p?.code, clientOf(p?.client_id)]) || (driveHits.q === k ? 1 : 0)
+        if (f.url && s > 0) out.push({ key: `g${f.id}`, group: '드라이브', icon: HardDrive, label: nfc(f.name), sub: [p?.name, nfc(f.path)].filter(Boolean).join(' / '), to: `/projects?id=${f.project_id}`, run: () => openDoc(f.url!), score: s })
+      }
+      data?.research.forEach(r => find({ key: `d${r.id}`, group: '자료', icon: FileText, label: r.title, sub: [r.kind, r.brand_name].filter(Boolean).join(' · '), to: `/library?id=${r.id}` }, [r.title, r.brand_name], [r.kind]))
     }
-    if (k) for (const b of boardHits) out.push({ key: `b${b.kind}${b.id}`, group: '위클리 보드', icon: PenLine, label: b.title, sub: [b.sub, b.snippet].filter(Boolean).join(' · '), to: boardHitLink(b), score: Math.max(score(b.title, k), 0.5) })
+    if (k) for (const b of boardHits) out.push({ key: `b${b.kind}${b.id}`, group: '위클리 보드', icon: PenLine, label: b.title, sub: [b.sub, b.snippet].filter(Boolean).join(' · '), to: boardHitLink(b), score: Math.max(searchScore([b.title], k), 0.5) })
     // 찾는 게 없어도 바로 할 수 있는 일: AI 에게 묻기 · 인터넷 검색 (맨 아래, 결과가 없으면 맨 위)
     const raw = q.trim()
     const acts: Hit[] = []
@@ -170,7 +168,7 @@ export function CommandPalette() {
     const order = ['메뉴', '사람', '채팅방', '프로젝트', '거래처', '연락처', '할 일', '위클리 보드', '자료', '드라이브', 'AI', '인터넷']
     return [...out.sort((a, b) => b.score - a.score || order.indexOf(a.group) - order.indexOf(b.group)).slice(0, k ? 40 : 12), ...acts]
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q, data, boardHits, profiles, me, agents])
+  }, [q, data, boardHits, driveHits, profiles, me, agents])
 
   useEffect(() => setSel(0), [q])
   // 화살표로 고르면 고른 줄이 늘 보이게
@@ -270,8 +268,10 @@ export function CommandPalette() {
           {hits.map((h, i) => (
             <button key={h.key} type="button" role="option" aria-selected={i === sel} className={`cmdk-item${i === sel ? ' on' : ''}`} onMouseMove={e => { if (e.movementX || e.movementY) setSel(i) }} onClick={() => go(h)}>
               <h.icon size={15} aria-hidden="true" />
-              <span className="cmdk-label">{h.label}</span>
-              {h.sub && <span className="cmdk-sub">{h.sub}</span>}
+              <span className="cmdk-text">
+                <span className="cmdk-label">{h.label}</span>
+                {h.sub && <span className="cmdk-sub">{h.sub}</span>}
+              </span>
               <span className="cmdk-group">{h.group}</span>
             </button>
           ))}

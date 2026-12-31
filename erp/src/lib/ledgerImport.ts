@@ -76,7 +76,8 @@ const toDateRef = (v: unknown, ref: Date | null): string | null => {
   return `${y}-${String(mo).padStart(2, '0')}-${String(da).padStart(2, '0')}`
 }
 /** 카드 명세서 기준일: 파일 이름의 'N월'(청구 달) + 파일 날짜 → 그 달 말일. 없으면 파일 날짜 */
-function statementRef(name: string, modified: string | null): Date {
+function statementRef(rawName: string, modified: string | null): Date {
+  const name = rawName.normalize('NFC')
   const raw = modified && /^\d{10,}$/.test(modified) ? new Date(+modified) : modified ? new Date(modified) : new Date()
   const base = Number.isNaN(raw.getTime()) ? new Date() : raw
   const m = name.match(/(?:^|\D)(\d{1,2})\s*월/)
@@ -139,7 +140,7 @@ export function detectKind(grids: Grid[], name: string): { kind: LedgerFileKind;
       const has = (k: string) => h.some(x => x.includes(k))
       if (has('승인번호') && has('작성일자') && has('공급가액')) return { kind: '세금계산서', grid, hi: i }
       if ((has('가맹점') || has('가맹점명')) && (has('승인') || has('사용일') || has('거래일') || has('이용일')) && (has('합계') || has('승인금액') || has('이용금액') || has('공급가액'))) {
-        if (/현금영수증/.test(name) || has('현금영수증') || has('발행구분')) return { kind: '현금영수증', grid, hi: i }
+        if (/현금영수증/.test(name.normalize('NFC')) || has('현금영수증') || has('발행구분')) return { kind: '현금영수증', grid, hi: i }
         return { kind: '카드', grid, hi: i }
       }
       if ((has('거래일') || has('일자') || has('거래일시')) && (has('출금') || has('찾으신') || has('지급') || has('거래금액')) && (has('입금') || has('맡기신') || has('구분') || has('잔액'))) return { kind: '은행', grid, hi: i }
@@ -244,7 +245,8 @@ function guessBankCols(grid: Grid): BankCols | null {
 }
 
 const BANKS = ['국민', '신한', '우리', '하나', '기업', '농협', '카카오', '토스', '케이', 'SC', '씨티', '수협', '부산', '대구', '경남', '광주', '전북', '제주', '새마을', '우체국', '신협', 'IBK', 'KB', 'NH']
-function accountName(grid: Grid, hi: number, file: string): string {
+function accountName(grid: Grid, hi: number, rawFile: string): string {
+  const file = rawFile.normalize('NFC') // 맥 파일 이름은 풀어쓴 한글
   const top = grid.slice(0, Math.max(hi, 0)).flat().map(c => String(c ?? '')).join(' ') + ' ' + file
   const bank = BANKS.find(b => top.includes(b)) ?? '통장'
   const acct = top.match(/(\d{2,6}[-\s]?\d{2,6}[-\s]?\d{2,8}(?:[-\s]?\d{1,4})?)/)?.[1]?.replace(/\D/g, '')
@@ -465,7 +467,7 @@ export async function parseBank(grid: Grid, hi: number, file: string, fileId: st
 export async function parseCardLike(grid: Grid, hi: number, kind: '카드' | '현금영수증', payments: Payment[], file = '', modified: string | null = null): Promise<{ rows: LedgerRow[]; evidence: Evidence[] }> {
   let refDate = statementRef(file, modified)
   // 파일 이름에 달이 없으면 명세서 안의 달들로 청구 달을 짐작 (11 · 12 · 01월이 섞이면 01월이 청구 달)
-  if (!/(?:^|\D)\d{1,2}\s*월|20\d{2}[.\-_]?\d{2}/.test(file)) {
+  if (!/(?:^|\D)\d{1,2}\s*월|20\d{2}[.\-_]?\d{2}/.test(file.normalize('NFC'))) {
     const dc = pick(grid[hi].map(norm), ['승인일자', '사용일자', '거래일자', '매출일시', '거래일시', '이용일자', '일자'])
     const months = grid.slice(hi + 1).map(r => String(r[dc] ?? '').trim().match(/^(\d{1,2})[.\-/]\d{1,2}$/)?.[1]).filter(Boolean).map(Number)
     if (months.length) {
