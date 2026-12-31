@@ -6,7 +6,7 @@ export interface GuideRole { key: string; name: string; when: string; steps: str
 export const GUIDE_ROLES: GuideRole[] = [
   { key: 'shoot', name: '촬영을 다녀온 사람', when: '금요일', to: makePath('auto'), go: '한 주 편성 열기', steps: [
     "드라이브 '팝업 아이템' 폴더 안 그달 폴더에 날짜와 지역으로 폴더를 만듭니다. 예: 20270108_잠실",
-    "그 안에 팝업마다 '영상'과 '사진' 폴더로 넣습니다. 팝업마다 세로 영상 10개, 한 지역에서 세 곳을 찍으면 ROUTE가 생깁니다.",
+    "그 안에 팝업마다 '영상'과 '사진' 폴더로 넣습니다. 세로 영상 10개씩, 한 지역에서 세 곳이면 다음 금요일 21시 ROUTE가 됩니다.",
     "먹은 곳은 같은 날짜 폴더에 '맛집 가게이름' 폴더를 따로 만들고 그 안 '영상'에 3개 이상 넣습니다.",
     "제작 › 한 주 편성에서 '맛집 적기'를 눌러 가게 이름, 먹은 음식, 맛 한마디를 적습니다. 그 뒤는 저절로 만듭니다." ] },
   { key: 'fill', name: '자료를 채우는 사람', when: '매일 오전', to: makePath('auto'), go: '한 주 편성 열기', steps: [
