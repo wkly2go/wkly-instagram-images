@@ -21,6 +21,7 @@ import type { DraftApi } from './studio/draftApi'
 import type { OutreachApi } from './studio/outreachApi'
 import { lazyApi } from './lazyApi'
 import type { BidApi } from './bidApi'
+import type { MailSendApi } from './mailApi'
 import { createDemoReelPublishApi } from './reelPublishApi'
 import type { CommentApi } from './commentApi'
 import { createDemoTrafficApi } from './trafficApi'
@@ -35,7 +36,7 @@ import { createDemoLetterApi } from './studio/letterApi'
 import { createDemoTrendApi } from './studio/trendApi'
 import type { PopupApi } from './studio/popupApi'
 import type { StoryApi } from './studio/storyApi'
-import { STORY_NAMES, HOME_NAMES } from './lazyNames'
+import { STORY_NAMES, HOME_NAMES, MAIL_NAMES } from './lazyNames'
 import type { HomePostApi } from './studio/homePostApi'
 import { POPUP_NAMES } from './studio/popupNames'
 import { createDemoBoardApi } from './boardApi'
@@ -616,6 +617,8 @@ export function createDemoApi(): Api {
   /** 체험 모드에서 바꾼 차수 상태 (새로 고치면 처음으로) */
   const demoVerEdit: Record<string, Partial<DocVersion>> = {}
   const demoVerAdded: DocVersion[] = []
+  /** 체험에서 '보낸' 메일 (새로 고치면 사라짐) */
+  const demoSentMails: MailItem[] = []
   const demoFinanceLog: Record<string, FinanceLog[]> = {}
   try {
     const raw = localStorage.getItem(KEY)
@@ -844,6 +847,24 @@ export function createDemoApi(): Api {
     docs: async id => demoDocuments(id), newPayment: p => paymentRules({ ...paymentDefaults(), ...p, id: uid() }),
     save: (...tables) => { persist(); for (const t of tables) emit(t) },
   })), { getProjectBid: 1, saveProjectBid: 1, createReceipts: 1, addInvoiceTasks: 1 })
+  /** 메일 쓰기 체험이 다른 자료(드라이브 · 회사 자료 · 메일)를 읽을 때 */
+  let whole: Api
+  const mailDemo = lazyApi<MailSendApi>(() => import('./mailDemo').then(m => m.createMailDemo({
+    me: requireMe, known: () => [...store.contacts, ...store.clients].flatMap(c => (c.email ? [c.email] : [])), projectIds: () => store.projects.filter(p => p.name.includes('오브제')).map(p => p.id),
+    drive: id => whole.listDriveIndex(id), docs: async id => demoDocuments(id), company: () => whole.listCompanyDocs(), mails: () => whole.listProjectMails('', null),
+    admin: isAdmin, nameOf: id => nameOf(id),
+    // 서버 mail_send_done 과 같은 뒷정리: 메일 목록 · 주고받은 자료 · 초안 → 제출
+    sent: (mail, files) => {
+      demoSentMails.unshift(mail)
+      if (files.length) {
+        const pid = mail.project_ids[0] ?? null
+        ;(store.exchange_files ??= []).push(...files.map(f => ({ id: uid(), client_id: store.projects.find(p => p.id === pid)?.client_id ?? mail.client_id, contact_id: store.contacts.find(c => c.email?.trim().toLowerCase() === mail.to_addr)?.id ?? null, project_id: pid, direction: '보냄' as const, name: f.name, url: `https://drive.google.com/file/d/${f.id}/view`, storage_path: null, size: f.size, mime: f.mime, note: null, file_date: todayKey(), source: '메일' as const, work_log_id: null, created_by: requireMe(), created_at: now() })))
+        for (const d of pid ? demoDocuments(pid) : []) if (d.status === '초안' && files.some(f => f.id === d.drive_id)) demoVerEdit[d.id] = { ...demoVerEdit[d.id], status: '제출' }
+      }
+      persist()
+      emit('exchange_files')
+    },
+  })), MAIL_NAMES)
   const docConfirms = lazyApi<Pick<Api, 'listDocConfirms' | 'requestDocConfirm' | 'lookDocConfirm' | 'decideDocConfirm'>>(() => import('./docConfirmDemo').then(m => m.createDocConfirmDemo({
     approvals: () => store.approvals, tasks: () => store.tasks, projects: () => store.projects, route: () => store.approval_routes.find(r => r.kind === '제출 자료')?.approver_id ?? null,
     me: requireMe, admin: isAdmin, admins: adminsExcept, nameOf: id => nameOf(id), notify, log: logActivity,
@@ -851,7 +872,7 @@ export function createDemoApi(): Api {
     save: (...tables) => { persist(); for (const t of tables) emit(t) },
   })), { listDocConfirms: 1, requestDocConfirm: 1, lookDocConfirm: 1, decideDocConfirm: 1 })
   const reviews = createDemoContentReviewApi(() => ({ id: requireMe(), role: meProfile()?.role ?? 'member' }), () => store.profiles)
-  return {
+  return (whole = {
     ...createDemoSalesApi(meProfile),
     ...createDemoSalesStrategyApi(),
     ...createDemoDesignApi(),
@@ -885,6 +906,7 @@ export function createDemoApi(): Api {
     ...stories,
     ...docConfirms,
     ...bidDemo,
+    ...mailDemo,
     newsroom: () => (news ??= import('./studio/newsDemo').then(m => m.demoNews(stories, requireMe))),
     ...lazyApi<PopupApi>(() => import('./studio/popupDemo').then(m => m.createDemoPopupApi()), POPUP_NAMES),
     ...createDemoInterviewArticleApi(id => { demoInterviews = demoInterviews.map(r => (r.id === id && r.stage === '자료 수령' ? { ...r, stage: '제작' } : r)) }),
@@ -2984,7 +3006,7 @@ export function createDemoApi(): Api {
     // 체험 모드: 지어낸 [시험] 메일 셋 — 붙은 까닭이 보이게
     async listProjectMails(projectId) {
       const row = (n: number, subject: string, link_how: string, link_why: string | null): MailItem => ({ id: `demo-mail-${n}`, thread_id: `demo-thread-${n}`, from_name: '[시험] 정민지', from_addr: 'manager@objetlab.example', to_addr: 'office@example.com', subject, snippet: '', sent_at: at(-n, '14:20'), labels: [], has_attachment: false, attachments: [], project_ids: [projectId], client_id: null, link_how, link_why })
-      return [row(1, '[시험] 도면 보내드립니다', 'name', '오브제랩, 도면'), row(2, '[시험] 견적 문의', 'contact', '프로젝트 연락처'), row(3, '[시험] 현장 일정', 'person', null)]
+      return [...demoSentMails.filter(m => !projectId || m.project_ids.includes(projectId)), row(1, '[시험] 도면 보내드립니다', 'name', '오브제랩, 도면'), row(2, '[시험] 견적 문의', 'contact', '프로젝트 연락처'), row(3, '[시험] 현장 일정', 'person', null)]
     },
     async setMailProject() {
       return 0
@@ -3328,7 +3350,7 @@ export function createDemoApi(): Api {
         }
       return store.notifications.length - before
     },
-  }
+  })
 }
 
 export function resetDemo() {
