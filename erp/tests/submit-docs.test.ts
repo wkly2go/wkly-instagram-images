@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { SUBMIT_KINDS, folderKey, kstDay, projectDocKind, submitDirs, submitKindOf } from '../supabase/functions/drive-upload/submitDocs.ts'
-import { confirmedQuoteTotal, submitItems, vendorNamesOf, versionGroups, withoutVersioned, type DocVersion } from '../src/lib/submitDocs.ts'
+import { confirmedQuoteTotal, newVersionOf, renameVersions, submitItems, unpricedQuotes, unversioned, vendorNamesOf, versionChange, versionExtras, versionGroups, withoutVersioned, type DocVersion } from '../src/lib/submitDocs.ts'
 import { clientEstimates, docLabel, vendorEstimates } from '../src/lib/vendorDocs.ts'
 
 // 제출 · 계약 자료 (2026-12-17 대표 '우리가 제출하고 계약하는 자료를 모아 두는 곳을 따로 · 구글드라이브와 연동 · 맨 위로')
@@ -17,6 +17,8 @@ test('올릴 자리: 계약서는 01.협의자료/04.계약서, 나머지는 02.
   assert.equal(projectDocKind('계약서'), '계약서')
   assert.equal(projectDocKind('최종 견적서'), '견적서')
   assert.equal(projectDocKind('디자인 시안'), null)
+  assert.deepEqual(submitDirs('입찰제안서', '20261217'), ['01.협의자료', '02.발신', '20261217 - 입찰제안서'])
+  assert.equal(projectDocKind('입찰제안서'), null, '제안서는 project_docs 기록이 없음 (차수 기록에만)')
 })
 
 test('폴더 이름은 빈칸 · 풀어쓴 한글(맥) · 대소문자와 상관없이 같은 폴더', () => {
@@ -33,8 +35,8 @@ test('드라이브 자리 · 이름으로 칸을 정함 (팀이 이미 쓰던 02
   assert.equal(submitKindOf('01.협의자료/02.발신/20261217 - 디자인 시안', '견적.pdf'), '디자인 시안')
   assert.equal(submitKindOf('01.협의자료/02.발신/20261217 - 기타 제출', '시안.pdf'), '기타 제출')
   // 예전 날짜 폴더는 폴더 · 파일 이름으로
-  assert.equal(submitKindOf('01.협의자료/02.발신/20261210', '[아트리어] SP 삼화 본사 브랜드존 견적서 - 20261210.pdf'), '최종 견적서')
-  assert.equal(submitKindOf('01.협의자료/02.발신/20261210', '[아트리어] SP 삼화 본사 브랜드존 디자인 제안서 - 20261210.pdf'), '디자인 시안')
+  assert.equal(submitKindOf('01.협의자료/02.발신/20261210', '[아트리어] 가온 본사 브랜드존 견적서 - 20261210.pdf'), '최종 견적서')
+  assert.equal(submitKindOf('01.협의자료/02.발신/20261210', '[아트리어] 가온 본사 브랜드존 디자인 제안서 - 20261210.pdf'), '입찰제안서')
   assert.equal(submitKindOf('01.협의자료/02.발신/20261216 - 대표님 시안 전송', '[아트리어] 삼화페인트 모델링,렌더링 시안.pdf'), '디자인 시안')
   assert.equal(submitKindOf('01.협의자료/02.발신/20261216 - [AGK] LED, 유리 견적요청서', '[아트리어] 유리, LED 견적요청서.pdf'), '기타 제출')
   assert.equal(submitKindOf('01.협의자료/02.발신/20261214 - 수정안 제출', 'MD계획_2차보고서.pdf'), '기타 제출')
@@ -44,7 +46,24 @@ test('드라이브 자리 · 이름으로 칸을 정함 (팀이 이미 쓰던 02
   assert.equal(submitKindOf('01.협의자료/05.견적서/실행내역', '정산.xlsx'), null)
   assert.equal(submitKindOf('02.성과물/02.제안서', '제안서.pdf'), null)
   assert.equal(submitKindOf(null, '계약서.pdf'), null)
-  assert.equal(SUBMIT_KINDS.length, 4)
+  assert.equal(SUBMIT_KINDS.length, 5)
+  // 입찰제안서 (2026-12-31) — '제안서' · 입찰만 · 단순한 '제안'은 디자인 시안 · 받은 제안요청서 · 공고는 아님
+  assert.equal(submitKindOf('01.협의자료/02.발신/20261231 - 입찰제안서', '별첨.pdf'), '입찰제안서')
+  assert.equal(submitKindOf('01.협의자료/02.발신/20261210', nfd('가온 입찰 발표본.pdf')), '입찰제안서')
+  assert.equal(submitKindOf('01.협의자료/02.발신/20261210', 'Popup Proposal.pdf'), '입찰제안서')
+  assert.equal(submitKindOf('01.협의자료/02.발신/20261210', '천장 제안.pdf'), '디자인 시안')
+  assert.notEqual(submitKindOf('01.협의자료/02.발신/20261210', '입찰 제안요청서.hwp'), '입찰제안서')
+  assert.equal(submitKindOf('01.협의자료/02.발신/20261216 - 제안서 전송', '투시도.jpg'), '디자인 시안', '파일 이름이 폴더 이름보다 먼저')
+  // 견적서 자리 (2026-12-31)
+  assert.equal(submitKindOf('01.협의자료/04.계약서/20261202', nfd('가온 견적서_20261202_32.pdf')), '최종 견적서')
+  assert.equal(submitKindOf('01.협의자료/04.계약서', '계약용 견적서.pdf'), '계약서')
+  assert.equal(submitKindOf('01.협의자료/04.계약서/업체', '가온목공 견적서.pdf'), '계약서')
+  assert.equal(submitKindOf('01.협의자료/05.견적서/20261221', nfd('AR2612-91_가온_견적서_20261221_3.pdf')), '최종 견적서')
+  assert.equal(submitKindOf('05.견적서/20261221', '[아트리어] 가온 견적서.pdf'), '최종 견적서', '프로젝트 폴더 바로 아래에 둔 곳도')
+  assert.equal(submitKindOf('01.협의자료/05.견적서', '가온목공 견적서.pdf'), null)
+  assert.equal(submitKindOf('01.협의자료/05.견적서', '[가온목공] 아트리어 견적서.pdf'), null, '업체가 우리에게 낸 것')
+  for (const n of ['견적요청서', '발주 견적서', '실행 견적서', '원가 견적', '견적 정산', '견적서 내부 검토'])
+    for (const d of ['02.발신', '05.견적서']) assert.notEqual(submitKindOf(`01.협의자료/${d}`, `[아트리어] 가온 ${n}.pdf`), '최종 견적서', n)
 })
 
 const file = (id: string, path: string, name: string, at: string, mime = 'application/pdf') => ({ id, project_id: 'p', name, mime_type: mime, parent_id: null, path, url: `https://drive.google.com/file/d/${id}/view`, icon_url: null, size: 1, modified_at: at, modified_by: null })
@@ -113,7 +132,7 @@ test('차수 이력: 같은 제목끼리 묶고 최신 차수가 맨 위 (최신
 
 test('차수 기록에 든 드라이브 파일은 파일 목록에서 빠진다 (다른 칸에 있어도) · 확정 견적 합계는 제목마다 한 건', () => {
   const files = [
-    { id: 'FILE_IN_CONTRACT_1', name: '견적서_20261202_32.pdf', mime_type: 'application/pdf', path: '01.협의자료/04.계약서/20261202', url: null, modified_at: '2026-12-02T03:00:00Z' },
+    { id: 'FILE_IN_CONTRACT_1', name: '계약서_20261202_32.pdf', mime_type: 'application/pdf', path: '01.협의자료/04.계약서/20261202', url: null, modified_at: '2026-12-02T03:00:00Z' },
     { id: 'FILE_PLAIN_000002', name: '계약서 최종.pdf', mime_type: 'application/pdf', path: '01.협의자료/04.계약서', url: null, modified_at: '2026-12-03T03:00:00Z' },
   ] as never
   const items = submitItems(files, [], [])
@@ -131,4 +150,138 @@ test('차수 기록에 든 드라이브 파일은 파일 목록에서 빠진다 
     ver({ kind: '계약서', title: '계약서', status: '확정', amount_supply: 99_000_000 }),
   ])
   assert.equal(total, 48_200_000, '제목마다 가장 최근 확정 한 건 · 계약서 · 확정 아닌 것은 빼고')
+})
+
+// 올리면 차수까지 (2026-12-31 · 이름 · 금액은 지어낸 것)
+const drv = (id: string, path: string, name: string, day = '2026-12-20') => file(id, path, name, `${day}T01:00:00Z`)
+
+test('몇 차인지: 오래된 것이 1차 · 이름에 적힌 차수가 더 크면 그 수 · 기호만 다른 제목은 한 문서', () => {
+  const rows = [ver({ id: 'a', title: '가람 쇼룸 견적서', version: '20261218', doc_date: '2026-12-18' }), ver({ id: 'c', title: '가람쇼룸-견적서', version: '20261221_2', doc_date: '2026-12-21', is_latest: true }), ver({ id: 'b', title: '가람 쇼룸 견적서', version: '20261221', doc_date: '2026-12-21' })]
+  const [g, ...rest] = versionGroups(rows, '견적서')
+  assert.equal(rest.length, 0)
+  assert.deepEqual(g.nth, { a: 1, b: 2, c: 3 })
+  assert.deepEqual([g.latest.id, ...g.older.map(r => r.id)], ['c', 'b', 'a'])
+  assert.deepEqual(versionGroups([ver({ id: 'x', version: '3차' }), ver({ id: 'y', version: '20261225', doc_date: '2026-12-25' })], '견적서')[0].nth, { x: 3, y: 4 })
+  assert.equal(versionGroups([ver({ kind: '제안서', title: '운영 제안서' })], '제안서').length, 1)
+})
+
+test('형식만 다른 파일(pdf 옆 pptx)은 그 차수 줄에 붙고 목록에서는 빠진다', () => {
+  const files = [drv('prop_pdf_0001', '01.협의자료/02.발신/20261221', '가람 운영 제안서_20261221.pdf'), drv('prop_ppt_0001', '01.협의자료/02.발신/20261221', '가람 운영 제안서_20261221.pptx'), drv('prop_old_0001', '01.협의자료/02.발신/20261218', '가람 운영 제안서_20261218.pdf')]
+  const items = submitItems(files, [], [])
+  assert.equal(items['입찰제안서'].length, 3)
+  const rows = [ver({ id: 'v1', kind: '제안서', title: '가람 운영 제안서', version: '20261221', doc_date: '2026-12-21', drive_id: 'prop_pdf_0001', file_name: '가람 운영 제안서_20261221.pdf', source: '올림' })]
+  assert.deepEqual(withoutVersioned(items, rows)['입찰제안서'].map(i => i.driveId), ['prop_old_0001'])
+  assert.deepEqual(versionExtras(items, rows).v1.map(x => x.ext), ['PPTX'])
+  // 바깥 자동화가 적은 줄(파일 이름 없음)은 그 드라이브 파일의 이름으로 알아봄
+  assert.deepEqual(versionExtras(items, [ver({ id: 'v2', kind: '제안서', title: '다른 이름으로 적은 제안서', version: '20261221_9', doc_date: '2026-12-21', drive_id: 'prop_pdf_0001' })]).v2.map(x => x.ext), ['PPTX'])
+})
+
+test('지난 자료: 차수 기록에 없는 우리 문서만 · old 폴더 포함 · 같은 차수는 pdf 하나 · 오래된 것 먼저', () => {
+  const Q = '01.협의자료/05.견적서'
+  const files = [
+    drv('quote_x_new01', Q, '[아트리어] 가람 쇼룸 견적서_20261221.xlsx'), drv('quote_p_new01', Q, '[아트리어] 가람 쇼룸 견적서_20261221.pdf'),
+    drv('quote_p_old01', `${Q}/old`, '[아트리어] 가람 쇼룸 견적서_20261215.pdf'), drv('quote_dup_001', `${Q}/old`, '[아트리어] 가람 쇼룸 견적서_20261221.pdf'),
+    drv('quote_p_done1', `${Q}/old`, '[아트리어] 가람 쇼룸 견적서_20261210.pdf'), drv('quote_x_done1', `${Q}/old`, '[아트리어] 가람 쇼룸 견적서_20261210.xlsx'),
+    drv('vendor_q_0001', Q, '[나래목공] 가람 쇼룸 견적서.pdf'), drv('contract_0001', '01.협의자료/04.계약서', '가람 용역계약서.docx', '2026-12-22'), drv('photo_000001', '01.협의자료/04.계약서', '계약 현장.jpg'),
+  ]
+  const rows = [ver({ title: '가람 쇼룸 견적서', version: '20261210', doc_date: '2026-12-10', drive_id: 'quote_p_done1', file_name: '[아트리어] 가람 쇼룸 견적서_20261210.pdf' })]
+  const list = unversioned({ id: 'p', code: 'AR2612-91' }, files, rows)
+  assert.deepEqual(list.map(v => [v.kind, v.doc_date, v.file_name.split('.').pop()]), [['견적서', '2026-12-15', 'pdf'], ['견적서', '2026-12-21', 'pdf'], ['계약서', '2026-12-22', 'docx']])
+  assert.ok(list.every(v => v.source === '드라이브' && v.key && v.amount_read === null && v.project_id === 'p'))
+  // 적고 나면 남는 것이 없음 (단추가 사라짐)
+  assert.deepEqual(unversioned({ id: 'p', code: 'AR2612-91' }, files, [...rows, ...list.map(v => ver({ ...v }))]), [])
+})
+
+test('올린 파일의 차수 줄: 이름의 날짜 · 없으면 오늘', () => {
+  const v = newVersionOf('p', '견적서', { name: '[아트리어] 가람 쇼룸 견적서_20261221_3.pdf', drive_id: 'abcdefghij1', url: 'https://drive.google.com/file/d/abcdefghij1/view', day: '2026-12-31' }, '올림', 45_000_000)
+  assert.deepEqual([v.title, v.version, v.doc_date, v.amount_read, v.source], ['가람 쇼룸 견적서', '20261221_3', '2026-12-21', 45_000_000, '올림'])
+  assert.equal(newVersionOf('p', '계약서', { name: '용역계약서.pdf', drive_id: 'abcdefghij2', url: '', day: '2026-12-31' }, '올림').doc_date, '2026-12-31')
+})
+
+test('앞 차수와 차이: 둘 다 금액을 알 때만 (읽은 금액도 씀 · 폐기한 차수는 건너뜀)', () => {
+  const g = (rows: DocVersion[]) => versionGroups(rows, '견적서')[0]
+  const v1 = ver({ version: '1차', doc_date: '2026-12-01', amount_supply: 43_000_000 }), v2 = ver({ version: '2차', doc_date: '2026-12-02', amount_supply: 50_000_000, status: '폐기' })
+  const v3 = ver({ version: '3차', doc_date: '2026-12-03', amount_supply: null, amount_read: 45_000_000 })
+  assert.equal(versionChange(g([v1, v2, v3])), 2_000_000)
+  assert.equal(versionChange(g([v1, { ...v3, amount_read: null }])), null)
+  assert.equal(versionChange(g([v3])), null)
+})
+
+test('이름 고치기: 이미 있는 문서면 그 제목으로 합침', () => {
+  const a = ver({ id: 'a', title: '가람 쇼룸 견적서', version: '20261218', is_latest: true }), b = ver({ id: 'b', title: '가람 본점 견적', version: '20261221', doc_date: '2026-12-21', is_latest: true })
+  const rows = [a, b]
+  const groups = versionGroups(rows, '견적서')
+  assert.equal(groups.length, 2)
+  assert.deepEqual(renameVersions(rows, groups[0], ' 가람쇼룸 견적서 '), { ids: ['b'], title: '가람 쇼룸 견적서' })
+  assert.deepEqual(renameVersions(rows, groups[1], '가람 별관 견적서'), { ids: ['a'], title: '가람 별관 견적서' })
+})
+
+test('같은 이름으로 고쳐 다시 넣은 파일은 숨기지 않고 따로 차수로 · 같은 내용의 사본만 한 번', () => {
+  const S = '01.협의자료/02.발신'
+  const sized = (id: string, path: string, name: string, day: string, size: number) => ({ ...drv(id, path, name, day), size })
+  const N = '[아트리어] 솔빛 견적서.pdf'
+  const files = [sized('same_a_0002', `${S}/20261222 - 2차`, N, '2026-12-22', 22), sized('same_a_0001', `${S}/20261216 - 1차`, N, '2026-12-16', 11), sized('same_a_copy', `${S}/20261223 - 다시`, N, '2026-12-23', 22)]
+  const items = submitItems(files, [], [])
+  const rows = [ver({ id: 'r1', title: '솔빛 견적서', doc_date: '2026-12-16', drive_id: 'same_a_0001', file_name: N, status: '제출', source: '올림' })]
+  assert.deepEqual(withoutVersioned(items, rows)['최종 견적서'].map(i => i.driveId), ['same_a_copy', 'same_a_0002'])
+  assert.deepEqual(versionExtras(items, rows), {})
+  assert.deepEqual(unversioned({ id: 'p' }, files, rows).map(v => [v.drive_id, v.doc_date]), [['same_a_copy', '2026-12-23']])
+  // 하나도 적지 않은 때: 내용이 다른 것마다 한 줄 · 날짜 순
+  const all = unversioned({ id: 'p' }, files, [])
+  assert.deepEqual(all.map(v => [v.drive_id, v.doc_date]), [['same_a_0001', '2026-12-16'], ['same_a_copy', '2026-12-23']])
+  const noted = all.map(v => ver({ ...v }))
+  assert.deepEqual(unversioned({ id: 'p' }, files, noted), [])
+  assert.deepEqual(withoutVersioned(items, noted)['최종 견적서'], [])
+})
+
+test('다른 프로젝트의 연번이 든 견적서는 지난 자료 정리에 넣지 않는다', () => {
+  const files = [drv('other_code_1', '01.협의자료/05.견적서', 'AR2609-03_다른곳_견적서_20260901.pdf'), drv('own_code_01', '01.협의자료/05.견적서', 'AR2612-91_솔빛_견적서_20261221.pdf')]
+  assert.deepEqual(unversioned({ id: 'p', code: 'AR2612-91' }, files, []).map(v => v.drive_id), ['own_code_01'])
+})
+
+test('폐기한 차수는 최신으로 보이지 않는다 (남은 것이 없을 때만)', () => {
+  const v1 = ver({ id: 'v1', version: '1차', doc_date: '2026-12-20', status: '제출' }), v2 = ver({ id: 'v2', version: '2차', doc_date: '2026-12-22', status: '폐기' })
+  for (const [x, y] of [[true, false], [false, false], [false, true]]) assert.equal(versionGroups([{ ...v1, is_latest: x }, { ...v2, is_latest: y }], '견적서')[0].latest.id, 'v1')
+  assert.equal(versionGroups([v2], '견적서')[0].latest.id, 'v2')
+})
+
+test('확정했지만 금액을 확인하지 않은 견적을 셈 (제목마다 가장 최근 확정 한 건)', () => {
+  const A = ver({ title: 'A 견적서', status: '확정', amount_supply: 10_000_000 }), B = ver({ title: 'B 견적서', status: '확정', amount_supply: null, amount_read: 5_000_000 })
+  assert.deepEqual([confirmedQuoteTotal([A, B]), unpricedQuotes([A, B])], [10_000_000, 1])
+  assert.equal(unpricedQuotes([A, ver({ title: 'A 견적서', status: '확정', amount_supply: null, doc_date: '2026-12-01' }), ver({ title: 'C 견적서', status: '제출', amount_supply: null })]), 0)
+  const ui = read('../src/components/SubmitDocs.tsx')
+  assert.ok(ui.includes('disabled={saving || unpriced > 0}') && ui.includes('금액 확인 안 된 확정 견적'))
+})
+
+test('형식이 다른 고친 파일(날짜가 다름)은 앞 차수에 붙지 않는다 · 연번이 한쪽에만 든 같은 차수는 한 줄', () => {
+  const S = '01.협의자료/02.발신'
+  const files = [drv('fmt_xlsx_0001', S, '[아트리어] 솔빛 견적서.xlsx', '2026-12-20'), drv('fmt_pdf_00002', S, '[아트리어] 솔빛 견적서.pdf', '2026-12-30')]
+  const items = submitItems(files, [], [])
+  for (const [had, next] of [[files[0], files[1]], [files[1], files[0]]]) {
+    const rows = [ver({ title: '솔빛 견적서', doc_date: had.modified_at!.slice(0, 10), drive_id: had.id, file_name: had.name })]
+    assert.deepEqual(withoutVersioned(items, rows)['최종 견적서'].map(i => i.driveId), [next.id])
+    assert.deepEqual(versionExtras(items, rows), {})
+    assert.deepEqual(unversioned({ id: 'p' }, files, rows).map(v => v.drive_id), [next.id])
+  }
+  assert.deepEqual(unversioned({ id: 'p' }, files, []).map(v => v.drive_id), ['fmt_xlsx_0001', 'fmt_pdf_00002'])
+  const pair = [drv('code_pdf_0001', S, '[아트리어] 솔빛 견적서_20261221.pdf'), drv('code_ppt_0001', S, '[아트리어] AR2612-91_솔빛_견적서_20261221.pptx')]
+  assert.deepEqual(unversioned({ id: 'p', code: 'AR2612-91' }, pair, []).map(v => v.drive_id), ['code_pdf_0001'])
+  const row = ver({ id: 'v', title: '솔빛 견적서', version: '20261221', doc_date: '2026-12-21', drive_id: 'code_pdf_0001', file_name: pair[0].name })
+  assert.deepEqual(versionExtras(submitItems(pair, [], []), [row]).v.map(x => x.ext), ['PPTX'])
+  assert.deepEqual(unversioned({ id: 'p' }, pair, [{ ...row, title: '사람이 고친 이름' }]), [], '제목을 고친 줄도 알아봄')
+})
+
+test('같은 날: 날짜가 든 이름 뒤에 온 수정 · 2차 · 이름만 있는 파일이 최신이고 2차', () => {
+  const day = { title: '솔빛 견적서', doc_date: '2026-12-21' }
+  const first = ver({ ...day, id: 'a', version: '20261221', created_at: '2026-12-21T01:00:00Z', is_latest: true })
+  for (const version of ['수정', '2차', null]) {
+    const [g] = versionGroups([{ ...first, is_latest: false }, ver({ ...day, id: 'b', version, created_at: '2026-12-21T05:00:00Z' })], '견적서')
+    assert.deepEqual([g.latest.id, g.nth], ['b', { a: 1, b: 2 }], String(version))
+  }
+  // 같은 꼴끼리는 숫자 · 섞여도 순서가 하나 (늦게 넣은 순서와 상관없음)
+  const mix = [ver({ ...day, id: 'n16', version: '20261221_16', created_at: '2026-12-21T01:00:00Z' }), ver({ ...day, id: 'fix', version: '수정', created_at: '2026-12-21T02:00:00Z' }), ver({ ...day, id: 'n9', version: '20261221_9', created_at: '2026-12-21T03:00:00Z' })]
+  for (const rows of [mix, [...mix].reverse(), [mix[1], mix[0], mix[2]]]) {
+    const [g] = versionGroups(rows, '견적서')
+    assert.deepEqual([g.latest, ...g.older].map(r => r.id), ['n16', 'n9', 'fix'])
+  }
 })

@@ -1587,8 +1587,10 @@ svg text[font-size="12"] { font-size: var(--fs-sm); }
 .cmdk-list { overflow: auto; padding: 6px; }
 .cmdk-item { width: 100%; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 0; border-radius: 8px; background: none; color: var(--blue); font: inherit; text-align: left; cursor: pointer; }
 .cmdk-item.on { background: var(--yellow-tint); }
-.cmdk-label { font-weight: 600; font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
-.cmdk-sub { flex: 1; min-width: 0; color: var(--gray); font-size: var(--fs-cap); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 이름과 위치는 자르지 않음: 한 줄에 다 안 들어가면 위치가 아랫줄로 (2026-12-31 · 비슷한 이름의 견적서가 모두 같아 보였음) */
+.cmdk-text { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 1px 8px; }
+.cmdk-label { min-width: 0; font-weight: 600; font-size: var(--fs-sm); }
+.cmdk-sub { min-width: 0; color: var(--gray); font-size: var(--fs-cap); }
 .cmdk-group { margin-left: auto; padding: 0 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--gray); font-size: var(--fs-cap); white-space: nowrap; }
 .cmdk-empty { padding: 18px; text-align: center; color: var(--gray); font-size: var(--fs-sm); }
 .cmdk-foot { padding: 6px 12px; border-top: 1px solid var(--line); background: var(--paper); }
@@ -2506,7 +2508,8 @@ html.detail-full .detail-col.full .col-resize { display: none; }
 /* 표 머리 · 줄 */
 .proj-detail .board th { background: var(--paper); color: var(--gray); font-weight: 600; }
 .proj-detail .board tbody tr:hover > td { background: var(--nm-face, #f5f5f5); }
-.proj-detail .board-wrap { border-radius: 10px; overflow: hidden; }
+/* 넘친 것을 자르지(overflow hidden) 말 것: 자르면 위에 붙는 표 머리가 이 칸을 기준으로 밀려 내려와 첫 줄들을 덮음 (2026-12-31 · scroll.css) */
+.proj-detail .board-wrap { border-radius: 10px; overflow: visible; }
 /* 협력업체 관리 표: 카드 안에서 테두리 가볍게 */
 .proj-detail .contract-goal { border-radius: 10px 10px 0 0; }
 /* 작업일지 기입 줄 */

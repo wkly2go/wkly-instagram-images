@@ -81,9 +81,10 @@ export function subProblem(v: CompanySubInput): string | null {
   return null
 }
 export function docsFilter(docs: readonly CompanyDoc[], f: { kind: DocKind | '전체'; company: CompanyName | '전체'; q: string }): CompanyDoc[] {
-  const q = f.q.trim().toLowerCase()
+  const words = f.q.normalize('NFC').toLowerCase().split(/\s+/).filter(Boolean)
+  const text = (d: CompanyDoc) => `${d.title} ${d.category} ${d.file_name} ${d.note}`.normalize('NFC').toLowerCase()
   return docs.filter(d => (f.kind === '전체' || d.kind === f.kind) && (f.company === '전체' || d.company === f.company)
-    && (!q || `${d.title} ${d.category} ${d.file_name} ${d.note}`.toLowerCase().includes(q)))
+    && words.every(w => text(d).includes(w)))
 }
 
 /** 분류가 '사업계획서'인 파일은 사업계획서 탭에만 보인다 (두 탭에 겹쳐 두지 않음) */

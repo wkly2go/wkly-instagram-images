@@ -55,8 +55,8 @@ export function ProjectCloseout({ project: p, tasks, onEdit }: { project: Projec
   }
   const go = (id: CloseId) => {
     switch (id) {
-      case 'receive': return <Link className="pco-go" to={`/payments?project=${p.id}&dir=수금`}>결제 대장 열기</Link>
-      case 'pay': return <Link className="pco-go" to={`/payments?project=${p.id}&dir=지급`}>결제 대장 열기</Link>
+      case 'receive': return <Link className="pco-go" to={`/projects?view=payments&project=${p.id}&dir=수금`}>결제 대장 열기</Link>
+      case 'pay': return <Link className="pco-go" to={`/projects?view=payments&project=${p.id}&dir=지급`}>결제 대장 열기</Link>
       case 'invoice': return <button type="button" className="link-btn pco-go" onClick={() => jump('section[aria-label="협력업체 관리"]')}>협력업체 관리로</button>
       case 'tasks': return <button type="button" className="link-btn pco-go" onClick={() => jump('.proj-top3')}>할 일로</button>
       case 'photos': return <button type="button" className="link-btn pco-go" title="드라이브 '04.준공사진' 폴더에 사진을 넣으면 5분쯤 뒤 저절로 끝남으로 바뀝니다" onClick={() => jump('section.drive-drop')}>드라이브 자료로</button>

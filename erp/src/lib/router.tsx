@@ -120,6 +120,7 @@ export function normalizePath(to: string): string {
       return `/approvals?${query.toString()}`
     }
   }
+  if (pathname === '/payments') return withQuery('/projects', new URLSearchParams(search), { view: 'payments' })
   if (to.startsWith('/finance')) return '/projects?view=payments'
   const chat = to.match(/^\/chat\/([\w-]+)/)
   if (chat) return `/chat?room=${chat[1]}`

@@ -2,6 +2,7 @@ import type { CapabilityResult } from './capability'
 import { cleanFolded } from './menuFold'
 import type { DocVersion } from './submitDocs'
 import type { SenderRule, UnlinkedSender } from './mailSenders'
+import type { ContactSuggestion } from './contactSuggest'
 import type { UsageCheck } from './usageChecks'
 import type { Poll } from './polls'
 import { getCompany } from './company'
@@ -73,6 +74,7 @@ import { isHiddenName, isReferencePath } from './gdrive'
 import type { FieldUpload, KakaoImport, KakaoMessage, MailFile, SlackChannel, SlackLink, SlackMessage, LedgerStatus, MailItem, MaterialItem, MaterialMove, MaterialStockRow } from './types'
 import { ApiError, CHAT_FILE_MAX, EXCHANGE_FILE_MAX, groupIps, type AgentDraft, type Api, type DriveEnsureResult, type DriveFolder, type DriveStatus, type ImportResult, type OrderLine } from './api'
 import { desktop } from './desktop'
+import { ilikeOr, searchWords } from './nfc'
 import type {
   SavedItem,
   Subscription,
@@ -119,6 +121,7 @@ import type {
   Payment,
   Profile,
   Project,
+  FinanceLog,
   ProjectFinance,
   AdCampaign,
   AdCreative,
@@ -703,6 +706,9 @@ export function createSupabaseApi(url: string, key: string): Api {
     async saveFinance(f) {
       const body = strip(f, READONLY) as Record<string, unknown>
       return must(await sb.from('project_finances').upsert(body, { onConflict: 'project_id' }).select().single()) as ProjectFinance
+    },
+    async listFinanceLog(projectId) {
+      return must(await sb.from('project_finance_log').select('old_amount, new_amount, changed_by, changed_at').eq('project_id', projectId).order('changed_at', { ascending: false }).order('id', { ascending: false }).limit(3)) as FinanceLog[]
     },
     // ---------- 입출금 장부 (서버가 관리자 + 잠금 해제 여부를 확인) ----------
     async ledgerStatus() {
@@ -1544,6 +1550,13 @@ export function createSupabaseApi(url: string, key: string): Api {
     async unlinkProjectContact(projectId, contactId) {
       must(await sb.from('project_contacts').delete().eq('project_id', projectId).eq('contact_id', contactId).select('project_id'))
     },
+    async listContactSuggestions(projectId) {
+      return must(await sb.rpc('project_contact_suggest', { p_project: projectId ?? null })) as ContactSuggestion[]
+    },
+    async skipContactSuggestion(projectId, email, on) {
+      const t = sb.from('project_contact_skips')
+      must(on ? await t.upsert({ project_id: projectId, email }, { ignoreDuplicates: true }).select('email') : await t.delete().eq('project_id', projectId).eq('email', email).select('email'))
+    },
     async listProjectMembers(projectId) {
       const { data, error } = await sb.from('project_members').select('*').eq('project_id', projectId).order('created_at')
       return error ? [] : (data as ProjectMember[]) // 0050 미적용
@@ -1828,12 +1841,28 @@ export function createSupabaseApi(url: string, key: string): Api {
       if (error) throw new ApiError(error.message)
     },
     async listProjectDocuments(projectId) {
-      const { data, error } = await sb.from('project_documents').select('id, project_id, kind, title, version, doc_date, amount_supply, status, url, drive_id, note, is_latest, created_at').eq('project_id', projectId).order('doc_date', { ascending: false }).limit(300)
+      const { data, error } = await sb.from('project_documents').select('id, project_id, kind, title, version, doc_date, amount_supply, status, url, drive_id, note, is_latest, created_at, source, file_name, amount_read').eq('project_id', projectId).order('doc_date', { ascending: false }).limit(300)
       if (error) throw new ApiError(error.message)
       return (data ?? []) as DocVersion[]
     },
+    async listConfirmedQuotes() {
+      return await pageAll<DocVersion>(() => sb.from('project_documents').select('id, project_id, kind, title, version, doc_date, amount_supply, status, url, drive_id, note, is_latest, created_at').eq('kind', '견적서').eq('status', '확정').order('id'))
+    },
     async setProjectDocumentStatus(id, status) {
       const { error } = await sb.from('project_documents').update({ status }).eq('id', id)
+      if (error) throw new ApiError(error.message)
+    },
+    async addProjectDocument(p) {
+      const { data, error } = await sb.rpc('project_document_add', { p })
+      if (error) throw new ApiError(error.message)
+      return (data as string | null) ?? null
+    },
+    async setProjectDocumentAmount(id, n) {
+      const { error } = await sb.from('project_documents').update({ amount_supply: n }).eq('id', id)
+      if (error) throw new ApiError(error.message)
+    },
+    async renameProjectDocument(ids, title) {
+      const { error } = await sb.rpc('project_document_rename', { p_ids: ids, p_title: title })
       if (error) throw new ApiError(error.message)
     },
     async listPayeeBankbooks() {
@@ -2028,11 +2057,14 @@ export function createSupabaseApi(url: string, key: string): Api {
       return shownFiles(await pageAll<DriveIndexFile>(() => sb.from('drive_index').select(DRIVE_COLS).eq('project_id', projectId).eq('parent_id', folderId).or('mime_type.like.image/%,mime_type.like.video/%').order('name').order('id')))
     },
     async findDriveIndex(projectId, words) {
-      // or() 글을 깨거나 뜻이 바뀌는 글자는 빼고 찾음
-      const w = words.replace(/[%_*,()"\\]/g, ' ').trim().replace(/\s+/g, '%')
-      if (!w) return []
-      const any = [...new Set([w.normalize('NFC'), w.normalize('NFD')])].flatMap(x => ['name', 'path', 'modified_by'].map(c => `${c}.ilike."%${x}%"`)).join(',')
-      return shownFiles(must(await sb.from('drive_index').select(DRIVE_COLS).eq('project_id', projectId).neq('mime_type', 'application/vnd.google-apps.folder').or(any).order('modified_at', { ascending: false, nullsFirst: false }).order('id').limit(300)) as DriveIndexFile[])
+      // 낱말마다 모두 맞는 것만 · 순서는 상관없음 (2026-12-31)
+      const ws = searchWords(words).slice(0, 6)
+      if (!ws.some(w => /[\p{L}\p{N}]/u.test(w))) return []
+      const q = ws.reduce((b, w) => b.or(ilikeOr(['name', 'path', 'modified_by'], w)), sb.from('drive_index').select(DRIVE_COLS).eq('project_id', projectId).neq('mime_type', 'application/vnd.google-apps.folder'))
+      return shownFiles(must(await q.order('modified_at', { ascending: false, nullsFirst: false }).order('id').limit(300)) as DriveIndexFile[])
+    },
+    async searchDrive(words) {
+      return words.trim().length < 2 ? [] : shownFiles(must(await sb.rpc('drive_search', { p_q: words.trim(), p_limit: 40 })) as DriveIndexFile[])
     },
     driveAccessToken: () => invokeDrive<{ token: string; expires_at: number }>({ action: 'token' }),
     async driveSync(full) {

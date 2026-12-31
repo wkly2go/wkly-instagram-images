@@ -363,8 +363,8 @@ export function LedgerFolder({ onExpired }: { onExpired: () => void }) {
       if (meta.mimeType !== FOLDER_MIME) throw new Error('파일이 아니라 폴더 주소를 넣어 주세요.')
       // 안에 '은행' · '홈택스' 이름 폴더가 있으면 그대로 쓰고, 없으면 폴더 하나에 다 넣어도 읽음
       const subs = await listChildren(tk.token, id, { foldersOnly: true }).catch(() => [] as GFile[])
-      const bank = subs.find(f => /은행/.test(f.name))?.id ?? id
-      const hometax = subs.find(f => /홈택스|hometax/i.test(f.name))?.id ?? id
+      const bank = subs.find(f => /은행/.test(f.name.normalize('NFC')))?.id ?? id
+      const hometax = subs.find(f => /홈택스|hometax/i.test(f.name.normalize('NFC')))?.id ?? id
       const f: Folder = { root: id, bank, hometax, url: meta.webViewLink ?? `https://drive.google.com/drive/folders/${id}` }
       await api.setLedgerMeta('folder', f)
       setFolder(f)
@@ -709,7 +709,7 @@ export function LedgerFolder({ onExpired }: { onExpired: () => void }) {
           (() => {
             // 처리 완료 · 미처리 구분 (대표 지시 2026-11-12 "처리완료한 파일과 미처리 파일을 구분해")
             const state = (f: LedgerFile): '미처리' | '참고 자료' | '반영 완료' | '같은 내용' => {
-              if (REFERENCE_RE.test(f.name) || (f.note ?? '').includes('운행기록부')) return '참고 자료'
+              if (REFERENCE_RE.test(f.name.normalize('NFC')) || (f.note ?? '').includes('운행기록부')) return '참고 자료'
               if (f.kind === '압축' || f.kind === '세금계산서' || f.kind === '현금영수증' || f.kind === '계산서 합계표' || f.kind === '카드 청구 요약') return '반영 완료'
               if (f.kind === '알 수 없음' || f.rows === 0) return '미처리'
               return f.added > 0 ? '반영 완료' : '같은 내용'

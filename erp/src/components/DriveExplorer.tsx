@@ -6,6 +6,7 @@ import { copyInto, driveApi, DriveAuthError, editUrl, FOLDER_MIME, LIST_FIELDS, 
 import type { DriveIndexFile } from '../lib/types'
 import { openLink, openPopup } from './WebSearch'
 import { ask } from './Ask'
+import { hasWords, nfc, plain } from '../lib/nfc'
 
 /**
  * 드라이브 탐색기 (대표 지시 2026-10-23 "구글 드라이브를 윈도우 폴더처럼, 바로 수정이나 복사하기 등 윈도우 폴더와 똑같은 환경")
@@ -126,8 +127,7 @@ export function indexSource(d: IndexData): ExSource {
     if (id === 'company') return d.company.map((c, i) => vfolder(`co:${i}`, c.name, c.url))
     if (id === 'recent') return d.files.filter(f => f.mime_type !== FOLDER_MIME).slice(0, 80).map(asG)
     if (loc.kind === 'search') {
-      const k = loc.name.toLowerCase()
-      return [...d.projects.filter(p => `${p.code ?? ''} ${p.name}`.toLowerCase().includes(k)).map(p => vfolder(`proj:${p.id}`, `${p.code ? `${p.code}_` : ''}${p.name}`, p.url)), ...d.files.filter(f => f.name.toLowerCase().includes(k)).slice(0, 200).map(asG)]
+      return [...d.projects.filter(p => hasWords([p.code, p.name], loc.name)).map(p => vfolder(`proj:${p.id}`, `${p.code ? `${p.code}_` : ''}${p.name}`, p.url)), ...d.files.filter(f => hasWords([f.name], loc.name)).slice(0, 200).map(asG)]
     }
     return d.files.filter(f => f.parent_id === id).map(asG)
   }
@@ -272,7 +272,7 @@ export function DriveExplorer({ token, source, companyFolders, start, onOpenDoc,
 
   const sorted = useMemo(() => {
     const dir = sort.desc ? -1 : 1
-    const val = (f: GFile) => (sort.key === 'modified' ? f.modifiedTime ?? '' : sort.key === 'type' ? typeOf(f) : sort.key === 'size' ? Number(f.size ?? 0) : f.name.toLowerCase())
+    const val = (f: GFile) => (sort.key === 'modified' ? f.modifiedTime ?? '' : sort.key === 'type' ? typeOf(f) : sort.key === 'size' ? Number(f.size ?? 0) : plain(f.name))
     return [...items].sort((a, b) => Number(isFolder(b)) - Number(isFolder(a)) || (val(a) < val(b) ? -dir : val(a) > val(b) ? dir : 0))
   }, [items, sort])
   const selected = sorted.filter(f => sel.has(f.id))
@@ -345,7 +345,7 @@ export function DriveExplorer({ token, source, companyFolders, start, onOpenDoc,
             if (c.from === dest) continue
             await moveFile(tk, f.id, c.from, dest)
           } else {
-            const exists = items.some(x => x.name === f.name)
+            const exists = items.some(x => nfc(x.name) === nfc(f.name))
             await copyInto(tk, f, dest, exists ? `${f.name} - 복사본` : f.name)
           }
         }

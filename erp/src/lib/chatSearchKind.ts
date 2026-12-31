@@ -62,9 +62,9 @@ export function messageKinds(m: SearchMessage, myName?: string | null, myId?: st
 
 /** 찾는 말: 빈칸으로 나눈 낱말이 글 · 파일 이름 · 쓴 사람 이름에 모두 들어 있어야 함 (대소문자 무시) */
 export function matchesText(m: SearchMessage, q: string, author = ''): boolean {
-  const words = q.toLowerCase().split(/\s+/).filter(Boolean)
+  const words = q.normalize('NFC').toLowerCase().split(/\s+/).filter(Boolean)
   if (!words.length) return true
-  const hay = `${m.content ?? ''}\n${fileOf(m)?.name ?? ''}\n${author}`.toLowerCase()
+  const hay = `${m.content ?? ''}\n${fileOf(m)?.name ?? ''}\n${author}`.normalize('NFC').toLowerCase()
   return words.every(w => hay.includes(w))
 }
 

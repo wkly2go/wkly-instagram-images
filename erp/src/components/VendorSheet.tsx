@@ -506,7 +506,8 @@ export function VendorSheet({ projectId, payments, all, lines, finance, onOpen, 
       const toSupply = (n: number) => (v.dir === '수금' ? n : supplyFromIncl(n))
       const patch = { ...patchIncl, ...(patchIncl.contract_amount !== undefined ? { contract_amount: patchIncl.contract_amount == null ? null : toSupply(patchIncl.contract_amount) } : {}) }
       if (v.dir === '수금' && patch.contract_amount !== undefined) {
-        await api.saveFinance({ project_id: projectId, contract_amount: patch.contract_amount, budget_cost: finance?.budget_cost ?? null, target_margin: finance?.target_margin ?? null, memo: finance?.memo ?? null })
+        // 바뀐 칸만 보냄 — 예산 · 목표 마진 · 메모를 같이 보내면 그 사이 다른 사람이 고친 값을 예전 값으로 되돌림 (2026-12-31)
+        await api.saveFinance({ project_id: projectId, contract_amount: patch.contract_amount })
         return
       }
       if (v.line) await api.saveBudgetLine({ id: v.line.id, ...patch })

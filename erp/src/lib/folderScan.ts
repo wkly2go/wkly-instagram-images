@@ -20,8 +20,9 @@ const PDF_STATEMENT_RE = /카드|명세|이용\s*내역|이용\s*대금|거래\s
 export const REFERENCE_RE = /운행기록부|경조사|매입장|매출장|잔액\s*확인|확인요망|확인건|청구내역|재무제표|결산서|급여대장|연구인력/
 
 export type FileKind = '장부 자료' | '참고 자료' | '압축' | 'PDF' | '이미지' | '문서' | '프로그램' | '개인 자료' | '기타'
-export function fileKind(name: string, mime = ''): FileKind {
-  if (PRIVATE_RE.test(name.normalize('NFC'))) return '개인 자료'
+export function fileKind(raw: string, mime = ''): FileKind {
+  const name = raw.normalize('NFC') // 맥 파일 이름은 풀어쓴 한글이라 낱말이 안 맞음
+  if (PRIVATE_RE.test(name)) return '개인 자료'
   // 엑셀이지만 거래 내역이 아닌 표: 세무사 잔액 확인표 · 매입장 · 운행기록부 · 경조사비 · 카드 청구 요약 (2026-11-12 운행기록부를 거래로 잘못 읽은 일)
   if ((mime === SHEET_MIME || SHEET_RE.test(name)) && REFERENCE_RE.test(name)) return '참고 자료'
   if (mime === SHEET_MIME || SHEET_RE.test(name)) return '장부 자료'
