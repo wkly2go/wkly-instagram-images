@@ -11,7 +11,7 @@ export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$PATH"
 mkdir -p "$DEST/reel/fonts" "$DEST/portfolio"
 [[ -f "$DEST/worker.mjs" ]] && ! cmp -s worker.mjs "$DEST/worker.mjs" && cp "$DEST/worker.mjs" "$DEST/worker.mjs.old"
 cp worker.mjs reel-plan.mjs "$DEST/"
-cp reel/*.py reel/lockup.png reel/cover.png reel/requirements.txt reel/icons.json "$DEST/reel/"
+cp reel/*.py reel/lockup.png reel/cover.png reel/music-arpent.mp3 reel/music-arpent-LICENSE.txt reel/requirements.txt reel/icons.json "$DEST/reel/"
 cp portfolio/*.py portfolio/*.mjs "$DEST/portfolio/"
 cp ../../public/fonts/board/Pretendard-Black.woff2 reel/D2Coding-Bold.woff2 reel/D2Coding-LICENSE.txt ../../public/fonts/board/Pretendard-ExtraBold.woff2 ../../public/fonts/board/Pretendard-Bold.woff2 ../../public/fonts/board/Pretendard-Regular.woff2 ../../public/fonts/board/Pretendard-LICENSE.txt ../../public/studio/reel/BlackHanSans.woff2 ../../public/studio/reel/BlackHanSans-LICENSE.txt "$DEST/reel/fonts/"
 if [[ ! -x "$DEST/venv/bin/python" ]]; then

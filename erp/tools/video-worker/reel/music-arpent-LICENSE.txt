@@ -1,0 +1,2 @@
+"Arpent" by Kevin MacLeod (FreePD.com). Dedicated to the public domain, December 2016.
+First 60 seconds only. Source: https://huggingface.co/datasets/Youmiel/FreePD-Data (music/Electronic_mp3/Arpent.mp3)
