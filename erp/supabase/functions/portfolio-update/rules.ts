@@ -21,6 +21,11 @@ export const isBuilding = (p: Pick<Post, 'title' | 'category' | 'scope'>) => !/�
   && (/건축|신축|오피스텔|아파트|주택|신혼희망타운|레지던스|호텔|청사|의료원|병원|surgery|medical|hospital|복합(타운|시설|문화공간)|지식산업센터|쇼핑몰|사옥|홍보관|(^|\s)LH\s/i.test(p.title) || /건축|현상\s*설계|계획\s*설계|상환경|현장\s*감리/.test(p.scope ?? ''))
 /** 현장이 아닌 글(협력 크루 소개 · 회사 소개)과 개인 주택은 후보로 올리지 않는다 */
 export const isSite = (p: Pick<Post, 'title' | 'category' | 'scope'>) => !isBuilding(p) && !/크루/.test(`${p.category ?? ''} ${p.title}`) && !/^(더위클리|Private Residential)$|개인주택/i.test(p.title.trim())
+/** 인트라넷 프로젝트와 홈페이지 글이 같은 현장인지 이름으로 봄: 빈칸과 기호를 뺀 이름이 같거나 한쪽이 다른 쪽에 그대로 들어 있음(여섯 자 이상일 때만 — '성수 팝업' 같은 짧은 말로 묶지 않음) */
+export function sameSite(a: string, b: string): boolean {
+  const [short, long] = [a, b].map(t => t.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')).sort((x, y) => x.length - y.length)
+  return !!short && (short === long || (short.length >= 6 && long.includes(short)))
+}
 
 const PHOTO = /^https:\/\/cdn\.imweb\.me\/upload\/[\w/.-]+\.(?:jpe?g|png|webp|avif)$/i
 export const isPhoto = (u: unknown): u is string => typeof u === 'string' && PHOTO.test(u)

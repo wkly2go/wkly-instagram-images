@@ -26,14 +26,16 @@ alter table public.projects
 
 -- 결과는 project_deal_save 로만 적음: 프로젝트 수정 창은 줄 전체를 다시 보내 옛 값으로 덮으므로 여기서 막음
 create or replace function private.project_deal_guard() returns trigger language plpgsql security definer set search_path = '' as $$
+declare v_result text := case new.status when '진행' then '수주' when 'NIC' then '실주' end;
 begin
   if coalesce(current_setting('app.deal_save', true), '') = '1' then return new; end if;
   new.deal_result := old.deal_result; new.deal_reason := old.deal_reason; new.deal_note := old.deal_note; new.deal_at := old.deal_at; new.deal_by := old.deal_by;
   if new.status is distinct from old.status then
     if new.status in ('문의', '제안 · 견적', '견적 제출') then
       new.deal_result := null; new.deal_reason := null; new.deal_note := null; new.deal_at := null; new.deal_by := null;
-    elsif old.status in ('제안 · 견적', '견적 제출') and new.status in ('진행', 'NIC') then
-      new.deal_result := case when new.status = '진행' then '수주' else '실주' end;
+    -- 결과를 적은 뒤 진행 ↔ NIC 로 뒤집혀도 따라 바뀜 (되살린 일이 '실주'로 남지 않게)
+    elsif v_result is distinct from old.deal_result and v_result is not null and (old.status in ('제안 · 견적', '견적 제출') or old.deal_result is not null) then
+      new.deal_result := v_result;
       new.deal_reason := null; new.deal_note := null; new.deal_at := now();
       new.deal_by := (select p.id from public.profiles p where p.id = (select auth.uid()));
     end if;
@@ -54,8 +56,8 @@ begin
   update public.projects p set
     deal_result = p_result, deal_reason = left(nullif(btrim(p_reason), ''), 40), deal_note = left(nullif(btrim(p_note), ''), 500),
     deal_at = case when p.deal_result is distinct from p_result then now() else coalesce(p.deal_at, now()) end, deal_by = (select auth.uid()),
-    -- 이미 끝난(완료) 수주에 이유만 적을 때는 상태를 되돌리지 않음
-    status = case when p.status in ('문의', '제안 · 견적', '견적 제출', '보류') or p.deal_result is distinct from p_result
+    -- 이유만 고칠 때는 상태를 건드리지 않음 (끝난 일 · 보류한 일이 되돌아가지 않게)
+    status = case when p.deal_result is distinct from p_result
                   then case when p_result = '실주' then 'NIC' when p.status = '완료' then p.status else '진행' end else p.status end
    where p.id = p_project;
   perform set_config('app.deal_save', '', true);
@@ -84,19 +86,22 @@ language sql stable security definer set search_path = '' as $$
   ), own as materialized (
     select o.other from (select distinct m1.other from m1) o where o.other = '' or private.mail_own(o.other)
   ), m as materialized (
-    select m1.* from m1 where not exists (select 1 from own where own.other = m1.other)
+    -- 반송 · 자동 발신은 답이 아님 (waiting_rows 의 메일 줄과 같은 목록)
+    select m1.* from m1 where not exists (select 1 from own where own.other = m1.other) and m1.other !~ '^(no-?reply|donotreply|notifications?|mailer-daemon|postmaster)@'
   ), sent as (
-    select m.pid, m.sent_at, m.id as mail_id, m.thread_id, m.other, o.author_id,
-           case when exists (select 1 from unnest(m.attachments) a where normalize(a, NFC) ~ '견적') then '견적서' else '제안서' end as kind
-      from m left join lateral (select b.author_id, b.files from public.mail_outbox b where b.gmail_id = m.id and b.status = '보냄' limit 1) o on true
-     where m.ours and (
-       exists (select 1 from unnest(m.attachments) a where normalize(a, NFC) ~ '(견적|제안서|입찰)' and normalize(a, NFC) !~ '(요청|공고|발주|실행|원가|정산|내부|업체|사업자)')
-       or exists (select 1 from jsonb_array_elements(case when jsonb_typeof(o.files) = 'array' then o.files else '[]'::jsonb end) f
-                    join public.project_documents d on d.drive_id = f ->> 'id' and d.project_id = m.pid and d.kind in ('견적서', '제안서') and d.status <> '폐기'))
+    select m.pid, m.sent_at, m.id as mail_id, m.thread_id, m.other, o.author_id, case when n.quote or f.quote then '견적서' else '제안서' end as kind
+      from m
+      left join lateral (select b.author_id, b.files from public.mail_outbox b where b.gmail_id = m.id and b.status = '보냄' limit 1) o on true
+      -- 파일 이름으로 (지메일에서 바로 보낸 것) · 붙인 차수로 (이름에 '견적'이 없어도) — 맞는 것이 없으면 null
+      cross join lateral (select bool_or(x.name ~ '견적') as quote from (select normalize(a, NFC) as name from unnest(m.attachments) a) x
+                           where x.name ~ '(견적|제안서|입찰)' and x.name !~ '(요청|공고|발주|실행|원가|정산|내부|업체|사업자)') n
+      cross join lateral (select bool_or(d.kind = '견적서') as quote from jsonb_array_elements(case when jsonb_typeof(o.files) = 'array' then o.files else '[]'::jsonb end) e
+                            join public.project_documents d on d.drive_id = e ->> 'id' and d.project_id = m.pid and d.kind in ('견적서', '제안서') and d.status <> '폐기') f
+     where m.ours and (n.quote is not null or f.quote is not null)
     union all
     select d.project_id, d.submitted_at, null, null, null, null, d.kind
       from public.project_documents d join pr on pr.id = d.project_id
-     where d.submitted_at is not null and d.kind in ('견적서', '제안서') and d.status <> '폐기'
+     where d.submitted_at is not null and d.kind in ('견적서', '제안서') and d.status not in ('초안', '폐기') -- 잘못 눌러 '초안'으로 되돌린 것은 안 보낸 것
   ), s as (
     -- 메일로 보내면 차수도 거의 같은 때 '제출'이 됨 → 하루 안이면 상대를 아는 메일 쪽을 씀
     select distinct on (y.pid) y.* from (
@@ -112,8 +117,9 @@ language sql stable security definer set search_path = '' as $$
     from s
     left join lateral (
       select m.sent_at, m.ours from m
-       where m.pid = s.pid and m.sent_at >= s.sent_at and (m.thread_id = s.thread_id or m.other = s.other or (s.mail_id is null and not m.ours))
-       order by m.sent_at desc, m.id desc limit 1) l on true
+       where m.pid = s.pid and m.sent_at >= s.sent_at and (m.thread_id = s.thread_id or m.other = s.other or s.mail_id is null)
+       -- 손으로 낸 것은 상대를 모름: 밖에서 온 메일이 있으면 답으로, 없으면 우리가 마지막에 쓴 때부터 다시 셈
+       order by (s.mail_id is null and m.ours), m.sent_at desc, m.id desc limit 1) l on true
 $$;
 revoke all on function private.quote_rows(uuid) from public, anon, authenticated;
 
@@ -352,6 +358,13 @@ create table if not exists private.portfolio_sites_off (
 alter table private.portfolio_sites_off enable row level security;
 revoke all on private.portfolio_sites_off from public, anon, authenticated;
 
+-- 이름 견주기: 빈칸과 기호를 뺀 이름이 같거나, 짧은 쪽이 여섯 자 이상이고 긴 쪽에 들어 있음 (portfolio-update/rules.ts sameSite 와 같은 규칙)
+create or replace function private.site_name_same(a text, b text) returns boolean language sql immutable set search_path = '' as $$
+  with n as (select regexp_replace(lower(normalize(coalesce(a, ''), NFC)), '[^[:alnum:]]', '', 'g') as x, regexp_replace(lower(normalize(coalesce(b, ''), NFC)), '[^[:alnum:]]', '', 'g') as y)
+  select n.x <> '' and n.y <> '' and (n.x = n.y or (least(length(n.x), length(n.y)) >= 6 and (strpos(n.x, n.y) > 0 or strpos(n.y, n.x) > 0))) from n
+$$;
+revoke all on function private.site_name_same(text, text) from public, anon, authenticated;
+
 create or replace function public.portfolio_done_sites() returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 begin
@@ -366,7 +379,9 @@ begin
          where d.project_id = p.id and (d.mime_type like 'image/%' or d.mime_type like 'video/%') and d.name not like '.%'
            and normalize(d.path, NFC) like '%준공%' and normalize(d.path, NFC) !~* '(참고|레퍼런스|reference)' and normalize(d.name, NFC) !~* '(참고|레퍼런스|reference)') g
      where p.status = '완료' and coalesce(p.code, '') !~ '^[A-Z]{2}0000$' and g.n >= 3
-       and not exists (select 1 from private.portfolio_sites_off x where x.project_id = p.id)), '[]'::jsonb);
+       and not exists (select 1 from private.portfolio_sites_off x where x.project_id = p.id)
+       -- 이미 홈페이지 포트폴리오에 있는 현장
+       and not exists (select 1 from public.portfolio_posts t where private.site_name_same(t.title, p.name))), '[]'::jsonb);
 end $$;
 revoke all on function public.portfolio_done_sites() from public, anon;
 grant execute on function public.portfolio_done_sites() to authenticated;
@@ -388,7 +403,10 @@ insert into public.usage_checks (key, area, device, who, title, steps, expect, p
    '받는 사람과 제목이 채워져 열립니다. ''기다리기''를 누르면 줄이 사라지고 일주일 뒤에 다시 보입니다.', '/', '2026-12-31', 1450),
   ('closeout', '프로젝트', 'PC · 휴대폰', '프로젝트 담당', '끝난 프로젝트의 마감 칸에 빠진 것만 보이는지',
    E'프로젝트에서 상태가 ''완료''이고 아직 마감하지 않은 것을 엽니다.\n맨 위 마감 칸에 남은 것이 실제와 맞는지 봅니다.\n남은 것을 처리하고 ''마감 확인''을 누릅니다.',
-   '확인된 것은 한 줄로 접혀 있고 빠진 것만 펼쳐집니다. 마감하면 칸이 사라집니다.', '/projects?view=archive', '2026-12-31', 1451)
+   '확인된 것은 한 줄로 접혀 있고 빠진 것만 펼쳐집니다. 마감하면 칸이 사라집니다.', '/projects?view=archive', '2026-12-31', 1451),
+  ('client-report', '프로젝트', 'PC', '프로젝트 담당', '진행 보고 PDF 가 드라이브에 저장되고 메일에 붙는지',
+   E'현장 사진이 있는 진행 중 프로젝트를 엽니다.\n위쪽 ''진행 보고''를 누르고 넣을 줄과 사진을 고릅니다.\n''PDF 만들고 메일 쓰기''를 누릅니다.\n메일 창에 붙은 PDF 를 열어 보고, 보내지 않으려면 창을 닫습니다.',
+   '사진과 글이 바르게 들어간 PDF 가 프로젝트 드라이브의 발신 폴더에 저장되고, 메일 쓰기 창에 붙어 있습니다.', '/projects', '2026-12-31', 1453)
 on conflict (key) do update set area = excluded.area, device = excluded.device, who = excluded.who, title = excluded.title,
   steps = excluded.steps, expect = excluded.expect, path = excluded.path, since = excluded.since, sort = excluded.sort;
 

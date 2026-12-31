@@ -2,7 +2,7 @@ import { ProjectJump, ProjectJumpPhone } from '../components/ProjectJump'
 import './Projects.css'
 import { Suspense, lazy, useEffect, useState } from 'react'
 import { AlarmInput } from '../components/AlarmInput'
-import { ChevronDown, ChevronUp, AlarmClock, ArrowLeft, Building2, CalendarDays, CalendarRange, GanttChart, LayoutDashboard, ListChecks, Network, Users, Wallet, Plus, CheckCircle2, CircleSlash, FolderOpen, Search, Copy, Archive } from 'lucide-react'
+import { ChevronDown, ChevronUp, AlarmClock, ArrowLeft, Building2, CalendarDays, CalendarRange, GanttChart, LayoutDashboard, ListChecks, Network, Users, Wallet, Plus, CheckCircle2, CircleSlash, FolderOpen, FileText, Search, Copy, Archive } from 'lucide-react'
 import { ProjectMaterials } from '../components/ProjectMaterials'
 const LaborLedger = lazy(() => import('../components/LaborLedger').then(m => ({ default: m.LaborLedger })))
 import { SiteBody } from './Site'
@@ -51,6 +51,8 @@ const ProjectCloseout = lazy(() => import('../components/ProjectCloseout').then(
 // 종료일 확인 (2026-12-30): 진행 중인데 종료일이 빈 프로젝트가 있을 때만 불러옴
 const ProjectEndDates = lazy(() => import('../components/ProjectEndDates').then(m => ({ default: m.ProjectEndDates })))
 const EndDateHint = lazy(() => import('../components/ProjectEndDates').then(m => ({ default: m.EndDateHint })))
+// 고객용 진행 보고 (2026-12-31): '진행 보고'를 누를 때만 불러옴
+const ClientReport = lazy(() => import('../components/ClientReport').then(m => ({ default: m.ClientReport })))
 
 interface Data {
   projects: Project[]
@@ -614,9 +616,12 @@ function TaskLegend() {
 
 function ProjectDetail({ project: p, data, onEdit, onBack, panel = false }: { project: Project; data: Data; onEdit: () => void; onBack: () => void; /** 오른쪽 칸 안에 그릴 때 (자료 칸을 따로 띄우지 않음) */ panel?: boolean }) {
   const { api, me, profileName, profiles, version, toast } = useApp()
-  const { navigate } = useRouter()
+  const { query, path, navigate } = useRouter()
   const { busy, run } = useAction()
   const [approving, setApproving] = useState(false)
+  // 주소 ?report=1 은 창을 열기만
+  const [report, setReport] = useState(false)
+  useEffect(() => { if (query.get('report') === '1' && query.get('id') === p.id) setReport(true) }, [query, p.id])
   const [editingTask, setEditingTask] = useState<Task | null>(null)
   const tasks = data.tasks.filter(t => t.project_id === p.id)
   // 할 일 = 담당자가 직접 적은 것 + 에이전트(AI 팀원)가 적은 것 (대표 지시 2026-11-01) · 메일 · 첨부자료 일정은 오른쪽 프로젝트 일정에
@@ -696,6 +701,7 @@ function ProjectDetail({ project: p, data, onEdit, onBack, panel = false }: { pr
           <FolderOpen size={13} /> 드라이브{projectDriveUrl(p).exact ? '' : ' 찾기'}
         </a>
         <ProjectMailWrite project={p} />
+        {(p.status === '진행' || p.status === '완료') && <button type="button" className="btn btn-outline btn-sm" onClick={() => setReport(true)} title="이번 주 한 일과 현장 사진을 고객에게 보낼 PDF 로"><FileText size={13} /> 진행 보고</button>}
         <button
           type="button"
           className="icon-btn sm"
@@ -846,6 +852,7 @@ function ProjectDetail({ project: p, data, onEdit, onBack, panel = false }: { pr
           ))}
         </div>
       )}
+      {report && <Suspense fallback={null}><ClientReport project={p} tasks={tasks} clients={data.clients} onClose={() => { setReport(false); if (query.get('report')) navigate(withQuery(path, query, { report: null }), { replace: true }) }} /></Suspense>}
       {editingTask && <TaskAssignModal key={editingTask.id} task={editingTask} projects={data.projects} tasks={data.tasks} onClose={() => setEditingTask(null)} />}
       {approving && <NewApproval preset={{ kind: '프로젝트', target_id: p.id, title: `프로젝트: ${p.name}` }} onClose={() => setApproving(false)} onCreated={id => navigate(`/approvals?view=mine&id=${id}`)} />}
     </div>

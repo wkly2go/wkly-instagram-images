@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useApp, useAsync } from '../lib/app'
+import { friendlyError } from '../lib/api'
 import { dateTimeLabel, shortDate } from '../lib/date'
-import { agoLabel, followupStage, inquiryComposeUrl, inquiryFollowup, inquiryGroup, inquiryMailUrl, urgency, waitDays, type InquiryGroup } from '../lib/inquiryThreads'
-import { useRouter } from '../lib/router'
+import { agoLabel, followupStage, inquiryGroup, inquiryMailUrl, urgency, waitDays, type InquiryGroup } from '../lib/inquiryThreads'
+import { Link, useRouter } from '../lib/router'
 import type { InquiryThread, WebInquiry } from '../lib/types'
 import { Button } from './ui'
 
@@ -11,7 +12,7 @@ import { Button } from './ui'
  * 홈페이지 문의 · 리포트 신청 · 구독(표 web_inquiries)이 인트라넷 어디에도 보이지 않아 '신규'로 쌓이던 것을 영업 화면에 모음.
  *  - 2026-11-18 '영업 개발 디벨롭 더 고도화': 회사 메일과 10분마다 맞춰 본 대화 상태(RPC sales_inquiry_threads)로
  *    바로 응대(고객이 기다림 · 답장 기록 없음) / 회신 대기(후속 연락 3 · 7 · 14일)를 나눈다. 구분 규칙은 lib/inquiryThreads.ts
- *  - 답장은 메일 대화를 열거나 정해진 틀로 메일 창을 열 뿐 자동으로 보내지 않는다. AI 호출 · 외부 도구 없음.
+ *  - '답장 쓰기'는 적어 준 내용으로 메일 쓰기 창을 채울 뿐 자동으로 보내지 않는다 (lib/inquiryReply.ts). 보내면 서버가 바로 '회신 대기'로 바꾼다. AI 호출 · 외부 도구 없음.
  */
 export type { InquiryGroup }
 const STATUSES = ['신규', '확인', '응대 완료', '제외']
@@ -27,34 +28,12 @@ const NOTES: Partial<Record<InquiryGroup, string>> = {
   signal: '리포트를 신청하며 기획 · 준비 · 입지 검토를 고른 분들입니다. 문의가 아니므로 영업 연락은 수신 동의한 분에게만 합니다.',
 }
 
-/** 답장 틀: 문의 내용을 되짚고 빠진 것 세 가지를 묻는다 (자동 발송 아님) */
-export function inquiryReply(q: WebInquiry): { subject: string; body: string } {
-  const company = q.site === 'AR' ? '아트리어' : '더위클리'
-  const what = (q.title || q.category || '문의').trim()
-  const body = [
-    `안녕하세요${q.brand ? `, ${q.brand} 담당자님` : ''}.`,
-    `${company}에 문의해 주셔서 감사합니다.`,
-    '',
-    `보내 주신 내용(${what})을 확인했습니다. 정확한 안내를 위해 아래 세 가지만 알려 주시면 일정과 진행 방법을 정리해 드리겠습니다.`,
-    '',
-    '1. 희망 일정 (시작 시기와 기간)',
-    '2. 규모 (장소 · 면적 또는 예상 방문객)',
-    '3. 예산 범위 (대략이어도 괜찮습니다)',
-    '',
-    '통화가 편하시면 가능한 시간을 알려 주세요.',
-    '',
-    `${company} 드림`,
-  ].join('\n')
-  return { subject: `[${company}] 문의 주셔서 감사합니다 — ${what}`.slice(0, 120), body }
-}
-const mailto = (q: WebInquiry) => { const r = inquiryReply(q); return `mailto:${encodeURIComponent(q.email ?? '')}?subject=${encodeURIComponent(r.subject)}&body=${encodeURIComponent(r.body)}` }
-
 export function SalesInquiries() {
-  const { api, toast, me } = useApp()
+  const { api, toast, me, version, bump } = useApp()
   const { query } = useRouter()
-  const state = useAsync(() => api.listWebInquiries(), [api], [] as WebInquiry[])
+  const state = useAsync(() => api.listWebInquiries(), [api, version], [] as WebInquiry[])
   // 대화 상태를 읽지 못해도 문의함은 예전 규칙으로 보인다
-  const threads = useAsync(() => api.listInquiryThreads().catch(() => [] as InquiryThread[]), [api], [] as InquiryThread[])
+  const threads = useAsync(() => api.listInquiryThreads().catch(() => [] as InquiryThread[]), [api, version], [] as InquiryThread[])
   const [tab, setTab] = useState<InquiryGroup>('reply')
   const [open, setOpen] = useState<string | null>(null)
   const [busy, setBusy] = useState('')
@@ -101,6 +80,22 @@ export function SalesInquiries() {
     } catch (e) { toast(e instanceof Error ? e.message : '바꾸지 못했습니다.') }
     finally { setBusy('') }
   }
+  const answer = async (q: WebInquiry) => {
+    setBusy(q.id)
+    try { await (await import('../lib/inquiryCompose')).openInquiryReply(api, q.id, me) }
+    catch (e) { toast(friendlyError(e)) }
+    finally { setBusy('') }
+  }
+  const project = async (q: WebInquiry) => {
+    setBusy(q.id)
+    try {
+      const project_id = await api.inquiryProject(q.id)
+      state.setData(state.data.map(x => (x.id === q.id ? { ...x, project_id } : x)))
+      toast('프로젝트에 연결했습니다.')
+      bump()
+    } catch (e) { toast(friendlyError(e)) }
+    finally { setBusy('') }
+  }
   // 동의를 받으면(전화 · 미팅 · 회신 등) 메모에 날짜와 함께 남긴다. 홈페이지에서 한 동의는 여기서 바꾸지 않는다.
   const consent = async (q: WebInquiry, on: boolean) => {
     const rest = (q.memo ?? '').split('\n').filter(l => !l.includes(CONSENT_MARK)).join('\n').trim()
@@ -120,7 +115,7 @@ export function SalesInquiries() {
         <span>회신 대기 {groups.waiting.length}</span>
         <span>관심 신호 {groups.signal.length}</span>
         <span>구독 · 자료 신청 {groups.other.length}</span>
-        <small>홈페이지에서 들어온 문의입니다. 회사 메일과 10분마다 맞춰 보며, 메일로 답한 문의는 저절로 응대 완료가 되고 고객이 다시 메일을 보내면 바로 응대로 올라옵니다. 답이 늦거나 회신이 없으면 담당자에게 알림이 갑니다. 메일은 자동으로 보내지 않습니다.</small>
+        <small>홈페이지에서 들어온 문의입니다. 답장을 보내면 바로, 회사 메일함에서 답하면 10분 안에 응대 완료가 되고, 고객이 다시 메일을 보내면 바로 응대로 올라옵니다. 답이 늦거나 회신이 없으면 담당자에게 알림이 갑니다. 메일은 자동으로 보내지 않습니다.</small>
       </summary>
       {state.error && <p role="alert">{state.error}</p>}
       <div className="chips" role="tablist" aria-label="문의 구분">
@@ -174,10 +169,11 @@ export function SalesInquiries() {
                                 {(q.utm_source || q.utm_campaign) && <div><dt>유입</dt><dd>{[q.utm_source, q.utm_campaign].filter(Boolean).join(' · ')}</dd></div>}
                               </dl>
                               <div className="sales-inq-actions">
-                                {t?.thread_id && <a className="btn btn-blue btn-sm" href={inquiryMailUrl(t.thread_id)} target="_blank" rel="noopener noreferrer">메일 대화 열기</a>}
+                                {q.email && (q.kind === '문의' || !!t?.in_count) && <Button size="sm" kind={live ? 'primary' : 'outline'} disabled={busy === q.id} onClick={() => void answer(q)}>{stage ? '후속 메일 쓰기' : t?.state === '회신 대기' ? '메일 쓰기' : '답장 쓰기'}</Button>}
+                                {q.project_id ? <Link className="btn btn-outline btn-sm" to={`/projects?id=${q.project_id}`}>프로젝트 열기</Link>
+                                  : q.kind === '문의' && <Button kind="outline" size="sm" disabled={busy === q.id} onClick={() => void project(q)}>프로젝트로 만들기</Button>}
+                                {t?.thread_id && <a className="btn btn-outline btn-sm" href={inquiryMailUrl(t.thread_id)} target="_blank" rel="noopener noreferrer">메일 대화 열기</a>}
                                 {t?.state === '우리 답 필요' && <Button kind="outline" size="sm" disabled={busy === q.id} onClick={() => void dismiss(q)} title="고객의 마지막 메일이 '감사합니다'처럼 답할 필요가 없을 때 누르세요. 새 메일이 오면 다시 올라옵니다.">답장 필요 없음</Button>}
-                                {stage && q.email && (() => { const f = inquiryFollowup(q, stage, t?.last_in_subject); return <a className="btn btn-blue btn-sm" href={inquiryComposeUrl(q.email, f.subject, f.body)} target="_blank" rel="noopener noreferrer" title="회사 메일함에 초안이 열립니다. 고쳐서 직접 보내 주세요.">후속 메일 쓰기 ({stage}일째 틀)</a> })()}
-                                {q.kind === '문의' && q.email && !t?.out_count && <a className={`btn btn-sm ${t?.thread_id ? 'btn-outline' : 'btn-blue'}`} href={mailto(q)}>답장 쓰기</a>}
                                 {q.kind !== '문의' && !inquiryConsent(q) && <Button size="sm" disabled={busy === q.id} onClick={() => void consent(q, true)} title="전화 · 미팅 · 회신 등으로 동의를 받았을 때만 누르세요">수신 동의로 표시</Button>}
                                 {q.kind !== '문의' && q.newsletter !== true && (q.memo ?? '').includes(CONSENT_MARK) && <Button kind="ghost" size="sm" disabled={busy === q.id} onClick={() => void consent(q, false)}>미동의로 되돌리기</Button>}
                                 {STATUSES.filter(s => s !== (q.status ?? '신규')).map(s => <Button key={s} kind="outline" size="sm" disabled={busy === q.id} onClick={() => void set(q, s)}>{s === '신규' ? '신규로 되돌리기' : s}</Button>)}

@@ -48,6 +48,7 @@ function Docs({ admin, plans = false }: { admin: boolean; plans?: boolean }) {
   const { api, version, bump, toast, me, profileName } = useApp()
   const docs = useAsync<CompanyDoc[]>(() => api.listCompanyDocs(), [api, version], [])
   const rows0 = useAsync<DocGroupRow[]>(() => api.listDocGroups(), [api, version], [])
+  const { query, navigate } = useRouter()
   const tab: DocTab = plans ? 'plans' : 'docs', saved = rows0.data.filter(g => g.tab === tab), groups = saved.length ? saved : defaultGroups(tab)
   const [arranging, setArranging] = useState(false)
   const [kind, setKind] = useState<DocKind | '전체'>('전체')
@@ -69,7 +70,7 @@ function Docs({ admin, plans = false }: { admin: boolean; plans?: boolean }) {
     if (big) { toast(`'${big.name}' 은 50MB 를 넘어 올릴 수 없습니다.`); return }
     setPicked(arr.slice(0, 20))
   }
-  const [sending, setSending] = useState(''), [updating, setUpdating] = useState(false)
+  const [sending, setSending] = useState(''), [updating, setUpdating] = useState(admin && !plans && query.get('portfolio') === '1')
   const toDrive = async (d: CompanyDoc) => {
     if (sending) return
     setSending(d.id)
@@ -126,7 +127,7 @@ function Docs({ admin, plans = false }: { admin: boolean; plans?: boolean }) {
             </DocCard>
           )
         })}</div></section>)}
-      {updating && <Suspense fallback={null}><PortfolioUpdate onClose={() => setUpdating(false)} /></Suspense>}
+      {updating && <Suspense fallback={null}><PortfolioUpdate onClose={() => { setUpdating(false); if (query.get('portfolio')) navigate('/company', { replace: true }) }} /></Suspense>}
       {picked && <DocForm files={picked} groups={saved} admin={admin} plans={plans} onClose={() => setPicked(null)} />}
       {edit && <DocForm doc={edit} docs={docs.data} groups={rows0.data} admin={admin} onClose={() => setEdit(null)} />}
       {view && <DocViewer doc={view} onClose={() => setView(null)} onShare={view.admin_only ? undefined : () => setShare(view)} onDownload={() => void download(view)} />}
