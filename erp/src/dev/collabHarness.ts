@@ -3,7 +3,7 @@
 //   VITE_COLLAB_HARNESS=1 npx vite --port 5182  →  '관리자 (대표)로 입장' → 프로젝트 › 외부 협업방
 //                                                 /c  → 외부인 화면 (기기 열쇠를 미리 넣어 둠)
 import { api } from '../lib/app'
-import { guestApi, type GuestSync } from '../lib/collabGuest'
+import { GuestError, guestApi, type GuestMe, type GuestSync } from '../lib/collabGuest'
 import type { CollabDriveFile, CollabEvent, CollabGuest, CollabLink, CollabMessage, CollabRoom } from '../lib/types'
 
 const ADMIN = '00000000-0000-4000-8000-000000000001'
@@ -55,9 +55,47 @@ const boardRows = [
 ]
 
 export function installCollabHarness() {
+  // 보드 옆 외부 대화 · '외부인과 공유' (2026-12-31): 방 · 보드는 마지막에 연 프로젝트에 붙은 것으로 침. 콘솔 collabLab.say('글') = 외부인이 글을 남김
+  let pid = sessionStorage.getItem('collab-harness-project') ?? ''
+  let mineUpto = 3
+  const at0 = () => new Date().toISOString()
+  const own = (id: string) => { pid = id; sessionStorage.setItem('collab-harness-project', id) }
+  const asBoard = (b: (typeof boardRows)[number]) => ({ id: b.id, project_id: pid, title: b.title, version: b.version, created_by: ADMIN, updated_by: ADMIN, created_at: b.updated_at, updated_at: b.updated_at })
+  const waiting = () => messages.filter(m => m.guest_id && !m.deleted_at && m.id > mineUpto).length
+  const marks: { at: number; room: string; upto: number }[] = []
+  let failRooms = false, second = false
+  const live = new Set<() => void>()
+  const sub = api.subscribeChanges
+  // 콘솔: collabLab.marks(읽음 적은 때) · failRooms(true) = 공유한 방을 못 읽음 · second(true) = 방 하나 더 · ping() = 실시간 알림 (say 는 실시간 없이 글만 남김)
+  ;(window as unknown as { collabLab: unknown }).collabLab = {
+    marks,
+    failRooms: (on: boolean) => { failRooms = on },
+    second: (on: boolean) => { second = on },
+    ping: () => live.forEach(f => f()),
+    say: (body: string) => { messages.push({ id: messages.length + 1, room_id: ROOM, user_id: null, guest_id: G1, body, files: [], created_at: at0(), deleted_at: null }) },
+    read: (upto: number) => { guests[0].read_upto = upto },
+  }
   Object.assign(api, {
-    listCollab: async (projectId: string) => ({ rooms: [{ ...room, project_id: projectId }], guests, events }),
-    listCollabMessages: async () => messages,
+    subscribeChanges: (...a: Parameters<typeof sub>) => { const stop = sub(...a); live.add(a[1]); return () => { live.delete(a[1]); stop() } },
+    listCollabGuests: async () => { guests[0].last_seen_at = at0(); return structuredClone(guests) },
+    listBoardRooms: async (id: string) => {
+      if (failRooms) throw new Error('연결하지 못했습니다.')
+      return boardRows.filter(b => b.id === id && b.shared).flatMap(b => [{ room: { ...room, project_id: pid }, can_edit: b.can_edit }, ...(second ? [{ room: { ...room, id: 'cccccccc-0000-4000-8000-000000000002', project_id: pid, title: '[시험] 예시 시공사와 함께 보는 두 번째 방', drive_folder_id: null }, can_edit: false }] : [])])
+    },
+    collabUnread: async () => (waiting() ? { [ROOM]: waiting() } : {}),
+    markCollabRead: async (r: string, _user: string, upto: number) => { marks.push({ at: Date.now(), room: r, upto }); mineUpto = Math.max(mineUpto, upto) },
+    moveBoardToProject: async (_id: string, project: string) => own(project),
+    getBoard: async (id: string) => { const b = boardRows.find(x => x.id === id); return b ? { board: asBoard(b), scene: structuredClone(b.scene) } : null },
+    boardVersion: async (id: string) => boardRows.find(x => x.id === id)?.version ?? null,
+    saveBoard: async (id: string, scene: unknown, version: number) => {
+      const b = boardRows.find(x => x.id === id)
+      if (!b) throw new Error('보드를 찾을 수 없습니다.')
+      if (b.version !== version) return { ok: false, version: b.version, scene: b.scene, updated_by_name: '다른 화면' }
+      b.scene = structuredClone(scene) as typeof b.scene; b.version += 1; b.updated_at = at0()
+      return { ok: true, version: b.version }
+    },
+    listCollab: async (projectId: string) => { own(projectId); return { rooms: [{ ...room, project_id: projectId }], guests: structuredClone(guests), events } },
+    listCollabMessages: async () => structuredClone(messages),
     listCollabFiles: async () => ({ folder: true, files }),
     listCollabLinks: async () => links,
     postCollabMessage: async (_room: string, body: string) => {
@@ -67,7 +105,7 @@ export function installCollabHarness() {
     },
     inviteCollabGuest: async (_room: string, g: { name: string; org?: string }) => ({ guest: { ...guests[0], id: 'new', name: g.name, org: g.org ?? null, last_seen_at: null }, token: 'HarnessInviteToken_0123456789abcdefghijklmnopq' }),
     relinkCollabGuest: async () => 'HarnessInviteToken_0123456789abcdefghijklmnopq',
-    listBoards: async () => boardRows.map(b => ({ id: b.id, project_id: 'x', title: b.title, version: b.version, created_by: ADMIN, updated_by: ADMIN, created_at: b.updated_at, updated_at: b.updated_at, count: (b.scene.elements as unknown[]).length })),
+    listBoards: async () => boardRows.map(b => ({ id: b.id, project_id: pid || 'x', title: b.title, version: b.version, created_by: ADMIN, updated_by: ADMIN, created_at: b.updated_at, updated_at: b.updated_at, count: (b.scene.elements as unknown[]).length })),
     createBoard: async (_p: string, title: string) => { const b = { id: `bbbbbbbb-0000-4000-8000-00000000000${boardRows.length + 1}`, title, version: 1, updated_at: new Date().toISOString(), shared: false, can_edit: true, scene: { elements: [] as Record<string, unknown>[], files: {} } }; boardRows.push(b); return { id: b.id, project_id: 'x', title, version: 1, created_by: ADMIN, updated_by: ADMIN, created_at: b.updated_at, updated_at: b.updated_at } },
     listCollabBoards: async () => boardRows.filter(b => b.shared).map(b => ({ room_id: ROOM, board_id: b.id, can_edit: b.can_edit })),
     setCollabBoard: async (_room: string, id: string, share: boolean, canEdit = true) => {
@@ -77,38 +115,96 @@ export function installCollabHarness() {
   })
 }
 
-/** 외부인 화면: 이 브라우저에 시험 열쇠를 넣고 서버 대신 시험 자료로 응답 */
+/** 외부인 화면: 이 브라우저에 시험 열쇠를 넣고 서버 대신 시험 자료로 응답.
+ *  주소 뒤에 붙여 고르기 — ?fresh(열쇠 없이 초대 링크부터) · ?noup(파일 못 올림) · ?noboard(보드 없음) · ?many(앞 대화 많음) · ?long(긴 이름 · 긴 보드 제목) · ?denied=used 처럼 초대 거절
+ *  시험 중 바꾸기 — window.guestLab.shut('revoked' | null) · say('글') · remove(번호) · share(0, false) · failPhotos(true) · read(번호) · log */
 export function installGuestHarness() {
+  let people0 = '김지현 과장'
+  const q = new URLSearchParams(window.location.search)
+  if (q.has('long')) { boardRows[0].title = '[시험] 일층 매장 카운터와 진열대 배치 비교안 그리고 창가 좌석 동선 검토 보드'; people0 = '예시브랜드 공간기획팀 책임매니저 나예시 과장' }
+  const ME: GuestMe = { id: G1, name: people0, org: '시험커피', role: '발주처', can_upload: !q.has('noup'), read_upto: 4 }
   try {
-    localStorage.setItem('wkly-collab-keys', JSON.stringify([{ room_id: ROOM, key: 'harness', invite: 'harness', title: room.title, saved_at: new Date().toISOString() }]))
+    if (q.has('fresh')) localStorage.removeItem('wkly-collab-keys')
+    else if (!localStorage.getItem('wkly-collab-keys')) localStorage.setItem('wkly-collab-keys', JSON.stringify([{ room_id: ROOM, key: 'harness', invite: 'harness', title: room.title, saved_at: new Date().toISOString() }]))
   } catch {
     /* 저장 못 하면 화면이 '초대 링크로 들어와 주세요'로 보임 */
   }
-  const sync: GuestSync = {
-    me: { id: G1, name: '김지현 과장', org: '시험커피', role: '발주처', can_upload: true, read_upto: 4 },
-    messages,
-    people: { u: { [ADMIN]: { name: '박기호', title: '대표', org: '아트리어디자인스튜디오' }, [SEOYEON]: { name: '박서연', title: '실장', org: '아트리어디자인스튜디오' } }, g: { [G1]: { name: '김지현 과장', org: '시험커피', role: '발주처' }, [G2]: { name: '이도현 팀장', org: '시험커피', role: '발주처' } } },
-    room: { id: ROOM, title: room.title, intro: room.intro, company: '아트리어디자인스튜디오', division: 'AR', project: { name: '시험 카페 리뉴얼 (개발 서버 전용)', start_date: day(-10), end_date: day(34) }, files: true },
-    events,
+  if (q.has('many')) {
+    const old = Array.from({ length: 160 }, (_, i): CollabMessage => ({ id: i + 1, room_id: ROOM, user_id: i % 3 ? null : SEOYEON, guest_id: i % 3 ? G1 : null, body: `지난 대화 ${i + 1}`, files: [], created_at: at(20000 - i * 60), deleted_at: null }))
+    messages.forEach((m, i) => { m.id = 161 + i })
+    messages.unshift(...old)
+    ME.read_upto = 164
   }
+  if (q.has('noboard')) boardRows.forEach(b => { b.shared = false })
+  const gone: number[] = []
+  let shut: string | null = null
+  let noPhotos = false
+  let staffRead = messages[messages.length - 2].id
+  let seq = messages[messages.length - 1].id
+  const log: string[] = []
+  const SAY: Record<string, string> = { revoked: '접속이 해제됐습니다. 담당자에게 문의해 주세요.', expired: '초대 기간이 끝났습니다. 담당자에게 문의해 주세요.', closed: '이 협업방은 닫혔습니다.', bad: '이 기기의 접속 정보가 없습니다. 담당자에게 새 링크를 요청해 주세요.', used: '이미 두 기기에서 열었거나 없는 초대 링크입니다. 처음 연 기기에서 다시 열거나, 담당자에게 새 링크를 요청해 주세요.' }
+  const gate = (name: string) => {
+    log.push(name)
+    if (shut === 'offline') throw new GuestError('인터넷 연결을 확인해 주세요.', 'network', 0)
+    if (shut) throw new GuestError(SAY[shut] ?? '잠시 뒤에 다시 시도해 주세요.', shut, 403)
+  }
+  const people = { u: { [ADMIN]: { name: '관리자', title: '대표', org: '아트리어디자인스튜디오' }, [SEOYEON]: { name: '박서연', title: '실장', org: '아트리어디자인스튜디오' } }, g: { [G1]: { name: ME.name, org: '시험커피', role: '발주처' }, [G2]: { name: '이도현 팀장', org: '시험커피', role: '발주처' } } }
+  const boardOf = (id: string) => {
+    const b = boardRows.find(x => x.id === id && x.shared)
+    if (!b) throw new GuestError('이 방에 공유되지 않은 보드입니다.', 'unshared', 404)
+    return b
+  }
+  const row = (b: (typeof boardRows)[number]) => ({ id: b.id, title: b.title, version: b.version, updated_at: b.updated_at, can_edit: b.can_edit })
   Object.assign(guestApi, {
-    sync: async (_k: string, since: number) => (since ? { ...sync, messages: messages.filter(m => m.id > since), room: undefined, events: undefined } : sync),
-    read: async () => ({ ok: true }),
-    boards: async () => boardRows.filter(b => b.shared).map(b => ({ id: b.id, title: b.title, version: b.version, updated_at: b.updated_at, can_edit: b.can_edit })),
-    boardGet: async (_k: string, id: string) => { const b = boardRows.find(x => x.id === id)!; return { board: { id: b.id, title: b.title, version: b.version, updated_at: b.updated_at, can_edit: b.can_edit }, scene: b.scene, urls: {} } },
-    boardVersion: async (_k: string, id: string) => boardRows.find(x => x.id === id)!.version,
+    redeem: async () => {
+      const no = q.get('denied')
+      if (no) throw new GuestError(SAY[no] ?? '열 수 없습니다.', no, 410)
+      return { key: 'harness', room_id: ROOM, name: ME.name }
+    },
+    sync: async (_k: string, since: number, full: boolean): Promise<GuestSync> => {
+      gate('sync')
+      const list = since ? messages.filter(m => m.id > since) : messages.slice(-100)
+      return {
+        me: { ...ME }, messages: structuredClone(list), people, gone: [...gone],
+        members: [{ id: SEOYEON, name: '박서연', org: '아트리어디자인스튜디오', side: 'team', last_seen: at(0) }, { id: G1, name: ME.name, org: '시험커피', side: 'guest', last_seen: at(0) }, { id: G2, name: '이도현 팀장', org: '시험커피', side: 'guest', last_seen: at(90) }],
+        reads: [{ id: SEOYEON, name: '박서연', side: 'team', upto: staffRead }],
+        ...(since ? {} : { more: messages.length > 100 }),
+        ...(full || !since ? { room: { id: ROOM, title: room.title, intro: room.intro, company: '아트리어디자인스튜디오', division: 'AR', project: { name: '', start_date: null, end_date: null }, files: true }, events } : {}),
+      }
+    },
+    older: async (_k: string, before: number) => { gate('older'); const l = messages.filter(m => m.id < before); return { messages: structuredClone(l.slice(-100)), people, more: l.length > 100 } },
+    rename: async (_k: string, name: string) => { gate('rename'); ME.name = name; people.g[G1].name = name; return { me: { ...ME } } },
+    read: async (_k: string, upto: number) => { gate('read'); ME.read_upto = upto; return { ok: true } },
+    boards: async () => { gate('boards'); return boardRows.filter(b => b.shared).map(row) },
+    boardGet: async (_k: string, id: string) => { gate('board_get'); const b = boardOf(id); return { board: row(b), scene: b.scene, urls: {} } },
+    boardVersion: async (_k: string, id: string) => { gate('board_ver'); return { version: boardOf(id).version } },
     boardSave: async (_k: string, id: string, scene: unknown, version: number) => {
-      const b = boardRows.find(x => x.id === id)!
+      gate('board_save')
+      const b = boardOf(id)
       if (b.version !== version) return { ok: false, version: b.version, scene: b.scene, updated_by_name: '박서연' }
       b.scene = scene as typeof b.scene; b.version += 1; b.updated_at = new Date().toISOString()
       return { ok: true, version: b.version }
     },
-    boardUpload: async () => ({ exists: true }),
-    files: async () => ({ folder: true, files }),
+    boardUpload: async () => { gate('board_upload'); if (noPhotos) throw new GuestError('사진을 올리지 못했습니다.', 'error', 500); return { exists: true } },
+    files: async () => { gate('files'); return { folder: true, files } },
+    upload: async (_k: string, f: File, on?: (r: number) => void) => { gate('upload'); on?.(1); return { id: `harnessUp${++seq}`, name: f.name, mime: f.type, size: f.size } },
     post: async (_k: string, body: string) => {
-      const m: CollabMessage = { id: messages.length + 1, room_id: ROOM, user_id: null, guest_id: G1, body, files: [], created_at: new Date().toISOString(), deleted_at: null }
+      gate('post')
+      const m: CollabMessage = { id: ++seq, room_id: ROOM, user_id: null, guest_id: G1, body, files: [], created_at: new Date().toISOString(), deleted_at: null }
       messages.push(m)
-      return { message: m }
+      return { message: { ...m } }
+    },
+  })
+  Object.assign(window, {
+    guestLab: {
+      log,
+      boards: boardRows,
+      shut: (code: string | null) => { shut = code },
+      say: (body: string) => { messages.push({ id: ++seq, room_id: ROOM, user_id: SEOYEON, guest_id: null, body, files: [], created_at: new Date().toISOString(), deleted_at: null }) },
+      remove: (id: number) => { gone.push(id); const m = messages.find(x => x.id === id); if (m) Object.assign(m, { deleted_at: new Date().toISOString(), body: '', files: [] }) },
+      share: (i: number, on: boolean) => { boardRows[i].shared = on },
+      failPhotos: (on: boolean) => { noPhotos = on },
+      read: (id: number) => { staffRead = id },
     },
   })
 }

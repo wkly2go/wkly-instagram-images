@@ -1,0 +1,55 @@
+/* 외부 협업방 대화 — 팀원 쪽 (프로젝트 화면 · 위클리 보드 옆 칸 · 2026-12-31) */
+.cl-chat { display: flex; flex-direction: column; }
+.cl-msgs { max-height: 420px; min-height: 120px; overflow-y: auto; padding: 6px 14px 10px; }
+.cl-day { text-align: center; font-size: var(--fs-body); color: var(--tx-sub); margin: 12px 0 4px; }
+.cl-msg { padding: 6px 0 6px 10px; border-left: 2px solid transparent; }
+.cl-msg.guest { border-left-color: var(--ink-mid); }
+.cl-msg.mine { border-left-color: var(--v8-green); }
+.cl-who { display: flex; align-items: baseline; gap: 6px; font-size: var(--fs-body); }
+.cl-who b { color: var(--tx-title); }
+.cl-who time { color: var(--tx-sub); font-size: var(--fs-body); }
+.cl-ext { font-size: var(--fs-body); color: var(--tx-sub); background: var(--v9-accent-tint); border-radius: 8px !important; padding: 0 6px; }
+.cl-x { border: 0; background: none; color: var(--tx-sub); cursor: pointer; padding: 0 2px; margin-left: auto; opacity: .6; }
+.cl-x:hover { opacity: 1; }
+.cl-body { font-size: var(--fs-body); line-height: 1.55; white-space: pre-wrap; overflow-wrap: break-word; color: var(--tx-body); margin-top: 2px; }
+.cl-body.gone { color: var(--tx-sub); font-style: italic; }
+.cl-files { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.cl-file { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--v8-line-2); border-radius: 6px !important; padding: 3px 4px 3px 8px; font-size: var(--fs-body); max-width: 320px; min-width: 0; background: var(--nm-face); }
+.cl-file button { border: 0; background: var(--v8-hover); border-radius: 4px !important; width: 24px; height: 24px; display: grid; place-items: center; cursor: pointer; color: var(--tx-body); }
+.cl-ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.cl-min { min-width: 0; }
+.cl-compose { border-top: 1px solid var(--v8-line); padding: 8px 10px; }
+.cl-compose-row { display: flex; align-items: flex-end; gap: 6px; }
+.cl-compose textarea { flex: 1; min-width: 0; min-height: 38px; max-height: 120px; resize: none; }
+.cl-icon, .cl-send { flex: none; width: 36px; height: 36px; border-radius: 50% !important; border: 0; display: grid; place-items: center; cursor: pointer; }
+.cl-icon { background: none; color: var(--tx-sub); }
+.cl-icon:hover { background: var(--v8-hover); }
+.cl-send { background: var(--v8-green); color: var(--nm-face); }
+.cl-send:disabled { background: var(--v8-line-2); cursor: default; }
+.cl-pending { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.cl-pend { display: inline-flex; align-items: center; gap: 4px; background: var(--v8-hover); border-radius: 6px !important; padding: 2px 4px 2px 8px; font-size: var(--fs-body); }
+.cl-pend.bad { border: 1px solid var(--red); color: var(--red); }
+.cl-pend button { border: 0; background: none; cursor: pointer; display: grid; place-items: center; color: inherit; }
+.cl-quiet { padding: 14px; color: var(--tx-sub); font-size: var(--fs-body); line-height: 1.5; }
+.cl-name:hover { text-decoration: underline; }
+.cl-file .cl-name { display: block; width: auto; height: auto; max-width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+/* 파일 이름은 자르지 않고 다음 줄로 */
+.cl-files .cl-file { max-width: 100%; }
+.cl-files .cl-ell { white-space: normal; overflow: visible; line-height: 1.4; }
+.cl-files .cl-file > :not(.cl-name) { flex: none; }
+.cl-chat .cl-quiet { margin: 0; }
+.cl-online { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 0; padding: 8px 14px; border-bottom: 1px solid var(--v8-line); color: var(--tx-sub); font-size: var(--fs-body); }
+.cl-online-one { white-space: nowrap; }
+.cl-online b { color: var(--tx-title); font-weight: 600; }
+.cl-live { display: inline-flex; align-items: center; gap: 5px; color: var(--tx-sub); white-space: nowrap; }
+.cl-live i { width: 7px; height: 7px; border-radius: 50%; background: var(--v9-ink); }
+.cl-read { margin-top: 2px; color: var(--tx-sub); font-size: var(--fs-body); }
+/* 보드 옆 칸: 머리와 쓰는 칸 사이를 대화가 꽉 채움 */
+.cl-chat.fill { flex: 1; min-height: 0; }
+.cl-chat.fill .cl-msgs { flex: 1; min-height: 0; max-height: none; overscroll-behavior: contain; }
+@media (max-width: 640px) {
+  .cl-msgs { max-height: 360px; }
+  .cl-chat .cl-icon, .cl-chat .cl-send { width: 44px; height: 44px; }
+  .cl-chat .cl-compose textarea { min-height: 44px; }
+  .cl-chat .cl-x { min-width: 36px; min-height: 28px; }
+}

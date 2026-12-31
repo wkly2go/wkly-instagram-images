@@ -2,7 +2,7 @@
 // 2026-11-27 대표 지시: '바로 아래로 열리게 · 전체화면 아이콘은 별도로' → 보드를 누르면 목록 바로 아래에 열림(편집기는 열 때만 불러옴)
 //   '모든 프로젝트에서 공통으로' → 공통 보드(프로젝트 없음) · 템플릿에서 새 보드 · 다른 프로젝트 · 공통으로 복사 · 템플릿으로 저장
 import { lazy, Suspense, useState } from 'react'
-import { Copy, LayoutTemplate, Link2, Maximize2, PenLine, Plus, Trash2 } from 'lucide-react'
+import { Copy, LayoutTemplate, Link2, Maximize2, PenLine, Plus, Trash2, UserPlus } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
 import { relativeLabel } from '../lib/date'
 import { Link } from '../lib/router'
@@ -16,6 +16,7 @@ import { Modal, SectionHead } from './ui'
 import '../pages/Board.css'
 
 const BoardEditor = lazy(() => import('./BoardEditor'))
+const BoardShare = lazy(() => import('./BoardShare').then(m => ({ default: m.BoardShare })))
 
 /** 프로젝트 화면: 이 프로젝트 보드 + 공통 보드(접어 둠) */
 export function ProjectBoards({ project }: { project: Project }) {
@@ -41,6 +42,7 @@ export function BoardsSection({ projectId, title, newTitle, compact = false }: {
   const [openId, setOpenId] = useState<string | null>(null)
   const [picking, setPicking] = useState(false)
   const [target, setTarget] = useState<Target | null>(null)
+  const [sharing, setSharing] = useState<ProjectBoard | null>(null)
   const create = async (templateId?: string, templateTitle?: string) => {
     setBusy(true); setPicking(false)
     try {
@@ -75,6 +77,7 @@ export function BoardsSection({ projectId, title, newTitle, compact = false }: {
                 <span className="pboards-meta">그림 {b.count ?? 0}개 · {profileName(b.updated_by ?? b.created_by)} · {relativeLabel(b.updated_at)}</span>
               </button>
               <span className="pboards-tools">
+                <button type="button" className="icon-btn" title="외부인과 공유" aria-label={`${b.title} 외부인과 공유`} onClick={() => setSharing(b)}><UserPlus size={13} /></button>
                 <button type="button" className="icon-btn" title="다른 프로젝트 · 공통으로 복사" aria-label={`${b.title} 복사`} onClick={() => setTarget({ board: b, mode: 'copy' })}><Copy size={13} /></button>
                 <button type="button" className="icon-btn" title="템플릿으로 저장" aria-label={`${b.title} 템플릿으로 저장`} onClick={() => setTarget({ board: b, mode: 'template' })}><LayoutTemplate size={13} /></button>
                 <button type="button" className="icon-btn" title="보드 주소 복사 (AI 에게 붙여 주기)" aria-label={`${b.title} 주소 복사`} onClick={() => void copyText(boardLink(b.id, window.location.origin)).then(ok => toast(ok ? '보드 주소를 복사했습니다.' : '복사하지 못했습니다.'))}><Link2 size={13} /></button>
@@ -94,6 +97,7 @@ export function BoardsSection({ projectId, title, newTitle, compact = false }: {
           </Suspense>
         </ErrorBoundary>
       )}
+      {sharing && <Suspense fallback={null}><BoardShare board={{ id: sharing.id, title: sharing.title, project_id: sharing.project_id }} onClose={() => { setSharing(null); bump() }} /></Suspense>}
       {target && <CopyDialog target={target} fromProject={projectId} onClose={() => setTarget(null)} />}
     </section>
   )
