@@ -3,7 +3,7 @@ import type { AutoSlot } from '../src/lib/studio/autoWeekApi.ts'
 import { dayBoard, editedAfterOk, filmNotes, openWeek, steps, waiting, weekTodo } from '../src/lib/studio/weekTodo.ts'
 import assert from 'node:assert/strict'
 import { GROUPS, inSeries, isReelLine, lineName, SERIES, WEEK, weekSpots } from '../src/lib/studio/weekPlan.ts'
-import { clearSpots, creditOf, crowdRow, fit, folderName, HOWTO, howtoIssues, tidyHowto, makeDrawn, makeRoute, makeHowto, answerPages, paragraphs, placeTerm, stress, makeInterview, makeTour, makeVenue, pickFolder, pickItems, pinAt, popupName, spaceFacts, spread, trim, weekName, type HowtoWords, type Item, type Popup, type Talk, aboutSpace, joinSpaces, mailPhotos, reelJob, toldAlready, usedFolders } from '../src/lib/studio/autoMake.ts'
+import { clearSpots, creditOf, crowdRow, fit, folderName, HOWTO, howtoIssues, tidyHowto, makeDrawn, makeRoute, routeAreas, shotSince, makeHowto, answerPages, paragraphs, placeTerm, stress, makeInterview, makeTour, makeVenue, pickFolder, pickItems, pinAt, popupName, spaceFacts, spread, trim, weekName, type HowtoWords, type Item, type Popup, type Talk, aboutSpace, joinSpaces, mailPhotos, reelJob, toldAlready, usedFolders } from '../src/lib/studio/autoMake.ts'
 import { captionOf, missing } from '../src/lib/studio/model.ts'
 import { addable, classicCaption, classicDoc } from '../src/lib/studio/classicModel.ts'
 
@@ -12,14 +12,14 @@ const pop = (n: number, more: Partial<Popup> = {}): Popup => ({ slug: `p${n}`, t
 const f = Array.from({ length: 12 }, (_, i) => ({ h: String(i + 10), l: i > 7 ? 3 : 2 }))
 const crowd = { at: `${DAY} 09:09`, areas: [{ a: '성수카페거리', f }] }
 
-test('편성표: 32편, 모두 10시 이후, 캐러셀 20 · 릴스 12', () => {
-  assert.equal(WEEK.length, 32)
+test('편성표: 30편과 촬영한 지역의 ROUTE, 모두 10시 이후, 캐러셀 20 · 릴스 10', () => {
+  assert.equal(WEEK.length, 30)
   assert.ok(WEEK.every(p => p.hm >= '10:00' && p.hm < '22:00'))
-  assert.equal(WEEK.filter(p => isReelLine(p.line)).length, 12)
+  assert.equal(WEEK.filter(p => isReelLine(p.line)).length, 10)
   assert.equal(WEEK.filter(p => p.line === 'trend').length, 7)
   const spots = weekSpots(DAY)
   assert.deepEqual([spots[0].day, spots[0].line, spots.at(-1)!.day], [DAY, 'trend', '2027-01-10'])
-  assert.equal(new Set(spots.map(s => `${s.day}${s.hm}${s.line}${s.form}`)).size, 32)
+  assert.equal(new Set(spots.map(s => `${s.day}${s.hm}${s.line}${s.form}`)).size, 30)
   assert.ok(WEEK.every(p => GROUPS.some(g => g.lines.includes(p.line))))
   assert.deepEqual([lineName('howto', 'PLAY'), lineName('tour', '성수'), lineName('curation'), lineName('trend')], ['HOW TO PLAY', '팝업순례 성수', 'WHAT’S CURATION', 'TREND NOW'])
 })
@@ -74,8 +74,8 @@ test('지도 핀: 이름난 건물은 정한 자리, 같은 건물은 겹치지 
   for (let i = 0; i < 7; i++) for (let k = 0; k < i; k++) assert.ok(Math.hypot((s[i][0] - s[k][0]) * 926, (s[i][1] - s[k][1]) * 956) >= 44)
   assert.equal(pinAt('성수', pop(1, { lat: null, lng: null })), null)
 })
-test('ROUTE: 성수와 홍대 한 편씩, 찍은 폴더를 걷는 순서로 잇고 세 번째는 다녀온 사람이 적은 맛집', () => {
-  assert.deepEqual(weekSpots('2027-01-11').filter(s => s.line === 'route').map(s => [s.day, s.hm, s.form]), [['2027-01-16', '15:00', '성수'], ['2027-01-16', '18:00', '홍대']])
+test('ROUTE: 한 지역에 한 편씩, 찍은 폴더를 걷는 순서로 잇고 세 번째는 다녀온 사람이 적은 맛집', () => {
+  assert.equal(weekSpots('2027-01-11').some(s => s.line === 'route'), false) // 자리는 찍은 지역에만
   const dir = (d: string, name: string, files = 12) => ({ path: `#WKLY/팝업 아이템/1월/${d}/${name}/영상`, files, newest: '2027-01-08T09:00:00+00:00' })
   // 동쪽부터 차례로 놓인 곳. 폴더는 뒤섞어 준다. 예시5 는 동네를 안 적었지만 홈페이지 일정에 같은 이름이 있고, 예시9 는 어디인지 모름
   const pops = [1, 2, 3, 5].map(n => pop(n, { end: '2027-01-18', lat: 37.5431, lng: 127.0535 + (n - 3) * .0008 }))
@@ -96,6 +96,22 @@ test('ROUTE: 성수와 홍대 한 편씩, 찍은 폴더를 걷는 순서로 잇�
   // 끝난 팝업은 뺌. 맛집 폴더는 다른 릴스에 쓰지 않음
   assert.equal(makeRoute('성수', '2027-01-09', folders, pops.map(p => ({ ...p, end: '2027-01-08' })), meal, []).job, null)
   assert.equal(pickFolder('spot', '2027-01-09', [dir('20270108_성수', '맛집 예시국수')], []), null)
+})
+test('ROUTE: 촬영한 지역마다 만들고, 세 곳이 안 되는 지역은 자리를 만들지 않음', () => {
+  const SAT = '2027-01-09', dir = (d: string, name: string, files = 6, newest = '2027-01-08T05:00:00+00:00') => ({ path: `#WKLY/팝업 아이템/1월/${d}/${name}/영상`, files, newest })
+  const at = (d: string, k: string, n: number) => Array.from({ length: n }, (_, i) => dir(d, `${k}${i + 1}`)), meal = { name: '예시국수', dish: '비빔국수', taste: '쫄깃했어요', ad: false }
+  const folders = [...at('20270108_잠실', '가게', 4), ...at('20270108_여의', '상점', 3), ...at('20270108_명동', '매장', 3), ...at('20270108_홍대', '둘뿐', 2), ...at('20270108', '모름', 5), ...at('20270108_팝업촬영', '모름b', 3), dir('20270108_잠실', '맛집 예시국수', 3)]
+  assert.deepEqual(routeAreas(SAT, folders, []), ['잠실', '명동', '여의도'])
+  assert.deepEqual([shotSince(SAT, folders), shotSince('2027-01-16', folders), routeAreas('2027-01-16', folders, []), routeAreas(SAT, [], [])], [true, false, [], []])
+  const m = makeRoute('잠실', SAT, folders, [], meal, [])
+  assert.deepEqual([m.wait, m.title, m.job!.look.folders.length], [[], 'WHAT’S ROUTE 잠실 1월 9일', 5]); assert.match(m.job!.instructions, /^잠실에서 걷는 순서입니다/)
+  // 일요일에 올리는 것도 그 주 금요일에 찍은 것
+  assert.deepEqual([makeRoute('잠실', '2027-01-10', folders, [], meal, []).wait, makeRoute('여의도', '2027-01-10', folders, [], meal, []).wait], [[], ['맛집 촬영 폴더를 기다립니다 (예: 20270108_여의도 / 맛집 가게이름 / 영상)']])
+  // 폴더를 한곳에 넣었어도 홈페이지 일정에 다른 지역으로 있는 팝업은 그 지역으로 세고, 끝난 팝업은 뺌. 지도가 없는 지역은 좌표로 걷는 차례를 정함
+  const seen = at('20270108_성수', '예시', 5), pops = [1, 2, 3, 4].map(n => pop(n, { region: '잠실', end: n === 4 ? '2027-01-08' : '2027-01-18', lat: 37.51, lng: 127.1 + (n % 3) * .001 }))
+  assert.deepEqual(routeAreas(SAT, seen, pops), ['잠실'])
+  const walk3 = makeRoute('잠실', SAT, [...seen, dir('20270108_잠실', '맛집 예시국수', 3)], pops, meal, []).job!.look.folders.map(folderName)
+  assert.ok([['예시3', '예시1', '맛집 예시국수', '예시2'], ['예시2', '예시1', '맛집 예시국수', '예시3']].some(x => x.join() === walk3.join()), walk3.join())
 })
 test('VENUE: 홈페이지 글에서 사실만 옮김', () => {
   const summary = 'VENUE예시 공간▪ 위치: 서울 성동구 예시길 1, 1층 &middot; 예시역 도보▪ 대관층 /총층&middot; 대관 층 : 1F &middot; 마당▪ 공간 평수&middot; 라운지 : 약 38.4평(126㎡)&middot; 마당 : 약 20평▪ 공간 특이 사항: 천장고 3.2m &middot; 자연채광 &middot; 주차 2대[ext][fp1]'

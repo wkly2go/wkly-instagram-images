@@ -41,7 +41,9 @@ export function createAutoWeekDemo(studio: () => StudioApi, today = new Date()):
   const build = async () => {
     const out: AutoSlot[] = []
     let linked = false
-    for (const [n, s] of weekSpots(week).entries()) {
+    const sat = weekSpots(week).find(s => s.line === 'tips')!.day
+    // ROUTE 자리는 찍은 지역만큼 생기니 견본으로 두 곳
+    for (const [n, s] of [...weekSpots(week), { day: sat, hm: '15:00', line: 'route' as const, form: '잠실' }, { day: sat, hm: '18:00', line: 'route' as const, form: '여의도' }].entries()) {
       const base: AutoSlot = { id: `demo-a${n}`, ...s, status: '자료 기다림', title: '', wait: [], services: [], studio_id: null, job_id: null, review_id: null, studio: null, job: null, meal: null }
       out.push(base)
       // 제작실 밖에서 만들어 검수 건으로만 이어 둔 편 한 자리
