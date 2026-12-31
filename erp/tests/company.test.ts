@@ -74,7 +74,7 @@ test('a business plan file shows only in the plans tab, never in both', () => {
 test('효과 버전과 PDF 는 다른 묶음, 묶음 안 차례는 서로 같음', () => {
   const d = (title: string, file_name: string, category = '포트폴리오', created_at = '2026-12-27T01:00:00Z') => ({ title, file_name, category, kind: '자료', mime: '', created_at }) as CompanyDoc
   const got = docsGrouped([d('다', 'c.pdf'), d('가', 'a.pdf'), d('다, 효과', 'c.web.zip'), d('가, 효과', 'a.web.zip'), d('소개서', 's.pdf', '회사 소개서'), d('새 것', 'n.pdf', '포트폴리오', '2026-12-28T01:00:00Z'), d('견적', 'e.xlsx', '견적서')])
-  assert.deepEqual(got.map(g => [g.group, g.docs.map(x => x.title)]), [['움직이는 효과 버전', ['가, 효과', '다, 효과']], ['PDF', ['새 것', '가', '다', '소개서']], ['문서 파일', ['견적']]])
+  assert.deepEqual(got.map(g => [g.group.name, g.docs.map(x => x.title)]), [['움직이는 효과 버전', ['가, 효과', '다, 효과']], ['PDF', ['새 것', '가', '다', '소개서']], ['문서 파일', ['견적']]])
 })
 
 test('효과 버전과 PDF 는 이름으로 짝을 짓고, 카드는 효과 버전 하나 · 내려받기는 PDF', () => {

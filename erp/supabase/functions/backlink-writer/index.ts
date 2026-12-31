@@ -1,13 +1,14 @@
 // 백링크 기사 쓰기 (2026-12-25 · DB 20261225220000_backlink_articles · 규칙 rules.ts)
 //  - tick    : 낮에 한 시간마다 예약(x-sync-key). 켜져 있으면 차례가 된 매체의 글 한 편을 쓴다. 올린 글의 링크도 한 주에 한 번 본다
 //  - write   : 검수자가 매체를 골라 지금 쓴다
+//  - rehearse: 앞서 쓴 글의 자료로 새로 써서 돌려준다(x-sync-key). 저장하지 않는다 (규칙을 고친 뒤 견주기용)
 //  - revise  : 검수자의 말대로 다시 쓴다
 //  - save · approve · unapprove · posted · drop : 사람이 고치기 · 승인 · 승인 거두기 · 올린 주소 적기 · 내리기
 //  매체에 글을 올리거나 신청하거나 로그인하는 호출을 넣지 말 것(자동으로 링크를 만드는 일은 구글 스팸 정책 위반). 사람이 승인하고 사람이 올린다
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
 import { SpareError, withSpare } from '../_spare/spare.ts'
-import { blocked, call, dueOutlet, FIX_MAX, fixRequest, idxOf, inspect, linkFor, links, linkState, MODEL, pageText, pickArea, pickTrend, popupPeriod, postedUrl, seoulDay, signed, systemPrompt, writeRequest, type Check, type Draft, type Fact, type Outlet, type OutletKey, type Page, type Past, type Popup } from './rules.ts'
+import { blocked, call, dueOutlet, endsIn, FIX_MAX, fixRequest, idxOf, inspect, linkFor, links, linkState, MODEL, pageText, pickArea, pickLead, pickSpace, pickTrend, popupPeriod, postedUrl, rough, seoulDay, signed, systemPrompt, writeRequest, type Check, type Draft, type Fact, type Outlet, type OutletKey, type Page, type Past, type Popup } from './rules.ts'
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
@@ -99,9 +100,15 @@ const compare = (list: Awaited<ReturnType<typeof past>>, not: string) => list.fi
 
 async function material(o: Outlet, before: Past[]): Promise<{ facts: Fact[]; link: string; area: string }> {
   const all = await pages()
-  let urls: string[], area = '', read: Popup[] = []
+  let urls: string[], area = '', read: Popup[] = [], tie: string[] = []
+  const open = async <T extends Page>(list: T[]) => (await Promise.all(list.map(async p => { const t = await homePage(p.url); return t ? { ...p, ...t } : null }))).flatMap(x => (x ? [x] : []))
   if (o.topic === 'trend') {
-    urls = pickTrend(all, before).map(p => p.url)
+    const lead = pickLead(await open(pickTrend(all, before).slice(0, 6)))
+    // 공간은 주제를 읽은 뒤에 어울리는 곳으로
+    const list = all.filter(p => p.lang === 'ko' && p.kind === 'space').slice(0, 60), spaces: { url: string; title: string; text: string }[] = []
+    if (lead) for (let i = 0; i < list.length; i += 10) spaces.push(...await open(list.slice(i, i + 10)))
+    const space = lead && pickSpace(lead.text, spaces, before)
+    urls = lead ? [lead.url, ...(space ? [space.url] : [])] : []; tie = space?.tie ?? []
     if (!urls.length) throw new Told('쓸 만한 새 트렌드 글이 없습니다. 홈페이지에 새 글을 올린 뒤 3일이 지나면 됩니다.')
   } else {
     const list = all.filter(p => p.lang === 'ko' && p.kind === 'popup' && linkFor(p.url, o.lang, all)).sort((a, b) => (b.published_at ?? '').localeCompare(a.published_at ?? '')).slice(0, 80)
@@ -115,9 +122,9 @@ async function material(o: Outlet, before: Past[]): Promise<{ facts: Fact[]; lin
   }
   const link = linkFor(urls[0], o.lang, all)
   if (!link) throw new Told('이 글의 외국어 페이지가 아직 없습니다.')
-  const facts = (await Promise.all(urls.map(async (url): Promise<Fact | null> => {
+  const facts = (await Promise.all(urls.map(async (url, i): Promise<Fact | null> => {
     const known = read.find(p => p.url === url), t = known ?? await homePage(url)
-    return t ? { url, title: t.title ?? '', text: `${t.text.slice(0, urls.length > 2 ? 3500 : 9000)}${await foreign(url, o.lang)}`, end: known?.end ?? null } : null
+    return t ? { url, title: t.title ?? '', text: `${t.text.slice(0, urls.length > 2 ? 3500 : 9000)}${await foreign(url, o.lang)}`, end: known?.end ?? null, ...(o.topic === 'trend' && i ? { tie } : {}) } : null
   }))).filter((x): x is Fact => !!x)
   if (facts[0]?.url !== urls[0]) throw new Told('홈페이지 글을 읽지 못했습니다.')
   return { facts, link, area }
@@ -150,12 +157,12 @@ async function compose(o: Outlet, facts: Fact[], link: string, others: { anchor:
     if (!res) break
     usd += rate ? (res.usage.input_tokens * rate.input_usd + res.usage.output_tokens * rate.output_usd) / 1e6 : 0
     await sb.rpc('ai_usage_record', { p_source: 'backlink-writer', p_agent: null, p_model: MODEL, p_input: res.usage.input_tokens, p_output: res.usage.output_tokens, p_cache_read: res.usage.cache_read_input_tokens ?? 0, p_cache_write: res.usage.cache_creation_input_tokens ?? 0, p_web: 0 })
-    const out = (res.stop_reason === 'tool_use' ? res.content.find(b => b.type === 'tool_use')?.input : undefined) as { title?: string; body?: string; korean?: string } | undefined
+    const out = (res.stop_reason === 'tool_use' ? res.content.find(b => b.type === 'tool_use')?.input : undefined) as { title?: string; body?: string; korean?: string; cases?: unknown } | undefined
     if (!out?.title || !out.body) { if (best) break; throw new Told('AI가 글을 끝까지 쓰지 못했습니다. 다시 눌러 주세요.') }
-    const draft = { title: out.title.trim().slice(0, 300), body: signed(out.body.replace(/\r/g, ''), o.lang).slice(0, 20000) }, korean = o.lang === 'ko' ? '' : (out.korean ?? '').slice(0, 20000)
+    const draft = { title: out.title.trim().slice(0, 300), body: signed(out.body.replace(/\r/g, ''), o.lang).slice(0, 20000), ...(Array.isArray(out.cases) ? { cases: out.cases.filter((x): x is string => typeof x === 'string').slice(0, 12) } : {}) }, korean = o.lang === 'ko' ? '' : (out.korean ?? '').slice(0, 20000)
     const checks = inspect({ outlet: o, draft, facts, link, past: others }), bad = (c: Check[]) => c.filter(x => !x.ok).length
     if (!best || bad(checks) <= bad(best.checks)) best = { draft, korean, checks, rounds: i + 1, usd }
-    if (!blocked(checks) || Date.now() - t0 > 100_000 || await closed(asked)) break
+    if (!blocked(checks) && (!rough(checks) || i > 0) || Date.now() - t0 > 100_000 || await closed(asked)) break
     content = say(draft, korean, checks)
   }
   return { ...best!, usd }
@@ -221,12 +228,25 @@ async function tick() {
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (req.method !== 'POST') return json({ error: 'POST 요청만 받습니다.' }, 405)
-  const b = await req.json().catch(() => ({})) as { action?: string; id?: string; outlet?: string; note?: string; title?: string; body?: string; korean?: string; url?: string }
+  const b = await req.json().catch(() => ({})) as { action?: string; id?: string; outlet?: string; note?: string; title?: string; body?: string; korean?: string; url?: string; same?: boolean; check?: boolean }
   try {
     if (b.action === 'tick') {
       const want = await rpc<string | null>('comment_secret_get', { p_name: 'GDRIVE_SYNC_KEY' })
       if (!want || req.headers.get('x-sync-key') !== want) return json({ error: '열쇠가 맞지 않습니다.' }, 403)
       return json(await tick())
+    }
+    if (b.action === 'rehearse') {
+      const want = await rpc<string | null>('comment_secret_get', { p_name: 'GDRIVE_SYNC_KEY' })
+      if (!want || req.headers.get('x-sync-key') !== want) return json({ error: '열쇠가 맞지 않습니다.' }, 403)
+      const row = await article(String(b.id ?? '')), o = await outlet(row.outlet)
+      // 앞서 쓴 글은 자료에서 빼고 고른다. 처음 쓸 때와 같은 자료를 쓰려면 same
+      const m = b.same ? { facts: row.sources, link: row.link_url, area: row.area } : await material(o, (await past()).filter(p => p.id !== row.id))
+      const before = inspect({ outlet: o, draft: row, facts: row.sources, link: row.link_url }).filter(c => !c.ok), sources = m.facts.map(f => ({ url: f.url, title: f.title, tie: f.tie, ends: endsIn(f.text, seoulDay()) }))
+      if (b.check) return json({ before, sources }) // AI 없이 검사와 자료만
+      // 견주려고 쓰는 글이라 한도에 닿으면 무료 AI 로 잇지 않고 멈춘다
+      const { data: month } = await sb.rpc('ai_budget_state', { p_source: 'backlink-writer', p_asked: true }), stop = (month as { ok?: boolean; say?: string } | null)?.ok ? await closed(true) : (month as { say?: string } | null)?.say || '한도를 읽지 못했습니다.'
+      if (stop) throw new Told(stop)
+      return json({ before, sources, ...await compose(o, m.facts, m.link, compare(await past(), row.id), true) })
     }
     const authorization = req.headers.get('Authorization') ?? ''
     const caller = createClient(URL_, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: authorization } }, auth: { persistSession: false, autoRefreshToken: false } })

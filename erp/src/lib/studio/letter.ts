@@ -5,7 +5,7 @@
 //  - 발송 · 예약 · AI 호출 없음.
 
 export type PostKind = 'trend' | 'interview' | 'item' | 'space' | 'portfolio'
-export interface WeekPost { idx: string; kind: PostKind; title: string; category: string | null; url: string; photo: string | null; summary: string | null; start: string | null; end: string | null; at: string }
+export interface WeekPost { idx: string; kind: PostKind; title: string; category: string | null; url: string; photo: string | null; summary: string | null; start: string | null; end: string | null; at: string; /** 글 쪽의 전문(트렌드 · 인터뷰 · 크루만 · 못 읽으면 없음) */ text?: string | null }
 export interface WeekPopup { idx: string; title: string; url: string; summary: string | null; start: string | null; end: string | null }
 export interface LetterWeek { posts: WeekPost[]; popups: WeekPopup[]; /** 광고 메일까지 동의한 구독자 수 */ readers: number; sources: LetterSource[] }
 /** 신청한 자리별 구독자 수: n 모두 · ok 광고 메일까지 동의 · week 최근 이레 */
@@ -51,23 +51,79 @@ export function emptyLetter(issue: string): LetterDoc {
   }
 }
 
-const ENT: Record<string, string> = { '&middot;': '·', '&ldquo;': '“', '&rdquo;': '”', '&lsquo;': '‘', '&rsquo;': '’', '&ndash;': '–', '&mdash;': '—', '&bull;': '•', '&nbsp;': ' ', '&quot;': '"', '&#39;': "'", '&lt;': '<', '&gt;': '>', '&hellip;': '…', '&amp;': '&' }
+const ENT: Record<string, string> = { '&middot;': '·', '&ldquo;': '“', '&rdquo;': '”', '&lsquo;': '‘', '&rsquo;': '’', '&ndash;': '–', '&mdash;': '—', '&bull;': '•', '&nbsp;': ' ', '&quot;': '"', '&#39;': "'", '&lt;': '<', '&gt;': '>', '&hellip;': '…', '&times;': '×', '&amp;': '&' }
 export const plain = (s: string | null) => (s ?? '').replace(/&(?:[a-z]+|#39);/g, m => ENT[m] ?? ' ').replace(/\s+/g, ' ').trim()
 const sentences = (s: string) => s.match(/[^.!?]*(?:\d\.\d[^.!?]*)*[^.!?]*[.!?]+/g)?.map(x => x.trim()).filter(x => /[다요]\.$/.test(x)) ?? []
 const between = (s: string, a: RegExp, b: RegExp) => { const i = s.search(a); if (i < 0) return ''; const t = s.slice(i).replace(a, ''), j = t.search(b); return (j < 0 ? t : t.slice(0, j)).trim() }
 
-/** 요약에서 메일에 쓸 만한 문장만. 게시판마다 글 틀이 정해져 있다 */
-export function gist(p: Pick<WeekPost, 'kind' | 'summary'>): string {
-  const s = plain(p.summary)
-  if (p.kind === 'trend') return sentences(between(s, /✔️?\s*What\?/, /#|📮/)).join(' ')
-  if (p.kind === 'item') {
-    // 사진 제목과 설명이 붙어 있어 첫 문장은 빼고, 한 문장뿐이면 그대로 두어 사람이 고친다
-    const all = sentences(s.split(/사진: 더위클리/)[0].replace(/^[\x20-\x7E’'‘]+(?=[가-힣])/, ''))
-    return (all.length > 1 ? all.slice(1) : all).join(' ')
+/** 앞에서부터 온전한 문장까지만. 첫 문장이 길어도 중간에서 자르지 않는다 */
+export function upto(s: string, max: number): string {
+  let end = 0
+  for (const m of s.matchAll(/[.!?][”"’']?(?!\d)/g)) { const at = m.index + m[0].length; if (at > max && end) break; end = at; if (at >= max) break }
+  return end ? s.slice(0, end).trim() : s.length <= max ? s : ''
+}
+/** 팝업 아이템은 '사진 제목 + 설명'이 띄어쓰기 없이 붙어 있다 → 끝에 오는 물건 이름으로 제목을 뗀다. 못 떼면 빈 제목 */
+const THINGS = '입구|출구|현수막|가벽|배너|용지|포토존|포토월|트리|통로|룰렛|상자|부스|진열장|진열대|진열창|진열(?![대장창])|매대|선반|테이블|행거|탑(?!토|승)|수레|조형물|회전목마|표지판|안내판|간판|사인(?!물)|우체통|소품|벽(?![돌면지화])|키링|피규어|인형|벤치|의자|조명|장식|쇼케이스|스크린|화면|카운터|데스크|게이트|아치|무대|라운지|시계탑(?!광장)|거울|액자|커튼|기둥|계단|창문|외관|파사드|로고|세트|파우치|쇼핑백|박스|코너|스테이지|시향대|지하실|쇼윈도|포스터|그래픽|타워|타이틀|동선|인화기'
+const JOSA = '(?:[은는이가을를과와의에도로]|에서|에는|으로|부터|까지|처럼|마다|보다)[ ,]'
+const CUT = new RegExp(`(?:${THINGS})(?=[가-힣A-Z\\d])(?!${JOSA}|[형식용])`, 'g')
+export function itemText(summary: string | null): { title: string; body: string } {
+  const s = plain(summary).split(/사진: |▪/)[0].replace(/^[\x20-\x7E’'‘]+(?=[가-힣])/, '').trim()
+  for (const m of s.matchAll(CUT)) {
+    const at = m.index + m[0].length
+    if (at >= 5 && at <= 36 && !/[.!?]/.test(s.slice(0, at)) && s.length - at > 12) return { title: s.slice(0, at), body: sentences(s.slice(at)).join(' ') }
   }
+  // 첫 문장은 제목이 붙어 있어 뺀다. 한 문장뿐이면 그대로 두어 사람이 고친다
+  const all = sentences(s)
+  return { title: '', body: (all.length > 1 ? all.slice(1) : all).join(' ') }
+}
+
+/** 요약에서 메일에 쓸 만한 문장만. 게시판마다 글 틀이 정해져 있다 */
+export function gist(p: Pick<WeekPost, 'kind' | 'summary' | 'text'> & { title?: string }): string {
+  const s = plain(p.text || p.summary)
+  if (p.kind === 'trend') return sentences(between(s, /✔️?\s*What\?/, /#|📮/)).join(' ')
+  if (p.kind === 'item') return itemText(p.summary).body
   if (p.kind === 'portfolio') return between(s, /ONE\.\s*/, /TWO\.|이 크루/)
-  if (p.kind === 'space') return between(s, /공간 특이 사항:\s*/, /\[/)
+  if (p.kind === 'space') {
+    const size = between(s, /공간 평수[·:\s]*/, /▪|\[/).split(/ · (?=[^\d]*:)|· (?=\S+[^·]*:)/)[0].replace(/\s*:\s*/, ' ').trim()
+    const more = between(s, /공간 특이 사항:\s*/, /\[/).split(/\s*·\s*/).filter(Boolean)
+    if (!more.length) return p.title && s.includes(p.title) ? sentences(s.slice(s.lastIndexOf(p.title) + p.title.length)).slice(0, 2).join(' ') : ''
+    let out = size && size.length < 60 ? size : ''
+    for (const x of more) { if (out && out.length + x.length > 120) break; out += `${out ? ', ' : ''}${x}` }
+    return out
+  }
   return ''
+}
+
+/** 인터뷰 기사의 문답. 답은 글자 그대로이고, 레터에 싣지 않기로 한 예산 · 향후 계획 · 연락처는 뺀다 */
+export function talksOf(text: string | null | undefined): { q: string; a: string }[] {
+  const out: { q: string; a: string }[] = []
+  for (const m of plain(text ?? null).matchAll(/Q\d{1,2}\.\s*([^•]{4,160}?)\s*•\s*Answer\s*(.+?)(?=Q\d{1,2}\.\s|Part\s*\d|MAIN CONTENTS|[💡📚🌳🎬📍📌✔🔍📢🗓🏷]|▪|$)/gu)) {
+    const q = m[1].trim(), a = m[2].replace(/([다요]\.)(?=[가-힣A-Z‘“])/g, '$1 ').replace(/\s*\p{Extended_Pictographic}\uFE0F?\s*$/u, '').trim()
+    if (/예산|비용|금액|향후|앞으로|다음 계획|연락/.test(q) || MONEY.test(a) || /@|0\d{1,2}-\d{3,4}/.test(a)) continue
+    out.push({ q, a })
+  }
+  return out
+}
+/** 트렌드 기사 속 사례 한 곳씩 */
+function casesOf(text: string | null | undefined): { title: string; body: string }[] {
+  return [...plain(text ?? null).matchAll(/0\d\.\s*([^•]{4,90}?)\s*•\s*사례\s*\|\s*무엇을 했나\s*(.+?)•\s*디테일\s*\|\s*눈여겨볼 장치\s*(.+?)(?=•|0\d\.\s|⚖|📌|$)/gu)]
+    .map(m => ({ title: m[1].trim(), body: [upto(m[2].trim(), 200), upto(m[3].trim(), 200)].filter(Boolean).join('\n') }))
+}
+/** 트렌드 기사 끝의 체크리스트 한 줄씩. 다른 곳의 사례를 가리키는 괄호는 뗀다 */
+const checksOf = (text: string | null | undefined) => sentences(between(plain(text ?? null), /WKLY Insight.{0,40}?(?:체크리스트|가져갈 것)\s*/, /실행 판단|✔|출처/).replace(/\s*\(사례:[^)]*\)/g, '')).filter(x => x.length <= 90)
+/** 답변에서 이 주제를 말하는 대목부터 이어지는 말. 글자는 그대로 */
+function partOf(key: CornerKey, a: string, max: number): string {
+  let at = 0, from = 0
+  while (at < a.length) {
+    const one = upto(a.slice(at), 1)
+    if (!one) break
+    // 앞말을 받는 문장으로는 시작하지 않는다
+    if (!/^(또한|특히|이를|이러한|이런|그래서|그리고|하지만|결국|이는|여기)/.test(one)) from = at
+    if (hits(key, one)) return upto(a.slice(from), Math.max(max, at - from + one.length))
+    at = a.indexOf(one, at) + one.length
+    while (a[at] === ' ') at++
+  }
+  return upto(a, max)
 }
 /** 담당자가 실제로 한 말 */
 export const quoteOf = (p: Pick<WeekPost, 'summary'>) => between(plain(p.summary), /한 마디\s*["“]/, /["”]/)
@@ -78,20 +134,92 @@ const HINT: Record<CornerKey, { cats: string[]; words: RegExp }> = {
   입구: { cats: ['외부파사드', '인포데스크', '사인물'], words: /입구|입장|예약|대기|외관|간판/g },
   동선: { cats: ['이벤트존', '포토스팟'], words: /동선|순서|단계|지나|나눈|구역|미션/g },
   집기: { cats: ['VMD', '굿즈&기프트'], words: /집기|진열|매대|선반|회전대|행거/g },
-  철수: { cats: ['팝업실행 크루'], words: /철수|복구|반입|설치|재사용|시간/g },
+  철수: { cats: ['팝업실행 크루'], words: /철수|철거|해체|복구|반입|반출|재사용|보관(?!소|함)|설치(?! ?(?:작품|미술|전시))/g },
+}
+/** 사진 제목을 못 뗀 팝업 아이템은 분류로 부른다 */
+const SPOT: Record<string, string> = { 외부파사드: '외관', 인포데스크: '안내 데스크', 사인물: '안내 사인', 이벤트존: '체험 구역', 포토스팟: '포토존', VMD: '진열', '굿즈&기프트': '상품 진열' }
+const hits = (key: CornerKey, s: string) => (s.match(HINT[key].words) ?? []).length
+/** 글 하나에서 이 주제에 가장 맞는 대목. 전문이 있으면 사례 · 문답 하나를, 없으면 요약을 쓴다 */
+function pieceOf(key: CornerKey, p: WeekPost): { title: string; body: string; n: number } {
+  const talks = p.kind === 'interview' ? talksOf(p.text).filter(x => partOf(key, x.a, 260)).map(x => {
+    // 첫 문장이 짧으면 그 말을 제목으로, 길면 질문을 제목으로
+    const a = partOf(key, x.a, 260), one = upto(a, 1), rest = a.slice(one.length).trim(), lead = one.length <= 44 && !!rest
+    return { title: lead ? `“${one}”` : x.q, body: `${nameOf(p)} 인터뷰의 답변이다.\n“${lead ? rest : a}”`, raw: `${x.q} ${x.a}` }
+  }) : []
+  const parts = [...(p.kind === 'trend' ? casesOf(p.text).map(x => ({ ...x, raw: `${x.title} ${x.body}` })) : []), ...talks]
+  const best = parts.map(x => ({ title: x.title, body: x.body, n: hits(key, x.raw) })).sort((a, b) => b.n - a.n)[0]
+  if (best?.n) return best
+  const quote = p.kind === 'interview' ? quoteOf(p) : '', item = p.kind === 'item' ? itemText(p.summary) : null
+  return {
+    title: item ? item.title || `${brandOf(p)} ${SPOT[p.category ?? ''] ?? '현장'}` : p.title.slice(0, 80), n: hits(key, `${p.title} ${plain(p.summary)}`),
+    body: quote ? `${nameOf(p)} 인터뷰의 답변이다.\n“${quote}”` : upto(gist(p), 320),
+  }
 }
 /** 이 주제에 쓸 만한 새 글을 어울리는 순서로 */
 export function fits(key: CornerKey, posts: WeekPost[]): WeekPost[] {
-  const h = HINT[key]
-  const score = (p: WeekPost) => (h.cats.includes(p.category ?? '') ? 3 : 0) + Math.min(4, (`${p.title} ${plain(p.summary)}`.match(h.words) ?? []).length) + (p.kind === 'trend' || p.kind === 'interview' ? 0.5 : 0)
+  const score = (p: WeekPost) => (HINT[key].cats.includes(p.category ?? '') ? 3 : 0) + Math.min(4, pieceOf(key, p).n) + (p.kind === 'trend' || p.kind === 'interview' ? 0.5 : 0)
   return posts.filter(p => p.kind !== 'space').map(p => ({ p, n: score(p) })).filter(x => x.n >= 1).sort((a, b) => b.n - a.n || b.p.at.localeCompare(a.p.at)).map(x => x.p)
 }
-export const cornerFrom = (key: CornerKey, p: WeekPost): LetterCorner => ({
-  key, idx: p.idx, date: p.at, title: '', body: gist(p) || (p.kind === 'interview' && quoteOf(p) ? `담당자는 “${quoteOf(p)}”라고 답했다.` : ''), tips: '',
-  photo: p.photo ?? '', cap: `${brandOf(p)}, 더위클리`, url: siteUrl(p.url),
-})
-export const talkFrom = (p: WeekPost): LetterTalk => ({ idx: p.idx, date: p.at, brand: p.title, quote: quoteOf(p), photo: p.photo ?? '', cap: '', qa: [{ q: '', a: '' }, { q: '', a: '' }], url: siteUrl(p.url) })
-const lineFrom = (p: WeekPost, on: boolean): LetterLine => ({ idx: p.idx, on, date: p.at, title: brandOf(p), line: gist(p).slice(0, 140), url: siteUrl(p.url), photo: p.photo ?? '' })
+const dot = (d: string) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일`
+/** 팝업 아이템의 장소와 기간. 글에 적힌 것만 쓴다 */
+function whereOf(p: WeekPost): string {
+  const s = plain(p.summary), at = between(s, /Location:\s*/, /▪/), when = between(s, /Dates:\s*/, /▪/), m = /(\d{4})\.(\d{2})\.(\d{2})\s*–\s*(?:(\d{4})\.)?(\d{2})\.(\d{2})/.exec(when)
+  if (!at || !m) return ''
+  return `장소는 ${at}, 기간은 ${dot(`${m[1]}-${m[2]}-${m[3]}`)}부터 ${dot(`${m[4] ?? m[1]}-${m[5]}-${m[6]}`)}까지다.`
+}
+/** posts 를 함께 주면 같은 팝업의 다른 장면과 이번 주 트렌드 체크리스트까지 이어 쓴다 */
+export function cornerFrom(key: CornerKey, p: WeekPost, posts: WeekPost[] = []): LetterCorner {
+  const { title, body } = pieceOf(key, p), more: string[] = []
+  if (p.kind === 'item') {
+    const same = posts.filter(q => q.kind === 'item' && q.title === p.title && q.idx !== p.idx && HINT[key].cats.includes(q.category ?? '')).sort((a, b) => hits(key, plain(b.summary)) - hits(key, plain(a.summary)))
+    for (const q of same) { const t = itemText(q.summary); if (more.length < 2 && t.title && t.body) more.push(t.body) }
+    const at = whereOf(p); if (at) more.push(at)
+  }
+  // 자기 글의 체크리스트가 먼저, 없으면 이번 주 다른 트렌드에서 이 주제에 맞는 것만
+  const all = [p, ...posts.filter(q => q.kind === 'trend' && q.idx !== p.idx)].flatMap(q => checksOf(q.text))
+    .filter(x => hits(key, x) && CORNERS.every(k => k === key || hits(k, x) < hits(key, x) || (hits(k, x) === hits(key, x) && CORNERS.indexOf(k) < CORNERS.indexOf(key))))
+  return {
+    key, idx: p.idx, date: p.at, title, body: [body, ...more].filter(Boolean).join('\n'), tips: [...new Set(all)].slice(0, 3).join('\n'),
+    photo: p.photo ?? '', cap: `${brandOf(p)}, 더위클리`, url: siteUrl(p.url),
+  }
+}
+/** 인터뷰 이름. 기사 제목의 첫 쉼표 앞 */
+const nameOf = (p: Pick<WeekPost, 'title'>) => p.title.split(/[,:]/)[0].replace(/\s*인터뷰$/, '').trim()
+/** 문답은 현장 이야기(입구 · 동선 · 집기 · 철수)가 많은 것 둘을 기사 순서대로 */
+export function talkFrom(p: WeekPost, skip = ''): LetterTalk {
+  const all = talksOf(p.text).map((x, i) => ({ q: x.q, a: upto(x.a, 280), i, n: CORNERS.reduce((n, k) => n + hits(k, `${x.q} ${x.a}`), 0) - (i ? 0 : 1) })).filter(x => x.a && x.q !== skip && !skip.includes(upto(x.a, 1)))
+  const qa = all.sort((a, b) => b.n - a.n || a.i - b.i).slice(0, 2).sort((a, b) => a.i - b.i).map(({ q, a }) => ({ q, a }))
+  while (qa.length < 2) qa.push({ q: '', a: '' })
+  return { idx: p.idx, date: p.at, brand: p.title, quote: quoteOf(p), photo: p.photo ?? '', cap: '', qa, url: siteUrl(p.url) }
+}
+const lineFrom = (p: WeekPost, on: boolean): LetterLine => {
+  const quote = p.kind === 'interview' ? quoteOf(p) : ''
+  return { idx: p.idx, on, date: p.at, title: brandOf(p), line: p.kind === 'space' ? gist(p) : quote ? (quote.length <= 140 ? `“${quote}”` : '') : upto(gist(p), 140), url: siteUrl(p.url), photo: p.photo ?? '' }
+}
+
+/** 여는 글 · 미리보기 · 제목은 고른 글에서 만든다. 사람이 고치면 그때부터 건드리지 않는다 */
+export function leadOf(doc: LetterDoc): string {
+  const n = (k: ListKey) => doc.lists[k].filter(l => l.on).length, talks = n('interview') + (doc.talk.idx ? 1 : 0)
+  const all = [talks && `인터뷰 ${talks}편`, n('trend') && `트렌드 ${n('trend')}편`, n('item') && `팝업 현장 ${n('item')}곳`, n('space') && `대관 공간 ${n('space')}곳`, n('crew') && `크루 ${n('crew')}팀`].filter(Boolean)
+  if (!all.length) return ''
+  const picks = doc.corners.filter(c => c.title.trim()).map(c => `${c.key}: ${c.title.trim()}`)
+  return [`${dot(doc.from)}부터 ${dot(doc.to)}까지 홈페이지에 올린 ${all.join(', ')}을 담았다.`, ...picks].join('\n')
+}
+export const previewOf = (doc: LetterDoc) => { let out = ''; for (const c of doc.corners) { const t = c.title.trim(); if (t && out.length + t.length < 88) out += `${out ? ' / ' : ''}${t}` } return out }
+export function subjectFrom(doc: LetterDoc): string {
+  const c = doc.corners[0] ?? { idx: '', cap: '' }, brand = c.cap.replace(/, 더위클리$/, ''), name = doc.talk.brand ? nameOf({ title: doc.talk.brand }) : ''
+  const all = [c.idx && c.cap.endsWith(', 더위클리') && `${brand} 입구`, name && `${name} 인터뷰`].filter(x => x && x.length <= 34) as string[]
+  if (!all.length) return emptyLetter(plus(doc.to, 1)).subject
+  return all.join(', ').length <= 46 ? all.join(', ') : all[all.length - 1]
+}
+/** 고른 글이 바뀌면, 사람이 손대지 않은 여는 글 · 미리보기 · 제목만 따라 바꾼다 */
+export function retell(was: LetterDoc, next: LetterDoc): LetterDoc {
+  const out = { ...next }
+  if (next.lead === was.lead && (!was.lead || was.lead === leadOf(was))) out.lead = leadOf(next)
+  if (next.preview === was.preview && (!was.preview || was.preview === previewOf(was))) out.preview = previewOf(next)
+  if (next.subject === was.subject && [subjectFrom(was), emptyLetter(plus(was.to, 1)).subject].includes(was.subject)) out.subject = subjectFrom(next)
+  return out
+}
 
 const place = (s: string) => between(s, /위치(?=서울|경기|인천|부산|대구|대전|광주|울산|세종|강원|충|전|경|제주)/, /네이버 지도|혜택|정보|프로그램|\(/).slice(0, 80)
 export function popupFrom(p: WeekPopup, to: string): LetterPopup {
@@ -102,15 +230,19 @@ export function popupFrom(p: WeekPopup, to: string): LetterPopup {
 /** 새 글로 채우기. 이미 있는 줄과 사람이 고친 글은 그대로 두고 없는 것만 더한다 */
 export function fill(doc: LetterDoc, week: LetterWeek): LetterDoc {
   const next = structuredClone(doc), first = !Object.values(doc.lists).some(l => l.length) && !doc.popups.length
-  const { posts } = week, used = new Set(next.corners.map(c => c.idx).filter(Boolean))
-  next.corners = next.corners.map(c => {
-    if (c.idx || c.title || c.body) return c
-    const p = fits(c.key, posts).find(x => !used.has(x.idx))
-    if (p) used.add(p.idx)
-    return p ? cornerFrom(c.key, p) : c
-  })
+  const { posts } = week, used = new Set(next.corners.map(c => c.idx).filter(Boolean)), seen = new Set(posts.filter(p => used.has(p.idx)).map(p => p.title))
+  // 맞는 글이 드문 주제부터 고르고, 네 주제가 한 팝업으로 몰리지 않게 아직 안 나온 곳을 먼저 쓴다
+  for (const key of ['철수', '동선', '입구', '집기'] as const) {
+    const i = next.corners.findIndex(c => c.key === key), c = next.corners[i]
+    if (!c || c.idx || c.title || c.body) continue
+    const good = fits(key, posts).filter(x => !used.has(x.idx)), p = good.find(x => !seen.has(x.title)) ?? good[0]
+    if (p) { used.add(p.idx); seen.add(p.title); next.corners[i] = cornerFrom(key, p, posts) }
+  }
   const talks = posts.filter(p => p.kind === 'interview')
-  if (!next.talk.idx && !next.talk.brand && talks.length) next.talk = talkFrom(talks.find(p => (p.end ?? '') >= doc.to) ?? talks[0])
+  if (!next.talk.idx && !next.talk.brand && talks.length) {
+    const t = talks.find(p => !used.has(p.idx) && (p.end ?? '') >= doc.to) ?? talks.find(p => !used.has(p.idx)) ?? talks[0]
+    next.talk = talkFrom(t, next.corners.find(c => c.idx === t.idx)?.title)
+  }
   const add = (key: ListKey, list: WeekPost[], show: number) => {
     const had = new Set(next.lists[key].map(l => l.idx))
     const more = list.filter(p => !had.has(p.idx))
@@ -127,7 +259,9 @@ export function fill(doc: LetterDoc, week: LetterWeek): LetterDoc {
   if (first) for (const t of ['시작', '종료'] as const) pops.filter(p => p.tag === t && p.place.startsWith('서울')).slice(0, 3).forEach(p => { p.on = true })
   next.popups.push(...pops)
   if (!next.hero) { const h = posts.find(p => p.kind === 'item' && p.category === '외부파사드' && p.photo) ?? posts.find(p => p.photo); if (h) { next.hero = h.photo!; next.heroCap = `${brandOf(h)}${h.kind === 'item' ? ', 더위클리 촬영' : ''}` } }
-  return next
+  // 네 주제에서 이미 소개한 글은 아래 목록에서 제목만
+  if (first) for (const k of ['item', 'trend', 'interview'] as const) for (const l of next.lists[k]) if (used.has(l.idx)) l.line = ''
+  return retell(doc, next)
 }
 
 export const listed = (doc: LetterDoc, key: ListKey) => doc.lists[key].filter(l => l.on && l.title.trim())
@@ -147,6 +281,12 @@ export function letterIssues(doc: LetterDoc): LetterIssue[] {
   if (links.some(u => u && !/^https:\/\//.test(u)) || photos.some(u => u && !/^(https:\/\/|data:image\/svg)/.test(u))) out.push({ text: '주소는 https:// 로 시작해야 합니다.', block: true })
   const old = [...doc.corners, doc.talk].filter(c => c.date && (c.date < doc.from || c.date > doc.to))
   if (old.length) out.push({ text: '담는 기간 밖의 글이 들어 있습니다. 그 주에 새로 올라온 글만 담습니다.', block: true })
+  for (const c of doc.corners) if (c.title.trim() && c.body.trim()) {
+    if (c.body.trim().length < 50) out.push({ text: `'${c.key}' 글이 짧습니다. 현장에서 볼 수 있는 것을 한 문장 더 적어 주세요.` })
+    else if (lines(c.body).some(x => !/[.!?][”"’']?$/.test(x))) out.push({ text: `'${c.key}' 글이 문장 중간에서 끝납니다.` })
+  }
+  const shots = doc.corners.map(c => c.photo).filter(Boolean)
+  if (new Set(shots).size < shots.length) out.push({ text: '네 주제에 같은 사진이 두 번 들어 있습니다.' })
   if (doc.talk.qa.every(x => !x.a.trim())) out.push({ text: '인터뷰 문답이 비어 있습니다. 홈페이지 기사에서 옮겨 주세요.' })
   if (!doc.preview.trim()) out.push({ text: '미리보기 글이 비어 있습니다. 받은 편지함에서 제목 옆에 보이는 글입니다.' })
   if (!doc.popups.some(p => p.on)) out.push({ text: '고른 팝업 일정이 없습니다.' })
