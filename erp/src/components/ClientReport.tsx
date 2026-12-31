@@ -77,6 +77,7 @@ export function ClientReport({ project: p, tasks, clients, onClose }: { project:
   const [done, setDone] = useState<Line[]>([])
   const [next, setNext] = useState<Line[]>([])
   const [photos, setPhotos] = useState<Photo[] | null>(null)
+  const [cut, setCut] = useState(false) // 일부 폴더의 사진을 못 읽음
   const [picked, setPicked] = useState<string[]>([])
   const [thumbs, setThumbs] = useState<Record<string, string>>({})
   const extra = useRef<{ previews: Record<string, string>; turns: Record<string, number> }>({ previews: {}, turns: {} })
@@ -126,6 +127,7 @@ export function ClientReport({ project: p, tasks, clients, onClose }: { project:
     let alive = true
     const made: string[] = []
     setPhotos(null)
+    setCut(false)
     void (async () => {
       let list: Photo[] = []
       const inWeek = (d: string) => d >= week.from && d <= week.to
@@ -134,11 +136,13 @@ export function ClientReport({ project: p, tasks, clients, onClose }: { project:
       const add = (f: { id: string; name: string; mime: string }, day: string, held: string | null) => { if (fieldKind(f.mime) === 'image' && inWeek(day)) list.push({ id: f.id, name: f.name, mime: f.mime, day, held }) }
       if (!demo) {
         for (const d of g.days) for (const f of d.files) add(f, d.day, null)
-        const near = g.rest.filter(f => (pathDay(f.path) ? inWeek(f.when) : f.when >= week.from)).slice(0, 8)
-        const got = await Promise.all(near.map(f => api.listFolderMedia(p.id, f.id).catch(() => [])))
+        const near = g.rest.filter(f => (pathDay(f.path) ? inWeek(f.when) : f.when >= week.from)).slice(0, 24)
+        const got = await Promise.all(near.map(f => api.listFolderMedia(p.id, f.id).catch(() => null)))
+        if (alive) setCut(got.includes(null))
         near.forEach((f, i) => {
-          const when = new Map(got[i].map(x => [x.id, pathDay(f.path) ?? kstDayOf(x.modified_at)]))
-          for (const x of viewableFiles(got[i].map(x => ({ id: x.id, name: x.name.normalize('NFC'), mime: x.mime_type ?? '', size: x.size ?? 0 })))) if (!seen.has(x.id)) add(x, when.get(x.id) ?? '', heldKind(f.path))
+          const files = got[i] ?? []
+          const when = new Map(files.map(x => [x.id, pathDay(f.path) ?? kstDayOf(x.modified_at)]))
+          for (const x of viewableFiles(files.map(x => ({ id: x.id, name: x.name.normalize('NFC'), mime: x.mime_type ?? '', size: x.size ?? 0 })))) if (!seen.has(x.id)) add(x, when.get(x.id) ?? '', heldKind(f.path))
         })
       } else list = [0, 1, 2, 3, 4].map(i => ({ id: `demo-${i}`, name: '', mime: 'image/jpeg', day: addDays(week.from, Math.floor(i / 2)), held: i === 4 ? '실측' : null }))
       list.sort((a, b) => Number(!!a.held) - Number(!!b.held) || a.day.localeCompare(b.day))
@@ -257,12 +261,12 @@ export function ClientReport({ project: p, tasks, clients, onClose }: { project:
           </div>
           <label className="crp-name"><span>보고서에 적을 프로젝트 이름</span><Grow value={name} max={MAX_NAME} label="보고서에 적을 프로젝트 이름" onChange={setName} /></label>
           {rules ? <>
-            <Lines title="이번 주 한 일" list={done} rules={rules} onChange={setDone} />
+            <Lines title="한 일" list={done} rules={rules} onChange={setDone} />
             <Lines title="다음 할 일" list={next} rules={rules} onChange={setNext} />
           </> : <p className="crp-note">{bad ?? '할 일을 불러오는 중입니다.'}</p>}
           <section className="crp-sec" aria-label="현장 사진">
             <h3 className="crp-h">현장 사진 <span>{picked.length}장 · {MAX_PHOTOS}장까지</span></h3>
-            <p className="crp-note">{!photos ? '사진을 불러오는 중입니다.' : site?.bad ? '사진 목록을 모두 받지 못했습니다. 창을 다시 열어 주세요.' : !photos.length ? '이 주에 찍은 현장 사진이 없습니다.' : '누르면 넣고 뺍니다. 금액이나 얼굴, 차량 번호가 찍힌 사진은 빼 주세요.'}</p>
+            <p className="crp-note">{!photos ? '사진을 불러오는 중입니다.' : site?.bad || cut ? '사진 목록을 모두 받지 못했습니다. 창을 다시 열어 주세요.' : !photos.length ? '이 주에 찍은 현장 사진이 없습니다.' : '누르면 넣고 뺍니다. 금액이나 얼굴, 차량 번호가 찍힌 사진은 빼 주세요.'}</p>
             {!!photos?.length && (
               <ul className="crp-photos">
                 {photos.map((f, i) => (

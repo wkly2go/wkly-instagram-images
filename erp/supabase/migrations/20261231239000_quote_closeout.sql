@@ -88,20 +88,27 @@ language sql stable security definer set search_path = '' as $$
   ), m as materialized (
     -- 반송 · 자동 발신은 답이 아님 (waiting_rows 의 메일 줄과 같은 목록)
     select m1.* from m1 where not exists (select 1 from own where own.other = m1.other) and m1.other !~ '^(no-?reply|donotreply|notifications?|mailer-daemon|postmaster)@'
-  ), sent as (
+       -- 협력사로 등록한 곳과 오간 메일은 고객 견적도 답도 아님 (그 협력사가 이 프로젝트의 거래처면 그대로 둠)
+       and not exists (select 1 from public.clients k where k.category = '협력사' and k.id is distinct from (select p.client_id from public.projects p where p.id = m1.pid)
+             and (lower(btrim(k.email)) = m1.other or exists (select 1 from public.contacts c where c.client_id = k.id and lower(btrim(c.email)) = m1.other)))
+  ), mq as materialized (
     select m.pid, m.sent_at, m.id as mail_id, m.thread_id, m.other, o.author_id, case when n.quote or f.quote then '견적서' else '제안서' end as kind
       from m
       left join lateral (select b.author_id, b.files from public.mail_outbox b where b.gmail_id = m.id and b.status = '보냄' limit 1) o on true
       -- 파일 이름으로 (지메일에서 바로 보낸 것) · 붙인 차수로 (이름에 '견적'이 없어도) — 맞는 것이 없으면 null
       cross join lateral (select bool_or(x.name ~ '견적') as quote from (select normalize(a, NFC) as name from unnest(m.attachments) a) x
-                           where x.name ~ '(견적|제안서|입찰)' and x.name !~ '(요청|공고|발주|실행|원가|정산|내부|업체|사업자)') n
+                           where x.name ~ '(견적|제안서|입찰)' and x.name !~ '(요청|공고|발주(?!처)|실행|원가|정산|내부\s*(검토|용)|업체|사업자)') n
       cross join lateral (select bool_or(d.kind = '견적서') as quote from jsonb_array_elements(case when jsonb_typeof(o.files) = 'array' then o.files else '[]'::jsonb end) e
                             join public.project_documents d on d.drive_id = e ->> 'id' and d.project_id = m.pid and d.kind in ('견적서', '제안서') and d.status <> '폐기') f
      where m.ours and (n.quote is not null or f.quote is not null)
+  ), sent as (
+    select * from mq
     union all
     select d.project_id, d.submitted_at, null, null, null, null, d.kind
       from public.project_documents d join pr on pr.id = d.project_id
      where d.submitted_at is not null and d.kind in ('견적서', '제안서') and d.status not in ('초안', '폐기') -- 잘못 눌러 '초안'으로 되돌린 것은 안 보낸 것
+       -- 메일로 이미 보낸 차수를 나중에 '제출'로 바꾼 것은 새로 보낸 것이 아님
+       and not exists (select 1 from mq where mq.pid = d.project_id and mq.sent_at < d.submitted_at and mq.sent_at >= least(d.created_at, d.doc_date::timestamp at time zone 'Asia/Seoul'))
   ), s as (
     -- 메일로 보내면 차수도 거의 같은 때 '제출'이 됨 → 하루 안이면 상대를 아는 메일 쪽을 씀
     select distinct on (y.pid) y.* from (
@@ -360,7 +367,7 @@ revoke all on private.portfolio_sites_off from public, anon, authenticated;
 
 -- 이름 견주기: 빈칸과 기호를 뺀 이름이 같거나, 짧은 쪽이 여섯 자 이상이고 긴 쪽에 들어 있음 (portfolio-update/rules.ts sameSite 와 같은 규칙)
 create or replace function private.site_name_same(a text, b text) returns boolean language sql immutable set search_path = '' as $$
-  with n as (select regexp_replace(lower(normalize(coalesce(a, ''), NFC)), '[^[:alnum:]]', '', 'g') as x, regexp_replace(lower(normalize(coalesce(b, ''), NFC)), '[^[:alnum:]]', '', 'g') as y)
+  with n as (select regexp_replace(lower(normalize(coalesce(a, ''), NFC)), '[^[:alnum:]가-힣]', '', 'g') as x, regexp_replace(lower(normalize(coalesce(b, ''), NFC)), '[^[:alnum:]가-힣]', '', 'g') as y)
   select n.x <> '' and n.y <> '' and (n.x = n.y or (least(length(n.x), length(n.y)) >= 6 and (strpos(n.x, n.y) > 0 or strpos(n.y, n.x) > 0))) from n
 $$;
 revoke all on function private.site_name_same(text, text) from public, anon, authenticated;

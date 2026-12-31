@@ -14,7 +14,7 @@ const HINT: Record<DealResult, string> = { 수주: "프로젝트 상태가 '진�
 export default function QuoteFollow({ project, onChanged }: { project: Project; onChanged: () => void }) {
   const { api, toast, version } = useApp()
   const waits = quoteOpen(project.status)
-  const { data: quote } = useAsync(async () => (waits ? api.projectQuoteFollow(project.id) : null), [api, project.id, waits, version], null as Quote | null)
+  const { data: quote, error, reload } = useAsync(async () => (waits ? api.projectQuoteFollow(project.id) : null), [api, project.id, waits, version], null as Quote | null)
   const [form, setForm] = useState<{ result: DealResult; reason: string | null; note: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const done = project.deal_result ?? null
@@ -48,7 +48,7 @@ export default function QuoteFollow({ project, onChanged }: { project: Project; 
     )
   }
 
-  if (!done && !quote) return null
+  if (!done && !quote) return waits && error ? <div className="qf" role="alert"><span className="qf-t">보낸 견적을 불러오지 못했습니다.</span><button type="button" className="link-btn qf-edit" onClick={reload}>다시 불러오기</button></div> : null
   const line = quote && quoteLine(quote, todayKey())
   return (
     <div className="qf">

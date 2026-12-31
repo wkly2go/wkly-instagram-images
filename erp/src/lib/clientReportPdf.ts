@@ -51,7 +51,7 @@ export async function makeReportPdf(r: ClientReportDoc, rules: readonly LeakRule
   const bad = reportLeaks(r, rules)
   if (bad.length) throw new Error(`고객에게 보이면 안 되는 글이 있습니다 (${bad.join(' · ')})`)
   // 글꼴은 글자 묶음마다 따로 오므로 쓸 글자를 모두 넘김
-  const all = `진행 보고 이번 주 한 일 다음 할 일 현장 사진 0123456789.~/()일월화수목금토 ${r.brand} ${r.name} ${r.done.join(' ')} ${r.next.map(x => `${x.text} ${x.when}`).join(' ')}`
+  const all = `진행 보고 한 일 다음 할 일 현장 사진 0123456789.~/()일월화수목금토 ${r.brand} ${r.name} ${r.done.join(' ')} ${r.next.map(x => `${x.text} ${x.when}`).join(' ')}`
   await Promise.all([400, 600, 700].map(w => document.fonts.load(`${w} 30px 'Pretendard Variable'`, all).catch(() => undefined)))
   const pics = new Map<string, Blob>(), size: Record<string, { w: number; h: number }> = {}
   for (const [i, p] of r.photos.entries()) {

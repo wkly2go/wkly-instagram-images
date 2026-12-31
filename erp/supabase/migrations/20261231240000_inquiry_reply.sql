@@ -181,7 +181,7 @@ grant execute on function public.inquiry_brief(uuid) to authenticated;
 
 -- ── 답장을 보내면 바로 ── 메일을 보내는 것이 아니라 보낸 결과만 적음. 어떤 오류도 '보냄' 기록을 막지 않고, 오래 기다리지도 않음(남은 것은 10분마다 도는 추적이 맞춤)
 create or replace function private.inquiry_mail_sent() returns trigger language plpgsql security definer set search_path = '' set lock_timeout = '2s' as $$
-declare v_at timestamptz := coalesce(new.sent_at, now()); v_ids uuid[]; v_id uuid;
+declare v_at timestamptz := coalesce(new.sent_at, now()); v_ids uuid[]; v_new uuid[]; v_id uuid;
 begin
   -- 그 주소에서 먼저 온 문의 (메일 추적 sales_inquiry_thread_tick 과 같은 120일)
   v_ids := array(select w.id from public.web_inquiries w
@@ -198,16 +198,20 @@ begin
   select w.id, lower(btrim(w.email)), '회신 대기', new.gmail_thread, v_at, v_at, 1 from public.web_inquiries w where w.id = any (v_ids)
   on conflict (inquiry_id) do update set state = excluded.state, thread_id = coalesce(excluded.thread_id, t.thread_id), first_out_at = coalesce(t.first_out_at, v_at),
     last_out_at = greatest(t.last_out_at, v_at), out_count = t.out_count + 1, updated_at = now();
-  update public.web_inquiries w set status = '응대 완료', updated_at = now(),
+  with u as (update public.web_inquiries w set status = '응대 완료', updated_at = now(),
          memo = concat_ws(E'\n', nullif(btrim(w.memo), ''), '[자동] ' || to_char(v_at at time zone 'Asia/Seoul', 'MM-DD HH24:MI') || ' 메일 답장 확인')
-   where w.id = any (v_ids) and coalesce(w.status, '신규') in ('신규', '확인');
+   where w.id = any (v_ids) and coalesce(w.status, '신규') in ('신규', '확인') returning w.id)
+  select array_agg(u.id) into v_new from u;
 
   -- 가장 최근 문의만 프로젝트와 거래처로 (메일에 고른 프로젝트가 있으면 거기에)
   select w.id into v_id from public.web_inquiries w where w.id = any (v_ids) and w.kind = '문의' order by coalesce(w.submitted_at, w.received_at) desc limit 1;
   if v_id is not null then
     begin
       update public.web_inquiries w set project_id = new.project_id where w.id = v_id and w.project_id is null and new.project_id is not null;
-      perform private.inquiry_to_project(v_id);
+      -- 예전에 답이 끝난 문의의 주소로 다른 일을 쓴 것이면 프로젝트를 새로 만들지 않음 (화면의 단추로는 만들 수 있음)
+      if v_id = any (v_new) or exists (select 1 from public.web_inquiries w where w.id = v_id and w.project_id is not null) then
+        perform private.inquiry_to_project(v_id);
+      end if;
     exception when others then raise warning 'inquiry_mail_sent 프로젝트: % (%)', sqlerrm, new.id;
     end;
   end if;

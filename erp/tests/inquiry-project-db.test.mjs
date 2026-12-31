@@ -185,6 +185,13 @@ test('보냄: 프로젝트가 없으면 만들고, 메일에 고른 프로젝트
   assert.equal((await linked(p.id)).client, '비읍')
 })
 
+test('보냄: 답이 끝난 옛 문의의 주소로 다른 일을 쓰면 프로젝트를 만들지 않음 · 골라 준 프로젝트에는 이음', async () => {
+  const a = await inq({ status: '응대 완료', submitted_at: ago(24 * 95), received_at: ago(24 * 95) })
+  await send(); assert.deepEqual([await count('projects'), (await row(a.id)).project_id], [0, null])
+  const p = await put('projects', { name: '하던 일', status: '진행' })
+  await send({ project_id: p.id }); assert.deepEqual([await count('projects'), (await row(a.id)).project_id, (await linked(p.id)).client], [1, p.id, '솔빛상사'])
+})
+
 test('보냄: 그 주소의 문의만 · 나중에 온 것 · 제외 · 시험 · 참조로 받은 것은 그대로 · 같은 주소의 옛 문의는 상태만', async () => {
   const old = await inq({ submitted_at: ago(24 * 90), received_at: ago(24 * 90), brand: '옛 이름' }), now = await inq()
   const keep = [await inq({ email: 'other@else.example' }), await inq({ submitted_at: new Date(Date.now() + 3600_000).toISOString() }), await inq({ status: '제외' }), await inq({ is_test: true }), await inq({ email: 'cc@else.example' })]

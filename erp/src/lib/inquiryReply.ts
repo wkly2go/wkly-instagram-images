@@ -34,12 +34,14 @@ function told(q: Facts): { rows: [string, string][]; free: string } {
     if (m && !/^(메모|문의\s*내용|내용|목적)$/.test(m[1])) rows.push([m[1], m[2].trim()])
     else free.push(m ? m[2] : l)
   }
-  return { rows: rows.filter(([, v]) => !UNSET.test(v) || /\d/.test(v)), free: free.join('\n') }
+  // 전화번호와 구독자 수 · 매출은 일정이나 예산이 아님
+  const text = free.join('\n').replace(/0\d{1,2}[-.\s]?\d{3,4}[-.\s]?\d{4}/g, ' ').replace(/(구독자|팔로워|매출)[^\n\d]{0,6}\d[\d,.]*\s*(천만|백만|만|억)?\s*(명|원)?/g, '$1')
+  return { rows: rows.filter(([, v]) => !UNSET.test(v) || /\d/.test(v)), free: text }
 }
 const WHEN = /기간|오픈|일정|시기|날짜/, WHERE = /상권|면적|장소|지역|위치|주소|평수/, COST = /예산|비용/
-const WHEN_TEXT = /\d{1,2}\s*월|\d{4}\s*[./-]\s*\d|\d{1,2}\/\d{1,2}|분기|반기|(이번|다음)\s*달|내년|연말|연초|(봄|여름|가을|겨울)(에|쯤|철|\s)/
-const WHERE_TEXT = /\d\s*(평|㎡|m2|제곱)|성수|홍대|한남|이태원|잠실|여의도|강남|압구정|신사동|청담|명동|종로|연남|합정|용산|북촌|서촌|을지로|부산|대구|대전|광주|제주|판교|백화점|[가-힣]{2,}(역|구청)\s*(근처|앞|쪽)/
-const COST_TEXT = /예산[^\n]{0,14}\d|\d[\d,.]*\s*(천만|백만|만|억)(?!\s*(명|개|회|부|뷰|팔로워))|\d{1,3}(,\d{3}){2}|\d\s*원/
+const WHEN_TEXT = /\d{1,2}\s*월|20\d{2}\s*[./-]\s*\d|\d{1,2}\/\d{1,2}|분기|반기|(이번|다음)\s*(달|주)|내년|연말|연초|(봄|여름|가을|겨울)(에|쯤|철|\s)/
+const WHERE_TEXT = /\d\s*(평|㎡|m2|제곱)|성수|홍대|한남|이태원|잠실|여의도|강남|압구정|신사동|청담|명동|종로|연남|합정|용산|북촌|서촌|을지로|부산|대구|대전|광주|제주|판교|백화점|더현대|코엑스|스타필드|[가-힣]{2,}(역|구청)\s*(근처|앞|쪽)/
+const COST_TEXT = /예산[^\n]{0,14}\d|예산[^\n]{0,8}[일이삼사오육칠팔구십백천]+\s*(만|억)|\d[\d,.]*\s*(천만|백만|만|억)(?!\s*(명|개|회|부|뷰|팔로워))|\d{1,3}(,\d{3}){2}|\d\s*원/
 export type Asked = '일정' | '장소' | '예산'
 /** 아직 적어 주지 않은 것만 */
 export function inquiryMissing(q: Facts): Asked[] {
@@ -63,6 +65,9 @@ const MORE: Record<InquiryKind, [string, RegExp]> = {
   '홍보·인터뷰': ['알리고 싶은 내용과 원하시는 형식 (기사 · 영상 · 인터뷰)', /기사|영상|릴스|인터뷰|게시/],
   기타: ['참고하고 계신 자료나 사례', /참고|사례|레퍼런스/],
 }
+/** 고객이 물은 것이 있으면 사람이 답을 적어야 보낼 수 있음 (빈 줄표가 있으면 메일 쓰기 창이 막음) */
+const ASKED = /[?？]|얼마|알고\s*싶|궁금|가능\s*(한가|한지|할까|할지|여부)|되나요|될까요|있나요|있을까요/
+const ASKED_COST = /얼마|(비용|금액|가격|단가|대관료|견적)[^\n]{0,14}([?？]|알고\s*싶|궁금|문의|알려)/
 /** 적어 준 일정과 장소를 되짚음 (긴 것 · 금액이 든 것은 뺌) */
 function echo(q: Facts): string {
   const { rows } = told(q)
@@ -79,7 +84,8 @@ export const inquiryStage = (q: Pick<InquiryBrief, 'state' | 'last_out_at'>, now
 export function inquiryMail(q: Pick<InquiryBrief, 'site' | 'brand' | 'person' | 'state' | 'last_out_at'> & Facts, me: Pick<Profile, 'name'>, now = Date.now()): { subject: string; body: string } {
   const kind = inquiryKind(q)
   const what = kind === '기타' ? '문의' : `${kind} 문의`
-  const missing = inquiryMissing(q)
+  // 비용을 물은 분에게 예산을 되묻지 않음
+  const missing = inquiryMissing(q).filter(k => k !== '예산' || !ASKED_COST.test(told(q).free))
   const stage = inquiryStage(q, now)
   const lines =
     // 고객이 물은 것에는 사람이 답을 적음 (빈 줄표가 있으면 보내지지 않음)
@@ -88,7 +94,7 @@ export function inquiryMail(q: Pick<InquiryBrief, 'site' | 'brand' | 'person' | 
     : stage === 7 ? [`${what} 검토에 도움이 필요하신지 여쭙고자 연락드립니다.`, '', '비슷한 사례가 필요하시면 이 메일로 알려 주세요.', '내부 검토 중이시면 결정 시기만 알려 주셔도 됩니다.']
     : stage === 14 ? [`${what} 건으로 마지막으로 연락드립니다.`, '', '지금은 진행이 어려우신 것으로 알고 정리해 두겠습니다.', '다시 필요하실 때 이 메일에 답해 주시면 이어서 도와드리겠습니다.']
     : q.state === '회신 대기' ? []
-    : [`문의해 주셔서 감사합니다. 보내 주신 ${what}를 잘 받았습니다.${echo(q)}`, '', ...first()]
+    : [`문의해 주셔서 감사합니다. 보내 주신 ${what}를 잘 받았습니다.${echo(q)}`, '', ...(ASKED.test(told(q).free) ? ['문의하신 내용에 답변드립니다.', '', '- ', ''] : []), ...first()]
   function first(): string[] {
     if (!missing.length) return ['자세한 내용은 통화로 여쭙고자 합니다.', '통화하기 편하신 날짜와 시간을 알려 주세요.']
     const { rows, free } = told(q)

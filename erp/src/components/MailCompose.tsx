@@ -40,7 +40,8 @@ export default function MailCompose({ opts }: { opts: ComposeOpts }) {
     const firm = (id: string | null) => clients.find(c => c.id === id)?.name
     const person = (c: Contact, near: boolean) => put(c.email, c.name, [c.title, firm(c.client_id)].filter(Boolean).join(' · '), near)
     // 이 프로젝트에 연결한 담당자 → 같은 거래처 담당자 → 메일에서 찾은 사람 → 나머지(찾을 때만)
-    const linked = links.map(l => contacts.find(c => c.id === l.contact_id)).filter((c): c is Contact => !!c?.email?.trim()).sort((a, b) => Number(b.is_primary) - Number(a.is_primary))
+    const linked = links.map(l => contacts.find(c => c.id === l.contact_id)).filter((c): c is Contact => !!c?.email?.trim())
+      .sort((a, b) => Number(!!cid && b.client_id === cid) - Number(!!cid && a.client_id === cid) || Number(b.is_primary) - Number(a.is_primary))
     linked.forEach(c => person(c, true))
     contacts.filter(c => cid && c.client_id === cid).sort((a, b) => Number(b.is_primary) - Number(a.is_primary)).forEach(c => person(c, true))
     found.forEach(f => put(f.email, f.contact_name ?? f.name, '메일에서 찾음', true))
@@ -49,8 +50,8 @@ export default function MailCompose({ opts }: { opts: ComposeOpts }) {
     contacts.forEach(c => person(c, false))
     clients.forEach(c => put(c.email, c.name, '거래처 대표 메일', false))
     profiles.filter(p => !p.is_agent && p.active !== false).forEach(p => put(p.email, p.name, '우리 팀', false))
-    return { projects, clients, templates: templates.filter(t => !t.is_ad), signs, people, // 연결한 담당자가 없으면 거래처의 대표 담당자
-      first: (linked[0] ?? contacts.find(c => cid && c.client_id === cid && c.is_primary && c.email?.trim()))?.email?.trim().toLowerCase() ?? null, draft }
+    return { projects, clients, templates: templates.filter(t => !t.is_ad), signs, people, // 거래처 사람 먼저, 없으면 비워 둠 (협력사 담당자에게 고객 글이 가지 않게)
+      first: (linked.find(c => !cid || c.client_id === cid) ?? contacts.find(c => cid && c.client_id === cid && c.is_primary && c.email?.trim()))?.email?.trim().toLowerCase() ?? null, draft }
   }, [api, opts], null)
   if (!base) return <Modal over wide title="메일 쓰기" onClose={closeCompose}><p className={error ? 'mcp-warn' : 'mcp-hint'} role={error ? 'alert' : 'status'}>{error ?? '받는 사람과 서명을 채우는 중입니다.'}</p></Modal>
   return <Editor opts={opts} base={base} />

@@ -37,8 +37,9 @@ before(async () => {
   create table profiles(id uuid primary key,name text,email text,active boolean default true,is_agent boolean default false,role text default 'member');
   insert into profiles values('${BOSS}','다온',null,true,false,'admin'),('${ME}','가온',null,true,false,'member'),('${MATE}','나래',null,true,false,'member'),('${BOT}','봇',null,true,true,'admin'),('${GONE}','다솜',null,false,false,'member');
   create table app_settings(key text primary key,value jsonb);create table private.personal_accounts(email text);
-  create table projects(id uuid primary key,code text,name text,status text check(status in ('문의','제안 · 견적','견적 제출','진행','NIC','완료','보류')),owner_id uuid,description text,category text,location text,start_date date,end_date date,contract_file_url text,closeout_at timestamptz,created_at timestamptz default now(),updated_at timestamptz);
-  create table contacts(id uuid primary key default gen_random_uuid(),name text,email text,created_at timestamptz default now());
+  create table projects(id uuid primary key,code text,name text,status text check(status in ('문의','제안 · 견적','견적 제출','진행','NIC','완료','보류')),owner_id uuid,client_id uuid,description text,category text,location text,start_date date,end_date date,contract_file_url text,closeout_at timestamptz,created_at timestamptz default now(),updated_at timestamptz);
+  create table clients(id uuid primary key default gen_random_uuid(),name text,category text,email text);
+  create table contacts(id uuid primary key default gen_random_uuid(),client_id uuid,name text,email text,created_at timestamptz default now());
   create table leave_records(id uuid,profile_id uuid,kind text,start_date date,end_date date,status text,created_at timestamptz);create table work_plans(id uuid,user_id uuid,day date,kind text,place text,status text,created_at timestamptz);
   create table ad_plans(id uuid,title text,status text,created_at timestamptz);create table ad_batches(id uuid,week_on date,status text,created_at timestamptz);
   create table payments(id uuid,direction text,status text,is_estimate boolean,due_date date,created_at timestamptz);
@@ -50,8 +51,9 @@ before(async () => {
   create table project_bids(project_id uuid primary key,due_at timestamptz,place text,owner_id uuid,created_at timestamptz default now());
   create table collab_rooms(id uuid primary key default gen_random_uuid(),project_id uuid,title text,created_by uuid,closed_at timestamptz,created_at timestamptz default now());create table collab_guests(id uuid,name text);
   create table collab_messages(id bigint,room_id uuid,user_id uuid,guest_id uuid,body text,created_at timestamptz,deleted_at timestamptz);
-  create table project_documents(id uuid primary key default gen_random_uuid(),project_id uuid,kind text,title text,status text default '초안',drive_id text,amount_supply bigint);
-  create table project_docs(project_id uuid,kind text);create table drawing_pins(project_id uuid,status text);
+  create table project_documents(id uuid primary key default gen_random_uuid(),project_id uuid,kind text,title text,status text default '초안',drive_id text,amount_supply bigint,doc_date date,created_at timestamptz default now());
+  create table project_docs(project_id uuid,kind text);create table portfolio_posts (idx bigint primary key, title text not null);
+  create table drawing_pins(project_id uuid,status text);
   create table drive_index(id text primary key,project_id uuid,name text,mime_type text,parent_id text,path text);
   create table design.estimates(id uuid primary key,project_id uuid);create table estimate_shares(estimate_id uuid,responded_at timestamptz);
   create table notifications(id bigint generated always as identity primary key,title text,link text,read_at timestamptz,read_by_system boolean default false);
@@ -68,7 +70,7 @@ before(async () => {
 })
 after(() => db.close())
 beforeEach(async () => {
-  await db.exec(`reset role;${['private.waiting_done', 'project_bids', 'mail_index', 'mail_outbox', 'project_documents', 'project_docs', 'drawing_pins', 'collab_rooms', 'drive_index', 'estimate_shares', 'design.estimates', 'contacts', 'notifications', 'private.portfolio_sites_off', 'projects'].map(t => `delete from ${t}`).join(';')}`)
+  await db.exec(`reset role;${['private.waiting_done', 'project_bids', 'mail_index', 'mail_outbox', 'project_documents', 'project_docs', 'drawing_pins', 'collab_rooms', 'drive_index', 'estimate_shares', 'design.estimates', 'contacts', 'clients', 'notifications', 'private.portfolio_sites_off', 'projects'].map(t => `delete from ${t}`).join(';')}`)
   for (const [id, code, name, status, owner] of [[P, 'TW2612-01', '솔빛 팝업', '제안 · 견적', ME], [NONE, 'AR2612-01', '담당 없는 일', '문의', null], [BID, 'TW2612-02', '입찰 건', '제안 · 견적', ME], [ADMINP, 'TW0000', '더위클리 관리', '제안 · 견적', ME]]) await put('projects', { id, code, name, status, owner_id: owner })
 })
 
@@ -120,6 +122,33 @@ test("손으로 낸 것: '제출'로 바꾼 때가 보낸 날 · '초안'으로 
   await db.exec('delete from mail_index'); await db.query(`update project_documents set status='초안' where id=$1`, [d.id]); assert.equal(await quote(), null)
   await db.query(`update project_documents set status='제출' where id=$1`, [d.id]); await out('m1', 0.2, { attachments: PDF })
   x = await quote(); assert.deepEqual([x.mail_id, x.kind], ['m1', '견적서'])
+})
+
+test("메일로 보낸 차수를 나중에 '제출'로 바꿔도 받은 답이 그대로 · 새로 만든 차수를 손으로 낸 것은 새로 셈", async () => {
+  await out('m1', 12, { attachments: PDF }); await got('r1', 10)
+  const d = await put('project_documents', { project_id: P, kind: '견적서', title: '1차', drive_id: 'x', created_at: day(5), doc_date: kday(-13) })
+  await db.query(`update project_documents set status='제출' where id=$1`, [d.id]); await db.query('update project_documents set submitted_at=$2 where id=$1', [d.id, day(7)])
+  let x = await quote(); assert.deepEqual([x.mail_id, x.answered, await list(ME, 'quote')], ['m1', true, []])
+  const e = await put('project_documents', { project_id: P, kind: '견적서', title: '2차', drive_id: 'y', created_at: day(8), doc_date: kday(-8) })
+  await db.query(`update project_documents set status='제출' where id=$1`, [e.id]); await db.query('update project_documents set submitted_at=$2 where id=$1', [e.id, day(6)])
+  x = await quote(); assert.deepEqual([x.mail_id, x.answered], [null, false])
+})
+
+test('협력사로 등록한 곳: 보낸 견적도 답도 아님 · 그 협력사가 이 프로젝트의 거래처면 고객', async () => {
+  const shop = await put('clients', { name: '나무공방', category: '협력사' }); await put('contacts', { client_id: shop.id, name: '나무', email: SHOP })
+  await out('m1', 9, { attachments: PDF }); await got('r1', 8)
+  await out('v1', 7, { thread_id: 't9', to_addr: SHOP, attachments: ['목공 견적서_체크.pdf'] })
+  let x = await quote(); assert.deepEqual([x.mail_id, x.answered, await list(ME, 'quote')], ['m1', true, []])
+  await db.query('update projects set client_id=$2 where id=$1', [P, shop.id]); x = await quote(); assert.deepEqual([x.mail_id, x.who, x.answered], ['v1', '나무', false])
+  await db.query('update projects set client_id=null where id=$1', [P]); await db.exec('delete from mail_index')
+  const d = await put('project_documents', { project_id: P, kind: '제안서', title: '제안', drive_id: 'x' })
+  await db.query(`update project_documents set status='제출' where id=$1`, [d.id]); await db.query('update project_documents set submitted_at=$2 where id=$1', [d.id, day(8)])
+  await got('v2', 6, { thread_id: 't9', from_addr: SHOP }); assert.deepEqual([(await quote()).answered, (await list(ME, 'quote')).length], [false, 1])
+})
+
+test("이름에 '내부 인테리어'나 '발주처'가 든 견적서도 보낸 견적", async () => {
+  for (const [i, name] of ['성수 매장 내부 인테리어 견적서.pdf', '발주처 제출용 견적서.pdf'].entries()) { await db.exec('delete from mail_index'); await out(`n${i}`, 7, { attachments: [name] }); assert.equal((await quote())?.kind, '견적서', name) }
+  for (const name of ['내부 검토 견적서.pdf', '내부용 견적서.pdf', '발주 견적서.pdf']) { await db.exec('delete from mail_index'); await out('x', 7, { attachments: [name] }); assert.equal(await quote(), null, name) }
 })
 
 test('답: 같은 상대나 같은 대화 · 협력업체와 반송 메일은 답이 아님 · 고객 링크의 응답도 답', async () => {

@@ -129,7 +129,7 @@ export default function Projects() {
   if (selectedId && !wide) {
     return (
       <Shell active="projects">
-        {selected ? <ProjectDetail project={selected} data={data} onEdit={() => setEditing(selected)} onBack={() => go({ id: null })} /> : <Empty>{loading ? '불러오는 중…' : '프로젝트를 찾을 수 없습니다.'}</Empty>}
+        {selected ? <ProjectDetail key={selected.id} project={selected} data={data} onEdit={() => setEditing(selected)} onBack={() => go({ id: null })} /> : <Empty>{loading ? '불러오는 중…' : '프로젝트를 찾을 수 없습니다.'}</Empty>}
         {editing && <ProjectForm key={editing === 'new' ? 'new' : editing.id} project={editing === 'new' ? null : editing} clients={data.clients} onClose={() => setEditing(null)} onSaved={id => go({ id })} />}
       </Shell>
     )
@@ -701,7 +701,7 @@ function ProjectDetail({ project: p, data, onEdit, onBack, panel = false }: { pr
           <FolderOpen size={13} /> 드라이브{projectDriveUrl(p).exact ? '' : ' 찾기'}
         </a>
         <ProjectMailWrite project={p} />
-        {(p.status === '진행' || p.status === '완료') && <button type="button" className="btn btn-outline btn-sm" onClick={() => setReport(true)} title="이번 주 한 일과 현장 사진을 고객에게 보낼 PDF 로"><FileText size={13} /> 진행 보고</button>}
+        {(p.status === '진행' || p.status === '완료') && <button type="button" className="btn btn-outline btn-sm" onClick={() => setReport(true)} title="한 주 동안 한 일과 현장 사진을 고객에게 보낼 PDF 로"><FileText size={13} /> 진행 보고</button>}
         <button
           type="button"
           className="icon-btn sm"

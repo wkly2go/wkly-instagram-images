@@ -37,7 +37,9 @@ export function ProjectCloseout({ project: p, tasks, onEdit }: { project: Projec
   }, [api, p.id, version], null)
   const data = got.data
   const items = useMemo(() => (data ? closeoutItems({ project: p, payments: data.payments, tasks, facts: data.facts }) : []), [p, data, tasks])
-  const saved = (p.lessons ?? '').trim()
+  // 방금 저장한 참고할 점 — 목록을 다시 받기 전에는 p.lessons 가 옛 글이라, 이것이 없으면 마감할 때 자료로 채운 글이 덮음
+  const [kept, setKept] = useState<string | null>(null)
+  const saved = (kept ?? p.lessons ?? '').trim()
   const draft = useMemo(() => (saved || !data ? saved : lessonsDraft({ project: p, payments: data.payments, tasks, logs: data.logs, nameOf: profileName })), [p, saved, data, tasks, profileName])
   const [typed, setTyped] = useState<string | null>(null)
   if (!due) return null
@@ -49,12 +51,17 @@ export function ProjectCloseout({ project: p, tasks, onEdit }: { project: Projec
     if (!(await run(() => api.saveProject({ id: p.id, ...patch } as Partial<Project>)))) return
     toast(said, () => void api.saveProject({ id: p.id, ...undo } as Partial<Project>).then(bump, () => toast('되돌리지 못했습니다. 다시 눌러 주세요.')))
   }
-  const saveLessons = async () => { if (await run(() => api.saveProject({ id: p.id, lessons: tidyLessons(text) || null } as Partial<Project>), '참고할 점을 저장했습니다.')) setTyped(null) }
+  const saveLessons = async () => {
+    const lessons = tidyLessons(text)
+    if (!(await run(() => api.saveProject({ id: p.id, lessons: lessons || null } as Partial<Project>), '참고할 점을 저장했습니다.'))) return
+    setKept(lessons)
+    setTyped(lessons)
+  }
   // 상태와 마감을 한 번에 저장해야 '마감 점검' 알림이 새로 나가지 않음
   const close = () => {
     const lessons = tidyLessons(text) || null
     return save({ ...(ended ? { status: '완료' as const } : {}), closeout_at: new Date().toISOString(), closeout_by: me.id, ...(lessons !== (saved || null) ? { lessons } : {}) },
-      { ...(ended ? { status: p.status } : {}), closeout_at: null, closeout_by: null, lessons: p.lessons ?? null }, '마감했습니다. 끝난 프로젝트 카드에서 다시 볼 수 있습니다.')
+      { ...(ended ? { status: p.status } : {}), closeout_at: null, closeout_by: null, lessons: saved || null }, '마감했습니다. 끝난 프로젝트 카드에서 다시 볼 수 있습니다.')
   }
   const closeRoom = async (id: string) => {
     if (!(await run(() => api.updateCollabRoom(id, { closed_at: new Date().toISOString() })))) return

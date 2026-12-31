@@ -35,6 +35,23 @@ test('이미 적어 준 것은 묻지 않음: 이름표가 있는 줄 · 글 · 
   assert.deepEqual(inquiryMissing(q({ category: '인터뷰 문의' })), ['일정', '예산'])
 })
 
+test('글로만 적은 것도 알아봄 · 전화번호와 구독자 수 · 매출을 일정이나 예산으로 읽지 않음', () => {
+  const m = (detail: string) => inquiryMissing(q({ category: '팝업스토어 대행 문의', detail }))
+  for (const t of ['더현대 서울 5월, 예산 1억', '코엑스 5월, 예산 1억', '다음 주 금토일 성수, 예산 500만', '3월에 홍대에서 하려 합니다. 예산은 삼천만원 정도입니다']) assert.deepEqual(m(t), [], t)
+  assert.deepEqual(m('성수에서 팝업을 하고 싶습니다. 010-1234-5678로 연락 주세요'), ['일정', '예산'])
+  assert.deepEqual(m('구독자 10만 채널입니다. 3월 성수'), ['예산'])
+  assert.deepEqual(m('연 매출 30억 브랜드, 3월 성수'), ['예산'])
+})
+
+test('고객이 처음부터 물은 것: 답을 적을 자리가 생기고 적기 전에는 보내지지 않음 · 비용을 물으면 예산을 되묻지 않음', () => {
+  for (const detail of ['대관료가 얼마인지 알고 싶습니다. 3월 성수', '브랜드 인터뷰를 하고 싶습니다. 비용이 얼마인가요?', '저희 팝업스토어 소개 가능할까요? 3월 5일부터 성수에서 합니다']) {
+    const m = write(q({ detail }))
+    assert.match(mailProblem(draft(m), rule)!, /비어 있는 줄표/, detail)
+    if (/얼마/.test(detail)) assert.doesNotMatch(m.body, /예산/, detail)
+  }
+  assert.equal(mailProblem(draft(write(q({ detail: '3월에 성수에서 팝업을 하고 싶습니다.' }))), rule), null)
+})
+
 test('첫 답장: 빠진 것만 번호로 묻고, 다 적었으면 통화할 시간만 물음', () => {
   const part = q({ category: '팝업스토어 대행 문의', person: '김새벽', detail: '목적: 신제품 출시\n기간·오픈: 3월 초 2주\n메모: 성수 쪽을 보고 있습니다.' })
   assert.match(write(part).body, /^안녕하세요, 김새벽님\.\n더위클리 가온입니다\.\n\n문의해 주셔서 감사합니다\. 보내 주신 팝업 대행 문의를 잘 받았습니다\. 적어 주신 일정\(3월 초 2주\)을 확인했습니다\./)

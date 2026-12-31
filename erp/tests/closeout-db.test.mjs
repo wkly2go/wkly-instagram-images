@@ -1,4 +1,5 @@
 // 프로젝트 마감 DB (20261220120000 · 20261231239000 의 마감 · 준공 현장 부분) — 이름은 모두 지어낸 것
+import { sameSite } from '../supabase/functions/portfolio-update/rules.ts'
 import { after, before, beforeEach, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
@@ -32,6 +33,7 @@ before(async () => {
   create table projects(id uuid primary key,code text,name text,category text default '팝업',status text,owner_id uuid,description text,location text,start_date date,end_date date,contract_file_url text,lessons text);
   create table drive_index(id uuid primary key default gen_random_uuid(),project_id uuid,path text,name text,mime_type text,parent_id text);
   create table project_docs(project_id uuid,kind text);create table project_documents(project_id uuid,kind text,status text default '초안');
+  create table portfolio_posts (idx bigint primary key, title text not null);
   create table drawing_pins(project_id uuid,status text);create table collab_rooms(id uuid primary key default gen_random_uuid(),project_id uuid,title text,closed_at timestamptz,created_at timestamptz default now());
   create table notifications(id bigint generated always as identity primary key,user_id uuid,kind text,title text,body text,link text,read_at timestamptz,read_by_system boolean default false);
   create function notify(uuid,text,text,text,text)returns void language sql security definer as $$insert into public.notifications(user_id,kind,title,body,link)values($1,$2,$3,$4,$5)$$;
@@ -100,5 +102,11 @@ test('준공 현장: 관리자만 · 완료이고 준공 사진 3개부터 · �
   await assert.rejects(user(BOSS, 'select * from private.portfolio_sites_off'), /permission denied/)
   await user(BOSS, 'select portfolio_site_skip($1)', [P1]); await user(BOSS, 'select portfolio_site_skip($1)', [P1]); assert.deepEqual(await sites(), [])
   await user(BOSS, 'select portfolio_site_skip($1, false)', [P1]); assert.equal((await sites()).length, 1)
+  // 이미 홈페이지에 있는 현장은 뺌 (rules.ts sameSite 와 같은 답)
+  for (const [title, same] of [['시험새벽상점 팝업', true], ['[시공] 시험 새벽상점 팝업 성수', true], ['성수 팝업', false], ['[시험] 새벽상점 전시', false]]) {
+    await db.query(`insert into portfolio_posts values (1,$1) on conflict (idx) do update set title=excluded.title`, [title.normalize('NFD')])
+    assert.equal((await sites()).length, same ? 0 : 1, title); assert.equal(sameSite(title, '[시험] 새벽상점 팝업'), same, title)
+  }
+  await db.exec('delete from portfolio_posts')
   await db.query(`update projects set code='AR0000' where id=$1`, [P1]); assert.deepEqual(await sites(), [], '경영업무는 빼고')
 })
