@@ -4,7 +4,7 @@
 import { toDecide } from './docConfirm.ts'
 import type { ApprovalSummary, Task } from './types'
 
-export type WaitKind = 'approval' | 'leave' | 'plan' | 'ad' | 'pay' | 'inquiry' | 'inquiry_old' | 'mail' | 'sent' | 'fix' | 'bid' | 'guest' | 'ask' | 'tasks' | 'review'
+export type WaitKind = 'approval' | 'leave' | 'plan' | 'ad' | 'pay' | 'inquiry' | 'inquiry_old' | 'mail' | 'sent' | 'fix' | 'bid' | 'guest' | 'tasks' | 'review'
 
 /** DB 함수가 돌려주는 한 줄 */
 export interface WaitRow {
@@ -41,7 +41,7 @@ const kst = (ms: number) => new Date(ms + KST).toISOString()
 const daysTo = (ms: number, now: number) => Math.floor((ms + KST) / DAY) - Math.floor((now + KST) / DAY)
 const time = (s: string | null | undefined) => { const t = s ? Date.parse(s) : NaN; return Number.isNaN(t) ? null : t }
 
-const TAG: Record<WaitKind, string> = { approval: '결재', leave: '휴가 신청', plan: '근무 신청', ad: '광고 승인', pay: '결제', inquiry: '문의', inquiry_old: '문의', mail: '메일 답장', sent: '보낸 메일', fix: '고칠 문서', bid: '제출 마감', guest: '협업방', ask: '업무 지시', tasks: '할 일', review: '검수' }
+const TAG: Record<WaitKind, string> = { approval: '결재', leave: '휴가 신청', plan: '근무 신청', ad: '광고 승인', pay: '결제', inquiry: '문의', inquiry_old: '문의', mail: '메일 답장', sent: '보낸 메일', fix: '고칠 문서', bid: '제출 마감', guest: '협업방', tasks: '할 일', review: '검수' }
 /** 여러 건을 묶은 줄: 한 건짜리 급한 것 뒤에 */
 const BUNDLE: WaitKind[] = ['inquiry_old', 'tasks', 'review']
 /** 시각까지 정해진 것 (나머지는 날짜만) */
@@ -90,17 +90,19 @@ export function waitingItems(i: WaitInput): WaitItem[] {
   const out: WaitItem[] = i.rows.map(r => item(r, r.k === 'sent' ? { who: null } : {}))
   for (const a of toDecide(i.approvals, i.me))
     out.push(item({ k: 'approval', ref: a.id, title: a.title, who: i.nameOf?.(a.requested_by) || null, project: i.projectOf?.(a.project_id) ?? null, at: a.created_at, due: a.due ?? null, link: `/approvals?id=${a.id}`, n: 1 }, { approval: a, ...(a.kind ? { tag: a.kind } : {}) }))
-  const mine = i.tasks.filter(t => t.assignee_id === i.me.id && t.status !== '완료')
+  // 할 일은 건수 한 줄만 (개인 업무의 '내 할 일' 표와 겹치지 않게). 이미 제 줄이 있는 것(고칠 문서 · 제출 · 문의 답장)은 두 번 세지 않음
+  const own = new Set(i.rows.flatMap(r => (r.k === 'fix' ? [r.ref] : r.k === 'bid' ? [`bid:${r.ref}:submit`] : r.k === 'inquiry' ? [`inquiry:${r.ref}`] : [])))
+  const mine = i.tasks.filter(t => t.assignee_id === i.me.id && t.status !== '완료' && !own.has(t.id) && !own.has(t.origin_ref ?? ''))
   const late = mine.filter(t => t.due_date && t.due_date < today).length
   const due = mine.filter(t => t.due_date === today).length
-  if (late + due)
-    out.push({ k: 'tasks', ref: 'tasks', title: [due && `오늘 마감 ${due}건`, late && `기한 지난 것 ${late}건`].filter(Boolean).join(' · '), who: null, project: null, at: null, due: null, link: late ? '/overdue' : '/projects?view=mine', n: late + due, tag: TAG.tasks, why: late ? '기한 지남' : '오늘까지', hot: late > 0 })
-  // 다른 팀원이 맡겼는데 아직 시작하지 않은 일 (최근 이레). 오늘 · 지난 것은 위 한 줄에, 자동으로 만든 할 일은 그 종류의 줄에 이미 있음
-  for (const t of mine) {
-    const from = t.created_by !== i.me.id ? i.person(t.created_by) : null
-    if (from && t.status === '할 일' && !t.origin_ref && !(t.due_date && t.due_date <= today) && i.now - (time(t.created_at) ?? 0) < 7 * DAY)
-      out.push(item({ k: 'ask', ref: t.id, title: t.title, who: from, project: i.projectOf?.(t.project_id) ?? null, at: t.created_at, due: null, link: `/projects?view=tasks&task=${t.id}`, n: 1 }))
-  }
+  // 다른 팀원이 맡겼는데 아직 시작하지 않은 일
+  const given = mine.filter(t => t.status === '할 일' && !t.origin_ref && !(t.due_date && t.due_date <= today) && t.created_by !== i.me.id && i.person(t.created_by))
+  if (late + due + given.length)
+    out.push({
+      k: 'tasks', ref: 'tasks', title: [due && `오늘 마감 ${due}건`, late && `기한 지난 것 ${late}건`, given.length && `맡겨 받은 일 ${given.length}건`].filter(Boolean).join(' · '),
+      who: [...new Set(given.map(t => i.person(t.created_by)))].slice(0, 2).join(' · ') || null, project: null, at: null, due: null,
+      link: due || given.length ? '/projects?view=mine' : '/overdue', n: late + due + given.length, tag: TAG.tasks, why: late ? '기한 지남' : due ? '오늘까지' : '시작 전', hot: late > 0,
+    })
   if (i.review) out.push({ k: 'review', ref: 'review', title: i.review.text, who: i.review.sub, project: null, at: null, due: null, link: i.review.to, n: 1, tag: TAG.review, why: '확인 대기', hot: false })
   // 묶은 줄은 뒤로 → 빨강 먼저 → 마감 가까운 순 → 오래 기다린 순
   const rank = (x: WaitItem) => (BUNDLE.includes(x.k) ? 2 : x.hot ? 0 : 1)

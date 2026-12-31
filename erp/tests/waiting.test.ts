@@ -46,15 +46,17 @@ test('급한 것 → 오래 기다린 것 → 묶음 순서', () => {
   assert.equal(items[0].tag, '지출')
 })
 
-test('할 일은 한 줄로 · 팀원이 맡긴 새 일만 따로', () => {
+test('할 일은 건수 한 줄로 · 맡겨 받은 일도 여기에 · 이미 제 줄이 있는 것은 두 번 세지 않음', () => {
   const items = run({ tasks: [
     task('today', { due_date: '2026-12-31', created_by: 'mate' }), task('late', { due_date: '2026-12-30' }), task('done', { due_date: '2026-12-30', status: '완료' }), task('notmine', { due_date: '2026-12-30', assignee_id: 'x' }),
-    task('asked', { created_by: 'mate' }), task('started', { created_by: 'mate', status: '진행 중' }), task('auto', { created_by: 'mate', origin_ref: 'docfix:1' }), task('bot', { created_by: 'bot' }), task('old', { created_by: 'mate', created_at: '2026-12-01T00:00:00Z' }),
+    task('asked', { created_by: 'mate', created_at: '2026-12-01T00:00:00Z' }), task('started', { created_by: 'mate', status: '진행 중' }), task('auto', { created_by: 'mate', origin_ref: 'studio:1' }), task('bot', { created_by: 'bot' }),
   ] as never[] })
-  assert.deepEqual(items.map(x => [x.k, x.title]), [['ask', 'asked'], ['tasks', '오늘 마감 1건 · 기한 지난 것 1건']])
-  assert.equal(items[0].who, '나래')
-  assert.equal(items[1].n, 2)
+  assert.deepEqual(items.map(x => [x.k, x.title, x.who, x.n, x.link]), [['tasks', '오늘 마감 1건 · 기한 지난 것 1건 · 맡겨 받은 일 1건', '나래', 3, '/projects?view=mine']])
+  assert.deepEqual(run({ tasks: [task('late', { due_date: '2026-12-30' })] as never[] }).map(x => [x.link, x.hot]), [['/overdue', true]])
   assert.deepEqual(run({ tasks: [task('free')] as never[] }), [])
+  const own = [task('f', { due_date: '2026-12-31', origin_ref: 'docfix:a' }), task('b', { due_date: '2026-12-31', origin_ref: 'bid:P:submit' }), task('i', { due_date: '2026-12-31', origin_ref: 'inquiry:Q' })] as never[]
+  assert.deepEqual(run({ tasks: own, rows: [row('fix', 'f'), row('bid', 'P'), row('inquiry', 'Q')] }).filter(x => x.k === 'tasks'), [])
+  assert.equal(run({ tasks: own })[0].n, 3) // 서버 목록을 못 받았으면 할 일 줄에 남음
 })
 
 test('접으면 다섯 줄 · 한 종류는 먼저 두 줄까지', () => {

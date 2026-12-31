@@ -16,7 +16,7 @@ const SHOW = window.matchMedia('(max-width: 640px)').matches ? 3 : 5
 const STALE = 60_000
 const GO: Partial<Record<WaitItem['k'], string>> = { tasks: '정리하기', pay: '결제 보기', inquiry: '답하기', inquiry_old: '정리하기', sent: '열어서 확인', review: '확인하기' }
 
-export function WaitingForMe({ approvals, tasks, projects, loading }: { approvals: ApprovalSummary[]; tasks: Task[]; projects: Project[]; /** 결재 · 할 일을 아직 받는 중 */ loading: boolean }) {
+export function WaitingForMe({ approvals, tasks, projects, loading, error, retry }: { approvals: ApprovalSummary[]; tasks: Task[]; projects: Project[]; /** 결재 · 할 일을 아직 받는 중 */ loading: boolean; error: unknown; retry: () => void }) {
   const { api, me, version, profiles, profileName, toast, bump } = useApp()
   const { busy, run } = useAction()
   const [all, setAll] = useState(false)
@@ -50,9 +50,12 @@ export function WaitingForMe({ approvals, tasks, projects, loading }: { approval
     rows: got.data.rows, review: got.data.review, approvals, tasks, me, now: Date.now(), person: human,
     nameOf: id => (id ? profileName(id) : ''), projectOf: id => projects.find(p => p.id === id)?.name ?? null,
   })
-  const wait = loading || (got.loading && !got.data.ok)
   const failed = !got.data.ok && !got.loading
-  const shown = all ? items : firstLines(items, SHOW)
+  // 두 자료가 다 온 뒤에 한 번에 보임: 한쪽만 먼저 보이면 누르려는 순간 줄이 밀려 다른 '승인'을 누르게 됨 · 한 번 보인 뒤에는 새로 읽어도 그대로 둠
+  const settled = useRef(false)
+  if (!loading && (got.data.ok || failed)) settled.current = true
+  const n = settled.current ? items.length : 0
+  const shown = !settled.current ? [] : all ? items : firstLines(items, SHOW)
   const skip = async (x: WaitItem) => {
     if (!(await run(() => api.skipWaiting(x.k, x.ref, true)))) return
     toast('답할 것 없음으로 넘겼습니다. 새로 오면 다시 올라옵니다.', () => void api.skipWaiting(x.k, x.ref, false).then(bump, () => toast('되돌리지 못했습니다. 다시 눌러 주세요.')))
@@ -62,15 +65,15 @@ export function WaitingForMe({ approvals, tasks, projects, loading }: { approval
     <section className="wfm" aria-label="나를 기다리는 것" data-no-fold>
       <div className="wfm-h">
         <h2>나를 기다리는 것</h2>
-        {items.length > 0 && <Badge tone={items.some(x => x.hot) ? 'red' : 'yellow'}>{items.length}</Badge>}
-        {!items.length && !failed && <span className="wfm-none">{wait ? '불러오는 중…' : '지금 처리할 것이 없습니다.'}</span>}
+        {n > 0 && <Badge tone={items.some(x => x.hot) ? 'red' : 'yellow'}>{n}</Badge>}
+        {!n && !failed && !error && <span className="wfm-none">{!settled.current ? '불러오는 중…' : '지금 처리할 것이 없습니다.'}</span>}
         <span className="grow" />
         <Link to="/chat?view=activity" className="wfm-more">알림 보기 ›</Link>
       </div>
-      {failed && (
+      {settled.current && (failed || !!error) && (
         <p className="wfm-fail" role="alert">
-          문의 · 메일 · 신청을 불러오지 못했습니다{items.length ? '. 아래는 결재와 할 일만입니다' : ''}.{' '}
-          <button type="button" className="link-btn" onClick={reload}>다시 불러오기</button>
+          {failed ? '문의 · 메일 · 신청을' : '결재와 할 일을'} 불러오지 못했습니다{n ? '. 아래가 전부가 아닙니다' : ''}.{' '}
+          <button type="button" className="link-btn" onClick={() => { if (failed) reload(); if (error) retry() }}>다시 불러오기</button>
         </p>
       )}
       {shown.length > 0 && (
@@ -90,9 +93,10 @@ export function WaitingForMe({ approvals, tasks, projects, loading }: { approval
                       <Link to={x.link} className="btn btn-outline btn-sm">보기</Link>
                       <Button size="sm" kind="yellow" disabled={busy} onClick={() => void run(() => (x.k === 'leave' ? api.decideLeave(x.ref, '승인') : api.decideWorkPlan(x.ref, '승인')), '승인했습니다.')}>승인</Button>
                     </>
+                    // 받는 사람은 회사 메일함에서 읽어 채움. 못 읽으면 다른 담당자가 들어가지 않게 빈칸 (to: [])
                     : x.k === 'mail' ? <>
                       <Button size="sm" kind="outline" disabled={busy} onClick={() => void skip(x)}>답할 것 없음</Button>
-                      <Button size="sm" kind="yellow" onClick={() => openCompose({ projectId: new URLSearchParams(x.link.split('?')[1]).get('id'), replyMail: x.ref, subject: x.title })}>답장</Button>
+                      <Button size="sm" kind="yellow" onClick={() => openCompose({ projectId: new URLSearchParams(x.link.split('?')[1]).get('id'), replyMail: x.ref, to: [], subject: x.title })}>답장</Button>
                     </>
                     : <>
                       {x.k === 'guest' && <Button size="sm" kind="outline" disabled={busy} onClick={() => void skip(x)}>답할 것 없음</Button>}
@@ -104,7 +108,7 @@ export function WaitingForMe({ approvals, tasks, projects, loading }: { approval
           })}
         </ul>
       )}
-      {items.length > SHOW && <button type="button" className="btn btn-ghost btn-sm wfm-all" aria-expanded={all} onClick={() => setAll(!all)}>{all ? '접기' : `나머지 ${items.length - shown.length}건 더 보기`}</button>}
+      {n > SHOW && <button type="button" className="btn btn-ghost btn-sm wfm-all" aria-expanded={all} onClick={() => setAll(!all)}>{all ? '접기' : `나머지 ${items.length - shown.length}건 더 보기`}</button>}
     </section>
   )
 }

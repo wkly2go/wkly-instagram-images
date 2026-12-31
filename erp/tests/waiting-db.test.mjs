@@ -42,7 +42,7 @@ before(async () => {
   create table mail_index(id text primary key,thread_id text,from_name text,from_addr text,to_addr text,subject text,snippet text,sent_at timestamptz,labels text[],project_ids uuid[]);
   create table mail_outbox(id uuid primary key default gen_random_uuid(),author_id uuid,project_id uuid,subject text,status text,asked_at timestamptz,updated_at timestamptz default now(),gmail_thread text,reply_mail text);
   create table tasks(id uuid primary key default gen_random_uuid(),title text,assignee_id uuid,created_by uuid,project_id uuid,status text default '할 일',due_date date,origin_ref text,created_at timestamptz default now());
-  create table project_bids(project_id uuid primary key,due_at timestamptz,place text,created_at timestamptz default now());
+  create table project_bids(project_id uuid primary key,due_at timestamptz,place text,owner_id uuid,created_at timestamptz default now());
   create table collab_rooms(id uuid primary key default gen_random_uuid(),project_id uuid,title text,created_by uuid,closed_at timestamptz);create table collab_guests(id uuid primary key default gen_random_uuid(),name text);
   create table collab_messages(id bigint generated always as identity primary key,room_id uuid,user_id uuid,guest_id uuid,body text,created_at timestamptz default now(),deleted_at timestamptz);
   create table approvals(id uuid primary key default gen_random_uuid(),kind text,title text,status text default '대기',payload jsonb,requested_by uuid,approver_id uuid,decided_by uuid,decision_comment text);
@@ -58,7 +58,7 @@ before(async () => {
   await db.exec(sql); await db.exec(sql)
 })
 after(() => db.close())
-beforeEach(() => db.exec(`reset role;${['leave_records', 'work_plans', 'ad_plans', 'ad_batches', 'payments', 'web_inquiries', 'private.sales_inquiry_threads', 'mail_index', 'mail_outbox', 'tasks', 'project_bids', 'collab_messages', 'collab_rooms', 'collab_guests', 'approvals', 'notifications', 'private.waiting_done'].map(t => `delete from ${t}`).join(';')}`))
+beforeEach(() => db.exec(`reset role;${['leave_records', 'work_plans', 'ad_plans', 'ad_batches', 'payments', 'web_inquiries', 'private.sales_inquiry_threads', 'mail_index', 'mail_outbox', 'tasks', 'project_bids', 'collab_messages', 'collab_rooms', 'collab_guests', 'approvals', 'notifications', 'private.waiting_done'].map(t => `delete from ${t}`).join(';')};delete from app_settings where key='inquiry_owner'`))
 
 test('권한: 로그인하지 않으면 못 부르고, 속 함수 · 표는 누구도 직접 못 씀 · AI 와 그만둔 사람은 빈 목록', async () => {
   await put('leave_records', { profile_id: ME, kind: '연차', start_date: kday(2), end_date: kday(2) })
@@ -94,6 +94,9 @@ test('문의: 웹 문의함의 바로 응대와 같은 규칙 · 담당에게, �
   assert.deepEqual((await refs(ME, 'inquiry')).sort(), [mine.id, reply.id].sort())
   assert.equal((await list(ME)).find(r => r.k === 'inquiry_old').n, 2)
   assert.deepEqual((await refs(BOSS, 'inquiry')).sort(), [none.id, gone.id].sort())
+  // 고객 상담 담당을 정해 두면 대표에게 올라오지 않음
+  await db.query(`insert into app_settings values('inquiry_owner',to_jsonb($1::text))`, [MATE])
+  assert.deepEqual([await refs(BOSS, 'inquiry'), (await refs(MATE, 'inquiry')).sort()], [[], [none.id, gone.id].sort()])
 })
 
 test('메일: 마지막 말이 상대인 대화만 · 보낸 사람 → 프로젝트 담당 → 관리자', async () => {
@@ -112,11 +115,16 @@ test('메일: 마지막 말이 상대인 대화만 · 보낸 사람 → 프로�
   await mail('b1', { thread_id: 't2', project_ids: [P2] }); assert.deepEqual([await refs(BOSS, 'mail'), await refs(ME, 'mail')], [['b1'], []])
 })
 
-test('메일: 자동 발신 · 반응 · 끝난 프로젝트 · 안 붙은 메일 · 2주 지난 것 · 문의 대화는 빼고', async () => {
+test('메일: 자동 발신 · 반응 · 끝난 프로젝트 · 안 붙은 메일 · 한 달 지난 것 · 위에 있는 문의 대화는 빼고', async () => {
   await mail('a', { thread_id: 'a', from_addr: 'no-reply@shop.example' }); await mail('b', { thread_id: 'b', snippet: '하늘님이 Gmail을 통해 반응했습니다' })
-  await mail('c', { thread_id: 'c', project_ids: [PDONE] }); await mail('d', { thread_id: 'd', project_ids: [] }); await mail('e', { thread_id: 'e', sent_at: ago(24 * 15) }); await mail('s', { thread_id: 's', labels: ['SPAM'] })
+  await mail('c', { thread_id: 'c', project_ids: [PDONE] }); await mail('d', { thread_id: 'd', project_ids: [] }); await mail('e', { thread_id: 'e', sent_at: ago(24 * 31) }); await mail('s', { thread_id: 's', labels: ['SPAM'] })
   await mail('f', { thread_id: 'f' }); await put('private.sales_inquiry_threads', { inquiry_id: randomUUID(), state: '회신 대기', thread_id: 'f' })
   assert.deepEqual(await list(ME), [])
+  // 전화로 응대 완료한 문의 · 리포트 신청에서 이어진 메일은 문의 줄에 없으니 메일로
+  for (const [t, more, seen] of [['g', { status: '응대 완료' }, true], ['h', { kind: '리포트 신청' }, true], ['j', {}, false]]) {
+    const w = await inq({ assignee: MATE, ...more }); await mail(t, { thread_id: t }); await put('private.sales_inquiry_threads', { inquiry_id: w.id, state: '미응대', thread_id: t })
+    assert.equal((await refs(ME, 'mail')).includes(t), seen, t)
+  }
 })
 
 test("'답할 것 없음': 내 줄에만 · 되돌리기 · 새 메일이 오면 다시", async () => {
@@ -132,15 +140,19 @@ test("'답할 것 없음': 내 줄에만 · 되돌리기 · 새 메일이 오면
 
 test('보낸 메일 · 고칠 문서 · 제출 마감은 본인 것만', async () => {
   const bad = await put('mail_outbox', { author_id: ME, project_id: P1, subject: '견적', status: '확인 필요', asked_at: ago(2) })
-  await put('mail_outbox', { author_id: ME, status: '보내는 중', asked_at: ago(0.05) }); await put('mail_outbox', { author_id: ME, status: '작성 중' }); await put('mail_outbox', { author_id: ME, status: '보내지 못함', asked_at: ago(24 * 40), updated_at: ago(24 * 40) })
+  await put('mail_outbox', { author_id: ME, status: '보내는 중', asked_at: ago(0.05) }); await put('mail_outbox', { author_id: ME, status: '작성 중' }); const again = await put('mail_outbox', { author_id: ME, status: '작성 중', asked_at: ago(24 * 40), updated_at: ago(1) })
   const fix = await put('tasks', { title: '[고칠 것] 견적서 2차', assignee_id: ME, created_by: BOSS, project_id: P1, due_date: kday(0), origin_ref: 'docfix:x' })
   await put('project_bids', { project_id: P1, due_at: ago(-20), place: '나라장터' }); const sub = await put('tasks', { title: '제출', assignee_id: ME, origin_ref: `bid:${P1}:submit` })
   const mine = await list(ME)
-  assert.deepEqual(mine.map(r => [r.k, r.ref]).sort(), [['bid', P1], ['fix', fix.id], ['sent', bad.id]].sort())
+  assert.deepEqual(mine.map(r => [r.k, r.ref]).sort(), [['bid', P1], ['fix', fix.id], ['sent', bad.id], ['sent', again.id]].sort())
+  assert.equal(mine.find(r => r.ref === again.id).who, '보내지 못함')
   assert.equal(mine.find(r => r.k === 'fix').title, '견적서 2차')
-  assert.equal(mine.find(r => r.k === 'sent').link, `/projects?id=${P1}&mail=${bad.id}`)
+  assert.equal(mine.find(r => r.ref === bad.id).link, `/projects?id=${P1}&mail=${bad.id}`)
   assert.deepEqual([await list(MATE), await list(BOSS)], [[], []])
-  await db.query(`update tasks set status='완료' where id=any($1)`, [[fix.id, sub.id]]); assert.deepEqual((await list(ME)).map(r => r.k), ['sent'])
+  await db.query(`update tasks set status='완료' where id=any($1)`, [[fix.id]]); await db.query('update tasks set assignee_id=null where id=$1', [sub.id])
+  assert.deepEqual([(await list(ME)).map(r => r.k), await refs(BOSS)], [['sent', 'sent'], [P1]])
+  await db.query('update project_bids set owner_id=$1', [MATE]); assert.deepEqual([await refs(BOSS), await refs(MATE)], [[], [P1]])
+  await db.exec(`update tasks set status='완료'`); assert.deepEqual(await list(MATE), [])
 })
 
 test('협업방: 손님이 마지막에 말한 방만 · 마지막에 답한 팀원 → 만든 사람', async () => {
@@ -161,7 +173,12 @@ test('처리하면 종에서도 읽음: 결재는 그 알림만 · 신청은 남
   await db.query(`update approvals set status='승인',decided_by=$2 where id=$1`, [a.id, BOSS])
   assert.deepEqual([await unread(), await unread(ME)], [['운반 · 지출'], ['자재 · 승인됨']])
   await db.exec('delete from notifications')
+  // 묶음 알림은 한 건만 처리해서는 읽음이 되지 않음
+  const b = await one(`select id from approvals where status='대기'`)
+  for (const n of ['3', '1']) await put('notifications', { user_id: BOSS, kind: '승인', title: `3일 넘게 기다리는 결재 · 신청 ${n}건`, link: `/approvals?id=${b.id}` })
+  await db.query(`update approvals set status='반려',decided_by=$2 where id=$1`, [b.id, BOSS]); assert.deepEqual(await unread(), ['3일 넘게 기다리는 결재 · 신청 3건']); await db.exec('delete from notifications')
   const [l1, l2] = [await put('leave_records', { profile_id: ME, kind: '연차', start_date: kday(2), end_date: kday(2) }), await put('leave_records', { profile_id: MATE, kind: '연차', start_date: kday(3), end_date: kday(3) })]
+  await put('work_plans', { user_id: BOSS, day: kday(1), kind: '현장 직출' }) // 본인 신청은 세지 않음
   const w = await put('work_plans', { user_id: ME, day: kday(1), kind: '외근' })
   for (const [u, t] of [[BOSS, '휴가 신청 · 가온 연차'], [BOSS, '휴가 신청 · 나래 연차'], [BOSS, '근무 신청 · 가온 외근'], [ME, '휴가 신청 · 가온 연차']]) await put('notifications', { user_id: u, kind: '승인', title: t })
   await db.query(`update leave_records set status='승인' where id=$1`, [l1.id]); assert.equal((await unread()).length, 3)

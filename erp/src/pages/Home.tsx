@@ -36,7 +36,7 @@ export default function Home() {
   // 방금 위에서 넣은 할 일 — 아래 '내 할 일' 표에서 표시
   const [fresh, setFresh] = useState<string | null>(null)
   const [agendaSlot, setAgendaSlot] = useState<HTMLElement | null>(null)
-  const { data, loading } = useAsync<HomeData>(
+  const { data, loading, error, reload } = useAsync<HomeData>(
     async () => {
       const [approvals, tasks, projects, rooms] = await Promise.all([api.listApprovals(), api.listTasks(), api.listProjects(), api.listRooms()])
       return { approvals, tasks, projects, rooms }
@@ -61,7 +61,7 @@ export default function Home() {
   return (
     <Shell active="my">
       <PollLine />
-      <WaitingForMe approvals={data.approvals} tasks={data.tasks} projects={data.projects} loading={loading} />
+      <WaitingForMe approvals={data.approvals} tasks={data.tasks} projects={data.projects} loading={loading} error={error} retry={reload} />
       {/* 맨 위: 인사 · 달력 · 할 일 · 업무 일지 쓰기(한 칸) · 숫자 카드 (2026-12-28 대표 '여기에서 업무일지와 할일 작성하게 만들어' · '달력을 볼 수 있게 만들어') — 아래 '내 할 일' 표와 겹치던 할 일 3줄 자리를 쓰는 칸으로 */}
       <div className="home-hero-wrap">
       <section className="home-hero" aria-label="오늘 한눈에">

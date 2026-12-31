@@ -24,7 +24,7 @@ const dow = (key: string) => new Date(`${key}T00:00:00`).getDay()
 export default function Dashboard() {
   const { api, me, version, profiles } = useApp()
   const today = todayKey()
-  const { data, loading } = useAsync(
+  const { data, loading, error, reload } = useAsync(
     async () => {
       const [approvals, tasks, projects] = await Promise.all([api.listApprovals(), api.listTasks(), api.listProjects()])
       return { approvals, tasks, projects }
@@ -53,7 +53,7 @@ export default function Dashboard() {
         <PhonePushLine />
         <PollLine />
         {/* 팀원의 결재 · 신청 · 업무 지시(2026-11-30 대표 '사람 팀원의 요청사항들도 대시보드에')도 이 칸에 함께 (2026-12-31) */}
-        <Suspense fallback={<div className="dash-card" style={{ minHeight: 50 }} />}><WaitingForMe approvals={data.approvals} tasks={data.tasks} projects={data.projects} loading={loading} /></Suspense>
+        <Suspense fallback={<div className="dash-card" style={{ minHeight: 50 }} />}><WaitingForMe approvals={data.approvals} tasks={data.tasks} projects={data.projects} loading={loading} error={error} retry={reload} /></Suspense>
         <header className="dash-head">
           <div>
             <h1>{me.name}님, {hello}</h1>

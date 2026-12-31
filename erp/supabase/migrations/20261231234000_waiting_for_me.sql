@@ -21,6 +21,7 @@ language plpgsql stable security definer set search_path = '' as $$
 declare
   v_admin boolean;
   v_today date := (now() at time zone 'Asia/Seoul')::date;
+  v_desk uuid;
 begin
   select p.role = 'admin' into v_admin from public.profiles p where p.id = p_user and p.active and not p.is_agent;
   if v_admin is null then return; end if;
@@ -52,6 +53,9 @@ begin
   end if;
 
   -- 홈페이지 문의: 웹 문의함의 '바로 응대'와 같은 규칙 (lib/inquiryThreads.ts inquiryGroup). 2주가 넘은 것은 한 줄로
+  --  받는 사람은 문의 알림과 같음: 담당 → 고객 상담 담당(app_settings inquiry_owner) → 관리자
+  select p.id into v_desk from public.app_settings s join public.profiles p on p.id::text = trim(both '"' from s.value::text)
+   where s.key = 'inquiry_owner' and p.active and not coalesce(p.is_agent, false);
   return query
     with q as (
       select w.id, coalesce(nullif(btrim(w.brand), ''), nullif(btrim(w.title), ''), '홈페이지 문의') as name, w.category, w.site_name,
@@ -61,7 +65,7 @@ begin
         left join public.profiles o on o.id = w.assignee and o.active and not o.is_agent
        where not coalesce(w.is_test, false) and coalesce(w.status, '신규') <> '제외'
          and (t.state = '우리 답 필요' or (w.kind = '문의' and case when t.state is null then coalesce(w.status, '신규') = '신규' else t.state = '미응대' and coalesce(w.status, '신규') in ('신규', '확인') end))
-         and (o.id = p_user or (o.id is null and v_admin))
+         and case when coalesce(o.id, v_desk) is null then v_admin else coalesce(o.id, v_desk) = p_user end
     )
     select 'inquiry'::text, q.id::text, q.name, nullif(btrim(q.category), ''), q.site_name, q.came, null::timestamptz, '/sales?inquiry=' || q.id, 1
       from q where q.came >= now() - interval '14 days'
@@ -69,12 +73,12 @@ begin
     select 'inquiry_old', 'old', '2주 넘은 문의', null, null, min(q.came), null, '/sales', count(*)::integer
       from q where q.came < now() - interval '14 days' or q.came is null having count(*) > 0;
 
-  -- 프로젝트 메일: 마지막 말이 상대인 대화 (최근 2주). 인트라넷에서 보낸 사람 → 프로젝트 담당 → 관리자
+  -- 프로젝트 메일: 마지막 말이 상대인 대화 (최근 30일). 인트라넷에서 보낸 사람 → 프로젝트 담당 → 관리자
   return query
     with last as (
       select distinct on (m.thread_id) m.id, m.thread_id, m.from_name, m.from_addr, m.subject, m.snippet, m.sent_at, m.labels, m.project_ids
         from public.mail_index m
-       where m.sent_at > now() - interval '14 days' and m.thread_id is not null and not (coalesce(m.labels, '{}') && array['DRAFT', 'SPAM', 'TRASH'])
+       where m.sent_at > now() - interval '30 days' and m.thread_id is not null and not (coalesce(m.labels, '{}') && array['DRAFT', 'SPAM', 'TRASH'])
        order by m.thread_id, m.sent_at desc, m.id desc
     )
     select 'mail'::text, l.id::text, coalesce(nullif(btrim(l.subject), ''), '(제목 없음)'),
@@ -90,20 +94,20 @@ begin
        and coalesce(l.from_addr, '') !~* '^(no-?reply|donotreply|notifications?|mailer-daemon|postmaster)@'
        and coalesce(l.snippet, '') !~ 'Gmail을 통해 반응했습니다'
        and case when coalesce(s.id, o.id) is null then v_admin else coalesce(s.id, o.id) = p_user end
-       -- 문의 답장은 위에서 이미 셈
-       and not exists (select 1 from private.sales_inquiry_threads q where q.thread_id = l.thread_id)
+       -- 문의 답장은 위에서 이미 셈 (응대 완료로 적은 뒤나 리포트 신청에서 이어진 대화는 위에 없으니 여기서)
+       and not exists (select 1 from private.sales_inquiry_threads q left join public.web_inquiries w on w.id = q.inquiry_id
+         where q.thread_id = l.thread_id and (q.state is distinct from '미응대' or (w.kind = '문의' and coalesce(w.status, '신규') in ('신규', '확인'))))
        -- 방금 인트라넷에서 답장한 것 (메일 목록에는 10분 안에 들어옴)
        and not exists (select 1 from public.mail_outbox r where r.status in ('보내는 중', '보냄', '확인 필요') and r.asked_at > l.sent_at and (r.reply_mail = l.id or r.gmail_thread = l.thread_id))
        and not exists (select 1 from private.waiting_done d where d.k = 'mail' and d.ref = l.id::text);
 
-  -- 내가 보냈는데 갔는지 모르거나 못 간 메일
+  -- 내가 보냈는데 갔는지 모르거나 못 간 메일 (못 간 뒤 고치다 만 것도 · asked_at 은 '보내기'를 누른 것에만 있음)
   return query
     select 'sent'::text, m.id::text, coalesce(nullif(btrim(m.subject), ''), '(제목 없음)'),
-           case when m.status = '보내지 못함' then '보내지 못함' else '확인 필요' end, pj.name, coalesce(m.asked_at, m.updated_at), null::timestamptz,
+           case when m.status in ('보내지 못함', '작성 중') then '보내지 못함' else '확인 필요' end, pj.name, coalesce(m.asked_at, m.updated_at), null::timestamptz,
            case when m.project_id is not null then '/projects?id=' || m.project_id else '/my' end || case when m.project_id is null then '?' else '&' end || 'mail=' || m.id, 1
       from public.mail_outbox m left join public.projects pj on pj.id = m.project_id
-     where m.author_id = p_user and (m.status in ('확인 필요', '보내지 못함') or (m.status = '보내는 중' and m.asked_at < now() - interval '10 minutes'))
-       and coalesce(m.asked_at, m.updated_at) > now() - interval '30 days';
+     where m.author_id = p_user and (m.status in ('확인 필요', '보내지 못함') or (m.status = '작성 중' and m.asked_at is not null) or (m.status = '보내는 중' and m.asked_at < now() - interval '10 minutes'));
 
   -- 대표가 고칠 것을 적어 돌려준 문서
   return query
@@ -118,7 +122,9 @@ begin
       from public.project_bids b
       join public.projects pj on pj.id = b.project_id
       join public.tasks t on t.origin_ref = 'bid:' || b.project_id || ':submit' and t.status <> '완료'
-     where t.assignee_id = p_user and b.due_at < now() + interval '3 days' and b.due_at > now() - interval '7 days';
+      left join public.profiles ta on ta.id = t.assignee_id and ta.active and not ta.is_agent
+      left join public.profiles bo on bo.id = b.owner_id and bo.active and not bo.is_agent
+     where case when coalesce(ta.id, bo.id) is null then v_admin else coalesce(ta.id, bo.id) = p_user end and b.due_at < now() + interval '3 days' and b.due_at > now() - interval '7 days';
 
   -- 외부 협업방: 마지막 글이 손님 것. 마지막에 답한 팀원 → 방을 만든 사람 → 관리자
   return query
@@ -131,7 +137,7 @@ begin
         select p.id from public.collab_messages m join public.profiles p on p.id = m.user_id and p.active and not p.is_agent
          where m.room_id = r.id and m.deleted_at is null order by m.id desc limit 1) a on true
       left join public.profiles c on c.id = r.created_by and c.active and not c.is_agent
-     where r.closed_at is null and g.guest_id is not null and g.created_at > now() - interval '30 days'
+     where r.closed_at is null and g.guest_id is not null
        and case when coalesce(a.id, c.id) is null then v_admin else coalesce(a.id, c.id) = p_user end
        and not exists (select 1 from private.waiting_done d where d.k = 'guest' and d.ref = g.id::text);
 end $$;
@@ -165,7 +171,7 @@ revoke all on function public.waiting_skip(text, text, boolean) from public, ano
 grant execute on function public.waiting_skip(text, text, boolean) to authenticated;
 
 -- ── 처리하면 종에서도 사라지게 ──  새 알림은 만들지 않음
--- 결재: '제출 자료'만 하던 것을 모든 결재로 (운영에서 읽은 바탕 c7e000efd3977c47c441837d7323d394 · 읽음 조건 한 줄만 다름)
+-- 결재: '제출 자료'만 하던 것을 모든 결재로 (운영에서 읽은 바탕 c7e000efd3977c47c441837d7323d394 · 읽음으로 바꾸는 문장만 다름)
 create or replace function public.approvals_notify()
  returns trigger language plpgsql security definer set search_path to ''
 as $function$
@@ -200,7 +206,9 @@ begin
   end if;
   -- 처리했거나 거둔 결재의 알림은 읽음으로 (종의 숫자가 남지 않게 · 안 읽은 채 남으면 같은 제목의 다음 요청이 그 알림에 합쳐져 휴대폰이 울리지 않음)
   if old.status = '대기' and new.status <> '대기' then
-    update public.notifications set read_at = now(), read_by_system = true where link = '/approvals?id=' || new.id and read_at is null;
+    update public.notifications set read_at = now(), read_by_system = true where link = '/approvals?id=' || new.id and read_at is null
+      -- 여러 건을 묶은 알림(approval_stale_tick)은 남은 결재가 있으니 그대로
+      and (title not like '3일 넘게 기다리는 결재%' or title like '% 1건');
   end if;
   if old.status in ('대기', '승인')
         and new.status in ('승인', '반려')
@@ -224,19 +232,18 @@ begin
 end;
 $function$;
 
--- 휴가 · 근무 신청: 알림에 어느 신청인지가 없어, 기다리는 신청이 하나도 남지 않았을 때 관리자의 신청 알림을 읽음으로
+-- 휴가 · 근무 신청: 알림에 어느 신청인지가 없어, 그 관리자가 처리할 신청이 하나도 남지 않았을 때 읽음으로 (본인이 올린 신청은 세지 않음)
 create or replace function private.request_notice_read() returns trigger language plpgsql security definer set search_path = '' as $$
-declare v_like text;
 begin
   if tg_table_name = 'leave_records' then
-    if exists (select 1 from public.leave_records x where x.status = '신청') then return null; end if;
-    v_like := '휴가 신청 · %';
+    update public.notifications n set read_at = now(), read_by_system = true
+     where n.read_at is null and n.kind = '승인' and n.title like '휴가 신청 · %' and n.user_id in (select p.id from public.profiles p where p.role = 'admin')
+       and not exists (select 1 from public.leave_records x where x.status = '신청' and x.profile_id is distinct from n.user_id);
   else
-    if exists (select 1 from public.work_plans x where x.status = '대기' and x.day >= (now() at time zone 'Asia/Seoul')::date - 31) then return null; end if;
-    v_like := '근무 신청 · %';
+    update public.notifications n set read_at = now(), read_by_system = true
+     where n.read_at is null and n.kind = '승인' and n.title like '근무 신청 · %' and n.user_id in (select p.id from public.profiles p where p.role = 'admin')
+       and not exists (select 1 from public.work_plans x where x.status = '대기' and x.user_id is distinct from n.user_id and x.day >= (now() at time zone 'Asia/Seoul')::date - 31);
   end if;
-  update public.notifications n set read_at = now(), read_by_system = true
-   where n.read_at is null and n.kind = '승인' and n.title like v_like and n.user_id in (select p.id from public.profiles p where p.role = 'admin');
   return null;
 exception when others then
   -- 알림 정리가 안 되어도 승인 · 반려는 그대로
