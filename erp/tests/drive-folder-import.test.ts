@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { categoryOf, followFolder, holdingStatus, importable, parseProjectFolder } from '../supabase/functions/gdrive/folders.ts'
+import { categoryOf, folderYear, followFolder, holdingName, holdingStatus, importable, isYearGroup, movePlace, parseProjectFolder, rollsOver } from '../supabase/functions/gdrive/folders.ts'
 
 test('프로젝트 폴더 이름 → 연번 · 이름', () => {
   assert.deepEqual(parseProjectFolder('AR2611-15 성수 향수 팝업 - 케이월드미디어', 'AR'), { code: 'AR2611-15', division: 'AR', name: '성수 향수 팝업 - 케이월드미디어' })
@@ -70,4 +70,37 @@ test('지운 프로젝트의 폴더는 DB 가 거절하기 전에 건너뛴다',
   assert.ok(body.indexOf('if (ignored.has(f.id)) continue') < body.indexOf("from('projects').insert("))
   // 이미 연결된 폴더의 상태 · 이름 따라가기는 이 목록과 상관없이 먼저
   assert.ok(body.indexOf('followFolder(prev, now, p)') < body.indexOf('if (ignored.has(f.id)) continue'))
+})
+
+test('새 폴더의 연도 묶음은 한국 시간 올해 · 연번이 내년이면 그 해', () => {
+  const newYear = Date.parse('2027-01-01T00:30:00+09:00') // 세계 시간으로는 아직 2026-12-31
+  assert.equal(folderYear('AR2701-01', newYear), 2027)
+  assert.equal(folderYear(null, newYear), 2027)
+  assert.equal(folderYear('AR2612-01', newYear), 2027, '끝나지 않은 일은 올해 묶음')
+  assert.equal(folderYear('AR2701-01', Date.parse('2026-12-30T10:00:00+09:00')), 2027)
+})
+
+test('새해 묶음은 맨 위 정리가 옮기지 않는다', () => {
+  for (const n of ['#ARTERIOR_2027', '#WKLY_2028', '#RESEARCH_2027']) assert.ok(isYearGroup(n))
+  for (const n of ['#2027', '#WKLY_2027 사본', 'WKLY_2027', '#PORTFOLIO']) assert.ok(!isYearGroup(n))
+  const tidy = readFileSync(new URL('../supabase/functions/drive-tidy/index.ts', import.meta.url), 'utf8')
+  assert.match(tidy, /isYearGroup\(f\.name\)/)
+})
+
+test('인트라넷에서 상태를 바꾸면 폴더를 그 자리로', () => {
+  const at = (s: string, t?: string) => ({ n: 'AR2611-15 예시', s, ...(t ? { t } : {}) })
+  assert.equal(movePlace(undefined, at(''), 'NIC'), null, '처음 본 폴더는 적어 두기만')
+  assert.equal(movePlace(at(''), at(''), 'NIC'), null, '상태를 적어 두기 전의 기록도 적어 두기만')
+  assert.equal(movePlace(at('', '문의'), at(''), 'NIC'), 'NIC')
+  assert.equal(movePlace(at('', '진행'), at(''), '완료'), '완료')
+  assert.equal(movePlace(at('보류', '보류'), at('보류'), '진행'), '', '다시 시작하면 묶음 바로 아래로')
+  assert.equal(movePlace(at('', '문의'), at(''), '진행'), null, '자리가 같으면 그대로')
+  assert.equal(movePlace(at('NIC', 'NIC'), at(''), '문의'), null, '사람이 드라이브에서 옮긴 것이 먼저')
+  assert.equal(movePlace(at('', 'NIC'), at(''), 'NIC'), null, '상태가 그대로면 어긋나 있어도 옮기지 않음')
+  for (const st of ['NIC', '완료', '보류']) assert.equal(holdingStatus(holdingName('AR', st)), st)
+})
+
+test('해가 바뀌면 끝나지 않은 것만 새 묶음으로', () => {
+  assert.ok(rollsOver('진행', '') && rollsOver('문의', '') && rollsOver('제안 · 견적', '') && rollsOver('보류', '보류'))
+  assert.ok(!rollsOver('완료', '완료') && !rollsOver('NIC', 'NIC') && !rollsOver('완료', '') && !rollsOver('NIC', ''))
 })

@@ -21,7 +21,7 @@
 //                         + 드라이브에만 있는 '연번 이름' 프로젝트 폴더를 인트라넷 프로젝트로 (importFolders · 2026-11-25)
 //  필요한 값: app_settings.google_oauth_client_id (관리자 등록) · Vault GOOGLE_CLIENT_SECRET (대표가 직접 등록)
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
-import { GROUP_DIVISION, categoryOf, followFolder, holdingStatus, importable, parseProjectFolder, type Seen } from './folders.ts'
+import { GROUP_DIVISION, categoryOf, folderYear, followFolder, holdingName, holdingStatus, importable, movePlace, parseProjectFolder, rollsOver, type Seen } from './folders.ts'
 import { SCAN_MAX_DEPTH, missedBefore, walkFolders } from './scan.ts'
 import { autoVersionOf, docDay, isOtherProject } from '../drive-upload/docVersion.ts'
 import { folderKey } from '../drive-upload/submitDocs.ts'
@@ -102,11 +102,8 @@ interface Meta { id: string; name: string; parents?: string[]; trashed?: boolean
 interface Proj { id: string; name: string; code: string | null; division: string | null; start_date: string | null; created_at: string; drive_url: string | null }
 
 const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")
-const yearOf = (p: Proj) => (p.start_date ?? p.created_at).slice(0, 4)
-const groupName = (p: Proj) => {
-  const d = p.division ?? p.code?.slice(0, 2) ?? 'AR'
-  return `#${d === 'AR' ? 'ARTERIOR' : d === 'RS' ? 'RESEARCH' : 'WKLY'}_${yearOf(p)}`
-}
+const groupOf = (division: string, year: number) => `#${division === 'AR' ? 'ARTERIOR' : division === 'RS' ? 'RESEARCH' : 'WKLY'}_${year}`
+const divisionOf = (p: { division?: string | null; code: string | null }) => p.division ?? p.code?.slice(0, 2) ?? 'AR'
 const folderName = (p: Proj) => (p.code ? `${p.code} ${p.name}` : p.name).replace(/[\\/]/g, '·').trim()
 const folderUrl = (id: string) => `https://drive.google.com/drive/folders/${id}`
 const idOf = (url: string) => url.match(/\/folders\/([A-Za-z0-9_-]{10,})/)?.[1] ?? url.match(/[?&]id=([A-Za-z0-9_-]{10,})/)?.[1] ?? null
@@ -127,7 +124,7 @@ async function ensure(name: string, parent: string): Promise<string> {
   return ((await find(name, parent)) ?? (await create(name, parent))).id
 }
 async function groupFolder(p: Proj): Promise<string> {
-  return ensure(groupName(p), 'root')
+  return ensure(groupOf(divisionOf(p), folderYear(p.code)), 'root')
 }
 /** 예전에 인트라넷이 만든 폴더인지 (부모 #그룹_연도, 그 부모 #연도) → 부모 메타 · 이런 폴더만 기존 그룹 폴더로 옮김 */
 async function managedParent(f: Meta): Promise<Meta | null> {
@@ -156,7 +153,9 @@ async function syncProject(p: Proj): Promise<{ url: string; action: 'created' | 
   }
   const group = await groupFolder(p)
   if (p.code) {
-    const q = `name contains '${esc(p.code)}' and mimeType = '${FOLDER}' and trashed = false and '${group}' in parents`
+    // 지난해 묶음에 이미 있는 같은 연번도 찾음 (해가 바뀐 뒤 빈 폴더를 또 만들지 않게)
+    const last = await find(groupOf(divisionOf(p), folderYear(p.code) - 1), 'root')
+    const q = `name contains '${esc(p.code)}' and mimeType = '${FOLDER}' and trashed = false and (${[group, last?.id].filter(Boolean).map(id => `'${id}' in parents`).join(' or ')})`
     const r = await drive<{ files?: Meta[] }>(`files?${new URLSearchParams({ q, fields: 'files(id,name)', pageSize: '5' })}`)
     const same = r.files?.find(f => new RegExp(`(^|[\\s_-])${p.code!.replace(/-/g, '\\-')}([\\s_]|$)`).test(f.name))
     if (same) return { url: folderUrl(same.id), action: 'linked' }
@@ -281,17 +280,29 @@ async function ensureNewProjects(deadline = Date.now() + 40_000): Promise<number
  *  - 연결된 폴더를 사람이 드라이브에서 옮기거나 이름을 바꾸면 인트라넷 상태 · 이름이 따라감 (followFolder · 2026-12-29 · 지난해 묶음도)
  *    지난번에 본 이름 · 자리는 app_settings 'drive_folder_place'
  *  - 인트라넷에서 지운 프로젝트의 폴더(app_settings 'drive_folder_ignore')는 넣어 보지도 않음 (2026-12-30 · DB 가 5분마다 거절하던 것)
- *  - 드라이브는 읽기만 · 새 폴더를 만들지 않음 · 한 번에 10개 · 가져오거나 바뀌면 대표에게 알림 한 통
+ *  - 인트라넷에서 상태를 바꾸면 폴더를 보관 폴더 · 묶음 바로 아래로 옮김 (movePlace) · 해가 바뀌면 끝나지 않은 프로젝트를 새해 묶음으로 한 번 옮김
+ *    (rollsOver · app_settings 'drive_year_roll') — 2027-01-01 대표 '2026년 완료 못한 프로젝트를 2027년으로 … 인트라넷과 완벽한 연동'
+ *  - 옮기는 것은 연결된 프로젝트 폴더의 자리뿐(이름 · 내용 그대로 · 지우지 않음) · 한 번에 10개 · 가져오거나 바뀌면 대표에게 알림 한 통
  *  - 기록 app_settings 'drive_folder_import' (최근 50건)
  */
+async function placeFolder(division: string, year: number, place: string): Promise<string> {
+  const group = await ensure(groupOf(division, year), 'root')
+  if (!place) return group
+  const held = (await kids(group)).find(k => k.mimeType === FOLDER && holdingStatus(k.name) === place)
+  return held?.id ?? (await create(holdingName(division, place), group)).id
+}
+const moveFolder = (id: string, from: string, to: string) =>
+  drive(`files/${encodeURIComponent(id)}?${new URLSearchParams({ addParents: to, removeParents: from, fields: 'id' })}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+
 async function importFolders(deadline: number): Promise<number> {
-  const [{ data: rows, error: rowsBad }, { data: placeRow, error: placeBad }, { data: ignoreRow }] = await Promise.all([
-    sb.from('projects').select('id,code,name,status,drive_url'),
+  const [{ data: rows, error: rowsBad }, { data: placeRow, error: placeBad }, { data: ignoreRow }, { data: rollRow, error: rollBad }] = await Promise.all([
+    sb.from('projects').select('id,code,name,status,division,drive_url'),
     sb.from('app_settings').select('value').eq('key', 'drive_folder_place').maybeSingle(),
     sb.from('app_settings').select('value').eq('key', 'drive_folder_ignore').maybeSingle(),
+    sb.from('app_settings').select('value').eq('key', 'drive_year_roll').maybeSingle(),
   ])
-  if (rowsBad || placeBad) return 0
-  const projects = (rows ?? []) as { id: string; code: string | null; name: string; status: string; drive_url: string | null }[]
+  if (rowsBad || placeBad || rollBad) return 0
+  const projects = (rows ?? []) as { id: string; code: string | null; name: string; status: string; division: string | null; drive_url: string | null }[]
   const byFolder = new Map<string, typeof projects>()
   for (const p of projects) {
     const id = p.drive_url ? idOf(p.drive_url) : null
@@ -307,24 +318,55 @@ async function importFolders(deadline: number): Promise<number> {
   const made: { code: string; name: string; status: string }[] = []
   const fixed: string[] = []
   const moved: { code: string; name: string; status?: string; from?: string; was?: string; ask?: boolean }[] = []
+  // 해마다 한 번: 지난해 묶음에 남은 끝나지 않은 프로젝트를 올해 묶음으로 (다 옮긴 해는 다시 보지 않음 — 사람이 되돌려 놓은 것을 또 옮기지 않게)
+  const rolling = Number((rollRow?.value as { year?: number } | null)?.year ?? 0) < year
+  let rollLeft = false
+  let looked = 0
+  let moves = 0
+  const rolled: string[] = []
+  const placed: { code: string; name: string; to: string }[] = []
   const folderKids = async (parent: string) =>
     (await drive<{ files?: Meta[] }>(`files?${new URLSearchParams({ q: `'${parent}' in parents and mimeType = '${FOLDER}' and trashed = false`, fields: 'files(id,name)', pageSize: '300' })}`)).files ?? []
   for (const y of [year, year - 1]) {
     for (const [group, division] of Object.entries(GROUP_DIVISION)) {
       if (Date.now() > deadline) break
-      const root = await find(`#${group}_${y}`, 'root').catch(() => null)
+      const root = await find(`#${group}_${y}`, 'root').catch(() => undefined)
+      if (root === null) looked++
       if (!root) continue
-      const top = await folderKids(root.id).catch(() => [] as Meta[])
-      const cand: { f: Meta; status: string; place: string }[] = top.map(f => ({ f, status: '문의', place: '' }))
+      const top = await folderKids(root.id).catch(() => null)
+      if (!top) continue
+      looked++
+      const cand: { f: Meta; status: string; place: string; at: string }[] = top.map(f => ({ f, status: '문의', place: '', at: root.id }))
       const held = top.map(h => ({ h, st: holdingStatus(h.name) })).filter(x => x.st)
-      for (const { st, kids } of await Promise.all(held.map(async ({ h, st }) => ({ st: st!, kids: await folderKids(h.id).catch(() => [] as Meta[]) }))))
-        for (const f of kids) cand.push({ f, status: st, place: st })
-      for (const { f, status, place } of cand) {
-        if (Date.now() > deadline) break
+      for (const { st, at, kids } of await Promise.all(held.map(async ({ h, st }) => ({ st: st!, at: h.id, kids: await folderKids(h.id).catch(() => { rollLeft = true; return [] as Meta[] }) }))))
+        for (const f of kids) cand.push({ f, status: st, place: st, at })
+      for (const { f, status, place, at } of cand) {
+        if (Date.now() > deadline) { rollLeft = true; break }
         const mine = byFolder.get(f.id)
         if (mine) {
-          const now: Seen = { n: f.name, s: place }, prev = seen[f.id]
-          if (prev && prev.n === now.n && prev.s === now.s) continue
+          const status = mine[0].status, prev = seen[f.id]
+          const now: Seen = { n: f.name, s: place, t: status }
+          // 한 폴더를 두 프로젝트가 같이 쓰면 상태가 같을 때만 옮김
+          const one = mine.every(p => p.status === status)
+          const to = one ? movePlace(prev, now, status) : null
+          const roll = rolling && y < year && one && rollsOver(status, to ?? place) && (!prev || prev.s === place)
+          if (to !== null || roll) {
+            if (moves >= 10) { rollLeft = true; continue }
+            moves++
+            try {
+              const division = divisionOf(mine[0])
+              await moveFolder(f.id, at, await placeFolder(division, roll ? year : y, to ?? place))
+              seen[f.id] = { ...now, n: prev?.n ?? f.name, s: to ?? place } // 이름도 함께 바뀌었으면 다음 회차에 따라감
+              seenChanged = true
+              if (roll) rolled.push(`${mine[0].code ?? ''} ${mine[0].name}`)
+              placed.push({ code: mine[0].code ?? '', name: mine[0].name, to: `${groupOf(division, roll ? year : y)}${(to ?? place) ? ` › ${to ?? place}` : ''}` })
+            } catch (e) {
+              rollLeft = true
+              console.error('폴더 옮기기 실패', mine[0].code, (e as Error).message)
+            }
+            continue
+          }
+          if (prev && prev.n === now.n && prev.s === now.s && prev.t === now.t) continue
           let bad = false
           for (const p of mine) {
             const to = followFolder(prev, now, p)
@@ -334,6 +376,7 @@ async function importFolders(deadline: number): Promise<number> {
               const { error } = await sb.from('projects').update(patch).eq('id', p.id).eq('status', p.status).eq('name', p.name)
               if (error) { bad = true; continue }
             }
+            if (to.status) now.t = to.status
             if (to.status || to.name || to.ask) moved.push({ code: p.code ?? '', name: to.name ?? p.name, ...(to.status ? { status: to.status, from: p.status } : {}), ...(to.name ? { was: p.name } : {}), ...(to.ask ? { ask: true, from: p.status } : {}) })
           }
           if (!bad) { seen[f.id] = now; seenChanged = true } // 실패한 것은 다음 회차에 다시
@@ -358,7 +401,7 @@ async function importFolders(deadline: number): Promise<number> {
         })
         if (error) continue
         linked.add(f.id)
-        byCode.set(pick.code, { id: '', code: pick.code, name: pick.name, status, drive_url: folderUrl(f.id) })
+        byCode.set(pick.code, { id: '', code: pick.code, name: pick.name, status, division: pick.division, drive_url: folderUrl(f.id) })
         made.push({ code: pick.code, name: pick.name, status })
       }
     }
@@ -367,18 +410,27 @@ async function importFolders(deadline: number): Promise<number> {
     const at = new Date().toISOString()
     await sb.from('app_settings').upsert({ key: 'drive_folder_place', value: { folders: seen, at }, updated_at: at })
   }
-  if (made.length || fixed.length || moved.length) {
+  // 여섯 묶음(올해 · 지난해 × 셋)을 모두 끝까지 봤을 때만 올해 몫을 마친 것으로
+  if (rolling && !rollLeft && looked === 6) {
+    const at = new Date().toISOString()
+    await sb.from('app_settings').upsert({ key: 'drive_year_roll', value: { year, at }, updated_at: at })
+  }
+  if (made.length || fixed.length || moved.length || placed.length) {
     const now = new Date().toISOString()
     const { data: prev } = await sb.from('app_settings').select('value').eq('key', 'drive_folder_import').maybeSingle()
-    const log = [...made.map(m => ({ ...m, at: now })), ...fixed.map(code => ({ code, linked: true, at: now })), ...moved.map(m => ({ ...m, followed: true, at: now })), ...(((prev?.value as { items?: unknown[] } | null)?.items) ?? [])].slice(0, 50)
+    const log = [...made.map(m => ({ ...m, at: now })), ...fixed.map(code => ({ code, linked: true, at: now })), ...moved.map(m => ({ ...m, followed: true, at: now })), ...placed.map(m => ({ ...m, placed: true, at: now })), ...(((prev?.value as { items?: unknown[] } | null)?.items) ?? [])].slice(0, 50)
     await sb.from('app_settings').upsert({ key: 'drive_folder_import', value: { items: log, at: now }, updated_at: now })
   }
-  if (made.length || moved.length) {
+  if (made.length || moved.length || rolled.length) {
     const { data: ceo } = await sb.from('profiles').select('id').eq('title', '대표').eq('active', true).limit(1).maybeSingle()
     if (ceo?.id && made.length)
       await sb.from('notifications').insert({
         user_id: ceo.id, kind: '시스템', title: `드라이브에서 새 프로젝트 ${made.length}건을 가져왔습니다`,
         body: `${made.map(m => `${m.code} ${m.name} (${m.status})`).join('\n')}\n담당자를 정해 주세요.`, link: '/projects',
+      })
+    if (ceo?.id && rolled.length)
+      await sb.from('notifications').insert({
+        user_id: ceo.id, kind: '시스템', title: `끝나지 않은 프로젝트 ${rolled.length}건을 ${year}년 폴더로 옮겼습니다`, body: rolled.join('\n'), link: '/projects',
       })
     if (ceo?.id && moved.length)
       await sb.from('notifications').insert({

@@ -25,11 +25,11 @@ export async function editsOf(token: string, d: Pick<DriveDoc, 'name' | 'parents
   const p = new URLSearchParams({ q: `'${d.parents[0]}' in parents and trashed = false and name contains '${q(base)}'`, fields: `files(${FIELDS})`, orderBy: 'modifiedTime desc', pageSize: '100', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' })
   return ((await driveApi<{ files?: DriveDoc[] }>(token, `files?${p}`)).files ?? []).filter(f => sameKind(f.name, d.name) && isEditOf(f.name, d.name))
 }
-/** 폴더를 모르는 문서(채팅 첨부 · 보드에 넣은 파일)를 두는 자리: #연도 › #WKLY_연도 › 문서 편집 */
+/** 폴더를 모르는 문서(채팅 첨부 · 보드에 넣은 파일)를 두는 자리: #WKLY_연도 › 문서 편집 (맨 위 '#연도' 폴더는 2026-10-31 없앰 — 만들면 맨 위 정리가 자료정리로 옮김) */
 export async function editFolder(token: string, now = new Date()): Promise<string> {
   const y = new Date(now.getTime() + 9 * 3600_000).toISOString().slice(0, 4)
   let at = 'root'
-  for (const name of [`#${y}`, `#WKLY_${y}`, '문서 편집']) at = await ensureDriveFolder(token, name, at)
+  for (const name of [`#WKLY_${y}`, '문서 편집']) at = await ensureDriveFolder(token, name, at)
   return at
 }
 /** 외부 협업방 폴더(03.외부공유 아래)는 넣는 즉시 거래처가 보므로 고친 파일을 두지 않는다 */
