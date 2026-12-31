@@ -906,7 +906,7 @@ export function createDemoApi(): Api {
     ...lazyApi<AutoWeekApi>(() => import('./studio/autoWeekDemo').then(m => m.createAutoWeekDemo(() => studio)), { autoDesk: 1, autoSlots: 1, autoRoundups: 1, autoPopups: 1, setPermit: 1, switchAuto: 1, makeAuto: 1, rewriteHowto: 1, approveAuto: 1, setAuto: 1, readyAuto: 1, saveMeal: 1 }),
     ...createDemoTrashApi(),
     ...createDemoTemplateApi(() => requireMe()),
-    ...createDemoLetterApi(),
+    ...createDemoLetterApi((id, v) => reviews.decideReview(id, v, true, '')),
     ...createDemoTrendApi(),
     ...lazyApi<HomePostApi>(() => import('./studio/homePostApi').then(m => m.createDemoHomePostApi()), HOME_NAMES),
     ...stories,

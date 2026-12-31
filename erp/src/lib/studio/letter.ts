@@ -334,7 +334,7 @@ export function sourceName(s: string): string {
 }
 /** 발송 도구가 받는 사람마다 바꿔 넣는 자리 */
 export const UNSUB = '{{unsubscribe_url}}'
-const SENDER = '더위클리컴퍼니 주식회사 · 서울 마포구 양화로 50, 4층 402호 · 070-4270-2450 · info@thewklyn.com'
+export const SENDER = '더위클리컴퍼니 주식회사 · 서울 마포구 양화로 50, 4층 402호 · 070-4270-2450 · info@thewklyn.com'
 export const subjectOf = (doc: LetterDoc) => `(광고) ${doc.subject.trim()}`
 
 /** 검수자가 읽는 글 · 그림을 못 보는 메일 앱용 글 */
@@ -382,6 +382,6 @@ export function letterHtml(doc: LetterDoc, issue: string, base: string): string 
 ${doc.hero ? `<tr><td style="border-top:${LINE};">${img(doc.hero, doc.heroCap, 640)}</td></tr>` : ''}
 ${box(`<h1 class="big" style="margin:0 0 24px;font-size:30px;line-height:1.5;">${label('이번 주 새 소식', 30, '#FFFFFF')}<br>${label('입구, 동선, 집기, 철수', 30, '#FFFFFF')}</h1>${p(doc.lead, 'font-size:17px;font-weight:500;')}${doc.hero ? cap(doc.heroCap ? `위 사진: ${doc.heroCap}` : '') : ''}`)}
 ${doc.corners.filter(c => c.title.trim() && c.body.trim()).map(corner).join('')}${talk}${popup}${list}
-<tr><td bgcolor="#FFEE08" class="pad" style="padding:26px 28px;border-top:${LINE};">${`<img src="${esc(base)}/letter/logo-wkly.png" alt="WKLY" width="104" style="display:block;width:104px;height:auto;border:0;margin-bottom:14px;">`}<p style="margin:0 0 8px;font-size:13px;line-height:1.7;">${esc(SENDER)}</p><p style="margin:0;font-size:13px;line-height:1.7;">더위클리 레터 받기에 동의한 분께 보냅니다. 받지 않으려면 <a href="${UNSUB}" style="color:#000000;">수신 거부</a>를 누르세요. To stop receiving this email, click <a href="${UNSUB}" style="color:#000000;">Unsubscribe</a>.</p></td></tr>
+<tr><td bgcolor="#FFEE08" class="pad" style="padding:26px 28px;border-top:${LINE};">${`<img src="${esc(base)}/letter/logo-wkly.png" alt="WKLY" width="104" style="display:block;width:104px;height:auto;border:0;margin-bottom:14px;">`}<p style="margin:0 0 8px;font-size:13px;line-height:1.7;">${esc(SENDER)}</p><!--consent--><p style="margin:0;font-size:13px;line-height:1.7;">더위클리 레터 받기에 동의한 분께 보냅니다. 받지 않으려면 <a href="${UNSUB}" style="color:#000000;">수신 거부</a>를 누르세요. To stop receiving this email, click <a href="${UNSUB}" style="color:#000000;">Unsubscribe</a>.</p></td></tr>
 </table></td></tr></table></body></html>`
 }

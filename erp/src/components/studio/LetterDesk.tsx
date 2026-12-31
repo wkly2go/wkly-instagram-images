@@ -1,7 +1,7 @@
 // 제작실 › 뉴스레터 '더위클리 레터' (2026-12-25 대표 '인트라넷에 뉴스레터 제작도 넣고' · '주간 뉴스레터니깐 주간 새소식만 담아')
 //  - 보내는 날은 늘 월요일 오전 10시(2026-12-31 대표 규칙) → 날짜를 고르면 그 뒤 첫 월요일로 맞춘다.
 //  - 고른 날의 앞 이레 동안 홈페이지에 새로 올라온 글로 칸이 채워진다. 사람은 제목을 쓰고 문장을 다듬는다.
-//  - 검수 · 승인은 검수함 그대로. 메일 발송 · 예약 · AI 호출 없음.
+//  - 검수는 검수함 그대로. 발송은 관리자가 배포 화면에서 '확인하고 월요일 10시에 보내기'를 누른 호만(LetterFrame.tsx LetterPost). AI 호출 없음.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ChevronRight, Copy, Plus, RefreshCw, Send, TriangleAlert, X } from 'lucide-react'
 import { friendlyError } from '../../lib/api'
@@ -40,7 +40,7 @@ function List({ reviews }: { reviews: Review[] }) {
       <div className="ltr-new">
         <label>보내는 날<input className="input" type="date" value={day} min="2027-01-04" step={7} onChange={e => setDay(isDay(e.target.value) ? mondayFrom(e.target.value) : e.target.value)} /></label>
         <Button kind="primary" disabled={!range || loading} onClick={() => navigate(`${BACK}&letter=${day}`)}>{had ? '이어서 쓰기' : <><Plus size={14} /> 이번 호 만들기</>}</Button>
-        {range && <p className="rv-sub">{md(range.from)}~{md(range.to)}에 홈페이지에 새로 올라온 글로 채웁니다. 레터는 매주 {SEND_AT}에 보내고, 그날 이미 끝난 팝업은 저절로 빠집니다.</p>}
+        {range && <p className="rv-sub">{md(range.from)}~{md(range.to)}에 홈페이지에 새로 올라온 글로 채웁니다. 레터는 매주 {SEND_AT}에 보내고, 그날 이미 끝난 팝업은 저절로 빠집니다. 관리자가 배포 화면에서 확인한 호만 나갑니다.</p>}
       </div>
       <h2>만든 뉴스레터</h2>
       {error ? <p className="rv-sub">{error} <Button kind="outline" size="sm" onClick={reload}>다시 불러오기</Button></p>

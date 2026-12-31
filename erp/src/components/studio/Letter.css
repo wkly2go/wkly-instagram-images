@@ -39,3 +39,7 @@
 .ltr-chan li { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 14px; border: 1px solid var(--fx-stroke-strong); border-radius: 3px; background: var(--nm-face); color: var(--tx-body); }
 .ltr-chan .iva-btns { margin-top: auto; }
 @container rv (max-width: 760px) { .ltr-table :is(th, td) { padding: 8px 6px; } .ltr-table :is(th, td):first-child { width: 34%; } }
+.ltr-sent { color: var(--tx-body); }
+.ltr-facts { display: flex; flex-direction: column; gap: 6px; color: var(--tx-body); }
+.ltr-facts li { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 10px; }
+.ltr-facts b { color: var(--tx-sub); font-weight: 600; white-space: nowrap; }
