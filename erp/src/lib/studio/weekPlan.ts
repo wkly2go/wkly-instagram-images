@@ -20,7 +20,7 @@ export function lineName(line: Line, form = ''): string {
 }
 /** 같은 시각에 쉬는 편이 있어 옆에 이어 둔 완성본의 form (DB private.auto_slot_link). 이름에는 적지 않음 */
 export const LINKED = '완성본'
-/** WHAT’S 와 HOW TO 안의 시리즈 (2026-12-27 대표 '왓츠와 하우투의 콘텐츠들을 제작소에서 구분해줘'). 한 줄 일곱 칸 · 네 칸이 되도록 차는 순서 */
+/** WHAT’S 와 HOW TO 안의 시리즈 (2026-12-27 대표 '왓츠와 하우투의 콘텐츠들을 제작소에서 구분해줘') */
 export interface Series { line: Line; form: string; name: string; about: string }
 const one = (line: Line, about: string, form = ''): Series => ({ line, form, name: lineName(line, form), about })
 export const SERIES: Partial<Record<Group, Series[]>> = {
@@ -31,14 +31,15 @@ export const SERIES: Partial<Record<Group, Series[]>> = {
   ],
   howto: [one('howto', '참여 코너', 'PLAY'), one('howto', '포토존', 'PHOTO ZONE'), one('howto', '진열', 'DISPLAY'), one('howto', '입구와 간판', 'ENTRANCE')],
 }
-/** 시리즈마다 몇 칸을 쓸지: 카드 하나가 늘 한 칸 (2026-12-31 대표 '콘텐츠들을 모두 같은 크기로 만들어'). 남은 칸에 두 줄로 꼭 차면 거기에, 아니면 다음 줄에 */
-export function spans(counts: number[], cols: number): number[] {
-  let left = cols
-  return counts.map(n => {
-    const w = n <= left ? n : left < cols && n === left * 2 ? left : Math.min(n, cols)
-    left = w <= left ? left - w || cols : cols - w || cols
-    return w
-  })
+/** 한 주 화면에서 시리즈를 늘어놓는 순서 (2026-12-31 대표 '콘텐츠 가로로 배치해'): 카드는 가로로 이어 놓고, 남은 칸에 꼭 맞는 시리즈를 먼저 두어 빈칸이 마지막 줄에만 남게. 맨 앞 시리즈는 늘 그대로 */
+export function shelf(counts: number[], cols: number): number[] {
+  const rest = counts.map((_, i) => i), out: number[] = []
+  for (let left = cols; rest.length;) {
+    const hit = out.length ? [rest.findIndex(i => counts[i] === left), rest.findIndex(i => counts[i] < left), 0].find(x => x >= 0)! : 0
+    const [i] = rest.splice(hit, 1)
+    out.push(i); left = cols - ((cols - left + counts[i]) % cols)
+  }
+  return out
 }
 export const inSeries = (x: Series, s: { line: Line; form: string }) => s.line === x.line && (!x.form || s.form === x.form)
 const days = (list: number[], hm: string, line: Line, form = ''): Plan[] => list.map(d => ({ d, hm, line, form }))
