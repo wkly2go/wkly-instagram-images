@@ -30,11 +30,10 @@ async function packPopup(api: Api, row: PopupRow, part: PopupPart, today: string
       files.push(new File([await api.popupPhotoFile(p)], '01_대표.jpg', { type: 'image/jpeg' }))
     }
   }
-  const wait = part === 'home' && row.permit !== '허락' && row.permit !== '필요 없음'
   return {
     title: partTitle(d.title, part).slice(0, 80), caption: part === 'item' ? itemsText(d, list) : homeText(d), files, at: null, review: part === 'item' ? row.item_review_id : row.home_review_id,
     rows: part === 'item' ? itemRows(row.id, d, NAMES(files.length)) : [popupRow(row.id, d, NAMES(files.length))],
-    block: issues.filter(x => x.block).map(x => x.text), warn: [...new Set([...(wait ? ['이미지 사용 허락을 아직 받지 못했습니다.'] : []), ...issues.filter(x => !x.block).map(x => x.text)])],
+    block: issues.filter(x => x.block).map(x => x.text), warn: issues.filter(x => !x.block).map(x => x.text),
     link: rid => api.linkPopup(row.id, part, rid, d),
   }
 }

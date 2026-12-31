@@ -94,10 +94,10 @@ function PostLine({ p, may, onDone }: { p: HomePost; may: boolean; onDone: () =>
 function Check({ todo, today, may, onClose, onDone }: { todo: Todo; today: string; may: boolean; onClose: () => void; onDone: () => void }) {
   const { api, toast } = useApp()
   const { data: pack, error } = useAsync(async () => (await sender()).packHome(api, todo.target, today), [api, todo.key], null as HomePack | null)
-  const [step, setStep] = useState(''), [sure, setSure] = useState(false)
+  const [step, setStep] = useState('')
   const urls = useMemo(() => (pack?.files ?? []).map(f => URL.createObjectURL(f)), [pack])
   useEffect(() => () => urls.forEach(u => URL.revokeObjectURL(u)), [urls])
-  const permit = !!pack?.warn.some(w => w.includes('사용 허락을 아직')), item = todo.target.kind === 'item'
+  const item = todo.target.kind === 'item'
   const send = async () => {
     if (!pack) return
     try {
@@ -110,13 +110,12 @@ function Check({ todo, today, may, onClose, onDone }: { todo: Todo; today: strin
   return (
     <Modal wide title={`${todo.kind} · ${todo.title}`} onClose={onClose} actions={<>
       <Link className="btn btn-outline" to={todo.edit}>고치기</Link>
-      {may && <Button kind="primary" disabled={!pack || !!step || pack.block.length > 0 || (permit && !sure)} onClick={() => void send()}><Send size={15} /> {step || (pack?.at ? `확인하고 ${at(pack.at)} 배포` : '확인하고 배포')}</Button>}
+      {may && <Button kind="primary" disabled={!pack || !!step || pack.block.length > 0} onClick={() => void send()}><Send size={15} /> {step || (pack?.at ? `확인하고 ${at(pack.at)} 배포` : '확인하고 배포')}</Button>}
     </>}>
       <div className="hd-check">
         {error ? <p className="rv-sub" role="alert">{error}</p> : !pack ? <Empty>글과 사진을 모으는 중</Empty> : <>
           {pack.block.length > 0 && <><b>먼저 채울 것</b><ul className="aw-need">{pack.block.map(x => <li key={x}>{x}</li>)}</ul></>}
           {pack.warn.length > 0 && <><b>올리기 전에 볼 것</b><ul className="aw-need">{pack.warn.map(x => <li key={x}>{x}</li>)}</ul></>}
-          {permit && !pack.block.length && <label className="hd-sure"><input type="checkbox" checked={sure} onChange={e => setSure(e.target.checked)} /> 허락 없이 올려도 되는 이미지인 것을 확인했습니다.</label>}
           {!pack.block.length && pack.rows.map((r, i) => <article key={r.key} className="hd-post"><p className="hd-kind">{BOARD_NAME[r.board]} · {r.category}</p><h3>{r.title}</h3>
             {/* 글은 homePost.ts 가 모두 글자로 바꿔(esc) 만든 것이라 그대로 그려도 됨 */}
             <div className="hd-body" dangerouslySetInnerHTML={{ __html: preview(r.html, item ? urls.slice(i, i + 1) : urls) }} /></article>)}
