@@ -8,7 +8,8 @@ import { friendlyError } from '../../lib/api'
 import { useApp, useAsync } from '../../lib/app'
 import { relativeLabel } from '../../lib/date'
 import { Link, useRouter } from '../../lib/router'
-import { OUTLET_STATES, sortBacklinks, type BacklinkArticle, type BacklinkOutlet, type BacklinkRule, type BacklinkState, type OutletState } from '../../lib/studio/backlinkApi'
+import { outletPosts, sortBacklinks } from '../../lib/studio/backlinkList'
+import { OUTLET_STATES, type BacklinkArticle, type BacklinkOutlet, type BacklinkRule, type BacklinkState, type OutletState } from '../../lib/studio/backlinkApi'
 import { blocked, toHtml, unit } from '../../../supabase/functions/backlink-writer/rules.ts'
 import './BacklinkDesk.css'
 
@@ -72,7 +73,13 @@ export default function BacklinkDesk() {
             </button></li>)}
             {!shown.length && <li><Empty>{loading ? '불러오는 중' : "아직 쓴 글이 없습니다. '매체 8곳'에서 '지금 쓰기'를 누르세요."}</Empty></li>}
           </ul>
-          <section className="bl-next"><h3>매체별 다음 글</h3><ul>{outlets.map(o => <li key={o.key}><span>{o.name}</span><span className="rv-sub">{nextOf(o, list)}</span></li>)}</ul></section></div>
+          <section className="bl-next"><h3>매체별 다음 글</h3><ul>{outlets.map(o => { const { draft, posted } = outletPosts(o.key, list); return <li key={o.key}>
+            <div><span>{o.name}</span><span className="rv-sub">{nextOf(o, list)}</span></div>
+            <div className="bl-go">
+              {draft && <Link to={`/review?m=backlink&a=${draft.id}`} aria-label={`${o.name} 우리 글`}>우리 글</Link>}
+              {posted?.posted_url && <a href={posted.posted_url} target="_blank" rel="noreferrer" aria-label={`${o.name} 실린 글`}><ExternalLink size={13} aria-hidden="true" /> 실린 글</a>}
+              <a href={o.apply_url} target="_blank" rel="noreferrer" aria-label={`${o.name} 기고 화면`}><ExternalLink size={13} aria-hidden="true" /> 기고 화면</a>
+            </div></li> })}</ul></section></div>
           <section className="bl-main" aria-label="글 보기">
             {open ? <Article key={`${open.id}-${open.updated_at}-${open.status}`} a={open} o={outletOf(open.outlet)} may={state.may} busy={busy} run={run} /> : <Empty>{loading ? '불러오는 중' : '왼쪽에서 글을 고르세요.'}</Empty>}
           </section>
