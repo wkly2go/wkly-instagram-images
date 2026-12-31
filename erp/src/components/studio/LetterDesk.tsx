@@ -1,5 +1,6 @@
 // 제작실 › 뉴스레터 '더위클리 레터' (2026-12-25 대표 '인트라넷에 뉴스레터 제작도 넣고' · '주간 뉴스레터니깐 주간 새소식만 담아')
-//  - 발행일을 고르면 그 전 이레 동안 홈페이지에 새로 올라온 글로 칸이 채워진다. 사람은 제목을 쓰고 문장을 다듬는다.
+//  - 보내는 날은 늘 월요일 오전 10시(2026-12-31 대표 규칙) → 날짜를 고르면 그 뒤 첫 월요일로 맞춘다.
+//  - 고른 날의 앞 이레 동안 홈페이지에 새로 올라온 글로 칸이 채워진다. 사람은 제목을 쓰고 문장을 다듬는다.
 //  - 검수 · 승인은 검수함 그대로. 메일 발송 · 예약 · AI 호출 없음.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ChevronRight, Copy, Plus, RefreshCw, Send, TriangleAlert, X } from 'lucide-react'
@@ -9,7 +10,7 @@ import { copyText } from '../../lib/board'
 import { uploadProblem, type Review } from '../../lib/contentReview'
 import { mdWithDay, todayKst } from '../../lib/interviews'
 import { useRouter } from '../../lib/router'
-import { CHANNELS, CORNERS, cornerFrom, emptyLetter, fill, fits, letterIssues, letterText, LISTS, md, rangeOf, retell, sourceName, talkFrom, type LetterDoc, type LetterLine, type LetterWeek, type ListKey, type WeekPost } from '../../lib/studio/letter'
+import { CHANNELS, CORNERS, cornerFrom, emptyLetter, fill, fits, letterIssues, letterText, LISTS, md, mondayFrom, rangeOf, retell, SEND_AT, sourceName, talkFrom, type LetterDoc, type LetterLine, type LetterWeek, type ListKey, type WeekPost } from '../../lib/studio/letter'
 import type { LetterHead, LetterRow } from '../../lib/studio/letterApi'
 import { ask } from '../Ask'
 import { Badge, Button, Empty, ViewTabs } from '../ui'
@@ -21,12 +22,6 @@ import './Letter.css'
 
 const BACK = '/review?m=letter'
 const isDay = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s))
-/** 다가오는 목요일 (오늘이 목요일이면 오늘) */
-export function nextThursday(today: string): string {
-  const d = new Date(`${today}T00:00:00Z`)
-  d.setUTCDate(d.getUTCDate() + ((4 - d.getUTCDay() + 7) % 7))
-  return d.toISOString().slice(0, 10)
-}
 
 export function LetterDesk({ reviews }: { reviews: Review[] }) {
   const { query } = useRouter()
@@ -38,14 +33,14 @@ function List({ reviews }: { reviews: Review[] }) {
   const { api, version } = useApp()
   const { navigate } = useRouter()
   const { data, loading, error, reload } = useAsync(() => api.listLetters(), [api, version], [] as LetterHead[])
-  const [day, setDay] = useState(() => nextThursday(todayKst()))
+  const [day, setDay] = useState(() => mondayFrom(todayKst()))
   const range = isDay(day) ? rangeOf(day) : null, had = data.some(l => l.id === day)
   return (
     <section className="iva ltr">
       <div className="ltr-new">
-        <label>발행일<input className="input" type="date" value={day} onChange={e => setDay(e.target.value)} /></label>
+        <label>보내는 날<input className="input" type="date" value={day} min="2027-01-04" step={7} onChange={e => setDay(isDay(e.target.value) ? mondayFrom(e.target.value) : e.target.value)} /></label>
         <Button kind="primary" disabled={!range || loading} onClick={() => navigate(`${BACK}&letter=${day}`)}>{had ? '이어서 쓰기' : <><Plus size={14} /> 이번 호 만들기</>}</Button>
-        {range && <p className="rv-sub">{md(range.from)}~{md(range.to)}에 홈페이지에 새로 올라온 글로 채웁니다.</p>}
+        {range && <p className="rv-sub">{md(range.from)}~{md(range.to)}에 홈페이지에 새로 올라온 글로 채웁니다. 레터는 매주 {SEND_AT}에 보내고, 그날 이미 끝난 팝업은 저절로 빠집니다.</p>}
       </div>
       <h2>만든 뉴스레터</h2>
       {error ? <p className="rv-sub">{error} <Button kind="outline" size="sm" onClick={reload}>다시 불러오기</Button></p>
@@ -82,9 +77,14 @@ function Open({ id, reviews }: { id: string; reviews: Review[] }) {
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
     let live = true
-    api.letter(id).then(row => { if (live) setGot({ row, round }) }).catch(e => { if (live) setError(friendlyError(e)) })
+    api.letter(id).then(row => {
+      if (!live) return
+      // 새 호는 월요일에만. 전에 만든 다른 요일의 호는 그대로 연다
+      if (!row && mondayFrom(id) !== id) navigate(`${BACK}&letter=${mondayFrom(id)}`)
+      else setGot({ row, round })
+    }).catch(e => { if (live) setError(friendlyError(e)) })
     return () => { live = false }
-  }, [api, id, round])
+  }, [api, id, round, navigate])
   if (error) return <Empty>{error} <Button kind="outline" size="sm" onClick={() => navigate(BACK)}>목록으로</Button></Empty>
   if (got?.round !== round) return <Empty>불러오는 중</Empty>
   return <Editor key={round} id={id} row={got.row} reviews={reviews} onReload={() => setRound(round + 1)} />
@@ -181,7 +181,7 @@ function Editor({ id, row, reviews, onReload }: { id: string; row: LetterRow | n
       <header className="st-ehead">
         <button type="button" className="icon-btn" aria-label="목록으로" onClick={() => navigate(BACK)}><ArrowLeft size={18} /></button>
         <h2>더위클리 레터</h2>
-        <span className="rv-sub st-saved">{mdWithDay(id)} 발행</span>
+        <span className="rv-sub st-saved">{mdWithDay(id)}{mondayFrom(id) === id ? ' 오전 10시 발송' : ' 발행'}</span>
         <span className="rv-sub st-saved iva-state" role="status">{work ?? (saved === '겹침' ? '저장 멈춤' : saved === '실패' ? '저장하지 못함' : saved)}</span>
       </header>
       {saved === '겹침' && <p className="st-note" role="alert">그사이 다른 사람이 고쳤습니다. 지금 화면의 글을 따로 복사해 둔 뒤 새로 불러와 주세요. <Button kind="outline" size="sm" onClick={onReload}>새로 불러오기</Button></p>}
