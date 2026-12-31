@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { trendDemo } from '../src/lib/studio/trendDemo.ts'
-import { makePack, plain, postIssues, postText, quoted, short, sourcesOf, toPost, toTopic, toTrend, trendIssues, verify, type Fact, type Pack, type PostDoc } from '../supabase/functions/auto-writer/rules.ts'
+import { makePack, plain, postIssues, postText, quoted, short, sourcesOf, toPost, toTopic, toTrend, trendIssues, trendRough, verify, type Fact, type Pack, type PostDoc } from '../supabase/functions/auto-writer/rules.ts'
 
 const A = 'https://news.example.com/1', B = 'https://www.example.org/2', A2 = 'https://m.example.com/9'
 const quote = '예시 전시장은 12월 20일 성수동에 문을 열고 방 네 개를 차례로 연다'
@@ -70,4 +70,13 @@ test('홈페이지 글의 자료: 쓴 팝업의 기간과 위치는 홈페이지
   const b = makePack({ ...base, line: 'howto', form: 'PLAY', used: ['7'], doc: { pages: [['corner', 'c', '**도장대**', '낮게 둬요']] } as never })
   assert.deepEqual([b.board, b.photos.length, b.name], ['팝업 아이템', 1, 'HOW TO PLAY'])
   assert.doesNotMatch(b.text, /corner|\*\*/)
+})
+test('원고: 얇은 사례 · 빈 결과 · 되풀이는 막지 않고 한 번 고쳐 쓰게 한다', () => {
+  const long = '예시 전시장은 입구에서 도장대까지 한 줄로 걷게 하고 방마다 의자를 두어 사람이 멈추는 자리를 나눴다. 다음 방의 문은 도장을 찍은 뒤에 열린다. ', view = '다른 두 곳은 자유롭게 걷지만 이곳은 순서를 정해 두었다. 옮길 때는 방을 나눌 벽이 조건이다. 벽이 없으면 바닥 표시로 바꾼다.'
+  const part = (n: string) => ({ title: `순서 정하기, ${n}`, did: `${n} ${long}`, detail: `${n}의 의자는 벽을 보고 놓여 있어 앉은 사람과 걷는 사람이 마주치지 않는다. 안내 글은 손잡이 높이에 붙였고 글자는 멀리서 읽힌다. 나가는 문은 따로 있다.`, result: `${n}의 공개된 방문 수치는 없다.`, why: view })
+  const d = toTrend({ ...raw, parts: [part('가나'), part('다라'), part('마바')] }, { today: '2026-12-26', facts: known, shots })!
+  assert.ok(trendRough(d).some(t => /되풀이/.test(t)))
+  assert.ok(trendRough({ ...d, parts: d.parts.map(p => ({ ...p, result: '' })) }).some(t => /결과가 비었/.test(t)))
+  assert.ok(trendRough({ ...d, space: { ...d.space, name: '가나' } }).some(t => /사례와 같습니다/.test(t)))
+  assert.ok(trendRough({ ...d, insight: '줄을 나눈다.' }).some(t => /사례: 곳 이름/.test(t)))
 })

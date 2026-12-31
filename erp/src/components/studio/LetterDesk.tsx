@@ -9,7 +9,7 @@ import { copyText } from '../../lib/board'
 import { uploadProblem, type Review } from '../../lib/contentReview'
 import { mdWithDay, todayKst } from '../../lib/interviews'
 import { useRouter } from '../../lib/router'
-import { CHANNELS, CORNERS, cornerFrom, emptyLetter, fill, fits, letterIssues, letterText, LISTS, md, rangeOf, sourceName, talkFrom, type LetterDoc, type LetterLine, type LetterWeek, type ListKey, type WeekPost } from '../../lib/studio/letter'
+import { CHANNELS, CORNERS, cornerFrom, emptyLetter, fill, fits, letterIssues, letterText, LISTS, md, rangeOf, retell, sourceName, talkFrom, type LetterDoc, type LetterLine, type LetterWeek, type ListKey, type WeekPost } from '../../lib/studio/letter'
 import type { LetterHead, LetterRow } from '../../lib/studio/letterApi'
 import { ask } from '../Ask'
 import { Badge, Button, Empty, ViewTabs } from '../ui'
@@ -222,7 +222,9 @@ function Counts({ week, doc }: { week: LetterWeek; doc: LetterDoc }) {
   return <><p className="rv-sub">{md(doc.from)}~{md(doc.to)}, 홈페이지 기준</p><ul className="ltr-counts">{all.map(([name, c]) => <li key={name}><span>{name}</span><b>{c}</b></li>)}</ul><p className="rv-sub">광고 메일까지 동의한 구독자 {week.readers}명</p></>
 }
 
-function Form({ doc, posts, setDoc }: { doc: LetterDoc; posts: WeekPost[]; setDoc: (fn: (d: LetterDoc) => LetterDoc) => void }) {
+function Form({ doc, posts, setDoc: write }: { doc: LetterDoc; posts: WeekPost[]; setDoc: (fn: (d: LetterDoc) => LetterDoc) => void }) {
+  // 고른 글이 바뀌면 손대지 않은 제목 · 미리보기 · 여는 글이 따라 바뀐다
+  const setDoc = (fn: (d: LetterDoc) => LetterDoc) => write(d => retell(d, fn(d)))
   const put = (k: 'subject' | 'preview' | 'lead' | 'heroCap' | 'hero') => (v: string) => setDoc(d => ({ ...d, [k]: v }))
   const corner = (i: number, v: Partial<LetterDoc['corners'][number]>) => setDoc(d => ({ ...d, corners: d.corners.map((c, n) => n === i ? { ...c, ...v } : c) }))
   const talk = (v: Partial<LetterDoc['talk']>) => setDoc(d => ({ ...d, talk: { ...d.talk, ...v } }))
@@ -230,12 +232,12 @@ function Form({ doc, posts, setDoc }: { doc: LetterDoc; posts: WeekPost[]; setDo
   const pick = async (i: number, idx: string) => {
     const c = doc.corners[i], p = posts.find(x => x.idx === idx)
     if (!p || ((c.title.trim() || c.tips.trim()) && !(await ask(`'${c.key}'에 쓴 글을 지우고 고른 글로 바꿀까요?`)))) return
-    corner(i, cornerFrom(c.key, p))
+    corner(i, cornerFrom(c.key, p, posts))
   }
   const pickTalk = async (idx: string) => {
     const p = posts.find(x => x.idx === idx)
     if (!p || (doc.talk.qa.some(x => x.a.trim()) && !(await ask('쓴 문답을 지우고 고른 인터뷰로 바꿀까요?')))) return
-    setDoc(d => ({ ...d, talk: talkFrom(p), lists: { ...d.lists, interview: d.lists.interview.map(l => l.idx === idx ? { ...l, on: false } : l) } }))
+    setDoc(d => ({ ...d, talk: talkFrom(p, d.corners.find(c => c.idx === p.idx)?.title), lists: { ...d.lists, interview: d.lists.interview.map(l => l.idx === idx ? { ...l, on: false } : l) } }))
   }
   return <>
     <section>
