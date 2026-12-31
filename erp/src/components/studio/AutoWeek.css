@@ -17,24 +17,34 @@
 .aw .aw-group h3:has(.btn) { align-items: center; }
 .aw-group h3 .btn { margin-left: auto; }
 /* 카드는 어디서나 같은 크기(2026-12-31 대표 '콘텐츠들을 모두 같은 크기로 만들어'): 넓으면 일곱 칸, 좁으면 네 칸, 휴대폰은 두 칸을 모든 묶음이 같이 씀 */
-.aw-week, .aw-week :is(.aw-group, .aw-sets, .aw-set, .aw-cards) { display: grid; min-width: 0; gap: 14px 10px; align-content: start; }
-.aw-week { grid-template-columns: repeat(7, minmax(0, 1fr)); }
-.aw-week .aw-group, .aw-sets, .aw-cards { grid-template-columns: subgrid; grid-column: 1 / -1; }
-.aw-week .aw-set { grid-template-columns: subgrid; grid-column: span var(--s7); gap: 8px 10px; }
+.aw-week, .aw-week :is(.aw-group, .aw-cards) { display: grid; min-width: 0; gap: 14px 10px; align-content: start; }
+.aw-week { --cols: 7; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); }
+.aw-week .aw-group, .aw-cards { grid-template-columns: subgrid; grid-column: 1 / -1; }
 .aw-week .aw-cards { row-gap: 10px; }
-.aw-week :is(h3, h4) { grid-column: 1 / -1; }
-.aw-week.is-all .g-tour { grid-column: span 3; grid-template-rows: auto 1fr; }
-.aw-week.is-all .g-tour .aw-cards { align-self: end; }
-.aw-week.is-all .g-howto { grid-column: span 4; }
-@container rv (max-width: 1000px) {
-  .aw-week { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .aw-week.is-all .aw-group { grid-column: 1 / -1; }
-  .aw-week .aw-set { grid-column: span var(--s4); }
+.aw-week h3 { grid-column: 1 / -1; }
+/* 한 주 모두 보기: 시리즈를 가로로 이어 놓음(2026-12-31 대표 '콘텐츠 가로로 배치해'). 이름 띠는 같은 시리즈 카드 위로 끊기지 않게 이어지고, 줄이 바뀌면 이름을 다시 적음 */
+.aw-shelf > li { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.aw-shelf .aw-card { flex: 1; }
+.aw-name { height: 36px; margin-right: -10px; background: var(--nm-flat); }
+.aw-shelf > .is-end .aw-name { margin-right: 0; }
+.aw-name > div { --w: var(--s7); position: relative; z-index: 1; box-sizing: border-box; display: flex; flex-wrap: wrap; column-gap: 8px; width: calc(var(--w) * 100% - min(10px, (var(--w) - 1) * 10px)); height: 36px; padding: 0 10px; overflow: hidden; line-height: 36px; white-space: nowrap; color: var(--tx-sub); }
+.aw .aw-name h3 { font-size: var(--fs-sub); font-weight: 700; line-height: 36px; color: var(--tx-title); }
+.aw-more { display: none; padding: 0 10px; line-height: 36px; font-weight: 600; white-space: nowrap; color: var(--tx-sub); }
+@container rv (min-width: 1000.02px) {
+  .aw-shelf > li:nth-child(7n) .aw-name { margin-right: 0; }
+  .aw-shelf > li:nth-child(7n + 1) .aw-more { display: block; }
+}
+@container rv (min-width: 640.02px) and (max-width: 1000px) {
+  .aw-week { --cols: 4; }
+  .aw-name > div { --w: var(--s4); }
+  .aw-shelf > li:nth-child(4n) .aw-name { margin-right: 0; }
+  .aw-shelf > li:nth-child(4n + 1) .aw-more { display: block; }
 }
 @container rv (max-width: 640px) {
-  .aw-week { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .aw-week .aw-set { grid-column: span var(--s2); }
-  .aw .aw-set h4 span:nth-child(1):not(:last-child) { display: none; }
+  .aw-week { --cols: 2; }
+  .aw-name > div { --w: var(--s2); }
+  .aw-shelf > li:nth-child(2n) .aw-name { margin-right: 0; }
+  .aw-shelf > li:nth-child(2n + 1) .aw-more { display: block; }
 }
 /* 요일 일곱 칸: 누르면 그날 편만. 휴대폰도 한 줄에 일곱 칸 */
 .aw-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
@@ -54,10 +64,6 @@
   .aw-days b em { margin: 0; }
   .aw-days button > span:last-child { display: none; }
 }
-/* 시리즈 묶음의 이름 줄 */
-.aw .aw-set h4 { display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 0 0 5px; border-bottom: 1px solid var(--fx-stroke-strong); font-size: var(--fs-body); font-weight: 700; color: var(--tx-title); white-space: nowrap; }
-.aw-set h4 span { min-width: 0; font-weight: 400; color: var(--tx-sub); }
-.aw-set h4 span:last-child { margin-left: auto; }
 .aw-card { width: 100%; min-width: 0; padding: 0; display: flex; flex-direction: column; border: 1px solid var(--fx-stroke); border-radius: 3px; overflow: hidden; background: var(--nm-face); color: var(--tx-body); font: inherit; text-align: left; cursor: pointer; }
 .aw-card:hover { border-color: var(--fx-stroke-strong); }
 .aw-card:focus-visible { outline: 2px solid var(--ink-strong); outline-offset: 1px; }
