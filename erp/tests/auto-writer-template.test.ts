@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { makeVenue } from '../src/lib/studio/autoMake.ts'
 import { makePack, postIssues, type PackFrom } from '../supabase/functions/auto-writer/rules.ts'
 import { dry } from '../supabase/functions/auto-writer/dry.ts'
+import { weeklyOf, type Row } from '../supabase/functions/auto-writer/weekly.ts'
 import { postByRule, postHelp } from '../supabase/functions/auto-writer/template.ts'
 
 const pop = (slug: string, title: string) => ({ slug, title, region: '성수', start: '2027-01-02', end: '2027-01-20', hours: '11:00 – 20:00', address: '서울 성동구 예시로 1', venue: '예시관', image: 'https://cdn.imweb.me/p.jpg', instagram: null })
@@ -51,4 +52,16 @@ test('순례: 같은 팝업의 아이템 글을 현장 설명으로 쓴다', () 
 test('끝말 바꾸기', () => {
   const pairs: [string, string][] = [['좋습니다', '좋다'], ['했습니다', '했다'], ['맞습니다', '맞는다'], ['합니다', '한다'], ['필요합니다', '필요하다'], ['공간입니다', '공간이다'], ['보입니다', '보인다'], ['높입니다', '높인다'], ['만듭니다', '만든다'], ['됩니다', '된다'], ['둡니다', '둔다'], ['큽니다', '크다'], ['아닙니다', '아니다'], ['줄이세요', '줄인다'], ['두었다', '두었다'], ['좋아요', '']]
   for (const [a, b] of pairs) assert.equal(dry(`${a}.`), b && `${b}.`, a)
+})
+
+test('HOW TO 주간: 그 주 전체를 앞선 네 주와 견주고, 인스타그램보다 자세하고 인사이트가 있다', () => {
+  const mk = (idx: number, popup: string, cat: string, heading: string, body: string, week: string): Row => ({ idx, popup, cat, heading, body, week, posted_on: week })
+  const rows = [1, 2, 3, 4, 5, 6].flatMap(i => [
+    mk(i, `가상${i} 팝업 @성수`, '이벤트존', `트리 옆 체험 테이블 ${i}`, '트리 옆에 낮은 테이블을 두었다. 카드를 골라 직접 써서 거는 순서를 적었다. 이용료는 5,000원이다.', '2026-12-21'),
+    mk(10 + i, `가상${i} 팝업 @성수`, 'VMD', `3단 선반 ${i}`, '선반을 3단으로 쌓았다.', '2026-12-21'), mk(20 + i, `지난${i} 팝업`, '이벤트존', '지난 것', '지난주 글이다.', i % 2 ? '2026-12-14' : '2026-12-07')])
+  const used = ['1', '2', '3', '4', '5', '6'], week = weeklyOf(rows, used, 'PLAY', '2027-01-01')
+  const { p, d, issues } = write({ line: 'howto', form: 'PLAY', used, items: used.map(i => ({ idx: +i, title: `가상${i} 팝업`, summary: '', cat: '이벤트존', images: [] })), week, caption: '짧은 게시 글이다.' })
+  assert.deepEqual(issues, []); assert.match(d.title, /^12월 5째주 팝업하우투: 이벤트존 6건/); assert.match(d.lead, /12건 가운데/); assert.match(d.body, /^## 계절 장식: 6곳, 6건$/m); assert.match(d.body, /앞선 네 주의 100%보다 적다/); assert.doesNotMatch(d.body, /5,000/)
+  assert.ok(postIssues(d, { ...p, insta: 9_000 }).some(t => /인스타그램 게시 글/.test(t)))
+  assert.ok(postIssues({ ...d, body: d.body.replace(/^## .*곳, \d+건$/gm, '## 방법') }, p).some(t => /되풀이된 방법/.test(t)))
 })

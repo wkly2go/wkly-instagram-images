@@ -26,9 +26,10 @@ before(async () => {
   create function cron.schedule(text,text,text)returns bigint language sql as $$select 1::bigint$$;`)
   const sql = await readFile(new URL('../supabase/migrations/20261230130000_studio_material_tasks.sql', import.meta.url), 'utf8')
   await db.exec(sql); await db.exec(sql) // 두 번 적용해도 같아야 함
-  // ROUTE 폴더 안내만 바꾼 뒤의 정의
-  const later = await readFile(new URL('../supabase/migrations/20261231210000_route_by_area.sql', import.meta.url), 'utf8'), from = later.indexOf('create or replace function private.studio_request_text')
-  await db.exec(later.slice(from, later.indexOf('$$;', from) + 3))
+  // ROUTE 를 한 주 앞 금요일 촬영분으로 바꾼 뒤의 정의
+  await db.exec(`alter table auto_drafts add column if not exists asked_at timestamptz;create table trend_articles(id uuid,publish_on date,removed_at timestamptz);create function public.ai_budget_state(text,boolean default false)returns jsonb language sql as $$select '{"use":"auto","ok":true}'::jsonb$$`)
+  const later = await readFile(new URL('../supabase/migrations/20261231210000_route_by_area.sql', import.meta.url), 'utf8')
+  for (const name of ['studio_request_open', 'studio_request_text']) { const from = later.indexOf(`create or replace function private.${name}`); await db.exec(later.slice(from, later.indexOf('$$;', from) + 3)) }
 })
 after(() => db.close())
 beforeEach(() => db.exec(`delete from tasks;delete from private.studio_requests;delete from auto_slots;delete from auto_drafts;delete from content_review_roles;insert into content_review_roles values(true,array['${BOSS}','${MAKER}']::uuid[],'{}',array['${BOSS}']::uuid[],array['${MAKER}']::uuid[])`))
@@ -37,11 +38,11 @@ const slot = async (day, line, wait, more = {}) => (await rows('insert into auto
 const tick = async at => (await rows('select private.studio_request_tick($1) r', [at]))[0].r
 const tasks = () => rows("select id,title,memo,due_date::text due,assignee_id who,project_id project,status,split_part(origin_ref,':',3) kind,origin_ref ref from tasks order by origin_ref")
 const FILM = '아직 쓰지 않은 촬영 영상을 기다립니다', ALLOW = '브랜드의 이미지 사용 허락을 확인해 주세요'
-const route = (form, meal = null) => makeRoute(form, '2027-01-16', [], [], meal, []).wait
+const route = (form, meal = null) => makeRoute(form, '2027-01-15', [], [], meal, []).wait
 
 test('종류마다 한 건: 사람이 찍거나 채울 것만, 알림을 받지 않는 사람 말고 제작 담당에게', async () => {
   await slot('2027-01-11', 'curation', [FILM])
-  await slot('2027-01-16', 'route', route('성수'), { form: '성수' })
+  await slot('2027-01-15', 'route', route('성수'), { form: '성수' })
   await slot('2027-01-13', 'interview', [ALLOW], { title: 'WHAT’S INTERVIEW 가상브랜드', studio: true })
   await slot('2027-01-14', 'venue', ['공간 사진 2장이 더 필요합니다'], { title: 'WHAT’S VENUE 가상공간', studio: true })
   await slot('2027-01-12', 'trend', ['1장 사진 설명, 사진 1장', '2장 사진 설명, 사진 1장', '3장 사진 1장', '4장 사진 1장'], { studio: true })
@@ -52,9 +53,9 @@ test('종류마다 한 건: 사람이 찍거나 채울 것만, 알림을 받지 
   assert.ok(Object.values(all).every(t => t.who === MAKER && t.project === PROJECT && t.status === '할 일' && t.memo.includes('/review?s=make&of=2027-01-11')))
   const film = all['촬영']
   assert.equal(film.title, '콘텐츠 촬영 (1월 11일 ~ 1월 17일)'); assert.equal(film.due, '2027-01-08')
-  assert.match(film.memo, /- 1월 11일\(월\) CURATION: 새로 찍은 팝업 1곳, 영상 10개 이상 · 1월 8일\(금\)까지\n- 1월 16일\(토\) ROUTE 성수: 팝업 3곳 이상 \(지금 0곳\), 맛집 1곳 · 1월 15일\(금\)까지/)
-  assert.match(film.memo, /- ROUTE: 20270115_지역 \/ 팝업 이름 \/ 영상 .*잠실.*\n- ROUTE 맛집: 20270115_지역 \/ 맛집 가게이름 \/ 영상/)
-  assert.equal(all['맛집 정보'].due, '2027-01-15'); assert.match(all['맛집 정보'].memo, /ROUTE 성수: 가게 이름, 먹은 음식, 맛 한마디/)
+  assert.match(film.memo, /- 1월 11일\(월\) CURATION: 새로 찍은 팝업 1곳, 영상 10개 이상 · 1월 8일\(금\)까지\n- 1월 15일\(금\) ROUTE 성수: 팝업 3곳 이상 \(지금 0곳\), 맛집 1곳 · 1월 8일\(금\)까지/)
+  assert.match(film.memo, /- ROUTE: 20270108_지역 \/ 팝업 이름 \/ 영상 .*잠실.*\n- ROUTE 맛집: 20270108_지역 \/ 맛집 가게이름 \/ 영상/)
+  assert.equal(all['맛집 정보'].due, '2027-01-08'); assert.match(all['맛집 정보'].memo, /ROUTE 성수: 가게 이름, 먹은 음식, 맛 한마디/)
   assert.match(all['브랜드 허락'].memo, /1월 13일\(수\) INTERVIEW 가상브랜드: 이미지 사용 허락 확인 · 1월 12일\(화\)까지/)
   assert.match(all['원고 · 사진'].memo, /TREND NOW: 사진 4장 이상 넣기, 빈 글 칸 채우기/); assert.match(all['원고 · 사진'].memo, /VENUE 가상공간: 사진 2장 넣기/)
   assert.ok(Object.values(all).every(t => t.memo.split('\n').every(l => l.length <= 90)))
@@ -87,7 +88,7 @@ test('auto-make 가 실제로 적는 글귀를 알아봄', async () => {
 })
 
 test('다 채우면 저절로 끝나고, 잠깐 난 오류는 채운 것으로 치지 않음', async () => {
-  const a = await slot('2027-01-12', 'curation', [FILM]), b = await slot('2027-01-16', 'route', route('성수'), { form: '성수' })
+  const a = await slot('2027-01-12', 'curation', [FILM]), b = await slot('2027-01-15', 'route', route('성수'), { form: '성수' })
   await tick(THU)
   await db.query("update auto_slots set wait=array['홈페이지 자료를 읽지 못했습니다.'] where id=$1", [a])
   await db.query("update auto_slots set wait=$2 where id=$1", [b, route('성수', { name: '가게', dish: '국수', taste: '맑아요', ad: false })])

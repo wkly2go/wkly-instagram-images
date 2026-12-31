@@ -5,6 +5,7 @@
 import { articleText, emptyTrend, homeIssues, type TrendDoc } from '../../../src/lib/studio/trendArticle.ts'
 import { popupName, samePopup, spaceFacts, type Item, type Popup, type Space } from '../../../src/lib/studio/autoMake.ts'
 import { itemSentences } from '../../../src/lib/studio/howtoRule.ts'
+import { weekText, type Weekly } from './weekly.ts'
 import type { StudioDoc } from '../../../src/lib/studio/model.ts'
 import { isReelLine, lineName, type Line } from '../../../src/lib/studio/weekPlan.ts'
 import { alike, CLICHE, copied } from '../backlink-writer/rules.ts'
@@ -165,12 +166,12 @@ export function trendRough(d: TrendDoc): string[] {
 // ── 홈페이지 글
 export interface PostDoc { title: string; lead: string; body: string; /** 서버가 자료에서 옮긴 것 */ info: [string, string][]; photos: { url: string; alt: string }[]; tags: string[] }
 /** 콘텐츠 한 편의 자료. text 에 있는 것만 글에 쓸 수 있다 */
-export interface Pack { name: string; board: string; text: string; info: [string, string][]; photos: { url: string; alt: string }[]; /** 음식이나 물건을 제공받음 */ ad: boolean; /** 릴스 영상을 넣을 자리 */ reel: boolean; /** 어디까지가 무엇인지 나눠 둔 자료 (template.ts 가 씀) */ parts?: Parts }
+export interface Pack { name: string; board: string; text: string; info: [string, string][]; photos: { url: string; alt: string }[]; /** 음식이나 물건을 제공받음 */ ad: boolean; /** 릴스 영상을 넣을 자리 */ reel: boolean; /** 어디까지가 무엇인지 나눠 둔 자료 (template.ts 가 씀) */ parts?: Parts; /** 같은 편의 인스타그램 게시 글 길이. 홈페이지 글이 이보다 길어야 함 */ insta?: number }
 /** 한 곳의 자료: 이름, '기간: …' 같은 줄, 문장, 짧은 특징 */
 export interface Place { name: string; rows: [string, string][]; say: string[]; marks: string[] }
-export interface Parts { line: Line; form: string; places: Place[]; /** 릴스에서 한 말 (여는 말과 닫는 말은 뺌) */ film: string[]; title: string }
+export interface Parts { line: Line; form: string; places: Place[]; /** 릴스에서 한 말 (여는 말과 닫는 말은 뺌) */ film: string[]; title: string; /** HOW TO: 그 주 전체 */ week?: Weekly | null }
 interface Reel { title?: string; place?: string; sources?: { press?: string; date?: string }[]; blocks?: { label?: string; say?: string; about?: string; facts?: unknown[]; top?: unknown; card?: unknown }[] }
-export interface PackFrom { line: Line; form: string; used: string[]; ad: boolean; doc?: StudioDoc | null; caption?: string; plan?: Reel | null; popups: Popup[]; spaces: Space[]; items: Item[] }
+export interface PackFrom { line: Line; form: string; used: string[]; ad: boolean; doc?: StudioDoc | null; caption?: string; plan?: Reel | null; popups: Popup[]; spaces: Space[]; items: Item[]; week?: Weekly | null }
 /** 글이 올라갈 홈페이지 게시판 */
 export const boardOf = (l: Line) => (l === 'venue' ? '대관 공간' : l === 'howto' ? '팝업 아이템' : l === 'trend' ? '트렌드' : '팝업큐레이션')
 const words = (v: unknown): string[] => (typeof v === 'string' ? [v] : Array.isArray(v) ? v.flatMap(words) : v && typeof v === 'object' ? Object.values(v).flatMap(words) : [])
@@ -194,7 +195,7 @@ export function makePack(x: PackFrom): Pack {
   const photos = [...popups.flatMap(p => (p.image ? [{ url: p.image, alt: p.title }] : [])), ...spaces.flatMap(p => p.images.slice(0, 8).map(url => ({ url, alt: p.title }))), ...items.flatMap(p => p.images.slice(0, 2).map(url => ({ url, alt: p.title })))]
   const rows = (r: [string, string | null | undefined][]) => r.filter((v): v is [string, string] => !!v[1]), blocks = x.plan?.blocks ?? []
   const parts: Parts = {
-    line: x.line, form: x.form, title: [x.plan?.title, x.plan?.place].filter(Boolean).join(' '), film: blocks.slice(1, blocks.length > 2 ? -1 : undefined).map(b => b.say?.trim() ?? '').filter(Boolean),
+    line: x.line, form: x.form, week: x.week, title: [x.plan?.title, x.plan?.place].filter(Boolean).join(' '), film: blocks.slice(1, blocks.length > 2 ? -1 : undefined).map(b => b.say?.trim() ?? '').filter(Boolean),
     places: [
       ...popups.map((p, n) => ({ name: popupName(p.title), rows: rows([['기간', `${dot(p.start)} ~ ${dot(p.end)}`], ['위치', [p.address, p.venue].filter(Boolean).join(' ')], ['시간', p.hours]]), say: [...new Set(seen[n].flatMap(i => itemSentences(i.summary)))].slice(0, 8), marks: [] })),
       ...spaces.map(p => { const f = spaceFacts(p.summary); return { name: p.title.replace(/\s*(팝업\s*)?대관$/, '').trim(), rows: rows([['위치', f.where], ['층', f.floor], ['넓이', f.sizes.join(', ')]]), say: p.apply.map(t => t.trim()), marks: [...f.traits, ...p.points.map(t => t.trim())] } }),
@@ -206,7 +207,8 @@ export function makePack(x: PackFrom): Pack {
     const own = x.doc.pages.filter(p => p[0] === 'spec2').flatMap(p => { const v = (p[5] ?? '').split('\n'); return (p[4] ?? '').split('\n').map((k, i): [string, string] => [k.trim(), (v[i] ?? '').trim()]) }).filter(r => r[1])
     parts.places.push({ name: x.doc.pages[0][4]?.trim() ?? '', rows: own.filter(r => /[가-힣]/.test(r[0]) && r[0] !== '조건'), say: [], marks: own.filter(r => !/[가-힣]/.test(r[0]) || r[0] === '조건').map(r => r[1]) })
   }
-  return { name: lineName(x.line, x.form), board: boardOf(x.line), text: [...new Set(text)].join('\n\n').slice(0, 16_000), info, photos, ad: x.ad, reel: isReelLine(x.line), parts }
+  if (x.week) text.unshift(weekText(x.week))
+  return { name: lineName(x.line, x.form), board: boardOf(x.line), text: [...new Set(text)].join('\n\n').slice(0, 16_000), info, photos, ad: x.ad, reel: isReelLine(x.line), parts, insta: size(x.caption?.replace(/#\S+/g, '') ?? '') }
 }
 export const POST_TOOL = { name: 'save_post', description: '완성한 글을 낸다', strict: true, input_schema: obj({ title: str, lead: str, body: str, tags: list(str, '검색어 3~5개. # 없이') }) } as const
 export const POST = `매거진 '더위클리'의 홈페이지 글을 쓴다. 인스타그램에 올릴 콘텐츠를 더 자세한 매거진 글로 푼 것이다. 독자는 팝업과 매장을 기획하는 기획자와 마케터, 그곳에 갈 방문객이다. save_post 도구로 낸다.
@@ -223,6 +225,7 @@ export function toPost(v: unknown, p: Pick<Pack, 'info' | 'photos'>): PostDoc | 
   return { title: s(o.title), lead: s(o.lead), body: s(o.body), info: p.info, photos: p.photos, tags: arr(o.tags).map(t => s(t).replace(/^#/, '')).filter(Boolean).slice(0, 5) }
 }
 /** 글에서 고칠 것. source 가 없으면(사람이 고친 뒤) 숫자 대조는 건너뛴다 */
+const size = (t: string) => [...t.replace(/\s*\n\s*/g, '')].length
 export function postIssues(d: PostDoc, p?: Pack): string[] {
   const out: string[] = [], text = `${d.title}\n${d.lead}\n${d.body}`, n = [...d.body.replace(/^#+ /gm, '').replace(/\s*\n\s*/g, '')].length, trite = found(text)
   if (!d.title) out.push('제목이 비어 있습니다.')
@@ -239,6 +242,9 @@ export function postIssues(d: PostDoc, p?: Pack): string[] {
   if (memo) out.push(`내부 메모가 들어 있습니다: ${memo[0]}`)
   if (soft.length) out.push(`'~다'로 끝나지 않은 문장이 있습니다: ${soft.slice(0, 3).join(', ')}`)
   if (p) {
+    // 홈페이지는 인스타그램보다 자세하고 인사이트가 있어야 한다 (2026-12-31 대표 규칙). 풀지 말 것
+    if (p.insta && n <= p.insta) out.push(`인스타그램 게시 글(${p.insta}자)보다 짧습니다. 홈페이지 글이 더 자세해야 합니다.`)
+    if (p.parts?.week && !/^## .*: \d+곳, \d+건$/m.test(d.body)) out.push('여러 팝업에서 되풀이된 방법을 견준 단락이 없습니다.')
     const odd = strange(text.replaceAll('-', ' '), `${p.text}\n${p.info.flat().join(' ')}`.replaceAll('-', ' '))
     if (odd.length) out.push(`자료에 없는 숫자가 있습니다: ${odd.join(', ')}`)
     if (p.ad && !/제공받/.test(d.lead)) out.push('첫 문단에 제공받았다고 밝혀야 합니다.')

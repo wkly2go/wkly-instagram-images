@@ -7,16 +7,16 @@ import { useApp, useAsync } from '../../lib/app'
 import type { Review } from '../../lib/contentReview'
 import { todayKst } from '../../lib/interviews'
 import { Link, useRouter } from '../../lib/router'
-import { emptyPopup, ITEM_CATS, openItems, readPopups, shortRange, shownName, type Found } from '../../lib/studio/popup'
+import { emptyPopup, openItems, readPopups, shortRange, shownName, type Found } from '../../lib/studio/popup'
 import type { PopupHead, PopupPart } from '../../lib/studio/popupApi'
-import { Badge, Button, Empty, SectionHead } from '../ui'
+import { Badge, Button, Empty } from '../ui'
 import { PopupPlan } from './PopupPlan'
+import { PostedItems } from './PostedItems'
 import { RecentResults } from './RecentResults'
 import { stateOf } from './StudioMake'
 import './Interview.css'
 import './Popup.css'
 
-const SHORT = 24
 export function PopupDesk({ part, reviews }: { part: PopupPart; reviews: Review[] }) {
   const { api, version, bump, toast } = useApp()
   const { navigate } = useRouter()
@@ -69,7 +69,7 @@ export function PopupDesk({ part, reviews }: { part: PopupPart; reviews: Review[
           })}</ul>
           : <Empty>{loading ? '불러오는 중' : '아직 만든 팝업이 없습니다.'}</Empty>}
         {full.length > 0 && bare.length > 0 && <Button kind="outline" size="sm" onClick={() => setAll(!all)}>{all ? '줄여 보기' : `${part === 'item' ? '아이템' : '스케줄 글'} 없는 팝업 ${bare.length}개 보기`}</Button>}
-        {part === 'item' ? <Posted rows={data} /> : <RecentResults kind="feed" reviews={reviews} count={6} />}
+        {part === 'item' ? <PostedItems /> : <RecentResults kind="feed" reviews={reviews} count={6} />}
       </section>
       <aside className="iva-side">
         {part === 'home' && <section>
@@ -98,23 +98,4 @@ export function PopupDesk({ part, reviews }: { part: PopupPart; reviews: Review[
       </aside>
     </div>
   </>
-}
-
-/** 홈페이지에 올라간 아이템 모두 */
-function Posted({ rows }: { rows: PopupHead[] }) {
-  const [cat, setCat] = useState(''), [more, setMore] = useState(false)
-  const all = rows.flatMap(p => p.items.filter(i => p.links[i.id]).map(i => ({ ...i, popup: p.title, url: p.links[i.id] })))
-  if (!all.length) return null
-  const list = cat ? all.filter(i => i.cat === cat) : all, shown = more ? list : list.slice(0, SHORT)
-  return <section className="card pop-posted">
-    <SectionHead title="홈페이지에 올린 팝업 아이템" count={all.length} />
-    <div className="pop-cats" role="group" aria-label="분류로 보기">
-      <button type="button" aria-pressed={!cat} onClick={() => setCat('')}>전체 {all.length}</button>
-      {ITEM_CATS.map(c => [c, all.filter(i => i.cat === c).length] as const).filter(([, n]) => n).map(([c, n]) => <button key={c} type="button" aria-pressed={cat === c} onClick={() => setCat(cat === c ? '' : c)}>{c} {n}</button>)}
-    </div>
-    <ul className="pop-grid">{shown.map(i => <li key={i.url}><a href={i.url} target="_blank" rel="noreferrer">
-      {i.img ? <img src={i.img} alt="" loading="lazy" decoding="async" width={504} height={630} /> : <span className="pop-none">{i.cat}</span>}
-      <b>{i.heading}</b><span className="rv-sub">{i.popup}</span></a></li>)}</ul>
-    {list.length > SHORT && <Button kind="outline" size="sm" onClick={() => setMore(!more)}>{more ? '줄여 보기' : `전체 ${list.length}건 보기`}</Button>}
-  </section>
 }

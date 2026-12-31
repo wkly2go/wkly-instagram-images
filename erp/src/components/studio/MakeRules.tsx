@@ -13,7 +13,7 @@ import './StudioGuide.css'
 const DAY = '월화수목금토일'
 /** '화 · 목 12시, 수 17시' */
 function times(line: Line): string {
-  if (line === 'route') return '찍은 지역마다 토 15시부터 네 편까지'
+  if (line === 'route') return '금 21시, 찍은 지역마다 한 편'
   const at = new Map<string, Set<number>>()
   for (const p of WEEK) if (p.line === line) at.set(p.hm, (at.get(p.hm) ?? new Set()).add(p.d))
   return [...at].map(([hm, d]) => `${d.size === 7 ? '매일' : [...d].map(x => DAY[x]).join(' · ')} ${Number(hm.slice(0, 2))}시`).join(', ')
