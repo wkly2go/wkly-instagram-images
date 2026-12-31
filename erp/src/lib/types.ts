@@ -362,6 +362,11 @@ export interface Project {
   closeout_by?: string | null
   /** 끝나는 날이 없는 계속하는 일 — 종료일을 묻지 않음 (2026-12-30) */
   open_ended?: boolean
+  /** 수주 · 실주와 이유 (2026-12-31 · 제안 · 견적에서 진행/NIC 로 바꾸면 저절로 · 이유는 saveDeal 로만) */
+  deal_result?: '수주' | '실주' | null
+  deal_reason?: string | null
+  deal_note?: string | null
+  deal_at?: string | null
   created_by: string | null
   created_at: string
   updated_at: string
@@ -1062,6 +1067,7 @@ export interface WebInquiry {
   id: string; site: 'TW' | 'AR'; site_name: string | null; kind: string | null; category: string | null; org_type: string | null
   submitted_at: string | null; brand: string | null; title: string | null; detail: string | null; email: string | null; phone: string | null
   newsletter: boolean | null; utm_source: string | null; utm_campaign: string | null; is_ad: boolean | null; status: string | null; memo: string | null
+  project_id?: string | null; assignee?: string | null
 }
 /** 서면 인터뷰(더위클리 팝업 큐레이션) 한 건 · 표 sales_interviews (2026-11-18 · 시트 '인터뷰피드 발송현황'에서 이전) */
 export type InterviewStage = '발송' | '답변' | '인터뷰지 발송' | '자료 수령' | '제작' | '업로드 완료' | '답장 없음' | '확인 필요' | '불가' | '보류'

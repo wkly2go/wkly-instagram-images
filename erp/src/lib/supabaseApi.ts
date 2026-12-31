@@ -26,6 +26,7 @@ import { lazyApi } from './lazyApi'
 import type { BidApi } from './bidApi'
 import type { MailSendApi } from './mailApi'
 import type { WaitingApi } from './waiting'
+import type { FollowApi } from './followApi'
 import { createSupabaseReelPublishApi } from './reelPublishApi'
 import type { CommentApi } from './commentApi'
 import type { BacklinkApi } from './studio/backlinkApi'
@@ -45,7 +46,7 @@ import type { TrendApi } from './studio/trendApi'
 import type { StoryApi } from './studio/storyApi'
 import type { PopupApi } from './studio/popupApi'
 import type { PopupItemApi } from './studio/popupItemApi'
-import { ARTICLE_NAMES, BACKLINK_NAMES, CONNECT_NAMES, FIGMA_NAMES, HOME_NAMES, INDEX_NAMES, SEO_DESK_NAMES, LETTER_NAMES, MAIL_NAMES, STORY_NAMES, TREND_NAMES, WAIT_NAMES } from './lazyNames'
+import { ARTICLE_NAMES, BACKLINK_NAMES, CONNECT_NAMES, FIGMA_NAMES, FOLLOW_NAMES, HOME_NAMES, INDEX_NAMES, SEO_DESK_NAMES, LETTER_NAMES, MAIL_NAMES, STORY_NAMES, TREND_NAMES, WAIT_NAMES } from './lazyNames'
 import { POPUP_ITEM_NAMES, POPUP_NAMES } from './studio/popupNames'
 import { createSupabaseBoardApi } from './boardApi'
 import type { FigmaApi } from './figmaApi'
@@ -299,6 +300,7 @@ export function createSupabaseApi(url: string, key: string): Api {
     ...createSupabaseAdPlanApi(sb),
     ...createSupabaseAbTestApi(sb),
     ...lazyApi<MailSendApi>(() => import('./mailApi').then(m => m.createSupabaseMailApi(sb)), MAIL_NAMES),
+    ...lazyApi<FollowApi>(() => import('./followApi').then(m => m.createSupabaseFollowApi(sb)), FOLLOW_NAMES),
     ...lazyApi<WaitingApi>(() => import('./waitingApi').then(m => m.createSupabaseWaitingApi(sb)), WAIT_NAMES),
     ...lazyApi<BidApi>(() => import('./bidApi').then(m => m.createSupabaseBidApi(sb)), { getProjectBid: 1, saveProjectBid: 1, createReceipts: 1, addInvoiceTasks: 1 }),
     ...lazyApi<ContentPlansApi>(() => import('./contentPlansApi').then(m => m.createSupabaseContentPlansApi(sb)), { contentPlans: 1, saveContentPlan: 1, studioDrafts: 1 }),
@@ -1225,7 +1227,7 @@ export function createSupabaseApi(url: string, key: string): Api {
       must(await sb.from('agent_job_requests').delete().eq('id', id))
     },
     async listWebInquiries() {
-      const r = await sb.from('web_inquiries').select('id,site,site_name,kind,category,org_type,submitted_at,brand,title,detail,email,phone,newsletter,utm_source,utm_campaign,is_ad,status,memo')
+      const r = await sb.from('web_inquiries').select('id,site,site_name,kind,category,org_type,submitted_at,brand,title,detail,email,phone,newsletter,utm_source,utm_campaign,is_ad,status,memo,project_id,assignee')
         .or('is_test.is.null,is_test.eq.false').order('submitted_at', { ascending: false, nullsFirst: false }).limit(300)
       if (r.error) throw new Error(r.error.message)
       return r.data as WebInquiry[]

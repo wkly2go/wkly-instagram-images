@@ -3,6 +3,7 @@
 import type { ConnectApi } from './connectApi'
 import type { FigmaApi } from './figmaApi'
 import type { MailSendApi } from './mailApi'
+import type { FollowApi } from './followApi'
 import type { SearchIndexApi } from './searchIndexApi'
 import type { SeoDeskApi } from './seoDeskApi'
 import type { BacklinkApi } from './studio/backlinkApi'
@@ -25,4 +26,5 @@ export const SEO_DESK_NAMES: Names<SeoDeskApi> = { seoBoard: 1, seoScan: 1, appl
 export const CONNECT_NAMES: Names<ConnectApi> = { listConnections: 1, startConnection: 1, checkConnection: 1, removeConnection: 1 }
 export const FIGMA_NAMES: Names<FigmaApi> = { figmaStatus: 1, figmaTokenInfo: 1, setFigmaToken: 1, listProjectFigma: 1, listAllFigma: 1, linkFigma: 1, refreshFigma: 1, unlinkFigma: 1, exportFigmaPdf: 1, figmaFrameImages: 1, figmaContent: 1, figmaOutline: 1, figmaContentByUrl: 1, figmaProbe: 1, figmaExportBlob: 1, markFigmaExportDrive: 1 }
 export const MAIL_NAMES: Names<MailSendApi> = { listMailDrafts: 1, listMailOutbox: 1, getMailDraft: 1, saveMailDraft: 1, dropMailDraft: 1, checkMailFiles: 1, mailKnown: 1, sendMail: 1, checkSentMail: 1, mailReplyTo: 1, getMailSigns: 1, saveMailSign: 1, recentMailFiles: 1 }
+export const FOLLOW_NAMES: Names<FollowApi> = { projectQuoteFollow: 1, saveDeal: 1, inquiryBrief: 1, inquiryProject: 1, closeoutFacts: 1, doneSites: 1, skipDoneSite: 1 }
 export const WAIT_NAMES: Names<WaitingApi> = { waitingForMe: 1, skipWaiting: 1 }
