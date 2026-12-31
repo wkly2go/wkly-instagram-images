@@ -144,7 +144,8 @@
 .st .mk a[aria-current] b, .mk a[aria-current] b { color: inherit; }
 /* 새 줄을 만들지 않고 맨 위 묶음 이름 줄의 오른쪽 끝에 */
 .mk { position: relative; }
-.mk-help { position: absolute; top: 2px; right: 3px; display: inline-flex; align-items: center; gap: 5px; min-height: 26px; padding: 1px 9px; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); color: var(--tx-body); font-size: var(--fs-body); cursor: pointer; }
+.mk-side { position: absolute; top: 2px; right: 3px; display: flex; gap: 5px; }
+.mk-help { display: inline-flex; align-items: center; gap: 5px; min-height: 26px; padding: 1px 9px; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); color: var(--tx-body); font-size: var(--fs-body); cursor: pointer; }
 .mk-help:hover { border-color: var(--fx-stroke-strong); }
 .mk-help:focus-visible { outline: 2px solid var(--ink-strong); outline-offset: 1px; }
 @container rv (max-width: 1040px) {

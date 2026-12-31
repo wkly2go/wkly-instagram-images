@@ -15,6 +15,7 @@ import { grow } from '../../lib/studio/growth'
 import { addWeeks, allSlots, captionOf, missing, pageCount, slotsOf, weekLabel, weekOf } from '../../lib/studio/model'
 import { canFilm, FILM_ACCEPT, FILM_PAGE, filmFile, filmPage, putFilm } from '../../lib/studio/film'
 import { addPicture, loadPictures, pageFile, PHOTO_ACCEPT, photoProblem, type Pictures } from '../../lib/studio/pictures'
+import { offRule } from '../../lib/studio/makeRules'
 import { GROUPS, inSeries, isReelLine, lineName, LINKED, outlets, SERIES, type Group } from '../../lib/studio/weekPlan'
 import { dayBoard, editedAfterOk, emptyPhotos, filled, filmNotes, openWeek, steps, waiting, weekTodo } from '../../lib/studio/weekTodo'
 import { ask } from '../Ask'
@@ -199,7 +200,7 @@ function Look({ s, reviews, may, live, place, onSkip, onClose, onFill, onDone }:
   const services: Service[] = reel ? SERVICES.filter(v => !off.includes(v)) : ['instagram']
   const can = may && s.status === '확인 대기' && (!linked || ['검수 대기', '승인'].includes(linked.status) && shots.length > 0), problem = draft.data ? publishProblem(caption, title, services) : null
   const pages = useMemo(() => (st ? Array.from({ length: pageCount(st.series, st.doc) }, (_, n) => n) : []), [st])
-  const clip = filmPage(st?.doc)
+  const clip = filmPage(st?.doc), odd = offRule(s.line, { pages: reel ? undefined : st ? pages.length : shots.length, caption })
   const send = async () => {
     try {
       setStep('준비하는 중')
@@ -253,6 +254,7 @@ function Look({ s, reviews, may, live, place, onSkip, onClose, onFill, onDone }:
         {linked?.status === '수정 요청' && <p className="rp-bad" role="status">수정 요청을 보낸 편입니다. 새 판이 올라오면 다시 확인할 수 있습니다.</p>}
         {st && may && ['자료 기다림', '확인 대기', '실패'].includes(s.status) && canFilm(st.series, st.doc) && <FilmPut s={s} on={clip >= 0} onDone={onFill} />}
         {can && !!draft.data?.notes.length && <ul className="aw-need" aria-label="올리기 전에 볼 것">{draft.data.notes.map(n => <li key={n}>{n}</li>)}</ul>}
+        {can && draft.data && odd.length > 0 && <ul className="aw-need" aria-label="제작 규칙과 다른 점">{odd.map(n => <li key={n}>{n}</li>)}</ul>}
         {reel && (film.data ? <video src={film.data} controls playsInline preload="metadata" /> : <Empty>{s.job?.status === '멘트 확인' ? "장면을 나눠 두었습니다. '고치기'에서 멘트를 확인해 주세요." : s.status === '만드는 중' ? '촬영 영상으로 릴스를 만들고 있습니다.' : '아직 완성본이 없습니다.'}</Empty>)}
         {can && draft.data?.faces && <FacesCheck checked={seen} disabled={busy} onChange={setSeen} />}
         {!st && !reel && !shots.length && !s.wait.length && <Empty>아직 만들기 전입니다.</Empty>}
