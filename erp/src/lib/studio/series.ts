@@ -83,7 +83,9 @@ function whatsCover(key: ClassicKey, d: StudioDoc, n: number, word: string, name
     plate(63, 206, 525, 180, PAPER, 7); plate(l, 359, w, 174, PAPER, 7)
     // 두 판이 만나는 곳의 테를 지워 한 덩이로
     box(l, 358, 581 - l, 21, PAPER); box(l + 7, 378, 574 - l, 9, PAPER)
-    stamp('whats', 102, 248, undefined, 443, 270.5)
+    // 이름이 길어 상자가 왼쪽까지 오면 화살표가 첫 글자를 가리니, 화살표만 상자 아래 모서리로 내림
+    const low = l < 175 ? 105 : 0
+    for (const [y, h, dy] of low ? [[248, 147, 0], [395, 124, low]] : [[248, 271, 0]]) save(() => { x.beginPath(); x.rect(102, y + dy, 443, h); x.clip(); stamp('whats', 102, 248 + dy, undefined, 443, 270.5) })
   })
   line(name, l + 20, 446, w - 40, o)
   extra()
