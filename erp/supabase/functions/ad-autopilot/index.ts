@@ -495,7 +495,8 @@ async function run(auto: boolean) {
   if (plan) mtd = (trial?.seen?.meta?.spent ?? 0) + (trial?.seen?.naver?.spent ?? 0)
   let proposals: (Proposal & { ad_id?: string; ad_name?: string })[] = off ? [] : judge(today, campaigns, days, s, mtd, plan ? { name: '집행안 기간의', daysLeft: daysLeft(plan, today) } : undefined)
   // 숫자를 하나라도 못 받은 날은 예산을 늘리지 않음 (합계가 실제보다 작게 보임)
-  if (errors.length || trial?.verdict?.freeze) proposals = proposals.filter(p => p.kind !== 'scale_up')
+  // 승인된 집행안이 도는 동안에도 늘리지 않음 — 집행안의 승인은 증액 승인이 아님 (2026-12-31 · DB 의 ad_plan_no_raise 도 막음)
+  if (plan || errors.length || trial?.verdict?.freeze) proposals = proposals.filter(p => p.kind !== 'scale_up')
   // 오늘 이미 판단한 캠페인은 건너뜀 (한 캠페인 하루 한 가지 · 캠페인 판단이 소재 판단보다 먼저)
   const { data: done } = await sb.from('ad_autopilot_actions').select('campaign_id').eq('day', today)
   const seen = new Set((done ?? []).map(r => r.campaign_id as string))
@@ -523,7 +524,7 @@ async function run(auto: boolean) {
     }).select('id').single()
     if (ins.error) continue
     let tag = '제안'
-    if (auto && canExecute(s, !!plan, p.kind)) {
+    if (auto && canExecute(s, false, p.kind)) {
       try {
         const r = await executeAny(s, { id: ins.data.id, platform: platformOf.get(p.campaign_id) ?? 'meta', ...p })
         await record('실패', ins.data, r, null)
