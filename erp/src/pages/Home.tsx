@@ -10,7 +10,8 @@ import { CheckInCard } from '../components/CheckIn'
 import { Shell } from '../components/Shell'
 import { PhonePushLine, PushSetupCard } from '../components/PushSetup'
 import { KindTag, Empty, SectionHead, StatusBadge } from '../components/ui'
-import { DecideButtons } from '../components/ApprovalParts'
+import { DecideButtons, DueTag } from '../components/ApprovalParts'
+import { byDue } from '../lib/docConfirm'
 import { PollLine } from '../components/PollLine'
 import { ReviewLine } from '../components/ReviewLine'
 import { HomeWrite } from '../components/HomeWrite'
@@ -44,7 +45,7 @@ export default function Home() {
     { approvals: [], tasks: [], projects: [], rooms: [] },
   )
 
-  const toDecide = data.approvals.filter(a => a.status === '대기' && a.can_decide && (a.requested_by !== me.id || me.role === 'admin'))
+  const toDecide = byDue(data.approvals.filter(a => a.status === '대기' && a.can_decide && (a.requested_by !== me.id || me.role === 'admin')))
   const mine = data.approvals.filter(a => a.requested_by === me.id).slice(0, 4)
   const open = data.tasks.filter(t => t.status !== '완료')
   const myProjects = data.projects.filter(p => p.owner_id === me.id && isOpenProject(p)).length
@@ -125,6 +126,7 @@ export default function Home() {
                 <Link to={`/approvals?id=${a.id}`} className="t-smallb truncate grow">
                   {a.title}
                 </Link>
+                <DueTag a={a} />
                 <span className="t-cap">{relativeLabel(a.created_at)}</span>
                 <StatusBadge status={a.status} />
               </div>
@@ -142,11 +144,12 @@ export default function Home() {
                 <Link to={`/approvals?id=${a.id}`} className="decide-title">
                   {a.title}
                 </Link>
-                <span className="decide-meta">
+                <span className="decide-meta" style={{ flexWrap: 'wrap' }}>
                   <KindTag kind={a.kind} />
                   <span className="t-cap">
                     {profileName(a.requested_by)} · {relativeLabel(a.created_at)}
                   </span>
+                  <DueTag a={a} />
                 </span>
               </div>
               <DecideButtons approval={a} compact />

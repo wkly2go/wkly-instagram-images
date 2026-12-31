@@ -5,7 +5,7 @@ import { relativeLabel } from '../lib/date'
 import { approvalIdOf, chatRefOf, clampIndex, filterInbox, inboxClass, inboxCounts, inboxReduce, INBOX_FILTERS, yieldsToGo, type InboxAction, type InboxFilter } from '../lib/inboxTriage'
 import { useRouter } from '../lib/router'
 import type { AppNotification, ApprovalSummary, ChatRoomSummary } from '../lib/types'
-import { DecideButtons } from './ApprovalParts'
+import { DecideButtons, DueTag } from './ApprovalParts'
 import { notifPath } from './Notifications'
 import { GO_KEYS } from './Shortcuts'
 import { Empty, Linkify } from './ui'
@@ -170,6 +170,7 @@ export default function ActivityInbox({ list: all, rooms }: { list: AppNotificat
               {n.body && <span className="t-small activity-body"><Linkify text={n.body} /></span>}
               <span className="inbox-acts">
                 {a && !canDecide && <span className="t-cap nowrap">결재 {a.status}</span>}
+                {canDecide && a && <DueTag a={a} />}
                 {canDecide && a && <DecideButtons approval={a} compact />}
                 <span className="grow" />
                 <button type="button" className="btn btn-ghost btn-sm" onClick={() => setTaskFor(n)} title="이 알림으로 할 일 만들기 (T)">

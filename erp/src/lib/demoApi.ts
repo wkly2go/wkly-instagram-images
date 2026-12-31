@@ -20,6 +20,7 @@ import type { BacklinkApi } from './studio/backlinkApi'
 import type { DraftApi } from './studio/draftApi'
 import type { OutreachApi } from './studio/outreachApi'
 import { lazyApi } from './lazyApi'
+import type { BidApi } from './bidApi'
 import { createDemoReelPublishApi } from './reelPublishApi'
 import type { CommentApi } from './commentApi'
 import { createDemoTrafficApi } from './trafficApi'
@@ -431,6 +432,8 @@ function seed(): Store {
         '· 플랜트 하우스 팝업 → 주간 핫 마케팅 후보, 협업 담당 이메일 확보',
       ].join('\n'),
     }),
+    // 대표 확인 (2026-12-31): 체험 문서 'demo-ver-6'(listProjectDocuments)을 열어 보고 승인해 볼 수 있게
+    ap('제출 자료', '견적서 2차 · 오브제 위크 철수 견적서', U.haneul, [0, '11:20'], { target_id: 'demo-ver-6', payload: { document_id: 'demo-ver-6', project_id: objetWeek.id, doc_kind: '견적서', title: '오브제 위크 철수 견적서', nth_label: '2차', version: '20261222', file_name: '오브제 위크 철수 견적서_20261222.pdf', due: at(1, '14:00'), note: '집기 폐기 비용을 더했습니다.' } }),
     ap('업무 보고', `${t.slice(5).replace('-', '/')} 업무 보고 (기록 3건 · 1시간 5분)`, U.haneul, [0, '10:58'], { payload: { date: t, user_id: U.haneul } }),
     ap('메일 발송', '[오브제 위크] 철수 일정 안내 메일', U.haneul, [0, '10:31'], { approver_id: U.admin, payload: { to: 'minji@objetlab.example', subject: '[오브제 위크] 철수 일정 안내', body: '안녕하세요, 더위클리 김하늘입니다.\n오브제 위크 팝업 철수 일정과 원상복구 체크리스트를 공유드립니다. 확인 부탁드립니다.' } }),
     ap('지출', '촬영 소품 구매', U.doyun, [0, '09:44'], { amount: 128000, content: '가을 캠페인 릴스 촬영용 소품 (테이블 소품 6종)', payload: { project_id: autumn.id, payee: '소품하우스', category: '촬영 소품', contract_type: '카드' } }),
@@ -611,7 +614,6 @@ export function createDemoApi(): Api {
     return demoChecks
   }
   /** 체험 모드에서 바꾼 차수 상태 (새로 고치면 처음으로) */
-  const demoVerStatus: Record<string, DocVersion['status']> = {}
   const demoVerEdit: Record<string, Partial<DocVersion>> = {}
   const demoVerAdded: DocVersion[] = []
   const demoFinanceLog: Record<string, FinanceLog[]> = {}
@@ -628,6 +630,9 @@ export function createDemoApi(): Api {
       /* 저장 불가 환경에서는 메모리로만 동작 */
     }
   }
+  // 새로 고쳐도 확정한 차수는 확정으로 (차수 자료는 저장하지 않고 결재만 남으므로) · 사라진 체험 차수의 확인 요청은 뺌
+  store.approvals = store.approvals.filter(a => a.kind !== '제출 자료' || !String(a.target_id).startsWith('demo-ver-new'))
+  for (const a of store.approvals) if (a.kind === '제출 자료' && a.status === '승인' && a.target_id) demoVerEdit[a.target_id] = { status: '확정', confirmed_at: a.decided_at }
   persist()
   // 장부 › 세무 · 결산 화면 확인용 [시험] 자료 (개발 서버 + VITE_ACCT_HARNESS=1 일 때만 · 배포에는 없음)
   if (import.meta.env.DEV && import.meta.env.VITE_ACCT_HARNESS === '1')
@@ -815,6 +820,36 @@ export function createDemoApi(): Api {
   // 외부 협업방과 공유한 보드는 한 벌 (지어낸 자료 · 처음 부를 때만)
   let collab: Promise<ReturnType<typeof import('./collabDemo').createCollabDemo>> | undefined
   const collabDemo = () => (collab ??= import('./collabDemo').then(m => m.createCollabDemo(requireMe, store.profiles.find(p => p.role !== 'admin' && !p.is_agent)?.id ?? requireMe(), store.projects.find(p => p.name.includes('플래그십'))?.id ?? store.projects[0]?.id ?? null)))
+  const demoDocuments = (projectId: string): DocVersion[] => {
+    // 체험 모드: 차수 이력 화면을 볼 수 있게 오브제 위크에만 보기 세 건 (지어낸 값)
+    const p = store.projects.find(x => x.id === projectId)
+    if (!p || !p.name.includes('오브제')) return []
+    const row = (n: number, version: string, amount: number | null, status: DocVersion['status'], latest: boolean, title = '오브제 위크 팝업 제작 · 운영 견적서', more: Partial<DocVersion> = {}): DocVersion => ({
+      id: `demo-ver-${n}`, project_id: projectId, kind: '견적서', title, version, doc_date: addDays(todayKey(), -12 + n), amount_supply: amount, status,
+      url: 'https://example.com/demo-estimate.pdf', drive_id: null, note: n === 3 ? '철수 · 원상복구 포함 · 부가세 별도' : null, is_latest: latest, created_at: '2026-12-01T02:00:00.000Z', source: null, file_name: null, amount_read: null, ...more,
+    })
+    const auto = (kind: DocVersion['kind'], file_name: string, amount_read: number | null): Partial<DocVersion> => ({ kind, file_name, amount_read, source: '올림', drive_id: `demover${file_name.length}xxxxxxxx` })
+    return [
+      row(1, '1차', 43_000_000, '제출', false), row(2, '2차', 46_500_000, '협의중', false), row(3, '3차', 45_000_000, '확정', true), row(4, '1차', 3_200_000, '초안', true, '오브제 위크 추가 집기 견적서'),
+      row(5, '20261220', null, '초안', false, '오브제 위크 철수 견적서', auto('견적서', '오브제 위크 철수 견적서_20261220.pdf', 6_000_000)),
+      row(6, '20261222', null, '초안', true, '오브제 위크 철수 견적서', auto('견적서', '오브제 위크 철수 견적서_20261222.pdf', 8_000_000)),
+      row(7, '20261221', null, '초안', true, '오브제 위크 용역계약서', auto('계약서', '오브제 위크 용역계약서_20261221.pdf', null)),
+      row(8, '2차', null, '제출', true, '오브제 위크 운영 제안서', auto('제안서', '오브제 위크 운영 제안서 2차.pdf', null)),
+      ...demoVerAdded.filter(r => r.project_id === projectId),
+    ].map(r => ({ ...r, ...demoVerEdit[r.id] }))
+  }
+  const bidDemo = lazyApi<BidApi>(() => import('./bidDemo').then(m => m.createBidDemo({
+    tasks: () => store.tasks, setTasks: l => { store.tasks = l }, payments: () => store.payments, projects: () => store.projects, finances: () => store.finances,
+    clientName: id => store.clients.find(c => c.id === id)?.name ?? null, me: requireMe, nameOf: id => nameOf(id), notify: (to, title, body, link) => notify(to, '할 일', title, body, link),
+    docs: async id => demoDocuments(id), newPayment: p => paymentRules({ ...paymentDefaults(), ...p, id: uid() }),
+    save: (...tables) => { persist(); for (const t of tables) emit(t) },
+  })), { getProjectBid: 1, saveProjectBid: 1, createReceipts: 1, addInvoiceTasks: 1 })
+  const docConfirms = lazyApi<Pick<Api, 'listDocConfirms' | 'requestDocConfirm' | 'lookDocConfirm' | 'decideDocConfirm'>>(() => import('./docConfirmDemo').then(m => m.createDocConfirmDemo({
+    approvals: () => store.approvals, tasks: () => store.tasks, projects: () => store.projects, route: () => store.approval_routes.find(r => r.kind === '제출 자료')?.approver_id ?? null,
+    me: requireMe, admin: isAdmin, admins: adminsExcept, nameOf: id => nameOf(id), notify, log: logActivity,
+    docs: async id => demoDocuments(id), setDoc: (id, p) => { demoVerEdit[id] = { ...demoVerEdit[id], ...p } },
+    save: (...tables) => { persist(); for (const t of tables) emit(t) },
+  })), { listDocConfirms: 1, requestDocConfirm: 1, lookDocConfirm: 1, decideDocConfirm: 1 })
   const reviews = createDemoContentReviewApi(() => ({ id: requireMe(), role: meProfile()?.role ?? 'member' }), () => store.profiles)
   return {
     ...createDemoSalesApi(meProfile),
@@ -848,6 +883,8 @@ export function createDemoApi(): Api {
     ...createDemoTrendApi(),
     ...lazyApi<HomePostApi>(() => import('./studio/homePostApi').then(m => m.createDemoHomePostApi()), HOME_NAMES),
     ...stories,
+    ...docConfirms,
+    ...bidDemo,
     newsroom: () => (news ??= import('./studio/newsDemo').then(m => m.demoNews(stories, requireMe))),
     ...lazyApi<PopupApi>(() => import('./studio/popupDemo').then(m => m.createDemoPopupApi()), POPUP_NAMES),
     ...createDemoInterviewArticleApi(id => { demoInterviews = demoInterviews.map(r => (r.id === id && r.stage === '자료 수령' ? { ...r, stage: '제작' } : r)) }),
@@ -1567,6 +1604,7 @@ export function createDemoApi(): Api {
       const self = requireMe()
       const a = store.approvals.find(x => x.id === id)
       const revoke = a?.status === '승인' && status === '반려'
+      if (a?.kind === '제출 자료') throw new ApiError('파일을 열어 보고 확인해 주세요.')
       if (!a || (a.status !== '대기' && !revoke)) throw new ApiError('권한이 없거나 이미 처리된 항목입니다.')
       if (revoke && a.kind === '지출') throw new ApiError('승인된 지출은 반려할 수 없습니다. 결제 대장에서 지급을 취소하세요.')
       if (!withCanDecide(a).can_decide) throw new ApiError('권한이 없습니다.')
@@ -3100,24 +3138,7 @@ export function createDemoApi(): Api {
       return null
     },
     async removeProjectDoc() {},
-    async listProjectDocuments(projectId) {
-      // 체험 모드: 차수 이력 화면을 볼 수 있게 오브제 위크에만 보기 세 건 (지어낸 값)
-      const p = store.projects.find(x => x.id === projectId)
-      if (!p || !p.name.includes('오브제')) return []
-      const row = (n: number, version: string, amount: number | null, status: DocVersion['status'], latest: boolean, title = '오브제 위크 팝업 제작 · 운영 견적서', more: Partial<DocVersion> = {}): DocVersion => ({
-        id: `demo-ver-${n}`, project_id: projectId, kind: '견적서', title, version, doc_date: addDays(todayKey(), -12 + n), amount_supply: amount, status,
-        url: 'https://example.com/demo-estimate.pdf', drive_id: null, note: n === 3 ? '철수 · 원상복구 포함 · 부가세 별도' : null, is_latest: latest, created_at: '2026-12-01T02:00:00.000Z', source: null, file_name: null, amount_read: null, ...more,
-      })
-      const auto = (kind: DocVersion['kind'], file_name: string, amount_read: number | null): Partial<DocVersion> => ({ kind, file_name, amount_read, source: '올림', drive_id: `demover${file_name.length}xxxxxxxx` })
-      return [
-        row(1, '1차', 43_000_000, '제출', false), row(2, '2차', 46_500_000, '협의중', false), row(3, '3차', 45_000_000, '확정', true), row(4, '1차', 3_200_000, '초안', true, '오브제 위크 추가 집기 견적서'),
-        row(5, '20261220', null, '초안', false, '오브제 위크 철수 견적서', auto('견적서', '오브제 위크 철수 견적서_20261220.pdf', 6_000_000)),
-        row(6, '20261222', null, '초안', true, '오브제 위크 철수 견적서', auto('견적서', '오브제 위크 철수 견적서_20261222.pdf', 8_000_000)),
-        row(7, '20261221', null, '초안', true, '오브제 위크 용역계약서', auto('계약서', '오브제 위크 용역계약서_20261221.pdf', null)),
-        row(8, '2차', null, '제출', true, '오브제 위크 운영 제안서', auto('제안서', '오브제 위크 운영 제안서 2차.pdf', null)),
-        ...demoVerAdded.filter(r => r.project_id === projectId),
-      ].map(r => ({ ...r, status: demoVerStatus[r.id] ?? r.status, ...demoVerEdit[r.id] }))
-    },
+    listProjectDocuments: async projectId => demoDocuments(projectId),
     async addProjectDocument(p) {
       const { key: _key, ...r } = p
       const same = (await this.listProjectDocuments(p.project_id)).filter(x => x.kind === p.kind && x.title === p.title)
@@ -3140,7 +3161,14 @@ export function createDemoApi(): Api {
       return (await Promise.all(store.projects.map(p => this.listProjectDocuments(p.id)))).flat().filter(r => r.kind === '견적서' && r.status === '확정')
     },
     async setProjectDocumentStatus(id, status) {
-      demoVerStatus[id] = status
+      demoVerEdit[id] = { ...demoVerEdit[id], status, confirmed_at: status === '확정' ? now() : null }
+      if (status !== '확정') return
+      // 새 차수가 확정되면 앞 차수의 기다리던 요청은 거둠 (DB doc_confirm_older)
+      const all = store.projects.flatMap(p => demoDocuments(p.id)), doc = all.find(r => r.id === id)
+      const older = all.filter(r => doc && r.project_id === doc.project_id && r.kind === doc.kind && r.title === doc.title && r.doc_date < doc.doc_date).map(r => r.id)
+      for (const a of store.approvals) if (a.kind === '제출 자료' && a.status === '대기' && older.includes(String(a.target_id))) Object.assign(a, { status: '취소', decision_comment: '새 차수로 확정', updated_at: now() })
+      persist()
+      emit('approvals')
     },
     async listPayeeBankbooks() {
       // 체험 모드: 업체 줄 '통장' 단추를 볼 수 있게 보기 한 건

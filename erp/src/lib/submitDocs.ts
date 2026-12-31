@@ -2,6 +2,7 @@
 //  드라이브 색인(01.협의자료/04.계약서 · 02.발신)의 파일 + 예전에 '계약서 · 견적서' 칸으로 올린 기록(project_docs · 업체 견적서 제외)을 한 목록으로
 import type { ProjectDoc } from './api'
 import type { DriveIndexFile } from './types'
+import type { DocConfirm } from './docConfirm'
 import { clientEstimates } from './vendorDocs.ts'
 import { SUBMIT_KINDS, submitKindOf, type SubmitKind } from '../../supabase/functions/drive-upload/submitDocs.ts'
 import { autoVersionOf, docDay, docKey, isOtherProject, parseDocName, versionKindOf, type VersionKind } from '../../supabase/functions/drive-upload/docVersion.ts'
@@ -98,6 +99,8 @@ export interface DocVersion {
   file_name?: string | null
   /** 파일에서 읽은 공급가 — 사람이 '맞음'을 누르면 amount_supply 로 (저절로 계약 금액이 되지 않음) */
   amount_read?: number | null
+  /** 확정한 때 (2026-12-31 · 대표가 본 그 파일에만 붙고, 파일이 바뀌면 비워짐) */
+  confirmed_at?: string | null
 }
 /** 새 차수 한 줄 (DB 함수 project_document_add) */
 export interface NewDocVersion {
@@ -285,3 +288,42 @@ function confirmedQuotes(rows: readonly DocVersion[]): DocVersion[] {
 export const confirmedQuoteTotal = (rows: readonly DocVersion[]): number => confirmedQuotes(rows).reduce((n, r) => n + (r.amount_supply ?? 0), 0)
 /** 확정했지만 공급가를 아직 확인하지 않은 견적 수 — 하나라도 있으면 합계가 모자람 */
 export const unpricedQuotes = (rows: readonly DocVersion[]): number => confirmedQuotes(rows).filter(r => r.amount_supply == null).length
+
+// ── 대표 확인 (2026-12-31): 차수 줄 옆에 무엇을 보일지 — 막는 곳은 DB
+/** 확정은 대표(관리자)만 — 팀원이 고르는 상태에는 없음 */
+export const docStatusChoices = (admin: boolean): readonly DocVersionStatus[] => (admin ? DOC_VERSION_STATUSES : DOC_VERSION_STATUSES.filter(s => s !== '확정'))
+
+export interface ConfirmView {
+  /** 확정됨 · 확인 대기 · 고칠 것 있음 · 확정한 뒤 풀림(파일이 바뀜 등) · 아무것도 아님 */
+  state: 'done' | 'wait' | 'fix' | 'undone' | null
+  /** 이 차수의 가장 최근 요청 */
+  req: DocConfirm | null
+  /** 확정한 때 */
+  on: string | null
+}
+const byDoc = (id: string, list: readonly DocConfirm[]) => list.filter(c => c.document_id === id).sort((a, b) => cmp(b.created_at, a.created_at))[0] ?? null
+export function confirmView(r: DocVersion, list: readonly DocConfirm[]): ConfirmView {
+  const req = byDoc(r.id, list)
+  if (r.status === '확정') return { state: 'done', req, on: r.confirmed_at ?? (req?.status === '승인' ? req.decided_at : null) }
+  if (req?.status === '대기') return { state: 'wait', req, on: null }
+  if (r.status === '폐기') return { state: null, req, on: null }
+  return { state: req?.status === '반려' ? 'fix' : req?.status === '승인' ? 'undone' : null, req, on: null }
+}
+
+/**
+ * '대표 확인 받기' 단추: 문서마다 최신 차수에만 (확정 · 폐기 · 이미 대기 중이면 없음)
+ *  again = 이 문서에서 고칠 것을 들었거나 확정이 풀린 적이 있음 → '다시 확인 받기'
+ *  waiting = 앞 차수의 요청이 아직 대기 중 (이 차수로 요청하면 앞 요청은 DB 가 거둠)
+ */
+export function confirmAsk(g: VersionGroup, list: readonly DocConfirm[]): { again: boolean; waiting: { doc: DocVersion; req: DocConfirm } | null } | null {
+  const { latest, older } = g
+  if (latest.status === '확정' || latest.status === '폐기' || confirmView(latest, list).state === 'wait') return null
+  const old = older.map(doc => ({ doc, view: confirmView(doc, list) }))
+  const wait = old.find(o => o.view.state === 'wait')
+  // 앞 차수가 확정된 채 새 차수를 올린 것은 처음 받는 확인과 같음
+  const last = confirmView(latest, list).state ?? old.find(o => o.view.state)?.view.state
+  return { again: last === 'fix' || last === 'undone', waiting: wait ? { doc: wait.doc, req: wait.view.req! } : null }
+}
+
+/** 확인할 수 있는 사람: 관리자, 또는 승인 담당으로 정한 사람(자기가 올린 것은 못 함) — DB doc_confirm_decide 와 같은 규칙 */
+export const canConfirm = (me: { id: string; role: string }, req: DocConfirm): boolean => me.role === 'admin' || (req.approver_id === me.id && req.requested_by !== me.id)

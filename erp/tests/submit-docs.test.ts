@@ -2,7 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { SUBMIT_KINDS, folderKey, kstDay, projectDocKind, submitDirs, submitKindOf } from '../supabase/functions/drive-upload/submitDocs.ts'
-import { confirmedQuoteTotal, newVersionOf, renameVersions, submitItems, unpricedQuotes, unversioned, vendorNamesOf, versionChange, versionExtras, versionGroups, withoutVersioned, type DocVersion } from '../src/lib/submitDocs.ts'
+import { canConfirm, confirmAsk, confirmView, confirmedQuoteTotal, docStatusChoices, newVersionOf, renameVersions, submitItems, unpricedQuotes, unversioned, vendorNamesOf, versionChange, versionExtras, versionGroups, withoutVersioned, type DocVersion } from '../src/lib/submitDocs.ts'
+import type { DocConfirm } from '../src/lib/docConfirm.ts'
 import { clientEstimates, docLabel, vendorEstimates } from '../src/lib/vendorDocs.ts'
 
 // 제출 · 계약 자료 (2026-12-17 대표 '우리가 제출하고 계약하는 자료를 모아 두는 곳을 따로 · 구글드라이브와 연동 · 맨 위로')
@@ -284,4 +285,48 @@ test('같은 날: 날짜가 든 이름 뒤에 온 수정 · 2차 · 이름만 �
     const [g] = versionGroups(rows, '견적서')
     assert.deepEqual([g.latest, ...g.older].map(r => r.id), ['n16', 'n9', 'fix'])
   }
+})
+
+// 대표 확인 (2026-12-31)
+const req = (document_id: string, status: DocConfirm['status'], more: Partial<DocConfirm> = {}): DocConfirm => ({ id: `${document_id}-${status}`, status, document_id, due: null, note: null, comment: null, requested_by: 'u', approver_id: null, decided_by: null, decided_at: status === '대기' ? null : '2026-12-31T05:00:00Z', created_at: '2026-12-31T01:00:00Z', ...more })
+const two = () => [ver({ id: 'v1', title: '솔빛 제안서', version: '1차', doc_date: '2026-12-20', status: '제출' }), ver({ id: 'v2', title: '솔빛 제안서', version: '2차', doc_date: '2026-12-22', status: '초안', is_latest: true })]
+
+test("팀원이 고르는 상태에는 '확정'이 없다 (관리자는 그대로)", () => {
+  assert.deepEqual(docStatusChoices(false), ['초안', '제출', '협의중', '폐기'])
+  assert.ok(docStatusChoices(true).includes('확정'))
+})
+
+test('차수 줄: 확정 · 확인 대기 · 고칠 것 · 확정이 풀림 (같은 차수의 가장 최근 요청만)', () => {
+  const [, v2] = two()
+  assert.equal(confirmView(v2, []).state, null)
+  assert.equal(confirmView(v2, [req('v1', '대기')]).state, null, '다른 차수의 요청')
+  assert.equal(confirmView(v2, [req('v2', '대기')]).state, 'wait')
+  const again = [req('v2', '반려', { comment: '금액 확인' }), req('v2', '대기', { created_at: '2026-12-31T09:00:00Z' })]
+  assert.equal(confirmView(v2, again).state, 'wait')
+  assert.equal(confirmView(v2, [again[0]]).req?.comment, '금액 확인')
+  assert.equal(confirmView(v2, [req('v2', '승인')]).state, 'undone')
+  const done = { ...v2, status: '확정' as const }
+  assert.deepEqual([confirmView(done, [req('v2', '승인')]).on, confirmView({ ...done, confirmed_at: '2026-12-30T00:00:00Z' }, []).on, confirmView(done, []).on], ['2026-12-31T05:00:00Z', '2026-12-30T00:00:00Z', null])
+  assert.equal(confirmView({ ...v2, status: '폐기' }, [req('v2', '반려')]).state, null)
+})
+
+test("'대표 확인 받기'는 문서마다 최신 차수에만 · 고칠 것 뒤에는 '다시' · 앞 차수가 대기 중이면 함께 알림", () => {
+  const rows = two()
+  const g = versionGroups(rows, '견적서')[0]
+  assert.equal(g.latest.id, 'v2')
+  assert.deepEqual(confirmAsk(g, []), { again: false, waiting: null })
+  assert.equal(confirmAsk(g, [req('v2', '대기')]), null)
+  assert.equal(confirmAsk(g, [req('v2', '반려')])?.again, true)
+  assert.equal(confirmAsk(g, [req('v1', '반려')])?.again, true, '고친 파일을 새 차수로 올린 뒤')
+  assert.equal(confirmAsk(g, [req('v1', '대기')])?.waiting?.doc.id, 'v1')
+  for (const status of ['확정', '폐기'] as const) assert.equal(confirmAsk({ ...g, latest: { ...g.latest, status } }, []), null)
+  assert.equal(confirmAsk({ ...g, older: [{ ...g.older[0], status: '확정' }] }, [req('v1', '승인')])?.again, false, '확정된 앞 차수 뒤의 새 차수는 처음 받는 확인')
+})
+
+test('확인하기: 관리자와 승인 담당만 (담당도 자기가 올린 것은 못 함)', () => {
+  const c = req('v', '대기', { approver_id: 'b', requested_by: 'a' })
+  assert.deepEqual([{ id: 'x', role: 'admin' }, { id: 'b', role: 'member' }, { id: 'a', role: 'member' }].map(me => canConfirm(me, c)), [true, true, false])
+  assert.equal(canConfirm({ id: 'b', role: 'member' }, { ...c, requested_by: 'b' }), false)
+  const ui = read('../src/components/SubmitDocs.tsx')
+  assert.ok(ui.includes('/approvals?id=${c.id}') && ui.includes('docStatusChoices(me.role ===') && ui.includes("lazy(() => import('./BidDue'))"))
 })

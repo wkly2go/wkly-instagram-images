@@ -607,7 +607,7 @@ export interface ChatRead {
   last_read_at: string
 }
 
-export const APPROVAL_KINDS = ['업무 보고', '일일 보고', '회의록', '메일 발송', '홍보 게시', '회의 결정', '제안', '구매 · 계약', '프로젝트', '거래처', '할 일', '지출', '기타'] as const
+export const APPROVAL_KINDS = ['제출 자료', '업무 보고', '일일 보고', '회의록', '메일 발송', '홍보 게시', '회의 결정', '제안', '구매 · 계약', '프로젝트', '거래처', '할 일', '지출', '기타'] as const
 
 /** '기타'로 올린 보고서를 제목으로 나눔 (DB 의 private.approval_kind_of 와 같은 규칙) */
 export function approvalKindOf(title: string): (typeof APPROVAL_KINDS)[number] {
@@ -657,6 +657,8 @@ export interface Approval {
 export type ApprovalSummary = Omit<Approval, 'content' | 'payload' | 'decision_comment'> & {
   report_date?: string | null
   project_id?: string | null
+  /** '제출 자료'의 언제까지 (ISO · 2026-12-31) */
+  due?: string | null
 }
 
 /** 결재 · 보고 기록: 사람이 남기는 글(답글 · 진행 · 결과) + 저절로 남는 과정(요청 · 수정 · 승인 · 반려 · 취소 · AI 답변) */
