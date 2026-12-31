@@ -15,7 +15,7 @@ async function drawn(name: string): Promise<Blob> {
   return new Promise((ok, no) => c.toBlob(b => (b ? ok(b) : no(new Error('그림을 만들지 못했습니다.'))), 'image/jpeg', 0.9))
 }
 export function createDemoPopupApi(): PopupApi {
-  const none = { permit_at: null, permit_note: '', home_review_id: null, home_doc: null, item_review_id: null, item_doc: null, updated_at: new Date().toISOString() }
+  const none = { permit_at: null, permit_note: '', home_review_id: null, home_doc: null, item_review_id: null, item_doc: null, item_hand: {}, updated_at: new Date().toISOString() }
   const lamp = { ...emptyPopup(), title: '예시 조명 가게 겨울 팝업', en: 'Example Lamp Shop Winter Pop-up', venue: '예시 전시장 1층', district: '서울 성동구', address: '서울 성동구 예시로 10', region: '성수', tag: '리빙', start: near(-3), end: near(12), hours: '매일 11:00 – 20:00', industry: '리빙', keywords: '#조명 #성수팝업',
     intro: '손으로 만든 유리 조명 서른 점을 방 세 곳에 나누어 걸었다. 방마다 밝기를 다르게 맞춰 같은 조명도 다르게 보인다.', info: '첫 방에는 탁상 조명을, 둘째 방에는 천장 조명을 두었다.\n마지막 방에서는 전구 색을 직접 골라 켜 볼 수 있다.\n이미지 출처: 예시 조명 가게 공식 인스타그램(@example)', note: '방의 밝기를 차례로 낮춰 눈이 어둠에 익은 뒤 마지막 조명을 보게 했다. 줄을 세우지 않고도 걷는 순서가 정해진다.', programs: '전구 색 고르기 체험', instagram: 'https://www.instagram.com/example/', official: 'https://example.com/lamp', sources: 'https://example.com/lamp', contact: 'press@example.com', cover: 'lamp-cover',
     items: [item('lamp1', 'VMD', '천장에 높이를 달리해 건 유리 조명', '천장 레일에 유리 조명 열두 점을 높이를 달리해 걸었다.'), item('lamp2', '인포데스크', '조명 상자를 쌓은 안내대', '빈 조명 상자를 두 단으로 쌓고 위에 나무 판을 올려 안내대로 썼다.'), item('lamp3', '포토스팟', '전구 색을 고르는 벽', '')] }
@@ -25,5 +25,6 @@ export function createDemoPopupApi(): PopupApi {
     { ...none, id: 'demo-popup-1', doc: lamp, starts: lamp.start, ends: lamp.end, revision: 1, permit: '요청함', links: {} },
     { ...none, id: 'demo-popup-2', doc: cup, starts: cup.start, ends: cup.end, revision: 1, permit: '필요 없음', permit_note: '더위클리가 찍은 사진', links: { cup1: 'https://www.thewklyn.com/POPUP-ITEMS/?bmode=view&idx=1', cup2: 'https://www.thewklyn.com/POPUP-ITEMS/?bmode=view&idx=2', cup3: 'https://www.thewklyn.com/POPUP-ITEMS/?bmode=view&idx=3' } },
   ]
+  for (const [n, c, e, d] of [['달빛 서원 예시 팝업 @성수 예시포탈', 22, 3, '2027-01-01'], ['행운 잡화 예시 팝업', 2, 6, '2027-01-01'], ['만두 사우나 예시 팝업 - 안경 X 두기 @예시몰 용산', 16, 6, '2027-01-01'], ['겨울 뷰티 예시 팝업', 7, 10, '2027-01-02'], ['별빛 마을 예시 팝업 @예시팩토리 성수', 35, 31, '2027-01-02']] as [string, number, number, string][]) rows.push({ ...none, id: n, doc: { ...cup, title: n, items: Array.from({ length: c }, (_, i) => item(n + i, 'VMD', '예시로 적은 아이템 제목 ' + i, '글')) }, starts: '2026-12-28', ends: `2027-01-${String(e).padStart(2, '0')}`, revision: 1, permit: '허락', links: c === 22 ? { [n + 0]: 'https://www.thewklyn.com/POPUP-ITEMS/?bmode=view&idx=9' } : {}, item_hand: Object.fromEntries(Array.from({ length: c }, (_, i) => [n + i, d])) })
   return createPopupDemo(rows, drawn)
 }
