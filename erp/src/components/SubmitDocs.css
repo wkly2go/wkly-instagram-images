@@ -32,6 +32,8 @@
 .sd-vt > span { min-width: 0; font-weight: 600; color: var(--tx-body); }
 .sd-vt > button { white-space: nowrap; }
 .sd-vr { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 1px 8px; padding: 2px 0; }
+/* 최신 차수만 (2026-12-31) */
+.sd-mail { white-space: nowrap; text-decoration: underline; text-underline-offset: 3px; }
 .sd-vname { justify-self: start; min-width: 0; padding: 0; text-align: left; color: var(--tx-body); font-family: var(--mono); text-decoration: underline; text-underline-offset: 3px; }
 .sd-vr.latest .sd-vname { color: var(--tx-title); font-weight: 600; }
 .sd-vamt { font-family: var(--mono); font-weight: 600; color: var(--tx-title); white-space: nowrap; text-align: right; }

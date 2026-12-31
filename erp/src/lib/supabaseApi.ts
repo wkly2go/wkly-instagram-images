@@ -24,6 +24,7 @@ import type { AutoWeekApi } from './studio/autoWeekApi'
 import type { AdPhotosApi } from './studio/adPhotosApi'
 import { lazyApi } from './lazyApi'
 import type { BidApi } from './bidApi'
+import type { MailSendApi } from './mailApi'
 import { createSupabaseReelPublishApi } from './reelPublishApi'
 import type { CommentApi } from './commentApi'
 import type { BacklinkApi } from './studio/backlinkApi'
@@ -43,7 +44,7 @@ import type { TrendApi } from './studio/trendApi'
 import type { StoryApi } from './studio/storyApi'
 import type { PopupApi } from './studio/popupApi'
 import type { PopupItemApi } from './studio/popupItemApi'
-import { ARTICLE_NAMES, BACKLINK_NAMES, CONNECT_NAMES, FIGMA_NAMES, HOME_NAMES, INDEX_NAMES, SEO_DESK_NAMES, LETTER_NAMES, STORY_NAMES, TREND_NAMES } from './lazyNames'
+import { ARTICLE_NAMES, BACKLINK_NAMES, CONNECT_NAMES, FIGMA_NAMES, HOME_NAMES, INDEX_NAMES, SEO_DESK_NAMES, LETTER_NAMES, MAIL_NAMES, STORY_NAMES, TREND_NAMES } from './lazyNames'
 import { POPUP_ITEM_NAMES, POPUP_NAMES } from './studio/popupNames'
 import { createSupabaseBoardApi } from './boardApi'
 import type { FigmaApi } from './figmaApi'
@@ -296,6 +297,7 @@ export function createSupabaseApi(url: string, key: string): Api {
     ...createSupabaseContentPerfApi(sb),
     ...createSupabaseAdPlanApi(sb),
     ...createSupabaseAbTestApi(sb),
+    ...lazyApi<MailSendApi>(() => import('./mailApi').then(m => m.createSupabaseMailApi(sb)), MAIL_NAMES),
     ...lazyApi<BidApi>(() => import('./bidApi').then(m => m.createSupabaseBidApi(sb)), { getProjectBid: 1, saveProjectBid: 1, createReceipts: 1, addInvoiceTasks: 1 }),
     ...lazyApi<ContentPlansApi>(() => import('./contentPlansApi').then(m => m.createSupabaseContentPlansApi(sb)), { contentPlans: 1, saveContentPlan: 1, studioDrafts: 1 }),
     ...lazyApi<AdPhotosApi>(() => import('./studio/adPhotosApi').then(m => m.createSupabaseAdPhotosApi(sb)), { adPhotos: 1, setAdPhotoActive: 1 }),

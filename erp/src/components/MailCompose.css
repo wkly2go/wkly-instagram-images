@@ -1,0 +1,117 @@
+/* 메일 쓰기 (2026-12-31) — 왼쪽 칸 이름 + 오른쪽 내용 한 줄씩. 색 · 글자 크기는 토큰만, 그림자 없음 */
+.dialog:has(.mcp, .mck, .mck-done) .dialog-actions { flex-wrap: wrap; align-items: center; }
+.dialog:has(.mcp, .mck, .mck-done) .dialog-actions .btn { white-space: nowrap; }
+/* 제목 줄과 단추 줄 바깥으로 글이 비치지 않게 */
+.dialog:has(.mcp, .mck, .mck-done) > .inner { padding-top: 0; padding-bottom: 0; }
+.dialog:has(.mcp, .mck, .mck-done) > .inner > .row:first-child { padding-top: 12px; }
+.dialog:has(.mcp, .mck, .mck-done) > .inner > .dialog-actions { padding-bottom: 14px; }
+.mcp .link-btn, .mcp-err .link-btn, .mob .link-btn { text-decoration: underline; text-underline-offset: 3px; }
+.mcp { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; font-size: var(--fs-body); }
+.mcp-row { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 4px 10px; align-items: start; }
+.mcp-l { padding-top: 7px; color: var(--tx-sub); white-space: nowrap; font-weight: 400; }
+.mcp-hint { color: var(--tx-sub); font-size: var(--fs-body); }
+.mcp-in { margin-left: 86px; }
+.mcp-warn { color: var(--tx-title); font-weight: 600; font-size: var(--fs-body); }
+.mcp-mail { color: var(--tx-sub); }
+.mcp .input, .mcp .select { width: 100%; min-width: 0; }
+.mcp-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 12px; }
+.mcp-pj { display: grid; gap: 4px; }
+
+.mcp-addr { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; }
+.mcp-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; min-height: 34px; padding: 3px 6px; border: 1px solid var(--fx-stroke-strong); border-radius: 6px; background: var(--nm-face); }
+.mcp-chips:focus-within { outline: 2px solid var(--v9-accent); outline-offset: -1px; }
+.mcp-chips.bad { border-style: dashed; }
+.mcp-who { display: inline-flex; align-items: center; gap: 2px; min-width: 0; max-width: 100%; padding: 2px 2px 2px 8px; border: 1px solid var(--fx-stroke); border-radius: 6px; background: var(--v9-accent-tint); }
+.mcp-who > span { min-width: 0; }
+.mcp-who b { font-weight: 600; }
+.mcp-who button { display: inline-grid; place-items: center; flex: none; width: 24px; height: 24px; border: 0; background: none; color: var(--tx-sub); cursor: pointer; }
+/* 이름표 칸이 이미 상자라 안의 입력 칸은 테 없이 (공통 입력 칸 규칙을 이기려고 #_) */
+html:root .mcp-chips > input:is(#_, *) { flex: 1 1 120px; min-width: 100px; width: auto; height: 26px; min-height: 0; padding: 0 4px; border: 0 !important; outline: 0 !important; background: none !important; box-shadow: none !important; font: inherit; font-size: var(--fs-body); color: var(--tx-title); }
+.mcp-more { padding: 0 4px; white-space: nowrap; }
+.mcp-sugs { display: flex; flex-wrap: wrap; gap: 4px; }
+.mcp-sugs button { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 5px; max-width: 100%; min-height: 28px; padding: 3px 8px; border: 1px solid var(--fx-stroke); border-radius: 6px; background: var(--nm-face); color: var(--tx-title); font: inherit; font-size: var(--fs-body); text-align: left; cursor: pointer; }
+.mcp-sugs button:hover { background: var(--v9-accent-tint); }
+.mcp-sugs b { font-weight: 600; }
+.mcp-sugs span { color: var(--tx-sub); }
+
+.mcp-from { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 34px; }
+.mcp-body { width: 100%; min-height: 180px; overflow: hidden; resize: none; line-height: 1.6; }
+.mcp-sign { display: grid; gap: 6px; }
+.mcp-sign .textarea { width: 100%; }
+.mcp-sign-b { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.mcp-sign-1 { padding-top: 7px; color: var(--tx-sub); }
+
+.mcp-files { display: grid; gap: 6px; min-width: 0; }
+.mcp-file { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding: 4px 4px 4px 8px; border: 1px solid var(--fx-stroke); border-radius: 6px; font-size: var(--fs-body); }
+.mcp-file > svg { flex: none; color: var(--tx-sub); }
+.mcp-fname { flex: 1 1 0; min-width: 120px; color: var(--tx-title); }
+.mcp-fsize { color: var(--tx-sub); white-space: nowrap; }
+.mcp-fwarn { display: flex; flex-wrap: wrap; gap: 4px; flex: 1 0 100%; padding-bottom: 2px; }
+.mcp-fbtns { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.mcp-fbtns .btn { white-space: nowrap; }
+.mcp-total { margin-left: auto; color: var(--tx-sub); white-space: nowrap; }
+.mcp-total.over { color: var(--tx-title); font-weight: 600; }
+
+.mcp-pick { display: grid; gap: 6px; padding: 8px; border: 1px solid var(--fx-stroke-strong); border-radius: 8px; min-width: 0; }
+.mcp-pick-h { display: flex; align-items: center; gap: 6px; }
+.mcp-pick-h .input { flex: 1 1 0; }
+.mcp-pick-h > :is(.btn, .link-btn) { flex: none; white-space: nowrap; }
+.mcp-pick-t { font-weight: 600; font-size: var(--fs-body); color: var(--tx-title); }
+.mcp-pick-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.mcp-pick-list li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--fx-stroke); }
+.mcp-pick-list li > :is(.btn, .link-btn) { flex: none; white-space: nowrap; }
+.mcp-pname { display: grid; gap: 1px; flex: 1 1 0; min-width: 0; color: var(--tx-title); }
+.mcp-pnote { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; color: var(--tx-sub); }
+.mcp-drafts { flex: 1 0 100%; }
+
+.mcp-err { flex: 1 0 100%; margin: 0; color: var(--tx-title); font-weight: 600; font-size: var(--fs-body); }
+.mcp-gmail { margin-right: auto; color: var(--tx-sub); font-size: var(--fs-body); white-space: nowrap; }
+
+/* 보내기 전 확인 */
+.mck { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; font-size: var(--fs-body); }
+.mck dl { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 6px 10px; margin: 0; }
+.mck dt { color: var(--tx-sub); white-space: nowrap; font-weight: 400; }
+.mck dd { margin: 0; color: var(--tx-title); min-width: 0; }
+.mck b { font-weight: 600; }
+.mck-who { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.mck-who > span > * { min-width: 0; }
+.mck-who > span { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
+.mck-body { padding: 12px; border: 1px solid var(--fx-stroke); border-radius: 8px; color: var(--tx-title); white-space: pre-wrap; line-height: 1.6; }
+.mck-sign { display: block; margin-top: 1.6em; color: var(--tx-sub); }
+.mck-files { display: grid; gap: 6px; }
+.mck-files .mcp-file { padding: 6px 8px; }
+.mck-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 0; color: var(--tx-title); }
+.mck-sure { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border: 1px solid var(--fx-stroke-strong); border-radius: 8px; color: var(--tx-title); cursor: pointer; }
+.mck-sure input { flex: none; width: 18px; height: 18px; margin: 0; }
+/* 세는 중 글과 못 누르는 까닭은 늘 보이는 단추 줄에 (긴 메일에서는 본문 아래가 가려짐) */
+.mck-count { flex: 1 1 auto; margin: 0; color: var(--tx-title); font-size: var(--fs-body); }
+.mck-count b { display: inline-block; min-width: 2em; font-weight: 600; }
+.mck-why { margin-right: auto; font-size: var(--fs-body); text-align: left; text-decoration: underline; text-underline-offset: 3px; }
+.mcp-err .link-btn { white-space: nowrap; margin-left: 6px; }
+.mcp-now { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; }
+.mck-done { display: grid; justify-items: start; gap: 6px; padding: 12px 0; font-size: var(--fs-body); color: var(--tx-title); }
+.mck-done > b { font-size: var(--fs-sub); font-weight: 600; }
+
+/* 프로젝트 · 거래처 화면의 메일 칸 */
+.mob { display: grid; margin: 0 0 8px; padding: 0; list-style: none; border: 1px solid var(--fx-stroke); border-radius: 8px; font-size: var(--fs-body); }
+.mob li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 8px 10px; }
+.mob li + li { border-top: 1px solid var(--fx-stroke); }
+.mob li > .btn { flex: none; white-space: nowrap; }
+.mob-t { flex: 1 1 150px; min-width: 0; display: grid; gap: 2px; color: var(--tx-title); }
+.mob-t > .mob-s:is(#_, *) { display: block; justify-self: start; padding: 0; text-align: left; color: var(--tx-title); }
+.mob-t > span { display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: center; color: var(--tx-sub); }
+
+@media (max-width: 640px) {
+  .dialog:has(.mcp, .mck) { height: 100dvh; max-height: 100dvh; border-radius: 0; }
+  .dialog:has(.mcp, .mck) .dialog-actions { margin-top: auto; }
+  .dialog:has(.mcp, .mck, .mck-done) > .inner { padding-left: 10px; padding-right: 10px; }
+  .mcp-row { grid-template-columns: minmax(0, 1fr); }
+  .mcp-l { padding-top: 0; }
+  .mcp-in { margin-left: 0; }
+  .mcp-sign-1 { padding-top: 0; }
+  .mcp-who button { width: 30px; height: 30px; }
+  .mcp-sugs button { min-height: 34px; }
+  .mck dl { grid-template-columns: 84px minmax(0, 1fr); }
+}
+/* 주소는 되도록 통째로 다음 줄에, 한 줄보다 길 때만 '@' · '.' 뒤에서 나눔 */
+.mcp-mail { display: inline-block; max-width: 100%; }

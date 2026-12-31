@@ -18,6 +18,7 @@ import { uploadLarge } from '../lib/gdrive'
 import { saveOrderList } from '../lib/orderListFile'
 import { manwon } from '../lib/date'
 import type { DocConfirm } from '../lib/docConfirm'
+import { openCompose } from '../lib/mailCompose'
 import { commaInput } from '../lib/moneyInput'
 import { quoteTotalOfFile } from '../lib/quoteTotal'
 import {
@@ -338,6 +339,9 @@ export function SubmitDocs({ project }: { project: Project }) {
             </button>
           ))}
           <span className="sd-vday">{versionDay(r)}</span>
+          {latest && r.drive_id && r.status !== '폐기' && (
+            <button type="button" className="link-btn t-cap sd-mail" onClick={() => openCompose({ projectId: project.id, files: [{ src: 'drive', id: r.drive_id!, name: r.file_name ?? r.title }], start: r.kind })} title="이 파일을 붙인 메일을 씁니다. 보내기 전에 한 번 더 확인합니다.">메일로 보내기</button>
+          )}
         </span>
         {r.amount_supply != null && typing !== r.id ? (
           // 확정된 금액은 관리자만 고침

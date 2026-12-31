@@ -2,9 +2,9 @@ import { useState } from 'react'
 import { Mail, Phone } from 'lucide-react'
 import { useAction, useApp, useAsync } from '../lib/app'
 import { Link } from '../lib/router'
-import { mailSubjectPrefix, type Client, type Contact, type Project, type ProjectContact, type ResearchSummary } from '../lib/types'
+import { type Client, type Contact, type Project, type ProjectContact, type ResearchSummary } from '../lib/types'
 import { shortDate } from '../lib/date'
-import { gmailComposeUrl } from '../lib/links'
+import { openCompose } from '../lib/mailCompose'
 import { REPORT_KIND, ReportForm } from './Reports'
 import { SectionHead } from './ui'
 import { SuggestedContacts } from './ContactSuggest'
@@ -84,9 +84,9 @@ export function ProjectClientLink({ project: p, clients, contacts }: { project: 
                 </a>
               )}
               {c.email && (
-                <a className="pcl-act" href={gmailComposeUrl({ to: c.email, subject: mailSubjectPrefix(p) })} target="_blank" rel="noreferrer" data-external title={`회사 메일로 쓰기 ${c.email}`}>
+                <button type="button" className="pcl-act" onClick={() => openCompose({ projectId: p.id, to: [c.email!] })} title={`메일 쓰기 ${c.email}`}>
                   <Mail size={12} /> {c.email}
-                </a>
+                </button>
               )}
               <button type="button" className="link-btn t-meta" disabled={busy} onClick={() => run(() => api.unlinkProjectContact(p.id, c.id))}>
                 빼기

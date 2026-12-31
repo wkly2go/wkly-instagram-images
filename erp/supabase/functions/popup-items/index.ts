@@ -1,4 +1,4 @@
-// 홈페이지 팝업 아이템을 인트라넷 표 popup_items 에 모은다 (2026-12-31 · DB 20261231233000_popup_item_db · 홈페이지 DB homepage/wkly_item_feed.sql)
+// 홈페이지 팝업 아이템을 인트라넷 표 popup_items 에 모은다 (2026-12-31 · DB 20261231235500_popup_item_db · 홈페이지 DB homepage/wkly_item_feed.sql)
 //  - tick : 20분마다 예약(x-sync-key) — 최근 두 주를 맞추고, 지난 글은 한 번에 한 달씩 거슬러 채운 뒤, 글 화면 몇 개에서 아이템 이름과 원본 사진 주소를 읽는다
 //  AI 를 부르지 않는다. 홈페이지에는 아무것도 쓰지 않는다. 읽는 곳은 회사 홈페이지의 공개된 글뿐이다
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'

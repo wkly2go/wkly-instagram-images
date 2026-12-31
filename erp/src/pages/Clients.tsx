@@ -12,7 +12,9 @@ import { ArrowLeft, ChevronDown, ChevronRight, Pencil, Plus, Search, Star, Trash
 import { useAction, useApp, useAsync } from '../lib/app'
 import { manwon, shortDate, todayKey } from '../lib/date'
 import { isOverdue, sameName, vendorSummary } from '../lib/finance'
-import { openGmail, telUrl } from '../lib/links'
+import { telUrl } from '../lib/links'
+import { openCompose } from '../lib/mailCompose'
+import { MailOutbox } from '../components/MailOutbox'
 import { Link, useRouter, withQuery } from '../lib/router'
 import { CLIENT_CATEGORIES, type Client, type ClientCategory, type Contact, type ExchangeFile, type Payment, type Project, type ResearchItem, type ResearchSummary, type WorkLog, type TaxInvoice } from '../lib/types'
 import { REPORT_KIND, ReportBody, ReportForm, clientCatLabel } from '../components/Reports'
@@ -212,7 +214,7 @@ export function ClientDetail({ client: c, clients, onEdit, onBack }: { client: C
           </a>
         )}
         {mailTo && (
-          <Button kind="outline" size="sm" onClick={() => openGmail({ to: mailTo })}>
+          <Button kind="outline" size="sm" onClick={() => openCompose({ clientId: c.id, to: [mailTo] })}>
             메일 쓰기
           </Button>
         )}
@@ -236,6 +238,7 @@ export function ClientDetail({ client: c, clients, onEdit, onBack }: { client: C
           </button>
         )}
       </div>
+      <MailOutbox clientId={c.id} />
       <div className="box">
         <dl className="kv">
           {(
@@ -282,7 +285,7 @@ export function ClientDetail({ client: c, clients, onEdit, onBack }: { client: C
                 {x.phone && <a href={telUrl(x.phone)}>{x.phone}</a>}
                 {x.phone && x.email && ' · '}
                 {x.email && (
-                  <button type="button" style={{ border: 0, background: 'none', padding: 0, color: 'var(--blue)', cursor: 'pointer', font: 'inherit' }} onClick={() => openGmail({ to: x.email })}>
+                  <button type="button" style={{ border: 0, background: 'none', padding: 0, color: 'var(--blue)', cursor: 'pointer', font: 'inherit' }} onClick={() => openCompose({ clientId: x.client_id, to: [x.email!] })}>
                     {x.email}
                   </button>
                 )}
@@ -651,7 +654,7 @@ function ContactDetail({ contact: x, contacts, clients, onClient, onPerson }: { 
           </a>
         )}
         {x.email && (
-          <Button kind="outline" size="sm" onClick={() => openGmail({ to: x.email })}>
+          <Button kind="outline" size="sm" onClick={() => openCompose({ clientId: x.client_id, to: [x.email!] })}>
             메일 쓰기
           </Button>
         )}
