@@ -13,7 +13,7 @@ import { MODEL } from '../ad-creative-week/week.ts'
 import { writeCards } from '../trend-cards/write.ts'
 import { page } from './page.ts'
 import { postByRule, postHelp } from './template.ts'
-import { ARTICLE_TOOL, hostOf, makePack, POST, POST_TOOL, postIssues, postRequest, RESEARCH, researchRequest, short, toPost, toTopic, toTrend, TOPIC_TOOL, TOPIC_TRIES, trendIssues, verify, WEB_MAX, WRITE, writeRequest, type Fact, type PostDoc, type Shot, type Topic } from './rules.ts'
+import { ARTICLE_TOOL, hostOf, makePack, POST, POST_TOOL, postIssues, postRequest, RESEARCH, researchRequest, short, toPost, toTopic, toTrend, TOPIC_TOOL, TOPIC_TRIES, trendIssues, trendRough, verify, WEB_MAX, WRITE, writeRequest, type Fact, type PostDoc, type Shot, type Topic } from './rules.ts'
 
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } })
 const HOME = 'https://qtfxdqvrqtwuswjriosj.supabase.co/rest/v1/rpc/wkly_auto_week'
@@ -118,12 +118,15 @@ async function trendStep(d: Draft, until: number): Promise<Partial<Draft> | null
   if (d.stage === '쓰기') {
     const shots = shotsOf((await home().catch(() => ({ items: [] as Item[] }))).items)
     // 앞 차례에 쓰다 만 원고가 있으면 거기서 고친다
-    let best: { doc: TrendDoc; issues: string[] } | null = d.doc ? { doc: d.doc as TrendDoc, issues: trendIssues(d.doc as TrendDoc, t.facts) } : null
-    for (let i = 0; i < 2 && (!best || best.issues.length) && (!i || Date.now() < until); i++) {
-      const doc: TrendDoc | null = toTrend(await ask(d, WRITE, ARTICLE_TOOL, writeRequest(d.day, t, t.facts, shots, best ?? undefined) + (d.note ? `\n\n검수자의 요청: ${d.note}` : '')), { today: today(), facts: t.facts, shots })
+    // issues 는 막는 것, rough 는 한 번만 고쳐 보는 것 (남아도 넘긴다)
+    type Try = { doc: TrendDoc; issues: string[]; rough: string[] }
+    const look = (doc: TrendDoc): Try => ({ doc, issues: trendIssues(doc, t.facts), rough: trendRough(doc) })
+    let best: Try | null = d.doc ? look(d.doc as TrendDoc) : null
+    for (let i = 0; i < 2 && (!best || best.issues.length || (i > 0 && best.rough.length)) && (!i || Date.now() < until); i++) {
+      const doc: TrendDoc | null = toTrend(await ask(d, WRITE, ARTICLE_TOOL, writeRequest(d.day, t, t.facts, shots, best ? { doc: best.doc, issues: [...best.issues, ...best.rough] } : undefined) + (d.note ? `\n\n검수자의 요청: ${d.note}` : '')), { today: today(), facts: t.facts, shots })
       if (!doc) continue
-      const issues = trendIssues(doc, t.facts)
-      if (!best || issues.length <= best.issues.length) best = { doc, issues }
+      const got = look(doc)
+      if (!best || got.issues.length < best.issues.length || (got.issues.length === best.issues.length && got.rough.length <= best.rough.length)) best = got
     }
     if (!best) throw new Told('원고를 끝까지 쓰지 못했습니다.')
     if (best.issues.length) { await save(d, { doc: best.doc, title: best.doc.title.slice(0, 200), checks: best.issues }); throw new Told('원고에 고칠 것이 남아 다시 씁니다.') }
