@@ -54,3 +54,5 @@ returns jsonb language sql stable security definer set search_path = '' as $$
 $$;
 revoke all on function public.wkly_letter_claim(date, integer), public.wkly_letter_mark(date, bigint, text, text, text, boolean), public.wkly_letter_count(date) from public, anon, authenticated;
 grant execute on function public.wkly_letter_claim(date, integer), public.wkly_letter_mark(date, bigint, text, text, text, boolean), public.wkly_letter_count(date) to service_role;
+-- 메일 앱의 '구독 취소' 단추(wkly-letter ?u=)가 해지 함수를 부를 수 있게
+do $$ begin if to_regprocedure('public.wkly_unsubscribe(uuid)') is not null then grant execute on function public.wkly_unsubscribe(uuid) to service_role; end if; end $$;
