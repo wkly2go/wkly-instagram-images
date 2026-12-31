@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import type { AutoSlot } from '../src/lib/studio/autoWeekApi.ts'
 import { filled, weekTodo } from '../src/lib/studio/weekTodo.ts'
 import { HOWTO, howtoIssues, keptHowto, makeHowto, popupName, type Item } from '../src/lib/studio/autoMake.ts'
-import { itemSentences, polite, ruleHowto, shortLine } from '../src/lib/studio/howtoRule.ts'
+import { itemSentences, polite, ruleHowto, shortLine, softly } from '../src/lib/studio/howtoRule.ts'
 
 const NAMES = ['가나 상점 팝업스토어 @성수', '아주 긴 이름을 가진 브랜드의 겨울 팝업', '(사전 예약) 다라 X 마바 팝업', 'Objet Winter Collection Popup', '끊을곳없이아주길게이어진이름', '[예시] 사아']
 const DID = ['건물 앞에 흰 벽을 세웠다.', '입구 옆에 대기 줄 자리를 두었다.', '낮은 탁자를 가운데에 놓고 양쪽으로 사람이 지나가게 했다.', '벽을 따라 선반을 걸고, 아래에 상자를 쌓았다.', '이용료는 5,000원이다.', '이곳은 조용하다.', '손님이 직접 고른 천으로 만든다.', '계단 아래에 거울이 있다.', '1층은 신발, 2층은 옷이다.']
@@ -20,7 +20,7 @@ test('네 코너 × 50가지 글: 규칙에 걸리지 않고, 아이템 글에 �
       assert.equal(new Set(c.lines).size, 3)
       const first = c.title.split('\n')[0]
       assert.ok(/^\d번째 팝업$/.test(first) || popupName(items[i].title).replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim().split(' ').slice(0, first.split(' ').length).join(' ') === first, first)
-      for (const l of c.lines) assert.ok(fixed.includes(l) || items[i].summary.includes(l.replace(/어요$|해요$|돼요$/, '')), l)
+      for (const l of c.lines) assert.ok(fixed.includes(l) || itemSentences(items[i].summary).some(x => polite(x).endsWith(l)), l)
     })
     assert.deepEqual(ruleHowto(form, `2027-01-${k}`, items), w)
   }
@@ -32,10 +32,15 @@ test('줄 나눔이 없는 글의 첫 문장, 출처, 금액, 앞말을 가리�
   assert.deepEqual(itemSentences('소제목이다. 폭 2&times;3 판을 90&deg;로 돌려 세웠다.'), ['폭 2×3 판을 90°로 돌려 세웠다'])
 })
 test('끝말은 분명한 것만 바꾸고, 길면 마디에서만 줄인다', () => {
-  assert.equal(polite('흰 벽을 세웠다'), '흰 벽을 세웠어요'); assert.equal(polite('거울이 있다'), '거울이 있어요'); assert.equal(polite('천으로 만든다'), '')
+  assert.equal(polite('흰 벽을 세웠다'), '흰 벽을 세웠어요'); assert.equal(polite('거울이 있다'), '거울이 있어요'); for (const [a, b] of [['천으로 만든다', '천으로 만들어요'], ['색을 바꾼다', '색을 바꿔요'], ['벽을 꾸민다', '벽을 꾸며요'], ['로고가 보인다', '로고가 보여요'], ['같은 간격이다', '같은 간격이에요'], ['높은 무대다', '높은 무대예요'], ['3m 높이다', '3m 높이예요'], ['줄이 없다', '줄이 없어요'], ['가깝다', '가까워요'], ['이름은 가나니다', ''], ['표를 판다', '']]) assert.equal(polite(a), b, a)
   assert.equal(shortLine('벽을 따라 긴 선반을 여러 개 걸고, 아래에 상자를 쌓았다', 22), '아래에 상자를 쌓았어요')
   assert.equal(shortLine('천장 아래에 흰 종이, 푸른 천, 얇은 나무 조각을 달았다', 22), '')
   assert.equal(shortLine('빈틈없이 아주 길게 이어진 하나의 문장으로 적힌 벽을 세웠다', 22), '')
+})
+test('위클리 설명: 바꾸지 못하는 문장은 빼고, 모두 못 바꾸면 적힌 그대로, 카드에 들어가는 만큼만', () => {
+  assert.equal(softly('흰 벽을 세웠다. 이름은 가나니다. 이용료는 5,000원이다.'), '흰 벽을 세웠어요.')
+  assert.equal(softly('이름은 가나니다.'), '이름은 가나니다.')
+  assert.ok(softly('흰 벽을 길게 세우고 아래에 상자를 쌓았다. '.repeat(9)).length <= 109)
 })
 test('번호 자리는 사람에게 남기고, 이미 짚어 둔 글은 그대로 이어 쓴다', () => {
   const items = [0, 1, 2, 3].map(item), w = ruleHowto('PLAY', '2027-01-05', items), m = makeHowto('PLAY', '2027-01-05', items, w)

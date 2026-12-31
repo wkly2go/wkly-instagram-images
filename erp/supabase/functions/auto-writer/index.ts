@@ -6,6 +6,8 @@
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
 import { creditOf, type Item, type Popup, type Space } from '../../../src/lib/studio/autoMake.ts'
+import { MONTHLY } from '../../../src/lib/studio/weekPlan.ts'
+import { weeklyOf, type Row, type Weekly } from './weekly.ts'
 import { captionOf, type StudioDoc } from '../../../src/lib/studio/model.ts'
 import { articleText, type TrendDoc } from '../../../src/lib/studio/trendArticle.ts'
 import type { Line } from '../../../src/lib/studio/weekPlan.ts'
@@ -151,12 +153,27 @@ async function trend(d: Draft, until: number) {
 
 // ── 홈페이지 글
 async function post(d: Draft, until: number) {
-  const slot = rows<{ used: string[]; studio_id: string | null; job_id: string | null; meal: { ad?: boolean } | null } | null>(await sb.from('auto_slots').select('used,studio_id,job_id,meal').eq('id', d.slot_id!).maybeSingle(), '자리')
+  const slot = rows<{ used: string[]; studio_id: string | null; job_id: string | null; review_id: string | null; meal: { ad?: boolean } | null } | null>(await sb.from('auto_slots').select('used,studio_id,job_id,review_id,meal').eq('id', d.slot_id!).maybeSingle(), '자리')
   if (!slot) throw new Told('콘텐츠가 없어졌습니다.', true)
-  const [item, job, h] = await Promise.all([
+  const [item, job, h, sent] = await Promise.all([
     slot.studio_id ? sb.from('studio_items').select('series,doc').eq('id', slot.studio_id).maybeSingle().then(r => rows<{ series: Parameters<typeof captionOf>[0]; doc: StudioDoc } | null>(r, '콘텐츠')) : null,
-    slot.job_id ? sb.from('video_edit_jobs').select('plan').eq('id', slot.job_id).maybeSingle().then(r => rows<{ plan: Parameters<typeof makePack>[0]['plan'] } | null>(r, '릴스')) : null, home()])
-  const pack = makePack({ line: d.line, form: d.form, used: slot.used, ad: !!slot.meal?.ad, doc: item?.doc, caption: item ? captionOf(item.series, item.doc) : '', plan: job?.plan, ...h })
+    slot.job_id ? sb.from('video_edit_jobs').select('plan').eq('id', slot.job_id).maybeSingle().then(r => rows<{ plan: Parameters<typeof makePack>[0]['plan'] } | null>(r, '릴스')) : null, home(),
+    slot.review_id ? sb.from('content_reviews').select('caption').eq('id', slot.review_id).maybeSingle().then(r => rows<{ caption: string } | null>(r, '검수 건')) : null])
+  let items = h.items, week: Weekly | null = null
+  if (d.line === 'howto') {
+    // HOW TO 위클리는 홈페이지에 사진 주소가 없는 아이템도 쓰므로 모아 둔 표에서 읽는다
+    const got = rows<{ idx: number; popup: string; cat: string; heading: string | null; body: string; photo: string | null }[]>(await sb.from('popup_items').select('idx,popup,cat,heading,body,photo').in('idx', slot.used.filter(x => /^\d+$/.test(x))), '팝업 아이템')
+    items = [...items.filter(x => !got.some(g => g.idx === x.idx)), ...slot.used.flatMap(k => got.filter(g => String(g.idx) === k)).map(g => ({ idx: g.idx, title: g.popup, cat: g.cat, summary: `${g.heading ?? ''}\n${g.body}`, images: g.photo ? [g.photo] : [] }))]
+    // 홈페이지 글은 고른 것만이 아니라 그 기간 전체를 앞선 네 주와 견준다
+    const all: Row[] = [], since = new Date(Date.parse(d.form === MONTHLY ? `${d.day.slice(0, 7)}-01` : d.day) - 42 * 864e5).toISOString().slice(0, 10)
+    for (let i = 0; got.length; i += 1000) {
+      const some = rows<Row[]>(await sb.from('popup_items').select('idx,popup,cat,heading,body,week,posted_on').gte('posted_on', since).lte('posted_on', d.day).order('idx').range(i, i + 999), '팝업 아이템')
+      all.push(...some)
+      if (some.length < 1000) break
+    }
+    week = weeklyOf(all, slot.used, d.form, d.day)
+  }
+  const pack = makePack({ line: d.line, form: d.form, used: slot.used, ad: !!slot.meal?.ad, doc: item?.doc, caption: item ? captionOf(item.series, item.doc) : sent?.caption ?? '', plan: job?.plan, ...h, items, week })
   if (!d.asked_at) {
     const doc = postByRule(pack), checks = postHelp(pack, postIssues(doc, pack))
     return save(d, { doc, title: doc.title.slice(0, 200), checks, status: checks.length ? '고칠 것' : '확인 대기', stage: '끝', error: '', note: '', tries: 0 })

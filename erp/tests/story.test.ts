@@ -77,6 +77,10 @@ test('팝업에서 시작하면 적힌 것만 옮기고, 하우투는 장마다 
   const h = fromHowTo({ pages: [['cover', 'c1', '4가지', '', 'HOW TO\nPHOTO ZONE', ''], ['corner', 'c2', '빨간\n**전화부스**', '문을 연다\n리스를 건다', '예시 마켓 · 사진 더위클리'], ['end']], photos: { c1: 'x', c2: 'y' } }, '제목', 'r1')
   assert.equal(h.series, 'HOW TO PHOTO ZONE'); assert.equal(h.parts.length, 1); assert.equal(h.parts[0].h, '빨간 전화부스'); assert.equal(h.parts[0].photo?.cap, '예시 마켓'); assert.deepEqual(h.reels, ['r1'])
 })
+test('하우투 위클리에서 시작하면 아이템 하나가 한 단락', () => {
+  const h = fromHowTo({ pages: [['week', 'c1', '12월 4주차', '', '참여 코너', ''], ['list', 'c2', '', '', ''], ['item', 'c3', '색을 나눈\n돌림판', '입구 옆에 세웠어요.', '예시 팝업 · 사진 더위클리'], ['end']], photos: { c1: 'x', c3: 'y' } }, 'HOW TO PLAY 12월 4주차', null)
+  assert.deepEqual(h.parts.map(p => [p.h, p.body, p.steps, p.photo?.cap]), [['색을 나눈 돌림판', '입구 옆에 세웠어요.', '', '예시 팝업']])
+})
 test('출처 문장', () => assert.equal(citeLine(' 제목 ', '2026-12-29', 'https://www.thewklyn.com/feature/?idx=1'), '더위클리, ‘제목’, 2026년 12월 29일, https://www.thewklyn.com/feature/?idx=1'))
 test('나중에 불러오는 이름에 빠진 것이 없다', () => assert.equal(Object.keys(STORY_NAMES).length, 10))
 test('디스커버에 쓰는 가로 대표 사진은 16:9 · 폭 1200 이상이고 고른 자리를 남긴다', () => {

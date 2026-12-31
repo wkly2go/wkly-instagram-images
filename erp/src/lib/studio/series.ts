@@ -54,6 +54,11 @@ function ground(slot: string | undefined, deep = false) {
   haze(0, 0, W, H)
   if (deep) haze(0, 0, W, 570, true)
 }
+/** 사진을 제목 아래로 조금 내려 간판이 제목에 덮이지 않게 하고, 제목 뒤는 흐림 (주간 하우투 · 월말 결산) */
+function lower(slot: string | undefined) {
+  photo(slot, 0, 0, W, H); photo(slot, 0, 130, W, H)
+  haze(0, 0, W, H); haze(0, 0, W, 540, true)
+}
 /** 번호 동그라미 */
 function dot(l: number, t: number, s: number, edge: number, n: number, size: number, fill = GOLD) {
   plate(l, t, s, s, fill, edge, false, s / 2)
@@ -302,17 +307,59 @@ for (const i of [0, 1, 2]) PARTS[`spot${i + 1}`] = {
     dot(cx - s / 2, cy - s / 2, s, e, i + 1, big ? 46 : 42)
   },
 }
+/** 한 주의 홈페이지 팝업 아이템 모음의 안쪽 장 (2026-12-31): 숫자로 결산하는 장, 이름을 한눈에 보는 장, 아이템 한 곳씩. 표지는 아래 howto 의 표지와 같은 그림 */
+function weekly(d: StudioDoc, n: number) {
+  const v = d.pages[n], list = v[0] === 'list' || v[0] === 'count', best = v[0] === 'best', head: Look = { size: list ? 96 : 88, lh: list ? 110 : 100, wt: 700, font: PRE, sp: -.04, col: PAPER, hotCol: GOLD, rows: 2, sh: shadow }
+  if (list) ground(classicSlots(d, n)[0], true)
+  else lower(classicSlots(d, n)[0])
+  if (list) box(0, 0, W, H, 'rgba(16,17,20,.35)')
+  pageTop('howto', d, n, d.pages[0][0] === 'month' ? 'HOW TO MONTHLY' : 'HOW TO WEEKLY')
+  if (list) {
+    say(v[2], 64, 206, 950, head)
+    if (v[0] === 'count') {
+      const a = rowsOf(v[3]).slice(0, 9), b = rowsOf(v[4]).map(Number), step = Math.min(105, 760 / Math.max(1, a.length)), h = 116 + step * a.length, t = END - h, most = Math.max(1, ...b.map(x => x || 0))
+      plate(L, t, WIDE, h, PAPER, 0, false, 24)
+      a.forEach((s, i) => { const y = t + 30 + step * (i + .5), w = b[i] ? Math.max(24, 500 * b[i] / most) : 0; line(s, 100, y, 235, { size: 42, wt: 800 }); if (w) box(350, y - 26, w, 52, GOLD); line(String(b[i] || 0), 350 + (w && w + 20), y, 120, { size: 42, wt: 800, sp: 0 }) })
+      line(v[5], 100, END - 52, 880, { size: 30, wt: 700, col: '#555b64' })
+      return frame(GOLD)
+    }
+    const a = rowsOf(v[3]).slice(0, 6), b = rowsOf(v[4]), step = Math.min(150, 800 / Math.max(1, a.length)), h = 56 + step * a.length, t = END - h
+    plate(L, t, WIDE, h, PAPER, 0, false, 24)
+    a.forEach((s, i) => { const y = t + 28 + step * (i + .5); dot(98, y - 28, 56, 5, i + 1, 32); line(s, 178, y - 22, 800, { size: 42, wt: 800 }); line(b[i], 178, y + 26, 800, { size: 29, wt: 700, col: '#555b64' }) })
+    return frame(GOLD)
+  }
+  const nth = d.pages.slice(0, n + 1).filter(p => p[0] === 'item').length, all = d.pages.filter(p => p[0] === 'item').length, c: Look = { size: 44, lh: 60, wt: 700, font: PRE, sp: -.035, align: 'center', rows: 1 }, count = best ? v[5] ?? '' : [v[5], `${nth} / ${all}`].filter(Boolean).join('  '), w = wideOf(count, 9999, c) + 52
+  plate(L, 206, w, 65, GOLD, 0, false, 14); say(count, L, 206, w, c)
+  say(v[2], 64, 290, 950, head)
+  const o: Look = { size: 41, lh: 58, wt: 700, font: PRE, sp: -.035, rows: 6, ...UNDER }, from = rowsOf(v[4]).slice(0, 2), tall = say(v[3], 100, 0, 880, o, true), h = 64 + tall + (from.length ? 12 + 42 * from.length : 0), t = END - h
+  plate(L, t, WIDE, h, PAPER, 0, false, 24)
+  say(v[3], 100, t + 30, 880, o)
+  from.forEach((s, i) => line(s, 100, t + 64 + tall + 42 * i, 880, { size: 30, lh: 36, wt: 700, col: '#555b64' }))
+  frame(GOLD)
+}
 export function howto(d: StudioDoc, n: number) {
   const v = d.pages[n]
   if (v[0] === 'end') return outro(YELLOW, INK, v[2], v[3])
-  ground(classicSlots(d, n)[0])
-  if (v[0] === 'cover') {
+  if (/^(list|item|count|best)$/.test(v[0])) return weekly(d, n)
+  if (v[0] === 'month') {
+    // 월말 결산 표지: 한 달 사진 아홉 장을 노란 줄로 나눔
+    box(0, 0, W, H, GOLD)
+    classicSlots(d, n).slice(0, 9).forEach((s, i) => photo(s, (i % 3) * 366, Math.floor(i / 3) * 486, 348, 468))
+    haze(0, 0, W, H); fade(0, 0, W, 760, [[0, 'rgba(16,17,20,.62)'], [.75, 'rgba(16,17,20,.55)'], [1, 'rgba(16,17,20,0)']])
+  } else if (v[0] === 'week') lower(classicSlots(d, n)[0])
+  else ground(classicSlots(d, n)[0])
+  if (v[0] === 'cover' || v[0] === 'week' || v[0] === 'month') {
     coverTop('howto', d, PAPER)
     plate(L, 206, 260, 94, PAPER, 0, false, 16); say('How to', L, 206, 260, { size: 60, lh: 90, font: JET, sp: -.03, align: 'center', rows: 1 })
-    const c: Look = { size: 60, lh: 92, wt: 700, font: PRE, sp: -.04, align: 'center', rows: 1 }, w = Math.min(420, wideOf(v[2] ?? '', 9999, c) + 52)
+    const c: Look = { size: 60, lh: 92, wt: 700, font: PRE, sp: -.04, align: 'center', rows: 1 }, w = Math.min(660, wideOf(v[2] ?? '', 9999, c) + 52)
     plate(R - w, 206, w, 94, GOLD, 0, false, 16); say(v[2], R - w + 10, 206, w - 20, c)
     const t: Look = { size: 112, lh: 125, wt: 700, font: PRE, sp: -.04, col: PAPER, hotCol: GOLD, rows: 2, sh: shadow }
     say(v[4], 63, rowsOf(v[4]).length > 1 ? 313 : 438, 951, t)
+    if (v[0] === 'month') {
+      plate(L, 1130, WIDE, 200, PAPER, 0, false, 24)
+      line(v[5], 100, 1192, 880, { size: 62, wt: 800, sp: -.04, align: 'center' }); line(v[3], 100, 1272, 880, { size: 42, wt: 700, align: 'center' })
+      return
+    }
     spotsOf(d, n).forEach((_, i) => part(`spot${i + 1}`, d, n))
     plate(L, 1086, WIDE, 132, PAPER, 0, false, 24)
     // 세 낱말을 양끝에 맞춰 벌림. 길면 세 칸으로 똑같이 나눔

@@ -13,13 +13,53 @@ export function itemSentences(summary: string): string[] {
   const joined = !/\n/.test(text.trim())
   return text.split(/\n|(?<=[다요]\.)\s*/).map(x => x.replace(/\s+/g, ' ').trim()).filter((x, i) => x && !(joined && !i) && /[다요]\.?$/.test(x) && !/사진|촬영/.test(x) && !MONEY.test(x) && !/^(?:[이그저]|[이그]는|이를|[이그]곳[은는이가을를에]?|여기\S*|또한?|그리고|하지만)\s/.test(x)).map(x => x.replace(/\.$/, ''))
 }
-/** '세웠다' → '세웠어요'. 바꾸는 법이 분명한 끝말만, 아니면 빈칸 */
+const code = (c: string) => c.charCodeAt(0) - 0xac00, glue = (l: number, v: number, t = 0) => String.fromCharCode(0xac00 + l * 588 + v * 28 + t)
+// 어간의 ㄹ 이 떨어지거나 르 가 바뀌는 말. 두 가지로 읽히는 말(판다 · 산다 · 분다)은 넣지 않음
+const ODD: [RegExp, string][] = [[/만든$/, '만들어요'], [/든$/, '들어요'], [/건$/, '걸어요'], [/연$/, '열어요'], [/단$/, '달아요'], [/돈$/, '돌아요'], [/(?<=^|\s)민$/, '밀어요'], [/다르$|다른$/, '달라요'], [/빠르$/, '빨라요'], [/흐른$/, '흘러요'], [/누른$/, '눌러요'], [/고른$/, '골라요'], [/부른$/, '불러요'], [/두른$/, '둘러요'], [/오른$/, '올라요'], [/따른$/, '따라요'], [/돕는$/, '도와요'], [/뜬$/, '떠요'], [/아니$/, '아니에요']]
+/** 어간 + 아/어요. 바꾸는 법이 분명한 것만, 아니면 빈칸 */
+function stem(s: string): string {
+  const head = s.slice(0, -1), last = s.at(-1) ?? '', n = code(last)
+  if (n < 0 || n > 11171) return ''
+  const l = Math.floor(n / 588), v = Math.floor(n % 588 / 28), t = n % 28
+  if (last === '하') return `${head}해요`
+  if (last === '되') return `${head}돼요`
+  if (t) {
+    // ㅂ 이 바뀌는 말(가깝다 → 가까워요). ㅅ · ㄷ 이 바뀌는 말은 헷갈려서 넣지 않음
+    if (t === 17 && /[깝쉽럽겁갑롭둡맵춥덥볍눕굽]/.test(last)) return `${head}${glue(l, v)}워요`
+    if (/[짓잇붓긋낫걷듣싣묻]/.test(last) || t === 27 && last !== '놓' && last !== '쌓' && last !== '넣' && last !== '좋') return ''
+    return `${s}${v === 0 || v === 8 || v === 2 ? '아' : '어'}요`
+  }
+  // ㅏ ㅐ ㅓ ㅔ ㅕ 는 그대로 줄고 ㅗ → ㅘ, ㅜ → ㅝ, ㅣ → ㅕ
+  if ([0, 1, 4, 5, 6].includes(v)) return `${s}요`
+  if (v === 8) return `${head}${glue(l, 9)}요`
+  if (v === 13) return `${head}${glue(l, 14)}요`
+  if (v === 20) return `${head}${glue(l, 6)}요`
+  if (v === 16) return `${s}어요`
+  if (last === '크') return `${head}커요`
+  return last === '쓰' ? `${head}써요` : ''
+}
+/** '세웠다' → '세웠어요' · '보인다' → '보여요' · '간격이다' → '간격이에요'. 바꾸는 법이 분명한 끝말만, 아니면 빈칸 */
 export function polite(s: string): string {
   if (/요$/.test(s)) return s
   const m = /^(.*)([가-힣])다$/s.exec(s)
   if (!m) return ''
-  if ((m[2].charCodeAt(0) - 0xac00) % 28 === 20) return `${m[1]}${m[2]}어요`
-  return m[2] === '한' ? `${m[1]}해요` : m[2] === '된' ? `${m[1]}돼요` : ''
+  const [, head, c] = m, n = code(c), t = n % 28
+  if (t === 20) return `${head}${c}어요`
+  const odd = ODD.find(([re]) => re.test(head + c))
+  if (odd) return (head + c).replace(...odd)
+  if (c === '니' || /산$|판$|분$|푼$|논$/.test(c)) return ''
+  if (/(?:높|깊|길|넓|종)이$/.test(head + c)) return `${head}${c}예요`
+  if (c === '이') { const b = code(head.at(-1) ?? ''); return b >= 0 && b <= 11171 && b % 28 ? `${head}이에요` : '' }
+  if (c === '는') return head ? stem(head) : ''
+  if (t === 4) return stem(head + String.fromCharCode(c.charCodeAt(0) - 4))
+  // 받침 없는 말은 '하다' · '크다'가 아니면 이름('무대다' → '무대예요')
+  return t || c === '하' || c === '크' ? stem(head + c) : /[리기시비치지우]/.test(c) ? '' : `${head}${c}예요`
+}
+/** 아이템 글을 '~요'로. 바꾸지 못하는 문장은 빼고, 하나도 못 바꾸면 적힌 그대로. 카드의 여섯 줄에 들어가는 만큼만 */
+export function softly(body: string, max = 108): string {
+  const all = body.split(/(?<=[다요]\.)\s*/).map(x => x.trim().replace(/\.$/, '')).filter(x => /[다요]$/.test(x) && !MONEY.test(x)), soft = all.map(polite).filter(Boolean), out: string[] = []
+  for (const x of soft.length ? soft : all) { if (out.length && [...out, x].join('. ').length > max) break; out.push(x) }
+  return out.length ? `${out.join('. ')}.` : ''
 }
 /** 길면 이어진 말의 마지막 토막만. 낱말 가운데나 꾸미는 말, 늘어놓은 이름의 쉼표에서는 자르지 않는다 */
 export function shortLine(s: string, max: number): string {

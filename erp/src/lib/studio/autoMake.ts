@@ -3,6 +3,7 @@
 //  - 남의 사진(팝업 키비주얼)은 허락을 받은 것(permits)만 쓴다. 인터뷰의 3번 · 10번 답은 어디에도 넣지 않는다
 import { classicCaption, classicDoc, HOURS, LEVELS, QA_ROOM } from './classicModel.ts'
 import { commentTags } from './tags.ts'
+import { softly } from './howtoRule.ts'
 import { PACE, ruleOf, type Pace } from './makeRules.ts'
 import type { StudioDoc } from './model.ts'
 import type { Source } from './interviewArticle.ts'
@@ -373,6 +374,112 @@ export function makeHowto(form: string, day: string, items: Item[], w: HowtoWord
   return { doc, pics, title: `HOW TO ${form} ${md(day)}`, used: items.map(x => String(x.idx)), wait }
 }
 
+// ── HOW TO 위클리: 앞 주에 홈페이지에 올린 팝업 아이템을 주제별로 정리 (2026-12-31 대표 '하우투가 홈페이지 아이템을 사용해서 제작하는 위클리 개념 · 한주간에 아이템들을 정리하는 개념')
+//  위의 makeHowto · howtoIssues · clearSpots 는 전에 만든 번호 짚는 판을 여는 데만 쓴다
+/** 인트라넷 표 popup_items 한 줄 (서버 함수 popup-items 가 홈페이지에서 모음) */
+export interface WeekItem { idx: number; popup: string; cat: string; heading: string | null; body: string; credit: string; photo: string | null; posted_on: string; views: number; place?: string; starts?: string | null; ends?: string | null }
+export const WEEK_MAX = 6
+// 표지 문구 (2026-12-31 17:49 대표 '카피문구는 너가 다시 만들어'). 네 편이 같은 말투
+const WEEKLY: Record<string, string> = { PLAY: '해 보고 받아 가는 재미,\n무엇으로 만들었을까', 'PHOTO ZONE': '찍고 싶은 포토스팟,\n어떻게 꾸몄을까', ENTRANCE: '들어가고 싶은 입구,\n어떻게 만들었을까', DISPLAY: '눈길이 머무는 안쪽,\n어떻게 꾸몄을까' }
+/** 홈페이지 팝업 아이템의 분류 여덟 가지, 홈페이지에 적힌 이름 그대로 (2026-12-31 18:58 대표 '팝업아이템의 구성 8가지에서 콘텐츠 소재를 가져오는 기획으로 변경해'). 이름을 다른 말로 바꾸지 않는다 */
+export const KINDS8 = ['포토스팟', '외부파사드', 'VMD', '사인물', '이벤트존', '인포데스크', '굿즈&기프트', '옥외광고']
+/** 네 편이 여덟 분류를 나눠 맡아 한 주에 모두 다룬다. HOWTO 의 cats 는 전에 만든 판이 쓰므로 따로 둔다 */
+export const WEEKLY_CATS: Record<string, string[]> = { PLAY: ['이벤트존', '굿즈&기프트'], 'PHOTO ZONE': ['포토스팟'], DISPLAY: ['VMD', '인포데스크'], ENTRANCE: ['외부파사드', '사인물', '옥외광고'] }
+const COUNT = ['', '한', '두', '세', '네', '다섯', '여섯', '일곱', '여덟']
+const later = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400_000).toISOString().slice(0, 10)
+/** 그 날이 든 주의 월요일 */
+export const mondayOf = (d: string) => later(d, -((date(d).getUTCDay() + 6) % 7))
+const full = (i: WeekItem) => !!(i.photo && i.heading && i.body)
+/** 더위클리가 찍은 것, 홈페이지에서 많이 본 것, 새것부터 */
+const better = (a: WeekItem, b: WeekItem) => Number(b.credit === OURS) - Number(a.credit === OURS) || b.views - a.views || b.idx - a.idx
+/** 앞 주(월~일)의 아이템. 네 곳이 안 되면 한 주씩, 네 주까지 앞으로 넓힌다. 원본 사진과 아이템 이름을 아는 것만. 맡은 분류에서 번갈아 하나씩, 다른 팝업부터 고르고 여섯이 안 차면 같은 팝업에서 하나 더. 분류끼리 모아 돌려줌 */
+export function weekItems(form: string, day: string, items: WeekItem[], used: string[]): { items: WeekItem[]; from: string; to: string } {
+  const end = later(mondayOf(day), -1), cats = WEEKLY_CATS[form] ?? []
+  let from = later(end, -6), out: WeekItem[] = []
+  for (let k = 0; k < 4; k++) {
+    from = later(end, -6 - 7 * k)
+    const all = items.filter(i => cats.includes(i.cat) && full(i) && i.posted_on >= from && i.posted_on <= end && !used.includes(String(i.idx)))
+      .sort(better)
+    const got: WeekItem[] = [], times = (i: WeekItem) => got.filter(x => x.popup === i.popup).length
+    // 먼저 분류마다 같은 수까지, 모자란 분류가 있으면 남은 자리를 다른 분류로
+    const even = Math.ceil(WEEK_MAX / Math.max(1, new Set(all.map(i => i.cat)).size))
+    for (const top of [even, WEEK_MAX]) for (let same = 0; same < 2; same++) for (let more = true; more && got.length < WEEK_MAX;) {
+      more = false
+      for (const c of cats) { const x = got.length < WEEK_MAX && got.filter(i => i.cat === c).length < top ? all.find(i => i.cat === c && !got.includes(i) && times(i) <= same) : undefined; if (x) { got.push(x); more = true } }
+    }
+    out = cats.flatMap(c => got.filter(i => i.cat === c))
+    if (out.length >= HOWTO_N) break
+  }
+  return { items: out, from, to: end }
+}
+/** 배포하는 월과 주: '12월 5째주' (대표가 적은 그대로) */
+export const nthWeek = (day: string) => weekName(day).replace('주차', '째주')
+/** 아이템 장의 작은 글 두 줄: 팝업과 사진 출처, 장소와 기간 */
+export function fromLine(x: WeekItem): string {
+  const inside = /\((?![\d~\-\s,B]+층?\))([^()]{2,20})\)/.exec(x.place ?? '')?.[1], road = (x.place ?? '').replace(/\([^()]*\)/g, '').trim().split(/\s+/).filter(Boolean)
+  const where = [road.slice(0, inside ? 2 : 4).join(' '), inside].filter(Boolean).join(' '), when = x.starts && x.ends ? (x.starts === x.ends ? md(x.starts) : `${md(x.starts)} ~ ${md(x.ends)}`) : ''
+  return [[x.popup, x.credit].filter(Boolean).join(' · '), [where, when].filter(Boolean).join(' · ')].filter(Boolean).join('\n')
+}
+/** 숫자로 결산하는 장: 그 기간에 올린 아이템 모두를 홈페이지 분류 여덟 가지로. 올린 것이 없는 분류는 0, 분류를 적지 않은 것은 '그 밖' */
+function tally(list: WeekItem[]): { names: string; counts: string; popups: number } {
+  const show = KINDS8.map((k): [string, number] => [k, list.filter(i => i.cat === k).length]), rest = list.length - show.reduce((a, x) => a + x[1], 0)
+  if (rest) show.push(['그 밖', rest])
+  return { names: show.map(x => x[0]).join('\n'), counts: show.map(x => x[1]).join('\n'), popups: new Set(list.map(i => i.popup)).size }
+}
+/** 이름을 빈칸에서 두 줄로. 두 줄의 길이가 가장 비슷한 자리 */
+export function twoLines(s: string): string {
+  const w = s.split(' ')
+  if (w.length < 2 || s.length <= 10) return s
+  const cuts = w.slice(1).map((_, i) => [w.slice(0, i + 1).join(' '), w.slice(i + 1).join(' ')])
+  return cuts.sort((a, b) => Math.max(a[0].length, a[1].length) - Math.max(b[0].length, b[1].length))[0].join('\n')
+}
+/** 표지에 적는 짧은 이름: 아이템 이름의 끝 낱말. 길거나 앞에 나온 이름이면 분류로 */
+function shortName(heading: string, cat: string, had: string[]): string {
+  const w = heading.replace(/\([^)]*\)/g, '').trim().split(/\s+/), pair = w.slice(-2).join(' ')
+  const ok = [w.length > 1 && w.at(-2)!.length > 1 && !/[의은는을를이가와과한인된로에서운란린든,]$/.test(w.at(-2)!) ? pair : '', w.at(-1)!, cat]
+  return ok.find(x => x.length > 1 && x.length <= 7 && !had.includes(x)) ?? cat
+}
+/** 표지, 숫자로 결산, 한눈에 보기, 아이템 여섯, 마지막까지 열 장 (2026-12-31 17:49 대표 '한주의 아이템들을 결산하고 소개하는 형식 · 10장까지'). all 은 그 기간의 모든 분류 */
+export function makeWeekly(form: string, day: string, all: WeekItem[], used: string[], today: string): Made {
+  const cats = WEEKLY_CATS[form], name = `HOW TO ${form}`, none = (wait: string): Made => ({ doc: classicDoc('howto', day), pics: {}, title: `${name} ${md(day)}`, used: [], wait: [wait] })
+  const open = mondayOf(day)
+  if (today < open) return none(`${md(later(open, -7))}부터 한 주의 팝업 아이템을 모으는 중입니다. ${md(open)}에 저절로 만듭니다`)
+  const { items, from, to } = weekItems(form, day, all, used), n = items.length, kinds = cats.filter(c => items.some(i => i.cat === c)).join('·')
+  // 이 말의 모양은 DB private.studio_request_open 이 알아본다
+  if (n < HOWTO_N) return none(`사진이 있는 ${cats.join('·')} ${n}곳 (${HOWTO_N}곳부터 만듦)`)
+  const doc = classicDoc('howto', day, ['week', 'count', 'list', ...reps('item', n), 'end']), pics: Record<string, Pic> = {}, week = nthWeek(day), names: string[] = []
+  const list = all.filter(i => i.posted_on >= from && i.posted_on <= to), sum = tally(list), span = from === later(to, -6) ? '한 주' : `${Math.round((Date.parse(to) - Date.parse(from)) / 604800_000)}주`
+  const pic = (i: number, x: WeekItem) => { pics[doc.pages[i][1]] = { url: x.photo!, name: `item-${x.idx}.jpg` } }
+  for (const x of items.slice(0, 3)) names.push(shortName(x.heading!, x.cat, names))
+  set(doc, 0, `${week} 팝업하우투`, `${kinds} ${COUNT[n]} 가지`, WEEKLY[form], names.join('\n')); pic(0, items[0])
+  set(doc, 1, `${span} 결산\n팝업 ${sum.popups}곳, 아이템 ${list.length}개`, sum.names, sum.counts, `${md(from)} ~ ${md(to)} 더위클리 홈페이지에 올린 아이템`); pic(1, items[2])
+  set(doc, 2, `${kinds}\n${COUNT[n]} 가지`, items.map(x => x.heading).join('\n'), items.map(x => x.popup).join('\n')); pic(2, items[1])
+  items.forEach((x, i) => { set(doc, i + 3, twoLines(x.heading!), softly(x.body), fromLine(x), x.cat); pic(i + 3, x) })
+  set(doc, doc.pages.length - 1, '다음 주에도 한 주치를 모아 올게요', '홈페이지에서 모두 보기')
+  return { doc, pics, title: `${name} ${week} ${kinds} ${COUNT[n]} 가지`, used: items.map(x => String(x.idx)), wait: [] }
+}
+
+/** 월말 결산이 세는 기간: 1일부터 올리기 이틀 전까지. 올리기 하루 전에 만들어 확인할 시간을 둔다 */
+export const monthSpan = (day: string) => ({ from: `${day.slice(0, 8)}01`, to: later(day, -2), ready: later(day, -1) })
+/** 월말 결산: 표지, 숫자, 홈페이지 분류마다 하나씩, 마지막까지 열 장. 여덟 분류가 다 있으면 열 장을 넘지 않게 숫자 장을 빼고 표지의 숫자만 둠 (2026-12-31 17:49 대표 '1월부터는 월말 결산자료도 만들어'). 주간 하우투에 쓴 아이템도 다시 고를 수 있음 */
+export function makeMonthly(day: string, all: WeekItem[], today: string): Made {
+  const { from, to, ready } = monthSpan(day), m = `${Number(day.slice(5, 7))}월`, none = (wait: string): Made => ({ doc: classicDoc('howto', day, ['month', 'count', ...reps('best', 7), 'end']), pics: {}, title: `${m} 팝업 결산`, used: [], wait: [wait] })
+  if (today < ready) return none(`${m} 팝업 아이템을 모으는 중입니다. ${md(ready)}에 저절로 만듭니다`)
+  const list = all.filter(i => i.posted_on >= from && i.posted_on <= to), good = list.filter(full).sort(better), sum = tally(list), best: WeekItem[] = []
+  for (const c of KINDS8) { const own = good.filter(i => i.cat === c), x = own.find(i => !best.some(b => b.popup === i.popup)) ?? own[0]; if (x) best.push(x) }
+  const n = best.length
+  if (n < HOWTO_N) return none(`사진이 있는 이달의 분류 ${n}곳 (${HOWTO_N}곳부터 만듦)`)
+  const count = n < KINDS8.length ? ['count'] : [], at = 1 + count.length, doc = classicDoc('howto', day, ['month', ...count, ...reps('best', n), 'end']), pics: Record<string, Pic> = {}, put = (slot: string, x: WeekItem) => { pics[slot] = { url: x.photo!, name: `item-${x.idx}.jpg` } }
+  // 표지 아홉 장: 고른 것 다음에 다른 팝업의 사진. 모자라면 되풀이
+  const seen = new Set(best.map(i => i.popup)), wall = [...best, ...good.filter(i => !seen.has(i.popup) && !!seen.add(i.popup)), ...good.filter(i => !best.includes(i))].filter((x, i, a) => a.indexOf(x) === i)
+  doc.pages[0][1].split(',').forEach((slot, i) => put(slot, wall[i % wall.length]))
+  set(doc, 0, `${m} 팝업 결산`, '분류마다 하나씩 골랐어요', `${m}의 팝업,\n${COUNT[n]} 장면으로 남겨요`, `팝업 ${sum.popups}곳, 아이템 ${list.length}개`)
+  if (count.length) { set(doc, 1, `숫자로 보는\n${m} 팝업 아이템`, sum.names, sum.counts, `${md(from)} ~ ${md(to)} 더위클리 홈페이지에 올린 아이템`); put(doc.pages[1][1], best[1]) }
+  best.forEach((x, i) => { set(doc, i + at, twoLines(x.heading!), softly(x.body), fromLine(x), `이달의 ${x.cat}`); put(doc.pages[i + at][1], x) })
+  set(doc, doc.pages.length - 1, '다음 달에도 골라서 남길게요', '홈페이지에서 모두 보기')
+  return { doc, pics, title: `${m} 팝업 결산 ${COUNT[n]} 장면`, used: best.map(x => String(x.idx)), wait: [] }
+}
+
 // ── 릴스: 아직 쓰지 않은 가장 새 촬영 폴더 하나
 export interface Folder { path: string; files: number; newest: string }
 export const folderName = (p: string) => p.replace(/\/영상\/?$/, '').split('/').pop()!.normalize('NFC').trim()
@@ -420,9 +527,10 @@ const bare = (s: string) => s.normalize('NFC').toLowerCase().replace(/팝업(스
 /** 촬영 폴더와 이름이 같은 홈페이지 팝업 */
 export const samePopup = (path: string, popups: Popup[]): Popup | null => { const n = bare(folderName(path)); return n.length < 2 ? null : popups.find(p => { const t = bare(popupName(p.title)); return t.length > 1 && (t.includes(n) || n.includes(t)) }) ?? null }
 export interface RouteJob { title: string; source_folder: string; template: 'cuts'; target_seconds: 45; review_script: false; look: { series: 'route'; folders: string[]; ad?: true } & Pace; instructions: string }
-/** 그 주 금요일 0시. 토요일과 일요일에 올리는 것을 그날부터 찍은 것으로만 만든다 (2026-12-27 대표 '금요일 촬영본을 제작해서 토요일에 두편 배포해') */
-const eve = (day: string) => { const t = Date.parse(`${day}T00:00:00+09:00`); return new Date(t - (new Date(t + 9 * 3600_000).getUTCDay() === 0 ? 2 : 1) * 86400_000).toISOString() }
-const friday = (day: string) => new Date(Date.parse(eve(day)) + 9 * 3600_000).toISOString().slice(0, 10).replaceAll('-', '')
+/** ROUTE 는 금요일 21시에 올리고(2026-12-31 대표 '루트 배포일정은 금요일 9시로 고정 저장해'), 지난 금요일 0시부터 올리기 전날까지 찍은 것으로 만든다: 금요일 촬영은 저녁에 끝나 그날 만들고 확인할 시간이 모자람 */
+const midnight = (day: string, ago = 0) => new Date(Date.parse(`${day}T00:00:00+09:00`) - ago * 86400_000).toISOString()
+const shotDay = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) - 7 * 86400_000).toISOString().slice(0, 10).replaceAll('-', '')
+const inWeek = (day: string, f: Folder) => Date.parse(f.newest) >= Date.parse(midnight(day, 7)) && Date.parse(f.newest) < Date.parse(midnight(day))
 /** 걸어서 도는 지역. 홈페이지 일정의 지역과 이름을 맞춤 */
 const AREAS: [string, RegExp][] = [['성수', /성수|서울숲|뚝섬/], ['홍대', /홍대|연남|합정|상수|망원/], ['여의도', /여의|더현대|영등포/], ['잠실', /잠실|롯데월드|석촌/], ['용산', /용산|한남|이태원/], ['강남', /강남|코엑스|삼성동|압구정|청담|신사|가로수길/]]
 const near = (s: string) => AREAS.find(([, re]) => re.test(s))?.[0] ?? ''
@@ -433,26 +541,26 @@ function labelOf(path: string): string {
 }
 /** 그 팝업의 지역: 홈페이지 일정에 같은 이름이 있으면 일정이 먼저('도심 · 기타'는 걸어서 돌 수 있는 한 곳이 아니라 폴더 이름으로). 모르면 비움 */
 const areaOf = (path: string, p: Popup | null) => (p && near(p.region)) || labelOf(path)
-/** 금요일부터 찍은 팝업 가운데 올리는 날에도 열려 있는 것 */
-const walked = (day: string, folders: Folder[], popups: Popup[], used: string[]) => shot(day, folders, 5, used).filter(f => f.newest >= eve(day) && !MEAL.test(f.path.normalize('NFC')))
+/** 지난 금요일부터 찍은 팝업 가운데 올리는 날에도 열려 있는 것 */
+const walked = (day: string, folders: Folder[], popups: Popup[], used: string[]) => shot(day, folders, 5, used).filter(f => inWeek(day, f) && !MEAL.test(f.path.normalize('NFC')))
   .map(f => ({ f, p: samePopup(f.path, popups) })).filter(({ p }) => !p || (p.start <= day && p.end >= day)).map(x => ({ ...x, area: areaOf(x.f.path, x.p) }))
 export const ROUTE_MIN = 3
-/** ROUTE 를 만들 지역: 금요일에 팝업 세 곳 이상 찍은 곳만, 많이 찍은 곳부터. 촬영분이 없는 지역은 자리도 만들지 않는다 (2026-12-31 대표) */
-export function routeAreas(saturday: string, folders: Folder[], popups: Popup[]): string[] {
+/** ROUTE 를 만들 지역: 팝업 세 곳 이상 찍은 곳만, 많이 찍은 곳부터. 촬영분이 없는 지역은 자리도 만들지 않고, 이미 ROUTE 로 만든 폴더(used)는 세지 않는다 (2026-12-31 대표) */
+export function routeAreas(friday: string, folders: Folder[], popups: Popup[], used: string[] = []): string[] {
   const n = new Map<string, number>()
-  for (const x of walked(saturday, folders, popups, [])) if (x.area) n.set(x.area, (n.get(x.area) ?? 0) + 1)
+  for (const x of walked(friday, folders, popups, used)) if (x.area) n.set(x.area, (n.get(x.area) ?? 0) + 1)
   return [...n].filter(([, k]) => k >= ROUTE_MIN).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ko')).map(([a]) => a)
 }
-/** 금요일부터 찍은 것이 있는지. 없으면 홈페이지 자료를 읽을 것도 없음 */
-export const shotSince = (saturday: string, folders: Folder[]) => shot(saturday, folders, 5, []).some(f => f.newest >= eve(saturday))
+/** 지난 금요일부터 찍은 것이 있는지. 없으면 홈페이지 자료를 읽을 것도 없음 */
+export const shotSince = (friday: string, folders: Folder[]) => shot(friday, folders, 5, []).some(f => inWeek(friday, f))
 /** 걷는 차례를 정할 자리. 지도가 있는 동네는 지도 자리, 없는 동네는 좌표(m) */
 const spotAt = (region: string, p: Popup | null): [number, number] | null => (!p ? null : MAPS[region] ? pinAt(region, p) : p.lat && p.lng ? [p.lng * 88300, p.lat * 111000] : null)
 export function makeRoute(region: string, day: string, folders: Folder[], popups: Popup[], meal: Partial<Meal> | null, used: string[]): { job: RouteJob | null; title: string; wait: string[] } {
   const title = `WHAT’S ROUTE ${region} ${md(day)}`, seen = walked(day, folders, popups, used).filter(x => x.area === region).slice(0, 4)
-  const food = shot(day, folders, 3, used).find(f => f.newest >= eve(day) && MEAL.test(folderName(f.path)) && labelOf(f.path) === region)
+  const food = shot(day, folders, 3, used).find(f => inWeek(day, f) && MEAL.test(folderName(f.path)) && labelOf(f.path) === region)
   const wait: string[] = []
-  if (seen.length < ROUTE_MIN) wait.push(`금요일에 ${region}에서 찍은 팝업 ${seen.length}곳 (3곳부터 만듦). 촬영 폴더의 날짜 뒤에 '_${region}'을 붙여 주세요`)
-  if (!food) wait.push(`맛집 촬영 폴더를 기다립니다 (예: ${friday(day)}_${region} / 맛집 가게이름 / 영상)`)
+  if (seen.length < ROUTE_MIN) wait.push(`지난 금요일부터 ${region}에서 찍은 팝업 ${seen.length}곳 (3곳부터 만듦). 촬영 폴더의 날짜 뒤에 '_${region}'을 붙여 주세요`)
+  if (!food) wait.push(`맛집 촬영 폴더를 기다립니다 (예: ${shotDay(day)}_${region} / 맛집 가게이름 / 영상)`)
   const issue = mealIssue(meal)
   if (issue) wait.push(issue)
   if (wait.length) return { job: null, title, wait }
