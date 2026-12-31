@@ -30,8 +30,10 @@ export interface CompanyDoc {
   drive_file_id?: string | null; drive_url?: string | null
   /** 효과 버전만: 내려받기에 쓰는 PDF 자료 */
   pdf_doc_id?: string | null
+  /** 사람이 고른 묶음 (비면 파일 형식대로) · 묶음 안 차례 (비면 맨 앞) */
+  group_id?: string | null; group_sort?: number | null
 }
-export interface CompanyDocInput { kind: DocKind; category: string; company: CompanyName; title: string; note: string; admin_only: boolean }
+export interface CompanyDocInput { kind: DocKind; category: string; company: CompanyName; title: string; note: string; admin_only: boolean; group_id?: string | null; group_sort?: number | null }
 
 
 /** 오늘부터 갱신일까지 남은 날 (지났으면 음수) */
@@ -96,11 +98,18 @@ export const DOC_GROUPS = ['움직이는 효과 버전', 'PDF', '사진', '문�
 export type DocGroup = typeof DOC_GROUPS[number]
 export const docGroup = (d: Pick<CompanyDoc, 'file_name' | 'mime'>): DocGroup =>
   isWeb(d.file_name) ? '움직이는 효과 버전' : isPdf(d.file_name, d.mime) ? 'PDF' : isImage(d.file_name, d.mime) ? '사진' : '문서 파일'
-export function docsGrouped(docs: readonly CompanyDoc[], dayOf: (at: string) => string = at => at.slice(0, 10)): { group: DocGroup; docs: CompanyDoc[] }[] {
+/** 화면에서 바꾸는 묶음 (표 company_doc_groups · 2026-12-31 대표 '묶음 구성과 이름을 변경할 수 있도록 만들어').
+ *  auto 가 있으면 파일 형식대로 저절로 모이는 기본 묶음 — 이름과 순서만 바꾸고 지우지 않는다 */
+export type DocTab = 'docs' | 'plans'
+export interface DocGroupRow { id: string; tab: DocTab; auto: DocGroup | null; name: string; sort: number }
+export const defaultGroups = (tab: DocTab): DocGroupRow[] => DOC_GROUPS.map((g, i) => ({ id: g, tab, auto: g, name: g, sort: i + 1 }))
+/** 묶음마다 카드. 사람이 고른 묶음이 이 탭에 없으면(지웠거나 다른 탭) 형식대로. 차례를 정하지 않은 자료가 앞 */
+export function docsGrouped(docs: readonly CompanyDoc[], dayOf: (at: string) => string = at => at.slice(0, 10), groups: readonly DocGroupRow[] = defaultGroups('docs'), empty = false): { group: DocGroupRow; docs: CompanyDoc[] }[] {
   const order = [...new Set(docs.map(d => `${d.kind}/${d.category}`))]
-  const sorted = [...docs].sort((a, b) => order.indexOf(`${a.kind}/${a.category}`) - order.indexOf(`${b.kind}/${b.category}`)
+  const sorted = [...docs].sort((a, b) => (a.group_sort ?? 0) - (b.group_sort ?? 0) || order.indexOf(`${a.kind}/${a.category}`) - order.indexOf(`${b.kind}/${b.category}`)
     || dayOf(b.created_at).localeCompare(dayOf(a.created_at)) || a.title.localeCompare(b.title, 'ko'))
-  return DOC_GROUPS.map(group => ({ group, docs: sorted.filter(d => docGroup(d) === group) })).filter(x => x.docs.length)
+  const home = (d: CompanyDoc) => (groups.find(g => g.id === d.group_id) ?? groups.find(g => g.auto === docGroup(d)) ?? groups[0])?.id
+  return [...groups].sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name, 'ko')).map(group => ({ group, docs: sorted.filter(d => home(d) === group.id) })).filter(x => empty || x.docs.length)
 }
 
 
