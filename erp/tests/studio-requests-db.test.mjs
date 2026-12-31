@@ -28,7 +28,7 @@ before(async () => {
   await db.exec(sql); await db.exec(sql) // 두 번 적용해도 같아야 함
   // ROUTE 를 한 주 앞 금요일 촬영분으로 바꾼 뒤의 정의
   await db.exec(`alter table auto_drafts add column if not exists asked_at timestamptz;create table trend_articles(id uuid,publish_on date,removed_at timestamptz);create function public.ai_budget_state(text,boolean default false)returns jsonb language sql as $$select '{"use":"auto","ok":true}'::jsonb$$`)
-  const later = await readFile(new URL('../supabase/migrations/20261231210000_route_by_area.sql', import.meta.url), 'utf8')
+  const later = await readFile(new URL('../supabase/migrations/20261231237000_route_two_popups.sql', import.meta.url), 'utf8')
   for (const name of ['studio_request_open', 'studio_request_text']) { const from = later.indexOf(`create or replace function private.${name}`); await db.exec(later.slice(from, later.indexOf('$$;', from) + 3)) }
 })
 after(() => db.close())
@@ -53,7 +53,7 @@ test('종류마다 한 건: 사람이 찍거나 채울 것만, 알림을 받지 
   assert.ok(Object.values(all).every(t => t.who === MAKER && t.project === PROJECT && t.status === '할 일' && t.memo.includes('/review?s=make&of=2027-01-11')))
   const film = all['촬영']
   assert.equal(film.title, '콘텐츠 촬영 (1월 11일 ~ 1월 17일)'); assert.equal(film.due, '2027-01-08')
-  assert.match(film.memo, /- 1월 11일\(월\) CURATION: 새로 찍은 팝업 1곳, 영상 10개 이상 · 1월 8일\(금\)까지\n- 1월 15일\(금\) ROUTE 성수: 팝업 3곳 이상 \(지금 0곳\), 맛집 1곳 · 1월 8일\(금\)까지/)
+  assert.match(film.memo, /- 1월 11일\(월\) CURATION: 새로 찍은 팝업 1곳, 영상 10개 이상 · 1월 8일\(금\)까지\n- 1월 15일\(금\) ROUTE 성수: 팝업 2곳 이상 \(지금 0곳\), 맛집 1곳 · 1월 8일\(금\)까지/)
   assert.match(film.memo, /- ROUTE: 20270108_지역 \/ 팝업 이름 \/ 영상 .*잠실.*\n- ROUTE 맛집: 20270108_지역 \/ 맛집 가게이름 \/ 영상/)
   assert.equal(all['맛집 정보'].due, '2027-01-08'); assert.match(all['맛집 정보'].memo, /ROUTE 성수: 가게 이름, 먹은 음식, 맛 한마디/)
   assert.match(all['브랜드 허락'].memo, /1월 13일\(수\) INTERVIEW 가상브랜드: 이미지 사용 허락 확인 · 1월 12일\(화\)까지/)
@@ -78,8 +78,8 @@ test('기계가 나중에 하는 것은 할 일로 만들지 않음', async () =
 
 test('auto-make 가 실제로 적는 글귀를 알아봄', async () => {
   const kinds = async (line, wait, more = {}) => { await db.exec('delete from auto_slots'); await slot('2027-01-13', line, wait, more); return (await rows("select kind,say from private.studio_request_open('2027-01-11','2027-01-17') order by kind")).map(x => `${x.kind}: ${x.say}`) }
-  assert.deepEqual(await kinds('route', route('홍대'), { form: '홍대' }), ['맛집 정보: 가게 이름, 먹은 음식, 맛 한마디', '촬영: 팝업 3곳 이상 (지금 0곳), 맛집 1곳'])
-  assert.deepEqual(await kinds('route', route('홍대', { name: '가게', dish: '국수', taste: '맑아요', ad: false }), { form: '홍대' }), ['촬영: 팝업 3곳 이상 (지금 0곳), 맛집 1곳'])
+  assert.deepEqual(await kinds('route', route('홍대'), { form: '홍대' }), ['맛집 정보: 가게 이름, 먹은 음식, 맛 한마디', '촬영: 팝업 2곳 이상 (지금 0곳), 맛집 1곳'])
+  assert.deepEqual(await kinds('route', route('홍대', { name: '가게', dish: '국수', taste: '맑아요', ad: false }), { form: '홍대' }), ['촬영: 팝업 2곳 이상 (지금 0곳), 맛집 1곳'])
   assert.deepEqual(await kinds('venue', makeVenue('2027-01-13', [], []).wait), ['원고 · 사진: 정보와 사진을 갖춘 새 공간 글'])
   assert.deepEqual(await kinds('interview', makeInterview('2027-01-13', [], []).wait), [])
   assert.match((await kinds('howto', makeHowto('DISPLAY', '2027-01-13', [], null).wait, { form: 'DISPLAY' }))[0], /^원고 · 사진: 사진이 있는 .+ 글 \d곳 이상 \(지금 0곳\)$/)

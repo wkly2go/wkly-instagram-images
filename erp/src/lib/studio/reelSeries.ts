@@ -217,7 +217,12 @@ export function coverSeries(x: Ctx, c: ReelCover, series: ReelSeries, mark: Mark
   x.strokeStyle = WHITE; x.lineWidth = 5
   for (let i = 0; i < 4; i++) { const q = x0 + 58 + i * 40, r = y0 - 96; x.beginPath(); x.moveTo(q, r - 20); x.lineTo(q + 24, r); x.lineTo(q, r + 20); x.closePath(); x.stroke() }
   const lines = c.lines.map(t => t.trim()).filter(Boolean).slice(0, 3)
-  lines.forEach((t, i) => { const n = small(x, t, i ? 82 : 100, x1 - x0 - 150, 48); x.fillStyle = BLACK; x.font = strong(n); x.fillText(t, x0 + 76, y0 + 100 + [0, 122, 234][i] + (lines.length > 2 ? 0 : 56) + n * 0.356) })
+  const hook = series === 'route' && lines.length < 3   // ROUTE 는 그 코스를 한마디로 묶는 문구를 크게, 끝나는 날은 작게
+  lines.forEach((t, i) => {
+    const n = small(x, t, i ? 82 : hook ? 150 : 100, x1 - x0 - 150, 48)
+    const at = hook ? (lines.length > 1 ? [160, 304][i] : 216) : 100 + [0, 122, 234][i] + (lines.length > 2 ? 0 : 56)
+    x.fillStyle = BLACK; x.font = strong(n); x.fillText(t, x0 + 76, y0 + at + n * 0.356)
+  })
   word(x, series, 2034, y0 + 36)
   x.restore()
 }

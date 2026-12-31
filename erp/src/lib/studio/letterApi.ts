@@ -2,6 +2,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ApiError } from '../api'
 import type { LetterDoc, LetterWeek } from './letter'
+import type { LetterReaders, LetterSend } from './letterSend'
 
 export interface LetterRow { /** 발행일 */ id: string; doc: LetterDoc; revision: number; review_id: string | null; /** 배포로 보낸 그때의 글 */ sent_doc: LetterDoc | null; updated_at: string }
 export type LetterHead = Pick<LetterRow, 'id' | 'review_id' | 'updated_at'> & { subject: string }
@@ -14,11 +15,23 @@ export interface LetterApi {
   linkLetter(id: string, review: string, doc: LetterDoc): Promise<void>
   /** 그 기간에 홈페이지에 새로 올라온 것 */
   letterWeek(from: string, to: string): Promise<LetterWeek>
+  letterSend(issue: string): Promise<LetterSend | null>
+  letterReaders(issue: string): Promise<LetterReaders>
+  /** 관리자가 본 글 그대로(hash) 월요일 오전 10시에 보내도록 예약 */
+  bookLetter(issue: string, review: string, version: number, hash: string): Promise<void>
+  cancelLetter(issue: string): Promise<void>
 }
 const COLS = 'id,doc,revision,review_id,sent_doc,updated_at'
 
 export function createSupabaseLetterApi(sb: SupabaseClient): LetterApi {
   const ok = <T>(r: { data: T; error: { message: string } | null }): T => { if (r.error) throw new ApiError(r.error.message); return r.data }
+  const call = async <T>(body: Record<string, unknown>): Promise<T> => {
+    const { data, error } = await sb.functions.invoke('letter-send', { body })
+    // 거절한 까닭은 답 안에 있음
+    const d = (data ?? await (error?.context as Response | undefined)?.json?.().catch(() => null)) as (T & { error?: string }) | null
+    if (error || !d || d.error) throw new ApiError(d?.error ?? '처리하지 못했습니다. 잠시 뒤 다시 눌러 주세요.')
+    return d
+  }
   return {
     async listLetters() { return (ok(await sb.from('newsletters').select('id,review_id,updated_at,subject:doc->>subject').order('id', { ascending: false }).limit(60)) ?? []) as unknown as LetterHead[] },
     async letter(id) { return ok(await sb.from('newsletters').select(COLS).eq('id', id).maybeSingle()) as unknown as LetterRow | null },
@@ -31,12 +44,16 @@ export function createSupabaseLetterApi(sb: SupabaseClient): LetterApi {
       if (error || !d || d.error) throw new ApiError(d?.error ?? '홈페이지 글을 읽지 못했습니다. 잠시 뒤 다시 눌러 주세요.')
       return { ...d, sources: d.sources ?? [] }
     },
+    async letterSend(issue) { return ok(await sb.from('letter_sends').select('issue,review_id,version,status,approved_at,sent,failed,note').eq('issue', issue).maybeSingle()) as unknown as LetterSend | null },
+    async letterReaders(issue) { return call<LetterReaders>({ action: 'count', issue }) },
+    async bookLetter(issue, review, version, hash) { await call({ action: 'approve', issue, review, version, hash }) },
+    async cancelLetter(issue) { ok(await sb.rpc('letter_send_cancel', { p_issue: issue })) },
   }
 }
 
 /** 체험 모드 — 메모리에서만. 글과 그림은 지어낸 예시 */
-export function createDemoLetterApi(): LetterApi {
-  const rows: LetterRow[] = []
+export function createDemoLetterApi(approve: (review: string, version: number) => Promise<void> = async () => undefined): LetterApi {
+  const rows: LetterRow[] = [], sends: LetterSend[] = []
   const find = (id: string) => rows.find(x => x.id === id)
   const pic = (label: string, tone: string) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1000"><rect width="800" height="1000" fill="${tone}"/><text x="400" y="510" font-size="60" text-anchor="middle" font-family="sans-serif" fill="#333">${label}</text></svg>`)}`
   return {
@@ -50,7 +67,11 @@ export function createDemoLetterApi(): LetterApi {
       else rows.push({ id, doc: structuredClone(doc), revision: 1, review_id: null, sent_doc: null, updated_at })
       return revision + 1
     },
-    async linkLetter(id, review, doc) { Object.assign(find(id)!, { review_id: review, sent_doc: structuredClone(doc) }) },
+    async linkLetter(id, review, doc) { Object.assign(find(id)!, { review_id: review, sent_doc: structuredClone(doc) }); const s = sends.find(x => x.issue === id && x.status === '예약'); if (s) Object.assign(s, { status: '취소', note: '확인한 뒤 내용이 바뀌어 예약을 거뒀습니다. 다시 확인해 주세요.' }) },
+    async letterSend(issue) { return structuredClone(sends.find(x => x.issue === issue) ?? null) },
+    async letterReaders() { return { readers: 3, notice: 1 } },
+    async bookLetter(issue, review, version) { await approve(review, version); const s: LetterSend = { issue, review_id: review, version, status: '예약', approved_at: new Date().toISOString(), sent: 0, failed: 0, note: null }, i = sends.findIndex(x => x.issue === issue); if (i < 0) sends.push(s); else sends[i] = s },
+    async cancelLetter(issue) { Object.assign(sends.find(x => x.issue === issue)!, { status: '취소', note: '예약을 취소했습니다.' }) },
     async letterWeek(from, to) {
       const post = (idx: number, kind: LetterWeek['posts'][number]['kind'], title: string, category: string, summary: string, tone: string, text?: string) => ({ idx: `9000${idx}`, kind, title, category, url: `https://www.thewklyn.com/trend/?bmode=view&idx=9000${idx}`, photo: pic(category, tone), summary, start: from, end: to, at: to, text })
       return {
