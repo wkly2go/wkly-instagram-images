@@ -19,6 +19,7 @@ import { defaultMarketingCampaign, marketingTodayKST, type MarketingBrand, type 
 import { Link } from '../lib/router'
 import { VIDEO_SECONDS, VIDEO_TEMPLATES, folderLabel, secondsLabel, videoInputProblem, workerState, type VideoSourceFolder, type VideoTemplate } from '../lib/videoEdits'
 import { Button, Modal } from './ui'
+import { hasWords } from '../lib/nfc'
 import './AutoCampaignPanel.css'
 
 const SHOP_KEY = 'wkly-auto-creator-shop'
@@ -125,8 +126,7 @@ export function AutoCampaignPanel({ onCampaign }: { onCampaign?: (id: string) =>
     setReel(v => ({ ...v, loading: false, folders, seen }))
   }
   const reelFolders = useMemo(() => {
-    const q = reel.find.trim().toLowerCase()
-    const list = reel.folders.filter(f => !q || f.path.toLowerCase().includes(q)).slice(0, 40)
+    const list = reel.folders.filter(f => hasWords([f.path], reel.find)).slice(0, 40)
     const chosen = reel.folders.find(f => f.path === reel.folder)
     return chosen && !list.includes(chosen) ? [chosen, ...list] : list
   }, [reel.folders, reel.find, reel.folder])

@@ -9,8 +9,20 @@ export interface TrialPlan { id: string; total: number; start_on: string; end_on
   chatgpt?: number | null
   /** 광고를 내지 않는 날 (공휴일) */
   off_days?: string[] }
-/** 승인한 집행안보다 좁은 범위 (app_settings 'ad_trial_limits' · 2026-12-25 대표가 고친 기획서 전체 승인). 줄이기만 하고 늘리지 못함 */
-export interface TrialLimits { plan_id?: string; total?: number; start_on?: string; end_on?: string; off_days?: string[]; drop?: string[] }
+/** 승인한 집행안보다 좁은 범위 (app_settings 'ad_trial_limits' · 2026-12-25 대표가 고친 기획서 전체 승인). 총액과 기간은 줄이기만 하고, 매체 몫은 총액 안에서 옮기기만 함 */
+export interface TrialLimits { plan_id?: string; total?: number; start_on?: string; end_on?: string; off_days?: string[]; drop?: string[]
+  /** 총액은 그대로 두고 매체 사이에서 옮긴 돈(부가세 포함) — 대표가 금액을 보고 승인한 것만 */
+  move?: { from: string; to: string; amount: number }[] }
+/** 승인된 옮기기: 준 매체에서 뺀 만큼만 받는 매체에 더함. 이름이 없거나 가진 돈보다 많으면 옮기지 않음(총액이 늘지 않게) */
+function moved(media: TrialMedia[], moves: TrialLimits['move']): TrialMedia[] {
+  const out = media.map(m => ({ ...m }))
+  for (const { from, to, amount } of moves ?? []) {
+    const a = out.find(m => m.name === from), b = out.find(m => m.name === to), n = Math.round(Number(amount))
+    if (!a || !b || a === b || !(n > 0) || n > a.amount) continue
+    a.amount -= n; b.amount += n
+  }
+  return out
+}
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 export function narrowPlan(p: TrialPlan, l: TrialLimits | null | undefined): TrialPlan {
   if (!l || l.plan_id !== p.id) return p
@@ -19,7 +31,7 @@ export function narrowPlan(p: TrialPlan, l: TrialLimits | null | undefined): Tri
     total: Number(l.total) > 0 ? Math.min(p.total, Number(l.total)) : p.total,
     start_on: DAY.test(l.start_on ?? '') && l.start_on! > p.start_on ? l.start_on! : p.start_on,
     end_on: DAY.test(l.end_on ?? '') && l.end_on! < p.end_on ? l.end_on! : p.end_on,
-    media: (p.media ?? []).filter(m => !(l.drop ?? []).includes(m.name)),
+    media: moved((p.media ?? []).filter(m => !(l.drop ?? []).includes(m.name)), l.move),
     off_days: (l.off_days ?? []).filter(d => DAY.test(d)),
   }
 }

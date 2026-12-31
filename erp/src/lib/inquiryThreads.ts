@@ -78,7 +78,7 @@ export const inquiryComposeUrl = (to: string, subject: string, body: string) =>
   `https://mail.google.com/mail/?authuser=${encodeURIComponent(INQUIRY_MAILBOX)}&view=cm&fs=1&to=${encodeURIComponent(to)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
 
 /** 메일 기록(mail_index)은 회사 공용 메일함 기준이라 그 계정으로 대화를 연다 */
-const INQUIRY_MAILBOX = 'info@thewklyn.com'
+export const INQUIRY_MAILBOX = 'info@thewklyn.com'
 export const inquiryMailUrl = (threadId: string) => threadId.startsWith('naver-') ? 'https://mail.naver.com/' : `https://mail.google.com/mail/u/?authuser=${encodeURIComponent(INQUIRY_MAILBOX)}#all/${encodeURIComponent(threadId)}`
 
 /** '20시간 전' · '3일 전' */

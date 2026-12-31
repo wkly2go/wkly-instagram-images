@@ -1,4 +1,4 @@
-// 글마다 검색 문구 점검 · 고칠 안 · 적용 (2026-12-31 · DB 20261231100000_seo_desk · 홈페이지 DB homepage/wkly_seo_desk.sql)
+// 글마다 검색 문구 점검 · 고칠 안 · 적용 (2026-12-31 · DB 20261231200000_seo_desk · 홈페이지 DB homepage/wkly_seo_desk.sql)
 //  - tick  : 매일 06:10 예약(x-sync-key) — 점검만
 //  - scan  : 검수자 — 지금 다시 점검
 //  - apply : 검수자가 본 안 하나를 홈페이지 검색 문구에 반영. 본 뒤에 바뀐 글은 거절한다

@@ -22,7 +22,7 @@ before(async () => {
   create table wkly_contents(id bigint primary key,board text,idx bigint,kind text,title text,summary text,area text,addr text,start_date date,end_date date,published_at timestamptz,hidden boolean);
   create table wkly_seo(content_id bigint primary key,board text,idx bigint,kind text,title text,description text,keywords text[],faq jsonb,geo_summary text,model text,updated_at timestamptz,guide jsonb,guide_at timestamptz);
   grant usage on schema auth,public to authenticated,anon,service_role;`)
-  await db.exec(await file('migrations/20261231100000_seo_desk.sql'))
+  await db.exec(await file('migrations/20261231200000_seo_desk.sql'))
   await db.exec((await file('homepage/wkly_seo_desk.sql')).replaceAll('<열쇠 지문>', createHash('sha256').update(KEY).digest('hex')))
   await db.query("insert into search_index_pages(url,kind,lang,naver_sent_at,bing_sent_at,google_checked_at) values($1,'popup','ko',now(),now(),now())", [U])
 })

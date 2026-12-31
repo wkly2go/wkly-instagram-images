@@ -1,4 +1,4 @@
-// 검색 개선 (DB 20261231100000_seo_desk · 서버 함수 seo-desk)
+// 검색 개선 (DB 20261231200000_seo_desk · 서버 함수 seo-desk)
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ApiError } from './api'
 import type { SeoBoard, SeoDone, SeoFix, Words } from './seoDesk'

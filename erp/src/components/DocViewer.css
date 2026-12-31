@@ -16,6 +16,7 @@
 .doc-card { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--fx-stroke); border-radius: 8px; background: var(--v8-card); overflow: hidden; }
 .doc-card-cover { display: block; flex: none; overflow: hidden; width: 100%; aspect-ratio: 16 / 9; padding: 0; border: 0; border-bottom: 1px solid var(--v8-line); border-radius: 0; background: var(--v8-bg); cursor: pointer; }
 .pdf-cover { display: block; width: 100%; height: 100%; }
+.doc-card-cover.still { cursor: inherit; }
 .doc-card-body { display: flex; flex: 1; flex-direction: column; gap: 4px; padding: 10px 12px 12px; font-size: var(--fs-body); }
 .doc-card-body b { color: var(--tx-title); font-weight: 600; line-height: 1.4; }
 .doc-card-body > span { color: var(--tx-sub); }

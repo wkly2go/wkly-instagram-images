@@ -1,6 +1,7 @@
 import { isOpsProject } from '../lib/monthlyPay'
 import { CompanySwitch } from '../components/CompanySwitch'
 import { companyOfProject, useCompany } from '../lib/company'
+import { byCompany } from '../lib/moneyCheck'
 import { useEffect, useMemo, useState } from 'react'
 import { ProjectOptions } from '../components/ProjectOptions'
 import { ChevronLeft, ChevronRight, Search } from 'lucide-react'
@@ -15,6 +16,7 @@ import { PayGroups } from '../components/PayGroups'
 import { PaySheet } from '../components/PaySheet'
 import { VendorSheet } from '../components/VendorSheet'
 import { ContractGoal } from '../components/FinancePanel'
+import { MoneyCheckList } from '../components/MoneyCheck'
 import { PaymentForm } from '../components/PaymentForm'
 import { Badge, Button, Chip, Empty, Loading, type Tone } from '../components/ui'
 import { PaymentImport } from './PaymentImport'
@@ -44,14 +46,15 @@ export function Payments({ projects: allProjects, clients }: { projects: Project
     [version],
     { payments: [], lines: [], finances: [] },
   )
-  // 회사 구분 (대표 지시 2026-11-18): 프로젝트 연번으로 아트리어 · 더위클리 나눔
-  const company = useCompany()
-  const projects = company === 'all' ? allProjects : allProjects.filter(p => companyOfProject(p) === company)
-  const coIds = new Set(projects.map(p => p.id))
-  const data: PayData = company === 'all' ? allData : { ...allData, payments: allData.payments.filter(x => (x.project_id ? coIds.has(x.project_id) : company === 'AR')) }
-  const advances = advanceGroups(data.payments)
   // 현장을 고른 동안에는 위 메뉴를 숨기고 그 현장 결제 대장만 (대표 지시 2026-10-31 "맨 위 상단의 네비게이션은 비노출하고 프로젝트에 집중")
   const focus = !!query.get('project') && query.get('project') !== 'none'
+  // 회사 구분 (대표 지시 2026-11-18): 프로젝트 연번으로 아트리어 · 더위클리 나눔 · 현장을 고르면 앞서 고른 회사와 상관없이 그 현장
+  const picked = useCompany()
+  const company = focus ? 'all' : picked
+  const projects = company === 'all' ? allProjects : allProjects.filter(p => companyOfProject(p) === company)
+  // 대시보드와 같은 규칙(byCompany) — 프로젝트 없는 결제는 어느 회사에도 넣지 않고 '전체 회사'에서만 보임
+  const data: PayData = company === 'all' ? allData : { ...allData, payments: byCompany(allProjects, allData.payments)[company].payments }
+  const advances = advanceGroups(data.payments)
   const checks = paymentChecks(data.payments, data.lines, projects, todayKey())
   return (
     <div className="col gap-10">
@@ -273,12 +276,12 @@ function Register({ data, projects, clients }: { data: PayData; projects: Projec
       </div>
       {inProject && layout === 'vendor' ? (
         <div>
-          {projects.find(p => p.id === inProject) && <ContractGoal project={projects.find(p => p.id === inProject)!} finance={data.finances.find(f => f.project_id === inProject)} />}
+          {projects.find(p => p.id === inProject) && <ContractGoal project={projects.find(p => p.id === inProject)!} finance={data.finances.find(f => f.project_id === inProject)} payments={data.payments.filter(p => p.project_id === inProject)} />}
           <VendorSheet client={clients.find(c => c.id === projects.find(p => p.id === inProject)?.client_id) ?? null} monthly={isOpsProject(projects.find(p => p.id === inProject)?.code)} projectId={inProject} payments={data.payments.filter(p => p.project_id === inProject)} all={data.payments} lines={data.lines.filter(l => l.project_id === inProject)} finance={data.finances.find(f => f.project_id === inProject)} onOpen={p => setForm(p)} />
         </div>
       ) : inProject && layout === 'sheet' ? (
         <div>
-          {projects.find(p => p.id === inProject) && <ContractGoal project={projects.find(p => p.id === inProject)!} finance={data.finances.find(f => f.project_id === inProject)} />}
+          {projects.find(p => p.id === inProject) && <ContractGoal project={projects.find(p => p.id === inProject)!} finance={data.finances.find(f => f.project_id === inProject)} payments={data.payments.filter(p => p.project_id === inProject)} />}
           <PaySheet rows={rows} all={data.payments} projectId={inProject} sel={sel} setSel={setSel} onOpen={p => setForm(p)} />
         </div>
       ) : rows.length === 0 ? (
@@ -844,14 +847,24 @@ function Run({ data, projects }: { data: PayData; projects: Project[] }) {
 
 /** 결제 대장 점검: 연체·계좌 없음·세금계산서·예산·노무비 */
 function Checks({ data, projects }: { data: PayData; projects: Project[] }) {
+  const { me } = useApp()
   const { navigate } = useRouter()
   const today = todayKey()
   const checks = paymentChecks(data.payments, data.lines, projects, today)
   const [open, setOpen] = useState<string | null>(checks[0]?.key ?? null)
   const projectName = (id: string | null) => projects.find(p => p.id === id)?.name ?? '–'
-  if (!checks.length) return <Empty>점검할 항목이 없습니다. 연체·계좌·세금계산서·예산·노무비 모두 이상 없음.</Empty>
+  // 계약 금액 대조는 관리자에게만 (세금계산서를 함께 봄 · 2026-12-31)
+  const amounts = me.role === 'admin' && <MoneyCheckList projects={projects} data={data} />
+  if (!checks.length)
+    return (
+      <>
+        {amounts}
+        <Empty>점검할 항목이 없습니다. 연체·계좌·세금계산서·예산·노무비 모두 이상 없음.</Empty>
+      </>
+    )
   return (
     <>
+      {amounts}
       <div className="note">엑셀 결제 대장에서 놓치기 쉬웠던 것들을 매번 자동으로 찾습니다. 항목을 누르면 결제 내용을 바로 고칠 수 있어요.</div>
       {checks.map(c => (
         <section key={c.key} className="section">
