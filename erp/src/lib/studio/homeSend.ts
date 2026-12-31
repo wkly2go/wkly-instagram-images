@@ -3,7 +3,7 @@
 import type { Api } from '../api'
 import { uploadProblem, type Review } from '../contentReview'
 import { interviewRow, itemRows, photoIds, popupRow, publishAt, rowProblem, storyRow, trendRow, type HomeRow } from './homePost'
-import { homeIssues, homeText, itemFile, itemIssues, itemsText, openItems, partTitle, type Permit } from './popup'
+import { homeIssues, homeText, itemFile, itemIssues, itemsText, nextItems, partTitle, type Permit } from './popup'
 import type { PopupPart, PopupRow } from './popupApi'
 import { itemJpg, popupBitmap } from './popupPhoto'
 import { widePhoto } from './pictures'
@@ -20,7 +20,7 @@ export interface HomePack { title: string; caption: string; files: File[]; rows:
 
 const NAMES = (n: number) => Array.from({ length: n }, (_, i) => String(i))
 async function packPopup(api: Api, row: PopupRow, part: PopupPart, today: string): Promise<HomePack> {
-  const list = openItems(row.doc.items, row.links), d = part === 'item' ? { ...row.doc, items: list } : { ...row.doc, items: [] }
+  const list = nextItems(row.doc.items, row.links), d = part === 'item' ? { ...row.doc, items: list } : { ...row.doc, items: [] }
   const issues = part === 'item' ? itemIssues(row.doc, list) : homeIssues(row.doc, row.permit as Permit, today), files: File[] = []
   if (!issues.some(x => x.block)) {
     if (part === 'item') for (const [n, i] of list.entries()) files.push(await itemJpg(await popupBitmap(api, i.photo), i, itemFile(n, i)))
