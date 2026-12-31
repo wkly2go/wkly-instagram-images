@@ -1,8 +1,11 @@
-#wkv2 .wk-ny{grid-column:1/-1;position:relative;box-sizing:border-box;display:flex;align-items:center;min-height:214px;padding:0 36px 22px;overflow:visible;background:#fff;border:1.5px solid #000;box-shadow:10px 10px 0 -1.25px #fff,10px 10px 0 0 #000;color:#000;word-break:keep-all}
-#wkv2 .wk-ny::before{content:"";position:absolute;left:0;right:0;bottom:0;height:22px;border-top:1.5px solid #000;background:conic-gradient(#000 25%,#fff 0 50%,#000 0 75%,#fff 0) left top/22px 22px}
-#wkv2 .wk-ny::after{content:"";position:absolute;right:28px;bottom:22px;width:711px;height:177px;background:var(--wk-newyear) right bottom/contain no-repeat}
-#wkv2 .wk-ny p{margin:0;font-family:"Noto Sans KR",sans-serif;font-size:36px;line-height:1.3;font-weight:900;letter-spacing:-.03em}
-#wkv2 .wk-ny p+p{margin-top:12px;font-size:17px;line-height:1.6;font-weight:500;letter-spacing:-.01em}
-#wkv2 .wk-ny b{font-weight:inherit;white-space:nowrap}
-@media(max-width:1279px){#wkv2 .wk-ny p{font-size:28px}#wkv2 .wk-ny p+p{font-size:15px}#wkv2 .wk-ny::after{width:52%;height:auto;aspect-ratio:848/211;right:20px}}
-@media(max-width:767px){#wkv2 .wk-ny{display:block;min-height:0;margin-right:6px;padding:22px 20px calc(24.88vw + 26px);box-shadow:6px 6px 0 -1.25px #fff,6px 6px 0 0 #000}#wkv2 .wk-ny p{font-size:24px}#wkv2 .wk-ny p+p{margin-top:6px}#wkv2 .wk-ny::before{height:16px;background-size:16px 16px}#wkv2 .wk-ny::after{left:0;right:0;bottom:16px;width:100%}}
+/* 네이버 블로그 타이틀과 같은 모양: 노란 바탕 · 큰 먹색 글자 · 팝업 거리 · 체크 바닥 */
+#wkv2 .wk-ny{grid-column:1/-1;position:relative;box-sizing:border-box;height:372px;background:#ffeb00;border:1.5px solid #000;box-shadow:10px 10px 0 -1.25px #fff,10px 10px 0 0 #000;color:#111;word-break:keep-all}
+#wkv2 .wk-ny::before{content:"";position:absolute;left:0;right:0;bottom:0;height:26px;background:conic-gradient(#111 25%,#fff 0 50%,#111 0 75%,#fff 0) left top/26px 26px}
+#wkv2 .wk-ny::after{content:"";position:absolute;left:0;right:0;bottom:26px;height:206px;background:var(--wk-newyear) center bottom/auto 206px no-repeat}
+#wkv2 .wk-ny>div{position:absolute;left:36px;top:28px;display:flex;align-items:center;gap:36px}
+#wkv2 .wk-ny i{flex:none;display:block;width:540px;height:126px;background:var(--wk-ny2027) left top/100% 100% no-repeat}
+#wkv2 .wk-ny p{margin:0;font-family:"Noto Sans KR",sans-serif;font-size:46px;line-height:1.28;font-weight:900;letter-spacing:-.035em;white-space:nowrap}
+#wkv2 .wk-ny u{position:absolute;right:36px;top:30px;width:200px;height:64px;background:var(--wk-nylogo) right top/contain no-repeat}
+@media(max-width:1335px){#wkv2 .wk-ny{height:320px}#wkv2 .wk-ny::after{height:172px;background-size:auto 172px}#wkv2 .wk-ny>div{left:28px;top:28px;gap:28px}#wkv2 .wk-ny i{width:374px;height:87px}#wkv2 .wk-ny p{font-size:36px}#wkv2 .wk-ny u{right:28px;top:28px;width:160px}}
+@media(max-width:990px){#wkv2 .wk-ny u{display:none}#wkv2 .wk-ny::after{background-position:78% bottom}}
+@media(max-width:767px){#wkv2 .wk-ny{height:auto;margin-right:6px;padding:20px 18px 158px;box-shadow:6px 6px 0 -1.25px #fff,6px 6px 0 0 #000}#wkv2 .wk-ny>div{position:static;display:block}#wkv2 .wk-ny i{width:100%;height:auto;aspect-ratio:429/100}#wkv2 .wk-ny p{margin-top:14px;font-size:min(7.6vw,40px);line-height:1.2}#wkv2 .wk-ny br{display:none}#wkv2 .wk-ny::before{height:20px;background-size:20px 20px}#wkv2 .wk-ny::after{bottom:20px;height:134px;background-size:auto 134px;background-position:87% bottom}}
