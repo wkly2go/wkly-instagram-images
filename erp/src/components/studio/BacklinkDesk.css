@@ -12,9 +12,11 @@
 .bl-list { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .bl-left { min-width: 0; display: flex; flex-direction: column; gap: 14px; }
 .bl-next { padding: 12px; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); }
-.bl-next li { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-top: 1px solid var(--fx-stroke); }
+.bl-next li { display: flex; flex-direction: column; gap: 4px; padding: 8px 0; border-top: 1px solid var(--fx-stroke); }
+.bl-next li > div { display: flex; justify-content: space-between; gap: 10px; }
+.bl-next li > .bl-go { justify-content: flex-start; gap: 12px; }
 .bl-next h3 { padding-bottom: 8px; }
-.bl-next li > span { white-space: nowrap; }
+.bl-next li span, .bl-go a { white-space: nowrap; }
 .bl-main { min-width: 0; display: flex; flex-direction: column; gap: 12px; padding: 14px; border: 1px solid var(--fx-stroke-strong); border-radius: 3px; background: var(--nm-face); }
 .bl-head { display: flex; align-items: flex-start; gap: 10px; }
 .bl-head > div { flex: 1; min-width: 0; }

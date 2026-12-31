@@ -1,5 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { outletPosts } from '../src/lib/studio/backlinkList.ts'
+import type { BacklinkArticle } from '../src/lib/studio/backlinkApi.ts'
 import { blocked, call, copied, dueOutlet, endsIn, inspect, linkFor, linkState, pageText, pickArea, pickLead, pickSpace, pickTrend, popupPeriod, postedUrl, signed, systemPrompt, toHtml, writeRequest, type Fact, type Outlet, type Page, type Past, type Popup } from '../supabase/functions/backlink-writer/rules.ts'
 
 const LINK = 'https://www.thewklyn.com/trend/?bmode=view&idx=1'
@@ -139,4 +141,10 @@ test('자료 고르기: 끝난 사례가 많은 글은 뒤로, 공간은 주제�
   assert.deepEqual(pickSpace('성수 마당에서 시작해 성수 야외 마당으로', sp, [])?.tie, ['같은 동네(성수)', '야외 자리'])
   const ask = writeRequest({ ...TREND, key: 'iboss', name: '가', form: '나' } as Outlet, SRC, LINK, '2026-12-25', [])
   assert.match(ask, /4~40자/); assert.match(ask, /마바 전시장/); assert.match(ask, /같은 동네/)
+})
+test('매체별 링크: 준비하는 글 하나와 가장 최근에 실린 글', () => {
+  const a = (id: string, status: string, x = {}) => ({ id, outlet: 'openads', status, created_at: '2026-12-25', posted_url: null, posted_at: null, ...x }) as BacklinkArticle
+  const got = outletPosts('openads', [a('1', '게시함', { posted_url: 'https://a/1', posted_at: '2026-11-01' }), a('2', '게시함', { posted_url: 'https://a/2', posted_at: '2026-12-01' }), a('3', '실패'), a('4', '내림'), a('5', '고칠 것'), { ...a('6', '확인 대기'), outlet: 'iboss' }])
+  assert.equal(got.draft?.id, '5'); assert.equal(got.posted?.id, '2')
+  assert.deepEqual(outletPosts('naver', []), { draft: undefined, posted: undefined })
 })
