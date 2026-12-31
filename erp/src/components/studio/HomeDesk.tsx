@@ -10,7 +10,7 @@ import { Link } from '../../lib/router'
 import { BOARD_NAME, preview, type HomeStatus } from '../../lib/studio/homePost'
 import { runnerState, type HomePost } from '../../lib/studio/homePostApi'
 import type { HomePack, HomeTarget } from '../../lib/studio/homeSend'
-import { openItems } from '../../lib/studio/popup'
+import { ITEMS_MAX, openItems } from '../../lib/studio/popup'
 import { Badge, Button, Empty, Modal, type Tone } from '../ui'
 import './HomeDesk.css'
 import './Story.css'
@@ -38,11 +38,13 @@ export default function HomeDesk({ reviews }: { reviews: Review[] }) {
     return () => clearInterval(t)
   }, [moving])
   const sent = (id: string | null) => reviews.some(r => r.id === id && (r.status === '승인' || r.status === '게시함'))
+  // 아이템은 앞 묶음을 다 올린 뒤(게시함) 남은 것이 다음 묶음으로 다시 나옴
+  const going = (id: string | null) => reviews.some(r => r.id === id && r.status === '승인')
   const todo: Todo[] = [
     ...(heads.data?.popups ?? []).filter(p => !p.links.home && !sent(p.home_review_id) && (!p.ends || p.ends >= today)).map(p => ({ key: `home-${p.id}`, target: { kind: 'home' as const, id: p.id }, kind: '팝업 스케줄', title: p.title || '제목 없음', text: [p.region, p.ends && `${md(p.ends)}까지`].filter(Boolean).join(' · '), edit: `/review?m=popup&popup=${p.id}` })),
     ...(heads.data?.trends ?? []).filter(t => t.publish_on && t.publish_on >= START && !sent(t.home_review_id)).map(t => ({ key: `trend-${t.id}`, target: { kind: 'trend' as const, id: t.id }, kind: '트렌드', title: t.title || '제목 없음', text: `${md(t.publish_on!)} 오전 10시`, edit: `/review?m=trend&trend=${t.id}` })),
     ...(heads.data?.stories ?? []).filter(s => !sent(s.home_review_id)).map(s => ({ key: `story-${s.id}`, target: { kind: 'story' as const, id: s.id }, kind: '특집기사', title: s.title || '제목 없음', text: [s.series, s.publish_on ? `${md(s.publish_on)} 공개` : ''].filter(Boolean).join(' · '), edit: `/review?m=article&story=${s.id}` })),
-    ...(heads.data?.popups ?? []).flatMap(p => { const n = sent(p.item_review_id) ? 0 : openItems(p.items, p.links).length; return n ? [{ key: `item-${p.id}`, target: { kind: 'item' as const, id: p.id }, kind: '팝업 아이템', title: p.title || '제목 없음', text: `사진 ${n}장, 글 ${n}개`, edit: `/review?m=item&popup=${p.id}` }] : [] }),
+    ...(heads.data?.popups ?? []).flatMap(p => { const all = going(p.item_review_id) ? 0 : openItems(p.items, p.links).length, n = Math.min(all, ITEMS_MAX); return n ? [{ key: `item-${p.id}`, target: { kind: 'item' as const, id: p.id }, kind: '팝업 아이템', title: p.title || '제목 없음', text: all > n ? `${all}건 가운데 먼저 ${n}건` : `사진 ${n}장, 글 ${n}개`, edit: `/review?m=item&popup=${p.id}` }] : [] }),
   ]
   const approved = posts.loading || posts.error ? [] : reviews.filter(r => r.kind === '홈페이지' && r.status === '승인' && !posts.data.some(p => p.review_id === r.id))
   const state = runnerState(runner.data), done = () => { setOpen(null); setAgain(n => n + 1); bump() }

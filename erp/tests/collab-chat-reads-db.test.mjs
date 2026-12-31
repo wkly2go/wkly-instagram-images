@@ -179,7 +179,8 @@ test('guest messages ring the phone: first one, not every one in a burst, again 
   await send('김 팀장님이 나를 불렀습니다'); assert.equal(await ring(), 0)
   await send('외부 협업방 · 시험 손님'); assert.equal(await ring(), 1)
   // 1분마다 이어지는 글: 앞 글에서는 1분이지만, 마지막으로 울린 때에서 5분이 지나면 울림
-  const back = min => db.exec(`update private.collab_rings set at = at - interval '${min} minutes'`)
+  // 알림의 때도 함께 되돌림: 시험 DB 의 시계는 1000분의 1초 단위라, 같은 순간에 이어 넣으면 '더 새 글'로 보이지 않아 가끔 실패했음
+  const back = min => db.exec(`update private.collab_rings set at = at - interval '${min} minutes'; update public.notifications set created_at = created_at - interval '${min} minutes'`)
   for (const n of [1, 1, 1, 1]) { await back(1); await send('외부 협업방 · 시험 손님'); assert.equal(await ring(), n) }
   await back(1.1); await send('외부 협업방 · 시험 손님'); assert.equal(await ring(), 2)
   await send('외부 협업방 · 시험 손님'); assert.equal(await ring(), 2)

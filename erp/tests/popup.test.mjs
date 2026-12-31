@@ -1,7 +1,7 @@
 // 팝업 스케줄 · 팝업 아이템의 글과 확인 규칙, 목록 파일 읽기
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { emptyItem, emptyPopup, gmailUrl, homeHtml, homeIssues, itemIssues, itemOfFile, itemText, longRange, openItems, permitMail, queueRows, readPopups, readPosted, readRange, regionOf, shortRange } from '../src/lib/studio/popup.ts'
+import { emptyItem, emptyPopup, gmailUrl, homeHtml, homeIssues, itemIssues, itemOfFile, itemText, longRange, nextItems, openItems, permitMail, queueRows, readPopups, readPosted, readRange, regionOf, shortRange } from '../src/lib/studio/popup.ts'
 
 const doc = (x = {}) => ({ ...emptyPopup(), title: '예시 팝업', venue: '예시관 1층', address: '서울 성동구 예시로 10', district: '서울 성동구', start: '2026-12-18', end: '2027-01-03', hours: '매일 11:00 – 20:00', intro: '유리 조명 서른 점을 방 세 곳에 나누어 걸었다. 방마다 밝기를 다르게 맞춰 같은 조명도 다르게 보인다.', info: '첫 방에는 탁상 조명을 두었다.', note: '밝기를 차례로 낮췄다.', official: 'https://example.com/a', sources: 'https://example.com/a', cover: 'p1', ...x })
 const thing = (x = {}) => ({ ...emptyItem('js1', 'p1'), heading: '입구의 종탑', body: '입구에 종탑을 세웠다.', ...x })
@@ -58,4 +58,12 @@ test('사진 이름으로 아이템을 찾고, 허락 메일은 공개된 메일
   assert.ok(permitMail(doc()).body.includes('예시 팝업'))
   assert.ok(gmailUrl(doc({ contact: 'press@example.com' })).includes('to=press%40example.com'))
   assert.ok(gmailUrl(doc({ contact: '전화 문의' })).includes('to=&'))
+})
+
+test('한 팝업의 아이템이 20건을 넘으면 20건씩 나눠 보냄', () => {
+  const items = Array.from({ length: 35 }, (_, i) => ({ id: `a${i + 1}` })), links = {}
+  const first = nextItems(items, links)
+  assert.equal(first.length, 20)
+  for (const i of first) links[i.id] = 'https://www.thewklyn.com/x'
+  assert.deepEqual(nextItems(items, links).map(i => i.id), items.slice(20).map(i => i.id))
 })
