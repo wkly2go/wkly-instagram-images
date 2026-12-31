@@ -1,0 +1,11 @@
+/* 홈페이지 팝업 거리 그림: ① 홈 문의 상자 ② 하위 쪽 바닥글 위 띠 ③ 레터 구독 창 */
+html:not(.wkp-home) #doz_footer_wrap::before{content:"";display:block;box-sizing:border-box;height:176px;background:#ffe100 var(--wk-street-band) center bottom/auto 164px repeat-x;border-bottom:1.5px solid #000}
+html.wkp-home #wkv2 a.c-inq{position:relative;background:#ffe100!important}
+html.wkp-home #wkv2 a.c-inq::before{content:"";position:absolute;left:470px;right:190px;bottom:0;height:120px;background:var(--wk-street-row) right bottom/auto 120px no-repeat;pointer-events:none}
+html.wkp-home #wkv2 a.c-inq>*{position:relative}
+@media(max-width:1240px){html.wkp-home #wkv2 a.c-inq::before{height:96px;background-size:auto 96px}}
+@media(max-width:990px){
+html.wkp-home #wkv2 a.c-inq{padding-bottom:98px!important}
+html.wkp-home #wkv2 a.c-inq::before{left:0;right:0;height:84px;background:var(--wk-street-band) center bottom/auto 84px repeat-x}
+}
+@media(max-width:767px){html:not(.wkp-home) #doz_footer_wrap::before{height:112px;background-size:auto 104px}}
