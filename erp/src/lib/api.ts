@@ -28,6 +28,7 @@ import type { DraftApi } from './studio/draftApi'
 import type { OutreachApi } from './studio/outreachApi'
 import type { TrafficApi } from './trafficApi'
 import type { SearchIndexApi } from './searchIndexApi'
+import type { SeoDeskApi } from './seoDeskApi'
 import type { ConnectApi } from './connectApi'
 import type { StudioApi } from './studio/studioApi'
 import type { TrashApi } from './studio/trashApi'
@@ -231,7 +232,7 @@ export type AgentDraft = { agent_id: string; seq: number; text: string; status: 
  * - supabaseApi: 실제 운영 (Supabase)
  * - demoApi: 환경변수가 없을 때 브라우저 저장소로 동작하는 체험판
  */
-export interface Api extends AutoWeekApi, HomePostApi, DraftApi, OutreachApi, SalesStrategyApi, SalesApi, GrowthApi, SalesReportApi, DesignApi, IlwiApi, GovApi, AcctApi, CollabApi, BoardApi, FigmaApi, NaverMailApi, PersonalAccountsApi, BoardAiApi, AdminConsoleApi, CompanyApi, PlansApi, AdAutopilotApi, VideoEditsApi, CompetitorApi, ApiAgentsApi, EstimateShareApi, ContentReviewApi, ContentPerfApi, AdPlanApi, AbTestApi, ContentPlansApi, AdPhotosApi, AdBatchApi, ReelPublishApi, CommentApi, BacklinkApi, TrafficApi, SearchIndexApi, ConnectApi, StudioApi, InterviewArticleApi, LetterApi, TrendApi, StoryApi, PopupApi, TrashApi, TemplateApi {
+export interface Api extends AutoWeekApi, HomePostApi, DraftApi, OutreachApi, SalesStrategyApi, SalesApi, GrowthApi, SalesReportApi, DesignApi, IlwiApi, GovApi, AcctApi, CollabApi, BoardApi, FigmaApi, NaverMailApi, PersonalAccountsApi, BoardAiApi, AdminConsoleApi, CompanyApi, PlansApi, AdAutopilotApi, VideoEditsApi, CompetitorApi, ApiAgentsApi, EstimateShareApi, ContentReviewApi, ContentPerfApi, AdPlanApi, AbTestApi, ContentPlansApi, AdPhotosApi, AdBatchApi, ReelPublishApi, CommentApi, BacklinkApi, TrafficApi, SearchIndexApi, SeoDeskApi, ConnectApi, StudioApi, InterviewArticleApi, LetterApi, TrendApi, StoryApi, PopupApi, TrashApi, TemplateApi {
   newsroom(): Promise<import('./studio/newsApi').NewsApi>
   mode: 'supabase' | 'demo'
 

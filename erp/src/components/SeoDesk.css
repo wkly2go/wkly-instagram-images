@@ -1,0 +1,54 @@
+/* 검색 개선 (2026-12-31) — 회색 토큰만 · 넓으면 목록과 고치는 칸을 나란히, 좁으면 고른 글 아래에 */
+.sd { container: sd / inline-size; display: flex; flex-direction: column; gap: 10px; min-width: 0; padding-bottom: 20px; margin-bottom: 20px; border-bottom: 1px solid var(--fx-stroke-strong); font-size: var(--fs-body); color: var(--tx-body); }
+.sd :is(h2, h4, p, ul) { margin: 0; padding: 0; }
+.sd ul { list-style: none; }
+.sd > header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.sd > header .btn { margin-left: auto; }
+.sd h2 { font-size: var(--fs-title); font-weight: 700; color: var(--tx-title); }
+.sd-sub, .sd-how { font-weight: 400; color: var(--tx-sub); }
+.sd .bad { color: var(--red); }
+.sd-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.sd-pick { display: inline-flex; border: 1px solid var(--fx-stroke-strong); border-radius: 3px; overflow: hidden; }
+.sd-pick button { padding: 5px 14px; border: 0; background: var(--nm-face); font: inherit; color: var(--tx-sub); white-space: nowrap; cursor: pointer; }
+.sd-pick button[aria-pressed='true'] { background: var(--fx-stroke); font-weight: 700; color: var(--tx-title); }
+.sd-two { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 16px; align-items: start; }
+.sd-list { border-top: 1px solid var(--fx-stroke-strong); }
+.sd-list > li { border-bottom: 1px solid var(--fx-stroke); }
+.sd-row { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 8px 10px; border: 0; border-left: 3px solid transparent; background: none; font: inherit; text-align: left; color: inherit; cursor: pointer; }
+.sd-row[aria-expanded='true'] { border-left-color: var(--tx-title); background: var(--nm-face); }
+.sd-name { font-weight: 600; color: var(--tx-title); }
+.sd-name a { color: inherit; }
+.sd-tags { display: flex; flex-wrap: wrap; gap: 0 10px; color: var(--tx-sub); }
+.sd-tags > * { white-space: nowrap; }
+.sd-tags b { font-weight: 600; color: var(--tx-title); }
+.sd-edit { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 12px 14px; border: 1px solid var(--fx-stroke-strong); border-radius: 3px; background: var(--nm-face); }
+.sd-list .sd-edit { margin: 0 0 10px; }
+.sd-link { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; font-weight: 600; color: var(--tx-title); text-decoration: underline; }
+.sd-why li { display: grid; grid-template-columns: 40px minmax(0, 1fr); }
+.sd-why b { font-weight: 700; color: var(--tx-title); }
+.sd-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding-top: 10px; border-top: 1px solid var(--fx-stroke); }
+.sd-field h4 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; font-size: var(--fs-sub); font-weight: 700; color: var(--tx-title); }
+.sd-field h4 .sd-sub { font-size: var(--fs-body); }
+.sd-was { display: grid; grid-template-columns: 44px minmax(0, 1fr); color: var(--tx-sub); }
+.sd-was > span { white-space: nowrap; }
+.sd textarea { display: block; width: 100%; min-width: 0; margin: 0; padding: 8px 10px; resize: vertical; font: inherit; line-height: 1.6; field-sizing: content; }
+.sd-count { align-self: flex-end; color: var(--tx-sub); font-variant-numeric: tabular-nums; }
+.sd-qa { display: flex; flex-direction: column; gap: 2px; }
+.sd-qa > span { font-weight: 600; color: var(--tx-title); }
+.sd-do { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sd-ask { margin: 10px 0 0; padding: 0; list-style: none; max-height: none; }
+.sd-ask li { padding: 4px 0; border-top: 1px solid var(--fx-stroke); }
+.sd-table { border: 1px solid var(--fx-stroke-strong); border-radius: 3px; background: var(--nm-face); }
+.sd-tr { display: grid; grid-template-columns: minmax(0, 1fr) 170px 170px 76px 76px 76px 100px; gap: 0 12px; align-items: center; padding: 6px 12px; font-variant-numeric: tabular-nums; }
+.sd-tr + .sd-tr { border-top: 1px solid var(--fx-stroke); }
+.sd-tr > span { min-width: 0; }
+.sd-tr > span:not(.sd-name) { white-space: nowrap; }
+.sd-tr .sd-name { display: flex; flex-direction: column; }
+.sd-th { color: var(--tx-sub); }
+.sd-m { display: none; }
+@container sd (max-width: 980px) {
+  .sd-tr.sd-th, .sd-tr > span:empty { display: none; }
+  .sd-tr { display: flex; flex-wrap: wrap; gap: 2px 16px; padding-block: 8px; }
+  .sd-tr > .sd-name { flex: 1 1 100%; }
+  .sd-m { display: inline; margin-right: 6px; color: var(--tx-sub); }
+}
