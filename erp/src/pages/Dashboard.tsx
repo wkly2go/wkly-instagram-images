@@ -5,6 +5,7 @@ import { AlarmClock, ArrowUpRight, CalendarClock, FileCheck2, FolderKanban } fro
 import { useApp, useAsync } from '../lib/app'
 import { addDays, dateLabel, todayKey } from '../lib/date'
 import { byDivision, dashKpis, dayFlow, nearDeadlines, teamLoad, teamRequests, weekAhead } from '../lib/dashboard'
+import { dueLabel, dueUrgent } from '../lib/docConfirm'
 import { Link } from '../lib/router'
 import { DIVISIONS, type ApprovalSummary, type LeaveRecord, type Project, type Task, type WorkPlan } from '../lib/types'
 import { Shell } from '../components/Shell'
@@ -197,7 +198,7 @@ export default function Dashboard() {
                         <tr key={`${r.kind}:${r.id}`}>
                           <td className="dash-ask-kind">{r.kind}</td>
                           <td className="dash-ask-who">{r.who}</td>
-                          <td><Link to={r.to} className="dash-table-name">{r.title}</Link></td>
+                          <td><Link to={r.to} className="dash-table-name">{r.title}</Link>{r.due && <div className={`dash-ask-due${dueUrgent(r.due) ? ' hot' : ''}`}>마감 {dueLabel(r.due)}</div>}</td>
                         </tr>
                       ))}
                     </tbody>

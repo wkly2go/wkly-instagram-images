@@ -1,11 +1,12 @@
 import { ReportBody } from '../components/Reports'
-import { useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { ProjectOptions } from '../components/ProjectOptions'
 import { Linkify } from '../components/ui'
 import { ArrowLeft, Ban, FileText, Filter, Inbox, List, MessageSquare, NotebookPen, Plus, Send } from 'lucide-react'
 import { useAction, useApp, useAsync } from '../lib/app'
 import { dateLabel, dateTimeLabel, minutesLabel, timeLabel, toDateKey, todayKey, won } from '../lib/date'
 import { openGmail } from '../lib/links'
+import { byDue, isDocConfirm } from '../lib/docConfirm'
 import { maskAccount } from '../lib/finance'
 import { Link, useRouter, withQuery } from '../lib/router'
 import { APPROVAL_KINDS, CONTRACT_TYPES, type Approval, type ApprovalSummary, type ApprovalKind, type ApprovalRoute, type Project, type WorkLog } from '../lib/types'
@@ -18,7 +19,10 @@ import { Button, Chip, Field, KindBadge, KindTag, Modal, StatusBadge, ViewTabs }
 import { MeetingRecorder } from '../components/MeetingRecorder'
 import { MeetingTodos } from '../components/MeetingTodos'
 import { ReportDashboard } from '../components/ReportDashboard'
-import { DailyReport, DecideButtons, reportSections } from '../components/ApprovalParts'
+import { DailyReport, DecideButtons, DueTag, reportSections } from '../components/ApprovalParts'
+
+// 견적서 · 제안서 · 계약서를 열어 보고 확인하는 화면 (PDF 보기가 들어 있어 볼 때만 불러옴 · 2026-12-31)
+const DocConfirm = lazy(() => import('../components/DocConfirm'))
 
 // 예전 주소로 불러오는 곳을 위해 그대로 내보냄 (실제 코드는 components/ApprovalParts.tsx)
 export { DailyReport, DecideButtons, reportSections }
@@ -62,7 +66,7 @@ function ApprovalContent() {
   }, [query, path, navigate])
   const { data, loading } = useAsync(() => api.listApprovals(), [version], [] as ApprovalSummary[])
 
-  const todo = data.filter(a => a.status === '대기' && a.can_decide && (a.requested_by !== me.id || me.role === 'admin'))
+  const todo = byDue(data.filter(a => a.status === '대기' && a.can_decide && (a.requested_by !== me.id || me.role === 'admin')))
   // 반려한 건은 '처리할 것'에서 빠지고 '반려' 탭으로 (대표 지시 2026-11-18 '반려처리하면 할일에서 지워주고 반려항목으로 이동')
   const rejected = data.filter(a => a.status === '반려' && (a.can_decide || a.requested_by === me.id || me.role === 'admin'))
   const base = view === 'todo' ? todo : view === 'mine' ? data.filter(a => a.requested_by === me.id) : view === 'rejected' ? rejected : data
@@ -70,7 +74,7 @@ function ApprovalContent() {
   const go = (patch: Record<string, string | null>) => navigate(withQuery(path, query, patch), { replace: !(patch.id && !query.get('id')) })
   const daily = data.filter(a => a.kind === '일일 보고' && a.status === '대기' && a.can_decide).length
   const wide = usePanelWide()
-  useRightPanel(selectedId && wide ? `approval:${selectedId}` : null, '승인 상세', selectedId ? <ApprovalDetailLoader key={selectedId} id={selectedId} onBack={() => go({ id: null })} /> : null)
+  useRightPanel(selectedId && wide ? `approval:${selectedId}` : null, '승인 상세', selectedId ? <ApprovalDetailLoader key={selectedId} id={selectedId} onBack={() => go({ id: null })} /> : null, { wide: data.some(a => a.id === selectedId && isDocConfirm(a)), onClose: () => go({ id: null }) })
 
   return (
     <>
@@ -160,6 +164,7 @@ function ApprovalBoards({ list, byKind, loading, view, selectedId, onOpen }: { l
               label: '제목',
               kind: 'title',
               cell: a => (
+                <div style={{ minWidth: 0 }}>
                 <span className="t-smallb">
                   {a.title}
                   {!!a.activity_count && (
@@ -168,6 +173,8 @@ function ApprovalBoards({ list, byKind, loading, view, selectedId, onOpen }: { l
                     </span>
                   )}
                 </span>
+                {a.due && <span style={{ display: 'block', whiteSpace: 'normal' }}><DueTag a={a} wrap /></span>}
+                </div>
               ),
             },
             { key: 'who', label: '요청자', width: 90, cell: a => profileName(a.requested_by) },
@@ -187,6 +194,7 @@ function ApprovalDetailLoader({ id, onBack }: { id: string; onBack: () => void }
   const { api, version, me } = useApp()
   const { data, loading, error, reload } = useAsync(() => api.getApproval(id), [id, version, me.id], null)
   if (!data) return <div className="box"><Button kind="ghost" onClick={onBack}>목록으로</Button><p>{loading ? '본문 불러오는 중…' : error || '자료가 없거나 볼 수 없습니다.'}</p>{error && <Button onClick={reload}>다시 시도</Button>}</div>
+  if (isDocConfirm(data)) return <Suspense fallback={<div className="box t-cap">확인 화면을 여는 중입니다.</div>}><DocConfirm a={data} onBack={onBack} /></Suspense>
   return <ApprovalDetail a={data} onBack={onBack} />
 }
 
@@ -462,7 +470,7 @@ export function NewApproval({ onClose, onCreated, preset }: { onClose: () => voi
       <div className="form-grid">
         <Field label="종류">
           <select className="select" value={kind} onChange={e => setKind(e.target.value as ApprovalKind)} disabled={!!preset?.kind}>
-            {APPROVAL_KINDS.map(k => (
+            {APPROVAL_KINDS.filter(k => !isDocConfirm({ kind: k })).map(k => (
               <option key={k}>{k}</option>
             ))}
           </select>
@@ -498,6 +506,7 @@ export function NewApproval({ onClose, onCreated, preset }: { onClose: () => voi
             <input className="input" value={title} onChange={e => setTitle(e.target.value)} placeholder={kind === '지출' ? '예) 촬영 소품 구매' : ''} />
           </Field>
         )}
+        {!preset?.kind && ['구매 · 계약', '제안', '기타'].includes(kind) && <span className="t-cap full">견적서 · 제안서 · 계약서는 프로젝트 화면 ‘제출 · 계약 자료’의 ‘대표 확인 받기’로 올려 주세요.</span>}
         {kind === '회의록' && (
           <div className="full">
             <MeetingRecorder title={title} onResult={onMinutes} />

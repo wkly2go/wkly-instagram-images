@@ -90,6 +90,7 @@ export function SectionHead({ title, count, right }: { title: string; count?: nu
 
 /** 보고서 · 자료 종류별 색: 어디서나 같은 종류는 같은 색 */
 const KIND_TONE: Record<string, Tone> = {
+  '제출 자료': 'blue',
   '업무 보고': 'blue',
   '일일 보고': 'acid',
   회의록: 'green' as Tone,

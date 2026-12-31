@@ -7,8 +7,10 @@ import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFPageProxy } from 'pdf
 import './PdfPages.css'
 
 const CHUNK = 262_144
+/** 받을 때마다 새로 묻는 머리말 (드라이브 열쇠는 한 시간이면 바뀌므로 · 2026-12-31) */
+export type PdfAuth = () => Promise<Record<string, string>>
 /** 주소와 파일 크기로 PDF 열기. 받지 못하면 onFail */
-export async function openPdf(url: string, size: number, onFail: () => void): Promise<PDFDocumentLoadingTask> {
+export async function openPdf(url: string, size: number, onFail: () => void, auth?: PdfAuth): Promise<PDFDocumentLoadingTask> {
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs') as unknown as typeof import('pdfjs-dist')
   pdfjs.GlobalWorkerOptions.workerSrc = (await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')).default
   const common = { cMapUrl: '/pdf-cmaps/', cMapPacked: true, isEvalSupported: false }
@@ -16,7 +18,7 @@ export async function openPdf(url: string, size: number, onFail: () => void): Pr
   const get = async (begin: number, end: number): Promise<Uint8Array> => {
     for (let i = 0; ; i++) {
       try {
-        const r = await fetch(url, { headers: { Range: `bytes=${begin}-${end - 1}` }, referrerPolicy: 'no-referrer' })
+        const r = await fetch(url, { headers: { ...(await auth?.()), Range: `bytes=${begin}-${end - 1}` }, referrerPolicy: 'no-referrer' })
         if (!r.ok) throw new Error(String(r.status))
         const b = new Uint8Array(await r.arrayBuffer())
         return r.status === 206 ? b : b.slice(begin, end)
@@ -28,7 +30,9 @@ export async function openPdf(url: string, size: number, onFail: () => void): Pr
   return pdfjs.getDocument({ range, length: size, rangeChunkSize: CHUNK, disableAutoFetch: true, disableStream: true, ...common })
 }
 
-export function usePdf(url: string | null, size: number) {
+export function usePdf(url: string | null, size: number, auth?: PdfAuth) {
+  const key = useRef(auth)
+  key.current = auth
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null)
   const [failed, setFailed] = useState(false)
   useEffect(() => {
@@ -36,7 +40,7 @@ export function usePdf(url: string | null, size: number) {
     let task: PDFDocumentLoadingTask | null = null, alive = true
     const fail = () => { if (alive) setFailed(true) }
     setPdf(null); setFailed(false)
-    void openPdf(url, size, fail).then(t => { task = t; if (!alive) { t.promise.catch(() => undefined); void t.destroy(); return } return t.promise.then(d => { if (alive) setPdf(d) }) }).catch(fail)
+    void openPdf(url, size, fail, key.current).then(t => { task = t; if (!alive) { t.promise.catch(() => undefined); void t.destroy(); return } return t.promise.then(d => { if (alive) setPdf(d) }) }).catch(fail)
     return () => { alive = false; void task?.destroy() }
   }, [url, size])
   return { pdf, failed }
@@ -57,7 +61,7 @@ async function pageLinks(p: PDFPageProxy): Promise<HTMLAnchorElement[]> {
 }
 
 /** 한 장. near 일 때만 그린다. links 면 PDF 안의 링크도 누를 수 있게 (카드 표지처럼 단추 안에 넣을 때는 끔) */
-export function PdfPage({ pdf, n, width, near = true, links = false, onRatio }: { pdf: PDFDocumentProxy; n: number; width: number; near?: boolean; links?: boolean; onRatio?: (n: number, r: number) => void }) {
+export function PdfPage({ pdf, n, width, near = true, links = false, onRatio, onDrawn }: { pdf: PDFDocumentProxy; n: number; width: number; near?: boolean; links?: boolean; onRatio?: (n: number, r: number) => void; onDrawn?: () => void }) {
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!near || width < 20) return
@@ -74,29 +78,35 @@ export function PdfPage({ pdf, n, width, near = true, links = false, onRatio }: 
       job = r
       await r.promise
       const over = links ? await pageLinks(p).catch(() => []) : []
-      if (!stop) box.current?.replaceChildren(canvas, ...over)
+      if (!stop) { box.current?.replaceChildren(canvas, ...over); onDrawn?.() }
     }).catch(() => undefined)
     return () => { stop = true; job?.cancel() }
-  }, [pdf, n, width, near, links, onRatio])
+  }, [pdf, n, width, near, links, onRatio, onDrawn])
   useEffect(() => { if (!near) box.current?.replaceChildren() }, [near])
   return <div className="pdfp-canvas" ref={box} />
 }
 
-export default function PdfPages({ url, size, onDownload }: { url: string; size: number; onDownload?: () => void }) {
-  const { pdf, failed } = usePdf(url, size)
+/** flow: 따로 스크롤하는 칸을 만들지 않고 화면 흐름 안에 모든 쪽을 이어 보임 (대표 확인 화면 · 2026-12-31) — onReady 는 첫 쪽이 실제로 그려진 뒤 한 번 */
+export default function PdfPages({ url, size, onDownload, flow = false, auth, onReady, onFail, onPage }: { url: string; size: number; onDownload?: () => void; flow?: boolean; auth?: PdfAuth; onReady?: () => void; onFail?: () => void; onPage?: (n: number, total: number) => void }) {
+  const { pdf, failed } = usePdf(url, size, auth)
   const stage = useRef<HTMLDivElement>(null)
   const [area, setArea] = useState({ w: 0, h: 0 })
   const [ratio, setRatio] = useState<Record<number, number>>({})
   const [at, setAt] = useState(1)
   const [typed, setTyped] = useState<string | null>(null)
   const setR = useRef((n: number, r: number) => setRatio(p => (p[n] === r ? p : { ...p, [n]: r }))).current
+  const cb = useRef({ onReady, onFail, onPage })
+  cb.current = { onReady, onFail, onPage }
+  const ready = useRef(false)
+  const drawn = useRef(() => { if (!ready.current) { ready.current = true; cb.current.onReady?.() } }).current
+  useEffect(() => { if (failed) cb.current.onFail?.() }, [failed])
   useEffect(() => {
     const el = stage.current
     if (!el) return
-    const ro = new ResizeObserver(() => setArea({ w: el.clientWidth, h: el.clientHeight }))
+    const ro = new ResizeObserver(() => setArea({ w: el.clientWidth, h: flow ? window.innerHeight : el.clientHeight }))
     ro.observe(el)
     return () => ro.disconnect()
-  }, [])
+  }, [flow])
   const total = pdf?.numPages ?? 0, base = ratio[1] ?? 0.5625
   const ratioOf = (n: number) => ratio[n] ?? base
   // 가로 문서는 한 장이 화면 안에 다 들어오게, 세로 문서는 읽기 좋은 폭으로
@@ -108,12 +118,24 @@ export default function PdfPages({ url, size, onDownload }: { url: string; size:
     if (!el) return
     const list = el.querySelectorAll<HTMLElement>('.pdfp-page')
     // 휴대폰에서는 가로 장이 여러 장 보이니 맨 위에 보이는 장을 지금 장으로
-    const mid = el.scrollTop + Math.min(el.clientHeight / 2, (list[0]?.offsetHeight ?? 0) * 0.6)
+    const mid = flow ? window.innerHeight * 0.45 : el.scrollTop + Math.min(el.clientHeight / 2, (list[0]?.offsetHeight ?? 0) * 0.6)
+    const topOf = (p: HTMLElement) => (flow ? p.getBoundingClientRect().top : p.offsetTop)
     let lo = 0, hi = list.length - 1
-    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (list[m].offsetTop <= mid) lo = m; else hi = m - 1 }
+    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (topOf(list[m]) <= mid) lo = m; else hi = m - 1 }
     setAt(lo + 1)
   }
+  // 흐름 안에 있을 때는 어느 칸이 스크롤하든(PC 옆 칸 · 휴대폰 화면 전체) 지금 쪽을 따라감
+  const scrolled = useRef(onScroll)
+  scrolled.current = onScroll
   useEffect(() => {
+    if (!flow) return
+    const f = () => scrolled.current()
+    window.addEventListener('scroll', f, { capture: true, passive: true })
+    return () => window.removeEventListener('scroll', f, { capture: true })
+  }, [flow])
+  useEffect(() => { if (total) cb.current.onPage?.(at, total) }, [at, total])
+  useEffect(() => {
+    if (flow) return
     const key = (e: KeyboardEvent) => {
       if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement | null)?.tagName ?? '')) return
       const d = ['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key) ? 1 : ['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key) ? -1 : 0
@@ -125,18 +147,18 @@ export default function PdfPages({ url, size, onDownload }: { url: string; size:
   })
   const submit = () => { const n = Number(typed); if (typed && Number.isFinite(n)) go(Math.round(n)); setTyped(null) }
   return (
-    <div className="pdfp">
-      <div className="pdfp-stage" ref={stage} onScroll={onScroll} tabIndex={0} aria-label="자료 내용">
+    <div className={`pdfp${flow ? ' flow' : ''}`}>
+      <div className="pdfp-stage" ref={stage} onScroll={flow ? undefined : onScroll} tabIndex={flow ? undefined : 0} aria-label="자료 내용">
         {failed ? (
           <div className="pdfp-msg"><b>자료를 불러오지 못했습니다.</b><span>인터넷 연결을 확인하고 다시 열어 주세요.</span>{onDownload && <button type="button" className="btn btn-sm" onClick={onDownload}>내려받아 보기</button>}</div>
         ) : !pdf ? <div className="pdfp-msg" role="status">자료를 불러오고 있습니다.</div>
           : Array.from({ length: total }, (_, i) => i + 1).map(n => (
             <div key={n} data-n={n} className="pdfp-page" style={{ width: widthOf(n), height: Math.round(widthOf(n) * ratioOf(n)) }}>
-              <PdfPage pdf={pdf} n={n} width={widthOf(n)} near={n >= at - 2 && n <= at + shown + 1} links onRatio={setR} />
+              <PdfPage pdf={pdf} n={n} width={widthOf(n)} near={n >= at - 2 && n <= at + shown + 1} links onRatio={setR} onDrawn={drawn} />
             </div>
           ))}
       </div>
-      {total > 0 && (
+      {total > 0 && !flow && (
         <div className="pdfp-nav">
           <button type="button" aria-label="이전 장" title="이전 장" disabled={at <= 1} onClick={() => go(at - 1)}><ChevronUp size={18} /></button>
           <label><input inputMode="numeric" aria-label="장 번호" value={typed ?? String(at)} onFocus={e => { setTyped(String(at)); e.target.select() }} onChange={e => setTyped(e.target.value.replace(/\D/g, '').slice(0, 4))} onBlur={submit} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} /> / {total}</label>

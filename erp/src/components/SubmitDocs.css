@@ -65,3 +65,18 @@
 .sd-tidy b { font-family: var(--mono); color: var(--tx-title); }
 .sd-tidy .btn { white-space: nowrap; }
 @media (pointer: coarse) { .sd-type input, .sd-rename :is(input, select) { height: 36px; } }
+
+/* 대표 확인 (2026-12-31): 마감 · 의견은 왼쪽, 누를 단추는 오른쪽 */
+.sd-cf { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 3px 8px; min-width: 0; margin-top: 2px; color: var(--tx-sub); }
+.sd-cf-t { display: flex; flex: 1 1 auto; align-items: center; gap: 2px 8px; min-width: 0; }
+.sd-cf-t > :not(.sd-note) { flex: none; white-space: nowrap; }
+.sd-cf .sd-note { min-width: 0; color: var(--tx-body); }
+.sd-cf .btn, .sd-cf .link-btn { flex: none; white-space: nowrap; }
+.sd-due { font-family: var(--mono); color: var(--tx-body); white-space: nowrap; }
+.sd-due.soon { color: var(--red); font-weight: 600; }
+.sd-vr > :is(.badge, .sd-ok) { justify-self: end; }
+.sd-ok { display: inline-flex; align-items: center; gap: 5px; color: var(--tx-sub); white-space: nowrap; }
+.dca-when { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 8px; }
+.dca-read { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--tx-sub); }
+.dca-read > * { white-space: nowrap; }
+.dca-read b { font-family: var(--mono); font-weight: 600; color: var(--tx-title); }

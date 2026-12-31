@@ -6,26 +6,33 @@
 //  - 계약서 · 최종 견적서는 예전 '계약서 · 견적서' 칸 기록(project_docs)에도 남김 → 발주 리스트 · 업체별 결제 발주처 줄 · 비서가 그대로 읽음
 //  - 2026-12-31 올리면 차수까지: 계약서 · 최종 견적서 · 입찰제안서는 올리는 즉시 차수 한 줄(project_documents) · 파일에서 읽은 공급가는 사람이 '맞음'을 눌러야 금액이 됨
 //    (매출 계약 금액에는 저절로 넣지 않음 · 지난 자료는 '지난 자료도 차수로 정리' 한 번)
+//  - 2026-12-31 대표 확인: 문서마다 최신 차수에 '대표 확인 받기' → 결재 화면에서 파일을 보고 확인해야 '확정' (팀원은 확정을 고를 수 없음 · 막는 곳은 DB)
 //  - 업체 견적서는 업체 줄(협력업체 관리)에서만 · 드라이브 파일은 고치거나 지우지 않음 (목록에서 빼기는 예전 기록만)
-import { useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useMemo, useRef, useState } from 'react'
+import { useRouter } from '../lib/router'
 import { FileText, FolderCheck, Upload, X } from 'lucide-react'
 import { breakName } from '../lib/breakName'
 import { useApp, useAsync } from '../lib/app'
-import type { ProjectDoc } from '../lib/api'
+import { friendlyError, type ProjectDoc } from '../lib/api'
 import { uploadLarge } from '../lib/gdrive'
 import { saveOrderList } from '../lib/orderListFile'
 import { manwon } from '../lib/date'
+import type { DocConfirm } from '../lib/docConfirm'
 import { commaInput } from '../lib/moneyInput'
 import { quoteTotalOfFile } from '../lib/quoteTotal'
 import {
-  DOC_VERSION_STATUSES, SUBMIT_KINDS, confirmedQuoteTotal, kstDay, newVersionOf, projectDocKind, renameVersions, submitItems, unpricedQuotes, unversioned, vendorNamesOf, versionChange, versionExtras, versionGroups, versionKindOf, withoutVersioned,
+  SUBMIT_KINDS, canConfirm, confirmAsk, confirmView, confirmedQuoteTotal, docStatusChoices, kstDay, newVersionOf, projectDocKind, renameVersions, submitItems, unpricedQuotes, unversioned, vendorNamesOf, versionChange, versionExtras, versionGroups, versionKindOf, withoutVersioned,
   type DocVersion, type DocVersionStatus, type SubmitItem, type SubmitKind, type VersionGroup,
 } from '../lib/submitDocs'
 import type { DriveIndexFile, Project } from '../lib/types'
 import { ask } from './Ask'
-import { SectionHead } from './ui'
+import { DocConfirmAsk, DueText } from './DocConfirmAsk'
+import { Badge, SectionHead } from './ui'
 import { openLink } from './WebSearch'
 import './SubmitDocs.css'
+
+const BidDue = lazy(() => import('./BidDue'))
+const AfterContract = lazy(() => import('./AfterContract'))
 
 /** 드라이브 안 자리 (프로젝트 폴더 › 01.협의자료 아래) */
 const HINT: Record<SubmitKind, string> = {
@@ -55,25 +62,28 @@ const versionDay = (r: DocVersion) => {
 }
 
 export function SubmitDocs({ project }: { project: Project }) {
-  const { api, me, toast, version, bump } = useApp()
+  const { api, me, profiles, profileName, toast, version, bump } = useApp()
+  const { navigate: nav } = useRouter()
   const [tick, setTick] = useState(0)
   const { data } = useAsync(
     async () => {
-      const [files, docs, pays, lines, versions, finances] = await Promise.all([
+      const [files, docs, pays, lines, versions, finances, confirms] = await Promise.all([
         api.listDriveIndex(project.id).catch(() => [] as DriveIndexFile[]),
         api.listProjectDocs(project.id).catch(() => [] as ProjectDoc[]),
         api.listPayments({ projectId: project.id }).catch(() => []),
         api.listBudgetLines(project.id).catch(() => []),
         api.listProjectDocuments(project.id).catch(() => [] as DocVersion[]),
         api.listFinances().catch(() => []),
+        api.listDocConfirms(project.id).catch(() => [] as DocConfirm[]),
       ])
-      return { files, docs, vendors: vendorNamesOf(pays, lines), versions, contract: finances.find(f => f.project_id === project.id)?.contract_amount ?? null }
+      return { files, docs, vendors: vendorNamesOf(pays, lines), versions, confirms, contract: finances.find(f => f.project_id === project.id)?.contract_amount ?? null }
     },
     [api, project.id, version, tick],
-    null as null | { files: DriveIndexFile[]; docs: ProjectDoc[]; vendors: string[]; versions: DocVersion[]; contract: number | null },
+    null as null | { files: DriveIndexFile[]; docs: ProjectDoc[]; vendors: string[]; versions: DocVersion[]; confirms: DocConfirm[]; contract: number | null },
   )
   // 차수 기록(project_documents)에 든 파일은 파일 목록에서 빼고 '차수 이력'으로만 보임 (2026-12-20)
   const versions = data?.versions ?? []
+  const confirms = data?.confirms ?? []
   const { items, extras, history, loose } = useMemo(() => {
     const rows = data?.versions ?? []
     const all = submitItems(data?.files ?? [], data?.docs ?? [], data?.vendors ?? [])
@@ -90,6 +100,9 @@ export function SubmitDocs({ project }: { project: Project }) {
   const [typing, setTyping] = useState<string | null>(null)
   const [naming, setNaming] = useState<string | null>(null)
   const [tidying, setTidying] = useState<number | null>(null)
+  /** 확인을 요청하는 문서 · 방금 올린 줄 (그 줄의 단추를 눈에 띄게) */
+  const [asking, setAsking] = useState<{ id: string; label: string } | null>(null)
+  const [fresh, setFresh] = useState<string[]>([])
   const [up, setUp] = useState<{ kind: SubmitKind; ratio: number; n: number; of: number } | null>(null)
   const [drag, setDrag] = useState<SubmitKind | null>(null)
   const [more, setMore] = useState<Partial<Record<SubmitKind, boolean>>>({})
@@ -126,7 +139,7 @@ export function SubmitDocs({ project }: { project: Project }) {
         if (vk) {
           const read = vk === '제안서' ? null : await quoteTotalOfFile(file).catch(() => null)
           await api.addProjectDocument(newVersionOf(project.id, vk, { name: file.name, drive_id: g.id, url, day: `${day.slice(0, 4)}-${day.slice(4, 6)}-${day.slice(6)}` }, '올림', read?.supply ?? null)).then(
-            () => { if (read) note += ` 읽은 금액 ${manwon(read.supply)} 을(를) 확인해 주세요.` },
+            id => { if (id) setFresh(l => [...l, id]); if (read) note += ` 읽은 금액 ${manwon(read.supply)} 을(를) 확인해 주세요.` },
             () => { note += ' 차수에는 적지 못했습니다.' },
           )
         }
@@ -134,7 +147,7 @@ export function SubmitDocs({ project }: { project: Project }) {
       }
       toast(`${kind} ${done}개를 드라이브 ${where.replace(/\//g, ' › ')} 에 저장했습니다.${note}`)
     } catch (e) {
-      const msg = e instanceof Error ? e.message : `${kind}를 올리지 못했습니다.`
+      const msg = friendlyError(e)
       toast(done ? `${done}개는 저장했고 나머지는 못 올렸습니다 — ${msg}` : msg)
     } finally {
       setUp(null)
@@ -144,11 +157,16 @@ export function SubmitDocs({ project }: { project: Project }) {
   }
   const remove = async (it: SubmitItem) => {
     if (!it.doc || !window.confirm(`'${it.name}' 을(를) 목록에서 뺄까요? 드라이브의 파일은 그대로 남습니다.`)) return
-    await api.removeProjectDoc(it.doc.id).catch(e => toast(e instanceof Error ? e.message : '빼지 못했습니다.'))
+    await api.removeProjectDoc(it.doc.id).catch(e => toast(friendlyError(e)))
     setTick(t => t + 1)
     bump()
   }
 
+  // 상태 · 금액이 바뀌면 제출 마감 · 계약 뒤 준비 · 금액 대조도 다시 읽게
+  const reread = () => {
+    setTick(t => t + 1)
+    bump()
+  }
   const setStatus = async (r: DocVersion, status: DocVersionStatus) => {
     if (saving || status === r.status) return
     setSaving(true)
@@ -156,35 +174,39 @@ export function SubmitDocs({ project }: { project: Project }) {
       await api.setProjectDocumentStatus(r.id, status)
       toast(`${r.version ? `${r.version} · ` : ''}${status}(으)로 바꿨습니다.`)
     } catch (e) {
-      toast(e instanceof Error ? e.message : '상태를 바꾸지 못했습니다.')
+      toast(friendlyError(e))
     } finally {
       setSaving(false)
-      setTick(t => t + 1)
+      reread()
     }
   }
   /** 저장 한 번 (누르는 동안 막고, 끝나면 다시 읽음) */
-  const save = async (work: () => Promise<unknown>, done: string, fail: string) => {
+  const save = async (work: () => Promise<unknown>, done: string) => {
     if (saving) return
     setSaving(true)
     try {
       await work()
       toast(done)
     } catch (e) {
-      toast(e instanceof Error ? e.message : fail)
+      toast(friendlyError(e))
     } finally {
       setSaving(false)
-      setTick(t => t + 1)
+      reread()
     }
+  }
+  const cancelAsk = async (c: DocConfirm) => {
+    if (!(await ask('이 확인 요청을 취소할까요? 파일은 그대로 있습니다.'))) return
+    await save(() => api.cancelApproval(c.id), '확인 요청을 취소했습니다.')
   }
   const saveAmount = (r: DocVersion, n: number) => {
     setTyping(null)
-    void save(() => api.setProjectDocumentAmount(r.id, n), `공급가 ${manwon(n)} 으로 적었습니다.`, '금액을 적지 못했습니다.')
+    void save(() => api.setProjectDocumentAmount(r.id, n), `공급가 ${manwon(n)} 으로 적었습니다.`)
   }
   const rename = (g: VersionGroup, title: string) => {
     setNaming(null)
     if (!title.trim() || title.trim() === g.title) return
     const n = renameVersions(versions, g, title)
-    void save(() => api.renameProjectDocument(n.ids, n.title), `'${n.title}'(으)로 정리했습니다.`, '이름을 고치지 못했습니다.')
+    void save(() => api.renameProjectDocument(n.ids, n.title), `'${n.title}'(으)로 정리했습니다.`)
   }
   const tidyPast = async () => {
     if (tidying != null || !loose.length) return
@@ -198,7 +220,7 @@ export function SubmitDocs({ project }: { project: Project }) {
       }
       toast(`지난 자료 ${done}개를 차수로 정리했습니다. 드라이브 파일은 그대로입니다.${kept ? ` 다른 프로젝트에 적힌 ${kept}개는 그대로 두었습니다.` : ''}`)
     } catch (e) {
-      toast(`${done ? `${done}개는 정리했고 나머지는 못 했습니다 — ` : ''}${e instanceof Error ? e.message : '정리하지 못했습니다.'}`)
+      toast(`${done ? `${done}개는 정리했고 나머지는 못 했습니다 — ` : ''}${friendlyError(e)}`)
     } finally {
       setTidying(null)
       setTick(t => t + 1)
@@ -213,7 +235,7 @@ export function SubmitDocs({ project }: { project: Project }) {
       toast('매출 계약 금액에 넣었습니다. 협력업체 관리의 발주처 줄 계약 · 목표 마진이 이 금액으로 계산됩니다.')
       bump()
     } catch (e) {
-      toast(e instanceof Error ? e.message : '넣지 못했습니다.')
+      toast(friendlyError(e))
     } finally {
       setSaving(false)
       setTick(t => t + 1)
@@ -252,6 +274,54 @@ export function SubmitDocs({ project }: { project: Project }) {
       </div>
     )
   }
+  // 확인해 줄 다른 관리자가 없는 대표 본인에게는 '확인 받기'가 필요 없음 (상태를 바로 고름)
+  const canAsk = me.role !== 'admin' || profiles.some(p => p.role === 'admin' && p.active && !p.is_agent && p.id !== me.id)
+  /** 대표 확인 한 줄: 마감 · 의견 · 다음에 누를 단추 (없으면 줄도 없음) */
+  const confirmLine = (r: DocVersion, g: VersionGroup) => {
+    const { state, req } = confirmView(r, confirms)
+    const next = r === g.latest && data ? confirmAsk(g, confirms) : null
+    const open = (c: DocConfirm) => canConfirm(me, c) && <button type="button" className="btn btn-primary btn-sm" onClick={() => nav(`/approvals?id=${c.id}`)}>확인하기</button>
+    const button = next && canAsk && (
+      <button type="button" className={`btn btn-sm ${fresh.includes(r.id) ? 'btn-primary' : 'btn-outline'}`} disabled={saving} onClick={() => setAsking({ id: r.id, label: `${g.nth[r.id]}차` })}>
+        {next.again ? '다시 확인 받기' : '대표 확인 받기'}
+      </button>
+    )
+    if (state === 'wait' && req)
+      return (
+        <div className="sd-cf">
+          <span className="sd-cf-t">{req.due && <DueText due={req.due} />}{req.requested_by && req.requested_by !== me.id && <span>{profileName(req.requested_by)} 요청</span>}</span>
+          {open(req)}
+          {req.requested_by === me.id && <button type="button" className="link-btn t-cap" disabled={saving} onClick={() => void cancelAsk(req)}>요청 취소</button>}
+        </div>
+      )
+    const waiting = next?.waiting
+    const note = state === 'undone' && next && !waiting ? '확정한 뒤 바뀌어 확정이 풀렸습니다' : null
+    if (state !== 'fix' && !button && !waiting && !note) return null
+    return (
+      <div className="sd-cf">
+        {state === 'fix' && <span className="sd-cf-t"><Badge tone="yellow">고칠 것</Badge>{req?.comment && <span className="sd-note" title={req.comment}>{req.comment}</span>}</span>}
+        {note && <span className="sd-cf-t">{note}</span>}
+        {waiting && <span className="sd-cf-t"><span>{g.nth[waiting.doc.id]}차가 확인 대기 중</span></span>}
+        {waiting && open(waiting.req)}
+        {button}
+      </div>
+    )
+  }
+  const statusCell = (r: DocVersion, g: VersionGroup) => {
+    const { state, on } = confirmView(r, confirms)
+    const done = on ? `확정 ${dayLabel(on)}` : '확정'
+    if (state === 'wait') return <Badge tone="yellow">확인 대기</Badge>
+    if (state === 'done' && me.role !== 'admin') return <span className="sd-ok"><Badge tone="acid">확정</Badge>{on && dayLabel(on)}</span>
+    return (
+      <select className="sd-vst" value={r.status} disabled={saving} onChange={e => void setStatus(r, e.target.value as DocVersionStatus)} aria-label={`${r.title} ${g.nth[r.id]}차 상태`}>
+        {docStatusChoices(me.role === 'admin').map(st => (
+          <option key={st} value={st}>
+            {st === '확정' && state === 'done' ? done : st}
+          </option>
+        ))}
+      </select>
+    )
+  }
   const verRow = (r: DocVersion, g: VersionGroup) => {
     const latest = r === g.latest
     // 앞 차수와 달라진 금액은 관리자에게만 (2026-12-31)
@@ -270,7 +340,8 @@ export function SubmitDocs({ project }: { project: Project }) {
           <span className="sd-vday">{versionDay(r)}</span>
         </span>
         {r.amount_supply != null && typing !== r.id ? (
-          r.source ? (
+          // 확정된 금액은 관리자만 고침
+          r.source && (r.status !== '확정' || me.role === 'admin') ? (
             <button type="button" className="link-btn sd-vamt" onClick={() => setTyping(r.id)} title="공급가 고치기">{manwon(r.amount_supply)}</button>
           ) : (
             <b className="sd-vamt">{manwon(r.amount_supply)}</b>
@@ -278,25 +349,22 @@ export function SubmitDocs({ project }: { project: Project }) {
         ) : (
           <span />
         )}
-        <select className="sd-vst" value={r.status} disabled={saving} onChange={e => void setStatus(r, e.target.value as DocVersionStatus)} aria-label={`${r.title} ${g.nth[r.id]}차 상태`}>
-          {DOC_VERSION_STATUSES.map(st => (
-            <option key={st} value={st}>
-              {st}
-            </option>
-          ))}
-        </select>
+        {statusCell(r, g)}
         {amount(r)}
         {(diff != null || r.note) && <span className="sd-vmeta">
           {diff != null && <span className="sd-diff">{diff ? <>앞 차수보다 <b>{diff > 0 ? '+' : ''}{manwon(diff)}</b></> : '앞 차수와 금액 같음'}</span>}
           {r.note && <span className="sd-note">{r.note}</span>}
         </span>}
+        {confirmLine(r, g)}
       </div>
     )
   }
+  const asked = asking && versions.find(r => r.id === asking.id)
 
   return (
     <section className="sdocs" aria-label="제출 · 계약 자료">
       <SectionHead title="제출 · 계약 자료" count={total ? String(total) : undefined} right={<span className="t-cap">구글 드라이브 › 01.협의자료 와 늘 연동 · 직접 넣은 파일도 5분 안에</span>} />
+      <Suspense fallback={null}><BidDue project={project} onChanged={reread} /></Suspense>
       {loose.length > 0 && (
         <div className="sd-tidy">
           <span>차수로 정리하지 않은 지난 견적서 · 계약서 · 제안서 <b>{loose.length}</b>개</span>
@@ -429,6 +497,21 @@ export function SubmitDocs({ project }: { project: Project }) {
           )
         })}
       </div>
+      {versions.some(r => r.kind === '계약서' && r.status === '확정') && <Suspense fallback={null}><AfterContract project={project} contractConfirmed onChanged={reread} /></Suspense>}
+      {asked && asking && (
+        <DocConfirmAsk
+          key={asked.id}
+          doc={asked}
+          label={asking.label}
+          saving={saving}
+          onAmount={() => saveAmount(asked, asked.amount_read!)}
+          onClose={() => setAsking(null)}
+          onDone={() => {
+            setAsking(null)
+            reread()
+          }}
+        />
+      )}
       <input
         ref={pick}
         type="file"
