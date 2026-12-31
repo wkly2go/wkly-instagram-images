@@ -1,5 +1,6 @@
 -- 홈페이지 DB(qtfxdqvrqtwuswjriosj) 함수 — 인트라넷 함수 letter-week 가 부른다 (2026-12-25 뉴스레터 제작)
 -- 정한 기간에 새로 올라온 글과 곧 열고 닫는 팝업만 읽는다. 구독자는 광고 메일에 동의한 사람 수만 주고 주소는 주지 않는다.
+-- 팝업은 보내는 날(p_to 다음 날 · 월요일)부터 이레 안에 열거나 닫는 곳만 (2026-12-31 월요일 발송)
 create or replace function public.wkly_letter_week(p_key text, p_from date, p_to date)
 returns jsonb language plpgsql stable security definer set search_path to '' as $function$
 begin
@@ -17,7 +18,7 @@ begin
     'popups', (select coalesce(jsonb_agg(x order by x."start", x."end"), '[]'::jsonb) from (
       select idx::text idx, title, url, summary, start_date "start", end_date "end"
       from public.wkly_contents
-      where hidden is not true and kind = 'popup' and (start_date between p_to and p_to + 6 or end_date between p_to and p_to + 6)
+      where hidden is not true and kind = 'popup' and (start_date between p_to + 1 and p_to + 7 or end_date between p_to + 1 and p_to + 7)
       order by start_date desc limit 60) x),
     'readers', (select count(*) from public.wkly_subscribers where status = '구독' and ad_consent),
     -- 어디서 신청했는지: 이름만 있는 묶음별 사람 수 (주소는 주지 않음)
