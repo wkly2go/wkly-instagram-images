@@ -78,7 +78,7 @@ export const AUTO_CATALOG: Record<string, [AutoGroup, string, string]> = {
   ad_competitors: ['광고 · 마케팅 · 검색', '경쟁사 추적', '경쟁사 블로그 · 유튜브 새 글'],
   seo_questions: ['광고 · 마케팅 · 검색', '검색 질문 순위 재기', '질문 스무 개를 네이버 · 구글 · 빙에서 몇 위인지 (AI 안 씀)'],
   seo_auto_check: ['광고 · 마케팅 · 검색', '검색 노출 자동 점검', '두 홈페이지의 기술 항목 9가지'],
-  collab_expire_cut: ['협업', '기간 끝난 외부인 정리', '기간이 끝난 외부인이 보드의 실시간 커서를 더 듣지 못하게'],
+  collab_expire_cut: ['메일 · 드라이브 · 메신저', '기간 끝난 외부인 정리', '기간이 끝난 외부인이 보드의 실시간 커서를 더 듣지 못하게'],
   instagram_token_refresh: ['광고 · 마케팅 · 검색', '인스타그램 연결 갱신', '60일 토큰을 새로 받음'],
   media_ours: ['광고 · 마케팅 · 검색', '우리 SNS 게시물', '인스타그램 · 유튜브 우리 계정 최신 글'],
   media_popular_youtube: ['광고 · 마케팅 · 검색', '한국 인기 영상', '유튜브 인기 쇼츠 · 인기 동영상'],
