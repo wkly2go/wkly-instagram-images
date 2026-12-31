@@ -2,24 +2,28 @@
 //  - 열면 홈페이지에서 새 현장을 찾고 최근 세 곳의 글을 저절로 쓴다. 사람은 글과 사진을 보고 '이대로 만들기'만 누른다
 //  - 만드는 일은 맥 처리기가 한다. 같은 카드의 파일만 바뀌므로 이미 보낸 공유 링크가 새 버전으로 이어진다
 //  - PPT 는 만들지 않는다 (대표 규칙)
+//  - 준공 사진이 있는데 홈페이지에 글이 없는 끝난 현장도 알려 준다 (2026-12-31 · 이름과 사진 수만. 사진이나 글을 저절로 옮기지 않음)
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, RefreshCw } from 'lucide-react'
 import { Loading, Modal } from './ui'
 import { useApp } from '../lib/app'
-import { CATS, MAX_ITEMS, MAX_PHOTOS, type Draft, type PostRow, type State } from '../../supabase/functions/portfolio-update/rules'
+import type { DoneSite } from '../lib/followApi'
+import { CATS, MAX_ITEMS, MAX_PHOTOS, isSite, sameSite, type Draft, type PostRow, type State } from '../../supabase/functions/portfolio-update/rules'
 import './PortfolioUpdate.css'
 
 const AUTO = 3
 const yearOf = (p: PostRow) => Math.max(0, ...(`${p.info.period ?? ''}`.match(/20\d\d/g) ?? []).map(Number))
 const day = (at: string) => { const d = new Date(at); return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}` }
+const dot = (d: string) => d.replaceAll('-', '.')
 const making = (s: State | null) => s?.job?.status === '대기' || s?.job?.status === '만드는 중'
 
 export default function PortfolioUpdate({ onClose }: { onClose: () => void }) {
-  const { api, toast, bump } = useApp()
+  const { api, toast, bump, me } = useApp()
   const [state, setState] = useState<State | null>(null)
   const [error, setError] = useState('')
   const [picked, setPicked] = useState<number[]>([])
   const [busy, setBusy] = useState(false)
+  const [done, setDone] = useState<DoneSite[] | 'bad' | null>(null)
   const alive = useRef(true), was = useRef(false)
   const call = useCallback(async (action: string, body: Record<string, unknown> = {}) => {
     const s = await api.portfolioUpdate<State>({ action, ...body })
@@ -29,11 +33,22 @@ export default function PortfolioUpdate({ onClose }: { onClose: () => void }) {
   const tell = useCallback((e: unknown) => toast(e instanceof Error ? e.message : '처리하지 못했습니다.'), [toast])
   const order = (s: State) => s.posts.filter(p => p.state === '후보').sort((a, b) => yearOf(b) - yearOf(a) || b.idx - a.idx)
 
+  // 홈페이지 글과 견주므로 새 글을 찾은 뒤에 읽는다
+  const loadDone = useCallback(async () => {
+    if (me.role !== 'admin') return
+    try { const d = await api.doneSites(); if (alive.current) setDone(d) } catch { if (alive.current) setDone('bad') }
+  }, [api, me.role])
+  const skipSite = async (s: DoneSite) => {
+    try { await api.skipDoneSite(s.id, true); await loadDone() } catch (e) { return tell(e) }
+    toast(`'${s.name}' 을 목록에서 뺐습니다.`, () => void api.skipDoneSite(s.id, false).then(loadDone, tell))
+  }
+
   useEffect(() => {
     alive.current = true
     void (async () => {
       try {
         const s = await call('find')
+        void loadDone()
         if (making(s)) return
         const first = order(s).slice(0, AUTO)
         setPicked(first.map(p => p.idx))
@@ -42,7 +57,7 @@ export default function PortfolioUpdate({ onClose }: { onClose: () => void }) {
       } catch (e) { if (alive.current) setError(e instanceof Error ? e.message : '새 현장을 찾지 못했습니다.') }
     })()
     return () => { alive.current = false }
-  }, [call])
+  }, [call, loadDone])
 
   const waiting = making(state), writing = !!state?.posts.some(p => p.draft_state === '쓰는 중')
   useEffect(() => {
@@ -64,6 +79,7 @@ export default function PortfolioUpdate({ onClose }: { onClose: () => void }) {
     try { await call('build', { idxs }); toast('만들기를 시작했습니다. 창을 닫아도 계속 만듭니다.') } catch (e) { tell(e) } finally { setBusy(false) }
   }
   const list = state ? order(state) : [], chosen = list.filter(p => picked.includes(p.idx)), ready = chosen.length > 0 && chosen.every(p => p.draft_state === '준비' && !p.note)
+  const sites = Array.isArray(done) ? done.filter(d => isSite({ title: d.name, category: d.category, scope: d.scope }) && !state?.posts.some(p => sameSite(p.title, d.name))) : []
   const job = state?.job, left = state?.link_until ? Math.ceil((Date.parse(state.link_until) - Date.now()) / 86400_000) : null
 
   return (
@@ -98,6 +114,14 @@ export default function PortfolioUpdate({ onClose }: { onClose: () => void }) {
             })}</ul>
             {state.posts.some(p => p.state === '빼기') && <details className="pfu-off"><summary>뺀 현장 {state.posts.filter(p => p.state === '빼기').length}</summary><ul>{state.posts.filter(p => p.state === '빼기').map(p =>
               <li key={p.idx}><span>{p.title}</span><button type="button" className="btn btn-sm" onClick={() => void call('skip', { idx: p.idx, on: false }).catch(tell)}>되돌리기</button></li>)}</ul></details>}
+            {done === 'bad' && <p className="pfu-line">끝난 현장을 불러오지 못했습니다. <button type="button" className="btn btn-sm" onClick={() => void loadDone()}>다시 불러오기</button></p>}
+            {sites.length > 0 && <><h3 className="pfu-h">홈페이지에 아직 없는 끝난 현장 <span>{sites.length}</span></h3>
+              <p className="pfu-line">준공 사진이 있는 현장입니다. 홈페이지 포트폴리오에 글을 올리면 위 목록에 저절로 나옵니다. 이름이 달라 이미 올린 현장이 보이면 빼 주세요.</p>
+              <ul className="pfu-list">{sites.map(s => <li key={s.id}><div className="pfu-row pfu-site">
+                <span><b>{s.name}</b><small>{[s.start && s.end ? `${dot(s.start)} ~ ${dot(s.end)}` : s.end ? dot(s.end) : '', s.place, `준공\u00a0사진\u00a0${s.photos}개`].filter(Boolean).join(' · ')}</small></span>
+                {s.folder && <a className="btn btn-sm" href={`https://drive.google.com/drive/folders/${s.folder}`} target="_blank" rel="noreferrer">사진 폴더</a>}
+                <button type="button" className="btn btn-sm" title="다음부터 여기에 올리지 않습니다" onClick={() => void skipSite(s)}>빼기</button>
+              </div></li>)}</ul></>}
           </>}
         </>}
       </div>

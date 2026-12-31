@@ -18,6 +18,8 @@
 .pfu-row label > span { display: grid; min-width: 0; }
 .pfu-row small { color: var(--tx-sub); font-size: var(--fs-body); }
 .pfu-row .btn { flex: none; }
+.pfu-site > span { display: grid; flex: 1 1 200px; min-width: 0; }
+.pfu-site { flex-wrap: wrap; }
 .pfu-page { display: grid; gap: 10px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--band-line); }
 .pfu-fix { margin: 0; padding-left: 18px; }
 .pfu-cols { display: grid; gap: 14px; }

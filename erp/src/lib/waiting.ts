@@ -4,7 +4,7 @@
 import { toDecide } from './docConfirm.ts'
 import type { ApprovalSummary, Task } from './types'
 
-export type WaitKind = 'approval' | 'leave' | 'plan' | 'ad' | 'pay' | 'inquiry' | 'inquiry_old' | 'mail' | 'sent' | 'fix' | 'bid' | 'guest' | 'tasks' | 'review'
+export type WaitKind = 'approval' | 'leave' | 'plan' | 'ad' | 'pay' | 'inquiry' | 'inquiry_old' | 'mail' | 'sent' | 'fix' | 'bid' | 'guest' | 'quote' | 'close' | 'tasks' | 'review'
 
 /** DB 함수가 돌려주는 한 줄 */
 export interface WaitRow {
@@ -30,7 +30,7 @@ export interface WaitItem extends WaitRow {
 
 export interface WaitingApi {
   waitingForMe(): Promise<WaitRow[]>
-  /** 메일 · 협업방 글을 '답할 것 없음'으로 넘김 (false = 되돌리기) */
+  /** 메일 · 협업방 글을 '답할 것 없음'으로, 보낸 견적을 이레 '기다리기'로 넘김 (false = 되돌리기) */
   skipWaiting(k: WaitKind, ref: string, on: boolean): Promise<void>
 }
 
@@ -41,7 +41,7 @@ const kst = (ms: number) => new Date(ms + KST).toISOString()
 const daysTo = (ms: number, now: number) => Math.floor((ms + KST) / DAY) - Math.floor((now + KST) / DAY)
 const time = (s: string | null | undefined) => { const t = s ? Date.parse(s) : NaN; return Number.isNaN(t) ? null : t }
 
-const TAG: Record<WaitKind, string> = { approval: '결재', leave: '휴가 신청', plan: '근무 신청', ad: '광고 승인', pay: '결제', inquiry: '문의', inquiry_old: '문의', mail: '메일 답장', sent: '보낸 메일', fix: '고칠 문서', bid: '제출 마감', guest: '협업방', tasks: '할 일', review: '검수' }
+const TAG: Record<WaitKind, string> = { approval: '결재', leave: '휴가 신청', plan: '근무 신청', ad: '광고 승인', pay: '결제', inquiry: '문의', inquiry_old: '문의', mail: '메일 답장', sent: '보낸 메일', fix: '고칠 문서', bid: '제출 마감', guest: '협업방', quote: '답 기다림', close: '마감', tasks: '할 일', review: '검수' }
 /** 여러 건을 묶은 줄: 한 건짜리 급한 것 뒤에 */
 const BUNDLE: WaitKind[] = ['inquiry_old', 'tasks', 'review']
 /** 시각까지 정해진 것 (나머지는 날짜만) */
@@ -61,10 +61,12 @@ export function reason(r: Pick<WaitRow, 'k' | 'at' | 'due'> & { who?: string | n
     return due < now ? { why: `${k.slice(11, 16)} 지남`, hot: true } : { why: `${day} ${k.slice(11, 16)}까지`, hot: due - now < DAY }
   }
   const at = time(r.at)
+  if (r.k === 'close') return { why: '마감 전', hot: false }
   if (at == null) return { why: '확인 필요', hot: false }
   const d = Math.max(0, -daysTo(at, now))
   if (r.k === 'sent') return { why: r.who ?? '확인 필요', hot: true }
   if (REPLY.includes(r.k)) return { why: d === 0 ? '오늘 받음' : `${d}일째 답 없음`, hot: d >= 2 }
+  if (r.k === 'quote') return { why: `${d}일째 답 없음`, hot: d >= 10 }
   if (r.k === 'inquiry_old') return { why: `${d}일째 답 없음`, hot: false }
   return { why: d === 0 ? '오늘 받음' : `${d}일째 대기`, hot: d >= 3 }
 }
@@ -105,7 +107,7 @@ export function waitingItems(i: WaitInput): WaitItem[] {
     })
   if (i.review) out.push({ k: 'review', ref: 'review', title: i.review.text, who: i.review.sub, project: null, at: null, due: null, link: i.review.to, n: 1, tag: TAG.review, why: '확인 대기', hot: false })
   // 묶은 줄은 뒤로 → 빨강 먼저 → 마감 가까운 순 → 오래 기다린 순
-  const rank = (x: WaitItem) => (BUNDLE.includes(x.k) ? 2 : x.hot ? 0 : 1)
+  const rank = (x: WaitItem) => (BUNDLE.includes(x.k) || x.k === 'close' ? 2 : x.hot ? 0 : 1)
   const by = (a: number | null, b: number | null) => (a === b ? 0 : a == null ? 1 : b == null ? -1 : a - b)
   return out.map((x, n) => ({ x, n })).sort((a, b) => rank(a.x) - rank(b.x) || by(time(a.x.due), time(b.x.due)) || by(time(a.x.at), time(b.x.at)) || a.n - b.n).map(o => o.x)
 }
