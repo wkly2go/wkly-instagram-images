@@ -54,7 +54,7 @@ export function weeklyPost(w: Weekly, ask: string, clean: (t: string) => string)
   body.push(`## 숫자로 본 ${w.month ? '한 달' : '한 주'}\n${byCat.map(t => `- ${t}`).join('\n')}\n\n${[
     w.month ? '' : `전체의 ${share}%다.`,
     was === null ? '' : Math.abs(share - was) < 3 ? `앞선 네 주의 ${was}%와 비슷하다.` : `앞선 네 주의 ${was}%보다 ${share > was ? '많다' : '적다'}.`,
-    most.length > 1 ? `가장 많이 담은 팝업은 ${brief(most[0][0])}(${most[0][1]}건)이다.` : '',
+    most.length > 1 && most[0][1] > most[1][1] ? `가장 많이 담은 팝업은 ${brief(most[0][0])}(${most[0][1]}건)이다.` : '',
     none.length && !w.month ? `${none.join(', ')} 분류로 올린 것은 이 기간에 없다.` : '', '더위클리가 찍어 올린 것만 센 수라 서울의 모든 팝업을 뜻하지는 않는다.'].filter(Boolean).join(' ')}`)
   if (ways.length) {
     // 같은 사례를 방법마다 되풀이하지 않게 아직 쓰지 않은 것부터
