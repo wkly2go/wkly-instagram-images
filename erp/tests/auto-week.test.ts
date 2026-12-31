@@ -98,24 +98,28 @@ test('ROUTE: 한 지역에 한 편씩, 찍은 폴더를 걷는 순서로 잇고 
   assert.match(makeRoute('성수', '2027-01-15', folders, pops, null, []).wait.join(), /맛집의 이름/)
   assert.match(makeRoute('성수', '2027-01-15', folders, pops, { ...meal, dish: '국수 9,000원' }, []).wait.join(), /금액/)
   const none = makeRoute('홍대', '2027-01-15', folders, pops, meal, [])
-  assert.equal(none.job, null); assert.match(none.wait.join(), /1곳 \(3곳부터.*맛집 촬영 폴더/)
+  assert.equal(none.job, null); assert.match(none.wait.join(), /1곳 \(2곳부터.*맛집 촬영 폴더/)
   // 금요일 21시에 올리는 것은 지난 금요일부터 전날까지 찍은 것으로만
   assert.match(makeRoute('성수', '2027-01-22', folders, pops, meal, []).wait.join(), /지난 금요일부터 성수에서 찍은 팝업 0곳/)
   // 끝난 팝업은 뺌. 맛집 폴더는 다른 릴스에 쓰지 않음
   assert.equal(makeRoute('성수', '2027-01-15', folders, pops.map(p => ({ ...p, end: '2027-01-14' })), meal, []).job, null)
   assert.equal(pickFolder('spot', '2027-01-15', [dir('20270108_성수', '맛집 예시국수')], []), null)
 })
-test('ROUTE: 촬영한 지역마다 만들고, 세 곳이 안 되는 지역은 자리를 만들지 않음', () => {
+test('ROUTE: 촬영한 지역마다 만들고, 두 곳이 안 되는 지역은 자리를 만들지 않음', () => {
   const FRI = '2027-01-15', dir = (d: string, name: string, files = 6, newest = '2027-01-08T05:00:00+00:00') => ({ path: `#WKLY/팝업 아이템/1월/${d}/${name}/영상`, files, newest })
   const at = (d: string, k: string, n: number) => Array.from({ length: n }, (_, i) => dir(d, `${k}${i + 1}`)), meal = { name: '예시국수', dish: '비빔국수', taste: '쫄깃했어요', ad: false }
-  const folders = [...at('20270108_잠실', '가게', 4), ...at('20270108_여의', '상점', 3), ...at('20270108_명동', '매장', 3), ...at('20270108_홍대', '둘뿐', 2), ...at('20270108', '모름', 5), ...at('20270108_팝업촬영', '모름b', 3), dir('20270108_잠실', '맛집 예시국수', 3)]
+  const folders = [...at('20270108_잠실', '가게', 4), ...at('20270108_여의', '상점', 3), ...at('20270108_명동', '매장', 3), ...at('20270108_홍대', '하나뿐', 1), ...at('20270108', '모름', 5), ...at('20270108_팝업촬영', '모름b', 3), dir('20270108_잠실', '맛집 예시국수', 3)]
   assert.deepEqual(routeAreas(FRI, folders, []), ['잠실', '명동', '여의도'])
   assert.deepEqual([shotSince(FRI, folders), shotSince('2027-01-22', folders), routeAreas('2027-01-22', folders, []), routeAreas(FRI, [], [])], [true, false, [], []])
   const m = makeRoute('잠실', FRI, folders, [], meal, [])
   assert.deepEqual([m.wait, m.title, m.job!.look.folders.length], [[], 'WHAT’S ROUTE 잠실 1월 15일', 5]); assert.match(m.job!.instructions, /^잠실에서 걷는 순서입니다/)
+  // 여의도와 영등포역 둘레는 걸어서 이어지지 않으니 섞지 않음: 폴더에 적은 이름, 일정이 '여의도'로만 적힌 곳은 주소로
+  const two = [...at('20270108_영등포', '상점a', 2), ...at('20270108_여의도', '상점b', 2)], ydp = [1, 2].map(n => pop(n, { title: `상점a${n} 팝업`, region: '여의도', address: '서울 영등포구 영중로 15', end: '2027-01-18' }))
+  assert.deepEqual([routeAreas(FRI, two, []).sort(), routeAreas(FRI, two, ydp).sort()], [['여의도', '영등포'], ['여의도', '영등포']])
+  assert.deepEqual(routeAreas(FRI, two, [1, 2].map(n => pop(n, { title: `상점a${n} 팝업`, region: '여의도', address: '서울 영등포구 여의대로 108', end: '2027-01-18' }))), ['여의도'])
   // 올리는 날 찍은 것은 다음 금요일 몫이고, 이미 ROUTE 로 만든 폴더는 다시 세지 않음
   assert.deepEqual(routeAreas('2027-01-08', folders, []), []); assert.equal(shotSince('2027-01-08', folders), false)
-  assert.deepEqual(routeAreas(FRI, folders, [], folders.slice(0, 2).map(f => f.path)), ['명동', '여의도'])
+  assert.deepEqual(routeAreas(FRI, folders, [], folders.slice(0, 3).map(f => f.path)), ['명동', '여의도'])
   assert.deepEqual(makeRoute('여의도', FRI, folders, [], meal, []).wait, ['맛집 촬영 폴더를 기다립니다 (예: 20270108_여의도 / 맛집 가게이름 / 영상)'])
   // 폴더를 한곳에 넣었어도 홈페이지 일정에 다른 지역으로 있는 팝업은 그 지역으로 세고, 끝난 팝업은 뺌. 지도가 없는 지역은 좌표로 걷는 차례를 정함
   const seen = at('20270108_성수', '예시', 5), pops = [1, 2, 3, 4].map(n => pop(n, { region: '잠실', end: n === 4 ? '2027-01-14' : '2027-01-18', lat: 37.51, lng: 127.1 + (n % 3) * .001 }))
