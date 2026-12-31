@@ -17,6 +17,7 @@ import { AD_PLATFORMS, type AdCampaign, type AdCreative, type AdDaily, type AdPl
 import { Badge, Chip, Empty, SectionHead, ViewTabs } from '../ui'
 import { ReportBody } from '../Reports'
 import { CompareBars, DayChart, Spark, type Series } from '../AdCharts'
+import { SeoDesk } from '../SeoDesk'
 import { SeoPanel } from '../SeoPanel'
 import { SearchIndex } from '../SearchIndex'
 import { AD_COMPANIES, adCompany, adFreshness, campaignLabel, reportCompany, adPeriod, inquiryTotals, parseAdRange, resultLabel, selectAdRows, splitStatus, type AdCompany, type AdRange } from '../../lib/adWorkspace'
@@ -89,7 +90,7 @@ export default function AdsWork({ stage, boost }: { stage: AdsStage; boost: Reac
       <section className="ads-content" aria-label={tabs.find(([k]) => k === tab)![1]}>
         {tab === 'posts' ? <PostBoard /> : tab === 'boost' ? boost : tab === 'tests' ? <AbTests /> : tab === 'autopilot' ? <AdAutopilot /> : tab === 'flow' ? <MarketingFlow /> : tab === 'team' ? <AdTeamPlan /> : tab === 'plan' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><div className="is-preparing"><Plan key={query.get('plan') ?? 'default'} initialCampaignId={query.get('plan') ?? undefined} /></div></Suspense>
           : NUMBER_TABS.includes(tab) ? <NumbersWorkspace tab={tab} range={range} platform={platform} company={company} period={period} setRange={setRange} setPlatform={setPlatform} setCompany={setCompany} goTab={setTab} />
-          : tab === 'seo' ? <><SearchIndex /><SearchWorkspace /></>
+          : tab === 'seo' ? <><SeoDesk /><SearchIndex /><SearchWorkspace /></>
           : tab === 'daily' ? <DailyBoard />
           : <>{tab === 'competitors' && <AdCompetitors />}<ReportWorkspace key={tab} kind={tab === 'competitors' ? '경쟁사 분석' : '해외 사례'} /></>}
       </section>
