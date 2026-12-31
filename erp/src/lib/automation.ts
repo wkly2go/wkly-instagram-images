@@ -35,6 +35,7 @@ export type AutoGroup = typeof AUTO_GROUPS[number]
 export const AUTO_CATALOG: Record<string, [AutoGroup, string, string]> = {
   wkly_absent_alert: ['알림 · 근태', '미출근 알림', '출근 기준 30분 뒤 출근 기록이 없는 사람과 관리자에게 (주말 · 공휴일 · 휴가 제외)'],
   approval_stale: ['알림 · 근태', '밀린 결재 다시 알림', '3일 넘게 기다리는 결재 · 휴가 · 외근 신청을 결재할 사람에게 (사흘에 한 번)'],
+  doc_confirm_due: ['알림 · 근태', '대표 확인 마감 알림', '견적서 · 제안서 확인 마감 하루 전 · 3시간 전에 확인할 사람에게 · 확정한 뒤 바뀐 파일은 확정을 풂'],
   wkly_daily_digest: ['알림 · 근태', '아침 요약 알림', '오늘 마감 · 기한 지난 할 일, 결제 · 수금 예정'],
   wkly_notify_due_tasks: ['알림 · 근태', '할 일 알람', '알람 시각이 된 할 일을 담당자에게'],
   wkly_saved_reminders: ['알림 · 근태', '맡겨 둔 알림', '비서 · 화면에서 예약해 둔 알림을 시각에 맞춰'],

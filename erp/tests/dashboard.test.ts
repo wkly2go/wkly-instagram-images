@@ -74,3 +74,14 @@ test('team requests: only people (not AI or me), only waiting items, newest firs
   assert.equal(r.total, 3)
   assert.equal(r.rows[0].who, '이')
 })
+
+test('team requests: a confirmation with a deadline comes first, the nearest one on top', async () => {
+  const { teamRequests } = await import('../src/lib/dashboard.ts')
+  const ask = (id: string, created_at: string, due?: string) => ({ id, title: id, status: '대기', requested_by: 'a', created_at, due })
+  const r = teamRequests({
+    approvals: [ask('late', '2026-12-31T05:00:00Z', '2027-01-06T05:00:00Z'), ask('plain', '2026-12-31T09:00:00Z'), ask('soon', '2026-12-30T01:00:00Z', '2027-01-04T18:00:00+09:00')],
+    leave: [], plans: [], tasks: [],
+  }, [{ id: 'a', name: '김' }], 'me')
+  assert.deepEqual(r.rows.map(x => x.id), ['soon', 'late', 'plain'])
+  assert.equal(r.rows[2].due, undefined)
+})

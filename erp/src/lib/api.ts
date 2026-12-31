@@ -1,3 +1,5 @@
+import type { AfterContractApi } from './afterContract'
+import type { DocConfirm, DocConfirmLook, ProjectBid } from './docConfirm'
 import type { BuildStats, CapabilityResult } from './capability'
 import type { DocVersion, DocVersionStatus, NewDocVersion } from './submitDocs'
 import type { SenderAction, SenderRule, UnlinkedSender } from './mailSenders'
@@ -233,7 +235,7 @@ export type AgentDraft = { agent_id: string; seq: number; text: string; status: 
  * - supabaseApi: 실제 운영 (Supabase)
  * - demoApi: 환경변수가 없을 때 브라우저 저장소로 동작하는 체험판
  */
-export interface Api extends AutoWeekApi, HomePostApi, DraftApi, OutreachApi, SalesStrategyApi, SalesApi, GrowthApi, SalesReportApi, DesignApi, IlwiApi, GovApi, AcctApi, CollabApi, BoardApi, FigmaApi, NaverMailApi, PersonalAccountsApi, BoardAiApi, AdminConsoleApi, CompanyApi, PlansApi, AdAutopilotApi, VideoEditsApi, CompetitorApi, ApiAgentsApi, EstimateShareApi, ContentReviewApi, ContentPerfApi, AdPlanApi, AbTestApi, ContentPlansApi, AdPhotosApi, AdBatchApi, ReelPublishApi, CommentApi, BacklinkApi, TrafficApi, SearchIndexApi, SeoDeskApi, ConnectApi, StudioApi, InterviewArticleApi, LetterApi, TrendApi, StoryApi, PopupApi, PopupItemApi, TrashApi, TemplateApi {
+export interface Api extends AfterContractApi, AutoWeekApi, HomePostApi, DraftApi, OutreachApi, SalesStrategyApi, SalesApi, GrowthApi, SalesReportApi, DesignApi, IlwiApi, GovApi, AcctApi, CollabApi, BoardApi, FigmaApi, NaverMailApi, PersonalAccountsApi, BoardAiApi, AdminConsoleApi, CompanyApi, PlansApi, AdAutopilotApi, VideoEditsApi, CompetitorApi, ApiAgentsApi, EstimateShareApi, ContentReviewApi, ContentPerfApi, AdPlanApi, AbTestApi, ContentPlansApi, AdPhotosApi, AdBatchApi, ReelPublishApi, CommentApi, BacklinkApi, TrafficApi, SearchIndexApi, SeoDeskApi, ConnectApi, StudioApi, InterviewArticleApi, LetterApi, TrendApi, StoryApi, PopupApi, PopupItemApi, TrashApi, TemplateApi {
   newsroom(): Promise<import('./studio/newsApi').NewsApi>
   mode: 'supabase' | 'demo'
 
@@ -745,6 +747,18 @@ export interface Api extends AutoWeekApi, HomePostApi, DraftApi, OutreachApi, Sa
   setProjectDocumentAmount(id: string, n: number): Promise<void>
   /** 문서 이름 고치기 · 다른 문서에 합치기 (최신 표시도 함께 다시 정함) */
   renameProjectDocument(ids: string[], title: string): Promise<void>
+  /** 그 프로젝트의 대표 확인 요청 (취소 제외 · 새것부터 · 2026-12-31) */
+  listDocConfirms(projectId: string): Promise<DocConfirm[]>
+  /** 대표 확인 받기 → 결재 id (같은 파일의 대기 요청이 있으면 그 id) */
+  requestDocConfirm(docId: string, p: { due: string | null; note: string; label: string }): Promise<string>
+  /** 확인 화면이 읽는 것 (지금 파일 · 앞 차수 · 지난 의견) */
+  lookDocConfirm(approvalId: string): Promise<DocConfirmLook | null>
+  /** 확인(ok) 또는 고칠 것(comment 필수) — seen 은 화면이 보여 준 그 파일과 금액(공급가, 없으면 읽은 금액) */
+  decideDocConfirm(approvalId: string, ok: boolean, comment: string | null, seen: { drive: string | null; mark: string | null; amount: number | null }): Promise<void>
+  /** 제출 마감과 거꾸로 계산해 만든 할 일 */
+  getProjectBid(projectId: string): Promise<ProjectBid | null>
+  /** due 가 null 이면 마감을 지움 */
+  saveProjectBid(projectId: string, p: { due: string | null; owner_id: string | null; place: string | null }): Promise<void>
   /** 협력업체 통장사본 (업체 기억 payee_book · 키 = payeeKey(업체 이름)) */
   listPayeeBankbooks(): Promise<Record<string, { url: string; name: string | null }>>
   setPayeeBankbook(payee: string, url: string | null, name: string | null): Promise<void>

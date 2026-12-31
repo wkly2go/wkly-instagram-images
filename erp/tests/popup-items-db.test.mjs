@@ -21,7 +21,7 @@ before(async () => {
   create table wkly_contents(idx bigint,url text,kind text,title text,summary text,category text,thumb text,photo text,published_at timestamptz,start_date date,end_date date,hidden boolean);
   create table wkly_pageviews(idx bigint,vid uuid,created_at timestamptz);
   grant usage on schema auth,public to authenticated,anon,service_role;`)
-  await db.exec(await file('migrations/20261231230000_popup_item_db.sql'))
+  await db.exec(await file('migrations/20261231233000_popup_item_db.sql'))
   await db.exec((await file('homepage/wkly_item_feed.sql')).replaceAll('<열쇠 지문>', createHash('sha256').update(KEY).digest('hex')))
 })
 after(() => db.close())

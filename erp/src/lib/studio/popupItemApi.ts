@@ -1,4 +1,4 @@
-// 홈페이지에 올린 팝업 아이템 찾기 (DB 20261231230000_popup_item_db · 서버 함수 popup-items 가 저절로 모음)
+// 홈페이지에 올린 팝업 아이템 찾기 (DB 20261231233000_popup_item_db · 서버 함수 popup-items 가 저절로 모음)
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ApiError } from '../api'
 import { FIND_PAGE, findWords } from './popupItemFind'

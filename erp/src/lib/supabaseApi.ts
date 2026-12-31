@@ -1,6 +1,7 @@
 import type { CapabilityResult } from './capability'
 import { cleanFolded } from './menuFold'
 import type { DocVersion } from './submitDocs'
+import type { DocConfirm, DocConfirmLook } from './docConfirm'
 import type { SenderRule, UnlinkedSender } from './mailSenders'
 import type { ContactSuggestion } from './contactSuggest'
 import type { UsageCheck } from './usageChecks'
@@ -22,6 +23,7 @@ import type { AdBatchApi } from './studio/adBatchApi'
 import type { AutoWeekApi } from './studio/autoWeekApi'
 import type { AdPhotosApi } from './studio/adPhotosApi'
 import { lazyApi } from './lazyApi'
+import type { BidApi } from './bidApi'
 import { createSupabaseReelPublishApi } from './reelPublishApi'
 import type { CommentApi } from './commentApi'
 import type { BacklinkApi } from './studio/backlinkApi'
@@ -294,6 +296,7 @@ export function createSupabaseApi(url: string, key: string): Api {
     ...createSupabaseContentPerfApi(sb),
     ...createSupabaseAdPlanApi(sb),
     ...createSupabaseAbTestApi(sb),
+    ...lazyApi<BidApi>(() => import('./bidApi').then(m => m.createSupabaseBidApi(sb)), { getProjectBid: 1, saveProjectBid: 1, createReceipts: 1, addInvoiceTasks: 1 }),
     ...lazyApi<ContentPlansApi>(() => import('./contentPlansApi').then(m => m.createSupabaseContentPlansApi(sb)), { contentPlans: 1, saveContentPlan: 1, studioDrafts: 1 }),
     ...lazyApi<AdPhotosApi>(() => import('./studio/adPhotosApi').then(m => m.createSupabaseAdPhotosApi(sb)), { adPhotos: 1, setAdPhotoActive: 1 }),
     ...lazyApi<DraftApi>(() => import('./studio/draftApi').then(m => m.createSupabaseDraftApi(sb)), { listDrafts: 1, saveDraft: 1, setDraft: 1, askTrend: 1 }),
@@ -1845,9 +1848,29 @@ export function createSupabaseApi(url: string, key: string): Api {
       if (error) throw new ApiError(error.message)
     },
     async listProjectDocuments(projectId) {
-      const { data, error } = await sb.from('project_documents').select('id, project_id, kind, title, version, doc_date, amount_supply, status, url, drive_id, note, is_latest, created_at, source, file_name, amount_read').eq('project_id', projectId).order('doc_date', { ascending: false }).limit(300)
+      const { data, error } = await sb.from('project_documents').select('id, project_id, kind, title, version, doc_date, amount_supply, status, url, drive_id, note, is_latest, created_at, source, file_name, amount_read, confirmed_at').eq('project_id', projectId).order('doc_date', { ascending: false }).limit(300)
       if (error) throw new ApiError(error.message)
       return (data ?? []) as DocVersion[]
+    },
+    // 대표 확인 (2026-12-31): 넣고 결정하는 길은 DB 함수뿐 — approvals 를 직접 고치면 막힘
+    async listDocConfirms(projectId) {
+      const { data, error } = await sb.rpc('doc_confirm_list', { p_project: projectId })
+      if (error) throw new ApiError(error.message)
+      return (data ?? []) as DocConfirm[]
+    },
+    async requestDocConfirm(docId, { due, note, label }) {
+      const { data, error } = await sb.rpc('doc_confirm_request', { p_doc: docId, p_due: due, p_note: note.trim() || null, p_label: label.trim().slice(0, 20) || null })
+      if (error) throw new ApiError(error.message)
+      return data as string
+    },
+    async lookDocConfirm(approvalId) {
+      const { data, error } = await sb.rpc('doc_confirm_look', { p_id: approvalId })
+      if (error) throw new ApiError(error.message)
+      return (data as DocConfirmLook | null) ?? null
+    },
+    async decideDocConfirm(approvalId, ok, comment, seen) {
+      const { error } = await sb.rpc('doc_confirm_decide', { p_id: approvalId, p_ok: ok, p_comment: comment, p_seen_drive: seen.drive, p_seen_mark: seen.mark, p_seen_amount: seen.amount })
+      if (error) throw new ApiError(error.message)
     },
     async listConfirmedQuotes() {
       return await pageAll<DocVersion>(() => sb.from('project_documents').select('id, project_id, kind, title, version, doc_date, amount_supply, status, url, drive_id, note, is_latest, created_at').eq('kind', '견적서').eq('status', '확정').order('id'))

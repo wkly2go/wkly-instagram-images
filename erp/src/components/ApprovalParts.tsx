@@ -3,9 +3,18 @@
 // 결재 화면 · 새 결재 · 회의 녹음 · 보고 대시보드는 결재 메뉴를 열 때만 불러온다.
 import { useState } from 'react'
 import { useAction, useApp } from '../lib/app'
+import { dueLabel, duePast, dueUrgent, isDocConfirm } from '../lib/docConfirm'
+import { useRouter } from '../lib/router'
 import type { Approval, ApprovalSummary } from '../lib/types'
 import { Meter } from './charts'
 import { Button, Linkify, Modal } from './ui'
+
+/** '마감 01.05 14:00' — 24시간 안이거나 지났으면 빨강 (처리가 끝난 것은 회색 그대로) */
+export function DueTag({ a, wrap }: { a: ApprovalSummary; wrap?: boolean }) {
+  if (!a.due || !dueLabel(a.due)) return null
+  const open = a.status === '대기'
+  return <span className={wrap ? 't-cap' : 't-cap nowrap'} style={open && dueUrgent(a.due) ? { color: 'var(--red)', fontWeight: 600 } : undefined}>마감 <span className="nowrap">{dueLabel(a.due)}</span>{open && duePast(a.due) ? ' 지남' : ''}</span>
+}
 
 /** 승인/반려 버튼 (홈·상세 공용) */
 export function DecideButtons({ approval, compact }: { approval: ApprovalSummary; compact?: boolean }) {
@@ -14,7 +23,17 @@ export function DecideButtons({ approval, compact }: { approval: ApprovalSummary
   const [rejecting, setRejecting] = useState(false)
   const [comment, setComment] = useState('')
   const [commenting, setCommenting] = useState(false)
+  const { navigate } = useRouter()
   if (!approval.can_decide) return null
+  // 제출 자료(견적서 · 제안서 · 계약서)는 파일을 열어 본 화면에서만 확인 (2026-12-31 · DB 도 막음)
+  if (isDocConfirm(approval)) {
+    if (approval.status !== '대기' && approval.status !== '승인') return null
+    return (
+      <Button kind={approval.status === '대기' ? 'yellow' : 'outline'} size={compact ? 'sm' : undefined} onClick={() => navigate(`/approvals?id=${approval.id}`)}>
+        {approval.status === '대기' ? '열어서 확인' : '열기'}
+      </Button>
+    )
+  }
   // 승인된 보고서도 나중에 반려 (대표 지시 2026-10-18). 지출은 결제 대장에 등록돼 있어 제외
   if (approval.status === '승인') {
     if (approval.kind === '지출') return null

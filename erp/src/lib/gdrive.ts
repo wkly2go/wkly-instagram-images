@@ -50,6 +50,9 @@ export async function serverDriveToken(get: () => Promise<{ token: string; expir
   return serverCache.token
 }
 
+/** 사람이 '다시 불러오기'를 눌렀을 때: 못 받은 기억만 지워 바로 다시 묻게 함 (받은 열쇠는 그대로) */
+export const retryServerToken = (): void => { if (!serverCache?.token) serverCache = null }
+
 /** PC 프로그램(웹 칸으로 구글 화면을 그대로 띄움)인지 */
 export const nativeGoogle = () => !!desktop()?.searchOpen
 

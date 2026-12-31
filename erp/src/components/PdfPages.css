@@ -16,3 +16,8 @@
 .pdfp-nav label { display: flex; align-items: center; gap: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .pdfp-nav input { width: 44px; height: 32px; padding: 0 4px; border: 1px solid var(--fx-stroke); border-radius: 4px; background: none; color: inherit; font: inherit; text-align: right; }
 @media (max-width: 700px) { .pdfp-stage { padding-top: 0; } .pdfp-page { margin-bottom: 6px; border-inline: 0; } .pdfp-nav input { font-size: 16px; } }
+/* 화면 흐름 안에서 이어 보기 (대표 확인) — 스크롤은 화면 하나만 */
+.pdfp.flow { display: block; }
+.pdfp.flow .pdfp-stage { overflow: visible; padding: 0; }
+.pdfp.flow .pdfp-page { margin-bottom: 8px; }
+.pdfp.flow .pdfp-msg { padding: 72px 20px; }

@@ -1,0 +1,33 @@
+/* 대표 확인 화면 (2026-12-31) — 휴대폰이 먼저. 스크롤은 화면 하나만(파일 칸에 따로 스크롤을 만들지 않음) · 색은 토큰만 */
+.dc { scroll-margin-top: 66px; display: flex; flex-direction: column; gap: 10px; min-width: 0; padding-bottom: 0; }
+.dc-title { margin: 0; word-break: keep-all; overflow-wrap: break-word; }
+.dc-info { display: grid; gap: 4px; margin: 0; }
+.dc-info > div { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 8px; }
+.dc-info dt { color: var(--tx-sub); white-space: nowrap; }
+.dc-info dd { margin: 0; color: var(--tx-body); }
+.dc-money { display: flex; flex-wrap: wrap; gap: 0 10px; }
+.dc-band { margin: 0; padding: 8px 10px; border: 1px solid var(--fx-stroke-strong); border-radius: 6px; background: var(--v9-accent-tint); color: var(--tx-title); font-weight: 600; }
+.dc-msg { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 180px; padding: 24px 16px; border: 1px solid var(--fx-stroke); border-radius: 6px; color: var(--tx-sub); text-align: center; }
+.dc-img { display: block; width: 100%; height: auto; border: 1px solid var(--fx-stroke); border-radius: 6px; }
+.dc-text { margin: 0; padding: 12px; border: 1px solid var(--fx-stroke); border-radius: 6px; background: var(--nm-face); color: var(--tx-body); font: inherit; white-space: pre-wrap; word-break: keep-all; overflow-wrap: break-word; }
+.dc-prev { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; width: 100%; min-height: 36px; padding: 6px 2px; border: 0; border-top: 1px solid var(--fx-stroke); background: none; color: var(--tx-body); text-align: left; cursor: pointer; }
+.dc-prev > svg { flex: none; color: var(--tx-sub); }
+.dc-sub { color: var(--tx-sub); }
+.dc-amt { margin-left: auto; text-align: right; }
+.dc-prev:hover { color: var(--tx-key); text-decoration: underline; }
+/* 아래에 늘 붙어 있는 줄 */
+.dc-bar { position: sticky; bottom: 0; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin: 0 -12px; padding: 10px 12px; border-top: 1px solid var(--fx-stroke-strong); background: var(--nm-face); }
+.dc-bar .btn { min-height: 40px; white-space: nowrap; }
+.dc-bar .textarea { flex: 1 1 100%; min-width: 0; }
+/* 옆 칸의 안쪽 여백(10px)까지 내려 붙임 */
+.detail-body .dc-bar { bottom: -10px; }
+/* 좁은 화면(한 칸)에서 열면 목록 머리 · 거르기를 감추고 문서만 — 돌아가기는 화살표 */
+#wkly-main:has(.pane-detail > .dc) :is(h1.t-title, .rdc, section[aria-label="보고서 결재"] > :not(.pane-detail)) { display: none; }
+.pane-detail > .dc .back-btn { display: inline-flex !important; }
+@media (max-width: 640px) {
+  /* 아래 메뉴 바로 위 · 비서 단추와 알림 글이 단추를 가리지 않게 */
+  .dc-bar { bottom: calc(64px + env(safe-area-inset-bottom)); }
+  html:has(.dc-bar) .ast-fab:not(.in-top) { bottom: calc(140px + env(safe-area-inset-bottom)); }
+  html:has(.dc-bar.writing) .ast-fab:not(.in-top) { display: none; }
+  html:has(.dc-bar) .toast { bottom: auto; top: calc(66px + env(safe-area-inset-top)); }
+}

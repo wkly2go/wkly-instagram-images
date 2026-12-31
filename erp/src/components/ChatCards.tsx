@@ -3,8 +3,10 @@ import { CheckSquare, FileText, Stamp } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
 import { friendlyError } from '../lib/api'
 import { addDays, dateLabel, todayKey } from '../lib/date'
+import { isDocConfirm } from '../lib/docConfirm'
 import { useRouter } from '../lib/router'
 import type { ApprovalSummary, ChatCard, Task } from '../lib/types'
+import { DueTag } from './ApprovalParts'
 import { useOpenDoc } from './DriveFiles'
 
 /**
@@ -119,9 +121,14 @@ function ApprovalCard({ card, a, reload }: { card: ChatCard; a?: ApprovalSummary
       icon={<Stamp size={12} />}
       label={a ? `${a.kind} · ${a.status}` : '결재'}
       title={a?.title ?? card.title}
-      sub={a ? `올린 사람 ${profileName(a.requested_by)}` : '볼 수 없는 결재'}
+      sub={a ? <>올린 사람 {profileName(a.requested_by)} <DueTag a={a} /></> : '볼 수 없는 결재'}
     >
-      {canDecide && (
+      {canDecide && a && isDocConfirm(a) && (
+        <button type="button" className="btn btn-yellow btn-sm" onClick={() => navigate(`/approvals?id=${a.id}`)}>
+          열어서 확인
+        </button>
+      )}
+      {canDecide && a && !isDocConfirm(a) && (
         <>
           <button type="button" className="btn btn-outline btn-sm" onClick={() => void decide('반려')}>
             반려
@@ -131,7 +138,7 @@ function ApprovalCard({ card, a, reload }: { card: ChatCard; a?: ApprovalSummary
           </button>
         </>
       )}
-      {a && (
+      {a && !(canDecide && isDocConfirm(a)) && (
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => navigate(`/approvals?id=${a.id}`)}>
           의견 · 자세히
         </button>
