@@ -8,3 +8,5 @@ import type { ReactNode } from 'react'
 export function breakName(name: string): ReactNode[] {
   return name.split(/(?<=[_·])/).flatMap((part, i) => (i ? [<wbr key={i} />, part] : [part]))
 }
+/** 메일 주소는 '@' · '.' 뒤에서만 (2026-12-31 · 긴 주소가 칸 밖으로 잘리지 않게) */
+export const breakAddr = (addr: string): ReactNode[] => addr.split(/(?<=[@.])/).flatMap((part, i) => (i ? [<wbr key={i} />, part] : [part]))

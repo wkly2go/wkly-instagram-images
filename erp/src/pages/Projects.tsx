@@ -695,7 +695,7 @@ function ProjectDetail({ project: p, data, onEdit, onBack, panel = false }: { pr
         <a className="btn btn-outline btn-sm drive-btn" href={projectDriveUrl(p).url} target="_blank" rel="noreferrer" title={projectDriveUrl(p).exact ? '구글 드라이브 프로젝트 폴더 열기' : '폴더 주소가 아직 없어 드라이브에서 연번 · 이름으로 찾기'}>
           <FolderOpen size={13} /> 드라이브{projectDriveUrl(p).exact ? '' : ' 찾기'}
         </a>
-        <ProjectMailWrite project={p} contacts={extra.contacts} />
+        <ProjectMailWrite project={p} />
         <button
           type="button"
           className="icon-btn sm"

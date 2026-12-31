@@ -157,7 +157,8 @@ export function Modal({ title, onClose, children, actions, wide, over }: { title
     }) : undefined
 
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return
+      // 한글을 조합하는 중의 Esc 는 글자를 거두는 것이지 창을 닫는 것이 아님 (2026-12-31)
+      if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return
       const owningDialog = e.target instanceof Element ? e.target.closest('[role="dialog"], [role="alertdialog"]') : null
       // 삭제 확인·검색 등 위에 열린 창에서 누른 키가 뒤쪽 창까지 닫지 않게 한다.
       if (owningDialog && owningDialog !== dialog) return
