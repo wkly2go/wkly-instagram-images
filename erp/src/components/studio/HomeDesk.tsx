@@ -10,6 +10,7 @@ import { Link } from '../../lib/router'
 import { BOARD_NAME, preview, type HomeStatus } from '../../lib/studio/homePost'
 import { runnerState, type HomePost } from '../../lib/studio/homePostApi'
 import type { HomePack, HomeTarget } from '../../lib/studio/homeSend'
+import { heldItems, itemAt } from '../../lib/studio/itemPlan'
 import { ITEMS_MAX, openItems } from '../../lib/studio/popup'
 import { Badge, Button, Empty, Modal, type Tone } from '../ui'
 import './HomeDesk.css'
@@ -28,6 +29,7 @@ export default function HomeDesk({ reviews }: { reviews: Review[] }) {
   const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10)
   const [again, setAgain] = useState(0), [open, setOpen] = useState<Todo | null>(null)
   const posts = useAsync(() => api.listHomePosts(), [api, version, again], [] as HomePost[])
+  const itemPosts = useAsync(() => api.listItemPosts(), [api, version, again], null as HomePost[] | null), queue = itemPosts.data ?? []
   const runner = useAsync(() => api.homeRunner(), [api, version, again], null as Awaited<ReturnType<typeof api.homeRunner>>)
   const heads = useAsync(async () => { const [popups, trends, stories] = await Promise.all([api.listPopups(), api.listTrends(), api.listStories()]); return { popups, trends, stories } }, [api, version], null as { popups: Awaited<ReturnType<typeof api.listPopups>>; trends: Awaited<ReturnType<typeof api.listTrends>>; stories: Awaited<ReturnType<typeof api.listStories>> } | null)
   // 올릴 것이 남아 있는 동안만 30초마다 다시 봄
@@ -38,21 +40,22 @@ export default function HomeDesk({ reviews }: { reviews: Review[] }) {
     return () => clearInterval(t)
   }, [moving])
   const sent = (id: string | null) => reviews.some(r => r.id === id && (r.status === '승인' || r.status === '게시함'))
-  // 아이템은 앞 묶음을 다 올린 뒤(게시함) 남은 것이 다음 묶음으로 다시 나옴
-  const going = (id: string | null) => reviews.some(r => r.id === id && r.status === '승인')
+  // 확인은 끝났는데 아직 줄에 없는 묶음은 아래 approved 에 나오니 여기서는 뺌. 줄에 선 뒤에는 남은 아이템이 다음 묶음으로 나옴
+  const going = (id: string | null) => reviews.some(r => r.id === id && r.status === '승인') && !queue.some(p => p.review_id === id)
+  const first = itemAt(), slot = first && at(first)
   const todo: Todo[] = [
     ...(heads.data?.popups ?? []).filter(p => !p.links.home && !sent(p.home_review_id) && (!p.ends || p.ends >= today)).map(p => ({ key: `home-${p.id}`, target: { kind: 'home' as const, id: p.id }, kind: '팝업 스케줄', title: p.title || '제목 없음', text: [p.region, p.ends && `${md(p.ends)}까지`].filter(Boolean).join(' · '), edit: `/review?m=popup&popup=${p.id}` })),
     ...(heads.data?.trends ?? []).filter(t => t.publish_on && t.publish_on >= START && !sent(t.home_review_id)).map(t => ({ key: `trend-${t.id}`, target: { kind: 'trend' as const, id: t.id }, kind: '트렌드', title: t.title || '제목 없음', text: `${md(t.publish_on!)} 오전 10시`, edit: `/review?m=trend&trend=${t.id}` })),
     ...(heads.data?.stories ?? []).filter(s => !sent(s.home_review_id)).map(s => ({ key: `story-${s.id}`, target: { kind: 'story' as const, id: s.id }, kind: '특집기사', title: s.title || '제목 없음', text: [s.series, s.publish_on ? `${md(s.publish_on)} 공개` : ''].filter(Boolean).join(' · '), edit: `/review?m=article&story=${s.id}` })),
-    ...(heads.data?.popups ?? []).flatMap(p => { const all = going(p.item_review_id) ? 0 : openItems(p.items, p.links).length, n = Math.min(all, ITEMS_MAX); return n ? [{ key: `item-${p.id}`, target: { kind: 'item' as const, id: p.id }, kind: '팝업 아이템', title: p.title || '제목 없음', text: all > n ? `${all}건 가운데 먼저 ${n}건` : `사진 ${n}장, 글 ${n}개`, edit: `/review?m=item&popup=${p.id}` }] : [] }),
+    ...(heads.data?.popups ?? []).flatMap(p => { const all = !itemPosts.data || going(p.item_review_id) ? 0 : openItems(p.items, heldItems(p, queue)).length, n = Math.min(all, ITEMS_MAX); return n ? [{ key: `item-${p.id}`, target: { kind: 'item' as const, id: p.id }, kind: '팝업 아이템', title: p.title || '제목 없음', text: `${all > n ? `${all}건 가운데 먼저 ${n}건` : `사진 ${n}장, 글 ${n}개`}${slot ? ` · ${slot}부터` : ''}`, edit: `/review?m=item&popup=${p.id}` }] : [] }),
   ]
-  const approved = posts.loading || posts.error ? [] : reviews.filter(r => r.kind === '홈페이지' && r.status === '승인' && !posts.data.some(p => p.review_id === r.id))
+  const approved = posts.loading || posts.error || !itemPosts.data ? [] : reviews.filter(r => r.kind === '홈페이지' && r.status === '승인' && ![...posts.data, ...queue].some(p => p.review_id === r.id))
   const state = runnerState(runner.data), done = () => { setOpen(null); setAgain(n => n + 1); bump() }
   return (
     <div className="hd">
       <section className="hd-pc">
         <Monitor size={16} aria-hidden="true" />
-        <span><b>{state === 'on' ? '올리는 PC가 켜져 있습니다.' : state === 'no-ext' ? '올리는 PC에 확장 프로그램이 없습니다.' : '올리는 PC가 꺼져 있습니다.'}</b> {state === 'on' ? '배포한 글은 오전 10시부터 밤 9시 사이에 차례로 올라갑니다.' : '배포를 눌러 두면 켜진 뒤에 차례로 올라갑니다.'}</span>
+        <span><b>{state === 'on' ? '올리는 PC가 켜져 있습니다.' : state === 'no-ext' ? '올리는 PC에 확장 프로그램이 없습니다.' : '올리는 PC가 꺼져 있습니다.'}</b> {state === 'on' ? '배포한 글은 오전 10시부터 밤 9시 사이에 차례로 올라갑니다. 팝업 아이템은 금요일과 토요일에만 올라갑니다.' : '배포를 눌러 두면 켜진 뒤에 차례로 올라갑니다.'}</span>
         <a className="btn btn-outline btn-sm" href="/home-post" target="_blank" rel="noreferrer">{state === 'on' ? '올리는 화면 보기' : '이 PC에서 켜기'}</a>
       </section>
       <section className="aw-group"><h3>확인하고 배포할 글<span>{todo.length + approved.length}건</span></h3>
@@ -103,7 +106,7 @@ function Check({ todo, today, may, onClose, onDone }: { todo: Todo; today: strin
     try {
       setStep('준비하는 중')
       const n = await (await sender()).sendHome(api, pack, setStep)
-      toast(pack.at ? `${at(pack.at)}에 홈페이지에 올라갑니다.` : n > 1 ? `글 ${n}개를 차례로 홈페이지에 올립니다.` : '홈페이지에 올릴 줄에 넣었습니다.')
+      toast(pack.at ? `${at(pack.at)}${item ? '부터 차례로' : '에'} 홈페이지에 올라갑니다.` : n > 1 ? `글 ${n}개를 차례로 홈페이지에 올립니다.` : '홈페이지에 올릴 줄에 넣었습니다.')
       onDone()
     } catch (e) { toast(friendlyError(e)); setStep('') }
   }

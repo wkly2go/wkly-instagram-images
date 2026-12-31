@@ -1,0 +1,32 @@
+/* 제작 › 팝업 아이템 › 배포 일정 — 회색 토큰만 */
+.pp { display: flex; flex-direction: column; gap: 10px; min-width: 0; margin-bottom: 18px; }
+.pp :is(h2, h3, p, dl, dd, ol) { margin: 0; padding: 0; list-style: none; }
+.pp > header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.pp > header h2 { font-size: var(--fs-title); color: var(--tx-title); }
+.pp > header .btn { margin-left: auto; }
+.pp-days { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 10px; align-items: stretch; }
+.pp-day { min-width: 0; border: 1px solid var(--fx-stroke-strong); border-radius: 3px; background: var(--nm-face); }
+.pp-day h3 { display: flex; justify-content: space-between; gap: 8px; padding: 8px 12px; background: var(--nm-flat); font-size: var(--fs-sub); font-weight: 700; color: var(--tx-title); white-space: nowrap; }
+.pp-day > p { padding: 12px; }
+.pp-day summary { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 9px 12px; border-top: 1px solid var(--fx-stroke); color: var(--tx-body); cursor: pointer; list-style: none; }
+.pp-day summary::-webkit-details-marker { display: none; }
+.pp-day summary:focus-visible { outline: 2px solid var(--ink-strong); outline-offset: -2px; }
+.pp-name { display: flex; flex-direction: column; min-width: 0; }
+.pp-name b { font-weight: 600; color: var(--tx-title); }
+.pp-state { display: flex; flex: none; flex-direction: column; align-items: flex-end; gap: 4px; white-space: nowrap; }
+.pp-day li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 12px 6px 22px; border-top: 1px solid var(--fx-stroke); color: var(--tx-body); }
+.pp-day li > :last-child { flex: none; white-space: nowrap; }
+.pp-rules { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-face); }
+.pp-rules > div { padding: 9px 12px; }
+.pp-rules > div + div { border-left: 1px solid var(--fx-stroke); }
+.pp-rules dt { color: var(--tx-sub); }
+.pp-rules dd { color: var(--tx-body); }
+@container rv (max-width: 900px) {
+  .pp-rules { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pp-rules > div:nth-child(3) { border-left: 0; }
+  .pp-rules > div:nth-child(n+3) { border-top: 1px solid var(--fx-stroke); }
+}
+@container rv (max-width: 520px) {
+  .pp-rules { grid-template-columns: minmax(0, 1fr); }
+  .pp-rules > div + div { border-left: 0; border-top: 1px solid var(--fx-stroke); }
+}
