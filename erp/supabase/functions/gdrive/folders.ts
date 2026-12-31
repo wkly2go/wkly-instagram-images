@@ -71,8 +71,10 @@ export function followFolder(prev: Seen | undefined, now: Seen, p: { code: strin
   return out
 }
 
-/** 연도 묶음 폴더 이름인지 — 맨 위 정리(drive-tidy)가 새해 묶음을 '자료정리'로 옮기지 않게 */
-export const isYearGroup = (name: string) => /^#(ARTERIOR|WKLY|RESEARCH)_\d{4}$/.test(name.normalize('NFC').trim())
+/** 지난 해의 세 묶음을 모아 두는 맨 위 폴더 (2027-01-01 대표 '2026년 자료들은 모두 모아서') */
+export const archiveName = (year: number) => `#${year}_보관`
+/** 연도 묶음이나 지난해 보관 폴더 이름인지 — 맨 위 정리(drive-tidy)가 '자료정리'로 옮기지 않게 */
+export const isYearGroup = (name: string) => /^#((ARTERIOR|WKLY|RESEARCH)_\d{4}|\d{4}_보관)$/.test(name.normalize('NFC').trim())
 
 const kstYear = (at: number) => new Date(at + 9 * 3600_000).getUTCFullYear()
 /** 새 폴더를 만들 연도 묶음: 올해(한국 시간), 연번이 내년 것이면 그 해 */

@@ -21,7 +21,7 @@
 //                         + 드라이브에만 있는 '연번 이름' 프로젝트 폴더를 인트라넷 프로젝트로 (importFolders · 2026-11-25)
 //  필요한 값: app_settings.google_oauth_client_id (관리자 등록) · Vault GOOGLE_CLIENT_SECRET (대표가 직접 등록)
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
-import { GROUP_DIVISION, categoryOf, folderYear, followFolder, holdingName, holdingStatus, importable, movePlace, parseProjectFolder, rollsOver, type Seen } from './folders.ts'
+import { GROUP_DIVISION, archiveName, categoryOf, folderYear, followFolder, holdingName, holdingStatus, importable, movePlace, parseProjectFolder, rollsOver, type Seen } from './folders.ts'
 import { SCAN_MAX_DEPTH, missedBefore, walkFolders } from './scan.ts'
 import { autoVersionOf, docDay, isOtherProject } from '../drive-upload/docVersion.ts'
 import { folderKey } from '../drive-upload/submitDocs.ts'
@@ -123,6 +123,13 @@ async function create(name: string, parent: string): Promise<Meta> {
 async function ensure(name: string, parent: string): Promise<string> {
   return ((await find(name, parent)) ?? (await create(name, parent))).id
 }
+/** 연도 묶음 찾기: 내 드라이브 맨 위, 없으면 '#연도_보관' 안 (지난 해 묶음은 그리로 모음 · 2027-01-01) */
+async function findGroup(division: string, year: number): Promise<Meta | null> {
+  const top = await find(groupOf(division, year), 'root')
+  if (top) return top
+  const box = await find(archiveName(year), 'root')
+  return box ? find(groupOf(division, year), box.id) : null
+}
 async function groupFolder(p: Proj): Promise<string> {
   return ensure(groupOf(divisionOf(p), folderYear(p.code)), 'root')
 }
@@ -154,7 +161,7 @@ async function syncProject(p: Proj): Promise<{ url: string; action: 'created' | 
   const group = await groupFolder(p)
   if (p.code) {
     // 지난해 묶음에 이미 있는 같은 연번도 찾음 (해가 바뀐 뒤 빈 폴더를 또 만들지 않게)
-    const last = await find(groupOf(divisionOf(p), folderYear(p.code) - 1), 'root')
+    const last = await findGroup(divisionOf(p), folderYear(p.code) - 1)
     const q = `name contains '${esc(p.code)}' and mimeType = '${FOLDER}' and trashed = false and (${[group, last?.id].filter(Boolean).map(id => `'${id}' in parents`).join(' or ')})`
     const r = await drive<{ files?: Meta[] }>(`files?${new URLSearchParams({ q, fields: 'files(id,name)', pageSize: '5' })}`)
     const same = r.files?.find(f => new RegExp(`(^|[\\s_-])${p.code!.replace(/-/g, '\\-')}([\\s_]|$)`).test(f.name))
@@ -286,7 +293,7 @@ async function ensureNewProjects(deadline = Date.now() + 40_000): Promise<number
  *  - 기록 app_settings 'drive_folder_import' (최근 50건)
  */
 async function placeFolder(division: string, year: number, place: string): Promise<string> {
-  const group = await ensure(groupOf(division, year), 'root')
+  const group = (await findGroup(division, year))?.id ?? await ensure(groupOf(division, year), 'root')
   if (!place) return group
   const held = (await kids(group)).find(k => k.mimeType === FOLDER && holdingStatus(k.name) === place)
   return held?.id ?? (await create(holdingName(division, place), group)).id
@@ -330,7 +337,7 @@ async function importFolders(deadline: number): Promise<number> {
   for (const y of [year, year - 1]) {
     for (const [group, division] of Object.entries(GROUP_DIVISION)) {
       if (Date.now() > deadline) break
-      const root = await find(`#${group}_${y}`, 'root').catch(() => undefined)
+      const root = await findGroup(division, y).catch(() => undefined)
       if (root === null) looked++
       if (!root) continue
       const top = await folderKids(root.id).catch(() => null)

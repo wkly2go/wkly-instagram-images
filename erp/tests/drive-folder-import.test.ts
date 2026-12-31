@@ -81,8 +81,8 @@ test('새 폴더의 연도 묶음은 한국 시간 올해 · 연번이 내년이
 })
 
 test('새해 묶음은 맨 위 정리가 옮기지 않는다', () => {
-  for (const n of ['#ARTERIOR_2027', '#WKLY_2028', '#RESEARCH_2027']) assert.ok(isYearGroup(n))
-  for (const n of ['#2027', '#WKLY_2027 사본', 'WKLY_2027', '#PORTFOLIO']) assert.ok(!isYearGroup(n))
+  for (const n of ['#ARTERIOR_2027', '#WKLY_2028', '#RESEARCH_2027', '#2026_보관']) assert.ok(isYearGroup(n))
+  for (const n of ['#2027', '#2026_보관 사본', '#WKLY_2027 사본', 'WKLY_2027', '#PORTFOLIO']) assert.ok(!isYearGroup(n))
   const tidy = readFileSync(new URL('../supabase/functions/drive-tidy/index.ts', import.meta.url), 'utf8')
   assert.match(tidy, /isYearGroup\(f\.name\)/)
 })
@@ -103,4 +103,10 @@ test('인트라넷에서 상태를 바꾸면 폴더를 그 자리로', () => {
 test('해가 바뀌면 끝나지 않은 것만 새 묶음으로', () => {
   assert.ok(rollsOver('진행', '') && rollsOver('문의', '') && rollsOver('제안 · 견적', '') && rollsOver('보류', '보류'))
   assert.ok(!rollsOver('완료', '완료') && !rollsOver('NIC', 'NIC') && !rollsOver('완료', '') && !rollsOver('NIC', ''))
+})
+
+test('지난 해 묶음은 보관 폴더 안에서도 찾아 상태를 따라간다', () => {
+  const gdrive = readFileSync(new URL('../supabase/functions/gdrive/index.ts', import.meta.url), 'utf8')
+  assert.match(gdrive, /find\(archiveName\(year\), 'root'\)/)
+  assert.match(gdrive, /findGroup\(division, y\)/)
 })
