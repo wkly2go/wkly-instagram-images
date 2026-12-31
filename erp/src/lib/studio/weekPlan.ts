@@ -49,8 +49,9 @@ export const WEEK: Plan[] = [
   ...days([2, 3, 4], '15:00', 'interview'),
   ...days([1, 3], '12:00', 'venue'), ...days([2], '17:00', 'venue'),
   ...days([1], '15:00', 'howto', 'PLAY'), ...days([2], '12:00', 'howto', 'PHOTO ZONE'), ...days([3], '17:00', 'howto', 'DISPLAY'), ...days([4], '12:00', 'howto', 'ENTRANCE'),
-  // ROUTE 는 여기에 없음: 금요일에 팝업 세 곳 이상 찍은 지역마다 자리가 생김 (autoMake.ts routeAreas · DB auto_routes_sync · 2026-12-31 대표 '성수 뿐만아니라 홍대 여의 잠실등을 취재분이 있으면 제작하고')
-  ...days([0, 1, 2, 3, 4, 6], '21:00', 'curation'), ...days([4, 6], '18:00', 'curation'),
+  // ROUTE 는 여기에 없음: 금요일 21시 고정이고, 지난 금요일부터 팝업 세 곳 이상 찍은 지역마다 자리가 생김 (autoMake.ts routeAreas · DB auto_routes_sync · 2026-12-31 대표 '성수 뿐만아니라 홍대 여의 잠실등을 취재분이 있으면 제작하고')
+  // 금요일 21시를 ROUTE 에 내준 CURATION 한 편은 토요일 15시로 (ROUTE 가 쓰던 자리)
+  ...days([0, 1, 2, 3, 6], '21:00', 'curation'), ...days([4, 6], '18:00', 'curation'), ...days([5], '15:00', 'curation'),
   ...days([5], '12:00', 'tips'), ...days([5], '21:00', 'spot'),
 ]
 /** 월요일 날짜를 받아 그 주의 자리를 시각 순으로 */

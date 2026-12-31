@@ -266,10 +266,11 @@ async function run(slots: Slot[]) {
     }
   }
 }
-/** ROUTE 자리: 금요일에 찍은 지역만큼. 자료를 읽지 못했으면 있던 자리를 그대로 둔다 */
+/** ROUTE 자리: 금요일 21시, 지난 금요일부터 찍은 지역만큼. 자료를 읽지 못했으면 있던 자리를 그대로 둔다 */
 async function routes(week: string) {
   const folders = rows<Folder[]>(await sb.from('video_source_folders').select('path,files,newest:newest_at').order('newest_at', { ascending: false }).limit(300), '촬영 폴더')
-  for (const sat of [plus(week, 5), plus(week, 12)]) await rpc('auto_routes_sync', { p_sat: sat, p_regions: shotSince(sat, folders) ? routeAreas(sat, folders, (await home(sat, plus(sat, 1))).popups) : [] })
+  const used = rows<{ used: string[] | null }[]>(await sb.from('auto_slots').select('used').eq('line', 'route').order('day', { ascending: false }).limit(60), '지난 ROUTE').flatMap(x => x.used ?? [])
+  for (const fri of [plus(week, 4), plus(week, 11)]) await rpc('auto_routes_sync', { p_fri: fri, p_regions: shotSince(fri, folders) ? routeAreas(fri, folders, (await home(fri, fri)).popups, used) : [] })
 }
 async function begin(n: number) {
   const week = monday(today())
