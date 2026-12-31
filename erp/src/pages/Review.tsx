@@ -431,7 +431,7 @@ function Roles({ roles }: { roles: ReviewRoles }) {
   const { api, profiles } = useApp()
   const { run, busy } = useAction()
   const people = profiles.filter(p => p.active && !p.is_agent)
-  const flip = (k: keyof ReviewRoles, id: string) => void run(() => api.saveReviewRoles({ ...roles, [k]: roles[k].includes(id) ? roles[k].filter(x => x !== id) : [...roles[k], id] }), '담당을 저장했습니다.')
+  const flip = (k: 'makers' | 'reviewers', id: string) => void run(() => api.saveReviewRoles({ ...roles, [k]: roles[k].includes(id) ? roles[k].filter(x => x !== id) : [...roles[k], id] }), '담당을 저장했습니다.')
   return (
     <details className="rv-roles">
       <summary>담당 정하기</summary>

@@ -249,8 +249,9 @@ function routePlan(job: ManualJob, durations: number[], more: ManualMore): Made 
     { role: 'close', label: '', say: '여러분은 어디부터 들르고 싶으세요? 댓글로 골라 주세요.', top: ['어디부터 갈까요?', '댓글로 골라 주세요'], shots: shots[stops.length + 1] }]
   // 한 칸에 다 안 들어가는 말은 잘라 읽지 않고 사람이 줄이게 한다
   for (const b of blocks) if (b.say.length > SAY_MAX) b.say = `${GUIDE} ${b.say}`.slice(0, SAY_MAX)
+  // 표지 첫 줄은 이번 코스의 이름난 두 곳. 한마디로 묶는 문구는 사람이 고쳐 적음 (2026-12-31 대표 '루트 이부분에 이번 팝업 루트의 키워드를 넣어')
   return { plan: {
     form: 'two', title: `${area} ${count}`, place: meal ? '맛집까지 걷는 코스' : '걷는 순서대로', note: MANUAL_NOTE, sources: [], partner: null,
-    cover: { photos: shots.slice(1, 5).map(s => s[0]), series: { name: `${area} 한 바퀴`, lines: [`${count}${meal ? '과 맛집 한 곳' : ''}`, near ? `${near.dot}까지 볼 수 있어요` : ''], tags: stops.map(s => (s.meal ? '맛집' : fit(s.name, 10))) } }, blocks,
+    cover: { photos: shots.slice(1, 5).map(s => s[0]), series: { name: `${area} 한 바퀴`, lines: [popups.length > 1 ? `${fit(popups[0].name, 10)}부터 ${fit(popups.at(-1)!.name, 10)}까지` : fit(popups[0]?.name ?? area, 20), near ? `${near.dot}까지 볼 수 있어요` : ''], tags: stops.map(s => (s.meal ? '맛집' : fit(s.name, 10))) } }, blocks,
   } }
 }
