@@ -3,6 +3,7 @@
 //  - 남의 사진(팝업 키비주얼)은 허락을 받은 것(permits)만 쓴다. 인터뷰의 3번 · 10번 답은 어디에도 넣지 않는다
 import { classicCaption, classicDoc, HOURS, LEVELS, QA_ROOM } from './classicModel.ts'
 import { commentTags } from './tags.ts'
+import { PACE, ruleOf, type Pace } from './makeRules.ts'
 import type { StudioDoc } from './model.ts'
 import type { Source } from './interviewArticle.ts'
 
@@ -389,7 +390,7 @@ export const pickFolder = (line: 'curation' | 'tips' | 'spot', day: string, fold
 /** 같은 팝업이라도 고르는 까닭 · 따라 할 순서 · 사진 자리는 다른 이야기라, 같은 시리즈가 쓴 폴더만 뺀다. 시리즈가 없던 때의 릴스는 CURATION 으로 봄 */
 export const usedFolders = (line: string, jobs: { source_folder: string; look: { series?: string } | null }[]): string[] => jobs.filter(j => (j.look?.series ?? 'curation') === line).map(j => j.source_folder)
 export const reelJob = (line: 'curation' | 'tips' | 'spot', day: string, f: Folder, p: Popup | null = null) => ({
-  title: `WHAT’S ${line.toUpperCase()} ${folderName(f.path)}`.slice(0, 120), source_folder: f.path, template: 'cuts', target_seconds: line === 'curation' ? 30 : 20, review_script: false, look: { series: line },
+  title: `WHAT’S ${line.toUpperCase()} ${folderName(f.path)}`.slice(0, 120), source_folder: f.path, template: 'cuts', target_seconds: ruleOf(line).seconds, review_script: false, look: { series: line, ...PACE },
   instructions: `${{ curation: '이 팝업을 고른 까닭과 꼭 볼 것을 골라 보여 줍니다. 화면에 보이는 것만 말합니다.', tips: '가서 바로 따라 할 세 단계를 한 장면에 하나씩 보여 줍니다. 화면에 보이는 것만 말합니다.', spot: '사진 찍기 좋은 자리 한 곳을 고르고 서는 곳을 보여 줍니다. 화면에 보이는 것만 말합니다.' }[line]} ${p && p.start <= day && p.end >= day ? `${md(p.end)}까지 열립니다.${p.address ? ` 주소는 ${plain(p.address)}입니다.` : ''}` : '끝나는 날을 확인하지 못했으니 날짜와 지금 열려 있다는 말은 하지 않습니다.'}`,
 })
 
@@ -418,7 +419,7 @@ export function walk<T extends { at: [number, number] }>(list: T[]): T[] {
 const bare = (s: string) => s.normalize('NFC').toLowerCase().replace(/팝업(스토어)?|pop-?up|[^0-9a-z가-힣]/g, '')
 /** 촬영 폴더와 이름이 같은 홈페이지 팝업 */
 export const samePopup = (path: string, popups: Popup[]): Popup | null => { const n = bare(folderName(path)); return n.length < 2 ? null : popups.find(p => { const t = bare(popupName(p.title)); return t.length > 1 && (t.includes(n) || n.includes(t)) }) ?? null }
-export interface RouteJob { title: string; source_folder: string; template: 'cuts'; target_seconds: 45; review_script: false; look: { series: 'route'; folders: string[]; ad?: true }; instructions: string }
+export interface RouteJob { title: string; source_folder: string; template: 'cuts'; target_seconds: 45; review_script: false; look: { series: 'route'; folders: string[]; ad?: true } & Pace; instructions: string }
 /** 그 주 금요일 0시. 토요일과 일요일에 올리는 것을 그날부터 찍은 것으로만 만든다 (2026-12-27 대표 '금요일 촬영본을 제작해서 토요일에 두편 배포해') */
 const eve = (day: string) => { const t = Date.parse(`${day}T00:00:00+09:00`); return new Date(t - (new Date(t + 9 * 3600_000).getUTCDay() === 0 ? 2 : 1) * 86400_000).toISOString() }
 const friday = (day: string) => new Date(Date.parse(eve(day)) + 9 * 3600_000).toISOString().slice(0, 10).replaceAll('-', '')
@@ -460,6 +461,6 @@ export function makeRoute(region: string, day: string, folders: Folder[], popups
   rows.splice(half, 0, [`맛집 ${plain(m.name)}`, `먹은 음식 ${plain(m.dish)}`, `맛 ${plain(m.taste)}`].join(' | '))
   const paths = list.map(x => x.f.path); paths.splice(half, 0, food!.path)
   // 완성본은 맛집 폴더에 둔다: 팝업 폴더는 CURATION 이 따로 쓰므로 '이미 쓴 폴더'가 되면 안 된다
-  return { title, wait, job: { title, source_folder: food!.path, template: 'cuts', target_seconds: 45, review_script: false, look: { series: 'route', folders: paths, ...(m.ad ? { ad: true as const } : {}) },
+  return { title, wait, job: { title, source_folder: food!.path, template: 'cuts', target_seconds: 45, review_script: false, look: { series: 'route', folders: paths, ...PACE, ...(m.ad ? { ad: true as const } : {}) },
     instructions: `${region}에서 걷는 순서입니다. 번호는 클립 이름 앞의 번호와 같습니다.\n${rows.map((r, i) => `${i + 1}번 ${r}`).join('\n')}`.slice(0, 2000) } }
 }

@@ -257,6 +257,21 @@ def shorten(plan, voices, blocks, total, durations):
     return plan, voices, blocks, total, sorted(gone)
 
 
+MUSIC = {'arpent': Path(__file__).with_name('music-arpent.mp3')}
+
+
+def pace(look, seconds):
+    """완성본의 빠르기와 조용한 배경음악 (2026-12-31 대표 '나레이션과 흐름을 조금 더 빠르게 하고 배경음악 신나는거 조용하게' · 제작 규칙 makeRules.ts).
+    높이는 그대로 두고 빠르게만. 음악은 말할 때 더 작아진다. (음악 파일, 화면과 소리 거르개, 길이) 를 준다"""
+    speed, music = min(1.3, max(1, float(look.get('speed') or 1))), MUSIC.get(look.get('music'))
+    end = seconds / speed
+    said = f'[1:a]aresample=48000,aformat=channel_layouts=stereo' + (f',atempo={speed}' if speed > 1 else '')
+    if music:
+        said += (f',asplit=2[a][k];[2:a]aresample=48000,aformat=channel_layouts=stereo,volume=-13dB,afade=t=in:d=0.2,afade=t=out:st={end - .7:.3f}:d=0.7[m];'
+                 '[m][k]sidechaincompress=threshold=0.06:ratio=2:attack=30:release=300[md];[a][md]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.84:level=false')
+    return music, f'[0:v]setpts=PTS/{speed},fps={FPS},scale=out_color_matrix=bt709:out_range=tv[v];{said}[o]', end
+
+
 def covered(frames, file):
     """맨 앞 세 프레임은 커버 그림(썸네일)"""
     card = cv2.cvtColor(cv2.resize(cv2.imread(str(file)), (W, H), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2RGB)
@@ -277,9 +292,11 @@ def make(plan, out, preview=None, voice=None):
         else:
             # 말이 없으면 효과음뿐이라 크기를 맞추지 않는다 (짧은 소리만 커진다)
             wav = raw
-        cmd = [FFMPEG, '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-', '-i', str(wav),
+        music, mixed, end = pace(plan.get('look') or {}, total / FPS)
+        cmd = [FFMPEG, '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-', '-i', str(wav), *(['-stream_loop', '-1', '-i', str(music)] if music else []),
+               '-filter_complex', mixed, '-map', '[v]', '-map', '[o]',
                '-c:v', 'libx264', '-preset', 'medium', '-crf', '17', '-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
-               '-vf', 'scale=out_color_matrix=bt709:out_range=tv', '-c:a', 'aac', '-b:a', '256k', '-t', f'{total / FPS:.3f}', '-movflags', '+faststart', str(out)]
+               '-c:a', 'aac', '-b:a', '256k', '-t', f'{end:.3f}', '-movflags', '+faststart', str(out)]
         with sp.Popen(cmd, stdin=sp.PIPE) as proc:
             frames = picture(plan, blocks, total)
             for frame in covered(frames, plan['cover_frame']) if plan.get('cover_frame') else frames:
@@ -289,7 +306,7 @@ def make(plan, out, preview=None, voice=None):
                 raise RuntimeError('영상 저장에 실패했습니다.')
     if preview:
         sp.run([FFMPEG, '-v', 'error', '-y', '-i', str(out), '-vf', 'scale=720:1280', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '25', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', str(preview)], check=True, timeout=900)
-    return dict(gone=gone, heard=[b['heard'] for b in blocks], spots=spoken_track(voices, voice) if voice else None, seconds=round(total / FPS, 1), cuts=sum(len(b['shots']) for b in blocks), clips=len({s['clip'] for b in blocks for s in b['shots']}),
+    return dict(gone=gone, heard=[b['heard'] for b in blocks], spots=spoken_track(voices, voice) if voice else None, seconds=round(end, 1), cuts=sum(len(b['shots']) for b in blocks), clips=len({s['clip'] for b in blocks for s in b['shots']}),
                 voice=any(v is not None for v in voices), points=sum(b['point'] is not None for b in blocks), segments=[dict(clip=s['clip'] + 1, start=round(s['start'], 2), duration=round(s['frames'] / FPS, 2), caption=block.get('label', '') if j == 0 else '')
                                                                     for b, block in zip(blocks, plan['blocks']) for j, s in enumerate(b['shots'])])
 
