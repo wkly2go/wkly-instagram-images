@@ -63,9 +63,9 @@ const plain = (s: string) => s.replace(/\*\*/g, '').replace(/\s*\n\s*/g, ' ').tr
 const FORMS: [RegExp, Series][] = [[/PLAY/i, 'HOW TO PLAY'], [/PHOTO/i, 'HOW TO PHOTO ZONE'], [/DISPLAY/i, 'HOW TO DISPLAY'], [/ENTRANCE/i, 'HOW TO ENTRANCE']]
 /** 하우투 캐러셀에서 시작: 안쪽 장 하나가 한 단락 */
 export function fromHowTo(doc: Pick<StudioDoc, 'pages' | 'photos'>, title: string, review: string | null): StoryDoc {
-  const s = emptyStory(), corners = doc.pages.filter(p => p[0] === 'corner'), all = `${title} ${doc.pages[0]?.join(' ') ?? ''}`
+  const s = emptyStory(), corners = doc.pages.filter(p => p[0] === 'corner' || p[0] === 'item' || p[0] === 'best'), all = `${title} ${doc.pages[0]?.join(' ') ?? ''}`
   return { ...s, series: FORMS.find(([re]) => re.test(all))?.[1] ?? 'HOW TO PLAY', cover: doc.photos.c1 ? { from: 'studio', id: doc.photos.c1, cap: '' } : null,
-    parts: corners.map(p => ({ h: plain(String(p[2] ?? '')), body: '', steps: lines(String(p[3] ?? '')).map(plain).join('\n'), photo: doc.photos[String(p[1])] ? { from: 'studio' as const, id: doc.photos[String(p[1])], cap: plain(String(p[4] ?? '')).split(' · ')[0] } : null })),
+    parts: corners.map(p => ({ h: plain(String(p[2] ?? '')), body: p[0] !== 'corner' ? plain(String(p[3] ?? '')) : '', steps: p[0] !== 'corner' ? '' : lines(String(p[3] ?? '')).map(plain).join('\n'), photo: doc.photos[String(p[1])] ? { from: 'studio' as const, id: doc.photos[String(p[1])], cap: plain(String(p[4] ?? '').split('\n')[0]).split(' · ')[0] } : null })),
     reels: review ? [review] : [] }
 }
 

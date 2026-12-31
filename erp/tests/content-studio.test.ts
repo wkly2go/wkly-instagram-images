@@ -51,9 +51,9 @@ test('시리즈 디자인 여섯 가지: 다 채우면 남은 것이 없고, 미
     assert.equal(pageCount(key, d), CLASSIC.find(s => s.key === key)!.pages, key)
     assert.ok(missing(key, d).length > 0, key)
     const full = fill(key, d)
-    // 팝업 순례는 지도 자리, 하우투는 사진 위 번호 자리까지 찍어야 끝남
+    // 팝업 순례는 지도 자리까지 찍어야 끝남. 하우투는 주간 판이라 번호 자리가 없음
     if (key === 'tour') assert.deepEqual(missing(key, full).map(m => m.text), ['지도 자리 A, B, C, D, E, F, G'])
-    if (key === 'howto') assert.ok(missing(key, full).length > 0 && missing(key, full).every(m => m.text.startsWith('번호 자리')))
+    if (key === 'howto') assert.deepEqual(missing(key, full), [])
     const pins = Object.fromEntries(d.pages.flatMap((_, n) => marksOf(key, full, n)).map(x => [x.key, [1, 0.5, 0.5] as [number, number, number]]))
     assert.deepEqual(missing(key, { ...full, adjust: pins }), [], key)
     assert.equal(new Set(allSlots(key, d)).size, allSlots(key, d).length, `${key}: 사진 자리 이름이 겹치지 않음`)

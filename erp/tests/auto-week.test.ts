@@ -28,7 +28,7 @@ test('WHAT’S 와 HOW TO: 모든 편이 한 시리즈에만 들어감', () => {
   for (const g of GROUPS.filter(x => SERIES[x.key])) {
     for (const p of WEEK.filter(x => g.lines.includes(x.line))) assert.equal(SERIES[g.key]!.filter(x => inSeries(x, p)).length, 1, `${p.line} ${p.form}`)
   }
-  assert.deepEqual(SERIES.howto!.map(x => x.name), ['HOW TO PLAY', 'HOW TO PHOTO ZONE', 'HOW TO DISPLAY', 'HOW TO ENTRANCE'])
+  assert.deepEqual(SERIES.howto!.map(x => x.name), ['HOW TO PLAY', 'HOW TO PHOTO ZONE', 'HOW TO DISPLAY', 'HOW TO ENTRANCE', 'HOW TO 월말 결산'])
 })
 
 test('한 주 모두 보기: 시리즈를 가로로 이어 놓고 빈칸은 마지막 줄에만', () => {

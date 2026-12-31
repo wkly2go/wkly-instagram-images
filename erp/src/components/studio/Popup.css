@@ -12,6 +12,14 @@
 .pop-grid a { display: flex; flex-direction: column; gap: 3px; min-width: 0; color: var(--tx-body); text-decoration: none; }
 .pop-grid b { color: var(--tx-title); font-weight: 600; }
 .pop-grid :is(img, canvas), .pop-none, .pop-shot canvas { display: block; box-sizing: border-box; width: 100%; height: auto; aspect-ratio: 4 / 5; object-fit: cover; border: 1px solid var(--fx-stroke); border-radius: 3px; background: var(--nm-flat); }
+/* 팝업 아이템 찾기 (2026-12-31) */
+.pop-wide { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.pop-find { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.pop-find > select, .pop-find input { width: 100%; min-width: 0; height: 36px; }
+.pop-find label { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--tx-sub); }
+.pop-find svg { flex: none; }
+.pop-grid .rv-sub > span { display: inline-block; margin-right: 8px; white-space: nowrap; }
+.pop-used { align-self: start; padding: 1px 6px; border: 1px solid var(--fx-stroke-strong); border-radius: 3px; color: var(--tx-title); white-space: nowrap; }
 .pop-none { display: flex; align-items: center; justify-content: center; color: var(--tx-sub); }
 .pop-item { display: grid !important; grid-template-columns: minmax(0, 260px) minmax(0, 1fr); gap: 14px; align-items: start; }
 .pop-item > div, .pop-shot, .pop-cover > div { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
@@ -38,6 +46,8 @@
   .pop-item { grid-template-columns: minmax(0, 1fr); }
   .pop-cover { grid-template-columns: minmax(0, 120px) minmax(0, 1fr); }
   .pop-shot { max-width: 320px; }
+  .pop-find { grid-template-columns: minmax(0, 1fr); }
+  .pop-wide { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 /* 직접 넣기: 저절로 찾는 것이 기본이라 접어 둠 (2026-12-27) */
 .pop-manual { display: grid; gap: 12px; }
