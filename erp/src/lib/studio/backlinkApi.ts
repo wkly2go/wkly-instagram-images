@@ -34,11 +34,6 @@ export interface BacklinkApi {
   addBacklinkRule(title: string, body: string): Promise<void>
   setBacklinkRule(id: string, active: boolean): Promise<void>
 }
-/** 먼저 볼 것부터 */
-export const sortBacklinks = (list: BacklinkArticle[]) => {
-  const rank: Record<BacklinkStatus, number> = { '확인 대기': 0, '고칠 것': 1, 승인: 2, '쓰는 중': 3, 실패: 4, 게시함: 5, 내림: 6 }
-  return [...list].sort((a, b) => rank[a.status] - rank[b.status] || b.created_at.localeCompare(a.created_at))
-}
 
 export function createSupabaseBacklinkApi(sb: SupabaseClient): BacklinkApi {
   const fail = (e: { message: string } | null) => { if (e) throw new ApiError(e.message) }
