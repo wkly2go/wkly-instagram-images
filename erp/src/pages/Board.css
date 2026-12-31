@@ -50,9 +50,13 @@ html[data-board-max] .app-page .topbar, html[data-board-max] .app-page aside.pro
 .board-figma-foot { display: flex; align-items: center; gap: 6px; }
 button.pboards-item { width: 100%; text-align: left; font: inherit; cursor: pointer; padding-right: 64px; }
 /* 공통 화이트보드 · 템플릿 · 복사 (2026-11-27) */
-.pboards-tools { position: absolute; top: 6px; right: 6px; display: inline-flex; gap: 2px; }
+.pboards-tools { position: absolute; bottom: 6px; right: 6px; display: inline-flex; gap: 2px; }
 .pboards-full, .pboards-del { position: static; }
-button.pboards-item { padding-right: 120px; }
+/* 프로젝트 보드 줄: 단추 하나(외부인과 공유)는 오른쪽 */
+a.pboards-item:has(+ .pboards-tools) { padding-right: 48px; }
+/* 단추는 이름 아래 한 줄 (2026-12-31 · 단추가 보드 이름을 덮던 것) */
+button.pboards-item { padding-right: 12px; padding-bottom: 42px; }
+@media (max-width: 640px) { button.pboards-item { padding-bottom: 54px; } }
 .pboards-new { position: relative; }
 .pboards-pick { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; min-width: 240px; max-height: 320px; overflow: auto; display: flex; flex-direction: column; padding: 6px; background: var(--nm-face, #fff); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 24px rgba(20, 30, 24, 0.14); }
 .pboards-pick > button { display: flex; align-items: center; gap: 6px; text-align: left; padding: 8px 10px; border: 0; background: none; border-radius: 8px; cursor: pointer; font: inherit; color: var(--tx-body); }
@@ -103,7 +107,7 @@ button.pboards-item { padding-right: 120px; }
 .board-pages-gap { flex: 1 1 12px !important; min-width: 12px; }
 .board-toolsbtn.on { background: var(--v9-ink, #5a5f69) !important; color: #fff !important; border-color: var(--v9-ink, #5a5f69) !important; }
 /* 2026-12-19: 한 줄에 다 못 들어가면 이름 칸이 3글자로 눌려 보드 이름을 읽을 수 없었음 → 이름 칸은 최소 폭을 지키고 넘치는 단추는 다음 줄로 */
-.board-bar { flex-wrap: wrap; } .board-bar .board-title { flex: 1 1 180px; min-width: 150px; }
+.board-bar { flex-wrap: wrap; } .board-bar .board-title { flex: 1 1 150px; min-width: 150px; }
 
 /* 프레임 · 섹션 색 고르기 (2026-11-29) — 고른 프레임이 있을 때만 보이는 한 줄 */
 .board-frame-colors { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 2px 0; }
@@ -195,6 +199,8 @@ html[data-board-full] .app-page .topbar { display: none !important; }
 .board-slidesbtn.on { border-color: var(--fx-stroke-strong); background: var(--v9-accent-tint); }
 
 .slide-insert { position: absolute; z-index: 30; top: 56px; left: 50%; transform: translateX(-50%); width: min(760px, calc(100% - 24px)); max-height: calc(100% - 72px); display: flex; flex-direction: column; background: var(--nm-face); border: 1px solid var(--fx-stroke-strong); border-radius: 8px; box-shadow: var(--fx-card, 0 8px 24px rgba(0,0,0,.12)); font-size: var(--fs-body); color: var(--tx-body); }
+/* 접어 둔 것(녹음은 이어짐)은 정말 안 보이게 — 위의 display 가 hidden 을 이기지 않게 (2026-12-31) */
+.slide-insert[hidden] { display: none; }
 .slide-insert-head { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-bottom: 1px solid var(--v8-line); }
 .slide-insert-head b { color: var(--tx-title); font-size: var(--fs-sub); font-weight: 600; }
 .slide-tabs { display: inline-flex; border: 1px solid var(--fx-stroke); border-radius: 6px; overflow: hidden; flex: 1; max-width: 300px; }
@@ -292,7 +298,7 @@ html[data-board-full] .app-page .topbar { display: none !important; }
   /* 색 견본은 손가락으로 누를 만한 크기로 */
   .board-page.is-phone .board-sw { width: 34px; height: 34px; }
   .board-page.is-phone .board-slidesbtn { display: none; }
-  .board-page.is-phone:not(.tools-on) :is(.board-make, .board-flinkbtn, .board-linkbtn, .board-mapbtn, .board-frame-colors) { display: none; }
+  .board-page.is-phone:not(.tools-on) :is(.board-make, .board-flinkbtn, .board-linkbtn, .board-mapbtn, .board-sharebtn, .board-frame-colors) { display: none; }
   /* 도구를 펼치면 머리가 길어지므로 화면이 위아래로 움직이고, 그리기 판은 그 아래에 넉넉히 */
   .board-page.is-phone.tools-on { overflow-y: auto; }
   .board-page.is-phone.tools-on .board-canvas { flex: none; height: 62dvh; min-height: 300px; }

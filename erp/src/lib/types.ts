@@ -1645,10 +1645,14 @@ export interface CollabGuest {
   read_upto: number
   invited_by: string | null
   created_at: string
+  /** 외부인이 들어오며 이름을 고쳤을 때, 초대할 때 적었던 이름 */
+  invited_name?: string | null
 }
 /** 초대 링크 · 기기 (해시는 서버에만) */
 export interface CollabLink {
   id: string
+  /** 이 링크로 더 연결할 수 있는 기기 수 */
+  uses_left?: number
   guest_id: string
   pending: boolean
   invite_expires_at: string

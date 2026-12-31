@@ -6,7 +6,8 @@ import { demoShares } from './estimateShare'
 import { createDemoIlwiApi } from './ilwiApi'
 import { createDemoGovApi } from './govApi'
 import { createDemoAcctApi } from './acctApi'
-import { createDemoCollabApi } from './collabApi'
+import { COLLAB_NAMES, type CollabApi } from './collabApi'
+import { DEMO_BOARD_NAMES, type DemoBoards } from './collabDemoNames'
 import { createDemoContentReviewApi } from './contentReviewApi'
 import { createDemoContentPerfApi } from './contentPerfApi'
 import { createDemoAdPlanApi } from './adPlan'
@@ -810,6 +811,9 @@ export function createDemoApi(): Api {
   const studio = createDemoStudioApi(() => ({ id: requireMe(), role: meProfile()?.role ?? 'member' }))
   const stories = lazyApi<StoryApi>(() => import('./studio/storyDemo').then(m => m.createDemoStoryApi()), STORY_NAMES)
   let news: ReturnType<Api['newsroom']> | undefined
+  // 외부 협업방과 공유한 보드는 한 벌 (지어낸 자료 · 처음 부를 때만)
+  let collab: Promise<ReturnType<typeof import('./collabDemo').createCollabDemo>> | undefined
+  const collabDemo = () => (collab ??= import('./collabDemo').then(m => m.createCollabDemo(requireMe, store.profiles.find(p => p.role !== 'admin' && !p.is_agent)?.id ?? requireMe(), store.projects.find(p => p.name.includes('플래그십'))?.id ?? store.projects[0]?.id ?? null)))
   const reviews = createDemoContentReviewApi(() => ({ id: requireMe(), role: meProfile()?.role ?? 'member' }), () => store.profiles)
   return {
     ...createDemoSalesApi(meProfile),
@@ -818,7 +822,7 @@ export function createDemoApi(): Api {
     ...createDemoIlwiApi(),
     ...createDemoGovApi(),
     ...createDemoAcctApi(),
-    ...createDemoCollabApi(),
+    ...lazyApi<CollabApi>(() => collabDemo().then(d => d.collab), COLLAB_NAMES),
     ...reviews,
     ...createDemoContentPerfApi(),
     ...createDemoAdPlanApi(),
@@ -846,6 +850,7 @@ export function createDemoApi(): Api {
     ...lazyApi<PopupApi>(() => import('./studio/popupDemo').then(m => m.createDemoPopupApi()), POPUP_NAMES),
     ...createDemoInterviewArticleApi(id => { demoInterviews = demoInterviews.map(r => (r.id === id && r.stage === '자료 수령' ? { ...r, stage: '제작' } : r)) }),
     ...createDemoBoardApi(),
+    ...(import.meta.env?.DEV && import.meta.env?.VITE_BOARD_HARNESS === '1' ? {} : lazyApi<DemoBoards>(() => collabDemo().then(d => d.boards), DEMO_BOARD_NAMES)),
     ...createDemoFigmaApi(),
     ...createDemoNaverMailApi(),
     ...createDemoPersonalAccountsApi(),
