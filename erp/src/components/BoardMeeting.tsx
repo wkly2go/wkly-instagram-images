@@ -5,6 +5,7 @@
 //  - 창을 닫아도 녹음은 이어짐(머리 줄 마이크 단추에 빨간 점) — 보드를 떠나면 녹음이 끝나니 그 전에 '끝내기'
 import { useEffect, useRef, useState } from 'react'
 import { FolderOpen, Mic, Pause, Play, Presentation, Save, Square, X } from 'lucide-react'
+import { interruptedMessage, isAppleTouch, meetingAudioMode, micPermissionHelp, micUnavailable, openMeetingMic, prepareMicCheck, startMeetingCapture, watchMicInput, type InputState, type MeetingCapture } from '../lib/meetingCapture'
 import type { SlideSpec } from '../lib/slideMaker'
 import { durationLabel, emptyMeeting, joinTranscript, meetingDay, meetingNames, minutesSlides, minutesText, type MeetingFields } from '../lib/boardMeeting'
 
@@ -14,16 +15,13 @@ export interface MeetingSource {
   /** 보고 · 결재 '회의록' */
   saveMinutes(p: { title: string; content: string; projectId: string | null; boardId: string }): Promise<void>
 }
-type Phase = 'idle' | 'recording' | 'paused' | 'saving' | 'done' | 'error'
+type Phase = 'idle' | 'starting' | 'stopping' | 'recording' | 'paused' | 'saving' | 'done' | 'error'
 type SR = { lang: string; continuous: boolean; interimResults: boolean; start(): void; stop(): void; abort(): void; onresult: ((e: { resultIndex: number; results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null; onend: (() => void) | null; onerror: ((e: { error: string }) => void) | null }
 const speechCtor = (): (new () => SR) | null => {
   const w = window as unknown as { SpeechRecognition?: new () => SR; webkitSpeechRecognition?: new () => SR; wklyDesktop?: unknown }
+  if (isAppleTouch()) return null // iPad에서는 음성 인식이 녹음 중인 마이크를 다시 열지 않게 한다.
   if (w.wklyDesktop) return null // PC 프로그램(일렉트론)은 구글 음성 인식 열쇠가 없어 늘 실패
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null
-}
-const pickMime = () => {
-  const c = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus']
-  return typeof MediaRecorder !== 'undefined' ? c.find(m => MediaRecorder.isTypeSupported?.(m)) ?? '' : ''
 }
 const clock = (s: number) => `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
 
@@ -51,8 +49,14 @@ export function BoardMeeting({ boardId, projectId, boardTitle, source, hidden, o
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState<{ slides?: boolean; minutes?: boolean }>({})
   const start = useRef(0)
-  const media = useRef<MediaRecorder | null>(null)
-  const chunks = useRef<Blob[]>([])
+  const media = useRef<MeetingCapture | null>(null)
+  const pending = useRef<symbol | null>(null)
+  const [micLost, setMicLost] = useState(false)
+  const [inputState, setInputState] = useState<InputState>('unknown')
+  const meter = useRef<HTMLMeterElement | null>(null)
+  const micCheck = useRef<ReturnType<typeof prepareMicCheck> | null>(null)
+  const restorePlayback = useRef<(() => void) | undefined>(undefined)
+  const resetPlayback = () => { restorePlayback.current?.(); restorePlayback.current = undefined }
   const stream = useRef<MediaStream | null>(null)
   const sr = useRef<SR | null>(null)
   const want = useRef(false) // 받아쓰기를 이어 갈지 (멈추면 브라우저가 끊으니 다시 켬)
@@ -68,8 +72,15 @@ export function BoardMeeting({ boardId, projectId, boardTitle, source, hidden, o
     return () => window.clearInterval(t)
   }, [phase])
   const stopHearing = () => { want.current = false; try { sr.current?.abort() } catch { /* already stopped */ } sr.current = null; setInterim('') }
-  const release = () => { stopHearing(); stream.current?.getTracks().forEach(t => t.stop()); stream.current = null }
-  useEffect(() => () => { release(); if (audio) URL.revokeObjectURL(audio.url) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const release = () => {
+    stopHearing()
+    stream.current?.getTracks().forEach(t => t.stop())
+    stream.current = null
+    micCheck.current?.close()
+    micCheck.current = null
+  }
+  useEffect(() => () => { if (audio) URL.revokeObjectURL(audio.url) }, [audio])
+  useEffect(() => () => { pending.current = null; media.current?.discard(); release(); resetPlayback() }, []) // eslint-disable-line react-hooks/exhaustive-deps
   // 녹음 중 화면을 닫으려 하면 묻기 (녹음이 사라짐)
   useEffect(() => {
     if (!live) return
@@ -78,7 +89,7 @@ export function BoardMeeting({ boardId, projectId, boardTitle, source, hidden, o
     return () => window.removeEventListener('beforeunload', warn)
   }, [live])
 
-  const hearStart = () => {
+  const startSpeech = () => {
     const C = speechCtor()
     if (!C) return
     const r = new C()
@@ -102,37 +113,65 @@ export function BoardMeeting({ boardId, projectId, boardTitle, source, hidden, o
     r.onend = () => { if (want.current) { try { r.start() } catch { /* restarting too fast */ } } }
     want.current = true
     sr.current = r
-    try { r.start(); setHear('on') } catch { setHear('none') }
+    r.start()
+    setHear('on')
+  }
+  const hearStart = () => {
+    try { startSpeech() } catch { stopHearing(); setHear('none') }
   }
 
+  const preview = (blob: Blob) => setAudio({ url: URL.createObjectURL(blob), name: meetingNames(start.current, blob.type).audio })
+  useEffect(() => {
+    const mic = stream.current
+    if (phase !== 'recording' || !mic) return
+    const stopWatching = watchMicInput(mic, setMicLost)
+    const stopMeter = micCheck.current?.watch(mic, meter.current, setInputState)
+    return () => { stopWatching(); stopMeter?.() }
+  }, [phase])
+
+  // 권한 창이 응답하지 않더라도 취소할 수 있다. 뒤늦은 응답은 새 녹음에 섞지 않는다.
+  const cancelStart = () => {
+    if (!pending.current) return
+    pending.current = null
+    release()
+    setPhase('idle')
+    setMsg(micPermissionHelp())
+  }
   const begin = async () => {
+    if (pending.current || media.current) return
+    const request = Symbol()
+    pending.current = request
+    setMicLost(false)
+    setInputState('unknown')
+    resetPlayback()
+    micCheck.current = prepareMicCheck()
+    setPhase('starting')
     setMsg('')
-    let s: MediaStream
     try {
-      s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })
-    } catch {
-      setPhase('error')
-      setMsg('마이크를 쓸 수 없습니다. 브라우저 주소 줄 왼쪽 자물쇠 › 마이크를 허용해 주세요.')
-      return
-    }
-    try {
-      const mime = pickMime()
-      const r = new MediaRecorder(s, { ...(mime ? { mimeType: mime } : {}), audioBitsPerSecond: 32000 })
-      chunks.current = []
-      r.ondataavailable = e => { if (e.data.size) chunks.current.push(e.data) }
-      r.start(10_000)
-      media.current = r
-      stream.current = s
+      const mic = await openMeetingMic()
+      if (pending.current !== request) { mic.getTracks().forEach(t => t.stop()); return }
+      stream.current = mic
+      media.current = startMeetingCapture(mic, partial => {
+        media.current = null
+        release()
+        if (partial) preview(partial)
+        setPhase('error')
+        setMsg(interruptedMessage(partial))
+      })
       start.current = Date.now()
       setSec(0)
       setSaved(null)
+      setAudio(null)
       setDone({})
       setPhase('recording')
       hearStart()
-    } catch {
-      s.getTracks().forEach(t => t.stop())
+    } catch (e) {
+      if (pending.current !== request) return
+      release()
       setPhase('error')
-      setMsg('녹음을 시작하지 못했습니다. 다시 눌러 주세요.')
+      setMsg(e instanceof Error ? e.message : '녹음을 시작하지 못했습니다.')
+    } finally {
+      if (pending.current === request) pending.current = null
     }
   }
   const pause = () => { media.current?.pause(); stopHearing(); setPhase('paused') }
@@ -141,8 +180,7 @@ export function BoardMeeting({ boardId, projectId, boardTitle, source, hidden, o
   /** 드라이브에 녹음 · 받아쓴 글 (끝낼 때 저절로) */
   const store = async (blob: Blob, mime: string, transcript: string): Promise<string | null> => {
     const names = meetingNames(start.current, mime)
-    const local = URL.createObjectURL(blob)
-    setAudio({ url: local, name: names.audio })
+    preview(blob)
     if (!projectId || !source) {
       setPhase('done')
       setMsg(projectId ? '' : '프로젝트에 묶이지 않은 보드라 드라이브 자리가 없습니다 — 녹음은 아래에서 내려받아 두세요.')
@@ -168,15 +206,13 @@ export function BoardMeeting({ boardId, projectId, boardTitle, source, hidden, o
     const r = media.current
     if (!r) return
     stopHearing()
-    r.onstop = () => {
+    setPhase('stopping')
+    r.finish(blob => {
       release()
-      const mime = r.mimeType || 'audio/webm'
-      const blob = new Blob(chunks.current, { type: mime })
       media.current = null
       const fields = latest.current
-      void store(blob, mime, fields.transcript).then(url => { if ([fields.transcript, fields.agenda, fields.decisions, fields.todos].some(t => t.trim())) onNote?.({ fields: latest.current, startMs: start.current, audioUrl: url }) })
-    }
-    r.stop()
+      void store(blob, blob.type, fields.transcript).then(url => { if ([fields.transcript, fields.agenda, fields.decisions, fields.todos].some(t => t.trim())) onNote?.({ fields: latest.current, startMs: start.current, audioUrl: url }) })
+    })
   }
 
   const toSlides = async () => {
@@ -220,13 +256,23 @@ export function BoardMeeting({ boardId, projectId, boardTitle, source, hidden, o
           {phase === 'recording' && <button type="button" className="btn btn-outline btn-sm" onClick={pause}><Pause size={13} /> 일시 정지</button>}
           {phase === 'paused' && <button type="button" className="btn btn-outline btn-sm" onClick={resume}><Play size={13} /> 계속</button>}
           {live && <button type="button" className="btn btn-primary btn-sm" onClick={finish}><Square size={13} /> 끝내고 저장</button>}
+          {phase === 'starting' && <span role="status">마이크 권한을 확인하는 중… <button type="button" className="btn btn-outline btn-sm" onClick={cancelStart}>녹음 요청 취소</button></span>}
+          {phase === 'recording' && isAppleTouch() && (
+            <span className="t-cap" hidden={inputState === 'unknown' || micLost}>
+              마이크 입력 <meter ref={meter} min={0} max={1} aria-label="마이크 입력 크기" />
+              {inputState === 'silent' && <span className="err" role="alert"> 소리가 감지되지 않습니다. 마이크에 말해 보고 연결된 이어폰을 확인하세요.</span>}
+            </span>
+          )}
+          {phase === 'recording' && micLost && <span className="err" role="alert">{micUnavailable}</span>}
+          {phase === 'stopping' && <span role="status">녹음 파일을 만드는 중…</span>}
           {phase === 'saving' && <span className="t-small">드라이브에 저장하는 중…</span>}
           {saved && <a className="btn btn-outline btn-sm" href={saved.folderUrl} target="_blank" rel="noreferrer" data-external><FolderOpen size={13} /> 드라이브 폴더</a>}
           {audio && <a className="btn btn-ghost btn-sm" href={audio.url} download={audio.name}>녹음 내려받기</a>}
         </div>
+        {audio && <audio controls preload="metadata" src={audio.url} aria-label="회의 녹음 재생" onPlay={() => { resetPlayback(); restorePlayback.current = meetingAudioMode('playback') }} onPause={resetPlayback} onEnded={resetPlayback} onError={resetPlayback} style={{ width: '100%' }} />}
         <p className="t-cap">
           {live ? '참석자에게 이 회의가 녹음된다는 것을 알려 주세요. ' : ''}
-          {hear === 'none' ? '이 브라우저에서는 받아쓰기가 안 됩니다 — 녹음만 저장합니다(크롬 · 사파리에서 열면 받아쓰기). ' : '받아쓰기는 브라우저 음성 인식(무료)이라 틀린 곳이 있을 수 있습니다 — 고쳐 쓰세요. '}
+          {hear === 'none' ? '자동 받아쓰기 없이 녹음합니다. 녹음 중에는 이 화면을 켜 두세요. ' : '받아쓰기는 브라우저 음성 인식(무료)이라 틀린 곳이 있을 수 있습니다 — 고쳐 쓰세요. '}
           {projectId ? '끝내면 녹음 · 받아쓴 글이 이 프로젝트 드라이브 01.협의자료 › 03.회의록 › 날짜_회의 에 저장됩니다.' : '프로젝트 보드에서 녹음하면 드라이브에 저절로 저장됩니다.'}
         </p>
         {msg && <p className="err">{msg}</p>}
@@ -239,7 +285,7 @@ export function BoardMeeting({ boardId, projectId, boardTitle, source, hidden, o
         {area('decisions', '결정 사항', '한 줄에 하나')}
         {area('todos', '할 일 (담당 · 기한)', '예: 견적서 보내기 · 김담당 · 12/24')}
         <label className="bmeet-field"><span>받아쓴 글{hear === 'on' && live ? ' (듣는 중)' : ''}</span>
-          <textarea value={f.transcript} rows={5} placeholder={hear === 'none' ? '받아쓰기가 안 되는 브라우저입니다 — 필요하면 직접 적으세요.' : '녹음을 시작하면 말한 내용이 여기에 적힙니다.'} onChange={e => set('transcript', e.target.value)} onKeyDown={e => e.stopPropagation()} />
+          <textarea value={f.transcript} rows={5} placeholder={hear === 'none' ? '필요한 내용을 직접 적거나 받아쓴 글을 붙여 넣으세요.' : '녹음을 시작하면 말한 내용이 여기에 적힙니다.'} onChange={e => set('transcript', e.target.value)} onKeyDown={e => e.stopPropagation()} />
         </label>
         {interim && <p className="bmeet-interim t-cap" aria-live="polite">{interim}</p>}
       </div>

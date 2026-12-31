@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { GROUPS, inSeries, isReelLine, lineName, SERIES, WEEK, weekSpots } from '../src/lib/studio/weekPlan.ts'
 import { clearSpots, creditOf, crowdRow, fit, folderName, HOWTO, howtoIssues, tidyHowto, makeDrawn, makeRoute, makeHowto, answerPages, paragraphs, placeTerm, stress, makeInterview, makeTour, makeVenue, pickFolder, pickItems, pinAt, popupName, spaceFacts, spread, trim, weekName, type HowtoWords, type Item, type Popup, type Talk, aboutSpace, joinSpaces, mailPhotos, reelJob, toldAlready, usedFolders } from '../src/lib/studio/autoMake.ts'
 import { captionOf, missing } from '../src/lib/studio/model.ts'
+import { addable, classicCaption, classicDoc } from '../src/lib/studio/classicModel.ts'
 
 const DAY = '2027-01-04'
 const pop = (n: number, more: Partial<Popup> = {}): Popup => ({ slug: `p${n}`, title: `예시${n} 팝업 - 부제 @성수`, region: '성수', start: '2027-01-01', end: `2027-01-${10 + n}`, hours: '11:00 – 20:00', address: '서울 성동구 연무장길 35', venue: `예시 공간 ${n}`, image: `https://cdn.imweb.me/upload/${n}.jpg`, instagram: 'https://www.instagram.com/example/', lat: 37.5431, lng: 127.0535, ...more })
@@ -149,10 +150,10 @@ test('INTERVIEW: 골라 둔 문답은 그 날 먼저 쓰고, 답변에 없는 �
     picked: { day: DAY, line: '나무를 골랐습니다', who: ['작가', '예시'], qa: [['왜 나무인가요?', '가장 가까운 재료라서 나무를 골랐습니다.'], ['무엇이 어려웠나요?', '한눈에 볼 자리가 없었습니다.']], cards: [['왜', '나무일까', '가장 가까운 재료라서'], ['지어낸', '말', '아무도 하지 않은 말']] } }
   const m = makeInterview(DAY, [t], [])
   for (const s of Object.keys(m.pics)) m.doc.photos[s] = 'x'
-  assert.deepEqual([m.used, m.wait, missing('interview', m.doc), m.doc.pages.map(p => p[0])], [['p'], [], [], ['cover3', 'photo3', 'qa3', 'qa3', 'end3']])
+  assert.deepEqual([m.used, m.wait, missing('interview', m.doc), m.doc.pages.map(p => p[0])], [['p'], [], [], ['cover2', 'photo2', 'qa2', 'qa2', 'end2']])
   // 사진 장이 여럿이어도 문답 사이에 끼우지 않고, 문답은 물은 순서 그대로
   const two = makeInterview(DAY, [{ ...t, picked: { ...t.picked!, cards: [['왜', '나무일까', '가장 가까운 재료라서'], ['설치의', '어려움', '한눈에 볼 자리가']] } }], []).doc.pages
-  assert.deepEqual([two.map(p => p[0]), two.filter(p => p[0] === 'qa3').map(p => p[2])], [['cover3', 'photo3', 'photo3', 'qa3', 'qa3', 'end3'], ['왜 나무인가요?', '무엇이 어려웠나요?']])
+  assert.deepEqual([two.map(p => p[0]), two.filter(p => p[0] === 'qa2').map(p => p[2])], [['cover2', 'photo2', 'photo2', 'qa2', 'qa2', 'end2'], ['왜 나무인가요?', '무엇이 어려웠나요?']])
   assert.ok(!JSON.stringify(m.doc).includes('아무도 하지 않은'))
   assert.equal(m.doc.info?.[2], '더위클리') // 우리가 찍은 사진
   assert.deepEqual([makeInterview('2030-01-01', [t], []).used, makeInterview(DAY, [t], ['p']).used], [[], []])
@@ -169,7 +170,7 @@ test('INTERVIEW: 답변 원문만, 3번과 10번은 어디에도 없음', () => 
   assert.equal(Object.keys(makeInterview(DAY, [{ ...t, image_use: '미확인' }], []).pics).length, 0)
   assert.equal(trim('가나다. 라마바사.', 8), '가나다.')
   // 네 질문만, 짧은 질문과 받은 원문으로. 다른 번호의 답은 싣지 않음
-  const said = (x: typeof m) => x.doc.pages.filter(p => p[0] === 'qa3')
+  const said = (x: typeof m) => x.doc.pages.filter(p => p[0] === 'qa2')
   assert.deepEqual([said(m).length, said(m)[0][2], said(m).map(p => p[3].replaceAll('**', '')).every(v => v === a), JSON.stringify(m).includes('싣지 않는 답')], [4, '예시 브랜드는 어떤 브랜드인가요?', true, false])
   // 답이 없거나 금액이 든 질문은 비워 두고 몇 번인지 알림
   const b = '예시 가게는 ‘손이 먼저 가는 곳’에서 시작했습니다. 운영 방향도 이 기준에서 늘 출발하고 있습니다.', x = makeInterview(DAY, [{ ...t, answers: { Q1: b, Q4: b, Q6: '사은품은 2만원부터 드렸습니다.', Q9: b } }], []), y = makeInterview(DAY, [{ ...t, answers: { Q1: b, Q4: b, Q6: b } }], [])
@@ -179,6 +180,17 @@ test('INTERVIEW: 답변 원문만, 3번과 10번은 어디에도 없음', () => 
   // 네 답이 모두 있는 곳이 먼저이고, 같은 사진은 한 번만
   assert.deepEqual(makeInterview(DAY, [{ ...t, id: 'half', answers: { Q1: b, Q4: b, Q6: b } }, t], []).used, ['t'])
   assert.equal(Object.keys(makeInterview(DAY, [{ ...t, photos: [t.photos[0], t.photos[0], { ...t.photos[1], name: '0.jpg' }] }], []).pics).length, 1)
+})
+test('INTERVIEW: 새 편은 12/26 확정 디자인이고, 하루 쓴 디자인으로 만든 것은 그대로 열림', () => {
+  const a = '저희는 ‘머무는 자리’를 기준으로 골랐습니다. 이 골목을 오래 지켜본 뒤에 정한 곳입니다.', t: Talk = { id: 't', brand: '예시 브랜드', event_name: '예시 팝업', venue: '예시몰 1층(예시로 1) · 1/2~1/9', image_use: '가능', answers: { Q1: a, Q4: a, Q6: a, Q9: a }, photos: [{ drive: '1', name: '1.jpg' }] }
+  const m = makeInterview(DAY, [t], []), [, , part, who, brand, what, said] = m.doc.pages[0]
+  assert.deepEqual([part, who, brand, what, said], ['', '', '예시 브랜드', '예시 팝업', '**“저희는 ‘머무는 자리’를**\n**기준으로 골랐습니다”**'])
+  assert.deepEqual(m.doc.info!.slice(3), [DAY.slice(2).replaceAll('-', '. '), '예시몰 1층(예시로 1)', placeTerm(t.venue, DAY).ko])
+  const post = classicCaption('interview', m.doc), old = classicDoc('interview', DAY, ['cover3', 'photo3', 'qa3', 'end3'])
+  assert.ok(post.startsWith('THE WEEKLY POP-UP NEWS | BRAND INTERVIEW') && post.includes('✨ 예시몰 1층에 예시 브랜드 팝업이') && post.includes('<예시 팝업>') && post.includes('📍 예시몰 1층(예시로 1)'))
+  assert.equal(post.match(/#\S+/g)!.length, 5)
+  old.pages[0].splice(2, 4, '예시 브랜드', '예시몰', '예시\n팝업', '소개'); old.info = ['', '', '예시', '예시로 1', '']
+  assert.ok(classicCaption('interview', old).includes('✨ 예시몰에 예시 브랜드 팝업이') && addable('interview', old).every(x => x.kind.endsWith('3')))
 })
 test('INTERVIEW: 긴 답은 문단 끝에서 나누고 한 글자도 버리지 않음', () => {
   const p = '예시 문장을 길게 적어 한 줄을 채웁니다. '.repeat(8).trim(), long = [p, p, p, p, p].join('\n\n'), ps = answerPages(long)

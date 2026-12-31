@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Mic, MonitorSpeaker, Pause, Play, Square, Upload, Video } from 'lucide-react'
 import { useApp } from '../lib/app'
 import type { MeetingRecording } from '../lib/types'
+import { meetingNames } from '../lib/boardMeeting'
+import { interruptedMessage, isAppleTouch, meetingAudioMode, micPermissionHelp, micUnavailable, openMeetingMic, prepareMicCheck, startMeetingCapture, watchMicInput, type InputState, type MeetingCapture } from '../lib/meetingCapture'
 import { desktop } from '../lib/desktop'
 import { watchMeetingRecording, MeetingStartUncertainError } from '../lib/meetingProgress'
 
@@ -25,15 +27,11 @@ function meetSupport(): { ok: boolean; why?: string } {
     if (maj < 1 || (maj === 1 && min < 23)) return { ok: false, why: '지금 PC 프로그램에서는 Meet 소리를 녹음할 수 없습니다. 크롬에서 인트라넷을 열어 녹음해 주세요.' }
     return { ok: true }
   }
-  if (!navigator.mediaDevices?.getDisplayMedia || window.matchMedia?.('(pointer: coarse)').matches) return { ok: false, why: '휴대폰 · 태블릿에서는 상대방 소리를 녹음할 수 없습니다. PC 크롬에서 열어 주세요.' }
+  if (isAppleTouch() || !navigator.mediaDevices?.getDisplayMedia || window.matchMedia?.('(pointer: coarse)').matches) return { ok: false, why: '휴대폰 · 태블릿에서는 마이크로 녹음할 수 있습니다. 녹음 중에는 이 화면을 켜 두세요. Meet 탭 소리까지 녹음하려면 PC 크롬을 사용하세요.' }
   return { ok: true }
 }
-type Phase = 'idle' | 'recording' | 'paused' | 'uploading' | 'processing' | 'done' | 'error'
+type Phase = 'idle' | 'starting' | 'stopping' | 'recording' | 'paused' | 'uploading' | 'processing' | 'done' | 'error'
 
-const pickMime = () => {
-  const c = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus']
-  return typeof MediaRecorder !== 'undefined' ? c.find(m => MediaRecorder.isTypeSupported?.(m)) ?? '' : ''
-}
 const clock = (s: number) => `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
 
 export function MeetingRecorder({ title, onResult }: { title: string; onResult: (minutes: string, transcript: string) => void }) {
@@ -47,18 +45,34 @@ export function MeetingRecorder({ title, onResult }: { title: string; onResult: 
   const onResultRef = useRef(onResult)
   onResultRef.current = onResult
   const [showText, setShowText] = useState(false)
-  const media = useRef<MediaRecorder | null>(null)
-  const chunks = useRef<Blob[]>([])
+  const media = useRef<MeetingCapture | null>(null)
+  const pending = useRef<symbol | null>(null)
+  const [micLost, setMicLost] = useState(false)
+  const [inputState, setInputState] = useState<InputState>('unknown')
+  const meter = useRef<HTMLMeterElement | null>(null)
+  const micCheck = useRef<ReturnType<typeof prepareMicCheck> | null>(null)
+  const restorePlayback = useRef<(() => void) | undefined>(undefined)
+  const resetPlayback = () => { restorePlayback.current?.(); restorePlayback.current = undefined }
+  const startedAt = useRef(0)
+  const [audio, setAudio] = useState<{ url: string; name: string } | null>(null)
+  const preview = (blob: Blob) => {
+    const name = meetingNames(startedAt.current, blob.type).audio
+    setAudio({ url: URL.createObjectURL(blob), name })
+    return name
+  }
   const streams = useRef<MediaStream[]>([])
   const audioCtx = useRef<AudioContext | null>(null)
   const [source, setSource] = useState<Source>('mic')
   const [note, setNote] = useState('')
+  const [audioSaved, setAudioSaved] = useState(false)
   const meet = meetSupport()
   const release = () => {
     streams.current.forEach(s => s.getTracks().forEach(t => t.stop()))
     streams.current = []
     void audioCtx.current?.close().catch(() => undefined)
     audioCtx.current = null
+    micCheck.current?.close()
+    micCheck.current = null
   }
   const fileRef = useRef<HTMLInputElement>(null)
 
@@ -69,7 +83,8 @@ export function MeetingRecorder({ title, onResult }: { title: string; onResult: 
     return () => window.clearInterval(t)
   }, [phase])
   // 화면을 떠나면 마이크 끄기
-  useEffect(() => release, [])
+  useEffect(() => () => { pending.current = null; media.current?.discard(); release(); resetPlayback() }, [])
+  useEffect(() => () => { if (audio) URL.revokeObjectURL(audio.url) }, [audio])
   // AI 정리 진행 확인 (5초마다, 최대 20분)
   useEffect(() => {
     if (phase !== 'processing' || !rec) return
@@ -79,6 +94,11 @@ export function MeetingRecorder({ title, onResult }: { title: string; onResult: 
         setNeedsReview(false)
         setPhase('done')
         onResultRef.current(result.record.minutes ?? '', result.record.transcript ?? '')
+      } else if (result.record?.status === '실패' && result.record.audio_path && result.message.startsWith('음성 직접 받아쓰기는 중지')) {
+        // 음성 원본은 저장됐고, 텍스트가 없어서 AI 정리만 건너뛴 경우.
+        setNeedsReview(false)
+        setAudioSaved(true)
+        setPhase('idle')
       } else {
         setNeedsReview(result.needsReview)
         setPhase('error')
@@ -87,60 +107,80 @@ export function MeetingRecorder({ title, onResult }: { title: string; onResult: 
     } })
   }, [phase, rec?.id, api])
 
+  useEffect(() => {
+    const mic = streams.current[0]
+    if (phase !== 'recording' || !mic) return
+    const stopWatching = watchMicInput(mic, setMicLost)
+    const stopMeter = micCheck.current?.watch(mic, meter.current, setInputState)
+    return () => { stopWatching(); stopMeter?.() }
+  }, [phase])
+
+  // 권한 창이 응답하지 않더라도 취소할 수 있다. 뒤늦은 응답은 새 녹음에 섞지 않는다.
+  const cancelStart = () => {
+    if (!pending.current) return
+    pending.current = null
+    release()
+    setPhase('idle')
+    setMsg(micPermissionHelp())
+  }
   const start = async () => {
+    if (pending.current || media.current) return
+    const request = Symbol()
+    pending.current = request
+    setMicLost(false)
+    setInputState('unknown')
+    resetPlayback()
+    micCheck.current = prepareMicCheck()
+    setPhase('starting')
     setMsg('')
+    setAudioSaved(false)
     setNote('')
-    let s: MediaStream
     try {
-      const mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })
-      streams.current = [mic]
-      s = mic
-    } catch {
-      setPhase('error')
-      setMsg('마이크를 쓸 수 없습니다. 브라우저 · 컴퓨터 설정에서 마이크 권한을 허용해 주세요. 휴대폰 녹음 파일을 올려도 됩니다.')
-      return
-    }
-    if (source === 'meet') {
-      // Meet 소리: 크롬은 공유 창에서 Meet 탭 + '탭 오디오 공유', 윈도우 PC 프로그램은 컴퓨터 소리
-      let disp: MediaStream
-      try {
-        disp = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } } as DisplayMediaStreamOptions)
-      } catch {
-        release()
-        setPhase('error')
-        setMsg('Meet 소리 공유를 취소했습니다. 다시 누르고 공유 창에서 Meet 탭을 골라 주세요.')
-        return
+      let s = await openMeetingMic()
+      if (pending.current !== request) { s.getTracks().forEach(t => t.stop()); return }
+      streams.current = [s]
+      if (source === 'meet') {
+        // Meet 소리: 크롬은 공유 창에서 Meet 탭 + '탭 오디오 공유', 윈도우 PC 프로그램은 컴퓨터 소리
+        let disp: MediaStream
+        try {
+          disp = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } } as DisplayMediaStreamOptions)
+        } catch {
+          throw new Error('Meet 소리 공유를 취소했습니다. 다시 누르고 공유 창에서 Meet 탭을 골라 주세요.')
+        }
+        if (pending.current !== request) { disp.getTracks().forEach(t => t.stop()); return }
+        streams.current.push(disp)
+        const meetAudio = disp.getAudioTracks()
+        if (!meetAudio.length) {
+          throw new Error("Meet 소리가 들어오지 않았습니다. 공유 창에서 'Chrome 탭' › Meet 탭을 고르고 아래 '탭 오디오도 공유'를 켜 주세요.")
+        }
+        // 마이크 + Meet 소리를 한 줄로 섞어 녹음 (영상은 쓰지 않음)
+        const ctx = new AudioContext()
+        audioCtx.current = ctx
+        const dest = ctx.createMediaStreamDestination()
+        ctx.createMediaStreamSource(s).connect(dest)
+        ctx.createMediaStreamSource(new MediaStream(meetAudio)).connect(dest)
+        meetAudio[0].addEventListener('ended', () => setNote('Meet 소리 공유가 끝났습니다. 마이크 소리만 계속 녹음합니다.'))
+        s = dest.stream
+        streams.current.push(s)
       }
-      streams.current.push(disp)
-      const meetAudio = disp.getAudioTracks()
-      if (!meetAudio.length) {
+      media.current = startMeetingCapture(s, partial => {
+        media.current = null
         release()
+        if (partial) preview(partial)
         setPhase('error')
-        setMsg("Meet 소리가 들어오지 않았습니다. 공유 창에서 'Chrome 탭' › Meet 탭을 고르고 아래 '탭 오디오도 공유'를 켜 주세요.")
-        return
-      }
-      // 마이크 + Meet 소리를 한 줄로 섞어 녹음 (영상은 쓰지 않음)
-      const ctx = new AudioContext()
-      audioCtx.current = ctx
-      const dest = ctx.createMediaStreamDestination()
-      ctx.createMediaStreamSource(s).connect(dest)
-      ctx.createMediaStreamSource(new MediaStream(meetAudio)).connect(dest)
-      meetAudio[0].addEventListener('ended', () => setNote('Meet 소리 공유가 끝났습니다. 마이크 소리만 계속 녹음합니다.'))
-      s = dest.stream
-    }
-    try {
-      const mime = pickMime()
-      const r = new MediaRecorder(s, { ...(mime ? { mimeType: mime } : {}), audioBitsPerSecond: source === 'meet' ? 48000 : 32000 })
-      chunks.current = []
-      r.ondataavailable = e => e.data.size && chunks.current.push(e.data)
-      r.start(10_000)
-      media.current = r
+        setMsg(interruptedMessage(partial))
+      }, source === 'meet' ? 48000 : 32000)
+      startedAt.current = Date.now()
+      setAudio(null)
       setSec(0)
       setPhase('recording')
-    } catch {
+    } catch (e) {
+      if (pending.current !== request) return
       release()
       setPhase('error')
-      setMsg('녹음을 시작하지 못했습니다. 다시 시도하거나 녹음 파일을 올려 주세요.')
+      setMsg(e instanceof Error ? e.message : '녹음을 시작하지 못했습니다.')
+    } finally {
+      if (pending.current === request) pending.current = null
     }
   }
   const pause = () => {
@@ -154,6 +194,7 @@ export function MeetingRecorder({ title, onResult }: { title: string; onResult: 
   const send = async (blob: Blob, filename?: string, duration?: number) => {
     setPhase('uploading')
     setMsg('')
+    setAudioSaved(false)
     try {
       const r = await api.startMeetingMinutes(blob, { title, attendees: attendees.trim(), duration_sec: duration, filename })
       setRec(r)
@@ -170,12 +211,13 @@ export function MeetingRecorder({ title, onResult }: { title: string; onResult: 
   const stop = () => {
     const r = media.current
     if (!r) return
-    r.onstop = () => {
+    setPhase('stopping')
+    r.finish(blob => {
+      media.current = null
       release()
-      const blob = new Blob(chunks.current, { type: r.mimeType || 'audio/webm' })
-      void send(blob, undefined, sec)
-    }
-    r.stop()
+      const name = preview(blob)
+      void send(blob, name, sec)
+    })
   }
 
   return (
@@ -257,6 +299,23 @@ export function MeetingRecorder({ title, onResult }: { title: string; onResult: 
           </div>
         </>
       )}
+      {phase === 'starting' && <span role="status">마이크 권한을 확인하는 중… <button type="button" className="btn btn-outline btn-sm" onClick={cancelStart}>녹음 요청 취소</button></span>}
+      {phase === 'recording' && isAppleTouch() && (
+        <span className="t-cap" hidden={inputState === 'unknown' || micLost}>
+          마이크 입력 <meter ref={meter} min={0} max={1} aria-label="마이크 입력 크기" />
+          {inputState === 'silent' && <span className="err" role="alert"> 소리가 감지되지 않습니다. 마이크에 말해 보고 연결된 이어폰을 확인하세요.</span>}
+        </span>
+      )}
+      {phase === 'recording' && micLost && <span className="err" role="alert">{micUnavailable}</span>}
+      {phase === 'stopping' && <span role="status">녹음 파일을 만드는 중…</span>}
+      {audio && (
+        <div className="col gap-4">
+          <audio controls preload="metadata" src={audio.url} aria-label="회의 녹음 재생" onPlay={() => { resetPlayback(); restorePlayback.current = meetingAudioMode('playback') }} onPause={resetPlayback} onEnded={resetPlayback} onError={resetPlayback} style={{ width: '100%' }} />
+          <a className="link-btn t-cap" href={audio.url} download={audio.name}>녹음 내려받기</a>
+          <span className="t-cap">녹음 파일을 기기에 보관하려면 화면을 닫기 전에 내려받아 주세요.</span>
+        </div>
+      )}
+      {audioSaved && <span role="status" className="t-small">녹음 원본을 올렸습니다. AI 회의록이 필요하면 받아쓴 텍스트(.txt)를 별도로 올려 주세요.</span>}
       {phase === 'uploading' && <span className="t-small">파일을 올리는 중…</span>}
       {phase === 'error' && needsReview && rec && <button type="button" className="btn btn-outline btn-sm" onClick={() => { setMsg(''); setPhase('processing') }}>같은 기록의 상태만 다시 확인</button>}
       {phase === 'processing' && <span className="t-small">서버에서 파일을 확인하고 회의록 정리를 처리 중입니다. 음성 파일만 올렸다면 받아쓰기 텍스트가 필요하다는 안내가 표시됩니다.</span>}
