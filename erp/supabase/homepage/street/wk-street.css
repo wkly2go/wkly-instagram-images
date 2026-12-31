@@ -1,6 +1,6 @@
 /* 홈페이지 팝업 거리 그림: ① 홈 문의 상자 ② 하위 쪽 바닥글 위 띠 ③ 레터 구독 창 */
 html:not(.wkp-home) #doz_footer_wrap::before{content:"";display:block;box-sizing:border-box;width:calc(100% - 56px);max-width:1280px;height:176px;margin:28px auto;background:#ffe100 var(--wk-street-band) center bottom/auto 164px repeat-x;border:1.5px solid #000;box-shadow:10px 10px 0 -1.25px #fff,10px 10px 0 0 #000}
-@media(max-width:990px){html:not(.wkp-home) #doz_footer_wrap::before{width:calc(100% - 24px)}}
+@media(max-width:990px){html:not(.wkp-home) #doz_footer_wrap::before{width:calc(100% - 30px)}}
 html.wkp-home #wkv2 a.c-inq{position:relative;--sc:#ffe100!important;background-color:#ffe100!important}
 html.wkp-home #wkv2 a.c-inq::before{content:"";position:absolute;left:530px;right:190px;bottom:0;height:104px;background:var(--wk-street-row) right bottom/auto 104px no-repeat;pointer-events:none}
 html.wkp-home #wkv2 a.c-inq>*{position:relative}
@@ -8,5 +8,5 @@ html.wkp-home #wkv2 a.c-inq>*{position:relative}
 :is(html,#_#_#_#_#_#_) #wkv2 a.c-inq{padding-bottom:98px!important}
 html.wkp-home #wkv2 a.c-inq::before{left:0;right:0;height:84px;background:var(--wk-street-band) center bottom/auto 84px repeat-x}
 }
-@media(max-width:767px){html:not(.wkp-home) #doz_footer_wrap::before{height:112px;margin:20px auto;background-size:auto 104px;box-shadow:6px 6px 0 -1.25px #fff,6px 6px 0 0 #000}}
+@media(max-width:767px){html:not(.wkp-home) #doz_footer_wrap::before{height:112px;margin:20px 18px 26px 12px;background-size:auto 104px;box-shadow:6px 6px 0 -1.25px #fff,6px 6px 0 0 #000}}
 .wk-sub-dim .wk-sub-box::before{content:"";display:block;height:104px;margin:-26px -24px 20px;background:#ffe100 var(--wk-street-band) center bottom/auto 92px repeat-x;border-bottom:1.5px solid #000}
