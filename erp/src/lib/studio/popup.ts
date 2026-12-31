@@ -85,6 +85,8 @@ export const shownName = (title: string) => title.trim().replace(/@/g, '@\u2060'
 export const partTitle = (title: string, part: 'home' | 'item') => `${title.trim().replace(/\s*팝업$/, '')} 팝업 ${part === 'item' ? '아이템' : '스케줄'}`.trim()
 /** 아직 홈페이지에 올리지 않은 아이템 */
 export const openItems = <T extends { id: string }>(items: T[], links: Record<string, string>) => items.filter(i => !links[i.id])
+/** 이번에 보낼 묶음: 올리지 않은 것 가운데 앞에서 20건. 다 올라가면 나머지가 다음 묶음으로 나옴 */
+export const nextItems = <T extends { id: string }>(items: T[], links: Record<string, string>) => openItems(items, links).slice(0, ITEMS_MAX)
 /** 고른 사진 이름과 맞는 아이템. '01_js1.jpg' 와 'js1.jpg' 는 js1 의 사진 */
 export const itemOfFile = (items: PopupItem[], name: string) => { const base = name.replace(/\.[^.]+$/, ''); return items.find(i => !i.photo && !i.img && (base === i.id || base.replace(/^\d+_/, '') === i.id)) }
 export function itemIssues(d: PopupDoc, items: PopupItem[]): Issue[] {
