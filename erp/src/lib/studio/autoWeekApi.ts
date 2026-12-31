@@ -4,6 +4,7 @@ import { ApiError } from '../api'
 import type { Service } from '../reelPublish'
 import type { SeriesKey, StudioDoc } from './model'
 import type { Meal } from './autoMake'
+import { ROUNDUP_FILTER } from './roundup'
 import type { Line } from './weekPlan'
 
 export type AutoStatus = '자료 기다림' | '만드는 중' | '확인 대기' | '승인' | '올리는 중' | '올림' | '확인 필요' | '실패' | '쉼'
@@ -20,6 +21,8 @@ export interface AutoPopup { slug: string; title: string; region: string; start_
 export interface AutoWeekApi {
   autoDesk(): Promise<AutoDesk | null>
   autoSlots(from: string, to: string): Promise<AutoSlot[]>
+  /** 고른 주와 상관없이 이름에 '결산'이 있는 자리 모두 (roundup.ts) */
+  autoRoundups(): Promise<AutoSlot[]>
   /** 그 기간에 볼 수 있는 팝업과 이미지 사용 허락 */
   autoPopups(from: string, to: string): Promise<AutoPopup[]>
   setPermit(p: AutoPopup, ok: boolean): Promise<void>
@@ -37,6 +40,8 @@ export interface AutoWeekApi {
   saveMeal(id: string, meal: Meal): Promise<void>
 }
 
+const SLOT = 'id,day,hm,line,form,status,title,wait,services,studio_id,job_id,review_id,meal,studio:studio_items(series,doc,title,review_id,updated_at),job:video_edit_jobs(preview_path,status,cover:plan->cover->>path)'
+
 export function createSupabaseAutoWeekApi(sb: SupabaseClient): AutoWeekApi {
   const fail = (e: { message: string } | null) => { if (e) throw new ApiError(e.message) }
   const make = async <T>(body: Record<string, unknown>): Promise<T> => {
@@ -48,7 +53,12 @@ export function createSupabaseAutoWeekApi(sb: SupabaseClient): AutoWeekApi {
   return {
     async autoDesk() { const r = await sb.rpc('auto_week_desk'); fail(r.error); return r.data as AutoDesk | null },
     async autoSlots(from, to) {
-      const r = await sb.from('auto_slots').select('id,day,hm,line,form,status,title,wait,services,studio_id,job_id,review_id,meal,studio:studio_items(series,doc,title,review_id,updated_at),job:video_edit_jobs(preview_path,status,cover:plan->cover->>path)').gte('day', from).lte('day', to).order('day').order('hm').order('form').limit(200)
+      const r = await sb.from('auto_slots').select(SLOT).gte('day', from).lte('day', to).order('day').order('hm').order('form').limit(200)
+      fail(r.error)
+      return (r.data ?? []) as unknown as AutoSlot[]
+    },
+    async autoRoundups() {
+      const r = await sb.from('auto_slots').select(SLOT).or(ROUNDUP_FILTER).order('day', { ascending: false }).limit(60)
       fail(r.error)
       return (r.data ?? []) as unknown as AutoSlot[]
     },

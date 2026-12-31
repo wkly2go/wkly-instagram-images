@@ -1,7 +1,7 @@
 // 제작 첫 화면: 대분류 네 줄에 한 주치가 저절로 채워지고, 보고 한 번 누르면 적힌 시각에 올라간다
 //  (2026-12-26 대표 '제작소에 있는 제작형식은 모두 삭제하고 현재 대분류에 맞게 만들어 … 클릭한번에 제작하고 배포할 수 있도록' · '목적은 제작하는게 아니고 자동 생성이야')
 //  만들기는 서버(auto-make), 올리기는 검수자가 누른 것만(auto_slot_approve). 보지 않은 것까지 한꺼번에 승인하는 단추를 두지 말 것
-import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, Film, Images, Pencil, Send, Sparkles } from 'lucide-react'
 import { friendlyError } from '../../lib/api'
 import { useAction, useApp, useAsync } from '../../lib/app'
@@ -16,6 +16,7 @@ import { addWeeks, allSlots, captionOf, missing, pageCount, slotsOf, weekLabel, 
 import { canFilm, FILM_ACCEPT, FILM_PAGE, filmFile, filmPage, putFilm } from '../../lib/studio/film'
 import { addPicture, loadPictures, pageFile, PHOTO_ACCEPT, photoProblem, type Pictures } from '../../lib/studio/pictures'
 import { offRule } from '../../lib/studio/makeRules'
+import { isRoundup, rounds, roundStatus, roundText, type Round } from '../../lib/studio/roundup'
 import { GROUPS, inSeries, isReelLine, lineName, LINKED, outlets, SERIES, shelf, type Group } from '../../lib/studio/weekPlan'
 import { dayBoard, editedAfterOk, emptyPhotos, filled, filmNotes, gathering, openWeek, steps, waiting, weekTodo } from '../../lib/studio/weekTodo'
 import { ask } from '../Ask'
@@ -25,21 +26,31 @@ import { CommentField } from './FirstComment'
 import { PageCanvas } from './PageCanvas'
 import './AutoWeek.css'
 
-type Tab = Group | 'all'
+type Tab = Group | 'all' | 'round'
 
 const NONE: Pictures = {}
-/** 한 주를 시리즈마다 가로로 잇는다: WHAT’S 는 시리즈별로, 나머지는 대분류 하나가 한 묶음 */
-const runsOf = (data: AutoSlot[], pick: Tab) => {
-  const all = GROUPS.filter(g => pick === 'all' || g.key === pick).flatMap(g => {
-    const mine = data.filter(s => g.lines.includes(s.line))
-    return g.key === 'whats' ? SERIES.whats!.map(x => ({ name: x.name, about: x.about, list: mine.filter(s => inSeries(x, s)) })) : [{ name: g.name, about: '', list: mine }]
-  }).filter(r => r.list.length)
+interface Run<T> { name: string; about: string; list: T[] }
+/** 이름 띠를 어디서 시작할지 붙여 가로로 이어 놓는다 */
+const inRow = <T,>(all: Run<T>[]) => {
   let at = 0
   return shelf(all.map(r => r.list.length), 7).map(i => { const r = { ...all[i], at }; at += r.list.length; return r })
 }
+/** 한 주를 시리즈마다 가로로 잇는다: WHAT’S 는 시리즈별로, 나머지는 대분류 하나가 한 묶음. 결산은 어느 자리에 있든 '결산' 묶음으로 */
+const runsOf = (week: AutoSlot[], pick: Tab) => {
+  const data = week.filter(s => !isRoundup(s)), sum = pick === 'all' ? week.filter(isRoundup) : []
+  const all = GROUPS.filter(g => pick === 'all' || g.key === pick).flatMap(g => {
+    const mine = data.filter(s => g.lines.includes(s.line))
+    return g.key === 'whats' ? SERIES.whats!.map(x => ({ name: x.name, about: x.about, list: mine.filter(s => inSeries(x, s)) })) : [{ name: g.name, about: '', list: mine }]
+  }).concat({ name: '결산', about: '', list: sum }).filter(r => r.list.length)
+  return inRow(all)
+}
+/** 결산 단추: 고른 주와 상관없이 인스타그램 것과 홈페이지 것을 나눠 이어 놓음 */
+const roundRuns = (list: Round[]) => inRow((['인스타그램', '홈페이지'] as const).map(name => ({ name: `결산 ${name}`, about: '', list: list.filter(x => x.place === name) })).filter(r => r.list.length))
 /** 이름 줄이 쓸 수 있는 칸 수: 그 줄에 남은 칸과 편수 가운데 작은 것 */
 const room = (at: number, n: number, cols: number) => Math.min(n, cols - (at % cols))
 const TONE: Partial<Record<AutoSlot['status'], Tone>> = { '확인 대기': 'yellow', 승인: 'green', 올림: 'gray', 실패: 'red', '확인 필요': 'red' }
+/** 편성에 자리가 없는 결산은 검수 상태로 보임 */
+const ROUND_TONE: Record<string, Tone> = { '확인할 것': 'yellow', 배포완료: 'gray', '수정 요청': 'red' }
 const when = (s: Pick<AutoSlot, 'day' | 'hm'>) => `${shortDate(s.day)}(${weekday(s.day)}) ${s.hm}`
 const day = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400_000).toISOString().slice(0, 10)
 
@@ -54,6 +65,7 @@ export function AutoWeek({ reviews }: { reviews: Review[] }) {
   const to = day(week, 6)
   const desk = useAsync(() => api.autoDesk(), [api, version], null as AutoDesk | null)
   const { data, loading, error, reload } = useAsync(() => api.autoSlots(week, to), [api, version, week], [] as AutoSlot[])
+  const kept = useAsync(() => api.autoRoundups(), [api, version], [] as AutoSlot[]), sums = useMemo(() => rounds(kept.data, reviews), [kept.data, reviews])
   const popups = useAsync(() => api.autoPopups(week, to), [api, version, week], [] as AutoPopup[])
   const [pick, setPick] = useState<Tab>('all'), [date, setDate] = useState('')
   // 검수 확인 알림에서 온 주소(&open=편)는 그 편의 확인 창을 바로 연다
@@ -73,7 +85,7 @@ export function AutoWeek({ reviews }: { reviews: Review[] }) {
     if (done.length) void Promise.all(done.map(s => api.readyAuto(s.id).catch(() => false))).then(r => { if (r.some(Boolean)) reload() })
   }, [data, api, reload])
   const go = (w: string) => { setOpen(null); setDate(''); navigate(w === first ? '/review?s=make' : `/review?s=make&of=${w}`) }
-  const now = data.find(s => s.id === open) ?? null, d = desk.data
+  const now = data.find(s => s.id === open) ?? kept.data.find(s => s.id === open) ?? null, d = desk.data
   const flip = (make: boolean, publish: boolean, said: string) => void run(async () => { await api.switchAuto(make, publish); desk.reload() }, said)
   const todo = weekTodo(data, today), at = now ? ready.findIndex(s => s.id === now.id) : -1
   const after = (s: AutoSlot) => ready.find(x => x.id !== s.id && x.day + x.hm >= s.day + s.hm) ?? ready.find(x => x.id !== s.id)
@@ -109,25 +121,33 @@ export function AutoWeek({ reviews }: { reviews: Review[] }) {
           <Button kind="outline" size="sm" disabled={busy} onClick={() => flip(d.make, !d.publish, d.publish ? '정한 시각 배포를 껐습니다.' : '확인한 것은 적힌 시각에 올라갑니다.')}>{d.publish ? '정한 시각 배포 끄기' : '정한 시각 배포 켜기'}</Button>
         </span>}
       </details>}
-      {!date && <ViewTabs label="대분류" active={pick} onPick={setPick} items={[{ key: 'all' as Tab, label: '전체' }, ...GROUPS.map(g => ({ key: g.key as Tab, label: g.name }))]} />}
-      {error ? <p className="rv-sub">{error} <Button kind="outline" size="sm" onClick={reload}>다시 불러오기</Button></p>
+      {!date && <ViewTabs label="대분류" active={pick} onPick={setPick} items={[{ key: 'all' as Tab, label: '전체' }, ...GROUPS.map(g => ({ key: g.key as Tab, label: g.name })), { key: 'round' as Tab, label: '결산' }]} />}
+      {pick === 'round' && !date ? kept.error ? <p className="rv-sub">{kept.error} <Button kind="outline" size="sm" onClick={kept.reload}>다시 불러오기</Button></p>
+        : !sums.length ? <Empty>{kept.loading ? '불러오는 중' : '아직 만든 결산이 없습니다.'}</Empty>
+        : <Shelf runs={roundRuns(sums)} idOf={x => x.key} card={x => <Card s={x.slot} round={x} reviews={reviews} today={today} inside onOpen={() => (x.slot ? setOpen(x.slot.id) : navigate(`/review?id=${x.review!.id}`))} />} />
+        : error ? <p className="rv-sub">{error} <Button kind="outline" size="sm" onClick={reload}>다시 불러오기</Button></p>
         : !data.length ? <Empty>{loading ? '불러오는 중' : week < weekOf() ? '이 주에는 저절로 만든 것이 없습니다.' : d?.make ? '15분 안에 이 주의 자리가 채워지기 시작합니다.' : '관리자가 자동 만들기를 켜면 이 주의 콘텐츠가 여기에 채워집니다.'}</Empty>
         : date ? <div className="aw-week"><section className="aw-group"><h3>{weekday(date)}요일 {shortDate(date)}<span>{data.filter(s => s.day === date).length}편</span><Button kind="outline" size="sm" onClick={() => setDate('')}>한 주 모두 보기</Button></h3>
           <ul className="aw-cards">{data.filter(s => s.day === date).map(s => <li key={s.id}><Card s={s} reviews={reviews} today={today} onOpen={() => setOpen(s.id)} /></li>)}</ul></section></div>
-        : <ul className="aw-week aw-shelf">{runsOf(data, pick).flatMap(r => r.list.map((s, i) => <li key={s.id} className={i === r.list.length - 1 ? 'is-end' : undefined}>
-          <div className="aw-name">{i ? <span className="aw-more" aria-hidden="true">{r.name}</span>
-            : <div style={{ '--s7': room(r.at, r.list.length, 7), '--s4': room(r.at, r.list.length, 4), '--s2': room(r.at, r.list.length, 2) } as CSSProperties}><h3>{r.name}</h3><span>{r.list.length}편</span>{r.about && <span>{r.about}</span>}</div>}</div>
-          <Card s={s} reviews={reviews} today={today} inside onOpen={() => setOpen(s.id)} />
-        </li>))}</ul>}
-      {now && <Look key={now.id} s={now} reviews={reviews} may={!!d?.reviewer} live={!!d?.publish} place={at < 0 ? '' : `${at + 1} / ${ready.length}`} onSkip={at >= 0 && after(now) ? () => setOpen(after(now)!.id) : null} onClose={() => setOpen(null)} onFill={reload} onDone={() => { setOpen(after(now)?.id ?? null); reload(); bump() }} />}
+        : <Shelf runs={runsOf(data, pick)} idOf={s => s.id} card={s => <Card s={s} reviews={reviews} today={today} inside onOpen={() => setOpen(s.id)} />} />}
+      {now && <Look key={now.id} s={now} reviews={reviews} may={!!d?.reviewer} live={!!d?.publish} place={at < 0 ? '' : `${at + 1} / ${ready.length}`} onSkip={at >= 0 && after(now) ? () => setOpen(after(now)!.id) : null} onClose={() => setOpen(null)} onFill={() => { reload(); kept.reload() }} onDone={() => { setOpen(pick === 'round' ? null : after(now)?.id ?? null); reload(); bump() }} />}
       {permits && <Permits list={popups.data} onChange={popups.reload} onClose={() => setPermits(false)} />}
     </section>
   )
 }
 
-function useCover(s: AutoSlot, pages: number) {
+/** 묶음마다 이름 띠를 얹어 같은 크기 카드를 가로로 이어 놓음 */
+function Shelf<T>({ runs, idOf, card }: { runs: (Run<T> & { at: number })[]; idOf: (x: T) => string; card: (x: T) => ReactNode }) {
+  return <ul className="aw-week aw-shelf">{runs.flatMap(r => r.list.map((x, i) => <li key={idOf(x)} className={i === r.list.length - 1 ? 'is-end' : undefined}>
+    <div className="aw-name">{i ? <span className="aw-more" aria-hidden="true">{r.name}</span>
+      : <div style={{ '--s7': room(r.at, r.list.length, 7), '--s4': room(r.at, r.list.length, 4), '--s2': room(r.at, r.list.length, 2) } as CSSProperties}><h3>{r.name}</h3><span>{r.list.length}편</span>{r.about && <span>{r.about}</span>}</div>}</div>
+    {card(x)}
+  </li>))}</ul>
+}
+
+function useCover(s: AutoSlot | null, pages: number) {
   const { api } = useApp()
-  const [pics, setPics] = useState<Pictures>(NONE), doc = s.studio?.doc, series = s.studio?.series
+  const [pics, setPics] = useState<Pictures>(NONE), doc = s?.studio?.doc, series = s?.studio?.series
   useEffect(() => {
     if (!doc || !series) return
     let live = true
@@ -139,6 +159,7 @@ function useCover(s: AutoSlot, pages: number) {
 }
 /** 카드 이름: 시리즈 제목 아래에서는 시리즈 이름 대신 그 편의 내용 */
 function cardText(s: AutoSlot, inside: boolean): [string, string] {
+  if (isRoundup(s)) return roundText(s.title || s.form)
   const name = lineName(s.line, s.form), rest = s.title.replace(name, '').replace(/^WHAT’S \w+ /, '').replace(/^\s*\d{1,2}월 \d{1,2}일$/, '').trim()
   // 트렌드 글 제목은 '질문: 주제' 꼴이라 주제를 앞에 (좁은 칸에서도 무슨 편인지 보이게)
   const [ask, topic] = s.line === 'trend' ? rest.split(/:\s+/, 2) : [], own = topic ? `${topic}, ${ask}` : rest
@@ -166,17 +187,21 @@ function Shot({ file, label }: { file: ReviewFile; label: string }) {
   const { data } = useAsync(async () => (file.path ? api.reviewFileUrl(file).catch(() => null) : null), [api, file.id], null as string | null)
   return data ? file.mime.startsWith('video/') ? <video src={data} controls playsInline preload="metadata" aria-label={label} /> : <img src={data} alt={label} loading="lazy" /> : <span className="aw-shot">{label}</span>
 }
-function Card({ s, reviews, inside = false, today, onOpen }: { s: AutoSlot; reviews: Review[]; inside?: boolean; today: string; onOpen: () => void }) {
-  const shot = shotsOf(linkedReview(s, reviews))[0], pics = useCover(s, 1), bare = !s.studio && !s.job && !shot, [name, own] = cardText(s, inside)
-  const wait = s.status !== '쉼' && s.wait[0]
+/** 결산(round)은 편성에 자리가 없는 검수 건도 같은 카드로 보이고, 누르면 언제 올라가는지를 그림 아래에 적음 */
+function Card({ s, reviews, round, inside = false, today, onOpen }: { s: AutoSlot | null; reviews: Review[]; round?: Round; inside?: boolean; today: string; onOpen: () => void }) {
+  const item = s ? linkedReview(s, reviews) : round?.review ?? undefined, title = s?.title ?? item?.title ?? '', status = s?.status ?? (round ? roundStatus(round) : '')
+  const shot = shotsOf(item)[0], pics = useCover(s, 1), bare = !s?.studio && !s?.job && !shot, [name, own] = s ? cardText(s, inside) : roundText(title)
+  const wait = (s && s.status !== '쉼' && s.wait[0]) || round?.how, more = s && s.status !== '쉼' ? s.wait.length : 0
+  const off = status === '쉼', done = round ? round.done : status === '올림'
+  const at = s ?? (round?.at ? { day: round.at.slice(0, 10), hm: round.at.slice(11) } : null)
   return (
-    <button type="button" className={`aw-card${s.status === '쉼' ? ' is-off' : s.status === '올림' ? ' is-done' : ''}`} title={[name, own].filter(Boolean).join(' · ')} onClick={onOpen}>
-      <span className="aw-cover">{s.studio ? <PageCanvas series={s.studio.series} doc={s.studio.doc} pics={pics} page={0} width={240} label={`${s.title} 표지`} /> : shot ? <Shot file={shot} label={`${s.title} 표지`} /> : s.job ? <FilmCover path={s.job.cover ?? null} /> : !wait && <Film size={20} aria-hidden="true" />}
-        {wait && <span className={`aw-wait${bare ? '' : ' is-over'}`}>{wait}{s.wait.length > 1 && ` 외 ${s.wait.length - 1}`}</span>}</span>
+    <button type="button" className={`aw-card${off ? ' is-off' : done ? ' is-done' : ''}`} title={[name, own].filter(Boolean).join(' · ')} onClick={onOpen}>
+      <span className="aw-cover">{s?.studio ? <PageCanvas series={s.studio.series} doc={s.studio.doc} pics={pics} page={0} width={240} label={`${title} 표지`} /> : shot ? <Shot file={shot} label={`${title} 표지`} /> : s?.job ? <FilmCover path={s.job.cover ?? null} /> : !wait && <Film size={20} aria-hidden="true" />}
+        {wait && <span className={`aw-wait${bare ? '' : ' is-over'}`}>{wait}{more > 1 && ` 외 ${more - 1}`}</span>}</span>
       <span className="aw-info">
-        <span className="aw-when">{s.day === today ? `오늘 ${s.hm}` : when(s)}</span>
+        <span className="aw-when">{!at ? '날짜 정하기 전' : at.day === today ? `오늘 ${at.hm}` : when(at)}</span>
         <span className="aw-text"><b>{name}</b>{own && <span>{own}</span>}</span>
-        <span className="aw-foot"><Badge tone={TONE[s.status] ?? 'outline'}>{s.status}</Badge><span>{isReelLine(s.line) ? '릴스' : '캐러셀'}</span></span>
+        <span className="aw-foot"><Badge tone={TONE[status as AutoSlot['status']] ?? ROUND_TONE[status] ?? 'outline'}>{status}</Badge><span>{round ? (round.place === '홈페이지' ? '홈페이지' : '인스타') : isReelLine(s!.line) ? '릴스' : '캐러셀'}</span></span>
       </span>
     </button>
   )
@@ -244,7 +269,7 @@ function Look({ s, reviews, may, live, place, onSkip, onClose, onFill, onDone }:
     setStep('')
   }
   return (
-    <Modal wide title={`${lineName(s.line, s.form)} · ${when(s)}`} onClose={onClose} actions={<>
+    <Modal wide title={`${isRoundup(s) ? '결산' : lineName(s.line, s.form)} · ${when(s)}`} onClose={onClose} actions={<>
       {may && ['자료 기다림', '확인 대기', '실패'].includes(s.status) && <Button kind="outline" disabled={busy} onClick={() => set('쉼', '이 자리를 비웠습니다.')}>이 자리 쉬기</Button>}
       {may && ['쉼', '실패'].includes(s.status) && <Button kind="outline" disabled={busy} onClick={() => set('다시', '다시 만듭니다.')}>다시 하기</Button>}
       {may && s.status === '승인' && <Button kind="outline" disabled={busy} onClick={() => set('멈춤', '배포를 멈췄습니다.')}>배포 멈추기</Button>}
