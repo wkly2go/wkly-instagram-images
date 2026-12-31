@@ -27,7 +27,7 @@ before(async () => {
   const sql = await readFile(new URL('../supabase/migrations/20261230130000_studio_material_tasks.sql', import.meta.url), 'utf8')
   await db.exec(sql); await db.exec(sql) // 두 번 적용해도 같아야 함
   // ROUTE 폴더 안내만 바꾼 뒤의 정의
-  const later = await readFile(new URL('../supabase/migrations/20261231150000_route_by_area.sql', import.meta.url), 'utf8'), from = later.indexOf('create or replace function private.studio_request_text')
+  const later = await readFile(new URL('../supabase/migrations/20261231210000_route_by_area.sql', import.meta.url), 'utf8'), from = later.indexOf('create or replace function private.studio_request_text')
   await db.exec(later.slice(from, later.indexOf('$$;', from) + 3))
 })
 after(() => db.close())

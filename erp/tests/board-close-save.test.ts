@@ -26,12 +26,12 @@ test('edits made during a save and failed saves are saved again', () => {
 
 test('merges and saves do not lose work done while photos move', () => {
   assert.match(core, /const newFiles = await loadFiles\(remote\.files[\s\S]{0,260}const local = x\.getSceneElementsIncludingDeleted\(\)/, 'read the local scene after the photo download')
-  assert.match(core, /const ver = version\.current[\s\S]{0,1600}api\.saveBoard\(board\.id, sceneForSave\(elements, fileRefs\.current\), ver\)/, 'save with the version read together with the scene')
+  assert.match(core, /const ver = version\.current[\s\S]{0,2800}api\.saveBoard\(board\.id, sceneForSave\(part, fileRefs\.current\), ver\)/, 'save with the version read together with the scene')
 })
 
 test('each board gets its own editor instance', () => {
   assert.match(readFileSync(new URL('../src/pages/Board.tsx', import.meta.url), 'utf8'), /<BoardEditor key=\{query\.get\('id'\) \?\? ''\}/)
-  assert.match(readFileSync(new URL('../src/components/GuestBoards.tsx', import.meta.url), 'utf8'), /<BoardEditorCore key=\{open\.id\}/)
+  assert.match(readFileSync(new URL('../src/components/GuestBoardsView.tsx', import.meta.url), 'utf8'), /<BoardEditorCore key=\{board\.id\}/)
 })
 
 test('server refuses to replace a board that has content with an empty scene', () => {

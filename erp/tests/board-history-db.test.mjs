@@ -23,7 +23,7 @@ before(async () => {
   create policy s on project_boards for select to authenticated using(public.is_active_member());create policy d on project_boards for delete to authenticated using(created_by=auth.uid() or public.is_admin());create policy u on project_boards for update to authenticated using(public.is_active_member());
   grant select,update,delete on project_boards,projects to authenticated;
   create function public.board_live_count(b project_boards)returns int language sql stable as $$select count(*)::int from jsonb_array_elements(b.scene->'elements') e where coalesce(e->>'isDeleted','false')<>'true'$$;`)
-  for (const f of ['20261226110000_board_notes', '20261226150000_board_history_trash_comments']) await db.exec(await readFile(new URL(`../supabase/migrations/${f}.sql`, import.meta.url), 'utf8'))
+  for (const f of ['20261226110000_board_notes', '20261226150000_board_history_trash_comments', '20261231160000_guest_board_versions']) await db.exec(await readFile(new URL(`../supabase/migrations/${f}.sql`, import.meta.url), 'utf8'))
 })
 after(() => db.close())
 async function as(user, sql, args = [], role = 'authenticated') {
@@ -66,6 +66,29 @@ test('지난 모습은 한 보드에 20개까지', async () => {
   const id = await board(scene(T('a', '1')))
   for (let i = 0; i < 25; i++) { await db.query("update board_versions set kept_at=now()-interval '1 hour' where item_id=$1", [id]); await save(KIM, id, scene(T('a', String(i), i + 2))) }
   assert.equal((await kept(id)).length, 20)
+})
+const guestSave = (id, sc) => db.query("update project_boards set scene=$2,version=version+1,updated_by=null,guest_editor='시험 손님',updated_at=now() where id=$1", [id, sc])
+const four = i => scene(T('a', `가${i}`, i + 2), T('b', '2'), T('c', '3'), T('d', '4')), one = i => scene(T('a', `나${i}`, i + 2))
+test('외부인이 4개 · 1개를 되풀이해 40번 저장해도 팀원이 만든 모습이 남고, 외부인 것은 3분에 하나까지만', async () => {
+  const id = await board(scene(T('a', '팀원 글'), T('b', '2'), T('c', '3'), T('d', '4')))
+  for (let i = 0; i < 40; i++) await guestSave(id, i % 2 ? four(i) : one(i))
+  let v = await kept(id)
+  assert.equal(v.length, 1); assert.equal(v[0].saved_by, KIM); assert.equal(v[0].data.elements[0].text, '팀원 글')
+  // 4분씩 쉬어 가며 40번이어도 개수는 20 + 팀원 것 하나
+  for (let i = 0; i < 40; i++) { await db.query("update board_versions set kept_at=kept_at-interval '4 minutes' where item_id=$1", [id]); await guestSave(id, i % 2 ? four(i) : one(i)) }
+  v = await kept(id)
+  assert.equal(v.length, 21)
+  assert.deepEqual(v.filter(x => x.saved_by).map(x => x.data.elements[0].text), ['팀원 글'])
+})
+test('외부인이 아주 큰 버전 · 틀린 버전을 넣어도 되돌리기가 됨', async () => {
+  const id = await board(scene(T('a', '처음'), T('b', '둘')))
+  await guestSave(id, scene(T('a', '바뀜', 3e9), T('b', '둘', 1.5), T('n', '새것', 3e9), T('m', '수가 아님', 'x')))
+  await as(LEE, 'select board_version_restore($1)', [(await kept(id))[0].id])
+  const now = await get(id), e = k => now.scene.elements.find(x => x.id === k)
+  assert.equal(e('a').text, '처음'); assert.equal(e('n').isDeleted, true)
+  for (const x of now.scene.elements) assert.ok(Number.isInteger(x.version) && x.version <= 1_000_100_000, String(x.version))
+  await as(LEE, 'select board_version_restore($1)', [(await kept(id))[0].id])
+  assert.equal((await get(id)).scene.elements.find(x => x.id === 'a').text, '바뀜')
 })
 test('휴지통: 보드를 지우면 노트 · 댓글까지 담기고 그대로 되살아남 · 알림은 다시 안 감', async () => {
   const id = await board(scene(T('a', '글')))

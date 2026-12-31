@@ -1,7 +1,7 @@
 // 외부 협업방 › 화이트보드: 외부인이 보낸 그림을 걸러 내는 규칙 (서버 함수 collab-board/board.ts)
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cleanGuestScene, guestFilePathOk, scenePaths, wouldWipe, EMBED_OK, GUEST_BOARD_MAX_ELEMENTS } from '../supabase/functions/collab-board/board.ts'
+import { cleanGuestScene, elVersions, guestFilePathOk, guestScene, keepSources, keepTombs, scenePaths, wouldWipe, EL_VERSION_JUMP, EL_VERSION_MAX, EMBED_OK, GUEST_BOARD_MAX_ELEMENTS } from '../supabase/functions/collab-board/board.ts'
 import { EMBED_OK as CLIENT_EMBED_OK } from '../src/lib/board.ts'
 
 const B = '11111111-2222-4333-8444-555555555555'
@@ -68,6 +68,38 @@ test('외부인 저장: 내용이 있는 보드를 빈 그림으로 덮어쓰지
   assert.equal(wouldWipe({ elements: [] }, empty), false)
   assert.equal(wouldWipe(null, empty), false)
   assert.equal(wouldWipe({ elements: [el('a')] }, cleanGuestScene({ elements: [el('a', { isDeleted: true })], files: {} }, B, new Set())), false)
+})
+
+test('외부인 저장: 모두 지움 표시로 바꿔 보드를 비우지 못함 (하나는 지워도 됨)', () => {
+  const dead = (...ids: string[]) => cleanGuestScene({ elements: ids.map(i => el(i, { isDeleted: true, version: 2 })), files: {} }, B, new Set())
+  assert.equal(wouldWipe({ elements: [el('a'), el('b'), el('c')] }, dead('a', 'b', 'c')), true)
+  assert.equal(wouldWipe({ elements: [el('a'), el('b')] }, cleanGuestScene({ elements: [el('a', { isDeleted: 1 }), el('b', { isDeleted: 'x' })], files: {} }, B, new Set())), true)
+  assert.equal(wouldWipe({ elements: [el('a'), el('b')] }, cleanGuestScene({ elements: [el('a', { isDeleted: true }), el('b')], files: {} }, B, new Set())), false)
+  assert.equal(wouldWipe({ elements: [el('a')] }, dead('a')), false)
+  assert.equal(wouldWipe({ elements: [el('a', { isDeleted: true }), el('b', { isDeleted: true })] }, dead('a', 'b')), false)
+})
+
+test('외부인 저장: 요소 버전은 1 이상 정수만 · 서버 것보다 크게 앞서지 못함', () => {
+  const server = { elements: [el('a', { version: 40 }), el('r', { version: 100_050 })] }
+  const s = cleanGuestScene({ elements: [el('a', { version: 3e9 }), el('b', { version: 1.5 }), el('c', { version: 0 }), el('d', { version: Infinity }), el('n', { version: 9e15 }), el('r', { version: 100_051 }), el('ok', { version: 7 })], files: {} }, B, new Set(), server)
+  assert.deepEqual([...elVersions(s)], [['a', 40 + EL_VERSION_JUMP], ['n', EL_VERSION_JUMP], ['r', 100_051], ['ok', 7]])
+  assert.ok(s.elements.every(e => (e.version as number) <= EL_VERSION_MAX))
+})
+
+test('드라이브 원본 표시(파일 번호 · 이름)는 외부인에게 안 가고, 외부인이 저장해도 서버 것이 남음', () => {
+  const src = { id: 'driveFile123', name: '내부 원본.pptx' }
+  const server = { elements: [el('f', { customData: { src, name: '첫 장' } }), el('p', { customData: { photo: { src: 'file1' } } }), el('z', { isDeleted: true, customData: { src } })], files: { file1: { id: 'file1', path: `${B}/file1.png` } } }
+  const seen = guestScene(server)
+  assert.ok(!JSON.stringify(seen).includes('driveFile123') && !JSON.stringify(seen).includes('내부 원본'))
+  assert.deepEqual(seen.elements[0].customData, { name: '첫 장' })
+  assert.deepEqual(seen.elements[1].customData, { photo: { src: 'file1' } })
+  // 외부인이 받은 그대로 고쳐 저장 + 남의 파일 번호를 적어 넣은 요소
+  const back = [...seen.elements.map(e => ({ ...e, version: 2 })), el('fake', { customData: { src: { id: 'other', name: '속임' }, name: '새것' } })]
+  const saved = keepTombs(server, keepSources(server, cleanGuestScene({ elements: back, files: {} }, B, scenePaths(server), server)))
+  const by = Object.fromEntries(saved.elements.map(e => [e.id as string, e.customData]))
+  assert.deepEqual(by.f, { name: '첫 장', src })
+  assert.deepEqual(by.fake, { name: '새것' })
+  assert.deepEqual((by.z as { src?: unknown }).src, src)
 })
 
 test('임베드 허용 주소는 화면과 서버가 같음', () => {

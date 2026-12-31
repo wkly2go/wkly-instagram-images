@@ -127,7 +127,7 @@ test('릴스는 맥이 끝내면 확인 대기로', async () => {
   assert.deepEqual((await db.query("select user_id from notifications where link='/review?s=make'")).rows.map(r => r.user_id), [LEAD])
 })
 test('ROUTE 자리는 촬영한 지역만큼: 빈 자리는 치우고, 있던 지역의 시각은 옮기지 않음', async () => {
-  for (let i = 0; i < 2; i++) await db.exec(await sql('20261231150000_route_by_area.sql').then(x => x.slice(0, x.indexOf('-- 촬영 할 일의 폴더 안내'))))
+  for (let i = 0; i < 2; i++) await db.exec(await sql('20261231210000_route_by_area.sql').then(x => x.slice(0, x.indexOf('-- 촬영 할 일의 폴더 안내'))))
   const SAT = (await one(`select (${kst}::date + (13 - extract(isodow from ${kst})::int))::text d`)).d, sync = (...r) => server('select auto_routes_sync($1,$2) n', [SAT, r])
   const has = async () => (await db.query("select day-$1::date d,hm,form from auto_slots where line='route' and day between $1::date and $1::date+1 order by day,hm", [SAT])).rows.map(r => `${r.d} ${r.hm} ${r.form}`)
   await db.query("insert into auto_slots(day,hm,line,form) values($1,'15:00','route','성수'),($1,'18:00','route','홍대')", [SAT])

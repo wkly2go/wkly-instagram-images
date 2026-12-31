@@ -1,5 +1,5 @@
 // 외부 협업방 — 외부인 쪽 (로그인 없음 · 2026-11-17 · docs/EXTERNAL_COLLAB.md)
-//  - 초대 링크(1회용)를 처음 연 기기가 '기기 열쇠'를 받아 이 브라우저에 저장 → 그 뒤로는 열쇠로만 서버 함수 collab 을 부름
+//  - 초대 링크(같은 사람의 기기 두 대까지)를 연 기기가 '기기 열쇠'를 받아 이 브라우저에 저장 → 그 뒤로는 열쇠로만 서버 함수 collab 을 부름
 //  - 같은 링크를 같은 기기에서 다시 열면 저장된 열쇠로 들어감 (링크 해시 앞 16자로 찾음 · 링크 자체는 저장하지 않음)
 //  - DB 에 직접 접근하지 않음 (외부인은 테이블 권한이 없음)
 import type { CollabEvent, CollabFileRef, CollabMessage, CollabRole } from './types'
@@ -15,6 +15,8 @@ export interface GuestKey {
   invite: string
   title?: string
   saved_at: string
+  /** 들어온 뒤 이름을 아직 확인하지 않음 */
+  ask_name?: boolean
 }
 export interface GuestMe {
   id: string
@@ -39,10 +41,19 @@ export interface GuestPeople {
   u: Record<string, { name: string; title: string | null; org: string }>
   g: Record<string, { name: string; org: string | null; role: string }>
 }
+/** 이 방을 함께 보는 사람 (팀원은 방을 연 사람만) */
+export interface GuestMember { id: string; name: string; org: string | null; side: 'team' | 'guest'; last_seen: string | null }
+export interface GuestRead { id: string; name: string; side: 'team' | 'guest'; upto: number }
 export interface GuestSync {
   me: GuestMe
   messages: CollabMessage[]
   people: GuestPeople
+  /** 지운 글 번호 (평소 10분 안 · 전체를 받을 때 30일 안) */
+  gone?: number[]
+  members?: GuestMember[]
+  reads?: GuestRead[]
+  /** 처음 받을 때: 앞 대화가 더 있음 */
+  more?: boolean
   room?: GuestRoomInfo
   events?: CollabEvent[]
 }
@@ -96,6 +107,11 @@ export function rememberTitle(roomId: string, title: string) {
   if (hit && hit.title !== title) saveKeys(list.map(k => (k.room_id === roomId ? { ...k, title } : k)))
 }
 
+/** 이름을 확인했음 */
+export function nameAsked(roomId: string) {
+  saveKeys(loadKeys().map(k => (k.room_id === roomId ? { ...k, ask_name: undefined } : k)))
+}
+
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('')
 async function inviteTag(invite: string): Promise<string> {
   return hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(invite))).slice(0, 16)
@@ -124,8 +140,8 @@ export async function openInvite(invite: string): Promise<GuestKey> {
   const tag = await inviteTag(invite)
   const hit = loadKeys().find(k => k.invite === tag)
   if (hit) return hit
-  const r = await call<{ key: string; room_id: string }>('redeem', { invite })
-  const entry: GuestKey = { room_id: r.room_id, key: r.key, invite: tag, saved_at: new Date().toISOString() }
+  const r = await guestApi.redeem(invite)
+  const entry: GuestKey = { room_id: r.room_id, key: r.key, invite: tag, saved_at: new Date().toISOString(), ask_name: true }
   saveKeys([entry, ...loadKeys().filter(k => k.room_id !== r.room_id)])
   return entry
 }
@@ -136,6 +152,9 @@ export async function inviteKnown(invite: string): Promise<boolean> {
 }
 
 export const guestApi = {
+  redeem: (invite: string) => call<{ key: string; room_id: string; name?: string }>('redeem', { invite }),
+  older: (key: string, before: number) => call<{ messages: CollabMessage[]; people: GuestPeople; more: boolean }>('older', { before }, key),
+  rename: (key: string, name: string) => call<{ me: GuestMe }>('rename', { name }, key),
   sync: (key: string, since: number, full: boolean) => call<GuestSync>('sync', { since, full }, key),
   post: (key: string, body: string, files: string[]) => call<{ message: CollabMessage }>('post', { body, files }, key),
   read: (key: string, upto: number) => call<{ ok: boolean }>('read', { upto }, key),
@@ -148,7 +167,7 @@ export const guestApi = {
   },
   boards: async (key: string) => (await call<{ boards: GuestBoard[] }>('boards', {}, key, 'collab-board')).boards,
   boardGet: (key: string, boardId: string) => call<{ board: GuestBoard; scene: unknown; urls: Record<string, string>; live_key?: string }>('board_get', { board_id: boardId }, key, 'collab-board'),
-  boardVersion: async (key: string, boardId: string) => (await call<{ version: number }>('board_ver', { board_id: boardId }, key, 'collab-board')).version,
+  boardVersion: (key: string, boardId: string) => call<{ version: number; live_key?: string | null }>('board_ver', { board_id: boardId }, key, 'collab-board'),
   boardSave: (key: string, boardId: string, scene: unknown, version: number) => call<{ ok: boolean; version: number; scene?: unknown; updated_by_name?: string }>('board_save', { board_id: boardId, scene, version }, key, 'collab-board'),
   /** 사진 올릴 주소 (이미 있으면 exists) */
   boardUpload: (key: string, boardId: string, path: string, mime: string) => call<{ url?: string; exists?: boolean }>('board_upload', { board_id: boardId, path, mime }, key, 'collab-board'),

@@ -4,32 +4,22 @@
 //  - 외부인이 쓴 글은 담당 · 참여 팀원에게 알림 (서버 함수가 보냄)
 import { officeKind, openOffice } from '../lib/office'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUp, CalendarDays, Download, ExternalLink, Eye, Folder, Link2, Lock, MessageSquare, MonitorSmartphone, Paperclip, PenLine, Pencil, Plus, Settings2, Trash2, UserPlus, X } from 'lucide-react'
+import { CalendarDays, Download, ExternalLink, Eye, Folder, Lock, MessageSquare, MonitorSmartphone, Paperclip, PenLine, Pencil, Plus, Settings2, Trash2, UserPlus } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
 import { useRouter } from '../lib/router'
-import { collabInviteUrl } from '../lib/collabApi'
+import { collabCompany, freshLink, NEW_ROOM_TITLE } from '../lib/collabStaff'
 import { putResumable } from '../lib/collabGuest'
 import { relativeLabel } from '../lib/date'
-import { COLLAB_EVENT_KINDS, COLLAB_ROLES, projectBrand, type CollabDriveFile, type CollabEvent, type CollabEventKind, type CollabFileRef, type CollabGuest, type CollabLink, type CollabMessage, type CollabRole, type CollabRoom, type Project } from '../lib/types'
+import { COLLAB_EVENT_KINDS, COLLAB_ROLES, type CollabDriveFile, type CollabEvent, type CollabEventKind, type CollabFileRef, type CollabGuest, type CollabLink, type CollabRoom, type Project } from '../lib/types'
 import { ask } from './Ask'
 import { Button, Field, Modal, SectionHead } from './ui'
+import { CollabChat, sizeLabel, useCollabUnread } from './CollabChat'
+import { EMPTY_INVITE, GuestLine, InviteFields, LinkBox } from './CollabInvite'
 import './CollabSection.css'
 
-const COMPANY = { AR: '아트리어디자인스튜디오', TW: '더위클리컴퍼니', RS: '더위클리컴퍼니' } as const
 const kst = (iso: string) => new Date(new Date(iso).getTime() + 9 * 3600e3).toISOString()
-const sizeLabel = (n: number | null) => (n == null ? '' : n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))}KB` : `${(n / 1024 / 1024).toFixed(1)}MB`)
 const dot = (ymd: string | null) => (ymd ? ymd.replace(/-/g, '.') : '')
 const todayKst = () => kst(new Date().toISOString()).slice(0, 10)
-const guestState = (g: CollabGuest) =>
-  g.revoked_at ? { label: '해제됨', tone: 'off' } : Date.parse(g.expires_at) < Date.now() ? { label: '기간 끝', tone: 'off' } : g.last_seen_at ? { label: `접속 ${relativeLabel(g.last_seen_at)}`, tone: 'on' } : { label: '아직 안 들어옴', tone: 'wait' }
-async function copy(text: string, toast: (m: string) => void, ok: string) {
-  try {
-    await navigator.clipboard.writeText(text)
-    toast(ok)
-  } catch {
-    toast('자동 복사가 막혀 있습니다. 글자를 길게 눌러 직접 복사해 주세요.')
-  }
-}
 
 export function CollabSection({ project }: { project: Project }) {
   const { api, version } = useApp()
@@ -49,6 +39,8 @@ export function CollabSection({ project }: { project: Project }) {
   useEffect(() => {
     if (focus && room?.id === focus) box.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }, [focus, room?.id])
+  const { unread, reload: reloadUnread } = useCollabUnread(rooms.some(r => !r.closed_at))
+  const total = rooms.reduce((n, r) => n + (unread[r.id] ?? 0), 0)
   const live = data.guests.filter(g => !g.revoked_at && Date.parse(g.expires_at) > Date.now())
 
   return (
@@ -58,7 +50,8 @@ export function CollabSection({ project }: { project: Project }) {
         count={live.length ? `${live.length}명` : undefined}
         right={
           <span className="row gap-6">
-            <span className="t-cap hide-phone">거래처 · 협력사가 로그인 없이 링크로 이 방 하나만 봅니다</span>
+            {total > 0 && <span className="cl-unread" title="안 읽은 외부인 글">새 글 {total}</span>}
+            <span className="t-cap hide-phone">로그인 없이 이 방 하나만 봅니다</span>
             <Button kind="outline" size="sm" onClick={() => setCreating(true)}>
               <Plus size={13} /> 방
             </Button>
@@ -70,7 +63,7 @@ export function CollabSection({ project }: { project: Project }) {
           <Lock size={16} />
           <div>
             <b>발주처 · 협력사와 함께 쓰는 방</b>
-            <p>대화 · 자료(드라이브 <span className="nowrap">01.협의자료</span>/<span className="nowrap">03.외부공유</span>) · 공유 일정을 이 프로젝트 안에서 나눕니다. 초대받은 사람은 그 방 하나만 볼 수 있고, 링크는 처음 연 기기에서만 열립니다.</p>
+            <p>대화 · 자료(드라이브 <span className="nowrap">01.협의자료</span>/<span className="nowrap">03.외부공유</span>) · 공유 일정을 이 프로젝트 안에서 나눕니다. 초대받은 사람은 그 방 하나만 볼 수 있고, 링크는 받은 분의 기기 두 대까지만 열립니다.</p>
           </div>
           <Button size="sm" onClick={() => setCreating(true)}>
             방 만들기
@@ -84,11 +77,12 @@ export function CollabSection({ project }: { project: Project }) {
                 <button key={r.id} type="button" role="tab" aria-selected={r.id === room?.id} className={`cl-room-tab${r.id === room?.id ? ' on' : ''}${r.closed_at ? ' closed' : ''}`} onClick={() => setPicked(r.id)}>
                   {r.title}
                   {r.closed_at && <span> · 닫힘</span>}
+                  {!!unread[r.id] && <span className="cl-unread">{unread[r.id]}</span>}
                 </button>
               ))}
             </div>
           )}
-          {room && <RoomPanel key={room.id} room={room} project={project} guests={data.guests.filter(g => g.room_id === room.id)} events={data.events.filter(e => e.room_id === room.id)} onChange={reload} />}
+          {room && <RoomPanel key={room.id} room={room} project={project} guests={data.guests.filter(g => g.room_id === room.id)} events={data.events.filter(e => e.room_id === room.id)} unread={unread[room.id] ?? 0} onRead={reloadUnread} onChange={reload} />}
         </>
       )}
       {creating && (
@@ -109,7 +103,7 @@ export function CollabSection({ project }: { project: Project }) {
 
 function CreateRoom({ project, first, onClose, onDone }: { project: Project; first: boolean; onClose: () => void; onDone: (id: string) => void }) {
   const { api, toast } = useApp()
-  const [title, setTitle] = useState(first ? `${project.name} 협업방` : '')
+  const [title, setTitle] = useState(first ? NEW_ROOM_TITLE : '')
   const [intro, setIntro] = useState('')
   const [busy, setBusy] = useState(false)
   const save = async () => {
@@ -143,17 +137,17 @@ function CreateRoom({ project, first, onClose, onDone }: { project: Project; fir
     >
       <p className="t-small cl-note">한 방 = 같은 내용을 봐도 되는 사람들. 발주처와 협력사는 방을 나눠 주세요 (단가 · 공정 이야기가 서로 보이지 않게).</p>
       <Field label="방 이름 (외부인에게 보임)">
-        <input className="input" value={title} maxLength={80} onChange={e => setTitle(e.target.value)} placeholder="예: 로제코커피 발주처방 / 시공 협력사방" autoFocus />
+        <input className="input" value={title} maxLength={80} onChange={e => setTitle(e.target.value)} placeholder="예: 예시 매장 발주처방" autoFocus />
       </Field>
       <Field label="첫 화면 안내 (선택 · 외부인에게 보임)">
-        <textarea className="textarea" rows={3} maxLength={1000} value={intro} onChange={e => setIntro(e.target.value)} placeholder="예: 공사 기간 중 문의 · 자료는 이 방에 남겨 주세요. 담당: 박서연 (평일 9–18시)" />
+        <textarea className="textarea" rows={3} maxLength={1000} value={intro} onChange={e => setIntro(e.target.value)} placeholder="예: 공사 기간 중 문의 · 자료는 이 방에 남겨 주세요. 평일 9시부터 18시까지 답합니다." />
       </Field>
     </Modal>
   )
 }
 
 type Tab = 'chat' | 'files' | 'events' | 'boards'
-function RoomPanel({ room, project, guests, events, onChange }: { room: CollabRoom; project: Project; guests: CollabGuest[]; events: CollabEvent[]; onChange: () => void }) {
+function RoomPanel({ room, project, guests: given, events, unread, onRead, onChange }: { room: CollabRoom; project: Project; guests: CollabGuest[]; events: CollabEvent[]; unread: number; onRead: () => void; onChange: () => void }) {
   const { api, toast } = useApp()
   const [tab, setTab] = useState<Tab>('chat')
   const [inviting, setInviting] = useState(false)
@@ -161,12 +155,19 @@ function RoomPanel({ room, project, guests, events, onChange }: { room: CollabRo
   const [editing, setEditing] = useState<CollabGuest | null>(null)
   const [devices, setDevices] = useState<CollabGuest | null>(null)
   const [settings, setSettings] = useState(false)
+  // 접속 · 읽음은 대화를 보는 동안 다시 받아 옴
+  const [guests, setGuests] = useState(given)
+  useEffect(() => setGuests(given), [given.map(g => `${g.id}${g.name}${g.org}${g.role}${g.can_upload}${g.expires_at}${g.revoked_at}`).join()])
+  const [linkTick, setLinkTick] = useState(0)
+  const { data: links } = useAsync(() => (given.length ? api.listCollabLinks(room.id).catch(() => null) : Promise.resolve(null)), [room.id, given.length, linkTick], null as CollabLink[] | null)
   const shown = guests.filter(g => !g.revoked_at).concat(guests.filter(g => g.revoked_at))
   const upcoming = events.filter(e => (e.end_day ?? e.day) >= todayKst()).length
   const relink = async (g: CollabGuest) => {
     try {
-      const token = await api.relinkCollabGuest(g.id)
-      setLink({ guest: g, token })
+      const r = await freshLink(api, g)
+      setLink({ guest: g, token: r.token })
+      setLinkTick(t => t + 1)
+      if (r.extended) { toast('접속 기간을 30일 늘렸습니다.'); onChange() }
     } catch (e) {
       toast(e instanceof Error ? e.message : '링크를 만들지 못했습니다.')
     }
@@ -201,34 +202,20 @@ function RoomPanel({ room, project, guests, events, onChange }: { room: CollabRo
       </div>
       <div className="cl-guests">
         {!shown.length && <span className="t-cap">아직 초대한 사람이 없습니다. [초대]로 링크를 만들어 카카오톡 · 메일로 보내 주세요.</span>}
-        {shown.map(g => {
-          const st = guestState(g)
-          return (
-            <div key={g.id} className={`cl-guest ${st.tone}`}>
-              <span className="cl-guest-name">
-                <b>{g.name}</b>
-                {g.org && <span>{g.org}</span>}
-                <span className="cl-role">{g.role}</span>
-              </span>
-              <span className={`cl-state ${st.tone}`}>{st.label}</span>
-              {!g.revoked_at && (
-                <button type="button" className="cl-mini" onClick={() => void relink(g)} title="새 초대 링크 (다른 기기 · 링크를 잃어버렸을 때)">
-                  <Link2 size={12} /> 새 링크
-                </button>
-              )}
-              <button type="button" className="cl-mini" onClick={() => setDevices(g)} title="들어온 기기 · 끊기">
-                <MonitorSmartphone size={12} /> 기기
-              </button>
-              <button type="button" className="cl-mini" onClick={() => setEditing(g)} title="이름 · 기간 · 올리기 허용 · 해제">
-                <Pencil size={12} />
-              </button>
-            </div>
-          )
-        })}
+        {shown.map(g => (
+          <GuestLine key={g.id} guest={g} links={links} onRelink={relink} more={<>
+            <button type="button" className="cl-mini" onClick={() => setDevices(g)} title="들어온 기기 · 끊기">
+              <MonitorSmartphone size={12} /> 기기
+            </button>
+            <button type="button" className="cl-mini" onClick={() => setEditing(g)} title="이름 · 기간 · 올리기 허용 · 해제" aria-label={`${g.name} 고치기`}>
+              <Pencil size={12} />
+            </button>
+          </>} />
+        ))}
       </div>
       <nav className="cl-tabs" role="tablist">
         <button type="button" role="tab" aria-selected={tab === 'chat'} className={tab === 'chat' ? 'on' : ''} onClick={() => setTab('chat')}>
-          <MessageSquare size={14} /> 대화
+          <MessageSquare size={14} /> 대화{unread > 0 && <span className="cl-unread">{unread}</span>}
         </button>
         <button type="button" role="tab" aria-selected={tab === 'files'} className={tab === 'files' ? 'on' : ''} onClick={() => setTab('files')}>
           <Folder size={14} /> 자료
@@ -240,7 +227,7 @@ function RoomPanel({ room, project, guests, events, onChange }: { room: CollabRo
           <PenLine size={14} /> 위클리 보드
         </button>
       </nav>
-      {tab === 'chat' && <StaffChat room={room} guests={guests} />}
+      {tab === 'chat' && <CollabChat room={room} guests={given} onRead={onRead} onGuests={setGuests} />}
       {tab === 'files' && <StaffFiles room={room} guests={guests} onFolder={onChange} />}
       {tab === 'events' && <StaffEvents room={room} events={events} onChange={onChange} />}
       {tab === 'boards' && <StaffBoards room={room} project={project} />}
@@ -257,7 +244,7 @@ function RoomPanel({ room, project, guests, events, onChange }: { room: CollabRo
       )}
       {link && <LinkModal project={project} room={room} guest={link.guest} token={link.token} onClose={() => setLink(null)} />}
       {editing && <GuestModal guest={editing} onClose={() => setEditing(null)} onDone={() => { setEditing(null); onChange() }} />}
-      {devices && <DevicesModal room={room} guest={devices} onClose={() => setDevices(null)} />}
+      {devices && <DevicesModal room={room} guest={devices} onClose={() => { setDevices(null); setLinkTick(t => t + 1) }} />}
       {settings && <RoomSettings room={room} onClose={() => setSettings(false)} onDone={() => { setSettings(false); onChange() }} />}
     </div>
   )
@@ -345,192 +332,6 @@ function StaffBoards({ room, project }: { room: CollabRoom; project: Project }) 
             )
           })}
         </ul>
-      )}
-    </div>
-  )
-}
-
-// ── 대화 ──────────────────────────────────────────────────────────────────
-function StaffChat({ room, guests }: { room: CollabRoom; guests: CollabGuest[] }) {
-  const { api, me, profileName, toast } = useApp()
-  const [msgs, setMsgs] = useState<CollabMessage[]>([])
-  const [text, setText] = useState('')
-  const [files, setFiles] = useState<{ file: File; ratio: number; ref?: CollabFileRef; error?: string }[]>([])
-  const [sending, setSending] = useState(false)
-  const list = useRef<HTMLDivElement>(null)
-  const pick = useRef<HTMLInputElement>(null)
-  const byGuest = useMemo(() => new Map(guests.map(g => [g.id, g])), [guests])
-  const load = useCallback(async () => {
-    try {
-      setMsgs(await api.listCollabMessages(room.id))
-    } catch {
-      /* 다음 변경 때 다시 */
-    }
-  }, [api, room.id])
-  useEffect(() => {
-    void load()
-    return api.subscribeChanges(['collab_messages'], () => void load(), `room_id=eq.${room.id}`)
-  }, [api, load, room.id])
-  useEffect(() => {
-    const el = list.current
-    if (el) el.scrollTop = el.scrollHeight
-  }, [msgs.length])
-
-  const upload = async (picked: File[]) => {
-    const base = files.length
-    setFiles(f => [...f, ...picked.map(file => ({ file, ratio: 0 }))])
-    for (const [i, file] of picked.entries()) {
-      const at = (patch: Partial<{ ratio: number; ref: CollabFileRef; error: string }>) => setFiles(f => f.map((x, j) => (j === base + i ? { ...x, ...patch } : x)))
-      try {
-        const url = await api.collabUploadStart(room.id, { name: file.name, mime: file.type || 'application/octet-stream', size: file.size })
-        const id = await putResumable(url, file, ratio => at({ ratio }))
-        at({ ratio: 1, ref: await api.collabUploaded(room.id, id) })
-      } catch (e) {
-        at({ error: e instanceof Error ? e.message : '올리지 못했습니다.' })
-      }
-    }
-  }
-  const ready = files.filter(f => f.ref).map(f => f.ref!)
-  const uploading = files.some(f => !f.ref && !f.error)
-  const send = async () => {
-    if ((!text.trim() && !ready.length) || sending || uploading) return
-    setSending(true)
-    try {
-      const m = await api.postCollabMessage(room.id, text, ready)
-      setMsgs(x => (x.some(y => y.id === m.id) ? x : [...x, m]))
-      setText('')
-      setFiles([])
-    } catch (e) {
-      toast(e instanceof Error ? e.message : '보내지 못했습니다.')
-    } finally {
-      setSending(false)
-    }
-  }
-  const hide = async (m: CollabMessage) => {
-    if (!(await ask('이 메시지를 지울까요? 외부인 화면에서도 "삭제된 메시지"로 바뀝니다.'))) return
-    try {
-      await api.hideCollabMessage(m.id)
-      void load()
-    } catch (e) {
-      toast(e instanceof Error ? e.message : '지우지 못했습니다.')
-    }
-  }
-  const open = async (f: CollabFileRef, inline: boolean) => {
-    if (inline && officeKind(f.name, f.mime) && openOffice({ name: f.name, file: async () => { const r = await fetch(await api.collabFileUrl(room.id, f.id, false)); if (!r.ok) throw new Error('파일을 받지 못했습니다.'); return r.blob() } })) return
-    const w = inline ? window.open('', '_blank') : null
-    if (w) w.opener = null
-    try {
-      const url = await api.collabFileUrl(room.id, f.id, inline)
-      if (w) w.location.href = url
-      else window.location.href = url
-    } catch (e) {
-      w?.close()
-      toast(e instanceof Error ? e.message : '파일을 열지 못했습니다.')
-    }
-  }
-  let lastDay = ''
-  return (
-    <div className="cl-chat">
-      <div className="cl-msgs" ref={list}>
-        {!msgs.length && <div className="cl-quiet">아직 대화가 없습니다. 여기 쓴 글은 초대받은 외부인에게 보입니다 — 내부 이야기 · 금액은 적지 마세요.</div>}
-        {msgs.map(m => {
-          const day = kst(m.created_at).slice(0, 10)
-          const sep = day !== lastDay
-          lastDay = day
-          const g = m.guest_id ? byGuest.get(m.guest_id) : null
-          const mine = m.user_id === me.id
-          return (
-            <div key={m.id}>
-              {sep && <div className="cl-day">{dot(day)}</div>}
-              <div className={`cl-msg${m.guest_id ? ' guest' : ''}${mine ? ' mine' : ''}`}>
-                <div className="cl-who">
-                  <b>{g ? g.name : profileName(m.user_id)}</b>
-                  {g ? <span className="cl-ext">외부 · {g.org ?? g.role}</span> : null}
-                  <time>{kst(m.created_at).slice(11, 16)}</time>
-                  {mine && !m.deleted_at && (
-                    <button type="button" className="cl-x" aria-label="지우기" onClick={() => void hide(m)}>
-                      <Trash2 size={12} />
-                    </button>
-                  )}
-                </div>
-                <div className={`cl-body${m.deleted_at ? ' gone' : ''}`}>{m.deleted_at ? '삭제된 메시지' : m.body}</div>
-                {!m.deleted_at && m.files.length > 0 && (
-                  <div className="cl-files">
-                    {m.files.map(f => (
-                      <span key={f.id} className="cl-file">
-                        <Paperclip size={12} />
-                        <button type="button" className="cl-name cl-ell" onClick={() => void open(f, true)} title={`${f.name} 열기`}>{f.name}</button>
-                        <span className="t-cap">{sizeLabel(f.size)}</span>
-                        <button type="button" onClick={() => void open(f, true)} aria-label="보기">
-                          <Eye size={12} />
-                        </button>
-                        <button type="button" onClick={() => void open(f, false)} aria-label="받기">
-                          <Download size={12} />
-                        </button>
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          )
-        })}
-      </div>
-      {room.closed_at ? (
-        <div className="cl-quiet">닫힌 방입니다. 방 설정에서 다시 열 수 있습니다.</div>
-      ) : (
-        <div className="cl-compose">
-          {files.length > 0 && (
-            <div className="cl-pending">
-              {files.map((f, i) => (
-                <span key={i} className={`cl-pend${f.error ? ' bad' : ''}`} title={f.error ?? ''}>
-                  {f.file.name}
-                  {f.error ? ' · 실패' : f.ref ? '' : ` · ${Math.round(f.ratio * 100)}%`}
-                  <button type="button" aria-label="빼기" onClick={() => setFiles(x => x.filter((_, j) => j !== i))}>
-                    <X size={11} />
-                  </button>
-                </span>
-              ))}
-            </div>
-          )}
-          <div className="cl-compose-row">
-            {room.drive_folder_id && (
-              <>
-                <button type="button" className="cl-icon" aria-label="파일 붙이기" onClick={() => pick.current?.click()}>
-                  <Paperclip size={14} />
-                </button>
-                <input
-                  ref={pick}
-                  type="file"
-                  multiple
-                  hidden
-                  onChange={e => {
-                    const picked = [...(e.target.files ?? [])]
-                    e.target.value = ''
-                    if (picked.length) void upload(picked.slice(0, 10))
-                  }}
-                />
-              </>
-            )}
-            <textarea
-              className="textarea"
-              rows={1}
-              value={text}
-              maxLength={4000}
-              placeholder="외부인에게 보이는 메시지 (Enter 보내기 · Shift+Enter 줄바꿈)"
-              onChange={e => setText(e.target.value)}
-              onKeyDown={e => {
-                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                  e.preventDefault()
-                  void send()
-                }
-              }}
-            />
-            <button type="button" className="cl-send" aria-label="보내기" disabled={sending || uploading || (!text.trim() && !ready.length)} onClick={() => void send()}>
-              <ArrowUp size={14} />
-            </button>
-          </div>
-        </div>
       )}
     </div>
   )
@@ -763,9 +564,10 @@ function EventModal({ room, value, onClose, onDone }: { room: CollabRoom; value:
 // ── 초대 · 링크 · 외부인 · 기기 · 방 설정 ────────────────────────────────
 function InviteModal({ room, onClose, onDone }: { room: CollabRoom; onClose: () => void; onDone: (r: { guest: CollabGuest; token: string }) => void }) {
   const { api, toast } = useApp()
-  const [v, setV] = useState({ name: '', org: '', role: '발주처' as CollabRole, days: 60, can_upload: true })
+  const [v, setV] = useState(EMPTY_INVITE)
   const [busy, setBusy] = useState(false)
   const save = async () => {
+    if (busy) return
     if (!v.name.trim()) return toast('이름을 적어 주세요.')
     setBusy(true)
     try {
@@ -778,7 +580,7 @@ function InviteModal({ room, onClose, onDone }: { room: CollabRoom; onClose: () 
   }
   return (
     <Modal
-      title={`초대 — ${room.title}`}
+      title={`${room.title}에 초대`}
       onClose={onClose}
       actions={
         <>
@@ -786,49 +588,22 @@ function InviteModal({ room, onClose, onDone }: { room: CollabRoom; onClose: () 
             취소
           </Button>
           <Button onClick={() => void save()} disabled={busy}>
-            {busy ? '만드는 중…' : '초대 링크 만들기'}
+            {busy ? '만드는 중…' : '링크 만들기'}
           </Button>
         </>
       }
     >
-      <div className="row gap-8 wrap">
-        <Field label="이름 (방에 보이는 이름)">
-          <input className="input" value={v.name} maxLength={40} onChange={e => setV({ ...v, name: e.target.value })} placeholder="예: 김민지 과장" autoFocus />
-        </Field>
-        <Field label="회사 (선택)">
-          <input className="input" value={v.org} maxLength={60} onChange={e => setV({ ...v, org: e.target.value })} placeholder="예: 로제코커피" />
-        </Field>
-      </div>
-      <div className="row gap-6 wrap cl-pick">
-        <span className="t-cap">역할</span>
-        {COLLAB_ROLES.map(r => (
-          <button key={r} type="button" className={`chip ${v.role === r ? 'active' : ''}`} onClick={() => setV({ ...v, role: r })}>
-            {r}
-          </button>
-        ))}
-      </div>
-      <div className="row gap-6 wrap cl-pick">
-        <span className="t-cap">접속 기간</span>
-        {[30, 60, 90, 180].map(d => (
-          <button key={d} type="button" className={`chip ${v.days === d ? 'active' : ''}`} onClick={() => setV({ ...v, days: d })}>
-            {d}일
-          </button>
-        ))}
-      </div>
+      <InviteFields value={v} onChange={setV} autoFocus onEnter={() => void save()} />
       <label className="row gap-6 cl-pick">
         <input type="checkbox" className="nm-switch" checked={v.can_upload} onChange={e => setV({ ...v, can_upload: e.target.checked })} />
         <span className="t-small">파일 올리기 허용 (드라이브 방 폴더로 들어감)</span>
       </label>
-      <p className="t-cap cl-note">링크는 다음 화면에서 한 번만 보입니다. 14일 안에 처음 연 기기 한 대에서만 열리니, 팀원이 직접 눌러 확인하지 마세요.</p>
+      <p className="t-cap cl-note">링크는 다음 화면에서 한 번만 보입니다. 14일 안에 열어야 하고, 같은 분의 기기 두 대까지 연결됩니다.</p>
     </Modal>
   )
 }
 
 function LinkModal({ project, room, guest, token, onClose }: { project: Project; room: CollabRoom; guest: CollabGuest; token: string; onClose: () => void }) {
-  const { me, toast } = useApp()
-  const url = collabInviteUrl(token)
-  const company = room.company?.trim() || COMPANY[projectBrand(project)]
-  const message = `안녕하세요, ${company} ${me.name}입니다.\n${room.title} 초대 링크를 보내 드립니다. 아래 링크를 열고 '협업방 들어가기'를 누르시면 로그인 없이 대화 · 자료 · 일정을 함께 보실 수 있습니다.\n(이 링크는 처음 여신 기기에서만 열립니다. 같은 기기에서는 다음에도 이 링크로 들어오시면 되고, 다른 기기에서 보시려면 말씀해 주세요.)\n\n${url}`
   return (
     <Modal
       title={`${guest.name}님 초대 링크`}
@@ -839,22 +614,7 @@ function LinkModal({ project, room, guest, token, onClose }: { project: Project;
         </Button>
       }
     >
-      <p className="t-small">카카오톡 · 메일로 직접 보내 주세요 (인트라넷이 대신 보내지 않습니다). 이 창을 닫으면 링크를 다시 볼 수 없습니다 — 잃어버리면 [새 링크].</p>
-      <div className="row gap-6 cl-linkbox">
-        <input className="input grow" readOnly value={url} onFocus={e => e.currentTarget.select()} aria-label="초대 링크" />
-        <Button size="sm" onClick={() => void copy(url, toast, '링크를 복사했습니다.')}>
-          링크 복사
-        </Button>
-      </div>
-      <Field label="보낼 안내 문구">
-        <textarea className="textarea" rows={6} readOnly value={message} onFocus={e => e.currentTarget.select()} />
-      </Field>
-      <div className="row gap-6">
-        <Button kind="outline" size="sm" onClick={() => void copy(message, toast, '안내 문구를 복사했습니다.')}>
-          안내 문구 복사
-        </Button>
-        <span className="t-cap">⚠ 직접 눌러 보면 그 기기에 묶여 상대가 열 수 없습니다.</span>
-      </div>
+      <LinkBox guest={guest.name} token={token} company={collabCompany(room, project)} room={room.title} />
     </Modal>
   )
 }
@@ -954,7 +714,7 @@ function DevicesModal({ room, guest, onClose }: { room: CollabRoom; guest: Colla
       {loading && <p className="t-cap">불러오는 중…</p>}
       {!loading && !mine.length && <p className="t-cap">기록이 없습니다.</p>}
       {mine.map(l => {
-        const state = l.revoked_at ? '끊김' : l.pending ? (Date.parse(l.invite_expires_at) < Date.now() ? '링크 기간 지남' : '링크 아직 안 엶') : '사용 중'
+        const state = l.revoked_at ? '끊김' : l.pending ? (Date.parse(l.invite_expires_at) < Date.now() ? '링크 기간 지남' : '링크 아직 안 엶') : l.uses_left ? '사용 중 · 한 대 더 연결 가능' : '사용 중'
         return (
           <div key={l.id} className="cl-device">
             <MonitorSmartphone size={14} />

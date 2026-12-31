@@ -15,7 +15,8 @@ export function SlidePanel({ pages, current, readOnly, onGo, onMove, onDuplicate
   onDelete: (id: string) => void
   onNew: () => void
   onText: () => void
-  onFiles: () => void
+  /** 없으면 파일 단추를 숨김 (올릴 수 없는 외부인) */
+  onFiles?: () => void
   onPresent: (from: number) => void
   onClose: () => void
   /** 레이어 목록으로 바꾸기 (피그마 왼쪽 칸 · 2026-12-19) */
@@ -70,7 +71,7 @@ export function SlidePanel({ pages, current, readOnly, onGo, onMove, onDuplicate
       {!readOnly && <div className="slide-panel-tools">
         <button type="button" className="btn btn-primary btn-sm" onClick={onNew} title="틀을 골라 글을 적고 넣음 (회의록 · 제목 + 본문 · 두 칸 …)"><Plus size={13} /> 새 슬라이드</button>
         <button type="button" className="btn btn-outline btn-sm" onClick={onText} disabled={!pages.length} title="지금 슬라이드에 글 상자 하나 — 넣은 뒤 바로 입력"><Type size={13} /> 글</button>
-        <button type="button" className="btn btn-outline btn-sm" onClick={onFiles} disabled={!!busy} title="어떤 파일이든 슬라이드로 (PDF · PPT · 사진 · 워드 · 한글 · 엑셀 · 글) — 보드에 끌어다 놓아도 됨"><FileUp size={13} /> {busy || '파일'}</button>
+        {onFiles && <button type="button" className="btn btn-outline btn-sm" onClick={onFiles} disabled={!!busy} title="어떤 파일이든 슬라이드로 (PDF · PPT · 사진 · 워드 · 한글 · 엑셀 · 글) — 보드에 끌어다 놓아도 됨"><FileUp size={13} /> {busy || '파일'}</button>}
       </div>}
       <ol className="slide-list">
         {pages.map((p, i) => (
@@ -89,7 +90,7 @@ export function SlidePanel({ pages, current, readOnly, onGo, onMove, onDuplicate
           </li>
         ))}
       </ol>
-      {!pages.length && <p className="t-cap slide-empty">아직 슬라이드가 없습니다. '새 슬라이드'나 '파일'로 시작하세요.</p>}
+      {!pages.length && <p className="t-cap slide-empty">아직 슬라이드가 없습니다. {onFiles ? "'새 슬라이드'나 '파일'로 시작하세요." : "'새 슬라이드'로 시작하세요."}</p>}
     </aside>
   )
 }

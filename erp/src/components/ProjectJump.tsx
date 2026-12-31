@@ -4,7 +4,7 @@ import './ProjectJump.css'
 
 const PLACES: [string, string][] = [
   ['자료', '.sdocs'], ['위클리 보드', '.sdocs + .section'], ['할 일', '.proj-top3'], ['재무', '.fin-viz'], ['협력업체', '.fin-viz + .section'],
-  ['현장', '.proj-site'], ['드라이브', '.drive-drop'], ['대화', '.ptalk'],
+  ['현장', '.proj-site'], ['드라이브', '.drive-drop'], ['대화', '.ptalk'], ['외부 협업방', '.cl'],
 ]
 
 function jumpTo(from: HTMLElement | null, selector: string) {

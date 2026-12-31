@@ -54,7 +54,7 @@ type Snap = { elements: readonly BoardElement[]; files: Record<string, BinaryFil
 type Hand = { selectedElementIds?: Record<string, boolean>; selectedElementsAreBeingDragged?: boolean; isResizing?: boolean; isRotating?: boolean; editingTextElement?: unknown; newElement?: unknown; resizingElement?: unknown }
 /** 지운 표시가 빠진 배열이면 되돌려 넣음 (저장 · 합치기가 지운 것을 알아야 함) */
 const withDead = (next: readonly PEl[], all: readonly PEl[]) => { const has = new Set(next.map(e => e.id)); const dead = all.filter(e => e.isDeleted && !has.has(e.id)); return dead.length ? [...next, ...dead] : next }
-type SaveState = '불러오는 중' | '저장됨' | '고치는 중' | '저장 중' | '저장 실패' | '읽기 전용'
+type SaveState = '불러오는 중' | '저장됨' | '고치는 중' | '저장 중' | '저장 실패' | '사진 빼고 저장됨' | '읽기 전용'
 
 /** 보드 사진은 경로가 곧 내용(바뀌지 않음) → 이 브라우저에 보관해 다시 열 때 서버에서 안 받음 (로그아웃하면 지움 · supabaseApi.signOut) */
 const FILE_CACHE = 'wkly-board-files'
@@ -80,6 +80,7 @@ type BoardSource = Pick<BoardApi, 'getBoard' | 'boardVersion' | 'boardPulse' | '
 /** 피그마 페이지 연결에 쓰는 읽기 (팀원 화면만 · 피그마는 읽기만) */
 export interface FigmaSyncSource { outline(url: string): Promise<LinkOutline>; content(url: string, nodeIds: string[], have?: string[]): Promise<FigmaContent>; probe(keys: string[]): Promise<Record<string, string | null>> }
 interface DocSrc { id: string; name: string }
+export interface OutsideProps { board: ProjectBoard; busy: boolean; phone: boolean; free: () => void; onProject: (id: string) => void }
 interface BoardEditorCoreProps {
   id: string
   embedded?: boolean
@@ -90,6 +91,8 @@ interface BoardEditorCoreProps {
   /** 주소의 ?note= — 노트 칸을 열어 줌 */
   linkNote?: string | null
   history?: (p: HistoryProps) => ReactNode
+  /** 외부인과 공유 단추 · 외부 대화 칸 (팀원 화면만 · 2026-12-31) — 노트 · 댓글 · 지난 모습이 열려 있으면(busy) 자리를 비켜 줌 */
+  outside?: (p: OutsideProps) => { head: ReactNode; side: ReactNode; close?: () => void }
   onClose?: () => void
   api: BoardSource
   me: { id: string; name: string }
@@ -98,6 +101,10 @@ interface BoardEditorCoreProps {
   guest?: boolean
   /** 보기만 (외부인에게 '보기만'으로 공유한 보드) */
   readOnly?: boolean
+  /** 사진을 넣을 수 없는 외부인 (파일 올리기를 막아 둔 사람 · 2026-12-31) */
+  noImages?: boolean
+  /** 머리줄 닫기 단추 앞에 붙일 것 (협업방 대화 · 외부 공유 · 2026-12-31) */
+  headExtra?: ReactNode
   /** 피그마 불러오기 창 (팀원 화면만 넘김) */
   figma?: (p: { projectId: string | null; onClose: () => void; onPick: (p: FigmaPicked[]) => void; onContent: (c: FigmaContent) => void }) => ReactNode
   /** 피그마 페이지 연결 · 다시 맞추기 (팀원 화면만 넘김 · 2026-12-19) */
@@ -112,15 +119,19 @@ interface BoardEditorCoreProps {
   design?: DesignSource & { saveTemplate?: (boardId: string, name: string, scene: BoardScene) => Promise<void> }
 }
 
+const NO_IMAGES = '이 방에서는 사진을 넣을 수 없습니다. 담당자에게 문의해 주세요.'
+const PHOTO_LATER = '사진을 올리지 못해 나머지만 저장했습니다. 사진은 잠시 뒤 다시 올립니다.'
 /** 되돌리기(Ctrl+Z): 사람이 누른 것은 한 단계로 남기고, 다른 사람 저장 합치기 · 바탕 맞추기는 남기지 않음 (되돌리기로 남의 변경이 지워지지 않게 · 2026-12-26) */
 const UNDO = { step: CaptureUpdateAction.IMMEDIATELY, skip: CaptureUpdateAction.NEVER }
 /** 휴대폰으로 보는 폭 (Board.css 의 휴대폰 규칙과 같은 값) */
 const PHONE_MQ = '(max-width: 640px)'
+/** 외부 대화를 펴면 슬라이드 목록 · 디자인 칸을 함께 둘 수 없는 폭 — 둘 다 펴면 그리기 판이 700px 아래로 줄어 편집기가 휴대폰 모양이 됨 */
+const TIGHT_MQ = '(max-width: 1599px)'
 /** 뼈대 → 요소. 프레임은 뼈대에 적은 자리 그대로 (Excalidraw 는 자리가 0 이면 안의 것에 맞춰 다시 잡음 — lib/boardFrames.ts keepFrameBoxes) */
 const frameEls = (skeleton: readonly unknown[], opts?: { regenerateIds: boolean }) =>
   keepFrameBoxes(convertToExcalidrawElements(skeleton as never, opts as never), skeleton) as ReturnType<typeof convertToExcalidrawElements>
 
-export default function BoardEditorCore({ docs, id, embedded = false, onClose, api, me, toast, guest = false, readOnly = false, figma, figmaSync, saveToDrive, meeting, notes, design, talk, history, linkNote }: BoardEditorCoreProps) {
+export default function BoardEditorCore({ docs, id, embedded = false, onClose, api, me, toast, guest = false, readOnly = false, figma, figmaSync, saveToDrive, meeting, notes, design, talk, history, linkNote, outside, noImages = false, headExtra }: BoardEditorCoreProps) {
   const wrap = useRef<HTMLDivElement>(null)
   // 태블릿 세로(터치 · 폭 1024px 이하)는 넓게 펼친 채로 시작 — 왼쪽 메뉴 · 슬라이드 목록을 빼면 그리기 판이 360px 남짓이었음 (단추로 되돌림)
   const [full, setFull] = useState(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 1024px) and (pointer: coarse)').matches)
@@ -216,6 +227,7 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
   const closedTries = useRef(0)
   const again = useRef<number | null>(null) // 저장 중에 또 바뀌었거나 저장이 실패하면 다음 저장까지 기다릴 ms
   const fails = useRef(0)
+  const partSig = useRef('') // 사진을 못 올려 나머지만 저장했을 때의 그림 표시 (같은 것을 되풀이해 저장하지 않게)
   const saveRef = useRef<(s?: Snap) => Promise<void>>(async () => {})
   const live = useRef<BoardLive | null>(null)
   const room = useRef<CursorRoom | null>(null)
@@ -316,6 +328,11 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
     return () => { alive = false }
   }, [api, id, loadFiles, readOnly])
 
+  // 실시간 커서 열쇠: 외부인의 접속을 끊으면 서버가 새로 만들므로, 보드를 다시 읽을 때 따라감 (2026-12-31)
+  const [liveKey, setLiveKey] = useState<string | null | undefined>(null)
+  useEffect(() => setLiveKey(board?.live_key), [board?.live_key])
+  const followKey = useCallback((k: string | null | undefined) => { if (k) setLiveKey(k) }, [])
+
   /** 서버 그림을 지금 화면과 합침 */
   const mergeRemote = useCallback(async (remote: BoardScene, remoteVersion: number) => {
     const x = ex.current
@@ -352,7 +369,7 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
         // 새로 붙인 사진 올리기
         const files = (s ? s.files : x!.getFiles()) as unknown as Record<string, BinaryFile>
         const fresh = [...usedFiles(elements)].filter(f => !fileRefs.current[f] && files[f])
-        const up = await pool(fresh, 4, async fid => {
+        const up = noImages ? fresh.map(() => null) : await pool(fresh, 4, async fid => {
           const f = files[fid]
           const path = boardFilePath(board.id, fid, f.mimeType)
           const blob = await (await fetch(f.dataURL)).blob()
@@ -360,14 +377,26 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
           fileRefs.current[fid] = { id: fid, mimeType: f.mimeType, path, created: f.created }
           return true
         })
-        if (up.some(v => !v)) throw new Error('사진 일부를 올리지 못했습니다. 잠시 뒤 다시 저장합니다.')
-        const r = await api.saveBoard(board.id, sceneForSave(elements, fileRefs.current), ver)
+        // 못 올린 사진이 있어도 나머지는 저장 — 예전엔 사진 하나 때문에 그 뒤에 고친 것이 모두 저장되지 않았음 (2026-12-31)
+        const missing = new Set(fresh.filter((_, i) => !up[i]))
+        const heldBack = (e: BoardElement) => !e.isDeleted && [...usedFiles([e])].some(f => missing.has(f))
+        if (noImages && missing.size) {
+          // 사진을 넣을 수 없는 사람: 붙여 넣은 사진만 빼고 이어서 저장
+          toast(NO_IMAGES)
+          if (s) s = { elements: elements.filter(e => !heldBack(e)), files: {} }
+          else x!.updateScene({ elements: elements.map(e => (heldBack(e) ? { ...e, isDeleted: true, version: e.version + 1 } : e)) as never, captureUpdate: UNDO.skip })
+          continue
+        }
+        const part = missing.size ? elements.filter(e => !heldBack(e)) : elements
+        if (missing.size && (!part.length || sceneSignature(part) === partSig.current)) throw new Error(PHOTO_LATER)
+        const r = await api.saveBoard(board.id, sceneForSave(part, fileRefs.current), ver)
         if (r.ok) {
           version.current = r.version
-          savedSig.current = sig
-          fails.current = 0
           live.current?.saved(r.version)
           room.current?.saved(r.version)
+          if (missing.size) { partSig.current = sceneSignature(part); throw new Error(PHOTO_LATER) }
+          savedSig.current = sig
+          fails.current = 0
           if (s) return
           const now = sceneSignature(x!.getSceneElementsIncludingDeleted() as unknown as BoardElement[])
           if (now === sig) setState('저장됨')
@@ -388,7 +417,7 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
     } catch (e) {
       // 실패하면 잠시 뒤 다시 (15초 → 30초 → … 2분) — 예전엔 다시 하지 않아 닫을 때 고친 것이 사라졌음
       fails.current++
-      if (!s) setState('저장 실패')
+      if (!s) setState(e instanceof Error && e.message === PHOTO_LATER ? '사진 빼고 저장됨' : '저장 실패')
       again.current = Math.min(120_000, 15_000 * 2 ** (fails.current - 1))
       if (fails.current === 1) toast(e instanceof Error ? e.message : '저장하지 못했습니다.')
     } finally {
@@ -400,7 +429,7 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
         else if (!timer.current) timer.current = window.setTimeout(() => { timer.current = null; void saveRef.current() }, wait)
       }
     }
-  }, [api, board, mergeRemote, toast, readOnly])
+  }, [api, board, mergeRemote, toast, readOnly, noImages])
   saveRef.current = save
 
   const schedule = useCallback(() => {
@@ -417,6 +446,7 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
         if (p.id === me.id || p.version <= version.current) return
         void (async () => {
           const got = await api.getBoard(board.id).catch(() => null)
+          followKey(got?.board.live_key)
           if (got && got.board.version > version.current) await mergeRemote(got.scene, got.board.version)
         })()
       },
@@ -451,6 +481,7 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
           const v = p ? p.version : await api.boardVersion!(board.id)
           if (v !== null && v > version.current) {
             const got = await api.getBoard(board.id).catch(() => null)
+          followKey(got?.board.live_key)
             if (got && got.board.version > version.current) await mergeRemote(got.scene, got.board.version)
           }
           if (p && api.putBoardPreview && !readOnly && !guest) {
@@ -470,7 +501,6 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
   }, [api, board, mergeRemote, drawPreview, readOnly, guest])
 
   // 실시간 커서: 같은 보드를 연 팀원 · 외부인의 마우스 위치 (방송만 · 저장 없음) + 상대가 저장하면 바로 합침
-  const liveKey = board?.live_key
   useEffect(() => {
     if (!board || !liveKey || !api.watchCursors) return
     let asked = 0
@@ -482,6 +512,7 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
         asked = Date.now()
         void (async () => {
           const got = await api.getBoard(board.id).catch(() => null)
+          followKey(got?.board.live_key)
           if (got && got.board.version > version.current) await mergeRemote(got.scene, got.board.version)
         })()
       },
@@ -492,6 +523,18 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
   useEffect(() => {
     ex.current?.updateScene({ collaborators: collaboratorsOf(cursors) as never })
   }, [cursors, initial])
+
+  // 사진을 넣을 수 없는 사람: 붙여 넣는 순간 막음 (편집기는 문서 전체에서 붙여 넣기를 들으므로 그보다 먼저)
+  useEffect(() => {
+    if (!noImages || readOnly) return
+    const stop = (e: ClipboardEvent) => {
+      if ((e.target as Element | null)?.closest?.('input, textarea, [contenteditable]')) return // 옆 대화 칸에 붙이는 것은 그대로
+      if (![...(e.clipboardData?.files ?? [])].some(f => f.type.startsWith('image/'))) return
+      e.preventDefault(); e.stopImmediatePropagation(); toast(NO_IMAGES)
+    }
+    window.addEventListener('paste', stop, true)
+    return () => window.removeEventListener('paste', stop, true)
+  }, [noImages, readOnly, toast])
 
   // 닫기 전 저장 안 한 것 경고 (저장이 실패해 남은 것 포함)
   useEffect(() => {
@@ -967,6 +1010,7 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
 
   /** 어떤 파일이든 슬라이드로: PDF · PPT 는 기존 길 · 사진은 한 장씩 · 문서 · 표 · 글은 글 장으로 · 그 밖은 파일 정보 한 장 */
   const importFiles = async (list: File[]) => {
+    if (noImages) { toast(NO_IMAGES); return }
     const x = ex.current
     if (!x || readOnly || busy || !list.length) return
     const files = list.slice(0, 20)
@@ -1466,40 +1510,45 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
     </div>
   )
   // 접속 표시(팀원끼리) + 커서가 보이는 사람(팀원 · 외부인)
-  const slidesShown = slidesOn && !(designOn && !readOnly)
   const others = [...new Map([...peers, ...cursors].filter(p => p.id !== me.id).map(p => [p.id, p.name])).entries()].map(([id, name]) => ({ id, name }))
+  const out = outside && board && initial && !guest ? outside({ board, phone, busy: notesOn || talkOn || histOn, free: () => { openSide(null); if (window.matchMedia(TIGHT_MQ).matches) setDesignOn(false) }, onProject: project_id => setBoard(b => b && { ...b, project_id }) }) : null
+  // 좁은 창에서 외부 대화를 펴면 슬라이드 목록 자리가 없음 → 그때 목록 단추를 누르면 대화를 접고 목록을 보임
+  const chatCovers = !!out?.side && !phone && window.matchMedia(TIGHT_MQ).matches
+  const slidesShown = slidesOn && !(designOn && !readOnly) && !chatCovers
   return (
     <div className={`board-page${embedded ? ' embedded' : ''}${isFull ? ' is-full' : ''}${phone ? ' is-phone' : ''}${toolsOn ? ' tools-on' : ''}`} ref={wrap} style={isFull ? { left: maxed ? 0 : navEdge, top: 0 } : undefined} onClick={backToCanvas}>
       <div className="board-bar">
-        {!embedded && (board?.project_id ? <Link to={`/projects?id=${board.project_id}`} className="board-back" title="프로젝트로" aria-label="프로젝트로"><ArrowLeft size={14} />{!phone && ' 프로젝트'}</Link> : <Link to="/boards" className="board-back" title="위클리 보드 목록으로" aria-label="위클리 보드 목록으로"><ArrowLeft size={14} />{!phone && ' 위클리 보드'}</Link>)}
-        <input className="board-title" value={title} maxLength={60} aria-label="보드 이름" onChange={e => setTitle(e.target.value)} onBlur={() => void rename()} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} disabled={!board || guest} />
+        {!embedded && (board?.project_id ? <Link to={`/projects?id=${board.project_id}`} className="board-back" title="프로젝트로" aria-label="프로젝트로"><ArrowLeft size={14} />{!phone && <span className="board-back-word"> 프로젝트</span>}</Link> : <Link to="/boards" className="board-back" title="위클리 보드 목록으로" aria-label="위클리 보드 목록으로"><ArrowLeft size={14} />{!phone && <span className="board-back-word"> 위클리 보드</span>}</Link>)}
+        {guest ? <b className="board-title">{title}</b> : <input className="board-title" value={title} maxLength={60} aria-label="보드 이름" onChange={e => setTitle(e.target.value)} onBlur={() => void rename()} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} disabled={!board} />}
         <span className={`board-state s-${state.replace(/\s/g, '')}`} role="status">{state}</span>
         {(!guest || others.length > 0) && <span className="board-peers" title={others.length ? `${others.map(p => p.name).join(' · ')} 함께 보는 중` : '혼자 보는 중'} aria-label={others.length ? `${others.length}명 함께 보는 중` : '혼자 보는 중'}><Users size={13} />{others.length > 0 && ` ${others.length + 1}`}</span>}
         {!readOnly && <>
           <span className="board-make" role="group" aria-label="만들기">
           <button type="button" className="btn btn-primary btn-sm" onClick={() => setInsertOpen(v => !v)} disabled={!board} aria-expanded={insertOpen} title="틀(회의록 · 제목 + 본문 · 두 칸 …)을 골라 글을 적고 슬라이드로 넣기 · 개요를 붙여 넣으면 여러 장"><Plus size={13} /> 슬라이드 넣기</button>
           <button type="button" className="icon-btn board-ib" onClick={() => addPage(pageKind)} disabled={!board} title={`빈 ${PAGE_SIZES[pageKind].name === 'A4' ? '페이지' : '슬라이드'} — 마지막 페이지 옆에 한 장 (PDF · PPT 한 장)`} aria-label={`빈 ${PAGE_SIZES[pageKind].name === 'A4' ? '페이지' : '슬라이드'} 넣기`}><SquarePlus size={14} /></button>
-          <button type="button" className={`btn btn-outline btn-sm board-designbtn${designOn ? ' on' : ''}`} onClick={() => { if (!designOn && (wrap.current?.clientWidth ?? 0) < 1100) openSide(null); setDesignOn(v => !v); if (phone) toggleTools(false) }} disabled={!board} aria-pressed={designOn} title="디자인 — 템플릿 · 글자 · 도형과 아이콘 · 사진 칸과 보정 · 색 조합 · 다른 크기로 복사"><PaletteIcon size={13} /> 디자인</button>
+          <button type="button" className={`btn btn-outline btn-sm board-designbtn${designOn ? ' on' : ''}`} onClick={() => { if (!designOn && (wrap.current?.clientWidth ?? 0) < 1100) openSide(null); if (!designOn && chatCovers) out?.close?.(); setDesignOn(v => !v); if (phone) toggleTools(false) }} disabled={!board} aria-pressed={designOn} title="디자인 — 템플릿 · 글자 · 도형과 아이콘 · 사진 칸과 보정 · 색 조합 · 다른 크기로 복사"><PaletteIcon size={13} /> 디자인</button>
           <select value={pageKind} onChange={e => setPageKind(e.target.value as PageKind)} aria-label="새 페이지 크기" title="새 페이지 크기">
             {(Object.keys(PAGE_SIZES) as PageKind[]).map(k => <option key={k} value={k}>{PAGE_SIZES[k].label.replace('슬라이드 ', '')}</option>)}
           </select>
-          <button type="button" className="icon-btn board-ib" onClick={() => anyIn.current?.click()} disabled={!board || !!busy} title="파일 넣기 — 어떤 파일이든 슬라이드로: PDF · PPT · 사진 · 워드 · 한글 · 엑셀 · 글 (여러 개 · 보드에 끌어다 놓아도 됨)" aria-label="파일 넣기"><FileUp size={14} />{busy && <span className="board-ib-t">{busy}</span>}</button>
+          {!noImages && <button type="button" className="icon-btn board-ib" onClick={() => anyIn.current?.click()} disabled={!board || !!busy} title="파일 넣기 — 어떤 파일이든 슬라이드로: PDF · PPT · 사진 · 워드 · 한글 · 엑셀 · 글 (여러 개 · 보드에 끌어다 놓아도 됨)" aria-label="파일 넣기"><FileUp size={14} />{busy && <span className="board-ib-t">{busy}</span>}</button>}
           <button type="button" className="icon-btn board-ib" onClick={drawFrame} title="프레임 그리기 — 끌어서 원하는 크기로 (PDF · PPT 한 장이 됨)" aria-label="프레임 그리기"><Frame size={14} /></button>
           <button type="button" className="icon-btn board-ib" onClick={addSection} title="섹션 — 고른 것들을 이름 있는 색 구역으로 묶음 (고른 것이 없으면 빈 구역)" aria-label="섹션 만들기"><LayoutPanelTop size={14} /></button>
-          <button type="button" className={`icon-btn board-ib board-recbtn${meetOpen ? ' on' : ''}${recLive ? ' live' : ''}`} onClick={() => { setMeetMounted(true); setMeetOpen(v => !v) }} disabled={!board} aria-expanded={meetOpen} title="회의 녹음 — 녹음 · 받아쓰기 → 드라이브 03.회의록 저장 · 회의록 슬라이드 · 결재 회의록" aria-label="회의 녹음"><Mic size={14} />{recLive && <i className="board-rec-dot" aria-hidden="true" />}</button>
+          {!guest && <button type="button" className={`icon-btn board-ib board-recbtn${meetOpen ? ' on' : ''}${recLive ? ' live' : ''}`} onClick={() => { setMeetMounted(true); setMeetOpen(v => !v) }} disabled={!board} aria-expanded={meetOpen} title="회의 녹음 — 녹음 · 받아쓰기 → 드라이브 03.회의록 저장 · 회의록 슬라이드 · 결재 회의록" aria-label="회의 녹음"><Mic size={14} />{recLive && <i className="board-rec-dot" aria-hidden="true" />}</button>}
           </span>
         </>}
         {docs && !readOnly && pageSrc && <button type="button" className="icon-btn board-ib board-srcbtn" aria-label="원본 편집" onClick={() => openSource(pageSrc)} title={`원본 편집 — ${pageSrc.name} 을(를) 열어 고칩니다. 저장하고 닫으면 고친 내용으로 새 슬라이드를 뒤에 넣습니다`}><FilePen size={14} /></button>}
+        {out?.head}
         {notes && !guest && <button type="button" className={`btn btn-outline btn-sm board-notesbtn${notesOn ? ' on' : ''}`} onClick={() => openSide(notesOn ? null : 'notes')} disabled={!board} aria-pressed={notesOn} title="노트 — 보드 옆에서 회의록 · 아이디어를 글로 쓰기"><NotebookPen size={13} /> 노트</button>}
         {talk && !guest && <button type="button" className={`icon-btn board-ib board-talkbtn${talkOn ? ' on' : ''}`} onClick={() => openTalk(!talkOn)} disabled={!board} aria-pressed={talkOn} title="댓글 — 보드 위 한 곳을 찍어 말을 남기고 답글 · 해결" aria-label={`댓글${talkN ? ` ${talkN}` : ''}`}><MessageCircle size={14} />{talkN > 0 && <i className="board-talkn">{talkN}</i>}</button>}
         {history && !guest && !readOnly && <button type="button" className={`icon-btn board-ib board-histbtn${histOn ? ' on' : ''}`} onClick={() => openSide(histOn ? null : 'hist')} disabled={!board} aria-pressed={histOn} title="지난 모습 — 저절로 남은 앞 모습을 보고 되돌리기" aria-label="지난 모습"><History size={14} /></button>}
-        <button type="button" className={`icon-btn board-ib board-slidesbtn${slidesShown ? ' on' : ''}`} onClick={() => { if (designOn && !readOnly) { setDesignOn(false); toggleSlides(true) } else toggleSlides(!slidesOn) }} aria-pressed={slidesShown} title={slidesShown ? '슬라이드 목록 닫기' : '슬라이드 목록 — 순서 · 복제 · 지우기 · 발표 (파워포인트 왼쪽 칸처럼)'} aria-label="슬라이드 목록"><Presentation size={14} />{pages.length > 0 && <span className="board-ib-t">{pages.length}</span>}</button>
+        <button type="button" className={`icon-btn board-ib board-slidesbtn${slidesShown ? ' on' : ''}`} onClick={() => { if (chatCovers) { out?.close?.(); setDesignOn(false); toggleSlides(true) } else if (designOn && !readOnly) { setDesignOn(false); toggleSlides(true) } else toggleSlides(!slidesOn) }} aria-pressed={slidesShown} title={slidesShown ? '슬라이드 목록 닫기' : '슬라이드 목록 — 순서 · 복제 · 지우기 · 발표 (파워포인트 왼쪽 칸처럼)'} aria-label="슬라이드 목록"><Presentation size={14} />{pages.length > 0 && <span className="board-ib-t">{pages.length}</span>}</button>
         <button type="button" className={`icon-btn board-ib board-toolsbtn${toolsOn ? ' on' : ''}`} onClick={() => toggleTools(!toolsOn)} aria-expanded={toolsOn} title={toolsOn ? '도구 줄 · 전체 보기 지도 접기' : '도구 — 페이지 · 내보내기 · 피그마 · 전체 보기 지도 펼치기'} aria-label="도구"><Wrench size={14} />{toolsOn ? <ChevronUp size={11} /> : <ChevronDown size={11} />}</button>
         {figmaSync && !readOnly && board && <button type="button" aria-label="피그마 연결" className={`icon-btn board-ib board-flinkbtn${Object.keys(linkPending).length ? ' pending' : ''}`} onClick={() => setLinksOpen(v => !v)} aria-expanded={linksOpen} title={links.length ? `이어 둔 피그마 페이지 ${links.length}개 — ${liveCount(links) ? '보드를 열어 둔 동안 15초쯤마다 살펴 바뀌면 바로 맞춤' : '피그마가 바뀌면 알림'}${Object.keys(linkPending).length ? ' (피그마가 바뀜)' : ''}` : '피그마 페이지를 이 보드에 이어 두고, 피그마가 바뀌면 보드를 맞춤'}><Figma size={14} />{links.length > 0 && <span className="board-ib-t">{links.length}</span>}{liveCount(links) > 0 && <span className="board-flink-live">실시간</span>}{Object.keys(linkPending).length > 0 && <i className="board-flink-dot" aria-hidden="true" />}</button>}
         {!guest && board && <button type="button" className="icon-btn board-ib board-linkbtn" onClick={() => void copyLink()} title="주소 복사 — AI 에게 붙여 주면 이 보드를 찾아 고칩니다" aria-label="보드 주소 복사"><Link2 size={14} /></button>}
         {board && <button type="button" className={`icon-btn board-mapbtn${mapOn ? ' on' : ''}`} onClick={() => toggleMap(!mapOn)} title={mapOn ? '전체 보기 지도 숨기기' : '전체 보기 지도 — 보드 전체에서 지금 위치를 보고 눌러서 이동'} aria-label="전체 보기 지도" aria-pressed={mapOn}><MapIcon size={14} /></button>}
         {isFull && !phone && (navEdge > 0 || navHidden) && <button type="button" className="icon-btn board-navbtn" onClick={toggleNav} title={navHidden ? '왼쪽 메뉴 보이기' : '왼쪽 메뉴 숨기기 (최대 크기)'} aria-label={navHidden ? '왼쪽 메뉴 보이기' : '왼쪽 메뉴 숨기기'} aria-pressed={navHidden}>{navHidden ? <PanelLeftOpen size={14} /> : <PanelLeftClose size={14} />}</button>}
         {!phone && <button type="button" className="icon-btn board-full" onClick={toggleFull} title={full ? '넓게 펼치기 끝' : '넓게 펼치기 (왼쪽 메뉴는 그대로)'} aria-label={full ? '넓게 펼치기 끝' : '넓게 펼치기'}>{full ? <Minimize2 size={14} /> : <Maximize2 size={14} />}</button>}
+        {headExtra}
         {embedded && onClose && <button type="button" className="icon-btn" onClick={onClose} title="보드 닫기" aria-label="보드 닫기"><X size={14} /></button>}
       </div>
       {selFrame && !readOnly && (() => {
@@ -1537,8 +1586,8 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
         {!pages.length && <span className="board-pages-empty">아직 없음 — 페이지를 만들면 PDF · PPT 가 페이지마다 한 장으로 나옵니다</span>}
         {!readOnly && <>
           <button type="button" className="btn btn-outline btn-sm" onClick={tidy} disabled={!board || pages.length < 2} title="페이지를 지금 순서대로 한 줄 5장 · 같은 간격으로 가지런히 (안의 것도 함께 옮김)">가지런히 정렬</button>
-          <button type="button" className="btn btn-outline btn-sm" onClick={() => pptIn.current?.click()} disabled={!board || !!busy} title="파워포인트(.pptx) 슬라이드를 페이지로 — 글 · 도형 · 사진을 고칠 수 있는 요소로"><FileUp size={13} /> {busy === 'PPT 읽는 중' ? busy : 'PPT 불러오기'}</button>
-          <button type="button" className="btn btn-outline btn-sm" onClick={() => pdfIn.current?.click()} disabled={!board || !!busy} title="PDF 쪽마다 슬라이드 한 장 — 쪽 그림을 바탕으로 깔고 그 위에 글 · 도형을 얹어 고침"><FileUp size={13} /> {busy.startsWith('PDF 읽는 중') ? busy : 'PDF 불러오기'}</button>
+          {!noImages && <button type="button" className="btn btn-outline btn-sm" onClick={() => pptIn.current?.click()} disabled={!board || !!busy} title="파워포인트(.pptx) 슬라이드를 페이지로 — 글 · 도형 · 사진을 고칠 수 있는 요소로"><FileUp size={13} /> {busy === 'PPT 읽는 중' ? busy : 'PPT 불러오기'}</button>}
+          {!noImages && <button type="button" className="btn btn-outline btn-sm" onClick={() => pdfIn.current?.click()} disabled={!board || !!busy} title="PDF 쪽마다 슬라이드 한 장 — 쪽 그림을 바탕으로 깔고 그 위에 글 · 도형을 얹어 고침"><FileUp size={13} /> {busy.startsWith('PDF 읽는 중') ? busy : 'PDF 불러오기'}</button>}
         </>}
         <span className="board-pages-gap" />
         {figma && !readOnly && <button type="button" className="btn btn-outline btn-sm" onClick={() => setFigmaOpen(true)} disabled={!board} title="피그마 주소나 연결한 파일의 프레임을 수정 가능한 요소로 불러오기"><Figma size={13} /> 피그마 불러오기</button>}
@@ -1572,23 +1621,24 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
         onRemove={(l, w) => void removeLink(l, w)} onClose={() => setLinksOpen(false)} />}
       {figmaOpen && board && figma?.({ projectId: board.project_id, onClose: () => setFigmaOpen(false), onPick: p => { setFigmaOpen(false); addFigma(p) }, onContent: c => { setFigmaOpen(false); void addFigmaContent(c) } })}
       <div className={`board-main${notesWide ? ' notes-wide' : ''}`}>
-      <div className={`board-canvas fig${moreStyle ? " fig-more" : ""}${sel.ids.length > 0 && !readOnly ? " fig-sel" : ""}${designOn && initial && !readOnly ? " has-design" : slidesOn && initial ? " has-slides" : ""}`}
+      <div className={`board-canvas fig${moreStyle ? " fig-more" : ""}${sel.ids.length > 0 && !readOnly ? " fig-sel" : ""}${designOn && initial && !readOnly ? " has-design" : slidesShown && initial ? " has-slides" : ""}`}
         onDropCapture={e => {
           // 보드에 파일을 끌어다 놓으면 슬라이드로 (사진만 놓을 때는 그 자리에 그림으로 — 원래 동작)
           const files = [...(e.dataTransfer?.files ?? [])]
+          if (noImages && files.length) { e.preventDefault(); e.stopPropagation(); toast(NO_IMAGES); return }
           if (readOnly || !files.length || files.every(f => slideFileKind(f.name, f.type) === 'image')) return
           e.preventDefault(); e.stopPropagation()
           void importFiles(files)
         }}>
         {initial && designOn && !readOnly && <Suspense fallback={<aside className="slide-panel"><p className="slide-empty" role="status">디자인 칸을 여는 중입니다.</p></aside>}>
           <BoardDesign x={() => ex.current} page={currentPage} goPage={goPage} toast={toast} selIds={sel.ids} selKey={sel.key} source={design} styles={styles} onStyles={loadStyles} onStyleSync={applyStyle} editSel={fn => { editSel(fn); setPaintTick(t => t + 1) }} pageFrame={selFrame} onSaveTemplate={design?.saveTemplate ? savePageTemplate : undefined} onClose={() => setDesignOn(false)} /></Suspense>}
-        {initial && slidesOn && !designOn && leftTab === 'layers' && <BoardLayers groups={layerGroups((ex.current?.getSceneElements() ?? []) as never as YEl[])} selected={selFrame ? [...sel.ids, selFrame] : sel.ids} readOnly={readOnly}
+        {initial && slidesShown && leftTab === 'layers' && <BoardLayers groups={layerGroups((ex.current?.getSceneElements() ?? []) as never as YEl[])} selected={selFrame ? [...sel.ids, selFrame] : sel.ids} readOnly={readOnly}
           onSelect={selectLayer} onGo={goPage} onLock={(lid, on) => patchScene(els => setLocked(els, lid, on))} onMove={(lid, dir) => patchScene(els => moveLayer(els, lid, dir))} onDrop={(lid, t) => patchScene(els => moveLayerTo(els, lid, t))} onHide={(lid, on) => patchScene(els => setHidden(els, lid, on))}
           onFind={q => { const h = textHits((ex.current?.getSceneElements() ?? []) as never as YEl[], q); return { roots: h.map(v => v.root), n: h.reduce((a, v) => a + v.n, 0) } }} onReplace={replaceText}
           onRename={(lid, name) => patchScene(els => renameLayer(els, lid, name))} onSlides={() => pickLeft('slides')} onClose={() => toggleSlides(false)} />}
-        {initial && slidesOn && !designOn && leftTab === 'slides' && <SlidePanel onLayers={() => pickLeft('layers')} pages={pages} current={selFrame && pages.some(p => p.id === selFrame) ? selFrame : lastPage.current} readOnly={readOnly} busy={busy}
+        {initial && slidesShown && leftTab === 'slides' && <SlidePanel onLayers={() => pickLeft('layers')} pages={pages} current={selFrame && pages.some(p => p.id === selFrame) ? selFrame : lastPage.current} readOnly={readOnly} busy={busy}
           onGo={goPage} onMove={reorder} onDuplicate={duplicatePage} onDelete={deletePage} onNew={() => setInsertOpen(true)} onText={addTextBox}
-          onFiles={() => anyIn.current?.click()} onPresent={startPresent} onClose={() => toggleSlides(false)} thumb={thumbOf} />}
+          onFiles={noImages ? undefined : () => anyIn.current?.click()} onPresent={startPresent} onClose={() => toggleSlides(false)} thumb={thumbOf} />}
         {initial ? (
           <Excalidraw
             excalidrawAPI={a => { ex.current = a; void installBoardFonts() }}
@@ -1600,18 +1650,18 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
             isCollaborating={others.length > 0}
             viewModeEnabled={readOnly}
             validateEmbeddable={EMBED_OK}
-            UIOptions={{ canvasActions: { saveToActiveFile: false, toggleTheme: false } }}
+            UIOptions={{ canvasActions: { saveToActiveFile: false, toggleTheme: false }, tools: { image: !noImages } }}
           >
             {/* 라이브러리는 오른쪽 위 단추 대신 왼쪽 메뉴 안에 (2026-11-29 대표 지시) */}
             <MainMenu>
               <MainMenu.Item icon={<LibraryBig size={14} />} onSelect={() => ex.current?.toggleSidebar({ name: 'default', tab: 'library' })}>라이브러리</MainMenu.Item>
               <MainMenu.Separator />
-              <MainMenu.DefaultItems.LoadScene />
+              {!guest && <MainMenu.DefaultItems.LoadScene />}
               <MainMenu.DefaultItems.Export />
               <MainMenu.DefaultItems.SaveAsImage />
               <MainMenu.DefaultItems.SearchMenu />
               <MainMenu.DefaultItems.Help />
-              <MainMenu.DefaultItems.ClearCanvas />
+              {!guest && <MainMenu.DefaultItems.ClearCanvas />}
               <MainMenu.Separator />
               <MainMenu.DefaultItems.ChangeCanvasBackground />
             </MainMenu>
@@ -1631,6 +1681,7 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
         })()}
         {initial && mapOn && <BoardMinimap source={mapSource} onHide={() => toggleMap(false)} size={mapSize} onSize={sizeMap} />}
       </div>
+      {out?.side}
       {talk && board && initial && !guest && talk({ boardId: board.id, canvas: talkCanvas, host: canvasBox, open: talkOn, onOpen: openTalk, onCount: setTalkN })}
       {histOn && history && board && !guest && history({ itemId: board.id, what: '보드', before: saveNow, after: pullNow, show: drawScene, onClose: () => setHistOn(false) })}
       {notesOn && notes && board && !guest && notes({ boardId: board.id, projectId: board.project_id ?? null, boardTitle: board.title, draft: noteDraft, onDraftUsed: () => setNoteDraft(null), onStickies: addStickies, wide: notesWide, onWide: () => setNotesWide(v => !v), onClose: () => setNotesOn(false) })}
