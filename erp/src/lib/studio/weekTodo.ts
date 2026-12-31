@@ -19,8 +19,10 @@ export function dayBoard(week: string, slots: Some[]): { day: string; n: number;
 
 export interface Todo { key: string; what: 'photo' | 'meal' | 'interview' | 'pins' | 'script' | 'draft'; name: string; text: string; slot?: AutoSlot }
 export const emptyPhotos = (s: Pick<AutoSlot, 'studio'>): string[] => (s.studio ? allSlots(s.studio.series, s.studio.doc).filter(x => !s.studio!.doc.photos[x]) : [])
-/** HOW TO: 사진은 다 있고 번호 1 · 2 · 3 자리만 비었는지. 사진마다 어디를 짚을지는 보고 눌러야 안다 */
-export const needsPins = (s: Pick<AutoSlot, 'line' | 'studio'>): boolean => s.line === 'howto' && !!s.studio && !emptyPhotos(s).length && missing(s.studio.series, s.studio.doc).some(x => x.text.includes('번호 자리'))
+/** 앞 주의 팝업 아이템이 다 올라오기를 기다리는 HOW TO (autoMake.ts makeWeekly 의 말) */
+export const gathering = (s: { wait?: string[] }): boolean => !!s.wait?.some(w => w.includes('아이템을 모으는 중'))
+/** HOW TO: 사진은 다 있고 번호 1 · 2 · 3 자리만 비었는지. 사진마다 어디를 짚을지는 보고 눌러야 안다. 위클리로 바뀌기를 기다리는 예전 판은 묻지 않음 */
+export const needsPins = (s: Pick<AutoSlot, 'line' | 'studio'> & { wait?: string[] }): boolean => s.line === 'howto' && !gathering(s) && !!s.studio && !emptyPhotos(s).length && missing(s.studio.series, s.studio.doc).some(x => x.text.includes('번호 자리'))
 /** 고치기에서 다 채워 이제 확인만 하면 되는 HOW TO */
 export const filled = (s: Pick<AutoSlot, 'line' | 'status' | 'studio'>): boolean => s.line === 'howto' && s.status === '자료 기다림' && !!s.studio && !missing(s.studio.series, s.studio.doc).length
 /** 아직 올릴 수 있는 '확인 대기' (날짜가 지난 것은 서버가 받지 않음) */
@@ -39,7 +41,7 @@ export function weekTodo(slots: AutoSlot[], today: string): Todo[] {
     if (s.line === 'route') { if (!s.meal) out.push({ key: s.id, what: 'meal', name: `ROUTE ${s.form}`, text: '다녀온 맛집 적기', slot: s }); continue }
     if (s.line === 'interview' && s.wait.some(w => w.includes('허락'))) out.push({ key: s.id, what: 'interview', name, text: '이미지 사용 허락 확인하기', slot: s })
     else if (needsPins(s)) out.push({ key: s.id, what: 'pins', name, text: '사진에서 번호 자리 누르기', slot: s })
-    else if (n) out.push({ key: s.id, what: 'photo', name, text: `사진 ${n}장 넣기`, slot: s })
+    else if (n && !gathering(s)) out.push({ key: s.id, what: 'photo', name, text: `사진 ${n}장 넣기`, slot: s })
     // 빈 답을 다른 답으로 채우지 않고 사람에게 알림(2026-12-30 대표 '답변 없을 시 나에게 보고해')
     else if (s.line === 'interview' && s.wait.some(w => w.includes('질문의 답변'))) out.push({ key: s.id, what: 'interview', name, text: '답이 없는 질문 확인하기', slot: s })
   }

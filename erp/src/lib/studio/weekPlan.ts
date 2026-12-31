@@ -20,6 +20,9 @@ export function lineName(line: Line, form = ''): string {
 }
 /** 같은 시각에 쉬는 편이 있어 옆에 이어 둔 완성본의 form (DB private.auto_slot_link). 이름에는 적지 않음 */
 export const LINKED = '완성본'
+/** 매달 마지막 날의 월말 결산 (2026-12-31 대표 '1월부터는 월말 결산자료도 만들어'). 다른 편이 없는 14시 */
+export const MONTHLY = '월말 결산'
+const FIRST_MONTHLY = '2027-01-31'
 /** WHAT’S 와 HOW TO 안의 시리즈 (2026-12-27 대표 '왓츠와 하우투의 콘텐츠들을 제작소에서 구분해줘'). 네 칸씩 채워지는 순서라 바꿀 때는 wide 의 합을 볼 것 */
 export interface Series { line: Line; form: string; name: string; about: string; /** 넓은 화면의 네 칸 가운데 몇 칸 */ wide: 1 | 3 | 4 }
 const one = (line: Line, about: string, wide: Series['wide'], form = ''): Series => ({ line, form, name: lineName(line, form), about, wide })
@@ -29,7 +32,7 @@ export const SERIES: Partial<Record<Group, Series[]>> = {
     one('venue', '새로 소개하는 대관 공간', 3), one('spot', '이번 주 포토 스팟', 1),
     one('route', '찍은 지역을 걷는 코스와 맛집', 4), one('curation', '고른 팝업 한 곳', 4),
   ],
-  howto: [one('howto', '참여 코너', 1, 'PLAY'), one('howto', '포토존', 1, 'PHOTO ZONE'), one('howto', '진열', 1, 'DISPLAY'), one('howto', '입구와 간판', 1, 'ENTRANCE')],
+  howto: [one('howto', '참여 코너', 1, 'PLAY'), one('howto', '포토존', 1, 'PHOTO ZONE'), one('howto', '진열', 1, 'DISPLAY'), one('howto', '입구와 간판', 1, 'ENTRANCE'), one('howto', '한 달 팝업 아이템 결산', 4, MONTHLY)],
 }
 export const inSeries = (x: Series, s: { line: Line; form: string }) => s.line === x.line && (!x.form || s.form === x.form)
 const days = (list: number[], hm: string, line: Line, form = ''): Plan[] => list.map(d => ({ d, hm, line, form }))
@@ -43,8 +46,11 @@ export const WEEK: Plan[] = [
   ...days([0, 1, 2, 3, 4, 6], '21:00', 'curation'), ...days([4, 6], '18:00', 'curation'),
   ...days([5], '12:00', 'tips'), ...days([5], '21:00', 'spot'),
 ]
-/** 월요일 날짜를 받아 그 주의 자리를 시각 순으로 */
-export const weekSpots = (monday: string): AutoSpot[] => WEEK.map(({ d, ...p }) => ({ ...p, day: new Date(Date.parse(`${monday}T00:00:00Z`) + d * 86400_000).toISOString().slice(0, 10) }))
-  .sort((a, b) => `${a.day}${a.hm}`.localeCompare(`${b.day}${b.hm}`))
+const dayAfter = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400_000).toISOString().slice(0, 10)
+/** 월요일 날짜를 받아 그 주의 자리를 시각 순으로. 달의 마지막 날이 든 주에는 월말 결산이 하나 더 있음 */
+export function weekSpots(monday: string): AutoSpot[] {
+  const last = [0, 1, 2, 3, 4, 5, 6].map(n => dayAfter(monday, n)).find(d => dayAfter(d, 1).endsWith('-01') && d >= FIRST_MONTHLY)
+  return [...WEEK.map(({ d, ...p }) => ({ ...p, day: dayAfter(monday, d) })), ...(last ? [{ day: last, hm: '14:00', line: 'howto' as const, form: MONTHLY }] : [])].sort((a, b) => `${a.day}${a.hm}`.localeCompare(`${b.day}${b.hm}`))
+}
 /** 올라가는 매체. 피드는 인스타그램만(reelPublish.ts publishTo 와 같음) */
 export const outlets = (l: Line) => (isReelLine(l) ? ['인스타그램', '유튜브 쇼츠', '틱톡'] : ['인스타그램'])

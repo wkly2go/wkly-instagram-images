@@ -16,7 +16,7 @@ import { addWeeks, allSlots, captionOf, missing, pageCount, slotsOf, weekLabel, 
 import { canFilm, FILM_ACCEPT, FILM_PAGE, filmFile, filmPage, putFilm } from '../../lib/studio/film'
 import { addPicture, loadPictures, pageFile, PHOTO_ACCEPT, photoProblem, type Pictures } from '../../lib/studio/pictures'
 import { GROUPS, inSeries, isReelLine, lineName, LINKED, outlets, SERIES, type Group } from '../../lib/studio/weekPlan'
-import { dayBoard, editedAfterOk, emptyPhotos, filled, filmNotes, openWeek, steps, waiting, weekTodo } from '../../lib/studio/weekTodo'
+import { dayBoard, editedAfterOk, emptyPhotos, filled, filmNotes, gathering, openWeek, steps, waiting, weekTodo } from '../../lib/studio/weekTodo'
 import { ask } from '../Ask'
 import { Badge, Button, Empty, Modal, ViewTabs, type Tone } from '../ui'
 import { FacesCheck } from './FacesCheck'
@@ -246,7 +246,7 @@ function Look({ s, reviews, may, live, place, onSkip, onClose, onFill, onDone }:
       <div className="aw-look">
         {s.wait.length > 0 && <ul className="aw-need">{s.wait.map(w => <li key={w}>{w}</li>)}</ul>}
         {s.status === '자료 기다림' && emptyPhotos(s).length > 0 && <PhotoFill s={s} onDone={onFill} />}
-        {may && s.line === 'howto' && st && ['자료 기다림', '확인 대기'].includes(s.status) && <Button kind="outline" size="sm" className="aw-ai" disabled={busy} onClick={() => void rewrite()}><Sparkles size={13} /> {step || 'AI로 다시 쓰기'}</Button>}
+        {may && s.line === 'howto' && st && !/^(week|month)$/.test(st.doc.pages[0]?.[0] ?? '') && !gathering(s) && ['자료 기다림', '확인 대기'].includes(s.status) && <Button kind="outline" size="sm" className="aw-ai" disabled={busy} onClick={() => void rewrite()}><Sparkles size={13} /> {step || 'AI로 다시 쓰기'}</Button>}
         {s.line === 'route' && ['자료 기다림', '실패'].includes(s.status) && <MealForm s={s} onDone={onDone} />}
         {st && <ol className="aw-pages">{pages.map(n => <li key={n}>{n === clip ? <Clip path={st.doc.film!.path} /> : <PageCanvas series={st.series} doc={st.doc} pics={pics} page={n} width={540} label={`${n + 1}장`} />}</li>)}</ol>}
         {shots.length > 0 && <ol className="aw-pages">{shots.map((f, n) => <li key={f.id}><Shot file={f} label={`${n + 1}장`} /></li>)}</ol>}

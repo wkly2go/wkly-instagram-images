@@ -40,8 +40,9 @@ import type { HomePostApi } from './studio/homePostApi'
 import type { TrendApi } from './studio/trendApi'
 import type { StoryApi } from './studio/storyApi'
 import type { PopupApi } from './studio/popupApi'
+import type { PopupItemApi } from './studio/popupItemApi'
 import { ARTICLE_NAMES, BACKLINK_NAMES, CONNECT_NAMES, FIGMA_NAMES, HOME_NAMES, INDEX_NAMES, SEO_DESK_NAMES, LETTER_NAMES, STORY_NAMES, TREND_NAMES } from './lazyNames'
-import { POPUP_NAMES } from './studio/popupNames'
+import { POPUP_ITEM_NAMES, POPUP_NAMES } from './studio/popupNames'
 import { createSupabaseBoardApi } from './boardApi'
 import type { FigmaApi } from './figmaApi'
 import { createSupabaseNaverMailApi } from './naverMailApi'
@@ -316,6 +317,7 @@ export function createSupabaseApi(url: string, key: string): Api {
     newsroom: async () => (await import('./studio/newsApi')).createNewsApi(sb),
     ...lazyApi<StoryApi>(() => import('./studio/storyApi').then(m => m.createSupabaseStoryApi(sb)), STORY_NAMES),
     ...lazyApi<PopupApi>(() => import('./studio/popupApi').then(m => m.createSupabasePopupApi(sb)), POPUP_NAMES),
+    ...lazyApi<PopupItemApi>(() => import('./studio/popupItemApi').then(m => m.createSupabasePopupItemApi(sb)), POPUP_ITEM_NAMES),
     ...createSupabaseBoardApi(sb),
     ...lazyApi<FigmaApi>(() => import('./figmaApi').then(m => m.createSupabaseFigmaApi(sb)), FIGMA_NAMES),
     ...createSupabaseNaverMailApi(sb),

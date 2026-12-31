@@ -156,7 +156,13 @@ async function post(d: Draft, until: number) {
   const [item, job, h] = await Promise.all([
     slot.studio_id ? sb.from('studio_items').select('series,doc').eq('id', slot.studio_id).maybeSingle().then(r => rows<{ series: Parameters<typeof captionOf>[0]; doc: StudioDoc } | null>(r, '콘텐츠')) : null,
     slot.job_id ? sb.from('video_edit_jobs').select('plan').eq('id', slot.job_id).maybeSingle().then(r => rows<{ plan: Parameters<typeof makePack>[0]['plan'] } | null>(r, '릴스')) : null, home()])
-  const pack = makePack({ line: d.line, form: d.form, used: slot.used, ad: !!slot.meal?.ad, doc: item?.doc, caption: item ? captionOf(item.series, item.doc) : '', plan: job?.plan, ...h })
+  let items = h.items
+  if (d.line === 'howto') {
+    // HOW TO 위클리는 홈페이지에 사진 주소가 없는 아이템도 쓰므로 모아 둔 표에서 읽는다
+    const got = rows<{ idx: number; popup: string; cat: string; heading: string | null; body: string; photo: string | null }[]>(await sb.from('popup_items').select('idx,popup,cat,heading,body,photo').in('idx', slot.used.filter(x => /^\d+$/.test(x))), '팝업 아이템')
+    items = [...items.filter(x => !got.some(g => g.idx === x.idx)), ...slot.used.flatMap(k => got.filter(g => String(g.idx) === k)).map(g => ({ idx: g.idx, title: g.popup, cat: g.cat, summary: `${g.heading ?? ''}\n${g.body}`, images: g.photo ? [g.photo] : [] }))]
+  }
+  const pack = makePack({ line: d.line, form: d.form, used: slot.used, ad: !!slot.meal?.ad, doc: item?.doc, caption: item ? captionOf(item.series, item.doc) : '', plan: job?.plan, ...h, items })
   if (!d.asked_at) {
     const doc = postByRule(pack), checks = postHelp(pack, postIssues(doc, pack))
     return save(d, { doc, title: doc.title.slice(0, 200), checks, status: checks.length ? '고칠 것' : '확인 대기', stage: '끝', error: '', note: '', tries: 0 })

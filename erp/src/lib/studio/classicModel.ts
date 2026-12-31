@@ -88,6 +88,14 @@ export const KINDS: Record<ClassicKey, Record<string, Kind>> = {
   howto: {
     cover: { name: '표지', slots: ['표지 사진'], texts: [t('개수 (예: 7가지)'), t('맨 아래 한 줄'), t('제목 (두 줄까지)', { long: true, show: '참여 코너,\n어떻게 만들까' }), t('번호 1 · 2 · 3 이름 (세 줄)', { long: true, show: '안내\n뚜껑\n글씨' })] },
     corner: { name: '코너', slots: ['사진'], many: 10, texts: [t('제목 (두 줄까지)', { long: true, show: '무엇으로 만든\n어떤 코너' }), t(`번호 설명 (세 줄까지 · 강조 ${UNDER})`, { long: true, show: '무엇을 썼는지\n어떻게 놓았는지\n무엇이 좋은지' }), t('팝업 이름과 사진 출처', FREE)] },
+    // 한 주의 홈페이지 팝업 아이템을 모으는 판 (2026-12-31 대표 '한주간에 팝업 아이템들을 정리하는 개념' · 표지는 사진 한 장). 칸 순서는 cover 와 같게 두어 제목과 이름을 읽는 코드를 함께 씀
+    week: { name: '주간 표지', slots: ['표지 사진'], texts: [t('배포하는 월과 주 (예: 12월 5째주 팝업하우투)'), t('맨 아래 한 줄', { show: '한 주 아이템 109개에서 고른 여섯 가지' }), t('제목 (두 줄까지)', { long: true, show: '해 보고 싶은 코너,\n무엇으로 만들었을까' }), t('1 · 2 · 3번 아이템의 짧은 이름 (세 줄)', { long: true, show: '회전목마\n룰렛\n인화기' })] },
+    list: { name: '한눈에 보기', slots: ['뒤에 깔 사진'], many: 1, texts: [t('제목 (두 줄까지)', { long: true, show: '이번에 고른\n참여 코너 여섯 가지' }), t('아이템 이름 (여섯 줄까지)', { long: true, show: '첫째 아이템\n둘째 아이템\n셋째 아이템\n넷째 아이템' }), t('팝업 이름 (아이템과 같은 줄 수)', { long: true, show: '첫째 팝업\n둘째 팝업\n셋째 팝업\n넷째 팝업' })] },
+    item: { name: '아이템', slots: ['사진'], many: 10, texts: [t('아이템 이름 (두 줄까지)', { long: true, show: '무엇으로 만든\n어떤 코너' }), t(`설명 (여섯 줄까지 · 강조 ${UNDER})`, { long: true, show: '무엇을 썼는지 적어요. 어떻게 놓았는지 적어요.' }), t('팝업 이름과 사진 출처, 장소와 기간 (두 줄까지)', { long: true, free: true })] },
+    count: { name: '숫자로 결산', slots: ['뒤에 깔 사진'], many: 1, texts: [t('제목 (두 줄까지)', { long: true, show: '한 주 결산\n팝업 10곳, 아이템 109개' }), t('분야 (일곱 줄까지)', { long: true, show: '진열\n포토존\n굿즈' }), t('개수 (분야와 같은 줄 수)', { long: true, show: '30\n20\n10' }), t('무엇을 센 것인지', { show: '12월 21일 ~ 12월 27일 더위클리 홈페이지에 올린 아이템' })] },
+    // 월말 결산 (2026-12-31 대표 '1월부터는 월말 결산자료도 만들어'). 표지 칸 순서는 week 와 같음
+    month: { name: '월말 결산 표지', slots: Array.from({ length: 9 }, (_, i) => `사진 ${i + 1}`), texts: [t('배포하는 월 (예: 1월 팝업 결산)'), t('흰 상자 둘째 줄', { show: '분야마다 하나씩 골랐어요' }), t('제목 (두 줄까지)', { long: true, show: '1월의 팝업,\n일곱 장면으로 남겨요' }), t('흰 상자 첫 줄', { show: '팝업 30곳, 아이템 327개' })] },
+    best: { name: '이달의 아이템', slots: ['사진'], many: 7, texts: [t('아이템 이름 (두 줄까지)', { long: true, show: '무엇으로 만든\n어떤 코너' }), t(`설명 (여섯 줄까지 · 강조 ${UNDER})`, { long: true, show: '무엇을 썼는지 적어요. 어떻게 놓았는지 적어요.' }), t('팝업 이름과 사진 출처, 장소와 기간 (두 줄까지)', { long: true, free: true }), t('이름표', { show: '이달의 포토존' })] },
     end: { name: '마지막', slots: [], texts: [t('첫 줄', { start: '우리 팝업 코너를 보여 주고 싶다면' }), t('둘째 줄', { start: DM })] },
   },
   // 빈 화면에서 직접 만드는 것 — 글 · 사진은 모두 요소(layers.ts)
@@ -106,8 +114,8 @@ const SHARED: Record<ClassicKey, Text[]> = {
 }
 /** 표지가 확정 디자인이면 새 목록: 날짜가 모든 시리즈에 들어가고, 공간 소개는 영문 칸이 없음 */
 const isNew = (d: StudioDoc) => /2$/.test(d.pages[0]?.[0] ?? '')
-/** 장 이름 끝의 숫자가 디자인 판. 한 콘텐츠에는 같은 판의 장만 더함 */
-const edition = (kind: string) => /[23]$/.exec(kind)?.[0] ?? ''
+/** 장 이름 끝의 숫자가 디자인 판(HOW TO 의 week · count · list · item · month · best 는 주간과 월말 판). 한 콘텐츠에는 같은 판의 장만 더함 */
+const edition = (kind: string) => /[23]$/.exec(kind)?.[0] ?? (/^(week|list|item|count|month|best)$/.test(kind) ? 'week' : '')
 /** cover3 인터뷰의 답변 상자 높이 (전에 만든 것을 그릴 때만) */
 export const QA_TALL = 868
 /** 한 장에 문답 하나일 때 답변 글이 차지할 수 있는 높이. 넘으면 문단 끝에서 장을 나눔 (series.ts qa2 의 fit 과 같은 값) */
@@ -123,7 +131,7 @@ const START: Record<ClassicKey, string[]> = {
   tour: ['map2', 'crowd2', ...reps('popup2', 7), 'end2'],
   trend: ['search2', ...reps('tall2', 6), 'insight2', 'end2'],
   route: ['cover', 'course', 'place', 'place', 'meal', 'place', 'place', 'end'],
-  howto: ['cover', ...reps('corner', 7), 'end'],
+  howto: ['week', 'count', 'list', ...reps('item', 6), 'end'],
   free: ['page'],
 }
 export const classicPages = (key: ClassicKey) => START[key].length
@@ -148,8 +156,9 @@ export const STARTERS: { id: string; series: ClassicKey; name: string; kinds?: s
   { id: 'route-short', series: 'route', name: '팝업 3곳과 맛집', kinds: ['cover', 'course', 'place', 'place', 'meal', 'place', 'end'] },
   { id: 'venue', series: 'venue', name: '새 공간 한 곳' },
   { id: 'venue-short', series: 'venue', name: '새 공간 짧게', kinds: ['cover2', ...reps('spec2', 3), 'end2'] },
-  { id: 'howto', series: 'howto', name: 'HOW TO 7가지' },
-  { id: 'howto-short', series: 'howto', name: 'HOW TO 4가지', kinds: ['cover', ...reps('corner', 4), 'end'] },
+  { id: 'howto', series: 'howto', name: '주간 결산 10장' },
+  { id: 'howto-month', series: 'howto', name: '월말 결산 10장', kinds: ['month', 'count', ...reps('best', 7), 'end'] },
+  { id: 'howto-short', series: 'howto', name: '주간 결산 8장', kinds: ['week', 'count', 'list', ...reps('item', 4), 'end'] },
   { id: 'trend', series: 'trend', name: '트렌드 기본' },
   { id: 'trend-short', series: 'trend', name: '트렌드 짧게', kinds: ['search2', ...reps('tall2', 3), 'insight2', 'end2'] },
   { id: 'free', series: 'free', name: '빈 화면 피드' },
@@ -315,7 +324,7 @@ export function classicCaption(key: SeriesKey, d: StudioDoc): string {
   if (key === 'tour') out = [`${one(c[3])} ${one(c[2])} 팝업 순례`.trim(), d.lead, p.filter(r => /^popup2?$/.test(r[0])).map((r, i) => [`${'ABCDEFG'[i]}. ${one(r[2])}`, one(r[3]), one(r[4])].filter(Boolean).join('\n')).join('\n\n'), `#더위클리 #팝업순례 #팝업스토어 ${tag(c[2] ? `${c[2]}팝업` : '')}`]
   if (key === 'trend') out = [one(c[2]), one(c[3]), plain(c[4] ?? ''), ...p.filter(r => /^tall2?$/.test(r[0])).map(r => [one(r[2]), plain(r[3] ?? ''), one(r[4])].filter(Boolean).join('\n')), ...p.filter(r => /^insight2?$/.test(r[0])).map(r => [one(r[3]), plain(r[4] ?? '')].filter(Boolean).join('\n')), '#더위클리 #트렌드리포트 #팝업스토어']
   if (key === 'route') out = [one(c[4]), one(c[3]), ...of('course').map(r => { const [who, sub] = [4, 5].map(i => two(r[i])); return who.map((w, i) => `${i + 1}. ${w}${sub[i] ? `  ${sub[i]}` : ''}`).join('\n') }), ...p.filter(r => r[0] === 'place' || r[0] === 'meal').map(r => [r[0] === 'meal' ? one(r[2]) && `맛집  ${one(r[2])}` : `${one(r[2])}  ${one(r[3])}`.trim(), ...two(r[4])].filter(Boolean).join('\n')), '#더위클리 #팝업순례 #팝업코스 #맛집']
-  if (key === 'howto') out = [one(c[4]), one(c[3]), ...of('corner').map((r, i) => [one(r[2]) && `${i + 1}. ${one(r[2])}`, ...two(r[3]).map(x => `· ${x}`), one(r[4])].filter(Boolean).join('\n')), '#더위클리 #팝업스토어 #팝업기획']
+  if (key === 'howto') out = [[/^(week|month)$/.test(c[0]) && one(c[2]), one(c[4])].filter(Boolean).join('\n'), [c[0] === 'month' && one(c[5]), one(c[3])].filter(Boolean).join('\n'), ...of('corner').map((r, i) => [one(r[2]) && `${i + 1}. ${one(r[2])}`, ...two(r[3]).map(x => `· ${x}`), one(r[4])].filter(Boolean).join('\n')), ...p.filter(r => r[0] === 'item' || r[0] === 'best').map((r, i) => [r[0] === 'best' && one(r[5]), one(r[2]) && `${i + 1}. ${one(r[2])}`, one(r[3]), ...two(r[4])].filter(Boolean).join('\n')), '#더위클리 #팝업스토어 #팝업기획']
   if (key === 'free') out = [d.lead, '#더위클리 #팝업스토어']
   return out.map(s => s.trim().replace(/ {3,}/g, '  ')).filter(Boolean).join('\n\n')
 }

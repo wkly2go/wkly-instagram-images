@@ -31,7 +31,7 @@ test('WHAT’S 와 HOW TO: 모든 편이 한 시리즈에만 들어가고 네 �
     for (const x of SERIES[g.key]!) { row += x.wide; assert.ok(row <= 4, x.name); if (row === 4) row = 0 }
     assert.equal(row, 0)
   }
-  assert.deepEqual(SERIES.howto!.map(x => x.name), ['HOW TO PLAY', 'HOW TO PHOTO ZONE', 'HOW TO DISPLAY', 'HOW TO ENTRANCE'])
+  assert.deepEqual(SERIES.howto!.map(x => x.name), ['HOW TO PLAY', 'HOW TO PHOTO ZONE', 'HOW TO DISPLAY', 'HOW TO ENTRANCE', 'HOW TO 월말 결산'])
 })
 
 test('팝업순례 주차는 그 주의 목요일로 셈', () => {

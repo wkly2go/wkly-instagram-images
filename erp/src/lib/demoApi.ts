@@ -33,10 +33,11 @@ import { createDemoInterviewArticleApi } from './studio/interviewArticleApi'
 import { createDemoLetterApi } from './studio/letterApi'
 import { createDemoTrendApi } from './studio/trendApi'
 import type { PopupApi } from './studio/popupApi'
+import type { PopupItemApi } from './studio/popupItemApi'
 import type { StoryApi } from './studio/storyApi'
 import { STORY_NAMES, HOME_NAMES } from './lazyNames'
 import type { HomePostApi } from './studio/homePostApi'
-import { POPUP_NAMES } from './studio/popupNames'
+import { POPUP_ITEM_NAMES, POPUP_NAMES } from './studio/popupNames'
 import { createDemoBoardApi } from './boardApi'
 import { createDemoFigmaApi } from './figmaApi'
 import { createDemoNaverMailApi } from './naverMailApi'
@@ -850,6 +851,7 @@ export function createDemoApi(): Api {
     ...stories,
     newsroom: () => (news ??= import('./studio/newsDemo').then(m => m.demoNews(stories, requireMe))),
     ...lazyApi<PopupApi>(() => import('./studio/popupDemo').then(m => m.createDemoPopupApi()), POPUP_NAMES),
+    ...lazyApi<PopupItemApi>(() => import('./studio/popupItemDemo').then(m => m.createDemoPopupItemApi()), POPUP_ITEM_NAMES),
     ...createDemoInterviewArticleApi(id => { demoInterviews = demoInterviews.map(r => (r.id === id && r.stage === '자료 수령' ? { ...r, stage: '제작' } : r)) }),
     ...createDemoBoardApi(),
     ...(import.meta.env?.DEV && import.meta.env?.VITE_BOARD_HARNESS === '1' ? {} : lazyApi<DemoBoards>(() => collabDemo().then(d => d.boards), DEMO_BOARD_NAMES)),

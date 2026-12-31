@@ -7,11 +7,10 @@
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
 import { SpareError, withSpare } from '../_spare/spare.ts'
-import { aboutSpace, HOWTO_N, howtoIssues, joinSpaces, keptHowto, mailPhotos, tidyHowto, makeDrawn, makeHowto, makeInterview, makeRoute, makeTour, makeVenue, pickFolder, PIN_WAIT, pickItems, pinAt, reelJob, routeAreas, samePopup, shotSince, spaceWords, toldAlready, usedFolders, type Congest, type Drawn, type Folder, type HowtoWords, type Item, type Made, type Meal, type Pic, type PickedSpace, type Popup, type Space, type Talk } from '../../../src/lib/studio/autoMake.ts'
-import { ruleHowto } from '../../../src/lib/studio/howtoRule.ts'
+import { aboutSpace, HOWTO, HOWTO_N, howtoIssues, joinSpaces, mailPhotos, tidyHowto, makeDrawn, makeHowto, makeInterview, makeRoute, makeTour, makeVenue, makeWeekly, makeMonthly, monthSpan, mondayOf, pickFolder, pinAt, reelJob, routeAreas, samePopup, shotSince, spaceWords, toldAlready, usedFolders, type Congest, type Drawn, type Folder, type HowtoWords, type Item, type Made, type Meal, type Pic, type PickedSpace, type Popup, type Space, type Talk, type WeekItem } from '../../../src/lib/studio/autoMake.ts'
 import { missing, type SeriesKey, type StudioDoc } from '../../../src/lib/studio/model.ts'
 import { hasCards, trendCarousel, trendPics, type TrendDoc } from '../../../src/lib/studio/trendArticle.ts'
-import { weekSpots, type Line } from '../../../src/lib/studio/weekPlan.ts'
+import { MONTHLY, weekSpots, type Line } from '../../../src/lib/studio/weekPlan.ts'
 import { MODEL } from '../ad-creative-week/week.ts'
 import { brief, SYSTEM, TOOL } from './howto.ts'
 
@@ -118,7 +117,8 @@ async function words(form: string, items: Item[]): Promise<HowtoWords> {
 
 // ── 자리마다
 /** 앞에서 같은 시리즈가 쓴 자료 */
-const usedBy = async (s: Slot) => rows<{ used: string[] }[]>(await sb.from('auto_slots').select('used').eq('line', s.line).neq('id', s.id).order('day', { ascending: false }).limit(300), '지난 자료').flatMap(x => x.used)
+/** 월말 결산은 이미 소개한 것을 다시 고르는 편이라, 거기에 쓴 것은 주간 하우투에서 빼지 않는다 */
+const usedBy = async (s: Slot) => rows<{ used: string[] }[]>(await sb.from('auto_slots').select('used').eq('line', s.line).neq('form', MONTHLY).neq('id', s.id).order('day', { ascending: false }).limit(300), '지난 자료').flatMap(x => x.used)
 /** 주소는 있는데 좌표가 없는 팝업. 없으면 찾아 달라고 적어 두고 다음 차례에 쓴다 */
 async function locate(region: string, list: Popup[]): Promise<Popup[]> {
   const need = list.filter(p => p.address && !pinAt(region, p) && !p.lat)
@@ -166,10 +166,14 @@ async function build(s: Slot, h: () => Promise<Home>, old: Had | null): Promise<
   const used = await usedBy(s)
   if (s.line === 'venue') return makeVenue(s.day, await spaces((await h()).spaces, used), used)
   if (s.line === 'interview') return makeInterview(s.day, await talks(), used)
-  const items = pickItems(s.form, (await h()).items, used)
-  // 사진만 다시 받는 차례라면 앞서 채운 글과 번호 자리를 그대로 이어 쓴다
-  const same = items.length === s.used.length && items.every(x => s.used.includes(String(x.idx)))
-  return makeHowto(s.form, s.day, items, items.length < HOWTO_N ? null : (same ? keptHowto(old?.doc, items.length) : null) ?? ruleHowto(s.form, s.day, items))
+  // HOW TO: 홈페이지에 올린 팝업 아이템(표 popup_items · 함수 popup-items 가 모음). 숫자를 세야 해서 모든 분류를 읽는다
+  const month = s.form === MONTHLY, from = month ? monthSpan(s.day).from : plus(mondayOf(s.day), -28), to = month ? monthSpan(s.day).to : plus(mondayOf(s.day), -1), items: WeekItem[] = []
+  for (let k = 0; k < 5; k++) {
+    const got = rows<WeekItem[]>(await sb.from('popup_items').select('idx,popup,cat,heading,body,credit,photo,posted_on,views,place,starts,ends').gte('posted_on', from).lte('posted_on', to).order('idx', { ascending: false }).range(k * 1000, k * 1000 + 999), '팝업 아이템')
+    items.push(...got)
+    if (got.length < 1000) break
+  }
+  return month ? makeMonthly(s.day, items, today()) : makeWeekly(s.form, s.day, items, used, today())
 }
 const monday = (day: string) => { const d = new Date(`${day}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7); return d.toISOString().slice(0, 10) }
 const left = (series: SeriesKey, doc: StudioDoc) => missing(series, doc).slice(0, 4).map(x => (x.page < 0 ? x.text : `${x.page + 1}장 ${x.text}`))
@@ -240,9 +244,8 @@ async function one(s: Slot, h: () => Promise<Home>) {
   if (s.line === 'curation' || s.line === 'tips' || s.line === 'spot') return reel(s, h)
   const old = s.studio_id ? await studio(s.studio_id) : null
   if (old && old.revision !== s.made_rev) return look(s, old)
-  // 사진이 다 들어간 HOW TO 는 사람이 번호 자리를 누르기를 기다린다. 그 사이 다시 써서 고치는 화면과 부딪히지 않게
-  if (old && s.line === 'howto') { const rest = missing('howto', old.doc); if (!rest.some(x => /사진 \d/.test(x.text))) return done(s, { title: old.title, ...waiting(rest.length ? [PIN_WAIT] : []) }) }
   const m = await build(s, h, old)
+  // 자료가 모자라면 만들지 않는다. 번호를 짚던 예전 판이 있으면 그대로 두었다가 자료가 모이면 위클리로 바꾼다
   if (!m.used.length) return done(s, { title: m.title, ...waiting(m.wait) })
   const id = old?.id ?? await create(s, m.title, m.doc)
   // 사진을 받다가 멈춰도 다음 차례에 같은 콘텐츠를 이어서 쓴다
@@ -285,6 +288,7 @@ async function howtoAi(id: string) {
   if (!at || at.line !== 'howto' || !at.studio_id || !['자료 기다림', '확인 대기'].includes(at.status)) throw new Told('지금은 다시 쓸 수 없는 자리입니다.')
   const old = await studio(at.studio_id)
   if (!old || old.revision !== at.made_rev) throw new Told('이미 고치신 글이라 덮지 않습니다. 고치기에서 이어서 써 주세요.')
+  if (/^(week|month)$/.test(old.doc.pages[0]?.[0] ?? '')) throw new Told('위클리는 홈페이지 글을 그대로 옮겨 AI로 다시 쓰지 않습니다. 고치기에서 고쳐 주세요.')
   const stop = await closed()
   if (stop) throw new Told(stop)
   const held = await sb.from('auto_slots').update({ status: '만드는 중', tried_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('id', id).eq('status', at.status).select('id')

@@ -2,6 +2,7 @@
 //  - 자료의 문장과 값을 그대로 옮기고, 덧붙이는 것은 어느 글에나 맞는 확인할 점뿐이다. 자료가 적으면 짧은 채로 두고 '고칠 것'에 무엇을 더 적을지 남긴다
 //  - 검사는 rules.ts postIssues 한 곳 (시험 tests/auto-writer-template.test.ts)
 import { HOWTO } from '../../../src/lib/studio/autoMake.ts'
+import { MONTHLY } from '../../../src/lib/studio/weekPlan.ts'
 import { CLICHE } from '../backlink-writer/rules.ts'
 import { dry } from './dry.ts'
 import { MEMO, MONEY, RIVAL, type Pack, type Place, type PostDoc } from './rules.ts'
@@ -57,11 +58,14 @@ function venue(q: Place): { title: string; lead: string; body: string[] } {
 }
 /** 자료를 옮긴 글. 모자라는 것은 postIssues 가 알린다 */
 export function postByRule(p: Pack): PostDoc {
-  const x = p.parts, places = x?.places ?? [], names = places.map(q => tidy(q.name)).filter(Boolean), n = COUNT[places.length] ?? String(places.length), ad = p.ad ? '음식이나 물건을 제공받은 곳이 있다. ' : ''
-  const area = x?.form && !HOWTO[x.form] && x.line !== 'venue' ? x.form : '', film = (x?.film ?? []).map(tidy).filter(usable)
+  const x = p.parts, places = x?.places ?? [], all = places.map(q => tidy(q.name)).filter(Boolean), names = [...new Set(all)], n = COUNT[names.length] ?? String(names.length), ad = p.ad ? '음식이나 물건을 제공받은 곳이 있다. ' : ''
+  const area = x?.form && !HOWTO[x.form] && x.line !== 'venue' && x.line !== 'howto' ? x.form : '', film = (x?.film ?? []).map(tidy).filter(usable)
   const kind = x?.line === 'venue' ? 'venue' : x?.line === 'howto' ? 'howto' : 'popup', body: string[] = []
   let title = '', lead = ''
-  if (kind === 'howto') {
+  if (kind === 'howto' && x!.form === MONTHLY) {
+    title = first(`이달의 팝업 아이템: ${more(names, 2)}`, `이달의 팝업 아이템: ${more(names, 1)}`, '분야마다 하나씩 고른 이달의 팝업 아이템')
+    lead = `한 달 동안 홈페이지에 올린 팝업 아이템에서 분야마다 하나씩 골랐다. ${names.join(', ')} 순서로 본다.`
+  } else if (kind === 'howto') {
     const what = HOWTO[x!.form]?.ko ?? '구성'
     title = first(`팝업 ${what} 사례 ${n} 곳: ${more(names, 2)}`, `팝업 ${what} 사례 ${n} 곳: ${more(names, 1)}`, `팝업 ${what} 사례 ${n} 곳`)
     lead = `팝업 ${n} 곳에서 ${obj(what)} 어떻게 만들었는지 모았다. ${names.join(', ')} 순서로 본다.`
@@ -73,7 +77,8 @@ export function postByRule(p: Pack): PostDoc {
     const when = places.length === 1 ? places[0].rows.find(r => r[0] === '기간')?.[1] : ''
     lead = places.length > 1 ? `${area ? `${area}에서 ` : ''}볼 수 있는 팝업 ${n} 곳을 골랐다. ${names.join(', ')} 순서로 본다.` : names[0] ? `${names[0]}의 기간과 위치, 현장에서 볼 것을 정리했다.${when ? ` 기간은 ${when}이다.` : ''}` : '더위클리가 영상으로 담은 곳의 볼 것을 정리했다.'
   }
-  for (const q of kind === 'venue' ? places.slice(1) : places) { const t = part(q); if (t) body.push(`## ${tidy(q.name)}\n${t}`) }
+  // 하우투는 한 팝업에서 두 가지를 고를 수 있음
+  for (const [i, q] of (kind === 'venue' ? places.slice(1) : places).entries()) { const t = part(q), name = tidy(q.name); if (t) body.push(`## ${name}${kind === 'howto' && all.indexOf(name) < i ? '의 다른 자리' : ''}\n${t}`) }
   if (film.length) body.push(`## 영상에 담은 것\n${dots(film)}`)
   if (kind !== 'venue') {
     // 여러 곳이면 먼저 끝나는 곳부터 알린다
@@ -81,7 +86,7 @@ export function postByRule(p: Pack): PostDoc {
     const soon = kind === 'popup' && ends.length > 1 && ends[0].e !== ends[1].e ? `가장 먼저 끝나는 곳은 ${ends[0].name}이고 ${ends[0].e}까지 연다. ` : ''
     body.push(`## ${CHECK[kind][0]}\n${soon}${CHECK[kind][1]}`)
   } else if (!places.length) body.push(`## ${CHECK.venue[0]}\n${CHECK.venue[1]}`)
-  const tags = [...new Set([area && `${area}팝업`, kind === 'venue' ? '팝업대관' : '팝업스토어', kind === 'howto' && `팝업${(HOWTO[x!.form]?.ko ?? '').replace(/\s/g, '')}`, kind === 'venue' && '대관공간', ...names.slice(0, 2).map(t => t.replace(/\s/g, ''))].filter((t): t is string => !!t && t.length <= 20))].slice(0, 5)
+  const tags = [...new Set([area && `${area}팝업`, kind === 'venue' ? '팝업대관' : '팝업스토어', kind === 'howto' && HOWTO[x!.form] && `팝업${(HOWTO[x!.form]?.ko ?? '').replace(/\s/g, '')}`, kind === 'venue' && '대관공간', ...names.slice(0, 2).map(t => t.replace(/\s/g, ''))].filter((t): t is string => !!t && t.length <= 20))].slice(0, 5)
   return { title, lead: `${ad}${lead}`, body: body.join('\n\n'), info: p.info, photos: p.photos, tags }
 }
 /** 짧을 때 무엇을 더 적으면 되는지 */
