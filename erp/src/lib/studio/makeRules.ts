@@ -18,8 +18,6 @@ const reps = (k: string, n: number) => Array.from({ length: n }, () => k)
 /** 모든 릴스의 빠르기와 음악: 12월 31일 홍대 · 영등포 편을 그대로 (같은 날 대표 '이렇게 제작되도록 규칙으로 저장해' · '다음 릴스도 동일한 퀄리티로 만들어') */
 export const PACE: Pace = { speed: 1.15, music: 'arpent' }
 export const PACE_NOTE = `나레이션과 화면을 ${PACE.speed}배 빠르게, 신나는 음악을 말소리보다 훨씬 작게`
-/** 두 곳에 함께 올리는 모든 콘텐츠 (2026-12-31 대표 '인스타그램보다 홈페이지의 내용이 더 디테일하고 인싸이트가 있어야해'). 확인은 auto-writer/rules.ts postIssues */
-export const HOME_NOTE = '홈페이지 글은 인스타그램보다 자세하게 쓰고, 여러 사례를 견준 인사이트를 넣습니다.'
 export const RULES: MakeRule[] = [
   { line: 'trend', pages: [9, 9], kinds: ['search2', ...reps('tall2', 6), 'insight2', 'end2'], order: '검색창 표지, 사례 여섯 장, 인사이트, 끝 장', text: [280, 460], words: '무엇이 뜨는지, 가 볼 공간, 출처', from: '12월 27일부터 올린 편' },
   { line: 'tour', pages: [6, 10], kinds: ['map2', 'crowd2', ...reps('popup2', 7), 'end2'], order: '지도 표지, 혼잡도, 팝업 일곱 곳까지, 끝 장', text: [1100, 1320], words: '팝업마다 기간, 시간, 장소', from: '12월 28일 세 편' },
@@ -38,6 +36,12 @@ export const MONTHLY = {
   name: '월간 트렌드 결산', pages: [10, 10] as [number, number], kinds: ['search2', ...reps('tall2', 7), 'insight2', 'end2'],
   order: '검색창 표지, 전체 편수, 흐름 여섯 장, 인사이트, 끝 장', words: '질문 한 줄, 기간과 편수, 여섯 흐름, 홈페이지 결산 안내',
   source: '그달 홈페이지에 공개한 트렌드 글만. 여섯 흐름의 편수를 더하면 전체와 같게', when: '12월호는 1월 1일 15시, 인스타그램. 홈페이지는 같은 날 10시 이후', from: '12월호',
+}
+/** 인스타그램과 홈페이지에 함께 올리는 모든 콘텐츠. 짧은 글은 auto-writer/rules.ts postIssues 가 막음 (2026-12-31 대표 '인스타그램보다 홈페이지의 내용이 더 디테일하고 인싸이트가 있어야해'). 인스타그램 글을 그대로 옮기지 않음 */
+export const HOMEPAGE = {
+  name: '홈페이지 글', rule: '인스타그램보다 더 자세하고 인사이트가 있게',
+  more: ['인스타그램에서 줄인 사실, 숫자, 사례', '왜 그런지, 무엇이 다른지 견주어 본 내용', '내 기획에 옮기는 방법', '방문 정보와 출처'],
+  never: '인스타그램 글을 그대로 옮기지 않기. 자료에 없는 내용은 지어내지 않기',
 }
 /** 아직 확정하지 않아 규칙에 넣지 않은 것. 확정하면 RULES 로 옮김 */
 export const WAITING = ['HOW TO 월말 결산 (1월부터)', '브랜드 인터뷰 결산', '상반기 · 하반기 결산', '월별 상권 분석', '유튜브 가로 영상']

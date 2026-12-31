@@ -16,7 +16,7 @@ import { addWeeks, allSlots, captionOf, missing, pageCount, slotsOf, weekLabel, 
 import { canFilm, FILM_ACCEPT, FILM_PAGE, filmFile, filmPage, putFilm } from '../../lib/studio/film'
 import { addPicture, loadPictures, pageFile, PHOTO_ACCEPT, photoProblem, type Pictures } from '../../lib/studio/pictures'
 import { offRule } from '../../lib/studio/makeRules'
-import { GROUPS, inSeries, isReelLine, lineName, LINKED, outlets, SERIES, spans, type Group } from '../../lib/studio/weekPlan'
+import { GROUPS, inSeries, isReelLine, lineName, LINKED, outlets, SERIES, shelf, type Group } from '../../lib/studio/weekPlan'
 import { dayBoard, editedAfterOk, emptyPhotos, filled, filmNotes, gathering, openWeek, steps, waiting, weekTodo } from '../../lib/studio/weekTodo'
 import { ask } from '../Ask'
 import { Badge, Button, Empty, Modal, ViewTabs, type Tone } from '../ui'
@@ -28,8 +28,17 @@ import './AutoWeek.css'
 type Tab = Group | 'all'
 
 const NONE: Pictures = {}
-/** 한 주 모두 보기의 순서: 세 편인 팝업순례 옆에 네 편인 HOW TO 를 두어 일곱 칸을 채움 (2026-12-31 모든 카드를 같은 크기로) */
-const SHOWN = (['trend', 'tour', 'howto', 'whats'] as const).map(k => GROUPS.find(g => g.key === k)!)
+/** 한 주를 시리즈마다 가로로 잇는다: WHAT’S 는 시리즈별로, 나머지는 대분류 하나가 한 묶음 */
+const runsOf = (data: AutoSlot[], pick: Tab) => {
+  const all = GROUPS.filter(g => pick === 'all' || g.key === pick).flatMap(g => {
+    const mine = data.filter(s => g.lines.includes(s.line))
+    return g.key === 'whats' ? SERIES.whats!.map(x => ({ name: x.name, about: x.about, list: mine.filter(s => inSeries(x, s)) })) : [{ name: g.name, about: '', list: mine }]
+  }).filter(r => r.list.length)
+  let at = 0
+  return shelf(all.map(r => r.list.length), 7).map(i => { const r = { ...all[i], at }; at += r.list.length; return r })
+}
+/** 이름 줄이 쓸 수 있는 칸 수: 그 줄에 남은 칸과 편수 가운데 작은 것 */
+const room = (at: number, n: number, cols: number) => Math.min(n, cols - (at % cols))
 const TONE: Partial<Record<AutoSlot['status'], Tone>> = { '확인 대기': 'yellow', 승인: 'green', 올림: 'gray', 실패: 'red', '확인 필요': 'red' }
 const when = (s: Pick<AutoSlot, 'day' | 'hm'>) => `${shortDate(s.day)}(${weekday(s.day)}) ${s.hm}`
 const day = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400_000).toISOString().slice(0, 10)
@@ -105,16 +114,11 @@ export function AutoWeek({ reviews }: { reviews: Review[] }) {
         : !data.length ? <Empty>{loading ? '불러오는 중' : week < weekOf() ? '이 주에는 저절로 만든 것이 없습니다.' : d?.make ? '15분 안에 이 주의 자리가 채워지기 시작합니다.' : '관리자가 자동 만들기를 켜면 이 주의 콘텐츠가 여기에 채워집니다.'}</Empty>
         : date ? <div className="aw-week"><section className="aw-group"><h3>{weekday(date)}요일 {shortDate(date)}<span>{data.filter(s => s.day === date).length}편</span><Button kind="outline" size="sm" onClick={() => setDate('')}>한 주 모두 보기</Button></h3>
           <ul className="aw-cards">{data.filter(s => s.day === date).map(s => <li key={s.id}><Card s={s} reviews={reviews} today={today} onOpen={() => setOpen(s.id)} /></li>)}</ul></section></div>
-        : <div className={`aw-week${pick === 'all' ? ' is-all' : ''}`}>{(pick === 'all' ? SHOWN : GROUPS.filter(g => g.key === pick)).map(g => {
-          const mine = data.filter(s => g.lines.includes(s.line))
-          const cards = (list: AutoSlot[]) => <ul className="aw-cards">{list.map(s => <li key={s.id}><Card s={s} reviews={reviews} today={today} inside onOpen={() => setOpen(s.id)} /></li>)}</ul>
-          const sets = (SERIES[g.key] ?? []).map(x => ({ ...x, list: mine.filter(s => inSeries(x, s)) })).filter(x => x.list.length), ns = sets.map(x => x.list.length)
-          const wide = spans(ns, g.key === 'howto' && pick === 'all' ? 4 : 7), mid = spans(ns, 4), slim = spans(ns, 2)
-          return <section key={g.key} className={`aw-group g-${g.key}`}><h3>{g.name}<span>{mine.length}편</span></h3>
-            {!SERIES[g.key] ? cards(mine) : <div className="aw-sets">{sets.map((x, i) => <section key={x.name} className="aw-set" style={{ '--s7': wide[i], '--s4': mid[i], '--s2': slim[i] } as CSSProperties}>
-              <h4>{x.name.replace(`${g.name} `, '')}{x.list.length > 1 && <><span>{x.about}</span><span>{x.list.length}편</span></>}</h4>{cards(x.list)}</section>)}</div>}
-          </section>
-        })}</div>}
+        : <ul className="aw-week aw-shelf">{runsOf(data, pick).flatMap(r => r.list.map((s, i) => <li key={s.id} className={i === r.list.length - 1 ? 'is-end' : undefined}>
+          <div className="aw-name">{i ? <span className="aw-more" aria-hidden="true">{r.name}</span>
+            : <div style={{ '--s7': room(r.at, r.list.length, 7), '--s4': room(r.at, r.list.length, 4), '--s2': room(r.at, r.list.length, 2) } as CSSProperties}><h3>{r.name}</h3><span>{r.list.length}편</span>{r.about && <span>{r.about}</span>}</div>}</div>
+          <Card s={s} reviews={reviews} today={today} inside onOpen={() => setOpen(s.id)} />
+        </li>))}</ul>}
       {now && <Look key={now.id} s={now} reviews={reviews} may={!!d?.reviewer} live={!!d?.publish} place={at < 0 ? '' : `${at + 1} / ${ready.length}`} onSkip={at >= 0 && after(now) ? () => setOpen(after(now)!.id) : null} onClose={() => setOpen(null)} onFill={reload} onDone={() => { setOpen(after(now)?.id ?? null); reload(); bump() }} />}
       {permits && <Permits list={popups.data} onChange={popups.reload} onClose={() => setPermits(false)} />}
     </section>
@@ -142,7 +146,10 @@ function cardText(s: AutoSlot, inside: boolean): [string, string] {
   if (s.line === 'tour') return [s.form, own.replace(s.form, '').trim()]
   if (topic) return [topic, ask]
   const p = s.line === 'howto' ? s.studio?.doc.pages[0] : undefined, flat = (t = '', by = ' ') => t.replaceAll('**', '').split('\n').filter(Boolean).join(by)
-  return p?.[4] ? [flat(p[4]), flat(p[5], ', ')] : [own || (s.form === LINKED ? '' : s.form) || '아직 정해지지 않음', '']
+  // HOW TO 는 한 줄로 이어 놓으니 무엇을 다룬 편인지(참여 코너 · 포토존 …)를 이름으로
+  const kind = SERIES.howto!.find(x => inSeries(x, s))?.about
+  if (p?.[4] && kind) return [kind, flat(p[4]).startsWith(kind) ? flat(p[5], ', ') : flat(p[4])]
+  return p?.[4] ? [flat(p[4]), flat(p[5], ', ')] : kind ? [kind, own] : [own || (s.form === LINKED ? '' : s.form) || '아직 정해지지 않음', '']
 }
 /** 릴스는 완성본의 커버 그림 */
 function FilmCover({ path }: { path: string | null }) {
