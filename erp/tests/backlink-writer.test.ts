@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { blocked, call, copied, dueOutlet, inspect, linkFor, linkState, pageText, pickArea, pickTrend, popupPeriod, postedUrl, signed, systemPrompt, toHtml, type Fact, type Outlet, type Page, type Past, type Popup } from '../supabase/functions/backlink-writer/rules.ts'
+import { blocked, call, copied, dueOutlet, endsIn, inspect, linkFor, linkState, pageText, pickArea, pickLead, pickSpace, pickTrend, popupPeriod, postedUrl, signed, systemPrompt, toHtml, writeRequest, type Fact, type Outlet, type Page, type Past, type Popup } from '../supabase/functions/backlink-writer/rules.ts'
 
 const LINK = 'https://www.thewklyn.com/trend/?bmode=view&idx=1'
 const FACT: Fact = { url: LINK, title: '소원 화면', text: '가나 광장 화면은 폭 40m다. 다라 백화점은 12월 1일부터 27일까지, 17:00부터 연다.' }
@@ -67,8 +67,8 @@ test('차례: 신청 전에는 견본 한 편, 활동은 주기마다, 확인 �
 const page = (url: string, kind: string, days: number, x: Partial<Page> = {}): Page => ({ url, kind, lang: 'ko', title: url, published_at: ago(days), google_state: null, ...x })
 test('트렌드 글: 홈페이지에 먼저 오른 것만, 다른 매체에 쓴 글은 빼고, 인터뷰는 고르지 않음', () => {
   const pages = [page('new', 'trend', 1), page('a', 'trend', 5), page('b', 'trend', 6), page('i', 'interview', 4), page('s', 'space', 9)]
-  assert.deepEqual(pickTrend(pages, [], NOW).map(p => p.url), ['a', 's'])
-  assert.deepEqual(pickTrend(pages, [past('openads', '게시함', 9, 'a')], NOW).map(p => p.url), ['b', 's'])
+  assert.deepEqual(pickTrend(pages, [], NOW).map(p => p.url), ['a', 'b'])
+  assert.deepEqual(pickTrend(pages, [past('openads', '게시함', 9, 'a')], NOW).map(p => p.url), ['b'])
   assert.deepEqual(pickTrend([page('new', 'trend', 1, { google_state: 'indexed' })], [], NOW).map(p => p.url), ['new'])
   assert.deepEqual(pickTrend([page('i', 'interview', 9)], [], NOW), [])
 })
@@ -105,4 +105,38 @@ test('도구를 강제로 고르지 않는다 (이 모델이 400 으로 거절�
   const r = call(systemPrompt([{ title: '링크', body: '한 번만' }]), '자료')
   assert.deepEqual(r.tool_choice, { type: 'auto' })
   assert.match(r.system, /반드시 save_article 도구를 한 번/)
+})
+
+const TREND = { ...O, topic: 'trend' as const, structure: '요약 → 사례 두 가지 → 공간' }
+const SRC: Fact[] = [{ ...FACT, text: `${FACT.text} 가나 광장은 한 번에 5명씩 90초 동안 쓴다. 📌 WKLY Insight 체크리스트 체험은 120초 안팎으로 잡는다. ✔ 읽어둘 것` }, { url: 'https://www.thewklyn.com/space/?idx=2', title: '마바 전시장', text: '마바 전시장은 성수동 1층이다.', tie: ['같은 동네(성수)'] }]
+const LAST = BODY.replace('1층 전시장에', '마바 전시장 1층에'), trend = (body: string, cases?: string[]) => inspect({ outlet: TREND, draft: { title: '연말 소원 화면 세 곳', body, ...(cases ? { cases } : {}) }, facts: SRC, link: LINK, today: '2026-12-25' }).filter(c => !c.ok).map(c => c.key)
+test('거절하는 글 · 자료 이야기 · 서로 같은 사례는 막음', () => {
+  assert.deepEqual(trend(LAST, []), ['cases'])
+  assert.ok(trend('게재 보류: 팝업 종료일 기준 미충족', []).includes('refuse'))
+  assert.ok(trend(`${LAST}\n\n관람객 수는 자료에 없다.`).includes('inside'))
+  const two = LAST.replace('화면 폭은', '가나 광장 화면 폭은').replace('12월 27일까지', '다라 백화점은 12월 27일까지')
+  assert.deepEqual(trend(two, ['가나 광장', '다라 백화점']), [])
+  assert.ok(trend(two, ['가나 광장 화면', '가나 광장 무대']).includes('cases'))
+})
+test('기준 숫자: 자료에 없으면 막고, 우리 제안이나 한 사례의 값이면 밝히게 함', () => {
+  const add = (x: string) => trend(LAST.replace('## 백화점', `${x}\n\n## 백화점`))
+  assert.ok(add('화면에 올릴 물건은 열 개 이상 둔다.').includes('basis'))
+  assert.ok(add('한 사람의 체험은 120초 안팎으로 잡는다.').includes('wide'))
+  assert.deepEqual(add('더위클리는 한 사람의 체험을 120초 안팎으로 잡기를 제안한다.'), [])
+  assert.deepEqual(add('가나 광장은 한 번에 다섯 명까지만 들였다.'), [])
+  assert.ok(add('두 화면은 지금 열려 있다.').includes('now'))
+})
+test('마지막 공간 · 점검표 · 같은 말 되풀이', () => {
+  assert.ok(trend(BODY).includes('space'))
+  assert.ok(trend(`${LAST.replace('## 백화점', '가나 광장의 큰 화면은 소원을 글자로 크게 보여 준다.\n\n## 백화점')}\n\n가나 광장의 큰 화면은 소원을 글자로 크게 보여 줬다.`).includes('again'))
+  assert.ok(inspect({ outlet: { ...TREND, structure: '점검표 → 공간' }, draft: { title: '제목', body: LAST }, facts: SRC, link: LINK }).some(c => c.key === 'list' && !c.ok))
+})
+test('자료 고르기: 끝난 사례가 많은 글은 뒤로, 공간은 주제와 이어지는 곳', () => {
+  assert.deepEqual(endsIn('가 12-04~2027.02.01 나 2026.12.21 – 12.30 다 12.20(일) ~ 01.05', '2026-12-25'), ['2027-02-01', '2026-12-30', '2027-01-05'])
+  assert.equal(pickLead([{ text: '가 12-04~12-27' }, { text: '나 12-20~2027.02.01' }], '2026-12-25')?.text, '나 12-20~2027.02.01')
+  const sp = [{ url: '1', title: '대관 공간 4곳 비교', text: '성수 마당' }, { url: '2', title: '가', text: '삼성 지하' }, { url: '3', title: '나', text: '성수동 마당 20평' }]
+  assert.equal(pickSpace('성수 마당에서 시작해 성수 야외 마당으로', sp, [])?.url, '3')
+  assert.deepEqual(pickSpace('성수 마당에서 시작해 성수 야외 마당으로', sp, [])?.tie, ['같은 동네(성수)', '야외 자리'])
+  const ask = writeRequest({ ...TREND, key: 'iboss', name: '가', form: '나' } as Outlet, SRC, LINK, '2026-12-25', [])
+  assert.match(ask, /4~40자/); assert.match(ask, /마바 전시장/); assert.match(ask, /같은 동네/)
 })
