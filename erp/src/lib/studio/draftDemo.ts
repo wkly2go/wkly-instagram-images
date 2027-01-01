@@ -1,6 +1,7 @@
 // 저절로 쓴 원고 체험 모드 — AI 를 부르지 않는다. 글과 곳은 모두 지어낸 예시
 import { ApiError } from '../api'
 import type { Draft, DraftApi } from './draftApi'
+import { weekOf, weekSpots, type Line } from './weekPlan'
 
 const day = (n: number) => new Date(Date.now() + 9 * 3600_000 + n * 86400_000).toISOString().slice(0, 10)
 const base: Omit<Draft, 'id' | 'day'> = { kind: 'post', line: 'curation', form: '', status: '확인 대기', stage: '끝', title: '', topic: null, doc: null, checks: [], note: '', error: '', article_id: null, url: null, revision: 1, updated_at: new Date().toISOString() }
@@ -30,12 +31,22 @@ export function createDemoDraftApi(): DraftApi {
     { ...base, id: 'demo-draft-2', kind: 'trend', line: 'trend', day: day(3), status: '쓰는 중', stage: '확인', asked_at: new Date().toISOString() },
     { ...base, id: 'demo-draft-3', day: day(1), title: '[예시] 모자부터 보이는 가게, 가나 상점의 여섯 자리', doc: doc('[예시] 모자부터 보이는 가게, 가나 상점의 여섯 자리', '[예시] 가나 상점은 1월 17일까지 성수동에서 뜨개 상점을 연다. 입구의 조형물과 안쪽 체험 자리를 한 방향 동선으로 이었다.') },
     { ...base, id: 'demo-draft-4', line: 'venue', form: '이번 달 신규', day: day(1), status: '고칠 것', title: '[예시] 천장 높이 5m, 새로 나온 대관 공간', checks: ['자료에 없는 숫자가 있습니다: 5m'], doc: doc('[예시] 천장 높이 5m, 새로 나온 대관 공간', '[예시] 성수동에 새로 나온 1층 대관 공간이다. 유리창이 길을 향해 두 면으로 열린다.') },
-    { ...base, id: 'demo-draft-5', line: 'tour', form: '성수', day: day(0), status: '확인함', title: '[예시] 1월 첫 주 성수에서 걸어 볼 네 곳', doc: doc('[예시] 1월 첫 주 성수에서 걸어 볼 네 곳', '[예시] 성수역 3번 출구에서 시작해 걸어서 이어지는 네 곳을 골랐다.') },
+    { ...base, id: 'demo-draft-5', line: 'howto', form: 'DISPLAY', day: day(0), status: '확인 대기', title: '[예시] 이번 주 팝업의 진열, 네 가지로 나뉜다', doc: doc('[예시] 이번 주 팝업의 진열, 네 가지로 나뉜다', '[예시] 성수역 3번 출구에서 시작해 걸어서 이어지는 네 곳을 골랐다.') },
   ]
   const put = (id: string, x: Partial<Draft>) => { list = list.map(d => (d.id === id ? { ...d, ...x, updated_at: new Date().toISOString() } : d)) }
   const find = (id: string) => { const d = list.find(x => x.id === id); if (!d) throw new ApiError('없는 글입니다.'); return d }
+  // 한 주 편성 체험의 편(autoWeekDemo 의 demo-a번호)과 잇는다
+  const week = weekOf(day(2)), spots = weekSpots(week)
+  const tie = (id: string, line: Line, form?: string) => {
+    const n = spots.findIndex(s => s.line === line && (form === undefined || s.form === form) && s.day >= day(0)), s = spots[n]
+    if (s) put(id, { slot_id: `demo-a${n}`, form: s.form, day: s.day, slot: { status: '확인 대기', day: s.day, hm: s.hm, review_id: null, studio_id: `demo-auto-${n}`, job_id: null } })
+  }
+  tie('demo-draft-4', 'venue'); tie('demo-draft-5', 'howto')
   return {
     async listDrafts() { return list.filter(d => d.status !== '내림') },
+    async draft(id) { return list.find(d => d.id === id) ?? null },
+    async draftOfReview(review) { return list.find(d => d.home_review_id === review) ?? null },
+    async linkDraftHome(id, review, revision, d) { if (find(id).revision !== revision) throw new ApiError('그사이 글이 바뀌었습니다. 새로 불러온 뒤 다시 확인해 주세요.'); put(id, { status: '확인함', home_review_id: review, home_doc: d }) },
     async saveDraft(id, revision, d, checks) { if (find(id).revision !== revision) throw new ApiError('그사이 바뀌었습니다. 새로 불러온 뒤 이어서 고쳐 주세요.'); put(id, { doc: d, title: d.title, checks, status: checks.length ? '고칠 것' : '확인 대기', revision: revision + 1 }); return revision + 1 },
     async askTrend(on) {
       if (list.some(d => d.kind === 'trend' && d.day === on && d.asked_at)) throw new ApiError('이미 맡긴 날입니다.')
