@@ -44,7 +44,7 @@ export default function BoardsPage() {
   return (
     <div className="col gap-12 boards-page">
       <div className="boards-top">
-        <div className="boards-search"><Search size={16} aria-hidden="true" /><input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="보드 이름 · 프로젝트 · 보드 안의 글 · 노트" aria-label="보드와 노트에서 찾기" /></div>
+        <div className="boards-search"><Search size={16} aria-hidden="true" /><input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="이름 · 프로젝트 · 글 찾기" aria-label="보드와 노트에서 찾기" /></div>
         <button type="button" className="btn btn-primary" onClick={() => setMaking(true)}><Plus size={15} /> 새 보드</button>
       </div>
       {finding ? <>

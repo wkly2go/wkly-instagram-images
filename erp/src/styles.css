@@ -2745,6 +2745,7 @@ input[type='radio'] { border-radius: 50% !important; }
 .vf-field.wide { grid-column: span 2; }
 .vf-field > span { font-size: var(--fs-cap); color: var(--gray); font-weight: 600; }
 .vf-field .input { height: 32px; width: 100%; min-width: 0; }
+.vf-field select.input:is(#_, .input) { padding-top: 0; padding-bottom: 0; }
 .vf-field .input.num { text-align: right; font-family: var(--mono); }
 .vf-stages { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; align-items: stretch; }
 .vf-stage { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--line); background: var(--white); }
