@@ -1,5 +1,5 @@
 // 제작실 › 팝업 하나 쓰기 (2026-12-25): 팝업 정보 · 스케줄 글 · 아이템. 규칙과 글 모양은 lib/studio/popup.ts
-//  허락 메일은 글만 만들어 줌(보내는 것은 사람이). 검수 · 승인 · 홈페이지 게시도 사람이
+//  이미지 허락 메일은 검수자가 글을 보고 '허락하기'를 누른 것만 평일 10시에 나감(PermitSend). 검수 · 승인 · 홈페이지 게시도 사람이
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, Copy, ExternalLink, ImagePlus, Mail, Send, Trash2, TriangleAlert } from 'lucide-react'
 import { friendlyError } from '../../lib/api'
@@ -16,6 +16,7 @@ import { PHOTO_ACCEPT, photoProblem } from '../../lib/studio/pictures'
 import { TONES } from '../../lib/studio/tone'
 import { ask } from '../Ask'
 import { Badge, Button, Empty, ViewTabs } from '../ui'
+import { PermitStepOf } from './PermitSend'
 import { stateOf } from './StudioMake'
 import { useAutosave } from './useAutosave'
 import './Interview.css'
@@ -120,7 +121,7 @@ function Editor({ row, first, back, reviews, onReload }: { row: PopupRow; first:
             <h3>보내기 전 확인</h3>
             {issues.length ? <ul className="iva-issues">{issues.map(x => <li key={x.text} className={x.block ? 'block' : undefined}><TriangleAlert size={14} aria-hidden="true" /><span>{x.text}</span></li>)}</ul> : <p className="rv-sub">걸리는 것이 없습니다.</p>}
           </section>}
-          {!item && <PermitBox id={row.id} doc={doc} url={row.links.home ?? ''} value={permit} onChange={setPermit} />}
+          {!item && <PermitBox id={row.id} doc={doc} row={row} value={permit} onChange={setPermit} />}
           {!kept && <section><Button kind="ghost" size="sm" disabled={!!work} onClick={() => void remove()}><Trash2 size={13} /> 팝업 지우기</Button></section>}
         </aside>
       </div>
@@ -128,10 +129,10 @@ function Editor({ row, first, back, reviews, onReload }: { row: PopupRow; first:
   )
 }
 
-function PermitBox({ id, doc, url, value, onChange }: { id: string; doc: PopupDoc; /** 홈페이지에 올린 글 */ url: string; value: { permit: Permit; note: string; at: string | null }; onChange: (v: { permit: Permit; note: string; at: string | null }) => void }) {
+function PermitBox({ id, doc, row, value, onChange }: { id: string; doc: PopupDoc; row: PopupRow; value: { permit: Permit; note: string; at: string | null }; onChange: (v: { permit: Permit; note: string; at: string | null }) => void }) {
   const { api, bump, toast } = useApp()
   const [note, setNote] = useState(value.note)
-  const mail = permitMail(doc, url)
+  const url = row.links.home ?? '', mail = permitMail(doc, url)
   const put = async (permit: Permit, text: string) => {
     if (permit === value.permit && text.trim() === value.note) return
     try { await api.setPopupPermit(id, permit, text); onChange({ permit, note: text.trim(), at: permit === value.permit ? value.at : new Date().toISOString() }); bump() } catch (e) { toast(friendlyError(e)) }
@@ -141,12 +142,13 @@ function PermitBox({ id, doc, url, value, onChange }: { id: string; doc: PopupDo
     <label>상태<select className="select" value={value.permit} onChange={e => void put(e.target.value as Permit, note)}>{PERMITS.map(p => <option key={p}>{p}</option>)}</select></label>
     <label>메모<input className="input" value={note} maxLength={300} placeholder="출처 표기 조건 등" onChange={e => setNote(e.target.value)} onBlur={() => void put(value.permit, note)} /></label>
     {value.at && <p className="rv-sub">{shortDate(toDateKey(new Date(value.at)))}에 바꿈</p>}
+    <PermitStepOf id={id} row={{ permit: value.permit, permit_note: value.note, links: row.links, starts: row.starts, ends: row.ends }} />
     <div className="iva-btns">
       <a className="btn btn-outline btn-sm" href={gmailUrl(doc, url)} target="_blank" rel="noreferrer"><Mail size={13} /> 메일 쓰기 창 열기</a>
       <Button kind="outline" size="sm" onClick={() => void copyText(`${mail.subject}\n\n${mail.body}`).then(ok => toast(ok ? '메일 글을 복사했습니다.' : '복사하지 못했습니다. 다시 눌러 주세요.'))}><Copy size={13} /> 메일 글 복사</Button>
     </div>
     <p className="rv-sub">스케줄 글은 허락을 기다리지 않고 올리고, 올린 뒤에 허락을 받습니다. 거절하면 바로 내립니다.</p>
-    <p className="rv-sub">메일은 직접 보냅니다. 평일 10시에 보내고, 보낸 뒤 상태를 &apos;요청함&apos;으로 바꿔 주세요.</p>
+    <p className="rv-sub">올린 글은 &apos;허락하기&apos;를 누르면 평일 10시에 메일이 나가고 상태가 저절로 &apos;요청함&apos;이 됩니다. 직접 보냈으면 상태를 바꿔 주세요.</p>
     <p className="rv-sub">&apos;허락&apos;으로 바꾸면 한 주 자동 생성의 팝업 이미지 허락에도 함께 적힙니다.</p>
   </section>
 }

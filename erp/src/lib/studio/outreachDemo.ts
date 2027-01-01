@@ -1,7 +1,7 @@
 // 체험 모드의 섭외 예시 — 팝업 · 주소 · 답 모두 지어낸 것. 메일을 보내지 않는다
 import { ApiError } from '../api'
 import { askMail, talkDays, type Pick as Talk } from '../../../supabase/functions/outreach/rules.ts'
-import type { Outreach, OutreachApi, OutreachDesk } from './outreachApi'
+import type { Outreach, OutreachApi, OutreachDesk, PermitMail } from './outreachApi'
 
 const near = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10), ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString()
 const TOUR = 'https://www.instagram.com/theweekly_magazine/', pick = (word: string, volume: number, rank: number): Talk => ({ word, volume, rank, of: 16, talk: rank <= 10 })
@@ -11,7 +11,7 @@ const row = (n: number, title: string, venue: string, end: number, x: Partial<Ou
     ...(x.stage === '주소 찾기' || x.stage === '주소 없음' ? { subject: '', body: '' } : askMail({ doc: { title, venue, start: starts, end: ends }, home: 'https://www.thewklyn.com/schedule', tour: x.tour ?? undefined, talk: x.pick?.talk ?? true, days: talkDays(near(0), x.pick?.rank ?? 1) })), ...x }
 }
 export function createDemoOutreachApi(): OutreachApi {
-  const desk: OutreachDesk = { read: true, admin: true, can: true, next: `${near(1)}T01:00:00Z`, today: 0, last: { at: ago(0.2), error: '', home: 2, found: { added: 3, dropped: ['예시 과자 가게 팝업: 기간을 한 곳에서만 확인했습니다'] } } }
+  const desk: OutreachDesk = { read: true, admin: true, can: true, next: `${near([1, 2, 3, 4, 5].find(n => ![0, 6].includes(new Date(near(n)).getUTCDay()))!)}T01:00:00Z`, today: 0, last: { at: ago(0.2), error: '', home: 2, found: { added: 3, dropped: ['예시 과자 가게 팝업: 기간을 한 곳에서만 확인했습니다'] } } }
   const sent = { permit: '요청함', sent_at: ago(70) }
   const rows: Outreach[] = [
     row(1, '예시 조명 가게 겨울 팝업', '예시 전시장 1층', 12, { tour: TOUR, pick: pick('예시조명팝업', 5200, 3) }),
@@ -22,6 +22,7 @@ export function createDemoOutreachApi(): OutreachApi {
     row(6, '예시 모자 가게 팝업', '예시 거리 3호', 15, { stage: '주소 찾기', email: '', email_url: '', note: '공식 메일 주소를 적어 주세요' }),
     row(7, '예시 과일 가게 팝업', '예시 시장', 11, { stage: '주소 없음', email: '', email_url: '', note: '공식 쪽에서 메일 주소를 확인하지 못했습니다' }),
   ]
+  const permits: PermitMail[] = []
   const find = (id: string) => { const r = rows.find(x => x.popup_id === id); if (!r) throw new ApiError('섭외할 팝업을 찾지 못했습니다.'); return r }
   return {
     async outreachDesk() { return structuredClone(desk) },
@@ -29,7 +30,16 @@ export function createDemoOutreachApi(): OutreachApi {
     async switchOutreach(read) { desk.read = read },
     async findPopups() { throw new ApiError('체험 모드에서는 새 팝업을 찾지 않습니다.') },
     async approveOutreach(seen) { for (const x of seen) Object.assign(find(x.popup_id), { stage: '보낼 차례', send_at: desk.next }); return { n: seen.length, at: desk.next } },
+    async permitMails() { return structuredClone(permits) },
+    async sendPermitMail(popup, email) {
+      const at = permits.findIndex(x => x.popup_id === popup)
+      if (at >= 0) permits.splice(at, 1)
+      permits.push({ popup_id: popup, stage: '보낼 차례', email, stopped: false, after_on: null, send_at: desk.next, sent_at: null, replied_at: null })
+      return desk.next
+    },
     async setOutreach(id, to, value = '', ask) {
+      const mine = permits.find(x => x.popup_id === id)
+      if (mine && to === 'back') { mine.stage = '보낼 준비'; return }
       const r = find(id)
       if (to === 'email') {
         if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value.trim())) throw new ApiError('메일 주소를 다시 확인해 주세요.')
