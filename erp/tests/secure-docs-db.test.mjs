@@ -18,7 +18,7 @@ before(async () => {
   create function storage.operation() returns text language sql stable as $$select current_setting('storage.operation',true)$$;
   grant usage on schema auth,public,storage to authenticated,anon;grant select,insert,delete on storage.objects to authenticated;
   create table usage_checks(key text primary key,area text,device text,who text,title text,steps text,expect text,path text,since date,sort int);`)
-  const sql = await readFile(new URL('../supabase/migrations/20270101150000_secure_docs.sql', import.meta.url), 'utf8')
+  const sql = await readFile(new URL('../supabase/migrations/20270101160000_secure_docs.sql', import.meta.url), 'utf8')
   await db.exec(sql); await db.exec(sql)
 })
 after(() => db.close())

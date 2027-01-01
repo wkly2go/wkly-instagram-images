@@ -1,4 +1,4 @@
-// 회사 자료실 › 보안 문서 (2027-01-01 대표 '승인받은 사람만 별도의 비밀번호를 입력해야 열람할 수 있게') — 규칙은 DB 20270101150000_secure_docs.sql
+// 회사 자료실 › 보안 문서 (2027-01-01 대표 '승인받은 사람만 별도의 비밀번호를 입력해야 열람할 수 있게') — 규칙은 DB 20270101160000_secure_docs.sql
 //  - 비밀번호를 화면 · 저장소 · 기록에 남기지 않는다. 파일은 주소를 만들지 않고 받아서 화면 안에서만 연다
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ApiError } from './api'
