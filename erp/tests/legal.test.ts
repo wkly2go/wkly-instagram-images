@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { LAWS, TOPICS } from '../src/lib/studio/legal.ts'
-import { CHECKS, legalDone, legalScan, LEGAL_STOP, needs } from '../src/lib/studio/legalRules.ts'
+import { legalScan, LEGAL_STOP, needs } from '../src/lib/studio/legalRules.ts'
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
 const sql = read('supabase/migrations/20270101150000_content_legal_check.sql')
@@ -19,23 +19,18 @@ test('필수 항목이 DB 와 같다', () => {
   for (const k of ['피드', '홈페이지', '뉴스레터', '기타']) assert.deepEqual(needs(k), arrays[1])
   assert.ok(sql.includes(LEGAL_STOP))
 })
-test('하나라도 비면 마친 것이 아니고, 글은 해당 없음으로 넘길 수 없다', () => {
-  const all = Object.fromEntries(CHECKS.map(c => [c.key, 'ok'])) as never as Record<string, 'ok' | 'none' | undefined>
-  assert.ok(legalDone('릴스', all))
-  for (const c of CHECKS) assert.equal(legalDone('릴스', { ...all, [c.key]: undefined }), false, c.key)
-  assert.ok(legalDone('피드', { ...all, sound: undefined })); assert.equal(legalDone('피드', { ...all, sound: undefined }, true), false)
-  assert.equal(legalDone('피드', { ...all, text: 'none' }), false)
-})
 test('글에서 쓰지 못하는 자료를 찾는다', () => {
   for (const t of ['출처: 팝플리', '자료 팝가', '사진 재판매 및 DB 금지', '이미지 출처: 구글', '사진: 네이버 이미지', '문의 010-1234-5678']) assert.equal(legalScan(t).stop.length, 1, t)
   for (const t of ['성수 팝업가이드', '케이팝가수 전시', '사진: 더위클리 촬영.', '이미지 출처: 브랜드 공식 인스타그램', '대표번호 02-123-4567']) assert.deepEqual(legalScan(t), { stop: [], warn: [] }, t)
   assert.equal(legalScan('성수 맛집\n음식을 제공받았습니다').warn.length, 1)
   assert.equal(legalScan('<p>음식을 제공받았습니다</p><p>성수 맛집</p>').warn.length, 0)
 })
-test('승인하는 화면마다 검토 기록을 먼저 남긴다', () => {
+test('승인하는 화면마다 Claude 의 검토를 먼저 거치고, 사람이 항목을 누르는 칸은 없다', () => {
   for (const f of ['components/studio/AutoWeek.tsx', 'components/studio/ReelPublish.tsx', 'lib/studio/homeSend.ts', 'pages/Review.tsx']) {
     const s = read(`src/${f}`)
     for (const m of s.matchAll(/decideReview\([^)]*(true|, ok, )[^)]*\)/g)) assert.ok(s.slice(Math.max(0, m.index - 160), m.index).includes('legalOk('), `${f}: ${m[0]}`)
   }
   for (const f of ['LetterCheck', 'LetterFrame']) { const s = read(`src/components/studio/${f}.tsx`); assert.ok(s.indexOf('legalOk(') > 0 && s.indexOf('legalOk(') < s.indexOf('bookLetter('), f) }
+  const ui = read('src/components/studio/LegalResult.tsx'); assert.ok(!ui.includes('aria-pressed') && !ui.includes('checkbox'))
+  const later = read('supabase/migrations/20270101170000_legal_by_claude.sql'); assert.match(later, /drop function if exists public\.content_legal_put/); assert.ok(!/grant execute[^;]*content_legal_pass[^;]*authenticated/.test(later))
 })
