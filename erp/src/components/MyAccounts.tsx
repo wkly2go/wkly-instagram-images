@@ -4,6 +4,7 @@ import { googleCalendarCode, googlePersonalCode } from '../lib/gdrive'
 import { googleSubscribeLink } from '../lib/gcalLink'
 import { ACCOUNTS_CHANGED, type PersonalAccount } from '../lib/personalAccountsApi'
 import { ask, askText } from './Ask'
+import { GoogleLogin } from './GoogleLogin'
 import { NaverLogin } from './NaverLogin'
 import { Button, Modal } from './ui'
 import './MyAccounts.css'
@@ -20,6 +21,7 @@ export function MyAccounts({ line, feed, seen }: { line?: boolean; /** 인트라
   const [rows, setRows] = useState<PersonalAccount[] | null>(null)
   const [failed, setFailed] = useState(false)
   const [naver, setNaver] = useState(false)
+  const [gmail, setGmail] = useState(false)
   const [manage, setManage] = useState(false)
   const load = useCallback(() => api.myPersonalAccounts().then(l => { setRows(l); setFailed(false) }, () => setFailed(true)), [api])
   useEffect(() => {
@@ -53,7 +55,7 @@ export function MyAccounts({ line, feed, seen }: { line?: boolean; /** 인트라
   const more = n ? '추가' : '연결'
   const add = (
     <span className="my-acct-add">
-      <Button size="sm" kind={n ? 'outline' : undefined} disabled={busy || n >= 12} onClick={google}>{busy ? '기다리는 중…' : `구글 ${more}`}</Button>
+      <Button size="sm" kind={n ? 'outline' : undefined} disabled={busy || n >= 12} onClick={() => setGmail(true)}>{busy ? '기다리는 중…' : `구글 ${more}`}</Button>
       {full && <Button size="sm" kind={n ? 'outline' : undefined} disabled={busy || n >= 12} onClick={() => setNaver(true)}>네이버 {more}</Button>}
     </span>
   )
@@ -70,6 +72,14 @@ export function MyAccounts({ line, feed, seen }: { line?: boolean; /** 인트라
     </div>
   ))
   const fail = failed && <span className="t-cap t-red">연결한 계정을 불러오지 못했습니다. 새로고침해 주세요.</span>
+  const glogin = gmail && (
+    <GoogleLogin onClose={() => setGmail(false)} company={() => { setGmail(false); void google() }} full={full}
+      save={async v => {
+        const r = await api.addMyGmail(v)
+        toast(`${r.account} 계정을 연결했습니다.${v.url ? ' 일정이 달력에 보입니다.' : ''}`)
+        done()
+      }} />
+  )
   const login = naver && (
     <NaverLogin title="내 네이버 메일 · 일정 연결" over onClose={() => setNaver(false)}
       note={<p className="t-cap" style={{ margin: '0 0 8px' }}>{note} 팀원에게 보이는 회사 메일 기록에는 들어가지 않습니다.</p>}
@@ -99,6 +109,7 @@ export function MyAccounts({ line, feed, seen }: { line?: boolean; /** 인트라
           </Modal>
         )}
         {/* 계정 보기 창에서 눌러도 그 위에 보이게 맨 뒤에 */}
+        {glogin}
         {login}
       </div>
     )
@@ -112,6 +123,7 @@ export function MyAccounts({ line, feed, seen }: { line?: boolean; /** 인트라
       <span className="t-cap">{note}</span>
       {fail}
       {list}
+      {glogin}
       {login}
     </div>
   )
