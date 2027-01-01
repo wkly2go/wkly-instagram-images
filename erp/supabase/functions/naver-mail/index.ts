@@ -8,7 +8,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { Imap, loginId, quote, retryAt } from './imap.ts'
 import {
-  type Val, decodeWords, fetchMap, imapDate, internalDate, isSentFolder, mailboxName, mailId, parseAddress,
+  type Val, cleanRow, decodeWords, fetchMap, imapDate, internalDate, isSentFolder, mailboxName, mailId, parseAddress,
   parseHeaders, previewPart, skipFolder, snippet, threadId, walkStructure,
 } from './mime.ts'
 
@@ -108,7 +108,7 @@ async function readMails(imap: Imap, uids: number[], folder: { raw: string; name
     const from = parseAddress(h['from'])
     const to = parseAddress(h['to'])
     const fallback = `${folder.raw}:${uidv}:${uid}`
-    rows.push({
+    const row: Record<string, unknown> = {
       id: mailId(h, fallback), thread_id: threadId(h, fallback),
       from_name: from.name, from_addr: from.email, to_addr: to.email,
       subject: h['subject'] ? decodeWords(h['subject']).slice(0, 500) : null,
@@ -118,7 +118,9 @@ async function readMails(imap: Imap, uids: number[], folder: { raw: string; name
       has_attachment: att.length > 0, attachments: att.slice(0, 30),
       synced_at: new Date().toISOString(),
       files_done_at: new Date().toISOString(), // the Gmail attachment saver must not pick these up (they are not Gmail ids)
-    })
+    }
+    for (const k of Object.keys(row)) row[k] = cleanRow(row[k])
+    rows.push(row)
   }
   return rows
 }
@@ -132,8 +134,15 @@ async function save(rows: Record<string, unknown>[]): Promise<number> {
   const fresh = uniq.filter(r => !seen.has(r.id as string))
   if (!fresh.length) return 0
   const { error } = await sb.from('mail_index').upsert(fresh, { onConflict: 'id', ignoreDuplicates: true })
-  if (error) throw new Error('메일 기록 저장 실패: ' + error.message)
-  return fresh.length
+  if (!error) return fresh.length
+  // 한 통이 잘못돼 묶음이 거절됐으면 한 통씩 — 그래도 모두 안 되면 DB 쪽 문제이니 멈춰 다음 예약에 다시
+  let ok = 0
+  for (const r of fresh) {
+    const one = await sb.from('mail_index').upsert([r], { onConflict: 'id', ignoreDuplicates: true })
+    if (one.error) console.warn('naver-mail 건너뜀', r.id, one.error.message); else ok++
+  }
+  if (!ok) throw new Error('메일 기록 저장 실패: ' + error.message)
+  return ok
 }
 
 async function run(manual = false): Promise<SyncState> {

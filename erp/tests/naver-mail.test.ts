@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Imap, loginId, parseResponse, quote, retryAt } from '../supabase/functions/naver-mail/imap.ts'
 import {
-  bin, decodeWords, fetchMap, imapDate, internalDate, isSentFolder, mailId, mailboxName, parseAddress,
+  bin, cleanRow, cleanText, decodeWords, fetchMap, imapDate, internalDate, isSentFolder, mailId, mailboxName, parseAddress,
   parseHeaders, previewPart, skipFolder, snippet, threadId, walkStructure,
 } from '../supabase/functions/naver-mail/mime.ts'
 import { naverPwHint } from '../src/lib/naverPw.ts'
@@ -132,4 +132,22 @@ test('password hint: warns about a usual login password but never about an app-s
   assert.equal(naverPwHint(' ABCD1234EFGH '), '')
   assert.match(naverPwHint('mypassword1!'), /평소 로그인 비밀번호/)
   assert.match(naverPwHint('ABCD 1234'), /빈칸/)
+})
+
+test('text the database refuses: a cut emoji or NUL is dropped, whole emoji stay', () => {
+  const cut = 'a'.repeat(199) + '🎉'
+  const snip = snippet(latin(enc(cut)), { encoding: '8bit', charset: 'utf-8', subtype: 'plain' })
+  assert.equal(snip.length, 200)
+  assert.equal(cleanText(snip), 'a'.repeat(199))
+  assert.equal(cleanText('축하 🎉 \u0000끝'), '축하 🎉 끝')
+  assert.equal(cleanText('\uDF89뒤'), '뒤')
+  assert.deepEqual(cleanRow(['NAVER', 'x\uD83C']), ['NAVER', 'x'])
+  assert.equal(cleanRow(null), null)
+  assert.equal(cleanRow(true), true)
+})
+
+test('trash inside a grouped mailbox is skipped too', () => {
+  assert.equal(skipFolder([], 'Work/Deleted Items'), true)
+  assert.equal(skipFolder([], 'Work/Google'), false)
+  assert.equal(skipFolder([], 'Work'), false)
 })
