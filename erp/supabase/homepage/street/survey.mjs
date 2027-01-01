@@ -1,4 +1,5 @@
 // 공개된 모든 쪽에서 문의를 권하는 상자와 단추를 찾음(로그인 없음 · 읽기만). node survey.mjs <결과 폴더> [js 파일 또는 -] [폭] [쪽,…]
+// 환경 변수 COPY=inquiry-copy.json : 문의하기 쪽(wk-plan)의 글만 이 화면에서 바꿔 봄 · FULL=1 : 쪽 전체 사진(2배)
 import { spawn } from 'node:child_process'
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -12,10 +13,16 @@ try {
   const s = new WebSocket(t.webSocketDebuggerUrl), q = {}; let n = 0
   await new Promise((r) => (s.onopen = r))
   const c = (method, params = {}) => new Promise((r) => { q[++n] = r; s.send(JSON.stringify({ id: n, method, params })) })
-  s.onmessage = (e) => { const d = JSON.parse(e.data); if (d.id) { q[d.id](d.result || d); delete q[d.id] } else if (d.method === 'Fetch.requestPaused') c('Fetch.fulfillRequest', { requestId: d.params.requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value: 'application/javascript' }, { name: 'access-control-allow-origin', value: '*' }], body: readFileSync(js).toString('base64') }) }
+  s.onmessage = (e) => { const d = JSON.parse(e.data); if (d.id) { q[d.id](d.result || d); delete q[d.id] } else if (d.method === 'Fetch.requestPaused') give(d.params) }
+  const give = async (d) => {
+    let b = null
+    if (/wk-street/.test(d.request.url)) b = readFileSync(js, 'utf8')
+    else { b = await fetch(d.request.url).then((r) => r.text()); for (const [x, y] of JSON.parse(readFileSync(process.env.COPY, 'utf8'))) { const k = b.split(x).length - 1; if (k !== 1) console.log('COPY', k, x.slice(0, 30)); b = b.replace(x, () => y) } }
+    c('Fetch.fulfillRequest', { requestId: d.requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value: 'application/javascript; charset=utf-8' }, { name: 'access-control-allow-origin', value: '*' }], body: Buffer.from(b).toString('base64') })
+  }
   const ev = async (x) => { const r = await c('Runtime.evaluate', { expression: x, awaitPromise: true, returnByValue: true }); return r.exceptionDetails ? 'ERR ' + (r.exceptionDetails.exception?.description || '').slice(0, 200) : r.result?.value }
-  await c('Page.enable'); await c('Emulation.setDeviceMetricsOverride', { width: w, height: m ? 844 : 900, deviceScaleFactor: 1, mobile: m })
-  if (js !== '-') await c('Fetch.enable', { patterns: [{ urlPattern: '*wk-street*' }] })
+  await c('Page.enable'); await c('Emulation.setDeviceMetricsOverride', { width: w, height: m ? 844 : 900, deviceScaleFactor: process.env.FULL ? 2 : 1, mobile: m })
+  const pt = [...(js !== '-' ? ['*wk-street*'] : []), ...(process.env.COPY ? ['*wk-plan*'] : [])]; if (pt.length) await c('Fetch.enable', { patterns: pt.map((urlPattern) => ({ urlPattern })) })
   let pages = ps ? ps.split(',') : null
   if (!pages) {
     await c('Page.navigate', { url: O + '/' }); await wait(7000)
@@ -33,6 +40,6 @@ document.querySelectorAll('a,button,[role=button]').forEach(e=>{if(F&&F.contains
 o.push({y:Math.round(r.top+scrollY),wh:Math.round(r.width)+'x'+Math.round(r.height),t:x.slice(0,70),h:h.slice(0,60),cls:(e.id?'#'+e.id:'')+'.'+String(e.className).split(' ').slice(0,2).join('.'),box:(b.id?'#'+b.id:'')+'.'+String(b.className).split(' ').slice(0,2).join('.')+' '+(b.innerText||'').replace(/\\s+/g,' ').slice(0,90)})});
 const f=F?F.getBoundingClientRect().top+scrollY:0,z=document.querySelector('#wk-inqz a,#wkv2 a.c-inq');
 return JSON.stringify({url:location.pathname,title:document.title.slice(0,60),h1:[...document.querySelectorAll('h1')].map(e=>e.innerText.trim().slice(0,40)),len:document.body.innerText.length,H:document.documentElement.scrollHeight,foot:Math.round(f),box:z?Math.round(z.getBoundingClientRect().bottom+scrollY):null,over:document.documentElement.scrollWidth-innerWidth,cta:o})})()`))
-    if (ps || p === '/inquiry') writeFileSync(join(out, p.replace(/[^a-zA-Z0-9]+/g, '-') + '-' + w + '.png'), Buffer.from((await c('Page.captureScreenshot', { format: 'png' })).data, 'base64'))
+    if (ps || p === '/inquiry') writeFileSync(join(out, p.replace(/[^a-zA-Z0-9]+/g, '-') + '-' + w + '.png'), Buffer.from((await c('Page.captureScreenshot', { format: 'png', captureBeyondViewport: !!process.env.FULL, ...(process.env.FULL ? { clip: { x: 0, y: 0, width: w, height: Math.min(8000, await ev('document.documentElement.scrollHeight')), scale: 1 } } : {}) })).data, 'base64'))
   }
 } finally { ch.kill() }
