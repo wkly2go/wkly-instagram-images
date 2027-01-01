@@ -1,0 +1,29 @@
+.pair-studio{flex:1;min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;padding:12px 16px 36px;line-height:1.55}
+.pair-wrap{max-width:1160px;margin:auto}
+.pair-studio h2,.pair-studio h3,.pair-studio p,.pair-meter p{margin:0}
+.pair-studio h2{font-size:21px;letter-spacing:-.04em}
+.pair-studio h3,.pair-meter h3{font-size:15px;margin:0}
+.pair-studio button,.pair-studio select,.pair-studio textarea,.pair-meter button,.pair-meter a{font:inherit;color:inherit}
+.pair-row,.pair-actions{display:flex;flex-wrap:wrap;gap:9px;align-items:center}
+.pair-row{justify-content:space-between}
+.pair-studio button,.pair-studio select,.pair-meter button{border:1px solid #8793aa66;background:transparent;border-radius:7px;min-height:34px;font-size:13px;padding:6px 11px;cursor:pointer}
+.pair-studio button:disabled{cursor:default;opacity:.48}
+.pair-studio button:not(:disabled):hover,.pair-meter button:hover{box-shadow:inset 0 0 0 1px currentColor}
+.pair-studio button.pair-primary{background:#1c4bc5;color:#fff;border-color:#1c4bc5}
+.pair-studio .pair-warn{color:#a73719;background:#fff1e6;padding:10px;margin:12px 0;border-radius:6px;font-size:13px}
+.pair-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:16px 0}
+.pair-col,.pair-meter{border:1px solid #8793aa55;border-radius:11px;padding:16px;min-width:0}
+.pair-col{display:flex;flex-direction:column;gap:11px}
+.pair-studio select{max-width:100%;min-width:0;text-overflow:ellipsis}
+.pair-studio textarea{box-sizing:border-box;resize:vertical;min-height:85px;font-size:14px;line-height:1.65;display:block;border-radius:6px;margin:6px 0 0;width:100%;border:1px solid #8793aa75;padding:11px;background:transparent}
+.pair-studio label{font-size:13px;display:block}
+.pair-studio input[type=checkbox]{vertical-align:middle;margin:0 6px 0 0}
+.pair-studio small,.pair-meter small,.pair-hint{font-size:12px;opacity:.78}
+.pair-studio .pair-output{white-space:pre-wrap;overflow-wrap:anywhere;min-height:75px;font-size:14px;flex:1}
+.pair-studio .pair-empty{font-size:13px;opacity:.7}
+.pair-meter{margin:14px 0;font-size:13px;line-height:1.6}
+.pair-meter strong{font-variant-numeric:tabular-nums}
+.pair-meter .pair-line{margin:8px 0;display:flex;flex-wrap:wrap;gap:5px 14px;border-bottom:1px solid #8793aa35;padding-bottom:7px}
+.pair-meter a{text-decoration:underline;text-underline-offset:3px}
+.pair-studio button:focus-visible,.pair-studio select:focus-visible,.pair-studio textarea:focus-visible{outline:2px solid #4687ff;outline-offset:2px}
+@media(max-width:760px){.pair-grid{grid-template-columns:1fr;gap:10px}.pair-studio{padding:12px 5px 25px}.pair-col,.pair-meter{padding:12px}.pair-studio button,.pair-studio select{min-height:40px}}
