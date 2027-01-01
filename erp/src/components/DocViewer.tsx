@@ -17,7 +17,7 @@ const PdfPages = lazy(() => import('./PdfPages'))
 const PdfCover = lazy(() => import('./PdfCover'))
 const day = (iso: string) => new Date(iso).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric' })
 
-function useDocUrl(doc: CompanyDoc, on = true, load?: () => Promise<string>) {
+function useDocUrl(doc: CompanyDoc, on = true) {
   const { api } = useApp()
   const [url, setUrl] = useState<string | null>(null)
   const [bad, setBad] = useState(false)
@@ -25,15 +25,14 @@ function useDocUrl(doc: CompanyDoc, on = true, load?: () => Promise<string>) {
     if (!on) return
     let alive = true
     setUrl(null); setBad(false) // '파일 바꾸기' 뒤에는 옛 파일이 지워져 있으니 새 파일의 주소를 다시 받는다
-    const from = load ? load() : api.companyDocUrl(doc)
-    from.then(u => alive && setUrl(u), () => alive && setBad(true))
+    api.companyDocUrl(doc).then(u => alive && setUrl(u), () => alive && setBad(true))
     return () => { alive = false }
-  }, [api, doc.id, doc.file_path, on, load]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [api, doc.id, doc.file_path, on]) // eslint-disable-line react-hooks/exhaustive-deps
   return { url, bad }
 }
 
-export function DocViewer({ doc, load, onClose, onShare, onDownload }: { doc: CompanyDoc; /** 주소를 따로 받는 자료(보안 문서) */ load?: () => Promise<string>; onClose: () => void; onShare?: () => void; onDownload: () => void }) {
-  const { url, bad } = useDocUrl(doc, true, load)
+export function DocViewer({ doc, onClose, onShare, onDownload }: { doc: CompanyDoc; onClose: () => void; onShare?: () => void; onDownload: () => void }) {
+  const { url, bad } = useDocUrl(doc)
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('.scrim')) onClose() }
     const was = document.body.style.overflow

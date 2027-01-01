@@ -2,9 +2,9 @@
 //  - 폴더 = 묶음(표 company_doc_groups). 만들기 · 이름 · 자리 · 지우기는 관리자, 팀원은 자기가 올린 자료의 이름과 폴더만
 //  - 누르는 즉시 저장하고 '되돌리기'를 띄운다. 자료 줄은 그대로라 공유 링크가 이어지고, 드라이브의 폴더와 파일 이름은 바뀌지 않는다
 import { useRef, useState, type DragEvent, type HTMLAttributes, type ReactNode } from 'react'
-import { ArrowDown, ArrowUp, Folder, FolderInput, GripVertical, Pencil, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Folder, FolderInput, GripVertical, Lock, Pencil, Trash2 } from 'lucide-react'
 import { useApp } from '../lib/app'
-import { docsGrouped, docsOfTab, groupsOfTab, homeGroup, type CompanyDoc, type DocGroupRow, type DocTab } from '../lib/companyApi'
+import { PLAN_CATEGORY, docsGrouped, docsOfTab, groupsOfTab, homeGroup, type CompanyDoc, type DocGroupRow, type DocTab } from '../lib/companyApi'
 import { docsShown } from '../lib/companyPairs'
 import { toDateKey } from '../lib/date'
 import { addGroup, draftOf, draftProblem, draftSave, dropGroup, moveDoc, placeGroup, renameGroup, undoSave, type Draft } from '../lib/docArrange'
@@ -15,6 +15,8 @@ type Drag = { kind: 'doc'; doc: CompanyDoc } | { kind: 'folder'; id: string }
 export interface DocMove { row: HTMLAttributes<HTMLElement> & { draggable?: boolean }; grip: ReactNode; pick: ReactNode; /** 이름을 바꾸는 중이면 이름 자리에 */ naming?: ReactNode; onName: () => void }
 export type DocFolders = ReturnType<typeof useDocFolders>
 const NEW = '+new'
+/** 팀원이 보던 자료를 잠긴 폴더로 옮길 때 */
+export const LOCK_SAY = '이 폴더는 잠긴 폴더입니다. 옮기면 직원에게 보이지 않고, 보낸 공유 링크도 꺼집니다. 드라이브에 저장된 사본은 지우지 않습니다. 옮길까요?'
 const why = (e: unknown) => (e instanceof Error ? e.message : '저장하지 못했습니다.')
 
 export function useDocFolders({ tab, admin, groups }: { tab: DocTab; admin: boolean; groups: DocGroupRow[] }) {
@@ -54,6 +56,7 @@ export function useDocFolders({ tab, admin, groups }: { tab: DocTab; admin: bool
   const nameOf = (id: string) => groups.find(g => g.id === id)?.name ?? ''
   /** before: 그 자료 앞 · null 맨 뒤 · 안 주면 폴더 맨 위 */
   const moveTo = (d: CompanyDoc, to: string, before?: string | null, here?: string) => {
+    if (!d.admin_only && groups.find(g => g.id === to)?.auto === PLAN_CATEGORY && !window.confirm(LOCK_SAY)) return
     const said = here === to ? '자료 자리를 옮겼습니다.' : `'${nameOf(to)}' 폴더로 옮겼습니다.`
     if (admin) return void arrange(x => moveDoc(x, d.id, to, before === undefined ? x.groups.find(g => g.id === to)?.docs.find(id => id !== d.id) ?? null : before), said)
     const g = groups.find(x => x.id === to)
@@ -84,7 +87,7 @@ export function useDocFolders({ tab, admin, groups }: { tab: DocTab; admin: bool
     handle: (id: string, on: boolean) => (on && naming !== id ? { draggable: true, ...grab({ kind: 'folder', id }, nameOf(id)) } : {}),
     /** 폴더 한 칸 전체: 여기에 놓으면 이 폴더로 */
     area: (id: string, blocks: Blocks): HTMLAttributes<HTMLElement> => {
-      if (!drag) return {}
+      if (!drag || (!admin && groups.find(g => g.id === id)?.auto === PLAN_CATEGORY)) return {}
       const at = (x: string) => blocks.findIndex(b => b.group.id === x), after = drag.kind === 'folder' ? at(drag.id) < at(id) : undefined
       return {
         className: over?.id === id ? (after === undefined ? 'doc-into' : after ? 'doc-after' : 'doc-before') : drag.kind === 'folder' && drag.id === id ? 'doc-drag' : undefined,
@@ -113,7 +116,7 @@ export function useDocFolders({ tab, admin, groups }: { tab: DocTab; admin: bool
         grip: <GripVertical size={14} className="doc-grip" aria-hidden />,
         pick: <label className="icon-btn doc-pick" title="다른 폴더로 옮기기"><FolderInput size={15} />
           <select aria-label={`${d.title} 폴더 옮기기`} value={here} disabled={busy} onChange={e => { const to = e.target.value; if (to === NEW) { setNaming(null); setMaking({ doc: d }) } else if (to !== here) moveTo(d, to) }}>
-            {groups.map(g => <option key={g.id} value={g.id}>{g.name}{g.id === here ? ' (지금 폴더)' : ''}</option>)}
+            {groups.filter(g => admin || g.auto !== PLAN_CATEGORY).map(g => <option key={g.id} value={g.id}>{g.name}{g.id === here ? ' (지금 폴더)' : ''}</option>)}
             {admin && <option value={NEW}>새 폴더를 만들어 옮기기</option>}
           </select></label>,
         onName: () => { setMaking(null); setNaming(d.id) },
@@ -143,12 +146,12 @@ export function DocFolderNew({ fold }: { fold: DocFolders }) {
   return <div className="doc-fold"><Folder size={15} /><NameEdit label="새 폴더 이름" hint={fold.making?.doc ? '새 폴더 이름 (자료가 이 폴더로 옮겨집니다)' : '새 폴더 이름 (예: 외부 제출용)'} max={40} busy={fold.busy} save="만들기" onSave={n => void fold.create(n)} onCancel={fold.stop} /></div>
 }
 
-export function DocFolderHead({ fold, group, count, shown, editable, children }: { fold: DocFolders; group: DocGroupRow; count: number; /** 보이는 폴더 차례 */ shown: string[]; editable: boolean; children?: ReactNode }) {
+export function DocFolderHead({ fold, group, count, shown, editable, lock, children }: { fold: DocFolders; group: DocGroupRow; count: number; /** 보이는 폴더 차례 */ shown: string[]; editable: boolean; /** 승인받아야 여는 폴더 */ lock?: boolean; children?: ReactNode }) {
   const i = shown.indexOf(group.id), n = group.name
   if (fold.naming === group.id) return <div className="doc-fold"><Folder size={15} /><NameEdit value={n} label="폴더 이름" max={40} busy={fold.busy} onCancel={fold.stop} onSave={v => (v === n ? fold.stop() : void fold.rename(group.id, v))} /></div>
   return (
     <div className="doc-fold">
-      {editable && <GripVertical size={14} className="doc-grip" aria-hidden />}<Folder size={15} /><b>{n}</b> <i>{count}</i>
+      {editable && <GripVertical size={14} className="doc-grip" aria-hidden />}{lock ? <Lock size={15} /> : <Folder size={15} />}<b>{n}</b> <i>{lock && !editable ? '승인 필요' : count}</i>
       {children}
       {editable && <span className="doc-fold-tools">
         <button type="button" className="icon-btn" title="폴더를 위로" aria-label={`${n} 폴더를 위로`} disabled={fold.busy || i <= 0} onClick={() => fold.place(group.id, shown[i - 1], false)}><ArrowUp size={15} /></button>

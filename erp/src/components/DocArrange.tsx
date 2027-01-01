@@ -3,9 +3,10 @@
 import { useState, type DragEvent } from 'react'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Lock, Plus, Trash2 } from 'lucide-react'
 import { useApp } from '../lib/app'
-import { docsGrouped, type CompanyDoc, type DocGroupRow, type DocTab } from '../lib/companyApi'
+import { PLAN_CATEGORY, docsGrouped, type CompanyDoc, type DocGroupRow, type DocTab } from '../lib/companyApi'
 import { toDateKey } from '../lib/date'
 import { addGroup, draftOf, draftProblem, draftSave, dropGroup, moveDoc, renameGroup, stepDoc, stepGroup } from '../lib/docArrange'
+import { LOCK_SAY } from './DocFolders'
 import { DocCover } from './DocViewer'
 import { SectionHead } from './ui'
 import './DocArrange.css'
@@ -22,6 +23,8 @@ export default function DocArrange({ tab, name, docs, groups, onClose }: { tab: 
   const close = () => { if (!save || window.confirm('바꾼 내용을 저장하지 않고 나갈까요?')) onClose() }
   const send = async () => {
     if (!save || bad) return
+    const box = groups.find(g => g.auto === PLAN_CATEGORY)?.id
+    if (save.docs.some(x => x.group_id === box && box && all.some(a => a.id === x.id && !a.admin_only && a.group_id !== box)) && !window.confirm(LOCK_SAY)) return
     setBusy(true)
     try { await api.arrangeCompanyDocs(tab, save); toast('폴더와 이름을 저장했습니다.'); bump(); onClose() }
     catch (e) { toast(e instanceof Error ? e.message : '저장하지 못했습니다.') } finally { setBusy(false) }

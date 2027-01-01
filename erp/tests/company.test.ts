@@ -66,8 +66,9 @@ test('해지로 적기: 남은 기간은 쓰는 중으로 두고 다음 결제 �
 })
 
 test('사업계획서는 형식과 상관없이 한 묶음에만 모이고, 그 묶음이 없으면 형식대로 보인다', () => {
-  const d = (id: string, category: string, file_name: string) => ({ id, title: id, category, file_name, kind: '자료', mime: '', created_at: '2027-01-01T01:00:00Z' }) as CompanyDoc
-  const docs = [d('a', '사업계획서', 'a.pdf'), d('b', ' 사업계획서 ', 'b.xlsx'), d('c', '포트폴리오', 'c.pdf')]
+  const d = (id: string, category: string, file_name: string, admin_only = true) => ({ id, title: id, category, file_name, admin_only, kind: '자료', mime: '', created_at: '2027-01-01T01:00:00Z' }) as CompanyDoc
+  // 팀 공개 사업계획서는 잠긴 폴더에 저절로 들어가지 않는다 (2027-01-02)
+  const docs = [d('a', '사업계획서', 'a.pdf'), d('b', ' 사업계획서 ', 'b.xlsx'), d('c', '사업계획서', 'c.pdf', false)]
   const look = (g?: ReturnType<typeof defaultGroups>) => docsGrouped(docs, undefined, g).map(x => `${x.group.name}:${x.docs.map(y => y.id).join('')}`)
   assert.deepEqual(look(), ['PDF:c', '사업계획서:ab'])
   assert.deepEqual(look(defaultGroups().filter(g => g.auto !== '사업계획서')), ['PDF:ac', '문서 파일:b'])
