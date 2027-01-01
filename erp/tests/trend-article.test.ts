@@ -2,7 +2,7 @@
 import { classicDoc } from '../src/lib/studio/classicModel.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { articleHtml, articleText, cardProblems, homeIssues, homePhotoIds, parseManuscript, splitManuscripts, trendCarousel, trendPics } from '../src/lib/studio/trendArticle.ts'
+import { articleHtml, articleText, cardProblems, cardSource, homeIssues, homePhotoIds, parseManuscript, splitManuscripts, trendCarousel, trendPics } from '../src/lib/studio/trendArticle.ts'
 import { trendDemo } from '../src/lib/studio/trendDemo.ts'
 import { cardIssues, strange, toCards } from '../supabase/functions/trend-cards/rules.ts'
 
@@ -89,6 +89,18 @@ test('캐러셀 9장: 다시 채워도 사진과 옮긴 모양은 남는다', ()
   assert.equal(b.pages[0][2], '새 제목')
   assert.deepEqual(homePhotoIds(b), ['p0', 'p2', 'p3'])
   assert.deepEqual(b.photos, a.photos)
+})
+
+test('카드 아래 자료: 게시 글에 적은 외부 매체만 적고 우리 이름은 넣지 않는다', () => {
+  const d = trendDemo(), say = (caption: string, sources = d.sources) => cardSource({ ...d, sources, cards: { ...d.cards, caption } })
+  const doc = trendCarousel(d, '2027-01-04')
+  assert.deepEqual([1, 2, 3, 4, 5].map(n => doc.pages[n][4]), Array(5).fill('기사 출처 · 예시 매체, 예시 신문'))
+  assert.equal(doc.pages[6][4], d.space.name)
+  assert.equal(doc.pages[7][5], '기사 출처 · 예시 매체, 예시 신문')
+  assert.ok(!JSON.stringify(doc.pages).includes('트렌드 리포트'))
+  assert.equal(say('글\n\n출처: 가신문(5.14, 8.25) · 더위클리(12.1) · 가신문(9.1) · 나일보(12.11)\n#하나'), '기사 출처 · 가신문, 나일보')
+  assert.equal(say('출처 줄이 없는 글', '가신문, 제목, 2026-12-09 https://example.com/1\n나일보 2026.12.23 https://example.com/2'), '기사 출처 · 가신문, 나일보')
+  assert.equal(say('출처 줄이 없는 글', ''), '')
 })
 
 test('캐러셀 9장: 예전 디자인으로 만든 자료는 새 디자인으로 바뀌고 사진은 남음 · 직접 편집한 자료는 그대로', () => {
