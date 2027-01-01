@@ -39,7 +39,7 @@ export const TRANSFER = '자금 이동 (내 통장끼리)'
 
 const GROUP_RULES: [RegExp, AccountGroup][] = [
   [/^(보통예금|현금|외상매출금|부가세대급금|가지급금|선납세금|기타 결제)/, '자산'],
-  [/^(미지급금|외상매입금|부가세예수금|가수금|예수금|미지급세금)/, '부채'],
+  [/^(차입금|미지급금|외상매입금|부가세예수금|가수금|예수금|미지급세금)/, '부채'],
   [/^자금 이동/, '대체'],
   [/(매출|수입|수익|보조금|잡이익)/, '수익'],
 ]
@@ -108,15 +108,24 @@ export function buildJournal(input: { from: string; to: string; ledger: LedgerEn
   for (const r of input.ledger) {
     if (r.entry_date < from || r.entry_date > to) continue
     const lines: JournalLine[] = []
-    const cash = cashAccount(r)
+    // 두 회사가 같은 날 주고받은 돈의 차액을 사람이 적은 줄은 통장에 없는 줄 — 통장 대신 '자금 이동'에서 덜어 냄
+    const cash = /^manual:.*-net$/.test(r.source_ref ?? '') ? TRANSFER : cashAccount(r)
     let review: string | null = r.needs_review ? "장부에서 '확인 필요'로 표시된 줄" : null
     const inn = r.direction === '입금'
     if (sold.has(r.id) && inn) {
       add(lines, cash, r.amount, 'D')
       add(lines, '외상매출금', r.amount, 'C')
-    } else if (bought.has(r.id) && !inn) {
-      add(lines, '외상매입금', r.amount, 'D')
-      add(lines, cash, r.amount, 'C')
+    } else if (bought.has(r.id)) {
+      // 들어온 돈이면 준 돈을 돌려받은 것 (외상매입금이 다시 살아남)
+      add(lines, inn ? cash : '외상매입금', r.amount, 'D')
+      add(lines, inn ? '외상매입금' : cash, r.amount, 'C')
+    } else if (inn && r.category === '돌려받은 외주비') {
+      add(lines, cash, r.amount, 'D')
+      add(lines, '외주비', r.amount, 'C')
+    } else if (r.is_transfer && /대출/.test(`${r.counterparty ?? ''} ${r.memo ?? ''}`)) {
+      add(lines, inn ? cash : '차입금', r.amount, 'D')
+      add(lines, inn ? '차입금' : cash, r.amount, 'C')
+      review = review ?? (inn ? '대출로 들어온 돈 — 갚을 기간(단기 · 장기) 확인' : '대출 원금 상환 — 이자가 섞였는지 확인')
     } else if (r.category === '카드대금') {
       add(lines, inn ? cash : CARD_PAYABLE, r.amount, 'D')
       add(lines, inn ? CARD_PAYABLE : cash, r.amount, 'C')

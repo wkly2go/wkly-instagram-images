@@ -13,7 +13,7 @@ import { accountView, lineDate, lineDraft, type ListGroup } from '../lib/vendorL
 import { payeeKey } from '../lib/payeeMemory'
 import { openLink } from './WebSearch'
 import {
-  DAILY_SWITCH_DAYS, LABOR_KINDS, agencyName, agencyOf, agencyPatch, hasRrn, kindOfContract, laborCalc, laborOf, laborPatch, makeWorker, shouldSwitch,
+  DAILY_SWITCH_DAYS, LABOR_KINDS, agencyName, agencyOf, agencyPatch, bizRate, hasRrn, insRate, kindOfContract, laborCalc, laborOf, laborPatch, makeWorker, rateDate, shouldSwitch,
   type LaborInput, type LaborKind, type Worker,
 } from '../lib/laborPay'
 import type { Payment } from '../lib/types'
@@ -84,7 +84,7 @@ export function LaborPanel({ group, projectId, onOpen, bankbooks }: { group: Lis
   const toAgency = async (agency: string, w: Worker, date: string) => {
     const name = agencyName(agency)
     const open = agencyPays.find(p => agencyOf(p)!.agency === name && p.status !== '완료' && !p.paid_date)
-    if (open) return api.savePayment({ id: open.id, ...agencyPatch(name, [...agencyOf(open)!.workers, w]) })
+    if (open) return api.savePayment({ id: open.id, ...agencyPatch(name, [...agencyOf(open)!.workers, makeWorker(w.name, w, w.id, rateDate(open))]) })
     const base = lineDraft(group, { date, payee: name, title: '', amount: 0 }, projectId)
     return api.savePayment({ ...base, ...agencyPatch(name, [w]), due_date: date, memo: '인력사무소 대행 — 사람마다 공제 명세는 노무비 칸에' })
   }
@@ -95,8 +95,8 @@ export function LaborPanel({ group, projectId, onOpen, bankbooks }: { group: Lis
     if (!rrnGuard(d)) return
     const date = d.date || todayKey()
     const job = input.agency
-      ? () => toAgency(input.agency, makeWorker(d.name, input), date)
-      : () => api.savePayment({ ...lineDraft(group, { date, payee: d.name.trim(), title: '', amount: 0 }, projectId), ...laborPatch(input), due_date: date })
+      ? () => toAgency(input.agency, makeWorker(d.name, input, undefined, date), date)
+      : () => api.savePayment({ ...lineDraft(group, { date, payee: d.name.trim(), title: '', amount: 0 }, projectId), ...laborPatch(input, date), due_date: date })
     void run(job, input.agency ? `${d.name.trim()}을(를) ${input.agency} 입금에 넣었습니다.` : `${d.name.trim()} 노무비를 넣었습니다.`).then(ok => {
       if (!ok) return
       setD(x => ({ ...EMPTY(x.agency, x.kind), dates: x.dates, job: x.job, rate: x.rate, date: x.date }))
@@ -120,14 +120,14 @@ export function LaborPanel({ group, projectId, onOpen, bankbooks }: { group: Lis
     return s
   }, [group.lines])
 
-  const preview = laborCalc(toInput(d))
+  const preview = laborCalc(toInput(d), d.date || todayKey())
   const left = sum.total - sum.paid
 
   return (
     <div className="lp" onClick={e => e.stopPropagation()}>
       <div className="lp-head">
         <b>노무비 지급 내역</b>
-        <span className="lp-meta">{sum.people}명 · 근로자사업소득 엑셀과 같은 계산 (일용 = 고용보험 0.9% + 15만 원 넘는 부분 2.7% · 사업 = 3% + 주민세 10%)</span>
+        <span className="lp-meta">{sum.people}명 · 근로자사업소득 엑셀과 같은 계산 (일용 = 고용보험 {insRate(d.date, d.dates) / 10}% + 15만 원 넘는 부분 2.7% · 사업 = {bizRate(d.date)}% + 주민세 10% · 지급일 기준)</span>
       </div>
       <div className="lp-grid lp-cols" role="row">
         <span>집행일</span><span>구분</span><span>근무일자</span><span>업무</span><span>성명</span><span className="num">일수</span><span className="num">단가</span>
@@ -201,8 +201,10 @@ function Row({ p, bankbooks, busy, onOpen, run, guard, toAgency }: {
   const legacy = !laborOf(p)
   const paid = p.status === '완료' || !!p.paid_date
   const input = toInput(d)
-  const c = laborCalc(input)
   const ready = input.days > 0 && input.rate > 0
+  // 칸을 안 고쳤으면 저장된 공제 그대로 · 고치면 그 지급일의 세율로
+  const same = JSON.stringify(d) === JSON.stringify(start)
+  const c = (same ? laborOf(p) : null) ?? laborCalc(input, d.date || rateDate(p))
 
   /** 칸에서 벗어날 때: 바뀐 것만 저장 */
   const commit = (next: Draft = d) => {
@@ -211,13 +213,13 @@ function Row({ p, bankbooks, busy, onOpen, run, guard, toAgency }: {
     const i = toInput(next)
     // 대행 칸을 채우면 그 인력사무소 입금으로 옮김 (이 사람 결제는 지우고 인력사무소 결제에 명세로)
     if (i.agency && i.days > 0 && i.rate > 0) {
-      void run(async () => { await toAgency(i.agency, makeWorker(next.name || p.payee || '', i), next.date || todayKey()); await api.deletePayment(p.id) }, `${next.name || p.payee}을(를) ${i.agency} 입금으로 옮겼습니다.`)
+      void run(async () => { await toAgency(i.agency, makeWorker(next.name || p.payee || '', i, undefined, next.date || todayKey()), next.date || todayKey()); await api.deletePayment(p.id) }, `${next.name || p.payee}을(를) ${i.agency} 입금으로 옮겼습니다.`)
       return
     }
     const patch: Partial<Payment> = {}
     if (next.name.trim() && next.name.trim() !== (p.payee ?? '')) patch.payee = next.name.trim()
     if (next.date && next.date !== start.date) Object.assign(patch, paid ? { paid_date: next.date, requested_date: next.date } : { requested_date: next.date, due_date: next.date })
-    if (i.days > 0 && i.rate > 0) Object.assign(patch, laborPatch(i))
+    if (i.days > 0 && i.rate > 0) Object.assign(patch, laborPatch(i, next.date || rateDate(p)))
     else if (!legacy) return setD(start)
     if (!Object.keys(patch).length) return
     void run(() => api.savePayment({ id: p.id, ...patch }))
@@ -242,7 +244,7 @@ function Row({ p, bankbooks, busy, onOpen, run, guard, toAgency }: {
       <input className="lp-in" list="lp-agencies" value={d.agency} onChange={set('agency')} onKeyDown={blurEnter} placeholder="직접" aria-label="대행 인력사무소" />
       <span className="c">
         <input type="checkbox" checked={paid} disabled={busy} aria-label={`${p.payee ?? ''} 지급 완료`} title={paid ? `지급 ${p.paid_date ?? ''} · 체크를 풀면 예정으로` : '입금했으면 체크'}
-          onChange={e => void run(() => api.savePayment({ id: p.id, ...(e.target.checked ? { paid_date: d.date || todayKey(), status: '완료' as const } : { paid_date: null, status: '예정' as const }) }))} />
+          onChange={e => void run(() => api.savePayment({ id: p.id, ...(e.target.checked ? { paid_date: d.date || todayKey(), status: '완료' as const, ...(ready ? laborPatch(input, d.date || todayKey()) : {}) } : { paid_date: null, status: '예정' as const }) }))} />
       </span>
       <span className="lp-x">
         <button type="button" className="vl-more" title="계좌 · 메모 등 자세히 고치기" onClick={() => onOpen(p)}>자세히</button>
@@ -330,7 +332,7 @@ function AgencyBlock({ p, busy, onOpen, run, guard }: {
         </label>
         <label className="lp-af lp-af-chk" title={paid ? '체크를 풀면 예정으로' : '인력사무소에 입금했으면 체크'}>
           <input type="checkbox" checked={paid} disabled={busy} aria-label={`${a.agency} 입금 완료`}
-            onChange={e => save(e.target.checked ? { paid_date: date || todayKey(), status: '완료' } : { paid_date: null, status: '예정', due_date: date })} />
+            onChange={e => save(e.target.checked ? { ...agencyPatch(a.agency, agencyOf({ ...p, paid_date: date || todayKey(), status: '예정', amount: undefined })!.workers), paid_date: date || todayKey(), status: '완료' } : { paid_date: null, status: '예정', due_date: date })} />
           <span>{paid ? '입금 완료' : '입금'}</span>
         </label>
         <span className="lp-atotal"><span>입금 합계</span><b className="lp-money">{won(p.amount)}</b></span>
@@ -344,7 +346,7 @@ function AgencyBlock({ p, busy, onOpen, run, guard }: {
       </div>
       {a.workers.map((w, i) => (
         <WorkerRow key={`${w.id}:${p.updated_at}`} w={w} agency={a.agency} paid={paid} busy={busy} guard={guard}
-          onSave={nw => saveWorkers(a.workers.map((x, j) => (j === i ? nw : x)))}
+          paidOn={rateDate(p)} onSave={nw => saveWorkers(a.workers.map((x, j) => (j === i ? nw : x)))}
           onDrop={() => window.confirm(`${w.name} (${won(w.total)})을(를) ${a.agency} 입금에서 뺄까요?`) && saveWorkers(a.workers.filter((_, j) => j !== i), `${w.name}을(를) 뺐습니다.`)} />
       ))}
     </div>
@@ -352,8 +354,9 @@ function AgencyBlock({ p, busy, onOpen, run, guard }: {
 }
 
 /** 인력사무소 입금 안의 한 사람 — 칸 자리는 직접 지급 줄과 같음(집행일 · 지급은 머리에서) */
-function WorkerRow({ w, agency, paid, busy, guard, onSave, onDrop }: {
+function WorkerRow({ w, agency, paid, busy, guard, paidOn, onSave, onDrop }: {
   w: Worker
+  paidOn: string
   agency: string
   paid: boolean
   busy: boolean
@@ -364,12 +367,12 @@ function WorkerRow({ w, agency, paid, busy, guard, onSave, onDrop }: {
   const start = useMemo<Draft>(() => ({ kind: w.kind, dates: w.dates, job: w.job, name: w.name, days: String(w.days), rate: won(w.rate), other: w.other ? won(w.other) : '', misc: w.misc ? won(w.misc) : '', agency, date: '' }), [w, agency])
   const [d, setD] = useState<Draft>(start)
   const input = toInput({ ...d, agency: '' })
-  const c = laborCalc(input)
+  const c = JSON.stringify(d) === JSON.stringify(start) ? w : laborCalc(input, paidOn)
   const commit = (next: Draft = d) => {
     if (JSON.stringify(next) === JSON.stringify(start)) return
     const i = toInput({ ...next, agency: '' })
     if (!next.name.trim() || !i.days || !i.rate || !guard(next)) return setD(start)
-    onSave(makeWorker(next.name, i, w.id))
+    onSave(makeWorker(next.name, i, w.id, paidOn))
   }
   const set = (k: keyof Draft) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setD({ ...d, [k]: e.target.value })
   const blurEnter = (e: React.KeyboardEvent) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()

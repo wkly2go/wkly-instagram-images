@@ -722,6 +722,8 @@ export const OPEN_PAYMENT_STATUSES: PaymentStatus[] = ['예정', '청구', '대�
 /** 계약형태(증빙) */
 export const CONTRACT_TYPES = ['세금계산서', '계산서', '카드', '현금영수증', '사업소득(3.3%)', '일용근로', '4대보험 근로', '기타'] as const
 export type ContractType = (typeof CONTRACT_TYPES)[number]
+/** 화면 글 — 세율이 지급일마다 달라(2026년 3.3% · 2027년부터 2.2%) 이름에서 뺌. 저장하는 값은 그대로 */
+export const contractLabel = (t: string) => t.replace('(3.3%)', '')
 /** 노무비 대장에 들어가는 계약형태 */
 export const LABOR_TYPES: ContractType[] = ['사업소득(3.3%)', '일용근로', '4대보험 근로']
 export const TAX_INVOICE_STATES = ['발행', '미발행', '해당 없음'] as const
@@ -1371,7 +1373,7 @@ export type LedgerMethod = (typeof LEDGER_METHODS)[number]
 export type LedgerDirection = '입금' | '출금'
 /** 자주 쓰는 분류 (직접 입력도 됨) */
 export const LEDGER_CATEGORIES: Record<LedgerDirection, string[]> = {
-  입금: ['매출 · 용역', '매출 · 광고', '매출 · 대관', '지원금', '이자 · 환급', '기타 입금'],
+  입금: ['매출 · 용역', '매출 · 광고', '매출 · 대관', '지원금', '이자 · 환급', '돌려받은 외주비', '기타 입금'],
   출금: ['외주 · 협력사', '인건비', '임대료', '재료 · 소품', '광고비', '구독 · 소프트웨어', '세금 · 공과금', '식대 · 경비', '교통 · 운반', '통신비', '수수료', '보험료', '이자 · 금융비용', '기타 출금'],
 }
 /** 합계에서 빼는 분류 (돈이 회사 밖으로 나가거나 들어온 게 아님) — 2026-11-11 대사 */
