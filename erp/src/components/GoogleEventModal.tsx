@@ -75,7 +75,7 @@ export function GoogleEventModal({ target, day, onDone, onClose }: { /** 고칠 
         setErr(friendlyError(e))
         const code = e instanceof CalendarError ? e.code : ''
         setStale(code === 'conflict')
-        setHeld(code === 'unsure')
+        setHeld(h => code === 'unsure' || (h && code !== 'exists'))
         // 이미 저장된 번호면 새 번호로 — 다음에 누르는 것은 새 일정
         if (code === 'exists') { id.current = newEventId(); onDone() }
         if (code === 'gone' || code === 'unsure') onDone()

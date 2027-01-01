@@ -10,7 +10,7 @@ $$;
 
 create or replace function private.mail_same_topic(p_id text, p_thread text, p_subject text, p_text text, p_projects uuid[])
 returns boolean language sql stable security definer set search_path to '' as $$
-  select p_id not like 'naver:%' or private.mail_topic(p_subject) = ''
+  select private.mail_topic(p_subject) = ''
     -- 제 근거로 그 프로젝트에 붙은 메일과 제목이 이어짐 (대화만 보고 붙은 메일은 근거로 치지 않음)
     or exists (select 1 from public.mail_index m cross join lateral (select private.mail_topic(m.subject) as a, private.mail_topic(p_subject) as b) t
                 where m.thread_id = p_thread and m.id <> p_id and m.project_ids && p_projects and m.link_why is distinct from '같은 대화'
@@ -22,7 +22,7 @@ returns boolean language sql stable security definer set search_path to '' as $$
 $$;
 revoke all on function private.mail_topic(text), private.mail_same_topic(text, text, text, text, uuid[]) from public, anon, authenticated;
 
--- 운영의 함수를 읽어 그 줄 뒤에만 더한다 (찾지 못하면 멈춤 · 두 번 적용해도 같음)
+-- 운영의 함수를 읽어 그 줄 앞에만 더한다 (찾지 못하면 멈춤 · 두 번 적용해도 같음)
 do $mig$
 declare
   f constant regprocedure := 'private.mail_decide(text,text,text,text,text,text,text,text[],timestamptz)'::regprocedure;
@@ -31,8 +31,8 @@ declare
 begin
   if position('private.mail_same_topic(' in d) > 0 then return; end if;
   if (length(d) - length(replace(d, o, ''))) / length(o) <> 1 then raise exception 'mail_decide: 바꿀 줄을 찾지 못했습니다'; end if;
-  execute replace(d, o, o || E'\n      -- 답장하며 제목만 새 일로 바꾼 네이버 메일은 후보로만 (2027-01-01)\n'
-    || '      if cardinality(v_ids) = 1 and not private.mail_same_topic(p_id, p_thread, p_subject, v_text, v_ids) then maybe := maybe || v_ids; v_ids := ''{}''; end if;');
+  execute replace(d, o, E'-- 네이버 메일은 제목을 새 일로 바꿔 답장해도 한 대화라, 대화의 프로젝트마다 주제가 맞는지 봄 · 아니면 후보로만 (2027-01-01)\n'
+    || E'      if p_id like ''naver:%'' then maybe := maybe || v_ids; v_ids := coalesce((select array_agg(x) from unnest(v_ids) x where private.mail_same_topic(p_id, p_thread, p_subject, v_text, array[x])), ''{}''); end if;\n      ' || o);
 end $mig$;
 
 -- 이미 대화만 보고 붙은 네이버 메일을 한 번 다시 봄 (앞 상태는 남겨 둠 · 사람이 붙이고 뗀 것은 그대로)

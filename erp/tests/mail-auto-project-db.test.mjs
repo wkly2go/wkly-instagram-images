@@ -311,6 +311,11 @@ test('네이버 메일: 답장하며 제목만 새 일로 바꾸면 앞 프로�
   assert.deepEqual([(await get(other.id)).pids, (await get(reply.id)).pids], [[], []])
   // 새 제목이 다른 프로젝트를 가리키면 그쪽으로
   assert.deepEqual((await mail('솔빛제과 이동형 매대 도면', v, t)).pids, [P.pine])
+  // 그렇게 한 대화에 프로젝트가 둘이 되어도 앞 일의 답장은 앞 프로젝트에
+  assert.deepEqual((await mail('RE: [가온누리미디어] 시안 송부의 건 - 20250723', v, t)).pids, [P.gamma])
+  await db.query("insert into mail_index(id,thread_id,from_addr,to_addr,subject,attachments,sent_at) values('naver:f1','N9',$1,'info@thewklyn.com','회의 자료','{가온누리미디어_시안.pdf}',now())", [v])
+  await mail('솔빛제과 이동형 매대 도면', v, { thread: 'N9', naver: true })
+  assert.deepEqual((await mail('RE: 회의 자료', v, { thread: 'N9', naver: true })).pids, [P.gamma])
   // 지메일은 제목이 바뀌면 대화를 스스로 나누므로 지금처럼
   await mail('[가온누리미디어] 시안', v, { thread: 'G1' })
   assert.deepEqual((await mail('다른 행사 부스 제작 견적 요청의 건', v, { thread: 'G1' })).pids, [P.gamma])
