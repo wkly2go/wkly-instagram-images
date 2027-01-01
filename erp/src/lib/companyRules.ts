@@ -1,5 +1,5 @@
 // 회사 자료실 순수 규칙 (시험 tests/company.test.ts) — 화면 · 저장 쪽은 companyApi.ts
-import { isImage, isPdf, isWeb } from './docShare.ts'
+import { isPdf, isWeb } from './docShare.ts'
 import { safeSubUrl } from './subLinks.ts'
 
 export const COMPANIES = ['공통', '아트리어', '더위클리'] as const
@@ -89,27 +89,38 @@ export function docsFilter(docs: readonly CompanyDoc[], f: { kind: DocKind | '�
     && words.every(w => text(d).includes(w)))
 }
 
-/** 분류가 '사업계획서'인 파일은 사업계획서 탭에만 보인다 (두 탭에 겹쳐 두지 않음) */
+/** 분류가 '사업계획서'인 파일은 형식과 상관없이 '사업계획서' 묶음에 모인다 (2027-01-01 대표 '사업계획서를 회사 양식에 포함시켜' — 따로 있던 탭을 없앰) */
 export const PLAN_CATEGORY = '사업계획서'
-export const docsOfTab = <T extends Pick<CompanyDoc, 'category'>>(docs: readonly T[], plans: boolean): T[] => docs.filter(d => (d.category.trim() === PLAN_CATEGORY) === plans)
+export const isPlan = (d: Pick<CompanyDoc, 'category'>) => d.category.trim() === PLAN_CATEGORY
+/** 문서 양식은 따로 보관한다 (2027-01-01 대표 '양식은 별도로 사업계획서 자리로 이동시켜, 문서 양식들은 별도로 보관할거야') */
+export const docsOfTab = <T extends Pick<CompanyDoc, 'kind'>>(docs: readonly T[], tab: DocTab): T[] => docs.filter(d => tabOf(d.kind) === tab)
+export const tabOf = (kind: DocKind): DocTab => (kind === '양식' ? 'forms' : 'docs')
+/** 올리는 파일이 모두 사업계획서나 IR 자료면 분류와 '관리자만 보기'를 미리 골라 둔다 (모르고 팀 전체에 열리지 않게) */
+export const looksLikePlan = (names: readonly string[]) => names.length > 0 && names.every(n => /사업\s*계획서|(^|[^a-z])IR([^a-z]|$)/i.test(n.normalize('NFC')))
 
 /** 자료 묶음 (2026-12-27 대표 '효과있는 것과 분류를 다시해'): 움직이는 효과 버전과 PDF 를 섞지 않음.
  *  묶음 안은 분류 순서 그대로, 같은 분류는 새로 올린 날부터 · 같은 날은 이름순 (효과 버전과 PDF 가 같은 차례로 보임) */
-export const DOC_GROUPS = ['움직이는 효과 버전', 'PDF', '사진', '문서 파일'] as const
+export const DOC_GROUPS = ['움직이는 효과 버전', 'PDF', '문서 파일', PLAN_CATEGORY] as const
 export type DocGroup = typeof DOC_GROUPS[number]
 export const docGroup = (d: Pick<CompanyDoc, 'file_name' | 'mime'>): DocGroup =>
-  isWeb(d.file_name) ? '움직이는 효과 버전' : isPdf(d.file_name, d.mime) ? 'PDF' : isImage(d.file_name, d.mime) ? '사진' : '문서 파일'
+  isWeb(d.file_name) ? '움직이는 효과 버전' : isPdf(d.file_name, d.mime) ? 'PDF' : '문서 파일'
+/** 사람이 고르지 않았을 때 들어갈 기본 묶음 */
+export const homeGroup = (d: Pick<CompanyDoc, 'file_name' | 'mime' | 'category'>): DocGroup => (isPlan(d) ? PLAN_CATEGORY : docGroup(d))
 /** 화면에서 바꾸는 묶음 (표 company_doc_groups · 2026-12-31 대표 '묶음 구성과 이름을 변경할 수 있도록 만들어').
  *  auto 가 있으면 파일 형식대로 저절로 모이는 기본 묶음 — 이름과 순서만 바꾸고 지우지 않는다 */
-export type DocTab = 'docs' | 'plans'
+export type DocTab = 'docs' | 'forms'
 export interface DocGroupRow { id: string; tab: DocTab; auto: DocGroup | null; name: string; sort: number }
-export const defaultGroups = (tab: DocTab): DocGroupRow[] => DOC_GROUPS.map((g, i) => ({ id: g, tab, auto: g, name: g, sort: i + 1 }))
+export const defaultGroups = (tab: DocTab = 'docs'): DocGroupRow[] => DOC_GROUPS.filter(g => tab === 'docs' || g === 'PDF' || g === '문서 파일').map((g, i) => ({ id: g, tab, auto: g, name: g, sort: i + 1 }))
+/** 이 탭에서 쓰는 묶음. '사진' 묶음은 없앰(2027-01-01 대표 '사진은 제거하고' — 사진은 문서 파일로 모임). 표에 줄이 없으면 기본 묶음 */
+export function groupsOfTab(rows: readonly (Omit<DocGroupRow, 'tab' | 'auto'> & { tab: string; auto: string | null })[], tab: DocTab): DocGroupRow[] {
+  return rows.filter(g => g.tab === tab && (!g.auto || (DOC_GROUPS as readonly string[]).includes(g.auto))) as DocGroupRow[]
+}
 /** 묶음마다 카드. 사람이 고른 묶음이 이 탭에 없으면(지웠거나 다른 탭) 형식대로. 차례를 정하지 않은 자료가 앞 */
 export function docsGrouped(docs: readonly CompanyDoc[], dayOf: (at: string) => string = at => at.slice(0, 10), groups: readonly DocGroupRow[] = defaultGroups('docs'), empty = false): { group: DocGroupRow; docs: CompanyDoc[] }[] {
   const order = [...new Set(docs.map(d => `${d.kind}/${d.category}`))]
   const sorted = [...docs].sort((a, b) => (a.group_sort ?? 0) - (b.group_sort ?? 0) || order.indexOf(`${a.kind}/${a.category}`) - order.indexOf(`${b.kind}/${b.category}`)
     || dayOf(b.created_at).localeCompare(dayOf(a.created_at)) || a.title.localeCompare(b.title, 'ko'))
-  const home = (d: CompanyDoc) => (groups.find(g => g.id === d.group_id) ?? groups.find(g => g.auto === docGroup(d)) ?? groups[0])?.id
+  const home = (d: CompanyDoc) => (groups.find(g => g.id === d.group_id) ?? groups.find(g => g.auto === homeGroup(d)) ?? groups.find(g => g.auto === docGroup(d)) ?? groups[0])?.id
   return [...groups].sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name, 'ko')).map(group => ({ group, docs: sorted.filter(d => home(d) === group.id) })).filter(x => empty || x.docs.length)
 }
 

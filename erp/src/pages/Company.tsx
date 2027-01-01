@@ -1,23 +1,26 @@
 // 회사 자료실 /company (2026-11-29 대표 '프로그램 구독정보 와 회사 자료, 양식을 저장 페이지를 만들어')
-//  - 자료 · 양식: 팀원 모두 보고 올림 ('관리자만 보기'로 올린 파일은 관리자에게만)
-//  - 사업계획서: 분류가 '사업계획서'인 파일 카드(2026-12-27 대표 '사업계획에 넣고') + 팀별 계획(2026-12-25 · components/BusinessPlans.tsx) — 경영총괄 · 투자유치는 관리자만
+//  - 회사 자료 · 양식(따로 둔 탭 · 2027-01-01 대표 '문서 양식들은 별도로 보관할거야'): 팀원 모두 보고 올림 ('관리자만 보기'로 올린 파일은 관리자에게만)
+//  - 사업계획서는 회사 자료 안의 한 묶음(2027-01-01 대표 '사업계획서를 회사 양식에 포함시켜'). 예전 주소 ?tab=plans 도 여기를 연다. 팀별 계획이 있으면 아래에 이어 보임(components/BusinessPlans.tsx)
 //  - 프로그램 구독: 관리자만 (요금 · 결제일 · 계정 · 비밀번호는 넣지 않음)
 import { OFFICE_URL, officeKind, openOffice } from '../lib/office'
 import { Suspense, lazy, useRef, useState } from 'react'
-import { FolderCheck, FolderUp, LayoutGrid, Lock, Plus, RefreshCw, Upload } from 'lucide-react'
+import { FolderCheck, FolderUp, LayoutGrid, List, Lock, Plus, RefreshCw, Upload } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
 import { toDateKey, todayKey } from '../lib/date'
 import { useRouter } from '../lib/router'
-import { COMPANIES, CYCLES, SUB_GROUPS, DOC_CATEGORIES, DOC_KINDS, MAX_FILE, PLAN_CATEGORY, daysLeft, docsFilter, docsGrouped, defaultGroups, docsOfTab, driveWanted, fileSize, isAccountOnly, isBought, money, subGroup, subProblem, subTotal,
+import { COMPANIES, CYCLES, SUB_GROUPS, DOC_CATEGORIES, DOC_KINDS, docsOfTab, groupsOfTab, tabOf, MAX_FILE, PLAN_CATEGORY, daysLeft, docsFilter, docsGrouped, defaultGroups, isPlan, looksLikePlan, driveWanted, fileSize, isAccountOnly, isBought, money, subGroup, subProblem, subTotal,
   type CompanyDoc, type DocGroupRow, type DocTab, type CompanyDocInput, type CompanyName, type CompanySub, type CompanySubInput, type DocKind, type SubGroup } from '../lib/companyApi'
 import { docToDownload, docsShown, sameKindFile } from '../lib/companyPairs'
-import { DocCard, DocShareModal, DocViewer } from '../components/DocViewer'
+import { DocCard, DocRow, DocShareModal, DocViewer, type DocItemProps } from '../components/DocViewer'
 import { isImage, isPdf, isWeb } from '../lib/docShare'
 import { SubMailLog, SubsSyncBar } from '../components/CompanySubsSync'
 import { Chip, Empty, Loading, Modal, SectionHead } from '../components/ui'
 import { SubCancel, SubGo } from '../components/CompanySubGo'
 import './Company.css'
 
+/** 카드 · 목록 가운데 고른 것은 이 기기에 남는다 (두 탭이 같은 모양) */
+const VIEW_KEY = 'wkly-company-view'
+const savedList = () => { try { return localStorage.getItem(VIEW_KEY) === 'list' } catch { return false } }
 const canView = (d: CompanyDoc) => isPdf(d.file_name, d.mime) || isImage(d.file_name, d.mime) || isWeb(d.file_name)
 const fileTitle = (name: string) => name.normalize('NFC').replace(/(\.web)?\.[^.]+$/i, '')
 const BusinessPlans = lazy(() => import('../components/BusinessPlans'))
@@ -31,27 +34,29 @@ export default function CompanyPage() {
   const admin = me.role === 'admin'
   const { query, navigate } = useRouter()
   const want = query.get('tab')
-  const tab = want === 'plans' || (want === 'subs' && admin) ? want : 'docs'
+  const tab = want === 'forms' || (want === 'subs' && admin) ? want : 'docs'
   return (
     <div className="col gap-12 company-page">
       <div className="row wrap gap-6" role="tablist" aria-label="회사 자료실">
-        <Chip active={tab === 'docs'} onClick={() => navigate('/company')}>회사 자료 · 양식</Chip>
-        <Chip active={tab === 'plans'} onClick={() => navigate('/company?tab=plans')}>사업계획서</Chip>
+        <Chip active={tab === 'docs'} onClick={() => navigate('/company')}>회사 자료</Chip>
+        <Chip active={tab === 'forms'} onClick={() => navigate('/company?tab=forms')}>양식</Chip>
         {admin && <Chip active={tab === 'subs'} onClick={() => navigate('/company?tab=subs')}>프로그램 구독</Chip>}
       </div>
-      {tab === 'plans' ? <><Docs key="plans" admin={admin} plans /><Suspense fallback={<Loading />}><BusinessPlans /></Suspense></> : tab === 'subs' ? <Subs /> : <Docs key="docs" admin={admin} />}
+      {tab === 'subs' ? <Subs /> : tab === 'forms' ? <Docs key="forms" tab="forms" admin={admin} /> : <><Docs key="docs" tab="docs" admin={admin} /><Suspense fallback={null}><BusinessPlans /></Suspense></>}
     </div>
   )
 }
 
-function Docs({ admin, plans = false }: { admin: boolean; plans?: boolean }) {
+function Docs({ tab, admin }: { tab: DocTab; admin: boolean }) {
+  const forms = tab === 'forms'
   const { api, version, bump, toast, me, profileName } = useApp()
   const docs = useAsync<CompanyDoc[]>(() => api.listCompanyDocs(), [api, version], [])
   const rows0 = useAsync<DocGroupRow[]>(() => api.listDocGroups(), [api, version], [])
   const { query, navigate } = useRouter()
-  const tab: DocTab = plans ? 'plans' : 'docs', saved = rows0.data.filter(g => g.tab === tab), groups = saved.length ? saved : defaultGroups(tab)
+  const saved = groupsOfTab(rows0.data, tab), groups = saved.length ? saved : defaultGroups(tab)
+  const [asList, setAsList] = useState(savedList)
+  const pickView = (list: boolean) => { setAsList(list); try { localStorage.setItem(VIEW_KEY, list ? 'list' : 'card') } catch { /* 저장이 막힌 브라우저에서는 이번만 */ } }
   const [arranging, setArranging] = useState(false)
-  const [kind, setKind] = useState<DocKind | '전체'>('전체')
   const [company, setCompany] = useState<CompanyName | '전체'>('전체')
   const [q, setQ] = useState('')
   const [picked, setPicked] = useState<File[] | null>(null)
@@ -60,8 +65,8 @@ function Docs({ admin, plans = false }: { admin: boolean; plans?: boolean }) {
   const [view, setView] = useState<CompanyDoc | null>(null)
   const [share, setShare] = useState<CompanyDoc | null>(null)
   const input = useRef<HTMLInputElement>(null)
-  const mine = docsOfTab(docsShown(docs.data), plans), name = plans ? '사업계획서' : '회사 자료 · 양식'
-  const list = docsFilter(mine, { kind, company, q })
+  const mine = docsOfTab(docsShown(docs.data), tab), name = forms ? '양식' : '회사 자료'
+  const list = docsFilter(mine, { kind: '전체', company, q })
 
   const take = (files: FileList | File[] | null) => {
     const arr = [...(files ?? [])]
@@ -70,7 +75,7 @@ function Docs({ admin, plans = false }: { admin: boolean; plans?: boolean }) {
     if (big) { toast(`'${big.name}' 은 50MB 를 넘어 올릴 수 없습니다.`); return }
     setPicked(arr.slice(0, 20))
   }
-  const [sending, setSending] = useState(''), [updating, setUpdating] = useState(admin && !plans && query.get('portfolio') === '1')
+  const [sending, setSending] = useState(''), [updating, setUpdating] = useState(admin && !forms && query.get('portfolio') === '1')
   const toDrive = async (d: CompanyDoc) => {
     if (sending) return
     setSending(d.id)
@@ -95,6 +100,21 @@ function Docs({ admin, plans = false }: { admin: boolean; plans?: boolean }) {
   if (arranging) return <Suspense fallback={<Loading />}><DocArrange tab={tab} name={name} docs={mine} groups={saved} onClose={() => setArranging(false)} /></Suspense>
   const canArrange = admin && saved.length > 0 && mine.length > 0 && !docs.loading, blocks = docsGrouped(list, toDateKey, groups)
   const updateAt = blocks.find(b => b.docs.some(d => d.pdf_doc_id && d.category === '포트폴리오'))?.group.id
+  const updateBtn = (id: string) => admin && id === updateAt && <button type="button" className="btn btn-sm doc-group-act" onClick={() => setUpdating(true)}><RefreshCw size={13} /> 포트폴리오 자동 업데이트</button>
+  /** 카드와 목록이 같은 정보 · 같은 단추를 쓴다 */
+  const item = (d: CompanyDoc): DocItemProps => {
+    const down = d.pdf_doc_id ? docs.data.find(x => x.id === d.pdf_doc_id) : undefined, toSend = [d, ...(down ? [down] : [])].find(driveWanted)
+    const edits = admin || d.created_by === me.id, openable = canView(d) || (!!OFFICE_URL && !!officeKind(d.file_name))
+    return {
+      doc: d, down, who: d.created_by ? profileName(d.created_by) : '–', day: day(toDateKey(d.created_at)), openLabel: canView(d) ? '보기' : openable ? '열기' : undefined,
+      onView: () => openDoc(d), onShare: d.admin_only ? undefined : () => setShare(d), onDownload: () => void download(d), onEdit: edits ? () => setEdit(d) : undefined, onRemove: edits ? () => void remove(d) : undefined,
+      children: <>
+        {d.admin_only && <span className="company-lock" title="관리자만 볼 수 있는 파일"><Lock size={11} /> 관리자만</span>}
+        {d.drive_file_id && !toSend && <span className="company-lock" title="구글 드라이브 '회사 자료실 (인트라넷)' 폴더에도 저장돼 있습니다"><FolderCheck size={11} /> 드라이브</span>}
+        {toSend && <button type="button" className="company-lock company-todrive" disabled={!!sending} title="구글 드라이브 '회사 자료실 (인트라넷)' 폴더에도 저장합니다" onClick={() => void toDrive(toSend)}><FolderUp size={11} /> {sending === toSend.id ? '저장 중' : '드라이브에 저장'}</button>}
+      </>,
+    }
+  }
   return (
     <section className="section" aria-label={name} data-no-fold>
       <SectionHead title={name} count={mine.length ? String(mine.length) : undefined}
@@ -102,33 +122,28 @@ function Docs({ admin, plans = false }: { admin: boolean; plans?: boolean }) {
       <input ref={input} type="file" multiple hidden onChange={e => { take(e.target.files); e.target.value = '' }} />
       <div className={`company-drop${over ? ' over' : ''}`} onDragOver={e => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
         onDrop={e => { e.preventDefault(); setOver(false); take(e.dataTransfer.files) }}>
-        {plans ? '사업계획서 · IR 자료를 여기에 끌어다 놓으세요. 첫 장이 보이는 카드로 저장됩니다. (파일 하나 50MB 까지)'
-          : '사업자등록증 · 회사 소개서 · 견적서 양식 같은 파일을 여기에 끌어다 놓으세요. 첫 장이 보이는 카드로 저장되고 모두가 여기서 봅니다. (파일 하나 50MB 까지)'}
+        {forms ? '견적서 · 계약서 · 보고서 양식' : '사업자등록증 · 회사 소개서 · 사업계획서'} 같은 파일을 여기에 끌어다 놓으세요. 첫 장이 보이는 카드로 저장되고 모두가 여기서 봅니다. (파일 하나 50MB 까지)
       </div>
       <div className="row gap-6 wrap company-filter">
-        {!plans && <>{(['전체', ...DOC_KINDS] as const).map(k => <Chip key={k} active={kind === k} onClick={() => setKind(k)}>{k}</Chip>)}
-        <span className="company-sep" aria-hidden="true" /></>}
         {(['전체', ...COMPANIES] as const).map(c => <Chip key={c} active={company === c} onClick={() => setCompany(c)}>{c === '전체' ? '모든 회사' : c}</Chip>)}
         <input className="input company-q" value={q} placeholder="이름 · 분류로 찾기" aria-label="자료 찾기" onChange={e => setQ(e.target.value)} />
+        <span className="row gap-6" role="group" aria-label="보는 모양"><Chip active={!asList} title="첫 장이 보이는 카드로" onClick={() => pickView(false)}><LayoutGrid size={13} /> 카드</Chip><Chip active={asList} title="한 줄에 하나씩 목록으로" onClick={() => pickView(true)}><List size={13} /> 목록</Chip></span>
       </div>
       {docs.error ? <Empty>불러오지 못했습니다. {docs.error}</Empty> : docs.loading ? <Empty>불러오는 중</Empty>
-        : !list.length ? <Empty>{mine.length ? '맞는 자료가 없습니다.' : plans ? '아직 볼 수 있는 사업계획서 파일이 없습니다.' : '아직 올린 자료가 없습니다. 자주 찾는 회사 서류와 양식부터 올려 보세요.'}</Empty>
+        : !list.length ? <Empty>{mine.length ? '맞는 자료가 없습니다.' : forms ? '아직 보관한 양식이 없습니다. 자주 쓰는 견적서 · 계약서 양식부터 올려 보세요.' : '아직 올린 자료가 없습니다. 자주 찾는 회사 서류부터 올려 보세요.'}</Empty>
+        : asList ? <div className="doc-list"><table>
+          <colgroup><col className="c-name" /><col className="c-cat" /><col className="c-type" /><col className="c-size" /><col className="c-co" /><col className="c-who" /><col className="c-day" /><col className="c-acts" /></colgroup>
+          <thead><tr><th>이름</th><th>분류</th><th>형식</th><th className="dl-num">크기</th><th>회사</th><th>올린 사람</th><th className="dl-num">날짜</th><th aria-label="할 수 있는 일" /></tr></thead>
+          {blocks.map(({ group, docs: rows }) => <tbody key={group.id}>
+            <tr className="grp"><th colSpan={8} scope="rowgroup"><div><b>{group.name}</b> <i>{rows.length}</i>{updateBtn(group.id)}</div></th></tr>
+            {rows.map(d => <DocRow key={d.id} {...item(d)} />)}
+          </tbody>)}
+        </table></div>
         : blocks.map(({ group, docs: rows }) => <section key={group.id} className="doc-group" aria-label={group.name}>
-          <h3 className="doc-group-h">{group.name} <span>{rows.length}</span>{admin && group.id === updateAt && <button type="button" className="btn btn-sm doc-group-act" onClick={() => setUpdating(true)}><RefreshCw size={13} /> 포트폴리오 자동 업데이트</button>}</h3>
-          <div className={`doc-cards${rows.length > 2 ? ' fill' : ''}`}>{rows.map(d => {
-          const down = d.pdf_doc_id ? docs.data.find(x => x.id === d.pdf_doc_id) : undefined, toSend = [d, ...(down ? [down] : [])].find(driveWanted)
-          const edits = admin || d.created_by === me.id, openable = canView(d) || (!!OFFICE_URL && !!officeKind(d.file_name))
-          return (
-            <DocCard key={d.id} doc={d} down={down} by={`${d.company} · ${d.created_by ? profileName(d.created_by) : '–'} · ${day(toDateKey(d.created_at))}`} openLabel={canView(d) ? '보기' : openable ? '열기' : undefined}
-              onView={() => openDoc(d)} onShare={d.admin_only ? undefined : () => setShare(d)} onDownload={() => void download(d)} onEdit={edits ? () => setEdit(d) : undefined} onRemove={edits ? () => void remove(d) : undefined}>
-              {d.admin_only && <span className="company-lock" title="관리자만 볼 수 있는 파일"><Lock size={11} /> 관리자만</span>}
-              {d.drive_file_id && !toSend && <span className="company-lock" title="구글 드라이브 '회사 자료실 (인트라넷)' 폴더에도 저장돼 있습니다"><FolderCheck size={11} /> 드라이브</span>}
-              {toSend && <button type="button" className="company-lock company-todrive" disabled={!!sending} title="구글 드라이브 '회사 자료실 (인트라넷)' 폴더에도 저장합니다" onClick={() => void toDrive(toSend)}><FolderUp size={11} /> {sending === toSend.id ? '저장 중' : '드라이브에 저장'}</button>}
-            </DocCard>
-          )
-        })}</div></section>)}
+          <h3 className="doc-group-h">{group.name} <span>{rows.length}</span>{updateBtn(group.id)}</h3>
+          <div className={`doc-cards${rows.length > 2 ? ' fill' : ''}`}>{rows.map(d => <DocCard key={d.id} {...item(d)} />)}</div></section>)}
       {updating && <Suspense fallback={null}><PortfolioUpdate onClose={() => { setUpdating(false); if (query.get('portfolio')) navigate('/company', { replace: true }) }} /></Suspense>}
-      {picked && <DocForm files={picked} groups={saved} admin={admin} plans={plans} onClose={() => setPicked(null)} />}
+      {picked && <DocForm files={picked} groups={rows0.data} admin={admin} kind={forms ? '양식' : '자료'} onClose={() => setPicked(null)} />}
       {edit && <DocForm doc={edit} docs={docs.data} groups={rows0.data} admin={admin} onClose={() => setEdit(null)} />}
       {view && <DocViewer doc={view} onClose={() => setView(null)} onShare={view.admin_only ? undefined : () => setShare(view)} onDownload={() => void download(view)} />}
       {share && <DocShareModal doc={share} pdf={docToDownload(share, docs.data) !== share} over={!!view} onClose={() => setShare(null)} />}
@@ -136,12 +151,13 @@ function Docs({ admin, plans = false }: { admin: boolean; plans?: boolean }) {
   )
 }
 
-function DocForm({ files, doc, docs = [], groups, admin, plans = false, onClose }: { files?: File[]; doc?: CompanyDoc; docs?: CompanyDoc[]; groups: DocGroupRow[]; admin: boolean; plans?: boolean; onClose: () => void }) {
+function DocForm({ files, doc, docs = [], groups, admin, kind = '자료', onClose }: { files?: File[]; doc?: CompanyDoc; docs?: CompanyDoc[]; groups: DocGroupRow[]; admin: boolean; kind?: DocKind; onClose: () => void }) {
   const { api, bump, toast } = useApp()
   const one = files?.length === 1
+  const plan0 = !doc && kind === '자료' && looksLikePlan((files ?? []).map(f => f.name))
   const [v, setV] = useState<CompanyDocInput>(doc
     ? { kind: doc.kind, category: doc.category, company: doc.company, title: doc.title, note: doc.note, admin_only: doc.admin_only }
-    : { kind: '자료', category: plans ? PLAN_CATEGORY : '', company: '공통', title: one ? fileTitle(files![0].name) : '', note: '', admin_only: plans && admin })
+    : { kind, category: plan0 ? PLAN_CATEGORY : '', company: '공통', title: one ? fileTitle(files![0].name) : '', note: '', admin_only: plan0 && admin })
   const [busy, setBusy] = useState(false)
   // 효과 버전은 보는 파일과 내려받는 PDF 가 한 카드에 있어 둘 다 여기서 바꾼다
   const web = !!doc && isWeb(doc.file_name), pdf0 = web ? docs.find(d => d.id === doc!.pdf_doc_id) : undefined
@@ -159,9 +175,11 @@ function DocForm({ files, doc, docs = [], groups, admin, plans = false, onClose 
         if (!sameKindFile(d.file_name, n.name)) { toast('같은 형식의 파일로만 바꿀 수 있습니다.'); return }
         setSwap(p => [...p.filter(x => x.doc.id !== d.id), { doc: d, file: n }]) }} /></div></div>
   }
-  // 분류를 '사업계획서'로 바꾸면 탭이 바뀌니 그 탭의 묶음을 고르게 한다
-  const choices = groups.filter(g => g.tab === (v.category.trim() === PLAN_CATEGORY ? 'plans' : 'docs')), at = v.group_id !== undefined ? v.group_id : doc?.group_id
+  const choices = groupsOfTab(groups, tabOf(v.kind)), at = v.group_id !== undefined ? v.group_id : doc?.group_id
   const set = <K extends keyof CompanyDocInput>(k: K, x: CompanyDocInput[K]) => setV(p => ({ ...p, [k]: x }))
+  // 새로 올리는 자료의 분류를 '사업계획서'로 고르면 '관리자만 보기'를 켜 둔다 (끄는 것은 사람이)
+  const setCategory = (category: string) => setV(p => ({ ...p, category, ...(!doc && admin && p.kind === '자료' && isPlan({ category }) && !isPlan(p) ? { admin_only: true } : {}) }))
+  const setGroup = (id: string) => { setV(p => ({ ...p, group_id: id || null, group_sort: null })); if (choices.find(g => g.id === id)?.auto === PLAN_CATEGORY) setCategory(PLAN_CATEGORY) }
   const save = async () => {
     setBusy(true)
     try {
@@ -180,14 +198,14 @@ function DocForm({ files, doc, docs = [], groups, admin, plans = false, onClose 
       actions={<button type="button" className="btn btn-blue" disabled={busy || (!!doc && !v.title.trim())} onClick={() => void save()}>{busy ? '저장 중' : doc ? '저장' : '올리기'}</button>}>
       <div className="company-form">
         {!doc && <p className="t-cap">{files!.slice(0, 4).map(f => f.name).join(' · ')}{files!.length > 4 ? ` 외 ${files!.length - 4}개` : ''}</p>}
-        <div className="row gap-6">{DOC_KINDS.map(k => <Chip key={k} active={v.kind === k} onClick={() => set('kind', k)}>{k}</Chip>)}</div>
+        <div className="row gap-6">{DOC_KINDS.map(k => <Chip key={k} active={v.kind === k} onClick={() => { if (k !== v.kind) setV(p => ({ ...p, kind: k, group_id: null, group_sort: null })) }}>{k}</Chip>)}</div>
         <label className="field"><span>분류</span>
-          <input className="input" list="company-cats" value={v.category} maxLength={30} placeholder="고르거나 직접 적기" onChange={e => set('category', e.target.value)} />
+          <input className="input" list="company-cats" value={v.category} maxLength={30} placeholder="고르거나 직접 적기" onChange={e => setCategory(e.target.value)} />
           <datalist id="company-cats">{DOC_CATEGORIES[v.kind].map(c => <option key={c} value={c} />)}</datalist>
         </label>
         {choices.length > 0 && <label className="field"><span>묶음</span>
-          <select className="input" value={choices.some(g => g.id === at) ? at! : ''} onChange={e => setV(p => ({ ...p, group_id: e.target.value || null, group_sort: null }))}>
-            <option value="">파일 형식대로</option>{choices.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}</select>
+          <select className="input" value={choices.some(g => g.id === at) ? at! : ''} onChange={e => setGroup(e.target.value)}>
+            <option value="">{v.kind === '양식' ? '저절로 (파일 형식대로)' : '저절로 (사업계획서가 아니면 파일 형식대로)'}</option>{choices.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}</select>
         </label>}
         <label className="field"><span>회사</span>
           <select className="input" value={v.company} onChange={e => set('company', e.target.value as CompanyName)}>{COMPANIES.map(c => <option key={c}>{c}</option>)}</select>

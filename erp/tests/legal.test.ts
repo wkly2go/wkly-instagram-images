@@ -6,7 +6,7 @@ import { LAWS, TOPICS } from '../src/lib/studio/legal.ts'
 import { CHECKS, legalDone, legalScan, LEGAL_STOP, needs } from '../src/lib/studio/legalRules.ts'
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
-const sql = read('supabase/migrations/20270101140000_content_legal_check.sql')
+const sql = read('supabase/migrations/20270101150000_content_legal_check.sql')
 
 test('주제마다 되는 예와 안 되는 예가 함께 있고, 근거 주소가 모두 쓰인다', () => {
   for (const t of TOPICS) { assert.ok(t.cases.some(c => c.v === '됨') && t.cases.some(c => c.v === '안 됨'), t.name); for (const c of t.cases) assert.ok(c.what && c.why && c.do, t.name) }

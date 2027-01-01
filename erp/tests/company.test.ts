@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { daysLeft, docPath, driveWanted, docsFilter, docsGrouped, docsOfTab, money, subGroup, subProblem, subTotal, type CompanyDoc, type CompanySub } from '../src/lib/companyRules.ts'
+import { daysLeft, docPath, driveWanted, docsFilter, docsGrouped, defaultGroups, docsOfTab, groupsOfTab, looksLikePlan, money, subGroup, subProblem, subTotal, type CompanyDoc, type CompanySub } from '../src/lib/companyRules.ts'
 import { docToDownload, docsShown, pairFor, sameKindFile, swapFile } from '../src/lib/companyPairs.ts'
 import { accountUrl, cancelGuide, endFields, safeSubUrl } from '../src/lib/subLinks.ts'
 
@@ -65,10 +65,26 @@ test('해지로 적기: 남은 기간은 쓰는 중으로 두고 다음 결제 �
   assert.equal(endFields('2026-12-25', '2026-12-25').active, false)
 })
 
-test('a business plan file shows only in the plans tab, never in both', () => {
-  const docs = [{ category: '사업계획서' }, { category: ' 사업계획서 ' }, { category: '포트폴리오' }, { category: '' }]
-  assert.equal(docsOfTab(docs, true).length, 2)
-  assert.deepEqual(docsOfTab(docs, false), [{ category: '포트폴리오' }, { category: '' }])
+test('사업계획서는 형식과 상관없이 한 묶음에만 모이고, 그 묶음이 없으면 형식대로 보인다', () => {
+  const d = (id: string, category: string, file_name: string) => ({ id, title: id, category, file_name, kind: '자료', mime: '', created_at: '2027-01-01T01:00:00Z' }) as CompanyDoc
+  const docs = [d('a', '사업계획서', 'a.pdf'), d('b', ' 사업계획서 ', 'b.xlsx'), d('c', '포트폴리오', 'c.pdf')]
+  const look = (g?: ReturnType<typeof defaultGroups>) => docsGrouped(docs, undefined, g).map(x => `${x.group.name}:${x.docs.map(y => y.id).join('')}`)
+  assert.deepEqual(look(), ['PDF:c', '사업계획서:ab'])
+  assert.deepEqual(look(defaultGroups().filter(g => g.auto !== '사업계획서')), ['PDF:ac', '문서 파일:b'])
+})
+
+test('양식은 따로 둔 탭에만 · 사진 묶음은 보이지 않고 사진은 문서 파일로', () => {
+  const docs = [{ kind: '자료' as const, id: 1 }, { kind: '양식' as const, id: 2 }]
+  assert.deepEqual([docsOfTab(docs, 'docs'), docsOfTab(docs, 'forms')].map(x => x.map(d => d.id)), [[1], [2]])
+  const rows = ['PDF', '사진', null].flatMap(auto => ['docs', 'forms', 'plans'].map(tab => ({ id: `${tab}-${auto}`, tab, auto, name: auto ?? '내 묶음', sort: 1 })))
+  assert.deepEqual(groupsOfTab(rows, 'forms').map(g => g.id), ['forms-PDF', 'forms-null'])
+  const pic = { id: 'p', title: 'p', category: '', file_name: 'p.jpg', kind: '양식', mime: 'image/jpeg', created_at: '2027-01-01T01:00:00Z' } as CompanyDoc
+  assert.deepEqual(docsGrouped([pic], undefined, defaultGroups('forms')).map(g => g.group.name), ['문서 파일'])
+})
+
+test('사업계획서 · IR 파일만 올릴 때 관리자만 보기를 미리 고른다', () => {
+  assert.ok(looksLikePlan(['2027 사업계획서.pdf', 'WKLY_IR_2027.pdf']) && looksLikePlan(['사업계획서.pdf'.normalize('NFD')]))
+  for (const n of [[], ['견적서.pdf'], ['사업계획서.pdf', '견적서.pdf'], ['FIRE.pdf', 'Hair.pdf']]) assert.ok(!looksLikePlan(n), n.join())
 })
 
 test('효과 버전과 PDF 는 다른 묶음, 묶음 안 차례는 서로 같음', () => {

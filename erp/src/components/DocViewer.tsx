@@ -74,7 +74,34 @@ export function DocCover({ doc, label, onView }: { doc: CompanyDoc; label?: stri
 }
 
 /** 자료 카드(모든 자료가 이 모양): 첫 장 그림 · 이름 · 보기 · 공유 · 내려받기. 화면에 들어올 때만 첫 장을 받는다. 그림이 없는 형식은 형식 이름 */
-export function DocCard({ doc, down, by, openLabel, children, onView, onShare, onDownload, onEdit, onRemove }: { doc: CompanyDoc; /** 내려받는 파일이 다르면(효과 버전의 PDF) 그것 */ down?: CompanyDoc; by: string; openLabel?: string; children?: ReactNode; onView: () => void; onShare?: () => void; onDownload: () => void; onEdit?: () => void; onRemove?: () => void }) {
+export interface DocItemProps { doc: CompanyDoc; /** 내려받는 파일이 다르면(효과 버전의 PDF) 그것 */ down?: CompanyDoc; who: string; day: string; openLabel?: string; children?: ReactNode; onView: () => void; onShare?: () => void; onDownload: () => void; onEdit?: () => void; onRemove?: () => void }
+/** 목록의 한 줄 (2027-01-01 대표 '카드형태와 목록형태로 볼수 있게') — 카드와 같은 정보 · 같은 단추. 좁은 칸에서는 분류 · 형식 · 회사 · 올린 사람이 이름 아래 한 줄로 내려감 */
+export function DocRow({ doc, down, who, day, openLabel, children, onView, onShare, onDownload, onEdit, onRemove }: DocItemProps) {
+  const type = isWeb(doc.file_name) ? '효과 버전' : doc.file_name.split('.').pop()?.toUpperCase(), cat = doc.category || doc.kind
+  return (
+    <tr>
+      <td className="dl-name">
+        <div><button type="button" title={openLabel ?? '내려받기'} onClick={onView}>{doc.title}</button>{children}</div>
+        <span className="dl-meta">{[cat, type, fileSize(doc.file_size), doc.company, who, day].map((x, i) => <span key={i}>{x}</span>)}</span>
+        {doc.note && <span className="dl-note" title={doc.note}>{doc.note}</span>}
+      </td>
+      <td className="dl-wide">{cat}</td>
+      <td className="dl-wide">{type}</td>
+      <td className="dl-wide dl-num">{fileSize((down ?? doc).file_size)}</td>
+      <td className="dl-wide">{doc.company}</td>
+      <td className="dl-wide">{who}</td>
+      <td className="dl-wide dl-num">{day}</td>
+      <td className="dl-acts"><div>
+        {onShare && <button type="button" className="icon-btn" title="공유 링크" aria-label={`${doc.title} 공유`} onClick={onShare}><Link2 size={15} /></button>}
+        <button type="button" className="icon-btn" title={down ? '내려받기 (PDF)' : '내려받기'} aria-label={`${doc.title} 내려받기`} onClick={onDownload}><Download size={15} /></button>
+        {onEdit && <button type="button" className="icon-btn" title="이름 · 분류 고치기" aria-label={`${doc.title} 고치기`} onClick={onEdit}><Pencil size={14} /></button>}
+        {onRemove && <button type="button" className="icon-btn" title="지우기" aria-label={`${doc.title} 지우기`} onClick={onRemove}><Trash2 size={14} /></button>}
+      </div></td>
+    </tr>
+  )
+}
+
+export function DocCard({ doc, down, who, day, openLabel, children, onView, onShare, onDownload, onEdit, onRemove }: DocItemProps) {
   const web = isWeb(doc.file_name), ext = doc.file_name.split('.').pop()?.toUpperCase()
   return (
     <article className="doc-card">
@@ -82,7 +109,7 @@ export function DocCard({ doc, down, by, openLabel, children, onView, onShare, o
       <div className="doc-card-body">
         <b>{doc.title}</b>
         <span>{doc.category || doc.kind} · {web ? '효과 버전' : ext} · {fileSize(doc.file_size)}{down && ` · 내려받기 PDF ${fileSize(down.file_size)}`}</span>
-        <span>{by}</span>
+        <span>{doc.company} · {who} · {day}</span>
         {doc.note && <p>{doc.note}</p>}
         <div className="doc-card-foot">
           <span className="doc-card-tags">{children}</span>

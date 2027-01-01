@@ -1,4 +1,4 @@
-// 회사 자료실 › 사업계획서 (2026-12-25 대표 '각팀별 사업계획이 필요해 … 인트라넷에서 바로 ai를 활용해서 수정가능하도록 만들어 … 담당자를 지정하고')
+// 회사 자료실 › 회사 자료 아래의 팀별 계획 (2027-01-01 사업계획서 탭을 없애고 합침 · 2026-12-25 대표 '각팀별 사업계획이 필요해 … 인트라넷에서 바로 ai를 활용해서 수정가능하도록 만들어 … 담당자를 지정하고')
 //  - 담당 AI 는 수정안만 남기고, 사람이 고른 것만 문서에 반영한다. 이전 글은 DB 가 늘 보관
 //  - 경영총괄 · 투자유치(admin_only)는 관리자에게만 내려온다(DB 권한)
 import { useEffect, useMemo, useState } from 'react'
@@ -36,9 +36,9 @@ export default function BusinessPlans() {
   }, [running, reload])
   useEffect(() => setHistory(false), [plan?.key])
 
-  if (plans.loading) return <Loading />
+  if (plans.loading) return null
   if (plans.error) return <Empty>사업계획서를 불러오지 못했습니다. 잠시 뒤 다시 열어 주세요.</Empty>
-  if (!plan) return null // 팀별 계획이 없으면 위의 파일 카드만 보인다
+  if (!plan) return null // 팀별 계획이 없으면 위의 자료 카드만 보인다
   const mine = requests.data.filter(r => r.plan_key === plan.key)
   const draft = drafts[plan.key]
   const drop = () => setDrafts(({ [plan.key]: _, ...rest }) => rest)
@@ -47,7 +47,7 @@ export default function BusinessPlans() {
     <div className="bp">
       <nav className="bp-list" aria-label="사업계획서 목록">
         {plans.data.map(p => (
-          <button type="button" key={p.key} className={`bp-item${p.key === plan.key ? ' on' : ''}`} aria-current={p.key === plan.key} onClick={() => navigate(`/company?tab=plans&plan=${p.key}`)}>
+          <button type="button" key={p.key} className={`bp-item${p.key === plan.key ? ' on' : ''}`} aria-current={p.key === plan.key} onClick={() => navigate(`/company?plan=${p.key}`)}>
             <b>{p.title.replace(/ 사업계획$/, '')}{p.admin_only && <Lock size={12} aria-label="관리자만" />}</b>
             <span>{p.agent_name}{waiting.get(p.key) ? <em>수정안 {waiting.get(p.key)}</em> : null}</span>
           </button>

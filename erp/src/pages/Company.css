@@ -2,7 +2,6 @@
 .company-drop { padding: 10px 12px; border: 1px dashed var(--fx-stroke); border-radius: 6px; color: var(--tx-sub); font-size: var(--fs-body); }
 .company-drop.over { border-color: var(--v9-ink); color: var(--tx-body); background: var(--nm-flat, transparent); }
 .company-filter { align-items: center; margin: 10px 0 4px; }
-.company-sep { width: 1px; height: 18px; background: var(--v8-line); }
 .company-q { flex: 1; min-width: 160px; max-width: 280px; margin-left: auto; }
 .company-sum i { font-style: normal; font-weight: 400; color: var(--tx-sub); margin-left: 6px; }
 .company-lock { display: inline-flex; align-items: center; gap: 3px; margin-left: 8px; padding: 0 6px; border: 1px solid var(--fx-stroke); border-radius: 4px; color: var(--tx-sub); }
