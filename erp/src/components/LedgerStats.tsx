@@ -56,7 +56,8 @@ export function LedgerStats({ year, onExpired }: { year: string; onExpired: () =
     void api
       .listLedgerOpening(Number(year))
       .then(async list => {
-        const v = list.find(x => x.account === '전체')
+        // '전체'를 직접 적지 않았으면 연 결산에서 넘긴 통장별 기초 잔액의 합
+        const v = list.find(x => x.account === '전체') ?? (list.length ? { account: '전체', amount: list.reduce((n, x) => n + x.amount, 0) } : undefined)
         let local = ''
         try {
           local = localStorage.getItem(`${OPEN_KEY}-${year}`) ?? ''

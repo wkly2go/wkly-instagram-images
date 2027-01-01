@@ -54,3 +54,13 @@
 .pop-manual > summary { padding: 4px 0; color: var(--tx-sub); cursor: pointer; }
 .pop-manual > section + section { margin-top: 12px; }
 .pop-manual > section { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--fx-stroke-strong); border-radius: 3px; background: var(--nm-face); }
+/* 이미지 허락 메일 '허락하기' (2027-01-01) */
+.pop-asks { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.pop-asks li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; padding: 8px 0; border-top: 1px solid var(--fx-stroke); }
+.pop-asks b { flex: 1 1 130px; min-width: 0; color: var(--tx-title); font-weight: 600; }
+.pop-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--tx-title); }
+.pop-ask > span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.pop-mail { display: grid; gap: 12px; margin-top: 12px; color: var(--tx-title); }
+.pop-mail label, .pop-mail p { display: grid; gap: 4px; margin: 0; }
+.pop-mail label, .pop-mail p > span { color: var(--tx-sub); }
+.pop-mail > div { padding-top: 12px; border-top: 1px solid var(--fx-stroke); white-space: pre-line; line-height: 1.7; }

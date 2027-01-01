@@ -4,7 +4,7 @@ export type Provider = 'chatgpt' | 'claude'
 export type Task = 'draft' | 'check' | 'translate' | 'reel' | 'seo' | 'facts' | 'summary'
 export type ResponseText = {after:string; model:string; input:number; cached:number; output:number; usd:number}
 export type Statement = {until:string;limit:number;reserved:number;rows:{provider:Provider;model:string;ready:boolean;calls:number;usd:number;input:number;cached:number;output:number}[]}
-type Input = {ref:string; confirmed:boolean; provider:Provider; task:Task; before:string; instruction:string; prior?:string}
+type Input = {ref:string; confirmed:boolean; confirmedFor?:Provider; provider:Provider; task:Task; before:string; instruction:string; prior?:string}
 
 let client: SupabaseClient | undefined
 // Reuse the signed-in app client, without exporting the session.

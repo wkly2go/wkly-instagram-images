@@ -157,3 +157,13 @@ test('서버: 찾은 횟수는 실제로 물어본 뒤에만 올리고, 사람�
   // 예시 이미지를 못 받으면 보내지 않은 것으로 되돌아간다
   assert.ok(src.indexOf('await example()') < src.indexOf('before = false\n      const out'))
 })
+
+test("팝업 스케줄 '허락하기': 올린 글이 있고 아직 묻지 않은 곳만 누를 수 있다", async () => {
+  const { permitStep, sendDay } = await import('../src/lib/studio/permitSend.ts')
+  const row = { permit: '요청 전' as const, permit_note: '', links: { home: 'https://www.thewklyn.com/schedule/?bmode=view&idx=7' } as Record<string, string>, starts: '2027-01-01', ends: '2027-01-20' }
+  const mail = { popup_id: 'a', stage: '보낼 준비' as const, email: '', stopped: false, after_on: null, send_at: null, sent_at: null, replied_at: null }, day = '2027-01-01'
+  const kind = (p = {}, m?: object) => permitStep({ ...row, ...p }, m && { ...mail, ...m }, day).kind
+  assert.deepEqual([kind(), kind({}, {}), kind({}, { stage: '보낼 차례' }), kind({}, { stage: '답 기다림', sent_at: day }), kind({}, { stage: '보류' })], ['ask', 'ask', 'wait', 'off', 'off'])
+  assert.deepEqual([kind({ permit: '요청함' }), kind({ links: {} }), kind({ ends: '2026-12-31' }), kind({ links: { home: 'https://www.thewklyn.com/schedule' } }), kind({ permit_note: '1월 4일 10시에 따로 나갑니다' }), kind({ links: { ...row.links, tour: 'x' } })], ['none', 'none', 'none', 'off', 'off', 'off'])
+  assert.equal(sendDay('2027-01-04T01:00:00Z', Date.parse('2027-01-01T03:00:00Z')).replace(/\u00a0/g, ' '), '1월 4일(월) 10시')
+})
