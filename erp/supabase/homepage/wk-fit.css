@@ -4,6 +4,6 @@
 .wk-fit .wk-col3{column-width:300px;column-count:3;column-gap:40px}
 .wk-fit .wk-col2 li,.wk-fit .wk-col3 li{break-inside:avoid}
 .wk-fit .wk-src{display:grid;grid-template-columns:repeat(auto-fit,minmax(255px,auto));gap:2px 6px}
-.wk-fit .wk-src p{margin:0!important;line-height:20px!important}
-.wk-fit .wk-src p>*{font-size:12px!important}
-@media (max-width:767px){.wk-fit .wk-src p>*{font-size:13px!important}}
+.wk-fit.wk-fit .wkly-sources .wk-src p{margin:0!important;line-height:20px!important}
+.wk-fit.wk-fit .wkly-sources .wk-src p>*{font-size:12px!important}
+@media (max-width:767px){.wk-fit.wk-fit .wkly-sources .wk-src p>*{font-size:13px!important}}
