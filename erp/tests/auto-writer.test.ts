@@ -22,6 +22,7 @@ test('서로 다른 매체 두 곳에서 확인된 사실만 남는다', () => {
   assert.equal(verify([fact('12월 20일에 열었다', A, A2)], pages).length, 0, '같은 매체의 두 쪽')
   assert.equal(verify([fact('12월 20일에 열었다', A, 'https://none.example.net/3')], pages).length, 0, '못 읽은 쪽')
   assert.equal(verify([fact('하루 500명이 찾는다', A, B)], pages).length, 0, '근거에 없는 숫자')
+  for (const ours of ['https://www.thewklyn.com/trend/1', 'https://popply.co.kr/popup/1']) assert.equal(verify([fact('12월 20일에 열었다', A, ours)], { ...pages, [ours]: pages[A] }).length, 0, '우리 글과 팝업 목록 사이트')
   assert.equal(verify([fact('입장료는 5,000원이다', A, B)], pages).length, 0, '금액')
 })
 test('사실이 모자라거나 공간을 못 찾으면 쓰지 않는다', () => {

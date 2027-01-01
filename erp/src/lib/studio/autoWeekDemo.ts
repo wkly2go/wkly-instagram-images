@@ -74,7 +74,7 @@ export function createAutoWeekDemo(studio: () => StudioApi, today = new Date()):
   }
   const all = () => slots ??= build(), one = async (id: string) => (await all()).find(s => s.id === id)!
   return {
-    async autoDesk() { return { ...on, admin: true, reviewer: true } },
+    async autoDesk() { return { ...on, admin: true, reviewer: true, trend: true } },
     async autoSlots(from, to) {
       const list = (await all()).filter(s => s.day >= from && s.day <= to)
       for (const s of list) if (s.studio && s.studio_id) { const x = await studio().studioItem(s.studio_id); if (x) Object.assign(s.studio, { doc: x.doc, updated_at: x.updated_at }) }   // 고친 글과 영상이 바로 보이게

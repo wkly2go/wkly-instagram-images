@@ -20,11 +20,11 @@ export type HomeTarget = { kind: PopupPart; id: string } | { kind: 'trend' | 'st
 export interface HomePack { title: string; caption: string; files: File[]; rows: HomeRow[]; at: string | null; review: string | null; block: string[]; warn: string[]; link(review: string): Promise<void> }
 
 const NAMES = (n: number) => Array.from({ length: n }, (_, i) => String(i))
-async function packPopup(api: Api, row: PopupRow, part: PopupPart, today: string): Promise<HomePack> {
+async function packPopup(api: Api, row: PopupRow, part: PopupPart, today: string, light: boolean): Promise<HomePack> {
   const posts = part === 'item' ? (await api.listItemPosts()).filter(p => p.source_id === row.id) : []
   const list = nextItems(row.doc.items, heldItems(row, posts)), d = part === 'item' ? { ...row.doc, items: list } : { ...row.doc, items: [] }
   const issues = part === 'item' ? itemIssues(row.doc, list) : homeIssues(row.doc, row.permit as Permit, today), files: File[] = []
-  if (!issues.some(x => x.block)) {
+  if (!light && !issues.some(x => x.block)) {
     if (part === 'item') for (const [n, i] of list.entries()) files.push(await itemJpg(await popupBitmap(api, i.photo), i, itemFile(n, i)))
     else {
       const [p] = await api.popupPhotos([d.cover])
@@ -41,10 +41,10 @@ async function packPopup(api: Api, row: PopupRow, part: PopupPart, today: string
     link: rid => api.linkPopup(row.id, part, rid, d),
   }
 }
-async function packTrend(api: Api, row: TrendRow, studio: StudioDoc | null): Promise<HomePack> {
+async function packTrend(api: Api, row: TrendRow, studio: StudioDoc | null, light: boolean): Promise<HomePack> {
   const d = row.doc, issues = trendIssues(d), ids = homePhotoIds(studio), block = issues.filter(x => x.block).map(x => x.text), files: File[] = []
   if (ids.length < 3 || ids.some(x => !x)) block.push('캐러셀에 사진을 모두 넣어야 홈페이지 글을 올릴 수 있습니다.')
-  if (!block.length) {
+  if (!light && !block.length) {
     const list = await api.studioPhotos(ids as string[])
     for (const [i, id] of ids.entries()) {
       const p = list.find(x => x.id === id)
@@ -54,25 +54,26 @@ async function packTrend(api: Api, row: TrendRow, studio: StudioDoc | null): Pro
   }
   return { title: d.title.trim().slice(0, 80), caption: articleText(d), files, at: publishAt(row.publish_on), review: row.home_review_id, rows: [trendRow(row.id, d, NAMES(files.length))], block, warn: issues.filter(x => !x.block).map(x => x.text), link: rid => api.linkTrendHome(row.id, rid, d) }
 }
-async function packStory(api: Api, row: StoryRow): Promise<HomePack> {
+async function packStory(api: Api, row: StoryRow, light: boolean): Promise<HomePack> {
   const d = row.doc, issues = storyIssues(d), block = issues.filter(x => x.block).map(x => x.text)
-  const files = block.length ? [] : await storyFiles(api, d)
+  const files = light || block.length ? [] : await storyFiles(api, d)
   return { title: d.title.trim().slice(0, 80), caption: storyText(d), files, at: publishAt(row.publish_on), review: row.home_review_id, rows: [storyRow(row.id, d, NAMES(files.length))], block, warn: issues.filter(x => !x.block).map(x => x.text), link: rid => api.linkStoryHome(row.id, rid, d) }
 }
-export async function packHome(api: Api, t: HomeTarget, today: string): Promise<HomePack> {
+/** light: 사진은 받지 않고 채울 것이 남았는지만 (이것으로 올리지 말 것) */
+export async function packHome(api: Api, t: HomeTarget, today: string, light = false): Promise<HomePack> {
   if (t.kind === 'trend') {
     const row = await api.trend(t.id)
     if (!row) throw new Error('지워진 원고입니다. 새로고침해 주세요.')
-    return packTrend(api, row, row.studio_id ? (await api.studioItem(row.studio_id))?.doc ?? null : null)
+    return packTrend(api, row, row.studio_id ? (await api.studioItem(row.studio_id))?.doc ?? null : null, light)
   }
   if (t.kind === 'story') {
     const row = await api.story(t.id)
     if (!row) throw new Error('지워진 기사입니다. 새로고침해 주세요.')
-    return packStory(api, row)
+    return packStory(api, row, light)
   }
   const row = await api.popup(t.id)
   if (!row) throw new Error('지워진 팝업입니다. 새로고침해 주세요.')
-  return packPopup(api, row, t.kind, today)
+  return packPopup(api, row, t.kind, today, light)
 }
 
 /** 승인된 검수에서 홈페이지 글을 만듦: 승인한 그때의 글과 사진만 */

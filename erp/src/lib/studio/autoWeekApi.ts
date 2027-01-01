@@ -16,7 +16,8 @@ export interface AutoSlot {
   /** ROUTE: 다녀온 사람이 적은 맛집 */
   meal: Meal | null
 }
-export interface AutoDesk { make: boolean; publish: boolean; admin: boolean; reviewer: boolean }
+/** trend: 트렌드 원고를 지금 저절로 쓰는지 (끄거나 이번 달 몫을 다 쓰면 아님) */
+export interface AutoDesk { make: boolean; publish: boolean; admin: boolean; reviewer: boolean; trend?: boolean }
 export interface AutoPopup { slug: string; title: string; region: string; start_on: string; end_on: string; ok: boolean | null }
 export interface AutoWeekApi {
   autoDesk(): Promise<AutoDesk | null>

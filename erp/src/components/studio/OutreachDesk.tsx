@@ -1,7 +1,7 @@
 // 콘텐츠 제작실 › 제작 › 섭외 (2026-12-27 대표 '팝업스케줄 자료수집과 이미지사용허락, 인터뷰 요청, 현장 취재 요청을 인트라넷이 자동으로 수행하도록 만들고 제작소에 해당 공간을 만들어')
 //  찾기 · 주소 확인 · 메일 글 · 답 읽기는 저절로. 보내기는 검수자가 여기서 글을 읽고 '배포하기'를 누른 것만(09:51 대표 '모두 최종 컨펌 후 배포하기 누르면 발송하도록 만들어') — 확인 없이 나가는 길을 만들지 말 것
 import { Fragment, useState } from 'react'
-import { ArrowLeft, ExternalLink } from 'lucide-react'
+import { ArrowLeft, ChevronRight, ExternalLink } from 'lucide-react'
 import { Badge, Button, Empty, Field, Modal, ViewTabs } from '../ui'
 import { friendlyError } from '../../lib/api'
 import { useApp, useAsync } from '../../lib/app'
@@ -88,12 +88,12 @@ function Mail({ body }: { body: string }) {
 }
 
 /** 여러 통을 한 번에 확인. 받는 곳과 글을 모두 보여 주고, 보내지 않을 곳은 뺀다 */
-function Send({ list, busy, next, deploy, close }: { list: Outreach[]; busy: boolean; next: string; deploy: (seen: Outreach[]) => Promise<void>; close: () => void }) {
+function Send({ list, busy, next, deploy, close, place = '', onSkip = null }: { list: Outreach[]; busy: boolean; next: string; /** 검수자만 */ deploy: ((seen: Outreach[]) => Promise<void>) | null; close: () => void; place?: string; onSkip?: (() => void) | null }) {
   // 연 때의 글로 고정: 그사이 글이 바뀌면 서버가 받지 않고 다시 읽게 한다
   const [seen] = useState(() => list.slice(0, 30)), [off, setOff] = useState<string[]>([])
   const go = seen.filter(o => !off.includes(o.popup_id))
   return (
-    <Modal title="보낼 메일 확인" wide over onClose={close} actions={<><Button kind="outline" onClick={close}>닫기</Button><Button kind="primary" disabled={busy || !go.length} onClick={() => void deploy(go)}>{go.length}통 배포하기</Button></>}>
+    <Modal title="보낼 메일 확인" wide over={!place} onClose={close} actions={<>{onSkip ? <Button kind="outline" disabled={busy} onClick={onSkip}>다음 {place} <ChevronRight size={14} /></Button> : <Button kind="outline" onClick={close}>닫기</Button>}{deploy && <Button kind="primary" disabled={busy || !go.length} onClick={() => void deploy(go)}>{go.length}통 배포하기</Button>}</>}>
       <p className="rv-sub">{when(next) === '지금' ? '누르면 바로 보냅니다.' : `누르면 ${when(next)}에 나갑니다. 그 전에는 취소할 수 있습니다.`} 보내지 않을 곳은 체크를 풀어 주세요.</p>
       <ul className="ou-send">{seen.map(o => <li key={o.popup_id}>
         <label><input type="checkbox" checked={!off.includes(o.popup_id)} onChange={() => setOff(v => (v.includes(o.popup_id) ? v.filter(x => x !== o.popup_id) : [...v, o.popup_id]))} /> <b>{o.title}</b></label>
@@ -102,6 +102,19 @@ function Send({ list, busy, next, deploy, close }: { list: Outreach[]; busy: boo
       </li>)}</ul>
     </Modal>
   )
+}
+
+/** 제작 첫 화면에서 다른 콘텐츠와 이어서 확인할 때 */
+export function MailCheck({ list, place, onSkip, onClose, onDone }: { list: Outreach[]; place: string; onSkip: (() => void) | null; onClose: () => void; onDone: () => void }) {
+  const { api, toast } = useApp()
+  const { data: desk } = useAsync(() => api.outreachDesk(), [api], null as Desk | null)
+  const [busy, setBusy] = useState(false)
+  if (!desk) return <Modal title="보낼 메일 확인" wide onClose={onClose}><Empty>불러오는 중</Empty></Modal>
+  const deploy = async (seen: Outreach[]) => {
+    setBusy(true)
+    try { const r = await api.approveOutreach(seen); toast(`${r.n}통을 배포했습니다. ${when(r.at) === '지금' ? '지금 보냅니다.' : `${when(r.at)}에 나갑니다.`}`); onDone() } catch (e) { toast(friendlyError(e)); setBusy(false) }
+  }
+  return <Send list={list} busy={busy} next={desk.next} deploy={desk.can ? deploy : null} close={onClose} place={place} onSkip={onSkip} />
 }
 
 /** 고른 것이 없을 때: 오늘 새로 찾은 결과 */
