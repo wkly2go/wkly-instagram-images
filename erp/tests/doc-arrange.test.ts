@@ -35,7 +35,7 @@ test('이름만 바꾸면 묶음과 차례는 그대로 보낸다', () => {
 })
 test('빈 이름 · 같은 이름은 저장하지 않는다', () => {
   const f = start()
-  assert.match(draftProblem(addGroup(f, 'n'))!, /이름을 적어/); assert.match(draftProblem(renameGroup(f, 'PDF', '사진'))!, /둘입니다/)
+  assert.match(draftProblem(addGroup(f, 'n'))!, /이름을 적어/); assert.match(draftProblem(renameGroup(f, 'PDF', '문서 파일'))!, /둘입니다/)
   assert.match(draftProblem({ ...f, titles: { a: ' ' } })!, /자료 이름/); assert.equal(draftProblem(stepGroup(f, 'PDF', -1)), null)
 })
 test('보이는 차례: 정하지 않은 새 자료가 앞 · 모르는 묶음은 형식대로 · 빈 묶음은 숨김', () => {

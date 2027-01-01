@@ -1,5 +1,5 @@
 // 회사 자료실 묶음 정리 — 저장을 누르기 전까지 화면에서만 바뀌는 초안 (2026-12-31 · 시험 tests/doc-arrange.test.ts)
-import { docGroup, type CompanyDoc, type DocGroup, type DocGroupRow } from './companyRules.ts'
+import { homeGroup, type CompanyDoc, type DocGroup, type DocGroupRow } from './companyRules.ts'
 
 export interface DraftGroup { id: string; auto: DocGroup | null; name: string; docs: string[] }
 export interface Draft { groups: DraftGroup[]; titles: Record<string, string>; removed: string[] }
@@ -28,7 +28,7 @@ export const renameGroup = (d: Draft, id: string, name: string): Draft => ({ ...
 export function dropGroup(d: Draft, id: string, docs: readonly CompanyDoc[]): Draft {
   const g = d.groups.find(x => x.id === id)
   if (!g || g.auto) return d
-  const back = (k: DocGroup) => g.docs.filter(x => { const doc = docs.find(y => y.id === x); return doc && docGroup(doc) === k })
+  const back = (k: DocGroup) => g.docs.filter(x => { const doc = docs.find(y => y.id === x); return doc && homeGroup(doc) === k })
   return { ...d, removed: [...d.removed, id], groups: d.groups.filter(x => x.id !== id).map(x => (x.auto && back(x.auto).length ? { ...x, docs: [...x.docs, ...back(x.auto)] } : x)) }
 }
 export function draftProblem(d: Draft): string | null {
@@ -50,7 +50,7 @@ export function draftSave(first: Draft, d: Draft, docs: readonly CompanyDoc[]): 
       const doc = byId.get(id)
       if (!doc) return
       const title = titleOf(id)
-      if (!same) out.push({ id, group_id: g.auto === docGroup(doc) ? null : g.id, group_sort: i + 1, ...title })
+      if (!same) out.push({ id, group_id: g.auto === homeGroup(doc) ? null : g.id, group_sort: i + 1, ...title })
       else if ('title' in title) out.push({ id, group_id: doc.group_id ?? null, group_sort: doc.group_sort ?? null, ...title })
     })
   }

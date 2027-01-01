@@ -45,3 +45,36 @@
 .doc-swap { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .doc-swap > span { min-width: 0; color: var(--tx-body); }
 .doc-swap .btn { flex: none; white-space: nowrap; cursor: pointer; }
+
+/* 목록으로 보기 — 묶음이 달라도 열이 같은 자리 (표 하나 · 묶음 줄은 tr.grp) */
+.doc-list { container-type: inline-size; margin: 10px 0; }
+.doc-list table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: var(--fs-body); }
+.doc-list th, .doc-list td { padding: 8px 10px; border-bottom: 1px solid var(--v8-line); text-align: left; vertical-align: middle; }
+.doc-list thead th { color: var(--tx-sub); font-weight: 500; white-space: nowrap; }
+.doc-list .grp th > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.doc-list .grp i { color: var(--tx-sub); font-style: normal; font-weight: 400; }
+.doc-list .c-cat { width: 118px; } .doc-list .c-type { width: 84px; } .doc-list .c-size { width: 82px; } .doc-list .c-co { width: 84px; } .doc-list .c-who { width: 84px; } .doc-list .c-day { width: 72px; } .doc-list .c-acts { width: 148px; }
+.doc-list td.dl-num, .doc-list th.dl-num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dl-name > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.dl-name button:not(.company-lock) { padding: 0; border: 0; background: none; color: var(--tx-title); font: inherit; font-weight: 600; line-height: 1.45; text-align: left; cursor: pointer; }
+.dl-name button:not(.company-lock):hover { text-decoration: underline; }
+.dl-name .company-lock { margin-left: 0; }
+.dl-note { display: block; overflow: hidden; margin-top: 2px; color: var(--tx-sub); text-overflow: ellipsis; white-space: nowrap; }
+.dl-meta { display: none; margin-top: 2px; color: var(--tx-sub); }
+.dl-meta > span { white-space: nowrap; }
+.dl-meta > span + span::before { content: '·'; margin: 0 5px; }
+.dl-acts > div { display: flex; justify-content: flex-end; gap: 2px; }
+@container (max-width: 980px) {
+  .doc-list thead, .doc-list colgroup, .doc-list .dl-wide { display: none; }
+  .doc-list table, .doc-list tbody, .doc-list .grp, .doc-list .grp th { display: block; }
+  .doc-list tr:not(.grp) { display: flex; align-items: center; border-bottom: 1px solid var(--v8-line); }
+  .doc-list tr:not(.grp) td { border: 0; }
+  .doc-list .dl-name { flex: 1; min-width: 0; }
+  .doc-list .dl-acts { flex: none; }
+  .dl-meta { display: flex; flex-wrap: wrap; }
+}
+@container (max-width: 520px) {
+  .doc-list tr:not(.grp) { flex-direction: column; align-items: stretch; padding: 8px 0 4px; }
+  .doc-list tr:not(.grp) td { padding: 0 10px; }
+  .dl-note { overflow: visible; white-space: normal; }
+}
