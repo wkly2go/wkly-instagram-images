@@ -1,0 +1,53 @@
+/* 문의하기를 성격에 맞게 둘로(2027-01-01 14:25 대표 '비즈니스와 메거진의 문의하기 디자인은 성격에 맞게 구분해줘'): 매거진 = 검정 선과 노랑, 목차처럼 줄로 / 비즈니스 = 흰 바탕에 파란 선 · 글자 · 단추(파란 배경은 쓰지 말 것, 13:22 대표). 바닥글은 그대로 */
+:root{--wq-b:#2340e8;--wq-y:#ffe100}
+@W #wkz-a .hero.wq{display:block!important;background:none!important;color:#000!important;border:0!important;box-shadow:none!important;filter:none!important;padding:0!important}
+@W #wkz-a .hero.wq h1{color:#000!important;-webkit-text-fill-color:#000!important;font-size:36px!important;font-weight:900!important;line-height:1.3!important;letter-spacing:-.04em!important;margin:0!important}
+@W #wkz-a .hero.wq>p{color:#000!important;font-size:16px!important;line-height:1.6!important;margin:8px 0 0!important;max-width:none!important}
+.wq *{box-sizing:border-box;word-break:keep-all}
+.wq .wq-g{display:grid;grid-template-columns:1fr 1fr;gap:32px;margin:24px 10px 10px 0}
+@W .wq .wq-p{--c:#000;display:flex;flex-direction:column;min-width:0;background:#fff!important;border:2px solid var(--c)!important;box-shadow:10px 10px 0 -2px #fff,10px 10px 0 0 var(--c)!important;color:var(--c)!important}
+@W .wq .wq-p.b{--c:var(--wq-b)}
+@W .wq .wq-h{padding:20px 24px 18px;border-bottom:2px solid var(--c)}
+@W .wq .wq-p.m .wq-h{--sc:#ffe100!important;background:var(--wq-y)!important}
+@W .wq .wq-h h2{margin:0!important;color:var(--c)!important;-webkit-text-fill-color:var(--c)!important;font-size:30px!important;font-weight:900!important;line-height:1.25!important;letter-spacing:-.045em!important}
+@W .wq .wq-h p{margin:4px 0 0!important;color:#000!important;font-size:15px!important;font-weight:400!important;line-height:1.6!important}
+/* 매거진: 잡지 목차처럼 번호와 큰 제목이 이어지는 줄 */
+@W .wq .wq-l{display:grid;grid-template-columns:44px minmax(0,1fr) 24px;gap:0 8px;align-items:center;width:100%!important;height:auto!important;flex:1 1 auto;margin:0!important;padding:20px 24px!important;border:0!important;border-radius:0!important;background:#fff!important;box-shadow:none!important;color:#000!important;-webkit-text-fill-color:#000!important;text-align:left!important;text-decoration:none!important;cursor:pointer;font-family:"Noto Sans KR",sans-serif!important;white-space:normal!important}
+@W .wq .wq-l+.wq-l{border-top:1px solid #000!important}
+@W .wq .wq-l:is(:hover,:focus-visible,[aria-pressed=true]){background:#fff6a8!important}
+@W .wq .wq-l>i{font:900 26px/1 "Black Han Sans","Noto Sans KR",sans-serif!important;font-style:normal!important}
+.wq .wq-t{display:block;min-width:0}
+@W .wq .wq-t b{display:block;font-size:20px!important;font-weight:900!important;line-height:1.35!important;letter-spacing:-.03em!important;color:inherit!important}
+@W .wq .wq-t b em{display:inline-block;margin-left:8px;padding:3px 9px;border-radius:99px;background:#000;color:#fff;-webkit-text-fill-color:#fff;font:700 12px/1.3 "Noto Sans KR",sans-serif!important;font-style:normal;letter-spacing:0;vertical-align:3px}
+@W .wq .wq-t small{display:block;margin-top:4px;font-size:15px!important;font-weight:400!important;line-height:1.6!important;letter-spacing:0!important;color:#333!important;-webkit-text-fill-color:#333!important}
+@W .wq .wq-l>s{font:500 20px/1 "Noto Sans KR",sans-serif!important;text-decoration:none!important;text-align:right}
+/* 비즈니스: 견적 접수 창구처럼 항목마다 상담 단추 */
+@W .wq .wq-r{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center;width:100%!important;height:auto!important;flex:1 1 auto;margin:0!important;padding:16px 24px!important;border:0!important;border-radius:0!important;background:#fff!important;box-shadow:none!important;color:var(--wq-b)!important;-webkit-text-fill-color:var(--wq-b)!important;text-align:left!important;cursor:pointer;font-family:"Noto Sans KR",sans-serif!important;white-space:normal!important}
+@W .wq .wq-r+.wq-r{border-top:1px solid var(--wq-b)!important}
+@W .wq .wq-r .go{display:inline-flex;align-items:center;height:44px;padding:0 18px;border:2px solid var(--wq-b);background:var(--wq-b);color:#fff!important;-webkit-text-fill-color:#fff!important;font-size:15px;font-weight:700;line-height:1;white-space:nowrap}
+@W .wq .wq-r:is(:hover,:focus-visible,[aria-pressed=true]) .go{background:#fff;color:var(--wq-b)!important;-webkit-text-fill-color:var(--wq-b)!important}
+@W .wq p.qs.wq-e{display:flex!important;flex-wrap:wrap;gap:4px 20px;align-items:center;margin:18px 0 0!important;color:#000!important;font-size:15px!important}
+@W .wq p.qs.wq-e :is(a,button,span){display:inline-flex!important;align-items:center;height:32px!important;width:auto!important;margin:0!important;padding:0!important;border:0!important;background:none!important;box-shadow:none!important;color:#000!important;-webkit-text-fill-color:#000!important;font:500 15px/1.2 "Noto Sans KR",sans-serif!important;text-decoration:underline;text-underline-offset:4px}
+@W .wq p.qs.wq-e span{text-decoration:none;font-weight:700!important}
+@media(max-width:1100px){.wq .wq-g{gap:26px}@W .wq .wq-l,@W .wq .wq-r{padding-left:18px!important;padding-right:18px!important}}
+@media(max-width:767px){
+@W #wkz-a .hero.wq h1{font-size:26px!important}@W #wkz-a .hero.wq>p{font-size:15px!important}
+.wq .wq-g{grid-template-columns:minmax(0,1fr);gap:28px;margin:18px 6px 6px 0}
+@W .wq .wq-p{box-shadow:6px 6px 0 -2px #fff,6px 6px 0 0 var(--c)!important}
+@W .wq .wq-h{padding:14px 14px 12px}@W .wq .wq-h h2{font-size:24px!important}
+@W .wq .wq-l{grid-template-columns:32px minmax(0,1fr) 18px;padding:14px!important}@W .wq .wq-l>i{font-size:22px!important}
+@W .wq .wq-r{gap:10px;padding:14px!important}@W .wq .wq-r .go{padding:0 12px;font-size:14px}
+@W .wq .wq-t b{font-size:18px!important}@W .wq .wq-t small{font-size:14px!important}}
+/* 문의 상자: 비즈니스 쪽(공간소개 · 팝업프로젝트)은 파랑, 팝업스케줄은 매거진 노랑 그대로, 홈은 둘을 나란히 */
+@W #wk-inqz a.wk-inqm.b{--sc:#fff!important;background:#fff!important;color:var(--wq-b)!important;border:2px solid var(--wq-b)!important;box-shadow:10px 10px 0 -2px #fff,10px 10px 0 0 var(--wq-b)!important}
+@W #wk-inqz a.wk-inqm.b .h{color:var(--wq-b)!important}
+@W #wk-inqz a.wk-inqm.b .go{--sc:#2340e8!important;border-radius:0!important;background:var(--wq-b)!important}
+.wk-inq2{display:grid;grid-template-columns:1fr 1fr;gap:32px;width:calc(100% - 56px);max-width:1280px;margin:0 auto}
+@W .wk-inq2 a.wk-inqm{width:auto!important;max-width:none!important;margin:0!important;align-content:flex-start;padding-bottom:110px!important}
+@W .wk-inq2 a.wk-inqm::before{left:0!important;right:0!important;height:84px!important;background:var(--wk-street-band) center bottom/auto 84px repeat-x!important}
+@media(max-width:767px){@W #wk-inqz a.wk-inqm.b{box-shadow:6px 6px 0 -2px #fff,6px 6px 0 0 var(--wq-b)!important}.wk-inq2{grid-template-columns:minmax(0,1fr);gap:24px;width:calc(100% - 30px);margin:0 18px 0 12px}@W .wk-inq2 a.wk-inqm{padding-bottom:98px!important}}
+/* 문의하기 쪽 아래: 유료 서비스 구역은 비즈니스 색, 매거진이 받는 두 가지(일정 등록 · 기사)는 위 매거진 칸으로 */
+html body.wq-on .wkm li:has([data-pick=mag]),html body.wq-on .wkm li:has([data-pick=sch]){display:none!important}
+@W body.wq-on #wks-svc .lb,@W body.wq-on #wks-svc .sh h2,@W body.wq-on #wks-svc .wkm h3{color:var(--wq-b)!important;-webkit-text-fill-color:var(--wq-b)!important}
+@W body.wq-on #wks-svc .wkm button{border:2px solid var(--wq-b)!important;color:var(--wq-b)!important;-webkit-text-fill-color:var(--wq-b)!important;background:#fff!important;box-shadow:none!important}
+@W body.wq-on #wks-svc .wkm button[aria-pressed=true]{background:var(--wq-b)!important;color:#fff!important;-webkit-text-fill-color:#fff!important}

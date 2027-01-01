@@ -1,7 +1,7 @@
 // 제작 첫 화면: 대분류 네 줄에 한 주치가 저절로 채워지고, 보고 한 번 누르면 적힌 시각에 올라간다
 //  (2026-12-26 대표 '제작소에 있는 제작형식은 모두 삭제하고 현재 대분류에 맞게 만들어 … 클릭한번에 제작하고 배포할 수 있도록' · '목적은 제작하는게 아니고 자동 생성이야')
 //  만들기는 서버(auto-make), 올리기는 검수자가 누른 것만(auto_slot_approve). 보지 않은 것까지 한꺼번에 승인하는 단추를 두지 말 것
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, Film, Images, Pencil, Send, Sparkles } from 'lucide-react'
 import { friendlyError } from '../../lib/api'
 import { useAction, useApp, useAsync } from '../../lib/app'
@@ -18,13 +18,17 @@ import { addPicture, loadPictures, pageFile, PHOTO_ACCEPT, photoProblem, type Pi
 import { offRule } from '../../lib/studio/makeRules'
 import { isRoundup, rounds, roundStatus, roundText, type Round } from '../../lib/studio/roundup'
 import { GROUPS, inSeries, isReelLine, lineName, LINKED, outlets, SERIES, shelf, type Group } from '../../lib/studio/weekPlan'
-import { dayBoard, editedAfterOk, emptyPhotos, filled, filmNotes, gathering, openWeek, steps, waiting, weekTodo } from '../../lib/studio/weekTodo'
+import { dayBoard, editedAfterOk, emptyPhotos, filled, filmNotes, gathering, openWeek, steps, weekTodo } from '../../lib/studio/weekTodo'
+import { nextReady, type Ready } from '../../lib/studio/readyLine'
 import { ask } from '../Ask'
 import { Badge, Button, Empty, Modal, ViewTabs, type Tone } from '../ui'
 import { FacesCheck } from './FacesCheck'
 import { CommentField } from './FirstComment'
 import { PageCanvas } from './PageCanvas'
+import { ReadyCounts, useReadyLine } from './ReadyLine'
 import './AutoWeek.css'
+
+const ReadyWindow = lazy(() => import('./ReadyWindow'))
 
 type Tab = Group | 'all' | 'round'
 
@@ -55,7 +59,7 @@ const when = (s: Pick<AutoSlot, 'day' | 'hm'>) => `${shortDate(s.day)}(${weekday
 const day = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400_000).toISOString().slice(0, 10)
 
 export function AutoWeek({ reviews }: { reviews: Review[] }) {
-  const { api, version, bump } = useApp()
+  const { api, me, version, bump } = useApp()
   const { query, navigate } = useRouter()
   const { run, busy } = useAction()
   const here = weekOf(), next = weekOf(new Date(Date.now() + 2 * 86400_000)), today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10), asked = query.get('of') ?? ''
@@ -73,7 +77,8 @@ export function AutoWeek({ reviews }: { reviews: Review[] }) {
   const [open, setOpen] = useState<string | null>(linked)
   useEffect(() => { if (linked) setOpen(linked) }, [linked])
   const [permits, setPermits] = useState(false)
-  const ready = waiting(data, today), working = data.some(s => s.status === '만드는 중' || s.status === '올리는 중')
+  const ready = useReadyLine(data, reviews, today, me.role === 'admin' && !me.is_agent), line = ready.line, [other, setOther] = useState<Exclude<Ready, { kind: 'sns' }> | null>(null)
+  const working = data.some(s => s.status === '만드는 중' || s.status === '올리는 중')
   useEffect(() => {
     if (!working) return
     const t = window.setInterval(reload, 20_000)
@@ -85,10 +90,13 @@ export function AutoWeek({ reviews }: { reviews: Review[] }) {
     if (done.length) void Promise.all(done.map(s => api.readyAuto(s.id).catch(() => false))).then(r => { if (r.some(Boolean)) reload() })
   }, [data, api, reload])
   const go = (w: string) => { setOpen(null); setDate(''); navigate(w === first ? '/review?s=make' : `/review?s=make&of=${w}`) }
-  const now = data.find(s => s.id === open) ?? kept.data.find(s => s.id === open) ?? null, d = desk.data
+  const now = [...data, ...kept.data, ...ready.slots].find(s => s.id === open) ?? null, d = desk.data
   const flip = (make: boolean, publish: boolean, said: string) => void run(async () => { await api.switchAuto(make, publish); desk.reload() }, said)
-  const todo = weekTodo(data, today), at = now ? ready.findIndex(s => s.id === now.id) : -1
-  const after = (s: AutoSlot) => ready.find(x => x.id !== s.id && x.day + x.hm >= s.day + s.hm) ?? ready.find(x => x.id !== s.id)
+  const todo = weekTodo(data, today), at = now ? line.findIndex(x => x.key === now.id) : -1
+  // 승인만 남은 것은 종류가 달라도 한 줄로 이어 연다. 편성에 없는 것(홈페이지 글 · 레터 · 메일)은 ReadyWindow
+  const show = (x: Ready | null) => { setOpen(x?.kind === 'sns' ? x.slot.id : null); setOther(x && x.kind !== 'sns' ? x : null) }
+  const after = (key: string) => nextReady(line, key)
+  const finish = (key: string) => { show(pick === 'round' ? null : after(key)); ready.hide(key); reload(); ready.reload(); bump() }
   return (
     <section className="aw" aria-label="한 주 콘텐츠">
       <header>
@@ -97,13 +105,14 @@ export function AutoWeek({ reviews }: { reviews: Review[] }) {
         <button type="button" className="icon-btn" aria-label="다음 주" onClick={() => go(addWeeks(week, 1))}><ChevronRight size={18} /></button>
         <span className="aw-sum">{steps(data).map(x => <span key={x.name}>{x.name} <b>{x.n}</b></span>)}</span>
         <span className="aw-btns">
-          <Button kind="primary" size="sm" disabled={!ready.length} onClick={() => setOpen(ready[0].id)}><Send size={13} /> 준비된 {ready.length}편 확인하고 배포</Button>
+          <Button kind="primary" size="sm" disabled={!line.length} onClick={() => show(line[0])}><Send size={13} /> 준비된 {line.length}건 확인하고 배포</Button>
         </span>
       </header>
+      <ReadyCounts line={line} onOpen={show} />
       {data.length > 0 && <div className="aw-days" role="group" aria-label="요일 고르기">{dayBoard(week, data).map(x => <button key={x.day} type="button" aria-pressed={date === x.day} className={x.day === today ? 'is-today' : undefined} onClick={() => setDate(date === x.day ? '' : x.day)}>
         <b>{weekday(x.day)} <span>{shortDate(x.day)}</span>{x.day === today && <em>오늘</em>}</b><span>{x.n}편</span><span>{x.say}</span>
       </button>)}</div>}
-      {todo.length > 0 && <section className="aw-todo" aria-label="채워 주시면 만들어지는 것"><h3>채워 주시면 만들어지는 것<span>{todo.length}가지</span></h3><ul>{todo.map(t => <li key={t.key}>
+      {todo.length + (ready.letter ? 1 : 0) > 0 && <section className="aw-todo" aria-label="채워 주시면 만들어지는 것"><h3>채워 주시면 만들어지는 것<span>{todo.length + (ready.letter ? 1 : 0)}가지</span></h3><ul>{todo.map(t => <li key={t.key}>
         <span><b>{t.name}</b><span>{t.text}{t.slot && ` · ${when(t.slot)}`}</span></span>
         {t.what === 'photo' ? <PhotoFill s={t.slot!} onDone={reload} />
           : t.what === 'meal' ? <Button kind="outline" size="sm" onClick={() => setOpen(t.slot!.id)}>맛집 적기</Button>
@@ -111,7 +120,7 @@ export function AutoWeek({ reviews }: { reviews: Review[] }) {
           : t.what === 'script' ? <Link className="btn btn-outline btn-sm" to={`/review?m=video&reel=${t.slot!.job_id}`}>멘트 보기</Link>
           : t.what === 'draft' ? <Link className="btn btn-outline btn-sm" to="/review?m=draft&dt=trend">원고 정하기</Link>
           : <Link className="btn btn-outline btn-sm" to="/review?m=interview">답변 보기</Link>}
-      </li>)}</ul></section>}
+      </li>)}{ready.letter && <li><span><b>더위클리 레터</b><span>빠진 곳 {ready.letter.block.length}곳 채우기 · {shortDate(ready.letter.issue)}({weekday(ready.letter.issue)}) 10:00</span></span><Link className="btn btn-outline btn-sm" to={`/review?m=letter&letter=${ready.letter.issue}`}>레터 채우기</Link></li>}</ul></section>}
       {d && (d.admin || !d.make || !d.publish) && <details className="aw-auto" open={!d.make || !d.publish}>
         <summary>{d.make ? '15분마다 자료를 찾아 저절로 만듭니다.' : '자동 만들기가 꺼져 있습니다.'} {d.publish ? '확인한 것은 적힌 시각에 올라갑니다.' : '정한 시각 배포가 꺼져 있습니다.'}</summary>
         <span className="aw-btns"><Button kind="outline" size="sm" onClick={() => setPermits(true)}>팝업 이미지 허락</Button></span>
@@ -130,7 +139,8 @@ export function AutoWeek({ reviews }: { reviews: Review[] }) {
         : date ? <div className="aw-week"><section className="aw-group"><h3>{weekday(date)}요일 {shortDate(date)}<span>{data.filter(s => s.day === date).length}편</span><Button kind="outline" size="sm" onClick={() => setDate('')}>한 주 모두 보기</Button></h3>
           <ul className="aw-cards">{data.filter(s => s.day === date).map(s => <li key={s.id}><Card s={s} reviews={reviews} today={today} onOpen={() => setOpen(s.id)} /></li>)}</ul></section></div>
         : <Shelf runs={runsOf(data, pick)} idOf={s => s.id} card={s => <Card s={s} reviews={reviews} today={today} inside onOpen={() => setOpen(s.id)} />} />}
-      {now && <Look key={now.id} s={now} reviews={reviews} may={!!d?.reviewer} live={!!d?.publish} place={at < 0 ? '' : `${at + 1} / ${ready.length}`} onSkip={at >= 0 && after(now) ? () => setOpen(after(now)!.id) : null} onClose={() => setOpen(null)} onFill={() => { reload(); kept.reload() }} onDone={() => { setOpen(pick === 'round' ? null : after(now)?.id ?? null); reload(); bump() }} />}
+      {now && <Look key={now.id} s={now} reviews={reviews} may={!!d?.reviewer} live={!!d?.publish} place={at < 0 ? '' : `${at + 1} / ${line.length}`} onSkip={at >= 0 && after(now.id) ? () => show(after(now.id)) : null} onClose={() => setOpen(null)} onFill={() => { reload(); kept.reload() }} onDone={() => finish(now.id)} />}
+      {other && <Suspense fallback={null}><ReadyWindow key={other.key} now={other} line={line} mails={ready.mails} today={today} may={!!d?.reviewer} go={show} done={x => finish(x.key)} close={() => setOther(null)} /></Suspense>}
       {permits && <Permits list={popups.data} onChange={popups.reload} onClose={() => setPermits(false)} />}
     </section>
   )
@@ -275,7 +285,7 @@ function Look({ s, reviews, may, live, place, onSkip, onClose, onFill, onDone }:
       {may && s.status === '승인' && <Button kind="outline" disabled={busy} onClick={() => set('멈춤', '배포를 멈췄습니다.')}>배포 멈추기</Button>}
       {(s.studio_id || job) && !['올리는 중', '올림', '승인'].includes(s.status) && <Button kind="outline" disabled={busy} onClick={() => navigate(s.studio_id ? `/review?edit=${s.studio_id}` : `/review?m=video&reel=${job}`)}><Pencil size={14} /> 고치기</Button>}
       {linked && <Button kind="outline" disabled={busy} onClick={() => navigate(`/review?id=${linked.id}`)}>검수 화면 열기</Button>}
-      {onSkip && <Button kind="outline" disabled={busy} onClick={onSkip}>다음 편 {place} <ChevronRight size={14} /></Button>}
+      {onSkip && <Button kind="outline" disabled={busy} onClick={onSkip}>다음 {place} <ChevronRight size={14} /></Button>}
       {can && <Button kind="primary" disabled={busy || !draft.data || !!problem || unseen} onClick={() => void send()}><Send size={15} /> {step || `확인하고 ${when(s)} 배포`}</Button>}
     </>}>
       <div className="aw-look">

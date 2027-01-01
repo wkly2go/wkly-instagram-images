@@ -1,7 +1,7 @@
 // 팝업 스케줄 '허락하기' 단추와 모음 칸 (2027-01-01) — 글과 받는 곳을 보고 한 번 누르면 평일 10시에 나감. 규칙은 lib/studio/permitSend.ts
 //  보지 않고 한꺼번에 보내는 단추, 저절로 누르는 길을 두지 말 것
-import { useState } from 'react'
-import { Check } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Check, ChevronRight } from 'lucide-react'
 import { friendlyError } from '../../lib/api'
 import { useApp, useAsync } from '../../lib/app'
 import { todayKst } from '../../lib/interviews'
@@ -9,7 +9,9 @@ import type { PermitMail } from '../../lib/studio/outreachApi'
 import { permitStep, sendDay, type PermitRow } from '../../lib/studio/permitSend'
 import { permitMail, shownName, type PopupDoc } from '../../lib/studio/popup'
 import type { PopupHead } from '../../lib/studio/popupApi'
-import { Button, Modal } from '../ui'
+import type { PermitTodo } from '../../lib/studio/readyLine'
+import { Button, Empty, Modal } from '../ui'
+import './Popup.css'
 
 function usePermits() {
   const { api, version } = useApp()
@@ -34,11 +36,13 @@ function Step({ id, row, mail, can, next }: { id: string; row: PermitRow; mail: 
   </div>
 }
 
-function Confirm({ doc, url, email, next, busy, close, send }: { doc: PopupDoc; url: string; email: string; next: string; busy: boolean; close: () => void; send: (to: string, m: { subject: string; body: string }) => Promise<void> }) {
+function Confirm({ doc, url, email, next, busy, close, send, line }: { doc: PopupDoc; url: string; email: string; next: string; busy: boolean; close: () => void; send: (to: string, m: { subject: string; body: string }) => Promise<void>; /** 제작 첫 화면에서 이어 볼 때 */ line?: { place: string; onSkip: (() => void) | null } }) {
   // 연 때의 글 그대로 보냄
   const [mail] = useState(() => permitMail(doc, url)), [to, setTo] = useState(doc.contact.trim() || email)
   const ok = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to.trim())
-  return <Modal title="이미지 사용 허락 메일" wide over onClose={close} actions={<><Button kind="outline" onClick={close}>닫기</Button><Button kind="primary" disabled={busy || !ok} onClick={() => void send(to.trim(), mail)}>허락하기</Button></>}>
+  return <Modal title={line ? `이미지 허락 메일 · ${shownName(doc.title)}` : '이미지 사용 허락 메일'} wide over={!line} onClose={close} actions={<>
+    {!line ? <Button kind="outline" onClick={close}>닫기</Button> : line.onSkip && <Button kind="outline" disabled={busy} onClick={line.onSkip}>다음 {line.place} <ChevronRight size={14} /></Button>}
+    <Button kind="primary" disabled={busy || !ok} onClick={() => void send(to.trim(), mail)}>허락하기</Button></>}>
     <p className="rv-sub">{sendDay(next) === '지금' ? '누르면 이 글이 바로 나갑니다.' : `누르면 이 글이 ${sendDay(next)}에 저절로 나갑니다. 그 전에는 취소할 수 있습니다.`}</p>
     <div className="pop-mail">
       <label>받는 곳<input className="input" type="email" value={to} placeholder="브랜드가 공개한 공식 메일 주소" onChange={e => setTo(e.target.value)} /></label>
@@ -46,6 +50,23 @@ function Confirm({ doc, url, email, next, busy, close, send }: { doc: PopupDoc; 
       <div>{mail.body}</div>
     </div>
   </Modal>
+}
+
+/** 제작 첫 화면의 '준비된 N건' 줄에서 여는 확인 창 */
+export function PermitCheck({ todo, place = '', onSkip = null, onClose, onDone }: { todo: PermitTodo; place?: string; onSkip?: (() => void) | null; onClose: () => void; onDone: () => void }) {
+  const { api, toast } = useApp()
+  const [got, setGot] = useState<{ doc: PopupDoc; next: string } | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false)
+  useEffect(() => {
+    let live = true
+    void Promise.all([api.popup(todo.id), api.outreachDesk()]).then(([p, desk]) => { if (!p) throw new Error('팝업을 찾지 못했습니다.'); if (live) setGot({ doc: p.doc, next: desk?.next ?? '' }) }).catch(e => { if (live) setError(friendlyError(e)) })
+    return () => { live = false }
+  }, [api, todo.id])
+  const send = async (to: string, m: { subject: string; body: string }) => {
+    setBusy(true)
+    try { const at = await api.sendPermitMail(todo.id, to, m.subject, m.body); toast(sendDay(at) === '지금' ? '지금 보냅니다.' : `${sendDay(at)}에 보냅니다.`); onDone() } catch (e) { toast(friendlyError(e)); setBusy(false) }
+  }
+  if (!got) return <Modal title="이미지 허락 메일" wide onClose={onClose}>{error ? <p className="rv-sub" role="alert">{error}</p> : <Empty>불러오는 중</Empty>}</Modal>
+  return <Confirm doc={got.doc} url={todo.url} email={todo.email} next={got.next} busy={busy} close={onClose} send={send} line={{ place, onSkip }} />
 }
 
 /** 팝업 편집 화면의 '이미지 사용 허락' 안 */
