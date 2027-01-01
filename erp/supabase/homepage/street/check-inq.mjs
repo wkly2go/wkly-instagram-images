@@ -23,7 +23,7 @@ await Promise.all(ws.split(',').map(Number).map(async (w, k) => {
     for (const p of pages) {
       errs.length = 0; await c('Page.navigate', { url: 'https://www.thewklyn.com' + p }); await wait(7000)
       const b = errs.length
-      if (js !== '-') { await ev(`document.getElementById('wk-street-css')?.remove();document.querySelectorAll('.wk-inqm').forEach(e=>e.remove());document.documentElement.classList.remove('wk-inqm-on')`); await ev(readFileSync(js, 'utf8') + ';0') }
+      if (js !== '-') { await ev(`document.getElementById('wk-street-css')?.remove();document.querySelectorAll('.wk-inqm,#wk-inqz').forEach(e=>e.remove());document.documentElement.classList.remove('wk-inqm-on','wk-inqm-sp','wk-inqm-pf');document.getElementById('doz_footer_wrap').style.removeProperty('margin-top')`); await ev(readFileSync(js, 'utf8') + ';0') }
       await ev(`document.head.insertAdjacentHTML('beforeend','<style>.wk-rpm-dim{display:none!important}</style>')`)
       const sel = p === '/' ? '#wkv2-stat' : p === '/inquiry' ? '#doz_footer_wrap' : '.wk-inqm'
       await ev(`document.querySelector('${sel}')?.scrollIntoView({block:'${p === '/' ? 'center' : 'end'}',behavior:'instant'});0`); await wait(1500)
