@@ -9,7 +9,7 @@ writeFileSync(new URL('../wk-street.js', d), `/* wk-street · 팝업 거리 그�
    불러오는 곳: wk-qa 맨 아래 한 줄 · 저장소 원본: erp/supabase/homepage/street (build.mjs 로 만듦) · 끄려면 wk-qa 의 그 줄만 지움 */
 (function(){try{
 if(document.getElementById('wk-street-css'))return;
-var n=Date.now(),ny=/[?&]wkny=1/.test(location.search)||(n>=Date.UTC(2027,0,1,1)&&n<Date.UTC(2027,0,10,15));
+var n=Date.now(),ny=/[?&]wkny=1/.test(location.search);
 if(Date.now()<Date.UTC(2027,0,1,1)&&!ny&&!/[?&]wkst=1/.test(location.search))return;
 var B=${JSON.stringify(f('street-band.svg'))},
 R=${JSON.stringify(f('street-row.svg'))},
