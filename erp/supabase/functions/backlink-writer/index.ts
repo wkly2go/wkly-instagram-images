@@ -8,7 +8,7 @@
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
 import { SpareError, withSpare } from '../_spare/spare.ts'
-import { blocked, call, dueOutlet, endsIn, FIX_MAX, fixRequest, idxOf, inspect, linkFor, links, linkState, MODEL, pageText, pickArea, pickLead, pickSpace, pickTrend, popupPeriod, postedUrl, rough, seoulDay, signed, systemPrompt, writeRequest, type Check, type Draft, type Fact, type Outlet, type OutletKey, type Page, type Past, type Popup } from './rules.ts'
+import { blocked, call, dueOutlet, endsIn, FIX_MAX, fixRequest, headRead, idxOf, inspect, linkFor, links, linkState, MODEL, pageText, pickArea, pickLead, pickSpace, pickTrend, popupPeriod, postedUrl, rough, seoulDay, signed, systemPrompt, writeRequest, type Check, type Draft, type Fact, type Outlet, type OutletKey, type Page, type Past, type Popup } from './rules.ts'
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
@@ -66,7 +66,8 @@ async function read(url: string, enough: (s: string) => boolean, max: number): P
 }
 async function homePage(url: string) {
   if (!url.startsWith('https://www.thewklyn.com/')) return null
-  try { return pageText(await read(url, s => /<\/head>/i.test(s), 400_000)) } catch { return null }
+  // 머리만 1.2MB 라 다 읽으면 서버 시간 한도를 넘는다. 제목과 설명은 맨 앞에 있어 둘이 보이면 멈춘다
+  try { return pageText(await read(url, headRead, 120_000)) } catch { return null }
 }
 /** 외국어 페이지에 쓰는 이름과 설명. 사람이 검수한 표기를 그대로 쓰게 한다 */
 async function foreign(url: string, lang: string): Promise<string> {
