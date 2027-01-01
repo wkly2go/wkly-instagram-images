@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { studioText, type Statement, type Task, type ResponseText, type Provider } from '../lib/studioEditor'
 import type { Review } from '../lib/contentReview'
 import { StudioMeter } from './StudioMeter'
+import { fixable } from '../lib/grantCheck'
 import './StudioPair.css'
 
 const titles:Record<Task,string>={draft:'기사 초안',check:'게시 전 점검',facts:'행사 정보 정리',translate:'번역',reel:'릴스 · 피드',seo:'검색 최적화',summary:'자료 요약'}
@@ -78,7 +79,7 @@ export default function StudioPair({reviews}:{reviews:Review[]}) {
       <label>작업 지시<textarea rows={3} maxLength={470} value={instruction} readOnly={!manual||busy} onChange={e=>{setInstruction(e.target.value);reset()}}/></label>
       {stale&&<p className="pair-warn">원본 버전이 바뀌었습니다. 다시 선택하세요.</p>}
       {!review?<><label><input type="checkbox" checked={consent} disabled={busy} onChange={e=>setConsent(e.target.checked)}/> 원문과 작업 지시{draft?', 첫 답변':''}에 민감한 정보가 없으며 {target==='chatgpt'?'OpenAI':'Anthropic'}에 보내도 됨을 확인했습니다.</label>
-      {stop&&<p className="pair-warn" role="status">{names[target]} · {stop}</p>}
+      {stop&&<p className="pair-warn" role="status">{names[target]} · {stop.replace(/^(Claude|GPT)의? /,'')} {fixable(stop)&&<button type="button" onClick={()=>document.getElementById('grant-check')?.scrollIntoView({behavior:'smooth',block:'center'})}>크레딧 확인하기</button>}</p>}
       <button className="pair-primary" type="button" disabled={!!stop||!consent||busy||stale||!before.trim()||!instruction.trim()||before.length>3000} onClick={()=>void run()}>{busy?'처리 중…':names[target]+(draft?' 교차 검토':' 초안 만들기')}</button></>:<p>두 결과 중 채택할 문구를 선택하세요.</p>}
       <p role="status" className={note&&!note.includes('마쳤습니다')?'pair-warn':'pair-hint'}>{note}</p>
     </div>

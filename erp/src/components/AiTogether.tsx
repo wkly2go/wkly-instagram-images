@@ -75,7 +75,7 @@ export function AiTogether() {
             <p className="ait-sub" key={m.provider}><b>{NAMES[m.provider]}</b> · {can.includes(m.provider) ? m.provider === 'openai' ? '지급 크레딧 전용' : '무료 사용 가능' : m.error || '참여 중지'}</p>)}
           <p className="ait-sub">유료 연결은 제외합니다. 다른 AI로 자동 전환하지 않습니다.</p>
         </section>
-        <StudioMeter revision={recent ? Date.parse(recent) : 0} />
+        <StudioMeter revision={recent ? Date.parse(recent) : 0} onSaved={again} />
 
         {asks.data.length > 1 && <section className="section" aria-label="지난 물음">
           <SectionHead title="지난 물음" count={asks.data.length} />
