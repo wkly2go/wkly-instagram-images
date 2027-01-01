@@ -34,7 +34,9 @@ export interface LinkFrame { id: string; name: string; type: string; page: strin
 /** 한 번에 잇는 프레임 수 (요소 · 그림이 많아 저장이 무거워지지 않게) */
 export const LINK_MAX_FRAMES = 30
 /** 실시간 맞추기(2026-12-19): 피그마 공개 API 에는 '바뀌면 바로 알려 주는' 길이 없음(알림 webhook 은 편집이 멈춘 뒤 최대 30분).
- *  그래서 보드를 열어 둔 화면이 가벼운 '마지막으로 만진 시각'을 자주 묻고(probeEvery), 바뀌었으면 바로 받아 옴.
+ *  그래서 보드를 열어 둔 화면이 자주 살피고(probeEvery), 바뀌었으면 바로 받아 옴.
+ *  살피는 법(2027-01-01 고침): 피그마는 편집을 30 ~ 60초마다 저장하고, 가벼운 '마지막으로 만진 시각'(meta)은 그때서야 바뀜 → 그것만 물으면 늘 늦음.
+ *  파일을 직접 읽으면 저장을 기다리지 않은 지금 내용이 오므로, 실시간 연결은 파일의 구조를 직접 읽어 살핌(liveNext).
  *  내용 읽기는 피그마가 분당 10번 안팎만 허용(좌석 · 요금제에 따라 다름)하므로 프레임 수에 맞춰 간격을 둠(liveGap). */
 export const LIVE_NODES_PER_CALL = 3
 /** 한 번 맞추는 데 드는 '내용 읽기' 요청 수 (구조 1 + 프레임 3개마다 1) */
@@ -71,6 +73,54 @@ export function holdLabel(hold: string | null | undefined, now = Date.now()): st
   if (min < 60) return `${min}분 뒤 다시`
   if (min < 48 * 60) return `${Math.ceil(min / 60)}시간 뒤 다시`
   return `${Math.ceil(min / 1440)}일 뒤 다시`
+}
+
+/** 직접 읽어 살피는 횟수의 위 끝(분당) — 내용 읽기와 같은 한도(Pro 분당 10번)를 나눠 씀 */
+export const LIVE_PER_MIN = 6
+/** 이 화면이 직접 살핀 기록 (저장하지 않음) */
+export interface LiveSeen {
+  /** 파일마다 마지막으로 직접 읽은 때 */
+  last: Record<string, number>
+  /** 최근에 직접 읽은 때들 */
+  asked: number[]
+  /** 직접 읽지 않을 파일: 열쇠 주인이 '보기'뿐이라 한 달 몇 번만 되거나, 거듭 못 읽은 파일 → 가벼운 시각으로만 */
+  slow: Set<string>
+}
+export const newLiveSeen = (): LiveSeen => ({ last: {}, asked: [], slow: new Set() })
+export interface LiveOpts {
+  /** 살피는 간격 (probeEvery) */
+  every: number
+  /** 같은 보드를 보고 있는 사람 수 — 나눠서 살핌 */
+  viewers?: number
+  /** 창으로 막 돌아옴: 간격을 기다리지 않음 (맞추기 간격 · 분당 횟수는 지킴) */
+  soon?: boolean
+}
+/** 다음에 직접 읽어 살필 연결과 그때까지 남은 시간(ms) — 실시간 연결이 없으면 link 가 null */
+export function liveNext(links: readonly FigmaLink[], seen: LiveSeen, now: number, o: LiveOpts): { link: FigmaLink | null; wait: number } {
+  const asked = seen.asked.filter(t => now - t < 60_000)
+  const lastAny = asked.length ? Math.max(...asked) : Math.max(0, ...Object.values(seen.last))
+  let all = lastAny + (o.soon ? 5_000 : o.every * Math.max(1, o.viewers ?? 1))
+  if (asked.length >= LIVE_PER_MIN) all = Math.max(all, asked.slice().sort((a, b) => a - b)[asked.length - LIVE_PER_MIN] + 60_000)
+  let best: FigmaLink | null = null, at = Infinity
+  for (const l of links) {
+    if (!l.auto || onHold(l, now) || seen.slow.has(l.key)) continue
+    const s = l.synced_at ? Date.parse(l.synced_at) : NaN
+    const gap = liveGap(l.nodes.length)
+    // 프레임이 많으면 한 번 맞추는 데 요청이 많이 드니 살피기를 그만큼 아낌
+    const ready = Math.max(all, (seen.last[l.key] ?? 0) + (o.soon ? 5_000 : syncCost(l.nodes.length) * 3_000), Number.isFinite(s) ? Math.min(s, now) + gap : 0)
+    if (ready < at || (ready === at && best && (seen.last[l.key] ?? 0) < (seen.last[best.key] ?? 0))) { best = l; at = ready }
+  }
+  return { link: best, wait: best ? Math.max(0, at - now) : Infinity }
+}
+/** 몇 ms 뒤에 다시 살피나 */
+export function nextCheck(links: readonly FigmaLink[], seen: LiveSeen, now: number, o: LiveOpts): number {
+  let ms = Math.min(PROBE_MANUAL_MS, liveNext(links, seen, now, o).wait)
+  for (const l of links) {
+    if (!l.auto) continue
+    if (onHold(l, now)) ms = Math.min(ms, Date.parse(l.hold!) - now + 1000)
+    else if (seen.slow.has(l.key)) ms = Math.min(ms, o.every)
+  }
+  return ms
 }
 export const LINK_MAX = 6
 
