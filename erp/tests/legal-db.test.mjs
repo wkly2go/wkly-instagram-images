@@ -13,8 +13,9 @@ before(async () => {
   create function public.is_active_member()returns boolean language sql stable security definer set search_path='' as $$select exists(select 1 from public.profiles where id=auth.uid() and active)$$;
   create function private.review_is_reviewer(u uuid)returns boolean language sql stable as $$select u='${BOSS}'$$;
   create table content_reviews(id uuid primary key,kind text,status text,version int,removed_at timestamptz);create table auto_slots(id uuid,line text,review_id uuid,studio_id uuid);create table studio_items(id uuid,review_id uuid);create table auto_drafts(slot_id uuid,home_review_id uuid);create table popups(id uuid primary key default gen_random_uuid(),home_review_id uuid);
-  create table usage_checks(key text primary key,area text,device text,who text,title text,steps text,expect text,path text,since date,sort int);grant usage on schema auth,public to authenticated;`)
+  create table private.growth_ig_publish(item_id uuid);create table usage_checks(key text primary key,area text,device text,who text,title text,steps text,expect text,path text,since date,sort int);grant usage on schema auth,public to authenticated;`)
   await db.exec(await readFile(new URL('../supabase/migrations/20270101150000_content_legal_check.sql', import.meta.url), 'utf8'))
+  const old = await readFile(new URL('../supabase/migrations/20270101160000_legal_old_instagram.sql', import.meta.url), 'utf8'); await db.exec(old); await db.exec(old)
 })
 after(() => db.close())
 const q = async (s, a) => (await db.query(s, a)).rows
@@ -56,3 +57,4 @@ test('개발 세션 기록은 팝업 스케줄 글과 릴스에만, 본 것을 �
   await q('insert into popups(home_review_id) values($1)', [id(5)]); await assert.rejects(by(5, five, ''), code('22023')); await by(5, five); await ok(5)
   await db.exec('set role authenticated'); try { await assert.rejects(q("insert into content_legal_checks(review_id,version,answers) values($1,1,'{}')", [id(5)]), code('42501')) } finally { await db.exec('reset role') }
 })
+test('예전 인스타그램 바로 게시는 막혀 있다', async () => { await assert.rejects(q('insert into private.growth_ig_publish values(gen_random_uuid())'), /법률 검토/) })
