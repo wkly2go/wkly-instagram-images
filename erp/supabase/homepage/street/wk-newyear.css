@@ -1,10 +1,11 @@
-/* 상단 메뉴 안 검정 칸(.wk-nyn) · 홈 오른쪽 '팝업 현황' 지도 위 노란 칸(.wk-nym). 지도와 메뉴의 크기는 바꾸지 않음. --sc 와 !important 를 빼면 사이트의 색 정리 코드가 노란 바탕을 회색으로 바꿈 */
-.wk-nyn{position:absolute;left:calc(100% + 19px);top:0;width:345px;height:73px;box-sizing:border-box;background:#000!important;pointer-events:none}
-.wk-nyn::before{content:"";position:absolute;inset:15px 18px;background:var(--wk-nypair-y) center/contain no-repeat}
-@media(max-width:1335px){.wk-nyn{width:157px}.wk-nyn::before{inset:10px 12px;background-image:var(--wk-nystack-y)}}
+/* 상단 메뉴(.wk-nyn): 로고와 같은 먹색 각진 2027 + 메뉴 단추와 같은 검정 알약(노란 글자) · 홈 오른쪽 '팝업 현황' 지도 위 노란 칸(.wk-nym). 지도와 메뉴의 크기는 바꾸지 않음. --sc 와 !important 를 빼면 사이트의 색 정리 코드가 노란 바탕을 회색으로 바꿈 */
+.wk-nyn{position:absolute;left:calc(100% + 20px);top:20px;display:flex;align-items:flex-end;gap:12px;height:36px;background:none!important;pointer-events:none}
+.wk-nyn::before{content:"";flex:none;width:137px;height:32px;background:var(--wk-ny27) center/contain no-repeat}
+.wk-nyn::after{content:"";flex:none;box-sizing:border-box;width:208px;height:36px;border-radius:18px;background:#000 var(--wk-nytext-y) center/176px auto no-repeat}
+@media(max-width:1335px){.wk-nyn{left:calc(100% + 14px)}.wk-nyn::before{display:none}.wk-nyn::after{width:158px;background-size:130px auto}}
 @media(max-width:1089px){.wk-nyn{display:none}}
-@media(max-width:990px){.wk-nyn{display:block;left:calc(100% + 14px);top:-4px;width:240px;height:49px}.wk-nyn::before{inset:9px 12px;background-image:var(--wk-nypair-y)}}
-@media(max-width:767px){.wk-nyn{left:calc(100% + 9px);width:min(calc(100vw - 252px),150px)}.wk-nyn::before{inset:3px 10px;background-image:var(--wk-nystack-y)}}
+@media(max-width:990px){.wk-nyn{display:flex;left:calc(100% + 16px);top:5px;height:30px;gap:10px}.wk-nyn::before{display:block;width:112px;height:26px}.wk-nyn::after{width:172px;height:30px;background-size:144px auto}}
+@media(max-width:767px){.wk-nyn{left:calc(100% + 7px);top:9px;height:32px}.wk-nyn::before{display:none}.wk-nyn::after{width:min(calc(100vw - 246px),148px);height:32px;background-size:calc(100% - 24px) auto}}
 @media(max-width:349px){.wk-nyn{display:none}}
 #wkv2 #wkv2-stat.wk-nyon>span:nth-of-type(1){margin:-52px 0 0 44px;height:38px;line-height:38px!important;width:max-content;pointer-events:none}
 #wkv2 #wkv2-stat .wk-nym{--sc:#ffe100!important;background:#ffe100!important;border:1.25px solid #000;border-bottom:0;box-sizing:border-box;padding:12px;margin:0 0 -14px}
