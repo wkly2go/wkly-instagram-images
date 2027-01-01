@@ -1,7 +1,7 @@
 // Claude 가 하는 법률 검토의 판정: 본 것과 기록만으로 정하고, 모르는 것은 통과시키지 않는다
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { answersOf, judge, readSeen, type Case, type Seen } from '../supabase/functions/legal-check/rules.ts'
+import { answersOf, byPage, creditFrom, judge, readSeen, type Case, type Seen } from '../supabase/functions/legal-check/rules.ts'
 
 const none: Seen = { people: 'none', who: 'drawing', child: false, art: 'none', mark: '', note: '' }
 const base: Case = { kind: '피드', line: 'howto', text: '성수 팝업\n사진: 더위클리 촬영.', from: 'own', music: 'none', gift: false, seen: [none], flags: [], answers: {} }
@@ -38,4 +38,9 @@ test('글과 협찬', () => {
 test('AI 답은 모양과 글에 실제로 있는 말만 믿는다', () => {
   assert.equal(readSeen({ images: [], flags: [] }, 1, ''), null); assert.equal(readSeen({ images: [{ ...none, people: '?' }], flags: [] }, 1, ''), null)
   assert.deepEqual(readSeen({ images: [none], flags: [{ kind: 'claim', words: '국내 최초' }, { kind: 'claim', words: '없는 말' }] }, 1, '국내  최초 팝업')?.flags, [{ kind: 'claim', words: '국내 최초' }])
+})
+test('원고의 사진 출처와 장 순서', () => {
+  const ours = { credit: '더위클리 촬영', url: 'https://example.com' }, stock = { credit: 'Adobe Stock', url: 'https://example.com' }
+  assert.equal(creditFrom([ours, ours]), 'own'); assert.equal(creditFrom([ours, stock]), 'stock'); assert.equal(creditFrom([ours, { credit: '' }]), 'unknown'); assert.equal(creditFrom([]), 'unknown')
+  assert.deepEqual(byPage({ pages: [['search2', 'c2', '표지'], ['tall2', 'c1'], ['end2', '']], photos: { c1: 'b', c2: 'a', c9: 'z' } }), ['a', 'b', 'z'])
 })

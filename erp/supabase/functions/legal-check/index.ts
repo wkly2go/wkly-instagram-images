@@ -9,7 +9,7 @@ import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
 import { encodeBase64 } from 'jsr:@std/encoding@1/base64'
 import { captionOf, type SeriesKey, type StudioDoc } from '../../../src/lib/studio/model.ts'
-import { answersOf, judge, LOOK, MODEL, readSeen, SYSTEM, TOOL, type Case, type Flag, type From, type Result, type Seen } from './rules.ts'
+import { answersOf, byPage, creditFrom, judge, LOOK, MODEL, readSeen, SYSTEM, TOOL, type Case, type Flag, type From, type Result, type Seen } from './rules.ts'
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
@@ -54,7 +54,7 @@ async function fromOf(s: Pick<Slot, 'line' | 'used' | 'studio_id' | 'title'>): P
   if (s.line === 'venue') return { from: 'partner' }
   if (s.line === 'trend') {
     const t = s.studio_id ? await one<{ doc: { photos?: { credit?: string; url?: string }[] } }>('trend_articles', 'doc', 'studio_id', s.studio_id) : null, p = t?.doc.photos ?? []
-    return { from: p.length && p.every(x => x.credit?.trim() && x.url?.trim()) ? 'stock' : 'unknown' }
+    return { from: creditFrom(p) }
   }
   if (/결산/.test(s.title)) return { from: 'made' }
   const iv = s.used?.[0] && UUID.test(s.used[0]) ? await one<{ image_use: string | null }>('sales_interviews', 'image_use', 'id', s.used[0]) : null
@@ -68,11 +68,14 @@ async function slotCase(s: Slot, caption?: string): Promise<Load> {
     const r = s.review_id ? await one<Review>('content_reviews', 'id,kind,version,status,title,caption,reel_job_id', 'id', s.review_id) : null
     return { ...base, text: caption ?? r?.caption ?? s.caption ?? '', pics: r ? await files(r) : [] }
   }
-  const it = await one<{ series: SeriesKey; doc: StudioDoc }>('studio_items', 'series,doc', 'id', s.studio_id)
+  const it = await one<{ series: SeriesKey; doc: StudioDoc; updated_at: string }>('studio_items', 'series,doc,updated_at', 'id', s.studio_id)
   if (!it) throw new Told('콘텐츠를 찾지 못했습니다.')
-  const ids = [...new Set(Object.values(it.doc.photos ?? {}))].filter(x => UUID.test(x))
-  const pics = ids.length ? got<{ path: string }[]>(await sb.from('studio_photos').select('path').in('id', ids).order('path')) : []
-  return { ...base, music: it.doc.film ? 'film' : 'none', text: [caption ?? captionOf(it.series, it.doc), ...words(it.doc.info), ...words(it.doc.pages), ...words(it.doc.body), ...words((it.doc.free ?? []).flatMap(l => (l ?? []).map(x => (x as { s?: string }).s ?? '')))].join('\n'), pics: pics.map(p => ({ bucket: 'studio-photos', path: p.path })) }
+  // 승인한 편은 실제로 올라가는 완성 그림을 본다(원본 사진에는 글 상자나 자르기로 가려진 사람이 남아 있다). 승인 뒤에 고쳤으면 그림이 다시 만들어지므로 사진을 본다
+  const r = s.status === '승인' && s.review_id ? await one<Review & { decided_at: string | null }>('content_reviews', 'id,kind,version,status,title,caption,reel_job_id,decided_at', 'id', s.review_id) : null, made = r?.status === '승인' && r.decided_at && Date.parse(it.updated_at) <= Date.parse(r.decided_at) ? await files(r) : []
+  // '몇 번째 그림'이 장 순서와 같게: 사진이 처음 나오는 장의 순서로
+  const ids = [...new Set(byPage(it.doc))].filter(x => UUID.test(x)), path = new Map(ids.length ? got<{ id: string; path: string }[]>(await sb.from('studio_photos').select('id,path').in('id', ids)).map(x => [x.id, x.path]) : [])
+  const pics: Pic[] = made.length ? made : ids.flatMap(x => (path.has(x) ? [{ bucket: 'studio-photos', path: path.get(x)! }] : []))
+  return { ...base, music: it.doc.film ? 'film' : 'none', text: [caption ?? captionOf(it.series, it.doc), ...words(it.doc.info), ...words(it.doc.pages), ...words(it.doc.body), ...words((it.doc.free ?? []).flatMap(l => (l ?? []).map(x => (x as { s?: string }).s ?? '')))].join('\n'), pics }
 }
 const files = async (r: Pick<Review, 'id' | 'version'>): Promise<Pic[]> => got<{ path: string | null }[]>(await sb.from('content_review_files').select('path').eq('review_id', r.id).eq('version', r.version).order('sort')).flatMap(f => (f.path && isPic(f.path) ? [{ bucket: 'review-files', path: f.path }] : []))
 

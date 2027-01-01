@@ -18,6 +18,14 @@ const FROM: Record<From, string> = {
   own: '더위클리가 찍은 자료입니다.', brand: '브랜드가 쓰라고 보내 준 사진입니다.', later: '공식 이미지를 원본 그대로 쓰고, 허락은 올린 뒤에 받습니다.',
   stock: '이용 조건을 확인한 자료 사진입니다.', partner: '대관 업체가 공간 소개용으로 보내 준 사진입니다.', made: '더위클리가 만든 그림입니다.', unknown: '',
 }
+/** 원고에 적힌 사진 출처로: 모두 더위클리 촬영이면 우리 사진, 빠진 칸이 있으면 모름, 나머지는 자료 사진 */
+export const creditFrom = (p: { credit?: string; url?: string }[]): From =>
+  !p.length || p.some((x) => !x.credit?.trim() || !x.url?.trim()) ? 'unknown' : p.every((x) => /^더위클리( 촬영)?$/.test(x.credit!.trim())) ? 'own' : 'stock'
+/** 사진을 장 순서대로(번호가 장 번호와 같아지게). 장에 적히지 않은 칸은 맨 뒤 */
+export function byPage(doc: { pages?: unknown; photos?: Record<string, string> }): string[] {
+  const pages = Array.isArray(doc.pages) ? doc.pages : [], at = (slot: string) => { const n = pages.findIndex((p) => Array.isArray(p) && p.some((v) => v === slot)); return n < 0 ? pages.length : n }
+  return [...new Set(Object.entries(doc.photos ?? {}).map(([slot, id]) => ({ id, n: at(slot) })).sort((a, b) => a.n - b.n).map((x) => x.id))]
+}
 const nth = (n: number[]) => `${n.map((x) => x + 1).join(', ')}번째 ${n.length > 1 ? '그림들' : '그림'}`
 const ofKind = (c: Case, k: Flag['kind']) => c.flags.filter((f) => f.kind === k).map((f) => `'${f.words.slice(0, 40)}'`)
 
