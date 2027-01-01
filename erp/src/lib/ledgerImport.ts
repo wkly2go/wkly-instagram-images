@@ -9,6 +9,7 @@
  *  - 카드대금 · 내 통장끼리 이체는 is_transfer (합계에서 뺌, 카드는 카드 사용내역으로 따로 잡힘)
  */
 import { LEDGER_CATEGORIES, LEDGER_TRANSFER_CATEGORIES, type LedgerDirection, type Payment } from './types.ts'
+import type { CompanyKey } from './company.ts'
 
 type LedgerFileKind = '은행' | '카드' | '현금영수증' | '세금계산서' | '계산서 합계표' | '카드 청구 요약' | '알 수 없음'
 export interface LedgerRow {
@@ -247,8 +248,11 @@ function guessBankCols(grid: Grid): BankCols | null {
 const BANKS = ['국민', '신한', '우리', '하나', '기업', '농협', '카카오', '토스', '케이', 'SC', '씨티', '수협', '부산', '대구', '경남', '광주', '전북', '제주', '새마을', '우체국', '신협', 'IBK', 'KB', 'NH']
 function accountName(grid: Grid, hi: number, rawFile: string): string {
   const file = rawFile.normalize('NFC') // 맥 파일 이름은 풀어쓴 한글
-  const top = grid.slice(0, Math.max(hi, 0)).flat().map(c => String(c ?? '')).join(' ') + ' ' + file
-  const bank = BANKS.find(b => top.includes(b)) ?? '통장'
+  // 파일 이름의 날짜(…예금20261224)를 계좌번호로 읽지 않게 뺌 (2027-01-01)
+  const day = /(?<!\d)20\d{2}[-_.]?(0[1-9]|1[0-2])[-_.]?([0-2]\d|3[01])(?!\d)/g
+  const top = grid.slice(0, Math.max(hi, 0)).flat().map(c => String(c ?? '')).join(' ') + ' ' + file.replace(day, ' ')
+  // 머리 줄이 없는 기업은행 파일은 거래 칸의 '기업스마트뱅킹'으로 알아봄
+  const bank = BANKS.find(b => top.includes(b)) ?? (grid.some(r => r.some(c => /기업스마트뱅킹|기업자유|기업인터넷/.test(String(c ?? '')))) ? '기업' : '통장')
   const acct = top.match(/(\d{2,6}[-\s]?\d{2,6}[-\s]?\d{2,8}(?:[-\s]?\d{1,4})?)/)?.[1]?.replace(/\D/g, '')
   if (acct) return `${bank} ${acct.slice(-4)}`
   // 기술보증기금 대출 통장 (파일 이름 '기보통장' · '기업은행-기보') 은 한 통장으로
@@ -256,6 +260,7 @@ function accountName(grid: Grid, hi: number, rawFile: string): string {
   // 계좌번호가 없으면 파일 이름으로 통장 구분 (예: '기업은행-기보' → '기업 기보', '기업은행 거래내역조회-2' → '기업')
   const extra = file
     .replace(/\.[^.]+$/, '')
+    .replace(day, '')
     .replace(/거래내역조회|거래내역|입출식|예금|통장내역/g, '')
     .replace(/\(\d+\)|[-_ ]\d+$/g, '')
     .replace(new RegExp(`${bank}(은행)?`), '')
@@ -266,6 +271,8 @@ function accountName(grid: Grid, hi: number, rawFile: string): string {
 
 // ---------- 분류 ----------
 const RULES: { re: RegExp; dir?: LedgerDirection; cat: string; transfer?: boolean }[] = [
+  // 세금 줄에도 우리 회사 이름이 붙음('국고_주식회사…' · '서울특징주식회사…') — 이체 규칙보다 먼저 (2027-01-01)
+  { re: /^(국고_|국세_|서울특징|서울등록|서울세외|서울주민|서울재산|서울자동)/, dir: '출금', cat: '세금 · 공과금' },
   // 카드사 리스 · 렌트료는 카드대금이 아니라 비용 (2026-11-11 대사에서 확인)
   { re: /카드\s*(리스|렌트)/, dir: '출금', cat: '임대료' },
   { re: /(국민|신한|삼성|현대|롯데|하나|우리|비씨|BC|NH|농협|KB)\s*카드|카드대금|카드결제/, dir: '출금', cat: '카드대금', transfer: true },
@@ -309,6 +316,17 @@ const RULES: { re: RegExp; dir?: LedgerDirection; cat: string; transfer?: boolea
   { re: /아울렛|유니클로|플라워|꽃집|피아노|통신판매/, dir: '출금', cat: '재료 · 소품' },
   { re: /지에스\s*(\(GS\))?25|노브랜드|스타필드마켓|하나로|농협.*유통|오아시스|우아한형제들|감자탕|마라탕|만두|면옥|생선|어가|과메기|파스타|오픈더도우|크리스피|노티드|포케|다운타우너|아웃백|할리스|금옥당|한과|꿀타래|크리스탈제이드|스테이키|애니버셔리|생활협동/i, dir: '출금', cat: '식대 · 경비' },
 ]
+/**
+ * 더위클리 통장에만 쓰는 규칙 (2027-01-01 · 위 규칙은 아트리어 기준이라 그대로 쓰면 아트리어에 준 외주비가 '이체', 내 통장끼리 옮긴 돈이 '매출'이 됨).
+ * 세금을 먼저 봄 — '서울특징더위클리컴퍼' · '국고_더위클리컴'처럼 세금 줄에도 우리 이름이 붙는다.
+ */
+const TW_RULES: typeof RULES = [
+  { re: /국세|국고|서울특징|서울등록|서울주민|지방소득|주민세|등록면허/, dir: '출금', cat: '세금 · 공과금' },
+  { re: /합산보험|국민건강|국민연금|고용보험|산재보험/, dir: '출금', cat: '인건비' },
+  { re: /^(기업|우리)?더위클리컴퍼니/, cat: '내 통장 이체', transfer: true },
+  { re: /아트리어/, dir: '출금', cat: '외주 · 협력사' },
+  { re: /법무법인|회계법인/, dir: '출금', cat: '수수료' },
+]
 const clean = (s: string) => s.replace(/\(주\)|주식회사|㈜|\s/g, '').toLowerCase()
 
 /** 급여 받는 사람 이름 (팀원 + 예전에 인건비로 분류한 상대방) — 대표 지시 2026-11-11 '급여처리' */
@@ -351,8 +369,14 @@ export function learnedOf(who: string, dir: LedgerDirection) {
   return cat ? { category: cat, project_id: null, counterparty: who, is_transfer: LEDGER_TRANSFER_CATEGORIES.includes(cat), needs_review: false, matched: null, learned: true } : null
 }
 
-export function classify(desc: string, dir: LedgerDirection, amount: number, date: string, payments: Payment[]) {
+export function classify(desc: string, dir: LedgerDirection, amount: number, date: string, payments: Payment[], owner: CompanyKey = 'AR') {
   const who = desc.split(' · ')[0].trim()
+  if (owner === 'TW') {
+    for (const r of TW_RULES)
+      if ((!r.dir || r.dir === dir) && desc.split(' · ').some(x => r.re.test(x.trim()))) return { category: r.cat, project_id: null, counterparty: null, is_transfer: !!r.transfer, needs_review: false, matched: null }
+    // 아트리어에서 들어온 돈은 우리가 준 공사비를 돌려받은 것으로 보되, 사람이 확인
+    if (/아트리어/.test(desc) && dir === '입금') return { category: '돌려받은 외주비', project_id: null, counterparty: who, is_transfer: false, needs_review: true, matched: null }
+  }
   // 대표 ↔ 회사 자금 (100만 원 단위 송금 · 대표가 넣은 돈) = 가지급 · 가수 (합계 제외)
   if (who.startsWith(OWNER) && (dir === '입금' || amount % 1000000 === 0))
     return { category: '대표 가지급 · 가수', project_id: null, counterparty: who, is_transfer: true, needs_review: false, matched: null }
@@ -381,6 +405,9 @@ export function classify(desc: string, dir: LedgerDirection, amount: number, dat
       needs_review: false,
       matched: hit.id,
     }
+  // 1.4) 기억보다 먼저 — 우리은행은 이름을 여덟 글자에서 자르고(주식회사 아트리), 카드 리스료와 카드대금이 같은 이름(우리카드)으로 찍힘 (2027-01-01)
+  if (owner === 'AR' && /^((주식회사|\(주\)|（주）)\s*)?아트리$/.test(who)) return { category: '내 통장 이체', project_id: null, counterparty: who, is_transfer: true, needs_review: false, matched: null }
+  if (dir === '출금' && /카드\s*결제\s*대금/.test(desc)) return { category: '카드대금', project_id: null, counterparty: who, is_transfer: true, needs_review: false, matched: null }
   // 1.5) 사람이 전에 고른 분류 (같은 거래처 · 같은 입출금)
   const mem = learnedOf(who, dir)
   if (mem) return mem
@@ -398,7 +425,16 @@ export function classify(desc: string, dir: LedgerDirection, amount: number, dat
 }
 
 // ---------- 은행 ----------
-export async function parseBank(grid: Grid, hi: number, file: string, fileId: string, payments: Payment[]): Promise<LedgerRow[]> {
+const HOW = /^(F\/B\s*(출금|입금)|대체지급|대체입금|대체|모바일|인터넷|현금지급|현금입금|타행건별|타행이체|카드|건강보험)$/
+/** 우리은행 표기 '대체지급 · 하나김동은' → '김동은' (경로 낱말과 앞에 붙은 은행 이름을 뗌) */
+export function partyOf(desc: string, account: string): string {
+  if (!account.startsWith('우리')) return desc
+  const parts = desc.split(' · ')
+  const rest = parts.filter(x => !HOW.test(x.trim()))
+  if (!rest.length) return desc
+  return rest.map((x, i) => (i ? x : x.replace(/^(국민|신한|하나|기업|농협|신협|수협|카카|토스|케이|우체|새마|부산|대구|경남|광주|전북|SC)(?=\(주\)|㈜|주식|유한|[가-힣]{2,})/, ''))).join(' · ')
+}
+export async function parseBank(grid: Grid, hi: number, file: string, fileId: string, payments: Payment[], company: CompanyKey = 'AR'): Promise<LedgerRow[]> {
   let c: BankCols | null
   if (hi < 0) c = guessBankCols(grid)
   else {
@@ -406,7 +442,7 @@ export async function parseBank(grid: Grid, hi: number, file: string, fileId: st
     c = {
       date: pick(head, ['거래일시', '거래일자', '거래일', '일자', '날짜']),
       time: pick(head, ['거래시간', '시간']),
-      out: pick(head, ['출금액', '출금금액', '찾으신금액', '지급액', '출금']),
+      out: pick(head, ['출금액', '출금금액', '찾으신금액', '지급액', '지급(원)', '지급금액', '출금', '지급']),
       inn: pick(head, ['입금액', '입금금액', '맡기신금액', '입금']),
       amt: pick(head, ['거래금액', '금액']),
       type: pick(head, ['입출금구분', '거래구분', '구분']),
@@ -418,7 +454,9 @@ export async function parseBank(grid: Grid, hi: number, file: string, fileId: st
     }
   }
   if (!c) return []
-  const account = accountName(grid, hi, file)
+  // 계좌번호가 없는 더위클리 파일은 아트리어 통장('기업')과 이름이 겹치지 않게
+  const named = accountName(grid, hi, file)
+  const account = company === 'TW' && !/\d{4}$/.test(named) ? `더위클리 ${named}` : named
   const out: LedgerRow[] = []
   const cc = c
   for (const r of grid.slice(c.start)) {
@@ -438,13 +476,17 @@ export async function parseBank(grid: Grid, hi: number, file: string, fileId: st
     const desc = [...new Set(cc.descs.map(i => String(r[i] ?? '').trim()).filter(v => v && !/^[\d\-]+$/.test(v) && !CHANNEL.test(v) && !cc.common?.has(v)))].join(' · ').slice(0, 300)
     const bal = c.bal >= 0 ? num(r[c.bal]) : null
     const time = timeOf(r[c.time >= 0 ? c.time : c.date])
-    const k = classify(desc, dir, amount, date, payments)
+    // 분류와 상대방은 거래 경로 · 앞에 붙은 은행 이름을 뗀 이름으로 봄 (desc 는 중복 막기 번호에 쓰니 그대로 둠)
+    const party = partyOf(desc, account)
+    // 상대방 없이 몇천 원만 나간 '대체지급'은 이체 수수료
+    const seen = dir === '출금' && amount <= 5000 && HOW.test(party) ? `이체 수수료 · ${party}` : party
+    const k = classify(seen, dir, amount, date, payments, company)
     out.push({
       entry_date: date,
       direction: dir,
       amount,
       category: k.category,
-      counterparty: (k.counterparty ?? desc.split(' · ')[0] ?? '').slice(0, 100) || null,
+      counterparty: (k.counterparty ?? seen.split(' · ')[0] ?? '').slice(0, 100) || null,
       method: '계좌',
       memo: desc.slice(0, 500) || null,
       project_id: k.project_id,
@@ -460,8 +502,28 @@ export async function parseBank(grid: Grid, hi: number, file: string, fileId: st
     })
     void fileId
   }
+  // 매출을 준 곳에 나간 돈은 외주비가 아니라 돌려준 돈일 수 있음 → 사람이 확인
+  const paidUs = new Set(out.filter(r => r.direction === '입금' && r.category.startsWith('매출') && r.counterparty).map(r => bare(r.counterparty as string)))
+  for (const r of out) if (r.direction === '출금' && r.category === '외주 · 협력사' && r.counterparty && paidUs.has(bare(r.counterparty))) r.needs_review = true
   return out
 }
+/** 날짜로 시작하는 거래 줄 수 (읽은 줄과 비교해 빠진 줄을 알아봄) */
+export const datedRows = (grid: Grid) => grid.filter(r => r.slice(0, 3).some(c => /^\d{4}[.\-/]\d{1,2}[.\-/]\d{1,2}/.test(String(c ?? '').trim()))).length
+type BankKey = { entry_date: string; direction: string; amount: number; balance_after?: number | null; source_ref?: string | null }
+/** 장부에 이미 있는 거래(날짜 · 입출금 · 금액 · 잔액이 같음)를 뺌 — 같은 잔액이 하루에 두 번 나올 수 있어 개수까지 셈 */
+export function dropRepeated<T extends BankKey>(rows: T[], have: BankKey[]): T[] {
+  const key = (x: BankKey) => `${x.entry_date}|${x.direction}|${x.amount}|${x.balance_after ?? ''}`
+  const refs = new Set(rows.map(r => r.source_ref))
+  const left = new Map<string, number>()
+  for (const h of have) if (h.balance_after != null && !refs.has(h.source_ref)) left.set(key(h), (left.get(key(h)) ?? 0) + 1)
+  return rows.filter(r => {
+    const n = r.balance_after == null ? 0 : (left.get(key(r)) ?? 0)
+    if (n) left.set(key(r), n - 1)
+    return !n
+  })
+}
+/** 은행이 이름 앞에 붙인 은행 이름('하나(주)…' · '국민(주)…')을 뗀 이름 */
+const bare = (s: string) => clean(s.normalize('NFKC').replace(/^(국민|신한|우리|하나|기업|농협|카카오|토스)(?=\(주\)|주식회사)/, ''))
 
 // ---------- 홈택스 카드 · 현금영수증 ----------
 export async function parseCardLike(grid: Grid, hi: number, kind: '카드' | '현금영수증', payments: Payment[], file = '', modified: string | null = null): Promise<{ rows: LedgerRow[]; evidence: Evidence[] }> {

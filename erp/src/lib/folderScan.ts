@@ -9,8 +9,8 @@ import { FOLDER_MIME, listChildren, type GFile } from './gdrive'
 
 export const SHEET_MIME = 'application/vnd.google-apps.spreadsheet'
 /** 개인 자료라 열지 않는 폴더 · 파일 이름 */
-const PRIVATE_RE = /연말정산|근로계약|고용계약|채용|주민등록|등본|개인정보|주주명부|인사기록|급여명세|원천징수영수증|신분증|가족관계/
-const SHEET_RE = /\.(xlsx|xls|csv)$/i
+export const PRIVATE_RE = /연말정산|근로계약|고용계약|채용|주민등록|등본|개인정보|주주명부|인사기록|급여명세|원천징수영수증|신분증|가족관계/
+export const SHEET_RE = /\.(xlsx|xls|csv)$/i
 /** 장부에 읽어 넣는 파일: 엑셀 · CSV + PDF 카드 명세서 (2026-11-12) */
 export const LEDGER_FILE_RE = /\.(xlsx|xls|csv|pdf)$/i
 /** 직접 올리기에서만 읽는 카드사 보안메일 명세서 (비밀번호를 물어야 해서 드라이브 자동 읽기는 안 함) */

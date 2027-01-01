@@ -740,10 +740,10 @@ export function createSupabaseApi(url: string, key: string): Api {
       const { data } = await sb.rpc('ledger_touch')
       return (data as string | null) ?? null
     },
-    async listLedger(from, to) {
+    async listLedger(from, to, company) {
       // 회사 구분 (2026-11-18): 고른 회사 장부만 · '전체 회사'면 둘 다
       // 2026-11-27: 1년치처럼 1,000줄이 넘는 기간도 빠짐없이 (서버 한 번 응답 한도를 넘으면 나눠 받음)
-      const c = getCompany()
+      const c = company ?? getCompany()
       return pageAll<LedgerEntry>(() => {
         let q = sb.from('cash_ledger').select('*').gte('entry_date', from).lte('entry_date', to)
         if (c !== 'all') q = q.eq('company', c)
@@ -782,15 +782,15 @@ export function createSupabaseApi(url: string, key: string): Api {
       }
       return { added, skipped: rows.length - added }
     },
-    async listLedgerOpening(year) {
-      const c = getCompany()
+    async listLedgerOpening(year, company) {
+      const c = company ?? getCompany()
       let q = sb.from('cash_ledger_opening').select('account, amount').eq('year', year)
       if (c !== 'all') q = q.eq('company', c)
       const { data } = await q
       return (data ?? []) as { account: string; amount: number }[]
     },
-    async setLedgerOpening(year, account, amount) {
-      must(await sb.from('cash_ledger_opening').upsert({ year, account, amount, company: getCompany() === 'TW' ? 'TW' : 'AR', updated_at: new Date().toISOString() }))
+    async setLedgerOpening(year, account, amount, company) {
+      must(await sb.from('cash_ledger_opening').upsert({ year, account, amount, company: company ?? (getCompany() === 'TW' ? 'TW' : 'AR'), updated_at: new Date().toISOString() }))
     },
     async deleteLedger(id) {
       mustAffect(await sb.from('cash_ledger').delete().eq('id', id).select('id'))
