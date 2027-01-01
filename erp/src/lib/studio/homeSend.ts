@@ -13,7 +13,6 @@ import type { PopupPart, PopupRow } from './popupApi'
 import { itemJpg, popupBitmap } from './popupPhoto'
 import { widePhoto } from './pictures'
 import type { StudioDoc } from './model'
-import type { Answers } from './legalRules'
 import { articleText as interviewText, issues as interviewIssues, seedArticle } from './interviewArticle'
 import type { AutoSlot } from './autoWeekApi'
 import { storyIssues, storyText } from './story'
@@ -189,7 +188,7 @@ export async function queueHome(api: Api, review: string): Promise<number> {
   if (bad) throw new Error(bad)
   return api.addHomePosts(review, rows, at)
 }
-export async function sendHome(api: Api, pack: HomePack, onStep: (s: string) => void, legal: Answers): Promise<number> {
+export async function sendHome(api: Api, pack: HomePack, onStep: (s: string) => void, from?: string): Promise<number> {
   const old = pack.review ? (await api.listReviews()).find(x => x.id === pack.review && x.status !== '내림' && x.status !== '게시함') : undefined
   const problem = uploadProblem(pack.title, pack.files)
   if (problem) throw new Error(problem)
@@ -197,7 +196,7 @@ export async function sendHome(api: Api, pack: HomePack, onStep: (s: string) => 
   if (old?.status === '승인') throw new Error('이미 확인한 글입니다. 아래 목록에서 올려 주세요.')
   await api.submitReview({ id, version, title: pack.title, kind: '홈페이지', caption: pack.caption, files: pack.files }, (a, b) => onStep(`올리는 중 ${a + 1} / ${b}`))
   await pack.link(id)
-  await api.legalOk(id, version, legal)
+  await api.legalOk(id, version, from)
   await api.decideReview(id, version, true, '')
   onStep('줄에 넣는 중')
   return queueHome(api, id)

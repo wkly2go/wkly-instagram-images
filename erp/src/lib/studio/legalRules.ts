@@ -2,26 +2,21 @@
 // 필요한 항목(needs)은 DB 의 private.legal_needs 와 같아야 한다 (시험 legal.test.ts 가 확인).
 
 export type CheckKey = 'face' | 'image' | 'mark' | 'sound' | 'text' | 'ad'
-/** later 는 공식 키비주얼을 먼저 올리고 허락은 올린 뒤에 받는 것. 팝업 스케줄 글과 팝업순례의 사진에만(DB 가 다시 확인) */
-export type Answer = 'ok' | 'none' | 'later'
-export type Answers = Partial<Record<CheckKey, Answer>>
-/** none 은 '해당 없음' 단추의 글. 비어 있으면 반드시 확인해야 하는 항목 */
-export const CHECKS: { key: CheckKey; name: string; line: string; none: string }[] = [
-  { key: 'face', name: '사람', line: '알아볼 수 있는 사람은 쓰는 범위까지 동의를 받았거나 얼굴을 가렸습니다.', none: '사람 없음' },
-  { key: 'image', name: '사진과 영상', line: '우리가 찍었거나, 허락을 받았거나, 이용 조건을 확인한 자료입니다.', none: '사진 없음' },
-  { key: 'mark', name: '작품과 로고', line: '작품, 캐릭터, 로고는 현장을 알리는 만큼만 보이고 장식으로 쓰지 않았습니다.', none: '나오지 않음' },
-  { key: 'sound', name: '음악과 목소리', line: '음악은 이용 조건을 확인한 곡이고, 실제 사람의 목소리를 흉내 내지 않았습니다.', none: '소리 없음' },
-  { key: 'text', name: '글과 출처', line: '사실을 우리 문장으로 썼고, 옮긴 말과 사진에는 출처를 적었습니다.', none: '' },
-  { key: 'ad', name: '협찬 표시', line: '받은 돈, 물건, 음식, 장소가 있으면 첫 줄에 적었습니다.', none: '받은 것 없음' },
+/** Claude 가 본 결과 (함수 legal-check) */
+export interface LegalResult { state: 'ok' | 'fix' | 'ask'; items: { key: CheckKey; state: 'ok' | 'fix' | 'ask'; say: string; /** 기록에 없어 여쭙는 것 */ q?: string; id?: string }[] }
+/** 모든 편에서 보는 항목 */
+export const CHECKS: { key: CheckKey; name: string; line: string }[] = [
+  { key: 'face', name: '사람', line: '알아볼 수 있는 사람은 쓰는 범위까지 동의를 받았거나 얼굴을 가렸습니다.' },
+  { key: 'image', name: '사진과 영상', line: '우리가 찍었거나, 허락을 받았거나, 이용 조건을 확인한 자료입니다.' },
+  { key: 'mark', name: '작품과 로고', line: '작품, 캐릭터, 로고는 현장을 알리는 만큼만 보이고 장식으로 쓰지 않았습니다.' },
+  { key: 'sound', name: '음악과 목소리', line: '음악은 이용 조건을 확인한 곡이고, 실제 사람의 목소리를 흉내 내지 않았습니다.' },
+  { key: 'text', name: '글과 출처', line: '사실을 우리 문장으로 썼고, 옮긴 말과 사진에는 출처를 적었습니다.' },
+  { key: 'ad', name: '협찬 표시', line: '받은 돈, 물건, 음식, 장소가 있으면 첫 줄에 적었습니다.' },
 ]
 
 /** 그 종류에 꼭 답해야 하는 항목. DB private.legal_needs 와 같아야 함 */
 export const needs = (kind: string): CheckKey[] =>
   CHECKS.map((c) => c.key).filter((k) => k !== 'sound' || kind === '릴스' || kind === '스토리')
-
-/** 다 답했는지. film 은 피드에 영상이 든 편(음악도 물음) */
-export const legalDone = (kind: string, a: Answers, film = false): boolean =>
-  (film ? CHECKS.map((c) => c.key) : needs(kind)).every((k) => a[k] === 'ok' || (a[k] === 'none' && k !== 'text') || (a[k] === 'later' && k === 'image'))
 
 /** 글에서 저절로 찾는 것: stop 이 있으면 배포하지 못하고, warn 은 알리기만 함. 찾지 못했다고 괜찮은 것은 아님 */
 export function legalScan(text: string): { stop: string[]; warn: string[] } {

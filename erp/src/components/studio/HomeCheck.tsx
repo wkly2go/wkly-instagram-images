@@ -9,7 +9,7 @@ import type { HomePack } from '../../lib/studio/homeSend'
 import type { HomeTodo } from '../../lib/studio/readyLine'
 import { homeText } from '../../lib/studio/legalRules'
 import { Button, Empty, Modal } from '../ui'
-import { LEGAL_EMPTY, LegalCheck } from './LegalCheck'
+import { LegalResult } from './LegalResult'
 import './HomeDesk.css'
 import './Story.css'
 
@@ -20,7 +20,7 @@ const at = (iso: string) => new Date(iso).toLocaleString('ko-KR', { timeZone: 'A
 export function HomeCheck({ todo, today, may, place = '', onSkip = null, onClose, onDone }: { todo: HomeTodo; today: string; may: boolean; /** 한 줄로 이어 볼 때 '2 / 5' */ place?: string; onSkip?: (() => void) | null; onClose: () => void; onDone: () => void }) {
   const { api, toast } = useApp()
   const { data: pack, error } = useAsync(async () => (await sender()).packHome(api, todo.target, today), [api, todo.key], null as HomePack | null)
-  const [step, setStep] = useState(''), [legal, setLegal] = useState(LEGAL_EMPTY)
+  const [step, setStep] = useState(''), [legal, setLegal] = useState(false)
   const urls = useMemo(() => (pack?.files ?? []).map(f => URL.createObjectURL(f)), [pack])
   useEffect(() => () => urls.forEach(u => URL.revokeObjectURL(u)), [urls])
   const item = todo.target.kind === 'item'
@@ -28,7 +28,7 @@ export function HomeCheck({ todo, today, may, place = '', onSkip = null, onClose
     if (!pack) return
     try {
       setStep('준비하는 중')
-      const n = await (await sender()).sendHome(api, pack, setStep, legal.answers)
+      const n = await (await sender()).sendHome(api, pack, setStep)
       toast(pack.at ? `${at(pack.at)}${item ? '부터 차례로' : '에'} 홈페이지에 올라갑니다.` : n > 1 ? `글 ${n}개를 차례로 홈페이지에 올립니다.` : '홈페이지에 올릴 줄에 넣었습니다.')
       onDone()
     } catch (e) { toast(friendlyError(e)); setStep('') }
@@ -37,7 +37,7 @@ export function HomeCheck({ todo, today, may, place = '', onSkip = null, onClose
     <Modal wide title={`${todo.kind} · ${todo.title}`} onClose={onClose} actions={<>
       <Link className="btn btn-outline" to={todo.edit}>고치기</Link>
       {onSkip && <Button kind="outline" disabled={!!step} onClick={onSkip}>다음 {place} <ChevronRight size={14} /></Button>}
-      {may && <Button kind="primary" disabled={!pack || !!step || pack.block.length > 0 || !legal.ready} onClick={() => void send()}><Send size={15} /> {step || (pack?.at ? `확인하고 ${at(pack.at)} 배포` : '확인하고 배포')}</Button>}
+      {may && <Button kind="primary" disabled={!pack || !!step || pack.block.length > 0 || !legal} onClick={() => void send()}><Send size={15} /> {step || (pack?.at ? `확인하고 ${at(pack.at)} 배포` : '확인하고 배포')}</Button>}
     </>}>
       <div className="hd-check">
         {error ? <p className="rv-sub" role="alert">{error}</p> : !pack ? <Empty>글과 사진을 모으는 중</Empty> : <>
@@ -46,7 +46,7 @@ export function HomeCheck({ todo, today, may, place = '', onSkip = null, onClose
           {!pack.block.length && pack.rows.map((r, i) => <article key={r.key} className="hd-post"><p className="hd-kind">{BOARD_NAME[r.board]} · {r.category}</p><h3>{r.title}</h3>
             {/* 글은 homePost.ts 가 모두 글자로 바꿔(esc) 만든 것이라 그대로 그려도 됨 */}
             <div className="hd-body" dangerouslySetInnerHTML={{ __html: preview(r.html, item ? urls.slice(i, i + 1) : urls) }} /></article>)}
-          {may && !pack.block.length && <LegalCheck kinds={['홈페이지']} later={todo.target.kind === 'home'} text={homeText(pack)} seen={todo.key} onChange={setLegal} />}
+          {may && !pack.block.length && <LegalResult text={homeText(pack)} later={todo.target.kind === 'home'} stamp={todo.key} onReady={setLegal} />}
         </>}
       </div>
     </Modal>
