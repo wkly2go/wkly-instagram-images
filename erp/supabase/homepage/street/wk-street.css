@@ -26,3 +26,6 @@ html.wkp-home #wkv2 a.c-inq::before{left:0;right:0;height:84px;background:var(--
 @media(max-width:767px){:is(html,#_#_#_#_#_#_) #doz_footer_wrap a.wk-inqm{gap:14px;margin:20px 18px 32px 12px!important;padding:16px 12px 98px!important;box-shadow:6px 6px 0 -1.25px #fff,6px 6px 0 0 #000!important}:is(html,#_#_#_#_#_#_) #doz_footer_wrap a.wk-inqm .h{font-size:22px!important;letter-spacing:-.03em!important}:is(html,#_#_#_#_#_#_) #doz_footer_wrap a.wk-inqm .p{margin-top:6px;font-size:15px!important}:is(html,#_#_#_#_#_#_) #doz_footer_wrap a.wk-inqm .go{padding:11px 18px;font-size:15px!important}}
 /* 팝업프로젝트 쪽: 바닥글이 -16px 올라와 있어(숨긴 상자의 아래 여백 48px 몫까지) 줄이 본문에 걸치던 것 */
 :is(html,#_#_#_#_#_#_).wk-inqm-pf #doz_footer_wrap{margin-top:32px!important}
+/* 대관공간 목록: 사이트 코드가 본문이 다 그려지기 전에 바닥글을 위로 당겨 상자가 본문을 덮는 때가 있어 고정(2027-01-01 11:05 휴대폰에서 8번 중 1번) */
+:is(html,#_#_#_#_#_#_).wk-inqm-sp #doz_footer_wrap{margin-top:0!important}
+@media(min-width:991px){:is(html,#_#_#_#_#_#_).wk-inqm-sp #doz_footer_wrap{margin-top:-45px!important}}

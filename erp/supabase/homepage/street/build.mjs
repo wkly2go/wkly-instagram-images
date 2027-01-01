@@ -25,7 +25,7 @@ if(location.pathname!=='/'&&!/^\\/inquiry\\/?$/i.test(location.pathname)){
 var fq=function(){var F=document.getElementById('doz_footer_wrap');if(!F)return false;if(F.querySelector('.wk-inqm'))return true;
 var a=document.createElement('a');a.className='wk-inqm';a.href='/inquiry';
 a.innerHTML='<span><span class="h">팝업 기획·공간 프로젝트 문의</span><span class="p">공간 선정, 기획, 설계·시공, 운영까지 프로젝트 단계별로 상담합니다.</span></span><span class="go">문의하기 <span aria-hidden="true">→</span></span>';
-F.insertBefore(a,F.firstChild);document.documentElement.classList.add('wk-inqm-on');if(/^\\/popup-portfolio/i.test(location.pathname))document.documentElement.classList.add('wk-inqm-pf');return true};
+F.insertBefore(a,F.firstChild);document.documentElement.classList.add('wk-inqm-on');if(/^\\/popup-portfolio/i.test(location.pathname))document.documentElement.classList.add('wk-inqm-pf');if(/^\\/space\\/?$/i.test(location.pathname)&&!/bmode=/.test(location.search))document.documentElement.classList.add('wk-inqm-sp');return true};
 if(!fq())document.addEventListener('DOMContentLoaded',fq)}
 if(!ny||location.pathname!=='/')return;
 var mk=function(c){var e=document.createElement('div');e.className=c;e.setAttribute('role','img');e.setAttribute('aria-label','2027 새해 복 많이 받으세요');return e},
