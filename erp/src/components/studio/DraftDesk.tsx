@@ -1,5 +1,5 @@
 // 제작실 › 저절로 쓴 원고 (2026-12-26 대표 '제작소 원고작성 자동화도 만들어' · 함수 auto-writer · DB auto_drafts)
-//  홈페이지 글은 만든 콘텐츠의 자료를 정해진 짜임으로 옮겨 저절로(AI 없음), 트렌드 원고는 사람이 쓰거나 'AI로 원고 쓰기'를 누른 날만 (2026-12-30). 홈페이지에 저절로 올리는 단추를 만들지 말 것
+//  시리즈 편의 홈페이지 글은 만든 콘텐츠의 자료를 정해진 짜임으로 옮겨 저절로(AI 없음) — 보통은 한 주 편성의 편 창에서 SNS 와 함께 확인하고 배포하고(2027-01-01), 여기는 고치거나 글만 따로 보낼 때. 보지 않고 저절로 올리는 길을 만들지 말 것
 import { useEffect, useState } from 'react'
 import { ArrowLeft, Check, ExternalLink, PenLine, RotateCcw, Sparkles, X } from 'lucide-react'
 import { postIssues, type PostDoc } from '../../../supabase/functions/auto-writer/rules.ts'

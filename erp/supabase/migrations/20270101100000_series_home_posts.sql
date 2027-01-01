@@ -120,3 +120,11 @@ begin
   update public.auto_drafts a set status = '쓰는 중', tried_at = now(), tries = a.tries + 1, updated_at = now()
     where a.id in (select id from t union all select id from p) returning a.*;
 end $$;
+
+-- 실제 크롬으로 해 봐야 아는 것
+insert into public.usage_checks (key, area, device, who, title, steps, expect, path, since, sort) values
+  ('series-home-post', '제작실', 'PC', '검수자', 'SNS 편의 홈페이지 글이 함께 올라가는지',
+   E'제작 › 한 주 편성에서 확인 대기인 편을 엽니다.\n아래 홈페이지 글까지 읽고 맞으면 ''확인하고 배포''를 누릅니다.\n올라가는 시각이 지난 뒤 ''배포 상태 보기''를 누릅니다.\n''올림''이 된 글의 주소를 눌러 봅니다.',
+   '홈페이지에 글과 사진이 순서대로 보이고, 같은 편이 한 번만 올라가 있습니다.', '/review?s=make', '2027-01-01', 1200)
+on conflict (key) do update set area = excluded.area, device = excluded.device, who = excluded.who, title = excluded.title,
+  steps = excluded.steps, expect = excluded.expect, path = excluded.path, since = excluded.since, sort = excluded.sort;
