@@ -30,6 +30,11 @@ export function AiBudget() {
     try { await api.setAiSpare(on); toast('바꿨습니다'); bump() }
     catch (e) { toast(e instanceof Error ? e.message : '바꾸지 못했습니다.') } finally { setBusy(false) }
   }
+  const trend = async (on: boolean) => {
+    setBusy(true)
+    try { await api.setTrendSelf(on); toast('바꿨습니다'); bump() }
+    catch (e) { toast(e instanceof Error ? e.message : '바꾸지 못했습니다.') } finally { setBusy(false) }
+  }
   return (
     <section className="card acon abud" data-no-fold>
       <SectionHead title="이번 달 AI 몫" count={`${usd(b.spent)} / ${usd(b.cap)}`} />
@@ -52,6 +57,15 @@ export function AiBudget() {
           </tr>
         ) })}</tbody>
       </table>
+      {b.trend_self != null && (
+        <div className="abud-spare">
+          <b>트렌드 원고 저절로 쓰기</b>
+          <div className="seg sm" role="radiogroup" aria-label="트렌드 원고 저절로 쓰기">
+            {([[true, '켜기'], [false, '끄기']] as const).map(([on, name]) => <button key={name} type="button" role="radio" aria-checked={b.trend_self === on} className={b.trend_self === on ? 'on' : ''} disabled={busy} onClick={() => { if (b.trend_self !== on) void trend(on) }}>{name}</button>)}
+          </div>
+          <span>{!b.trend_self ? '누를 때만 씁니다' : b.groups.some(g => g.key === 'write' && g.use === 'off') ? '원고가 AI 없이라 쉽니다' : '빈 날을 나흘 앞까지 채우고, 원고 몫을 다 쓰면 멈춥니다'}</span>
+        </div>
+      )}
       {b.spare && (
         <div className="abud-spare">
           <b>한도에 닿으면 무료 AI로 잇기</b>

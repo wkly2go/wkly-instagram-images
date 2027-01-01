@@ -55,7 +55,7 @@ export default function DraftDesk() {
       <section className="bl-top" aria-label="원고 자동 작성">
         <div>
           <h2>원고 자동 작성 {desk ? (desk.make ? '켜짐' : '꺼짐') : ''}</h2>
-          <p className="rv-sub">홈페이지 글은 만든 콘텐츠의 자료로 저절로 씁니다. 트렌드 원고는 직접 쓰거나 AI에게 맡깁니다.</p>
+          <p className="rv-sub">홈페이지 글은 만든 콘텐츠의 자료로 저절로 씁니다. {desk?.trend ? '트렌드 원고도 나흘 앞까지 저절로 쓰고, 직접 쓴 날은 건너뜁니다.' : '트렌드 원고는 직접 쓰거나 AI에게 맡깁니다.'}</p>
           <p className="rv-sub">켜고 끄기는 <Link to="/review?s=make">한 주 콘텐츠</Link>의 자동 만들기와 같습니다.</p>
         </div>
         <Button kind="outline" size="sm" onClick={() => navigate('/review?m=trend')}>트렌드 원고 전체</Button>
@@ -68,7 +68,7 @@ export default function DraftDesk() {
             <span><b>{d.title || (d.status === '쓰는 중' ? `${STEP_TEXT[d.stage as keyof typeof STEP_TEXT] ?? '쓰는 중'}` : '쓸 차례')}</b><span className="rv-sub"><span>{mdWithDay(d.day)}</span> · <span>{lineName(d.line, d.form)}</span></span></span>
             <Badge tone={TONE[d.status]}>{d.status}</Badge>
           </button></li>)}
-          {!shown.length && <li><Empty>{loading ? '불러오는 중' : tab === 'trend' ? '아직 AI에게 맡긴 트렌드 원고가 없습니다.' : '아직 쓴 글이 없습니다. 한 주 콘텐츠가 만들어지면 이어서 씁니다.'}</Empty></li>}
+          {!shown.length && <li><Empty>{loading ? '불러오는 중' : tab === 'trend' ? '아직 AI가 쓴 트렌드 원고가 없습니다.' : '아직 쓴 글이 없습니다. 한 주 콘텐츠가 만들어지면 이어서 씁니다.'}</Empty></li>}
         </ul></div>
         <section className="bl-main" aria-label="원고 보기">
           {open ? <One key={`${open.id}-${open.revision}-${open.status}`} d={open} may={!!desk?.reviewer} busy={busy} run={run} back={() => navigate(`/review?m=draft${tab === 'trend' ? '&dt=trend' : ''}`)} /> : <Empty>{loading ? '불러오는 중' : '왼쪽에서 원고를 고르세요.'}</Empty>}
@@ -78,7 +78,7 @@ export default function DraftDesk() {
   )
 }
 
-/** 원고가 없는 날: 직접 쓰거나 AI 에게 맡긴다. 맡기는 것은 한 주에 세 편까지(관리자는 예외 · DB auto_draft_room) */
+/** 원고가 없는 날: 저절로 쓰기 전에 직접 쓰거나 AI 에게 먼저 맡긴다. 맡기는 것은 한 주에 세 편까지(관리자는 예외 · DB auto_draft_room) */
 function NoTrend({ desk, list, busy, run }: { desk: AutoDesk; list: Draft[]; busy: boolean; run: Run }) {
   const { api, me, version } = useApp()
   const { navigate } = useRouter()
@@ -92,7 +92,7 @@ function NoTrend({ desk, list, busy, run }: { desk: AutoDesk; list: Draft[]; bus
   const write = (day: string) => run(async () => { const id = crypto.randomUUID(); await api.saveTrend(id, 0, day, emptyTrend(today)); navigate(`/review?m=trend&trend=${id}`); return '빈 원고를 열었습니다.' })
   return (
     <section className="dr-none" aria-label="원고가 없는 날">
-      <h3>원고가 없는 날 {days.length}일 <span className="rv-sub">이번 주 AI {used} / {ASK_WEEK}편</span></h3>
+      <h3>원고가 없는 날 {days.length}일 <span className="rv-sub">{desk.trend ? '나흘 앞부터 저절로 씁니다' : `이번 주 AI ${used} / ${ASK_WEEK}편`}</span></h3>
       <ul>{days.map(day => <li key={day}><b>{mdWithDay(day)}</b><span className="bl-btns">
         <Button kind="outline" size="sm" disabled={busy} onClick={() => void write(day)}><PenLine size={13} /> 직접 쓰기</Button>
         {desk.reviewer && <Button kind="outline" size="sm" disabled={busy || full} onClick={() => void run(async () => { await api.askTrend(day); return '맡겼습니다. 15분 안에 쓰기 시작합니다.' })}><Sparkles size={13} /> AI로 원고 쓰기</Button>}
