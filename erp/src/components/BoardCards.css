@@ -1,0 +1,50 @@
+/* 위클리 보드 카드 (2027-01-01) — 그림이 먼저 · 단추는 '⋯' 하나 · 모두 같은 크기 */
+.bcards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(232px, 1fr)); gap: 12px; }
+.bcard { position: relative; display: flex; min-width: 0; border: 1px solid var(--fx-stroke); border-radius: var(--v8-r-card, 12px); background: var(--nm-face); }
+.bcard:hover, .bcard.open, .bcard:focus-within { border-color: var(--fx-stroke-strong); }
+.bcard.open { z-index: 20; }
+.bcard-main { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 0; border: 0; border-radius: inherit; background: none; color: inherit; font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
+.bcard-pic { display: flex; align-items: center; justify-content: center; aspect-ratio: 16 / 9; margin: 8px 8px 0; border: 1px solid var(--v8-line); border-radius: 8px; background: var(--nm-face); overflow: hidden; }
+.bcard-pic img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.bcard-none { display: inline-flex; align-items: center; gap: 6px; color: var(--tx-sub); }
+.bcard-text { display: grid; align-content: start; gap: 2px; padding: 10px 12px 14px; }
+.bcard-text > :last-child { padding-right: 36px; }
+.bcard.wide .bcard-text > :last-child { padding-right: 72px; }
+.bcard-text b { color: var(--tx-title); font-size: var(--fs-sub); font-weight: 600; line-height: 1.35; }
+.bcard-sub { color: var(--tx-sub); }
+.bcard-more:is(#_, .bcard-more) { position: absolute; right: 8px; bottom: 8px; width: 32px; height: 32px; min-width: 0; min-height: 0; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.bcard-wide:is(#_, .bcard-wide) { right: 44px; }
+.bcard-menu { position: absolute; right: 8px; top: calc(100% - 4px); z-index: 21; min-width: 188px; display: grid; padding: 6px; border: 1px solid var(--fx-stroke-strong); border-radius: 10px; background: var(--nm-face); box-shadow: 0 10px 24px rgba(20, 24, 30, .14); scroll-margin: 12px; }
+.bcard-menu > :is(button, a) { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 6px 10px; border: 0; border-radius: 7px; background: none; color: var(--tx-body); font: inherit; text-align: left; text-decoration: none; white-space: nowrap; cursor: pointer; }
+.bcard-menu > :is(button, a):is(:hover, :focus-visible) { background: var(--v8-bg); }
+.bcard-menu > .danger { margin-top: 4px; border-top: 1px solid var(--v8-line); border-radius: 0 0 7px 7px; }
+
+/* 위클리 보드 화면 */
+.boards-top { display: flex; align-items: center; gap: 10px; }
+.boards-search { position: relative; flex: 1 1 auto; max-width: 640px; min-width: 0; }
+.boards-search > svg { position: absolute; left: 12px; top: 50%; translate: 0 -50%; color: var(--tx-sub); pointer-events: none; }
+.boards-search input:is(#_, input) { width: 100%; height: 40px; padding: 0 12px 0 36px; }
+.boards-top .btn { flex: none; height: 40px; margin-left: auto; white-space: nowrap; }
+.boards-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.boards-tabs .chip i { margin-left: 5px; font-style: normal; font-weight: 400; }
+.boards-page .boards-h { margin: 6px 0 8px; color: var(--tx-title); font-size: var(--fs-sub); font-weight: 600; }
+.boards-page .boards-h a { color: inherit; }
+.boards-page .boards-h span { margin-left: 6px; color: var(--tx-sub); font-weight: 400; }
+.boards-empty { padding: 36px 16px; border: 1px dashed var(--fx-stroke); border-radius: 12px; text-align: center; color: var(--tx-sub); }
+.boards-empty .btn { margin-top: 12px; }
+
+/* 새 보드 창: 틀 고르기 */
+.bnew-start { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; max-height: 300px; overflow: auto; }
+.bnew-start > button { display: grid; gap: 6px; align-content: start; padding: 6px 6px 8px; border: 1px solid var(--fx-stroke); border-radius: 10px; background: var(--nm-face); color: var(--tx-body); font: inherit; text-align: left; cursor: pointer; }
+.bnew-start > button[aria-pressed="true"] { border-color: var(--v9-ink); box-shadow: inset 0 0 0 1px var(--v9-ink); font-weight: 600; }
+.bnew-start .bcard-pic { margin: 0; }
+
+@media (max-width: 640px) {
+  .bcards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .bcard-text { padding: 8px 8px 48px; }
+  .bcard .bcard-text > :last-child { padding-right: 0; }
+  .bcard-more:is(#_, .bcard-more) { width: 40px; height: 40px; right: 4px; bottom: 4px; }
+  .bcard-wide:is(#_, .bcard-wide) { right: 48px; }
+  .bcard-menu { left: 0; right: 0; min-width: 0; }
+  .bcard-menu > :is(button, a) { min-height: 42px; white-space: normal; }
+}

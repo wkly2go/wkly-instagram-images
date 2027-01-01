@@ -25,6 +25,8 @@ export interface ProjectBoard {
   live_key?: string
   /** 요소 수 (목록에서만 · 지운 것 제외) */
   count?: number
+  /** 미리보기 그림의 보관함 경로 (목록에서만 · 편집기가 올려 둔 것 · 2027-01-01) */
+  preview_path?: string | null
   /** 이어 둔 피그마 페이지 (보드를 열 때만 · lib/figmaLink.ts readLinks 로 읽음 · 2026-12-19) */
   figma_links?: unknown
 }
@@ -40,6 +42,8 @@ export interface BoardApi extends NoteApi, BoardExtraApi {
   listBoardTemplates(): Promise<ProjectBoard[]>
   /** 모든 보드 (공통 화이트보드 화면 · 프로젝트별로 묶어 보기) */
   listAllBoards(): Promise<ProjectBoard[]>
+  /** 미리보기 그림 주소 (보관함 경로 → 주소 · 없는 것은 빠짐) */
+  boardPreviews?(paths: string[]): Promise<Record<string, string>>
   getBoard(id: string): Promise<{ board: ProjectBoard; scene: BoardScene } | null>
   /** 지금 서버 버전만 (가벼운 확인 · 실시간 방송을 못 받았을 때 대비) */
   boardVersion?(id: string): Promise<number | null>
@@ -74,7 +78,7 @@ const fail = (e: { message: string; code?: string } | null) => {
 const COLS = 'id,project_id,is_template,title,version,created_by,updated_by,created_at,updated_at'
 
 /** 목록에서 받는 칸: 요소 수는 서버 계산 칸(board_live_count · 2026-12-19) — 그림 전체를 받지 않음 */
-const LIST_COLS = `${COLS},count:board_live_count`
+const LIST_COLS = `${COLS},preview_path,count:board_live_count`
 const OLD_LIST_COLS = `${COLS},scene->elements`
 type ListResult = { data: unknown; error: { message: string; code?: string } | null }
 /** 목록 읽기: 새 칸으로 먼저 · 서버에 그 칸이 아직 없거나 요청이 거절되면 예전 방식(그림의 요소를 받아 셈)으로 한 번 더 */
@@ -83,6 +87,8 @@ async function listWithCount(run: (cols: string) => PromiseLike<ListResult>): Pr
   fail(r.error)
   return withCount((r.data ?? []) as (ProjectBoard & { elements?: { isDeleted?: boolean }[] | null })[])
 }
+
+const previewUrls = new Map<string, { url: string; until: number }>()
 
 export function createSupabaseBoardApi(sb: SupabaseClient): BoardApi {
   return {
@@ -99,6 +105,16 @@ export function createSupabaseBoardApi(sb: SupabaseClient): BoardApi {
     },
     async listAllBoards() {
       return listWithCount(cols => sb.from('project_boards').select(cols).order('updated_at', { ascending: false }).limit(300))
+    },
+    async boardPreviews(paths) {
+      // 받은 주소를 30분 동안 다시 씀 — 목록을 다시 읽을 때마다 새 주소를 받으면 같은 그림을 또 내려받음
+      const now = Date.now()
+      const need = paths.filter(p => (previewUrls.get(p)?.until ?? 0) < now)
+      if (need.length) {
+        const r = await sb.storage.from('project-boards').createSignedUrls(need, 3600)
+        for (const x of r.data ?? []) if (x.path && x.signedUrl) previewUrls.set(x.path, { url: x.signedUrl, until: now + 30 * 60_000 })
+      }
+      return Object.fromEntries(paths.flatMap(p => { const v = previewUrls.get(p); return v ? [[p, v.url]] : [] }))
     },
     async copyBoard(srcId, target) {
       const r = await sb.rpc('board_copy', { p_src: srcId, p_project: target.projectId, p_title: boardTitle(target.title), p_template: !!target.template })
@@ -147,10 +163,10 @@ export function createSupabaseBoardApi(sb: SupabaseClient): BoardApi {
       return d.ok ? { ok: true, version: d.version } : { ok: false, version: d.version, scene: readScene(d.scene), updated_by_name: d.updated_by_name || '팀원' }
     },
     async boardPulse(id) {
-      const r = await sb.from('project_boards').select('version,preview_want,preview_at,preview_version').eq('id', id).maybeSingle()
+      const r = await sb.from('project_boards').select('version,preview_want,preview_at,preview_version,preview_page').eq('id', id).maybeSingle()
       if (r.error || !r.data) return null
-      const d = r.data as { version: number; preview_want: { at?: string; page?: string | null } | null; preview_at: string | null; preview_version: number | null }
-      return { version: Number(d.version), want: d.preview_want?.at ? { at: d.preview_want.at, page: d.preview_want.page ?? null } : null, previewAt: d.preview_at, previewVersion: d.preview_version }
+      const d = r.data as { version: number; preview_want: { at?: string; page?: string | null } | null; preview_at: string | null; preview_version: number | null; preview_page: string | null }
+      return { version: Number(d.version), want: d.preview_want?.at ? { at: d.preview_want.at, page: d.preview_want.page ?? null } : null, previewAt: d.preview_at, previewVersion: d.preview_page ? null : d.preview_version }
     },
     async putBoardPreview(id, blob, version, page) {
       const path = `${id}/preview-${Date.now().toString(36)}.jpg`
