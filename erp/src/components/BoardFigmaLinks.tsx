@@ -63,7 +63,7 @@ export function BoardFigmaLinks({ links, pending, busy, outline, onAdd, onSync, 
         <span className="grow" />
         <button type="button" className="icon-btn" onClick={onClose} aria-label="닫기" title="닫기"><X size={14} /></button>
       </div>
-      <p className="board-figma-note">피그마 페이지를 이 보드에 이어 두면, 피그마가 바뀔 때 보드의 그 요소들을 다시 맞춥니다. ‘실시간으로 맞추기’를 켜 두면 보드를 열어 둔 동안 15초쯤마다 살펴 바뀐 것을 바로 가져옵니다. 피그마 → 보드 한 방향이고 피그마 원본은 바뀌지 않습니다.</p>
+      <p className="board-figma-note">피그마 페이지를 이 보드에 이어 두면, 피그마가 바뀔 때 보드의 그 요소들을 다시 맞춥니다. ‘실시간으로 맞추기’를 켜 두면 보드가 보이는 동안 누르지 않아도 15~20초 안팎으로 따라 바뀌고, 피그마에서 이 화면으로 돌아오면 바로 살핍니다. 피그마 → 보드 한 방향이고 피그마 원본은 바뀌지 않습니다.</p>
       {links.length > 0 && <ul className="board-flink-list">
         {links.map(l => (
           <li key={l.stamp} className={pending[l.stamp] ? 'pending' : ''}>
@@ -76,7 +76,7 @@ export function BoardFigmaLinks({ links, pending, busy, outline, onAdd, onSync, 
             <div className="board-flink-acts">
               <button type="button" className="btn btn-primary btn-sm" onClick={() => onSync(l, false)} disabled={!!busy} title="피그마의 지금 내용으로 맞춤 — 보드에서 고친 요소 · 새로 얹은 요소는 그대로"><RefreshCw size={13} /> {busy === l.stamp ? '맞추는 중…' : '지금 맞추기'}</button>
               <a className="btn btn-outline btn-sm" href={l.url} target="_blank" rel="noopener noreferrer" title="이 페이지를 피그마에서 열기 (새 창)"><ExternalLink size={13} /> 피그마에서 열기</a>
-              <label className="board-flink-auto" title="보드를 열어 둔 동안 15초쯤마다 피그마를 살펴, 바뀌면 바로 맞춤 (그림은 새로 생긴 것만 받음 — 그림까지 다시 받으려면 ‘지금 맞추기’)"><input type="checkbox" checked={l.auto} onChange={e => onAuto(l, e.target.checked)} /> 실시간으로 맞추기</label>
+              <label className="board-flink-auto" title="보드가 보이는 동안 15초쯤마다 피그마를 살펴 저절로 맞춤 (프레임이 많으면 더 걸림 · 그림은 새로 생긴 것만 받음 — 그림까지 다시 받으려면 ‘지금 맞추기’)"><input type="checkbox" checked={l.auto} onChange={e => onAuto(l, e.target.checked)} /> 실시간으로 맞추기</label>
             </div>
             <div className="board-flink-acts minor">
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => { if (window.confirm('보드에서 고친 요소도 피그마 내용으로 되돌립니다. 맞출까요?')) onSync(l, true) }} disabled={!!busy} title="보드에서 고친 요소까지 피그마 내용으로">피그마 내용으로 모두 덮어쓰기</button>

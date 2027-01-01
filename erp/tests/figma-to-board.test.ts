@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { flattenFrame, type FNode } from '../supabase/functions/figma/parse.ts'
+import { flattenFrame, listText, type FNode } from '../supabase/functions/figma/parse.ts'
 import { figmaToSkeleton } from '../src/lib/figmaToBoard.ts'
 
 const bb = (x: number, y: number, width: number, height: number) => ({ absoluteBoundingBox: { x, y, width, height } })
@@ -109,4 +109,15 @@ test('저장: 하루 지난 지운 요소는 버림 · 요소가 많으면 저�
   ] as never, {}, undefined, now)
   assert.deepEqual(s.elements.map(e => e.id), ['a', 'c'])
   assert.deepEqual([saveDelay(10), saveDelay(1000), saveDelay(5000)], [2000, 5000, 9000])
+})
+
+test('번호 · 점 목록: 피그마가 글자에서 뺀 번호를 줄 앞에 되살림', () => {
+  assert.equal(listText('표지 — 실시간 연결 시험', ['ORDERED'], [1]), '1. 표지 — 실시간 연결 시험')
+  assert.equal(listText('가\n나\n설명\n다', ['ORDERED', 'ORDERED', 'NONE', 'ORDERED'], [1, 1, 0, 1]), '1. 가\n2. 나\n설명\n1. 다')
+  assert.equal(listText('가\n안\n밖\n나', ['ORDERED', 'ORDERED', 'UNORDERED', 'ORDERED'], [1, 2, 2, 1]), '1. 가\n   a. 안\n   • 밖\n2. 나')
+  assert.equal(listText('2. 도형', ['NONE'], [0]), '2. 도형', '손으로 쓴 번호는 그대로')
+  assert.equal(listText('그냥 글', undefined, undefined), '그냥 글')
+  const f = { id: '1:2', name: '표지', type: 'FRAME', absoluteBoundingBox: { x: 0, y: 0, width: 800, height: 600 }, children: [
+    { id: '1:3', name: 't', type: 'TEXT', characters: '표지', lineTypes: ['ORDERED'], lineIndentations: [1], absoluteBoundingBox: { x: 10, y: 10, width: 300, height: 40 } }] } as FNode
+  assert.equal(flattenFrame(f).els.find(e => e.kind === 'text')?.text, '1. 표지')
 })

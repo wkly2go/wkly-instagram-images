@@ -76,7 +76,7 @@ export default function BoardEditor({ id, embedded = false, onClose }: { id: str
     },
   }), [api])
   // 피그마 페이지 연결: 피그마는 읽기만(주소로 프레임 목록 · 요소 · 바뀐 시각)
-  const figmaSync = useMemo(() => ({ outline: (url: string) => api.figmaOutline(url), content: (url: string, ids: string[], have?: string[]) => api.figmaContentByUrl(url, ids, have), probe: (keys: string[]) => api.figmaProbe(keys) }), [api])
+  const figmaSync = useMemo(() => ({ outline: (url: string) => api.figmaOutline(url), live: (url: string, since: string | null) => api.figmaLive(url, since), content: (url: string, ids: string[], have?: string[]) => api.figmaContentByUrl(url, ids, have), probe: (keys: string[]) => api.figmaProbe(keys) }), [api])
   // 디자인 칸: 회사 사진(광고에 써도 되는 목록) · 회사 템플릿(템플릿으로 저장한 보드) — 새 표 없이 있는 것을 씀 (2026-12-26)
   const design = useMemo(() => ({
     photos: async () => (await api.adPhotos()).filter(p => p.active).map(p => ({ id: p.id, title: p.title, url: p.image_url })),

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { autoDue, fingerprint, followMovedFrames, imageTag, laterOf, linkNodes, linkPrefix, linkStamp, needsSync, pagesOf, planSync, readLinks, stampIncoming, syncSummary, liveGap, probeEvery, syncCost, claimedByOther, onHold, holdUntil, holdLabel, limitOf, keptImages, liveCount, CLAIM_MS, type FigmaLink, type LEl } from '../src/lib/figmaLink.ts'
+import { autoDue, fingerprint, followMovedFrames, imageTag, laterOf, linkNodes, linkPrefix, linkStamp, needsSync, pagesOf, planSync, readLinks, stampIncoming, syncSummary, liveGap, probeEvery, syncCost, claimedByOther, onHold, holdUntil, holdLabel, limitOf, keptImages, liveCount, liveNext, nextCheck, LIVE_PER_MIN, newLiveSeen, CLAIM_MS, type FigmaLink, type LEl } from '../src/lib/figmaLink.ts'
 
 const frames = [
   { id: '1:1', name: '표지', type: 'FRAME', page: '제안서', w: 1920, h: 1080 },
@@ -191,4 +191,61 @@ test('실시간: 보드에 이미 있는 그림은 다시 받지 않음', () => 
   ] as LEl[]
   const kept = keptImages(all, 'ab12', f => f === 'f1')
   assert.deepEqual([...kept.entries()], [['1_5', 'f1']])
+})
+
+// 2027-01-01 '실시간 연동 가능하게': 가벼운 시각(meta)은 피그마가 30 ~ 60초마다 저장할 때만 바뀌어 늦음 → 파일을 직접 읽어 살핌
+const T0 = Date.parse('2027-01-01T08:00:00Z')
+const ago = (ms: number, now = T0) => new Date(now - ms).toISOString()
+const live = (o: Partial<FigmaLink> = {}) => link({ nodes: [{ id: '1:1', name: 'a' }, { id: '1:2', name: 'b' }, { id: '1:3', name: 'c' }], modified: ago(600_000), synced_at: ago(600_000), ...o })
+
+test('실시간 직접 살피기: 켜 둔 연결만 · 쉬는 중이거나 느린 파일은 빼고', () => {
+  assert.equal(liveNext([live()], newLiveSeen(), T0, { every: 15_000 }).link?.stamp, 'Labc')
+  assert.equal(liveNext([live()], newLiveSeen(), T0, { every: 15_000 }).wait, 0)
+  assert.equal(liveNext([live({ auto: false })], newLiveSeen(), T0, { every: 15_000 }).link, null)
+  assert.equal(liveNext([live({ hold: new Date(T0 + 60_000).toISOString() })], newLiveSeen(), T0, { every: 15_000 }).link, null)
+  const slow = newLiveSeen(); slow.slow.add('KEY123456789')
+  assert.equal(liveNext([live()], slow, T0, { every: 15_000 }).link, null, '보기 좌석 파일은 한 달 몇 번뿐이라 직접 읽지 않음')
+})
+
+test('실시간 직접 살피기: 방금 맞췄으면 남은 시간만큼만 기다림 (다음 바퀴까지 미루지 않음)', () => {
+  const s = newLiveSeen(); s.asked.push(T0 - 15_000)
+  const n = liveNext([live({ synced_at: ago(15_000) })], s, T0, { every: 15_000 })
+  assert.equal(n.wait, 5_000)
+  assert.equal(liveNext([live({ synced_at: ago(-3_600_000) })], newLiveSeen(), T0, { every: 15_000 }).wait, 20_000, '다른 PC 시계가 앞서 있어도 오래 멈추지 않음')
+})
+
+test('실시간 직접 살피기: 쉬지 않고 고쳐도 피그마 한도(분당 10번) 안', () => {
+  for (const c of [{ n: 3, keys: 1, viewers: 1 }, { n: 1, keys: 3, viewers: 1 }, { n: 12, keys: 1, viewers: 1 }, { n: 3, keys: 1, viewers: 3 }]) {
+    // 화면마다 따로 살핌 · 고치는 중이라 살필 때마다 바뀌어 있음
+    const nodes = Array.from({ length: c.n }, (_, i) => ({ id: `1:${i}`, name: '' }))
+    let links = Array.from({ length: c.keys }, (_, i) => live({ stamp: `L${i}`, key: `KEYKEYKEY${i}`, nodes }))
+    const screens = Array.from({ length: c.viewers }, () => newLiveSeen())
+    const calls: number[] = []
+    for (let t = T0; t < T0 + 600_000; t += 1000) for (const s of screens) {
+      const p = liveNext(links, s, t, { every: 15_000, viewers: c.viewers })
+      if (!p.link || p.wait > 0) continue
+      s.asked.push(t); s.last[p.link.key] = t; calls.push(t)
+      for (let k = 0; k < syncCost(c.n) - 1; k++) calls.push(t)
+      links = links.map(l => (l.stamp === p.link!.stamp ? { ...l, synced_at: new Date(t).toISOString() } : l))
+    }
+    let most = 0
+    for (let t = T0 + 60_000; t < T0 + 600_000; t += 1000) most = Math.max(most, calls.filter(x => x > t - 60_000 && x <= t).length)
+    assert.ok(most <= 10, `프레임 ${c.n} · 파일 ${c.keys} · 화면 ${c.viewers}: 분당 ${most}`)
+    assert.ok(most >= 3, '그래도 살피기는 함')
+  }
+})
+
+test('실시간 직접 살피기: 창으로 돌아오면 바로 · 그래도 분당 횟수는 넘지 않음', () => {
+  const s = newLiveSeen(); s.asked.push(T0 - 6_000); s.last.KEY123456789 = T0 - 6_000
+  assert.equal(liveNext([live()], s, T0, { every: 60_000 }).wait, 54_000)
+  assert.equal(liveNext([live()], s, T0, { every: 60_000, soon: true }).wait, 0)
+  const full = newLiveSeen(); for (let i = 0; i < LIVE_PER_MIN; i++) full.asked.push(T0 - 50_000 + i * 5_000)
+  assert.equal(liveNext([live()], full, T0, { every: 15_000, soon: true }).wait, 10_000)
+})
+
+test('다음에 살필 때: 쉬는 연결은 쉬는 시간이 끝나면 · 저절로 맞추지 않는 연결만이면 5분', () => {
+  assert.equal(nextCheck([live({ auto: false })], newLiveSeen(), T0, { every: 15_000 }), 300_000)
+  assert.equal(nextCheck([live({ hold: new Date(T0 + 60_000).toISOString() })], newLiveSeen(), T0, { every: 15_000 }), 61_000)
+  const slow = newLiveSeen(); slow.slow.add('KEY123456789')
+  assert.equal(nextCheck([live()], slow, T0, { every: 15_000 }), 15_000)
 })

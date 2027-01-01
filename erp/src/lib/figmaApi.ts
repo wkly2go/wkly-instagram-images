@@ -56,6 +56,8 @@ export interface FigmaApi {
   figmaContent(id: string, nodeIds: string[]): Promise<FigmaContent>
   /** 피그마 주소만으로 프레임 목록 (연결하지 않은 파일도 · 저장 안 함) */
   figmaOutline(url: string): Promise<FigmaOutline>
+  /** 실시간 살피기: 파일을 직접 읽어 지금 구조와 바뀐 시각 (since 뒤로 안 바뀌었으면 frames 는 빈 목록 · 모두 합쳐 분당 6번을 넘으면 null) */
+  figmaLive(url: string, since: string | null): Promise<(FigmaOutline & { role: string }) | null>
   /** 피그마 주소로 프레임 안 요소 (한 번에 3개) */
   /** have = 보드에 이미 있는 그림의 노드 id(안전한 꼴) — 그 그림은 다시 받지 않음 */
   figmaContentByUrl(url: string, nodeIds: string[], have?: string[]): Promise<FigmaContent>
@@ -119,6 +121,10 @@ export function createSupabaseFigmaApi(sb: SupabaseClient): FigmaApi {
     },
     async exportFigmaPdf(id, nodeIds, title) { return await call('export', { id, node_ids: nodeIds, title }) },
     async figmaOutline(url) { const r = await call<FigmaOutline & { ok: boolean }>('outline', { url }); return { key: r.key, kind: r.kind, title: r.title, frames: r.frames ?? [], node: r.node ?? null, modified: r.modified ?? null } },
+    async figmaLive(url, since) {
+      const r = await call<FigmaOutline & { ok: boolean; busy?: boolean; role?: string }>('outline', { url, live: true, since })
+      return r.busy ? null : { key: r.key, kind: r.kind, title: r.title, frames: r.frames ?? [], node: r.node ?? null, modified: r.modified ?? null, role: r.role ?? '' }
+    },
     async figmaContentByUrl(url, nodeIds, have) { const r = await call<FigmaContent & { ok: boolean }>('content', { url, node_ids: nodeIds, ...(have?.length ? { have } : {}) }); return { frames: r.frames ?? [], images: r.images ?? {}, skipped: r.skipped ?? 0 } },
     async figmaProbe(keys) {
       if (!keys.length) return {}
@@ -146,7 +152,7 @@ export function createDemoFigmaApi(): FigmaApi {
   const none = async (): Promise<never> => { throw new ApiError('피그잼 연결은 운영 계정에서만 쓸 수 있습니다.') }
   // 화면 확인용(개발 서버 + VITE_BOARD_HARNESS 일 때만): 시험 도구가 넣은 피그마 자료로 '피그마 불러오기'를 띄움 · 배포 묶음에는 없음
   const fx = import.meta.env?.DEV && import.meta.env?.VITE_BOARD_HARNESS === '1'
-    ? (globalThis as { __WKLY_FIGMA_FIXTURE?: { files: ProjectFigma[]; content: FigmaContent; modified?: string } }).__WKLY_FIGMA_FIXTURE : undefined
+    ? (globalThis as { __WKLY_FIGMA_FIXTURE?: { files: ProjectFigma[]; content: FigmaContent; modified?: string; touched?: string } }).__WKLY_FIGMA_FIXTURE : undefined
   if (fx) {
     return {
       async figmaStatus() { return { token: true } }, async figmaTokenInfo() { return null }, setFigmaToken: none,
@@ -154,6 +160,12 @@ export function createDemoFigmaApi(): FigmaApi {
       linkFigma: none, refreshFigma: none, unlinkFigma: none, exportFigmaPdf: none, figmaFrameImages: none,
       async figmaContent() { return fx.content },
       async figmaOutline() { const f = fx.files[0]; return { key: f.file_key, kind: f.kind, title: f.title, frames: f.frames, node: null, modified: fx.modified ?? null } },
+      async figmaLive(_u, since) {
+        const f = fx.files[0], m = fx.modified ?? null
+        const g = globalThis as { __WKLY_FIGMA_LIVE?: number[] }
+        ;(g.__WKLY_FIGMA_LIVE ??= []).push(Date.now())
+        return { key: f.file_key, kind: f.kind, title: f.title, frames: m && since && Date.parse(m) <= Date.parse(since) + 1000 ? [] : f.frames, node: null, modified: m, role: 'editor' }
+      },
       async figmaContentByUrl(_u, ids, have) {
         const lim = (fx as { limit?: { retry: number; low: boolean } }).limit
         if (lim) throw new FigmaLimitError(lim.low ? '피그마가 이 파일 읽기를 막았습니다 — [시험] 보기 좌석 한도' : '피그마 요청 한도에 걸렸습니다. [시험]', lim.retry, lim.low)
@@ -163,7 +175,7 @@ export function createDemoFigmaApi(): FigmaApi {
         const images = Object.fromEntries(Object.entries(fx.content.images).filter(([k]) => !keep.has(k.replace(/[^0-9a-z]/gi, '_'))))
         return { ...fx.content, images, frames: fx.content.frames.filter(f => !ids.length || ids.includes(f.id)) }
       },
-      async figmaProbe(keys) { return Object.fromEntries(keys.map(k => [k, fx.modified ?? null])) }, figmaExportBlob: none, markFigmaExportDrive: none,
+      async figmaProbe(keys) { return Object.fromEntries(keys.map(k => [k, fx.touched ?? fx.modified ?? null])) }, figmaExportBlob: none, markFigmaExportDrive: none,
     }
   }
   return {
@@ -172,6 +184,6 @@ export function createDemoFigmaApi(): FigmaApi {
     setFigmaToken: none,
     async listProjectFigma() { return { files: [], exports: [] } },
     async listAllFigma() { return [] },
-    linkFigma: none, refreshFigma: none, unlinkFigma: none, exportFigmaPdf: none, figmaFrameImages: none, figmaContent: none, figmaOutline: none, figmaContentByUrl: none, async figmaProbe() { return {} }, figmaExportBlob: none, markFigmaExportDrive: none,
+    linkFigma: none, refreshFigma: none, unlinkFigma: none, exportFigmaPdf: none, figmaFrameImages: none, figmaContent: none, figmaOutline: none, figmaLive: none, figmaContentByUrl: none, async figmaProbe() { return {} }, figmaExportBlob: none, markFigmaExportDrive: none,
   }
 }
