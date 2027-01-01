@@ -1,0 +1,10 @@
+/* 내 메일 · 일정 연결 줄 — 개인 업무 달력 위 (2027-01-01) */
+.my-acct { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 10px; border: 1px solid var(--fx-stroke); border-radius: 8px; background: var(--white); }
+.my-acct-t { flex: none; white-space: nowrap; font-size: var(--fs-body); font-weight: 600; color: var(--tx-title); }
+.my-acct-note { flex: 1 1 12em; min-width: 0; }
+.my-acct-on { display: flex; flex-wrap: wrap; gap: 2px 12px; flex: 1 1 17em; min-width: 0; padding: 4px 0; border: 0; background: none; font: inherit; font-size: var(--fs-body); color: inherit; text-align: left; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.my-acct-on > span { max-width: 100%; }
+.my-acct-add { display: inline-flex; flex: none; gap: 6px; margin-left: auto; }
+.my-acct-add > .btn { flex: none; white-space: nowrap; }
+/* 메일 주소가 단추에 눌려 쪼개지지 않게 — 자리가 모자라면 단추가 아랫줄로 */
+.gcal-acct > .grow:is(#_, *) { flex: 1 1 17em; }

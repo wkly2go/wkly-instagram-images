@@ -1,9 +1,13 @@
 // 내 구글 계정(개인 메일 · 회사 메일)의 캘린더를 인트라넷 달력에서 보기 (2026-12-28 대표 '켈린더에 개인 메일 사용가능하게 만들어')
 //   connect {code}   → 고른 구글 계정을 본인 이름으로 저장 (열쇠는 금고 'PA_<id>' · 20261220090000_personal_accounts)
-//   events {from,to} → 본인 계정들의 일정. 저장하지 않고 그때그때 읽어 본인에게만 돌려줌
+//   events {from,to} → 본인 계정들(구글 · 네이버)의 일정. 저장하지 않고 그때그때 읽어 본인에게만 돌려줌
+//   네이버는 메일 연결(naver-mail personal_add)에 쓴 애플리케이션 비밀번호로 캘린더도 읽음 (2027-01-01 · dav.ts)
 // 읽기만 한다. 업무 일지 · 팀 달력 · 알림 · 다른 사람에게 옮기는 길을 만들지 말 것. verify_jwt true.
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
+import ICAL from 'npm:ical.js@2.2.1'
 import { checkRange, slim, type GEvent, type MyEvent } from './rules.ts'
+import { NAVER_REFUSED, readNaver } from './dav.ts'
+import { icsEvents } from './ics.ts'
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
@@ -12,7 +16,7 @@ const sb = createClient(URL_, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth
 
 interface Account { id: string; provider: string; email: string; label: string | null }
 const CAL = 'https://www.googleapis.com/auth/calendar.readonly'
-const AGAIN = "'구글 캘린더 연동'에서 다시 연결해 주세요."
+const AGAIN = "'구글 추가'를 눌러 다시 연결해 주세요."
 const tokens = new Map<string, { token: string; exp: number }>()
 
 async function client() {
@@ -37,8 +41,9 @@ async function access(a: Account): Promise<string> {
   tokens.set(a.id, { token: b.access_token, exp: Date.now() + (b.expires_in ?? 3600) * 1000 })
   return b.access_token
 }
-async function google<T>(token: string, path: string): Promise<T> {
+async function google<T>(token: string, path: string, id: string): Promise<T> {
   const r = await fetch(`https://www.googleapis.com/calendar/v3/${path}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15000) })
+  if (r.status === 401 || r.status === 403) tokens.delete(id)
   if (r.status === 401 || r.status === 403) throw new Error(`캘린더를 읽을 권한이 없습니다. ${AGAIN}`)
   if (!r.ok) throw new Error(`구글 캘린더 오류 ${r.status}`)
   return (await r.json()) as T
@@ -46,7 +51,7 @@ async function google<T>(token: string, path: string): Promise<T> {
 async function read(a: Account, from: string, to: string): Promise<MyEvent[]> {
   const token = await access(a)
   // 내가 주인인 캘린더만: 공휴일 · 구독한 달력(인트라넷 일정 포함)은 빼서 두 번 보이지 않게
-  const { items = [] } = await google<{ items?: { id: string; selected?: boolean; primary?: boolean }[] }>(token, 'users/me/calendarList?minAccessRole=owner&maxResults=50')
+  const { items = [] } = await google<{ items?: { id: string; selected?: boolean; primary?: boolean }[] }>(token, 'users/me/calendarList?minAccessRole=owner&maxResults=50', a.id)
   const mine = items.filter(c => c.primary || c.selected).slice(0, 8)
   const end = new Date(Date.parse(`${to}T00:00:00Z`) + 86400_000).toISOString().slice(0, 10)
   const lists = await Promise.all(mine.map(async c => {
@@ -54,13 +59,21 @@ async function read(a: Account, from: string, to: string): Promise<MyEvent[]> {
     let page = ''
     for (let i = 0; i < 4; i++) {
       const q = new URLSearchParams({ timeMin: `${from}T00:00:00+09:00`, timeMax: `${end}T00:00:00+09:00`, singleEvents: 'true', orderBy: 'startTime', maxResults: '250', timeZone: 'Asia/Seoul', ...(page ? { pageToken: page } : {}) })
-      const b = await google<{ items?: GEvent[]; nextPageToken?: string }>(token, `calendars/${encodeURIComponent(c.id)}/events?${q}`)
+      const b = await google<{ items?: GEvent[]; nextPageToken?: string }>(token, `calendars/${encodeURIComponent(c.id)}/events?${q}`, a.id)
       all.push(...(b.items ?? []))
       if (!(page = b.nextPageToken ?? '')) break
     }
     return slim(all, a.email)
   }))
   return lists.flat()
+}
+
+async function readNaverCal(a: Account, from: string, to: string): Promise<MyEvent[]> {
+  const { data: pass } = await sb.rpc('personal_account_secret', { p_id: a.id })
+  if (typeof pass !== 'string' || !pass || pass === '-') throw new Error('연결이 끊겼습니다. 다시 연결해 주세요.')
+  return readNaver(a.email, pass, from, to, ics => {
+    try { return icsEvents(ICAL, ics, a.email, from, to) } catch { console.warn('일정 파일 하나를 읽지 못함'); return [] }
+  })
 }
 
 Deno.serve(async req => {
@@ -90,13 +103,16 @@ Deno.serve(async req => {
     if (body.action === 'events') {
       const range = checkRange(body.from, body.to)
       if (!range) return json({ error: '기간을 확인해 주세요.' }, 400)
-      const { data, error } = await sb.rpc('personal_accounts_for', { p_owner: me })
+      // 본인 목록(지난번 오류까지) — 네이버가 로그인을 거절한 계정은 다시 연결할 때까지 두드리지 않음
+      const { data, error } = await caller.rpc('my_personal_accounts')
       if (error) return json({ error: '연결한 계정을 읽지 못했습니다.' }, 500)
-      const accounts = ((data ?? []) as Account[]).filter(a => a.provider === 'google')
+      const accounts = (data ?? []) as (Account & { last_error: string | null })[]
       const errors: { account: string; error: string }[] = []
       const events = (await Promise.all(accounts.map(async a => {
+        const naver = a.provider === 'naver'
+        if (naver && a.last_error?.startsWith(NAVER_REFUSED)) { errors.push({ account: a.email, error: a.last_error }); return [] }
         try {
-          const list = await read(a, range.from, range.to)
+          const list = await (naver ? readNaverCal : read)(a, range.from, range.to)
           await sb.rpc('personal_account_mark', { p_id: a.id, p_error: null })
           return list
         } catch (e) {
