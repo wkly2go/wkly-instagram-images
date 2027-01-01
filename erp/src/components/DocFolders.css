@@ -1,0 +1,28 @@
+/* 회사 자료실 폴더 정리 — 평평한 면 + 옅은 선 (토큰만) */
+.doc-how { margin: 6px 0 0; color: var(--tx-sub); font-size: var(--fs-body); }
+.doc-fold { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; }
+.doc-fold > svg { flex: none; color: var(--tx-sub); }
+.doc-fold > b { min-width: 0; font-weight: 700; }
+.doc-fold > i { color: var(--tx-sub); font-style: normal; font-weight: 400; }
+.doc-fold-tools { display: flex; flex: none; gap: 2px; margin-left: auto; }
+.doc-group-act + .doc-fold-tools { margin-left: 0; }
+.doc-fold .doc-group-act { margin-block: 0; }
+.doc-grip { flex: none; color: var(--tx-sub); cursor: grab; }
+.doc-naming { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.doc-naming .input { flex: 1 1 240px; min-width: 0; max-width: 620px; font-weight: 600; }
+.doc-naming .btn { flex: none; white-space: nowrap; }
+.doc-pick { position: relative; }
+.doc-pick select { position: absolute; inset: 0; width: 100%; height: 100%; min-width: 0; min-height: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+.doc-pick:focus-within { outline: 2px solid var(--v9-ink); outline-offset: 2px; }
+.doc-none { margin: 10px 0; padding: 14px 12px; border: 1px dashed var(--fx-stroke); border-radius: 6px; color: var(--tx-sub); font-size: var(--fs-body); }
+.doc-list .dl-none td { color: var(--tx-sub); }
+/* 끌어 놓을 자리 */
+.doc-drag { opacity: .45; }
+.doc-into { outline: 2px solid var(--v9-ink); outline-offset: -2px; }
+tr.doc-before > td, tbody.doc-before > tr:first-child > th, section.doc-before > .doc-group-h { box-shadow: inset 0 2px 0 var(--v9-ink); }
+tr.doc-after > td, tbody.doc-after > tr:last-child > * { box-shadow: inset 0 -2px 0 var(--v9-ink); }
+section.doc-after { border-bottom: 2px solid var(--v9-ink); }
+.doc-card.doc-before { box-shadow: inset 2px 0 0 var(--v9-ink), -3px 0 0 var(--v9-ink); }
+.doc-card.doc-after { box-shadow: inset -2px 0 0 var(--v9-ink), 3px 0 0 var(--v9-ink); }
+@media (hover: none) { .doc-grip { display: none; } }
+@container (max-width: 980px) { .doc-list .dl-none td { display: block; width: 100%; } }

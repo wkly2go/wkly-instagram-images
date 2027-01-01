@@ -5,13 +5,14 @@
 //  - 프로그램 구독: 관리자만 (요금 · 결제일 · 계정 · 비밀번호는 넣지 않음)
 import { OFFICE_URL, officeKind, openOffice } from '../lib/office'
 import { Suspense, lazy, useRef, useState } from 'react'
-import { FolderCheck, FolderUp, LayoutGrid, List, Lock, Plus, RefreshCw, Upload } from 'lucide-react'
+import { FolderCheck, FolderUp, LayoutGrid, FolderPlus, List, Lock, Plus, RefreshCw, Upload } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
 import { toDateKey, todayKey } from '../lib/date'
 import { useRouter } from '../lib/router'
 import { COMPANIES, CYCLES, SUB_GROUPS, DOC_CATEGORIES, DOC_KINDS, docsOfTab, groupsOfTab, tabOf, MAX_FILE, PLAN_CATEGORY, daysLeft, docsFilter, docsGrouped, defaultGroups, isPlan, looksLikePlan, driveWanted, fileSize, isAccountOnly, isBought, money, subGroup, subProblem, subTotal,
   type CompanyDoc, type DocGroupRow, type DocTab, type CompanyDocInput, type CompanyName, type CompanySub, type CompanySubInput, type DocKind, type SubGroup } from '../lib/companyApi'
 import { docToDownload, docsShown, sameKindFile } from '../lib/companyPairs'
+import { DocFolderHead, DocFolderNew, useDocFolders } from '../components/DocFolders'
 import { DocCard, DocRow, DocShareModal, DocTable, DocViewer, type DocItemProps } from '../components/DocViewer'
 import { isImage, isPdf, isWeb } from '../lib/docShare'
 import { SubMailLog, SubsSyncBar } from '../components/CompanySubsSync'
@@ -28,6 +29,7 @@ const BusinessPlans = lazy(() => import('../components/BusinessPlans'))
 const SecureDocs = lazy(() => import('../components/SecureDocs'))
 const DocArrange = lazy(() => import('../components/DocArrange'))
 const PortfolioUpdate = lazy(() => import('../components/PortfolioUpdate'))
+const NONE = '빈 폴더입니다. 자료를 여기로 끌어다 놓거나, 자료의 폴더 단추에서 이 폴더를 고르세요.'
 const day = (s: string | null) => (s ? `${s.slice(5, 7)}/${s.slice(8, 10)}` : '–')
 const BLANK_SUB: CompanySubInput = { name: '', company: '공통', plan: '', amount: 0, currency: 'KRW', cycle: '월', renew_on: null, account: '', pay_with: '', used_by: '', url: '', memo: '', active: true }
 
@@ -101,8 +103,14 @@ function Docs({ tab, admin }: { tab: DocTab; admin: boolean }) {
   }
 
   // 묶음 정리: 관리자만 보는 화면이라 모든 자료가 보일 때만 연다 (찾기 · 거르기를 건 채로 차례를 바꾸지 않게 따로 보임)
+  const fold = useDocFolders({ tab, admin, groups })
   if (arranging) return <Suspense fallback={<Loading />}><DocArrange tab={tab} name={name} docs={mine} groups={saved} onClose={() => setArranging(false)} /></Suspense>
-  const canArrange = admin && saved.length > 0 && mine.length > 0 && !docs.loading, blocks = docsGrouped(list, toDateKey, groups)
+  const canArrange = admin && saved.length > 0 && mine.length > 0 && !docs.loading, whole = company === '전체' && !q.trim()
+  // 비어도 보이는 폴더: 관리자가 만들었거나 이름을 지은 것 (거르는 중에는 맞는 자료가 있는 폴더만)
+  const canFolder = admin && saved.length > 0 && !docs.loading && !docs.error
+  const blocks = docsGrouped(list, toDateKey, groups, canFolder && whole).filter(b => b.docs.length || !b.group.auto || b.group.name !== b.group.auto)
+  const head = (g: DocGroupRow, n: number) => <DocFolderHead fold={fold} group={g} count={n} shown={blocks.map(b => b.group.id)} editable={canFolder}>{updateBtn(g.id)}</DocFolderHead>
+  const newFolder = () => { setCompany('전체'); setQ(''); fold.startNew() }
   const updateAt = blocks.find(b => b.docs.some(d => d.pdf_doc_id && d.category === '포트폴리오'))?.group.id
   const updateBtn = (id: string) => admin && id === updateAt && <button type="button" className="btn btn-sm doc-group-act" onClick={() => setUpdating(true)}><RefreshCw size={13} /> 포트폴리오 자동 업데이트</button>
   /** 카드와 목록이 같은 정보 · 같은 단추를 쓴다 */
@@ -112,6 +120,7 @@ function Docs({ tab, admin }: { tab: DocTab; admin: boolean }) {
     return {
       doc: d, down, who: d.created_by ? profileName(d.created_by) : '–', day: day(toDateKey(d.created_at)), openLabel: canView(d) ? '보기' : openable ? '열기' : undefined,
       onView: () => openDoc(d), onShare: d.admin_only ? undefined : () => setShare(d), onDownload: () => void download(d), onEdit: edits ? () => setEdit(d) : undefined, onRemove: edits ? () => void remove(d) : undefined,
+      move: edits && saved.length > 0 ? fold.item(d, blocks, () => setEdit(d)) : undefined,
       children: <>
         {d.admin_only && <span className="company-lock" title="관리자만 볼 수 있는 파일"><Lock size={11} /> 관리자만</span>}
         {d.drive_file_id && !toSend && <span className="company-lock" title="구글 드라이브 '회사 자료실 (인트라넷)' 폴더에도 저장돼 있습니다"><FolderCheck size={11} /> 드라이브</span>}
@@ -122,7 +131,7 @@ function Docs({ tab, admin }: { tab: DocTab; admin: boolean }) {
   return (
     <section className="section" aria-label={name} data-no-fold>
       <SectionHead title={name} count={mine.length ? String(mine.length) : undefined}
-        right={<>{canArrange && <button type="button" className="btn btn-sm" title="묶음과 자료의 이름 · 순서를 바꿉니다" onClick={() => setArranging(true)}><LayoutGrid size={13} /> 묶음 정리</button>}<button type="button" className="btn btn-blue btn-sm" title="파일 올리기" onClick={() => input.current?.click()}><Upload size={13} /> 파일 올리기</button></>} />
+        right={<>{canFolder && <button type="button" className="btn btn-sm" title="새 폴더를 맨 위에 만듭니다" onClick={newFolder}><FolderPlus size={13} /> 새 폴더</button>}{canArrange && <button type="button" className="btn btn-sm" title="여러 자료의 폴더 · 이름 · 순서를 한꺼번에 바꾸고 저장합니다" onClick={() => setArranging(true)}><LayoutGrid size={13} /> 한꺼번에 정리</button>}<button type="button" className="btn btn-blue btn-sm" title="파일 올리기" onClick={() => input.current?.click()}><Upload size={13} /> 파일 올리기</button></>} />
       <input ref={input} type="file" multiple hidden onChange={e => { take(e.target.files); e.target.value = '' }} />
       <div className={`company-drop${over ? ' over' : ''}`} onDragOver={e => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
         onDrop={e => { e.preventDefault(); setOver(false); take(e.dataTransfer.files) }}>
@@ -133,17 +142,20 @@ function Docs({ tab, admin }: { tab: DocTab; admin: boolean }) {
         <input className="input company-q" value={q} placeholder="이름 · 분류로 찾기" aria-label="자료 찾기" onChange={e => setQ(e.target.value)} />
         <span className="row gap-6" role="group" aria-label="보는 모양"><Chip active={!asList} title="첫 장이 보이는 카드로" onClick={() => pickView(false)}><LayoutGrid size={13} /> 카드</Chip><Chip active={asList} title="한 줄에 하나씩 목록으로" onClick={() => pickView(true)}><List size={13} /> 목록</Chip></span>
       </div>
+      {canFolder && <p className="doc-how">자료와 폴더는 끌어다 놓아 옮기고, 이름은 연필을 눌러 바꿉니다. 바로 저장되고 이미 보낸 공유 링크는 그대로 열립니다.</p>}
       {docs.error ? <Empty>불러오지 못했습니다. {docs.error}</Empty> : docs.loading ? <Empty>불러오는 중</Empty>
-        : !list.length ? <Empty>{mine.length ? '맞는 자료가 없습니다.' : forms ? '아직 보관한 양식이 없습니다. 자주 쓰는 견적서 · 계약서 양식부터 올려 보세요.' : '아직 올린 자료가 없습니다. 자주 찾는 회사 서류부터 올려 보세요.'}</Empty>
-        : asList ? <DocTable>
-          {blocks.map(({ group, docs: rows }) => <tbody key={group.id}>
-            <tr className="grp"><th colSpan={8} scope="rowgroup"><div><b>{group.name}</b> <i>{rows.length}</i>{updateBtn(group.id)}</div></th></tr>
+        : !list.length && !blocks.length && !fold.making ? <Empty>{mine.length ? '맞는 자료가 없습니다.' : forms ? '아직 보관한 양식이 없습니다. 자주 쓰는 견적서 · 계약서 양식부터 올려 보세요.' : '아직 올린 자료가 없습니다. 자주 찾는 회사 서류부터 올려 보세요.'}</Empty>
+        : asList ? <DocTable move>
+          {fold.making && <tbody><tr className="grp"><th colSpan={8} scope="rowgroup"><DocFolderNew fold={fold} /></th></tr></tbody>}
+          {blocks.map(({ group, docs: rows }) => <tbody key={group.id} {...fold.area(group.id, blocks)}>
+            <tr className="grp" {...fold.handle(group.id, canFolder)}><th colSpan={8} scope="rowgroup">{head(group, rows.length)}</th></tr>
+            {!rows.length && <tr className="dl-none"><td colSpan={8}>{NONE}</td></tr>}
             {rows.map(d => <DocRow key={d.id} {...item(d)} />)}
           </tbody>)}
         </DocTable>
-        : blocks.map(({ group, docs: rows }) => <section key={group.id} className="doc-group" aria-label={group.name}>
-          <h3 className="doc-group-h">{group.name} <span>{rows.length}</span>{updateBtn(group.id)}</h3>
-          <div className={`doc-cards${rows.length > 2 ? ' fill' : ''}`}>{rows.map(d => <DocCard key={d.id} {...item(d)} />)}</div></section>)}
+        : <>{fold.making && <div className="doc-group doc-group-h"><DocFolderNew fold={fold} /></div>}{blocks.map(({ group, docs: rows }) => { const area = fold.area(group.id, blocks); return <section key={group.id} {...area} className={`doc-group ${area.className ?? ''}`} aria-label={group.name}>
+          <div className="doc-group-h" {...fold.handle(group.id, canFolder)}>{head(group, rows.length)}</div>
+          {rows.length ? <div className={`doc-cards${rows.length > 2 ? ' fill' : ''}`}>{rows.map(d => <DocCard key={d.id} {...item(d)} />)}</div> : <p className="doc-none">{NONE}</p>}</section> })}</>}
       {updating && <Suspense fallback={null}><PortfolioUpdate onClose={() => { setUpdating(false); if (query.get('portfolio')) navigate('/company', { replace: true }) }} /></Suspense>}
       {picked && <DocForm files={picked} groups={rows0.data} admin={admin} kind={forms ? '양식' : '자료'} onClose={() => setPicked(null)} />}
       {edit && <DocForm doc={edit} docs={docs.data} groups={rows0.data} admin={admin} onClose={() => setEdit(null)} />}
@@ -205,7 +217,7 @@ function DocForm({ files, doc, docs = [], groups, admin, kind = '자료', onClos
           <input className="input" list="company-cats" value={v.category} maxLength={30} placeholder="고르거나 직접 적기" onChange={e => setCategory(e.target.value)} />
           <datalist id="company-cats">{DOC_CATEGORIES[v.kind].map(c => <option key={c} value={c} />)}</datalist>
         </label>
-        {choices.length > 0 && <label className="field"><span>묶음</span>
+        {choices.length > 0 && <label className="field"><span>폴더</span>
           <select className="input" value={choices.some(g => g.id === at) ? at! : ''} onChange={e => setGroup(e.target.value)}>
             <option value="">{v.kind === '양식' ? '저절로 (파일 형식대로)' : '저절로 (사업계획서가 아니면 파일 형식대로)'}</option>{choices.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}</select>
         </label>}
