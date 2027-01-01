@@ -49,6 +49,14 @@ where board='trend' and not coalesce(hidden,false) and to_char(published_at at t
   and p_m < to_char(now() at time zone 'Asia/Seoul','YYYY-MM');
 $function$;
 
+-- ③ 카드에 적히는 그달 최신 글 세 줄(wkly_trend_months)에서도 상권 결산 글을 뺀다(2027-01-01 적용). 되돌리려면 덧붙인 조건만 지운다.
+do $do$ declare d text; a text := $q$    and c.title !~ '^월간 트렌드 \d{1,2}월호'$q$; b text := $q$ and c.title !~ '^\d{4}년 \d{1,2}월 서울 팝업 상권 결산'$q$; begin
+  d := pg_get_functiondef('public.wkly_trend_months'::regproc);
+  if position(b in d) > 0 then return; end if;
+  if (length(d)-length(replace(d,a,'')))/length(a) <> 1 then raise exception 'wkly_trend_months 모양이 바뀜'; end if;
+  execute replace(d,a,a||b);
+end $do$;
+
 /* 되돌리기(2026-12-31 원래 함수)
 create or replace function public.wkly_trend_month(p_m text) returns jsonb language sql stable security definer set search_path to 'public' as $function$
 select coalesce(jsonb_agg(jsonb_build_array(idx,title,category,to_char(published_at at time zone 'Asia/Seoul','YYYY.MM.DD'),
