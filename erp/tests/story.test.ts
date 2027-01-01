@@ -97,6 +97,7 @@ test('감추거나 부풀린 제목은 알린다', () => {
 test('ROUTE 는 번호 붙은 들르는 곳과 가는 길, SPOT 은 사진이 먼저이고 자리마다 사진 번호가 붙는다', () => {
   const parts = [{ h: '첫 곳', body: '글', steps: '65번지까지 걷는다.', table: '시간: 12:00 ~ 20:00', photo: pic('b') }, { h: '둘째 곳', body: '글', steps: '', table: '시간: 10:00 ~ 22:00', photo: pic('c') }]
   const r = full({ series: 'WHAT’S ROUTE', parts }), h = storyHtml(r)
+  assert.ok(h.includes('<span>팝업 순례</span>') && !h.includes('ROUTE'))
   assert.deepEqual(blocks(r), []); assert.match(h, /^<div class="wka wka-route">/); assert.equal(h.match(/wka-go/g)?.length, 1); assert.ok(h.indexOf('wka-text') < h.indexOf('wka-slide'))
   assert.match(h, /<p class="wka-no">2<\/p><h2>둘째 곳/); assert.equal(h.match(/<div/g)?.length, h.match(/<\/div>/g)?.length)
   const s = full({ series: 'WHAT’S SPOT', parts: [{ h: '', body: '여는 말', steps: '', photo: null }, ...parts] }), t = storyHtml(s)
