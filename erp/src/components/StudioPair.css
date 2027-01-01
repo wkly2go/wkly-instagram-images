@@ -27,3 +27,21 @@
 .pair-meter a{text-decoration:underline;text-underline-offset:3px}
 .pair-studio button:focus-visible,.pair-studio select:focus-visible,.pair-studio textarea:focus-visible{outline:2px solid #4687ff;outline-offset:2px}
 @media(max-width:760px){.pair-grid{grid-template-columns:1fr;gap:10px}.pair-studio{padding:12px 5px 25px}.pair-col,.pair-meter{padding:12px}.pair-studio button,.pair-studio select{min-height:40px}}
+/* 크레딧 확인 (2027-01-02) */
+.grant{margin:14px 0 10px;padding-top:12px;border-top:1px solid #8793aa35}
+.grant h4{margin:0;font-size:14px}
+.grant .grant-cap{font-size:12px;color:var(--tx-sub)}
+.grant-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:12px;margin-top:10px;align-items:start}
+.grant-one,.grant-one form{display:grid;gap:8px;min-width:0;justify-items:start}
+.grant-one{border:1px solid #8793aa55;border-radius:8px;padding:12px}
+.grant-one>.pair-row,.grant-one form{width:100%}
+.grant-on,.grant-off{font-size:12px;font-weight:600;white-space:nowrap}
+.grant-off,.grant-one .grant-error{color:var(--red)}
+.grant-one label{display:flex;align-items:flex-start;gap:7px;font-size:13px}
+.grant-one input[type=checkbox]{flex:none;margin:3px 0 0}
+.grant-one input[inputmode]{box-sizing:border-box;width:min(100%,180px);min-height:36px;padding:6px 10px;font:inherit;text-align:right;font-variant-numeric:tabular-nums;border:1px solid #8793aa75;border-radius:7px;background:transparent}
+.pair-meter button.grant-save{background:var(--v9-ink);border-color:var(--v9-ink);color:#fff}
+.pair-meter button:disabled{opacity:.48;cursor:default}
+.pair-warn button{margin-left:4px}
+@media(max-width:760px){.grant-one button,.grant-one input[inputmode]{min-height:42px}}
+.pair-when{white-space:nowrap}

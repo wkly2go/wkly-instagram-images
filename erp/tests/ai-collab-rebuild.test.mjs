@@ -10,7 +10,7 @@ import ts from 'typescript'
 import { apply, as, boss, BOSS, db, KEY, setup, STAFF, svc } from './ai-team-fixture.mjs'
 
 const GPT = 'gpt-5.4-mini-2026-03-17', HAIKU = 'claude-haiku-5-5', SIG = 'a'.repeat(64)
-const TABLES = 'private.wkly_editor_jobs, private.wkly_gpt_approval, private.wkly_editor_policy, private.ai_team_calls, private.ai_spare_calls, private.ai_team_free_proof, public.ai_team_requests, public.ai_usage_log, public.app_settings'
+const TABLES = 'private.wkly_editor_jobs, private.wkly_gpt_approval, private.wkly_grant_checks, private.wkly_editor_policy, private.ai_team_calls, private.ai_spare_calls, private.ai_team_free_proof, public.ai_team_requests, public.ai_usage_log, public.app_settings'
 const sql = (...lines) => db.exec(lines.join(';'))
 /** 모든 확인을 마친 상태. 금액은 지어낸 값 */
 async function approve() {
@@ -18,6 +18,7 @@ async function approve() {
     `insert into private.wkly_editor_policy(provider, model, confirmed_at, ends_at, expires_at, available_usd, limit_usd, console_reading) values
       ('chatgpt', '${GPT}', now(), now() + interval '10 days', now() + interval '300 days', 100, 4, null), ('claude', '${HAIKU}', now(), now() + interval '10 days', now() + interval '20 days', 50, 4, '{"balance_usd": 50}')`,
     `insert into private.wkly_gpt_approval values (true, 'org-testtest', 'proj_testtest', 100, 50, now(), now() + interval '24 hours', true, true)`,
+    `insert into private.wkly_grant_checks(provider, balance_usd, billing_off, checked_by, valid_until) values ('claude', 50, true, '${BOSS}', now() + interval '24 hours')`,
     `insert into app_settings(key, value) values ('ai_budget', '{"limit_usd": 190}'), ('anthropic_free_credit', jsonb_build_object('paid_allowed', false, 'grants', jsonb_build_array(jsonb_build_object('left_usd', 50, 'expires_at', now() + interval '20 days'))))`,
     `insert into ai_model_rates(model, input_usd, output_usd, cache_read_usd, cache_write_usd) values ('${HAIKU}', 0.1, 0.5, 0.01, 0.125) on conflict (model) do nothing`,
     `update private.ai_team_members set use = true where provider = 'openai'`)
@@ -31,14 +32,15 @@ test('저장소 파일을 번호순으로 적용하면 운영과 같은 함수�
   // 2027-01-02 운영의 md5(pg_proc.prosrc). 함수를 일부러 바꾸는 날에만 함께 고친다
   const live = { 'private.ai_budget_group': '63e59bda351ba2f82138de9970ba7c81', 'private.ai_budget_now': '2c11b732107e2374f332003c09ebc099', 'public.ai_usage_record': '35e1f8173d7caab2933a7e4a6b977e7c',
     'private.ai_team_block': '951d68a4bb37a6e09a2d7427c07162d4', 'public.ai_team_hold': '9acc554b3adf03d49d82502e4b61d74f', 'public.ai_team_start': '13fa21175f0af2a5628133f067a1abda', 'public.ai_team_status': '4cdb31033bc0d8e52c1dffdeef2c0145', 'public.ai_team_ticket': '2cc3516156480c30bb7336d350b8c13e',
-    'private.wkly_gpt_block': 'e06cf7dacfbf25a34ecdbf2a6fc46567', 'private.wkly_other_block': '96f0ca22707fc9dcb5604f522617e8f5', 'public.wkly_grant_hold': 'e5d479de4c17331c1de8512153a4dabb', 'public.wkly_grant_status': 'a6e05f6fcce4b7b50e274d924af0322d',
-    'public.wkly_editor_hold': '1967b111e166cdec7dc4bc08defeaaa6', 'public.wkly_editor_finish': '5bc18267c5b4b089aa74fa1748393722', 'public.wkly_editor_receipt': 'b8296aa99256f4bb4ec11227bddaeae0', 'public.wkly_editor_totals': '05ae6fc103c33978ce63d3c556f3d5d4',
+    'private.wkly_gpt_block': 'e06cf7dacfbf25a34ecdbf2a6fc46567', 'private.wkly_other_block': '9f4c0f477097987ba23e33257388565d', 'public.wkly_grant_hold': 'e5d479de4c17331c1de8512153a4dabb', 'public.wkly_grant_status': '66de658cfe0b4d296f7e35e152bb1235',
+    'public.wkly_editor_hold': '1967b111e166cdec7dc4bc08defeaaa6', 'public.wkly_editor_finish': '5bc18267c5b4b089aa74fa1748393722', 'public.wkly_editor_receipt': 'b8296aa99256f4bb4ec11227bddaeae0', 'public.wkly_editor_totals': 'f8a1a4dbaa996e26112eac8fe5e804ba',
+    'private.wkly_grant_used': 'f766634f79662eb672fd67d734662c5b', 'public.wkly_grant_confirm': '07107aca93825aa7b426d7e229ee34c4',
     'public.admin_ai_usage': '319462b342a9e77c782b769ee6c390dd', 'public.admin_console_overview': '7e488c930227b7a59418b1e77a1f526e' }
   const now = Object.fromEntries((await db.query("select n.nspname || '.' || p.proname n, md5(p.prosrc) h from pg_proc p join pg_namespace n on n.oid = p.pronamespace")).rows.filter(r => r.n in live).map(r => [r.n, r.h]))
   assert.deepEqual(now, live)
 })
 test('새로 만든 DB 에는 잔액 확인이 없어 모두 멈춰 있다', async () => {
-  assert.match((await hold()).say, /다시 확인/); assert.match((await hold('wkly-draft', 'claude')).say, /확인해야/)
+  assert.match((await hold()).say, /다시 확인/); assert.match((await hold('wkly-draft', 'claude')).say, /확인해야/); await assert.rejects(boss('wkly_grant_confirm', 'chatgpt', 10, true, false), /등록되지/)
   const all = ['claude', 'openai', 'google', 'meta', 'xai']
   for (const who of [...all.map(p => [p]), ['openai', 'meta'], ['claude', 'openai'], all]) assert.equal((await svc('ai_team_start', BOSS, 'opinion', '가상 질문입니다', who)).id, undefined, String(who))
   assert.equal((await svc('ai_team_ticket')).ticket, undefined)
@@ -102,7 +104,7 @@ async function serve(name, body, { status = 200, lost = false, usage, who = BOSS
     return new Response(JSON.stringify({ id: `r${called.length}`, status: 'completed', output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: '초안입니다' }] }], usage: usage === undefined ? { input_tokens: 10, output_tokens: 10 } : usage }), { status })
   }
   const rpc = async (fn, args = {}) => {
-    const keys = Object.keys(args), admin = fn === 'ai_team_status' || fn === 'is_admin'
+    const keys = Object.keys(args), admin = fn === 'ai_team_status' || fn === 'is_admin' || fn === 'wkly_desk'
     try { return { data: Object.values((await as(admin ? 'authenticated' : 'service_role', `select public.${fn}(${keys.map((k, i) => `${k} => $${i + 1}`).join(', ')})`, Object.values(args), who))[0])[0], error: null } } catch (error) { return { data: null, error } }
   }
   const profile = { data: { active: true, is_agent: false, role }, error: null }
@@ -183,13 +185,119 @@ test('두 AI 를 더한 한도와 이번 달 전체 한도에서 멈춘다', asy
   await db.exec(`truncate ${TABLES} cascade`); await approve(); await db.exec(`insert into public.ai_usage_log(source, model, usd) values ('agent-chat', 'm', 185)`)
   assert.equal((await hold()).stop, 'budget')
 })
-test('두 서버 함수가 쓰는 크레딧 코드는 같은 파일이다', async () => {
-  const [a, b] = await Promise.all(['ai-team', 'wkly-studio-ai'].map(d => readFile(new URL(`../supabase/functions/${d}/grant.ts`, import.meta.url), 'utf8')))
-  assert.equal(a, b)
+test('세 서버 함수가 쓰는 크레딧 코드는 같은 파일이다', async () => {
+  const [a, b, c] = await Promise.all(['ai-team', 'wkly-studio-ai', 'wkly-copy-editor'].map(d => readFile(new URL(`../supabase/functions/${d}/grant.ts`, import.meta.url), 'utf8')))
+  assert.equal(a, b); assert.equal(a, c)
 })
 test('경고: 함께 묻기의 첫 판을 다시 실행하면 DB 잠금이 풀린다. 운영에 다시 실행하지 않는다', async () => {
   await apply('20270101060000_ai_team.sql')
   assert.ok((await svc('ai_team_start', BOSS, 'opinion', '가상 질문입니다', ['claude'])).id)
-  await apply('20270101132538_ai_team_free_only.sql', '20270101174728_shared_approved_credit_gate.sql'); await db.exec('delete from public.ai_team_requests')
+  await apply('20270101132538_ai_team_free_only.sql', '20270101174728_shared_approved_credit_gate.sql', '20270102030000_grant_check_screen.sql'); await db.exec('delete from public.ai_team_requests')
   assert.equal((await svc('ai_team_start', BOSS, 'opinion', '가상 질문입니다', ['claude'])).id, undefined)
+})
+
+const confirm = (who, balance, off = true, fresh = false) => boss('wkly_grant_confirm', who, balance, off, fresh)
+const late = "update private.wkly_gpt_approval set checked_at = now() - interval '25 hours', valid_until = now() - interval '1 hour'; update private.wkly_grant_checks set checked_at = now() - interval '25 hours', valid_until = now() - interval '1 hour'"
+test('확인 화면: 끝난 확인을 다시 적으면 두 AI 가 24시간 열린다', async () => {
+  await approve(); await db.exec(late)
+  for (const who of ['chatgpt', 'claude']) {
+    assert.deepEqual((await studio(who)).called, [], who)
+    const s = await confirm(who, who === 'chatgpt' ? 90 : 40); assert.equal(s[who === 'chatgpt' ? 'gptStop' : 'otherStop'], null, who)
+    const c = s.checks[who]; assert.equal(Number(c.balance), who === 'chatgpt' ? 90 : 40); assert.equal(Date.parse(c.until) - Date.parse(c.at), 24 * 3600000)
+    assert.equal((await studio(who)).called.length, 1, who)
+  }
+  assert.equal((await db.query('select count(*)::int n from private.wkly_grant_checks where checked_by = $1', [BOSS])).rows[0].n, 3, '누가 적었는지 남음')
+})
+test('확인 화면: 자동 충전이 켜져 있거나, 금액이 없거나, 까닭 없이 늘었으면 적지 않는다', async () => {
+  await approve(); await db.exec(late)
+  for (const [who, bal, off] of [['chatgpt', 90, false], ['chatgpt', 90, null], ['chatgpt', null, true], ['chatgpt', -1, true], ['chatgpt', 'NaN', true], ['chatgpt', 1000000, true], ['google', 10, true], [null, 10, true], ['chatgpt', 100.01, true], ['claude', 50.01, true]]) await assert.rejects(confirm(who, bal, off), undefined, `${who} ${bal} ${off}`)
+  assert.ok((await hold()).stop); assert.ok((await hold('wkly-draft', 'claude')).stop)
+  assert.equal((await confirm('chatgpt', 120, true, true)).gptStop, null, '새로 받은 무료 크레딧')
+})
+test('확인 화면: 잔액이 모자라면 적어도 열리지 않고, 한도와 시범 기간은 그대로다', async () => {
+  await approve()
+  const terms = async () => (await db.query('select provider, limit_usd, ends_at, expires_at, enabled from private.wkly_editor_policy order by 1')).rows
+  const before = await terms()
+  for (const [who, bal] of [['chatgpt', 7.99], ['chatgpt', 0], ['claude', 4], ['claude', 0]]) { const s = await confirm(who, bal, true, true); assert.ok(s[who === 'chatgpt' ? 'gptStop' : 'otherStop'], `${who} ${bal}`); assert.ok((await hold('wkly-draft', who)).stop) }
+  assert.deepEqual(await terms(), before)
+  assert.equal((await confirm('chatgpt', 8, true, true)).gptStop, null)
+})
+test('확인 화면: 누적과 한도는 다시 적어도 0으로 돌아가지 않는다', async () => {
+  await approve(); await studio('chatgpt', { usage: { input_tokens: 1000, output_tokens: 200 } }); await studio('claude')
+  const was = await boss('wkly_grant_status'); await confirm('chatgpt', 90); const now = await confirm('claude', 40)
+  assert.deepEqual(now.rows, was.rows); assert.equal(Number(now.checks.chatgpt.used), 0)
+  await db.exec("update private.wkly_editor_jobs set actual_usd = 3.98, max_usd = 4 where provider = 'chatgpt'")
+  assert.match((await confirm('chatgpt', 89)).gptStop, /공동 사용 한도/)
+})
+test('확인 화면: 결과를 모르던 요청은 가장 큰 금액으로 세고 풀린다. 방금 보낸 것은 그대로 기다린다', async () => {
+  await approve(); await studio('chatgpt', { lost: true }); assert.ok((await boss('wkly_grant_status')).gptStop)
+  assert.equal((await boss('wkly_grant_status')).checks.chatgpt.open, 1)
+  const max = Number((await db.query('select max_usd from private.wkly_editor_jobs')).rows[0].max_usd)
+  const s = await confirm('chatgpt', 90); assert.equal(s.gptStop, null); assert.equal(Number(s.rows.find(r => r.provider === 'chatgpt').usd), max); assert.equal(s.checks.chatgpt.open, 0)
+  const going = await hold('wkly-draft', 'chatgpt', 'd'.repeat(64)); assert.ok(going.job)
+  assert.match((await confirm('chatgpt', 89)).gptStop, /처리 중/); assert.equal((await db.query('select state from private.wkly_editor_jobs where id = $1', [going.job])).rows[0].state, 'held')
+})
+test('확인 화면: 관리자만 적고, 직원 · AI 팀원 · 서버는 적지 못한다', async () => {
+  await approve()
+  const q = "select public.wkly_grant_confirm('chatgpt', 90, true, false)"
+  for (const [role, user] of [['authenticated', STAFF], ['authenticated', ''], ['anon', ''], ['service_role', ''], ['service_role', BOSS]]) await assert.rejects(as(role, q, [], user), e => e.code === '42501', `${role} ${user}`)
+  await db.query('update profiles set is_agent = true where id = $1', [BOSS])
+  try { await assert.rejects(as('authenticated', q, [], BOSS), e => e.code === '42501') } finally { await db.query('update profiles set is_agent = false where id = $1', [BOSS]) }
+  for (const role of ['authenticated', 'service_role']) await assert.rejects(as(role, 'select * from private.wkly_grant_checks', [], BOSS), e => e.code === '42501')
+})
+test('Claude 잔액에서는 에이전트와 광고 AI 가 쓴 것도 뺀다', async () => {
+  for (const add of ["insert into api_agent_runs(started_at, usd) values (now(), 46.5)", "insert into growth_ai_usage(created_at, reserved_usd) values (now(), 46.5)"]) {
+    await db.exec('delete from api_agent_runs; delete from growth_ai_usage'); await db.exec(`truncate ${TABLES} cascade`); await approve(); await db.exec(add)
+    assert.match((await boss('wkly_grant_status')).otherStop, /잔액이 부족/); assert.deepEqual((await studio('claude')).called, [])
+  }
+  await db.exec('delete from api_agent_runs; delete from growth_ai_usage')
+})
+test('문장 교정도 같은 확인을 거친다', async () => {
+  const edit = (provider, more) => serve('wkly-copy-editor', { document: 'wkly-content-202612', provider, id: 'p1-l1', before: '가상 문장입니다.', instruction: '짧게 고쳐 주세요.' }, more)
+  for (const who of ['chatgpt', 'claude']) assert.deepEqual((await edit(who)).called, [], who)
+  await approve()
+  const r = await edit('chatgpt'); assert.deepEqual([r.status, r.body], [200, { after: '초안입니다' }]); assert.deepEqual([r.called.length, r.called[0].key, r.called[0].org], [1, 'Bearer WKLY_OPENAI_PILOT_KEY', 'org-testtest'])
+  assert.deepEqual((await edit('claude', { role: 'member' })).called, [])
+  await db.exec(late); assert.deepEqual((await edit('claude')).called, [])
+})
+
+test('확인 화면: 쓴 만큼 줄지 않았으면 결제한 돈이 섞였는지 묻는다', async () => {
+  await approve(); await db.exec(`insert into public.ai_usage_log(source, model, usd) values ('agent-chat', '${HAIKU}', 20)`)
+  await assert.rejects(confirm('claude', 45), /기록보다 많이/); await assert.rejects(confirm('claude', 32.01), /기록보다 많이/)
+  assert.equal(Number((await confirm('claude', 32)).checks.claude.balance), 32, '집계가 늦은 만큼은 봐줌')
+})
+test('확인 화면: 적기 전에 시작해 뒤에 끝난 에이전트 실행도 센다', async () => {
+  await approve(); await db.exec('delete from api_agent_runs'); await confirm('claude', 10, true, true)
+  await db.exec("insert into api_agent_runs(started_at, finished_at, usd) values (now() - interval '5 minutes', now() + interval '1 second', 9)")
+  try { const s = await boss('wkly_grant_status'); assert.equal(Number(s.checks.claude.used), 9); assert.match(s.otherStop, /잔액이 부족/) } finally { await db.exec('delete from api_agent_runs') }
+})
+test('확인 화면: 낮춰 둔 한도와 일부러 끈 것은 다시 적어도 그대로다', async () => {
+  await approve(); await db.exec("update private.wkly_gpt_approval set hard_limit_usd = 1; update private.wkly_editor_policy set enabled = false where provider = 'claude'")
+  assert.ok((await confirm('chatgpt', 90)).gptStop); assert.equal(Number((await db.query('select hard_limit_usd from private.wkly_gpt_approval')).rows[0].hard_limit_usd), 1)
+  assert.ok((await confirm('claude', 40)).otherStop); assert.equal((await db.query("select enabled from private.wkly_editor_policy where provider = 'claude'")).rows[0].enabled, false)
+})
+test('확인 화면: 모르던 요청은 한도에도 세고, 그 회사 것만 정리하며, 늦게 온 정산은 두 번 세지 않는다', async () => {
+  await approve(); const a = await hold(); await svc('wkly_editor_finish', a.job, 'unknown', null, 0, 0, 0, 0)
+  await db.exec(`update private.wkly_editor_jobs set max_usd = 3.98; insert into private.wkly_editor_jobs(provider, model, source, signature, state, max_usd) values ('claude', '${HAIKU}', 'wkly-draft', 'x', 'unknown', 0.01)`)
+  assert.match((await confirm('chatgpt', 90)).gptStop, /공동 사용 한도/); assert.equal((await boss('wkly_grant_status')).checks.claude.open, 1)
+  await db.exec('truncate private.wkly_editor_jobs; truncate public.ai_usage_log'); const b = await hold()
+  await db.exec("update private.wkly_editor_jobs set created_at = now() - interval '11 minutes'")
+  assert.equal((await confirm('chatgpt', 89)).gptStop, null)
+  assert.equal((await svc('wkly_editor_finish', b.job, 'done', 'late', 10, 10, 0, 0)).state, 'done'); assert.equal((await db.query('select count(*)::int n from ai_usage_log')).rows[0].n, 1)
+})
+test('확인 화면: 마지막으로 적은 것을 기준으로 하고, 적은 뒤에는 그 전 사용을 빼지 않는다', async () => {
+  await approve(); await confirm('claude', 30); await confirm('claude', 40, true, true); await assert.rejects(confirm('claude', 41.5), /기록보다 많이/)
+  await db.exec(`insert into public.ai_usage_log(created_at, source, model, usd) values (now() - interval '1 minute', 'agent-chat', '${HAIKU}', 20)`)
+  await db.exec("update private.wkly_editor_policy set confirmed_at = now() - interval '1 hour' where provider = 'claude'")
+  assert.equal(Number((await confirm('claude', 20)).checks.claude.used), 0)
+})
+test('확인 화면: 두 AI 를 더한 한도나 이달 한도에 닿으면 열림으로 보이지 않는다', async () => {
+  await approve(); await db.exec(`insert into private.wkly_editor_jobs(provider, model, source, signature, state, max_usd, actual_usd) values ('claude', '${HAIKU}', 'wkly-draft', 'x', 'done', 4, 3.995)`)
+  const s = await confirm('chatgpt', 90); assert.match(s.gptStop, /공동 사용 한도/); assert.match(s.otherStop, /공동 사용 한도/)
+  await db.exec(`truncate ${TABLES} cascade`); await approve(); await db.exec("insert into public.ai_usage_log(source, model, usd) values ('agent-chat', 'm', 195)")
+  const m = await boss('wkly_grant_status'); assert.match(m.gptStop, /한도|몫/); assert.ok((await hold()).stop)
+})
+test('확인 화면: 쓰지 않는 관리자 계정은 적지 못한다', async () => {
+  await approve(); await db.query('update profiles set active = false where id = $1', [BOSS])
+  try { await assert.rejects(confirm('chatgpt', 90), e => e.code === '42501') } finally { await db.query('update profiles set active = true where id = $1', [BOSS]) }
 })
