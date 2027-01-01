@@ -309,7 +309,7 @@ export function createSupabaseApi(url: string, key: string): Api {
     ...lazyApi<ContentPlansApi>(() => import('./contentPlansApi').then(m => m.createSupabaseContentPlansApi(sb)), { contentPlans: 1, saveContentPlan: 1, studioDrafts: 1 }),
     ...lazyApi<AdPhotosApi>(() => import('./studio/adPhotosApi').then(m => m.createSupabaseAdPhotosApi(sb)), { adPhotos: 1, setAdPhotoActive: 1 }),
     ...lazyApi<DraftApi>(() => import('./studio/draftApi').then(m => m.createSupabaseDraftApi(sb)), { listDrafts: 1, saveDraft: 1, setDraft: 1, askTrend: 1 }),
-    ...lazyApi<OutreachApi>(() => import('./studio/outreachApi').then(m => m.createSupabaseOutreachApi(sb)), { outreachDesk: 1, listOutreach: 1, switchOutreach: 1, findPopups: 1, approveOutreach: 1, setOutreach: 1 }),
+    ...lazyApi<OutreachApi>(() => import('./studio/outreachApi').then(m => m.createSupabaseOutreachApi(sb)), { outreachDesk: 1, listOutreach: 1, switchOutreach: 1, findPopups: 1, approveOutreach: 1, setOutreach: 1, permitMails: 1, sendPermitMail: 1 }),
     ...lazyApi<AutoWeekApi>(() => import('./studio/autoWeekApi').then(m => m.createSupabaseAutoWeekApi(sb)), { autoDesk: 1, autoSlots: 1, autoRoundups: 1, autoPopups: 1, setPermit: 1, switchAuto: 1, makeAuto: 1, rewriteHowto: 1, approveAuto: 1, setAuto: 1, readyAuto: 1, saveMeal: 1 }),
     ...lazyApi<AdBatchApi>(() => import('./studio/adBatchApi').then(m => m.createSupabaseAdBatchApi(sb)), { adBatchDesk: 1, adBatches: 1, makeAdBatch: 1, decideAdBatch: 1, switchAdBatch: 1 }),
     ...createSupabaseReelPublishApi(sb),

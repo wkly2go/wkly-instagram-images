@@ -9,6 +9,8 @@ export type Series = typeof SERIES[number]
 /** 시리즈마다 글의 짜임이 다름 (2026-12-28 대표 '루트와 큐레이션 핫스팟 각 기사의 성격에 맞게 다시 기사 작성해')
  *  route 도는 순서대로 한 곳씩: 번호 · 글 · 방문 정보 표 · 다음 곳으로 가는 길 / spot 찍는 자리마다: 번호 = 사진 번호 · 서는 자리, 사진이 글보다 먼저 / 그 밖(CURATION)은 고른 까닭과 볼 것을 문단으로 */
 export type StoryForm = 'route' | 'spot' | ''
+/** 홈페이지에 보이는 이름. 루트 기사는 특집기사가 아니라 '팝업 순례' 묶음(2027-01-01 대표 '루트는 특집기사로 묶지 말고 팝업 순례로 만들어'). 저장하는 시리즈 값은 그대로 — 홈페이지 코드 wk-story 가 그 값으로 묶음을 나눔 */
+export const labelOf = (s: Series): string => (s === 'WHAT’S ROUTE' ? '팝업 순례' : s)
 export const formOf = (s: Series): StoryForm => (s === 'WHAT’S ROUTE' ? 'route' : s === 'WHAT’S SPOT' ? 'spot' : '')
 export interface StoryPhoto { from: 'popup' | 'studio'; id: string; cap: string }
 export interface StoryPart { h: string; body: string; /** 한 줄에 하나. ROUTE 는 다음 곳으로 가는 길, SPOT 은 서는 자리 */ steps: string; /** 가격 · 메뉴처럼 견줄 것: '이름: 값' 한 줄에 하나 (예전 글에는 없음) */ table?: string; photo: StoryPhoto | null }
@@ -160,7 +162,7 @@ export function storyHtml(d: StoryDoc): string {
   const more = d.more.h.trim() || d.more.body.trim() ? `${open(d.more.h)}${paras(d.more.body)}</div>` : ''
   const key = d.key.length ? `<div class="wka-key"><h2>확인한 날짜와 출처</h2><ul>${d.key.map(k => `<li><b>${whole(k.text.trim())}</b><span>${day(k.asof)} 기준 · 출처 ${k.url.trim() ? link(k.url.trim(), k.from.trim()) : esc(k.from.trim())}</span></li>`).join('')}</ul></div>` : ''
   const shot = d.cover?.cap.trim() ? `<p><b>첫 사진</b> ${esc(d.cover.cap.trim())}</p>` : ''
-  return `<div class="wka${form && ` wka-${form}`}">${top}<div class="wka-head"><div class="wka-lead"><p class="wka-chips"><span>${esc(d.series)}</span>${d.region.trim() ? ` <span>${esc(d.region.trim())}</span>` : ''}</p><p>${whole(plain(d.lead))}</p><p class="wka-by">글 ${esc(d.writer.trim())} · 사진 ${esc(d.photoBy.trim())}</p></div><div class="wka-side">${table(d.facts, 'wka-info')}${act}</div></div>`
+  return `<div class="wka${form && ` wka-${form}`}">${top}<div class="wka-head"><div class="wka-lead"><p class="wka-chips"><span>${esc(labelOf(d.series))}</span>${d.region.trim() ? ` <span>${esc(d.region.trim())}</span>` : ''}</p><p>${whole(plain(d.lead))}</p><p class="wka-by">글 ${esc(d.writer.trim())} · 사진 ${esc(d.photoBy.trim())}</p></div><div class="wka-side">${table(d.facts, 'wka-info')}${act}</div></div>`
     + (form === 'spot' ? slide : '') + `<div class="wka-text">${parts}${more}</div>${form === 'spot' ? '' : slide}<div class="wka-end"><div class="wka-see">${paras(d.see)}</div></div>`
     + `<div class="wka-foot">${key}<div class="wka-src"><p><b>글</b> ${esc(d.writer.trim())}</p><p><b>사진</b> ${esc(d.photoBy.trim())}</p>${shot}<p><b>자료</b> ${lines(d.sources).map(sourceOf).join(', ')}</p></div></div></div>`
 }
