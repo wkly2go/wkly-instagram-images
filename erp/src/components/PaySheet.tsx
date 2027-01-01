@@ -11,7 +11,7 @@ import { useAction, useApp } from '../lib/app'
 import { todayKey } from '../lib/date'
 import { categoryForDirection, isOverdue, supply, withSalesCategory } from '../lib/finance'
 import { payeeMemory } from '../lib/payeeMemory'
-import { CONTRACT_TYPES, PAYMENT_STATUSES, TAX_INVOICE_STATES, type Payment } from '../lib/types'
+import { CONTRACT_TYPES, contractLabel, PAYMENT_STATUSES, TAX_INVOICE_STATES, type Payment } from '../lib/types'
 
 const order = (p: Payment) => p.requested_date ?? p.due_date ?? p.paid_date ?? p.created_at.slice(0, 10)
 const money = (n: number | null | undefined) => (n ? n.toLocaleString('ko-KR') : '')
@@ -150,7 +150,7 @@ export function PaySheet({ rows, all, projectId, sel, setSel, onOpen }: { rows: 
               setD({ contract_type: t, vat: autoVat(draft.amount ?? 0, t) })
             }} aria-label="계약형태">
               <option value="">–</option>
-              {CONTRACT_TYPES.map(t => <option key={t}>{t}</option>)}
+              {CONTRACT_TYPES.map(t => <option key={t} value={t}>{contractLabel(t)}</option>)}
             </select>
           </Cell>
           <Cell f="bank"><input className="ps-in" value={draft.bank_name ?? ''} onChange={e => setD({ bank_name: e.target.value || null })} onKeyDown={onKey} aria-label="은행" /></Cell>
@@ -313,7 +313,7 @@ function Row({ p, late, checked, onCheck, save, remember, onOpen }: { p: Payment
           save({ contract_type: t, vat: autoVat(p.amount, t) })
         }} aria-label="계약형태">
           <option value="">–</option>
-          {CONTRACT_TYPES.map(t => <option key={t}>{t}</option>)}
+          {CONTRACT_TYPES.map(t => <option key={t} value={t}>{contractLabel(t)}</option>)}
         </select>
       </Cell>
       <Cell f="bank">{text('bank_name', '', '은행')}</Cell>

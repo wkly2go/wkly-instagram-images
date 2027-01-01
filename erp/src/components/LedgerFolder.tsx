@@ -1,11 +1,11 @@
-import { getCompany, type CompanyKey } from '../lib/company'
+import { companyOfInvoice, companyOfProject, getCompany, type CompanyKey } from '../lib/company'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ExternalLink, FolderPlus, RefreshCw, Upload } from 'lucide-react'
 import { useApp } from '../lib/app'
 import { driveApi, driveIdOf, listChildren, newFolder, FOLDER_MIME, type GFile } from '../lib/gdrive'
 import { fileKind, scanDriveFolder, sheetsInZip, LEDGER_FILE_RE, SECURE_MAIL_RE, type ScannedFile, REFERENCE_RE } from '../lib/folderScan'
 import { runSettlement } from '../lib/invoiceSettle'
-import { attachEvidence, classify, detectKind, learnFrom, learnKey, parseInvoiceSummary, setLearned, setStaffNames, parseBank, parseCardLike, readGrid, type Evidence, type LedgerRow } from '../lib/ledgerImport'
+import { attachEvidence, classify, datedRows, detectKind, dropRepeated, learnFrom, learnKey, parseInvoiceSummary, setLearned, setStaffNames, parseBank, parseCardLike, readGrid, type Evidence, type LedgerRow } from '../lib/ledgerImport'
 import { LEDGER_CATEGORIES, LEDGER_TRANSFER_CATEGORIES, type LedgerEntry, type LedgerFile, type Payment } from '../lib/types'
 import { parseHometax } from './TaxInvoices'
 import { Button } from './ui'
@@ -35,6 +35,14 @@ async function download(token: string, f: GFile): Promise<{ data: ArrayBuffer; n
 
 /** 파일 읽는 법을 마지막으로 바꾼 날 — 그 전에 못 읽은 파일은 다시 시도 */
 const READER_VERSION = '2026-11-12T01:00:00'
+/**
+ * 우리은행 파일을 나간 돈까지 읽게 고친 날 (2027-01-01 — '지급(원)' 칸을 몰라 들어온 돈만 장부에 있었음).
+ * 그 전에 읽은 우리은행 파일은 한 번만 다시 읽음 · 이미 있는 줄은 중복 막기 번호가 같아 다시 들어가지 않음
+ */
+const WOORI_FIX = '2027-01-01T03:30:00'
+/** 회계 자료 폴더 안에서 이름에 '위클리'가 든 폴더 · 파일은 더위클리 장부로 */
+const TW_PATH = /위클리|워클리/
+const companyOfPath = (path: string, name: string): CompanyKey => (TW_PATH.test(`${path} ${name}`.normalize('NFC')) ? 'TW' : 'AR')
 
 export interface ImportResult {
   files: number
@@ -56,7 +64,8 @@ async function runLedgerImport(api: ReturnType<typeof useApp>['api'], onStep?: (
   // 형식을 못 알아본 파일은 읽는 법이 나아지면 다시 시도
   // (읽는 법이 바뀐 2026-11-12 이후에 다시 못 읽은 파일은 매번 다시 받지 않음)
   const failed = (d: LedgerFile) => d.kind === '알 수 없음' || (d.rows === 0 && (d.kind === '은행' || d.kind === '카드'))
-  const doneKey = new Set(done.filter(d => !failed(d) || (d.processed_at ?? '') >= READER_VERSION).map(d => `${d.drive_file_id}|${d.modified_time ?? ''}`))
+  const halfRead = (d: LedgerFile) => d.kind === '은행' && /우리/.test(d.name.normalize('NFC')) && (d.processed_at ?? '') < WOORI_FIX
+  const doneKey = new Set(done.filter(d => !halfRead(d) && (!failed(d) || (d.processed_at ?? '') >= READER_VERSION)).map(d => `${d.drive_file_id}|${d.modified_time ?? ''}`))
   // 폴더 전체(하위 폴더 끝까지) 읽기 — 대표 지시 2026-11-12
   onStep?.('폴더 전체 살펴보는 중')
   const { files } = await scanDriveFolder(token, [folder.root, folder.bank, folder.hometax])
@@ -67,7 +76,7 @@ async function runLedgerImport(api: ReturnType<typeof useApp>['api'], onStep?: (
   for (const x of fresh) {
     const f = x.file
     if (x.kind === '장부 자료') {
-      inputs.push({ id: f.id, name: f.name, modified: f.modifiedTime ?? null, load: () => download(token, f) })
+      inputs.push({ id: f.id, name: f.name, modified: f.modifiedTime ?? null, company: companyOfPath(x.path, f.name), load: () => download(token, f) })
       continue
     }
     // zip: 풀어서 안의 엑셀 · CSV 를 하나씩 기입
@@ -75,15 +84,22 @@ async function runLedgerImport(api: ReturnType<typeof useApp>['api'], onStep?: (
     try {
       const { data } = await download(token, f)
       const inner = await sheetsInZip(data)
-      inner.forEach((e, i) => inputs.push({ id: `${f.id}#${i}`, name: e.name, modified: f.modifiedTime ?? null, load: async () => ({ data: e.data, name: e.name }) }))
+      inner.forEach((e, i) => inputs.push({ id: `${f.id}#${i}`, name: e.name, modified: f.modifiedTime ?? null, company: companyOfPath(x.path, f.name), load: async () => ({ data: e.data, name: e.name }) }))
       await api.saveLedgerFile({ drive_file_id: f.id, name: f.name, kind: '압축', modified_time: f.modifiedTime ?? null, rows: 0, added: 0, note: inner.length ? `안의 엑셀 · CSV ${inner.length}개를 따로 기입` : '안에 엑셀 · CSV 없음' })
     } catch (e) {
       errors.push(`${f.name}: ${e instanceof Error ? e.message : String(e)}`)
     }
   }
-  // 드라이브 '회계 자료' 폴더는 아트리어 자료 (2026-11-18 회사 구분) — 더위클리를 고른 채 열어도 아트리어 장부로
-  const r = await processLedgerFiles(api, inputs, onStep, 'AR')
-  return { ...r, errors: [...errors, ...r.errors] }
+  // 드라이브 '회계 자료' 폴더는 아트리어 자료 (2026-11-18 회사 구분) — 그 안의 '더위클리…' 폴더만 더위클리 장부로 (2027-01-01)
+  const sum: ImportResult = { files: 0, added: 0, skipped: 0, review: 0, evidence: 0, errors }
+  for (const company of ['AR', 'TW'] as CompanyKey[]) {
+    const list = inputs.filter(i => i.company === company)
+    if (!list.length) continue
+    const r = await processLedgerFiles(api, list, onStep, company)
+    for (const k of ['files', 'added', 'skipped', 'review', 'evidence'] as const) sum[k] += r[k]
+    sum.errors.push(...r.errors)
+  }
+  return sum
 }
 
 /** 끌어다 놓은 것에 폴더가 섞여 있으면 안의 파일까지 모두 꺼냄 (대표 2026-11-11 '자료올리기에 폴더를 넣었는데 오류') */
@@ -108,11 +124,11 @@ async function filesFromDrop(dt: DataTransfer): Promise<File[]> {
 }
 
 /** 급여 분류용 이름: 팀원 + 장부에서 이미 인건비로 분류된 상대방 */
-async function loadStaff(api: ReturnType<typeof useApp>['api']) {
+async function loadStaff(api: ReturnType<typeof useApp>['api'], company?: CompanyKey) {
   const y = new Date().getFullYear()
   const [people, rows] = await Promise.all([
     api.listProfiles().catch(() => []),
-    api.listLedger(`${y - 2}-01-01`, `${y}-12-31`).catch(() => [] as LedgerEntry[]),
+    api.listLedger(`${y - 2}-01-01`, `${y}-12-31`, company).catch(() => [] as LedgerEntry[]),
   ])
   setStaffNames([...people.map(p => p.name), ...rows.filter(r => r.category === '인건비' && r.counterparty).map(r => r.counterparty!)])
   // 사람이 고른 분류 기억 (2026-12-22) — 같은 거래처가 다시 오면 그 분류로
@@ -123,13 +139,17 @@ interface LedgerInput {
   id: string
   name: string
   modified: string | null
+  company?: CompanyKey
   load: () => Promise<{ data: ArrayBuffer; name: string }>
 }
 /** 파일들을 읽어 분류 · 기입 (드라이브 폴더 · 직접 올리기 공통) */
 async function processLedgerFiles(api: ReturnType<typeof useApp>['api'], inputs: LedgerInput[], onStep?: (s: string) => void, company: CompanyKey = getCompany() === 'TW' ? 'TW' : 'AR'): Promise<ImportResult> {
   const res: ImportResult = { files: 0, added: 0, skipped: 0, review: 0, evidence: 0, errors: [] }
-  const payments: Payment[] = await api.listPayments().catch(() => [] as Payment[])
-  await loadStaff(api)
+  const [allPayments, projects] = await Promise.all([api.listPayments().catch(() => [] as Payment[]), api.listProjects().catch(() => [])])
+  // 결제 대장도 그 회사 것만 맞춰 봄 (프로젝트가 없으면 아트리어)
+  const coOf = new Map(projects.map(p => [p.id, companyOfProject(p)]))
+  const payments = allPayments.filter(p => ((p.project_id ? coOf.get(p.project_id) : null) ?? 'AR') === company)
+  await loadStaff(api, company)
   const evidence: Evidence[] = []
   let minDate = '9999-12-31'
   let maxDate = '0000-01-01'
@@ -158,7 +178,11 @@ async function processLedgerFiles(api: ReturnType<typeof useApp>['api'], inputs:
       const { kind, grid, hi } = detectKind(grids, name)
       let rows: LedgerRow[] = []
       let note = ''
-      if (kind === '은행') rows = await parseBank(grid, hi, name, f.id, payments)
+      if (kind === '은행') {
+        rows = await parseBank(grid, hi, name, f.id, payments, company)
+        const lost = datedRows(grid) - rows.length
+        if (lost > Math.max(2, rows.length * 0.1)) note = `날짜가 있는 줄 가운데 ${lost}줄은 금액을 못 읽음 — 원본과 비교해 주세요`
+      }
       else if (kind === '카드' || kind === '현금영수증') {
         const r = await parseCardLike(grid, hi, kind, payments, name, f.modified)
         rows = r.rows
@@ -193,7 +217,7 @@ async function processLedgerFiles(api: ReturnType<typeof useApp>['api'], inputs:
       // PDF 카드 명세서: 같은 카드 결제가 엑셀로 이미 들어가 있으면(날짜 · 금액 · 카드 같음) 다시 넣지 않음 — 가맹점 이름 표기가 달라 중복 막기 번호가 다름
       if (rows.length && /\.(pdf|html?|eml)$/i.test(name) && kind === '카드') {
         const ds = rows.map(r => r.entry_date).sort()
-        const have = (await api.listLedger(ds[0], ds[ds.length - 1])).filter(x => x.method === '카드')
+        const have = (await api.listLedger(ds[0], ds[ds.length - 1], company)).filter(x => x.method === '카드')
         const refs = new Set(rows.map(r => r.source_ref))
         const left = new Map<string, number>()
         const key = (x: { entry_date: string; amount: number; direction: string; account?: string | null }) => `${x.entry_date}|${x.amount}|${x.direction}|${x.account ?? ''}`
@@ -206,6 +230,14 @@ async function processLedgerFiles(api: ReturnType<typeof useApp>['api'], inputs:
           return false
         })
         if (before > rows.length) note = `이미 엑셀로 들어간 카드 결제 ${before - rows.length}건은 건너뜀`
+        res.skipped += before - rows.length
+      }
+      // 은행: 파일이 달라도 날짜 · 금액 · 잔액이 같은 줄은 같은 거래 (통장 이름이나 내용 표기가 달라 두 번 들어가던 것)
+      if (kind === '은행' && rows.length) {
+        const ds = rows.map(r => r.entry_date).sort()
+        const have = (await api.listLedger(ds[0], ds[ds.length - 1], company)).filter(x => x.method === '계좌' && x.balance_after != null)
+        const before = rows.length
+        rows = dropRepeated(rows, have)
         res.skipped += before - rows.length
       }
       for (const r of rows) {
@@ -232,7 +264,7 @@ async function processLedgerFiles(api: ReturnType<typeof useApp>['api'], inputs:
   if (res.added && minDate <= maxDate) {
     const d = (s: string, n: number) => new Date(Date.parse(s) + n * 864e5).toISOString().slice(0, 10)
     const known = new Set(evidence.map(e => e.ref))
-    for (const t of await api.listTaxInvoices().catch(() => []))
+    for (const t of (await api.listTaxInvoices().catch(() => [])).filter(i => companyOfInvoice(i) === company))
       if (t.write_date >= d(minDate, -45) && t.write_date <= d(maxDate, 45) && !known.has(t.approval_no) && t.total)
         evidence.push({ date: t.write_date, direction: t.direction === '매입' ? '출금' : '입금', total: Math.abs(t.total), supply: Math.abs(t.supply), vat: Math.abs(t.vat), partner: t.partner_name ?? '', kind: '세금계산서', ref: t.approval_no })
   }
@@ -242,7 +274,7 @@ async function processLedgerFiles(api: ReturnType<typeof useApp>['api'], inputs:
     const from = [minDate, ...evidence.map(e => e.date)].sort()[0]
     const to = [maxDate, ...evidence.map(e => e.date)].sort().reverse()[0]
     const d = (s: string, n: number) => new Date(Date.parse(s) + n * 864e5).toISOString().slice(0, 10)
-    const list = await api.listLedger(d(from, -60), d(to, 60))
+    const list = await api.listLedger(d(from, -60), d(to, 60), company)
     const target = list.filter(r => !r.evidence && !r.is_transfer)
     // 이미 어느 줄에 붙은 계산서는 다시 붙이지 않음 (같은 금액 · 45일 안에 증빙 붙은 줄이 있으면 붙은 것으로 봄)
     const attached = list.filter(r => r.evidence === '세금계산서')
@@ -462,7 +494,7 @@ export function LedgerFolder({ onExpired }: { onExpired: () => void }) {
         const card = r.method === '카드'
         const desc = card ? r.counterparty ?? '' : [r.counterparty, r.memo].filter(Boolean).join(' · ')
         // 카드 취소(들어온 돈)는 같은 가게의 출금 규칙으로 알아보고 '이자 · 환급'으로
-        const k = classify(desc, card && r.direction === '입금' ? '출금' : r.direction, r.amount, r.entry_date, [])
+        const k = classify(desc, card && r.direction === '입금' ? '출금' : r.direction, r.amount, r.entry_date, [], r.company)
         if (k.needs_review) continue
         const category = card && r.direction === '입금' ? '이자 · 환급' : k.category
         await api.saveLedger({ id: r.id, category, needs_review: false, is_transfer: card ? false : k.is_transfer } as Partial<LedgerEntry> as LedgerEntry)

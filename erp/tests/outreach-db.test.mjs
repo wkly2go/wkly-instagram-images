@@ -48,7 +48,7 @@ before(async () => {
   const only = await readFile(new URL('../supabase/migrations/20261230320000_outreach_tour_only.sql', import.meta.url), 'utf8')
   assert.equal(only.split(clock).length, 2)
   for (let i = 0; i < 2; i++) await db.exec(only.replace(clock, "coalesce(current_setting('t.shut',true),'')='1'"))
-  const permit = await readFile(new URL('../supabase/migrations/20270101040000_schedule_permit.sql', import.meta.url), 'utf8')
+  const permit = await readFile(new URL('../supabase/migrations/20270101045000_schedule_permit.sql', import.meta.url), 'utf8')
   assert.equal(permit.split(clock).length, 2)
   for (let i = 0; i < 2; i++) await db.exec(permit.replace(clock, "coalesce(current_setting('t.shut',true),'')='1'"))
 })

@@ -105,7 +105,7 @@ function Tiles({ s, loading }: { s: LaborSum; loading: boolean }) {
 function MonthTable({ rows, pname, onOpen }: { rows: LaborRow[]; pname: (id: string) => string; onOpen: (id: string) => void }) {
   if (!rows.length) return <p className="ll-empty">이 달에 적힌 노무비가 없습니다.</p>
   const sections: [string, LaborRow[]][] = [
-    ['사업소득 (3.3%)', rows.filter(r => (r.info?.kind ?? (r.p.contract_type === '사업소득(3.3%)' ? '사업' : '일용')) === '사업')],
+    ['사업소득', rows.filter(r => (r.info?.kind ?? (r.p.contract_type === '사업소득(3.3%)' ? '사업' : '일용')) === '사업')],
     ['일용근로소득', rows.filter(r => (r.info?.kind ?? (r.p.contract_type === '사업소득(3.3%)' ? '사업' : '일용')) === '일용')],
   ]
   return (

@@ -11,7 +11,7 @@ import { Plus, Split } from 'lucide-react'
 import { useAction, useApp } from '../lib/app'
 import { manwon, shortDate, todayKey } from '../lib/date'
 import { contractKey, contractRows, isDone, isOverdue, projectMoney, supply } from '../lib/finance'
-import type { BudgetLine, Payment, ProjectFinance } from '../lib/types'
+import { contractLabel, type BudgetLine, type Payment, type ProjectFinance } from '../lib/types'
 import { askText } from './Ask'
 import { AccountCell } from './PayDash'
 import { Meter } from './charts'
@@ -303,7 +303,7 @@ export function PayGroups({ rows, all, lines, finance, sel, setSel, onOpen, onNe
                         {p.title}
                       </span>
                       <span className="t-cap truncate" style={{ display: 'block', maxWidth: 360 }} title={p.memo ?? undefined}>
-                        {[word, p.contract_type, p.is_estimate ? '예상 비용' : null, p.memo].filter(Boolean).join(' · ') || '–'}
+                        {[word, p.contract_type && contractLabel(p.contract_type), p.is_estimate ? '예상 비용' : null, p.memo].filter(Boolean).join(' · ') || '–'}
                       </span>
                     </td>
                     <td className={`num ${p.amount < 0 ? 'red' : ''}`}>{p.amount.toLocaleString('ko-KR')}</td>
