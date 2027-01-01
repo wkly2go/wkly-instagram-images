@@ -1873,13 +1873,17 @@ html.detail-wide .web-panel { max-width: 24vw; }
 .web-panel-search { display: flex !important; width: auto !important; margin: 6px 10px 2px; flex: none; }
 /* 업무 일지 입력칸 (2026-10-28 사용성 개선) */
 .log-composer { border-top: 1px solid var(--line); padding: 10px 12px; background: var(--white); }
-.log-composer-top { gap: 6px; flex-wrap: nowrap; }
+/* 쓰는 칸 아래 고르기 · 단추 줄 — 높이를 하나로, 마지막 단추는 늘 오른쪽 끝 */
+.log-bar { --bar-h: 34px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.log-bar > .pick { flex: 1 1 130px; min-width: 0; }
+.log-bar > .pick .pick-list { bottom: auto; top: calc(100% + 4px); }
+.log-bar > .btn { margin-left: auto; white-space: nowrap; }
+.log-bar > .btn ~ .btn { margin-left: 0; }
+.log-bar :is(.btn, .chip, .input, .select):is(#_, *) { height: var(--bar-h); min-height: var(--bar-h); box-sizing: border-box; }
+@media (max-width: 640px) { .log-bar { --bar-h: 40px; } }
 .log-kind { width: auto; min-width: 96px; flex: none; }
 .log-min { width: 56px !important; flex: none; }
 .log-text { min-height: 52px; resize: vertical; }
-.log-links { gap: 6px; flex-wrap: wrap; }
-.log-links .pick { flex: 1 1 140px; min-width: 0; }
-.log-links .pick-list { bottom: auto; top: calc(100% + 4px); }
 .late-pill { margin-left: 4px; padding: 0 6px; border-radius: 999px; background: var(--red, var(--red)); color: var(--white); font-size: var(--fs-cap); font-weight: 600; }
 .pick-section { display: flex; justify-content: space-between; margin: 4px 6px 0; padding: 4px 2px 2px; border-bottom: 2px solid; font-size: var(--fs-cap); font-weight: 600; }
 .pick-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
