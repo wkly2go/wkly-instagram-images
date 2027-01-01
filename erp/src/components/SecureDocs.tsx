@@ -17,6 +17,8 @@ const day = (iso: string) => { const k = toDateKey(iso); return `${k.slice(5, 7)
 const say = (e: unknown, other: string) => (e instanceof Error && e.message ? e.message : other)
 /** 파일 이름에서 만든 제목 (120자까지) */
 const plain = (name: string) => name.normalize('NFC').replace(/\.[^.]+$/, '').slice(0, 120) || name.slice(0, 120)
+/** 못 했다고 알리고, 잠겨서 그런 것이면 화면도 닫는다 */
+type Fail = (message: string, e?: unknown) => void
 const canView = (d: SecureDoc) => isPdf(d.file_name, d.mime) || isImage(d.file_name, d.mime)
 
 export default function SecureDocs() {
@@ -139,12 +141,12 @@ function Opened({ sec, owner, end, onLock }: { sec: SecureApi; owner: boolean; e
       </div>
       {docs.error ? <Empty>불러오지 못했습니다. {docs.error}</Empty> : docs.loading && !docs.data.length ? <Empty>불러오는 중</Empty> : !list.length ? <Empty>{docs.data.length ? '맞는 문서가 없습니다.' : '아직 올린 보안 문서가 없습니다.'}</Empty>
         : <DocTable><tbody>{list.map(d => <DocRow key={d.id} doc={asDoc(d)} who={profileName(d.created_by)} day={day(d.created_at)} openLabel="보기" onView={() => open(d)} onDownload={() => void download(d)} onEdit={d.mine ? () => setEdit(d) : undefined} onRemove={d.mine ? () => void remove(d) : undefined} />)}</tbody></DocTable>}
-      {(files || edit) && <FileForm sec={sec} files={files ?? undefined} doc={edit ?? undefined} onClose={() => { setFiles(null); setEdit(null); reload() }} />}
+      {(files || edit) && <FileForm sec={sec} files={files ?? undefined} doc={edit ?? undefined} onFail={toast} onClose={() => { setFiles(null); setEdit(null); reload() }} />}
       {view && <Viewer sec={sec} doc={view} onClose={() => setView(null)} onDownload={() => void download(view)} />}
-      {box === 'people' && <People sec={sec} onClose={() => setBox(null)} />}
+      {box === 'people' && <People sec={sec} onFail={toast} onClose={() => setBox(null)} />}
       {box === 'log' && <Logs sec={sec} onClose={() => setBox(null)} />}
       {box === 'pass' && <Modal title="비밀번호 바꾸기" onClose={() => setBox(null)}><PassForm sec={sec} onDone={() => { setBox(null); shut() }} /></Modal>}
-      {box === 'move' && <Move sec={sec} onClose={() => { setBox(null); reload() }} />}
+      {box === 'move' && <Move sec={sec} onFail={toast} onClose={() => { setBox(null); reload() }} />}
     </>
   )
 }
@@ -157,7 +159,7 @@ function Viewer({ sec, doc, onClose, onDownload }: { sec: SecureApi; doc: Secure
   return <DocViewer doc={d} load={load} onClose={onClose} onDownload={onDownload} />
 }
 
-function FileForm({ sec, files, doc, onClose }: { sec: SecureApi; files?: File[]; doc?: SecureDoc; onClose: () => void }) {
+function FileForm({ sec, files, doc, onFail, onClose }: { sec: SecureApi; files?: File[]; doc?: SecureDoc; onFail: Fail; onClose: () => void }) {
   const { toast } = useApp()
   const one = files?.length === 1
   const [v, setV] = useState<SecureInput>(doc ? { title: doc.title, note: doc.note, company: doc.company } : { title: one ? plain(files![0].name) : '', note: '', company: '공통' }), [busy, setBusy] = useState(false)
@@ -168,7 +170,7 @@ function FileForm({ sec, files, doc, onClose }: { sec: SecureApi; files?: File[]
       if (doc) await sec.edit(doc.id, v)
       else for (const f of files!) { await sec.add(f, { ...v, title: (one ? v.title.trim() : '') || plain(f.name) }); done++ }
       toast(doc ? '고쳤습니다.' : `${done}개를 올렸습니다.`); onClose()
-    } catch (e) { toast(`${done ? `${done}개는 올렸습니다. ` : ''}${say(e, '저장하지 못했습니다.')}`); setBusy(false); if (done) onClose() }
+    } catch (e) { onFail(`${done ? `${done}개는 올렸습니다. ` : ''}${say(e, '저장하지 못했습니다.')}`, e); setBusy(false); if (done) onClose() }
   }
   return (
     <Modal title={doc ? '문서 고치기' : `보안 문서 ${files!.length}개 올리기`} onClose={onClose} actions={<button type="button" className="btn btn-blue" disabled={busy || (!!doc && !v.title.trim())} onClick={() => void go()}>{busy ? '저장 중' : doc ? '저장' : '올리기'}</button>}>
@@ -181,10 +183,10 @@ function FileForm({ sec, files, doc, onClose }: { sec: SecureApi; files?: File[]
   )
 }
 
-function People({ sec, onClose }: { sec: SecureApi; onClose: () => void }) {
-  const { profiles, toast } = useApp()
+function People({ sec, onFail, onClose }: { sec: SecureApi; onFail: Fail; onClose: () => void }) {
+  const { profiles } = useApp()
   const [tick, setTick] = useState(0), on = useAsync<string[]>(() => sec.people(), [sec, tick], []), [busy, setBusy] = useState('')
-  const flip = async (id: string, next: boolean) => { setBusy(id); try { await sec.allow(id, next) } catch (e) { toast(say(e, '바꾸지 못했습니다.')) } finally { setBusy(''); setTick(t => t + 1) } }
+  const flip = async (id: string, next: boolean) => { setBusy(id); try { await sec.allow(id, next) } catch (e) { onFail(say(e, '바꾸지 못했습니다.'), e) } finally { setBusy(''); setTick(t => t + 1) } }
   const team = profiles.filter(p => p.active && !p.is_agent)
   return (
     <Modal title="열람할 사람" onClose={onClose}>
@@ -197,19 +199,21 @@ function People({ sec, onClose }: { sec: SecureApi; onClose: () => void }) {
 
 function Logs({ sec, onClose }: { sec: SecureApi; onClose: () => void }) {
   const { profileName } = useApp()
-  const log = useAsync(() => sec.log(), [sec], []), [more, setMore] = useState<SecureLog[]>([]), [end, setEnd] = useState(false)
+  const log = useAsync(() => sec.log(), [sec], []), [more, setMore] = useState<SecureLog[]>([]), [end, setEnd] = useState(false), [busy, setBusy] = useState(false), [bad, setBad] = useState('')
+  useEffect(() => { setMore([]); setEnd(false) }, [log.data])
   const rows = [...log.data, ...more]
-  const next = async () => { try { const r = await sec.log(rows.at(-1)?.id); setMore(m => [...m, ...r]); setEnd(r.length < 200) } catch { setEnd(true) } }
+  const next = async () => { setBusy(true); setBad(''); try { const r = await sec.log(rows.at(-1)?.id); setMore(m => [...m, ...r]); setEnd(r.length < 200) } catch (e) { setBad(say(e, '더 불러오지 못했습니다.')) } finally { setBusy(false) } }
   return (
     <Modal title="열람 기록" onClose={onClose} wide>
       {log.error ? <Empty>{log.error}</Empty> : log.loading ? <Loading /> : <ul className="sec-log">{rows.map(l => <li key={l.id}><span>{dateTimeLabel(l.at)}</span><b>{profileName(l.user_id)}</b><span>{l.what}</span><span>{l.title}</span></li>)}</ul>}
-      {log.data.length >= 200 && !end && <button type="button" className="btn btn-sm" onClick={() => void next()}>더 보기</button>}
+      {log.data.length >= 200 && !end && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => void next()}>{busy ? '불러오는 중' : '더 보기'}</button>}
+      {bad && <p role="alert" className="t-red">{bad}</p>}
     </Modal>
   )
 }
 
 /** '관리자만 보기'로 둔 회사 자료를 보안 문서로. 새 자리에 다 올린 것을 확인한 뒤에만 회사 자료에서 지운다 */
-function Move({ sec, onClose }: { sec: SecureApi; onClose: () => void }) {
+function Move({ sec, onFail, onClose }: { sec: SecureApi; onFail: Fail; onClose: () => void }) {
   const { api, bump, toast } = useApp()
   const docs = useAsync<CompanyDoc[]>(() => api.listCompanyDocs(), [api], [])
   const [on, setOn] = useState<string[]>([]), [busy, setBusy] = useState('')
@@ -220,13 +224,14 @@ function Move({ sec, onClose }: { sec: SecureApi; onClose: () => void }) {
     try {
       for (const d of list.filter(x => on.includes(x.id))) {
         setBusy(`${n + 1} / ${on.length} 옮기는 중`)
+        if (d.note.length > 200) throw new Error(`'${d.title}' 의 메모가 200자를 넘습니다. 줄인 뒤 옮겨 주세요.`)
         const b = await api.companyDocBlob(d)
         if (b.size !== d.file_size && d.file_size > 0) throw new Error(`'${d.title}' 파일을 다 받지 못했습니다.`)
-        await sec.add(new File([b], d.file_name, { type: d.mime || b.type }), { title: d.title.slice(0, 120), note: d.note.slice(0, 200), company: d.company })
+        await sec.add(new File([b], d.file_name, { type: d.mime || b.type }), { title: d.title.slice(0, 120), note: d.note, company: d.company })
         n++; await api.dropCompanyDoc(d)
       }
       toast(`${n}개를 옮겼습니다.`)
-    } catch (e) { toast(`${n}개를 옮기고 멈췄습니다. ${say(e, '다시 해 주세요.')}`) }
+    } catch (e) { onFail(`${n}개를 옮기고 멈췄습니다. ${say(e, '다시 해 주세요.')}`, e) }
     bump(); onClose()
   }
   return (

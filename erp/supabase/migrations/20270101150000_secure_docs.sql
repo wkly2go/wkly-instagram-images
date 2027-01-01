@@ -88,18 +88,20 @@ create or replace function public.secure_docs_lock() returns void language sql s
   delete from private.secure_unlock where user_id = auth.uid() and session_id = private.secure_session() $$;
 /* 정하기 · 바꾸기: 관리자만. 이미 있으면 지금 비밀번호를 넣거나, 잊었으면 방금 다시 로그인했어야 한다. 바꾸면 모두 잠긴다 */
 create or replace function public.secure_docs_password(p_new text, p_now text default null) returns void language plpgsql security definer set search_path = '' as $$
+declare h text;
 begin
   if not private.secure_owner() then raise exception '비밀번호는 관리자만 정할 수 있습니다.' using errcode = '42501'; end if;
   if length(coalesce(p_new, '')) < 8 or octet_length(p_new) > 72 then raise exception '비밀번호는 8자부터 정해 주세요. 너무 길면 줄여 주세요.'; end if;
+  h := extensions.crypt(p_new, extensions.gen_salt('bf', 10)); -- 확인보다 먼저: 걸린 시간으로 맞고 틀림을 알 수 없게
   if exists (select 1 from private.secure_pass) then
     if nullif(p_now, '') is null then
       if not private.secure_fresh_login() then raise exception '로그아웃한 뒤 다시 로그인하고, 10분 안에 여기서 정해 주세요.' using errcode = '42501'; end if;
     elsif private.secure_check(p_now) <> '맞음' then return;
     end if;
   end if;
-  insert into private.secure_pass (hash, set_by) values (extensions.crypt(p_new, extensions.gen_salt('bf', 10)), auth.uid())
+  insert into private.secure_pass (hash, set_by) values (h, auth.uid())
     on conflict (one) do update set hash = excluded.hash, set_by = excluded.set_by, set_at = now();
-  delete from private.secure_unlock; delete from private.secure_fail;
+  delete from private.secure_unlock where true; delete from private.secure_fail where true;
   insert into private.secure_log (user_id, session_id, what) values (auth.uid(), private.secure_session(), '비밀번호 정함');
 end $$;
 create or replace function public.secure_docs_people() returns setof uuid language plpgsql stable security definer set search_path = '' as $$

@@ -111,7 +111,7 @@ export function createSupabaseCompanyApi(sb: SupabaseClient): CompanyApi {
     async dropCompanyDoc(doc) {
       const r = await bucket().remove([doc.file_path])
       if (r.error || r.data?.length !== 1) throw new ApiError(`'${doc.title}' 의 예전 파일이 회사 자료에 남았습니다. 회사 자료에서 지워 주세요.`)
-      ok(await sb.from('company_docs').delete().eq('id', doc.id))
+      if ((await sb.from('company_docs').delete().eq('id', doc.id)).error) throw new ApiError(`'${doc.title}' 은 옮겼지만 회사 자료에 빈 카드가 남았습니다. 그 카드를 지워 주세요.`)
     },
     async companyDocBlob(doc) {
       const r = await bucket().download(doc.file_path)
