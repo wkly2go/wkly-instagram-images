@@ -1,8 +1,8 @@
 /* 문의하기를 성격에 맞게 둘로(2027-01-01 14:25 대표 '비즈니스와 메거진의 문의하기 디자인은 성격에 맞게 구분해줘'): 매거진 = 검정 선과 노랑, 목차처럼 줄로 / 비즈니스 = 흰 바탕에 파란 선 · 글자 · 단추(파란 배경은 쓰지 말 것, 13:22 대표). 바닥글은 그대로 */
 :root{--wq-b:#2340e8;--wq-y:#ffe100}
-@W #wkz-a .hero.wq{display:block!important;background:none!important;color:#000!important;border:0!important;box-shadow:none!important;filter:none!important;padding:0!important}
-@W #wkz-a .hero.wq h1{color:#000!important;-webkit-text-fill-color:#000!important;font-size:36px!important;font-weight:900!important;line-height:1.3!important;letter-spacing:-.04em!important;margin:0!important}
-@W #wkz-a .hero.wq>p{color:#000!important;font-size:16px!important;line-height:1.6!important;margin:8px 0 0!important;max-width:none!important}
+@W #wkz-a .wq{display:block!important;background:none!important;color:#000!important;border:0!important;box-shadow:none!important;filter:none!important;padding:0!important}
+@W #wkz-a .wq h1{color:#000!important;-webkit-text-fill-color:#000!important;font-size:36px!important;font-weight:900!important;line-height:1.3!important;letter-spacing:-.04em!important;margin:0!important}
+@W #wkz-a .wq>p{color:#000!important;font-size:16px!important;line-height:1.6!important;margin:8px 0 0!important;max-width:none!important}
 .wq *{box-sizing:border-box;word-break:keep-all}.wq small,.wq .wq-h p,.wq>p{text-wrap:pretty}
 .wq .wq-g{display:grid;grid-template-columns:1fr 1fr;gap:32px;margin:24px 10px 20px 0}
 @W .wq .wq-p{--c:#000;display:flex;flex-direction:column;min-width:0;background:#fff!important;border:2px solid var(--c)!important;box-shadow:10px 10px 0 -2px #fff,10px 10px 0 0 var(--c)!important;color:var(--c)!important}
@@ -12,9 +12,9 @@
 @W .wq .wq-h h2{margin:0!important;color:var(--c)!important;-webkit-text-fill-color:var(--c)!important;font-size:30px!important;font-weight:900!important;line-height:1.25!important;letter-spacing:-.045em!important}
 @W .wq .wq-h p{margin:4px 0 0!important;color:#000!important;font-size:15px!important;font-weight:400!important;line-height:1.6!important}
 /* 매거진: 잡지 목차처럼 번호와 큰 제목이 이어지는 줄 */
-@W .wq .wq-l{display:grid;grid-template-columns:44px minmax(0,1fr) 24px;gap:0 8px;align-items:center;width:100%!important;height:auto!important;flex:1 1 auto;margin:0!important;padding:20px 24px!important;border:0!important;border-radius:0!important;background:#fff!important;box-shadow:none!important;color:#000!important;-webkit-text-fill-color:#000!important;text-align:left!important;text-decoration:none!important;cursor:pointer;font-family:"Noto Sans KR",sans-serif!important;white-space:normal!important}
+@W .wq .wq-l{display:grid;grid-template-columns:44px minmax(0,1fr) 24px;gap:0 8px;align-items:center;width:100%!important;height:auto!important;flex:1 1 auto;margin:0!important;padding:20px 24px!important;border:0!important;border-radius:0!important;--sc:#fff!important;background:#fff!important;box-shadow:none!important;color:#000!important;-webkit-text-fill-color:#000!important;text-align:left!important;text-decoration:none!important;cursor:pointer;font-family:"Noto Sans KR",sans-serif!important;white-space:normal!important}
 @W .wq .wq-l+.wq-l{border-top:1px solid #000!important}
-@W .wq .wq-l:is(:hover,:focus-visible,[aria-pressed=true]){background:#fff6a8!important}
+@W .wq .wq-l:is(:hover,:focus-visible,[aria-pressed=true]){--sc:#fff6a8!important;background:#fff6a8!important}
 @W .wq .wq-l>i{font:900 26px/1 "Black Han Sans","Noto Sans KR",sans-serif!important;font-style:normal!important}
 .wq .wq-t{display:block;min-width:0}
 @W .wq .wq-t b{display:block;font-size:20px!important;font-weight:900!important;line-height:1.35!important;letter-spacing:-.03em!important;color:inherit!important}
@@ -22,16 +22,18 @@
 @W .wq .wq-t small{display:block;margin-top:4px;font-size:15px!important;font-weight:400!important;line-height:1.6!important;letter-spacing:0!important;color:#333!important;-webkit-text-fill-color:#333!important}
 @W .wq .wq-l>s{font:500 20px/1 "Noto Sans KR",sans-serif!important;text-decoration:none!important;text-align:right}
 /* 비즈니스: 견적 접수 창구처럼 항목마다 상담 단추 */
-@W .wq .wq-r{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center;width:100%!important;height:auto!important;flex:1 1 auto;margin:0!important;padding:16px 24px!important;border:0!important;border-radius:0!important;background:#fff!important;box-shadow:none!important;color:var(--wq-b)!important;-webkit-text-fill-color:var(--wq-b)!important;text-align:left!important;cursor:pointer;font-family:"Noto Sans KR",sans-serif!important;white-space:normal!important}
+@W .wq .wq-r{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center;width:100%!important;height:auto!important;flex:1 1 auto;margin:0!important;padding:16px 24px!important;border:0!important;border-radius:0!important;--sc:#fff!important;background:#fff!important;box-shadow:none!important;color:var(--wq-b)!important;-webkit-text-fill-color:var(--wq-b)!important;text-align:left!important;cursor:pointer;font-family:"Noto Sans KR",sans-serif!important;white-space:normal!important}
 @W .wq .wq-r+.wq-r{border-top:1px solid var(--wq-b)!important}
 @W .wq .wq-r .go{display:inline-flex;align-items:center;height:44px;padding:0 18px;border:2px solid var(--wq-b);background:var(--wq-b);color:#fff!important;-webkit-text-fill-color:#fff!important;font-size:15px;font-weight:700;line-height:1;white-space:nowrap}
 @W .wq .wq-r:is(:hover,:focus-visible,[aria-pressed=true]) .go{background:#fff;color:var(--wq-b)!important;-webkit-text-fill-color:var(--wq-b)!important}
 @W .wq p.qs.wq-e{display:flex!important;flex-wrap:wrap;gap:4px 20px;align-items:center;margin:18px 0 0!important;color:#000!important;font-size:15px!important}
 @W .wq p.qs.wq-e :is(a,button,span){display:inline-flex!important;align-items:center;height:32px!important;width:auto!important;margin:0!important;padding:0!important;border:0!important;background:none!important;box-shadow:none!important;color:#000!important;-webkit-text-fill-color:#000!important;font:500 15px/1.2 "Noto Sans KR",sans-serif!important;text-decoration:underline;text-underline-offset:4px}
 @W .wq p.qs.wq-e span{text-decoration:none;font-weight:700!important}
+/* 머리글 아래 간격 24: 예전 상자(.hero)에 걸려 있던 -54 를 이어받음 */
+@media(min-width:991px){@W #wkz-a .wq{margin-top:-54px!important}}
 @media(max-width:1100px){.wq .wq-g{gap:26px}@W .wq .wq-l,@W .wq .wq-r{padding-left:18px!important;padding-right:18px!important}}
 @media(max-width:767px){
-@W #wkz-a .hero.wq h1{font-size:26px!important}@W #wkz-a .hero.wq>p{font-size:15px!important}
+@W #wkz-a .wq h1{font-size:26px!important}@W #wkz-a .wq>p{font-size:15px!important}
 .wq .wq-g{grid-template-columns:minmax(0,1fr);gap:28px;margin:18px 6px 16px 0}
 @W .wq .wq-p{box-shadow:6px 6px 0 -2px #fff,6px 6px 0 0 var(--c)!important}
 @W .wq .wq-h{padding:14px 14px 12px}@W .wq .wq-h h2{font-size:24px!important}
