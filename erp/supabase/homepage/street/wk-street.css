@@ -9,8 +9,8 @@ html.wkp-home #wkv2 a.c-inq::before{left:0;right:0;height:84px;background:var(--
 .wk-sub-dim .wk-sub-box::before{content:"";display:block;height:104px;margin:-26px -24px 20px;background:#ffe100 var(--wk-street-band) center bottom/auto 92px repeat-x;border-bottom:1.5px solid #000}
 /* 홈 오른쪽 '팝업 현황' 상자 바탕: 회색에서 문의 상자와 같은 노랑으로(2027-01-01 10:43 대표 '이거 배경도 변경해줘') */
 :is(html,#_#_#_#_#_#_) #wkv2 #wkv2-stat{--sc:#ffe100!important;background:#ffe100!important}
-/* 홈의 문의 상자를 다른 메뉴에도(2027-01-01 10:42 대표 '메인의 문의하기를 다른 메뉴에도 적용해'). 값은 홈 상자(#wkv2 a.c-inq)에서 잰 것. 같은 일을 하던 쪽마다의 프로젝트 · 공간 문의 상자는 숨김. 인터뷰 참여(.wi-cta) · 협업 신청(#wk-s7f .wk-cta2) 상자는 이 상자가 이어받아 숨김(협업 신청서 양식은 그대로 쓰고 단추만 여기로) · 기획 보드는 도구라 그대로 둠. 사이트의 중복 정리 코드가 건드리지 않게 c-inq 이름을 쓰지 말 것 */
-:is(html.wk-inqm-on,#_#_#_#_#_#_) .wk-inqx,:is(html.wk-inqm-on,#_#_#_#_#_#_) #wk8 .w8-cta2,:is(html.wk-inqm-on,#_#_#_#_#_#_) .wi-cta,:is(html.wk-inqm-form,#_#_#_#_#_#_) #wk-s7f .wk-cta2{display:none!important}
+/* 홈의 문의 상자를 다른 메뉴에도(2027-01-01 10:42 대표 '메인의 문의하기를 다른 메뉴에도 적용해'). 값은 홈 상자(#wkv2 a.c-inq)에서 잰 것. 같은 일을 하던 쪽마다의 프로젝트 · 공간 문의 상자는 숨김. 인터뷰 참여(.wk-inqw) · 협업 신청(#wk-s7f .wk-cta2) 상자는 이 상자가 이어받아 숨김(협업 신청서 양식은 그대로 쓰고 단추만 여기로) · 기획 보드 열기(.wi-cta)는 도구라 그대로 둠. 사이트의 중복 정리 코드가 건드리지 않게 c-inq 이름을 쓰지 말 것 */
+:is(html.wk-inqm-on,#_#_#_#_#_#_) .wk-inqx,:is(html.wk-inqm-on,#_#_#_#_#_#_) #wk8 .w8-cta2,:is(html.wk-inqm-on,#_#_#_#_#_#_) .wk-inqw,:is(html.wk-inqm-form,#_#_#_#_#_#_) #wk-s7f .wk-cta2{display:none!important}
 :is(html,#_#_#_#_#_#_) #wk-inqz a.wk-inqm{--sc:#ffe100!important;position:relative;display:flex!important;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:24px;box-sizing:border-box;width:calc(100% - 56px);max-width:1280px;margin:0 auto!important;padding:30px 36px!important;background:#ffe100!important;border:1px solid #000!important;border-radius:0!important;box-shadow:10px 10px 0 -1.25px #fff,10px 10px 0 0 #000!important;color:#000!important;text-align:left;text-decoration:none!important;word-break:keep-all;font-family:"Noto Sans KR",sans-serif!important}
 #wk-inqz a.wk-inqm::before{content:"";position:absolute;left:530px;right:190px;bottom:0;height:104px;background:var(--wk-street-row) right bottom/auto 104px no-repeat;pointer-events:none}
 :is(html,#_#_#_#_#_#_) #wk-inqz a.wk-inqm *{font-family:"Noto Sans KR",sans-serif!important;text-decoration:none!important}
@@ -24,4 +24,4 @@ html.wkp-home #wkv2 a.c-inq::before{left:0;right:0;height:84px;background:var(--
 #wk-inqz{display:block;position:relative;z-index:1;margin:32px 0 0;padding:0;background:none}
 @media(max-width:767px){#wk-inqz{margin-top:24px}}
 /* 768~990 에서 휴대폰용 바닥글 구역이 본문 끝에 한 번 더 나오던 것 */
-:is(html.wk-inqm-on,#_#_#_#_#_#_) #s20260413d687f642f68fd{display:none!important}
+@media(min-width:768px){:is(html.wk-inqm-on,#_#_#_#_#_#_) #s20260413d687f642f68fd{display:none!important}}

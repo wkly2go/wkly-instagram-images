@@ -35,36 +35,44 @@ var T={'/schedule':['팝업 일정 등록·홍보 문의','오픈할 팝업을 �
 '/inquiry':['전화·이메일 문의','070-4270-2450 · info@thewklyn.com으로도 상담합니다.','#'],
 '':['팝업 기획·공간 프로젝트 문의','공간 선정, 기획, 설계·시공, 운영까지 프로젝트 단계별로 상담합니다.','/inquiry']};
 if(!OFF){
-var D=document,H=D.documentElement,Z=null,SP=CSSStyleDeclaration.prototype.setProperty,home=PP==='',moved=0;
+var D=document,H=D.documentElement,Z=null,SP=CSSStyleDeclaration.prototype.setProperty,home=PP==='',moved=0,CL=/^transparent$|^rgba\\(.*, 0\\)$/;
 /* 본문에서 눈에 보이는 마지막 내용의 아래끝. 나중에 떠오르는 내용(투명)도 자리로 셈 */
 var ink=function(){var z=Z.getBoundingClientRect(),best=-1e9,A=D.body.getElementsByTagName('*'),i,e,r,c,b,q,g,n,t;
 for(i=0;i<A.length;i++){e=A[i];if(e===Z)break;r=e.getBoundingClientRect();if(r.bottom<=best||r.bottom<z.top-900||r.width<2||r.height<1)continue;
 c=getComputedStyle(e);if(c.visibility==='hidden')continue;b=0;
 if(/^(IMG|svg|VIDEO|CANVAS|IFRAME|INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.tagName))b=r.bottom;
-else if((parseFloat(c.borderBottomWidth)>0&&!/, 0\\)$/.test(c.borderBottomColor))||c.backgroundImage!=='none'||!/, 0\\)$|^rgb\\(255, 255, 255\\)$/.test(c.backgroundColor))b=r.bottom;
+else if((parseFloat(c.borderBottomWidth)>0&&!CL.test(c.borderBottomColor))||c.backgroundImage!=='none'||!CL.test(c.backgroundColor)&&c.backgroundColor!=='rgb(255, 255, 255)')b=r.bottom;
 else for(n=e.firstChild;n;n=n.nextSibling)if(n.nodeType===3&&n.nodeValue.trim()){t=D.createRange();t.selectNodeContents(n);b=Math.max(b||-1e9,t.getBoundingClientRect().bottom)}
 if(!b||b<=best)continue;
 for(q=e;q&&q!==D.body;q=q.parentElement){g=q===e?c:getComputedStyle(q);if(g.position==='fixed'||g.position==='sticky'){b=-1e9;break}if(q!==e&&g.overflowY!=='visible')b=Math.min(b,q.getBoundingClientRect().bottom)}
 if(b>best)best=b}return best};
 /* e 의 위끝을 기준 아래끝(y)에서 gap 만큼 떨어지게. 이 쪽의 바닥글 간격은 여기서만 정함 */
-var fit=function(e,y,gap){for(var k=0;k<4;k++){var d=gap-(e.getBoundingClientRect().top-y());if(Math.abs(d)<=1)return;var v=(parseFloat(getComputedStyle(e).marginTop)||0)+d;SP.call(e.style,'margin-top',Math.max(-400,Math.min(200,v)).toFixed(1)+'px','important')}},
+var fit=function(e,y,gap){for(var k=0;k<4;k++){var d=gap-(e.getBoundingClientRect().top-y());if(Math.abs(d)<=1)return;var v=(parseFloat(getComputedStyle(e).marginTop)||0)+d;SP.call(e.style,'margin-top',Math.max(-700,Math.min(500,v)).toFixed(1)+'px','important')}},
+/* 문의 상자(a)의 위끝을 본문 끝(y)에서 gap 만큼. 앞 구역의 float 가 상자만 밀어내는 쪽이 있어 margin 말고 top 으로 옮기고, 바닥글은 아래 fit 이 따라감 */
+lift=function(a,y,gap,s){for(var k=0;k<3;k++){var d=gap-(a.getBoundingClientRect().top-y());if(Math.abs(d)<=1)return;Z.style.top=Math.max(-400,Math.min(300,(parseFloat(Z.style.top)||0)+d/s)).toFixed(1)+'px'}},
+/* 사이트의 예전 간격 코드(wk-1225n-js low · vg)가 margin-top 을 !important 로 굳혀 바닥글이나 상자가 본문 위로 올라가던 것을 막음 */
+lock=function(e){if(e.__wkf)return;e.__wkf=1;e.__vg=9;e.style.setProperty=function(p){if(p!=='margin-top')return SP.apply(e.style,arguments)}},
 run=function(){var F=D.getElementById('doz_footer_wrap');if(!F)return;
-/* 사이트의 예전 간격 코드(wk-1225n-js low)가 본문이 덜 그려졌을 때 잰 값을 굳혀 바닥글이 본문 위로 올라가던 것을 막음 */
-if(!F.__wkf){F.__wkf=1;F.style.setProperty=function(p){if(p!=='margin-top')return SP.apply(F.style,arguments)}}
+lock(F);if(RO&&!F.__ro){F.__ro=1;RO.observe(F)}
+/* 바닥글 내용이 아직 없으면 재지 않음(그때 잰 값이 남아 상자를 덮었음) */
+if(F.offsetHeight<80)return;
 var g=innerWidth<768?24:32,B;
 if(home){B=D.querySelector('#wkv2 a.c-inq');if(!B||B.offsetHeight<60)return}
 else{if(!Z){Z=D.createElement('section');Z.id='wk-inqz';Z.setAttribute('aria-label','문의');var a=D.createElement('a'),t=T[PP]||T[''];a.className='wk-inqm';a.href=t[2];
 a.innerHTML='<span><span class="h">'+t[0]+'</span><span class="p">'+t[1]+'</span></span><span class="go">문의하기 <span aria-hidden="true">→</span></span>';
 a.addEventListener('click',function(ev){if(PP==='/inquiry'){ev.preventDefault();scrollTo({top:0,behavior:'smooth'});return}
-var b=PP==='/schedule'&&D.querySelector('#wk-s7f .wk-cta2 button'),f=D.querySelector('#wk-s7f form');if(b&&f){ev.preventDefault();if(!f.offsetHeight)b.click();setTimeout(function(){f.scrollIntoView({behavior:'smooth',block:'center'})},120)}});
-Z.appendChild(a);H.classList.add('wk-inqm-on')}
+var b=PP==='/schedule'&&D.querySelector('#wk-s7f .wk-cta2 button'),f=D.querySelector('#wk-s7f form');if(b&&f){ev.preventDefault();var used=0,U=function(){used=1};setTimeout(function(){['wheel','touchstart','keydown','mousedown'].forEach(function(n){addEventListener(n,U,{once:true,passive:true})})},60);
+/* 열린 뒤에도 위쪽 내용이 늘어나 양식이 밀리므로, 손을 대지 않았으면 자리를 다시 맞춤 */
+[0,700,1500,2600,4000,5500].forEach(function(t){setTimeout(function(){if(used)return;if(!f.offsetHeight){b.click();setTimeout(S,120)}else S()},t)});
+function S(){var r=f.getBoundingClientRect(),y=innerWidth<768?76:96;if(!used&&f.offsetHeight&&Math.abs(r.top-y)>12)scrollTo({top:r.top+scrollY-y,behavior:'smooth'})}}});
+lock(a);Z.appendChild(a);H.classList.add('wk-inqm-on')}
 if(F.previousElementSibling!==Z&&moved<20){moved++;F.parentNode.insertBefore(Z,F)}
 if(PP==='/schedule'&&D.querySelector('#wk-s7f form'))H.classList.add('wk-inqm-form');
 if(H.classList.contains('wkln-on')&&!Z.__en){Z.__en=1;Z.querySelector('.h').textContent='Pop-up & space inquiry';Z.querySelector('.p').textContent='Venue, planning, design, build and operation in Seoul.';Z.querySelector('.go').firstChild.nodeValue='Contact us '}
-Z.style.zoom=getComputedStyle(F).zoom||1;B=Z.firstChild;var s=parseFloat(Z.style.zoom)||1,y=ink();if(y>-1e8){var y0=y+scrollY;fit(Z,function(){return y0-scrollY},g*s)}}
+Z.style.zoom=getComputedStyle(F).zoom||1;B=Z.firstChild;var s=parseFloat(Z.style.zoom)||1,y=ink();if(y>-1e8){var y0=y+scrollY;lift(B,function(){return y0-scrollY},g*s,s)}}
 fit(F,function(){return B.getBoundingClientRect().bottom},g*(parseFloat(getComputedStyle(F).zoom)||1))},
-tm=0,ask=function(){if(!tm)tm=setTimeout(function(){tm=0;try{run()}catch(e){}},180)},
-go=function(){run();if(window.ResizeObserver)new ResizeObserver(ask).observe(D.body);[500,1200,2500,4000,6000,9000,14000].forEach(function(t){setTimeout(ask,t)});addEventListener('load',ask);addEventListener('resize',ask)};
+tm=0,RO=null,ask=function(){if(!tm)tm=setTimeout(function(){tm=0;try{run()}catch(e){}},180)},
+go=function(){if(window.ResizeObserver){RO=new ResizeObserver(ask);RO.observe(D.body)}run();[500,1200,2500,4000,6000,9000,14000].forEach(function(t){setTimeout(ask,t)});addEventListener('load',ask);addEventListener('resize',ask)};
 if(D.readyState==='loading')D.addEventListener('DOMContentLoaded',go);else go()}
 if(!ny||location.pathname!=='/')return;
 var mk=function(c){var e=document.createElement('div');e.className=c;e.setAttribute('role','img');e.setAttribute('aria-label','2027 새해 복 많이 받으세요');return e},
