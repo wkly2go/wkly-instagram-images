@@ -20,6 +20,9 @@ export function lineName(line: Line, form = ''): string {
 }
 /** 같은 시각에 쉬는 편이 있어 옆에 이어 둔 완성본의 form (DB private.auto_slot_link). 이름에는 적지 않음 */
 export const LINKED = '완성본'
+/** 매달 마지막 날의 월말 결산 (2026-12-31 대표 '1월부터는 월말 결산자료도 만들어'). 다른 편이 없는 14시 */
+export const MONTHLY = '월말 결산'
+const FIRST_MONTHLY = '2027-01-31'
 /** WHAT’S 와 HOW TO 안의 시리즈 (2026-12-27 대표 '왓츠와 하우투의 콘텐츠들을 제작소에서 구분해줘') */
 export interface Series { line: Line; form: string; name: string; about: string }
 const one = (line: Line, about: string, form = ''): Series => ({ line, form, name: lineName(line, form), about })
@@ -29,7 +32,7 @@ export const SERIES: Partial<Record<Group, Series[]>> = {
     one('venue', '새로 소개하는 대관 공간'), one('spot', '이번 주 포토 스팟'),
     one('route', '찍은 지역을 걷는 코스와 맛집'), one('curation', '고른 팝업 한 곳'),
   ],
-  howto: [one('howto', '참여 코너', 'PLAY'), one('howto', '포토존', 'PHOTO ZONE'), one('howto', '진열', 'DISPLAY'), one('howto', '입구와 간판', 'ENTRANCE')],
+  howto: [one('howto', '이벤트존·굿즈&기프트', 'PLAY'), one('howto', '포토스팟', 'PHOTO ZONE'), one('howto', 'VMD·인포데스크', 'DISPLAY'), one('howto', '외부파사드·사인물·옥외광고', 'ENTRANCE'), one('howto', '한 달 팝업 아이템 결산', MONTHLY)],
 }
 /** 한 주 화면에서 시리즈를 늘어놓는 순서 (2026-12-31 대표 '콘텐츠 가로로 배치해'): 카드는 가로로 이어 놓고, 남은 칸에 꼭 맞는 시리즈를 먼저 두어 빈칸이 마지막 줄에만 남게. 맨 앞 시리즈는 늘 그대로 */
 export function shelf(counts: number[], cols: number): number[] {
@@ -49,12 +52,16 @@ export const WEEK: Plan[] = [
   ...days([2, 3, 4], '15:00', 'interview'),
   ...days([1, 3], '12:00', 'venue'), ...days([2], '17:00', 'venue'),
   ...days([1], '15:00', 'howto', 'PLAY'), ...days([2], '12:00', 'howto', 'PHOTO ZONE'), ...days([3], '17:00', 'howto', 'DISPLAY'), ...days([4], '12:00', 'howto', 'ENTRANCE'),
-  // ROUTE 는 여기에 없음: 금요일에 팝업 세 곳 이상 찍은 지역마다 자리가 생김 (autoMake.ts routeAreas · DB auto_routes_sync · 2026-12-31 대표 '성수 뿐만아니라 홍대 여의 잠실등을 취재분이 있으면 제작하고')
-  ...days([0, 1, 2, 3, 4, 6], '21:00', 'curation'), ...days([4, 6], '18:00', 'curation'),
+  // ROUTE 는 여기에 없음: 금요일 21시 고정이고, 지난 금요일부터 팝업 두 곳 이상 찍은 지역마다 자리가 생김 (autoMake.ts routeAreas · DB auto_routes_sync · 2026-12-31 대표 '성수 뿐만아니라 홍대 여의 잠실등을 취재분이 있으면 제작하고')
+  // 금요일 21시를 ROUTE 에 내준 CURATION 한 편은 토요일 15시로 (ROUTE 가 쓰던 자리)
+  ...days([0, 1, 2, 3, 6], '21:00', 'curation'), ...days([4, 6], '18:00', 'curation'), ...days([5], '15:00', 'curation'),
   ...days([5], '12:00', 'tips'), ...days([5], '21:00', 'spot'),
 ]
-/** 월요일 날짜를 받아 그 주의 자리를 시각 순으로 */
-export const weekSpots = (monday: string): AutoSpot[] => WEEK.map(({ d, ...p }) => ({ ...p, day: new Date(Date.parse(`${monday}T00:00:00Z`) + d * 86400_000).toISOString().slice(0, 10) }))
-  .sort((a, b) => `${a.day}${a.hm}`.localeCompare(`${b.day}${b.hm}`))
+const dayAfter = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400_000).toISOString().slice(0, 10)
+/** 월요일 날짜를 받아 그 주의 자리를 시각 순으로. 달의 마지막 날이 든 주에는 월말 결산이 하나 더 있음 */
+export function weekSpots(monday: string): AutoSpot[] {
+  const last = [0, 1, 2, 3, 4, 5, 6].map(n => dayAfter(monday, n)).find(d => dayAfter(d, 1).endsWith('-01') && d >= FIRST_MONTHLY)
+  return [...WEEK.map(({ d, ...p }) => ({ ...p, day: dayAfter(monday, d) })), ...(last ? [{ day: last, hm: '14:00', line: 'howto' as const, form: MONTHLY }] : [])].sort((a, b) => `${a.day}${a.hm}`.localeCompare(`${b.day}${b.hm}`))
+}
 /** 올라가는 매체. 피드는 인스타그램만(reelPublish.ts publishTo 와 같음) */
 export const outlets = (l: Line) => (isReelLine(l) ? ['인스타그램', '유튜브 쇼츠', '틱톡'] : ['인스타그램'])

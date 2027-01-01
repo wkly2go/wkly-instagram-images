@@ -6,6 +6,8 @@
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
 import { creditOf, type Item, type Popup, type Space } from '../../../src/lib/studio/autoMake.ts'
+import { MONTHLY } from '../../../src/lib/studio/weekPlan.ts'
+import { weeklyOf, type Row, type Weekly } from './weekly.ts'
 import { captionOf, type StudioDoc } from '../../../src/lib/studio/model.ts'
 import { articleText, type TrendDoc } from '../../../src/lib/studio/trendArticle.ts'
 import type { Line } from '../../../src/lib/studio/weekPlan.ts'
@@ -96,6 +98,22 @@ async function read(facts: Fact[]): Promise<Record<string, string>> {
 // ── 트렌드 원고: 한 번에 한 단계. 다음 단계를 돌려준다
 const wednesday = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay() === 3
 const shotsOf = (items: Item[]): Shot[] => items.filter(x => x.images.length).slice(0, 120).map(x => ({ idx: x.idx, title: x.title, by: creditOf(x.summary).replace(/^사진 (?:제공 )?/, ''), images: x.images.filter(u => u.startsWith('https://cdn.imweb.me/')).slice(0, 6) }))
+/** 확인한 사실로 원고를 쓴다. 저장하지 않는다 */
+async function writeTrend(d: Draft, t: Topic, until: number) {
+  const shots = shotsOf((await home().catch(() => ({ items: [] as Item[] }))).items)
+  // 앞 차례에 쓰다 만 원고가 있으면 거기서 고친다
+  // issues 는 막는 것, rough 는 한 번만 고쳐 보는 것 (남아도 넘긴다)
+  type Try = { doc: TrendDoc; issues: string[]; rough: string[] }
+  const look = (doc: TrendDoc): Try => ({ doc, issues: trendIssues(doc, t.facts), rough: trendRough(doc) })
+  let best: Try | null = d.doc ? look(d.doc as TrendDoc) : null
+  for (let i = 0; i < 2 && (!best || best.issues.length || (i > 0 && best.rough.length)) && (!i || Date.now() < until); i++) {
+    const doc: TrendDoc | null = toTrend(await ask(d, WRITE, ARTICLE_TOOL, writeRequest(d.day, t, t.facts, shots, best ? { doc: best.doc, issues: [...best.issues, ...best.rough] } : undefined) + (d.note ? `\n\n검수자의 요청: ${d.note}` : '')), { today: today(), facts: t.facts, shots })
+    if (!doc) continue
+    const got = look(doc)
+    if (!best || got.issues.length < best.issues.length || (got.issues.length === best.issues.length && got.rough.length <= best.rough.length)) best = got
+  }
+  return best
+}
 async function trendStep(d: Draft, until: number): Promise<Partial<Draft> | null> {
   if (d.stage === '조사') {
     const [posts, drafts, items] = await Promise.all([
@@ -116,18 +134,7 @@ async function trendStep(d: Draft, until: number): Promise<Partial<Draft> | null
     return { stage: '조사', topic: { ...t, facts: [], failed: [...failed, t.topic] } }
   }
   if (d.stage === '쓰기') {
-    const shots = shotsOf((await home().catch(() => ({ items: [] as Item[] }))).items)
-    // 앞 차례에 쓰다 만 원고가 있으면 거기서 고친다
-    // issues 는 막는 것, rough 는 한 번만 고쳐 보는 것 (남아도 넘긴다)
-    type Try = { doc: TrendDoc; issues: string[]; rough: string[] }
-    const look = (doc: TrendDoc): Try => ({ doc, issues: trendIssues(doc, t.facts), rough: trendRough(doc) })
-    let best: Try | null = d.doc ? look(d.doc as TrendDoc) : null
-    for (let i = 0; i < 2 && (!best || best.issues.length || (i > 0 && best.rough.length)) && (!i || Date.now() < until); i++) {
-      const doc: TrendDoc | null = toTrend(await ask(d, WRITE, ARTICLE_TOOL, writeRequest(d.day, t, t.facts, shots, best ? { doc: best.doc, issues: [...best.issues, ...best.rough] } : undefined) + (d.note ? `\n\n검수자의 요청: ${d.note}` : '')), { today: today(), facts: t.facts, shots })
-      if (!doc) continue
-      const got = look(doc)
-      if (!best || got.issues.length < best.issues.length || (got.issues.length === best.issues.length && got.rough.length <= best.rough.length)) best = got
-    }
+    const best = await writeTrend(d, t, until)
     if (!best) throw new Told('원고를 끝까지 쓰지 못했습니다.')
     if (best.issues.length) { await save(d, { doc: best.doc, title: best.doc.title.slice(0, 200), checks: best.issues }); throw new Told('원고에 고칠 것이 남아 다시 씁니다.') }
     return { stage: '카드', doc: best.doc }
@@ -151,12 +158,27 @@ async function trend(d: Draft, until: number) {
 
 // ── 홈페이지 글
 async function post(d: Draft, until: number) {
-  const slot = rows<{ used: string[]; studio_id: string | null; job_id: string | null; meal: { ad?: boolean } | null } | null>(await sb.from('auto_slots').select('used,studio_id,job_id,meal').eq('id', d.slot_id!).maybeSingle(), '자리')
+  const slot = rows<{ used: string[]; studio_id: string | null; job_id: string | null; review_id: string | null; meal: { ad?: boolean } | null } | null>(await sb.from('auto_slots').select('used,studio_id,job_id,review_id,meal').eq('id', d.slot_id!).maybeSingle(), '자리')
   if (!slot) throw new Told('콘텐츠가 없어졌습니다.', true)
-  const [item, job, h] = await Promise.all([
+  const [item, job, h, sent] = await Promise.all([
     slot.studio_id ? sb.from('studio_items').select('series,doc').eq('id', slot.studio_id).maybeSingle().then(r => rows<{ series: Parameters<typeof captionOf>[0]; doc: StudioDoc } | null>(r, '콘텐츠')) : null,
-    slot.job_id ? sb.from('video_edit_jobs').select('plan').eq('id', slot.job_id).maybeSingle().then(r => rows<{ plan: Parameters<typeof makePack>[0]['plan'] } | null>(r, '릴스')) : null, home()])
-  const pack = makePack({ line: d.line, form: d.form, used: slot.used, ad: !!slot.meal?.ad, doc: item?.doc, caption: item ? captionOf(item.series, item.doc) : '', plan: job?.plan, ...h })
+    slot.job_id ? sb.from('video_edit_jobs').select('plan').eq('id', slot.job_id).maybeSingle().then(r => rows<{ plan: Parameters<typeof makePack>[0]['plan'] } | null>(r, '릴스')) : null, home(),
+    slot.review_id ? sb.from('content_reviews').select('caption').eq('id', slot.review_id).maybeSingle().then(r => rows<{ caption: string } | null>(r, '검수 건')) : null])
+  let items = h.items, week: Weekly | null = null
+  if (d.line === 'howto') {
+    // HOW TO 위클리는 홈페이지에 사진 주소가 없는 아이템도 쓰므로 모아 둔 표에서 읽는다
+    const got = rows<{ idx: number; popup: string; cat: string; heading: string | null; body: string; photo: string | null }[]>(await sb.from('popup_items').select('idx,popup,cat,heading,body,photo').in('idx', slot.used.filter(x => /^\d+$/.test(x))), '팝업 아이템')
+    items = [...items.filter(x => !got.some(g => g.idx === x.idx)), ...slot.used.flatMap(k => got.filter(g => String(g.idx) === k)).map(g => ({ idx: g.idx, title: g.popup, cat: g.cat, summary: `${g.heading ?? ''}\n${g.body}`, images: g.photo ? [g.photo] : [] }))]
+    // 홈페이지 글은 고른 것만이 아니라 그 기간 전체를 앞선 네 주와 견준다
+    const all: Row[] = [], since = new Date(Date.parse(d.form === MONTHLY ? `${d.day.slice(0, 7)}-01` : d.day) - 42 * 864e5).toISOString().slice(0, 10)
+    for (let i = 0; got.length; i += 1000) {
+      const some = rows<Row[]>(await sb.from('popup_items').select('idx,popup,cat,heading,body,week,posted_on').gte('posted_on', since).lte('posted_on', d.day).order('idx').range(i, i + 999), '팝업 아이템')
+      all.push(...some)
+      if (some.length < 1000) break
+    }
+    week = weeklyOf(all, slot.used, d.form, d.day)
+  }
+  const pack = makePack({ line: d.line, form: d.form, used: slot.used, ad: !!slot.meal?.ad, doc: item?.doc, caption: item ? captionOf(item.series, item.doc) : sent?.caption ?? '', plan: job?.plan, ...h, items, week })
   if (!d.asked_at) {
     const doc = postByRule(pack), checks = postHelp(pack, postIssues(doc, pack))
     return save(d, { doc, title: doc.title.slice(0, 200), checks, status: checks.length ? '고칠 것' : '확인 대기', stage: '끝', error: '', note: '', tries: 0 })
@@ -187,6 +209,16 @@ Deno.serve(async req => {
   try {
     const want = await rpc<string | null>('comment_secret_get', { p_name: 'GDRIVE_SYNC_KEY' })
     if (!want || req.headers.get('x-sync-key') !== want) return json({ error: '열쇠가 맞지 않습니다.' }, 403)
+    const b = await req.json().catch(() => ({})) as { action?: string; id?: string; check?: boolean }
+    // 앞서 쓴 트렌드 원고의 확인한 사실로 새로 써서 돌려준다. 저장하지 않는다 (규칙을 고친 뒤 견주기용 · 예약에서 부르지 말 것)
+    if (b.action === 'rehearse') {
+      const d = rows<Draft | null>(await sb.from('auto_drafts').select('*').eq('id', String(b.id ?? '')).eq('kind', 'trend').maybeSingle(), '원고')
+      if (!d?.topic?.facts.length || !d.doc) throw new Told('견줄 원고가 없습니다.')
+      const facts = d.topic.facts, before = { doc: d.doc as TrendDoc, issues: trendIssues(d.doc as TrendDoc, facts), rough: trendRough(d.doc as TrendDoc) }
+      if (b.check) return json({ before }) // AI 없이 검사만
+      got = null
+      return json({ before, after: await writeTrend({ ...d, doc: null, asked_at: new Date().toISOString() }, d.topic, Date.now() + 45_000) })
+    }
     if (!await rpc<boolean>('auto_week_on', { p_kind: 'make' })) return json({ n: 0 })
     // 홈페이지 글은 AI 를 못 쓰는 동안에도 쓴다
     const [self, asked] = await Promise.all([closed(false), closed(true)])

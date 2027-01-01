@@ -1,3 +1,4 @@
+import { StudioMeter } from './StudioMeter'
 // 관리 › 작은 대시보드 + Claude Console(에이전트 · 세션 · 사용량 · 결제) + 사용 중인 API
 // (2026-11-29 대표 '관리 페이지에 대시보드가 필요해, 작은 스케일로' · '클로드 콘솔의 모든 세션과 에이전트 · 사용량과 결제금액 · 사용중인 모든 api 정보')
 // 읽기만. 열쇠 값은 보여 주지 않음 — 금고에 들어 있는지만.
@@ -29,7 +30,7 @@ export function AdminConsole() {
 /** AI 팀·비용 › Claude Console: 에이전트 · 세션 · 사용량 · 결제 (2026-11-29 대표 'ai에 관련된 것은 모두 ai 팀비용에 넣어') */
 export function ClaudeConsole() {
   const data = useOverview()
-  return data ? <><AiBudget /><Parts data={data} show="ai" /></> : <p className="t-cap">Claude Console 기록은 운영 계정의 관리자에게만 보입니다.</p>
+  return data ? <><AiBudget /><StudioMeter link /><Parts data={data} show="ai" /></> : <p className="t-cap">Claude Console 기록은 운영 계정의 관리자에게만 보입니다.</p>
 }
 /** Console 실제 비용: 관리자용 열쇠를 한 번 넣으면 하루 네 번 자동으로 받음 (열쇠는 금고에만 · 다시 보여 주지 않음) */
 function ConsoleCostBox({ data }: { data: ConsoleOverview }) {

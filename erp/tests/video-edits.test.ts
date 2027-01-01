@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { jobFolders, keyRejected, waitAfter } from '../tools/video-worker/reel-plan.mjs'
+import { jobFolders, keyRejected, spotsOf, waitAfter, yearRoots } from '../tools/video-worker/reel-plan.mjs'
 import { readFileSync } from 'node:fs'
 import { failHelp, folderLabel, folderMismatch, roleLabel, scriptOf, scriptProblem, videoInputProblem, videoMadeLine, workerState } from '../src/lib/videoEdits.ts'
 
@@ -49,7 +49,7 @@ test('작업 처리기 함수는 모두 열쇠를 먼저 확인한다', () => {
 test('작업 처리기: 원본은 읽기만 · 완성본은 편집본 폴더에 새 파일 · 허용 폴더 밖은 거절', () => {
   assert.doesNotMatch(worker, /fs\.(unlink|rm)\((?!tmp|path\.join\(VOICES, )/)
   assert.match(worker, /COPYFILE_EXCL/)
-  assert.match(worker, /jobFolders\(job, cfg\.scan_roots\)/)
+  assert.match(worker, /jobFolders\(job, yearRoots\(cfg\.scan_roots\)\)/)
   for (const source_folder of ['#W/팝업 아이템/../비밀', '#다른곳/영상']) assert.equal(jobFolders({ source_folder }, ['#W/팝업 아이템']), null)
   assert.deepEqual(jobFolders({ source_folder: '#W/팝업 아이템/가/영상' }, ['#W/팝업 아이템']), ['#W/팝업 아이템/가/영상'])
   assert.match(worker, /허용된 촬영 폴더가 아닙니다/)
@@ -113,4 +113,13 @@ test('폐기한 열쇠를 거절당하면 한 시간에 한 번만 다시 확인
   assert.equal(waitAfter(Object.assign(new Error('열쇠'), { key: true })), 3600e3)
   assert.match(worker, /if \(keyRejected\(res\.status, text\)\) throw/)
   assert.match(worker, /wait = waitAfter\(e\)/)
+})
+
+test('해가 바뀌면 새해 취재 자료도 읽고, 보관 폴더로 옮긴 지난해 촬영본도 전에 적은 주소로 찾는다', () => {
+  const old = '#WKLY_2026/01. 매거진 촬영본'
+  assert.deepEqual(yearRoots([old], 2026), [old])
+  assert.deepEqual(yearRoots([old], 2028), [old, '#WKLY_2027/01. 취재 자료', '#WKLY_2027/03. 영상 제작', '#WKLY_2028/01. 취재 자료', '#WKLY_2028/03. 영상 제작'].map(x => x.normalize('NFC')))
+  assert.ok(jobFolders({ source_folder: '#WKLY_2027/01. 취재 자료/팝업 아이템/01월/20270108_성수/가/영상' }, yearRoots([old], 2027)))
+  assert.ok(spotsOf(`${old}/가`).includes(`#2026_보관/${old}/가`.normalize('NFC')))
+  assert.equal(spotsOf('다른 폴더/가').some(x => x.includes('_보관')), false)
 })

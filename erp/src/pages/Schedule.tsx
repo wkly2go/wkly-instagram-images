@@ -9,9 +9,10 @@ import { useAction, useApp, useAsync } from '../lib/app'
 import { addDays, addMonths, mondayOf, monthGrid, shortDate, toDateKey, todayKey, weekday, periodLabel } from '../lib/date'
 import { Link, useRouter, withQuery } from '../lib/router'
 import { useWidth } from '../lib/useWidth'
-import type { MyCalendar, MyEvent } from '../lib/personalAccountsApi'
+import { ACCOUNTS_CHANGED, type MyCalendar, type MyEvent } from '../lib/personalAccountsApi'
 import { TASK_STATUSES, type LeaveRecord, type PersonalEvent, type Project, type Task, type TaskStatus } from '../lib/types'
 import { Badge, Button, Chip, Empty, Field, Modal, StatusBadge } from '../components/ui'
+import { MyAccounts } from '../components/MyAccounts'
 import { GoogleCalendarModal, googleEventLink } from '../components/GoogleCalendar'
 import { TaskAssistant } from '../components/TaskAssistant'
 import { ask } from '../components/Ask'
@@ -707,8 +708,13 @@ export function MonthCalendar({ projects, tasks, home }: { projects: Project[]; 
   // 캘린더에서 바로 새 일정 (대표 지시 2026-10-20): 날짜 칸의 빈 곳 · '+' 를 누르면 그 날로 새 일정
   const [creating, setCreating] = useState<string | null>(null)
   const [gcal, setGcal] = useState(false)
-  // 내 구글 계정(개인 메일 포함) 일정: 달을 바꾸거나 연결을 바꿀 때만 읽음
+  // 내 개인 계정(구글 · 네이버) 일정: 달을 바꾸거나 연결을 바꿀 때만 읽음
   const [gver, setGver] = useState(0)
+  useEffect(() => {
+    const on = () => setGver(v => v + 1)
+    window.addEventListener(ACCOUNTS_CHANGED, on)
+    return () => window.removeEventListener(ACCOUNTS_CHANGED, on)
+  }, [])
   const { data: google } = useAsync(() => api.myCalendarEvents(`${month}-01`, addDays(`${addMonths(month, 1)}-01`, -1)).catch((): MyCalendar => ({ events: [], errors: [], accounts: 0 })), [month, gver, me.id], NO_CALENDAR)
   const { data: leaves } = useAsync(() => api.listLeave(), [version], [] as LeaveRecord[])
   const { data: personal } = useAsync(() => api.listPersonalEvents(), [version], [] as PersonalEvent[])
@@ -792,7 +798,7 @@ export function MonthCalendar({ projects, tasks, home }: { projects: Project[]; 
         {it.label}
       </button>
     ) : it.google ? (
-      <a key={it.key} className="cal-item c-personal" href={it.google.link ?? 'https://calendar.google.com/calendar/r'} target="_blank" rel="noreferrer" title={[it.label, it.google.place, `내 구글 캘린더 · ${it.google.account}`].filter(Boolean).join('\n')}>
+      <a key={it.key} className="cal-item c-personal" href={it.google.link ?? 'https://calendar.google.com/calendar/r'} target="_blank" rel="noreferrer" title={[it.label, it.google.place, `내 일정 · ${it.google.account}`].filter(Boolean).join('\n')}>
         {it.label}
       </a>
     ) : it.task ? (
@@ -867,6 +873,7 @@ export function MonthCalendar({ projects, tasks, home }: { projects: Project[]; 
   )
   return (
     <div className="col gap-10">
+      {home && <MyAccounts line seen={google} />}
       <div className="row wrap">
         <button type="button" className="icon-btn" onClick={() => goMonth(addMonths(month, -1))} aria-label="이전 달">
           <ChevronLeft size={16} />
@@ -886,8 +893,8 @@ export function MonthCalendar({ projects, tasks, home }: { projects: Project[]; 
         <Button kind="outline" size="sm" onClick={() => setPEdit({ day: phone || home ? pick : today })} title="나만 보이는 개인 일정 저장">
           <Plus size={13} /> 개인 일정
         </Button>
-        <Button kind="outline" size="sm" onClick={() => setGcal(true)} title="내 구글 일정 보기(개인 메일 포함) · 인트라넷 일정을 구글 · 휴대폰 캘린더에 넣기">
-          {home ? '구글 연동' : '구글 캘린더 연동'}
+        <Button kind="outline" size="sm" onClick={() => setGcal(true)} title={home ? '인트라넷 일정을 구글 · 아이폰 캘린더에 넣기' : '내 개인 일정 보기 · 인트라넷 일정을 구글 · 휴대폰 캘린더에 넣기'}>
+          {home ? '내보내기' : '구글 캘린더 연동'}
         </Button>
         <div className="chips">
           <Chip active={!mine} onClick={() => setMine(false)}>
@@ -1028,7 +1035,7 @@ export function MonthCalendar({ projects, tasks, home }: { projects: Project[]; 
       {taskDay && <TaskAssignModal key={`new-${taskDay}`} projects={projects} tasks={tasks} presetDate={taskDay} presetAssignee={me.id} onClose={() => setTaskDay(null)} />}
       {pEdit && <PersonalEventModal key={pEdit.ev?.id ?? `new-${pEdit.day}`} ev={pEdit.ev} presetDate={pEdit.day} onClose={() => setPEdit(null)} />}
       {editing && <TaskAssignModal key={editing.id} task={editing} projects={projects} tasks={tasks} onClose={() => setEditing(null)} />}
-      {gcal && <GoogleCalendarModal onClose={() => setGcal(false)} onAccounts={() => setGver(v => v + 1)} />}
+      {gcal && <GoogleCalendarModal onClose={() => setGcal(false)} />}
     </div>
   )
 }

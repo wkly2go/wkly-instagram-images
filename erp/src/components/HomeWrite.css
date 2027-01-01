@@ -1,7 +1,8 @@
 /* 개인 업무 맨 위 쓰는 칸 하나 (2026-12-28) — 자리는 refresh.css .home-hero 의 write */
 .home-write { grid-area: write; display: flex; flex-direction: column; min-width: 0; }
-.home-write-modes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-top: 8px; }
-.home-write-modes .chip { flex: none; white-space: nowrap; }
+/* 종류 다섯을 같은 폭으로 한 줄에 — 아래 쓰는 칸과 좌우 끝이 맞음 */
+.home-write-modes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; padding-top: 8px; }
+.home-write-modes .chip:is(#_, *) { width: 100%; height: 34px; padding: 0 2px; justify-content: center; text-align: center; white-space: nowrap; }
 .home-write-match { gap: 8px; align-items: flex-start; font-size: var(--fs-body); color: var(--tx-title); }
 .home-write-match input { flex: none; margin-top: 3px; }
 .home-log-h { display: flex; align-items: baseline; gap: 8px; padding: 8px 0 6px; }
@@ -10,11 +11,11 @@
 .task-board tr.fresh:is(#_, *), .task-board tr.fresh:is(#_, *) > td:is(#_, *) { background: var(--v8-hover); box-shadow: none; }
 :is(.home-write, .home-cal) .section-h:is(#_, *) { margin: 0; padding-left: 0; padding-right: 0; }
 .home-write .log-composer:is(#_, *) { border: 0; padding: 8px 0; background: none; }
-.home-task-top { gap: 8px; align-items: flex-start; }
-.home-task-top > .btn { margin-top: 4px; }
-.home-task-due { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: 1; min-width: 0; }
-.home-task-due .chip, .home-task-top .btn { flex: none; white-space: nowrap; }
-.home-task-due .input:is(#_, *) { width: auto; min-width: 10em; flex: 0 1 auto; }
+.home-task-due { display: flex; align-items: center; gap: 6px; flex: 1 1 0; min-width: 0; }
+.log-bar.two > .home-task-due { flex-basis: 100%; }
+.home-task-due .chip { flex: none; white-space: nowrap; }
+.home-task-due .input:is(#_, *) { width: auto; min-width: 8.5em; flex: 1 1 8.5em; }
+.home-write .log-text:is(#_, *) { min-height: 64px; }
 .home-log-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--v8-line); }
 .home-log-list li { display: flex; align-items: flex-start; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--v8-line); }
 .home-log-time, .home-log-list .badge { flex: none; white-space: nowrap; }
@@ -43,4 +44,5 @@
 }
 /* 다른 날을 골랐으면 오늘 칸 테는 빼서(오늘 표시는 '오늘' 글자로) 고른 날 하나만 테가 보이게 */
 .home-cal .bigcal .day.today:not(.picked):is(#_, *) { box-shadow: none; }
-.home-write .log-links .home-task-to { flex: 1 1 9em; min-width: 0; }
+.log-bar > .home-task-to:is(#_, *) { width: auto; flex: 1 1 9em; min-width: 0; }
+@media (max-width: 640px) { .home-write-modes .chip:is(#_, *) { height: 40px; } }

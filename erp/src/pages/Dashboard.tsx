@@ -1,19 +1,22 @@
 // 홈 = 회사 대시보드 (2026-11-28 대표 지시 '홈은 대시보드로' → '대시보드또한 디자인 배치 다시하고' · 디자인 v9 모노톤 + 네온 빛)
 //  - 배치는 대표가 고른 참고 화면 구성: 인사 · 숫자 카드 넷(작은 막대 + 아래 설명 줄) → 큰 흐름 그래프(점 격자) + 팀원 막대 → 마감이 가까운 프로젝트 표 → 앞으로 7일 · 구분별 → 진행 프로젝트 카드
 //  - 개인 일은 '개인 업무'(/my). 여기는 회사 전체를 읽기만 · 계산은 lib/dashboard.ts (AI 없음 · 이미 받던 할 일 · 프로젝트 · 결재만)
+import { lazy, Suspense } from 'react'
 import { AlarmClock, ArrowUpRight, CalendarClock, FileCheck2, FolderKanban } from 'lucide-react'
 import { useApp, useAsync } from '../lib/app'
-import { addDays, dateLabel, todayKey } from '../lib/date'
-import { byDivision, dashKpis, dayFlow, nearDeadlines, teamLoad, teamRequests, weekAhead } from '../lib/dashboard'
-import { dueLabel, dueUrgent } from '../lib/docConfirm'
+import { dateLabel, todayKey } from '../lib/date'
+import { byDivision, dashKpis, dayFlow, nearDeadlines, teamLoad, weekAhead } from '../lib/dashboard'
 import { Link } from '../lib/router'
-import { DIVISIONS, type ApprovalSummary, type LeaveRecord, type Project, type Task, type WorkPlan } from '../lib/types'
+import { DIVISIONS, type ApprovalSummary, type Project, type Task } from '../lib/types'
 import { Shell } from '../components/Shell'
 import { PhonePushLine } from '../components/PushSetup'
 import { PollLine } from '../components/PollLine'
-import { ReviewLine } from '../components/ReviewLine'
+import { toDecide } from '../lib/docConfirm'
 import { SectionHead } from '../components/ui'
 import './Dashboard.css'
+
+// 이 화면은 첫 화면 묶음에 드니 이 칸은 따로 불러옴
+const WaitingForMe = lazy(() => import('../components/WaitingForMe').then(m => ({ default: m.WaitingForMe })))
 
 const WEEKDAY = ['일', '월', '화', '수', '목', '금', '토']
 const dow = (key: string) => new Date(`${key}T00:00:00`).getDay()
@@ -21,22 +24,17 @@ const dow = (key: string) => new Date(`${key}T00:00:00`).getDay()
 export default function Dashboard() {
   const { api, me, version, profiles } = useApp()
   const today = todayKey()
-  const { data, loading } = useAsync(
+  const { data, loading, error, reload } = useAsync(
     async () => {
-      const [approvals, tasks, projects, leave, plans] = await Promise.all([
-        api.listApprovals(), api.listTasks(), api.listProjects(),
-        // people's own requests (leave · outside work) — readable only where RLS allows, empty otherwise
-        api.listLeave().catch(() => [] as LeaveRecord[]), api.listWorkPlans(addDays(today, -31)).catch(() => [] as WorkPlan[]),
-      ])
-      return { approvals, tasks, projects, leave, plans }
+      const [approvals, tasks, projects] = await Promise.all([api.listApprovals(), api.listTasks(), api.listProjects()])
+      return { approvals, tasks, projects }
     },
     [version, today],
-    { approvals: [] as ApprovalSummary[], tasks: [] as Task[], projects: [] as Project[], leave: [] as LeaveRecord[], plans: [] as WorkPlan[] },
+    { approvals: [] as ApprovalSummary[], tasks: [] as Task[], projects: [] as Project[] },
   )
   const k = dashKpis(data.tasks, data.projects, today)
-  const waitingList = data.approvals.filter(a => a.status === '대기')
+  const deciding = toDecide(data.approvals, me).length
   const people = profiles.filter(p => !p.is_agent && p.active !== false)
-  const asks = teamRequests({ approvals: data.approvals, leave: data.leave, plans: data.plans, tasks: data.tasks }, people, me.id, 4)
   const load = teamLoad(data.tasks, people, today)
   const maxLoad = Math.max(1, ...load.map(r => r.open))
   const divs = byDivision(data.projects)
@@ -54,7 +52,8 @@ export default function Dashboard() {
       <div className="dash dash-one dash-paper" data-no-fold>
         <PhonePushLine />
         <PollLine />
-        <ReviewLine />
+        {/* 팀원의 결재 · 신청 · 업무 지시(2026-11-30 대표 '사람 팀원의 요청사항들도 대시보드에')도 이 칸에 함께 (2026-12-31) */}
+        <Suspense fallback={<div className="dash-card" style={{ minHeight: 50 }} />}><WaitingForMe approvals={data.approvals} tasks={data.tasks} projects={data.projects} loading={loading} error={error} retry={reload} /></Suspense>
         <header className="dash-head">
           <div>
             <h1>{me.name}님, {hello}</h1>
@@ -83,7 +82,7 @@ export default function Dashboard() {
           </Link>
           <Link to="/approvals" className="dash-kpi">
             <span className="dash-kpi-l">결재 대기</span>
-            <b>{waitingList.length}</b><span className="dash-kpi-ic" aria-hidden="true"><FileCheck2 size={18} /></span>
+            <b>{deciding}</b><span className="dash-kpi-ic" aria-hidden="true"><FileCheck2 size={18} /></span>
             <span className="dash-kpi-foot">7일간 끝낸 일 {k.doneWeek}건</span>
           </Link>
         </div>
@@ -185,26 +184,6 @@ export default function Dashboard() {
                     <span className="dash-bar-n"><b>{d.active}</b> / {d.total}</span>
                   </div>
                 ))}
-              </div>
-            </section>
-            {/* 2026-11-30 대표 '사람 팀원의 요청사항들도 대시보드에 포함시켜' */}
-            <section className="dash-card" aria-label="팀원 요청">
-              <SectionHead title={`팀원 요청 ${asks.total}건`} right={<Link to="/approvals">결재함 ›</Link>} />
-              <div className="dash-body dash-table-wrap">
-                {asks.rows.length === 0 ? <p className="dash-empty">{loading ? '불러오는 중…' : '기다리는 팀원 요청이 없습니다.'}</p> : (
-                  <table className="dash-table dash-asks">
-                    <tbody>
-                      {asks.rows.map(r => (
-                        <tr key={`${r.kind}:${r.id}`}>
-                          <td className="dash-ask-kind">{r.kind}</td>
-                          <td className="dash-ask-who">{r.who}</td>
-                          <td><Link to={r.to} className="dash-table-name">{r.title}</Link>{r.due && <div className={`dash-ask-due${dueUrgent(r.due) ? ' hot' : ''}`}>마감 {dueLabel(r.due)}</div>}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
-                {asks.total > asks.rows.length && <span className="dash-more">외 {asks.total - asks.rows.length}건</span>}
               </div>
             </section>
           </div>

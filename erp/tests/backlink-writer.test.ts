@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { blocked, call, copied, dueOutlet, endsIn, inspect, linkFor, linkState, pageText, pickArea, pickLead, pickSpace, pickTrend, popupPeriod, postedUrl, signed, systemPrompt, toHtml, writeRequest, type Fact, type Outlet, type Page, type Past, type Popup } from '../supabase/functions/backlink-writer/rules.ts'
+import { outletPosts } from '../src/lib/studio/backlinkList.ts'
+import type { BacklinkArticle } from '../src/lib/studio/backlinkApi.ts'
+import { blocked, call, copied, dueOutlet, endsIn, headRead, inspect, linkFor, linkState, pageText, pickArea, pickLead, pickSpace, pickTrend, popupPeriod, postedUrl, signed, systemPrompt, toHtml, writeRequest, type Fact, type Outlet, type Page, type Past, type Popup } from '../supabase/functions/backlink-writer/rules.ts'
 
 const LINK = 'https://www.thewklyn.com/trend/?bmode=view&idx=1'
 const FACT: Fact = { url: LINK, title: '소원 화면', text: '가나 광장 화면은 폭 40m다. 다라 백화점은 12월 1일부터 27일까지, 17:00부터 연다.' }
@@ -49,6 +51,9 @@ test('홈페이지 글 읽기: 머리의 설명 칸과 기간', () => {
   assert.deepEqual(popupPeriod(p.text), { area: '서울 성동구', start: '2026-12-04', end: '2027-02-01' })
   assert.equal(popupPeriod('일정경기 양평군 | 2026.12.05(토) – 2027.03.07(일)'), null)
   assert.equal(pageText('<title>x</title>'), null)
+  // 머리가 1.2MB 라 제목과 설명이 다 온 데까지만 읽는다
+  assert.equal(headRead('<head><title>겨울</title><meta name="description" content="일정'), false)
+  assert.equal(headRead('<head><title>겨울</title><meta name="description" content="일정"'), true)
 })
 
 const NOW = Date.parse('2026-12-25T03:00:00Z'), ago = (d: number) => new Date(NOW - d * 86_400_000).toISOString()
@@ -118,6 +123,12 @@ test('거절하는 글 · 자료 이야기 · 서로 같은 사례는 막음', (
   assert.deepEqual(trend(two, ['가나 광장', '다라 백화점']), [])
   assert.ok(trend(two, ['가나 광장 화면', '가나 광장 무대']).includes('cases'))
 })
+test('본문 첫 줄에 다시 적은 제목은 뺌', () => {
+  assert.equal(signed('# 제목\n\n첫 문단\n\n## 소제목', 'ko'), signed('첫 문단\n\n## 소제목', 'ko'))
+})
+test('방문을 권하지 않는다는 말은 독자에게 보이지 않게 막음', () => {
+  assert.ok(trend(LAST + '\n\n곧 끝나므로 방문을 권하지 않고 참고용으로 적는다.').includes('inside'))
+})
 test('기준 숫자: 자료에 없으면 막고, 우리 제안이나 한 사례의 값이면 밝히게 함', () => {
   const add = (x: string) => trend(LAST.replace('## 백화점', `${x}\n\n## 백화점`))
   assert.ok(add('화면에 올릴 물건은 열 개 이상 둔다.').includes('basis'))
@@ -139,4 +150,10 @@ test('자료 고르기: 끝난 사례가 많은 글은 뒤로, 공간은 주제�
   assert.deepEqual(pickSpace('성수 마당에서 시작해 성수 야외 마당으로', sp, [])?.tie, ['같은 동네(성수)', '야외 자리'])
   const ask = writeRequest({ ...TREND, key: 'iboss', name: '가', form: '나' } as Outlet, SRC, LINK, '2026-12-25', [])
   assert.match(ask, /4~40자/); assert.match(ask, /마바 전시장/); assert.match(ask, /같은 동네/)
+})
+test('매체별 링크: 준비하는 글 하나와 가장 최근에 실린 글', () => {
+  const a = (id: string, status: string, x = {}) => ({ id, outlet: 'openads', status, created_at: '2026-12-25', posted_url: null, posted_at: null, ...x }) as BacklinkArticle
+  const got = outletPosts('openads', [a('1', '게시함', { posted_url: 'https://a/1', posted_at: '2026-11-01' }), a('2', '게시함', { posted_url: 'https://a/2', posted_at: '2026-12-01' }), a('3', '실패'), a('4', '내림'), a('5', '고칠 것'), { ...a('6', '확인 대기'), outlet: 'iboss' }])
+  assert.equal(got.draft?.id, '5'); assert.equal(got.posted?.id, '2')
+  assert.deepEqual(outletPosts('naver', []), { draft: undefined, posted: undefined })
 })

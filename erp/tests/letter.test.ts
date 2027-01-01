@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cornerFrom, CORNERS, emptyLetter, fill, gist, itemText, leadOf, letterHtml, letterIssues, letterText, popupFrom, quoteOf, rangeOf, retell, sourceName, tagged, talkFrom, talksOf, UNSUB, upto, type LetterWeek, type WeekPost } from '../src/lib/studio/letter.ts'
+import { cornerFrom, CORNERS, emptyLetter, fill, gist, itemText, leadOf, letterHtml, letterIssues, letterText, mondayFrom, popupFrom, quoteOf, rangeOf, retell, sourceName, subjectFrom, tagged, talkFrom, talksOf, UNSUB, upto, type LetterWeek, type WeekPost } from '../src/lib/studio/letter.ts'
 
 const post = (idx: string, kind: WeekPost['kind'], over: Partial<WeekPost> = {}): WeekPost => ({ idx, kind, title: `글 ${idx}`, category: null, url: `https://www.thewklyn.com/trend/?bmode=view&idx=${idx}`, photo: `https://cdn.imweb.me/${idx}.jpg`, summary: '', start: null, end: null, at: '2026-12-24', ...over })
 const week: LetterWeek = {
@@ -110,4 +110,29 @@ test('여는 글 · 미리보기 · 제목은 저절로 채우고, 사람이 고
   assert.ok(other.lead.includes('바꾼 제목'))
   const mine = { ...d, lead: '직접 쓴 글이다.' }
   assert.equal(retell(mine, { ...mine, corners: [] }).lead, '직접 쓴 글이다.')
+})
+
+// ── 매주 월요일 오전 10시 발송 (2026-12-31 대표 규칙)
+test('보내는 날은 늘 월요일이고 담는 기간은 전주 월~일', () => {
+  assert.deepEqual(['2026-12-31', '2027-01-03', '2027-01-04', '2027-01-05'].map(mondayFrom), ['2027-01-04', '2027-01-04', '2027-01-04', '2027-01-11'])
+  assert.deepEqual(rangeOf('2027-01-04'), { from: '2026-12-28', to: '2027-01-03' })
+})
+test('보내는 날 이미 끝난 팝업과 여러 곳을 모은 글은 저절로 빠짐', () => {
+  const pop = (idx: string, title: string, start: string, end: string, at = '위치서울 성동구 길 1네이버 지도') => ({ idx, title, url: '', summary: at, start, end })
+  const d = fill(emptyLetter('2027-01-04'), { readers: 0, sources: [], popups: [
+    pop('1', '일요일에 끝난 곳', '2026-12-20', '2027-01-03'), pop('2', '월요일에 끝나는 곳', '2026-12-20', '2027-01-04'), pop('3', '수요일에 끝나는 곳', '2026-12-20', '2027-01-06'),
+    pop('4', '1월 예시 팝업 10곳', '2027-01-05', '2027-01-09', ''), pop('5', '화요일에 여는 곳', '2027-01-05', '2027-01-20'),
+  ], posts: [
+    post('1', 'item', { title: '끝난 팝업', category: '외부파사드', at: '2026-12-30', summary: '흰 벽과 아치 입구건물 앞에 벽을 세웠다.▪Location: 서울 예시길 1▪Dates: 2026.12.17 – 12.28▪' }),
+    post('2', 'item', { title: '하는 팝업', category: '외부파사드', at: '2026-12-29', summary: '나무 문 입구건물 앞에 문을 세웠다.▪Location: 서울 예시길 2▪Dates: 2026.12.17 – 2027.01.10▪' }),
+  ] })
+  assert.deepEqual(d.popups.map(p => [p.idx, p.tag, p.on]), [['2', '종료', false], ['3', '종료', true], ['5', '시작', true]])
+  assert.equal(d.corners[0].idx, '2'); assert.ok(d.corners[0].body.includes('1월 10일까지다'))
+  assert.deepEqual(d.lists.item.map(l => l.idx), ['2']); assert.ok(d.hero.endsWith('/2.jpg'))
+})
+test('제목: 따옴표 안의 쌍점과 쉼표에서 자르지 않음', () => {
+  const d = emptyLetter('2027-01-04')
+  d.talk.brand = '예시 개인전 ‘종이: PAPER’ 인터뷰, 접는 가구'
+  assert.equal(subjectFrom(d), '예시 개인전 ‘종이: PAPER’ 인터뷰')
+  d.talk.brand = '예시 상점: 문 여는 순서'; assert.equal(subjectFrom(d), '예시 상점 인터뷰')
 })

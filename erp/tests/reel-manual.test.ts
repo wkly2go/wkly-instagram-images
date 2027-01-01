@@ -188,7 +188,7 @@ test('ROUTE: 요청에 적힌 번호대로 이름 · 주소 · 날짜 · 맛집 
   assert.equal(p.blocks[3].say, '중간에 들른 맛집은 시험 국수입니다. 잔치국수, 국물이 맑고 면이 부드러워요.')
   assert.equal(p.blocks[4].say, '마지막은 초록 가게입니다.')
   assert.deepEqual(p.cover.tags, ['노랑 가게 팝업', '파랑 가게', '맛집', '초록 가게'])
-  assert.deepEqual(p.cover.lines, ['팝업 세 곳과 맛집 한 곳'], '마지막 날을 모르는 곳이 있으면 날짜를 약속하지 않는다')
+  assert.deepEqual(p.cover.lines, ['노랑 가게 팝업부터 초록 가게까지'], '마지막 날을 모르는 곳이 있으면 날짜를 약속하지 않는다')
   assert.match((manualPlan(route, [8, 8], { names: ['1번 a', '2번 b'] }) as { reason: string }).reason, /3번 장소\(시험 국수\)/)
   // 이미 끝난 곳은 들르라고 말하지 않고 사람이 고치게 한다 (마지막 날 당일은 아직 열린 것)
   const on = (today: string) => (manualPlan(route, ds, { names, today }) as { plan: { blocks: Block[] } }).plan.blocks.map(b => isGuide(b.say))

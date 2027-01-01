@@ -12,6 +12,7 @@ import { Avatar, Badge, Button, Empty, Linkify, ViewTabs, type Tone } from '../c
 import { friendlyError } from '../lib/api'
 import { useAction, useApp, useAsync } from '../lib/app'
 import { copyText } from '../lib/board'
+import { canBook } from '../lib/studio/letterSend'
 import { canAdvertise, canDecide, clock, driveFileUrl, driveFolderUrl, filesLabel, filesOf, isReviewer, isVideo, linksOf, MEDIA_NAME, REVIEW_KINDS, REVIEW_TABS, shownAt, spotLabel, statusLabel, uploadProblem, type Review as Item, type ReviewFile, type ReviewKind, type ReviewNote, type ReviewRoles, type ReviewStatus } from '../lib/contentReview'
 import { relativeLabel } from '../lib/date'
 import { useRouter } from '../lib/router'
@@ -41,9 +42,10 @@ const TONE: Record<ReviewStatus, Tone> = { '검수 대기': 'yellow', '수정 �
 /** 배포 단계의 탭 이름 (DB 값은 그대로) */
 const TAB_NAME: Record<(typeof REVIEW_TABS)[number], string> = { '검수 대기': '확인할 것', '수정 요청': '수정 요청', 승인: '승인', 게시함: '배포완료' }
 const ACCEPT = 'image/jpeg,image/png,image/webp,video/mp4'
-type Step = 'news' | 'board' | 'make' | 'post' | 'ads' | 'research'
+const StudioPair = lazy(() => import('../components/StudioPair'))
+type Step = 'pair' | 'news' | 'board' | 'make' | 'post' | 'ads' | 'research'
 const STEPS: { key: Step; label: string; tabs: (typeof REVIEW_TABS)[number][] }[] = [
-  { key: 'board', label: '대시보드', tabs: [] }, { key: 'news', label: '취재·기사', tabs: [] }, { key: 'make', label: '제작', tabs: [] },
+  { key: 'board', label: '대시보드', tabs: [] }, { key: 'pair', label: 'AI 협업', tabs: [] }, { key: 'news', label: '취재·기사', tabs: [] }, { key: 'make', label: '제작', tabs: [] },
   { key: 'post', label: '배포', tabs: ['검수 대기', '수정 요청', '승인', '게시함'] }, { key: 'ads', label: '광고', tabs: [] }, { key: 'research', label: '리서치', tabs: [] },
 ]
 
@@ -62,7 +64,7 @@ export default function Review() {
   const [syncing, setSyncing] = useState(false)
   const [drag, setDrag] = useState(false)
   // 알림에서 바로 열면 그 항목이 든 탭으로
-  const step: Step = id ? STEPS.find(s => s.tabs.some(t => t === open?.status))?.key ?? 'post' : oldPlan ? 'ads' : STEPS.find(s => s.key === (query.get('s') === 'check' ? 'post' : query.get('s')))?.key ?? (['m', 'edit', 'iv', 'week', 'pick'].some(k => query.get(k)) ? 'make' : 'board')
+  const step: Step = id ? STEPS.find(s => s.tabs.some(t => t === open?.status))?.key ?? 'post' : oldPlan ? 'ads' : STEPS.find(s => (s.key !== 'pair' || me.role === 'admin') && s.key === (query.get('s') === 'check' ? 'post' : query.get('s')))?.key ?? (['m', 'edit', 'iv', 'week', 'pick'].some(k => query.get(k)) ? 'make' : 'board')
   const tabs = STEPS.find(s => s.key === step)!.tabs
   const tab = picked && tabs.includes(picked) ? picked : open && open.status !== '내림' ? open.status : tabs.find(t => list.some(r => r.status === t)) ?? '검수 대기'
   // 배포 단계의 '댓글': 우리 게시물에 달린 댓글과 자동 답글
@@ -108,10 +110,10 @@ export default function Review() {
             <Button kind="primary" size="sm" onClick={() => setUpload({ files: [], of: null })}><Upload size={13} /> 완성본 올리기</Button></>}
           </span>
         </header>
-        {!trash && <ViewTabs label="단계" active={step} onPick={k => { setUpload(null); setTab(null); navigate(`/review?s=${k}`) }} items={STEPS.map(s => ({ key: s.key, label: s.label, count: s.key === 'post' ? list.filter(r => r.status === '검수 대기' || r.status === '수정 요청').length || undefined : undefined }))} />}
+        {!trash && <ViewTabs label="단계" active={step} onPick={k => { setUpload(null); setTab(null); navigate(`/review?s=${k}`) }} items={STEPS.filter(s => s.key !== 'pair' || me.role === 'admin').map(s => ({ key: s.key, label: s.label, count: s.key === 'post' ? list.filter(r => r.status === '검수 대기' || r.status === '수정 요청').length || undefined : undefined }))} />}
         </div>}
         {!trash && step === 'post' && <ViewTabs<string> label="배포 상태" active={talk ? 'comments' : tab} onPick={pickTab} items={tabItems} />}
-        {trash ? <StudioTrash /> : step === 'news' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><NewsDesk reviews={list} roles={roles} /></Suspense> : talk ? <Suspense fallback={<Empty>불러오는 중</Empty>}><CommentDesk roles={roles} /></Suspense> : step === 'make' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><StudioMake reviews={list} onUpload={() => { navigate('/review?s=post'); setUpload({ files: [], of: null }) }} /></Suspense> : step === 'board' || step === 'ads' || step === 'research' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><AdsWork key={step} stage={step} boost={<ContentAds reviews={list} />} /></Suspense> : <div className="rv-cols">
+        {trash ? <StudioTrash /> : step === 'pair' && me.role === 'admin' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><StudioPair reviews={list} /></Suspense> : step === 'news' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><NewsDesk reviews={list} roles={roles} /></Suspense> : talk ? <Suspense fallback={<Empty>불러오는 중</Empty>}><CommentDesk roles={roles} /></Suspense> : step === 'make' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><StudioMake reviews={list} onUpload={() => { navigate('/review?s=post'); setUpload({ files: [], of: null }) }} /></Suspense> : step === 'board' || step === 'ads' || step === 'research' ? <Suspense fallback={<Empty>불러오는 중</Empty>}><AdsWork key={step} stage={step} boost={<ContentAds reviews={list} />} /></Suspense> : <div className="rv-cols">
           <section className="rv-list" aria-label="배포 목록">
             {error ? <p className="rv-sub">{error} <button type="button" className="btn btn-outline btn-sm" onClick={reload}>다시 불러오기</button></p>
               : shown.length ? (
@@ -200,6 +202,8 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
   // 영상 하나짜리 릴스는 세 채널에, 사진 피드는 인스타그램에 검수자가 여기서 바로 올린다
   const canPublish = now && isReviewer(me, roles) && publishTo(item.kind, files).length > 0 && (item.status !== '검수 대기' || may)
   const pub = canPublish && item.status === '검수 대기' && query.get('pub') === '1'
+  // 관리자의 레터 확인은 '확인하고 월요일 10시에 보내기' 하나로(그 단추가 승인까지 적음)
+  const books = !!letterDoc && me.role === 'admin' && canBook(letter!.id, Date.now())
   const save = async (f: ReviewFile) => {
     try {
       const a = document.createElement('a')
@@ -270,6 +274,7 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
           )}
         </div>
         <div className="rv-side">
+          {letter && letterDoc && now && ['검수 대기', '승인', '게시함'].includes(item.status) && <section><h3>메일 발송</h3><Suspense fallback={null}><LetterPost key={`${item.id}-${item.version}`} doc={letterDoc} issue={letter.id} review={item.id} version={item.version} open={item.status !== '게시함'} onDone={() => onMoved('승인')} /></Suspense></section>}
           {/* '배포하기'로 들어오면 올리는 칸이 맨 위에 (글은 그 칸에서 고친다) */}
           {pub ? <section><h3>배포</h3><ReelPublish key={item.id} item={item} start onPosted={() => onMoved('게시함')} /></section> : <section>
             <h3>게시 문구 {item.caption && <Button kind="outline" size="sm" onClick={() => void copyText(item.caption).then(ok => toast(ok ? '게시 문구를 복사했습니다.' : '복사하지 못했습니다. 글을 직접 선택해 주세요.'))}><Copy size={13} /> 복사</Button>}</h3>
@@ -319,8 +324,7 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
                 {(l.id ? me.role === 'admin' || l.created_by === me.id : item.status === '게시함') && <button type="button" className="icon-btn" disabled={busy} aria-label={`${l.media ? MEDIA_NAME[l.media] : '게시물'} ${l.label} 주소 빼기`} title="주소 빼기" onClick={() => void (l.id ? run(() => api.dropPost(l.id!), '주소를 뺐습니다.') : run(() => api.postedReview(item.id, ''), '주소를 뺐습니다.'))}><X size={14} /></button>}
               </li>)}</ul>}
               {canPublish && item.status === '승인' && <p className="rv-sub rv-how">직접 올렸으면 게시물 주소만 적어 주세요.</p>}
-              {!canPublish && !things && item.status === '승인' && all.length > 0 && <p className="rv-sub rv-how">{item.kind === '뉴스레터' ? '메일을 보낸 뒤, 웹에서 보는 주소가 있으면 적어 주세요.' : item.kind === '홈페이지' ? '사진을 받고 글을 옮겨 홈페이지에 올린 뒤, 게시물 주소를 적어 주세요.' : '파일을 받고 게시 문구를 복사해 인스타그램에 올린 뒤, 게시물 주소를 적어 주세요.'}</p>}
-              {letter && letterDoc && <Suspense fallback={null}><LetterPost doc={letterDoc} issue={letter.id} /></Suspense>}
+              {!canPublish && !things && item.status === '승인' && all.length > 0 && <p className="rv-sub rv-how">{item.kind === '뉴스레터' ? '위 메일 발송 칸에서 보내면 저절로 배포완료로 바뀝니다. 웹에서 보는 주소가 있으면 적어 주세요.' : item.kind === '홈페이지' ? '사진을 받고 글을 옮겨 홈페이지에 올린 뒤, 게시물 주소를 적어 주세요.' : '파일을 받고 게시 문구를 복사해 인스타그램에 올린 뒤, 게시물 주소를 적어 주세요.'}</p>}
               {item.status === '승인' && item.kind === '홈페이지' && <p className="rv-sub rv-how"><Button kind="primary" size="sm" onClick={() => navigate('/review?m=home')}>홈페이지에 저절로 올리기</Button> 직접 올리려면 아래 순서대로 하세요.</p>}
               {item.status === '승인' && homeDoc && <InterviewPost doc={homeDoc} />}
               {item.status === '승인' && trend?.home_doc && <TrendPost doc={trend.home_doc} />}
@@ -328,7 +332,7 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
               {all.length > 0 && item.kind !== '뉴스레터' && <Button kind="outline" size="sm" disabled={packing} onClick={() => void takeAll()}><Download size={13} /> {packing ? '준비하는 중' : all.length > 1 ? `파일 ${all.length}개 모두 받기` : '파일 받기'}</Button>}
               {!things && <div className="rv-post">
                 <input className="input" type="url" inputMode="url" value={url} placeholder={item.status === '게시함' ? '다른 매체에도 올렸으면 그 주소' : '게시물 주소 (https://)'} aria-label="게시물 주소" onChange={e => setUrl(e.target.value)} />
-                {item.status === '승인' ? <Button kind={canPublish ? 'outline' : 'primary'} disabled={busy} onClick={() => void posted()}>배포완료로 표시</Button> : <Button kind="outline" disabled={busy || !url.trim()} onClick={() => void addPost()}>주소 더하기</Button>}
+                {item.status === '승인' ? <Button kind={canPublish || letterDoc ? 'outline' : 'primary'} disabled={busy} onClick={() => void posted()}>배포완료로 표시</Button> : <Button kind="outline" disabled={busy || !url.trim()} onClick={() => void addPost()}>주소 더하기</Button>}
               </div>}
             </section>
           )}
@@ -353,7 +357,7 @@ function Detail({ item, roles, onBack, onUpload, onMoved }: { item: Item; roles:
           ) : (
             <>
               <Button kind="outline" disabled={busy} onClick={() => setFixing(true)}>수정 요청</Button>
-              {item.status === '검수 대기' && !pub && <Button kind="primary" disabled={busy} onClick={() => void decide(true)}><Check size={16} /> 승인</Button>}
+              {item.status === '검수 대기' && !pub && !books && <Button kind="primary" disabled={busy} onClick={() => void decide(true)}><Check size={16} /> 승인</Button>}
             </>
           )}
         </footer>
@@ -431,7 +435,7 @@ function Roles({ roles }: { roles: ReviewRoles }) {
   const { api, profiles } = useApp()
   const { run, busy } = useAction()
   const people = profiles.filter(p => p.active && !p.is_agent)
-  const flip = (k: keyof ReviewRoles, id: string) => void run(() => api.saveReviewRoles({ ...roles, [k]: roles[k].includes(id) ? roles[k].filter(x => x !== id) : [...roles[k], id] }), '담당을 저장했습니다.')
+  const flip = (k: 'makers' | 'reviewers', id: string) => void run(() => api.saveReviewRoles({ ...roles, [k]: roles[k].includes(id) ? roles[k].filter(x => x !== id) : [...roles[k], id] }), '담당을 저장했습니다.')
   return (
     <details className="rv-roles">
       <summary>담당 정하기</summary>

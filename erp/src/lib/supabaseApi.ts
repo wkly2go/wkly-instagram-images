@@ -1,3 +1,4 @@
+import { bindStudioEditor } from './studioEditor'
 import type { CapabilityResult } from './capability'
 import { cleanFolded } from './menuFold'
 import type { DocVersion } from './submitDocs'
@@ -25,6 +26,8 @@ import type { AdPhotosApi } from './studio/adPhotosApi'
 import { lazyApi } from './lazyApi'
 import type { BidApi } from './bidApi'
 import type { MailSendApi } from './mailApi'
+import type { WaitingApi } from './waiting'
+import type { FollowApi } from './followApi'
 import { createSupabaseReelPublishApi } from './reelPublishApi'
 import type { CommentApi } from './commentApi'
 import type { BacklinkApi } from './studio/backlinkApi'
@@ -43,8 +46,9 @@ import type { HomePostApi } from './studio/homePostApi'
 import type { TrendApi } from './studio/trendApi'
 import type { StoryApi } from './studio/storyApi'
 import type { PopupApi } from './studio/popupApi'
-import { ARTICLE_NAMES, BACKLINK_NAMES, CONNECT_NAMES, FIGMA_NAMES, HOME_NAMES, INDEX_NAMES, SEO_DESK_NAMES, LETTER_NAMES, MAIL_NAMES, STORY_NAMES, TREND_NAMES } from './lazyNames'
-import { POPUP_NAMES } from './studio/popupNames'
+import type { PopupItemApi } from './studio/popupItemApi'
+import { ARTICLE_NAMES, BACKLINK_NAMES, CONNECT_NAMES, FIGMA_NAMES, FOLLOW_NAMES, HOME_NAMES, INDEX_NAMES, SEO_DESK_NAMES, LETTER_NAMES, MAIL_NAMES, STORY_NAMES, TREND_NAMES, WAIT_NAMES } from './lazyNames'
+import { POPUP_ITEM_NAMES, POPUP_NAMES } from './studio/popupNames'
 import { createSupabaseBoardApi } from './boardApi'
 import type { FigmaApi } from './figmaApi'
 import { createSupabaseNaverMailApi } from './naverMailApi'
@@ -195,6 +199,7 @@ export function createSupabaseApi(url: string, key: string): Api {
   const sb: SupabaseClient = createClient(url, key, {
     auth: { persistSession: true, autoRefreshToken: true },
   })
+  bindStudioEditor(sb)
   const reads = createPendingReads()
   const roomsKey = createBurstKey('chat_rooms')
   const signedUrls = createSignedUrlCache()
@@ -297,12 +302,14 @@ export function createSupabaseApi(url: string, key: string): Api {
     ...createSupabaseAdPlanApi(sb),
     ...createSupabaseAbTestApi(sb),
     ...lazyApi<MailSendApi>(() => import('./mailApi').then(m => m.createSupabaseMailApi(sb)), MAIL_NAMES),
+    ...lazyApi<FollowApi>(() => import('./followApi').then(m => m.createSupabaseFollowApi(sb)), FOLLOW_NAMES),
+    ...lazyApi<WaitingApi>(() => import('./waitingApi').then(m => m.createSupabaseWaitingApi(sb)), WAIT_NAMES),
     ...lazyApi<BidApi>(() => import('./bidApi').then(m => m.createSupabaseBidApi(sb)), { getProjectBid: 1, saveProjectBid: 1, createReceipts: 1, addInvoiceTasks: 1 }),
     ...lazyApi<ContentPlansApi>(() => import('./contentPlansApi').then(m => m.createSupabaseContentPlansApi(sb)), { contentPlans: 1, saveContentPlan: 1, studioDrafts: 1 }),
     ...lazyApi<AdPhotosApi>(() => import('./studio/adPhotosApi').then(m => m.createSupabaseAdPhotosApi(sb)), { adPhotos: 1, setAdPhotoActive: 1 }),
     ...lazyApi<DraftApi>(() => import('./studio/draftApi').then(m => m.createSupabaseDraftApi(sb)), { listDrafts: 1, saveDraft: 1, setDraft: 1, askTrend: 1 }),
     ...lazyApi<OutreachApi>(() => import('./studio/outreachApi').then(m => m.createSupabaseOutreachApi(sb)), { outreachDesk: 1, listOutreach: 1, switchOutreach: 1, findPopups: 1, approveOutreach: 1, setOutreach: 1 }),
-    ...lazyApi<AutoWeekApi>(() => import('./studio/autoWeekApi').then(m => m.createSupabaseAutoWeekApi(sb)), { autoDesk: 1, autoSlots: 1, autoPopups: 1, setPermit: 1, switchAuto: 1, makeAuto: 1, rewriteHowto: 1, approveAuto: 1, setAuto: 1, readyAuto: 1, saveMeal: 1 }),
+    ...lazyApi<AutoWeekApi>(() => import('./studio/autoWeekApi').then(m => m.createSupabaseAutoWeekApi(sb)), { autoDesk: 1, autoSlots: 1, autoRoundups: 1, autoPopups: 1, setPermit: 1, switchAuto: 1, makeAuto: 1, rewriteHowto: 1, approveAuto: 1, setAuto: 1, readyAuto: 1, saveMeal: 1 }),
     ...lazyApi<AdBatchApi>(() => import('./studio/adBatchApi').then(m => m.createSupabaseAdBatchApi(sb)), { adBatchDesk: 1, adBatches: 1, makeAdBatch: 1, decideAdBatch: 1, switchAdBatch: 1 }),
     ...createSupabaseReelPublishApi(sb),
     ...lazyApi<CommentApi>(() => import('./commentApi').then(m => m.createSupabaseCommentApi(sb)), { commentDesk: 1, listComments: 1, switchCommentReply: 1, checkComments: 1, sendComment: 1, skipComment: 1, caredComment: 1, hideComment: 1, connectYoutubeComments: 1 }),
@@ -321,6 +328,7 @@ export function createSupabaseApi(url: string, key: string): Api {
     newsroom: async () => (await import('./studio/newsApi')).createNewsApi(sb),
     ...lazyApi<StoryApi>(() => import('./studio/storyApi').then(m => m.createSupabaseStoryApi(sb)), STORY_NAMES),
     ...lazyApi<PopupApi>(() => import('./studio/popupApi').then(m => m.createSupabasePopupApi(sb)), POPUP_NAMES),
+    ...lazyApi<PopupItemApi>(() => import('./studio/popupItemApi').then(m => m.createSupabasePopupItemApi(sb)), POPUP_ITEM_NAMES),
     ...createSupabaseBoardApi(sb),
     ...lazyApi<FigmaApi>(() => import('./figmaApi').then(m => m.createSupabaseFigmaApi(sb)), FIGMA_NAMES),
     ...createSupabaseNaverMailApi(sb),
@@ -1221,7 +1229,7 @@ export function createSupabaseApi(url: string, key: string): Api {
       must(await sb.from('agent_job_requests').delete().eq('id', id))
     },
     async listWebInquiries() {
-      const r = await sb.from('web_inquiries').select('id,site,site_name,kind,category,org_type,submitted_at,brand,title,detail,email,phone,newsletter,utm_source,utm_campaign,is_ad,status,memo')
+      const r = await sb.from('web_inquiries').select('id,site,site_name,kind,category,org_type,submitted_at,brand,title,detail,email,phone,newsletter,utm_source,utm_campaign,is_ad,status,memo,project_id,assignee')
         .or('is_test.is.null,is_test.eq.false').order('submitted_at', { ascending: false, nullsFirst: false }).limit(300)
       if (r.error) throw new Error(r.error.message)
       return r.data as WebInquiry[]

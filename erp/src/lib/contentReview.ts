@@ -36,7 +36,7 @@ export const FIRST_COMMENT_MAX = 1000
 const TAGS = /#[^\s#]+/g
 /** 본문에 이미 있는 해시태그. 댓글에 또 적으면 뜻이 없음 */
 export const sameTags = (caption: string, comment: string) => { const had = new Set((caption.match(TAGS) ?? []).map(x => x.toLowerCase())); return [...new Set(comment.match(TAGS) ?? [])].filter(x => had.has(x.toLowerCase())) }
-export interface ReviewRoles { makers: string[]; reviewers: string[] }
+export interface ReviewRoles { makers: string[]; reviewers: string[]; /** 제작소 알림을 받지 않는 사람 (2026-12-29 대표) */ quiet?: string[] }
 export interface ReviewUpload { id: string; version: number; title: string; kind: ReviewKind; caption: string; files: File[] }
 
 // 올라간 것은 어디서나 '배포완료' (2026-12-24 대표 '인트라넷에 배포한 컨텐츠는 배포완료라고 표현해'). DB 값은 '게시함' 그대로 두고 화면 말만 바꾼다

@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ExternalLink } from 'lucide-react'
-import { useAction, useApp } from '../lib/app'
+import { useApp } from '../lib/app'
 import { friendlyError } from '../lib/api'
-import { googleCalendarCode } from '../lib/gdrive'
-import type { PersonalAccount } from '../lib/personalAccountsApi'
+import { googleSubscribeLink } from '../lib/gcalLink'
 import type { Task } from '../lib/types'
 import { addDays } from '../lib/date'
 import { Button, Modal } from './ui'
 import { ask, askText } from './Ask'
+import { MyAccounts } from './MyAccounts'
 
 const ADD_BY_URL = 'https://calendar.google.com/calendar/u/0/r/settings/addbyurl'
 
@@ -26,9 +26,6 @@ export function googleEventLink(t: Pick<Task, 'title' | 'start_date' | 'due_date
   })
   return `https://calendar.google.com/calendar/render?${q}`
 }
-
-/** 구독 주소를 구글 캘린더에 한 번에 추가하는 링크 */
-export const googleSubscribeLink = (feed: string, account?: string) => `https://calendar.google.com/calendar/r?${account ? `authuser=${encodeURIComponent(account)}&` : ''}cid=${encodeURIComponent(feed.replace(/^https:/, 'webcal:'))}`
 
 function FeedRow({ label, help, url }: { label: string; help: string; url: string }) {
   const { toast } = useApp()
@@ -60,52 +57,8 @@ function FeedRow({ label, help, url }: { label: string; help: string; url: strin
   )
 }
 
-/** 내 구글 계정(개인 메일 · 회사 메일)의 일정을 인트라넷 달력에 보이기 (2026-12-28 대표 '켈린더에 개인 메일 사용가능하게 만들어') */
-function MyGoogleAccounts({ feed, onChange }: { feed: string | null; onChange?: () => void }) {
-  const { api, toast } = useApp()
-  const { busy, run } = useAction()
-  const [rows, setRows] = useState<PersonalAccount[] | null>(null)
-  const load = useCallback(() => api.myPersonalAccounts().then(l => setRows(l.filter(a => a.provider === 'google')), () => setRows([])), [api])
-  useEffect(() => void load(), [load])
-  const add = () =>
-    run(async () => {
-      const id = await api.getGoogleClientId()
-      if (!id) throw new Error('회사 구글 로그인 연결 설정이 먼저 필요합니다. 관리자에게 알려 주세요.')
-      const r = await api.addMyCalendar(await googleCalendarCode(id))
-      toast(`${r.account} 일정이 달력에 보입니다.`)
-      await load()
-      onChange?.()
-    })
-  const remove = async (a: PersonalAccount) => {
-    if (!(await ask(`${a.email} 연결을 끊을까요?\n이 계정의 일정이 달력에서 빠집니다. 구글 캘린더의 일정은 그대로입니다.`))) return
-    if (await run(() => api.removePersonalAccount(a.id), '연결을 끊었습니다.')) {
-      await load()
-      onChange?.()
-    }
-  }
-  return (
-    <div className="gcal-feed">
-      <div className="row wrap" style={{ gap: 6 }}>
-        <span className="t-bodyb grow">내 구글 일정을 이 달력에서 보기</span>
-        <Button size="sm" disabled={busy} onClick={add}>{busy ? '연결 중…' : '구글 계정 연결'}</Button>
-      </div>
-      <span className="t-cap">개인 메일(지메일)과 회사 메일 모두 됩니다. 🔒 나만 보이고, 업무 일지와 팀 달력에는 들어가지 않습니다. 읽기만 합니다.</span>
-      {rows?.map(a => (
-        <div key={a.id} className="gcal-acct">
-          <span className="grow">
-            {a.email}
-            {a.last_error && <span className="t-cap t-red"> {a.last_error}</span>}
-          </span>
-          {feed && <a className="btn btn-outline btn-sm" href={googleSubscribeLink(feed, a.email)} target="_blank" rel="noreferrer" title="이 계정의 구글 캘린더에 인트라넷 일정 넣기">인트라넷 일정 넣기</a>}
-          <Button size="sm" kind="ghost" disabled={busy} onClick={() => remove(a)}>연결 끊기</Button>
-        </div>
-      ))}
-    </div>
-  )
-}
-
 /** 구글 캘린더 연동: 개인 구독 주소 발급 · 복사 · 안내 */
-export function GoogleCalendarModal({ onClose, onAccounts }: { onClose: () => void; /** 연결한 계정이 바뀌면 */ onAccounts?: () => void }) {
+export function GoogleCalendarModal({ onClose }: { onClose: () => void }) {
   const { api, toast } = useApp()
   const [url, setUrl] = useState<string | null | undefined>(undefined)
   const [busy, setBusy] = useState(false)
@@ -129,7 +82,7 @@ export function GoogleCalendarModal({ onClose, onAccounts }: { onClose: () => vo
   }
   return (
     <Modal title="구글 캘린더 연동" onClose={onClose}>
-      <MyGoogleAccounts feed={url ?? null} onChange={onAccounts} />
+      <MyAccounts feed={url ?? null} />
       {url === undefined ? (
         <div className="empty">주소를 만드는 중…</div>
       ) : url === null ? (

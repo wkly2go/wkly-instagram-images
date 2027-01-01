@@ -324,9 +324,10 @@ def cover(photo, job, ring=None):
         q, r = x0 + 58 + i * 40, y0 - 96
         pen.line([(q, r - 20), (q + 24, r), (q, r + 20), (q, r - 20), (q + 24, r)], fill=WHITE, width=5)
     lines = [t.strip() for t in job.get('lines') or [] if t.strip()][:3]
+    hook = series == 'route' and len(lines) < 3               # ROUTE 는 그 코스를 한마디로 묶는 문구를 크게, 끝나는 날은 작게
     for i, t in enumerate(lines):
-        face = bold(small(bold, t, 82 if i else 100, x1 - x0 - 150, 48))
-        pen.text((x0 + 76, y0 + 100 + (0, 122, 234)[i] + (0 if len(lines) > 2 else 56) + face.size * .356), t, font=face, fill=BLACK, anchor='ls')
+        face = bold(small(bold, t, 82 if i else 150 if hook else 100, x1 - x0 - 150, 48))
+        pen.text((x0 + 76, y0 + (((160, 304)[i] if len(lines) > 1 else 216) if hook else 100 + (0, 122, 234)[i] + (0 if len(lines) > 2 else 56)) + face.size * .356), t, font=face, fill=BLACK, anchor='ls')
     art = word(series)
     im.paste(art, (2034 - art.width, y0 + 36 - art.height), art)
     return im

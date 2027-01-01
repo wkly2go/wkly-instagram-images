@@ -2,28 +2,37 @@
 import { useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
 import { useAction, useApp, useAsync } from '../lib/app'
-import { shortDate } from '../lib/date'
+import { closeMine } from '../lib/closeout'
+import { shortDate, todayKey } from '../lib/date'
 import { buildArchive, searchArchive, topVendors, type ArcCard } from '../lib/projectArchive'
-import { Link } from '../lib/router'
+import { Link, useRouter, withQuery } from '../lib/router'
 import type { Client, Payment, Project, Task } from '../lib/types'
 import './ProjectArchive.css'
 
 export function ProjectArchive({ projects, clients, tasks }: { projects: Project[]; clients: Client[]; tasks: Task[] }) {
-  const { api, version } = useApp()
+  const { api, version, me, profiles } = useApp()
+  const { path, query, navigate } = useRouter()
+  const open = query.get('open') === '1' // 홈 '나를 기다리는 것'의 마감 줄이 이 주소로 옴
   const { data: payments } = useAsync<Payment[]>(() => api.listPayments().catch(() => []), [api, version], [])
   const { data: covers } = useAsync<Record<string, string>>(() => api.projectCovers().catch(() => ({})), [api], {})
   const [q, setQ] = useState('')
   const cards = useMemo(() => buildArchive(projects, clients, tasks, payments), [projects, clients, tasks, payments])
-  const shown = useMemo(() => searchArchive(cards, q), [cards, q])
+  const mine = useMemo(() => {
+    const active = new Set(profiles.filter(p => p.active && !p.is_agent).map(p => p.id)), today = todayKey()
+    return cards.filter(c => closeMine(c.project, me, active, today))
+  }, [cards, profiles, me])
+  const shown = useMemo(() => searchArchive(open ? mine : cards, q), [open, mine, cards, q])
   const quick = useMemo(() => topVendors(cards), [cards])
   return (
     <div className="parc">
       <div className="parc-bar">
         <label className="parc-search"><Search size={14} aria-hidden="true" /><input className="input" value={q} onChange={e => setQ(e.target.value)} placeholder="프로젝트 · 거래처 · 업체 · 장소 · 참고할 점으로 찾기" aria-label="끝난 프로젝트 찾기" /></label>
-        <span className="t-cap">끝난 프로젝트 {cards.length}곳{q.trim() ? ` 중 ${shown.length}곳` : ''}{cards.some(c => !c.project.closeout_at) ? ` · 마감 점검 전 ${cards.filter(c => !c.project.closeout_at).length}곳` : ''}</span>
+        <span className="t-cap">끝난 프로젝트 {cards.length}곳{q.trim() || open ? ` 중 ${shown.length}곳` : ''}{cards.some(c => !c.project.closeout_at) ? ` · 마감 점검 전 ${cards.filter(c => !c.project.closeout_at).length}곳` : ''}</span>
+        {(mine.length > 0 || open) && <button type="button" className={`chip${open ? ' active' : ''}`} aria-pressed={open} onClick={() => navigate(withQuery(path, query, { open: open ? null : '1' }), { replace: true })}>내가 마감할 것 {mine.length}</button>}
       </div>
       {quick.length > 0 && <div className="parc-quick"><span className="t-cap">자주 함께 한 업체</span>{quick.map(v => <button key={v.name} type="button" className={`chip${q === v.name ? ' active' : ''}`} onClick={() => setQ(q === v.name ? '' : v.name)}>{v.name} {v.projects}</button>)}</div>}
       {cards.length === 0 ? <p className="t-cap">상태가 ‘완료’인 프로젝트가 아직 없습니다. 프로젝트를 완료로 바꾸면 여기에 카드가 생깁니다.</p>
+        : shown.length === 0 && !q.trim() ? <p className="t-cap">내가 마감할 프로젝트가 없습니다.</p>
         : shown.length === 0 ? <p className="t-cap">‘{q}’에 맞는 끝난 프로젝트가 없습니다.</p>
         : <ul className="parc-grid">{shown.map(c => <Card key={c.project.id} c={c} cover={covers[c.project.id]} />)}</ul>}
     </div>

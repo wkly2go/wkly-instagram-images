@@ -1,13 +1,15 @@
 // 체험 모드의 한 주 자동 생성. 자료는 모두 지어낸 예시이고 카드는 서버와 같은 규칙(autoMake.ts)으로 만든다
 import { ApiError } from '../api'
-import { HOWTO, makeHowto, makeInterview, makeTour, makeVenue, mealIssue, type Made, type Popup } from './autoMake'
+import { HOWTO, makeHowto, makeInterview, makeTour, makeVenue, makeWeekly, makeMonthly, monthSpan, mealIssue, mondayOf, type Made, type Popup } from './autoMake'
+import { demoSpan } from './popupItemDemo'
 import { ruleHowto } from './howtoRule'
 import type { AutoPopup, AutoSlot, AutoWeekApi } from './autoWeekApi'
 import { allSlots, missing, weekOf, type SeriesKey } from './model'
 import type { StudioApi } from './studioApi'
 import { trendCarousel } from './trendArticle'
 import { trendDemo } from './trendDemo'
-import { isReelLine, weekSpots, type AutoSpot } from './weekPlan'
+import { isRoundup } from './roundup'
+import { isReelLine, MONTHLY, weekSpots, type AutoSpot } from './weekPlan'
 
 const ADDRESS: Record<string, [string, string, number, number]> = { 성수: ['예시 스튜디오', '서울 성동구 예시길', 37.5437, 127.0545], 여의도: ['더현대 서울 지하 1층', '서울 영등포구 예시대로', 0, 0], 홍대: ['AK플라자 홍대 2층', '서울 마포구 예시로', 0, 0] }
 const add = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400_000).toISOString().slice(0, 10)
@@ -31,6 +33,9 @@ function make(s: AutoSpot, list: Popup[], permits: string[], n: number): Made | 
   if (s.line === 'venue') return makeVenue(s.day, [{ idx: n, title: '[예시] 1층 스튜디오', summary: SPACE, images: n % 2 ? [`v${n}a`, `v${n}b`, `v${n}c`] : [`v${n}a`], points: [], apply: [] }], [])
   if (s.line === 'interview') return makeInterview(s.day, n % 3 ? [{ id: `i${n}`, brand: '[예시] 문구 브랜드', event_name: '[예시] 문구 팝업', venue: '성수', image_use: '가능', answers: { Q1: say, Q2: say, Q4: say, Q7: say, Q9: say }, photos: Array.from({ length: 5 }, (_, i) => ({ drive: `d${i}`, name: `i${n}${i}` })) } as never] : [], [])
   if (s.line === 'trend' && n < 20) { const d = trendDemo(), doc = trendCarousel(d, s.day); return { title: d.title.slice(0, 80), doc, pics: Object.fromEntries(allSlots('trend', doc).map((k, i) => [k, { name: `t${n}${i}` }])), used: ['demo'], wait: [] } as Made }
+  if (s.line === 'howto' && s.form === MONTHLY) return makeMonthly(s.day, demoSpan(monthSpan(s.day).from), s.day)
+  if (s.line === 'howto' && s.form !== 'PLAY') return makeWeekly(s.form, s.day, demoSpan(add(mondayOf(s.day), -7)), [], s.day)
+  // 전에 만든 번호 짚는 판도 한 편은 견본으로 남김
   if (s.line === 'howto') return makeHowto(s.form, s.day, items, n % 2 ? ruleHowto(s.form, s.day, items) : { foot: '사진으로 보는 네 곳', cover: { labels: ['바닥', '조명', '안내'], spots: [[.3, .62], [.62, .4], [.5, .54]] }, corners: items.map(() => ({ title: '먼저 보이게\n낮게 두기', lines: ['서는 자리를 표시해요', '글은 눈높이에 둬요', '한 명씩 지나가요'], spots: [[.3, .62], [.62, .4], [.5, .54]] })) })
   return null
 }
@@ -41,9 +46,9 @@ export function createAutoWeekDemo(studio: () => StudioApi, today = new Date()):
   const build = async () => {
     const out: AutoSlot[] = []
     let linked = false
-    const sat = weekSpots(week).find(s => s.line === 'tips')!.day
+    const fri = weekSpots(week).find(s => s.line === 'howto' && s.form === 'ENTRANCE')!.day
     // ROUTE 자리는 찍은 지역만큼 생기니 견본으로 두 곳
-    for (const [n, s] of [...weekSpots(week), { day: sat, hm: '15:00', line: 'route' as const, form: '잠실' }, { day: sat, hm: '18:00', line: 'route' as const, form: '여의도' }].entries()) {
+    for (const [n, s] of [...weekSpots(week), { day: fri, hm: '21:00', line: 'route' as const, form: '잠실' }, { day: fri, hm: '21:00', line: 'route' as const, form: '여의도' }].entries()) {
       const base: AutoSlot = { id: `demo-a${n}`, ...s, status: '자료 기다림', title: '', wait: [], services: [], studio_id: null, job_id: null, review_id: null, studio: null, job: null, meal: null }
       out.push(base)
       // 제작실 밖에서 만들어 검수 건으로만 이어 둔 편 한 자리
@@ -62,6 +67,9 @@ export function createAutoWeekDemo(studio: () => StudioApi, today = new Date()):
       const past = s.day < new Date(today.getTime() + 9 * 3600_000).toISOString().slice(0, 10)
       Object.assign(base, { status: wait.length ? '자료 기다림' : past ? '올림' : '확인 대기', wait, studio_id: id, studio: { series, doc: m.doc, title: m.title, review_id: null } })
     }
+    // 결산은 고른 주와 상관없이 보이니 다음 달 첫날에 한 편
+    const [y, mo] = week.split('-').map(Number), first = new Date(Date.UTC(y, mo, 1)).toISOString().slice(0, 10)
+    out.push({ id: 'demo-round', day: first, hm: '15:00', line: 'interview', form: '완성본', status: '확인 대기', title: '[예시] 트렌드 결산 이번 달', wait: [], services: [], studio_id: null, job_id: null, review_id: 'demo-sum1', studio: null, job: null, meal: null })
     return out
   }
   const all = () => slots ??= build(), one = async (id: string) => (await all()).find(s => s.id === id)!
@@ -72,6 +80,7 @@ export function createAutoWeekDemo(studio: () => StudioApi, today = new Date()):
       for (const s of list) if (s.studio && s.studio_id) { const x = await studio().studioItem(s.studio_id); if (x) Object.assign(s.studio, { doc: x.doc, updated_at: x.updated_at }) }   // 고친 글과 영상이 바로 보이게
       return structuredClone(list)
     },
+    async autoRoundups() { return structuredClone((await all()).filter(isRoundup)) },
     async autoPopups(from, to) { return list.filter(p => p.start <= to && p.end >= from).map((p): AutoPopup => ({ slug: p.slug, title: p.title, region: p.region, start_on: p.start, end_on: p.end, ok: permit.get(p.slug) ?? null })) },
     async setPermit(p, ok) { permit.set(p.slug, ok) },
     async switchAuto(make, publish) { on = { make, publish } },
