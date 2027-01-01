@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Review } from '../src/lib/contentReview.ts'
 import type { AutoSlot } from '../src/lib/studio/autoWeekApi.ts'
-import { howOut, isRoundup, placeOf, ROUNDUP_FILTER, rounds, roundText } from '../src/lib/studio/roundup.ts'
+import { homeOfRound, howOut, isRoundup, placeOf, ROUNDUP_FILTER, rounds, roundText } from '../src/lib/studio/roundup.ts'
 
 const slot = (id: string, title: string, day: string, status: AutoSlot['status'], review_id: string | null = null, form = '') => ({ id, title, day, hm: '15:00', line: 'interview', form, status, review_id, wait: [], studio: null }) as unknown as AutoSlot
 const review = (id: string, title: string, kind: Review['kind'], status: Review['status'], posted_at: string | null = null) => ({ id, title, kind, status, posted_at, updated_at: '2026-12-31T00:00:00Z', posts: [] }) as unknown as Review
@@ -39,4 +39,11 @@ test('결산: 예정된 것, 날짜 없는 것, 올린 것 차례이고 같은 �
     [review('r1', '트렌드 결산', '피드', '승인'), review('r2', '시크릿 노트', '피드', '검수 대기'), review('r3', '상권 결산 11월', '피드', '게시함', '2026-12-31T10:41:00Z'), review('r4', '상권 결산 12월', '피드', '검수 대기'), review('r5', '성수 팝업', '피드', '검수 대기')])
   assert.deepEqual(list.map(x => x.key), ['a', 'b', 'r4', 'r3'])
   assert.equal(list[3].at, '2026-12-31T19:41')
+})
+
+test('결산의 홈페이지 글: 연도와 매체 표시만 다른 같은 결산을 찾고, 다른 달이나 인스타 건은 아님', () => {
+  const all = [review('a', '상권 결산 2026년 12월', '피드', '검수 대기'), review('b', '상권 결산 11월 홈페이지 글', '기타', '검수 대기'), review('c', '상권 결산 12월 홈페이지 글', '기타', '검수 대기')]
+  assert.equal(homeOfRound('상권 결산 2026년 12월', all)?.id, 'c')
+  assert.equal(homeOfRound('트렌드 결산 2026년 12월', all), null)
+  assert.equal(homeOfRound('상권 결산 2026년 12월', [{ ...all[2], status: '내림' }]), null)
 })

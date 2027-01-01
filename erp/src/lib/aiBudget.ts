@@ -10,6 +10,8 @@ export interface AiBudget {
   day_usd?: number; forecast?: number; runs_out?: string | null; blocked_until?: string | null
   /** 한도에 닿으면 대신 답하는 무료 AI (Cloudflare · 하루 몫 · 매일 오전 9시에 새로) */
   spare?: { on: boolean; ok: boolean; used: number; day: number; calls: number }
+  /** 트렌드 원고를 날마다 저절로 쓰는지 (2027-01-01 대표 '앞으로 계속 자동' · 원고 몫까지만) */
+  trend_self?: boolean
 }
 export interface AiBudgetApi {
   /** 이번 달 한도와 하는 일마다의 몫 · 쓴 돈 (관리자만) */
@@ -20,6 +22,8 @@ export interface AiBudgetApi {
   setAiUse(group: string, use: AiUse): Promise<AiBudget>
   /** 한도에 닿으면 무료 AI 로 이을지 (관리자만) */
   setAiSpare(on: boolean): Promise<AiBudget>
+  /** 트렌드 원고를 저절로 쓸지 (관리자만) */
+  setTrendSelf(on: boolean): Promise<AiBudget>
 }
 export const BUDGET_GROUPS: Record<string, { name: string; use: string }> = {
   chat: { name: '비서 채팅', use: '내 비서와 AI 팀원의 답' },
@@ -46,7 +50,7 @@ const monthDay = (iso: string) => new Date(iso).toLocaleDateString('ko-KR', { ti
 export const WHEN_OUT: [string, string][] = [
   ['비서 채팅', '가벼운 모델로 계속 답합니다. 지우기, 승인, 입출금 적기는 쉽니다. 그마저 다 쓰거나 Console 이 멈추면 무료 AI가 답합니다. 묻고 답하기, 글쓰기, 본인 할 일 넣기까지 되고 나머지 저장과 돈 일은 쉽니다.'],
   ['릴스', 'AI 대본은 멈추지만 요청할 때 직접 쓰기를 고르면 AI 없이 만들 수 있습니다. 만든 릴스를 고치고 배포하는 일은 그대로 됩니다.'],
-  ['원고', '카드 글, HOW TO 다시 쓰기, 백링크 글은 누르면 무료 AI가 씁니다. 웹 검색이 필요한 트렌드 원고는 쉽니다. 급한 트렌드 원고는 회사 Claude 앱(구독)에서 써서 제작소 트렌드 나우에 붙여 넣습니다.'],
+  ['원고', '카드 글, HOW TO 다시 쓰기, 백링크 글은 누르면 무료 AI가 씁니다. 트렌드 원고는 저절로 쓰기를 멈추고 쉽니다. 급한 트렌드 원고는 회사 Claude 앱(구독)에서 써서 제작소 트렌드 나우에 붙여 넣습니다.'],
   ['댓글 · 섭외', '제작소 댓글 화면에서 사람이 직접 답합니다. 섭외 메일은 확인하고 보내는 것까지 그대로 되고, 새 팝업 찾기와 온 답 읽기는 쉽니다.'],
   ['정해진 시간에 도는 AI', '쉽니다. 광고 숫자, 검색 순위의 기술 점검, 알림처럼 AI를 쓰지 않는 일은 그대로 됩니다.'],
   ['그 밖', '포트폴리오, 광고 소재는 누르면 무료 AI가 씁니다. 회사 숫자가 있는 사업계획서와 투자유치는 무료 AI에 맡기지 않고 쉽니다.'],

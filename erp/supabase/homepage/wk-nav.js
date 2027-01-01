@@ -1,0 +1,30 @@
+/* [2027-01-01] 상단 메뉴를 글자만으로 · 매거진 검정 | 로고 | 비즈니스 파랑, 홈 제목 첫 줄 그림자 분홍(대표 '2안 텍스트만' 선택) · 원복 이 묶음 삭제 또는 wk-qa-bak-20270101nav */
+try{(function(){if(window.__wkNav||/^\/(admin|_)/.test(location.pathname))return;window.__wkNav=1;
+var D=document,H=D.documentElement,S=D.createElement('style');S.id='wk-nav-css';
+S.textContent='html{--nvh:137px;--nvo:76px}#doz_header_wrap{padding-bottom:calc(var(--nvh) - var(--nvo))!important}#doz_header_wrap>#doz_header,#doz_header_wrap>#doz_header *,body>#wk-hdx,body>#wk-hdx *{visibility:hidden!important;pointer-events:none!important}'
++'#wk-nav{position:fixed;left:0;right:0;top:0;z-index:1001;background:#fff;height:var(--nvh);box-sizing:border-box;border-bottom:1.5px solid transparent;font-family:"Noto Sans KR",sans-serif}html.wk-embed #wk-nav{display:none!important}'
++'#wk-nav .nw{width:calc(100% - 56px);max-width:1280px;margin:0 auto;padding-top:16px;display:grid;grid-template-columns:minmax(0,1fr) 312px minmax(0,1fr);gap:48px;align-items:end;box-sizing:content-box}'
++'#wk-nav .nl{display:block;line-height:0}#wk-nav svg{display:block;width:100%;height:auto}#wk-nav .ng{display:flex;justify-content:space-between;align-items:flex-end;min-width:0;padding-bottom:1px}'
++'#wk-nav .ng>a,#wk-nav .ng>button{all:unset;box-sizing:border-box;cursor:pointer;color:#000!important;font:700 18px/1 "Noto Sans KR",sans-serif!important;letter-spacing:-.02em!important;white-space:nowrap;position:relative}#wk-nav .nz>a{color:#2340e8!important;-webkit-text-fill-color:#2340e8!important;text-decoration-color:#2340e8!important}'
++'#wk-nav .ng>*::before{content:"";position:absolute;inset:-12px -6px}#wk-nav .ng>*:hover{text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:2px}#wk-nav a:focus-visible,#wk-nav button:focus-visible{outline:2px solid currentColor!important;outline-offset:4px}'
++'@media(max-width:1335px){html{--nvh:calc(23vw*.3157 + 38px)}#wk-nav .nw{grid-template-columns:minmax(0,1fr) 23vw minmax(0,1fr);gap:32px}#wk-nav .ng>a,#wk-nav .ng>button{font-size:15px!important}}@media(max-width:1100px){#wk-nav .nw{gap:26px}#wk-nav .ng>a,#wk-nav .ng>button{font-size:14px!important}}'
++'@media(max-width:990px){html{--nvh:176px}#wk-nav .nw{width:calc(100% - 48px);padding-top:12px;grid-template-columns:minmax(0,1fr);gap:14px}#wk-nav .nl{order:-1;width:240px;margin:0 auto}#wk-nav .ng{display:grid;grid-template-columns:repeat(4,1fr);justify-items:start;padding:0}#wk-nav .ng>a,#wk-nav .ng>button{font-size:16px!important;line-height:1.25!important}#wk-nav .ng>*::before{inset:-7px -4px}}'
++'@media(min-width:768px) and (max-width:990px){html{--nvh:207px;--nvo:106px}#wk-nav .nw{width:calc(100% - 56px);padding-top:14px;gap:16px}#wk-nav .nl{width:282px}#wk-nav .ng>a,#wk-nav .ng>button{font-size:19px!important}}'
++'@media(max-width:767px){html{--nvh:151px;--nvo:51px}#wk-nav .nw{width:auto;margin:0 18px 0 12px}#wk-nav .nl{width:176px}#wk-nav .ng>a,#wk-nav .ng>button{font-size:14px!important}}'
+/* 768~990 은 본문 전체가 0.85배라 그만큼 키운 값 · 내리면 지금까지의 상단 높이만 남김 */
++'html.wk-navc #wk-nav{height:var(--nvo);border-bottom-color:#000}html.wk-navc #wk-nav .nw{height:100%;padding-top:0;align-items:center;grid-template-columns:minmax(0,1fr) 150px minmax(0,1fr)}html.wk-navc #wk-nav .ng{align-items:center;padding:0}'
++'@media(max-width:990px){html.wk-navc #wk-nav .nw{grid-template-columns:minmax(0,1fr) 130px minmax(0,1fr);gap:24px}html.wk-navc #wk-nav .nl{order:0;width:auto}html.wk-navc #wk-nav .ng{display:flex}html.wk-navc #wk-nav .ng>a,html.wk-navc #wk-nav .ng>button{font-size:15.5px!important}}'
++'@media(max-width:767px){html.wk-navc #wk-nav .nw{display:flex;justify-content:center}html.wk-navc #wk-nav .nl{width:116px;margin:0}html.wk-navc #wk-nav .ng{display:none}}'
++'html body#doz_body#doz_body #wkv2 h1.c-h1 .k-line>span>.wk-ch::after{color:#FF00AA!important;-webkit-text-stroke:.045em #000!important;transform:translate(.04em,.04em)!important}';
+(D.head||H).appendChild(S);
+var M=function(l){return l.map(function(x){return x[1]?'<a href="'+x[1]+'">'+x[0]+'</a>':'<button type="button">'+x[0]+'</button>'}).join('')};
+function put(){var h=D.getElementById('doz_header_wrap');if(!h)return false;if(D.getElementById('wk-nav'))return true;
+var n=D.createElement('nav');n.id='wk-nav';n.setAttribute('aria-label','주 메뉴');
+n.innerHTML='<div class="nw"><div class="ng nk">'+M([['팝업스케줄','/schedule'],['팝업아이템','/POPUP-ITEMS'],['마케팅트렌드','/trend'],['레터 구독하기']])+'</div><a class="nl" href="/" aria-label="더위클리 홈"><svg viewBox="0 0 320 101.03" fill="#111" aria-hidden="true"><path d="M320 0H301.504V18.4882H320V0Z"/><path d="M280.888 21.8728V49.9053H276.551V21.8728H237.44L258.831 73.8411V99.5234H298.504V74.682C298.504 74.682 320.162 21.8728 319.993 21.8728H280.888Z"/><path d="M226.565 21.8728V60.7008H248.512V99.5234H188.224V21.8728H226.565Z"/><path d="M183.264 21.8728L154.635 60.3989L183.264 99.5234H107.776V21.8728H183.264Z"/><path d="M0 21.8728V66.8172L30.9093 101.029L52.9679 76.6859L42.006 60.4076L43.9914 59.0186L72.2972 101.029L102.752 67.7858V21.8728H0Z"/></svg></a><div class="ng nz">'+M([['팝업공간소개','/space'],['팝업프로젝트','/popup-portfolio'],['문의하기','/inquiry']])+'</div></div>';
+n.querySelector('button').addEventListener('click',function(){if(window.__wkLetter)window.__wkLetter('header');else{var b=D.querySelector('#wk-hdx .wk-hsb');b&&b.click()}});
+[].forEach.call(n.querySelectorAll('.ng a'),function(a){if(location.pathname.toLowerCase().replace(/\/$/,'')===a.getAttribute('href').toLowerCase())a.setAttribute('aria-current','page')});
+h.appendChild(n);
+var o=D.getElementById('doz_header'),c=null,sz=function(){var v=o&&o.offsetHeight;if(v>40&&v<130)H.style.setProperty('--nvo',v+'px')},sc=function(){var v=window.pageYOffset>40;if(v!==c){c=v;H.classList.toggle('wk-navc',v)}};
+sz();sc();addEventListener('scroll',sc,{passive:true});addEventListener('resize',sz);if(window.ResizeObserver&&o)new ResizeObserver(sz).observe(o);return true}
+if(!put()){var ob=new MutationObserver(function(){if(put())ob.disconnect()});ob.observe(H,{childList:true,subtree:true})}
+})()}catch(_){}

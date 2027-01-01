@@ -1,6 +1,6 @@
 // 원고 자동 작성 (2026-12-26 대표 '제작소 원고작성 자동화도 만들어' · DB 20261226233000_auto_drafts · 규칙 rules.ts · 화면 DraftDesk)
 //  15분마다 예약(x-sync-key). '자동 만들기'가 켜져 있으면 트렌드 원고 한 편과 홈페이지 글 한 편을 한 단계씩 쓴다
-//  홈페이지 글은 자료를 정해진 짜임으로 옮긴다(template.ts · AI 없음). AI 는 사람이 맡긴 것(asked_at)과, 글쓰기를 '예전처럼' 둔 때의 트렌드 원고에만 쓴다
+//  홈페이지 글은 자료를 정해진 짜임으로 옮긴다(template.ts · AI 없음). AI 는 트렌드 원고에만: 사람이 맡긴 것(asked_at)과, 'AI 팀·비용'에서 저절로 쓰기를 켜 둔 때(ai_budget.self · 20270101090000 · 그달 원고 몫까지)
 //  다 쓴 트렌드 원고는 trend_articles 에 넣고(캐러셀은 auto-make 가 만든다), 홈페이지 글은 '확인 대기'로 둔다
 //  쓰는 데까지만 한다. 검수에 보내거나 홈페이지 · 매체에 올리는 호출을 넣지 말 것
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
@@ -15,7 +15,7 @@ import { MODEL } from '../ad-creative-week/week.ts'
 import { writeCards } from '../trend-cards/write.ts'
 import { page } from './page.ts'
 import { postByRule, postHelp } from './template.ts'
-import { ARTICLE_TOOL, hostOf, makePack, POST, POST_TOOL, postIssues, postRequest, RESEARCH, researchRequest, short, toPost, toTopic, toTrend, TOPIC_TOOL, TOPIC_TRIES, trendIssues, trendRough, verify, WEB_MAX, WRITE, writeRequest, type Fact, type PostDoc, type Shot, type Topic } from './rules.ts'
+import { addTopic, ARTICLE_TOOL, hostOf, makePack, nextTopic, POST, POST_TOOL, postIssues, postRequest, RESEARCH, researchRequest, short, toPost, toTopic, toTrend, TOPIC_TOOL, TOPIC_TRIES, trendIssues, trendRough, verify, WEB_MAX, WRITE, writeRequest, type Fact, type PostDoc, type Shot, type Topic } from './rules.ts'
 
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } })
 const HOME = 'https://qtfxdqvrqtwuswjriosj.supabase.co/rest/v1/rpc/wkly_auto_week'
@@ -35,7 +35,7 @@ function rows<T>(r: { data: unknown; error: unknown }, what: string): T {
   return r.data as T
 }
 type Stage = '조사' | '확인' | '쓰기' | '카드' | '끝'
-interface Draft { id: string; kind: 'trend' | 'post'; day: string; line: Line; form: string; slot_id: string | null; stage: Stage; topic: (Topic & { failed?: string[] }) | null; doc: TrendDoc | PostDoc | null; note: string; tries: number; /** 사람이 AI 에게 맡긴 때 */ asked_at: string | null }
+interface Draft { id: string; kind: 'trend' | 'post'; day: string; line: Line; form: string; slot_id: string | null; stage: Stage; topic: Topic | null; doc: TrendDoc | PostDoc | null; note: string; tries: number; /** 사람이 AI 에게 맡긴 때 */ asked_at: string | null }
 /** 쓰는 중인 줄만 고친다. 그사이 사람이 내렸거나 다시 쓰라고 했으면 건드리지 않는다 */
 const save = async (d: Draft, more: Record<string, unknown>) => {
   const r = await sb.from('auto_drafts').update({ ...more, updated_at: new Date().toISOString() }).eq('id', d.id).eq('status', '쓰는 중').select('id')
@@ -119,19 +119,20 @@ async function trendStep(d: Draft, until: number): Promise<Partial<Draft> | null
     const [posts, drafts, items] = await Promise.all([
       sb.from('search_index_pages').select('title').eq('kind', 'trend').eq('lang', 'ko').limit(300), sb.from('auto_drafts').select('title,topic').eq('kind', 'trend').neq('id', d.id).limit(200), home().then(h => h.items).catch(() => [] as Item[])])
     const used = [...rows<{ title: string | null }[]>(posts, '지난 트렌드 글').map(x => x.title), ...rows<{ title: string; topic: Topic | null }[]>(drafts, '지난 원고').map(x => x.topic?.topic ?? x.title)].filter((t): t is string => !!t)
-    const failed = d.topic?.failed ?? []
-    const t = toTopic(await ask(d, RESEARCH, TOPIC_TOOL, researchRequest({ day: d.day, today: today(), used, ours: shotsOf(items).slice(0, 60).map(x => x.title), meme: wednesday(d.day), failed }) + (d.note ? `\n\n검수자의 요청: ${d.note}` : ''), true))
+    const old = d.topic, failed = old?.failed ?? [], more = old?.lack ? old : null
+    const t = toTopic(await ask(d, RESEARCH, TOPIC_TOOL, researchRequest({ day: d.day, today: today(), used, ours: shotsOf(items).slice(0, 60).map(x => x.title), meme: wednesday(d.day), failed, blocked: old?.blocked, more }) + (d.note ? `\n\n검수자의 요청: ${d.note}` : ''), true))
     if (!t) throw new Told('주제를 정하지 못했습니다.')
-    return { stage: '확인', topic: { ...t, failed } }
+    return { stage: '확인', topic: { ...(more ? addTopic(more, t) : t), failed, blocked: old?.blocked ?? [], calls: (old?.calls ?? failed.length) + 1 } }
   }
   const t = d.topic
   if (!t) return { stage: '조사' }
   if (d.stage === '확인') {
-    const pages = await read(t.facts), facts = verify(t.facts, pages), why = short(t, facts), failed = t.failed ?? []
-    if (why) console.error('auto-writer', '확인', why, '열지 못한 곳', Object.keys(pages).filter(u => !pages[u]).map(hostOf).join(' '))
+    const pages = await read(t.facts), facts = verify(t.facts, pages), why = short(t, facts), shut = [...new Set(Object.keys(pages).filter(u => !pages[u]).map(hostOf))]
+    if (why) console.error('auto-writer', '확인', why, '열지 못한 곳', shut.join(' '))
     if (!why) return { stage: '쓰기', topic: { ...t, facts }, doc: null }
-    if (failed.length + 1 >= TOPIC_TRIES) throw new Told(`주제를 ${TOPIC_TRIES}번 찾았지만 근거가 모자랍니다. 마지막 주제 '${t.topic}': ${why}`, true)
-    return { stage: '조사', topic: { ...t, facts: [], failed: [...failed, t.topic] } }
+    const next = nextTopic(t, facts, why, shut)
+    if (!next) throw new Told(`자료를 ${TOPIC_TRIES}번 찾았지만 근거가 모자랍니다. 마지막 주제 '${t.topic}': ${why}`, true)
+    return { stage: '조사', topic: next }
   }
   if (d.stage === '쓰기') {
     const best = await writeTrend(d, t, until)
