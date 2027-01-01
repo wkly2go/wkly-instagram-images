@@ -9,11 +9,13 @@ import { useAction, useApp, useAsync } from '../lib/app'
 import { addDays, addMonths, mondayOf, monthGrid, shortDate, toDateKey, todayKey, weekday, periodLabel } from '../lib/date'
 import { Link, useRouter, withQuery } from '../lib/router'
 import { useWidth } from '../lib/useWidth'
-import { ACCOUNTS_CHANGED, type MyCalendar, type MyEvent } from '../lib/personalAccountsApi'
+import { withoutCopies } from '../lib/googleEvents'
+import { ACCOUNTS_CHANGED, type EventRef, type MyCalendar, type MyEvent } from '../lib/personalAccountsApi'
 import { TASK_STATUSES, type LeaveRecord, type PersonalEvent, type Project, type Task, type TaskStatus } from '../lib/types'
 import { Badge, Button, Chip, Empty, Field, Modal, StatusBadge } from '../components/ui'
 import { MyAccounts } from '../components/MyAccounts'
 import { GoogleCalendarModal, googleEventLink } from '../components/GoogleCalendar'
+import { GoogleEventModal } from '../components/GoogleEventModal'
 import { TaskAssistant } from '../components/TaskAssistant'
 import { ask } from '../components/Ask'
 
@@ -558,7 +560,7 @@ interface CalItem {
   tone: 'mine' | 'task' | 'late' | 'done' | 'project' | 'leave' | 'personal'
   task?: Task
   personal?: PersonalEvent
-  /** 내 구글 캘린더 일정 — 나만 보임 · 누르면 구글에서 열림 */
+  /** 내 구글 캘린더 일정 — 나만 보임 · 누르면 고치는 창, 고칠 수 없는 것은 구글에서 열림 */
   google?: MyEvent
   to?: string
 }
@@ -645,7 +647,7 @@ export function PersonalEventModal({ ev, presetDate, onClose }: { ev?: PersonalE
 }
 
 /** 날짜 '+' 를 누르면: 개인 일정 / 업무 · 팀 일정 고르기 */
-function NewEventChooser({ day, onPersonal, onTask, onClose }: { day: string; onPersonal: () => void; onTask: () => void; onClose: () => void }) {
+function NewEventChooser({ day, onPersonal, onGoogle, onTask, onClose }: { day: string; onPersonal: () => void; /** 일정을 고칠 수 있는 구글 계정이 있을 때만 */ onGoogle?: () => void; onTask: () => void; onClose: () => void }) {
   return (
     <Modal title={`${shortDate(day)} (${weekday(day)}) 새 일정`} onClose={onClose}>
       <div className="col gap-8 new-ev-choose">
@@ -653,6 +655,12 @@ function NewEventChooser({ day, onPersonal, onTask, onClose }: { day: string; on
           <b>🔒 개인 일정</b>
           <span className="t-cap">나만 보임 · 병원 · 약속 등</span>
         </button>
+        {onGoogle && (
+          <button type="button" className="choose-btn c-personal" onClick={onGoogle}>
+            <b>🔒 구글 일정</b>
+            <span className="t-cap">팀에는 안 보임 · 내 구글 캘린더에 바로 저장</span>
+          </button>
+        )}
         <button type="button" className="choose-btn" onClick={onTask}>
           <b>업무 · 팀 일정</b>
           <span className="t-cap">담당자 · 프로젝트를 정해 팀 달력에 올림</span>
@@ -720,6 +728,7 @@ export function MonthCalendar({ projects, tasks, home }: { projects: Project[]; 
   const { data: personal } = useAsync(() => api.listPersonalEvents(), [version], [] as PersonalEvent[])
   const [taskDay, setTaskDay] = useState<string | null>(null)
   const [pEdit, setPEdit] = useState<{ ev?: PersonalEvent; day?: string } | null>(null)
+  const [gEdit, setGEdit] = useState<{ ref?: EventRef; day?: string } | null>(null)
   // 휴대폰 (대표 지시 2026-11-04 "월별 일정표 가독성"): 달력은 색 점만, 고른 날 일정은 아래 목록으로 크게
   const phone = usePhone()
   const [ownPick, setOwnPick] = useState(today)
@@ -762,7 +771,7 @@ export function MonthCalendar({ projects, tasks, home }: { projects: Project[]; 
       if (l.status !== '승인' || (mine && l.profile_id !== me.id)) continue
       for (let d = l.start_date; d <= l.end_date; d = addDays(d, 1)) push(d, { key: `${l.id}${d}`, label: `${profileName(l.profile_id)} ${l.masked ? (l.kind === '반차' ? '반차' : '휴가') : l.kind}`, tone: 'leave', to: '/team?view=leave' })
     }
-    for (const e of google.events) {
+    for (const e of withoutCopies(google.events, mine ? tasks.filter(t => t.assignee_id === me.id) : tasks, personal)) {
       const label = `🔒 ${e.time ? `${e.time} ` : ''}${e.title}`
       for (let d = e.from < first ? first : e.from; d <= e.to && d <= last; d = addDays(d, 1)) {
         m.set(d, [{ key: `g${e.key}${d}`, label, tone: 'personal', google: e }, ...(m.get(d) ?? [])])
@@ -795,6 +804,10 @@ export function MonthCalendar({ projects, tasks, home }: { projects: Project[]; 
   const item = (it: CalItem) =>
     it.personal ? (
       <button key={it.key} type="button" className={`cal-item c-personal${it.personal.done ? ' p-done' : ''}`} onClick={() => setPEdit({ ev: it.personal })} title={`${it.label}${it.personal.memo ? `\n${it.personal.memo}` : ''}`}>
+        {it.label}
+      </button>
+    ) : it.google?.ref ? (
+      <button key={it.key} type="button" className="cal-item c-personal" onClick={() => setGEdit({ ref: it.google!.ref })} title={[it.label, it.google.place, `내 구글 일정 · ${it.google.account}`].filter(Boolean).join('\n')}>
         {it.label}
       </button>
     ) : it.google ? (
@@ -1026,6 +1039,10 @@ export function MonthCalendar({ projects, tasks, home }: { projects: Project[]; 
             setPEdit({ day: creating })
             setCreating(null)
           }}
+          onGoogle={google.writable ? () => {
+            setGEdit({ day: creating })
+            setCreating(null)
+          } : undefined}
           onTask={() => {
             setTaskDay(creating)
             setCreating(null)
@@ -1034,6 +1051,7 @@ export function MonthCalendar({ projects, tasks, home }: { projects: Project[]; 
       )}
       {taskDay && <TaskAssignModal key={`new-${taskDay}`} projects={projects} tasks={tasks} presetDate={taskDay} presetAssignee={me.id} onClose={() => setTaskDay(null)} />}
       {pEdit && <PersonalEventModal key={pEdit.ev?.id ?? `new-${pEdit.day}`} ev={pEdit.ev} presetDate={pEdit.day} onClose={() => setPEdit(null)} />}
+      {gEdit && <GoogleEventModal key={gEdit.ref?.event ?? `new-${gEdit.day}`} target={gEdit.ref} day={gEdit.day} onDone={() => setGver(v => v + 1)} onClose={() => setGEdit(null)} />}
       {editing && <TaskAssignModal key={editing.id} task={editing} projects={projects} tasks={tasks} onClose={() => setEditing(null)} />}
       {gcal && <GoogleCalendarModal onClose={() => setGcal(false)} />}
     </div>

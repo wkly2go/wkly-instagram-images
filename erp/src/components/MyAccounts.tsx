@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useAction, useApp } from '../lib/app'
 import { googleCalendarCode, googlePersonalCode } from '../lib/gdrive'
 import { googleSubscribeLink } from '../lib/gcalLink'
-import { ACCOUNTS_CHANGED, type PersonalAccount } from '../lib/personalAccountsApi'
+import { ACCOUNTS_CHANGED, type MyCalendar, type PersonalAccount } from '../lib/personalAccountsApi'
 import { ask, askText } from './Ask'
 import { GoogleLogin } from './GoogleLogin'
 import { NaverLogin } from './NaverLogin'
@@ -12,9 +12,9 @@ import './MyAccounts.css'
 const KIND = { google: '구글', naver: '네이버' } as const
 
 /** 내 메일 · 일정 연결 (2027-01-01 대표 '개인 메일 연결은 개인업무에서 바로 쉽게' · '개인 메일과 스케줄 연동시켜')
- *  개인 업무 달력 위(line) · 구글 캘린더 연동 창 · 내 비서 설정이 같은 부품을 씀. 목록과 내용은 본인만 보고 읽기만 함.
+ *  개인 업무 달력 위(line) · 구글 캘린더 연동 창 · 내 비서 설정이 같은 부품을 씀. 목록과 내용은 본인만 봄 · 로그인으로 연결한 구글 일정만 내가 누를 때 고침.
  *  관리자: 구글(일정 · 메일 · 드라이브) · 네이버(일정 · 메일) — 메일은 비서가 1:1 대화에서만 읽음. 팀원: 구글 일정만 */
-export function MyAccounts({ line, feed, seen }: { line?: boolean; /** 인트라넷 일정 구독 주소 — 있으면 구글 계정마다 '인트라넷 일정 넣기' */ feed?: string | null; /** 달력이 일정을 읽은 결과 — 바뀌면 계정의 오류 표시도 다시 읽음 */ seen?: unknown }) {
+export function MyAccounts({ line, feed, seen }: { line?: boolean; /** 인트라넷 일정 구독 주소 — 있으면 구글 계정마다 '인트라넷 일정 넣기' */ feed?: string | null; /** 달력이 일정을 읽은 결과 — 바뀌면 계정의 오류 표시도 다시 읽음 */ seen?: MyCalendar }) {
   const { api, me, toast } = useApp()
   const { busy, run } = useAction()
   const full = me.role === 'admin'
@@ -59,7 +59,7 @@ export function MyAccounts({ line, feed, seen }: { line?: boolean; /** 인트라
       {full && <Button size="sm" kind={n ? 'outline' : undefined} disabled={busy || n >= 12} onClick={() => setNaver(true)}>네이버 {more}</Button>}
     </span>
   )
-  const note = `🔒 나만 보고, 읽기만 합니다. 일정은 달력에 함께 보입니다.${full ? ' 메일과 구글 드라이브는 내 비서에게 물어볼 때만 읽습니다.' : ''}`
+  const note = `🔒 나만 봅니다. 회사 계정으로 로그인한 구글 일정은 달력에서 만들고 고칠 수 있고, 나머지는 읽기만 합니다.${full ? ' 메일과 구글 드라이브는 내 비서에게 물어볼 때만 읽습니다.' : ''}`
   const list = rows?.map(a => (
     <div key={a.id} className="gcal-acct">
       <span className="grow">
@@ -67,6 +67,7 @@ export function MyAccounts({ line, feed, seen }: { line?: boolean; /** 인트라
         {a.last_error && <span className="t-cap t-red"> {a.last_error}</span>}
       </span>
       {feed && a.provider === 'google' && <a className="btn btn-outline btn-sm" href={googleSubscribeLink(feed, a.email)} target="_blank" rel="noreferrer" title="이 계정의 구글 캘린더에 인트라넷 일정 넣기">인트라넷 일정 넣기</a>}
+      {a.provider === 'google' && seen?.readonly?.includes(a.email) && <Button size="sm" kind="outline" disabled={busy} onClick={() => void google()} title="구글 로그인 창에서 일정 수정을 허용하면 달력에서 만들고 고칠 수 있습니다">일정 수정 허용</Button>}
       <Button size="sm" kind="ghost" disabled={busy} onClick={() => void rename(a)}>이름</Button>
       <Button size="sm" kind="ghost" disabled={busy} onClick={() => void remove(a)}>연결 끊기</Button>
     </div>

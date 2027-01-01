@@ -2,11 +2,13 @@
 //   connect {code}   → 고른 구글 계정을 본인 이름으로 저장 (열쇠는 금고 'PA_<id>' · 20261220090000_personal_accounts)
 //   gmail {email,url,pass} → 개인 지메일: 일정은 구글 캘린더의 비공개 주소, 메일은 앱 비밀번호(관리자만 · 비서가 1:1 에서만 읽음) (로그인 창이 막히는 계정용 · 2027-01-01 · gcal.ts)
 //   events {from,to} → 본인 계정들(구글 · 네이버)의 일정. 저장하지 않고 그때그때 읽어 본인에게만 돌려줌
+//   calendars · event · create · update · delete → 로그인으로 연결한 본인 구글 계정의 일정을 만들고 고치고 지움 (2027-01-01 · edit.ts) — 본인이 화면에서 누를 때만
 //   네이버는 메일 연결(naver-mail personal_add)에 쓴 애플리케이션 비밀번호로 캘린더도 읽음 (2027-01-01 · dav.ts)
-// 읽기만 한다. 업무 일지 · 팀 달력 · 알림 · 다른 사람에게 옮기는 길을 만들지 말 것. verify_jwt true.
+// 네이버와 비공개 주소로 넣은 일정은 읽기만 한다. 업무 일지 · 팀 달력 · 알림 · 다른 사람에게 옮기는 길을 만들지 말 것. verify_jwt true.
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
 import ICAL from 'npm:ical.js@2.2.1'
-import { checkRange, slim, type GEvent, type MyEvent } from './rules.ts'
+import { ask, edit, READ as CAL, refOf, shownCalendars, Stop, whyNot, WRITE, type Grant } from './edit.ts'
+import { checkRange, merge, slim, type Found, type GEvent } from './rules.ts'
 import { NAVER_REFUSED, readNaver } from './dav.ts'
 import { icsEvents } from './ics.ts'
 import { addFeed, appPass, icalOf, keptOf, near, readFeeds, readIcal } from './gcal.ts'
@@ -18,9 +20,9 @@ const URL_ = Deno.env.get('SUPABASE_URL')!
 const sb = createClient(URL_, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } })
 
 interface Account { id: string; provider: string; email: string; label: string | null }
-const CAL = 'https://www.googleapis.com/auth/calendar.readonly'
 const AGAIN = "'구글 추가'를 눌러 다시 연결해 주세요."
-const tokens = new Map<string, { token: string; exp: number }>()
+// 열쇠(from)가 바뀌면 — 다시 로그인해 권한이 달라졌거나 연결을 끊었으면 — 앞의 것을 쓰지 않음
+const tokens = new Map<string, { token: string; scope: string; exp: number; from: string }>()
 
 async function client() {
   const [{ data: id }, { data: secret }] = await Promise.all([
@@ -34,46 +36,53 @@ const oauth = async (body: Record<string, string>) => {
   const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body), signal: AbortSignal.timeout(15000) })
   return { ok: r.ok, status: r.status, b: (await r.json().catch(() => ({}))) as { access_token?: string; refresh_token?: string; expires_in?: number; scope?: string; error?: string; error_description?: string } }
 }
-async function access(a: Account): Promise<string> {
+async function access(a: Account, refresh: unknown): Promise<{ token: string; scope: string }> {
   const c = tokens.get(a.id)
-  if (c && c.exp > Date.now() + 60_000) return c.token
-  const { data: refresh } = await sb.rpc('personal_account_secret', { p_id: a.id })
+  if (c && c.from === refresh && c.exp > Date.now() + 60_000) return c
   if (typeof refresh !== 'string' || !refresh || refresh === '-') throw new Error(`연결이 끊겼습니다. ${AGAIN}`)
   const { ok, status, b } = await oauth({ ...(await client()), refresh_token: refresh, grant_type: 'refresh_token' })
   if (!ok || !b.access_token) throw new Error(status >= 500 ? '구글이 잠시 답하지 않습니다.' : `연결이 끊겼습니다. ${AGAIN}`)
-  tokens.set(a.id, { token: b.access_token, exp: Date.now() + (b.expires_in ?? 3600) * 1000 })
-  return b.access_token
+  const got = { token: b.access_token, scope: b.scope ?? '', exp: Date.now() + (b.expires_in ?? 3600) * 1000, from: refresh }
+  tokens.set(a.id, got)
+  return got
 }
-async function google<T>(token: string, path: string, id: string): Promise<T> {
-  const r = await fetch(`https://www.googleapis.com/calendar/v3/${path}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15000) })
-  if (r.status === 401 || r.status === 403) tokens.delete(id)
-  if (r.status === 401 || r.status === 403) throw new Error(`캘린더를 읽을 권한이 없습니다. ${AGAIN}`)
-  if (!r.ok) throw new Error(`구글 캘린더 오류 ${r.status}`)
-  return (await r.json()) as T
+/** 일정을 고칠 때 쓰는 출입증 — 비공개 주소 · 앱 비밀번호로 넣은 계정은 읽기만 됨 */
+async function grant(a: { id: string }): Promise<Grant> {
+  const { data: kept } = await sb.rpc('personal_account_secret', { p_id: a.id })
+  return keptOf(kept) ? { token: null, scope: '' } : await access(a as Account, kept)
 }
-/** events 가 null 이면 이 계정에는 일정이 연결돼 있지 않음 (메일만) */
-interface Got { events: MyEvent[] | null; error?: string | null }
+/** 구글이 출입증을 거절하면 버리고 다음에 새로 받음 */
+const sendFor = (accounts: { id: string }[]): typeof fetch => async (...args) => { const r = await fetch(...args); if (r.status === 401) for (const a of accounts) tokens.delete(a.id); return r }
+/** events 가 null 이면 이 계정에는 일정이 연결돼 있지 않음 (메일만) · live = 로그인으로 지금 읽은 캘린더 · write = 일정 수정을 허용한 계정인지 */
+interface Got { events: Found[] | null; error?: string | null; live?: string[]; write?: boolean }
 async function read(a: Account, from: string, to: string): Promise<Got> {
   const { data: kept } = await sb.rpc('personal_account_secret', { p_id: a.id })
   const app = keptOf(kept)
-  if (app) return app.feeds.length ? await readFeeds(app.feeds, ics => icsEvents(ICAL, near(ics, from, to), a.email, from, to, 'https://calendar.google.com/calendar/r')) : { events: null }
-  const token = await access(a)
-  // 내가 주인인 캘린더만: 공휴일 · 구독한 달력(인트라넷 일정 포함)은 빼서 두 번 보이지 않게
-  const { items = [] } = await google<{ items?: { id: string; selected?: boolean; primary?: boolean }[] }>(token, 'users/me/calendarList?minAccessRole=owner&maxResults=50', a.id)
-  const mine = items.filter(c => c.primary || c.selected).slice(0, 8)
+  if (app) return app.feeds.length ? await readFeeds(app.feeds, (ics, url) => icsEvents(ICAL, near(ics, from, to), a.email, from, to, 'https://calendar.google.com/calendar/r').map(e => ({ ...e, cal: `feed:${icalOf(url)?.account}` }))) : { events: null }
+  const g = await access(a, kept), { token } = g
+  // 공휴일 · 구독한 달력(인트라넷 일정 포함)은 빼서 두 번 보이지 않게
+  const send = sendFor([a]), mine = await shownCalendars(send, g)
   const end = new Date(Date.parse(`${to}T00:00:00Z`) + 86400_000).toISOString().slice(0, 10)
-  const lists = await Promise.all(mine.map(async c => {
+  // 캘린더 하나가 막혀도(공유가 끊긴 것 등) 나머지는 보이게
+  const lists = await Promise.allSettled(mine.map(async c => {
     const all: GEvent[] = []
     let page = ''
     for (let i = 0; i < 4; i++) {
       const q = new URLSearchParams({ timeMin: `${from}T00:00:00+09:00`, timeMax: `${end}T00:00:00+09:00`, singleEvents: 'true', orderBy: 'startTime', maxResults: '250', timeZone: 'Asia/Seoul', ...(page ? { pageToken: page } : {}) })
-      const b = await google<{ items?: GEvent[]; nextPageToken?: string }>(token, `calendars/${encodeURIComponent(c.id)}/events?${q}`, a.id)
+      const r = await ask<{ items?: GEvent[]; nextPageToken?: string }>(send, token, 'GET', `calendars/${encodeURIComponent(c.id)}/events?${q}`), { b } = r
+      if (r.status !== 200) throw whyNot(r, true)
       all.push(...(b.items ?? []))
       if (!(page = b.nextPageToken ?? '')) break
     }
-    return slim(all, a.email)
+    const byId = new Map(all.map(e => [`${a.email}:${e.id}`, e]))
+    return slim(all, a.email).map(e => { const src = byId.get(e.key), ref = src && refOf(a, c, src, g.scope); return { ...e, ...(ref ? { ref } : {}) } })
   }))
-  return { events: lists.flat() }
+  const good = lists.flatMap(l => l.status === 'fulfilled' ? [l.value] : [])
+  if (lists.length && !good.length) throw (lists[0] as PromiseRejectedResult).reason
+  return {
+    events: good.flat(), write: g.scope.split(' ').includes(WRITE), live: mine.filter((_, i) => lists[i].status === 'fulfilled').map(c => c.id.toLowerCase()),
+    error: good.length < lists.length ? `캘린더 ${lists.length - good.length}개를 읽지 못했습니다. 구글 캘린더의 공유 설정을 확인해 주세요.` : null,
+  }
 }
 
 async function readNaverCal(a: Account, from: string, to: string): Promise<Got> {
@@ -92,7 +101,7 @@ Deno.serve(async req => {
     const [{ data: who }, { data: active }] = await Promise.all([caller.auth.getUser((req.headers.get('Authorization') ?? '').replace(/^Bearer /i, '')), caller.rpc('is_active_member')])
     const me = who?.user?.id
     if (!me || active !== true) return json({ error: '로그인한 팀원만 쓸 수 있습니다.' }, 401)
-    const body = (await req.json().catch(() => ({}))) as { action?: string; email?: unknown; pass?: unknown; url?: unknown; code?: unknown; from?: unknown; to?: unknown }
+    const body = (await req.json().catch(() => ({}))) as Record<string, unknown> & { action?: string; email?: unknown; pass?: unknown; url?: unknown; code?: unknown; from?: unknown; to?: unknown }
 
     if (body.action === 'gmail') {
       const feed = body.url ? icalOf(body.url) : null, pass = body.pass ? appPass(body.pass) : null
@@ -137,6 +146,14 @@ Deno.serve(async req => {
       return json({ ok: true, account: u.email })
     }
 
+    if (body.action && ['calendars', 'event', 'create', 'update', 'delete'].includes(body.action)) {
+      // 계정은 로그인한 본인의 목록에서만 — 화면이 보낸 번호를 그대로 믿지 않음
+      const { data, error } = await caller.rpc('my_personal_accounts')
+      if (error) return json({ error: '연결한 계정을 읽지 못했습니다.' }, 500)
+      const accounts = (data ?? []) as Account[]
+      return json(await edit({ accounts, access: grant, send: sendFor(accounts) }, body.action, body))
+    }
+
     if (body.action === 'events') {
       const range = checkRange(body.from, body.to)
       if (!range) return json({ error: '기간을 확인해 주세요.' }, 400)
@@ -144,14 +161,18 @@ Deno.serve(async req => {
       const { data, error } = await caller.rpc('my_personal_accounts')
       if (error) return json({ error: '연결한 계정을 읽지 못했습니다.' }, 500)
       const accounts = (data ?? []) as (Account & { last_error: string | null })[]
-      const errors: { account: string; error: string }[] = []
-      const events = (await Promise.all(accounts.map(async a => {
+      const errors: { account: string; error: string }[] = [], live = new Set<string>(), readonly: string[] = []
+      let writable = 0
+      const found = (await Promise.all(accounts.map(async a => {
         const naver = a.provider === 'naver'
         if (naver && a.last_error?.startsWith(NAVER_REFUSED)) { errors.push({ account: a.email, error: a.last_error }); return [] }
         try {
           const got = await (naver ? readNaverCal : read)(a, range.from, range.to)
           // 메일만 연결한 계정의 메일 오류를 일정이 지우지 않게
           if (!got.events) return []
+          for (const c of got.live ?? []) live.add(c)
+          if (got.write) writable++
+          else if (got.write === false) readonly.push(a.email)
           if (got.error) errors.push({ account: a.email, error: got.error })
           await sb.rpc('personal_account_mark', { p_id: a.id, p_error: got.error ?? null })
           return got.events
@@ -162,10 +183,11 @@ Deno.serve(async req => {
           return []
         }
       }))).flat()
-      return json({ events, errors, accounts: accounts.length })
+      return json({ events: merge(found, live), errors, accounts: accounts.length, writable, readonly })
     }
     return json({ error: '모르는 요청입니다.' }, 400)
   } catch (e) {
+    if (e instanceof Stop) return json({ error: e.message, code: e.code }, e.status)
     return json({ error: e instanceof Error ? e.message : '알 수 없는 오류' }, 500)
   }
 })

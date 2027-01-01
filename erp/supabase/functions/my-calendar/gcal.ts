@@ -55,7 +55,7 @@ export async function readIcal(url: string, send: typeof fetch = fetch): Promise
   return text
 }
 /** 넣어 둔 주소를 모두 읽는다. 하나가 막혀도 나머지 일정은 보이게 하고 까닭을 함께 돌려준다 */
-export async function readFeeds<T>(feeds: string[], use: (ics: string) => T[], send: typeof fetch = fetch): Promise<{ events: T[]; error: string | null }> {
-  const got = await Promise.all(feeds.map(async u => { try { return { events: use(await readIcal(u, send)), error: null } } catch (e) { return { events: [] as T[], error: e instanceof Error ? e.message : '일정을 읽지 못했습니다.' } } }))
+export async function readFeeds<T>(feeds: string[], use: (ics: string, url: string) => T[], send: typeof fetch = fetch): Promise<{ events: T[]; error: string | null }> {
+  const got = await Promise.all(feeds.map(async u => { try { return { events: use(await readIcal(u, send), u), error: null } } catch (e) { return { events: [] as T[], error: e instanceof Error ? e.message : '일정을 읽지 못했습니다.' } } }))
   return { events: got.flatMap(g => g.events), error: got.find(g => g.error)?.error ?? null }
 }
