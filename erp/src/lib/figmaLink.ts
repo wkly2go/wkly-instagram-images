@@ -27,6 +27,8 @@ export interface FigmaLink {
   hold?: string | null
   /** 여러 화면이 같은 변경을 동시에 받아 오지 않게: 지금 맞추고 있는 화면 */
   claim?: { by: string; at: string } | null
+  /** 양방향 연결(피그마 플러그인)의 짝 번호 — 이 번호를 아는 플러그인만 이 연결과 주고받음 (lib/figmaBridge.ts · 2027-01-02) */
+  bridge?: { code: string; at: string } | null
 }
 
 export interface LinkFrame { id: string; name: string; type: string; page: string; w: number; h: number }
@@ -198,6 +200,8 @@ export function readLinks(v: unknown): FigmaLink[] {
       hold: typeof r.hold === 'string' && Number.isFinite(Date.parse(r.hold)) ? r.hold : null,
       claim: r.claim && typeof r.claim === 'object' && typeof (r.claim as Record<string, unknown>).by === 'string' && typeof (r.claim as Record<string, unknown>).at === 'string'
         ? { by: String((r.claim as Record<string, unknown>).by).slice(0, 60), at: String((r.claim as Record<string, unknown>).at).slice(0, 40) } : null,
+      ...(/^[0-9a-f]{64}$/.test(String((r.bridge as Record<string, unknown> | null)?.code ?? ''))
+        ? { bridge: { code: String((r.bridge as Record<string, unknown>).code), at: String((r.bridge as Record<string, unknown>).at ?? '').slice(0, 40) } } : {}),
     })
     if (out.length >= LINK_MAX) break
   }
@@ -210,7 +214,7 @@ export interface LEl {
   id: string; type?: string; x: number; y: number; width: number; height: number
   version: number; versionNonce?: number; isDeleted?: boolean; frameId?: string | null
   text?: string; fontSize?: number; strokeColor?: string; backgroundColor?: string; fileId?: string | null; name?: string | null
-  points?: readonly (readonly [number, number])[]; customData?: Record<string, unknown> | null; updated?: number
+  points?: readonly (readonly [number, number])[]; customData?: Record<string, unknown> | null; updated?: number; textAlign?: string
 }
 const r0 = (n: number | undefined) => Math.round(Number(n) || 0)
 
@@ -224,10 +228,26 @@ export function fingerprint(e: LEl, frame?: { x: number; y: number } | null): st
   if (e.type === 'line' || e.type === 'arrow') return `L|${box}|${e.strokeColor ?? ''}|${(e.points ?? []).map(p => `${r0(p[0])}:${r0(p[1])}`).join(' ')}`
   return `S|${e.type ?? ''}|${box}|${e.backgroundColor ?? ''}|${e.strokeColor ?? ''}`
 }
+/** 이 연결에서 부르는 번호: 피그마에서 온 것은 요소 id 그대로 · 보드에서 그려 피그마에 만든 것은 customData.fgAs (요소 id 를 바꾸면 보드의 되돌리기가 그 요소를 못 찾음).
+ *  보드에서 복사하면 표시도 따라가므로 적힌 요소 id 가 자기 것일 때만 */
+export function linkId(e: LEl): string {
+  const a = e.customData?.fgAs as { as?: unknown; el?: unknown } | undefined
+  return a && a.el === e.id && typeof a.as === 'string' ? a.as : e.id
+}
+/** 글의 가로 기준 자리(프레임 기준): 왼쪽 · 가운데 · 오른쪽 맞춤에 따라 — 글 폭은 기기마다 조금 달라 지문에는 없고 여기로 따로 봄 */
+export function textAnchor(e: LEl, frame?: { x: number } | null): number {
+  const x = e.x - (frame?.x ?? 0), w = Number(e.width) || 0
+  return Math.round((e.textAlign === 'center' ? x + w / 2 : e.textAlign === 'right' ? x + w : x) * 10) / 10
+}
+const ANCHOR_GAP = 1.5
+/** 사람이 옆으로 옮긴 글인가 (표시가 없는 예전 요소는 모름 → 아니오) */
+export function anchorMoved(e: LEl, frame?: { x: number } | null): boolean {
+  return e.type === 'text' && typeof e.customData?.fga === 'number' && Math.abs(textAnchor(e, frame) - e.customData.fga) > ANCHOR_GAP
+}
 /** 받아 온 요소에 지문을 붙임 (맞춘 뒤 사람이 고쳤는지 알아보려고) */
 export function stampIncoming<T extends LEl>(incoming: readonly T[]): T[] {
   const frames = new Map(incoming.filter(e => e.type === 'frame').map(e => [e.id, e]))
-  return incoming.map(e => ({ ...e, customData: { ...(e.customData ?? {}), fg: fingerprint(e, e.frameId ? frames.get(e.frameId) : null) } }))
+  return incoming.map(e => ({ ...e, customData: { ...(e.customData ?? {}), fg: fingerprint(e, e.frameId ? frames.get(e.frameId) : null), ...(e.type === 'text' ? { fga: textAnchor(e, e.frameId ? frames.get(e.frameId) : null) } : {}) } }))
 }
 /** 보드에서 프레임을 옮겨 두었으면 새로 받은 그 프레임과 안의 것도 같은 자리로 */
 export function followMovedFrames<T extends LEl>(current: readonly LEl[], incoming: readonly T[]): T[] {
@@ -246,8 +266,9 @@ export interface SyncStats { added: number; updated: number; removed: number; ke
  *  - 피그마에서 없어진 것은 지움 표시 · 새로 생긴 것은 맨 뒤에
  *  - 보드에서 사람이 고쳤거나 지운 것은 그대로 둠(overwrite 면 피그마 내용으로)
  *  - 이 연결에서 오지 않은 요소는 건드리지 않음
+ *  - 양방향(2027-01-02): accept = 피그마에 보낸 것이라 받은 내용으로 갈아 끼움 · scope = 이번에 받은 프레임의 것만 · keepDead = 보드에서 지운 프레임은 되살리지 않음
  */
-export function planSync<T extends LEl>(current: readonly T[], incoming: readonly T[], stamp: string, o: { overwrite?: boolean; now?: number; nonce?: () => number } = {}): { elements: T[]; stats: SyncStats } {
+export function planSync<T extends LEl>(current: readonly T[], incoming: readonly T[], stamp: string, o: { overwrite?: boolean; now?: number; nonce?: () => number; accept?: ReadonlySet<string>; scope?: (id: string) => boolean; keepDead?: boolean } = {}): { elements: T[]; stats: SyncStats } {
   const prefix = linkPrefix(stamp)
   const now = o.now ?? Date.now()
   const nonce = o.nonce ?? (() => Math.floor(Math.random() * 2_000_000_000) + 1)
@@ -257,23 +278,36 @@ export function planSync<T extends LEl>(current: readonly T[], incoming: readonl
   const seen = new Set<string>()
   const out: T[] = []
   for (const e of current) {
-    if (!e.id.startsWith(prefix)) { out.push(e); continue }
-    seen.add(e.id)
-    const fresh = inc.get(e.id)
+    const lid = linkId(e)
+    if (!lid.startsWith(prefix)) { out.push(e); continue }
+    seen.add(lid)
+    if ((o.scope && !o.scope(lid)) || (o.keepDead && e.type === 'frame' && e.isDeleted && !e.customData?.fgGone)) { out.push(e); continue }
+    const got = inc.get(lid)
+    // 보드에서 그린 것은 요소 id 와 표시를 이어 감 · 양방향에서는 보드의 묶음(그룹)도
+    const held = e as unknown as { groupIds?: readonly string[] }
+    const fresh = got && { ...got, ...(lid === e.id ? {} : { id: e.id, customData: { ...(got.customData ?? {}), fgAs: e.customData?.fgAs } }), ...(o.keepDead && held.groupIds?.length ? { groupIds: held.groupIds } : {}) }
     const was = typeof e.customData?.fg === 'string' ? (e.customData.fg as string) : null
-    const mine = !e.isDeleted && was !== null && fingerprint(e, e.frameId ? curFrames.get(e.frameId) : null) !== was
+    const home = e.frameId ? curFrames.get(e.frameId) : null
+    const mine = !e.isDeleted && was !== null && (fingerprint(e, home) !== was || anchorMoved(e, home))
     // 보드에서 지운 것(지움 표시가 남아 있는 동안)도 사람이 고친 것으로 봄
     const edited = e.type !== 'frame' && (mine || (!!e.isDeleted && !!fresh && !e.customData?.fgGone))
-    if (edited && !o.overwrite) { stats.kept++; out.push(e); continue }
+    if (edited && !o.overwrite && !o.accept?.has(e.id)) { stats.kept++; out.push(e); continue }
     if (!fresh) {
-      if (e.isDeleted) { out.push(e); continue }
+      if (e.isDeleted) { out.push(o.accept?.has(e.id) && !e.customData?.fgGone ? { ...e, customData: { ...(e.customData ?? {}), fgGone: true }, version: e.version + 1, versionNonce: nonce(), updated: now } : e); continue }
       stats.removed++
       out.push({ ...e, isDeleted: true, customData: { ...(e.customData ?? {}), fgGone: true }, version: e.version + 1, versionNonce: nonce(), updated: now })
       continue
     }
     const next = fresh.customData?.fg as string | undefined
     const moved = e.type === 'frame' && (r0(e.x) !== r0(fresh.x) || r0(e.y) !== r0(fresh.y))
-    if (!e.isDeleted && !mine && was !== null && was === next && !moved) { stats.same++; out.push(e); continue }
+    const slid = typeof e.customData?.fga === 'number' && typeof fresh.customData?.fga === 'number' && Math.abs(e.customData.fga - fresh.customData.fga) > ANCHOR_GAP
+    if (!e.isDeleted && !mine && was !== null && was === next && !moved && !slid) {
+      // 가로 기준 자리 표시가 없는 예전 글: 내용은 그대로 두고 표시만 붙임
+      if (e.type === 'text' && typeof e.customData?.fga !== 'number' && typeof fresh.customData?.fga === 'number') out.push({ ...fresh, version: e.version + 1, versionNonce: nonce(), updated: now })
+      else out.push(e)
+      stats.same++
+      continue
+    }
     stats.updated++
     out.push({ ...fresh, version: e.version + 1, versionNonce: nonce(), updated: now })
   }

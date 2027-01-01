@@ -2,6 +2,7 @@
 //  - 보드 목록 · 만들기 · 이름 · 지우기는 DB 권한(RLS · 활성 팀원 · 지우기는 만든 사람 · 관리자)으로 바로
 //  - 저장은 board_save(버전이 맞을 때만) · 어긋나면 서버 그림을 받아 화면이 요소별로 합쳐 다시 저장
 //  - 사진은 비공개 보관함 project-boards · 같은 보드를 연 사람끼리 '저장함' · 접속 표시 (방송 주제 board:<id>)
+import type { OpenBridge } from './figmaBridgeBoard'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ApiError } from './api'
 import { createDemoBoardExtraApi, createSupabaseBoardExtraApi, type BoardExtraApi } from './boardExtraApi'
@@ -65,6 +66,8 @@ export interface BoardApi extends NoteApi, BoardExtraApi {
   /** 사진 받기 (서명 주소 → blob) */
   downloadBoardFile(path: string): Promise<Blob>
   watchBoard(id: string, who: BoardPeer, on: { peers(list: BoardPeer[]): void; saved(p: { id: string; name: string; version: number }): void }): BoardLive
+  /** 피그마 플러그인과 주고받는 방을 여는 것 (팀원 화면만 · 첫 화면 묶음에 들지 않게 쓸 때 받음 · 2027-01-02) */
+  openBridge?(): Promise<OpenBridge>
   /** 실시간 커서 방 (팀원 · 외부인이 같은 주제 · 없으면 커서 없이) */
   watchCursors?(liveKey: string, who: BoardPeer, on: CursorRoomOn): CursorRoom
 }
@@ -193,6 +196,7 @@ export function createSupabaseBoardApi(sb: SupabaseClient): BoardApi {
       if (r.error || !r.data) throw new ApiError('사진을 받지 못했습니다.')
       return r.data
     },
+    openBridge: async () => { const m = await import('./figmaBridgeRoom'); return (code, me, on) => m.openBridgeRoom(sb, code, me, on) },
     watchCursors: (liveKey, who, on) => openCursorRoom(sb, liveKey, who, on),
     watchBoard(id, who, on) {
       // 비공개 방송 · 접속 표시: 팀원만 (realtime.messages 정책 board_live_*). 실패하면 조용히 '혼자 보기'로.
@@ -271,6 +275,7 @@ function memoryBoardApi(): BoardApi {
       if (remote && b) { const r = await remote.get(id); return r ? { board: { ...b.board, version: r.version, live_key: 'f'.repeat(64) }, scene: readScene(r.scene) } : null }
       return b ? { board: { ...b.board, live_key: 'f'.repeat(64) }, scene: b.scene } : null
     },
+    openBridge: async () => (await import('./figmaBridgeRoom')).openDemoBridgeRoom,
     // 화면 확인용: 지어낸 [시험] 상대 커서 두 개가 천천히 움직임
     watchCursors(_k, _who, on) {
       let n = 0

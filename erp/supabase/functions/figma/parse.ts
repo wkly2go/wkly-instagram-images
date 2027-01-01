@@ -162,6 +162,8 @@ function pureGraphic(n: FNode): boolean {
 
 const alignOf = (s?: string) => (s === 'CENTER' ? 'center' : s === 'RIGHT' ? 'right' : 'left') as FlatEl['align']
 
+/** 보드에서 그린 화살표가 피그마에 들어갈 때의 레이어 이름 — 벡터라 이름으로만 화살표인지 앎 (figma-plugin/write.ts) */
+export const BOARD_ARROW = '보드 화살표'
 /** 프레임 하나를 평평한 요소 목록으로 (max 개까지 · 넘으면 truncated) */
 export function flattenFrame(root: FNode, max = 2500): { els: FlatEl[]; truncated: boolean } {
   const els: FlatEl[] = []
@@ -196,7 +198,8 @@ export function flattenFrame(root: FNode, max = 2500): { els: FlatEl[]; truncate
       return
     }
     if (t === 'CONNECTOR') { conns.push({ id: n.id, n, frame: fid }); return }
-    if (t === 'LINE' || (t === 'VECTOR' && (b.w <= 2 || b.h <= 2) && !hasImageFill(n))) { push({ ...common, kind: /ARROW/.test(n.strokeCap ?? '') ? 'arrow' : 'line', stroke: stroke ?? s?.color ?? '#151d18', strokeWidth: sw ?? 1, opacity: Math.round(op * 100), points: [[0, 0], [b.w <= 2 && b.h > 2 ? 0 : b.w, b.h <= 2 ? 0 : b.h]] }); return }
+    const arrow = t === 'VECTOR' && n.name === BOARD_ARROW
+    if (arrow || t === 'LINE' || (t === 'VECTOR' && (b.w <= 2 || b.h <= 2) && !hasImageFill(n))) { push({ ...common, kind: arrow || /ARROW/.test(n.strokeCap ?? '') ? 'arrow' : 'line', stroke: stroke ?? s?.color ?? '#151d18', strokeWidth: sw ?? 1, opacity: Math.round(op * 100), points: [[0, 0], [b.w <= 2 && b.h > 2 ? 0 : b.w, b.h <= 2 ? 0 : b.h]] }); return }
     if (t === 'STICKY' || t === 'SHAPE_WITH_TEXT') {
       const ell = t === 'SHAPE_WITH_TEXT' && /ELLIPSE/.test(n.shapeType ?? '')
       push({ ...common, kind: ell ? 'ellipse' : 'rect', fill: f?.color ?? (t === 'STICKY' ? '#fff3a8' : null), stroke, strokeWidth: sw, radius: t === 'STICKY' ? 0 : 8, opacity: Math.round(op * 100) })
