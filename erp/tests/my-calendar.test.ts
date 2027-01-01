@@ -94,3 +94,22 @@ test('a refused Naver login stays marked until the account is connected again', 
   const sql = readFileSync(new URL('../supabase/migrations/20270101030000_my_accounts.sql', import.meta.url), 'utf8')
   assert.ok(sql.includes(`like '${NAVER_REFUSED}%'`))
 })
+
+test('개인 지메일: 비공개 주소만 받고, 그 기간 일정만 읽는다', async () => {
+  const { appPass, icalOf, keptOf, near, readIcal } = await import('../supabase/functions/my-calendar/gcal.ts')
+  const url = `https://calendar.google.com/calendar/ical/me%40example.com/private-${'0a'.repeat(16)}/basic.ics`
+  assert.deepEqual(icalOf(` ${url}\n`), { url, account: 'me@example.com' })
+  for (const bad of ['https://calendar.google.com/calendar/ical/me%40example.com/public/basic.ics', url.replace('calendar.google.com', 'calendar.google.com.evil.kr'), `${url}?x=1`, '1//refresh', '', null]) assert.equal(icalOf(bad), null)
+  const ev = (...l: string[]) => ['BEGIN:VEVENT', ...l, 'END:VEVENT', ''].join('\r\n')
+  const ics = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\n${ev('UID:a', 'DTSTART:20270105T010000Z', 'DTEND:20270105T020000Z', 'SUMMARY:치과')}${ev('UID:b', 'DTSTART:20200105T010000Z', 'DTEND:20200105T020000Z', 'SUMMARY:옛일')}${ev('UID:c', 'DTSTART;VALUE=DATE:20200107', 'DTEND;VALUE=DATE:20200108', 'RRULE:FREQ=YEARLY', 'SUMMARY:생일')}${ev('UID:d', 'DTSTART:20200105T010000Z', 'RRULE:FREQ=WEEKLY;UNTIL=20210101T000000Z', 'SUMMARY:끝난 모임')}${ev('UID:e', 'DTSTART:20280105T010000Z', 'SUMMARY:내년')}END:VCALENDAR\r\n`
+  const cut = near(ics, '2027-01-01', '2027-01-31')
+  assert.ok(!/옛일|끝난 모임|내년/.test(cut))
+  const got = icsEvents(ICAL, cut, 'me@example.com', '2027-01-01', '2027-01-31', 'https://calendar.google.com/calendar/r')
+  assert.deepEqual(got.map(e => [e.title, e.from, e.time, e.link]), [['치과', '2027-01-05', '10:00', 'https://calendar.google.com/calendar/r'], ['생일', '2027-01-07', null, 'https://calendar.google.com/calendar/r']])
+  await assert.rejects(readIcal(url, async () => new Response('no', { status: 404 })), (e: Error) => /바뀌었거나/.test(e.message) && !e.message.includes('private-'))
+  assert.deepEqual(keptOf(JSON.stringify({ feed: url, pass: 'abcdabcdabcdabcd' })), { feed: url, pass: 'abcdabcdabcdabcd' })
+  assert.deepEqual(keptOf(JSON.stringify({ feed: 'https://evil.kr/x.ics' })), { feed: undefined, pass: undefined })
+  assert.equal(keptOf('1//refresh'), null)
+  assert.equal(appPass('abcd efgh ijkl mnop'), 'abcdefghijklmnop')
+  assert.equal(appPass('MyPassw0rd!'), null)
+})

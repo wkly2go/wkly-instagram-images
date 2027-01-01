@@ -1,4 +1,4 @@
-// 네이버 캘린더가 주는 일정 파일(ICS) → 화면에 필요한 것만. 되풀이 일정은 그 기간에 걸리는 날만 펼침 (서버와 시험이 같이 씀)
+// 네이버 · 구글 캘린더가 주는 일정 파일(ICS) → 화면에 필요한 것만. 되풀이 일정은 그 기간에 걸리는 날만 펼침 (서버와 시험이 같이 씀)
 import { slim, type GEvent, type MyEvent } from './rules.ts'
 import { NAVER_CAL } from './dav.ts'
 
@@ -9,7 +9,7 @@ type Any = any
 /** 되풀이를 거슬러 세는 끝 — 아주 오래된 매일 일정도 지금까지 오게 넉넉히 */
 const STEPS = 20000
 
-export function icsEvents(ICAL: Any, ics: string, account: string, from: string, to: string): MyEvent[] {
+export function icsEvents(ICAL: Any, ics: string, account: string, from: string, to: string, link: string = NAVER_CAL): MyEvent[] {
   const root = new ICAL.Component(ICAL.parse(ics))
   // 파일에 든 시간대를 먼저 올려야 '서울 9시'가 9시로 읽힘
   for (const z of root.getAllSubcomponents('vtimezone')) {
@@ -52,6 +52,6 @@ export function icsEvents(ICAL: Any, ics: string, account: string, from: string,
       put(e, n, end, `:${n}`)
     }
   }
-  return slim(out, account).filter(e => e.to >= from && e.from <= to).map(e => ({ ...e, link: NAVER_CAL }))
+  return slim(out, account).filter(e => e.to >= from && e.from <= to).map(e => ({ ...e, link }))
 }
 const shift = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400_000).toISOString().slice(0, 10)
