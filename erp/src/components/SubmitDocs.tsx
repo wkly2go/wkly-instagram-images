@@ -33,6 +33,7 @@ import { openLink } from './WebSearch'
 import './SubmitDocs.css'
 
 const BidDue = lazy(() => import('./BidDue'))
+const QuoteFollow = lazy(() => import('./QuoteFollow'))
 const AfterContract = lazy(() => import('./AfterContract'))
 
 /** 드라이브 안 자리 (프로젝트 폴더 › 01.협의자료 아래) */
@@ -369,6 +370,7 @@ export function SubmitDocs({ project }: { project: Project }) {
     <section className="sdocs" aria-label="제출 · 계약 자료">
       <SectionHead title="제출 · 계약 자료" count={total ? String(total) : undefined} right={<span className="t-cap">구글 드라이브 › 01.협의자료 와 늘 연동 · 직접 넣은 파일도 5분 안에</span>} />
       <Suspense fallback={null}><BidDue project={project} onChanged={reread} /></Suspense>
+      <Suspense fallback={null}><QuoteFollow key={project.id} project={project} onChanged={reread} /></Suspense>
       {loose.length > 0 && (
         <div className="sd-tidy">
           <span>차수로 정리하지 않은 지난 견적서 · 계약서 · 제안서 <b>{loose.length}</b>개</span>

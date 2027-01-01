@@ -1,0 +1,11 @@
+/* 보낸 견적 한 줄 (2026-12-31) — 좁으면 덩어리째 다음 줄로 (날짜 · 날수 · 단추는 안 끊김) */
+.qf { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-width: 0; margin-bottom: 8px; color: var(--tx-body); }
+.qf-t { min-width: 0; }
+.qf :is(.qf-n, .qf-edit, .btn, .chip) { flex: none; white-space: nowrap; }
+.qf b { font-weight: 600; color: var(--tx-title); }
+.qf b.hot { color: var(--red); }
+.qf-acts, .qf-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.qf-form { flex: 1 1 100%; display: grid; gap: 8px; min-width: 0; padding: 10px; border: 1px solid var(--fx-stroke); border-radius: 6px; background: var(--nm-face); }
+.qf-row .input { flex: 1 1 260px; min-width: 0; height: 38px; }
+.qf-sub { color: var(--tx-sub); }
+@media (pointer: coarse) { .qf-edit { min-height: 36px; } }
