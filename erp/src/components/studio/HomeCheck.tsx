@@ -1,4 +1,4 @@
-// 홈페이지에 올라갈 모양 그대로 보고 한 번에 배포 (제작 › 홈페이지 › 올릴 글과 제작 첫 화면의 이어 보기가 같이 씀)
+// 홈페이지에 올라갈 모양 그대로 보고 한 번에 배포 (홈페이지 배포 상태, 원고 화면과 제작 첫 화면의 이어 보기가 같이 씀)
 import { useEffect, useMemo, useState } from 'react'
 import { ChevronRight, Send } from 'lucide-react'
 import { friendlyError } from '../../lib/api'

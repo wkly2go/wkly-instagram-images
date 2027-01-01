@@ -6,7 +6,7 @@ import test, { after } from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
 import { HOME_NAMES } from '../src/lib/lazyNames.ts'
-import { itemRows, popSlug, popupRow, preview, publishAt, rowProblem, trendRow } from '../src/lib/studio/homePost.ts'
+import { draftRow, itemRows, popSlug, popupRow, preview, publishAt, rowProblem, seriesDoc, trendRow } from '../src/lib/studio/homePost.ts'
 import { emptyItem, emptyPopup } from '../src/lib/studio/popup.ts'
 import { trendDemo } from '../src/lib/studio/trendDemo.ts'
 
@@ -57,4 +57,19 @@ test('트렌드 글은 표지와 사례 두 장이 제자리에 들어간다', (
   const r = trendRow('t', trendDemo(), ['f1', 'f2', 'f3'])
   assert.equal(rowProblem(r), null); assert.doesNotMatch(r.html, /사진 넣기/)
   assert.deepEqual([...r.html.matchAll(/\[\[사진 (\d)\]\]/g)].map(m => m[1]), ['1', '2', '3'])
+})
+
+test('시리즈 편의 글은 기사 모양: 첫 사진은 가로판과 원본 두 장, 나머지는 넘기는 칸, h1 없음', () => {
+  const photos = [{ alt: '입구', path: 'a' }, { alt: '둘째 <b>', path: 'b' }] as never
+  const d = seriesDoc({ line: 'tour', form: '성수' }, { title: '예시 <글>', lead: '첫 **문단**', body: '여는 글\n## 하나\n설명\n- 가\n- 나\n## 둘\n끝', info: [['기간', '1/4 ~ 1/10'], ['', '빈 줄']], photos } as never, photos, '더위클리')
+  assert.equal(d.series, 'WHAT’S ROUTE'); assert.equal(d.region, '성수')
+  const r = draftRow('d', d, ['wide', 'f1', 'f2'])
+  assert.equal(r.board, 'feature'); assert.equal(r.source, 'draft'); assert.equal(rowProblem(r), null)
+  assert.match(r.html, /팝업 순례/); assert.match(r.html, /예시 &lt;글&gt;/); assert.match(r.html, /<b>문단<\/b>/)
+  assert.doesNotMatch(r.html, /<h1|둘째 <b>|빈 줄|<iframe/)
+  assert.equal((r.html.match(/<div/g) ?? []).length, (r.html.match(/<\/div>/g) ?? []).length)
+  assert.equal((r.html.match(/<ul><li>가<\/li><li>나<\/li><\/ul>/g) ?? []).length, 1)
+  assert.ok(rowProblem(draftRow('d', d, ['wide', 'f1'])))
+  const how = seriesDoc({ line: 'howto', form: 'PLAY' }, { title: '가', lead: '나', body: '## 차례 하나\n글', info: [], photos } as never, photos, '더위클리')
+  assert.match(draftRow('d', how, ['w', 'a', 'b']).html, /<th>1<\/th><td>차례 하나<\/td>/)
 })

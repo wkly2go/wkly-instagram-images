@@ -28,7 +28,10 @@ import { PageCanvas } from './PageCanvas'
 import { ReadyCounts, useReadyLine } from './ReadyLine'
 import './AutoWeek.css'
 
+import type { HomeWith } from './HomePart'
 const ReadyWindow = lazy(() => import('./ReadyWindow'))
+const HomePart = lazy(() => import('./HomePart'))
+const HomeLine = lazy(() => import('./HomeLine'))
 
 type Tab = Group | 'all' | 'round'
 
@@ -109,6 +112,7 @@ export function AutoWeek({ reviews }: { reviews: Review[] }) {
         </span>
       </header>
       <ReadyCounts line={line} onOpen={show} />
+      <Suspense fallback={null}><HomeLine /></Suspense>
       {data.length > 0 && <div className="aw-days" role="group" aria-label="요일 고르기">{dayBoard(week, data).map(x => <button key={x.day} type="button" aria-pressed={date === x.day} className={x.day === today ? 'is-today' : undefined} onClick={() => setDate(date === x.day ? '' : x.day)}>
         <b>{weekday(x.day)} <span>{shortDate(x.day)}</span>{x.day === today && <em>오늘</em>}</b><span>{x.n}편</span><span>{x.say}</span>
       </button>)}</div>}
@@ -244,6 +248,8 @@ function Look({ s, reviews, may, live, place, onSkip, onClose, onFill, onDone }:
   const services: Service[] = reel ? SERVICES.filter(v => !off.includes(v)) : ['instagram']
   const can = may && s.status === '확인 대기' && (!linked || ['검수 대기', '승인'].includes(linked.status) && shots.length > 0), problem = draft.data ? publishProblem(caption, title, services) : null
   const pages = useMemo(() => (st ? Array.from({ length: pageCount(st.series, st.doc) }, (_, n) => n) : []), [st])
+  // 같은 편의 홈페이지 글도 이 창에서 함께 보고 함께 배포 (인터뷰 글은 사진을 골라 따로 보냄)
+  const withHome = s.line !== 'interview' && s.status !== '쉼', [home, setHome] = useState<HomeWith>({ pack: null, busy: withHome })
   const clip = filmPage(st?.doc), odd = offRule(s.line, { pages: reel ? undefined : st ? pages.length : shots.length, caption })
   const send = async () => {
     try {
@@ -266,7 +272,10 @@ function Look({ s, reviews, may, live, place, onSkip, onClose, onFill, onDone }:
       if (draft.data?.faces) await api.videoFacesOk(job!)
       if (!ok) await api.decideReview(id, v, true, '')
       await api.approveAuto(s.id, id, { caption, title, services })
-      toast(`${when(s)}에 올라갑니다.`)
+      // SNS 는 이미 승인됐으니 홈페이지 글만 안 되면 그렇게 알림. 글은 '준비된 N건'에 그대로 남아 다시 누를 수 있음
+      let also = ''
+      if (home.pack) try { await (await import('../../lib/studio/homeSend')).sendHome(api, home.pack, setStep); also = ' 홈페이지 글도 함께 보냈습니다.' } catch (e) { also = ` 홈페이지 글은 보내지 못했습니다. ${friendlyError(e)}` }
+      toast(`${when(s)}에 올라갑니다.${also}`)
       onDone()
     } catch (e) { toast(friendlyError(e)); setStep('') }
   }
@@ -286,7 +295,7 @@ function Look({ s, reviews, may, live, place, onSkip, onClose, onFill, onDone }:
       {(s.studio_id || job) && !['올리는 중', '올림', '승인'].includes(s.status) && <Button kind="outline" disabled={busy} onClick={() => navigate(s.studio_id ? `/review?edit=${s.studio_id}` : `/review?m=video&reel=${job}`)}><Pencil size={14} /> 고치기</Button>}
       {linked && <Button kind="outline" disabled={busy} onClick={() => navigate(`/review?id=${linked.id}`)}>검수 화면 열기</Button>}
       {onSkip && <Button kind="outline" disabled={busy} onClick={onSkip}>다음 {place} <ChevronRight size={14} /></Button>}
-      {can && <Button kind="primary" disabled={busy || !draft.data || !!problem || unseen} onClick={() => void send()}><Send size={15} /> {step || `확인하고 ${when(s)} 배포`}</Button>}
+      {can && <Button kind="primary" disabled={busy || !draft.data || !!problem || unseen || home.busy} onClick={() => void send()}><Send size={15} /> {step || `확인하고 ${when(s)} 배포`}</Button>}
     </>}>
       <div className="aw-look">
         {s.wait.length > 0 && <ul className="aw-need">{s.wait.map(w => <li key={w}>{w}</li>)}</ul>}
@@ -311,6 +320,7 @@ function Look({ s, reviews, may, live, place, onSkip, onClose, onFill, onDone }:
           {!live && <p className="rp-bad" role="status">정한 시각 배포가 꺼져 있어, 관리자가 켜야 올라갑니다.</p>}
         </div>}
         {linked && s.status !== '쉼' && !can && linked.caption && <p className="rv-cap">{linked.caption}</p>}
+        {withHome && <Suspense fallback={null}><HomePart s={s} may={may} along={can} onPack={setHome} onDone={onDone} /></Suspense>}
         {!may && s.status === '확인 대기' && <p className="rv-sub">검수자의 확인을 기다립니다.</p>}
       </div>
     </Modal>

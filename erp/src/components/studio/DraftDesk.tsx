@@ -1,8 +1,8 @@
 // 제작실 › 저절로 쓴 원고 (2026-12-26 대표 '제작소 원고작성 자동화도 만들어' · 함수 auto-writer · DB auto_drafts)
-//  홈페이지 글은 만든 콘텐츠의 자료를 정해진 짜임으로 옮겨 저절로(AI 없음), 트렌드 원고는 사람이 쓰거나 'AI로 원고 쓰기'를 누른 날만 (2026-12-30). 홈페이지에 저절로 올리는 단추를 만들지 말 것
+//  시리즈 편의 홈페이지 글은 만든 콘텐츠의 자료를 정해진 짜임으로 옮겨 저절로(AI 없음) — 보통은 한 주 편성의 편 창에서 SNS 와 함께 확인하고 배포하고(2027-01-01), 여기는 고치거나 글만 따로 보낼 때. 보지 않고 저절로 올리는 길을 만들지 말 것
 import { useEffect, useState } from 'react'
-import { ArrowLeft, Check, Copy, ExternalLink, PenLine, RotateCcw, Sparkles, X } from 'lucide-react'
-import { boardOf, postIssues, postText, type PostDoc } from '../../../supabase/functions/auto-writer/rules.ts'
+import { ArrowLeft, Check, ExternalLink, PenLine, RotateCcw, Sparkles, X } from 'lucide-react'
+import { postIssues, type PostDoc } from '../../../supabase/functions/auto-writer/rules.ts'
 import { toHtml } from '../../../supabase/functions/backlink-writer/rules.ts'
 import { friendlyError } from '../../lib/api'
 import { useApp, useAsync } from '../../lib/app'
@@ -14,6 +14,7 @@ import { todayKst } from '../../lib/interviews'
 import { emptyTrend } from '../../lib/studio/trendArticle'
 import { lineName } from '../../lib/studio/weekPlan'
 import { ask } from '../Ask'
+import { HomeCheck } from './HomeCheck'
 import { Badge, Button, Empty, Field, ViewTabs, type Tone } from '../ui'
 import './BacklinkDesk.css'
 import './DraftDesk.css'
@@ -102,18 +103,10 @@ function NoTrend({ desk, list, busy, run }: { desk: AutoDesk; list: Draft[]; bus
 }
 
 function One({ d, may, busy, run, back }: { d: Draft; may: boolean; busy: boolean; run: Run; back: () => void }) {
-  const { api, toast } = useApp()
+  const { api, bump } = useApp()
   const { navigate } = useRouter()
-  const [edit, setEdit] = useState<PostDoc | null>(null), [note, setNote] = useState(''), [url, setUrl] = useState('')
+  const [edit, setEdit] = useState<PostDoc | null>(null), [note, setNote] = useState(''), [look, setLook] = useState(false)
   const post = d.kind === 'post' ? d.doc : null, soon = SOON.includes(d.status)
-  const copy = async () => {
-    if (!post) return
-    const plain = postText(post)
-    try {
-      await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([toHtml(plain)], { type: 'text/html' }), 'text/plain': new Blob([plain.replace(/^## /gm, '')], { type: 'text/plain' }) })])
-      toast('본문을 복사했습니다. 홈페이지 글쓰기 화면에 붙여 넣으세요.')
-    } catch { toast('복사하지 못했습니다. 본문을 직접 골라 복사해 주세요.') }
-  }
   const rewrite = async () => {
     if (d.title && !(await ask('다시 쓸까요? 지금 글은 새 글로 바뀝니다.'))) return
     await run(async () => { await api.setDraft(d.id, '다시 쓰기', { note }); return '다시 쓰기로 했습니다. 15분 안에 시작합니다.' })
@@ -124,11 +117,12 @@ function One({ d, may, busy, run, back }: { d: Draft; may: boolean; busy: boolea
       <header className="bl-head">
         <button type="button" className="icon-btn bl-back" aria-label="목록으로" onClick={back}><ArrowLeft size={18} /></button>
         <div><h2>{d.title || (d.status === '쓰는 중' ? '원고를 쓰고 있습니다' : '아직 쓰지 않았습니다')}</h2>
-          <p className="rv-sub"><span>{mdWithDay(d.day)} 공개</span> · <span>{lineName(d.line, d.form)}</span> · <span>홈페이지 {boardOf(d.line)}</span></p></div>
-        {may && post && !soon && d.status !== '게시함' && !edit && <Button kind="outline" size="sm" disabled={busy} onClick={() => setEdit(post)}><PenLine size={13} /> 직접 고치기</Button>}
+          <p className="rv-sub"><span>{mdWithDay(d.day)} 공개</span> · <span>{lineName(d.line, d.form)}</span></p></div>
+        {may && post && !soon && d.status !== '게시함' && !d.home_review_id && !edit && <Button kind="outline" size="sm" disabled={busy} onClick={() => setEdit(post)}><PenLine size={13} /> 직접 고치기</Button>}
       </header>
       {d.error && <p className={soon ? 'rv-sub' : 'bl-bad'}>{d.error}</p>}
       {soon && <ol className="dr-steps">{(d.kind === 'trend' ? STEPS : (['쓰기'] as const)).map(s => { const at = STEPS.indexOf(d.stage as typeof STEPS[number]), me = STEPS.indexOf(s); return <li key={s} className={me === at ? 'now' : undefined}>{me < at ? <Check size={14} aria-label="끝남" /> : <i aria-hidden="true" />}<span>{d.kind === 'post' ? '만든 콘텐츠의 자료로 글 쓰기' : STEP_TEXT[s]}</span></li> })}</ol>}
+      {look && <HomeCheck todo={{ key: `post-${d.id}`, target: { kind: 'post', id: d.id }, kind: lineName(d.line, d.form), title: d.title, text: '', edit: `/review?m=draft&d=${d.id}` }} today={todayKst()} may={may} onClose={() => setLook(false)} onDone={() => { setLook(false); bump() }} />}
       <div className="bl-body">
         {edit ? <div className="bl-edit">
           <Field label="제목"><input className="input" value={edit.title} maxLength={60} onChange={e => setEdit({ ...edit, title: e.target.value })} /></Field>
@@ -146,12 +140,9 @@ function One({ d, may, busy, run, back }: { d: Draft; may: boolean; busy: boolea
             <p className="rv-sub">이 원고로 홈페이지 글과 캐러셀 9장을 만듭니다. 캐러셀은 한 주 콘텐츠에서 확인하고 배포합니다.</p>
             <Button kind="primary" size="sm" onClick={() => navigate(`/review?m=trend&trend=${d.article_id}`)}>원고 읽고 고치기</Button>
             {may && d.status === '확인 대기' && <Button kind="outline" size="sm" disabled={busy} onClick={() => void run(async () => { await api.setDraft(d.id, '확인함'); return '확인했습니다.' })}>읽었고 맞습니다</Button>}</section>}
-          {may && post && d.status === '확인 대기' && <section><h3>확인</h3><p className="rv-sub">끝까지 읽고 사실이 맞으면 눌러 주세요.</p>
-            <Button kind="primary" size="sm" disabled={busy || !!edit} onClick={() => void run(async () => { await api.setDraft(d.id, '확인함'); return '확인했습니다. 이제 홈페이지에 올릴 수 있습니다.' })}>확인함</Button></section>}
-          {post && d.status === '확인함' && <section><h3>홈페이지에 올리기</h3><ol className="bl-steps">
-            <li><span>제목과 본문을 옮깁니다.</span><Button kind="outline" size="sm" onClick={() => void navigator.clipboard.writeText(post.title).then(() => toast('제목을 복사했습니다.'), () => toast('복사하지 못했습니다.'))}><Copy size={13} /> 제목 복사</Button><Button kind="outline" size="sm" onClick={() => void copy()}><Copy size={13} /> 본문 복사</Button></li>
-            {may && <li><Field label="올린 글 주소"><input className="input" type="url" value={url} placeholder="https://www.thewklyn.com/" onChange={e => setUrl(e.target.value)} /></Field><Button kind="primary" size="sm" disabled={busy || !url.trim()} onClick={() => void run(async () => { await api.setDraft(d.id, '게시함', { url: url.trim() }); return '올린 글로 적었습니다.' })}>올렸음</Button></li>}
-          </ol></section>}
+          {post && !d.url && !d.home_review_id && ['확인 대기', '확인함'].includes(d.status) && <section><h3>홈페이지에 올리기</h3><p className="rv-sub">올라갈 모양 그대로 보고 한 번에 배포합니다. 편이 확인을 기다리는 동안에는 한 주 편성의 그 편에서 SNS와 함께 나갑니다.</p>
+            <Button kind="primary" size="sm" disabled={busy || !!edit} onClick={() => setLook(true)}>{may ? '확인하고 배포' : '올라갈 모양 보기'}</Button></section>}
+          {post && !d.url && d.home_review_id && <section><h3>배포로 보냄</h3><p className="rv-sub">차례가 되면 회사 PC가 홈페이지에 올립니다.</p><Link className="btn btn-outline btn-sm" to="/review?m=home">배포 상태 보기</Link></section>}
           {d.url && <section><h3>올린 글</h3><p><a href={d.url} target="_blank" rel="noreferrer"><ExternalLink size={13} aria-hidden="true" /> 홈페이지에서 열기</a></p></section>}
           {!soon && <section><h3>검사</h3>{d.checks.length ? <ul className="bl-checks dr-one">{d.checks.map(c => <li key={c} className="bad"><X size={14} aria-label="고칠 것" /><span>{c}</span></li>)}</ul> : <p className="rv-sub">{d.kind === 'trend' ? '사실마다 출처 두 곳을 열어 대조했습니다.' : '자료에 없는 숫자, 금액, 상투적인 말이 없습니다.'}</p>}</section>}
           {post && post.photos.length > 0 && <section><h3>같이 올릴 사진 {post.photos.length}장</h3><ul className="dr-pics">{post.photos.map(p => <li key={p.url}><a href={p.url} target="_blank" rel="noreferrer"><img src={p.url} alt={p.alt} loading="lazy" /></a></li>)}</ul></section>}
