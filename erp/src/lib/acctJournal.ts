@@ -8,6 +8,7 @@ import type { CompanyKey } from './company.ts'
 import { companyOfInvoice } from './company.ts'
 import { classifyPurchase } from './acctVat.ts'
 import { vatIn } from './acct.ts'
+import { salesRefunds, taxKinds, type TaxGuess } from './taxKind.ts'
 
 type JournalLine = { account: string; debit: number; credit: number }
 export type JournalEntry = { no: string; date: string; memo: string; who: string; evidence: string; source: string; lines: JournalLine[]; review: string | null }
@@ -54,12 +55,17 @@ export function cashAccount(r: Pick<LedgerEntry, 'method' | 'account'>): string 
 }
 
 /** 비용 계정 (분류 + 거래처 낱말) — 확인이 필요하면 이유를 함께 돌려줌 */
-export function expenseAccount(r: Pick<LedgerEntry, 'category' | 'counterparty' | 'memo'>): { account: string; review: string | null } {
+export const WITHHELD = '급여 · 외주에서 뗀 세금 (원천세)'
+export function expenseAccount(r: Pick<LedgerEntry, 'category' | 'counterparty' | 'memo'>, tax?: TaxGuess): { account: string; review: string | null } {
   const text = `${r.counterparty ?? ''} ${r.memo ?? ''}`
   if (r.category === '인건비' && /(건강보험|국민연금|고용보험|산재)/.test(text)) return { account: '4대보험 (예수금 · 회사 부담분 나눔 필요)', review: '4대보험 — 근로자 몫(예수금)과 회사 몫(복리후생비 · 보험료)을 나눠야 함' }
-  if (r.category === '세금 · 공과금' && /원천|지방소득/.test(text)) return { account: '예수금 (원천세)', review: null }
-  if (r.category === '세금 · 공과금' && /부가/.test(text)) return { account: '미지급세금 (부가세)', review: null }
-  if (r.category === '세금 · 공과금' && /법인세/.test(text)) return { account: '선납세금 · 법인세비용 (확인)', review: '법인세 납부 — 중간예납(선납세금)인지 확정 납부인지 확인' }
+  const kind = r.category !== '세금 · 공과금' ? null : (tax?.kind ?? (/법인세/.test(text) ? '법인세' : /부가/.test(text) ? '부가세' : /원천|지방소득/.test(text) ? '원천세' : null))
+  const guess = tax && !tax.sure ? '날짜와 금액으로 본 추정 — 납부서로 확인' : null
+  // 급여 · 외주비가 세금을 뗀 금액으로 적히므로, 떼어 둔 세금을 낼 때 나머지 비용이 됨
+  if (kind === '원천세') return { account: WITHHELD, review: guess }
+  if (kind === '부가세') return { account: '미지급세금 (부가세)', review: guess }
+  if (kind === '세외수입') return { account: '세금과공과', review: '구청에 낸 돈 — 과태료면 세금 계산에서 비용으로 빠짐' }
+  if (kind === '법인세') return { account: '선납세금 · 법인세비용 (확인)', review: '법인세 납부 — 중간예납(선납세금)인지 확정 납부인지 확인' }
   if (r.category === '교통 · 운반' && /(퀵|용달|화물|택배|운송|배송)/.test(text)) return { account: '운반비', review: null }
   if (r.category === '식대 · 경비' && /(골프|주점|선물|화환|꽃집|상품권)/.test(text)) return { account: '기업업무추진비', review: '접대 · 선물로 보임 — 기업업무추진비 한도 · 불공제' }
   const mapped = EXPENSE[r.category]
@@ -83,6 +89,8 @@ export function buildJournal(input: { from: string; to: string; ledger: LedgerEn
   for (const i of inv) for (const id of i.ledger_ids ?? []) (i.direction === '매출' ? sold : bought).add(id)
   const rowsById = new Map(input.ledger.map(r => [r.id, r]))
   const out: JournalEntry[] = []
+  const kinds = taxKinds(input.ledger)
+  const refunds = salesRefunds(input.ledger, inv.filter(i => i.direction === '매입').map(i => i.partner_name))
 
   // ① 세금계산서 (작성일자 기준)
   for (const i of inv) {
@@ -122,6 +130,12 @@ export function buildJournal(input: { from: string; to: string; ledger: LedgerEn
     } else if (inn && r.category === '돌려받은 외주비') {
       add(lines, cash, r.amount, 'D')
       add(lines, '외주비', r.amount, 'C')
+    } else if (refunds.has(r.id)) {
+      const vat = vatIn(r.amount)
+      add(lines, '용역매출', r.amount - vat, 'D')
+      add(lines, '부가세예수금', vat, 'D')
+      add(lines, cash, r.amount, 'C')
+      review = '받은 매출을 돌려준 것으로 봄 — 계산서를 고쳐 발행했는지 확인'
     } else if (r.is_transfer && /대출/.test(`${r.counterparty ?? ''} ${r.memo ?? ''}`)) {
       add(lines, inn ? cash : '차입금', r.amount, 'D')
       add(lines, inn ? '차입금' : cash, r.amount, 'C')
@@ -139,7 +153,7 @@ export function buildJournal(input: { from: string; to: string; ledger: LedgerEn
     } else if (!inn || (r.method === '카드' && inn)) {
       // 지출 (카드 입금 = 승인 취소 · 환불 → 같은 계정을 반대로)
       const sign = inn ? -1 : 1
-      const exp = inn && !EXPENSE[r.category] ? { account: '카드 취소 · 환불 (비용 차감 · 원래 계정 확인)', review: null } : expenseAccount(r)
+      const exp = inn && !EXPENSE[r.category] ? { account: '카드 취소 · 환불 (비용 차감 · 원래 계정 확인)', review: null } : expenseAccount(r, kinds.get(r.id))
       const vatOk = (r.method === '카드' || (r.evidence ?? '').includes('현금영수증')) && classifyPurchase(r).cls === '공제 후보'
       const vat = vatOk ? vatIn(r.amount) : 0
       add(lines, exp.account, sign * (r.amount - vat), 'D')
@@ -150,9 +164,12 @@ export function buildJournal(input: { from: string; to: string; ledger: LedgerEn
       // 입금 (계산서와 짝 없음)
       const rev = REVENUE[r.category]
       const account = rev ?? (r.category === '이자 · 환급' ? '이자수익 · 환급 (확인)' : '잡이익 (분류 필요)')
+      // 매출 입금에는 부가세가 들어 있음 — 계산서와 짝지어지면 계산서의 공급가로 바뀜
+      const vat = r.category.startsWith('매출') ? vatIn(r.amount) : 0
       add(lines, cash, r.amount, 'D')
-      add(lines, account, r.amount, 'C')
-      review = review ?? (r.category.startsWith('매출') ? '세금계산서와 짝이 없는 매출 입금 — 계산서 발행 · 부가세 포함 여부 확인' : rev ? null : `분류 '${r.category}' — 수익 계정 확인`)
+      add(lines, account, r.amount - vat, 'C')
+      add(lines, '부가세예수금', vat, 'C')
+      review = review ?? (vat ? '세금계산서와 짝이 없는 매출 입금 — 부가세 10%가 든 것으로 나눔 · 계산서 확인' : rev ? null : `분류 '${r.category}' — 수익 계정 확인`)
     }
     out.push({ no: '', date: r.entry_date, memo: r.memo ?? r.category, who: r.counterparty ?? '', evidence: r.evidence ?? (r.method === '카드' ? '카드' : ''), source: `장부 ${r.id}`, lines, review })
   }

@@ -6,7 +6,7 @@ import { classifyPurchase, currentVatPeriod, recentVatPeriods, summaryChecks, va
 import { agingTable, bucketOf, openInvoices, reminderText } from '../src/lib/acctAging.ts'
 import { accountBalances, cashPlan, paymentDelays, recurringFlows } from '../src/lib/acctCash.ts'
 import { balanceChain, closeReport } from '../src/lib/acctClose.ts'
-import { buildJournal, cashAccount, expenseAccount, groupOf, trialBalance, CARD_PAYABLE, TRANSFER } from '../src/lib/acctJournal.ts'
+import { buildJournal, cashAccount, expenseAccount, groupOf, trialBalance, CARD_PAYABLE, TRANSFER, WITHHELD } from '../src/lib/acctJournal.ts'
 import { dLabel, lastBalanceRow, monthRange, orderDay, vatIn } from '../src/lib/acct.ts'
 import type { LedgerEntry, LedgerRecurring, Payment, TaxInvoice, TaxInvoiceSummary } from '../src/lib/types.ts'
 
@@ -255,7 +255,7 @@ test('분개 초안: 모든 전표 차대 일치 · 카드 · 이체 · 계산�
   assert.equal(tb.revenue, 10_000_000)
   assert.ok(j.some(e => e.review?.includes('4대보험')))
   assert.equal(cashAccount({ method: '카드', account: '우리카드' }), CARD_PAYABLE)
-  assert.equal(expenseAccount({ category: '세금 · 공과금', counterparty: '원천세 (국세)', memo: null }).account, '예수금 (원천세)')
+  assert.equal(expenseAccount({ category: '세금 · 공과금', counterparty: '원천세 (국세)', memo: null }).account, WITHHELD)
   assert.equal(groupOf('보통예금 (기업)'), '자산')
   assert.equal(groupOf(TRANSFER), '대체')
   assert.equal(groupOf('용역매출'), '수익')
