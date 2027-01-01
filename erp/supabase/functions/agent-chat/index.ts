@@ -30,7 +30,7 @@ import { findGuides, GUIDES, guideById } from './guides.ts'
 import { leaveDraft, leaveLine, planDraft, planLine, LEAVE_KINDS, PLAN_KINDS } from './requests.ts'
 import { driveIdOf, drivePlan, sheetText, subPath, MAX_TEXT_CHARS } from './drive.ts'
 import { icsEvents } from '../my-calendar/ics.ts'
-import { keptOf, near, readIcal } from '../my-calendar/gcal.ts'
+import { keptOf, near, readFeeds } from '../my-calendar/gcal.ts'
 import ICAL from 'npm:ical.js@2.2.1'
 import { describe as describeAccount, naverList, naverRead, pickAccounts, type PersonalAccount } from './personal.ts'
 import { soloAgent, visiblePeople } from './solo.ts'
@@ -1779,7 +1779,7 @@ async function runTool(ctx: Ctx, name: string, input: Record<string, unknown>): 
           const mail = a.provider === 'google' && !a.app ? await gmailOpenAs(a, id) : await naverRead(a.email, await paPass(a), id)
           void paMark(a, null)
           return { note: PRIV, account: a.email, mail }
-        } catch (e) { void paMark(a, e instanceof Error ? e.message : String(e)); throw e }
+        } catch (e) { if (!(e instanceof NoMail)) void paMark(a, e instanceof Error ? e.message : String(e)); throw e }
       }
       const days = Math.min(Math.max(Number(input.days) || 14, 1), 365)
       const results = await Promise.all(list.map(async a => {
@@ -1789,7 +1789,7 @@ async function runTool(ctx: Ctx, name: string, input: Record<string, unknown>): 
           return { account: a.email, label: a.label, kind: a.provider, mails }
         } catch (e) {
           const m = e instanceof Error ? e.message : String(e)
-          void paMark(a, m)
+          if (!(e instanceof NoMail)) void paMark(a, m)
           return { account: a.email, label: a.label, kind: a.provider, error: m }
         }
       }))
@@ -2027,20 +2027,23 @@ async function paSecret(a: PersonalAccount): Promise<string> {
   return data
 }
 /** 메일 비밀번호: 네이버는 그대로, 로그인 창 없이 넣은 구글은 묶음에서 */
+/** 메일을 연결하지 않은 것일 뿐 고장이 아님 — 오류로 적지 않는다 */
+class NoMail extends Error {}
 async function paPass(a: PersonalAccount): Promise<string> {
   const kept = await paSecret(a)
   if (!a.app) return kept
   const pass = keptOf(kept)?.pass
-  if (!pass) throw new Error(`${a.email} 은 일정만 연결돼 있습니다. 개인 업무 › 내 메일 · 일정 › 구글 추가에서 앱 비밀번호를 넣으면 메일도 읽습니다.`)
+  if (!pass) throw new NoMail(`${a.email} 은 일정만 연결돼 있습니다. 개인 업무 › 내 메일 · 일정 › 구글 추가에서 앱 비밀번호를 넣으면 메일도 읽습니다.`)
   return pass
 }
 /** 비공개 주소로 넣은 구글 일정 — readCalendar 와 같은 모양으로 */
 async function feedCalendar(a: PersonalAccount, from: string, to: string, query: string | null | undefined) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) throw new Error('날짜는 YYYY-MM-DD 로 주세요.')
   if (Date.parse(to) - Date.parse(from) > 62 * 86400_000) throw new Error('한 번에 두 달까지만 읽습니다.')
-  const feed = keptOf(await paSecret(a))?.feed
-  if (!feed) return { events: [] }
-  const list = icsEvents(ICAL, near(await readIcal(feed), from, to), a.email, from, to, 'https://calendar.google.com/calendar/r')
+  const feeds = keptOf(await paSecret(a))?.feeds ?? []
+  if (!feeds.length) return { events: [], skip: true }
+  const { events: list, error } = await readFeeds(feeds, ics => icsEvents(ICAL, near(ics, from, to), a.email, from, to, 'https://calendar.google.com/calendar/r'))
+  if (error && !list.length) throw new Error(error)
   const q = (query ?? '').toLowerCase()
   return { events: list.filter(e => !q || `${e.title} ${e.place ?? ''}`.toLowerCase().includes(q)).slice(0, 150).map(e => ({ date: e.from, time: e.time ?? '종일', title: e.title, place: e.place, memo: null, open: e.link, account: a.label || a.email })) }
 }
@@ -2090,7 +2093,7 @@ async function calendarFor(ctx: Ctx, from: string, to: string, query: string | n
   if (!withCompany && !personal.length) throw new Error('그 개인 구글 계정을 찾지 못했습니다. personal_mail 을 인자 없이 불러 계정 목록을 본다.')
   const parts = await Promise.all([
     ...(withCompany ? [readCalendar(from, to, query).catch(e => ({ error: e instanceof Error ? e.message : String(e), account: '회사' }))] : []),
-    ...personal.map(a => (a.app ? feedCalendar(a, from, to, query) : paAccess(a).then(t => readCalendar(from, to, query, t, a.label || a.email))).then(r => { void paMark(a, null); return r }).catch(e => ({ error: e instanceof Error ? e.message : String(e), account: a.email }))),
+    ...personal.map(a => (a.app ? feedCalendar(a, from, to, query) : paAccess(a).then(t => readCalendar(from, to, query, t, a.label || a.email))).then(r => { if (!('skip' in r)) void paMark(a, null); return r }).catch(e => ({ error: e instanceof Error ? e.message : String(e), account: a.email }))),
   ])
   const events = parts.flatMap(p => ('events' in p ? p.events : [])).sort((x, y) => (x.date + (x.time === '종일' ? '' : x.time)).localeCompare(y.date + (y.time === '종일' ? '' : y.time)))
   const errors = parts.filter(p => 'error' in p)

@@ -10,13 +10,13 @@ type Any = any
 const STEPS = 20000
 
 export function icsEvents(ICAL: Any, ics: string, account: string, from: string, to: string, link: string = NAVER_CAL): MyEvent[] {
-  const root = new ICAL.Component(ICAL.parse(ics))
+  const roots = parts(ICAL, ics)
   // 파일에 든 시간대를 먼저 올려야 '서울 9시'가 9시로 읽힘
-  for (const z of root.getAllSubcomponents('vtimezone')) {
+  for (const z of roots[0]?.getAllSubcomponents('vtimezone') ?? []) {
     const tz = new ICAL.Timezone(z)
     if (tz.tzid && !ICAL.TimezoneService.has(tz.tzid)) ICAL.TimezoneService.register(tz)
   }
-  const all: Any[] = root.getAllSubcomponents('vevent').map((c: Any) => new ICAL.Event(c, { strictExceptions: true, exceptions: [] }))
+  const all: Any[] = roots.flatMap(r => r.getAllSubcomponents('vevent')).map((c: Any) => new ICAL.Event(c, { strictExceptions: true, exceptions: [] }))
   // 하루만 옮기거나 지운 회차는 따로 옴 — 원래 날은 건너뛰고 바뀐 것을 그대로 넣음
   const changed = all.filter(e => e.isRecurrenceException())
   const moved = new Set(changed.map(x => `${x.uid}|${x.recurrenceId.toJSDate().getTime()}`))
@@ -25,9 +25,13 @@ export function icsEvents(ICAL: Any, ics: string, account: string, from: string,
   const at = (t: Any) => t.isDate ? { date: t.toString().slice(0, 10) } : { dateTime: t.zone === ICAL.Timezone.localTimezone ? `${t.toString().slice(0, 19)}+09:00` : t.toJSDate().toISOString() }
   const put = (e: Any, start: Any, end: Any, tag: string) => {
     const status = String(e.component.getFirstPropertyValue('status') ?? '').toLowerCase()
+    // 내가 거절한 초대는 내 일정이 아님
+    const mine = (e.attendees ?? []).find((p: Any) => String(p.getFirstValue()).toLowerCase() === `mailto:${account.toLowerCase()}`)
+    if (String(mine?.getParameter('partstat') ?? '').toUpperCase() === 'DECLINED') return
     out.push({ id: `${e.uid}${tag}`, summary: e.summary ?? '', status: status === 'cancelled' ? 'cancelled' : undefined, location: e.location ?? undefined, start: at(start), end: end ? at(end) : undefined })
   }
-  for (const e of all) {
+  // 한 일정을 못 읽어도 나머지는 보이게
+  for (const e of all) try {
     if (!e.startDate) continue
     if (e.isRecurrenceException()) { put(e, e.startDate, e.endDate, `:${e.recurrenceId}`); continue }
     if (!e.isRecurring()) { put(e, e.startDate, e.endDate, ''); continue }
@@ -51,7 +55,16 @@ export function icsEvents(ICAL: Any, ics: string, account: string, from: string,
       if (end.toString().slice(0, 10) < shift(from, -1)) continue
       put(e, n, end, `:${n}`)
     }
-  }
+  } catch { console.warn('일정 하나를 읽지 못함') }
   return slim(out, account).filter(e => e.to >= from && e.from <= to).map(e => ({ ...e, link }))
+}
+/** 파일을 통째로 읽고, 어느 한 줄 때문에 안 되면 일정마다 따로 읽는다 */
+function parts(ICAL: Any, ics: string): Any[] {
+  try { return [new ICAL.Component(ICAL.parse(ics))] } catch { /* 아래에서 하나씩 */ }
+  const pick = (name: string) => ics.match(new RegExp(`^BEGIN:${name}\\r?\\n[\\s\\S]*?^END:${name}\\r?\\n?`, 'gm')) ?? []
+  const zones = pick('VTIMEZONE').join('')
+  const out = pick('VEVENT').flatMap(e => { try { return [new ICAL.Component(ICAL.parse(`BEGIN:VCALENDAR\r\nVERSION:2.0\r\n${zones}${e.trimEnd()}\r\nEND:VCALENDAR\r\n`))] } catch { console.warn('일정 하나를 읽지 못함'); return [] } })
+  if (!out.length) throw new Error('일정 파일을 읽지 못했습니다.')
+  return out
 }
 const shift = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400_000).toISOString().slice(0, 10)

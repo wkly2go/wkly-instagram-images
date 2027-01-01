@@ -9,7 +9,7 @@ import ICAL from 'npm:ical.js@2.2.1'
 import { checkRange, slim, type GEvent, type MyEvent } from './rules.ts'
 import { NAVER_REFUSED, readNaver } from './dav.ts'
 import { icsEvents } from './ics.ts'
-import { appPass, icalOf, keptOf, near, readIcal } from './gcal.ts'
+import { addFeed, appPass, icalOf, keptOf, near, readFeeds, readIcal } from './gcal.ts'
 import { naverCheck } from '../agent-chat/personal.ts'
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
@@ -51,10 +51,12 @@ async function google<T>(token: string, path: string, id: string): Promise<T> {
   if (!r.ok) throw new Error(`구글 캘린더 오류 ${r.status}`)
   return (await r.json()) as T
 }
-async function read(a: Account, from: string, to: string): Promise<MyEvent[]> {
+/** events 가 null 이면 이 계정에는 일정이 연결돼 있지 않음 (메일만) */
+interface Got { events: MyEvent[] | null; error?: string | null }
+async function read(a: Account, from: string, to: string): Promise<Got> {
   const { data: kept } = await sb.rpc('personal_account_secret', { p_id: a.id })
   const app = keptOf(kept)
-  if (app) return app.feed ? icsEvents(ICAL, near(await readIcal(app.feed), from, to), a.email, from, to, 'https://calendar.google.com/calendar/r') : []
+  if (app) return app.feeds.length ? await readFeeds(app.feeds, ics => icsEvents(ICAL, near(ics, from, to), a.email, from, to, 'https://calendar.google.com/calendar/r')) : { events: null }
   const token = await access(a)
   // 내가 주인인 캘린더만: 공휴일 · 구독한 달력(인트라넷 일정 포함)은 빼서 두 번 보이지 않게
   const { items = [] } = await google<{ items?: { id: string; selected?: boolean; primary?: boolean }[] }>(token, 'users/me/calendarList?minAccessRole=owner&maxResults=50', a.id)
@@ -71,15 +73,15 @@ async function read(a: Account, from: string, to: string): Promise<MyEvent[]> {
     }
     return slim(all, a.email)
   }))
-  return lists.flat()
+  return { events: lists.flat() }
 }
 
-async function readNaverCal(a: Account, from: string, to: string): Promise<MyEvent[]> {
+async function readNaverCal(a: Account, from: string, to: string): Promise<Got> {
   const { data: pass } = await sb.rpc('personal_account_secret', { p_id: a.id })
   if (typeof pass !== 'string' || !pass || pass === '-') throw new Error('연결이 끊겼습니다. 다시 연결해 주세요.')
-  return readNaver(a.email, pass, from, to, ics => {
+  return { events: await readNaver(a.email, pass, from, to, ics => {
     try { return icsEvents(ICAL, ics, a.email, from, to) } catch { console.warn('일정 파일 하나를 읽지 못함'); return [] }
-  })
+  }) }
 }
 
 Deno.serve(async req => {
@@ -102,17 +104,20 @@ Deno.serve(async req => {
       if (feed && feed.account !== email && !feed.account.endsWith('calendar.google.com')) return json({ error: `이 일정 주소는 ${feed.account} 것입니다. 지메일 주소를 확인해 주세요.` }, 400)
       // 메일은 지금처럼 관리자만 (비서가 관리자와의 1:1 에서만 읽음)
       if (pass && (await caller.rpc('is_admin')).data !== true) return json({ error: '메일 연결은 관리자만 할 수 있습니다. 일정 주소만 넣어 주세요.' }, 403)
+      // 앞에 하나만 넣었으면 그것을 남기고 더한다. 앞의 것을 못 읽었으면 지워질 수 있어 저장하지 않음
+      const { data: rows, error: listed } = await caller.rpc('my_personal_accounts')
+      const had = ((rows ?? []) as Account[]).find(a => a.provider === 'google' && a.email === email)
+      const kept = had ? await sb.rpc('personal_account_secret', { p_id: had.id }) : null
+      if (listed || kept?.error) return json({ error: '앞에 연결한 내용을 읽지 못해 저장하지 않았습니다. 잠시 뒤 다시 해 주세요.' }, 500)
+      const old = keptOf(kept?.data)
+      if (typeof kept?.data === 'string' && kept.data && kept.data !== '-' && !old) return json({ error: '이미 로그인으로 연결한 계정입니다. 바꾸려면 먼저 그 계정의 연결을 끊어 주세요.' }, 400)
       // 둘 다 실제로 열리는지 본 뒤에만 저장
       if (feed) await readIcal(feed.url)
       if (pass) try { await naverCheck(email, pass) } catch (e) {
         console.warn('gmail imap', e instanceof Error ? e.message.replaceAll(pass, '***').slice(0, 120) : 'error')
         return json({ error: '구글이 메일 로그인을 받지 않았습니다. 지메일 주소와 앱 비밀번호가 같은 계정 것인지 확인하고, 앱 비밀번호를 새로 만들어 넣어 주세요.' }, 400)
       }
-      // 앞에 하나만 넣었으면 그것을 남기고 더한다
-      const { data: rows } = await caller.rpc('my_personal_accounts')
-      const had = ((rows ?? []) as Account[]).find(a => a.provider === 'google' && a.email === email)
-      const old = had ? keptOf((await sb.rpc('personal_account_secret', { p_id: had.id })).data) : null
-      const { data: id, error } = await sb.rpc('personal_account_save', { p_owner: me, p_provider: 'google', p_email: email, p_label: null, p_secret: JSON.stringify({ feed: feed?.url ?? old?.feed, pass: pass ?? old?.pass }), p_scopes: 'app' })
+      const { data: id, error } = await sb.rpc('personal_account_save', { p_owner: me, p_provider: 'google', p_email: email, p_label: null, p_secret: JSON.stringify({ feeds: feed ? addFeed(old?.feeds ?? [], feed.url) : old?.feeds ?? [], pass: pass ?? old?.pass }), p_scopes: 'app' })
       if (error) return json({ error: `저장하지 못했습니다: ${error.message}` }, 400)
       tokens.delete(String(id))
       return json({ ok: true, account: email })
@@ -144,9 +149,12 @@ Deno.serve(async req => {
         const naver = a.provider === 'naver'
         if (naver && a.last_error?.startsWith(NAVER_REFUSED)) { errors.push({ account: a.email, error: a.last_error }); return [] }
         try {
-          const list = await (naver ? readNaverCal : read)(a, range.from, range.to)
-          await sb.rpc('personal_account_mark', { p_id: a.id, p_error: null })
-          return list
+          const got = await (naver ? readNaverCal : read)(a, range.from, range.to)
+          // 메일만 연결한 계정의 메일 오류를 일정이 지우지 않게
+          if (!got.events) return []
+          if (got.error) errors.push({ account: a.email, error: got.error })
+          await sb.rpc('personal_account_mark', { p_id: a.id, p_error: got.error ?? null })
+          return got.events
         } catch (e) {
           const m = e instanceof Error ? e.message : '읽지 못했습니다.'
           errors.push({ account: a.email, error: m })

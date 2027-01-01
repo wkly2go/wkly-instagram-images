@@ -80,7 +80,7 @@ export const TABS: { key: TabKey; label: string; path: string; admin?: boolean; 
   // 정부지원사업: 공고 자동 수집 · 회사별 판정 · 마감 알림 (2026-11-19 대표 지시 · 관리자 전용)
   { key: 'gov', label: '정부지원사업', path: '/gov', admin: true, keywords: ['지원사업', '정부 지원', '보조금', '바우처', 'K-Startup', '기업마당', '창업 지원', '공고'] },
   // 외부 사이트 연결을 한곳에 (2026-12-25 대표 '클로드에서 mcp를 설치할때 … 우리 인트라넷에 넣어서')
-  { key: 'connect', label: '외부 연결', path: '/connect', admin: true, keywords: ['커넥터', 'MCP', '열쇠', 'API 키', '계정 연결', '로그인 연결'] },
+  { key: 'connect', label: '외부 연결', path: '/connect', admin: true, keywords: ['커넥터', 'MCP', '열쇠', 'API 키', 'ChatGPT', 'Gemini', '그록', '메타 AI', '계정 연결', '로그인 연결'] },
   { key: 'admin', label: '관리', path: '/admin', admin: true },
   { key: 'leads', label: '연락처 검토함', path: '/leads' },
   { key: 'sales', label: '영업·수주', path: '/sales', keywords: ['나라장터', '공고', '입찰', '신규 영업', '인테리어'] },
