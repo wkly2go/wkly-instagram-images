@@ -9,7 +9,7 @@ import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0'
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
 import { encodeBase64 } from 'jsr:@std/encoding@1/base64'
 import { captionOf, type SeriesKey, type StudioDoc } from '../../../src/lib/studio/model.ts'
-import { answersOf, judge, MODEL, readSeen, SYSTEM, TOOL, type Case, type Flag, type From, type Result, type Seen } from './rules.ts'
+import { answersOf, judge, LOOK, MODEL, readSeen, SYSTEM, TOOL, type Case, type Flag, type From, type Result, type Seen } from './rules.ts'
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
@@ -103,7 +103,7 @@ async function closed(asked: boolean): Promise<string> {
 }
 /** 처음 보는 그림과 글만 AI 에게 보인다. 그림은 한 번에 여덟 장 */
 async function look(c: Load, asked: boolean): Promise<{ seen: Seen[]; flags: Flag[] }> {
-  const keys = c.pics.map(p => `${p.bucket}/${p.path}`), tkey = `text/${await sha(c.text)}`
+  const keys = c.pics.map(p => `${p.bucket}/${p.path}`), tkey = `text/${LOOK}/${await sha(c.text)}`
   const had = new Map(got<{ key: string; seen: unknown }[]>(await sb.from('content_legal_seen').select('key,seen').in('key', [...keys, tkey])).map(x => [x.key, x.seen]))
   const todo = c.pics.filter((_, i) => !had.has(keys[i]))
   for (let i = 0; i < Math.max(1, Math.ceil(todo.length / 8)); i++) {

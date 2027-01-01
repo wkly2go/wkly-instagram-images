@@ -21,7 +21,11 @@ const FROM: Record<From, string> = {
 const nth = (n: number[]) => `${n.map((x) => x + 1).join(', ')}번째 ${n.length > 1 ? '그림들' : '그림'}`
 const ofKind = (c: Case, k: Flag['kind']) => c.flags.filter((f) => f.kind === k).map((f) => `'${f.words.slice(0, 40)}'`)
 
-export function judge(c: Case): Result {
+/** 그림에 적은 출처('사진 제공: ○○')는 다른 곳의 워터마크가 아니라 누가 준 사진인지의 기록 */
+const CREDIT = /(사진|이미지|자료)\s*(제공|출처)/
+export function judge(given: Case): Result {
+  const credit = given.seen.map((s) => s.mark).find((m) => CREDIT.test(m)) ?? (/(사진|이미지)\s*제공\s*[:：]\s*\S+/.exec(given.text)?.[0])
+  const c: Case = { ...given, from: given.from === 'unknown' && credit ? 'brand' : given.from, seen: given.seen.map((s) => (CREDIT.test(s.mark) ? { ...s, mark: '' } : s)) }
   const want = new Set<CheckKey>([...needs(c.kind), ...(c.music === 'film' ? ['sound' as const] : [])]), items: Item[] = []
   const put = (key: CheckKey, state: State, say: string, ask?: { id: string; q: string; no: string }) => {
     if (!want.has(key)) return
@@ -49,7 +53,7 @@ export function judge(c: Case): Result {
   if (c.refused) put('image', 'fix', `${c.refused}에서 사진을 쓰지 말라고 했습니다. 빼야 합니다.`)
   else if (agency.length) put('image', 'fix', `${nth(agency)}에 다른 곳의 표시(${c.seen[agency[0]].mark.slice(0, 30)})가 찍혀 있습니다. 다른 사진으로 바꿔야 합니다.`)
   else if (c.from === 'unknown') put('image', 'ask', '사진을 누가 찍었는지 기록이 없습니다.', { id: 'photo', q: '이 사진은 우리가 찍었거나, 주인이 써도 된다고 한 사진인가요?', no: '쓸 수 있는 사진으로 바꿔야 합니다.' })
-  else put('image', 'ok', FROM[c.from])
+  else put('image', 'ok', given.from === 'unknown' && credit ? `브랜드가 준 사진이고, '${credit.slice(0, 40)}'라고 적었습니다.` : FROM[c.from])
 
   const art = at((s) => s.art === 'subject')
   if (art.length && !['own', 'later', 'brand', 'partner', 'made'].includes(c.from)) put('mark', 'ask', `${nth(art)}은 작품이나 캐릭터가 화면 가운데에 크게 나옵니다.`, { id: 'art', q: `${nth(art)}의 작품을 써도 된다고 했나요?`, no: `${nth(art)}을 작품이 작게 보이는 사진으로 바꿔야 합니다.` })
@@ -64,7 +68,7 @@ export function judge(c: Case): Result {
   else if (own.length) put('text', 'fix', `개인 정보로 보이는 글 ${own[0]}이 있습니다. 빼야 합니다.`)
   else if (bad.length) put('text', 'fix', `누군가를 깎아내리는 말로 읽힐 수 있는 글 ${bad[0]}이 있습니다. 고쳐야 합니다.`)
   else if (quote.length) put('text', 'fix', `옮겨 온 말 ${quote[0]} 옆에 어디서 가져왔는지가 없습니다.`)
-  else if (claim.length) put('text', 'fix', `근거가 적혀 있지 않은 말 ${claim[0]}이 있습니다. 근거를 적거나 빼야 합니다.`)
+  else if (claim.length && c.line !== 'interview') put('text', 'fix', `근거가 적혀 있지 않은 말 ${claim[0]}이 있습니다. 근거를 적거나 빼야 합니다.`)
   else put('text', 'ok', '다른 곳의 글을 옮기지 않았고, 필요한 출처가 있습니다.')
 
   const first = c.text.split('\n').map((x) => x.trim()).find(Boolean) ?? '', told = /(협찬|제공)\s*받(았|은|아)|유료\s*광고/
@@ -80,6 +84,8 @@ export function judge(c: Case): Result {
 export const answersOf = (r: Result): Record<string, 'ok'> => Object.fromEntries(r.items.map((i) => [i.key, 'ok' as const]))
 
 // ---------- AI 에게 묻는 것 (보이는 것만) ----------
+/** 보는 방법(SYSTEM)을 바꾸면 하나 올릴 것 — 글은 다시 보고, 그림은 본 것을 그대로 씀 */
+export const LOOK = 2
 export const SYSTEM = `너는 콘텐츠를 올리기 전에 그림과 글에 무엇이 있는지 적는 사람이다. 통과인지 판단하지 않는다. 보이는 것만 적고 짐작하지 않는다.
 사람이 누구인지 이름을 말하거나 짐작하지 않는다.
 그림마다:
@@ -91,7 +97,7 @@ export const SYSTEM = `너는 콘텐츠를 올리기 전에 그림과 글에 무
 - note: 무엇이 보이는지 20자 안팎.
 글에서는 정말 그런 것만 적는다. 없으면 빈 목록이 맞다:
 - quote: 다른 매체나 책의 문장을 옮겼는데 글 어디에도 출처가 없는 것. 인터뷰 답변과 팝업 이름, 행사 이름은 아니다.
-- claim: '최초', '유일', '1위' 같은 말을 근거 없이 쓴 것.
+- claim: 팝업이나 브랜드를 자랑하려고 '최초', '유일', '1위'를 근거 없이 쓴 것. 글에 적힌 숫자를 서로 견준 말과 인터뷰 답변 속의 말은 아니다.
 - insult: 사람이나 가게를 깎아내리는 말.
 - private: 개인의 휴대폰 번호, 개인 메일, 집 주소. 가게 주소와 대표 번호는 아니다.
 - gift: 돈, 물건, 음식을 받았다고 적은 말.

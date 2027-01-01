@@ -23,6 +23,12 @@ test('기록에 없으면 묻고, 답을 받으면 그 답대로', () => {
   assert.equal(of({ kind: '릴스', music: 'unknown' }, 'sound')?.state, 'ask'); assert.equal(of({ kind: '릴스', faces: 'open' }, 'face')?.state, 'ask')
   assert.equal(of({ refused: '예시 브랜드', from: 'later' }, 'image')?.state, 'fix'); assert.equal(of({ seen: [{ ...none, mark: '예시통신' }] }, 'image')?.state, 'fix')
   assert.equal(of({ music: 'film' }, 'sound')?.state, 'ask')
+  // 인터뷰 답변의 말은 브랜드가 한 말
+  const first = { flags: [{ kind: 'claim' as const, words: '국내에서 처음' }] }
+  assert.equal(of(first, 'text')?.state, 'fix'); assert.notEqual(of({ ...first, line: 'interview' }, 'text')?.state, 'fix')
+  // 누가 준 사진인지 적혀 있으면 워터마크가 아니라 기록
+  const told = { from: 'unknown' as const, seen: [{ ...none, mark: '사진 제공: 예시 브랜드', art: 'subject' as const }] }
+  assert.equal(of(told, 'image')?.state, 'ok'); assert.match(of(told, 'image')!.say, /사진 제공: 예시 브랜드/); assert.equal(of(told, 'mark')?.state, 'ok')
 })
 test('글과 협찬', () => {
   assert.equal(of({ text: '출처: 팝플리' }, 'text')?.state, 'fix'); assert.equal(of({ flags: [{ kind: 'insult', words: '형편없는 가게' }] }, 'text')?.state, 'fix')
