@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import { articleHtml, articleText, changed, draftCaption, emptyArticle, filled, issues, putBack, unanswered, unused, type ArticleDoc } from '../src/lib/studio/interviewArticle.ts'
+import { articleHtml, articleText, changed, draftCaption, emptyArticle, filled, issues, putBack, seedArticle, unanswered, unused, type ArticleDoc } from '../src/lib/studio/interviewArticle.ts'
 
 // 지어낸 시험 자료
 const IV = {
@@ -23,6 +23,17 @@ test('첫 원고는 답변 그대로, 답이 없는 질문과 내부용 답은 �
   assert.ok(draftCaption(d, IV.brand).startsWith('THE WEEKLY POP-UP NEWS | BRAND INTERVIEW'))
 })
 
+test('편 창의 첫 원고: 제목 · 한 마디 · 기간도 받은 글자로만, 분류는 비워 둔다', () => {
+  const r = { ...IV, brand: '가나 X 시험', event_name: '시험 립밤 팝업', venue: '시험 백화점 B2 중앙홀(시험로 1) · 11/5~11/11' }, d = seedArticle(r)
+  assert.equal(d.title, '[시험 백화점] 가나 X 시험 립밤 팝업 인터뷰')
+  assert.equal(d.seo, '가나 X 시험 립밤 팝업 기획 인터뷰, 시험 백화점')
+  assert.deepEqual([d.location, d.date, d.category], ['시험 백화점 B2 중앙홀(시험로 1)', '11/5~11/11', ''])
+  assert.equal(d.quote, '발견하는 즐거움을 주고 싶었습니다.')
+  assert.deepEqual(issues(d, r, 'home').filter(x => x.block).map(x => x.text), ['비어 있는 칸: 분류'])
+  assert.equal(seedArticle({ ...r, venue: '성수 · 1층' }).date, '', '날짜가 아니면 장소에 그대로')
+  assert.equal(seedArticle({ ...r, answers: { Q3: IV.answers.Q3 } }).quote, '', '내부용 답에서 뽑지 않는다')
+})
+
 test('뺀 질문은 다시 넣을 수 있고, 질문 번호는 실리는 것만 센다', () => {
   const d = ready()
   d.parts[0].qa = []
@@ -42,7 +53,12 @@ test('원문과 다른 문장: 띄어쓰기와 굵은 글씨는 넘어가고 말
 test('보내기 전 확인: 막을 것과 알릴 것', () => {
   const stops = (d: ArticleDoc, p: 'home' | 'feed' = 'home') => issues(d, IV, p).filter(x => x.block).map(x => x.text).join(' / ')
   assert.equal(stops(ready()), '')
-  assert.match(stops(ready({ category: '', date: '' })), /분류, 기간/)
+  assert.match(stops(ready({ category: '', location: '' })), /분류, 장소/)
+  // 답변에 없을 수 있는 칸은 막지 않고, 비면 그 줄 없이 올린다
+  const bare = ready({ target: '', format: '', main: '', date: '' })
+  assert.equal(stops(bare), '')
+  assert.match(issues(bare, IV, 'home').map(x => x.text).join(), /CORE TARGET, EXPERIENCE FORMAT, 주요 콘텐츠, 기간/)
+  for (const out of [articleHtml(bare), articleText(bare)]) assert.ok(!/CORE TARGET|EXPERIENCE FORMAT|MAIN CONTENTS/.test(out) && /SPACE INFO/.test(out))
   assert.match(stops(ready({ quote: '우리가 최고입니다' })), /답변에 없는 문장/)
   assert.match(stops(ready({ main: '파트너는 시공 품질을 가장 먼저 봅니다.' })), /내부 참고용/)
   assert.match(stops(ready({ caption: '문의 010-1234-5678' }), 'feed'), /휴대폰 번호/)

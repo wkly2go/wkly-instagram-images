@@ -165,12 +165,20 @@ export function articleHtml(d: TrendDoc): string {
 
 // ── 캐러셀
 const credit = (p: TrendPhoto) => [p.alt.trim(), p.credit.trim() && `사진: ${p.credit.trim()}`].filter(Boolean).join(' | ')
+/** 카드 아래에 적는 자료: 게시 글의 '출처:' 줄에 있는 외부 매체 이름만(없으면 원고의 출처 목록). 우리 이름과 팝업 목록 사이트는 적지 않는다
+ *  (2027-01-01 대표 '우리자료 인용은 삭제해' · '이번달부터해'). 확인된 곳이 없으면 비워 두어 사람이 채우게 한다 */
+export function cardSource(d: TrendDoc): string {
+  const said = lines(d.cards.caption).find(x => /^출처\s*:/.test(x))?.replace(/^출처\s*:/, '').split(' · ')
+  const names = (said ?? lines(d.sources).map(x => source(x).text.split(',')[0].replace(/\s*20\d{2}[.-].*$/, ''))).map(x => x.replace(/\(.*?\)/g, '').trim())
+  const list = [...new Set(names)].filter(x => x && !/더위클리|the\s?weekly|wkly|팝플리|팝가|popga|스위트스팟/i.test(x)).slice(0, 5)
+  return list.length ? `기사 출처 · ${list.join(', ')}` : ''
+}
 /** 원고의 카드 글로 채운 캐러셀. old 가 같은 장 구성이면 사진 · 직접 옮긴 모양은 그대로 두고 글만 바꿈.
  *  예전 디자인으로 만든 것은 확정 디자인(2026-12-26)으로 바꾸되, 직접 편집한 장이 있으면 그 모양을 잃지 않게 예전 디자인 그대로 둠 */
 export function trendCarousel(d: TrendDoc, day: string, old?: StudioDoc | null): StudioDoc {
   const OLD = ['search', ...PAGE_NAMES.map(() => 'tall'), 'insight', 'end'], KINDS = OLD.map(k => `${k}2`)
   const like = (kinds: string[]) => !!old?.classic && old.pages.length === kinds.length && old.pages.every((p, i) => p[0] === kinds[i])
-  const fresh = classicDoc('trend', day, KINDS), c = d.cards, data = '자료 · 더위클리 트렌드 리포트', was = like(OLD)
+  const fresh = classicDoc('trend', day, KINDS), c = d.cards, data = cardSource(d), was = like(OLD)
   const doc = like(KINDS) || (was && old!.free?.some(Boolean)) ? structuredClone(old!) : was ? { ...structuredClone(old!), pages: fresh.pages.map((p, i) => [p[0], old!.pages[i][1], ...p.slice(2)]), info: fresh.info } : fresh
   // 뒤에 더한 칸(막대 · 마지막 장 글)은 적어 둔 대로 남김
   const put = (n: number, ...v: string[]) => { doc.pages[n] = [doc.pages[n][0], doc.pages[n][1], ...v, ...doc.pages[n].slice(2 + v.length)] }
