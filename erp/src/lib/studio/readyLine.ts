@@ -1,4 +1,4 @@
-// 승인만 남은 것을 한 줄로: 인스타그램 · 릴스 → 홈페이지 글 → 레터 → 섭외 메일
+// 승인만 남은 것을 한 줄로: 인스타그램 · 릴스 → 홈페이지 글 → 레터 → 섭외 메일 → 이미지 허락 메일
 //  (2027-01-01 대표 '모두 자동으로 제작하게 만들고 수정사항 있을때만 디테일 수정하게 … 모든 컨테츠는 간단하게 승인 배포 버튼만 눌러서 배포하게 만들어')
 //  하나씩 보고 누르는 차례만 정한다. 보지 않은 것까지 한꺼번에 승인하는 길을 두지 말 것
 import { START } from '../../../supabase/functions/auto-writer/rules.ts'
@@ -11,6 +11,7 @@ import { heldItems, itemAt } from './itemPlan.ts'
 import { emptyLetter, fill, letterIssues, mondayFrom, type LetterDoc } from './letter.ts'
 import { canBook, type LetterSend } from './letterSend.ts'
 import { ITEMS_MAX, openItems } from './popup.ts'
+import { permitStep } from './permitSend.ts'
 import type { PopupHead } from './popupApi.ts'
 import type { StoryHead } from './storyApi.ts'
 import type { TrendHead } from './trendApi.ts'
@@ -36,9 +37,11 @@ export function homeTodo(heads: HomeHeads, reviews: Pick<Review, 'id' | 'status'
   ]
 }
 
-export type ReadyKind = 'sns' | 'home' | 'letter' | 'mail'
-export const READY_NAME: Record<ReadyKind, [string, string]> = { sns: ['인스타그램과 릴스', '편'], home: ['홈페이지 글', '건'], letter: ['레터', '호'], mail: ['섭외 메일', '통'] }
-export type Ready = { key: string; kind: 'sns'; slot: AutoSlot } | { key: string; kind: 'home'; todo: HomeTodo } | { key: string; kind: 'letter'; issue: string } | { key: string; kind: 'mail'; n: number }
+export type ReadyKind = 'sns' | 'home' | 'letter' | 'mail' | 'permit'
+/** 먼저 올린 팝업 스케줄의 이미지 허락 메일 한 통 */
+export interface PermitTodo { id: string; title: string; url: string; email: string }
+export const READY_NAME: Record<ReadyKind, [string, string]> = { sns: ['인스타그램과 릴스', '편'], home: ['홈페이지 글', '건'], letter: ['레터', '호'], mail: ['섭외 메일', '통'], permit: ['이미지 허락 메일', '통'] }
+export type Ready = { key: string; kind: 'sns'; slot: AutoSlot } | { key: string; kind: 'home'; todo: HomeTodo } | { key: string; kind: 'letter'; issue: string } | { key: string; kind: 'mail'; n: number } | { key: string; kind: 'permit'; todo: PermitTodo }
 
 /** 확인할 편: 오늘부터 여러 주의 것을 한 번씩만, 올라가는 때 순서로. 수정 요청을 보낸 편은 새 판이 올 때까지 뺌 */
 export function readySlots(lists: AutoSlot[][], reviews: Pick<Review, 'id' | 'status'>[], today: string): AutoSlot[] {
@@ -58,12 +61,13 @@ export async function letterNow(api: Pick<Api, 'letter' | 'letterWeek'>, issue: 
   const doc = kept ?? fill(base, await api.letterWeek(base.from, base.to)), asked = review?.status === '수정 요청'
   return { doc, revision: row?.revision ?? 0, asked, block: [...(asked ? ['수정 요청을 받은 호입니다. 고친 뒤 다시 확인해 주세요.'] : []), ...letterIssues(doc).filter(x => x.block).map(x => x.text)] }
 }
-export function readyLine(slots: AutoSlot[], home: HomeTodo[], letter: string | null, mails: number): Ready[] {
+export function readyLine(slots: AutoSlot[], home: HomeTodo[], letter: string | null, mails: number, permits: PermitTodo[] = []): Ready[] {
   return [
     ...slots.map(slot => ({ key: slot.id, kind: 'sns' as const, slot })),
     ...home.map(todo => ({ key: todo.key, kind: 'home' as const, todo })),
     ...(letter ? [{ key: 'letter', kind: 'letter' as const, issue: letter }] : []),
     ...(mails > 0 ? [{ key: `mail-${mails}`, kind: 'mail' as const, n: mails }] : []),
+    ...permits.map(todo => ({ key: `permit-${todo.id}`, kind: 'permit' as const, todo })),
   ]
 }
 /** 누르거나 넘긴 뒤 이어질 것. 끝까지 가면 앞에 남은 것으로 */
@@ -79,4 +83,17 @@ export async function readyHome(api: Api, list: HomeTodo[], today: string): Prom
   const { packHome } = await import('./homeSend'), out: boolean[] = []
   for (let i = 0; i < list.length; i += 6) out.push(...await Promise.all(list.slice(i, i + 6).map(t => packHome(api, t.target, today, true).then(p => !p.block.length, () => false))))
   return list.filter((_, i) => out[i])
+}
+
+const MAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+/** 받는 곳이 적혀 있어 바로 보낼 수 있는 허락 메일만. 먼저 끝나는 팝업부터. 주소가 없는 곳은 팝업 스케줄 화면에 남음 */
+export async function readyPermits(api: Pick<Api, 'outreachDesk' | 'permitMails' | 'popup'>, popups: PopupHead[], today: string): Promise<PermitTodo[]> {
+  const [desk, mails] = await Promise.all([api.outreachDesk(), api.permitMails()])
+  if (!desk?.can) return []
+  const asks = popups.filter(p => permitStep(p, mails.find(m => m.popup_id === p.id), today).kind === 'ask').sort((a, b) => (a.ends ?? '').localeCompare(b.ends ?? ''))
+  const all = await Promise.all(asks.map(async p => {
+    const known = mails.find(m => m.popup_id === p.id)?.email ?? '', email = (await api.popup(p.id))?.doc.contact.trim() || known
+    return { id: p.id, title: p.title || '제목 없음', url: p.links.home, email }
+  }))
+  return all.filter(x => MAIL.test(x.email))
 }

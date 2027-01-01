@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { homeTodo, letterDue, letterNow, nextReady, readyCounts, readyLine, readySlots, type HomeHeads } from '../src/lib/studio/readyLine.ts'
+import { homeTodo, letterDue, letterNow, nextReady, readyCounts, readyPermits, readyLine, readySlots, type HomeHeads } from '../src/lib/studio/readyLine.ts'
 import { emptyLetter } from '../src/lib/studio/letter.ts'
 
 const today = '2027-01-08' // 금요일
@@ -52,4 +52,13 @@ test('보지 않은 것까지 한꺼번에 승인하는 길이 없음', () => {
   const src = ['ReadyLine', 'ReadyWindow', 'AutoWeek'].map(f => read(`components/studio/${f}.tsx`)).join('\n')
   assert.ok(!/(모두|전체) (승인|배포)/.test(src))
   assert.ok(!/autoSlotApprove|outreachApprove|bookLetter/.test(read('components/studio/ReadyLine.tsx') + read('lib/studio/readyLine.ts')))
+})
+
+test('허락 메일은 검수자에게만, 받는 곳이 있는 것만, 먼저 끝나는 것부터', async () => {
+  const p = (id: string, ends: string) => ({ id, title: id, permit: '요청 전', permit_note: '', links: { home: 'https://example.com/schedule?bmode=view&idx=1' }, starts: null, ends }) as never
+  const docs: Record<string, string> = { a: 'a@example.com', b: '', c: '인스타그램 DM' }
+  const api = (can: boolean) => ({ outreachDesk: async () => ({ can }), permitMails: async () => [{ popup_id: 'b', stage: '보낼 준비', email: 'b@example.com' }], popup: async (id: string) => ({ doc: { contact: docs[id] } }) }) as never
+  const all = [p('a', '2027-01-20'), p('b', '2027-01-05'), p('c', '2027-01-06')]
+  assert.deepEqual((await readyPermits(api(true), all, '2027-01-01')).map(x => x.id), ['b', 'a'])
+  assert.deepEqual(await readyPermits(api(false), all, '2027-01-01'), [])
 })
