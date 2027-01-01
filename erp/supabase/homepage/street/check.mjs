@@ -27,12 +27,12 @@ try {
     await c('Page.navigate', { url: 'https://www.thewklyn.com/' }); await wait(9000)
     await ev(`document.head.insertAdjacentHTML('beforeend','<style>.wk-rpm-dim{display:none!important}</style>')`)
     const before = errs.length
-    if (js) { await ev(readFileSync(js, 'utf8') + ';0'); await wait(2500) }
+    if (js) { await ev(`history.replaceState(0,'','/?wkny=1');document.getElementById('wk-street-css')?.remove()`); await ev(readFileSync(js, 'utf8') + ';0'); await wait(2500) }
     await shot(`${w}-top.png`)
     console.log(`\n== ${w}`, await ev(`(()=>{const d=e=>{const r=e.getBoundingClientRect(),c=getComputedStyle(e);return e.tagName+(e.id?'#'+e.id:'')+(e.className?'.'+String(e.className.baseVal??e.className).trim().split(/\\s+/).slice(0,5).join('.'):'')+' ['+[r.left,r.top,r.right,r.bottom].map(Math.round)+'] '+c.display+' '+c.position+' ov:'+c.overflow+' z:'+c.zIndex};
 const up=(x,y,k)=>{let e=document.elementFromPoint(x,y),o=[];while(e&&o.length<k){o.push(d(e));e=e.parentElement}return o};
 const W=innerWidth,st=document.querySelector('#wkv2-stat'),walk=(e,l)=>e&&l>=0?[d(e),...[...e.children].slice(0,7).flatMap(x=>walk(x,l-1).map(y=>'  '+y))]:[];
-return ['title '+document.title,'scrollW '+document.documentElement.scrollWidth,'LOGO',...up(W<768?60:W*.1,30,12),'GAP',...up(W<768?220:W*.25,30,9),'RIGHT',...up(W<768?345:W*.9,35,9),'STAT',...walk(st,4),'NY',...[...document.querySelectorAll('.wk-nyn,.wk-nym')].map(d)].join('\\n')})()`))
+return ['title '+document.title,'scrollW '+document.documentElement.scrollWidth,...(${!!js}?[]:['LOGO',...up(W<768?60:W*.1,30,12),'GAP',...up(W<768?220:W*.25,30,9),'RIGHT',...up(W<768?345:W*.9,35,9),'STAT',...walk(st,4)]),'NY',...[...document.querySelectorAll('.wk-nyn,.wk-nym,#wkv2-stat>*,#wkv2-stat,#wkv2 .c-hero,.k-nmap,#inline_header_normal a,.inline-col-group-right')].filter(e=>e.offsetWidth).map(d)].join('\\n')})()`))
     await ev(`document.querySelector('#wkv2-stat')?.scrollIntoView({block:'center',behavior:'instant'})`); await wait(1800)
     await shot(`${w}-map.png`)
     if (js) console.log('CLICK', await ev(`(async()=>{const o=[],hit=e=>{const r=e.getBoundingClientRect(),x=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return !!x&&(e.contains(x)||x.contains(e)&&!x.matches('.wk-nyn,.wk-nym'))};

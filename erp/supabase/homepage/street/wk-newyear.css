@@ -1,11 +1,12 @@
-/* 네이버 블로그 타이틀과 같은 모양: 노란 바탕 · 큰 먹색 글자 · 팝업 거리 · 체크 바닥. --sc 와 !important 를 빼면 사이트의 색 정리 코드(wk-acc)가 노란 바탕을 회색으로 바꿈 */
-#wkv2 .wk-ny{grid-column:1/-1;position:relative;box-sizing:border-box;height:372px;--sc:#ffe100!important;background:#ffe100!important;border:1.5px solid #000;box-shadow:10px 10px 0 -1.25px #fff,10px 10px 0 0 #000;color:#111;word-break:keep-all}
-#wkv2 .wk-ny::before{content:"";position:absolute;left:0;right:0;bottom:0;height:26px;background:conic-gradient(#111 25%,#fff 0 50%,#111 0 75%,#fff 0) left top/26px 26px}
-#wkv2 .wk-ny::after{content:"";position:absolute;left:0;right:0;bottom:26px;height:206px;background:var(--wk-newyear) center bottom/auto 206px no-repeat}
-#wkv2 .wk-ny>div{position:absolute;left:36px;top:28px;display:flex;align-items:center;gap:36px}
-#wkv2 .wk-ny i{flex:none;display:block;width:540px;height:126px;background:var(--wk-ny2027) left top/100% 100% no-repeat}
-#wkv2 .wk-ny p{margin:0;font-family:"Noto Sans KR",sans-serif;font-size:46px;line-height:1.28;font-weight:900;letter-spacing:-.035em;white-space:nowrap}
-#wkv2 .wk-ny u{position:absolute;right:36px;top:30px;width:200px;height:64px;background:var(--wk-nylogo) right top/contain no-repeat}
-@media(max-width:1335px){#wkv2 .wk-ny{height:320px}#wkv2 .wk-ny::after{height:172px;background-size:auto 172px}#wkv2 .wk-ny>div{left:28px;top:28px;gap:28px}#wkv2 .wk-ny i{width:374px;height:87px}#wkv2 .wk-ny p{font-size:36px}#wkv2 .wk-ny u{right:28px;top:28px;width:160px}}
-@media(max-width:990px){#wkv2 .wk-ny u{display:none}#wkv2 .wk-ny::after{background-position:78% bottom}}
-@media(max-width:767px){#wkv2 .wk-ny{height:auto;margin-right:6px;padding:20px 18px 158px;box-shadow:6px 6px 0 -1.25px #fff,6px 6px 0 0 #000}#wkv2 .wk-ny>div{position:static;display:block}#wkv2 .wk-ny i{width:100%;height:auto;aspect-ratio:429/100}#wkv2 .wk-ny p{margin-top:14px;font-size:min(7.6vw,40px);line-height:1.2}#wkv2 .wk-ny br{display:none}#wkv2 .wk-ny::before{height:20px;background-size:20px 20px}#wkv2 .wk-ny::after{bottom:20px;height:134px;background-size:auto 134px;background-position:87% bottom}}
+/* 상단 메뉴 안 검정 칸(.wk-nyn) · 홈 오른쪽 '팝업 현황' 지도 위 노란 칸(.wk-nym). 지도와 메뉴의 크기는 바꾸지 않음. --sc 와 !important 를 빼면 사이트의 색 정리 코드가 노란 바탕을 회색으로 바꿈 */
+.wk-nyn{position:absolute;left:calc(100% + 19px);top:0;width:345px;height:73px;box-sizing:border-box;background:#000!important;pointer-events:none}
+.wk-nyn::before{content:"";position:absolute;inset:15px 18px;background:var(--wk-nypair-y) center/contain no-repeat}
+@media(max-width:1335px){.wk-nyn{width:157px}.wk-nyn::before{inset:10px 12px;background-image:var(--wk-nystack-y)}}
+@media(max-width:1089px){.wk-nyn{display:none}}
+@media(max-width:990px){.wk-nyn{display:block;left:calc(100% + 14px);top:-4px;width:240px;height:49px}.wk-nyn::before{inset:9px 12px;background-image:var(--wk-nypair-y)}}
+@media(max-width:767px){.wk-nyn{left:calc(100% + 9px);width:min(calc(100vw - 252px),150px)}.wk-nyn::before{inset:3px 10px;background-image:var(--wk-nystack-y)}}
+@media(max-width:349px){.wk-nyn{display:none}}
+#wkv2 #wkv2-stat.wk-nyon>span:nth-of-type(1){margin:-52px 0 0 44px;height:38px;line-height:38px!important;width:max-content;pointer-events:none}
+#wkv2 #wkv2-stat .wk-nym{--sc:#ffe100!important;background:#ffe100!important;border:1.25px solid #000;border-bottom:0;box-sizing:border-box;padding:12px;margin:0 0 -14px}
+#wkv2 #wkv2-stat .wk-nym::before{content:"";display:block;width:100%;aspect-ratio:var(--wk-nypair-r);background:var(--wk-nypair) center/contain no-repeat}
+@media(min-width:768px) and (max-width:990px){#wkv2 #wkv2-stat .wk-nym::before{aspect-ratio:var(--wk-nyline-r);background-image:var(--wk-nyline)}}
