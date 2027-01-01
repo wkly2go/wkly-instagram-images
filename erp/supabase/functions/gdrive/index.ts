@@ -21,7 +21,7 @@
 //                         + 드라이브에만 있는 '연번 이름' 프로젝트 폴더를 인트라넷 프로젝트로 (importFolders · 2026-11-25)
 //  필요한 값: app_settings.google_oauth_client_id (관리자 등록) · Vault GOOGLE_CLIENT_SECRET (대표가 직접 등록)
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3'
-import { GROUP_DIVISION, archiveName, categoryOf, folderYear, followFolder, holdingName, holdingStatus, importable, movePlace, parseProjectFolder, rollsOver, type Seen } from './folders.ts'
+import { GROUP_DIVISION, archiveName, categoryOf, folderYear, followFolder, gatherReady, holdingName, holdingStatus, importable, movePlace, parseProjectFolder, rollsOver, type Gather, type Seen } from './folders.ts'
 import { SCAN_MAX_DEPTH, missedBefore, walkFolders } from './scan.ts'
 import { autoVersionOf, docDay, isOtherProject } from '../drive-upload/docVersion.ts'
 import { folderKey } from '../drive-upload/submitDocs.ts'
@@ -300,6 +300,44 @@ async function placeFolder(division: string, year: number, place: string): Promi
 }
 const moveFolder = (id: string, from: string, to: string) =>
   drive(`files/${encodeURIComponent(id)}?${new URLSearchParams({ addParents: to, removeParents: from, fields: 'id' })}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+
+/**
+ * 지난 해 세 묶음을 '#연도_보관' 하나로 모음 (2027-01-01 대표 '2026년 자료들은 모두 모아서' · 카드 '이 구조로 진행')
+ *  - app_settings 'drive_year_archive' 에 적힌 해만, 한 번만 · 폴더의 자리만 옮김(이름 · 내용 · id 그대로 · 지우지 않음)
+ *  - 하나라도 못 옮기면 마친 것으로 적지 않고 다음 회차(5분 뒤)가 이어서 함
+ */
+async function gatherYear(): Promise<number> {
+  const { data: row } = await sb.from('app_settings').select('value').eq('key', 'drive_year_archive').maybeSingle()
+  const g = row?.value as Gather | null
+  if (!g || g.done || !(Date.parse(g.after ?? '') <= Date.now())) return 0
+  const count = async (q: PromiseLike<{ count: number | null; error: unknown }>) => { const r = await q; return r.error ? null : r.count }
+  const head = { count: 'exact' as const, head: true }
+  const [slots, posts, jobs] = await Promise.all([
+    g.slots?.length ? count(sb.from('auto_slots').select('id', head).in('id', g.slots).in('status', ['승인', '올리는 중'])) : 0,
+    count(sb.from('reel_posts').select('id', head).in('status', ['준비', '올리는 중'])),
+    count(sb.from('video_edit_jobs').select('id', head).is('removed_at', null).in('status', ['대기', '편집 중'])),
+  ])
+  if (!gatherReady(g, Date.now(), { slots, posts, jobs })) return 0
+  const year = Number(g.year)
+  const box = await ensure(archiveName(year), 'root')
+  const moved: { id: string; name: string; from: string }[] = []
+  for (const division of Object.values(GROUP_DIVISION)) {
+    const f = await find(groupOf(division, year), 'root')
+    if (!f?.parents?.[0]) continue
+    await moveFolder(f.id, f.parents[0], box)
+    moved.push({ id: f.id, name: f.name, from: f.parents[0] })
+  }
+  const inside = (await kids(box)).filter(k => k.mimeType === FOLDER).map(k => k.name)
+  const all = Object.values(GROUP_DIVISION).every(d => inside.includes(groupOf(d, year)))
+  const at = new Date().toISOString()
+  const before = (g as { moved?: unknown[] }).moved ?? []
+  await sb.from('app_settings').upsert({ key: 'drive_year_archive', value: { ...g, box, moved: [...before, ...moved], ...(all ? { done: at } : {}) }, updated_at: at })
+  if (all) {
+    const { data: ceo } = await sb.from('profiles').select('id').eq('title', '대표').eq('active', true).limit(1).maybeSingle()
+    if (ceo?.id) await sb.from('notifications').insert({ user_id: ceo.id, kind: '시스템', title: `${year}년 드라이브 자료를 ${archiveName(year)} 폴더로 모았습니다`, body: '폴더의 자리만 옮겼고 지운 것은 없습니다.', link: '/drive' })
+  }
+  return moved.length
+}
 
 async function importFolders(deadline: number): Promise<number> {
   const [{ data: rows, error: rowsBad }, { data: placeRow, error: placeBad }, { data: ignoreRow }, { data: rollRow, error: rollBad }] = await Promise.all([
@@ -845,10 +883,11 @@ Deno.serve(async req => {
       const made = await ensureNewProjects(Math.min(Date.now() + 20_000, until)).catch(() => 0)
       // 드라이브에만 있는 프로젝트 폴더 → 인트라넷 프로젝트로 (대표 지시 2026-11-25) · 목록 동기화 전에 넣어 같은 실행에서 파일 목록까지
       const imported = await importFolders(Math.min(Date.now() + 18_000, until)).catch(() => 0)
+      const gathered = await gatherYear().catch(e => ({ error: e instanceof Error ? e.message : '지난 해 묶음 모으기 실패' }))
       // 목록 동기화(진행을 그때그때 저장) → 남은 시간에 수신방 정리 (이번에 찾은 새 파일까지)
       const r = await syncAll(false, until - 20_000)
       const inbox = await fileInbox(Math.min(Date.now() + 30_000, until)).catch(e => ({ error: e instanceof Error ? e.message : '수신방 정리 실패' }))
-      return json({ ...r, inbox, made, imported })
+      return json({ ...r, inbox, made, imported, gathered })
     } catch (e) {
       if (e instanceof NotConnected) return json({ error: e.message, not_connected: true }, 409)
       return json({ error: e instanceof Error ? e.message : '동기화 실패' }, 500)
