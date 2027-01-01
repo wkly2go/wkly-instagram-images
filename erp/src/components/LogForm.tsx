@@ -423,12 +423,14 @@ function useAutoLink(d: LogDraft, set: (p: Partial<LogDraft>) => void, projects:
 }
 
 /** 업무 일지 화면 하단: 채팅처럼 쓰는 입력줄 */
-export function LogComposer({ date, initialClientId = '', initialText = '', onText, after, note }: {
+export function LogComposer({ date, initialClientId = '', initialText = '', hint, onText, after, note }: {
   /** 없으면 적는 순간의 오늘 */
   date?: string
   initialClientId?: string
   /** 할 일로 쓰다가 넘어온 글 */
   initialText?: string
+  /** 빈 칸 둘째 줄에 흐리게 보일 안내 */
+  hint?: string
   onText?: (text: string) => void
   after?: (saved: WorkLog) => Promise<string | void>
   /** 입력 칸 아래 한 줄 */
@@ -453,27 +455,8 @@ export function LogComposer({ date, initialClientId = '', initialText = '', onTe
     }
   }
   return (
-    // 좁은 칸에서도 한눈에: ① 종류 풀다운 · 분 · 기록 ② 내용 ③ 거래처 · 프로젝트 (2026-10-28 "사용성 개선")
+    // ① 내용 ② 종류 · 분 · 거래처 · 프로젝트 · 기록 한 줄 (2027-01-01 대표 '아이콘의 위치를 옮겨서 화면 구성을 깔끔하게' — 개인 업무의 할 일 쓰기와 같은 차례)
     <div className="col gap-6 log-composer">
-      <div className="row log-composer-top">
-        <select className="select log-kind" value={d.kind} onChange={e => set({ kind: e.target.value as LogKind })} aria-label="기록 종류">
-          {LOG_KINDS.map(k => (
-            <option key={k} value={k}>
-              {k}
-            </option>
-          ))}
-        </select>
-        <input className="input log-min" inputMode="numeric" placeholder="분" value={d.minutes} onChange={e => set({ minutes: e.target.value.replace(/\D/g, '') })} aria-label="소요 시간(분)" title="걸린 시간(분)" />
-        <span className="grow" />
-        {d.kind === '메일 발신' && (
-          <Button kind="outline" size="sm" disabled={busy} onClick={() => submit(d, 'gmail')} title="Gmail 작성창을 열고 기록도 남깁니다">
-            Gmail
-          </Button>
-        )}
-        <Button size="sm" disabled={busy || !d.content.trim()} onClick={() => submit(d, 'log')}>
-          기록
-        </Button>
-      </div>
       {isMail(d.kind) && (
         <div className="row wrap">
           <input className="input grow" placeholder={d.kind === '메일 발신' ? '받는 사람 이메일' : '보낸 사람 이메일'} value={d.counterpart} onChange={e => set({ counterpart: e.target.value })} />
@@ -483,14 +466,30 @@ export function LogComposer({ date, initialClientId = '', initialText = '', onTe
       <textarea
         className="textarea log-text"
         rows={2}
-        placeholder="무엇을 했나요? (Enter 기록 · Shift+Enter 줄바꿈)"
+        placeholder={hint ? `무엇을 했나요? (Enter 기록)\n${hint}` : '무엇을 했나요? (Enter 기록)'}
         value={d.content}
         onChange={e => set({ content: e.target.value })}
         onKeyDown={onKey}
         aria-label="기록 내용"
       />
-      <div className="row log-links">
+      <div className="log-bar">
+        <select className="select log-kind" value={d.kind} onChange={e => set({ kind: e.target.value as LogKind })} aria-label="기록 종류">
+          {LOG_KINDS.map(k => (
+            <option key={k} value={k}>
+              {k}
+            </option>
+          ))}
+        </select>
+        <input className="input log-min" inputMode="numeric" placeholder="분" value={d.minutes} onChange={e => set({ minutes: e.target.value.replace(/\D/g, '') })} aria-label="소요 시간(분)" title="걸린 시간(분)" />
         <Selects d={d} set={link.setManual} clients={clients} projects={projects} />
+        {d.kind === '메일 발신' && (
+          <Button kind="outline" size="sm" disabled={busy} onClick={() => submit(d, 'gmail')} title="Gmail 작성창을 열고 기록도 남깁니다">
+            Gmail
+          </Button>
+        )}
+        <Button size="sm" disabled={busy || !d.content.trim()} onClick={() => submit(d, 'log')}>
+          기록
+        </Button>
       </div>
       {link.auto && (d.projectId || d.clientId) && <span className="auto-link t-cap">업무 내용으로 자동 연결했습니다. 다르면 위에서 바꾸세요.</span>}
       {note}
