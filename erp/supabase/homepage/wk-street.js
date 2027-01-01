@@ -20,15 +20,15 @@ if(ny)s.textContent+=':root{--wk-nypair:'+u(P)+';--wk-nyline:'+u(I)+';--wk-nypai
 document.head.appendChild(s);
 var PP=location.pathname.replace(/\/+$/,'').toLowerCase(),OFF=/[?&]embed=/.test(location.search);
 /* 쪽에 맞는 글과 여는 곳: [제목, 설명, 주소] */
-var T={'/schedule':['팝업 일정 등록·홍보 문의','오픈할 팝업을 스케줄에 올리고 기사와 SNS로 소개합니다.','/inquiry?kind=promo'],
-'/popup-items':['팝업 집기·제작물 문의','집기, 포토존, 사인물을 공간에 맞게 설계하고 제작합니다.','/inquiry?kind=plan'],
-'/space':['팝업 공간 대관 문의','지역, 면적, 기간, 예산에 맞는 공간을 찾고 대관을 상담합니다.','/inquiry?kind=space'],
-'/trend':['브랜드 콘텐츠·인터뷰 문의','팝업과 브랜드, 공간 이야기를 기사와 인터뷰로 소개합니다.','/inquiry?kind=story'],
-'/interview':['브랜드 인터뷰 참여 문의','팝업을 만든 과정과 현장 이야기를 인터뷰로 소개합니다.','/inquiry?kind=story'],
-'/popup-portfolio':['팝업 기획·설계·시공 문의','기획, 디자인, 시공, 운영 중 필요한 범위부터 상담합니다.','/inquiry?kind=plan'],
-'/report':['팝업 기획·상권 상담 문의','업종과 상권, 일정에 맞춰 팝업 기획을 상담합니다.','/inquiry?kind=plan'],
-'/area-report':['팝업 상권·입지 상담 문의','업종, 예산, 일정에 맞는 상권과 팝업 공간을 상담합니다.','/inquiry?kind=space'],
-'/feature':['팝업 기사·홍보 문의','오픈할 팝업을 기사와 팝업스케줄로 소개하는 방법을 상담합니다.','/inquiry?kind=promo'],
+var T={'/schedule':['팝업 일정 등록·홍보 문의','오픈할 팝업을 스케줄에 올리고 기사와 SNS로 소개합니다.','/inquiry?kind=promo#form'],
+'/popup-items':['팝업 집기·제작물 문의','집기, 포토존, 사인물을 공간에 맞게 설계하고 제작합니다.','/inquiry?kind=plan#form'],
+'/space':['팝업 공간 대관 문의','지역, 면적, 기간, 예산에 맞는 공간을 찾고 대관을 상담합니다.','/inquiry?kind=space#form'],
+'/trend':['브랜드 콘텐츠·인터뷰 문의','팝업과 브랜드, 공간 이야기를 기사와 인터뷰로 소개합니다.','/inquiry?kind=story#form'],
+'/interview':['브랜드 인터뷰 참여 문의','팝업을 만든 과정과 현장 이야기를 인터뷰로 소개합니다.','/inquiry?kind=story#form'],
+'/popup-portfolio':['팝업 기획·설계·시공 문의','기획, 디자인, 시공, 운영 중 필요한 범위부터 상담합니다.','/inquiry?kind=plan#form'],
+'/report':['팝업 기획·상권 상담 문의','업종과 상권, 일정에 맞춰 팝업 기획을 상담합니다.','/inquiry?kind=plan#form'],
+'/area-report':['팝업 상권·입지 상담 문의','업종, 예산, 일정에 맞는 상권과 팝업 공간을 상담합니다.','/inquiry?kind=space#form'],
+'/feature':['팝업 기사·홍보 문의','오픈할 팝업을 기사와 팝업스케줄로 소개하는 방법을 상담합니다.','/inquiry?kind=promo#form'],
 '/inquiry':['전화·이메일 문의','070-4270-2450 · info@thewklyn.com으로도 상담합니다.','#'],
 '':['팝업 기획·공간 프로젝트 문의','공간 선정, 기획, 설계·시공, 운영까지 프로젝트 단계별로 상담합니다.','/inquiry']};
 if(!OFF){
