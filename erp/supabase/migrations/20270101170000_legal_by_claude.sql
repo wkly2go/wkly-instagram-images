@@ -46,14 +46,14 @@ $$;
 revoke all on function public.content_legal_faces(uuid) from public, anon, authenticated;
 grant execute on function public.content_legal_faces(uuid) to service_role;
 
--- 미리 볼 편: 앞으로 올릴 확인 대기 가운데 아직 안 봤거나 그 뒤에 바뀐 것, 한 번에 셋
+-- 미리 볼 편: 앞으로 올릴 확인 대기와 승인 가운데 아직 안 봤거나 그 뒤에 바뀐 것, 한 번에 셋
 create or replace function public.content_legal_due() returns text[]
 language sql stable security definer set search_path to '' as $$
   select coalesce(array_agg(t order by day, hm), '{}') from (
     select 'slot:' || s.id t, s.day, s.hm from public.auto_slots s
     left join public.studio_items i on i.id = s.studio_id
     left join public.content_legal_looks l on l.target = 'slot:' || s.id
-    where s.status = '확인 대기' and s.day >= (now() at time zone 'Asia/Seoul')::date
+    where s.status in ('확인 대기', '승인') and s.day >= (now() at time zone 'Asia/Seoul')::date
       and (l.target is null or l.at < greatest(coalesce(i.updated_at, '-infinity'), coalesce((select j.finished_at from public.video_edit_jobs j where j.id = s.job_id), '-infinity'), coalesce((select r.updated_at from public.content_reviews r where r.id = s.review_id), '-infinity')))
     order by s.day, s.hm limit 3) x
 $$;
