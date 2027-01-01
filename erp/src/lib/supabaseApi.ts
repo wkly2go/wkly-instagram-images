@@ -1,3 +1,4 @@
+import { bindStudioEditor } from './studioEditor'
 import type { CapabilityResult } from './capability'
 import { cleanFolded } from './menuFold'
 import type { DocVersion } from './submitDocs'
@@ -198,6 +199,7 @@ export function createSupabaseApi(url: string, key: string): Api {
   const sb: SupabaseClient = createClient(url, key, {
     auth: { persistSession: true, autoRefreshToken: true },
   })
+  bindStudioEditor(sb)
   const reads = createPendingReads()
   const roomsKey = createBurstKey('chat_rooms')
   const signedUrls = createSignedUrlCache()
