@@ -27,6 +27,8 @@ export interface PersonalAccountsApi {
   addNaverPersonal(user: string, pass: string, label: string): Promise<{ account: string }>
   /** 구글 계정 연결 — 팀원은 캘린더만, 관리자는 메일 · 드라이브 읽기까지 허락한 코드로 */
   addMyCalendar(code: string): Promise<{ account: string }>
+  /** 개인 지메일 — 일정은 구글 캘린더의 비공개 주소, 메일은 앱 비밀번호(관리자). 둘 중 하나만 넣어도 됨 (회사 로그인 창은 회사 계정만 받음) */
+  addMyGmail(v: { email: string; url: string; pass: string }): Promise<{ account: string }>
   myCalendarEvents(from: string, to: string): Promise<MyCalendar>
   labelPersonalAccount(id: string, label: string): Promise<void>
   removePersonalAccount(id: string): Promise<void>
@@ -53,6 +55,7 @@ export function createSupabasePersonalAccountsApi(sb: SupabaseClient): PersonalA
     async myPersonalAccounts() { const d = await rpc<PersonalAccount[] | null>('my_personal_accounts'); return Array.isArray(d) ? d : [] },
     addNaverPersonal: (user, pass, label) => call('naver-mail', { action: 'personal_add', user, pass, label }),
     addMyCalendar: code => call('my-calendar', { action: 'connect', code }),
+    addMyGmail: v => call('my-calendar', { action: 'gmail', ...v }),
     async myCalendarEvents(from, to) {
       const d = (await invoke('my-calendar', { action: 'events', from, to })) as Partial<MyCalendar>
       return { events: d.events ?? [], errors: d.errors ?? [], accounts: d.accounts ?? 0 }
@@ -69,6 +72,7 @@ export function createDemoPersonalAccountsApi(): PersonalAccountsApi {
   return {
     async myPersonalAccounts() { return on ? [{ ...account }] : [] },
     addMyCalendar: none,
+    addMyGmail: none,
     async myCalendarEvents(from, to) {
       const day = todayKey()
       const one = (key: string, title: string, time: string | null, d: string): MyEvent => ({ key, title, from: d, to: d, time, place: null, link: null, account: account.email })

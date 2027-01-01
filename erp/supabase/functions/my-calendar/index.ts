@@ -1,5 +1,6 @@
 // 내 구글 계정(개인 메일 · 회사 메일)의 캘린더를 인트라넷 달력에서 보기 (2026-12-28 대표 '켈린더에 개인 메일 사용가능하게 만들어')
 //   connect {code}   → 고른 구글 계정을 본인 이름으로 저장 (열쇠는 금고 'PA_<id>' · 20261220090000_personal_accounts)
+//   gmail {email,url,pass} → 개인 지메일: 일정은 구글 캘린더의 비공개 주소, 메일은 앱 비밀번호(관리자만 · 비서가 1:1 에서만 읽음) (로그인 창이 막히는 계정용 · 2027-01-01 · gcal.ts)
 //   events {from,to} → 본인 계정들(구글 · 네이버)의 일정. 저장하지 않고 그때그때 읽어 본인에게만 돌려줌
 //   네이버는 메일 연결(naver-mail personal_add)에 쓴 애플리케이션 비밀번호로 캘린더도 읽음 (2027-01-01 · dav.ts)
 // 읽기만 한다. 업무 일지 · 팀 달력 · 알림 · 다른 사람에게 옮기는 길을 만들지 말 것. verify_jwt true.
@@ -8,6 +9,8 @@ import ICAL from 'npm:ical.js@2.2.1'
 import { checkRange, slim, type GEvent, type MyEvent } from './rules.ts'
 import { NAVER_REFUSED, readNaver } from './dav.ts'
 import { icsEvents } from './ics.ts'
+import { appPass, icalOf, keptOf, near, readIcal } from './gcal.ts'
+import { naverCheck } from '../agent-chat/personal.ts'
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
@@ -49,6 +52,9 @@ async function google<T>(token: string, path: string, id: string): Promise<T> {
   return (await r.json()) as T
 }
 async function read(a: Account, from: string, to: string): Promise<MyEvent[]> {
+  const { data: kept } = await sb.rpc('personal_account_secret', { p_id: a.id })
+  const app = keptOf(kept)
+  if (app) return app.feed ? icsEvents(ICAL, near(await readIcal(app.feed), from, to), a.email, from, to, 'https://calendar.google.com/calendar/r') : []
   const token = await access(a)
   // 내가 주인인 캘린더만: 공휴일 · 구독한 달력(인트라넷 일정 포함)은 빼서 두 번 보이지 않게
   const { items = [] } = await google<{ items?: { id: string; selected?: boolean; primary?: boolean }[] }>(token, 'users/me/calendarList?minAccessRole=owner&maxResults=50', a.id)
@@ -84,7 +90,33 @@ Deno.serve(async req => {
     const [{ data: who }, { data: active }] = await Promise.all([caller.auth.getUser((req.headers.get('Authorization') ?? '').replace(/^Bearer /i, '')), caller.rpc('is_active_member')])
     const me = who?.user?.id
     if (!me || active !== true) return json({ error: '로그인한 팀원만 쓸 수 있습니다.' }, 401)
-    const body = (await req.json().catch(() => ({}))) as { action?: string; code?: unknown; from?: unknown; to?: unknown }
+    const body = (await req.json().catch(() => ({}))) as { action?: string; email?: unknown; pass?: unknown; url?: unknown; code?: unknown; from?: unknown; to?: unknown }
+
+    if (body.action === 'gmail') {
+      const feed = body.url ? icalOf(body.url) : null, pass = body.pass ? appPass(body.pass) : null
+      if (body.url && !feed) return json({ error: "비공개 주소가 아닙니다. 'iCal 형식의 비공개 주소'를 복사해 주세요." }, 400)
+      if (body.pass && !pass) return json({ error: '앱 비밀번호는 영문 16자입니다. 평소 구글 비밀번호가 아니라 구글이 새로 만들어 준 것을 넣어 주세요.' }, 400)
+      if (!feed && !pass) return json({ error: '일정 주소나 앱 비밀번호를 넣어 주세요.' }, 400)
+      const email = (typeof body.email === 'string' && body.email.trim() ? body.email : feed?.account ?? '').trim().toLowerCase()
+      if (!/^[^\s@"\\]+@[^\s@"\\]+\.[^\s@"\\]+$/.test(email)) return json({ error: '지메일 주소를 적어 주세요.' }, 400)
+      if (feed && feed.account !== email && !feed.account.endsWith('calendar.google.com')) return json({ error: `이 일정 주소는 ${feed.account} 것입니다. 지메일 주소를 확인해 주세요.` }, 400)
+      // 메일은 지금처럼 관리자만 (비서가 관리자와의 1:1 에서만 읽음)
+      if (pass && (await caller.rpc('is_admin')).data !== true) return json({ error: '메일 연결은 관리자만 할 수 있습니다. 일정 주소만 넣어 주세요.' }, 403)
+      // 둘 다 실제로 열리는지 본 뒤에만 저장
+      if (feed) await readIcal(feed.url)
+      if (pass) try { await naverCheck(email, pass) } catch (e) {
+        console.warn('gmail imap', e instanceof Error ? e.message.replaceAll(pass, '***').slice(0, 120) : 'error')
+        return json({ error: '구글이 메일 로그인을 받지 않았습니다. 지메일 주소와 앱 비밀번호가 같은 계정 것인지 확인하고, 앱 비밀번호를 새로 만들어 넣어 주세요.' }, 400)
+      }
+      // 앞에 하나만 넣었으면 그것을 남기고 더한다
+      const { data: rows } = await caller.rpc('my_personal_accounts')
+      const had = ((rows ?? []) as Account[]).find(a => a.provider === 'google' && a.email === email)
+      const old = had ? keptOf((await sb.rpc('personal_account_secret', { p_id: had.id })).data) : null
+      const { data: id, error } = await sb.rpc('personal_account_save', { p_owner: me, p_provider: 'google', p_email: email, p_label: null, p_secret: JSON.stringify({ feed: feed?.url ?? old?.feed, pass: pass ?? old?.pass }), p_scopes: 'app' })
+      if (error) return json({ error: `저장하지 못했습니다: ${error.message}` }, 400)
+      tokens.delete(String(id))
+      return json({ ok: true, account: email })
+    }
 
     if (body.action === 'connect') {
       if (typeof body.code !== 'string' || !body.code) return json({ error: '구글 로그인 코드가 없습니다.' }, 400)
