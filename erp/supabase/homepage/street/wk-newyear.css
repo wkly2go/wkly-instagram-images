@@ -3,14 +3,13 @@
 .wk-nyn::before{content:"";flex:none;width:137px;height:32px;background:var(--wk-ny27) center/contain no-repeat}
 .wk-nyn::after{content:"";flex:none;box-sizing:border-box;width:208px;height:36px;border-radius:18px;background:#000 var(--wk-nytext-y) center/176px auto no-repeat}
 @media(max-width:1335px){.wk-nyn{left:calc(100% + 14px)}.wk-nyn::before{display:none}.wk-nyn::after{width:158px;background-size:130px auto}}
-@media(max-width:1089px){.wk-nyn{display:none}}
 @media(max-width:990px){.wk-nyn{display:flex;left:calc(100% + 16px);top:5px;height:30px;gap:10px}.wk-nyn::before{display:block;width:112px;height:26px}.wk-nyn::after{width:172px;height:30px;background-size:144px auto}}
-@media(max-width:767px){.wk-nyn{left:calc(100% + 7px);top:9px;height:32px}.wk-nyn::before{display:none}.wk-nyn::after{width:min(calc(100vw - 246px),148px);height:32px;background-size:calc(100% - 24px) auto}}
+@media(max-width:767px){.wk-nyn{left:calc(100% + 7px);top:5px;height:32px}.wk-nyn::before{display:none}.wk-nyn::after{width:min(calc(100vw - 246px),148px);height:32px;background-size:calc(100% - 24px) auto}}
 @media(max-width:349px){.wk-nyn{display:none}}
 #wkv2 #wkv2-stat.wk-nyon>span:nth-of-type(1){margin:-52px 0 0 44px;height:38px;line-height:38px!important;width:max-content;pointer-events:none}
 #wkv2 #wkv2-stat .wk-nym{--sc:#ffe100!important;background:#ffe100!important;border:1.25px solid #000;border-bottom:0;box-sizing:border-box;padding:12px;margin:0 0 -14px}
 #wkv2 #wkv2-stat .wk-nym::before{content:"";display:block;width:100%;aspect-ratio:var(--wk-nypair-r);background:var(--wk-nypair) center/contain no-repeat}
 @media(min-width:768px) and (max-width:990px){#wkv2 #wkv2-stat .wk-nym::before{aspect-ratio:var(--wk-nyline-r);background-image:var(--wk-nyline)}}
 /* 레터 구독 창(모달) 머리: 팝업 거리 위에 각진 새해 인사 */
-.wk-sub-dim .wk-sub-box::before{height:166px;background:var(--wk-nypair) center 20px/min(calc(100% - 48px),372px) auto no-repeat,#ffe100 var(--wk-street-band) center bottom/auto 84px repeat-x}
-@media(max-height:700px){.wk-sub-dim .wk-sub-box::before{height:88px;background:#ffe100 var(--wk-nypair) center/min(calc(100% - 48px),372px) auto no-repeat}}
+.wk-sub-dim .wk-sub-box::before{height:166px;background:var(--wk-nypair) 24px 20px/min(calc(100% - 84px),356px) auto no-repeat,#ffe100 var(--wk-street-band) center bottom/auto 84px repeat-x}
+@media(max-height:700px){.wk-sub-dim .wk-sub-box::before{height:88px;background:#ffe100 var(--wk-nypair) 24px center/min(calc(100% - 84px),356px) auto no-repeat}}
