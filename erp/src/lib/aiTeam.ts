@@ -7,9 +7,6 @@ export type { Kind, Merged, Provider, Turn }
 export interface AiMember { provider: Provider; model: string; key: boolean; shared: boolean; /** 메타: 열쇠 없이 무료 몫으로 */ free: boolean; ready: boolean; use: boolean; /** Claude 는 AI 한도를 따로 따라 null */ limit: number | null; spent: number; error: string | null; set_at: string | null }
 export interface AiAsk { id: string; created_at: string; kind: Kind; question: string; providers: Provider[]; status: '답하는 중' | '서로 검토 중' | '정리 중' | '완료' | '실패'; answers: Turn[]; merged: Merged | null; error: string | null; usd: number; done_at: string | null }
 
-/** 연결이 안 된 것이 아니라 무료로 쓸 수 있는지 확인되지 않아 서버가 쉬게 한 AI (2027-01-02). 까닭은 error 에 있다 */
-export const resting = (m: AiMember) => !m.ready && !!m.error
-
 /** 가장 오래 걸려도 끝났을 때. 지나도 끝나지 않았으면 멈춘 것 */
 const STUCK = 5 * 60_000
 /** 멈춘 물음이 '하는 중'으로 남지 않게 */

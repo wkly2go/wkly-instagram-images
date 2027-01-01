@@ -50,14 +50,12 @@ export function createSupabaseAiTeamApi(sb: SupabaseClient): AiTeamApi {
 /** 체험 모드 — 아무 곳에도 묻지 않고 예시만 */
 export function createDemoAiTeamApi(): AiTeamApi {
   const say = (provider: Provider, model: string, first: string, second: string): Turn => ({ provider, model, first, second })
-  // 운영과 같이 무료 확인 전에는 모두 쉼 (2027-01-02)
-  const shut = { free: false, ready: false, use: false, limit: 0, error: '무료 전용 정책으로 협업에서 제외했습니다.' }
   let members: AiMember[] = [
-    { provider: 'claude', model: 'claude-sonnet-5-6', key: false, shared: false, ...shut, spent: 0.42, set_at: null },
-    { provider: 'openai', model: 'gpt-6.2-sol', key: true, shared: false, ...shut, spent: 0.31, set_at: new Date().toISOString() },
-    { provider: 'google', model: 'gemini-3.8-flash', key: true, shared: false, ...shut, spent: 0.18, set_at: new Date().toISOString() },
-    { provider: 'meta', model: 'Llama 4 Scout', key: false, shared: false, ...shut, spent: 0, error: '무료 전용 요금제 확인 전까지 보류합니다.', set_at: null },
-    { provider: 'xai', model: 'grok-4.3', key: false, shared: false, ...shut, spent: 0, set_at: null },
+    { provider: 'claude', model: 'claude-sonnet-5-6', key: false, shared: false, free: false, ready: true, use: true, limit: null, spent: 0.42, error: null, set_at: null },
+    { provider: 'openai', model: 'gpt-6.2-sol', key: true, shared: false, free: false, ready: true, use: true, limit: 5, spent: 0.31, error: null, set_at: new Date().toISOString() },
+    { provider: 'google', model: 'gemini-3.8-flash', key: true, shared: false, free: false, ready: true, use: true, limit: 5, spent: 0.18, error: null, set_at: new Date().toISOString() },
+    { provider: 'meta', model: 'Llama 4 Scout', key: false, shared: false, free: true, ready: true, use: true, limit: 5, spent: 0, error: null, set_at: null },
+    { provider: 'xai', model: 'grok-4.3', key: false, shared: false, free: false, ready: false, use: true, limit: 5, spent: 0, error: null, set_at: null },
   ]
   const sample = (v: { question: string; kind: Kind; providers: Provider[] }, id: string): AiAsk => {
     const answers = [

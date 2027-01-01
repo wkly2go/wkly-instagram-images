@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { PAIR_HOLD, studioText, type Task, type ResponseText, type Provider } from '../lib/studioEditor'
+import { studioText, type Statement, type Task, type ResponseText, type Provider } from '../lib/studioEditor'
 import type { Review } from '../lib/contentReview'
 import { StudioMeter } from './StudioMeter'
 import './StudioPair.css'
@@ -27,12 +27,14 @@ export default function StudioPair({reviews}:{reviews:Review[]}) {
  const [consent,setConsent]=useState(false)
  const [note,setNote]=useState('')
  const [revision,refresh]=useState(0)
+ const [state,meter]=useState<Statement|null>(null)
  const lock=useRef(false)
  const selected=reviews.find(r=>r.id+'@'+r.version===item)
  const manual=item==='manual'
  const stale=!!item&&!manual&&(!selected||selected.status!=='게시함')
  const other:Provider=provider==='chatgpt'?'claude':'chatgpt'
  const target=draft?other:provider
+ const stop=!state?'사용 한도를 확인해 주세요.':(target==='chatgpt'?state.gptStop:state.otherStop)||(!state.rows.some(r=>r.provider===target&&r.ready)?'사용 기간 또는 잔액을 확인해 주세요.':null)
  const reset=()=>{setDraft(null);setReview(null);setChoice('');setConsent(false);setNote('')}
  const load=(value:string)=>{
    const r=reviews.find(x=>x.id+'@'+x.version===value)
@@ -40,7 +42,7 @@ export default function StudioPair({reviews}:{reviews:Review[]}) {
    reset()
  }
  async function run(){
-   if(PAIR_HOLD||lock.current||!consent||stale||review||!before.trim()||!instruction.trim())return
+   if(stop||lock.current||!consent||stale||review||!before.trim()||!instruction.trim())return
    lock.current=true; setBusy(true);setNote('')
    try{
     const result=await studioText({provider:target,task,ref:item||'example',confirmed:consent,confirmedFor:manual?target:undefined,before:before.trim(),instruction:(task==='translate'?language+' 번역. ':'')+instruction.trim(),prior:draft?.after})
@@ -52,11 +54,11 @@ export default function StudioPair({reviews}:{reviews:Review[]}) {
  const output=(r:ResponseText|null,p:Provider,first:boolean)=><article className="pair-col">
    <div className="pair-row"><h3>{first?'1. 초안':'2. 교차 검토'} · {names[p]}</h3>
     {r&&<button type="button" disabled={busy} onClick={()=>setChoice(selectedText(r.after,first))}>{first?'초안':'수정안'} 선택</button>}</div>
-   {r?<><div className="pair-output">{r.after}</div><small>{r.model} · 입력 {r.input} · 출력 {r.output} · ${r.usd.toFixed(9)}</small></>:<p className="pair-empty">{PAIR_HOLD?'지금은 새로 만들지 않습니다.':first?'자료와 작업을 선택한 뒤 전송 내용을 확인하세요.':'첫 답변을 확인하고 직접 요청하면 다른 모델이 원문과 대조합니다.'}</p>}
+   {r?<><div className="pair-output">{r.after}</div><small>{r.model} · 입력 {r.input} · 출력 {r.output} · ${r.usd.toFixed(9)}</small></>:<p className="pair-empty">{first?'자료와 작업을 선택한 뒤 전송 내용을 확인하세요.':'첫 답변을 확인하고 직접 요청하면 다른 모델이 원문과 대조합니다.'}</p>}
  </article>
  return <div className="pair-studio"><div className="pair-wrap">
    <div className="pair-row"><h2>AI 협업</h2><button type="button" disabled={busy} onClick={()=>load('')}>새 작업</button></div>
-   <p className="pair-hint">관리자 시범 운영 · 직접 입력한 초안, 공개 게시물 또는 가상 예제를 사용합니다. 두 번째 AI는 교차 검토를 누를 때만 호출됩니다. 자동 저장·발행되지 않습니다.</p>
+   <p className="pair-hint">관리자 시범 운영 · 직접 입력한 초안, 공개 게시물 또는 가상 예제를 사용합니다. ChatGPT는 인트라넷과 지급 크레딧 한도를 공유합니다. 두 번째 AI는 교차 검토를 누를 때만 호출되며 유료 전환은 차단됩니다. 자동 저장·발행되지 않습니다.</p>
    <div className="pair-grid">
     <div className="pair-col">
       <div className="pair-row"><b>자료 준비</b><div className="pair-actions"><button type="button" disabled={busy||manual} onClick={()=>load('manual')}>초안 직접 입력</button><button type="button" disabled={busy} onClick={()=>load('example')}>가상 예제 불러오기</button></div></div>
@@ -75,8 +77,9 @@ export default function StudioPair({reviews}:{reviews:Review[]}) {
       </div>
       <label>작업 지시<textarea rows={3} maxLength={470} value={instruction} readOnly={!manual||busy} onChange={e=>{setInstruction(e.target.value);reset()}}/></label>
       {stale&&<p className="pair-warn">원본 버전이 바뀌었습니다. 다시 선택하세요.</p>}
-      {PAIR_HOLD&&!review?<p className="pair-warn" role="status">{PAIR_HOLD}</p>:!review?<><label><input type="checkbox" checked={consent} disabled={busy} onChange={e=>setConsent(e.target.checked)}/> 원문과 작업 지시{draft?', 첫 답변':''}에 민감한 정보가 없으며 {target==='chatgpt'?'OpenAI':'Anthropic'}에 보내도 됨을 확인했습니다.</label>
-      <button className="pair-primary" type="button" disabled={!consent||busy||stale||!before.trim()||!instruction.trim()||before.length>3000} onClick={()=>void run()}>{busy?'처리 중…':names[target]+(draft?' 교차 검토':' 초안 만들기')}</button></>:<p>두 결과 중 채택할 문구를 선택하세요.</p>}
+      {!review?<><label><input type="checkbox" checked={consent} disabled={busy} onChange={e=>setConsent(e.target.checked)}/> 원문과 작업 지시{draft?', 첫 답변':''}에 민감한 정보가 없으며 {target==='chatgpt'?'OpenAI':'Anthropic'}에 보내도 됨을 확인했습니다.</label>
+      {stop&&<p className="pair-warn" role="status">{names[target]} · {stop}</p>}
+      <button className="pair-primary" type="button" disabled={!!stop||!consent||busy||stale||!before.trim()||!instruction.trim()||before.length>3000} onClick={()=>void run()}>{busy?'처리 중…':names[target]+(draft?' 교차 검토':' 초안 만들기')}</button></>:<p>두 결과 중 채택할 문구를 선택하세요.</p>}
       <p role="status" className={note&&!note.includes('마쳤습니다')?'pair-warn':'pair-hint'}>{note}</p>
     </div>
    </div>
@@ -84,6 +87,6 @@ export default function StudioPair({reviews}:{reviews:Review[]}) {
    {(draft||review)&&<div className="pair-col"><label>선택한 최종 문구<textarea value={choice} placeholder="초안 또는 수정안을 선택하고 필요하면 편집하세요." rows={4} onChange={e=>setChoice(e.target.value)}/></label>
     <div className="pair-row"><small>이 화면을 나가면 작업 내용이 사라집니다.</small>
     <button type="button" disabled={!choice.trim()} onClick={()=>void navigator.clipboard.writeText(choice).then(()=>setNote('최종 문구를 복사했습니다.')).catch(()=>setNote('문구를 선택해 복사하세요.'))}>최종 문구 복사</button></div></div>}
-   <StudioMeter revision={revision}/>
+   <StudioMeter revision={revision} onState={meter}/>
  </div></div>
 }

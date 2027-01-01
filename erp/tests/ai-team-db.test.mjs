@@ -1,9 +1,9 @@
-// 여러 회사 AI (2027-01-01 · 20270101060000, 무료 잠금 20270101132538 · 20270102020000): 열쇠는 금고에만 · 무료만 · 본인만
+// 여러 회사 AI (2027-01-01 · 20270101060000, 무료 잠금 20270101132538 · 지급 크레딧 20270101174728): 열쇠는 금고에만 · 무료만 · 본인만
 import { before, after, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { apply, as, boss, BOSS, BOSS2, db, KEY, LOCKS, setup, STAFF, svc } from './ai-team-fixture.mjs'
+import { as, boss, BOSS, BOSS2, db, KEY, setup, STAFF, svc } from './ai-team-fixture.mjs'
 
-before(async () => { await setup(); await apply(...LOCKS) })
+before(setup)
 after(() => db.close())
 const member = (rows, p) => rows.find(m => m.provider === p)
 
@@ -13,7 +13,6 @@ test('열쇠: 서버만 넣고 읽고, 관리자에게는 있는지만 보인다
   assert.equal(member(rows, 'openai').key, true); assert.equal(member(rows, 'xai').key, false)
   assert.ok(rows.every(m => !m.ready && m.error), '무료 확인 전에는 모두 쉬고 까닭이 있음')
   assert.ok(!JSON.stringify(rows).includes(KEY))
-  assert.equal((await svc('ai_team_key_get', 'openai')).key, null, '등록한 열쇠도 협업에는 나가지 않음')
   for (const [role, user, q] of [['authenticated', BOSS, "select public.ai_team_key_get('openai')"], ['authenticated', BOSS, `select public.ai_team_key_save('openai', '${KEY}', false)`], ['anon', '', 'select public.ai_team_status()'], ['authenticated', STAFF, 'select public.ai_team_status()'], ['authenticated', STAFF, "select public.ai_team_key_off('openai')"], ['anon', '', 'select public.ai_team_ticket()']]) await assert.rejects(as(role, q, [], user), e => e.code === '42501', q)
   await assert.rejects(svc('ai_team_key_save', 'claude', KEY, false))
   await assert.rejects(svc('ai_team_key_save', 'google', null, true))
