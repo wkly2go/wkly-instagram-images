@@ -261,3 +261,11 @@ test('마감에 쓰는 사실 · 준공 사진이 있는 끝난 현장(관리자
   await user(BOSS, 'select portfolio_site_skip($1)', [P]); assert.deepEqual(await sites(), [])
   await user(BOSS, 'select portfolio_site_skip($1,false)', [P]); assert.equal((await sites()).length, 1)
 })
+
+test('사업계획서 열람 신청은 관리자에게만 기다리는 줄로 · 앞 함수의 글은 그대로 (20270102010000)', async () => {
+  const next = (await read('20270102010000_plan_folder_lock.sql')).match(/create or replace function private\.waiting_rows[\s\S]*?\nend \$\$;/)[0], was = sql.match(/create or replace function private\.waiting_rows[\s\S]*?\nend \$\$;/)[0]
+  assert.equal(next.replace(/    return query\n      select 'planask'[\s\S]*?'대기';\n/, ''), was)
+  await db.exec('create table private.planbox_asks(id uuid primary key default gen_random_uuid(),user_id uuid,status text,at timestamptz default now())'); await db.exec(next)
+  await db.exec(`insert into private.planbox_asks(user_id,status) values('${ME}','대기'),('${ME}','거절')`)
+  const r = await list(BOSS, 'planask'); assert.ok(r.length === 1 && r[0].link === '/company?plan=asks' && r[0].who); assert.equal((await list(ME, 'planask')).length, 0)
+})

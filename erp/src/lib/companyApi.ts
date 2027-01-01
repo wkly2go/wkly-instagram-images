@@ -15,8 +15,8 @@ export { COMPANIES, CYCLES, DOC_KINDS, DOC_CATEGORIES, MAX_FILE, SUB_GROUPS, day
 export type { CompanyName, DocGroupRow, DocTab, DocKind, SubGroup, CompanySub, CompanySubInput, CompanyDoc, CompanyDocInput } from './companyRules'
 
 export interface CompanyApi extends CompanySubsApi {
-  /** 보안 문서 — 승인 · 비밀번호는 서버가 확인 (lib/secureDocs.ts) */
-  secureDocs(): Promise<import('./secureDocs').SecureApi>
+  /** 사업계획서 폴더 잠금 — 승인 · 1회용 번호는 서버가 확인 (lib/planBox.ts) */
+  planBox(owner?: boolean): Promise<import('./planBox').PlanBoxApi>
   listCompanySubs(): Promise<CompanySub[]>
   saveCompanySub(id: string | null, v: CompanySubInput): Promise<void>
   /** 그 회사 화면에서 해지한 뒤 여기에도 적음 (endsOn = 쓸 수 있는 마지막 날 · null = 해지 표시를 되돌림) */
@@ -38,8 +38,6 @@ export interface CompanyApi extends CompanySubsApi {
   /** 효과 버전의 내려받기 PDF 를 고름 (null = 짝 없음) */
   pairCompanyDoc(webId: string, pdfId: string | null): Promise<void>
   deleteCompanyDoc(doc: CompanyDoc): Promise<void>
-  /** 보안 문서로 옮긴 뒤 원본 지우기 — 파일이 정말 지워진 것을 확인한 뒤에만 줄을 지운다 */
-  dropCompanyDoc(doc: CompanyDoc): Promise<void>
   companyDocBlob(doc: CompanyDoc): Promise<Blob>
   /** 1시간짜리 주소 — 화면 안에서 보기(필요한 조각만 받음) · download 면 파일로 내려받기 */
   companyDocUrl(doc: CompanyDoc, download?: boolean): Promise<string>
@@ -80,7 +78,7 @@ export function createSupabaseCompanyApi(sb: SupabaseClient): CompanyApi {
       const row = endsOn ? endFields(endsOn, todayKey()) : { active: true, ends_on: null }
       ok(await sb.from('company_subscriptions').update({ ...row, updated_at: new Date().toISOString() }).eq('id', id))
     },
-    async secureDocs() { const { data } = await sb.auth.getSession(); return (await import('./secureDocs')).createSecureApi(sb, data.session?.user.id ?? '') },
+    async planBox() { return (await import('./planBox')).createPlanBoxApi(sb) },
     async listCompanyDocs() { return (ok(await sb.from('company_docs').select('*').order('kind').order('category').order('created_at', { ascending: false })) as CompanyDoc[] | null) ?? [] },
     async addCompanyDoc(file, v) {
       if (file.size > MAX_FILE) throw new ApiError('파일 하나는 50MB 까지 올릴 수 있습니다.')
@@ -114,11 +112,6 @@ export function createSupabaseCompanyApi(sb: SupabaseClient): CompanyApi {
       ok(await sb.from('company_docs').delete().eq('id', doc.id))
       await bucket().remove([doc.file_path]).catch(() => undefined)
     },
-    async dropCompanyDoc(doc) {
-      const r = await bucket().remove([doc.file_path])
-      if (r.error || r.data?.length !== 1) throw new ApiError(`'${doc.title}' 의 예전 파일이 회사 자료에 남았습니다. 회사 자료에서 지워 주세요.`)
-      if ((await sb.from('company_docs').delete().eq('id', doc.id)).error) throw new ApiError(`'${doc.title}' 은 옮겼지만 회사 자료에 빈 카드가 남았습니다. 그 카드를 지워 주세요.`)
-    },
     async companyDocBlob(doc) {
       const r = await bucket().download(doc.file_path)
       if (r.error || !r.data) throw new ApiError('파일을 받지 못했습니다.')
@@ -140,8 +133,7 @@ export function createSupabaseCompanyApi(sb: SupabaseClient): CompanyApi {
   }
 }
 
-let demoSecure: import('./secureDocs').SecureApi | undefined
-const secureDocs = async () => (demoSecure ??= (await import('./secureDocs')).createDemoSecureApi())
+const planBox = async (owner = false) => (await import('./planBox')).createDemoPlanBoxApi(owner)
 /** 체험 모드: 자료 없음. 화면 확인은 개발 서버 VITE_COMPANY_HARNESS=1 (지어낸 [시험] 자료 · 배포 묶음에는 없음) */
 export function createDemoCompanyApi(): CompanyApi {
   const none = async (): Promise<never> => { throw new ApiError('회사 자료실은 운영 계정에서만 저장할 수 있습니다.') }
@@ -157,19 +149,19 @@ export function createDemoCompanyApi(): CompanyApi {
       sub('[시험] 도메인', '더위클리', '1년', 33000, 'KRW', '연', '2027-03-15', '대표'), sub('[시험] 예전 일정 도구', '공통', '기본', 12000, 'KRW', '월', null, '–', false)]
     const pf = (t: string): CompanyDoc => ({ ...doc(`[시험] 포트폴리오 (${t})`, '자료', '포트폴리오', '더위클리', 'sample.pdf', Number(import.meta.env.VITE_COMPANY_PDF_SIZE ?? 0)), note: '총 150장. 팝업 기획·대관·공간 디자인과 브랜드별 공간 연출 사례 119건을 담았습니다.', drive_file_id: 'x' })
     const shares: DocShare[] = []
-    const docs = [pf('매거진'), pf('누끼'), pf('사진 전면'), ...(import.meta.env.VITE_COMPANY_WEB ? ['매거진', '누끼', '사진 전면'].map(t => ({ ...pf(t), id: `web-${t}`, file_name: 'sample.web.zip', pdf_doc_id: pf(t).id })) : []), doc('[시험] 사업자등록증', '자료', '사업자등록증', '아트리어', 'sample.pdf', 210000, true), doc('[시험] IR 자료 (벤처투자사용)', '자료', '사업계획서', '공통', 'sample.pdf', 940000, true), doc('[시험] IR 자료 (벤처투자사용) 발표 파일', '자료', '사업계획서', '공통', 'sample.pptx', 710000, true), doc('[시험] 회사 소개서 2026', '자료', '회사 소개서', '더위클리', 'sample.pdf', 5400000),
+    const docs = [pf('매거진'), pf('누끼'), pf('사진 전면'), ...(import.meta.env.VITE_COMPANY_WEB ? ['매거진', '누끼', '사진 전면'].map(t => ({ ...pf(t), id: `web-${t}`, file_name: 'sample.web.zip', pdf_doc_id: pf(t).id })) : []), doc('[시험] 사업자등록증', '자료', '사업자등록증', '아트리어', 'sample.pdf', 210000, true), doc('[시험] IR 자료 (벤처투자사용)', '자료', '사업계획서', '공통', 'sample.pdf', Number(import.meta.env.VITE_COMPANY_PDF_SIZE ?? 940000), true), doc('[시험] IR 자료 (벤처투자사용) 발표 파일', '자료', '사업계획서', '공통', 'sample.pptx', 710000, true), doc('[시험] 회사 소개서 2026', '자료', '회사 소개서', '더위클리', 'sample.pdf', 5400000),
       doc('[시험] 견적서 양식', '양식', '견적서', '아트리어', 'sample.xlsx', 48000), doc('[시험] 용역 계약서 양식', '양식', '계약서', '공통', 'sample.docx', 36000)]
     let groups: DocGroupRow[] = [...defaultGroups('docs'), ...defaultGroups('forms')].map(g => ({ ...g, id: `${g.tab}-${g.auto}` }))
-    return { ...createDemoCompanySubsApi(), secureDocs, async listDocGroups() { return groups },
+    return { ...createDemoCompanySubsApi(), planBox, async listDocGroups() { return groups },
       async arrangeCompanyDocs(tab, s) {
         groups = [...groups.filter(g => !s.removed.includes(g.id) && !s.groups.some(x => x.id === g.id)), ...s.groups.map(g => ({ ...g, tab, auto: groups.find(x => x.id === g.id)?.auto ?? null }))]
         for (const x of s.docs) { const d = docs.find(y => y.id === x.id); if (d) Object.assign(d, { group_id: x.group_id, group_sort: x.group_sort, ...(x.title ? { title: x.title } : {}) }) }
       },
-      async listCompanySubs() { return subs }, saveCompanySub: none, endCompanySub: none, async listCompanyDocs() { return docs }, addCompanyDoc: none, companyDocToDrive: none, updateCompanyDoc: none, async patchCompanyDoc(id, v) { const d = docs.find(x => x.id === id); if (d) Object.assign(d, v) }, replaceCompanyDocFile: none, pairCompanyDoc: none, deleteCompanyDoc: none, dropCompanyDoc: none, companyDocBlob: none,
+      async listCompanySubs() { return subs }, saveCompanySub: none, endCompanySub: none, async listCompanyDocs() { return docs }, addCompanyDoc: none, companyDocToDrive: none, updateCompanyDoc: none, async patchCompanyDoc(id, v) { const d = docs.find(x => x.id === id); if (d) Object.assign(d, v) }, replaceCompanyDocFile: none, pairCompanyDoc: none, deleteCompanyDoc: none, companyDocBlob: none,
       async companyDocUrl(d) { return String((isWeb(d.file_name) ? import.meta.env.VITE_COMPANY_WEB : import.meta.env.VITE_COMPANY_PDF) ?? '') }, async listDocShares(id) { return shares.filter(s => s.doc_id === id) },
       async createDocShare(doc_id, days) { const share: DocShare = { id: String(shares.length), doc_id, expires_at: new Date(Date.now() + days * 86400_000).toISOString(), revoked_at: null, created_by: null, created_at: new Date().toISOString(), views: 0, last_viewed_at: null }; shares.unshift(share); return { share, token: newShareToken() } },
       async revokeDocShare(id) { const s = shares.find(x => x.id === id); if (s) s.revoked_at = new Date().toISOString() },
       async portfolioUpdate<T>(body: Record<string, unknown>) { return (await import('./portfolioApi')).sample(body) as T } }
   }
-  return { ...createDemoCompanySubsApi(), secureDocs, async listCompanySubs() { return [] }, saveCompanySub: none, endCompanySub: none, async listCompanyDocs() { return [] }, addCompanyDoc: none, companyDocToDrive: none, updateCompanyDoc: none, patchCompanyDoc: none, async listDocGroups() { return [] }, arrangeCompanyDocs: none, portfolioUpdate: none, replaceCompanyDocFile: none, pairCompanyDoc: none, deleteCompanyDoc: none, dropCompanyDoc: none, companyDocBlob: none, companyDocUrl: none, async listDocShares() { return [] }, createDocShare: none, revokeDocShare: none }
+  return { ...createDemoCompanySubsApi(), planBox, async listCompanySubs() { return [] }, saveCompanySub: none, endCompanySub: none, async listCompanyDocs() { return [] }, addCompanyDoc: none, companyDocToDrive: none, updateCompanyDoc: none, patchCompanyDoc: none, async listDocGroups() { return [] }, arrangeCompanyDocs: none, portfolioUpdate: none, replaceCompanyDocFile: none, pairCompanyDoc: none, deleteCompanyDoc: none, companyDocBlob: none, companyDocUrl: none, async listDocShares() { return [] }, createDocShare: none, revokeDocShare: none }
 }
