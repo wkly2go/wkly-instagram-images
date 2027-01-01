@@ -28,7 +28,7 @@ const CHAT_KEY = 'wkly-board-outside'
 const CHAT_WIDE = 1440
 
 export default function BoardEditor({ id, embedded = false, onClose }: { id: string; embedded?: boolean; onClose?: () => void }) {
-  const { api, me, toast } = useApp()
+  const { api, me, toast, bump } = useApp()
   // 외부인과 공유 (2026-12-31): 공유한 방이 있으면 '외부 공유 중' + 옆 대화 칸. 넓은 화면에서만 처음부터 펴 둠
   const { rooms, reload: reloadRooms } = useBoardRooms(id)
   const outRooms = rooms ?? []
@@ -109,7 +109,7 @@ export default function BoardEditor({ id, embedded = false, onClose }: { id: str
     },
     open: (src: { id: string; name: string }, done: (file: File) => void) => openOffice({ name: src.name, driveId: src.id, onDone: s => done(fromDrive(s.file, s.id)) }),
   } : undefined, [api])
-  return <><BoardEditorCore outside={outside} docs={docs} design={design} linkNote={linkNote} id={id} embedded={embedded} onClose={onClose} api={api} me={{ id: me.id, name: me.name }} toast={toast} figma={p => <BoardFigmaImport {...p} />} figmaSync={figmaSync} saveToDrive={saveToDrive} meeting={meeting}
+  return <><BoardEditorCore outside={outside} docs={docs} design={design} onPicture={bump} fromList={!embedded && query.get('from') === 'boards'} linkNote={linkNote} id={id} embedded={embedded} onClose={onClose} api={api} me={{ id: me.id, name: me.name }} toast={toast} figma={p => <BoardFigmaImport {...p} />} figmaSync={figmaSync} saveToDrive={saveToDrive} meeting={meeting}
     talk={p => <Suspense fallback={null}><BoardTalk {...p} link={linkTalk} /></Suspense>} history={p => <Suspense fallback={null}><BoardHistory {...p} /></Suspense>}
     notes={p => <Suspense fallback={<aside className="bnotes"><p className="bnotes-empty" role="status">노트를 여는 중입니다.</p></aside>}><BoardNotes {...p} link={linkNote} meeting={meeting} /></Suspense>} />
     {sharing && <Suspense fallback={null}><BoardShare board={sharing} over onClose={() => setSharing(null)} onChange={reloadRooms} onProject={p => moved.current?.(p)} /></Suspense>}

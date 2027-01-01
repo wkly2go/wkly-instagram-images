@@ -10,7 +10,7 @@ import '@excalidraw/excalidraw/index.css'
 import { convertToExcalidrawElements } from '@excalidraw/excalidraw'
 import { ArrowLeft, FilePen, Palette as PaletteIcon, LibraryBig, Frame, History, MessageCircle, LayoutPanelTop, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Download, FileDown, FileUp, Figma, FolderUp, Link2, Map as MapIcon, Mic, SquarePlus, Wrench, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, Plus, Presentation, Upload, Users, X, NotebookPen } from 'lucide-react'
 import { Link } from '../lib/router'
-import { atScale, readScene, boardFilePath, boardLink, boardTitle, driveFileName, copyText, mergeElements, pool, saveDelay, sceneForSave, sceneSignature, usedFiles, EMBED_OK, type BoardElement, type BoardFileRef, type BoardScene } from '../lib/board'
+import { atScale, readScene, boardFilePath, boardLink, boardTitle, driveFileName, copyText, mergeElements, pool, saveDelay, sceneForSave, sceneSignature, usedFiles, EMBED_OK, type BoardElement, type BoardFileRef, type BoardScene, previewDue } from '../lib/board'
 import type { BoardApi, BoardLive, BoardPeer, ProjectBoard } from '../lib/boardApi'
 import { collaboratorsOf, type CursorPeer, type CursorRoom } from '../lib/boardCursors'
 import { imagesToPdf } from '../lib/imagePdf'
@@ -90,6 +90,10 @@ interface BoardEditorCoreProps {
   talk?: (p: TalkProps) => ReactNode
   /** 주소의 ?note= — 노트 칸을 열어 줌 */
   linkNote?: string | null
+  /** 위클리 보드 목록에서 열었음 — 뒤로 단추가 프로젝트가 아니라 목록으로 (2027-01-01) */
+  fromList?: boolean
+  /** 나가면서 그린 미리보기를 올린 뒤 (목록 카드가 새 그림을 받게) */
+  onPicture?: () => void
   history?: (p: HistoryProps) => ReactNode
   /** 외부인과 공유 단추 · 외부 대화 칸 (팀원 화면만 · 2026-12-31) — 노트 · 댓글 · 지난 모습이 열려 있으면(busy) 자리를 비켜 줌 */
   outside?: (p: OutsideProps) => { head: ReactNode; side: ReactNode; close?: () => void }
@@ -131,7 +135,7 @@ const TIGHT_MQ = '(max-width: 1599px)'
 const frameEls = (skeleton: readonly unknown[], opts?: { regenerateIds: boolean }) =>
   keepFrameBoxes(convertToExcalidrawElements(skeleton as never, opts as never), skeleton) as ReturnType<typeof convertToExcalidrawElements>
 
-export default function BoardEditorCore({ docs, id, embedded = false, onClose, api, me, toast, guest = false, readOnly = false, figma, figmaSync, saveToDrive, meeting, notes, design, talk, history, linkNote, outside, noImages = false, headExtra }: BoardEditorCoreProps) {
+export default function BoardEditorCore({ docs, id, embedded = false, onClose, api, me, toast, guest = false, readOnly = false, figma, figmaSync, saveToDrive, meeting, notes, design, talk, history, linkNote, fromList = false, onPicture, outside, noImages = false, headExtra }: BoardEditorCoreProps) {
   const wrap = useRef<HTMLDivElement>(null)
   // 태블릿 세로(터치 · 폭 1024px 이하)는 넓게 펼친 채로 시작 — 왼쪽 메뉴 · 슬라이드 목록을 빼면 그리기 판이 360px 남짓이었음 (단추로 되돌림)
   const [full, setFull] = useState(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 1024px) and (pointer: coarse)').matches)
@@ -392,6 +396,7 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
         const r = await api.saveBoard(board.id, sceneForSave(part, fileRefs.current), ver)
         if (r.ok) {
           version.current = r.version
+          wrote.current = true
           live.current?.saved(r.version)
           room.current?.saved(r.version)
           if (missing.size) { partSig.current = sceneSignature(part); throw new Error(PHOTO_LATER) }
@@ -427,10 +432,28 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
       if (wait != null) {
         if (closed.current) { if (snap.current && closedTries.current++ < 2) void saveRef.current(snap.current) }
         else if (!timer.current) timer.current = window.setTimeout(() => { timer.current = null; void saveRef.current() }, wait)
-      }
+      } else if (closed.current) void drawLeftRef.current()
     }
   }, [api, board, mergeRemote, toast, readOnly, noImages])
   saveRef.current = save
+
+  // 나갈 때 미리보기: 마지막 저장이 끝난 뒤, 이번에 고친 것이 있으면 마지막으로 받은 그림으로 한 번 (편집기는 이미 비어 있음) — 그리고 바로 나가면 목록 카드가 빈 그림으로 남던 것 (2027-01-01)
+  const wrote = useRef(false)
+  const drawLeftRef = useRef(async () => {})
+  drawLeftRef.current = async () => {
+    const s = snap.current
+    if (!wrote.current || !s || !board || guest || readOnly || !api.putBoardPreview) return
+    wrote.current = false
+    const els = (s.elements as unknown as BoardElement[]).filter(e => !e.isDeleted)
+    if (!els.length) return
+    try {
+      await new Promise(r => setTimeout(r, 400)) // 다음 화면이 먼저 뜨게
+      const at = version.current
+      const blob = await exportToBlob({ elements: els, appState: { exportBackground: true, viewBackgroundColor: '#ffffff' }, files: s.files, mimeType: 'image/jpeg', quality: 0.8, exportPadding: 24, maxWidthOrHeight: 1600 } as never)
+      await api.putBoardPreview(board.id, blob, at, null)
+      onPicture?.()
+    } catch { /* 다음에 열 때 다시 그림 */ }
+  }
 
   const schedule = useCallback(() => {
     if (timer.current) window.clearTimeout(timer.current)
@@ -459,14 +482,19 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
   // AI 연결(view_board)이 그림을 달라고 하면 지금 화면을 JPEG 로 그려 올림 · 보드를 열 때 그림이 낡았으면 한 번
   const previewFor = useRef('')
   const previewOpen = useRef(false)
+  // 고친 뒤 20초쯤 조용하면 미리보기를 새로 그림 — 목록 카드가 예전 그림으로 남지 않게 (그리는 중에는 그리지 않음 · 2027-01-01)
+  const previewQuiet = useRef({ version: -1, at: 0 })
+  const previewWaits = useRef(0)
   const drawPreview = useCallback(async (boardId: string, page: string | null) => {
     const x = ex.current
     if (!x || !api.putBoardPreview) return
     const els = x.getSceneElements()
     if (!els.length) return
     const frame = page ? els.find(e => e.id === page && e.type === 'frame') : undefined
+    const at = version.current // 그리는 동안 저장되면 버전이 앞서 가므로 먼저 적어 둠
+    if (!frame) wrote.current = false
     const blob = await exportToBlob({ elements: els, appState: { ...x.getAppState(), exportBackground: true, viewBackgroundColor: '#ffffff' }, files: x.getFiles(), mimeType: 'image/jpeg', quality: 0.8, exportPadding: frame ? 0 : 24, maxWidthOrHeight: 1600, ...(frame ? { exportingFrame: frame } : {}) } as never)
-    await api.putBoardPreview(boardId, blob, version.current, frame ? frame.id : null)
+    await api.putBoardPreview(boardId, blob, at, frame ? frame.id : null)
   }, [api])
 
   useEffect(() => {
@@ -487,10 +515,17 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
           if (p && api.putBoardPreview && !readOnly && !guest) {
             const at = p.want?.at ?? ''
             const asked = !!at && at !== previewFor.current && Date.now() - +new Date(at) < 300_000 && (!p.previewAt || +new Date(p.previewAt) < +new Date(at))
-            const stale = !previewOpen.current && (p.previewVersion ?? -1) < p.version
-            if (asked || stale) {
+            if (previewQuiet.current.version !== p.version) previewQuiet.current = { version: p.version, at: Date.now() }
+            const stale = previewDue(p, previewOpen.current, previewQuiet.current.at, Date.now())
+            // 사진을 아직 받는 중이면 기다렸다가(30초쯤까지) 그림 — 사진 자리가 빈 그림이 남지 않게
+            const x = ex.current
+            const noPhotos = !asked && !!x && previewWaits.current < 8 && [...usedFiles(x.getSceneElements() as unknown as BoardElement[])].some(f => fileRefs.current[f] && !x.getFiles()[f])
+            if (stale && noPhotos) previewWaits.current++
+            else if (asked || stale) {
               previewFor.current = at
               previewOpen.current = true
+              // 그리지 못해도 같은 판을 되풀이하지 않음 · AI 가 한 페이지만 달라고 한 그림은 조용해지면 전체로 다시 그림
+              previewQuiet.current.at = asked && p.want!.page ? Date.now() : 0
               await drawPreview(board.id, asked ? p.want!.page : null)
             }
           }
@@ -1518,7 +1553,7 @@ export default function BoardEditorCore({ docs, id, embedded = false, onClose, a
   return (
     <div className={`board-page${embedded ? ' embedded' : ''}${isFull ? ' is-full' : ''}${phone ? ' is-phone' : ''}${toolsOn ? ' tools-on' : ''}`} ref={wrap} style={isFull ? { left: maxed ? 0 : navEdge, top: 0 } : undefined} onClick={backToCanvas}>
       <div className="board-bar">
-        {!embedded && (board?.project_id ? <Link to={`/projects?id=${board.project_id}`} className="board-back" title="프로젝트로" aria-label="프로젝트로"><ArrowLeft size={14} />{!phone && <span className="board-back-word"> 프로젝트</span>}</Link> : <Link to="/boards" className="board-back" title="위클리 보드 목록으로" aria-label="위클리 보드 목록으로"><ArrowLeft size={14} />{!phone && <span className="board-back-word"> 위클리 보드</span>}</Link>)}
+        {!embedded && (board?.project_id && !fromList ? <Link to={`/projects?id=${board.project_id}`} className="board-back" title="프로젝트로" aria-label="프로젝트로"><ArrowLeft size={14} />{!phone && <span className="board-back-word"> 프로젝트</span>}</Link> : <Link to="/boards" className="board-back" title="위클리 보드 목록으로" aria-label="위클리 보드 목록으로"><ArrowLeft size={14} />{!phone && <span className="board-back-word"> 위클리 보드</span>}</Link>)}
         {guest ? <b className="board-title">{title}</b> : <input className="board-title" value={title} maxLength={60} aria-label="보드 이름" onChange={e => setTitle(e.target.value)} onBlur={() => void rename()} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} disabled={!board} />}
         <span className={`board-state s-${state.replace(/\s/g, '')}`} role="status">{state}</span>
         {(!guest || others.length > 0) && <span className="board-peers" title={others.length ? `${others.map(p => p.name).join(' · ')} 함께 보는 중` : '혼자 보는 중'} aria-label={others.length ? `${others.length}명 함께 보는 중` : '혼자 보는 중'}><Users size={13} />{others.length > 0 && ` ${others.length + 1}`}</span>}

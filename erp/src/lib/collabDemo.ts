@@ -16,6 +16,16 @@ const words = (id: string, x: number, y: number, text: string, fontSize = 20) =>
 const sceneOf = (elements: unknown[]) => ({ elements, files: {} }) as unknown as BoardScene
 const same = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T
 
+/** 체험 보드의 미리보기: 네모와 글만 간단히 */
+const picture = (s: BoardScene) => {
+  const els = (s.elements as unknown as { type: string; x: number; y: number; width: number; height: number; backgroundColor: string; text?: string; fontSize?: number; isDeleted?: boolean }[]).filter(e => !e.isDeleted)
+  const esc = (t: string) => t.replace(/[&<>]/g, c => `&#${c.charCodeAt(0)};`)
+  const x = Math.min(...els.map(e => e.x)) - 24, y = Math.min(...els.map(e => e.y)) - 24
+  const w = Math.max(...els.map(e => e.x + e.width)) + 24 - x, h = Math.max(...els.map(e => e.y + e.height)) + 24 - y
+  const body = els.map(e => (e.type === 'text' ? `<text x="${e.x}" y="${e.y + (e.fontSize ?? 20)}" font-size="${e.fontSize ?? 20}" font-family="sans-serif" fill="#1e1e1e">${esc(e.text ?? '')}</text>` : `<rect x="${e.x}" y="${e.y}" width="${e.width}" height="${e.height}" fill="${e.backgroundColor === 'transparent' ? 'none' : e.backgroundColor}" stroke="#1e1e1e"/>`)).join('')
+  return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x} ${y} ${w} ${h}">${body}</svg>`)}`
+}
+
 /** who = 지금 들어온 팀원 · staff = 글을 써 둔 팀원 · project = 방을 둘 프로젝트 */
 export function createCollabDemo(who: () => string, staff: string, project: string | null): { collab: CollabApi; boards: DemoBoards } {
   const pid = project ?? 'none'
@@ -47,7 +57,7 @@ export function createCollabDemo(who: () => string, staff: string, project: stri
   put(B2, pid, '내부 검토 메모', [words('n0', 40, 20, '팀원만 보는 보드입니다.', 24)], 600)
   put(B3, null, '공간 아이디어 모음', [words('c0', 40, 20, '프로젝트가 아직 없는 공통 보드입니다.', 24)], 900)
   let shares: CollabBoardShare[] = [{ room_id: ROOM, board_id: B1, can_edit: true }]
-  const listed = (b: { board: ProjectBoard; scene: BoardScene }): ProjectBoard => ({ ...b.board, count: b.scene.elements.length })
+  const listed = (b: { board: ProjectBoard; scene: BoardScene }): ProjectBoard => ({ ...b.board, count: b.scene.elements.length, preview_path: `${b.board.id}/${b.board.version}` })
   const newest = (a: { board: ProjectBoard }, b: { board: ProjectBoard }) => b.board.updated_at.localeCompare(a.board.updated_at)
   const token = () => `Demo${'0123456789abcdefghijklmnopqrstuvwxyz'.repeat(2)}`.slice(0, 43)
   const none = async (): Promise<never> => { throw new ApiError('체험 모드에서는 파일을 주고받지 않습니다.') }
@@ -111,8 +121,16 @@ export function createCollabDemo(who: () => string, staff: string, project: stri
   return {
     collab,
     boards: {
-      async listBoards(projectId) { return [...boards.values()].filter(b => b.board.project_id === projectId).sort(newest).map(listed) },
+      async listBoards(projectId) { return [...boards.values()].filter(b => b.board.project_id === projectId && !b.board.is_template).sort(newest).map(listed) },
       async listAllBoards() { return [...boards.values()].sort(newest).map(listed) },
+      async boardPreviews(paths) { return Object.fromEntries(paths.flatMap(p => { const b = boards.get(p.split('/')[0]); return b ? [[p, picture(b.scene)]] : [] })) },
+      async copyBoard(srcId, t) {
+        const b = boards.get(srcId)
+        if (!b) throw new ApiError('보드를 찾을 수 없습니다.')
+        const made = put(next(), t.template ? null : t.projectId, t.title, same(b.scene.elements))
+        made.is_template = !!t.template
+        return made.id
+      },
       async getBoard(id) { const b = boards.get(id); return b ? same(b) : null },
       async boardVersion(id) { return boards.get(id)?.board.version ?? null },
       async createBoard(projectId, title) { return put(next(), projectId, title.trim().slice(0, 60) || '새 보드', []) },

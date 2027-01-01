@@ -179,6 +179,10 @@ export async function readWithFallback<R extends { error: unknown }>(tries: read
   for (let i = 1; i < tries.length && r.error; i++) r = await tries[i]()
   return r
 }
+/** 미리보기를 새로 그릴 때인지 (2027-01-01): 보드를 연 뒤 처음이거나, 고친 뒤 20초 동안 조용할 때만 — 그리는 중에 화면이 멈칫하지 않게. quietSince 0 = 이 판은 이미 해 봄 */
+export function previewDue(p: { version: number; previewVersion: number | null }, drawnOnce: boolean, quietSince: number, now: number): boolean {
+  return (p.previewVersion ?? -1) < p.version && (!drawnOnce || (quietSince > 0 && now - quietSince >= 20_000))
+}
 /** 미리보기 파일 이름 preview-<올린 시각 36진>.jpg → 시각 (그 꼴이 아니면 null) */
 export function previewTime(name: string): number | null {
   const m = /^preview-([0-9a-z]+)\.jpg$/.exec(name)
