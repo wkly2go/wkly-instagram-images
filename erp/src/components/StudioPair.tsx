@@ -8,12 +8,17 @@ const titles:Record<Task,string>={draft:'기사 초안',check:'게시 전 점검
 const names={chatgpt:'ChatGPT',claude:'Claude'}
 const sample='가상 행사 ‘종이 정원’은 1월 10일부터 15일까지 성수에서 열립니다. 마지막 날은 오후 5시에 마칩니다. 입장료는 미정입니다.'
 const guide='제공된 사실만 반영하고, 확인되지 않은 정보는 단정하지 마세요.'
+function selectedText(answer:string, first:boolean){
+ const parts=answer.split(/^[ \t]*(?:#{1,6}[ \t]*)?(?:\*{1,2})?\[수정안\](?:\*{1,2})?[ \t]*[：:]?[ \t]*/m)
+ const body=first||parts.length===1?answer:parts.at(-1)||''
+ return body.replace(/\*\*([^\n]+?)\*\*/g,'$1').trim()
+}
 export default function StudioPair({reviews}:{reviews:Review[]}) {
  const [provider,setProvider]=useState<Provider>('chatgpt')
  const [task,setTask]=useState<Task>('draft')
  const [language,setLanguage]=useState('영어')
  const [before,setBefore]=useState('')
- const instruction=guide
+ const [instruction,setInstruction]=useState(guide)
  const [item,setItem]=useState('')
  const [draft,setDraft]=useState<ResponseText|null>(null)
  const [review,setReview]=useState<ResponseText|null>(null)
@@ -24,20 +29,21 @@ export default function StudioPair({reviews}:{reviews:Review[]}) {
  const [revision,refresh]=useState(0)
  const lock=useRef(false)
  const selected=reviews.find(r=>r.id+'@'+r.version===item)
- const stale=!!item&&(!selected||selected.status!=='게시함')
+ const manual=item==='manual'
+ const stale=!!item&&!manual&&(!selected||selected.status!=='게시함')
  const other:Provider=provider==='chatgpt'?'claude':'chatgpt'
  const target=draft?other:provider
  const reset=()=>{setDraft(null);setReview(null);setChoice('');setConsent(false);setNote('')}
  const load=(value:string)=>{
    const r=reviews.find(x=>x.id+'@'+x.version===value)
-   setItem(r?value:'');setBefore(r?[r.title,r.caption].filter(Boolean).join('\n'):value==='example'?sample:'')
+   setInstruction(guide);setItem(r||value==='manual'?value:'');setBefore(r?[r.title,r.caption].filter(Boolean).join('\n'):value==='example'?sample:'')
    reset()
  }
  async function run(){
-   if(lock.current||!consent||stale||review||!before.trim())return
+   if(lock.current||!consent||stale||review||!before.trim()||!instruction.trim())return
    lock.current=true; setBusy(true);setNote('')
    try{
-    const result=await studioText({provider:target,task,ref:item||'example',confirmed:consent,before:before.trim(),instruction:(task==='translate'?language+' 번역. ':'')+instruction.trim(),prior:draft?.after})
+    const result=await studioText({provider:target,task,ref:item||'example',confirmed:consent,confirmedFor:manual?target:undefined,before:before.trim(),instruction:(task==='translate'?language+' 번역. ':'')+instruction.trim(),prior:draft?.after})
     if(draft)setReview(result);else setDraft(result)
     setNote(names[target]+' 작업을 마쳤습니다. 원본은 그대로입니다.')
    }catch(e){setNote(e instanceof Error?e.message:'요청을 완료하지 못했습니다.')}
@@ -45,21 +51,21 @@ export default function StudioPair({reviews}:{reviews:Review[]}) {
  }
  const output=(r:ResponseText|null,p:Provider,first:boolean)=><article className="pair-col">
    <div className="pair-row"><h3>{first?'1. 초안':'2. 교차 검토'} · {names[p]}</h3>
-    {r&&<button type="button" disabled={busy} onClick={()=>setChoice((first?r.after:r.after.split('[수정안]').pop()||r.after).trim())}>{first?'초안':'수정안'} 선택</button>}</div>
+    {r&&<button type="button" disabled={busy} onClick={()=>setChoice(selectedText(r.after,first))}>{first?'초안':'수정안'} 선택</button>}</div>
    {r?<><div className="pair-output">{r.after}</div><small>{r.model} · 입력 {r.input} · 출력 {r.output} · ${r.usd.toFixed(9)}</small></>:<p className="pair-empty">{first?'자료와 작업을 선택한 뒤 전송 내용을 확인하세요.':'첫 답변을 확인하고 직접 요청하면 다른 모델이 원문과 대조합니다.'}</p>}
  </article>
  return <div className="pair-studio"><div className="pair-wrap">
    <div className="pair-row"><h2>AI 협업</h2><button type="button" disabled={busy} onClick={()=>load('')}>새 작업</button></div>
-   <p className="pair-hint">관리자 시범 운영 · 공개 게시물 또는 가상 예제만 전송합니다. 발행 및 저장은 기존 검수 절차를 따릅니다.</p>
+   <p className="pair-hint">관리자 시범 운영 · 직접 입력한 초안, 공개 게시물 또는 가상 예제를 사용합니다. 두 번째 AI는 교차 검토를 누를 때만 호출됩니다. 자동 저장·발행되지 않습니다.</p>
    <div className="pair-grid">
     <div className="pair-col">
-      <div className="pair-row"><b>자료 준비</b><button type="button" disabled={busy} onClick={()=>load('example')}>가상 예제 불러오기</button></div>
+      <div className="pair-row"><b>자료 준비</b><div className="pair-actions"><button type="button" disabled={busy||manual} onClick={()=>load('manual')}>초안 직접 입력</button><button type="button" disabled={busy} onClick={()=>load('example')}>가상 예제 불러오기</button></div></div>
       <select aria-label="공개된 자료 선택" value={item} disabled={busy} onChange={e=>load(e.target.value)}>
-        <option value="">게시한 글 불러오기</option>
+        <option value="">게시한 글 불러오기</option><option value="manual">초안 직접 입력</option>
         {reviews.filter(r=>r.status==='게시함'&&r.posted_at&&r.caption&&r.title.length+r.caption.length<3000&&/^https:\/\/(www\.)?(thewklyn\.com|instagram\.com|youtube\.com|tiktok\.com)\//i.test(r.posted_url||'')).map(r=><option key={r.id} value={r.id+'@'+r.version}>{r.kind} · {r.title}</option>)}
       </select>
-      <label>보낼 원문 · {before.length.toLocaleString()}자<textarea rows={6} maxLength={3000} value={before} placeholder="가상 예제 또는 공개된 게시물을 선택하세요." readOnly/></label>
-      <small>개인정보·계약 조건·비공개 정보가 포함되면 전송하지 마세요.</small>
+      <label>보낼 원문 · {before.length.toLocaleString()}자<textarea rows={6} maxLength={3000} value={before} placeholder={manual?"외부로 보낼 수 있는 초안만 입력하세요.":"초안 직접 입력, 가상 예제 또는 공개 게시물을 선택하세요."} readOnly={!manual||busy} onChange={e=>{setBefore(e.target.value);reset()}}/></label>
+      <small>급여·손익·계약서·개인정보·비밀 키와 기밀 자료는 입력하거나 전송하지 마세요.</small>
     </div>
     <div className="pair-col">
       <div className="pair-actions">
@@ -67,9 +73,9 @@ export default function StudioPair({reviews}:{reviews:Review[]}) {
        <select aria-label="협업 순서" value={provider} disabled={busy} onChange={e=>{setProvider(e.target.value as Provider);reset()}}><option value="chatgpt">ChatGPT → Claude</option><option value="claude">Claude → ChatGPT</option></select>
        {task==='translate'&&<select aria-label="번역 언어" value={language} disabled={busy} onChange={e=>{setLanguage(e.target.value);reset()}}>{['영어','일본어','중국어 간체','중국어 번체'].map(x=><option key={x}>{x}</option>)}</select>}
       </div>
-      <label>작업 지시<textarea rows={3} maxLength={470} value={instruction} readOnly/></label>
+      <label>작업 지시<textarea rows={3} maxLength={470} value={instruction} readOnly={!manual||busy} onChange={e=>{setInstruction(e.target.value);reset()}}/></label>
       {stale&&<p className="pair-warn">원본 버전이 바뀌었습니다. 다시 선택하세요.</p>}
-      {!review?<><label><input type="checkbox" checked={consent} disabled={busy} onChange={e=>setConsent(e.target.checked)}/> {target==='chatgpt'?'OpenAI':'Anthropic'}에 원문·지시{draft?'와 첫 답변':''}를 보내도 되는지 확인했습니다.</label>
+      {!review?<><label><input type="checkbox" checked={consent} disabled={busy} onChange={e=>setConsent(e.target.checked)}/> 원문과 작업 지시{draft?', 첫 답변':''}에 민감한 정보가 없으며 {target==='chatgpt'?'OpenAI':'Anthropic'}에 보내도 됨을 확인했습니다.</label>
       <button className="pair-primary" type="button" disabled={!consent||busy||stale||!before.trim()||!instruction.trim()||before.length>3000} onClick={()=>void run()}>{busy?'처리 중…':names[target]+(draft?' 교차 검토':' 초안 만들기')}</button></>:<p>두 결과 중 채택할 문구를 선택하세요.</p>}
       <p role="status" className={note&&!note.includes('마쳤습니다')?'pair-warn':'pair-hint'}>{note}</p>
     </div>
