@@ -4,7 +4,7 @@
 @Q #wkz-a .hero .qk>div>button{--sc:#fff!important;background:#fff!important;color:#000!important;-webkit-text-fill-color:#000!important;border:2px solid #000!important}
 @Q #wkz-a .hero .qk>div>button:is(:hover,:focus-visible,[aria-pressed=true]){--sc:#2340e8!important;background:#2340e8!important;color:#fff!important;-webkit-text-fill-color:#fff!important}
 /* 구역 제목: 노란 형광펜 */
-@Q :is(#wkz-a,#wkz-b) .sh h2{width:fit-content;background:linear-gradient(transparent 62%,#ffe100 62%,#ffe100 94%,transparent 94%)!important}
+@Q :is(#wkz-a,#wkz-b) .sh h2{width:fit-content;background:none!important;box-shadow:inset 0 -.42em #ffe100!important}
 /* 매체 = 노랑, 제작 = 파랑 */
 @Q #wkz-a .roles .role:first-child .stk{--sc:#ffe100!important;background:#ffe100!important;color:#000!important;-webkit-text-fill-color:#000!important}
 @Q #wkz-a .roles .role:last-child .stk{--sc:#2340e8!important;background:#2340e8!important;border-color:#2340e8!important;color:#fff!important;-webkit-text-fill-color:#fff!important}
@@ -28,4 +28,4 @@
 /* 접수 양식: 고른 칸과 접수 단추는 파랑 */
 @Q .ezq button[aria-checked=true],@Q .wkxq button[aria-pressed=true]{--sc:#2340e8!important;background:#2340e8!important;border-color:#2340e8!important;color:#fff!important;-webkit-text-fill-color:#fff!important}
 @Q a._input_form_submit{--sc:#2340e8!important;background:#2340e8!important;border-color:#2340e8!important;color:#fff!important;-webkit-text-fill-color:#fff!important}
-@Q .text-table>div>h3{width:fit-content;background:linear-gradient(transparent 62%,#ffe100 62%,#ffe100 94%,transparent 94%)!important}
+@Q .text-table>div>h3{width:fit-content;background:none!important;box-shadow:inset 0 -.42em #ffe100!important}
