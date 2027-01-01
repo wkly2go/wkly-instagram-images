@@ -1,6 +1,7 @@
 // 그림과 wk-street.css · wk-newyear.css 를 ../wk-street.js 한 파일로 묶음: node erp/supabase/homepage/street/build.mjs
 import { readFileSync as r, writeFileSync } from 'node:fs'
 const d = new URL('.', import.meta.url), f = (n) => r(new URL(n, d), 'utf8').trim()
+const inq = f('inquiry-color.css').replace(/\/\*[\s\S]*?\*\/\n?/g, '').replace(/@Q/g, 'html:not(' + '#_'.repeat(20) + ')')
 writeFileSync(new URL('../wk-street.js', d), `/* wk-street · 팝업 거리 그림 (2027-01-01 대표 '세 곳 모두 넣기' · '새 디자인 반영해')
    자리: 홈 맨 아래 문의 상자 · 홈을 뺀 쪽의 바닥글 위에 같은 문의 상자(10:42 대표 '메인의 문의하기를 다른 메뉴에도 적용해'· 글과 여는 곳만 쪽에 맞추고 모양과 간격은 모든 쪽이 같음, 11:21 대표 '하단 디자인은 모든 페이지 공통으로') · 레터 구독 창 위 · 홈 '팝업 현황' 상자 바탕 노랑(10:43)
    2027-01-01 10:00(한국)부터 보임. 그 전에 보려면 주소에 ?wkst=1
@@ -20,8 +21,10 @@ u=function(s){return 'url("data:image/svg+xml,'+encodeURIComponent(s)+'")'},s=do
 s.id='wk-street-css';
 s.textContent=':root{--wk-street-band:'+u(B)+';--wk-street-row:'+u(R)+'}'+${JSON.stringify(f('wk-street.css'))};
 if(ny)s.textContent+=':root{--wk-nypair:'+u(P)+';--wk-nyline:'+u(I)+';--wk-nypair-r:'+q(P)+';--wk-nyline-r:'+q(I)+'}'+${JSON.stringify(f('wk-newyear.css'))};
-document.head.appendChild(s);
 var PP=location.pathname.replace(/\\/+$/,'').toLowerCase(),OFF=/[?&]embed=/.test(location.search);
+/* 문의하기 쪽의 키컬러(1/1 21:05 대표 '이페이지도 색을 넣어 키컬러를 적용해') */
+if(PP==='/inquiry')s.textContent+=${JSON.stringify(inq)};
+document.head.appendChild(s);
 /* 문의 상자를 두는 쪽만 적음: [제목, 설명, 주소]. 여기 없는 쪽(문의하기 · 매거진 글과 목록 · 자기 문의 칸이 있는 공간 상세)에는 상자 없이 바닥글만 같은 간격으로 옴(1/1 12:51 대표 '문의하기가 필요없는 곳들이 있고 중복된 페이지도 있어 검토해서 삭제해줘') */
 var T={'/schedule':['팝업 일정 등록·홍보 문의','오픈할 팝업을 스케줄에 올리고 기사와 SNS로 소개합니다.','/inquiry?kind=promo#form'],
 '/space':['팝업 공간 대관 문의','지역, 면적, 기간, 예산에 맞는 공간을 찾고 대관을 상담합니다.','/inquiry?kind=space#form'],
