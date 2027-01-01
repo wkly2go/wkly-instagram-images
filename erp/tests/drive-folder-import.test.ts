@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { categoryOf, folderYear, followFolder, holdingName, holdingStatus, importable, isYearGroup, movePlace, parseProjectFolder, rollsOver } from '../supabase/functions/gdrive/folders.ts'
+import { categoryOf, folderYear, followFolder, gatherReady, holdingName, holdingStatus, importable, isYearGroup, movePlace, parseProjectFolder, rollsOver } from '../supabase/functions/gdrive/folders.ts'
 
 test('프로젝트 폴더 이름 → 연번 · 이름', () => {
   assert.deepEqual(parseProjectFolder('AR2611-15 성수 향수 팝업 - 케이월드미디어', 'AR'), { code: 'AR2611-15', division: 'AR', name: '성수 향수 팝업 - 케이월드미디어' })
@@ -109,4 +109,14 @@ test('지난 해 묶음은 보관 폴더 안에서도 찾아 상태를 따라간
   const gdrive = readFileSync(new URL('../supabase/functions/gdrive/index.ts', import.meta.url), 'utf8')
   assert.match(gdrive, /find\(archiveName\(year\), 'root'\)/)
   assert.match(gdrive, /findGroup\(division, y\)/)
+})
+
+test('지난 해 묶음 모으기: 게시가 끝난 뒤 한 번만, 모르면 기다린다', () => {
+  const g = { year: 2026, after: '2027-01-01T12:40:00Z', slots: ['a'] }
+  const now = Date.parse('2027-01-01T12:45:00Z'), idle = { slots: 0, posts: 0, jobs: 0 }
+  assert.ok(gatherReady(g, now, idle))
+  assert.ok(!gatherReady(g, Date.parse('2027-01-01T12:00:00Z'), idle))
+  for (const k of ['slots', 'posts', 'jobs'] as const) for (const v of [1, null]) assert.ok(!gatherReady(g, now, { ...idle, [k]: v }))
+  assert.ok(!gatherReady({ ...g, done: 'x' }, now, idle) && !gatherReady(null, now, idle))
+  assert.ok(!gatherReady({ ...g, year: 2027 }, now, idle) && !gatherReady({ year: 2026 }, now, idle))
 })
