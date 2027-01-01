@@ -86,7 +86,7 @@ test("제작 화면: 첫 화면은 자동 생성, 예전 주소는 계속 열리
   for (const p of ['home', 'letter', 'backlink']) assert.equal(makeKind(q(`s=make&p=${p}`), false), p)
   const nav = MAKE_NAV.flatMap(g => g.items.map(i => i.key))
   assert.equal(new Set(nav).size, nav.length, '같은 화면으로 가는 칸이 둘이면 안 됨')
-  assert.deepEqual(MAKE_NAV.map(g => g.items.length), [2, 9], '칸 수를 바꾸면 AutoWeek.css .mk 도 빈칸이 없게 고칠 것')
+  assert.deepEqual(MAKE_NAV.map(g => g.items.length), [3, 9], '칸 수를 바꾸면 AutoWeek.css .mk 도 빈칸이 없게 고칠 것')
   assert.equal(makeKind(q('m=six'), false), 'auto')
   assert.equal(makeKind(q('m=six'), true), 'six')
   assert.equal(makeKind(q('week=2026-12-21'), false), 'carousel')
