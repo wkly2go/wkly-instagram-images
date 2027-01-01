@@ -24,3 +24,5 @@ html.wkp-home #wkv2 a.c-inq::before{left:0;right:0;height:84px;background:var(--
 @media(max-width:1400px){:is(html,#_#_#_#_#_#_) #doz_footer_wrap a.wk-inqm{padding-bottom:98px!important}#doz_footer_wrap a.wk-inqm::before{left:0;right:0;height:84px;background:var(--wk-street-band) center bottom/auto 84px repeat-x}}
 @media(max-width:990px){:is(html,#_#_#_#_#_#_) #doz_footer_wrap a.wk-inqm{width:calc(100% - 30px)}}
 @media(max-width:767px){:is(html,#_#_#_#_#_#_) #doz_footer_wrap a.wk-inqm{gap:14px;margin:20px 18px 32px 12px!important;padding:16px 12px 98px!important;box-shadow:6px 6px 0 -1.25px #fff,6px 6px 0 0 #000!important}:is(html,#_#_#_#_#_#_) #doz_footer_wrap a.wk-inqm .h{font-size:22px!important;letter-spacing:-.03em!important}:is(html,#_#_#_#_#_#_) #doz_footer_wrap a.wk-inqm .p{margin-top:6px;font-size:15px!important}:is(html,#_#_#_#_#_#_) #doz_footer_wrap a.wk-inqm .go{padding:11px 18px;font-size:15px!important}}
+/* 팝업프로젝트 쪽: 바닥글이 -16px 올라와 있어(숨긴 상자의 아래 여백 48px 몫까지) 줄이 본문에 걸치던 것 */
+:is(html,#_#_#_#_#_#_).wk-inqm-pf #doz_footer_wrap{margin-top:32px!important}
