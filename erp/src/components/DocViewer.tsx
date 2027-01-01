@@ -16,7 +16,7 @@ const PdfPages = lazy(() => import('./PdfPages'))
 const PdfCover = lazy(() => import('./PdfCover'))
 const day = (iso: string) => new Date(iso).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric' })
 
-function useDocUrl(doc: CompanyDoc, on = true) {
+function useDocUrl(doc: CompanyDoc, on = true, load?: () => Promise<string>) {
   const { api } = useApp()
   const [url, setUrl] = useState<string | null>(null)
   const [bad, setBad] = useState(false)
@@ -24,14 +24,15 @@ function useDocUrl(doc: CompanyDoc, on = true) {
     if (!on) return
     let alive = true
     setUrl(null); setBad(false) // '파일 바꾸기' 뒤에는 옛 파일이 지워져 있으니 새 파일의 주소를 다시 받는다
-    api.companyDocUrl(doc).then(u => alive && setUrl(u), () => alive && setBad(true))
+    const from = load ? load() : api.companyDocUrl(doc)
+    from.then(u => alive && setUrl(u), () => alive && setBad(true))
     return () => { alive = false }
-  }, [api, doc.id, doc.file_path, on]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [api, doc.id, doc.file_path, on, load]) // eslint-disable-line react-hooks/exhaustive-deps
   return { url, bad }
 }
 
-export function DocViewer({ doc, onClose, onShare, onDownload }: { doc: CompanyDoc; onClose: () => void; onShare?: () => void; onDownload: () => void }) {
-  const { url, bad } = useDocUrl(doc)
+export function DocViewer({ doc, load, onClose, onShare, onDownload }: { doc: CompanyDoc; /** 주소를 따로 받는 자료(보안 문서) */ load?: () => Promise<string>; onClose: () => void; onShare?: () => void; onDownload: () => void }) {
+  const { url, bad } = useDocUrl(doc, true, load)
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('.scrim')) onClose() }
     const was = document.body.style.overflow
@@ -74,6 +75,16 @@ export function DocCover({ doc, label, onView }: { doc: CompanyDoc; label?: stri
 }
 
 /** 자료 카드(모든 자료가 이 모양): 첫 장 그림 · 이름 · 보기 · 공유 · 내려받기. 화면에 들어올 때만 첫 장을 받는다. 그림이 없는 형식은 형식 이름 */
+/** 목록의 표 — 열 자리는 자료실 모든 탭에서 같다 */
+export function DocTable({ children }: { children: ReactNode }) {
+  return (
+    <div className="doc-list"><table>
+      <colgroup><col className="c-name" /><col className="c-cat" /><col className="c-type" /><col className="c-size" /><col className="c-co" /><col className="c-who" /><col className="c-day" /><col className="c-acts" /></colgroup>
+      <thead><tr><th>이름</th><th>분류</th><th>형식</th><th className="dl-num">크기</th><th>회사</th><th>올린 사람</th><th className="dl-num">날짜</th><th aria-label="할 수 있는 일" /></tr></thead>
+      {children}
+    </table></div>
+  )
+}
 export interface DocItemProps { doc: CompanyDoc; /** 내려받는 파일이 다르면(효과 버전의 PDF) 그것 */ down?: CompanyDoc; who: string; day: string; openLabel?: string; children?: ReactNode; onView: () => void; onShare?: () => void; onDownload: () => void; onEdit?: () => void; onRemove?: () => void }
 /** 목록의 한 줄 (2027-01-01 대표 '카드형태와 목록형태로 볼수 있게') — 카드와 같은 정보 · 같은 단추. 좁은 칸에서는 분류 · 형식 · 회사 · 올린 사람이 이름 아래 한 줄로 내려감 */
 export function DocRow({ doc, down, who, day, openLabel, children, onView, onShare, onDownload, onEdit, onRemove }: DocItemProps) {

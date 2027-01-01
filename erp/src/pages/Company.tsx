@@ -1,6 +1,7 @@
 // 회사 자료실 /company (2026-11-29 대표 '프로그램 구독정보 와 회사 자료, 양식을 저장 페이지를 만들어')
 //  - 회사 자료 · 양식(따로 둔 탭 · 2027-01-01 대표 '문서 양식들은 별도로 보관할거야'): 팀원 모두 보고 올림 ('관리자만 보기'로 올린 파일은 관리자에게만)
 //  - 사업계획서는 회사 자료 안의 한 묶음(2027-01-01 대표 '사업계획서를 회사 양식에 포함시켜'). 예전 주소 ?tab=plans 도 여기를 연다. 팀별 계획이 있으면 아래에 이어 보임(components/BusinessPlans.tsx)
+//  - 보안 문서: 승인받은 사람만, 비밀번호를 넣어야 열림(2027-01-01 · components/SecureDocs.tsx)
 //  - 프로그램 구독: 관리자만 (요금 · 결제일 · 계정 · 비밀번호는 넣지 않음)
 import { OFFICE_URL, officeKind, openOffice } from '../lib/office'
 import { Suspense, lazy, useRef, useState } from 'react'
@@ -11,7 +12,7 @@ import { useRouter } from '../lib/router'
 import { COMPANIES, CYCLES, SUB_GROUPS, DOC_CATEGORIES, DOC_KINDS, docsOfTab, groupsOfTab, tabOf, MAX_FILE, PLAN_CATEGORY, daysLeft, docsFilter, docsGrouped, defaultGroups, isPlan, looksLikePlan, driveWanted, fileSize, isAccountOnly, isBought, money, subGroup, subProblem, subTotal,
   type CompanyDoc, type DocGroupRow, type DocTab, type CompanyDocInput, type CompanyName, type CompanySub, type CompanySubInput, type DocKind, type SubGroup } from '../lib/companyApi'
 import { docToDownload, docsShown, sameKindFile } from '../lib/companyPairs'
-import { DocCard, DocRow, DocShareModal, DocViewer, type DocItemProps } from '../components/DocViewer'
+import { DocCard, DocRow, DocShareModal, DocTable, DocViewer, type DocItemProps } from '../components/DocViewer'
 import { isImage, isPdf, isWeb } from '../lib/docShare'
 import { SubMailLog, SubsSyncBar } from '../components/CompanySubsSync'
 import { Chip, Empty, Loading, Modal, SectionHead } from '../components/ui'
@@ -24,25 +25,28 @@ const savedList = () => { try { return localStorage.getItem(VIEW_KEY) === 'list'
 const canView = (d: CompanyDoc) => isPdf(d.file_name, d.mime) || isImage(d.file_name, d.mime) || isWeb(d.file_name)
 const fileTitle = (name: string) => name.normalize('NFC').replace(/(\.web)?\.[^.]+$/i, '')
 const BusinessPlans = lazy(() => import('../components/BusinessPlans'))
+const SecureDocs = lazy(() => import('../components/SecureDocs'))
 const DocArrange = lazy(() => import('../components/DocArrange'))
 const PortfolioUpdate = lazy(() => import('../components/PortfolioUpdate'))
 const day = (s: string | null) => (s ? `${s.slice(5, 7)}/${s.slice(8, 10)}` : '–')
 const BLANK_SUB: CompanySubInput = { name: '', company: '공통', plan: '', amount: 0, currency: 'KRW', cycle: '월', renew_on: null, account: '', pay_with: '', used_by: '', url: '', memo: '', active: true }
 
 export default function CompanyPage() {
-  const { me } = useApp()
+  const { api, me } = useApp()
+  const secure = useAsync(() => api.secureDocs().then(s => s.state()).then(s => s.allowed), [api], false)
   const admin = me.role === 'admin'
   const { query, navigate } = useRouter()
   const want = query.get('tab')
-  const tab = want === 'forms' || (want === 'subs' && admin) ? want : 'docs'
+  const tab = want === 'forms' || want === 'secure' || (want === 'subs' && admin) ? want : 'docs'
   return (
     <div className="col gap-12 company-page">
       <div className="row wrap gap-6" role="tablist" aria-label="회사 자료실">
         <Chip active={tab === 'docs'} onClick={() => navigate('/company')}>회사 자료</Chip>
         <Chip active={tab === 'forms'} onClick={() => navigate('/company?tab=forms')}>양식</Chip>
+        {(secure.data || tab === 'secure') && <Chip active={tab === 'secure'} onClick={() => navigate('/company?tab=secure')}><Lock size={12} /> 보안 문서</Chip>}
         {admin && <Chip active={tab === 'subs'} onClick={() => navigate('/company?tab=subs')}>프로그램 구독</Chip>}
       </div>
-      {tab === 'subs' ? <Subs /> : tab === 'forms' ? <Docs key="forms" tab="forms" admin={admin} /> : <><Docs key="docs" tab="docs" admin={admin} /><Suspense fallback={null}><BusinessPlans /></Suspense></>}
+      {tab === 'subs' ? <Subs /> : tab === 'secure' ? <Suspense fallback={<Loading />}><SecureDocs /></Suspense> : tab === 'forms' ? <Docs key="forms" tab="forms" admin={admin} /> : <><Docs key="docs" tab="docs" admin={admin} /><Suspense fallback={null}><BusinessPlans /></Suspense></>}
     </div>
   )
 }
@@ -131,14 +135,12 @@ function Docs({ tab, admin }: { tab: DocTab; admin: boolean }) {
       </div>
       {docs.error ? <Empty>불러오지 못했습니다. {docs.error}</Empty> : docs.loading ? <Empty>불러오는 중</Empty>
         : !list.length ? <Empty>{mine.length ? '맞는 자료가 없습니다.' : forms ? '아직 보관한 양식이 없습니다. 자주 쓰는 견적서 · 계약서 양식부터 올려 보세요.' : '아직 올린 자료가 없습니다. 자주 찾는 회사 서류부터 올려 보세요.'}</Empty>
-        : asList ? <div className="doc-list"><table>
-          <colgroup><col className="c-name" /><col className="c-cat" /><col className="c-type" /><col className="c-size" /><col className="c-co" /><col className="c-who" /><col className="c-day" /><col className="c-acts" /></colgroup>
-          <thead><tr><th>이름</th><th>분류</th><th>형식</th><th className="dl-num">크기</th><th>회사</th><th>올린 사람</th><th className="dl-num">날짜</th><th aria-label="할 수 있는 일" /></tr></thead>
+        : asList ? <DocTable>
           {blocks.map(({ group, docs: rows }) => <tbody key={group.id}>
             <tr className="grp"><th colSpan={8} scope="rowgroup"><div><b>{group.name}</b> <i>{rows.length}</i>{updateBtn(group.id)}</div></th></tr>
             {rows.map(d => <DocRow key={d.id} {...item(d)} />)}
           </tbody>)}
-        </table></div>
+        </DocTable>
         : blocks.map(({ group, docs: rows }) => <section key={group.id} className="doc-group" aria-label={group.name}>
           <h3 className="doc-group-h">{group.name} <span>{rows.length}</span>{updateBtn(group.id)}</h3>
           <div className={`doc-cards${rows.length > 2 ? ' fill' : ''}`}>{rows.map(d => <DocCard key={d.id} {...item(d)} />)}</div></section>)}
