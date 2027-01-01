@@ -70,6 +70,11 @@ export async function letterNow(api: Pick<Api, 'letter' | 'letterWeek'>, issue: 
   const doc = kept ?? fill(base, await api.letterWeek(base.from, base.to)), asked = review?.status === '수정 요청'
   return { doc, revision: row?.revision ?? 0, asked, block: [...(asked ? ['수정 요청을 받은 호입니다. 고친 뒤 다시 확인해 주세요.'] : []), ...letterIssues(doc).filter(x => x.block).map(x => x.text)] }
 }
+/** 트렌드는 SNS 창에서 홈페이지 글까지 함께 나가니, 그 편이 확인을 기다리는 동안은 글을 따로 세지 않음 (한 편이 두 건으로 보이지 않게) */
+export const apartHome = (home: HomeTodo[], slots: Pick<AutoSlot, 'studio_id'>[], trends: Pick<TrendHead, 'id' | 'studio_id'>[]): HomeTodo[] => {
+  const on = new Set(slots.map(s => s.studio_id).filter(Boolean)), with_ = new Set(trends.filter(t => on.has(t.studio_id)).map(t => t.id))
+  return home.filter(t => t.target.kind !== 'trend' || !with_.has(t.target.id))
+}
 export function readyLine(slots: AutoSlot[], home: HomeTodo[], letter: string | null, mails: number, permits: PermitTodo[] = []): Ready[] {
   return [
     ...slots.map(slot => ({ key: slot.id, kind: 'sns' as const, slot })),

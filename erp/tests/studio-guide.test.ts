@@ -1,4 +1,4 @@
-// 제작소 사용법: 메뉴 열두 칸의 안내가 모두 있고, 적힌 단추 이름이 화면에 실제로 있는지
+// 제작소 사용법: 메뉴 열한 칸의 안내가 모두 있고, 적힌 단추 이름이 화면에 실제로 있는지
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'

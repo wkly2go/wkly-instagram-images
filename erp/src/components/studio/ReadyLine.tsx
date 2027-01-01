@@ -8,7 +8,7 @@ import { addDays } from '../../lib/date'
 import type { AutoSlot } from '../../lib/studio/autoWeekApi'
 import type { HomePost } from '../../lib/studio/homePostApi'
 import { mondayFrom } from '../../lib/studio/letter'
-import { homeTodo, letterDue, letterNow, READY_NAME, readyCounts, readyHome, readyLine, readyPermits, readySlots, type HomeHeads, type HomeTodo, type PermitTodo, type Ready } from '../../lib/studio/readyLine'
+import { apartHome, homeTodo, letterDue, letterNow, READY_NAME, readyCounts, readyHome, readyLine, readyPermits, readySlots, type HomeHeads, type HomeTodo, type PermitTodo, type Ready } from '../../lib/studio/readyLine'
 import { canSend, sortOutreach, type Outreach } from '../../lib/studio/outreachApi'
 import { Button } from '../ui'
 
@@ -34,7 +34,7 @@ export function useReadyLine(slots: AutoSlot[], reviews: Review[], today: string
   // 먼저 올린 팝업 스케줄의 이미지 허락 메일: 받는 곳이 있는 것만
   const permits = useAsync(async () => (heads.data ? readyPermits(api, heads.data.popups, today) : []), [api, heads.data, today], [] as PermitTodo[])
   const queue = useMemo(() => sortOutreach(mails.data).filter(canSend), [mails.data])
-  const line = useMemo(() => readyLine(readySlots([slots, ahead.data], reviews, today), home.filter((t: HomeTodo) => good.includes(t.key)), go, queue.length, permits.data), [slots, ahead.data, reviews, today, home, good, go, queue.length, permits.data])
+  const line = useMemo(() => { const list = readySlots([slots, ahead.data], reviews, today); return readyLine(list, apartHome(home.filter((t: HomeTodo) => good.includes(t.key)), list, heads.data?.trends ?? []), go, queue.length, permits.data) }, [heads.data, slots, ahead.data, reviews, today, home, good, go, queue.length, permits.data])
   // 방금 누른 것은 다시 읽기 전에도 바로 빠짐. 목록에서 사라지면 잊음(다시 만들어 올라오면 또 보이게)
   const [gone, setGone] = useState<string[]>([])
   useEffect(() => { setGone(v => (v.some(k => !line.some(x => x.key === k)) ? v.filter(k => line.some(x => x.key === k)) : v)) }, [line])

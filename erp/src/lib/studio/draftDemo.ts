@@ -1,7 +1,8 @@
 // 저절로 쓴 원고 체험 모드 — AI 를 부르지 않는다. 글과 곳은 모두 지어낸 예시
 import { ApiError } from '../api'
 import type { Draft, DraftApi } from './draftApi'
-import { weekOf, weekSpots, type Line } from './weekPlan'
+import { weekOf } from './model'
+import { weekSpots, type Line } from './weekPlan'
 
 const day = (n: number) => new Date(Date.now() + 9 * 3600_000 + n * 86400_000).toISOString().slice(0, 10)
 const base: Omit<Draft, 'id' | 'day'> = { kind: 'post', line: 'curation', form: '', status: '확인 대기', stage: '끝', title: '', topic: null, doc: null, checks: [], note: '', error: '', article_id: null, url: null, revision: 1, updated_at: new Date().toISOString() }
@@ -36,7 +37,7 @@ export function createDemoDraftApi(): DraftApi {
   const put = (id: string, x: Partial<Draft>) => { list = list.map(d => (d.id === id ? { ...d, ...x, updated_at: new Date().toISOString() } : d)) }
   const find = (id: string) => { const d = list.find(x => x.id === id); if (!d) throw new ApiError('없는 글입니다.'); return d }
   // 한 주 편성 체험의 편(autoWeekDemo 의 demo-a번호)과 잇는다
-  const week = weekOf(day(2)), spots = weekSpots(week)
+  const week = weekOf(new Date(Date.now() + 2 * 86400_000)), spots = weekSpots(week)
   const tie = (id: string, line: Line, form?: string) => {
     const n = spots.findIndex(s => s.line === line && (form === undefined || s.form === form) && s.day >= day(0)), s = spots[n]
     if (s) put(id, { slot_id: `demo-a${n}`, form: s.form, day: s.day, slot: { status: '확인 대기', day: s.day, hm: s.hm, review_id: null, studio_id: `demo-auto-${n}`, job_id: null } })
