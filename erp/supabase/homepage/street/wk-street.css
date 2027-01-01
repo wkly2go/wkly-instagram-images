@@ -1,0 +1,27 @@
+/* 홈페이지 팝업 거리 그림: ① 홈 문의 상자 ② 홈을 뺀 모든 쪽의 바닥글 위 문의 상자(#wk-inqz .wk-inqm) ③ 레터 구독 창 */
+html.wkp-home #wkv2 a.c-inq{position:relative;--sc:#ffe100!important;background-color:#ffe100!important}
+html.wkp-home #wkv2 a.c-inq::before{content:"";position:absolute;left:530px;right:190px;bottom:0;height:104px;background:var(--wk-street-row) right bottom/auto 104px no-repeat;pointer-events:none}
+html.wkp-home #wkv2 a.c-inq>*{position:relative}
+@media(max-width:1400px){
+:is(html,#_#_#_#_#_#_) #wkv2 a.c-inq{padding-bottom:98px!important}
+html.wkp-home #wkv2 a.c-inq::before{left:0;right:0;height:84px;background:var(--wk-street-band) center bottom/auto 84px repeat-x}
+}
+.wk-sub-dim .wk-sub-box::before{content:"";display:block;height:104px;margin:-26px -24px 20px;background:#ffe100 var(--wk-street-band) center bottom/auto 92px repeat-x;border-bottom:1.5px solid #000}
+/* 홈 오른쪽 '팝업 현황' 상자 바탕: 회색에서 문의 상자와 같은 노랑으로(2027-01-01 10:43 대표 '이거 배경도 변경해줘') */
+:is(html,#_#_#_#_#_#_) #wkv2 #wkv2-stat{--sc:#ffe100!important;background:#ffe100!important}
+/* 홈의 문의 상자를 다른 메뉴에도(2027-01-01 10:42 대표 '메인의 문의하기를 다른 메뉴에도 적용해'). 값은 홈 상자(#wkv2 a.c-inq)에서 잰 것. 같은 일을 하던 쪽마다의 프로젝트 · 공간 문의 상자는 숨김. 인터뷰 참여(.wk-inqw) · 협업 신청(#wk-s7f .wk-cta2) 상자는 이 상자가 이어받아 숨김(협업 신청서 양식은 그대로 쓰고 단추만 여기로) · 기획 보드 열기(.wi-cta)는 도구라 그대로 둠. 사이트의 중복 정리 코드가 건드리지 않게 c-inq 이름을 쓰지 말 것 */
+:is(html.wk-inqm-on,#_#_#_#_#_#_) .wk-inqx,:is(html.wk-inqm-on,#_#_#_#_#_#_) #wk8 .w8-cta2,:is(html.wk-inqm-on,#_#_#_#_#_#_) .wk-inqw,:is(html.wk-inqm-form,#_#_#_#_#_#_) #wk-s7f .wk-cta2{display:none!important}
+:is(html,#_#_#_#_#_#_) #wk-inqz a.wk-inqm{--sc:#ffe100!important;position:relative;display:flex!important;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:24px;box-sizing:border-box;width:calc(100% - 56px);max-width:1280px;margin:0 auto!important;padding:30px 36px!important;background:#ffe100!important;border:1px solid #000!important;border-radius:0!important;box-shadow:10px 10px 0 -1.25px #fff,10px 10px 0 0 #000!important;color:#000!important;text-align:left;text-decoration:none!important;word-break:keep-all;font-family:"Noto Sans KR",sans-serif!important}
+#wk-inqz a.wk-inqm::before{content:"";position:absolute;left:530px;right:190px;bottom:0;height:104px;background:var(--wk-street-row) right bottom/auto 104px no-repeat;pointer-events:none}
+:is(html,#_#_#_#_#_#_) #wk-inqz a.wk-inqm *{font-family:"Noto Sans KR",sans-serif!important;text-decoration:none!important}
+:is(html,#_#_#_#_#_#_) #wk-inqz a.wk-inqm>*{position:relative}
+:is(html,#_#_#_#_#_#_) #wk-inqz a.wk-inqm .h{display:block;color:#000!important;font-size:28px!important;font-weight:900!important;line-height:1.3!important;letter-spacing:-.045em!important}
+:is(html,#_#_#_#_#_#_) #wk-inqz a.wk-inqm .p{display:block;margin-top:10px;color:#000!important;font-size:16px!important;font-weight:400!important;line-height:1.6!important;letter-spacing:0!important}
+:is(html,#_#_#_#_#_#_) #wk-inqz a.wk-inqm .go{--sc:#000!important;display:flex;flex:none;align-items:center;gap:10px;padding:16px 26px;border-radius:999px!important;background:#000!important;color:#fff!important;-webkit-text-fill-color:#fff!important;font-size:16px!important;font-weight:700!important;line-height:1.7!important;white-space:nowrap}
+@media(max-width:1400px){:is(html,#_#_#_#_#_#_) #wk-inqz a.wk-inqm{padding-bottom:98px!important}#wk-inqz a.wk-inqm::before{left:0;right:0;height:84px;background:var(--wk-street-band) center bottom/auto 84px repeat-x}}
+@media(max-width:767px){:is(html,#_#_#_#_#_#_) #wk-inqz a.wk-inqm{width:calc(100% - 30px);gap:14px;margin:0 18px 0 12px!important;padding:16px 12px 98px!important;box-shadow:6px 6px 0 -1.25px #fff,6px 6px 0 0 #000!important}:is(html,#_#_#_#_#_#_) #wk-inqz a.wk-inqm .h{font-size:22px!important;letter-spacing:-.03em!important}:is(html,#_#_#_#_#_#_) #wk-inqz a.wk-inqm .p{margin-top:6px;font-size:15px!important}:is(html,#_#_#_#_#_#_) #wk-inqz a.wk-inqm .go{padding:11px 18px;font-size:15px!important}}
+/* 하단 공통 규칙(2027-01-01 11:21 대표 '하단 디자인은 모든 페이지 공통으로 동일한 디자인을 사용한다. 규칙으로 저장하고 절대 바꾸지마'): 상자와 바닥글의 모양 · 크기 · 간격은 쪽마다 바꾸지 말 것. 바꿀 수 있는 것은 상자의 글과 여는 곳뿐(build.mjs T). 간격(위 · 아래 32, 휴대폰 24)은 build.mjs fit 한 곳에서 맞춤 */
+#wk-inqz{display:block;position:relative;z-index:1;margin:32px 0 0;padding:0;background:none}
+@media(max-width:767px){#wk-inqz{margin-top:24px}}
+/* 768~990 에서 휴대폰용 바닥글 구역이 본문 끝에 한 번 더 나오던 것 */
+@media(min-width:768px){:is(html.wk-inqm-on,#_#_#_#_#_#_) #s20260413d687f642f68fd{display:none!important}}
