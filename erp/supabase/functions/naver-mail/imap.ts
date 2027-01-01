@@ -71,6 +71,14 @@ export function parseResponse(b: Uint8Array, pos: number): { resp: Resp; next: n
   return { resp: { tag: '*', raw: first, data: stack[0] }, next: i }
 }
 
+/** 네이버 IMAP 은 '아이디'만 받음 — '아이디@naver.com'으로 보내면 로그인을 거절함 (2027-01-01) */
+export function loginId(user: string): string { return user.trim().replace(/@naver\.com$/i, '') }
+
+/** 아이디 · 비밀번호가 거절되면 예약은 여섯 시간 쉼 (10분마다 틀린 비밀번호로 두드리면 네이버가 계정을 막을 수 있음) · 다른 오류는 바로 다음 예약에 다시 */
+export function retryAt(error: string | null | undefined, now: number): string | undefined {
+  return /^로그인 실패/.test(error ?? '') && /\[AUTH|authentication failed|password/i.test(error ?? '') ? new Date(now + 6 * 3600_000).toISOString() : undefined
+}
+
 export function quote(s: string): string { return '"' + s.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"' }
 
 interface Stream { read(p: Uint8Array): Promise<number | null>; write(p: Uint8Array): Promise<number>; close(): void }
