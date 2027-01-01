@@ -185,7 +185,8 @@ const SIGN: Record<Lang, string> = {
   'zh-tw': '作者任職於介紹快閃店與空間的首爾雜誌 THE WKLY，文中連結為該雜誌網站。',
 }
 /** 소속을 밝히는 줄. 늘 글 맨 끝 */
-export const signed = (body: string, lang: Lang) => `${body.replace(SIGN[lang], '').trim()}\n\n${SIGN[lang]}`
+/** 소속 줄을 한 번만 붙인다. 고쳐 쓸 때 본문 첫 줄에 제목을 다시 적는 일이 있어 뺀다 */
+export const signed = (body: string, lang: Lang) => `${body.replace(SIGN[lang], '').replace(/^\s*# [^\n]*\n+/, '').trim()}\n\n${SIGN[lang]}`
 
 // ── 저절로 재는 검사
 export const unit = (lang: Lang) => (lang === 'en' ? '단어' : '자')

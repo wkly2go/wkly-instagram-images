@@ -123,6 +123,9 @@ test('거절하는 글 · 자료 이야기 · 서로 같은 사례는 막음', (
   assert.deepEqual(trend(two, ['가나 광장', '다라 백화점']), [])
   assert.ok(trend(two, ['가나 광장 화면', '가나 광장 무대']).includes('cases'))
 })
+test('본문 첫 줄에 다시 적은 제목은 뺌', () => {
+  assert.equal(signed('# 제목\n\n첫 문단\n\n## 소제목', 'ko'), signed('첫 문단\n\n## 소제목', 'ko'))
+})
 test('방문을 권하지 않는다는 말은 독자에게 보이지 않게 막음', () => {
   assert.ok(trend(LAST + '\n\n곧 끝나므로 방문을 권하지 않고 참고용으로 적는다.').includes('inside'))
 })
