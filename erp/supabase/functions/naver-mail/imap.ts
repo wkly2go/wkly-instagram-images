@@ -71,6 +71,14 @@ export function parseResponse(b: Uint8Array, pos: number): { resp: Resp; next: n
   return { resp: { tag: '*', raw: first, data: stack[0] }, next: i }
 }
 
+/** 네이버 IMAP 은 '아이디'만 받음 — '아이디@naver.com'으로 보내면 로그인을 거절함 (2027-01-01) */
+export function loginId(user: string): string { return user.trim().replace(/@naver\.com$/i, '') }
+
+/** 아이디 · 비밀번호가 거절되면 예약은 여섯 시간 쉼 (10분마다 틀린 비밀번호로 두드리면 네이버가 계정을 막을 수 있음) · 다른 오류는 바로 다음 예약에 다시 */
+export function retryAt(error: string | null | undefined, now: number): string | undefined {
+  return /^로그인 실패/.test(error ?? '') && /\[AUTH|authentication failed|password/i.test(error ?? '') ? new Date(now + 6 * 3600_000).toISOString() : undefined
+}
+
 export function quote(s: string): string { return '"' + s.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"' }
 
 interface Stream { read(p: Uint8Array): Promise<number | null>; write(p: Uint8Array): Promise<number>; close(): void }
@@ -81,15 +89,16 @@ export class Imap {
   private n = 0
   private conn: Stream
   private timeoutMs: number
-  constructor(conn: Stream, timeoutMs = 25_000) { this.conn = conn; this.timeoutMs = timeoutMs }
+  private who: string
+  constructor(conn: Stream, timeoutMs = 25_000, who = '네이버') { this.conn = conn; this.timeoutMs = timeoutMs; this.who = who }
 
   private async fill(): Promise<void> {
     const chunk = new Uint8Array(64 * 1024)
     const read = this.conn.read(chunk)
     let timer: number | undefined
-    const timeout = new Promise<never>((_r, rej) => { timer = setTimeout(() => rej(new Error('네이버 메일 서버 응답이 없습니다.')), this.timeoutMs) as unknown as number })
+    const timeout = new Promise<never>((_r, rej) => { timer = setTimeout(() => rej(new Error(`${this.who} 메일 서버 응답이 없습니다.`)), this.timeoutMs) as unknown as number })
     const got = await Promise.race([read, timeout]).finally(() => clearTimeout(timer))
-    if (got === null) throw new Error('네이버 메일 서버가 연결을 끊었습니다.')
+    if (got === null) throw new Error(`${this.who} 메일 서버가 연결을 끊었습니다.`)
     const rest = this.buf.subarray(this.pos)
     const next = new Uint8Array(rest.length + got)
     next.set(rest); next.set(chunk.subarray(0, got), rest.length)
@@ -104,7 +113,7 @@ export class Imap {
   }
   async greeting(): Promise<void> {
     const r = await this.next()
-    if (!/^\* (OK|PREAUTH)/i.test(r.raw)) throw new Error('네이버 메일 서버 인사가 이상합니다: ' + r.raw.slice(0, 80))
+    if (!/^\* (OK|PREAUTH)/i.test(r.raw)) throw new Error(`${this.who} 메일 서버 인사가 이상합니다: ` + r.raw.slice(0, 80))
   }
   /** send one command; returns its untagged responses; throws on NO/BAD */
   async cmd(text: string, secretArgs = false): Promise<Resp[]> {

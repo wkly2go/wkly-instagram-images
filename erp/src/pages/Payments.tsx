@@ -544,7 +544,7 @@ function Labor({ data, projects }: { data: PayData; projects: Project[] }) {
   }
   return (
     <>
-      <div className="note">결제 대장에서 계약형태가 사업소득(3.3%)·일용근로·4대보험 근로이거나 공사 구분이 '노무비'인 지급 완료 건을 지급일 기준으로 모읍니다. 매달 첫째 주 세무사에게 CSV로 전달하세요.</div>
+      <div className="note">결제 대장에서 계약형태가 사업소득·일용근로·4대보험 근로이거나 공사 구분이 '노무비'인 지급 완료 건을 지급일 기준으로 모읍니다. 매달 첫째 주 세무사에게 CSV로 전달하세요.</div>
       <div className="row wrap">
         <select className="select" style={{ width: 110 }} value={year} onChange={e => setYear(e.target.value)} aria-label="연도">
           {years.map(y => (

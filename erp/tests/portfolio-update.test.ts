@@ -1,7 +1,7 @@
 // 포트폴리오 자동 업데이트 규칙 — 원본에 없는 숫자 · 금액 · 연락처는 넣지 못하고, 사진은 그 글의 본문 사진만
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { isBuilding, isSite, issues, monthOf, noted, overLimit, photosOf, renamed, smaller, sourceOf, toDraft, type Post } from '../supabase/functions/portfolio-update/rules.ts'
+import { isBuilding, isSite, issues, monthOf, noted, overLimit, photosOf, renamed, sameSite, smaller, sourceOf, toDraft, type Post } from '../supabase/functions/portfolio-update/rules.ts'
 
 const IMG = (n: number) => `https://cdn.imweb.me/upload/S1/a${n}.jpg`, ALL = [1, 2, 3, 4].map(IMG)
 const POST: Post = { idx: 1, title: '시험 매장', category: '공간브랜딩', url: 'https://www.thewklyn.com/x', thumb: null, at: null, client: null, period: '2026.07', place: '서울', scope: '시공', story: { overview: '1층과 2층으로 나눴다' } }
@@ -43,6 +43,13 @@ test('건축 관련 글은 후보가 아니고, 매장과 팝업은 남는다', 
   for (const [t, s] of [['Garmin Flagship Store', '디자인 기획·시공'], ['Paris Baguette', '실시설계'], ['Cafe Auburndal', '설계 · 시공 감리']]) assert.equal(at(t, s), true, t)
   assert.equal(at('○○ 팝업 in 호텔', '시공', '팝업스토어'), true)
   assert.equal(isBuilding({ title: '시험', category: null, scope: null }), false)
+})
+test('같은 현장인지 이름으로 본다: 띄어쓰기 · 기호 · 풀어쓴 한글은 달라도 같고, 짧은 말로는 묶지 않는다', () => {
+  assert.equal(sameSite('시험 매장, 성수 팝업', '시험매장 성수팝업'.normalize('NFD')), true)
+  assert.equal(sameSite('Sample Flagship Store', '[시공] SAMPLE FLAGSHIP STORE 이태원'), true)
+  assert.equal(sameSite('성수 팝업', '시험 매장 성수 팝업'), false)
+  assert.equal(sameSite('시험 매장 성수 팝업', '시험 매장 홍대 팝업'), false)
+  assert.equal(sameSite('', '시험 매장'), false)
 })
 test('이름과 연월', () => {
   assert.deepEqual(monthOf(Date.parse('2026-12-31T16:00:00Z')), { long: '2027년 1월', short: '2027.01' })

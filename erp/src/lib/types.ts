@@ -362,6 +362,11 @@ export interface Project {
   closeout_by?: string | null
   /** 끝나는 날이 없는 계속하는 일 — 종료일을 묻지 않음 (2026-12-30) */
   open_ended?: boolean
+  /** 수주 · 실주와 이유 (2026-12-31 · 제안 · 견적에서 진행/NIC 로 바꾸면 저절로 · 이유는 saveDeal 로만) */
+  deal_result?: '수주' | '실주' | null
+  deal_reason?: string | null
+  deal_note?: string | null
+  deal_at?: string | null
   created_by: string | null
   created_at: string
   updated_at: string
@@ -717,6 +722,8 @@ export const OPEN_PAYMENT_STATUSES: PaymentStatus[] = ['예정', '청구', '대�
 /** 계약형태(증빙) */
 export const CONTRACT_TYPES = ['세금계산서', '계산서', '카드', '현금영수증', '사업소득(3.3%)', '일용근로', '4대보험 근로', '기타'] as const
 export type ContractType = (typeof CONTRACT_TYPES)[number]
+/** 화면 글 — 세율이 지급일마다 달라(2026년 3.3% · 2027년부터 2.2%) 이름에서 뺌. 저장하는 값은 그대로 */
+export const contractLabel = (t: string) => t.replace('(3.3%)', '')
 /** 노무비 대장에 들어가는 계약형태 */
 export const LABOR_TYPES: ContractType[] = ['사업소득(3.3%)', '일용근로', '4대보험 근로']
 export const TAX_INVOICE_STATES = ['발행', '미발행', '해당 없음'] as const
@@ -1062,6 +1069,7 @@ export interface WebInquiry {
   id: string; site: 'TW' | 'AR'; site_name: string | null; kind: string | null; category: string | null; org_type: string | null
   submitted_at: string | null; brand: string | null; title: string | null; detail: string | null; email: string | null; phone: string | null
   newsletter: boolean | null; utm_source: string | null; utm_campaign: string | null; is_ad: boolean | null; status: string | null; memo: string | null
+  project_id?: string | null; assignee?: string | null
 }
 /** 서면 인터뷰(더위클리 팝업 큐레이션) 한 건 · 표 sales_interviews (2026-11-18 · 시트 '인터뷰피드 발송현황'에서 이전) */
 export type InterviewStage = '발송' | '답변' | '인터뷰지 발송' | '자료 수령' | '제작' | '업로드 완료' | '답장 없음' | '확인 필요' | '불가' | '보류'
@@ -1365,7 +1373,7 @@ export type LedgerMethod = (typeof LEDGER_METHODS)[number]
 export type LedgerDirection = '입금' | '출금'
 /** 자주 쓰는 분류 (직접 입력도 됨) */
 export const LEDGER_CATEGORIES: Record<LedgerDirection, string[]> = {
-  입금: ['매출 · 용역', '매출 · 광고', '매출 · 대관', '지원금', '이자 · 환급', '기타 입금'],
+  입금: ['매출 · 용역', '매출 · 광고', '매출 · 대관', '지원금', '이자 · 환급', '돌려받은 외주비', '기타 입금'],
   출금: ['외주 · 협력사', '인건비', '임대료', '재료 · 소품', '광고비', '구독 · 소프트웨어', '세금 · 공과금', '식대 · 경비', '교통 · 운반', '통신비', '수수료', '보험료', '이자 · 금융비용', '기타 출금'],
 }
 /** 합계에서 빼는 분류 (돈이 회사 밖으로 나가거나 들어온 게 아님) — 2026-11-11 대사 */

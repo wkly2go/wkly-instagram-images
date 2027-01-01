@@ -81,7 +81,7 @@ export const TAX_KIND_LABEL: Record<string, string> = {
   wht: '원천세',
   ins: '4대보험',
   einv: '세금계산서 발급',
-  sbiz: '간이지급 (3.3%)',
+  sbiz: '간이지급 (사업소득)',
   swage: '간이지급 (근로)',
   daily: '일용 지급명세서',
   stmt: '지급명세서',
@@ -122,7 +122,7 @@ export function monthRange(month: string): { from: string; to: string } {
 // 은행 거래내역 파일은 최근 거래가 위에 있어 같은 날 안에서는 장부 번호(id) 순서를 믿을 수 없다.
 // 앞 잔액 ± 금액 = 다음 잔액이 되도록 같은 날 거래를 다시 줄 세운다.
 type BalanceRow = { id: number; entry_date: string; direction: '입금' | '출금'; amount: number; balance_after?: number | null }
-const balDelta = (r: BalanceRow) => (r.direction === '입금' ? r.amount : -r.amount)
+export const balDelta = (r: BalanceRow) => (r.direction === '입금' ? r.amount : -r.amount)
 
 /** 같은 날 거래를 잔액이 이어지는 순서로. 앞 잔액(prev)에서 이어지는 줄이 없으면 '끊김'으로 남기고 그날 첫 거래부터 다시 */
 export function orderDay<T extends BalanceRow>(rows: T[], prev: number | null): { ordered: T[]; breaks: { row: T; expected: number }[] } {

@@ -84,12 +84,12 @@ export function HomeWrite({ projects, tasks, day, onAdded }: { projects: Project
         {MODES.map(([m, title]) => (
           <Chip key={m} active={mode === m} title={title} onClick={() => setMode(m)}>{m}</Chip>
         ))}
-        <span className="t-cap">{mode === '한 일' ? `${name} 업무 일지에 적힙니다` : mode === '업무 지시' ? '받는 사람의 할 일에 들어가고 알림이 갑니다' : mode === '개인' ? '🔒 나만 보입니다 · 팀과 관리자에게 보이지 않고 업무 일지에도 적히지 않습니다' : mode === '진행 중' ? '내 할 일과 오늘 업무 일지에 함께 적힙니다' : '내 할 일에 들어가고, 시작하거나 끝내면 업무 일지에 적힙니다'}</span>
       </div>
       {mode === '한 일' ? (
         <LogComposer
           date={past ?? undefined}
           initialText={text}
+          hint={`${name} 업무 일지에 적힙니다`}
           onText={write}
           after={finish}
           note={match && (
@@ -132,6 +132,14 @@ export function HomeWrite({ projects, tasks, day, onAdded }: { projects: Project
       {editing && <LogEdit key={editing.id} l={editing} onClose={() => setEditing(null)} />}
     </section>
   )
+}
+
+/** 어디에 들어가는지 — 쓰기 전 빈 칸에 흐린 글로 보임 (2027-01-01 대표 '아이콘의 위치를 옮겨서 화면 구성을 깔끔하게' · 설명 줄을 따로 두지 않음) */
+const WHERE: Record<Exclude<Mode, '한 일'>, string> = {
+  '할 일': '시작하거나 끝내면 업무 일지에도 적힙니다',
+  '진행 중': '내 할 일과 오늘 업무 일지에 함께 적힙니다',
+  '업무 지시': '받는 사람의 할 일에 들어가고 알림이 갑니다',
+  '개인': '🔒 나만 보이고 업무 일지에도 적히지 않습니다',
 }
 
 /** 할 일 · 진행 중 · 업무 지시 칸: 적고 Enter 면 내 할 일로 바로 들어감. 담당 · 메모까지 정하는 것은 '할 일 추가' 창에서 */
@@ -178,18 +186,16 @@ function TaskFields({ projects, day, mode, text, onText, onAdded }: { projects: 
     }
   }
   return (
+    // ① 내용 ② 마감 ③ 받는 사람 · 프로젝트 · 추가 — 업무 일지 쓰기(LogComposer)와 같은 차례
     <div className="col gap-6 log-composer">
-      <div className="row home-task-top">
+      <textarea className="textarea log-text" rows={2} placeholder={`${give ? '무엇을 맡길까요? (Enter 지시)' : personal ? '나만 볼 할 일을 적어 주세요 (Enter 추가)' : status === '진행 중' ? '지금 무엇을 하고 있나요? (Enter 추가)' : '무엇을 해야 하나요? (Enter 추가)'}\n${WHERE[mode]}`} value={text} onChange={e => onText(e.target.value)} onKeyDown={onKey} aria-label="할 일 내용" />
+      <div className={`log-bar${personal ? '' : ' two'}`}>
         <div className="home-task-due" role="group" aria-label="마감">
           <Chip active={due === today} onClick={() => setDue(today)}>오늘</Chip>
           <Chip active={due === tomorrow} onClick={() => setDue(tomorrow)}>내일</Chip>
           {!personal && <Chip active={due === null} onClick={() => setDue(null)}>날짜 없음</Chip>}
           <input className="input" type="date" min={today} value={due ?? ''} onChange={e => setDue(e.target.value || null)} aria-label="마감 날짜 고르기" title="마감 날짜 고르기" />
         </div>
-        <Button size="sm" disabled={busy || long || !text.trim() || (give && !to)} onClick={save}>{give ? '지시' : '추가'}</Button>
-      </div>
-      <textarea className="textarea log-text" rows={2} placeholder={give ? '무엇을 맡길까요? (Enter 지시)' : personal ? '나만 볼 할 일을 적어 주세요 (Enter 추가)' : status === '진행 중' ? '지금 무엇을 하고 있나요? (Enter 추가)' : '무엇을 해야 하나요? (Enter 추가)'} value={text} onChange={e => onText(e.target.value)} onKeyDown={onKey} aria-label="할 일 내용" />
-      <div className="row log-links">
         {give && (
           <select className="select home-task-to" value={to} onChange={e => setTo(e.target.value)} aria-label="받는 사람">
             <option value="">받는 사람 고르기</option>
@@ -197,6 +203,7 @@ function TaskFields({ projects, day, mode, text, onText, onAdded }: { projects: 
           </select>
         )}
         {!personal && <ProjectPick projects={projects} value={projectId} onChange={setPicked} />}
+        <Button size="sm" disabled={busy || long || !text.trim() || (give && !to)} onClick={save}>{give ? '지시' : '추가'}</Button>
       </div>
       {guessed && <span className="auto-link t-cap">적은 글로 프로젝트를 자동 연결했습니다. 다르면 위에서 바꾸세요.</span>}
       {long && <span className="t-cap t-red">{personal ? `개인 업무는 ${max}자까지입니다. 자세한 내용은 넣은 뒤 줄을 눌러 메모에 적어 주세요.` : `할 일은 ${max}자까지입니다. 자세한 내용은 아래 '할 일 추가'의 메모에 적어 주세요.`}</span>}

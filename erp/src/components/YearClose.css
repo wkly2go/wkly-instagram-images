@@ -1,0 +1,29 @@
+/* 연 결산 · 새해 시작 (2027-01-01) — 표 대신 칸으로: 좁으면 통장 이름 아래로 달 칸이 내려감 */
+.yc-year { min-width: 64px; text-align: center; font-size: var(--fs-sub); white-space: nowrap; }
+.yc-todos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
+.yc-todos > .acct-card { align-content: start; }
+.yc-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.yc-list > li { display: grid; gap: 2px; padding: 8px 0; border-top: 1px solid var(--v8-line); min-width: 0; }
+.yc-list > li:first-child { border-top: 0; }
+.yc-list b { font-weight: 600; color: var(--tx-title); }
+.yc-list > li > span { color: var(--tx-sub); }
+.yc-carry > li { grid-template-columns: 180px minmax(0, 1fr) auto; gap: 12px; align-items: baseline; }
+.yc-months { display: grid; }
+.yc-acct { display: grid; grid-template-columns: 150px minmax(0, 1fr) 130px; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--v8-line); }
+.yc-acct:first-child { border-top: 0; }
+.yc-acct > b { font-weight: 600; color: var(--tx-title); }
+.yc-cells { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; }
+.yc-cells > span { display: grid; justify-items: center; padding: 3px 0; border: 1px solid var(--v8-line); border-radius: 6px; color: var(--tx-sub); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.yc-cells > span.on { background: var(--nm-face); color: var(--tx-title); }
+.yc-cells > span.miss { border-color: var(--red); color: var(--red); }
+.yc-cells i { font-style: normal; color: var(--tx-sub); }
+.yc-bal { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--tx-title); }
+.yc-pl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+@media (max-width: 1100px) { .yc-todos { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 700px) {
+  .yc-acct { grid-template-columns: minmax(0, 1fr) auto; }
+  .yc-acct > .yc-cells { grid-column: 1 / -1; grid-row: 2; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .yc-pl { grid-template-columns: minmax(0, 1fr); }
+  .yc-carry > li { grid-template-columns: minmax(0, 1fr) auto; }
+  .yc-carry > li > span { grid-column: 1 / -1; grid-row: 2; }
+}

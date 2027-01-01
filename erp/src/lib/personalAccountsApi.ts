@@ -9,6 +9,9 @@ export type { MyEvent }
 /** 내 구글 캘린더 일정 (본인에게만 · 저장하지 않음) */
 export interface MyCalendar { events: MyEvent[]; errors: { account: string; error: string }[]; accounts: number }
 
+/** 개인 계정을 연결하거나 끊으면 window 에 알림 — 달력이 다시 읽음 */
+export const ACCOUNTS_CHANGED = 'wkly-my-accounts'
+
 export interface PersonalAccount {
   id: string
   provider: 'google' | 'naver'
@@ -21,10 +24,11 @@ export interface PersonalAccount {
 
 export interface PersonalAccountsApi {
   myPersonalAccounts(): Promise<PersonalAccount[]>
-  addGooglePersonal(code: string): Promise<{ account: string }>
   addNaverPersonal(user: string, pass: string, label: string): Promise<{ account: string }>
-  /** 달력에 보일 구글 계정 연결 (캘린더 읽기만) */
+  /** 구글 계정 연결 — 팀원은 캘린더만, 관리자는 메일 · 드라이브 읽기까지 허락한 코드로 */
   addMyCalendar(code: string): Promise<{ account: string }>
+  /** 개인 지메일 — 일정은 구글 캘린더의 비공개 주소, 메일은 앱 비밀번호(관리자). 둘 중 하나만 넣어도 됨 (회사 로그인 창은 회사 계정만 받음) */
+  addMyGmail(v: { email: string; url: string; pass: string }): Promise<{ account: string }>
   myCalendarEvents(from: string, to: string): Promise<MyCalendar>
   labelPersonalAccount(id: string, label: string): Promise<void>
   removePersonalAccount(id: string): Promise<void>
@@ -49,9 +53,9 @@ export function createSupabasePersonalAccountsApi(sb: SupabaseClient): PersonalA
   const call = async (fn: string, body: Record<string, unknown>) => ({ account: String((await invoke(fn, body)).account ?? '') })
   return {
     async myPersonalAccounts() { const d = await rpc<PersonalAccount[] | null>('my_personal_accounts'); return Array.isArray(d) ? d : [] },
-    addGooglePersonal: code => call('gdrive', { action: 'personal_connect', code }),
     addNaverPersonal: (user, pass, label) => call('naver-mail', { action: 'personal_add', user, pass, label }),
     addMyCalendar: code => call('my-calendar', { action: 'connect', code }),
+    addMyGmail: v => call('my-calendar', { action: 'gmail', ...v }),
     async myCalendarEvents(from, to) {
       const d = (await invoke('my-calendar', { action: 'events', from, to })) as Partial<MyCalendar>
       return { events: d.events ?? [], errors: d.errors ?? [], accounts: d.accounts ?? 0 }
@@ -63,15 +67,20 @@ export function createSupabasePersonalAccountsApi(sb: SupabaseClient): PersonalA
 
 export function createDemoPersonalAccountsApi(): PersonalAccountsApi {
   const none = async (): Promise<never> => { throw new ApiError('개인 계정은 운영 계정에서만 넣을 수 있습니다.') }
+  let on = true
   const account: PersonalAccount = { id: 'demo-cal', provider: 'google', email: 'my-mail@example.com', label: null, connected_at: new Date().toISOString(), last_used_at: null, last_error: null }
   return {
-    async myPersonalAccounts() { return [account] },
+    async myPersonalAccounts() { return on ? [{ ...account }] : [] },
     addMyCalendar: none,
+    addMyGmail: none,
     async myCalendarEvents(from, to) {
       const day = todayKey()
       const one = (key: string, title: string, time: string | null, d: string): MyEvent => ({ key, title, from: d, to: d, time, place: null, link: null, account: account.email })
+      if (!on) return { accounts: 0, errors: [], events: [] }
       return { accounts: 1, errors: [], events: [one('demo1', '[예시] 치과 예약', '18:30', day), one('demo2', '[예시] 가족 모임', null, addDays(day, 2))].filter(e => e.from >= from && e.from <= to) }
     },
-    addGooglePersonal: none, addNaverPersonal: none, labelPersonalAccount: none, removePersonalAccount: none,
+    addNaverPersonal: none,
+    async labelPersonalAccount(_, label) { account.label = label.trim() || null },
+    async removePersonalAccount() { on = false },
   }
 }

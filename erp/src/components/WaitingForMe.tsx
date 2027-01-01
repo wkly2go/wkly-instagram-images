@@ -1,5 +1,6 @@
 // 홈 · 개인 업무 맨 위 '나를 기다리는 것' (2026-12-31 대표 '넣어서 개발 시작' 6번) — 급한 것부터 다섯 줄(휴대폰 세 줄) · 읽었다고 사라지지 않고 처리해야 사라짐 · 새 알림은 만들지 않음
 import { useEffect, useRef, useState } from 'react'
+import { friendlyError } from '../lib/api'
 import { useAction, useApp, useAsync } from '../lib/app'
 import { reviewLine } from '../lib/contentReview'
 import { openCompose } from '../lib/mailCompose'
@@ -14,7 +15,7 @@ import './WaitingForMe.css'
 const SHOW = window.matchMedia('(max-width: 640px)').matches ? 3 : 5
 /** 다른 창에 있다 돌아오면 이만큼 지났을 때 다시 읽음 (메일 · 문의는 실시간 신호가 없음) */
 const STALE = 60_000
-const GO: Partial<Record<WaitItem['k'], string>> = { tasks: '정리하기', pay: '결제 보기', inquiry: '답하기', inquiry_old: '정리하기', sent: '열어서 확인', review: '확인하기' }
+const GO: Partial<Record<WaitItem['k'], string>> = { tasks: '정리하기', pay: '결제 보기', inquiry_old: '정리하기', close: '마감하기', sent: '열어서 확인', review: '확인하기' }
 
 export function WaitingForMe({ approvals, tasks, projects, loading, error, retry }: { approvals: ApprovalSummary[]; tasks: Task[]; projects: Project[]; /** 결재 · 할 일을 아직 받는 중 */ loading: boolean; error: unknown; retry: () => void }) {
   const { api, me, version, profiles, profileName, toast, bump } = useApp()
@@ -58,7 +59,12 @@ export function WaitingForMe({ approvals, tasks, projects, loading, error, retry
   const shown = !settled.current ? [] : all ? items : firstLines(items, SHOW)
   const skip = async (x: WaitItem) => {
     if (!(await run(() => api.skipWaiting(x.k, x.ref, true)))) return
-    toast('답할 것 없음으로 넘겼습니다. 새로 오면 다시 올라옵니다.', () => void api.skipWaiting(x.k, x.ref, false).then(bump, () => toast('되돌리지 못했습니다. 다시 눌러 주세요.')))
+    toast(x.k === 'quote' ? '일주일 더 기다립니다. 그때도 답이 없으면 다시 올라옵니다.' : '답할 것 없음으로 넘겼습니다. 새로 오면 다시 올라옵니다.', () => void api.skipWaiting(x.k, x.ref, false).then(bump, () => toast('되돌리지 못했습니다. 다시 눌러 주세요.')))
+  }
+
+  // 문의: 적어 준 내용으로 답장을 채워 엶 (lib/inquiryCompose.ts · 누를 때 불러옴)
+  const answer = async (x: WaitItem) => {
+    try { await (await import('../lib/inquiryCompose')).openInquiryReply(api, x.ref, me) } catch (e) { toast(friendlyError(e)) }
   }
 
   return (
@@ -84,7 +90,7 @@ export function WaitingForMe({ approvals, tasks, projects, loading, error, retry
               <li key={`${x.k}:${x.ref}`} className={x.hot ? 'hot' : undefined}>
                 <span className="wfm-why">{x.why}</span>
                 <span className="wfm-t">
-                  <Link to={x.link}>{title}{(x.k === 'pay' || x.k === 'inquiry_old') && ` ${x.n}건`}</Link>
+                  <Link to={x.link}>{title}{(x.k === 'pay' || x.k === 'inquiry_old') ? ` ${x.n}건` : x.k === 'close' && x.n > 1 ? ` ${x.n}곳` : ''}</Link>
                   <span className="wfm-sub"><b>{x.tag}</b>{x.project && <span>{x.project}</span>}{x.who && <span>{x.who}</span>}</span>
                 </span>
                 <span className="wfm-act">
@@ -98,6 +104,12 @@ export function WaitingForMe({ approvals, tasks, projects, loading, error, retry
                       <Button size="sm" kind="outline" disabled={busy} onClick={() => void skip(x)}>답할 것 없음</Button>
                       <Button size="sm" kind="yellow" onClick={() => openCompose({ projectId: new URLSearchParams(x.link.split('?')[1]).get('id'), replyMail: x.ref, to: [], subject: x.title })}>답장</Button>
                     </>
+                    // 보낸 견적: 처음 보낸 메일에 이어 확인 메일을 씀 · 보내면 저절로 사라짐
+                    : x.k === 'quote' ? <>
+                      <Button size="sm" kind="outline" disabled={busy} onClick={() => void skip(x)}>기다리기</Button>
+                      <Button size="sm" kind="yellow" onClick={() => { const q = new URLSearchParams(x.link.split('?')[1]); const re = q.get('re'); openCompose({ projectId: q.get('id'), start: '보낸 자료 확인', ...(re ? { replyMail: re, to: [] } : {}) }) }}>확인 메일</Button>
+                    </>
+                    : x.k === 'inquiry' ? <Button size="sm" kind="yellow" disabled={busy} onClick={() => void answer(x)}>답장</Button>
                     : <>
                       {x.k === 'guest' && <Button size="sm" kind="outline" disabled={busy} onClick={() => void skip(x)}>답할 것 없음</Button>}
                       <Link to={x.link} className="btn btn-sm btn-outline">{GO[x.k] ?? '열기'}</Link>

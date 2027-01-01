@@ -3,9 +3,10 @@
 // 비밀번호는 네이버 '애플리케이션 비밀번호'(2단계 인증) — 서버 금고에만, 다시 보여 주지 않음.
 import { useState } from 'react'
 import { KeyRound, Play, RefreshCw } from 'lucide-react'
-import { useApp, useAsync } from '../lib/app'
+import { useAction, useApp, useAsync } from '../lib/app'
 import { naverBackfill, type NaverMailStatus } from '../lib/naverMailApi'
-import { Button, Field, Modal, SectionHead } from './ui'
+import { NaverLogin } from './NaverLogin'
+import { Button, SectionHead } from './ui'
 
 const when = (s?: string | null) => (s ? new Date(s).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '–')
 
@@ -73,31 +74,18 @@ export function AdminNaverMail() {
 
 function NaverMailForm({ connected, onClose }: { connected: boolean; onClose: () => void }) {
   const { api, toast } = useApp()
-  const [user, setUser] = useState('')
-  const [pw, setPw] = useState('')
-  const [busy, setBusy] = useState(false)
-  const save = async (u: string, p: string) => {
-    setBusy(true)
-    try {
-      await api.setNaverMail(u, p)
-      if (!u) { toast('네이버 메일 연결을 끊었습니다.'); onClose(); return }
-      const r = await api.naverMailTest()
-      if (!r.ok) { toast(r.error || '로그인하지 못했습니다. 아이디 · 애플리케이션 비밀번호 · IMAP 설정을 확인해 주세요.'); return }
-      toast('연결했습니다. 10분 안에 읽기 시작합니다.')
-      onClose()
-    } catch (e) { toast(e instanceof Error ? e.message : '저장하지 못했습니다.') } finally { setBusy(false) }
-  }
+  const { busy, run } = useAction()
+  const cut = async () => { if (await run(() => api.setNaverMail('', ''), '네이버 메일 연결을 끊었습니다.')) onClose() }
   return (
-    <Modal title="네이버 메일 연결" onClose={onClose}
-      actions={<>{connected && <Button kind="outline" onClick={() => void save('', '')} disabled={busy}>연결 끊기</Button>}<Button onClick={() => void save(user.trim(), pw.trim())} disabled={busy || !user.trim() || !pw.trim()}>{busy ? '확인 중…' : '저장하고 연결 확인'}</Button></>}>
-      <ol className="pfig-steps">
-        <li>네이버 메일 › <b>환경설정</b> › <b>POP3/IMAP 설정</b> › <b>IMAP/SMTP 설정</b> 탭에서 ‘사용함’ 저장</li>
-        <li>네이버 › 내정보 › <b>보안설정</b> › <b>2단계 인증</b>을 켠 뒤 › <b>애플리케이션 비밀번호 관리</b> › 종류 ‘직접 입력’(예: WKLY DESK) › <b>생성하기</b></li>
-        <li>아래에 네이버 아이디와 만들어진 비밀번호를 넣고 저장 — 서버 금고에만 들어가고 다시 보이지 않습니다. 대화 · 메일로 보내지 마세요.</li>
-      </ol>
-      <Field label="네이버 아이디"><input autoComplete="off" value={user} onChange={e => setUser(e.target.value)} placeholder="아이디 또는 아이디@naver.com" /></Field>
-      <Field label="애플리케이션 비밀번호"><input type="password" autoComplete="new-password" value={pw} onChange={e => setPw(e.target.value)} placeholder="네이버 로그인 비밀번호가 아닌 애플리케이션 비밀번호" /></Field>
-    </Modal>
+    <NaverLogin title="네이버 메일 연결" onClose={onClose}
+      hold={busy}
+      extra={saving => connected && <Button kind="outline" onClick={() => void cut()} disabled={busy || saving}>연결 끊기</Button>}
+      save={async (user, pass) => {
+        await api.setNaverMail(user, pass)
+        const r = await api.naverMailTest()
+        if (!r.ok) throw new Error(r.error || '로그인하지 못했습니다.')
+        toast('연결했습니다. 10분 안에 읽기 시작합니다.')
+      }} />
   )
 }
 

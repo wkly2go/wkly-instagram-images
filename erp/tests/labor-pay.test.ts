@@ -4,8 +4,10 @@ import assert from 'node:assert/strict'
 import { agencyName, agencyOf, agencyPatch, makeWorker, rowsOfPayment, hasRrn, laborCalc, laborOf, laborPatch, laborTitle, shouldSwitch, sumRows, groupRows, personKey } from '../src/lib/laborPay.ts'
 import { classifyLaborFile, duplicateKey, laborRows, ledgerSheet, exportName } from '../src/lib/laborLedger.ts'
 
-const daily = (days: number, rate: number, other = 0, misc = 0) => laborCalc({ kind: '일용', days, rate, other, misc })
-const biz = (days: number, rate: number, other = 0, misc = 0) => laborCalc({ kind: '사업', days, rate, other, misc })
+// 아래 값은 2026년 엑셀 — 2026년에 지급한 것으로 계산 (2027년 요율은 acct-year.test.ts)
+const PAID = '2026-12-21'
+const daily = (days: number, rate: number, other = 0, misc = 0) => laborCalc({ kind: '일용', days, rate, other, misc }, PAID)
+const biz = (days: number, rate: number, other = 0, misc = 0) => laborCalc({ kind: '사업', days, rate, other, misc }, PAID)
 
 test('일용근로 — 12월 엑셀 (15만 원 이하 · 17만 원은 하루 소득세 540 → 1,000 미만이라 0)', () => {
   assert.deepEqual(daily(1, 150000), { gross: 150000, ins: 1350, tax: 0, local: 0, deduct: 1350, net: 148650, total: 148650 })
@@ -31,7 +33,7 @@ test('사업소득 3.3% — 7~10월 통합 엑셀', () => {
 })
 
 test('저장 칸: 금액 = 입금액 · 계약형태 · 내용', () => {
-  const p = laborPatch({ kind: '일용', dates: '12/7-12/17', job: '일용', days: 6, rate: 170000, other: 0, misc: 0, agency: '일가인력' })
+  const p = laborPatch({ kind: '일용', dates: '12/7-12/17', job: '일용', days: 6, rate: 170000, other: 0, misc: 0, agency: '일가인력' }, PAID)
   assert.equal(p.amount, 1010820)
   assert.equal(p.contract_type, '일용근로')
   assert.equal(p.title, '일용 12/7-12/17 6일')
@@ -52,7 +54,7 @@ test('주민번호는 받지 않음 · 대행 이름 다듬기 · 사업소득 �
 const pay = (o: Record<string, unknown>) => ({ id: String(Math.random()), direction: '지급', project_id: 'p1', category: '노무비', status: '예정', is_estimate: false, amount: 0, payee: '홍길동', contract_type: '일용근로', created_at: '2026-12-01T00:00:00Z', paid_date: null, due_date: null, requested_date: '2026-12-21', ...o }) as never
 
 test('모아 보기: 아트리어 프로젝트의 노무비만 · 예전 줄은 금액만', () => {
-  const labor = laborPatch({ kind: '일용', dates: '', job: '', days: 6, rate: 170000, other: 0, misc: 0, agency: '일가인력' })
+  const labor = laborPatch({ kind: '일용', dates: '', job: '', days: 6, rate: 170000, other: 0, misc: 0, agency: '일가인력' }, PAID)
   const rows = laborRows([
     pay({ ...labor }),
     pay({ amount: 500000, payee: '김철수 ' }),
@@ -70,7 +72,7 @@ test('모아 보기: 아트리어 프로젝트의 노무비만 · 예전 줄은 
 })
 
 test('엑셀 내보내기: 회사 양식 칸 위치 · 수식', () => {
-  const rows = laborRows([pay({ ...laborPatch({ kind: '일용', dates: '12/8', job: '일용', days: 1, rate: 150000, other: 0, misc: 0, agency: '제일인력' }) })], new Set(['p1']))
+  const rows = laborRows([pay({ ...laborPatch({ kind: '일용', dates: '12/8', job: '일용', days: 1, rate: 150000, other: 0, misc: 0, agency: '제일인력' }, PAID) })], new Set(['p1']))
   const out = ledgerSheet(rows, () => 'AR2610-07 하이브')
   const cells = out.cells
   const r = Object.entries(cells).find(([, c]) => c.v === '홍길동')![0].slice(1)
@@ -93,7 +95,7 @@ test('드라이브 02.근로자사업소득 파일 나누기', () => {
 })
 
 test('인력사무소 입금 한 건: 금액 = 사람들 입금액 합계 · 모아 보기는 사람마다 한 줄', () => {
-  const w = (name: string, days: number, rate: number) => makeWorker(name, { kind: '일용', dates: '12/7-12/17', job: '일용', days, rate, other: 0, misc: 0, agency: '' })
+  const w = (name: string, days: number, rate: number) => makeWorker(name, { kind: '일용', dates: '12/7-12/17', job: '일용', days, rate, other: 0, misc: 0, agency: '' }, undefined, PAID)
   const ws = [w('김태훈', 6, 170000), w('박남준', 4, 170000), w('정한주', 1, 120000)]
   const patch = agencyPatch('*일가인력 위임', ws)
   assert.equal(patch.payee, '일가인력')
@@ -106,7 +108,7 @@ test('인력사무소 입금 한 건: 금액 = 사람들 입금액 합계 · 모
   assert.equal(a.workers[0].total, 1010820)
   const rows = rowsOfPayment(p)
   assert.deepEqual(rows.map(r => [r.name, r.amount, r.agency, r.paid]), [['김태훈', 1010820, '일가인력', true], ['박남준', 673880, '일가인력', true], ['정한주', 118920, '일가인력', true]])
-  const all = laborRows([p, pay({ ...laborPatch({ kind: '사업', dates: '', job: '목공', days: 1, rate: 100000, other: 0, misc: 0, agency: '' }), payee: '노성윤' })], new Set(['p1']))
+  const all = laborRows([p, pay({ ...laborPatch({ kind: '사업', dates: '', job: '목공', days: 1, rate: 100000, other: 0, misc: 0, agency: '' }, PAID), payee: '노성윤' })], new Set(['p1']))
   assert.equal(all.length, 4)
   const s = sumRows(all)
   assert.equal(s.total, patch.amount! + 96700)

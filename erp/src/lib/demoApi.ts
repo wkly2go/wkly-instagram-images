@@ -23,6 +23,7 @@ import { lazyApi } from './lazyApi'
 import type { BidApi } from './bidApi'
 import type { MailSendApi } from './mailApi'
 import type { WaitingApi } from './waiting'
+import type { FollowApi } from './followApi'
 import { createDemoReelPublishApi } from './reelPublishApi'
 import type { CommentApi } from './commentApi'
 import { createDemoTrafficApi } from './trafficApi'
@@ -38,7 +39,7 @@ import { createDemoTrendApi } from './studio/trendApi'
 import type { PopupApi } from './studio/popupApi'
 import type { PopupItemApi } from './studio/popupItemApi'
 import type { StoryApi } from './studio/storyApi'
-import { STORY_NAMES, HOME_NAMES, MAIL_NAMES, WAIT_NAMES } from './lazyNames'
+import { STORY_NAMES, FOLLOW_NAMES, HOME_NAMES, MAIL_NAMES, WAIT_NAMES } from './lazyNames'
 import type { HomePostApi } from './studio/homePostApi'
 import { POPUP_ITEM_NAMES, POPUP_NAMES } from './studio/popupNames'
 import { createDemoBoardApi } from './boardApi'
@@ -871,6 +872,10 @@ export function createDemoApi(): Api {
     me: requireMe, admin: isAdmin, nameOf: id => nameOf(id), projects: () => store.projects, leave: () => store.leave_records ?? [], plans: () => store.work_plans ?? [], payments: () => store.payments, tasks: () => store.tasks,
     bid: id => whole.getProjectBid(id), mails: () => demoSentMails, outbox: () => whole.listMailOutbox('mine'),
   })), WAIT_NAMES)
+  const followDemo = lazyApi<FollowApi>(() => import('./followDemo').then(m => m.createFollowDemo({
+    me: requireMe, projects: () => store.projects, saveProject: p => whole.saveProject(p as Parameters<Api['saveProject']>[0]), drive: id => whole.listDriveIndex(id), docs: id => demoDocuments(id), pins: () => store.drawing_pins ?? [],
+    rooms: async id => (await whole.listCollab(id)).rooms, mails: () => demoSentMails,
+  })), FOLLOW_NAMES)
   const docConfirms = lazyApi<Pick<Api, 'listDocConfirms' | 'requestDocConfirm' | 'lookDocConfirm' | 'decideDocConfirm'>>(() => import('./docConfirmDemo').then(m => m.createDocConfirmDemo({
     approvals: () => store.approvals, tasks: () => store.tasks, projects: () => store.projects, route: () => store.approval_routes.find(r => r.kind === '제출 자료')?.approver_id ?? null,
     me: requireMe, admin: isAdmin, admins: adminsExcept, nameOf: id => nameOf(id), notify, log: logActivity,
@@ -902,7 +907,7 @@ export function createDemoApi(): Api {
     ...createDemoReelPublishApi(async () => 'demo-reel', (id, url) => reviews.postedReview(id, url)),
     ...studio,
     ...lazyApi<DraftApi>(() => import('./studio/draftDemo').then(m => m.createDemoDraftApi()), { listDrafts: 1, saveDraft: 1, setDraft: 1, askTrend: 1 }),
-    ...lazyApi<OutreachApi>(() => import('./studio/outreachDemo').then(m => m.createDemoOutreachApi()), { outreachDesk: 1, listOutreach: 1, switchOutreach: 1, findPopups: 1, approveOutreach: 1, setOutreach: 1 }),
+    ...lazyApi<OutreachApi>(() => import('./studio/outreachDemo').then(m => m.createDemoOutreachApi()), { outreachDesk: 1, listOutreach: 1, switchOutreach: 1, findPopups: 1, approveOutreach: 1, setOutreach: 1, permitMails: 1, sendPermitMail: 1 }),
     ...lazyApi<AutoWeekApi>(() => import('./studio/autoWeekDemo').then(m => m.createAutoWeekDemo(() => studio)), { autoDesk: 1, autoSlots: 1, autoRoundups: 1, autoPopups: 1, setPermit: 1, switchAuto: 1, makeAuto: 1, rewriteHowto: 1, approveAuto: 1, setAuto: 1, readyAuto: 1, saveMeal: 1 }),
     ...createDemoTrashApi(),
     ...createDemoTemplateApi(() => requireMe()),
@@ -914,6 +919,7 @@ export function createDemoApi(): Api {
     ...bidDemo,
     ...mailDemo,
     ...waitDemo,
+    ...followDemo,
     newsroom: () => (news ??= import('./studio/newsDemo').then(m => m.demoNews(stories, requireMe))),
     ...lazyApi<PopupApi>(() => import('./studio/popupDemo').then(m => m.createDemoPopupApi()), POPUP_NAMES),
     ...lazyApi<PopupItemApi>(() => import('./studio/popupItemDemo').then(m => m.createDemoPopupItemApi()), POPUP_ITEM_NAMES),
@@ -1744,10 +1750,10 @@ export function createDemoApi(): Api {
       store.ledger_until = new Date(Date.now() + 30 * 60_000).toISOString()
       return store.ledger_until
     },
-    async listLedger(from, to) {
+    async listLedger(from, to, company) {
       requireAdmin()
       if (!store.ledger_until || store.ledger_until < now()) throw new ApiError('장부가 잠겨 있습니다.')
-      return clone((store.ledger ?? []).filter(x => x.entry_date >= from && x.entry_date <= to).sort((a, b) => b.entry_date.localeCompare(a.entry_date) || b.id - a.id))
+      return clone((store.ledger ?? []).filter(x => x.entry_date >= from && x.entry_date <= to && (!company || (x.company ?? 'AR') === company)).sort((a, b) => b.entry_date.localeCompare(a.entry_date) || b.id - a.id))
     },
     async saveLedger(e) {
       requireAdmin()
@@ -1815,13 +1821,14 @@ export function createDemoApi(): Api {
       }
       return { added, skipped: rows.length - added }
     },
-    async listLedgerOpening(year) {
-      const st = store as unknown as { ledgerOpening?: { year: number; account: string; amount: number }[] }
-      return (st.ledgerOpening ?? []).filter(x => x.year === year).map(({ account, amount }) => ({ account, amount }))
+    async listLedgerOpening(year, company) {
+      const st = store as unknown as { ledgerOpening?: { year: number; account: string; amount: number; company?: string }[] }
+      return (st.ledgerOpening ?? []).filter(x => x.year === year && (!company || (x.company ?? 'AR') === company)).map(({ account, amount }) => ({ account, amount }))
     },
-    async setLedgerOpening(year, account, amount) {
-      const st = store as unknown as { ledgerOpening?: { year: number; account: string; amount: number }[] }
-      st.ledgerOpening = [...(st.ledgerOpening ?? []).filter(x => !(x.year === year && x.account === account)), { year, account, amount }]
+    async setLedgerOpening(year, account, amount, company) {
+      const st = store as unknown as { ledgerOpening?: { year: number; account: string; amount: number; company?: string }[] }
+      const co = company ?? 'AR'
+      st.ledgerOpening = [...(st.ledgerOpening ?? []).filter(x => !(x.year === year && x.account === account && (x.company ?? 'AR') === co)), { year, account, amount, company: co }]
       persist()
     },
     async deleteLedger(id) {
@@ -2442,7 +2449,7 @@ export function createDemoApi(): Api {
       emit('agent_job_requests')
     },
     async listWebInquiries() {
-      return []
+      return (await import('./followDemo')).demoInquiryRows(demoSentMails).list
     },
     async updateWebInquiry() {},
     async salesPipeline() {
@@ -2462,7 +2469,7 @@ export function createDemoApi(): Api {
       ]
     },
     async listInquiryThreads() {
-      return []
+      return (await import('./followDemo')).demoInquiryRows(demoSentMails).threads
     },
     async dismissInquiryThread() {},
     async listInterviews() {

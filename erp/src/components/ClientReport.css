@@ -1,0 +1,46 @@
+/* 고객용 진행 보고 (2026-12-31) — 색 · 글자 크기는 토큰만, 그림자 없음 */
+.crp { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; font-size: var(--fs-body); }
+.crp-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.crp-top .seg button { white-space: nowrap; }
+.crp-note { margin: 0; color: var(--tx-sub); font-size: var(--fs-body); }
+.crp-name { display: grid; gap: 4px; }
+.crp-name > span { color: var(--tx-sub); }
+.crp-sec { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.crp-h { margin: 0; font-size: var(--fs-sub); font-weight: 600; color: var(--tx-title); }
+.crp-h span { margin-left: 4px; font-size: var(--fs-body); font-weight: 400; color: var(--tx-sub); white-space: nowrap; }
+.crp-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.crp-lines li { display: grid; grid-template-columns: 18px minmax(0, 1fr) 112px; align-items: start; gap: 2px 8px; }
+.crp-lines li > input { margin: 9px 0 0; width: 16px; height: 16px; }
+.crp-lines li:not(:has(.crp-when)) .crp-in { grid-column: 2 / -1; }
+.crp-lines li:not(.on) .crp-in { color: var(--tx-sub); }
+.crp-when { padding-top: 7px; color: var(--tx-sub); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.crp-why { grid-column: 2 / -1; margin: 0; color: var(--tx-sub); }
+.crp-why.stop { color: var(--tx-title); font-weight: 600; }
+.crp .crp-in { width: 100%; min-width: 0; min-height: 34px; padding: 6px 10px; line-height: 1.5; resize: none; overflow: hidden; }
+.crp-add { justify-self: start; }
+.crp-photos { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.crp-photos button { display: grid; width: 100%; padding: 0; border: 1px solid var(--fx-stroke); border-radius: 8px; background: var(--nm-face); color: var(--tx-sub); font: inherit; font-size: var(--fs-body); overflow: hidden; cursor: pointer; }
+.crp-photos button[aria-pressed="true"] { border-color: var(--v9-ink); outline: 1px solid var(--v9-ink); color: var(--tx-title); }
+.crp-photos :is(img, .crp-ph) { display: grid; place-items: center; width: 100%; aspect-ratio: 1; object-fit: contain; }
+.crp-photos button[aria-pressed="false"] img { opacity: .55; }
+.crp-day { display: flex; align-items: center; justify-content: center; gap: 3px; min-height: 28px; padding: 3px 4px; border-top: 1px solid var(--fx-stroke); white-space: nowrap; }
+.crp-pages { display: grid; gap: 12px; }
+.crp-pages img { display: block; width: 100%; height: auto; border: 1px solid var(--fx-stroke-strong); }
+.dialog:has(.crp, .crp-pages) .dialog-actions { flex-wrap: wrap; align-items: center; }
+.dialog:has(.crp, .crp-pages) .dialog-actions .btn { white-space: nowrap; }
+/* 제목 줄과 단추 줄 바깥으로 글이 비치지 않게 */
+.dialog:has(.crp, .crp-pages) > .inner { padding-top: 0; padding-bottom: 0; }
+.dialog:has(.crp, .crp-pages) > .inner > .row:first-child { padding-top: 12px; }
+.dialog:has(.crp, .crp-pages) > .inner > .dialog-actions { padding-bottom: 14px; }
+.crp-state { flex: 1 1 200px; min-width: 0; margin: 0; color: var(--tx-sub); font-size: var(--fs-body); }
+.crp-state.stop { color: var(--tx-title); font-weight: 600; }
+@container (max-width: 460px) {
+  .crp-photos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .crp-lines li { grid-template-columns: 18px minmax(0, 1fr); }
+  .crp-when { grid-column: 2; padding: 0 0 4px; text-align: left; }
+}
+@media (max-width: 640px) { /* 제목 줄과 단추 줄 바깥으로 글이 비치지 않게 */
+.dialog:has(.crp, .crp-pages) > .inner { padding-top: 0; padding-bottom: 0; }
+.dialog:has(.crp, .crp-pages) > .inner > .row:first-child { padding-top: 12px; }
+.dialog:has(.crp, .crp-pages) > .inner > .dialog-actions { padding-bottom: 14px; }
+.crp-state { flex-basis: 100%; } }

@@ -3,7 +3,7 @@
 //  장부 비밀번호로 연 동안만 보이고(장부 화면 안), 숫자는 장부 · 홈택스 목록 · 결제 대장에서 자동으로 모은다.
 //  산출물은 세무대리인 검토용 준비 자료 — 신고 · 납부 · 이체 · 발송은 사람이 한다.
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { BookOpen, CalendarClock, ClipboardCheck, Copy, Download, Hourglass, Receipt, Wallet } from 'lucide-react'
+import { BookOpen, CalendarCheck, CalendarClock, ClipboardCheck, Copy, Download, Hourglass, Receipt, Wallet } from 'lucide-react'
 import './Accounting.css'
 import { Button, Empty } from './ui'
 import { useApp } from '../lib/app'
@@ -15,8 +15,9 @@ import { AGING_BUCKETS, agingTable, openInvoices, reminderText } from '../lib/ac
 import type { LedgerEntry, LedgerRecurring, Payment, TaxInvoice, TaxInvoiceSummary } from '../lib/types'
 
 const Views = lazy(() => import('./AccountingViews'))
+const YearClose = lazy(() => import('./YearClose'))
 
-export type AcctView = 'tax' | 'vat' | 'aging' | 'cash' | 'close' | 'journal'
+export type AcctView = 'tax' | 'vat' | 'aging' | 'cash' | 'close' | 'year' | 'journal'
 export type AcctData = {
   today: string
   company: CompanyKey | 'all'
@@ -37,6 +38,7 @@ const VIEWS: { key: AcctView; label: string; icon: ReactNode }[] = [
   { key: 'aging', label: '미수 · 미지급', icon: <Hourglass size={14} /> },
   { key: 'cash', label: '자금 계획', icon: <Wallet size={14} /> },
   { key: 'close', label: '월마감 점검', icon: <ClipboardCheck size={14} /> },
+  { key: 'year', label: '연 결산 · 새해 시작', icon: <CalendarCheck size={14} /> },
   { key: 'journal', label: '분개 · 시산표', icon: <BookOpen size={14} /> },
 ]
 const VIEW_KEY = 'wkly-acct-view'
@@ -137,6 +139,10 @@ export default function AccountingHub({ onExpired }: { onExpired: () => void }) 
         <NeedCompany />
       ) : view === 'aging' ? (
         <AgingView data={data} company={company} />
+      ) : view === 'year' ? (
+        <Suspense fallback={<Empty>불러오는 중…</Empty>}>
+          <YearClose data={data} company={company} />
+        </Suspense>
       ) : (
         <Suspense fallback={<Empty>불러오는 중…</Empty>}>
           <Views view={view} data={data} company={company} onClosed={refreshCloses} />
@@ -266,7 +272,7 @@ function TaxCalendar({ data, onChanged }: { data: AcctData; onChanged: () => Pro
       </div>
       {unconfirmed.length > 0 && (
         <p className="acct-note warn">
-          회사 설정 확인 필요 — {unconfirmed.map(s => COMPANIES[s.company].label).join(' · ')}: 원천세 주기 · 급여 · 3.3% 지급 여부로 일정이 달라집니다. 아래 '회사 설정'에서 맞는지 보고 저장해 주세요.
+          회사 설정 확인 필요 — {unconfirmed.map(s => COMPANIES[s.company].label).join(' · ')}: 원천세 주기 · 급여 · 사업소득 지급 여부로 일정이 달라집니다. 아래 '회사 설정'에서 맞는지 보고 저장해 주세요.
         </p>
       )}
       {noHolidays && <p className="acct-note warn">공휴일 자료가 없는 해가 있어 그 해 기한은 주말만 넘겨 계산했습니다.</p>}
@@ -386,7 +392,7 @@ function SettingsForm({ s, onSaved }: { s: AcctSettings; onSaved: () => Promise<
           <input type="checkbox" checked={v.has_payroll} onChange={e => set({ has_payroll: e.target.checked })} /> 직원 급여 지급 (4대보험 · 근로 간이지급명세서)
         </label>
         <label className="acct-check">
-          <input type="checkbox" checked={v.has_freelancers} onChange={e => set({ has_freelancers: e.target.checked })} /> 3.3% 사업소득 지급 (프리랜서)
+          <input type="checkbox" checked={v.has_freelancers} onChange={e => set({ has_freelancers: e.target.checked })} /> 사업소득(프리랜서) 지급
         </label>
         <label className="acct-check">
           <input type="checkbox" checked={v.has_daily_workers} onChange={e => set({ has_daily_workers: e.target.checked })} /> 일용 근로자 지급

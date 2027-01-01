@@ -19,7 +19,7 @@ import fs from 'node:fs/promises'
 import { createReadStream, existsSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { MISSING_LIMIT, PAID, SPACES, cleanTwo, clipTag, faceShots, jobFolders, keyRejected, proxySeconds, readLines, rematch, setPoints, setRings, setSpans, shotViews, spread, spreadEach, tidy, tidyLook, toCover, toRender, voiceKey, waitAfter, wantsPoint } from './reel-plan.mjs'
+import { MISSING_LIMIT, PAID, SPACES, cleanTwo, clipTag, faceShots, jobFolders, keyRejected, proxySeconds, readLines, rematch, setPoints, setRings, setSpans, shotViews, spotsOf, spread, spreadEach, tidy, tidyLook, toCover, toRender, voiceKey, waitAfter, wantsPoint, yearRoots } from './reel-plan.mjs'
 import { portfolioTick } from './portfolio/run.mjs'
 
 const run = promisify(execFile)
@@ -52,6 +52,9 @@ async function rpc(name, args) {
   return text ? JSON.parse(text) : null
 }
 
+/** 드라이브 안 폴더의 실제 자리. 없으면 undefined */
+const placeOf = rel => spotsOf(rel).map(x => path.join(cfg.drive_root, x)).find(existsSync)
+
 // ── 폴더 목록 (영상이 든 폴더만 · 파일을 열지 않고 이름 · 크기만 봄) ──
 async function scanFolders() {
   const found = []
@@ -70,7 +73,7 @@ async function scanFolders() {
     }
     if (files > 0 && rel) found.push({ path: rel.normalize('NFC'), files, bytes, newest_at: new Date(newest).toISOString() })
   }
-  for (const root of cfg.scan_roots) await walk(path.join(cfg.drive_root, root), root, 0)
+  for (const root of yearRoots(cfg.scan_roots)) { const at = placeOf(root); if (at) await walk(at, root, 0) }
   const n = await rpc('agent_video_folders_save', { p_worker: WORKER, p_folders: found })
   log(`폴더 ${found.length}곳 확인 · 저장 ${n}`)
 }
@@ -358,9 +361,9 @@ async function processJob(job) {
   log(`편집 시작: ${job.title} (${job.source_folder})`)
   const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'wkly-video-'))
   try {
-    const rel = job.source_folder.normalize('NFC'), folders = jobFolders(job, cfg.scan_roots), many = folders?.length > 1
+    const rel = job.source_folder.normalize('NFC'), folders = jobFolders(job, yearRoots(cfg.scan_roots)), many = folders?.length > 1
     if (!folders) throw new Error('허용된 촬영 폴더가 아닙니다.')
-    const find = r => { const at = [r, r.normalize('NFD')].map(x => path.join(cfg.drive_root, x)).find(existsSync); if (!at) throw new Error(`드라이브에서 촬영 폴더를 찾지 못했습니다${many ? `: ${r.split('/').slice(-2).join('/')}` : '.'}`); return at }
+    const find = r => { const at = placeOf(r); if (!at) throw new Error(`드라이브에서 촬영 폴더를 찾지 못했습니다${many ? `: ${r.split('/').slice(-2).join('/')}` : '.'}`); return at }
     const folderAbs = find(rel), lists = [], names = new Map()
     for (const [i, r] of folders.entries()) {
       const files = await listVideos(find(r))

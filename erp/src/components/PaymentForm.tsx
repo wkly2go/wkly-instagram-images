@@ -6,7 +6,7 @@ import { useAction, useApp } from '../lib/app'
 import { manwon, nextMonday, shortDate, todayKey, weekday } from '../lib/date'
 import { maskAccount, sameName } from '../lib/finance'
 import { payeeMemory } from '../lib/payeeMemory'
-import { CONTRACT_TYPES, LABOR_TYPES, PAYMENT_STAGES, PAYMENT_STATUSES, type BudgetLine, type Client, type ContractType, type Payment, type Project } from '../lib/types'
+import { CONTRACT_TYPES, contractLabel, LABOR_TYPES, PAYMENT_STAGES, PAYMENT_STATUSES, type BudgetLine, type Client, type ContractType, type Payment, type Project } from '../lib/types'
 import { Button, Field, Modal } from './ui'
 import { ask } from './Ask'
 
@@ -251,7 +251,7 @@ export function PaymentForm({
               <select className="select" value={f.contract_type ?? ''} onChange={e => setType((e.target.value || null) as ContractType | null)}>
                 <option value="">모름</option>
                 {CONTRACT_TYPES.map(c => (
-                  <option key={c}>{c}</option>
+                  <option key={c} value={c}>{contractLabel(c)}</option>
                 ))}
               </select>
             </Field>

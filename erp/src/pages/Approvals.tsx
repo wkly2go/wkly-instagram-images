@@ -9,7 +9,7 @@ import { openGmail } from '../lib/links'
 import { byDue, isDocConfirm, toDecide } from '../lib/docConfirm'
 import { maskAccount } from '../lib/finance'
 import { Link, useRouter, withQuery } from '../lib/router'
-import { APPROVAL_KINDS, CONTRACT_TYPES, type Approval, type ApprovalSummary, type ApprovalKind, type ApprovalRoute, type Project, type WorkLog } from '../lib/types'
+import { APPROVAL_KINDS, CONTRACT_TYPES, contractLabel, type Approval, type ApprovalSummary, type ApprovalKind, type ApprovalRoute, type Project, type WorkLog } from '../lib/types'
 import { DocFullText } from '../components/DocFullText'
 import { Shell } from '../components/Shell'
 import { ApprovalThread } from '../components/ApprovalThread'
@@ -533,7 +533,7 @@ export function NewApproval({ onClose, onCreated, preset }: { onClose: () => voi
               <select className="select" value={pay.contract_type} onChange={e => setPay({ ...pay, contract_type: e.target.value })}>
                 <option value="">모름</option>
                 {CONTRACT_TYPES.map(c => (
-                  <option key={c}>{c}</option>
+                  <option key={c} value={c}>{contractLabel(c)}</option>
                 ))}
               </select>
             </Field>

@@ -1,12 +1,14 @@
 // 노무비 공제 자동 계산 (2026-12-21 대표 지시 '근로자사업소득 엑셀처럼 몇 가지 항목을 직접 입력하면 자동으로 공제액 계산되어 얼마 입금해야 하는지')
 //  회사 양식 '[아트리어]근로자사업소득_MM월.xlsx' 사업소득대장의 수식을 그대로 옮김:
-//   사업소득(3.3%) — 소득세 = ROUNDDOWN(지급액×3%, -1) · 주민세 = ROUNDDOWN(소득세×10%, -1)
-//   일용근로      — 고용보험 = ROUNDDOWN(지급액×0.9%, -1)
+//   사업소득 — 소득세 = ROUNDDOWN(지급액×3%, -1) · 주민세 = ROUNDDOWN(소득세×10%, -1)
+//              2027-01-01 이후 '지급'하는 것부터 소득세 2%(주민세 더해 2.2%) — 일한 날이 아니라 돈을 주는 날 기준 (소득세법 제129조 · 부칙 제16조, 2026-12-22 공포)
+//   일용근로      — 고용보험 = ROUNDDOWN(지급액×0.9%, -1) · 2027-01-01 이후 지급분부터 1.0%
 //                    하루 소득세 = ROUNDDOWN(MAX(단가-150,000, 0)×2.7%, -1) (1,000원 미만이면 0) × 일수
 //                    주민세 = ROUNDDOWN(하루 소득세×10%, -1) × 일수
 //   공제 계 = 고용보험 + 소득세 + 주민세 + 기타 공제 · 지급액 = 사업소득 − 공제 계 · 입금액 = 지급액 + 잡비(식대 · 주차 등)
 //  주민등록번호 · 주소는 인트라넷에 적지 않음(대화 규칙 · 주민번호 저장 금지) — 신고용 원본은 드라이브 근로자사업소득 엑셀에.
 import type { Payment } from './types.ts'
+import { todayKey } from './date.ts'
 
 export type LaborKind = '일용' | '사업'
 export const LABOR_KINDS: LaborKind[] = ['일용', '사업']
@@ -14,6 +16,21 @@ export const LABOR_KINDS: LaborKind[] = ['일용', '사업']
 export const DAILY_SWITCH_DAYS = 7
 /** 일용근로 하루 비과세 기준 */
 export const DAILY_FREE = 150_000
+
+/** 지급일이 2027년부터면 새 세율 (날짜를 모르면 오늘 지급하는 것으로 봄) */
+export const RATE_CHANGE = '2027-01-01'
+const isNew = (paidOn?: string | null) => (paidOn || todayKey()) >= RATE_CHANGE
+/** 사업소득 소득세율 % (지방소득세 10% 는 따로) */
+export const bizRate = (paidOn?: string | null) => (isNew(paidOn) ? 2 : 3)
+/** 화면 글 '2.2%' · '3.3%' */
+export const bizLabel = (paidOn?: string | null) => (isNew(paidOn) ? '2.2%' : '3.3%')
+/** 일용 고용보험 근로자 몫 (천분율) — 보험료는 '일한 달' 기준이라, 12월에 일하고 1월에 받는 것은 예전 요율 */
+export function insRate(paidOn?: string | null, dates = ''): number {
+  const pay = paidOn || todayKey()
+  const m = Number(dates.match(/(\d{1,2})\s*(?:\/|월|\.)/)?.[1] ?? 0)
+  const year = Number(pay.slice(0, 4)) - (m > Number(pay.slice(5, 7)) && m <= 12 ? 1 : 0)
+  return year >= 2027 ? 10 : 9
+}
 
 /** 사람이 적는 값 */
 export interface LaborInput {
@@ -56,7 +73,7 @@ const int = (n: unknown) => {
 const down10 = (x: number, num: number, den: number) => Math.floor((x * num) / den / 10) * 10
 
 /** 엑셀 수식과 같은 계산 */
-export function laborCalc(i: Pick<LaborInput, 'kind' | 'days' | 'rate' | 'other' | 'misc'>): LaborCalc {
+export function laborCalc(i: Pick<LaborInput, 'kind' | 'days' | 'rate' | 'other' | 'misc'> & { dates?: string }, paidOn?: string | null): LaborCalc {
   const days = Math.max(0, int(i.days))
   const rate = Math.max(0, int(i.rate))
   const gross = days * rate
@@ -64,10 +81,10 @@ export function laborCalc(i: Pick<LaborInput, 'kind' | 'days' | 'rate' | 'other'
   let tax = 0
   let local = 0
   if (i.kind === '사업') {
-    tax = down10(gross, 3, 100)
+    tax = down10(gross, bizRate(paidOn), 100)
     local = down10(tax, 10, 100)
   } else {
-    ins = down10(gross, 9, 1000)
+    ins = down10(gross, insRate(paidOn, i.dates), 1000)
     const perDay = down10(Math.max(rate - DAILY_FREE, 0), 27, 1000)
     const dayTax = perDay < 1000 ? 0 : perDay
     tax = days * dayTax
@@ -78,20 +95,31 @@ export function laborCalc(i: Pick<LaborInput, 'kind' | 'days' | 'rate' | 'other'
   return { gross, ins, tax, local, deduct, net, total: net + int(i.misc) }
 }
 
-export function laborInfo(i: LaborInput): LaborInfo {
-  return { ...i, dates: i.dates.trim(), job: i.job.trim(), agency: i.agency.trim(), ...laborCalc(i) }
+export function laborInfo(i: LaborInput, paidOn?: string | null): LaborInfo {
+  return { ...i, dates: i.dates.trim(), job: i.job.trim(), agency: i.agency.trim(), ...laborCalc(i, paidOn) }
 }
 
 /** 주민등록번호처럼 보이는 글 — 저장하지 않음 */
 export const RRN_RE = /\d{6}\s*-?\s*[1-8]\d{6}/
 export const hasRrn = (s: string) => RRN_RE.test(s)
 
+type LaborPay = Pick<Payment, 'labor'> & Partial<Pick<Payment, 'paid_date' | 'due_date' | 'requested_date' | 'created_at' | 'status' | 'amount'>>
+/** 공제율을 정하는 날 = 지급한 날 · 아직이면 지급 예정일 */
+export const rateDate = (p: LaborPay): string => p.paid_date ?? p.due_date ?? p.requested_date ?? p.created_at?.slice(0, 10) ?? todayKey()
+/** 이미 지급한 줄은 실제로 나간 금액과 맞는 세율을 씀 (지급일만 나중에 고쳐도 지난 공제가 바뀌지 않게) */
+function rateFor(p: LaborPay, total: (on: string) => number): string {
+  const on = rateDate(p)
+  if (!(p.paid_date || p.status === '완료') || p.amount == null || total(on) === p.amount) return on
+  const other = on >= RATE_CHANGE ? '2026-12-31' : RATE_CHANGE
+  return total(other) === p.amount ? other : on
+}
+
 /** 결제 한 건의 노무비 정보 (예전에 금액만 적은 줄은 null) */
-export function laborOf(p: Pick<Payment, 'labor'>): LaborInfo | null {
+export function laborOf(p: LaborPay): LaborInfo | null {
   const l = p.labor as Partial<LaborInfo> | null | undefined
   if (!l || typeof l !== 'object' || (l as { mode?: string }).mode === 'agency' || (l.kind !== '일용' && l.kind !== '사업')) return null
   const input: LaborInput = { kind: l.kind, dates: String(l.dates ?? ''), job: String(l.job ?? ''), days: int(l.days), rate: int(l.rate), other: int(l.other), misc: int(l.misc), agency: String(l.agency ?? '') }
-  return { ...input, ...laborCalc(input) }
+  return { ...input, ...laborCalc(input, rateFor(p, on => laborCalc(input, on).total)) }
 }
 
 export const contractOf = (k: LaborKind): Payment['contract_type'] => (k === '사업' ? '사업소득(3.3%)' : '일용근로')
@@ -101,8 +129,8 @@ export const kindOfContract = (c: Payment['contract_type'] | null | undefined): 
 export const laborTitle = (l: LaborInput) => [l.job.trim() || (l.kind === '사업' ? '사업소득' : '일용'), l.dates.trim(), l.days ? `${l.days}일` : ''].filter(Boolean).join(' ')
 
 /** 사람이 고친 값 → 저장할 결제 칸 (금액 = 입금액) */
-export function laborPatch(i: LaborInput): Partial<Payment> {
-  const info = laborInfo(i)
+export function laborPatch(i: LaborInput, paidOn?: string | null): Partial<Payment> {
+  const info = laborInfo(i, paidOn)
   return { labor: info, amount: info.total, vat: 0, contract_type: contractOf(i.kind), tax_invoice: '해당 없음', title: laborTitle(i) }
 }
 
@@ -125,19 +153,20 @@ export interface AgencyLabor {
 const wid = () => Math.random().toString(36).slice(2, 10)
 
 /** 사람 한 명 (적은 값 → 계산까지) */
-export function makeWorker(name: string, i: LaborInput, id = wid()): Worker {
-  return { ...laborInfo({ ...i, agency: '' }), id, name: name.trim() }
+export function makeWorker(name: string, i: LaborInput, id = wid(), paidOn?: string | null): Worker {
+  return { ...laborInfo({ ...i, agency: '' }, paidOn), id, name: name.trim() }
 }
 
 /** 인력사무소 대행 결제면 그 명세 (공제는 지금 규칙으로 다시 계산) */
-export function agencyOf(p: Pick<Payment, 'labor' | 'payee'>): AgencyLabor | null {
+export function agencyOf(p: LaborPay & Pick<Payment, 'payee'>): AgencyLabor | null {
   const l = p.labor as Partial<AgencyLabor> | null | undefined
   if (!l || typeof l !== 'object' || l.mode !== 'agency') return null
-  const workers = (Array.isArray(l.workers) ? l.workers : []).map(w => {
+  const read = (on: string) => (Array.isArray(l.workers) ? l.workers : []).map(w => {
     const x = w as Partial<Worker>
     const input: LaborInput = { kind: x.kind === '사업' ? '사업' : '일용', dates: String(x.dates ?? ''), job: String(x.job ?? ''), days: int(x.days), rate: int(x.rate), other: int(x.other), misc: int(x.misc), agency: '' }
-    return makeWorker(String(x.name ?? ''), input, String(x.id ?? wid()))
+    return makeWorker(String(x.name ?? ''), input, String(x.id ?? wid()), on)
   })
+  const workers = read(rateFor(p, on => read(on).reduce((n, w) => n + w.total, 0)))
   return { mode: 'agency', agency: String(l.agency ?? p.payee ?? ''), workers }
 }
 

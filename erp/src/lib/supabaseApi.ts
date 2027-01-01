@@ -1,3 +1,4 @@
+import { bindStudioEditor } from './studioEditor'
 import type { CapabilityResult } from './capability'
 import { cleanFolded } from './menuFold'
 import type { DocVersion } from './submitDocs'
@@ -26,6 +27,7 @@ import { lazyApi } from './lazyApi'
 import type { BidApi } from './bidApi'
 import type { MailSendApi } from './mailApi'
 import type { WaitingApi } from './waiting'
+import type { FollowApi } from './followApi'
 import { createSupabaseReelPublishApi } from './reelPublishApi'
 import type { CommentApi } from './commentApi'
 import type { BacklinkApi } from './studio/backlinkApi'
@@ -45,7 +47,7 @@ import type { TrendApi } from './studio/trendApi'
 import type { StoryApi } from './studio/storyApi'
 import type { PopupApi } from './studio/popupApi'
 import type { PopupItemApi } from './studio/popupItemApi'
-import { ARTICLE_NAMES, BACKLINK_NAMES, CONNECT_NAMES, FIGMA_NAMES, HOME_NAMES, INDEX_NAMES, SEO_DESK_NAMES, LETTER_NAMES, MAIL_NAMES, STORY_NAMES, TREND_NAMES, WAIT_NAMES } from './lazyNames'
+import { ARTICLE_NAMES, BACKLINK_NAMES, CONNECT_NAMES, FIGMA_NAMES, FOLLOW_NAMES, HOME_NAMES, INDEX_NAMES, SEO_DESK_NAMES, LETTER_NAMES, MAIL_NAMES, STORY_NAMES, TREND_NAMES, WAIT_NAMES } from './lazyNames'
 import { POPUP_ITEM_NAMES, POPUP_NAMES } from './studio/popupNames'
 import { createSupabaseBoardApi } from './boardApi'
 import type { FigmaApi } from './figmaApi'
@@ -197,6 +199,7 @@ export function createSupabaseApi(url: string, key: string): Api {
   const sb: SupabaseClient = createClient(url, key, {
     auth: { persistSession: true, autoRefreshToken: true },
   })
+  bindStudioEditor(sb)
   const reads = createPendingReads()
   const roomsKey = createBurstKey('chat_rooms')
   const signedUrls = createSignedUrlCache()
@@ -299,12 +302,13 @@ export function createSupabaseApi(url: string, key: string): Api {
     ...createSupabaseAdPlanApi(sb),
     ...createSupabaseAbTestApi(sb),
     ...lazyApi<MailSendApi>(() => import('./mailApi').then(m => m.createSupabaseMailApi(sb)), MAIL_NAMES),
+    ...lazyApi<FollowApi>(() => import('./followApi').then(m => m.createSupabaseFollowApi(sb)), FOLLOW_NAMES),
     ...lazyApi<WaitingApi>(() => import('./waitingApi').then(m => m.createSupabaseWaitingApi(sb)), WAIT_NAMES),
     ...lazyApi<BidApi>(() => import('./bidApi').then(m => m.createSupabaseBidApi(sb)), { getProjectBid: 1, saveProjectBid: 1, createReceipts: 1, addInvoiceTasks: 1 }),
     ...lazyApi<ContentPlansApi>(() => import('./contentPlansApi').then(m => m.createSupabaseContentPlansApi(sb)), { contentPlans: 1, saveContentPlan: 1, studioDrafts: 1 }),
     ...lazyApi<AdPhotosApi>(() => import('./studio/adPhotosApi').then(m => m.createSupabaseAdPhotosApi(sb)), { adPhotos: 1, setAdPhotoActive: 1 }),
     ...lazyApi<DraftApi>(() => import('./studio/draftApi').then(m => m.createSupabaseDraftApi(sb)), { listDrafts: 1, saveDraft: 1, setDraft: 1, askTrend: 1 }),
-    ...lazyApi<OutreachApi>(() => import('./studio/outreachApi').then(m => m.createSupabaseOutreachApi(sb)), { outreachDesk: 1, listOutreach: 1, switchOutreach: 1, findPopups: 1, approveOutreach: 1, setOutreach: 1 }),
+    ...lazyApi<OutreachApi>(() => import('./studio/outreachApi').then(m => m.createSupabaseOutreachApi(sb)), { outreachDesk: 1, listOutreach: 1, switchOutreach: 1, findPopups: 1, approveOutreach: 1, setOutreach: 1, permitMails: 1, sendPermitMail: 1 }),
     ...lazyApi<AutoWeekApi>(() => import('./studio/autoWeekApi').then(m => m.createSupabaseAutoWeekApi(sb)), { autoDesk: 1, autoSlots: 1, autoRoundups: 1, autoPopups: 1, setPermit: 1, switchAuto: 1, makeAuto: 1, rewriteHowto: 1, approveAuto: 1, setAuto: 1, readyAuto: 1, saveMeal: 1 }),
     ...lazyApi<AdBatchApi>(() => import('./studio/adBatchApi').then(m => m.createSupabaseAdBatchApi(sb)), { adBatchDesk: 1, adBatches: 1, makeAdBatch: 1, decideAdBatch: 1, switchAdBatch: 1 }),
     ...createSupabaseReelPublishApi(sb),
@@ -738,10 +742,10 @@ export function createSupabaseApi(url: string, key: string): Api {
       const { data } = await sb.rpc('ledger_touch')
       return (data as string | null) ?? null
     },
-    async listLedger(from, to) {
+    async listLedger(from, to, company) {
       // 회사 구분 (2026-11-18): 고른 회사 장부만 · '전체 회사'면 둘 다
       // 2026-11-27: 1년치처럼 1,000줄이 넘는 기간도 빠짐없이 (서버 한 번 응답 한도를 넘으면 나눠 받음)
-      const c = getCompany()
+      const c = company ?? getCompany()
       return pageAll<LedgerEntry>(() => {
         let q = sb.from('cash_ledger').select('*').gte('entry_date', from).lte('entry_date', to)
         if (c !== 'all') q = q.eq('company', c)
@@ -780,15 +784,15 @@ export function createSupabaseApi(url: string, key: string): Api {
       }
       return { added, skipped: rows.length - added }
     },
-    async listLedgerOpening(year) {
-      const c = getCompany()
+    async listLedgerOpening(year, company) {
+      const c = company ?? getCompany()
       let q = sb.from('cash_ledger_opening').select('account, amount').eq('year', year)
       if (c !== 'all') q = q.eq('company', c)
       const { data } = await q
       return (data ?? []) as { account: string; amount: number }[]
     },
-    async setLedgerOpening(year, account, amount) {
-      must(await sb.from('cash_ledger_opening').upsert({ year, account, amount, company: getCompany() === 'TW' ? 'TW' : 'AR', updated_at: new Date().toISOString() }))
+    async setLedgerOpening(year, account, amount, company) {
+      must(await sb.from('cash_ledger_opening').upsert({ year, account, amount, company: company ?? (getCompany() === 'TW' ? 'TW' : 'AR'), updated_at: new Date().toISOString() }))
     },
     async deleteLedger(id) {
       mustAffect(await sb.from('cash_ledger').delete().eq('id', id).select('id'))
@@ -1225,7 +1229,7 @@ export function createSupabaseApi(url: string, key: string): Api {
       must(await sb.from('agent_job_requests').delete().eq('id', id))
     },
     async listWebInquiries() {
-      const r = await sb.from('web_inquiries').select('id,site,site_name,kind,category,org_type,submitted_at,brand,title,detail,email,phone,newsletter,utm_source,utm_campaign,is_ad,status,memo')
+      const r = await sb.from('web_inquiries').select('id,site,site_name,kind,category,org_type,submitted_at,brand,title,detail,email,phone,newsletter,utm_source,utm_campaign,is_ad,status,memo,project_id,assignee')
         .or('is_test.is.null,is_test.eq.false').order('submitted_at', { ascending: false, nullsFirst: false }).limit(300)
       if (r.error) throw new Error(r.error.message)
       return r.data as WebInquiry[]
