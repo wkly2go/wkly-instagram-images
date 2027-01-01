@@ -160,7 +160,7 @@ export function writeRequest(o: Outlet, facts: Fact[], link: string, today: stri
   return `매체: ${o.name}\n언어: ${LANG[o.lang]}\n글의 종류: ${o.form}\n구성 순서: ${o.structure}\n이 매체에서 쓰는 법: ${GUIDE[o.key] ?? ''}\n길이: ${o.min_len}~${o.max_len}${unit(o.lang)}\n오늘: ${today}
 본문에 넣을 링크(정확히 한 번, 첫 문단과 소제목이 아닌 곳에, [설명하는 말](주소) 꼴로): ${link}
 대괄호 안의 글은 ${least}~${most}자다. 문장을 통째로 넣지 않고 무엇이 열리는지 알 수 있는 이름 하나만 넣는다. 예: [${o.lang === 'en' ? 'a comparison of three wish-wall screens' : '소원 화면 세 곳 비교'}](주소)
-${anchors.length ? `최근 글에서 쓴 링크 글(다시 쓰지 않는다): ${anchors.join(' / ')}\n` : ''}${o.topic === 'trend' ? `이 글은 두세 주 뒤에 실린다. '지금 열려 있다', '현재 운영 중'이라고 쓰지 않고 기간을 날짜로 적는다.${over.length ? ` ${over.join(', ')}에 끝나는 사례는 방문을 권하지 않고 지난 일로 쓴다.` : ''} 끝난 사례도 배울 점이 있으면 쓴다.
+${anchors.length ? `최근 글에서 쓴 링크 글(다시 쓰지 않는다): ${anchors.join(' / ')}\n` : ''}${o.topic === 'trend' ? `이 글은 두세 주 뒤에 실린다. '지금 열려 있다', '현재 운영 중'이라고 쓰지 않고 기간을 날짜로 적는다.${over.length ? ` ${over.join(', ')}에 끝나는 사례는 지난 일로 쓴다. 가 보라고도, 방문을 권하지 않는다고도 쓰지 않는다.` : ''} 끝난 사례도 배울 점이 있으면 쓴다.
 자료에서 '더위클리의 해석', 'WKLY Insight', '체크리스트', '실행 판단'은 사실이 아니라 우리 의견이다. 쓰려면 '더위클리는 …로 본다', '더위클리는 …을 제안한다'로 밝힌다. 거기에만 나오는 숫자를 일반 기준처럼 쓰지 않는다.
 사례에서 나온 숫자는 그 사례의 이름과 함께 쓴다. '몇 개 이상', '몇 명에게' 같은 기준을 새로 만들지 않는다. 한 사실은 한 번만 적고 뒤에서 되풀이하지 않는다.\n` : ''}${o.topic === 'trend' && facts.length > 1 ? `마지막 소제목에서는 '${last!.title}'을 소개한다. ${last!.tie?.length ? `주제와 이어지는 점: ${last!.tie.join(', ')}. ` : ''}이 주제의 어느 장면을 이 공간의 어디에 놓을 수 있는지 자리와 크기로 한두 문장 적는다. 이 공간에서 실제로 그런 행사가 열렸다고 쓰지 않는다.\n` : ''}
 ${facts.map((f, i) => `<자료 번호="${i + 1}" 제목="${f.title.replace(/["<>]/g, '')}">\n${f.text.replace(/<\/?자료/g, '')}\n</자료>`).join('\n')}
@@ -225,7 +225,7 @@ function script(body: string, lang: Lang): string {
   return cn.length ? `간체가 섞여 있습니다: ${cn.slice(0, 5).join(' ')}` : han > 0.5 && kana < 0.02 ? '' : '번체 중국어 글이 아닙니다.'
 }
 const REFUSE = /게재 ?보류|작성할 수 없|쓸 수 없는 글|기고를 진행할 수 없|기준[을에]? ?(미충족|충족하지)|미충족|cannot be written|作成できません|無法撰寫/i
-const INSIDE = /자료에 (없|나오|적힌|있는|따르면)|(제공된|주어진|받은|위) 자료|취재한 기록이 아니|규칙에 따라|검수자|provided (source|material)|提供された資料|所提供的資料/i
+const INSIDE = /자료에 (없|나오|적힌|있는|따르면)|(제공된|주어진|받은|위) 자료|취재한 기록이 아니|방문을 권하지 않|참고용으로 (적|쓴)|규칙에 따라|검수자|provided (source|material)|提供された資料|所提供的資料/i
 const NOW = /지금 (열려|열리고|운영)|현재 (운영|진행|열려|열리고)|운영 중(이다|인)|열리고 있다/g
 /** 우리 글에서 사실이 아니라 의견인 대목 */
 const OPINION = /더위클리의 해석[\s\S]*?(?=0\d\.|⚖️|• ?사례|$)|📌[\s\S]*?(?=✔ ?읽어둘|$)/g

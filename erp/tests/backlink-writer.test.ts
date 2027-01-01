@@ -123,6 +123,9 @@ test('거절하는 글 · 자료 이야기 · 서로 같은 사례는 막음', (
   assert.deepEqual(trend(two, ['가나 광장', '다라 백화점']), [])
   assert.ok(trend(two, ['가나 광장 화면', '가나 광장 무대']).includes('cases'))
 })
+test('방문을 권하지 않는다는 말은 독자에게 보이지 않게 막음', () => {
+  assert.ok(trend(LAST + '\n\n곧 끝나므로 방문을 권하지 않고 참고용으로 적는다.').includes('inside'))
+})
 test('기준 숫자: 자료에 없으면 막고, 우리 제안이나 한 사례의 값이면 밝히게 함', () => {
   const add = (x: string) => trend(LAST.replace('## 백화점', `${x}\n\n## 백화점`))
   assert.ok(add('화면에 올릴 물건은 열 개 이상 둔다.').includes('basis'))
