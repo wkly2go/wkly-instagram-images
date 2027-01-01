@@ -101,3 +101,12 @@ export function movePlace(prev: Seen | undefined, now: Seen, status: string): st
 
 /** 해가 바뀌면 새해 묶음으로 옮길 폴더인지: 상태와 자리가 맞고, 완료 · NIC 이 아닌 것 */
 export const rollsOver = (status: string, place: string) => placeOf(status) === place && place !== 'NIC' && place !== '완료'
+
+/** 지난 해 세 묶음을 '#연도_보관' 으로 모으라는 부탁 (app_settings 'drive_year_archive' · 대표가 정한 해에 한 번) — slots 는 먼저 게시가 끝나야 하는 자리 */
+export interface Gather { year?: number; after?: string; slots?: string[]; done?: string }
+/** 지금 모아도 되는지: 정한 시각이 지났고, 기다리는 게시가 끝났고, 올리는 중이거나 만드는 중인 영상이 없을 때만 · 모르면 기다림 */
+export function gatherReady(g: Gather | null | undefined, now: number, busy: { slots: number | null; posts: number | null; jobs: number | null }): boolean {
+  const y = Number(g?.year), after = Date.parse(g?.after ?? '')
+  if (!g || g.done || !(y >= 2026 && y < kstYear(now)) || !(after <= now)) return false
+  return busy.slots === 0 && busy.posts === 0 && busy.jobs === 0
+}
