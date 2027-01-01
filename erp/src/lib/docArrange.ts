@@ -21,6 +21,11 @@ export function moveDoc(d: Draft, id: string, to: string, before: string | null 
 const swapped = <T,>(list: T[], i: number, by: number): T[] => { const j = i + by; if (i < 0 || j < 0 || j >= list.length) return list; const n = [...list]; [n[i], n[j]] = [n[j], n[i]]; return n }
 export const stepDoc = (d: Draft, id: string, by: -1 | 1): Draft => ({ ...d, groups: d.groups.map(g => (g.docs.includes(id) ? { ...g, docs: swapped(g.docs, g.docs.indexOf(id), by) } : g)) })
 export const stepGroup = (d: Draft, id: string, by: -1 | 1): Draft => ({ ...d, groups: swapped(d.groups, d.groups.findIndex(g => g.id === id), by) })
+/** 묶음을 다른 묶음(at)의 앞이나 뒤로 */
+export function placeGroup(d: Draft, id: string, at: string, after: boolean): Draft {
+  const g = d.groups.find(x => x.id === id), left = d.groups.filter(x => x.id !== id), i = left.findIndex(x => x.id === at)
+  return !g || i < 0 ? d : { ...d, groups: [...left.slice(0, i + Number(after)), g, ...left.slice(i + Number(after))] }
+}
 /** 새 묶음은 맨 위 (긴 화면에서 만든 것이 바로 보이게) */
 export const addGroup = (d: Draft, id: string): Draft => ({ ...d, groups: [{ id, auto: null, name: '', docs: [] }, ...d.groups] })
 export const renameGroup = (d: Draft, id: string, name: string): Draft => ({ ...d, groups: d.groups.map(g => (g.id === id ? { ...g, name } : g)) })
@@ -33,9 +38,9 @@ export function dropGroup(d: Draft, id: string, docs: readonly CompanyDoc[]): Dr
 }
 export function draftProblem(d: Draft): string | null {
   const names = d.groups.map(g => g.name.trim())
-  if (names.some(n => !n)) return '묶음 이름을 적어 주세요.'
+  if (names.some(n => !n)) return '폴더 이름을 적어 주세요.'
   const twice = names.find((n, i) => names.indexOf(n) !== i)
-  if (twice) return `'${twice}' 묶음이 둘입니다. 이름을 다르게 적어 주세요.`
+  if (twice) return `'${twice}' 폴더가 둘입니다. 이름을 다르게 적어 주세요.`
   if (Object.values(d.titles).some(t => !t.trim())) return '자료 이름을 적어 주세요.'
   return null
 }
@@ -58,4 +63,12 @@ export function draftSave(first: Draft, d: Draft, docs: readonly CompanyDoc[]): 
   const removed = d.removed.filter(id => first.groups.some(g => g.id === id))
   if (!out.length && !removed.length && line(first) === line(d)) return null
   return { groups: d.groups.map((g, i) => ({ id: g.id, name: g.name.trim(), sort: i + 1 })), removed, docs: out }
+}
+/** 저장하기 바로 앞의 모습으로 돌려놓는 저장 (되돌리기). 지운 묶음은 같은 번호로 다시 만들고, 새로 만든 묶음은 지운다 */
+export function undoSave(s: ArrangeSave, groups: readonly DocGroupRow[], docs: readonly CompanyDoc[]): ArrangeSave {
+  return {
+    groups: groups.map(g => ({ id: g.id, name: g.name, sort: g.sort })),
+    removed: s.groups.map(g => g.id).filter(id => !groups.some(g => g.id === id)),
+    docs: s.docs.flatMap(x => { const d = docs.find(y => y.id === x.id); return d ? [{ id: d.id, group_id: d.group_id ?? null, group_sort: d.group_sort ?? null, ...('title' in x ? { title: d.title } : {}) }] : [] }),
+  }
 }

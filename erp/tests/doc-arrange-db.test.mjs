@@ -64,3 +64,12 @@ test('지우면 자료는 남고, 기본 묶음과 다른 탭의 묶음은 지�
   assert.equal((await as(ADMIN, 'select 1 from company_doc_groups where id=any($1::uuid[])', [[G1, pdf]])).length, 2)
   assert.deepEqual(await as(ADMIN, 'select group_id from company_docs where id=$1', [SECRET]), [{ group_id: null }])
 })
+test('지운 폴더를 같은 번호로 되돌리고, 팀원은 자기 자료의 이름과 폴더만 바꾼다', async () => {
+  const G = randomUUID()
+  await arrange(ADMIN, 'docs', [{ id: G, name: '제출용', sort: 1 }], [], [{ id: OPEN, group_id: G, group_sort: 1 }])
+  await arrange(ADMIN, 'docs', [], [G], [{ id: OPEN, group_id: null, group_sort: null }])
+  await arrange(ADMIN, 'docs', [{ id: G, name: '제출용', sort: 1 }], [], [{ id: OPEN, group_id: G, group_sort: 1 }])
+  assert.deepEqual(await as(ADMIN, 'select group_id from company_docs where id=$1', [OPEN]), [{ group_id: G }])
+  assert.equal((await as(A, 'update company_docs set group_id=null,title=$2 where id=$1 returning id', [OPEN, '내 것'])).length, 1)
+  assert.equal((await as(A, 'update company_docs set title=$2 where id=$1 returning id', [SECRET, 'x'])).length, 0)
+})

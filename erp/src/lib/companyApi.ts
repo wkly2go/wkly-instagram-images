@@ -27,6 +27,8 @@ export interface CompanyApi extends CompanySubsApi {
   /** 드라이브에 아직 없는 자료를 드라이브에도 저장 (올릴 때 실패했던 것 다시) */
   companyDocToDrive(doc: CompanyDoc): Promise<void>
   updateCompanyDoc(id: string, v: Pick<CompanyDocInput, 'kind' | 'category' | 'company' | 'title' | 'note'>): Promise<void>
+  /** 이름이나 묶음만 바꿈 (관리자 · 올린 사람). 다른 칸은 보내지 않아 그 사이 바뀐 분류 · 메모를 덮지 않는다 */
+  patchCompanyDoc(id: string, v: Partial<Pick<CompanyDoc, 'title' | 'group_id' | 'group_sort'>>): Promise<void>
   /** 묶음 이름과 순서 (두 탭 모두). 팀원에게는 볼 수 있는 자료가 든 묶음만 온다 */
   listDocGroups(): Promise<DocGroupRow[]>
   /** 묶음 정리 저장 (관리자만 · 한 번에) */
@@ -100,6 +102,10 @@ export function createSupabaseCompanyApi(sb: SupabaseClient): CompanyApi {
       await toDrive(doc.id, new File([r.data], doc.file_name, { type: doc.mime || r.data.type || 'application/octet-stream' }), doc)
     },
     async updateCompanyDoc(id, v) { ok(await sb.from('company_docs').update({ ...v, title: v.title.trim(), updated_at: new Date().toISOString() }).eq('id', id)) },
+    async patchCompanyDoc(id, v) {
+      const r = ok(await sb.from('company_docs').update({ ...v, updated_at: new Date().toISOString() }).eq('id', id).select('id'))
+      if (!r?.length) throw new ApiError('바꾸지 못했습니다. 올린 사람이나 관리자만 바꿀 수 있습니다.')
+    },
     async listDocGroups() { return (ok(await sb.from('company_doc_groups').select('id,tab,auto,name,sort').order('sort')) as DocGroupRow[] | null) ?? [] },
     async arrangeCompanyDocs(tab, s) { ok(await sb.rpc('company_docs_arrange', { p_tab: tab, p_groups: s.groups, p_removed: s.removed, p_docs: s.docs })) },
     async replaceCompanyDocFile(doc, file) { return (await import('./companyPairs')).swapFile(sb, doc, file, toDrive) },
@@ -159,11 +165,11 @@ export function createDemoCompanyApi(): CompanyApi {
         groups = [...groups.filter(g => !s.removed.includes(g.id) && !s.groups.some(x => x.id === g.id)), ...s.groups.map(g => ({ ...g, tab, auto: groups.find(x => x.id === g.id)?.auto ?? null }))]
         for (const x of s.docs) { const d = docs.find(y => y.id === x.id); if (d) Object.assign(d, { group_id: x.group_id, group_sort: x.group_sort, ...(x.title ? { title: x.title } : {}) }) }
       },
-      async listCompanySubs() { return subs }, saveCompanySub: none, endCompanySub: none, async listCompanyDocs() { return docs }, addCompanyDoc: none, companyDocToDrive: none, updateCompanyDoc: none, replaceCompanyDocFile: none, pairCompanyDoc: none, deleteCompanyDoc: none, dropCompanyDoc: none, companyDocBlob: none,
+      async listCompanySubs() { return subs }, saveCompanySub: none, endCompanySub: none, async listCompanyDocs() { return docs }, addCompanyDoc: none, companyDocToDrive: none, updateCompanyDoc: none, async patchCompanyDoc(id, v) { const d = docs.find(x => x.id === id); if (d) Object.assign(d, v) }, replaceCompanyDocFile: none, pairCompanyDoc: none, deleteCompanyDoc: none, dropCompanyDoc: none, companyDocBlob: none,
       async companyDocUrl(d) { return String((isWeb(d.file_name) ? import.meta.env.VITE_COMPANY_WEB : import.meta.env.VITE_COMPANY_PDF) ?? '') }, async listDocShares(id) { return shares.filter(s => s.doc_id === id) },
       async createDocShare(doc_id, days) { const share: DocShare = { id: String(shares.length), doc_id, expires_at: new Date(Date.now() + days * 86400_000).toISOString(), revoked_at: null, created_by: null, created_at: new Date().toISOString(), views: 0, last_viewed_at: null }; shares.unshift(share); return { share, token: newShareToken() } },
       async revokeDocShare(id) { const s = shares.find(x => x.id === id); if (s) s.revoked_at = new Date().toISOString() },
       async portfolioUpdate<T>(body: Record<string, unknown>) { return (await import('./portfolioApi')).sample(body) as T } }
   }
-  return { ...createDemoCompanySubsApi(), secureDocs, async listCompanySubs() { return [] }, saveCompanySub: none, endCompanySub: none, async listCompanyDocs() { return [] }, addCompanyDoc: none, companyDocToDrive: none, updateCompanyDoc: none, async listDocGroups() { return [] }, arrangeCompanyDocs: none, portfolioUpdate: none, replaceCompanyDocFile: none, pairCompanyDoc: none, deleteCompanyDoc: none, dropCompanyDoc: none, companyDocBlob: none, companyDocUrl: none, async listDocShares() { return [] }, createDocShare: none, revokeDocShare: none }
+  return { ...createDemoCompanySubsApi(), secureDocs, async listCompanySubs() { return [] }, saveCompanySub: none, endCompanySub: none, async listCompanyDocs() { return [] }, addCompanyDoc: none, companyDocToDrive: none, updateCompanyDoc: none, patchCompanyDoc: none, async listDocGroups() { return [] }, arrangeCompanyDocs: none, portfolioUpdate: none, replaceCompanyDocFile: none, pairCompanyDoc: none, deleteCompanyDoc: none, dropCompanyDoc: none, companyDocBlob: none, companyDocUrl: none, async listDocShares() { return [] }, createDocShare: none, revokeDocShare: none }
 }
