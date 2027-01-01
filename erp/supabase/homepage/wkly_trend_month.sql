@@ -36,7 +36,7 @@ insert into public.wkly_trend_digest(idx,line,keyword) values
 (177381053,'서울스카이와 63스카이피크닉은 1월 1일 6시 30분 입장을, 산과 공원 15곳은 해맞이 행사를 준비했다.',null),
 (177381057,'집에서 혼자 하던 뜨개질이 카페, 영화관, 쇼핑몰 팝업으로 나왔다.',null)
 on conflict (idx) do update set line=excluded.line, keyword=excluded.keyword;
--- ② 결산 글과 상시 안내 글(기획 방법 177397977)은 빼고, 빈칸이던 요약과 키워드를 채운다.
+-- ② 월간 트렌드 · 상권 결산 글과 상시 안내 글(기획 방법 177397977)은 빼고, 빈칸이던 요약과 키워드를 채운다.
 create or replace function public.wkly_trend_month(p_m text) returns jsonb language sql stable security definer set search_path to 'public' as $function$
 select coalesce(jsonb_agg(jsonb_build_array(c.idx,title,category,to_char(published_at at time zone 'Asia/Seoul','YYYY.MM.DD'),
   coalesce(case when coalesce(thumb,'') like 'https://cdn.imweb.me/%' then thumb end,(select u from unnest(images) u where u like 'https://cdn.imweb.me/%' limit 1),thumb,photo,(images)[1]),
@@ -45,7 +45,7 @@ select coalesce(jsonb_agg(jsonb_build_array(c.idx,title,category,to_char(publish
   case when g.keyword is not null then array[g.keyword] else coalesce(tags,'{}'::text[]) end) order by published_at asc),'[]'::jsonb)
 from wkly_contents c left join wkly_trend_digest g on g.idx=c.idx
 where board='trend' and not coalesce(hidden,false) and to_char(published_at at time zone 'Asia/Seoul','YYYY-MM')=p_m
-  and title !~ '^월간 트렌드 \d{1,2}월호' and c.idx<>177397977
+  and title !~ '^월간 트렌드 \d{1,2}월호' and title !~ '^\d{4}년 \d{1,2}월 서울 팝업 상권 결산' and c.idx<>177397977
   and p_m < to_char(now() at time zone 'Asia/Seoul','YYYY-MM');
 $function$;
 
