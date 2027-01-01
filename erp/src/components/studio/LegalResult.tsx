@@ -32,7 +32,7 @@ export function LegalResult({ target, text, kind, later, stamp, onReady }: { tar
   const waiting = loading || !data
   return <section className="lc" aria-label="법률 검토" aria-busy={waiting}>
     <header><h4>법률 검토</h4><span className={!waiting && data.state === 'fix' ? 'bad' : undefined} role="status">{error ? '검토하지 못했습니다' : waiting ? 'Claude가 그림과 글을 보고 있습니다' : HEAD[data.state]}</span><Link to={makePath('legal')}>기준 보기</Link></header>
-    {error ? <p className="lc-stop" role="alert">{error} <Button kind="outline" size="sm" onClick={() => setAgain(n => n + 1)}>다시 검토</Button></p> : !waiting && <ul>{[...data.items].sort((a, b) => Number(a.state === 'ok') - Number(b.state === 'ok')).map((i, n) => <li key={`${i.key}${n}`} className={i.state}>
+    {error ? <p className="lc-stop" role="alert">{error} <Button kind="outline" size="sm" onClick={() => setAgain(n => n + 1)}>다시 검토</Button></p> : !waiting && <ul>{[...data.items].sort((a, b) => Number(a.state === 'ok') - Number(b.state === 'ok')).map((i, n) => <li key={`${i.key}${n}`} className={`is-${i.state}`}>
       <b>{NAME[i.key]}</b><p>{i.say}{i.q && <strong>{i.q}</strong>}</p>
       {i.q && i.id && target ? <div><Button kind="outline" size="sm" disabled={busy} onClick={() => void tell(i.id!, true)}>네</Button><Button kind="outline" size="sm" disabled={busy} onClick={() => void tell(i.id!, false)}>아니요</Button></div>
         : i.key === 'ad' && i.state === 'ok' && target ? <div><Button kind="outline" size="sm" disabled={busy} onClick={() => void tell('gift', true)}>받은 것이 있음</Button></div> : <span>{MARK[i.state]}</span>}

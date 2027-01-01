@@ -58,7 +58,7 @@
 .lc li p strong { display: block; color: var(--tx-title); font-weight: 600; }
 .lc li > span { color: var(--tx-sub); white-space: nowrap; }
 .lc li > div { display: flex; gap: 6px; }
-.lc li.fix p, .lc li.ask p { color: var(--tx-title); font-weight: 600; }
-.lc li.fix > span { color: var(--danger); font-weight: 600; }
+.lc li.is-fix p, .lc li.is-ask p { color: var(--tx-title); font-weight: 600; }
+.lc li.is-fix > span { color: var(--danger); font-weight: 600; }
 .lc-stop { margin: 0; color: var(--danger); font-weight: 600; }
 @media (max-width: 640px) { .lc li { grid-template-columns: minmax(0, 1fr) auto; } .lc li p { grid-column: 1 / -1; grid-row: 2; } }
