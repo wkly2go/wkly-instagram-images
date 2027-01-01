@@ -1,0 +1,5 @@
+/* 내 구글 일정 창 (2027-01-01) */
+.gev-when { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.gev-when .input { width: 100%; min-width: 0; }
+.gev-day { gap: 8px; align-items: center; font-size: var(--fs-body); cursor: pointer; }
+.gev-day input { width: 18px; height: 18px; margin: 0; flex: none; }

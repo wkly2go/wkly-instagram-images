@@ -1,5 +1,5 @@
 // 네이버 · 구글 캘린더가 주는 일정 파일(ICS) → 화면에 필요한 것만. 되풀이 일정은 그 기간에 걸리는 날만 펼침 (서버와 시험이 같이 씀)
-import { slim, type GEvent, type MyEvent } from './rules.ts'
+import { slim, type Found, type GEvent } from './rules.ts'
 import { NAVER_CAL } from './dav.ts'
 
 // ical.js 는 서버(npm:)와 시험(node_modules)이 부르는 이름이 달라 밖에서 받음
@@ -9,7 +9,7 @@ type Any = any
 /** 되풀이를 거슬러 세는 끝 — 아주 오래된 매일 일정도 지금까지 오게 넉넉히 */
 const STEPS = 20000
 
-export function icsEvents(ICAL: Any, ics: string, account: string, from: string, to: string, link: string = NAVER_CAL): MyEvent[] {
+export function icsEvents(ICAL: Any, ics: string, account: string, from: string, to: string, link: string = NAVER_CAL): Found[] {
   const roots = parts(ICAL, ics)
   // 파일에 든 시간대를 먼저 올려야 '서울 9시'가 9시로 읽힘
   for (const z of roots[0]?.getAllSubcomponents('vtimezone') ?? []) {
@@ -28,7 +28,7 @@ export function icsEvents(ICAL: Any, ics: string, account: string, from: string,
     // 내가 거절한 초대는 내 일정이 아님
     const mine = (e.attendees ?? []).find((p: Any) => String(p.getFirstValue()).toLowerCase() === `mailto:${account.toLowerCase()}`)
     if (String(mine?.getParameter('partstat') ?? '').toUpperCase() === 'DECLINED') return
-    out.push({ id: `${e.uid}${tag}`, summary: e.summary ?? '', status: status === 'cancelled' ? 'cancelled' : undefined, location: e.location ?? undefined, start: at(start), end: end ? at(end) : undefined })
+    out.push({ id: `${e.uid}${tag}`, iCalUID: e.uid ? String(e.uid) : undefined, summary: e.summary ?? '', description: e.description ?? undefined, status: status === 'cancelled' ? 'cancelled' : undefined, location: e.location ?? undefined, start: at(start), end: end ? at(end) : undefined })
   }
   // 한 일정을 못 읽어도 나머지는 보이게
   for (const e of all) try {
