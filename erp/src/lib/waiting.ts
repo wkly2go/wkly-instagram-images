@@ -4,7 +4,7 @@
 import { toDecide } from './docConfirm.ts'
 import type { ApprovalSummary, Task } from './types'
 
-export type WaitKind = 'approval' | 'leave' | 'plan' | 'ad' | 'pay' | 'inquiry' | 'inquiry_old' | 'mail' | 'sent' | 'fix' | 'bid' | 'guest' | 'quote' | 'close' | 'tasks' | 'review'
+export type WaitKind = 'approval' | 'leave' | 'plan' | 'ad' | 'pay' | 'inquiry' | 'inquiry_old' | 'mail' | 'sent' | 'fix' | 'bid' | 'guest' | 'quote' | 'close' | 'tasks' | 'review' | 'planask'
 
 /** DB 함수가 돌려주는 한 줄 */
 export interface WaitRow {
@@ -41,7 +41,7 @@ const kst = (ms: number) => new Date(ms + KST).toISOString()
 const daysTo = (ms: number, now: number) => Math.floor((ms + KST) / DAY) - Math.floor((now + KST) / DAY)
 const time = (s: string | null | undefined) => { const t = s ? Date.parse(s) : NaN; return Number.isNaN(t) ? null : t }
 
-const TAG: Record<WaitKind, string> = { approval: '결재', leave: '휴가 신청', plan: '근무 신청', ad: '광고 승인', pay: '결제', inquiry: '문의', inquiry_old: '문의', mail: '메일 답장', sent: '보낸 메일', fix: '고칠 문서', bid: '제출 마감', guest: '협업방', quote: '답 기다림', close: '마감', tasks: '할 일', review: '검수' }
+const TAG: Record<WaitKind, string> = { approval: '결재', leave: '휴가 신청', plan: '근무 신청', ad: '광고 승인', pay: '결제', inquiry: '문의', inquiry_old: '문의', mail: '메일 답장', sent: '보낸 메일', fix: '고칠 문서', bid: '제출 마감', guest: '협업방', quote: '답 기다림', close: '마감', tasks: '할 일', review: '검수', planask: '열람 신청' }
 /** 여러 건을 묶은 줄: 한 건짜리 급한 것 뒤에 */
 const BUNDLE: WaitKind[] = ['inquiry_old', 'tasks', 'review']
 /** 시각까지 정해진 것 (나머지는 날짜만) */

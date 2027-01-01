@@ -58,7 +58,13 @@ export function createNewsApi(sb: SupabaseClient): NewsApi {
 export async function readPlan(api: Api) {
   const plan = (await api.listCompanyDocs()).filter(d => d.company === '더위클리' && d.category === '기획서' &&
     d.kind === '자료' && d.file_name === 'WKLY-90Days.pdf' && d.mime === 'application/pdf').sort((a, b) => b.created_at.localeCompare(a.created_at))[0]
-  if (!plan) throw new ApiError('자료실에 편집안이 등록되면 제안 일정을 함께 표시합니다.')
+  // 편집안이 잠긴 폴더에 있으면 팀원에게는 따로 남겨 둔 일정 글만 온다 (lib/planBox.ts)
+  const box = await api.planBox()
+  if (!plan) {
+    const kept = await box.news()
+    if (kept) return parseNewsPlan(kept)
+    throw new ApiError('자료실에 편집안이 등록되면 제안 일정을 함께 표시합니다.')
+  }
   const url = await api.companyDocUrl(plan)
   const { openPdf } = await import('../../components/PdfPages')
   const task = await openPdf(url, plan.file_size, () => { void task.destroy() })

@@ -104,8 +104,8 @@ export const DOC_GROUPS = ['움직이는 효과 버전', 'PDF', '문서 파일',
 export type DocGroup = typeof DOC_GROUPS[number]
 export const docGroup = (d: Pick<CompanyDoc, 'file_name' | 'mime'>): DocGroup =>
   isWeb(d.file_name) ? '움직이는 효과 버전' : isPdf(d.file_name, d.mime) ? 'PDF' : '문서 파일'
-/** 사람이 고르지 않았을 때 들어갈 기본 묶음 */
-export const homeGroup = (d: Pick<CompanyDoc, 'file_name' | 'mime' | 'category'>): DocGroup => (isPlan(d) ? PLAN_CATEGORY : docGroup(d))
+/** 사람이 고르지 않았을 때 들어갈 기본 묶음. 사업계획서 폴더는 잠긴 폴더라(2027-01-02) '관리자만 보기'인 것만 저절로 들어간다 — DB planbox_in 과 같은 뜻 */
+export const homeGroup = (d: Pick<CompanyDoc, 'file_name' | 'mime' | 'category' | 'admin_only'>): DocGroup => (isPlan(d) && d.admin_only ? PLAN_CATEGORY : docGroup(d))
 /** 화면에서 바꾸는 묶음 (표 company_doc_groups · 2026-12-31 대표 '묶음 구성과 이름을 변경할 수 있도록 만들어').
  *  auto 가 있으면 파일 형식대로 저절로 모이는 기본 묶음 — 이름과 순서만 바꾸고 지우지 않는다 */
 export type DocTab = 'docs' | 'forms'
