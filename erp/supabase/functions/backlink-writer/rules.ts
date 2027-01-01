@@ -28,9 +28,12 @@ export const decode = (s: string) => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, 
   const n = /^#x/i.test(k) ? parseInt(k.slice(2), 16) : Number(k.slice(1))
   return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : ''
 })
+const ABOUT = /<meta\s+(?:name|property)=["'](?:og:)?description["']\s+content="([^"]*)"/i, TITLE = /<title>([^<]*)<\/title>/i
+/** 제목과 설명 칸이 끝까지 왔는지 */
+export const headRead = (html: string) => TITLE.test(html) && ABOUT.test(html)
 /** 아임웹은 글 전체를 머리의 설명 칸에 넣어 준다. 그 칸만 읽는다 */
 export function pageText(html: string): { title: string; text: string } | null {
-  const d = /<meta\s+(?:name|property)=["'](?:og:)?description["']\s+content="([^"]*)"/i.exec(html), t = /<title>([^<]*)<\/title>/i.exec(html)
+  const d = ABOUT.exec(html), t = TITLE.exec(html)
   if (!d || !t) return null
   const text = decode(decode(d[1])).replace(/\s+/g, ' ').trim()
   return text.length < 200 ? null : { title: decode(t[1]).split(' : ')[0].trim().slice(0, 200), text: text.slice(0, 9000) }
